@@ -311,4 +311,68 @@ theorem stackPre.elim {n a c : Nat} {t : ThreadId} {r₀ : Res} (ha : 0 < a) (hn
         (re.gh.ac.frag .unmetered + rRest.gh.ac.frag .unmetered)
       omega
 
+/-- A block's residual splits off the block. -/
+theorem SPart.sep {n a : Nat} {P : BlockId → FAssn} {R : FAssn} {q : Ptr} {bs : Array Byte} :
+    SPart n a (fun b => P b ⋆ R) q bs = (SPart n a P q bs ⋆ R) := by
+  funext r
+  refine propext ⟨fun h => ?_, fun h => ?_⟩
+  · obtain ⟨A, b, hq, h0, hA, h⟩ := h.get
+    obtain ⟨r₁, r₂, hd, he, h₁, h₂⟩ := sep_assoc' h
+    exact ⟨r₁, r₂, hd, he, .of hq h0 hA h₁, h₂⟩
+  · obtain ⟨r₁, r₂, hd, he, h₁, h₂⟩ := h
+    obtain ⟨A, b, hq, h0, hA, h₁⟩ := h₁.get
+    exact .of hq h0 hA (sep_assoc ⟨r₁, r₂, hd, he, h₁, h₂⟩)
+
+/-- **Several blocks of size `n`, alignment `a` that live at the same time** (`stackPre.elim` is one
+block): the caller's part `r₀` is `T 0`, push `i` takes `T i` to the block with its token `E i`
+and `T (i + 1)`, and its `free` takes them back. No `T i` holds other bytes than `r₀`. -/
+theorem stackPre.blocks {n a k : Nat} {t : ThreadId} {r₀ : Res} (ha : 0 < a) (hn : 0 < n)
+    (hp : stackPre (k * stackCharge n a) t r₀) :
+    ∃ (T : Nat → FAssn) (E : Nat → BlockId → FAssn), T 0 = (· = r₀) ∧
+      (∀ i, i < k → FTTriple (T i ⋆ cur t) (Zig.allocStack n a)
+        (fun q => (SPart n a (E i) q (Array.replicate n .undef) ⋆ T (i + 1)) ⋆ cur t)) ∧
+      (∀ i q bs, bs.size = n → FTTriple ((SPart n a (E i) q bs ⋆ T (i + 1)) ⋆ cur t) (Zig.free q)
+        (fun _ => T i ⋆ cur t)) ∧
+      ∀ i r, T i r → r.heap = r₀.heap := by
+  rcases hp with hp | ⟨S, D, rRest, hfit, hu, hpart⟩
+  · have he : ∀ q bs, SPart n a (fun _ => (· = r₀)) q bs =
+        (SPart n a (fun _ => emp) q bs ⋆ (· = r₀)) := fun q bs => by
+      rw [← SPart.sep]; congr 1; funext _ r; 
+      exact propext ⟨fun h => sep_comm (sep_emp.mpr h), fun h => (sep_emp (P := (· = r₀))).mp (sep_comm h)⟩
+    refine ⟨fun _ => (· = r₀), fun _ _ => emp, rfl, fun i _ => ?_, fun i q bs hbs => ?_,
+      fun _ r h => congrArg Res.heap h⟩
+    · simpa only [he] using (SPart.alloc r₀ hp ha hn).frame (R := cur t)
+    · simpa only [he] using (SPart.free (a := a) (q := q) (r₀ := r₀) hn hbs).frame (R := cur t)
+  · obtain ⟨rs, rr, hd, he, hs, hr⟩ := hpart
+    subst rr
+    subst r₀
+    have h0 : ∀ h : FHeap, FHeap.empty ∪ h = h := FHeap.empty_union
+    have hsp : ∀ i q bs, SPart n a (fun b => sp t S (D + i * stackCharge n a + stackCharge n a) ⋆
+        (ent t (some b) (D + i * stackCharge n a) (stackCharge n a) ⋆ (· = rRest))) q bs =
+        (SPart n a (fun b => ent t (some b) (D + i * stackCharge n a) (stackCharge n a)) q bs ⋆
+          (sp t S (D + (i + 1) * stackCharge n a) ⋆ (· = rRest))) := fun i q bs => by
+      rw [← SPart.sep, show D + (i + 1) * stackCharge n a =
+        D + i * stackCharge n a + stackCharge n a by rw [Nat.succ_mul, Nat.add_assoc]]
+      congr 1; funext b; ac_rfl
+    refine ⟨fun i => sp t S (D + i * stackCharge n a) ⋆ (· = rRest),
+      fun i b => ent t (some b) (D + i * stackCharge n a) (stackCharge n a), ?_, fun i hi => ?_,
+      fun i q bs hbs => ?_, fun i r h => ?_⟩
+    · funext r
+      refine propext ⟨fun ⟨rs', rr', _, he', hs', hr'⟩ => ?_, fun h => ?_⟩
+      · subst rr'
+        rw [he', sp_gres hs', sp_gres hs, Nat.zero_mul, Nat.add_zero]
+      · subst h
+        show (sp t S (D + 0 * stackCharge n a) ⋆ (· = rRest)) _
+        rw [Nat.zero_mul]
+        exact ⟨rs, rRest, hd, rfl, hs, rfl⟩
+    · have hk : (i + 1) * stackCharge n a ≤ k * stackCharge n a := Nat.mul_le_mul_right _ hi
+      rw [Nat.succ_mul] at hk
+      simpa only [hsp] using (SPart.alloc_sp (t := t) (S := S) (D := D + i * stackCharge n a)
+        (· = rRest) ha hn (by omega)).toPartial
+    · simpa only [hsp] using (SPart.free_sp (a := a) (t := t) (S := S) (D := D + i * stackCharge n a)
+        (q := q) (· = rRest) hn hbs).toPartial
+    · obtain ⟨rs', rr', _, rfl, hs', hr'⟩ := h
+      subst rr'
+      simp only [hs.1, hs'.1, h0]
+
 end Zig

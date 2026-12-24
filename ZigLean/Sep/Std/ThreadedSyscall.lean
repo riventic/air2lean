@@ -112,8 +112,7 @@ structure SyscallCode (Tgt : Type) where
   X : Type
   push : MemM X
   init : X → MemM (Except ErrName Sc)
-  reg : X → Option Ptr → ConcM Tgt (Except ErrName Sc)
-  start_eq : start = (do
+  start_eq : ∃ reg : X → Option Ptr → ConcM Tgt (Except ErrName Sc), start = (do
     let x ← ConcM.liftMem push
     let q ← ConcM.liftMem (tlsPtr key)
     let v ← ConcM.liftMem (load (Option Ptr) 8 q)
@@ -157,7 +156,8 @@ theorem start_wp {put : Res → γ} {r : Res} (hcur : m.current = t) (hpre : sta
     P.WP t S.start Q G m n := by
   obtain ⟨B, hsub, hpush, hinit⟩ := S.push_init t r hpre
   obtain ⟨b, htl, hcell⟩ := hrdy
-  rw [S.start_eq]
+  obtain ⟨_, hstart⟩ := S.start_eq
+  rw [hstart]
   refine WP.bind (hpart hpush hcur rfl hi fun x m₁ r₁ hr hB hc₁ hi₁ => ?_)
   have htl₁ : m₁.tlsInstance m₁.current S.key = some b := by
     rw [hc₁, Mem.tlsInstance_of_threads (S.push_threads _ _ _ hr)]; exact htl
