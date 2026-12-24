@@ -1,6 +1,7 @@
 import ArenaSpec.Entries
 import ArenaSpec.Loop66C0
 import ArenaSpec.Loop66C1
+import AllocArena.Admission
 
 /-!
 # The translated `ArenaAllocator`'s `free`, `resize` and `remap` against `FAllocSpec`
@@ -81,6 +82,16 @@ namespace AllocArena.ArenaSpec
 open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaLinux
 
 -- BEGIN case instances source reset
+/-! ## Creation -/
+
+/-- `allocator` of an initialized arena establishes the invariant (`CreateCt`). -/
+theorem creation : CreateCt heap_ArenaAllocator_allocator := by
+  intro CI ctx
+  fsym
+
+/-- The precondition holds at a program's start (`Admission.creation_start`). -/
+nonvacuity_witness creation := ⟨Admission.child, ⟨some 1, 0⟩, Admission.creation_start.toFAdmit⟩
+
 /-! ## `deinit` and `reset`
 
 The child enters through `CAllocSpec` of the allocator that the arena's vtable selects among the
@@ -263,6 +274,7 @@ theorem reset_retain_with_limit_ct :
 
 end AllocArena.ArenaSpec
 
+#print axioms AllocArena.ArenaSpec.creation
 #print axioms AllocArena.ArenaSpec.free_ct
 #print axioms AllocArena.ArenaSpec.resize_ct
 #print axioms AllocArena.ArenaSpec.remap_ct
