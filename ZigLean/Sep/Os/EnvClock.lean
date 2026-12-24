@@ -32,7 +32,7 @@ theorem Os.readClock_run (env : Os.Env) (k : Clock) (m : Mem) :
   of_run fun m r rF hh hp hs => by
     have hn : m.os.clockReads = n := hh.env (k := .clock) (sep_emp.mpr hp)
     obtain ⟨r₂, hb₂, rfl⟩ := envOwn_sep_elim (sep_emp.mpr hp)
-    refine ⟨_, _, _, by rw [Os.readClock_run, hn]; rfl,
+    refine ⟨_, _, _, by rw [Os.readClock_run, hn],
       (hh.putEnv (k := .clock) (n + 1)).leaveSc true,
       sep_lift.mpr ⟨rfl, sep_emp.mp (envOwn_sep_intro hb₂)⟩, (hs.putEnv .clock (n + 1)).leaveSc true⟩
 
