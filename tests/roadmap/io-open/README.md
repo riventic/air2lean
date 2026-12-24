@@ -8,8 +8,12 @@ an open interface, proved against the slot's library contract.
   the `std.Random` fill contract (`randomFillPre`/`randomFillPost`). `IoOpen/IoSlotSpec.lean`
   proves the die roll in 1..6 for every `Io` whose `random` slot holds a function that meets the
   contract (`roll_spec`).
-* `Toy` implements the slot with a counter in its userdata. Its vtable is `Io.failing`'s with
-  `random` replaced. `toyRandom_fill` proves that the translated `Toy.random` meets the contract,
+* `clock(io)` reads the clock through the `now` slot. Its contract (`clockReadPre`/`clockReadPost`)
+  says for every clock that the call returns some timestamp and touches only the implementation's
+  own state (`clock_spec`). `Toy.now` meets it (`toyNow_clock`, `clockToy_spec`). `awakeOnly` does
+  not: it reads one clock only (`awakeOnly_no_clock`).
+* `Toy` implements the two slots with a counter in its userdata. Its vtable is `Io.failing`'s with
+  `random` and `now` replaced. `toyRandom_fill` proves that the translated `Toy.random` meets the contract,
   `toy_dispatch` that the dispatch at its address does for every environment, and `rollToy_spec`
   is the roll over the toy's `Io`. The slots without a contract hold std's failing functions.
   The closure cut leaves them out (`exports.json`, `io_vtable_cut` in
@@ -40,12 +44,12 @@ an open interface, proved against the slot's library contract.
   environment. A `const` global with an `Io.VTable` gives it (`env_of_global`). Mutants: no vtable
   (`no_vtable_illegal`), a wake that wakes nobody (`lost_deadlocks`, `lost_no_env`), no lock
   (`no_lock_races`).
-* Negatives: `clock(io)` calls through `now`, a slot without a contract. Its translation and its
-  diagnostics fail with `no contract for std.Io.now` (`test_cli.py`). `clockPassed(io)` passes
-  that slot's function to `callNow`, whose call sees no slot. It is rejected by the function
-  type of the slot. `IoOpen/IoSlotNeg.lean`
-  states `roll_spec` with a client that knows only another slot, and with a claim beyond the
-  contract. Both must fail at their obstruction.
+* Negatives: `resolution(io)` calls through `clockResolution`, a slot without a contract. Its
+  translation and its diagnostics fail with `no contract for std.Io.clockResolution`
+  (`test_cli.py`). `resolutionPassed(io)` passes that slot's function to `callResolution`, whose
+  call sees no slot. It is rejected by the function type of the slot. `IoOpen/IoSlotNeg.lean`
+  states `roll_spec` with a client that knows only another slot, and `roll_spec` and `clock_spec`
+  with a claim beyond the contract. All must fail at their obstruction.
 
 `check.sh` translates the 0.16.0 and 0.17.1 exports with `registry.json` and `registry-futex.json`
 (which open the slot types of `Io.VTable` for the environment, premise EXT-05). It checks the

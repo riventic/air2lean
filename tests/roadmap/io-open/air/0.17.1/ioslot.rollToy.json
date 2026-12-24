@@ -48,7 +48,7 @@
  "src": {
   "file": "ioslot.zig",
   "module": "ioslot",
-  "decl_line": 38
+  "decl_line": 46
  },
  "params": [
   0

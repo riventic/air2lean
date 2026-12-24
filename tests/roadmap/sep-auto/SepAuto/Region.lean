@@ -1,5 +1,6 @@
 import ZigLean.Sep.Fsym.Auto
 import ZigLean.Sep.Mem.Items
+import ZigLean.Sep.Alloc.TryRegion
 
 /-!
 # `fsym` with the region library (`ZigLean/Sep/Alloc/Region.lean`)
@@ -471,6 +472,40 @@ theorem carve_start_realign (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array By
         FAssn.ex fun t : Array Byte =>
           ⟪t.size = bs.size - k⟫ ⋆ up (regionIn (p.add k) A S K 1 t)) := by
   fsym
+
+/-! ### An error union stored in a region (`Alloc/TryRegion.lean`) -/
+
+/-- Two pointer tries on one union in granted bytes: a write through the first is read through the
+second. -/
+def unionAlias (d : ErrorDomain) (y : BitVec 32) : MemM (Except ErrName (BitVec 32)) := do
+  let r ← Zig.finiteTryPayloadPtr d (BitVec 32) 4 p
+  let s ← Zig.finiteTryPayloadPtr d (BitVec 32) 4 p
+  match r, s with
+  | .ok a, .ok b => do Zig.store 4 a y; .ok <$> Zig.load (BitVec 32) 4 b
+  | .error e, _ => pure (.error e)
+  | _, .error e => pure (.error e)
+
+theorem unionAlias_ok (d : ErrorDomain) (bs : Array Byte) (hs : bs.size = 8) (x y : BitVec 32) :
+    FTotalTriple (up (regionIn p A S K 4 (writeBytes bs 0
+        ((errorUnionEnc d inferInstance).encode (.ok x : Except ErrName (BitVec 32))))))
+      (unionAlias p d y)
+      (fun r => ⟪r = .ok y⟫ ⋆ up (regionIn p A S K 4 (writeBytes bs 0
+        ((errorUnionEnc d inferInstance).encode (.ok y : Except ErrName (BitVec 32)))))) := by
+  unfold unionAlias
+  fsym
+
+/-- A union that holds an error has no payload to write: the walk of a store that expects one
+fails. -/
+theorem union_error_store_rejected (d : ErrorDomain) (bs : Array Byte) (_hs : bs.size = 8)
+    (y : BitVec 32) : True := by
+  fail_if_success
+    have : FTotalTriple (up (regionIn p A S K 4 (writeBytes bs 0
+          ((errorUnionEnc d inferInstance).encode (.error "Bad" : Except ErrName (BitVec 32))))))
+        (Zig.store 4 (errPayloadPtr (BitVec 32) p) y)
+        (fun _ => up (regionIn p A S K 4 (writeBytes bs 0
+          ((errorUnionEnc d inferInstance).encode (.ok y : Except ErrName (BitVec 32)))))) := by
+      fsym
+  trivial
 
 /-- An empty region beside the whole one (ledger #66's first goal, `up_region_empty`). -/
 theorem empty_beside (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (_hb : 0 < bs.size) :

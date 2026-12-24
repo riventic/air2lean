@@ -4341,6 +4341,27 @@
       },
       "block_sha256": "b08c9ca94756254b6476b79e3cb5ac6b599cf4d5c198d36d9720abd7f1f0c88f"
     },
+    "tests/roadmap/cond-cancel/mutations.py#deregister-epoch-kept": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-cancel/check.sh"
+      },
+      "block_sha256": "61421d13e2a39a2fcb080f0db17ece433c32212eb05325f5e6589aece08a87bd"
+    },
+    "tests/roadmap/cond-cancel/mutations.py#deregister-signals-not-clamped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-cancel/check.sh"
+      },
+      "block_sha256": "61421d13e2a39a2fcb080f0db17ece433c32212eb05325f5e6589aece08a87bd"
+    },
+    "tests/roadmap/cond-cancel/mutations.py#deregister-takes-signal": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-cancel/check.sh"
+      },
+      "block_sha256": "61421d13e2a39a2fcb080f0db17ece433c32212eb05325f5e6589aece08a87bd"
+    },
     "tests/roadmap/cond-start/mutations.py#condition-start-any-waiter": {
       "killed_by": {
         "kind": "check",
@@ -6728,19 +6749,40 @@
       },
       "block_sha256": "04cecd2a9019e36c3c1fb864a044131512e48073ff0fb53a9c1db5392610ccb3"
     },
+    "tests/roadmap/try-pointers/lifetimes/mutations.py#concurrent-writes-one-union": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/try-pointers/lifetimes/check.sh"
+      },
+      "block_sha256": "81769b5f8b747e88adabd99ab48c90f47d63d1c492bc685bbb2c8938602bc12b"
+    },
+    "tests/roadmap/try-pointers/lifetimes/mutations.py#heap-union-cleanup-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/try-pointers/lifetimes/check.sh"
+      },
+      "block_sha256": "81769b5f8b747e88adabd99ab48c90f47d63d1c492bc685bbb2c8938602bc12b"
+    },
     "tests/roadmap/try-pointers/lifetimes/mutations.py#payload-byte-index-moved": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/try-pointers/lifetimes/check.sh"
       },
-      "block_sha256": "212d3ae14848c2ec2111464f3d6c6c57060ae4da925fc3e77353b6b8f6ad8038"
+      "block_sha256": "81769b5f8b747e88adabd99ab48c90f47d63d1c492bc685bbb2c8938602bc12b"
     },
     "tests/roadmap/try-pointers/lifetimes/mutations.py#payload-write-into-error-code": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/try-pointers/lifetimes/check.sh"
       },
-      "block_sha256": "212d3ae14848c2ec2111464f3d6c6c57060ae4da925fc3e77353b6b8f6ad8038"
+      "block_sha256": "81769b5f8b747e88adabd99ab48c90f47d63d1c492bc685bbb2c8938602bc12b"
+    },
+    "tests/roadmap/try-pointers/lifetimes/mutations.py#union-code-not-cleared": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/try-pointers/lifetimes/check.sh"
+      },
+      "block_sha256": "81769b5f8b747e88adabd99ab48c90f47d63d1c492bc685bbb2c8938602bc12b"
     },
     "tests/roadmap/try-pointers/mutate-offset.py#payload8-success-offset": {
       "killed_by": {

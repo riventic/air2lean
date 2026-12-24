@@ -2,6 +2,7 @@ import ZigLean.Sep.Fsym.AutoWP
 import ZigLean.Sep.Thread.ThreadCall
 import ZigLean.Sep.Mem.Local
 import ZigLean.Sep.Thread.ThreadFacts
+import ZigLean.Sep.Sync.ForkJoin
 
 /-!
 # `fsym` on a thread's run in a protocol (`Proto.WP`, the `WP` backend)
@@ -10,7 +11,8 @@ A run of thread `t` of any protocol `P`, from a context where `t` owns its part 
 `MemM` segments walked by the thread backend with their posts inferred (each segment's
 precondition is the context's assertion about the part, the next one's is the previous post),
 the final post from the segments' facts. A call of a concurrent function known only by its
-contract (`CTriple`) is the caller's rule `WP.call_fowned` (`Thread/ThreadCall.lean`). `main`'s
+contract (`CTriple`) is the caller's rule `WP.call_fowned` (`Thread/ThreadCall.lean`). A spawn that
+splits the part (`Sync/ForkJoin.lean`), the split found by the planner. `main`'s
 start: its own stack block, the protocol's start at its spawn (backwards or forwards) and the
 spawn's facts from the fork's run.
 -/
@@ -382,6 +384,50 @@ theorem main_start_ex (σ : Placement) (n : Nat) :
       { mem0 σ with current := 0 } n := by
   have := FOwned.start0_facts (σ := σ) (m := mem0 σ) rfl
   fsym [FTriple.allocStackDrop, start_ex, spawn_threads]
+
+/-! ### A spawn that splits the thread's part (ledger wp-part-split) -/
+
+/-- The child of `split_spawn`: it gets a word and gives it back. -/
+inductive KidWord : Ptr → FAssn → FAssn → Prop
+  | word (p : Ptr) (v : BitVec 32) : KidWord p (up (pts p 4 v)) (up (pts p 4 v))
+
+/-- **The part's update `EUpd P (B ⋆ ?A)` of a spawn**: the planner finds the child's word in the
+thread's part, between two others, and what it leaves is the unknown `?A`, which the next command
+reads. The words lie in the thread's own new blocks, whose indices (`m.blocks.size`, the size after
+the first allocation) are values (`unifyBlocks`). -/
+theorem split_spawn {K : FAssn} {ks : List (ThreadId × FAssn)} (G : ThreadId → Res × FJ) (m : Mem)
+    (r : Res) (n : Nat) (hc : m.current = 0) (hpl : plain r)
+    (hi : (ForkJoin.proto KidWord).inv (upd G 0 (r, .run K ks)) m) :
+    (ForkJoin.proto KidWord).WP 0 (ConcM.liftMem (allocStack 4 4) >>= fun p =>
+        ConcM.liftMem (allocStack 4 4) >>= fun q =>
+        ConcM.liftMem (store (α := BitVec 32) 4 p 1) >>= fun _ =>
+        ConcM.liftMem (store (α := BitVec 32) 4 q 2) >>= fun _ =>
+        (spawnC p : CM Ptr Unit (Except ErrName ThreadId)).run () >>= fun _ =>
+        ConcM.liftMem (load (BitVec 32) 4 q))
+      (fun v _ _ _ => v = 2) G m n := by
+  fsym [ForkJoin.wp_step (C := KidWord), ForkJoin.wp_spawn (C := KidWord) (.word _ 1)]
+
+/-- The child's word given away is in no part: the thread does not read it after the spawn. -/
+theorem split_spawn_gone {K : FAssn} {ks : List (ThreadId × FAssn)} (G : ThreadId → Res × FJ)
+    (m : Mem) (r : Res) (n : Nat) (p : Ptr) (_hc : m.current = 0) (_hp : up (pts p 4 (1 : BitVec 32)) r)
+    (_hi : (ForkJoin.proto KidWord).inv (upd G 0 (r, .run K ks)) m) : True := by
+  fail_if_success
+    have : (ForkJoin.proto KidWord).WP 0
+        ((spawnC p : CM Ptr Unit (Except ErrName ThreadId)).run () >>= fun _ =>
+          ConcM.liftMem (load (BitVec 32) 4 p)) (fun v _ _ _ => v = 1) G m n := by
+      fsym [ForkJoin.wp_step (C := KidWord), ForkJoin.wp_spawn (C := KidWord) (.word _ 1)]
+  trivial
+
+/-- A word that the thread does not own is not given to a child. -/
+theorem split_spawn_missing {K : FAssn} {ks : List (ThreadId × FAssn)} (G : ThreadId → Res × FJ)
+    (m : Mem) (r : Res) (n : Nat) (p q : Ptr) (_hc : m.current = 0)
+    (_hp : up (pts q 4 (1 : BitVec 32)) r)
+    (_hi : (ForkJoin.proto KidWord).inv (upd G 0 (r, .run K ks)) m) : True := by
+  fail_if_success
+    have : (ForkJoin.proto KidWord).WP 0
+        ((spawnC p : CM Ptr Unit (Except ErrName ThreadId)).run ()) (fun _ _ _ _ => True) G m n := by
+      fsym [ForkJoin.wp_spawn (C := KidWord) (.word _ 1)]
+  trivial
 
 end SepAuto.WP
 

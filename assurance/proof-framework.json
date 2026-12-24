@@ -37,6 +37,12 @@
       "approved": "Coordinator, 2026-12-23 (#1364): Conc.Proto.Gives is a property of a protocol's invariant and names no program; Layout is the existing data record with an environment field"
     },
     {
+      "name": "CondCancelImpl",
+      "module": "ZigLean.Sep.Sync.Cond",
+      "status": "target",
+      "approved": "Coordinator, 2026-12-24 (#1373): a contract structure over the existing P.WP: CondImpl with the cancelable wait of std's Io.Condition (0.17.1); no statement of CondImpl changes"
+    },
+    {
       "name": "CondImpl",
       "module": "ZigLean.Sep.Sync.Cond",
       "status": "target",
@@ -275,6 +281,12 @@
       "module": "ZigLean.Sep.Sync.IoFutex",
       "status": "target",
       "approved": "coordinator 2026-12-21 (S6 step E1 futex Io contract, option (a), PR #1295 comment)"
+    },
+    {
+      "name": "IoFutexImpl.CancelWord",
+      "module": "ZigLean.Sep.Sync.IoFutex",
+      "status": "target",
+      "approved": "Coordinator, 2026-12-24 (#1373): a contract structure over the existing P.WP: the futex contract's cancelable wait on a word next to a lock, asked for only by a client of that wait"
     },
     {
       "name": "Layout",
