@@ -47,9 +47,13 @@ def boolHead (f : Func) : List Inst → List Inst
 /-- `f` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or`, in every body. -/
 abbrev boolFunc (f : Func) : Func := Walk.func (boolHead f) f
 
+section Run
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+
 /-- The renamed instruction runs as the instruction did, in every context whose function has the
 types of `f`. -/
-theorem execInst_boolOp (f : Func) (c : Ctx) (hc : ∃ b, c.func = f.withBody b) (x : InstId)
+theorem execInst_boolOp (f : Func) (c : Ctx M) (hc : ∃ b, c.func = f.withBody b) (x : InstId)
     (t : TyId) (op : Op) (rest : List Inst) (env : Env) :
     execInst c ⟨x, t, op⟩ rest env = execInst c ⟨x, t, boolOp f t op⟩ rest env := by
   obtain ⟨b, hb⟩ := hc
@@ -70,12 +74,14 @@ theorem execInst_boolOp (f : Func) (c : Ctx) (hc : ∃ b, c.func = f.withBody b)
 
 /-- **The rename of the head keeps a list's run**, in every context that runs `f` with some
 body and every environment. -/
-theorem execBody_boolHead (f : Func) (c : Ctx) (hc : ∃ b, c.func = f.withBody b) (l : List Inst)
+theorem execBody_boolHead (f : Func) (c : Ctx M) (hc : ∃ b, c.func = f.withBody b) (l : List Inst)
     (env : Env) : execBody c l env = execBody c (boolHead f l) env := by
   rcases l with _ | ⟨⟨x, t, op⟩, r⟩
   · rfl
   · simp only [boolHead, execBody]
     exact execInst_boolOp f c hc x t op r env
+
+end Run
 
 /-- The rename keeps a list's register classification: `bool_and`/`bool_or` use their operands
 as `bit_and`/`bit_or` do. -/
@@ -116,7 +122,9 @@ theorem cntBody_boolHead (f : Func) (P : Inst → Bool) (hP : Walk.UseTest P) (l
 `boolOps`): for every function `f`, every argument list, the full memory and every oracle, `f`
 and `f` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or`, in every body, have
 the same execution. -/
-theorem execFunc_boolOps (prog : Prog) (o : Oracle) (f : Func) (args : List Value) :
+theorem execFunc_boolOps {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M]
+    [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt]
+    [LawfulBody M] (prog : Prog) (o : Oracle M) (f : Func) (args : List Value) :
     execFunc prog o f args = execFunc prog o (boolFunc f) args :=
   Walk.execFunc_walk (r := .eq) (boolHead f) f (execBody_boolHead f)
     (Walk.keeps_of_reg _ f (regBody_boolHead f) (cntBody_boolHead f)) prog o args

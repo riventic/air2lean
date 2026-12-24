@@ -54,8 +54,12 @@ and the memory alone, is not `x` and does not read it. -/
 def between (x : InstId) (j : Inst) : Bool :=
   Sink.passOp j.op && j.id != x && freeInst x j
 
+section Run
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+
 /-- The check of a condition that is `true` leaves its block with `void`. -/
-theorem execBody_checkOf (c : Ctx) {x i : InstId} {bd : List Inst} (h : checkOf x i bd = true)
+theorem execBody_checkOf (c : Ctx M) {x i : InstId} {bd : List Inst} (h : checkOf x i bd = true)
     (env : Env) (tx : TyId) :
     execBody c bd (env.set x tx (.bool true)) = pure (.br i .void) := by
   rcases bd with _ | ⟨⟨id, ty, op⟩, _ | ⟨j, rest⟩⟩
@@ -80,12 +84,12 @@ theorem execBody_checkOf (c : Ctx) {x i : InstId} {bd : List Inst} (h : checkOf 
 
 /-- **A check of a true condition goes**: with `x` bound to `true`, the instructions `Q` that
 may stand between, the check `i` of `x`, then `R`, run as `Q` then `R` without the binding. -/
-theorem execBody_dropCheck (c : Ctx) (x : InstId) (tx : TyId) (i : InstId) (ti : TyId)
+theorem execBody_dropCheck (c : Ctx M) (x : InstId) (tx : TyId) (i : InstId) (ti : TyId)
     {bd : Array Inst} (hbd : checkOf x i bd.toList = true) {R : List Inst}
     (hx : freeBody x R = true) (hi : freeBody i R = true) :
     ∀ (Q : List Inst), (∀ j ∈ Q, between x j = true) → ∀ (env : Env) (fr : Frame) (m : Zig.Mem),
-      (((execBody c (Q ++ ⟨i, ti, .block bd⟩ :: R) (env.set x tx (.bool true))).run fr).run m).run =
-        (((execBody c (Q ++ R) env).run fr).run m).run := by
+      startAt m ((execBody c (Q ++ ⟨i, ti, .block bd⟩ :: R) (env.set x tx (.bool true))).run fr) =
+        startAt m ((execBody c (Q ++ R) env).run fr) := by
   intro Q
   induction Q with
   | nil =>
@@ -131,6 +135,8 @@ theorem execBody_dropCheck (c : Ctx) (x : InstId) (tx : TyId) (i : InstId) (ti :
       rw [Sink.set_comm env hne]
       exact ih hQ' _ fr m
 
+end Run
+
 /-! ## A comparison that is true in every environment -/
 
 /-- The operation `op` is quiet and, in every environment and on every memory of `f`, stuck or
@@ -163,9 +169,13 @@ every body. -/
 abbrev trueFunc (T : Op → Bool) (S : InstId → Bool) (f : Func) : Func :=
   Walk.func (trueHead T S) f
 
+section Lift
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+
 /-- **Dropping a comparison that is always true and its check**: the list before is stuck or
 has the run of the list after, in every environment. -/
-theorem execBody_trueHead (T : Op → Bool) (S : InstId → Bool) (c : Ctx)
+theorem execBody_trueHead (T : Op → Bool) (S : InstId → Bool) (c : Ctx M)
     (hT : ∀ op, T op = true → AlwaysTrue c.func op) (l : List Inst) (env : Env) :
     execBody c l env ⊑ execBody c (trueHead T S l) env := by
   rcases l with _ | ⟨⟨x, tx, xop⟩, r⟩
@@ -183,24 +193,21 @@ theorem execBody_trueHead (T : Op → Bool) (S : InstId → Bool) (c : Ctx)
           obtain ⟨⟨⟨_, hck⟩, hfx⟩, hfi⟩ := hcond
           have hr : r = r.takeWhile (between x) ++ ⟨i, ti, .block bd⟩ :: R := by
             rw [← hdrop, List.takeWhile_append_dropWhile]
-          intro fr m
-          show FlatOrder.rel (b := (none : Option (Except Zig.Error ((Exit × Frame) × Zig.Mem))))
-            (((execBody c (⟨x, tx, xop⟩ :: r) env).run fr).run m).run
-            (((execBody c (r.takeWhile (between x) ++ R) env).run fr).run m).run
+          refine fun fr => le_startAt (x := (execBody c (⟨x, tx, xop⟩ :: r) env).run fr)
+            (y := (execBody c (r.takeWhile (between x) ++ R) env).run fr) fun m => ?_
           rw [show execBody c (⟨x, tx, xop⟩ :: r) env = execBody c (⟨x, tx, xop⟩ ::
             (r.takeWhile (between x) ++ ⟨i, ti, .block bd⟩ :: R)) env from by rw [← hr]]
           simp only [execBody]
-          rw [execInst_quiet c x tx _ env hq, liftMem_bind_run, StateT.run_bind, ExceptT.run_bind]
+          rw [execInst_quiet c x tx _ env hq, liftMem_bind_run, startAt_mem]
           rcases htrue env x tx m with he | he
           · rw [he]
-            exact FlatOrder.rel.bot
+            exact LawfulBody.stuck_le _
           · rw [he]
-            show FlatOrder.rel (b := (none : Option (Except Zig.Error ((Exit × Frame) × Zig.Mem))))
-              (((execBody c (r.takeWhile (between x) ++ ⟨i, ti, .block bd⟩ :: R)
-                (env.set x tx (.bool true))).run fr).run m).run _
+            show startAt m ((execBody c (r.takeWhile (between x) ++ ⟨i, ti, .block bd⟩ :: R)
+              (env.set x tx (.bool true))).run fr) ⊑ _
             rw [execBody_dropCheck c x tx i ti hck hfx hfi _
               (List.all_eq_true.mp List.all_takeWhile) env fr m]
-            exact FlatOrder.rel.refl
+            exact PartialOrder.rel_refl
         · exact PartialOrder.rel_refl
       · exact PartialOrder.rel_refl
     · simp only [hhead, Bool.false_eq_true, ↓reduceIte]
@@ -212,7 +219,7 @@ function `f`, every test `T` of operations that are stuck or `true` in every env
 `f`'s `alloc`s (`Walk.keeps`, a check of `f`), every argument list, the full memory and every
 oracle, the function without the instructions in `S` whose operation is in `T`, and their
 checks, has every behaviour of `f`. -/
-theorem execFunc_trueCheck (T : Op → Bool) (S : InstId → Bool) (prog : Prog) (o : Oracle)
+theorem execFunc_trueCheck (T : Op → Bool) (S : InstId → Bool) (prog : Prog) (o : Oracle M)
     (f : Func) (hT : ∀ op, T op = true → AlwaysTrue f op)
     (hreg : Walk.keeps (trueHead T S) f = true) (args : List Value) :
     execFunc prog o f args ⊑ execFunc prog o (trueFunc T S f) args :=
@@ -220,6 +227,8 @@ theorem execFunc_trueCheck (T : Op → Bool) (S : InstId → Bool) (prog : Prog)
     (fun c hc l env => execBody_trueHead T S c
       (fun op h => by obtain ⟨b, hb⟩ := hc; rw [hb]; exact (hT op h).withBody b) l env)
     hreg prog o args
+
+end Lift
 
 /-! ## `0 <= x` -/
 
@@ -297,7 +306,9 @@ abbrev zeroLeFunc (S : InstId → Bool) (f : Func) : Func := trueFunc (zeroLe f)
 /-- **Dropping `0 <= x` checks refines a function's execution** (V02, Canon `dropTrueChecks`,
 the case of an unsigned constant 0): the instance of `execFunc_trueCheck` for `zeroLe`. It is no
 equality: `f` is stuck at a comparison whose `x` is no integer of the constant's width. -/
-theorem execFunc_zeroLe (S : InstId → Bool) (prog : Prog) (o : Oracle) (f : Func)
+theorem execFunc_zeroLe {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M]
+    [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt]
+    [LawfulBody M] (S : InstId → Bool) (prog : Prog) (o : Oracle M) (f : Func)
     (hreg : Walk.keeps (trueHead (zeroLe f) S) f = true) (args : List Value) :
     execFunc prog o f args ⊑ execFunc prog o (zeroLeFunc S f) args :=
   execFunc_trueCheck (zeroLe f) S prog o f (fun _ h => zeroLe_true h) hreg args

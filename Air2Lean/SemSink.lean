@@ -121,77 +121,72 @@ theorem run_ok {α : Type} {x : MemM α} (hx : Lifted x) {m : Zig.Mem} {a : α}
 
 end Lifted
 
-/-- A step of a body that is stuck, an error, or a value with the frame and the memory
-unchanged. -/
-def Still {α : Type} (x : SM α) : Prop :=
-  ∀ fr m, ((x.run fr).run m).run = none ∨ (∃ e, ((x.run fr).run m).run = some (.error e)) ∨
-    ∃ a, ((x.run fr).run m).run = some (.ok ((a, fr), m))
+section StillBody
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
 
-/-- A memory step in a body, on one frame. -/
-theorem liftMem_bind_run {α β : Type} (x : MemM α) (k : α → SM β) (fr : Frame) :
-    (liftMem x >>= k).run fr = x >>= fun a => (k a).run fr := by
-  show ((StateT.lift x : SM α) >>= k).run fr = _
-  rw [StateT.run_bind, StateT.run_lift, bind_assoc]
-  simp only [pure_bind]
+/-- A step of a body that is stuck, an error, or a value with the frame and the memory
+unchanged: a still memory step, so a body in `Zig.ConcM` does not stop in it. -/
+def Still {α : Type} (x : StateT Frame M α) : Prop := ∃ y : MemM α, StillM y ∧ x = liftMem y
 
 namespace Still
 
-theorem pure {α : Type} (a : α) : Still (Pure.pure a : SM α) := fun _ _ => .inr (.inr ⟨a, rfl⟩)
+omit [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [LawfulMonad M]
+  [LawfulBody M] in
+theorem liftMem {α : Type} {x : MemM α} (h : StillM x) : Still (Sem.liftMem x : StateT Frame M α) :=
+  ⟨x, h, rfl⟩
 
-theorem liftMem {α : Type} {x : MemM α} (h : StillM x) : Still (Sem.liftMem x) := by
-  intro fr m
-  have e : (Sem.liftMem x).run fr = x >>= fun a => Pure.pure (a, fr) := rfl
-  rw [e, StateT.run_bind, ExceptT.run_bind]
-  rcases h m with h | ⟨e, h⟩ | ⟨a, h⟩
-  · left; rw [h]; rfl
-  · right; left; exact ⟨e, by rw [h]; rfl⟩
-  · right; right; exact ⟨a, by rw [h]; rfl⟩
+omit [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [LawfulMonad M]
+  [LawfulBody M] in
+theorem liftR {α : Type} (x : Result α) : Still (Sem.liftR x : StateT Frame M α) := liftMem (StillM.lift x)
 
-theorem liftR {α : Type} (x : Result α) : Still (Sem.liftR x) := liftMem (StillM.lift x)
+theorem pure {α : Type} (a : α) : Still (Pure.pure a : StateT Frame M α) :=
+  ⟨Pure.pure a, StillM.lift (Pure.pure a), (liftMem_pure a).symm⟩
 
-theorem bind {α β : Type} {x : SM α} {k : α → SM β} (hx : Still x) (hk : ∀ a, Still (k a)) :
-    Still (x >>= k) := by
-  intro fr m
-  rw [StateT.run_bind, StateT.run_bind, ExceptT.run_bind]
-  rcases hx fr m with h | ⟨e, h⟩ | ⟨a, h⟩
-  · left; rw [h]; rfl
-  · right; left; exact ⟨e, by rw [h]; rfl⟩
-  · rw [h]; exact hk a fr m
+theorem bind {α β : Type} {x : StateT Frame M α} {k : α → StateT Frame M β} (hx : Still x)
+    (hk : ∀ a, Still (k a)) : Still (x >>= k) := by
+  obtain ⟨y, hy, rfl⟩ := hx
+  obtain ⟨z, hz⟩ := Classical.axiomOfChoice hk
+  exact ⟨y >>= z, StillM.bind hy fun a => (hz a).1,
+    by rw [liftMem_bind]; exact bind_congr fun a => (hz a).2⟩
 
 /-- A still step before two continuations, on one frame and memory: the continuations decide. -/
-theorem step {α β : Type} {x : SM α} (hx : Still x) {k₁ k₂ : α → SM β} (fr : Frame) (m : Zig.Mem)
-    (hk : ∀ a, UbOut (((k₁ a).run fr).run m).run (((k₂ a).run fr).run m).run) :
-    UbOut (((x >>= k₁).run fr).run m).run (((x >>= k₂).run fr).run m).run := by
-  simp only [StateT.run_bind, ExceptT.run_bind]
-  rcases hx fr m with h | ⟨e, h⟩ | ⟨a, h⟩
-  · left; rw [h]; rfl
-  · right; right; rw [h]; rfl
-  · rw [h]; exact hk a
+theorem step {α β : Type} {x : StateT Frame M α} (hx : Still x) {k₁ k₂ : α → StateT Frame M β}
+    (fr : Frame) (m : Zig.Mem)
+    (hk : ∀ a, UbM (startAt m ((k₁ a).run fr)) (startAt m ((k₂ a).run fr))) :
+    UbM (startAt m ((x >>= k₁).run fr)) (startAt m ((x >>= k₂).run fr)) := by
+  obtain ⟨y, hy, rfl⟩ := hx
+  rw [liftMem_bind_run, liftMem_bind_run, startAt_mem, startAt_mem]
+  rcases hy m with h | ⟨e, h⟩ | ⟨a, h⟩ <;> rw [h]
+  · exact UbM.refl _
+  · exact UbM.refl _
+  · exact hk a
 
 /-- A still step before two continuations that agree after it, on one frame and memory. -/
-theorem step_eq {α β : Type} {x : SM α} (hx : Still x) {k₁ k₂ : α → SM β} (fr : Frame)
-    (m : Zig.Mem) (hk : ∀ a, (((k₁ a).run fr).run m).run = (((k₂ a).run fr).run m).run) :
-    (((x >>= k₁).run fr).run m).run = (((x >>= k₂).run fr).run m).run := by
-  simp only [StateT.run_bind, ExceptT.run_bind]
-  rcases hx fr m with h | ⟨e, h⟩ | ⟨a, h⟩
-  · simp only [h]; rfl
-  · simp only [h]; rfl
-  · simp only [h]; exact hk a
+theorem step_eq {α β : Type} {x : StateT Frame M α} (hx : Still x) {k₁ k₂ : α → StateT Frame M β}
+    (fr : Frame) (m : Zig.Mem) (hk : ∀ a, startAt m ((k₁ a).run fr) = startAt m ((k₂ a).run fr)) :
+    startAt m ((x >>= k₁).run fr) = startAt m ((x >>= k₂).run fr) := by
+  obtain ⟨y, hy, rfl⟩ := hx
+  rw [liftMem_bind_run, liftMem_bind_run, startAt_mem, startAt_mem]
+  rcases hy m with h | ⟨e, h⟩ | ⟨a, h⟩ <;> rw [h]
+  exact hk a
 
 end Still
 
 /-- A silent memory step before, on one frame and memory: where it has a value, its continuation
 decides. -/
-theorem ub_silent_at {α β : Type} {x : MemM α} (hx : Silent x) {k : α → SM β} {y : SM β}
-    (fr : Frame) (m : Zig.Mem)
+theorem ub_silent_at {α β : Type} {x : MemM α} (hx : Silent x) {k : α → StateT Frame M β}
+    {y : StateT Frame M β} (fr : Frame) (m : Zig.Mem)
     (hk : ∀ a, (x.run m).run = some (.ok (a, m)) →
-      UbOut (((k a).run fr).run m).run ((y.run fr).run m).run) :
-    UbOut (((liftMem x >>= k).run fr).run m).run ((y.run fr).run m).run := by
-  rw [liftMem_bind_run, StateT.run_bind, ExceptT.run_bind]
-  rcases hx m with h | h | ⟨a, h⟩
-  · left; rw [h]; rfl
-  · right; left; rw [h]; rfl
-  · rw [h]; exact hk a h
+      UbM (startAt m ((k a).run fr)) (startAt m (y.run fr))) :
+    UbM (startAt m ((liftMem x >>= k).run fr)) (startAt m (y.run fr)) := by
+  rw [liftMem_bind_run, startAt_mem]
+  rcases hx m with h | h | ⟨a, h⟩ <;> rw [h]
+  · exact UbM.stuck _
+  · exact UbM.illegal _
+  · exact hk a h
+
+end StillBody
 
 /-! ## Instructions that are still -/
 
@@ -293,8 +288,12 @@ theorem evalMem_still (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
     | exact StillM.lift (evalLanes f env _)
     | exact StillM.lift (evalPure f env _)
 
+section Exec
+variable {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [BodyMonad M Tgt]
+
 /-- A quiet operation runs by `execInst`'s last arm. -/
-theorem execInst_quiet (c : Ctx) (id : InstId) (ty : TyId) {op : Op} (rest : List Inst) (env : Env)
+theorem execInst_quiet (c : Ctx M) (id : InstId) (ty : TyId) {op : Op} (rest : List Inst) (env : Env)
     (h : quiet op = true) :
     execInst c ⟨id, ty, op⟩ rest env =
       liftMem (evalMem c.func env ⟨id, ty, op⟩) >>= fun v => execBody c rest (env.set id ty v) := by
@@ -334,7 +333,7 @@ theorem held_store {f : Func} {env : Env} {p v : Val} (hp : operand f env p = pu
 /-- **An instruction runs the rest of its list only in its own binding** (or, debug information,
 in the environment it found), after a store to a read-only copy in the environment with its value:
 two rests that run alike there give the instruction one run. -/
-theorem execInst_congr (c : Ctx) (id : InstId) (ty : TyId) (op : Op) {r r' : List Inst}
+theorem execInst_congr [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M] (c : Ctx M) (id : InstId) (ty : TyId) (op : Op) {r r' : List Inst}
     {env : Env} (hh : ∀ env' w, Held c.func env env' →
       execBody c r (env'.set id ty w) = execBody c r' (env'.set id ty w))
     (h0 : execBody c r env = execBody c r' env) :
@@ -344,18 +343,15 @@ theorem execInst_congr (c : Ctx) (id : InstId) (ty : TyId) (op : Op) {r r' : Lis
   case store p v =>
     simp only [execInst]
     rcases result_split (operand c.func env p) with hx | ⟨e, hx⟩ | ⟨w, hx⟩
-    · rw [hx]; rfl
-    · rw [hx]; rfl
+    · simp only [hx, liftR_stuck_bind]
+    · simp only [hx, liftR_throw_bind]
     · cases w
       case refNew =>
-        rw [hx]
         rcases result_split (refStore c.func env p v) with hs | ⟨e, hs⟩ | ⟨w, hs⟩
-        · rw [hs]; rfl
-        · rw [hs]; rfl
+        · simp only [hx, liftR_pure_bind, hs, map_eq_pure_bind, liftR_stuck_bind]
+        · simp only [hx, liftR_pure_bind, hs, map_eq_pure_bind, liftR_throw_bind]
         · have hk := hh _ .void (held_store hx (congrArg ExceptT.run hs))
-          rw [hs]
-          show execBody c r ((env.hold p (some w)).set id ty .void) = _
-          rw [hk]; rfl
+          simp only [hx, liftR_pure_bind, hs, map_eq_pure_bind, pure_bind, hk]
       all_goals
         rw [hx]
         simp only [liftR_pure_bind, pure_bind, bind_assoc, Env.hold_none, h]
@@ -387,23 +383,24 @@ def checkBody : List Inst → Bool
       | _ => false) && panicHead el.toList
   | _ => false
 
-theorem execBody_panicHead (c : Ctx) {l : List Inst} (env : Env) (h : panicHead l = true) :
-    Still (execBody c l env) := by
+/-- A body that starts with a panic is that panic. -/
+theorem execBody_panicHead (c : Ctx M) {l : List Inst} (env : Env) (h : panicHead l = true) :
+    ∃ e, execBody c l env = liftR (throw e) := by
   rcases l with _ | ⟨⟨id, ty, op⟩, rest⟩
   · simp [panicHead] at h
   · cases op <;> try (simp [panicHead] at h; done)
-    case unreach | trap => simp only [execBody, execInst]; exact Still.liftR _
+    case unreach | trap => simp only [execBody, execInst]; exact ⟨_, rfl⟩
     case call cv args =>
       cases cv <;> try (simp [panicHead] at h; done)
       case func name nr sp =>
         simp only [panicHead] at h
         cases he : panicOf? name with
         | none => rw [he] at h; cases h
-        | some e => simp only [execBody, execInst, he]; exact Still.liftR _
+        | some e => simp only [execBody, execInst, he]; exact ⟨_, rfl⟩
 
 /-- A safety check's body leaves the frame and the memory alone: it reads its condition and
 branches or panics. -/
-theorem execBody_check (c : Ctx) {l : List Inst} (env : Env) (h : checkBody l = true) :
+theorem execBody_check [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M] (c : Ctx M) {l : List Inst} (env : Env) (h : checkBody l = true) :
     Still (execBody c l env) := by
   rcases l with _ | ⟨⟨id, ty, op⟩, _ | ⟨j, rest⟩⟩
   · simp [checkBody] at h
@@ -420,8 +417,11 @@ theorem execBody_check (c : Ctx) {l : List Inst} (env : Env) (h : checkBody l = 
         case br t u =>
           simp only [execBody, execInst]
           exact Still.bind (Still.liftR _) fun _ => Still.pure _
-      · exact execBody_panicHead c env hel
+      · obtain ⟨e, he⟩ := execBody_panicHead c env hel
+        rw [he]; exact Still.liftR _
   · simp [checkBody] at h
+
+end Exec
 
 end Air2Lean.Sem
 
@@ -786,11 +786,13 @@ theorem keeps_of_reg (g : List Inst → List Inst) (f : Func)
 /-! ## The simulation -/
 
 section Sim
-variable {r : Rel} (c : Ctx) (b : Array Inst) (g : List Inst → List Inst) (I : Env → Prop)
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+variable {r : Rel} (c : Ctx M) (b : Array Inst) (g : List Inst → List Inst) (I : Env → Prop)
   (Q : Inst → Bool)
 
 /-- `c` running the body `b`. -/
-abbrev wctx : Ctx := { c with func := c.func.withBody b }
+abbrev wctx : Ctx M := { c with func := c.func.withBody b }
 
 /-- **The walk**: a body before and after a list rewrite that is in the relation `r` (`=`, `⊑`
 or `≼`) on every list in every environment of the invariant `I`, where every instruction of the
@@ -1012,15 +1014,15 @@ theorem execBody_walk
     case call cv args =>
       cases cv <;> first
         | exact (h14 _ _ _ _ rfl).elim
-        | (simp only [inst, execInst, evalStep_memM, wctx, evalMem_withBody]
+        | (simp only [inst, execInst, wctx, evalStep_withBody]
            exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest)
     case sliceElemVal sv idx =>
       cases sv <;> first
         | exact (h18 _ _ rfl).elim
-        | (simp only [inst, execInst, evalStep_memM, wctx, evalMem_withBody]
+        | (simp only [inst, execInst, wctx, evalStep_withBody]
            exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest)
     case loopSwitchBr =>
-      simp only [inst, execInst, evalStep_memM, wctx, evalMem_withBody]
+      simp only [inst, execInst, wctx, evalStep_withBody]
       exact Rl.bind (Rl.refl _) fun v => ih v (hset _ env v hq hI) hrest
     all_goals first
       | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
@@ -1029,10 +1031,14 @@ theorem execBody_walk
       | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
       | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
       | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim
-      | (simp only [inst, execInst, evalStep_memM, wctx, evalMem_withBody]
+      | (simp only [inst, execInst, wctx, evalStep_withBody]
          exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest)
 
 end Sim
+
+section Lift
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
 
 /-- **A list rewrite that is in a relation on every list of an invariant is in it on every
 function**: for every relation `r` (`=`, `⊑` or `≼`), every function `f`, every invariant `I` of
@@ -1047,10 +1053,10 @@ theorem execFunc_walk_inv {r : Rel} (g : List Inst → List Inst) (f : Func) (I 
     (hset : ∀ i env v, P i = true → I env → I (env.set i.id i.ty v))
     (hhold : ∀ env p held, I env → I (env.hold p held))
     (hP : everyBody P f.body.toList = true)
-    (hg : ∀ (c : Ctx), (∃ b, c.func = f.withBody b) → ∀ l env, I env →
+    (hg : ∀ (c : Ctx M), (∃ b, c.func = f.withBody b) → ∀ l env, I env →
       Rl r (execBody c l env) (execBody c (g l) env))
     (hreg : keeps g f = true)
-    (prog : Prog) (o : Oracle) (args : List Value) :
+    (prog : Prog) (o : Oracle M) (args : List Value) :
     RlM r (execFunc prog o f args) (execFunc prog o (func g f) args) := by
   let K := allocAt fun a t => regBody a (body g f.body.toList) == regBody a f.body.toList &&
     copyAlloc (func g f) a t == copyAlloc f a t
@@ -1068,14 +1074,16 @@ theorem execFunc_walk_inv {r : Rel} (g : List Inst → List Inst) (f : Func) (I 
 /-- **A list rewrite that is in a relation on every list is in it on every function**:
 `execFunc_walk_inv` for the trivial invariant (the rewrite in `r` in every environment). -/
 theorem execFunc_walk {r : Rel} (g : List Inst → List Inst) (f : Func)
-    (hg : ∀ (c : Ctx), (∃ b, c.func = f.withBody b) → ∀ l env,
+    (hg : ∀ (c : Ctx M), (∃ b, c.func = f.withBody b) → ∀ l env,
       Rl r (execBody c l env) (execBody c (g l) env))
     (hreg : keeps g f = true)
-    (prog : Prog) (o : Oracle) (args : List Value) :
+    (prog : Prog) (o : Oracle M) (args : List Value) :
     RlM r (execFunc prog o f args) (execFunc prog o (func g f) args) :=
   execFunc_walk_inv g f (fun _ => True) (fun _ => true) trivial (fun _ _ _ _ _ => trivial)
     (fun _ _ _ _ => trivial)
     (everyBody_of_all _ (fun _ => rfl) _) (fun c hc l env _ => hg c hc l env) hreg prog o args
+
+end Lift
 
 end Air2Lean.Walk
 
@@ -1129,22 +1137,25 @@ theorem set_comm (env : Env) {x j : InstId} (h : ¬j = x) (tx tj : TyId) (v w : 
     simp only [↓reduceIte, h]
   · simp only [h1, ↓reduceIte]
 
+section Run
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+
 /-- The formation `x`, with the value `v` on the memory `m`, after the instructions `B` that it
 may pass: the body that ran it first has the outcome of the body that runs it after `B`. -/
-theorem execBody_sink_at (c : Ctx) (x : InstId) (tx : TyId) {xop : Op} (hx : formation xop = true)
+theorem execBody_sink_at (c : Ctx M) (x : InstId) (tx : TyId) {xop : Op} (hx : formation xop = true)
     (R : List Inst) : ∀ (B : List Inst), (∀ j ∈ B, passable x xop j = true) →
     ∀ (env : Env) (fr : Frame) (m : Zig.Mem) (v : Value),
       ((evalMem c.func env ⟨x, tx, xop⟩).run m).run = some (.ok (v, m)) →
-      UbOut (((execBody c (B ++ R) (env.set x tx v)).run fr).run m).run
-        (((execBody c (B ++ ⟨x, tx, xop⟩ :: R) env).run fr).run m).run := by
+      UbM (startAt m ((execBody c (B ++ R) (env.set x tx v)).run fr))
+        (startAt m ((execBody c (B ++ ⟨x, tx, xop⟩ :: R) env).run fr)) := by
   intro B
   induction B with
   | nil =>
     intro _ env fr m v hv
     simp only [List.nil_append, execBody]
-    rw [execInst_quiet c x tx R env (quiet_of_formation hx), liftMem_bind_run, StateT.run_bind,
-      ExceptT.run_bind, hv]
-    exact UbOut.refl _
+    rw [execInst_quiet c x tx R env (quiet_of_formation hx), liftMem_bind_run, startAt_mem, hv]
+    exact UbM.refl _
   | cons j B ih =>
     intro hB env fr m v hv
     have hj := hB j (List.mem_cons_self ..)
@@ -1176,9 +1187,9 @@ theorem execBody_sink_at (c : Ctx) (x : InstId) (tx : TyId) {xop : Op} (hx : for
           rw [set_comm env hne]
           exact ih hB' _ fr m v (hset u)
         · simp only [ht, ↓reduceIte]
-          exact UbOut.refl _
-      | rep t => exact UbOut.refl _
-      | ret u => exact UbOut.refl _
+          exact UbM.refl _
+      | rep t => exact UbM.refl _
+      | ret u => exact UbM.refl _
     · rw [execInst_quiet c jid jty _ _ hq, execInst_quiet c jid jty _ _ hq,
         evalMem_off (EnvOff.unset x env tx v) c.func ⟨jid, jty, jop⟩ (freeInst_op hfree)]
       refine Still.step (Still.liftMem (evalMem_still c.func env jid jty hq)) fr m fun w => ?_
@@ -1187,7 +1198,7 @@ theorem execBody_sink_at (c : Ctx) (x : InstId) (tx : TyId) {xop : Op} (hx : for
 
 /-- **Moving a pointer formation past instructions that leave the state alone**: the list before
 is stuck, illegal, or has the outcome of the list after, in every context and environment. -/
-theorem execBody_sinkHead (S : InstId → Bool) (c : Ctx) (l : List Inst) (env : Env) :
+theorem execBody_sinkHead (S : InstId → Bool) (c : Ctx M) (l : List Inst) (env : Env) :
     Ub (execBody c l env) (execBody c (sinkHead S l) env) := by
   rcases l with _ | ⟨⟨x, tx, xop⟩, r⟩
   · exact Ub.refl _
@@ -1196,8 +1207,7 @@ theorem execBody_sinkHead (S : InstId → Bool) (c : Ctx) (l : List Inst) (env :
     · rename_i h
       simp only [Bool.and_eq_true] at h
       have hr : r.takeWhile (passable x xop) ++ r.dropWhile (passable x xop) = r := by simp
-      intro fr m
-      show UbOut (((execBody c (⟨x, tx, xop⟩ :: r) env).run fr).run m).run _
+      refine fun fr => UbM.ext_startAt fun m => ?_
       rw [show execBody c (⟨x, tx, xop⟩ :: r) env = execBody c (⟨x, tx, xop⟩ ::
         (r.takeWhile (passable x xop) ++ r.dropWhile (passable x xop))) env from by rw [hr]]
       simp only [execBody]
@@ -1205,6 +1215,8 @@ theorem execBody_sinkHead (S : InstId → Bool) (c : Ctx) (l : List Inst) (env :
       exact ub_silent_at (evalMem_silent c.func env x tx h.2) fr m fun v hv =>
         execBody_sink_at c x tx h.2 _ _ (List.all_eq_true.mp List.all_takeWhile) env fr m v hv
     · exact Ub.refl _
+
+end Run
 
 theorem regBody_append (a : InstId) (l₁ l₂ : List Inst) :
     regBody a (l₁ ++ l₂) = (regBody a l₁ && regBody a l₂) := by
@@ -1253,7 +1265,9 @@ stuck, illegal, or has the outcome of the function in which each pointer formati
 moved past the instructions after it that it may pass (`sinkFunc`). It is no refinement in `⊑`:
 the function before forms the pointer first, which is illegal for a base outside its block,
 where the function after panics at the check. -/
-theorem execFunc_sink (S : InstId → Bool) (prog : Prog) (o : Oracle) (f : Func)
+theorem execFunc_sink {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M]
+    [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt]
+    [LawfulBody M] (S : InstId → Bool) (prog : Prog) (o : Oracle M) (f : Func)
     (args : List Value) : UbM (execFunc prog o f args) (execFunc prog o (sinkFunc S f) args) :=
   Walk.execFunc_walk (r := .ub) (sinkHead S) f (fun c _ => execBody_sinkHead S c)
     (Walk.keeps_of_reg _ f (regBody_sinkHead S) fun P _ => cntBody_sinkHead S P) prog o args
@@ -1264,7 +1278,7 @@ theorem execFunc_sink_eq (S : InstId → Bool) (prog : Prog) (o : Oracle) (f : F
     (args : List Value) (m : Zig.Mem) (hs : ((execFunc prog o f args).run m).run ≠ none)
     (hi : ((execFunc prog o f args).run m).run ≠ some (.error .illegal)) :
     ((execFunc prog o (sinkFunc S f) args).run m).run = ((execFunc prog o f args).run m).run := by
-  rcases execFunc_sink S prog o f args m with h | h | h
+  rcases ubM_memM.mp (execFunc_sink S prog o f args) m with h | h | h
   · exact absurd h hs
   · exact absurd h hi
   · exact h.symm

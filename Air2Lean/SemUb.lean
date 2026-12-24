@@ -65,8 +65,9 @@ def Ub {α : Type} (x y : StateT Frame M α) : Prop := ∀ fr, UbM (x.run fr) (y
 end Relation
 
 /-- What the theorems about rewrites need of a body monad (`Sem.BodyMonad`): `mem` is a monad map
-that keeps the order, `Sem.stuck` and a panic end a run, and `noIllegal` commutes with sequencing
-and suprema. `Zig.MemM` has it below, `Zig.ConcM` in `Air2Lean/SemConc.lean`. -/
+that keeps the order, `Sem.stuck` and a panic end a run, a sync step has results that can be mapped,
+and `noIllegal` commutes with sequencing and suprema. `Zig.MemM` has it below, `Zig.ConcM` in
+`Air2Lean/SemTree.lean`. -/
 class LawfulBody (M : Type → Type) {Tgt : outParam Type} [Monad M] [∀ α, CCPO (M α)] [MonoBind M]
     [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] : Prop where
   mem_pure {α : Type} (a : α) : BodyMonad.mem (pure a : MemM α) = (pure a : M α)
@@ -78,6 +79,8 @@ class LawfulBody (M : Type → Type) {Tgt : outParam Type} [Monad M] [∀ α, CC
     BodyMonad.mem (StateT.lift stuck) >>= k = BodyMonad.mem (StateT.lift stuck)
   throw_bind {α β : Type} (e : Zig.Error) (k : α → M β) :
     BodyMonad.mem (StateT.lift (throw e)) >>= k = BodyMonad.mem (StateT.lift (throw e))
+  conc_map {α β : Type} (f : α → β) (x : ConcM Tgt α) :
+    (BodyMonad.conc (f <$> x) : M β) = f <$> BodyMonad.conc x
   noIllegal_le {α : Type} (x : M α) : noIllegal x ⊑ x
   noIllegal_mono {α : Type} {x y : M α} (h : x ⊑ y) : noIllegal x ⊑ noIllegal y
   noIllegal_idem {α : Type} (x : M α) : noIllegal (noIllegal x) = noIllegal x
@@ -130,6 +133,7 @@ instance : LawfulBody MemM where
   stuck_le _ _ := FlatOrder.rel.bot
   stuck_bind _ := rfl
   throw_bind _ _ := rfl
+  conc_map _ _ := rfl
   noIllegal_le x m := by
     show FlatOrder.rel (b := none) ((noIllegal x).run m).run (x.run m).run
     rw [run_noIllegal]
@@ -180,17 +184,6 @@ theorem stuck_bind {α β : Type} (k : α → Result β) : (stuck : Result α) >
 
 theorem lift_pure_bind {α β : Type} (a : α) (K : α → MemM β) :
     (StateT.lift (pure a : Result α) : MemM α) >>= K = K a := rfl
-
-theorem liftMem_bind {α β : Type} (x : MemM α) (k : α → MemM β) :
-    (liftMem (x >>= k) : SM β) = liftMem x >>= fun a => liftMem (k a) := by
-  apply StateT.ext; intro fr
-  simp only [liftMem_memM, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
-
-theorem liftMem_pure {α : Type} (a : α) : (liftMem (pure a : MemM α) : SM α) = pure a := by
-  apply StateT.ext; intro fr
-  simp only [liftMem_memM, StateT.run_lift, StateT.run_pure, pure_bind]
-
-theorem liftR_pure_bind {α β : Type} (a : α) (K : α → SM β) : liftR (pure a : Result α) >>= K = K a := rfl
 
 /-- A result is stuck, a panic, or a value. -/
 theorem result_trichotomy {α : Type} (x : Result α) :
@@ -381,6 +374,10 @@ theorem ext_startAt {α : Type} {x y : M α} (h : ∀ m, startAt m x = startAt m
   rw [eq_startAt x, eq_startAt y]
   exact bind_congr h
 
+theorem le_startAt {α : Type} {x y : M α} (h : ∀ m, startAt m x ⊑ startAt m y) : x ⊑ y := by
+  rw [eq_startAt x, eq_startAt y]
+  exact MonoBind.bind_mono_right h
+
 namespace UbM
 
 theorem refl {α : Type} (x : M α) : UbM x x := LawfulBody.noIllegal_le x
@@ -490,6 +487,34 @@ variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCP
 theorem liftMem_bind_run {α β : Type} (x : MemM α) (k : α → StateT Frame M β) (fr : Frame) :
     (liftMem x >>= k).run fr = BodyMonad.mem x >>= fun a => (k a).run fr := by
   simp only [liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+
+theorem liftMem_bind {α β : Type} (x : MemM α) (k : α → MemM β) :
+    (liftMem (x >>= k) : StateT Frame M β) = liftMem x >>= fun a => liftMem (k a) := by
+  apply StateT.ext; intro fr
+  rw [liftMem_bind_run]
+  simp only [liftMem, StateT.run_lift, LawfulBody.mem_bind, bind_assoc]
+
+theorem liftMem_pure {α : Type} (a : α) : (liftMem (pure a : MemM α) : StateT Frame M α) = pure a := by
+  apply StateT.ext; intro fr
+  simp only [liftMem, StateT.run_lift, LawfulBody.mem_pure, StateT.run_pure, pure_bind]
+
+theorem liftR_pure_bind {α β : Type} (a : α) (K : α → StateT Frame M β) :
+    liftR (pure a : Result α) >>= K = K a := by
+  show liftMem (pure a) >>= K = K a
+  rw [liftMem_pure, pure_bind]
+
+/-- A result that is stuck, or that panics, ends the body. -/
+theorem liftR_stuck_bind {α β : Type} (K : α → StateT Frame M β) :
+    liftR (stuck : Result α) >>= K = liftR stuck := by
+  apply StateT.ext; intro fr
+  rw [liftR, liftMem_bind_run, LawfulBody.stuck_bind]
+  simp only [liftR, liftMem, StateT.run_lift, LawfulBody.stuck_bind]
+
+theorem liftR_throw_bind {α β : Type} (e : Zig.Error) (K : α → StateT Frame M β) :
+    liftR (throw e : Result α) >>= K = liftR (throw e) := by
+  apply StateT.ext; intro fr
+  rw [liftR, liftMem_bind_run, LawfulBody.throw_bind]
+  simp only [liftR, liftMem, StateT.run_lift, LawfulBody.throw_bind]
 
 namespace UbM
 
@@ -745,6 +770,10 @@ theorem stuck_le {α β : Type} (k : α → StateT Frame M β) (y : StateT Frame
   show (liftMem (StateT.lift (stuck : Result α)) >>= k).run fr ⊑ y.run fr
   rw [liftMem_bind_run, LawfulBody.stuck_bind]
   exact LawfulBody.stuck_le _
+
+/-- A stuck body is related to every body by a refinement. -/
+theorem Rl.bot {r : Rel} (hr : r ≠ .eq) {β : Type} (y : StateT Frame M β) : Rl r (liftR (stuck : Result β)) y :=
+  Rl.of_le hr (liftR_stuck_bind (M := M) (fun _ : β => y) ▸ stuck_le (α := β) _ y)
 
 /-- A stuck step is related to every computation by a refinement. -/
 theorem Rl.stuck {r : Rel} (hr : r ≠ .eq) {α β : Type} (k : α → StateT Frame M β) (y : StateT Frame M β) :

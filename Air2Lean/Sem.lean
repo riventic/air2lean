@@ -3464,7 +3464,7 @@ def copyAlloc (f : Func) (a : InstId) (pt : TyId) : Bool :=
 
 /-- What an `alloc` that is no register local binds: a read-only copy's address, which allocates
 nothing, or a new stack block. -/
-def allocVal (f : Func) (i : Inst) (size align : Nat) : SM Value :=
+def allocVal [Monad M] [BodyMonad M Tgt] (f : Func) (i : Inst) (size align : Nat) : StateT Frame M Value :=
   if copyAlloc f i.id i.ty then pure .refNew
   else do
     let p ← liftMem (Zig.allocStack size align)
@@ -4849,6 +4849,12 @@ open Lean.Order
 theorem adm_le {α : Type} [CCPO α] (k : α) : admissible (fun x : α => x ⊑ k) :=
   fun _ hc h => csup_le hc h
 
+/-- Every leaf of the tree with a result satisfies `P`. -/
+def AllLeaves {Tgt α : Type} (P : α → Prop) : {n : Nat} → Zig.CoN Tgt α n → Prop
+  | _, .leaf (some (.ok a)) => P a
+  | _, .leaf _ => True
+  | _, .sync _ _ k => ∀ r m, AllLeaves P (k r m)
+
 /-- What the loop lemmas of the certificates need of a body monad: a mapped run is continuous, and a
 run has *results* (`Returns P x`: each of them satisfies `P`). -/
 class LoopMonad (M : Type → Type) {Tgt : outParam Type} [Monad M] [∀ α, CCPO (M α)] [MonoBind M]
@@ -4859,9 +4865,14 @@ class LoopMonad (M : Type → Type) {Tgt : outParam Type} [Monad M] [∀ α, CCP
   returns_pure {α : Type} {P : α → Prop} {a : α} (h : P a) : Returns P (pure a)
   returns_bind {α β : Type} {P : β → Prop} {Q : α → Prop} {x : M α} {f : α → M β} (hx : Returns Q x)
     (h : ∀ a, Q a → Returns P (f a)) : Returns P (x >>= f)
-  returns_lift {α : Type} {P : α → Prop} {x : Result α} (h : ∀ a, x.run = some (.ok a) → P a) :
-    Returns P (BodyMonad.mem (StateT.lift x))
+  returns_mem {α : Type} {P : α → Prop} {x : MemM α} (h : ∀ m r, (x.run m).run = some (.ok r) → P r.1) :
+    Returns P (BodyMonad.mem x)
+  returns_conc {α : Type} {P : α → Prop} {x : ConcM Tgt α}
+    (h : ∀ n m, AllLeaves (fun r : α × Zig.Mem => P r.1) (x n m)) : Returns P (BodyMonad.conc x)
   returns_adm {α : Type} (P : α → Prop) : admissible (fun x : M α => Returns P x)
+  /-- Two continuations need to agree only on the results that the run has. -/
+  returns_congr {α β : Type} {P : α → Prop} {x : M α} (hx : Returns P x) {k₁ k₂ : α → M β}
+    (h : ∀ a, P a → k₁ a = k₂ a) : x >>= k₁ = x >>= k₂
 
 export LoopMonad (Returns)
 
@@ -4894,17 +4905,32 @@ instance : LoopMonad MemM where
     rw [StateT.run_bind] at hr
     obtain ⟨p, hp, hf⟩ := Result.bind_ok hr
     exact h _ (hx m p hp) _ _ hf
-  returns_lift h m r hr := by
-    simp only [mem_memM, StateT.run_lift] at hr
-    obtain ⟨a, hx, hp⟩ := Result.bind_ok hr
-    cases hp
-    exact h _ hx
+  returns_mem h := h
+  returns_conc _ _ _ hr := by cases hr
   returns_adm {α} P := by
     apply admissible_pi; intro m
     apply admissible_apply (fun _ (v : Result (α × Zig.Mem)) => ∀ r, v.run = some (.ok r) → P r.1) m
     apply admissible_flatOrder
     intro r hr
     cases hr
+  returns_congr {_ _ _ x} hx k₁ k₂ h := by
+    apply StateT.ext; intro m; apply ExceptT.ext
+    rw [StateT.run_bind, StateT.run_bind, ExceptT.run_bind, ExceptT.run_bind]
+    cases hr : (x.run m).run with
+    | none => rfl
+    | some r =>
+      cases r with
+      | error e => rfl
+      | ok a => exact congrArg (fun y : MemM _ => (y.run a.2).run) (h a.1 (hx m a hr))
+
+theorem LoopMonad.returns_lift [Monad M] [∀ α, CCPO (M α)] [MonoBind M] [BodyMonad M Tgt] [LoopMonad M]
+    {α : Type} {P : α → Prop} {x : Result α} (h : ∀ a, x.run = some (.ok a) → P a) :
+    Returns P (BodyMonad.mem (StateT.lift x) : M α) :=
+  LoopMonad.returns_mem fun m r hr => by
+    rw [StateT.run_lift] at hr
+    obtain ⟨a, hx, hp⟩ := Result.bind_ok hr
+    cases hp
+    exact h _ hx
 
 end LoopMonad
 

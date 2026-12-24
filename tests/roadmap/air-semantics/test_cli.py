@@ -131,16 +131,13 @@ def check_example(binary, ex, work):
     assert certified == CERTIFIED.get(ex, []), (ex, certified)
     names = sorted(json.loads(path.read_text())['name'] for path in (ROOT / golden(ex)).glob('*.json'))
     assert sorted(certified + excluded) == names, (ex, certified, excluded, names)
-    # Every function, certified or not, names the Canon rewrites it trusts. `renumber` is among them
-    # for the concurrent functions only: elsewhere the native binding
-    # (`CanonCertificate.renumberBound`) matches each function's renumbering to `renFunc` of its
-    # input, so `execFunc_rename` covers it. That theorem is about runs in `Zig.MemM`.
+    # Every function, certified or not, names the Canon rewrites it trusts. `renumber` is never
+    # among them: the native binding (`CanonCertificate.renumberBound`) matches each function's
+    # renumbering to `renFunc` of its input, so `execFunc_rename` covers it, in `Zig.MemM` and in
+    # `Zig.ConcM`.
     trusted = claim_trusted(text, needs_le=True)
     assert sorted(trusted) == names, ex
-    concurrent = set(re.findall(r'^def (\S+)[^\n]*Zig\.ConcM Tgt', committed_gen.read_text(), re.M)) - {'dispatch'}
-    renumbered = {name.removeprefix(f'{ex}.').replace('.', '_')
-                  for name, passes in trusted.items() if 'renumber' in passes}
-    assert renumbered == concurrent, (ex, renumbered ^ concurrent)
+    assert not [name for name, passes in trusted.items() if 'renumber' in passes], ex
     # The Canon trace (scripts/gen-integrity.py's rewrite coverage) leaves the Lean output alone
     # and names every rewrite that fired: the trusted ones (on either line) and the natively
     # bound ones (`CanonCertificate.bound`), which only a rewrite with a theorem in

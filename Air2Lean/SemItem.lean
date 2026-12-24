@@ -205,6 +205,7 @@ theorem evalMem_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op
 formation only adds illegal behaviour. -/
 theorem projectTo_ub {β : Type} (f : Func) (t rt : TyId) (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr)
     (K : Zig.Ptr → MemM β) : UbM (projectTo f t rt q g >>= K) (K (g q)) := by
+  rw [ubM_memM]
   intro m
   show UbOut ((projectTo f t rt q g >>= K).run m).run ((K (g q)).run m).run
   rw [StateT.run_bind]
