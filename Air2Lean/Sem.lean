@@ -4864,6 +4864,19 @@ theorem errGet_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName �
 theorem errGetErr_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
     (Value.ofExcept g e).errGetErr = Value.errName <$> Zig.unwrapErr e := by cases e <;> rfl
 
+/-! The generated code's operations on a value whose case is known (a callee's answer after `cases`). -/
+
+theorem isErr_ok {α : Type} (a : α) : Zig.isErr (.ok a) = false := rfl
+theorem isErr_error {α : Type} (n : Zig.ErrName) : Zig.isErr (.error n : Except _ α) = true := rfl
+theorem unwrapPayload_ok {α : Type} (a : α) : Zig.unwrapPayload (.ok a) = pure a := rfl
+theorem unwrapPayload_error {α : Type} (n : Zig.ErrName) :
+    Zig.unwrapPayload (.error n : Except _ α) = throw .illegal := rfl
+theorem unwrapErr_ok {α : Type} (a : α) : Zig.unwrapErr (.ok a) = throw .illegal := rfl
+theorem unwrapErr_error {α : Type} (n : Zig.ErrName) :
+    Zig.unwrapErr (.error n : Except _ α) = pure n := rfl
+theorem optPayload_some {α : Type} (a : α) : Zig.optPayload (some a) = pure a := rfl
+theorem optPayload_none {α : Type} : Zig.optPayload (none : Option α) = throw .illegal := rfl
+
 /-- The `try` of `execInst` on a symbolic error union (a called function's answer): the generated
 code's two cases. Rewritten before the arms are visited (`↓`), so that each arm runs with its own
 payload rather than an unknown value. -/
@@ -4983,7 +4996,9 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   operand constVal plainOpt optTy ptrOpt isErrorUnion errUnionOperand Value.optIsSome_some Value.optIsSome_none Value.optGet_some
   Value.optGet_none Value.errIsErr_ok Value.errIsErr_err Value.errGet_ok Value.errGet_err
   Value.errGetErr_ok Value.errGetErr_err Value.errWrap_name Env.set Value.asInt Value.asBool ofOpt_some ofOpt_none ofExcept_ok
-  ofExcept_error optIsSome_ofOpt optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept Zig.isNonErr arithFn divFn cmpFn bitFn liftR litBV Exit.again
+  ofExcept_error optIsSome_ofOpt optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept Zig.isNonErr
+  isErr_ok isErr_error unwrapPayload_ok unwrapPayload_error unwrapErr_ok unwrapErr_error optPayload_some
+  optPayload_none arithFn divFn cmpFn bitFn liftR litBV Exit.again
   bind_ite map_ite run_ite' throw_bind map_throw run_throw run_throwMM run_throwMem Zig.call liftMem free_nil
   Array.toList List.mapM_cons List.mapM_nil List.getElem?_toArray Option.getD_some
   List.getElem_cons_zero StateT.run'_eq StateT.run_bind StateT.run_pure StateT.run_map
