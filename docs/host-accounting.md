@@ -79,7 +79,8 @@ exits 0 when the summary qualifies each named function
 ([what that means](schedule-caps.md#does-a-theorem-apply-to-what-ran)). It does not trust the
 recorded `qualified`: it derives the verdict again from the recorded cases, blockers and builds. It
 also compares each theorem that the summary names with the present tree. A deleted module, a
-theorem that is gone or no longer listed, and a changed statement each fail, so a summary cannot
+theorem that is gone or no longer listed, a changed statement and a theorem about another function
+each fail, so a summary cannot
 name a proof that no longer exists. The remedy is a new run, not an edit.
 
 `assurance/accounting/clients/EXAMPLE.FUNCTION/` has the summaries that qualify one function, for a

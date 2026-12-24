@@ -1243,6 +1243,8 @@ LIST_RE = re.compile(r"^<!-- (premises|hypotheses|places)(?:: ([^\n]+?))? -->\n(
 LIST_MARK_RE = re.compile(r"^\s*<!-- /?(?:premises|hypotheses|places)\b", re.M)
 CODE_RE = re.compile(r"`([^`]+)`")
 FIELD_RE = re.compile(r"^  (" + IDENT + r"(?: +" + IDENT + r")*)(?= *[:(\[{⦃])", re.M)
+
+
 def telescope(text: str) -> tuple[list[str], str]:
     """Every binder group and every premise of `(x : A) … : ∀ (y : B), P → … → C`, in order, and
     the conclusion `C`."""

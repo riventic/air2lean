@@ -251,6 +251,9 @@ class Qualified(Temp):
         data['schedule_exploration']['scopes'][0]['proofs']['theorems'][0]['case'] = 'Sync.CaseContracts.gone'
         self.assertRejected('no theorem Sync.CaseContracts.gone', data)
 
+    def test_a_theorem_about_another_function_is_rejected(self):
+        self.assertRejected('its statement is not about rwLockSnapshotPair', evaluated('Sync.RwLockRead.rwLockRead_spec'))
+
     def test_a_changed_statement_is_rejected(self):
         data = evaluated(self.SPEC)
         data['schedule_exploration']['scopes'][0]['proofs']['theorems'][0]['statement_sha256'] = '0'*64

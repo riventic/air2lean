@@ -93,7 +93,7 @@ def scope_problems(root, scope, runs):
         problems.append(f'unknown blockers {sorted(unknown)}')
     if scope['qualified'] is not (not blockers):
         problems.append(f'qualified is {scope["qualified"]} with blockers {sorted(blockers)}')
-    problems += INVENTORY().named_theorem_problems(root, proofs['theorems'])
+    problems += INVENTORY().named_theorem_problems(root, scope['example'], scope['function'], proofs['theorems'])
     return [f'{scope["example"]}.{scope["function"]}: {p}' for p in problems]
 
 

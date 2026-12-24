@@ -955,15 +955,16 @@ def applicability(root: Path, example: str, zig: str, target: str, executed: Pat
     return report
 
 
-def named_theorem_problems(root: Path, theorems: list[dict]) -> list[str]:
-    """The entries of a recorded qualification (`applicability`) that this tree does not have: the
-    listed theorem, its module, its case theorem and its statement must be the present ones."""
-    listed = {(t.get('name'), t.get('module')) for t in load_list(root)['theorems']}
+def named_theorem_problems(root: Path, example: str, function: str, theorems: list[dict]) -> list[str]:
+    """The entries of a recorded qualification of `example`'s `function` (`applicability`) that this
+    tree does not have: the listed theorem, its module, its case theorem and its statement must be
+    the present ones, and the statement must be about that function."""
+    listed = {(t.get('name'), t.get('module')) for t in load_list(root)['theorems'] if t.get('example') == example}
     problems = []
     for thm in theorems:
         name, module = thm['name'], thm['module']
         if (name, module) not in listed:
-            problems.append(f'{name} ({module}) is not in {LIST}')
+            problems.append(f'{name} ({module}) is no theorem of {example} in {LIST}')
         for wanted, where in ((name, module), (thm.get('case'), module + 'Cases')):
             if wanted is None:
                 continue
@@ -974,6 +975,8 @@ def named_theorem_problems(root: Path, theorems: list[dict]) -> list[str]:
                                 else f'{wanted}: no module {module_path(where)}')
             elif wanted == name and statement_sha256(decl) != thm['statement_sha256']:
                 problems.append(f'{name}: its statement is not the recorded one')
+            elif wanted == name and function not in exported_programs(decl['statement']):
+                problems.append(f'{name}: its statement is not about {function}')
     return problems
 
 

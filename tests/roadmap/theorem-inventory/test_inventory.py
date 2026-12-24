@@ -1364,21 +1364,21 @@ class ApplicabilityTests(unittest.TestCase):
         row = report['functions']['main']
         self.assertEqual((row['problems'], [t['name'] for t in row['theorems']]), ([], ['Conc.main_spec']))
         self.assertEqual((row['theorems'][0]['run'], report['runs']['committed']['outcome']), ('committed', 'success'))
-        self.assertEqual(ti.named_theorem_problems(self.fx.root, row['theorems']), [])
+        self.assertEqual(ti.named_theorem_problems(self.fx.root, 'conc', 'main', row['theorems']), [])
 
     def test_a_missing_module_or_theorem_blocks_the_example(self):
         named = self.evaluate()['functions']['main']['theorems']
         self.prove(name='renamed_spec')
         self.assertProblem('no `theorem` of this name', self.evaluate())
-        self.assertIn('no theorem Conc.main_spec', ti.named_theorem_problems(self.fx.root, named)[0])
+        self.assertIn('no theorem Conc.main_spec', ti.named_theorem_problems(self.fx.root, 'conc', 'main', named)[0])
         (self.fx.root / 'Proofs/Conc/Proofs.lean').unlink()
         self.assertProblem('no module Proofs.Conc.Proofs', self.evaluate())
-        self.assertIn('no module Proofs/Conc/Proofs.lean', ti.named_theorem_problems(self.fx.root, named)[0])
+        self.assertIn('no module Proofs/Conc/Proofs.lean', ti.named_theorem_problems(self.fx.root, 'conc', 'main', named)[0])
 
     def test_a_changed_statement_is_not_the_recorded_one(self):
         named = self.evaluate()['functions']['main']['theorems']
         self.prove(extra=' {k : Nat}')
-        self.assertIn('not the recorded one', ti.named_theorem_problems(self.fx.root, named)[0])
+        self.assertIn('not the recorded one', ti.named_theorem_problems(self.fx.root, 'conc', 'main', named)[0])
 
     def test_another_executed_module_is_a_problem(self):
         self.executed = self.fx.root / 'executed.lean'
