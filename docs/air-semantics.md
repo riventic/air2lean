@@ -261,8 +261,8 @@ value is a structure with one projection per field. The certificate generates, p
 `S`, one pair of functions, and no proof of its own:
 
 ```lean
-@[reducible] def S.enc (x : S) : Sem.Value := Sem.Value.ofList [enc₀ x.f₀, …]
-@[reducible] def S.dec (v : Sem.Value) : S := ⟨dec₀ (field 0 of v), …⟩
+def S.enc (v : S) : Value := .aggCons (enc₀ v.f₀) (.aggCons (enc₁ v.f₁) … .aggNil)
+def S.dec (v : Value) : S := { f₀ := dec₀ v.first, f₁ := dec₁ v.rest.first, … }
 ```
 
 where `encᵢ`/`decᵢ` are the pair of the field's type: a scalar's constructor, an enum's tag, an
@@ -285,6 +285,8 @@ instance has no certificate. The exclusions, each with the reason in the report:
 * a field whose kind is not a value of the fragment (a union, an array, a float, a function
   pointer), or an error of a declared set: the Lean type `Zig.ErrName` has every name, and a
   hypothesis per field would have to pass through every call;
+* a struct in memory at a big-endian target or one without 64-bit pointers: the interpreter has no
+  dictionaries there (`Sem.hasDicts`); struct values that stay out of memory certify;
 * a parameter nested deeper than `Sem.argsOk` checks (a struct in a struct in a struct, or an
   optional field there): the semantics has no run of such a call;
 * a local, or a result written through `ret_ptr`, of which a field is accessed by its address
