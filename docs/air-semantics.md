@@ -163,7 +163,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Blocks and branches | `block`/`br`, `cond_br`, `switch_br` on an integer, `ret`, `unreach`, `trap` | `match ← … with \| .br<n> …`, `if`, `if`-chain | normalization (the exits are literal constructors) | **done** |
 | Memory through pointers | `load`/`store` of integers, `bool`, pointers; `struct_field_ptr` of a non-`packed` struct; pointer `bitcast`; pointer `==`/`!=`/order | `Zig.load`/`Zig.store`, `Zig.ptrProject p (·.add off)` (`pure p` at offset 0), `Zig.ptrEqAddr` | normalization over the same `Zig.MemM` (equal memory) | **done** (plain single/many pointers; not `allowzero`, `volatile`, bit-pointers) |
 | Pointer arithmetic and slices | `ptr_add`/`ptr_sub`, `ptr_elem_ptr`/`slice_elem_ptr`, `ptr_elem_val`, `slice_elem_val`, `slice_len`, `slice_ptr`; slice parameters | `Zig.ptrProject p (·.elem size i)` (`·.elemSub`), `Zig.load … (p.elem size i)`, `Zig.checkIndex` then the item load; `Zig.Slice` | normalization; an item projection by zero bytes is `pure p` (`ptrProject_elem_zero`) | **done** for functions in `Zig.MemM` (plain slices, with or without a sentinel: not `volatile`, not `allowzero`); slicing (`slice`, `array_to_slice`), `@memset`/`@memcpy`/`@memmove`, `@fieldParentPtr` and slice field pointers in `Sem` (§Bulk memory, slicing and parent pointers of `Air2Lean/Sem.lean`; the certificates still exclude slicing, whose bounds the translator checks from the operand's definition, and `for`-length checks); `slice_elem_ptr`, and items of an array or vector pointer, check their index against the item count on both sides (`Zig.checkIndex`; `Sem.checkCount`, which a constant in-range index normalizes away, as the translator omits it) |
-| Pure-function slices | a `[]const T` parameter of a function without memory | an `Array` that the caller read (`Zig.readSlice`); `Zig.index`, `Zig.len` | a view ([§Pure-function slices](#pure-function-slices)): `_view` by normalization, `_step` up to read entries | **done** for integer and `bool` items, a function that reads memory only through its slices and passes only its own slice parameters to the functions it calls (`_call`, `_run` or `_sound`); a caller in `Zig.MemM` is excluded |
+| Pure-function slices | a `[]const T` parameter of a function without memory | an `Array` that the caller read (`Zig.readSlice`); `Zig.index`, `Zig.len` | a view ([§Pure-function slices](#pure-function-slices)): `_view` by normalization, `_step` up to read entries | **done** for integer and `bool` items, a function that reads memory only through its slices and passes only its own slice parameters to the functions it calls (`_call`, `_run` or `_sound`), and a caller in `Zig.MemM` (`_callee`, `_sound`; [§Callers with memory](#callers-with-memory)) |
 | Optionals and error unions | `is_null`/`is_non_null`, `optional_payload`, `wrap_optional`, `is_err`/`is_non_err`, `unwrap_errunion_payload`/`_err`, `wrap_errunion_payload`/`_err`, `try`; their constants | `Option α`, `Except Zig.ErrName α`; `Zig.optPayload`, `Zig.isErr`, `Zig.unwrapPayload`, `Zig.unwrapErr`; `try` a `match` | normalization: the generated value encoded (`Value.ofOpt`, `Value.ofExcept`) and one lemma per operation (`optGet_ofOpt`, …) | **done** as values (registers, returns, calls) for payloads that are integers, `bool` or `void`; not pointer optionals, not in memory (`is_null_ptr`, `optional_payload_ptr`, …), not as parameters yet |
 | Enums and names | enum parameters, results and register locals; `is_named_enum_value`, `tag_name`, `error_name` | the generated inductive type (a structure for a non-exhaustive enum) with `toBits`, `ofInt?`, `isNamed`, `tagName`; `errorNameOf` | per enum, lemmas that relate a value to its tag (`<E>.ofBits_bits`, `<E>.inv`, `<E>.named`, `<E>.tagName`); `errorName` for the error names; then normalization. The generic parts are in `Air2Lean/SemNames.lean` (`valOk_enum`, `tagNameIn_tree`, `errorNameIn_idxOf`) | **done** for an integer tag; a certificate's program has the name blocks (`Sem.withNames`), not the global blocks |
 | Error sets | error parameters and results; `bitcast` between error sets, `@intFromError`, `@errorFromInt`, `cmp_lte_errors_len` | `Zig.ErrName`; `Zig.errorIn`, `Zig.intFromErrorIn`, `Zig.errorFromIntIn` on `errorTable` | normalization. The Lean type `Zig.ErrName` has every name, so a parameter of a declared set adds a hypothesis `e<i>` to `f_step`, `f_run` and `f_complete`: the argument is one of the set's errors (`valOk_err_contains`). `f_fix` and `f_sound` need none | **done**; with a parameter of a declared set, a function that has a loop or a slice parameter is excluded, and one that makes certified calls has no `_complete`; a cast of an error union and a comparison of errors are excluded |
@@ -386,10 +386,48 @@ function's own callers. The certificate instantiates it once per function:
   terminates when the generated definition does.
 
 Outside stay a call with a slice that is not the function's own parameter, or at another item type or
-alignment (`viewCallsOf`), and a caller in `Zig.MemM`: it reads the items itself before the call where the
-AIR's callee reads some of them, so the caller goes on from memories that differ in read entries. That
-needs a congruence of a whole `Zig.MemM` run up to read entries, which the view (whose runs stay at `m₀`)
-does not give.
+alignment (`viewCallsOf`).
+
+#### Callers with memory
+
+A function in `Zig.MemM` that calls a function of slices reads the slices whole (`Zig.readSlice`) before
+the call. Its AIR callee reads the items that it needs. From the call on, the two sides run from memories
+with other read entries and another number of accesses in the running thread's clock.
+`Air2Lean/SemReads.lean` and `Air2Lean/SemCallers.lean` relate the two runs:
+
+* **Memories up to reads.** `Near m m'`: every field but the footprint and the running thread's clock is
+  equal; the footprints are equal without the plain reads of the running thread, and the running thread's
+  clock (also where its other accesses recorded it) agrees in every component but its own. It is an
+  equivalence on the memories whose bookkeeping fits the running thread (`Mem.ReadsWf`, below).
+* **The congruence.** `ReadCongr x`: from two such memories `x` has the same value or error, or no
+  behaviour on both, and leaves two such memories. Every memory step of the interpreter has it, since the
+  race check (`Near.raceCheck_eq`), the end of a block (`Near.freeRaces_eq`) and a recorded access
+  (`Near.record`) do. `run_congr` lifts it to a run of any program, with loops and recursion. Three
+  primitives of `Zig.MemM` do not have it, because they observe the reads themselves: `Zig.naEnter` and
+  `Zig.naMark` (the scopes of `noalias` parameters count footprint entries) and `Zig.Thread.forkWith` (a
+  child starts with its parent's clock). The interpreter runs none of them. A new arm of `Sem.evalMem`
+  needs its own lemma, or `ReadCongr.evalMem` does not build.
+* **The hypothesis** `Mem.ReadsWf m` on the start memory: no other thread, and no access that another
+  thread has recorded, has observed an access of the running thread that it has not made yet, and the
+  running thread's next access has observed its earlier ones. A memory at program start has it
+  (`readsWf_ofGlobals`) and a run keeps it (`run_congr`: `Near.left`). None of its three conditions can go.
+* **The error of a read.** A slice may have an item that the callee never reads, and that item may be
+  undefined or race. The generated caller then ends in that error, where the program has a value. So the
+  statement `RelN ReadErr` has this case beside agreement: the conservative direction, as for a
+  function of slices itself.
+
+`tests/roadmap/air-semantics/ReadCongr.lean` has the kernel-checked counterexamples: the three primitives,
+one memory per condition of `Mem.ReadsWf`, and the read error; `mutations.py` weakens each condition.
+
+The certificate (`callersCert`) answers the calls of a caller by `callGen`, over the generated definitions
+with the slices read first. `f_step` is the normalization over it, `f_callee` says that a function of the
+program answers as `callGen` from memories up to reads (`Agrees`), and `f_sound` restates it for one call.
+The callee may be a function of slices (recursive or not), one certified by an equality, or another such
+caller; the slice may be any value, not only a parameter. A clique of callers goes by one fixpoint induction
+(`agrees_recursive`). `f_sound` says nothing where the program has no behaviour, and the callees'
+termination is the missing direction there too. Outside stay a caller where it or a callee has a parameter
+of a declared error set (the calls are answered only at arguments of the parameters' types, which the Lean
+type of an error does not say), and a callee of slices that returns a pointer.
 
 ### Canonicalization (V02)
 
@@ -1046,13 +1084,13 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `options` | `find` (a slice parameter, an optional return); `findOr`, `firstIndexPlusOne` (they pass the slice on to `find`) | `_view`; `find`: `_step`, the others `_run`, up to reads |
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
 | `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run`; `sumTo`, `addDown`: `_sound` |
-| `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`) | `_run`; `sumSlice`: `_view`, `_step` up to reads |
+| `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `total` (passes an array's items on to `sumSlice`) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`: `_sound` up to reads |
 | `threads` | `writeFlag` (memory) | `_run` |
 | `vectors` | `sMod`, `sRem` | `_run` |
 | `iogroup` | `debug.assert` | `_run` |
 | `asm`, `atomics`, `floatconv`, `floats`, `variants` | — | — |
 
-35 of the 146 functions of these 14 examples certify. Every other function is listed in its
+36 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
@@ -1065,7 +1103,7 @@ certificate with the first reason found:
 | a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
 | a slice parameter whose items are not integers or `bool` (structs, floats) | 3 |
 | an operand, a load, a `switch` or a result outside the fragment | 2 each |
-| a call of a function outside the fragment, or one certified at the call boundary only; a comparison of non-integers; a register local read before it is set | 4 |
+| a call of a function outside the fragment; a comparison of non-integers; a register local read before it is set | 3 |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files certify the same functions in
@@ -1325,9 +1363,8 @@ instruction. Each theorem unfolds only its own function.
 
 Ordered by the functions they unlock in the committed examples:
 
-1. **Memory callers of view functions**: a congruence of a `Zig.MemM` run up to read entries
-   ([§Pure-function slices](#pure-function-slices)); no committed example needs it. Then the missing
-   direction (termination) for recursive views.
+1. **Termination** for recursive functions of slices and for callers with memory, whose theorems say
+   nothing where the program has no behaviour ([§Pure-function slices](#pure-function-slices)).
 2. **Certificates over memory values** (the arms exist, no committed example certifies one):
    optionals and error unions in memory (`pointers.setOpt`, `pointers.bumpOpt`), aggregates and
    enums (`basic.weightedTardiness`, `variants`), floats and vectors.

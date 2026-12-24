@@ -1,5 +1,24 @@
 import Air2Lean.SemReads
 
+/-!
+# Callers in `Zig.MemM` of functions of slices (V02)
+
+A function of slices without memory agrees with its generated definition at the call boundary, up to
+read entries (`Air2Lean/SemView.lean`). A generated function in `Zig.MemM` that calls it reads the
+slices whole before the call and passes the items on; its AIR callee reads the items that it needs.
+From the call on the two runs are at different memories.
+
+* **The congruence of the interpreter.** Every memory step of `Sem.evalMem` has `ReadCongr`
+  (`ReadCongr.evalMem`), so a body does (`execBody_agrees`), and so does a run of the program
+  (`run_congr`), by one fixpoint induction.
+* **The relation of the two sides**, `RelN`: equal values and errors and memories up to reads
+  (`Near`), unless the generated side ends in the error of a read (`ReadErr`). `Agrees`: from any two
+  memories up to reads.
+* **The calls.** `Agrees` holds of a callee of slices by `RelN.readSlice` and `RelN.answer`, of a
+  function certified by an equality by `agrees_table`, of a caller by `agrees_run`, and of a clique of
+  callers by `agrees_recursive`. `Air2Lean/Certificate.lean` (`callersCert`) instantiates them.
+-/
+
 namespace Air2Lean.Sem
 
 open Zig

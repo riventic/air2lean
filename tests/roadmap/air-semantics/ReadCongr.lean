@@ -29,37 +29,35 @@ open Air2Lean Air2Lean.Sem
 
 /-! ## The primitives that observe the reads -/
 
-/-- One live block of one byte, before any access. -/
-def m₀ : Zig.Mem :=
-  { blocks := #[{ bytes := #[.int 7], align := 1, kind := .heap, live := true, addr := 4096 }] }
-
-theorem wf₀ : m₀.ReadsWf :=
-  ⟨fun e he => absurd he (by simp [m₀]), fun t => by rw [show m₀.clocks[t]! = #[] by
-      rcases t with _ | t
-      · rfl
-      · simp [m₀, getElem!_def]; rfl]; exact Nat.zero_le _,
-    fun e he => absurd he (by simp [m₀])⟩
+/-- The memory at program start with one global of one byte. -/
+def m₀ : Zig.Mem := .ofGlobals .fresh [(#[.int 7], 1, .global)]
 
 /-- `m₀` after one read. -/
 def m₁ : Zig.Mem := Near.recorded m₀ 0 0 1 .read
 
 theorem near : Near m₀ m₁ :=
-  .of_upToReads ((UpToReads.refl m₀).recordAt 0 0 1) wf₀ (wf₀.recorded 0 0 1 .read)
+  have wf := readsWf_ofGlobals ..
+  .of_upToReads ((UpToReads.refl m₀).recordAt 0 0 1) wf (wf.recorded 0 0 1 .read)
 
-/-- The memories after `x` agree in `g` if `x` has the congruence and `g` reads neither the footprint
-nor the clocks. -/
-theorem not_congr {α β : Type} {x : Zig.MemM α} {a b : α × Zig.Mem} {m m' : Zig.Mem} (h : Near m m')
-    (hx : x.run m = pure a) (hy : x.run m' = pure b) (hne : ¬Near a.2 b.2) : ¬ReadCongr x := by
+/-- `x` leaves two memories that differ in `f`, which `Near` memories share. -/
+theorem not_congr {α : Type} {x : Zig.MemM α} {m m' : Zig.Mem} (h : Near m m') (f : Zig.Mem → Nat)
+    (hf : ∀ a b, Near a b → f b = f a)
+    (hne : (match (x.run m).run, (x.run m').run with
+      | some (.ok p), some (.ok q) => f p.2 != f q.2
+      | _, _ => false) = true) : ¬ReadCongr x := by
   intro hc
-  have := hc.run m m' h
-  rw [hx, hy] at this
-  exact hne this.2
+  have hr := hc.run m m' h
+  unfold RelR at hr
+  split at hne
+  · rename_i hp hq
+    simp only [hp, hq] at hr
+    simp [hf _ _ hr.2] at hne
+  · cases hne
 
 /-- `noalias` scopes count the footprint's entries. -/
 theorem naEnter_not : ¬ReadCongr Zig.naEnter :=
-  not_congr (β := Unit) near rfl rfl fun h => by
-    have := congrArg (fun m : Zig.Mem => (m.noalias[0]!).seen) h.rest
-    exact absurd this (by decide +kernel)
+  not_congr near (fun m => (m.noalias[0]!).seen)
+    (fun _ _ h => (congrArg (fun m : Zig.Mem => (m.noalias[0]!).seen) h.rest :)) (by decide +kernel)
 
 /-- The memories in the scope of a call. -/
 def scope (m : Zig.Mem) : Zig.Mem := { m with noalias := #[{ tid := 0, seen := 0 }] }
@@ -68,15 +66,17 @@ theorem near_scope : Near (scope m₀) (scope m₁) := near.update (M := scope m
 
 /-- The mark after an instruction logs the reads since the last one. -/
 theorem naMark_not : ¬ReadCongr (Zig.naMark (some 0) none) :=
-  not_congr (β := Unit) near_scope rfl rfl fun h => by
-    have := congrArg (fun m : Zig.Mem => (m.noalias[0]!).seen) h.rest
-    exact absurd this (by decide +kernel)
+  not_congr near_scope (fun m => (m.noalias[0]!).seen)
+    (fun _ _ h => (congrArg (fun m : Zig.Mem => (m.noalias[0]!).seen) h.rest :)) (by decide +kernel)
 
 /-- A new thread has observed the reads of its parent: they are in its clock. -/
-theorem forkWith_not (gated : Bool) : ¬ReadCongr (Zig.Thread.forkWith gated) :=
-  not_congr (β := Unit) near rfl rfl fun h => by
-    have := congrArg (fun c : Zig.VClock => c.get 0) (h.others 1 (by decide))
-    exact absurd this (by cases gated <;> decide +kernel)
+theorem forkWith_not (gated : Bool) : ¬ReadCongr (Zig.Thread.forkWith gated) := by
+  refine not_congr near (fun m => if m.current = 1 then 0 else (m.clocks[1]!).get 0) (fun a b h => ?_)
+    (by cases gated <;> decide +kernel)
+  rw [h.current]
+  split
+  · rfl
+  · rw [h.others 1 (Ne.symm ‹_›)]
 
 /-! ## The hypothesis -/
 
@@ -167,7 +167,7 @@ def layouts : Array Layout :=
     { size := some 8, align := some 8 }]
 
 def fn (name : String) (body : Array Inst) : Func :=
-  { dialect := .ofVersion .v0_17_1, name, params := #[tSlice], ret := tU8, types, layouts, body }
+  { dialect := .ofVersion .v0_17_1, name, params := #[tSlice], ret := tU8, types, layouts, globals := #[], body }
 
 /-- `first(s) = s[0]`. -/
 def first : Func := fn "t.first" #[⟨0, tSlice, .arg 0⟩, ⟨1, tU8, .sliceElemVal (.inst 0) (.int tUsize 0)⟩, ⟨2, tNoret, .ret (.inst 1)⟩]

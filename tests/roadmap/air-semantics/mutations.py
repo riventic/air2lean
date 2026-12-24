@@ -1071,16 +1071,16 @@ READ_CONGR = {
     # (`entries_needed`): the race check of a store.
     'reads-wf-entries-dropped': one(
         f'e.tid ≠ m.current → e.clock.get m.current ≤ {OWN_CLOCK}\n',
-        'e.tid ≠ m.current → e.clock.get m.current ≤ e.clock.get m.current\n', '', proof=['Near.raceAt_none_of']),
+        'e.tid ≠ m.current → e.clock.get m.current ≤ e.clock.get m.current\n', '', proof=['raceAt_none_of']),
     # Another thread that has (`threads_needed`): the race check of the end of a block.
     'reads-wf-threads-dropped': one(
         f'(m.clocks[t]!).get m.current ≤ {OWN_CLOCK}\n  own',
-        '(m.clocks[t]!).get m.current ≤ (m.clocks[t]!).get m.current\n  own', '', proof=['Near.freeRaces_of']),
+        '(m.clocks[t]!).get m.current ≤ (m.clocks[t]!).get m.current\n  own', '', proof=['freeRaces_of']),
     # An own access that has observed another thread's which the running thread has not
     # (`own_needed`): a race of a thread with itself.
     'reads-wf-own-dropped': one(
         'e.tid = m.current → VClock.le e.clock (Near.next m) = true\n',
-        'e.tid = m.current → VClock.le e.clock e.clock = true\n', '', proof=['Near.raceAt_none_of']),
+        'e.tid = m.current → VClock.le e.clock e.clock = true\n', '', proof=['raceAt_none_of']),
 }
 
 FAMILIES = {'sem': SEM, 'canon': CANON, 'cert': CERT, 'view': VIEWS, 'reads': READ_CONGR}
