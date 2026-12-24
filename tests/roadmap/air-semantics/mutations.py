@@ -80,7 +80,7 @@ def one(old, new, kills, cert=None, proof=(), view_proof=(), view=()):
 
 
 def both(edits, kills, cert=None):
-    """An arm of `evalBound` and its rewrite in the certificates (`callValue_spawn`, …) changed alike."""
+    """An arm of `evalBound` or `callValue` and the lemma about it (`callValue_spawn`, …) changed alike."""
     return dict(one(*edits[0], kills, cert), edits=list(edits))
 
 
@@ -1101,9 +1101,12 @@ SEM = {
                                      'do let _ ← Zig.groupAwaitC (← ptr g) (← io i); pure .void', 'bound.groupCancel'),
     'bound-check-cancel-never': one('do pure (.ofExcept (fun _ => .void) (← Zig.checkCancelC (← io i)))',
                                     'do let _ ← Zig.checkCancelC (← io i); pure (.errOk .void)', 'bound.groupCancel'),
-    'bound-group-async-eager-dropped': one('        let _ ← StateT.lift (c.call name vs)\n        pure .void\n',
-                                           '        let _ := (name, vs)\n        pure .void\n',
-                                           'bound.groupAsync.await bound.groupAsync.eager'),
+    # The call's monotonicity proof follows the dropped call, so the module builds and the checks decide.
+    'bound-group-async-eager-dropped': both([
+        ('        let _ ← StateT.lift (c.call name vs)\n        pure .void\n',
+         '        let _ := (name, vs)\n        pure .void\n'),
+        ('exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)', 'exact monotone_const _')],
+        'bound.groupAsync.await bound.groupAsync.eager'),
     'bound-group-async-unregistered': one('      Zig.callMC (Zig.Thread.groupAdd g tid)\n', '      let _ := (g, tid)\n',
                                           'bound.groupAsync.await'),
     'bound-io-model-ignored': one('threadFn? name f.ioModel', 'threadFn? name .std', 'bound.translated'),
