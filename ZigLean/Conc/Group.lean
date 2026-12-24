@@ -367,7 +367,7 @@ theorem joinLast {u : ThreadId} (h : GroupCell g t [u] m)
   obtain ⟨-, -, -, rfl⟩ := join_eq hj
   have hu := h.user
   show VClock.le ((m.clocks.set! t _)[w]!) ((m.clocks.set! t _)[t]!) = true
-  rw [getElem!_set!_ite, getElem!_set!_ite, ite_eq_left ⟨rfl, hu⟩]
+  rw [getElem!_set!_ite _ t t, ite_eq_left ⟨rfl, hu⟩, getElem!_set!_ite]
   split
   · exact VClock.le_refl _
   · exact VClock.le_merge_right _ _
@@ -583,7 +583,7 @@ theorem Thread.groupDone_run {m : Mem} {g : Ptr} {tids : Array ThreadId} {v : Op
     have e : Mem.setGroup { m with groups := m.groups.filter (· != (g, .awaiter m.current)) } g none =
         _ := GroupBlk.setGroup_self (hb.of_blocks rfl)
     rw [e]
-    simp only [StateT.run_bind, he, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    simp only [he, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     rfl
   · obtain ⟨b, blk, hg, hblk, hk, ha, -⟩ := hb.access
     obtain ⟨hnr, c2⟩ := hc.plain (o := g.off.toNat) (n := 8) .write hg (Nat.le_refl _) (by omega)

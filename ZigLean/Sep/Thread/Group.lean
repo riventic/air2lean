@@ -139,9 +139,9 @@ theorem setGroup (h : GroupRes g v r) (v' : Option ThreadId) : GroupRes g v' (r.
     have hlb : l.1 = b := (Option.some.inj (hb.symm.trans hlb)).symm
     simp only [Res.writeAt, hs]
     by_cases hx : l.2 < g.off.toNat + 8
-    · rw [if_pos ⟨hlb, h1, hx⟩, hfc]
+    · rw [ite_eq_left ⟨hlb, h1, hx⟩, hfc]
       exact ⟨_, rfl, hA, hK, (groupBytes_token (by omega)).symm⟩
-    · rw [if_neg fun h => hx h.2.2, hfc]
+    · rw [ite_eq_right fun h => hx h.2.2, hfc]
       exact ⟨_, rfl, hA, hK, hB.trans (groupBytes_state (by omega))⟩
   · rcases Res.owned_ne.mp hl with hl | hl
     · exact Res.owned_of_heap fun e => hl (Res.writeAt_none.mpr e)
