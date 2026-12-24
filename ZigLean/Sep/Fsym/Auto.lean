@@ -10925,8 +10925,10 @@ partial def wpSplit (g : MVarId) (h : FVarId) (keep := false) : TacticM (List MV
 
 /-- The run lemma `u` at a step's outcome `h` (`assignPremise`): its other premises side goals of
 the walk (`wpSides`: the invariant's facts in the context, the caller's lemmas), not only
-hypotheses as in `forwardAt?`; the proof (`forwarded`; the state restored if there is none). -/
-partial def forwardSides? (u : Expr) (h : FVarId) (extra : Array Syntax) :
+hypotheses as in `forwardAt?`; the proof (`forwarded`; the state restored if there is none). With
+`tests`, only a lemma whose other premises are tests `b = true` or `b = false` (`isBoolFact`: a
+pointer that is not `undefined`, `ptrProject_runFacts`). -/
+partial def forwardSides? (u : Expr) (h : FVarId) (extra : Array Syntax) (tests := false) :
     TacticM (Option Expr) := do
   let s ← saveState
   let restoreArith ← (← caches).saveArith
@@ -10941,7 +10943,9 @@ partial def forwardSides? (u : Expr) (h : FVarId) (extra : Array Syntax) :
       -- (the run of another step, an earlier store: a hypothesis or the lemma is not about `h`)
       if isStepRun ty then
         unless ← wpAssumption a.mvarId! do throwError "premise"
-      else prems := prems.push a
+      else
+        if tests then unless ← isBoolFact ty do throwError "premise"
+        prems := prems.push a
     if prems.isEmpty then throwError "no side goals"
     unless (← wpSides (prems.map (·.mvarId!)).toList true (2 * prems.size) #[] extra 400) ==
         some [] do
@@ -10956,7 +10960,8 @@ hypotheses and whose conclusion is then determined and new; the conclusions, as 
 of an allocation, `c = 1` of a spawn). The other premises of a caller's lemma are side goals too
 (`forwardSides?`: the invariant at `{ m with current := u }` by the caller's frame lemma), and at
 an error outcome `h : (x.run m).run = some (.error e)` (an error premise, `WP.liftMem_native`)
-those of every lemma (`Decodes` of a load from the invariant's bytes). -/
+those of every lemma (`Decodes` of a load from the invariant's bytes). Of a library lemma at a value,
+the premises that are tests are side goals (`forwardSides?`). -/
 partial def wpRunFacts (g : MVarId) (h : FVarId) (extra : Array Syntax) : TacticM (List MVarId) :=
   g.withContext do
   let lib ← (fsymRunExt.getState (← getEnv)).mapM fun n => (mkConstWithFreshMVarLevels n : MetaM _)
@@ -10965,7 +10970,7 @@ partial def wpRunFacts (g : MVarId) (h : FVarId) (extra : Array Syntax) : Tactic
   let mut pfs : Array Expr := #[]
   for (u, sides) in lib.map (·, errRun) ++ caller.map (·, true) do
     let pf? ← forwardAt? u h (run := true)
-    let pf? ← if pf?.isNone && sides then forwardSides? u h extra else pure pf?
+    let pf? ← if pf?.isNone then forwardSides? u h extra (tests := !sides) else pure pf?
     let some pf := pf? | continue
     let ty ← inferType pf
     if ← pfs.anyM fun p => return (← inferType p) == ty then continue
