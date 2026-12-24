@@ -65,6 +65,14 @@ for version in 0.17.1 0.16.0; do
   for module in Expected Clock Runs; do proofs "$version" "$module"; done
 done
 
+# The default mode has no model of the `Io` value that the clients read.
+if "$translator" "$here/air/0.17.1" -o "$work/std.lean" --namespace IoClock --prefix ioclock. \
+    > "$work/std.log" 2>&1; then
+  echo 'the default mode was expected to reject the clients' >&2; exit 1
+fi
+grep -qF '(`std.Io`), which has no fields in the model' "$work/std.log" || {
+  cat "$work/std.log" >&2; echo 'the default mode rejects the clients for another reason' >&2; exit 1; }
+
 # Each claim beyond the contract fails with its own open goal (the file's doc).
 status=0
 "${lean_cmd[@]}" -R "$root" "$here/IoClock/V0_17_1/Neg.lean" > "$work/neg.txt" 2>&1 || status=$?
