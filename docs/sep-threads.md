@@ -464,7 +464,10 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
     bytes to `rO` before the first task and takes them back at the end of the await or cancel
     (`WP.groupDone_fowned`). In between the invariant has `GroupCell g t ts m` (`Conc/Group.lean`): every
     access to the bytes happened before the user `t`, or is an atomic one of a task in `ts`. The
-    operations only record accesses (`FOwned.records`; beside a lock `FLock.Inv.records`).
+    invariant also has the group's token (`groupBytes v`, `v` the last task of `Mem.groupTasks`). It
+    changes with each new task and at the end of the await or cancel (`FOwned.setGroup`; beside a
+    lock `FLock.Inv.setGroup`). The other operations, a task's start and end included
+    (`WP.groupTask`), only record accesses (`FOwned.records`, `FLock.Inv.records`).
 * **Plain fork and join** (`Sync/ForkJoin.lean`): the protocol `FJ.proto C` for programs whose
   threads share no atomic word and no lock. It is `ScWords` (`Sync/ScWords.lean`) without words,
   so one library proves both. `C tgt B R` is the caller's contract of a spawn target: it takes `B`
