@@ -240,7 +240,7 @@ def Float.agree {fmt : FloatFmt} (first : Result (Float fmt)) (rest : List (Resu
     Result (Float fmt) := do
   let v ← first
   if rest.all fun route => match route.run with
-      | some (.ok w) => if v.isNaN then w.isNaN else w == v
+      | some (.ok w) => w == v || v.isNaN && w.isNaN
       | _ => false
   then pure v else throw .unspecified
 
@@ -263,6 +263,15 @@ private def Float.roundToInt {fmt : FloatFmt} (rule : Rat → Int) (x : Float fm
 def Float.floor {fmt : FloatFmt} (x : Float fmt) : Float fmt := Float.roundToInt (·.floor) x
 def Float.ceil {fmt : FloatFmt} (x : Float fmt) : Float fmt := Float.roundToInt (·.ceil) x
 def Float.trunc {fmt : FloatFmt} (x : Float fmt) : Float fmt := Float.roundToInt truncRat x
+
+/-- `@floor` and `@trunc` read their operand's class only. -/
+theorem Float.floor_congr {fmt : FloatFmt} {x y : Float fmt} (h : x.classify = y.classify) :
+    Float.floor x = Float.floor y := by
+  simp only [Float.floor, Float.roundToInt, h]
+
+theorem Float.trunc_congr {fmt : FloatFmt} {x y : Float fmt} (h : x.classify = y.classify) :
+    Float.trunc x = Float.trunc y := by
+  simp only [Float.trunc, Float.roundToInt, h]
 
 /-- `@round`: nearest integer, ties away from zero (unlike arithmetic rounding, which ties to
 even). -/
@@ -537,6 +546,24 @@ def Float.fmaChk {fmt : FloatFmt} (a b c : Float fmt) : Result (Float fmt) :=
       a.isPseudoDenormalF80 || b.isPseudoDenormalF80 || c.isPseudoDenormalF80 then
     throw .unspecified
   else pure (Float.fma a b c)
+
+/-- `@mulAdd` where the target computes it by one of `first`, `others` (`Float.agree`): by each of
+them, by `first` with its factors exchanged (LLVM moves a constant factor to the right), and rounded
+once. -/
+def Float.fmaRoutes {fmt : FloatFmt} (first : Float fmt → Float fmt → Float fmt → Result (Float fmt))
+    (others : List (Float fmt → Float fmt → Float fmt → Result (Float fmt))) (a b c : Float fmt) :
+    Result (Float fmt) :=
+  Float.agree (first a b c)
+    (first b a c :: pure (Float.fmaExact a b c) :: others.map fun route => route a b c)
+
+/-- An `f16` operation done in `f64`: on the extended operands, rounded to `f16`. -/
+def Float.viaF64 (op : Float .f64 → Float .f64 → Float .f64 → Result (Float .f64))
+    (a b c : Float .f16) : Result (Float .f16) :=
+  Float.conv .f16 <$> op (Float.conv .f64 a) (Float.conv .f64 b) (Float.conv .f64 c)
+
+/-- A multiplication and an addition in place of a multiply-add (wasm32's `f16` `@mulAdd`). -/
+def Float.mulThenAdd {fmt : FloatFmt} (a b c : Float fmt) : Result (Float fmt) :=
+  pure (Float.add (Float.mul a b) c)
 
 /-! ## aarch64: soft-float `f80` (`docs/floats.md` §Targets)
 

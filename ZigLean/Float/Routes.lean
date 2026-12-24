@@ -10,8 +10,9 @@ translator emits these where the target's table does not record one route
 LLVM's rewrites that change the helper, from the generated code of `tests/roadmap/float-routes`:
 it folds known operands exactly, moves a constant operand to the right, turns a division by a power
 of two into the multiplication by its reciprocal, a multiplication by two into an addition (which
-is exact), a `@mulAdd` with the addend `-0.0` into a multiplication and one with a factor of one
-into an addition, and a chain of conversions into one conversion.
+is exact), a `@mulAdd` with the addend `-0.0` into a multiplication (`Float.fmaRt_negZero`) and one
+with a factor of one into an addition (exact), and a chain of conversions into one conversion.
+`@mulAdd` itself is in `Ops.lean` (`Float.fmaRoutes`): it has several routes in `ieee` mode too.
 -/
 
 namespace Zig
@@ -41,24 +42,6 @@ def Float.divExactRoutes {fmt : FloatFmt}
     (exact : Float fmt → Float fmt → Float fmt → Result (Float fmt))
     (helper : Float fmt → Float fmt → Float fmt) (a b : Float fmt) : Result (Float fmt) :=
   Float.divRoutes helper id a b >>= exact a b
-
-/-- `@mulAdd` where the target computes it by one of `first`, `others`: by each of them, with the
-first two operands in either order (`first`), rounded once, or for the addend `-0.0` by the
-multiplication helper. -/
-def Float.fmaRoutes {fmt : FloatFmt} (first : Float fmt → Float fmt → Float fmt → Result (Float fmt))
-    (others : List (Float fmt → Float fmt → Float fmt → Result (Float fmt))) (a b c : Float fmt) :
-    Result (Float fmt) :=
-  Float.agree (first a b c) (first b a c :: others.map (· a b c) ++
-    pure (Float.fmaExact a b c) :: if c = Float.zero true then [Float.mulRoutes a b] else [])
-
-/-- An `f16` operation done in `f64`: on the extended operands, rounded to `f16`. -/
-def Float.viaF64 (op : Float .f64 → Float .f64 → Float .f64 → Result (Float .f64))
-    (a b c : Float .f16) : Result (Float .f16) :=
-  Float.conv .f16 <$> op (Float.conv .f64 a) (Float.conv .f64 b) (Float.conv .f64 c)
-
-/-- A multiplication and an addition in place of a multiply-add (wasm32's `f16` `@mulAdd`). -/
-def Float.mulThenAdd {fmt : FloatFmt} (a b c : Float fmt) : Result (Float fmt) :=
-  pure (Float.add (Float.mul a b) c)
 
 /-- `@rem`: compiler_rt's (`Float.remRt`), or the exact remainder. -/
 def Float.remRoutes {fmt : FloatFmt} (a b : Float fmt) : Result (Float fmt) :=

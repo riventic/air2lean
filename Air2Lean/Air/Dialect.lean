@@ -240,7 +240,7 @@ inductive F16MulAdd where
   place of the multiply-add (wasm32, which has no such instruction). -/
   | viaF64MulAdd
   /-- `viaF32` in one function and `viaF64` in another, which the profile does not tell
-  (`Dialect.f16MulAddPerFunction`): `.unspecified` where they differ (`Zig.Float.fmaF16Either`). -/
+  (`Dialect.f16MulAddPerFunction`): no value where they differ (`Dialect.mulAddRoutes?`). -/
   | viaF32OrF64
   deriving DecidableEq, Repr, Inhabited
 
