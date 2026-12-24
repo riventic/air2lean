@@ -1,0 +1,487 @@
+import Air2Lean.Sem
+
+/-!
+# Struct values in certificates
+
+The generated code holds a Zig struct in a Lean structure `S`, the AIR semantics in the aggregate of
+its fields' values (`Value.aggCons`). A certificate (`Air2Lean/Certificate.lean`) relates the two by an
+encoding `enc : S → Value` and a decoding `dec : Value → S`, both built field by field from those of the
+fields' types. This file proves once, for every struct, what a certificate needs of them:
+
+* `Typed f n t enc dec`: at the type `t` of `f`, an encoded structure is a value of the type
+  (`valOkIn`), and every value of the type is the encoding of its decoding. So an argument of the AIR
+  function is one of the generated function, and conversely.
+* `Stored f n t enc e`: the memory dictionary of `t` (`encOf`) reads and writes the encodings as the
+  generated dictionary `e` does the structures. A load and a store are then the generated ones
+  (`Stored.loadEnc`, `Stored.storeEnc`).
+
+A field is any type with both facts, a struct included. The fields of a structure are a right-nested
+product `τ`, as in ZigLean's `Zig.Enc.record`; `TypedFields` and `StoredFields` go by its shape, with
+the list of the fields' values as the encoding.
+-/
+
+namespace Air2Lean.Sem
+
+open Zig
+
+/-- The first field of an aggregate, and the aggregate of the others (`.void` for another value). -/
+def Value.first : Value → Value
+  | .aggCons v _ => v
+  | _ => .void
+
+def Value.rest : Value → Value
+  | .aggCons _ t => t
+  | _ => .void
+
+/-- The decodings of an optional and an error union, by that of the payload (`Value.ofOpt`,
+`Value.ofExcept`). -/
+def Value.toOpt {α : Type} (d : Value → α) : Value → Option α
+  | .optSome v => some (d v)
+  | _ => none
+
+def Value.toExcept {α : Type} (d : Value → α) : Value → Except Zig.ErrName α
+  | .errOk v => .ok (d v)
+  | .errErr n => .error n
+  | _ => .error ""
+
+theorem toOpt_ofOpt {α : Type} {g : α → Value} {d : Value → α} (h : ∀ a, d (g a) = a) (o : Option α) :
+    (Value.ofOpt g o).toOpt d = o := by cases o <;> simp [Value.ofOpt, Value.toOpt, h]
+
+theorem toExcept_ofExcept {α : Type} {g : α → Value} {d : Value → α} (h : ∀ a, d (g a) = a)
+    (e : Except Zig.ErrName α) : (Value.ofExcept g e).toExcept d = e := by
+  cases e <;> simp [Value.ofExcept, Value.toExcept, h]
+
+/-- An aggregate is the one of its items. -/
+theorem ofList_of_items? : ∀ {v : Value} {vs : List Value}, v.items? = some vs → v = .ofList vs
+  | .aggNil, vs, h => by cases h; rfl
+  | .aggCons v t, vs, h => by
+    simp only [Value.items?, Option.map_eq_map, Option.map_eq_some_iff] at h
+    obtain ⟨ws, hw, rfl⟩ := h
+    rw [ofList_of_items? hw]; rfl
+
+theorem noCell_ofList : ∀ {vs : List Value}, (∀ v ∈ vs, v.noCell = true) → (Value.ofList vs).noCell = true
+  | [], _ => rfl
+  | v :: vs, h => by
+    simp only [Value.ofList, Value.noCell, h v (by simp), Bool.true_and]
+    exact noCell_ofList fun w hw => h w (by simp [hw])
+
+/-! ## Values of a type -/
+
+/-- `enc` and `dec` relate the Lean type `α` to the type `t` of `f`, checked at the nesting `n`. -/
+structure Typed {α : Type} (f : Func) (n : Nat) (t : TyId) (enc : α → Value) (dec : Value → α) : Prop where
+  ok : ∀ a, valOkIn f n t (enc a) = true
+  inv : ∀ v, valOkIn f n t v = true → v = enc (dec v)
+  /-- No register local's address (`Value.noCell`). -/
+  noCell : ∀ a, (enc a).noCell = true
+
+/-- The values `vs` are of the types `ts`, one for one. -/
+def fieldsOk (f : Func) (n : Nat) (ts : List TyId) (vs : List Value) : Bool :=
+  vs.length == ts.length && (ts.zip vs).all fun (t, x) => valOkIn f n t x
+
+theorem fieldsOk_cons {f : Func} {n : Nat} {t : TyId} {ts : List TyId} {v : Value} {vs : List Value} :
+    fieldsOk f n (t :: ts) (v :: vs) = (valOkIn f n t v && fieldsOk f n ts vs) := by
+  simp only [fieldsOk, List.length_cons, List.zip_cons_cons, List.all_cons]
+  rw [show (vs.length + 1 == ts.length + 1) = (vs.length == ts.length) by simp]
+  cases (vs.length == ts.length) <;> simp
+
+/-- The same for the fields `ts` of a struct: `items` lists the fields' values, `dec` decodes the
+aggregate of them. -/
+structure TypedFields {τ : Type} (f : Func) (n : Nat) (ts : List TyId) (items : τ → List Value)
+    (dec : Value → τ) : Prop where
+  ok : ∀ a, fieldsOk f n ts (items a) = true
+  inv : ∀ vs, fieldsOk f n ts vs = true → vs = items (dec (.ofList vs))
+  noCell : ∀ a, ∀ v ∈ items a, v.noCell = true
+
+variable {f : Func} {n : Nat} {t : TyId}
+
+/-- A type whose values `valOk` checks alone. -/
+theorem Typed.of_valOk {α : Type} {enc : α → Value} {dec : Value → α} {ty : Ty}
+    (hin : ∀ v, valOkIn f (n + 1) t v = valOk ty v)
+    (ok : ∀ a, valOk ty (enc a) = true) (inv : ∀ v, valOk ty v = true → v = enc (dec v))
+    (noCell : ∀ a, (enc a).noCell = true) : Typed f (n + 1) t enc dec :=
+  ⟨fun a => (hin _).trans (ok a), fun v h => inv v ((hin v).symm.trans h), noCell⟩
+
+theorem Typed.int {s : Bool} {w : Nat} (h : f.types[t]? = some (.int s w)) :
+    Typed f (n + 1) t (Value.int s w) (Value.toBV w) :=
+  .of_valOk (fun v => by simp only [valOkIn, h]) (fun _ => by simp [valOk]) (fun _ => valOk_int)
+    fun _ => rfl
+
+theorem Typed.bool (h : f.types[t]? = some .bool) : Typed f (n + 1) t Value.bool Value.toBool :=
+  .of_valOk (fun v => by simp only [valOkIn, h]) (fun _ => rfl) (fun _ => valOk_bool) fun _ => rfl
+
+theorem Typed.void (h : f.types[t]? = some .void) :
+    Typed f (n + 1) t (fun _ : Unit => Value.void) fun _ => () :=
+  .of_valOk (fun v => by simp only [valOkIn, h]) (fun _ => rfl) (fun _ => valOk_void) fun _ => rfl
+
+theorem Typed.ptr {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
+    (hs : (size == "one" || size == "many" || size == "c") = true) :
+    Typed f (n + 1) t Value.ptr Value.toPtr :=
+  .of_valOk (ty := .ptr size c u) (fun v => by simp only [valOkIn, h]) (fun _ => hs)
+    (fun v hv => by cases v <;> simp_all [valOk, Value.toPtr]) fun _ => rfl
+
+theorem Typed.slice {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr "slice" c u)) :
+    Typed f (n + 1) t Value.slice Value.toSlice :=
+  .of_valOk (ty := .ptr "slice" c u) (fun v => by simp only [valOkIn, h]) (fun _ => rfl) (fun _ => valOk_slice) fun _ => rfl
+
+/-- An enum: its tag (`bits`), with the facts that a certificate states per enum. -/
+theorem Typed.enum {E : Type} {name : String} {tag : TyId} {ex : Bool} {fields : Array (String × Int)}
+    {s : Bool} {w : Nat} {bits : E → BitVec w} {dec : BitVec w → E}
+    (h : f.types[t]? = some (.enum name tag ex fields)) (ht : f.types[tag]? = some (.int s w))
+    (ok : ∀ e, valOk (.enum name tag ex fields) (.int s w (bits e)) = true)
+    (inv : ∀ v, (valOk (.int s w) v && valOk (.enum name tag ex fields) v) = true →
+      v = .int s w (bits (dec (v.toBV w)))) :
+    Typed f (n + 1) t (fun e => Value.int s w (bits e)) fun v => dec (v.toBV w) where
+  ok e := by simp only [valOkIn, h, ht, Option.any_some, Bool.and_eq_true]; exact ⟨by simp [valOk], ok e⟩
+  inv v hv := by simp only [valOkIn, h, ht, Option.any_some] at hv; exact inv v hv
+  noCell _ := rfl
+
+/-- An error of `anyerror` or an inferred set: any name. The Lean type `Zig.ErrName` has every name, so
+a declared set has no such fact. -/
+theorem Typed.err (h : f.types[t]? = some (.errorSet none)) :
+    Typed f (n + 1) t Value.errName Value.toErr where
+  ok a := by simp [valOkIn, h, errIn]
+  inv v hv := by cases v <;> simp_all [valOkIn, valOk, Value.toErr]
+  noCell _ := rfl
+
+theorem Typed.opt {α : Type} {c : TyId} {enc : α → Value} {dec : Value → α}
+    (h : f.types[t]? = some (.optional c)) (hp : optTy f t = true) (hc : Typed f n c enc dec) :
+    Typed f (n + 1) t (Value.ofOpt enc) (Value.toOpt dec) where
+  ok a := by cases a <;> simp [valOkIn, h, hp, Value.ofOpt, hc.ok]
+  inv v hv := by
+    cases v <;> simp_all [valOkIn, valOk, Value.toOpt, Value.ofOpt]
+    exact hc.inv _ hv
+  noCell a := by cases a <;> simp [Value.ofOpt, Value.noCell, hc.noCell]
+
+theorem Typed.errUnion {α : Type} {e c : TyId} {enc : α → Value} {dec : Value → α}
+    (h : f.types[t]? = some (.errorUnion e c)) (he : f.types[e]? = some (.errorSet none))
+    (hc : Typed f n c enc dec) :
+    Typed f (n + 1) t (Value.ofExcept enc) (Value.toExcept dec) where
+  ok a := by cases a <;> simp [valOkIn, h, Value.ofExcept, hc.ok, errIn, he]
+  inv v hv := by
+    cases v <;> simp_all [valOkIn, valOk, Value.toExcept, Value.ofExcept]
+    exact hc.inv _ hv
+  noCell a := by cases a <;> simp [Value.ofExcept, Value.noCell, hc.noCell]
+
+theorem TypedFields.nil : TypedFields f n [] (fun _ : Unit => []) fun _ => () where
+  ok _ := rfl
+  inv vs h := by cases vs <;> simp_all [fieldsOk]
+  noCell _ _ h := by cases h
+
+theorem TypedFields.last {α : Type} {enc : α → Value} {dec : Value → α} (h : Typed f n t enc dec) :
+    TypedFields f n [t] (fun a => [enc a]) (fun v => dec v.first) where
+  ok a := by rw [fieldsOk_cons, h.ok]; rfl
+  inv vs hv := by
+    match vs with
+    | [] => simp [fieldsOk] at hv
+    | [v] =>
+      rw [fieldsOk_cons, Bool.and_eq_true] at hv
+      exact congrArg (· :: []) (h.inv v hv.1)
+    | _ :: _ :: _ => simp [fieldsOk] at hv
+  noCell a v hv := by rw [List.mem_singleton.mp hv]; exact h.noCell a
+
+theorem TypedFields.cons {α β : Type} {ts : List TyId} {enc : α → Value} {dec : Value → α}
+    {items : β → List Value} {decs : Value → β} (h : Typed f n t enc dec) (hs : TypedFields f n ts items decs) :
+    TypedFields f n (t :: ts) (fun p : α × β => enc p.1 :: items p.2)
+      (fun v => (dec v.first, decs v.rest)) where
+  ok a := by rw [fieldsOk_cons, h.ok, hs.ok]; rfl
+  inv vs hv := by
+    match vs with
+    | [] => simp [fieldsOk] at hv
+    | v :: vs =>
+      rw [fieldsOk_cons, Bool.and_eq_true] at hv
+      exact congr (congrArg List.cons (h.inv v hv.1)) (hs.inv vs hv.2)
+  noCell a v hv := by
+    rcases List.mem_cons.mp hv with rfl | hv
+    · exact h.noCell _
+    · exact hs.noCell _ _ hv
+
+/-- A struct (not `packed`): the aggregate of its fields. -/
+theorem Typed.struct {σ τ : Type} {name layout : String} {fields : Array (String × TyId)}
+    {items : τ → List Value} {decs : Value → τ} {toFields : σ → τ} {ofFields : τ → σ}
+    (h : f.types[t]? = some (.struct name layout fields)) (hl : (layout == "packed") = false)
+    (hto : ∀ x, toFields (ofFields x) = x)
+    (hs : TypedFields f n (fields.toList.map (·.2)) items decs) :
+    Typed f (n + 1) t (fun a => .ofList (items (toFields a))) (fun v => ofFields (decs v)) where
+  ok a := by
+    have hk := hs.ok (toFields a)
+    simp only [fieldsOk, Bool.and_eq_true, beq_iff_eq, List.length_map, List.zip_map_left, List.all_map] at hk
+    simp only [valOkIn, h, hl, Value.hasCount, Value.items?_ofList]
+    simp only [Bool.false_eq_true, ↓reduceIte, Option.map_some, hk.1, Option.getD_some, Bool.and_eq_true]
+    exact ⟨by simp, hk.2⟩
+  inv v hv := by
+    simp only [valOkIn, h, hl, Value.hasCount, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq,
+      Option.map_eq_some_iff] at hv
+    obtain ⟨⟨vs, hi, hn⟩, ha⟩ := hv
+    rw [hi, Option.getD_some] at ha
+    obtain rfl := ofList_of_items? hi
+    simp only [hto]
+    refine congrArg _ (hs.inv vs ?_)
+    simp only [fieldsOk, Bool.and_eq_true, beq_iff_eq, List.length_map, List.zip_map_left, List.all_map]
+    exact ⟨by simpa using hn, ha⟩
+  noCell _ := noCell_ofList (hs.noCell _)
+
+/-! ## Values in memory -/
+
+/-- The dictionary `d` of values reads and writes the encodings as `e` does `α`. -/
+structure EncVia {α : Type} (enc : α → Value) (d : Zig.Enc Value) (e : Zig.Enc α) : Prop where
+  size : d.size = e.size
+  align : d.align = e.align
+  encode : ∀ a, d.encode (enc a) = e.encode a
+  decode : ∀ bs, d.decode bs = enc <$> e.decode bs
+
+/-- The dictionary of the type `t` of `f` at the nesting `n` is `e` on encodings. -/
+def Stored {α : Type} (f : Func) (n : Nat) (t : TyId) (enc : α → Value) (e : Zig.Enc α) : Prop :=
+  ∃ d, encOf f n t = some d ∧ EncVia enc d e
+
+theorem EncVia.of_via {α : Type} {e : Zig.Enc α} {inj : α → Value} {proj : Value → Option α}
+    (h : ∀ a, proj (inj a) = some a) : EncVia inj (encVia e inj proj) e where
+  size := rfl
+  align := rfl
+  encode a := by
+    show (match proj (inj a) with | some a => e.encode a | none => _) = _
+    rw [h]
+  decode _ := rfl
+
+theorem Stored.of_via {α : Type} {e : Zig.Enc α} {inj : α → Value} {proj : Value → Option α}
+    (hd : encOf f n t = some (encVia e inj proj)) (h : ∀ a, proj (inj a) = some a) : Stored f n t inj e :=
+  ⟨_, hd, .of_via h⟩
+
+theorem Stored.int {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)} (h : f.types[t]? = some (.int s w))
+    (he : intEnc f s w = some e) : Stored f (n + 1) t (Value.int s w) e :=
+  .of_via (by simp only [encOf, h, he, Option.map_some]; rfl) fun _ => by simp
+
+theorem Stored.bool {e : Zig.Enc Bool} (h : f.types[t]? = some .bool) (he : boolEnc f = e) :
+    Stored f (n + 1) t Value.bool e :=
+  .of_via (by simp only [encOf, h, he]; rfl) fun _ => rfl
+
+theorem Stored.ptr {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
+    (hp : f.plainPtr t = true) : Stored f (n + 1) t Value.ptr (inferInstance : Zig.Enc Zig.Ptr) :=
+  .of_via (by simp only [encOf, h, hp, ↓reduceIte]; rfl) fun _ => rfl
+
+theorem Stored.slice {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
+    (hp : f.plainPtr t = false) (hs : f.plainSlice t = true) :
+    Stored f (n + 1) t Value.slice (inferInstance : Zig.Enc Zig.Slice) :=
+  .of_via (by simp only [encOf, h, hp, hs, Bool.false_eq_true, ↓reduceIte]; rfl) fun _ => rfl
+
+/-- A C or `allowzero` pointer: address zero is the zero bytes. -/
+theorem Stored.nullPtr {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
+    (hp : f.plainPtr t = false) (hs : f.plainSlice t = false) (hn : f.nullPtr t = true) :
+    Stored f (n + 1) t Value.ptr Zig.nullablePtrEnc :=
+  .of_via (by simp only [encOf, h, hp, hs, hn, Bool.false_eq_true, ↓reduceIte]; rfl) fun _ => rfl
+
+theorem Stored.nullSlice {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
+    (hp : f.plainPtr t = false) (hs : f.plainSlice t = false) (hn : f.nullPtr t = false)
+    (hz : f.nullSlice t = true) : Stored f (n + 1) t Value.slice Zig.nullableSliceEnc :=
+  .of_via (by simp only [encOf, h, hp, hs, hn, hz, Bool.false_eq_true, ↓reduceIte]; rfl) fun _ => rfl
+
+/-- An exhaustive enum: its tag, whose decode finds the tag's value (`ofInt`). -/
+theorem Stored.enum {E : Type} {name : String} {tag : TyId} {fields : Array (String × Int)} {s : Bool} {w : Nat}
+    {e : Zig.Enc (BitVec w)} {g : Zig.Enc E} {bits : E → BitVec w} {dec : BitVec w → E} {ofInt : Int → Option E}
+    {dflt : E} (h : f.types[t]? = some (.enum name tag true fields)) (ht : f.types[tag]? = some (.int s w))
+    (he : intEnc f s w = some e) (hsz : g.size = e.size) (hal : g.align = e.align)
+    (henc : ∀ v, g.encode v = e.encode (bits v))
+    (hdec : ∀ bs, g.decode bs = (do
+      let b ← e.decode bs
+      match ofInt (Zig.val s b) with | some v => pure v | none => throw .illegal))
+    (hnamed : ∀ b, (Value.int s w b).named fields = (ofInt (Zig.val s b)).isSome)
+    (hd : ∀ b, dec b = (ofInt (Zig.val s b)).getD dflt)
+    (inv : ∀ v, (valOk (.int s w) v && valOk (.enum name tag true fields) v) = true →
+      v = .int s w (bits (dec (v.toBV w)))) :
+    Stored f (n + 1) t (fun a => Value.int s w (bits a)) g := by
+  refine ⟨enumEnc s w e true fields, by simp only [encOf, h, ht, he, Option.map_some], hsz.symm, hal.symm,
+    fun a => ?_, fun bs => ?_⟩
+  · show (if h : w = w then e.encode ((bits a).cast h) else _) = _
+    rw [henc, dite_eq_left rfl]; rfl
+  · show ((do let x ← e.decode bs
+              if !true || (Value.int s w x).named fields then pure (.int s w x) else throw .illegal) : Zig.Result Value) = _
+    rw [hdec, map_bind]
+    refine congrArg _ (funext fun b => ?_)
+    have hi := inv (.int s w b)
+    simp only [hnamed, hd, Value.toBV, dite_true, valOk, BitVec.cast_eq] at hi ⊢
+    cases ho : ofInt (Zig.val s b) with
+    | none => simp
+    | some a =>
+      have hb : b = bits a := by simpa [ho] using hi
+      simp [← hb]
+
+/-- An open enum: its tag. -/
+theorem Stored.openEnum {E : Type} {name : String} {tag : TyId} {fields : Array (String × Int)} {s : Bool} {w : Nat}
+    {e : Zig.Enc (BitVec w)} {g : Zig.Enc E} {bits : E → BitVec w} {dec : BitVec w → E}
+    (h : f.types[t]? = some (.enum name tag false fields)) (ht : f.types[tag]? = some (.int s w))
+    (he : intEnc f s w = some e) (hsz : g.size = e.size) (hal : g.align = e.align)
+    (henc : ∀ v, g.encode v = e.encode (bits v))
+    (hdec : ∀ bs, g.decode bs = (do let b ← e.decode bs; pure (dec b))) (hd : ∀ b, bits (dec b) = b) :
+    Stored f (n + 1) t (fun a => Value.int s w (bits a)) g := by
+  refine ⟨enumEnc s w e false fields, by simp only [encOf, h, ht, he, Option.map_some], hsz.symm, hal.symm,
+    fun a => ?_, fun bs => ?_⟩
+  · show (if h : w = w then e.encode ((bits a).cast h) else _) = _
+    rw [henc, dite_eq_left rfl]; rfl
+  · show ((do let x ← e.decode bs
+              if !false || (Value.int s w x).named fields then pure (.int s w x) else throw .illegal) : Zig.Result Value) = _
+    rw [hdec, map_bind]
+    exact congrArg _ (funext fun b => by simp [hd])
+
+/-- An optional whose payload is no pointer and no error set: the payload, then a flag byte. -/
+theorem Stored.opt {α : Type} {c : TyId} {enc : α → Value} {e : Zig.Enc α}
+    (h : f.types[t]? = some (.optional c)) (hp : f.plainPtr c = false) (hs : f.plainSlice c = false)
+    (he : (f.types[c]? matches some (.errorSet _)) = false) (ho : plainOpt f t = true) (hc : Stored f n c enc e) :
+    Stored f (n + 1) t (Value.ofOpt enc) (Zig.Enc.optionWith e) := by
+  obtain ⟨d, hd, hv⟩ := hc
+  refine ⟨optEnc d, ?_, ?_, hv.align, fun a => ?_, fun bs => ?_⟩
+  · simp only [encOf, h, optEncOf, hp, hs, ho, hd, Bool.false_eq_true, ↓reduceIte, Option.map_some]
+    exact ite_eq_right (Bool.eq_false_iff.mp he)
+  · show Zig.alignUp (d.size + 1) d.align = Zig.alignUp (e.size + 1) e.align
+    rw [hv.size, hv.align]
+  · cases a with
+    | none =>
+      show Zig.padTo (Zig.alignUp (d.size + 1) d.align) (Array.replicate d.size .undef ++ #[.int 0]) =
+        Zig.padTo (Zig.alignUp (e.size + 1) e.align) (Array.replicate e.size .undef ++ #[.int 0])
+      rw [hv.size, hv.align]
+    | some a =>
+      show Zig.padTo (Zig.alignUp (d.size + 1) d.align) (d.encode (enc a) ++ #[.int 1]) =
+        Zig.padTo (Zig.alignUp (e.size + 1) e.align) (e.encode a ++ #[.int 1])
+      rw [hv.size, hv.align, hv.encode]
+  · show (fun | none => .optNone | some v => .optSome v) <$> (match (bs[d.size]? : Option Zig.Byte) with
+        | some (.int 0) => pure none
+        | some (.int 1) => some <$> d.decode bs
+        | some (.int _) => throw Zig.Error.illegal
+        | _ => throw Zig.Error.unspecified : Zig.Result (Option Value)) =
+      Value.ofOpt enc <$> (match (bs[e.size]? : Option Zig.Byte) with
+        | some (.int 0) => pure none
+        | some (.int 1) => some <$> e.decode bs
+        | some (.int _) => throw Zig.Error.illegal
+        | _ => throw Zig.Error.unspecified : Zig.Result (Option α))
+    rw [hv.size, hv.decode]
+    split <;> simp [Value.ofOpt]
+
+/-- An optional plain pointer: `null` is address zero. -/
+theorem Stored.optPtr {c : TyId} (h : f.types[t]? = some (.optional c)) (hp : f.plainPtr c = true) :
+    Stored f (n + 1) t (Value.ofOpt Value.ptr) (inferInstance : Zig.Enc (Option Zig.Ptr)) :=
+  ⟨optPtrEnc, by simp only [encOf, h, optEncOf, hp, ↓reduceIte], rfl, rfl,
+    fun a => by cases a <;> rfl, fun bs => congrArg (· <$> Zig.Enc.decode bs) (funext fun a => by cases a <;> rfl)⟩
+
+/-- An optional plain slice: `null` is an item pointer of address zero. -/
+theorem Stored.optSlice {c : TyId} (h : f.types[t]? = some (.optional c)) (hp : f.plainPtr c = false)
+    (hs : f.plainSlice c = true) :
+    Stored f (n + 1) t (Value.ofOpt Value.slice) (inferInstance : Zig.Enc (Option Zig.Slice)) :=
+  ⟨optSliceEnc, by simp only [encOf, h, optEncOf, hp, hs, Bool.false_eq_true, ↓reduceIte], rfl, rfl,
+    fun a => by cases a <;> rfl, fun bs => congrArg (· <$> Zig.Enc.decode bs) (funext fun a => by cases a <;> rfl)⟩
+
+/-- The fields of the types `ts` at the offsets `offs`, stored as `ps`. -/
+def StoredFields {τ : Type} (f : Func) (n : Nat) (ts : List TyId) (offs : List Nat)
+    (items : τ → List Value) (ps : Zig.Enc.Parts τ) : Prop :=
+  ∃ ds, ts.mapM (encOf f n) = some ds ∧
+    (∀ a, ((offs.zip ds).zip (items a)).map (fun (part, w) => (part.1, part.2.encode w)) = ps.parts a) ∧
+    ∀ bs, ((offs.zip ds).mapM fun part => @Zig.Enc.decodeAt Value part.2 bs part.1) =
+      ps.decode bs fun a => pure (items a)
+
+theorem EncVia.decodeAt {α : Type} {enc : α → Value} {d : Zig.Enc Value} {e : Zig.Enc α} (h : EncVia enc d e)
+    (bs : Array Zig.Byte) (o : Nat) :
+    @Zig.Enc.decodeAt Value d bs o = enc <$> @Zig.Enc.decodeAt α e bs o := by
+  simp only [Zig.Enc.decodeAt, h.size, h.decode]
+
+/-- What a decode of fields passes on, it can pass on afterwards. -/
+theorem parts_decode_map {τ σ ρ : Type} (g : σ → ρ) (ps : Zig.Enc.Parts τ) (bs : Array Zig.Byte)
+    (k : τ → Zig.Result σ) : (ps.decode bs fun a => g <$> k a) = g <$> ps.decode bs k := by
+  induction ps with
+  | last off e => simp only [Zig.Enc.Parts.decode, map_bind]
+  | cons off e rest ih => simp only [Zig.Enc.Parts.decode, map_bind, ih]
+
+theorem StoredFields.last {α : Type} {o : Nat} {enc : α → Value} {e : Zig.Enc α} (h : Stored f n t enc e) :
+    StoredFields f n [t] [o] (fun a => [enc a]) (.last o e) := by
+  obtain ⟨d, hd, he⟩ := h
+  refine ⟨[d], by simp [hd], fun a => by simp [he.encode], fun bs => ?_⟩
+  simp [he.decodeAt]
+
+theorem StoredFields.cons {α β : Type} {ts : List TyId} {o : Nat} {offs : List Nat} {enc : α → Value}
+    {e : Zig.Enc α} {items : β → List Value} {ps : Zig.Enc.Parts β} (h : Stored f n t enc e)
+    (hs : StoredFields f n ts offs items ps) :
+    StoredFields f n (t :: ts) (o :: offs) (fun p : α × β => enc p.1 :: items p.2) (.cons o e ps) := by
+  obtain ⟨d, hd, he⟩ := h
+  obtain ⟨ds, hds, henc, hdec⟩ := hs
+  refine ⟨d :: ds, by simp [hd, hds], fun a => by simp [he.encode, henc], fun bs => ?_⟩
+  simp only [List.zip_cons_cons, List.mapM_cons, he.decodeAt, hdec, Zig.Enc.Parts.decode, bind_map_left]
+  refine congrArg _ (funext fun a => ?_)
+  rw [← map_eq_pure_bind, ← parts_decode_map]
+  simp only [map_pure]
+
+/-- A struct (not `packed`) with fields: ZigLean's record of its fields. -/
+theorem Stored.struct {σ τ : Type} {name layout : String} {fields : Array (String × TyId)} {l : Layout}
+    {size align : Nat} {items : τ → List Value} {ps : Zig.Enc.Parts τ} {toFields : σ → τ} {ofFields : τ → σ}
+    (h : f.types[t]? = some (.struct name layout fields)) (hl : (layout == "packed") = false)
+    (hly : f.layouts[t]? = some l) (hsz : l.size = some size) (hal : l.align = some align)
+    (hof : (l.offsets.size == fields.size) = true) (hto : ∀ x, toFields (ofFields x) = x)
+    (hs : StoredFields f n (fields.toList.map (·.2)) l.offsets.toList items ps) :
+    Stored f (n + 1) t (fun a => .ofList (items (toFields a)))
+      (Zig.Enc.record size align toFields ofFields ps) := by
+  obtain ⟨ds, hds, henc, hdec⟩ := hs
+  refine ⟨structEnc size align (l.offsets.toList.zip ds), ?_, rfl, rfl, fun a => ?_, fun bs => ?_⟩
+  · have hds' : (fields.toList.mapM fun ft => encOf f n ft.2) = some ds := by
+      rw [← hds]; simp [Function.comp_def]
+    simp only [encOf, h, hl, Bool.false_eq_true, ↓reduceIte, hds', structEncOf, hly, hsz, hal, hof]
+  · show (match (Value.ofList _).items? with | some vs => Zig.Enc.fields _ _ | none => _) = Zig.Enc.fields _ _
+    rw [Value.items?_ofList]
+    exact congrArg _ (henc _)
+  · show (do pure (Value.ofList (← List.mapM _ _))) = _ <$> ps.decode bs _
+    rw [hdec, ← map_eq_pure_bind, ← parts_decode_map, ← parts_decode_map]
+    simp only [map_pure, hto]
+
+/-- A decode of loaded bytes through the dictionary of a type is the generated one. -/
+theorem decodeLoad_via {α : Type} {enc : α → Value} {d : Zig.Enc Value} {e : Zig.Enc α} (h : EncVia enc d e)
+    (blocks : Array Zig.Block) (bs : Array Zig.Byte) :
+    @Zig.decodeLoad Value d blocks bs = enc <$> @Zig.decodeLoad α e blocks bs := by
+  have hr : ∀ bs, (d.decode bs : Zig.Result Value).run = (e.decode bs).run.map (·.map enc) := fun bs => by
+    rw [h.decode, ExceptT.run_map]; rfl
+  apply ExceptT.ext
+  rw [ExceptT.run_map]
+  simp only [Zig.decodeLoad, ExceptT.run_mk, hr]
+  rw [Option.map_eq_map]
+  rcases (e.decode bs : Zig.Result α).run with _ | ⟨x | x⟩
+  · rfl
+  · cases x <;> first | rfl | (simp only [Option.map_some, Except.map]; split <;> first | exact hr _ | rfl)
+  · rfl
+
+theorem EncVia.load {α : Type} {enc : α → Value} {d : Zig.Enc Value} {e : Zig.Enc α} (h : EncVia enc d e)
+    (al : Nat) (p : Zig.Ptr) : @Zig.load Value d al p = enc <$> @Zig.load α e al p := by
+  unfold Zig.load
+  rw [h.size, map_bind]
+  refine congrArg _ (funext fun bs => ?_)
+  rw [map_bind]
+  refine congrArg _ (funext fun m => ?_)
+  rw [decodeLoad_via h]
+  funext s
+  simp
+
+theorem Stored.loadEnc {α : Type} {enc : α → Value} {e : Zig.Enc α}
+    (h : Stored f.noBody (f.types.size + 1) t enc e) (hf : Sem.encFor f t = encOf f.noBody (f.types.size + 1) t)
+    (p : Zig.Ptr) (al : Nat) : Sem.loadEnc f t p al = enc <$> @Zig.load α e al p := by
+  obtain ⟨d, hd, he⟩ := h
+  simp only [Sem.loadEnc, hf, hd, he.load]
+
+theorem Stored.storeEnc {α : Type} {enc : α → Value} {dec : Value → α} {e : Zig.Enc α}
+    (h : Stored f.noBody (f.types.size + 1) t enc e) (hf : Sem.encFor f t = encOf f.noBody (f.types.size + 1) t)
+    (ht : Typed f.noBody (f.types.size + 1) t enc dec) (p : Zig.Ptr) (al : Nat) (a : α) :
+    Sem.storeEnc f (some t) p al (enc a) = @Zig.store α e al p a := by
+  obtain ⟨d, hd, he⟩ := h
+  simp only [Sem.storeEnc, hf, hd, ht.ok, ↓reduceIte, Zig.store, he.encode]
+
+/-! ## The certificates' simp set
+
+A certificate unfolds a structure's encoding to the aggregate of its fields' values. -/
+
+theorem sentinelValue?_struct {name layout : String} {fields : Array (String × TyId)}
+    (h : f.types[t]? = some (.struct name layout fields)) : sentinelValue? f t = none := by
+  simp only [sentinelValue?, arraySentinel?, h, Option.join_none]
+
+theorem noCell_ofOpt {α : Type} {g : α → Value} (h : ∀ a, (g a).noCell = true) (o : Option α) :
+    (Value.ofOpt g o).noCell = true := by cases o <;> simp [Value.ofOpt, Value.noCell, h]
+
+theorem noCell_ofExcept {α : Type} {g : α → Value} (h : ∀ a, (g a).noCell = true) (e : Except Zig.ErrName α) :
+    (Value.ofExcept g e).noCell = true := by cases e <;> simp [Value.ofExcept, Value.noCell, h]
+
+attribute [air_sem] Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
+  Value.toOpt Value.toExcept toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept structTy aggCount? initCount?
+  sentinelValue?_struct Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
+  List.size_toArray Option.some_beq_some Nat.zero_add implies_true
+
+end Air2Lean.Sem
