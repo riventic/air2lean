@@ -236,6 +236,9 @@ FIXTURES = [
     ("tests/roadmap/cond-cancel/CondCancel/Receive.lean", "tests/roadmap/cond-cancel/air-receive/0.17.1",
      ["--namespace", "CondCancel.Receive", "--prefix", "receive.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/event-reuse/EventReuse/Gen.lean", "tests/roadmap/event-reuse/air/0.17.1",
+     ["--namespace", "EventReuse", "--prefix", "event_reuse.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Callbacks.lean", "tests/roadmap/callbacks/air/0.17.1",
      ["--namespace", "Interfaces.Callbacks", "--prefix", "callbacks.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-callbacks-0.17.1.json"], "exact"),
@@ -339,8 +342,8 @@ FIXTURES = [
       "--allocator-model", "translated"], "exact")
     for prog, module in (("policy", "PolicyLinux"), ("lp", "LpLinux"))
 ] + [
-    # tests/roadmap/detached-threads/check.sh: Thread.detach on the Zig 0.16.0 std (STD-03).
-    ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.16.0",
+    # tests/roadmap/detached-threads/check.sh: Thread.detach (STD-03), Zig 0.17.1.
+    ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.17.1",
      ["--namespace", "Detached", "--prefix", "detached."], "exact"),
     # The same check: moved join handles (handles.zig), Zig 0.17.1.
     ("tests/roadmap/detached-threads/Handles/Gen.lean", "tests/roadmap/detached-threads/air-handles/0.17.1",

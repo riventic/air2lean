@@ -4,8 +4,14 @@ import ZigLean
 
 namespace LibmClient.V0_14_1.X64
 
-/-- The routine of this profile's transcendental functions (premise MTH-02). -/
-def libmImpl : Zig.LibmImpl := ⟨"[\"0.14.1\",\"x86_64-linux.4.19...6.13.4-musl\",\"musl\",\"x86_64\",[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]"⟩
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The program reads arbitrary words: query `k` of a run answers `arbitrary[k]` (`Mem.arbitrary`). -/
+def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
+
+/-- What computes this profile's transcendental calls (premise MTH-02). -/
+def libmImpl : Zig.LibmImpl := { key := "[\"0.14.1\",\"x86_64-linux.4.19...6.13.4-musl\",\"musl\",\"x86_64\",[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]", folds := true }
 
 structure logistic__anon_22215c4607a4Locals where
   deriving Inhabited
@@ -14,24 +20,24 @@ inductive logistic__anon_22215c4607a4Exit where
   | ret (v : Zig.F32)
   | br1
 
-def logistic__anon_22215c4607a4 (p0 : Zig.F32) : Zig.Result (Zig.F32) := do
+def logistic__anon_22215c4607a4 (p0 : Zig.F32) : Zig.MemM (Zig.F32) := do
   let e ← ((do
     match ← ((do
       let i2 ← pure (Zig.Float.ge p0 (Zig.Float.ofBits (0 : BitVec 32) : Zig.F32))
       if i2 then (do
         let i4 ← pure (Zig.Float.neg p0)
-        let i5 ← pure (Zig.Float.libm libmImpl .exp i4)
+        let i5 ← Zig.callM (Zig.Float.libmCall libmImpl .exp i4)
         let i6 ← pure (Zig.Float.add (Zig.Float.ofBits (1065353216 : BitVec 32) : Zig.F32) i5)
         let i7 ← pure (Zig.Float.div (Zig.Float.ofBits (1065353216 : BitVec 32) : Zig.F32) i6)
         pure (.ret i7))
       else (do
-        pure .br1)) : Zig.M logistic__anon_22215c4607a4Locals logistic__anon_22215c4607a4Exit) with
+        pure .br1)) : Zig.MM logistic__anon_22215c4607a4Locals logistic__anon_22215c4607a4Exit) with
     | .br1 => (do
-      let i10 ← pure (Zig.Float.libm libmImpl .exp p0)
+      let i10 ← Zig.callM (Zig.Float.libmCall libmImpl .exp p0)
       let i11 ← pure (Zig.Float.add (Zig.Float.ofBits (1065353216 : BitVec 32) : Zig.F32) i10)
       let i12 ← pure (Zig.Float.div i10 i11)
       pure (.ret i12))
-    | e => pure e) : Zig.M logistic__anon_22215c4607a4Locals logistic__anon_22215c4607a4Exit).run' (default : logistic__anon_22215c4607a4Locals)
+    | e => pure e) : Zig.MM logistic__anon_22215c4607a4Locals logistic__anon_22215c4607a4Exit).run' (default : logistic__anon_22215c4607a4Locals)
   match e with
   | .ret v => pure v
   | _ => throw .panic
@@ -44,10 +50,10 @@ structure logistic32Locals where
 inductive logistic32Exit where
   | ret (v : Zig.F32)
 
-def logistic32 (p0 : Zig.F32) : Zig.Result (Zig.F32) := do
+def logistic32 (p0 : Zig.F32) : Zig.MemM (Zig.F32) := do
   let e ← ((do
-    let i1 ← Zig.call (logistic__anon_22215c4607a4 p0)
-    pure (.ret i1)) : Zig.M logistic32Locals logistic32Exit).run' (default : logistic32Locals)
+    let i1 ← Zig.callM (logistic__anon_22215c4607a4 p0)
+    pure (.ret i1)) : Zig.MM logistic32Locals logistic32Exit).run' (default : logistic32Locals)
   match e with
   | .ret v => pure v
 
@@ -60,24 +66,24 @@ inductive logistic__anon_f8849952c54cExit where
   | ret (v : Zig.F64)
   | br1
 
-def logistic__anon_f8849952c54c (p0 : Zig.F64) : Zig.Result (Zig.F64) := do
+def logistic__anon_f8849952c54c (p0 : Zig.F64) : Zig.MemM (Zig.F64) := do
   let e ← ((do
     match ← ((do
       let i2 ← pure (Zig.Float.ge p0 (Zig.Float.ofBits (0 : BitVec 64) : Zig.F64))
       if i2 then (do
         let i4 ← pure (Zig.Float.neg p0)
-        let i5 ← pure (Zig.Float.libm libmImpl .exp i4)
+        let i5 ← Zig.callM (Zig.Float.libmCall libmImpl .exp i4)
         let i6 ← pure (Zig.Float.add (Zig.Float.ofBits (4607182418800017408 : BitVec 64) : Zig.F64) i5)
         let i7 ← pure (Zig.Float.div (Zig.Float.ofBits (4607182418800017408 : BitVec 64) : Zig.F64) i6)
         pure (.ret i7))
       else (do
-        pure .br1)) : Zig.M logistic__anon_f8849952c54cLocals logistic__anon_f8849952c54cExit) with
+        pure .br1)) : Zig.MM logistic__anon_f8849952c54cLocals logistic__anon_f8849952c54cExit) with
     | .br1 => (do
-      let i10 ← pure (Zig.Float.libm libmImpl .exp p0)
+      let i10 ← Zig.callM (Zig.Float.libmCall libmImpl .exp p0)
       let i11 ← pure (Zig.Float.add (Zig.Float.ofBits (4607182418800017408 : BitVec 64) : Zig.F64) i10)
       let i12 ← pure (Zig.Float.div i10 i11)
       pure (.ret i12))
-    | e => pure e) : Zig.M logistic__anon_f8849952c54cLocals logistic__anon_f8849952c54cExit).run' (default : logistic__anon_f8849952c54cLocals)
+    | e => pure e) : Zig.MM logistic__anon_f8849952c54cLocals logistic__anon_f8849952c54cExit).run' (default : logistic__anon_f8849952c54cLocals)
   match e with
   | .ret v => pure v
   | _ => throw .panic
@@ -90,10 +96,10 @@ structure logistic64Locals where
 inductive logistic64Exit where
   | ret (v : Zig.F64)
 
-def logistic64 (p0 : Zig.F64) : Zig.Result (Zig.F64) := do
+def logistic64 (p0 : Zig.F64) : Zig.MemM (Zig.F64) := do
   let e ← ((do
-    let i1 ← Zig.call (logistic__anon_f8849952c54c p0)
-    pure (.ret i1)) : Zig.M logistic64Locals logistic64Exit).run' (default : logistic64Locals)
+    let i1 ← Zig.callM (logistic__anon_f8849952c54c p0)
+    pure (.ret i1)) : Zig.MM logistic64Locals logistic64Exit).run' (default : logistic64Locals)
   match e with
   | .ret v => pure v
 

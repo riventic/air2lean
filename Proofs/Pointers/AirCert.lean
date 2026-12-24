@@ -105,6 +105,9 @@ def source_0 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.addDown"
 (@_root_.List.toArray
@@ -1228,6 +1231,9 @@ def source_1 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.addTo"
 (@_root_.List.toArray
@@ -1953,6 +1959,9 @@ def source_2 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.bumpOpt"
 (@_root_.List.toArray
@@ -2955,6 +2964,9 @@ def source_3 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.copyJob"
 (@_root_.List.toArray
@@ -3840,6 +3852,9 @@ def source_4 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.delay"
 (@_root_.List.toArray
@@ -4957,6 +4972,9 @@ def source_5 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.dueOf"
 (@_root_.List.toArray
@@ -5979,6 +5997,9 @@ def source_6 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.maxPtr"
 (@_root_.List.toArray
@@ -7274,6 +7295,9 @@ def source_7 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.same"
 (@_root_.List.toArray
@@ -7930,6 +7954,9 @@ def source_8 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.setOpt"
 (@_root_.List.toArray
@@ -8566,6 +8593,9 @@ def source_9 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.setOptJob"
 (@_root_.List.toArray
@@ -9822,6 +9852,9 @@ def source_10 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.sumTo"
 (@_root_.List.toArray
@@ -11304,6 +11337,9 @@ def source_11 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "pointers.swap"
 (@_root_.List.toArray

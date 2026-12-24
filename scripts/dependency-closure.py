@@ -34,7 +34,8 @@ KIND = 'air2lean-dependency-closure'
 VERSIONS = ('0.14.1', '0.15.2', '0.16.0')
 # `Air2Lean/StdModels.lean`: a row qualifies for exactly the Zig versions of its reviewed std
 # sources (`StdReview`): a `review "file" [(version, sha256), ...]` helper, `allocatorZig`
-# (optionally restricted to a version list) or `only [versions] helper`.
+# (optionally restricted to a version list), `only [versions] helper` or `pthreadsOnly [versions]
+# why helper`, which keeps every version (the target restriction is the translator's check).
 OSES = ('linux', 'darwin')
 IDENTITY_MARKER = re.compile(r'__(anon|enum|opaque|union|struct)_[0-9]+')
 # A compiler identity number, raw or normalized (`__anon_N`): not stable across exports.
@@ -109,6 +110,7 @@ def std_models(text=None):
             if kind == 'threadModel':
                 raise Invalid('Air2Lean/StdModels.lean: a thread model row without reviewed sources')
             return helpers['allocatorZig' if kind == 'allocModel' else 'posixZig']
+        expr = re.sub(r'^pthreadsOnly \[[^\]]*\] \w+ ', '', expr)
         m = re.fullmatch(r'(?:only (\[[^\]]*\]) )?(\w+)(?: (\[[^\]]*\]))?', expr)
         if not m or m.group(2) not in helpers:
             raise Invalid('Air2Lean/StdModels.lean: unreadable reviewed sources ' + expr)

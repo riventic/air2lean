@@ -19,6 +19,9 @@ here needs; the block next to it differs only in what the rule asks for and is a
 - `"bare-narrow-unchecked"`: `%[x]` of a 32-bit operand, which prints the `x` register.
 - `"stack-pointer-unchecked"`: `add x0, xzr, #1`, whose encoding is `add x0, sp, #1`.
 - `"semicolon-unchecked"`: two statements separated by `;`, which starts a comment on Apple targets.
+- `"field-source-unchecked"`: a bit field that ends above its narrower source.
+- `"insert-old-unchecked"`: `bfi` into an output that holds no value on entry.
+- `"conditional-flags-unchecked"`: `ccmp` with flags that the block did not set.
 - `"architecture-unchecked"`: a backend qualified by the other architecture's rows.
 -/
 
@@ -120,16 +123,74 @@ def y : Operand := ("y", "r", 64)
 #guard uncovered "mov %[ret], #0x123456789" [ret] [] "no single instruction"
 #guard uncovered "cset %[ret], al" [ret] [] "no modelled form"
 
+/-! ## Bit fields
+
+A field is not empty and lies in the register. The source is read up to the field's last bit: a
+narrower input is enough where the field ends in it, and only there. -/
+
+#guard accepts "ubfx %[ret], %[x], #60, #4" [ret] [x]
+#guard uncovered "ubfx %[ret], %[x], #60, #5" [ret] [x] "the field is empty or does not fit"
+#guard uncovered "ubfx %[ret], %[x], #3, #0" [ret] [x] "the field is empty or does not fit"
+#guard uncovered "bfi %[ret:w], %[x:w], #31, #2" [("ret", "+r", 32)] [x] "does not fit"
+#guard uncovered "ubfm %[ret:w], %[x:w], #32, #0" [ret] [x] "no encoding"
+#guard uncovered "sbfm %[ret], %[x], #0, #64" [ret] [x] "no encoding"
+#guard uncovered "ubfx %[ret], %[x], #-1, #4" [ret] [x] "no modelled form"
+#guard uncovered "ubfx %[ret], %[x:w], #1, #4" [ret] [x] "w and x registers"
+#guard uncovered "bfc %[ret], #1, #4" [("ret", "+r", 64)] [] "'bfc'"
+#guard accepts "sxtw %[ret], %[x:w]" [ret] [("x", "r", 32)]
+#guard accepts "sxth %[ret], %[x:w]" [ret] [("x", "r", 16)]
+#guard violates "sxth %[ret], %[x:w]" [ret] [("x", "r", 8)] "reads bits of operand 1"
+#guard uncovered "sxtw %[ret:w], %[x:w]" [ret] [x] "no modelled form"
+#guard uncovered "sxtw %[ret], %[x]" [ret] [x] "no modelled form"
+#guard uncovered "uxtb %[ret], %[x:w]" [ret] [x] "no modelled form"
+#guard uncovered "uxtw %[ret], %[x:w]" [ret] [x] "'uxtw'"
+#guard accepts "ubfx %[ret:w], %[x:w], #8, #8" [ret] [("x", "r", 16)]
+-- `"field-source-unchecked"`: bit 16 of a 16-bit input is not the operand's.
+#guard violates "ubfx %[ret:w], %[x:w], #8, #9" [ret] [("x", "r", 16)] "reads bits of operand 1"
+-- `"insert-old-unchecked"`: `bfi` keeps the destination's other bits, so it reads them.
+#guard accepts "bfi %[ret], %[x], #8, #8" [("ret", "+r", 64)] [x]
+#guard violates "bfi %[ret], %[x], #8, #8" [ret] [x] "reads bits of operand 0"
+#guard uncovered "bfi xzr, %[x], #8, #8" [] [x] "no encoding"
+#guard uncovered "extr %[ret:w], %[x:w], %[y:w], #32" [ret] [x, y] "no encoding"
+#guard uncovered "extr %[ret], %[x], %[y], #-1" [ret] [x, y] "no modelled form"
+
+/-! ## Conditional compares
+
+The flags are read and written: the block sets them first and clobbers them. -/
+
+def between : String := "cmp %[x], #10\nccmp %[x], #20, #2, hs\ncset %[ret], ls"
+
+#guard accepts between [ret] [x] ["nzcv"]
+#guard violates between [ret] [x] "nzcv"
+-- `"conditional-flags-unchecked"`
+#guard violates "ccmp %[x], #20, #2, hs\ncset %[ret], ls" [ret] [x] "reads bits of the condition flags"
+  ["nzcv"]
+#guard uncovered "cmp %[x], #1\nccmp %[x], #32, #2, hs" [] [x] "no encoding" ["nzcv"]
+#guard uncovered "cmp %[x], #1\nccmp %[x], #2, #16, hs" [] [x] "the flags are 4 bits" ["nzcv"]
+#guard uncovered "cmp %[x], #1\nccmp %[x], #-1, #0, hs" [] [x] "no modelled form" ["nzcv"]
+#guard uncovered "cmp %[x], #1\nccmp %[x], %[y:w], #0, hs" [] [x, y] "w and x registers" ["nzcv"]
+#guard uncovered "cmp %[x], #1\nccmp %[x], %[y], #0" [] [x, y] "no modelled form" ["nzcv"]
+
+/-! ## Long multiplies: `w` factors, `x` results -/
+
+#guard accepts "umull %[ret], %[x:w], %[y:w]" [ret] [("x", "r", 32), ("y", "r", 32)]
+#guard uncovered "umull %[ret:w], %[x:w], %[y:w]" [ret] [x, y] "no modelled form"
+#guard uncovered "umull %[ret], %[x], %[y]" [ret] [x, y] "no modelled form"
+#guard uncovered "smaddl %[ret], %[x:w], %[y:w]" [ret] [x, y] "no modelled form"
+#guard uncovered "smulh %[ret:w], %[x:w], %[y:w]" [ret] [x, y] "no encoding"
+
 /-! ## Outside the model -/
 
 #guard uncovered "ldr %[ret], [%[x]]" [ret] [x] "'ldr'"
 #guard uncovered "ldxr %[ret], [%[x]]" [ret] [x] "'ldxr'"
 #guard uncovered "svc #0" [ret] [x] "'svc'"
 #guard uncovered "b 1f" [ret] [x] "'b'"
-#guard uncovered "mrs %[ret], cntvct_el0" [ret] [] "'mrs'"
+-- Only a device contract can declare a read of the environment, and only of a listed register.
+#guard uncovered "mrs %[ret], cntvct_el0" [ret] [] "'mrs' reads the environment"
+#guard uncovered "mrs %[ret], cntpct_el0" [ret] [] "asmA64SysRegs"
+#guard uncovered "msr tpidr_el0, %[x]" [] [x] "'msr'"
 #guard uncovered "fmov d0, %[x]" [ret] [x] "'fmov'"
 #guard uncovered "crc32x %[ret:w], %[x:w], %[y]" [ret] [x, y] "'crc32x' is not modelled"
-#guard uncovered "yield" [] [] "'yield' is not modelled"
 #guard uncovered "mov %[ret], x0 // comment" [ret] [] "'x0 // comment'"
 #guard uncovered "nop %%%% nop" [] [] "'%%'"
 #guard uncovered "mov %[ret:s], %[x]" [ret] [x] "modifier 's'"
@@ -146,6 +207,16 @@ def y : Operand := ("y", "r", 64)
 #guard uncovered "mov %[ret], %[x]" [ret] [("x", "{w1}", 64)] "pinned register 'w1'"
 #guard accepts "mov %[ret:w], %[x:w]" [ret] [("x", "{w1}", 32)]
 #guard accepts "mov %[ret:w], %[x:w]" [ret] [("x", "{x1}", 32)]
+
+/-! ## Hints: no effect -/
+
+#guard accepts "isb\nadd %[ret], %[x], #1\nisb sy\nyield\nhint #4" [ret] [x]
+#guard uncovered "wfe" [] [] "'wfe'"
+#guard uncovered "hint #2" [] [] "only nop"
+#guard uncovered "hint #7" [] [] "only nop"
+#guard uncovered "dmb ish" [] [] "'dmb'"
+#guard uncovered "isb ish" [] [] "no modelled form"
+#guard uncovered "nop #1" [] [] "no modelled form"
 
 /-! ## Which blocks have an entry
 

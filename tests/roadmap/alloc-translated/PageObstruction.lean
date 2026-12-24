@@ -75,9 +75,9 @@ theorem seq_of_blocks {m : Mem} (hf : m.footprint = #[]) (hc : m.current < m.clo
 /-! ## O3: an atomic location of another size at `addr_hint` -/
 
 /-- `mem0` with a 4-byte atomic location at `addr_hint`: the same heap. -/
-def odd : Mem := { (mem0 .fresh) with atomics := #[{ block := 0, off := 0, len := 4, msgs := #[] }] }
+def odd : Mem := { (mem0 .fresh #[]) with atomics := #[{ block := 0, off := 0, len := 4, msgs := #[] }] }
 
-theorem odd_heap : odd.heap = (mem0 .fresh).heap := rfl
+theorem odd_heap : odd.heap = (mem0 .fresh #[]).heap := rfl
 
 theorem odd_seq : odd.Seq := seq_of_blocks rfl (by decide)
 
@@ -90,12 +90,12 @@ theorem alloc_odd : errOf ((vt.alloc ⟨none, 0⟩ 1 0 0).run odd) = none := by
 
 /-- `addr_hint` holds a pointer to block 6. -/
 def hintBlocks : Array Block :=
-  (mem0 .fresh).blocks.modify 0 fun b => { b with bytes := Enc.encode (some (⟨some 6, 0⟩ : Ptr)) }
+  (mem0 .fresh #[]).blocks.modify 0 fun b => { b with bytes := Enc.encode (some (⟨some 6, 0⟩ : Ptr)) }
 
 /-- After a `free` of the last allocation: block 6 is an unmapped mapping at a page address, and
 the hint points to it (the shape that `alloc` then `free` from `mem0` reaches). -/
 def hinted : Mem :=
-  { (mem0 .fresh) with
+  { (mem0 .fresh #[]) with
     blocks := hintBlocks.push
       ({ bytes := #[], align := 4096, kind := .mapped 0, live := false, addr := 8192 } : Block) }
 
@@ -117,7 +117,7 @@ theorem alloc_hintedLost : errOf ((vt.alloc ⟨none, 0⟩ 1 0 0).run hintedLost)
 
 /-- `alloc` of one byte then `free` from `mem0`: the shape `hinted` describes. -/
 def cycle : Option Mem :=
-  match ((vt.alloc ⟨none, 0⟩ 1 0 0).run (mem0 .fresh)).run with
+  match ((vt.alloc ⟨none, 0⟩ 1 0 0).run (mem0 .fresh #[])).run with
   | some (.ok (some p, m)) =>
     match ((vt.free ⟨none, 0⟩ ⟨p, 1⟩ 0 0).run m).run with
     | some (.ok (_, m')) => some m'

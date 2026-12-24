@@ -104,7 +104,7 @@ private def emitChecked (funcs : Array Func) (ns prefix_ : String) : String := I
   let (globals, globalIds) := collectGlobals funcs mk prefix_
   let types := named.toList.map (emitNamed structNames (encTypeNames funcs names))
   let mut output := ["import ZigLean", "import ZigLean.Conc.TimedBody", s!"namespace {ns}"] ++
-    types ++ [emitMem0 globals]
+    types ++ [emitMem0 globals (readsOracle funcs)]
   for f in topoOrder funcs do
     let ids := (globalIds.find? (·.1 == f.name)).map (·.2) |>.getD #[]
     let fc := mk f ids

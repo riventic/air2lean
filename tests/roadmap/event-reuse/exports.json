@@ -1,0 +1,44 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "event_reuse.zig",
+      "filter": "event_reuse.,Io.,atomic.,debug.assert",
+      "closure": [
+        "event_reuse.twice",
+        "event_reuse.add"
+      ],
+      "versions": [
+        "0.17.1",
+        "0.16.0"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ]
+    },
+    {
+      "out": "air-group/{version}",
+      "source": "group.zig",
+      "filter": "group.,Thread.Mutex.lock,Thread.Mutex.unlock,Thread.Mutex.tryLock,Thread.Mutex.FutexImpl.,Thread.ResetEvent.,Thread.WaitGroup.,debug.assert,Thread.Futex.Deadline.,math.sub,Thread.Futex.timedWait,Thread.Futex.wait,Thread.Futex.LinuxImpl.wait,Thread.Futex.wake,Thread.Futex.LinuxImpl.wake,time.Timer.,time.Instant.,posix.clock_gettime,posix.errno,posix.unexpectedErrno,math.order,os.linux.errnoFromSyscall,math.cast",
+      "closure": [
+        "group.twice",
+        "group.task"
+      ],
+      "versions": [
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ]
+    }
+  ]
+}

@@ -93,8 +93,8 @@ def errorTable : Array Zig.ErrName := #["PermissionDenied", "SystemResources", "
   -- 2: a constant
   (Zig.Enc.encode ((#v[(97 : BitVec 8), (98 : BitVec 8), (99 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 4) : Vector (BitVec 8) 4), 1, .constGlobal)]
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
-def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure math_order__anon_bc8ac1e4f1baLocals where
   deriving Inhabited

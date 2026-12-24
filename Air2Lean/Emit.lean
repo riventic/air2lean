@@ -3645,8 +3645,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let opName := match op with
       | .sin => ".sin" | .cos => ".cos" | .tan => ".tan" | .exp => ".exp"
       | .exp2 => ".exp2" | .log => ".log" | .log2 => ".log2" | .log10 => ".log10"
-    -- The profile's own function (`Zig.LibmImpl`, MTH-02): two targets' `@sin` are unrelated.
-    let (env, l) := bindVal fc env inst.id s!"(Zig.Float.libm libmImpl {opName} {rv a})"
+    -- The profile's own family (`Zig.LibmImpl`, MTH-02): two targets' `@sin` are unrelated, and so
+    -- are two calls.
+    let (env, l) := bindAct fc env inst.id s!"{fc.callMName} (Zig.Float.libmCall libmImpl {opName} {rv a})"
     (env, some l)
   | .mulAdd a b c =>
     let fmt := match fc.valTy a with | .float n => n | _ => 0
@@ -4164,13 +4165,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .asm source _ clobbers outputs inputs =>
     let entry? := inst.op.asmAllowEntry? fc.targetArch
     let envRead := entry?.any (·.semantics == .envRead)
-    -- A device contract's declaration of an environment read keeps it a device event (L13).
-    let declared := (fc.deviceAsms.bind (·.asm? source (asmConstraints outputs inputs)
-      clobbers.toList)).isSome
     if inst.op.isSpinHint then
       let (env, l) := bindAct fc env inst.id "Zig.spinLoopHintC"
       (env, some l)
-    else if inst.op.isDeviceAsm fc.targetArch || (envRead && declared) then
+    else if inst.op.isDeviceAsm fc.targetArch || (envRead && inst.op.isDeclaredAsm fc.deviceAsms) then
       -- L13: a declared device asm (the checker admits no other): one `asm` trace event.
       let ins := "[" ++ ", ".intercalate (inputs.toList.map fun i => s!"({rv i.ref.get!}).toNat") ++ "]"
       let expr := if outputs.isEmpty then s!"Zig.vasmEffect {deviceDefName} {source.quote} {ins}"
@@ -4289,7 +4287,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
 
 
 /-- `emitScalar`; on aarch64 an op that reads `f80` operands (`FCtx.softF80Reads`) is wrapped
-in `Zig.Float.softF80Chk`, over every lane of a vector. -/
+in `Zig.Float.softF80Chk`, over every lane of a vector (a transcendental call follows the check). -/
 def emitScalarGuarded (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     Array (InstId × String) × Option Line :=
   let (env', line?) := emitScalar fc env inst
@@ -4302,7 +4300,11 @@ def emitScalarGuarded (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       match fc.valTy v with | .vector .. => s!"({rv v}).lanes.toList" | _ => s!"[{rv v}]"
     let xs := if reads.all (fun v => match fc.valTy v with | .vector .. => false | _ => true)
       then s!"[{", ".intercalate (reads.toList.map rv)}]" else " ++ ".intercalate lanes
-    (env', some (.letOf name (rhs.wrap (s!"Zig.Float.softF80Chk {xs} ({·})"))))
+    -- A transcendental call is no `Zig.Result` that the check could wrap (`Zig.Float.libmCall`).
+    let guarded := if inst.op matches .libm .. then
+        rhs.wrap (s!"(do Zig.Float.softF80Chk {xs} (pure ()); {·})")
+      else rhs.wrap (s!"Zig.Float.softF80Chk {xs} ({·})")
+    (env', some (.letOf name guarded))
   | none => (env', line?)
 
 /-- A lane-wise op on vectors: its operands, and the same op with other operands. `arith`,
@@ -5339,6 +5341,19 @@ def nameBytes (s : String) : String :=
   let bs := s.toUTF8.toList.map (s!"{·}")
   encodeTerm (vectorLit (bs ++ ["0"]).toArray) s!"Vector (BitVec 8) {bs.length + 1}"
 
+/-- A function of the program reads the oracle of arbitrary words (`Mem.arbitrary`), so its `mem0`
+takes them as a parameter (`emitMem0`): `@returnAddress()` (`Zig.returnAddress`), an environment
+read of inline assembly (`Zig.Asm.envWord`, ASM-05) that is not a device event, or an `undefined`
+pointer operand (`Zig.undefPtr`). -/
+def readsOracle (funcs : Array Func) (device : Option DeviceContract := none) : Bool :=
+  funcs.any fun f => f.allInsts.any fun i =>
+    f.readsUndefPtr i.op ||
+    match i.op with
+    | .retAddr | .libm .. => true
+    | .asm .. => (i.op.asmAllowEntry? f.dialect.arch).any (·.semantics == .envRead) &&
+        !i.op.isDeclaredAsm device
+    | _ => false  -- keep: the emission of no other op calls `Zig.arbitraryWord`
+
 /-- `mem0 σ`: the memory at program start, one block per global, at the addresses that the
 placement `σ` gives them (`Zig.Placement`, MM-1). A theorem from `mem0 σ` holds for every `σ`,
 so it cannot depend on where a block is. With an `extern` global, `mem0` also takes the explicit
@@ -5347,8 +5362,10 @@ from `mem0 σ ext` states its assumptions about external storage on `ext`. If an
 holds a pointer, `ExternInit` also lists the external blocks (`Zig.ExternBlock`) that `mem0`
 adds after the program's globals, which such a pointer can point into (L12). The globals it
 places are the reducible `globals0` (`globals0 ext`), so a start proof names the globals it uses
-and frames the rest by that name, whatever their number (it differs between Zig versions). -/
-def emitMem0 (gs : Array ProgGlobal) (translated : Bool := false) : String :=
+and frames the rest by that name, whatever their number (it differs between Zig versions).
+A program that reads the oracle of arbitrary words (`oracle`, `readsOracle`) has them as the last
+parameter, `mem0 σ arbitrary`. -/
+def emitMem0 (gs : Array ProgGlobal) (oracle : Bool) : String :=
   let kind (g : ProgGlobal) := if g.isVar then ".global" else ".constGlobal"
   let lines := gs.toList.zipIdx.map fun (g, k) =>
     let source := match g.externField with
@@ -5383,11 +5400,11 @@ def emitMem0 (gs : Array ProgGlobal) (translated : Bool := false) : String :=
   let keys := gs.toList.zipIdx.filterMap fun (g, k) => if g.tls then some s!"{k}" else none
   let body := if keys.isEmpty then s!"Zig.Mem.ofGlobals σ {body}" else
     s!"(Zig.Mem.ofGlobals σ {body}).mainTls #[{", ".intercalate keys}]"
-  -- `--allocator-model translated`: `@returnAddress()` and `undefined` pointers read the oracle
-  -- `Mem.arbitrary`; a statement about `mem0` covers every sequence of its words.
-  let (oracleParam, body, oracleDoc) := if translated then
-      (" (arbitrary : Array (BitVec 64) := #[])", s!"\{ {body} with arbitrary }",
-        " The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`).")
+  -- No default: a statement about the memory at program start names the oracle, so it cannot
+  -- cover only the runs in which every query answers 0.
+  let (oracleParam, body, oracleDoc) := if oracle then
+      (" (arbitrary : Array (BitVec 64))", s!"\{ {body} with arbitrary }",
+        " The program reads arbitrary words: query `k` of a run answers `arbitrary[k]` (`Mem.arbitrary`).")
     else ("", body, "")
   let tlsDoc := if keys.isEmpty then "" else
     " The main thread's instance of a `threadlocal` global is its block (its TLS key)."
@@ -5805,14 +5822,16 @@ def programPtrBits (funcs : Array Func) : Nat :=
 
 /-- The profile's transcendental functions (`Zig.LibmImpl`, premise MTH-02), declared (and
 `libmImpl` reserved) once per program that calls one (`Op.libm`): every `@sin` … `@log10` of the
-module is `Zig.Float.libm libmImpl`. The key is the profile's (`BuildProfile.libmKey`; every
+module is `Zig.Float.libmCall libmImpl`. The key is the profile's (`BuildProfile.libmKey`; every
 function of one export has the same profile), so two targets' transcendental functions are
-unrelated (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md). -/
+unrelated (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md), and so is whether
+the compiler may compute a call (`Dialect.libmFolds`). -/
 def libmDecl (funcs : Array Func) : Option String := do
-  let key ← funcs[0]?.bind (·.libmKey)
+  let f ← funcs[0]?
+  let key ← f.libmKey
   guard (funcs.any (·.allInsts.any (·.op matches .libm ..)))
-  return s!"/-- The routine of this profile's transcendental functions (premise MTH-02). -/\n\
-    def libmImpl : Zig.LibmImpl := ⟨{key.quote}⟩"
+  return s!"/-- What computes this profile's transcendental calls (premise MTH-02). -/\n\
+    def libmImpl : Zig.LibmImpl := \{ key := {key.quote}, folds := {f.dialect.libmFolds} }"
 
 /-- `--name-bool-enc` (`docs/generated-code.md` §The `bool` encoding): the dictionary of the
 translation's `bool` loads, stores and struct fields (`boolStorageEnc`; every function of one
@@ -5985,9 +6004,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     [emitErrorNameOf errNames globals.size (numbered := errorTable.isSome) ptrBits] else []
   let globals := errNames.foldl (fun gs n =>
     gs.push { label := s!"the name of error.{n}", bytes := nameBytes n, align := 1 }) globals
-  let translated := funcs.any (·.allocatorModel == .translated)
   let globalsStr := if memFuncs.isEmpty then [] else
-    [emitMem0 globals translated] ++ tagDefs.toList ++ errDefs
+    [emitMem0 globals (readsOracle funcs device)] ++ tagDefs.toList ++ errDefs
   let idsOf (f : Func) := ((ids.find? (·.1 == f.name)).map (·.2)).getD #[]
   let fnBlocks := (fnRefs funcs).filterMap fun (tn, nm) =>
     (globals.findIdx? (·.label == nm)).map (tn, nm, ·)

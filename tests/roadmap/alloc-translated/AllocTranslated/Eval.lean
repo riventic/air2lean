@@ -34,23 +34,23 @@ def flag : Zig.MemM Bool → Zig.Mem → String := shown fun v => if v then "1" 
 
 section Linux
 open AllocTranslated.FbaLinux
-#guard [word (fba_sum 0) (mem0 .fresh), word (fba_sum 10) (mem0 .fresh), word (fba_sum 256) (mem0 .fresh),
-  word (fba_sum 257) (mem0 .fresh)] = ["ok 0", "ok 10", "ok 256", "ok 0"]
-#guard word ((BitVec.zeroExtend 64 ·) <$> fba_create 7) (mem0 .fresh) = "ok 7"
-#guard [flag (fba_resize 10 20) (mem0 .fresh), flag (fba_resize 10 300) (mem0 .fresh), flag (fba_resize 0 5) (mem0 .fresh),
-  flag (fba_resize 10 0) (mem0 .fresh)] = ["ok 1", "ok 0", "ok 0", "ok 1"]
-#guard [word (fba_reset 100) (mem0 .fresh), word (fba_reset 200) (mem0 .fresh), word (fba_reset 0) (mem0 .fresh)] =
+#guard [word (fba_sum 0) (mem0 .fresh #[]), word (fba_sum 10) (mem0 .fresh #[]), word (fba_sum 256) (mem0 .fresh #[]),
+  word (fba_sum 257) (mem0 .fresh #[])] = ["ok 0", "ok 10", "ok 256", "ok 0"]
+#guard word ((BitVec.zeroExtend 64 ·) <$> fba_create 7) (mem0 .fresh #[]) = "ok 7"
+#guard [flag (fba_resize 10 20) (mem0 .fresh #[]), flag (fba_resize 10 300) (mem0 .fresh #[]), flag (fba_resize 0 5) (mem0 .fresh #[]),
+  flag (fba_resize 10 0) (mem0 .fresh #[])] = ["ok 1", "ok 0", "ok 0", "ok 1"]
+#guard [word (fba_reset 100) (mem0 .fresh #[]), word (fba_reset 200) (mem0 .fresh #[]), word (fba_reset 0) (mem0 .fresh #[])] =
   ["ok 200", "ok 400", "ok 0"]
 -- `@returnAddress` reads the explicit oracle; any values give the same results.
-#guard word (fba_sum 10) { (mem0 .fresh) with arbitrary := #[7, 9, 11] } = "ok 10"
+#guard word (fba_sum 10) (mem0 .fresh #[7, 9, 11]) = "ok 10"
 end Linux
 
 section Macos
 open AllocTranslated.FbaMacos
-#guard [word (fba_sum 0) (mem0 .fresh), word (fba_sum 10) (mem0 .fresh), word (fba_sum 256) (mem0 .fresh),
-  word (fba_sum 257) (mem0 .fresh)] = ["ok 0", "ok 10", "ok 256", "ok 0"]
-#guard [flag (fba_resize 10 20) (mem0 .fresh), flag (fba_resize 10 300) (mem0 .fresh)] = ["ok 1", "ok 0"]
-#guard [word (fba_reset 100) (mem0 .fresh), word (fba_reset 200) (mem0 .fresh)] = ["ok 200", "ok 400"]
+#guard [word (fba_sum 0) (mem0 .fresh #[]), word (fba_sum 10) (mem0 .fresh #[]), word (fba_sum 256) (mem0 .fresh #[]),
+  word (fba_sum 257) (mem0 .fresh #[])] = ["ok 0", "ok 10", "ok 256", "ok 0"]
+#guard [flag (fba_resize 10 20) (mem0 .fresh #[]), flag (fba_resize 10 300) (mem0 .fresh #[])] = ["ok 1", "ok 0"]
+#guard [word (fba_reset 100) (mem0 .fresh #[]), word (fba_reset 200) (mem0 .fresh #[])] = ["ok 200", "ok 400"]
 end Macos
 
 /-! ## M02: the fixed buffer's growth by `remap` and `realloc` against the native run
@@ -75,10 +75,10 @@ def fbaGrowLine (grow : BitVec 64 → BitVec 64 → BitVec 8 → Bool → Zig.Me
   s!"fba_grow remap {row 0} realloc {row 1}"
 
 /-- The model's `fba_grow` line for x86_64-linux (`expected-linux.txt`). -/
-def fbaGrowLinux : IO Unit := IO.println (fbaGrowLine FbaLinux.fba_grow (FbaLinux.mem0 .fresh))
+def fbaGrowLinux : IO Unit := IO.println (fbaGrowLine FbaLinux.fba_grow (FbaLinux.mem0 .fresh #[]))
 
 /-- The model's `fba_grow` line for aarch64-macos (`expected.txt`). -/
-def fbaGrowMacos : IO Unit := IO.println (fbaGrowLine FbaMacos.fba_grow (FbaMacos.mem0 .fresh))
+def fbaGrowMacos : IO Unit := IO.println (fbaGrowLine FbaMacos.fba_grow (FbaMacos.mem0 .fresh #[]))
 
 /-- The first schedule's result of a concurrent page-allocator client, printed by `fmt` from
 the value and the final memory. -/
@@ -98,16 +98,16 @@ instance : ToString (BitVec 32) := ⟨fun v => toString v.toNat⟩
 
 section PageLinux
 open AllocTranslated.PageLinux
-#guard [first (page_sum 0) dispatch (mem0 .fresh), first (page_sum 10) dispatch (mem0 .fresh),
-  first (page_sum 10000) dispatch (mem0 .fresh)] = ["ok 0", "ok 10", "ok 10000"]
-#guard first (page_create 7) dispatch (mem0 .fresh) = "ok 7"
+#guard [first (page_sum 0) dispatch (mem0 .fresh #[]), first (page_sum 10) dispatch (mem0 .fresh #[]),
+  first (page_sum 10000) dispatch (mem0 .fresh #[])] = ["ok 0", "ok 10", "ok 10000"]
+#guard first (page_create 7) dispatch (mem0 .fresh #[]) = "ok 7"
 -- `resize` within a page; across pages it fails (x86_64 stacks grow down, so a `resize`, which
 -- may not move, does not call `mremap`); a shrink unmaps the tail page. The native x86_64-linux run
 -- agrees (`expected-linux.txt`).
-#guard [first (page_resize 10 20) dispatch (mem0 .fresh), first (page_resize 10 5000) dispatch (mem0 .fresh),
-  first (page_resize 8192 10) dispatch (mem0 .fresh)] = ["ok true", "ok false", "ok true"]
+#guard [first (page_resize 10 20) dispatch (mem0 .fresh #[]), first (page_resize 10 5000) dispatch (mem0 .fresh #[]),
+  first (page_resize 8192 10) dispatch (mem0 .fresh #[])] = ["ok true", "ok false", "ok true"]
 -- Every mapping fails: the allocator's `OutOfMemory` path, no illegal behaviour.
-#guard first (page_sum 10) dispatch { (mem0 .fresh) with allocPolicy := { fails := fun _ _ => true } } =
+#guard first (page_sum 10) dispatch { (mem0 .fresh #[]) with allocPolicy := { fails := fun _ _ => true } } =
   "ok 0"
 -- M03 over the translated allocator: several failures in one run, each one `mmap` attempt
 -- (`Mem.mapDenied`). Each `page_sum` maps once, so the attempt index is the request index; a
@@ -116,7 +116,7 @@ open AllocTranslated.PageLinux
 def sums (ns : List (BitVec 64)) : Zig.ConcM Tgt (List (BitVec 64)) := ns.mapM page_sum
 def sumsUnder (P : Zig.AllocPolicy) (ns : List (BitVec 64)) : String :=
   firstWith (fun v m => s!"{v} live {(m.blocks.filter fun b => b.live && b.kind matches .mapped _).size}")
-    (sums ns) dispatch { (mem0 .fresh) with allocPolicy := P }
+    (sums ns) dispatch { (mem0 .fresh #[]) with allocPolicy := P }
 #guard sumsUnder { failures := [0, 2] } [10, 10, 10, 10] = "ok [0, 10, 0, 10] live 0"
 #guard sumsUnder { fails := fun i _ => i % 2 == 1 } [10, 10, 10, 10] = "ok [10, 0, 10, 0] live 0"
 -- The cap and an oracle by size see the page-rounded mapping length (4 KiB pages).
@@ -131,14 +131,14 @@ end PageLinux
 
 section PageMacos
 open AllocTranslated.PageMacos
-#guard [first (page_sum 10) dispatch (mem0 .fresh), first (page_create 7) dispatch (mem0 .fresh)] =
+#guard [first (page_sum 10) dispatch (mem0 .fresh #[]), first (page_create 7) dispatch (mem0 .fresh #[])] =
   ["ok 10", "ok 7"]
 -- 16 KiB pages: the native results of `expected.txt` (recorded on aarch64-macos); no `mremap`,
 -- so a growth past the page fails.
-#guard [first (page_resize 10 20) dispatch (mem0 .fresh), first (page_resize 10 5000) dispatch (mem0 .fresh),
-  first (page_resize 8192 10) dispatch (mem0 .fresh), first (page_resize 10 20000) dispatch (mem0 .fresh)] =
+#guard [first (page_resize 10 20) dispatch (mem0 .fresh #[]), first (page_resize 10 5000) dispatch (mem0 .fresh #[]),
+  first (page_resize 8192 10) dispatch (mem0 .fresh #[]), first (page_resize 10 20000) dispatch (mem0 .fresh #[])] =
   ["ok true", "ok true", "ok true", "ok false"]
-#guard [first (page_sum 0) dispatch (mem0 .fresh), first (page_sum 10000) dispatch (mem0 .fresh)] = ["ok 0", "ok 10000"]
+#guard [first (page_sum 0) dispatch (mem0 .fresh #[]), first (page_sum 10000) dispatch (mem0 .fresh #[])] = ["ok 0", "ok 10000"]
 end PageMacos
 
 /-! ## M02: growth by `remap` and `realloc` against the native run
@@ -181,7 +181,7 @@ def growLines {Tgt : Type} (dispatch : Tgt → Zig.ConcM Tgt Unit) (m : Zig.Mem)
 
 /-- The main thread's stack budget of the compared runs: 8 MiB, the default main-thread stack of
 both targets. As natively, the stack is a reserve of its own (`Mem.withStack`, MM-18, premise
-STK-02) that no mapping meets. Without one (`mem0 .fresh` alone) a stack block of a wrapper
+STK-02) that no mapping meets. Without one (`mem0 .fresh #[]` alone) a stack block of a wrapper
 (0.17.1's `reallocAdvanced` keeps its result in one) lies right behind the last mapping, so
 `mremap` finds no room and moves where the native kernel grows in place: one of the legal
 outcomes the proofs cover, but not the native layout. -/
@@ -199,7 +199,7 @@ def enomemLine {Tgt : Type} (dispatch : Tgt → Zig.ConcM Tgt Unit) (m : Zig.Mem
 
 /-- The model's `page_grow` lines for x86_64-linux (`expected-linux.txt`). -/
 def growLinux : IO Unit :=
-  let m := (PageLinux.mem0 .fresh).withStack stackBytes
+  let m := (PageLinux.mem0 .fresh #[]).withStack stackBytes
   (growLines PageLinux.dispatch m PageLinux.page_grow PageLinux.page_grow_blocked PageLinux.page_grow_stale ++
     [enomemLine PageLinux.dispatch m PageLinux.page_grow]).forM IO.println *> pure ()
 
@@ -208,13 +208,13 @@ under a kernel that moves it. The choice is the oracle `mremapMoves`; natively Q
 `mremap` makes it (`moves.sh`). -/
 def growMoves : IO Unit :=
   let word := fun how => nativeWord (fun v => toString v.toNat) (PageLinux.page_grow 81920 10 49152 how)
-    PageLinux.dispatch { (PageLinux.mem0 .fresh).withStack stackBytes with
+    PageLinux.dispatch { (PageLinux.mem0 .fresh #[]).withStack stackBytes with
       allocPolicy := { os := { mremapMoves := fun _ _ => true } } }
   IO.println s!"page_grow_moves remap {word 0} realloc {word 1}"
 
 /-- The model's `page_grow` lines for aarch64-macos (`expected.txt`). -/
 def growMacos : IO Unit :=
-  (growLines PageMacos.dispatch ((PageMacos.mem0 .fresh).withStack stackBytes) PageMacos.page_grow
+  (growLines PageMacos.dispatch ((PageMacos.mem0 .fresh #[]).withStack stackBytes) PageMacos.page_grow
     PageMacos.page_grow_blocked PageMacos.page_grow_stale).forM IO.println *> pure ()
 
 section GrowLinux
@@ -222,21 +222,21 @@ open AllocTranslated.PageLinux
 -- What the kernel decides is the model's oracle. With room behind the block the kernel grew it
 -- in place (13); `mremapMoves` is the other legal choice, a move (15): the bytes are kept either
 -- way. A denied growth (`fails`) is the failure path: the old block keeps its bytes (4).
-#guard first (page_grow 81920 10 49152 0) dispatch (mem0 .fresh) = "ok 13"
+#guard first (page_grow 81920 10 49152 0) dispatch (mem0 .fresh #[]) = "ok 13"
 #guard first (page_grow 81920 10 49152 0) dispatch
-  { (mem0 .fresh) with allocPolicy := { os := { mremapMoves := fun _ _ => true } } } = "ok 15"
+  { (mem0 .fresh #[]) with allocPolicy := { os := { mremapMoves := fun _ _ => true } } } = "ok 15"
 #guard first (page_grow 81920 10 49152 0) dispatch
-  { (mem0 .fresh) with allocPolicy := { fails := fun i _ => i == 1 } } = "ok 4"
+  { (mem0 .fresh #[]) with allocPolicy := { fails := fun i _ => i == 1 } } = "ok 4"
 -- `realloc` after a denied `mremap` takes a new mapping, copies and frees the old one (15); with
 -- that mapping denied too it fails and the old block stays (4).
 #guard first (page_grow 81920 10 49152 1) dispatch
-  { (mem0 .fresh) with allocPolicy := { fails := fun i _ => i == 1 } } = "ok 15"
+  { (mem0 .fresh #[]) with allocPolicy := { fails := fun i _ => i == 1 } } = "ok 15"
 #guard first (page_grow 81920 10 49152 1) dispatch
-  { (mem0 .fresh) with allocPolicy := { fails := fun i _ => i ≥ 1 } } = "ok 4"
+  { (mem0 .fresh #[]) with allocPolicy := { fails := fun i _ => i ≥ 1 } } = "ok 4"
 -- No run leaves a mapping behind: success in place, moved, and failure.
 #guard [0, 1].all fun how =>
   firstWith (fun (_ : List (BitVec 64)) m => s!"{(m.blocks.filter fun b => b.live && b.kind matches .mapped _).size}")
-    (growRow page_grow page_grow_blocked how) dispatch (mem0 .fresh) = "ok 0"
+    (growRow page_grow page_grow_blocked how) dispatch (mem0 .fresh #[]) = "ok 0"
 end GrowLinux
 
 /-! ## M02: growth of an `ArenaAllocator` block against the native run
@@ -266,10 +266,10 @@ def arenaGrowLine {Tgt : Type} (dispatch : Tgt → Zig.ConcM Tgt Unit) (m : Zig.
 
 /-- The model's `arena_grow` line for x86_64-linux (`expected-linux.txt`). -/
 def arenaGrowLinux : IO Unit :=
-  IO.println (arenaGrowLine ArenaLinux.dispatch (ArenaLinux.mem0 .fresh) ArenaLinux.arena_grow)
+  IO.println (arenaGrowLine ArenaLinux.dispatch (ArenaLinux.mem0 .fresh #[]) ArenaLinux.arena_grow)
 
 /-- The model's `arena_grow` line for aarch64-macos (`expected.txt`). -/
 def arenaGrowMacos : IO Unit :=
-  IO.println (arenaGrowLine ArenaMacos.dispatch (ArenaMacos.mem0 .fresh) ArenaMacos.arena_grow)
+  IO.println (arenaGrowLine ArenaMacos.dispatch (ArenaMacos.mem0 .fresh #[]) ArenaMacos.arena_grow)
 
 end AllocTranslated.Eval

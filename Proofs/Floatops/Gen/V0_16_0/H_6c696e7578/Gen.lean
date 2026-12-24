@@ -4,8 +4,14 @@ import ZigLean
 
 namespace Floatops.Gen.V0_16_0.H_6c696e7578
 
-/-- The routine of this profile's transcendental functions (premise MTH-02). -/
-def libmImpl : Zig.LibmImpl := ⟨"[\"0.16.0\",\"x86_64-linux.5.10...6.19-gnu.2.31\",\"gnu\",\"x86_64\",[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]"⟩
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The program reads arbitrary words: query `k` of a run answers `arbitrary[k]` (`Mem.arbitrary`). -/
+def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
+
+/-- What computes this profile's transcendental calls (premise MTH-02). -/
+def libmImpl : Zig.LibmImpl := { key := "[\"0.16.0\",\"x86_64-linux.5.10...6.19-gnu.2.31\",\"gnu\",\"x86_64\",[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]", folds := true }
 
 structure cmp64Locals where
   m : BitVec 8
@@ -131,7 +137,7 @@ inductive op128Exit where
   | br5 (v : Zig.F128)
   | br4 (v : Zig.F128)
 
-def op128 (p0 : BitVec 8) (p1 : Zig.F128) (p2 : Zig.F128) (p3 : Zig.F128) : Zig.Result (Zig.F128) := do
+def op128 (p0 : BitVec 8) (p1 : Zig.F128) (p2 : Zig.F128) (p3 : Zig.F128) : Zig.MemM (Zig.F128) := do
   let e ← ((do
     match ← ((do
       match ← ((do
@@ -208,44 +214,44 @@ def op128 (p0 : BitVec 8) (p1 : Zig.F128) (p2 : Zig.F128) (p3 : Zig.F128) : Zig.
                                             pure (.br5 i42))
                                           else (do
                                             if p0 == (18 : BitVec 8) then (do
-                                              let i44 ← pure (Zig.Float.libm libmImpl .sin p1)
+                                              let i44 ← Zig.callM (Zig.Float.libmCall libmImpl .sin p1)
                                               pure (.br5 i44))
                                             else (do
                                               if p0 == (19 : BitVec 8) then (do
-                                                let i46 ← pure (Zig.Float.libm libmImpl .cos p1)
+                                                let i46 ← Zig.callM (Zig.Float.libmCall libmImpl .cos p1)
                                                 pure (.br5 i46))
                                               else (do
                                                 if p0 == (20 : BitVec 8) then (do
-                                                  let i48 ← pure (Zig.Float.libm libmImpl .tan p1)
+                                                  let i48 ← Zig.callM (Zig.Float.libmCall libmImpl .tan p1)
                                                   pure (.br5 i48))
                                                 else (do
                                                   if p0 == (21 : BitVec 8) then (do
-                                                    let i50 ← pure (Zig.Float.libm libmImpl .exp p1)
+                                                    let i50 ← Zig.callM (Zig.Float.libmCall libmImpl .exp p1)
                                                     pure (.br5 i50))
                                                   else (do
                                                     if p0 == (22 : BitVec 8) then (do
-                                                      let i52 ← pure (Zig.Float.libm libmImpl .exp2 p1)
+                                                      let i52 ← Zig.callM (Zig.Float.libmCall libmImpl .exp2 p1)
                                                       pure (.br5 i52))
                                                     else (do
                                                       if p0 == (23 : BitVec 8) then (do
-                                                        let i54 ← pure (Zig.Float.libm libmImpl .log p1)
+                                                        let i54 ← Zig.callM (Zig.Float.libmCall libmImpl .log p1)
                                                         pure (.br5 i54))
                                                       else (do
                                                         if p0 == (24 : BitVec 8) then (do
-                                                          let i56 ← pure (Zig.Float.libm libmImpl .log2 p1)
+                                                          let i56 ← Zig.callM (Zig.Float.libmCall libmImpl .log2 p1)
                                                           pure (.br5 i56))
                                                         else (do
                                                           if p0 == (25 : BitVec 8) then (do
-                                                            let i58 ← pure (Zig.Float.libm libmImpl .log10 p1)
+                                                            let i58 ← Zig.callM (Zig.Float.libmCall libmImpl .log10 p1)
                                                             pure (.br5 i58))
                                                           else (do
-                                                            pure (.br5 p1)))))))))))))))))))))))))))) : Zig.M op128Locals op128Exit) with
+                                                            pure (.br5 p1)))))))))))))))))))))))))))) : Zig.MM op128Locals op128Exit) with
       | .br5 v5 => (do
         pure (.br4 v5))
-      | e => pure e) : Zig.M op128Locals op128Exit) with
+      | e => pure e) : Zig.MM op128Locals op128Exit) with
     | .br4 v4 => (do
       pure (.ret v4))
-    | e => pure e) : Zig.M op128Locals op128Exit).run' (default : op128Locals)
+    | e => pure e) : Zig.MM op128Locals op128Exit).run' (default : op128Locals)
   match e with
   | .ret v => pure v
   | _ => throw .panic
@@ -260,7 +266,7 @@ inductive op16Exit where
   | br5 (v : Zig.F16)
   | br4 (v : Zig.F16)
 
-def op16 (p0 : BitVec 8) (p1 : Zig.F16) (p2 : Zig.F16) (p3 : Zig.F16) : Zig.Result (Zig.F16) := do
+def op16 (p0 : BitVec 8) (p1 : Zig.F16) (p2 : Zig.F16) (p3 : Zig.F16) : Zig.MemM (Zig.F16) := do
   let e ← ((do
     match ← ((do
       match ← ((do
@@ -337,44 +343,44 @@ def op16 (p0 : BitVec 8) (p1 : Zig.F16) (p2 : Zig.F16) (p3 : Zig.F16) : Zig.Resu
                                             pure (.br5 i42))
                                           else (do
                                             if p0 == (18 : BitVec 8) then (do
-                                              let i44 ← pure (Zig.Float.libm libmImpl .sin p1)
+                                              let i44 ← Zig.callM (Zig.Float.libmCall libmImpl .sin p1)
                                               pure (.br5 i44))
                                             else (do
                                               if p0 == (19 : BitVec 8) then (do
-                                                let i46 ← pure (Zig.Float.libm libmImpl .cos p1)
+                                                let i46 ← Zig.callM (Zig.Float.libmCall libmImpl .cos p1)
                                                 pure (.br5 i46))
                                               else (do
                                                 if p0 == (20 : BitVec 8) then (do
-                                                  let i48 ← pure (Zig.Float.libm libmImpl .tan p1)
+                                                  let i48 ← Zig.callM (Zig.Float.libmCall libmImpl .tan p1)
                                                   pure (.br5 i48))
                                                 else (do
                                                   if p0 == (21 : BitVec 8) then (do
-                                                    let i50 ← pure (Zig.Float.libm libmImpl .exp p1)
+                                                    let i50 ← Zig.callM (Zig.Float.libmCall libmImpl .exp p1)
                                                     pure (.br5 i50))
                                                   else (do
                                                     if p0 == (22 : BitVec 8) then (do
-                                                      let i52 ← pure (Zig.Float.libm libmImpl .exp2 p1)
+                                                      let i52 ← Zig.callM (Zig.Float.libmCall libmImpl .exp2 p1)
                                                       pure (.br5 i52))
                                                     else (do
                                                       if p0 == (23 : BitVec 8) then (do
-                                                        let i54 ← pure (Zig.Float.libm libmImpl .log p1)
+                                                        let i54 ← Zig.callM (Zig.Float.libmCall libmImpl .log p1)
                                                         pure (.br5 i54))
                                                       else (do
                                                         if p0 == (24 : BitVec 8) then (do
-                                                          let i56 ← pure (Zig.Float.libm libmImpl .log2 p1)
+                                                          let i56 ← Zig.callM (Zig.Float.libmCall libmImpl .log2 p1)
                                                           pure (.br5 i56))
                                                         else (do
                                                           if p0 == (25 : BitVec 8) then (do
-                                                            let i58 ← pure (Zig.Float.libm libmImpl .log10 p1)
+                                                            let i58 ← Zig.callM (Zig.Float.libmCall libmImpl .log10 p1)
                                                             pure (.br5 i58))
                                                           else (do
-                                                            pure (.br5 p1)))))))))))))))))))))))))))) : Zig.M op16Locals op16Exit) with
+                                                            pure (.br5 p1)))))))))))))))))))))))))))) : Zig.MM op16Locals op16Exit) with
       | .br5 v5 => (do
         pure (.br4 v5))
-      | e => pure e) : Zig.M op16Locals op16Exit) with
+      | e => pure e) : Zig.MM op16Locals op16Exit) with
     | .br4 v4 => (do
       pure (.ret v4))
-    | e => pure e) : Zig.M op16Locals op16Exit).run' (default : op16Locals)
+    | e => pure e) : Zig.MM op16Locals op16Exit).run' (default : op16Locals)
   match e with
   | .ret v => pure v
   | _ => throw .panic
@@ -389,7 +395,7 @@ inductive op32Exit where
   | br5 (v : Zig.F32)
   | br4 (v : Zig.F32)
 
-def op32 (p0 : BitVec 8) (p1 : Zig.F32) (p2 : Zig.F32) (p3 : Zig.F32) : Zig.Result (Zig.F32) := do
+def op32 (p0 : BitVec 8) (p1 : Zig.F32) (p2 : Zig.F32) (p3 : Zig.F32) : Zig.MemM (Zig.F32) := do
   let e ← ((do
     match ← ((do
       match ← ((do
@@ -466,44 +472,44 @@ def op32 (p0 : BitVec 8) (p1 : Zig.F32) (p2 : Zig.F32) (p3 : Zig.F32) : Zig.Resu
                                             pure (.br5 i42))
                                           else (do
                                             if p0 == (18 : BitVec 8) then (do
-                                              let i44 ← pure (Zig.Float.libm libmImpl .sin p1)
+                                              let i44 ← Zig.callM (Zig.Float.libmCall libmImpl .sin p1)
                                               pure (.br5 i44))
                                             else (do
                                               if p0 == (19 : BitVec 8) then (do
-                                                let i46 ← pure (Zig.Float.libm libmImpl .cos p1)
+                                                let i46 ← Zig.callM (Zig.Float.libmCall libmImpl .cos p1)
                                                 pure (.br5 i46))
                                               else (do
                                                 if p0 == (20 : BitVec 8) then (do
-                                                  let i48 ← pure (Zig.Float.libm libmImpl .tan p1)
+                                                  let i48 ← Zig.callM (Zig.Float.libmCall libmImpl .tan p1)
                                                   pure (.br5 i48))
                                                 else (do
                                                   if p0 == (21 : BitVec 8) then (do
-                                                    let i50 ← pure (Zig.Float.libm libmImpl .exp p1)
+                                                    let i50 ← Zig.callM (Zig.Float.libmCall libmImpl .exp p1)
                                                     pure (.br5 i50))
                                                   else (do
                                                     if p0 == (22 : BitVec 8) then (do
-                                                      let i52 ← pure (Zig.Float.libm libmImpl .exp2 p1)
+                                                      let i52 ← Zig.callM (Zig.Float.libmCall libmImpl .exp2 p1)
                                                       pure (.br5 i52))
                                                     else (do
                                                       if p0 == (23 : BitVec 8) then (do
-                                                        let i54 ← pure (Zig.Float.libm libmImpl .log p1)
+                                                        let i54 ← Zig.callM (Zig.Float.libmCall libmImpl .log p1)
                                                         pure (.br5 i54))
                                                       else (do
                                                         if p0 == (24 : BitVec 8) then (do
-                                                          let i56 ← pure (Zig.Float.libm libmImpl .log2 p1)
+                                                          let i56 ← Zig.callM (Zig.Float.libmCall libmImpl .log2 p1)
                                                           pure (.br5 i56))
                                                         else (do
                                                           if p0 == (25 : BitVec 8) then (do
-                                                            let i58 ← pure (Zig.Float.libm libmImpl .log10 p1)
+                                                            let i58 ← Zig.callM (Zig.Float.libmCall libmImpl .log10 p1)
                                                             pure (.br5 i58))
                                                           else (do
-                                                            pure (.br5 p1)))))))))))))))))))))))))))) : Zig.M op32Locals op32Exit) with
+                                                            pure (.br5 p1)))))))))))))))))))))))))))) : Zig.MM op32Locals op32Exit) with
       | .br5 v5 => (do
         pure (.br4 v5))
-      | e => pure e) : Zig.M op32Locals op32Exit) with
+      | e => pure e) : Zig.MM op32Locals op32Exit) with
     | .br4 v4 => (do
       pure (.ret v4))
-    | e => pure e) : Zig.M op32Locals op32Exit).run' (default : op32Locals)
+    | e => pure e) : Zig.MM op32Locals op32Exit).run' (default : op32Locals)
   match e with
   | .ret v => pure v
   | _ => throw .panic
@@ -518,7 +524,7 @@ inductive op64Exit where
   | br5 (v : Zig.F64)
   | br4 (v : Zig.F64)
 
-def op64 (p0 : BitVec 8) (p1 : Zig.F64) (p2 : Zig.F64) (p3 : Zig.F64) : Zig.Result (Zig.F64) := do
+def op64 (p0 : BitVec 8) (p1 : Zig.F64) (p2 : Zig.F64) (p3 : Zig.F64) : Zig.MemM (Zig.F64) := do
   let e ← ((do
     match ← ((do
       match ← ((do
@@ -595,44 +601,44 @@ def op64 (p0 : BitVec 8) (p1 : Zig.F64) (p2 : Zig.F64) (p3 : Zig.F64) : Zig.Resu
                                             pure (.br5 i42))
                                           else (do
                                             if p0 == (18 : BitVec 8) then (do
-                                              let i44 ← pure (Zig.Float.libm libmImpl .sin p1)
+                                              let i44 ← Zig.callM (Zig.Float.libmCall libmImpl .sin p1)
                                               pure (.br5 i44))
                                             else (do
                                               if p0 == (19 : BitVec 8) then (do
-                                                let i46 ← pure (Zig.Float.libm libmImpl .cos p1)
+                                                let i46 ← Zig.callM (Zig.Float.libmCall libmImpl .cos p1)
                                                 pure (.br5 i46))
                                               else (do
                                                 if p0 == (20 : BitVec 8) then (do
-                                                  let i48 ← pure (Zig.Float.libm libmImpl .tan p1)
+                                                  let i48 ← Zig.callM (Zig.Float.libmCall libmImpl .tan p1)
                                                   pure (.br5 i48))
                                                 else (do
                                                   if p0 == (21 : BitVec 8) then (do
-                                                    let i50 ← pure (Zig.Float.libm libmImpl .exp p1)
+                                                    let i50 ← Zig.callM (Zig.Float.libmCall libmImpl .exp p1)
                                                     pure (.br5 i50))
                                                   else (do
                                                     if p0 == (22 : BitVec 8) then (do
-                                                      let i52 ← pure (Zig.Float.libm libmImpl .exp2 p1)
+                                                      let i52 ← Zig.callM (Zig.Float.libmCall libmImpl .exp2 p1)
                                                       pure (.br5 i52))
                                                     else (do
                                                       if p0 == (23 : BitVec 8) then (do
-                                                        let i54 ← pure (Zig.Float.libm libmImpl .log p1)
+                                                        let i54 ← Zig.callM (Zig.Float.libmCall libmImpl .log p1)
                                                         pure (.br5 i54))
                                                       else (do
                                                         if p0 == (24 : BitVec 8) then (do
-                                                          let i56 ← pure (Zig.Float.libm libmImpl .log2 p1)
+                                                          let i56 ← Zig.callM (Zig.Float.libmCall libmImpl .log2 p1)
                                                           pure (.br5 i56))
                                                         else (do
                                                           if p0 == (25 : BitVec 8) then (do
-                                                            let i58 ← pure (Zig.Float.libm libmImpl .log10 p1)
+                                                            let i58 ← Zig.callM (Zig.Float.libmCall libmImpl .log10 p1)
                                                             pure (.br5 i58))
                                                           else (do
-                                                            pure (.br5 p1)))))))))))))))))))))))))))) : Zig.M op64Locals op64Exit) with
+                                                            pure (.br5 p1)))))))))))))))))))))))))))) : Zig.MM op64Locals op64Exit) with
       | .br5 v5 => (do
         pure (.br4 v5))
-      | e => pure e) : Zig.M op64Locals op64Exit) with
+      | e => pure e) : Zig.MM op64Locals op64Exit) with
     | .br4 v4 => (do
       pure (.ret v4))
-    | e => pure e) : Zig.M op64Locals op64Exit).run' (default : op64Locals)
+    | e => pure e) : Zig.MM op64Locals op64Exit).run' (default : op64Locals)
   match e with
   | .ret v => pure v
   | _ => throw .panic
@@ -647,7 +653,7 @@ inductive op80Exit where
   | br5 (v : Zig.F80)
   | br4 (v : Zig.F80)
 
-def op80 (p0 : BitVec 8) (p1 : Zig.F80) (p2 : Zig.F80) (p3 : Zig.F80) : Zig.Result (Zig.F80) := do
+def op80 (p0 : BitVec 8) (p1 : Zig.F80) (p2 : Zig.F80) (p3 : Zig.F80) : Zig.MemM (Zig.F80) := do
   let e ← ((do
     match ← ((do
       match ← ((do
@@ -724,44 +730,44 @@ def op80 (p0 : BitVec 8) (p1 : Zig.F80) (p2 : Zig.F80) (p3 : Zig.F80) : Zig.Resu
                                             pure (.br5 i42))
                                           else (do
                                             if p0 == (18 : BitVec 8) then (do
-                                              let i44 ← pure (Zig.Float.libm libmImpl .sin p1)
+                                              let i44 ← Zig.callM (Zig.Float.libmCall libmImpl .sin p1)
                                               pure (.br5 i44))
                                             else (do
                                               if p0 == (19 : BitVec 8) then (do
-                                                let i46 ← pure (Zig.Float.libm libmImpl .cos p1)
+                                                let i46 ← Zig.callM (Zig.Float.libmCall libmImpl .cos p1)
                                                 pure (.br5 i46))
                                               else (do
                                                 if p0 == (20 : BitVec 8) then (do
-                                                  let i48 ← pure (Zig.Float.libm libmImpl .tan p1)
+                                                  let i48 ← Zig.callM (Zig.Float.libmCall libmImpl .tan p1)
                                                   pure (.br5 i48))
                                                 else (do
                                                   if p0 == (21 : BitVec 8) then (do
-                                                    let i50 ← pure (Zig.Float.libm libmImpl .exp p1)
+                                                    let i50 ← Zig.callM (Zig.Float.libmCall libmImpl .exp p1)
                                                     pure (.br5 i50))
                                                   else (do
                                                     if p0 == (22 : BitVec 8) then (do
-                                                      let i52 ← pure (Zig.Float.libm libmImpl .exp2 p1)
+                                                      let i52 ← Zig.callM (Zig.Float.libmCall libmImpl .exp2 p1)
                                                       pure (.br5 i52))
                                                     else (do
                                                       if p0 == (23 : BitVec 8) then (do
-                                                        let i54 ← pure (Zig.Float.libm libmImpl .log p1)
+                                                        let i54 ← Zig.callM (Zig.Float.libmCall libmImpl .log p1)
                                                         pure (.br5 i54))
                                                       else (do
                                                         if p0 == (24 : BitVec 8) then (do
-                                                          let i56 ← pure (Zig.Float.libm libmImpl .log2 p1)
+                                                          let i56 ← Zig.callM (Zig.Float.libmCall libmImpl .log2 p1)
                                                           pure (.br5 i56))
                                                         else (do
                                                           if p0 == (25 : BitVec 8) then (do
-                                                            let i58 ← pure (Zig.Float.libm libmImpl .log10 p1)
+                                                            let i58 ← Zig.callM (Zig.Float.libmCall libmImpl .log10 p1)
                                                             pure (.br5 i58))
                                                           else (do
-                                                            pure (.br5 p1)))))))))))))))))))))))))))) : Zig.M op80Locals op80Exit) with
+                                                            pure (.br5 p1)))))))))))))))))))))))))))) : Zig.MM op80Locals op80Exit) with
       | .br5 v5 => (do
         pure (.br4 v5))
-      | e => pure e) : Zig.M op80Locals op80Exit) with
+      | e => pure e) : Zig.MM op80Locals op80Exit) with
     | .br4 v4 => (do
       pure (.ret v4))
-    | e => pure e) : Zig.M op80Locals op80Exit).run' (default : op80Locals)
+    | e => pure e) : Zig.MM op80Locals op80Exit).run' (default : op80Locals)
   match e with
   | .ret v => pure v
   | _ => throw .panic

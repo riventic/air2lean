@@ -43,3 +43,46 @@ export fn rem32(n: u32, d: u32) u32 {
         : "x17"
     );
 }
+
+export fn mul128(out: *[2]u64, a: u64, b: u64) void {
+    var lo: u64 = undefined;
+    var hi: u64 = undefined;
+    asm (
+        \\mul %[lo], %[a], %[b]
+        \\umulh %[hi], %[a], %[b]
+        : [lo] "=&r" (lo),
+          [hi] "=r" (hi),
+        : [a] "r" (a),
+          [b] "r" (b),
+    );
+    out[0] = lo;
+    out[1] = hi;
+}
+
+export fn rgb565(r: u8, g: u8, b: u8) u32 {
+    return asm (
+        \\ubfx %[p:w], %[b:w], #3, #5
+        \\ubfx w17, %[g:w], #2, #6
+        \\bfi %[p:w], w17, #5, #6
+        \\ubfx w17, %[r:w], #3, #5
+        \\bfi %[p:w], w17, #11, #5
+        : [p] "=&r" (-> u32),
+        : [r] "r" (r),
+          [g] "r" (g),
+          [b] "r" (b),
+        : "x17"
+    );
+}
+
+export fn between(x: i64, lo: i64, hi: i64) u64 {
+    return asm (
+        \\cmp %[x], %[lo]
+        \\ccmp %[x], %[hi], #0, ge
+        \\cset %[r], le
+        : [r] "=r" (-> u64),
+        : [x] "r" (x),
+          [lo] "r" (lo),
+          [hi] "r" (hi),
+        : "nzcv"
+    );
+}

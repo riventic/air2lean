@@ -2046,7 +2046,7 @@
           "anchor": "theorem global_read_races"
         },
         {
-          "path": "tests/roadmap/detached-threads/check.sh",
+          "path": "tests/roadmap/detached-threads/targets.py",
           "anchor": "Thread.detach was admitted"
         }
       ],
@@ -2067,9 +2067,21 @@
           "path": "tests/roadmap/detached-threads/mutations.py",
           "category": "invariant-transfer",
           "anchor": "\"not-released\": ("
+        },
+        {
+          "name": "every-target",
+          "path": "tests/roadmap/detached-threads/gate_mutants.py",
+          "category": "profile-selection",
+          "anchor": "\"every-target\": ("
+        },
+        {
+          "name": "unrecorded-libc",
+          "path": "tests/roadmap/detached-threads/gate_mutants.py",
+          "category": "profile-selection",
+          "anchor": "\"unrecorded-libc\": ("
         }
       ],
-      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.16.0 translation and requires the named witnesses of Detached/Witness.lean to fail."
+      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.17.1 translation and requires the named witnesses of Detached/Witness.lean to fail. gate_mutants.py builds the translator with the target gate of Thread.detach broken; the real-export check targets.py must find an export admitted that has to be rejected."
     },
     "C08": {
       "categories": ["forwarding", "failure-cleanup"],
@@ -2394,10 +2406,54 @@
         {
           "path": "tests/roadmap/progress/Total.lean",
           "anchor": "stuck_not_eventuallyReturns env _ _ _"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Stale.lean",
+          "anchor": "theorem stale_never"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Futex.lean",
+          "anchor": "theorem lone_never"
         }
       ],
-      "mutants": [],
-      "note": "No designated mutant, because there is no C13 implementation to mutate: the row is a design (docs/research/C13.md) and a native probe (docs/research/c13-probe). `WeakFair` on the trace, the wait-token resource, its rules and a client do not exist, and the futex counterexample is an argument, not a checked theorem. The only code is the bounded countdown family of PR90 (ZigLean.Conc.Total), whose negative facts are the tests above (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns); its results hold for every oracle, so no fairness premise or wait token is in use whose removal a mutant could show. Mutants (a dropped fairness premise, a mintable wait token, a waiting iteration without a token) are due with the first implementation slice."
+      "mutants": [
+        {
+          "name": "fairness-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "readiness-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "payment-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "persistence-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "someone-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "no-spurious-return",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "newest-load",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        }
+      ],
+      "note": "`Sched.progress` (ZigLean/Conc/Fair.lean) is the scheduler half of the adequacy theorem. tests/roadmap/fair-progress refutes it without fairness, without ready due threads and without each clause of `Sched.Falls`; the five `*-restored` mutants put the dropped condition back, and the counterexample must fail. `no-spurious-return` and `newest-load` change the oracle and the load that the futex and stale-load counterexamples rest on. The negative facts of ZigLean.Conc.Total (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns) are the tests of tests/roadmap/progress. The change of `Proto`, the turn and duty tokens, their rules and a client do not exist yet (docs/research/C13.md). Their mutants (a mintable token, a waiting iteration without a due thread) are due with them."
     },
     "C14": {
       "categories": [
@@ -2447,6 +2503,10 @@
         {
           "path": "tests/roadmap/cond-cancel/CondCancel/ReceiveRuns.lean",
           "anchor": "theorem timeout_no_env"
+        },
+        {
+          "path": "tests/roadmap/event-reuse/EventReuse/Neg.lean",
+          "anchor": "theorem next_early"
         }
       ],
       "mutants": [
@@ -2597,6 +2657,26 @@
           "name": "deregister-takes-signal",
           "path": "tests/roadmap/cond-cancel/mutations.py",
           "category": "invariant-transfer"
+        },
+        {
+          "name": "event-not-reset",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-reset-after-spawn",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-set-before-store",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-reset-stores-set",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
         }
       ]
     },
@@ -2613,7 +2693,7 @@
         },
         {
           "path": "tests/roadmap/alloc-arena/AllocArena/Eval.lean",
-          "anchor": "#guard first (arena_oom_free 8) dispatch (mem0 .fresh) = \"fail Zig.Error.illegal\""
+          "anchor": "#guard first (arena_oom_free 8) dispatch (mem0 .fresh #[]) = \"fail Zig.Error.illegal\""
         }
       ],
       "mutants": [
@@ -3064,6 +3144,36 @@
           "name": "log-domain-includes-zero",
           "path": "tests/roadmap/libm-contract/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "libm-pick-never-compiler",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "libm-pick-ignores-folds",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "libm-call-ignores-oracle",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "libm-rule-named-routine",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "libm-folds-unknown-excluded",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "libm-folds-one-mode",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "profile-selection"
         }
       ]
     },
@@ -3359,6 +3469,21 @@
           "category": "other"
         },
         {
+          "name": "field-source-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "insert-old-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "conditional-flags-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
           "name": "sub-borrow",
           "path": "tests/roadmap/asm-semantics/A64Probe.lean",
           "category": "other"
@@ -3399,6 +3524,41 @@
           "category": "other"
         },
         {
+          "name": "sbfm-unsigned",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "bfm-clears",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "extr-swapped",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "ccmp-flags-kept",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "ccmp-unconditional",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "smull-unsigned",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "smulh-unsigned",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
           "name": "premises-architecture-unnamed",
           "path": "tests/roadmap/mutation-map/mutants.py",
           "category": "other"
@@ -3420,6 +3580,26 @@
         },
         {
           "name": "quotient-returned",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "high-half-signed",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "channel-misplaced",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "field-cleared",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "bound-ignored",
           "path": "tests/roadmap/asm-a64/Runner.lean",
           "category": "other"
         }

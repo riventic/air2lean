@@ -13,7 +13,7 @@
     {"kind": "opaque", "name": "<implementation>", "premises": ["EXT-01"], "reason": "The implementation a model binding of a generated module names (`implementation` of its air2lean-models record), for example an unknown foreign callback; theorems rely only on the binding's contract. An extern binding adds its own premise (EXT-03)."}
   ],
   "project_opaques": {
-    "ZigLean.Float.Libm::Zig.Float.libm": "Unspecified libm operation in the logical model; implemented_by supplies executable behavior, not a kernel theorem about libm.",
+    "ZigLean.Float.Libm::Zig.Float.libm": "Unspecified family of libm implementations in the logical model; implemented_by supplies executable behavior, not a kernel theorem about libm.",
     "ZigLean.Float.Libm::Zig.sinF16": "Private extern primitive for executable libm linkage; no instruction or accuracy theorem is supplied.",
     "ZigLean.Float.Libm::Zig.sinF32": "Private extern primitive for executable libm linkage; no instruction or accuracy theorem is supplied.",
     "ZigLean.Float.Libm::Zig.sinF64": "Private extern primitive for executable libm linkage; no instruction or accuracy theorem is supplied.",

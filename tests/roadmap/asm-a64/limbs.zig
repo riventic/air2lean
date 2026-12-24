@@ -46,3 +46,50 @@ export fn rem32(n: u32, d: u32) u32 {
           [d] "{w9}" (d),
         : .{ .x17 = true });
 }
+
+/// The 128-bit product of two words, least significant limb first: `mul` and `umulh`.
+export fn mul128(out: *[2]u64, a: u64, b: u64) void {
+    var lo: u64 = undefined;
+    var hi: u64 = undefined;
+    asm (
+        \\mul %[lo], %[a], %[b]
+        \\umulh %[hi], %[a], %[b]
+        : [lo] "=&r" (lo),
+          [hi] "=r" (hi),
+        : [a] "r" (a),
+          [b] "r" (b),
+    );
+    out[0] = lo;
+    out[1] = hi;
+}
+
+/// Three 8-bit channels as one 5-6-5 bit pixel: the top bits of each, moved into place by bit-field
+/// moves. The upper bits of the registers that hold the channels are not the operands' and are not
+/// read.
+export fn rgb565(r: u8, g: u8, b: u8) u32 {
+    return asm (
+        \\ubfx %[p:w], %[b:w], #3, #5
+        \\ubfx w17, %[g:w], #2, #6
+        \\bfi %[p:w], w17, #5, #6
+        \\ubfx w17, %[r:w], #3, #5
+        \\bfi %[p:w], w17, #11, #5
+        : [p] "=&r" (-> u32),
+        : [r] "r" (r),
+          [g] "r" (g),
+          [b] "r" (b),
+        : .{ .x17 = true });
+}
+
+/// 1 if `lo <= x` and `x <= hi` (signed), else 0, without a branch: `ccmp` compares with `hi` only if
+/// the first comparison holds, and else sets the flags to "greater".
+export fn between(x: i64, lo: i64, hi: i64) u64 {
+    return asm (
+        \\cmp %[x], %[lo]
+        \\ccmp %[x], %[hi], #0, ge
+        \\cset %[r], le
+        : [r] "=r" (-> u64),
+        : [x] "r" (x),
+          [lo] "r" (lo),
+          [hi] "r" (hi),
+        : .{ .nzcv = true });
+}
