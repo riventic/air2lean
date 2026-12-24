@@ -112,12 +112,24 @@ theorem runConc_le_of_table {p : Prog} {names conc : Table} {G : Oracle (ConcM T
 /-- The two halves of `Io.Group.async` (`callValue`) are the operation of the generated code, with the
 task that the caller runs as its fallback. -/
 theorem groupAsyncStep_eq {σ : Type} (g : Zig.Ptr) (io : Zig.Io) (t : Tgt) (eager : ConcM Tgt Unit)
-    (policy : Zig.SpawnPolicy) (fr : Frame) :
-    ((groupAsyncStep g io t >>= fun
-        | some _ => Zig.callC eager
-        | none => pure ()) : Zig.CM Tgt Frame Unit).run fr =
-      (Zig.groupAsyncWithPolicyC policy g io t eager).run fr := by
-  sorry
+    (policy : Zig.SpawnPolicy) :
+    (groupAsyncStep g io t >>= fun left => if left.isSome then Zig.callC eager else pure () :
+      Zig.CM Tgt σ Unit) = Zig.groupAsyncWithPolicyC policy g io t eager := by
+  unfold groupAsyncStep Zig.groupAsyncWithPolicyC
+  rw [bind_assoc]
+  refine bind_congr fun choice => ?_
+  by_cases h0 : choice = 0
+  · simp only [h0, Zig.groupAsyncOutcomeC, Zig.groupAsyncC, ite_true, bind_assoc]
+    refine bind_congr fun r => ?_
+    cases r with
+    | ok tid => simp only [bind_assoc, pure_bind, Option.isSome_none, Bool.false_eq_true, ite_false,
+        bind_pure_unit]
+    | error e => simp only [pure_bind, Option.isSome_some, ite_true]
+  by_cases h1 : choice = 1
+  · simp only [h1, Zig.groupAsyncOutcomeC, Nat.one_ne_zero, ite_true, ite_false, pure_bind,
+      Option.isSome_some]
+  · simp only [h0, h1, Zig.groupAsyncOutcomeC, ite_false, bind_assoc, pure_bind, Option.isSome_none,
+      Bool.false_eq_true, bind_pure_unit]
 
 end Program
 

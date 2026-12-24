@@ -3766,7 +3766,7 @@ def spawnTarget (T : SpawnTargets Tgt) (worker : Option String) (v : Value) : Re
 
 /-- `Io.Group.async` up to the task that the caller runs itself: `some` of its target, or `none`
 if the group has it (a thread, or deferred). -/
-def groupAsyncStep (g : Zig.Ptr) (io : Zig.Io) (t : Tgt) : Zig.CM Tgt Frame (Option Tgt) := do
+def groupAsyncStep {σ : Type} (g : Zig.Ptr) (io : Zig.Io) (t : Tgt) : Zig.CM Tgt σ (Option Tgt) := do
   let choice : Nat ← StateT.lift (ConcM.sync (Tgt := Tgt) .asyncChoice)
   if choice = 0 then
     match ← StateT.lift (ConcM.sync (.spawn t)) with
