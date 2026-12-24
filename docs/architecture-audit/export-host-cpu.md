@@ -151,3 +151,12 @@ artifacts and the profiles they establish unchanged.
   - The re-recording batch changes the bytes of the generated modules whose headers it
     rewrites, so the hashes pinned for them (theorem-inventory runs, provenance pins) go stale
     and are regenerated in that batch.
+
+## The whole target, not only the CPU (2026-12-24)
+
+The libm key of `floatops` (`BuildProfile.libmKey`) names the full target triple. A detected host puts
+its own kernel and glibc versions there (`x86_64-linux.7.0...7.0-gnu.2.39` on a CI runner), so the
+translation still differed per host and all golden jobs failed. `scripts/check.sh` now passes a fixed
+`-target` (`<arch>-linux-gnu`, `aarch64-macos`) with `-mcpu=baseline` on every host. With it `floatops`
+equals its golden at every version on x86_64-linux, aarch64-linux and aarch64-macos. The dispatch check
+and `conformance.py` still pass only the CPU.

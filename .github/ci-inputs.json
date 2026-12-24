@@ -281,12 +281,14 @@
     },
     "test/0.16.0/mutation/1": {
       "inputs": [
+        ".github/workflows/**",
         "Air2Lean.lean",
         "Air2Lean/**",
         "Proofs/**",
         "ZigLean.lean",
         "ZigLean/**",
         "assurance/**",
+        "compatibility.json",
         "examples/**",
         "lake-manifest.json",
         "lakefile.toml",
@@ -295,16 +297,18 @@
         "tests/**",
         "zig-patch/**"
       ],
-      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer"
+      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer; compatibility.json: the fixture checks that kill (aq), (as), (az) and (ba) read the version table; .github/workflows: `mutation-map.py kills verify` looks up the step that runs a killing test"
     },
     "test/0.16.0/mutation/2": {
       "inputs": [
+        ".github/workflows/**",
         "Air2Lean.lean",
         "Air2Lean/**",
         "Proofs/**",
         "ZigLean.lean",
         "ZigLean/**",
         "assurance/**",
+        "compatibility.json",
         "examples/**",
         "lake-manifest.json",
         "lakefile.toml",
@@ -313,16 +317,18 @@
         "tests/**",
         "zig-patch/**"
       ],
-      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer"
+      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer; compatibility.json: the fixture checks that kill (aq), (as), (az) and (ba) read the version table; .github/workflows: `mutation-map.py kills verify` looks up the step that runs a killing test"
     },
     "test/0.16.0/mutation/3": {
       "inputs": [
+        ".github/workflows/**",
         "Air2Lean.lean",
         "Air2Lean/**",
         "Proofs/**",
         "ZigLean.lean",
         "ZigLean/**",
         "assurance/**",
+        "compatibility.json",
         "examples/**",
         "lake-manifest.json",
         "lakefile.toml",
@@ -331,16 +337,18 @@
         "tests/**",
         "zig-patch/**"
       ],
-      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer"
+      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer; compatibility.json: the fixture checks that kill (aq), (as), (az) and (ba) read the version table; .github/workflows: `mutation-map.py kills verify` looks up the step that runs a killing test"
     },
     "test/0.16.0/mutation/4": {
       "inputs": [
+        ".github/workflows/**",
         "Air2Lean.lean",
         "Air2Lean/**",
         "Proofs/**",
         "ZigLean.lean",
         "ZigLean/**",
         "assurance/**",
+        "compatibility.json",
         "examples/**",
         "lake-manifest.json",
         "lakefile.toml",
@@ -349,16 +357,18 @@
         "tests/**",
         "zig-patch/**"
       ],
-      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer"
+      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer; compatibility.json: the fixture checks that kill (aq), (as), (az) and (ba) read the version table; .github/workflows: `mutation-map.py kills verify` looks up the step that runs a killing test"
     },
     "test/0.16.0/mutation/5": {
       "inputs": [
+        ".github/workflows/**",
         "Air2Lean.lean",
         "Air2Lean/**",
         "Proofs/**",
         "ZigLean.lean",
         "ZigLean/**",
         "assurance/**",
+        "compatibility.json",
         "examples/**",
         "lake-manifest.json",
         "lakefile.toml",
@@ -367,7 +377,7 @@
         "tests/**",
         "zig-patch/**"
       ],
-      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer"
+      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer; compatibility.json: the fixture checks that kill (aq), (as), (az) and (ba) read the version table; .github/workflows: `mutation-map.py kills verify` looks up the step that runs a killing test"
     },
     "macos/0.17.1": {
       "inputs": [

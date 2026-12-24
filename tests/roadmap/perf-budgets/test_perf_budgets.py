@@ -150,6 +150,10 @@ class CommittedBudgets(unittest.TestCase):
         data = pending_budgets()
         data["workloads"][0]["air_zig_version"] = "0.16.0"
         self.assertTrue(any("expected 0.16.0" in error for error in perf.validate_budgets(data)))
+        # A `--profile` other than the AIR's own: the translator refuses it, so the workload is dead.
+        data = pending_budgets()
+        data["workloads"][0]["translate_args"] = ["--profile", "legacy-abi64-le"]
+        self.assertTrue(any("select profile ['legacy-abi64-le']" in error for error in perf.validate_budgets(data)))
         data = pending_budgets()
         data["status"] = "recorded"
         self.assertTrue(any("pending" in error for error in perf.validate_budgets(data)))

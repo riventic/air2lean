@@ -52,8 +52,8 @@
 # (k) Lean-runtime mutation, threads: `racePair` (ZigLean/Mem/Basic.lean) makes two atomic
 #     accesses race, as the eager model did. `parallelCounter` and `xchgRace` then throw
 #     `.illegal` -- tests/diff/threads/unspecified.txt's pinned counts change.
-# (l) Lean-runtime mutation, threads: `recordAccess` (ZigLean/Mem/Basic.lean) never checks for a
-#     race (`raceAt`'s result ignored; every access recorded race-free). `race` then returns a
+# (l) Lean-runtime mutation, threads: `raceAt` (ZigLean/Mem/Basic.lean) never reports a race
+#     (every access is recorded race-free). `race` then returns a
 #     value instead of throwing `.illegal` -- tests/diff/threads/unspecified.txt's pinned count
 #     drops to 0.
 # (m) Emitter-output mutation, layout: the generated `Zig.Packed Flags 8` instance
@@ -925,16 +925,16 @@ else
   cp "$mem_backup" "$mem_lean"
 fi
 
-echo "== mutation (l): recordAccess never checks for a race (Lean runtime) ==" >&2
+echo "== mutation (l): raceAt never reports a race (Lean runtime) ==" >&2
 if ! want_mutation l; then
   echo "mutation (l): skipped (not in this shard)"
 elif ! has_example threads; then
   echo "mutation (l): skipped (AIR2LEAN_EXAMPLES excludes threads)"
 else
-  sed -i.bak 's/match raceCheck m clock block off len kind with/match (none : Option Error) with/' "$mem_lean"
+  sed -i.bak 's/^        VClock.concurrent e.clock clock then racePair e.kind kind$/        VClock.concurrent e.clock clock then none/' "$mem_lean"
   rm -f "$mem_lean.bak"
-  grep -q 'match (none : Option Error) with' "$mem_lean" || {
-    echo "error: mutation (l): sed did not change recordAccess" >&2
+  grep -q '^        VClock.concurrent e.clock clock then none$' "$mem_lean" || {
+    echo "error: mutation (l): sed did not change raceAt" >&2
     exit 1
   }
 
