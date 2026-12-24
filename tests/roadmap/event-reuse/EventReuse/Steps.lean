@@ -120,7 +120,7 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
   -- the rest: `rB` (the event) as the cells, `rE` (the extent) and the globals
   have hBin : ∀ l, rB.heap l ≠ none ↔ EV.In l := fun l => by
     rw [up_bytesAt_some hB₁ rfl l]
-    have e : (sPtr.add ((4 : Nat) : Int)).off.toNat = 4 := by simp [sPtr, Ptr.add]
+    have e : (sPtr.add ((4 : Nat) : Int)).off.toNat = 4 := by simp [Ptr.add]
     rw [e, Array.size_extract, hs]
     show _ ↔ l.1 = StructSite.b ∧ 4 ≤ l.2 ∧ l.2 < 4 + 4
     simp
@@ -148,7 +148,7 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
   · rw [upd_ne _ _ hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW₁ rfl l]
-    have e : (sPtr.add ((0 : Nat) : Int)).off.toNat = 0 := by simp [sPtr, Ptr.add]
+    have e : (sPtr.add ((0 : Nat) : Int)).off.toNat = 0 := by simp [Ptr.add]
     rw [e, Array.size_extract, hs]
     show _ ↔ l.1 = StructSite.b ∧ 0 ≤ l.2 ∧ l.2 < 0 + 4
     simp
@@ -164,7 +164,7 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
     dsimp only
     rw [hXu 1 (by decide), hXu 2 (by decide)]
     rw [hN] at hN₁
-    exact ⟨⟨A, 12, .stack, Enc.encode (0 : BitVec 32), by simp [sPtr, Ptr.add]; omega,
+    exact ⟨⟨A, 12, .stack, Enc.encode (0 : BitVec 32), by simp [Ptr.add]; omega,
       LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hN₁.1, by decide⟩, hN₁.2.1, hN₁.2.2⟩
   · refine ⟨⟨by rw [hth]; rfl, by show (upd G0 0 _ 0).2.ph.isMain = true; rw [hX0]; rfl,
         fun u hu => hXu u (by unfold ThreadId at *; omega),
