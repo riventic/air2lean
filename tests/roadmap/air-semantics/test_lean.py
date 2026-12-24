@@ -416,7 +416,7 @@ STRUCT_GEN_MUTATIONS = {
     'struct-swapped-offsets': (
         '({ lo := t.1, hi := t.2 } : Range)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 ',
         '({ lo := t.1, hi := t.2 } : Range)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 0 ',
-        None),
+        'air_reset_stored2'),
 }
 
 

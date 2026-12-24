@@ -173,8 +173,9 @@ pub fn find(items: []const Item, key: u16) ?Item {
 }
 
 /// A constant struct in memory.
+const start: Range = .{ .lo = 1, .hi = -1 };
 pub fn reset(to: *Range) void {
-    to.* = .{ .lo = 1, .hi = -1 };
+    to.* = start;
 }
 
 /// A `packed` struct: no certificate.
