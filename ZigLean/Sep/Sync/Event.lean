@@ -2385,17 +2385,48 @@ theorem waitAway (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph
     (fun h => by rw [upd_self] at h ⊢; exact (hE.role_l .set _ _ _).mpr h)
     (.inr fun h => .inl (by rw [upd_self] at h ⊢; exact hE.live_l.mp h)))
 
+/-- **`x` is the ghost value `g` of a client's thread inside an operation**: its places in the
+event's and the lock's code and its part can differ, what the client keeps besides them is `g`'s. -/
+inductive Moved (L : FLock γ) (E : FEvent γ) (g : γ) : γ → Prop
+  | refl : Moved L E g g
+  | place {x : γ} (p : EPh) : Moved L E g x → Moved L E g (E.set x p)
+  | lock {x : γ} (q : LPh) (h : Res) : Moved L E g x → Moved L E g (L.set x q h)
+  | part {x : γ} (r : Res) : Moved L E g x → Moved L E g (L.setPart x r)
+
+theorem Moved.trans {x y : γ} (h : E.Moved L g x) (h' : E.Moved L x y) : E.Moved L g y := by
+  induction h' with
+  | refl => exact h
+  | place p _ ih => exact .place p ih
+  | lock q r _ ih => exact .lock q r ih
+  | part r _ ih => exact .part r ih
+
+/-- **A waiter that entered at `g` and sleeps at an event that is not set is in no deadlock**: the
+client's premise of `EventImpl.wait_wp_resource`. The client knows its thread's own place from
+`Moved`, so a thread that waits in one round and resets in another shows it for its place in the
+wait. -/
+abbrev SleepLive {Tgt : Type} (L : FLock γ) (E : FEvent γ) (P : Proto Tgt γ) (t : ThreadId)
+    (g : γ) : Prop :=
+  ∀ G₁ m₁, E.Moved L g (G₁ t) → E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ →
+    ¬ E.IsSet m₁ → P.Live t G₁ m₁
+
+theorem SleepLive.moved {g' : γ} (h : E.SleepLive L P t g) (hm : E.Moved L g g') :
+    E.SleepLive L P t g' := fun G₁ m₁ hm' => h G₁ m₁ (hm.trans hm')
+
+/-- `SleepLive` of a client whose waiter's sleep is no deadlock at any of its places. -/
+theorem SleepLive.of_places (h : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away →
+    P.inv G₁ m₁ → ¬ E.IsSet m₁ → P.Live t G₁ m₁) : E.SleepLive L P t g := fun G₁ m₁ _ => h G₁ m₁
+
 /-- The waiter asleep at `w1` is not in a deadlock: a set event's (`Fits.liveSet`), or by the
 client's `hlive`. -/
 theorem waitLive (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁) (G₁ : ThreadId → γ) (m₁ : Mem) (hg₁ : G₁ t = L.set g .away rnil)
+    (hlive : E.SleepLive L P t g) (G₁ : ThreadId → γ) (m₁ : Mem) (hg₁ : G₁ t = L.set g .away rnil)
     (hi₁ : P.inv G₁ m₁) : P.Live t G₁ m₁ := by
   have hga : E.ph (L.set g .away rnil) = .w1 := by rw [hE.ph_l]; exact hg
   by_cases hs : E.IsSet m₁
   · obtain ⟨rX, hL, hU⟩ := (hE.inv _ _).mp hi₁
     exact hE.liveSet (hE.wInv _ _ _ hU) hL hU (by rw [hg₁]; exact hga) hs
-  · exact hlive G₁ m₁ (by rw [hg₁]; exact hga) (by rw [hg₁, L.ph_set]) hi₁ hs
+  · exact hlive G₁ m₁ (hg₁ ▸ .lock .away rnil .refl) (by rw [hg₁]; exact hga)
+      (by rw [hg₁, L.ph_set]) hi₁ hs
 
 /-- The waiter at `w1` sleeps: the word held `waiting`. -/
 theorem waitSleep (hE : L.Fits (E.prim L) P U ok) {e : BitVec 32} (he : e = 1)
@@ -2550,8 +2581,7 @@ theorem wp_wait {ι : Type} {O : IoFutexOps Tgt ι} {F : IoFutexImpl Tgt} {io : 
     {w : Nat} [Packed ε w] {e : ε} (he : (Packed.toBits e).setWidth 32 = (1 : BitVec 32))
     (hg : E.ph g = .w1) (hgo : L.ph g = .out) (hc : m.current = t)
     (hpre : F.waitPre t (L.part g)) (hi : P.inv (upd G t g) m)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁)
+    (hlive : E.SleepLive L P t g)
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q ((), s) G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
@@ -2572,8 +2602,7 @@ at `w1` with a result other than `timedOut`. A set event's sleeper is not in a d
 (`Fits.liveSet`); for an event that is not set, the client shows it (`hlive`). -/
 theorem wp_osWait (hE : L.Fits (E.prim L) P U ok) {e : BitVec 32} (he : e = 1)
     (hg : E.ph g = .w1) (hgo : L.ph g = .out) (hc : m.current = t) (hi : P.inv (upd G t g) m)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁)
+    (hlive : E.SleepLive L P t g)
     {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d < n → ∀ r G₁ m', m'.current = t → r ≠ .timedOut → P.inv (upd G₁ t g) m' →
       Q r G₁ m' d)
@@ -2811,8 +2840,7 @@ structure EventImpl (Tgt : Type) (ι : Type := Io) where
     (∀ u, u ≠ t → ¬ (E.ph (G u)).Waiting) →
     (∀ j < (E.W.hist m).size, FEvent.Cur (E.W.hist m) j →
       (E.W.hist m)[j]!.Val (1 : BitVec 32) → VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true) →
-    (∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁) →
+    E.SleepLive L P t g →
     wait_pre t (L.part g) → P.inv (upd G t g) m →
     P.WP t (wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
       E.Synced t m' ∧ ∃ r', wait_post t (L.part g) r' ∧ P.inv (upd G' t (L.setPart g r')) m')
@@ -2876,8 +2904,7 @@ theorem wait_wp (I : EventImpl Tgt ι) {γ : Type} {L : FLock γ} {E : FEvent γ
     (hone : ∀ u, u ≠ t → ¬ (E.ph (G u)).Waiting)
     (hhb : ∀ j < (E.W.hist m).size, FEvent.Cur (E.W.hist m) j →
       (E.W.hist m)[j]!.Val (1 : BitVec 32) → VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ →
-      ¬ E.IsSet m₁ → P.Live t G₁ m₁)
+    (hlive : E.SleepLive L P t g)
     (hplain : (L.part g).Plain) (hi : P.inv (upd G t g) m) :
     P.WP t (I.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
       E.Synced t m' ∧ P.inv (upd G' t g) m') G m d := by

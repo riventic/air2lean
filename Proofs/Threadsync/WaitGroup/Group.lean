@@ -167,7 +167,7 @@ theorem wp_wait {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.P
     (by rintro (_ | _) <;> rfl) rfl rfl rfl
     (fun h => by cases h) (fun _ h => by cases h.1) (fun _ _ _ => by simp only [Gp, upd_self]; rfl)
     (fun _ _ _ _ _ _ hg hU hr hb => inv_wa hg hU hr hb)
-    (fun G₁ m₁ h1 h2 h3 h4 _ => ewait_live G₁ m₁ h1 h2 h3 h4)
+    (fun G₁ m₁ _ h1 h2 h3 h4 _ => ewait_live G₁ m₁ h1 h2 h3 h4)
     hgv G m d hpl hi)
   rintro _ G' m' d' ⟨hd, hc, b, hdn, h⟩
   cases b

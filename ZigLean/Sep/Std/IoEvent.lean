@@ -320,8 +320,7 @@ theorem body_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (t : ThreadId) (g : γ) (hgx : E.ph g = .out) (hgo : L.ph g = .out)
     (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hpre : F.waitPre t (L.part g)) (D : Nat)
     (io : ι) (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁)
+    (hlive : E.SleepLive L P t g)
     (s : K.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (h : K.waitInv P E t g D s G m d) :
     P.WP t ((K.body E.W.ptr io).run s) (fun r G' m' d' =>
@@ -331,7 +330,8 @@ theorem body_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
   rw [K.body_eq, bodyOf]
   fsym [hE.wp_tick_unmetered (g := E.set g .w1),
     FEvent.wp_wait hO (g := E.set g .w1) hE (ε := K.ε) (e := K.waiting)
-      (by rw [K.bits1]; rfl) (hpre := by rw [hE.lpart]; exact hpre),
+      (by rw [K.bits1]; rfl) (hpre := by rw [hE.lpart]; exact hpre)
+      (hlive := hlive.moved (.place .w1 .refl)),
     K.wp_load (g := E.set g .w1) hE (E.ph_set g .w1),
     hE.lpart, hE.lph, E.ph_set, E.set_set, FEvent.set_of hgx,
     K.kB_waiting, K.kB_isSet, K.again_rep, K.again_ret, waitInv, waitPost]
@@ -345,8 +345,7 @@ theorem wait_wp_unmetered (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none
     (hone : ∀ u, u ≠ t → ¬ (E.ph (G u)).Waiting)
     (hhb : ∀ j < (E.W.hist m).size, FEvent.Cur (E.W.hist m) j →
       (E.W.hist m)[j]!.Val (1 : BitVec 32) → VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁)
+    (hlive : E.SleepLive L P t g)
     (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hpre : F.waitPre t (L.part g))
     (hi : P.inv (upd G t g) m) :
     P.WP t (K.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
@@ -370,8 +369,7 @@ theorem wait_wp_resource (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (hone : ∀ u, u ≠ t → ¬ (E.ph (G u)).Waiting)
     (hhb : ∀ j < (E.W.hist m).size, FEvent.Cur (E.W.hist m) j →
       (E.W.hist m)[j]!.Val (1 : BitVec 32) → VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁)
+    (hlive : E.SleepLive L P t g)
     (hu : F.tickWaitPre t (L.part g)) (hi : P.inv (upd G t g) m) :
     P.WP t (K.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       E.IsSet m' ∧ E.Synced t m' ∧ ∃ r', keepPart t (L.part g) r' ∧

@@ -304,7 +304,7 @@ theorem wp_ewait {p : Ptr} (hp : p = Lo.WV.ptr) (io : ι)
   obtain ⟨hone, hhb⟩ := ewait_ok hi
   exact WP.mono (fun _ _ _ _ ⟨hd, hc, _, _, hi'⟩ => ⟨hd, hc, inv_joins hi'⟩)
     (ei.wait_wp fitsE rfl hp 0 (gO rM { ph := .ev }) rfl rfl (.inl rfl) io hgv G m d
-      hone hhb ewait_live hpl hi)
+      hone hhb (.of_places ewait_live) hpl hi)
 
 /-- **`main`'s event wait** from `run`, out of the mutex (`wp_unlockRun`): to its join. -/
 theorem wp_ewaitRun {p : Ptr} (hp : p = Lo.WV.ptr) (io : ι)

@@ -373,6 +373,18 @@ theorem Fits.live (hW : W.Fits L P U ok) {G : ThreadId → γ} {m : Mem} (ht : E
     · exact hW.joins_sx _ h hsx
   · exact hl h0
 
+/-- **A waiter that entered the event at `g` and sleeps while a finish is pending is in no
+deadlock**: the client's premise of `WaitGroupImpl.wait_wp`, for the thread's own place in the
+client (`FEvent.Moved`). -/
+abbrev SleepLive {Tgt : Type} (L : FLock γ) (W : FGroup E) (P : Proto Tgt γ) (t : ThreadId)
+    (g : γ) : Prop :=
+  ∀ G₁ m₁, E.Moved L g (G₁ t) → E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ →
+    ¬ E.IsSet m₁ → 0 < W.pn G₁ → P.Live t G₁ m₁
+
+/-- The event's premise (`FEvent.SleepLive`) from the group's: `Fits.live`. -/
+theorem Fits.sleepLive (hW : W.Fits L P U ok) (h : W.SleepLive L P t g) : E.SleepLive L P t g :=
+  fun G₁ m₁ hm h1 h2 h3 h4 => hW.live h1 h3 h4 (h G₁ m₁ hm h1 h2 h3 h4)
+
 /-- **After the event's wait**: the waiter synchronized with the one set. -/
 theorem Fits.done_set (hW : W.Fits L P U ok) {G : ThreadId → γ} {m : Mem} (hi : P.inv G m)
     (hs : E.IsSet m) (hy : E.Synced t m) : W.Done t G m := by
@@ -581,8 +593,7 @@ structure WaitGroupImpl (Tgt : Type) where
     (∀ G rY m m' old b, G t = g → U G (rsum (W.S.cellsR m) rY) m →
       W.Rmw L t .add .acquire 1 old G rY m m' → (b = true ↔ 0 < W.pn G) →
       P.inv (upd G t (gx b)) m') →
-    (∀ G m, E.ph (G t) = .w1 → L.ph (G t) = .away → P.inv G m → ¬ E.IsSet m → 0 < W.pn G →
-      P.Live t G m) →
+    W.SleepLive L P t (gx true) →
     P.Gives env →
     ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), wait_pre t (L.part g) → P.inv (upd G t g) m →
     P.WP t (wait p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
@@ -646,8 +657,7 @@ theorem wait_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
     (hstep : ∀ G rY m m' old b, G t = g → U G (rsum (W.S.cellsR m) rY) m →
       W.Rmw L t .add .acquire 1 old G rY m m' → (b = true ↔ 0 < W.pn G) →
       P.inv (upd G t (gx b)) m')
-    (hlive : ∀ G m, E.ph (G t) = .w1 → L.ph (G t) = .away → P.inv G m → ¬ E.IsSet m →
-      0 < W.pn G → P.Live t G m)
+    (hlive : W.SleepLive L P t (gx true))
     (hgv : P.Gives I.env) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hpl : (L.part g).Plain) (hi : P.inv (upd G t g) m)
     (hrs : ¬ W.rs g := by exact fun h => h) :

@@ -216,8 +216,7 @@ theorem wait_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
     (hstep : ∀ G rY m m' old b, G t = g → U G (rsum (W.S.cellsR m) rY) m →
       W.Rmw L t .add .acquire 1 old G rY m m' → (b = true ↔ 0 < W.pn G) →
       P.inv (upd G t (gx b)) m')
-    (hlive : ∀ G m, E.ph (G t) = .w1 → L.ph (G t) = .away → P.inv G m → ¬ E.IsSet m →
-      0 < W.pn G → P.Live t G m)
+    (hlive : W.SleepLive L P t (gx true))
     (hgv : P.Gives (X.Ev.env ⟨⟩)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hpre : X.Ev.wait_pre t (L.part g)) (hi : P.inv (upd G t g) m) :
     P.WP t (X.wait p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
@@ -233,8 +232,7 @@ theorem wait_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
           P.inv (upd G' t (L.setPart (gx true) r')) m') G m d := fun io G m d hi => by
     obtain ⟨hone, hhb⟩ := hW.entry hwx hi
     refine WP.mono ?_ (X.Ev.wait_wp_resource hW.toFits hcost W.ptr_e.symm t (gx true) hph hlp hwx
-      io hgv G m d hone hhb (fun G₁ m₁ h1 h2 h3 h4 => hW.live h1 h3 h4 (hlive G₁ m₁ h1 h2 h3 h4))
-      (by rw [hpart]; exact hpre) hi)
+      io hgv G m d hone hhb (hW.sleepLive hlive) (by rw [hpart]; exact hpre) hi)
     rintro _ G' m' d' ⟨hd, hc, hs, hy, r', hr, hi'⟩
     exact ⟨hd, hc, r', by rwa [hpart] at hr, hW.done_set hi' hs hy, hi'⟩
   rw [X.wait_eq, waitOf]

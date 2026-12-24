@@ -140,8 +140,7 @@ macOS its return code (`FLock.wp_ulockResult`); it goes on at `w1` with the part
 depth. -/
 theorem futexWait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     {t : ThreadId} {g : γ} (hgo : L.ph g = .out)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁)
+    (hlive : E.SleepLive L P t g)
     {r : Res} (hpre : stackPre 24 t r) {G : ThreadId → γ} {m : Mem}
     {n : Nat} (hc : m.current = t) (hi : P.inv (upd G t (gD L E g .w1 r)) m)
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
@@ -176,7 +175,7 @@ theorem futexWait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     exact hE.wordWordAt (hE.wRest rfl) hi'
   · -- the OS wait at the event's word
     rintro q G' m' n' Q' ⟨rfl, hc', bs, r', hbs, hq, hi'⟩ hk
-    exact FEvent.wp_osWait hE rfl (gD_ph hE) (hgo' r') hc' hi' hlive
+    exact FEvent.wp_osWait hE rfl (gD_ph hE) (hgo' r') hc' hi' (hlive.moved (.part _ (.place _ .refl)))
       fun k hk' w G₁ m₁ hc₁ hto hi₁ => hk w G₁ m₁ k hto ⟨hk', hc₁, bs, r', hbs, hq, hi₁⟩
   · -- the `free` of the block: the part is `r` again
     rintro q G' m' n' Q' ⟨hn, hc', bs, r', hbs, hq, hi'⟩ hk
@@ -187,7 +186,7 @@ theorem futexWait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     rintro G' m' n' ⟨-, -, hi'⟩
     exact hE.wordWordAt (hE.wRest rfl) hi'
   · rintro G' m' n' Q' ⟨rfl, hc', hi'⟩ hk
-    exact FEvent.wp_osWait hE rfl (gD_ph hE) (hgo' r) hc' hi' hlive
+    exact FEvent.wp_osWait hE rfl (gD_ph hE) (hgo' r) hc' hi' (hlive.moved (.part _ (.place _ .refl)))
       fun k hk' w G₁ m₁ hc₁ hto hi₁ => hk w G₁ m₁ k hto ⟨hk', hc₁, hi₁⟩
   · rintro w G' m' n' Q' ⟨hn, hc', hi'⟩ hk
     exact FLock.wp_ulockResult hE hc' hi'
@@ -197,8 +196,7 @@ theorem futexWait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
 (`hnest`, `deadlinePre.elim`). -/
 theorem futexWait_wpD (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     {DR : BlockId → FAssn} {t : ThreadId} {g : γ} (hgo : L.ph g = .out)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁)
+    (hlive : E.SleepLive L P t g)
     {q : Ptr} (hnest : ∀ r, DPart DR q bsD r → stackPre 24 t r) {r : Res}
     (hdp : DPart DR q bsD r) {G : ThreadId → γ} {m : Mem}
     {n : Nat} (hc : m.current = t) (hi : P.inv (upd G t (gD L E g .w1 r)) m)
@@ -212,8 +210,7 @@ theorem futexWait_wpD (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
 one call of `Thread.Futex.wait` at the event's word with the value `waiting`. -/
 theorem dwait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     {DR : BlockId → FAssn} {t : ThreadId} {g : γ} (hgo : L.ph g = .out)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁)
+    (hlive : E.SleepLive L P t g)
     {q : Ptr} (hnest : ∀ r, DPart DR q bsD r → stackPre 24 t r) {r : Res} (G : ThreadId → γ)
     (m : Mem) (d : Nat) (hc : m.current = t)
     (hdp : DPart DR q bsD r) (hi : P.inv (upd G t (gD L E g .w1 r)) m) :
@@ -246,8 +243,7 @@ def wusPost (DR : BlockId → FAssn) (P : Proto Tgt γ) (L : FLock γ) (E : FEve
 theorem wus_body (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (DR : BlockId → FAssn) (hu : ∀ b r, DR b r → 0 < r.gh.ac.frag .unmetered)
     {t : ThreadId} {g : γ} (hgo : L.ph g = .out)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁) (q : Ptr) (hnest : ∀ r, DPart DR q bsD r → stackPre 24 t r) (D : Nat)
+    (hlive : E.SleepLive L P t g) (q : Ptr) (hnest : ∀ r, DPart DR q bsD r → stackPre 24 t r) (D : Nat)
     (s : X.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (h : X.wusInv DR P L E t g q D s G m d) :
     P.WP t ((X.body E.W.ptr q).run s) (fun x G' m' d' =>
@@ -269,8 +265,7 @@ out of the event's code. -/
 theorem wus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (DR : BlockId → FAssn) (hu : ∀ b r, DR b r → 0 < r.gh.ac.frag .unmetered)
     {t : ThreadId} {g : γ} (hgx : E.ph g = .out) (hgo : L.ph g = .out)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁) {p₀ : EPh} (hp₀ : p₀.Waiting) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hlive : E.SleepLive L P t g) {p₀ : EPh} (hp₀ : p₀.Waiting) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hc : m.current = t)
     (halloc : FTTriple ((· = L.part g) ⋆ cur t) (allocStack 48 8)
       (fun q => DPart DR q (Array.replicate 48 .undef) ⋆ cur t))
@@ -309,8 +304,7 @@ then `waitUntilSet`. -/
 theorem fwait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (DR : BlockId → FAssn) (hu : ∀ b r, DR b r → 0 < r.gh.ac.frag .unmetered)
     {t : ThreadId} {g : γ} (hgx : E.ph g = .out) (hgo : L.ph g = .out)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hlive : E.SleepLive L P t g) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (halloc : FTTriple ((· = L.part g) ⋆ cur t) (allocStack 48 8)
       (fun q => DPart DR q (Array.replicate 48 .undef) ⋆ cur t))
     (hfree : ∀ q bs, bs.size = 48 → FTTriple (DPart DR q bs ⋆ cur t)
@@ -337,8 +331,7 @@ theorem wait_wp_resource (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (hhb : ∀ j < (E.W.hist m).size, FEvent.Cur (E.W.hist m) j →
       (E.W.hist m)[j]!.Val (1 : BitVec 32) →
       VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁)
+    (hlive : E.SleepLive L P t g)
     (hpre : deadlinePre t (L.part g)) (hi : P.inv (upd G t g) m) :
     P.WP t (X.wait p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       E.IsSet m' ∧ E.Synced t m' ∧ ∃ r', keepPart t (L.part g) r' ∧

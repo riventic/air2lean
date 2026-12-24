@@ -98,8 +98,7 @@ protocol's OS wait (`FEvent.wp_osWait`, over `wp_wordOsWait`): it goes on at `w1
 theorem event_wait (E : FEvent γ) (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (t : ThreadId) (g : γ) (hg : E.ph g = .w1) (hgo : L.ph g = .out) (G : ThreadId → γ)
     (m : Mem) (hc : m.current = t) (d : Nat) (hi : P.inv (upd G t g) m)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁) :
+    (hlive : E.SleepLive L P t g) :
     P.WP t (Linux.futex_4arg E.W.ptr 0x80 1 none)
       (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
   -- the rule's term takes `hc`, which the walk substitutes away (ledger #current-thread-subst)
