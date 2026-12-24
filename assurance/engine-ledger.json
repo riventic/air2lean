@@ -2796,6 +2796,18 @@
     "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean"
    ],
    "deletion_plan": "Delete `alignedIndex_head` (AllocInv.lean) when the `first` and `grow` walks of `loop31_ct` (Alloc.lean) apply `alignedIndex_spec` itself."
+  },
+  {
+   "id": "fold-hides-refuted-fact",
+   "title": "a pure fact that fails next to a constructor fold is reported as the whole entailment",
+   "status": "open",
+   "requester": "P09 (keeping walk, claude/p09-arena-inv)",
+   "progress": "",
+   "request": "A return whose postcondition has existential lists that a constructor fold determines (`FAssn.ex fun ys => ⟪… ∧ φ s ys⟫ ⋆ walked … s ys`) leaves the whole `EUpd` when `φ` does not hold, not `φ` at the lists that the fold chose. `Air2Lean.InvGen.houdini` prunes by the head of a residual (P09-E1), so it finds no fact to drop. Reproducer: the step of `smallest.loop14` (tests/roadmap/loop-tactics/keep) with the fact `s.best = none → ys.length = 0`, which its record lists as pruned. Wanted: where every fold but one is refuted by its atoms, keep that fold and leave its pure facts as residuals.",
+   "workaround_sites": [
+    "Air2Lean/InvGenKeep.lean"
+   ],
+   "deletion_plan": "Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune."
   }
  ],
  "mechanisms": [

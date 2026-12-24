@@ -21,8 +21,9 @@ invariants, with `ZigLean.Sep.Core.Cost`, whose counted loop rule states the ste
 mode (all on the lookup path of `LEAN_PATH`: run it under `lake env` after
 `lake build ZigLean.Sep.Fsym.AutoAll ZigLean.Sep.Core.Cost`). `--spec MODULE FILE` imports a hand-written specification
 module too (its source `FILE` is recorded as an input), and `--contract NAME` names a theorem of
-it: the contract of a function that a loop calls. With contracts, the output holds the loops that
-call by one of them (the others are in the module's file generated without contracts). It reads the module's loops and
+it, the contract of a function that a loop calls, or a definition: a list node's assertion or a condition
+on a loop's parameters (`Air2Lean/InvGenKeep.lean`). With contracts, the output holds the loops that
+use one of them (the others are in the module's file generated without contracts). It reads the module's loops and
 allocator states (`Air2Lean.InvGen.statesOf`), and writes the generated
 invariants and measures (`Air2Lean.InvGen.generate`) to `-o FILE` (default: stdout). The first line records the generator's revision (`translator_revision%`: this
 file and the `Air2Lean` modules it imports) and the source's SHA-256, which

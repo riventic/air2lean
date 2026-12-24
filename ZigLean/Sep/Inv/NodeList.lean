@@ -1,5 +1,5 @@
 import ZigLean.Sep.Inv.NodeBump
-import ZigLean.Sep.Inv.ListSeg
+import ZigLean.Sep.Inv.Walked
 import ZigLean.Sep.Atomic.AtomicBits
 
 /-!
@@ -89,19 +89,6 @@ its pointer keeps the last node. -/
     lastN (xs ++ nd :: ys) = (lastN ys).or (some nd.N) := by
   cases h : ys.getLast? <;> simp [lastN, List.getLast?_cons, h]
 
-variable (Y CI)
-
-/-- **A search of a list for one node**, at the cursor `y` of the list from `x`: the nodes that the walk has
-passed, the last of them `it` (`null` at the start), as the segments before and after the node `b` that
-it has chosen, whose predecessor is `bp`. Nothing is chosen only before the first node. -/
-@[fsym_atom] def Search (x y it bp : Option Ptr) : Option Ptr → FAssn
-  | none => ⟪y = x ∧ it = none ∧ bp = none⟫
-  | some B => FAssn.ex fun nd : ChildNode => FAssn.ex fun l₁ : List ChildNode => FAssn.ex fun l₂ : List ChildNode =>
-      FAssn.ex fun nxt : Option Ptr => ⟪bp = lastN l₁ ∧ it = lastN (l₁ ++ nd :: l₂)⟫ ⋆
-        (listSeg (Y.WholeAt CI) x (some B) l₁ ⋆ (Y.WholeAt CI B nd nxt ⋆ listSeg (Y.WholeAt CI) nxt y l₂))
-
-variable {Y CI}
-
 /-- A node's own pointer. -/
 theorem wholeAt_N {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} : Auto.AtomFacts (Y.WholeAt CI N nd nxt) (nd.N = N) :=
   fun _ h => by obtain ⟨_, _, h⟩ := h; exact (sep_lift.mp h).1.1
@@ -148,41 +135,15 @@ block is known there; the fact waits for the node's (the branch of a pointer com
   exact this.2.2 (b, N.off.toNat) (mem_locRange.mpr ⟨rfl, by omega, by omega⟩) (b, N.off.toNat)
     (mem_locRange.mpr ⟨rfl, by omega, by omega⟩) rfl
 
-/-- The passed nodes as one segment. -/
-private theorem search_seg {x y it bp b : Option Ptr} {r : Res} (h : Y.Search CI x y it bp b r) :
-    (FAssn.ex fun ns => ⟪it = lastN ns⟫ ⋆ listSeg (Y.WholeAt CI) x y ns) r := by
-  cases b with
-  | none => exact ⟨[], sep_lift.mpr ⟨h.1.2.1, h.1.1.symm, h.2⟩⟩
-  | some B =>
-    obtain ⟨nd, l₁, l₂, nxt, h⟩ := h
-    obtain ⟨⟨-, hi⟩, h⟩ := sep_lift.mp h
-    refine ⟨l₁ ++ nd :: l₂, sep_lift.mpr ⟨hi, ?_⟩⟩
-    rw [listSeg_append]
-    exact ⟨some B, sep_mono_right (fun _ x => ⟨B, nxt, sep_lift.mpr ⟨rfl, x⟩⟩) h⟩
-
-/-- **The search chooses the node at the cursor.** -/
-theorem search_choose {x q it bp b : Option Ptr} {C : Ptr} {nd : ChildNode} :
-    EUpd (Y.Search CI x (some C) it bp b ⋆ Y.WholeAt CI C nd q) (Y.Search CI x q (some C) it (some C)) :=
-  EUpd.of_imp fun _ h => by
-    obtain ⟨ns, h⟩ := sep_ex.mp (sep_mono_left (fun _ => search_seg) h)
-    obtain ⟨hi, h⟩ := sep_lift.mp (sep_assoc h)
-    have hN : nd.N = C := by obtain ⟨_, _, -, -, -, h⟩ := h; exact wholeAt_N _ h
-    exact ⟨nd, ns, [], q, sep_lift.mpr ⟨⟨hi, by rw [lastN_snoc, hN]⟩, sep_mono_right (fun _ h =>
-      sep_comm (sep_lift.mpr ⟨rfl, h⟩)) h⟩⟩
-
-/-- **The search passes the node at the cursor** and keeps its choice. -/
-theorem search_pass {x q it bp : Option Ptr} {B C : Ptr} {nd : ChildNode} :
-    EUpd (Y.Search CI x (some C) it bp (some B) ⋆ Y.WholeAt CI C nd q) (Y.Search CI x q (some C) bp (some B)) :=
-  EUpd.of_imp fun _ h => by
-    have hN : nd.N = C := by obtain ⟨_, _, -, -, -, h⟩ := h; exact wholeAt_N _ h
-    obtain ⟨n1, h⟩ := sep_ex.mp h
-    obtain ⟨l₁, h⟩ := sep_ex.mp h
-    obtain ⟨l₂, h⟩ := sep_ex.mp h
-    obtain ⟨nxt, h⟩ := sep_ex.mp h
-    obtain ⟨⟨hb, -⟩, h⟩ := sep_lift.mp (sep_assoc h)
-    refine ⟨n1, l₁, l₂ ++ [nd], nxt, sep_lift.mpr ⟨⟨hb, ?_⟩, ?_⟩⟩
-    · rw [← List.cons_append, ← List.append_assoc, lastN_snoc, hN]
-    · exact sep_mono_right (fun _ h => sep_mono_right (fun _ => listSeg_snoc) (sep_assoc h)) (sep_assoc h)
+/-- A walk's last node (`lastSeg`) is the segment's. -/
+theorem lastSeg_lastN {hd l₀ tl l : Option Ptr} : ∀ {vs : List ChildNode} {r : Res},
+    lastSeg (Y.WholeAt CI) hd l₀ tl l vs r → l = (lastN vs.reverse).or l₀
+  | [], _, h => h.1.2
+  | v :: _, _, ⟨_, _, h⟩ => by
+    obtain ⟨hl, h⟩ := sep_lift.mp h
+    obtain ⟨_, _, -, -, h, -⟩ := h
+    rw [List.reverse_cons, lastN_snoc, wholeAt_N _ h]
+    exact hl
 
 /-! ## A nonempty list told by its two ends -/
 

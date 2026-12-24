@@ -1,3 +1,4 @@
+import ZigLean.Sep.Fsym.AutoAttr
 import ZigLean.Sep.Inv.ListSeg
 
 /-!
@@ -34,6 +35,20 @@ abbrev lastSeg (hd : Option Ptr) (l₀ : Option Ptr) (tl l : Option Ptr) (vs : L
   walked N (fun C _ l => l = some C) hd l₀ tl l vs
 
 variable {N R}
+
+/-- An optional pointer that a null test may read: null, or a pointer that is not `undefined`. A walk that tests a
+local that keeps a node needs it of the local, since `walked` does not say which node it is. -/
+def Known : Option Ptr → Prop
+  | none => True
+  | some p => p.isUndef = false
+
+@[simp, fsym_arith] theorem known_none : Known none = True := rfl
+
+@[simp, fsym_arith] theorem known_some {p : Ptr} : Known (some p) = (p.isUndef = false) := rfl
+
+@[fsym] theorem known_null {x : Option Ptr} (h : x = none) : Known x := h ▸ trivial
+
+@[fsym] theorem known_of {x : Option Ptr} {p : Ptr} (h : x = some p) (hp : p.isUndef = false) : Known x := h ▸ hp
 
 /-- **The whole list**: the nodes passed are a segment, unchanged and in the list's order. -/
 theorem walked_seg {hd tl : Option Ptr} {s₀ s : σ} {vs : List V} :

@@ -403,10 +403,12 @@ for every child allocator `CI` that meets `CAllocSpec` through the module's vtab
   statement is the field framed by `plain`, not yet an `FAllocSpec` instance.
 * The walk (`ArenaSpecFixed/AllocInv.lean`, `AllocHead.lean`, `AllocFree.lean`, `Alloc.lean`, `AllocCt.lean`): contracts of the pure helpers
   `nodeSizeFor` and `alignedIndex`, so that the walk has a word with a size fact in place of the nested sum;
-  the first node's tail; the child's `resize` of the first node (`CAllocSpec.resize_head`); the free list, searched as
-  segments and unlinked as lists told by their two ends (`NodeLayout.Ends`, `ZigLean/Sep/Inv/NodeList.lean`); a new node (`CAllocSpec.alloc_cown`). In one
-  thread no compare-exchange fails, so the loop's body never runs twice. Its loop invariants and the states between its parts are
-  written by hand (P09, part 3: the generator replaces them).
+  the first node's tail; the child's `resize` of the first node (`CAllocSpec.resize_head`); the free list, searched
+  by a loop with a generated invariant (`SearchInv.lean`, from `SearchSpec.lean`; [the keeping
+  walk](invariant-synthesis.md#implemented-the-keeping-walk-list-walks-whose-locals-keep-nodes)) and unlinked as lists told by
+  their two ends (`NodeLayout.Ends`, `ZigLean/Sep/Inv/NodeList.lean`); a new node (`CAllocSpec.alloc_cown`). In one
+  thread no compare-exchange fails, so the body of `alloc`'s own loop never runs twice. That loop's invariant (`Inv31`) and
+  the states between its parts are written by hand (P09, part 3: the generator replaces them).
 
 The proof of `reset`:
 

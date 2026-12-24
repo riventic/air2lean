@@ -2885,11 +2885,10 @@ structure LoopOut where
   credits : Json
   imports : Array Name
 
-/-- The output of the candidate `c`: pruned by `houdini`, walked once more with its exit post (`exit`:
-the candidate with the post that the kept facts allow), then its credit-mode definitions. -/
-def finish (ns : Name) (c : Cand) (exit : Array Bool → Cand := fun _ => c) : MetaM LoopOut := do
+/-- The output of the candidate `c`: pruned by `houdini`, walked once more with its exit post, then its
+credit-mode definitions. -/
+def finish (ns : Name) (c : Cand) : MetaM LoopOut := do
   let (keep, pruned) ← houdini ns c
-  let c := exit keep
   -- the output itself, with its exit post: a walk with no residual (else no invariant)
   discard <| walk ns c keep (final := true)
   -- the second invariant of the body, for the credit mode

@@ -13,10 +13,10 @@ the body, one disjunct per way that a repeating path sets the pointer locals; it
 local (`best`, `previous`). What a client wants of the locals follows from the relation by the
 library's lemmas (`walked_last`, `walked_kept`, `walked_kept_prev`).
 
-Two facts about a local `c` that some iterations set to the node are candidates (Houdini drops what
-does not hold): while `c` is null, a local that changes only together with `c` has the value that it
-starts with, and no node has been passed. Together they say at the exit that a nonempty list leaves
-`c` set.
+Three facts about the pointer locals are tried (`choose`): a local is null or a known pointer
+(`Zig.Known`: a null test may read it); while a local `c` that some iterations set to the node is null, a
+local that changes only together with `c` has the value that it starts with; and then no node has been
+passed. The last says at the exit that a nonempty list leaves `c` set.
 
 The body is run on expressions (`Offer.steps`, with every other command opaque: its result is an
 unknown). A condition on the loop's parameters that the specification gives (a definition
@@ -61,6 +61,8 @@ structure Shape where
   as text over the node `C` and the locals `s'` before and `s` after the iteration. -/
   common : Array String
   ways : Array (Array String)
+  /-- The optional pointer locals that a path changes, without the cursor. -/
+  tested : Array Name
   /-- The optional pointer locals that some path sets to the node and another does not, each with the
   locals that change only when it is set. -/
   kept : Array (Name × Array Name)
@@ -130,14 +132,14 @@ def shape (ns structName : Name) (s : Expr) (rep exits : Array Run) : MetaM (Opt
       rep.allM fun r => return !(← changes r k) || (← setsNode r f)
     kept := kept.push (f, keys)
   let pinned := fields.filter (!changed.contains ·)
-  return some { cursor, pinned, common, ways := ways.map (·.filter (!common.contains ·)), kept, exit := e.res }
+  return some { cursor, pinned, common, ways := ways.map (·.filter (!common.contains ·)), kept, exit := e.res,
+                tested := ← tracked.filterM fun f => return (← ptrTy f) == some true }
 
 /-- The candidate of the loop `body` (its parameters `xs`, its code `code`) with the exit test `again`
-over the node assertion `node`, and its exit post's facts that hold if a candidate fact is kept, each with
-the fact's number. `conds`: the conditions given, `rules`: the contracts of the functions that the body
+over the node assertion `node`, and the facts to try, each with what it gives the exit post. `conds`: the conditions given, `rules`: the contracts of the functions that the body
 calls. -/
 def cand (ns body again node : Name) (conds rules : Array Name) (xs : Array Expr) (code : Expr) :
-    MetaM (Option (Cand × Array (Nat × String))) := do
+    MetaM (Option (Cand × Array (String × Option String))) := do
   let ty ← inferType code
   let (σ, ε, triple) ←
     if ty.isAppOfArity `Zig.MM 2 then pure (ty.getArg! 0, ty.getArg! 1, "FTotalTriple")
@@ -182,7 +184,6 @@ def cand (ns body again node : Name) (conds rules : Array Name) (xs : Array Expr
   let env ← getEnv
   let fields := getStructureFields env structName
   let mk := (getStructureCtor env structName).name
-  -- The candidates: what is given of the parameters, then a kept local's facts.
   let mut facts : Array Fact := #[{ text := "xs = ys.reverse ++ zs" }, { text := "zs.length = n" }] ++
     sh.pinned.map fun f => { text := s!"s.{f} = s0.{f}" }
   for c in conds do
@@ -196,15 +197,14 @@ def cand (ns body again node : Name) (conds rules : Array Name) (xs : Array Expr
         return some (b.replaceFVars cs vs)
       | continue
     facts := facts.push { text := ← text e }
-  let mut late := #[]
+  let mut tries := sh.tested.map fun f => (s!"Known s.{f}", some s!"Known r.2.{f}")
   for (f, keys) in sh.kept do
     for k in keys do
       let start ← match ← startValue? body mk (fields.idxOf k) fields.size (structName ++ k) with
         | some v => text v
         | none => pure s!"s0.{k}"
-      facts := facts.push { text := s!"(s.{f} = none → s.{k} = {start})" }
-    late := late.push (facts.size, s!"(r.2.{f} = none → xs.length = 0)")
-    facts := facts.push { text := s!"(s.{f} = none → ys.length = 0)" }
+      tries := tries.push (s!"(s.{f} = none → s.{k} = {start})", none)
+    tries := tries.push (s!"(s.{f} = none → ys.length = 0)", some s!"(r.2.{f} = none → xs.length = 0)")
   let loc ← text σ
   let step := s!"{ns}.{name}.step"
   let conj (ts : Array String) := " ∧ ".intercalate ts.toList
@@ -230,7 +230,41 @@ def cand (ns body again node : Name) (conds rules : Array Name) (xs : Array Expr
     imports := #[`ZigLean.Sep.Inv.Walked], fam? := some "keeping-walk"
     doc := s!"/-- The invariant of `{name}`, a walk of the list `xs` at `{cur}` that keeps nodes{if what.isEmpty then "" else s!" ({what})"}: \
       `ys` are\nthe nodes passed, last first, with `{name}.step` for each, and `zs` the `n` nodes left.\n\
-      `s0` holds the locals at loop entry. -/\n" }, late)
+      `s0` holds the locals at loop entry. -/\n" }, tries)
+
+/-- The output of the candidate `c` with the facts of `tries` that the walk of the step proves: all of
+them, or else each in turn next to the ones before it that hold. (Not left to `houdini`: where `fsym`
+cannot prove a fact next to the existential lists that a fold determines, its report names the whole
+entailment and not the fact.) -/
+def choose (ns : Name) (c : Cand) (tries : Array (String × Option String)) : MetaM LoopOut := do
+  let add (fs : Array (String × Option String)) : Cand := { c with
+    facts := c.facts ++ fs.map fun (t, _) => { text := t }
+    postFacts := c.postFacts ++ fs.filterMap (·.2) }
+  let attempt {α : Type} (x : MetaM α) : MetaM (Except String α) :=
+    withCurrHeartbeats <| tryCatchRuntimeEx (.ok <$> x) fun ex => return .error (← ex.toMessageData.toString)
+  if let .ok out ← attempt (finish ns (add tries)) then return out
+  let mut kept := #[]
+  let mut left := tries
+  let mut pruned := #[]
+  -- (a fact can need one that is tried after it: again, while a pass adds one)
+  let mut more := true
+  while more do
+    more := false
+    let mut failed := #[]
+    pruned := #[]
+    for f in left do
+      let c := add (kept.push f)
+      match ← attempt (walk ns c (Array.replicate c.facts.size true) (final := true)) with
+      | .ok _ =>
+        kept := kept.push f
+        more := true
+      | .error why =>
+        failed := failed.push f
+        pruned := pruned.push (Json.mkObj [("fact", f.1), ("walk", toJson (kept.size + 1)), ("residual", (why.splitOn "\n").head!)])
+    left := failed
+    more := more && !left.isEmpty
+  let out ← finish ns (add kept)
+  return { out with pruned := pruned ++ out.pruned }
 
 end Keep
 
@@ -248,8 +282,7 @@ def keepFamily : Family := fun ns body again contracts => do
   let conds := given.filterMap fun (c, prop) => if prop then some c else none
   let rules := contracts.filterMap fun (f, rule) =>
     if f != rule && (d.value.find? (·.isConstOf f)).isSome then some rule else none
-  let some (c, late) ← lambdaTelescope (nameInsts 0 d.value) (Keep.cand ns body again node conds rules) | return none
-  some <$> finish ns c fun keep => { c with
-    postFacts := c.postFacts ++ late.filterMap fun (i, t) => if keep[i]! then some t else none }
+  let some (c, tries) ← lambdaTelescope (nameInsts 0 d.value) (Keep.cand ns body again node conds rules) | return none
+  some <$> Keep.choose ns c tries
 
 end Air2Lean.InvGen
