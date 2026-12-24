@@ -23,6 +23,9 @@
 # expected.txt (16 KiB pages, recorded on aarch64-macos) or expected-linux.txt (4 KiB pages,
 # recorded on x86_64-linux): the output depends on the page size only, not on the OS. So the
 # model and the native run of one target are compared with the same file.
+# M02: a move although there is room in place, the choice of `mremap` that no Linux run makes: the
+# model's line (`growMoves`) against expected-linux-moves.txt, which moves.sh compares with moves.zig
+# under qemu-x86_64's user mode (here with AIR2LEAN_NATIVE_ZIG and AIR2LEAN_X86_64_EMU).
 # M03: with AIR2LEAN_NATIVE_ZIG also the requests above 1 MiB (`page_large`): the model's lines
 # come from the compiled runner `alloc-translated-large` (AllocTranslated/Large.lean; Lean's
 # interpreter does not run them), which links the float library's archive that the stock Zig
@@ -95,12 +98,14 @@ prove() {  # prove LINES: build, audit and run the library of the current tree; 
     "${theorems[@]}"
   # M02: the model's growth lines against the files the native runs are compared with.
   python3 -B scripts/fixtures.py run "$1" AllocTranslated.Eval:AllocTranslated.Eval.growLinux \
+    AllocTranslated.Eval:AllocTranslated.Eval.growMoves \
     AllocTranslated.Eval:AllocTranslated.Eval.growMacos \
     AllocTranslated.Eval:AllocTranslated.Eval.fbaGrowLinux \
     AllocTranslated.Eval:AllocTranslated.Eval.fbaGrowMacos \
     AllocTranslated.Eval:AllocTranslated.Eval.arenaGrowLinux \
     AllocTranslated.Eval:AllocTranslated.Eval.arenaGrowMacos
   diff <(grep '^page_grow' "$here/expected-linux.txt") "$1/AllocTranslated.Eval.growLinux.txt"
+  diff "$here/expected-linux-moves.txt" "$1/AllocTranslated.Eval.growMoves.txt"
   diff <(grep '^page_grow' "$here/expected.txt") "$1/AllocTranslated.Eval.growMacos.txt"
   diff <(grep '^fba_grow' "$here/expected-linux.txt") "$1/AllocTranslated.Eval.fbaGrowLinux.txt"
   diff <(grep '^fba_grow' "$here/expected.txt") "$1/AllocTranslated.Eval.fbaGrowMacos.txt"
@@ -162,6 +167,7 @@ if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
     *) echo "alloc-translated: no native expectation for $page_size-byte pages" >&2; exit 1 ;;
   esac
   diff "$expected" "$work/native.txt"
+  if [ -n "${AIR2LEAN_X86_64_EMU:-}" ]; then bash "$here/moves.sh" "$AIR2LEAN_NATIVE_ZIG"; fi
   # M03: the model's `page_large` lines. The archive is the one tests/diff's executables link
   # (the harness of one example is built with it and not used).
   AIR2LEAN_ZIG="$AIR2LEAN_NATIVE_ZIG" AIR2LEAN_EXAMPLES=basic bash scripts/diff.sh --build-only "$work/diff-native"
