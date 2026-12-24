@@ -8,8 +8,6 @@
 0.17.1 reject_sentinel sentToArray a Zig 0.17 `@bitCast` of a sentinel-terminated array (type
 0.15.2 reject_items optPtrsToInt a Zig ≤0.16 representation `@bitCast` involving a pointer in an optional (type
 0.15.2 reject_items intToOptPtrs a Zig ≤0.16 representation `@bitCast` involving a pointer in an optional (type
-0.15.2 reject_items comptimeFieldToInt a comptime field (no runtime storage): 'comptime' is true, the translator models only false
-0.14.1 reject_items comptimeFieldToInt a comptime field (no runtime storage): 'comptime' is true, the translator models only false
 0.15.2 reject_items structOptPtrToInt a Zig ≤0.16 representation `@bitCast` involving a pointer in an optional (type
 0.14.1 reject_items optPtrsToInt a Zig ≤0.16 representation `@bitCast` involving a pointer in an optional (type
 0.14.1 reject_items intToOptPtrs a Zig ≤0.16 representation `@bitCast` involving a pointer in an optional (type

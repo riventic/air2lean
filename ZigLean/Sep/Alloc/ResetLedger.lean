@@ -633,7 +633,8 @@ structure ResetLedger (I : FAllocInv) (γ e : Nat) where
   own_eq : I.own = LedgerOwn γ e t M F B
   tok_eq : I.tok = fun p n k A S K q φ => ledgerTok γ e p n k A S K q φ ⋆ ⟪TF p n k A S K q φ⟫
   fee_eq : I.fee = epFee γ e
-  /-- Giving a grant back (`grant_return` of the arena). -/
+  /-- Giving a grant back without running code (the bump-ledger family's `bumpsLedger`, by
+  `bumps_free_other`). -/
   ret : ∀ (s : Slice) (k : Nat) (φ : Frac) (bs : Array Byte), s.len.toNat = bs.size → 0 < bs.size →
     EUpd (I.own ⋆ I.granted s.ptr k φ bs) (I.own ⋆ I.fee φ)
 
