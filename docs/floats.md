@@ -141,7 +141,7 @@ The translator accepts the x86_64-linux, aarch64-macos and aarch64-linux profile
 | `f80` `@sqrt`, before 0.16.0 | `Float.sqrt` (x87 `fsqrt`) | `__sqrtx` is `sqrtq` of the `f128` extension, which rounds through `f64`: `Zig.Float.sqrtF80ViaF64` |
 | `@mulAdd` on `f32`, `f64` | no FMA instruction: compiler_rt (group B), `Float.fmaRtChk`; `ieee` mode `Float.fmaChk` | the fused `fmadd` instruction: one rounding to the format, `Float.fmaFused` in both modes (`compiler-rt` mode `Float.fmaRtFused`, which keeps compiler_rt for `f80`/`f128`) |
 | `@mulAdd` on `f16`, up to Zig 0.16.0 | LLVM widens it to `f32`: `fmaf` on the extensions, rounded to `f16` (`Float.fmaChk`/`Float.fmaRtChk` on `f16`) | with `fullfp16` (the aarch64-macos baseline) the `f16` `fmadd`: `Float.fmaFused` on `f16`. Without it (the aarch64-linux baseline) an `f32` `fmadd` rounded to `f16` (`fcvt`, `fmadd s`, `fcvt`): the `f16` rule of `Float.fmaChk`/`Float.fmaRtChk` |
-| `@mulAdd` on `f16`, Zig 0.17.1 | LLVM widens it to `f64`: `fma` on the extensions, rounded to `f16` (`Float.conv .f16 <$> Float.fmaChk …`, `compiler-rt` mode `Float.fmaRt017Chk`). The self-hosted backend calls `__fmah` (the `f32` rule) | with `fullfp16` as before. Without it, in the optimized modes, an `f64` `fmadd` rounded to `f16` (`fcvt`, `fmadd d`, `fcvt`): `Float.conv .f16 (Float.fmaFused …)` on the `f64` extensions. In Debug the `f32` or the `f64` route, which differs between the functions of one program: `.unspecified` where they differ (`Float.fmaF16Either`) |
+| `@mulAdd` on `f16`, Zig 0.17.1 | LLVM widens it to `f64`: `fma` on the extensions, rounded to `f16` (`Float.conv .f16 <$> Float.fmaChk …`, `compiler-rt` mode `Float.fmaRt017Chk`). The self-hosted backend calls `__fmah` (the `f32` rule) | with `fullfp16` as before. Without it, in the optimized modes, an `f64` `fmadd` rounded to `f16` (`fcvt`, `fmadd d`, `fcvt`): `Float.conv .f16 (Float.fmaFused …)` on the `f64` extensions. In Debug the `f32` or the `f64` route, which differs between functions of one program |
 
 The `f16` rule is `Dialect.f16MulAdd` (`Air2Lean/Air/Dialect.lean`): the profile's `fullfp16` feature, its Zig version (`ZigVersion.f16MulAddThroughF64`), its backend, its build mode (`Dialect.f16MulAddPerFunction`) and its target's `Target.f16MulAdd017`. The build mode matters in one case: Zig 0.17.1 on aarch64 without `fullfp16`. In a Debug build LLVM selects instructions with GlobalISel, which widens the `f16` to `f32`, and gives every function that GlobalISel cannot select to SelectionDAG, which widens it to `f64`; the optimized modes use SelectionDAG alone. The profile does not tell which function gets which route, so the model has no value where they differ. A build mode that the profile does not name counts as Debug here. The Debug and ReleaseSafe assembly of the other cases takes one route in both modes: x86_64-linux and both aarch64 targets at every version, and s390x, mips64 and wasm32 at 0.17.1. At 0.17.1 s390x has an `f64` multiply-add instruction (`wfmadb`: fused), wasm32 multiplies and adds in `f64` (`Float.mul`, then `Float.add`; the product of two `f16` values is exact in `f64`), and mips64 still calls `__fmah`. An aarch64 profile without `fp_armv8` is rejected (`Target.requiredFeatures`): its float operations are soft-float calls. Native evidence: the `fma` and `cpu` rows of [aarch64-abi.md](aarch64-abi.md#muladd-and-other-cpus) for both aarch64 targets and all four versions, with and without `fullfp16`; the Debug and ReleaseSafe rows of `tests/roadmap/mul-add-lowering/f16_debug.zig` on aarch64-linux; `tests/diff/floatops` on x86_64-linux and both aarch64 hosts. The s390x, wasm32 and mips64 rules are read from the compilers' assembly and are not run natively here.
 
@@ -158,6 +158,51 @@ The targets without float rules of their own (s390x, mips64, wasm32: `FloatRules
 Everything else is the same on the three targets: `f128` is compiler_rt on all of them (`long double` is 64-bit on aarch64-macos; on aarch64-linux it is `f128`, so LLVM lowers `f128` `@sqrt`, `@mulAdd`, `@floor`, … to the `long double` libcalls `sqrtl`, `fmal`, `floorl`, which compiler_rt defines as its `f128` routines; a program linked with libc gets glibc's instead. The checker rejects these `f128` ops (`@sqrt`, `@mulAdd`, `@floor`/`@ceil`/`@trunc`/`@round`, `@min`/`@max`, and the division family other than `/`) on every target whose `c_longdouble` is `f128` (aarch64-linux, s390x, wasm32; `CheckCtx.checkLongDoubleCall`) unless `--assume-no-libc` states that the program links no libc. The generated header records that opt-in (`"admission": "no-libc"`); Linux uses `examples/floatops/translate.args` with this admission. Darwin links libc and uses `translate-darwin.args` in its place, retaining compiler-rt semantics without the admission. An export recording `link_libc = true` contradicts the opt-in and is rejected. An absent or false field still requires explicit admission for these operations), `f16` `+ - * / @sqrt` round correctly on both (x86_64 through `f32`), and groups D and I apply to all of them. The diff test's harness tests a float for NaN with `v != v`; on aarch64 an `f80` `!=` is `__nexf2`, which reads an unnormal or pseudo-denormal as a number, so `tests/diff/Diff.lean` renders those by their bits there (`renderedNaN`).
 
 A proof about a translation states the target when the rule differs. `Proofs/Floatops/Ops.lean` states the floatops theorems once, for every target and profile: `Code t L rt fr …` says that the selector functions `op16` … `op128` compute `opSpec t L fr` (`@mulAdd`: `FloatTarget.fmaRt`), `opSpec80A64` or `opSpec128 … rt fr` for every selector, and `Code.opN_spec` derives the `opN_spec` statements from it, with one `f80` theorem per `f80` lowering (`op80_spec` with premise `t = .x86_64`, `op80_spec_aarch64` with `t ≠ .x86_64`, both aarch64 targets). Each translation proves `Code` for its own target and profiles: `Proofs/Floatops/Proofs.lean` for the public one (`floatopsTarget := .x86_64`), and one namespace per golden case in `Proofs/Floatops/ProofsCases.lean` (`Floatops.CaseContracts.V<version>.H_<hex of the host>`, darwin `.aarch64`, linux `.x86_64`, linux-aarch64 `.aarch64Generic`), whose instance blocks `scripts/gen-integrity.py write-instances` copies from the public module. Every float-semantics label lists the targets it holds for (`docs/float-semantics.md`).
+
+## Routes
+
+A build has more than one way to compute some operations: compiler_rt's helper, the exact result
+(LLVM folds an operation on known operands), or another helper (LLVM rewrites the operation). One
+program can take two of them for one operation on the same operands, and the profile does not say
+which. The model then has a value only where every route gives the same one, and `.unspecified`
+elsewhere (`Zig.Float.agree`; two NaNs count as the same). This closes counterexamples 2 and 3 of the
+[folding audit](architecture-audit/2026-12-08-libm-fold.md).
+
+The routes matter only where the model's helper is not the IEEE operation:
+
+| Operation | Routes beside the helper | Model function | Mode |
+|---|---|---|---|
+| `f128` `*` | exact; exchanged operands | `Float.mulRoutes` | `compiler-rt` |
+| `f128` `/` and `@div…`; `f80` too where it is soft float | exact; `*` by an exact reciprocal | `Float.divRoutes`, `Float.divExactRoutes` | `compiler-rt` |
+| `f80` `@rem`, `@mod` | exact, for each remainder | `Float.remRoutes`, `Float.modRoutes` | `compiler-rt` |
+| `f80` `@floor`, `@ceil` before 0.16.0 | exact | `Float.agree` | `compiler-rt` |
+| `f80` and `f128` to `f16` | exact; for an `f128` that is a widened `f80`, the conversion of that `f80` | `Float.convRoutes` | `compiler-rt` |
+| `f128` `@sqrt` before 0.16.0, `f80` too where it is soft float | exact | `Float.agree` | both |
+| `@mulAdd` on `f32`, `f64`, `f128` | exact; exchanged factors | `Float.fmaRoutes` | `compiler-rt` |
+| `@mulAdd` on `f80` (through `f128`) and on `f16` (through `f32` or `f64`) | exact; exchanged factors; each lowering of the build | `Float.fmaRoutes` | both |
+
+So in a build with several routes `ieee` mode too has no value for an `f80` `@mulAdd`, or for an `f16`
+one up to 0.16.0, where rounding twice differs from rounding once. Native example on x86_64-linux, every version:
+`@mulAdd(f80, x, x, 0x1p-200)` with `x = 1 + 0x1p-32` is `0x3fff8000000100000000` at run time and
+`0x3fff8000000100000001` folded. Debug builds have routes too: before 0.17.1
+`@mulAdd(f64, 0x1p-4, 1.0, 0x1p1023)` is `0x1p1023` in Debug (LLVM adds) and NaN from the helper.
+
+**One route.** Zig emits the helper call itself for a format that it takes the target not to support, and
+LLVM neither folds nor rewrites such a call. `HelperRow.all` (`Air2Lean/Air/FloatRoutes.lean`) lists
+these: a target, a set of versions, a backend, formats and operations. There the model is the helper
+alone (`Dialect.helperOnly`). The table fails closed: an operation, format, target, version or
+backend without a row may differ, also in a legacy profile. A row needs the helper call in the
+generated code of all four build modes and of every operand pattern: run-time and known
+operands, literals on either side, powers of two, a chain of conversions. That record is
+`tests/roadmap/float-routes/record.txt`; `Routes.lean` checks it against the table in both
+directions. `HelperRow.source` says what else a row rests on: `.native`, the native differential test of
+`examples/floatops`, or `.assembly`, the generated code alone (aarch64-linux, s390x, mips64, wasm32 and
+the self-hosted x86_64 backend).
+
+**Lemmas** (`ZigLean/Float/RoutesLemmas.lean`): `Float.agree_ok` (a value of the model is the value
+of every route, up to the bits of a NaN), `Float.agree_eq` (the converse, for a proof that the routes
+agree on its operands) and `Float.fmaRt_negZero` (why `@mulAdd(x, y, -0.0)`, which LLVM makes a
+multiplication, needs no route).
 
 ## Per-version differences
 
@@ -235,7 +280,8 @@ being compiled. It does not certify the runtime of a program that later links th
 object, including the version of libSystem loaded on macOS.
 See the [libm audit](architecture-audit/2026-12-17-libm-one-function-all-targets.md).
 
-Open soundness finding ([2026-12-08-libm-fold.md](architecture-audit/2026-12-08-libm-fold.md)): the constant folding above also gives the IEEE result where `--float-semantics compiler-rt` models a compiler_rt helper (`@mulAdd` on x86_64 baseline before 0.17.1), and the once-rounded result where both modes model an `f16` `@mulAdd` through `f32` (up to 0.16.0).
+The operations that compiler_rt computes by a helper are not calls of this kind: their results are
+known, so the model compares them (§Routes).
 
 The differential test runs the real functions: `tests/diff/libm/` builds a static library that calls the compiler_rt functions (`sin`, `sinf`, `__sinh`, `__sinx`, `sinq`, …) by their Zig names, and the Lean side calls it through `@[extern]`. A plain `@sin` in that library would be a call to the symbol `sin`, which the linker of the Lean executable can bind to the system libm. On x86_64-linux the harness links no libc, so its `@sin` is compiler_rt's too. compiler_rt computes f80 and f128 transcendental functions in f64.
 
@@ -274,6 +320,11 @@ libc, the linker decides for `f32` and `f64`:
 The rows with libc were measured on Debug builds, the only LLVM builds that premise MTH-08 admits. An optimized
 aarch64-macos build links libSystem's `sinf` and `exp2f` at 0.16.0 and 0.17.1 too (`nm -m`), and `@sin` next
 to `@cos` can call a third routine ([research/F02.md](research/F02.md#more-than-two-implementations)).
+Its `@log` on `f64` is libSystem's `log` in all four versions (`nm -m`: `_log` from libSystem). The model
+claims no routine: the key of `Float.libm` separates the profiles. The differential test does need
+results, and it takes them from the version's compiler_rt on every host. At 0.14.1 compiler_rt's `log` is wrong on a subnormal
+`f64` (`log(0x1p-1074)` is `0xc0875427f6acad6f`, exact `0xc0874385446d71c3`), so the `floatops` run of
+0.14.1 on macOS has four mismatches (inputs 6903, 6905, 6989 and 6991 of `op64`), and none on x86_64-linux.
 
 `tests/roadmap/libm-contract/native.json` records it: a program that runs compiler_rt's routines
 gives bit for bit the results of the program without libc. An object file or library that another

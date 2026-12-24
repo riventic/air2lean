@@ -769,10 +769,11 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 ### MTH-03 — Version-specific compiler-rt float semantics
 
 - Kind: environment.
-- Statement: Selected operations (f128 multiply/divide, `@mulAdd`, f80→f16, version-specific
-  rounding) follow ported compiler-rt functions instead of correctly rounded IEEE results.
-- Derived from: `ZigLean.Float.CompilerRt`; tokens `Rt016`, `mulRt`, `RtChk`, `…Xf3`, `fmaRtFused`; header `float_semantics: compiler-rt`.
-- Sources: [floats.md](floats.md#--float-semantics-ieee--compiler-rt).
+- Statement: The selected operations follow the ported compiler_rt functions. Where LLVM can compute
+  the operation another way (exactly by folding, or by another helper), the model has a value only
+  where every route gives the same one, and `.unspecified` elsewhere (`Zig.Float.agree`).
+- Derived from: `ZigLean.Float.CompilerRt`, `ZigLean.Float.Routes`; tokens `Rt016`, `mulRt`, `RtChk`, `…Xf3`, `fmaRtFused`, `mulRoutes`, `divRoutes`, `divExactRoutes`, `remRoutes`, `modRoutes`, `modAddOnceRoutes`, `convRoutes`; header `float_semantics: compiler-rt`.
+- Sources: [floats.md](floats.md#--float-semantics-ieee--compiler-rt), [routes](floats.md#routes).
 
 <a id="mth-04"></a>
 ### MTH-04 — aarch64 float lowering

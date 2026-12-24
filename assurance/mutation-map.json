@@ -296,9 +296,10 @@
         {"name": "sqrt-dropped", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
         {"name": "to-i64-unchecked", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
         {"name": "fma-native-rule", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "profile-selection"},
+        {"name": "fma-one-route", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "profile-selection"},
         {"name": "sin-cos", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"}
       ],
-      "note": "The native/wasm32 relation checker (scripts/wasm-correspondence.py): a target-specific kernel meets each side's own profile model, a tolerated float pair needs both or no NaN and the declared ulp bound, and a record of other kernel sources is stale. The one-statement contract (tests/roadmap/wasm-correspondence/mutations.py): a wrong wasm32 translation of an integer kernel (a constant, the two panics of @divTrunc swapped, a wrapping checked add, an unchecked @intCast), of the event queue (the order reversed, the array kept) or of a float kernel (an operation dropped, the range check dropped, the native @mulAdd rule, cos for sin) fails the statement every target shares, built by check.sh."
+      "note": "The native/wasm32 relation checker (scripts/wasm-correspondence.py): a target-specific kernel meets each side's own profile model, a tolerated float pair needs both or no NaN and the declared ulp bound, and a record of other kernel sources is stale. The one-statement contract (tests/roadmap/wasm-correspondence/mutations.py): a wrong wasm32 translation of an integer kernel (a constant, the two panics of @divTrunc swapped, a wrapping checked add, an unchecked @intCast), of the event queue (the order reversed, the array kept) or of a float kernel (an operation dropped, the range check dropped, the native @mulAdd rule, fmaf's word for all operands, cos for sin) fails the statement every target shares, built by check.sh."
     },
     "T06": {
       "categories": [
@@ -3305,7 +3306,22 @@
           "name": "libm-folds-one-mode",
           "path": "tests/roadmap/libm-contract/mutations.py",
           "category": "profile-selection"
-        }
+        },
+        {"name": "routes-default-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-unrecorded-build-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-any-version", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-any-backend", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-any-target", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-any-format", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-any-operation", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-row-without-evidence", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-operation-left-out", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-mul-left-out", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-first-value", "path": "tests/roadmap/float-routes/mutations.py", "category": "other"},
+        {"name": "routes-muladd-exact-dropped", "path": "tests/roadmap/float-routes/mutations.py", "category": "other"},
+        {"name": "routes-mul-exact-dropped", "path": "tests/roadmap/float-routes/mutations.py", "category": "other"},
+        {"name": "routes-rem-exact-dropped", "path": "tests/roadmap/float-routes/mutations.py", "category": "other"},
+        {"name": "routes-conv-merge-dropped", "path": "tests/roadmap/float-routes/mutations.py", "category": "other"}
       ]
     },
     "F03": {
@@ -5531,7 +5547,9 @@
         {"name": "float-div-as-mul", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-muladd-unfused", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-muladd-f16-via-f32", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
-        {"name": "float-muladd-f16-either-as-f32", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-muladd-first-route", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-one-route", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-every-op-several-routes", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "float-neg-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-abs-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-sqrt-legacy-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},

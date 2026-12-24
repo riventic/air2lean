@@ -10,7 +10,7 @@ calls whose result differs from the model's own IEEE-correct operations (`docs/f
 only through `--float-semantics compiler-rt` (`Air2Lean/Main.lean`); the default (`ieee`) mode
 never calls into it.
 
-The implementation helpers are `private`; the public entry points select a target helper,
+The implementation helpers are `private`, except those that `Faithful.lean` and `RoutesLemmas.lean` reason about; the public entry points select a target helper,
 apply its shared guards and expose the version-specific variants.
 -/
 
@@ -43,7 +43,7 @@ private def wideMultiply128 (a b : Nat) : Nat × Nat :=
     (s3 >>> 32) + s4 + (s5 <<< 32) + (s6 <<< 64)) % 2 ^ 128
   (hi, lo)
 
-private def mulF128 (a b : Float .f128) : Float .f128 :=
+def mulF128 (a b : Float .f128) : Float .f128 :=
   match a.classify, b.classify with
   | .finite sa ma _, .finite sb mb _ =>
     if ma = 0 || mb = 0 then Float.zero (sa != sb) else Id.run do
@@ -208,7 +208,7 @@ tricks: each of these has a round-to-nearest-even (or exact, for `frexp`/`ilogb`
 second, divergent implementation of the same rounding rule. -/
 
 /-- Is `x` a `+0` or `-0`. -/
-private def Float.isZero {fmt : FloatFmt} (x : Float fmt) : Bool :=
+def Float.isZero {fmt : FloatFmt} (x : Float fmt) : Bool :=
   match x.classify with
   | .finite _ 0 _ => true
   | _ => false
@@ -361,7 +361,7 @@ it by `-spread` overflowed to infinity and the result was NaN, e.g. `fmaq(min su
 1.5)`); a zero `r.hi` returns `xy.hi + zs` when `xy.lo` is zero and `scalbn(xy.lo, spread)`
 otherwise (before: the sum of all three); and `add_and_denorm`'s adjustment condition is negated
 (`addAndDenorm`). -/
-private def fmaCore {fmt : FloatFmt} (fixed017 : Bool) (split : Float fmt) (x y z : Float fmt) :
+def fmaCore {fmt : FloatFmt} (fixed017 : Bool) (split : Float fmt) (x y z : Float fmt) :
     Float fmt :=
   if !x.isFinite || !y.isFinite then
     Float.add (Float.mulRt x y) z
@@ -421,7 +421,7 @@ def fmaf (fixed017 : Bool) (x y z : Float .f32) : Float .f32 :=
 `fmaf`). x86-64 baseline has no FMA instruction, so every format calls compiler_rt: `f32`
 `fmaf`, `f16` `__fmah` (`fmaf` on the `f32` extensions, then rounded to `f16`), `f64` `fma`,
 `f128` `fmaq`, `f80` `__fmax` (`fmaq` on the `f128` extensions, then rounded to `f80`). -/
-private def fmaRtOf (fixed017 : Bool) {fmt : FloatFmt} (a b c : Float fmt) : Float fmt :=
+def fmaRtOf (fixed017 : Bool) {fmt : FloatFmt} (a b c : Float fmt) : Float fmt :=
   if h : fmt = .f32 then
     h ▸ fmaf fixed017 (h ▸ a) (h ▸ b) (h ▸ c)
   else if h : fmt = .f16 then

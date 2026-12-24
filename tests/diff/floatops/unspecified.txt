@@ -7,6 +7,28 @@ op128 29abba537395e9b252fc1dd7493836f46e0007e6e11163a7ab4ced375d3c6c4f 3 @min/@m
 op128 a1aebac87b91b8bbf076b91336656769fe3414c76785eeac8a2777beb99bb753 3 @min/@max of opposite-sign zeros: the sign of the result is open
 op128 c58da894000bcd60b52d52f798aa72a30205a410043e04224da3b84f057c835c 3 @min/@max of opposite-sign zeros: the sign of the result is open
 op128 d728f3c3ada70947c71f792754ec9e545c27083c41ec2cdefcb0725ef5ae4b82 3 @min/@max of opposite-sign zeros: the sign of the result is open
+op128 097eeae67295e2a4bd56ecb8b9e50dc781755996b00b42b5a41ac71c5a57dcdb 0-1 *: two native routes give different results (docs/floats.md §Routes)
+op128 0efa14b4985956cec40c5b5ddcff21b5e8ef572ce1bcde013febb39e3e01b42e 0-1 *: two native routes give different results (docs/floats.md §Routes)
+op128 ad52494b535649e26311c25074554362cc9f0303599f91e004cadf308278d893 0-1 *: two native routes give different results (docs/floats.md §Routes)
+op128 cde1f4bcda8185fc51f04d6ab01fcb18c61058cfc1881375d7c944d7dc91bcd7 0-1 *: two native routes give different results (docs/floats.md §Routes)
+op128 355d52e23bf880ebbed043d90ff7234135c456928e849391523f81d1a5cd1f19 0-1 /: two native routes give different results (docs/floats.md §Routes)
+op128 1c2d360d576f354419134e34226b51e26b24315a465d5da6d68a1fc6aa8d6992 0-1 /: two native routes give different results (docs/floats.md §Routes)
+op128 2810020845c3335e4eefe12b4533b93edbc51be3493504262099d19d680349eb 0-1 /: two native routes give different results (docs/floats.md §Routes)
+op128 765ddf62a3228cade84dda84d3919ff48eda2b7e78fbda508a0965611940888a 0-1 /: two native routes give different results (docs/floats.md §Routes)
+op128 d0cab2274bb11d16816e1aeb38406008f44778be7a7540dd0ae364122d467a39 0-1 /: two native routes give different results (docs/floats.md §Routes)
+op128 3cee20415247450628d1b09ffa1251617659b2290d72a2169194b42a5f3735e5 0-1 /: two native routes give different results (docs/floats.md §Routes)
+op128 395b4de9d83b8fbaa32b94bfa913afe88daf5f4e6401c42326646623c1df853b 0-1 /: two native routes give different results (docs/floats.md §Routes)
+op128 5afe6c423a104c6394b9d4974d6bf28c43b1b125ed94260d5f4318f0853f43e6 0-1 /: two native routes give different results (docs/floats.md §Routes)
+op128 620c61b11f1f2720f85ba52fd41e21bd31863f93a4988e1da534bb9951fbd7ae 0-1 /: two native routes give different results (docs/floats.md §Routes)
+op128 b54c1ced987a1ef66adb2c37279ea399e119adaf4a9a19a0588de092e4019a06 0-1 /: two native routes give different results (docs/floats.md §Routes)
+op128 7c225c0c35f7999553dc86ad4e93c13a66667fc60ee99fa7d194b85af58c8b21 0-1 /: two native routes give different results (docs/floats.md §Routes)
+op128 f423ba3decc87fa19dca76579113dd29e5c92977bf0693ad49246ca668db5ecd 0-1 @divFloor: two native routes give different results (docs/floats.md §Routes)
+op128 1e96a26e26368f67b98bbdaa4dc779074c1530173e7d5052b6403e21ccd82092 0-1 @divFloor: two native routes give different results (docs/floats.md §Routes)
+op128 e04b48c989b6e07c051d4cfc6c72c3dccd0883377a964a6686ce1c192a44ac0c 0-1 @divFloor: two native routes give different results (docs/floats.md §Routes)
+op128 3db28c81faa100a00c721a4d1efed9607d8f45f96c168383fd216879577df731 0-1 @divFloor: two native routes give different results (docs/floats.md §Routes)
+op128 7ea4357de603ff453b93d476c5b13baeba81fee9c1b457605fe2cbe3d316dc26 0-1 @divFloor: two native routes give different results (docs/floats.md §Routes)
+op128 53e46e384c72727c26e3462376d0e20af81ffe4a262617fbdbc7ba1bbbc41735 0-1 @divFloor: two native routes give different results (docs/floats.md §Routes)
+op128 e59b68b7f2d7f151f5a81c24798a7776fd5e23aec4e0759197d856bb95e4acee 0-1 @divFloor: two native routes give different results (docs/floats.md §Routes)
 op16 094e322ad9b1037feb24ffc5a9640865a27c736a9a12ea94a58a43a532fcb59d 1 @min/@max of a signaling NaN and a number: the NaN or the number (group I)
 op16 4bf74f93cc9b1cbb792656fa83d103209d9ec0a4bc6eb76d30e41a000522fb5d 1 @min/@max of a signaling NaN and a number: the NaN or the number (group I)
 op16 795f808ba2c29984ee1cc09af5b094178e4ca55df2c474ceb41b64f20f571164 1 @min/@max of a signaling NaN and a number: the NaN or the number (group I)
@@ -16,6 +38,10 @@ op16 4e3559aeb4686d62d10786eaf9d921b734f54c187833aecedb003ba9b828f1a7 3 @min/@ma
 op16 5f5ab91afdd02f37f668d6a56c1b9d705af8e83e23342282d605628aaf2fe206 3 @min/@max of opposite-sign zeros: the sign of the result is open
 op16 7aafdf62299da3fd582db49b6aa52e2732050f1b455940e48fe60261ceae082b 3 @min/@max of opposite-sign zeros: the sign of the result is open
 op16 f9f1aafe22e724a50992776ade84a9547bf5c7ef68954f564de86e2bdbe0f3f0 3 @min/@max of opposite-sign zeros: the sign of the result is open
+op16 e1a46393ccb31bc816648e6caa2569b42f560bbd359fdfa14822328bc649daae 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op16 dc57a89ff49dfe9c4021e620fb0d649eb3daa0241592b74fdaee7c7a6f0624f6 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op16 53cebcad984eead5f31078af2b77504e4f302d274051a2c78371e1b8002fc4a0 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op16 ea8d97f3d6c86eb38fee71a5129f01367cd3e46a67f4f554fec80f80cd299480 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
 op32 310cfea49a275d70563d5dff5ab9ac3c83dc007565b74ef4b513dddcf28c9d50 1 @min/@max of a signaling NaN and a number: the NaN or the number (group I)
 op32 86f4251b4ecb577111592b89055683de5598802162465e66b9e0c9797672a0d6 3 @min/@max of opposite-sign zeros: the sign of the result is open
 op32 98989ca03a20a3a37b01e43a984c0bd4925f90238434e576293f631d5b09dd3d 3 @min/@max of opposite-sign zeros: the sign of the result is open
@@ -24,6 +50,7 @@ op32 b2fda7282c93009dbc84468521e7e6467f27aeb196644316466e69599474d2ac 1 @min/@ma
 op32 b74b1e26729a7e04757fd536250436bf58eba60cf5df6159c6c66124b2fc0f2b 3 @min/@max of opposite-sign zeros: the sign of the result is open
 op32 b7975d45e594f87c0fae21c5071a5f35d9801da1e98590cf80ed81e7209b0674 1 @min/@max of a signaling NaN and a number: the NaN or the number (group I)
 op32 bb99903ba1fb17f976d98d1b0fa69b5b4bb6217c9428a8eecd92f959fba81986 1 @min/@max of a signaling NaN and a number: the NaN or the number (group I)
+op32 e86ab7b0d4130323a2ccf57e687327a7a372511376b315c81c8c1b52294857d6 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
 op64 22cdb74c028197adc71292dcfb5e4f3569c1a64cc4920f88db78ae77e754bdcc 3 @min/@max of opposite-sign zeros: the sign of the result is open
 op64 3b01612143d892a559b84fae3dc8d9e40d134752d492949c992a65c5c733942e 1 @min/@max of a signaling NaN and a number: the NaN or the number (group I)
 op64 5a5673fa29c160a068fc55319ef0eee4a5b676bb605d259b6468f14b4db3c3bd 1 @min/@max of a signaling NaN and a number: the NaN or the number (group I)
@@ -32,6 +59,29 @@ op64 84b9205eac9c2e4ce787c86321251699a0688122daa38edf8e7d0c6409e7c5b8 3 @min/@ma
 op64 8529d0f52243d9d75b7117e0ce5b46b9026432da926215b75cf358881da7240d 3 @min/@max of opposite-sign zeros: the sign of the result is open
 op64 8a7e829af3b69064ae243352f8a8dc4cfb26fec41684495af4488bb5903920a1 3 @min/@max of opposite-sign zeros: the sign of the result is open
 op64 a633dc69061e8bad7fabd0e28847c839b643202664f21a307b633fdbfb7b1f61 1 @min/@max of a signaling NaN and a number: the NaN or the number (group I)
+op64 d005d14ec902772ce8f0fd4a7e9547c7741dc2c26e2d37dd50edcd8b64ae7e06 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 9799ac2f44d0d0a997129d32b9ae5d879449a21afc7ae24197aff5e6395884d3 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 861760693e7a9e66772e2d3f3f8a7be45d1cd63e8d7dea3e02ca259fe9cf471f 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 c115d5932330d84014a8101c1cafb185f43b339c4b8bae30ce224f3f8fa1bbc6 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 0fb7cc0bca6148f48e4eae5d13bd1d133c9413777c16c22ba225313ac1ccd207 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 1ba402fa426be1b5fb9230eae7655309bcb918886b64e1faac0dd7dcfde3263e 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 05a2bd3174ef9cd8af04d883ab55c5fc5c41ce5fd2f0ae6cd49a74bf444bc09a 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 dee0ec8fc9295a5edcd04169dee3ccbe118e8b8eb96546b3db9b3bbe72a34bd9 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 85fe02a9c0029a1b6d3eafc7e185ec6745ebd74709a7275c3e55ac73cf090d9a 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 594483cd853b031e501f1936888e75d85f8ec3244ad881ae238ebabb27401cc3 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 f8c16d3dd8b2b0e980a3cc354047cad2762e7f64761e955713524a511c408ede 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 586e56fdbdf05ba116ae5eb9e38684a3765da8f9f701490aa8672180f3b276c6 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 aff26e1964acaf428c91b139dac5f35ae996e7853b5d967b85f1e0a4dba31d21 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 a05b73436350f3ae8a2abca453ba7ade99bdf8af7ee39f0ef5e321cfea767e64 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 8f4d11a223a855100c887f4c8cf04a777e25e21b64709172562fd7e01de34574 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 d8a112ed4782462957da21ae5af0508a59a163e8ecbe83cfde68f42c1fd6c5da 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 6395fc114be8c379c6750cecc361e72dad93381ecafffe204becd9d22fe53156 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 81184d87f8de64cc9e5f7b4f6add4828d6d2c38577a959bad179f9d059d7ed39 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 665662f3a99dc7b8da973e231076c0a209476193553e790af93d120ba52c3974 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 1193e7b9f1ef317a8e4245fbbb0e26821b20face92145d83cf8050d38273bd8c 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 ec702b2d8f4ba323ff159ac9364cf288c03973dab11215c8721314e86886ccca 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 28b6309ca381e12dc61cf1320632748d7980f0f90464446f2a2100f2c47ce418 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op64 0a46abb32eac45e0575175f6019d90ed67b1a8f0dbfdbaeb5aabece85eeb9ee6 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
 op80 007a3de9fab7cd651a627fd591d63927aca414d336be4e74d8bdb4c5cde6cc18 1 f80 invalid or pseudo encoding operand (docs/floats.md group C)
 op80 00ae4c354d4752a8e3faae8a05e26a92dd46317776a75ef9292ca5e5d858c384 1 f80 invalid or pseudo encoding operand (docs/floats.md group C)
 op80 0221f169524e079224fb87d99b50fdefc8d183e3477099fc81b44c085d98b3eb 1 f80 invalid or pseudo encoding operand (docs/floats.md group C)
@@ -415,6 +465,23 @@ op80 031a122d94178eb5f2a3b37b505dddac1e39f2883de89ae36ce04b7874bad1a0 1 @min/@ma
 op80 094fb6042ed48a7194f6a3b256abd9ff456d404827f58847d7cee60e68988a8b 1 @min/@max of opposite-sign zeros: the sign of the result is open
 op80 c3d9bd3485c77916047cc121bbfa05133ed36beeffe38bfe2d434a21ea3f99c8 1 @min/@max of opposite-sign zeros: the sign of the result is open
 op80 fd4c3853e3f6ba0e64c66e6f91704a9f342411637409436b91cc7d61634c1544 1 @min/@max of opposite-sign zeros: the sign of the result is open
+op80 0cac7d8b427a3a603856ef99acb80ff2fd0bcfa167283ea743ab5fa342184ac7 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 2114c478eaa82274aad3c3b63be0323f8b8421f2e4022dd2dcf0acf694a0ce63 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 700d51d5177694943f08acdee9c4e984235a0923178e814563622c210f68c6ae 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 9035f9f549e25142d2261f3d9da331643018f2a4cc3ff0ac5fd395dd0bd8d423 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 d7b48361a75da87c1fb9a1614ec4f069e61a9081cfa37d22999434c982b540ef 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 1b5bdd287acf195b0b2f5bd04a42e590f38db5649cb0c7f120c44520a0242676 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 e0026afa961f66454e9bf249b13da65ff1cbccff779974af1ec998d25958dbb2 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 919064eac7b59954d48bd7149090b778f5a09f2901c356d535fa6f5be37a35c1 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 fb227c379072c7c843db387111b35ba02c85989ad26a0213e7d9a6a3c596eab5 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 3b028e326e20f0f114281819d9bd451c1850bdb4a9c15275500d50d4d7081b4f 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 53e77b1c57f1353957629ee56c5d224ad116efa59a3ad258ce1e87d76c7506f2 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 bebd0523536d0210f0a3f9d8bd3359cf0184afd3f06f8765df12ffc74506e0ab 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 7433e5bb1f468210e52fd947fe95eb6035dec777cfc0792a70919af39900abf0 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 f4edb904ebff98d8d6807d8108d27f910d4d38295e151a5454d1a2691d5050d5 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 a74aa38268484562c01bc7bc1f3a462279af8dc40d7ab502c6fa2f30e399ed02 0-1 @mulAdd: two native routes give different results (docs/floats.md §Routes)
+op80 7de2da5c47de6c7bb420c7db8103e675fbddcdff14d4a69143024e662ef31e79 0-1 @ceil: two native routes give different results (docs/floats.md §Routes)
+op80 19e50154832481184aade062d8e11bc2df75f1c36708fe3ccb31154a25ced1fc 0-1 @ceil: two native routes give different results (docs/floats.md §Routes)
 # Inexact @divExact quotients that are not NaN: illegal behaviour that ReleaseSafe does not check
 # (docs/illegal-behavior.md row 11); a NaN quotient stays the safety panic.
 divExact64 000455ada26420ca3dd8d21f72f873b03cef839059fa55cca00bea6c7e26078b 1 inexact float @divExact: illegal behaviour that ReleaseSafe does not check
