@@ -104,6 +104,8 @@ LEAN
     instances Futex; echo 'end Futex'; instances DeadlineInit; instances Event
     echo 'end EventReuse.GroupSpec'
   } > "$root/EventReuse/GroupBase.lean"
+  # GroupBase is made here, so the build of the fixture's own files above does not see its imports.
+  python3 -B scripts/lean-deps.py --build "$root/EventReuse/GroupBase.lean"
   build Group; build GroupBase
   proofs GroupSpec GroupRuns
   # GroupBase is made here, so these two are no modules of the fixture's library: their audit

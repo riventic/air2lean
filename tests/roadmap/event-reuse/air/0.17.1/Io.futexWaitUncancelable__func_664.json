@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.16.0",
+ "zig_version": "0.17.1",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,11 +11,11 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "target_triple": "x86_64-linux.5.10...7.2-musl",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "musl",
-  "zig_version": "0.16.0",
+  "zig_version": "0.17.1",
   "backend": "stage2_llvm",
   "cpu": "x86_64",
   "features": [
@@ -43,12 +43,12 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "Io.futexWaitUncancelable__anon_17469",
+ "name": "Io.futexWaitUncancelable__func_664",
  "module": "std",
  "src": {
   "file": "Io.zig",
   "module": "std",
-  "decl_line": 1568
+  "decl_line": 1697
  },
  "instance_key": "66142888cd0bcb681b884f462ac930ecedd7cc4309b7adbe358827892e3ace2f",
  "params": [
@@ -97,7 +97,7 @@
   },
   {
    "id": 5,
-   "tag": "bitcast",
+   "tag": "ptr_cast",
    "ty": 5,
    "args": [
     {
@@ -114,7 +114,7 @@
   },
   {
    "id": 8,
-   "tag": "bitcast",
+   "tag": "bit_cast",
    "ty": 6,
    "args": [
     {
@@ -124,7 +124,14 @@
   },
   {
    "id": 9,
-   "tag": "bitcast",
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 3,
+   "column": 21
+  },
+  {
+   "id": 10,
+   "tag": "bit_cast_safe",
    "ty": 6,
    "args": [
     {
@@ -133,25 +140,25 @@
    ]
   },
   {
-   "id": 11,
+   "id": 12,
    "tag": "dbg_var_val",
    "ty": 3,
    "args": [
     {
-     "inst": 9
+     "inst": 10
     }
    ],
    "name": "expected_int"
   },
   {
-   "id": 12,
+   "id": 13,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 6,
    "column": 7
   },
   {
-   "id": 13,
+   "id": 14,
    "tag": "struct_field_ptr_index_1",
    "ty": 7,
    "args": [
@@ -161,52 +168,52 @@
    ]
   },
   {
-   "id": 14,
+   "id": 15,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 6,
    "column": 36
   },
   {
-   "id": 15,
+   "id": 16,
    "tag": "load",
    "ty": 8,
    "args": [
     {
-     "inst": 13
+     "inst": 14
     }
    ]
   },
   {
-   "id": 16,
+   "id": 17,
    "tag": "struct_field_ptr",
    "ty": 9,
    "args": [
     {
-     "inst": 15
+     "inst": 16
     }
    ],
    "index": 13
   },
   {
-   "id": 17,
+   "id": 18,
    "tag": "load",
    "ty": 10,
    "args": [
     {
-     "inst": 16
+     "inst": 17
     }
    ]
   },
   {
-   "id": 18,
+   "id": 19,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 6,
    "column": 39
   },
   {
-   "id": 19,
+   "id": 20,
    "tag": "struct_field_ptr_index_0",
    "ty": 11,
    "args": [
@@ -216,25 +223,25 @@
    ]
   },
   {
-   "id": 20,
+   "id": 21,
    "tag": "load",
    "ty": 12,
    "args": [
     {
-     "inst": 19
+     "inst": 20
     }
    ]
   },
   {
-   "id": 21,
+   "id": 22,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 6,
    "column": 50
   },
   {
-   "id": 22,
-   "tag": "bitcast",
+   "id": 23,
+   "tag": "ptr_cast",
    "ty": 13,
    "args": [
     {
@@ -243,33 +250,33 @@
    ]
   },
   {
-   "id": 23,
+   "id": 24,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 6,
    "column": 36
   },
   {
-   "id": 24,
+   "id": 25,
    "tag": "call",
    "ty": 3,
    "callee": {
-    "inst": 17
+    "inst": 18
    },
    "args": [
     {
-     "inst": 20
+     "inst": 21
     },
     {
-     "inst": 22
+     "inst": 23
     },
     {
-     "inst": 9
+     "inst": 10
     }
    ]
   },
   {
-   "id": 25,
+   "id": 26,
    "tag": "ret_safe",
    "ty": 14,
    "args": [
@@ -887,32 +894,32 @@
      "offset": 648
     },
     {
-     "name": "processReplacePath",
+     "name": "processSpawn",
      "ty": 94,
      "offset": 656
     },
     {
-     "name": "processSpawn",
+     "name": "childWait",
      "ty": 95,
      "offset": 664
     },
     {
-     "name": "processSpawnPath",
+     "name": "childKill",
      "ty": 96,
      "offset": 672
     },
     {
-     "name": "childWait",
+     "name": "progressParentFile",
      "ty": 97,
      "offset": 680
     },
     {
-     "name": "childKill",
+     "name": "inheritParentDir",
      "ty": 98,
      "offset": 688
     },
     {
-     "name": "progressParentFile",
+     "name": "inheritParentFile",
      "ty": 99,
      "offset": 696
     },
@@ -977,52 +984,37 @@
      "offset": 792
     },
     {
-     "name": "netSend",
+     "name": "netWriteFile",
      "ty": 112,
      "offset": 800
     },
     {
-     "name": "netRead",
+     "name": "netClose",
      "ty": 113,
      "offset": 808
     },
     {
-     "name": "netWrite",
+     "name": "netShutdown",
      "ty": 114,
      "offset": 816
     },
     {
-     "name": "netWriteFile",
+     "name": "netInterfaceNameResolve",
      "ty": 115,
      "offset": 824
     },
     {
-     "name": "netClose",
+     "name": "netInterfaceName",
      "ty": 116,
      "offset": 832
     },
     {
-     "name": "netShutdown",
+     "name": "netLookup",
      "ty": 117,
      "offset": 840
-    },
-    {
-     "name": "netInterfaceNameResolve",
-     "ty": 118,
-     "offset": 848
-    },
-    {
-     "name": "netInterfaceName",
-     "ty": 119,
-     "offset": 856
-    },
-    {
-     "name": "netLookup",
-     "ty": 120,
-     "offset": 864
     }
    ],
-   "abi_size": 872,
+   "abi_size": 848,
    "abi_align": 8
   },
   {
@@ -1033,8 +1025,47 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 121,
+   "child": 118,
    "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 119,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 120,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 121,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -2305,84 +2336,6 @@
    "abi_align": 8
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 219,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 220,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 221,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 222,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 223,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 224,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
    "k": "other",
    "name": "anyopaque"
   },
@@ -2432,7 +2385,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Operation) error{Canceled}!Io.Operation.Result__union_1141"
+   "name": "fn (?*anyopaque, Io.Operation) error{Canceled}!Io.Operation.Result__union_2"
   },
   {
    "k": "other",
@@ -2448,15 +2401,15 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1188) error{AccessDenied,BadPathName,Canceled,DiskQuota,FileNotFound,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_3) error{AccessDenied,BadPathName,Canceled,DiskQuota,FileNotFound,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1188) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir.CreatePathStatus"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_3) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir.CreatePathStatus"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1188, Io.Dir.OpenOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_3, Io.Dir.OpenOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir"
   },
   {
    "k": "other",
@@ -2536,11 +2489,11 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, Io.File.Permissions__enum_1188) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, Io.File.Permissions__enum_3) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1188, Io.Dir.SetFilePermissionsOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,InputOutput,NameTooLong,OperationUnsupported,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_3, Io.Dir.SetFilePermissionsOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,InputOutput,NameTooLong,OperationUnsupported,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
@@ -2608,7 +2561,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.File, Io.File.Permissions__enum_1188) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.File, Io.File.Permissions__enum_3) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
@@ -2676,7 +2629,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, []u8) error{Canceled,CurrentDirUnlinked,NameTooLong,Unexpected}!usize"
+   "name": "fn (?*anyopaque, []u8) error{Canceled,CurrentDirUnlinked,NameTooLong,PathExceedsLimit,Unexpected}!usize"
   },
   {
    "k": "other",
@@ -2692,15 +2645,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, process.ReplaceOptions) error{AccessDenied,BadPathName,Canceled,FileBusy,FileNotFound,FileSystem,InvalidExe,IsDir,NameTooLong,NotDir,OperationUnsupported,OutOfMemory,PermissionDenied,ProcessFdQuotaExceeded,SystemFdQuotaExceeded,SystemResources,Unexpected}"
-  },
-  {
-   "k": "other",
    "name": "fn (?*anyopaque, process.SpawnOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,FileBusy,FileLocksUnsupported,FileNotFound,FileSystem,FileTooBig,InvalidBatchScriptArg,InvalidExe,InvalidName,InvalidProcessGroupId,InvalidUserId,InvalidWtf8,IsDir,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,OperationUnsupported,OutOfMemory,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessAlreadyExec,ProcessFdQuotaExceeded,ReadOnlyFileSystem,ResourceLimitReached,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,UnrecognizedVolume,WouldBlock}!process.Child"
-  },
-  {
-   "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, process.SpawnOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,FileBusy,FileLocksUnsupported,FileNotFound,FileSystem,FileTooBig,InvalidBatchScriptArg,InvalidExe,InvalidName,InvalidProcessGroupId,InvalidUserId,InvalidWtf8,IsDir,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,OperationUnsupported,OutOfMemory,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessAlreadyExec,ProcessFdQuotaExceeded,ReadOnlyFileSystem,ResourceLimitReached,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,UnrecognizedVolume,WouldBlock}!process.Child"
   },
   {
    "k": "other",
@@ -2713,6 +2658,14 @@
   {
    "k": "other",
    "name": "fn (?*anyopaque) error{EnvironmentVariableMissing,UnrecognizedFormat,UnsupportedOperation}!Io.File"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, i32) error{Canceled,Unexpected,UnsupportedOperation}!Io.Dir"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, i32, Io.File.Flags) error{Canceled,Unexpected,UnsupportedOperation}!Io.File"
   },
   {
    "k": "other",
@@ -2736,7 +2689,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, *const Io.net.IpAddress, Io.net.IpAddress.ListenOptions) error{AddressFamilyUnsupported,AddressInUse,AddressUnavailable,Canceled,NetworkDown,OptionUnsupported,ProcessFdQuotaExceeded,ProtocolUnsupportedByAddressFamily,ProtocolUnsupportedBySystem,SocketModeUnsupported,SystemFdQuotaExceeded,SystemResources,Unexpected}!Io.net.Socket"
+   "name": "fn (?*anyopaque, *const Io.net.IpAddress, Io.net.IpAddress.ListenOptions) error{AccessDenied,AddressFamilyUnsupported,AddressInUse,AddressUnavailable,Canceled,NetworkDown,OptionUnsupported,ProcessFdQuotaExceeded,ProtocolUnsupportedByAddressFamily,ProtocolUnsupportedBySystem,SocketModeUnsupported,SystemFdQuotaExceeded,SystemResources,Unexpected}!Io.net.Socket"
   },
   {
    "k": "other",
@@ -2744,7 +2697,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, *const Io.net.IpAddress, Io.net.IpAddress.BindOptions) error{AddressFamilyUnsupported,AddressInUse,AddressUnavailable,Canceled,NetworkDown,OptionUnsupported,ProcessFdQuotaExceeded,ProtocolUnsupportedByAddressFamily,ProtocolUnsupportedBySystem,SocketModeUnsupported,SystemFdQuotaExceeded,SystemResources,Unexpected}!Io.net.Socket"
+   "name": "fn (?*anyopaque, *const Io.net.IpAddress, Io.net.IpAddress.BindOptions) error{AccessDenied,AddressFamilyUnsupported,AddressInUse,AddressUnavailable,Canceled,NetworkDown,OptionUnsupported,ProcessFdQuotaExceeded,ProtocolUnsupportedByAddressFamily,ProtocolUnsupportedBySystem,SocketModeUnsupported,SystemFdQuotaExceeded,SystemResources,Unexpected}!Io.net.Socket"
   },
   {
    "k": "other",
@@ -2756,7 +2709,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, *const Io.net.UnixAddress) error{AccessDenied,AddressFamilyUnsupported,Canceled,FileNotFound,NetworkDown,NotDir,PermissionDenied,ProcessFdQuotaExceeded,ProtocolUnsupportedBySystem,ReadOnlyFileSystem,SocketModeUnsupported,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!i32"
+   "name": "fn (?*anyopaque, *const Io.net.UnixAddress) error{AccessDenied,AddressFamilyUnsupported,Canceled,ConnectionRefused,FileNotFound,NetworkDown,NotDir,PermissionDenied,ProcessFdQuotaExceeded,ProtocolUnsupportedBySystem,ReadOnlyFileSystem,SocketModeUnsupported,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!i32"
   },
   {
    "k": "other",
@@ -2764,23 +2717,11 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, i32, []Io.net.OutgoingMessage, Io.net.SendFlags) struct { ?error{AccessDenied,AddressFamilyUnsupported,Canceled,ConnectionRefused,ConnectionResetByPeer,FastOpenAlreadyInProgress,HostUnreachable,MessageOversize,NetworkDown,NetworkUnreachable,SocketUnconnected,SystemResources,Unexpected}, usize }"
+   "name": "fn (?*anyopaque, i32, []const u8, *Io.File.Reader, Io.Limit) error{AddressFamilyUnsupported,Canceled,ConnectionRefused,ConnectionResetByPeer,ConnectionTimedOut,EndOfStream,FastOpenAlreadyInProgress,HostUnreachable,NetworkDown,NetworkUnreachable,ReadFailed,SocketNotBound,SocketUnconnected,SystemResources,Unexpected,Unimplemented}!usize"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, i32, [][]u8) error{AccessDenied,Canceled,ConnectionResetByPeer,NetworkDown,SocketUnconnected,SystemResources,Timeout,Unexpected}!usize"
-  },
-  {
-   "k": "other",
-   "name": "fn (?*anyopaque, i32, []const u8, []const []const u8, usize) error{AddressFamilyUnsupported,Canceled,ConnectionRefused,ConnectionResetByPeer,FastOpenAlreadyInProgress,HostUnreachable,NetworkDown,NetworkUnreachable,SocketNotBound,SocketUnconnected,SystemResources,Unexpected}!usize"
-  },
-  {
-   "k": "other",
-   "name": "fn (?*anyopaque, i32, []const u8, *Io.File.Reader, Io.Limit) error{Canceled,NetworkDown,Unexpected}!usize"
-  },
-  {
-   "k": "other",
-   "name": "fn (?*anyopaque, []const i32) void"
+   "name": "fn (?*anyopaque, []const Io.net.Socket) void"
   },
   {
    "k": "other",
@@ -2796,7 +2737,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.net.HostName, *Io.Queue(Io.net.HostName.LookupResult), Io.net.HostName.LookupOptions) error{AddressFamilyUnsupported,AddressInUse,AddressUnavailable,Canceled,DetectingNetworkConfigurationFailed,InvalidDnsAAAARecord,InvalidDnsARecord,InvalidDnsCnameRecord,NameServerFailure,NetworkDown,NoAddressReturned,OptionUnsupported,ProcessFdQuotaExceeded,ProtocolUnsupportedByAddressFamily,ProtocolUnsupportedBySystem,ResolvConfParseFailed,SocketModeUnsupported,SystemFdQuotaExceeded,SystemResources,Unexpected,UnknownHostName}!void"
+   "name": "fn (?*anyopaque, Io.net.HostName, *Io.Queue(Io.net.HostName.LookupResult), Io.net.HostName.LookupOptions) error{AccessDenied,AddressFamilyUnsupported,AddressInUse,AddressUnavailable,Canceled,DetectingNetworkConfigurationFailed,InvalidDnsAAAARecord,InvalidDnsARecord,InvalidDnsCnameRecord,NameServerFailure,NetworkDown,NoAddressReturned,OptionUnsupported,ProcessFdQuotaExceeded,ProtocolUnsupportedByAddressFamily,ProtocolUnsupportedBySystem,ResolvConfParseFailed,SocketModeUnsupported,SystemFdQuotaExceeded,SystemResources,Unexpected,UnknownHostName}!void"
   }
  ]
 }
