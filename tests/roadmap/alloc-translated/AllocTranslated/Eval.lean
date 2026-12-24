@@ -203,6 +203,15 @@ def growLinux : IO Unit :=
   (growLines PageLinux.dispatch m PageLinux.page_grow PageLinux.page_grow_blocked PageLinux.page_grow_stale ++
     [enomemLine PageLinux.dispatch m PageLinux.page_grow]).forM IO.println *> pure ()
 
+/-- The model's line of `moves.zig` (`expected-linux-moves.txt`): the growth that has room in place
+under a kernel that moves it. The choice is the oracle `mremapMoves`; natively QEMU's user-mode
+`mremap` makes it (`moves.sh`). -/
+def growMoves : IO Unit :=
+  let word := fun how => nativeWord (fun v => toString v.toNat) (PageLinux.page_grow 81920 10 49152 how)
+    PageLinux.dispatch { (PageLinux.mem0 .fresh).withStack stackBytes with
+      allocPolicy := { os := { mremapMoves := fun _ _ => true } } }
+  IO.println s!"page_grow_moves remap {word 0} realloc {word 1}"
+
 /-- The model's `page_grow` lines for aarch64-macos (`expected.txt`). -/
 def growMacos : IO Unit :=
   (growLines PageMacos.dispatch ((PageMacos.mem0 .fresh).withStack stackBytes) PageMacos.page_grow

@@ -1,8 +1,9 @@
 # Soundness finding: a non-nullable pointer decoded from integer bytes (MM-11)
 
 Class: SOUNDNESS (the model gives a definite value where native code gives another). Status:
-open; the fix changes the core memory encoding `Enc Ptr` (`ZigLean/Mem/Enc.lean`), so it is
-reported, not implemented, by the lane that found it (`claude/l07-bitcasts`, L07 Phase 1).
+fixed on 2026-12-08 by an over-approximation in `Enc Ptr` (`ZigLean/Mem/Enc.lean`): integer bytes
+read as a pointer are `.illegal` ([Status](#status-fixed-by-an-over-approximation-precision-and-provenance-recovery-open)).
+Found by L07 Phase 1.
 Severity: reachable from real compiler output of every supported version in a safe build.
 
 ## Finding
