@@ -5275,8 +5275,10 @@ from `mem0 σ ext` states its assumptions about external storage on `ext`. If an
 holds a pointer, `ExternInit` also lists the external blocks (`Zig.ExternBlock`) that `mem0`
 adds after the program's globals, which such a pointer can point into (L12). The globals it
 places are the reducible `globals0` (`globals0 ext`), so a start proof names the globals it uses
-and frames the rest by that name, whatever their number (it differs between Zig versions). -/
-def emitMem0 (gs : Array ProgGlobal) (translated : Bool := false) : String :=
+and frames the rest by that name, whatever their number (it differs between Zig versions).
+A program that reads the oracle of arbitrary words (`oracle`, `readsOracle`) has them as the last
+parameter, `mem0 σ arbitrary`. -/
+def emitMem0 (gs : Array ProgGlobal) (oracle : Bool) : String :=
   let kind (g : ProgGlobal) := if g.isVar then ".global" else ".constGlobal"
   let lines := gs.toList.zipIdx.map fun (g, k) =>
     let source := match g.externField with
@@ -5311,11 +5313,11 @@ def emitMem0 (gs : Array ProgGlobal) (translated : Bool := false) : String :=
   let keys := gs.toList.zipIdx.filterMap fun (g, k) => if g.tls then some s!"{k}" else none
   let body := if keys.isEmpty then s!"Zig.Mem.ofGlobals σ {body}" else
     s!"(Zig.Mem.ofGlobals σ {body}).mainTls #[{", ".intercalate keys}]"
-  -- `--allocator-model translated`: `@returnAddress()` and `undefined` pointers read the oracle
-  -- `Mem.arbitrary`; a statement about `mem0` covers every sequence of its words.
-  let (oracleParam, body, oracleDoc) := if translated then
-      (" (arbitrary : Array (BitVec 64) := #[])", s!"\{ {body} with arbitrary }",
-        " The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`).")
+  -- No default: a statement about the memory at program start names the oracle, so it cannot
+  -- cover only the runs in which every query answers 0.
+  let (oracleParam, body, oracleDoc) := if oracle then
+      (" (arbitrary : Array (BitVec 64))", s!"\{ {body} with arbitrary }",
+        " The program reads arbitrary words: query `k` of a run answers `arbitrary[k]` (`Mem.arbitrary`).")
     else ("", body, "")
   let tlsDoc := if keys.isEmpty then "" else
     " The main thread's instance of a `threadlocal` global is its block (its TLS key)."
@@ -5913,9 +5915,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     [emitErrorNameOf errNames globals.size (numbered := errorTable.isSome) ptrBits] else []
   let globals := errNames.foldl (fun gs n =>
     gs.push { label := s!"the name of error.{n}", bytes := nameBytes n, align := 1 }) globals
-  let translated := funcs.any (·.allocatorModel == .translated)
   let globalsStr := if memFuncs.isEmpty then [] else
-    [emitMem0 globals translated] ++ tagDefs.toList ++ errDefs
+    [emitMem0 globals (readsOracle funcs)] ++ tagDefs.toList ++ errDefs
   let idsOf (f : Func) := ((ids.find? (·.1 == f.name)).map (·.2)).getD #[]
   let fnBlocks := (fnRefs funcs).filterMap fun (tn, nm) =>
     (globals.findIdx? (·.label == nm)).map (tn, nm, ·)

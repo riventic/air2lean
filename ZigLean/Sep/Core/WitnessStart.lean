@@ -394,17 +394,19 @@ theorem _root_.Zig.initRes_holds_stack_claims (σ : Placement)
   · unfold Mem.withStack
     split <;> simp [Mem.ofGlobals_size]
 
-/-- **Total adequacy from the actual stack-budget start, with global claims.** The same-memory
-augmentation above supplies the claims beside the stack-start resources. -/
+/-- **Total adequacy from the actual stack-budget start, with global claims**, for every sequence of
+the oracle's words (`mem0 σ arbitrary` of a program that reads them). The same-memory augmentation
+above supplies the claims beside the stack-start resources. -/
 theorem _root_.Zig.FTotalTriple.run_init_stack_claims {α : Type} {c : MemM α}
     {Q : α → FAssn} (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
     (h : Mem.GlobalsFit gs) (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (S : Nat)
-    (hr : ((Mem.ofGlobals σ gs).reserveAt? 0 S).isSome)
+    (hr : ((Mem.ofGlobals σ gs).reserveAt? 0 S).isSome) (arbitrary : Array (BitVec 64))
     (ht : FTotalTriple ((globals gs ⋆ stackStart S) ⋆ gclaims gs) c Q) :
-    ∃ v m' r', c.run ((Mem.ofGlobals σ gs).withStack S) = pure (v, m') ∧
+    ∃ v m' r', c.run (({ Mem.ofGlobals σ gs with arbitrary } : Mem).withStack S) = pure (v, m') ∧
       Holds m' r' ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧ Q v r' ∧ m'.FSeq := by
   obtain ⟨r, hh, hp⟩ := initRes_holds_stack_claims σ gs hK S hr
-  exact ht.runs hh hp ((Mem.init_fseq σ gs h).withStack S)
+  rw [Mem.withStack_oracle]
+  exact ht.runs (hh.withOracle arbitrary) hp (((Mem.init_fseq σ gs h).withStack S).withOracle arbitrary)
 
 /-- **Total adequacy for a client of some of the globals.** A triple from the start resources of
 the globals `gs` the client uses runs from the start memory of `gs ++ rest`; the others (`rest`,
@@ -412,12 +414,13 @@ the generated `globals0` after `gs`, whatever their number) and their claims sta
 theorem _root_.Zig.FTotalTriple.run_init_stack_claims_prefix {α : Type} {c : MemM α}
     {Q : α → FAssn} (σ : Placement) (gs rest : List (Array Byte × Nat × BlockKind))
     (h : Mem.GlobalsFit (gs ++ rest)) (hK : ∀ g ∈ gs ++ rest, g.2.2.mappedLo = 0) (S : Nat)
-    (hr : ((Mem.ofGlobals σ (gs ++ rest)).reserveAt? 0 S).isSome)
+    (hr : ((Mem.ofGlobals σ (gs ++ rest)).reserveAt? 0 S).isSome) (arbitrary : Array (BitVec 64))
     (ht : FTotalTriple ((globals gs ⋆ stackStart S) ⋆ gclaims gs) c Q) :
-    ∃ v m' r', c.run ((Mem.ofGlobals σ (gs ++ rest)).withStack S) = pure (v, m') ∧
+    ∃ v m' r', c.run (({ Mem.ofGlobals σ (gs ++ rest) with arbitrary } : Mem).withStack S) =
+        pure (v, m') ∧
       Holds m' r' ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧
       (Q v ⋆ (globalsAt gs.length rest ⋆ gclaimsAt gs.length rest)) r' ∧ m'.FSeq := by
-  refine FTotalTriple.run_init_stack_claims σ _ h hK S hr ?_
+  refine FTotalTriple.run_init_stack_claims σ _ h hK S hr arbitrary ?_
   rw [globals_append, gclaims_append]
   exact (ht.frame (R := globalsAt gs.length rest ⋆ gclaimsAt gs.length rest)).pre
     fun _ h => ac_cast h (by

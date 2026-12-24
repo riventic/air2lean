@@ -616,6 +616,25 @@ def Func.admitsUndefPtr (f : Func) (t : TyId) : Bool :=
   f.allocatorModel == .translated &&
     (match f.types[t]? with | some (.ptr "one" ..) | some (.ptr "many" ..) => true | _ => false)
 
+/-- The op `op` reads the oracle of arbitrary words (`Mem.arbitrary`) by itself: `@returnAddress()`
+(`Zig.returnAddress`) and an environment read of inline assembly (`Zig.Asm.envWord`, ASM-05). -/
+def Op.readsOracle (arch : String) (op : Op) : Bool :=
+  match op with
+  | .retAddr => true
+  | .asm .. => (op.asmAllowEntry? arch).any (·.semantics == .envRead)
+  | _ => false  -- keep: no other op's emission calls `Zig.arbitraryWord`
+
+/-- The instruction `i` of `f` reads the oracle: its op does (`Op.readsOracle`) or one of its
+operands is an admitted `undefined` pointer (`Zig.undefPtr`; `checkUndefOperands` admits it as a
+pointer operand too). -/
+def Func.readsOracleAt (f : Func) (i : Inst) : Bool :=
+  i.op.readsOracle f.dialect.arch ||
+  (valueOperands i.op ++ ptrOperands i.op).any (Val.hasUndefExcept (!f.admitsUndefPtr ·))
+
+/-- A function of the program reads the oracle, so the program's `mem0` takes the oracle's words
+as a parameter (`emitMem0`). -/
+def readsOracle (funcs : Array Func) : Bool := funcs.any fun f => f.allInsts.any f.readsOracleAt
+
 /-- A pointer or optional pointer type: `Zig.Ptr` or `Option Zig.Ptr` in the model; a slice
 (`Zig.Slice`) too. -/
 def ptrValueTy (types : Array Ty) (t : TyId) : Bool :=
@@ -640,9 +659,8 @@ def Func.usesMemoryAt (f : Func) (roots : Array (InstId × InstId)) (i : Inst) :
   memoryOp i.op f.allocatorModel f.ioModel || i.op.isDeviceAsm f.dialect.arch ||
   i.op.isMemAsm f.dialect.arch ||
   values.any Val.pointsToMem ||
-  -- An admitted `undefined` pointer operand reads the oracle in `Zig.Mem` (`Zig.undefPtr`);
-  -- `checkUndefOperands` admits it as a pointer operand too.
-  (values ++ ptrOperands i.op).any (Val.hasUndefExcept (!f.admitsUndefPtr ·)) ||
+  -- The oracle is part of `Zig.Mem`.
+  f.readsOracleAt i ||
   -- A pointer value (`@ptrFromInt` resolves its address against the memory's blocks,
   -- `Zig.ptrFromAddr`).
   f.ptrValueAt roots i ||

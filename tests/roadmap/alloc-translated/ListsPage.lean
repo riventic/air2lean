@@ -160,10 +160,11 @@ def gs : List (Array Byte × Nat × BlockKind) := [(bs0, 8, .global), (bs1, 8, .
 the Zig version. -/
 def prog : List (Array Byte × Nat × BlockKind) := gs ++ PageLinux.globals0.drop gs.length
 
-/-- The memory at program start under the placement `σ`. -/
-abbrev mem0 (σ : Placement) : Mem := PageLinux.mem0 σ
+/-- The memory at program start under the placement `σ`, with the oracle's words. -/
+abbrev mem0 (σ : Placement) (arbitrary : Array (BitVec 64)) : Mem := PageLinux.mem0 σ arbitrary
 
-theorem mem0_eq (σ : Placement) : mem0 σ = Mem.ofGlobals σ prog := by
+theorem mem0_eq (σ : Placement) (arbitrary : Array (BitVec 64)) :
+    mem0 σ arbitrary = { Mem.ofGlobals σ prog with arbitrary } := by
   unfold mem0 PageLinux.mem0; rfl
 
 theorem bs0_size : bs0.size = 8 := by decide +kernel
@@ -199,10 +200,14 @@ theorem pre_intro {r : Res} (h : (aptsE PageAlloc.hint (none : Option Ptr) ⋆ (
   unfold PageAlloc.own
   exact sep_ex.mpr ⟨none, sep_mono_left (fun _ h => Zig.sep_emp.mpr h) h⟩
 
-/-- **The precondition holds at program start**, under every placement: the hint word (`null`)
-as the allocator's state, the fee (the page allocator charges none) and the vtable. -/
-theorem start (σ : Placement) : FAdmit.At (mem0 σ) (pre PageAlloc.ainv Frac.one vtp fns 1) := by
+/-- **The precondition holds at program start**, under every placement and every oracle: the hint
+word (`null`) as the allocator's state, the fee (the page allocator charges none) and the vtable. -/
+theorem start (σ : Placement) (arbitrary : Array (BitVec 64)) :
+    FAdmit.At (mem0 σ arbitrary) (pre PageAlloc.ainv Frac.one vtp fns 1) := by
   rw [mem0_eq]
+  suffices h : FAdmit.At (Mem.ofGlobals σ prog) (pre PageAlloc.ainv Frac.one vtp fns 1) by
+    obtain ⟨r, rF, hh, hp⟩ := h
+    exact ⟨r, rF, hh.withOracle arbitrary, hp⟩
   have hs : (Mem.ofGlobals σ prog).FSeq := Mem.init_fseq σ prog fit
   have h : FAdmit.At (Mem.ofGlobals σ prog) (globals prog ⋆ plain) := by
     obtain ⟨hh, hg⟩ := initRes_holds_plain σ prog lo
@@ -264,19 +269,19 @@ def reused : Option (Except Error (Option (Ptr × Ptr) × Mem)) → Bool
 attribute [local instance] ext
 
 theorem doubleFree_run :
-    isIllegal ((Sched.soloRun 100 (doubleFree ⟨ctx, vtp⟩)).run (mem0 .fresh)).run = true := by
+    isIllegal ((Sched.soloRun 100 (doubleFree ⟨ctx, vtp⟩)).run (mem0 .fresh #[])).run = true := by
   unfold doubleFree
   iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 theorem useAfterFree_run :
-    isIllegal ((Sched.soloRun 100 (useAfterFree ⟨ctx, vtp⟩)).run (mem0 .fresh)).run = true := by
+    isIllegal ((Sched.soloRun 100 (useAfterFree ⟨ctx, vtp⟩)).run (mem0 .fresh #[])).run = true := by
   unfold useAfterFree
   iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 theorem forgetFree_run :
-    nodeLive ((Sched.soloRun 100 (forgetFree ⟨ctx, vtp⟩)).run (mem0 .fresh)).run = true := by
+    nodeLive ((Sched.soloRun 100 (forgetFree ⟨ctx, vtp⟩)).run (mem0 .fresh #[])).run = true := by
   decide +kernel
 
 /-- A placement that maps the second `push`'s page at the address of the first. -/
@@ -284,56 +289,58 @@ def σReuse : Placement :=
   { propose := fun b => if b == nodeBlock || b == nodeBlock' then some (2 ^ 40) else none }
 
 theorem reuse_happens :
-    reused ((Sched.soloRun 100 (pushFreePush ⟨ctx, vtp⟩)).run (mem0 σReuse)).run = true := by
+    reused ((Sched.soloRun 100 (pushFreePush ⟨ctx, vtp⟩)).run (mem0 σReuse #[])).run = true := by
   unfold pushFreePush
   iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 theorem doubleFreeReuse_run :
-    isIllegal ((Sched.soloRun 100 (doubleFreeReuse ⟨ctx, vtp⟩)).run (mem0 σReuse)).run = true := by
+    isIllegal ((Sched.soloRun 100 (doubleFreeReuse ⟨ctx, vtp⟩)).run (mem0 σReuse #[])).run = true := by
   unfold doubleFreeReuse
   iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 theorem useAfterFreeReuse_run :
-    isIllegal ((Sched.soloRun 100 (useAfterFreeReuse ⟨ctx, vtp⟩)).run (mem0 σReuse)).run = true := by
+    isIllegal ((Sched.soloRun 100 (useAfterFreeReuse ⟨ctx, vtp⟩)).run (mem0 σReuse #[])).run = true := by
   unfold useAfterFreeReuse
   iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 /-- The right client returns `ok` from the same memory, with the node freed. -/
 theorem pushThenFree_returns :
-    freedOk ((Sched.soloRun 100 (pushThenFree ⟨ctx, vtp⟩)).run (mem0 .fresh)).run = true := by
+    freedOk ((Sched.soloRun 100 (pushThenFree ⟨ctx, vtp⟩)).run (mem0 .fresh #[])).run = true := by
   unfold pushThenFree buildThenFree buildThenFreeWith buildWith
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 /-! ## The refutations -/
 
-theorem fseq (σ : Placement) : (mem0 σ).FSeq := mem0_eq σ ▸ Mem.init_fseq σ prog fit
+theorem fseq (σ : Placement) (arbitrary : Array (BitVec 64)) : (mem0 σ arbitrary).FSeq :=
+  mem0_eq σ arbitrary ▸ (Mem.init_fseq σ prog fit).withOracle arbitrary
 
-/-- A run of `c` from the start memory under `σ` that throws `.illegal` refutes `NoIllegal 1 c`:
+/-- A run of `c` from a start memory that throws `.illegal` refutes `NoIllegal 1 c`:
 the page allocator and that memory meet the property's premises. -/
 theorem not_noIllegal {α : Type} {c : ∀ [Ext], mem_Allocator → ConcM Tgt α} (σ : Placement)
-    (hrun : isIllegal ((Sched.soloRun 100 (c ⟨ctx, vtp⟩)).run (mem0 σ)).run = true) :
+    (arbitrary : Array (BitVec 64))
+    (hrun : isIllegal ((Sched.soloRun 100 (c ⟨ctx, vtp⟩)).run (mem0 σ arbitrary)).run = true) :
     ¬ NoIllegal 1 c := fun h => by
-  obtain ⟨r, rF, hh, hp⟩ := start σ
-  exact h ext ctx vtp fns _ env0 Frac.one page_fits page_spec 100 _ r rF hh hp (fseq σ)
+  obtain ⟨r, rF, hh, hp⟩ := start σ arbitrary
+  exact h ext ctx vtp fns _ env0 Frac.one page_fits page_spec 100 _ r rF hh hp (fseq σ arbitrary)
     (eq_of_isIllegal hrun)
 
 /-- **Double free**: the memory-safety property `NoIllegal` is false for `doubleFree`. -/
-theorem doubleFree_unsafe : ¬ NoIllegal 1 @doubleFree := not_noIllegal _ doubleFree_run
+theorem doubleFree_unsafe : ¬ NoIllegal 1 @doubleFree := not_noIllegal _ _ doubleFree_run
 
 /-- **Use after free**: the memory-safety property `NoIllegal` is false for `useAfterFree`. -/
-theorem useAfterFree_unsafe : ¬ NoIllegal 1 @useAfterFree := not_noIllegal _ useAfterFree_run
+theorem useAfterFree_unsafe : ¬ NoIllegal 1 @useAfterFree := not_noIllegal _ _ useAfterFree_run
 
 /-- **Under address reuse**: the second free of the stale pointer is `.illegal`, although a live
 block now has its address (`reuse_happens`). -/
-theorem doubleFreeReuse_unsafe : ¬ NoIllegal 1 @doubleFreeReuse := not_noIllegal _ doubleFreeReuse_run
+theorem doubleFreeReuse_unsafe : ¬ NoIllegal 1 @doubleFreeReuse := not_noIllegal _ _ doubleFreeReuse_run
 
 /-- **Under address reuse**: the read through the stale pointer is `.illegal`. -/
 theorem useAfterFreeReuse_unsafe : ¬ NoIllegal 1 @useAfterFreeReuse :=
-  not_noIllegal _ useAfterFreeReuse_run
+  not_noIllegal _ _ useAfterFreeReuse_run
 
 /-- **The precondition holds nothing of the node's mapping**, neither a byte nor a share of one:
 the hint word is global 0, and the fee, the vtable and the plain mode hold no bytes and no
@@ -353,15 +360,15 @@ node's mapping live; the frame held none of its bytes and no share of one at sta
 not exist), and the precondition holds none (`pre_avoids`), so no resource that holds the memory
 after the run is the precondition with the same frame. -/
 theorem forgetFree_leaks : ¬ NoLeak 1 @forgetFree := fun h => by
-  obtain ⟨r, rF, hh, hp⟩ := start .fresh
+  obtain ⟨r, rF, hh, hp⟩ := start .fresh #[]
   have hk := forgetFree_run
   unfold nodeLive at hk
   split at hk
   · rename_i v m' hrun
     obtain ⟨r', hh', hp'⟩ := h ext ctx vtp fns _ env0 Frac.one page_fits page_spec 100 _ r rF hh hp
-      (fseq _) v m' hrun
+      (fseq _ _) v m' hrun
     -- the node's block does not exist at start, so the frame holds none of its bytes and no share
-    have h0 : ((mem0 .fresh).heap (nodeBlock, 0)).isNone = true := by decide +kernel
+    have h0 : ((mem0 .fresh #[]).heap (nodeBlock, 0)).isNone = true := by decide +kernel
     have hF := (hh.avoids_of_none (Option.isNone_iff_eq_none.mp h0)).2
     rw [hh'.none_of_avoids (pre_avoids 0 r' hp') hF] at hk
     cases hk

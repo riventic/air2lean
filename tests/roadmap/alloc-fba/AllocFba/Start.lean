@@ -6,7 +6,8 @@ import ZigLean.Sep.Core.WitnessStart
 /-!
 # The strength example: the FBA client from the program's start
 
-`client_start`: from the program's actual start memory (`Gen.mem0`) with a stack budget, the
+`client_start`: from the program's actual start memory (`Gen.mem0`, every placement and every
+sequence of the oracle's words, which `@returnAddress()` reads) with a stack budget, the
 client runs to a result that satisfies `Res`. The precondition of `client_spec` (`Client.lean`)
 is derived from the start resources (`FTotalTriple.run_init_stack_claims_prefix`), so the
 contract is not vacuous.
@@ -47,7 +48,8 @@ def gs : List (Array Byte × Nat × BlockKind) :=
     (#[.undef], 1, .constGlobal), (#[.undef], 1, .constGlobal), (vtBytes, 8, .constGlobal)]
 
 /-- The generated start memory: these globals, then the program's others. -/
-theorem mem0_eq (σ : Placement) : mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length) := rfl
+theorem mem0_eq (σ : Placement) (arbitrary : Array (BitVec 64)) : mem0 σ arbitrary =
+    { Mem.ofGlobals σ (gs ++ globals0.drop gs.length) with arbitrary } := rfl
 
 theorem gs_fit : Mem.GlobalsFit (gs ++ globals0.drop gs.length) := by decide +kernel
 
@@ -112,12 +114,15 @@ theorem client_start_own (S : Nat) (hS : stackCharge 24 8 + stackCharge 24 8 ≤
 /-- **The client from the program's start.** With a stack budget that covers its frame and the
 slot of a wrapper it calls, and a placement that has room for the stack, the client run from
 `Gen.mem0` returns a result that satisfies `Res`. -/
-theorem client_start (σ : Placement) (S : Nat) (hS : stackCharge 24 8 + stackCharge 24 8 ≤ S)
-    (hr : ((mem0 σ).reserveAt? 0 S).isSome) (v : BitVec 8) :
-    ∃ x m', (fba_client v).run ((mem0 σ).withStack S) = pure (x, m') ∧ Res v x := by
+theorem client_start (σ : Placement) (arbitrary : Array (BitVec 64)) (S : Nat)
+    (hS : stackCharge 24 8 + stackCharge 24 8 ≤ S)
+    (hr : ((mem0 σ arbitrary).reserveAt? 0 S).isSome) (v : BitVec 8) :
+    ∃ x m', (fba_client v).run ((mem0 σ arbitrary).withStack S) = pure (x, m') ∧ Res v x := by
   rw [mem0_eq] at hr ⊢
+  rw [Mem.reserveAt?_oracle] at hr
   obtain ⟨x, m', r', hrun, -, hq, -⟩ :=
-    FTotalTriple.run_init_stack_claims_prefix σ gs _ gs_fit gs_lo S hr (client_start_own S hS v)
+    FTotalTriple.run_init_stack_claims_prefix σ gs _ gs_fit gs_lo S hr arbitrary
+      (client_start_own S hS v)
   simp only [sep_ex_eq] at hq
   obtain ⟨R, hq⟩ := hq
   exact ⟨x, m', hrun, (sep_lift.mp (sep_assoc hq)).1⟩

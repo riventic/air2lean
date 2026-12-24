@@ -16,8 +16,8 @@ statements are *computed from the kernel type of `T`*, never written by hand:
 
 * `T.reachable : ∃ σ, ∃ xs, ∃ (_ : H xs), …` — for a claim about an entry-point root whose
   generated module defines `mem0` (the memory at program start), the same telescope with the
-  memory pinned to `mem0 σ`: the premises hold where the program starts, not only in some memory
-  (audit soundness-2026-10-14 F3). A library function keeps the non-vacuity witness: it may be
+  memory pinned to `mem0 σ` (and `mem0`'s other parameters, bound with `σ`): the premises hold
+  where the program starts, not only in some memory (audit soundness-2026-10-14 F3). A library function keeps the non-vacuity witness: it may be
   called in any state that satisfies its premises.
 
 `nonvacuity_witness T := proof`, `liveness_witness T := proof` and `reachability_witness T :=
@@ -138,27 +138,31 @@ start memory `mem0` of the claim (`startMem?`). -/
 def reachabilityOver? (mem0 : Name) (xs : Array Expr) : MetaM (Option Expr) := do
   let some x ← memBinder? xs | return none
   let body ← existsOver (xs.filter (· != x)) (mkConst ``True)
-  withLocalDeclD `σ (mkConst `Zig.Placement) fun σ => do
-    let body := body.replaceFVar x (mkApp (mkConst mem0) σ)
-    some <$> mkAppM ``Exists #[← mkLambdaFVars #[σ] body]
+  forallTelescope (← getConstInfo mem0).type fun start _ => do
+    some <$> existsOver start (body.replaceFVar x (mkAppN (mkConst mem0) start))
 
 /-- The reachability statement of a claim about an entry-point root with kernel type `type`:
 its non-vacuity telescope with the memory pinned to the root's start memory,
-`∃ σ, ∃ xs, True` with the memory binder replaced by `N.mem0 σ` (`startMem?`). `none` when the
+`∃ σ …, ∃ xs, True` with the memory binder replaced by `N.mem0 σ …` (`startMem?`; `mem0` may also
+take the external state and the oracle's words, `Air2Lean.emitMem0`). `none` when the
 claim names no start memory or its telescope has no memory binder. -/
 def reachabilityType? (type : Expr) : MetaM (Option Expr) := do
   let some mem0 ← startMem? type | return none
   withPremises type fun xs _ => reachabilityOver? mem0 xs
 
-/-- `triviallyReachable` over a premise telescope `xs` already computed by `withPremises`. -/
-def triviallyReachableOver (xs : Array Expr) (_body : Expr) : MetaM Bool := do
+/-- `triviallyReachable` over a premise telescope `xs` already computed by `withPremises`, for the
+start memory `mem0` of the claim. -/
+def triviallyReachableOver (mem0 : Name) (xs : Array Expr) : MetaM Bool := do
   let some x ← memBinder? xs | return false
-  allNonemptyData (xs.filter (· != x))
+  if !(← allNonemptyData (xs.filter (· != x))) then return false
+  forallTelescope (← getConstInfo mem0).type fun start _ => allNonemptyData start
 
-/-- Whether the pinned telescope has no Prop binder and every other binder type has a
-`Nonempty` instance, so it is inhabited at every start memory without a companion. -/
-def triviallyReachable (type : Expr) : MetaM Bool :=
-  withPremises type triviallyReachableOver
+/-- Whether the pinned telescope has no Prop binder and every other binder type (the parameters of
+`mem0` too) has a `Nonempty` instance, so it is inhabited at every start memory without a
+companion. -/
+def triviallyReachable (type : Expr) : MetaM Bool := do
+  let some mem0 ← startMem? type | return false
+  withPremises type fun xs _ => triviallyReachableOver mem0 xs
 
 /-- Every witness statement of a claim and whether it is trivial, over one premise telescope:
 `withPremises` unfolds the conclusion head, which can evaluate a whole computation (a head
@@ -175,12 +179,11 @@ structure Statements where
 def statements (type : Expr) : MetaM Statements := do
   let mem0 ← startMem? type
   withPremises type fun xs body => do
-    let reachability ← match mem0 with
-      | some mem0 => reachabilityOver? mem0 xs
-      | none => pure none
+    let (reachability, triviallyReachable) ← match mem0 with
+      | some mem0 => pure (← reachabilityOver? mem0 xs, ← triviallyReachableOver mem0 xs)
+      | none => pure (none, false)
     return { nonvacuity := ← existsOver xs (mkConst ``True), liveness := ← livenessOver? xs body,
-             trivial := ← allNonemptyData xs, reachability,
-             triviallyReachable := reachability.isSome && (← triviallyReachableOver xs body) }
+             trivial := ← allNonemptyData xs, reachability, triviallyReachable }
 
 def nonvacuousSuffix : Name := `nonvacuous
 def livenessSuffix : Name := `returns

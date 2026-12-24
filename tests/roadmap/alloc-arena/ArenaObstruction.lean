@@ -49,7 +49,7 @@ open Zig Zig.FAssn AllocArena.ArenaLinux
 
 /-- The one-thread schedule of a whole program (oracle `0`). -/
 def solo {α : Type} (main : ConcM Tgt α) : Option (Except Error α) :=
-  ((Sched.run Sched.soloEnv dispatch 100000 (fun _ => 0) main (mem0 .fresh)).run).map fun r => r.map (·.1)
+  ((Sched.run Sched.soloEnv dispatch 100000 (fun _ => 0) main (mem0 .fresh #[])).run).map fun r => r.map (·.1)
 
 /-- **O-A.** Freeing a foreign slice through a fresh arena panics. -/
 theorem foreign_free_panics : solo arena_foreign_free = some (.error .panic) := by
@@ -60,7 +60,7 @@ theorem oob_free_illegal : solo arena_oob_free = some (.error .illegal) := by
   decide +kernel
 
 /-- The program's memory at start. -/
-def mem00 : Mem := mem0 .fresh
+def mem00 : Mem := mem0 .fresh #[]
 
 /-- A live 32-byte block at `2^64 - 32`. -/
 def topBlock : Block :=
@@ -100,14 +100,14 @@ def σTop : Placement := { propose := fun b => if b = 7 then some (2 ^ 64 - 64) 
 /-- **O-H, fixed: the placement cannot put a block there.** Under `σTop` the program-start memory
 does not take the proposal (`2^64 - 64 + 64 > addrLimit`): `node_buf` lies at the fallback
 address, low in the address space. -/
-theorem node_buf_low : decide (((mem0 σTop).blocks[7]?.map (·.addr)).all (· + 64 ≤ 2 ^ 47)) = true := by
+theorem node_buf_low : decide (((mem0 σTop #[]).blocks[7]?.map (·.addr)).all (· + 64 ≤ 2 ^ 47)) = true := by
   decide +kernel
 
 /-- **O-H, fixed: the call succeeds.** The same `alignedIndex` on a node in `node_buf` (header
 24 bytes, `end_index = 5`) of the memory that `σTop` actually gives returns an index. -/
 theorem aligned_index_ok :
     overflows ((heap_ArenaAllocator_alignedIndex ⟨some 7, 24⟩ 5 mem_Alignment.«8»).run
-      (mem0 σTop)).run = false := by
+      (mem0 σTop #[])).run = false := by
   decide +kernel
 
 /-! ## O-E for every invariant: `not_fallocSpec_arena`
@@ -138,12 +138,12 @@ def setup : MemM Ptr := do
   pure arena
 
 /-- The memory after `setup` from the program start. -/
-def mInit : Mem := match (setup.run (mem0 .fresh)).run with
+def mInit : Mem := match (setup.run (mem0 .fresh #[])).run with
   | some (.ok (_, m)) => m
   | _ => default
 
 /-- The arena (`ctx`) that `setup` made. -/
-def arena : Ptr := match (setup.run (mem0 .fresh)).run with
+def arena : Ptr := match (setup.run (mem0 .fresh #[])).run with
   | some (.ok (p, _)) => p
   | _ => default
 
