@@ -317,7 +317,7 @@ free list) is not attempted.
     only user, is not proved.
   * Axioms: `propext`, `Classical.choice`, `Quot.sound`.
 * **O-E is a stated limit of the stock arena**: the invariant keeps `end_index` within the first
-  node's buffer (`BumpBuf.Ok`), which a failed `alloc` breaks; the stock arena has no
+  node's buffer (`BumpFacts.head`), which a failed `alloc` breaks; the stock arena has no
   `alloc` proof (O-E above).
 * `ArenaObstruction.foreign_free_panics` (O-A) and `ArenaObstruction.oob_free_illegal` (O-E),
   from the generated code and `mem0 .fresh`, by kernel evaluation; `arena_oom_free` (`Eval.lean`)
@@ -374,6 +374,11 @@ correction). No arena, FBA or page statement mentioned `vtR`. `vtR` changed type
 
 Not proved yet, in order:
 
+* The update for the **in-place growth of the first node** (O-G), which the patched arena's `alloc`
+  needs: the library family has no `bumps_grow_node` (the child grows the node's block; the size
+  word, the token and the share take the new size, the new bytes join the tail, the claim on them
+  joins the invariant's). The earlier proof, over the hand-written invariant, is `grow_node_upd` in
+  `AllocArena/Core.lean` at 3ea3118dd.
 * The patched arena's `alloc` (after O-G's resolution, [sep-full-state.md](sep-full-state.md)
   §Block extents): fixpoint induction over the `alloc` group with the library rules
   above (`stealFreeList`: `FTriple.atomicXchgPtrW`; `pushFreeList`: `FTriple.cmpxchgWeakPtrW`;
