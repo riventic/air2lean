@@ -185,7 +185,7 @@ theorem ref_argument_stuck (prog : Prog) (o : Oracle) (f : Func) (args : List Va
   have hno : argsOk f f.params.toList args ≠ true := fun ha => by
     have := List.all_eq_true.mp (Renumber.noCell_of_argsOk f _ _ ha) _ h
     cases this
-  simp only [execFunc, hno, ↓reduceIte, Bool.false_eq_true]
+  simp only [execFunc, hno, ↓reduceIte, Bool.false_eq_true, mem_memM]
 
 def source : String := r#"{
   "schema": 11, "zig_version": "0.17.1", "name": "canon.caller", "params": [1], "ret": 0,
