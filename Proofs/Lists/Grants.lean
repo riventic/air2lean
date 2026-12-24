@@ -48,9 +48,9 @@ theorem destroy_of_grant (hT : Enc.IsRecord.Fits T k) {Tgt α : Type} {c : ConcM
       (I.own ⋆ (I.granted p k φ bs ⋆ R)))
       (CTriple.ex fun bs => CTriple.lift fun hbs => h bs hbs) fun _ h => ?_)
   obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := h
-  obtain ⟨bs, h2⟩ := sep_ex.mp h2
-  obtain ⟨⟨hbs, -⟩, h2⟩ := sep_lift.mp (Zig.sep_assoc h2)
-  exact ⟨bs, sep_lift.mpr ⟨hbs, r₁, r₂, hd, rfl, h1, h2⟩⟩
+  obtain ⟨r₃, r₄, hd', rfl, h2, h3⟩ := h2
+  obtain ⟨bs, hbs, h2⟩ := FAllocInv.granted_of_grantedAs hT h2
+  exact ⟨bs, sep_lift.mpr ⟨hbs, r₁, _, hd, rfl, h1, r₃, r₄, hd', rfl, h2, h3⟩⟩
 
 end Node
 

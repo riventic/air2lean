@@ -224,19 +224,21 @@ theorem Gets.congr {f g : Nat → Byte} : ∀ {τ : Type} {ps : Enc.Parts τ} {t
       exact hg.1
     · simp only [inRanges, ranges, List.any_cons, Bool.or_eq_true]; exact .inr hi
 
-/-- The fields' values decoded from the bytes `bs` of the record (a conjunction, one fact for each
-field, which `fsym` reads off the stores that wrote them). -/
-@[reducible] def DecodeFrom (bs : Array Byte) : {τ : Type} → Enc.Parts τ → τ → Prop
-  | _, .last off enc, x => enc.decode (bs.extract off (off + enc.size)) = pure x
+/-- The fields' values decoded from the bytes `bs` of the record, as an assertion with one fact for
+each field (`fsym` reads each off the stores that wrote it). -/
+def decoded (bs : Array Byte) : {τ : Type} → Enc.Parts τ → τ → FAssn
+  | _, .last off enc, x => ⟪enc.decode (bs.extract off (off + enc.size)) = pure x⟫
   | _, .cons off enc ps, t =>
-    enc.decode (bs.extract off (off + enc.size)) = pure t.1 ∧ ps.DecodeFrom bs t.2
+    ⟪enc.decode (bs.extract off (off + enc.size)) = pure t.1⟫ ⋆ ps.decoded bs t.2
 
-theorem decodeFrom_iff {N : Nat} {f : Nat → Byte} : ∀ {τ : Type} {ps : Enc.Parts τ} {t : τ},
-    LayoutOk N ps.ranges = true → (ps.DecodeFrom (bytesFrom f 0 N) t ↔ ps.Gets f t)
+theorem decoded_iff {N : Nat} {f : Nat → Byte} {R : FAssn} {r : Res} :
+    ∀ {τ : Type} {ps : Enc.Parts τ} {t : τ}, LayoutOk N ps.ranges = true →
+      ((ps.decoded (bytesFrom f 0 N) t ⋆ R) r ↔ ps.Gets f t ∧ R r)
   | _, .last off enc, _, hok => by
-    rw [DecodeFrom, Gets, bytesFrom_extract (layoutOk_cons hok).1]
+    rw [decoded, Gets, bytesFrom_extract (layoutOk_cons hok).1, sep_lift]
   | _, .cons off enc ps, _, hok => by
-    rw [DecodeFrom, Gets, bytesFrom_extract (layoutOk_cons hok).1, decodeFrom_iff (layoutOk_cons hok).2.2]
+    rw [decoded, Gets, bytesFrom_extract (layoutOk_cons hok).1, sep_assoc_eq, sep_lift,
+      decoded_iff (layoutOk_cons hok).2.2, and_assoc]
 
 variable {p : Ptr} {A S N a : Nat} {K : BlockKind}
 
@@ -346,7 +348,7 @@ variable (I : FAllocInv)
 /-- A grant (alignment `2 ^ k`, fee `φ`) whose bytes hold the fields of the struct value `v`. -/
 def grantedAs {T : Type} [Enc T] [r : Enc.IsRecord T] (p : Ptr) (k : Nat) (φ : Frac) (v : T) : FAssn :=
   FAssn.ex fun bs : Array Byte =>
-    ⟪bs.size = Enc.size T ∧ r.parts.DecodeFrom bs (r.toFields v)⟫ ⋆ I.granted p k φ bs
+    ⟪bs.size = Enc.size T⟫ ⋆ r.parts.decoded bs (r.toFields v) ⋆ I.granted p k φ bs
 
 /-- The rest of the grant of a struct `T` besides its fields (`ptsFields`): the bytes of no field,
 the allocator's token, and the grant's extent share and claim. -/
@@ -361,16 +363,26 @@ attribute [fsym_atom] fieldsRest
 
 variable {I} {T : Type} [Enc T] [r : Enc.IsRecord T] {p : Ptr} {k : Nat} {φ : Frac} {v : T}
 
+/-- A grant that holds a value is a grant of its bytes. -/
+theorem granted_of_grantedAs (hT : Enc.IsRecord.Fits T k) {s : Res} (h : I.grantedAs p k φ v s) :
+    ∃ bs : Array Byte, bs.size = Enc.size T ∧ I.granted p k φ bs s := by
+  obtain ⟨bs, h⟩ := h
+  obtain ⟨hsz, h⟩ := sep_lift.mp h
+  rw [show bs = bytesFrom (bs[·]!) 0 (Enc.size T) by rw [← hsz, bytesFrom_getElem!]] at h
+  exact ⟨_, bytesFrom_size, ((Enc.Parts.decoded_iff hT.layout).mp h).2⟩
+
 /-- **The grant of a struct value is its fields and the rest.** -/
 theorem fields_of_grantedAs (hT : Enc.IsRecord.Fits T k) {s : Res} (h : I.grantedAs p k φ v s) :
     (ptsFields p v ⋆ I.fieldsRest T k φ p) s := by
   obtain ⟨bs, h⟩ := h
-  obtain ⟨⟨hsz, hv⟩, A, S, K, q, hr⟩ := sep_lift.mp h
+  obtain ⟨hsz, h⟩ := sep_lift.mp h
+  have hbs : bs = bytesFrom (bs[·]!) 0 (Enc.size T) := by rw [← hsz, bytesFrom_getElem!]
+  rw [hbs] at h
+  obtain ⟨hg, h⟩ := (Enc.Parts.decoded_iff hT.layout).mp h
+  rw [← hbs] at h
+  obtain ⟨A, S, K, q, hr⟩ := h
   rw [hsz] at hr
   obtain ⟨_, _, -, -, ⟨⟨ha, hK, hb⟩, -⟩, -⟩ := id hr
-  have hbs : bs = bytesFrom (bs[·]!) 0 (Enc.size T) := by rw [← hsz, bytesFrom_getElem!]
-  rw [hbs] at hv
-  have hg := (Enc.Parts.decodeFrom_iff hT.layout).mp hv
   have h1 := sep_mono_left (fun s (h : up (regionIn p A S K (2 ^ k) bs) s) =>
     Enc.Parts.ptsAt_of_cells (f := (bs[·]!)) (P := inRanges [(0, Enc.size T)]) hK ha hT.layout hT.aligned
       (fun i hi => by
@@ -407,8 +419,8 @@ theorem EUpd.grantedAs_of_fields {I : FAllocInv} {T : Type} [Enc T] [r : Enc.IsR
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at hi; exact hi.2)).trans ?_
   refine EUpd.ex fun g => (EUpd.of_imp fun _ h => sep_assoc h).trans (EUpd.lift fun hg => ?_)
   refine EUpd.of_imp fun s h => ?_
-  refine ⟨bytesFrom g 0 (Enc.size T), sep_lift.mpr ⟨⟨bytesFrom_size, (Enc.Parts.decodeFrom_iff hT.layout).mpr hg⟩,
-    A, S, K, q, ?_⟩⟩
+  refine ⟨bytesFrom g 0 (Enc.size T), sep_lift.mpr ⟨bytesFrom_size, (Enc.Parts.decoded_iff hT.layout).mpr
+    ⟨hg, A, S, K, q, ?_⟩⟩⟩
   · rw [bytesFrom_size]
     refine sep_mono_left (fun s h => ⟨⟨ha, hK, ?_⟩, h.2⟩) h
     obtain ⟨-, -, h0, -⟩ := id h.1
