@@ -1,4 +1,5 @@
 import ZigLean.Sep.Iface.WriterIface
+import ZigLean.Sep.Inv.Offer
 
 /-!
 # Streaming file I/O behind `std.Io`'s vtable: one contract for every implementation (E03)
@@ -196,7 +197,58 @@ variable {Ew : Array ErrName} {l : FileLog} {offered : List UInt8} {n : BitVec 6
     StreamWrote Ew l { l with wrote := l.wrote ++ offered.take k } offered (.error e) :=
   ⟨.inr h, k, rfl⟩
 
+/-! A write in parts: the write of a whole of which `i` bytes are accepted, then the rest offered. The
+relation composes, so it is the invariant of a loop over writes, with the index as the result
+(`ZigLean/Sep/Inv/Offer.lean`). -/
+
+variable {l₁ l₂ : FileLog} {i j : BitVec 64} {r : Except ErrName (BitVec 64)}
+
+@[fsym] theorem StreamWrote.start (h : j.toNat = 0) : StreamWrote Ew l l offered (.ok j) :=
+  ⟨by omega, by simp [h]⟩
+
+@[fsym] theorem StreamWrote.next (h₁ : StreamWrote Ew l l₁ offered (.ok i))
+    (h₂ : StreamWrote Ew l₁ l₂ (offered.drop i.toNat) (.ok n)) (hj : j.toNat = i.toNat + n.toNat) :
+    StreamWrote Ew l l₂ offered (.ok j) := by
+  obtain ⟨hi, rfl⟩ := h₁
+  obtain ⟨hn, rfl⟩ := h₂
+  simp at hn
+  exact ⟨by omega, by simp [hj, List.take_add]⟩
+
+@[fsym] theorem StreamWrote.fails (h₁ : StreamWrote Ew l l₁ offered (.ok i))
+    (h₂ : StreamWrote Ew l₁ l₂ (offered.drop i.toNat) (.error e)) :
+    StreamWrote Ew l l₂ offered (.error e) := by
+  obtain ⟨hi, rfl⟩ := h₁
+  obtain ⟨hn, k, rfl⟩ := h₂
+  exact ⟨hn, i.toNat + k, by simp [List.take_add]⟩
+
+@[fsym] theorem StreamWrote.atMost (h : StreamWrote Ew l l₁ offered r) (hk : offered.length = k) :
+    AtMost r k := by
+  subst hk
+  cases r with | ok => exact h.1 | error => trivial
+
 end StreamWrote
+
+/-- What a write of all of `offered` leaves of the log `l` (`writeStreamingAll`), by its result: all
+bytes accepted, or a cancellation or an error of `Ew` after some prefix. -/
+def StreamWroteAll (Ew : Array ErrName) (l l' : FileLog) (offered : List UInt8) :
+    Except ErrName Unit → Prop
+  | .ok _ => l' = { l with wrote := l.wrote ++ offered }
+  | .error e => StreamWrote Ew l l' offered (.error e)
+
+section StreamWroteAll
+
+variable {Ew : Array ErrName} {l l' : FileLog} {offered : List UInt8}
+
+@[fsym] theorem StreamWroteAll.ok {n : BitVec 64} {u : Unit}
+    (h : StreamWrote Ew l l' offered (.ok n)) (hn : n.toNat = offered.length) :
+    StreamWroteAll Ew l l' offered (.ok u) := by
+  obtain ⟨_, rfl⟩ := h
+  simp [StreamWroteAll, hn]
+
+@[fsym] theorem StreamWroteAll.failed {e : ErrName} (h : StreamWrote Ew l l' offered (.error e)) :
+    StreamWroteAll Ew l l' offered (.error e) := h
+
+end StreamWroteAll
 
 /-- What a streaming read leaves of the log `l` and the buffers' bytes `bs`, by its result `r`: the
 first `n` bytes filled, or a cancellation or an error of `Er`, which may lose delivered bytes. -/

@@ -43,6 +43,8 @@ import ZigLean.Sep.Os.EnvHost
 import ZigLean.Sep.Os.EnvHostThread
 import ZigLean.Sep.Inv.TSum
 import ZigLean.Sep.Inv.ListSeg
+import ZigLean.Sep.Inv.Offer
+import ZigLean.Sep.Inv.Slot
 import ZigLean.Sep.Inv.Bump
 import ZigLean.Sep.Inv.NodeBump
 import ZigLean.Sep.Iface.MapIface

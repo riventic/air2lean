@@ -644,6 +644,18 @@ def unifyAtom (a b : Expr) : MetaM Bool := do
   unless headsMeet a b do return false
   withReducibleAndInstances (isDefEq a b)
 
+/-- Unify the atom `P y₁ … yₙ` with the unknown family `?P x₁ … xₙ` argument by argument, never by a
+constant `?P := fun _ => …`: a state atom is taken as a family's only if it is about the family's
+known arguments. -/
+def unifyFamily (a b : Expr) : MetaM Bool := withReducibleAndInstances do
+  let n := a.getAppNumArgs
+  if b.getAppNumArgs < n then return false
+  let bf := b.stripArgsN n
+  unless ← isDefEq (← inferType a.getAppFn) (← inferType bf) do return false
+  for x in a.getAppArgs, y in b.getAppArgsN n do
+    unless ← isDefEq x y do return false
+  isDefEq a.getAppFn bf
+
 /-! ## Solvers -/
 
 /-- Run a tactic on a goal; `true` if it closed the goal (else the state is restored). Without
@@ -2513,10 +2525,12 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
 
 /-- Close the determined goal `g`, `t` up to reducible unfolding, by a **pure lemma** (`@[fsym]` on
 a theorem that concludes a proposition `K …`): the newest whose conclusion unifies with `t` and
-whose premises hold (`purePremises`). At most `lemmas` of them one inside another. -/
-partial def pureLemma (g : MVarId) (t : Expr) (cases speculative : Bool) (lemmas : Nat) :
-    TacticM Bool := g.withContext do
-  if lemmas == 0 || t.hasExprMVar then return false
+whose premises hold (`purePremises`). At most `lemmas` of them one inside another. With `fix`, `t`
+has unknowns that nothing else determines, and the lemma's conclusion fixes them (`Wrote ?l l [] 0`
+by `Wrote l l xs 0`). -/
+partial def pureLemma (g : MVarId) (t : Expr) (cases speculative : Bool) (lemmas : Nat)
+    (fix := false) : TacticM Bool := g.withContext do
+  if lemmas == 0 || (t.hasExprMVar && !fix) then return false
   let some names := (fsymRuleExt.getState (← getEnv)).pures.find? (headKey t) | return false
   for n in names.reverse do
     let s ← saveState
@@ -7262,8 +7276,14 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
     trace[fsym] "plan: authorities done"
     -- The first frame takes what is left. Keep every occurrence and its original head:
     -- another independent frame can be empty, but a shared head cannot duplicate the rest.
-    let frames := (← qats.mapM instantiateMVars).filterMap fun a =>
-      if isAssnHole a then some (a, a.getAppFn.mvarId!) else none
+    let holes := (← qats.mapM instantiateMVars).filter isAssnHole
+    -- (`?Open f ?l'`, an unknown family at a known object and an unknown state, next to a frame of
+    -- another head: it is no frame, which would leave `?l'` undetermined, but one atom)
+    let (families, frames) := holes.partition fun a =>
+      let xs := a.getAppArgs
+      xs.any (·.hasExprMVar) && xs.any (! ·.hasExprMVar) &&
+        holes.any fun b => !b.isApp && b != a.getAppFn
+    let frames := frames.map fun a => (a, a.getAppFn.mvarId!)
     -- final match
     let spat := (← qats.mapM instantiateMVars).filter fun a => !a.isAppOfArity liftN 1 && !isAssnHole a
     let junkQ := spat.any (·.isConstOf ``Zig.Junk)
@@ -7297,6 +7317,16 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
           return ← closeEntail' g sizes true
         noteWanted a qats
         throwError "fsym: the state has no atom for{indentExpr a}"
+    for a in families do
+      let a ← instantiateMVars a
+      let mut found := false
+      for i in [0:st.ats.size] do
+        if used.contains i then continue
+        let s' ← saveState
+        if ← unifyFamily a st.ats[i]! then
+          used := used.push i; found := true; break
+        s'.restore
+      unless found do throwError "fsym: the state has no atom of the family{indentExpr a}"
     -- atoms left over that a drop lemma forgets (`@[fsym_drop]`: knowledge, claims)
     if frames.isEmpty then
       let drops := fsymDropExt.getState (← getEnv)
@@ -7391,10 +7421,15 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
       body ← mkAppM ``imp_lift #[hφ, body]
       T := mkSep f T
     -- (a fact that was tried before a later one fixed its unknowns, `s'.ok = true → …` before
-    -- `r = s'`, once more: a goal's declared type keeps the unknowns it was tried with)
+    -- `r = s'`, once more: a goal's declared type keeps the unknowns it was tried with. A fact
+    -- that alone has an unknown, the state at a loop's entry that only the invariant's relation
+    -- names, fixes it by the pure lemma that proves it.)
     left ← left.flatMapM fun m => m.withContext do
       let ty ← m.getType
-      if ty.hasExprMVar && !(← instantiateMVars ty).hasExprMVar then arithGoals m else return [m]
+      if !ty.hasExprMVar then return [m]
+      let ty ← instantiateMVars ty
+      if !ty.hasExprMVar then return ← arithGoals m
+      return if ← pureLemma m (← whnfR ty) true false maxPureLemmas (fix := true) then [] else [m]
     let T' ← instantiateMVars T
     let Qf ← instantiateMVars Qi
     let eT ← acEq T' Qf
