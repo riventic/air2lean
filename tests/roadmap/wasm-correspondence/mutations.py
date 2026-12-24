@@ -3,10 +3,11 @@
 
 `generate OUT` copies the Lake library WasmCorrespondence to `OUT/<name>/WasmCorrespondence` with
 one mutation applied to `WasmCorrespondence/V0_17_1/Wasm32/Gen.lean` and prints `<name> <module>`:
-the module whose theorem must fail on it. That is `WasmCorrespondence.V0_17_1.Proofs` (one proof for
-every target, so a wrong wasm32 translation fails the statement every target shares), or, for the
-event queue, `WasmCorrespondence.V0_17_1.Wasm32.Queue` (one proof text for every target). Each mutant
-is well-typed Lean:
+the module whose theorem must fail on it. That is `WasmCorrespondence.V0_17_1.Proofs`, for a float
+kernel `WasmCorrespondence.V0_17_1.FloatProofs` (one proof for every target, so a wrong wasm32
+translation fails the statement every target shares), or, for the event queue,
+`WasmCorrespondence.V0_17_1.Wasm32.Queue` (one proof text for every target). Each mutant is
+well-typed Lean:
 
 * `int-mix-constant`: `int_mix`'s golden-ratio multiplier off by one;
 * `divmod-panics-swapped`: `minInt / -1` panics with `divisionByZero` and a zero divisor with
@@ -17,13 +18,12 @@ is well-typed Lean:
 * `queue-order-reversed`: the sift-up of a pushed event compares the parent with the child, so the
   heap is not in the event order (`drain`: the result);
 * `queue-array-not-freed`: `des_queue_drain` keeps its stack array (`drain`: the room it gives back);
-* `arith-sub-dropped`: `f64_arith` omits `- y` (`f64_arith_eq`);
-* `sqrt-dropped`: `f64_sqrt` returns its operand (`f64_sqrt_eq`);
-* `to-i64-unchecked`: `f64_to_i64` has no range check: illegal behaviour instead of a panic
-  (`f64_to_i64_eq`);
-* `fma-native-rule`: `f32_fma` rounds once, as the aarch64 instruction does (`f32_fma_eq`: the native
-  rule is not the wasm32 one);
-* `sin-cos`: `f64_sin` calls the target's `cos` (`f64_sin_eq`).
+* `arith-sub-dropped`: `f64_arith` omits `- y`;
+* `sqrt-dropped`: `f64_sqrt` returns its operand;
+* `to-i64-unchecked`: `f64_to_i64` has no range check: illegal behaviour instead of a panic;
+* `fma-native-rule`: `f32_fma` rounds once, as the aarch64 instruction does (the native rule is not
+  the wasm32 one);
+* `sin-cos`: `f64_sin` calls the target's `cos`.
 
 check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`:
 the translation builds and the module fails on it. Only then it reports the kill (`kill NAME`).
@@ -40,6 +40,7 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 LIBRARY = "WasmCorrespondence"
 GEN = "WasmCorrespondence/V0_17_1/Wasm32/Gen.lean"
 PROOFS = "WasmCorrespondence.V0_17_1.Proofs"
+FLOATS = "WasmCorrespondence.V0_17_1.FloatProofs"
 QUEUE = "WasmCorrespondence.V0_17_1.Wasm32.Queue"
 
 # name -> (module, old, new): each `old` occurs exactly once in the retained translation GEN.
@@ -74,12 +75,12 @@ MUTANTS = {
         "    let i3 ← Zig.intCast false false 6 p1 (safe := false)\n    let i4 ← pure (Zig.shl p0 i3)\n"),
     "queue-order-reversed": (QUEUE, "let i83 ← Zig.callR (before i75 i82)", "let i83 ← Zig.callR (before i82 i75)"),
     "queue-array-not-freed": (QUEUE, "with heap := s2 }\n  Zig.free s2\n", "with heap := s2 }\n"),
-    "arith-sub-dropped": (PROOFS, "let i7 ← pure (Zig.Float.sub i6 i3)", "let i7 ← pure i6"),
-    "sqrt-dropped": (PROOFS, "let i2 ← pure (Zig.Float.sqrt i1)", "let i2 ← pure i1"),
-    "to-i64-unchecked": (PROOFS, "Zig.Float.toInt true 64 true i1", "Zig.Float.toInt true 64 false i1"),
-    "fma-native-rule": (PROOFS, "let i9 ← Zig.Float.fmaRt017Chk i4 i6 i8",
+    "arith-sub-dropped": (FLOATS, "let i7 ← pure (Zig.Float.sub i6 i3)", "let i7 ← pure i6"),
+    "sqrt-dropped": (FLOATS, "let i2 ← pure (Zig.Float.sqrt i1)", "let i2 ← pure i1"),
+    "to-i64-unchecked": (FLOATS, "Zig.Float.toInt true 64 true i1", "Zig.Float.toInt true 64 false i1"),
+    "fma-native-rule": (FLOATS, "let i9 ← Zig.Float.fmaRt017Chk i4 i6 i8",
                         "let i9 ← pure (Zig.Float.fmaRt017Fused i4 i6 i8)"),
-    "sin-cos": (PROOFS, "Zig.Float.libm libmImpl .sin i1", "Zig.Float.libm libmImpl .cos i1"),
+    "sin-cos": (FLOATS,"Zig.Float.libm libmImpl .sin i1", "Zig.Float.libm libmImpl .cos i1"),
 }
 
 

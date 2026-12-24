@@ -1,4 +1,4 @@
-import WasmCorrespondence.V0_17_1.Proofs
+import WasmCorrespondence.V0_17_1.FloatProofs
 
 /-!
 # T05: a native theorem does not elaborate as the wasm32 one
@@ -6,13 +6,13 @@ import WasmCorrespondence.V0_17_1.Proofs
 For each class of kernel, the wasm32 statement with the native theorem as its proof is an elaboration
 error (`fail_if_success`), and the wasm32 instance proves it. The statements of an exact kernel differ
 only in the translation they name, so nothing but that name rejects the native theorem. The same for
-wasm32-wasi against wasm32-freestanding. `check.sh` builds this module; `Proofs.not_relabeled` is the
-theorem that the whole contract of one side is false of the other.
+wasm32-wasi against wasm32-freestanding. `check.sh` builds this module; `Proofs.meets_iff` is the
+theorem that the whole contract of a 64-bit target is false of a wasm32 translation.
 -/
 
 namespace WasmCorrespondence.V0_17_1.Relabel
 
-open Zig Zig.FAssn WasmCorrespondence WasmCorrespondence.V0_17_1 Proofs
+open Zig Zig.FAssn WasmCorrespondence WasmCorrespondence.V0_17_1 Proofs FloatProofs
 
 /-! ## Exact -/
 
@@ -48,7 +48,7 @@ example (a b c : BitVec 64) : Wasm32.f32_fma a b c = f32Word (f32Fma Expected.fm
   exact f32_fma_wasm32 a b c
 
 example (a : BitVec 64) :
-    Wasm32.f64_sin a = (Float.libm Wasm32.libmImpl .sin (Float.ofBits a : Float .f64)).toBits? := by
+    Wasm32.f64_sin a = (Zig.Float.libm Wasm32.libmImpl .sin (Zig.Float.ofBits a : Float .f64)).toBits? := by
   fail_if_success exact f64_sin_x64 a
   exact f64_sin_wasm32 a
 

@@ -268,7 +268,7 @@
     ["0x1a000001", "0x19fffffe", "0x00400001"]
    ],
    "random": 200,
-   "why": "@mulAdd rounds once on aarch64 (an instruction) and twice in compiler_rt's fmaf (baseline x86_64, wasm32): equal results or neighbours (Kernels.Meets.f32_fma_tolerated), the same function where the rule is the same (Kernels.Meets.f32_fma_eq_iff). `cases` are the triples that tell the rules apart (FmaRule.eval_witnesses). NaN sign and payload are not specified."
+   "why": "@mulAdd rounds once on aarch64 (an instruction) and twice in compiler_rt's fmaf (baseline x86_64, wasm32): equal results or neighbours (FloatKernels.Meets.f32_fma_tolerated), the same function where the rule is the same (FloatKernels.Meets.f32_fma_eq_iff). `cases` are the triples that tell the rules apart (FmaRule.eval_witnesses). NaN sign and payload are not specified."
   },
   "f64_sin": {
    "class": "tolerated",
@@ -281,7 +281,7 @@
     "f64"
    ],
    "random": 200,
-   "why": "@sin is a libm call (compiler_rt, or the platform libm on macOS), one uninterpreted function per target (MTH-02). The bounds are observations on these inputs; what is proved under LibmContract is the class of the result (Kernels.Meets.f64_sin_tolerated)."
+   "why": "@sin is a libm call (compiler_rt, or the platform libm on macOS), one uninterpreted function per target (MTH-02). The bounds are observations on these inputs; what is proved under LibmContract is the class of the result (FloatKernels.Meets.f64_sin_tolerated)."
   },
   "f64_to_i64": {
    "class": "exact",
@@ -561,122 +561,122 @@
   {
    "kernel": "f64_arith",
    "target": "x86_64-linux",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_arith_x64",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_arith_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_arith",
    "target": "aarch64-macos",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_arith_a64",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_arith_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_arith",
    "target": "wasm32-freestanding",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_arith_wasm32",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_arith_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_arith",
    "target": "wasm32-wasi",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_arith_wasi",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_arith_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_sqrt",
    "target": "x86_64-linux",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_sqrt_x64",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_sqrt_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_sqrt",
    "target": "aarch64-macos",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_sqrt_a64",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_sqrt_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_sqrt",
    "target": "wasm32-freestanding",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_sqrt_wasm32",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_sqrt_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_sqrt",
    "target": "wasm32-wasi",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_sqrt_wasi",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_sqrt_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_to_i64",
    "target": "x86_64-linux",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_to_i64_x64",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_to_i64_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_to_i64",
    "target": "aarch64-macos",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_to_i64_a64",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_to_i64_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_to_i64",
    "target": "wasm32-freestanding",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_to_i64_wasm32",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_to_i64_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_to_i64",
    "target": "wasm32-wasi",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_to_i64_wasi",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_to_i64_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f32_fma",
    "target": "x86_64-linux",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f32_fma_x64",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f32_fma_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f32_fma",
    "target": "aarch64-macos",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f32_fma_a64",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f32_fma_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f32_fma",
    "target": "wasm32-freestanding",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f32_fma_wasm32",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f32_fma_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f32_fma",
    "target": "wasm32-wasi",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f32_fma_wasi",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f32_fma_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_sin",
    "target": "x86_64-linux",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_sin_x64",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_sin_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_sin",
    "target": "aarch64-macos",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_sin_a64",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_sin_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_sin",
    "target": "wasm32-freestanding",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_sin_wasm32",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_sin_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   },
   {
    "kernel": "f64_sin",
    "target": "wasm32-wasi",
-   "theorem": "WasmCorrespondence.V0_17_1.Proofs.f64_sin_wasi",
-   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.FloatProofs.f64_sin_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/FloatProofs.lean"
   }
  ]
 }

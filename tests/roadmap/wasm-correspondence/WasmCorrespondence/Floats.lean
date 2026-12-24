@@ -6,14 +6,14 @@ import ZigLean.Float.LibmContract
 
 * `f64_arith`, `f64_sqrt`, `f64_to_i64` are IEEE operations: one function for every target.
 * A **NaN result** has no defined sign or payload. The model returns `.unspecified` for its bits
-  (`Float.toBits?`); `Allowed r w` is the set of words `w` a target may return, and two allowed words
+  (`Zig.Float.toBits?`); `Allowed r w` is the set of words `w` a target may return, and two allowed words
   are equal or both NaN (`Allowed.agree`). This is the relation's class `tolerated` with 0 ulp.
 * `f32_fma` depends on how the target does `@mulAdd` (`FmaRule`): the instruction of aarch64 rounds
   once, compiler_rt's `fmaf` (x86_64 without FMA, wasm32) rounds the exact `f64` product and sum
   first. The rules are different functions (`FmaRule.eval_injective`), so no equality of targets
   holds; what holds is `FmaRule.tolerated`: the two results are equal, or no `f32` value lies strictly
   between them. This is the class `tolerated` with 1 ulp.
-* `f64_sin` is one uninterpreted function per target (`Float.libm`, premise MTH-02). Its contract
+* `f64_sin` is one uninterpreted function per target (`Zig.Float.libm`, premise MTH-02). Its contract
   (`LibmContract .sin`) fixes the results at NaN, infinities and zeros and that a finite operand
   gives a finite result, and bounds no error (`sin_tolerated`).
 -/
@@ -26,46 +26,46 @@ open Zig
 
 /-- The words a target may return for the float result `r`: its bits, or any NaN for a NaN. -/
 def Allowed {fmt : FloatFmt} (r : Float fmt) (w : BitVec fmt.width) : Prop :=
-  if r.isNaN then (Float.ofBits w : Float fmt).isNaN else w = r.bits
+  if r.isNaN then (Zig.Float.ofBits w : Float fmt).isNaN else w = r.bits
 
 /-- Two targets' words for one result are equal or both NaN. -/
 theorem Allowed.agree {fmt : FloatFmt} {r : Float fmt} {w w' : BitVec fmt.width} (h : Allowed r w)
     (h' : Allowed r w') :
-    w = w' ∨ (Float.ofBits w : Float fmt).isNaN ∧ (Float.ofBits w' : Float fmt).isNaN := by
+    w = w' ∨ (Zig.Float.ofBits w : Float fmt).isNaN ∧ (Zig.Float.ofBits w' : Float fmt).isNaN := by
   unfold Allowed at h h'
   split at h
   · rename_i hr
-    rw [if_pos hr] at h'
+    rw [ite_eq_left hr] at h'
     exact .inr ⟨h, h'⟩
   · rename_i hr
-    rw [if_neg hr] at h'
+    rw [ite_eq_right hr] at h'
     exact .inl (h.trans h'.symm)
 
 /-- Where the model returns a word, it is the only allowed one. -/
 theorem Allowed.of_toBits {fmt : FloatFmt} {r : Float fmt} {v w : BitVec fmt.width}
     (h : r.toBits? = pure v) (hw : Allowed r w) : w = v := by
-  unfold Float.toBits? at h
+  unfold Zig.Float.toBits? at h
   unfold Allowed at hw
   split at h
   · cases congrArg ExceptT.run h
   · rename_i hr
-    rw [if_neg hr] at hw
+    rw [ite_eq_right hr] at hw
     exact hw.trans (Except.ok.inj (Option.some.inj h))
 
 /-! ## The kernels as functions of floats -/
 
 /-- `x * y + x / y - y`, each operation rounded once. -/
 def f64Arith (a b : BitVec 64) : Float .f64 :=
-  let x : Float .f64 := Float.ofBits a
-  let y : Float .f64 := Float.ofBits b
-  Float.sub (Float.add (Float.mul x y) (Float.div x y)) y
+  let x : Float .f64 := Zig.Float.ofBits a
+  let y : Float .f64 := Zig.Float.ofBits b
+  Zig.Float.sub (Zig.Float.add (Zig.Float.mul x y) (Zig.Float.div x y)) y
 
 /-- `@sqrt`, rounded once. -/
-def f64Sqrt (a : BitVec 64) : Float .f64 := Float.sqrt (Float.ofBits a)
+def f64Sqrt (a : BitVec 64) : Float .f64 := Zig.Float.sqrt (Zig.Float.ofBits a)
 
 /-- `@intFromFloat` to `i64` in a safe mode. -/
 def f64ToI64 (a : BitVec 64) : Result (BitVec 64) :=
-  Float.toInt true 64 true (Float.ofBits a : Float .f64)
+  Zig.Float.toInt true 64 true (Zig.Float.ofBits a : Float .f64)
 
 /-! ## `@mulAdd` on `f32` -/
 
@@ -80,23 +80,23 @@ inductive FmaRule where
   deriving DecidableEq
 
 def FmaRule.eval : FmaRule → Float .f32 → Float .f32 → Float .f32 → Float .f32
-  | .fused => Float.fma
-  | .routine => Float.fmaRt
-  | .routine017 => Float.fmaRt017
+  | .fused => Zig.Float.fma
+  | .routine => Zig.Float.fmaRt
+  | .routine017 => Zig.Float.fmaRt017
 
 /-- `f32_fma` under a rule: the operands are the low 32 bits. -/
 def f32Fma (rule : FmaRule) (a b c : BitVec 64) : Float .f32 :=
-  rule.eval (Float.ofBits (a.setWidth 32)) (Float.ofBits (b.setWidth 32)) (Float.ofBits (c.setWidth 32))
+  rule.eval (Zig.Float.ofBits (a.setWidth 32)) (Zig.Float.ofBits (b.setWidth 32)) (Zig.Float.ofBits (c.setWidth 32))
 
 /-- No float of the format lies strictly between `r` and `r'` (as values: the sign of a zero is not
 compared). -/
 def Adjacent {fmt : FloatFmt} (r r' : Float fmt) : Prop :=
   ∀ (d : Float fmt) v, d.toRat? = some v →
-    Float.le r d = true ∧ Float.le r' d = true ∨ Float.le d r = true ∧ Float.le d r' = true
+    Zig.Float.le r d = true ∧ Zig.Float.le r' d = true ∨ Zig.Float.le d r = true ∧ Zig.Float.le d r' = true
 
 private theorem FmaRule.faithful (rule : FmaRule) {x y z : Float .f32} {a b c : Rat}
     (hx : x.toRat? = some a) (hy : y.toRat? = some b) (hz : z.toRat? = some c) :
-    Float.Faithful (a * b + c) (rule.eval x y z) := by
+    Zig.Float.Faithful (a * b + c) (rule.eval x y z) := by
   cases rule with
   | fused => exact fma_faithful (by decide) (by decide) hx hy hz
   | routine => exact fmaRt_faithful_f32 hx hy hz
@@ -104,7 +104,7 @@ private theorem FmaRule.faithful (rule : FmaRule) {x y z : Float .f32} {a b c : 
 
 /-- **On a NaN or infinite operand every rule gives one result.** -/
 theorem FmaRule.eval_of_not_finite (rule : FmaRule) {x y z : Float .f32}
-    (h : x.toRat? = none ∨ y.toRat? = none ∨ z.toRat? = none) : rule.eval x y z = Float.fma x y z := by
+    (h : x.toRat? = none ∨ y.toRat? = none ∨ z.toRat? = none) : rule.eval x y z = Zig.Float.fma x y z := by
   cases rule with
   | fused => rfl
   | routine => exact (fmaRt_f32_of_not_finite h).1
@@ -138,9 +138,9 @@ theorem FmaRule.eval_witnesses (rule : FmaRule) :
       (f32Fma rule 0x1a000001 0x19fffffe 0x00400001).toBits? =
         pure (if rule = .fused then 0x00400001 else 0x00400002) := by
   have number : ∀ {r : Float .f32} {w : BitVec 32}, r.bits = w →
-      (Float.ofBits w : Float .f32).isNaN = false → r.toBits? = pure w := by
+      (Zig.Float.ofBits w : Float .f32).isNaN = false → r.toBits? = pure w := by
     rintro ⟨_⟩ _ rfl hn
-    exact if_neg (by rw [show Float.isNaN _ = false from hn]; decide)
+    exact ite_eq_right (by rw [show Zig.Float.isNaN _ = false from hn]; decide)
   cases rule <;> exact ⟨number (by decide +kernel) (by decide), number (by decide +kernel) (by decide)⟩
 
 /-- **The rules are different functions.** -/
@@ -170,9 +170,117 @@ theorem sin_tolerated {f f' : Float .f64 → Float .f64} (C : LibmContract .sin 
     fun q h => ⟨(C x).finite q h trivial, (C' x).finite q h trivial⟩⟩
   cases hc : x.classify with
   | nan =>
-    have hn : x.isNaN = true := by simp only [Float.isNaN, hc]
+    have hn : x.isNaN = true := by simp only [Zig.Float.isNaN, hc]
     exact ⟨(C x).nan hn, (C' x).nan hn⟩
   | inf neg => exact ⟨(C x).atInf neg hc, (C' x).atInf neg hc⟩
-  | finite s m e => simp [Float.toRat?, hc] at h
+  | finite s m e => simp [Zig.Float.toRat?, hc] at h
+
+/-! ## The contract -/
+
+/-- What of a target profile the float kernels' results depend on. -/
+structure FloatProfile where
+  fma : FmaRule
+  libm : LibmImpl
+
+/-- The translations of the float kernels of `kernels.zig` for one target profile. -/
+structure FloatKernels where
+  f64_arith : BitVec 64 → BitVec 64 → Result (BitVec 64)
+  f64_sqrt : BitVec 64 → Result (BitVec 64)
+  f64_to_i64 : BitVec 64 → Result (BitVec 64)
+  f32_fma : BitVec 64 → BitVec 64 → BitVec 64 → Result (BitVec 64)
+  f64_sin : BitVec 64 → Result (BitVec 64)
+
+/-- The bits of an `f32` result in a `u64`; a NaN's are `.unspecified`. -/
+def f32Word (r : Float .f32) : Result (BitVec 64) := (BitVec.setWidth 64) <$> r.toBits?
+
+/-- The contract of a translation for the float profile `p`: only `f32_fma` and `f64_sin` mention
+it. -/
+structure FloatKernels.Meets (k : FloatKernels) (p : FloatProfile) : Prop where
+  arith : ∀ a b, k.f64_arith a b = (f64Arith a b).toBits?
+  sqrt : ∀ a, k.f64_sqrt a = (f64Sqrt a).toBits?
+  to_i64 : ∀ a, k.f64_to_i64 a = f64ToI64 a
+  fma : ∀ a b c, k.f32_fma a b c = f32Word (f32Fma p.fma a b c)
+  sin : ∀ a, k.f64_sin a = (Zig.Float.libm p.libm .sin (Zig.Float.ofBits a : Float .f64)).toBits?
+
+/-! ## What two translations share -/
+
+/-- **The IEEE kernels do not depend on the target**: translations that meet the contract, for any two
+profiles, are the same functions on them. A NaN result is `.unspecified` in both, so the words that
+two targets return agree up to a NaN's bits (`Allowed.agree`). -/
+theorem FloatKernels.Meets.ieee_agree {k k' : FloatKernels} {p p' : FloatProfile} (h : k.Meets p)
+    (h' : k'.Meets p') :
+    k.f64_arith = k'.f64_arith ∧ k.f64_sqrt = k'.f64_sqrt ∧ k.f64_to_i64 = k'.f64_to_i64 := by
+  refine ⟨?_, ?_, ?_⟩
+  · funext a b; rw [h.arith, h'.arith]
+  · funext a; rw [h.sqrt, h'.sqrt]
+  · funext a; rw [h.to_i64, h'.to_i64]
+
+/-- **`@mulAdd` on `f32` between two targets**: each result is the word of a float, and the two
+floats are equal or neighbours, whatever the operands. -/
+theorem FloatKernels.Meets.f32_fma_tolerated {k k' : FloatKernels} {p p' : FloatProfile}
+    (h : k.Meets p) (h' : k'.Meets p') (a b c : BitVec 64) :
+    ∃ r r' : Float .f32, k.f32_fma a b c = f32Word r ∧ k'.f32_fma a b c = f32Word r' ∧
+      (r = r' ∨ Adjacent r r') :=
+  ⟨_, _, h.fma a b c, h'.fma a b c, FmaRule.tolerated _ _ _ _ _⟩
+
+/-- A NaN or infinite operand leaves no tolerance. -/
+theorem FloatKernels.Meets.f32_fma_agree_of_not_finite {k k' : FloatKernels} {p p' : FloatProfile}
+    (h : k.Meets p) (h' : k'.Meets p') (a b c : BitVec 64)
+    (hn : (Zig.Float.ofBits (a.setWidth 32) : Float .f32).toRat? = none ∨
+      (Zig.Float.ofBits (b.setWidth 32) : Float .f32).toRat? = none ∨
+      (Zig.Float.ofBits (c.setWidth 32) : Float .f32).toRat? = none) :
+    k.f32_fma a b c = k'.f32_fma a b c := by
+  rw [h.fma, h'.fma, f32Fma, f32Fma, FmaRule.eval_of_not_finite _ hn, FmaRule.eval_of_not_finite _ hn]
+
+private theorem f32Word_inj {r r' : Float .f32} (h : f32Word r = f32Word r') :
+    r.toBits? = r'.toBits? := by
+  unfold f32Word at h
+  unfold Zig.Float.toBits? at h ⊢
+  split at h <;> split at h
+  · rfl
+  · cases congrArg ExceptT.run h
+  · cases congrArg ExceptT.run h
+  · have e : r.bits.setWidth 64 = r'.bits.setWidth 64 := Except.ok.inj (Option.some.inj h)
+    have e' := congrArg BitVec.toNat e
+    have l := r.bits.isLt
+    have l' := r'.bits.isLt
+    simp only [FloatFmt.width] at l l'
+    simp only [BitVec.toNat_setWidth] at e'
+    rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at e'
+    rw [BitVec.eq_of_toNat_eq e']
+
+/-- **The tolerance is needed**: two targets compute one `f32_fma` exactly when they do `@mulAdd`
+the same way. -/
+theorem FloatKernels.Meets.f32_fma_eq_iff {k k' : FloatKernels} {p p' : FloatProfile} (h : k.Meets p)
+    (h' : k'.Meets p') : k.f32_fma = k'.f32_fma ↔ p.fma = p'.fma := by
+  refine ⟨fun e => FmaRule.eval_injective fun a b c => f32Word_inj ?_,
+    fun e => funext fun a => funext fun b => funext fun c => by rw [h.fma, h'.fma, e]⟩
+  rw [← h.fma, ← h'.fma, e]
+
+/-- **`@sin` between two targets** whose routines meet the contract: the word of a zero is itself on
+both, a NaN or infinite operand gives an unspecified NaN on both, and any other operand gives the
+word of a finite float on each, with no bound on their distance (`sin_tolerated`). -/
+theorem FloatKernels.Meets.f64_sin_tolerated {k k' : FloatKernels} {p p' : FloatProfile}
+    (h : k.Meets p) (h' : k'.Meets p') (C : LibmContract .sin .f64 (Zig.Float.libm p.libm .sin))
+    (C' : LibmContract .sin .f64 (Zig.Float.libm p'.libm .sin)) (a : BitVec 64) :
+    let x : Float .f64 := Zig.Float.ofBits a
+    (x.toRat? = none → k.f64_sin a = throw .unspecified ∧ k'.f64_sin a = throw .unspecified) ∧
+      (x.toRat? = some 0 → k.f64_sin a = pure a ∧ k'.f64_sin a = pure a) ∧
+      ∀ q, x.toRat? = some q → ∃ r r' : Float .f64, k.f64_sin a = pure r.bits ∧
+        k'.f64_sin a = pure r'.bits ∧ (∃ v, r.toRat? = some v) ∧ ∃ v, r'.toRat? = some v := by
+  have number : ∀ {r : Float .f64} {v}, r.toRat? = some v → r.toBits? = pure r.bits := by
+    intro r v hv
+    unfold Zig.Float.toRat? at hv
+    unfold Zig.Float.toBits? Zig.Float.isNaN
+    cases hc : r.classify <;> simp_all
+  have nan : ∀ {r : Float .f64}, r.isNaN = true → r.toBits? = throw .unspecified := by
+    intro r hr; rw [Zig.Float.toBits?, ite_eq_left hr]
+  obtain ⟨t1, t2, t3⟩ := sin_tolerated C C' (Zig.Float.ofBits a)
+  rw [h.sin, h'.sin]
+  refine ⟨fun hx => ⟨nan (t1 hx).1, nan (t1 hx).2⟩, fun hx => ?_, fun q hq => ?_⟩
+  · rw [(t2 hx).1, (t2 hx).2]
+    exact ⟨number hx, number hx⟩
+  · obtain ⟨⟨v, hv⟩, v', hv'⟩ := t3 q hq
+    exact ⟨_, _, number hv, number hv', ⟨v, hv⟩, v', hv'⟩
 
 end WasmCorrespondence

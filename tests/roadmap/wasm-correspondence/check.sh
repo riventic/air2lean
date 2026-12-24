@@ -53,24 +53,28 @@ for v in "${versions[@]}"; do
       "$case_dir/WasmCorrespondence/V0_17_1/X64/Queue.lean" "${renamed[@]}"
     modules+=("WasmCorrespondence.$V.$ns.Queue")
   done
-  # One proof file for every version: the written one (0.17.1), the version renamed.
-  [ "$V" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
-    "$case_dir/WasmCorrespondence/V0_17_1/Proofs.lean" --subst "V0_17_1=$V"
-  modules+=("WasmCorrespondence.$V.Proofs")
+  # One text of each proof file for every version: the written one (0.17.1), the version renamed.
+  for proofs in Proofs FloatProofs; do
+    [ "$V" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
+      "$case_dir/WasmCorrespondence/V0_17_1/$proofs.lean" --subst "V0_17_1=$V"
+    modules+=("WasmCorrespondence.$V.$proofs")
+  done
 done
 python3 -B scripts/fixtures.py build WasmCorrespondence
 python3 -B scripts/fixtures.py audit "${modules[@]}" \
   --declaration WasmCorrespondence.V0_17_1.Proofs.meets \
-  --declaration WasmCorrespondence.V0_17_1.Proofs.not_relabeled \
-  --declaration WasmCorrespondence.V0_17_1.Proofs.f32_fma_targets \
+  --declaration WasmCorrespondence.V0_17_1.Proofs.meets_iff \
+  --declaration WasmCorrespondence.V0_17_1.FloatProofs.meets \
+  --declaration WasmCorrespondence.V0_17_1.FloatProofs.f32_fma_targets \
   --declaration WasmCorrespondence.Kernels.Meets.exact_agree \
   --declaration WasmCorrespondence.Kernels.Meets.des_queue_drain_agree \
   --declaration WasmCorrespondence.Allowed.agree \
   --declaration WasmCorrespondence.FmaRule.eval_witnesses \
-  --declaration WasmCorrespondence.Kernels.Meets.f32_fma_tolerated \
-  --declaration WasmCorrespondence.Kernels.Meets.f32_fma_agree_of_not_finite \
-  --declaration WasmCorrespondence.Kernels.Meets.f32_fma_eq_iff \
-  --declaration WasmCorrespondence.Kernels.Meets.f64_sin_tolerated \
+  --declaration WasmCorrespondence.FloatKernels.Meets.ieee_agree \
+  --declaration WasmCorrespondence.FloatKernels.Meets.f32_fma_tolerated \
+  --declaration WasmCorrespondence.FloatKernels.Meets.f32_fma_agree_of_not_finite \
+  --declaration WasmCorrespondence.FloatKernels.Meets.f32_fma_eq_iff \
+  --declaration WasmCorrespondence.FloatKernels.Meets.f64_sin_tolerated \
   --declaration WasmCorrespondence.Kernels.Meets.usize_bits_eq_iff \
   --declaration WasmCorrespondence.Kernels.Meets.pw_byte_count_eq_iff \
   --declaration WasmCorrespondence.Kernels.Meets.pw_succ_eq_iff \
