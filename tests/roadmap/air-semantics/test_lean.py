@@ -105,7 +105,8 @@ BINDING_MUTANTS = {
 # `explicit` renders a short-form mutation text in the embedded term's syntax: every argument of
 # an application on a line of its own (`Reify.term`; one long line made the `.ilean` writer slow).
 CTOR_TYPES = {
-    'Op': ('arith', 'cmp', 'div', 'ret', 'fieldPtr', 'store', 'isNonErr', 'isErr', 'isNull', 'isNonNull'),
+    'Op': ('arith', 'cmp', 'div', 'ret', 'fieldPtr', 'structFieldVal', 'store', 'isNonErr', 'isErr', 'isNull',
+           'isNonNull'),
     'ArithOp': ('mul', 'add', 'sub'), 'Mode': ('checked', 'wrap', 'sat'),
     'CmpOp': ('gt', 'lt', 'eq', 'ne'), 'DivOp': ('rem', 'divTrunc'),
     'Val': ('inst', 'bool', 'int', 'errUnionErr'),
@@ -219,6 +220,14 @@ def reject_mutant(name, source, old, new, theorem, scope, tmp):
         block = source[start_def:end_def]
         assert block.count(explicit(old)) == 1, (name, fn, old)
         mutated = source[:start_def] + block.replace(explicit(old), explicit(new)) + source[end_def:]
+        # A function with structs restates its body in `air_<fn>_body` (`rfl`), which the step rewrites by:
+        # mutate that copy too, or the two copies disagree before the step is reached.
+        fact = mutated.find(f'theorem air_{fn}_body ')
+        if scope == 'def' and fact >= 0:
+            end_fact = mutated.index(' := rfl', fact)
+            body = mutated[fact:end_fact]
+            assert body.count(old) == 1, (name, fn, old)
+            mutated = mutated[:fact] + body.replace(old, new) + mutated[end_fact:]
         if scope == 'all':
             # A function with loops restates its AIR in its body and loop lemmas: mutate
             # every copy too, so only the generated code disagrees with the AIR.
