@@ -115,32 +115,27 @@ triaged mismatches with a reproducer, and the examples left out. `scripts/build-
 runs the x86_64-linux pairs in the pinned linux/amd64 local-CI image (emulated on an arm64
 host; under Rosetta the harness is linked with `-z norelro`, see [rosetta.md](rosetta.md)).
 
-Zig 0.16.0 (stock), 86410 cases per aarch64-macos and aarch64-linux run (each host's own
-translations, `scripts/check-tree.py create --host-goldens 0.16.0`) and 87614 per x86_64-linux run. The
-x86_64-linux Debug, ReleaseFast and ReleaseSmall LLVM records were re-recorded from the native CI
-run after batches 7-8 added examples (87409 cases), and again after the soundness batch (87413
-cases: four asm fault inputs; inexact float `@divExact`, MM-3 out-of-bounds pointers and the
-`@fieldParentPtr` cases are pinned illegal, so the 85 float `@divExact` mismatches are now
-`illegal_exclusion`), and again after the `lists` allocation-failure oracle added 200 cases
-(87614 per x86_64-linux run, 86410 per aarch64 run). The x86_64-linux LLVM records of all four
-modes were re-recorded from native runs on x86_64 Linux (stock Zig digest equal to the CI
-runner's), the aarch64-linux ones from a native `linux/arm64` container and the aarch64-macos
-ones on the Apple host; CI uploads the summaries (`build-mode-summaries-*`) and verifies the
-records on every run. Which `atomics.mpRelaxed` inputs count as `illegal_exclusion` varies from
-run to run (the harness prefers a schedule that matches the native result over a data race,
+Zig 0.16.0 (stock), 88862 cases per aarch64-macos and aarch64-linux run (each host's own
+translations, `scripts/check-tree.py create --host-goldens 0.16.0`), recorded on 2026-12-24 on the
+Apple host and in a native `linux/arm64` container. **The x86_64-linux LLVM records of every version
+are stale**: they are native runs with fewer inputs (87614 cases at 0.16.0, where the present corpus has
+90066), so `record --verify` fails on them. Inexact float `@divExact`, MM-3 out-of-bounds pointers and
+the `@fieldParentPtr` cases are pinned illegal (`illegal_exclusion`). CI uploads the summaries
+(`build-mode-summaries-*`) and verifies the 0.16.0 records on every run. Which `atomics.mpRelaxed`
+inputs count as `illegal_exclusion` varies from run to run (the harness prefers a schedule that matches the native result over a data race,
 `tests/diff/ScheduleSearch.lean`, and the native result of that deliberate race depends on thread
 timing); `record --verify` does not compare that count.
 
 | Target | Mode | Backend | Mismatches | `ub_excluded` |
 | --- | --- | --- | --- | --- |
 | aarch64-macos | ReleaseSafe, Debug | llvm | 0 | 0 |
-| aarch64-macos | ReleaseFast, ReleaseSmall | llvm | 0 | 4922 |
+| aarch64-macos | ReleaseFast, ReleaseSmall | llvm | 155 (`layout.setNum`, BM-1) | 4922 |
 | aarch64-linux | ReleaseSafe, Debug | llvm | 0 | 0 |
-| aarch64-linux | ReleaseFast, ReleaseSmall | llvm | 0 | 4922 |
-| x86_64-linux | ReleaseSafe, Debug | llvm | 0 | 0 |
-| x86_64-linux | ReleaseFast, ReleaseSmall | llvm | 0 | 4922 |
+| aarch64-linux | ReleaseFast, ReleaseSmall | llvm | 155 (`layout.setNum`, BM-1) | 4922 |
+| x86_64-linux | ReleaseSafe, Debug | llvm | 0 (stale) | 0 |
+| x86_64-linux | ReleaseFast, ReleaseSmall | llvm | 0 (stale, before BM-3; CI shows the 155) | 4922 |
 | x86_64-linux | ReleaseSafe, Debug | stage2_x86_64 | 0 at 0.15.2, 0.16.0 and 0.17.1 (native, 74121–74221 cases each; `layout` rejected, `asm` not compiled) | 0 |
-| x86_64-linux | ReleaseFast | stage2_x86_64 | 0 (0.16.0, emulated, 34343 cases; `floatops` rejected then) | 4035 |
+| x86_64-linux | ReleaseFast | stage2_x86_64 | 0 (stale: 0.16.0, emulated, 34343 cases; `floatops` rejected then) | 4035 |
 | x86_64-linux | ReleaseSmall | stage2_x86_64 | no run | |
 
 Each host tests its own translation, whose float rules are that target's (`docs/floats.md`
@@ -153,12 +148,12 @@ version's stock compiler and that host's translations:
 
 | Version | Target | Cases per mode | Mismatches | `host_difference` |
 | --- | --- | --- | --- | --- |
-| 0.15.2 | x86_64-linux | 88766 | 0 | 0 |
-| 0.15.2 | aarch64-linux | 87562 | 0 | 0 |
+| 0.15.2 | x86_64-linux | 88766 (stale) | 0 | 0 |
+| 0.15.2 | aarch64-linux | 88762 | 0 | 0 |
 | 0.15.2 | aarch64-macos | 87562 | 0 | 583 |
-| 0.14.1 | x86_64-linux | 66529 | 0 | 0 |
-| 0.14.1 | aarch64-linux | 66529 | 0 | 0 |
-| 0.14.1 | aarch64-macos | 66529 | 4, **not recorded** | 583 |
+| 0.14.1 | x86_64-linux | 66529 (stale) | 0 | 0 |
+| 0.14.1 | aarch64-linux | 67729 | 0 | 0 |
+| 0.14.1 | aarch64-macos | 66529 (earlier corpus) | 4, **not recorded** | 583 |
 
 On aarch64-macos, the Zig 0.14.1 and 0.15.2 binaries import libSystem's libm (`log`, `log2`,
 `log10` are undefined symbols), while the test's oracle for `Zig.Float.libm` is that version's
@@ -172,19 +167,35 @@ alike), where 0.14.1's compiler_rt scales the unshifted bits and libSystem is ri
 run writes no record, so **0.14.1 aarch64-macos is not qualified** in Debug or ReleaseSafe.
 
 **Zig 0.17.1 runs.** `assurance/build-mode-runs/0.17.1--<target>--<mode>--llvm.json` holds the
-ReleaseSafe and Debug runs of x86_64-linux (arc, native; 87614 cases), aarch64-linux (native
-`linux/arm64` container; 86410) and aarch64-macos (Apple host; 86410), each against that host's
-0.17.1 translations (`check-tree.py create --host-goldens 0.17.1`): 0 mismatches, 0 `ub_excluded`.
-`examples/threadsync` is `version_excluded` (its `zig-versions` does not list 0.17.1). There is
-no ReleaseFast or ReleaseSmall record for 0.17.1: `layout.setNum` (171 cases, all three hosts)
-mismatches there: it is the open finding BM-1 above (the model writes `Num`'s hidden tag byte at
-offset 4, which the unchecked build's 4-byte `Num` does not have;
-[reproducer](../tests/roadmap/build-modes/reproducers/bare-union-safety-tag.zig)). The 0.16.0
-records hid it only because the oracle rendered the 0.16.0 tag byte (one defined bit) as a
-wildcard (BM-3, fixed): with per-bit comparison the 0.16.0 x86_64-linux ReleaseFast and
-ReleaseSmall runs show 155 `layout.setNum` mismatches too, so those committed records no longer
-reproduce until BM-1 is decided. The other
-0.17.1 mismatch, `floatops.op80`
+ReleaseSafe and Debug runs of x86_64-linux (arc, native; 87614 cases, stale), aarch64-linux (native
+`linux/arm64` container; ReleaseSafe 88862, Debug 86410 and stale) and aarch64-macos (Apple host;
+88862), each against that host's 0.17.1 translations (`check-tree.py create --host-goldens 0.17.1`):
+0 mismatches, 0 `ub_excluded` in every committed record.
+`examples/threadsync` is `version_excluded` (its `zig-versions` does not list 0.17.1).
+
+**Open: `f16` `@mulAdd` in the 0.17.1 aarch64-linux Debug build.** The new Debug run has 4
+mismatches in `floatops.op16` (selector 4), so no new record was written; the committed one (86410
+cases) is older than these inputs and does not reproduce:
+
+| Operands | Debug build | Model |
+| --- | --- | --- |
+| `0xc290, 0xc47c, 0x0ffe` | `0x4b5c` | `0x4b5b` |
+| `0xbf80, 0x74e8, 0x154e` | `0xf89a` | `0xf899` |
+| `0xee40, 0xb848, 0x0643` | `0x6ab0` | `0x6ab1` |
+| `0x3e00, 0x3c01, 0x8001` | `0x3e02` | `0x3e01` |
+
+At `-mcpu=baseline` the Debug build computes the operation through `f32` (`fcvt s; fmadd s; fcvt h`,
+rounded twice), the ReleaseSafe build through `f64` (`fcvt d; fmadd d; fcvt h`), which is the model's
+0.17.1 rule ([floats.md](floats.md) §Targets). The ReleaseSafe run agrees on all four. The mismatch is
+not triaged, and the Debug record's scope names it.
+
+There is no ReleaseFast or ReleaseSmall record for 0.17.1. Its earlier runs show BM-1 in 171
+`layout.setNum` cases on all three hosts (the model writes `Num`'s hidden tag byte at offset 4, which
+the unchecked build's 4-byte `Num` does not have;
+[reproducer](../tests/roadmap/build-modes/reproducers/bare-union-safety-tag.zig)). At 0.16.0 the
+same finding is 155 cases. The older 0.16.0 records hid it because the oracle rendered the tag byte
+(one defined bit) as a wildcard (BM-3, fixed); the committed x86_64-linux ones are still of that kind
+and do not reproduce. The other 0.17.1 mismatch, `floatops.op80`
 `@trunc` of the zero-extension f80 pseudo-denormal `0x00008000000000000000` (2 cases, ReleaseSmall
 on x86_64-linux), is fixed (BM-2): its result depends on the mode and target, so the model gives
 `.unspecified` there (docs/floats.md group I).
@@ -195,7 +206,7 @@ container (Ubuntu 24.04, stock Zig 0.16.0 `aarch64-linux`, the Lean toolchain fr
 instruction emulation (`emulated: false`). The CI job `build-modes-aarch64-linux`
 (`ubuntu-24.04-arm`, hosted hardware) re-runs all four modes against the records and
 checks the case count, examples, mismatches and exclusions; its counts are the container's
-(86410 cases; 4922 `ub_excluded` in ReleaseFast and ReleaseSmall, none otherwise).
+(88862 cases; 4922 `ub_excluded` and 155 mismatches in ReleaseFast and ReleaseSmall, none otherwise).
 
 The aarch64-linux runs include `floatops` and `floatconv`: they test the committed
 aarch64-linux translations (`tests/golden/0.16.0/<ex>/Gen-linux-aarch64.lean`, whose float rules

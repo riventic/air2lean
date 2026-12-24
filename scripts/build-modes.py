@@ -525,6 +525,9 @@ def build_run(summary, cases, args, root, triage):
     if by_function(triage) != by_function(mismatches):
         raise ValueError('mismatches without a matching triage entry, or the reverse: run '
                          f'{by_function(mismatches)}, triaged {by_function(triage)}')
+    typed = sum(entry['cases'] for entry in mismatches)
+    if summary.get('legacy_counts', {}).get('mismatch', typed) != typed:
+        raise ValueError('the run log counts mismatches that no typed row has')
     if (args.diff_exit != 0) != bool(mismatches):
         raise ValueError(f'scripts/diff.sh exited {args.diff_exit}, which the {len(mismatches)} triaged '
                          'mismatching functions do not explain')
