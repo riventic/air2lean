@@ -20,34 +20,17 @@ python3 -B scripts/fixture-exports.py check io-threaded
 root=$work/root
 export LEAN_PATH="$root:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
 mkdir -p "$root/IoThreaded"
-elaborate() { # elaborate MODULE: $root/IoThreaded/MODULE.lean, its messages on stdout
-  "${lean_cmd[@]}" -R "$root" -o "$root/IoThreaded/$1.olean" "$root/IoThreaded/$1.lean"
-}
-# proofs MODULE: it elaborates over the last translation, with only the standard axioms in every
-# theorem and definition.
-proofs() {
-  local out="$work/$1.txt" source="$here/IoThreaded/$1.lean" names
-  names=$(grep -oE '^(theorem|def) [^ :({[]+' "$source" | cut -d' ' -f2)
-  { cat "$source"; echo
-    for name in $names; do echo "#print axioms IoThreaded.$1.$name"; done
-  } > "$root/IoThreaded/$1.lean"
-  elaborate "$1" > "$out" 2>&1 || { cat "$out" >&2; exit 1; }
-  python3 - "$out" "$(wc -w <<< "$names")" <<'PY'
-import re, sys
-text, n = open(sys.argv[1]).read(), int(sys.argv[2])
-groups = re.findall(r"depends on axioms: \[([^\]]*)\]|(does not depend on any axioms)", text)
-used = {a.strip() for g, _ in groups for a in g.split(",") if a.strip()}
-assert ": error" not in text and len(groups) == n, text
-assert used <= {"propext", "Classical.choice", "Quot.sound"}, text
-PY
-}
 for version in 0.16.0 0.17.1; do
   for target in linux:Linux macos:Macos; do
     "$translator" "$here/air-${target%%:*}/$version" -o "$root/IoThreaded/Slots.lean" \
       --namespace IoThreaded.Slots --profile abi64-le-v1 --io-model translated
-    elaborate Slots > "$work/Slots.txt" 2>&1 || { cat "$work/Slots.txt" >&2; exit 1; }
+    "${lean_cmd[@]}" -R "$root" -o "$root/IoThreaded/Slots.olean" "$root/IoThreaded/Slots.lean" \
+      > "$work/Slots.txt" 2>&1 || { cat "$work/Slots.txt" >&2; exit 1; }
     for module in "${target##*:}" Cancel; do
-      proofs "$module"
+      # The audit elaborates the file over this translation: axioms, sorry, kernel replay.
+      python3 -B scripts/theorem_universe.py gate "$here/IoThreaded/$module.lean" \
+        --root "$here/IoThreaded" --lean-path "$root" \
+        --output-dir "$work/universe/$version/${target%%:*}/$module" --replay-cache "$work/replay.json"
       echo "io-threaded: $module holds over the $version ${target%%:*} translation"
     done
   done
