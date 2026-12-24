@@ -503,23 +503,23 @@ def JunkGrew (p : Ptr) (lo hi : Nat) (jh jh' : Heap) : Prop :=
   (∀ l, jh l ≠ none → jh' l ≠ none) ∧
     ∀ b x, p.block = some b → p.off.toNat + lo ≤ x → x < p.off.toNat + hi → jh' (b, x) ≠ none
 
-/-- The junk's new cells record the labels `A`, `K`: every cell of `jh'` is one of `jh` or has
-them. -/
-def JunkFrom (A : Nat) (K : BlockKind) (jh jh' : Heap) : Prop :=
-  ∀ l c, jh' l = some c → jh l = some c ∨ (c.addr = A ∧ c.kind = K)
+/-- The junk's new cells lie in the block of `p` and record the labels `A`, `K`: every cell of `jh'` is
+one of `jh` or one of them. -/
+def JunkFrom (p : Ptr) (A : Nat) (K : BlockKind) (jh jh' : Heap) : Prop :=
+  ∀ l c, jh' l = some c → jh l = some c ∨ (p.block = some l.1 ∧ c.addr = A ∧ c.kind = K)
 
 /-- **A region joins the junk** (`junkAt_absorbR`): the junk gets its bytes (`JunkGrew`), whose
 cells record the region's labels (`JunkFrom`). -/
 theorem junk_grew {p q : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Array Byte} {jh : Heap}
     {R : FAssn} {lo : Nat} (hp0 : 0 ≤ p.off) (hq : q.block = p.block) (hqo : q.off = p.off + lo)
     {r : Res} (h : ((up (regionIn q A S K a bs) ⋆ JunkAt jh) ⋆ R) r) :
-    ∃ jh', JunkGrew p lo (lo + bs.size) jh jh' ∧ JunkFrom A K jh jh' ∧ (JunkAt jh' ⋆ R) r := by
+    ∃ jh', JunkGrew p lo (lo + bs.size) jh jh' ∧ JunkFrom p A K jh jh' ∧ (JunkAt jh' ⋆ R) r := by
   obtain ⟨h₁, hX, h⟩ := junkAt_absorbR h
   refine ⟨h₁ ∪ jh, ⟨fun l hl => Heap.union_ne_none_right hl, fun b x hb h1 h2 => ?_⟩,
     fun l c e => ?_, h⟩
   · have ho : q.off.toNat = p.off.toNat + lo := by omega
     exact Heap.Covers.region_union (by rw [hq]; exact hb) hX (by omega) (by omega)
-  · obtain ⟨-, -, b', -, -, hl⟩ := hX
+  · obtain ⟨-, -, b', hb', -, hl⟩ := hX
     simp only [Heap.union_apply] at e
     cases e1 : h₁ l with
     | none => rw [e1] at e; exact .inl (by simpa using e)
@@ -529,7 +529,7 @@ theorem junk_grew {p q : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Array 
       subst e
       rw [hl] at e1
       split at e1
-      · simp only [Option.some.injEq] at e1; subst e1; exact .inr ⟨rfl, rfl⟩
+      · next hc => simp only [Option.some.injEq] at e1; subst e1; exact .inr ⟨by rw [← hq, hb', hc.1], rfl, rfl⟩
       · cases e1
 
 end Zig
