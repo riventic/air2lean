@@ -54,7 +54,9 @@ for args in "$work"/args/*; do
   LEAN_PATH="$args:$LEAN_PATH" "${lean_cmd[@]}" --run tests/roadmap/undef-operands/EvalArgs.lean > "$args/rows.txt"
   diff tests/roadmap/undef-operands/expected-args.txt "$args/rows.txt"
 done
-# Observing an `undefined` pointer is `.unspecified`, carrying it is not (observe.zig).
+# Observing an `undefined` pointer is `.unspecified`, carrying it is not (observe.zig), and no
+# protocol of a concurrent proof drops such a run (Observe.lean).
+"${lean_cmd[@]}" -R tests/roadmap/undef-operands tests/roadmap/undef-operands/Observe.lean
 for observe in "$work"/observe/*; do
   "${lean_cmd[@]}" -R "$observe" -o "$observe/UndefObserve/Gen.olean" "$observe/UndefObserve/Gen.lean"
   LEAN_PATH="$observe:$LEAN_PATH" "${lean_cmd[@]}" --run tests/roadmap/undef-operands/EvalObserve.lean > "$observe/rows.txt"

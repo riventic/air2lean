@@ -148,11 +148,12 @@ theorem dueOf_spec (j : Ptr) (m : Mem) (hj : m.inBounds j = true)
   simp only [StateT.run] at hp
   simp [dueOf, zig_unfold, hp]
 
-/-- Out of bounds, `&j.due` is illegal behaviour (LLVM poison), not a pointer. -/
-theorem dueOf_oob (j : Ptr) (m : Mem) (h : m.inBounds (j.add 4) = false) :
+/-- Out of bounds, `&j.due` is illegal behaviour (LLVM poison), not a pointer. A field of an
+`undefined` pointer is that pointer (`ptrProject`). -/
+theorem dueOf_oob (j : Ptr) (m : Mem) (hu : j.isUndef = false) (h : m.inBounds (j.add 4) = false) :
     (dueOf j).run m = throw .illegal := by
   have hne : j.add 4 ≠ j := by intro he; have := congrArg Ptr.off he; simp [Ptr.add_off] at this; omega
-  have hp := ptrProject_illegal (m := m) (·.add 4) hne (by simp [h])
+  have hp := ptrProject_illegal (m := m) (·.add 4) hne hu (by simp [h])
   simp only [StateT.run] at hp
   simp [dueOf, zig_unfold, hp]
 

@@ -3175,8 +3175,8 @@ subset. `tyOf` is the operand's type. -/
 def checkUndefOperands (f : Func) (tyOf : Val → Option TyId) (i : Inst) : Except String Unit := do
   let fail {α : Type} (what : String) : Except String α := throw (undefMessage f i.id what)
   -- `--allocator-model translated`: an `undefined` single/many-item pointer operand is a pointer
-  -- without an address (`Zig.undefPtr`), e.g. `page_allocator.ptr`. An atomic access takes none:
-  -- the model's pointer compare-exchange compares identities, and an `undefined` one has none.
+  -- without an address (`Zig.undefPtr`), e.g. `page_allocator.ptr`. An atomic access takes none
+  -- as a direct operand; one that arrives in a value fails there when it is compared (`ptrValEq`).
   let atomic := i.op.effects.access.any (·.2 matches .atomic)
   let hasUndef (v : Val) : Bool := v.hasUndefExcept fun t => !atomic && f.admitsUndefPtr t
   let (written, rest) : Option Val × Array Val := match i.op with
