@@ -423,10 +423,13 @@ theorem Inv.live {L : FLock γ} {G : ThreadId → γ} {m : Mem} (hI : E.Inv L G 
 
 /-- A step of thread `t` in the event's code, as the protocol's rest sees it: no change, an op
 at the word (a read, an RMW of the newest write, or, when `S`, a store that starts a round), the
-futex wait's sleep, the return of a futex wait (woken, or at once), or a futex wake at the word. An
-op and the sleep's compare access the word: they come with the word for `t` alone (`t` is in the
-live set, so its access does not race; `Word.Ok.single`), and a step keeps the word for every live
-set (`MStep.word`; a store takes that `t` is its only thread). -/
+futex wait's sleep, the return of a futex wait (woken, or at once), or a futex wake at the word. A
+waiter with a timeout joins the queue at the word in the turn of its own compare (`queue`: that
+compare is an `op` before it, and a wake left over from an earlier wait stays), and can leave its
+futex wait by itself (`expire`): it goes off the queue at the word if it is still there, and takes a
+wake that it has. An op and the sleep's compare access the word: they come with the word for `t`
+alone (`t` is in the live set, so its access does not race; `Word.Ok.single`), and a step keeps the
+word for every live set (`MStep.word`; a store takes that `t` is its only thread). -/
 inductive MStep (S : Prop) (t : ThreadId) (m : Mem) : Mem → Prop
   | same : MStep S t m m
   | op {m' : Mem} : E.W.Ok { m with current := t } (· = t) →
@@ -441,6 +444,11 @@ inductive MStep (S : Prop) (t : ThreadId) (m : Mem) : Mem → Prop
       MStep S t m { M with waiters := M.waiters.push (t, E.W.key m) }
   | woken : MStep S t m { m with current := t, woken := m.woken.erase t }
   | resume : MStep S t m { m with current := t }
+  | queue : m.waiters.any (·.1 == t) = false →
+      MStep S t m { m with current := t, waiters := m.waiters.push (t, E.W.key m) }
+  | expire : (∀ w ∈ m.waiters, w.1 = t → w.2 = E.W.key m) →
+      MStep S t m { m with
+        current := t, waiters := m.waiters.filter (·.1 != t), woken := m.woken.erase t }
   | wake {m' : Mem} (c : Nat) (cs : List Nat) :
       ((Thread.futexWake (E.W.key m) c cs).run { m with current := t }).run =
         some (.ok ((), m')) → MStep S t m m'
@@ -649,6 +657,8 @@ theorem waiters (hs : E.MStep S t m m') {w : ThreadId × FutexKey} (hw : w ∈ m
     · exact .inl hw
     · exact .inr hw
   | wake c cs h => rw [Proto.modify_ok h] at hw; exact .inl (Array.mem_filter.mp hw).1
+  | queue => exact Array.mem_push.mp hw
+  | expire => exact .inl (Array.mem_filter.mp hw).1
   | _ => exact .inl hw
 
 /-- A step of the event's code keeps the queue at another futex `p` exactly, when a thread queued
@@ -668,7 +678,20 @@ theorem waiters_at (hs : E.MStep S t m m') {p : FutexKey} (hp : p ≠ E.W.key m)
       List.filter_nil, beq_eq_false_iff_ne.mpr (Ne.symm hp), Bool.false_eq_true, ↓reduceIte,
       List.append_nil]
     rfl
+  | queue =>
+    apply Array.toList_inj.mp
+    simp only [Array.toList_filter, Array.toList_push, List.filter_append, List.filter_cons,
+      List.filter_nil, beq_eq_false_iff_ne.mpr (Ne.symm hp), Bool.false_eq_true, ↓reduceIte,
+      List.append_nil]
   | wake c cs h => exact FLock.futexWake_waitersAt (m := { m with current := t }) hone h
+  | expire hq =>
+    show (m.waiters.filter (·.1 != t)).filter (·.2 == p) = m.waiters.filter (·.2 == p)
+    rw [Array.filter_filter, ← Array.toList_inj, Array.toList_filter, Array.toList_filter]
+    refine List.filter_congr fun w hw => ?_
+    rw [Bool.and_eq_left_iff_imp]
+    intro h
+    rw [bne_iff_ne]
+    exact fun ht => hp ((beq_iff_eq.mp h).symm.trans (hq w (Array.mem_toList_iff.mp hw) ht))
   | _ => rfl
 
 /-- A pending wake of another thread stays: only `t`'s own goes (`woken`), and a wake adds. -/
@@ -683,6 +706,7 @@ theorem woken_ne (hs : E.MStep S t m m') {u : ThreadId} (hu : u ≠ t)
     subst hr
     exact h
   | woken => show (m.woken.erase t).contains u = true; rw [FLock.woken_erase hu]; exact h
+  | expire => show (m.woken.erase t).contains u = true; rw [FLock.woken_erase hu]; exact h
   | wake c cs h' =>
     rw [Proto.modify_ok h']
     show (m.woken ++ _).contains u = true
@@ -725,6 +749,8 @@ theorem wordApart {n' nb' : Nat} {V : Word n' nb'} {B : ThreadId → Prop} (hs :
     exact ⟨hw'', hh'.trans (hM.2.trans hvHist)⟩
   | woken => exact hk rfl rfl rfl rfl rfl
   | resume => exact hk rfl rfl rfl rfl rfl
+  | queue _ => exact hk rfl rfl rfl rfl rfl
+  | expire _ => exact hk rfl rfl rfl rfl rfl
   | wake c cs h => rw [Proto.modify_ok h]; exact hk rfl rfl rfl rfl rfl
 
 /-- A step keeps a shared word at the event's or apart from it, with a new write only at the
@@ -753,7 +779,7 @@ theorem word {W' : Word 32 4} {B : ThreadId → Prop} (hs : E.MStep S t m m') (h
       (m' := { M with waiters := M.waiters.push (t, E.W.key m) })
       rfl rfl rfl rfl (fun _ => VClock.le_refl _)
     exact ⟨hw'', .inl (hh'.trans hh)⟩
-  | same | woken | resume => exact hk rfl rfl rfl rfl rfl
+  | same | woken | resume | queue _ | expire _ => exact hk rfl rfl rfl rfl rfl
   | wake c cs h => rw [Proto.modify_ok h]; exact hk rfl rfl rfl rfl rfl
 
 end MStep
@@ -1250,6 +1276,16 @@ theorem Inv.sleep {G : ThreadId → γ} {m M : Mem} {t : ThreadId} (hI : E.Inv L
     rcases Array.mem_push.mp hw with hw | rfl
     · rw [hwt] at hw; exact hI.q w hw hp
     · exact ⟨ht, .inl hv⟩
+
+/-- Threads that leave the futex queue, with any change of the pending wakes: no other thread loses
+a wake-up, because the event's invariant asks the newest write, not a pending wake, why a queued
+waiter goes on (`Inv.q`). -/
+theorem Inv.dequeue {G : ThreadId → γ} {m : Mem} (hI : E.Inv L G m) (t : ThreadId)
+    {ws : Array (ThreadId × FutexKey)} (wk : Array ThreadId) (h : ∀ w ∈ ws, w ∈ m.waiters) :
+    E.Inv L G { m with current := t, waiters := ws, woken := wk } :=
+  { hI with
+    qw := fun w hw => hI.qw w (h w hw)
+    q := fun w hw => hI.q w (h w hw) }
 
 /-- The setter's wake of every waiter at the word (`sw` → `sd`; one waiter at a time, so the
 wake of at least one waiter empties the queue at the word). -/
@@ -2011,6 +2047,32 @@ theorem _root_.Zig.FLock.Fits.enterWait (hE : L.Fits (E.prim L) P U ok) {G : Thr
     hL (by rw [upd_upd]; exact hI.enter hgx (by rw [hE.lph]; exact hgo) hwx hone hhb)
   rwa [upd_upd] at this
 
+/-- **A waiter gives up its wait** (`w1` → `out`, no write; a wait that timed out or was canceled):
+the word stays `waiting`, and a set that comes later wakes nobody. Nothing says whether the event is
+set: a set may have come after the waiter's last read. -/
+theorem _root_.Zig.FLock.Fits.leaveWait (hE : L.Fits (E.prim L) P U ok) {G : ThreadId → γ}
+    {m : Mem} {t : ThreadId} {g : γ} (hg : E.ph g = .w1) (hgo : L.ph g = .out)
+    (hi : P.inv (upd G t g) m) : P.inv (upd G t (E.set g .out)) m := by
+  obtain ⟨rX, hL, hU⟩ := (hE.inv _ _).mp hi
+  obtain ⟨-, rY, rfl, hY⟩ := (hE.wRest rfl) _ _ _ hU
+  have hI := hE.wInv _ _ _ hU
+  have hgt : E.ph (upd G t g t) = .w1 := by rw [upd_self]; exact hg
+  have hnq : ∀ w ∈ m.waiters, w.1 ≠ t := (hE.atWord (by rw [upd_self]; exact .inl hgo) hU rfl hL).2.1
+  have hx : E.ph (upd G t (E.set g .out) t) = .out := by rw [upd_self, E.ph_set]
+  have := hE.backOut (p := .out) (upd_self G t g) (.inl hgo) hU hL.w hY .same
+    (.inl ⟨rfl, by rw [hg]; trivial⟩) hL (by
+      rw [upd_upd]
+      exact hI.move (fun u hu => by rw [upd_ne _ _ hu, upd_ne _ _ hu]) rfl rfl
+        (fun _ => VClock.le_refl _) (Nat.le_refl _)
+        (fun h => by rw [hx] at h; rcases h with h | h <;> cases h)
+        (fun h => by rw [hx] at h; cases h) (fun h => by rw [hx] at h; cases h)
+        (fun _ => hI.zle t (hI.live (.inr hgt)))
+        ⟨fun h => by (rw [hgt] at h; cases h), fun h => by (rw [hx] at h; cases h)⟩
+        (fun h => absurd hx h) (fun w hw e => absurd e (hnq w hw))
+        (fun h => by rw [upd_self] at h ⊢; exact (E.wx_set _ _).mpr h)
+        (fun h => by rw [hx] at h; rcases h with h | h <;> cases h) hI.fresh rfl rfl)
+  rwa [upd_upd] at this
+
 /-- **A setter that finds the event set is done** (`out` → `sd`, no write: `EPh.Next`), e.g.
 after a read of `is_set` (0.15.2's `set`). -/
 theorem _root_.Zig.FLock.Fits.doneSet (hE : L.Fits (E.prim L) P U ok) {G : ThreadId → γ}
@@ -2378,6 +2440,19 @@ theorem wp_wake {ι : Type} {O : IoFutexOps Tgt ι} {F : IoFutexImpl Tgt} {io : 
 
 /-! ### The waiter's futex wait at `w1`: its facts for `IoFutexImpl.waitWord_wp`, `wp_wordOsWait` -/
 
+/-- The event's invariant when the waiter at `w1` changes its lock place between `out` and `away`
+(`g'`, its value with the roles of the one before). -/
+private theorem waitMove (hE : L.Fits (E.prim L) P U ok) {G : ThreadId → γ} {m : Mem} {q : LPh}
+    {h : Res} (hq : q = .out ∨ q = .away) (hI : E.Inv L G m) (hg : E.ph (G t) = .w1) :
+    E.Inv L (upd G t (L.set (G t) q h)) m :=
+  hI.relabel (fun _ hu => upd_ne _ _ hu) (by rw [upd_self, hE.ph_l])
+    (fun _ => by
+      rw [upd_self, hE.ph_l, L.ph_set]
+      exact hq.imp id fun h => .inr ⟨hg, h⟩)
+    (fun h => by rw [upd_self]; exact (hE.role_l .wait _ _ _).mpr h)
+    (fun h => by rw [upd_self]; exact (hE.role_l .set _ _ _).mpr h)
+    (.inr fun h => .inl (by rw [upd_self] at h; exact hE.live_l.mp h))
+
 /-- The waiter at `w1` (`g`, out of the lock's code) goes `away` while it waits. -/
 theorem waitAway (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph g = .out)
     (G : ThreadId → γ) (rX : Res) (m : Mem) (hU : U (upd G t g) rX m)
@@ -2390,13 +2465,10 @@ theorem waitAway (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph
     ⟨.inl ⟨.inl (by rw [upd_self]; exact hgo), .inr ⟨rfl, rfl⟩⟩, rfl, .same,
       .inl ⟨rfl, by rw [upd_self, hg]; trivial⟩⟩
     hU hwL hY
+  have hI' := waitMove hE (h := rnil) (.inr rfl) hI (by rw [upd_self]; exact hg)
   rw [upd_self, upd_upd, set_of hg] at this
-  exact this (hI.relabel (fun u hu => by rw [upd_ne _ _ hu, upd_ne _ _ hu])
-    (by rw [upd_self, upd_self, hE.ph_l])
-    (fun _ => .inr (.inr ⟨by rw [upd_self, hE.ph_l]; exact hg, by rw [upd_self, L.ph_set]⟩))
-    (fun h => by rw [upd_self] at h ⊢; exact (hE.role_l .wait _ _ _).mpr h)
-    (fun h => by rw [upd_self] at h ⊢; exact (hE.role_l .set _ _ _).mpr h)
-    (.inr fun h => .inl (by rw [upd_self] at h ⊢; exact hE.live_l.mp h)))
+  rw [upd_self, upd_upd] at hI'
+  exact this hI'
 
 /-- **`x` is the ghost value `g` of a client's thread inside an operation**: its places in the
 event's and the lock's code and its part can differ, what the client keeps besides them is `g`'s. -/
@@ -2565,6 +2637,63 @@ theorem waitBack (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph
         exact ⟨i, hi, hi', hv, VClock.le_trans hc (hclk t)⟩
     · exact hms
     · exact .inl ⟨Word.hist_congr hf.1 hbl, by rw [hg₁, hga]; trivial⟩
+
+/-! The two further facts of a wait that can end by itself (`IoFutexImpl.CancelWaitAt`; the OS wait
+with a timeout, `FLock.Fits.wordTimedSleep` and `wordTimedEnd`). Neither needs that the sleep is no
+deadlock. -/
+
+/-- **The waiter at `w1` joins the futex queue in the turn of its own compare**, whatever wake it has
+left over from an earlier wait: the word held `waiting`. -/
+theorem waitSleepTimed (hE : L.Fits (E.prim L) P U ok) {e : BitVec 32} (he : e = 1)
+    (hg : E.ph g = .w1) (hgo : L.ph g = .out) (G₁ : ThreadId → γ) (rY : Res) (m₁ : Mem)
+    (hg₁ : G₁ t = g) (hc₁ : m₁.current = t) (hU : U G₁ (rsum (E.W.cellsR m₁) rY) m₁)
+    (hwL : L.WInv (L.pl G₁) m₁) (hY : ∀ l, E.W.In l → rY.heap l = none)
+    (hnq : m₁.waiters.any (·.1 == t) = false) (hw : E.W.Ok m₁ (fun u => E.Live (G₁ u)))
+    (hv : E.W.Holds m₁ e) :
+    U (upd G₁ t (L.set g .away rnil)) (rsum (E.W.cellsR m₁) rY)
+      { m₁ with waiters := m₁.waiters.push (t, E.W.key m₁) } := by
+  have hI := hE.wInv _ _ _ hU
+  have hI' := waitMove hE (h := rnil) (.inr rfl) hI (by rw [hg₁]; exact hg)
+  rw [hg₁] at hI'
+  have hcur : ({ m₁ with current := t, waiters := m₁.waiters.push (t, E.W.key m₁) } : Mem) =
+      { m₁ with waiters := m₁.waiters.push (t, E.W.key m₁) } := by rw [← hc₁]
+  have hst := hE.wStep (G := G₁) (rY := rY) (m := m₁) (t := t) (p := .w1) (q := .away) (h := rnil)
+    rfl ⟨.inl ⟨.inl (by rw [hg₁]; exact hgo), .inr ⟨rfl, rfl⟩⟩, rfl, .queue hnq,
+      .inl ⟨rfl, by rw [hg₁, hg]; trivial⟩⟩ hU hwL hY
+  rw [hg₁, set_of hg, hcur] at hst
+  exact hst (hI'.sleep (by rw [upd_self, hE.ph_l]; exact hg) (fun _ => VClock.le_refl _) rfl
+    (Nat.le_refl _) rfl (hw.holds_last.mp (he ▸ hv)) hI.fresh rfl rfl)
+
+/-- **The waiter's futex wait ends**, at any time and for any reason: it is back at `w1`, off the
+futex queue and with a wake that it has. It learns nothing of the event from this. -/
+theorem waitEndTimed (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph g = .out)
+    (hheld : L.held g = rnil) (G₁ : ThreadId → γ) (rY : Res) (m₁ : Mem)
+    (hg₁ : G₁ t = L.set g .away rnil) (hU : U G₁ (rsum (E.W.cellsR m₁) rY) m₁)
+    (hwL : L.WInv (L.pl G₁) m₁) (hY : ∀ l, E.W.In l → rY.heap l = none) :
+    U (upd G₁ t g) (rsum (E.W.cellsR m₁) rY)
+      { m₁ with
+        current := t, waiters := m₁.waiters.filter (·.1 != t), woken := m₁.woken.erase t } := by
+  have hI := hE.wInv _ _ _ hU
+  have hga : E.ph (G₁ t) = .w1 := by rw [hg₁, hE.ph_l]; exact hg
+  have ha : L.ph (G₁ t) = .away := by rw [hg₁, L.ph_set]
+  have hgo' : L.set (G₁ t) .out rnil = g := by
+    have := L.set_self g; rw [hgo, hheld] at this; rw [hg₁, L.set_set, this]
+  have hI' := waitMove hE (h := rnil) (.inl rfl) hI hga
+  -- `t` is queued only at the word: at the lock's word a queued thread is at `wait`
+  have hkey : ∀ w ∈ m₁.waiters, w.1 = t → w.2 = E.W.key m₁ := fun w hw hwt =>
+    (hI.qw w hw (by rw [hwt]; exact hga)).resolve_right fun hk => by
+      have hp : L.ph (G₁ w.1) = .wait := by
+        rcases hwL.fq w hw with ⟨-, h⟩ | ⟨h, -⟩ | ⟨h, -⟩
+        · exact h
+        · exact absurd hk h
+        · exact absurd hk h
+      rw [hwt, ha] at hp; cases hp
+  have hst := hE.wStep (G := G₁) (rY := rY) (m := m₁) (t := t) (p := .w1) (q := .out) (h := rnil)
+    rfl ⟨.inl ⟨.inr ⟨ha, hga⟩, .inl rfl⟩, rfl, .expire hkey,
+      .inl ⟨rfl, by rw [hga]; trivial⟩⟩ hU hwL hY
+  rw [set_of hga, hgo'] at hst
+  rw [hgo'] at hI'
+  exact hst (hI'.dequeue t _ fun w hw => (Array.mem_filter.mp hw).1)
 
 /-- The waiter's kernel compare (`Os.futexWord`) at `w1`, out of the lock's code: it stays at
 `w1` (`waitCompare`, for the read's run). -/
