@@ -3,6 +3,8 @@ import ZigLean.Endian
 import ZigLean.PackedRepr
 import ZigLean.Float.Ops
 import ZigLean.Float.CompilerRt
+import ZigLean.Conc.Endian
+import ZigLean.Conc.PtrAtomic
 import Air2Lean.Air.Op
 import Air2Lean.SemAttr
 import Air2Lean.Program
@@ -174,8 +176,41 @@ inductive Exit where
   | ret (v : Value)
   deriving DecidableEq, Inhabited
 
+/-! ## The monad of a body
+
+The interpreter runs a body in the monad that the generated code of the function runs in:
+`Zig.MemM`, or `Zig.ConcM Tgt` for a function that reaches a sync op (`Program.concurrent`). There is
+one interpreter over both (`BodyMonad`). It differs between them in one place: a step that stops at
+a sync op (`BodyMonad.conc`) has no meaning in `Zig.MemM`, so a sequential run of an atomic op is
+stuck. The monad defaults to `Zig.MemM` in `Oracle` and `Ctx`.
+
+`Tgt` is the program's type of spawn targets. The atomic ops do not depend on it; `Thread.spawn`,
+`Thread.join` and the futex calls (outside, `unsupported`) are steps of the same kind,
+`Zig.spawnC`, `Zig.joinC`, `Zig.futexWaitC` through `BodyMonad.conc`. -/
+
+/-- `M` runs function bodies: a step over the memory, and a step of `Zig.ConcM Tgt`, which can stop at
+sync ops. -/
+class BodyMonad (M : Type → Type) (Tgt : outParam Type) where
+  mem {α : Type} : MemM α → M α
+  conc {α : Type} : ConcM Tgt α → M α
+
+/-- A sequential body: no sync op (stuck). -/
+instance : BodyMonad MemM Empty where
+  mem x := x
+  conc _ := StateT.lift stuck
+
+/-- A concurrent body: a step over the memory does not stop. -/
+instance {Tgt : Type} : BodyMonad (ConcM Tgt) Tgt where
+  mem := ConcM.liftMem
+  conc x := x
+
+theorem mem_memM {α : Type} (x : MemM α) : (BodyMonad.mem x : MemM α) = x := rfl
+theorem conc_memM {α : Type} (x : ConcM Empty α) : (BodyMonad.conc x : MemM α) = StateT.lift stuck := rfl
+theorem mem_concM {Tgt α : Type} (x : MemM α) : (BodyMonad.mem x : ConcM Tgt α) = ConcM.liftMem x := rfl
+theorem conc_concM {Tgt α : Type} (x : ConcM Tgt α) : (BodyMonad.conc x : ConcM Tgt α) = x := rfl
+
 /-- A call oracle: the meaning of a direct call by fully qualified name. -/
-abbrev Oracle := String → List Value → MemM Value
+abbrev Oracle (M : Type → Type := MemM) := String → List Value → M Value
 
 /-- The complete original source program. Its execution classification is derived from its
 functions and model bindings, never supplied independently of them. -/
@@ -183,12 +218,12 @@ abbrev Prog := Program
 
 /-- Everything a body needs besides its environment: the complete original program, the
 function (its type table), and a call oracle for direct calls by fully qualified name. -/
-structure Ctx where
+structure Ctx (M : Type → Type := MemM) where
   prog : Prog
   func : Func
   /-- The runtime arguments, in parameter order. -/
   args : List Value
-  call : Oracle
+  call : Oracle M
   /-- The *view* of a slice: the items that `slice_elem_val` of the instruction `k` reads, instead
   of reading memory. `execFunc` has no view (`fun _ => none`), so it is not part of the meaning
   of AIR; a certificate of a pure function with a slice parameter runs the function with the
@@ -2204,15 +2239,28 @@ theorem sizeOf_toList {α : Type} [SizeOf α] (a : Array α) : sizeOf a.toList =
 theorem sizeOf_case_body (sc : SwitchCase) : sizeOf sc.body < sizeOf sc := by
   cases sc; simp; omega
 
-def liftR {α : Type} (x : Result α) : SM α := StateT.lift (StateT.lift x)
+variable {M : Type → Type} {Tgt : Type}
 
-def liftMem {α : Type} (x : MemM α) : SM α := StateT.lift x
+/-- A step over the memory, in a body. -/
+def liftMem [Monad M] [BodyMonad M Tgt] {α : Type} (x : MemM α) : StateT Frame M α :=
+  StateT.lift (BodyMonad.mem x)
+
+def liftR [Monad M] [BodyMonad M Tgt] {α : Type} (x : Result α) : StateT Frame M α :=
+  liftMem (StateT.lift x)
+
+/-- A step that stops at sync ops, in a body. -/
+def liftC [BodyMonad M Tgt] {α : Type} (x : Zig.CM Tgt Frame α) : StateT Frame M α :=
+  fun fr => BodyMonad.conc (x fr)
+
+theorem liftMem_memM {α : Type} (x : MemM α) : (liftMem x : SM α) = StateT.lift x := rfl
+theorem liftR_memM {α : Type} (x : Result α) : (liftR x : SM α) = StateT.lift (StateT.lift x) := rfl
 
 /-- One invocation of a loop body pays one tick in the original program's MM/CM
 classification, including the invocation that exits. A pure function and its slice view
 pay none. Keeping this prefix separate lets whole-loop and one-body certificates use the
 same semantics. -/
-def iteration {α : Type} (c : Ctx) (body : SM α) : SM α := do
+def iteration [Monad M] [BodyMonad M Tgt] {α : Type} (c : Ctx M) (body : StateT Frame M α) :
+    StateT Frame M α := do
   if c.prog.ticked c.func.name then liftMem Zig.tick
   body
 
@@ -3326,7 +3374,8 @@ def retUnit? (f : Func) (pt : TyId) : Option Value :=
 `retLoadTy?` of `p`'s type, from the cell of a register local or from memory; for a result without
 bits the one value of its type (`retUnit?`), without an access: neither an undefined local nor an
 unreadable pointer is an error there. -/
-def retLoadVal (f : Func) (env : Env) (id : InstId) (p : Val) : SM Value :=
+def retLoadVal [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (id : InstId) (p : Val) :
+    StateT Frame M Value :=
   match (operandTy env p).bind (retLoadTy? f) with
   | some t => do
     match ← liftR (operand f env p) with
@@ -3336,17 +3385,305 @@ def retLoadVal (f : Func) (env : Env) (id : InstId) (p : Val) : SM Value :=
     | some v => pure v
     | none => liftR stuck
 
+/-! ## Atomic operations
+
+An atomic op of a concurrent body is the sync op of ZigLean that the generated code calls: the
+oracle picks the message or the place (another thread can run first), then the op runs on the
+memory (`ZigLean/Conc/Call.lean`, `AtomicWord.lean`, `PtrAtomic.lean`; `Endian.lean` at a
+big-endian target). A body over `MemM` or without memory has none (`BodyMonad.conc`). The pointee
+type decides which op it is (`atomicKind?`):
+
+* an integer: the op on its bits, `.Max` and `.Min` by its signedness. At a big-endian target the
+  value of an integer with padding bits is the low bits of its ABI integer, so a load and a store
+  go through that integer (`cellBits`); an RMW and a `cmpxchg` have no op there (stuck);
+* a `bool`, an enum, a packed struct: the op on its `Zig.Packed` bits; bits that are no value (an
+  enum tag without a name) are illegal behaviour when they are read;
+* `*T` and `?*T` (one or many items, address zero no value): the message is the pointer, which
+  keeps its block; 64-bit targets only.
+
+Stuck, as `Check.lean` rejects them: a `cmpxchg` and `.Max`/`.Min` where the integer has padding
+bits, whose native op compares the whole ABI cell, and a load and an RMW there on a backend that
+does not mask its result (`checkPaddedAtomic`); `.Max`/`.Min` on a packed struct on a backend other
+than LLVM, whose order the export does not determine (`checkPackedMinMax`); any other pointee (a
+float, a C pointer, a packed struct with a float or union field); an order that Sema rejects. That a
+target has an instruction of the width, and that its lowering is atomic (`checkOutlineAtomic`,
+`checkSeqCstLowering`), is no question of the op's meaning and stays with `Check.lean`. -/
+
+/-- The order of an atomic op; `none` for `unordered`, which has ops of its own. -/
+def orderOf? : AtomicOrder → Option Zig.AtomicOrder
+  | .unordered => none
+  | .monotonic => some .relaxed
+  | .acquire => some .acquire
+  | .release => some .release
+  | .acqRel => some .acqRel
+  | .seqCst => some .seqCst
+
+/-- The operation of an `atomic_rmw`. -/
+def rmwOf : RmwOp → Zig.RmwOp
+  | .xchg => .xchg
+  | .add => .add
+  | .sub => .sub
+  | .and => .and
+  | .nand => .nand
+  | .or => .or
+  | .xor => .xor
+  | .max => .max
+  | .min => .min
+
+/-- How an atomic op accesses its pointee. -/
+inductive AtomicKind where
+  /-- `uN`/`iN` in an ABI integer of `cell` bits. -/
+  | int (s : Bool) (w cell : Nat)
+  /-- A `bool` (`cell` = 1, its byte has no undefined bits), an enum or a packed struct (`arith`: an
+  RMW other than `.Xchg` exists) through its dictionary. -/
+  | bits (d : PackedDict) (cell : Nat) (arith : Bool)
+  /-- `*T` (`opt` = false) or `?*T`. -/
+  | ptr (opt : Bool)
+
+/-- The kind of the pointee type `t`; `none`: no atomic op on it here. -/
+def atomicKind? (f : Func) (t : TyId) : Option AtomicKind :=
+  let cell (w : Nat) : Option Nat :=
+    (layoutOf f t).bind fun (n, _) => if 0 < w && w ≤ 8 * n then some (8 * n) else none
+  match f.types[t]? with
+  | some (.int s w) => (cell w).map (.int s w)
+  | some .bool => some (.bits boolPacked 1 false)
+  | some (.enum ..) => (packable? f t).bind fun d => (cell d.bits).map (.bits d · false)
+  | some (.struct ..) => (packedStruct? f t).bind fun d => (cell d.bits).map (.bits d · true)
+  | some (.ptr ..) => if f.dialect.ptrBytes == 8 && f.plainPtr t then some (.ptr false) else none
+  | some (.optional c) => if f.dialect.ptrBytes == 8 && f.plainPtr c then some (.ptr true) else none
+  | _ => none
+
+/-- What an atomic op does with its pointee. -/
+inductive AtomicUse where
+  | load | store | rmw (op : RmwOp) | cmpxchg
+
+/-- Has the op `u` on the kind `k` the meaning of ZigLean's op on the value's bits? -/
+def atomicOk (f : Func) (u : AtomicUse) : AtomicKind → Bool
+  | .int _ w cell => cellOk w cell
+  | .bits d cell arith => cellOk d.bits cell && (d.bits ≤ 8 || d.bits == cell || !f.dialect.bigEndian) &&
+    match u with
+    | .rmw .xchg => true
+    | .rmw .max | .rmw .min => arith && f.dialect.llvmLowered
+    | .rmw _ => arith
+    | _ => true
+  | .ptr _ => match u with
+    | .rmw op => op == .xchg
+    | _ => true
+where
+  /-- `w` value bits in a cell of `cell` bits. -/
+  cellOk (w cell : Nat) : Bool := w == cell || match u with
+    | .load => f.dialect.masksPadding
+    | .store => true
+    | .rmw .max | .rmw .min | .cmpxchg => false
+    | .rmw _ => f.dialect.masksPadding && (w ≤ 8 || !f.dialect.bigEndian)
+
+/-- The kind of the pointee of the pointer operand `p`, for the op `u`, with the pointee type. -/
+def atomicAt? (f : Func) (env : Env) (u : AtomicUse) (p : Val) : Option (TyId × AtomicKind) :=
+  match (operandTy env p).bind (pointee? f) with
+  | some t => ((atomicKind? f t).filter (atomicOk f u)).map (t, ·)
+  | none => none
+
+/-- An operand of the dictionary `d`. -/
+def packedOperand (f : Func) (env : Env) (d : PackedDict) (v : Val) : Result Value := do
+  let x ← operand f env v
+  if d.ok x then pure x else stuck
+
+def Value.asPtr : Value → Result Zig.Ptr
+  | .ptr p => pure p
+  | _ => stuck
+
+def Value.asOptPtr : Value → Result (Option Zig.Ptr)
+  | .optNone => pure none
+  | .optSome (.ptr p) => pure (some p)
+  | _ => stuck
+
+section Atomic
+
+/-- The bits of the integer that a load or store of `w` bits accesses: at a big-endian target the
+whole ABI integer (`Check.lean`'s `atomicCell?`). -/
+def cellBits (o : Zig.ByteOrder) (w cell : Nat) : Nat :=
+  match o with
+  | .little => w
+  | .big => if w ≤ 8 then w else cell
+
+def atomicLoadInt (o : Zig.ByteOrder) (ord : Option Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) (n : Nat) :
+    Zig.CM Tgt Frame (BitVec n) :=
+  match ord with
+  | some r => Zig.atomicLoadCOf o r a p
+  | none => Zig.atomicLoadUnorderedCOf o a p
+
+def atomicStoreInt (o : Zig.ByteOrder) (ord : Option Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) {n : Nat}
+    (x : BitVec n) : Zig.CM Tgt Frame Unit :=
+  match ord with
+  | some r => Zig.atomicStoreCOf o r a p x
+  | none => Zig.atomicStoreUnorderedCOf o a p x
+
+def atomicLoadBits (o : Zig.ByteOrder) (ord : Option Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr)
+    (d : PackedDict) : Zig.CM Tgt Frame Value :=
+  have := d.inst
+  match o, ord with
+  | .little, some r => Zig.atomicLoadAsC Value (n := d.bits) r a p
+  | .little, none => Zig.atomicLoadUnorderedAsC Value (n := d.bits) a p
+  | .big, some r => Zig.atomicLoadAsCOf .big Value (n := d.bits) r a p
+  | .big, none => Zig.atomicLoadUnorderedAsCOf .big Value (n := d.bits) a p
+
+def atomicStoreBits (o : Zig.ByteOrder) (ord : Option Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr)
+    (d : PackedDict) (x : Value) : Zig.CM Tgt Frame Unit :=
+  have := d.inst
+  match o, ord with
+  | .little, some r => Zig.atomicStoreAsC (n := d.bits) r a p x
+  | .little, none => Zig.atomicStoreUnorderedAsC (n := d.bits) a p x
+  | .big, some r => Zig.atomicStoreAsCOf .big (n := d.bits) r a p x
+  | .big, none => Zig.atomicStoreUnorderedAsCOf .big (n := d.bits) a p x
+
+def atomicRmwBits (o : Zig.ByteOrder) (op : RmwOp) (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr)
+    (d : PackedDict) (x : Value) : Zig.CM Tgt Frame Value :=
+  have := d.inst
+  match o with
+  | .little => Zig.atomicRmwAsC (n := d.bits) (rmwOf op) r a p x
+  | .big => Zig.atomicRmwAsCOf .big (n := d.bits) (rmwOf op) r a p x
+
+def cmpxchgInt (o : Zig.ByteOrder) (weak : Bool) (s l : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) {n : Nat}
+    (x y : BitVec n) : Zig.CM Tgt Frame (Option (BitVec n)) :=
+  if weak then Zig.cmpxchgWeakCOf o s l a p x y else Zig.cmpxchgCOf o s l a p x y
+
+def cmpxchgBits (o : Zig.ByteOrder) (weak : Bool) (s l : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr)
+    (d : PackedDict) (x y : Value) : Zig.CM Tgt Frame (Option Value) :=
+  have := d.inst
+  match o, weak with
+  | .little, true => Zig.cmpxchgWeakAsC (n := d.bits) s l a p x y
+  | .little, false => Zig.cmpxchgAsC (n := d.bits) s l a p x y
+  | .big, true => Zig.cmpxchgWeakAsCOf .big (n := d.bits) s l a p x y
+  | .big, false => Zig.cmpxchgAsCOf .big (n := d.bits) s l a p x y
+
+variable {α : Type} [Zig.Enc α] [DecidableEq α] [Zig.AtomicPtrVal α]
+
+def atomicLoadPtr (α : Type) [Zig.Enc α] (ord : Option Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :
+    Zig.CM Tgt Frame α :=
+  match ord with
+  | some r => Zig.atomicLoadPtrC α r a p
+  | none => Zig.atomicLoadUnorderedEncC α a p
+
+def atomicStorePtr (ord : Option Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) (x : α) : Zig.CM Tgt Frame Unit :=
+  match ord with
+  | some r => Zig.atomicStorePtrC r a p x
+  | none => Zig.atomicStoreUnorderedEncC a p x
+
+def cmpxchgPtr (weak : Bool) (s l : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) (x y : α) :
+    Zig.CM Tgt Frame (Option α) :=
+  if weak then Zig.cmpxchgWeakPtrC s l a p x y else Zig.cmpxchgPtrC s l a p x y
+
+/-- The value of an atomic op. The instruction's type is the pointee type (a `cmpxchg`'s is its
+optional); any other is stuck. -/
+def evalAtomic (f : Func) (env : Env) (i : Inst) : Zig.CM Tgt Frame Value :=
+  let o := byteOrder f
+  match i.op with
+  | .atomicLoad p ord =>
+    if ord == .release || ord == .acqRel then Zig.callRC stuck else
+    match atomicAt? f env .load p with
+    | some (t, k) =>
+      if t != i.ty then Zig.callRC stuck else do
+      let (q, a) ← Zig.callRC (ptrOperand f env p)
+      match k with
+      | .int s w cell => do
+        pure (.int s w ((← atomicLoadInt o (orderOf? ord) a q (cellBits o w cell)).setWidth w))
+      | .bits d _ _ => atomicLoadBits o (orderOf? ord) a q d
+      | .ptr false => do pure (.ptr (← atomicLoadPtr Zig.Ptr (orderOf? ord) a q))
+      | .ptr true => do pure (.ofOpt .ptr (← atomicLoadPtr (Option Zig.Ptr) (orderOf? ord) a q))
+    | none => Zig.callRC stuck
+  | .atomicStore p v ord =>
+    if ord == .acquire || ord == .acqRel then Zig.callRC stuck else
+    match atomicAt? f env .store p with
+    | some (_, k) => do
+      let (q, a) ← Zig.callRC (ptrOperand f env p)
+      match k with
+      | .int s w cell => do
+        let x ← Zig.callRC (do (← operand f env v).asInt w)
+        -- The padding bits of the ABI integer extend the value by its signedness.
+        atomicStoreInt o (orderOf? ord) a q
+          (if s then x.signExtend (cellBits o w cell) else x.setWidth (cellBits o w cell))
+      | .bits d _ _ => do
+        atomicStoreBits o (orderOf? ord) a q d (← Zig.callRC (packedOperand f env d v))
+      | .ptr false => do
+        atomicStorePtr (orderOf? ord) a q (← Zig.callRC (do (← operand f env v).asPtr))
+      | .ptr true => do
+        atomicStorePtr (orderOf? ord) a q (← Zig.callRC (do (← operand f env v).asOptPtr))
+      pure .void
+    | none => Zig.callRC stuck
+  | .atomicRmw op ord p v =>
+    match atomicAt? f env (.rmw op) p, orderOf? ord with
+    | some (t, k), some r =>
+      if t != i.ty then Zig.callRC stuck else do
+      let (q, a) ← Zig.callRC (ptrOperand f env p)
+      match k with
+      | .int s w _ => do
+        let x ← Zig.callRC (do (← operand f env v).asInt w)
+        pure (.int s w (← Zig.atomicRmwCOf o (rmwOf op) s r a q x))
+      | .bits d _ _ => do atomicRmwBits o op r a q d (← Zig.callRC (packedOperand f env d v))
+      | .ptr false => do
+        pure (.ptr (← Zig.atomicXchgPtrC r a q (← Zig.callRC (do (← operand f env v).asPtr))))
+      | .ptr true => do
+        pure (.ofOpt .ptr (← Zig.atomicXchgPtrC r a q (← Zig.callRC (do (← operand f env v).asOptPtr))))
+    | _, _ => Zig.callRC stuck
+  | .cmpxchg weak p expected new succ fail =>
+    if fail == .release || fail == .acqRel then Zig.callRC stuck else
+    match atomicAt? f env .cmpxchg p, orderOf? succ, orderOf? fail with
+    | some (t, k), some s, some l =>
+      if optPayloadTy? f i.ty != some t then Zig.callRC stuck else do
+      let (q, a) ← Zig.callRC (ptrOperand f env p)
+      match k with
+      | .int sg w _ => do
+        let x ← Zig.callRC (do (← operand f env expected).asInt w)
+        let y ← Zig.callRC (do (← operand f env new).asInt w)
+        pure (.ofOpt (.int sg w) (← cmpxchgInt o weak s l a q x y))
+      | .bits d _ _ => do
+        let x ← Zig.callRC (packedOperand f env d expected)
+        let y ← Zig.callRC (packedOperand f env d new)
+        pure (.ofOpt id (← cmpxchgBits o weak s l a q d x y))
+      | .ptr false => do
+        let x ← Zig.callRC (do (← operand f env expected).asPtr)
+        let y ← Zig.callRC (do (← operand f env new).asPtr)
+        pure (.ofOpt .ptr (← cmpxchgPtr weak s l a q x y))
+      | .ptr true => do
+        let x ← Zig.callRC (do (← operand f env expected).asOptPtr)
+        let y ← Zig.callRC (do (← operand f env new).asOptPtr)
+        pure (.ofOpt (.ofOpt .ptr) (← cmpxchgPtr weak s l a q x y))
+    | _, _, _ => Zig.callRC stuck
+  | _ => Zig.callRC stuck
+
+end Atomic
+
+/-- Is the operation an atomic one (`evalAtomic`)? -/
+def atomicOp : Op → Bool
+  | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => true
+  | _ => false
+
+/-- The value of an instruction without control flow or a call, in a body: an atomic op
+(`evalAtomic`), or `evalMem`'s. -/
+def evalStep [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (i : Inst) : StateT Frame M Value :=
+  if atomicOp i.op then liftC (evalAtomic f env i) else liftMem (evalMem f env i)
+
+/-- Over memory only there is no atomic op: `evalStep` is `evalMem`. -/
+theorem evalStep_memM (f : Func) (env : Env) (i : Inst) :
+    (evalStep f env i : SM Value) = liftMem (evalMem f env i) := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> first | rfl | (funext fr m; rfl)
+
+section Exec
+
+variable [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [BodyMonad M Tgt]
+
 mutual
 
 /-- Run an instruction sequence until it exits. Falling off the end is stuck (a well-formed
 body ends in a terminator). -/
-def execBody (c : Ctx) : List Inst → Env → SM Exit
+def execBody (c : Ctx M) : List Inst → Env → StateT Frame M Exit
   | [], _ => liftR stuck
   | i :: rest, env => execInst c i rest env
 termination_by l => (sizeOf l, 0)
 
 /-- Run `i`, then (unless it exits) `rest`. -/
-def execInst (c : Ctx) (i : Inst) (rest : List Inst) (env : Env) : SM Exit :=
+def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Frame M Exit :=
   match _h : i.op with
   | .arg index =>
     match c.args[index]? with
@@ -3400,7 +3737,7 @@ def execInst (c : Ctx) (i : Inst) (rest : List Inst) (env : Env) : SM Exit :=
     | some e => liftR (throw e)
     | none => do
       let vs ← liftR (args.toList.mapM (operand c.func env))
-      let v ← liftMem (c.call name vs)
+      let v ← StateT.lift (c.call name vs)
       execBody c rest (env.set i.id i.ty v)
   | .line _ => execBody c rest env
   | .dbg _ _ => execBody c rest env
@@ -3433,7 +3770,7 @@ def execInst (c : Ctx) (i : Inst) (rest : List Inst) (env : Env) : SM Exit :=
     | .errErr _ => execBody c errBody.toList env
     | _ => liftR stuck
   | _ => do
-    let v ← liftMem (evalMem c.func env i)
+    let v ← evalStep c.func env i
     execBody c rest (env.set i.id i.ty v)
 termination_by (sizeOf i + sizeOf rest, 1)
 decreasing_by
@@ -3446,8 +3783,8 @@ decreasing_by
     omega
 
 /-- `switch_br`'s case chain: the first case that `x` selects, else the `else` body. -/
-def execSwitch (c : Ctx) (s : Bool) {w : Nat} (x : BitVec w) :
-    List SwitchCase → Array Inst → Env → SM Exit
+def execSwitch (c : Ctx M) (s : Bool) {w : Nat} (x : BitVec w) :
+    List SwitchCase → Array Inst → Env → StateT Frame M Exit
   | [], el, env => execBody c el.toList env
   | sc :: more, el, env => do
     if ← liftR (caseHit c.func env s x sc) then execBody c sc.body.toList env
@@ -3461,12 +3798,14 @@ decreasing_by
 /-- The loop `id`: its body until an exit other than its own `repeat`. A loop never falls
 through. A separate definition, so that a certificate rewrites a whole loop by its own lemma
 instead of unfolding the body. -/
-def execLoop (c : Ctx) (id : InstId) (body : Array Inst) (env : Env) : SM Exit :=
+def execLoop (c : Ctx M) (id : InstId) (body : Array Inst) (env : Env) : StateT Frame M Exit :=
   Zig.loop (iteration c (execBody c body.toList env)) (Exit.again id)
 termination_by (sizeOf body, 1)
 decreasing_by simp_wf; simp only [sizeOf_toList]; omega
 
 end
+
+end Exec
 
 /-- Why the interpreter has no arm for `op`'s constructor (it is `stuck`), or `none` when
 `evalPure`, `evalMem` or `execInst` has a top-level arm for it. The stages are those of
@@ -3509,8 +3848,8 @@ def outside? : Op → Option String
   -- Enums and unions (stage 4).
   | .tagName .. | .errorName .. | .errorsLenLe .. => none
   | .loopSwitchBr .. | .switchDispatch .. => some "labeled switch loops (stage 4)"
-  -- Concurrency (stage 6, `Zig.ConcM`).
-  | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => some "atomics (stage 6)"
+  -- Atomic ops (stage 6, `evalAtomic`), in a concurrent body (`Zig.ConcM`).
+  | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => none
   | .runtimeNavPtr .. => some "thread-local globals (stage 6)"
   -- Assembly and the return-address oracle.
   | .asm .. => some "inline assembly: its meaning is the A01 effect contract (not staged)"
@@ -3927,7 +4266,8 @@ def unsupported (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Option
 
 /-- The exact prefixed body that `execLoop` invokes, also used by a certificate proving a
 single invocation. This does not add a function-entry tick to an extracted loop helper. -/
-def execIteration (c : Ctx) (body : List Inst) (env : Env) : SM Exit :=
+def execIteration [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [BodyMonad M Tgt]
+    (c : Ctx M) (body : List Inst) (env : Env) : StateT Frame M Exit :=
   iteration c (execBody c body env)
 
 /-- Do the arguments match the parameter types, one for one? (`valOkIn`, through two levels of
@@ -3945,10 +4285,11 @@ instrumentation even when a generic preservation theorem changes debug IDs in `f
 (`Program.framed`) charges its frame to the thread's stack budget after its entry tick
 (`Zig.enterFrame`, a `.stackOverflow` past the budget) and releases it after its stack blocks
 (`Zig.leaveFrame`), as the emitted definition does (MM-5, STK-01); a panic leaves it charged. -/
-def execFunc (prog : Prog) (call : Oracle) (f : Func) (args : List Value) : MemM Value :=
+def execFunc [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [BodyMonad M Tgt]
+    (prog : Prog) (call : Oracle M) (f : Func) (args : List Value) : M Value :=
   if argsOk f f.params.toList args then do
-    if prog.entryTicked f.name then Zig.tick
-    if prog.framed f.name then Zig.enterFrame
+    if prog.entryTicked f.name then BodyMonad.mem Zig.tick
+    if prog.framed f.name then BodyMonad.mem Zig.enterFrame
     let (e, frame) ← (execBody ⟨prog, f, args, call, fun _ => none⟩ f.body.toList (fun _ => none)).run {}
     -- The stack frame ends at the return (a panic leaves the memory behind), its blocks in
     -- reverse order of their allocation (`Frame.blocks` is newest first), so each free is of
@@ -3956,12 +4297,12 @@ def execFunc (prog : Prog) (call : Oracle) (f : Func) (args : List Value) : MemM
     -- (MM-18). The order is a discipline, not a check: `Zig.free` accepts any live block, a
     -- stack entry pops lazily (`StackState.held`), and nothing runs between these frees, so the
     -- memory after the last one is the same for any order.
-    frame.blocks.forM Zig.free
-    if prog.framed f.name then Zig.leaveFrame
+    frame.blocks.forM fun p => BodyMonad.mem (Zig.free p)
+    if prog.framed f.name then BodyMonad.mem Zig.leaveFrame
     match e with
     | .ret v => pure v
-    | _ => StateT.lift stuck
-  else StateT.lift stuck
+    | _ => BodyMonad.mem (StateT.lift stuck)
+  else BodyMonad.mem (StateT.lift stuck)
 
 /-- The integer an `int` value holds, at width `w` (`0` for any other value). -/
 def Value.toBV (w : Nat) : Value → BitVec w
@@ -4031,26 +4372,42 @@ theorem valOk_err_contains {f : Func} {t : TyId} {names : Array String} {v : Val
 section Monotone
 open Lean.Order
 
-theorem monotone_liftMem {γ α : Type} [PartialOrder γ] (g : γ → MemM α) (hg : monotone g) :
-    monotone (fun x => liftMem (g x)) := by
+variable [Monad M] [∀ α, CCPO (M α)] [MonoBind M]
+
+/-- A call in a body is monotone in its callee. -/
+theorem monotone_liftCall {γ α : Type} [PartialOrder γ] (g : γ → M α) (hg : monotone g) :
+    monotone (fun x => (StateT.lift (g x) : StateT Frame M α)) := by
   apply monotone_of_monotone_apply; intro fr
   show monotone (fun x => (g x) >>= fun a => pure (a, fr))
   exact monotone_bind _ _ _ hg (monotone_const _)
 
-/-- `Zig.monotone_loop` for a body over memory (`Zig.MM`). -/
-theorem monotone_loopMM {σ ε γ : Type} [PartialOrder γ] (f : γ → Zig.MM σ ε) (again : ε → Bool)
+/-- `Zig.monotone_loop` for a body over any monad. -/
+theorem monotone_loopOf {ε γ : Type} [PartialOrder γ] (f : γ → M ε) (again : ε → Bool)
     (hmono : monotone f) : monotone (fun (x : γ) => Zig.loop (f x) again) := by
-  exact Zig.monotone_loopMM f again hmono
+  intro x1 x2 hx
+  have hle : f x1 ⊑ f x2 := hmono x1 x2 hx
+  apply Zig.loop.fixpoint_induct (f x1) again (motive := fun v => v ⊑ Zig.loop (f x2) again)
+  · exact fun _ hc h => csup_le hc h
+  · intro l hl
+    rw [Zig.loop.eq_1 (f x2) again]
+    apply PartialOrder.rel_trans (MonoBind.bind_mono_left hle)
+    apply MonoBind.bind_mono_right
+    intro e
+    split
+    · exact hl
+    · exact PartialOrder.rel_refl
+
+variable [BodyMonad M Tgt]
 
 /-- A body is monotone in its call oracle: a more defined callee gives a more defined
 caller. -/
 theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
     (view : InstId → Option (Array Value)) :
-    ∀ l env, monotone (fun o : Oracle => execBody ⟨prog, f, args, o, view⟩ l env) := by
-  apply execBody.induct ⟨prog, f, args, fun _ _ => StateT.lift stuck, view⟩
-    (motive2 := fun i rest env => monotone (fun o : Oracle => execInst ⟨prog, f, args, o, view⟩ i rest env))
-    (motive3 := fun s w x cs el env => monotone (fun o : Oracle => execSwitch ⟨prog, f, args, o, view⟩ s x cs el env))
-    (motive4 := fun id body env => monotone (fun o : Oracle => execLoop ⟨prog, f, args, o, view⟩ id body env))
+    ∀ l env, monotone (fun o : Oracle M => execBody ⟨prog, f, args, o, view⟩ l env) := by
+  apply execBody.induct ⟨prog, f, args, fun _ _ => BodyMonad.mem (StateT.lift stuck), view⟩
+    (motive2 := fun i rest env => monotone (fun o : Oracle M => execInst ⟨prog, f, args, o, view⟩ i rest env))
+    (motive3 := fun s w x cs el env => monotone (fun o : Oracle M => execSwitch ⟨prog, f, args, o, view⟩ s x cs el env))
+    (motive4 := fun id body env => monotone (fun o : Oracle M => execLoop ⟨prog, f, args, o, view⟩ id body env))
   case case1 =>
     intro env
     simp only [execBody]
@@ -4061,7 +4418,7 @@ theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
   case case30 =>
     intro s w x sc more el env ihb ihm
     unfold execSwitch
-    refine monotone_bind (m := SM) (γ := Oracle) (α := Bool) (β := Exit)
+    refine monotone_bind (m := StateT Frame M) (γ := Oracle M) (α := Bool) (β := Exit)
       (fun _ => liftR (caseHit f env s x sc)) _ (monotone_const _) ?_
     exact monotone_of_monotone_apply _ fun b =>
       monotone_ite (b = true) _ _ ihb ihm
@@ -4072,7 +4429,7 @@ theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
   case case31 =>
     intros
     simp only [execLoop, iteration]
-    apply monotone_loopMM
+    apply monotone_loopOf
     apply monotone_ite
     · apply monotone_bind
       · exact monotone_const _
@@ -4098,7 +4455,7 @@ theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
        · first | exact monotone_const _ | (dsimp only; exact monotone_const _)
        · apply monotone_of_monotone_apply; intro vs
          apply monotone_bind
-         · apply monotone_liftMem
+         · apply monotone_liftCall
            exact monotone_apply _ _ (monotone_apply _ _ monotone_id)
          · apply monotone_of_monotone_apply; intro v; apply_assumption
        done)
@@ -4112,13 +4469,13 @@ theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
              | (apply_assumption <;> rfl)); done))
 
 @[partial_fixpoint_monotone]
-theorem execFunc_mono {γ : Type} [PartialOrder γ] (prog : Prog) (g : γ → Oracle) (hg : monotone g)
+theorem execFunc_mono {γ : Type} [PartialOrder γ] (prog : Prog) (g : γ → Oracle M) (hg : monotone g)
     (f : Func) (args : List Value) : monotone (fun x => execFunc prog (g x) f args) := by
   -- Only the body's run reads the oracle; the frame's end after it (the frees, the exit) is the
   -- same for every oracle, so it is not restated here.
   have hrun : monotone (fun x =>
       (execBody ⟨prog, f, args, g x, fun _ => none⟩ f.body.toList (fun _ => none)).run {}) :=
-    monotone_compose (g := fun o : Oracle =>
+    monotone_compose (g := fun o : Oracle M =>
       (execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {}) hg
       (monotone_stateTRun _ (execBody_mono prog f args _ _ _) _)
   unfold execFunc
@@ -4164,6 +4521,19 @@ theorem run_le_of_fixpoint (p : Prog) (G : Oracle)
       · simp only [execFunc, ht]
         intro m; exact FlatOrder.rel.bot
     · intro m; exact FlatOrder.rel.bot
+
+/-- The semantics of a program whose functions can be concurrent (`Program.concurrent`), as a tree of
+sync ops (`Zig.ConcM`): a concurrent function runs in `ConcM`, its concurrent callees by this
+oracle; every other function is `run`'s, with no stop (as `Zig.callMC` calls it). The spawn
+targets `Tgt` are any type: no arm spawns, a call of `std.Thread.spawn` and its like is of a name
+outside the program (stuck). -/
+def runC (Tgt : Type) (p : Prog) (name : String) (args : List Value) : ConcM Tgt Value :=
+  if p.concurrent name then
+    match p.lookup name with
+    | some f => execFunc p (runC Tgt p) f args
+    | none => ConcM.liftMem (StateT.lift stuck)
+  else ConcM.liftMem (run p name args)
+partial_fixpoint
 
 theorem run_of_lookup {p : Prog} {name : String} {f : Func} (h : p.lookup name = some f)
     (args : List Value) : run p name args = execFunc p (run p) f args := by
