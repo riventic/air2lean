@@ -329,10 +329,12 @@ def cDeref (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
     let i16 ← Zig.callM (Zig.load (BitVec 32) 4 (i10.elem 4 (1 : BitVec 64)))
     let i17 ← pure (i15 ^^^ i16)
     let _i18 ← Zig.store (α := BitVec 32) 4 i10 i17
-    let i19 ← Zig.callM (Zig.load (BitVec 32) 4 (i1.elem 4 (0 : BitVec 64)))
-    let i20 ← Zig.callM (Zig.load (BitVec 32) 4 (i1.elem 4 (1 : BitVec 64)))
-    let i21 ← pure (Zig.addWrap i19 i20)
-    pure (.ret i21)) : Zig.MM cDerefLocals cDerefExit).run' { (default : cDerefLocals) with v := s1 }
+    let i19 ← Zig.load (Vector (BitVec 32) 3) 4 i1
+    let i20 ← Zig.callR (Zig.vindex i19 (0 : BitVec 64))
+    let i21 ← Zig.load (Vector (BitVec 32) 3) 4 i1
+    let i22 ← Zig.callR (Zig.vindex i21 (1 : BitVec 64))
+    let i23 ← pure (Zig.addWrap i20 i22)
+    pure (.ret i23)) : Zig.MM cDerefLocals cDerefExit).run' { (default : cDerefLocals) with v := s1 }
   Zig.free s1
   match e with
   | .ret v => pure v
