@@ -74,8 +74,8 @@ FIRST = [
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
 # specification module that states them (of the fixture root, or of the repository's own Lake
-# package: `spec_root`) and the rules. The file then holds the loops that call by one of them; the module's other loops are in
-# its target without contracts.
+# package: `spec_root`) and the rules. The file then holds the loops that call by one of them; the
+# module's other loops are in its target without contracts.
 FIRST_CONTRACTS = {
     'Proofs/Lists/AllocInv.lean': ('Proofs.Lists.AllocNode', ['Lists.Alloc.destroy_fields']),
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
