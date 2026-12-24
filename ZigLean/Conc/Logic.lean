@@ -548,7 +548,7 @@ theorem join_of_valid {m : Mem} {tid : ThreadId} (h : Thread.joinValid m m.curre
   rw [join_run_eq]
   cases hr : m.threads[tid]? with
   | none => simp [Thread.joinValid, hr] at h
-  | some rec => exact ⟨_, if_pos h⟩
+  | some rec => exact ⟨_, ite_eq_left h⟩
 
 /-! ## What a step in `MemM` did, from its result -/
 

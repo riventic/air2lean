@@ -145,7 +145,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
       · subst u; simp [hj1, upd, Gh.res]
       · simp [upd, h0, h1]
   rw [hsz] at ho' ⊢
-  refine ⟨rfl, hcur, by rw [hth, Array.getElem?_push, if_pos hsz.symm],
+  refine ⟨rfl, hcur, by rw [hth, Array.getElem?_push, ite_eq_left hsz.symm],
     ⟨⟨rO, by rw [he]; exact ho'⟩, ?_, ?_, ?_, ?_⟩⟩
   · intro r h; rw [upd_self] at h; cases h
   · intro r h

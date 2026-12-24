@@ -219,7 +219,7 @@ theorem joinedB_claimed {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.thr
   unfold joinedB
   simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
   split
-  · rename_i e; subst e; rw [hr, if_pos (Array.getElem?_eq_some_iff.mp hr).1]; rfl
+  · rename_i e; subst e; rw [hr, ite_eq_left (Array.getElem?_eq_some_iff.mp hr).1]; rfl
   · rfl
 
 /-- A join call adds and removes no thread. -/

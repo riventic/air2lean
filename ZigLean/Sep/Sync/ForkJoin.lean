@@ -240,8 +240,8 @@ theorem claim (h : Rel Y T) (hy : Y t = .run K ks) (hm : (u, R) ∈ ks) :
       obtain ⟨h1, h2, h3⟩ := h.kid _ _ _ _ hy k hk
       refine ⟨h1, ?_, hkid k h3⟩
       by_cases e : k.1 = u
-      · rw [e, hnew, if_pos rfl]
-      · rw [hold e, h2, if_neg nofun, if_neg fun h => e (Option.some.inj h).symm]
+      · rw [e, hnew, ite_eq_left rfl]
+      · rw [hold e, h2, ite_eq_right nofun, ite_eq_right fun h => e (Option.some.inj h).symm]
     · rw [upd_ne _ _ e] at hv
       obtain ⟨h1, h2, h3⟩ := h.kid _ _ _ _ hv k hk
       exact ⟨h1, by rw [hold (h.kid_ne hy hm hv e hk)]; exact h2, hkid k h3⟩
@@ -316,7 +316,7 @@ theorem join (h : Rel Y T) (hy : Y t = .run K ks (some u)) (hyu : ∃ R', Y u = 
       rw [upd_self] at hv; cases hv
       obtain ⟨h1, h2, h3⟩ := h.kid _ _ _ _ hy k (hsub k hk)
       have hku : k.1 ≠ u := fun e => (List.nodup_cons.mp hnd).1 (List.mem_map.mpr ⟨k, hk, e⟩)
-      exact ⟨h1, by rw [hold hku, h2, if_neg fun h => hku (Option.some.inj h).symm, if_neg nofun],
+      exact ⟨h1, by rw [hold hku, h2, ite_eq_right fun h => hku (Option.some.inj h).symm, ite_eq_right nofun],
         hkid k h3⟩
     · rw [upd_ne _ _ e] at hv
       obtain ⟨h1, h2, h3⟩ := h.kid _ _ _ _ hv k hk
@@ -545,7 +545,7 @@ theorem wp_join {u : ThreadId} {Pa R : FAssn} {ks' : List (ThreadId × FAssn)}
     (Nat.ne_of_gt (Nat.lt_of_le_of_lt (Nat.zero_le _) hlt)) (fun _ _ => hlt) ⟨_, _, _, rfl⟩ hi hcur
     (fun Y V T hR hy => (hR.kid _ _ _ _ hy _ hm).2.1)
     (fun Y V T hR hy => FJ.Rel.claim hR hy hm)
-    (fun Y V T hR hy => by rw [(hR.kid _ _ _ _ hy _ hm).2.1, if_pos rfl])
+    (fun Y V T hR hy => by rw [(hR.kid _ _ _ _ hy _ hm).2.1, ite_eq_left rfl])
     (fun Y V m hR _ => hR.noCycle t)
     (fun Y V T g ⟨_, hg, _⟩ hy hyt hR => FJ.Rel.join hR hyt ⟨_, hy.trans hg⟩ hk)
     fun k G₁ m' hn ⟨K', hf, hr⟩ ⟨hy, _, _, hR⟩ hd hc hi' => ?_

@@ -705,9 +705,9 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
   have hsh : Shape (upd (fun u => (G₁ u).2) 0 { ph := .jn }) m' := by
     refine Shape.join hu.shape (by rw [hX0]; rfl) rfl ?_ (by rw [hth, Array.size_set!]) ?_ ?_ <;>
       rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
-    · rw [if_neg (by decide)]
-    · rw [if_pos rfl, if_pos (by rw [hs3]; decide)]; rfl
-    · rw [if_neg (by decide)]; exact hr2
+    · rw [ite_eq_right (by decide)]
+    · rw [ite_eq_left rfl, ite_eq_left (by rw [hs3]; decide)]; rfl
+    · rw [ite_eq_right (by decide)]; exact hr2
   have hfc := hu.facts
   have hU := hu.place (t := 0) (g := gO (rsum rM (L.own G₁ m₁ 1)) { ph := .jn }) (m' := m')
     (by rw [hm']) (by rw [hm']) (by rw [hm']) (fun l => by rw [hm']; rfl)

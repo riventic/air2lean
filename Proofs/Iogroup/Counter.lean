@@ -710,7 +710,7 @@ theorem inv_spawnParts {G₁ : ThreadId → Gh} {m₁ m' : Mem} {child : ThreadI
   · simp only [Array.size_push] at hu
     show ∃ jn gt', (m₁.threads.push _)[u]? = _ ∧ _
     simp only [Array.getElem?_push]
-    rw [hX u, hX 0, if_pos rfl]
+    rw [hX u, hX 0, ite_eq_left rfl]
     by_cases hu' : u = k + 1
     · subst hu'
       refine ⟨false, gt, by simp [hsz, Ph.joinerOf], fun h => absurd h (by decide), ?_⟩
@@ -774,7 +774,7 @@ theorem inv_await {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat}
     dsimp only; rw [upd_self]
     show m.threads[u]? = some
       { spawner := 0, joined := jn, gated := gt, joiner := if u ≤ 0 + false.toNat then some 0 else none }
-    rw [if_neg (show ¬ u ≤ 0 + false.toNat from Nat.not_le.mpr hu1)]; exact hr
+    rw [ite_eq_right (show ¬ u ≤ 0 + false.toNat from Nat.not_le.mpr hu1)]; exact hr
   · show (upd G 0 _ u).2 = _
     rw [hX u (by rw [hsz] at hu; unfold ThreadId at *; omega)]; exact hnone u hu
   · have := hjb u
@@ -845,7 +845,7 @@ theorem inv_claim {G : ThreadId → Gh} {m : Mem} {rM : Res} {i k : Nat} {rec : 
     by_cases hui : u = i + 1
     · subst hui
       obtain rfl : rec = _ := Option.some.inj (hr.symm.trans hr')
-      rw [claimed_rec hr, hc, if_pos (Nat.le_refl _)]
+      rw [claimed_rec hr, hc, ite_eq_left (Nat.le_refl _)]
     · rw [claimed_ne hui, hr']
       have : u ≤ i + 1 ↔ u ≤ i := by unfold ThreadId at *; omega
       simp only [this]
@@ -1584,6 +1584,6 @@ theorem groupCounter_reclaim (env : Env) {σ : Placement} {fuel : Nat} {o : Nat 
 
 nonvacuity_witness take_run := ⟨{ groups := grp 3, threads := Array.replicate 4 { spawner := 0, joined := false } }, 3,
   Nat.le_refl 3, rfl, fun u _ h3 => ⟨{ spawner := 0, joined := false }, by
-    rw [Array.getElem?_replicate, if_pos (Nat.lt_succ_of_le h3)], rfl⟩, trivial⟩
+    rw [Array.getElem?_replicate, ite_eq_left (Nat.lt_succ_of_le h3)], rfl⟩, trivial⟩
 
 end Iogroup.GroupCounter

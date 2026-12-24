@@ -2119,7 +2119,7 @@ theorem ex_fork {G G' : ThreadId → Gh} {m m₂ : Mem} {k : Nat} {child : Threa
     · exact ⟨rfl, rfl⟩
   · simp only [Array.getElem?_push] at hr
     split at hr
-    · cases hr; rw [if_neg (by unfold ThreadId at *; omega)]
+    · cases hr; rw [ite_eq_right (by unfold ThreadId at *; omega)]
     · exact hop u r hu hr
 
 /-- `main`'s store of handle `k` (thread `k + 1`) keeps `Ex`, with one more handle. -/
@@ -2322,7 +2322,7 @@ theorem inv_call {G : ThreadId → Gh} {m : Mem} {s w : Nat} {J : List Nat} {rec
     intro u r h
     by_cases hu : u = w + 1
     · subst hu; rw [claimed_rec hr] at h; cases h; exact ⟨rec, hr, rfl, rfl, rfl, by simp [hcur]⟩
-    · rw [claimed_ne hu] at h; exact ⟨r, h, rfl, rfl, rfl, by rw [if_neg hu]⟩
+    · rw [claimed_ne hu] at h; exact ⟨r, h, rfl, rfl, rfl, by rw [ite_eq_right hu]⟩
   have hjn : ∀ (u : Nat) (h : u < (m.claimed (w + 1) rec).threads.size),
       ((m.claimed (w + 1) rec).threads[u]).joined = (m.threads[u]'(claimed_size ▸ h)).joined := by
     intro u h
@@ -2356,10 +2356,10 @@ theorem inv_call {G : ThreadId → Gh} {m : Mem} {s w : Nat} {J : List Nat} {rec
     · obtain ⟨r₀, h₀, -, -, -, hjo⟩ := hrow u r hr'
       rw [hjo, hop u r₀ hu h₀]
       by_cases h1 : u = w + 1
-      · rw [if_pos h1, if_pos (Nat.le_of_eq h1)]
+      · rw [ite_eq_left h1, ite_eq_left (Nat.le_of_eq h1)]
       · by_cases h2 : u ≤ w
-        · rw [if_neg h1, if_pos h2, if_pos (Nat.le_succ_of_le h2)]
-        · rw [if_neg h1, if_neg h2, if_neg (by unfold ThreadId at *; omega)]
+        · rw [ite_eq_right h1, ite_eq_left h2, ite_eq_left (Nat.le_succ_of_le h2)]
+        · rw [ite_eq_right h1, ite_eq_right h2, ite_eq_right (by unfold ThreadId at *; omega)]
 
 /-- The invariant of `main`'s join loop: it joined `local85` threads (the list `J`). -/
 def CounterCode.inv88 (s : K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
@@ -2435,7 +2435,7 @@ theorem CounterCode.loop88_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
         · omega
         · have := hJle _ h; omega
     have hopen := hop _ _ (Nat.succ_pos _) hr
-    rw [if_neg (Nat.not_succ_le_self _)] at hopen
+    rw [ite_eq_right (Nat.not_succ_le_self _)] at hopen
     have hcall := inv_call n hi₁ he₁ hG4 hcur hr
     rw [Proto.upd_upd] at hcall
     refine WP.bind (WP.joinC hr (handleOpen_own hr (hr₁.1.trans hcur.symm) (hjf hi hG4 hlt₁) hopen
@@ -2450,7 +2450,7 @@ theorem CounterCode.loop88_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
       have hlt₂ : (K.l85 s).toNat + 1 < m₂.threads.size := by rw [hsz₂]; omega
       have hr₂ := Array.getElem?_eq_getElem hlt₂
       exact ⟨Nat.succ_pos _, hlt₂, trivial, joinValid_of hr₂
-        ((hop₂ _ _ (Nat.succ_pos _) hr₂).trans (if_pos (Nat.le_refl _))) (hjf₂ hlt₂)
+        ((hop₂ _ _ (Nat.succ_pos _) hr₂).trans (ite_eq_left (Nat.le_refl _))) (hjf₂ hlt₂)
         (hsp₂ _ (Array.getElem_mem hlt₂)).2
         (joinCycle_of_free fun r h => .inl (by
           rw [Array.getElem?_eq_getElem h0] at h; cases h; exact hj0))⟩

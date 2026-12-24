@@ -277,7 +277,7 @@ theorem U_join1 {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {r : Res} (hu : U 
       if_neg (by decide)]; exact h00, .inr (.inr ⟨by rw [hsz, hs3], by simp [gO, Ph.isMain], by simp [gO],
       by simp [gO], ⟨true, by
         rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, if_pos rfl,
-          if_pos h1lt]; dsimp only; rw [upd_self, h0]; cases j <;> rfl, by simp only [hg0 1 (by decide), hf, Ph.isKid],
+          ite_eq_left h1lt]; dsimp only; rw [upd_self, h0]; cases j <;> rfl, by simp only [hg0 1 (by decide), hf, Ph.isKid],
         fun _ => by simp only [hg0 1 (by decide), hf]⟩,
       ?_, fun u hu' => by
         have := hy u hu'; simp only [hg0 u (by unfold ThreadId at *; omega)] at this ⊢; exact this⟩)⟩,
