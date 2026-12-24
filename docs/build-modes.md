@@ -150,7 +150,7 @@ version's stock compiler and that host's translations:
 | --- | --- | --- | --- | --- |
 | 0.15.2 | x86_64-linux | 88766 (stale) | 0 | 0 |
 | 0.15.2 | aarch64-linux | 88762 | 0 | 0 |
-| 0.15.2 | aarch64-macos | 87562 | 0 | 583 |
+| 0.15.2 | aarch64-macos | 88762 | 0 | 583 |
 | 0.14.1 | x86_64-linux | 66529 (stale) | 0 | 0 |
 | 0.14.1 | aarch64-linux | 67729 | 0 | 0 |
 | 0.14.1 | aarch64-macos | 66529 (earlier corpus) | 4, **not recorded** | 583 |
