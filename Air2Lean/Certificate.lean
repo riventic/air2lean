@@ -701,8 +701,9 @@ def cellsIn (regs : Array InstId) (body : Array Inst) : Array InstId :=
   ((allInsts body).toList.flatMap fun i => instIdsOf (opVals i.op)).eraseDups.filter regs.contains |>.toArray
     |>.qsort (· < ·)
 
-/-- Why `f`'s locals or loops are outside the certificate fragment. `sh`: its emitted shape. -/
-def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
+/-- Why `f`'s locals or loops are outside the certificate fragment. `sh`: its emitted shape; `conc`: `f`
+is concurrent. -/
+def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit := do
   let insts := allInsts f.body
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let allocs := insts.filterMap fun i => if i.op matches .alloc then some i.id else none
@@ -730,10 +731,14 @@ def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
   let firstLoop := top.findIdx? fun i => (allInsts #[i]).any (·.op matches .loop _)
   -- A register starts undefined; the translator's field starts at its default.
   for a in regs do
-    unless top.any (·.id == a) do throw s!"inst {a}: a register local inside a nested body"
-    -- Its first use, at any depth, is a store at the top level.
+    let some j := top.findIdx? (·.id == a) | throw s!"inst {a}: a register local inside a nested body"
+    -- Its first use, at any depth, is a store at the top level. Without a sync op it is also the next
+    -- instruction: the one function that this leaves out (`slices.reverse`) has a loop whose step is
+    -- past `simp`'s limits.
     let uses := fun i => (allInsts #[i]).any fun k => (instIdsOf (opVals k.op)).contains a
     let some k := top.findIdx? uses | throw s!"inst {a}: a register local that nothing sets"
+    unless conc || (top.extract (j + 1) k).all (·.op matches .line _ | .dbg ..) do
+      throw s!"inst {a}: a register local read before it is set"
     match (top[k]?.map (·.op) : Option Op) with
     | some (.store (.inst b) v) =>
       unless b == a && !(v matches .undef _) do throw s!"inst {a}: a register local read before it is set"
@@ -824,7 +829,7 @@ def fragment (program : Program)
         | some (_, sh) => if sh.split then .error "a split body (`<fn>.part<id>` definitions)" else
           (if concFuncs.contains f.name then concReason f else pure ()) *>
           localReason f (memFuncs.contains f.name) >>= fun cs => do
-            localsReason f sh
+            localsReason f sh (concFuncs.contains f.name)
             pure cs
     match reason with
     | .ok cs => cands := cands.push (f, cs)

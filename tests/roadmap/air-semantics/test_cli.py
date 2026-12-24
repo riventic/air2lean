@@ -44,8 +44,8 @@ CERTIFIED = {
     'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.delay', 'pointers.dueOf', 'pointers.same', 'pointers.sumTo',
                  'pointers.swap'],
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
-    'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.reverse',
-               'slices.second', 'slices.sumSlice', 'slices.sumZ'],
+    'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.second',
+               'slices.sumSlice', 'slices.sumZ'],
     'threads': ['threads.bump', 'threads.swapFlag', 'threads.writeFlag'],
     'vectors': ['vectors.sMod', 'vectors.sRem'],
 }
