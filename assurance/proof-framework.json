@@ -55,6 +55,12 @@
       "approved": "Coordinator, 2026-12-24 (#1373): a contract structure over the existing P.WP: CondImpl with the cancelable wait of std's Io.Condition (0.17.1); no statement of CondImpl changes"
     },
     {
+      "name": "CondTimedImpl",
+      "module": "ZigLean.Sep.Sync.Cond",
+      "status": "target",
+      "approved": "approved: coordinator 2026-12-24, C14 timeout: a contract structure over the existing P.WP: CondCancelImpl with std's Io.Condition.waitTimeout (0.17.1); the room and entry premises hold in every later memory of the invariant, because the clock slot is called before the registration and may stop"
+    },
+    {
       "name": "CondImpl",
       "module": "ZigLean.Sep.Sync.Cond",
       "status": "target",
@@ -295,10 +301,16 @@
       "approved": "coordinator 2026-12-21 (S6 step E1 futex Io contract, option (a), PR #1295 comment)"
     },
     {
-      "name": "IoFutexImpl.CancelWord",
+      "name": "IoFutexImpl.CancelWaitAt",
       "module": "ZigLean.Sep.Sync.IoFutex",
       "status": "target",
-      "approved": "Coordinator, 2026-12-24 (#1373): a contract structure over the existing P.WP: the futex contract's cancelable wait on a word next to a lock, asked for only by a client of that wait"
+      "approved": "approved: coordinator 2026-12-24, C14 timeout: replaces IoFutexImpl.CancelWord (now an abbreviation of its case without expiry); the cancelable wait at a word next to a lock, a contract structure over the existing P.WP, for a wait that may end by itself or not"
+    },
+    {
+      "name": "IoFutexImpl.TimedWord",
+      "module": "ZigLean.Sep.Sync.IoFutex",
+      "status": "target",
+      "approved": "approved: coordinator 2026-12-24, C14 timeout: the futexWait slot for every value of the timeout, each a CancelWaitAt; asked for only by a client of a wait with a timeout"
     },
     {
       "name": "Layout",
