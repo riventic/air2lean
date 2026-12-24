@@ -4747,6 +4747,34 @@
       },
       "block_sha256": "f50c248fad3c117360819e19e9b4453b4821a9ec1aca712edbfa2de695ec5ea6"
     },
+    "tests/roadmap/io-open/mutations.py#io-cond-signal-not-counted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/io-open/check.sh"
+      },
+      "block_sha256": "e12a78ec5915d20b9d1afe40ac0edfa78c27c2b9091a51912f6668906e1489bf"
+    },
+    "tests/roadmap/io-open/mutations.py#io-event-set-wakes-nobody": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/io-open/check.sh"
+      },
+      "block_sha256": "e12a78ec5915d20b9d1afe40ac0edfa78c27c2b9091a51912f6668906e1489bf"
+    },
+    "tests/roadmap/io-open/mutations.py#io-rwlock-last-reader-no-post": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/io-open/check.sh"
+      },
+      "block_sha256": "e12a78ec5915d20b9d1afe40ac0edfa78c27c2b9091a51912f6668906e1489bf"
+    },
+    "tests/roadmap/io-open/mutations.py#io-sem-post-no-signal": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/io-open/check.sh"
+      },
+      "block_sha256": "e12a78ec5915d20b9d1afe40ac0edfa78c27c2b9091a51912f6668906e1489bf"
+    },
     "tests/roadmap/lang-long-tail/mutants.py#bool_cast_bits_reversed": {
       "killed_by": {
         "kind": "check",

@@ -18,7 +18,7 @@ open Zig Zig.Conc
 namespace Sync
 
 /-- `Io.Event`'s code in this program. -/
-def ioEventCode : IoEventCode Tgt IoFutexImpl.hand where
+def ioEventCode : IoEventCode Tgt IoFutexImpl.hand.ops where
   ε := Io_Event
   unset := .unset
   waiting := .waiting

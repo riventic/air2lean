@@ -2331,6 +2331,14 @@
         {
           "path": "tests/roadmap/two-locks/TwoLocks/Negative.lean",
           "anchor": "theorem not_holdsB"
+        },
+        {
+          "path": "tests/roadmap/io-open/IoOpen/IoPrimRuns.lean",
+          "anchor": "theorem lost_deadlocks"
+        },
+        {
+          "path": "tests/roadmap/io-open/IoOpen/IoPrimRuns.lean",
+          "anchor": "theorem no_vtable_illegal"
         }
       ],
       "mutants": [
@@ -2445,6 +2453,26 @@
         {
           "name": "wg-wait-returns-early",
           "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "io-event-set-wakes-nobody",
+          "path": "tests/roadmap/io-open/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "io-cond-signal-not-counted",
+          "path": "tests/roadmap/io-open/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "io-sem-post-no-signal",
+          "path": "tests/roadmap/io-open/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "io-rwlock-last-reader-no-post",
+          "path": "tests/roadmap/io-open/mutations.py",
           "category": "other"
         }
       ]

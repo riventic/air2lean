@@ -84,9 +84,11 @@ def main(exe):
                 rejects(run(exe, passed, out, *translated, *extra),
                         "ioslot.callNow: inst 2: " + NO_CONTRACT + ": the indirect callee has the function type")
             # The futex slots: std's wrappers read the slot and call it through the environment, or
-            # throw `.illegal` in a closed program, which has no function of the slots' type.
+            # throw `.illegal` in a closed program, which has no function of the slots' type. In
+            # 0.16.0 `Io.Condition.waitInner` also calls through `futexWait`, whose type comes first.
+            arm = "call1" if version == "0.16.0" else "call0"
             for air, prefix, calls in (
-                    ("air-futex", "sync.", ("Ext.call0 i7 i8 i9 i4)", "Ext.call0 i10 i11 i12 p2)")),
+                    ("air-futex", "sync.", (f"Ext.{arm} i7 i8 i9 i4)", f"Ext.{arm} i10 i11 i12 p2)")),
                     ("air-park", "iopark.", ("Ext.call0 i7 i8 i9 i4 p3)",))):
                 air = HERE / air / version
                 result = run(exe, air, out, *translated, "--model-registry", str(REGISTRY_FUTEX),
