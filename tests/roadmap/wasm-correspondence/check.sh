@@ -74,7 +74,7 @@ python3 -B scripts/fixtures.py audit "${modules[@]}" \
   --declaration WasmCorrespondence.FloatKernels.Meets.f32_fma_tolerated \
   --declaration WasmCorrespondence.FloatKernels.Meets.f32_fma_agree_of_not_finite \
   --declaration WasmCorrespondence.FloatKernels.Meets.f32_fma_eq_iff \
-  --declaration WasmCorrespondence.FloatKernels.Meets.f64_sin_tolerated \
+  --declaration WasmCorrespondence.SinMeets.tolerated \
   --declaration WasmCorrespondence.Kernels.Meets.usize_bits_eq_iff \
   --declaration WasmCorrespondence.Kernels.Meets.pw_byte_count_eq_iff \
   --declaration WasmCorrespondence.Kernels.Meets.pw_succ_eq_iff \

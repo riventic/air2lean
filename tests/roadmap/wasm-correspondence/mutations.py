@@ -80,7 +80,7 @@ MUTANTS = {
     "to-i64-unchecked": (FLOATS, "Zig.Float.toInt true 64 true i1", "Zig.Float.toInt true 64 false i1"),
     "fma-native-rule": (FLOATS, "let i9 ← Zig.Float.fmaRt017Chk i4 i6 i8",
                         "let i9 ← pure (Zig.Float.fmaRt017Fused i4 i6 i8)"),
-    "sin-cos": (FLOATS,"Zig.Float.libm libmImpl .sin i1", "Zig.Float.libm libmImpl .cos i1"),
+    "sin-cos": (FLOATS, "Zig.Float.libm libmImpl .sin i1", "Zig.Float.libm libmImpl .cos i1"),
 }
 
 

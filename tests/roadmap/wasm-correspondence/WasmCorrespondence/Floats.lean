@@ -84,6 +84,15 @@ def FmaRule.eval : FmaRule → Float .f32 → Float .f32 → Float .f32 → Floa
   | .routine => Zig.Float.fmaRt
   | .routine017 => Zig.Float.fmaRt017
 
+/-- The translations' names for the rules on `f32`: the guard excludes `f80` encodings only, and the
+`…Fused` routines of an aarch64 translation use the instruction. -/
+theorem fma_rules (x y z : Float .f32) :
+    Zig.Float.fmaRtChk x y z = pure (Zig.Float.fmaRt x y z) ∧
+      Zig.Float.fmaRt017Chk x y z = pure (Zig.Float.fmaRt017 x y z) ∧
+      Zig.Float.fmaRtFused x y z = Zig.Float.fma x y z ∧
+      Zig.Float.fmaRt017Fused x y z = Zig.Float.fma x y z :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
 /-- `f32_fma` under a rule: the operands are the low 32 bits. -/
 def f32Fma (rule : FmaRule) (a b c : BitVec 64) : Float .f32 :=
   rule.eval (Zig.Float.ofBits (a.setWidth 32)) (Zig.Float.ofBits (b.setWidth 32)) (Zig.Float.ofBits (c.setWidth 32))
@@ -193,6 +202,10 @@ structure FloatKernels where
 /-- The bits of an `f32` result in a `u64`; a NaN's are `.unspecified`. -/
 def f32Word (r : Float .f32) : Result (BitVec 64) := (BitVec.setWidth 64) <$> r.toBits?
 
+/-- The contract of `f64_sin` for a target whose `@sin` is the routine `impl`. -/
+def SinMeets (impl : LibmImpl) (f : BitVec 64 → Result (BitVec 64)) : Prop :=
+  ∀ a, f a = (Zig.Float.libm impl .sin (Zig.Float.ofBits a : Float .f64)).toBits?
+
 /-- The contract of a translation for the float profile `p`: only `f32_fma` and `f64_sin` mention
 it. -/
 structure FloatKernels.Meets (k : FloatKernels) (p : FloatProfile) : Prop where
@@ -200,7 +213,7 @@ structure FloatKernels.Meets (k : FloatKernels) (p : FloatProfile) : Prop where
   sqrt : ∀ a, k.f64_sqrt a = (f64Sqrt a).toBits?
   to_i64 : ∀ a, k.f64_to_i64 a = f64ToI64 a
   fma : ∀ a b c, k.f32_fma a b c = f32Word (f32Fma p.fma a b c)
-  sin : ∀ a, k.f64_sin a = (Zig.Float.libm p.libm .sin (Zig.Float.ofBits a : Float .f64)).toBits?
+  sin : SinMeets p.libm k.f64_sin
 
 /-! ## What two translations share -/
 
@@ -237,7 +250,7 @@ private theorem f32Word_inj {r r' : Float .f32} (h : f32Word r = f32Word r') :
   unfold f32Word at h
   unfold Zig.Float.toBits? at h ⊢
   by_cases hr : r.isNaN = true <;> by_cases hr' : r'.isNaN = true <;>
-    simp only [hr, hr', if_true, if_false, Bool.false_eq_true] at h ⊢
+    simp only [hr, hr', ite_true, ite_false, Bool.false_eq_true] at h ⊢
   · cases congrArg ExceptT.run h
   · cases congrArg ExceptT.run h
   · have e : r.bits.setWidth 64 = r'.bits.setWidth 64 := Except.ok.inj (Option.some.inj h)
@@ -260,14 +273,14 @@ theorem FloatKernels.Meets.f32_fma_eq_iff {k k' : FloatKernels} {p p' : FloatPro
 /-- **`@sin` between two targets** whose routines meet the contract: the word of a zero is itself on
 both, a NaN or infinite operand gives an unspecified NaN on both, and any other operand gives the
 word of a finite float on each, with no bound on their distance (`sin_tolerated`). -/
-theorem FloatKernels.Meets.f64_sin_tolerated {k k' : FloatKernels} {p p' : FloatProfile}
-    (h : k.Meets p) (h' : k'.Meets p') (C : LibmContract .sin .f64 (Zig.Float.libm p.libm .sin))
-    (C' : LibmContract .sin .f64 (Zig.Float.libm p'.libm .sin)) (a : BitVec 64) :
+theorem SinMeets.tolerated {f f' : BitVec 64 → Result (BitVec 64)} {i i' : LibmImpl}
+    (h : SinMeets i f) (h' : SinMeets i' f') (C : LibmContract .sin .f64 (Zig.Float.libm i .sin))
+    (C' : LibmContract .sin .f64 (Zig.Float.libm i' .sin)) (a : BitVec 64) :
     let x : Float .f64 := Zig.Float.ofBits a
-    (x.toRat? = none → k.f64_sin a = throw .unspecified ∧ k'.f64_sin a = throw .unspecified) ∧
-      (x.toRat? = some 0 → k.f64_sin a = pure a ∧ k'.f64_sin a = pure a) ∧
-      ∀ q, x.toRat? = some q → ∃ r r' : Float .f64, k.f64_sin a = pure r.bits ∧
-        k'.f64_sin a = pure r'.bits ∧ (∃ v, r.toRat? = some v) ∧ ∃ v, r'.toRat? = some v := by
+    (x.toRat? = none → f a = throw .unspecified ∧ f' a = throw .unspecified) ∧
+      (x.toRat? = some 0 → f a = pure a ∧ f' a = pure a) ∧
+      ∀ q, x.toRat? = some q → ∃ r r' : Float .f64, f a = pure r.bits ∧
+        f' a = pure r'.bits ∧ (∃ v, r.toRat? = some v) ∧ ∃ v, r'.toRat? = some v := by
   have number : ∀ {r : Float .f64} {v}, r.toRat? = some v → r.toBits? = pure r.bits := by
     intro r v hv
     unfold Zig.Float.toRat? at hv
@@ -276,7 +289,7 @@ theorem FloatKernels.Meets.f64_sin_tolerated {k k' : FloatKernels} {p p' : Float
   have nan : ∀ {r : Float .f64}, r.isNaN = true → r.toBits? = throw .unspecified := by
     intro r hr; rw [Zig.Float.toBits?, ite_eq_left hr]
   obtain ⟨t1, t2, t3⟩ := sin_tolerated C C' (Zig.Float.ofBits a)
-  rw [h.sin, h'.sin]
+  rw [h a, h' a]
   refine ⟨fun hx => ⟨nan (t1 hx).1, nan (t1 hx).2⟩, fun hx => ?_, fun q hq => ?_⟩
   · rw [(t2 hx).1, (t2 hx).2]
     exact ⟨number hx, number hx⟩
