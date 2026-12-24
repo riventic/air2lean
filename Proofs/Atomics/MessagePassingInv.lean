@@ -1,4 +1,5 @@
 import Proofs.Atomics.MPCode
+import ZigLean.Sep.Thread.ThreadFacts
 
 /-!
 # Message passing over all schedules, for every translation
@@ -32,7 +33,7 @@ inductive Gh where
   | pre
   /-- `main` at the load of `flag`. -/
   | run
-  /-- `main` at its join. -/
+  /-- `main` waits at its join: it consumed the writer's handle. -/
   | joins
   /-- The writer before its write of `data`. -/
   | start
@@ -41,6 +42,11 @@ inductive Gh where
   /-- The writer has ended. -/
   | fin
   deriving DecidableEq
+
+/-- Who consumed the writer's handle, at `main`'s place. -/
+def Gh.joiner : Gh → Option ThreadId
+  | .joins => some 0
+  | _ => Option.none
 
 /-- `data` (block 0). -/
 def dPtr : Ptr := ⟨some 0, 0⟩
@@ -89,7 +95,8 @@ join yet. -/
 def ThrOk (G : ThreadId → Gh) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧ m.clocks.size = m.threads.size ∧
   ((m.threads.size = 1 ∧ G 0 = .pre ∧ ∀ u, 1 ≤ u → G u = .none) ∨
-   (m.threads.size = 2 ∧ (∃ r, m.threads[1]? = some r ∧ r.spawner = 0 ∧ r.joined = false ∧ r.gated = false) ∧
+   (m.threads.size = 2 ∧ 
+    m.threads[1]? = some { spawner := 0, joined := false, joiner := (G 0).joiner } ∧
     (G 0 = .run ∨ G 0 = .joins) ∧ (G 1 = .start ∨ G 1 = .wrote ∨ G 1 = .fin) ∧
     ∀ u, 2 ≤ u → G u = .none))
 
@@ -116,7 +123,7 @@ def proto (wOf : Tgt → Option Ptr) : Proto Tgt Gh where
 
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => (v = .ok 0 ∨ v = .ok 42) ∧ joinedAll 0 m
+  fun v _ m _ => (v = .ok 0 ∨ v = .ok 42) ∧ allConsumed m
 
 /-! ## Frame: steps that keep the invariant -/
 
@@ -283,27 +290,37 @@ theorem ctx_noErr {G : ThreadId → Gh} {m : Mem} {o : Nat} {q₀ : Ptr} (hi : I
     · exact .inr (.inr (by rw [hk]; rfl))
   exact MemM.noErr_of_run (load_read hacc₂ (by rw [hx]; exact LawfulEnc.decode_encode q₀) hnr) e
 
-/-- A change of the ghost value of `main` (`run`, `joins`) or of the writer (`start`, `wrote`,
-`fin`) keeps `ThrOk`. -/
-theorem thr_upd {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} {g : Gh} (h : ThrOk G m)
+/-- A change of the writer's ghost value (`start`, `wrote`, `fin`) keeps `ThrOk`. -/
+theorem thr_upd {G : ThreadId → Gh} {m m' : Mem} {g : Gh} (h : ThrOk G m)
     (ht : m'.threads = m.threads) (hc : m'.clocks.size = m.clocks.size)
-    (hu : (u = 0 ∧ (G 0 = .run ∨ G 0 = .joins) ∧ (g = .run ∨ g = .joins)) ∨
-      (u = 1 ∧ (G 1 = .start ∨ G 1 = .wrote ∨ G 1 = .fin) ∧ (g = .start ∨ g = .wrote ∨ g = .fin))) :
-    ThrOk (upd G u g) m' := by
-  obtain ⟨h0, hcs, ⟨-, hp, hn⟩ | ⟨hs2, hr, g0, g1, g2⟩⟩ := h
-  · exfalso
-    rcases hu with ⟨rfl, hg, -⟩ | ⟨rfl, hg, -⟩
-    · rw [hp] at hg; simp at hg
-    · rw [hn 1 (by decide)] at hg; simp at hg
-  refine ⟨ht ▸ h0, by rw [hc, ht]; exact hcs, .inr ⟨ht ▸ hs2, ht ▸ hr, ?_, ?_, fun v hv => ?_⟩⟩
-  · rcases hu with ⟨rfl, -, hg⟩ | ⟨rfl, -, -⟩
-    · rw [upd_self]; exact hg
-    · rw [upd_ne _ _ (by decide)]; exact g0
-  · rcases hu with ⟨rfl, -, -⟩ | ⟨rfl, -, hg⟩
-    · rw [upd_ne _ _ (by decide)]; exact g1
-    · rw [upd_self]; exact hg
-  · rw [upd_ne _ _ (by rcases hu with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> unfold ThreadId at * <;> omega)]
-    exact g2 v hv
+    (h1 : G 1 = .start ∨ G 1 = .wrote ∨ G 1 = .fin) (hg : g = .start ∨ g = .wrote ∨ g = .fin) :
+    ThrOk (upd G 1 g) m' := by
+  obtain ⟨h0, hcs, ⟨-, -, hn⟩ | ⟨hs2, hr, g0, -, g2⟩⟩ := h
+  · rw [hn 1 (by decide)] at h1; simp at h1
+  have e0 : upd G 1 g 0 = G 0 := upd_ne _ _ (by decide)
+  refine ⟨ht ▸ h0, by rw [hc, ht]; exact hcs, .inr ⟨ht ▸ hs2, by rw [e0]; exact ht ▸ hr,
+    by rw [e0]; exact g0, by rw [upd_self]; exact hg, fun v hv => ?_⟩⟩
+  rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact g2 v hv
+
+/-- `main` at `run`: the writer's handle is open. -/
+theorem thr_rec {G : ThreadId → Gh} {m : Mem} (h : ThrOk G m) (hg : G 0 = .run ∨ G 0 = .joins) :
+    m.threads[1]? = some { spawner := 0, joined := false, joiner := (G 0).joiner } := by
+  obtain ⟨-, -, ⟨-, hp, -⟩ | ⟨-, hr, -⟩⟩ := h
+  · rw [hp] at hg; simp at hg
+  · exact hr
+
+/-- `main`'s join call consumes the writer's handle. -/
+theorem thr_call {G : ThreadId → Gh} {m : Mem} {rec : ThreadRec} (h : ThrOk G m) (hg : G 0 = .run)
+    (hcur : m.current = 0) (hr : m.threads[1]? = some rec) :
+    ThrOk (upd G 0 .joins) (m.claimed 1 rec) := by
+  have hr1 := thr_rec h (.inl hg)
+  obtain ⟨h0, hcs, ⟨-, hp, -⟩ | ⟨hs2, -, -, g1, g2⟩⟩ := h
+  · rw [hg] at hp; cases hp
+  refine ⟨(claimed_ne (by decide)).trans h0, hcs.trans claimed_size.symm,
+    .inr ⟨claimed_size.trans hs2, ?_, .inr (upd_self _ _ _), by rw [upd_ne _ _ (by decide)]; exact g1,
+      fun u hu => by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact g2 u hu⟩⟩
+  rw [hr1, hg] at hr; cases hr
+  rw [claimed_rec (hr1.trans (by rw [hg])), upd_self, hcur]; rfl
 
 /-- A write of 4 bytes to `data` (block 0) while the writer is at `start`. -/
 theorem Inv.write0 {G : ThreadId → Gh} {m : Mem} {blk : Block} {bs : Array Byte} (hi : Inv G m)
@@ -332,7 +349,7 @@ theorem Inv.write0 {G : ThreadId → Gh} {m : Mem} {blk : Block} {bs : Array Byt
 /-- The writer goes from `start` to `wrote`, when `data` holds 42. -/
 theorem Inv.wrote {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (hg : G 1 = .start)
     (h42 : U32At m 0 42) : Inv (upd G 1 .wrote) m where
-  thr := thr_upd hi.thr rfl rfl (.inr ⟨rfl, .inl hg, .inr (.inl rfl)⟩)
+  thr := thr_upd hi.thr rfl rfl (.inl hg) (.inr (.inl rfl))
   b0 := hi.b0
   b1 := hi.b1
   b2 := hi.b2
@@ -505,7 +522,7 @@ theorem Inv.pushFlag {G : ThreadId → Gh} {M : Mem} {l : ALoc} {m0 msg : Msg} {
     rw [hbs] at this
     rw [this]; rfl
   exact {
-    thr := thr_upd hi.thr rfl rfl (.inr ⟨rfl, .inr (.inl hg), .inr (.inr rfl)⟩)
+    thr := thr_upd hi.thr rfl rfl (.inr (.inl hg)) (.inr (.inr rfl))
     b0 := BlkAt.write hb hfit hi.b0
     b1 := BlkAt.write hb hfit hi.b1
     b2 := BlkAt.write hb hfit hi.b2
@@ -740,36 +757,17 @@ theorem read_noErr {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (hfin : G 1 = 
     · exact (blk_ne h hb (by decide)).elim
   exact MemM.noErr_of_run (load_read hacc₀ h42 hnr) e
 
-/-- A change of `main`'s ghost value between `run` and `joins`. -/
-theorem Inv.retag0 {G : ThreadId → Gh} {m : Mem} {g : Gh} (hi : Inv G m)
-    (hg : G 0 = .run ∨ G 0 = .joins) (hg' : g = .run ∨ g = .joins) : Inv (upd G 0 g) m := by
-  have h1 : upd G 0 g 1 = G 1 := upd_ne _ _ (by decide)
+/-- **`main`'s join call** (`run` to `joins`): it consumes the writer's handle and waits. -/
+theorem Inv.call {G : ThreadId → Gh} {m : Mem} {rec : ThreadRec} (hi : Inv G m) (hg : G 0 = .run)
+    (hc : m.current = 0) (hr : m.threads[1]? = some rec) : Inv (upd G 0 .joins) (m.claimed 1 rec) := by
+  have h1 : upd G 0 .joins 1 = G 1 := upd_ne _ _ (by decide)
   exact {
-    thr := thr_upd hi.thr rfl rfl (.inl ⟨rfl, hg, hg'⟩)
+    thr := thr_call hi.thr hg hc hr
     b0 := hi.b0, b1 := hi.b1, b2 := hi.b2, ctx := hi.ctx
     data := by rw [h1]; exact hi.data
     flag := by unfold FlagOk FlagLoc; rw [h1]; exact hi.flag
-    fp := by intro e he; unfold FpOk; rw [h1]; exact hi.fp e he
-    own := hi.own }
-
-/-- Every thread was spawned by `main`: the writer joined its own threads (none). -/
-theorem joinedAll_kid {G : ThreadId → Gh} {m : Mem} {u : ThreadId} (hi : Inv G m) (hu : 0 < u) :
-    joinedAll u m := by
-  intro r hr hs
-  obtain ⟨h0, -, h⟩ := hi.thr
-  obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
-  have h0' : ∀ h : 0 < m.threads.size, (m.threads[0]'h).spawner = 0 := by
-    intro h
-    rw [Array.getElem?_eq_getElem h] at h0
-    rw [Option.some.inj h0]
-  rcases h with ⟨h1, -, -⟩ | ⟨h2, ⟨r₁, hr₁, hsp, -⟩, -⟩
-  · have : i = 0 := by omega
-    subst this
-    rw [h0' hi'] at hs; exact absurd hs (Nat.ne_of_lt hu)
-  · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · rw [h0' hi'] at hs; exact absurd hs (Nat.ne_of_lt hu)
-    · rw [Array.getElem?_eq_getElem hi'] at hr₁
-      rw [Option.some.inj hr₁, hsp] at hs; exact absurd hs (Nat.ne_of_lt hu)
+    fp := by intro e he; unfold FpOk Before; rw [h1, claimed_size]; exact hi.fp e he
+    own := by rw [claimed_size]; exact hi.own }
 
 /-- The writer (thread 1): the read of `data`'s pointer, the write of 42, the read of `flag`'s
 pointer, the release store of 1 (a stop), its end. -/
@@ -821,7 +819,7 @@ theorem dispatch_spec (K : MPCode Tgt .release .acquire) (tgt : Tgt) (g : Gh)
   refine ⟨by rw [hth₅], ?_⟩
   refine WP.pure' ?_
   rw [K.wfin_ret]
-  exact WP.pure' ⟨.fin, hi₅, rfl, fun _ => joinedAll_kid hi₅ (by decide)⟩
+  exact WP.pure' ⟨.fin, hi₅, rfl⟩
 
 /-! ## `main` before its spawn -/
 
@@ -888,8 +886,8 @@ theorem thr_fork {G : ThreadId → Gh} {m : Mem} (h : ThrOk G m) (hg : G 0 = .pr
   have hG1 : (upd (upd G 1 .start) 0 .run) 1 = .start := by rw [upd_ne _ _ (by decide), upd_self]
   refine ⟨hs1, hnone, by rw [hcs, hs1], ⟨by
       rw [Array.getElem?_push_lt (by omega), ← Array.getElem?_eq_getElem (by omega)]; exact h0,
-    by simp [hcs], .inr ⟨by simp [hs1], ⟨{ spawner := m.current, joined := false },
-      by simp [Array.getElem_push, hs1], hc, rfl, rfl⟩, .inl (upd_self _ _ _), .inl hG1, fun u hu => ?_⟩⟩⟩
+    by simp [hcs], .inr ⟨by simp [hs1],
+      by rw [upd_self, hc]; simp only [Array.getElem?_push, hs1, ↓reduceIte]; rfl, .inl (upd_self _ _ _), .inl hG1, fun u hu => ?_⟩⟩⟩
   rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega)]
   exact hnone u (by unfold ThreadId at *; omega)
 
@@ -939,32 +937,15 @@ theorem inv_fork {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} (hi : Inv G m
     rw [ht0] at h2 ⊢
     exact VClock.le_trans h2 (hcl 0 (by decide))
 
-/-- `main`'s join of the writer is possible: thread 1, spawned by `main`, not joined. -/
-theorem join_ok {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (h0 : G 0 = .joins) :
-    ∃ m', ((Thread.join 1).run { m with current := 0 }).run = some (.ok ((), m')) := by
-  obtain ⟨-, -, ⟨-, hp, -⟩ | ⟨-, ⟨r, hr, hs, hj, hgt⟩, -⟩⟩ := hi.thr
-  · rw [h0] at hp; cases hp
-  · exact join_run (m := { m with current := 0 }) hr hs hj (.inl hgt)
-
 /-- After the join: `main` joined every thread; the blocks are the same. -/
 theorem join_final {G : ThreadId → Gh} {m m' : Mem} (hi : Inv G m) (h0 : G 0 = .joins)
     (hj : ((Thread.join 1).run { m with current := 0 }).run = some (.ok ((), m'))) :
-    joinedAll 0 m' ∧ m'.threads.size = 2 ∧ m'.blocks = m.blocks := by
-  obtain ⟨rec, hr, hjf, rfl⟩ := join_eq hj
-  obtain ⟨h00, hcs, ⟨-, hp, -⟩ | ⟨hs2, -, -, -, -⟩⟩ := hi.thr
-  · rw [h0] at hp; cases hp
-  refine ⟨?_, by simp [hs2], rfl⟩
-  intro r hrm hsp
-  obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hrm
-  simp only [Array.size_set!] at hi'
-  simp only [Array.set!_eq_setIfInBounds, Array.getElem_setIfInBounds hi'] at hsp ⊢
-  split
-  · rfl
-  · rename_i hne
-    have : i = 0 := by omega
-    subst this
-    rw [Array.getElem?_eq_getElem (by omega)] at h00
-    rw [Option.some.inj h00]
+    allConsumed m' ∧ m'.blocks = m.blocks := by
+  refine ⟨allConsumed_join hj fun i hi' hne => ?_, ?_⟩
+  · rw [(thr_of hi.thr (.inr (.inl h0))).1] at hi'
+    obtain rfl : i = 0 := by unfold ThreadId at *; omega
+    exact ⟨_, hi.thr.1, rfl⟩
+  · obtain ⟨-, -, -, rfl⟩ := join_eq hj; rfl
 
 /-- `main`: three blocks, four stores, the spawn, the acquire load of the flag (a stop), the read
 of `data` if the flag is 1, the join (a stop), three frees; from the start memory of a
@@ -1077,12 +1058,14 @@ theorem main_spec (K : MPCode Tgt .release .acquire) (σ : Placement) (d : Nat) 
   rintro ⟨r, sl⟩ G₃ m₁₂ d₃ ⟨hr, hc₁₂, hi₁₂, hg₃⟩
   dsimp only at hr ⊢
   -- the join
-  refine WP.bind (WP.joinC fun k₂ hk₂ => ⟨.joins, hi₁₂.retag0 (.inl hg₃) (.inr rfl), fun G₄ m₁₃ hg₄ hi₁₃ =>
-    ⟨fun _ => ⟨Nat.zero_lt_one, by rw [(thr_of hi₁₃.thr (.inr (.inl hg₄))).1]; decide, rfl, by
-      obtain ⟨m', hj⟩ := join_ok hi₁₃ hg₄
-      exact Proto.join_valid hj⟩, fun _ =>
-      ⟨fun _ => join_ok hi₁₃ hg₄, fun m₁₄ hj => ?_⟩⟩⟩)
-  obtain ⟨hja, -, hjb⟩ := join_final hi₁₃ hg₄ hj
+  have hr₁₂ : m₁₂.threads[1]? = some { spawner := 0, joined := false } :=
+    (thr_rec hi₁₂.thr (.inl hg₃)).trans (by rw [hg₃]; rfl)
+  refine WP.bind (WP.joinC hr₁₂ (handleOpen_own hr₁₂ hc₁₂.symm rfl) (by rw [hc₁₂]; decide)
+    fun k₂ hk₂ => ⟨_, hi₁₂.call hg₃ hc₁₂ hr₁₂, fun G₄ m₁₃ hg₄ hi₁₃ =>
+    ⟨fun _ => ⟨Nat.zero_lt_one, by rw [(thr_of hi₁₃.thr (.inr (.inl hg₄))).1]; decide, rfl,
+      joinValid_main hi₁₃.thr.1 rfl ((thr_rec hi₁₃.thr (.inr hg₄)).trans (by rw [hg₄]; rfl))⟩,
+      fun _ m₁₄ hj => ?_⟩⟩)
+  obtain ⟨hja, hjb⟩ := join_final hi₁₃ hg₄ hj
   simp only [StateT.run_pure]
   refine WP.pure' ?_
   -- the frees: the child is joined, so the ends of the blocks race with no access

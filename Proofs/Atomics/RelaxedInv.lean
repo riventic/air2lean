@@ -257,7 +257,7 @@ theorem step_data {G : ThreadId → Gh} {m m' : Mem} {v : BitVec 32} {x : Unit} 
   have hiw := hir.write0 hb (o := 0) (bs := Enc.encode v) (by omega)
   refine ⟨hc, by simpa [Mem.write, Mem.recordAt] using hcs, ?_⟩
   exact {
-    thr := thr_upd hiw.thr rfl rfl (.inr ⟨rfl, .inl hg, .inr (.inl rfl)⟩)
+    thr := thr_upd hiw.thr rfl rfl (.inl hg) (.inr (.inl rfl))
     blks := hiw.blks
     ctx := hiw.ctx
     flag := by
@@ -300,7 +300,7 @@ theorem Inv.pushFlag {G : ThreadId → Gh} {M : Mem} {l : ALoc} {m0 msg : Msg} {
     rw [hbs] at this
     rw [this]; rfl
   exact {
-    thr := thr_upd hi.thr rfl rfl (.inr ⟨rfl, .inr (.inl hg), .inr (.inr rfl)⟩)
+    thr := thr_upd hi.thr rfl rfl (.inr (.inl hg)) (.inr (.inr rfl))
     blks := ⟨BlkAt.write hb hfit hi.blks.1, BlkAt.write hb hfit hi.blks.2⟩
     ctx := by
       rw [hcN, hcN, curBytes_write_other hb hfit (.inl (by decide)),
@@ -450,25 +450,6 @@ theorem flag_cur {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (ha : m.atomics 
     ∃ w, (intOfBytes 32 (curBytes m 1 fPtr.off.toNat (intSize 32))).run = some (.ok w) :=
   (flag_vals hi.flag).2 ha
 
-/-- Every thread was spawned by `main`: the writer joined its own threads (none). -/
-theorem joinedAll_kid {G : ThreadId → Gh} {m : Mem} {u : ThreadId} (h : ThrOk G m) (hu : 0 < u) :
-    joinedAll u m := by
-  intro r hr hs
-  obtain ⟨h0, -, h⟩ := h
-  obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
-  have h0' : ∀ h : 0 < m.threads.size, (m.threads[0]'h).spawner = 0 := by
-    intro h
-    rw [Array.getElem?_eq_getElem h] at h0
-    rw [Option.some.inj h0]
-  rcases h with ⟨h1, -, -⟩ | ⟨h2, ⟨r₁, hr₁, hsp, -⟩, -⟩
-  · have : i = 0 := by omega
-    subst this
-    rw [h0' hi'] at hs; exact absurd hs (Nat.ne_of_lt hu)
-  · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · rw [h0' hi'] at hs; exact absurd hs (Nat.ne_of_lt hu)
-    · rw [Array.getElem?_eq_getElem hi'] at hr₁
-      rw [Option.some.inj hr₁, hsp] at hs; exact absurd hs (Nat.ne_of_lt hu)
-
 set_option maxHeartbeats 1000000 in
 /-- The writer (thread 1): the read of `data`'s pointer, the write of 42, the read of `flag`'s
 pointer, the relaxed store of 1 (a stop, `WP.atomicStoreC`), its end. -/
@@ -485,8 +466,7 @@ theorem dispatch_spec (K : MPCode Tgt .relaxed .relaxed) (tgt : Tgt) (g : Gh)
   rw [K.dispatch_eq tgt cPtr hp, K.writer_eq, MPCode.writerOf]
   have hs : (proto K.wOf).strict = false := rfl
   fsym [@Decodes.of_curBytes, Zig.Auto.enc_size_ptr, step_ctxD, step_ctxF, step_data,
-    cPtr8_block, cPtr8_off, inv_turn, flag_singleF, step_flagW, K.wfin_ret, joinedAll_kid,
-    Proto.QKid]
+    cPtr8_block, cPtr8_off, inv_turn, flag_singleF, step_flagW, K.wfin_ret, Proto.QKid]
 
 /-! ## `main` -/
 
@@ -600,19 +580,19 @@ theorem race_ok {G : ThreadId → Gh} {m m' : Mem} {v : BitVec 32} (hi : Inv G m
   subst ho
   exact read_race hi hc (thr_of hi.thr (.inl hg)).1 hfin (hnr (hi.blks.1.kind_ne hblk))
 
-/-- A change of `main`'s ghost value between `run` and `joins`. -/
-theorem Inv.retag0 {G : ThreadId → Gh} {m : Mem} {g : Gh} (hi : Inv G m)
-    (hg : G 0 = .run ∨ G 0 = .joins) (hg' : g = .run ∨ g = .joins) : Inv (upd G 0 g) m := by
-  have h1 : upd G 0 g 1 = G 1 := upd_ne _ _ (by decide)
+/-- **`main`'s join call** (`run` to `joins`): it consumes the writer's handle and waits. -/
+theorem Inv.call {G : ThreadId → Gh} {m : Mem} {rec : ThreadRec} (hi : Inv G m) (hg : G 0 = .run)
+    (hc : m.current = 0) (hr : m.threads[1]? = some rec) : Inv (upd G 0 .joins) (m.claimed 1 rec) := by
+  have h1 : upd G 0 .joins 1 = G 1 := upd_ne _ _ (by decide)
   exact {
-    thr := thr_upd hi.thr rfl rfl (.inl ⟨rfl, hg, hg'⟩)
+    thr := thr_call hi.thr hg hc hr
     blks := hi.blks
     ctx := hi.ctx
     flag := by unfold FlagOk FlagLoc; rw [h1]; exact hi.flag
     wrote := by rw [h1]; exact hi.wrote
-    view := hi.view
+    view := by rw [claimed_size]; exact hi.view
     wr := hi.wr
-    pw := hi.pw }
+    pw := by rw [claimed_size]; exact hi.pw }
 
 /-- The start: before its spawn, `main` holds the invariant with the ghost value `pre`. -/
 theorem pre_inv {m : Mem} (h : Pre m) (h1 : U32At m 1 0)
@@ -696,12 +676,14 @@ theorem wp_spawn {wOf : Tgt → Option Ptr} {tgt : Tgt} {σ : Type} {s : σ} {G 
 
 /-- **`main`'s join of the writer** (a stop), at `run` (partial correctness: no join order). -/
 theorem wp_join {wOf : Tgt → Option Ptr} {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem}
-    {n : Nat} (hi : Inv G m) (hg : G 0 = .run)
+    {n : Nat} (hi : Inv G m) (hg : G 0 = .run) (hc : m.current = 0)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m', Q ((), s) G₁ m' k) :
     (proto wOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n :=
-  WP.joinC fun k hk => ⟨.joins, hi.retag0 (.inl hg) (.inr rfl), fun G₁ _ _ _ =>
-    ⟨nofun, fun _ => ⟨nofun, fun m' _ => h k hk G₁ m'⟩⟩⟩
+  have hr : m.threads[1]? = some { spawner := 0, joined := false } :=
+    (thr_rec hi.thr (.inl hg)).trans (by rw [hg]; rfl)
+  WP.joinC hr (handleOpen_own hr hc.symm rfl) (by rw [hc]; decide) fun k hk =>
+    ⟨_, hi.call hg hc hr, fun G₁ _ _ _ => ⟨nofun, fun _ m' _ => h k hk G₁ m'⟩⟩
 
 /-! `main` before its spawn, as facts of its steps' runs: the three blocks from the start memory
 (`alloc_ok`; `Pre` after the third), the four stores (`pre_store`, `main`'s clock at the
