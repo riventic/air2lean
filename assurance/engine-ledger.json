@@ -2665,6 +2665,16 @@
    "request": "(1) `congrEq` reduces a caller's definition or a `match` on a constructor at the head, as `proveEqGoal` does (its cost at `assumptionEq`, which runs it for every hypothesis, to be measured). (2) The value of an append at a literal width, by a simproc in `fsym_arith` in place of the `↓` lemma.",
    "workaround_sites": [],
    "deletion_plan": "deleted `dsimp only` of `payloadBytes32_owned` and `payloadHalves64_owned` (TryLifetimes/V*/Payloads.lean) and the LedgerOpen example."
+  },
+  {
+   "id": "sc-order-mixed-threads",
+   "title": "`seq_cst` words in programs where another thread left the SC order",
+   "status": "open",
+   "requester": "C10",
+   "progress": "`tests/roadmap/sc-order/store_buffer.zig` is proved for programs whose threads all stay on the SC order (`AllOnSc.lean`).",
+   "request": "(1) A rule for `seq_cst` words beside a thread that waits on a futex, calls the host or reads a clock. (2) The other `seq_cst` litmus shapes (IRIW, 2+2W, R) from Zig source. (3) Translations of the std users of `unordered` (`Thread.Mutex.DebugImpl`, `Io.Threaded.lockStderr`). (4) Optional: the argument that no RC11 outcome is lost, as a simulation lemma.",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [
