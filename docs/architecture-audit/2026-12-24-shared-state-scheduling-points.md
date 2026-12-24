@@ -104,7 +104,8 @@ mapping natively, because the reserve is not unmapped while its thread runs (pre
 
 ## Not covered here
 
-- **A `MemM` function that a concurrent function calls** (open; engine ledger `L-SHARED-MEMM`). A
+- **A `MemM` function that a concurrent function calls** (open; engine ledger
+  `shared-step-in-memm-function`). A
   function is concurrent if it has a sync op of its own or calls one that has (`concFunctions`,
   `Air2Lean/Memory.lean`). A function that only unmaps, such as `heap.PageAllocator.free`, `unmap` or
   `realloc`, is a `MemM` function, and its call from a concurrent one is one step without a stop. So
