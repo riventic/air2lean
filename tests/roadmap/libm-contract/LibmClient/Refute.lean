@@ -57,6 +57,14 @@ theorem exp_f128_via_f64_contract {f : F128 → F128}
     (h : f ⟨0x4008f400000000000000000000000000⟩ = .inf false) : ¬ LibmContract .exp .f128 f :=
   fun C => exp_f128_via_f64 h ((C.bound rfl).mono (Nat.zero_le _))
 
+/-- `tan 177.5` is about `-66350`, past the greatest `f16`: every `f16` `@tan` gives `-inf` there, which
+`LibmContract` excludes (`LibmOp.FiniteAt`). `LibmBound 0` allows it. -/
+theorem tan_f16_overflow {f : F16 → F16} (h : f ⟨0x598c⟩ = .inf true) : ¬ LibmContract .tan .f16 f := by
+  intro C
+  obtain ⟨v, hv⟩ := (C ⟨0x598c⟩).finite (355 / 2) (by decide +kernel) trivial
+  rw [h, show (Zig.Float.inf true : F16).toRat? = none by decide +kernel] at hv
+  cases hv
+
 /-- Their `f128` `@sin` computes in `f64` too: `@sin(1)` has 53 correct bits. No bound up to `2^40` units
 holds. -/
 theorem sin_f128_via_f64 {f : F128 → F128}

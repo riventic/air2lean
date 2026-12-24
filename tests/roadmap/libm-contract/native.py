@@ -112,7 +112,7 @@ def pi(digits):
 def trig(op, x):
     with decimal.localcontext() as context:
         context.prec = digits = DIGITS + 10 + max(0, x.adjusted())
-        right = pi(digits) / 2
+        right = pi(-(-digits // 500) * 500) / 2  # few distinct values: each is computed once
         turns = int((x / right).to_integral_value(decimal.ROUND_HALF_EVEN))
         y = x - turns * right
         context.prec = DIGITS

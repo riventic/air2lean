@@ -40,8 +40,9 @@ def LibmOp.DomainError : LibmOp → Rat → Prop
   | .log, q | .log2, q | .log10, q => q < 0
   | _, _ => False
 
-/-- Operands whose result is finite in every format. The exponentials can overflow (`le` bounds
-their results from above where the exact value is small enough); a logarithm has its pole at zero. -/
+/-- Operands whose result the contract makes finite, in every format. The exponentials can overflow (`le`
+bounds their results from above where the exact value is small enough); a logarithm has its pole at zero.
+No native `f16` `@tan` has this contract: `tan 177.5` is beyond the format and the result `-inf`. -/
 def LibmOp.FiniteAt : LibmOp → Rat → Prop
   | .sin, _ | .cos, _ | .tan, _ => True
   | .exp, _ | .exp2, _ => False

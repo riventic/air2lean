@@ -184,9 +184,8 @@ def record(lines, key, records):
                 raise SystemExit(f'bounds: not the operands of {name} {op}')
             digest = hashlib.sha256('\n'.join(r for _, r in pairs).encode()).hexdigest()[:16]
         known = results.setdefault(f'{name} {op}', {})
-        judged = judge(op, name, pairs)
-        if known.setdefault(digest, judged) != judged:
-            raise SystemExit(f'bounds: one digest, two judgements: {name} {op} {digest}')
+        if digest not in known:  # one digest, the same results
+            known[digest] = judge(op, name, pairs)
         entry['results'][f'{name} {op}'] = digest
     refuted = sorted(f'{o}: {results[o][d]["bound"]}' for o, d in entry['results'].items() if results[o][d]['bound'] != 0)
     print(' '.join(key.values()) + ': bound 0 refuted for ' + (', '.join(refuted) or 'nothing'))
@@ -218,6 +217,31 @@ def save(records):
     RECORDS.write_text(json.dumps(records, indent=1) + '\n')
 
 
+def table(records):
+    """The table of docs/floats.md: the least bounds of `sin`, `cos` and `tan` in each format, one line for
+    all builds that share them. A joined `sin` and `cos` gets lines of its own where its bounds differ."""
+    lines = collections.defaultdict(lambda: collections.defaultdict(list))
+    for r in records['builds']:
+        cells = []
+        for beside in ('', '+'):
+            found = [[records['results'][o][r['results'][o]]['bound'] for o in
+                      (f'{name} sin{beside}', f'{name} cos{beside}', f'{name} tan')] for name in FORMATS]
+            cells.append(tuple(' '.join('–' if k is None else str(k) for k in cell) for cell in found))
+        for cell, joined in {cells[1]: ', `@sin` beside `@cos`', cells[0]: ''}.items():
+            libc = {'none': 'without libc', 'system': ''}.get(r['libc'], 'with ' + r['libc'])
+            lines[cell][f"{r['target']} {libc}".strip() + joined, r['zig']].append(r['mode'])
+    out = ['| Bounds of `@sin` `@cos` `@tan` | ' + ' | '.join(f'`{name}`' for name in FORMATS) + ' |',
+           '|---' * (len(FORMATS) + 1) + '|']
+    for cell, builds in lines.items():
+        where = collections.defaultdict(list)
+        for (target, zig), modes in builds.items():
+            only = '' if len(modes) == 2 or 'without' in target else f' ({modes[0]})'
+            where[zig + only].append(target)
+        out.append('| ' + '; '.join(f"{zig}: {', '.join(targets)}" for zig, targets in where.items()) + ' | '
+                   + ' | '.join(cell) + ' |')
+    return '\n'.join(out)
+
+
 def run(zig):
     version = subprocess.run([zig, 'version'], check=True, text=True, capture_output=True).stdout.strip()
     target = {'arm64': 'aarch64'}.get(platform.machine(), platform.machine()) + '-' + \
@@ -232,7 +256,9 @@ def run(zig):
             binary = Path(directory) / 'bounds'
             build(str(Path(zig).resolve()), binary, target, old['libc'], old['mode'])
             done = subprocess.run([binary], check=True, text=True, stderr=subprocess.PIPE)
-            if record(done.stderr.splitlines(), {k: old[k] for k in KEYS}, records) != old:
+            new = {'results': {}, 'builds': []}
+            entry = record(done.stderr.splitlines(), {k: old[k] for k in KEYS}, new)
+            if entry != old or any(records['results'][o][d] != new['results'][o][d] for o, d in old['results'].items()):
                 print('bounds: differs from bounds.json', file=sys.stderr)
                 status = 1
     return status
@@ -254,7 +280,11 @@ def main():
         sub.add_argument('--libc', required=True, choices=['none', 'musl', 'gnu', 'system'])
         sub.add_argument('--mode', required=True, choices=['Debug', 'ReleaseSafe'])
     commands.add_parser('run').add_argument('zig')
+    commands.add_parser('table')
     args = parser.parse_args()
+    if args.command == 'table':
+        print(table(load()))
+        return 0
     if args.command == 'run':
         return run(args.zig)
     if args.command == 'build':

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""F02: mutants of `Zig.LibmContract` and of the calls that it is about (Q02, docs/mutation-map.md).
+"""F02: mutants of `Zig.LibmContract`, of `Zig.LibmBound` and its certificates, and of the calls that
+they are about (Q02, docs/mutation-map.md).
 
     mutations.py WORK     (check.sh; needs the built imports of the mutated files)
 
 Each mutant changes one clause of one file. It is killed when the theorem of that file that needs
-the clause no longer elaborates: the bound a client reads, the proof that the contract has an
-implementation, or what a call may return. Kills are reported to AIR2LEAN_MUTATION_KILL_LOG.
+the clause no longer elaborates: the bound a client reads, the proof that the certificates agree or
+that the contract has an implementation, what a call may return, or the refutation of a false bound. Kills are reported to AIR2LEAN_MUTATION_KILL_LOG.
 """
 from pathlib import Path
 import sys
@@ -20,6 +21,9 @@ from mutation_kill_log import killed  # noqa: E402
 SELF = "tests/roadmap/libm-contract/mutations.py"
 CHECK = "tests/roadmap/libm-contract/check.sh"
 CONTRACT = "ZigLean/Float/LibmContract.lean"
+TRIG = "ZigLean/Float/TrigEnclosure.lean"
+BOUND = "ZigLean/Float/LibmBound.lean"
+REFUTE = "tests/roadmap/libm-contract/LibmClient/Refute.lean"
 LIBM = "ZigLean/Float/Libm.lean"
 CALL = "ZigLean/Float/LibmCall.lean"
 RULE = "ZigLean/Sep/Alloc/Wrappers.lean"
@@ -54,6 +58,36 @@ MUTANTS = {
     # Only ReleaseFast counts as optimized.
     "libm-folds-one-mode": (DIALECT, [('  | .llvm => d.buildMode != "Debug"', '  | .llvm => d.buildMode == "ReleaseFast"')],
                             ["libmFolds_eq_false_iff"]),
+    # A box also from terms that still increase: the partial sums do not enclose the value.
+    "trig-index-early": (TRIG, [("q * q ≤ ((4 * m + 1) * (4 * m + 2) : Nat)", "q * q ≤ ((4 * m + 2) * (4 * m + 2) : Nat)")],
+                         ["nested"]),
+    # The sine's box without its range: `sin q <= 1` has no certificate.
+    "trig-box-range-dropped": (TRIG, [("  sin_range : -1 ≤ s ∧ s ≤ 1", "  sin_range : -1 ≤ s ∧ s ≤ 2")], ["TrigCert.of_range"]),
+    # A range that the sine passes: some box has no point and would certify everything.
+    "trig-box-empty": (TRIG, [("  sin_range : -1 ≤ s ∧ s ≤ 1", "  sin_range : -1 ≤ s ∧ s ≤ 1 / 2")], ["TrigBox.exists"]),
+    "sin-certificate-shifted": (TRIG, [("TrigCert q fun s _ => b ≤ s", "TrigCert q fun s _ => b ≤ s + 1")],
+                                ["SinGe.consistent"]),
+    "cos-certificate-shifted": (TRIG, [("TrigCert q fun _ c => c ≤ b", "TrigCert q fun _ c => c ≤ b + 1")],
+                                ["CosGe.consistent"]),
+    # The sign of the cosine forgotten: `b cos q <= sin q` is no lower bound of the tangent past pi / 2.
+    "tan-certificate-one-sign": (TRIG, [("0 < c ∧ b * c ≤ s ∨ c < 0 ∧ s ≤ b * c", "0 < c ∧ b * c ≤ s ∨ c < 0 ∧ b * c ≤ s")],
+                                 ["TanGe.consistent"]),
+    # Each side of the bound with the slack on the wrong side: a weaker bound no longer follows.
+    "bound-below-slack-flipped": (BOUND, [("d ≤ c - fmt.slack k c → Float.le b r", "d ≤ c + fmt.slack k c → Float.le b r")],
+                                  ["LibmBound.mono"]),
+    "bound-above-slack-flipped": (BOUND, [("c + fmt.slack k c ≤ d → Float.le r b", "c - fmt.slack k c ≤ d → Float.le r b")],
+                                  ["LibmBound.mono"]),
+    # The upper side about lower bounds: no routine has the contract.
+    "bound-above-from-below": (BOUND, [("op.Above q c →\n    c + fmt.slack k c ≤ d", "op.Below q c →\n    c + fmt.slack k c ≤ d")],
+                               ["LibmOp.exists_near"]),
+    # The bound `0` allows a unit: the sine can leave `[-1, 1]`.
+    "bound-zero-is-one": (BOUND, [("  k * (2 * (fmt.unitRoundoff * c.abs", "  (k + 1) * (2 * (fmt.unitRoundoff * c.abs")],
+                          ["FloatFmt.slack_zero"]),
+    # A client's hypothesis about the routines that the profile excludes too.
+    "every-ignores-profile": (CONTRACT, [("impl.Uses s → C (Float.libm impl op s)", "True → C (Float.libm impl op s)")],
+                              ["LibmImpl.Every.of_linked"]),
+    # The recorded row of libSystem's `tan` refutes the bound 1 and not 2.
+    "libsystem-tan-bound-two": (REFUTE, [("¬ LibmBound 1 .tan .f64 f", "¬ LibmBound 2 .tan .f64 f")], ["tan_f64_libSystem"]),
 }
 
 
