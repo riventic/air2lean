@@ -199,6 +199,22 @@ theorem readsBack_optional (v : BitVec 64) :
         (Enc.optionWith (errorUnionEnc inner (inferInstance : Enc (BitVec 64)))) (some (.ok v))⟫ := by
   fsym
 
+/-! ## An error set of the size std declares
+
+A fact about membership in the set stays one atom: a goal beside it costs what it costs without. -/
+
+/-- The errors of `Io.Operation.FileWriteStreaming`. -/
+abbrev writing : ErrorDomain := ⟨#["AccessDenied", "BrokenPipe", "DeviceBusy", "DiskQuota",
+  "FileBusy", "FileTooBig", "InputOutput", "LockViolation", "NoDevice", "NoSpaceLeft",
+  "NotOpenForWriting", "PermissionDenied", "SystemResources", "Unexpected", "WouldBlock"],
+  by decide, by decide⟩
+
+theorem load_large_set (p : Ptr) (e : ErrName) (h : writing.names.contains e = true) :
+    FTotalTriple (up (pts p 8 (.error e : Except ErrName (BitVec 64))))
+      (@Zig.load (Except ErrName (BitVec 64)) (errorUnionEnc writing inferInstance) 8 p)
+      (fun r => ⟪r = .error e⟫ ⋆ up (pts p 8 (.error e : Except ErrName (BitVec 64)))) := by
+  fsym
+
 /-! ## Rejected -/
 
 set_option linter.unusedVariables false in

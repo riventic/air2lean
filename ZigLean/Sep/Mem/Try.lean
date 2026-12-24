@@ -58,11 +58,17 @@ def writeView {α : Type} (y : α) : Except ErrName α → Except ErrName α
   | .ok _ => .ok y
   | .error e => .error e
 
-/-- Membership in a literal array (a declared error set) element by element. -/
-theorem contains_toArray_cons {β : Type} [BEq β] (a b : β) (l : List β) :
-    (b :: l).toArray.contains a = if a == b then true else l.toArray.contains a := by
-  simp only [List.contains_toArray, List.contains_cons]
-  cases a == b <;> rfl
+/-- Membership in a literal array (a declared error set) element by element, where the comparison
+with the first element is decided (`contains_toArray_head`, `contains_toArray_tail`): a known name.
+A variable's membership stays one atom, which a hypothesis states (as an `if` for each name, its
+normal form took time exponential in the size of the set). -/
+theorem contains_toArray_head {β : Type} [BEq β] {a b : β} {l : List β} (h : (a == b) = true) :
+    (b :: l).toArray.contains a = true := by
+  simp only [List.contains_toArray, List.contains_cons, h, Bool.true_or]
+
+theorem contains_toArray_tail {β : Type} [BEq β] {a b : β} {l : List β} (h : (a == b) = false) :
+    (b :: l).toArray.contains a = l.toArray.contains a := by
+  simp only [List.contains_toArray, List.contains_cons, h, Bool.false_or]
 
 theorem contains_toArray_nil {β : Type} [BEq β] (a : β) :
     (([] : List β).toArray).contains a = false := by
@@ -72,7 +78,8 @@ theorem contains_toArray_nil {β : Type} [BEq β] (a : β) :
 -- side goals (the error domain check of `errTagOf u`); a declared error set is a literal array,
 -- whose membership `String.reduceBEq` decides name by name.
 attribute [fsym_norm, fsym_arith] tryView errTagOf writeView
-attribute [fsym_arith] Option.all_none Option.all_some contains_toArray_cons contains_toArray_nil
+attribute [fsym_arith] Option.all_none Option.all_some contains_toArray_head
+  contains_toArray_tail contains_toArray_nil
 
 /-- The bytes of an error union `u`: the error code reads `u`'s tag, and on success the payload
 bytes decode to the payload. -/

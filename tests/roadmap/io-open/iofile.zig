@@ -15,7 +15,7 @@ pub fn offer(io: Io, file: Io.File, bytes: []const u8) Io.Cancelable!Io.Operatio
     } });
 }
 
-/// std's wrappers of `operate`: they translate (test_cli.py) and have no proof yet (README.md).
+/// std's wrappers of `operate`: the proofs of `IoOpen/IoFileSpec.lean` are about the wrappers.
 pub fn save(io: Io, file: Io.File, bytes: []const u8) Io.File.Writer.Error!void {
     defer file.close(io);
     try file.writeStreamingAll(io, bytes);

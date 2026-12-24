@@ -87,7 +87,8 @@ obstructions = {
     "IoSlotNeg": (r"fsym: no rule for the command\n  ConcM\.liftMem \(load Ptr 8 \(io\.vtable\.add 728\)\)",
                   r"⊢ i\d+\.toNat = 1\n", r"⊢ i\d+\.nanoseconds\.toNat = 7\n"),
     "IoFileNeg": (r"⊢ l'\.wrote = l\.wrote \+\+ bytes\n",
-                  r"⊢ i\d+\.toNat = d\.bytes\.length\n",
+                  r"⊢ ∀ \(n : BitVec 64\), Except\.ok \S+ = Except\.ok n →\s+"
+                  r"n\.toNat = \(fileBytes hd D splat\.toNat\)\.length\n",
                   r"fsym: no rule for the command\n  extCall \(Ext\.call1 i\d+ io\.userdata")}
 for obstruction in obstructions[module]:
     assert re.search(obstruction, text), (obstruction, text)

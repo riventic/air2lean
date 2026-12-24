@@ -8,12 +8,11 @@ A local whose address escapes is a stack block (`allocStack`): `fsym` holds its 
 full extent, `up (bytesAt p A S K bs) ⋆ bext b S K`, until `FTotalTriple.free` gives the block
 back. The `@[fsym]` rules here are the stores and loads at the start of such a block:
 `storeBytesBlock` (raw bytes, `storeUndef`), `storeBlock`, `loadBlock`, `loadBlock_stored` (a
-load of what a store wrote) and `loadBlock_u8` (the first item of a `u8` buffer), `storeBlock` and
-`loadBlock` for a value of a type without a law (`Enc.ReadsBack`: `storeBlock_readsBack`,
-`Enc.ReadsBack.decode_written`), and at byte `k` of its bytes `storeBytesAt` and `loadBytesAt` (a field).
-They are the
-native byte rules of `Mem/Ops` (`storeBytes_bytesAt`, `load_bytesAt`, no legacy lifting) at
-byte 0, with the extent framed.
+load of what a store wrote) and `loadBlock_u8` (the first item of a `u8` buffer), and at byte `k`
+of its bytes `storeBytesAt` and `loadBytesAt` (a field). `storeBlock_readsBack` stores a value of a
+type without a law that its dictionary reads back (`Enc.ReadsBack`), and `loadBlock` loads it by
+`Enc.ReadsBack.decode_written`. They are the native byte rules of `Mem/Ops` (`storeBytes_bytesAt`,
+`load_bytesAt`, no legacy lifting) at byte 0, with the extent framed.
 
 In a thread, `FTTriple.ptrProjectAt` is the pointer `k` bytes into a block with the extent framed
 (`FTTotalTriple.ptrProject_of` of `Mem/Ops`). Every load and store in a thread (a typed value
