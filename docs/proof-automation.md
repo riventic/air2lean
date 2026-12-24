@@ -594,7 +594,7 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   which uses `MemAuth.dropCur` and does not refund stack space.
 * **The caller's updates** `fsym [u]` with `u : ∀ …, EUpd P₀ Q₀` (a module's step of its
   invariant that the planner cannot take: a ghost update, junk that grows, a pool push; the arena's
-  `free_last_upd`): at a return that the planner does not close, `EUpd P (P₀ ⋆ ?R)` is planned,
+  `bumps_free_last`): at a return that the planner does not close, `EUpd P (P₀ ⋆ ?R)` is planned,
   `u`'s hypotheses are side goals, and `EUpd (Q₀ ⋆ R) (Q v)` closes the return (`tryUpd`; an
   update that closes it is preferred, else the first that applies with its arithmetic goals
   left in caller order).
@@ -606,9 +606,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `trace.fsym.prof` reports attempts per return, the number of candidates and how many attempts
   failed to apply. An update leaving side goals counts only as an attempt.
 
-  The plan of `P₀` views the state's atoms as the atom it did not find, as a step's plan
-  does (§Views; `closePre`: the `apts` an atomic op left as the `wpts` an invariant names), not
-  as what other plans of the return missed (ledger #update-plan-views). A variable of `u` of a structure type that no local has (the bundle `v : FV` of the
+  Each half's plan (`P₀` out of the state, `Q v` out of `Q₀` and the frame) views the state's atoms
+  as the atom it did not find, as a step's plan does (§Views; `closeViewed`: the `apts` an atomic op
+  left as the `wpts` an invariant names), not as what other plans of the return missed (ledger
+  #update-plan-views). A variable of `u` of a structure type that no local has (the bundle `v : FV` of the
   arena's variables) is expanded into its fields (`etaStructArgs`), so `v.N` unifies with the
   state's pointer, and its projections are reduced in `P₀`, in the side goals and in `Q₀`
   (`reduceCtorProjs`: an update whose postcondition names `v.A'` meets the return's). An unknown

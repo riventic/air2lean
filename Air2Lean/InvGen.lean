@@ -2423,14 +2423,17 @@ def strideCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Ar
       at loop entry, `vₖ` a cell's value there. -/\n" }
 
 /-- The loops that `e` runs: each `Zig.loop (body …) again` as the body's definition and the
-exit test, read off the term (no naming convention). A loop whose body is not an applied
-definition or whose test is not a constant is an error. -/
+exit test, read off the term (no naming convention). A loop inside a recursive group (a function whose
+calls through a vtable can reach itself) runs its body through the group's recursion, not as an applied
+definition: it is named by its exit test alone, `(again, again)`, and gets no invariant (`generate`). A loop
+whose test is not a constant is an error. -/
 def loopApps (e : Expr) : MetaM (Array (Name × Name)) := do
   let out ← IO.mkRef #[]
   e.forEachWhere (·.isAppOfArity `Zig.loop 7) fun l =>
     match l.getArg! 5 |>.getAppFn.constName?, l.getArg! 6 |>.constName? with
     | some b, some a => out.modify (·.push (b, a))
-    | _, _ => throwError "a `Zig.loop` whose body is not an applied definition: {l}"
+    | none, some a => out.modify (·.push (a, a))
+    | _, none => throwError "a `Zig.loop` whose exit test is not a definition: {l}"
   out.get
 
 /-- What a function's parameters point to, read off the compiler's types (`--headers`,
@@ -2907,6 +2910,8 @@ def loopsOf (module ns : Name) : MetaM (Array (Name × Name)) := do
   let some idx := env.getModuleIdx? module | throwError "module {module} is not imported"
   let mut out : Array (Name × Name) := #[]
   for n in env.header.moduleData[idx.toNat]!.constNames do
+    -- (`f._unsafe_rec` is the compiler's copy of a recursive definition)
+    if n.getString! == "_unsafe_rec" then continue
     if let some (.defnInfo d) := env.find? n then
       for l in ← loopApps d.value do
         if !out.contains l then out := out.push l
@@ -2949,7 +2954,9 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
       let deps := inner[i]!.filterMap fun ib => match (results[ib]? : Option (Except String LoopOut)) with
         | some (Except.ok o) => some o.text
         | _ => none
-      let r ← if deps.size < inner[i]!.size then
+      let r ← if b == a then
+          pure (.error "its body is run through the recursion of a group of functions, not as an applied definition")
+        else if deps.size < inner[i]!.size then
           pure (.error s!"a nested loop without generated definitions: \
             {(inner[i]!.filter fun ib => !(results[ib]?.any (· matches .ok _))).map (relName ns ·)}")
         else genLoop ns b a rules (String.join deps.toList) module pointees

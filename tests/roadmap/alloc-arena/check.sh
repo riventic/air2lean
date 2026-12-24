@@ -6,8 +6,9 @@
 # x86_64-linux); they elaborate; the one-thread results equal the native ones (AllocArena/Eval.lean;
 # the stock arena's O-E run is illegal where native code has undefined behaviour); obstructions
 # O-A and O-E are kernel-checked (ArenaObstruction.lean); `free`, `resize` and `remap` are proved
-# against FAllocSpec for each module (ArenaSpec*.lean, by fsym with the updates of AllocArena/Core.lean);
-# an alloc that reserves nothing and a retaining reset that keeps no node are rejected (mutant.sh);
+# against FAllocSpec for each module (ArenaSpec*.lean, by fsym over the invariant of AllocArena/Core.lean);
+# an alloc that reserves nothing, a retaining reset that keeps no node and wrong invariants are rejected
+# (mutant.sh);
 # the admissions fail closed (test_cli.py).
 # Every Lean file is a module of the fixture's library AllocArena (tests/roadmap/lakefile.toml),
 # built by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py).
@@ -51,8 +52,9 @@ done
 # The library: the translations, AllocArena/Eval.lean (`#guard`s), the obstructions, `reset`'s
 # retaining modes (HeaderTagCX.lean: a fresh node over a stale atomic location has no `apts`
 # header, only a `wpts` one; HeaderMixCX.lean: a `wpts` header word has a thread rule after
-# reuse, MM-21), the shared layer of the specification (AllocArena/Core.lean: invariant, lemmas,
-# updates; generic over the module), `reset`'s ghost part (AllocArena/Reset.lean) and the specs.
+# reuse, MM-21), the arena as an instance of the library's node family (AllocArena/Inv.lean, generated, over
+# ZigLean/Sep/Inv/NodeBump.lean: the invariant, its ghost updates and `reset`'s ghost part) and the
+# specs.
 python3 -B scripts/fixtures.py build AllocArena
 # Axioms of every theorem of the proof modules, from the built environment: only the standard
 # ones. Named: the obstructions; the specification, stated once for every translation
@@ -60,19 +62,14 @@ python3 -B scripts/fixtures.py build AllocArena
 # against FAllocSpec over the ghost-epoch invariant, `reset_free_all_spec` and
 # `reset_retain_capacity_spec`, `reset_retain_with_limit_spec` (`reset`'s retaining modes: the
 # next epoch with no grant and the capacity each list keeps); each module's walks by `fsym` over
-# its own code with the shared
-# updates (`free`, `resize`, `remap`, `countListCapacity`, `deinit`, `reset` in each mode, which
-# discharge the contracts; the stock arena on both
-# targets and the patched one, whose `free` and `resize` add a bounds check; the walks of the
-# other translations are `ArenaSpec*.lean`'s derived by `scripts/gen-integrity.py`); the
-# module-independent fee results of Core (`grant_return`, `own_epTok_empty`,
-# `granted_epTok_false`) and of AllocArena/Reset.lean (`reset_release`, `reset_releaseC`:
-# `reset`'s ghost part, the latter with the lists' capacities; `ownC_even`: the capacities are
-# even; `own_kept`: the kept nodes are the arena at the next epoch; `chain_sizes_le`: a list's
-# node sizes sum to at most 2^63), the M01 statements
-# (`granted_in_node`: a slice the arena takes back lies in one of its nodes;
-# `reset_free_all_frame`: `reset(.free_all)` keeps every other resource), and `loop78_ct`
-# (`reset`'s retaining modes give back every node of a list but the last).
+# its own code with the shared invariant (the creation by `allocator`, `free`, `resize`, `remap`,
+# `countListCapacity`, `deinit`, `reset` in each mode, which discharge the contracts; the stock
+# arena on both targets and the patched one, whose `free` and `resize` add a bounds check; the walks
+# of the other translations are `ArenaSpec*.lean`'s derived by `scripts/gen-integrity.py`); the M01
+# statement `reset_free_all_frame` (`reset(.free_all)` keeps every other resource); and `loop78_ct`
+# (`reset`'s retaining modes give back every node of a list but the last). The node family's
+# theorems (`Zig.node_granted`, M01; `node_releaseC`, `node_keep`, `chain_cap_le`) are the
+# library's, audited with it.
 theorems=()
 for name in foreign_free_panics oob_free_illegal aligned_index_overflows memTop_unbounded \
     node_buf_low aligned_index_ok not_fallocSpec_arena not_reset_own; do
@@ -82,10 +79,6 @@ for name in fresh_node no_apts no_header_apts_triple header_wpts; do
   theorems+=(--declaration "Zig.HeaderTagCX.$name")
 done
 theorems+=(--declaration Zig.HeaderMixCX.size_load_reads --declaration Zig.HeaderMixCX.size_load_rule)
-for name in grant_return own_epTok_empty granted_epTok_false reset_release reset_releaseC \
-    ownC_even own_kept chain_sizes_le granted_in_node; do
-  theorems+=(--declaration "AllocArena.Core.$name")
-done
 # The specification, once for every translation (AllocArena/Code.lean: `Code`'s theorems), and
 # each translation's walks, which discharge its contracts.
 for name in free_spec resize_spec remap_spec reset_free_all_spec reset_free_all_frame \
@@ -93,12 +86,12 @@ for name in free_spec resize_spec remap_spec reset_free_all_spec reset_free_all_
   theorems+=(--declaration "AllocArena.Code.$name")
 done
 for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
-  for name in free_ct resize_ct remap_ct count_spec deinit_ct reset_free_all_ct \
+  for name in creation free_ct resize_ct remap_ct count_spec deinit_ct reset_free_all_ct \
       reset_retain_capacity_ct reset_retain_with_limit_ct; do
     theorems+=(--declaration "AllocArena.$spec.$name")
   done
 done
-theorems+=(--declaration AllocArena.ArenaSpec.loop78_ct)
+theorems+=(--declaration AllocArena.ArenaSpec.loop78_ct --declaration AllocArena.Admission.creation_start)
 # Each spec is split into modules that build in parallel (ArenaSpec*.lean's module doc).
 specs=()
 for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
@@ -106,8 +99,8 @@ for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
   for part in "$here/$spec"/*.lean; do part=${part##*/}; specs+=("$spec.${part%.lean}"); done
 done
 audit() {
-  python3 -B scripts/fixtures.py audit ArenaObstruction HeaderTagCX HeaderMixCX AllocArena.Core \
-    AllocArena.Reset AllocArena.Code "${specs[@]}" "${theorems[@]}"
+  python3 -B scripts/fixtures.py audit ArenaObstruction HeaderTagCX HeaderMixCX AllocArena.Inv AllocArena.Core \
+    AllocArena.Code AllocArena.Admission "${specs[@]}" "${theorems[@]}"
 }
 audit
 # Zig 0.17.1 (exports.json; its AIR is pinned by exports.lock.json): the stock arena on both

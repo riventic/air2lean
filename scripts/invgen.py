@@ -43,9 +43,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
-# Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, and
-# the item-move family's closed form with its updates.
-LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove']
+# Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
+# item-move family's closed form with its updates, and the family of allocators over nodes.
+LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
+           'ZigLean.Sep.Inv.NodeBump']
 BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
@@ -63,6 +64,8 @@ FIRST = [
     ('tests/roadmap/c-libc/CLibc/Inv.lean', 'tests/roadmap/c-libc', 'CLibc.Gen', 'CLibc'),
     ('tests/roadmap/alloc-fba/AllocFba/Inv.lean', 'tests/roadmap/alloc-fba', 'AllocFba.Gen',
      'AllocFba.Gen'),
+    ('tests/roadmap/alloc-arena/AllocArena/Inv.lean', 'tests/roadmap/alloc-arena',
+     'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -459,9 +462,9 @@ def main(argv=None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import par
     targets = [known[p] for p in dict.fromkeys(args.paths)] or TARGETS
-    # Generator processes peak near 1.6 GiB on the dev Mac. Leave headroom for
+    # The largest generator (AllocArena) peaks at 2333 MiB on x86_64-linux. Leave headroom for
     # the overlay and Lake. The outer build guard still enforces the total RSS.
-    workers = par.workers(mem_mib=2048, count=len(targets)) if os.environ.get('AIR2LEAN_MEM_MIB') else 1
+    workers = par.workers(mem_mib=2560, count=len(targets)) if os.environ.get('AIR2LEAN_MEM_MIB') else 1
     print(f'invgen: {len(targets)} targets, up to {workers} generators', flush=True)
     for path, fresh in generated(targets, workers):
         committed = ROOT / path

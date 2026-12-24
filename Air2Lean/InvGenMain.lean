@@ -88,7 +88,8 @@ unsafe def main (argv : List String) : IO UInt32 := do
     let specNames : Array Name := specs.map fun (spec : String × String) => spec.1.toName
     let imports : Array Import :=
       #[{ module := module.toName }, { module := `ZigLean.Sep.Fsym.AutoAll },
-        { module := `ZigLean.Sep.Core.Cost }, { module := `ZigLean.Sep.Inv.ArrMove }] ++
+        { module := `ZigLean.Sep.Core.Cost }, { module := `ZigLean.Sep.Inv.ArrMove },
+          { module := `ZigLean.Sep.Inv.NodeBump }] ++
         specNames.map fun (m : Name) => ({ module := m } : Import)
     let env ← importModules imports {} (loadExts := true)
     -- The default heartbeat limit: a run is bounded and deterministic, never timed.

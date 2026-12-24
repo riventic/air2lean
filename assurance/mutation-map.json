@@ -2566,8 +2566,8 @@
           "anchor": "theorem foreign_free_panics"
         },
         {
-          "path": "tests/roadmap/alloc-arena/AllocArena/Core.lean",
-          "anchor": "theorem granted_in_node"
+          "path": "ZigLean/Sep/Inv/NodeBump.lean",
+          "anchor": "theorem node_granted"
         },
         {
           "path": "tests/roadmap/alloc-arena/AllocArena/Eval.lean",
@@ -4182,9 +4182,13 @@
         {"name": "fba-inv-fits-any", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
         {"name": "fba-inv-fits-none", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
         {"name": "fba-inv-buffer-short", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
-        {"name": "fba-inv-next-epoch", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"}
+        {"name": "fba-inv-next-epoch", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
+        {"name": "arena-inv-sizes-odd", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-inv-node-align", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-inv-words-swapped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-inv-lists-swapped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
       ],
-      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh)."
+      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh)."
     },
     "I01": {
       "categories": [

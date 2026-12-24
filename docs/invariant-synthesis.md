@@ -31,9 +31,9 @@ Measured on `origin/main` at `d77a7b768`. "Lemmas" counts `theorem`/`lemma` decl
 |---|---|---|---|---|---|
 | FBA `tests/roadmap/alloc-fba/AllocFba/Full.lean` | 166 | 6 | 14 | 0 | invariant `fown` by hand; the four entries are plain `fsym` |
 | FBA with reset ledger (`codex/fba-reset-ledger`, then unmerged; merged later in [#337](https://github.com/riventic/air2lean/pull/337)) | 782 | 15 | 20 | 0 | adds six hand ghost updates (`alloc_upd` … `reset_upd`) and `FCov` lemmas, passed as `fsym [u]` (since 2026-12-24 `Full.lean` is 53 lines, the statements over a generated invariant: "Implemented: allocator states") |
-| Arena `tests/roadmap/alloc-arena/AllocArena/Core.lean` | 2769 | 95 | 68 | 11 tactic + 1 command | invariant `own`/`OV`, ghost updates `free_last_upd` …, hand `CTriple` walks inside macros |
-| Arena `AllocArena/Reset.lean` | 668 | 23 | 8 | 0 | chain split/join, coverage and release lemmas |
-| Arena `ArenaSpec.lean`, `ArenaSpecFixed.lean`, `ArenaSpecMacos.lean` | 328 / 214 / 211 | 13 / 12 / 12 | 7 each | 0 | loop invariants `Inv9`, `Inv19`, `Lists9` by hand; `count_loop` by hand induction |
+| Arena `tests/roadmap/alloc-arena/AllocArena/Core.lean` | 2769 | 95 | 68 | 11 tactic + 1 command | invariant `own`/`OV`, ghost updates `free_last_upd` …, hand `CTriple` walks inside macros (since 2026-12-24 54 lines, no lemma: the generated `AllocArena/Inv.lean` named, and the shapes of the retaining loops: "Implemented: allocator states") |
+| Arena `AllocArena/Reset.lean` | 668 | 23 | 8 | 0 | chain split/join, coverage and release lemmas (deleted) |
+| Arena `ArenaSpec.lean`, `ArenaSpecFixed.lean`, `ArenaSpecMacos.lean` | 328 / 214 / 211 | 13 / 12 / 12 | 7 each | 0 | loop invariants `Inv9`, `Inv19`, `Lists9` by hand; `count_loop` by hand induction (since 2026-12-24 the entries and the resets are bare `fsym` or `fsym` with the contracts of their calls; the loop invariants `Inv66`, `Inv78`, `Inv9` stay by hand) |
 | Lists `Proofs/Lists/Linked.lean` | 269 | 15 | 7 | 0 | `revInv`, `sumInv` and their `*_step`/`*_loop` lemmas by hand (measured at S0; since S2d the loop invariants are generated, `Proofs/Lists/OpenInv.lean`, and since 2026-11-24 `sum_exact`'s too: the credit-mode invariant) |
 | Lists `Proofs/Lists/Alloc.lean` | 377 | 22 | 11 | 0 | `freeInv`, `freePost`, `freeAll_loop` by hand (measured at S0; since 2026-11-24 the loop invariant is generated from `destroy`'s contract, `Proofs/Lists/AllocInv.lean`, and `freeAll_exact`'s too: the credit-mode invariant) |
 
@@ -1189,11 +1189,22 @@ layout of `S` (`--headers`) picks a library family, and the file gets the instan
   invariant at epoch `e` of the reset ledger `γ`. The family has its variable record, facts and
   ghost updates once (a grant carved behind padding, the last or any grant given back, shrunk or
   grown, the reset, the start of a ledger), registered with `@[fsym_upd]`; nothing of them names a
-  module.
+  module. It is the one-region case of the ledger over a list of regions
+  (`ZigLean/Sep/Inv/BumpList.lean`), where its facts and updates are proved.
+* **Nodes of a child** (`ZigLean/Sep/Inv/NodeBump.lean`), for a struct of a child `Allocator` value and
+  two list heads (the used nodes' and the free ones'), over a struct of the module that has a node's
+  shape: two words, one of them its size and the other the index of the bytes handed out, then its only
+  link. `Node.layout` is that shape (header, link offset, alignment, the unit of its sizes when a packed
+  size word has flags below them), `S.mem CI ctx u f` the struct's memory with the list heads `u` and
+  `f`, and `S.inv CI ctx γ e := nodeInv Node.layout CI (S.mem CI ctx) γ e` the invariant over every child
+  `CI`. The regions of the ledger are the used nodes' buffers; `reset`'s ghost part (every node whole
+  again, the kept ones the next epoch's) is the family's too.
 
 The candidate is decided by walks inside the generator, as Houdini pruning is (S2f): the four
 entries of std's vtable against `FAllocSpec`'s statements, `f` against the creation post and
-`S.reset`, where the module has it, against the next epoch. If any walk leaves a goal, the state
+`S.reset`, where the module has it, against the next epoch. For the nodes of a child they are `f` and
+`S.free`, over each reading of the words and of the list heads until one closes: `alloc` and `reset`
+call the child, whose contract the module's proofs instantiate. If any walk leaves a goal, the state
 gets no invariant and the record's `states` entry holds the reason (fail closed).
 
 Client: `tests/roadmap/alloc-fba`. `AllocFba/Inv.lean` is generated without hints, and
@@ -1202,6 +1213,16 @@ Client: `tests/roadmap/alloc-fba`. `AllocFba/Inv.lean` is generated without hint
 `FAdmit` companion of the creation precondition `Zig.bumpInit`, from the start memory of a program.
 Stronger theorems that the criterion does not ask for keep their own file (`AllocFba/Threads.lean`:
 the entries as thread triples, and `alloc` exactly, whose five padding lemmas are the module's).
+
+Client: `tests/roadmap/alloc-arena`. `AllocArena/Inv.lean` is generated without hints from the
+x86_64-linux translation and serves the aarch64-macos and the patched one too, whose structs have the
+same layout. `AllocArena/Code.lean` holds the contracts once; `free`, `resize`, `remap`, `reset`,
+`deinit` and `countListCapacity` are walked over it. `ArenaSpec.creation` is the creation triple of
+the translated `allocator`, for every child, and `AllocArena/Admission.lean` its `FAdmit` companion.
+`FAllocSpec` as one record is false for the stock arena whatever its invariant
+(`ArenaObstruction.not_fallocSpec_arena`: `free` after a failed `alloc`), so the statements are its
+`free`, `resize` and `remap` fields. Still by hand: the loop invariants of `ArenaSpec/Retain.lean` and
+`count_loop`, whose loops the generator does not read (each with its reason in `Inv.lean`'s record).
 
 ### Engine ledger rows
 

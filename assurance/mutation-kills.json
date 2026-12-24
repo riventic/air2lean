@@ -3179,12 +3179,40 @@
       },
       "block_sha256": "fa72c0d863936edbe8e4723370ff0e5ccc643a736d39f8c5542f64fb214f8cea"
     },
+    "tests/roadmap/alloc-arena/mutant.sh#arena-inv-lists-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check.sh"
+      },
+      "block_sha256": "8730038909047b6ab8d5f9bb730c3bd47ae5e4f057ba64cc346a4f73098d76de"
+    },
+    "tests/roadmap/alloc-arena/mutant.sh#arena-inv-node-align": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check.sh"
+      },
+      "block_sha256": "8730038909047b6ab8d5f9bb730c3bd47ae5e4f057ba64cc346a4f73098d76de"
+    },
+    "tests/roadmap/alloc-arena/mutant.sh#arena-inv-sizes-odd": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check.sh"
+      },
+      "block_sha256": "8730038909047b6ab8d5f9bb730c3bd47ae5e4f057ba64cc346a4f73098d76de"
+    },
+    "tests/roadmap/alloc-arena/mutant.sh#arena-inv-words-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check.sh"
+      },
+      "block_sha256": "8730038909047b6ab8d5f9bb730c3bd47ae5e4f057ba64cc346a4f73098d76de"
+    },
     "tests/roadmap/alloc-arena/mutant.sh#arena-retain-node-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "7486993ccb2fd02301686e5818790359bbcb437309749cc92672ed1b32401d67"
+      "block_sha256": "8730038909047b6ab8d5f9bb730c3bd47ae5e4f057ba64cc346a4f73098d76de"
     },
     "tests/roadmap/alloc-fba/mutant.sh#fba-alloc-end-index-kept": {
       "killed_by": {

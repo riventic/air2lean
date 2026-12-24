@@ -1,5 +1,4 @@
 import AllocArena.Core
-import AllocArena.Reset
 
 /-!
 # The translated `ArenaAllocator`: its contracts, once for every translation
@@ -10,7 +9,7 @@ own spawn-target type `Tgt` and its own copies of the std types, so no generated
 term of another. The specification is therefore stated here once, over a generic translation:
 the contract each walk of a translation discharges (`FreeCt`, `ResizeCt`, `RemapCt`, `CountCt`,
 `DeinitCt`, `ResetFreeAllCt`, `ResetRetainCt`, `ResetLimitCt`; stated over the invariant of
-`AllocArena/Core.lean` and `reset`'s ghost part of `AllocArena/Reset.lean`, for the translation's
+`AllocArena/Core.lean`, the library's node family at the arena's layout, for the translation's
 entries and the module's allocators `tables` as parameters) and the theorems that follow from the
 contracts for every translation (`Code.free_spec`, `Code.reset_free_all_spec`, …). A translation's
 specification module (`ArenaSpec*.lean`) proves each contract by `fsym` over its own code
@@ -30,7 +29,7 @@ variable {Tgt : Type}
 
 /-- `free` from a grant's token and bytes: the state and the grant's fee back. -/
 abbrev FreeCt (free : Ptr → Slice → Nat → BitVec 64 → ConcM Tgt Unit) : Prop :=
-  ∀ (CI : Child) (γ e : Nat) (ctx : Ptr) (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac)
+  ∀ (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac)
     (bs : Array Byte), s.len.toNat = bs.size → 0 < bs.size →
     CTriple (Tgt := Tgt) ((inv CI γ e ctx).own ⋆ (inv CI γ e ctx).granted s.ptr k φ bs)
       (free ctx s k ra) (fun _ => (inv CI γ e ctx).own ⋆ (inv CI γ e ctx).fee φ)
@@ -38,7 +37,7 @@ abbrev FreeCt (free : Ptr → Slice → Nat → BitVec 64 → ConcM Tgt Unit) : 
 /-- `resize` against the refined contract (`FAllocSpec.resize`): from the token, the client's part
 `q'` of the grant's share and the bytes a shrink releases. -/
 abbrev ResizeCt (resize : Ptr → Slice → Nat → BitVec 64 → BitVec 64 → ConcM Tgt Bool) : Prop :=
-  ∀ (CI : Child) (γ e : Nat) (ctx : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (A S : Nat)
+  ∀ (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (A S : Nat)
     (K : BlockKind) (q q' φ : Frac) (tl : Array Byte), 0 < s.len.toNat → 0 < n.toNat →
     q'.val ≤ q.val →
     CTriple (Tgt := Tgt) ((inv CI γ e ctx).own ⋆ ((inv CI γ e ctx).held s.ptr s.len.toNat k A S K q q' φ ⋆
@@ -49,7 +48,7 @@ abbrev ResizeCt (resize : Ptr → Slice → Nat → BitVec 64 → BitVec 64 → 
 /-- The whole-region `resize` (`FAllocInv.resize_granted_of`). -/
 abbrev ResizeGrantedCt (resize : Ptr → Slice → Nat → BitVec 64 → BitVec 64 → ConcM Tgt Bool) :
     Prop :=
-  ∀ (CI : Child) (γ e : Nat) (ctx : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac)
+  ∀ (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac)
     (bs : Array Byte), s.len.toNat = bs.size → 0 < bs.size → 0 < n.toNat →
     CTriple (Tgt := Tgt) ((inv CI γ e ctx).own ⋆ (inv CI γ e ctx).granted s.ptr k φ bs)
       (resize ctx s k n ra) ((inv CI γ e ctx).resizePost s.ptr k φ bs n.toNat)
@@ -57,44 +56,49 @@ abbrev ResizeGrantedCt (resize : Ptr → Slice → Nat → BitVec 64 → BitVec 
 /-- `remap`: `resize`, returning `memory.ptr` when it succeeds. -/
 abbrev RemapCt (remap : Ptr → Slice → Nat → BitVec 64 → BitVec 64 → ConcM Tgt (Option Ptr)) :
     Prop :=
-  ∀ (CI : Child) (γ e : Nat) (ctx : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac)
+  ∀ (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac)
     (bs : Array Byte), s.len.toNat = bs.size → 0 < bs.size → 0 < n.toNat →
     CTriple (Tgt := Tgt) ((inv CI γ e ctx).own ⋆ (inv CI γ e ctx).granted s.ptr k φ bs)
       (remap ctx s k n ra) ((inv CI γ e ctx).remapPost s.ptr k φ bs n.toNat)
 
 /-- **`countListCapacity`** of a list of whole nodes: the sum of their buffer sizes, which with a
-header fits in `2 ^ 63` because the list owns its bytes (`chain_capOf_le`), so the checked `+`
+header fits in `2 ^ 63` because the list owns its bytes (`chain_cap_le`), so the checked `+`
 never overflows. In the caller's thread. -/
 abbrev CountCt (count : Option Ptr → MemM (BitVec 64)) : Prop :=
-  ∀ (CI : Child) (ns : List NodeV) (x : Option Ptr),
-    FTTotalTriple (Chain CI true ns x ⋆ plain) (count x)
-      (fun c => ⟪c.toNat = capOf ns ∧ capOf ns + 24 ≤ 2 ^ 63⟫ ⋆ (Chain CI true ns x ⋆ plain))
+  ∀ (CI : ChildAlloc) (ns : List ChildNode) (x : Option Ptr),
+    FTTotalTriple (node.Chain CI ns x ⋆ plain) (count x)
+      (fun c => ⟪c.toNat = node.cap ns ∧ node.cap ns + 24 ≤ 2 ^ 63⟫ ⋆ (node.Chain CI ns x ⋆ plain))
 
 /-- **`deinit` gives every node of both lists back to the child** (the child's `free` through its
 vtable, `CAllocSpec` of the allocator that the vtable selects among the module's allocators
-`tables`), and each node's fee back into the reservoir (`Child.cown_refund`). `deinit` takes the
+`tables`), and each node's fee back into the reservoir (`ChildAlloc.cown_refund`). `deinit` takes the
 arena by value: its child allocator `⟨cctx, vtp⟩` and its lists' heads. -/
 abbrev DeinitCt (tables : AllocTables Tgt)
     (deinit : Ptr → Ptr → Option Ptr → Option Ptr → ConcM Tgt Unit) : Prop :=
-  ∀ (CI : Child), CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv →
-    ∀ (used fl : Option Ptr),
-      CTriple (Tgt := Tgt) (FreeList CI used ⋆ FreeList CI fl ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ plain))
+  ∀ (CI : ChildAlloc), CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv →
+    ∀ (used fl : Option Ptr) (cu cf : Nat),
+      CTriple (Tgt := Tgt) (node.ChainC CI used cu ⋆ node.ChainC CI fl cf ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ plain))
         (deinit CI.cctx CI.vtp used fl) (fun _ => CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ plain)
 
-/-- `reset(.free_all)` from the released arena (`reset_release`): both lists back to the child,
-the list heads empty, and the arena with no node at epoch `e + 1` (`own_empty`). -/
+/-- **The released arena**: what `reset` starts from once the whole epoch token shows that no grant is out
+(`node_releaseC`): both lists whole, with their capacities, and the ledger at epoch `e + 1`. -/
+abbrev ReleasedC (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (cu cf : Nat) : FAssn :=
+  nodeReleasedC node CI (mem CI ctx) γ e cu cf
+
+/-- `reset(.free_all)` from the released arena: both lists back to the child, the list heads empty, and
+the arena with no node at epoch `e + 1` (`bumps_restart`). -/
 abbrev ResetFreeAllCt (tables : AllocTables Tgt) (reset : Ptr → ConcM Tgt Bool) : Prop :=
-  ∀ (CI : Child), CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv →
-    ∀ (γ e : Nat) (ctx : Ptr),
-      CTriple (Tgt := Tgt) (Released CI γ e ctx ⋆ plain) (reset ctx)
-        (fun r => ⟪r = true⟫ ⋆ (own CI γ (e + 1) ctx ⋆ epTok γ (e + 1) Frac.one ⋆ plain))
+  ∀ (CI : ChildAlloc), CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv →
+    ∀ (γ e : Nat) (ctx : Ptr) (cu cf : Nat),
+      CTriple (Tgt := Tgt) (ReleasedC CI γ e ctx cu cf ⋆ plain) (reset ctx)
+        (fun r => ⟪r = true⟫ ⋆ ((inv CI γ (e + 1) ctx).own ⋆ epTok γ (e + 1) Frac.one ⋆ plain))
 
 /-- **What a retaining reset keeps**, from the released arena with the capacities `cu` (used list)
 and `cf` (free list), asked to keep `v0` of the used list and `v1` of the free list: the arena at
-epoch `e + 1` (`own_kept`) with the capacities `cu' ≤ cu` and `cf' ≤ cf` of the nodes it kept; when
+epoch `e + 1` (`node_keep`) with the capacities `cu' ≤ cu` and `cf' ≤ cf` of the nodes it kept; when
 the result is `true` (the child had room for every kept node), exactly `v0` and `v1` rounded down
 to an even number (`std.mem.alignBackward(@sizeOf(Node) + v, 2)`: a node's size is even). -/
-abbrev RetainPost (CI : Child) (γ e : Nat) (ctx : Ptr) (cu cf v0 v1 : Nat) (r : Bool) : FAssn :=
+abbrev RetainPost (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (cu cf v0 v1 : Nat) (r : Bool) : FAssn :=
   FAssn.ex fun cu' => FAssn.ex fun cf' =>
     ⟪(r = true → cu' = v0 - v0 % 2 ∧ cf' = v1 - v1 % 2) ∧ cu' ≤ cu ∧ cf' ≤ cf⟫ ⋆
       (ownC CI γ (e + 1) ctx cu' cf' ⋆ epTok γ (e + 1) Frac.one ⋆ plain)
@@ -103,7 +107,7 @@ abbrev RetainPost (CI : Child) (γ e : Nat) (ctx : Ptr) (cu cf v0 v1 : Nat) (r :
 child except at most one per list, each list asked to keep its whole capacity (`RetainPost`). For
 every child that takes requests up to `2 ^ 63` bytes (`FAllocInv.FitsUpTo`). -/
 abbrev ResetRetainCt (tables : AllocTables Tgt) (reset : Ptr → ConcM Tgt Bool) : Prop :=
-  ∀ (CI : Child), CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv →
+  ∀ (CI : ChildAlloc), CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv →
     CI.FitsUpTo (2 ^ 63) 3 → ∀ (γ e : Nat) (ctx : Ptr) (cu cf : Nat),
       CTriple (Tgt := Tgt) (ReleasedC CI γ e ctx cu cf ⋆ plain) (reset ctx)
         (RetainPost CI γ e ctx cu cf cu cf)
@@ -113,7 +117,7 @@ the used list asked to keep `min l cu`, the free list what is left of the limit 
 limit of `0` is `free_all`'s path). -/
 abbrev ResetLimitCt (tables : AllocTables Tgt) (reset : Ptr → BitVec 64 → ConcM Tgt Bool) :
     Prop :=
-  ∀ (CI : Child), CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv →
+  ∀ (CI : ChildAlloc), CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv →
     CI.FitsUpTo (2 ^ 63) 3 → ∀ (γ e : Nat) (ctx : Ptr) (cu cf : Nat) (l : BitVec 64),
       CTriple (Tgt := Tgt) (ReleasedC CI γ e ctx cu cf ⋆ plain) (reset ctx l)
         (RetainPost CI γ e ctx cu cf (min l.toNat cu) (min (l.toNat - min l.toNat cu) cf))
@@ -128,18 +132,18 @@ theorem resize_granted_of {resize : Ptr → Slice → Nat → BitVec 64 → BitV
       (fun A S K q q' tl h1 _ => h CI γ e ctx s k n ra A S K q q' φ tl (by omega) hn h1) hlen
 
 /-- The lists that `deinit` has not given back yet, from index `k` of `[used_list, free_list]`. -/
-def Lists9 (CI : Child) (used fl : Option Ptr) (k : BitVec 64) : FAssn :=
-  if k = 0 then FreeList CI used ⋆ FreeList CI fl else if k = 1 then FreeList CI fl else emp
+def Lists9 (CI : ChildAlloc) (used fl : Option Ptr) (cu cf : Nat) (k : BitVec 64) : FAssn :=
+  if k = 0 then node.ChainC CI used cu ⋆ node.ChainC CI fl cf else if k = 1 then node.ChainC CI fl cf else emp
 
 namespace Code
 
 /-! ## `free`, `resize` and `remap` against `FAllocSpec`, for every translation -/
 
 /-- **`free` meets `FAllocSpec`'s `free` field** for the arena invariant at every epoch, every
-child `CI` (`Child`), and every depth of the one-thread reading (`Sched.soloRun`), for every
+child `CI` (`ChildAlloc`), and every depth of the one-thread reading (`Sched.soloRun`), for every
 translation's `free` with its walk (`FreeCt`). -/
 theorem free_spec {free : Ptr → Slice → Nat → BitVec 64 → ConcM Tgt Unit} (hct : FreeCt free)
-    (CI : Child) (γ e : Nat) (ctx : Ptr) (fuel : Nat) (s : Slice) (k : Nat)
+    (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (fuel : Nat) (s : Slice) (k : Nat)
     (ra : BitVec 64) (φ : Frac) (bs : Array Byte) (hlen : s.len.toNat = bs.size)
     (hpos : 0 < bs.size) :
     FLogic.partial.T ((inv CI γ e ctx).own ⋆ (inv CI γ e ctx).granted s.ptr k φ bs)
@@ -150,7 +154,7 @@ theorem free_spec {free : Ptr → Slice → Nat → BitVec 64 → ConcM Tgt Unit
 /-- **`resize` meets `FAllocSpec`'s refined `resize` field** for the arena invariant at every
 epoch, every child `CI`, and every depth of the one-thread reading (`ResizeCt`). -/
 theorem resize_spec {resize : Ptr → Slice → Nat → BitVec 64 → BitVec 64 → ConcM Tgt Bool}
-    (hct : ResizeCt resize) (CI : Child) (γ e : Nat) (ctx : Ptr) (fuel : Nat) (s : Slice) (k : Nat)
+    (hct : ResizeCt resize) (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (fuel : Nat) (s : Slice) (k : Nat)
     (n ra : BitVec 64) (A S : Nat) (K : BlockKind) (q q' φ : Frac) (tl : Array Byte)
     (hpos : 0 < s.len.toNat) (hn : 0 < n.toNat) (hq : q'.val ≤ q.val) :
     FLogic.partial.T ((inv CI γ e ctx).own ⋆ ((inv CI γ e ctx).held s.ptr s.len.toNat k A S K q q' φ ⋆
@@ -161,7 +165,7 @@ theorem resize_spec {resize : Ptr → Slice → Nat → BitVec 64 → BitVec 64 
 
 /-- **`remap` meets `FAllocSpec`'s `remap` field** (`RemapCt`). -/
 theorem remap_spec {remap : Ptr → Slice → Nat → BitVec 64 → BitVec 64 → ConcM Tgt (Option Ptr)}
-    (hct : RemapCt remap) (CI : Child) (γ e : Nat) (ctx : Ptr) (fuel : Nat) (s : Slice) (k : Nat)
+    (hct : RemapCt remap) (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (fuel : Nat) (s : Slice) (k : Nat)
     (n ra : BitVec 64) (φ : Frac) (bs : Array Byte) (hlen : s.len.toNat = bs.size)
     (hpos : 0 < bs.size) (hn : 0 < n.toNat) :
     FLogic.partial.T ((inv CI γ e ctx).own ⋆ (inv CI γ e ctx).granted s.ptr k φ bs)
@@ -173,7 +177,7 @@ theorem remap_spec {remap : Ptr → Slice → Nat → BitVec 64 → BitVec 64 �
 
 section Reset
 
-variable {tables : AllocTables Tgt} (CI : Child)
+variable {tables : AllocTables Tgt} (CI : ChildAlloc)
   (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
 
 include h
@@ -186,14 +190,18 @@ theorem reset_free_all_spec {reset : Ptr → ConcM Tgt Bool} (hct : ResetFreeAll
     CTriple (Tgt := Tgt) ((inv CI γ e ctx).own ⋆ epTok γ e Frac.one ⋆ plain) (reset ctx)
       (fun r => ⟪r = true⟫ ⋆ ((inv CI γ (e + 1) ctx).own ⋆ epTok γ (e + 1) Frac.one ⋆ plain)) :=
   CTriple.eupd (EUpd.of_imp fun _ h => sep_assoc' h) <|
-    CTriple.eupd (reset_release CI γ e ctx).frame (hct CI h γ e ctx)
+    CTriple.eupd (P' := FAssn.ex fun cu => FAssn.ex fun cf => ReleasedC CI γ e ctx cu cf ⋆ plain)
+      (EUpd.trans (EUpd.frame (EUpd.ex fun cu => EUpd.ex fun cf => EUpd.trans node_releaseC
+        (EUpd.of_imp (P' := FAssn.ex fun cu => FAssn.ex fun cf => ReleasedC CI γ e ctx cu cf)
+          fun _ h => ⟨cu, cf, h⟩))) (EUpd.ex fun cu => EUpd.ex fun cf => EUpd.of_imp fun _ h => ⟨cu, cf, h⟩)) <|
+    CTriple.ex fun cu => CTriple.ex fun cf => hct CI h γ e ctx cu cf
 
 /-- **(M01) `reset(.free_all)` ends exactly the arena's allocations.** Every resource `F` of the
 caller (another allocator's grants and state, stack and global buffers, other threads' shares)
 is kept unchanged, and no grant of the arena survives: the precondition has the whole epoch
-token, which no client holds next to a grant (`granted_epTok_false`), and a token names its epoch
+token, which no client holds next to a grant (`ResetLedger.granted_epTok_false`), and a token names its epoch
 (`inv`'s `tok`), so one of epoch `e` is no token of the arena at epoch `e + 1`, whose `free`,
-`resize` and `remap` take only tokens of their own epoch (`granted_in_node`). -/
+`resize` and `remap` take only tokens of their own epoch (`node_granted`). -/
 theorem reset_free_all_frame {reset : Ptr → ConcM Tgt Bool} (hct : ResetFreeAllCt tables reset)
     (γ e : Nat) (ctx : Ptr) (F : FAssn) :
     CTriple (Tgt := Tgt) (((inv CI γ e ctx).own ⋆ epTok γ e Frac.one ⋆ plain) ⋆ F) (reset ctx)
@@ -209,7 +217,7 @@ with the capacities `cu` of its used list and `cf` of its free list (`ownC`: the
 each list's nodes, what `countListCapacity` returns, `CountCt`) and the whole epoch token: the
 arena's state at epoch `e + 1` with the capacities `cu' ≤ cu`, `cf' ≤ cf` and that epoch's whole
 token; when the result is `true`, exactly `cu` and `cf` (`cu' = cu`, `cf' = cf`: a node's size,
-hence a list's capacity, is even, `ownC_even`). The result is `false` only when the child had no
+hence a list's capacity, is even, `nodeOwnC_unit`). The result is `false` only when the child had no
 room for a node the reset asked it for; then each list keeps at most one of its nodes. Inside,
 every node goes back to the child except at most one per list. For every child that takes
 requests up to `2 ^ 63` bytes (`hfit`). -/
@@ -221,9 +229,9 @@ theorem reset_retain_capacity_spec {reset : Ptr → ConcM Tgt Bool}
           (ownC CI γ (e + 1) ctx cu' cf' ⋆ epTok γ (e + 1) Frac.one ⋆ plain)) := by
   refine CTriple.eupd (EUpd.withFact (φ := cu % 2 = 0 ∧ cf % 2 = 0)
     (P' := ⟪cu % 2 = 0 ∧ cf % 2 = 0⟫ ⋆ ((ownC CI γ e ctx cu cf ⋆ epTok γ e Frac.one) ⋆ plain))
-    (fun _ _ _ _ hp _ => by obtain ⟨_, _, -, -, hp, -⟩ := hp; exact ownC_even hp)
+    (fun _ _ _ _ hp _ => by obtain ⟨_, _, -, -, hp, -⟩ := hp; exact nodeOwnC_unit hp)
     fun hev => EUpd.of_imp fun _ hp => sep_lift.mpr ⟨hev, sep_assoc' hp⟩) (CTriple.lift fun hev => ?_)
-  refine (CTriple.eupd (reset_releaseC CI γ e ctx cu cf).frame (hct CI h hfit γ e ctx cu cf)).post
+  refine (CTriple.eupd (EUpd.frame node_releaseC) (hct CI h hfit γ e ctx cu cf)).post
     fun r _ hq => ?_
   obtain ⟨cu', cf', hq⟩ := hq
   obtain ⟨⟨hok, hu, hf⟩, hq⟩ := sep_lift.mp hq
@@ -242,7 +250,7 @@ theorem reset_retain_with_limit_spec {reset : Ptr → BitVec 64 → ConcM Tgt Bo
     CTriple (Tgt := Tgt) (ownC CI γ e ctx cu cf ⋆ epTok γ e Frac.one ⋆ plain) (reset ctx l)
       (RetainPost CI γ e ctx cu cf (min l.toNat cu) (min (l.toNat - min l.toNat cu) cf)) :=
   CTriple.eupd (EUpd.of_imp fun _ h => sep_assoc' h) <|
-    CTriple.eupd (reset_releaseC CI γ e ctx cu cf).frame (hct CI h hfit γ e ctx cu cf l)
+    CTriple.eupd (EUpd.frame node_releaseC) (hct CI h hfit γ e ctx cu cf l)
 
 end Reset
 

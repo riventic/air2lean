@@ -64,74 +64,74 @@
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpec/Entries.lean",
         "declaration": "free_ct",
-        "measured": 252235,
-        "budget": 350000
+        "measured": 308321,
+        "budget": 400000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpec/Entries.lean",
         "declaration": "resize_ct",
-        "measured": 3383251,
-        "budget": 4250000
+        "measured": 749799,
+        "budget": 950000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpec/Loop66C0.lean",
         "declaration": "loop66_c0",
-        "measured": 4031590,
-        "budget": 5050000
+        "measured": 3286157,
+        "budget": 4150000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpec/Loop66C1.lean",
         "declaration": "loop66_c1",
-        "measured": 3843104,
-        "budget": 4850000
+        "measured": 3152223,
+        "budget": 3950000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecFixed/Entries.lean",
         "declaration": "free_ct",
-        "measured": 303474,
-        "budget": 400000
+        "measured": 426205,
+        "budget": 550000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecFixed/Entries.lean",
         "declaration": "resize_ct",
-        "measured": 3455767,
-        "budget": 4350000
+        "measured": 913062,
+        "budget": 1150000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecFixed/Loop66C0.lean",
         "declaration": "loop66_c0",
-        "measured": 4031727,
-        "budget": 5050000
+        "measured": 3286214,
+        "budget": 4150000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecFixed/Loop66C1.lean",
         "declaration": "loop66_c1",
-        "measured": 3842948,
-        "budget": 4850000
+        "measured": 3152224,
+        "budget": 3950000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecMacos/Entries.lean",
         "declaration": "free_ct",
-        "measured": 252235,
-        "budget": 350000
+        "measured": 308327,
+        "budget": 400000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecMacos/Entries.lean",
         "declaration": "resize_ct",
-        "measured": 3383253,
-        "budget": 4250000
+        "measured": 749812,
+        "budget": 950000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecMacos/Loop66C0.lean",
         "declaration": "loop66_c0",
-        "measured": 4031536,
-        "budget": 5050000
+        "measured": 3286141,
+        "budget": 4150000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecMacos/Loop66C1.lean",
         "declaration": "loop66_c1",
-        "measured": 3842895,
-        "budget": 4850000
+        "measured": 3152142,
+        "budget": 3950000
       }
     ]
   },
