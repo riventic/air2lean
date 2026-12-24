@@ -1061,36 +1061,7 @@ theorem execFunc_walk_inv {r : Rel} (g : List Inst → List Inst) (f : Func) (I 
       exact ⟨beq_iff_eq.mp hk.1, beq_iff_eq.mp hk.2⟩)
     f.body.toList (fun _ => none) h0
     (everyBody_both K P _ (fun _ hk hp => by simp only [hk, hp, Bool.and_self]) _ hreg hP)).run {}
-  simp only [execFunc, argsOk_withBody, show (func g f).params = f.params from rfl,
-    show (func g f).name = f.name from rfl]
-  by_cases h : argsOk f f.params.toList args = true
-  · simp only [h, ↓reduceIte]
-    have hk : RlM r
-        ((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {} >>=
-          fun (p : Exit × Frame) => (do
-            p.2.blocks.forM Zig.free
-            if prog.framed f.name then Zig.leaveFrame
-            match p.1 with
-            | .ret v => pure v
-            | _ => StateT.lift stuck : MemM Value))
-        ((execBody (wctx ⟨prog, f, args, o, fun _ => none⟩ (body g f.body.toList).toArray)
-            (body g f.body.toList) (fun _ => none)).run {} >>=
-          fun (p : Exit × Frame) => (do
-            p.2.blocks.forM Zig.free
-            if prog.framed f.name then Zig.leaveFrame
-            match p.1 with
-            | .ret v => pure v
-            | _ => StateT.lift stuck : MemM Value)) :=
-      RlM.bind hs fun _ => RlM.refl _
-    -- The entry tick and the frame's charge are the same unit steps before both bodies.
-    by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
-      simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
-      first
-        | exact hk
-        | exact RlM.bind_right fun _ => hk
-        | exact RlM.bind_right fun _ => RlM.bind_right fun _ => hk
-  · simp only [h, Bool.false_eq_true, ↓reduceIte]
-    exact RlM.refl _
+  exact execFunc_of_body prog o f _ args hs
 
 /-- **A list rewrite that is in a relation on every list is in it on every function**:
 `execFunc_walk_inv` for the trivial invariant (the rewrite in `r` in every environment). -/

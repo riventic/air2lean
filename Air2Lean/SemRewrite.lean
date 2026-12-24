@@ -1,4 +1,5 @@
 import Air2Lean.Sem
+import Air2Lean.SemUb
 
 /-!
 # Function-body rewrites and the whole program
@@ -240,5 +241,33 @@ theorem runOn_map (p q : Prog) (names : List String) (g : Func → Func) (hq : q
     intro name f args hn hf _
     have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
     rw [runOn_of_lookup hn hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
+
+/-- **A relation of the bodies is a relation of the functions**: `f` and `f` with the body `b`, whose
+bodies run in the relation `r` from the empty frame and environment. The argument check, the entry
+tick, the frame's charge and the frees at the return read nothing of the body. -/
+theorem execFunc_of_body {r : Rel} (prog : Prog) (o : Oracle) (f : Func) (b : Array Inst)
+    (args : List Value)
+    (hs : RlM r
+      ((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {})
+      ((execBody ⟨prog, f.withBody b, args, o, fun _ => none⟩ b.toList (fun _ => none)).run {})) :
+    RlM r (execFunc prog o f args) (execFunc prog o (f.withBody b) args) := by
+  simp only [execFunc, argsOk_withBody, show (f.withBody b).params = f.params from rfl,
+    show (f.withBody b).name = f.name from rfl, show (f.withBody b).body = b from rfl]
+  by_cases h : argsOk f f.params.toList args = true
+  · simp only [h, ↓reduceIte]
+    have hk := RlM.bind hs fun (p : Exit × Frame) => RlM.refl (do
+      p.2.blocks.forM Zig.free
+      if prog.framed f.name then Zig.leaveFrame
+      match p.1 with
+      | .ret v => pure v
+      | _ => StateT.lift stuck : MemM Value)
+    by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
+      simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
+      first
+        | exact hk
+        | exact RlM.bind_right fun _ => hk
+        | exact RlM.bind_right fun _ => RlM.bind_right fun _ => hk
+  · simp only [h, Bool.false_eq_true, ↓reduceIte]
+    exact RlM.refl _
 
 end Air2Lean.Sem

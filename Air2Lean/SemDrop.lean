@@ -1166,40 +1166,11 @@ end Sim
 theorem execFunc_drop {r : Rel} {D : InstId → Bool} {F : InstId → Option Fold}
     {T : InstId → Option TyId} (prog : Prog) (o : Oracle) (f : Func) (args : List Value)
     (hok : dropOk r D F T f = true) :
-    RlM r (execFunc prog o f args) (execFunc prog o (dropFunc D F f) args) := by
-  have hs := (execBody_drop (r := r) (D := D) (F := F) (T := T) ⟨prog, f, args, o, fun _ => none⟩
-    (dropBody D F f.body.toList).toArray (fun _ _ => rfl) f.body.toList (fun _ => none)
-    ⟨fun _ _ => rfl, fun _ _ _ _ h => by cases h⟩ hok).run {}
-  simp only [execFunc, argsOk_withBody, show (dropFunc D F f).params = f.params from rfl,
-    show (dropFunc D F f).name = f.name from rfl]
-  by_cases h : argsOk f f.params.toList args = true
-  · simp only [h, ↓reduceIte]
-    have hk : RlM r
-        ((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {} >>=
-          fun (p : Exit × Frame) => (do
-            p.2.blocks.forM Zig.free
-            if prog.framed f.name then Zig.leaveFrame
-            match p.1 with
-            | .ret v => pure v
-            | _ => StateT.lift stuck : MemM Value))
-        ((execBody (dctx ⟨prog, f, args, o, fun _ => none⟩ (dropBody D F f.body.toList).toArray)
-            (dropBody D F f.body.toList) (fun _ => none)).run {} >>=
-          fun (p : Exit × Frame) => (do
-            p.2.blocks.forM Zig.free
-            if prog.framed f.name then Zig.leaveFrame
-            match p.1 with
-            | .ret v => pure v
-            | _ => StateT.lift stuck : MemM Value)) :=
-      RlM.bind hs fun _ => RlM.refl _
-    -- The entry tick and the frame's charge are the same unit steps before both bodies.
-    by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
-      simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
-      first
-        | exact hk
-        | exact RlM.bind_right fun _ => hk
-        | exact RlM.bind_right fun _ => RlM.bind_right fun _ => hk
-  · simp only [h, Bool.false_eq_true, ↓reduceIte]
-    exact RlM.refl _
+    RlM r (execFunc prog o f args) (execFunc prog o (dropFunc D F f) args) :=
+  execFunc_of_body prog o f _ args <|
+    (execBody_drop (r := r) (D := D) (F := F) (T := T) ⟨prog, f, args, o, fun _ => none⟩
+      (dropBody D F f.body.toList).toArray (fun _ _ => rfl) f.body.toList (fun _ => none)
+      ⟨fun _ _ => rfl, fun _ _ _ _ h => by cases h⟩ hok).run {}
 
 /-- **Dropping debug information preserves a function's execution** (V02, the debug
 instructions that Canon's dropping rewrites remove): for every function, every set of
