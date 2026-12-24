@@ -2,6 +2,10 @@ import Proofs.Lists.AllocInv.V0_14_1.H_6c696e7578
 import Proofs.Lists.AllocInv.V0_15_2.H_6c696e7578
 import Proofs.Lists.AllocInv.V0_16_0.H_6c696e7578
 import Proofs.Lists.AllocInv.V0_17_1.H_6c696e7578
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Fields
 
 /-!
 # `push` and `freeAll` for each Open interface case with its own translation
