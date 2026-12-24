@@ -2,7 +2,7 @@ import IoThreaded.Slots
 import ZigLean.Sep.Std.ThreadFutexLock
 
 /-!
-# The macOS futex slots of `Io.Threaded` (0.16.0, 0.17.1) at a lock's word
+# The macOS futex slots of `Io.Threaded` (0.16.0, 0.17.1) at a lock's word and at a word next to it
 
 As `Linux.lean`, over `__ulock_wait2` and the `__ulock_wake` loop. The wake ticks, so its rule
 needs a caller part that pays them; `IoFutexImpl.wakeLock_wp` and `wakeWord_wp` have none.
@@ -149,55 +149,6 @@ theorem waitLock_wp {e : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → 
   obtain ⟨_, hw⟩ := wait_code
   exact FutexWaitCode.lock_wp (.darwin (waitOf _ hw)) hP hcost hc1 he hg hok hpre hcur hi h
 
-/-- **`IoFutexImpl.waitWord_wp`** of the translated `futexWaitUncancelable`: the code owns no stack
-block, so the client's facts are the OS wait's (`FLock.wp_wordOsWaitTo`). -/
-theorem waitWord_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
-    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {A : γ → Prop} {W : Word 32 4}
-    {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
-    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (p : K.Ph),
-    L.Fits K P U ok → W.InRest U A → W.ApartL L.toLockWord → P.cost = none →
-    L.ph g = .out → m.current = t → stackPre 24 t (L.part g) → P.inv (upd G t g) m →
-    (∀ G₁ m₁ (b : Bool) (o : OsState), (G₁ t = g ∨ G₁ t = K.pl.set g p) → m₁.current = t → P.inv G₁ m₁ →
-      o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁.leaveSc b with os := o }) →
-    (∀ G₁ m₁, G₁ t = g → m₁.current = t → P.inv G₁ m₁ →
-      P.inv (upd G₁ t (K.pl.set g p)) m₁) →
-    (∀ G₁ rY m₁ m', G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
-      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → W.hist m' = W.hist m₁ →
-      W.Ok m' (fun u => A (G₁ u)) → W.Ok m₁ (fun u => A (G₁ u)) → t < m₁.clocks.size →
-      W.Run m₁ m' →
-      (∀ hF, (∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) →
-        FStepIn hF m₁ m') →
-      (W.Fresh m₁ → W.Fresh m' ∧ ∀ u, W.ownPos m₁ u ≤ W.ownPos m' u) →
-      L.Inv G₁ (rsum (W.cellsR m') rY) m' → P.inv G₁ m') →
-    (∀ G₁ rX m₁, U (upd G₁ t g) rX m₁ → L.WInv (L.pl (upd G₁ t g)) m₁ →
-      U (upd G₁ t (L.set g .away rnil)) rX m₁) →
-    (∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁) →
-    (∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
-      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
-      m₁.waiters.any (·.1 == t) = false →
-      W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
-      M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o →
-      (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
-      W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks → W.Holds m₁ e →
-      U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) }) →
-    (∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
-      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.waiters.any (·.1 == t) = false →
-      (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
-      (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
-        (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
-          M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o ∧
-          W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
-      U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M) →
-    A g → A (L.set g .away rnil) →
-    (∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
-      Q () G₁ m' d) →
-    P.WP t (Io_Threaded_Thread_futexWaitUncancelable W.ptr e none) Q G m n := by
-  intro γ L K P U ok A W e t G m n g Q p hP hW hap hcost hg hc _ hi hos hret hrd hUa hlive hUs hUo
-    hlv hlva h
-  obtain ⟨_, hw⟩ := wait_code
-  exact (waitOf _ hw).word_wp hP hcost hW hi (fun h' => FLock.wp_wordOsWaitTo hP hW hap p hg hc hi
-    hos hret hrd hUa hlive hUs hUo h' hcost hlv hlva) h
-
 /-- **`IoFutexImpl.wakeLock_wp`** of the translated `futexWake`, with one more premise: the
 caller's part pays the loop's ticks (`payUnmetered`). -/
 theorem wakeLock_wp {c : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
@@ -210,6 +161,40 @@ theorem wakeLock_wp {c : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → 
   obtain ⟨_, hw⟩ := wake_code
   have := (wakeOf _ hw).lock_wp hP hcost hc hg hok hu hcur hi h
   rwa [show (wakeOf _ hw).wake L.ptr c = Io_Threaded_Thread_futexWake L.ptr c from
+    ite_eq_right (by rw [beq_iff_eq]; rintro rfl; simp at hc)] at this
+
+variable {A : γ → Prop} {W : Conc.Word 32 4}
+
+/-- **`IoFutexImpl.waitWord_wp`** of the translated `futexWaitUncancelable`, with the client's facts
+of the OS wait at every part of the thread (`FLock.WordWait`). This code
+owns no block; the facts are asked for as on Linux. -/
+theorem waitWord_wp {e : BitVec 32} (p : K.Ph) {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord) (hcost : P.cost = none)
+    (hg : L.ph g = .out) (hcur : m.current = t) (hpre : stackPre 24 t (L.part g))
+    (hi : P.inv (upd G t g) m) (hw : ∀ r, L.WordWait K P U A W e t (L.setPart g r) p)
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
+      Q () G₁ m' d) :
+    P.WP t (Io_Threaded_Thread_futexWaitUncancelable W.ptr e none) Q G m n := by
+  obtain ⟨_, hw'⟩ := wait_code
+  exact FutexWaitCode.word_wp (.darwin (waitOf _ hw')) hP hcost hW hap p hg hpre hcur hi hw h
+
+/-- **`IoFutexImpl.wakeWord_wp`** of the translated `futexWake`, for `c ≥ 1`, with two more premises:
+the caller's part pays the loop's ticks (`payUnmetered`), and a thread that left the lock (`gone`)
+exists and is not joined, so that it still owns the part it pays with. -/
+theorem wakeWord_wp {c : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord) (hcost : P.cost = none)
+    (hc : 1 ≤ c.toNat) (hu : payUnmetered t (L.part g))
+    (hlive : L.ph g = .gone → ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      t < m₁.threads.size ∧ joinedB m₁ t = false)
+    (hcur : m.current = t) (hi : P.inv (upd G t g) m)
+    (h : ∀ d, d < n → ∀ G₁ rX m₁ (j : Nat) cs m', G₁ t = g → U G₁ rX m₁ → L.WInv (L.pl G₁) m₁ →
+      Min.min (Min.min c.toNat (2 ^ 31 - 1)) (Thread.waitersAt m₁.waiters (W.key m₁)) ≤ j →
+      ((Thread.futexWake (W.key m₁) j cs).run { m₁ with current := t }).run =
+        some (.ok ((), m')) → L.Inv G₁ rX m' → Q () G₁ m' d) :
+    P.WP t (Io_Threaded_Thread_futexWake W.ptr c) Q G m n := by
+  obtain ⟨_, hw⟩ := wake_code
+  have := (wakeOf _ hw).word_wp hP hcost hW hap hc hu hlive hcur hi h
+  rwa [show (wakeOf _ hw).wake W.ptr c = Io_Threaded_Thread_futexWake W.ptr c from
     ite_eq_right (by rw [beq_iff_eq]; rintro rfl; simp at hc)] at this
 
 end IoThreaded.Macos

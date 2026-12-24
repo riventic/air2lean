@@ -2,7 +2,7 @@ import IoThreaded.Slots
 import ZigLean.Sep.Std.ThreadFutexLock
 
 /-!
-# The Linux futex slots of `Io.Threaded` (0.16.0, 0.17.1) at a lock's word
+# The Linux futex slots of `Io.Threaded` (0.16.0, 0.17.1) at a lock's word and at a word next to it
 
 `Io.Threaded.Thread.futexWaitUncancelable` and `futexWake` as translated from std, down to the
 kernel's futex (OSF-01, OSF-02). They are instances of the futex code of
@@ -98,6 +98,34 @@ theorem wakeLock_wp {c : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → 
     P.WP t (Io_Threaded_Thread_futexWake L.ptr c) Q G m n := by
   have := wakeCode.lock_wp hP hcost hc hg hok hi h
   rwa [show wakeCode.wake L.ptr c = Io_Threaded_Thread_futexWake L.ptr c from
+    ite_eq_right (by rw [beq_iff_eq]; rintro rfl; simp at hc)] at this
+
+variable {A : γ → Prop} {W : Conc.Word 32 4}
+
+/-- **`IoFutexImpl.waitWord_wp`** of the translated `futexWaitUncancelable`, with the client's facts
+of the OS wait at every part of the thread (`FLock.WordWait`). It sleeps with
+its `timespec` block on that part. -/
+theorem waitWord_wp {e : BitVec 32} (p : K.Ph) {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord) (hcost : P.cost = none)
+    (hg : L.ph g = .out) (hcur : m.current = t) (hpre : stackPre 24 t (L.part g))
+    (hi : P.inv (upd G t g) m) (hw : ∀ r, L.WordWait K P U A W e t (L.setPart g r) p)
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
+      Q () G₁ m' d) :
+    P.WP t (Io_Threaded_Thread_futexWaitUncancelable W.ptr e none) Q G m n :=
+  FutexWaitCode.word_wp (.linux waitCode) hP hcost hW hap p hg hpre hcur hi hw h
+
+/-- **`IoFutexImpl.wakeWord_wp`** of the translated `futexWake`, for `c ≥ 1`: it wakes at least
+`min c k` of the `k` waiters below std's clamp `maxInt(i32)`. -/
+theorem wakeWord_wp {c : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord) (hcost : P.cost = none)
+    (hc : 1 ≤ c.toNat) (hi : P.inv (upd G t g) m)
+    (h : ∀ d, d < n → ∀ G₁ rX m₁ (j : Nat) cs m', G₁ t = g → U G₁ rX m₁ → L.WInv (L.pl G₁) m₁ →
+      Min.min (Min.min c.toNat (2 ^ 31 - 1)) (Thread.waitersAt m₁.waiters (W.key m₁)) ≤ j →
+      ((Thread.futexWake (W.key m₁) j cs).run { m₁ with current := t }).run =
+        some (.ok ((), m')) → L.Inv G₁ rX m' → Q () G₁ m' d) :
+    P.WP t (Io_Threaded_Thread_futexWake W.ptr c) Q G m n := by
+  have := wakeCode.word_wp hP hcost hW hap hc hi h
+  rwa [show wakeCode.wake W.ptr c = Io_Threaded_Thread_futexWake W.ptr c from
     ite_eq_right (by rw [beq_iff_eq]; rintro rfl; simp at hc)] at this
 
 /-- **The Linux wake does not reach every waiter it is asked for**, so it cannot meet
