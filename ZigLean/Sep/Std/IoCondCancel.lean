@@ -9,7 +9,8 @@ calls `deregister`, locks the mutex and returns the error. `IoCondCancelCode Tgt
 over the futex operations `O` and the cancelable futex wait `cw` of its `Io`, in the form of
 `IoCondCode`: normal forms, a program's functions with their unfolding equations over them, and the
 exits the proof takes. With no timeout the code reads no clock, so the structure has no part for
-one; a wait with a timeout has no contract.
+one; the wait with a timeout is `IoCondTimedCode` (`IoCondTimed.lean`), with the same `deregister`
+(`IoCondDeregCode`) and the same pass of the outer loop (`IoCondDeregCode.outerOf_wp`).
 
 `IoCondCancelCode.implOf` adds the cancelable wait to a condition (`CondImpl`) of the same mutex
 value: the rule `CondCancelImpl.wait_cancelable_wp_resource`, for every protocol that has the
@@ -103,11 +104,11 @@ def outerOf {σ E : Type} (cw : ι → Ptr → BitVec 32 → ConcM Tgt (Except E
 
 end IoCondCancelCode
 
-/-- The cancelable wait of `Io.Condition` in a program's generated code, over the futex operations
-`O` and the cancelable futex wait `cw` of its `Io` (module doc). The locals and the inner loop are
-`waitTimeout`'s. -/
-structure IoCondCancelCode (Tgt : Type) {ι : Type} (O : IoFutexOps Tgt ι)
-    (cw : ι → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)) extends IoCondBase Tgt ι,
+/-- `Io.Condition.deregister` in a program's generated code, over the futex operations `O` of its
+`Io` (module doc), next to a wait's locals and inner loop: what a wait that can end without a signal
+adds to `waitUncancelable`'s code, for a cancelation (`IoCondCancelCode`) and for a timeout
+(`IoCondTimedCode`). -/
+structure IoCondDeregCode (Tgt : Type) {ι : Type} (O : IoFutexOps Tgt ι) extends IoCondBase Tgt ι,
     IoCondLoop toIoCondBase where
   /-- `deregister`'s locals (`prev_state`) and exits: the return, the loop's repeat. -/
   σd : Type
@@ -133,31 +134,12 @@ structure IoCondCancelCode (Tgt : Type) {ι : Type} (O : IoFutexOps Tgt ι)
   /-- The outer loop's exit with an error, after `deregister`. -/
   cdone : ErrName → E
   oagain_cdone : ∀ e, oagain (cdone e) = false := by intros; rfl
-  /-- The outer loop's body. -/
-  outer : Ptr → ι → Ptr → CM Tgt σ E
-  outer_eq : ∃ k : E → CM Tgt σ E,
-    (∀ p io q, outer p io q = IoCondCancelCode.outerOf cw ep setEp setPrev dereg M.lock inner
-      iagain k cdone p io q) ∧
-    k istop = pure orep ∧ k done = pure done
-  /-- `waitTimeout(…, .none)`. -/
-  core : Ptr → ι → Ptr → ConcM Tgt (Except ErrName Unit)
-  core_eq : ∃ fin : E → ConcM Tgt (Except ErrName Unit),
-    (∀ p io q, core p io q = IoCondCode.coreOf wa setEp dassert M.unlock outer oagain fin p io q) ∧
-    fin done = pure (.ok ()) ∧ ∀ e, fin (cdone e) = pure (.error e)
-  /-- `wait`: the core, whose error is `error.Canceled` (`error.Timeout` is unreachable). -/
-  wait : Ptr → ι → Ptr → ConcM Tgt (Except ErrName Unit)
-  wait_eq : ∃ (σw Ew : Type) (_ : Inhabited σw) (k : Except ErrName Unit → CM Tgt σw Ew)
-      (fin : Ew → ConcM Tgt (Except ErrName Unit)),
-    (∀ p io q, wait p io q = (do
-      let e ← StateT.run' (do let r ← callC (core p io q); k r) default
-      fin e)) ∧
-    ∀ r, r = .ok () ∨ r = .error "Canceled" → ∃ w, k r = pure w ∧ fin w = pure r
 
-namespace IoCondCancelCode
+namespace IoCondDeregCode
 
-open IoCondCode IoCondLoop
+open IoCondCode IoCondLoop IoCondCancelCode
 
-attribute [instance] IoCondCancelCode.inhd
+attribute [instance] IoCondDeregCode.inhd
 
 /-- The canceled waiter's new state: `(w, s) → (w - 1, min s (w - 1))`, for a state that counts it
 (`FCond.LOk`). -/
@@ -193,9 +175,8 @@ theorem s_lt {Tgt ι : Type} (B : IoCondBase Tgt ι) (b : BitVec 32) :
       decide (b.toNat / 65536 < b.toNat % 65536) := by
   simp only [lt, Bool.false_eq_true, ↓reduceIte, BitVec.ult, B.s_s, B.s_w]
 
-variable {Tgt ι : Type} {O : IoFutexOps Tgt ι}
-  {cw : ι → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)} {F : IoFutexImpl Tgt}
-  (X : IoCondCancelCode Tgt O cw)
+variable {Tgt ι : Type} {O : IoFutexOps Tgt ι} {F : IoFutexImpl Tgt}
+  (X : IoCondDeregCode Tgt O)
 
 section
 variable {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
@@ -358,13 +339,162 @@ theorem dereg_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none) (t : Th
 def Asked (F : IoFutexImpl Tgt) (P : Proto Tgt γ) (C : FCond γ) (t : ThreadId) : Prop :=
   ∃ G₀ m₀, P.inv G₀ m₀ ∧ (C.ph (G₀ t)).isReg = true ∧ F.Pending t m₀
 
+/-- **A registered waiter leaves without a signal** (`deregister`, then `lock`), out of the lock's
+code: it holds the mutex again, out of the condition's code. A signal that it may have been woken
+for goes on to another waiter (`dereg_wp`). -/
+theorem leave_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
+    (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g)
+    (hcx : C.cx g) (hsx : C.sx g ∨ ∀ G₁ rX m₁, U G₁ rX m₁ → (C.ph (G₁ t)).isReg = true →
+      FCond.wOf (C.lastS m₁) ≤ 1)
+    (hplain : (L.part g).Plain) {i jr : Nat} {e : BitVec 32} (io : ι) (hgv : P.Gives (X.M.env io))
+    (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (r : X.E) (s : X.σ)
+    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t (gR L C g i jr true e)) m) :
+    P.WP t ((do
+        callC (X.dereg C.S.ptr io)
+        callC (X.M.lock L.ptr io)
+        pure r : CM Tgt X.σ X.E).run s) (fun r' G' m' d' => d' < d ∧ r' = (r, s) ∧
+      m'.current = t ∧ ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
+  simp only [StateT.run_bind]
+  have hrole : C.cx (gR L C g i jr true e) ↔ C.cx g :=
+    (C.cx_set _ _).trans (hC.role_l false g .out rnil)
+  have hrole' : C.sx (gR L C g i jr true e) ↔ C.sx g :=
+    (C.sx_set _ _).trans (hC.role_l true g .out rnil)
+  refine WP.bind (WP.callC (WP.mono ?_ (X.dereg_wp hC hcost t gR_ph (gR_lph hC)
+    (by simpa only [gR, hC.lpart, L.part_set] using hplain) (hrole.mpr hcx)
+    (hsx.imp_left hrole'.mpr) io hO G m d hi)))
+  rintro _ G₃ m₃ d₃ ⟨hd₃, hc₃, hi₃⟩
+  rw [gR_out hC hgx] at hi₃
+  refine WP.bind (WP.callC (WP.mono ?_ (X.M.lock_wp hC hcost rfl hLc t _
+    (L.ph_set _ _ _) ((hC.ok_set _ _ _).mpr hok) trivial
+    (by simpa only [L.part_set] using hplain) io hgv G₃ m₃ d₃ hi₃)))
+  rintro _ G₄ m₄ d₄ ⟨hd₄, hc₄, rL, hi₄⟩
+  rw [L.set_set] at hi₄
+  rw [StateT.run_pure]
+  exact WP.pure' ⟨by omega, rfl, hc₄, rL, hi₄⟩
+
+/-- **One pass of the outer loop** of a wait that can end without a signal (`outerOf`), over a futex
+wait `cw` that is `w` in every memory of the protocol and meets the contract (`hFc`). `Post` holds
+in three cases: the generated match `k` goes on, still registered, after a wake-up that left no
+signal (`hstop`); the waiter took a signal and holds the mutex (`hdone`); it was canceled and holds
+the mutex (`hcanc`). -/
+theorem outerOf_wp {expires : Prop} {w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)}
+    (hFc : F.CancelWaitAt expires w) {cw : ι → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)}
+    (hC' : C.Fits L P U ok) (hcost : P.cost = none)
+    (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g)
+    (hcx : C.cx g) (hsx : C.sx g ∨ ∀ G₁ rX m₁, U G₁ rX m₁ → (C.ph (G₁ t)).isReg = true →
+      FCond.wOf (C.lastS m₁) ≤ 1)
+    (hplain : (L.part g).Plain) (jr : Nat) (D : Nat) (io : ι) (hgv : P.Gives (X.M.env io))
+    (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m)
+    (hOc : ∀ ⦃G m⦄, P.inv G m → ∀ p e n, cw io p e n m = w ⟨⟩ p e n m)
+    (hlive : ¬ expires → ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) →
+      L.ph (G₁ t) = .away → P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 →
+      (∀ v, (C.ph (G₁ v)).sig = false) → P.Live t G₁ m₁)
+    {k : X.E → CM Tgt X.σ X.E} (hkdone : k X.done = pure X.done)
+    (s : X.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    {Post : X.E × X.σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (hstop : ∀ s' G' m' d', d' < d → X.outerInv P L C t g jr D s' G' m' d' →
+      P.WP t ((k X.istop).run s') Post G' m' d')
+    (hdone : ∀ s' G' m' d', d' < d → X.outerPost P L g t D (X.done, s') G' m' d' →
+      Post (X.done, s') G' m' d')
+    (hcanc : ∀ s' G' m' d', d' < d → Asked F P C t → m'.current = t →
+      (∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') → Post (X.cdone "Canceled", s') G' m' d')
+    (h : X.outerInv P L C t g jr D s G m d) :
+    P.WP t ((IoCondCancelCode.outerOf cw X.ep X.setEp X.setPrev X.dereg X.M.lock X.inner X.iagain k X.cdone
+      C.S.ptr io L.ptr).run s) Post G m d := by
+  obtain ⟨hD, hc, i, hi⟩ := h
+  have hC := hC'.toFits
+  rw [IoCondCancelCode.outerOf, StateT.run_bind]
+  -- the loop's tick, paid from the unmetered fragment
+  refine WP.bind ?_
+  show P.WP t (ConcM.liftMem Zig.tick >>= fun a => pure (a, s)) _ _ _ _
+  refine WP.bind (WP.mono (fun a G₀ m₀ d₀ ⟨hd₀, hc, hi⟩ => WP.pure' ?_)
+    (WP.depth (Q := fun _ G₀ m₀ _ => m₀.current = t ∧ P.inv (upd G₀ t _) m₀)
+    (hC.wp_tick_unmetered hi hc (by rw [gR_lph hC]; decide)
+    (by simpa only [gR, hC.lpart, L.part_set] using hplain.unmetered) fun m₀ hc hi => ⟨hc, hi⟩)))
+  simp only [StateT.run_bind, StateT.run_get, pure_bind]
+  refine WP.bind (WP.callMC_ptrProject (hC.projE hi) ?_)
+  dsimp only
+  rw [FCond.ptr_ep]
+  refine WP.bind (WP.callC (FCond.wp_waitCancelEp hFc hC' (fun _ _ h n => hOc h _ _ n) gR_ph
+    (gR_lph hC) hc
+    (F.waitPre_plain t _ (by simpa only [gR, hC.lpart, L.part_set] using hplain)) hi hlive
+    fun k₁ hk₁ r G₁ m₁ hc₁ hi₁ hr => ?_))
+  rw [FCond.afterWait, gR_set] at hi₁
+  dsimp only
+  refine WP.bind (WP.callMC_ptrProject (hC.projE hi₁) ?_)
+  dsimp only
+  rw [FCond.ptr_ep]
+  refine WP.bind (FCond.wp_loadEp hC gR_ph hi₁
+    fun k₂ hk₂ G₂ m₂ v i' hc₂ hi₂ => ?_)
+  rw [gR_set] at hi₂
+  simp only [StateT.run_modify, pure_bind]
+  rcases hr with rfl | ⟨rfl, hask⟩
+  · -- a wake-up, a timeout or a spurious return
+    exact X.take_wpK hC hcost hLc t g hgx hok hplain io hgv hkdone
+      (X.ep_setEp _ _) (show k₂ ≤ D by omega)
+      (fun s' G' m' d' hd h => hstop s' G' m' d' (by omega) h)
+      (fun s' G' m' d' hd h => hdone s' G' m' d' (by omega) h) hi₂
+  · -- canceled: `deregister`, then `lock`
+    rw [show isNonErr (.error "Canceled" : Except ErrName Unit) = false from rfl]
+    simp only [Bool.false_eq_true, ↓reduceIte, StateT.run_bind]
+    refine WP.bind (WP.callRC_ok (x := unwrapErr (.error "Canceled" : Except ErrName Unit)) rfl ?_)
+    refine WP.bind (WP.callRC_ok (x := unwrapErr (.error "Canceled" : Except ErrName Unit)) rfl ?_)
+    have := X.leave_wp hC hcost hLc t g hgx hok hcx hsx hplain io hgv hO (X.cdone "Canceled")
+      (X.setEp s v) G₂ m₂ k₂ hi₂
+    simp only [StateT.run_bind] at this
+    refine WP.mono ?_ this
+    rintro _ G₃ m₃ d₃ ⟨hd₃, rfl, hc₃, hi₃⟩
+    exact hcanc _ _ _ _ (by omega) hask hc₃ hi₃
+
+end
+
+end IoCondDeregCode
+
+/-- The cancelable wait of `Io.Condition` in a program's generated code, over the futex operations
+`O` and the cancelable futex wait `cw` of its `Io` (module doc). The locals and the inner loop are
+`waitTimeout`'s. -/
+structure IoCondCancelCode (Tgt : Type) {ι : Type} (O : IoFutexOps Tgt ι)
+    (cw : ι → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)) extends
+    IoCondDeregCode Tgt O where
+  /-- The outer loop's body. -/
+  outer : Ptr → ι → Ptr → CM Tgt σ E
+  outer_eq : ∃ k : E → CM Tgt σ E,
+    (∀ p io q, outer p io q = IoCondCancelCode.outerOf cw ep setEp setPrev dereg M.lock inner
+      iagain k cdone p io q) ∧
+    k istop = pure orep ∧ k done = pure done
+  /-- `waitTimeout(…, .none)`. -/
+  core : Ptr → ι → Ptr → ConcM Tgt (Except ErrName Unit)
+  core_eq : ∃ fin : E → ConcM Tgt (Except ErrName Unit),
+    (∀ p io q, core p io q = IoCondCode.coreOf wa setEp dassert M.unlock outer oagain fin p io q) ∧
+    fin done = pure (.ok ()) ∧ ∀ e, fin (cdone e) = pure (.error e)
+  /-- `wait`: the core, whose error is `error.Canceled` (`error.Timeout` is unreachable). -/
+  wait : Ptr → ι → Ptr → ConcM Tgt (Except ErrName Unit)
+  wait_eq : ∃ (σw Ew : Type) (_ : Inhabited σw) (k : Except ErrName Unit → CM Tgt σw Ew)
+      (fin : Ew → ConcM Tgt (Except ErrName Unit)),
+    (∀ p io q, wait p io q = (do
+      let e ← StateT.run' (do let r ← callC (core p io q); k r) default
+      fin e)) ∧
+    ∀ r, r = .ok () ∨ r = .error "Canceled" → ∃ w, k r = pure w ∧ fin w = pure r
+
+namespace IoCondCancelCode
+
+open IoCondCode IoCondLoop IoCondDeregCode
+
+variable {Tgt ι : Type} {O : IoFutexOps Tgt ι}
+  {cw : ι → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)} {F : IoFutexImpl Tgt}
+  (X : IoCondCancelCode Tgt O cw)
+
+section
+variable {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
+  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
+
 /-- The outer loop ends with `t` holding the mutex again: with a signal taken, or canceled. -/
 def outerPost' (F : IoFutexImpl Tgt) (P : Proto Tgt γ) (L : FLock γ) (C : FCond γ) (g : γ)
     (t : ThreadId) (D : Nat) (r : X.E × X.σ) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
   d < D ∧ (r.1 = X.done ∨ r.1 = X.cdone "Canceled" ∧ Asked F P C t) ∧ m.current = t ∧
     ∃ rL, P.inv (upd G t (L.set g .holds rL)) m
 
-/-- One pass of the cancelable wait's outer loop. -/
+/-- One pass of the cancelable wait's outer loop: a wake-up that left no signal repeats it. -/
 theorem outer_body (hFc : F.CancelWord) (hC' : C.Fits L P U ok) (hcost : P.cost = none)
     (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g)
     (hcx : C.cx g) (hsx : C.sx g ∨ ∀ G₁ rX m₁, U G₁ rX m₁ → (C.ph (G₁ t)).isReg = true →
@@ -381,64 +511,20 @@ theorem outer_body (hFc : F.CancelWord) (hC' : C.Fits L P U ok) (hcost : P.cost 
       if X.oagain r.1 then X.outerInv P L C t g jr D r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : X.σ) => 0) s)
       else X.outerPost' F P L C g t D r G' m' d') G m d := by
-  obtain ⟨hD, hc, i, hi⟩ := h
-  have hC := hC'.toFits
   obtain ⟨k, houter, hkstop, hkdone⟩ := X.outer_eq
-  rw [houter, outerOf, StateT.run_bind]
-  -- the loop's tick, paid from the unmetered fragment
-  refine WP.bind ?_
-  show P.WP t (ConcM.liftMem Zig.tick >>= fun a => pure (a, s)) _ _ _ _
-  refine WP.bind (hC.wp_tick_unmetered hi hc (by rw [gR_lph hC]; decide)
-    (by simpa only [gR, hC.lpart, L.part_set] using hplain.unmetered) fun m₀ hc hi => WP.pure' ?_)
-  simp only [StateT.run_bind, StateT.run_get, pure_bind]
-  refine WP.bind (WP.callMC_ptrProject (hC.projE hi) ?_)
-  dsimp only
-  rw [FCond.ptr_ep]
-  refine WP.bind (WP.callC (FCond.wp_waitCancelEp hFc hC' (fun _ _ h n => hOc h _ _ n) gR_ph
-    (gR_lph hC) hc
-    (F.waitPre_plain t _ (by simpa only [gR, hC.lpart, L.part_set] using hplain)) hi (fun _ => hlive)
-    fun k₁ hk₁ r G₁ m₁ hc₁ hi₁ hr => ?_))
-  rw [FCond.afterWait, gR_set] at hi₁
-  dsimp only
-  refine WP.bind (WP.callMC_ptrProject (hC.projE hi₁) ?_)
-  dsimp only
-  rw [FCond.ptr_ep]
-  refine WP.bind (FCond.wp_loadEp hC gR_ph hi₁
-    fun k₂ hk₂ G₂ m₂ v i' hc₂ hi₂ => ?_)
-  rw [gR_set] at hi₂
-  simp only [StateT.run_modify, pure_bind]
-  rcases hr with rfl | ⟨rfl, hask⟩
-  · -- a wake-up, or a spurious return
-    refine WP.mono ?_ (X.take_wp hC hcost hLc t g hgx hok hplain io hgv hkstop hkdone
-      (X.ep_setEp _ _) (show k₂ ≤ D by omega) hi₂)
-    rintro ⟨x, s'⟩ G₄ m₄ d₄ ⟨hd₄, ⟨rfl, hinv⟩ | ⟨hd', rfl, hc₄, hi₄⟩⟩
-    · simp only [X.oagain_rep, ↓reduceIte]
-      exact ⟨hinv, .inl (by omega)⟩
-    · simp only [X.oagain_done, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨hd', .inl rfl, hc₄, hi₄⟩
-  · -- canceled: `deregister`, then `lock`
-    rw [show isNonErr (.error "Canceled" : Except ErrName Unit) = false from rfl]
-    simp only [Bool.false_eq_true, ↓reduceIte, StateT.run_bind]
-    refine WP.bind (WP.callRC_ok (x := unwrapErr (.error "Canceled" : Except ErrName Unit)) rfl ?_)
-    refine WP.bind (WP.callRC_ok (x := unwrapErr (.error "Canceled" : Except ErrName Unit)) rfl ?_)
-    have hrole : C.cx (gR L C g i' jr true v) ↔ C.cx g :=
-      (C.cx_set _ _).trans (hC.role_l false g .out rnil)
-    have hrole' : C.sx (gR L C g i' jr true v) ↔ C.sx g :=
-      (C.sx_set _ _).trans (hC.role_l true g .out rnil)
-    refine WP.bind (WP.callC (WP.mono ?_ (X.dereg_wp hC hcost t gR_ph (gR_lph hC)
-      (by simpa only [gR, hC.lpart, L.part_set] using hplain) (hrole.mpr hcx)
-      (hsx.imp_left hrole'.mpr) io hO G₂ m₂ k₂ hi₂)))
-    rintro _ G₃ m₃ d₃ ⟨hd₃, hc₃, hi₃⟩
-    rw [gR_out hC hgx] at hi₃
-    refine WP.bind (WP.callC (WP.mono ?_ (X.M.lock_wp hC hcost rfl hLc t _
-      (L.ph_set _ _ _) ((hC.ok_set _ _ _).mpr hok) trivial
-      (by simpa only [L.part_set] using hplain) io hgv G₃ m₃ d₃ hi₃)))
-    rintro _ G₄ m₄ d₄ ⟨hd₄, hc₄, rL, hi₄⟩
-    rw [L.set_set] at hi₄
-    rw [StateT.run_pure]
+  have hD := h.1
+  rw [houter]
+  refine X.outerOf_wp hFc hC' hcost hLc t g hgx hok hcx hsx hplain jr D io hgv hO hOc
+    (fun _ => hlive) hkdone s G m d (fun s' G' m' d' hd hinv => ?_)
+    (fun s' G' m' d' hd hpost => ?_) (fun s' G' m' d' hd hask hc hi => ?_) h
+  · rw [hkstop, StateT.run_pure]
     refine WP.pure' ?_
-    simp only [X.oagain_cdone, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨by omega, .inr ⟨rfl, hask⟩, hc₄, rL, hi₄⟩
+    simp only [X.oagain_rep, ↓reduceIte]
+    exact ⟨hinv, .inl hd⟩
+  · simp only [X.oagain_done, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨hpost.1, .inl rfl, hpost.2.2⟩
+  · simp only [X.oagain_cdone, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨by omega, .inr ⟨rfl, hask⟩, hc, hi⟩
 
 /-- **`Io.Condition.wait`** by the mutex's holder, out of the condition's code, for a caller with a
 Plain part: the mutex is held again, with a signal taken or with `error.Canceled`. -/
