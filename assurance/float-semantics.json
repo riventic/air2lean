@@ -5277,6 +5277,7 @@
     "ZigLean.Float.Between::Zig.Float.le_trans": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Between::Zig.Float.le_of_inf": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Between::Zig.Float.le_of_neg_inf": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Between::Zig.mul_between": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.LibmContract::Zig.LibmOp.Accepts.overflow": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.LibmContract::Zig.LibmOp.Below.domain": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.LibmContract::Zig.LibmOp.FiniteAt.cos": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
@@ -8450,6 +8451,17 @@
       ],
       "correspondence": "model"
     },
+    "LibmClient.V0_17_1.Hann.Proofs::LibmClient.V0_17_1.Hann.hann32_total": {"semantics": "libm-contract", "implementation": "open", "targets": ["x86_64-linux"], "correspondence": "model"},
+    "LibmClient.V0_17_1.Hann.Proofs::LibmClient.V0_17_1.Hann.hann64_total": {"semantics": "libm-contract", "implementation": "open", "targets": ["x86_64-linux"], "correspondence": "model"},
+    "LibmClient.V0_16_0.Hann.Proofs::LibmClient.V0_16_0.Hann.hann32_total": {"semantics": "libm-contract", "implementation": "open", "targets": ["x86_64-linux"], "correspondence": "model"},
+    "LibmClient.V0_16_0.Hann.Proofs::LibmClient.V0_16_0.Hann.hann64_total": {"semantics": "libm-contract", "implementation": "open", "targets": ["x86_64-linux"], "correspondence": "model"},
+    "LibmClient.V0_15_2.Hann.Proofs::LibmClient.V0_15_2.Hann.hann32_total": {"semantics": "libm-contract", "implementation": "open", "targets": ["x86_64-linux"], "correspondence": "model"},
+    "LibmClient.V0_15_2.Hann.Proofs::LibmClient.V0_15_2.Hann.hann64_total": {"semantics": "libm-contract", "implementation": "open", "targets": ["x86_64-linux"], "correspondence": "model"},
+    "LibmClient.V0_14_1.Hann.Proofs::LibmClient.V0_14_1.Hann.hann32_total": {"semantics": "libm-contract", "implementation": "open", "targets": ["x86_64-linux"], "correspondence": "model"},
+    "LibmClient.V0_14_1.Hann.Proofs::LibmClient.V0_14_1.Hann.hann64_total": {"semantics": "libm-contract", "implementation": "open", "targets": ["x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Hann::Zig.LibmClient.small_errors": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Hann::Zig.LibmClient.ofInt_u32": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Hann::Zig.LibmClient.hann_post": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "LibmClient.V0_17_1.X64.Proofs::LibmClient.V0_17_1.X64.logistic32_total": {
       "semantics": "libm-contract",
       "implementation": "open",
@@ -9583,6 +9595,7 @@
       ],
       "correspondence": "model"
     },
+    "tests/roadmap/libm-contract/LibmClient/Hann.lean": {"labels": ["abstract-spec", "ieee", "libm-contract@open"], "correspondence": "model"},
     "tests/roadmap/libm-contract/LibmClient/V0_17_1/X64/Proofs.lean": {
       "labels": [
         "libm-contract@open"

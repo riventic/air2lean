@@ -3435,6 +3435,8 @@
         {"name": "mono-falls-not-reversed", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
         {"name": "mono-separated-outside", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
         {"name": "cos-f128-row-monotone", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "hann-cos-not-faithful", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "hann-error-too-small", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
         {"name": "routes-default-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
         {"name": "routes-unrecorded-build-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
         {"name": "routes-any-version", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},

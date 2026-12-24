@@ -384,6 +384,13 @@ operand always share a point (`TrigCert.common`), so no two certificates contrad
 A client takes `libmImpl.Every .sin (LibmBound 0 .sin .f64)` as a hypothesis beside `LibmMeets`. No premise gives it:
 MTH-08 states no error of these three functions.
 
+**A client.** `tests/roadmap/libm-contract/hann.zig` computes the factor of a Hann window, `0.5 * (1 - @cos(2π * (i / n)))`
+for `u32` operands. `LibmClient/Hann.lean` proves for every faithful `@cos` and `n ≠ 0` that the result is in `[0, 1]`,
+so the window never amplifies a sample, and that it is within `3 (u + η)` of `(1 - cos q) / 2` for the computed angle
+`q`. For `i ≤ n` with `n` exact in the format, `q` is within `16 (u + η)` of `τ i / n`, `τ` the float nearest to `2π`.
+`fsym` proves `hann32` and `hann64` from it at 0.14.1 to 0.17.1, if every `@cos` that the build uses has
+`LibmBound 0`. That is a hypothesis of the theorems. The native rows below support it.
+
 **What the native routines meet.** `bounds.py` runs `bounds.zig` and gives the least `k` that no row refutes
 (`bounds.json`). `f16` and `f32` are run at every operand. `f64`, `f80` and `f128` are run at a sample with the
 operands nearest to a multiple of `π/2` and huge ones, which can refute a bound and prove none. `–`

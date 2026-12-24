@@ -26,6 +26,7 @@ TRIG = "ZigLean/Float/TrigEnclosure.lean"
 BOUND = "ZigLean/Float/LibmBound.lean"
 MONO = "ZigLean/Float/LibmMono.lean"
 REFUTE = "tests/roadmap/libm-contract/LibmClient/Refute.lean"
+HANN = "tests/roadmap/libm-contract/LibmClient/Hann.lean"
 LIBM = "ZigLean/Float/Libm.lean"
 CALL = "ZigLean/Float/LibmCall.lean"
 RULE = "ZigLean/Sep/Alloc/Wrappers.lean"
@@ -115,6 +116,10 @@ MUTANTS = {
     "cos-f128-row-monotone": (REFUTE, [("f ⟨0x3f8e0000000000000000000000000001⟩ = ⟨0x3fff0000000000000000000000000001⟩) :\n    ¬ LibmMono",
                                         "f ⟨0x3f8e0000000000000000000000000001⟩ = ⟨0x3fff0000000000000000000000000000⟩) :\n    ¬ LibmMono")],
                               ["cos_f128_not_mono"]),
+    # A cosine one unit off can pass 1, and then the window is negative.
+    "hann-cos-not-faithful": (HANN, [("(B : LibmBound 0 .cos fmt f)", "(B : LibmBound 1 .cos fmt f)")], ["hann_post"]),
+    # The stated error without the rounding of the subtraction.
+    "hann-error-too-small": (HANN, [("(1 - c) / 2 ≤ v + 3 * δ", "(1 - c) / 2 ≤ v + 2 * δ")], ["hann_post"]),
 }
 
 

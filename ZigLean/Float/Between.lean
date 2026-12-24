@@ -8,7 +8,7 @@ needs a range (a probability in `[0, 1]`) needs the other fact about rounding: i
 representable number. `a` is representable when rounding it gives it back
 (`(Float.roundRat fmt false a).toRat? = some a`; `representable_intCast`, `representable_half`).
 
-* `roundRat_between`, `add_between`, `div_between`: an exact nonnegative result between two
+* `roundRat_between`, `add_between`, `mul_between`, `div_between`: an exact nonnegative result between two
   representable numbers gives a finite float between them.
 * `Float.toRat?_of_le_le`: a float between two finite floats is finite.
 * `Float.toRat?_range`: the magnitude of every finite float.
@@ -142,6 +142,22 @@ theorem add_between {x y : Float fmt} {u v a b : Rat} (hx : x.toRat? = some u)
   refine roundRat_between (fun hq => ?_) h0 hlo hhi hov ha hb
   simp only [hq, ↓reduceIte]
   exact decide_eq_false (Rat.not_lt.mpr (Rat.le_trans h0 hlo))
+
+/-- A product of nonnegative numbers between representable bounds. -/
+theorem mul_between {x y : Float fmt} {u v a b : Rat} (hx : x.toRat? = some u)
+    (hy : y.toRat? = some v) (hu : 0 ≤ u) (hv : 0 ≤ v) (h0 : 0 ≤ a) (hlo : a ≤ u * v)
+    (hhi : u * v ≤ b) (hov : b < fmt.overflowBound)
+    (ha : (Float.roundRat fmt false a).toRat? = some a)
+    (hb : (Float.roundRat fmt false b).toRat? = some b) :
+    ∃ r, (Float.mul x y).toRat? = some r ∧ a ≤ r ∧ r ≤ b := by
+  obtain ⟨sa, ma, ea, hxc, hxv⟩ := exists_finite_of_toRat? hx
+  obtain ⟨sb, mb, eb, hyc, hyv⟩ := exists_finite_of_toRat? hy
+  rw [mul_of_finite hxc hyc, hxv, hyv]
+  refine roundRat_between (fun hq => ?_) h0 hlo hhi hov ha hb
+  have pos {w : Rat} (h : 0 ≤ w) (h' : w ≠ 0) : 0 < w := Rat.lt_of_le_of_ne h (Ne.symm h')
+  rw [(finiteToRat_sign_of_pos hxv (pos hu fun h => hq (by rw [h, Rat.zero_mul]))).1,
+    (finiteToRat_sign_of_pos hyv (pos hv fun h => hq (by rw [h, Rat.mul_zero]))).1]
+  rfl
 
 /-- A quotient of a nonnegative by a positive number between representable bounds, which are given
 by their products with the divisor. -/
