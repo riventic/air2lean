@@ -193,6 +193,7 @@ published on the `generated` branch for that commit ([ci.md](ci.md#whole-tree-ge
 ```sh
 python3 scripts/provenance-evidence.py [--fixture NAME|all] check [--strict] [--native-binary BIN]   # offline, CI
 python3 scripts/provenance-evidence.py [--fixture NAME|all] replay [--strict]                        # offline, CI
+python3 scripts/provenance-evidence.py [--fixture NAME|all] export [--check]                         # patched Zig; regen step `provenance-air`
 python3 tests/roadmap/artifact-manifest/test_fixture.py                                              # edit-one-link and replay on copies
 AIR2LEAN_BUILD_LOCK=... python3 scripts/provenance-evidence.py --fixture NAME regenerate WORKDIR \
   --zig-air PATCHED_ZIG --stock-zig STOCK_ZIG                                                        # heavy, guarded

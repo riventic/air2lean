@@ -2675,6 +2675,16 @@
    "request": "A thread that spawns gives a sub-resource `B` (the target's precondition) to the child and keeps the rest `A`. The spawn rules (`FJ.wp_spawn_upd`, ZigLean/Sep/Sync/ForkJoin.lean) state it as `EUpd P (A ⋆ B)`, where only `P` and `B` are known. The walk has to find `A`, over ordinary memory and new stack blocks.",
    "workaround_sites": [],
    "deletion_plan": "No workaround was built."
+  },
+  {
+   "id": "sc-order-mixed-threads",
+   "title": "`seq_cst` words in programs where another thread left the SC order",
+   "status": "open",
+   "requester": "C10",
+   "progress": "`tests/roadmap/sc-order/store_buffer.zig` is proved for programs whose threads all stay on the SC order (`AllOnSc.lean`).",
+   "request": "(1) A rule for `seq_cst` words beside a thread that waits on a futex, calls the host or reads a clock. (2) The other `seq_cst` litmus shapes (IRIW, 2+2W, R) from Zig source. (3) Translations of the std users of `unordered` (`Thread.Mutex.DebugImpl`, `Io.Threaded.lockStderr`). (4) Optional: the argument that no RC11 outcome is lost, as a simulation lemma.",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [

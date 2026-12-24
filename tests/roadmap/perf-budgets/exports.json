@@ -39,7 +39,7 @@
       "out": "air/{version}/floatops",
       "source": "../../../examples/floatops/floatops.zig",
       "versions": ["0.17.1"],
-      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux-gnu", "-mcpu=baseline"],
       "cwd": "repo"
     },
     {
