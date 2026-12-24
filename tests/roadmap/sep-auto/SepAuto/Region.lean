@@ -1,5 +1,5 @@
 import ZigLean.Sep.Fsym.Auto
-import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Items
 
 /-!
 # `fsym` with the region library (`ZigLean/Sep/Alloc/Region.lean`)
@@ -488,6 +488,35 @@ theorem empty_padding (p : Ptr) (A S d : Nat) (K : BlockKind) (bs : Array Byte) 
   by_cases h : d = 0
   · subst h; fsym
   · fsym
+
+/-! ## Items of a partly written region (`ZigLean/Sep/Mem/Items.lean`) -/
+
+/-- The load of an item that is there, whatever wrote it, with a 32-bit index. -/
+theorem item_load (i : BitVec 32) (bs : Array Byte) (hb : bs.size = 64) (hi : i.toNat < 8)
+    (hit : HasItem (BitVec 64) bs i.toNat) :
+    FTotalTriple (up (regionIn p A S K 8 bs)) (Zig.load (BitVec 64) 8 (p.elemOf 8 i))
+      (fun r => ⟪r = itemAt (BitVec 64) bs i.toNat⟫ ⋆ up (regionIn p A S K 8 bs)) := by
+  fsym
+
+/-- Both fields of a 16-byte item stored: the region stays whole. -/
+theorem item_fields (i : BitVec 64) (bs : Array Byte) (hb : bs.size = 64) (hi : i.toNat < 4)
+    (v : BitVec 64) (w : BitVec 32) :
+    FTotalTriple (up (regionIn p A S K 8 bs))
+      (do Zig.store 8 (p.elem 16 i) v; Zig.store 4 ((p.elem 16 i).add 8) w)
+      (fun _ => up (regionIn p A S K 8 (writeBytes (writeBytes bs (16 * i.toNat) (Enc.encode v))
+        (16 * i.toNat + 8) (Enc.encode w)))) := by
+  fsym
+
+set_option linter.unusedVariables false in
+/-- An item that nothing is known of is not loaded. -/
+example (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (i : BitVec 64) (hb : bs.size = 64)
+    (hi : i.toNat < 8) : True := by
+  fail_if_success
+    have : FTotalTriple (up (regionIn p A S K 8 bs)) (Zig.load (BitVec 64) 8 (p.elem 8 i))
+        (fun _ => up (regionIn p A S K 8 bs)) := by
+      fsym
+      done
+  trivial
 
 set_option linter.unusedVariables false in
 /-- No region of one byte is made beside the whole one. -/

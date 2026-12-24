@@ -26,7 +26,7 @@ open Zig
 
 /-- The words a target may return for the float result `r`: its bits, or any NaN for a NaN. -/
 def Allowed {fmt : FloatFmt} (r : Float fmt) (w : BitVec fmt.width) : Prop :=
-  if r.isNaN then (Zig.Float.ofBits w : Float fmt).isNaN else w = r.bits
+  if r.isNaN then (Zig.Float.ofBits w : Float fmt).isNaN = true else w = r.bits
 
 /-- Two targets' words for one result are equal or both NaN. -/
 theorem Allowed.agree {fmt : FloatFmt} {r : Float fmt} {w w' : BitVec fmt.width} (h : Allowed r w)
@@ -140,7 +140,7 @@ theorem FmaRule.eval_witnesses (rule : FmaRule) :
   have number : ∀ {r : Float .f32} {w : BitVec 32}, r.bits = w →
       (Zig.Float.ofBits w : Float .f32).isNaN = false → r.toBits? = pure w := by
     rintro ⟨_⟩ _ rfl hn
-    exact ite_eq_right (by rw [show Zig.Float.isNaN _ = false from hn]; decide)
+    exact ite_eq_right (by rw [Bool.not_eq_true]; exact hn)
   cases rule <;> exact ⟨number (by decide +kernel) (by decide), number (by decide +kernel) (by decide)⟩
 
 /-- **The rules are different functions.** -/
@@ -236,8 +236,8 @@ private theorem f32Word_inj {r r' : Float .f32} (h : f32Word r = f32Word r') :
     r.toBits? = r'.toBits? := by
   unfold f32Word at h
   unfold Zig.Float.toBits? at h ⊢
-  split at h <;> split at h
-  · rfl
+  by_cases hr : r.isNaN = true <;> by_cases hr' : r'.isNaN = true <;>
+    simp only [hr, hr', if_true, if_false, Bool.false_eq_true] at h ⊢
   · cases congrArg ExceptT.run h
   · cases congrArg ExceptT.run h
   · have e : r.bits.setWidth 64 = r'.bits.setWidth 64 := Except.ok.inj (Option.some.inj h)

@@ -91,9 +91,9 @@ differential test and builds the proofs against that translation. Its target pro
 native probe of the same version (`scripts/aarch64-abi.py check`, below). The summaries are
 uploaded as `diff-summary-aarch64-linux`.
 
-Not declared: `wasm32-wasi` (needs T02 pointer-width parameterization and T05
-native/WASM correspondence; the bounded relation of [research/T05.md](research/T05.md) relates
-wasm32-freestanding builds to x86_64-linux and aarch64-macos ones).
+Not declared: `wasm32-wasi` (needs the rest of T02's 32-bit pointer width; the contracts and records of
+[research/T05.md](research/T05.md) relate the kernels of one fixture on both wasm32 targets to
+x86_64-linux and aarch64-macos).
 WASM execution joins this matrix only when `compatibility.json` declares it, and the
 checker then requires its native-execution, probe and proof steps like any other path.
 

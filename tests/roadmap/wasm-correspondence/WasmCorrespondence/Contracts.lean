@@ -200,7 +200,7 @@ theorem Kernels.Meets.des_queue_drain_run {k : Kernels} {w : PtrWidth} (h : k.Me
       (fun r => ⟪r = queueDrain seed n⟫ ⋆ (room (.budget 0 S 0) queueRoom ⋆ unmetered)) := by
     refine (h.queue_drain (.budget 0 S 0) seed n).pre fun r hr => ?_
     rw [room_pos (κ := .budget 0 S 0) (k := queueRoom) (by decide) (show 0 + queueRoom ≤ S by omega)]
-    exact sep_assoc.mpr (sep_emp.mp (sep_comm hr))
+    exact sep_assoc' (sep_emp.mp (sep_comm hr))
   obtain ⟨v, m, r, hrun, -, hq, -⟩ :=
     FTotalTriple.run_init_stack σ [] (by simp [Mem.GlobalsFit]) (by simp) S hr ht
   obtain rfl := (sep_lift.mp hq).1

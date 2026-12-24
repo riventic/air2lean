@@ -114,6 +114,10 @@ calls with 20 to 30 facts.
   pointer order `ptrLe`/`ptrLt`, and the memory fact `MemFacts.regions_apart` (two separately
   owned regions lie at disjoint address ranges; `@[fsym_facts]`: `fsym` adds it for a pair of
   regions when it needs more facts, `MemFacts.pre` puts it in the context by hand).
+* `ZigLean/Sep/Mem/Items.lean`: the items of a region that a loop fills in any order, field by field
+  (a local `undefined` array): `HasItem T bs i` and `itemAt T bs i`, the load of an item that is
+  there and the store of one field (`regionLoadItemOf`, `regionStoreFieldOf`). The loop's invariant
+  speaks of `HasItem`/`itemAt` only; `free_room_region` (`Core/Room.lean`) frees the array.
 * `ZigLean/Sep/Fsym/Auto.lean`: the tactic.
 
 ### Range laws
