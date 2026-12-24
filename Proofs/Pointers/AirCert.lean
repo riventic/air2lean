@@ -11983,9 +11983,9 @@ theorem frame_swap : program.framed "pointers.swap" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
 
 theorem callee_0 : panicOf? "pointers.addDown" = none := rfl
-theorem bound_0 : threadFn? "pointers.addDown" .std = none := rfl
+theorem bound_0 : threadFn? "pointers.addDown" .std = none := (rfl)
 theorem callee_1 : panicOf? "pointers.addTo" = none := rfl
-theorem bound_1 : threadFn? "pointers.addTo" .std = none := rfl
+theorem bound_1 : threadFn? "pointers.addTo" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

@@ -4193,7 +4193,7 @@ theorem frame_sumDigits : program.framed "errors.sumDigits" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
 
 theorem callee_0 : panicOf? "errors.parseDigit" = none := rfl
-theorem bound_0 : threadFn? "errors.parseDigit" .std = none := rfl
+theorem bound_0 : threadFn? "errors.parseDigit" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

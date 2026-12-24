@@ -36750,7 +36750,7 @@ attribute [local air_sem] errorName
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).invalidEnumValue" = some .panic := rfl
 theorem callee_2 : panicOf? "slices.sumSlice" = none := rfl
-theorem bound_2 : threadFn? "slices.sumSlice" .std = none := rfl
+theorem bound_2 : threadFn? "slices.sumSlice" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

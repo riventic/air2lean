@@ -3868,7 +3868,7 @@ theorem frame_firstIndexPlusOne : program.framed "options.firstIndexPlusOne" = f
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
 
 theorem callee_0 : panicOf? "options.find" = none := rfl
-theorem bound_0 : threadFn? "options.find" .std = none := rfl
+theorem bound_0 : threadFn? "options.find" .std = none := (rfl)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).unwrapNull" = some .panic := rfl
 
 def typed_find (args : List Value) : Bool := argsOk air_find air_find.params.toList args
