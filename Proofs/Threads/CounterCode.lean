@@ -795,7 +795,7 @@ theorem load_n {G : ThreadId → Gh} {m m₁ : Mem} {u : ThreadId} {p : Ptr} {c 
   simp only [ctxPtr, Ptr.add, Option.some.injEq] at hb
   subst hb
   rw [Mem.readAt_of_ne (he.1.kind_ne hblk)]
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hctx, _⟩ := hi
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hctx, _⟩ := hi
   have hv := (hctx blk hblk (u - 1) hk4).2
   have ho' : o = 16 * (u - 1) + 8 := by rw [ho]; exact ctx_off (u - 1) 8
   subst ho'
@@ -815,7 +815,7 @@ theorem load_cnt {G : ThreadId → Gh} {m m₁ : Mem} {u : ThreadId} {p : Ptr} {
   simp only [ctxPtr, Ptr.add, Option.some.injEq] at hb
   subst hb
   rw [Mem.readAt_of_ne (he.1.kind_ne hblk)]
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hctx, _⟩ := hi
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hctx, _⟩ := hi
   have hv := (hctx blk hblk (u - 1) hk4).1
   have ho' : o = 16 * (u - 1) + 0 := by rw [ho]; simpa using ctx_off (u - 1) 0
   subst ho'
@@ -858,7 +858,7 @@ theorem load_n_noErr {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {p : Ptr} {c
     (hi : Inv n G m) (he : Ex G m) (hg : G u = .bump p c d) (hcur : m.current = u) (e : Error) :
     ((load (BitVec 32) 4 (p.add 8)).run m).run ≠ some (.error e) := by
   have hk4 := (inv_kid n hi hg).2.2.1
-  have hctx : CtxOk n m := by obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, h, _⟩ := hi; exact h
+  have hctx : CtxOk n m := by obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, h, _⟩ := hi; exact h
   exact ctx_load_noErr (v := n) (j := 8) n hi he hg hcur (by decide) (fun A k h => by omega)
     (fun blk hb => (hctx blk hb (u - 1) hk4).2) e
 
@@ -867,7 +867,7 @@ theorem load_cnt_noErr {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {p : Ptr} 
     {d : Bool} (hi : Inv n G m) (he : Ex G m) (hg : G u = .bump p c d) (hcur : m.current = u)
     (e : Error) : ((load Ptr 8 p).run m).run ≠ some (.error e) := by
   have hk4 := (inv_kid n hi hg).2.2.1
-  have hctx : CtxOk n m := by obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, h, _⟩ := hi; exact h
+  have hctx : CtxOk n m := by obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, h, _⟩ := hi; exact h
   have := ctx_load_noErr (v := counterPtr) (j := 0) (a := 8) n hi he hg hcur (by decide)
     (fun A k h => by omega) (fun blk hb => (hctx blk hb (u - 1) hk4).1) e
   simpa using this
@@ -1291,7 +1291,7 @@ theorem CounterCode.bump_body (p : Ptr) (u : ThreadId) (s : K.σb) (G : ThreadId
     rw [hcur, hg]; intro q h; injection h with _ _ h3; cases h3
   have hlt₀ : m.current < m.threads.size := by rw [hcur]; exact (inv_kid n hi hg).2.1
   have hcs₀ : m.clocks.size = m.threads.size := by
-    obtain ⟨_, _, _, _, h1, h2, _⟩ := hi; rw [h1, h2]
+    obtain ⟨_, _, _, _, _, h1, h2, _⟩ := hi; rw [h1, h2]
   refine WP.bind (WP.callMC_ptrProject (proj_ctx n hi he hg (k := 8) (by decide)) ?_)
   dsimp only
   refine WP.bind (WP.liftM (fun e h => (load_n_noErr n hi he hg hcur e h).elim)
@@ -1625,7 +1625,7 @@ theorem final_load {G : ThreadId → Gh} {m m' : Mem} {J : List Nat} {w c : Nat}
   obtain ⟨hb, hblk, -, -, hbs, -, ho⟩ := access_eq ha
   simp only [counterPtr, Option.some.injEq] at hb ho
   subst hb; subst ho
-  obtain ⟨_, _, hG0R, _, hszR, hcsR, _, _, _, _, _, _, _, hcntR, hfpR⟩ := hiR
+  obtain ⟨_, _, _, hG0R, _, hszR, hcsR, _, _, _, _, _, _, _, hcntR, hfpR⟩ := hiR
   rw [hG0] at hG0R; cases hG0R
   have hl' : ((locIdx 1 0 4).run (m.recordAt 1 0 4 .atomicRead)).run = some (.ok (li, m₁)) := hl
   obtain ⟨hcat, hth1, hcl1, hbl1, -, hcu1⟩ := cntAt_locIdx hcntR (by rw [hszR]; omega) hl'
@@ -1700,7 +1700,7 @@ theorem final_prep {G : ThreadId → Gh} {m m₁ : Mem} {J : List Nat} {w li : N
   obtain ⟨hb, hblk, -, -, hbs, -, ho⟩ := access_eq ha
   simp only [counterPtr, Option.some.injEq] at hb ho
   subst hb; subst ho
-  obtain ⟨_, _, hG0R, _, hszR, hcsR, _, _, _, _, _, _, _, hcntR, hfpR⟩ := hiR
+  obtain ⟨_, _, _, hG0R, _, hszR, hcsR, _, _, _, _, _, _, _, hcntR, hfpR⟩ := hiR
   rw [hG0] at hG0R; cases hG0R
   have hl' : ((locIdx 1 0 4).run (m.recordAt 1 0 4 .atomicRead)).run = some (.ok (li, m₁)) := hl
   obtain ⟨hcat, hth1, hcl1, -, -, hcu1⟩ := cntAt_locIdx hcntR (by rw [hszR]; omega) hl'
