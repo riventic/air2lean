@@ -93,7 +93,7 @@ theorem since_eq (a b : Nat) : time_Instant_since (inst a) (inst b) = Zig.Timer.
 theorem errno_zero {P : FAssn} :
     FTotalTriple P (StateT.lift (posix_errno__anon_c57b4435c781 0) : MemM os_linux_E__enum_1)
       (fun r => ⟪r = os_linux_E__enum_1.SUCCESS⟫ ⋆ P) :=
-  result_step (post := (· = _)) (fun _ => ⟨_, rfl, rfl⟩) trivial
+  Auto.result_step (post := (· = _)) (fun _ => ⟨_, rfl, rfl⟩) trivial
 
 theorem boot_clock : Os.Linux.clockOf os_linux_clockid_t.BOOTTIME.toBits = some .boot := by decide
 
@@ -219,7 +219,7 @@ theorem order_later {P : FAssn} {x y : Nat} (hx : x < timespecLimit) (hy : y < t
     FTotalTriple P (StateT.lift (time_Instant_order (inst x) (inst y)) : MemM math_Order)
       (fun o => ⟪o = math_Order.gt⟫ ⋆ P) := by
   obtain ⟨o, h, ho⟩ := order_gt hx hy
-  exact result_step (post := (· = _))
+  exact Auto.result_step (post := (· = _))
     (fun _ => ⟨o, h, eq_of_beq (ho.trans (decide_eq_true hxy))⟩) trivial
 
 /-- `Instant.order` on two readings, the first one not later, as a step. -/
@@ -228,7 +228,7 @@ theorem order_not_later {P : FAssn} {x y : Nat} (hx : x < timespecLimit) (hy : y
     FTotalTriple P (StateT.lift (time_Instant_order (inst x) (inst y)) : MemM math_Order)
       (fun o => ⟪o ≠ math_Order.gt⟫ ⋆ P) := by
   obtain ⟨o, h, ho⟩ := order_gt hx hy
-  exact result_step (post := (· ≠ _))
+  exact Auto.result_step (post := (· ≠ _))
     (fun _ => ⟨o, h, ne_of_beq_false (ho.trans (decide_eq_false (Nat.not_lt.mpr hxy)))⟩) trivial
 
 /-- `Instant.since` on two readings at most `2^64 - 10^9` nanoseconds apart, as a step. -/
@@ -236,7 +236,7 @@ theorem since_step {P : FAssn} {x y : Nat} (hyx : y ≤ x) (hx : x < timespecLim
     (hd : x - y ≤ 2 ^ 64 - 1000000000) :
     FTotalTriple P (StateT.lift (time_Instant_since (inst x) (inst y)) : MemM (BitVec 64))
       (fun r => ⟪r = BitVec.ofNat 64 (x - y)⟫ ⋆ P) :=
-  result_step (post := (· = _))
+  Auto.result_step (post := (· = _))
     (fun _ => ⟨_, by rw [since_eq, Zig.Timer.since_eq hyx hx hd], rfl⟩) trivial
 
 variable [Zig.Os.HasEnv] {n : Nat}
