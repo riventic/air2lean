@@ -1,6 +1,6 @@
 # Remaining acceptance — portable companion
 
-All <!-- register:total -->90<!-- /register:total --> IDs, order, classifications and remaining acceptance statements are retained. Counts are <!-- register:counts-plain -->73 complete, 10 partial, 2 open and 5 research<!-- /register:counts-plain -->. Merged bounded work does not automatically close broader acceptance. Published navigation: [roadmap](https://github.com/riventic/air2lean/blob/main/ROADMAP.md) and [this acceptance register](https://github.com/riventic/air2lean/blob/main/remaining-acceptance.md). These are the published navigation destinations. Evidence details remain in the separately reconciled handoff; this companion needs no temporary/private evidence paths.
+All <!-- register:total -->90<!-- /register:total --> IDs, order, classifications and remaining acceptance statements are retained. Counts are <!-- register:counts-plain -->74 complete, 9 partial, 2 open and 5 research<!-- /register:counts-plain -->. Merged bounded work does not automatically close broader acceptance. Published navigation: [roadmap](https://github.com/riventic/air2lean/blob/main/ROADMAP.md) and [this acceptance register](https://github.com/riventic/air2lean/blob/main/remaining-acceptance.md). These are the published navigation destinations. Evidence details remain in the separately reconciled handoff; this companion needs no temporary/private evidence paths.
 
 Use `python3 scripts/register.py remaining` to list incomplete requirements and
 `python3 scripts/register.py show P09` to read one section by ID.
@@ -311,11 +311,34 @@ Bounded progress ([PR126](https://github.com/riventic/air2lean/pull/126)): `Thre
 
 ## C08 — Futures and general async IO
 
-Classification: partial.
+Classification: complete.
 
 task states, await/cancel results, environment operations and ownership transfer. Qualify only the APIs selected for support. Acceptance: future completion, cancellation and error propagation have semantic rules and proof examples; group support is not reported as general async support.
 
-Bounded progress ([PR126](https://github.com/riventic/air2lean/pull/126)): `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` (0.17.1 and 0.16.0, with every proof and schedule check over both versions' translations) are a separate model (`ZigLean/Conc/Future.lean`, docs/futures.md): a task is a model thread that writes its result into a runtime record, await and cancel join and consume it, error unions propagate, cancel records a request observed at `Io.checkCancel`, a second await returns the stored result, an unconsumed or foreign-consumed future is `.illegal`, and the `fallible` policy covers the audited eager fallbacks; generated-code proofs for every oracle and fuel (`awaitValue_result`, `awaitError_result`, `cancelValue_result`, idempotence, kernel-checked illegal schedules); `Io.concurrent`, `Select`, `Batch`, Io operations, recancel and cancel protection are rejected with reasons, and group support is not reported as async support. [PR1144](https://github.com/riventic/air2lean/pull/1144) proves strict safety for `awaitValue`, `awaitError`, `cancelValue`, `awaitOwned` and `awaitPair` (two tasks joined oldest first) over all schedules and fuel with available spawn, excluding stack overflow. Remaining: a `Future.cancel` request reaches only `Io.checkCancel` (programs whose tasks reach another cancelation point are rejected), only the spawner may consume a future, and no I/O environment operations.
+Bounded progress ([PR126](https://github.com/riventic/air2lean/pull/126)): `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` (0.17.1 and 0.16.0, with every proof and schedule check over both versions' translations) are a separate model (`ZigLean/Conc/Future.lean`, docs/futures.md): a task is a model thread that writes its result into a runtime record, await and cancel join and consume it, error unions propagate, cancel records a request observed at `Io.checkCancel`, a second await returns the stored result, an unconsumed or foreign-consumed future is `.illegal`, and the `fallible` policy covers the audited eager fallbacks; generated-code proofs for every oracle and fuel (`awaitValue_result`, `awaitError_result`, `cancelValue_result`, idempotence, kernel-checked illegal schedules); `Io.concurrent`, `Select`, `Batch`, Io operations, recancel and cancel protection are rejected with reasons, and group support is not reported as async support. [PR1144](https://github.com/riventic/air2lean/pull/1144) proves strict safety for `awaitValue`, `awaitError`, `cancelValue`, `awaitOwned` and `awaitPair` (two tasks joined oldest first) over all schedules and fuel with available spawn, excluding stack overflow.
+
+Completed ([PR1377](https://github.com/riventic/air2lean/pull/1377), 2026-12-24), each criterion checked on its own:
+
+* *Task states and completion:* the task writes its result into its record and is then completed; the join returns it
+  (`ZigLean/Conc/FutureLemmas.lean`: `task_wp`, `await_wp`). Examples: `awaitValue_result`, `awaitPair_safe`.
+* *Cancellation:* `cancel_wp` and `wp_checkCancelC`. Example: `cancelValue_result` (the task's result or `error.Canceled`).
+* *Error propagation:* an `E!T` result reaches the awaiter unchanged. Examples: `awaitError_result`, and `awaitRead_result`
+  for an error that comes from the operating system.
+* *Ownership transfer:* the spawn hands the captured resources to the task and the join returns them. `awaitOwned_result`: the
+  caller reads the value that the task wrote. In `awaitRead` the buffer and the host move the same way.
+* *Environment operations:* `awaitRead_result`: for every host that meets ENV-01's `Contract`, every open handle, schedule and
+  fuel, what the parent gets is the host's answer to one read of one byte (the byte, end of stream, or the error), the host was
+  asked exactly once, every task is joined and every block is freed. `awaitRead_safe`: no error other than stack overflow.
+  `returns_answers` runs all five kinds of result in the kernel. The library rules cover `read`, `write` and `close` in any
+  thread, and the EXT-04 claim of any footprint parameter. The mutants `env-task-error-swallowed` and
+  `env-parent-ignores-count` are killed.
+* *Only the selected APIs, no group support reported as async:* docs/futures.md lists the four qualified APIs and the rejected
+  ones; `Pipeline.lean` checks the rejections. Groups are a separate row (C05).
+
+Scope: the qualified APIs rest on the model STD-09; their contract over a translated `Io` is the engine-ledger row
+`io-future-contract`. A `Future.cancel` request reaches only `Io.checkCancel`, only the spawner may consume a future, and
+`Io.concurrent`, `Select`, `Batch` and std's own Io operations are rejected, fail closed. The host is held by one task at a time
+(engine-ledger row `env-host-resource`); `readv` and `writev` have no footprint and stay rejected in concurrent programs.
 
 ## C09 — Pointer atomics and other atomic values
 
