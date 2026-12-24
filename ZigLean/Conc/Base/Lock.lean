@@ -322,6 +322,11 @@ theorem fork_threads {m m' : Mem} {t c : ThreadId} {gt : Bool}
   obtain ⟨rfl, rfl⟩ := hf
   exact ⟨rfl, rfl⟩
 
+theorem fork_current {m m' : Mem} {t c : ThreadId} {gt : Bool}
+    (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
+    m'.current = t := by
+  rw [Proto.forkWith_run] at hf; cases hf; rfl
+
 theorem fork_eq {m m' : Mem} {t c : ThreadId} {gt : Bool}
     (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
     c = m.threads.size ∧ m' = { m with

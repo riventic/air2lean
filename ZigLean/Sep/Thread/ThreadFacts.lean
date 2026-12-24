@@ -53,6 +53,20 @@ theorem allConsumed_join {m m' : Mem} {t u : ThreadId}
   · subst e; exact ⟨_, Array.getElem?_setIfInBounds_self_of_lt hi, rfl⟩
   · rw [Array.getElem?_setIfInBounds_ne (Ne.symm e)]; exact h i hi e
 
+/-- **The take of a group** at its await or cancel, by the thread that spawned its tasks `tids`. -/
+theorem groupTake_run {m : Mem} {g : Ptr} {tids : Array ThreadId}
+    (ht : (m.groups.filter (·.1 == g)).map (·.2) = tids)
+    (hs : ∀ u ∈ tids, ∃ r, m.threads[u]? = some r ∧ r.spawner = m.current) :
+    ((Thread.groupTake g).run m).run = some (.ok (tids,
+      { m with scOff := m.scOffIf true, groups := m.groups.filter (·.1 != g) })) := by
+  have h : tids.all (fun u => m.threads[u]?.any (·.spawner == m.current)) = true := by
+    refine Array.all_eq_true_iff_forall_mem.mpr fun u hu => ?_
+    obtain ⟨r, hr, e⟩ := hs u hu
+    simp [hr, e]
+  unfold Thread.groupTake
+  simp only [StateT.run_bind, StateT.run_get, pure_bind, ht, h, ↓reduceIte]
+  rfl
+
 /-- **A move of a program place that may be the join call of `u`**: the memory stays, and with it who
 waits for `u` (`w`), or the current thread consumes the handle (`Thread.claim`) and waits. An invariant
 that keeps `u`'s record as a function of the joiner's program place moves the place and the record in

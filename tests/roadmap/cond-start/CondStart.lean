@@ -40,6 +40,7 @@ def setup (first : Bool) : MemM Unit := do
   store 4 q (0 : BitVec 32)
   let p ← allocStack 40 8
   let h ← Thread.fork
+  Thread.claim h
   Thread.join h
   let sleeper := do
     let s ← Thread.fork

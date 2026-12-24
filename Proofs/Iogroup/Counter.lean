@@ -1096,29 +1096,31 @@ theorem joins_spec {σ : Type} {s : σ} {k : Nat} :
     simp only [StateT.run_pure, pure_bind]
     exact joins_spec n (i + 1) (by omega) hc' hi' h
 
-/-- After the asyncs the group records the `k` tasks. -/
+/-- After the asyncs the group records the `k` tasks, which `main` spawned. -/
 theorem groups_spawn3 {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat}
-    (hi : proto.inv (upd G 0 (gSpawn rM 3 k)) m) : m.groups = grp k := by
+    (hi : proto.inv (upd G 0 (gSpawn rM 3 k)) m) : m.groups = grp k ∧
+      ∀ u, 1 ≤ u → u ≤ k → ∃ r, m.threads[u]? = some r ∧ r.spawner = 0 := by
   obtain ⟨rX, -, hU⟩ := hi
-  obtain ⟨-, -, -, ⟨j, k', -, -, h0, -, hgr, -⟩ | ⟨i, k', w, -, -, h0, -⟩⟩ := hU.shape
-  · change (upd G 0 (gSpawn rM 3 k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0; exact hgr
+  obtain ⟨-, hrec, -, ⟨j, k', -, -, h0, hsz, hgr, -⟩ | ⟨i, k', w, -, -, h0, -⟩⟩ := hU.shape
+  · change (upd G 0 (gSpawn rM 3 k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0
+    refine ⟨hgr, fun u h1 h2 => ?_⟩
+    obtain ⟨_, _, hr, -⟩ := hrec u h1 (by rw [hsz]; unfold ThreadId at *; omega)
+    exact ⟨_, hr, rfl⟩
   · change (upd G 0 (gSpawn rM 3 k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0
 
 /-- `Group.await`'s take of the group's `k` tasks: 1 … k; the group is empty after it. -/
-theorem take_run {m : Mem} {k : Nat} (hk : k ≤ 3) (hg : m.groups = grp k) :
+theorem take_run {m : Mem} {k : Nat} (hk : k ≤ 3) (hg : m.groups = grp k)
+    (hs : ∀ u, 1 ≤ u → u ≤ k → ∃ r, m.threads[u]? = some r ∧ r.spawner = m.current) :
     ((Thread.groupTake gPtr).run m).run =
       some (.ok (⟨List.range' 1 k⟩, { m with scOff := m.scOffIf true, groups := #[] })) := by
-  unfold Thread.groupTake
-  simp only [StateT.run_bind, StateT.run_get, pure_bind, hg]
-  rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl
-  · rw [show (grp 0).filter (·.1 != gPtr) = #[] by decide +kernel,
-      show ((grp 0).filter (·.1 == gPtr)).map (·.2) = ⟨List.range' 1 0⟩ by decide +kernel]; rfl
-  · rw [show (grp 1).filter (·.1 != gPtr) = #[] by decide +kernel,
-      show ((grp 1).filter (·.1 == gPtr)).map (·.2) = ⟨List.range' 1 1⟩ by decide +kernel]; rfl
-  · rw [show (grp 2).filter (·.1 != gPtr) = #[] by decide +kernel,
-      show ((grp 2).filter (·.1 == gPtr)).map (·.2) = ⟨List.range' 1 2⟩ by decide +kernel]; rfl
-  · rw [show (grp 3).filter (·.1 != gPtr) = #[] by decide +kernel,
-      show ((grp 3).filter (·.1 == gPtr)).map (·.2) = ⟨List.range' 1 3⟩ by decide +kernel]; rfl
+  have h : ((grp k).filter (·.1 == gPtr)).map (·.2) = ⟨List.range' 1 k⟩ ∧
+      (grp k).filter (·.1 != gPtr) = #[] := by
+    rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl <;> decide +kernel
+  have hr := groupTake_run (m := m) (g := gPtr) (by rw [hg]; exact h.1) fun u hu => by
+    have hu : u ∈ List.range' 1 k := by simpa using hu
+    rw [List.mem_range'_1] at hu
+    exact hs u hu.1 (by unfold ThreadId at *; omega)
+  rwa [hg, h.2] at hr
 
 /-- After the `k` joins: `main` takes the counter back (`FLock.Inv.take`), which holds 3 (`k`
 tasks and `3 - k` of its own increments); every thread is joined, and the tasks' read shares of
@@ -1479,7 +1481,7 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
   simp only [StateT.run_bind]
   unfold groupAwaitC
   simp only [StateT.run_bind]
-  have hrun := take_run hk3 (groups_spawn3 hi₇)
+  have hrun := take_run hk3 (groups_spawn3 hi₇).1 (by rw [hc₇]; exact (groups_spawn3 hi₇).2)
   refine WP.bind (WP.bind (WP.callMC (fun e he => by rw [hrun] at he; cases he) fun tids m₈ hr => ?_))
   rw [hrun] at hr
   simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
@@ -1581,6 +1583,8 @@ theorem groupCounter_reclaim (env : Env) {σ : Placement} {fuel : Nat} {o : Nat 
     (fun _ _ _ _ _ hq => hq.2.1) rfl (main_spec σ io) h
   exact hq
 
-nonvacuity_witness take_run := ⟨{ groups := grp 3 }, 3, Nat.le_refl 3, rfl, trivial⟩
+nonvacuity_witness take_run := ⟨{ groups := grp 3, threads := Array.replicate 4 { spawner := 0 } }, 3,
+  Nat.le_refl 3, rfl, fun u _ h3 => ⟨{ spawner := 0 }, by
+    rw [Array.getElem?_replicate, if_pos (by unfold ThreadId at *; omega)], rfl⟩, trivial⟩
 
 end Iogroup.GroupCounter

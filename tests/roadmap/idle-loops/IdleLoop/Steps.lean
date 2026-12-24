@@ -129,7 +129,7 @@ theorem mstore (o : Nat → Nat) {f : Nat} {wp : WorkerAt} {s : Sched.State Tgt 
     exact ⟨by omega, rfl⟩
   | succ d =>
     right
-    obtain ⟨m', -, hi', htt⟩ := tt_store o f d
+    obtain ⟨m', hi', htt⟩ := tt_store o f d
       { s with step := s.step + 1, trace := s.trace.push s.ready.size } hi
     rw [htt]
     let S₂ := ((atT { s with step := s.step + 1, trace := s.trace.push s.ready.size } 0).choose o

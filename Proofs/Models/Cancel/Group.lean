@@ -504,12 +504,13 @@ theorem ownOf_main (m : Mem) (g : Gh) :
   · subst hu; simp [ownOf, joinedB, upd]
   · simp only [ownOf, upd, hu, ↓reduceIte, Gh.res]; split <;> rfl
 
-theorem groupTake_one {m : Mem} {g : Ptr} (hg : m.groups = #[(g, 1)]) :
+theorem groupTake_one {m : Mem} {g : Ptr} {r : ThreadRec} (hg : m.groups = #[(g, 1)])
+    (hr : m.threads[1]? = some r) (hs : r.spawner = m.current) :
     ((Thread.groupTake g).run m).run = some (.ok (#[1], { m with scOff := m.scOffIf true, groups := #[] })) := by
-  unfold Thread.groupTake
-  simp only [StateT.run_bind, StateT.run_get, pure_bind, hg]
-  simp [StateT.run, set, StateT.set, pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.run,
-    bind, ExceptT.bind, ExceptT.bindCont]
+  have h := groupTake_run (m := m) (g := g) (tids := #[1]) (by rw [hg]; simp) fun u hu => by
+    obtain rfl : u = 1 := by simpa using hu
+    exact ⟨r, hr, hs⟩
+  rwa [hg, show #[(g, (1 : ThreadId))].filter (·.1 != g) = #[] by simp] at h
 
 /-- The protocol's start before the spawn: `main` alone owns the two words (`rW`, which it gives
 to the task) and the group's stack block (`rG`, which it keeps). -/
@@ -632,13 +633,13 @@ theorem inv_keep' {G : ThreadId → Gh} {m m' : Mem} (hi : proto.inv G m)
 /-- `Group.cancel`'s take of the group's tasks at `main`'s spin hint: the one task, thread 1. -/
 theorem wp_take {G : ThreadId → Gh} {m : Mem} {n : Nat} {rG : Res} {W : Words} {g : Ptr}
     {Q : Array ThreadId → (ThreadId → Gh) → Mem → Nat → Prop}
-    (hi : proto.inv G m) (hg : G 0 = .main .hint rG W g)
+    (hi : proto.inv G m) (hg : G 0 = .main .hint rG W g) (hc : m.current = 0)
     (h : Q #[1] G { m with scOff := m.scOffIf true, groups := #[] } n) :
     proto.WP 0 (ConcM.liftMem (Thread.groupTake g)) Q G m n := by
   have hi : Inv G m := hi
   obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
   rw [hg] at h0; cases h0
-  exact WP.liftMem_pure (groupTake_one hsh.2.2.1) rfl h
+  exact WP.liftMem_pure (groupTake_one hsh.2.2.1 hsh.2.1 hc.symm) rfl h
 
 /-- `Group.cancel`'s take and request: `main` goes to its join with the same part. -/
 theorem inv_cancel {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g : Ptr}

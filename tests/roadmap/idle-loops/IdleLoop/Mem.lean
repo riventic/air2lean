@@ -38,8 +38,10 @@ def GBlk (m : Mem) (b : Nat) : Prop :=
   ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧ blk.bytes.size = 4 ∧ blk.kind = .global ∧
     blk.addr % 4 = 0
 
-/-- `main` and the worker, which `main` has not joined yet. -/
-def thr0 : Array ThreadRec := #[{ spawner := 0, joined := true }, { spawner := 0, joined := false }]
+/-- `main` and the worker; after the store `main` is in its join, which consumed the worker's handle. -/
+def thr0 (stored : Bool) : Array ThreadRec :=
+  #[{ spawner := 0, joined := true },
+    { spawner := 0, joined := false, joiner := if stored then some 0 else none }]
 
 /-- `flag`'s atomic location: the first message (0); after the store also `main`'s message (1),
 whose release clock is above every write to `data`. -/
@@ -59,9 +61,9 @@ def FpOk (stored : Bool) (e : FootprintEntry) : Prop :=
   (e.block = 0 ∧ e.kind = .read ∧ e.tid = 1 ∧ stored = true) ∨
   (e.block = 1 ∧ e.kind.isAtomic = true)
 
-/-- The memory between two turns (module doc). -/
-structure Inv (stored : Bool) (m : Mem) : Prop where
-  thr : m.threads = thr0
+/-- The memory between two turns (module doc), with the thread table `T`. -/
+structure InvT (T : Array ThreadRec) (stored : Bool) (m : Mem) : Prop where
+  thr : m.threads = T
   csize : m.clocks.size = 2
   b0 : GBlk m 0
   b1 : GBlk m 1
@@ -69,6 +71,21 @@ structure Inv (stored : Bool) (m : Mem) : Prop where
   flag : FlagOk stored m
   fp : ∀ e ∈ m.footprint, FpOk stored e
   own : ∀ e ∈ m.footprint, e.tid < 2 ∧ VClock.le e.clock (m.clocks[e.tid]!) = true
+
+/-- The memory between two turns (module doc). -/
+abbrev Inv (stored : Bool) (m : Mem) : Prop := InvT (thr0 stored) stored m
+
+/-- `main`'s join call after its store. -/
+theorem InvT.claim {m : Mem} (hi : InvT (thr0 false) true m) (hc : m.current = 0) :
+    Inv true (m.claimed 1 { spawner := 0, joined := false }) where
+  thr := by show m.threads.set! 1 _ = _; rw [hi.thr, hc]; rfl
+  csize := hi.csize
+  b0 := hi.b0
+  b1 := hi.b1
+  data := hi.data
+  flag := hi.flag
+  fp := hi.fp
+  own := hi.own
 
 /-! ## Blocks -/
 
@@ -107,7 +124,7 @@ theorem accW_g {m : Mem} {b : Nat} (h : GBlk m b) {len : Nat} (hl : len ≤ 4) :
 
 /-! ## Frames -/
 
-theorem Inv.grow {s : Bool} {m m' : Mem} (hi : Inv s m) (hg : Grows m m') : Inv s m' where
+theorem InvT.grow {T : Array ThreadRec} {s : Bool} {m m' : Mem} (hi : InvT T s m) (hg : Grows m m') : InvT T s m' where
   thr := by rw [hg.threads]; exact hi.thr
   csize := by rw [hg.csize]; exact hi.csize
   b0 := hi.b0.congr hg.blocks
@@ -124,20 +141,20 @@ theorem Inv.grow {s : Bool} {m m' : Mem} (hi : Inv s m) (hg : Grows m m') : Inv 
     obtain ⟨h1, h2⟩ := hi.own e he
     exact ⟨h1, VClock.le_trans h2 (hg.cle _)⟩
 
-theorem Inv.cur {s : Bool} {m : Mem} (hi : Inv s m) (t : ThreadId) : Inv s { m with current := t } :=
+theorem InvT.cur {T : Array ThreadRec} {s : Bool} {m : Mem} (hi : InvT T s m) (t : ThreadId) : InvT T s { m with current := t } :=
   hi.grow (grows_current m t)
 
 /-- A step tick (`Zig.tick`) moves only the memory's step count. -/
-theorem Inv.ticked {s : Bool} {m : Mem} (hi : Inv s m) : Inv s { m with ticks := m.ticks + 1 } :=
+theorem InvT.ticked {T : Array ThreadRec} {s : Bool} {m : Mem} (hi : InvT T s m) : InvT T s { m with ticks := m.ticks + 1 } :=
   hi.grow ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => VClock.le_refl _⟩
 
 /-- A race-free access by the current thread, which is not a write of `data`. -/
-theorem Inv.record {s : Bool} {m : Mem} {b o len : Nat} {k : AccessKind} (hi : Inv s m)
+theorem InvT.record {T : Array ThreadRec} {s : Bool} {m : Mem} {b o len : Nat} {k : AccessKind} (hi : InvT T s m)
     (ht : m.current < 2) (hnw : ¬ (b = 0 ∧ k = .write))
     (hf : FpOk s
       { tid := m.current, clock := VClock.bump (m.clocks[m.current]!) m.current, block := b,
         off := o, len := len, kind := k : FootprintEntry }) :
-    Inv s (m.recordAt b o len k) := by
+    InvT T s (m.recordAt b o len k) := by
   have hcs : m.current < m.clocks.size := by rw [hi.csize]; exact ht
   let m₁ : Mem := { m with clocks := m.clocks.set! m.current (VClock.bump (m.clocks[m.current]!) m.current) }
   have hg : Grows m m₁ := by
@@ -222,8 +239,8 @@ theorem flag_locIdx_noErr {s : Bool} {m : Mem} (hf : FlagOk s m) (e : Error) :
     · rw [ha] at hl; simp at hl
     · rw [ha] at hn; simp [hlb, hlo] at hn
 
-theorem Inv.setLoc {s : Bool} {m : Mem} {l : ALoc} (hi : Inv s m) (hl : FlagLoc s m l) (k : Nat) :
-    Inv s { m with atomics := #[l], nextMsg := k } :=
+theorem InvT.setLoc {T : Array ThreadRec} {s : Bool} {m : Mem} {l : ALoc} (hi : InvT T s m) (hl : FlagLoc s m l) (k : Nat) :
+    InvT T s { m with atomics := #[l], nextMsg := k } :=
   { hi with flag := .inr ⟨l, rfl, hl⟩ }
 
 theorem FlagLoc.pos {s : Bool} {m : Mem} {l : ALoc} (h : FlagLoc s m l) : 0 < l.msgs.size := by
@@ -341,17 +358,17 @@ theorem load_noErr {s : Bool} {m : Mem} {c : Nat} (hi : Inv s m) (ht : m.current
 /-! ## `main`'s release store of 1 -/
 
 /-- The invariant depends only on the threads, clocks, blocks, atomic locations and footprint. -/
-theorem Inv.congr {s : Bool} {m m' : Mem} (hi : Inv s m) (ht : m'.threads = m.threads)
+theorem InvT.congr {T : Array ThreadRec} {s : Bool} {m m' : Mem} (hi : InvT T s m) (ht : m'.threads = m.threads)
     (hc : m'.clocks = m.clocks) (hb : m'.blocks = m.blocks) (ha : m'.atomics = m.atomics)
-    (hf : m'.footprint = m.footprint) (hw : m'.waiters = m.waiters) : Inv s m' :=
+    (hf : m'.footprint = m.footprint) (hw : m'.waiters = m.waiters) : InvT T s m' :=
   hi.grow ⟨ht, hb, ha, hf, hw, by rw [hc], fun _ => by rw [hc]; exact VClock.le_refl _⟩
 
 /-- `main`'s message (1) after the first one: the store has happened. -/
-theorem Inv.pushFlag {M : Mem} {l : ALoc} {m0 msg : Msg} {blk : Block}
-    (hi : Inv false M) (ha : M.atomics = #[l]) (hms : l.msgs = #[m0])
+theorem InvT.pushFlag {T : Array ThreadRec} {M : Mem} {l : ALoc} {m0 msg : Msg} {blk : Block}
+    (hi : InvT T false M) (ha : M.atomics = #[l]) (hms : l.msgs = #[m0])
     (hb : M.blocks[1]? = some blk) (hbs : msg.bytes.size = 4) (hv : Val msg 1)
     (hrel : DataLe M msg.relClock) (k : Nat) :
-    Inv true
+    InvT T true
       { M.write 1 blk 0 msg.bytes with
         atomics := #[{ l with msgs := #[m0, msg] }], nextMsg := k } := by
   obtain ⟨l', ha', hlb, hlo, hll, -, h1⟩ : ∃ l', M.atomics = #[l'] ∧ FlagLoc false M l' := by
@@ -399,7 +416,7 @@ theorem Inv.pushFlag {M : Mem} {l : ALoc} {m0 msg : Msg} {blk : Block}
 `main`'s write of `data`. -/
 theorem step_store {m m' : Mem} {c : Nat} (hi : Inv false m) (hc : m.current = 0)
     (h : ((atomicStoreAt c .release 4 fPtr (1 : BitVec 32)).run m).run = some (.ok ((), m'))) :
-    m'.current = 0 ∧ m'.threads = m.threads ∧ Inv true m' := by
+    m'.current = 0 ∧ m'.threads = m.threads ∧ InvT (thr0 false) true m' := by
   obtain ⟨b, blk, o, li, m₁, slot, hacc, -, hl, hs, rfl⟩ := atomicStoreAt_ok h
   obtain ⟨blk₁, hb₁, -, hacc₁⟩ := accW_g hi.b1 (len := intSize 32) (by decide)
   rw [show fPtr = ⟨some 1, 0⟩ from rfl, hacc₁] at hacc

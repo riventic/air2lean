@@ -156,7 +156,7 @@ private def childReadFree (joined sentinel destroy : Bool) : MemM (Bool × Acces
   modify fun m => { m with current := child }
   let _ ← load (BitVec 8) 1 (if sentinel then p.add 1 else p)
   modify fun m => { m with current := 0 }
-  if joined then Thread.join child
+  if joined then do Thread.claim child; Thread.join child
   if destroy then Allocator.destroy {} 1 p
   else if sentinel then Allocator.freeSentinel {} 1 ⟨p, 1⟩
   else Allocator.free {} 1 ⟨p, 1⟩

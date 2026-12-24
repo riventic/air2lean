@@ -20,12 +20,13 @@ private theorem start_owned (σ : Placement) :
   refine ⟨rnil, ?_⟩
   simpa only [SpawnFailure.mem0, Mem.ofGlobals, List.foldl_nil] using FOwned.start0_plain σ
 
-/-- Native fork and join endpoints that inhabit the refusal contract's premises.
+/-- Native fork, join call and join endpoints that inhabit the refusal contract's premises.
 The fork hands the complete plain resource to its child, leaving the parent rnil. -/
 private theorem fork_join_inputs (σ : Placement) :
-    ∃ (own : ThreadId → Res) (rO : Res) (m m' : Mem) (first : ThreadId),
+    ∃ (own : ThreadId → Res) (rO : Res) (m₀ m m' : Mem) (first : ThreadId),
       (Thread.fork.run { SpawnFailure.mem0 σ with current := 0 }).run =
-        some (.ok (first, m)) ∧
+        some (.ok (first, m₀)) ∧
+      ((Thread.claim first).run { m₀ with current := 0 }).run = some (.ok ((), m)) ∧
       FOwned own rO m ∧ 0 < m.threads.size ∧ first ≠ 0 ∧
       ((Thread.join first).run { m with current := 0 }).run = some (.ok ((), m')) ∧
       own 0 = rnil ∧ own first = plainOwn 0 := by
@@ -56,12 +57,19 @@ private theorem fork_join_inputs (σ : Placement) :
       some ({ spawner := 0, joined := false, gated := false } : ThreadRec) := by
     rw [hthreads, hfirst]
     simp
-  obtain ⟨m', hj⟩ := Proto.join_run (m := { m with current := 0 }) hr rfl rfl (.inl rfl)
+  have hr0 : ({ m with current := 0 } : Mem).threads[first]? = _ := hr
+  have hc := Proto.claim_run hr0 (handleOpen_own hr0 rfl rfl) hne
+  have h0 : m.threads[0]? = some { spawner := 0, joined := true } := by
+    rw [hthreads]; simp [SpawnFailure.mem0, Mem.ofGlobals]
+  obtain ⟨m', hj⟩ := Proto.join_run (tid := first)
+    (m := ({ m with current := 0 } : Mem).claimed first { spawner := 0, joined := false })
+    (joinValid_main ((claimed_ne (Ne.symm hne)).trans h0) rfl (claimed_rec hr0))
   have hparent : own 0 = rnil := by
     simp [own, upd, Ne.symm hne]
   have hchild : own first = plainOwn 0 := by
     simp [own, upd]
-  exact ⟨own, rO, m, m', first, hf, ho, ht, hne, hj, hparent, hchild⟩
+  exact ⟨own, rO, m, _, m', first, hf, hc, (ho.current 0).setThread _ _, by rwa [claimed_size], hne,
+    hj, hparent, hchild⟩
 
 /- The computed telescope of failedSpawnOwnership is, in order:
    own, rO, m, P, G, t, depth, ho, True.
@@ -84,7 +92,7 @@ nonvacuity_witness _root_.failedSpawnOwnership := by
    at an actual fork endpoint rather than a separately constructed memory; the parent's part
    is empty, so the join gathers no read share (hg). -/
 nonvacuity_witness _root_.refusedSecondThenJoin := by
-  obtain ⟨own, rO, m, m', first, -, ho, ht, hne, hj, hparent, -⟩ := fork_join_inputs .fresh
+  obtain ⟨own, rO, _, m, m', first, -, -, ho, ht, hne, hj, hparent, -⟩ := fork_join_inputs .fresh
   exact ⟨own, rO, m, m', 0, first, 1, 0, by decide, ho, ht, hne, hj,
     fun l => .inl (by rw [hparent]; exact (Res.excl_eq_erase).2 l), trivial⟩
 
@@ -102,9 +110,10 @@ theorem failed_ownership_from_start (P : Proto _root_.Target Unit) (G : ThreadId
 and a real fork. The whole child resource returns, including its non-unit plain ghost.
 This is resource inhabitability evidence, not a scheduler liveness claim. -/
 theorem refusal_join_plain_inhabited :
-    ∃ (own : ThreadId → Res) (rO : Res) (m m' : Mem) (first : ThreadId),
+    ∃ (own : ThreadId → Res) (rO : Res) (m₀ m m' : Mem) (first : ThreadId),
       (Thread.fork.run { SpawnFailure.mem0 .fresh with current := 0 }).run =
-        some (.ok (first, m)) ∧
+        some (.ok (first, m₀)) ∧
+      ((Thread.claim first).run { m₀ with current := 0 }).run = some (.ok ((), m)) ∧
       ((spawnOutcomeC 1 _root_.Target.worker : CM _root_.Target Unit _).run () 0
           { m with current := 0 } =
         CoN.leaf (some (.ok ((.error (spawnErrorAt (1 - 1)), ()),
@@ -113,7 +122,7 @@ theorem refusal_join_plain_inhabited :
       (upd (upd own 0 (rsum (own 0) (own first))) first rnil 0) = plainOwn 0 ∧
       plain (upd (upd own 0 (rsum (own 0) (own first))) first rnil 0) ∧
       (upd (upd own 0 (rsum (own 0) (own first))) first rnil 0).gh ≠ Ghost.unit := by
-  obtain ⟨own, rO, m, m', first, hf, ho, ht, hne, hj, hparent, hchild⟩ :=
+  obtain ⟨own, rO, m₀, m, m', first, hf, hc, ho, ht, hne, hj, hparent, hchild⟩ :=
     fork_join_inputs .fresh
   let returned : ThreadId → Res := upd (upd own 0 (rsum (own 0) (own first))) first rnil
   have hreturned : returned 0 = plainOwn 0 := by
@@ -130,7 +139,7 @@ theorem refusal_join_plain_inhabited :
   have hresult := _root_.refusedSecondThenJoin (own := own) (rO := rO) (m := m) (m' := m')
     (t := 0) (first := first) (c := 1) (depth := 0) (by decide) ho ht hne hj
     fun l => .inl (by rw [hparent]; exact (Res.excl_eq_erase).2 l)
-  exact ⟨own, rO, m, m', first, hf, hresult, hreturned, hplain, hnonunit⟩
+  exact ⟨own, rO, m₀, m, m', first, hf, hc, hresult, hreturned, hplain, hnonunit⟩
 
 end SpawnFailure.RuntimeNonvacuity
 

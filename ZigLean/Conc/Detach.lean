@@ -199,6 +199,30 @@ theorem claim_unordered {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
     simp [Thread.handleOpen, hr, hb, hc, hs']
   exact ⟨claim_illegal ho, detach_illegal ho⟩
 
+/-- **Only the spawner of all its tasks awaits or cancels a group** (`Thread.groupTake`): with one task
+that another thread spawned the take is `.illegal`. -/
+theorem groupTake_foreign {g : Ptr} {u : ThreadId} {rec : ThreadRec} (hg : (g, u) ∈ m.groups)
+    (hr : m.threads[u]? = some rec) (hs : rec.spawner ≠ m.current) :
+    ((Thread.groupTake g).run m).run = some (.error .illegal) := by
+  have h : ((m.groups.filter (·.1 == g)).map (·.2)).all
+      (fun u => m.threads[u]?.any (·.spawner == m.current)) = false := by
+    refine Bool.eq_false_iff.mpr fun ha => hs ?_
+    have := Array.all_eq_true_iff_forall_mem.mp ha u
+      (Array.mem_map.mpr ⟨(g, u), Array.mem_filter.mpr ⟨hg, by simp⟩, rfl⟩)
+    simpa [hr] using this
+  unfold Thread.groupTake
+  simp only [StateT.run_bind, StateT.run_get, pure_bind, h]
+  rfl
+
+/-- So no thread awaits or cancels a group whose tasks two threads spawned. -/
+theorem groupTake_mixed {g : Ptr} {u v : ThreadId} {r₁ r₂ : ThreadRec} (hu : (g, u) ∈ m.groups)
+    (hv : (g, v) ∈ m.groups) (hr₁ : m.threads[u]? = some r₁) (hr₂ : m.threads[v]? = some r₂)
+    (hs : r₁.spawner ≠ r₂.spawner) (t : ThreadId) :
+    ((Thread.groupTake g).run { m with current := t }).run = some (.error .illegal) := by
+  by_cases h : r₁.spawner = t
+  · exact groupTake_foreign hv hr₂ fun e => hs (h.trans e.symm)
+  · exact groupTake_foreign hu hr₁ h
+
 /-- **A captured handle**: a clock below the parent's is below the new thread's, so a handle whose
 spawn the parent happens after is one whose spawn the child happens after. -/
 theorem fork_covers {gt : Bool} {c : ThreadId} {b : VClock} (hcs : m.clocks.size = m.threads.size)

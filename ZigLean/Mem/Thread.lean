@@ -851,11 +851,20 @@ def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := modify fun m =>
   { m with scOff := m.scOffIf true, groups := m.groups.push (g, tid) }
 
 /-- `Io.Group`: the tasks of the group at `g`, in the order of their spawn; they leave the group,
-which releases its deferred tasks (`forkGated`, `Mem.isGated`): they can start now. -/
+which releases its deferred tasks (`forkGated`, `Mem.isGated`): they can start now.
+
+Only the thread that spawned every task of the group may await or cancel it; else `.illegal` (THR-04,
+conservative). Std documents both calls as not threadsafe: any thread may be the awaiter, one at a
+time (`assert(!pre_await_status.have_awaiter)`, `Io/Threaded.zig`). The model would miss a second
+one: the first takes the list at once, so the second finds no task and returns while the first still
+waits. With this rule the second thread's await is `.illegal` in the schedules where it comes
+first. -/
 def groupTake (g : Ptr) : MemM (Array ThreadId) := do
   let m ← get
+  let tids := (m.groups.filter (·.1 == g)).map (·.2)
+  unless tids.all (fun u => m.threads[u]?.any (·.spawner == m.current)) do throw .illegal
   set { m with scOff := m.scOffIf true, groups := m.groups.filter (·.1 != g) }
-  pure ((m.groups.filter (·.1 == g)).map (·.2))
+  pure tids
 
 /-! ## Cancelation (`Io.Group.cancel`, 0.16.0; `docs/std-models.md` §Cancelation)
 

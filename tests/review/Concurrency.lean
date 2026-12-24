@@ -215,7 +215,7 @@ private def freeTests : IO Unit := do
       modify fun m => { m with current := child }
       let _ ← load (BitVec 32) 4 p
       modify fun m => { m with current := 0 }
-      if joinFirst then Thread.join child
+      if joinFirst then do Thread.claim child; Thread.join child
       free p
     ((prog.run {}).run).map fun r => r.map (·.1)
   check "frame end races with an unordered read" (run false) (some (.error .illegal))
