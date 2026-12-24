@@ -320,6 +320,11 @@ libc, the linker decides for `f32` and `f64`:
 The rows with libc were measured on Debug builds, the only LLVM builds that premise MTH-08 admits. An optimized
 aarch64-macos build links libSystem's `sinf` and `exp2f` at 0.16.0 and 0.17.1 too (`nm -m`), and `@sin` next
 to `@cos` can call a third routine ([research/F02.md](research/F02.md#more-than-two-implementations)).
+Its `@log` on `f64` is libSystem's `log` in all four versions (`nm -m`: `_log` from libSystem). The model
+claims no routine: the key of `Float.libm` separates the profiles. The differential test does need
+results, and it takes them from the version's compiler_rt on every host. At 0.14.1 compiler_rt's `log` is wrong on a subnormal
+`f64` (`log(0x1p-1074)` is `0xc0875427f6acad6f`, exact `0xc0874385446d71c3`), so the `floatops` run of
+0.14.1 on macOS has four mismatches (inputs 6903, 6905, 6989 and 6991 of `op64`), and none on x86_64-linux.
 
 `tests/roadmap/libm-contract/native.json` records it: a program that runs compiler_rt's routines
 gives bit for bit the results of the program without libc. An object file or library that another
