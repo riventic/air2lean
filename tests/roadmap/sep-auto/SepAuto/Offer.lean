@@ -41,7 +41,7 @@ theorem other_object_rejected (Own : FAssn) (Open : Nat → FileLog → FAssn) (
         (fun _ => R ⋆ P 3 l))
     (h : FTotalTriple (Own ⋆ Open 4 l) c (fun _ => Own ⋆ Open 4 l)) :
     FTotalTriple (Own ⋆ Open 4 l) c (fun _ => Own ⋆ Open 4 l) := by
-  fail_if_success fsym [hc]
+  fail_if_success (fsym [hc]; done)
   exact h
 
 /-- Not where no lemma proves the relation: one byte accepted changes the log. -/
@@ -52,7 +52,7 @@ theorem unproved_relation_rejected (Own : FAssn) (Open : Nat → FileLog → FAs
         (fun _ => R ⋆ P 3 l))
     (h : FTotalTriple (Own ⋆ Open 3 l) c (fun _ => Own ⋆ Open 3 l)) :
     FTotalTriple (Own ⋆ Open 3 l) c (fun _ => Own ⋆ Open 3 l) := by
-  fail_if_success fsym [hc]
+  fail_if_success (fsym [hc]; done)
   exact h
 
 end SepAuto.Offer
