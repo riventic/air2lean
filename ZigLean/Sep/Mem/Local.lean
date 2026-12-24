@@ -10,7 +10,7 @@ back. The `@[fsym]` rules here are the stores and loads at the start of such a b
 `storeBytesBlock` (raw bytes, `storeUndef`), `storeBlock`, `loadBlock`, `loadBlock_stored` (a
 load of what a store wrote) and `loadBlock_u8` (the first item of a `u8` buffer), `storeBlock` and
 `loadBlock` for a value of a type without a law (`Enc.ReadsBack`: `storeBlock_readsBack`,
-`loadBlock_readsBack`), and at byte `k` of its bytes `storeBytesAt` and `loadBytesAt` (a field).
+`Enc.ReadsBack.decode_written`), and at byte `k` of its bytes `storeBytesAt` and `loadBytesAt` (a field).
 They are the
 native byte rules of `Mem/Ops` (`storeBytes_bytesAt`, `load_bytesAt`, no legacy lifting) at
 byte 0, with the extent framed.
@@ -34,6 +34,15 @@ dictionary that names errors reads back only the errors of its set (`Mem/ReadsBa
 structure Enc.ReadsBack {α : Type} (enc : α → Array Byte) (d : Enc α) (v : α) : Prop where
   size_encode : (enc v).size = d.size
   decode_encode : d.decode (enc v) = pure v
+
+/-- The first bytes of a block over which `enc v` was written decode to `v` (`loadBlock`'s premise;
+`fsym` applies it at this shape). -/
+theorem Enc.ReadsBack.decode_written {α : Type} {enc : α → Array Byte} {d : Enc α} {v : α}
+    {bs : Array Byte} (h : Enc.ReadsBack enc d v) (hk : d.size ≤ bs.size) :
+    d.decode ((writeBytes bs 0 (enc v)).extract 0 d.size) = pure v := by
+  have e := extract_writeBytes bs 0 (enc v) (by rw [h.size_encode]; omega)
+  rw [h.size_encode, Nat.zero_add] at e
+  rw [e]; exact h.decode_encode
 
 section Block
 
@@ -73,24 +82,6 @@ the bytes become the value's, followed by the rest. -/
   have t := (FTotalTriple.store_bytesAt (q := p) (k := 0) (bs := bs) (A := A) (S := S) (K := K)
     w hn (by omega) (by simpa using ha) hK).frame (R := bext b S K)
   simpa only [Int.natCast_zero, Ptr.add_zero] using t
-
-/-- **A load, with the dictionary of `T`, of the value that another dictionary stored** at the start
-of a block's bytes (`storeBlock`): it reads that value (`Enc.ReadsBack`). Declared before
-`loadBlock`, so tried after it. -/
-@[fsym] theorem FTotalTriple.loadBlock_readsBack {enc : T → Array Byte} {w : T}
-    (_hpb : p.block = some b) (hn : 0 < Enc.size T) (hk : Enc.size T ≤ bs.size)
-    (ha : (A + p.off.toNat) % al = 0) (h : Enc.ReadsBack enc (inferInstanceAs (Enc T)) w) :
-    FTotalTriple (up (bytesAt p A S K (writeBytes bs 0 (enc w))) ⋆ bext b S K) (Zig.load T al p)
-      (fun x => ⟪x = w⟫ ⋆ (up (bytesAt p A S K (writeBytes bs 0 (enc w))) ⋆ bext b S K)) := by
-  have hw : (enc w).size = Enc.size T := h.size_encode
-  have hx := extract_writeBytes bs 0 (enc w) (by omega)
-  rw [hw, Nat.zero_add] at hx
-  have t := (FTotalTriple.load_bytesAt (q := p) (k := 0) (bs := writeBytes bs 0 (enc w)) (A := A)
-    (S := S) (K := K) (al := al) (v := w) hn
-    (by rw [writeBytes_size _ _ _ (by omega)]; omega) (by simpa using ha)
-    (by rw [Nat.zero_add, hx]; exact h.decode_encode)).frame (R := bext b S K)
-  simp only [Int.natCast_zero, Ptr.add_zero] at t
-  exact t.post fun _ _ h => sep_assoc h
 
 /-- **A load at the start of a block's bytes** held with the block's extent, whose first bytes
 decode to `v`. -/

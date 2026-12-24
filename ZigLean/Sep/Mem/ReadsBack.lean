@@ -29,7 +29,7 @@ at the union's arm.
   `Mem/Try.lean` do): the payload is decoded from the whole optional's bytes.
 
 The steps are a store into a stack block and the load from it (`storeBlock_readsBack`,
-`loadBlock_readsBack`, `Mem/Local.lean`), the block's bytes as a typed cell, at which the typed rules
+`Enc.ReadsBack.decode_written`, `Mem/Local.lean`), the block's bytes as a typed cell, at which the typed rules
 apply (`pts_fold_readsBack`, `Mem/Struct.lean`), and a store into a typed cell or a field of one
 (`store_readsBack`, `encField_store_readsBack`). The `@[fsym_arith]` lemmas give the size of what
 these dictionaries write, for any value: the extent of the store.
@@ -124,7 +124,7 @@ instance {α : Type} {e : Enc α} : Enc.StoresErrorUnion (Enc.errorUnionWith e) 
   rw [← errorUnionWithW_sixteen]; infer_instance
 
 instance {α : Type} [e : Enc α] :
-    Enc.StoresErrorUnion (inferInstanceAs (Enc (Except ErrName α))) 16 e (fun _ => true) :=
+    Enc.StoresErrorUnion (instEncExceptErrName (α := α)) 16 e (fun _ => true) :=
   inferInstanceAs (Enc.StoresErrorUnion (Enc.errorUnionWith e) 16 e (fun _ => true))
 
 instance {α : Type} {d : ErrorDomain} {e : Enc α} :

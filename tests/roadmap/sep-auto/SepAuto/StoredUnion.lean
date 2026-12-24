@@ -64,10 +64,19 @@ theorem through_spec (p : Ptr) (b : BlockId) (hb : p.block = some b) (A : Nat) (
 /-! ## A tagged union payload, as generated -/
 
 inductive Tag where | none | count | code
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq, Inhabited, Repr
 
 def Tag.toBits : Tag → BitVec 2
   | .none => 0 | .count => 1 | .code => 2
+
+def Tag.tags : TagTree Tag := .node (.node .nil 0 .none .nil) 1 .count (.node .nil 2 .code .nil)
+
+def Tag.ofInt? (v : Int) : Option Tag := TagTree.find? Tag.tags v
+
+instance : Packed Tag 2 where
+  toBits := Tag.toBits
+  ofBits b := (Tag.ofInt? (Zig.val false b)).getD default
+  valid b := (Tag.ofInt? (Zig.val false b)).isSome
 
 instance : Enc Tag where
   size := 1
@@ -75,8 +84,9 @@ instance : Enc Tag where
   encode v := (intEncExt .little false 2).encode v.toBits
   decode bs := do
     let b : BitVec 2 ← (intEncExt .little false 2).decode bs
-    if b = 0 then pure .none else if b = 1 then pure .count else if b = 2 then pure .code
-    else throw .illegal
+    match Tag.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
 
 /-- `union(enum) { none, count: E!u64, code: u32 }`. -/
 inductive Res where
@@ -146,20 +156,24 @@ theorem void_arm (p : Ptr) (b : BlockId) (hb : p.block = some b) (A : Nat) (h0 :
 /-! ## Other shapes: error codes of another width, `anyerror`, an optional -/
 
 /-- Every width of the error code (`--error-limit`), and a payload that is an error union itself. -/
-theorem readsBack_width (bits : Nat) (hs : 0 < errCodeSize bits) (v : BitVec 64) :
-    Enc.ReadsBack (Enc.errorUnionWithW bits (inferInstance : Enc (BitVec 64))).encode
-      (errorUnionEncW bits outer (inferInstance : Enc (BitVec 64))) (.ok v) := by
+theorem readsBack_width (bits : Nat) (hb : ValidErrBits bits) (v : BitVec 64) :
+    FTotalTriple emp (pure () : MemM Unit) fun _ =>
+      ⟪Enc.ReadsBack (Enc.errorUnionWithW bits (inferInstance : Enc (BitVec 64))).encode
+        (errorUnionEncW bits outer (inferInstance : Enc (BitVec 64))) (.ok v)⟫ := by
   fsym
 
 theorem readsBack_nested (v : BitVec 64) :
-    Enc.ReadsBack (Enc.errorUnionWith (Enc.errorUnionWith (inferInstance : Enc (BitVec 64)))).encode
-      (errorUnionEnc outer (errorUnionEnc inner (inferInstance : Enc (BitVec 64)))) (.ok (.ok v)) := by
+    FTotalTriple emp (pure () : MemM Unit) fun _ =>
+      ⟪Enc.ReadsBack
+        (Enc.errorUnionWith (Enc.errorUnionWith (inferInstance : Enc (BitVec 64)))).encode
+        (errorUnionEnc outer (errorUnionEnc inner (inferInstance : Enc (BitVec 64)))) (.ok (.ok v))⟫ := by
   fsym
 
 /-- An optional whose payload is an error union of a set. -/
 theorem readsBack_optional (v : BitVec 64) :
-    Enc.ReadsBack (Enc.optionWith (Enc.errorUnionWith (inferInstance : Enc (BitVec 64)))).encode
-      (Enc.optionWith (errorUnionEnc inner (inferInstance : Enc (BitVec 64)))) (some (.ok v)) := by
+    FTotalTriple emp (pure () : MemM Unit) fun _ =>
+      ⟪Enc.ReadsBack (Enc.optionWith (Enc.errorUnionWith (inferInstance : Enc (BitVec 64)))).encode
+        (Enc.optionWith (errorUnionEnc inner (inferInstance : Enc (BitVec 64)))) (some (.ok v))⟫ := by
   fsym
 
 /-! ## Rejected -/

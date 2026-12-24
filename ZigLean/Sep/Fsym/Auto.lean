@@ -2440,22 +2440,16 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
   if !t.hasFVar && !t.hasMVar then
     if ← closeWith g (← `(tactic| decide)) then return []
     -- (a closed fact whose instance the elaborator's reduction does not evaluate, the size of a
-    -- structure's encoding `(Enc.encode v).size`: the kernel evaluates it, `decide +kernel`).
-    -- Over imported constants, the kernel makes `decide +kernel`'s check of `decide`'s proof
-    -- `of_decide_eq_true inst rfl` in the imports' environment (`importEnvFor?`,
-    -- `kernelDecides?`), and the goal takes the proof itself, which the kernel checks again with
-    -- the theorem: `decide +kernel`'s auxiliary lemma would wait for every earlier theorem of the
-    -- file, so that the file's theorems ran one after the other. A fact the kernel finds false
-    -- there is false for `decide +kernel` too.
-    let mut kernel := true
+    -- structure's encoding `(Enc.encode v).size`: the kernel evaluates it.) The kernel makes
+    -- `decide +kernel`'s check of `decide`'s proof `of_decide_eq_true inst rfl` (`kernelDecides?`;
+    -- over imported constants in the imports' environment, `importEnvFor?`), and the goal takes the
+    -- proof itself, which the kernel checks again with the theorem. Never `decide +kernel`: its
+    -- auxiliary lemma is lost where the walk backtracks, while a cached proof still names it
+    -- (`arith`), and it would wait for every earlier theorem of the file.
     if let some pf ← observing? (mkDecideProof t) then
-      if let some env ← importEnvFor? pf then
-        match kernelDecides? env (mkApp2 (mkConst ``Decidable.decide) t pf.appFn!.appArg!) with
-        | some true => g.assign pf; return []
-        | some false => kernel := false
-        | none => pure ()
-    if kernel then
-      if ← closeWith g (← `(tactic| decide +kernel)) then return []
+      let env := (← importEnvFor? pf).getD (← getEnv)
+      if kernelDecides? env (mkApp2 (mkConst ``Decidable.decide) t pf.appFn!.appArg!) == some true then
+        g.assign pf; return []
   if let some (ty, x, y) := t.eq? then
     -- an unknown ghost list that the equation fixes (a loop's parameter at its entry,
     -- `?xs = [].reverse ++ xs`): its value in the normal form of lists (`xs`)
@@ -3992,6 +3986,8 @@ where go : TacticM (Option (Expr × List MVarId)) := do
     if ← m.isAssigned then continue
     if names[i]! == `hs || names[i]! == `hy then left := m :: left; continue
     let ty ← instantiateMVars (← m.getType)
+    -- (the payload's offset and dictionaries: fixed by the obligations about the arms)
+    unless ← isProp ty do continue
     let ok ← match names[i]! with
       | `henc | `hparts | `hdec => closeRfl m
       | `hresp => closeWith m (← `(tactic| (intro t bs v h; cases t <;>
@@ -4013,6 +4009,8 @@ where go : TacticM (Option (Expr × List MVarId)) := do
       | _ => pure false
     unless ok do
       trace[fsym] "tagged union law {lem}: {names[i]!} not proved: {ty}"; return none
+  if ← ms.anyM fun m => do return !(← isProp (← inferType m)) && !(← m.mvarId!.isAssigned) then
+    trace[fsym] "tagged union law {lem}: undetermined"; return none
   let pf ← instantiateMVars (mkAppN f ms)
   if pf.hasSyntheticSorry then return none
   return some (pf, left)
@@ -4040,7 +4038,8 @@ by synthesis, where it succeeds; a struct's `LawfulEnc` from its layout (`lawful
 type's `LawfulPacked` (`lawfulPackedOf?`). -/
 def synthInstArgs (args : Array Expr) : TacticM Unit := do
   for a in args do
-    if ← a.mvarId!.isAssigned then continue
+    -- (also one unified with an instance that is unknown itself: a wanted atom's, `viewAtoms`)
+    unless (← instantiateMVars a).isMVar do continue
     let ty ← instantiateMVars (← inferType a)
     if (← isClass? ty).isSome then
       if ty.isAppOfArity ``LawfulEnc 2 then
@@ -4306,17 +4305,25 @@ where
           !(← instantiateMVars (← g.getType)).hasExprMVar then
         if ← arith g (quick := true) then return some left
       return some (g :: left)
-  /-- A value read back from its encoding, `Enc.ReadsBack enc d v` (or the fields of a struct,
-  `Enc.Parts.ReadsBack`), by the shape of the dictionary `d`: a tagged union at its arm
+  /-- A value read back from its encoding, `Enc.ReadsBack enc d v` (the fields of a struct,
+  `Enc.Parts.ReadsBack`; a load from the bytes it was written over, `decode_written`), by the shape of the dictionary `d`: a tagged union at its arm
   (`taggedGoal`), else the pure lemmas (`Mem/ReadsBack.lean`), whose premises are side goals here (a
   payload's `LawfulEnc` from its layout, a payload that is a tagged union). A premise of the same
   kind is about a part of `d`, so the search ends without a bound of its own. -/
   readsBackStep (g : MVarId) (t : Expr) : TacticM Bool := do
     let union := t.isAppOfArity ``Zig.Enc.ReadsBack 4
-    unless union || t.isAppOfArity ``Zig.Enc.Parts.ReadsBack 4 do return false
-    if t.hasExprMVar then return false
+    let written := t.eq?.bind fun (_, l, r) => do
+      guard (l.isAppOfArity ``Zig.Enc.decode 3 && r.isAppOfArity ``Pure.pure 4)
+      let bs := l.getArg! 2
+      guard (bs.isAppOfArity ``Array.extract 4)
+      guard ((bs.getArg! 1).isAppOfArity ``Zig.writeBytes 3)
+      let .app enc v := ((bs.getArg! 1).getArg! 2).consumeMData | none
+      return (l.getArg! 0, l.getArg! 1, (bs.getArg! 1).getArg! 0, enc, v)
+    unless union || written.isSome || t.isAppOfArity ``Zig.Enc.Parts.ReadsBack 4 do return false
+    if t.hasExprMVar && written.isNone then return false
     let close (cand : TacticM (Option (Expr × List MVarId))) : TacticM Bool := do
       let s ← saveState
+      let restoreArith ← (← caches).saveArith
       try
         if let some (pf, left) ← cand then
           if let some [] ← solveSides left then
@@ -4324,7 +4331,17 @@ where
             unless pf.hasExprMVar do g.assign pf; return true
       catch ex => trace[fsym] "read back: {ex.toMessageData}"
       s.restore
+      restoreArith
       return false
+    if let some (T, d, bs, enc, v) := written then
+      unless ← isDefEq (← inferType v) T do return false
+      return ← close do
+        let h ← mkFreshExprSyntheticOpaqueMVar (← mkAppOptM ``Zig.Enc.ReadsBack #[T, enc, d, v])
+        let hk ← mkFreshExprSyntheticOpaqueMVar
+          (← mkAppM ``LE.le #[← mkAppOptM ``Zig.Enc.size #[T, d], ← mkAppM ``Array.size #[bs]])
+        let pf ← mkAppM ``Zig.Enc.ReadsBack.decode_written #[h, hk]
+        unless ← isDefEq (← inferType pf) t do return none
+        return some (pf, [h.mvarId!, hk.mvarId!])
     if union then
       if (← dictArgs? ``Zig.Enc.tagged 8 (t.getArg! 2)).isSome then
         if ← close (taggedGoal t) then return true
