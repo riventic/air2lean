@@ -286,12 +286,11 @@ def errCodeLayout (layouts : Array Layout) (id : TyId) (errBits : Nat) : Bool :=
 its fields stay in declaration order, each at its predecessor's end rounded up to its type's ABI
 alignment, the size is the last end rounded up to the tuple's alignment, and the alignment is the
 largest field alignment. A zero-bit field takes no storage; its exported offset names no byte (0
-from Zig 0.16), so it is not compared. (A comptime
-field, which a zero-bit tuple field is before Zig 0.16, is no field here: `ComptimeFields.erase`.)
-A tuple whose
-size is not a multiple of its alignment (a zero-bit field's alignment counts for the alignment but
-not for the size: `struct { u8, [0]u64 }` has size 1 and alignment 8,
-`docs/upstream/tuple-size-alignment.md`) is rejected: its array items would not be aligned. -/
+from Zig 0.16), so it is not compared. (A comptime field, which a zero-bit tuple field is before
+Zig 0.16, is no field here: `ComptimeFields.erase`.) A tuple whose size is not a multiple of its
+alignment (a zero-bit field's alignment counts for the alignment but not for the size:
+`struct { u8, [0]u64 }` has size 1 and alignment 8, `docs/upstream/tuple-size-alignment.md`) is
+rejected: its array items would not be aligned. -/
 def tupleLayoutError? (offsets : Array Nat) (fields : Array (Nat × Nat)) (size align : Nat) :
     Option String := Id.run do
   unless offsets.size == fields.size do
