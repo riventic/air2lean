@@ -2364,10 +2364,54 @@
         {
           "path": "tests/roadmap/progress/Total.lean",
           "anchor": "stuck_not_eventuallyReturns env _ _ _"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Stale.lean",
+          "anchor": "theorem stale_never"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Futex.lean",
+          "anchor": "theorem lone_never"
         }
       ],
-      "mutants": [],
-      "note": "No designated mutant, because there is no C13 implementation to mutate: the row is a design (docs/research/C13.md) and a native probe (docs/research/c13-probe). `WeakFair` on the trace, the wait-token resource, its rules and a client do not exist, and the futex counterexample is an argument, not a checked theorem. The only code is the bounded countdown family of PR90 (ZigLean.Conc.Total), whose negative facts are the tests above (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns); its results hold for every oracle, so no fairness premise or wait token is in use whose removal a mutant could show. Mutants (a dropped fairness premise, a mintable wait token, a waiting iteration without a token) are due with the first implementation slice."
+      "mutants": [
+        {
+          "name": "fairness-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "readiness-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "payment-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "persistence-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "someone-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "no-spurious-return",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "newest-load",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        }
+      ],
+      "note": "`Sched.progress` (ZigLean/Conc/Fair.lean) is the scheduler half of the adequacy theorem. tests/roadmap/fair-progress refutes it without fairness, without ready due threads and without each clause of `Sched.Falls`; the five `*-restored` mutants put the dropped condition back, and the counterexample must fail. `no-spurious-return` and `newest-load` change the oracle and the load that the futex and stale-load counterexamples rest on. The negative facts of ZigLean.Conc.Total (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns) are the tests of tests/roadmap/progress. The change of `Proto`, the turn and duty tokens, their rules and a client do not exist yet (docs/research/C13.md). Their mutants (a mintable token, a waiting iteration without a due thread) are due with them."
     },
     "C14": {
       "categories": [

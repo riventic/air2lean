@@ -4768,6 +4768,55 @@
       },
       "block_sha256": "a769440a916ba81e311f9a3ce148188b52a9094b767f0293b175753a53f9e349"
     },
+    "tests/roadmap/fair-progress/mutations.py#fairness-restored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fair-progress/check.sh"
+      },
+      "block_sha256": "2c7ca0bb76715a9904f39e95c8c0fcfdec4d98d1254a4989e2fad8cd0dfdf613"
+    },
+    "tests/roadmap/fair-progress/mutations.py#newest-load": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fair-progress/check.sh"
+      },
+      "block_sha256": "2c7ca0bb76715a9904f39e95c8c0fcfdec4d98d1254a4989e2fad8cd0dfdf613"
+    },
+    "tests/roadmap/fair-progress/mutations.py#no-spurious-return": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fair-progress/check.sh"
+      },
+      "block_sha256": "2c7ca0bb76715a9904f39e95c8c0fcfdec4d98d1254a4989e2fad8cd0dfdf613"
+    },
+    "tests/roadmap/fair-progress/mutations.py#payment-restored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fair-progress/check.sh"
+      },
+      "block_sha256": "2c7ca0bb76715a9904f39e95c8c0fcfdec4d98d1254a4989e2fad8cd0dfdf613"
+    },
+    "tests/roadmap/fair-progress/mutations.py#persistence-restored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fair-progress/check.sh"
+      },
+      "block_sha256": "2c7ca0bb76715a9904f39e95c8c0fcfdec4d98d1254a4989e2fad8cd0dfdf613"
+    },
+    "tests/roadmap/fair-progress/mutations.py#readiness-restored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fair-progress/check.sh"
+      },
+      "block_sha256": "2c7ca0bb76715a9904f39e95c8c0fcfdec4d98d1254a4989e2fad8cd0dfdf613"
+    },
+    "tests/roadmap/fair-progress/mutations.py#someone-restored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fair-progress/check.sh"
+      },
+      "block_sha256": "2c7ca0bb76715a9904f39e95c8c0fcfdec4d98d1254a4989e2fad8cd0dfdf613"
+    },
     "tests/roadmap/futures/mutations.py#cancel-is-await": {
       "killed_by": {
         "kind": "check",
