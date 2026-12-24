@@ -14,7 +14,8 @@ The contract of these slots is `IoFutexImpl`
 | `waitLock_wp` | `Linux.waitLock_wp` | `Macos.waitLock_wp` |
 | `wakeLock_wp` | `Linux.wakeLock_wp` | `Macos.wakeLock_wp`, if the caller's part pays the loop's ticks |
 | `waitWord_wp` | open: the code holds a `timespec` block during the wait | `Macos.waitWord_wp` |
-| `wakeWord_wp` | false for a count above `maxInt(i32)` (`Linux.wake_clamps`) | needs the ticks |
+| `wakeWord_wp` | open: std clamps the count to `maxInt(i32)`, below the bound of the rule (`Linux.wake_clamps`) | needs the ticks |
+| `waitSched_wp` | open | open |
 | `waitCancelableSched_wp` | refuted (`Cancel.no_impl`) | refuted (`Cancel.no_impl`) |
 
 `Cancel.no_impl`: no `IoFutexImpl` has the translated `futexWait` as its cancelable wait. The
@@ -25,5 +26,5 @@ The walks are the library's (`ZigLean/Sep/Std/ThreadFutexLock.lean`), which `Thr
 older versions uses too. The files here show that the translation is that code, with one text for
 both versions.
 
-`check.sh` translates the committed exports, elaborates them and checks the proofs over each with
-only the standard axioms. The translations are not retained.
+`check.sh` translates the committed exports, elaborates them and audits the proofs over each
+(`scripts/theorem_universe.py gate`: standard axioms only, kernel replay). The translations are not retained.
