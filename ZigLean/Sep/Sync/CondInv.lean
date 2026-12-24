@@ -143,7 +143,18 @@ def Next : CPh → CPh → Prop
   | .wk _ _ _, .out => True
   | a, b => a = b
 
-theorem isReg_eq {p : CPh} (h : p.isReg = true) : ∃ i jr sn e, p = .reg i jr sn e := by
+/-- **The transition of a canceled waiter that owes a wake** (`Io.Condition.deregister` of 0.17.1):
+it takes its registration back and leaves the signals, one of which it may have been woken for, so
+it wakes one waiter as a signaller does after its post. A canceled waiter that owes none leaves
+like one that took a signal (`Next`, `reg → out`). -/
+def Leave : CPh → CPh → Prop
+  | .reg _ _ _ _, .inc _ n _ => n = 1
+  | _, _ => False
+
+theorem Leave.to_inc {a b : CPh} (h : Leave a b) : ∃ q sh, a.isReg = true ∧ b = .inc q 1 sh := by
+  cases a <;> cases b <;> simp_all [Leave, isReg]
+
+theorem isReg_eq{p : CPh} (h : p.isReg = true) : ∃ i jr sn e, p = .reg i jr sn e := by
   cases p with
   | reg i jr sn e => exact ⟨i, jr, sn, e, rfl⟩
   | _ => simp [isReg] at h
@@ -211,6 +222,11 @@ structure FCond (γ : Type) extends FPlace γ CPh where
   /-- The ghost values of the threads that may signal (the protocol's roles). -/
   sx : γ → Prop
   sx_set : ∀ g p, sx (set g p) ↔ sx g
+  /-- The ghost values of the threads whose wait may be canceled. A protocol without a cancelable
+  wait keeps the default, nobody, and its steps and state writes are those of the uncancelable wait
+  (`FCond.prim`, `FCond.SStep`). -/
+  cx : γ → Prop := fun _ => False
+  cx_set : ∀ g p, cx (set g p) ↔ cx g := by exact fun _ _ => Iff.rfl
 
 namespace FCond
 
@@ -270,10 +286,12 @@ def claims (L : FLock γ) (G : ThreadId → γ) (m : Mem) (T : Nat) : Nat :=
   tsum T (C.cl L G m) + Min.min (tsum T fun u => (C.ph (G u)).wkN) (C.nq G m T)
 
 /-- The kinds of consecutive state writes (H1): a registration `(w + 1, s)`, a post or broadcast
-`(w, s')` with `s < s' ≤ w`, or a consume `(w - 1, s - 1)`. -/
+`(w, s')` with `s < s' ≤ w`, or a consume `(w - 1, s - 1)`; where a wait may be canceled (`cx`)
+also a deregistration that keeps the signals, `(w - 1, s)` with `s ≤ w - 1`. -/
 def SStep (a b : Word.Entry) : Prop :=
   (wOf b = wOf a + 1 ∧ sOf b = sOf a) ∨ (wOf b = wOf a ∧ sOf a < sOf b ∧ sOf b ≤ wOf a) ∨
-    (wOf b + 1 = wOf a ∧ sOf b + 1 = sOf a)
+    (wOf b + 1 = wOf a ∧ sOf b + 1 = sOf a) ∨
+    ((∃ g, C.cx g) ∧ wOf b + 1 = wOf a ∧ sOf b = sOf a ∧ sOf b ≤ wOf b)
 
 /-- State write `p` of the writes `h` keeps `waiters` and does not lower `signals` (a post, or a
 write that changes neither). A client that counts the state's writes (the semaphore) reads runs
@@ -323,7 +341,7 @@ structure Inv (L : FLock γ) (G : ThreadId → γ) (m : Mem) : Prop where
   /-- (H1) Consecutive state writes differ by a registration, a post (`signals` up to at most
   `waiters`) or a consume. The count does not need it (`le_add_tsum_up`); the derived
   singleton lemmas read the newest state from it. -/
-  steps : ∀ k, k + 1 < (C.S.hist m).size → SStep (C.S.hist m)[k]! (C.S.hist m)[k + 1]!
+  steps : ∀ k, k + 1 < (C.S.hist m).size → C.SStep (C.S.hist m)[k]! (C.S.hist m)[k + 1]!
   /-- Every epoch write is a `u32`. -/
   e32 : ∀ k < (C.Ep.hist m).size, (C.Ep.hist m)[k]!.Val (val (C.Ep.hist m)[k]!)
   /-- (H3) Each epoch write is the one before plus one, and its release clock covers the one
@@ -375,6 +393,10 @@ structure Inv (L : FLock γ) (G : ThreadId → γ) (m : Mem) : Prop where
   snap : ∀ u h, (C.ph (G u)).snap = some h → C.S.Prefix h m
   /-- A signaller's clock at its call is below its clock. -/
   snapC : ∀ u h c, C.ph (G u) = .sl h c → VClock.le c (m.clocks[u]!) = true
+  /-- From a waiter's registration on, every state write counts it: `waiters` is positive. A
+  canceled waiter computes `waiters - 1` from the state it reads, not only from the newest. -/
+  regw : ∀ u i jr sn e, C.ph (G u) = .reg i jr sn e → ∀ k, jr ≤ k → k < (C.S.hist m).size →
+    0 < wOf (C.S.hist m)[k]!
 
 variable {C}
 
@@ -419,10 +441,53 @@ theorem Inv.start {L : FLock γ} {G : ThreadId → γ} {m : Mem} (hS : (C.S.hist
     rw [Array.filter_eq_empty_iff.mpr fun w hw => by simpa using hq w hw]; exact List.nodup_nil
   snap u _ h := by rw [hout u] at h; cases h
   snapC u _ _ h := by rw [hout u] at h; cases h
+  regw u _ _ _ _ h := by rw [hout u] at h; cases h
 
 /-! ## Counting lemmas -/
 
 variable {L : FLock γ}
+
+/-- The newest `waiters` counts a registered thread. -/
+theorem wOf_pos {G : ThreadId → γ} {m : Mem} {t : ThreadId}
+    (hcnt : ∃ T, (∀ u, T ≤ u → C.ph (G u) = .out) ∧ wOf (C.lastS m) = C.nreg G T ∧
+      sOf (C.lastS m) ≤ C.claims L G m T)
+    (ht : (C.ph (G t)).isReg = true) : 0 < wOf (C.lastS m) := by
+  obtain ⟨T, hT, hw, -⟩ := hcnt
+  have htT : t < T := Nat.lt_of_not_le fun h => by rw [hT t h] at ht; cases ht
+  have h1 := le_tsum (fun u => if (C.ph (G u)).isReg then 1 else 0) htT
+  simp only [ht, ↓reduceIte] at h1
+  rw [hw]; exact h1
+
+/-- **`Inv.regw` after a step** by `t` to `g'`: a registered thread was registered before at the
+same write, or registers at the newest one (`hjr`), the writes are the same or one more (`hS`),
+and the newest counts the registered threads (`hcnt`, the count after the step). -/
+theorem Inv.regw_step {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (hI : C.Inv L G m)
+    (hS : C.S.hist m' = C.S.hist m ∨ ∃ x, C.S.hist m' = (C.S.hist m).push x)
+    (hjr : ∀ i jr sn e, C.ph g' = .reg i jr sn e →
+      (∃ i₀ sn₀ e₀, C.ph (G t) = .reg i₀ jr sn₀ e₀) ∨ jr + 1 = (C.S.hist m').size)
+    (hcnt : ∃ T, (∀ u, T ≤ u → C.ph (upd G t g' u) = .out) ∧
+      wOf (C.lastS m') = C.nreg (upd G t g') T ∧ sOf (C.lastS m') ≤ C.claims L (upd G t g') m' T)
+    (u : ThreadId) (i jr : Nat) (sn : Bool) (e : BitVec 32)
+    (h : C.ph (upd G t g' u) = .reg i jr sn e) (k : Nat) (hk : jr ≤ k)
+    (hk' : k < (C.S.hist m').size) : 0 < wOf (C.S.hist m')[k]! := by
+  by_cases hl : k + 1 = (C.S.hist m').size
+  · have := wOf_pos hcnt (t := u) (by rw [h]; rfl)
+    unfold FCond.lastS at this
+    rwa [show (C.S.hist m').size - 1 = k by omega] at this
+  · have hold : k < (C.S.hist m).size ∧ (C.S.hist m')[k]! = (C.S.hist m)[k]! := by
+      rcases hS with hS | ⟨x, hS⟩
+      · rw [hS] at hk' ⊢; exact ⟨hk', rfl⟩
+      · rw [hS, Array.size_push] at hk' hl
+        rw [hS]; exact ⟨by omega, Word.get_push_lt (by omega)⟩
+    rw [hold.2]
+    by_cases hut : u = t
+    · subst hut
+      rw [upd_self] at h
+      rcases hjr i jr sn e h with ⟨i₀, sn₀, e₀, h₀⟩ | h₀
+      · exact hI.regw u i₀ jr sn₀ e₀ h₀ k hk hold.1
+      · omega
+    · rw [upd_ne _ _ hut] at h
+      exact hI.regw u i jr sn e h k hk hold.1
 
 /-- **A registered claim only grows** when who is queued at the epoch stays, the epoch only grows,
 and a counted pending wake stays counted. -/
@@ -960,12 +1025,14 @@ theorem Inv.cnt_post {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {q n : Na
     rw [hwkS, hnq]
     omega
 
-/-- **The count after a consume** by `t` (registered, now out): one signal and one waiter fewer,
-and the claim of `t` (it read the state) goes. -/
-theorem Inv.cnt_consume {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr : Nat}
+/-- **The count after a registered waiter `t` leaves**: one waiter fewer, and the claim of `t` (it
+read the state) goes. No signal is left, or `t` took one with it, or `t` keeps the claim as a
+signaller at `inc` (`incN`). -/
+theorem Inv.cnt_unreg {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr : Nat}
     {e : BitVec 32} {g' : γ} (hI : C.Inv L G m) (ht : C.ph (G t) = .reg i jr true e)
-    (hg' : C.ph g' = .out)
-    (hw : wOf (C.lastS m') + 1 = wOf (C.lastS m)) (hs : sOf (C.lastS m') + 1 = sOf (C.lastS m))
+    (hg' : C.ph g' = .out ∨ ∃ q sh, C.ph g' = .inc q 1 sh)
+    (hw : wOf (C.lastS m') + 1 = wOf (C.lastS m))
+    (hs : sOf (C.lastS m') = 0 ∨ sOf (C.lastS m') + 1 ≤ sOf (C.lastS m) + (C.ph g').incN)
     (hE : (C.Ep.hist m').size = (C.Ep.hist m).size)
     (hq : ∀ u, C.qd m' u = C.qd m u) (hwk : m'.woken = m.woken) :
     ∃ T, (∀ u, T ≤ u → C.ph (upd G t g' u) = .out) ∧
@@ -977,30 +1044,33 @@ theorem Inv.cnt_consume {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr 
     cases h : C.qd m t
     · rfl
     · obtain ⟨_, _, _, h'⟩ := hI.qd_reg h; rw [ht] at h'; cases h'
+  have hr' : (C.ph g').isReg = false := by rcases hg' with h | ⟨_, _, h⟩ <;> rw [h] <;> rfl
+  have hwk' : (C.ph g').wkN = 0 := by rcases hg' with h | ⟨_, _, h⟩ <;> rw [h] <;> rfl
   refine ⟨T, fun u hu => ?_, ?_, ?_⟩
   · by_cases e' : u = t
-    · subst e'; rw [upd_self, hg']
+    · subst e'; simp only [ThreadId] at *; omega
     · rw [hph u e']; exact hT u hu
   · have := tsum_upd (g := fun u => if (C.ph (G u)).isReg then 1 else 0)
       (g' := fun u => if (C.ph (upd G t g' u)).isReg then 1 else 0) htT fun u hu => by
         rw [hph u hu]
-    have e1 : (if (C.ph (upd G t g' t)).isReg then 1 else 0) = 0 := by rw [upd_self, hg']; rfl
+    have e1 : (if (C.ph (upd G t g' t)).isReg then 1 else 0) = 0 := by rw [upd_self, hr']; rfl
     have e2 : (if (C.ph (G t)).isReg then 1 else 0) = 1 := by rw [ht]; rfl
     unfold nreg at hw₀ ⊢; omega
   · unfold claims at hs₀ ⊢
     have hwkS : (tsum T fun u => (C.ph (upd G t g' u)).wkN) = tsum T fun u => (C.ph (G u)).wkN :=
       tsum_congr fun u _ => by
         by_cases hu : u = t
-        · subst hu; rw [upd_self, hg', ht]; rfl
+        · subst hu; rw [upd_self, hwk', ht]; rfl
         · rw [hph u hu]
     have hnq : C.nq (upd G t g') m' T = C.nq G m T := tsum_congr fun u _ => by
       by_cases hu : u = t
-      · subst hu; rw [upd_self, hg', ht, htq]; rfl
+      · subst hu; rw [upd_self, hr', ht, htq]; rfl
       · rw [hph u hu, hq]
     have hcl := tsum_upd (g := C.cl L G m) (g' := C.cl L (upd G t g') m') htT fun u hu => by
       rw [cl_upd_ne hu]; unfold cl regCl; rw [hq, hwk, hE]
     have hct : C.cl L G m t = 1 := by unfold cl; rw [ht]; simp [CPh.incN, regCl]
-    have hct' : C.cl L (upd G t g') m' t = 0 := by unfold cl; rw [upd_self, hg']; rfl
+    have hct' : C.cl L (upd G t g') m' t = (C.ph g').incN := by
+      unfold cl; rw [upd_self]; rcases hg' with h | ⟨_, _, h⟩ <;> rw [h] <;> rfl
     rw [hwkS, hnq]
     omega
 
@@ -1136,7 +1206,8 @@ theorem Inv.quiet {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (h
     fun v q n sh h => ?_, fun u i e h => ?_, fun u i jr sn e h => ?_, fun w hw hp => ?_,
     fun w hw hp => ?_, ?_, fun u h => ?_, fun u h => ?_, fun u v hu hv => ?_,
     fun u h => ?_, fun u h => ?_, fun u h => ?_, by rw [hwt, hk]; exact hI.qnd,
-    fun u sh h => ?_, fun u sh c h => ?_⟩
+    fun u sh h => ?_, fun u sh c h => ?_, fun u i jr sn e h => by
+      rw [hph u (hnreg u _ h rfl)] at h; rw [hS]; exact hI.regw u i jr sn e h⟩
   · rw [hS] at hq hlt ⊢; rw [hE]
     rcases hI.pub q h0 hq hlt with ⟨v, n, sh, hv, hn⟩ | h
     · refine .inl ⟨v, n, sh, ?_, hn⟩
@@ -1313,7 +1384,7 @@ theorem Inv.cnt_frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ
 queue stay (`hwq`), another thread's new queue entry is at the mutex (`hwt`), the threads and the
 clocks only grow, and `t` goes to `g'`. The premises on `g'` are the invariant's fields for `t` at
 its new place: a signaller's place stays (`hsig`); the acquired writes of a waiter's place (`hld`,
-`hreg`); queued at the epoch it is about to sleep (`hq`); its own queue entries as a waiter
+`hreg`: it keeps its registration); queued at the epoch it is about to sleep (`hq`); its own queue entries as a waiter
 (`hqw`); in the critical code it holds the mutex, alone, with room (`hcr`); it exists (`htn`); and
 the count (`hcnt`, from `Inv.cnt_frame` or a step's own count lemma). -/
 theorem Inv.frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (hI : C.Inv L G m)
@@ -1329,7 +1400,8 @@ theorem Inv.frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (h
       VClock.le (C.Ep.hist m)[i]!.relClock (m'.clocks[t]!) = true)
     (hreg : ∀ i jr sn e, C.ph g' = .reg i jr sn e → i < (C.Ep.hist m).size ∧
       (C.Ep.hist m)[i]!.Val e ∧ VClock.le (C.Ep.hist m)[i]!.relClock (m'.clocks[t]!) = true ∧
-      jr < (C.S.hist m).size ∧ VClock.le (C.S.hist m)[jr]!.clock (m'.clocks[t]!) = true)
+      jr < (C.S.hist m).size ∧ VClock.le (C.S.hist m)[jr]!.clock (m'.clocks[t]!) = true ∧
+      ∃ i₀ sn₀ e₀, C.ph (G t) = .reg i₀ jr sn₀ e₀)
     (hq : C.qd m t = true → ∃ i jr e, C.ph g' = .reg i jr false e ∧ L.ph g' = .away)
     (hqw : (C.ph g').waits → ∀ w ∈ m'.waiters, w.1 = t → w.2 = C.Ep.key m ∨ w.2 = L.key m)
     (hcr : (C.ph g').crit → L.ph g' = .holds ∧ wOf (C.lastS m) < 65535 ∧
@@ -1356,7 +1428,8 @@ theorem Inv.frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (h
     fun v q n sh h => ?_, fun u i e h => ?_, fun u i jr sn e h => ?_, fun w hw hp => ?_,
     fun w hw hp => ?_, hcnt, fun u h => ?_, fun u h => ?_, fun u v hu hv => ?_,
     fun u h => ?_, fun u h => ?_, fun u h => ?_, by rw [hk, hwq]; exact hI.qnd,
-    fun u sh h => ?_, fun u sh c h => ?_⟩
+    fun u sh h => ?_, fun u sh c h => ?_,
+    hI.regw_step (.inl hS) (fun i jr sn e h => .inl (hreg i jr sn e h).2.2.2.2.2) hcnt⟩
   · rw [hS] at hq' hlt ⊢; rw [hE]
     rcases hI.pub q h0 hq' hlt with ⟨v, n, sh, hv, hn⟩ | h
     · exact .inl ⟨v, n, sh, by rw [hsg v (by rw [hv]; rfl)]; exact hv, hn⟩
@@ -1372,7 +1445,9 @@ theorem Inv.frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (h
       exact ⟨h1, h2, VClock.le_trans h3 (hclk u)⟩
   · rw [hS, hE]
     by_cases hut : u = t
-    · subst hut; rw [upd_self] at h; exact hreg i jr sn e h
+    · subst hut; rw [upd_self] at h
+      obtain ⟨h1, h2, h3, h4, h5, -⟩ := hreg i jr sn e h
+      exact ⟨h1, h2, h3, h4, h5⟩
     · rw [hph u hut] at h
       obtain ⟨h1, h2, h3, h4, h5⟩ := hI.reg u i jr sn e h
       exact ⟨h1, h2, VClock.le_trans h3 (hclk u), h4, VClock.le_trans h5 (hclk u)⟩
@@ -1440,7 +1515,7 @@ theorem Inv.resn {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr : Nat} 
     (fun _ _ _ _ h => by
       rw [hg'] at h; cases h
       obtain ⟨h1, h2, h3, h4, h5⟩ := hI.reg t i jr sn e ht
-      exact ⟨h1, h2, VClock.le_trans h3 (hclk t), h4, VClock.le_trans h5 (hclk t)⟩)
+      exact ⟨h1, h2, VClock.le_trans h3 (hclk t), h4, VClock.le_trans h5 (hclk t), i, sn, e, ht⟩)
     (fun h => by rw [hnq] at h; cases h)
     (fun _ w hw hwt' => by rw [hwt] at hw; exact hI.qw w hw (by rw [hwt', ht]; rfl))
     (fun h => by rw [hg'] at h; cases h)
@@ -1519,7 +1594,7 @@ theorem Inv.reload {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr i' : 
     (fun _ _ _ _ h => by
       rw [hg'] at h; cases h
       obtain ⟨-, -, -, h4, h5⟩ := hI.reg t i jr true e ht
-      exact ⟨hi', hv, hrel, h4, VClock.le_trans h5 (hclk t)⟩)
+      exact ⟨hi', hv, hrel, h4, VClock.le_trans h5 (hclk t), i, true, e, ht⟩)
     (fun h => by rw [hI.qd_sn ht] at h; cases h)
     (fun _ w hw hwt' => by rw [hwt] at hw; exact hI.qw w hw (by rw [hwt', ht]; rfl))
     (fun h => by rw [hg'] at h; cases h)
@@ -1543,7 +1618,7 @@ theorem Inv.stay {G : ThreadId → γ} {m m' : Mem} (hI : C.Inv L G m)
     (fun _ => ⟨rfl, rfl, id⟩)
     (fun i e h => let ⟨h1, h2, h3⟩ := hI.ld 0 i e h; ⟨h1, h2, VClock.le_trans h3 (hclk 0)⟩)
     (fun i jr sn e h => let ⟨h1, h2, h3, h4, h5⟩ := hI.reg 0 i jr sn e h
-      ⟨h1, h2, VClock.le_trans h3 (hclk 0), h4, VClock.le_trans h5 (hclk 0)⟩)
+      ⟨h1, h2, VClock.le_trans h3 (hclk 0), h4, VClock.le_trans h5 (hclk 0), i, sn, e, h⟩)
     (fun h => let ⟨i, jr, e, h1⟩ := hI.qd_reg h; ⟨i, jr, e, h1, hI.qd_away h⟩)
     (fun hw w hm h0 => by
       by_cases hl : w.2 = L.key m
@@ -1604,7 +1679,7 @@ theorem Inv.other {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (h
     (fun i jr sn e h => by
       rw [hph] at h
       obtain ⟨h1, h2, h3, h4, h5⟩ := hI.reg t i jr sn e h
-      exact ⟨h1, h2, VClock.le_trans h3 (hclk t), h4, VClock.le_trans h5 (hclk t)⟩)
+      exact ⟨h1, h2, VClock.le_trans h3 (hclk t), h4, VClock.le_trans h5 (hclk t), i, sn, e, h⟩)
     (fun h => by
       obtain ⟨i, jr, e, h1⟩ := hI.qd_reg h
       exact ⟨i, jr, e, by rw [hph]; exact h1, hlaw (by rw [h1]; rfl) (hI.qd_away h)⟩)
@@ -1673,7 +1748,7 @@ theorem Inv.lstep {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {p : LPh} {h
     (fun i jr sn e h' => by
       rw [hpt] at h'
       obtain ⟨h1, h2, h3, h4, h5⟩ := hI.reg t i jr sn e h'
-      exact ⟨h1, h2, VClock.le_trans h3 (hclk t), h4, VClock.le_trans h5 (hclk t)⟩)
+      exact ⟨h1, h2, VClock.le_trans h3 (hclk t), h4, VClock.le_trans h5 (hclk t), i, sn, e, h'⟩)
     (fun h' => by rw [hnq] at h'; cases h')
     (fun hw w hm hwt => by
       by_cases hl : w.2 = L.key m
@@ -1730,7 +1805,7 @@ theorem RegW.push {m m' : Mem} {x : Word.Entry} (h : C.S.hist m' = (C.S.hist m).
 /-- A new state write is one of the kinds of `SStep` from the newest one before it. -/
 theorem Inv.step_push {G : ThreadId → γ} {m m' : Mem} {x : Word.Entry} (hI : C.Inv L G m')
     (hpos : 0 < (C.S.hist m).size) (h : C.S.hist m' = (C.S.hist m).push x) :
-    SStep (C.lastS m) x := by
+    C.SStep (C.lastS m) x := by
   have hst := hI.steps ((C.S.hist m).size - 1) (by rw [h, Array.size_push]; omega)
   rwa [h, Word.get_push_lt (by omega),
     show (C.S.hist m).size - 1 + 1 = (C.S.hist m).size by omega, Word.get_push_eq] at hst
@@ -1801,11 +1876,14 @@ theorem Inv.post {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {n : Nat} {g'
     subst hu; rw [upd_self, hg'] at h; cases h
   have hninc₀ : ∀ v q n sh, C.ph (G v) = .inc q n sh → v ≠ t := fun v q n sh h hv => by
     subst hv; rw [ht] at h; cases h
+  have hcnt := hI.cnt_post ht hg' (by rw [hlast, hxw]) (by rw [hlast]; exact hxn) (by rw [hE]) hqd
+    (by rw [hwk])
   refine ⟨by omega, fun k hk => ?_, fun k hk => ?_, by rw [hE]; exact hI.e32,
     by rw [hE]; exact hI.ep, fun q h0 hq hlt' => ?_, fun v q n' sh' h => ?_, fun u i e h => ?_,
-    fun u i jr sn e h => ?_, fun w hw hp => ?_, fun w hw hp => ?_, ?_, fun u h => ?_,
+    fun u i jr sn e h => ?_, fun w hw hp => ?_, fun w hw hp => ?_, hcnt, fun u h => ?_,
     fun u h => ?_, fun u v hu hv => ?_, fun u h => ?_, fun u h => ?_, fun u h => ?_,
-    by rw [hwt, hk]; exact hI.qnd, fun u sh' h => ?_, fun u sh' c' h => ?_⟩
+    by rw [hwt, hk]; exact hI.qnd, fun u sh' h => ?_, fun u sh' c' h => ?_,
+    hI.regw_step (.inr ⟨x, hS⟩) (fun _ _ _ _ h => by rw [hg'] at h; cases h) hcnt⟩
   · -- (H1) values
     by_cases hk' : k < (C.S.hist m).size
     · rw [hlt k hk']; exact hI.sv k hk'
@@ -1851,8 +1929,6 @@ theorem Inv.post {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {n : Nat} {g'
   · rw [hwt] at hw; rw [hk, hkL]
     have hwt' : w.1 ≠ t := fun e' => by rw [e', upd_self, hg'] at hp; cases hp
     rw [hph _ hwt'] at hp; exact hI.qw w hw hp
-  · exact hI.cnt_post ht hg' (by rw [hlast, hxw]) (by rw [hlast]; exact hxn) (by rw [hE]) hqd
-      (by rw [hwk])
   · rw [hth]
     by_cases hu : u = t
     · subst hu; exact htn
@@ -1873,43 +1949,58 @@ theorem Inv.post {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {n : Nat} {g'
     · subst hut; rw [upd_self, hg'] at h; cases h
     · rw [hph u hut] at h; exact VClock.le_trans (hI.snapC u sh' c' h) (hclk u)
 
-/-- **A consume** (the waiter's acquire `cmpxchg` `(w, s) → (w - 1, s - 1)`) by `t` at
-`reg i jr true e`, which leaves the condition's code: the state's new write `x`. -/
-theorem Inv.consume {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr : Nat} {e : BitVec 32}
+/-- **A registered waiter leaves** (its `cmpxchg` of the state) by `t` at `reg i jr true e`: the
+state's new write `x` has one waiter fewer and no more signals (`hxs`), and is one of the kinds of
+`SStep` (`hst`). Its claim goes with a signal: `t` takes one, or none is left, or `t` owes the wake
+itself (`hp`: it goes to `inc q 1` with `q` the new write, which happened before it). -/
+theorem Inv.unreg {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr : Nat} {e : BitVec 32}
     {g' : γ} {x : Word.Entry} (hI : C.Inv L G m) (ht : C.ph (G t) = .reg i jr true e)
-    (hg' : C.ph g' = .out) (hS : C.S.hist m' = (C.S.hist m).push x) (hx : x.Val (val x))
-    (hxw : wOf x + 1 = wOf (C.lastS m)) (hxs : sOf x + 1 = sOf (C.lastS m))
+    (hp : (C.ph g' = .out ∧ (sOf x = 0 ∨ sOf x + 1 = sOf (C.lastS m))) ∨
+      (C.ph g' = .inc (C.S.hist m).size 1 (C.S.hist m') ∧ (L.ph g' = .out ∨ L.ph g' = .holds) ∧
+        C.sx g' ∧ VClock.le x.clock (m'.clocks[t]!) = true))
+    (hS : C.S.hist m' = (C.S.hist m).push x) (hx : x.Val (val x))
+    (hst : C.SStep (C.lastS m) x) (hxw : wOf x + 1 = wOf (C.lastS m))
+    (hxs : sOf x ≤ sOf (C.lastS m)) (hxsw : sOf x ≤ wOf x)
     (hE : C.Ep.hist m' = C.Ep.hist m) (hwt : m'.waiters = m.waiters) (hwk : m'.woken = m.woken)
     (hth : m'.threads = m.threads) (hk : C.Ep.key m' = C.Ep.key m) (hkL : L.key m' = L.key m)
     (hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) :
     C.Inv L (upd G t g') m' := by
   have hph : ∀ u, u ≠ t → C.ph (upd G t g' u) = C.ph (G u) := fun u hu => by rw [upd_ne _ _ hu]
-  have hout : ∀ u p, C.ph (upd G t g' u) = p → p ≠ .out → u ≠ t := fun u p h hp hu => by
-    subst hu; rw [upd_self, hg'] at h; exact hp h.symm
+  -- `t` is no waiter after the step
+  have hwt₀ : (C.ph g').waits = false ∧ (C.ph g').crit = false := by
+    rcases hp with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> exact ⟨rfl, rfl⟩
+  have hout : ∀ u, (C.ph (upd G t g' u)).waits = true → u ≠ t := fun u h hu => by
+    subst hu; rw [upd_self, hwt₀.1] at h; cases h
+  have hncr : ∀ u, (C.ph (upd G t g' u)).crit = true → u ≠ t := fun u h hu => by
+    subst hu; rw [upd_self, hwt₀.2] at h; cases h
   have hqd : ∀ u, C.qd m' u = C.qd m u := fun u => by unfold qd; rw [hwt, hk]
   have hpos := hI.spos
-  have hsw := hI.s_le_w
   have hlast : C.lastS m' = x := by unfold FCond.lastS; rw [hS]; exact last_push
   have hlt : ∀ k, k < (C.S.hist m).size → (C.S.hist m')[k]! = (C.S.hist m)[k]! := fun k hk => by
     rw [hS]; exact Word.get_push_lt hk
   have hnew : (C.S.hist m')[(C.S.hist m).size]! = x := by rw [hS]; exact Word.get_push_eq
   have hsz : (C.S.hist m').size = (C.S.hist m).size + 1 := by rw [hS]; simp
   have hold : C.lastS m = (C.S.hist m)[(C.S.hist m).size - 1]! := rfl
+  have hcnt := hI.cnt_unreg (g' := g') (m' := m') ht
+    (hp.imp And.left fun h => ⟨_, _, h.1⟩) (by rw [hlast]; exact hxw)
+    (by rw [hlast]; rcases hp with ⟨h, h0 | h0⟩ | ⟨h, -⟩ <;> rw [h] <;> simp only [CPh.incN] <;> omega)
+    (by rw [hE]) hqd (by rw [hwk])
   refine ⟨by omega, fun k hk => ?_, fun k hk => ?_, by rw [hE]; exact hI.e32,
     by rw [hE]; exact hI.ep, fun q h0 hq hlt' => ?_, fun v q n' sh h => ?_, fun u i' e' h => ?_,
-    fun u i' jr' sn' e' h => ?_, fun w hw hp => ?_, fun w hw hp => ?_, ?_, fun u h => ?_,
+    fun u i' jr' sn' e' h => ?_, fun w hw hp => ?_, fun w hw hp => ?_, hcnt, fun u h => ?_,
     fun u h => ?_, fun u v hu hv => ?_, fun u h => ?_, fun u h => ?_, fun u h => ?_,
-    by rw [hwt, hk]; exact hI.qnd, fun u sh h => ?_, fun u sh c h => ?_⟩
+    by rw [hwt, hk]; exact hI.qnd, fun u sh h => ?_, fun u sh c h => ?_,
+    hI.regw_step (.inr ⟨x, hS⟩) (fun _ _ _ _ h => by rw [h] at hwt₀; cases hwt₀.1) hcnt⟩
   · by_cases hk' : k < (C.S.hist m).size
     · rw [hlt k hk']; exact hI.sv k hk'
     · obtain rfl : k = (C.S.hist m).size := by omega
-      rw [hnew]; exact ⟨hx, by omega⟩
+      rw [hnew]; exact ⟨hx, hxsw⟩
   · by_cases hk' : k + 1 < (C.S.hist m).size
     · rw [hlt k (by omega), hlt (k + 1) hk']; exact hI.steps k hk'
     · obtain rfl : k = (C.S.hist m).size - 1 := by omega
       rw [hlt _ (by omega), show (C.S.hist m).size - 1 + 1 = (C.S.hist m).size by omega, hnew,
         ← hold]
-      exact .inr (.inr ⟨hxw, hxs⟩)
+      exact hst
   · rw [hsz] at hq; rw [hE]
     by_cases hq' : q < (C.S.hist m).size
     · rw [hlt q hq', hlt (q - 1) (by omega)] at hlt' ⊢
@@ -1921,15 +2012,18 @@ theorem Inv.consume {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr : Na
     · obtain rfl : q = (C.S.hist m).size := by omega
       rw [hnew, hlt _ (by omega), ← hold] at hlt'
       omega
-  · have hvt := hout v _ h nofun
-    rw [hph v hvt] at h
-    obtain ⟨h1, h2, h3⟩ := hI.inc v q n' sh h
-    rw [hsz, hlt q h2]; exact ⟨h1, by omega, VClock.le_trans h3 (hclk v)⟩
-  · have hut := hout u _ h nofun
+  · by_cases hvt : v = t
+    · subst hvt; rw [upd_self] at h
+      rcases hp with ⟨h', -⟩ | ⟨h', -, -, hc⟩ <;> rw [h'] at h <;> cases h
+      rw [hsz, hnew]; exact ⟨hpos, by omega, hc⟩
+    · rw [hph v hvt] at h
+      obtain ⟨h1, h2, h3⟩ := hI.inc v q n' sh h
+      rw [hsz, hlt q h2]; exact ⟨h1, by omega, VClock.le_trans h3 (hclk v)⟩
+  · have hut := hout u (by rw [h]; rfl)
     rw [hph u hut] at h
     obtain ⟨h1, h2, h3⟩ := hI.ld u i' e' h
     rw [hE]; exact ⟨h1, h2, VClock.le_trans h3 (hclk u)⟩
-  · have hut := hout u _ h nofun
+  · have hut := hout u (by rw [h]; rfl)
     rw [hph u hut] at h
     obtain ⟨h1, h2, h3, h4, h5⟩ :=hI.reg u i' jr' sn' e' h
     rw [hE, hsz, hlt jr' h4]
@@ -1939,26 +2033,51 @@ theorem Inv.consume {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr : Na
     have hwt' : w.1 ≠ t := fun e'' => by rw [e'', ht] at h; cases h
     rw [upd_ne _ _ hwt']; exact ⟨i', jr', e', h, ha⟩
   · rw [hwt] at hw; rw [hk, hkL]
-    have hwt' : w.1 ≠ t := fun e'' => by rw [e'', upd_self, hg'] at hp; cases hp
+    have hwt' := hout w.1 hp
     rw [hph _ hwt'] at hp; exact hI.qw w hw hp
-  · exact hI.cnt_consume ht hg' (by rw [hlast]; exact hxw) (by rw [hlast]; exact hxs)
-      (by rw [hE]) hqd (by rw [hwk])
-  · rw [hth]; have hut := hout u _ rfl h; rw [hph u hut] at h; exact hI.ex u h
-  · have hut := hout u _ rfl (fun e' => by rw [e'] at h; cases h)
-    rw [hph u hut] at h; have := hI.room u h; rw [hlast]; omega
-  · have hut := hout u _ rfl (fun e' => by rw [e'] at hu; cases hu)
-    have hvt := hout v _ rfl (fun e' => by rw [e'] at hv; cases hv)
-    rw [hph u hut] at hu; rw [hph v hvt] at hv; exact hI.crit1 u v hu hv
-  · have hut := hout u _ rfl (fun e' => by rw [e'] at h; cases h)
+  · rw [hth]
+    by_cases hut : u = t
+    · rw [hut]; exact hI.ex t (by rw [ht]; exact nofun)
+    · rw [hph u hut] at h; exact hI.ex u h
+  · rw [hph u (hncr u h)] at h; have := hI.room u h; rw [hlast]; omega
+  · rw [hph u (hncr u hu)] at hu; rw [hph v (hncr v hv)] at hv; exact hI.crit1 u v hu hv
+  · have hut := hncr u h
     rw [hph u hut] at h; rw [upd_ne _ _ hut]; exact hI.crit u h
-  · have hut := hout u _ rfl (fun e' => by rw [e'] at h; cases h)
-    rw [hph u hut] at h; rw [upd_ne _ _ hut]; exact hI.lp u h
-  · have hut := hout u _ rfl (fun e' => by rw [e'] at h; cases h)
-    rw [hph u hut] at h; rw [upd_ne _ _ hut]; exact hI.sx u h
-  · have hut := hout u _ rfl (fun e' => by rw [e'] at h; cases h)
-    rw [hph u hut] at h; exact (hI.snap u sh h).extend (.of_push hS)
-  · have hut := hout u _ h nofun
-    rw [hph u hut] at h; exact VClock.le_trans (hI.snapC u sh c h) (hclk u)
+  · by_cases hut : u = t
+    · subst hut; rw [upd_self] at h ⊢
+      rcases hp with ⟨h', -⟩ | ⟨-, hl, -⟩
+      · rw [h'] at h; cases h
+      · exact hl
+    · rw [hph u hut] at h; rw [upd_ne _ _ hut]; exact hI.lp u h
+  · by_cases hut : u = t
+    · subst hut; rw [upd_self] at h ⊢
+      rcases hp with ⟨h', -⟩ | ⟨-, -, hsx, -⟩
+      · rw [h'] at h; cases h
+      · exact hsx
+    · rw [hph u hut] at h; rw [upd_ne _ _ hut]; exact hI.sx u h
+  · by_cases hut : u = t
+    · subst hut; rw [upd_self] at h
+      rcases hp with ⟨h', -⟩ | ⟨h', -⟩ <;> rw [h'] at h <;> cases h
+      exact Word.Prefix.self m'
+    · rw [hph u hut] at h; exact (hI.snap u sh h).extend (.of_push hS)
+  · by_cases hut : u = t
+    · subst hut; rw [upd_self] at h
+      rcases hp with ⟨h', -⟩ | ⟨h', -⟩ <;> rw [h'] at h <;> cases h
+    · rw [hph u hut] at h; exact VClock.le_trans (hI.snapC u sh c h) (hclk u)
+
+/-- **A consume** (the waiter's acquire `cmpxchg` `(w, s) → (w - 1, s - 1)`) by `t` at
+`reg i jr true e`, which leaves the condition's code: the state's new write `x` (`Inv.unreg`). -/
+theorem Inv.consume {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr : Nat} {e : BitVec 32}
+    {g' : γ} {x : Word.Entry} (hI : C.Inv L G m) (ht : C.ph (G t) = .reg i jr true e)
+    (hg' : C.ph g' = .out) (hS : C.S.hist m' = (C.S.hist m).push x) (hx : x.Val (val x))
+    (hxw : wOf x + 1 = wOf (C.lastS m)) (hxs : sOf x + 1 = sOf (C.lastS m))
+    (hE : C.Ep.hist m' = C.Ep.hist m) (hwt : m'.waiters = m.waiters) (hwk : m'.woken = m.woken)
+    (hth : m'.threads = m.threads) (hk : C.Ep.key m' = C.Ep.key m) (hkL : L.key m' = L.key m)
+    (hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) :
+    C.Inv L (upd G t g') m' :=
+  have hsw := hI.s_le_w
+  hI.unreg ht (.inl ⟨hg', .inr hxs⟩) hS hx (.inr (.inr (.inl ⟨hxw, hxs⟩))) hxw (by omega) (by omega)
+    hE hwt hwk hth hk hkL hclk
 
 /-- `waiters += 1` with room (`waiters < 65535`): one waiter more and the same signals. -/
 theorem wOf_sOf_succ {x y : Word.Entry} (hy : val y = val x + 1) (h : wOf x < 65535) :
@@ -2006,11 +2125,44 @@ theorem Inv.register {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i : Nat}
     subst hu; rw [upd_self, hg'] at h; cases h
   have hnsig₀ : ∀ v, (C.ph (G v)).sig → v ≠ t := fun v h hv => by
     subst hv; rw [ht] at h; cases h
+  -- (C) one registered waiter more; the claims only grow
+  have hcnt : ∃ T, (∀ u, T ≤ u → C.ph (upd G t g' u) = .out) ∧
+      wOf (C.lastS m') = C.nreg (upd G t g') T ∧
+      sOf (C.lastS m') ≤ C.claims L (upd G t g') m' T := by
+    obtain ⟨T, hT, hw₀, hs₀⟩ := hI.cnt
+    have htT : t < T := Inv.lt_bound hT (by rw [ht]; exact nofun)
+    have hT' : ∀ u, T ≤ u → C.ph (upd G t g' u) = .out := fun u hu => by
+      by_cases e' : u = t
+      · subst e'; simp only [ThreadId] at *; omega
+      · rw [hph u e']; exact hT u hu
+    refine ⟨T, hT', ?_, ?_⟩
+    · have := tsum_upd (g := fun u => if (C.ph (G u)).isReg then 1 else 0)
+        (g' := fun u => if (C.ph (upd G t g' u)).isReg then 1 else 0) htT fun u hu => by
+          rw [hph u hu]
+      have e1 : (if (C.ph (upd G t g' t)).isReg then 1 else 0) = 1 := by rw [upd_self, hg']; rfl
+      have e2 : (if (C.ph (G t)).isReg then 1 else 0) = 0 := by rw [ht]; rfl
+      rw [hlast]; unfold nreg at hw₀ ⊢; omega
+    · rw [hlast, hxs]
+      refine Nat.le_trans hs₀ (claims_mono (fun u _ => ?_) (tsum_congr fun u _ => ?_) ?_)
+      · by_cases hu : u = t
+        · have : C.cl L G m u = 0 := by unfold cl; rw [hu, ht]; rfl
+          omega
+        · rw [cl_upd_ne hu]; unfold cl regCl; rw [hqd, hwk, hE]; exact Nat.le_refl _
+      · by_cases hu : u = t
+        · rw [hu, upd_self, hg', ht]; rfl
+        · rw [hph u hu]
+      · unfold nq
+        refine tsum_le fun u _ => ?_
+        by_cases hu : u = t
+        · rw [hu, ht]; exact Nat.zero_le _
+        · rw [hph u hu, hqd]; exact Nat.le_refl _
   refine ⟨by omega, fun k hk => ?_, fun k hk => ?_, by rw [hE]; exact hI.e32,
     by rw [hE]; exact hI.ep, fun q h0 hq hlt' => ?_, fun v q n' sh h => ?_, fun u i' e' h => ?_,
-    fun u i' jr' sn' e' h => ?_, fun w hw hp => ?_, fun w hw hp => ?_, ?_, fun u h => ?_,
+    fun u i' jr' sn' e' h => ?_, fun w hw hp => ?_, fun w hw hp => ?_, hcnt, fun u h => ?_,
     fun u h => ?_, fun u v hu hv => ?_, fun u h => ?_, fun u h => ?_, fun u h => ?_,
-    by rw [hwt, hk]; exact hI.qnd, fun u sh h => ?_, fun u sh c h => ?_⟩
+    by rw [hwt, hk]; exact hI.qnd, fun u sh h => ?_, fun u sh c h => ?_,
+    hI.regw_step (.inr ⟨x, hS⟩) (fun _ _ _ _ h => by rw [hg'] at h; cases h; exact .inr hsz.symm)
+      hcnt⟩
   · -- (H1) values
     by_cases hk' : k < (C.S.hist m).size
     · rw [hlt k hk']; exact hI.sv k hk'
@@ -2059,34 +2211,6 @@ theorem Inv.register {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i : Nat}
     by_cases hwt' : w.1 = t
     · exact hI.qw w hw (by rw [hwt', ht]; rfl)
     · rw [hph _ hwt'] at hp; exact hI.qw w hw hp
-  · -- (C) one registered waiter more; the claims only grow
-    obtain ⟨T, hT, hw₀, hs₀⟩ := hI.cnt
-    have htT : t < T := Inv.lt_bound hT (by rw [ht]; exact nofun)
-    have hT' : ∀ u, T ≤ u → C.ph (upd G t g' u) = .out := fun u hu => by
-      by_cases e' : u = t
-      · subst e'; simp only [ThreadId] at *; omega
-      · rw [hph u e']; exact hT u hu
-    refine ⟨T, hT', ?_, ?_⟩
-    · have := tsum_upd (g := fun u => if (C.ph (G u)).isReg then 1 else 0)
-        (g' := fun u => if (C.ph (upd G t g' u)).isReg then 1 else 0) htT fun u hu => by
-          rw [hph u hu]
-      have e1 : (if (C.ph (upd G t g' t)).isReg then 1 else 0) = 1 := by rw [upd_self, hg']; rfl
-      have e2 : (if (C.ph (G t)).isReg then 1 else 0) = 0 := by rw [ht]; rfl
-      rw [hlast]; unfold nreg at hw₀ ⊢; omega
-    · rw [hlast, hxs]
-      refine Nat.le_trans hs₀ (claims_mono (fun u _ => ?_) (tsum_congr fun u _ => ?_) ?_)
-      · by_cases hu : u = t
-        · have : C.cl L G m u = 0 := by unfold cl; rw [hu, ht]; rfl
-          omega
-        · rw [cl_upd_ne hu]; unfold cl regCl; rw [hqd, hwk, hE]; exact Nat.le_refl _
-      · by_cases hu : u = t
-        · rw [hu, upd_self, hg', ht]; rfl
-        · rw [hph u hu]
-      · unfold nq
-        refine tsum_le fun u _ => ?_
-        by_cases hu : u = t
-        · rw [hu, ht]; exact Nat.zero_le _
-        · rw [hph u hu, hqd]; exact Nat.le_refl _
   · rw [hth]
     by_cases hu : u = t
     · rw [hu]; exact hI.ex t (by rw [ht]; exact nofun)
@@ -2136,7 +2260,8 @@ theorem Inv.bump {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {q n : Nat} {
     fun u i e h => ?_, fun u i jr sn e h => ?_, fun w hw hp => ?_, fun w hw hp => ?_,
     hI.cnt_bump ht hg' hS hsz hqd hwk, fun u h => ?_, fun u h => ?_, fun u v hu hv => ?_,
     fun u h => ?_, fun u h => ?_, fun u h => ?_, by rw [hwt, hk]; exact hI.qnd,
-    fun u sh' h => ?_, fun u sh' c h => ?_⟩
+    fun u sh' h => ?_, fun u sh' c h => ?_, fun u i jr sn e h => by
+      rw [hph u (hnt u (by rw [h]; exact nofun))] at h; rw [hS]; exact hI.regw u i jr sn e h⟩
   · -- the epoch's values
     by_cases hk' : k < (C.Ep.hist m).size
     · rw [hlt k hk']; exact hI.e32 k hk'
@@ -2333,7 +2458,9 @@ theorem Inv.wake {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {n q c : Nat}
     by rw [hE]; exact hI.e32, by rw [hE]; exact hI.ep, fun q h0 hq hlt => ?_,
     fun v q n' sh' h => ?_, fun u i e h => ?_, fun u i jr sn e h => ?_, fun w hw hp => ?_,
     fun w hw hp => ?_, hcnt, fun u h => ?_, fun u h => ?_, fun u v hu hv => ?_,
-    fun u h => ?_, fun u h => ?_, fun u h => ?_, ?_, fun u sh' h => ?_, fun u sh' c' h => ?_⟩
+    fun u h => ?_, fun u h => ?_, fun u h => ?_, ?_, fun u sh' h => ?_, fun u sh' c' h => ?_,
+    fun u i jr sn e h => by
+      rw [hph u (hout u _ h nofun)] at h; rw [hS]; exact hI.regw u i jr sn e h⟩
   · rw [hS] at hq hlt ⊢; rw [hE]
     rcases hI.pub q h0 hq hlt with ⟨v, n', sh', hv, hn'⟩ | h
     · have hvt : v ≠ t := fun e' => by rw [e', ht] at hv; cases hv
