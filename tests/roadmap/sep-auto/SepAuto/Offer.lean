@@ -62,6 +62,14 @@ theorem store_in_slot (q : Ptr) (s : Slice) (R : FAssn) (c : MemM Unit)
     FTotalTriple (slotAt q 8 16 ⋆ R) (do let _ ← Zig.store (α := Slice) 8 q s; c) (fun _ => R ⋆ slotAt q 8 16) := by
   fsym [hc]
 
+/-- The same next to the authority of the slot's block, which the zero-size store's rule takes: that rule's
+size condition is refuted for a slice, so the slot's view goes first. -/
+theorem store_in_slot_of_block (q : Ptr) (b : BlockId) (A : Nat) (s : Slice) (hb : q.block = some b)
+    (h0 : q.off = 0) (hA : A % 8 = 0) :
+    CTriple (slotAt q 8 16 ⋆ bauth b 16 .stack Frac.one ⋆ known b A)
+      (ConcM.liftMem (Tgt := Unit) (Zig.store (α := Slice) 8 q s))
+      (fun _ => bauth b 16 .stack Frac.one ⋆ known b A ⋆ up (pts q 8 s)) := by fsym
+
 /-- A slot has no value before the store: a call that reads one is not reached. -/
 theorem unwritten_slot_rejected (q : Ptr) (s : Slice) (c : MemM Unit)
     (hc : FTotalTriple (up (pts q 8 s)) c (fun _ => up (pts q 8 s)))

@@ -10422,6 +10422,11 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if ← undecided cond then
         trace[fsym] "split on a condition of a rule's precondition {cond}"
         return ← splitWalk g cond
+  -- only a rule whose side goal is refuted applies: the views first, which may give another rule its
+  -- atoms (a value stored over a stack slot with any contents, `slotAt`, next to the block's
+  -- authority: the zero-size store's rule finds its atoms, the region's rule needs the view)
+  if partial?.isSome && !partialRule then
+    if let some r ← viewed wanted then return r
   -- a rule's side goal that the facts do not decide, with an assertion-level `if` of the state
   -- that they do not decide either: the `if` first, as each case has its own atoms and their
   -- facts may decide the side goal (`resize`'s `end_index -= len - n`: its bound follows from the

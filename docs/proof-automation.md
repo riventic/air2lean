@@ -319,7 +319,8 @@ type inside it. A view of several atoms, `EUpd (X₁ ⋆ X₂) Y`, is a **join**
 made of the state's atoms `X₁` and `X₂` (`errPayload_join`, `optPayload_join`; `joinLemma?`), as a
 struct is joined from its fields. A view with an atom that unifies with the wanted one goes before one
 that only has its head (`offered_arr` before `offered_arr_split`; regression
-`tests/roadmap/sep-auto/SepAuto/Offer.lean`). The planner notes
+`tests/roadmap/sep-auto/SepAuto/Offer.lean`). The views also go before a rule of which a side goal is
+refuted (the zero-size store's rule, for a value with bytes). The planner notes
 each atom it did not find in the state (a rule's precondition, a return's postcondition); when
 the step is stuck (no rule applies with more facts either; a return that neither the planner nor
 the caller's updates close), `fsym` views every state atom of that atom's block whose view
