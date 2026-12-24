@@ -3,8 +3,8 @@
 # translated from their real AIR down to `posix.mmap`/`munmap`/`mremap` (ZigLean/Os/Mmap.lean).
 # P4b: resize/remap/free of a sequential program (seq.zig) proved against the full-state FAllocSpec
 # (PageSpec.lean, PageSpecMacos.lean), the same entries as concurrent functions (page.zig;
-# PageConc.lean, PageConcMacos.lean), the whole vtable with alloc for every alignment (PageAlloc.lean for
-# x86_64-linux, PageAllocMacos.lean for aarch64-macos, over the hint state of PageTok.lean), the
+# PageConc.lean, PageConcMacos.lean), the whole vtable with alloc for every alignment
+# (PageAlloc.lean for x86_64-linux, PageAllocMacos.lean for aarch64-macos, over the hint state of PageTok.lean), the
 # obstructions (PageObstruction.lean), the O5 regressions (PageAlloc.alloc_high, alloc_top, alloc_edge), the
 # mutants of realloc (mutant.sh); the four entries as thread triples and CAllocSpec (PageThread.lean for
 # x86_64-linux, PageThreadMacos.lean for aarch64-macos); the memory-safety tutorial's refuted
@@ -90,8 +90,7 @@ prove() {  # prove LINES: build, audit and run the library of the current tree; 
   # translated PageAllocator cannot satisfy AllocSpec, docs/alloc-page.md: PageObstruction.lean),
   # resize/remap/free against the full-state FAllocSpec (PageSpec.lean for x86_64-linux,
   # PageSpecMacos.lean for aarch64-macos: the invariant PageTok.lean and `fsym`), PageConc,
-  # PageConcMacos, PageAlloc,
-  # PageAllocMacos, PageThread, PageThreadMacos, PageCreation, ListsPage and KernelBytes.
+  # PageConcMacos, PageAlloc, PageAllocMacos, PageThread, PageThreadMacos, PageCreation, ListsPage and KernelBytes.
   python3 -B scripts/fixtures.py build AllocTranslated
   # Axioms from the built environment. The mutants of `realloc` (a shrink that leaks the cut
   # pages, a failed remap that unmaps the old mapping, a remap to the old length) fail PageSpec

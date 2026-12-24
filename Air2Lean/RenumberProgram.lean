@@ -15,8 +15,8 @@ function only through its local memory, sync, shared-step, task and callee facts
 These facts are proved invariant under every injective renaming here (`usesMemoryLocally_ren`,
 `syncLocally_ren`, `sharedLocally_ren`, `tasks_ren`, `callees_ren`, `calleesOf_ren`). The proof
 sees a renamed body as the original one with `renInst` applied to each instruction
-(`allInsts_renFunc`), whose operation has the original effects with every operand and target renamed (`effectsIn_renOp`), and every
-lookup by instruction ID commutes with the renaming because it is injective (`find?_id_ren`).
+(`allInsts_renFunc`), whose operation has the original effects with every operand and target
+renamed (`effectsIn_renOp`), and every lookup by instruction ID commutes with the renaming because it is injective (`find?_id_ren`).
 Each memory analysis (`placeRoots`, `deadUndefStores`, `escapingAllocs`, ...) is the original
 one renamed, from one lemma per named instruction test of `Memory.lean`.
 -/

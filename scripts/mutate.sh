@@ -1471,6 +1471,5 @@ tree_mutation bd threads Air2Lean/Memory.lean \
   '          false)' check tests/roadmap/address-reuse/check.sh \
   ' differ: '
 
-
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }
 [ "$all_detected" -eq 1 ]

@@ -41,8 +41,8 @@ globs = ["AllocPolicy.+"]
 name = "AllocTranslated"
 srcDir = "alloc-translated"
 globs = ["AllocTranslated.+", "KernelBytes", "ListsPage", "PageAlign", "PageAlloc", "PageAllocMacos",
-         "PageConc", "PageConcMacos", "PageCreation", "PageEdge", "PageObstruction", "PageSpec", "PageSpecMacos", "PageThread", "PageThreadMacos",
-         "PageTok"]
+         "PageConc", "PageConcMacos", "PageCreation", "PageEdge", "PageObstruction", "PageSpec",
+         "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok"]
 
 # M03: the compiled runner of the translated PageAllocator's requests above 1 MiB
 # (alloc-translated/AllocTranslated/Large.lean, built and run by alloc-translated/check.sh in a
