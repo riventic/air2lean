@@ -6,11 +6,11 @@ import ArenaSpecFixed.AllocFree
 
 namespace AllocArena.ArenaSpecFixed
 
-open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
+open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux NodeLayout
 
 section Alloc
 
-attribute [local fsym_atom] listSeg
+attribute [local fsym_atom] listSeg NodeLayout.WholeAt
 
 variable (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
   (γ e : Nat) (ctx : Ptr)
@@ -107,9 +107,30 @@ theorem loop31_ct (φ : Frac) (s : heap_ArenaAllocator_allocLocals) :
       cases s
       fsym [nodeSizeFor_spec, CAllocSpec.resize_upTo h hfit, push_found CI ctx]
     cases x <;> try exact pass fun _ h => h
-    sorry
+    refine CTriple.eupd_post ?_ (partP_part CI γ e ctx)
+    cases s
+    refine CTriple.ex fun N => CTriple.ex fun A => CTriple.ex fun Sz => CTriple.ex fun K => CTriple.ex fun sz =>
+      CTriple.ex fun q => CTriple.ex fun l₁ => CTriple.ex fun l₂ => CTriple.ex fun nxt =>
+        CTriple.lift fun ⟨e1, e2, e3, e4, e5, ⟨e6, e7⟩, e8⟩ => ?_
+    dsimp only at e1 e2 e3 e4 e5 e6 e7 e8
+    subst e1 e5 e3
+    simp only [Rest, Found]
+    rcases l₂.eq_nil_or_concat with rfl | ⟨m₂, z, rfl⟩ <;>
+      simp only [List.concat_eq_append, lastN_mid, lastN_nil, lastN_snoc, Option.none_or, Option.some_or, Option.some.injEq] at e4 <;>
+      subst e4 <;> rcases l₁.eq_nil_or_concat with rfl | ⟨m₁, p, rfl⟩ <;> try rcases m₁ with _ | ⟨f, m₁⟩
+    all_goals simp only [List.concat_eq_append, List.nil_append, List.cons_append, listSeg, listSeg_append, lastN_nil,
+      ← List.cons_append, lastN_snoc]
+    · fsym [tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
+    · fsym [push_one CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
+    · fsym [push_ends CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
+    · fsym [push_last CI ctx, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
+    · fsym [push_ends CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
+    · fsym [push_mid CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
   cases x <;> try exact pass fun _ h => h
-  sorry
+  refine CTriple.eupd_post ?_ (partP_part CI γ e ctx)
+  cases s
+  fsym [nodeSizeFor_spec, alignedIndex_spec, CAllocSpec.alloc_upTo h hfit, tryPush_ct CI γ e ctx,
+    FTotalTriple.region_storePacked_wpts, FTotalTriple.region_storeAll, FTotalTriple.region_storeBytesAll]
 
 end Alloc
 

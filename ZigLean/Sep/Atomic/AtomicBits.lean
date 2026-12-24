@@ -85,11 +85,24 @@ end FTotalTriple
 
 /-! ## The block of a word -/
 
+/-- **Owned bytes from `lo` on**, whatever holds them: their block is live from `lo` on and reaches their end. -/
+theorem Live.of_ownsList {P : FAssn} {b : BlockId} {lo n : Nat} (h : OwnsList (locRange b lo n) P) (hn : 0 < n) :
+    Live b lo (lo + n) P := fun m r rF hh hp => by
+  have cell : ∀ x, lo ≤ x → x < lo + n → ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧ x < blk.bytes.size ∧
+      blk.kind.mappedLo ≤ x := fun x h1 h2 => by
+    obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp ((h r hp).2 (b, x) (mem_locRange.mpr ⟨rfl, h1, h2⟩))
+    obtain ⟨blk, hb, hl, hs, hlo, -⟩ := hh.block hfc
+    exact ⟨blk, hb, hl, hs, hlo⟩
+  obtain ⟨blk, hb, hl, -, hlo⟩ := cell lo (Nat.le_refl _) (by omega)
+  obtain ⟨blk', hb', -, hs, -⟩ := cell (lo + n - 1) (by omega) (by omega)
+  cases hb.symm.trans hb'
+  exact ⟨blk, hb, hl, hlo, by omega⟩
+
 /-- A word: its block is live from the word on and reaches the word's end (`Live.region`). -/
 theorem Live.wptsE {α : Type} [Enc α] {p : Ptr} {v : α} {b : BlockId} (hpb : p.block = some b) :
-    Live b p.off.toNat (p.off.toNat + 8) (wptsE p v) := fun m r rF hh h => by
-  obtain ⟨A, S, K, bs, tg, -, -, hs, -, hab⟩ := h
-  exact Live.bytes (n := 8) hpb (fun _ h => ⟨A, S, K, bs, by omega, by omega, h⟩) m r rF hh ⟨abytesAt_bytesAt hab, hab.1, hab.2.1⟩
+    Live b p.off.toNat (p.off.toNat + 8) (wptsE p v) := fun m r rF hh h =>
+  let ⟨_, h⟩ := wptsE_tpts h
+  Live.of_ownsList (OwnsList.tptsE hpb) (by decide) m r rF hh h
 
 theorem Live.wpts {p : Ptr} {v : BitVec 64} {b : BlockId} (hpb : p.block = some b) :
     Live b p.off.toNat (p.off.toNat + 8) (wpts p v) :=

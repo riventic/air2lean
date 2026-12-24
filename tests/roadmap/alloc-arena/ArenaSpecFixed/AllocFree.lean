@@ -78,9 +78,9 @@ theorem push_ct (u : Option Ptr) (F L : Ptr) (ns : List ChildNode) (hL : lastN n
 
 end List
 
-/-- **The list with the chosen node**: the nodes `l₁` before the node `nd` at `B`, and `l₂` after it. -/
+/-- **The list with the chosen node**: the nodes `l₁` before the node `nd` at `B`, open, and `l₂` after it. -/
 def Found (F B : Ptr) (nd : ChildNode) (l₁ l₂ : List ChildNode) (nxt : Option Ptr) : FAssn :=
-  listSeg (node.WholeAt CI) (some F) (some B) l₁ ⋆ (node.WholeAt CI B nd nxt ⋆ listSeg (node.WholeAt CI) nxt none l₂)
+  listSeg (node.WholeAt CI) (some F) (some B) l₁ ⋆ (node.NodeAt CI B nd nxt ⋆ listSeg (node.WholeAt CI) nxt none l₂)
 
 /-- `pushFreeList` of a list with a chosen node (told by its parts), whole again. -/
 theorem push_found (u : Option Ptr) (F L B N : Ptr) (A Sz : Nat) (K : BlockKind) (sz : Nat) (q : Frac) (l₁ l₂ : List ChildNode)
@@ -110,19 +110,33 @@ theorem push_last (u : Option Ptr) (F L : Ptr) (m : List ChildNode) (z : ChildNo
     (mem CI ctx u none ⋆ (listSeg (node.WholeAt CI) (some F) (some L) m ⋆ plain))) (by rw [Found]; ac_rfl)
     (sep_mono_left (fun _ h => sep_comm (sep_lift.mpr ⟨rfl, h⟩)) h)⟩
 
-/-- `pushFreeList` of a list told as the nodes `m₁` and `p` at `Q`, the nodes `m₂` and the last one, `z` at `L`. -/
-theorem push_mid (u nxt : Option Ptr) (F Q L : Ptr) (m₁ m₂ : List ChildNode) (p z : ChildNode) :
-    CTriple (Tgt := Tgt) (mem CI ctx u none ⋆ (listSeg (node.WholeAt CI) (some F) (some Q) m₁ ⋆
-        (node.WholeAt CI Q p nxt ⋆ (listSeg (node.WholeAt CI) nxt (some L) m₂ ⋆ (node.WholeAt CI L z none ⋆ plain)))))
+/-- `pushFreeList` of a list told as its first node, the nodes `m`, and the last one, `z` at `L`. -/
+theorem push_ends (u q : Option Ptr) (F L : Ptr) (f z : ChildNode) (m : List ChildNode) :
+    CTriple (Tgt := Tgt) (mem CI ctx u none ⋆ (node.WholeAt CI F f q ⋆ (listSeg (node.WholeAt CI) q (some L) m ⋆
+        (node.WholeAt CI L z none ⋆ plain)))) (heap_ArenaAllocator_pushFreeList ctx F L)
+      (fun _ => FAssn.ex fun cf : Nat => mem CI ctx u (some F) ⋆ (node.ChainC CI (some F) cf ⋆ plain)) :=
+  CTriple.pre (push_last CI ctx u F L (f :: m) z) fun _ h => sep_mono_right (fun _ h =>
+    sep_mono_left (Q := listSeg (node.WholeAt CI) (some F) (some L) (f :: m)) (fun _ h => ⟨F, q, sep_lift.mpr ⟨rfl, h⟩⟩)
+      (sep_assoc' h)) h
+
+/-- `pushFreeList` of a list told as its first node, the nodes `m₁`, `p` at `Q`, the nodes `m₂`, and the last one. -/
+theorem push_mid (u q nxt : Option Ptr) (F Q L : Ptr) (f p z : ChildNode) (m₁ m₂ : List ChildNode) :
+    CTriple (Tgt := Tgt) (mem CI ctx u none ⋆ (node.WholeAt CI F f q ⋆ (listSeg (node.WholeAt CI) q (some Q) m₁ ⋆
+        (node.WholeAt CI Q p nxt ⋆ (listSeg (node.WholeAt CI) nxt (some L) m₂ ⋆ (node.WholeAt CI L z none ⋆ plain))))))
       (heap_ArenaAllocator_pushFreeList ctx F L)
       (fun _ => FAssn.ex fun cf : Nat => mem CI ctx u (some F) ⋆ (node.ChainC CI (some F) cf ⋆ plain)) := by
-  refine CTriple.pre (push_last CI ctx u F L (m₁ ++ p :: m₂) z) fun _ h => ?_
-  refine sep_mono_right (fun _ h => ?_) h
-  refine sep_mono_left (Q := listSeg (node.WholeAt CI) (some F) (some L) (m₁ ++ p :: m₂)) (fun _ h => ?_)
-    (of_eq (Q := (listSeg (node.WholeAt CI) (some F) (some Q) m₁ ⋆ (node.WholeAt CI Q p nxt ⋆
+  refine CTriple.pre (push_ends CI ctx u q F L f z (m₁ ++ p :: m₂)) fun _ h => ?_
+  refine sep_mono_right (fun _ => sep_mono_right fun _ h => ?_) h
+  refine sep_mono_left (Q := listSeg (node.WholeAt CI) q (some L) (m₁ ++ p :: m₂)) (fun _ h => ?_)
+    (of_eq (Q := (listSeg (node.WholeAt CI) q (some Q) m₁ ⋆ (node.WholeAt CI Q p nxt ⋆
       listSeg (node.WholeAt CI) nxt (some L) m₂)) ⋆ (node.WholeAt CI L z none ⋆ plain)) (by ac_rfl) h)
   rw [listSeg_append]
   exact ⟨some Q, sep_mono_right (fun _ x => ⟨Q, nxt, sep_lift.mpr ⟨rfl, x⟩⟩) h⟩
+
+/-- A store of a whole node's link. -/
+theorem wholeAt_storeNext (N : Ptr) (nd : ChildNode) (q x : Option Ptr) :
+    FTTotalTriple (node.WholeAt CI N nd q) (Zig.store (α := Option Ptr) 8 (N.add 16) x) (fun _ => node.WholeAt CI N nd x) := by
+  fsym [FTotalTriple.region_storeAll]
 
 /-- `loop375`'s invariant: the nodes passed (`NodeLayout.Search`) and the list from the cursor. -/
 def Inv375 (x : Option Ptr) (s0 s : heap_ArenaAllocator_allocLocals) : FAssn :=

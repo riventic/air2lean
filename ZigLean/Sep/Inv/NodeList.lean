@@ -1,5 +1,6 @@
 import ZigLean.Sep.Inv.NodeBump
 import ZigLean.Sep.Inv.ListSeg
+import ZigLean.Sep.Atomic.AtomicBits
 
 /-!
 # Lists of whole nodes, by segments
@@ -33,20 +34,30 @@ theorem listSeg_append {tl : Option Ptr} {ys : List V} : ∀ {xs : List V} {hd :
     · obtain ⟨p, q, hp, h⟩ := listSeg_cons h
       exact ⟨p, q, sep_lift.mpr ⟨hp, by rw [show xs.append ys = xs ++ ys from rfl, listSeg_append]; exact sep_mono_right (fun _ h => ⟨md, h⟩) h⟩⟩
 
+/-- `null` starts no segment that ends at a node. -/
+@[fsym_facts] theorem facts_listSeg_none {p : Ptr} : ∀ {vs : List V}, Auto.AtomFacts (listSeg N none (some p) vs) False
+  | [], _, h => nomatch h.1
+  | _ :: _, _, ⟨_, _, h⟩ => nomatch (sep_lift.mp h).1
+
 end Append
 
 namespace NodeLayout
 
 variable (Y : NodeLayout) (CI : ChildAlloc)
 
-/-- **A whole node** `nd` at `N` whose link word holds `nxt`: the node of `NodeLayout.Chain`. -/
-def WholeAt (N : Ptr) (nd : ChildNode) (nxt : Option Ptr) : FAssn :=
+/-- **A whole node** `nd` at `N` whose link word holds `nxt`, open: its header, its buffer, the child's token and share. -/
+def NodeAt (N : Ptr) (nd : ChildNode) (nxt : Option Ptr) : FAssn :=
   FAssn.ex fun i : BitVec 64 => FAssn.ex fun buf : Array Byte =>
     ⟪nd.N = N ∧ nd.Facts Y ∧ buf.size = nd.sz - Y.hdr⟫ ⋆
       ((Y.words nd.N nd.sz i ⋆ (up (regionIn (nd.N.add Y.link) nd.A nd.S nd.K 8 (Enc.encode nxt)) ⋆
         (CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q ⋆ pshare nd.N nd.q (nd.N.off.toNat + nd.sz) CI.tag))) ⋆
         (up (regionIn (nd.N.add Y.hdr) nd.A nd.S nd.K 1 buf) ⋆
           pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + nd.sz) CI.tag))
+
+/-- **A whole node of a list** (`NodeLayout.Chain`): `NodeAt`. A walk that opens only the node it works on keeps the
+other nodes as atoms (`attribute [local fsym_atom] NodeLayout.WholeAt`) with their facts and `Live.wholeAt`: the
+regions of `n` open nodes would give the solver a disjointness fact for each pair. -/
+def WholeAt (N : Ptr) (nd : ChildNode) (nxt : Option Ptr) : FAssn := Y.NodeAt CI N nd nxt
 
 variable {Y CI}
 
@@ -100,11 +111,32 @@ it has chosen, whose predecessor is `bp`. Nothing is chosen only before the firs
 
 variable {Y CI}
 
-/-- A node's own pointer: a fact of the whole node where a proof keeps it as one atom. -/
-@[fsym_facts] theorem wholeAt_N {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} :
-    Auto.AtomFacts (Y.WholeAt CI N nd nxt) (nd.N = N) := fun _ h => by
+/-- A node's own pointer. -/
+theorem wholeAt_N {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} : Auto.AtomFacts (Y.WholeAt CI N nd nxt) (nd.N = N) :=
+  fun _ h => by obtain ⟨_, _, h⟩ := h; exact (sep_lift.mp h).1.1
+
+/-- The facts of a whole node that a walk keeps as one atom. -/
+@[fsym_facts] theorem facts_wholeAt {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} :
+    Auto.AtomFacts (Y.WholeAt CI N nd nxt) (nd.N = N ∧ (∃ b, N.block = some b) ∧ 0 ≤ N.off) := fun r h => by
+  have hN := wholeAt_N r h
+  subst hN
   obtain ⟨_, _, h⟩ := h
-  exact (sep_lift.mp h).1.1
+  obtain ⟨⟨-, hf, -⟩, h⟩ := sep_lift.mp h
+  obtain ⟨_, _, -, -, -, ⟨_, _, -, -, ⟨⟨-, -, b, hb, -⟩, -⟩, -⟩⟩ := h
+  exact ⟨rfl, ⟨b, hb⟩, hf.1⟩
+
+/-- A whole node: its block is live from the node on. -/
+@[fsym_provider] theorem _root_.Zig.Live.wholeAt [hY : Y.Lawful] {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} {b : BlockId}
+    (hb : N.block = some b) (hl : 0 < Y.link.toNat) :
+    Live b N.off.toNat (N.off.toNat + Y.link.toNat) (Y.WholeAt CI N nd nxt) := fun m r rF hh h => by
+  have hN := wholeAt_N r h
+  subst hN
+  obtain ⟨_, _, h⟩ := h
+  exact (Live.of_ownsList (hY.words hb) hl).of_within (fun _ h => ⟨_, sep_assoc h⟩) m r rF hh (sep_lift.mp h).2
+
+/-- **An opened node is whole again.** -/
+theorem wholeAt_close {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} : EUpd (Y.NodeAt CI N nd nxt) (Y.WholeAt CI N nd nxt) :=
+  EUpd.of_imp fun _ h => h
 
 /-- The passed nodes as one segment. -/
 private theorem search_seg {x y it bp b : Option Ptr} {r : Res} (h : Y.Search CI x y it bp b r) :
