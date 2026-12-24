@@ -1,5 +1,6 @@
 import IoThreaded.Slots
 import ZigLean.Sep.Std.ThreadFutexLock
+import ZigLean.Sep.Std.ThreadFutexSched
 
 /-!
 # The macOS futex slots of `Io.Threaded` (0.16.0, 0.17.1) at a lock's word and at a word next to it
@@ -149,6 +150,11 @@ theorem waitLock_wp {e : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → 
   obtain ⟨_, hw⟩ := wait_code
   exact FutexWaitCode.lock_wp (.darwin (waitOf _ hw)) hP hcost hc1 he hg hok hpre hcur hi h
 
+/-- Why the two wake rules ask for the caller's part: `IoFutexImpl.wakeLock_wp` admits every part of
+the thread, also the empty one, and the empty part cannot pay the tick of the loop. -/
+theorem empty_part_does_not_pay (t : ThreadId) : ¬ payUnmetered t rnil := by
+  unfold payUnmetered; decide
+
 /-- **`IoFutexImpl.wakeLock_wp`** of the translated `futexWake`, with one more premise: the
 caller's part pays the loop's ticks (`payUnmetered`). -/
 theorem wakeLock_wp {c : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
@@ -196,5 +202,23 @@ theorem wakeWord_wp {c : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → 
   have := (wakeOf _ hw).word_wp hP hcost hW hap hc hu hlive hcur hi h
   rwa [show (wakeOf _ hw).wake W.ptr c = Io_Threaded_Thread_futexWake W.ptr c from
     ite_eq_right (by rw [beq_iff_eq]; rintro rfl; simp at hc)] at this
+
+/-- **`IoFutexImpl.waitSched_wp`** of the translated `futexWaitUncancelable`, with one more premise:
+the client's facts of the kernel's compare (`FutexCompare`). The code has no step of its own
+(`Admin` is empty). -/
+theorem waitSched_wp {p : Ptr} {e : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hcost : P.cost = none) (hns : P.strict = false) (hcur : m.current = t)
+    (hi : P.inv (upd G t g) m)
+    (hkeep : ∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂)
+    (hbytes : ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      ∃ v : BitVec 32, ∀ b, p.block = some b → curBytes m₁ b p.off.toNat 4 = Enc.encode v)
+    (hread : ∀ G₁ m₁ m₂ bid blk o, G₁ t = g → P.inv G₁ m₁ → m₁.current = t →
+      m₁.access p 4 4 = pure (bid, blk, o) →
+      ((recordAccess bid o 4 .atomicRead).run m₁).run = some (.ok ((), m₂)) → P.inv G₁ m₂)
+    (hcmp : FutexCompare P t g p)
+    (h : ∀ d, d ≤ n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q () G₁ m' d) :
+    P.WP t (Io_Threaded_Thread_futexWaitUncancelable p e none) Q G m n := by
+  obtain ⟨_, hw⟩ := wait_code
+  exact (waitOf _ hw).sched_wp hcost hns hcur hi hkeep hbytes hread hcmp h
 
 end IoThreaded.Macos

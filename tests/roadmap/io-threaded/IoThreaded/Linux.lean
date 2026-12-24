@@ -1,5 +1,6 @@
 import IoThreaded.Slots
 import ZigLean.Sep.Std.ThreadFutexLock
+import ZigLean.Sep.Sync.IoFutex
 
 /-!
 # The Linux futex slots of `Io.Threaded` (0.16.0, 0.17.1) at a lock's word and at a word next to it
@@ -134,5 +135,87 @@ request to `maxInt(i32)`. -/
 theorem wake_clamps : ∃ (c : BitVec 32) (k : Nat),
     Os.wakeSize (some (Os.Linux.wakeLimit (LinuxWakeCode.count c))) k < min c.toNat k :=
   ⟨4294967295, 4294967295, by decide⟩
+
+/-! ## The wait at a protocol without a lock (`IoFutexImpl.waitSched_wp`)
+
+The Linux wait frees its `timespec` block after the kernel's wait. In between any thread may run,
+and a protocol of this family has no part that says which block is the wait's own. So the
+implementation's own steps (`Admin`) have to include the `free` of a block that the client cannot
+tell from one it relies on. -/
+
+/-- The word: the first four bytes of block `0`. -/
+def word : Ptr := ⟨some 0, 0⟩
+
+/-- A word that holds `0`, before the wait. -/
+def start : Mem :=
+  ((do let b ← Zig.alloc .global 4 4
+       store (α := BitVec 32) 4 b 0) : MemM Unit).run {}
+    |>.run.elim {} fun r => r.toOption.elim {} (·.2)
+
+/-- The protocol that asks for a word that holds `0` and for no dead block. -/
+def liveP : Proto Tgt Unit where
+  inv _ m := curBytes m 0 0 4 = Enc.encode (0 : BitVec 32) ∧ m.blocks.all (·.live) = true
+  init _ _ := True
+  fin _ := True
+
+/-- The run is at its first stop, an oracle's pick, and returns with a dead block when it goes on
+at once with the first option. -/
+def pickFrees {α : Type} : {n : Nat} → CoN Tgt (α × Mem) n → Bool
+  | _, .sync (.pick _) m k =>
+    match k (0 : Nat) { m with current := 0 } with
+    | .leaf (some (.ok (_, m'))) => !m'.blocks.all (·.live)
+    | _ => false
+  | _, _ => false
+
+/-- The translated wait for `1` finds `0` and returns; its `timespec` block is dead. -/
+theorem wait_frees :
+    pickFrees (Io_Threaded_Thread_futexWaitUncancelable word 1 none 1 start) = true := by
+  decide +kernel
+
+/-- Such a run does not keep `liveP`. -/
+theorem not_safe {α : Type} {G : ThreadId → Unit} {n : Nat} (x : CoN Tgt (α × Mem) n)
+    (hu : pickFrees x = true) :
+    ¬ liveP.Safe 0 (fun _ G m _ => liveP.inv G m) start.threads.size G x := by
+  intro h
+  cases x with
+  | leaf => cases hu
+  | sync op m₀ k =>
+    cases op with
+    | pick count =>
+      obtain ⟨hN, g, hi, -, hs⟩ := h
+      have hs := hs (fun _ => ()) m₀ rfl hi (by rw [hN]; decide +kernel) 0 (by omega)
+      unfold pickFrees at hu
+      dsimp only at hu hs
+      split at hu
+      · rename_i hk
+        rw [hk] at hs
+        simp only [Proto.Safe] at hs
+        rw [hs.2.2] at hu
+        cases hu
+      · cases hu
+    | _ => cases hu
+
+/-- **No instance of `IoFutexImpl` has the translated Linux `futexWaitUncancelable` as its wait and
+an `Admin` that keeps live blocks live**: a client that relies on a block of its own could not use
+an instance whose `Admin` frees one. -/
+theorem no_impl (F : IoFutexImpl Tgt)
+    (hF : ∀ io p e, F.wait io p e = Io_Threaded_Thread_futexWaitUncancelable p e none)
+    (hA : ∀ t G m₁ m₂, liveP.inv G m₁ → F.Admin t m₁ m₂ → liveP.inv G m₂) : False := by
+  have h := F.waitSched_wp (P := liveP) (p := word) (e := 1) (t := 0)
+    (G := fun _ => ()) (m := start) (n := 1) (g := ())
+    (Q := fun _ G m _ => liveP.inv G m) ⟨⟩
+    rfl rfl (by decide +kernel) (by constructor <;> decide +kernel)
+    (fun _ m₁ m₂ _ hi hs => by
+      show curBytes m₂ 0 0 4 = _ ∧ _
+      unfold curBytes; rw [hs.1]; exact hi)
+    (fun G₁ m₁ m₂ _ hi ha => hA 0 G₁ m₁ m₂ hi ha)
+    (fun _ m₁ _ hi => ⟨0, fun b hb => by cases hb; exact hi.1⟩)
+    (fun _ m₁ m₂ bid blk o _ hi _ _ hr => by
+      show curBytes m₂ 0 0 4 = _ ∧ _
+      unfold curBytes; rw [External.recordAccess_blocks hr]; exact hi)
+    (fun _ _ _ _ _ hi => hi)
+  rw [hF] at h
+  unfold Proto.WP at h
+  exact not_safe _ wait_frees h
 
 end IoThreaded.Linux

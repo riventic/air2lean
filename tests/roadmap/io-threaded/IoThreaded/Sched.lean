@@ -62,6 +62,27 @@ theorem wait_unspecified :
 
 theorem mixed_word : curBytes mixed 0 0 4 = Enc.encode (0 : BitVec 32) := by decide +kernel
 
+/-- `wordP` admits `mixed` at the stop, so no judgment holds of such a run. -/
+theorem not_safe {α : Type} {Q : α → (ThreadId → Unit) → Mem → Nat → Prop} {N : Nat}
+    {G : ThreadId → Unit} {n : Nat} (x : CoN Tgt (α × Mem) n)
+    (hu : pickUnspecified mixed x = true) : ¬ wordP.Safe 0 Q N G x := by
+  intro h
+  cases x with
+  | leaf => cases hu
+  | sync op m k =>
+    cases op with
+    | pick count =>
+      obtain ⟨-, g, -, -, hs⟩ := h
+      have hs := hs (fun _ => ()) mixed rfl mixed_word (by decide +kernel) 0 (by omega)
+      unfold pickUnspecified at hu
+      dsimp only at hu hs
+      split at hu
+      · rename_i hk
+        rw [hk] at hs
+        simp [Proto.Safe, Error.nativeStops] at hs
+      · cases hu
+    | _ => cases hu
+
 /-- **No instance of `IoFutexImpl` has the translated `futexWaitUncancelable` as its wait**, for
 any `waitPre` and any `Admin` whose steps keep the word's bytes. -/
 theorem no_impl (F : IoFutexImpl Tgt)
@@ -77,26 +98,11 @@ theorem no_impl (F : IoFutexImpl Tgt)
     (fun _ m₁ _ hi => ⟨0, fun b hb => by cases hb; exact hi⟩)
     (fun _ m₁ m₂ bid blk o _ hi _ _ hr => by
       show curBytes m₂ 0 0 4 = _
-      unfold curBytes; rw [recordAccess_blocks hr]; exact hi)
-    (fun _ _ _ _ _ _ _ => trivial)
+      unfold curBytes; rw [External.recordAccess_blocks hr]; exact hi)
+    (fun _ _ _ _ _ _ => trivial)
   rw [hF] at h
   unfold Proto.WP at h
-  have hu := wait_unspecified
-  revert h hu
-  generalize Io_Threaded_Thread_futexWaitUncancelable word 0 none 1 mixed = x
-  intro h hu
-  unfold pickUnspecified at hu
-  split at hu
-  · rename_i n count m₀ k
-    simp only [Proto.Safe] at h
-    obtain ⟨-, g, -, -, hs⟩ := h
-    have hs := hs (fun _ => ()) mixed rfl mixed_word (by decide +kernel) 0 (by omega)
-    split at hu
-    · rename_i hk
-      rw [hk] at hs
-      simp [Proto.Safe, Error.nativeStops] at hs
-    · cases hu
-  · cases hu
+  exact not_safe _ wait_unspecified h
 
 /-- The run has a first stop. -/
 def stops {α : Type} : {n : Nat} → CoN Tgt α n → Bool
