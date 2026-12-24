@@ -28,7 +28,7 @@ theorem swap_self_sep (p : Ptr) (x : BitVec 32) :
 This is a contract for the current generated `MemM` program, in explicit unmetered mode.
 Each invocation, including `n = 0`, pays its modeled frame and restores that charge on return.
 `Pointers.AirCert` relates this program to the AIR semantics, which charges the same frame
-(`Program.framed`; `addDown_step`, `addDown_sound`): every terminating AIR run is this program's.
+(`Program.framed`): the two are equal (`addDown_run`).
 It is not a cost bound, and native frame adequacy retains STK-01.
 -/
 
@@ -73,7 +73,7 @@ private theorem addDown_group (p : Ptr) (t S : Nat) (a : AddDownInvocation) :
 
 /-- `addDown` preserves the current thread and its original stack depth, updates exactly the
 owned accumulator, and preserves its unmetered execution mode. The room includes the base
-invocation's frame. The AIR correspondence is `Pointers.AirCert` (soundness); no native stack
+invocation's frame. The AIR correspondence is `Pointers.AirCert` (`addDown_run`); no native stack
 claim follows from this model proof (STK-01). -/
 theorem addDown_total (p : Ptr) (n : BitVec 32) (x : BitVec 64) (t S D : Nat) :
     FTotalTriple
