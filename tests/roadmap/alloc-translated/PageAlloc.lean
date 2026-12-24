@@ -124,8 +124,8 @@ theorem fallocSpec.creation (_c : Ptr) :
 the fallback address of the next mapping (`Mem.top`, the placement proposes nothing) is that
 page. -/
 def high : Mem :=
-  { (mem0 .fresh) with
-    blocks := (mem0 .fresh).blocks.push
+  { (mem0 .fresh #[]) with
+    blocks := (mem0 .fresh #[]).blocks.push
       { bytes := #[], align := 1, kind := .heap, live := false, addr := 2 ^ 64 - 4097 } }
 
 /-- **O5, fixed.** Before the OS model bounded the address space, `alloc(1, align 8192)` from
@@ -138,10 +138,10 @@ theorem alloc_high : (((vt.alloc ⟨none, 0⟩ 1 13 0).run high).run.map fun r =
 
 /-- The first mapping's block: the one after the program's globals (their number depends on the Zig
 version). -/
-def first : Nat := (mem0 .fresh).blocks.size
+def first : Nat := (mem0 .fresh #[]).blocks.size
 
 /-- `mem0` under a placement that proposes the address `A` for the first mapping. -/
-def placedAt (A : Nat) : Mem := mem0 { propose := fun b => if b == first then some A else none }
+def placedAt (A : Nat) : Mem := mem0 { propose := fun b => if b == first then some A else none } #[]
 
 /-- Near the end of the address space, `alloc(1, align 8192)` maps two pages at
 `2 ^ 47 - 12288`, unmaps the first one (`TotalTriple.munmapPrefix`) and returns the second. -/

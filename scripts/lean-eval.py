@@ -1267,9 +1267,10 @@ class Signature:
     function: str           # the Lean name as declared (may be «quoted»)
     params: tuple           # ((name, kind), ...)
     ret: Kind
-    memory: bool            # a `Zig.MemM` function: run from `mem0 .fresh`
+    memory: bool            # a `Zig.MemM` function: run from `start`
     typed: bool             # resolved against the AIR type table (else integers are assumed unsigned)
     frame: object = None    # a function over places: its input is one `Frame`
+    start: str = 'mem0 .fresh'  # the start memory
 
     @property
     def types(self): return [self.frame] if self.frame else [t for _, t in self.params]
@@ -1357,7 +1358,10 @@ def signature(gen_text, function, air=None, lengths=None):
     if monad not in ('Zig.Result', 'Zig.MemM'):
         raise Unsupported(f'{function} is a {monad} function; the goal search covers sequential Zig.Result and Zig.MemM functions')
     memory = monad == 'Zig.MemM'
-    if memory and not re.search(r'^def mem0 ', gen_text, re.M): raise Unsupported(f'{function} uses memory and Gen.lean has no mem0')
+    mem0 = re.search(r'^def mem0 (.*)$', gen_text, re.M)
+    if memory and not mem0: raise Unsupported(f'{function} uses memory and Gen.lean has no mem0')
+    # A program that reads the oracle of arbitrary words: this run answers 0 to every query.
+    start = 'mem0 .fresh' + (' #[]' if mem0 and '(arbitrary : ' in mem0.group(1) else '')
     typed = isinstance(air, dict) and isinstance(air.get('types'), list) and isinstance(air.get('params'), list)
     if typed and len(air['params']) != len(binders): raise Unsupported(f'{function}: the AIR parameters do not line up with the generated ones')
     # The translation's prefix: the leading part of the AIR name that the Lean name drops (`shapes.` of `shapes.mirror`,
@@ -1370,7 +1374,7 @@ def signature(gen_text, function, air=None, lengths=None):
         if not sep or not re.fullmatch(IDENT, name.strip()): raise Unsupported(f'{function}: unreadable parameter ({binder})')
         params.append((name.strip(), types.resolve(text, air['params'][k] if typed else None)))
     ret = types.resolve(ret_text, air.get('ret') if typed else None)
-    out = Signature(m.group(1), tuple(params), ret, memory, typed, frame_of(function, params, lengths))
+    out = Signature(m.group(1), tuple(params), ret, memory, typed, frame_of(function, params, lengths), start)
     out.ret.renderer(Emit(), out.wide)                    # a result that cannot be rendered is unsupported here, not later
     return out
 
@@ -1603,7 +1607,7 @@ def driver(namespace, sig, rows, *, spec=None, pre=None, print_all=False, max_vi
             lets += '      let some (given, _) := A2LEval.outcome l | throw (IO.userError "malformed row")\n'
             run = 'some given'
         elif sig.memory:
-            run = f'((({call}).run ({namespace}.mem0 .fresh)).run).map (·.map (·.1))'
+            run = f'((({call}).run ({namespace}.{sig.start})).run).map (·.map (·.1))'
         else:
             run = f'({call}).run'
         recorded = '' if given is None else f'''
@@ -1626,7 +1630,7 @@ def A2LEval.outcome : List Nat → Option (({result}) × List Nat)
         head, checks = '', ''
     else:
         # The buffers, then the arguments; the contents of every place before and after the call.
-        head = MEMORY + f'\ndef A2LEval.M0 : Zig.Mem := {namespace}.mem0 .fresh\n\ndef A2LEval.G : Nat := A2LEval.M0.blocks.size\n'
+        head = MEMORY + f'\ndef A2LEval.M0 : Zig.Mem := {namespace}.{sig.start}\n\ndef A2LEval.G : Nat := A2LEval.M0.blocks.size\n'
         if frame.nested:
             head += NESTED
             lets += ('      let np :: l := l | throw (IO.userError "malformed row")\n'

@@ -331,6 +331,29 @@ nonvacuity_witness start_unreached := ⟨0, FAdmit.init .fresh [] (by decide) (b
 
 end ClaimStart
 
+/-! The same root in a program that reads the oracle: `mem0` takes the oracle's words, which the
+companion binds with the placement. -/
+
+namespace ClaimStartOracle
+
+open Zig Witness
+
+def mem0 (σ : Placement) (arbitrary : Array (BitVec 64)) : Mem := { Mem.ofGlobals σ [] with arbitrary }
+
+def ret (v : Nat) : MemM Nat := pure v
+
+theorem start_total (v : Nat) : FTotalTriple (globals []) (ret v) (fun _ => globals []) :=
+  FTotalTriple.ret (Q := fun _ => globals []) v
+
+nonvacuity_witness start_total := ⟨0, FAdmit.init .fresh [] (by decide) (by simp)⟩
+
+reachability_witness start_total :=
+  ⟨.fresh, #[1], 0, _, _,
+    Holds.congrMem (m := Mem.ofGlobals .fresh []) rfl rfl (initRes_holds .fresh [] (by simp)).1,
+    (initRes_holds .fresh [] (by simp)).2, ⟨(Mem.init_fseq .fresh [] (by decide)).1, by decide, by decide⟩, trivial⟩
+
+end ClaimStartOracle
+
 /-! Deliberate spoofs of reserved claim-head names (`assurance/claim-heads.json`, `reserved`).
 Each is a trivially true definition with a retired head's name. `ZigLean.Conc.Total` still
 declares the real heads; this module does not import it, and `theorem_universe.py audit` splits a

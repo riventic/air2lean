@@ -702,12 +702,16 @@ theorem ptrValueAt_ren (hρ : Inj ρ) (f : Func) (roots : Array (InstId × InstI
   simp only [Func.ptrValueAt, renInst_op, renInst_ty, renInst_id, renFunc_types, isArg_renOp,
     Array.any_map, Function.comp_def, ren2, beq_ren hρ]
 
+theorem readsUndefPtr_renOp (f : Func) (op : Op) :
+    (renFunc ρ f).readsUndefPtr (renOp ρ op) = f.readsUndefPtr op := by
+  (simp only [Func.readsUndefPtr, valueOperands_renOp, ptrOperands_renOp, ← Array.map_append,
+    Array.any_map, Function.comp_def, hasUndefExcept_ren]) <;> rfl
+
 theorem usesMemoryAt_ren (hρ : Inj ρ) (f : Func) (roots : Array (InstId × InstId)) (i : Inst) :
     (renFunc ρ f).usesMemoryAt (roots.map (ren2 ρ)) (renInst ρ i) = f.usesMemoryAt roots i := by
   (simp only [Func.usesMemoryAt, renInst_op, renInst_ty, memoryOp, effectsIn_renOp, effects_renOp,
-    renEffects, isDeviceAsm_renOp, isMemAsm_renOp, valueOperands_renOp, ptrOperands_renOp,
-    ← Array.map_append, Array.any_map, Function.comp_def, pointsToMem_ren, hasUndefExcept_ren,
-    ptrValueAt_ren hρ]) <;> rfl
+    renEffects, isDeviceAsm_renOp, isMemAsm_renOp, valueOperands_renOp, Array.any_map,
+    Function.comp_def, pointsToMem_ren, readsUndefPtr_renOp, ptrValueAt_ren hρ]) <;> rfl
 
 /-- **Renaming keeps a function's local memory use** (`Func.usesMemoryLocally`). -/
 theorem usesMemoryLocally_ren (hρ : Inj ρ) (f : Func) :
