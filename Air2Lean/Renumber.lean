@@ -659,12 +659,20 @@ termination_by structural l => l
 
 end
 
+/-- A constant has one value, whatever names and environment. -/
+theorem operand_const_ren (ρ : InstId → InstId) (f : Func) (env env' : Env) (v : Val)
+    (hv : ∀ j, v ≠ .inst j) : operand f env (renVal ρ v) = operand f env' v := by
+  cases v
+  case inst j => exact absurd rfl (hv j)
+  case agg t elems => simpa only [operand, renVal_agg] using constAgg_ren ρ f.noBody (.agg t elems)
+  case unionVal t k v => exact constAgg_ren ρ f.noBody (.unionVal t k v)
+  all_goals simp only [renVal, operand, constVal_ren]
+
 theorem operand_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env : Env) (v : Val) :
     operand f (renEnv ρ env) (renVal ρ v) = operand f (renVals ρ env) v := by
   cases v
-  case agg t elems =>
-    simpa only [operand, renVal_agg] using constAgg_ren ρ f.noBody (.agg t elems)
-  all_goals simp only [renVal, operand, renEnv_apply hρ, renVals, constVal_ren, constAgg, constAgg_ren]
+  case inst j => simp only [renVal, operand, renEnv_apply hρ, renVals]
+  all_goals exact operand_const_ren ρ f _ _ _ (by simp)
 
 theorem operandTy_ren {ρ : InstId → InstId} (hρ : Inj ρ) (env : Env) (v : Val) :
     operandTy (renEnv ρ env) (renVal ρ v) = operandTy env v := by

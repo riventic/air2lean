@@ -9,7 +9,7 @@ oracle (or one named oracle, where the boundary needs a call).
 A read-only copy is `%a = alloc; store(%a, %y); %b = bitcast(%a)` to a const pointer, read by
 `load(%b)`. The rewrite drops the three and every such `load`, and reads `%y` instead.
 
-* `copy_le`, `loop_le`: instances of the theorem, `⊑`. A copy read by whole `load`s only is no block
+* `copy_le`, `loop_le`, `beside_le`: instances of the theorem, `⊑`. A copy read by whole `load`s only is no block
   (`Sem.copyAlloc`), so it moves no later block.
 * `copy_not_eq`: `=` is false. An oracle that returns a value of another type than the call's makes
   the function before stuck at the copy's store; the function after has no store.
@@ -225,6 +225,27 @@ theorem loop_le (prog : Prog) (o : Oracle) (args : List Value) :
   exact h ▸ Copies.execFunc_forward_le (· == 3) prog o loopBefore
     (by rw [Copies.fwdOk, h]; simp [loopBefore, loopAfter, air_sem]) args
 
+/-- A copy beside a call with an aggregate constant and inline assembly that reads the loaded value:
+neither names the copy. -/
+def besideBefore : Func :=
+  fn #[2] 2 #[⟨0, 2, .arg 0⟩, ⟨1, 3, .alloc⟩, ⟨2, 0, .store (.inst 1) (.inst 0)⟩,
+    ⟨3, 8, .bitcast false (.inst 1)⟩, ⟨4, 2, .load (.inst 3)⟩,
+    ⟨5, 0, .call (.func "canon.g" false) #[.agg 10 #[.ptrInt 3 4096]]⟩,
+    ⟨6, 0, .asm "nop" true #[] #[] #[⟨"r", "", some (.inst 4)⟩]⟩, ⟨7, 1, .ret (.inst 4)⟩]
+
+/-- The rewrite's output. -/
+def besideAfter : Func :=
+  fn #[2] 2 #[⟨0, 2, .arg 0⟩, ⟨5, 0, .call (.func "canon.g" false) #[.agg 10 #[.ptrInt 3 4096]]⟩,
+    ⟨6, 0, .asm "nop" true #[] #[] #[⟨"r", "", some (.inst 0)⟩]⟩, ⟨7, 1, .ret (.inst 0)⟩]
+
+theorem beside_le (prog : Prog) (o : Oracle) (args : List Value) :
+    execFunc prog o besideBefore args ⊑ execFunc prog o besideAfter args := by
+  have h : Copies.fwdFunc (· == 1) besideBefore = besideAfter := by
+    simp [besideBefore, besideAfter, air_sem]
+    rfl
+  exact h ▸ Copies.execFunc_forward_le (· == 1) prog o besideBefore
+    (by rw [Copies.fwdOk, h]; simp [besideBefore, besideAfter, air_sem]) args
+
 /-- A copy of `x.*`, then `between`, then a read of the copy. -/
 def readBefore (between : Inst) : Func :=
   fn #[3] 2 #[⟨0, 3, .arg 0⟩, ⟨1, 2, .load (.inst 0)⟩, ⟨2, 3, .alloc⟩,
@@ -399,6 +420,19 @@ def rawLoop : RawFunc :=
       thenBody := #[inst 11 "load" 2 #[.inst 0], inst 12 "ret" 1 #[.inst 11]],
       elseBody := #[{ inst 13 "repeat" 1 with target := some 1 }] }] }]
 
+/-- Inline assembly that reads `v`. -/
+def rawAsm (id : InstId) (v : Val) : RawInst :=
+  { inst id "assembly" 0 with
+    asm := some { source := "nop", isVolatile := true, clobbers := #[], outputs := #[],
+                  inputs := #[⟨"r", "", some v⟩] } }
+
+/-- `besideBefore` as raw AIR. -/
+def rawBeside : RawFunc :=
+  rawFn #[2] 2 #[arg 2, inst 1 "alloc" 3, inst 2 "store" 0 #[.inst 1, .inst 0],
+    inst 3 "bitcast" 8 #[.inst 1], inst 4 "load" 2 #[.inst 3],
+    { inst 5 "call" 0 #[.agg 10 #[.ptrInt 3 4096]] with callee := some (.func "canon.g" false) },
+    rawAsm 6 (.inst 4), inst 7 "ret" 1 #[.inst 4]]
+
 /-- `readBefore` as raw AIR. -/
 def rawRead (between : RawInst) : RawFunc :=
   rawFn #[3] 2 #[arg 3, inst 1 "load" 2 #[.inst 0], inst 2 "alloc" 3,
@@ -439,6 +473,7 @@ def main : IO Unit := do
   let pairs := [("a compared copy", rawCopy, copyBefore, copyAfter, true),
     ("a copied call result", rawCalled, calledBefore, calledAfter, true),
     ("a copy in a loop", rawLoop, loopBefore, loopAfter, true),
+    ("a copy beside constants and inline assembly", rawBeside, besideBefore, besideAfter, true),
     ("a field read through the copy", rawField, fieldBefore, fieldAfter, false),
     ("a write between copy and read", rawRead rawWrite, readBefore write, readAfter write, true),
     ("a call between copy and read", rawRead rawCall, readBefore callG, readAfter callG, true),
@@ -478,6 +513,7 @@ def main : IO Unit := do
     (rawWith #[cast 7, inst 8 "store" 0 #[.inst 1, .inst 0], read])
   fires "an address passed to a call kept" false
     (rawWith #[cast 7, read] #[{ rawCall with args := #[.inst 3] }])
+  fires "an address passed to inline assembly kept" false (rawWith #[cast 7, read] #[rawAsm 8 (.inst 3)])
   fires "a compared address kept" false
     (rawWith #[cast 7, read] #[inst 8 "cmp_eq" 5 #[.inst 3, .inst 3]])
   fires "a stored address kept" false

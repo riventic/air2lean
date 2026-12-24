@@ -27,10 +27,10 @@ generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
 stays trusted:
 
-* `Io.Mutex.lock` trusted-Canon: forwardReadOnlyCopies
-* `Io.Mutex.lockUncancelable` trusted-Canon: forwardReadOnlyCopies
-* `Io.Mutex.tryLock` trusted-Canon: forwardReadOnlyCopies
-* `Io.Mutex.unlock` trusted-Canon: forwardReadOnlyCopies
+* `Io.Mutex.lock` trusted-Canon: none
+* `Io.Mutex.lockUncancelable` trusted-Canon: none
+* `Io.Mutex.tryLock` trusted-Canon: none
+* `Io.Mutex.unlock` trusted-Canon: none
 * `debug.assert` trusted-Canon: none
 * `iogroup.add` trusted-Canon: none
 * `iogroup.groupConcurrent` trusted-Canon: none
