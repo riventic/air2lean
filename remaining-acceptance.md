@@ -73,8 +73,9 @@ Completed (PR #1379, 2026-12-24), each scope item and acceptance criterion check
 * *Tolerances for numerical code:* `FloatKernels.Meets k p` (`Floats.lean`). `+ * /`, `@sqrt` and the checked `@intFromFloat` are the same
   function on every target, with a NaN's bits unspecified. `@mulAdd` on `f32` is fused on aarch64 and compiler_rt's `fmaf` on
   baseline x86_64 and wasm32: for all operands the results are equal or neighbouring floats (`f32_fma_tolerated`, by
-  `Float.Faithful` in the library), and they are the same function exactly when the rules are (`f32_fma_eq_iff`). `@sin` is the
-  target's own routine: the theorem gives what `LibmContract` gives (NaN, zero, finite), and the one-ulp bound is of the records only.
+  `Float.Faithful` in the library), and they are the same function exactly when the rules are (`f32_fma_eq_iff`). `@sin` is a
+  call of the target's own function, by any implementation that its build may use: the theorem gives what `LibmContract` for all of
+  them gives (NaN, zero, finite), and the one-ulp bound is of the records only.
 * *Claims distinguish exact, tolerated and target-specific:* `exact_agree`, `des_queue_drain_agree` and `ieee_agree` are the exact class,
   `f32_fma_tolerated` and `SinMeets.tolerated` the tolerated one, and `usize_bits_eq_iff`, `pw_byte_count_eq_iff` and `pw_succ_eq_iff`
   the target-specific one: two translations agree there exactly when their widths do.
