@@ -184,6 +184,105 @@ theorem dwait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : e
         (by rw [bytes_size (Timer.bytes_size _ _)]; decide)) (hret := .inl (.inr hcost)),
     hread, hk', X.futexTimedWait_wp hE hcost hgo, gD_ph hE, gD_lph hE, gD_part, gD_setPart, hfin]
 
+/-! ## The deadline block's steps on the waiter's part -/
+
+/-- The block's `allocStack`: the part is the clock's state `rR` next to `rF`. -/
+theorem alloc_part (hF : rF.Plain) {rR : Res} (hK : X.Clk V rR) (hd : FHeap.Disjoint rR.heap rF.heap) :
+    FTTriple (· = rsum rR rF) (allocStack 48 8)
+      (fun q => TPart (X.Clk V) rF q (Array.replicate 48 .undef)) :=
+  (SPart.alloc (rsum rR rF) (hF.rsum_right _) (by decide) (by decide)).post fun q r h => by
+    obtain ⟨A, b, hq, h0, hA, r₁, r₂, hd', rfl, hb, rfl⟩ := h.get
+    exact SPart.of hq h0 hA ⟨r₁, _, hd', rfl, hb, rR, rF, hd, rfl, hK, rfl⟩
+
+/-- The block's `free`: the clock's state next to `rF` again. -/
+theorem free_part {bs : Array Byte} (hbs : bs.size = 48) :
+    FTTriple (TPart (X.Clk V) rF q bs) (free q) (fun _ => X.Clk V ⋆ (· = rF)) :=
+  fun m r rF' hh hp hc ho => by
+    obtain ⟨b, r₀, h₀, hp⟩ := fix hp
+    exact ((SPart.free (by decide) hbs).post fun _ r h => by rw [h]; exact h₀) m r rF' hh hp hc ho
+
+/-- `Deadline.init(ns)` by a waiter with its deadline block. -/
+theorem dinit_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+    (hF : rF.Plain) (hgo : L.ph g = .out) {bs : Array Byte} {r : Res} {G : ThreadId → γ} {m : Mem}
+    {d : Nat} (hc : m.current = t) (hr : TPart (X.Clk V) rF q bs r)
+    (hi : P.inv (upd G t (gD L E g .w1 r)) m)
+    {Q : Array Byte → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ s G₁ m₁ r₁ d₁, d₁ ≤ d → Reading V X.TM.clock s → TPart (X.Clk V) rF q bs r₁ →
+      m₁.current = t → P.inv (upd G₁ t (gD L E g .w1 r₁)) m₁ → Q (bytes ns (Timer.bytes s s)) G₁ m₁ d₁) :
+    P.WP t (X.dinit (some ns)) Q G m d :=
+  hE.wp_callPart hcost (X.init_part hv hF) hi hc (by rw [gD_lph hE, hgo]; decide)
+    (by rw [gD_part]; exact hr) fun a G₁ m₁ r₁ d₁ hd ⟨s, hs, hb, hr₁⟩ hc₁ hi₁ => by
+      subst hb; exact h s G₁ m₁ r₁ d₁ hd hs hr₁ hc₁ (by rwa [gD_setPart] at hi₁)
+
+/-! ## `waitUntilSet` with a timeout -/
+
+/-- The loop's invariant: `t` is a waiter at `w1` with its deadline block `q`. -/
+def twusInv (V : Clock → Int → Prop) (rF : Res) (ns : BitVec 64) (s : Nat) (P : Proto Tgt γ)
+    (L : FLock γ) (E : FEvent γ) (t : ThreadId) (g : γ) (q : Ptr) (D : Nat) (_ : X.σ)
+    (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
+  d ≤ D ∧ m.current = t ∧ ∃ r, X.Dl V rF ns s q r ∧ P.inv (upd G t (gD L E g .w1 r)) m
+
+/-- The loop ends when `t` reads `is_set` (it is out of the event's code), or with `error.Timeout`, still
+at `w1`. -/
+def twusPost (V : Clock → Int → Prop) (rF : Res) (ns : BitVec 64) (s : Nat) (P : Proto Tgt γ)
+    (L : FLock γ) (E : FEvent γ) (t : ThreadId) (g : γ) (q : Ptr) (D : Nat) (x : X.E × X.σ)
+    (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
+  d ≤ D ∧ m.current = t ∧ ∃ r, X.Dl V rF ns s q r ∧
+    ((x.1 = X.stop ∧ (X.st x.2 == 2) = true ∧ E.IsSet m ∧ E.Synced t m ∧
+        P.inv (upd G t (gD L E g .out r)) m) ∨
+      x.1 = X.ret (.error "Timeout") ∧ P.inv (upd G t (gD L E g .w1 r)) m)
+
+/-- One repeat of the loop: `Deadline.wait`, then an acquire load. `error.Timeout` ends the loop only
+where the load read `waiting`. -/
+theorem twus_body (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+    (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) (hgo : L.ph g = .out)
+    (hs : Reading V X.TM.clock s) (D : Nat) (z : X.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (h : X.twusInv V rF ns s P L E t g q D z G m d) :
+    P.WP t ((X.body E.W.ptr q).run z) (fun x G' m' d' =>
+      if X.again x.1 then X.twusInv V rF ns s P L E t g q D x.2 G' m' d' ∧
+        (d' < d ∨ d' = d ∧ (fun _ => 0) x.2 < (fun (_ : X.σ) => 0) z)
+      else X.twusPost V rF ns s P L E t g q D x G' m' d') G m d := by
+  obtain ⟨kd, hb, hkd, hke⟩ := X.body_eq
+  have hu : ∀ {r}, X.Dl V rF ns s q r → 0 < r.gh.ac.frag .unmetered := fun h => (Dl.plain X hF h).2
+  rw [hb, wusBodyOf]
+  fsym [hE.wp_tick_unmetered (g := gD L E g .w1 _) (t := t), hu,
+    X.dwait_wp hE hcost hv hV hF hgo hs,
+    FEvent.wp_load hE (g := gD L E g .w1 _) (.inr (gD_ph hE))
+      (by simpa only [gD_lph hE] using hgo),
+    gD_ph hE, gD_lph hE, gD_set hE, gD_part, gD_setPart, twusInv, twusPost, hkd, hke, X.st_setSt,
+    X.again_rep, X.again_stop, X.again_ret]
+
+/-- What a timed wait returns: `ok` with the event set and the caller synchronized with a set, or
+`error.Timeout`, which says nothing (module doc). -/
+def TimedPost (E : FEvent γ) (t : ThreadId) (x : Except ErrName Unit) (m : Mem) : Prop :=
+  (x = .ok () ∧ E.IsSet m ∧ E.Synced t m) ∨ x = .error "Timeout"
+
+set_option maxHeartbeats 400000 in
+/-- **`waitUntilSet(ns)`** by a waiter at `p₀` (`w0` or `w1`) whose part is the clock's state next to
+`rF`: it is out of the event's code again, with that part. -/
+theorem twus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+    (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) (hgx : E.ph g = .out) (hgo : L.ph g = .out)
+    {p₀ : EPh} (hp₀ : p₀.Waiting) {rR : Res} (hK : X.Clk V rR) (hd : FHeap.Disjoint rR.heap rF.heap)
+    (hg : L.part g = rsum rR rF) (G : ThreadId → γ) (m : Mem) (d : Nat) (hc : m.current = t)
+    (hi : P.inv (upd G t (E.set g p₀)) m) :
+    P.WP t (X.wus E.W.ptr (some ns)) (fun x G' m' d' => d' ≤ d ∧ m'.current = t ∧
+      TimedPost E t x m' ∧ ∃ r', (X.Clk V ⋆ (· = rF)) r' ∧ P.inv (upd G' t (L.setPart g r')) m')
+      G m d := by
+  obtain ⟨kl, fin, hw, hkl, hkr, hfin⟩ := X.wus_eq
+  have hout : ∀ r, gD L E g .out r = L.setPart g r := fun r => by rw [gD, FEvent.set_of hgx]
+  -- a waiter that timed out leaves
+  have hleave : ∀ {G : ThreadId → γ} {m : Mem} {r : Res}, P.inv (upd G t (gD L E g .w1 r)) m →
+      P.inv (upd G t (gD L E g .out r)) m := fun h => by
+    have := hE.leaveWait (gD_ph hE) (by rw [gD_lph hE]; exact hgo) h
+    rwa [gD_set hE] at this
+  have hsz : ∀ {n s}, (bytes n (Timer.bytes s s)).size = 48 := bytes_size (Timer.bytes_size _ _)
+  rw [hw, wusOf]
+  rw [← gD_self hE, hg] at hi
+  fsym [X.wp_dassert,
+    FEvent.wp_liftPart hE (g := gD L E g p₀ (rsum rR rF)) (t := t)
+      (hgo := by simpa only [gD_lph hE] using hgo) (htt := X.alloc_part hF hK hd)
+      (hp := by simp only [gD_part]) (hret := .inl (.inr hcost))]
+
 end
 
 end ThreadEventTimedCode
