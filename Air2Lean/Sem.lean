@@ -3386,13 +3386,23 @@ of its value, a cast to a const pointer, or debug information. -/
 def copyUse (f : Func) (a : InstId) (pt : TyId) (i : Inst) : Bool :=
   copyStore a i.op || (copyCast a i.op && copyPtr f pt i.ty) || otherUse a i.op
 
+/-- The tests that `copyAlloc` counts, each a definition of its own: `simp` unfolds it on an
+instruction only, so a certificate evaluates `copyAlloc` one instruction at a time. -/
+def givesCopy (a : InstId) (i : Inst) : Bool := copyStore a i.op
+
+def notRead (b : InstId) (i : Inst) : Bool := !readUse b i.op
+
+def notCopy (f : Func) (a : InstId) (pt : TyId) (i : Inst) : Bool := !copyUse f a pt i
+
+def castUsed (f : Func) (a : InstId) (i : Inst) : Bool :=
+  copyCast a i.op && cntBody (notRead i.id) f.body.toList != 0
+
 /-- The `alloc` `a` of the type `pt` of `f` is a read-only copy: one `store` in the whole body gives
 it its value, that of an instruction; every other use casts it to a const pointer of the same
 pointee; and such a cast is only the pointer of a `load`. -/
 def copyAlloc (f : Func) (a : InstId) (pt : TyId) : Bool :=
   let l := f.body.toList
-  cntBody (fun i => copyStore a i.op) l == 1 && cntBody (fun i => !copyUse f a pt i) l == 0 &&
-    cntBody (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) l != 0) l == 0
+  cntBody (givesCopy a) l == 1 && cntBody (notCopy f a pt) l == 0 && cntBody (castUsed f a) l == 0
 
 /-- What an `alloc` that is no register local binds: a read-only copy's address, which allocates
 nothing, or a new stack block. -/
@@ -5101,7 +5111,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   List.nil_append List.foldr_cons List.foldr_nil true_and and_true Bool.and_true
   Bool.true_and beq_self_eq_true List.toList_toArray
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
-  allocVal copyAlloc cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
+  allocVal copyAlloc givesCopy notRead notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
   regAlloc regBody regInst regCases regUse clearOf cellRead cellVal Frame.setCell_cells
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero

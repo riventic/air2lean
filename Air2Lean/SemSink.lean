@@ -629,7 +629,7 @@ theorem copyAlloc_func (g : List Inst → List Inst) (f : Func)
     fun _ _ hi _ hu => by simp only [(hu a).2.1, hi]
   have hu : (fun i => !copyUse (func g f) a pt i) = fun i => !copyUse f a pt i := rfl
   simp only [func, Func.withBody] at hu
-  simp only [copyAlloc, func, Func.withBody, hu, List.toList_toArray, h1, h2, h3, h4]
+  simp only [copyAlloc_eq, func, Func.withBody, hu, List.toList_toArray, h1, h2, h3, h4]
 
 /-! ## The instructions that a body runs
 

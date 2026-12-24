@@ -585,7 +585,7 @@ theorem copyAlloc_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (a : In
   have hu : ∀ i, copyUse (renFunc ρ f) (ρ a) pt (renInst ρ i) = copyUse f a pt i := fun i => by
     simp only [copyUse, copyStore_ren hρ, copyCast_ren hρ, otherUse_ren hρ, hty]
     rfl
-  simp only [copyAlloc, renFunc, Func.withBody, List.toList_toArray] at hu ⊢
+  simp only [copyAlloc_eq, renFunc, Func.withBody, List.toList_toArray] at hu ⊢
   rw [cntBody_ren _ (fun i => copyStore a i.op) (copyStore_ren hρ a),
     cntBody_ren _ (fun i => !copyUse f a pt i) (fun i => congrArg _ (hu i)),
     cntBody_ren _ (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
@@ -1148,7 +1148,7 @@ theorem InstOk.use {f : Func} {i : Inst} (h : InstOk f i) {a : InstId} (ha : Tak
       (copyCast a i.op = true ∧ f.ptrTy i.ty = true ∧ RefAt f i.id) := by
   rcases ha with ha | ⟨pt, ha⟩ | ha
   · exact .inl (by simpa using h.head (cnt_of_regBody a _ ha))
-  · simp only [copyAlloc, Bool.and_eq_true, beq_iff_eq] at ha
+  · simp only [copyAlloc_eq, Bool.and_eq_true, beq_iff_eq] at ha
     have hu := h.head ha.1.2
     have hc := h.head ha.2
     simp only [Bool.not_eq_false', copyUse, Bool.or_eq_true, Bool.and_eq_true] at hu

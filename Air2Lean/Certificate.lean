@@ -680,6 +680,8 @@ def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
   unless sh.byteLocals.isEmpty do throw "a byte local (`Zig.Bytes`)"
   unless Sem.wfBody [] [] f.body.toList do throw "a `br` or `repeat` that leaves no enclosing block or loop"
   let regs := registers f
+  if let some i := insts.find? fun i => (i.op matches .alloc) && !regs.contains i.id && Sem.copyAlloc f i.id i.ty then
+    throw s!"inst {i.id}: a read-only copy, a value in the semantics and a local of the translator"
   for a in allocs do
     if regs.contains a == sh.escaping.contains a then
       throw s!"inst {a}: a local that the translator and the semantics place differently"

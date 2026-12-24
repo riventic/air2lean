@@ -262,7 +262,7 @@ theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
     rw [h1, h2]
     cases op <;> simp only [eraseInst, mapDebugInst, copyPtr, pointee_withBody, tyOf_withBody] at hr ⊢ <;>
       first | rfl | exact congrArg _ hr
-  simp only [copyAlloc, Func.withBody, List.toList_toArray]
+  simp only [copyAlloc_eq, Func.withBody, List.toList_toArray]
   rw [cntBody_erase _ (fun i => copyStore a i.op) hs,
     cntBody_erase _ (fun i => !copyUse f a pt i) (fun i => congrArg _ (hu i)),
     cntBody_erase _ (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
