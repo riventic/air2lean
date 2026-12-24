@@ -210,6 +210,12 @@ is not a coercion and stays rejected for an error union, an optional and an aggr
 error set it is `Zig.errorIn`. `tests/roadmap/tuple-memory/tuple_fields.zig` has each form at every
 version.
 
+In a proof, `fsym` walks the stores and loads of such values with the rules of
+`ZigLean/Sep/Mem/ReadsBack.lean`: `Enc.ReadsBack enc d v` says that the dictionary `d` reads `v` from
+the bytes that `enc` wrote, and its pure lemmas cover error sets, optional errors, error unions with a
+lawful payload, and tuples of them. An array of errors and an optional payload other than an error have
+no such lemma yet, so a walk through their stack slot stops at the load.
+
 ## Round trips: stated condition
 
 `ZigLean/ReprCast.lean` (proof-only, not in the `ZigLean` umbrella):

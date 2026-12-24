@@ -124,6 +124,7 @@ for v in "${versions[@]}"; do
   for s in comptimeTuple comptimeFieldPtr comptimeStruct coerceUnion coerceOptional coerceTuple coercePayload; do
     theorems+=(--declaration "TupleMemory.$t.FieldsWalk.${s}_sep")
   done
+  theorems+=(--declaration "TupleMemory.$t.FieldsWalk.lacking_not_readsBack")
   mains+=("TupleMemory.$t.Model:TupleMemory.$t.Model.main")
   theorems+=(--declaration "TupleMemory.$t.Model.byteAt_order" --declaration "TupleMemory.$t.Model.t3_lawful")
 done

@@ -100,7 +100,7 @@
    "ty": 0,
    "callee": {
     "ty": 4,
-    "func": "tuple_fields.sum__anon_26102",
+    "func": "tuple_fields.sum__anon_26105",
     "module": "root",
     "instance_key": "2f826290bfb9d0bf687b2a3fab92b5aa970e8624e5a205c54b5b893e5fae0786",
     "noreturn": false

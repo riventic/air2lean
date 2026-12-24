@@ -43,7 +43,7 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "tuple_fields.sum__anon_26102",
+ "name": "tuple_fields.sum__anon_26105",
  "module": "root",
  "src": {
   "file": "tuple_fields.zig",

@@ -136,6 +136,7 @@ pub fn coerceOptional(x: u32) u32 {
 }
 
 const Buf = struct { bytes: [4]u8, len: usize };
+var gb: Buf = .{ .bytes = .{ 1, 2, 3, 4 }, .len = 4 };
 
 noinline fn window(b: *Buf, n: usize) Small![]u8 {
     if (n > b.len) return error.Big;
@@ -148,8 +149,7 @@ noinline fn view(b: *Buf, n: usize) Large![]const u8 {
 }
 
 pub fn coercePayload(n: usize) usize {
-    var b: Buf = .{ .bytes = .{ 1, 2, 3, 4 }, .len = 4 };
-    const s = view(&b, n) catch return 99;
+    const s = view(&gb, n) catch return 99;
     return s.len;
 }
 
