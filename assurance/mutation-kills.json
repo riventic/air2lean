@@ -4607,6 +4607,34 @@
       },
       "block_sha256": "a769440a916ba81e311f9a3ce148188b52a9094b767f0293b175753a53f9e349"
     },
+    "tests/roadmap/event-reuse/mutations.py#event-not-reset": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/event-reuse/check.sh"
+      },
+      "block_sha256": "a79a3903a87d7aa3a60b065370c4d7fe00f2e4972c3f9709ed0f9a3aa92acf4d"
+    },
+    "tests/roadmap/event-reuse/mutations.py#event-reset-after-spawn": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/event-reuse/check.sh"
+      },
+      "block_sha256": "a79a3903a87d7aa3a60b065370c4d7fe00f2e4972c3f9709ed0f9a3aa92acf4d"
+    },
+    "tests/roadmap/event-reuse/mutations.py#event-reset-stores-set": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/event-reuse/check.sh"
+      },
+      "block_sha256": "a79a3903a87d7aa3a60b065370c4d7fe00f2e4972c3f9709ed0f9a3aa92acf4d"
+    },
+    "tests/roadmap/event-reuse/mutations.py#event-set-before-store": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/event-reuse/check.sh"
+      },
+      "block_sha256": "a79a3903a87d7aa3a60b065370c4d7fe00f2e4972c3f9709ed0f9a3aa92acf4d"
+    },
     "tests/roadmap/futures/mutations.py#cancel-is-await": {
       "killed_by": {
         "kind": "check",

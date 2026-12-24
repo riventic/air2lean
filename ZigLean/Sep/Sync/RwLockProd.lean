@@ -585,9 +585,9 @@ theorem Inv.mstep {Wd : Word 32 4} {t : ThreadId} {G : ThreadId → γ} {rX : Re
       hbl (fun _ => rfl) (fun _ => rfl) (fun _ h => h) hI.wm
   cases hs with
   | same => exact hI
-  | op hw hc hop _ _ =>
-    exact hrun _ _ hWd (Word.actualRun_rest hw hc hop) fun _ h0 =>
-      Word.actualRun_fstep hw hc (fun _ h1 h2 => h0 _ ⟨rfl, h1, h2⟩) hop
+  | op hw hc hop hcs _ =>
+    exact hrun _ _ hWd (Word.actualRun_rest hw (.self hc hcs) hc hop) fun _ h0 =>
+      Word.actualRun_fstep hw (.self hc hcs) hc (fun _ h1 h2 => h0 _ ⟨rfl, h1, h2⟩) hop
   | @sleep M hw hc hM _ _ =>
     subst hM
     exact (hrun _ _ (.inr rfl) (Word.record_rest hw hc).kernelCompare fun _ h0 =>

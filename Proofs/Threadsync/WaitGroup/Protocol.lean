@@ -230,9 +230,10 @@ theorem WLive_snd {g g' : Gh} (h : g'.2 = g.2) : WLive g' ↔ WLive g := by
   unfold WLive; rw [h]
 
 theorem ELive_snd {g g' : Gh} (h : g'.2 = g.2) : ELive g' ↔ ELive g := by
-  show (g'.2.ph.fd = false ∨ (g'.2.wk = true ∨ (g'.2.sx = true ∧ g'.2.ph = .st)) ∧
+  show (g'.2.ph.fd = false ∨ (g'.2.wk = true ∨ (g'.2.sx = true ∧ g'.2.ph = .st) ∨ False) ∧
       ¬ g'.2.e.Setting) ↔
-    (g.2.ph.fd = false ∨ (g.2.wk = true ∨ (g.2.sx = true ∧ g.2.ph = .st)) ∧ ¬ g.2.e.Setting)
+    (g.2.ph.fd = false ∨ (g.2.wk = true ∨ (g.2.sx = true ∧ g.2.ph = .st) ∨ False) ∧
+      ¬ g.2.e.Setting)
   rw [h]
 
 /-- The write `j` of the event is `is_set`. -/
@@ -570,7 +571,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     (hlq : (((L Lo).ph (G t) = .out ∨ ((L Lo).ph (G t) = .away ∧ E.ph (G t) = .w1)) ∧
       (q = .out ∨ (q = .away ∧ p = .w1))) ∨ ((L Lo).ph (G t) = .gone ∧ q = .gone))
     (hu : U Lo G (rsum (EV.cellsR m) rY) m) (hY : ∀ l, EV.In l → rY.heap l = none)
-    (hs : E.MStep t m m') (hN : E.Next t (G t) p m m') (hwL : (L Lo).WInv ((L Lo).pl G) m)
+    (hs : E.MStep (E.Resets t G) t m m') (hN : E.Next t (G t) p m m') (hwL : (L Lo).WInv ((L Lo).pl G) m)
     (hI : E.Inv (L Lo) (upd G t ((L Lo).set (E.set (G t) p) q rnil)) m') :
     U Lo (upd G t ((L Lo).set (E.set (G t) p) q rnil)) (rsum (EV.cellsR m') rY) m' := by
   have hG : ∀ u, u ≠ t → upd G t ((L Lo).set (E.set (G t) p) q rnil) u = G u := fun u h => upd_ne _ _ h
@@ -590,7 +591,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     · rw [hG u e]
   have hclk := hs.clocks
   obtain ⟨hwG, hhG⟩ := hs.wordApart hu.wg (.inr (.inr (by show 0 + 8 ≤ 8; decide)))
-  obtain ⟨hwE, hhE⟩ := hs.word hu.ev (.inl rfl)
+  obtain ⟨hwE, hhE⟩ := hs.word hu.ev (fun h => h.1.elim) (.inl rfl)
   -- the stepping thread's roles
   have hEt : E.ph (upd G t ((L Lo).set (E.set (G t) p) q rnil) t) = p := by rw [upd_self]; rfl
   have hwx : p.Waiting → (G t).2.wk = true := fun hp => by
@@ -610,7 +611,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     | sd => rw [hsx (.inr rfl)] at h2; cases h2
   -- a setter stays a setter; `out` is reached only from a waiter's place
   have hsetT : (G t).2.e.Setting → p.Setting := fun hS => by
-    rcases hN with ⟨-, hn⟩ | ⟨_, _, -, ⟨-, -, h0, -⟩ | ⟨-, -, -, h0, -⟩⟩
+    rcases hN with ⟨-, hn⟩ | ⟨_, _, -, ⟨-, -, h0, -⟩ | ⟨-, -, -, h0, -⟩⟩ | ⟨⟨⟩, -⟩
     · have hn' : EPh.Next (G t).2.e p (E.IsSet m) := hn
       rcases hS with h | h <;> rw [h] at hn' <;> simp only [EPh.Next] at hn'
       · rcases hn' with h' | h' <;> rw [h'] <;> simp [EPh.Setting]
@@ -638,7 +639,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
       · rwa [hG u e] at h
   have hto : (G t).2.sx = true → p = .out → (G t).2.e = .out := fun hx hp => by
     subst hp
-    rcases hN with ⟨-, hn⟩ | ⟨_, _, -, ⟨-, -, -, h⟩ | ⟨-, -, -, h, -⟩⟩
+    rcases hN with ⟨-, hn⟩ | ⟨_, _, -, ⟨-, -, -, h⟩ | ⟨-, -, -, h, -⟩⟩ | ⟨⟨⟩, -⟩
     · have hn' : EPh.Next (G t).2.e .out (E.IsSet m) := hn
       cases h' : (G t).2.e <;> rw [h'] at hn' <;>
         simp only [EPh.Next, reduceCtorEq, or_self] at hn' <;> try rfl
@@ -654,7 +655,8 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
       (t = 0 ∧ ¬ x.Val (2 : BitVec 32)) ∨
       ((G t).2.sx = true ∧ (G t).2.ph = .st ∧ (G t).2.e = .out ∧ p.Setting ∧
         x.Val (2 : BitVec 32) ∧ x.clock = m'.clocks[t]!) := fun x hx => by
-    rcases hN with ⟨hh, -⟩ | ⟨ord, v, hh, ⟨rfl, hw, -, -⟩ | ⟨rfl, ⟨hx', hst⟩, -, h0, hS⟩⟩
+    rcases hN with
+      ⟨hh, -⟩ | ⟨ord, v, hh, ⟨rfl, hw, -, -⟩ | ⟨rfl, ⟨hx', hst⟩, -, h0, hS⟩⟩ | ⟨⟨⟩, -⟩
     · have h2 : (EV.hist m).push x = EV.hist m := hx.symm.trans hh
       have := congrArg Array.size h2; simp at this
     · have hx2 := Array.push_inj_right.mp (hx.symm.trans hh)
@@ -757,7 +759,8 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     have hpos := FEvent.hist_pos hu.ev
     rcases hhE with e | ⟨-, x, e⟩
     · exact E.IsSet_of_hist_eq e hS
-    · refine hI.isSet_of (j := (EV.hist m).size - 1) ?_ ?_
+    · refine hI.isSet_of (j := (EV.hist m).size - 1) ?_
+        ((hI.round fun _ h => h).mono (Nat.zero_le _)) ?_
       · show _ < (EV.hist m').size; rw [e, Array.size_push]; omega
       · show ((EV.hist m')[(EV.hist m).size - 1]!).Val _
         rw [e, Word.get_push_lt (by omega)]; exact hS
