@@ -149,8 +149,8 @@ theorem tryPayloadAt (f : Func) (u : TyId) (q : Ptr) (a : Nat) : ReadCongr (Sem.
 
 theorem addrOf (p : Ptr) (w : PtrWidth) : ReadCongr (Sem.addrOf p w) := by
   cases w
-  · exact (ptrAddr p).bind fun _ => .pure _
   · exact (ptrAddrOf .w32 p).bind fun _ => .pure _
+  · exact (ptrAddr p).bind fun _ => .pure _
 
 theorem ptrOfAddr (al n : Nat) : ReadCongr (Sem.ptrOfAddr al n) :=
   (checkAddr ..).bind fun _ => (ptrFromAddr n).bind fun _ => .pure _
@@ -321,7 +321,7 @@ theorem Agrees.weaken {x y : MemM α} (h : Agrees E l r x y) : Agrees E true r x
   fun m m' hn => (h m m' hn).weaken
 
 theorem _root_.Air2Lean.Sem.ReadCongr.agrees {x : MemM α} (h : ReadCongr x) : Agrees E l r x x :=
-  fun m m' hn => .inr (.inr (.inr (h m m' hn)))
+  fun m m' hn => .inr (.inr (.inr (h.run m m' hn)))
 
 theorem Agrees.bind {x y : MemM α} {f g : α → MemM β} (h : Agrees E l r x y)
     (hf : ∀ a, Agrees E l r (f a) (g a)) : Agrees E l r (x >>= f) (y >>= g) := by
@@ -337,7 +337,7 @@ theorem Agrees.ite {c : Prop} [Decidable c] {x x' y y' : MemM α} (h : Agrees E 
 relation is symmetric. -/
 theorem _root_.Air2Lean.Sem.ReadCongr.of_agrees {x : MemM α}
     (h : Agrees (fun _ => False) true false x x) : ReadCongr x := by
-  intro m m' hn
+  refine ⟨fun m m' hn => ?_⟩
   have h₁ := h m m' hn
   have h₂ := h m' m hn.symm
   unfold RelN RelR at h₁ h₂
@@ -470,7 +470,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
     refine agreesS_loop _ ?_
     split
     · exact agreesS_bind (agreesS_liftMem ReadCongr.tick.agrees) fun _ => ih
-    · exact agreesS_bind (agreesS_pure _) fun _ => ih
+    · exact ih
   all_goals
     intro i; obtain ⟨id, ty, op⟩ := i; intro rest env; intros
     simp only at *
@@ -480,16 +480,16 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
     repeat' (first
       | assumption
       | contradiction
-      | (apply_assumption; done)
-      | exact agreesS_pure _
-      | exact agreesS_liftR _
-      | exact agreesS_get
-      | exact agreesS_modify _
-      | exact agreesS_retLoadVal ..
-      | exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
-      | exact agreesS_liftMem (ReadCongr.alloc ..).agrees
-      | exact agreesS_liftMem (h _ _)
-      | (refine agreesS_bind ?_ fun _ => ?_)
+      | with_reducible exact agreesS_pure _
+      | with_reducible exact agreesS_liftR _
+      | with_reducible exact agreesS_get
+      | with_reducible exact agreesS_modify _
+      | with_reducible exact agreesS_retLoadVal ..
+      | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
+      | with_reducible exact agreesS_liftMem (ReadCongr.alloc ..).agrees
+      | with_reducible exact agreesS_liftMem (h _ _)
+      | with_reducible refine agreesS_bind ?_ fun _ => ?_
+      | (apply_assumption <;> first | rfl | assumption; done)
       | split)
 
 theorem ReadCongr.frees : ∀ ps : List Ptr, ReadCongr (ps.forM Zig.free)
@@ -500,17 +500,17 @@ theorem ReadCongr.frees : ∀ ps : List Ptr, ReadCongr (ps.forM Zig.free)
 theorem execFunc_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
     (h : ∀ n vs, Agrees E l r (o₁ n vs) (o₂ n vs)) :
     Agrees E l r (execFunc prog o₁ f args) (execFunc prog o₂ f args) := by
-  have when : ∀ {c : Prop} [Decidable c] {x : MemM Unit}, ReadCongr x →
-      Agrees E l r (if c then x else pure ()) (if c then x else pure ()) :=
-    fun hx => .ite hx.agrees (ReadCongr.pure _).agrees
   unfold execFunc
-  refine .ite ?_ ReadCongr.stuck.agrees
-  refine (when ReadCongr.tick).bind fun _ => (when ReadCongr.enterFrame).bind fun _ =>
-    (execBody_agrees prog f args h _ _ {}).bind fun p => (ReadCongr.frees _).agrees.bind fun _ =>
-      (when ReadCongr.leaveFrame).bind fun _ => ?_
-  split
-  · exact (ReadCongr.pure _).agrees
-  · exact ReadCongr.stuck.agrees
+  repeat' first
+    | exact (ReadCongr.pure _).agrees
+    | exact ReadCongr.stuck.agrees
+    | exact ReadCongr.tick.agrees
+    | exact ReadCongr.enterFrame.agrees
+    | exact ReadCongr.leaveFrame.agrees
+    | exact (ReadCongr.frees _).agrees
+    | exact execBody_agrees prog f args h _ _ {}
+    | with_reducible refine Agrees.bind ?_ fun _ => ?_
+    | split
 
 end Agrees
 
@@ -536,9 +536,9 @@ theorem run_congr (p : Prog) (n : String) (args : List Value) : ReadCongr (run p
   · intro o ih n args
     show Agrees _ true false (match p.lookup n with | some f => execFunc p o f args | none => StateT.lift stuck) _
     rw [run]
-    split
-    · exact execFunc_agrees p _ args ih
+    rcases p.lookup n with _ | f
     · exact ReadCongr.stuck.agrees
+    · exact execFunc_agrees p f args ih
 
 end Run
 
