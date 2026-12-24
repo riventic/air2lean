@@ -2,7 +2,8 @@
 //! them). Two parts:
 //!
 //! * `sweep format op rows digest worst-operand worst-result`: every finite `f16` and `f32`, compared
-//!   with the `f64` result. The digest identifies the routine: two programs with one digest computed
+//!   with the `f64` result, whose own error (a few units of `f64`, which the `f64` rows check) is below
+//!   `2^-26` units of `f32`. The digest identifies the routine: two programs with one digest computed
 //!   the same result at every operand.
 //! * `row format op operand result`: the operands of operands.txt, which bounds.py writes.
 //!

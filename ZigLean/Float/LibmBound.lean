@@ -70,22 +70,6 @@ theorem LibmOp.Below.consistent {op : LibmOp} {q a b : Rat} (ha : op.Below q a)
     rw [(op.below_above_eq hop).2] at hb
     exact ha.consistent hb
 
-theorem LibmOp.Ge.mono {op : LibmOp} {q b c : Rat} (h : op.Ge q b) (hc : c ≤ b) : op.Ge q c := by
-  cases op with
-  | sin | cos | tan => exact h
-  | exp => exact ExpGe.mono h hc
-  | exp2 => exact PowGe.mono h hc
-  | log => exact ⟨h.1, ExpLe.mono_left h.2 hc⟩
-  | log2 | log10 => exact PowLe.mono_left (by decide) h hc
-
-theorem LibmOp.Le.mono {op : LibmOp} {q b c : Rat} (h : op.Le q b) (hc : b ≤ c) : op.Le q c := by
-  cases op with
-  | sin | cos | tan => exact h
-  | exp => exact ExpLe.mono h hc
-  | exp2 => exact PowLe.mono h hc
-  | log => exact ⟨h.1, ExpGe.mono_left h.2 hc⟩
-  | log2 | log10 => exact ⟨h.1, PowGe.mono_left (by decide) h.2 hc⟩
-
 theorem LibmOp.Below.mono {op : LibmOp} {q b c : Rat} (h : op.Below q b) (hc : c ≤ b) :
     op.Below q c := by
   cases op with
@@ -96,11 +80,10 @@ theorem LibmOp.Below.mono {op : LibmOp} {q b c : Rat} (h : op.Below q b) (hc : c
     · exact .inl ⟨h0, Rat.le_trans (Rat.mul_le_mul_of_nonneg_right hc (Rat.le_of_lt h0)) h⟩
     · have := Rat.mul_nonneg (show 0 ≤ b - c by grind) (show 0 ≤ -z by grind)
       exact .inr ⟨h0, by grind⟩
-  | exp => exact LibmOp.Ge.mono (op := .exp) h hc
-  | exp2 => exact LibmOp.Ge.mono (op := .exp2) h hc
-  | log => exact LibmOp.Ge.mono (op := .log) h hc
-  | log2 => exact LibmOp.Ge.mono (op := .log2) h hc
-  | log10 => exact LibmOp.Ge.mono (op := .log10) h hc
+  | exp => exact ExpGe.mono h hc
+  | exp2 => exact PowGe.mono h hc
+  | log => exact ⟨h.1, ExpLe.mono_left h.2 hc⟩
+  | log2 | log10 => exact PowLe.mono_left (by decide) h hc
 
 theorem LibmOp.Above.mono {op : LibmOp} {q b c : Rat} (h : op.Above q b) (hc : b ≤ c) :
     op.Above q c := by
@@ -112,11 +95,10 @@ theorem LibmOp.Above.mono {op : LibmOp} {q b c : Rat} (h : op.Above q b) (hc : b
     · exact .inl ⟨h0, Rat.le_trans h (Rat.mul_le_mul_of_nonneg_right hc (Rat.le_of_lt h0))⟩
     · have := Rat.mul_nonneg (show 0 ≤ c - b by grind) (show 0 ≤ -z by grind)
       exact .inr ⟨h0, by grind⟩
-  | exp => exact LibmOp.Le.mono (op := .exp) h hc
-  | exp2 => exact LibmOp.Le.mono (op := .exp2) h hc
-  | log => exact LibmOp.Le.mono (op := .log) h hc
-  | log2 => exact LibmOp.Le.mono (op := .log2) h hc
-  | log10 => exact LibmOp.Le.mono (op := .log10) h hc
+  | exp => exact ExpLe.mono h hc
+  | exp2 => exact PowLe.mono h hc
+  | log => exact ⟨h.1, ExpGe.mono_left h.2 hc⟩
+  | log2 | log10 => exact ⟨h.1, PowGe.mono_left (by decide) h.2 hc⟩
 
 /-! ## The bound -/
 

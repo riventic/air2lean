@@ -6,7 +6,8 @@ they are about (Q02, docs/mutation-map.md).
 
 Each mutant changes one clause of one file. It is killed when the theorem of that file that needs
 the clause no longer elaborates: the bound a client reads, the proof that the certificates agree or
-that the contract has an implementation, what a call may return, or the refutation of a false bound. Kills are reported to AIR2LEAN_MUTATION_KILL_LOG.
+that the contract has an implementation, what a call may return, or the refutation of a false bound.
+Kills are reported to AIR2LEAN_MUTATION_KILL_LOG.
 """
 from pathlib import Path
 import sys

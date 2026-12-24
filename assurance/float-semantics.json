@@ -5220,8 +5220,6 @@
     "ZigLean.Float.LibmBound::Zig.LibmOp.Accepts.near": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.LibmBound::Zig.LibmOp.Below.consistent": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.LibmBound::Zig.LibmOp.Below.mono": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
-    "ZigLean.Float.LibmBound::Zig.LibmOp.Ge.mono": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
-    "ZigLean.Float.LibmBound::Zig.LibmOp.Le.mono": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.LibmBound::Zig.LibmOp.Near.error": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.LibmBound::Zig.LibmOp.below_above_eq": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.LibmBound::Zig.LibmOp.exists_near": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
