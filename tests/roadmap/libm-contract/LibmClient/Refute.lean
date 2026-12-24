@@ -1,7 +1,8 @@
 import ZigLean.Float.LibmBound
 
 /-!
-Contracts that native routines do not have. Each theorem takes one recorded native result (a row of
+Certificates at concrete operands (`decide +kernel` evaluates a box), and contracts that native routines
+do not have. Each theorem takes one recorded native result (a row of
 `bounds.json`, or of `transcendental-probe/f128_via_f64.zig`) as a hypothesis on a routine `f` and
 refutes the contract by a certificate, so no program can assume the contract of that routine without a
 contradiction. `below` and `above` name the certified number between the exact value and the float `b`
@@ -11,6 +12,22 @@ that the result passes.
 open Zig
 
 namespace LibmClient
+
+/-- `sin 1 = 0.84147…`. -/
+theorem sin_one : SinGe 1 (84147 / 100000) ∧ SinLe 1 (84148 / 100000) :=
+  ⟨.of_corners 3 (by decide +kernel), .of_corners 3 (by decide +kernel)⟩
+
+/-- `cos 1 = 0.54030…`. -/
+theorem cos_one : CosGe 1 (54030 / 100000) ∧ CosLe 1 (54031 / 100000) :=
+  ⟨.of_corners 3 (by decide +kernel), .of_corners 3 (by decide +kernel)⟩
+
+/-- `tan 2 = -2.18503…`: past `π / 2` the cosine is negative. -/
+theorem tan_two : TanGe 2 (-218504 / 100000) ∧ TanLe 2 (-218503 / 100000) :=
+  ⟨.of_corners 4 (-1) (by decide +kernel), .of_corners 4 (-1) (by decide +kernel)⟩
+
+/-- `sin (-22) = 0.00885…`: an operand far from zero needs a later box, but no multiple of `π`. -/
+theorem sin_neg_22 : SinGe (-22) (885 / 100000) ∧ SinLe (-22) (886 / 100000) :=
+  ⟨.of_corners 19 (by decide +kernel), .of_corners 19 (by decide +kernel)⟩
 
 variable {fmt : FloatFmt} {op : LibmOp} {k : Nat} {f : Zig.Float fmt → Zig.Float fmt}
 

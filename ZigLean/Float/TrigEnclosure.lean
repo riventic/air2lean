@@ -692,12 +692,4 @@ theorem TanLe.of_corners {q b : Rat} (m : Nat) (σ : Rat) (h : TrigIndex q m ∧
       grind
     rcases h.2.1 with rfl | rfl <;> grind⟩
 
--- `sin 1 = 0.84147…`, `cos 1 = 0.54030…`, `tan 2 = -2.18503…`
-example : SinGe 1 (8414 / 10000) ∧ SinLe 1 (8415 / 10000) :=
-  ⟨.of_corners 2 (by decide +kernel), .of_corners 2 (by decide +kernel)⟩
-example : CosGe 1 (5403 / 10000) ∧ CosLe 1 (5404 / 10000) :=
-  ⟨.of_corners 3 (by decide +kernel), .of_corners 3 (by decide +kernel)⟩
-example : TanGe 2 (-21851 / 10000) ∧ TanLe 2 (-21850 / 10000) :=
-  ⟨.of_corners 4 (-1) (by decide +kernel), .of_corners 4 (-1) (by decide +kernel)⟩
-
 end Zig
