@@ -117,7 +117,7 @@
 #     Detected by the proof build: `casOpts_pos` (ZigLean/Conc/Lemmas.lean), which
 #     `stackPush_spec` (Proofs/Atomics/Stack.lean) needs. The diff test does not see it: the
 #     newest message is still option 0.
-# (ae) Lean-runtime mutation, iogroup: `Io.Group.await` (ZigLean/Mem/Thread.lean's `groupTake`)
+# (ae) Lean-runtime mutation, iogroup: `Io.Group.await` (ZigLean/Mem/Basic.lean's `groupTasks`)
 #     forgets the last task, so it is not joined. Detected by the proof build:
 #     `groupCounter_safe` (Proofs/Iogroup/Counter.lean) needs every task joined before `main`
 #     reads the counter. The diff test sees the race too, but since C05's spurious futex returns
@@ -1277,16 +1277,16 @@ if ! want_mutation ae; then
 elif ! has_example iogroup; then
   echo "mutation (ae): skipped (AIR2LEAN_EXAMPLES excludes iogroup)"
 else
-  sed -i.bak 's/^  let tids := m.groupTasks g$/  let tids := (m.groupTasks g).pop/' "$thread_lean"
-  rm -f "$thread_lean.bak"
-  grep -q '^  let tids := (m.groupTasks g).pop$' "$thread_lean" || {
-    echo "error: mutation (ae): sed did not change groupTake" >&2
+  sed -i.bak 's/^  m.groups.filterMap fun e => if e.1 == g then e.2.task? else none$/  (m.groups.filterMap fun e => if e.1 == g then e.2.task? else none).pop/' "$mem_lean"
+  rm -f "$mem_lean.bak"
+  grep -q '^  (m.groups.filterMap fun e => if e.1 == g then e.2.task? else none).pop$' "$mem_lean" || {
+    echo "error: mutation (ae): sed did not change groupTasks" >&2
     exit 1
   }
 
   proof_report "mutation (ae)" Proofs.Iogroup.Counter
   [ "$detected" -eq 1 ] || all_detected=0
-  cp "$thread_backup" "$thread_lean"
+  cp "$mem_backup" "$mem_lean"
 fi
 
 echo "== mutation (af): a join does not merge the joined thread's clock (Lean runtime, proof build) ==" >&2
