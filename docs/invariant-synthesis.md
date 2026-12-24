@@ -1109,7 +1109,10 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
    module that imports a replaced one is compiled again, and Lean's search path has the
    replacements in front of the Lake package's own library);
 3. applies each seeded mutant of the client's `mutants.json` to the variant's generated
-   invariants and requires the proof to fail inside the mutant's theorems.
+   invariants and requires the proof to fail inside the mutant's theorems;
+4. applies each negative control of the client's specification
+   (`loop-tactics/lists/spec-controls.json`: the node by the offsets of the other layout, the item
+   of another type) and requires a failure inside every theorem that the control names.
 
 | Client | First translation | Variants |
 |---|---|---|
@@ -1129,12 +1132,13 @@ What was measured (2026-11-26):
   differ in the std code (`Allocator.create`/`destroy` and what they call), not in the names of
   the loops, their exits or the std instances the proofs name. In all of them the regenerated
   invariants are those of the first translation, the theorems over them check unchanged and the
-  mutants are rejected. One finding outside the generated invariants: for the list's Zig 0.14.1
-  translation, the walks of the translated `Allocator.create` in `Proofs/Lists/Alloc.lean`
-  (`create_spec`, `push_grant`, `push_spec`; no loop) reached Lean's default recursion limit, so
-  these three now set `maxRecDepth` as the file's `freeAll` theorems do, and the file checks
-  against every version's translation. A walk budget that does not depend on the translation is
-  open.
+  mutants are rejected. One finding outside the generated invariants: the walks of the translated
+  `Allocator.create` in `Proofs/Lists/Alloc.lean` (no loop) needed a `maxRecDepth` that grew with
+  the translation. Cause: `CTriple P x Q` is by definition a statement about `CTriple.Run`, which
+  recurses on the run's tree, so Lean's normalization of such a type (it does that to every term
+  it applies) evaluated the generated program at a symbolic memory. `CTriple.Run` is sealed after
+  its interface lemmas (`ZigLean/Sep/Core/Conc.lean`), and no `Proofs/Lists` file sets
+  `maxRecDepth` any more.
 * **Permuted fields, same layout.** Zig lays the fields of a plain `struct` out by alignment, so
   the permuted `Node` keeps `next` at offset 0 and `val` at 8: the translation changes only in
   the order of the fields of the generated structure `Node` and of its `Enc` instance, and
@@ -1142,17 +1146,25 @@ What was measured (2026-11-26):
 * **Permuted layout** (`layout`: `Node` an `extern struct`, `val` at offset 0, `next` at 8).
   The generator follows the layout: `sum.loop6.node` is `up (pts (p.add 8) 8 q) ⋆ up (pts p 8 v)
   ⋆ X p`. A node layout that owns no field at offset 0 (`reverse`'s: `next` at 8 and an abstract
-  rest) now states `⟪0 ≤ p.off⟫`, which the projection to `next` needs; before, `reverse.loop6`
-  got no invariant there (residual `0 ≤ p.off`). **Regeneration is not enough for this variant,
-  and must not be**: `Proofs/Lists/Linked.lean` states the node's layout by hand (`node`: `next`
-  at 0, `val` at 8), as do `AllocNode.nodeRest` (the padding at offset 12) and `Alloc.nodeBytes`.
-  Those statements are false of the `layout` translation, and the check requires that
-  `reverse_thread` and `sum_total` are rejected against it (a pinned negative control;
-  `scripts/invgen.py` `PARTIAL`: the variant has no `AllocInv.lean`, whose contract module is
-  among the rejected files). A specification that survives a change of layout has to state a
-  node through the translated type (`pts p 8 (n : Node)`, with the `Enc` instance the translator
-  writes) and the generated layout has to be the pieces of that (`StructLayout.split`/`join`,
-  `ZigLean/Sep/Mem/Struct.lean`): the struct atoms of S3.
+  rest) states `⟪0 ≤ p.off⟫`, which the projection to `next` needs. The specifications follow it
+  too: they name the struct and its fields, not offsets.
+  - `ptsFields p ({ val := v, next := q } : Node)` (`ZigLean/Sep/Mem/Struct.lean`) owns the fields
+    of a value of any translated struct (`Enc.record`), each at its offset and its type's
+    alignment. `Linked.node` is that and the owner's rest `X p`. Padding belongs to `X`.
+  - `FAllocInv.grantedAs` and `FAllocInv.fieldsRest` (`ZigLean/Sep/Alloc/GrantFields.lean`) are an
+    allocator's grant that holds a struct value, and that grant without the value's fields: the
+    padding, the token, the extent. `FAllocInv.fields_of_grantedAs` and
+    `EUpd.grantedAs_of_fields` lead from one to the other for every struct whose layout fits the
+    grant (`Enc.IsRecord.Fits`, decided per struct). The way back needs a byte of padding, whose
+    cell carries the block's labels: a struct without padding has no `Fits` (fail closed; ledger
+    row `struct-grant-no-padding`).
+  - `fsym` moves a list between the specification's node and a generated invariant's node by a
+    congruence view (`listSeg_mono`, `listSegRev_mono`), whose premise it proves by its own walk,
+    and between the alignments of one typed value (`EUpd.pts_align_le`, `EUpd.pts_align_of`).
+
+  Until 2026-12 the specifications stated the first layout by offsets and were rejected here. That
+  they still imply the old statements for the first layout is proved in
+  `tests/roadmap/strength-log/ProofsLists.lean` (`Offsets`).
 * **Names from the translation in hand-written statements.** `sum_loop_exact` (and
   `Bounded.lean`) name `sum.loop6`, `sum.again6` and `.br5`; `freeAll_done` names
   `freeAll.loop5.done`; a mutant names its definition (`down.loop5.inv`). The numbers are AIR
