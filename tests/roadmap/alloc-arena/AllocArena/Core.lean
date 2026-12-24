@@ -1,39 +1,28 @@
-import ZigLean.Sep.Inv.NodeBump
-import ZigLean.Sep.Fsym.AutoAttr
+import AllocArena.Inv
 
 /-!
-# The translated `ArenaAllocator`: the instance of the node family that its specification is over
+# The translated `ArenaAllocator`: the invariant that its specification is over
 
-`std.heap.ArenaAllocator` is a bump allocator over the nodes of a child allocator: the library's
-family (`ZigLean/Sep/Inv/NodeBump.lean`: the invariant, its ledger, the grants' ghost updates, the ghost
-part of `reset`) at the arena's node (`node`: `Node` is `size`, `end_index`, `next`, 24 bytes) and
-struct (`mem`: the child allocator at 0, `used_list` at 16, `free_list` at 24). Nothing here mentions a
-generated definition, so one instance serves every translation (`AllocArena/Code.lean`).
+`std.heap.ArenaAllocator` is a bump allocator over the nodes of a child allocator. Its invariant is
+generated (`AllocArena/Inv.lean`, `air2lean-invgen`): the library's node family
+(`ZigLean/Sep/Inv/NodeBump.lean`: the invariant, its ledger, the grants' ghost updates, the ghost part of
+`reset`) at the layout of the arena's node struct and its struct's memory. The generated definitions name
+only offsets, no type of the translation they were read off, so one instance serves every translation of
+the arena (`AllocArena/Code.lean`).
 -/
 
 namespace AllocArena.Core
 
 open Zig Zig.FAssn
 
-/-- `ArenaAllocator.Node`: the lock-free words `size` and `end_index`, then the link `next`. A node's
-size is even (the `resizing` bit of its `size` word is clear). -/
-abbrev node : NodeLayout where
-  hdr := 24
-  link := 16
-  lg := 3
-  unit := 2
-  words N sz i := wpts N (BitVec.ofNat 64 sz) ⋆ wpts (N.add 8) i
+/-- `ArenaAllocator.Node` (generated). -/
+abbrev node : NodeLayout := ArenaLinux.heap_ArenaAllocator_Node.layout
 
-instance : node.Lawful := ⟨rfl, by decide, rfl, ownsList_words2⟩
+/-- The arena struct at `ctx` with the list heads `u` and `f` (generated). -/
+abbrev mem (CI : ChildAlloc) (ctx : Ptr) : Option Ptr → Option Ptr → FAssn := ArenaLinux.heap_ArenaAllocator.mem CI ctx
 
-/-- The arena struct at `ctx` with the list heads `u` and `f`: the child allocator's bytes (never
-written) and the two heads, lock-free words. -/
-def mem (CI : ChildAlloc) (ctx : Ptr) (u f : Option Ptr) : FAssn :=
-  (FAssn.ex fun A : Nat => FAssn.ex fun S : Nat => FAssn.ex fun K : BlockKind => up (regionIn ctx A S K 8 CI.bytes)) ⋆
-    (aptsE (ctx.add 16) u ⋆ aptsE (ctx.add 24) f)
-
-/-- The arena's invariant at epoch `e` of the ledger `γ`, over the child `CI`. -/
-abbrev inv (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) : FAllocInv := nodeInv node CI (mem CI ctx) γ e
+/-- The arena's invariant at epoch `e` of the ledger `γ`, over the child `CI` (generated). -/
+abbrev inv (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) : FAllocInv := ArenaLinux.heap_ArenaAllocator.inv CI ctx γ e
 
 /-- The arena's state whose lists have the capacities `cu` and `cf` (what `countListCapacity` returns). -/
 abbrev ownC (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (cu cf : Nat) : FAssn := nodeOwnC node CI (mem CI ctx) γ e cu cf

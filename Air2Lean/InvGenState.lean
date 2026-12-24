@@ -126,18 +126,18 @@ read off its registered `Enc.record` instance; `none` for a type stored as one v
 def recordOf (ty : Expr) : MetaM (Option (Nat × Nat × Array (Nat × Expr))) := do
   let .const n _ := ty | return none
   unless isStructure (← getEnv) n do return none
-  let some inst ← (try some <$> synthInstance (mkApp (mkConst ``Zig.Enc) ty) catch _ => pure none) | return none
+  let some inst ← (try some <$> synthInstance (mkApp (mkConst `Zig.Enc) ty) catch _ => pure none) | return none
   let e := ((← unfoldDefinition? inst).getD inst).consumeMData
-  unless e.isAppOfArity ``Zig.Enc.record 7 do return none
+  unless e.isAppOfArity `Zig.Enc.record 7 do return none
   let some size := natLit? (e.getArg! 2) | return none
   let some align := natLit? (e.getArg! 3) | return none
   let mut fields := #[]
   let mut ps := e.getArg! 6
-  while ps.isAppOfArity ``Zig.Enc.Parts.cons 5 do
+  while ps.isAppOfArity `Zig.Enc.Parts.cons 5 do
     let some off := natLit? (ps.getArg! 2) | return none
     fields := fields.push (off, ps.getArg! 0)
     ps := ps.getArg! 4
-  unless ps.isAppOfArity ``Zig.Enc.Parts.last 3 do return none
+  unless ps.isAppOfArity `Zig.Enc.Parts.last 3 do return none
   let some off := natLit? (ps.getArg! 1) | return none
   return some (size, align, fields.push (off, ps.getArg! 0))
 
@@ -156,7 +156,7 @@ partial def leavesOf (base : Nat) (ty : Expr) : MetaM (Array (Nat × Expr)) := d
   | some (_, _, fields) => fields.foldlM (init := #[]) fun out (off, t) => return out ++ (← leavesOf (base + off) t)
 
 /-- `?*T`. -/
-def isLink (ty : Expr) : Bool := ty.isAppOfArity ``Option 1 && ty.appArg!.isConstOf ``Zig.Ptr
+def isLink (ty : Expr) : Bool := ty.isAppOfArity `Option 1 && ty.appArg!.isConstOf `Zig.Ptr
 
 /-- The unit of a size word of type `ty`: `1` for a plain 64-bit word; for a packed one the value of
 the lowest bit of its widest field (the flags below it are clear). `none`: not a 64-bit word. -/
@@ -210,7 +210,7 @@ def nodeTexts (module ns S : Name) (h : Header) : MetaM (Array String) := do
           /-- The memory of the `{n}` at `ctx` over the child `CI` when its used nodes start at `u` and its free nodes at `f`. -/\n\
           def {n}.mem (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (u f : Option Zig.Ptr) : FAssn :=\n  \
           (FAssn.ex fun A : Nat => FAssn.ex fun S : Nat => FAssn.ex fun K : Zig.BlockKind => \
-          up (Zig.Region.regionIn {at' "ctx" c} A S K {Nat.gcd h.align c} CI.bytes)) ⋆\n    \
+          up (regionIn {at' "ctx" c} A S K {Nat.gcd h.align c} CI.bytes)) ⋆\n    \
           (aptsE {at' "ctx" u} u ⋆ aptsE {at' "ctx" f} f)\n\n\
           /-- The invariant of the `{n}` at `ctx`, an allocator over the nodes of the child `CI` (`Zig.nodeInv`), at epoch `e` of the ledger `γ`. -/\n\
           abbrev {n}.inv (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (γ e : Nat) : Zig.FAllocInv :=\n  \
@@ -264,7 +264,8 @@ def statesOf (module ns : Name) (pointees : Pointees) : MetaM (Array StateOut) :
       continue
     let result ← withCurrHeartbeats <| tryCatchRuntimeEx
       (do
-        if h.fields.any fun (_, _, ty) => isAllocator (← getEnv) ty then
+        let env ← getEnv
+        if h.fields.any fun (_, _, ty) => isAllocator env ty then
           let checks ← nodeChecks ns h.struct f
           let mut why : Option Exception := none
           for text in ← nodeTexts module ns h.struct h do
