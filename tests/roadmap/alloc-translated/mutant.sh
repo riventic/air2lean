@@ -33,7 +33,7 @@ end = text.index("\ndef ", start + 1)
 body = text[start:end]
 failed = ("                    let _i55 ← Zig.callR (Zig.unwrapErr i50)\n"
           "                    pure (.ret none)")
-unmap_old = "                    let _ ← Zig.callM (Zig.Os.munmap Zig.Os.Target.linux ⟨i48, i32⟩)\n"
+unmap_old = "                    let _ ← Zig.callM (Zig.Os.munmap Zig.Os.Target.linux ⟨i47, i32⟩)\n"
 edits = {
     "page-shrink-tail-kept-mapped":
         ("                    let _i90 ← Zig.callM (Zig.Os.munmap Zig.Os.Target.linux i89)\n", ""),

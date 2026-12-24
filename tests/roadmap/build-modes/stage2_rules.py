@@ -78,6 +78,12 @@ PACKED_REJECTED = {
     ('stage2_c', '0.17.1'): STRUCTS}
 
 
+# stage2-error-width.zig's self-hosted exports per error width: every function with an error type is
+# rejected where the error code is not 2 bytes.
+ERROR_WIDTH = ROOT / 'tests/roadmap/build-modes/stage2-air-error-width'
+ERROR_WIDTH_FUNCS = ('constantRet', 'constantLocal', 'constantGlobal', 'constantOptional', 'runtimeRet')
+
+
 def export(version, name, stem='stage2-x86_64-divergences'):
     return json.loads((version / f'{stem}.{name}.json').read_text())
 
@@ -346,6 +352,33 @@ class Stage2Rules(unittest.TestCase):
                     doc['profile']['backend'] = 'stage2_llvm'
                     gen, err = translate(doc)
                     self.assertIsNotNone(gen, err)
+
+    def test_error_width_rejected(self):
+        """The self-hosted backends write a constant error's code as 2 bytes at every
+        `--error-limit` (`Dialect.errorWidthLowered`): a function with an error type is rejected
+        where the code is 1 or 4 bytes, by name, on every backend but LLVM, and one without is not.
+        At a 10-bit width (2 bytes) and under stage2_llvm the same AIR is accepted, except for the
+        stored `?E` that 0.17.1's LLVM sign-extends (`checkErrIntStorage`)."""
+        self.assertEqual(sorted(p.name for p in ERROR_WIDTH.iterdir()), ['bits10', 'bits17', 'bits8'])
+        for path in sorted(ERROR_WIDTH.glob('*/*')):
+            bits, version = int(path.parent.name.removeprefix('bits')), path.name
+            for name in (*ERROR_WIDTH_FUNCS, 'okPlain'):
+                doc = export(path, name, 'stage2-error-width')
+                self.assertEqual((doc['profile']['backend'], doc['profile']['error_set_bits']),
+                                 ('stage2_x86_64', bits))
+                for backend in ('stage2_x86_64', 'stage2_c', 'stage2_llvm'):
+                    with self.subTest(bits=bits, version=version, function=name, backend=backend):
+                        doc['profile']['backend'] = backend
+                        gen, err = translate(doc)
+                        if backend != 'stage2_llvm' and bits != 10 and name != 'okPlain':
+                            self.assertIsNone(gen)
+                            self.assertIn(f'at a {bits}-bit error width (`--error-limit`) is outside the '
+                                          f'subset with backend {backend} at Zig {version}', err)
+                        elif (backend, version, name) == ('stage2_llvm', '0.17.1', 'constantOptional') and bits != 8:
+                            self.assertIsNone(gen)
+                            self.assertIn('sign extension', err)
+                        else:
+                            self.assertIsNotNone(gen, err)
 
     def test_unknown_backend_rejected(self):
         """A backend string that is not one of Zig's code generators is rejected by name, even

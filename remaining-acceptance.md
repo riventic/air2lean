@@ -55,6 +55,8 @@ Bounded progress: [PR120](https://github.com/riventic/air2lean/pull/120): assura
 
 [PR1330](https://github.com/riventic/air2lean/pull/1330): `Dialect.shlSatLowered` and `Dialect.masksPadding` reject what the self-hosted x86_64 backend gets wrong in ReleaseSafe too: `<<|` at every type, atomic loads, read-modify-writes and `cmpxchg` on a type that does not fill its cell, and packed unions with padding bits. Each has a native reproducer against LLVM ([audit](docs/architecture-audit/2026-12-21-stage2-padding-and-shl-sat.md)). No committed theorem or run record depends on one of them.
 
+`Dialect.errorWidthLowered` rejects error types on every backend but LLVM where `--error-limit` gives a code of 1 or 4 bytes: the self-hosted backends write constant errors as 2 bytes ([audit](docs/architecture-audit/2026-12-24-stage2-error-width.md)). Self-hosted exports at 8, 10 and 17 bits from all four versions test both sides. No committed theorem or run record depends on one of these widths.
+
 ## L01 — Executable full AIR coverage inventory
 
 Classification: complete.
