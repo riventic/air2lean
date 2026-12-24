@@ -12,6 +12,9 @@ The code structures of `ZigLean/Sep/Std/ThreadFutex.lean` (`FutexWaitCode`, `Lin
 * `FutexWaitCode.lock_wp`: the untimed wait by a thread at `spin`, which goes on at `spin`. Its
   caller part has room for the `timespec` block of the Linux code (`stackPre 24`); the block's
   push, store and `free` are steps of the thread on its own part (`FLock.PartStep`).
+* `DarwinWaitCode.word_wp`: the macOS wait at a word next to the lock, from any rule of the OS
+  wait there (`FLock.wp_wordOsWaitTo`): the code owns no stack block, so the client's facts at
+  its ghost value are the OS wait's.
 * `FutexWaitCode.word_wp`: the untimed wait at a word next to the lock, from the client's rule of
   the OS wait there (`FLock.wp_wordOsWaitTo`) at every part of the thread: the Linux code sleeps
   with its block on it.
@@ -84,6 +87,31 @@ theorem FutexWaitCode.lock_wp (W : FutexWaitCode Tgt) (hP : L.Fits K P U ok)
       fun k hk' w G₁ m₁ hc₁ hto hi₁ => hk w G₁ m₁ k hto ⟨hk', hc₁, hi₁⟩
   · -- its return code
     rintro w G' m' n' Q' ⟨hn, hc', hi'⟩ hk
+    exact wp_ulockResult hP hc' hi' fun d hd s G₁ m₁ hs hc₁ hi₁ =>
+      hk s G₁ m₁ d hs ⟨by omega, hc₁, hi₁⟩
+
+/-- **std's untimed macOS futex wait at a word next to the lock**, by the current thread `t`: from a
+rule of the OS wait at the word that goes on with the ghost value `g'` (`hwait`,
+`FLock.wp_wordOsWaitTo`), the wait goes on with `g'`, at a smaller depth. The return code is one
+more stop of the oracle, which keeps `g'` (`wp_ulockResult`). -/
+theorem DarwinWaitCode.word_wp (C : DarwinWaitCode Tgt) (hP : L.Fits K P U ok)
+    (hcost : P.cost = none) {W : Word 32 4} {A : γ → Prop} (hW : W.InRest U A) {e : BitVec 32}
+    {g' : γ} (hi : P.inv (upd G t g) m)
+    (hwait : ∀ {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop},
+      (∀ d, d < n → ∀ r G₁ m', m'.current = t → r ≠ .timedOut → P.inv (upd G₁ t g') m' →
+        Q r G₁ m' d) → P.WP t (Os.futexWait W.ptr e false : ConcM Tgt Os.WaitResult) Q G m n)
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g') m' → Q () G₁ m' d) :
+    P.WP t (C.wait W.ptr e) Q G m n := by
+  refine C.wait_wp (fun G' m' n' => G' = G ∧ m' = m ∧ n' = n)
+    (fun G' m' n' => n' < n ∧ m'.current = t ∧ P.inv (upd G' t g') m')
+    (fun _ G' m' n' => n' < n ∧ m'.current = t ∧ P.inv (upd G' t g') m')
+    ?_ ?_ ?_ ⟨rfl, rfl, rfl⟩ fun G' m' n' ⟨hn, hc', hi'⟩ => h n' hn G' m' hc' hi'
+  · rintro G' m' n' ⟨rfl, rfl, rfl⟩
+    exact hP.wordWordAt hW hi
+  · rintro G' m' n' Q' ⟨rfl, rfl, rfl⟩ hk
+    exact hwait fun d hd r G₁ m₁ hc₁ hto hi₁ => hk r G₁ m₁ d hto ⟨hd, hc₁, hi₁⟩
+  · rintro w G' m' n' Q' ⟨hn, hc', hi'⟩ hk
     exact wp_ulockResult hP hc' hi' fun d hd s G₁ m₁ hs hc₁ hi₁ =>
       hk s G₁ m₁ d hs ⟨by omega, hc₁, hi₁⟩
 

@@ -14,9 +14,9 @@ translated functions prove of its rules, and which facts each proof needs beyond
 |---|---|---|
 | `waitLock_wp` | `Linux.waitLock_wp` | `Macos.waitLock_wp` |
 | `wakeLock_wp` | `Linux.wakeLock_wp` | `Macos.wakeLock_wp`: the caller's part pays the loop's ticks |
-| `waitWord_wp` | `Linux.waitWord_wp`: the client's facts at every part of the thread | `Macos.waitWord_wp`: the same form |
+| `waitWord_wp` | `Linux.waitWord_wp`: the client's facts at every part of the thread | `Macos.waitWord_wp`: as the contract states it |
 | `wakeWord_wp` | `Linux.wakeWord_wp`: `1 ≤ c`, and the count is clamped to `maxInt(i32)` | `Macos.wakeWord_wp`: also the ticks, and a thread at `gone` exists and is not joined |
-| `waitSched_wp` | refuted (`Sched.no_impl`, `Linux.no_impl`) | refuted (`Sched.no_impl`); `Macos.waitSched_wp`: with the client's facts of the kernel's compare (`FutexCompare`) |
+| `waitSched_wp` | refuted for the `Admin`s below (`Sched.no_impl`, `Linux.no_impl`) | refuted for the `Admin`s below (`Sched.no_impl`); `Macos.waitSched_wp`: with the client's facts of the kernel's compare (`FutexCompare`) |
 | `waitCancelableSched_wp` | refuted (`Cancel.no_impl`) | refuted (`Cancel.no_impl`) |
 
 The refutations:
@@ -25,10 +25,11 @@ The refutations:
   contract does not require to be defined.
 * `Sched.no_impl`: the kernel's compare is an atomic load. Where another thread concurrently
   accessed a larger atomic location over the word, it is a racing mixed-size access
-  (`.unspecified`), and the contract asks the client only for the word's bytes.
+  (`.unspecified`), and the contract asks the client only for the word's bytes. The theorem
+  excludes every `Admin` that keeps those bytes.
 * `Linux.no_impl`: the Linux wait frees its `timespec` block after the sleep. The contract gives a
-  client without a lock no way to tell that block from its own, so an `Admin` that keeps live
-  blocks live is refuted.
+  client without a lock no way to tell that block from its own. The theorem excludes every `Admin`
+  that keeps the word's bytes and a memory without dead blocks.
 * `Sched.slot_ne`: a slot function first checks its `userdata`, so it is not equal to the wait in
   every memory, as `IoFutexImpl.Slots` asks.
 
