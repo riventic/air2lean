@@ -199,7 +199,7 @@ def main : IO Unit := do
         ("linux", some false), ("linux", none), ("", none), ("wasi", some true)] do
       let pthreads := os == "macos" || (os, libc) == ("linux", some true)
       for m in stdModels do
-        require ((m.targetGap? v os libc).isSome ==
+        require ((m.targetGap? { version := v, os, linkLibc := libc }).isSome ==
             (m.symbol == "Thread.detach" && (v == .v0_14_1 || v == .v0_15_2) && !pthreads))
           s!"{m.symbol}: {v} coverage of target '{os}', link_libc {libc}"
   -- The C08 future API: 0.16.0 and 0.17.1.

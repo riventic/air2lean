@@ -1145,9 +1145,6 @@ structure Func where
   /-- The OS component of the profile's target triple (`linux`, `macos`); empty for a legacy
   profile. Selects the trusted OS model's ABI (`Zig.Os.Target`). -/
   targetOs : String := ""
-  /-- The profile's `link_libc` (`BuildProfile.linkLibc`); `none` when the export does not record
-  it. Selects std's thread implementation (`usesPthreads`). -/
-  linkLibc : Option Bool := none
   /-- The profile's transcendental-function key (`BuildProfile.libmKey`, `Zig.LibmImpl`). -/
   libmKey : Option String := none
   /-- The compilation's error numbering, code `i + 1` = `errorTable[i]`, from the exporter's

@@ -561,7 +561,7 @@ as well; a second await stays `.illegal`.
 The upstream comment in 0.16.0 describes the same corruption, and a native run shows it
 ([audit note](architecture-audit/2026-12-24-detach-clear-tid.md)). The gate is implemented: a review
 of a `stdModels` row names the targets it covers (`StdReview.targets`), and the `Thread.detach` row
-covers only the pthread targets on 0.15.2 and 0.14.1 (`usesPthreads`: macOS, or Linux with
+covers only the pthread targets on 0.15.2 and 0.14.1 (`Dialect.usesPthreads`: macOS, or Linux with
 `profile.link_libc = true`). Every other target is rejected with its own diagnostic, and so is an
 export that does not record `link_libc`.
 

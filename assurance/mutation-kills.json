@@ -4402,14 +4402,14 @@
         "kind": "check",
         "target": "tests/roadmap/detached-threads/check.sh"
       },
-      "block_sha256": "ffbdf947698b82c805690dac9350aca0997054f3ac7f9e080900e4f41dea77f3"
+      "block_sha256": "721c29641702adaa9b4e90debed6efc20f99dd9e3ab0ec62539f7d5b13046fe6"
     },
     "tests/roadmap/detached-threads/gate_mutants.py#unrecorded-libc": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/detached-threads/check.sh"
       },
-      "block_sha256": "ffbdf947698b82c805690dac9350aca0997054f3ac7f9e080900e4f41dea77f3"
+      "block_sha256": "721c29641702adaa9b4e90debed6efc20f99dd9e3ab0ec62539f7d5b13046fe6"
     },
     "tests/roadmap/detached-threads/mutations.py#keep-handle": {
       "killed_by": {

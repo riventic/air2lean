@@ -41,7 +41,7 @@ proof.
 ## Consequence
 
 - `Air2Lean/StdModels.lean`: the `Thread.detach` review of 0.14.1 and 0.15.2 covers only targets
-  that use pthreads (`StdReview.targets`, `usesPthreads`). The checker rejects the others with this
+  that use pthreads (`StdReview.targets`, `Dialect.usesPthreads`). The checker rejects the others with this
   reason (`Check.lean`, `StdModel.targetGap?`), and an export that does not record `link_libc` too.
 - `Thread.spawn` and `join` are not affected: a joined thread does not unmap its block.
 - `tests/roadmap/detached-threads/targets.py` checks the admission and the rejection on real

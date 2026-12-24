@@ -342,6 +342,9 @@ def source_0 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.at"
 (@_root_.List.toArray
@@ -1478,6 +1481,9 @@ def source_1 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.bump"
 (@_root_.List.toArray
@@ -2432,6 +2438,9 @@ def source_2 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.bumpAt"
 (@_root_.List.toArray
@@ -4066,6 +4075,9 @@ def source_3 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.clear"
 (@_root_.List.toArray
@@ -4935,6 +4947,9 @@ def source_4 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.colorName"
 (@_root_.List.toArray
@@ -6296,6 +6311,9 @@ def source_5 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.copy"
 (@_root_.List.toArray
@@ -8001,6 +8019,9 @@ def source_6 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.copyWithin"
 (@_root_.List.toArray
@@ -10122,6 +10143,9 @@ def source_7 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.factorial"
 (@_root_.List.toArray
@@ -11393,6 +11417,9 @@ def source_8 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.failName"
 (@_root_.List.toArray
@@ -12723,6 +12750,9 @@ def source_9 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.fill"
 (@_root_.List.toArray
@@ -13618,6 +13648,9 @@ def source_10 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.indexOfScalar"
 (@_root_.List.toArray
@@ -15727,6 +15760,9 @@ def source_11 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.lenOr"
 (@_root_.List.toArray
@@ -17155,6 +17191,9 @@ def source_12 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.localArr"
 (@_root_.List.toArray
@@ -18912,6 +18951,9 @@ def source_13 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.prevItem"
 (@_root_.List.toArray
@@ -20154,6 +20196,9 @@ def source_14 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.reverse"
 (@_root_.List.toArray
@@ -23696,6 +23741,9 @@ def source_15 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.second"
 (@_root_.List.toArray
@@ -24862,6 +24910,9 @@ def source_16 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.sentinelArr"
 (@_root_.List.toArray
@@ -27597,6 +27648,9 @@ def source_17 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.subZ"
 (@_root_.List.toArray
@@ -29659,6 +29713,9 @@ def source_18 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.sumMid"
 (@_root_.List.toArray
@@ -31709,6 +31766,9 @@ def source_19 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.sumSlice"
 (@_root_.List.toArray
@@ -33536,6 +33596,9 @@ def source_20 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.sumZ"
 (@_root_.List.toArray
@@ -35730,6 +35793,9 @@ def source_21 : _root_.Air2Lean.Func :=
 "xsaves"
 (@_root_.List.nil
 @_root_.String))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "slices.total"
 (@_root_.List.toArray

@@ -502,6 +502,9 @@ structure Dialect where
   /-- The profile's CPU features (`profile.features`); none for a legacy profile. A rule that
   depends on the CPU reads its feature here (`f16MulAdd`: `fullfp16`). -/
   features : Array String := #[]
+  /-- The profile's `link_libc`; `none` when the export does not record it. It selects std's thread
+  implementation (`usesPthreads`). -/
+  linkLibc : Option Bool := none
   /-- `--float-semantics` (`FloatSemantics`): which float functions the model, and so the AIR
   interpreter (`Air2Lean/Sem.lean` §Floats), states. -/
   floatSemantics : FloatSemantics := .ieee
@@ -511,6 +514,12 @@ namespace Dialect
 
 /-- The dialect of a hand-built function: `version` with the legacy profile's facts. -/
 def ofVersion (version : ZigVersion) : Dialect := { version }
+
+/-- `std.Thread.use_pthreads` on Linux and macOS: libc is linked, which macOS requires
+(`Target.requiresLibC`). An export that does not record `link_libc` counts as one without libc
+(fail closed). -/
+def usesPthreads (d : Dialect) : Bool :=
+  d.os == "macos" || (d.os == "linux" && d.linkLibc == some true)
 
 /-- The profile's code generator (`Backend`). -/
 def backendKind (d : Dialect) : Backend :=

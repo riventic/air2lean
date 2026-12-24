@@ -27,8 +27,8 @@ MUTANTS = {
     # The review of 0.14.1 and 0.15.2 covers every target.
     "every-target": (TABLE, [("(pthreadsOnly [.v0_14_1, .v0_15_2] detachClearTid threadZig)", "threadZig")]),
     # An export that does not record `link_libc` counts as one with libc.
-    "unrecorded-libc": (TABLE, [('(targetOs == "linux" && linkLibc == some true)',
-                                 '(targetOs == "linux" && linkLibc != some false)')]),
+    "unrecorded-libc": ("Air2Lean/Air/Dialect.lean", [('(d.os == "linux" && d.linkLibc == some true)',
+                                                       '(d.os == "linux" && d.linkLibc != some false)')]),
 }
 
 

@@ -115,8 +115,8 @@ inductive StdModelKind where
 supports. -/
 inductive ReviewTargets where
   | every
-  /-- Only the targets where std selects `Thread.PosixThreadImpl` (`usesPthreads`); `why` says what
-  the other implementation does that the model does not. -/
+  /-- Only the targets where std selects `Thread.PosixThreadImpl` (`Dialect.usesPthreads`); `why`
+  says what the other implementation does that the model does not. -/
   | pthreads (why : String)
   deriving BEq, Repr
 
@@ -128,12 +128,6 @@ structure StdReview where
   sha256 : String
   targets : ReviewTargets := .every
   deriving Repr
-
-/-- `std.Thread.use_pthreads` on Linux and macOS: libc is linked, which macOS requires
-(`Target.requiresLibC`). `linkLibc` is the profile's; an export that does not record it counts as
-one without libc (fail closed). -/
-def usesPthreads (targetOs : String) (linkLibc : Option Bool) : Bool :=
-  targetOs == "macos" || (targetOs == "linux" && linkLibc == some true)
 
 structure StdModel where
   /-- The qualified std name; an instance `<symbol>__anon_<n>` selects the same model. -/
@@ -162,13 +156,12 @@ def StdModel.zigVersions (m : StdModel) : Array ZigVersion := m.reviewed.map (·
 def StdModel.qualifies (m : StdModel) (zigVersion : ZigVersion) : Bool :=
   m.zigVersions.contains zigVersion
 
-/-- Why the review of a qualified version does not cover the target, if it does not. -/
-def StdModel.targetGap? (m : StdModel) (zigVersion : ZigVersion) (targetOs : String)
-    (linkLibc : Option Bool) : Option String := do
-  let review ← m.reviewed.find? (·.zigVersion == zigVersion)
+/-- Why the review of a qualified version does not cover the program's target, if it does not. -/
+def StdModel.targetGap? (m : StdModel) (d : Dialect) : Option String := do
+  let review ← m.reviewed.find? (·.zigVersion == d.version)
   match review.targets with
   | .every => none
-  | .pthreads why => if usesPthreads targetOs linkLibc then none else some why
+  | .pthreads why => if d.usesPthreads then none else some why
 
 /-- Reviewed std file hashes (`sha256` of `lib/std/<file>` in the release tarball). Each row
 below cites the files whose definition of its symbol was compared with the model. -/
