@@ -12,16 +12,17 @@ the vtable that `Io.Threaded.io` returns and is translated with `--io-model tran
   of a monotone clock is not negative (`elapsed_spec`, `elapsedRaw_spec`), and on any clock only its
   range is known (`elapsed_any`). `elapsedThreaded_spec` is the client over the vtable of
   `Io.Threaded.io`.
-- `Runs.lean`: kernel-computed runs in an OS whose wall clock is set back. The start memory has the
-  slot's state (`start`). `wallNow`, a slot that answers with the wall clock, meets no contract with
-  order (`wall_no_clock`), and the client then gives a negative duration (`elapsed_wall`).
+- `Runs.lean`: kernel-computed runs in an OS whose wall clock is set back.
+- `Limits.lean`: the start memory of the runs has the slot's state (`start`). `wallNow`, a slot that answers with the wall clock, meets no contract with
+  order (`wall_no_clock`), and the client then gives a negative duration
+  (`Runs.lean`, `elapsed_wall`).
   `Io.Threaded.now` meets no contract that includes a CPU clock (`cpu_no_clock`).
 - `Neg.lean`: two claims beyond the contract, which have no proof.
 - `Expected.lean`: the addresses of one version's translation.
-- `mutations.py`: six changes of the translated code and one of the clock rule. Each breaks the proof it
-  names.
+- `mutations.py`: six changes of the translated code, each with another outcome of a run, and one change of
+  the clock rule, which breaks its proofs.
 
-`Clock.lean` and `Runs.lean` are written for 0.17.1. The 0.16.0 files are them renamed
+`Clock.lean`, `Runs.lean` and `Limits.lean` are written for 0.17.1. The 0.16.0 files are them renamed
 (`scripts/fixtures.py instance ... --subst V0_17_1=V0_16_0 --write` after an edit).
 
 ## Limits

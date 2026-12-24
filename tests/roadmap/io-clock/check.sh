@@ -3,7 +3,8 @@
 #   check.sh   ioclock.zig translates under `--io-model translated` to the retained Gen.lean (0.17.1 and
 #              0.16.0). The slot meets the clock contract with order, clients of every such `Io` are
 #              proved from the contract, and one runs over the vtable of `Io.Threaded.io` (Clock.lean).
-#              The kernel computes the runs and refutes the contract for the wrong clocks (Runs.lean).
+#              The kernel computes the runs (Runs.lean), and they refute the contract for the wrong
+#              clocks (Limits.lean).
 #              Two claims beyond the contract fail (Neg.lean), and so does each mutant (mutations.py).
 #              Standard axioms only. Needs a built translator; builds what the Lean files import: run
 #              it under scripts/build-guard.py. No compiler (`scripts/fixture-exports.py export
@@ -57,12 +58,12 @@ PY
 }
 
 # The proofs are written for 0.17.1; the 0.16.0 ones are them with that version's names and addresses.
-for module in Clock Runs; do
+for module in Clock Runs Limits; do
   python3 -B scripts/fixtures.py instance "$here/IoClock/V0_17_1/$module.lean" --subst V0_17_1=V0_16_0
 done
 for version in 0.17.1 0.16.0; do
   gen "$version"
-  for module in Expected Clock Runs; do proofs "$version" "$module"; done
+  for module in Expected Clock Runs Limits; do proofs "$version" "$module"; done
 done
 
 # The default mode has no model of the `Io` value that the clients read.

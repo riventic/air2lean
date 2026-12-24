@@ -7,7 +7,7 @@ import IoClock.V0_17_1.Clock
   order the contract gives only the range of each read, so the walk's one open goal is the claim. It is
   false: `Runs.lean`, `elapsed_back`.
 * `wall_ordered` says that `wallNow` is the clock that `Io.Threaded.now` is. The walk's open goal is that
-  the wall clock and the clock asked for read the same. It is false: `Runs.lean`, `wall_no_clock`.
+  the wall clock and the clock asked for read the same. It is false: `Limits.lean`, `wall_no_clock`.
 -/
 
 namespace IoClock.V0_17_1.Clock

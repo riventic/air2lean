@@ -4018,11 +4018,11 @@
           "anchor": "theorem wall_ordered"
         },
         {
-          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Runs.lean",
+          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Limits.lean",
           "anchor": "theorem wall_no_clock"
         },
         {
-          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Runs.lean",
+          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Limits.lean",
           "anchor": "theorem cpu_no_clock"
         }
       ],

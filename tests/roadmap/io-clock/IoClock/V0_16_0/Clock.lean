@@ -13,7 +13,7 @@ import IoClock.V0_16_0.Expected
   `Io.Clock.now`/`Io.Timestamp.untilNow`.
 * `elapsedThreaded_spec`: the client over the vtable that `Io.Threaded.io` returns.
 
-`Runs.lean` has the runs and the implementations that meet no such contract.
+`Runs.lean` has the runs, and `Limits.lean` the implementations that meet no such contract.
 -/
 
 namespace IoClock.V0_16_0.Clock
