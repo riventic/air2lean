@@ -180,8 +180,9 @@ The proof side belongs to the full-state framework (on main since the arena land
 * **Contracts are per slot.** The contract of a slot is a library contract. `ioSlotContracts`
   (`Air2Lean/StdModels.lean`) lists the slots that have one, with the contract's name:
   `random`, with the fill contract of `std.Random`'s `fillFn` (`randomFillPre`/`randomFillPost`,
-  stated for every context type: `Option Ptr` here, for the `?*anyopaque` userdata), and
-  `futexWait`, `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next section). A call
+  stated for every context type: `Option Ptr` here, for the `?*anyopaque` userdata), `now`, with
+  the clock contract `clockReadPre`/`clockReadPost` (for every clock, some timestamp; only the
+  implementation's own state changes, and nothing is said of the value), and `futexWait`, `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next section). A call
   through any other slot fails closed at its call site with `no contract for std.Io.<slot>`,
   whether or not the slot's type is open, in the translation and in the diagnostics
   (`checkIoSlotCall`, `Air2Lean/Check.lean`). A slot's function that reaches a call site
@@ -202,10 +203,12 @@ The proof side belongs to the full-state framework (on main since the arena land
   `vtR (io.vtable.add off) [f]`: the one slot of the vtable that it reads. An implementation of
   the program meets the contract by its translated code (`Table.contract_of_sel`).
   `tests/roadmap/io-open` proves a die roll for every `Io` (`roll_spec`), a toy implementation
-  that meets the fill contract (`toyRandom_fill`) and the roll over it (`rollToy_spec`). This
-  holds over the 0.16.0 and 0.17.1 translations. Its negatives: a call through `now` is
-  rejected (`test_cli.py`). A client that knows another slot, or claims more than the contract
-  gives, has no proof (`IoSlotNeg.lean`).
+  that meets the fill contract (`toyRandom_fill`) and the roll over it (`rollToy_spec`), and the
+  same for a clock read (`clock_spec`, `toyNow_clock`, `clockToy_spec`). This
+  holds over the 0.16.0 and 0.17.1 translations. Its negatives: a call through `clockResolution`
+  is rejected (`test_cli.py`). A client that knows another slot, or claims more than the contract
+  gives, has no proof (`IoSlotNeg.lean`). A clock that reads only one of the clocks meets no
+  contract (`awakeOnly_no_clock`).
 * **Transitional, per program.** `--io-model std` (the default) keeps the hand rows and is
   byte-identical to the translation before. The switch is per program, not per slot. The hand
   rows share state that a real `Io` keeps in its own (the hand `groupCancel` sets `Mem.cancels`,

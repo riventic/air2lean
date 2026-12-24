@@ -1,5 +1,5 @@
 -- air2lean-profile: {"correspondence":"model","float_semantics":"ieee","io_model":"translated","profile":{"abi":"musl","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"x86_64","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["64bit","cmov","cx8","fxsr","idivq_to_divl","macrofusion","mmx","nopl","slow_3ops_lea","slow_incdec","sse","sse2","vzeroupper","x87"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":64,"schema":12,"target_triple":"x86_64-linux.5.10...7.2-musl","zig_version":"0.17.1"}}
--- air2lean-interfaces: {"ext":[{"field":"call0","type":"fn (?*anyopaque, []u8) void"}],"interfaces":[{"contract":"Zig.randomFillPre","interface":"std.Io","premise":"EXT-05","struct":"Io.VTable"}]}
+-- air2lean-interfaces: {"ext":[{"field":"call0","type":"fn (?*anyopaque, Io.Clock) Io.Timestamp"},{"field":"call1","type":"fn (?*anyopaque, []u8) void"}],"interfaces":[{"contract":"Zig.randomFillPre","interface":"std.Io","premise":"EXT-05","struct":"Io.VTable"}]}
 import ZigLean
 
 
@@ -127,6 +127,9 @@ instance : Zig.Enc Io_VTable :=
 structure Io_Timestamp where
   nanoseconds : BitVec 96
   deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Io_Timestamp :=
+  Zig.Enc.record 16 16 (fun (v : Io_Timestamp) => (v.nanoseconds)) (fun t => ({ nanoseconds := t } : Io_Timestamp)) (Zig.Enc.Parts.last 0 (Zig.intEncExt .little true 96))
 
 inductive Io_TimeoutTag where
   | none
@@ -454,7 +457,7 @@ def errorTable : Array Zig.ErrName := #["ConcurrencyUnavailable", "Canceled", "I
   (#[.undef], 1, .constGlobal),
   -- 88: Io.failingInheritParentFile
   (#[.undef], 1, .constGlobal),
-  -- 89: Io.noNow
+  -- 89: ioslot.Toy.now
   (#[.undef], 1, .constGlobal),
   -- 90: Io.failingClockResolution
   (#[.undef], 1, .constGlobal),
@@ -501,12 +504,15 @@ inductive Tgt where
 premise EXT-05): `call<i> f args` runs the environment's function at `f`, a pointer that is no
 function of the program. -/
 class Ext where
+  /-- `fn (?*anyopaque, Io.Clock) Io.Timestamp` -/
+  call0 : Zig.Ptr → (Option (Zig.Ptr)) → (Io_Clock) → Zig.ConcM Tgt (Io_Timestamp)
   /-- `fn (?*anyopaque, []u8) void` -/
-  call0 : Zig.Ptr → (Option (Zig.Ptr)) → (Zig.Slice) → Zig.ConcM Tgt (Unit)
+  call1 : Zig.Ptr → (Option (Zig.Ptr)) → (Zig.Slice) → Zig.ConcM Tgt (Unit)
 
 /-- The closed program's environment: no function besides the program's. -/
 @[reducible] def Ext.closed : Ext where
   call0 _ _ _ := throw .illegal
+  call1 _ _ _ := throw .illegal
 
 structure debug_assertLocals where
   deriving Inhabited
@@ -639,7 +645,7 @@ def Io_random [Ext] (p0 : Io) (p1 : Zig.Slice) : Zig.ConcM Tgt (Unit) := do
     let i3 ← Zig.callMC (Zig.ptrProject i2 (·.add 728))
     let i4 ← Zig.load (Zig.Ptr) 8 i3
     let i5 ← pure ((p0).userdata)
-    let _i6 ← (if i4 == (⟨some 92, 0⟩ : Zig.Ptr) then Zig.callMC (Toy_random i5 p1) else Zig.callC (Zig.extCall (Ext.call0 i4 i5 p1)))
+    let _i6 ← (if i4 == (⟨some 92, 0⟩ : Zig.Ptr) then Zig.callMC (Toy_random i5 p1) else Zig.callC (Zig.extCall (Ext.call1 i4 i5 p1)))
     pure .ret) : Zig.CM Tgt Io_randomLocals Io_randomExit).run' (default : Io_randomLocals)
   match e with
   | .ret => pure ()
@@ -664,6 +670,103 @@ def Toy_io (p0 : Zig.Ptr) : Zig.MemM (Io) := do
   | .ret v => pure v
 
 attribute [zig_run] Toy_io
+
+structure Toy_nowLocals where
+  local14 : Io_Timestamp
+  deriving Inhabited
+
+inductive Toy_nowExit where
+  | ret (v : Io_Timestamp)
+  | br3
+
+def Toy_now (p0 : Option (Zig.Ptr)) (p1 : Io_Clock) : Zig.MemM (Io_Timestamp) := do
+  let e ← ((do
+    let i2 ← pure ((p0).isSome)
+    match ← ((do
+      if i2 then (do
+        pure .br3)
+      else (do
+        throw (.site Toy_nowLocals 6 .panic))) : Zig.MM Toy_nowLocals Toy_nowExit) with
+    | .br3 => (do
+      let i8 ← Zig.optPayload p0
+      let i9 ← pure (i8)
+      let i10 ← pure i9
+      let i11 ← Zig.load (BitVec 8) 1 i10
+      let i12 ← pure (Zig.addWrap i11 (1 : BitVec 8))
+      let _i13 ← Zig.store (α := BitVec 8) 1 i10 i12
+      let i16 ← pure i9
+      let i17 ← Zig.load (BitVec 8) 1 i16
+      let i18 ← Zig.intCast false true 96 i17 (safe := false)
+      let _i19 ← modify (fun s => { s with local14 := { s.local14 with nanoseconds := i18 } })
+      pure (.ret (← get).local14))
+    | e => pure e) : Zig.MM Toy_nowLocals Toy_nowExit).run' (default : Toy_nowLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] Toy_now
+
+structure awakeOnlyLocals where
+  local8 : Io_Timestamp
+  deriving Inhabited
+
+inductive awakeOnlyExit where
+  | ret (v : Io_Timestamp)
+  | br2
+
+def awakeOnly (p0 : Option (Zig.Ptr)) (p1 : Io_Clock) : Zig.MemM (Io_Timestamp) := do
+  let e ← ((do
+    match ← ((do
+      let i3 ← pure (p1 != Io_Clock.awake)
+      if i3 then (do
+        throw (.site awakeOnlyLocals 5 .unreachable))
+      else (do
+        pure .br2)) : Zig.MM awakeOnlyLocals awakeOnlyExit) with
+    | .br2 => (do
+      let _i10 ← modify (fun s => { s with local8 := { s.local8 with nanoseconds := (0 : BitVec 96) } })
+      pure (.ret (← get).local8))
+    | e => pure e) : Zig.MM awakeOnlyLocals awakeOnlyExit).run' (default : awakeOnlyLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] awakeOnly
+
+structure clockLocals where
+  deriving Inhabited
+
+inductive clockExit where
+  | ret (v : BitVec 96)
+
+def clock [Ext] (p0 : Io) : Zig.ConcM Tgt (BitVec 96) := do
+  let e ← ((do
+    let i1 ← pure ((p0).vtable)
+    let i2 ← Zig.callMC (Zig.ptrProject i1 (·.add 704))
+    let i3 ← Zig.load (Zig.Ptr) 8 i2
+    let i4 ← pure ((p0).userdata)
+    let i5 ← (if i3 == (⟨some 89, 0⟩ : Zig.Ptr) then Zig.callMC (Toy_now i4 Io_Clock.awake) else Zig.callC (Zig.extCall (Ext.call0 i3 i4 Io_Clock.awake)))
+    let i6 ← pure ((i5).nanoseconds)
+    pure (.ret i6)) : Zig.CM Tgt clockLocals clockExit).run' (default : clockLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] clock
+
+structure clockToyLocals where
+  deriving Inhabited
+
+inductive clockToyExit where
+  | ret (v : BitVec 96)
+
+def clockToy [Ext] (p0 : Zig.Ptr) : Zig.ConcM Tgt (BitVec 96) := do
+  let e ← ((do
+    let i1 ← Zig.callMC (Toy_io p0)
+    let i2 ← Zig.callC (clock i1)
+    pure (.ret i2)) : Zig.CM Tgt clockToyLocals clockToyExit).run' (default : clockToyLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] clockToy
 
 structure rollLocals where
   b : Zig.Ptr

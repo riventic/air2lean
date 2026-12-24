@@ -412,12 +412,15 @@ are then proved against it. Zig 0.16.0 and 0.17.1 (`std.Io` has no `VTable` befo
 * `random` (`io.random(buffer)`): `std.Random`'s fill contract (`Zig.randomFillPre`,
   `randomFillPost`, `FnSpec.randomFill`; `ZigLean/Sep/Iface/Dispatch.lean`): the buffer gets
   integer bytes, the implementation's state `R` is kept, nothing else is touched.
+* `now` (a clock read): `Zig.clockReadPre`, `clockReadPost`, `FnSpec.clockRead` (the same file):
+  some timestamp for every clock, `R` is kept, nothing else is touched.
 * `futexWait`, `futexWaitUncancelable`, `futexWake`: `Zig.IoFutexImpl`
   (`ZigLean/Sep/Sync/IoFutex.lean`), of which the slots are the operations `waitCancelable`
   (called with no timeout; no rule covers another), `wait` and `wake` (`IoFutexImpl.CancelSlot`,
   `Slots`, `ZigLean/Sep/Sync/IoSlots.lean`). -/
 def ioSlotContracts : Array (String × String) := #[
   ("random", "Zig.randomFillPre"),
+  ("now", "Zig.clockReadPre"),
   ("futexWait", "Zig.IoFutexImpl"),
   ("futexWaitUncancelable", "Zig.IoFutexImpl"),
   ("futexWake", "Zig.IoFutexImpl")]

@@ -796,4 +796,25 @@ theorem FnSpec.randomFill {C : Type} {fill : C × Slice → ConcM Tgt Unit} {ctx
         ⟪vs.size = s.len.toNat⟫ ⋆ up (bytesAt s.ptr A S K (vs.map Byte.int))) :=
   ((h A S K bs).call (ctx, s)).pre fun _ hr => sep_lift.2 ⟨⟨rfl, hK, hn⟩, hr⟩
 
+/-! ## A clock (`std.Io`'s `now` slot)
+
+`io.vtable.now(io.userdata, clock)` reads a clock. The contract holds for every clock `k : K` and
+every type `T` of timestamps: the call returns some timestamp, keeps the implementation's own
+resources `R` (a counter, a cached time) and touches nothing else, so no other thread and no
+protocol of the client sees it. It says nothing of the value: two reads may differ in any way
+(premise ENV-02 is the order of monotone clocks, over `Zig.Env.Ops`; no rule here uses it). -/
+
+/-- The precondition of a clock read with the context `ctx` and the implementation's own resources
+`R`, at the call's arguments `a` (the context and the clock). -/
+def clockReadPre {C K : Type} (ctx : C) (R : FAssn) (a : C × K) : FAssn := ⟪a.1 = ctx⟫ ⋆ R
+
+/-- The postcondition of a clock read: `R`, whatever timestamp it returns. -/
+def clockReadPost {C K T : Type} (R : FAssn) (_ : C × K) (_ : T) : FAssn := R
+
+/-- The clock step of the contract (an `fsym` rule: `fsym [FnSpec.clockRead h]`). -/
+theorem FnSpec.clockRead {C K T : Type} {now : C × K → ConcM Tgt T} {ctx : C} {R : FAssn}
+    (h : FnSpec (clockReadPre ctx R) (clockReadPost R) now) (k : K) :
+    CTriple R (now (ctx, k)) (fun _ => R) :=
+  (h.call (ctx, k)).pre fun _ hr => sep_lift.2 ⟨rfl, hr⟩
+
 end Zig
