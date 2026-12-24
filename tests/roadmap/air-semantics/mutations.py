@@ -100,6 +100,12 @@ def guarded(arm, guard, kills):
     return one(f'  | .{arm} a => if {guard} then do', f'  | .{arm} a => if true then do', kills)
 
 
+def read_use(arm, kind):
+    """A cast of a read-only copy may be used by the operation ARM (`readUse`)."""
+    first = '  | .store x y | .withOverflow _ x y'
+    return one(first, f'  | {arm} => true\n{first}', f'copy.class.{kind}')
+
+
 # The payload branch of `try` and `try_ptr`, and one that runs the error body.
 TRY_PAYLOAD = '    | .errOk x => execBody c rest (env.set i.id i.ty x)\n'
 TRY_ERROR = '    | .errOk _ => execBody c errBody.toList env\n'
@@ -437,8 +443,65 @@ SEM = {
                              'mem.cell.type'),
     'alloc-all-register': one('    if regAlloc c.func i.id then do', '    if true then do',
                               'mem.block mem.field.a mem.frame.two'),
-    'alloc-block-size-zero': one('        let p ← liftMem (Zig.allocStack size align)',
-                                 '        let p ← liftMem (Zig.allocStack 0 align)', 'mem.block mem.field.c'),
+    'alloc-block-size-zero': one('    let p ← liftMem (Zig.allocStack size align)',
+                                 '    let p ← liftMem (Zig.allocStack 0 align)', 'mem.block mem.field.c'),
+    # A read-only copy: one weakened condition of its class per use kind, then its value.
+    'copy-always-block': one('  if copyAlloc f i.id i.ty then pure .refNew', '  if false then pure .refNew',
+                             'copy.value copy.loop'),
+    'copy-stores-any-number': one('  cntBody (givesCopy a) l == 1 &&', '  cntBody (givesCopy a) l != 0 &&',
+                                  'copy.class.second.store copy.block.second.store'),
+    'copy-store-not-needed': one('  cntBody (givesCopy a) l == 1 &&', '  cntBody (givesCopy a) l <= 1 &&',
+                                 'copy.class.no.store'),
+    'copy-store-constant': one('  | .store (.inst b) (.inst y) => b == a && y != a\n',
+                               '  | .store (.inst b) y => b == a && clearOf a y\n', 'copy.class.store.constant'),
+    'copy-store-itself': one('  | .store (.inst b) (.inst y) => b == a && y != a\n',
+                             '  | .store (.inst b) (.inst _) => b == a\n', 'copy.class.store.itself'),
+    'copy-uses-any': one(' && cntBody (notCopy f a pt) l == 0 &&', ' &&',
+                         'copy.class.cast.address copy.class.pass.itself copy.class.return.itself'),
+    'copy-cast-uses-any': one(' && cntBody (castUsed f a) l == 0', '',
+                              'copy.class.pass copy.class.return copy.class.compare copy.block.compare'),
+    'copy-load-itself': one('  | .load p => clearOf a p\n', '  | .load _ => true\n', 'copy.class.load.itself'),
+    'copy-cast-mutable': one('    | .ptr _ true c, some d => c == d\n', '    | .ptr _ _ c, some d => c == d\n',
+                             'copy.class.cast.mutable copy.block.mutable'),
+    'copy-cast-not-plain': one('  f.plainPtr t && (match ptrAlignOf f pt, ptrAlignOf f t with\n',
+                               '  (match ptrAlignOf f pt, ptrAlignOf f t with\n',
+                               'copy.class.cast.volatile copy.class.cast.bits'),
+    'copy-cast-align-any': one('    | some a, some b => decide (b ≤ a)\n', '    | some _, some _ => true\n',
+                               'copy.class.cast.align copy.block.align'),
+    'copy-alloc-not-plain': one('  f.plainPtr pt &&\n', '', 'copy.class.volatile'),
+    'copy-cast-pointee-any': one('    | .ptr _ true c, some d => c == d\n', '    | .ptr _ true _, some _ => true\n',
+                                 'copy.class.cast.pointee'),
+    'copy-use-pass': read_use('.call ..', 'pass'),
+    'copy-use-return': read_use('.ret _', 'return'),
+    'copy-use-compare': read_use('.cmp ..', 'compare'),
+    'copy-use-cast': read_use('.bitcast ..', 'cast'),
+    'copy-use-item-pointer': read_use('.elemPtr ..', 'elemPtr'),
+    'copy-use-item': read_use('.ptrElemVal ..', 'ptrElemVal'),
+    'copy-use-field-pointer': read_use('.fieldPtr ..', 'fieldPtr'),
+    'copy-use-wrap': read_use('.wrapOptional _', 'wrapOptional'),
+    'copy-use-branch-value': read_use('.br ..', 'block.result copy.class.loop.result'),
+    'copy-use-asm': read_use('.asm ..', 'asm.in copy.class.asm.out'),
+    'copy-use-ret-load': one('  | .retLoad x | .countBits _ x', '  | .retLoad _ => true\n  | .countBits _ x',
+                             'copy.class.retLoad'),
+    'copy-use-stored': one('  | .store x y | .withOverflow _ x y',
+                           '  | .store x _ => clearOf b x\n  | .withOverflow _ x y', 'copy.class.store.of'),
+    'copy-use-stored-through': one('  | .store x y | .withOverflow _ x y',
+                                   '  | .store _ y => clearOf b y\n  | .withOverflow _ x y',
+                                   'copy.class.store.through copy.class.store.const'),
+    'copy-use-atomic-load': one('  | .structFieldVal x _ | .atomicLoad x _ => clearOf b x\n',
+                                '  | .structFieldVal x _ => clearOf b x\n  | .atomicLoad .. => true\n',
+                                'copy.class.atomicLoad'),
+    'copy-use-aggregate': one('  | .aggregateInit xs => xs.toList.all (clearOf b ·)\n',
+                              '  | .aggregateInit _ => true\n', 'copy.class.aggregate'),
+    'copy-load-untyped': one('      | .ref t v => liftR (if t = i.ty then pure v else stuck)\n',
+                             '      | .ref _ v => pure v\n', 'copy.load.type'),
+    'copy-store-untyped': one("    if t == t' && valOk (tyOf f t) w then pure (.ref t w) else stuck\n",
+                              "    if t == t || t == t' then pure (.ref t w) else stuck\n", 'copy.store.type'),
+    # A load from the copy reads the place (of the pointer 0) that its value came from again.
+    'copy-reads-place-again': one(
+        '      | .ref t v => liftR (if t = i.ty then pure v else stuck)\n',
+        '      | .ref _ _ => liftMem (evalMem c.func env { i with op := .load (.inst 0) })\n',
+        'copy.place copy.loop'),
     'frame-not-freed': one('\n    frame.blocks.forM Zig.free\n', '\n', 'mem.frame.freed'),
     # Control flow.
     'arg-index-ignored': one('    match c.args[index]? with', '    match c.args[0]? with', 'flow.arg.second'),
@@ -1081,6 +1144,19 @@ CANON = {
     # forwardReadOnlyCopies: a read that can run before the copy's store is forwarded the value.
     'copy-read-before-store-forwarded': one('              runsAfter pos s.id u.id) then', '              true) then',
                                             'forwardReadOnlyCopies.read.before.store'),
+    # forwardReadOnlyCopies: a cast that is no plain view of the copy is forwarded
+    # (docs/architecture-audit/2026-12-24-canon-copy-cast.md).
+    'copy-stricter-align-forwarded': one('| some a, some b => b ≤ a | _, _ => false\n', '| some _, some _ => true | _, _ => false\n',
+                                         'forwardReadOnlyCopies.stricter.align'),
+    'copy-bit-pointer-forwarded': one('if plainPtrOf t l then', 'if plainPtrOf t (l.map ({ · with hostSize := 0 })) then',
+                                      'forwardReadOnlyCopies.bit.pointer'),
+    'copy-allowzero-forwarded': one('if plainPtrOf t l then', 'if plainPtrOf t (l.map ({ · with allowzero := false })) then',
+                                    'forwardReadOnlyCopies.allowzero'),
+    'copy-c-pointer-forwarded': one('if plainPtrOf t l then',
+                                    'if plainPtrOf (t.map fun | .ptr _ c d => .ptr "one" c d | t => t) l then',
+                                    'forwardReadOnlyCopies.c.pointer'),
+    'copy-volatile-forwarded': one('if plainPtrOf t l then', 'if plainPtrOf t (l.map ({ · with isVolatile := false })) then',
+                                   'forwardReadOnlyCopies.volatile.alloc'),
     # itemReads: an item of a loaded array is read from memory after a later write.
     'item-read-past-write': one('u.args[0]? == some (.inst x.id) &&\n          next[x.id]? == some u.id then',
                                 'u.args[0]? == some (.inst x.id) then', 'itemReads.write.between'),
@@ -1111,6 +1187,9 @@ CERT = {
     'ub-bound-as-equal': one('  else if ubDropBound pre post || sinkBound pre post then some .ub',
                              '  else if ubDropBound pre post || sinkBound pre post then some .eq',
                              'lines.itemReads.ub'),
+    # A forwarded copy without the check that every kept local keeps its class (`Copies.fwdOk`).
+    'copy-bound-unchecked': one('  Copies.fwdOk gone.contains pre && sameFunction', '  sameFunction',
+                                'lines.copy.class.trusted'),
     # A drop that the obligation admits only as stuck counts as a `≼` binding.
     'ub-stuck-drop-bound': one('    (!dead.contains i.id || Drop.isDebug i.op) &&', '    true &&',
                                'lines.placeholder.trusted'),

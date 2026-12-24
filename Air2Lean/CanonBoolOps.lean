@@ -91,6 +91,27 @@ theorem regBody_boolHead (f : Func) (a : InstId) (l : List Inst) :
     · split <;> (unfold regInst; simp only [regUse])
     · rfl
 
+/-- The rename keeps every count of a test of the uses of locals (`Walk.UseTest`). -/
+theorem cntBody_boolHead (f : Func) (P : Inst → Bool) (hP : Walk.UseTest P) (l : List Inst) :
+    cntBody P (boolHead f l) = cntBody P l := by
+  rcases l with _ | ⟨⟨x, t, op⟩, r⟩
+  · rfl
+  · have h : P ⟨x, t, boolOp f t op⟩ = P ⟨x, t, op⟩ := hP _ _ rfl rfl fun a => by
+      unfold boolOp
+      split
+      · split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+      · split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+      · exact ⟨rfl, rfl, rfl, rfl⟩
+    simp only [boolHead, cntBody]
+    congr 1
+    unfold cntInst
+    rw [h]
+    congr 1
+    cases op <;> try rfl
+    case bit o a b =>
+      cases o <;> simp only [boolOp] <;> try rfl
+      all_goals generalize tyOf f t = u; cases u <;> rfl
+
 /-- **Renaming `bit_and`/`bit_or` of `bool` type keeps a function's execution** (V02, Canon
 `boolOps`): for every function `f`, every argument list, the full memory and every oracle, `f`
 and `f` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or`, in every body, have
@@ -98,6 +119,6 @@ the same execution. -/
 theorem execFunc_boolOps (prog : Prog) (o : Oracle) (f : Func) (args : List Value) :
     execFunc prog o f args = execFunc prog o (boolFunc f) args :=
   Walk.execFunc_walk (r := .eq) (boolHead f) f (execBody_boolHead f)
-    (Walk.keeps_of_reg _ f (regBody_boolHead f)) prog o args
+    (Walk.keeps_of_reg _ f (regBody_boolHead f) (cntBody_boolHead f)) prog o args
 
 end Air2Lean.BoolOps

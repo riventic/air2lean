@@ -33,7 +33,7 @@ decoded AIR:
 
 | Piece | Definition |
 |---|---|
-| Values | `Value.int (signed) (w) (BitVec w)`, `.bool`, `.void`, `.ptr (Zig.Ptr)`, `.slice (Zig.Slice)`, `.cell id` (the address of a register local); `.optNone`/`.optSome v` (an optional; of a plain pointer or slice too, `ptrOpt`: the generated code's `Option Zig.Ptr`/`Option Zig.Slice`, in memory ZigLean's dictionaries of those, null the address 0), `.errOk v`/`.errErr name` (an error union), `.errName name` (an error); `.aggNil`/`.aggCons head tail` (a struct, a tuple or an array: its fields or items in order, `Value.ofList`; an array with a sentinel holds the sentinel as its last item; a `packed` struct only with a `Zig.Packed` dictionary, row *Packed structs*); `.bytes bs` (an `extern` or `packed` union: its bytes, row *Extern and packed unions*) |
+| Values | `Value.int (signed) (w) (BitVec w)`, `.bool`, `.void`, `.ptr (Zig.Ptr)`, `.slice (Zig.Slice)`, `.cell id` (the address of a register local), `.refNew`/`.ref t v` (the address of a read-only copy before and after its store, [§Locals](#locals)); `.optNone`/`.optSome v` (an optional; of a plain pointer or slice too, `ptrOpt`: the generated code's `Option Zig.Ptr`/`Option Zig.Slice`, in memory ZigLean's dictionaries of those, null the address 0), `.errOk v`/`.errErr name` (an error union), `.errName name` (an error); `.aggNil`/`.aggCons head tail` (a struct, a tuple or an array: its fields or items in order, `Value.ofList`; an array with a sentinel holds the sentinel as its last item; a `packed` struct only with a `Zig.Packed` dictionary, row *Packed structs*); `.bytes bs` (an `extern` or `packed` union: its bytes, row *Extern and packed unions*) |
 | Aggregates | Constants (`constAgg`), `struct_field_val` (`Value.field`), `array_elem_val` (`Value.item`: an index past the items is illegal behaviour, as `Zig.vindex`), `aggregate_init`; an argument is checked against the field and item types (`valOkIn`) |
 | Values in memory | An aggregate, an optional or a slice is loaded and stored through a memory dictionary `encOf f t : Zig.Enc Value` built from ZigLean's own dictionaries the way `Emit.lean` builds a named type's instance: a scalar through its instance (an integer with padding bits and a `bool`, alone or as a part, by the dialect's rule, `Dialect.intPadding`), a struct as `Zig.Enc.fields`/`Zig.Enc.decodeAt` over the exporter's size and field offsets, an array as `Zig.Enc.vectorWith`, an optional as `Zig.Enc.optionWith`, an error, an optional error and an error union as in row *Errors in memory*. So padding, undefined bytes and every access check are ZigLean's, and no layout is restated. A big-endian or 32-bit-pointer target has no dictionary (stuck) |
 | Errors in memory | An error is its code at the profile's error width (`Dialect.errorSetBits`, `--error-limit`), which the model keeps by name: ZigLean's width-parameterized dictionaries over the declared names (`Zig.errorEncW`, `Zig.optionalErrorEncW`, `Zig.errorUnionEncW`; `Zig.Enc.errorUnionWithW` for `anyerror` and an inferred set), the ones the generated code uses. An optional error `?E` is the code alone, 0 for `null`: it has no flag byte (`optErr?`). An error union is its code and its payload at `Zig.errUnionOffsetsW`. A code outside the declared set and any other bytes are `.unspecified`. `is_err_ptr`/`is_non_err_ptr`, the unwraps through a pointer, `errunion_payload_ptr_set` and `try_ptr` read or write only the code and form the payload's address (`Zig.errIsErrAtW` and its companions, §Error unions in memory of `Sem.lean`), so an undefined payload is no error. No dictionary (stuck, with a reason): `anyerror` or an empty set outside an error union, a layout that is not the export's, an error width without storage, and at an error width with padding bits under Zig 0.17's LLVM backend a `?E` and an error union whose payload has no bits (`errIntRepr`, `Check.lean`'s `checkErrIntStorage`) |
@@ -211,13 +211,26 @@ including the final-exit tick:
 
 ### Locals
 
-The semantics' `alloc` has two meanings, decided on the decoded AIR alone (`Sem.regAlloc`):
+The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Sem.regAlloc`,
+`Sem.copyAlloc`):
 
 * a **register local**: every use of the `alloc` is the pointer of a `load` or `store`, or debug
   information (`regUse` lists the operations that may use it; any other operation counts as
   taking the address). It is a cell of the frame (`Frame.cells`, `none` while undefined): a
   `load` reads it (`.unspecified` if undefined, as undefined bytes are), a `store` writes it.
   These are Clight's non-addressable temporaries;
+* a **read-only copy** of an instruction's value (`Sem.copyAlloc`; Sema's lowering of `&v` for a
+  constant value `v`): the whole body has one `store` to the `alloc`, of an instruction's value;
+  every other use is a cast to a const plain pointer to the same pointee, of at most the `alloc`'s
+  alignment, or debug information; and every use of such a cast is the pointer of a `load`, or
+  debug information. (A cast to a stricter alignment is illegal at a misaligned address, which a
+  value does not have: [audit](architecture-audit/2026-12-24-canon-copy-cast.md).) It
+  is a value: the `alloc` binds an address without a value (`Value.refNew`), the `store` gives it
+  the stored value, which must be of the pointee type (`Sem.refStore`, `Value.ref t v`), a cast
+  keeps it (`Sem.castPtr`), and a `load` at the type `t` is `v`. A `load` at another type or
+  before the `store` is stuck. Every use that the test does not list (pass, return, compare,
+  `@intFromPtr`, a store of the address or through it, an atomic or volatile access, a field or
+  item pointer, a block's result) leaves the `alloc` a block;
 * otherwise an **addressable local**: a `Zig.Mem` stack block (`Zig.allocStack`), freed at
   `ret`.
 
@@ -245,11 +258,21 @@ addresses of other blocks, and every theorem holds for every placement `σ` (SEM
 native address assignment of the remaining blocks is the one of some `σ`. Accesses to a cell
 need no race check: no other thread can name it. The choice is part of SEM-06.
 
+**Why a read-only copy may be a value.** The same reason: only the `load`s through its own casts
+receive its address. It needs no cell, because its one `store` runs before every `load` that is
+not stuck, so its content is one SSA value; in a loop, the value of the same iteration, since the
+`alloc` binds a new address. No call takes, returns or makes such an address
+(`Renumber.execBody_flow`, with the contract `Renumber.Oracle.CellFree` for the callee). This is
+the part for read-only copies of maintainer decision 3 of 2026-10-12
+([research](research/V01-V02.md), "Unobservable-address locals as cells", part of SEM-06).
+
 Escaping locals are blocks on both sides. The semantics allocates at the `alloc` and the
 emitter at entry. These are equal when nothing with an effect runs before the last escaping
 `alloc` (only `arg`, `dbg_stmt` and `alloc`), and when the order is the emitter's. Frees follow
 the allocation order on both sides. A register local's field starts at its default, and its
-cell starts undefined, so a register must be set by the instruction after its `alloc`. The
+cell starts undefined, so a register must be set by the instruction after its `alloc`. A
+function whose canonical AIR still has a read-only copy is excluded (`Certificate.localsReason`):
+the generated code has a local for it. The
 loop lemmas map every register into the frame, so registers must also be allocated before
 every loop.
 
@@ -518,12 +541,13 @@ the final function changes nothing. `≈` is:
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk .le`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
 | `dropDeadRuntimeLanePtrs` | neither: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)). What holds is `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`: a pointer formation that nothing reads goes, over the silent step `Sem.evalMem_silent`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)); a lane pointer of a plain pointer type leaves `trusted-Canon` for `ub-refined-Canon`, and one as Zig exports it (a bit-pointer, whose formation `Sem` leaves stuck inside the count, so `≼` is vacuous there) stays trusted ([audit](architecture-audit/canon-drop-rewrites.md)) |
 | 7 `sinkPastChecks` | neither: a run that is `.illegal` at the pointer formation before the rewrite panics at a check after it ([kernel-checked](../tests/roadmap/air-semantics/CanonSink.lean)). What holds is `≼`, and only past instructions that leave the frame and the memory alone: past a call it fails for some oracle ([below](#moving-a-pointer-formation-later)) | one generic kernel theorem without an obligation (`Sink.execFunc_sink`, over the walk `Walk.execFunc_walk` of a list rewrite) plus the native comparison `CanonCertificate.sinkBound`; where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([audit](architecture-audit/canon-sink-rewrite.md)) |
-| 1 `forwardReadOnlyCopies` | memory extension up to placement | the raw function's copy is an extra block. A memory extension is not preserved by later allocations under ZigLean's placement ([§Locals](#locals)); this needs a "for every `σ` there is a `σ'`" statement with a prophecy placement, and stays future work |
+| 1 `forwardReadOnlyCopies` | a copy read by whole `load`s only: refinement (`⊑`), for every oracle, argument list and full memory. No equality: the function before is stuck where the copied value is not of the copy's type ([kernel-checked](../tests/roadmap/air-semantics/CanonCopies.lean)). A copy with a field or slice-field projection: none of the three relations, since it is a block and moves every later block ([§Locals](#locals)). An item pointer folded with its `load` (`slice_elem_ptr`): at best `≼`, as `itemReads` | one generic kernel theorem (`Copies.execFunc_forward_le`, [below](#forwarding-read-only-copies)) plus the native binding `CanonCertificate.copyBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds; the projections and the item pointers stay trusted |
 
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
 compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
 that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs),
-`versionTags` and `argRanks` (decoding), `boolOps` for a `bool` result, and the `0 <= x` checks, the
+`versionTags` and `argRanks` (decoding), `boolOps` for a `bool` result, `forwardReadOnlyCopies` for
+the copies read by whole `load`s, and the `0 <= x` checks, the
 duplicates with only still instructions between and the duplicates with an integer constant of
 `dropTrueChecks`, and up to `≼` the item reads (`itemReads`), the unread pointer formations of a
 plain pointer type (`dropDeadRuntimeLanePtrs`) and the formations moved past checks
@@ -542,7 +566,7 @@ compares each rewrite's whole `RawFunc` output with its input, so any change cou
 the relation of the binding (`CanonCertificate.boundRel`), whichever rewrite made them, decides
 the line (`CanonCertificate.reportLines`): an equality (`renumberBound`, `boolOpsBound`,
 `dupBound`) or a refinement `⊑` whose function before is stuck only on values Sema's typing
-excludes (`zeroLeBound`) takes the rewrite off; a binding only up to `≼` (`ubDropBound`,
+excludes (`zeroLeBound`, `copyBound`) takes the rewrite off; a binding only up to `≼` (`ubDropBound`,
 `sinkBound`) moves it to a second line ``* `<fn>` ub-refined-Canon: <passes>`` (a report has
 these lines only where some function has such a rewrite;
 [below](#the-refinement-that-admits-illegal-behaviour-before)). The rewrite stays on
@@ -573,8 +597,8 @@ obstruction; it makes no claim of native Zig or whole-program identity-callee mi
 The [approved direction for live IDs](https://github.com/riventic/air2lean/pull/394#issuecomment-6197911477)
 is a general oracle contract: results do not leak the caller's register-cell names, with a
 once-for-all proof for the program's least-fixpoint oracle. It is implemented as
-`Renumber.Oracle.CellFree` (on arguments without register-cell names, a call's value names no
-register cell) and proved for `run p` and `runOn p names` (`run_cellFree`, `runOn_cellFree`,
+`Renumber.Oracle.CellFree` (on arguments that hold no address of a register local or of a
+read-only copy, `Value.noCell`, a call's value holds none either) and proved for `run p` and `runOn p names` (`run_cellFree`, `runOn_cellFree`,
 by fixpoint induction). The statement ([below](#generic-renaming-theorem-and-native-binding)) is:
 
 ```text
@@ -590,13 +614,12 @@ An external call model would have to prove the contract before `execFunc_rename`
 debug-definition step (`CanonSem`) keeps its stronger equality for every arbitrary oracle,
 since it changes no live register cell, operand or branch target.
 
-Copy elimination has an independent full-memory boundary. `forwardReadOnlyCopies` can
-delete a copy's allocation, store, pointer bitcasts and loads. Taking its address through
-a const-pointer bitcast creates a real stack block in `Sem`; its allocation history remains
-after the frame is freed. Deleting a load also changes recorded read footprints and clocks.
-The [placement obstruction](#locals) therefore remains even without calls. A future stage
-that forwards values while retaining effects needs general memory and continuation
-substitution lemmas; the current debug-only step avoids changing these effects.
+Copy elimination has a full-memory boundary of its own. A copy that is read by whole `load`s only
+is no block (`Sem.copyAlloc`, [§Locals](#locals)), so forwarding it leaves the memory alone. A copy
+whose field pointer is read is a stack block; its allocation history remains after the frame is
+freed, and deleting a `load` changes the recorded read footprints and clocks. For it the
+[placement obstruction](#locals) remains even without calls. A later part that forwards such a copy
+needs a relation of the two memories; the debug-only step below avoids changing effects.
 
 #### Generic debug-definition-ID theorem and native binding
 
@@ -665,7 +688,8 @@ instruction IDs, every argument list, the full memory and every oracle that keep
 nested body renamed) has the same `Sem.execFunc` result as `f` (`execFunc_rename`). The proof is
 a simulation over the definitional semantics: the renamed run's frame and SSA environment are
 the original ones with every register-cell name mapped by `ρ`. A register local's address only
-reaches `load` and `store` (`regAlloc`), so every other operand holds a value without cell names
+reaches `load` and `store` (`regAlloc`), and a read-only copy's only its `store`, casts and the
+`load`s through them (`copyAlloc`), so every other operand holds a value without such an address
 (`InvEnv`, `execBody_flow`), and both runs compute the same values (`execBody_sim`).
 `execFunc_rename_run` and `execFunc_rename_runOn` instantiate it with the program's own oracles.
 Like `CanonSem`, this is a compiler-correctness equality about `Sem`, not a program judgment,
@@ -714,8 +738,8 @@ TRU-02.
 
 #### Generic drop theorems and native binding
 
-Five rewrites drop instructions: the two dead-code passes, `forwardReadOnlyCopies`, `itemReads`
-and `dropTrueChecks`, each with the debug instructions that name a dropped one.
+Five rewrites drop instructions: the two dead-code passes, `forwardReadOnlyCopies` (its own
+theorem, [below](#forwarding-read-only-copies)), `itemReads` and `dropTrueChecks`, each with the debug instructions that name a dropped one.
 `Air2Lean/SemDrop.lean` states once what dropping does to `Sem.execFunc`, for every function `f`,
 every set `D` of instruction IDs, every argument list, the full memory and every oracle.
 `Drop.dropFunc D F f` is `f` without the instructions whose ID is in `D`, and without those that
@@ -954,6 +978,41 @@ than a panic, or calls a panic handler outside `Sem.panicOf?`). The formation of
 (row *C and `allowzero` pointers*): out of its block it is illegal behaviour in the function
 before, where the function after can panic first; the theorem holds for a plain base too
 (`CanonSink.sinkAt_ub`).
+
+#### Forwarding read-only copies
+
+`forwardReadOnlyCopies` drops a copy `a = alloc; store(a, y); b = bitcast(a)` and every `load` of
+`b`, and reads `y` instead. `Air2Lean/SemCopies.lean` states it on the decoded function:
+`Copies.fwdFunc D f` is `f` without the read-only copies (`Sem.copyAlloc`) whose `alloc` is in `D`,
+their stores, casts, loads and debug instructions, every other operand renamed from a dropped
+`load` to the instruction whose value the copy holds. `Copies.execFunc_forward_le` proves once, for
+every function `f`, set `D` that meets the obligation, program, argument list and oracle and the
+full memory:
+
+```text
+fwdOk D f = true → execFunc p o f args ⊑ execFunc p o (fwdFunc D f) args
+```
+
+The memory and the placement of every other block are equal, since neither side has a block for the
+copy. The obligation `Copies.fwdOk` is a check of `f`: no dropped ID or copied instruction is bound
+again where the copy is in scope, a copy is used only after its `store` and in the scope of its
+`alloc`, no branch target is a dropped instruction, and each kept `alloc` that runs has the same
+class (register local, read-only copy, block) before and after. The proof is a simulation over
+`Sem.execFunc`'s own recursion with one role per dropped instruction (`Copies.Role`, `Copies.Inv`):
+the environment after the rewrite holds, at the copied instruction, the value that the copy holds
+before it. In a loop the roles hold for the iteration that binds them.
+
+`CanonCertificate.copyBound` compares `fwdFunc` of the actual decoded input with the actual decoded
+output natively (TRU-02), as for the other rewrites. Of the 2,027 tracked functions on which the
+rewrite fires it binds 1,573. The others read a field or a slice field of the copy, or fold an item
+pointer with its `load`, and stay `trusted-Canon`.
+
+`tests/roadmap/air-semantics/CanonCopies.lean` has the kernel-checked boundaries: `copy_not_eq` (no
+equality: an oracle returns a value of another type, and the `store` is stuck), `field_not_ub` (a
+field read through the copy, on the rewrite's own output: none of `=`, `⊑`, `≼`), and
+`location_not_ub`, `freed_not_ub`, `escaped_not_ub` and `early_not_ub` for four rewrites that would
+do more: read the source place again after a write or after a call that frees it, forward a copy that
+is written through an escaped address, and move a read *through* the copied pointer up to the copy.
 
 #### Dropping a check that is true
 
@@ -1345,6 +1404,9 @@ causal controls on fabricated outcomes.
 * `tests/roadmap/air-semantics/CanonSink.lean`: the two boundaries of `sinkPastChecks` (no
   refinement in `⊑`; past a call not `≼` for every oracle), the instance of the function theorem
   (`sinkAt_ub`) and the causal controls of `sinkBound`.
+* `tests/roadmap/air-semantics/CanonCopyCast.lean` (`lake env lean --run`): a copy read through a
+  cast to a stricter alignment is not its value (`cast_not_refined`), and `forwardReadOnlyCopies`
+  leaves it alone ([audit](architecture-audit/2026-12-24-canon-copy-cast.md)).
 * `tests/roadmap/air-semantics/CanonCheck.lean` (`lake env lean --run`): the three boundaries of
   `dropTrueChecks` (`0 <= x` no equality; `x <= x + y` and a duplicate pointer comparison after a
   call not `≼`), the instance of the function theorem (`zero_le`), the causal controls of
@@ -1352,6 +1414,12 @@ causal controls on fabricated outcomes.
   one with an integer constant or of two integer arguments past every other kind; a pointer
   one past a call, one whose operand's ID is also bound at a pointer type, one past an
   instruction that binds its operand again, or one before the first check not), and the duplicates the rewrite still drops and keeps.
+* `tests/roadmap/air-semantics/CanonCopies.lean` (`lake env lean --run`): the boundaries of
+  `forwardReadOnlyCopies` (no equality; none of the three relations for a field read through the
+  copy, for the source place read again after a write or a call that frees it, for a copy written
+  through an escaped address, and for a read moved up to the copy), instances of the function
+  theorem (`copy_le`, `loop_le`), the causal controls of `copyBound`, and the uses for which the
+  rewrite keeps the copy.
 * `tests/roadmap/air-semantics/CanonTags.lean` (`lake env lean --run`): the Zig 0.17.1 tag
   rewrites through the certificate path: a `versionTags` rename decodes alike and binds, a 0.17.1
   tag in a 0.16.0 file (and the reverse) is rejected before any rewrite, a `boolOps` rename of a
@@ -1360,7 +1428,7 @@ causal controls on fabricated outcomes.
   direction).
 * `scripts/canon_certification.py` (gen-integrity, full build): a fresh Assurance audit and
   kernel replay of the generic modules `CanonSem`, `Renumber`, `SemRewrite`, `RenumberProgram`,
-  `SemDrop`, `SemUb`, `SemItem`, `SemFree`, `SemSink`, `SemCheck`, `CanonBoolOps` and
+  `SemDrop`, `SemUb`, `SemItem`, `SemFree`, `SemSink`, `SemCheck`, `SemCopies`, `CanonBoolOps` and
   `CanonDupCheck` with their theorem roots.
 * `lake build Proofs/<Ex>/AirCert` for every committed certificate.
 * `tests/roadmap/air-semantics/test_lean.py`: the round trip (`RoundTrip.lean`: every
@@ -1435,7 +1503,7 @@ Ordered by the functions they unlock in the committed examples:
 4. **Wider locals and loops**: registers allocated inside or after a loop, escaping locals
    allocated after an effect, nested loops in a function with escaping locals.
 5. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)), with the placement
-   obstruction of [§Locals](#locals) for `forwardReadOnlyCopies`.
+   obstruction of [§Locals](#locals) for the projections of `forwardReadOnlyCopies`.
 6. **Completeness of recursion with a loop** for functions in `Zig.MemM` and functions of slices: the loop
    lemmas are over the generated definitions, not over their approximations (`clique?`).
 7. **Concurrency**: the calls that start or join a thread or wait on a futex

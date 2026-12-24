@@ -189,6 +189,94 @@ theorem regAlloc_erase (f : Func) (a : InstId) :
     regAlloc (eraseFunc f) a = regAlloc f a := by
   simp only [regAlloc, eraseFunc, Func.withBody, List.toList_toArray, regBody_erase]
 
+section Count
+variable (P Q : Inst → Bool) (h : ∀ i, P (eraseInst i) = Q i)
+include h
+
+-- `cntCases_erase` uses `h` only through `cntBody_erase`, which the linter does not follow.
+set_option linter.unusedSectionVars false in
+mutual
+
+theorem cntBody_erase : ∀ l, cntBody P (eraseBody l) = cntBody Q l
+  | [] => by simp only [eraseBody, mapDebugBody, cntBody]
+  | i :: rest => by
+    rw [eraseBody, mapDebugBody, cntBody, cntBody, cntInst_erase i, cntBody_erase rest]
+termination_by l => (sizeOf l, 0)
+
+theorem cntInst_erase (i : Inst) : cntInst P (eraseInst i) = cntInst Q i := by
+  have hi := h i
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [eraseInst, mapDebugInst] at hi ⊢ <;> unfold cntInst <;> simp only [hi]
+  case block b | loop b | «try» _ b | tryPtr _ b => exact congrArg _ (cntBody_erase b.toList)
+  case condBr v t e =>
+    exact congrArg _ (congr (congrArg _ (cntBody_erase t.toList)) (cntBody_erase e.toList))
+  case switchBr v cs e | loopSwitchBr v cs e =>
+    exact congrArg _ (congr (congrArg _ (cntCases_erase cs.toList)) (cntBody_erase e.toList))
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals omega
+
+theorem cntCases_erase : ∀ cs, cntCases P (eraseCases cs) = cntCases Q cs
+  | [] => by simp only [eraseCases, mapDebugCases, cntCases]
+  | sc :: more => by
+    rw [eraseCases, mapDebugCases, cntCases, cntCases, List.toList_toArray,
+      cntBody_erase sc.body.toList, cntCases_erase more]
+termination_by cs => (sizeOf cs, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+end Count
+
+theorem regUse_erase (a : InstId) (i : Inst) : regUse a (eraseInst i).op = regUse a i.op := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [eraseInst, mapDebugInst, regUse]
+  case switchBr v cs e =>
+    exact congrArg (clearOf a v && ·) (by
+      simpa only [List.toList_toArray] using eraseCases_all cs.toList (fun items ranges =>
+        items.toList.all (clearOf a ·) && ranges.toList.all (fun x => clearOf a x.1 && clearOf a x.2)))
+
+theorem readUse_erase (a : InstId) (i : Inst) : readUse a (eraseInst i).op = readUse a i.op := by
+  have h := regUse_erase a i
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [eraseInst, mapDebugInst] at h ⊢ <;> first | rfl | exact h
+
+/-- Debug definition IDs do not make a local a read-only copy, nor keep it from being one. -/
+theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
+    copyAlloc (eraseFunc f) a pt = copyAlloc f a pt := by
+  have hs : ∀ i, copyStore a (eraseInst i).op = copyStore a i.op := fun ⟨_, _, op⟩ => by
+    cases op <;> simp only [eraseInst, mapDebugInst, copyStore, copyCast]
+  have hc : ∀ i, copyCast a (eraseInst i).op = copyCast a i.op := fun ⟨_, _, op⟩ => by
+    cases op <;> simp only [eraseInst, mapDebugInst, copyStore, copyCast]
+  have hu : ∀ i, copyUse (eraseFunc f) a pt (eraseInst i) = copyUse f a pt i := fun i => by
+    have hr := readUse_erase a i
+    have h1 := hs i
+    have h2 := hc i
+    obtain ⟨id, ty, op⟩ := i
+    unfold copyUse otherUse
+    rw [h1, h2]
+    cases op <;> simp only [eraseInst, mapDebugInst, copyPtr, pointee_withBody, tyOf_withBody] at hr ⊢ <;>
+      first | rfl | exact congrArg _ hr
+  simp only [copyAlloc_eq, Func.withBody, List.toList_toArray]
+  rw [cntBody_erase _ (fun i => copyStore a i.op) hs,
+    cntBody_erase _ (fun i => !copyUse f a pt i) (fun i => congrArg _ (hu i)),
+    cntBody_erase _ (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
+      fun i => by
+        rw [hc i, cntBody_erase _ (fun j => !readUse (eraseInst i).id j.op)
+          fun j => congrArg _ (readUse_erase _ j)]
+        obtain ⟨id, ty, op⟩ := i
+        cases op <;> simp only [eraseInst, mapDebugInst, copyCast, Bool.false_and]]
+  rfl
+
+theorem allocVal_erase (f : Func) (i : Inst) (size align : Nat) :
+    allocVal (eraseFunc f) i size align = allocVal f i size align := by
+  simp only [allocVal, copyAlloc_erase]
+
 theorem execBody_erase (c : Ctx) : ∀ l env,
     execBody (eraseCtx c) (eraseBody l) env = execBody c l env := by
   apply execBody.induct c
@@ -222,7 +310,7 @@ theorem execBody_erase (c : Ctx) : ∀ l env,
     simp only at *
     subst_vars
     simp_all only [eraseInst, mapDebugInst, eraseCtx, execInst,
-      regAlloc_erase, operand_withBody, cellVal_withBody, errUnionOperand_withBody,
+      regAlloc_erase, allocVal_erase, refStore_withBody, operand_withBody, cellVal_withBody, errUnionOperand_withBody,
       sliceOperand_withBody, indexOperand_withBody, itemLayout_withBody, tyOf_withBody,
       pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, evalStep_memM, evalMem_withBody,
       retLoadVal_withBody, ite_true, ite_false, Bool.false_eq_true]

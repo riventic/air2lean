@@ -223,12 +223,6 @@ theorem allInsts_renFunc (ρ : InstId → InstId) (f : Func) :
 
 /-! ## Lookups by instruction ID -/
 
-theorem beq_ren (hρ : Inj ρ) (a b : InstId) : (ρ a == ρ b) = (a == b) := by
-  by_cases h : a = b
-  · subst h; simp
-  · have : ρ a ≠ ρ b := fun e => h (hρ _ _ e)
-    rw [beq_false_of_ne this, beq_false_of_ne h]
-
 theorem find?_id_ren (hρ : Inj ρ) (xs : Array Inst) (x : InstId) :
     (xs.map (renInst ρ)).find? (·.id == ρ x) = (xs.find? (·.id == x)).map (renInst ρ) := by
   have hp : ((fun y : Inst => y.id == ρ x) ∘ renInst ρ) = (fun y => y.id == x) := by

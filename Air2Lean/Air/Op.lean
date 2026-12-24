@@ -1162,15 +1162,19 @@ structure Func where
   the decoder gives none. -/
   nameBlocks : NameBlocks := {}
 
-/-- A single or many pointer type through which an access is an ordinary memory access: not a
-slice, not `volatile` (a device access, L13), not `allowzero` (stored as `Zig.nullablePtrEnc`/`Zig.nullablePtrEncOf`, and
-a field pointer of it is `Zig.ptrProjectNonnull` before 0.16) and not a bit-pointer into a packed
-field. The AIR semantics (`Air2Lean.Sem`) and its certificate fragment share this definition. -/
-def Func.plainPtr (f : Func) (t : TyId) : Bool :=
-  match f.types[t]?, f.layouts[t]? with
+/-- `ty` with the layout `l` is a single or many pointer type through which an access is an ordinary
+memory access: not a slice, not `volatile` (a device access, L13), not `allowzero` (stored as
+`Zig.nullablePtrEnc`/`Zig.nullablePtrEncOf`, and a field pointer of it is `Zig.ptrProjectNonnull`
+before 0.16) and not a bit-pointer into a packed field. The AIR semantics (`Air2Lean.Sem`), its
+certificate fragment and `Raw.forwardReadOnlyCopies` share this definition. -/
+def plainPtrOf (ty : Option Ty) (l : Option Layout) : Bool :=
+  match ty, l with
   | some (.ptr size _ _), some l =>
     (size == "one" || size == "many") && !l.isVolatile && !l.allowzero && l.hostSize == 0
   | _, _ => false
+
+/-- The type `t` of `f` is a plain pointer (`plainPtrOf`). -/
+def Func.plainPtr (f : Func) (t : TyId) : Bool := plainPtrOf f.types[t]? f.layouts[t]?
 
 /-- A plain slice type: not `volatile`, `allowzero` or bit-packed. Its value is an item pointer and
 a length, with or without a sentinel after the items (`Func.sentinelTy`). Shared by `Air2Lean.Sem`

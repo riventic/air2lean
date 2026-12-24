@@ -1,4 +1,5 @@
 import Air2Lean.Sem
+import Air2Lean.SemUb
 
 /-!
 # Function-body rewrites and the whole program
@@ -26,6 +27,13 @@ open Zig
 
 /-! ## A function with another body -/
 
+/-- `copyAlloc` with its counted tests written out. -/
+theorem copyAlloc_eq (f : Func) (a : InstId) (pt : TyId) :
+    copyAlloc f a pt = (f.plainPtr pt && cntBody (fun i => copyStore a i.op) f.body.toList == 1 &&
+      cntBody (fun i => !copyUse f a pt i) f.body.toList == 0 &&
+      cntBody (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
+        f.body.toList == 0) := rfl
+
 /-- `f` with the body `b`, everything else unchanged. -/
 def _root_.Air2Lean.Func.withBody (f : Func) (b : Array Inst) : Func := { f with body := b }
 
@@ -35,6 +43,13 @@ variable (f : Func) (b : Array Inst)
 theorem operand_withBody (env : Env) (v : Val) : operand (f.withBody b) env v = operand f env v := rfl
 
 theorem cellVal_withBody (env : Env) (v : Val) : cellVal (f.withBody b) env v = cellVal f env v := rfl
+
+theorem allocVal_withBody {i : Inst} (h : copyAlloc (f.withBody b) i.id i.ty = copyAlloc f i.id i.ty)
+    (size align : Nat) : allocVal (f.withBody b) i size align = allocVal f i size align := by
+  simp only [allocVal, h]
+
+theorem refStore_withBody (env : Env) (p v : Val) :
+    refStore (f.withBody b) env p v = refStore f env p v := rfl
 
 theorem errUnionOperand_withBody (env : Env) (v : Val) :
     errUnionOperand (f.withBody b) env v = errUnionOperand f env v := rfl
@@ -233,5 +248,33 @@ theorem runOn_map (p q : Prog) (names : List String) (g : Func → Func) (hq : q
     intro name f args hn hf _
     have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
     rw [runOn_of_lookup hn hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
+
+/-- **A relation of the bodies is a relation of the functions**: `f` and `f` with the body `b`, whose
+bodies run in the relation `r` from the empty frame and environment. The argument check, the entry
+tick, the frame's charge and the frees at the return read nothing of the body. -/
+theorem execFunc_of_body {r : Rel} (prog : Prog) (o : Oracle) (f : Func) (b : Array Inst)
+    (args : List Value)
+    (hs : RlM r
+      ((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {})
+      ((execBody ⟨prog, f.withBody b, args, o, fun _ => none⟩ b.toList (fun _ => none)).run {})) :
+    RlM r (execFunc prog o f args) (execFunc prog o (f.withBody b) args) := by
+  simp only [execFunc, argsOk_withBody, show (f.withBody b).params = f.params from rfl,
+    show (f.withBody b).name = f.name from rfl, show (f.withBody b).body = b from rfl]
+  by_cases h : argsOk f f.params.toList args = true
+  · simp only [h, ↓reduceIte]
+    have hk := RlM.bind hs fun (p : Exit × Frame) => RlM.refl (do
+      p.2.blocks.forM Zig.free
+      if prog.framed f.name then Zig.leaveFrame
+      match p.1 with
+      | .ret v => pure v
+      | _ => StateT.lift stuck : MemM Value)
+    by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
+      simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
+      first
+        | exact hk
+        | exact RlM.bind_right fun _ => hk
+        | exact RlM.bind_right fun _ => RlM.bind_right fun _ => hk
+  · simp only [h, Bool.false_eq_true, ↓reduceIte]
+    exact RlM.refl _
 
 end Air2Lean.Sem
