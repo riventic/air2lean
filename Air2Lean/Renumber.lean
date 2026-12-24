@@ -577,7 +577,7 @@ theorem readUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : In
       simp [clearOf_ren hρ, Array.all_toList]
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [renInst, renFlat] at hr ⊢ <;>
-    first | exact hr | simp only [readUse, clearOf_ren hρ]
+    first | exact hr | simp [readUse, clearOf_ren hρ, List.all_map, Function.comp_def]
 
 theorem copyStore_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
     copyStore (ρ a) (renInst ρ i).op = copyStore a i.op := by

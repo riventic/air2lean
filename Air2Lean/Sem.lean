@@ -3345,10 +3345,18 @@ decreasing_by
 
 end
 
-/-- `op` uses `b` at most as the pointer of a `load`, or in debug information. -/
+/-- `op` uses `b` at most as the pointer of a `load`, or in debug information. The operations that
+`regUse` does not list are listed here, but `asm` and the dispatches: they count as a use. -/
 def readUse (b : InstId) : Op → Bool
-  | .store p v => clearOf b p && clearOf b v
-  | .retLoad p => clearOf b p
+  | .store x y | .withOverflow _ x y | .shlWithOverflow x y | .shift _ x y | .setUnionTag x y
+  | .arrayElemVal x y | .slice x y | .memset x y | .memcpy _ x y | .atomicStore x y _
+  | .atomicRmw _ _ x y => clearOf b x && clearOf b y
+  | .retLoad x | .countBits _ x | .permuteBits _ x | .libm _ x | .isNullPtr _ x | .optPayloadPtr _ x
+  | .tryPtr x _ | .isErrPtr _ x | .errPayloadPtr _ x | .errCodePtr x | .isNamedEnum x | .unionTag x
+  | .unionInit _ x | .fieldParentPtr x _ | .arrayToSlice x | .sliceFieldPtr _ x
+  | .structFieldVal x _ | .atomicLoad x _ => clearOf b x
+  | .cmpxchg _ x y z _ _ | .vectorStoreElem x y z => clearOf b x && clearOf b y && clearOf b z
+  | .aggregateInit xs => xs.toList.all (clearOf b ·)
   | op => regUse b op
 
 /-- `op` gives the copy `a` its value: a `store` to it of an instruction's value. -/
