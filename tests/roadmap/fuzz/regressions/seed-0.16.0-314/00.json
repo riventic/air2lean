@@ -1,0 +1,124 @@
+{
+ "schema": 12,
+ "zig_version": "0.16.0",
+ "target_endian": "little",
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "x",
+  "features": [
+   "sse",
+   "sse2"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 1,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "export_stage": "analyzed-air"
+ },
+ "name": "",
+ "module": "r",
+ "params": [
+  0,
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 0,
+   "param": 1
+  },
+  {
+   "id": 10,
+   "tag": "ptr_elem_ptr",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 0
+    },
+    {
+     "ty": 1,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "tag": "store",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 10
+    },
+    {
+     "ty": 1,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "tag": "load",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 12
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "tag": "ret_safe",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 15
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "vector",
+   "len": 3,
+   "child": 1,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 11
+  },
+  {
+   "k": "void"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 0,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0
+  }
+ ]
+}

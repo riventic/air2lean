@@ -216,10 +216,10 @@ def _mem(body, ret=("lit", "u32", 0)):
 class MemProfile(unittest.TestCase):
     """The mem profile: unions in memory (`MemGen`)."""
 
-    def run_mem(self, body, ret):
+    def run_mem(self, body, ret, zig=None):
         program = _mem(body, ret)
         self.assertIsNone(zig_gen.typecheck_error(program))
-        return zig_gen.evaluate(program)[0]
+        return zig_gen.evaluate(program, zig)[0]
 
     def test_generation_is_deterministic_well_typed_and_covers_the_family(self):
         found = set()
@@ -264,13 +264,27 @@ class MemProfile(unittest.TestCase):
                 ["let_pu", "pn3", "y", LIT("i5", -1)]]
         self.assertEqual(self.run_mem(body, ["xread", "xu1", "w", 0]), {"ok": 0xAA223345})
         self.assertEqual(self.run_mem(body, ["conv", "widen", "u16", "u32", ["xread", "xu1", "h", 1]]), {"ok": 0xAA22})
-        self.assertEqual(self.run_mem(body, ["conv", "widen", "u5", "u32", ["pread", "pn3", "x"]]), {"ok": 31})
+        # `i5` has padding bits. From 0.17 LLVM code extends them by the type of the member written,
+        # so the member of the other sign is poison when the top bit is set, and only then.
+        poison = {"illegal": "packedUnionPadding", "model": "unspecified"}
+        unsigned = ["conv", "widen", "u5", "u32", ["pread", "pn3", "x"]]
+        signed = ["conv", "bitcast", "i32", "u32", ["conv", "widen", "i5", "i32", ["pread", "pn3", "y"]]]
+        self.assertEqual(self.run_mem(body, unsigned, "0.16.0"), {"ok": 31})
+        self.assertEqual(self.run_mem(body, unsigned, "0.17.1"), poison)
+        self.assertEqual(self.run_mem(body, unsigned), poison)
+        self.assertEqual(self.run_mem(body, signed), {"ok": 0xFFFFFFFF})
+        self.assertEqual(self.run_mem(body + [["set_pu", "pn3", "y", LIT("i5", 15)]], unsigned), {"ok": 15})
+        body.append(["set_pu", "pn3", "x", LIT("u5", 30)])
+        self.assertEqual(self.run_mem(body, unsigned), {"ok": 30})
+        self.assertEqual(self.run_mem(body, signed), poison)
+        self.assertEqual(zig_gen.verify([poison], "FUZZ 0 fail Zig.Error.unspecified\n", "lean"), [])
+        self.assertEqual(len(zig_gen.verify([poison], "FUZZ 0 ok 31\n", "lean")), 1)
 
     def test_mem_control_program_and_seeded_bugs(self):
         program = zig_gen.mem_control_program()
         outcomes = zig_gen.evaluate(program)
         self.assertEqual([o.get("panic") for o in outcomes].count("inactiveUnionField"), 2)
-        self.assertEqual(outcomes[1], {"ok": 279})
+        self.assertEqual(outcomes[1], {"ok": 503})
         # The shapes the translator emits for it on Zig 0.17.1 (`work` of the control's Gen.lean).
         gen = ("let i12 ← pure (i11 == MUTag.a)\n"
                "Zig.store (α := MUTag) 1 (i23.add 4) MUTag.b\n"
@@ -1126,10 +1140,10 @@ class ZigGenerator(unittest.TestCase):
         to_int = _ext([], ret=("conv", "bitcast", "i32", "u32", ["conv", "widen", "i7", "i32",
                                                                   ["f2i", "f32", "i7", LIT("f32", 0x42800000), False]]))
         self.assertEqual(run(to_int, None), {"panic": "integerPartOutOfBounds"})
-        self.assertEqual(run(to_int, "0.14.1"), {"illegal": "integerPartOutOfBounds"})
+        self.assertEqual(run(to_int, "0.14.1"), {"illegal": "integerPartOutOfBounds", "model": "illegal"})
         # Such an input has any native outcome, a harness that crashed at it included (`FUZZEXIT`), and
         # `.illegal` in the model; a harness that ended at any other input is a mismatch.
-        expected = [{"ok": 5}, {"illegal": "integerPartOutOfBounds"}, {"ok": 1}]
+        expected = [{"ok": 5}, {"illegal": "integerPartOutOfBounds", "model": "illegal"}, {"ok": 1}]
         self.assertEqual(zig_gen.verify(expected, "FUZZSTART 0\nFUZZ 0 ok 5\nFUZZ 1 ok 77\nFUZZ 2 ok 1\n", "native"), [])
         # After the crash the harness runs again from the next input, which is compared as usual.
         crash = "FUZZSTART 0\nFUZZ 0 ok 5\nFUZZEXIT 139\nFUZZSTART 2\n"
@@ -1142,7 +1156,7 @@ class ZigGenerator(unittest.TestCase):
         self.assertEqual(len(zig_gen.verify(expected, "FUZZSTART 0\nFUZZ 0 ok 5\nFUZZ 1 ok 7\nFUZZ 2 ok 1\nFUZZEXIT 1\n",
                                             "native")), 1)
         # A harness killed before its start marker ran no input, even where input 0 would be illegal.
-        first_illegal = [{"illegal": "integerPartOutOfBounds"}, {"ok": 1}]
+        first_illegal = [{"illegal": "integerPartOutOfBounds", "model": "illegal"}, {"ok": 1}]
         self.assertEqual(zig_gen.verify(first_illegal, "FUZZSTART 0\nFUZZEXIT 139\nFUZZSTART 1\nFUZZ 1 ok 1\n", "native"), [])
         errors = zig_gen.verify(first_illegal, "FUZZEXIT 139\n", "native")
         self.assertIn("ended with status 139 before its start marker", errors[0])
@@ -1164,7 +1178,7 @@ class ZigGenerator(unittest.TestCase):
             run.assert_called_once_with(command, 1, (125, 126, 127))
 
     def test_harness_rejects_missing_or_misordered_evidence(self):
-        expected = [{"illegal": "integerPartOutOfBounds"}, {"ok": 7}]
+        expected = [{"illegal": "integerPartOutOfBounds", "model": "illegal"}, {"ok": 7}]
         for text in ["FUZZSTART 0\nFUZZ 1 ok 7\n",
                      "FUZZSTART 0\nFUZZEXIT 139\nFUZZSTART 0\nFUZZ 1 ok 7\n",
                      "FUZZSTART 0\nFUZZEXIT 0\nFUZZSTART 1\nFUZZ 1 ok 7\n",
@@ -1180,7 +1194,7 @@ class ZigGenerator(unittest.TestCase):
                   "for k in range(first, 4):\n"
                   "    if k in CRASH:\n        sys.stderr.write(f'FUZZ {k} o'); sys.stderr.flush(); os._exit(139)\n"
                   "    print(f'FUZZ {k} ok {k}', file=sys.stderr)\n")
-        expected = [{"ok": 0}, {"illegal": "integerPartOutOfBounds"}, {"illegal": "integerPartOutOfBounds"}, {"ok": 3}]
+        expected = [{"ok": 0}, {"illegal": "integerPartOutOfBounds", "model": "illegal"}, {"illegal": "integerPartOutOfBounds", "model": "illegal"}, {"ok": 3}]
         with tempfile.TemporaryDirectory() as tmp:
             def run(crash, not_started=(126, 127)):
                 path = Path(tmp) / "harness.py"
