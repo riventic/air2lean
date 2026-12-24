@@ -63,9 +63,14 @@ private theorem fma (t : Target) (a b c : BitVec 64) :
     generalize Zig.Float.toBits? _ = w <;> rcases w with _ | _ | _ <;> rfl
 
 private theorem sin (t : Target) (a : BitVec 64) :
-    (kernels t).f64_sin a = (Zig.Float.libm (profile t).libm .sin (Zig.Float.ofBits a : Float .f64)).toBits? := by
-  cases t <;> simp only [kernels, profile, zig_run, zig_unfold] <;>
-    generalize Zig.Float.toBits? _ = w <;> rcases w with _ | _ | _ <;> rfl
+    (kernels t).f64_sin a = sinCall (profile t).libm a := by
+  funext m
+  cases t <;> simp only [kernels, profile, sinCall, zig_run, zig_unfold] <;>
+    generalize Zig.Float.libmCall _ _ _ m = c <;> rcases c with _ | _ | ⟨r, _⟩ <;> try rfl
+  all_goals
+    dsimp only
+    generalize Zig.Float.toBits? r = w
+    rcases w with _ | _ | _ <;> rfl
 
 /-- Every translation meets the contract at its float profile. -/
 theorem meets (t : Target) : (kernels t).Meets (profile t) :=
@@ -104,16 +109,16 @@ theorem f32_fma_wasi (a b c : BitVec 64) :
     Wasi.f32_fma a b c = f32Word (f32Fma Expected.fmaRoutine a b c) := (meets .wasi).fma a b c
 
 theorem f64_sin_x64 (a : BitVec 64) :
-    X64.f64_sin a = (Zig.Float.libm X64.libmImpl .sin (Zig.Float.ofBits a : Float .f64)).toBits? :=
+    X64.f64_sin a = sinCall X64.libmImpl a :=
   (meets .x64).sin a
 theorem f64_sin_a64 (a : BitVec 64) :
-    A64.f64_sin a = (Zig.Float.libm A64.libmImpl .sin (Zig.Float.ofBits a : Float .f64)).toBits? :=
+    A64.f64_sin a = sinCall A64.libmImpl a :=
   (meets .a64).sin a
 theorem f64_sin_wasm32 (a : BitVec 64) :
-    Wasm32.f64_sin a = (Zig.Float.libm Wasm32.libmImpl .sin (Zig.Float.ofBits a : Float .f64)).toBits? :=
+    Wasm32.f64_sin a = sinCall Wasm32.libmImpl a :=
   (meets .wasm32).sin a
 theorem f64_sin_wasi (a : BitVec 64) :
-    Wasi.f64_sin a = (Zig.Float.libm Wasi.libmImpl .sin (Zig.Float.ofBits a : Float .f64)).toBits? :=
+    Wasi.f64_sin a = sinCall Wasi.libmImpl a :=
   (meets .wasi).sin a
 
 /-- wasm32 computes `f32_fma` as x86_64 does, and not as aarch64 does: there only the tolerance
