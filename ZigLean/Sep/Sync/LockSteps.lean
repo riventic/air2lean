@@ -1,4 +1,5 @@
 import ZigLean.Sep.Sync.Word
+import ZigLean.Sep.Thread.ThreadCall
 import ZigLean.Sep.Thread.ThreadFacts
 import ZigLean.Conc.Share
 
@@ -29,6 +30,8 @@ once for every protocol, lock and primitive; a protocol discharges only its own 
   framed, its new ghost value `g'` (the rule's ghost argument: the transition of its place, ledger
   #52) keeps the lock's resource (`hR`) and the protocol's `U` (`hU`). The lock's invariant is
   kept by `Inv.wp_liftMem`.
+- **A call of a concurrent function on the caller's own part** (`Fits.wp_callPart`): a contract
+  (`CTriple`) on the part, at any place of the lock, e.g. a clock that a condition's waiter reads.
 
 `fsym`'s `WP` backend applies them as caller rules: a read with the protocol's obligations as
 arguments (`fsym [hF.wp_readRest …]`, as the lock's contract rules `MutexImpl.lock_wp`), the
@@ -115,6 +118,51 @@ theorem Fits.wp_liftPartLive (hF : L.Fits K P U ok) {α : Type} {x : MemM α} {P
   obtain ⟨rX, hL, -⟩ := (hF.inv _ _).mp hi
   obtain ⟨ht, hj⟩ := hL.ht (t := t) (by rw [upd_self]; exact hg)
   exact hF.wp_liftPartUnjoined hi hc ht hj htt hp h hret
+
+/-- **A call of a concurrent function by a live thread on its own part** (`WP.call_steps` with
+`Fits.wp_liftPartLive`): the call's `CTriple` on the part, at any lock place that is not `gone`,
+inside another object's code too (a condition's waiter that reads a clock while it holds the lock,
+or while it is registered). The call may stop, and other threads run then: the caller's
+postcondition is for every ghost value and memory of the invariant in which `t` stands at `g` with
+the part of the call's post. -/
+theorem Fits.wp_callPart (hF : L.Fits K P U ok) (hcost : P.cost = none) {α : Type}
+    {x : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
+    {Q : α → (ThreadId → γ) → Mem → Nat → Prop} {G : ThreadId → γ} {g : γ} {t : ThreadId}
+    {m : Mem} {d : Nat} (hx : CTriple Pa x Qa) (hi : P.inv (upd G t g) m) (hc : m.current = t)
+    (hg : L.ph g ≠ .gone) (hp : Pa (L.part g))
+    (h : ∀ a G₁ m₁ r d₁, d₁ ≤ d → Qa a r → m₁.current = t →
+      P.inv (upd G₁ t (L.setPart g r)) m₁ → Q a G₁ m₁ d₁) :
+    P.WP t x Q G m d := by
+  refine WP.of_upd (g := g) hcost (WP.mono (fun a G₁ m₁ d₁ ⟨hd, r, hq, hc₁, hi₁⟩ g' =>
+      h a _ m₁ r d₁ hd hq hc₁ (by rwa [upd_upd]))
+    (WP.depth (WP.call_steps (S := fun g' r => g' = L.setPart g r) (D := fun _ _ _ _ => True)
+      (Q := fun a G₁ m₁ _ => ∃ r, Qa a r ∧ m₁.current = t ∧ P.inv (upd G₁ t (L.setPart g r)) m₁)
+      hx hcost ?_ ?_ ?_ hi hc (r := L.part g) (by rw [upd_self, L.setPart_self]) hp)))
+  · intro G m r hi hs
+    have hg' : L.ph (G t) ≠ .gone := by rw [hs, L.ph_setPart]; exact hg
+    obtain ⟨rX, hL, -, -⟩ := hF.cur t hi hg'
+    obtain ⟨ht, hj⟩ := hL.ht hg'
+    obtain ⟨rL, ho, -⟩ := hL.rest
+    obtain ⟨rR, -, -, hh⟩ := ho.part ht
+    have how := ho.owns t ht
+    rw [own_live hj, hs, L.part_setPart, L.held_setPart] at hh how
+    have hd := hL.pdisj t
+    rw [hs, L.part_setPart, L.held_setPart] at hd
+    exact ⟨⟨_, hh.split hd⟩, ⟨ho.csize ▸ ht, ho.conc.1, ho.conc.2.1⟩, how.sepL rfl rfl,
+      ho.conc.2.2⟩
+  · intro β y Pb Qb htt G m m' r v hi hs hp hr
+    have hg' : L.ph (G t) ≠ .gone := by rw [hs, L.ph_setPart]; exact hg
+    have hi' := hF.inv_cur t hi hg'
+    rw [← upd_same G t, hs] at hi'
+    obtain ⟨hsz, r', hq, hc', hi''⟩ := (hF.wp_liftPartLive (G := G) (G₀ := G) (d := 0)
+      (Q := fun v _ m' _ => ∃ r', Qb v r' ∧ m'.current = t ∧
+        P.inv (upd G t (L.setPart (L.setPart g r) r')) m') hi' rfl (by rwa [← hs]) htt
+      (by rwa [L.part_setPart]) (fun a m' r' _ hq hc' hi'' => ⟨r', hq, hc', hi''⟩)
+      (.inl (.inr hcost))).liftMem_ok hr
+    rw [L.setPart_setPart] at hi''
+    exact ⟨_, r', hq, rfl, hsz, hc', hi'', trivial⟩
+  · rintro G m m' _ r' v d' - - hi' hc' rfl hq
+    exact ⟨r', hq, hc', hi'⟩
 
 /-- The cur-aware step of a live thread on its own part (`Inv.wp_liftPartLiveCur`): the token is
 provided only for the step; the protocol's `U` is kept by its `Fits.pstep`. -/

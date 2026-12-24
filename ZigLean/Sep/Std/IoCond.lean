@@ -772,22 +772,26 @@ def outerPost (P : Proto Tgt γ) (L : FLock γ) (g : γ) (t : ThreadId) (D : Nat
     (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
   d < D ∧ r.1 = X.done ∧ m.current = t ∧ ∃ rL, P.inv (upd G t (L.set g .holds rL)) m
 
-/-- **The wait's code after a futex wait that was not canceled**, back at the epoch it reloaded: the
-state's load, the inner loop and the generated match `k` after it. The outer loop goes on
-(`orep`), or ends with `t` holding the mutex again. -/
-theorem take_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
+/-- **The wait's code after a futex wait that returned `ok`**, back at the epoch it reloaded: the
+state's load, the inner loop and the generated match `k` after it. The inner loop ends with no
+signal taken, still registered, where `k` goes on (`hstop`: it repeats the outer loop, or first
+reads a clock), or with `t` holding the mutex again (`hdone`). -/
+theorem take_wpK (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     (hLc : L.c = B.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g)
     (hplain : (L.part g).Plain) {i jr : Nat} {v : BitVec 32} (io : ι) (hgv : P.Gives (B.M.env io))
-    {k : X.E → CM Tgt X.σ X.E} (hkstop : k X.istop = pure X.orep) (hkdone : k X.done = pure X.done)
+    {k : X.E → CM Tgt X.σ X.E} (hkdone : k X.done = pure X.done)
     {s : X.σ} (hep : X.ep s = v) {G : ThreadId → γ} {m : Mem} {d D : Nat} (hD : d ≤ D)
+    {Post : X.E × X.σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (hstop : ∀ s' G' m' d', d' < d → X.outerInv P L C t g jr D s' G' m' d' →
+      P.WP t ((k X.istop).run s') Post G' m' d')
+    (hdone : ∀ s' G' m' d', d' < d → X.outerPost P L g t D (X.done, s') G' m' d' →
+      Post (X.done, s') G' m' d')
     (hi : P.inv (upd G t (gR L C g i jr true v)) m) :
     P.WP t ((do
-      let x ← atomicLoadAsC B.S AtomicOrder.relaxed 4 C.S.ptr
-      modify fun s => X.setPrev s x
-      let y ← loop (X.inner C.S.ptr io L.ptr) X.iagain
-      k y : CM Tgt X.σ X.E).run s) (fun r G' m' d' => d' < d ∧
-        (r.1 = X.orep ∧ X.outerInv P L C t g jr D r.2 G' m' d' ∨ X.outerPost P L g t D r G' m' d'))
-      G m d := by
+        let x ← atomicLoadAsC B.S AtomicOrder.relaxed 4 C.S.ptr
+        modify fun s => X.setPrev s x
+        let y ← loop (X.inner C.S.ptr io L.ptr) X.iagain
+        k y : CM Tgt X.σ X.E).run s) Post G m d := by
   simp only [StateT.run_bind]
   refine WP.bind (FCond.wp_loadSAs hC B.s_dec gR_ph hi
     fun k₃ hk₃ G₃ m₃ b r hc₃ hd hb hi₃ => ?_)
@@ -800,10 +804,27 @@ theorem take_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     ⟨by omega, hc₃, by rw [X.ep_setPrev, hep], b, X.prev_setPrev _ _, hb, hi₃⟩))
   rintro ⟨x, s'⟩ G₄ m₄ d₄ ⟨hd₄, hc₄, ⟨rfl, hep₄, hi₄⟩ | ⟨rfl, rL, hi₄⟩⟩
   · rw [← hep₄] at hi₄
-    rw [hkstop, StateT.run_pure]
-    exact WP.pure' ⟨hd₄, .inl ⟨rfl, by omega, hc₄, i, hi₄⟩⟩
+    exact hstop _ _ _ _ hd₄ ⟨by omega, hc₄, i, hi₄⟩
   · rw [hkdone, StateT.run_pure]
-    exact WP.pure' ⟨hd₄, .inr ⟨by omega, rfl, hc₄, rL, hi₄⟩⟩
+    exact WP.pure' (hdone _ _ _ _ hd₄ ⟨by omega, rfl, hc₄, rL, hi₄⟩)
+
+/-- `take_wpK` where the outer loop repeats at once (`orep`): the wait has no timeout. -/
+theorem take_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
+    (hLc : L.c = B.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g)
+    (hplain : (L.part g).Plain) {i jr : Nat} {v : BitVec 32} (io : ι) (hgv : P.Gives (B.M.env io))
+    {k : X.E → CM Tgt X.σ X.E} (hkstop : k X.istop = pure X.orep) (hkdone : k X.done = pure X.done)
+    {s : X.σ} (hep : X.ep s = v) {G : ThreadId → γ} {m : Mem} {d D : Nat} (hD : d ≤ D)
+    (hi : P.inv (upd G t (gR L C g i jr true v)) m) :
+    P.WP t ((do
+        let x ← atomicLoadAsC B.S AtomicOrder.relaxed 4 C.S.ptr
+        modify fun s => X.setPrev s x
+        let y ← loop (X.inner C.S.ptr io L.ptr) X.iagain
+        k y : CM Tgt X.σ X.E).run s) (fun r G' m' d' => d' < d ∧
+      (r.1 = X.orep ∧ X.outerInv P L C t g jr D r.2 G' m' d' ∨ X.outerPost P L g t D r G' m' d'))
+      G m d :=
+  X.take_wpK hC hcost hLc t g hgx hok hplain io hgv hkdone hep hD
+    (fun _ _ _ _ hd h => by rw [hkstop, StateT.run_pure]; exact WP.pure' ⟨hd, .inl ⟨rfl, h⟩⟩)
+    (fun _ _ _ _ hd h => ⟨hd, .inr h⟩) hi
 
 /-- **A wait's code up to its outer loop** (`coreOf`: the epoch's load, the registration, `unlock`),
 by the mutex's holder, out of the condition's code, with the loop's body from `outerInv` (`hbody`)
