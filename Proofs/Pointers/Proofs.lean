@@ -164,11 +164,13 @@ theorem same_spec (p q : Ptr) (m : Mem) : (same p q).run m = (ptrEqAddr p q).run
   | some r => cases r <;> rfl
 
 /-- Two pointers with different provenance at the same address are equal: a pointer into block
-`b` and the provenance-free pointer to its address. -/
+`b` and the provenance-free pointer to its address (not negative: a provenance-free pointer at a
+negative offset is `undefined` and has none, `Zig.undefPtr`). -/
 theorem same_address (m : Mem) {b : BlockId} {blk : Block} (hb : m.blocks[b]? = some blk)
-    (k : Int) : (same ⟨some b, k⟩ ⟨none, blk.addr + k⟩).run m = pure (true, m) := by
+    (k : Int) (hk : 0 ≤ blk.addr + k) :
+    (same ⟨some b, k⟩ ⟨none, blk.addr + k⟩).run m = pure (true, m) := by
   rw [same_spec]
-  simp [ptrEqAddr, ptrAddr, hb, zig_unfold]
+  simp [ptrEqAddr, ptrAddr, hb, hk, zig_unfold]
 
 theorem maxPtr_none_left (b : Option Ptr) (m : Mem) : (maxPtr none b).run m = pure (b, m) := by
   simp [maxPtr, zig_unfold]

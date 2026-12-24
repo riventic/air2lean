@@ -907,7 +907,7 @@ theorem ptrAddr_cases (p : Ptr) (m : Mem) :
   cases b with
   | none =>
     by_cases h0 : 0 ≤ off
-    · exact .inl ⟨off, by simp [Zig.ptrAddr, h0]; rfl⟩
+    · exact .inl ⟨off, by simp [Zig.ptrAddr, h0]⟩
     · exact .inr (by simp [Zig.ptrAddr, h0]; rfl)
   | some b =>
     cases hb : m.blocks[b]? with
@@ -955,7 +955,7 @@ theorem FTriple.ptrAddr {b : BlockId} {A : Nat} (off : Int) :
     exact ⟨_, m, r, ptrAddr_run hblk off, hh, sep_lift.mpr ⟨by rw [hA], hp⟩, hs⟩
 
 theorem ptrAddr_none_run (m : Mem) {off : Int} (h0 : 0 ≤ off) :
-    (Zig.ptrAddr ⟨none, off⟩).run m = pure (off, m) := by simp [Zig.ptrAddr, h0]; rfl
+    (Zig.ptrAddr ⟨none, off⟩).run m = pure (off, m) := by simp [Zig.ptrAddr, h0]
 
 /-- `@intFromPtr` of a pointer without a block (an integer handle): no knowledge needed. An
 `undefined` pointer (a negative offset, `Zig.undefPtr`) has no address. -/
@@ -1088,8 +1088,10 @@ theorem free (p : Ptr) : Tame (Zig.free p) := of_eq fun m v m' h => by
 theorem ptrAddr (p : Ptr) : Tame (Zig.ptrAddr p) := of_eq fun m v m' h => by
   unfold Zig.ptrAddr at h
   split at h
-  · obtain ⟨-, rfl⟩ := Conc.Proto.MemM.pure_ok h
-    exact ⟨rfl, KMono.refl _, LDMono.refl _, MemAuth.Keep.refl _⟩
+  · split at h
+    · obtain ⟨-, rfl⟩ := Conc.Proto.MemM.pure_ok h
+      exact ⟨rfl, KMono.refl _, LDMono.refl _, MemAuth.Keep.refl _⟩
+    · exact (Conc.Proto.MemM.throw_ok h).elim
   · obtain ⟨a₁, m₁, hg, h₁⟩ := Conc.Proto.MemM.bind_ok h
     obtain ⟨rfl, rfl⟩ := Conc.Proto.MemM.get_ok hg
     split at h₁
