@@ -34,7 +34,7 @@ at the end. -/
 def line (c : Case) : String :=
   let s := fun i => BitVec.ofNat 64 (c.sizes.getD i 0)
   let main := policy_run c.hold (BitVec.ofNat 64 c.sizes.length) (s 0) (s 1) (s 2) (s 3) (s 4) (s 5)
-  let m0 := { (mem0 .fresh) with failAt := c.failAt, allocPolicy := c.policy }
+  let m0 := { (mem0 .fresh #[]) with failAt := c.failAt, allocPolicy := c.policy }
   match (Zig.Sched.run ⟨.any, .available⟩ dispatch 10000 (fun _ => 0) main m0).run with
   | some (.ok (bits, m)) =>
     let outs := String.join ((List.range c.sizes.length).map fun i => toString ((bits.toNat >>> i) % 2))

@@ -148,6 +148,9 @@ def source_0 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.addTo"
 (@_root_.List.toArray
@@ -832,6 +835,9 @@ def source_1 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.andLanes"
 (@_root_.List.toArray
@@ -1385,6 +1391,9 @@ def source_2 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.checkedAdd"
 (@_root_.List.toArray
@@ -1971,6 +1980,9 @@ def source_3 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.fDot"
 (@_root_.List.toArray
@@ -2577,6 +2589,9 @@ def source_4 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.fMax"
 (@_root_.List.toArray
@@ -3129,6 +3144,9 @@ def source_5 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.fMin"
 (@_root_.List.toArray
@@ -3681,6 +3699,9 @@ def source_6 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.interleave"
 (@_root_.List.toArray
@@ -4303,6 +4324,9 @@ def source_7 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.maxLane"
 (@_root_.List.toArray
@@ -4856,6 +4880,9 @@ def source_8 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.minLane"
 (@_root_.List.toArray
@@ -5409,6 +5436,9 @@ def source_9 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.orLanes"
 (@_root_.List.toArray
@@ -5962,6 +5992,9 @@ def source_10 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.pick"
 (@_root_.List.toArray
@@ -6722,6 +6755,9 @@ def source_11 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.reverse"
 (@_root_.List.toArray
@@ -7312,6 +7348,9 @@ def source_12 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.sMod"
 (@_root_.List.toArray
@@ -8090,6 +8129,9 @@ def source_13 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.sRem"
 (@_root_.List.toArray
@@ -8868,6 +8910,9 @@ def source_14 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.satAdd"
 (@_root_.List.toArray
@@ -9454,6 +9499,9 @@ def source_15 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.splatAdd"
 (@_root_.List.toArray
@@ -10104,6 +10152,9 @@ def source_16 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.twiceInMem"
 (@_root_.List.toArray
@@ -10945,6 +10996,9 @@ def source_17 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.uDotWrap"
 (@_root_.List.toArray
@@ -11552,6 +11606,9 @@ def source_18 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.uMinLane"
 (@_root_.List.toArray
@@ -12105,6 +12162,9 @@ def source_19 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.vAbs"
 (@_root_.List.toArray
@@ -12807,6 +12867,9 @@ def source_20 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.vBits"
 (@_root_.List.toArray
@@ -13466,6 +13529,9 @@ def source_21 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.vDiv"
 (@_root_.List.toArray
@@ -14820,6 +14886,9 @@ def source_22 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.vLess"
 (@_root_.List.toArray
@@ -15581,6 +15650,9 @@ def source_23 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.vMinMax"
 (@_root_.List.toArray
@@ -16221,6 +16293,9 @@ def source_24 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.vMod"
 (@_root_.List.toArray
@@ -17225,6 +17300,9 @@ def source_25 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.vNarrow"
 (@_root_.List.toArray
@@ -17928,6 +18006,9 @@ def source_26 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.vNeg"
 (@_root_.List.toArray
@@ -18544,6 +18625,9 @@ def source_27 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.vOverflow"
 (@_root_.List.toArray
@@ -19856,6 +19940,9 @@ def source_28 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.vShift"
 (@_root_.List.toArray
@@ -20728,6 +20815,9 @@ def source_29 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.vToFloat"
 (@_root_.List.toArray
@@ -21429,6 +21519,9 @@ def source_30 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "vectors.xorLanes"
 (@_root_.List.toArray

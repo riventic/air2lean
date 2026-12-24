@@ -426,6 +426,6 @@ def Dialect.ofProfile (version : ZigVersion) (p : BuildProfile) : Dialect :=
     ptrBytes := p.pointerBits / 8
     endian := (Endian.ofString? p.endian).getD .little
     errorSetBits := p.errorSetBits, backend := p.backend, buildMode := p.buildMode
-    features := p.features }
+    features := p.features, linkLibc := p.linkLibc }
 
 end Air2Lean

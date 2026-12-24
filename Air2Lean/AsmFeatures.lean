@@ -43,8 +43,9 @@ of a template, where it would prefix the compiler's next instruction.
   are not base.
 * aarch64: the Arm ARM (DDI 0487) base A64 instructions (section C6.2: no `FEAT_` condition;
   `src/codegen/aarch64/instructions.zon` gives them no `.requires`) and `FEAT_CRC32` for the
-  `crc32*` family (Zig/LLVM `crc`). An instruction over a system register (`mrs`, `msr`) is not
-  in the table: its requirement depends on the register operand.
+  `crc32*` family (Zig/LLVM `crc`). What a read of a system register (`mrs`) needs depends on the
+  register: the table has the ones that every Armv8.0-A CPU has (`asmA64SysRegs`), and any other
+  register is rejected by name. A write (`msr`) is not in the table.
 
 `tests/roadmap/asm-semantics/feature_table.py` compares `air2lean --print-asm-feature-table`
 with both Zig files.
@@ -118,17 +119,31 @@ def asmFeaturesX86_64 : List AsmFeatureRow := [
 /-- aarch64 (see the module comment for the sources). -/
 def asmFeaturesAarch64 : List AsmFeatureRow := [
   -- Armv8.0-A base A64 instructions over general registers.
-  { mnemonics := ["nop", "yield", "isb", "rev", "rev16", "rev32", "clz", "cls", "rbit", "udiv",
-      "sdiv"], features := [] },
+  { mnemonics := ["nop", "yield", "isb", "sev", "sevl", "hint", "rev", "rev16", "rev32",
+      "clz", "cls", "rbit", "udiv", "sdiv"], features := [] },
   -- The other instructions and aliases of the instruction model (`Air2Lean/AsmIsaA64.lean`), Armv8.0-A
   -- base. (`tests/roadmap/asm-semantics/check-a64.sh` assembles every form with `-mcpu=generic`.)
   { mnemonics := ["add", "adds", "sub", "subs", "cmp", "cmn", "neg", "negs", "adc", "adcs", "sbc",
       "sbcs", "ngc", "ngcs", "and", "ands", "orr", "eor", "bic", "bics", "orn", "eon", "tst", "mvn",
       "mov", "movz", "movn", "movk", "lsl", "lsr", "asr", "ror", "madd", "msub", "mul", "mneg", "csel",
-      "csinc", "csinv", "csneg", "cset", "csetm", "cinc", "cinv", "cneg"], features := [] },
+      "csinc", "csinv", "csneg", "cset", "csetm", "cinc", "cinv", "cneg",
+      "ubfm", "sbfm", "bfm", "ubfx", "sbfx", "bfxil", "ubfiz", "sbfiz", "bfi", "uxtb", "uxth", "sxtb",
+      "sxth", "sxtw", "extr", "ccmp", "ccmn", "smaddl", "umaddl", "smsubl", "umsubl", "smull", "umull",
+      "smnegl", "umnegl", "smulh", "umulh"], features := [] },
+  -- Of the registers `asmA64SysRegs` (`asmWordInstrs` rejects any other).
+  { mnemonics := ["mrs"], features := [] },
   -- FEAT_CRC32 (optional in Armv8.0-A).
   { mnemonics := ["crc32b", "crc32h", "crc32w", "crc32x", "crc32cb", "crc32ch", "crc32cw",
       "crc32cx"], features := ["crc"] }]
+
+/-- The system registers that `mrs` may read (lower case; the assembler ignores the case): in every
+Armv8.0-A CPU (Arm ARM D19.2: no `FEAT_` condition; the encoding of an ID register that a CPU does not
+define reads as 0). -/
+def asmA64SysRegs : List String :=
+  ["tpidr_el0", "tpidrro_el0", "dczid_el0", "ctr_el0", "cntvct_el0", "cntfrq_el0", "midr_el1",
+   "id_aa64pfr0_el1", "id_aa64pfr1_el1", "id_aa64dfr0_el1", "id_aa64dfr1_el1", "id_aa64afr0_el1",
+   "id_aa64afr1_el1", "id_aa64isar0_el1", "id_aa64isar1_el1", "id_aa64mmfr0_el1", "id_aa64mmfr1_el1",
+   "id_aa64mmfr2_el1"]
 
 /-- The feature table of each target architecture with inline asm. -/
 def asmFeatureTable : List (String × List AsmFeatureRow) :=
@@ -211,6 +226,9 @@ private def asmWordInstrs (arch : String) : Option (String × List String) → B
     let operandText := " ".intercalate ((words.takeWhile (·.isSome)).filterMap id)
     let operands := if isPrefix then [] else
       (operandText.splitOn ",").map (fun o => o.trimAscii.toString) |>.filter (!·.isEmpty)
+    if stem == "mrs" && !(operands[1]?.any fun r => asmA64SysRegs.contains r.toLower) then
+      throw s!"'{word} {operandText}': the system register is not in the CPU-feature table \
+        (Air2Lean/AsmFeatures.lean asmA64SysRegs)"
     pure ({ mnemonic := word, stem, features := row.features, isPrefix, operands } :: rest)
 
 /-- The instructions of an asm template on `arch`, in order: mnemonic, CPU features and operand

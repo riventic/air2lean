@@ -1834,6 +1834,14 @@ def CheckCtx.checkVolatile (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
             cx.fail line s!"built-in std model '{name}' has no volatile contract (argument \
               type {aty}): {guidance}"
 
+/-- The device contract declares the asm op: a device event (`Zig.vasm`, L13), also where the
+allowlist has the op as an environment read. -/
+def Op.isDeclaredAsm (device : Option DeviceContract) (op : Op) : Bool :=
+  match op with
+  | .asm source _ clobbers outputs inputs =>
+    (device.bind (·.asm? source (asmConstraints outputs inputs) clobbers.toList)).isSome
+  | _ => false  -- keep: only `asm` can be declared
+
 /-- Inline asm effects (L13, A01). An M21 `opaque` asm op is a repeatable function of its
 inputs, which is sound only for input-determined instructions. So every asm must match the
 reviewed allowlist (`Air2Lean/AsmAllowlist.lean`: template, ordered constraints, clobbers,
@@ -1845,12 +1853,10 @@ checked by `checkOp` (M21). -/
 def CheckCtx.checkAsmEffect (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let .asm source isVolatile clobbers outputs inputs := op | return
   let constraints := asmConstraints outputs inputs
-  -- A device contract's declaration of an environment read keeps it a device event (L13).
-  let declared := (cx.device.bind (·.asm? source constraints clobbers.toList)).isSome
   if let some entry := op.asmAllowEntry? cx.targetArch then
     if entry.semantics == .spinHint && !op.isSpinHint then
       cx.fail line s!"asm {source.quote} is allowlisted as a spin hint, which has no operands"
-    unless entry.semantics == .envRead && declared do return
+    unless entry.semantics == .envRead && op.isDeclaredAsm cx.device do return
   -- A spin hint off its target's list stays rejected: the emitter would make it a hint, not an event.
   if op.isSpinHint then
     cx.fail line s!"spin hint {source.quote} is not allowlisted for target \
@@ -5195,6 +5201,9 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
       throw s!"{f.name}: model callee '{callee}' is not qualified for this Zig version: \
         {model.symbol} qualified Zig {", ".intercalate (model.zigVersions.toList.map toString)}; \
         no reviewed std source for Zig {f.dialect.version}"
+    if let some why := model.targetGap? f.dialect then
+      throw s!"{f.name}: model callee '{callee}' is not qualified for this target with Zig \
+        {f.dialect.version}: {why}"
   if let some fn := osFn? callee f.allocatorModel then
     checkOsCall f callee fn args ret index
   else if let some fn := allocFn? callee f.allocatorModel then

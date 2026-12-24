@@ -433,7 +433,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 ### THR-10 — Detached threads and explicit handle transfer
 
 - Kind: environment.
-- Statement: `Thread.detach` (Zig 0.16.0) consumes the owner's handle without a
+- Statement: `Thread.detach` (STD-03) consumes the owner's handle without a
   happens-before edge; the thread runs on, and `main`'s end ends the run as the process exit
   does, whatever detached threads still run: no detached thread takes a turn after `main`'s
   end, so its accesses after that point are not explored. A later join or detach of the handle is
@@ -1420,9 +1420,11 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 ### STD-03 — Hand model of `Thread.detach`
 
 - Kind: trusted.
-- Statement: `Thread.detach` (0.16.0) is `Zig.detachC` (THR-10) instead of
-  `lib/std/Thread.zig`'s `detach` over the completion word, `pthread_detach` and the detached
-  thread's exit.
+- Statement: `Thread.detach` (0.17.1, 0.16.0; 0.15.2 and 0.14.1 only where std uses pthreads:
+  macOS, or Linux with libc linked) is `Zig.detachC` (THR-10) instead of `lib/std/Thread.zig`'s
+  `detach` over the completion word, `pthread_detach` and the detached thread's exit. On 0.15.2
+  and 0.14.1 for Linux without libc it is rejected: the kernel writes into the exited thread's
+  unmapped block ([audit note](architecture-audit/2026-12-24-detach-clear-tid.md)).
 - Derived from: implied by THR-10.
 - Sources: [std-models.md](std-models.md#retiring-the-hand-models), `Air2Lean/StdModels.lean`,
   `ZigLean/Conc/Detach.lean`.

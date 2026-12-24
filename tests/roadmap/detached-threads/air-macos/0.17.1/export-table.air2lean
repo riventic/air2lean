@@ -1,0 +1,42 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "exports": [
+  {
+   "name": "joinAfterDetach",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "detached.joinAfterDetach",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "detachStack",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "detached.detachStack",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "_mh_execute_header",
+   "linkage": "weak",
+   "visibility": "default",
+   "function": null
+  },
+  {
+   "name": "detachGlobal",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "detached.detachGlobal",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  }
+ ]
+}

@@ -32,7 +32,9 @@ STRICTER = {"cmpxchg16b": {"cx16"}}
 # rejects them). `check-a64.sh` assembles each of them with LLVM for `-mcpu=generic`, a CPU without
 # optional features, so none needs one.
 GENERIC_AARCH64 = {"cmp", "cmn", "negs", "ngc", "ngcs", "bic", "bics", "orn", "eon", "tst", "mvn",
-                   "csel", "csinc", "csinv", "csneg", "cset", "csetm", "cinc", "cinv", "cneg"}
+                   "csel", "csinc", "csinv", "csneg", "cset", "csetm", "cinc", "cinv", "cneg",
+                   "ubfx", "sbfx", "bfxil", "ubfiz", "sbfiz", "uxtb", "uxth", "sxtb", "sxth", "sxtw",
+                   "ccmp", "ccmn"}
 # Operand kinds outside the general-register subset.
 OTHER_OPERAND = re.compile(r"^(xmm|ymm|zmm|mm|st|sreg|cr|dr)")
 ROW = re.compile(r'^\s*\.\{\s*\.(@"[^"]+"|\w+),\s*\.\w+,\s*\.\{([^}]*)\},\s*\.\{[^}]*\},\s*\d+,\s*\.\w+,'

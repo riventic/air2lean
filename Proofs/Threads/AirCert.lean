@@ -261,6 +261,9 @@ def source_0 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomic.Value(threads.Phase).init"
 (@_root_.List.toArray
@@ -1327,6 +1330,9 @@ def source_1 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomic.Value(u32).init"
 (@_root_.List.toArray
@@ -2262,6 +2268,9 @@ def source_2 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "threads.bump"
 (@_root_.List.toArray
@@ -4761,6 +4770,9 @@ def source_3 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "threads.claim"
 (@_root_.List.toArray
@@ -7895,6 +7907,9 @@ def source_4 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "threads.claimOnce"
 (@_root_.List.toArray
@@ -14481,6 +14496,9 @@ def source_5 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "threads.disjoint"
 (@_root_.List.toArray
@@ -19202,6 +19220,9 @@ def source_6 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "threads.parallelCounter"
 (@_root_.List.toArray
@@ -27628,6 +27649,9 @@ def source_7 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "threads.race"
 (@_root_.List.toArray
@@ -32212,6 +32236,9 @@ def source_8 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "threads.swapFlag"
 (@_root_.List.toArray
@@ -34184,6 +34211,9 @@ def source_9 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "threads.writeFlag"
 (@_root_.List.toArray
@@ -35422,6 +35452,9 @@ def source_10 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "threads.xchgRace"
 (@_root_.List.toArray

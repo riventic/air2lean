@@ -4,7 +4,7 @@ import Detached.Gen
 # Detached threads on the translated code: run-level witnesses (C07)
 
 The all-schedules result is `Global.lean` (`detachGlobal`: no error, result `7`). This file pins,
-by kernel evaluation of `Sched.run` on the retained 0.16.0 translation (`Gen.lean`) under concrete
+by kernel evaluation of `Sched.run` on the retained 0.17.1 translation (`Gen.lean`) under concrete
 schedules, what the model makes of the misuses and of the detached thread's concurrency:
 
 1. `joinAfterDetach`: the join of a consumed handle is `.illegal`.
