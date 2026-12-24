@@ -30,6 +30,10 @@ instance per golden case in `Proofs/Sync/CondCases.lean`). The wait's walks are 
 proofs: `fsym` cannot yet walk a shape whose continuations are hypotheses (ledger
 `fsym-abstract-shape`).
 
+`IoCondCode` is in parts, which the cancelable wait of 0.17.1 (`IoCondCancelCode`,
+`ZigLean/Sep/Std/IoCondCancel.lean`) shares: `IoCondBase` (the state, the mutex and the assertion),
+`IoCondLoop` (a wait's locals and its inner loop, which takes a signal) and the rest.
+
 The state `Io.Condition.State` is the packed `(waiters, signals)`: the low and the high 16 bits
 of the condition's state word (`FCond`), every bit pattern a value (`ofBits?_ok`).
 -/
