@@ -62,7 +62,8 @@ MUTATIONS = {
     # A pure function with a slice parameter (a view): its loop's sum, and the view's wiring.
     'sum-add-as-sub': ('Basic', '(.arith .add .checked (.inst 15) (.inst 16))', '(.arith .sub .checked (.inst 15) (.inst 16))',
                        'sum_loop7_body', 'all'),
-    'sum-view-key': ('Basic', 'if k = 0 then some', 'if k = 1 then some', 'sum_loop7_body', 'once'),
+    'sum-view-key': ('Basic', 'if k = 0 then some (a0.map (fun x => (Value.int ', 'if k = 1 then some (a0.map (fun x => (Value.int ',
+                     'sum_loop7_body', 'once'),
     # Error unions: the test, and the error a function returns.
     'digitorzero-nonerr-as-err': ('Errors', '(.isNonErr (.inst 2))', '(.isErr (.inst 2))', 'digitOrZero_step', 'def'),
     'parsedigit-wrong-error': ('Errors', '(.errUnionErr 1 "NotDigit")', '(.errUnionErr 1 "Other")', 'parseDigit_step', 'def'),
