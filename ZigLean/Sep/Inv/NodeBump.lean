@@ -134,12 +134,23 @@ structure ChildNode where
 
 /-- The pure facts of a node: aligned, with room for its header. Its end is at an offset of at most
 `2 ^ 63` (what the bytes of a node that the child just granted give, `MemFacts.regionIn_bound`). -/
-structure ChildNode.Facts (Y : NodeLayout) (nd : ChildNode) : Prop where
-  off0 : 0 ≤ nd.N.off
-  al : (nd.A + nd.N.off.toNat) % 2 ^ Y.lg = 0
-  hdr : Y.hdr ≤ nd.sz
-  unit : nd.sz % Y.unit = 0
-  small : nd.N.off.toNat + nd.sz ≤ 2 ^ 63
+abbrev ChildNode.Facts (Y : NodeLayout) (nd : ChildNode) : Prop :=
+  0 ≤ nd.N.off ∧ (nd.A + nd.N.off.toNat) % 2 ^ Y.lg = 0 ∧ Y.hdr ≤ nd.sz ∧ nd.sz % Y.unit = 0 ∧
+    nd.N.off.toNat + nd.sz ≤ 2 ^ 63
+
+namespace ChildNode.Facts
+
+variable {Y : NodeLayout} {nd : ChildNode} (h : nd.Facts Y)
+
+include h
+
+theorem off0 : 0 ≤ nd.N.off := h.1
+theorem al : (nd.A + nd.N.off.toNat) % 2 ^ Y.lg = 0 := h.2.1
+theorem hdr : Y.hdr ≤ nd.sz := h.2.2.1
+theorem unit : nd.sz % Y.unit = 0 := h.2.2.2.1
+theorem small : nd.N.off.toNat + nd.sz ≤ 2 ^ 63 := h.2.2.2.2
+
+end ChildNode.Facts
 
 namespace NodeLayout
 
@@ -174,6 +185,15 @@ instance [Y.Lawful] : (Y.lay CI).Linked where
   off nd := by
     have := Lawful.link (Y := Y)
     simp only [lay, Ptr.add]; omega
+
+/-- A grant's block is live from 8 bytes below the grant on (`Live.bumps_grant`, a `Live` provider; the
+grant is the one that a token of the state names). -/
+@[fsym_provider] theorem live_grant [Y.Lawful] {t : STag} {nd : ChildNode} {ns : List ChildNode} {γ e ei i n A : Nat}
+    {p : Ptr} {q φ : Frac} {K : BlockKind} {b : BlockId} {P : FAssn} (_ : Within (gfrag γ e i (p, n, q, A, K, φ)) P)
+    (hw : Within (bumps (Y.lay CI) t (nd :: ns) γ e ei) P) (hs : (Y.lay CI).Starts (nd :: ns) p)
+    (hn : Within (up (regionIn (nd.N.add Y.link) nd.A nd.S nd.K 8 (Enc.encode (ns.head?.map ChildNode.N)))) P)
+    (hb : p.block = some b) : Live b (p.off.toNat - 8) 0 P :=
+  Live.bumps_grant hs hw hn hb
 
 /-- **A list of whole nodes** from the pointer `x`: each with its header, its link to the next node, its
 buffer, the child's token, its block's share and its claim. -/

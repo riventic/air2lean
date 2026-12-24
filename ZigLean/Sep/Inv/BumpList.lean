@@ -1228,11 +1228,10 @@ def BumpLayout.Starts (L : BumpLayout V) (vs : List V) (p : Ptr) : Prop :=
 @[fsym_provider] theorem Active.bumps {P : FAssn} (hw : Within (Zig.bumps L t vs γ e ei) P) (ha : Active t P) :
     Active (some (γ, e)) P := fun r hp => bumps_act hw hp (ha r hp)
 
-/-- **A grant's block is live from 8 bytes below the grant on** (a `Live` provider): the grant starts in
+/-- **A grant's block is live from 8 bytes below the grant on**: the grant starts in
 or after a region of its block, and the allocator owns the link word before that region (the head's
-next to the atom, the others' in it). -/
-@[fsym_provider] theorem Live.bumps_grant [hl : L.Linked] {p : Ptr} {b : BlockId} {P : FAssn}
-    (hs : L.Starts (v :: vs) p) (hw : Within (Zig.bumps L t (v :: vs) γ e ei) P)
+next to the atom, the others' in it). A layout's `Live` provider is this lemma at its link word. -/
+theorem Live.bumps_grant [hl : L.Linked] {p : Ptr} {b : BlockId} {P : FAssn} (hs : L.Starts (v :: vs) p) (hw : Within (Zig.bumps L t (v :: vs) γ e ei) P)
     (hn : Within (L.linkAt v vs) P) (hb : p.block = some b) : Live b (p.off.toNat - 8) 0 P := fun m r rF hh hp => by
   obtain ⟨u, hu, hub, ho⟩ := hs
   have hbu := hub.symm.trans hb

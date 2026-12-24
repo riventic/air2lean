@@ -602,9 +602,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `trace.fsym.prof` reports attempts per return, the number of candidates and how many attempts
   failed to apply. An update leaving side goals counts only as an attempt.
 
-  The plan of `P₀` views the state's atoms as the atom it did not find, as a step's plan
-  does (§Views; `closePre`: the `apts` an atomic op left as the `wpts` an invariant names), not
-  as what other plans of the return missed (ledger #update-plan-views). A variable of `u` of a structure type that no local has (the bundle `v : FV` of the
+  Each half's plan (`P₀` out of the state, `Q v` out of `Q₀` and the frame) views the state's atoms
+  as the atom it did not find, as a step's plan does (§Views; `closeViewed`: the `apts` an atomic op
+  left as the `wpts` an invariant names), not as what other plans of the return missed (ledger
+  #update-plan-views). A variable of `u` of a structure type that no local has (the bundle `v : FV` of the
   arena's variables) is expanded into its fields (`etaStructArgs`), so `v.N` unifies with the
   state's pointer, and its projections are reduced in `P₀`, in the side goals and in `Q₀`
   (`reduceCtorProjs`: an update whose postcondition names `v.A'` meets the return's). An unknown

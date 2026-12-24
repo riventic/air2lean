@@ -8310,12 +8310,12 @@ private def directUpdate (ty Qv : Expr) : MetaM Bool := do
         if (l == arg && clashes r) || (r == arg && clashes l) then return false
     return true
 
-/-- Close an update goal `EUpd P P₀` that plans an update's precondition out of the state: the
-planner, and where it leaves the update goal, the state's atoms viewed as the atoms it did not
-find (`noteWanted`, with the unknowns the plan determined; `viewAtoms`: an atomic op's `apts` as
-the `wpts` the update names, `apts_wpts_view`), then the planner again, as a step does
-(`viewStep`; ledger #update-plan-views). `true` if no goal is left. -/
-def closePre (g : MVarId) : TacticM Bool := do
+/-- Close an update goal `EUpd P P₀` that plans a half of an update (its precondition out of the state,
+or the return's postcondition out of its own): the planner, and where it leaves one update goal, the
+state's atoms viewed as the atoms it did not find (`noteWanted`, with the unknowns the plan determined;
+`viewAtoms`: an atomic op's `apts` as the `wpts` the update names, `apts_wpts_view`), then the planner
+again, as a step does (`viewStep`; ledger #update-plan-views). The goals left. -/
+def closeViewed (g : MVarId) : TacticM (List MVarId) := do
   -- (the atoms this plan misses, not those of the step's other plans)
   let c ← caches
   let before ← c.wanted.get
@@ -8327,18 +8327,19 @@ def closePre (g : MVarId) : TacticM Bool := do
     return w
   let left ← try closeEntail g catch ex => do discard restore; throw ex
   let wanted ← restore
-  if left.isEmpty then return true
-  let [m] := left | return false
-  unless ← isUpd (.mvar m) do return false
+  let [m] ← left.filterM fun m => isUpd (.mvar m) | return left
   m.withContext do
     let t ← instantiateMVars (← m.getType)
     -- (only this invocation's last failed demand: viewDemand keeps its original target intact
     -- and uses only its own requested knowledge. Other branches' targets must not select views.)
-    let some w := wanted.back? | return false
-    let some (P', h) ← viewAtoms t.appFn!.appArg! #[w] | return false
+    let some w := wanted.back? | return left
+    let some (P', h) ← viewAtoms t.appFn!.appArg! #[w] | return left
     let g2 ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[P', t.appArg!])
     m.assign (← mkAppM ``EUpd.trans #[h, g2])
-    return (← closeEntail g2.mvarId!).isEmpty
+    return left.filter (· != m) ++ (← closeEntail g2.mvarId!)
+
+/-- `closeViewed` leaves no goal. -/
+def closePre (g : MVarId) : TacticM Bool := return (← closeViewed g).isEmpty
 
 /-- The registered updates (`@[fsym_upd]`) whose precondition's atoms are in the state `P`. -/
 def registeredUpds (P : Expr) : MetaM (Array GhostUpd) := do
@@ -8471,7 +8472,7 @@ def tryUpd (g : MVarId) (c u P Qv : Expr) (registered := false) :
       catch _ => do
         let plan (X : Expr) : TacticM (Expr × List MVarId) := do
           let m ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[X, Qv])
-          return (m, ← closeEntail m.mvarId!)
+          return (m, ← closeViewed m.mvarId!)
         let s1 ← saveState
         let (m, left) ← plan Q₀R
         let isOpen (m : MVarId) : TacticM Bool := isUpd (.mvar m)

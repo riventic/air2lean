@@ -183,7 +183,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [76](#row-76) | Read of a read-shared io prefix in a protocol: hand copies of wp_io |
 | [return-bool-split](#row-return-bool-split) | A return whose Boolean value the postcondition matches on is not split |
 | [update-result-unknowns](#row-update-result-unknowns) | An update's result unknowns and the bundle projections of its postcondition |
-| [update-plan-views](#row-update-plan-views) | An update's precondition planned through views of the atoms the planner did not find |
+| [update-plan-views](#row-update-plan-views) | An update's halves planned through views of the atoms the planner did not find |
 | [arith-implications](#row-arith-implications) | The arithmetic solver on implications |
 | [rule-instances-first](#row-rule-instances-first) | A rule whose instance arguments have no instance is planned anyway |
 | [probe-case-budget](#row-probe-case-budget) | A probe's search through the case facts is unbounded |
@@ -1500,11 +1500,11 @@ Historical note: DONE: landed with the arena (#279) and its macro replacement (#
 Request: **`tryUpd` solved an update's side goals before it compared `Q₀` with the return's postcondition**, so an unknown that only `Q₀` names (the result `r` of the arena's `rresizePost … r`, constrained by `r = true`) was taken from any fact of the side goal's shape (`Rat.blt 0 φ.val = true`), and the projections of an expanded bundle (`v.A'` of `v : FV`) were reduced in `P₀` and the side goals but not in `Q₀`, so `acEq` with the return's postcondition failed. Fixed: `Q₀` (projections of constructor applications reduced, `reduceCtorProjs`) is unified with the return's postcondition (same head, reducible) before the side goals.
 
 <a id="row-update-plan-views"></a>
-### #update-plan-views An update's precondition planned through views of the atoms the planner did not find
+### #update-plan-views An update's halves planned through views of the atoms the planner did not find
 
 Status: **closed**. Requester: arena-retain (retaining reset over wpts headers).
 
-Historical note: DONE on codex/arena-engine (Auto.lean `closePre`); regression `tests/roadmap/sep-auto/SepAuto/Updates.lean` (`upd_view`)
+Historical note: DONE on codex/arena-engine (Auto.lean `closePre`); regression `tests/roadmap/sep-auto/SepAuto/Updates.lean` (`upd_view`). P09 (arena over the node family): the plan of the return's postcondition out of `Q₀` and the frame had the same gap (two header words left as `apts`, a grow of the last grant); both halves now plan through `closeViewed`; regression `upd_view_post`
 
 Request: **An update's precondition was planned without views of its own**: `tryUpd` gave up where the planner did not find an atom of the update's precondition, and only a stuck return viewed the state, by the atoms that every plan of the return had missed. So where another update's plan (or a branch of an `if`) had missed a region of the same block, the `apts` that an atomic op left was viewed as the bytes of a region (`apts_view`), and the update that names the word as a `wpts` (the arena's node headers, any tag constraint) no longer applied (the arena's `resize` over `wpts` headers). Fixed: `closePre` plans the precondition, views the state's atoms as the atom that plan missed last (`viewAtoms`, the wanted cache scoped to the plan: `apts_wpts_view`) and plans again.
 
