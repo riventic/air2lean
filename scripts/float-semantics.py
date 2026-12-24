@@ -48,7 +48,8 @@ AARCH64 = ('aarch64-linux', 'aarch64-macos')
 # source check: a theorem stated for one target reaches both targets' rules through the target
 # (`FloatTarget`) in its premise, so the dependency closure cannot decide it.
 AARCH64_ONLY = frozenset('Zig.Float.' + n for n in (
-    'softF80Chk', 'divXf3', 'divTruncXf3', 'divFloorXf3', 'fmaFused', 'fmaRtFused', 'sqrtF80ViaF64'))
+    'softF80Chk', 'divXf3', 'divTruncXf3', 'divFloorXf3', 'fmaFused', 'fmaRtFused',
+    'fmaF16Either', 'sqrtF80ViaF64'))
 CORRESPONDENCE = 'model'
 NOT_CLAIMED = 'not_claimed'
 FLOAT_MODULE = 'ZigLean.Float'

@@ -1586,6 +1586,11 @@ else:
                 source=source.replace(old,str(new))
             return source
         self.write('scripts/linux-ci-tools.sh',mapped((ROOT/'scripts/linux-ci-tools.sh').read_text()).encode())
+        # The container tests the run version's own committed translations.
+        self.write('scripts/check-tree.py',(ROOT/'scripts/check-tree.py').read_bytes())
+        self.write('examples/basic/basic.zig',b'')
+        self.write('tests/golden/0.17.1/basic/Gen.lean',b'-- 0.17.1 translation\n')
+        model=self.repo/'Proofs/Basic/Gen.lean'
         launcher=self.root/'cold-build-mode.sh'
         launcher.write_text(mapped((ROOT/'scripts/build-mode-docker.sh').read_text()))
         binary=self.root/'cold-tools';binary.mkdir();calls=self.root/'cold-tool-calls'
@@ -1664,9 +1669,11 @@ else:raise SystemExit('unexpected pinned field: '+field)
         for cold in (True,False):
             with self.subTest(cold=cold):
                 calls.unlink(missing_ok=True)
+                self.write('Proofs/Basic/Gen.lean',b'-- default translation\n')
                 result=subprocess.run(['bash',str(launcher),'--inside','0.17.1','Debug','llvm','basic'],
                                       env=environment,capture_output=True)
                 self.assertEqual(result.returncode,73,result.stderr.decode(errors='replace'))
+                self.assertEqual(model.read_bytes(),b'-- 0.17.1 translation\n')
                 recorded=[json.loads(line) for line in calls.read_text().splitlines()]
                 names=[entry['tool'] for entry in recorded]
                 self.assertEqual(names[:4],['tar','flock','flock','flock']);self.assertEqual(names[-1],'lake')

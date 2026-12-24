@@ -5,7 +5,9 @@ An `f16` `@mulAdd` is lowered in four ways (`F16MulAdd` in `Air2Lean/Air/Dialect
 docs/floats.md §Targets): the `f16` instruction on an aarch64 CPU with `fullfp16`; an `f32`
 multiply-add rounded to `f16` (LLVM up to Zig 0.16.0, compiler_rt's `__fmah`, the self-hosted
 x86_64 backend); from Zig 0.17.1 an `f64` multiply-add rounded to `f16` (an instruction on aarch64
-and s390x, the `fma` routine on x86_64); and on wasm32 an `f64` multiplication and addition. The
+and s390x, the `fma` routine on x86_64); and on wasm32 an `f64` multiplication and addition. In a
+Debug build of 0.17.1 on aarch64 without `fullfp16` it is the second or the third, by function
+(`debug_cases`; native rows: `tests/roadmap/mul-add-lowering/expected/f16.txt`). The other
 native rows are the `fma` and `cpu` rows of `expected/<zig>/<triple>-ReleaseSafe.txt`, which
 `Model.lean` checks against the same rule (`Dialect.f16MulAdd`); here the term that the translator
 emits is checked for every qualified target, recorded version, `fullfp16` setting and float mode,
@@ -180,6 +182,22 @@ def cases():
     return result
 
 
+def debug_cases():
+    """(target, version, mode, features, term): an `f16` `@mulAdd` in a Debug build on LLVM. Only
+    0.17.1 on aarch64 without `fullfp16` differs from ReleaseSafe (`Dialect.f16MulAddPerFunction`)."""
+    result = []
+    for version in VERSIONS:
+        for mode in MODES:
+            for target in TARGETS:
+                own = TARGETS[target][0]["features"]
+                for features in [own] + ([sorted(set(own) ^ {"fullfp16"})] if target in AARCH64 else []):
+                    per_function = version == "0.17.1" and target in AARCH64 and "fullfp16" not in features
+                    result.append((target, version, mode, features,
+                                   f"Zig.Float.fmaF16Either {A} {B} {C}" if per_function
+                                   else expected(16, target, version, mode, features=features)))
+    return result
+
+
 def write(air, doc):
     for old in air.glob("*.json"):
         old.unlink()
@@ -209,6 +227,14 @@ def check_cases(binary, tmp, air):
         assert result.returncode == 0, (where, result.stderr)
         line = f" ← {expected(bits, target, version, mode, backend, features)}\n"
         assert out.read_text().count(line) == 1, (where, line, out.read_text())
+    for target, version, mode, features, term in debug_cases():
+        where = (target, version, mode, features, "Debug")
+        write(air, document(16, profile(target, version, features=features) | {"build_mode": "Debug"}))
+        result = invoke(binary, air, "-o", out, "--namespace", "MulAdd", "--float-semantics", mode,
+                        "--allow-unqualified-build-mode")
+        assert result.returncode == 0, (where, result.stderr)
+        assert out.read_text().count(f" ← {term}\n") == 1, (where, term, out.read_text())
+        checks += 1
     # Without the float instructions every float op is a compiler_rt call: outside the rules.
     for target in AARCH64:
         for version in VERSIONS:
@@ -259,6 +285,12 @@ class SelfTest(unittest.TestCase):
                 ((16, "mips64-linux", "0.17.1", "compiler-rt"), "Zig.Float.fmaRt017Chk p0 p1 p2"),
                 ((64, "x86_64-linux", "0.17.1", "compiler-rt"), "Zig.Float.fmaRt017Chk p0 p1 p2")):
             self.assertEqual(expected(*args), want, args)
+
+    def test_debug_differs_only_where_the_native_rows_do(self):
+        either = [c for c in debug_cases() if "fmaF16Either" in c[4]]
+        self.assertEqual({(c[0], c[1]) for c in either}, {(t, "0.17.1") for t in AARCH64})
+        self.assertFalse(any("fullfp16" in c[3] for c in either))
+        self.assertEqual(len(either), len(AARCH64) * len(MODES))
 
     def test_rejections(self):
         """The profile's lowering against the model's, for the target's own CPU and others."""

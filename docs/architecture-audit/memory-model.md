@@ -63,7 +63,7 @@ build for each fixed finding below.
 | MM-4 | fixed | pointer `==` compares addresses for every pointer kind (`Zig.ptrEqAddr`, `Zig.optPtrEqAddr`) |
 | MM-5 | fixed | per-thread stack budget (`Mem.withStack`, MM-18), `Zig.enterFrame`, `Zig.Error.stackOverflow`; premise STK-01 without a budget |
 | MM-6 | fixed | emitter arms write an unbound `placeholder`; output with one is rejected (`EMITTER_PLACEHOLDER`), every formerly reachable arm is a checker rule |
-| MM-7 | qualified | `docs/build-modes.md` lists the remaining exceptions of the ReleaseFast premise |
+| MM-7 | claim withdrawn | the ReleaseFast premise is false on legal executions too ([BM-1, BM-4](2026-11-25-build-modes-0171.md)); no theorem transfers to ReleaseFast or ReleaseSmall (`docs/build-modes.md`) |
 | MM-8 | fixed | no allocation-order address facts in Sep (every placement) |
 | MM-9 | fixed | address reuse is one case of the placement (ALC-08) |
 | MM-10 | fixed | the hand-written fixed buffer is deleted; the translated `FixedBufferAllocator` hands out sub-ranges of its buffer's block (`docs/allocator-model.md`, step 1) |
@@ -282,7 +282,9 @@ a model change.
 
 **Status: qualified** (`codex/fix-mm-failclosed`). `docs/build-modes.md` lists the open
 exceptions (MM-1/MM-2, MM-5, float `@divExact`) under the premise, and the README sentence
-names them. MM-3 is fixed on the same branch and listed there as fixed.
+names them. MM-3 is fixed on the same branch and listed there as fixed. Since 2026-12-24 the
+premise and the claim are withdrawn (BM-1 and BM-4,
+[2026-11-25-build-modes-0171.md](2026-11-25-build-modes-0171.md)).
 
 ### MM-8. Sep exports allocation-order address facts
 
