@@ -1,4 +1,5 @@
 import ArenaSpecFixed.Retain
+import ArenaSpecFixed.SearchSpec
 import ZigLean.Sep.Atomic.AtomicBits
 
 /-!
@@ -9,17 +10,6 @@ namespace AllocArena.ArenaSpecFixed
 
 open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
 
-/-- A live block's part lies below `2 ^ 63` in the address space. -/
-theorem live_end {b : BlockId} {A l k₀ k : Nat} {P : FAssn} (ha : AddrOf b A P) (hl : Live b l k₀ P) (hr : Reaches b k P) :
-    MemFacts P (A + k ≤ 2 ^ 63) := fun m r rF hh hp hs => by
-  obtain ⟨b1, h1, rfl⟩ := ha m r rF hh hp
-  obtain ⟨b2, h2, hlive, -⟩ := hl m r rF hh hp
-  obtain ⟨b3, h3, hk⟩ := hr m r rF hh hp
-  cases h1.symm.trans h2
-  cases h1.symm.trans h3
-  have := hs.2.2.2 b b1 h1 hlive
-  omega
-
 /-- The size of a node for `m` bytes: rounded down to even. -/
 def SizePost (m : Nat) : Option (BitVec 64) → FAssn
   | none => ⟪2 ^ 64 ≤ m⟫
@@ -29,16 +19,6 @@ theorem nodeSizeFor_spec (a n : BitVec 64) :
     FTotalTriple emp (StateT.lift (heap_ArenaAllocator_nodeSizeFor a n) : MemM _) (SizePost (a.toNat + n.toNat + 1)) := by
   unfold heap_ArenaAllocator_nodeSizeFor
   fsym
-
-theorem alignedIndex_spec {P : FAssn} {b : BlockId} {A l k₀ m : Nat} (p : Ptr) (i : BitVec 64) (k : Nat) (hk : k < 64)
-    (hb : p.block = some b) (h0 : 0 ≤ p.off) (ha : AddrOf b A P) (hl : Live b l k₀ P)
-    (hr : Reaches b m P) (hm : p.off.toNat + i.toNat ≤ m) :
-    FTTotalTriple P (heap_ArenaAllocator_alignedIndex p i ⟨BitVec.ofNat 6 k⟩)
-      (fun r => ⟪i.toNat ≤ r.toNat ∧ r.toNat < i.toNat + 2 ^ k ∧ (A + p.off.toNat + r.toNat) % 2 ^ k = 0⟫ ⋆ P) := by
-  refine FTTotalTriple.eupd (live_end ha hl hr).eupd (FTTotalTriple.lift fun hA => ?_)
-  have h2 : 2 ^ k ≤ 2 ^ 63 := Nat.pow_le_pow_right (by decide) (by omega)
-  unfold heap_ArenaAllocator_alignedIndex
-  fsym [FTTotalTriple.ptrAddr_of hb ha]
 
 /-- `alignedIndex` in the head of the used nodes (`bumps`), whose region names the block and its end. -/
 theorem alignedIndex_head {V : Type} {L : BumpLayout V} {t : STag} {v : V} {vs : List V} {γ e ei l k₀ : Nat} {P : FAssn}

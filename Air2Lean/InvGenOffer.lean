@@ -56,6 +56,10 @@ structure Run where
   call? : Option Call := none
   /-- The path takes a step (`Zig.tick`). -/
   tick : Bool := false
+  /-- Run a command that `steps` does not know as opaque: its result is an unknown. -/
+  anyCmd : Bool := false
+  /-- The opaque commands: the unknown result and the command. -/
+  cmds : Array (Expr × Expr) := #[]
   deriving Inhabited
 
 /-- `r` with the unknown `m` as `v`. -/
@@ -65,7 +69,8 @@ def Run.subst (r : Run) (m v : Expr) : Run :=
   let conds := r.conds.map fun (c, o) => (f c, o)
   let ops := r.ops.map fun (x, n, a, b) => (x, n, f a, f b)
   let call? := r.call?.map fun c => { c with cmd := f c.cmd, stores := c.stores.map st, res := f c.res }
-  { r with locals := f r.locals, res := f r.res, conds, ops, stores := r.stores.map st, call? }
+  let cmds := r.cmds.map fun (x, c) => (x, f c)
+  { r with locals := f r.locals, res := f r.res, conds, ops, stores := r.stores.map st, call?, cmds }
 
 /-- `e` with its redexes reduced: applied functions, and fields of a structure's constructor. -/
 def norm (e : Expr) : MetaM Expr := do
@@ -159,7 +164,9 @@ partial def steps (contracts : Array (Name × Name)) (e : Expr) (r : Run) : Meta
       let res ← unknown (← inferType e).appArg!
       return #[{ r with res, call? := some { rule, cmd := ← norm e, stores := r.stores, res } }]
     let some m ← matchMatcherApp? e
-      | throwError "the statement `{← ppLine e.getAppFn}` is outside the offer family"
+      | unless r.anyCmd do throwError "the statement `{← ppLine e.getAppFn}` is outside the offer family"
+        let res ← unknown (← inferType e).appArg!
+        return #[{ r with res, cmds := r.cmds.push (res, ← norm e) }]
     let discrs ← m.discrs.mapM (norm ·)
     let e := { m with discrs }.toExpr
     if let .reduced e' ← reduceMatcher? e then return ← steps contracts e' r
