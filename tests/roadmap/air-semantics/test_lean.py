@@ -19,6 +19,8 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
     functions (recursive, with two slices, with a `try`) certify, and the fresh certificate checks.
 (h) tests/roadmap/null-pointers: the functions on C and `allowzero` pointers certify, the fresh
     certificate checks, and its mutants do not.
+(i) tests/roadmap/atomic-arms: the functions with one atomic op of each kind certify at every Zig
+    version, and the fresh certificates at a little-endian and a big-endian target check.
 """
 import argparse
 import json
@@ -385,6 +387,23 @@ def check_view_calls(binary, tmp):
     print('view calls: certificates of functions that pass their slices on check')
 
 
+# Not certified: an atomic op on a packed struct, an enum or an optional pointer, whose values in memory
+# are outside the fragment, and a null test of an optional pointer (`Certificate.instReason`).
+ATOMIC_EXCLUDED = ['addPacked', 'casPtr', 'swapTag', 'takeOpt']
+
+
+def check_atomic_arms(binary, tmp):
+    fixture = ROOT / 'tests/roadmap/atomic-arms'
+    for air in sorted(fixture.glob('air/*')) + [fixture / 'air-s390x']:
+        namespace = 'Atomic' + re.sub(r'[^a-z0-9]', '', air.name)
+        gen, cert, certified = certify(binary, air, tmp, namespace, 'atomic_arms.')
+        names = {path.stem.removeprefix('atomic_arms.') for path in air.glob('*.json')}
+        assert set(certified) == {f'atomic_arms.{n}' for n in names - set(ATOMIC_EXCLUDED)}, (air, certified)
+        if air.name in ('0.17.1', 'air-s390x'):
+            check_module(gen, cert, tmp)
+            print(f'atomic arms {air.name}: {len(certified)} certified functions check')
+
+
 def check_modeled_panic_cycle(binary, tmp):
     gen, cert = translate_fixture(binary, tmp, 'panic', 'PanicCycle')
     source, generated = cert.read_text(), gen.read_text()
@@ -395,8 +414,7 @@ def check_modeled_panic_cycle(binary, tmp):
     assert 'PanicCycle.f.fixpoint_induct' not in source, source
     # Check the actual certificate plus independent kernel-computed facts about its complete
     # original Program. The executable graph is acyclic; native recursion and D5 stay original.
-    # This pure case does not cover a positive MM/CM entry charge: source-recursive memory
-    # and concurrent functions remain outside the certificate fragment.
+    # This pure case does not cover a positive MM/CM entry charge.
     handler = "debug.FullPanic((function 'defaultPanic')).integerOverflow"
     checks = tmp / 'PanicCyclePolicy.lean'
     program = 'PanicCycle.AirCert.program'
@@ -443,6 +461,7 @@ def main():
         check_clique_order(args.binary, Path(tmp))
         check_view_calls(args.binary, Path(tmp))
         check_null_pointers(args.binary, Path(tmp))
+        check_atomic_arms(args.binary, Path(tmp))
         check_modeled_panic_cycle(args.binary, Path(tmp))
     print('AIR semantics Lean checks passed')
 

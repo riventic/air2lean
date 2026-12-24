@@ -45,7 +45,8 @@ These are compiler-correctness statements about `Sem`, not program judgments or 
 
 namespace Air2Lean.Drop
 
-open Zig Air2Lean.Sem Lean.Order
+open Zig hiding Env
+open Air2Lean.Sem Lean.Order
 
 /-! ## The rewrite -/
 
@@ -675,7 +676,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       (execBody (dctx c b) (⟨u, tu, foldOp slice (.elemPtr p idx)⟩ :: post) env) := by
   cases ht : operandTy env p with
   | none =>
-    simp only [execInst, elemPtr_untyped c.func x tx idx ht]
+    simp only [execInst, evalStep_memM, elemPtr_untyped c.func x tx idx ht]
     exact Ub.of_le (stuck_le _ _)
   | some t =>
     obtain ⟨hs, hp, a, size, al₁, al₂, ha, hsz, hlay, hax⟩ := foldOk_elim hT hfold ht
@@ -684,7 +685,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
         liftMem (elemPtrP c.func env tx p idx) >>= fun q =>
           liftMem (evalMem c.func (env.set x tx (.ptr q)) ⟨u, tu, .load (.inst x)⟩) >>= fun w =>
             execBody c rest ((env.set x tx (.ptr q)).set u tu w) := by
-      simp only [execInst, execBody, evalMem_elemPtr, liftMem_bind, liftMem_pure, bind_assoc,
+      simp only [execInst, evalStep_memM, execBody, evalMem_elemPtr, liftMem_bind, liftMem_pure, bind_assoc,
         pure_bind, operand, Env.set, ↓reduceIte, liftR_pure_bind]
     -- After the pair, the pointer's binding does not matter to the rewritten body.
     have hK : ∀ q w, Ub (execBody c rest ((env.set x tx (.ptr q)).set u tu w))
@@ -700,7 +701,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       have ha' : execBody (dctx c b) (⟨u, tu, foldOp false (.elemPtr p idx)⟩ :: post) env =
           liftMem (evalMem c.func env ⟨u, tu, .ptrElemVal p idx⟩) >>= fun w =>
             execBody (dctx c b) post (env.set u tu w) := by
-        simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, dctx, evalMem_withBody]
+        simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
       rw [ha']
       exact Ub.bind_pair hstep hK
     | true =>
@@ -711,7 +712,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
           liftMem (evalMem c.func env ⟨u, tu, .sliceElemVal p idx⟩) >>= fun w =>
             execBody (dctx c b) post (env.set u tu w) := by
         cases p <;>
-          simp only [foldOp, ↓reduceIte, execBody, execInst, dctx, hview, evalMem_withBody]
+          simp only [foldOp, ↓reduceIte, execBody, execInst, evalStep_memM, dctx, hview, evalMem_withBody]
       rw [ha']
       exact Ub.bind_pair hstep hK
 
@@ -1123,15 +1124,15 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
         case call cv args =>
           cases cv <;> first
             | exact (h14 _ _ _ _ rfl).elim
-            | (simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
+            | (simp only [dropInst, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
                exact Rl.bind_right ih')
         case sliceElemVal sv idx =>
           cases sv <;> first
             | exact (h18 _ _ rfl).elim
-            | (simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
+            | (simp only [dropInst, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
                exact Rl.bind_right ih')
         case loopSwitchBr v cs el =>
-          simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
+          simp only [dropInst, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
           exact Rl.bind (Rl.refl _) ih'
         all_goals first
           | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
@@ -1140,7 +1141,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
           | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
           | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
           | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim
-          | (simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
+          | (simp only [dropInst, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
              exact Rl.bind_right ih')
     · rcases okInst_dropped hD (okBody_cons hok (fused_dropped hD)).1 with h | ⟨hs, h⟩
       · cases op <;> first
@@ -1149,7 +1150,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       · have hst := evalMem_stuck henv.envD id h
         cases op <;> first
           | (simp [stuckIn] at h; done)
-          | (simp only [execInst, hst]; exact Rl.stuck hs _ _)
+          | (simp only [execInst, evalStep_memM, hst]; exact Rl.stuck hs _ _)
 
 /-- The body before the rewrite and the body after it, in the same environment and frame, in
 the relation `r`. -/

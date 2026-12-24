@@ -25,7 +25,8 @@ These are compiler-correctness statements about `Sem`, not program judgments or 
 
 namespace Air2Lean.BoolOps
 
-open Zig Sem
+open Zig hiding Env
+open Sem
 
 /-- The operation of an instruction of type `t` in `f`: a `bit_and`/`bit_or` of `bool` type as
 `bool_and`/`bool_or`, any other unchanged. -/

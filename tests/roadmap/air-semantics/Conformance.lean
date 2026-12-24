@@ -91,7 +91,10 @@ def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
       | none => if top && unrendered f 3 f.ret then
           ["result: harness: an array, a tuple or an untagged union has no rendering"]
         else []
-  params ++ ret ++ all.toList.flatMap instReasons
+  -- `Sem.run` is a body over memory only, where an atomic op is stuck (`BodyMonad.conc`).
+  let atomic := if all.any (atomicOp ·.op) then
+      ["harness: an atomic op, in a run over memory only (`Sem.run`)"] else []
+  params ++ ret ++ atomic ++ all.toList.flatMap instReasons
 
 /-- The functions of `p` that `f` reaches by direct calls, `f` first. -/
 def reach (p : Program) (f : Func) : Array Func := Id.run do

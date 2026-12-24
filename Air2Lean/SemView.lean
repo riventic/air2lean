@@ -735,7 +735,7 @@ theorem sim_liftR {le : Bool} {α : Type} {m₀ : Mem} {R : Zig.Ptr → Prop} {P
     (h : ∀ a, x.run = some (.ok a) → P a) : Sim le m₀ R P (liftR x) (liftR x) := by
   intro fr m hfr hm
   refine .inr ?_
-  simp only [liftR, StateT.run_lift, StateT.run_bind, StateT.run_pure]
+  simp only [liftR_memM, StateT.run_lift, StateT.run_bind, StateT.run_pure]
   unfold RelR
   rw [Result.run_bind', Result.run_bind']
   rcases hx : x.run with _ | (e | a)
@@ -1412,7 +1412,7 @@ theorem sim_call {le : Bool} {m₀ : Mem} {R : Zig.Ptr → Prop} {x y : MemM Val
       p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀) (x.run m) (y.run m₀)) :
     Sim le m₀ R (·.PtrsIn R) (liftMem x) (liftMem y) := by
   intro fr m hfr hm
-  simp only [liftMem, StateT.run_lift]
+  simp only [liftMem_memM, StateT.run_lift]
   refine relLe_bind (h m hm) ?_
   rintro ⟨v, m'⟩ ⟨w, m''⟩ ⟨rfl, hv, hm', rfl⟩
   exact relLe_pure ⟨rfl, .of_noPtr hv, hfr, hm', rfl⟩
@@ -1422,7 +1422,7 @@ theorem sim_liftMem {le : Bool} {α : Type} {m₀ : Mem} {R : Zig.Ptr → Prop} 
   obtain ⟨r, hr, hx⟩ := h
   intro fr m hfr hm
   refine .inr ?_
-  simp only [liftMem, StateT.run_lift, StateT.run_bind, StateT.run_pure, hx m hm.blocks,
+  simp only [liftMem_memM, StateT.run_lift, StateT.run_bind, StateT.run_pure, hx m hm.blocks,
     hx m₀ rfl, bind_map_left]
   exact relR_bind (relR_self hr) fun a b ⟨hab, hP⟩ => by subst hab; exact relR_pure ⟨rfl, hP, hfr, hm, rfl⟩
 
@@ -2266,8 +2266,8 @@ theorem sim_stuck {le : Bool} {α : Type} {m₀ : Mem} {R : Zig.Ptr → Prop} {P
   unfold RelR; rw [hx, hy]; trivial
 
 theorem liftMem_lift_bind {α β : Type} (x : Result α) (g : α → MemM β) :
-    liftMem (StateT.lift x >>= g) = liftR x >>= fun a => liftMem (g a) := by
-  simp only [liftMem, liftR]
+    (liftMem (StateT.lift x >>= g) : SM β) = liftR x >>= fun a => liftMem (g a) := by
+  simp only [liftMem_memM, liftR_memM]
   apply StateT.ext; intro fr
   simp only [StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
 
@@ -2277,7 +2277,7 @@ theorem sim_read {le : Bool} {m₀ : Mem} {R : Zig.Ptr → Prop} {x : MemM Value
     (hy : OkR (·.PtrsIn R) y) : Sim le m₀ R (·.PtrsIn R) (liftMem x) (liftR y) := by
   intro fr m hfr hm
   refine .inr ?_
-  simp only [liftMem, liftR, StateT.run_lift, StateT.run_bind, StateT.run_pure]
+  simp only [liftMem_memM, liftR_memM, StateT.run_lift, StateT.run_bind, StateT.run_pure]
   have hxy := h m hm
   unfold RelR at hxy ⊢
   rw [Result.run_bind', Result.run_bind', Result.run_bind']
@@ -2740,7 +2740,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       | (exfalso; apply h18; rfl)
       | (exfalso; apply h19; rfl)
       | (exfalso; apply h20; rfl)
-      | (simp only [execInst]
+      | (simp only [execInst, evalStep_memM]
          exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ hop)) fun v hv =>
            ih v hrest (henv.set _ _ _ hv hid))
 

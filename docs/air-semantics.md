@@ -63,8 +63,8 @@ the scheduler (`ZigLean/Conc`). The generated code runs over the same `Zig.MemM`
 semantics and the code share one memory model and their primitive operations (`Zig.add`,
 `Zig.load`, `Zig.ptrProject`, …); the semantics fixes the meaning of the *program structure*
 (SSA dataflow, operand typing, signedness, control flow, frames, calls) over them. A
-concurrent function needs a step relation over ZigLean's scheduler instead (`Zig.ConcM`,
-[§Next fragments](#next-fragments)); it stays outside until then.
+concurrent function runs in `Zig.ConcM`, by the same interpreter
+([§Concurrent functions](#concurrent-functions)).
 
 Fail closed: an operation, type or shape outside the fragment is `stuck`, never a guess. An
 emission certificate cannot identify that result with a defined generated computation.
@@ -174,7 +174,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | normalization: the semantics allocates at the `alloc`, which is equal when only `arg`, `dbg_stmt` and other `alloc`s come before it ([§Locals](#locals)) | **done** (allocated before any effect, at the top level) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
 | Floats (interpreter only) | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*` at `--float-semantics ieee` | none yet (`Sem.Value.float` holds the generated `Zig.Float fmt`) | interpreter arms with the generated code's `Zig.Float` functions and its version and target selections ([§Floats](#floats)); not certified; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod`, libm functions and vectors stay outside |
-| Byte locals, aggregates, unions, enums in memory, globals, atomics, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
+| Byte locals, aggregates, unions, enums in memory, globals, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
 
 ### Loops
 
@@ -438,7 +438,9 @@ with other read entries and another number of accesses in the running thread's c
   primitives of `Zig.MemM` do not have it, because they observe the reads themselves: `Zig.naEnter` and
   `Zig.naMark` (the scopes of `noalias` parameters count footprint entries) and `Zig.Thread.forkWith` (a
   child starts with its parent's clock). The interpreter runs none of them. A new arm of `Sem.evalMem`
-  needs its own lemma, or `ReadCongr.evalMem` does not build.
+  needs its own lemma, or `ReadCongr.evalMem` does not build. All of this is about runs in `Zig.MemM`
+  (`Sem.run`): an atomic op is no arm of `evalMem` but of `evalAtomic`, which only a body in `Zig.ConcM`
+  runs ([§Concurrent functions](#concurrent-functions)).
 * **The hypothesis** `Mem.ReadsWf m` on the start memory: the running thread has a clock, no recorded access
   and no other thread has observed an access of it that it has not made yet, and its next access has
   observed its earlier ones. A memory at program start has it (`readsWf_ofGlobals`) and a run keeps it
@@ -465,9 +467,55 @@ of the whole run, memory included, by its callees' equalities (`run_eq`), and fo
 A clique with a loop, and a caller of a function with soundness only, ends in `f_sound`: it says nothing where
 the program has no behaviour.
 
-Outside stay a caller without memory, a caller where it or a callee has a parameter of a declared error set
+Outside stay a caller without memory, a concurrent caller (`Near` relates memories, not the trees of sync
+ops, and another thread can observe the reads), a caller where it or a callee has a parameter of a declared error set
 (the calls are answered only at arguments of the parameters' types, which the Lean type of an error does not
 say), and a callee of slices that returns a pointer.
+
+### Concurrent functions
+
+The generated definition of a function that uses atomics or threads is in `Zig.ConcM`: a run is a
+tree that stops at each sync op with the memory it has, and goes on from the memory and the answer
+that the scheduler gives it (`ZigLean/Conc/Basic.lean`). What the other threads do between two stops
+is the scheduler's part, outside the function's meaning.
+
+* **One interpreter.** `Sem.execFunc` is generic over the monad `M` of the body
+  (`Sem.BodyMonad`): `mem` runs a step over memory, `conc` a step that can stop. At `Zig.MemM` it is
+  the sequential interpreter (`evalStep_memM`: there is no atomic op, so one is stuck); at
+  `Zig.ConcM` a memory step is `ConcM.liftMem`, as in the generated code. The monotonicity, loop and
+  exit theorems hold for both (`execFunc_mono`, `LoopMonad`: what the loop lemmas need of `M`).
+* **Atomic ops** (`evalAtomic`): `atomic_load`, `atomic_store_*`, `atomic_rmw`, `cmpxchg_weak` and
+  `cmpxchg_strong` are the sync ops of ZigLean that the generated code calls, at the order, the byte
+  order and the kind of the pointee (`atomicFor?`: an integer, the bits of a `bool`, an enum or a
+  packed struct, a pointer or an optional pointer). It has no answer where `Check.lean` rejects
+  because the native op has another meaning (padding bits that a backend compares or does not mask,
+  `.Max` and `.Min` of a packed struct on a self-hosted backend); the op is then stuck. AIR has no
+  fence: Zig removed `@fence` in 0.14.
+* **Program.** `runConc p names conc` (`Air2Lean/SemConc.lean`) is the least fixpoint for the
+  functions `conc` in `ConcM`; a call of another function is its run over memory, with no stop, as
+  `Zig.callMC` calls it. Such a callee stays in `table`, with `f_sound` if it has calls of its own, since
+  the oracle `genC` answers by `gen` and not by `callGen`.
+* **Certificates** are equations of trees: `f_step` states `execFunc program call air_f args =
+  enc <$> Gen.f args` in `Zig.ConcM`, so the two runs agree for every depth, start memory, schedule
+  and answer; `f_run` (no certified call) and `f_sound` (with calls) relate `runConc` to it, as for
+  the sequential functions. `Sched.soloRun` and `CTriple` are functions of the tree, so a statement
+  about the generated definition holds for the AIR run. A step states the kind of each atomic op as a
+  fact by `rfl` (`air_f_atomic<n>`), and its `simp` calls keep the proof of every rewrite
+  (`implicitDefEqProofs := false`): without it the kernel's check is exponential in the number of
+  sync ops and state steps of the body.
+* **Canon.** The preservation theorems of the rewrites are about runs over memory. In a concurrent
+  function every fired rewrite stays on the `trusted-Canon` line.
+
+Outside, with the reason in the certificate: a call that starts or joins a thread or waits on a
+futex. The translator replaces such a `std` call by a sync op with a spawn target or a key
+(`Zig.spawnC`, `Zig.joinC`, `Zig.futexWaitC`); the interpreter would take it as a third kind of callee
+next to the program's functions and the panic handlers, with the spawn target `Tgt` from the
+program's spawn table. `BodyMonad.conc` already takes any `ConcM` step, so no arm changes for it.
+
+A certificate takes an atomic op on a value kind that the fragment has in memory: an integer, a
+`bool` (`atomicLoadBits_bool` and its siblings relate the dictionary at `Value` to the one at `Bool`)
+and a plain pointer. An enum, a packed struct and an optional pointer are outside there, as for a
+`load` (the interpreter has the arms).
 
 ### Canonicalization (V02)
 
@@ -1161,24 +1209,26 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
 | `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
 | `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `total` (passes an array's items on to `sumSlice`) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`: `_run` up to reads |
-| `threads` | `writeFlag` (memory) | `_run` |
+| `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW) | `_run` |
+| `atomics` | `mpWriter`, `mpWriterRelaxed`, `sb`, `ww` (atomic loads and stores), `push` (a weak `cmpxchg` loop), all concurrent | `_run` |
 | `vectors` | `sMod`, `sRem` | `_run` |
 | `iogroup` | `debug.assert` | `_run` |
-| `asm`, `atomics`, `floatconv`, `floats`, `variants` | — | — |
+| `asm`, `floatconv`, `floats`, `variants` | — | — |
 
-36 of the 146 functions of these 14 examples certify. Every other function is listed in its
+43 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
 | a parameter that is not an integer, `bool`, enum, error, pointer or slice (structs, optionals, floats, vectors, …) | 50 |
-| a concurrent function (`Zig.ConcM`) | 25 |
+| a call that starts or joins a thread or waits on a futex | 15 |
 | an instruction outside the fragment | 9 |
 | a return type outside the fragment (unions, floats, …) | 6 |
 | an access through a pointer outside the fragment | 3 |
 | a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
 | a slice parameter whose items are not integers or `bool` (structs, floats) | 3 |
-| an operand, a load, a `switch` or a result outside the fragment | 2 each |
+| a load of a type outside the fragment | 3 |
+| an operand, an atomic op, a `switch` or a result outside the fragment | 2 each |
 | a call of a function outside the fragment; a comparison of non-integers; a register local read before it is set | 3 |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
@@ -1461,7 +1511,8 @@ Ordered by the functions they unlock in the committed examples:
    obstruction of [§Locals](#locals) for the projections of `forwardReadOnlyCopies`.
 6. **Completeness of recursion with a loop** for functions in `Zig.MemM` and functions of slices: the loop
    lemmas are over the generated definitions, not over their approximations (`clique?`).
-7. **Concurrency**: a step relation over `Zig.ConcM` (atomics, threads, futex); then the
-   `Thread.*` and `Io.*` functions that the 25 concurrent exclusions are.
+7. **Concurrency**: the calls that start or join a thread or wait on a futex
+   ([§Concurrent functions](#concurrent-functions)), the reason of 15 exclusions; then the
+   preservation theorems of Canon in `Zig.ConcM`.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

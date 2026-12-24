@@ -2806,6 +2806,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I -B tests/roadmap/air-semantics/test_conformance.py
+          # The atomic checks of SemArms.lean: their values are what native code gives.
+          python3 -I -B tests/roadmap/air-semantics/test_native_atomics.py "$PWD/host-zig/zig"
           python3 -I -B tests/roadmap/air-semantics/conformance.py --zig-version '${{ matrix.zig }}' \
             --air-dir "$RUNNER_TEMP/air-out" \
             --diff-out "$(cat '.lake/check-reports/${{ matrix.zig }}/diff-tree')/tests/diff/out" \

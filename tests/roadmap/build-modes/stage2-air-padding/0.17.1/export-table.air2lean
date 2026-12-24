@@ -28,7 +28,7 @@
    "visibility": "default",
    "function": {
     "module": "std",
-    "name": "os.linux.tls.comptime__struct_730.__tls_get_addr",
+    "name": "os.linux.tls.comptime__struct_737.__tls_get_addr",
     "cc": "x86_64_sysv"
    }
   }

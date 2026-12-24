@@ -1,0 +1,20 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "atomic_arms.zig",
+      "filter": "atomic_arms.",
+      "versions": ["0.14.1", "0.15.2", "0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air-s390x",
+      "source": "atomic_arms.zig",
+      "filter": "atomic_arms.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    }
+  ]
+}

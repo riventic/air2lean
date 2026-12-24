@@ -64,7 +64,8 @@ These are compiler-correctness statements about `Sem`, not program judgments or 
 
 namespace Air2Lean.DupCheck
 
-open Zig Sem
+open Zig hiding Env
+open Sem
 
 /-! ## Operations that leave the frame and the memory alone -/
 
@@ -212,7 +213,7 @@ theorem evalMem_cmp_lifted (f : Func) (env : Env) (id : InstId) (ty : TyId) (o :
 
 /-- A panic has no value. -/
 theorem throw_not_ok {α : Type} (e : Zig.Error) (fr : Frame) (m : Zig.Mem) (a : α × Frame)
-    (m' : Zig.Mem) : (((liftR (throw e : Result α)).run fr).run m).run ≠ some (.ok (a, m')) := by
+    (m' : Zig.Mem) : (((liftR (throw e : Result α) : SM α).run fr).run m).run ≠ some (.ok (a, m')) := by
   intro h
   have h' : (some (.error e) : Option (Except Zig.Error ((α × Frame) × Zig.Mem))) =
     some (.ok (a, m')) := h
@@ -237,7 +238,7 @@ theorem panicHead_not_ok (c : Ctx) {l : List Inst} (env : Env) (h : panicHead l 
 
 /-- A step that is stuck has no value, whatever follows it. -/
 theorem stuck_not_ok {α β : Type} (k : α → SM β) (fr : Frame) (m : Zig.Mem) (a : β × Frame)
-    (m' : Zig.Mem) : (((liftR (stuck : Result α) >>= k).run fr).run m).run ≠ some (.ok (a, m')) := by
+    (m' : Zig.Mem) : (((liftR (M := MemM) (stuck : Result α) >>= k).run fr).run m).run ≠ some (.ok (a, m')) := by
   intro h
   have h' : (none : Option (Except Zig.Error ((β × Frame) × Zig.Mem))) = some (.ok (a, m')) := h
   cases h'

@@ -394,6 +394,10 @@ theorem agreesS_liftMem {x y : MemM α} (h : Agrees E l r x y) : AgreesS E l r (
   simp only [liftMem, StateT.run_lift]
   exact h.bind fun a => (ReadCongr.pure (a, fr)).agrees
 
+/-- The answer of a call. -/
+theorem agreesS_lift {x y : MemM α} (h : Agrees E l r x y) :
+    AgreesS E l r (StateT.lift x : SM α) (StateT.lift y) := agreesS_liftMem h
+
 theorem agreesS_liftR (x : Result α) : AgreesS E l r (liftR x) (liftR x) :=
   agreesS_liftMem (ReadCongr.lift x).agrees
 
@@ -513,7 +517,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
     intro i; obtain ⟨id, ty, op⟩ := i; intro rest env; intros
     simp only at *
     subst_vars
-    simp only [execInst]
+    simp only [execInst, evalStep_memM]
     try simp only [*, ↓reduceIte, Bool.false_eq_true]
     repeat' (first
       | assumption
@@ -526,7 +530,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
       | with_reducible exact agreesS_allocVal ..
       | with_reducible exact agreesS_map _ (agreesS_liftR _)
-      | with_reducible exact agreesS_liftMem (h _ _)
+      | with_reducible exact agreesS_lift (h _ _)
       | with_reducible refine agreesS_bind ?_ fun _ => ?_
       | (apply_assumption <;> first | rfl | assumption; done)
       | split)
@@ -672,7 +676,7 @@ theorem Agrees.of_run_le {p : Prog} {n : String} {G : Oracle}
 /-- A call whose arguments do not match the parameters is stuck. -/
 theorem run_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
     (h : ¬argsOk f f.params.toList args = true) : run p n args = StateT.lift stuck := by
-  rw [run_of_lookup hf, execFunc, ite_eq_right h]
+  rw [run_of_lookup hf, execFunc, ite_eq_right h, mem_memM]
 
 theorem agrees_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
     (h : ¬argsOk f f.params.toList args = true) : Agrees E l r (run p n args) (StateT.lift stuck) := by

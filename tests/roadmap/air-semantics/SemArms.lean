@@ -13,7 +13,8 @@ operations, comparisons of integers, booleans and pointers, casts, optionals and
 constants, memory (blocks, register locals, read-only copies, fields, items of pointers and slices), control flow
 and calls (the oracle, the panic handlers, the argument check, the frame's end), globals (the
 memory at program start of a one-function program, `withGlobals`), and names, slices with a sentinel
-and casts of errors.
+and casts of errors, and atomic operations (`atomicChecks`: a run of a concurrent body
+with a fixed answer at each choice, on one and on two threads).
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
 any check failed. `mutations.py` requires each designated mutant of `Air2Lean/Sem.lean` to fail
@@ -2864,11 +2865,307 @@ def nullChecks : List Check := [
     ⟨3, tPU64, .bitcast false (.inst 2)⟩, store 4 3 (cIdx 0), ⟨5, tPU64, .sliceFieldPtr true (.inst 2)⟩,
     store 6 5 (cIdx 3), load 7 tAzSl 2, ⟨8, tU64, .sliceLen (.inst 7)⟩, ret 9 (.inst 8)]) [] (u64 3)]
 
+/-! ## Atomic operations (`evalAtomic`, a body over `Zig.ConcM`)
+
+The run of a concurrent body is a tree that stops where the scheduler answers. `pickRun c` answers
+every choice of an atomic op with `c`: for a read `0` is the newest message and `1` the one before
+it; the last option of a weak `cmpxchg` is the failure although the value matches. -/
+
+abbrev AM := Zig.ConcM Empty
+
+def pickTree {β : Type} (c : Nat) : {n : Nat} → Zig.CoN Empty β n → Option (Except Zig.Error β)
+  | _, .leaf r => r
+  | _, .sync (.pick _) m k => pickTree c (k c m)
+  | _, .sync _ _ _ => none
+
+def pickRun (c : Nat) (x : AM Value) : Zig.MemM Value := fun m => ExceptT.mk (pickTree c (x 8 m))
+
+def execA (c : Nat) (f : Func) (args : List Value) : Zig.MemM Value :=
+  pickRun c (execFunc (M := AM) { funcs := #[] } (fun _ _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)) f args)
+
+def at' (n : Nat) : TyId := types.size + n
+def tPK : TyId := at' 0
+def tOptK : TyId := at' 1
+def tOptB : TyId := at' 2
+def tOptOptP : TyId := at' 3
+def tI12 : TyId := at' 4
+def tPI12 : TyId := at' 5
+def tOptU7 : TyId := at' 6
+def atPI8 : TyId := at' 7
+def tOptU32 : TyId := at' 8
+def tH : TyId := at' 9
+def tPH : TyId := at' 10
+def tOptH : TyId := at' 11
+
+/-- `*K` (`K = packed struct { a: u8 }`), `?K`, `?bool`, `??*u8`, `i12`, `*i12`, `?u7`, `*i8`, `?u32`,
+`H = packed struct { a: u8, b: u8 }`, `*H` and `?H`. -/
+def atTypes : Array Ty := #[
+  .ptr "one" false tK, .optional tK, .optional tBool, .optional tOptP, .int true 12,
+  .ptr "one" false tI12, .optional tU7, .ptr "one" false tI8, .optional tU32,
+  .struct "H" "packed" #[("a", tU8), ("b", tU8)], .ptr "one" false tH, .optional tH]
+
+def atLayouts : Array Layout := #[
+  ptrLayout 1, { size := some 2, align := some 1 }, { size := some 2, align := some 1 },
+  { size := some 16, align := some 8 }, { size := some 2, align := some 2 }, ptrLayout 2,
+  { size := some 2, align := some 1 }, ptrLayout 1, { size := some 8, align := some 4 },
+  { size := some 2, align := some 2 }, ptrLayout 2, { size := some 4, align := some 2 }]
+
+def afn (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1) : Func :=
+  { fn params body with types := types ++ atTypes, layouts := layouts ++ atLayouts, dialect := d }
+
+/-- A big-endian target. -/
+def beD : Dialect := { llvm .v0_17_1 with endian := .big }
+
+def x86D : Dialect := { Dialect.ofVersion .v0_17_1 with arch := "x86_64", backend := "stage2_x86_64" }
+
+/-- `f(p)` with `p` of the type `pt`, the pointer to a block that starts with `bytes`. -/
+def onCell (name : String) (pt : TyId) (bytes : List Nat) (body : Array Inst) (want : Outcome)
+    (pick : Nat := 0) (d : Dialect := llvm .v0_17_1) : Check :=
+  ⟨name, do
+    let p ← Zig.allocStack 8 8
+    for (b, i) in bytes.zipIdx do Zig.store 1 (p.elem 1 (BitVec.ofNat 64 i)) (BitVec.ofNat 8 b)
+    execA pick (afn #[pt] body d) [.ptr p], want⟩
+
+/-- The value of `op` at the type `t`. -/
+def valueOf (t : TyId) (op : Op) : Array Inst := #[⟨1, t, op⟩, ret 2 (.inst 1)]
+
+/-- Byte `k` of the cell after `op`. -/
+def byteAfter (t : TyId) (op : Op) (k : Nat) : Array Inst :=
+  #[⟨1, t, op⟩, ⟨2, tMany, .bitcast false (.inst 0)⟩, ⟨3, tU8, .ptrElemVal (.inst 2) (cIdx k)⟩,
+    ret 4 (.inst 3)]
+
+def aLoad (o : AtomicOrder := .seqCst) : Op := .atomicLoad (.inst 0) o
+def aStore (v : Val) (o : AtomicOrder := .seqCst) : Op := .atomicStore (.inst 0) v o
+def aRmw (op : RmwOp) (v : Val) (o : AtomicOrder := .seqCst) : Op := .atomicRmw op o (.inst 0) v
+def aCas (weak : Bool) (x y : Val) (s : AtomicOrder := .seqCst) (l : AtomicOrder := .seqCst) : Op :=
+  .cmpxchg weak (.inst 0) x y s l
+
+/-- `H{ .a = 3, .b = 4 }`. -/
+def hh : Val := .agg tH #[cU8 3, cU8 4]
+
+/-- An `atomic_rmw` on a byte `a` with the operand `b`: the old value is the result, `want` is in
+the cell. -/
+def rmwRow (label : String) (op : RmwOp) (pt t : TyId) (a b : Int) (old : Value) (want : Nat) : List Check := [
+  onCell s!"atomic.rmw.{label}.old" pt [(a % 256).toNat] (valueOf t (aRmw op (.int t b))) (.val old),
+  onCell s!"atomic.rmw.{label}" pt [(a % 256).toNat] (byteAfter t (aRmw op (.int t b)) 0) (.val (u8 want))]
+
+/-- A pointer cell of the type `ct` and a byte 10 with a pointer `q` to it; `body` has the cell as `%0`
+and `q` as `%1`. The cell starts as `init q`. -/
+def onPtrCell (name : String) (ct : TyId) (init : Zig.Ptr → Option Zig.Ptr) (body : Array Inst)
+    (want : Outcome) (pick : Nat := 0) (d : Dialect := llvm .v0_17_1) : Check :=
+  ⟨name, withBytes fun q => do
+    let p ← Zig.allocStack 8 8
+    Zig.store 8 p (init q)
+    execA pick (afn #[ct, tPU8] body d) [.ptr p, .ptr q], want⟩
+
+/-- The byte at the pointer that `op` gives (type `t`), after `op`. -/
+def thenByte (t : TyId) (op : Op) : Array Inst := #[⟨2, t, op⟩, load 3 tU8 2, ret 4 (.inst 3)]
+
+/-- As `thenByte` for `?*u8`. -/
+def thenOptByte (op : Op) : Array Inst :=
+  #[⟨2, tOptP, op⟩, ⟨3, tPU8, .optPayload (.inst 2)⟩, load 4 tU8 3, ret 5 (.inst 4)]
+
+/-- The null test of the value of `op` at the optional type `t`. -/
+def thenNull (t : TyId) (op : Op) : Array Inst :=
+  #[⟨2, t, op⟩, ⟨3, tBool, .isNull (.inst 2)⟩, ret 4 (.inst 3)]
+
+/-- `f(data, flag)` on two threads: the child runs `w` and then this thread `r`, on two `u32` zeros. -/
+def twoThreads (name : String) (w r : Array Inst) (want : Outcome) (pick : Nat := 0) : Check :=
+  ⟨name, do
+    let p ← Zig.allocStack 8 8
+    Zig.store 4 p (0 : BitVec 32)
+    Zig.store 4 (p.elem 4 1) (0 : BitVec 32)
+    let args := [.ptr p, .ptr (p.elem 4 1)]
+    let me := (← get).current
+    let child ← Zig.Thread.fork
+    modify fun m => { m with current := child }
+    discard <| execA 0 (afn #[tPU32, tPU32] w) args
+    modify fun m => { m with current := me }
+    execA pick (afn #[tPU32, tPU32] r) args, want⟩
+
+def cU32 (n : Int) : Val := .int tU32 n
+
+/-- `data.* = 1`, then the op on `flag`. -/
+def publish (t : TyId) (op : Op) : Array Inst := #[store 2 0 (cU32 1), ⟨3, t, op⟩, ret 4 (cU8 0)]
+
+/-- The op on `flag`, then `data.*`. -/
+def consume (t : TyId) (op : Op) : Array Inst := #[⟨2, t, op⟩, load 3 tU32 0, ret 4 (.inst 3)]
+
+def flagLoad (o : AtomicOrder) : Op := .atomicLoad (.inst 1) o
+def flagStore (o : AtomicOrder) : Op := .atomicStore (.inst 1) (cU32 1) o
+def flagSwap (o : AtomicOrder) : Op := .atomicRmw .xchg o (.inst 1) (cU32 1)
+/-- A successful exchange of 0 by 1, and a failing one of 5 by 6. -/
+def flagCas (o : AtomicOrder) : Op := .cmpxchg false (.inst 1) (cU32 0) (cU32 1) o .monotonic
+def flagMiss (o : AtomicOrder) : Op := .cmpxchg false (.inst 1) (cU32 5) (cU32 6) .monotonic o
+
+def atomicChecks : List Check := [
+  -- Load and store: the value, in the byte order of the target.
+  onCell "atomic.load" tPU32 [1, 2, 3, 4] (valueOf tU32 (aLoad)) (.val (u32 0x04030201)),
+  onCell "atomic.load.big" tPU32 [1, 2, 3, 4] (valueOf tU32 (aLoad)) (.val (u32 0x01020304)) 0 beD,
+  onCell "atomic.load.unordered" tPU32 [1, 2, 3, 4] (valueOf tU32 (aLoad .unordered)) (.val (u32 0x04030201)),
+  onCell "atomic.load.signed" tPI7 [0x7f] (valueOf tI7 (aLoad)) (.val (.int true 7 (BitVec.ofInt 7 (-1)))),
+  onCell "atomic.store" tPU32 [0, 0, 0, 0] (byteAfter tVoid (aStore (cU32 0x04030201)) 0) (.val (u8 1)),
+  onCell "atomic.store.big" tPU32 [0, 0, 0, 0] (byteAfter tVoid (aStore (cU32 0x04030201)) 0) (.val (u8 4)) 0 beD,
+  onCell "atomic.store.unordered" tPU32 [0, 0, 0, 0] (byteAfter tVoid (aStore (cU32 0x04030201) .unordered) 1)
+    (.val (u8 2)),
+  onCell "atomic.store.width" tPU32 [0, 0, 0, 0] (valueOf tVoid (aStore (cU8 1))) .stuck,
+  -- An integer with padding bits at a big-endian target: the low bits of its ABI integer.
+  onCell "atomic.load.padded.big" tPU12 [0x01, 0x23] (valueOf tU12 (aLoad)) (.val (.int false 12 0x123)) 0 beD,
+  onCell "atomic.store.padded.big" tPU12 [0, 0] (byteAfter tVoid (aStore (.int tU12 0x123)) 0) (.val (u8 1)) 0 beD,
+  onCell "atomic.store.padded.big.signed" tPI12 [0, 0] (byteAfter tVoid (aStore (.int tI12 (-1))) 0)
+    (.val (u8 255)) 0 beD,
+  onCell "atomic.rmw.padded.big" tPU12 [0x01, 0x23] (valueOf tU12 (aRmw .add (.int tU12 1))) .stuck 0 beD,
+  -- A `cmpxchg`, `.Max` and `.Min` compare the whole cell; a backend that does not mask returns it.
+  onCell "atomic.padded.rmw" tPU7 [5] (valueOf tU7 (aRmw .add (.int tU7 1))) (.val (.int false 7 5)),
+  onCell "atomic.padded.max" tPU7 [5] (valueOf tU7 (aRmw .max (.int tU7 1))) .stuck,
+  onCell "atomic.padded.cas" tPU7 [5] (valueOf tOptU7 (aCas false (.int tU7 5) (.int tU7 1))) .stuck,
+  onCell "atomic.padded.load.stage2" tPU7 [5] (valueOf tU7 (aLoad)) .stuck 0 x86D,
+  onCell "atomic.padded.rmw.stage2" tPU7 [5] (valueOf tU7 (aRmw .add (.int tU7 1))) .stuck 0 x86D,
+  -- `bool`, enum and packed struct: the value of the bits; an enum tag without a name is illegal.
+  onCell "atomic.load.bool" tPBool [1] (valueOf tBool (aLoad)) (.val (.bool true)),
+  onCell "atomic.store.bool" tPBool [0] #[⟨1, tVoid, aStore (.bool true)⟩, ⟨2, tBool, aLoad⟩, ret 3 (.inst 2)]
+    (.val (.bool true)),
+  -- A conservative edge of the model: the store defines one bit, and a plain load of a `bool` reads
+  -- the whole byte. Native code gives `true`.
+  onCell "atomic.store.bool.plain.load" tPBool [0] #[⟨1, tVoid, aStore (.bool true)⟩, load 2 tBool 0,
+    ret 3 (.inst 2)] (.err .unspecified),
+  onCell "atomic.xchg.bool" tPBool [1] (valueOf tBool (aRmw .xchg (.bool false))) (.val (.bool true)),
+  onCell "atomic.or.bool" tPBool [1] (valueOf tBool (aRmw .or (.bool false))) .stuck,
+  onCell "atomic.cas.bool" tPBool [1] (valueOf tOptB (aCas false (.bool false) (.bool true)))
+    (.val (.optSome (.bool true))),
+  onCell "atomic.load.enum" tPL [2] (valueOf tL (aLoad)) (.val (u8 2)),
+  onCell "atomic.load.enum.unnamed" tPL [7] (valueOf tL (aLoad)) (.err .illegal),
+  onCell "atomic.xchg.enum" tPL [2] (byteAfter tL (aRmw .xchg (.enumTag tL 1)) 0) (.val (u8 1)),
+  onCell "atomic.add.enum" tPL [0] (valueOf tL (aRmw .add (.enumTag tL 1))) .stuck,
+  onCell "atomic.load.packed" tPK [7] (valueOf tK (aLoad)) (.val (.ofList [u8 7])),
+  onCell "atomic.load.packed.unordered" tPK [7] (valueOf tK (aLoad .unordered)) (.val (.ofList [u8 7])),
+  onCell "atomic.store.packed" tPH [0, 0] (byteAfter tVoid (aStore hh) 0) (.val (u8 3)),
+  onCell "atomic.store.packed.unordered" tPH [0, 0] (byteAfter tVoid (aStore hh .unordered) 0) (.val (u8 3)),
+  -- The first field is the low byte: the second one in memory at a big-endian target.
+  onCell "atomic.load.packed.big" tPH [1, 2] (valueOf tH (aLoad)) (.val (.ofList [u8 2, u8 1])) 0 beD,
+  onCell "atomic.load.packed.unordered.big" tPH [1, 2] (valueOf tH (aLoad .unordered))
+    (.val (.ofList [u8 2, u8 1])) 0 beD,
+  onCell "atomic.store.packed.big" tPH [0, 0] (byteAfter tVoid (aStore hh) 0) (.val (u8 4)) 0 beD,
+  onCell "atomic.store.packed.unordered.big" tPH [0, 0] (byteAfter tVoid (aStore hh .unordered) 0)
+    (.val (u8 4)) 0 beD,
+  onCell "atomic.add.packed.big" tPH [1, 2] (byteAfter tH (aRmw .add hh) 0) (.val (u8 5)) 0 beD,
+  onCell "atomic.cas.packed.big" tPH [4, 3] (byteAfter tOptH (aCas false hh (.agg tH #[cU8 9, cU8 8])) 0)
+    (.val (u8 8)) 0 beD,
+  onCell "atomic.cas.weak.packed.big" tPH [4, 3] (valueOf tOptH (aCas true hh hh))
+    (.val (.optSome (.ofList [u8 3, u8 4]))) 1 beD,
+  onCell "atomic.add.packed" tPK [7] (byteAfter tK (aRmw .add (.agg tK #[cU8 3])) 0) (.val (u8 10)),
+  -- `.Max` on a packed struct is that of its bits without a sign; not on the self-hosted backend.
+  onCell "atomic.max.packed" tPK [200] (byteAfter tK (aRmw .max (.agg tK #[cU8 3])) 0) (.val (u8 200)),
+  onCell "atomic.max.packed.stage2" tPK [200] (valueOf tK (aRmw .max (.agg tK #[cU8 3]))) .stuck 0 x86D,
+  -- `cmpxchg`: `null` on success, else the value read.
+  onCell "atomic.cas.hit" tPU8 [5] (valueOf tOpt (aCas false (cU8 5) (cU8 9))) (.val .optNone),
+  onCell "atomic.cas.hit.cell" tPU8 [5] (byteAfter tOpt (aCas false (cU8 5) (cU8 9)) 0) (.val (u8 9)),
+  onCell "atomic.cas.miss" tPU8 [6] (valueOf tOpt (aCas false (cU8 5) (cU8 9))) (.val (.optSome (u8 6))),
+  onCell "atomic.cas.miss.cell" tPU8 [6] (byteAfter tOpt (aCas false (cU8 5) (cU8 9)) 0) (.val (u8 6)),
+  -- The second option exists for the weak one only: it fails with the expected value.
+  onCell "atomic.cas.weak.hit" tPU8 [5] (valueOf tOpt (aCas true (cU8 5) (cU8 9))) (.val .optNone),
+  onCell "atomic.cas.weak.spurious" tPU8 [5] (valueOf tOpt (aCas true (cU8 5) (cU8 9))) (.val (.optSome (u8 5))) 1,
+  onCell "atomic.cas.strong.spurious" tPU8 [5] (valueOf tOpt (aCas false (cU8 5) (cU8 9))) (.err .illegal) 1,
+  onCell "atomic.cas.weak.packed.spurious" tPK [5] (valueOf tOptK (aCas true (.agg tK #[cU8 5]) (.agg tK #[cU8 9])))
+    (.val (.optSome (.ofList [u8 5]))) 1,
+  onCell "atomic.cas.strong.packed" tPK [5]
+    (valueOf tOptK (aCas false (.agg tK #[cU8 5]) (.agg tK #[cU8 9]))) (.err .illegal) 1,
+  -- Pointers: the message is the pointer; `null` of `?*T` is one.
+  onPtrCell "atomic.ptr.load" tPPU8 some (thenByte tPU8 (aLoad)) (.val (u8 10)),
+  onPtrCell "atomic.ptr.load.unordered" tPPU8 some (thenByte tPU8 (aLoad .unordered)) (.val (u8 10)),
+  onPtrCell "atomic.ptr.store" tPPU8 (fun q => some (q.elem 1 1))
+    (#[⟨2, tVoid, aStore (.inst 1)⟩, load 3 tPU8 0, load 4 tU8 3, ret 5 (.inst 4)]) (.val (u8 10)),
+  onPtrCell "atomic.ptr.xchg" tPPU8 (fun q => some (q.elem 1 1)) (thenByte tPU8 (aRmw .xchg (.inst 1))) (.val (u8 20)),
+  onPtrCell "atomic.ptr.add" tPPU8 some (thenByte tPU8 (aRmw .add (.inst 1))) .stuck,
+  onPtrCell "atomic.ptr.cas.hit" tPPU8 some (thenNull tOptP (aCas false (.inst 1) (.inst 1))) (.val (.bool true)),
+  onPtrCell "atomic.ptr.cas.miss" tPPU8 (fun q => some (q.elem 1 1)) (thenOptByte (aCas false (.inst 1) (.inst 1)))
+    (.val (u8 20)),
+  onPtrCell "atomic.ptr.cas.spurious" tPPU8 some (thenNull tOptP (aCas true (.inst 1) (.inst 1))) (.val (.bool false)) 1,
+  onPtrCell "atomic.optptr.load" tPOptP some (thenOptByte (aLoad)) (.val (u8 10)),
+  onPtrCell "atomic.optptr.load.null" tPOptP (fun _ => none) (thenNull tOptP (aLoad)) (.val (.bool true)),
+  onPtrCell "atomic.optptr.store.null" tPOptP some
+    (#[⟨2, tVoid, aStore (.optNull tOptP)⟩, load 3 tOptP 0, ⟨4, tBool, .isNull (.inst 3)⟩, ret 5 (.inst 4)])
+    (.val (.bool true)),
+  onPtrCell "atomic.optptr.xchg" tPOptP some (thenOptByte (aRmw .xchg (.optNull tOptP))) (.val (u8 10)),
+  onPtrCell "atomic.optptr.cas.miss" tPOptP some (thenNull tOptOptP (aCas false (.optNull tOptP) (.optNull tOptP)))
+    (.val (.bool false)),
+  onPtrCell "atomic.optptr.cas.hit" tPOptP (fun _ => none)
+    (thenNull tOptOptP (aCas false (.optNull tOptP) (.optNull tOptP))) (.val (.bool true)),
+  onPtrCell "atomic.ptr.32bit" tPPU8 some (thenByte tPU8 (aLoad)) .stuck 0 { llvm .v0_17_1 with ptrBytes := 4 },
+  -- No op: a float, a C pointer, a result of another type, an order that Sema rejects.
+  onCell "atomic.float" tPF64 [0, 0, 0, 0, 0, 0, 0, 0] (valueOf tF64 (aLoad)) .stuck,
+  onPtrCell "atomic.cptr" tPCP some (thenByte tCP (aLoad)) .stuck,
+  onCell "atomic.load.type" tPU8 [1] (valueOf tI8 (aLoad)) .stuck,
+  onCell "atomic.rmw.type" tPU8 [1] (valueOf tI8 (aRmw .add (cU8 1))) .stuck,
+  onCell "atomic.cas.type" tPU8 [1] (valueOf tU8 (aCas false (cU8 1) (cU8 2))) .stuck,
+  onCell "atomic.load.release" tPU8 [1] (valueOf tU8 (aLoad .release)) .stuck,
+  onCell "atomic.store.acquire" tPU8 [1] (valueOf tVoid (aStore (cU8 1) .acquire)) .stuck,
+  onCell "atomic.rmw.unordered" tPU8 [1] (valueOf tU8 (aRmw .add (cU8 1) .unordered)) .stuck,
+  onCell "atomic.cas.fail.release" tPU8 [1] (valueOf tOpt (aCas false (cU8 1) (cU8 2) .seqCst .release)) .stuck,
+  -- The orders. A release store that an acquire load reads orders the plain accesses to `data`;
+  -- without either the read of `data` is a data race.
+  twoThreads "atomic.order.pass" (publish tVoid (flagStore .release)) (consume tU32 (flagLoad .acquire))
+    (.val (u32 1)),
+  twoThreads "atomic.order.store.relaxed" (publish tVoid (flagStore .monotonic))
+    (consume tU32 (flagLoad .acquire)) (.err .illegal),
+  twoThreads "atomic.order.load.relaxed" (publish tVoid (flagStore .release))
+    (consume tU32 (flagLoad .monotonic)) (.err .illegal),
+  twoThreads "atomic.order.stale" (publish tVoid (flagStore .release)) (consume tU32 (flagLoad .acquire))
+    (.err .illegal) 1,
+  twoThreads "atomic.order.rmw" (publish tU32 (flagSwap .release)) (consume tU32 (flagSwap .acquire))
+    (.val (u32 1)),
+  twoThreads "atomic.order.rmw.both" (publish tU32 (flagSwap .acqRel)) (consume tU32 (flagSwap .acqRel))
+    (.val (u32 1)),
+  twoThreads "atomic.order.rmw.release.relaxed" (publish tU32 (flagSwap .acquire))
+    (consume tU32 (flagSwap .acquire)) (.err .illegal),
+  twoThreads "atomic.order.rmw.acquire.relaxed" (publish tU32 (flagSwap .release))
+    (consume tU32 (flagSwap .release)) (.err .illegal),
+  twoThreads "atomic.order.cas.success" (publish tOptU32 (flagCas .release)) (consume tU32 (flagLoad .acquire))
+    (.val (u32 1)),
+  twoThreads "atomic.order.cas.failure" (publish tOptU32 (flagCas .release))
+    (consume tOptU32 (flagMiss .acquire)) (.val (u32 1)),
+  twoThreads "atomic.order.cas.failure.relaxed" (publish tOptU32 (flagCas .release))
+    (consume tOptU32 (flagMiss .monotonic)) (.err .illegal),
+  -- A `seq_cst` load does not read a message older than the newest `seq_cst` one; an acquire load can.
+  twoThreads "atomic.order.sc" #[⟨2, tVoid, flagStore .seqCst⟩, ret 3 (cU8 0)]
+    #[⟨2, tU32, flagLoad .seqCst⟩, ret 3 (.inst 2)] (.err .illegal) 1,
+  twoThreads "atomic.order.sc.acquire" #[⟨2, tVoid, flagStore .seqCst⟩, ret 3 (cU8 0)]
+    #[⟨2, tU32, flagLoad .acquire⟩, ret 3 (.inst 2)] (.val (u32 0)) 1,
+  -- A body over memory only has no atomic op.
+  onBytes "atomic.sequential" tPU8 .ptr (valueOf tU8 (aLoad)) .stuck] ++
+  -- `atomic_rmw`: the old value, and the new one in the cell.
+  rmwRow "xchg" .xchg tPU8 tU8 12 10 (u8 12) 10 ++ rmwRow "add" .add tPU8 tU8 250 10 (u8 250) 4 ++
+  rmwRow "sub" .sub tPU8 tU8 12 13 (u8 12) 255 ++ rmwRow "and" .and tPU8 tU8 12 10 (u8 12) 8 ++
+  rmwRow "nand" .nand tPU8 tU8 12 10 (u8 12) 247 ++ rmwRow "or" .or tPU8 tU8 12 10 (u8 12) 14 ++
+  rmwRow "xor" .xor tPU8 tU8 12 10 (u8 12) 6 ++ rmwRow "max" .max tPU8 tU8 200 3 (u8 200) 200 ++
+  rmwRow "min" .min tPU8 tU8 200 3 (u8 200) 3 ++
+  rmwRow "max.signed" .max atPI8 tI8 (-56) 3 (i8 (-56)) 3 ++
+  rmwRow "min.signed" .min atPI8 tI8 (-56) 3 (i8 (-56)) 200
+
+/-- The value as `atomics.zig` prints it. -/
+def nativeText : Value → Option String
+  | .int s _ x => some (if s then toString x.toInt else toString x.toNat)
+  | .bool b => some (if b then "1" else "0")
+  | .optNone => some "null"
+  | .optSome v => (nativeText v).map ("some " ++ ·)
+  | .aggCons v .aggNil => nativeText v
+  | _ => none
+
+/-- The atomic checks that a native run on one thread shows, with their values
+(test_native_atomics.py): not the ones at a big-endian target, of the order of two threads, or of a
+choice that native code does not make on demand. -/
+def nativeRows : List String :=
+  atomicChecks.filterMap fun c =>
+    if [".big", ".spurious", ".order."].any fun s => (c.name.splitOn s).length > 1 then none else
+    match c.want with
+    | .val v => (nativeText v).map (s!"{c.name} {·}")
+    | _ => none
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ nameChecks ++ nullChecks
+  unionChecks ++ rawUnionChecks ++ nameChecks ++ nullChecks ++ atomicChecks
 
 /-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
@@ -2888,7 +3185,10 @@ def panicTablesAgree : Bool := ["integerOverflow", "integerOutOfBounds", "intege
 
 end SemArms
 
-def main : IO Unit := do
+def main (args : List String) : IO Unit := do
+  if args == ["--native"] then
+    SemArms.nativeRows.forM (IO.println ·)
+    return
   let results := SemArms.checks.map fun check =>
     (check.name, decide (SemArms.outcome check.run = check.want))
   let results := results ++ [("panic.tables.agree", SemArms.panicTablesAgree)]

@@ -28,7 +28,8 @@ definitional semantics (SEM-06), not a new judgment or proof rule.
 
 namespace Air2Lean.Renumber
 
-open Zig Air2Lean.Sem
+open Zig hiding Env
+open Air2Lean.Sem
 
 /-! ## The renaming -/
 
@@ -1509,9 +1510,9 @@ theorem rok_mapM {f : Func} {env : Env} :
     exact ⟨h v (by simp) a ha, rok_mapM l (fun w hw => h w (by simp [hw])) as has⟩
 
 theorem ok_liftMem {α : Type} {P : α → Prop} {x : MemM α} (h : ∀ m, OkR (P ∘ Prod.fst) (x.run m)) :
-    Ok P (liftMem x) := by
+    Ok P (liftMem x : SM α) := by
   intro s m r hr
-  simp only [liftMem, StateT.run_lift, StateT.run_bind, StateT.run_pure] at hr
+  simp only [liftMem_memM, StateT.run_lift, StateT.run_bind, StateT.run_pure] at hr
   obtain ⟨p, hp, hk⟩ := Result.bind_ok hr
   have e : (pure ((p.1, s), p.2) : Result ((α × Frame) × Zig.Mem)).run = some (.ok ((p.1, s), p.2)) := rfl
   rw [e] at hk; cases hk; exact h m p hp
@@ -1551,7 +1552,7 @@ theorem execInst_default {c : Ctx} {id : InstId} {ty : TyId} {op : Op} {rest : L
     | (rw [execInst] <;> rfl)
 
 theorem ok_allocVal (f : Func) (i : Inst) (size align : Nat) :
-    Ok (Slot f i.id) (allocVal f i size align) := by
+    Ok (Slot f i.id) (allocVal f i size align : SM Value) := by
   unfold allocVal
   split
   · exact ok_pure (.inr ⟨.inl ⟨_, ‹_›⟩, trivial⟩)
@@ -1563,7 +1564,7 @@ theorem ok_held {f : Func} {env : Env} (hinv : InvEnv f env) (i : Inst) (pv : Va
       match ← liftR (operand f env pv.1) with
       | .cell k => do modify (·.setCell k (← liftR (cellVal f env pv.2))); pure none
       | .refNew => some <$> liftR (refStore f env pv.1 pv.2)
-      | _ => do let _ ← liftMem (evalMem f env i); pure none) := by
+      | _ => do let _ ← liftMem (evalMem f env i); pure none : SM (Option Value)) := by
   refine ok_bind' (ok_lift fun w hw => operand_inv hinv pv.1 hw) fun w hw => ?_
   split
   · exact ok_bind fun _ => ok_bind fun _ => ok_pure nofun
@@ -1955,7 +1956,7 @@ theorem sim_pure {α β : Type} {g : β → α} {a : α} {b : β} (h : a = g b) 
 theorem sim_liftR {α β : Type} (g : β → α) (x : Result β) : Sim ρ g (liftR (g <$> x)) (liftR x) := by
   intro s
   apply StateT.ext; intro m
-  simp only [liftR, StateT.run_lift, StateT.run_bind, StateT.run_pure, map_bind,
+  simp only [liftR_memM, StateT.run_lift, StateT.run_bind, StateT.run_pure, map_bind,
     bind_map_left, map_pure, bind_assoc, pure_bind, mapRes]
 
 theorem sim_liftR_eq {α : Type} {x₁ x₂ : Result α} (h : x₁ = x₂) : Sim ρ id (liftR x₁) (liftR x₂) := by
@@ -1963,7 +1964,7 @@ theorem sim_liftR_eq {α : Type} {x₁ x₂ : Result α} (h : x₁ = x₂) : Sim
 
 theorem sim_liftMem_eq {α : Type} {x₁ x₂ : MemM α} (h : x₁ = x₂) : Sim ρ id (liftMem x₁) (liftMem x₂) := by
   subst h; intro s
-  simp only [liftMem, StateT.run_lift, map_bind, map_pure, mapRes, id]
+  simp only [liftMem_memM, StateT.run_lift, map_bind, map_pure, mapRes, id]
 
 theorem sim_stuck {α β : Type} {g : β → α} : Sim ρ g (liftR (stuck : Result α)) (liftR stuck) :=
   sim_liftR (x := stuck) g
@@ -2396,15 +2397,15 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     case call cv args =>
       cases cv <;> first
         | exact (h14 _ _ _ _ rfl).elim
-        | (simp only [renInst, renFlat, renVal, execInst, renCtx, evalMem_withBody]
+        | (simp only [renInst, renFlat, renVal, execInst, evalStep_memM, renCtx, evalMem_withBody]
            exact sim_default hρ hev hok ih')
     case sliceElemVal sv idx =>
       cases sv <;> first
         | exact (h18 _ _ rfl).elim
-        | (simp only [renInst, renFlat, renVal, execInst, renCtx, evalMem_withBody]
+        | (simp only [renInst, renFlat, renVal, execInst, evalStep_memM, renCtx, evalMem_withBody]
            exact sim_default hρ hev hok ih')
     case loopSwitchBr v cs el =>
-      simp only [renInst, execInst, renCtx, evalMem_withBody]; exact sim_default hρ rfl hok ih'
+      simp only [renInst, execInst, evalStep_memM, renCtx, evalMem_withBody]; exact sim_default hρ rfl hok ih'
     all_goals first
       | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
       | exact (h4 _ _ rfl).elim | exact (h5 _ rfl).elim | exact (h6 _ rfl).elim | exact (h7 rfl).elim
@@ -2412,7 +2413,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
       | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
       | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim
-      | (simp only [renInst, renFlat, execInst, renCtx, evalMem_withBody]
+      | (simp only [renInst, renFlat, execInst, evalStep_memM, renCtx, evalMem_withBody]
          exact sim_default hρ hev hok ih')
 
 end Sim

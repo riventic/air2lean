@@ -31,7 +31,8 @@ This is a compiler-correctness statement about `Sem`, not a program judgment or 
 
 namespace Air2Lean.Copies
 
-open Zig Air2Lean.Sem Air2Lean.Renumber Lean.Order
+open Zig hiding Env
+open Air2Lean.Sem Air2Lean.Renumber Lean.Order
 
 /-! ## The rewrite -/
 
@@ -451,7 +452,7 @@ theorem caseHit_fwd {f : Func} {R : Roles} {env env' : Env} (h : Inv R env env')
 
 theorem retLoadVal_fwd {f : Func} {R : Roles} {env env' : Env} (h : Inv R env env') (id : InstId)
     {p : Val} (hu : use R p = true) :
-    retLoadVal f env' id (renVal (ren R) p) = retLoadVal f env id p := by
+    (retLoadVal f env' id (renVal (ren R) p) : SM Value) = retLoadVal f env id p := by
   have ha := h.agree f hu
   have hm : ∀ t, evalMem f env' ⟨id, t, .load (renVal (ren R) p)⟩ = evalMem f env ⟨id, t, .load p⟩ :=
     fun t => evalMem_congr (ren R) f env' env id id t (.load p) fun v hv => by
@@ -909,7 +910,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         cases cv <;> first
           | exact (h14 _ _ _ _ rfl).elim
           | (simp only [renFlat, renVal] at hm
-             simp only [fwdInst, renFlat, renVal, execBody, execInst, Drop.dctx, evalMem_withBody, hm]
+             simp only [fwdInst, renFlat, renVal, execBody, execInst, evalStep_memM, Drop.dctx, evalMem_withBody, hm]
              exact Rl.bind_right ih')
       case sliceElemVal sv idx =>
         simp only [okInst, Bool.and_eq_true] at hi
@@ -917,7 +918,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         cases sv <;> first
           | exact (h18 _ _ rfl).elim
           | (simp only [renFlat, renVal] at hm
-             simp only [fwdInst, renFlat, renVal, execBody, execInst, Drop.dctx, evalMem_withBody, hm]
+             simp only [fwdInst, renFlat, renVal, execBody, execInst, evalStep_memM, Drop.dctx, evalMem_withBody, hm]
              exact Rl.bind_right ih')
       all_goals first
         | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
@@ -929,7 +930,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         | (simp only [okInst, Bool.and_eq_true] at hi
            have hm := hm (h.agrees c.func hi.2)
            simp only [renFlat] at hm
-           simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, evalMem_withBody, hm]
+           simp only [fwdInst, renFlat, execBody, execInst, evalStep_memM, Drop.dctx, evalMem_withBody, hm]
            exact Rl.bind_right ih')
 
 end Sim
