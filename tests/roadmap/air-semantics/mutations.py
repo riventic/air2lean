@@ -1031,7 +1031,7 @@ SEM = {
     'atomic-cas-bits-little': one('Zig.cmpxchgAsCOf .big', 'Zig.cmpxchgAsCOf .little', 'atomic.cas.packed.big'),
     'atomic-cas-weak-as-strong': one(
         'if weak then Zig.cmpxchgWeakCOf o s l a p x y else', 'if false then Zig.cmpxchgWeakCOf o s l a p x y else',
-        'atomic.cas.weak.spurious'),
+        'atomic.cas.weak.spurious', ('Atomics', ['push_loop12_body'])),
     'atomic-cas-strong-as-weak': one(
         'if weak then Zig.cmpxchgWeakCOf o s l a p x y else', 'if true then Zig.cmpxchgWeakCOf o s l a p x y else',
         'atomic.cas.strong.spurious'),

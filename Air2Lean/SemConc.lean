@@ -310,23 +310,6 @@ namespace Cert
 
 variable {α β σ : Type}
 
-theorem run_liftMemC (x : MemM α) (fr : Frame) :
-    (liftMem x : StateT Frame (ConcM Tgt) α).run fr = ConcM.liftMem x >>= fun a => pure (a, fr) := rfl
-
-theorem run_liftRC (x : Result α) (fr : Frame) :
-    (liftR x : StateT Frame (ConcM Tgt) α).run fr =
-      ConcM.liftMem (StateT.lift x) >>= fun a => pure (a, fr) := rfl
-
-theorem liftC_concM (x : Zig.CM Tgt Frame α) : (liftC x : StateT Frame (ConcM Tgt) α) = x := rfl
-
-theorem evalStep_atomic {M : Type → Type} [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (i : Inst)
-    (h : atomicOp i.op = true) : (evalStep f env i : StateT Frame M Value) = liftC (evalAtomic f env i) := by
-  simp only [evalStep, h, ite_true]
-
-theorem evalStep_plain {M : Type → Type} [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (i : Inst)
-    (h : atomicOp i.op = false) : (evalStep f env i : StateT Frame M Value) = liftMem (evalMem f env i) := by
-  simp only [evalStep, h, Bool.false_eq_true, ite_false]
-
 theorem liftMem_map (f : α → β) (x : MemM α) :
     (ConcM.liftMem (f <$> x) : ConcM Tgt β) = f <$> ConcM.liftMem x := by
   rw [map_eq_pure_bind, map_eq_pure_bind, Zig.Auto.liftMem_bind]; rfl

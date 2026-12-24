@@ -205,7 +205,6 @@ instance {Tgt : Type} : BodyMonad (ConcM Tgt) Tgt where
   conc x := x
 
 theorem mem_memM {α : Type} (x : MemM α) : (BodyMonad.mem x : MemM α) = x := rfl
-theorem conc_memM {α : Type} (x : ConcM Empty α) : (BodyMonad.conc x : MemM α) = StateT.lift stuck := rfl
 theorem mem_concM {Tgt α : Type} (x : MemM α) : (BodyMonad.mem x : ConcM Tgt α) = ConcM.liftMem x := rfl
 theorem conc_concM {Tgt α : Type} (x : ConcM Tgt α) : (BodyMonad.conc x : ConcM Tgt α) = x := rfl
 
