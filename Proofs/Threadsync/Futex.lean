@@ -111,9 +111,10 @@ theorem timed_eq : ∃ rest, ∀ p e ns, Thread_Futex_LinuxImpl_wait p e (some n
       os_linux_E__enum_1.AGAIN os_linux_E__enum_1.TIMEDOUT debug_assert rest p e ns :=
   ⟨_, fun _ _ _ => by
     unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.timedOf
+    -- a step that unfolds the literal does not end
+    generalize (1000000000 : BitVec 64) = k
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
       StateT.run_get, StateT.run_pure, Option.isSome_some, Zig.optPayload, ↓reduceIte]
-    trace_state
     rfl⟩
 
 /-- `LinuxImpl.wait` with a timeout in this program (`LinuxTimedCode`). -/

@@ -1,5 +1,6 @@
 import Proofs.Threadsync.Gen
 import ZigLean.Sep.Std.ThreadTimer
+import ZigLean.Sep.Mem.TryBlock
 import ZigLean.Sep.Fsym.Auto
 
 /-!
@@ -21,18 +22,27 @@ namespace Timer
 -- BEGIN case instances source linux
 /-- The `Instant` at `v` nanoseconds. -/
 def inst (v : Nat) : time_Instant :=
-  ⟨⟨BitVec.ofNat 64 (v / 1000000000), BitVec.ofNat 64 (v % 1000000000)⟩⟩
+  ⟨⟨secOf v, nsecOf v⟩⟩
 
 instance : LawfulEnc time_Instant :=
   Enc.record_lawful (Enc.record_lawful
     (by exact ⟨inferInstance, (inferInstance : LawfulEnc (BitVec 64))⟩) (by decide)
     fun _ => rfl) (by decide) fun _ => rfl
 
-theorem inst_encode (v : Nat) : Enc.encode (inst v) = Zig.Timer.instBytes v := by
-  have hs : ∀ w : BitVec 64, (Enc.encode w).size = 8 := fun w => LawfulEnc.size_encode w
-  simp only [inst, Enc.record_encode, Enc.Parts.parts, fields_eq, List.foldl, writePart]
-  rw [timespecBytes_all (by simp), writeBytes_all (by simp [timespecBytes_size])]
-  rfl
+/-- The bytes of a `timespec`. -/
+theorem ts_encode (x y : BitVec 64) :
+    Enc.encode (⟨x, y⟩ : os_linux_timespec__struct_1) = timespecBytes x y := by
+  rw [Enc.record_encode]
+  simp only [Enc.Parts.parts, fields_eq, List.foldl, writePart]
+  exact timespecBytes_all (by simp) x y
+
+theorem inst_encode_ts (x y : BitVec 64) :
+    Enc.encode (⟨⟨x, y⟩⟩ : time_Instant) = timespecBytes x y := by
+  rw [Enc.record_encode]
+  simp only [Enc.Parts.parts, fields_eq, List.foldl, writePart]
+  rw [ts_encode, writeBytes_all (by simp [timespecBytes_size])]
+
+theorem inst_encode (v : Nat) : Enc.encode (inst v) = Zig.Timer.instBytes v := inst_encode_ts _ _
 
 theorem inst_decode (v : Nat) :
     (Enc.decode (Zig.Timer.instBytes v) : Result time_Instant) = pure (inst v) := by
@@ -42,19 +52,18 @@ theorem timer_encode (s p : Nat) :
     Enc.encode (⟨inst s, inst p⟩ : time_Timer) = Zig.Timer.bytes s p := by
   have hi : ∀ v, (Enc.encode (inst v)).size = 16 := fun v => by
     rw [inst_encode, Zig.Timer.instBytes_size]
-  simp only [Enc.record_encode, Enc.Parts.parts, fields_eq, List.foldl, writePart]
+  rw [Enc.record_encode]
+  simp only [Enc.Parts.parts, fields_eq, List.foldl, writePart]
   have e := writeBytes_append (a := Array.replicate 32 Byte.undef) (o := 0)
     (cs := Enc.encode (inst s)) (ds := Enc.encode (inst p)) (by rw [hi, hi]; simp)
-  rw [hi] at e
+  rw [hi, Nat.zero_add] at e
   rw [e, writeBytes_all (by simp [hi]), inst_encode, inst_encode]
   rfl
 
 /-- `Instant.order` is `gt` exactly for a later reading. -/
 theorem order_gt {a b : Nat} (ha : a < timespecLimit) (hb : b < timespecLimit) :
     ∃ o, time_Instant_order (inst a) (inst b) = pure o ∧ (o == math_Order.gt) = decide (b < a) := by
-  unfold timespecLimit at ha hb
-  obtain ⟨e₁, l₁, g₁⟩ := Zig.Timer.cmp (x := a / 1000000000) (y := b / 1000000000) (by omega) (by omega)
-  obtain ⟨e₂, l₂, g₂⟩ := Zig.Timer.cmp (x := a % 1000000000) (y := b % 1000000000) (by omega) (by omega)
+  obtain ⟨⟨e₁, l₁, g₁⟩, e₂, l₂, g₂⟩ := Zig.Timer.cmp_fields ha hb
   rcases Nat.lt_trichotomy (a / 1000000000) (b / 1000000000) with h | h | h
   · refine ⟨.lt, ?_, by rw [decide_eq_false (by omega)]; rfl⟩
     simp [zig_run, Zig.call, inst, e₁, l₁, h, Nat.ne_of_lt h]
@@ -70,7 +79,11 @@ theorem order_gt {a b : Nat} (ha : a < timespecLimit) (hb : b < timespecLimit) :
 
 /-- `Instant.since` is the library's chain of checked operations. -/
 theorem since_eq (a b : Nat) : time_Instant_since (inst a) (inst b) = Zig.Timer.since a b := by
-  simp [zig_run, inst, Zig.Timer.since, Zig.Timer.sinceOf]
+  unfold time_Instant_since inst Zig.Timer.since Zig.Timer.sinceOf
+  -- a step that unfolds the literal does not end
+  generalize (1000000000 : BitVec 64) = k
+  simp only [StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift, monadLift_self,
+    pure_bind, bind_assoc, map_bind, map_pure, bind_pure]
 
 /-- A pure function with a known result, as a step. -/
 theorem pure_step {P : FAssn} {α : Type} {x : Result α} {v : α} (h : x = pure v) :
@@ -81,6 +94,50 @@ theorem pure_step {P : FAssn} {α : Type} {x : Result α} {v : α} (h : x = pure
 /-- The errno of the result `0` is `SUCCESS`. -/
 theorem errno_zero : posix_errno__anon_c57b4435c781 0 = pure os_linux_E__enum_1.SUCCESS := rfl
 
+theorem boot_clock : Os.Linux.clockOf os_linux_clockid_t.BOOTTIME.toBits = some .boot := by decide
+
+section
+variable {q : Ptr} {b : BlockId} {A : Nat} {x y : BitVec 64}
+
+/-- The load of a `timespec` from its block. -/
+theorem load_ts (hq : q.block = some b) (h0 : q.off = 0) (hA : A % 8 = 0) :
+    FTotalTriple (up (bytesAt q A 16 .stack (timespecBytes x y)) ⋆ bext b 16 .stack)
+      (load os_linux_timespec__struct_1 8 q)
+      (fun v => ⟪v = ⟨x, y⟩⟫ ⋆ (up (bytesAt q A 16 .stack (timespecBytes x y)) ⋆ bext b 16 .stack)) :=
+  FTotalTriple.loadBlock hq (by decide) (by rw [timespecBytes_size]; decide) (by
+    show Enc.decode ((timespecBytes x y).extract 0 16) = _
+    rw [← timespecBytes_size x y, Array.extract_size, ← ts_encode]
+    exact LawfulEnc.decode_encode _) (by simp [h0, hA])
+
+theorem union_offsets : errUnionOffsets (Enc.size time_Instant) (Enc.align time_Instant) = (16, 0) := by
+  decide
+
+/-- `Instant.now`'s result local with the "no error" code. -/
+theorem now_setOk (hq : q.block = some b) (h0 : q.off = 0) (hA : A % 8 = 0) :
+    FTotalTriple (up (bytesAt q A 24 .stack (Array.replicate 24 Byte.undef)) ⋆ bext b 24 .stack)
+      (errSetOk time_Instant 8 q) (fun r => ⟪r = q⟫ ⋆ (up (bytesAt q A 24 .stack
+        (writeBytes (Array.replicate 24 Byte.undef) 16 (errBytes none))) ⋆ bext b 24 .stack)) := by
+  have h := FTotalTriple.errSetOk_block (α := time_Instant) (al := 8) (A := A) (S := 24) (K := .stack)
+    (bs := Array.replicate 24 Byte.undef) hq (by omega) (by rw [union_offsets, h0]; simp; omega)
+    (by decide) (by decide)
+  simp only [union_offsets, Int.natCast_zero, Ptr.add_zero] at h
+  exact h
+
+/-- `Instant.now`'s result local with the reading. -/
+theorem now_load {d : ErrorDomain} (hq : q.block = some b) (h0 : q.off = 0) (hA : A % 8 = 0) :
+    FTotalTriple (up (bytesAt q A 24 .stack (writeBytes (writeBytes (Array.replicate 24 Byte.undef) 16
+        (errBytes none)) 0 (Enc.encode (⟨x, y⟩ : os_linux_timespec__struct_1)))) ⋆ bext b 24 .stack)
+      (@load (Except ErrName time_Instant) (errorUnionEnc d inferInstance) 8 q)
+      (fun v => ⟪v = .ok ⟨⟨x, y⟩⟩⟫ ⋆ (up (bytesAt q A 24 .stack (writeBytes (writeBytes
+        (Array.replicate 24 Byte.undef) 16 (errBytes none)) 0
+        (Enc.encode (⟨x, y⟩ : os_linux_timespec__struct_1)))) ⋆ bext b 24 .stack)) := by
+  have h := FTotalTriple.loadBlock_setOk (α := time_Instant) (d := d) (y := ⟨⟨x, y⟩⟩) (al := 8) (A := A)
+    (S := 24) (K := .stack) (bs := Array.replicate 24 Byte.undef) hq (by decide) (by simp [h0, hA])
+  simp only [union_offsets, inst_encode_ts, ← ts_encode] at h
+  exact h
+
+end
+
 section
 variable [Zig.Os.HasEnv] {n : Nat}
 
@@ -90,15 +147,14 @@ theorem gettime_ct :
       (fun r => ⟪r = .ok (inst (Zig.Os.HasEnv.env.clock .boot n)).timestamp⟫ ⋆
         (clockOwn (n + 1) ⋆ plain)) := by
   unfold posix_clock_gettime
-  fsym [CTriple.linux_clock_gettime (clk := os_linux_clockid_t.BOOTTIME.toBits) (k := .boot) rfl,
-    pure_step errno_zero]
+  fsym [CTriple.linux_clock_gettime boot_clock, pure_step errno_zero, load_ts, inst]
 
 /-- **`Instant.now()`**: the next read of the clock. -/
 theorem now_ct :
     CTriple (clockOwn n ⋆ plain) time_Instant_now
       (fun r => ⟪r = .ok (inst (Zig.Os.HasEnv.env.clock .boot n))⟫ ⋆ (clockOwn (n + 1) ⋆ plain)) := by
   unfold time_Instant_now
-  fsym [gettime_ct]
+  fsym [gettime_ct, now_setOk, now_load, inst]
 
 /-- **`Timer.start()`**: both fields are the next read of the clock. -/
 theorem start_ct :
@@ -111,6 +167,13 @@ theorem start_ct :
 /-! The timer in a stack block: its bytes `Timer.bytes s p`. -/
 
 variable {tp : Ptr} {b : BlockId} {A S s p : Nat}
+
+/-- The pointer to `previous`. -/
+theorem project_previous (hb : tp.block = some b) :
+    FTotalTriple (up (bytesAt tp A S .stack (Zig.Timer.bytes s p))) (ptrProject tp (·.add 16))
+      (fun x => ⟪x = tp.add 16⟫ ⋆ up (bytesAt tp A S .stack (Zig.Timer.bytes s p))) :=
+  FTotalTriple.ptrProject_bytesAt hb (by decide) (by rw [Zig.Timer.bytes_size]; decide)
+    (by rw [Zig.Timer.bytes_size]; decide)
 
 /-- The load of `previous`. -/
 theorem load_previous (hal : (A + tp.off.toNat) % 8 = 0) :
@@ -172,13 +235,12 @@ theorem sample_ct (hb : tp.block = some b) (hal : (A + tp.off.toNat) % 8 = 0) (h
     CTriple ((clockOwn n ⋆ up (bytesAt tp A S .stack (Zig.Timer.bytes s p))) ⋆ plain) (time_Timer_sample tp)
       (fun r => ⟪r = inst (max p (Zig.Os.HasEnv.env.clock .boot n))⟫ ⋆ ((clockOwn (n + 1) ⋆
         up (bytesAt tp A S .stack (Zig.Timer.bytes s (max p (Zig.Os.HasEnv.env.clock .boot n))))) ⋆ plain)) := by
-  have hsz := Zig.Timer.bytes_size
   unfold time_Timer_sample
   rcases Nat.lt_or_ge p (Zig.Os.HasEnv.env.clock .boot n) with h | h
   · rw [Nat.max_eq_right (Nat.le_of_lt h)]
-    fsym [now_ct, load_previous hal, store_previous hal, order_step hv hp, hsz]
+    fsym [now_ct, project_previous hb, load_previous hal, store_previous hal, order_step hv hp]
   · rw [Nat.max_eq_left h]
-    fsym [now_ct, load_previous hal, store_previous hal, order_step hv hp, hsz]
+    fsym [now_ct, project_previous hb, load_previous hal, store_previous hal, order_step hv hp]
 
 /-- **`Timer.read(tp)`**: the nanoseconds from `started` to the later of the next read of the clock and
 `previous`. -/

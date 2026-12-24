@@ -50,7 +50,7 @@ namespace Timer
 
 /-- The bytes of an `Instant` at `v` nanoseconds: its `timespec`. -/
 def instBytes (v : Nat) : Array Byte :=
-  timespecBytes (BitVec.ofNat 64 (v / 1000000000)) (BitVec.ofNat 64 (v % 1000000000))
+  timespecBytes (secOf v) (nsecOf v)
 
 /-- The bytes of a `Timer`: `started`, then `previous`. -/
 def bytes (s p : Nat) : Array Byte := instBytes s ++ instBytes p
@@ -77,6 +77,7 @@ theorem bytes_setPrevious (s p v : Nat) : writeBytes (bytes s p) 16 (instBytes v
 
 /-! ## `Instant.order` and `Instant.since` -/
 
+
 /-- The signed comparisons of two `isize`s that are not negative are those of their numbers. -/
 theorem cmp {x y : Nat} (hx : x < 2 ^ 63) (hy : y < 2 ^ 63) :
     (BitVec.ofNat 64 x = BitVec.ofNat 64 y ↔ x = y) ∧
@@ -90,6 +91,18 @@ theorem cmp {x y : Nat} (hx : x < 2 ^ 63) (hy : y < 2 ^ 63) :
   · rw [← BitVec.toNat_inj, ht hx, ht hy]
   · simp [Zig.lt, BitVec.slt, hi hx, hi hy]
   · simp [Zig.gt, Zig.lt, BitVec.slt, hi hx, hi hy]
+
+/-- The order of two readings in the fields of their `timespec`s. -/
+theorem cmp_fields {a b : Nat} (ha : a < timespecLimit) (hb : b < timespecLimit) :
+    ((secOf a = secOf b ↔ a / 1000000000 = b / 1000000000) ∧
+      Zig.lt true (secOf a) (secOf b) = decide (a / 1000000000 < b / 1000000000) ∧
+      Zig.gt true (secOf a) (secOf b) = decide (b / 1000000000 < a / 1000000000)) ∧
+    (nsecOf a = nsecOf b ↔ a % 1000000000 = b % 1000000000) ∧
+      Zig.lt true (nsecOf a) (nsecOf b) = decide (a % 1000000000 < b % 1000000000) ∧
+      Zig.gt true (nsecOf a) (nsecOf b) = decide (b % 1000000000 < a % 1000000000) := by
+  unfold timespecLimit at ha hb
+  unfold secOf nsecOf
+  exact ⟨cmp (by omega) (by omega), cmp (by omega) (by omega)⟩
 
 /-- `Instant.since` on the fields of its two `timespec`s: the generated chain of checked operations. -/
 def sinceOf (s₁ n₁ s₀ n₀ : BitVec 64) : Result (BitVec 64) := do
@@ -105,8 +118,7 @@ def sinceOf (s₁ n₁ s₀ n₀ : BitVec 64) : Result (BitVec 64) := do
 
 /-- `since` on the seconds and nanoseconds of two readings. -/
 def since (v s : Nat) : Result (BitVec 64) :=
-  sinceOf (BitVec.ofNat 64 (v / 1000000000)) (BitVec.ofNat 64 (v % 1000000000))
-    (BitVec.ofNat 64 (s / 1000000000)) (BitVec.ofNat 64 (s % 1000000000))
+  sinceOf (secOf v) (nsecOf v) (secOf s) (nsecOf s)
 
 /-- A cast of a value that fits: the same number. -/
 theorem intCast_nat {n m v : Nat} {s₁ s₂ safe : Bool} (h₁ : 2 * v < 2 ^ n) (h₂ : v < 2 ^ m)
@@ -165,7 +177,7 @@ theorem since_eq {v s : Nat} (hsv : s ≤ v) (hv : v < timespecLimit) (hd : v - 
     apply BitVec.eq_of_toNat_eq
     rw [BitVec.toNat_sub_of_le (by rw [BitVec.le_def, BitVec.toNat_ofNat, BitVec.toNat_ofNat]; omega)]
     simp only [BitVec.toNat_ofNat]; omega
-  unfold since sinceOf
+  unfold since sinceOf secOf nsecOf
   rw [e1]
   simp only [pure_bind]
   rw [intCast_nat (by omega) (by omega) rfl]
@@ -189,7 +201,9 @@ theorem since_eq {v s : Nat} (hsv : s ≤ v) (hv : v < timespecLimit) (hd : v - 
 
 /-- **The hypothesis `ElapsedFits` is needed**: `Instant.since` panics on the readings `0` and
 `2^64`. -/
-theorem since_overflow : since (2 ^ 64) 0 = throw .overflow := by rfl
+theorem since_overflow : since (2 ^ 64) 0 = throw .overflow := by
+  unfold since secOf nsecOf
+  rfl
 
 /-- The readings `0` and then `2^64` for good: monotone, and below the largest `timespec`. -/
 def overflowClock (env : Os.Env) : Os.Env := { env with clock := fun _ i => if i = 0 then 0 else 2 ^ 64 }

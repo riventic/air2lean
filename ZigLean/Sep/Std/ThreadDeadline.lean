@@ -77,13 +77,11 @@ theorem bytes_eq {bs : Array Byte} (hbs : bs.size = 48) {d : BitVec 64} {T : Arr
   rw [size_some] at e
   rw [e, bytes, writeBytes_all (by rw [Array.size_append, size_some, hT, hbs])]
 
-/-- The read of `timeout`. -/
-theorem bytes_timeout (d : BitVec 64) (T : Array Byte) :
-    (Enc.decode ((bytes d T).extract 0 (0 + 16)) : Result (Option (BitVec 64))) = pure (some d) := by
-  have he : (bytes d T).extract 0 (0 + 16) = Enc.encode (some d : Option (BitVec 64)) := by
-    rw [bytes, Array.extract_append, size_some, ← size_some d]; simp
+/-- A stored timeout reads back. -/
+theorem decode_some (d : BitVec 64) :
+    (Enc.decode (Enc.encode (some d : Option (BitVec 64))) : Result (Option (BitVec 64))) =
+      pure (some d) := by
   have hs : (Enc.encode d).size = 8 := LawfulEnc.size_encode d
-  rw [he]
   have hp := encode_some d
   refine opt_decode_of (by rw [size_some]; decide) ?_ ?_
   · rw [hp, show Enc.size (BitVec 64) = 8 from rfl, Array.getElem?_append_right (by omega), hs]; rfl
@@ -91,6 +89,23 @@ theorem bytes_timeout (d : BitVec 64) (T : Array Byte) :
       Array.extract_eq_self_of_le (by rw [hs]; decide), Array.extract_eq_empty_of_le (by simp),
       Array.append_empty]
     exact LawfulEnc.decode_encode d
+
+/-- The read of `timeout`. -/
+theorem bytes_timeout (d : BitVec 64) (T : Array Byte) :
+    (Enc.decode ((bytes d T).extract 0 (0 + 16)) : Result (Option (BitVec 64))) = pure (some d) := by
+  have he : (bytes d T).extract 0 (0 + 16) = Enc.encode (some d : Option (BitVec 64)) := by
+    rw [bytes, Array.extract_append, size_some, ← size_some d]; simp
+  rw [he, decode_some]
+
+/-- The read of `timeout` in `Deadline.init`, before the store of the timer. -/
+theorem init_timeout {α : Type} {bs : Array Byte} (hbs : bs.size = 48) (d : BitVec 64) :
+    (Bytes.get (Option (BitVec 64)) (α := α)
+      (writeBytes bs 0 (Enc.encode (some d : Option (BitVec 64)))) 0) = pure (some d) := by
+  have he := extract_writeBytes_in bs (Enc.encode (some d : Option (BitVec 64))) 0 0 16
+    (by rw [size_some, hbs]; decide) (Nat.le_refl 0) (by rw [size_some]; decide)
+  rw [Bytes.get, show Enc.size (Option (BitVec 64)) = 16 by decide, he, ← size_some d]
+  simp only [Nat.sub_zero, Nat.zero_add, Array.extract_size]
+  exact decode_some d
 
 /-- **A waiter's part while its deadline block lives**: the block `q`, the state of the clock `K`, and
 the rest `rF` of the part. -/
