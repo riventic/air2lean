@@ -266,6 +266,12 @@ thread frees a block (e.g. a waiter's stack block, `FEvent.Synced.of_clocks`). -
   · exact ⟨hq, rfl⟩
   · rw [hu] at h1; cases h1
 
+/-- `ptrProject_runFacts` of a pointer whose block is a hypothesis. -/
+@[fsym_run] theorem ptrProject_runFacts_block {m m' : Mem} {p q : Ptr} {f : Ptr → Ptr} {b : BlockId}
+    (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) (hb : p.block = some b) :
+    q = f p ∧ m' = m :=
+  ptrProject_runFacts h (Ptr.isUndef_of_block hb)
+
 /-- A pointer that formed leaves the memory as it is, whatever its base. -/
 @[fsym_run] theorem ptrProject_mem {m m' : Mem} {p q : Ptr} {f : Ptr → Ptr}
     (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) : m' = m :=
