@@ -39,7 +39,8 @@
     {
       "name": "CondCancelImpl",
       "module": "ZigLean.Sep.Sync.Cond",
-      "status": "target"
+      "status": "target",
+      "approved": "Coordinator, 2026-12-24 (#1373): a contract structure over the existing P.WP: CondImpl with the cancelable wait of std's Io.Condition (0.17.1); no statement of CondImpl changes"
     },
     {
       "name": "CondImpl",
@@ -284,7 +285,8 @@
     {
       "name": "IoFutexImpl.CancelWord",
       "module": "ZigLean.Sep.Sync.IoFutex",
-      "status": "target"
+      "status": "target",
+      "approved": "Coordinator, 2026-12-24 (#1373): a contract structure over the existing P.WP: the futex contract's cancelable wait on a word next to a lock, asked for only by a client of that wait"
     },
     {
       "name": "Layout",
