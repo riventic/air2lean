@@ -1165,6 +1165,9 @@ def bumpsLedger {ι : Type} {I : FAllocInv} {hdr : ι → FAssn} {vs : ι → Li
 
 /-! ## What `fsym` reads from the atom -/
 
+attribute [fsym_upd] bumps_alloc bumps_free_last bumps_free_other bumps_shrink_last bumps_shrink_other
+  bumps_grow_last
+
 /-- The head's region lies in a block below the address space's end, and the index lies in it. -/
 @[fsym_facts] theorem Auto.facts_bumps : Auto.AtomFacts (bumps L t (v :: vs) γ e ei)
     ((∃ b, (L.buf v).ptr.block = some b) ∧ 0 ≤ (L.buf v).ptr.off ∧ ei ≤ (L.buf v).cap ∧
