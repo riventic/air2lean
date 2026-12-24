@@ -288,20 +288,23 @@ theorem renV_of_cellFree (ρ : InstId → InstId) : ∀ {v : Value}, cellFree v 
   | .int .., _ | .bool _, _ | .void, _ | .ptr _, _ | .slice _, _ | .optNone, _ | .errErr _, _
   | .errName _, _ | .float .., _ | .bytes _, _ => rfl
 
-theorem cellFree_of_valOk : ∀ (t : Ty) (v : Value), valOk t v = true → cellFree v = true := by
-  intro t v h
+/-- A value of a type is no register cell's name and no read-only copy's address. -/
+theorem noCell_of_valOk (t : Ty) (v : Value) (h : valOk t v = true) : v.noCell = true := by
   cases t
   case struct | tuple | array | vector =>
     unfold valOk at h
     simp only [Bool.and_eq_true] at h
-    exact cellFree_of_noCell h.2
+    exact h.2
   case union _ _ tag _ =>
     cases tag
     · cases v <;> first | rfl | simp [valOk] at h
     · unfold valOk at h
       simp only [Bool.and_eq_true] at h
-      exact cellFree_of_noCell h.2
-  all_goals cases v <;> first | rfl | exact cellFree_of_noCell h | simp [valOk] at h
+      exact h.2
+  all_goals cases v <;> first | rfl | exact h | simp [valOk] at h
+
+theorem cellFree_of_valOk (t : Ty) (v : Value) (h : valOk t v = true) : cellFree v = true :=
+  cellFree_of_noCell (noCell_of_valOk t v h)
 
 theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → cellFree v = true := by
   intro n
