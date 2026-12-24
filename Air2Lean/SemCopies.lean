@@ -783,11 +783,11 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
     simp only [okInst, Bool.and_eq_true] at hi
     have ha := h.agrees c.func hi.2
     rw [fwdBody_kept hs]
-    simp only [fwdInst, renFlat, renVal, execBody, execInst, Drop.dctx, hn, Array.toList_map]
+    simp only [fwdInst, renFlat, renVal, execBody, execInst, Drop.dctx, hn, callValue_memM, Array.toList_map]
     rw [show (args.toList.map (renVal (ren R))).mapM (operand (c.func.withBody b) env') =
         args.toList.mapM (operand c.func env) from
       mapM_agree args.toList fun v hv => ha v (by simp only [topVals]; exact List.mem_cons_of_mem _ hv)]
-    exact Rl.bind_right fun vs => Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
+    exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
   case case21 =>
     intro i rest env n hop ih R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop

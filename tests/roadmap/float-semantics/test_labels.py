@@ -129,6 +129,10 @@ class RegistryTests(unittest.TestCase):
                 bad['theorems'][key] = entry
                 with self.assertRaisesRegex(ValueError, message):
                     self.load(bad)
+        # A check's theorem over the certificate of one program names that program's version.
+        one = copy.deepcopy(self.registry)
+        one['theorems']['WholeProgram::WholeProgram.both_whole'] = dict(BOTH, zig_versions=EVERY[-1:])
+        self.load(one)
         bad = copy.deepcopy(self.registry)
         bad['non_numerical'][key] = 'both'
         with self.assertRaisesRegex(ValueError, 'both labeled and exempt'):

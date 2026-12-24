@@ -1459,6 +1459,9 @@
       ],
       "correspondence": "model"
     },
+    "WholeProgram::WholeProgram.both_whole": {"semantics": "ieee+compiler-rt", "zig_versions": ["0.17.1"], "targets": ["x86_64-linux"], "correspondence": "model"},
+    "WholeProgram::WholeProgram.dispatch_eq": {"semantics": "ieee+compiler-rt", "zig_versions": ["0.17.1"], "targets": ["x86_64-linux"], "correspondence": "model"},
+    "WholeProgram::WholeProgram.relay_whole": {"semantics": "ieee+compiler-rt", "zig_versions": ["0.17.1"], "targets": ["x86_64-linux"], "correspondence": "model"},
     "SepAuto.Packed::SepAuto.Packed.fl_bits": {
       "semantics": "abstract-spec",
       "targets": [

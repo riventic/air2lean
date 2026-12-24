@@ -3894,6 +3894,7 @@ theorem frame_firstIndexPlusOne : program.framed "options.firstIndexPlusOne" = f
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
 
 theorem callee_0 : panicOf? "options.find" = none := rfl
+theorem bound_0 : threadFn? "options.find" .std = none := (rfl)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).unwrapNull" = some .panic := rfl
 
 def typed_find (args : List Value) : Bool := argsOk air_find air_find.params.toList args
@@ -3986,6 +3987,7 @@ theorem air_find_body : air_find.body =
 theorem air_find_types : air_find.types = #[(.ptr "slice" true 1), (.int false 32), (.optional 5), (.ptr "one" false 5), .void, (.int false 64), .noreturn, (.int false 64), .bool] := rfl
 theorem air_find_layouts : air_find.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_find_params : air_find.params = #[0, 1] := rfl
+theorem air_find_ioModel : air_find.ioModel = .std := rfl
 
 /-- The generated exits of `options.find` as AIR exits. -/
 def enc_find : Options.findExit → Exit
@@ -4017,7 +4019,7 @@ theorem find_loop6_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice
     ⟨24, 6, (.repeat 6)⟩]) env).run (Frame.setCell st 2 (some (Value.int false 64 s.local2)))).run m =
       (fun r => ((enc_find r.1, (Frame.setCell st 2 (some (Value.int false 64 r.2.local2)))), m)) <$> (Options.find.loop6 a0 x1 x4).run s := by
   conv => rhs; rw [Options.find.loop6]
-  simp only [air_find_name, air_find_body, air_find_types, air_find_layouts, air_find_params, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, h0, h1, h4, h2, Env.val, Frame.cell]
+  simp only [air_find_name, air_find_body, air_find_types, air_find_layouts, air_find_params, air_find_ioModel, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, h0, h1, h4, h2, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr fun _ => ?_)
@@ -4095,12 +4097,12 @@ theorem find_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (BitVec 32)) (hs0
     (execFuncV program call (view_find a0) air_find [Value.slice p0, (Value.int false 32 p1)]).run m =
       (fun v => ((Value.ofOpt (fun x => (Value.int false 64 x)) v), m)) <$> Options.find a0 p1 := by
   conv => rhs; rw [Options.find]
-  simp only [air_find_name, air_find_body, air_find_types, air_find_layouts, air_find_params, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, find_loop6, Env.val, Frame.cell]
+  simp only [air_find_name, air_find_body, air_find_types, air_find_layouts, air_find_params, air_find_ioModel, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, find_loop6, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr_ok _ _ (fun r hr => find_loop6_exits a0 p0 hs0 _ _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_find_name, air_find_body, air_find_types, air_find_layouts, air_find_params, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_find_name, air_find_body, air_find_types, air_find_layouts, air_find_params, air_find_ioModel, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
 
@@ -4215,7 +4217,7 @@ theorem findOr_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (BitVec 32)) (
     (execFuncV program (viewGen m₀) (view_findOr a0) air_findOr [Value.slice p0, (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 64 v), m)) <$> Options.findOr a0 p1 := by
   conv => rhs; rw [Options.findOr]
-  simp only [air_findOr, air_sem, source_1, callee_0, viewGen, typed_find_ok, execFuncV, view_findOr, policy_findOr, entry_findOr, frame_findOr, len_of_size hs0, hs0, r0]
+  simp only [air_findOr, air_sem, source_1, callee_0, bound_0, viewGen, typed_find_ok, execFuncV, view_findOr, policy_findOr, entry_findOr, frame_findOr, len_of_size hs0, hs0, r0]
 
 /-- `options.findOr` at a caller: when its calls answer as `viewGen`, so does the function. -/
 theorem findOr_call (le : Bool) (call : Oracle)
@@ -4245,16 +4247,16 @@ theorem findOr_call (le : Bool) (call : Oracle)
     obtain ⟨a0, r0⟩ := hr _ rfl
     obtain ⟨m0, l0⟩ := readAt_ok r0
     obtain ⟨v0, hs0, -⟩ := holds_of_readSlice (f := air_findOr) (t := 1) (a := 4)
-      (fun x => (Value.int false 32 x)) l0 hwf (fun q al => by simp only [air_findOr, air_sem, source_1, callee_0])
+      (fun x => (Value.int false 32 x)) l0 hwf (fun q al => by simp only [air_findOr, air_sem, source_1, callee_0, bound_0])
       (fun size al h => by
-        simp only [air_findOr, air_sem, source_1, callee_0, Option.some.injEq, Prod.mk.injEq] at h
+        simp only [air_findOr, air_sem, source_1, callee_0, bound_0, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         decide)
     rw [viewGen_findOr m₀ p0 a0 r0 p1]
     refine RelLe.answer ?_ (by intro v; first | rfl | (cases v <;> rfl))
     rw [← findOr_view m₀ p0 a0 hs0 r0 p1 m₀]
     refine execFunc_viewCalls le program air_findOr _ call (viewGen m₀) (view_findOr a0) viewTy_findOr [⟨"options.find", [(0, 0)]⟩]
-      (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_findOr, air_sem, source_1, callee_0, view_findOr, viewTy_findOr,
+      (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_findOr, air_sem, source_1, callee_0, bound_0, view_findOr, viewTy_findOr,
           List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some, List.any_cons, List.any_nil, Option.any_some])
       ⟨by simp [Value.noPtr], ?_⟩ policy_findOr (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm
     ·
@@ -4321,7 +4323,7 @@ theorem firstIndexPlusOne_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (Bi
     (execFuncV program (viewGen m₀) (view_firstIndexPlusOne a0) air_firstIndexPlusOne [Value.slice p0, (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 64 v), m)) <$> Options.firstIndexPlusOne a0 p1 := by
   conv => rhs; rw [Options.firstIndexPlusOne]
-  simp only [air_firstIndexPlusOne, air_sem, source_2, callee_0, callee_1, viewGen, typed_find_ok, execFuncV, view_firstIndexPlusOne, policy_firstIndexPlusOne, entry_firstIndexPlusOne, frame_firstIndexPlusOne, len_of_size hs0, hs0, r0]
+  simp only [air_firstIndexPlusOne, air_sem, source_2, callee_0, bound_0, callee_1, viewGen, typed_find_ok, execFuncV, view_firstIndexPlusOne, policy_firstIndexPlusOne, entry_firstIndexPlusOne, frame_firstIndexPlusOne, len_of_size hs0, hs0, r0]
 
 /-- `options.firstIndexPlusOne` at a caller: when its calls answer as `viewGen`, so does the function. -/
 theorem firstIndexPlusOne_call (le : Bool) (call : Oracle)
@@ -4351,16 +4353,16 @@ theorem firstIndexPlusOne_call (le : Bool) (call : Oracle)
     obtain ⟨a0, r0⟩ := hr _ rfl
     obtain ⟨m0, l0⟩ := readAt_ok r0
     obtain ⟨v0, hs0, -⟩ := holds_of_readSlice (f := air_firstIndexPlusOne) (t := 1) (a := 4)
-      (fun x => (Value.int false 32 x)) l0 hwf (fun q al => by simp only [air_firstIndexPlusOne, air_sem, source_2, callee_0, callee_1])
+      (fun x => (Value.int false 32 x)) l0 hwf (fun q al => by simp only [air_firstIndexPlusOne, air_sem, source_2, callee_0, bound_0, callee_1])
       (fun size al h => by
-        simp only [air_firstIndexPlusOne, air_sem, source_2, callee_0, callee_1, Option.some.injEq, Prod.mk.injEq] at h
+        simp only [air_firstIndexPlusOne, air_sem, source_2, callee_0, bound_0, callee_1, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         decide)
     rw [viewGen_firstIndexPlusOne m₀ p0 a0 r0 p1]
     refine RelLe.answer ?_ (by intro v; first | rfl | (cases v <;> rfl))
     rw [← firstIndexPlusOne_view m₀ p0 a0 hs0 r0 p1 m₀]
     refine execFunc_viewCalls le program air_firstIndexPlusOne _ call (viewGen m₀) (view_firstIndexPlusOne a0) viewTy_firstIndexPlusOne [⟨"options.find", [(0, 0)]⟩]
-      (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_firstIndexPlusOne, air_sem, source_2, callee_0, callee_1, view_firstIndexPlusOne, viewTy_firstIndexPlusOne,
+      (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_firstIndexPlusOne, air_sem, source_2, callee_0, bound_0, callee_1, view_firstIndexPlusOne, viewTy_firstIndexPlusOne,
           List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some, List.any_cons, List.any_nil, Option.any_some])
       ⟨by simp [Value.noPtr], ?_⟩ policy_firstIndexPlusOne (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm
     ·

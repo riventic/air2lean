@@ -278,6 +278,21 @@ the generated code has a local for it. The
 loop lemmas map every register into the frame, so registers must also be allocated before
 every loop.
 
+**Allocation point.** So a function that sets one escaping local before it declares the next does not
+certify (`threads.race`, `threads.disjoint`): in AIR the store runs before the second `alloc`, in the
+generated code after it. The two orders are not equal as functions of the memory, so no general lemma
+commutes them. `PlacementCounterexample.lean` checks three cases. A function that returns before its
+second local has a result in the AIR order and `.stackOverflow` in the generated order, from a memory that
+a run reaches. A call with a local of its own between the two `alloc`s takes the block id, and so the
+address, that the second local has in the generated order: both orders have a result, and the results
+differ. A store and an `alloc` that both fail give the error of the one that runs first. An
+equation under a hypothesis on the memory would not do for a spawner, whose certificate is an equation of
+trees for every memory (§Concurrent functions). The change that removes the case is in the semantics:
+`execFunc` allocates the frame's blocks at entry and `alloc` gives the block's pointer. Native code reserves
+a frame in one step, before the first use of a local; an optimized function that returns before that may
+reserve nothing. The change is to the meaning that SEM-06 states, so it is a decision about that premise and
+not part of this design ([PR1416](https://github.com/riventic/air2lean/pull/1416) has the two options).
+
 ### Floats
 
 A float is `Sem.Value.float fmt x`, the bits `x : Zig.Float fmt` that the generated code holds
@@ -506,11 +521,61 @@ is the scheduler's part, outside the function's meaning.
 * **Canon.** The preservation theorems of the rewrites are about runs over memory. In a concurrent
   function every fired rewrite stays on the `trusted-Canon` line.
 
-Outside, with the reason in the certificate: a call that starts or joins a thread or waits on a
-futex. The translator replaces such a `std` call by a sync op with a spawn target or a key
-(`Zig.spawnC`, `Zig.joinC`, `Zig.futexWaitC`); the interpreter would take it as a third kind of callee
-next to the program's functions and the panic handlers, with the spawn target `Tgt` from the
-program's spawn table. `BodyMonad.conc` already takes any `ConcM` step, so no arm changes for it.
+* **Bound calls** (`callValue`, `evalBound`). A call of a `std` function that a reviewed row of
+  `Air2Lean/StdModels.lean` binds to the thread model (`threadFn?`) is the third kind of callee, next to
+  the panic handlers and the program's functions. The interpreter runs the operation of the row: the one
+  the emitted code runs, so its meaning is ZigLean's and its premises are the row's (STD-02, STD-03,
+  STD-05, STD-06, STD-08, STD-09 and the thread model's). The arms cover `Thread.spawn`, `join` and `detach`, the futex waits
+  and the wake of `std.Io`, `os_unfair_lock`, `Io.Group` and `Io.checkCancel`. `Io.async` and
+  `Io.Future` have no arm (a future's task writes a result record). A thread's handle and `std.Io` are
+  opaque values (`Value.handle`) without bytes: a load or store of one is stuck.
+* **Spawned functions** (`SpawnTargets`). A spawn holds its child as data: a target `t : Tgt` of the
+  generated program. The structure ties each target to a function of the program and its captured
+  arguments (`task`), says which target a spawn of `(name, args)` makes (`target?`, with the law that
+  `task` gives the pair back), and has the spawn policy. So the child is the interpreted function, not
+  an opaque one: `Sem.dispatch` runs `task t` by the semantics. A worker without a target makes the spawn
+  stuck.
+* **Whole programs** (`Air2Lean/SemSched.lean`). A tree says which target it spawns, not what the child
+  does. `program_le` states the rest once, for every program: if the semantics is below the generated
+  oracle and the generated dispatcher runs the generated function of each target, then each run of the
+  AIR semantics under `Sched.run`, children included, that has a result has the same result in the
+  generated program, for every environment, schedule, fuel and start memory. `program_eq` is the equation,
+  for the targets whose worker is certified. The dispatch equation names a target's function and does
+  not run it, so a function that spawns itself is no circle.
+
+Three decisions fixed this design (2026-12-24):
+
+1. *How the interpreter names a child.* Taken: it is generic over the target type `Tgt` with the lawful
+   structure `SpawnTargets`, and has its own dispatcher, which the certificate proves equal to the
+   generated one. Rejected: a map from names to targets without a law. A wrong map (`writeFlag` to
+   `Tgt.swapFlag`) then certifies a generated `race` that spawns `swapFlag`. Also rejected: a target type of
+   the interpreter's own and a relabelling of trees between the two types. It is sound, an instance of the
+   first, and needs every tree lemma twice.
+2. *The congruence of reads* (`ReadCongr`, `run_congr`) stays about `Zig.MemM`. It is false for a body that
+   spawns: a child starts with its parent's clock, so two memories that a reader cannot tell apart give
+   children that a race check can (`forkWith_not`).
+3. *A task of `Io.Group.async` that the caller runs itself* is an ordinary call of `SpawnTargets.task` of the
+   same target, at the place where the generated code has its fallback (`groupAsyncStep_eq`). So the function
+   that a thread would run and the one that the caller runs come from one pair of name and arguments.
+   Rejected: a stuck run, which leaves out every program at a CPU limit.
+
+The certificate of a program with spawns has the instance `targets` (its target type, its tasks, the
+policy of `--spawn-policy`, also in the report line `Spawn policy`), `target_<fn>` (a spawn's name and
+arguments give the generated target), the step equations, `dispatch_<fn>` (an equation: the generated
+dispatcher runs the generated worker), `dispatch_le` and `whole_sound` (`program_le` at this program). A
+step is an equation of trees, so a structure whose `target?` never answers fails it: the interpreter's
+tree is then stuck and the generated one is not.
+
+Outside, with the reason in the certificate: a futex, lock, `Io.Group` or `Io.checkCancel` call (the arms exist;
+the certificate has no rule for them), `Io.async` and `Io.Future`, a spawn in a program with `threadlocal`
+globals, open interfaces or a worker that reads the OS environment (its generated dispatcher is no function of
+the target alone), a worker outside the fragment, and a spawner that sets an escaping local before it
+declares another ([§Locals](#locals), allocation point).
+
+The certified spawners are those of `tests/roadmap/spawn-arms` (no captured value, several, two workers at
+once, a worker with a sync op, one that spawns itself, a detached thread), at each Zig version and both
+spawn policies. `WholeProgram.lean` has `program_eq` at two of them: `both` (two threads that run at the same
+time) and `relay` (a chain of threads of any length).
 
 A certificate takes an atomic op on a value kind that the fragment has in memory: an integer, a
 `bool` (`atomicLoadBits_bool` and its siblings relate the dictionary at `Value` to the one at `Bool`)
@@ -1209,7 +1274,7 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
 | `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
 | `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `total` (passes an array's items on to `sumSlice`) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`: `_run` up to reads |
-| `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW) | `_run` |
+| `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW) | `_run`; as spawned functions: `dispatch_`; the program: `whole_sound` |
 | `atomics` | `mpWriter`, `mpWriterRelaxed`, `sb`, `ww` (atomic loads and stores), `push` (a weak `cmpxchg` loop), all concurrent | `_run` |
 | `vectors` | `sMod`, `sRem` | `_run` |
 | `iogroup` | `debug.assert` | `_run` |
@@ -1221,14 +1286,17 @@ certificate with the first reason found:
 | Reason | Functions |
 |---|---|
 | a parameter that is not an integer, `bool`, enum, error, pointer or slice (structs, optionals, floats, vectors, …) | 50 |
-| a call that starts or joins a thread or waits on a futex | 15 |
 | an instruction outside the fragment | 9 |
-| a return type outside the fragment (unions, floats, …) | 6 |
+| a store of a type outside the fragment (all 7: an `atomic.Value` struct) | 7 |
+| a return type outside the fragment (unions, floats, `atomic.Value.init`, …) | 6 |
+| a futex, lock or `Io.Group` call, which `Sem` runs but the certificate has no rule for | 5 |
+| an operand outside the fragment (one an `atomic.Value` struct) | 3 |
 | an access through a pointer outside the fragment | 3 |
 | a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
 | a slice parameter whose items are not integers or `bool` (structs, floats) | 3 |
 | a load of a type outside the fragment | 3 |
-| an operand, an atomic op, a `switch` or a result outside the fragment | 2 each |
+| an escaping local allocated after an instruction with effects ([§Locals](#locals), allocation point) | 2 |
+| an atomic op, a `switch` or a result outside the fragment | 2 each |
 | a call of a function outside the fragment; a comparison of non-integers; a register local read before it is set | 3 |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
@@ -1329,6 +1397,12 @@ Names, casts of errors and C and `allowzero` pointers add `slices.colorName`, `s
 `slices.sumMid` and `layout.waiterInit`: 139 of 191 functions at Zig 0.17.1, 140 of 191 at Zig 0.16.0,
 and 164 of the 200 decoded tags have an arm. The corpus has no C or `allowzero` pointer: their evidence
 is `SemArms` (`null.*`) and the certificates of `tests/roadmap/null-pointers`.
+
+The bound concurrent calls add `atomics.mpRelAcq`, `mpRelaxed`, `stackPush`, `twoPlusTwoW` and
+`threads.claimOnce`, `disjoint`, `race`, `xchgRace`: 147 of 191 functions at Zig 0.17.1, 148 of 191 at
+Zig 0.16.0. Each runs as a whole program, its threads by the interpreter too, at the schedule that the
+model's search recorded for the input. The bounded run of `threads` and `atomics` at 0.17.1: 1000 cases,
+700 equal values, 300 pinned races (`threads.race`), no disagreement and no stuck run.
 
 The 52 functions before floats: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
@@ -1511,8 +1585,10 @@ Ordered by the functions they unlock in the committed examples:
    obstruction of [§Locals](#locals) for the projections of `forwardReadOnlyCopies`.
 6. **Completeness of recursion with a loop** for functions in `Zig.MemM` and functions of slices: the loop
    lemmas are over the generated definitions, not over their approximations (`clique?`).
-7. **Concurrency**: the calls that start or join a thread or wait on a futex
-   ([§Concurrent functions](#concurrent-functions)), the reason of 15 exclusions; then the
-   preservation theorems of Canon in `Zig.ConcM`.
+7. **Concurrency** ([§Concurrent functions](#concurrent-functions)): the frame's blocks at entry
+   ([§Locals](#locals), allocation point; `threads.race` and `threads.disjoint`); struct values, which
+   `atomic.Value(T).init` returns (8 functions of `atomics` and `threads` store one); certificate rules
+   for the bound calls of `std.Io` (5 functions of `iogroup`); then the preservation
+   theorems of Canon in `Zig.ConcM`.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

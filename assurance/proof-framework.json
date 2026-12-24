@@ -337,6 +337,18 @@
       "approved": "Coordinator, 2026-12-23 (#1364): a data record with the environment field of the program's sync objects (FClient, StructLo and the two Layouts existed without it; StructSite names the block and the environment as an instance); it states no program property of its own"
     },
     {
+      "name": "LeOn",
+      "module": "Air2Lean.SemSched",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, V01: a relation between two runs of a concurrent program (one tree refines the other, its spawned targets in a set); no way to prove a program meets a specification; PR #1416"
+    },
+    {
+      "name": "LeOnM",
+      "module": "Air2Lean.SemSched",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, V01: a relation between two runs of a concurrent program (one tree refines the other, its spawned targets in a set); no way to prove a program meets a specification; PR #1416"
+    },
+    {
       "name": "LoopMonad",
       "module": "Air2Lean.Sem",
       "status": "target",

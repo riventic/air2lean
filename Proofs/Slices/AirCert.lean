@@ -36954,6 +36954,7 @@ attribute [local air_sem] errorName
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).invalidEnumValue" = some .panic := rfl
 theorem callee_2 : panicOf? "slices.sumSlice" = none := rfl
+theorem bound_2 : threadFn? "slices.sumSlice" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -37150,6 +37151,7 @@ theorem air_sumZ_body : air_sumZ.body =
 theorem air_sumZ_types : air_sumZ.types = #[(.ptr "many" true 10), (.int false 32), (.ptr "one" false 0), .void, (.ptr "one" true 0), (.ptr "one" false 1), (.ptr "one" false 7), (.int false 64), .noreturn, (.ptr "one" true 10), (.int false 8), .bool] := rfl
 theorem air_sumZ_layouts : air_sumZ.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := true, sentinelByte := (some 0), isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_sumZ_params : air_sumZ.params = #[0] := rfl
+theorem air_sumZ_ioModel : air_sumZ.ioModel = .std := rfl
 
 /-- The generated exits of `slices.sumZ` as AIR exits. -/
 def enc_sumZ : Slices.sumZExit → Exit
@@ -37185,7 +37187,7 @@ theorem sumZ_loop6_body (call : Oracle) (args : List Value) (env : Env) (st : Fr
     ⟨23, 8, (.repeat 6)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i)))).run m =
       ((fun r => (enc_sumZ r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 r.2.sum))) 3 (some (Value.int false 64 r.2.i))))) <$> (Slices.sumZ.loop6 x0).run s).run m := by
   conv => rhs; rw [Slices.sumZ.loop6]
-  simp only [air_sumZ_name, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, h0, h1, h3, Env.val, Frame.cell]
+  simp only [air_sumZ_name, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, h0, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr fun _ => ?_)
@@ -37271,12 +37273,12 @@ theorem sumZ_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
     (execFunc program call air_sumZ [(Value.ptr p0)]).run m =
       (fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.sumZ p0).run m := by
   conv => rhs; rw [Slices.sumZ]
-  simp only [air_sumZ_name, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, sumZ_loop6, Env.val, Frame.cell]
+  simp only [air_sumZ_name, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, sumZ_loop6, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr_ok _ _ (fun r hr => sumZ_loop6_exits _ _ _ r hr) ?_
        rintro ⟨⟨e, s⟩, m⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumZ_name, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumZ_name, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
 
@@ -37453,6 +37455,7 @@ theorem air_sumSlice_body : air_sumSlice.body =
 theorem air_sumSlice_types : air_sumSlice.types = #[(.ptr "slice" true 1), (.int false 32), .void, (.ptr "one" false 1), (.ptr "one" false 5), (.int false 64), .noreturn, (.int false 64), .bool] := rfl
 theorem air_sumSlice_layouts : air_sumSlice.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_sumSlice_params : air_sumSlice.params = #[0] := rfl
+theorem air_sumSlice_ioModel : air_sumSlice.ioModel = .std := rfl
 
 /-- The generated exits of `slices.sumSlice` as AIR exits. -/
 def enc_sumSlice : Slices.sumSliceExit → Exit
@@ -37482,7 +37485,7 @@ theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.S
     ⟨22, 6, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3)))).run m =
       (fun r => ((enc_sumSlice r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 r.2.t))) 3 (some (Value.int false 64 r.2.local3)))), m)) <$> (Slices.sumSlice.loop7 a0 x5).run s := by
   conv => rhs; rw [Slices.sumSlice.loop7]
-  simp only [air_sumSlice_name, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, h0, h5, h1, h3, Env.val, Frame.cell]
+  simp only [air_sumSlice_name, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, h0, h5, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr fun _ => ?_)
@@ -37558,12 +37561,12 @@ theorem sumSlice_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (BitVec 32)) 
     (execFuncV program call (view_sumSlice a0) air_sumSlice [Value.slice p0]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Slices.sumSlice a0 := by
   conv => rhs; rw [Slices.sumSlice]
-  simp only [air_sumSlice_name, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, sumSlice_loop7, Env.val, Frame.cell]
+  simp only [air_sumSlice_name, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, sumSlice_loop7, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr_ok _ _ (fun r hr => sumSlice_loop7_exits a0 p0 hs0 _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumSlice_name, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumSlice_name, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
 
@@ -37717,7 +37720,7 @@ theorem total_step (p0 : Zig.Ptr) (m : Zig.Mem) :
     (execFunc program callGen air_total [(Value.ptr p0)]).run m =
       (fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.total p0).run m := by
   conv => rhs; rw [Slices.total]
-  simp only [air_total, air_sem, policy_total, entry_total, frame_total, source_21, callee_2, typed_sumSlice_ok, callGen]
+  simp only [air_total, air_sem, policy_total, entry_total, frame_total, source_21, callee_2, bound_2, typed_sumSlice_ok, callGen]
 
 theorem total_fix (args : List Value) :
     execFunc program callGen air_total args = callGen "slices.total" args := by
@@ -37739,7 +37742,7 @@ theorem total_fix (args : List Value) :
     · rfl
 
 theorem total_calls : Walk.everyBody (callsIn (["slices.sumSlice"] : List String)) air_total.body.toList = true := by
-  simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_total, source_21, callee_2]
+  simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_total, source_21, callee_2, bound_2]
 
 /-- `slices.total` answers its callers as `callGen`. -/
 theorem total_callee : ∀ args, Agrees ReadErr false false (run program "slices.total" args) (callGen "slices.total" args) :=

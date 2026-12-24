@@ -14,9 +14,9 @@ every choice of the oracle, the AIR's run and the generated function's are the s
 `Sched.soloRun` and `CTriple` are functions of the tree, so each statement about one side is a
 statement about the other.
 
-No arm spawns, joins or waits on a futex: these are calls of `std` functions that the translator
-replaces (`Zig.spawnC`, `Zig.joinC`, `Zig.futexWaitC`), and a call of a name outside the program is
-stuck.
+A spawn holds its child as data (`SpawnTargets`). What the child runs is `Sem.dispatch`, the
+interpreter's dispatcher: a certificate proves it equal to the generated one on the certified workers,
+and `Air2Lean/SemSched.lean` carries the two equations to the whole program under `Sched.run`.
 -/
 
 namespace Air2Lean.Sem
@@ -26,12 +26,17 @@ open Lean.Order
 
 variable {Tgt : Type}
 
+section Program
+
+variable [SpawnTargets Tgt]
+
 /-- The semantics of a program's functions, with those named in `conc` in `ConcM`: their
 concurrent callees run by this oracle; every other name is `runOn`'s, a run with no stop (as
 `Zig.callMC` calls it). An atomic op of a function that is not in `conc` is stuck there
-(`Sem.evalStep_memM`). `Tgt`: the program's spawn targets (`Emit.lean`); no arm spawns. -/
-def runConc (Tgt : Type) (p : Prog) (names conc : List String) (name : String) (args : List Value) :
-    ConcM Tgt Value :=
+(`Sem.evalStep_memM`), and so is a bound call (`Sem.callValue_memM`). `Tgt`: the program's spawn
+targets (`Emit.lean`). -/
+def runConc (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (names conc : List String) (name : String)
+    (args : List Value) : ConcM Tgt Value :=
   if conc.contains name then
     match p.lookup name with
     | some f => execFunc p (runConc Tgt p names conc) f args
@@ -39,6 +44,34 @@ def runConc (Tgt : Type) (p : Prog) (names conc : List String) (name : String) (
   else ConcM.liftMem (runOn p names name args)
 partial_fixpoint
 
+/-- `SpawnTargets.ofTask` makes a target that decodes to a target of just this function and these
+arguments. -/
+theorem target_ofTask {Tgt : Type} {policy : Zig.SpawnPolicy} {task : Tgt → Option (String × List Value)}
+    {dec : String → List Value → Option Tgt} {name : String} {args : List Value} {t : Tgt}
+    (hd : dec name args = some t) (ht : task t = some (name, args)) :
+    (SpawnTargets.ofTask policy task dec).target? name args = some t := by
+  show (dec name args).filter (fun t => task t == some (name, args)) = some t
+  rw [hd]
+  exact Option.filter_eq_some_iff.mpr ⟨rfl, beq_iff_eq.mpr ht⟩
+
+/-- What a thread spawned for `t` runs if `G` answers calls: the function that `t` stands for, on the
+captured arguments. The result is dropped, as `Thread.spawn` and `Io.Group` do. -/
+def runTask (G : Oracle (ConcM Tgt)) (t : Tgt) : ConcM Tgt Unit :=
+  match SpawnTargets.task t with
+  | some (name, args) => discard (G name args)
+  | none => ConcM.liftMem (StateT.lift stuck)
+
+/-- The interpreter's dispatcher: a child runs the semantics of its function. -/
+def dispatch (p : Prog) (names conc : List String) : Tgt → ConcM Tgt Unit :=
+  runTask (runConc Tgt p names conc)
+
+theorem runTask_mono {G H : Oracle (ConcM Tgt)} (h : G ⊑ H) (t : Tgt) : runTask G t ⊑ runTask H t := by
+  unfold runTask
+  split
+  · exact MonoBind.bind_mono_left (h _ _)
+  · exact PartialOrder.rel_refl
+
+omit [SpawnTargets Tgt] in
 theorem liftMem_stuck_le {α : Type} (y : ConcM Tgt α) :
     (ConcM.liftMem (StateT.lift (stuck : Result α)) : ConcM Tgt α) ⊑ y :=
   fun _ _ => Zig.CoN.le.bot _
@@ -97,6 +130,30 @@ theorem runConc_le_of_table {p : Prog} {names conc : Table} {G : Oracle (ConcM T
     rcases List.mem_cons.mp hmem with he | he
     · subst name; exact hn f args hp
     · exact ih ht he
+
+/-- The two halves of `Io.Group.async` (`callValue`) are the operation of the generated code, with the
+task that the caller runs as its fallback. -/
+theorem groupAsyncStep_eq {σ : Type} (g : Zig.Ptr) (io : Zig.Io) (t : Tgt) (eager : ConcM Tgt Unit)
+    (policy : Zig.SpawnPolicy) :
+    (groupAsyncStep g io t >>= fun left => if left.isSome then Zig.callC eager else pure () :
+      Zig.CM Tgt σ Unit) = Zig.groupAsyncWithPolicyC policy g io t eager := by
+  unfold groupAsyncStep Zig.groupAsyncWithPolicyC
+  rw [bind_assoc]
+  refine bind_congr fun choice => ?_
+  by_cases h0 : choice = 0
+  · simp only [h0, Zig.groupAsyncOutcomeC, Zig.groupAsyncC, ite_true, bind_assoc]
+    refine bind_congr fun r => ?_
+    cases r with
+    | ok tid => simp only [bind_assoc, pure_bind, Option.isSome_none, Bool.false_eq_true, ite_false,
+        bind_pure_unit]
+    | error e => simp only [pure_bind, Option.isSome_some, ite_true]
+  by_cases h1 : choice = 1
+  · simp only [h1, Zig.groupAsyncOutcomeC, Nat.one_ne_zero, ite_true, ite_false, pure_bind,
+      Option.isSome_some]
+  · simp only [h0, h1, Zig.groupAsyncOutcomeC, ite_false, bind_assoc, pure_bind, Option.isSome_none,
+      Bool.false_eq_true, bind_pure_unit]
+
+end Program
 
 /-! ## Loops
 
@@ -245,7 +302,7 @@ theorem AllLeaves.sup (P : α → Prop) : ∀ {n : Nat} {c : CoN Tgt α n → Pr
 
 end Trees
 
-instance : LoopMonad (ConcM Tgt) where
+instance [SpawnTargets Tgt] : LoopMonad (ConcM Tgt) where
   map_adm {α β} f k := by
     have e : (fun v : ConcM Tgt α => f <$> v ⊑ k) =
         (fun v => ∀ n m, mapTree (fun p : α × Zig.Mem => (f p.1, p.2)) (v n m) ⊑ k n m) := rfl
@@ -278,14 +335,14 @@ instance : LoopMonad (ConcM Tgt) where
     exact AllLeaves.sup _ hc (CCPO.csup_spec hc) h
 
 /-- After a loop, two continuations need to agree only on the results that the loop has. -/
-theorem bind_congr_returns {α β : Type} {x : ConcM Tgt α} {Q : α → Prop} (hx : Returns Q x)
+theorem bind_congr_returns [SpawnTargets Tgt] {α β : Type} {x : ConcM Tgt α} {Q : α → Prop} (hx : Returns Q x)
     {k₁ k₂ : α → ConcM Tgt β} (h : ∀ a, Q a → k₁ a = k₂ a) : x >>= k₁ = x >>= k₂ := by
   funext n m
   exact AllLeaves.bind_congr (fun a k ha => congrFun (congrFun (h a.1 ha) k) a.2) (x n m) (hx n m)
 
 /-- What every result of a loop of the semantics satisfies, the generated loop it commutes with
 satisfies for its encoded results. -/
-theorem returns_transfer {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop} {x₁ : Zig.CM Tgt σ₁ ε₁}
+theorem returns_transfer [SpawnTargets Tgt] {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop} {x₁ : Zig.CM Tgt σ₁ ε₁}
     {x₂ : Zig.CM Tgt σ₂ ε₂} {enc : ε₂ → ε₁} {F : σ₂ → σ₁} {s : σ₂}
     (heq : x₁.run (F s) = mapRes enc F <$> x₂.run s) (hok : Ok P x₁) :
     Returns (fun r => P (enc r.1)) (x₂.run s) := by
@@ -371,6 +428,45 @@ theorem cmpxchgWeakAsCOf_eq {n : Nat} [Zig.Packed α n] (o : Zig.ByteOrder) (s l
   exact bind_congr fun
     | none => rfl
     | some _ => map_callRC ..
+
+/-- A spawned thread drops its function's result, so the encoding of the result too. -/
+theorem discard_map (f : α → β) (x : ConcM Tgt α) : (discard (f <$> x) : ConcM Tgt Unit) = discard x := by
+  simp only [discard, Functor.discard, LawfulFunctor.map_const, Function.comp_apply, Functor.map_map,
+    Function.const_apply, Function.const]
+
+/-- A spawn's stop, with the result type written out: `simp` does not unfold `SyncOp.Resp`. -/
+def spawnStop (t : Tgt) : ConcM Tgt (Except Zig.ErrName Zig.ThreadId) := ConcM.sync (.spawn t)
+
+/-- `Zig.spawnWithPolicyC` without the locals, which it does not read. -/
+def spawnTree (policy : Zig.SpawnPolicy) (t : Tgt) : ConcM Tgt (Except Zig.ErrName Zig.ThreadId) :=
+  match policy with
+  | .available => spawnStop t
+  | .fallible => do
+    let c : Nat ← ConcM.sync (.pick (Zig.assignmentCount (Zig.spawnErrors.size + 1)))
+    let admits ← ConcM.liftMem (do pure (← get).spawnAdmits)
+    let choice := Zig.assignmentOutcome admits c
+    if choice = 0 then spawnStop t else pure (.error (Zig.spawnErrorAt (choice - 1)))
+
+theorem spawnWithPolicyC_lift (policy : Zig.SpawnPolicy) (t : Tgt) :
+    (Zig.spawnWithPolicyC policy t : Zig.CM Tgt σ _) = StateT.lift (spawnTree policy t) := by
+  cases policy with
+  | available => rfl
+  | fallible =>
+    have lift_bind {α β : Type} (x : ConcM Tgt α) (f : α → ConcM Tgt β) :
+        (StateT.lift (x >>= f) : Zig.CM Tgt σ β) = StateT.lift x >>= fun a => StateT.lift (f a) := by
+      apply StateT.ext; intro s
+      simp only [StateT.run_lift, StateT.run_bind, bind_assoc, pure_bind]
+    unfold Zig.spawnWithPolicyC Zig.assignmentChoiceC Zig.spawnOutcomeC spawnTree
+    simp only [bind_assoc, pure_bind]
+    refine .trans ?_ (lift_bind _ _).symm
+    refine bind_congr fun c => ?_
+    refine .trans ?_ (lift_bind _ _).symm
+    refine bind_congr fun a => ?_
+    by_cases h : Zig.assignmentOutcome a c = 0
+    · simp only [h, ite_true]; rfl
+    · simp only [h, ite_false]; rfl
+
+theorem spawnC_lift (t : Tgt) : (Zig.spawnC t : Zig.CM Tgt σ _) = StateT.lift (spawnTree .available t) := rfl
 
 /-! ### Atomic ops on a `bool`
 
@@ -462,6 +558,8 @@ end BoolAtomic
 
 attribute [air_sem] boolPacked_ok atomicLoadBits_bool atomicLoadBits_bool_unordered atomicStoreBits_bool
   atomicStoreBits_bool_unordered atomicRmwBits_bool cmpxchgBits_bool
+
+attribute [air_sem] spawnWithPolicyC_lift spawnC_lift Zig.joinC Zig.detachC
 
 attribute [air_sem] freeC_nil freeC_cons liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_ite
   Zig.Auto.liftMem_bind Zig.Auto.liftMem_ite Zig.Auto.liftMem_throw Zig.CNorm.liftMem_pure Zig.CNorm.liftMem_lift_pure

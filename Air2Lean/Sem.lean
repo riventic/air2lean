@@ -6,6 +6,8 @@ import ZigLean.Float.CompilerRt
 import ZigLean.Float.Routes
 import ZigLean.Conc.Endian
 import ZigLean.Conc.PtrAtomic
+import ZigLean.Conc.Spawn
+import ZigLean.Conc.Future
 import Air2Lean.Air.Op
 import Air2Lean.Air.FloatRoutes
 import Air2Lean.SemAttr
@@ -121,6 +123,9 @@ inductive Value where
   it (`Zig.Byte`: undefined, a pointer's byte, …), as the generated `structure U where bytes :
   Vector Zig.Byte n` is (§Extern and packed unions). Its AIR type (`Env`) tells which union. -/
   | bytes (bs : Array Zig.Byte)
+  /-- A std object that the model owns (`Zig.ModelHandle`): a `std.Thread` by its thread id, `std.Io`.
+  Only the bound concurrent calls take and make one (`evalBound`). -/
+  | handle (h : Zig.ModelHandle)
   deriving DecidableEq, Inhabited
 
 /-- The aggregate of the fields or items `vs`. -/
@@ -203,29 +208,65 @@ one interpreter over both (`BodyMonad`). It differs between them in one place: a
 a sync op (`BodyMonad.conc`) has no meaning in `Zig.MemM`, so a sequential run of an atomic op is
 stuck. The monad defaults to `Zig.MemM` in `Oracle` and `Ctx`.
 
-`Tgt` is the program's type of spawn targets. The atomic ops do not depend on it; `Thread.spawn`,
-`Thread.join` and the futex calls (outside, `unsupported`) are steps of the same kind,
-`Zig.spawnC`, `Zig.joinC`, `Zig.futexWaitC` through `BodyMonad.conc`. -/
+`Tgt` is the program's type of spawn targets. The atomic ops do not depend on it. A bound
+concurrent call (`Thread.spawn`, `Thread.join`, a futex call: `boundFn?`) is a step of the same kind:
+the ZigLean operation that the emitted code runs, through `BodyMonad.conc`. A spawn holds its child as
+data, a `Tgt`; `SpawnTargets` ties that data to a function of the program and its arguments. -/
+
+/-- What a spawn target of a program stands for: `task t` is the function of the program and its
+captured arguments. `target?` is the target that a spawn of a function on arguments makes. Both may be
+`none` (a capture without a `Value`, an `Io.async` task): the spawn, or the child, is then stuck. A stuck
+run is below every other, so a certificate of a spawner is an equation of trees, never only `⊑`.
+
+Where each field is checked:
+* `policy` (the program's spawn policy, `--spawn-policy`) and `target?`: by the certificate. The step
+  equation of a spawner has the generated spawns on its other side, and holds at no other policy or target.
+* `task_target`: here, by whoever builds the structure (`ofTask` by a check at each spawn).
+* `task`, as what the scheduler runs for `t`: by nothing here. The scheduler runs a dispatcher, and that the
+  generated one runs `task t` is a hypothesis of the whole-program theorems (`hd` of `program_le` and
+  `program_eq`, `Air2Lean/SemSched.lean`). A certificate proves it (`dispatch_<fn>`). -/
+class SpawnTargets (Tgt : Type) where
+  policy : Zig.SpawnPolicy
+  target? : String → List Value → Option Tgt
+  task : Tgt → Option (String × List Value)
+  task_target : ∀ {name args t}, target? name args = some t → task t = some (name, args)
+
+/-- The targets that decode from a function and its arguments (`dec`) and stand for exactly them. -/
+@[instance_reducible] def SpawnTargets.ofTask {Tgt : Type} (policy : Zig.SpawnPolicy)
+    (task : Tgt → Option (String × List Value)) (dec : String → List Value → Option Tgt) : SpawnTargets Tgt where
+  policy := policy
+  target? name args := (dec name args).filter fun t => task t == some (name, args)
+  task := task
+  task_target h := eq_of_beq (Option.filter_eq_some_iff.mp h).2
+
+/-- A program without a spawn has no target. -/
+instance : SpawnTargets Empty := .ofTask .available nofun fun _ _ => none
 
 /-- `M` runs function bodies: a step over the memory, and a step of `Zig.ConcM Tgt`, which can stop at
-sync ops. -/
+sync ops, with the program's spawn targets. -/
 class BodyMonad (M : Type → Type) (Tgt : outParam Type) where
   mem {α : Type} : MemM α → M α
   conc {α : Type} : ConcM Tgt α → M α
+  targets : SpawnTargets Tgt
 
 /-- A sequential body: no sync op (stuck). -/
 instance : BodyMonad MemM Empty where
   mem x := x
   conc _ := StateT.lift stuck
+  targets := inferInstance
 
 /-- A concurrent body: a step over the memory does not stop. -/
-instance {Tgt : Type} : BodyMonad (ConcM Tgt) Tgt where
+instance {Tgt : Type} [SpawnTargets Tgt] : BodyMonad (ConcM Tgt) Tgt where
   mem := ConcM.liftMem
   conc x := x
+  targets := inferInstance
 
 theorem mem_memM {α : Type} (x : MemM α) : (BodyMonad.mem x : MemM α) = x := rfl
-theorem mem_concM {Tgt α : Type} (x : MemM α) : (BodyMonad.mem x : ConcM Tgt α) = ConcM.liftMem x := rfl
-theorem conc_concM {Tgt α : Type} (x : ConcM Tgt α) : (BodyMonad.conc x : ConcM Tgt α) = x := rfl
+theorem mem_concM {Tgt α : Type} [SpawnTargets Tgt] (x : MemM α) : (BodyMonad.mem x : ConcM Tgt α) = ConcM.liftMem x := rfl
+theorem conc_concM {Tgt α : Type} [SpawnTargets Tgt] (x : ConcM Tgt α) :
+    (BodyMonad.conc x : ConcM Tgt α) = x := rfl
+theorem targets_concM {Tgt : Type} [T : SpawnTargets Tgt] :
+    (BodyMonad.targets (ConcM Tgt) : SpawnTargets Tgt) = T := rfl
 
 /-- A call oracle: the meaning of a direct call by fully qualified name. -/
 abbrev Oracle (M : Type → Type := MemM) := String → List Value → M Value
@@ -734,6 +775,8 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .union _ layout none _, .bytes _ => layout == "extern" || layout == "packed"
   -- An enum by its tag (the tag type is `valOkIn`'s): a named one if the enum is exhaustive.
   | .enum _ _ exhaustive fields, w@(.int ..) => !exhaustive || w.named fields
+  | .thread, .handle (.thread _) => true
+  | .io, .handle .io => true
   | _, _ => false
 
 /-- `valOk` with the payload types of optionals and error unions: `?T` holds `null` or a `T` (a
@@ -2946,6 +2989,11 @@ def Value.ofOpt {α : Type} (g : α → Value) : Option α → Value
   | some a => .optSome (g a)
   | none => .optNone
 
+/-- An error union as a value (the encoding of a generated `Except Zig.ErrName α`). -/
+def Value.ofExcept {α : Type} (g : α → Value) : Except Zig.ErrName α → Value
+  | .ok a => .errOk (g a)
+  | .error n => .errErr n
+
 /-- The conversion of the cast `c` of `q`. -/
 def nullConv (c : NullCast) (q : Option Zig.Ptr) : MemM Value :=
   match c, q with
@@ -3892,6 +3940,164 @@ theorem evalStep_memM (f : Func) (env : Env) (i : Inst) :
   obtain ⟨id, ty, op⟩ := i
   cases op <;> first | rfl | (funext fr m; rfl)
 
+/-! ## Bound concurrent calls
+
+A call of a `std` function that the translator replaces by an operation of the thread model
+(`threadFn?`, the reviewed rows of `Air2Lean/StdModels.lean`) runs that operation, by the row: the
+one that the emitted code runs (`FCtx.lowerThreadCall`), so its meaning is ZigLean's (premises THR,
+SCH and the row's own). In a sequential body it is stuck, as an atomic op is.
+
+* A spawn makes the target of the worker's name and the captured arguments (`SpawnTargets.target?`). The
+  child is not run here: the scheduler runs it (`Sem.dispatch`).
+* A task that `Io.Group.async` leaves to the caller is an ordinary call of `SpawnTargets.task` of the
+  same target, so the task that the caller runs and the one that a thread would run cannot differ.
+* `Thread.spawn`'s configuration (stack size, allocator) is not read, as in the emitted code.
+* `Io.async` and `Io.Future` are stuck (`unsupported`): a future's task writes a result record. -/
+
+/-- The row of the thread model that the callee `name` is bound to. -/
+def boundFn? (f : Func) (name : String) : Option ThreadFn := threadFn? name f.ioModel
+
+section Bound
+
+variable {Tgt : Type}
+
+def Value.asThread : Value → Result Zig.ThreadId
+  | .handle (.thread tid) => pure tid
+  | _ => stuck
+
+def Value.asIo : Value → Result Zig.Io
+  | .handle .io => pure ⟨⟩
+  | _ => stuck
+
+/-- The target of a spawn of `worker` on the captured tuple `v`. -/
+def spawnTarget (T : SpawnTargets Tgt) (worker : Option String) (v : Value) : Result Tgt :=
+  match worker, v.items? with
+  | some name, some vs => match T.target? name vs with
+    | some t => pure t
+    | none => stuck
+  | _, _ => stuck
+
+/-- `Io.Group.async` up to the task that the caller runs itself: `some` of its target, or `none`
+if the group has it (a thread, or deferred). -/
+def groupAsyncStep {σ : Type} (g : Zig.Ptr) (io : Zig.Io) (t : Tgt) : Zig.CM Tgt σ (Option Tgt) := do
+  let choice : Nat ← StateT.lift (ConcM.sync (Tgt := Tgt) .asyncChoice)
+  if choice = 0 then
+    match ← StateT.lift (ConcM.sync (.spawn t)) with
+    | .ok tid => do
+      Zig.callMC (Zig.Thread.groupAdd g tid)
+      pure none
+    | .error _ => pure (some t)
+  else if choice = 1 then pure (some t)
+  else do
+    Zig.groupDeferC g io t
+    pure none
+
+/-- The two futex waits at the byte order of the target, on the value's dictionary. -/
+def futexWait (o : Zig.ByteOrder) (cancelable : Bool) (io : Zig.Io) (p : Zig.Ptr) (d : PackedDict)
+    (x : Value) : Zig.CM Tgt Frame Value :=
+  have := d.inst
+  match o, cancelable with
+  | .little, true => .ofExcept (fun _ => .void) <$> Zig.futexWaitCancelableC (n := d.bits) io p x
+  | .big, true => .ofExcept (fun _ => .void) <$> Zig.futexWaitCancelableCOf .big (n := d.bits) io p x
+  | .little, false => (fun _ => .void) <$> Zig.futexWaitC (n := d.bits) io p x
+  | .big, false => (fun _ => .void) <$> Zig.futexWaitCOf .big (n := d.bits) io p x
+
+/-- The value of a call of the row `fn` on `args`; `worker` is a spawn's function. The rows that call
+back into the program are `callValue`'s. -/
+def evalBound (T : SpawnTargets Tgt) (f : Func) (env : Env) (fn : ThreadFn) (worker : Option String)
+    (args : List Val) : Zig.CM Tgt Frame Value :=
+  let val (v : Val) : Zig.CM Tgt Frame Value := Zig.callRC (operand f env v)
+  let ptr (v : Val) : Zig.CM Tgt Frame Zig.Ptr := Zig.callRC (do (← operand f env v).asPtr)
+  let io (v : Val) : Zig.CM Tgt Frame Zig.Io := Zig.callRC (do (← operand f env v).asIo)
+  let thread (v : Val) : Zig.CM Tgt Frame Zig.ThreadId := Zig.callRC (do (← operand f env v).asThread)
+  match fn, args with
+  | .spawn, [_, capture] => do
+    let t ← Zig.callRC (spawnTarget T worker (← val capture))
+    pure (.ofExcept (fun tid => .handle (.thread tid)) (← Zig.spawnWithPolicyC T.policy t))
+  | .join, [h] => do Zig.joinC (← thread h); pure .void
+  | .detach, [h] => do Zig.detachC (← thread h); pure .void
+  | .futexWait, [i, p, v] | .futexWaitU, [i, p, v] =>
+    match (operandTy env v).bind (packable? f) with
+    | some d =>
+      if d.bits != 32 then Zig.callRC stuck else do
+      futexWait (byteOrder f) (fn == .futexWait) (← io i) (← ptr p) d (← Zig.callRC (packedOperand f env d v))
+    | none => Zig.callRC stuck
+  | .futexWake, [i, p, n] => do
+    Zig.futexWakeC (← io i) (← ptr p) (← Zig.callRC (do (← operand f env n).asInt 32))
+    pure .void
+  | .osLock, [p] => do Zig.osUnfairLockC (← ptr p); pure .void
+  | .osUnlock, [p] => do Zig.osUnfairUnlockC (← ptr p); pure .void
+  | .osTryLock, [p] => do pure (.bool (← Zig.osUnfairTryLockC (← ptr p)))
+  | .groupConcurrent, [g, i, capture] => do
+    let t ← Zig.callRC (spawnTarget T worker (← val capture))
+    pure (.ofExcept (fun _ => .void) (← Zig.groupConcurrentWithPolicyC T.policy (← ptr g) (← io i) t))
+  | .groupAwait, [g, i] => do
+    pure (.ofExcept (fun _ => .void) (← Zig.groupAwaitC (← ptr g) (← io i)))
+  | .groupCancel, [g, i] => do Zig.groupCancelC (← ptr g) (← io i); pure .void
+  | .checkCancel, [i] => do pure (.ofExcept (fun _ => .void) (← Zig.checkCancelC (← io i)))
+  | _, _ => Zig.callRC stuck
+
+end Bound
+
+/-- The value of a direct call that is no panic handler: a bound concurrent call by its row
+(`evalBound`), or the callee's by the oracle. -/
+def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String)
+    (worker : Option String) (args : Array Val) : StateT Frame M Value :=
+  let T : SpawnTargets Tgt := BodyMonad.targets M
+  match boundFn? c.func name, args.toList with
+  | none, vals => do
+    let vs ← liftR (vals.mapM (operand c.func env))
+    StateT.lift (c.call name vs)
+  | some .groupAsync, [g, io, capture] => do
+    let eager ← liftC (do
+      let t ← Zig.callRC (do spawnTarget T worker (← operand c.func env capture))
+      groupAsyncStep (← Zig.callRC (do (← operand c.func env g).asPtr))
+        (← Zig.callRC (do (← operand c.func env io).asIo)) t)
+    match eager with
+    | some t => match T.task t with
+      | some (name, vs) => do
+        let _ ← StateT.lift (c.call name vs)
+        pure .void
+      | none => liftR stuck
+    | none => pure .void
+  | some fn, vals => liftC (evalBound T c.func env fn worker vals)
+
+/-! The rewrites of a certificate, one per kind of callee: `callValue` has no equations of its own there. -/
+
+theorem callValue_call [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} (h : boundFn? c.func name = none)
+    (env : Env) (worker : Option String) (args : Array Val) :
+    (callValue c env name worker args : StateT Frame M Value) =
+      liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs) := by
+  unfold callValue; rw [h]
+
+theorem callValue_spawn [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String}
+    (h : boundFn? c.func name = some .spawn) (env : Env) (worker : Option String) (config capture : Val) :
+    (callValue c env name worker #[config, capture] : StateT Frame M Value) = liftC (do
+      let t ← Zig.callRC (spawnTarget (BodyMonad.targets M) worker (← Zig.callRC (operand c.func env capture)))
+      pure (.ofExcept (fun tid => .handle (.thread tid))
+        (← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t))) := by
+  unfold callValue; rw [h]; rfl
+
+theorem callValue_join [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String}
+    (h : boundFn? c.func name = some .join) (env : Env) (worker : Option String) (v : Val) :
+    (callValue c env name worker #[v] : StateT Frame M Value) = liftC (do
+      Zig.joinC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void) := by
+  unfold callValue; rw [h]; rfl
+
+theorem callValue_detach [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String}
+    (h : boundFn? c.func name = some .detach) (env : Env) (worker : Option String) (v : Val) :
+    (callValue c env name worker #[v] : StateT Frame M Value) = liftC (do
+      Zig.detachC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void) := by
+  unfold callValue; rw [h]; rfl
+
+/-- Over memory only a bound concurrent call is stuck, before its operands. -/
+theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
+    (callValue c env name worker args : SM Value) =
+      if (boundFn? c.func name).isSome then liftR stuck else
+        liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs) := by
+  unfold callValue
+  split <;> simp_all <;> rfl
+
 section Exec
 
 variable [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [BodyMonad M Tgt]
@@ -3956,12 +4162,11 @@ def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Fram
       | .refNew => some <$> liftR (refStore c.func env p v)
       | _ => do let _ ← liftMem (evalMem c.func env i); pure none)
     execBody c rest ((env.hold p held).set i.id i.ty .void)
-  | .call (.func name _ _) args => do
+  | .call (.func name _ worker) args => do
     match panicOf? name with
     | some e => liftR (throw e)
     | none => do
-      let vs ← liftR (args.toList.mapM (operand c.func env))
-      let v ← StateT.lift (c.call name vs)
+      let v ← callValue c env name worker args
       execBody c rest (env.set i.id i.ty v)
   | .line _ => execBody c rest env
   | .dbg _ _ => execBody c rest env
@@ -4145,8 +4350,11 @@ def kindReason (f : Func) : Nat → TyId → Option String
         else if layout == "packed" && (packedUnionBits? f t).isNone then
           some "packed union values with a field that is no integer, `bool`, enum or packed struct (stage 4)"
         else none
-    | some .allocator | some .thread | some .io | some .ioGroup | some (.future _) =>
-      some "std handles: allocator, thread, io, future (stage 6)"
+    -- A thread's handle and `std.Io` (`Value.handle`): results and arguments of the bound calls.
+    | some .thread | some .io => none
+    | some .allocator => some "`std.mem.Allocator` handles (stage 6)"
+    | some .ioGroup => some "`std.Io.Group` values (stage 6)"
+    | some (.future _) => some "`std.Io.Future` values (stage 6)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
 
 /-- Why `constVal` has no value for the payload `v` of an optional or error-union constant, or
@@ -4269,7 +4477,7 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)"
   | some (.vector ..) => if (encFor f t).isSome then none
     else some "a vector in memory whose lanes or layout have no memory encoding here (stage 5)"
-
+  | some .thread | some .io => some "a thread's handle or `std.Io` in memory (stage 6)"
   | _ => some "`void` in memory (not staged)"
 
 /-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
@@ -4474,6 +4682,16 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
       "`array_to_slice` of a pointer that is no array pointer (not staged)"
   | _ => []
 
+/-- Why a call of the row `fn` with the spawned function `worker` has no meaning here (`evalBound`),
+or `none`. `callOk`: as in `unsupported`. -/
+def boundReason (callOk : String → Bool) (fn : ThreadFn) (worker : Option String) : Option String :=
+  match fn with
+  | .futureAsync | .futureAwait | .futureCancel =>
+    some "`Io.async` and `Io.Future`: a future's task writes a result record (stage 6)"
+  | .spawn | .groupAsync | .groupConcurrent =>
+    if worker.any callOk then none else some "a spawn of a function outside the program (stage 6)"
+  | _ => none
+
 /-- The reasons that keep one instruction of `f` outside the fragment; none: the arm of `i` runs
 for the kinds of its operands. `isAlloc`, `tyOf`: as in `shapeReasons`. `callOk`: a direct call
 to this name has a meaning (a function of the program). -/
@@ -4486,13 +4704,21 @@ def unsupported (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Option
       | .call (.func callee ..) _ => (panicOf? callee).isSome
       | _ => false
     let callee : List String := match i.op with
-      | .call (.func callee ..) _ =>
-        if panicCall || callOk callee then []
-        else ["a function outside the program (an external or std model, stage 6)"]
+      | .call (.func callee _ worker) _ =>
+        if panicCall then [] else
+        match boundFn? f callee with
+        | some fn => (boundReason callOk fn worker).toList
+        | none =>
+          if callOk callee then []
+          else ["a function outside the program (an external or std model, stage 6)"]
       | .call .. => ["indirect calls (stage 6)"]
       | _ => []
-    -- A call to a panic handler evaluates no argument.
-    let vals := if panicCall then [] else opVals i.op
+    -- A call to a panic handler evaluates no argument, `Thread.spawn` not its configuration.
+    let vals := match i.op with
+      | .call (.func callee ..) args =>
+        if panicCall then []
+        else if boundFn? f callee == some ThreadFn.spawn then args.toList.drop 1 else args.toList
+      | op => opVals op
     -- `undefined` is the value of a `store` and of a `@memset` only (`cellVal`).
     let storeVal := match i.op with | .store _ v | .memset _ v => some v | _ => none
     let ofVal (v : Val) : List String :=
@@ -4561,6 +4787,11 @@ def Value.toPtr : Value → Zig.Ptr
   | .ptr p => p
   | _ => Zig.Ptr.null
 
+/-- The thread id a thread's handle holds (`0` for any other value). -/
+def Value.toThread : Value → Zig.ThreadId
+  | .handle (.thread tid) => tid
+  | _ => 0
+
 /-- The error an `errName` value holds (`""` for any other value). -/
 def Value.toErr : Value → Zig.ErrName
   | .errName n => n
@@ -4595,6 +4826,14 @@ theorem valOk_slice {c : Bool} {t : TyId} {v : Value}
     (h : valOk (.ptr "slice" c t) v = true) : v = .slice v.toSlice := by
   cases v <;> simp_all [valOk, Value.toSlice]
 
+theorem valOk_thread {v : Value} (h : valOk .thread v = true) : v = .handle (.thread v.toThread) := by
+  unfold valOk at h
+  split at h <;> first | rfl | (simp_all; done)
+
+theorem valOk_io {v : Value} (h : valOk .io v = true) : v = .handle .io := by
+  unfold valOk at h
+  split at h <;> first | rfl | (simp_all; done)
+
 theorem valOk_err {f : Func} {t : TyId} {names : Option (Array String)} {v : Value}
     (h : valOkIn f 3 t v = true) (ht : f.types[t]? = some (.errorSet names)) : v = .errName v.toErr := by
   cases v <;> simp_all [valOkIn, valOk, Value.toErr]
@@ -4618,6 +4857,26 @@ theorem monotone_liftCall {γ α : Type} [PartialOrder γ] (g : γ → M α) (hg
   apply monotone_of_monotone_apply; intro fr
   show monotone (fun x => (g x) >>= fun a => pure (a, fr))
   exact monotone_bind _ _ _ hg (monotone_const _)
+
+/-- A direct call is monotone in the call oracle, with a bound one's calls back into the program. -/
+theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List Value)
+    (view : InstId → Option (Array Value)) (env : Env) (name : String) (worker : Option String)
+    (vals : Array Val) :
+    monotone (fun o : Oracle M => callValue ⟨prog, f, args, o, view⟩ env name worker vals) := by
+  have hcall (n : String) (vs : List Value) :
+      monotone (fun o : Oracle M => (StateT.lift (o n vs) : StateT Frame M Value)) :=
+    monotone_liftCall _ (monotone_apply _ _ (monotone_apply _ _ monotone_id))
+  unfold callValue
+  dsimp only
+  split
+  · exact monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ => hcall _ _)
+  · refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun eager => ?_)
+    split
+    · split
+      · exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)
+      · exact monotone_const _
+    · exact monotone_const _
+  · exact monotone_const _
 
 /-- `Zig.monotone_loop` for a body over any monad. -/
 theorem monotone_loopOf {ε γ : Type} [PartialOrder γ] (f : γ → M ε) (again : ε → Bool)
@@ -4689,13 +4948,8 @@ theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
        subst_vars
        simp only [execInst]
        try simp only [*]
-       apply monotone_bind
-       · first | exact monotone_const _ | (dsimp only; exact monotone_const _)
-       · apply monotone_of_monotone_apply; intro vs
-         apply monotone_bind
-         · apply monotone_liftCall
-           exact monotone_apply _ _ (monotone_apply _ _ monotone_id)
-         · apply monotone_of_monotone_apply; intro v; apply_assumption
+       refine monotone_bind _ _ _ (monotone_callValue prog f args view _ _ _ _) ?_
+       apply monotone_of_monotone_apply; intro v; apply_assumption
        done)
     | (intros
        unfold execInst
@@ -5420,11 +5674,6 @@ theorem lift_map_run {α β : Type} (X : Result α) (g : α → β) (m : Zig.Mem
     (StateT.lift (g <$> X) : MemM β).run m = (fun r => (g r, m)) <$> X := by
   simp only [StateT.run_lift, bind_pure_comp, Functor.map_map, Function.comp_def]
 
-/-- An error union as a value (the encoding of a generated `Except Zig.ErrName α`). -/
-def Value.ofExcept {α : Type} (g : α → Value) : Except Zig.ErrName α → Value
-  | .ok a => .errOk (g a)
-  | .error n => .errErr n
-
 /-! Optionals and error unions, by constructor (a symbolic encoded value is rewritten by the
 `_ofOpt`/`_ofExcept` lemmas instead). -/
 theorem Value.optIsSome_some (v : Value) : (Value.optSome v).optIsSome false = pure true := rfl
@@ -5655,7 +5904,8 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
-  mem_memM mem_concM conc_concM run_liftC evalStep atomicOp
+  mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
+  callValue_call callValue_spawn callValue_join callValue_detach boundFn? spawnTarget Value.asThread
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? packedUnionBits? Option.orElse
   Option.isSome_some

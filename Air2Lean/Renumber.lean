@@ -275,7 +275,7 @@ theorem renV_of_noCell (ρ : InstId → InstId) : ∀ {v : Value}, v.noCell = tr
     simp only [renV, renV_of_noCell ρ h.1, renV_of_noCell ρ h.2]
   | .aggNil, _ => rfl
   | .int .., _ | .bool _, _ | .void, _ | .ptr _, _ | .slice _, _ | .optNone, _ | .errErr _, _
-  | .errName _, _ | .float .., _ | .bytes _, _ => rfl
+  | .errName _, _ | .float .., _ | .bytes _, _ | .handle _, _ => rfl
 
 /-- `v` is the address of a read-only copy (`copyAlloc`), whose value, if it has one, holds no
 such address and no register cell. -/
@@ -1731,10 +1731,12 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
     intro i rest env name nr sp args hop hn ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp)
-    simp only [execInst, hn]
-    refine ok_bind' (ok_lift (rok_mapM args.toList fun v hv =>
-      ho v (List.mem_cons_of_mem _ hv))) fun vs hvs => ?_
-    exact ok_bind' (ok_liftMem (hcf name vs hvs)) fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2
+    simp only [execInst, hn, callValue_memM]
+    refine ok_bind' (Q := (Value.noCell · = true)) ?_ fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2
+    split
+    · exact ok_lift rok_stuck
+    · exact ok_bind' (ok_lift (rok_mapM args.toList fun v hv =>
+        ho v (List.mem_cons_of_mem _ hv))) fun vs hvs => ok_liftMem (hcf name vs hvs)
   case case21 =>
     intro i rest env n hop ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -2264,7 +2266,13 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       exact mapM_map_congr _ _ _ _ fun a ha => by
         rw [operand_withBody, (agree_of_clear hρ hinv a fun b hb =>
           hc b hb a (List.mem_cons_of_mem _ ha)).1]
-    simp only [renInst, renFlat, renVal, execInst, renCtx, hn]
+    simp only [renInst, renFlat, renVal, execInst, renCtx, hn, callValue_memM]
+    by_cases hb : (boundFn? c.func name).isSome = true
+    · have hb' : (boundFn? (renFunc ρ c.func) name).isSome = true := hb
+      rw [if_pos hb', if_pos hb]
+      exact sim_bind (sim_stuck (g := renV ρ)) (Q := fun _ => False) (ok_lift rok_stuck) fun _ h => h.elim
+    have hb' : ¬ (boundFn? (renFunc ρ c.func) name).isSome = true := hb
+    rw [if_neg hb', if_neg hb, bind_assoc, bind_assoc]
     exact sim_bind (sim_liftR_eq hvs)
       (ok_lift (rok_mapM args.toList fun v hv => operand_noCell hinv v fun b hb =>
         hc b hb v (List.mem_cons_of_mem _ hv))) fun vs hvs =>

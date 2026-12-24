@@ -1,3 +1,7 @@
+atomics.mpRelAcq
+atomics.mpRelaxed
+atomics.stackPush
+atomics.twoPlusTwoW
 basic.absDiff
 basic.clampAdd
 basic.classify
@@ -104,6 +108,10 @@ slices.sentinelArr
 slices.sumMid
 slices.sumZ
 slices.total
+threads.claimOnce
+threads.disjoint
+threads.race
+threads.xchgRace
 variants.advance
 variants.area
 variants.codeOf

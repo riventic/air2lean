@@ -43,6 +43,7 @@ ESCAPES = Path("assurance/kernel-escapes.json")
 # Files that import a module generated at gate time, and the gate script that compiles and
 # audits them with `theorem_universe.py gate`.
 GATES = {
+    "tests/roadmap/air-semantics/WholeProgram.lean": "tests/roadmap/air-semantics/test_lean.py",
     "tests/roadmap/alloc-translated/PageRemapOld.lean": "tests/roadmap/alloc-translated/check.sh",
     "tests/roadmap/bitops/GeneratedBitset.lean": "tests/roadmap/bitops/check.sh",
     "tests/roadmap/dispatch/CountdownProof.lean": "tests/roadmap/dispatch/check.sh",

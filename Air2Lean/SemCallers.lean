@@ -517,7 +517,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
     intro i; obtain ⟨id, ty, op⟩ := i; intro rest env; intros
     simp only at *
     subst_vars
-    simp only [execInst, evalStep_memM]
+    simp only [execInst, evalStep_memM, callValue_memM]
     try simp only [*, ↓reduceIte, Bool.false_eq_true]
     repeat' (first
       | assumption

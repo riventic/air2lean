@@ -369,7 +369,7 @@ TRUSTED_ITEM_READS = {
 
 def check_no_escape_hatches():
     paths = [ROOT / 'Air2Lean/Sem.lean', ROOT / 'Air2Lean/SemView.lean', ROOT / 'Air2Lean/SemAttr.lean',
-             ROOT / 'Air2Lean/SemNames.lean', ROOT / 'Air2Lean/SemConc.lean',
+             ROOT / 'Air2Lean/SemNames.lean', ROOT / 'Air2Lean/SemConc.lean', ROOT / 'Air2Lean/SemSched.lean',
              ROOT / 'Air2Lean/SemReads.lean', ROOT / 'Air2Lean/SemCallers.lean',
              ROOT / 'Air2Lean/Certificate.lean',
              ROOT / 'Air2Lean/CanonSem.lean', ROOT / 'Air2Lean/CanonCertificate.lean',
