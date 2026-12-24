@@ -86,6 +86,39 @@ decoding facts. This is the reverse view of folding stored bytes into a typed va
     obtain ⟨A, S, K, bs, ⟨ha, hs, hv, hK⟩, hb⟩ := FTotalTriple.up_pts_iff_bytesAt.mp h
     exact ⟨A, S, K, bs, sep_lift.mpr ⟨⟨hs, hv⟩, ⟨⟨ha, hK, hb.1⟩, hb.2⟩⟩⟩
 
+/-! ## Alignment -/
+
+variable {p p' : Ptr} {a' : Nat} {v : T} in
+/-- A typed value at a weaker alignment. -/
+theorem EUpd.pts_align_le (hp : p = p') (h : a' ∣ a) :
+    EUpd (up (pts p a v)) (up (pts p' a' v)) := hp ▸
+  EUpd.of_imp fun _ ⟨⟨A, S, K, bs, ha, hr⟩, hk⟩ =>
+    ⟨⟨A, S, K, bs, Nat.mod_eq_zero_of_dvd (Nat.dvd_trans h (Nat.dvd_of_mod_eq_zero ha)), hr⟩, hk⟩
+
+variable {p p' : Ptr} {a' : Nat} {v : T} {w : U} in
+/-- **A typed value at the alignment that a neighbour gives**: an owned value of the same block at
+alignment `b` fixes the block's address up to `b`. -/
+theorem EUpd.pts_align_of (hp : p = p') (hq : q.block = p.block) (hT : 0 < Enc.size T) (hU : 0 < Enc.size U)
+    (hb : a' ∣ b) (ho : (a' : Int) ∣ q.off - p.off) :
+    EUpd (up (pts p a v) ⋆ up (pts q b w)) (up (pts p' a' v) ⋆ up (pts q b w)) := by
+  subst hp
+  intro m r rF hh h _
+  obtain ⟨r₁, r₂, hd, rfl, ⟨⟨A, S, K, bs, ha, hs, hv, hbs, hK⟩, hk⟩,
+    ⟨⟨A', S', K', cs, ha', hs', hv', hcs, hK'⟩, hk'⟩⟩ := h
+  obtain ⟨blk, hpb, h0, -⟩ := id hbs
+  obtain ⟨blk', hqb, h0', -⟩ := id hcs
+  obtain ⟨hA, -⟩ := Auto.facts_regions_labels (a := a) (a' := b) hpb (hq.trans hpb)
+    (hs ▸ hT) (hs' ▸ hU) m _ rF hh ⟨r₁, r₂, hd, rfl, ⟨⟨ha, hK, hbs⟩, hk⟩, ⟨ha', hK', hcs⟩, hk'⟩ ‹_›
+  subst hA
+  refine ⟨_, hh, r₁, r₂, hd, rfl, ⟨⟨A, S, K, bs, ?_, hs, hv, hbs, hK⟩, hk⟩,
+    ⟨⟨A, S', K', cs, ha', hs', hv', hcs, hK'⟩, hk'⟩⟩
+  have h1 : (a' : Int) ∣ ((A + q.off.toNat : Nat) : Int) :=
+    Int.natCast_dvd_natCast.mpr (Nat.dvd_trans hb (Nat.dvd_of_mod_eq_zero ha'))
+  have h2 := Int.dvd_sub h1 ho
+  refine Nat.mod_eq_zero_of_dvd (Int.natCast_dvd_natCast.mp ?_)
+  rwa [show ((A + q.off.toNat : Nat) : Int) - (q.off - p.off) = ((A + p.off.toNat : Nat) : Int) by
+    omega] at h2
+
 /-! ## Byte rules -/
 
 /-- **Load** of a `U` at byte `o` of a region whose bytes there decode to `v`. -/
