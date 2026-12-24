@@ -366,9 +366,10 @@ SEM = {
                                'opt.nonnull.some opt.nonnull.none'),
     'opt-null-not-negated': one(IS_NULL, IS_SOME,
                                 'opt.null.some opt.null.none'),
-    'opt-null-undef-observed': one('    | true, .ptr p => Zig.optPtrIsSome (some p)\n',
-                                   '    | true, .ptr _ => pure true\n',
-                                   'opt.ptr.undef.null opt.ptr.undef.nonnull'),
+    # The tests take an optional pointer or slice for one with a flag: they do not observe its address.
+    'opt-null-undef-observed': dict(
+        one(IS_SOME, '', 'opt.ptr.undef.null opt.ptr.undef.nonnull opt.slice.undef.null'),
+        edits=[(arm, arm.replace('(ptrOpt f ((operandTy env a).getD 0))', 'false')) for arm in (IS_SOME, IS_NULL)]),
     'opt-payload-identity': one('      (← operand f env a).optGet else stuck',
                                 '      pure (← operand f env a) else stuck', 'opt.payload'),
     'opt-wrap-untyped': guarded('wrapOptional', 'optTy f i.ty', 'opt.wrap.type'),
@@ -1308,13 +1309,10 @@ def run(names, jobs):
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             results = [pool.submit(job, name) for name in names]
-            try:
-                for result in results:
-                    result.result()
-            except BaseException:
-                # A survivor or an invalid mutant ends the run: the mutants not started stay so.
-                pool.shutdown(cancel_futures=True)
-                raise
+        # A survivor or an invalid mutant fails the run, which reports all of them.
+        failures = [str(failure) for failure in (result.exception() for result in results) if failure]
+    if failures:
+        raise SystemExit('\n'.join(failures))
     print(f'air-semantics mutants: {len(names)} killed')
 
 
