@@ -218,7 +218,7 @@ theorem ptrAddr_run_addrIn (p : Ptr) (m : Mem) : (ptrAddr p).run m = match addrI
     | some v => pure (v, m) | none => throw .illegal := by
   obtain ⟨pb, po⟩ := p
   cases pb with
-  | none => rfl
+  | none => by_cases h0 : 0 ≤ po <;> simp [ptrAddr, addrIn, h0] <;> rfl
   | some b =>
     cases hb : m.blocks[b]? <;>
       simp [ptrAddr, addrIn, hb, zig_unfold, get, getThe, MonadStateOf.get, StateT.get,

@@ -3157,29 +3157,34 @@ def admitIntPtr (f : Func) (ty : TyId) (addr : Nat) : Bool :=
         (match l.ptrAlign with | some a => a != 0 && addr % a == 0 | none => false)
     | none => false)
 
+/-- The rejection of `what`, an `undefined` operand of instruction `id` of `f`. -/
+def undefMessage (f : Func) (id : InstId) (what : String) : String :=
+  s!"{f.name}: inst {id}: {what} is outside the subset (`undefined` is never read as \
+    a default; only a store or `memset` writes it, as undefined bytes)"
+
 /-- `undefined` in an instruction operand is never replaced by a default (`0`, `false`) that a
 later read could observe. A store writes undefined bytes: a wholly `undefined` value
 (`Zig.storeUndef`) and a partly `undefined` one, whose undefined items and fields at any depth
 (`undefByteRanges`) are undefined bytes of the one store. Its place becomes a stack block
-(`escapingAllocs`). `memset` of a wholly `undefined` item writes undefined bytes. Every other
-`undefined` operand (a call argument, a return or block result, an `aggregate_init` element,
-an arithmetic, `select` or atomic operand, a partly `undefined` `memset` item, an `undefined`
-`shuffle` lane) has no explicit form in a value and is outside the subset, except
-`Thread.spawn`'s `SpawnConfig`, which the model does not read. `tyOf` is the operand's type. -/
+(`escapingAllocs`). `memset` of a wholly `undefined` item writes undefined bytes. A call argument
+is admitted where no callee reads the parameter, which the program check decides
+(`undefArgIssues`). Every other `undefined` operand (a return or block result, an
+`aggregate_init` element, an arithmetic, `select` or atomic operand, a partly `undefined`
+`memset` item, an `undefined` `shuffle` lane) has no explicit form in a value and is outside the
+subset. `tyOf` is the operand's type. -/
 def checkUndefOperands (f : Func) (tyOf : Val → Option TyId) (i : Inst) : Except String Unit := do
-  let fail {α : Type} (what : String) : Except String α :=
-    throw s!"{f.name}: inst {i.id}: {what} is outside the subset (`undefined` is never read as \
-      a default; only a store or `memset` writes it, as undefined bytes)"
-  -- `--allocator-model translated`: an `undefined` single/many-item pointer operand is an
-  -- arbitrary non-dereferenceable pointer (`Zig.undefPtr`), e.g. `page_allocator.ptr`.
-  let hasUndef (v : Val) : Bool := v.hasUndefExcept f.admitsUndefPtr
+  let fail {α : Type} (what : String) : Except String α := throw (undefMessage f i.id what)
+  -- `--allocator-model translated`: an `undefined` single/many-item pointer operand is a pointer
+  -- without an address (`Zig.undefPtr`), e.g. `page_allocator.ptr`. An atomic access takes none:
+  -- the model's pointer compare-exchange compares identities, and an `undefined` one has none.
+  let atomic := i.op.effects.access.any (·.2 matches .atomic)
+  let hasUndef (v : Val) : Bool := v.hasUndefExcept fun t => !atomic && f.admitsUndefPtr t
   let (written, rest) : Option Val × Array Val := match i.op with
     | .store p v => (some v, #[p])
     | .memset p v => (some v, #[p])
-    -- `Thread.spawn`'s `SpawnConfig` is not a value of the model (`FCtx.threadCall`); the
-    -- fallible policy reads its fields and rejects an `undefined` one.
-    | .call callee@(.func name ..) args =>
-      (none, #[callee] ++ if threadFn? name f.ioModel == some .spawn then args.extract 1 else args)
+    -- The arguments are `undefArgIssues`'. `Thread.spawn`'s `SpawnConfig` is not a value of the
+    -- model (`FCtx.threadCall`); the fallible policy reads its fields and rejects an `undefined` one.
+    | .call callee _ => (none, #[callee])
     | op => (none, valueOperands op ++ ptrOperands op)
   if rest.any hasUndef then fail "an `undefined` operand"
   if let .shuffle _ _ mask := i.op then
@@ -4782,7 +4787,7 @@ callee types per call; the other kinds exist only in the whole-program validator
 inductive ProgramIssueKind where
   | model | structure | sharedDefinition | stdConflict | indirectCallee | indirectTarget
   | callSignature | progressHint | modelSignature | spawnTarget | spawnWorker | threadSpawn
-  | callee | memory | fallibleSpawn | futureCancel | ioTaskThreadlocal
+  | callee | memory | fallibleSpawn | futureCancel | ioTaskThreadlocal | undefArgument
   deriving BEq, Repr
 
 def ProgramIssueKind.collectedPerCall : ProgramIssueKind → Bool
@@ -4796,6 +4801,33 @@ structure ProgramIssue where
   function : Option String := none
   instruction : Option Nat := none
   message : String
+
+/-- The `undefined` arguments (`Func.undefArgs`) that a function may read (`readParams`). Zig
+gives `undefined` no value: each read may see another one, and a branch on it is illegal
+behaviour, so neither a default nor one arbitrary value stands for it. An argument that no
+function of the call reads needs none. `modelled`: the symbols with a registry model. -/
+def undefArgIssues (funcs : Array Func) (modelled : String → Bool) : Array ProgramIssue := Id.run do
+  let calls := funcs.flatMap fun f => f.allInsts.flatMap fun i =>
+    (f.undefArgs i.op).map fun (k, _) => (f, i, k)
+  if calls.isEmpty then return #[]
+  let refs := fnRefs funcs
+  let translated := funcs.foldl (init := ({} : Std.HashSet String)) fun acc f =>
+    if modelled f.name || modelledStdFn f.name f.allocatorModel f.ioModel ||
+        ownerCheckedUnlocks.contains f.name then acc
+    else acc.insert f.name
+  let read := readParams funcs refs translated.contains
+  calls.filterMap fun (f, i, k) => do
+    let .call callee _ := i.op | none
+    let converted : Bool := match callee with
+      | .func name .. => (AbiCall.of? f.abiCalls name).any (·.param? k |>.isSome)
+      | _ => false
+    let why : String ← match f.callTargets? refs translated.contains callee with
+      | none => some "of a call that can run code that is not translated"
+      | some targets =>
+        if converted then some "with a C-ABI conversion" else
+        (targets.find? fun t => read.contains (t, k)).map fun t => s!"that '{t}' may read"
+    some { kind := .undefArgument, function := f.name, instruction := i.id,
+           message := undefMessage f i.id s!"an `undefined` operand, argument {k} {why}," }
 
 /-- Definitions which emission shares by name must agree across every file. -/
 private def sharedDefinitionIssues (funcs : Array Func) : Array OperandTypes × Array ProgramIssue := Id.run do
@@ -5935,6 +5967,8 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
           else if !modelledStdFn callee f.allocatorModel f.ioModel then
             issues := issues.push (issue .callee
               s!"{f.name}: the callee '{callee}' has no AIR file and no model (add its name to the example's `filter` file, docs/std-models.md)")
+  issues := issues ++ undefArgIssues funcs fun name =>
+    modelSymbols.contains name || selectedCallees.contains name
   -- Needs the whole program (before the memory items, as `checkProgram` always reported them): every task an `Io.async` reaches (`checkFutureCancelation`).
   if let .error message := checkFutureCancelation funcs then
     issues := issues.push { kind := .futureCancel, message }

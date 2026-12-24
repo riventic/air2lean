@@ -99,14 +99,8 @@ private theorem ptrIsNull_run (m : Mem) (p : Ptr) :
     (ptrIsNull p).run m = match addrIn m.blocks p with
       | some a => pure (decide (a = 0), m)
       | none => throw .illegal := by
-  obtain ⟨pb, po⟩ := p
-  cases pb with
-  | none => rfl
-  | some b =>
-    cases hb : m.blocks[b]? <;>
-      simp [ptrIsNull, ptrAddr, addrIn, hb, StateT.run, bind, StateT.bind, get, getThe,
-        MonadStateOf.get, StateT.get, pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.bind,
-        ExceptT.bindCont, throw, throwThe, MonadExceptOf.throw] <;> rfl
+  simp only [ptrIsNull, StateT.run_bind, ptrAddr_run_addrIn]
+  cases addrIn m.blocks p <;> rfl
 
 /-- Only non-null asserted: the C-pointer unwrap of the cast rules (`ptrRequireNonNull`). -/
 theorem abiPtr_nonNull_eq (m : Mem) (p : Ptr) :

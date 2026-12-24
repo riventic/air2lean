@@ -200,7 +200,9 @@ theorem Silent.get : Silent (get : MemM Zig.Mem) := fun m => .inr (.inr ⟨m, rf
 theorem ptrAddr_silent (p : Zig.Ptr) : Silent (Zig.ptrAddr p) := by
   unfold Zig.ptrAddr
   split
-  · exact Silent.pure _
+  · split
+    · exact Silent.pure _
+    · exact Silent.illegal
   · refine Silent.bind Silent.get fun s => ?_
     split
     · exact Silent.pure _

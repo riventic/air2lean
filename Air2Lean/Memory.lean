@@ -437,6 +437,17 @@ def Val.isInst (a : InstId) : Val → Bool
   | .inst id => id == a
   | _ => false
 
+/-- The instructions that `v` refers to, at any depth. -/
+def Val.insts (v : Val) : Array InstId :=
+  match v with
+  | .inst id => #[id]
+  | .agg _ elems => elems.attach.flatMap fun ⟨e, _⟩ => e.insts
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => v.insts
+  | .sliceConst _ p l => p.insts ++ l.insts
+  | _ => #[]
+termination_by sizeOf v
+decreasing_by all_goals simp_wf; decreasing_trivial
+
 /-- `v` refers to one of the instructions `ids`. -/
 def Val.instIn (ids : Array InstId) : Val → Bool
   | .inst id => ids.contains id
@@ -609,12 +620,29 @@ def Val.pointsToMem (v : Val) : Bool :=
 termination_by sizeOf v
 decreasing_by all_goals simp_wf; decreasing_trivial
 
-/-- `--allocator-model translated`: an `undefined` operand of type `t` is an arbitrary
-non-dereferenceable pointer (`Zig.undefPtr`, an oracle read): `t` is a single/many-item
-pointer. -/
+/-- `--allocator-model translated`: an `undefined` operand of type `t` is a pointer without an
+address (`Zig.undefPtr`): `t` is a single/many-item pointer. -/
+def admitsUndefPtr (mode : AllocatorModel) (types : Array Ty) (t : TyId) : Bool :=
+  mode == .translated &&
+    (match types[t]? with | some (.ptr "one" ..) | some (.ptr "many" ..) => true | _ => false)
+
+/-- `admitsUndefPtr` of a type of `f`. -/
 def Func.admitsUndefPtr (f : Func) (t : TyId) : Bool :=
-  f.allocatorModel == .translated &&
-    (match f.types[t]? with | some (.ptr "one" ..) | some (.ptr "many" ..) => true | _ => false)
+  Air2Lean.admitsUndefPtr f.allocatorModel f.types t
+
+/-- The arguments of `op`, a call, that are or contain an `undefined` which no value of the model
+stands for (`Func.admitsUndefPtr`): `(k, argument k)`. The program check admits one only where no
+callee reads the parameter (`readParams`, `Check.lean`'s `undefArgIssues`), and the emitter
+passes `Zig.undefArg`. `Thread.spawn`'s `SpawnConfig` is not a value of the model. -/
+def Func.undefArgs (f : Func) (op : Op) : Array (Nat × Val) :=
+  match op with
+  | .call callee args =>
+    let config := match callee with
+      | .func name .. => threadFn? name f.ioModel == some .spawn
+      | _ => false
+    args.zipIdx.filterMap fun (a, k) =>
+      if a.hasUndefExcept f.admitsUndefPtr && !(config && k == 0) then some (k, a) else none
+  | _ => #[]
 
 /-- A pointer or optional pointer type: `Zig.Ptr` or `Option Zig.Ptr` in the model; a slice
 (`Zig.Slice`) too. -/
@@ -763,6 +791,60 @@ def Func.callees (f : Func) (refs : Array (String × String)) : Array String :=
   f.allInsts.filterMap (fun i => match i.op with
     | .call (.func nm false ..) _ => some nm
     | _ => none) ++ f.indirectCallees refs
+
+/-- The functions of the program that a call of `callee` in `f` can run, all of them translated
+(`translated`); `none` if it can run other code: an extern, modelled or missing callee, or the
+environment of an open interface (`Func.openFnTys`). -/
+def Func.callTargets? (f : Func) (refs : Array (String × String)) (translated : String → Bool)
+    (callee : Val) : Option (Array String) := do
+  let targets ← match callee with
+    | .func name .. => some #[name]
+    | _ => do
+      let tn ← f.calleeValFnTy? callee
+      if f.openFnTys.contains tn then none
+      some (refs.filterMap fun (t, name) => if t == tn then some name else none)
+  if targets.all translated then some targets else none
+
+/-- The parameters `(function, index)` that some run may read: the function uses the parameter in
+an instruction other than `dbg`, except as argument `k` of a call all of whose targets
+(`Func.callTargets?`) leave their parameter `k` unread. The least such set, so a parameter that
+recursive calls only pass around is unread. A `noalias` parameter counts as read
+(`Noalias.analyze`), and so does an argument with a C-ABI conversion (`Func.abiCalls`), which
+observes the value. -/
+def readParams (funcs : Array Func) (refs : Array (String × String))
+    (translated : String → Bool) : Std.HashSet (String × Nat) := Id.run do
+  let mut read : Std.HashSet (String × Nat) := {}
+  -- `(p, targets, k)`: parameter `p` is passed as argument `k` of a call of `targets`.
+  let mut passed : Array ((String × Nat) × Array String × Nat) := #[]
+  for f in funcs do
+    let insts := f.allInsts
+    let params : Std.HashMap InstId Nat := insts.foldl (init := {}) fun acc i => match i.op with
+      | .arg k => acc.insert i.id k
+      | _ => acc
+    for k in f.noalias do read := read.insert (f.name, k)
+    for i in insts do
+      let (uses, args, targets) : Array Val × Array Val × Option (Array String) := match i.op with
+        | .call callee args => (#[callee], args, f.callTargets? refs translated callee)
+        | op => (valueOperands op ++ ptrOperands op, #[], none)
+      let abi := match i.op with
+        | .call (.func name ..) _ => AbiCall.of? f.abiCalls name
+        | _ => none
+      for v in uses do
+        for a in v.insts do
+          if let some p := params[a]? then read := read.insert (f.name, p)
+      for (v, k) in args.zipIdx do
+        for a in v.insts do
+          if let some p := params[a]? then
+            match v, targets, abi.bind (·.param? k) with
+            | .inst _, some targets, none => passed := passed.push ((f.name, p), targets, k)
+            | _, _, _ => read := read.insert (f.name, p)
+  -- Each round that changes `read` adds the parameter of an entry of `passed`.
+  for _ in [:passed.size] do
+    let next := passed.filter fun (p, targets, k) =>
+      !read.contains p && targets.any fun t => read.contains (t, k)
+    if next.isEmpty then return read
+    read := next.foldl (fun read (p, _, _) => read.insert p) read
+  return read
 
 /-- The names of the functions in `funcs` that use memory: the local reasons, then every caller
 of such a function, up to a fixpoint. -/

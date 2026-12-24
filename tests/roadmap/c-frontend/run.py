@@ -71,6 +71,10 @@ COMPILER_RT = ["-fcompiler-rt"]
 # export asks for these prefixes; `stage_air_export` adds the other std callees by name, and the
 # libc functions by the symbols the program calls (the compilation's export table).
 STD_FILTER = ["zig.c_translation."]
+# The translator's page-mapping boundary (premise OSM-01, `Air2Lean/StdModels.lean`): calls of
+# these std functions are the trusted OS model's, also where std reaches the kernel through libc,
+# so the closure stops there and their bodies (musl's C functions below them) are not exported.
+OS_BOUNDARY = {"posix.mmap", "posix.munmap", "posix.mremap"}
 EXPORT_TABLE = "export-table.air2lean"
 # The libc definitions are weak (`lib/c.zig` `symbol`): the translator binds them under premise
 # EXT-07 (the image links no other definition of the symbol), which the header records.
@@ -370,7 +374,7 @@ def stage_air_export(zig_air, zig_file, module, work):
         pending = sorted(reached)
         while pending:
             for callee in refs.get(pending.pop(), ()):
-                if callee not in reached:
+                if callee not in reached and callee not in OS_BOUNDARY:
                     reached.add(callee)
                     pending.append(callee)
         missing = sorted(n for n in reached - set(refs) if not n.startswith(PANIC_PREFIX))

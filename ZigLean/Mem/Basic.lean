@@ -28,7 +28,8 @@ namespace Zig
 abbrev BlockId := Nat
 
 /-- A pointer: a block and a byte offset into it. `block = none`: a pointer without a block;
-every access through it throws `.illegal`. -/
+every access through it throws `.illegal`. Its offset is its address, or negative for a pointer
+that has none (`undefPtr`). -/
 structure Ptr where
   block : Option BlockId
   off : Int
@@ -608,10 +609,15 @@ as `ret_addr`. -/
 def returnAddress : MemM (BitVec 64) := arbitraryWord
 
 /-- An `undefined` pointer operand (`--allocator-model translated`, e.g. the `ptr` of
-`std.heap.page_allocator`): a pointer without a block at an arbitrary address
-(`arbitraryWord`), so every access through it throws `.illegal`. -/
+`std.heap.page_allocator`): a pointer without a block at a negative offset, which has no address
+(`addrIn`), so every access through it and every observation of its address (`ptrAddr`: a
+comparison, `@intFromPtr`, an alignment or null check) throws `.illegal`. It can only be passed
+on, copied and stored. An arbitrary but fixed address (the oracle word alone) would claim too
+much: each use of an LLVM `undef` may see another value, so a native `ReleaseSafe` build finds
+bit 1 of `@intFromPtr(p)` both clear and set (`tests/roadmap/undef-operands`). The oracle word
+keeps two `undefined` pointers from being provably the same pointer. -/
 def undefPtr : MemM Ptr := do
-  pure ⟨none, (← arbitraryWord).toNat⟩
+  pure ⟨none, -1 - (← arbitraryWord).toNat⟩
 
 /-- `n` rounded up to a multiple of `a` (`a = 0`: `n`). -/
 def alignUp (n a : Nat) : Nat := if a = 0 then n else (n + a - 1) / a * a
@@ -1311,10 +1317,11 @@ class Enc (α : Type) where
   encode : α → Array Byte
   decode : Array Byte → Result α
 
-/-- The address of `p` over the blocks `blocks` (`ptrAddr`), if its block exists. -/
+/-- The address of `p` over the blocks `blocks` (`ptrAddr`), if it has one: its block exists, or
+it has no block and its offset, the address, is not negative (`undefPtr`). -/
 def addrIn (blocks : Array Block) (p : Ptr) : Option Int :=
   match p.block with
-  | none => some p.off
+  | none => if 0 ≤ p.off then some p.off else none
   | some b => (blocks[b]?).map fun blk => blk.addr + p.off
 
 /-- `bs` with every pointer byte replaced by the byte of its pointer's address
@@ -1490,10 +1497,11 @@ def readSlice (α : Type) [Enc α] (align : Nat) (s : Slice) : MemM (Array α) :
     (Enc.decode (bs.extract (i * Enc.size α) ((i + 1) * Enc.size α)) : Result α)
 
 /-- The address of `p`: the address of its block plus the offset. A pointer without a block has
-the address `p.off`. -/
+the address `p.off`; an `undefined` one has none (`undefPtr`): `.illegal`, conservative for code
+that computes with the address and never branches on it. -/
 def ptrAddr (p : Ptr) : MemM Int := do
   match p.block with
-  | none => pure p.off
+  | none => if 0 ≤ p.off then pure p.off else throw .illegal
   | some b =>
     match (← get).blocks[b]? with
     | some blk => pure (blk.addr + p.off)

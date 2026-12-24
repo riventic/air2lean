@@ -28,12 +28,8 @@ A `usize` from `@intFromPtr` stays an integer atomic. Float atomics are outside 
 
 namespace Zig
 
-/-- The address of `p` in `m` (`ptrAddr` without the monad): `none` if its block is not in
-`m`. -/
-def Mem.ptrAddr? (m : Mem) (p : Ptr) : Option Int :=
-  match p.block with
-  | none => some p.off
-  | some b => m.blocks[b]?.map fun blk => blk.addr + p.off
+/-- The address of `p` in `m` (`ptrAddr` without the monad), if it has one (`addrIn`). -/
+def Mem.ptrAddr? (m : Mem) (p : Ptr) : Option Int := addrIn m.blocks p
 
 /-- A pointer value of an atomic op: `*T` or `?*T`. `addr`: its address in a memory (`null`: 0). -/
 class AtomicPtrVal (α : Type) where

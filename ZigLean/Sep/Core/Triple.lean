@@ -905,7 +905,10 @@ theorem ptrAddr_cases (p : Ptr) (m : Mem) :
       (Zig.ptrAddr p).run m = (throw .illegal : Result (Int × Mem)) := by
   rcases p with ⟨b, off⟩
   cases b with
-  | none => exact .inl ⟨off, rfl⟩
+  | none =>
+    by_cases h0 : 0 ≤ off
+    · exact .inl ⟨off, by simp [Zig.ptrAddr, h0]; rfl⟩
+    · exact .inr (by simp [Zig.ptrAddr, h0]; rfl)
   | some b =>
     cases hb : m.blocks[b]? with
     | none => exact .inr (by simp [Zig.ptrAddr, hb, zig_unfold])
@@ -951,13 +954,15 @@ theorem FTriple.ptrAddr {b : BlockId} {A : Nat} (off : Int) :
     obtain ⟨blk, hblk, hA⟩ := hh.know (.addr b A) (by rw [hp.2.1]; rfl)
     exact ⟨_, m, r, ptrAddr_run hblk off, hh, sep_lift.mpr ⟨by rw [hA], hp⟩, hs⟩
 
-theorem ptrAddr_none_run (m : Mem) (off : Int) : (Zig.ptrAddr ⟨none, off⟩).run m = pure (off, m) := rfl
+theorem ptrAddr_none_run (m : Mem) {off : Int} (h0 : 0 ≤ off) :
+    (Zig.ptrAddr ⟨none, off⟩).run m = pure (off, m) := by simp [Zig.ptrAddr, h0]; rfl
 
-/-- `@intFromPtr` of a pointer without a block (an integer handle): no knowledge needed. -/
-theorem FTriple.ptrAddr_none {P : FAssn} (off : Int) :
+/-- `@intFromPtr` of a pointer without a block (an integer handle): no knowledge needed. An
+`undefined` pointer (a negative offset, `Zig.undefPtr`) has no address. -/
+theorem FTriple.ptrAddr_none {P : FAssn} {off : Int} (h0 : 0 ≤ off) :
     FTriple P (Zig.ptrAddr ⟨none, off⟩) (fun a => ⟪a = off⟫ ⋆ P) :=
   FTriple.of_run fun m r _ hh hp hs =>
-    ⟨off, m, r, ptrAddr_none_run m off, hh, sep_lift.mpr ⟨rfl, hp⟩, hs⟩
+    ⟨off, m, r, ptrAddr_none_run m h0, hh, sep_lift.mpr ⟨rfl, hp⟩, hs⟩
 
 /-- `@ptrFromInt` changes nothing and never fails. Its result may point into a dead block (or a
 frame block), which a later access checks; with more than one covering block it carries no

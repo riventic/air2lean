@@ -1587,8 +1587,8 @@ def voidValue : String := "()"
 (`checkUndefOperands`) and resolves to a `placeholder`, except under `undefFill`: the value of a
 store whose undefined bytes are written separately (`undefByteRanges`), or that no read observes
 (`deadUndefStores`), where `undefined` is filler (`0`, `false`, `default`), and an `undefined`
-single/many-item pointer operand under `--allocator-model translated`: an arbitrary pointer
-without a block (`Zig.undefPtr`). -/
+single/many-item pointer operand under `--allocator-model translated`: a pointer without an
+address (`Zig.undefPtr`). An `undefined` call argument is `callArg`'s. -/
 partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Val)
     (undefFill : Bool := false) : String :=
   let resolve (v : Val) := fc.resolveVal env v undefFill
@@ -2324,10 +2324,13 @@ def FCtx.computeRawInsts (fc : FCtx) (canRet : Bool) : Array InstId :=
         !(placeOperands u.op).contains (.inst i.id) || fc.rawUseOk canRet i.id u)
     then some i.id else none
 
-/-- A call argument. A pure callee gets the items of a `[]const T` argument (`Zig.readSlice`). -/
+/-- A call argument. A pure callee gets the items of a `[]const T` argument (`Zig.readSlice`).
+An `undefined` argument that no callee reads (`Check.lean`'s `undefArgIssues`) is
+`Zig.undefArg`, of whatever type the callee's parameter has. -/
 def FCtx.callArg (fc : FCtx) (env : Array (InstId × String)) (memCallee : Bool) (a : Val) :
     String × Nat :=
-  if fc.mem && !memCallee && fc.isSlice a then
+  if a.hasUndefExcept (admitsUndefPtr fc.allocatorModel fc.types) then ("Zig.undefArg", 0)
+  else if fc.mem && !memCallee && fc.isSlice a then
     let item := emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId (fc.itemTyId a))
     (s!"(← {fc.callMName} ({fc.storageExpr (fc.itemTyId a) s!"{fc.widthFn "Zig.readSlice" "Zig.readSliceOf"} ({item}) {fc.itemAlign a} {fc.resolveVal env a}"}))",
       1 + fc.undefPtrBinds a)
