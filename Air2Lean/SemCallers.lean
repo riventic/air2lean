@@ -562,9 +562,11 @@ theorem Agrees.of_below {x x' y : MemM α} (hx : Lean.Order.PartialOrder.rel x' 
     Agrees E true r x' y := by
   intro m m' hn
   have hb : Lean.Order.PartialOrder.rel (x'.run m) (x.run m) := hx m
+  have h := h m m' hn
+  generalize x'.run m = z, x.run m = w at hb h
   cases hb with
   | bot => exact .inl ⟨rfl, rfl⟩
-  | refl => exact (h m m' hn).weaken
+  | refl => exact h.weaken
 
 /-- **A callee of a slice.** The generated caller reads the slice `s` and goes on with its items `a`;
 the interpreter's callee has read nothing yet. -/
@@ -577,11 +579,11 @@ theorem RelN.readSlice {β : Type} [Enc α] [DecodesUb α] {al : Nat} {s : Slice
   have hc := (ReadCongr.readSlice (α := α) al s).run m m' hn
   unfold RelR at hc
   rcases hy : ((Zig.readSlice α al s).run m').run with _ | (e | ⟨a, m₁⟩)
-  · exact absurd hy (readSlice_defined ..)
+  · exact (readSlice_defined al s m' hy).elim
   · exact .inr (.inr (.inl ⟨e, readSlice_errs hy, by rw [Result.run_bind', hy]⟩))
   · rcases hx : ((Zig.readSlice α al s).run m).run with _ | (e | ⟨a', m₀⟩) <;> simp only [hx, hy] at hc
     obtain ⟨rfl, -⟩ := hc
-    have hk := h a m₁ (hn.trans (.readSlice hn.right hy)) (readAt_of_run hx)
+    have hk := h a' m₁ (hn.trans (.readSlice hn.right hy)) (readAt_of_run hx)
     rw [show (Zig.readSlice α al s).run m' = pure (a, m₁) from Result.eq_pure_of_run hy, pure_bind]
     exact hk
 
