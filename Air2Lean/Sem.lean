@@ -885,14 +885,12 @@ read decodes them (§Extern and packed unions). The same bytes at every target. 
 /-- A packed union of `w` bits, fewer than its `size` bytes hold, at the byte order `o`: `rawEnc`,
 but a store writes the union's bits and undefined padding (`Zig.Packed.encodeOf`), never the
 padding of the bytes that the value was loaded from. -/
-@[instance_reducible] def paddedUnionEnc (o : Zig.ByteOrder) (w size align : Nat) : Zig.Enc Value where
-  size := size
-  align := align
-  encode v := match v with
-    | .bytes bs => Zig.padTo size
-        (o.arrange (Zig.maskedBytes (Zig.PackedU.bitsAt o w bs) (Zig.PackedU.maskAt o w bs)))
-    | _ => Array.replicate size .undef
-  decode bs := pure (.bytes (Zig.Raw.ofArray size bs).toArray)
+@[instance_reducible] def paddedUnionEnc (o : Zig.ByteOrder) (w size align : Nat) : Zig.Enc Value :=
+  { rawEnc size align with
+    encode := fun
+      | .bytes bs => Zig.padTo size
+          (o.arrange (Zig.maskedBytes (Zig.PackedU.bitsAt o w bs) (Zig.PackedU.maskAt o w bs)))
+      | _ => Array.replicate size .undef }
 
 /-- The memory dictionary of the `extern` or `packed` union `t` of the exporter's `size` and
 alignment: `rawEnc`, or for a packed union with padding bits `paddedUnionEnc`; `none` for one whose
