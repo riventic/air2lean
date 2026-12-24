@@ -53,11 +53,16 @@ attribute [fsym_plan] turns_add
 @[fsym_drop] theorem EUpd.turns_drop {n : Nat} {R : FAssn} : EUpd (turns n ⋆ R) R :=
   EUpd.fragOwn_drop (k := .turn)
 
-/-- **A thread may take a duty at any time**, at any level. -/
-theorem EUpd.duty_take (ℓ : Nat) {R : FAssn} : EUpd R (R ⋆ duty ℓ) := fun _ _ _ hh hp _ =>
-  ⟨_, hh.addFrag (k := .duty ℓ) rfl 1 fun L hL => by
-      rw [hh.ghost.2.2.2.onlyAuth (.duty ℓ) L rfl] at hL; exact absurd hL (Nat.lt_irrefl 0),
+/-- **Fragments of a key without an authority are free**, if the memory does not read the key. -/
+theorem EUpd.fragOwn_take {k : AKey} (hr : k.memRead = false) (hk : k.hasAuth = false) (n : Nat)
+    {R : FAssn} : EUpd R (R ⋆ fragOwn k n) := fun _ _ _ hh hp _ =>
+  ⟨_, hh.addFrag hr n fun L hL => by
+      rw [hh.ghost.2.2.2.onlyAuth k L hk] at hL; exact absurd hL (Nat.lt_irrefl 0),
     sep_fragOwn_intro hp _ _⟩
+
+/-- **A thread may take a duty at any time**, at any level. -/
+theorem EUpd.duty_take (ℓ : Nat) {R : FAssn} : EUpd R (R ⋆ duty ℓ) :=
+  EUpd.fragOwn_take (k := .duty ℓ) rfl rfl 1
 
 /-- **A duty can be dropped.** Not an `@[fsym_drop]` lemma: a proof that gives up a duty says so. -/
 theorem EUpd.duty_drop {ℓ : Nat} {R : FAssn} : EUpd (duty ℓ ⋆ R) R :=

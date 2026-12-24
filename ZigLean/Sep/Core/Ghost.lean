@@ -1045,6 +1045,20 @@ def Res.setAuth (r : Res) (k : AKey) (N : Nat) : Res :=
 def Res.AtMost (r : Res) (k : AKey) (n : Nat) : Prop :=
   (∀ L, r.gh.ac.auth k L = 0) ∧ r.gh.ac.frag k ≤ n
 
+/-- `MemAuth` does not read the authority of a ghost authority key in the frame. -/
+theorem MemAuth.setAuth_iff {m : Mem} {a b : KCell} {d : EnvCell} {k : AKey} (hr : k.memRead = false)
+    (hk : k.hasAuth = true) (N : Nat) : MemAuth m (a.add (b.setAuth k N)) d ↔ MemAuth m (a.add b) d :=
+  MemAuth.auth_congr hr hk (fun _ _ => rfl) (fun _ => rfl) fun k' L h => by simp [h]
+
+/-- **The frame can hold any authority of a ghost authority key** (`turn`) that covers the fragments
+out, next to a resource without one. -/
+theorem Holds.setAuth {m : Mem} {r rF : Res} {k : AKey} {N : Nat} (hh : Holds m r rF)
+    (hr : k.memRead = false) (hk : k.hasAuth = true) (h0 : ∀ L, r.gh.ac.auth k L = 0)
+    (hN : r.gh.ac.frag k + rF.gh.ac.frag k ≤ N) : Holds m r (rF.setAuth k N) := by
+  obtain ⟨hd, hm, hkn, hkF, hg⟩ := hh
+  exact ⟨hd, hm, hkn, hkF, hg.ac_change rfl rfl rfl (ACell.Valid.setAuth hg.1.1.2.2.2 h0 hN)
+    ((MemAuth.setAuth_iff hr hk N).mpr hg.2.2.2)⟩
+
 /-- **Nobody makes a fragment of a ghost authority key** (`turn`): next to `r`, which holds no
 authority of `k` and at most `n` fragments, there is a frame that differs from `rF` only in its
 authority of `k`, and whatever any memory holds next to it has no authority and at most `n`
@@ -1055,19 +1069,13 @@ theorem Holds.atMost {m : Mem} {r rF : Res} {k : AKey} {n : Nat} (hh : Holds m r
     ∃ N, Holds m r (rF.setAuth k N) ∧
       ∀ m' r', Holds m' r' (rF.setAuth k N) → Holds m' r' rF ∧ r'.AtMost k n := by
   have hV : (r.gh.ac.add rF.gh.ac).Valid := hh.ghost.1.1.2.2.2
-  have hA : ∀ (a : KCell) (d : EnvCell) (m₁ : Mem) (N : Nat),
-      MemAuth m₁ (a.add (rF.gh.ac.setAuth k N)) d ↔ MemAuth m₁ (a.add rF.gh.ac) d := fun a d m₁ N =>
-    MemAuth.auth_congr hr hk (fun _ _ => rfl) (fun _ => rfl) fun k' L h => by simp [h]
-  refine ⟨r.gh.ac.frag k + rF.gh.ac.frag k, ?_, fun m' r' h => ?_⟩
-  · obtain ⟨hd, hm, hkn, hkF, hg⟩ := hh
-    exact ⟨hd, hm, hkn, hkF, hg.ac_change rfl rfl rfl (hV.setAuth hn.1 (Nat.le_refl _))
-      ((hA _ _ _ _).mpr hg.2.2.2)⟩
-  · obtain ⟨hd, hm, hkn, hkF, hg⟩ := h
-    obtain ⟨b1, b2, -⟩ := hV.of_add_right k
-    obtain ⟨v, a0, hle⟩ := ACell.Valid.of_setAuth (a := r'.gh.ac) (b := rF.gh.ac) hg.1.1.2.2.2 b1 b2
-      fun L hL => (hV k).2.2.1 L (by simp; omega)
-    exact ⟨⟨hd, hm, hkn, hkF, hg.ac_change rfl rfl rfl v ((hA _ _ _ _).mp hg.2.2.2)⟩, a0,
-      by have := hn.2; omega⟩
+  refine ⟨_, hh.setAuth hr hk hn.1 (Nat.le_refl _), fun m' r' h => ?_⟩
+  obtain ⟨hd, hm, hkn, hkF, hg⟩ := h
+  obtain ⟨b1, b2, -⟩ := hV.of_add_right k
+  obtain ⟨v, a0, hle⟩ := ACell.Valid.of_setAuth (a := r'.gh.ac) (b := rF.gh.ac) hg.1.1.2.2.2 b1 b2
+    fun L hL => (hV k).2.2.1 L (by simp; omega)
+  exact ⟨⟨hd, hm, hkn, hkF, hg.ac_change rfl rfl rfl v ((MemAuth.setAuth_iff hr hk _).mp hg.2.2.2)⟩,
+    a0, by have := hn.2; omega⟩
 
 /-- **The adequacy step of credits** (`docs/sep-full-state.md` §Step ticks): a memory that holds
 `r` with frame `rF`, which hold no credit, no credit authority and no plain-mode step fact
