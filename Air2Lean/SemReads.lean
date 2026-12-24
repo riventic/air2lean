@@ -729,4 +729,192 @@ theorem finiteTryPayloadPtrW [Enc α] (b : Nat) (d : ErrorDomain) (al : Nat) (p 
 
 end ReadCongr
 
+/-! ## The reads of a caller
+
+The generated caller reads each slice argument whole (`Zig.readSlice`). The read leaves a memory up to
+reads, and it fails only where an item has no value or the access is illegal. -/
+
+/-- The errors of a read of memory: the access is illegal behaviour, or the bytes have no value. -/
+def ReadErr (e : Error) : Prop := e = .illegal ∨ e = .unspecified
+
+/-- The decoder of `α` gives a value or an error of a read, on all bytes. -/
+class DecodesUb (α : Type) [Enc α] : Prop where
+  defined : ∀ bs : Array Byte, (Enc.decode bs : Result α).run ≠ none
+  errs : ∀ (bs : Array Byte) e, (Enc.decode bs : Result α).run = some (.error e) → ReadErr e
+
+theorem Result.bind_error {α β : Type} {x : Result α} {f : α → Result β} {e : Error}
+    (h : (x >>= f).run = some (.error e)) :
+    x.run = some (.error e) ∨ ∃ a, x.run = some (.ok a) ∧ (f a).run = some (.error e) := by
+  rw [Result.run_bind'] at h
+  rcases hx : x.run with _ | (e' | a) <;> simp only [hx, reduceCtorEq] at h
+  · cases h; exact .inl rfl
+  · exact .inr ⟨a, rfl, h⟩
+
+theorem intOfBytes_errs (n : Nat) (bs : Array Byte) (trunc : Bool) {e : Error}
+    (h : (intOfBytes n bs trunc).run = some (.error e)) : ReadErr e := by
+  unfold intOfBytes at h
+  rw [← Array.foldr_toList] at h
+  generalize (bs.extract 0 ((n + 7) / 8)).zipIdx.toList = l at h
+  induction l with
+  | nil => cases h
+  | cons x xs ih =>
+    obtain ⟨b, i⟩ := x
+    simp only [List.foldr_cons] at h
+    rcases Result.bind_error h with h | ⟨hi, _, h⟩
+    · exact ih h
+    · split at h
+      · cases h
+      · cases h; exact .inr rfl
+
+instance {n : Nat} : DecodesUb (BitVec n) := 
+  ⟨fun bs => intOfBytes_run_ne_none n bs false, fun bs _ h => intOfBytes_errs n bs false h⟩
+
+instance : DecodesUb Bool := ⟨fun bs => by
+  change ExceptT.run (match (bs[0]? : Option Byte) with
+    | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal
+    | _ => throw .unspecified) ≠ _
+  split
+  · split
+    · nofun
+    · split <;> nofun
+  · nofun, fun bs e h => by
+  change ExceptT.run (match (bs[0]? : Option Byte) with
+    | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal
+    | _ => throw .unspecified) = _ at h
+  split at h
+  · split at h
+    · cases h
+    · split at h <;> cases h
+      exact .inl rfl
+  · cases h; exact .inr rfl⟩
+
+theorem loadBytes_defined (p : Ptr) (n al : Nat) (k : AccessKind) (m : Mem) :
+    ((Zig.loadBytes p n al k).run m).run ≠ none := by
+  simp only [Zig.loadBytes, StateT.run_bind, StateT.run_get, pure_bind]
+  refine Result.bind_run_ne_none (Result.bind_run_ne_none (Mem.access_run_ne_none ..) fun _ => nofun)
+    fun ⟨⟨b, blk, o⟩, m₁⟩ => Result.bind_run_ne_none ?_ fun _ => nofun
+  dsimp only
+  unfold Zig.recordAccessIn
+  split
+  · split <;> nofun
+  · exact recordAccess_run_ne_none ..
+
+theorem loadBytes_errs {p : Ptr} {n al : Nat} {k : AccessKind} {m : Mem} {e : Error}
+    (h : ((Zig.loadBytes p n al k).run m).run = some (.error e)) : ReadErr e := by
+  simp only [Zig.loadBytes, StateT.run_bind, StateT.run_get, pure_bind] at h
+  rcases Result.bind_error h with h | ⟨⟨⟨b, blk, o⟩, m₁⟩, hr, h⟩
+  · rcases Result.bind_error h with h | ⟨_, _, h⟩
+    · rcases access_cases m p n al with ha | ⟨_, _, _, ha⟩ <;> rw [ha] at h <;> cases h
+      exact .inl rfl
+    · cases h
+  · dsimp only at h
+    rcases Result.bind_error h with h | ⟨_, _, h⟩
+    · unfold Zig.recordAccessIn at h
+      split at h
+      · split at h <;> cases h
+        exact .inl rfl
+      · simp only [Zig.recordAccess, StateT.run_bind, StateT.run_get, pure_bind] at h
+        split at h
+        · rename_i err he
+          cases h
+          unfold raceCheck at he
+          split at he
+          · cases he
+          · rcases Near.raceAt_cases m₁.footprint
+              (VClock.bump m₁.clocks[m₁.current]! m₁.current) b o n k with h1 | h1 <;>
+              rw [h1] at he <;> cases he
+            exact .inl rfl
+        · cases h
+    · cases h
+
+theorem mapM_lift_errs {β γ : Type} {P : Error → Prop} (g : β → Result γ)
+    (hg : ∀ b e, (g b).run = some (.error e) → P e) (xs : Array β) {m : Mem} {e : Error}
+    (h : ((xs.mapM fun b => (StateT.lift (g b) : MemM γ)).run m).run = some (.error e)) : P e := by
+  rw [Array.mapM_eq_foldlM, ← Array.foldlM_toList] at h
+  generalize (#[] : Array γ) = acc at h
+  induction xs.toList generalizing acc m with
+  | nil => cases h
+  | cons b bs ih =>
+    rw [List.foldlM_cons] at h
+    simp only [StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind] at h
+    rcases Result.bind_error h with h | ⟨_, _, h⟩
+    · exact hg _ _ h
+    · exact ih _ h
+
+/-- A slice read fails only where the access is illegal or an item has no value. -/
+theorem readSlice_errs {α : Type} [Enc α] [DecodesUb α] {al : Nat} {s : Slice} {m : Mem} {e : Error}
+    (h : ((Zig.readSlice α al s).run m).run = some (.error e)) : ReadErr e := by
+  unfold Zig.readSlice at h
+  split at h
+  · cases h
+  · dsimp only at h
+    split at h
+    · exact mapM_lift_errs _ (fun _ _ => DecodesUb.errs _ _) _ h
+    · simp only [StateT.run_bind] at h
+      rcases Result.bind_error h with h | ⟨_, _, h⟩
+      · exact loadBytes_errs h
+      · exact mapM_lift_errs _ (fun _ _ => DecodesUb.errs _ _) _ h
+
+theorem mapM_lift_defined {β γ : Type} (g : β → Result γ) (hg : ∀ b, (g b).run ≠ none) (xs : Array β)
+    (m : Mem) : ((xs.mapM fun b => (StateT.lift (g b) : MemM γ)).run m).run ≠ none := by
+  rw [Array.mapM_eq_foldlM, ← Array.foldlM_toList]
+  generalize (#[] : Array γ) = acc
+  induction xs.toList generalizing acc m with
+  | nil => nofun
+  | cons b bs ih =>
+    rw [List.foldlM_cons]
+    simp only [StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+    exact Result.bind_run_ne_none (hg b) fun _ => ih _ _
+
+theorem readSlice_defined {α : Type} [Enc α] [DecodesUb α] (al : Nat) (s : Slice) (m : Mem) :
+    ((Zig.readSlice α al s).run m).run ≠ none := by
+  unfold Zig.readSlice
+  split
+  · nofun
+  · dsimp only
+    split
+    · exact mapM_lift_defined _ (fun _ => DecodesUb.defined _) _ _
+    · simp only [StateT.run_bind]
+      exact Result.bind_run_ne_none (loadBytes_defined ..) fun _ =>
+        mapM_lift_defined _ (fun _ => DecodesUb.defined _) _ _
+
+/-- A slice read leaves a memory up to reads. -/
+theorem upToReads_of_readSlice {α : Type} [Enc α] {al : Nat} {s : Slice} {m m₁ : Mem} {a : Array α}
+    (h : ((Zig.readSlice α al s).run m).run = some (.ok (a, m₁))) : UpToReads m m₁ := by
+  unfold Zig.readSlice at h
+  split at h
+  · cases h; exact .refl _
+  · dsimp only at h
+    split at h
+    · obtain ⟨rfl, -⟩ := mapM_range_ok _ _ _ _ _ h
+      exact .refl _
+    · simp only [StateT.run_bind] at h
+      obtain ⟨⟨bs, m'⟩, hlb, hmap⟩ := Result.bind_ok h
+      obtain ⟨b, blk, o, -, -, -, rfl⟩ := loadBytes_ok hlb
+      obtain ⟨rfl, -⟩ := mapM_range_ok _ _ _ _ _ hmap
+      exact (UpToReads.refl m).readAt blk b o _
+
+theorem Near.readSlice {α : Type} [Enc α] {al : Nat} {s : Slice} {m m₁ : Mem} {a : Array α} (hm : m.ReadsWf)
+    (h : ((Zig.readSlice α al s).run m).run = some (.ok (a, m₁))) : Near m m₁ := by
+  refine .of_upToReads (upToReads_of_readSlice h) hm ?_
+  have := (ReadCongr.readSlice al s).run m m (.refl hm)
+  unfold RelR at this
+  rw [h] at this
+  exact this.2.left
+
+/-- The memory at program start has the bookkeeping that the congruence needs. -/
+theorem readsWf_ofGlobals (σ : Placement) (gs : List (Array Byte × Nat × BlockKind)) :
+    (Mem.ofGlobals σ gs).ReadsWf := by
+  have hf : ∀ (gs : List (Array Byte × Nat × BlockKind)) (m : Mem), m.ReadsWf →
+      (gs.foldl (fun m (bs, a, k) => m.addGlobal bs a k) m).ReadsWf := by
+    intro gs
+    induction gs with
+    | nil => exact fun _ h => h
+    | cons g gs ih => exact fun m h => ih _ ⟨h.running, h.entries, h.threads, h.own⟩
+  refine hf gs _ ⟨by decide, fun e he => absurd he (by simp), fun t => ?_, fun e he => absurd he (by simp)⟩
+  dsimp only
+  by_cases ht : t = 0
+  · subst ht; exact Nat.le_refl _
+  · simp [getElem!_def, ht, VClock.get]
+
 end Air2Lean.Sem

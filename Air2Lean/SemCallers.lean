@@ -542,4 +542,152 @@ theorem run_congr (p : Prog) (n : String) (args : List Value) : ReadCongr (run p
 
 end Run
 
+/-! ## The calls of a generated caller
+
+A certificate answers the calls of a function in `Zig.MemM` by an oracle `G` over the generated
+definitions: a callee of slices reads them first (`Zig.readSlice`), as the generated caller does. The
+theorems below give that `G`'s answers agree with the program's (`Agrees`), for each kind of callee, and
+then for the caller, whose body under `G` is its generated definition. -/
+
+section Calls
+
+variable {α : Type} {E : Error → Prop} {l r : Bool}
+
+theorem Agrees.of_eq {x y : MemM α} (hx : ReadCongr x) (h : ∀ m, x.run m = y.run m) : Agrees E l r x y := by
+  intro m m' hn
+  rw [← h]
+  exact hx.agrees m m' hn
+
+theorem Agrees.of_below {x x' y : MemM α} (hx : Lean.Order.PartialOrder.rel x' x) (h : Agrees E l r x y) :
+    Agrees E true r x' y := by
+  intro m m' hn
+  have hb : Lean.Order.PartialOrder.rel (x'.run m) (x.run m) := hx m
+  cases hb with
+  | bot => exact .inl ⟨rfl, rfl⟩
+  | refl => exact (h m m' hn).weaken
+
+/-- **A callee of a slice.** The generated caller reads the slice `s` and goes on with its items `a`;
+the interpreter's callee has read nothing yet. -/
+theorem RelN.readSlice {β : Type} [Enc α] [DecodesUb α] {al : Nat} {s : Slice} {x : Result (β × Mem)}
+    {k : Array α → MemM β} {m m' : Mem} (hn : Near m m')
+    (h : ∀ a m', Near m m' → readAt m (Zig.readSlice α al s) = pure a →
+      RelN ReadErr l r x ((k a).run m')) :
+    RelN ReadErr l r x ((Zig.readSlice α al s >>= k).run m') := by
+  rw [StateT.run_bind]
+  have hc := (ReadCongr.readSlice (α := α) al s).run m m' hn
+  unfold RelR at hc
+  rcases hy : ((Zig.readSlice α al s).run m').run with _ | (e | ⟨a, m₁⟩)
+  · exact absurd hy (readSlice_defined ..)
+  · exact .inr (.inr (.inl ⟨e, readSlice_errs hy, by rw [Result.run_bind', hy]⟩))
+  · rcases hx : ((Zig.readSlice α al s).run m).run with _ | (e | ⟨a', m₀⟩) <;> simp only [hx, hy] at hc
+    obtain ⟨rfl, -⟩ := hc
+    have hk := h a m₁ (hn.trans (.readSlice hn.right hy)) (readAt_of_run hx)
+    rw [show (Zig.readSlice α al s).run m' = pure (a, m₁) from Result.eq_pure_of_run hy, pure_bind]
+    exact hk
+
+/-- The end of `RelN.readSlice`: the callee answers from the items as its view does (`<d>_answer` of a
+certificate). -/
+theorem RelN.answer {le : Bool} {x : MemM Value} {y : Result α} {enc : α → Value} {m m' : Mem} (hx : ReadCongr x)
+    (hn : Near m m')
+    (h : RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m p.2 ∧ q.2 = m)
+      (x.run m) ((fun v => (enc v, m)) <$> y)) :
+    RelN E le r (x.run m) ((fun v => (enc v, m')) <$> y) := by
+  rcases h with h | h
+  · exact .inl h
+  refine .inr (.inr (.inr ?_))
+  have hw := hx.run m m (.refl hn.left)
+  unfold RelR at h hw ⊢
+  rw [ExceptT.run_map] at h ⊢
+  rcases hxr : (x.run m).run with _ | (e | ⟨v, m₁⟩) <;> rcases hyr : y.run with _ | (e' | w) <;>
+    simp only [hxr, hyr] at h hw ⊢ <;>
+    first
+      | exact h
+      | exact ⟨h.1, (Near.of_upToReads h.2.2.1 hn.left hw.2.left).symm.trans hn⟩
+
+/-- A certified function of the closed table `t` answers as the generated program where it has a
+behaviour. -/
+theorem agrees_table {p : Prog} {t : Table} {G : Oracle} (hG : Lean.Order.PartialOrder.rel (runOn p t) G)
+    (hc : (t.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn t) f.body.toList) = true)
+    {n : String} (hn : n ∈ t) (args : List Value) : Agrees E true r (run p n args) (G n args) := by
+  intro m m' hn'
+  have hc' := (run_congr p n args).run m m' hn'
+  have hb : Lean.Order.PartialOrder.rel ((run p n args).run m') ((G n args).run m') := by
+    rw [← runOn_eq_run hc hn]; exact hG n args m'
+  generalize (G n args).run m' = y at hb
+  generalize (run p n args).run m' = z at hb hc'
+  cases hb with
+  | bot =>
+    refine .inl ⟨rfl, ?_⟩
+    unfold RelR at hc'
+    rcases hx : ((run p n args).run m).run with _ | (e | a)
+    · rfl
+    · rw [hx] at hc'; exact hc'.elim
+    · rw [hx] at hc'; exact hc'.elim
+  | refl => exact .inr (.inr (.inr hc'))
+
+/-- A function whose body calls only `names` depends on the oracle only there. -/
+theorem execFunc_calls {p : Prog} {f : Func} {names : List String} {o₁ o₂ : Oracle}
+    (hc : Walk.everyBody (callsIn names) f.body.toList = true) (h : ∀ n ∈ names, o₁ n = o₂ n)
+    (args : List Value) : execFunc p o₁ f args = execFunc p o₂ f args := by
+  unfold execFunc
+  rw [execBody_calls p f args (fun _ => none) h _ _ hc]
+
+/-- **One caller.** A function whose callees answer as `G` does, and whose run under `G` is `G`'s own
+answer, answers as `G`. -/
+theorem agrees_execFunc {p : Prog} {n : String} {f : Func} {names : List String} {o G : Oracle}
+    (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hfix : ∀ args, execFunc p G f args = G n args)
+    (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (o c args) (G c args)) (args : List Value) :
+    Agrees E l r (execFunc p o f args) (G n args) := by
+  let cut (o : Oracle) : Oracle := fun c args => if c ∈ names then o c args else StateT.lift stuck
+  have hcut (o : Oracle) : ∀ c ∈ names, o c = cut o c := fun c hc => by
+    funext args; simp only [cut, hc, ite_true]
+  rw [← hfix, execFunc_calls hc (hcut o), execFunc_calls hc (hcut G)]
+  refine execFunc_agrees p f args fun c args => ?_
+  by_cases h : c ∈ names
+  · simp only [cut, h, ite_true]; exact hcall c h args
+  · simp only [cut, h, ite_false]; exact ReadCongr.stuck.agrees
+
+theorem agrees_run {p : Prog} {n : String} {f : Func} {names : List String} {G : Oracle}
+    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hfix : ∀ args, execFunc p G f args = G n args)
+    (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (run p c args) (G c args)) (args : List Value) :
+    Agrees E l r (run p n args) (G n args) := by
+  rw [run_of_lookup hf]
+  exact agrees_execFunc hc hfix hcall args
+
+open Lean.Order in
+/-- **Recursive callers.** The functions `ns` call each other and `names`, which answer as `G` does:
+where they have a behaviour, so do the functions `ns`. -/
+theorem agrees_recursive {p : Prog} {ns names : List String} {G : Oracle}
+    (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
+      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+    (hcall : ∀ c ∈ names, ∀ args, Agrees E true r (run p c args) (G c args)) :
+    ∀ n ∈ ns, ∀ args, Agrees E true r (run p n args) (G n args) := by
+  refine (run.fixpoint_induct p (motive := fun o => o ⊑ run p ∧
+    ∀ n ∈ ns, ∀ args, Agrees E true r (o n args) (G n args)) ?_ ?_).2
+  · apply admissible_and
+    · exact fun c hc h => csup_le hc h
+    · apply admissible_pi; intro n; apply admissible_imp; apply admissible_pi; intro args
+      exact admissible_apply (fun _ (o : List Value → MemM Value) => Agrees E true r (o args) _) n
+        (admissible_apply (fun _ (x : MemM Value) => Agrees E true r x _) args (agrees_adm _))
+  · rintro o ⟨hle, ih⟩
+    refine ⟨fun n args => ?_, fun n hn args => ?_⟩
+    · show (match p.lookup n with | some f => execFunc p o f args | none => StateT.lift stuck) ⊑ run p n args
+      rw [run]
+      rcases p.lookup n with _ | f
+      · exact PartialOrder.rel_refl
+      · exact execFunc_le hle p f args
+    · show Agrees E true r (match p.lookup n with
+        | some f => execFunc p o f args | none => StateT.lift stuck : MemM Value) _
+      rcases hf : p.lookup n with _ | f
+      · exact fun m _ _ => .inl ⟨rfl, rfl⟩
+      · obtain ⟨hc, hx⟩ := hfix n hn f hf
+        refine agrees_execFunc hc hx (fun c hc args => ?_) args
+        by_cases h : c ∈ ns
+        · exact ih c h args
+        · exact (hcall c ((List.mem_append.1 hc).resolve_left h) args).of_below (hle c args)
+
+end Calls
+
 end Air2Lean.Sem
