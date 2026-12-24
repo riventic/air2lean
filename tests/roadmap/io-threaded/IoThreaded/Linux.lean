@@ -103,17 +103,22 @@ theorem wakeLock_wp {c : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → 
 
 variable {A : γ → Prop} {W : Conc.Word 32 4}
 
-/-- **`IoFutexImpl.waitWord_wp`** of the translated `futexWaitUncancelable`, with the client's facts
-of the OS wait at every part of the thread (`FLock.WordWait`). It sleeps with
-its `timespec` block on that part. -/
+/-- **`IoFutexImpl.waitWord_wp`** of the translated `futexWaitUncancelable`, from the client's rule
+of the OS wait at every part of the thread (`FLock.wp_wordOsWaitTo` from the rule's facts there): it
+sleeps with its `timespec` block on that part. -/
 theorem waitWord_wp {e : BitVec 32} (p : K.Ph) {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
-    (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord) (hcost : P.cost = none)
+    (hP : L.Fits K P U ok) (hW : W.InRest U A) (hcost : P.cost = none)
     (hg : L.ph g = .out) (hcur : m.current = t) (hpre : stackPre 24 t (L.part g))
-    (hi : P.inv (upd G t g) m) (hw : ∀ r, L.WordWait K P U A W e t (L.setPart g r) p)
+    (hi : P.inv (upd G t g) m)
+    (hwait : ∀ (r : Res) {G m n} {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop},
+      m.current = t → P.inv (upd G t (L.setPart g r)) m →
+      (∀ d, d < n → ∀ w G₁ m', m'.current = t → w ≠ .timedOut →
+        P.inv (upd G₁ t (K.pl.set (L.setPart g r) p)) m' → Q w G₁ m' d) →
+      P.WP t (Os.futexWait W.ptr e false : ConcM Tgt Os.WaitResult) Q G m n)
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
       Q () G₁ m' d) :
     P.WP t (Io_Threaded_Thread_futexWaitUncancelable W.ptr e none) Q G m n :=
-  FutexWaitCode.word_wp (.linux waitCode) hP hcost hW hap p hg hpre hcur hi hw h
+  FutexWaitCode.word_wp (.linux waitCode) hP hcost hW p hg hpre hcur hi hwait h
 
 /-- **`IoFutexImpl.wakeWord_wp`** of the translated `futexWake`, for `c ≥ 1`: it wakes at least
 `min c k` of the `k` waiters below std's clamp `maxInt(i32)`. -/

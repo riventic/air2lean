@@ -860,66 +860,6 @@ theorem wp_wordOsWait (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL
     (fun G₁ m₁ hg₁ _ hi₁ => by rw [K.pl.set_self, ← hg₁, upd_same]; exact hi₁) hrd hUa hlive hUs
     (by rw [K.pl.set_self]; exact hUo) (by rw [K.pl.set_self]; exact h) hcost hlv hlva
 
-/-- **What a client shows of a thread's wait at the word `W`** for the bits `e` (the hypotheses of
-`wp_wordOsWaitTo`): thread `t` with the ghost value `g`, out of the lock's code, goes on at `g` with
-the primitive's place `p`. Code that keeps a block of its own on `t`'s part during the wait (the
-`timespec` of std's Linux wait) sleeps with another part than the client's, so a wait that such code
-implements asks for these facts at every part (`L.setPart g r`). -/
-structure WordWait (L : FLock γ) (K : FPrim γ) (P : Proto Tgt γ)
-    (U : (ThreadId → γ) → Res → Mem → Prop) (A : γ → Prop) (W : Word 32 4) (e : BitVec 32)
-    (t : ThreadId) (g : γ) (p : K.Ph) : Prop where
-  /-- An interrupt's delivery. -/
-  os : ∀ G₁ m₁ (b : Bool) (o : OsState), (G₁ t = g ∨ G₁ t = K.pl.set g p) → m₁.current = t →
-    P.inv G₁ m₁ → o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁.leaveSc b with os := o }
-  /-- A return without a sleep. -/
-  ret : ∀ G₁ m₁, G₁ t = g → m₁.current = t → P.inv G₁ m₁ → P.inv (upd G₁ t (K.pl.set g p)) m₁
-  /-- The kernel's compare, an atomic relaxed read of the word. -/
-  read : ∀ G₁ rY m₁ m', G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
-    L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → W.hist m' = W.hist m₁ →
-    W.Ok m' (fun u => A (G₁ u)) → W.Ok m₁ (fun u => A (G₁ u)) → t < m₁.clocks.size →
-    W.Run m₁ m' →
-    (∀ hF, (∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) → FStepIn hF m₁ m') →
-    (W.Fresh m₁ → W.Fresh m' ∧ ∀ u, W.ownPos m₁ u ≤ W.ownPos m' u) →
-    L.Inv G₁ (rsum (W.cellsR m') rY) m' → P.inv G₁ m'
-  /-- `t` goes away to sleep. -/
-  away : ∀ G₁ rX m₁, U (upd G₁ t g) rX m₁ → L.WInv (L.pl (upd G₁ t g)) m₁ →
-    U (upd G₁ t (L.set g .away rnil)) rX m₁
-  /-- The sleeper is in no deadlock. -/
-  live : ∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁
-  /-- `t` joins the word's queue: the word held `e`. -/
-  sleep : ∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
-    L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
-    m₁.waiters.any (·.1 == t) = false →
-    W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
-    M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o →
-    (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
-    W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks → W.Holds m₁ e →
-    U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) }
-  /-- `t` is back: a wake that was pending, or another reason. -/
-  back : ∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
-    L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.waiters.any (·.1 == t) = false →
-    (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
-    (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
-      (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
-        M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o ∧
-        W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
-    U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M
-  /-- `t` may still access the word, awake and asleep. -/
-  acc : A g
-  accAway : A (L.set g .away rnil)
-
-/-- **The untimed OS futex wait at the word** (`wp_wordOsWaitTo`) from the client's `WordWait`. -/
-theorem WordWait.osWait {e : BitVec 32} {p : K.Ph} (w : L.WordWait K P U A W e t g p)
-    (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord) (hg : L.ph g = .out)
-    (hc : m.current = t) (hi : P.inv (upd G t g) m)
-    {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ d, d < n → ∀ r G₁ m', m'.current = t → r ≠ .timedOut →
-      P.inv (upd G₁ t (K.pl.set g p)) m' → Q r G₁ m' d)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t (Os.futexWait W.ptr e false : ConcM Tgt Os.WaitResult) Q G m n :=
-  wp_wordOsWaitTo hP hW hap p hg hc hi w.os w.ret w.read w.away w.live w.sleep w.back h hcost w.acc
-    w.accAway
-
 /-- **An OS futex wake at the word** (`Os.futexWake`, OSF-02) by thread `t` (`g`): a wake keeps
 the lock's invariant with the same rest, and the client shows its `U` after it (given its `U`
 and the lock's word invariant at the stop); a spurious

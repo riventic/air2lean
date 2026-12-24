@@ -12,9 +12,9 @@ The code structures of `ZigLean/Sep/Std/ThreadFutex.lean` (`FutexWaitCode`, `Lin
 * `FutexWaitCode.lock_wp`: the untimed wait by a thread at `spin`, which goes on at `spin`. Its
   caller part has room for the `timespec` block of the Linux code (`stackPre 24`); the block's
   push, store and `free` are steps of the thread on its own part (`FLock.PartStep`).
-* `FutexWaitCode.word_wp`: the untimed wait at a word next to the lock, from the client's facts of
-  the OS wait there (`FLock.WordWait`), at every part of the thread: the Linux code sleeps with its
-  block on it.
+* `FutexWaitCode.word_wp`: the untimed wait at a word next to the lock, from the client's rule of
+  the OS wait there (`FLock.wp_wordOsWaitTo`) at every part of the thread: the Linux code sleeps
+  with its block on it.
 * `LinuxWakeCode.lock_wp`, `DarwinWakeCode.lock_wp`: the wake by a thread at `wake`, which goes
   on at `out`. The macOS wake is a loop, so its caller part pays the ticks.
 * `LinuxWakeCode.word_wp`, `DarwinWakeCode.word_wp`: the wake at a word next to the lock, with the
@@ -92,11 +92,17 @@ variable {A : γ → Prop} {W : Word 32 4}
 /-- **std's untimed futex wait for `e` at a word next to the lock**, on either OS, by thread `t` out
 of the lock's code (`g`) whose part admits the `timespec` block (`stackPre 24`): it goes on at `g`
 with the primitive's place `p` and with its part, at a smaller depth. The Linux code sleeps while
-its block is on `t`'s part, so the client shows its facts of the wait at every part. -/
+its block is on `t`'s part, so the client gives its rule of the OS wait at the word (`hwait`,
+`FLock.wp_wordOsWaitTo` from its facts) at every part. -/
 theorem FutexWaitCode.word_wp (C : FutexWaitCode Tgt) (hP : L.Fits K P U ok)
-    (hcost : P.cost = none) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord) {e : BitVec 32}
+    (hcost : P.cost = none) (hW : W.InRest U A) {e : BitVec 32}
     (p : K.Ph) (hg : L.ph g = .out) (hpre : stackPre 24 t (L.part g)) (hcur : m.current = t)
-    (hi : P.inv (upd G t g) m) (hw : ∀ r, L.WordWait K P U A W e t (L.setPart g r) p)
+    (hi : P.inv (upd G t g) m)
+    (hwait : ∀ (r : Res) {G m n} {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop},
+      m.current = t → P.inv (upd G t (L.setPart g r)) m →
+      (∀ d, d < n → ∀ w G₁ m', m'.current = t → w ≠ .timedOut →
+        P.inv (upd G₁ t (K.pl.set (L.setPart g r) p)) m' → Q w G₁ m' d) →
+      P.WP t (Os.futexWait W.ptr e false : ConcM Tgt Os.WaitResult) Q G m n)
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
       Q () G₁ m' d) :
@@ -130,7 +136,7 @@ theorem FutexWaitCode.word_wp (C : FutexWaitCode Tgt) (hP : L.Fits K P U ok)
     exact hP.wordWordAt hW hi'
   · -- the OS wait at the word, with the block on `t`'s part (Linux)
     rintro q G' m' n' Q' ⟨rfl, hc', bs, r, hbs, hq, hi'⟩ hk
-    exact (hw r).osWait hP hW hap (by rw [L.ph_setPart, hg]) hc' hi'
+    exact hwait r hc' hi'
       fun d hd w G₁ m₁ hc₁ hto hi₁ => hk w G₁ m₁ d hto
         ⟨hd, hc₁, bs, r, hbs, hq, by rwa [hP.set_part] at hi₁⟩
   · -- the `free` of the block: the part is the caller's again
@@ -144,10 +150,8 @@ theorem FutexWaitCode.word_wp (C : FutexWaitCode Tgt) (hP : L.Fits K P U ok)
     exact hP.wordWordAt hW hi'
   · -- the OS wait at the word (macOS)
     rintro G' m' n' Q' ⟨rfl, hc', hi'⟩ hk
-    have hw' := hw (L.part g)
-    rw [L.setPart_self] at hw'
-    exact hw'.osWait hP hW hap hg hc' hi'
-      fun d hd w G₁ m₁ hc₁ hto hi₁ => hk w G₁ m₁ d hto ⟨hd, hc₁, hi₁⟩
+    exact hwait (L.part g) hc' (by rwa [L.setPart_self])
+      fun d hd w G₁ m₁ hc₁ hto hi₁ => hk w G₁ m₁ d hto ⟨hd, hc₁, by rwa [L.setPart_self] at hi₁⟩
   · -- its return code
     rintro w G' m' n' Q' ⟨hn, hc', hi'⟩ hk
     exact wp_ulockResult hP hc' hi' fun d hd s G₁ m₁ hs hc₁ hi₁ =>
