@@ -62,12 +62,13 @@ private theorem bump_step {e' ej : Nat} {R X : FAssn}
 
 /-- The same next to a grant's token: the grant is in the region's block. -/
 private theorem bump_step_grant {e' ej i n A : Nat} {p : Ptr} {q φ : Frac} {K : BlockKind} {R X : FAssn}
-    (h : ∀ s, p.block = N.ptr.block → EUpd (bumps (bumpBuf N) t [s] γ e ei ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ R))
+    (h : ∀ s b, p.block = some b → N.ptr.block = some b → EUpd (bumps (bumpBuf N) t [s] γ e ei ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ R))
       (bumps (bumpBuf N) t [s] γ e' ej ⋆ X)) :
     EUpd (bump t N γ e ei ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ R)) (bump t N γ e' ej ⋆ X) :=
   bump_step fun s => bumps_elim_grant fun w hw hM => by
     obtain ⟨⟨u, hu, hb, -⟩, -⟩ := hw.grants _ _ hM
-    exact EUpd.trans (EUpd.of_imp fun _ h => bumps_intro hw (of_eq (by ac_rfl) h)) (h s hb)
+    have hN := (hw.ok u hu).1.blk
+    exact EUpd.trans (EUpd.of_imp fun _ h => bumps_intro hw (of_eq (by ac_rfl) h)) (h s _ (hb.trans hN) hN)
 
 /-! ## The updates -/
 
@@ -83,14 +84,14 @@ theorem bump_alloc {p : Ptr} {ej a : Nat} {φ : Frac} (hb : p.block = N.ptr.bloc
             pclaim p p.off.toNat (p.off.toNat + bs.size) (some (γ, e)))))) :=
   bump_step fun _ => bumps_alloc hb hlo hhi hcap hal
 
-/-- **The last grant goes back** (`bumps_free_last`): the index moves back to its start `ej`. -/
-theorem bump_free_last {i A S a ej : Nat} {p : Ptr} {q φ : Frac} {K : BlockKind} {bs : Array Byte}
-    (hlast : p.off.toNat + bs.size = N.ptr.off.toNat + ei) (hej : N.ptr.off.toNat + ej = p.off.toNat) :
+/-- **The last grant goes back** (`bumps_free_last`): the index moves back to its start. -/
+theorem bump_free_last {i A S a : Nat} {p : Ptr} {q φ : Frac} {K : BlockKind} {bs : Array Byte}
+    (hlast : p.off.toNat + bs.size = N.ptr.off.toNat + ei) (hst : N.ptr.off.toNat ≤ p.off.toNat) :
     EUpd (bump t N γ e ei ⋆ (gfrag γ e i (p, bs.size, q, A, K, φ) ⋆ (up (regionIn p A S K a bs) ⋆
         (pshare p q (p.off.toNat + bs.size) (some (γ, e)) ⋆
           pclaim p p.off.toNat (p.off.toNat + bs.size) (some (γ, e))))))
-      (bump t N γ e ej ⋆ epFee γ e φ) :=
-  bump_step_grant fun _ hb => bumps_free_last hb hlast hej
+      (bump t N γ e (ei - bs.size) ⋆ epFee γ e φ) :=
+  bump_step_grant fun _ _ hp hN => bumps_free_last hp hN hlast hst
 
 /-- **Any grant goes back** (`bumps_free_other`). -/
 theorem bump_free_other {i A S a : Nat} {p : Ptr} {q φ : Frac} {K : BlockKind} {bs : Array Byte} :
@@ -99,17 +100,17 @@ theorem bump_free_other {i A S a : Nat} {p : Ptr} {q φ : Frac} {K : BlockKind} 
       (bump t N γ e ei ⋆ epFee γ e φ) :=
   bump_step fun _ => bumps_free_other
 
-/-- **The last grant shrinks** to `n` bytes (`bumps_shrink_last`): the index moves back to its new end
-`ej`. -/
-theorem bump_shrink_last {i A S n len ej : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind}
-    (hlast : p.off.toNat + len = N.ptr.off.toNat + ei) (hej : N.ptr.off.toNat + ej = p.off.toNat + n)
+/-- **The last grant shrinks** to `n` bytes (`bumps_shrink_last`): the index moves back to its new
+end. -/
+theorem bump_shrink_last {i A S n len : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind}
+    (hlast : p.off.toNat + len = N.ptr.off.toNat + ei) (hst : N.ptr.off.toNat ≤ p.off.toNat + n)
     (hn : n ≤ len) :
     EUpd (bump t N γ e ei ⋆ (gfrag γ e i (p, len, q, A, K, φ) ⋆ ((FAssn.ex fun tl : Array Byte =>
         ⟪tl.size = len - n⟫ ⋆ up (regionIn (p.add (n : Int)) A S K 1 tl)) ⋆
           (pshare p q' (p.off.toNat + len) (some (γ, e)) ⋆
             pclaim p (p.off.toNat + n) (p.off.toNat + len) (some (γ, e))))))
-      (bump t N γ e ej ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ pshare p q' (p.off.toNat + n) (some (γ, e)))) :=
-  bump_step_grant fun _ hb => bumps_shrink_last hb hlast hej hn
+      (bump t N γ e (ei - (len - n)) ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ pshare p q' (p.off.toNat + n) (some (γ, e)))) :=
+  bump_step_grant fun _ _ hp hN => bumps_shrink_last hp hN hlast hst hn
 
 /-- **Any grant shrinks** to `n` bytes (`bumps_shrink_other`). -/
 theorem bump_shrink_other {i A S n len : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind} (hn : n ≤ len) :
@@ -119,15 +120,14 @@ theorem bump_shrink_other {i A S n len : Nat} {p : Ptr} {q q' φ : Frac} {K : Bl
       (bump t N γ e ei ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ pshare p q' (p.off.toNat + n) (some (γ, e)))) :=
   bump_step fun _ => bumps_shrink_other hn
 
-/-- **The last grant grows** to `n` bytes (`bumps_grow_last`): the index moves to its new end `ej`. -/
-theorem bump_grow_last {i A n len ej : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind}
-    (hlast : p.off.toNat + len = N.ptr.off.toNat + ei) (hej : N.ptr.off.toNat + ej = p.off.toNat + n)
-    (hn : len ≤ n) (hcap : ej ≤ N.cap) (hq : q'.val ≤ q.val) :
+/-- **The last grant grows** to `n` bytes (`bumps_grow_last`): the index moves to its new end. -/
+theorem bump_grow_last {i A n len : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind}
+    (hlast : p.off.toNat + len = N.ptr.off.toNat + ei) (hn : len ≤ n) (hcap : ei + (n - len) ≤ N.cap) (hq : q'.val ≤ q.val) :
     EUpd (bump t N γ e ei ⋆ (gfrag γ e i (p, len, q, A, K, φ) ⋆ pshare p q' (p.off.toNat + len) (some (γ, e))))
-      (bump t N γ e ej ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ (pshare p q' (p.off.toNat + n) (some (γ, e)) ⋆
+      (bump t N γ e (ei + (n - len)) ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ (pshare p q' (p.off.toNat + n) (some (γ, e)) ⋆
         FAssn.ex fun tl : Array Byte => ⟪tl.size = n - len⟫ ⋆ (up (regionIn (p.add (len : Int)) A N.S K 1 tl) ⋆
           pclaim p (p.off.toNat + len) (p.off.toNat + n) (some (γ, e)))))) :=
-  bump_step_grant fun _ hb => bumps_grow_last hb hlast hej hn hcap hq
+  bump_step_grant fun _ _ hp hN => bumps_grow_last hp hN hlast hn hcap hq
 
 /-- **Reset**: with the whole epoch token the region is whole again (`bumps_release`) and starts the
 next epoch (`bumps_first`). -/

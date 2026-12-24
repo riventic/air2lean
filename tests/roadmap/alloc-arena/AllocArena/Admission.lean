@@ -13,7 +13,7 @@ precondition holds, so the creation triple, and with it the invariant, is not va
 
 namespace AllocArena.Admission
 
-open Zig Zig.Witness Zig.FAssn AllocArena.Core
+open Zig Zig.Region Zig.Witness Zig.FAssn AllocArena.Core
 
 /-- The child: the sink with its vtable in global 0. -/
 abbrev child : ChildAlloc := { FAllocInv.sink with cctx := ⟨none, 0⟩, vtp := ⟨some 0, 0⟩, fns := VTableFns.sink }
@@ -56,8 +56,10 @@ theorem creation_start : FAdmit.Start (mem child ⟨some 1, 0⟩ none none ⋆
         (up (bytesAt ⟨some 1, 16⟩ A1 32 .global (Enc.encode (none : Option Ptr))) ⋆
           up (bytesAt ⟨some 1, 24⟩ A1 32 .global (Enc.encode (none : Option Ptr))))) r := fun r h => by
     have h := up_sep ⟨bytesAt_append.mpr h.1, h.2⟩
+    rw [ChildAlloc.bytes_size] at h
     refine sep_mono_right (fun r h => ?_) h
-    exact up_sep ⟨bytesAt_append.mpr h.1, h.2⟩
+    have h := up_sep ⟨bytesAt_append.mpr h.1, h.2⟩
+    rwa [LawfulEnc.size_encode] at h
   let R := (up (bytesAt ⟨some 0, 0⟩ A0 32 .constGlobal VTableFns.sinkBytes) ⋆ vtR ⟨some 0, 0⟩ VTableFns.sink.toList) ⋆
     ((known 0 A0 ⋆ (bext 0 32 .constGlobal ⋆ bclaim 0 0 32)) ⋆ ((known 1 A1 ⋆ (bext 1 32 .global ⋆ bclaim 1 0 32)) ⋆ plain))
   have h := FAdmit.At.mono h fun _ h => ac_cast (sep_mono_left split (ac_cast h (Q :=

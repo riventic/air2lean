@@ -465,14 +465,19 @@ theorem BumpLayout.Has.repoint {p : Ptr} {n n' A : Nat} {K : BlockKind} {q φ : 
     (hn : p.off.toNat + n' ≤ (L.buf u).fin) : L.Has vs (p, n', q, A, K, φ) := ⟨h.1, u, hu, hb, hn⟩
 
 /-- **The last grant goes back**: its bytes and claim join the tail, the index moves back to its
-start `ej`. -/
-theorem bumps_free_last {i A S a ej : Nat} {p : Ptr} {q φ : Frac} {K : BlockKind} {bs : Array Byte}
-    (hb : p.block = (L.buf v).ptr.block) (hlast : p.off.toNat + bs.size = (L.buf v).ptr.off.toNat + ei)
-    (hej : (L.buf v).ptr.off.toNat + ej = p.off.toNat) :
+start. -/
+theorem bumps_free_last {i A S a : Nat} {p : Ptr} {q φ : Frac} {K : BlockKind} {bs : Array Byte}
+    {c : BlockId} (hpc : p.block = some c) (hvc : (L.buf v).ptr.block = some c)
+    (hlast : p.off.toNat + bs.size = (L.buf v).ptr.off.toNat + ei)
+    (hst : (L.buf v).ptr.off.toNat ≤ p.off.toNat) :
     EUpd (bumps L t (v :: vs) γ e ei ⋆ (gfrag γ e i (p, bs.size, q, A, K, φ) ⋆ (up (regionIn p A S K a bs) ⋆
         (pshare p q (p.off.toNat + bs.size) (some (γ, e)) ⋆
           pclaim p p.off.toNat (p.off.toNat + bs.size) (some (γ, e))))))
-      (bumps L t (v :: vs) γ e ej ⋆ epFee γ e φ) := by
+      (bumps L t (v :: vs) γ e (ei - bs.size) ⋆ epFee γ e φ) := by
+  have hb := hpc.trans hvc.symm
+  obtain ⟨ej, hej⟩ : ∃ ej, ej = ei - bs.size := ⟨_, rfl⟩
+  rw [← hej]
+  replace hej : (L.buf v).ptr.off.toNat + ej = p.off.toNat := by omega
   refine bumps_elim_grant fun w hw hM => ?_
   obtain ⟨rfl, hK⟩ := hw.labels (hw.grants _ _ hM) hb
   obtain ⟨b, hpb, hp0, -⟩ := hw.grant hM
@@ -546,16 +551,21 @@ private theorem acct_same {w w' : BumpV} {i n n' A A' : Nat} {p : Ptr} {q φ : F
   simp only [BumpV.kept, hM, grantOn, hq, hp]
 
 /-- **The last grant shrinks** to `n` bytes: the released bytes and their claim join the tail, the
-index moves back to the grant's new end `ej`. `q'` is the client's part of the grant's share. -/
-theorem bumps_shrink_last {i A S n len ej : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind}
-    (hb : p.block = (L.buf v).ptr.block) (hlast : p.off.toNat + len = (L.buf v).ptr.off.toNat + ei)
-    (hej : (L.buf v).ptr.off.toNat + ej = p.off.toNat + n) (hn : n ≤ len) :
+index moves back to the grant's new end. `q'` is the client's part of the grant's share. -/
+theorem bumps_shrink_last {i A S n len : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind}
+    {c : BlockId} (hpc : p.block = some c) (hvc : (L.buf v).ptr.block = some c)
+    (hlast : p.off.toNat + len = (L.buf v).ptr.off.toNat + ei)
+    (hst : (L.buf v).ptr.off.toNat ≤ p.off.toNat + n) (hn : n ≤ len) :
     EUpd (bumps L t (v :: vs) γ e ei ⋆ (gfrag γ e i (p, len, q, A, K, φ) ⋆ ((FAssn.ex fun tl : Array Byte =>
         ⟪tl.size = len - n⟫ ⋆ up (regionIn (p.add (n : Int)) A S K 1 tl)) ⋆
           (pshare p q' (p.off.toNat + len) (some (γ, e)) ⋆
             pclaim p (p.off.toNat + n) (p.off.toNat + len) (some (γ, e))))))
-      (bumps L t (v :: vs) γ e ej ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆
+      (bumps L t (v :: vs) γ e (ei - (len - n)) ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆
         pshare p q' (p.off.toNat + n) (some (γ, e)))) := by
+  have hb := hpc.trans hvc.symm
+  obtain ⟨ej, hej⟩ : ∃ ej, ej = ei - (len - n) := ⟨_, rfl⟩
+  rw [← hej]
+  replace hej : (L.buf v).ptr.off.toNat + ej = p.off.toNat + n := by omega
   refine sized_elim fun tl htl => ?_
   refine bumps_elim_grant fun w hw hM => ?_
   have hg := hw.grants _ _ hM
@@ -629,15 +639,20 @@ theorem bumps_shrink_other {i A S n len : Nat} {p : Ptr} {q q' φ : Frac} {K : B
 
 /-- **The last grant grows** to `n` bytes: the first bytes of the tail and their claim are the
 client's, its part `q'` of the grant's share is lent again at the new end (`ledger_regrow`), the
-index moves to the grant's new end `ej`. -/
-theorem bumps_grow_last {i A n len ej : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind}
-    (hb : p.block = (L.buf v).ptr.block) (hlast : p.off.toNat + len = (L.buf v).ptr.off.toNat + ei)
-    (hej : (L.buf v).ptr.off.toNat + ej = p.off.toNat + n) (hn : len ≤ n) (hcap : ej ≤ (L.buf v).cap) (hq : q'.val ≤ q.val) :
+index moves to the grant's new end. -/
+theorem bumps_grow_last {i A n len : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind}
+    {c : BlockId} (hpc : p.block = some c) (hvc : (L.buf v).ptr.block = some c)
+    (hlast : p.off.toNat + len = (L.buf v).ptr.off.toNat + ei)
+    (hn : len ≤ n) (hcap : ei + (n - len) ≤ (L.buf v).cap) (hq : q'.val ≤ q.val) :
     EUpd (bumps L t (v :: vs) γ e ei ⋆ (gfrag γ e i (p, len, q, A, K, φ) ⋆
         pshare p q' (p.off.toNat + len) (some (γ, e))))
-      (bumps L t (v :: vs) γ e ej ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ (pshare p q' (p.off.toNat + n) (some (γ, e)) ⋆
+      (bumps L t (v :: vs) γ e (ei + (n - len)) ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ (pshare p q' (p.off.toNat + n) (some (γ, e)) ⋆
         FAssn.ex fun tl : Array Byte => ⟪tl.size = n - len⟫ ⋆ (up (regionIn (p.add (len : Int)) A (L.buf v).S K 1 tl) ⋆
           pclaim p (p.off.toNat + len) (p.off.toNat + n) (some (γ, e)))))) := by
+  have hb := hpc.trans hvc.symm
+  obtain ⟨ej, hej⟩ : ∃ ej, ej = ei + (n - len) := ⟨_, rfl⟩
+  rw [← hej] at hcap ⊢
+  replace hej : (L.buf v).ptr.off.toNat + ej = p.off.toNat + n := by omega
   refine bumps_elim_grant fun w hw hM => ?_
   have hg := hw.grants _ _ hM
   obtain ⟨rfl, hK⟩ := hw.labels hg hb

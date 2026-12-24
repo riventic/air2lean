@@ -151,8 +151,8 @@ def own1 (nd : ChildNode) (i : BitVec 64) : FAssn :=
   Y.words nd.N nd.sz i ⋆ (CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q ⋆
     pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + Y.hdr) CI.tag)
 
-/-- **The nodes as regions of the bump-ledger family.** -/
-def lay : BumpLayout ChildNode where
+/-- **The nodes as regions of the bump-ledger family.** Reducible: a region's block is its node's. -/
+@[reducible] def lay : BumpLayout ChildNode where
   buf nd := ⟨nd.N.add Y.hdr, nd.sz - Y.hdr, nd.A, nd.S, nd.K⟩
   q nd := nd.q
   node nd := nd.N
@@ -162,6 +162,11 @@ def lay : BumpLayout ChildNode where
 
 @[simp, fsym_arith] theorem lay_buf (nd : ChildNode) :
     (Y.lay CI).buf nd = ⟨nd.N.add Y.hdr, nd.sz - Y.hdr, nd.A, nd.S, nd.K⟩ := rfl
+
+/-- The head's region is in its node's block (the walk then has one name for the block). -/
+@[fsym_facts] theorem facts_lay {t : STag} {nd : ChildNode} {ns : List ChildNode} {γ e ei : Nat} :
+    Auto.AtomFacts (bumps (Y.lay CI) t (nd :: ns) γ e ei) (((Y.lay CI).buf nd).ptr.block = nd.N.block) :=
+  fun _ _ => rfl
 
 instance [Y.Lawful] : (Y.lay CI).Linked where
   on := rfl
