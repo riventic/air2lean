@@ -86,6 +86,9 @@ def typed_pointer_to_slice(types):
 
 ONE_SLICE = 'a cast between a slice (a pointer and a length) and a type that is not a slice'
 COPY = ('air', 'opaque_ptrs.copy.json', ())
+# A C handle type that std declares: `*c.pthread_t`'s opaque pointee, without a name in Zig.
+PTHREAD = ('air-c-macos', 'c_handles.address.json', ())
+PTHREAD_NO_SIZE = "opaque type 'c.pthread_t__opaque_"
 # name: (the committed export: directory, file, translator arguments; the change; the diagnostic)
 CASES = {
     'an export that does not mark the opaque type (kind other)':
@@ -99,6 +102,11 @@ CASES = {
     'a slice of the opaque type': (COPY, pointer_size('slice'), NO_SIZE),
     'a C pointer to the opaque type': (COPY, pointer_size('c'), NO_SIZE),
     'the opaque type by value': (COPY, by_value, NO_SIZE),
+    "the pointee of `c.pthread_t` by value": (PTHREAD, by_value, PTHREAD_NO_SIZE),
+    'a many-item pointer in place of `c.pthread_t`':
+        (PTHREAD, pointer_size('many'), PTHREAD_NO_SIZE),
+    'an export that does not mark the pointee of `c.pthread_t` (kind other)':
+        (PTHREAD, unmarked, "type 'c.pthread_t__opaque_"),
     'a cast of a slice to an opaque pointer':
         (('air', 'opaque_ptrs.erase.json', ()), typed_pointer_to_slice, ONE_SLICE),
     'a cast of a slice to an opaque pointer (translated allocator model)':

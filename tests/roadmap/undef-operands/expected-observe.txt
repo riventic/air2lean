@@ -1,0 +1,28 @@
+undefIsSet error Zig.Error.unspecified
+realIsSet true
+undefIsNull error Zig.Error.unspecified
+realIsNull false
+undefUnwraps error Zig.Error.unspecified
+realUnwraps true
+undefSliceSet error Zig.Error.unspecified
+realSliceSet true
+undefSetInMemory error Zig.Error.unspecified
+realSetInMemory true
+undefCIsNull error Zig.Error.unspecified
+realCIsNull false
+undefEqual error Zig.Error.unspecified
+realEqual true
+undefOptEqual error Zig.Error.unspecified
+realOptEqual true
+undefBelow error Zig.Error.unspecified
+realBelow false
+undefAddressBit error Zig.Error.unspecified
+realAddressBit true
+undefFieldBit error Zig.Error.unspecified
+realFieldBit true
+undefItemSet error Zig.Error.unspecified
+realItemSet true
+undefExchange error Zig.Error.unspecified
+realExchange true
+undefCarry true
+realCarry true

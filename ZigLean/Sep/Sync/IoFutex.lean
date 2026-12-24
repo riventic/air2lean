@@ -30,6 +30,7 @@ that is never canceled may rule it out from its invariant, and every other clien
 
 The cancelable wait at a word next to a lock (the epoch of a condition whose wait may be canceled)
 is a part of its own, `IoFutexImpl.CancelWord`: only a client that has such a wait asks for it.
+The same wait with a timeout is another, `IoFutexImpl.TimedWord`, for every value of the timeout.
 
 A wait's caller part pays the implementation's own stack (`waitPre`, admitted by every Plain part,
 as `MutexImpl.lock_pre`), and the part comes back exactly.
@@ -197,13 +198,22 @@ structure IoFutexImpl (Tgt : Type) where
       Q r G₁ m' d) →
     P.WP t (waitCancelable io p e) Q G m n
 
-/-- **The cancelable wait at a word next to a lock** (module doc): `waitWord_wp`'s protocols, with
-the client's facts of that wait, whose invariant also survives the delivery of a cancelation
-request to `t` (`hreq`, which covers `waitWord_wp`'s interrupt). The thread goes on at `g` with the
-primitive's place `p`: with `ok`, as after `waitWord_wp`, or with `error.Canceled`, then only when a
-request of `t` was pending at a state of the protocol's invariant. An error can come without a
-stop, so the depth need not get smaller. -/
-structure IoFutexImpl.CancelWord {Tgt : Type} (F : IoFutexImpl Tgt) : Prop where
+/-- **A cancelable wait `w` at a word next to a lock**, which can end by itself at any time where
+`expires` holds (module doc): `waitWord_wp`'s protocols, with the client's facts of that wait, whose
+invariant also survives the delivery of a cancelation request to `t` (`waitWord_wp`'s interrupt is a
+case of it). The thread goes on at `g` with the primitive's place `p`: with `ok`, as after
+`waitWord_wp`, or with `error.Canceled`, then only when a request of `t` was pending at a state of the
+protocol's invariant. An error can come without a stop, so the depth need not get smaller.
+
+A wait that never expires needs a reason why its sleeper is not in a deadlock (`P.Live`). One that
+expires needs none: its sleeper can always go on. The client shows two facts for it instead. The
+first is its sleep in the turn of its own compare: a wake left over from an earlier wait of `t` does
+not stop it, as it stops the scheduler's wait. The second is the end of the sleep, at any time and
+for any reason: `t` goes off the queue if it is still there, and takes a wake that it has. So a
+client may not conclude anything from the end of such a wait, and must show that a wake that `t`
+takes with it is lost for nobody. -/
+structure IoFutexImpl.CancelWaitAt {Tgt : Type} (F : IoFutexImpl Tgt) (expires : Prop)
+    (w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)) : Prop where
   wait_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {A : γ → Prop} {W : Word 32 4}
     {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
@@ -225,7 +235,7 @@ structure IoFutexImpl.CancelWord {Tgt : Type} (F : IoFutexImpl Tgt) : Prop where
       L.Inv G₁ (rsum (W.cellsR m') rY) m' → P.inv G₁ m') →
     (∀ G₁ rX m₁, U (upd G₁ t g) rX m₁ → L.WInv (L.pl (upd G₁ t g)) m₁ →
       U (upd G₁ t (L.set g .away rnil)) rX m₁) →
-    (∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁) →
+    (¬ expires → ∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁) →
     (∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
       m₁.waiters.any (·.1 == t) = false →
@@ -242,12 +252,37 @@ structure IoFutexImpl.CancelWord {Tgt : Type} (F : IoFutexImpl Tgt) : Prop where
           M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o ∧
           W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
       U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M) →
+    (expires → ∀ G₁ rY m₁, G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.waiters.any (·.1 == t) = false →
+      W.Ok m₁ (fun u => A (G₁ u)) → W.Holds m₁ e →
+      U (upd G₁ t (L.set g .away rnil)) (rsum (W.cellsR m₁) rY)
+        { m₁ with waiters := m₁.waiters.push (t, W.key m₁) }) →
+    (expires → ∀ G₁ rY m₁, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) →
+      U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY)
+        { m₁ with
+          current := t, waiters := m₁.waiters.filter (·.1 != t), woken := m₁.woken.erase t }) →
     A g → A (L.set g .away rnil) →
     (∀ d, d ≤ n → ∀ r G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
       (r = .ok () ∧ d < n ∨ r = .error "Canceled" ∧ ∃ g₀ G₀ m₀, (g₀ = g ∨ g₀ = K.pl.set g p) ∧
         P.inv (upd G₀ t g₀) m₀ ∧ F.Pending t m₀) →
       Q r G₁ m' d) →
-    P.WP t (F.waitCancelable io W.ptr e) Q G m n
+    P.WP t (w io W.ptr e) Q G m n
+
+/-- **The cancelable wait without a timeout at a word next to a lock** (module doc,
+`CancelWaitAt`). -/
+abbrev IoFutexImpl.CancelWord {Tgt : Type} (F : IoFutexImpl Tgt) : Prop :=
+  F.CancelWaitAt False F.waitCancelable
+
+/-- **The cancelable wait at a word next to a lock, for every timeout** (module doc,
+`CancelWaitAt`): the slot `futexWait` for each value of the timeout's type `T`, where `expires to`
+says that the wait with `to` can end by itself. The slot does not tell the caller why it ended:
+0.17.1's `futexWait` returns `ok` for a wake, a spurious return and a timeout. -/
+structure IoFutexImpl.TimedWord {Tgt : Type} (F : IoFutexImpl Tgt) (T : Type)
+    (expires : T → Prop) where
+  /-- `futexWait` with the timeout. -/
+  wait : T → Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)
+  wait_wp : ∀ to, F.CancelWaitAt (expires to) (wait to)
 
 namespace IoFutexImpl
 

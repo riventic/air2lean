@@ -178,7 +178,7 @@ def array_list_Aligned_u32_null_ensureTotalCapacityPrecise (p0 : Zig.Ptr) (p1 : 
       let i16 ← Zig.callM (array_list_Aligned_u32_null_allocatedSlice i15)
       match ← ((do
         let i18 ← Zig.callM (Zig.Allocator.remap p1 4 i16 p2)
-        let i19 ← pure ((i18).isSome)
+        let i19 ← Zig.callR (Zig.optPtrIsSome (i18.map (·.ptr)))
         if i19 then (do
           let i21 ← Zig.optPayload i18
           let _i23 ← modify (fun s => { s with local22 := i21 })
@@ -461,7 +461,7 @@ def array_list_Aligned_u32_null_toOwnedSlice (p0 : Zig.Ptr) (p1 : Zig.Allocator)
       let i9 ← Zig.callM (Zig.ptrProject i8 (·.add 8))
       let i10 ← Zig.load (BitVec 64) 8 i9
       let i11 ← Zig.callM (Zig.Allocator.remap p1 4 i3 i10)
-      let i12 ← pure ((i11).isSome)
+      let i12 ← Zig.callR (Zig.optPtrIsSome (i11.map (·.ptr)))
       if i12 then (do
         let i14 ← Zig.optPayload i11
         let _i15 ← Zig.store (α := array_list_Aligned_u32_null) 8 p0 ({ items := (⟨(⟨some 0, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice), capacity := (0 : BitVec 64), pointer_stability := ({ state := debug_SafetyLock_State__enum_1.unlocked } : debug_SafetyLock) } : array_list_Aligned_u32_null)
@@ -869,7 +869,7 @@ def freeAll.loop5 (p0 : Zig.Allocator) : Zig.MM freeAllLocals freeAllExit := do
   Zig.callM Zig.tick
   match ← ((do
     let i7 ← pure ((← get).p)
-    let i8 ← pure ((i7).isSome)
+    let i8 ← Zig.callR (Zig.optPtrIsSome i7)
     if i8 then (do
       let i10 ← Zig.optPayload i7
       let i11 ← pure i10
@@ -945,7 +945,7 @@ def reverse.loop6  : Zig.MM reverseLocals reverseExit := do
   Zig.callM Zig.tick
   match ← ((do
     let i8 ← pure ((← get).cur)
-    let i9 ← pure ((i8).isSome)
+    let i9 ← Zig.callR (Zig.optPtrIsSome i8)
     if i9 then (do
       let i11 ← Zig.optPayload i8
       let i12 ← pure i11
@@ -998,7 +998,7 @@ def sum.loop6  : Zig.MM sumLocals sumExit := do
   Zig.callM Zig.tick
   match ← ((do
     let i8 ← pure ((← get).p)
-    let i9 ← pure ((i8).isSome)
+    let i9 ← Zig.callR (Zig.optPtrIsSome i8)
     if i9 then (do
       let i11 ← Zig.optPayload i8
       let i12 ← pure ((← get).s)
@@ -1095,7 +1095,7 @@ def listSum (p0 : Zig.Allocator) (p1 : Zig.Slice) : Zig.MemM (Except Zig.ErrName
       let _i34 ← modify (fun s => { s with head := i33 })
       match ← ((do
         let i36 ← pure ((← get).head)
-        let i37 ← pure ((i36).isSome)
+        let i37 ← Zig.callR (Zig.optPtrIsSome i36)
         if i37 then (do
           let i39 ← Zig.optPayload i36
           let i40 ← Zig.callM (Zig.ptrProject i39 (·.add 8))

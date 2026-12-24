@@ -166,27 +166,24 @@ module-qualified key ([AIR JSON §Identity](air-json.md#identity)). A user `Thre
 
 ### Opaque std handles
 
+An opaque type has one model, whoever declares it (`Ty.opaque`, `opaqueTy` in
+`Air2Lean/Air/Op.lean`): the primitive `anyopaque`, a type of the program, and one of std, among
+them the C handles `c.FILE`, `c.DIR` and the pointee of `c.pthread_t`, on every target and Zig
+version. Only a single-item pointer to it is a value, an ordinary `Zig.Ptr`
+([opaque pointers](../tests/roadmap/opaque-pointers/README.md)). No list of names decides it.
+
 A hand-written model keeps its own record behind the handle that the std type shows:
 `Io.Future(T).any_future: ?*Io.AnyFuture` is the record of `Zig.Future`
-(`ZigLean/Conc/Future.lean`), and `Thread`'s `pthread_t` is not translated at all. A program
-that used such a handle outside the model's own operations (`f.any_future != null`, a cast of it
-to `*u64` and a load) would observe the model's bytes, not the native ones.
-
-So an opaque type that the standard library declares is outside the subset in every use, also
-behind a single-item pointer: the entry's `module` is `std` (`Identity.stdDeclared`,
-`Ty.opaque`'s `std`; `opaqueTy` in `Air2Lean/Air/Op.lean`). No list of names decides it. The
-primitive `anyopaque` and an opaque type declared in any other module are admitted
-([opaque pointers](../tests/roadmap/opaque-pointers/README.md)). The type may stand in a type
-table, as the field of a modelled std type; only a use of it is rejected.
+(`ZigLean/Conc/Future.lean`), and `Thread`'s native handle (a `pthread_t`) is the model's thread
+id. Those records are model handle bytes (below), so no pointer to an opaque type can have one as
+its value: a load of the field as a pointer (`f.any_future != null`, `t.impl.handle` in memory)
+is `.unspecified`, and a field of the handle's value is rejected. A libc call that makes or takes
+such a handle (`pthread_self`) is an extern call and needs a binding.
 
 `std.Io` itself is such a handle in the default `--io-model std` (`Ty.io`, with the `Io.*` rows
 STD-05, STD-08 and STD-09). `--io-model translated` turns every `Io.*` row off: `Io` is the std
 struct, an open interface with per-slot contracts ([interfaces.md](interfaces.md#stdio); the
 deletion plan of the rows is engine-ledger row `io-open-interface`).
-
-This is a conservative boundary: it also rejects a std opaque type that no model uses as a
-handle. It goes when the hand models go (§Retiring the hand models): a translated `Io.Future`
-has the native record behind its handle.
 
 A handle type itself (`mem.Allocator` in the default allocator model, `Thread`, `Io`,
 `Io.Group`, `Io.Future(T)`) is one whole value in the model, without the native fields. A field
@@ -796,7 +793,7 @@ A row covers exactly the Zig versions of its reviewed std hashes (`StdModel.qual
 | `Io.async`, `Io.Future(T).await`, `.cancel`, `Io.checkCancel` | qualified (STD-09 scope: maintainer acceptance in the qualifying PR) | `Io.Future(T)`, `Io.async` and `Io.checkCancel` are byte-identical to 0.16.0. `Io/Threaded.zig`'s `async`/`await`/`cancel`/`checkCancel` differ only by `@backingInt`/`@fromBackingInt` and by `mutexLockUncancelable` (0.16.0's uncancelable `mutexLock`, same body) ([futures.md](futures.md)). |
 | `posix.mmap`, `.munmap`, `.mremap` (OSM-01, `--allocator-model translated`) | qualified | Same signatures, error sets (`MMapError`, `MRemapError`) and errno mapping. The libc path reads errno with `@fromBackingInt(@intCast(system._errno().*))` (was `@enumFromInt`), and `munmap`'s unexpected-errno panic prints `@backingInt(e)` (was `@intFromEnum`): the same values. Below the boundary, `PROT`, `MREMAP` and `MAP` have the same bits on x86_64/aarch64 Linux and macOS (`os/linux.zig` only adds architectures; `c.zig` spells a padding field `@Int`), and `os.linux.mmap` passes `fd` as `@as(u32, @bitCast(fd))` (was sign-extended): the kernel reads 32 bits of it and ignores it for an anonymous mapping. Evidence: the translated `PageAllocator` (`tests/roadmap/alloc-translated`). |
 | `Thread.Futex.*`, `Thread.Mutex.DarwinImpl.*`, `Thread.spinLoopHint` | not qualified | Not in 0.16.0's or 0.17.1's std. |
-| `Io.futexWaitTimeout` | rejected | A rejection holds in every version. |
+| `Io.futexWaitTimeout` | rejected | A rejection holds in every version. `--io-model translated` translates it, and a client is proved over its contract (`IoFutexImpl.TimedWord`, `tests/roadmap/cond-timeout`). |
 | `Thread.detach` | qualified | Its body and the Linux and macOS `Impl.detach` are unchanged from 0.16.0. The Linux exit without libc (`freeAndExit`) runs the same instructions on x86_64, aarch64, s390x and mips64; its assembly for other architectures changed (STD-03). |
 
 The table above was first written against 0.17.0's std. The 0.17.1 hashes were recorded after a second comparison of 0.17.0 with 0.17.1 (stock tarballs; the compiler side is in [zig-0.17-delta.md §0.17.0 → 0.17.1](zig-0.17-delta.md#0170--0171)). `mem/Allocator.zig`, `Thread.zig` and `c/darwin.zig` are byte-identical. `posix.zig` is covered by the `posix.mmap` row. The other three files differ only in declarations that no row names and that no committed AIR export reaches:

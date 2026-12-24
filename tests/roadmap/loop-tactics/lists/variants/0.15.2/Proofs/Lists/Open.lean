@@ -471,7 +471,7 @@ def mem_Allocator_remap__anon_fdce5ddbfdcf [Ext] (p0 : mem_Allocator) (p1 : Zig.
               let i41 ← (Zig.callC (Zig.extCall (Ext.call1 i39 i40 i33 i34 v24 i35)))
               pure (.br36 i41)) : Zig.CM Tgt mem_Allocator_remap__anon_fdce5ddbfdcfLocals mem_Allocator_remap__anon_fdce5ddbfdcfExit) with
             | .br36 v36 => (do
-              let i43 ← pure ((v36).isSome)
+              let i43 ← Zig.callRC (Zig.optPtrIsSome v36)
               if i43 then (do
                 let i45 ← Zig.optPayload v36
                 pure (.br32 i45))
@@ -539,7 +539,7 @@ def mem_Allocator_allocBytesWithAlignment__anon_4247f1fc6279 [Ext] (p0 : mem_All
           let i15 ← (Zig.callC (Zig.extCall (Ext.call0 i13 i14 p1 mem_Alignment.«4» p2)))
           pure (.br10 i15)) : Zig.CM Tgt mem_Allocator_allocBytesWithAlignment__anon_4247f1fc6279Locals mem_Allocator_allocBytesWithAlignment__anon_4247f1fc6279Exit) with
         | .br10 v10 => (do
-          let i17 ← pure ((v10).isSome)
+          let i17 ← Zig.callRC (Zig.optPtrIsSome v10)
           if i17 then (do
             let i19 ← Zig.optPayload v10
             pure (.br9 i19))
@@ -662,7 +662,7 @@ def array_list_Aligned_u32_null_ensureTotalCapacityPrecise [Ext] (p0 : Zig.Ptr) 
       let i13 ← Zig.callMC (array_list_Aligned_u32_null_allocatedSlice i12)
       match ← ((do
         let i15 ← Zig.callC (mem_Allocator_remap__anon_fdce5ddbfdcf p1 i13 p2)
-        let i16 ← pure ((i15).isSome)
+        let i16 ← Zig.callRC (Zig.optPtrIsSome (i15.map (·.ptr)))
         if i16 then (do
           let i18 ← Zig.optPayload i15
           let i19 ← pure p0
@@ -928,7 +928,7 @@ def array_list_Aligned_u32_null_toOwnedSlice [Ext] (p0 : Zig.Ptr) (p1 : mem_Allo
       let i6 ← Zig.load (Zig.Slice) 8 i5
       let i7 ← pure i6.len
       let i8 ← Zig.callC (mem_Allocator_remap__anon_fdce5ddbfdcf p1 i3 i7)
-      let i9 ← pure ((i8).isSome)
+      let i9 ← Zig.callRC (Zig.optPtrIsSome (i8.map (·.ptr)))
       if i9 then (do
         let i11 ← Zig.optPayload i8
         let _i12 ← Zig.store (α := array_list_Aligned_u32_null) 8 p0 ({ items := (⟨(⟨some 0, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice), capacity := (0 : BitVec 64) } : array_list_Aligned_u32_null)
@@ -1112,7 +1112,7 @@ def freeAll.loop5 [Ext] (p0 : mem_Allocator) : Zig.CM Tgt freeAllLocals freeAllE
   Zig.callMC Zig.tick
   match ← ((do
     let i7 ← pure ((← get).p)
-    let i8 ← pure ((i7).isSome)
+    let i8 ← Zig.callRC (Zig.optPtrIsSome i7)
     if i8 then (do
       let i10 ← Zig.optPayload i7
       let i11 ← pure i10
@@ -1169,7 +1169,7 @@ def mem_Allocator_allocBytesWithAlignment__anon_f686c272daf7 [Ext] (p0 : mem_All
           let i15 ← (Zig.callC (Zig.extCall (Ext.call0 i13 i14 p1 mem_Alignment.«8» p2)))
           pure (.br10 i15)) : Zig.CM Tgt mem_Allocator_allocBytesWithAlignment__anon_f686c272daf7Locals mem_Allocator_allocBytesWithAlignment__anon_f686c272daf7Exit) with
         | .br10 v10 => (do
-          let i17 ← pure ((v10).isSome)
+          let i17 ← Zig.callRC (Zig.optPtrIsSome v10)
           if i17 then (do
             let i19 ← Zig.optPayload v10
             pure (.br9 i19))
@@ -1273,7 +1273,7 @@ def reverse.loop6  : Zig.MM reverseLocals reverseExit := do
   Zig.callM Zig.tick
   match ← ((do
     let i8 ← pure ((← get).cur)
-    let i9 ← pure ((i8).isSome)
+    let i9 ← Zig.callR (Zig.optPtrIsSome i8)
     if i9 then (do
       let i11 ← Zig.optPayload i8
       let i12 ← pure i11
@@ -1326,7 +1326,7 @@ def sum.loop6  : Zig.MM sumLocals sumExit := do
   Zig.callM Zig.tick
   match ← ((do
     let i8 ← pure ((← get).p)
-    let i9 ← pure ((i8).isSome)
+    let i9 ← Zig.callR (Zig.optPtrIsSome i8)
     if i9 then (do
       let i11 ← Zig.optPayload i8
       let i12 ← pure ((← get).s)

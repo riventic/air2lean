@@ -25,6 +25,11 @@ Coordinator decision 2026-12-04 (CLAUDE.md "Soundness first"): option E.
   (`valueFields?`, PR #910, which covers the new type). Every other view (a field's address and a
   load, an atomic load, a pointer cast, `*anyopaque`, a neighbouring field's pointer, an integer
   address) is `.unspecified` at run time on every path.
+- **The rule for std-declared opaque types is gone** (2026-12-24). PR #886 rejected every use of
+  an opaque type that std declares, because its pointer could be such a record. With the handle
+  bytes no pointer load yields a record, on any path, so the rule protected nothing and only
+  kept out `c.pthread_t`, `c.FILE` and every other C handle type. All opaque types now have one
+  model (`opaqueTy`, `tests/roadmap/opaque-pointers`).
 - **No premise, no statement change.** STD-08 and STD-09 stay. The generated code of the
   `Io.Group` clients loses the structs `Io_Group` and `atomic_Value___anyopaque`
   (`Proofs/Iogroup/Gen.lean`, `tests/roadmap/spawn-failure/SpawnFailure/Gen.lean`,

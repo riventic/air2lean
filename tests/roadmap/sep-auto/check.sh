@@ -54,7 +54,7 @@
 # and registered ghost updates (RegisteredUpd: `@[fsym_upd]` over a small family, its unknowns read
 # off the return; a wrong index, a region too small, and theorems that are no update rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
-# failure (none now).
+# failure (now: the row stored-union-payload).
 # Its large user is
 # the FixedBufferAllocator
 # (tests/roadmap/alloc-fba/AllocFba/Full.lean). Every example is a module of the fixture's library

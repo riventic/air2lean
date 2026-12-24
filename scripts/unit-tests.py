@@ -131,6 +131,7 @@ OUTSIDE = {
     'tests/roadmap/thread-locals/test_cli.py': ARGUMENT,
     'tests/roadmap/try-pointers/test_compiler_qualification.py': BUILT,
     'tests/roadmap/tuple-memory/test_cli.py': ARGUMENT,
+    'tests/roadmap/undef-operands/test_args.py': ARGUMENT,
     'tests/roadmap/undef-operands/test_cli.py': ARGUMENT,
     'tests/roadmap/union-bases/test_cli.py': ARGUMENT,
     'tests/roadmap/vector-layouts/test_lane_reads.py': ARGUMENT,

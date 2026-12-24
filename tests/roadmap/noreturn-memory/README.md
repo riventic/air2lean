@@ -64,8 +64,8 @@ diagnostic of its own. What remains is further down the call graph:
 * the syscall layer: `os.linux.gettid`, `getpid` and `tgkill` reach
   `os.linux.x86_64.syscall0`/`syscall3`, which are to be cut at OS rows
   (thread-io-translation.md B2);
-* on aarch64-macos (0.17.1): `c.pthread_t` is an opaque type (B4) in every `Thread` and `Syscall`
-  function, and `pthread_kill` is an unbound extern (B3).
+* on aarch64-macos: `pthread_kill` is an unbound extern (B3). `c.pthread_t`, an opaque type (B4),
+  is a value since `tests/roadmap/opaque-pointers` covers the C handles that std declares.
 
 ## Tests
 

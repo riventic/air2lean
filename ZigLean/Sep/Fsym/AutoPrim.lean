@@ -62,10 +62,12 @@ at 64 bits). -/
     FTotalTriple P (StateT.lift (Zig.vindex a i) : MemM α) (fun r => ⟪r = a[i.toNat]⟫ ⋆ P) :=
   vindexOf_step a i h
 
-/-- **Pointer `==`** of two pointers without a block: their offsets are their addresses. -/
-@[fsym] theorem ptrEqAddr_raw {p q : Ptr} (hp : p.block = none) (hq : q.block = none) :
+/-- **Pointer `==`** of two pointers without a block: their offsets are their addresses. A
+negative offset is no address (an `undefined` pointer, `Zig.undefPtr`). -/
+@[fsym] theorem ptrEqAddr_raw {p q : Ptr} (hp : p.block = none) (hq : q.block = none)
+    (hp0 : 0 ≤ p.off) (hq0 : 0 ≤ q.off) :
     FTotalTriple P (ptrEqAddr p q) (fun r => ⟪r = decide (p.off = q.off)⟫ ⋆ P) :=
-  FTotalTriple.of_read fun _ _ _ _ _ _ => by simp [ptrEqAddr, ptrAddr, hp, hq, zig_unfold]
+  FTotalTriple.of_read fun _ _ _ _ _ _ => by simp [ptrEqAddr, ptrAddr, hp, hq, hp0, hq0, zig_unfold]
 
 -- The size of a literal byte array (a `Zig.storeBytes` of constant bytes), for the arithmetic
 -- solver (widened and truncated words, sizes of values' bytes: `AutoArith.lean`).

@@ -97,8 +97,7 @@ theorem WP.callMC_ptrProject {p : Ptr} {f : Ptr → Ptr} {s : σ}
     P.WP t ((Zig.callMC (ptrProject p f) : CM Tgt σ Ptr).run s) Q G m n := by
   refine WP.callMC (fun e he => ?_) (fun a m' hr => ?_) fun hn => ?_
   · rw [hin] at he; cases he
-  · obtain ⟨rfl, rfl⟩ := ptrProject_ok (m := m) (p := p) (project := f) hr
-    exact ⟨rfl, h⟩
+  · rw [hin] at hr; cases hr; exact ⟨rfl, h⟩
   · rw [hin] at hn; cases hn
 
 /-- A step tick (`Zig.tick`, at the start of each loop-body run and recursive entry): no stop,
@@ -112,19 +111,21 @@ theorem WP.callMC_tick {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem �
   · rw [tick_run] at hn; cases hn
 
 /-- Pointer formation in partial correctness (`P.strict = false`): an error satisfies every
-post, and a result is the projection with the memory unchanged. -/
+post, and a result is the projection with the memory unchanged (`p` is not `undefined`: an offset of
+the `undefined` pointer is that pointer). -/
 theorem WP.callMC_ptrProject_partial {p : Ptr} {f : Ptr → Ptr} {s : σ}
     {Q : Ptr × σ → (ThreadId → γ) → Mem → Nat → Prop} (hs : P.strict = false)
+    (hu : p.isUndef = false)
     (h : Q (f p, s) G m n) (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.callMC (ptrProject p f) : CM Tgt σ Ptr).run s) Q G m n := by
   refine WP.callMC (fun e he => ?_) fun a m' hr => ?_
-  · have he' : (if f p = p ∨ (f p).block = p.block ∧ m.inBounds p = true ∧ m.inBounds (f p) = true
-        then (pure (f p, m) : Result (Ptr × Mem)) else throw .illegal).run = some (.error e) := he
-    split at he'
-    · cases he'
-    · cases he'; exact ErrOk.illegal hs
-  obtain ⟨rfl, rfl⟩ := ptrProject_ok (m := m) (p := p) (project := f) hr
-  exact ⟨rfl, h⟩
+  · rcases ptrProject_cases p f m with ⟨q, _, hq⟩ | hq
+    · rw [hq] at he; cases he
+    · rw [hq] at he; cases he; exact ErrOk.illegal hs
+  obtain ⟨hq, rfl⟩ := ptrProject_ok (m := m) (p := p) (project := f) hr
+  rcases hq with rfl | ⟨h1, _⟩
+  · exact ⟨rfl, h⟩
+  · rw [hu] at h1; cases h1
 
 /-- The owner check of a mutex unlock (`Zig.mutexOwnerCheck`, at the start of a translated
 unlock) that passes and changes nothing (`Lock.Inv.ownerCheck`). -/
@@ -301,12 +302,13 @@ theorem WP.futexWaitC {ε : Type} {w : Nat} [Packed ε w] {io : Io} {p : Ptr} {e
 /-- A futex wake (`futexWakeC`) at `p`'s private key, resolved in the memory of the wake
 (`Thread.futexWakePtr`): the thread stops with the ghost value `g`; `Q` holds after the wake. -/
 theorem WP.futexWakeC {io : Io} {p : Ptr} {c : BitVec 32} {s : σ}
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop} (hu : p.isUndef = false)
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       ∀ cs m', ((Thread.futexWakePtr p c.toNat cs).run { m₁ with current := t }).run =
         some (.ok ((), m')) → Q ((), s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((futexWakeC io p c : CM Tgt σ Unit).run s) Q G m n := by
+  rw [Zig.futexWakeC, futexWakeAt, hu]
   show P.WP t (((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.wake p c.toNat)) >>= fun a =>
     pure (a, s)) Q G m n
   refine WP.bind (WP.map (WP.sync (fun k hk => ?_) hcost))

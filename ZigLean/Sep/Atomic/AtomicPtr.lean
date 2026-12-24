@@ -420,7 +420,8 @@ theorem accessW_of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) (p : Ptr) (n a
 /-- **Strong pointer `cmpxchg`** of an owned pointer-valued word that holds the expected value,
 in a thread (choice 0: the newest message): it succeeds, and the word holds the new value. -/
 theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicPtrVal α]
-    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder) :
+    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder)
+    (hu : AtomicPtrVal.isUndef v = false) :
     FTTriple (aptsE p v) (cmpxchgPtrAt 0 succ fail 8 p v new) (fun r => ⟪r = none⟫ ⋆ aptsE p new) := by
   refine FTTriple.of_step (fun _ _ _ hh hp => aptsE_fix hh hp)
     fun m r rF hh hxr hxF hp hc ho hwf hld => ?_
@@ -507,11 +508,11 @@ theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
         obtain ⟨e1, e2⟩ := MemM.get_ok hg
         rw [e1, e2] at h4
         rcases MemM.bind_err h4 with he | ⟨eq, m₅, hq5, h5⟩
-        · have := MemM.lift_err he; rw [ptrValEq_self] at this; cases this
+        · have := MemM.lift_err he; rw [ptrValEq_self _ hu] at this; cases this
         have hq6 := (MemM.lift_ok hq5).1
         have e5 := (MemM.lift_ok hq5).2
         subst m₅
-        rw [ptrValEq_self] at hq6; cases hq6
+        rw [ptrValEq_self _ hu] at hq6; cases hq6
         unfold casPtrFinish at h5
         simp only [↓reduceIte] at h5
         rcases MemM.bind_err h5 with he | ⟨_, m₆, hc, h6⟩
@@ -553,7 +554,7 @@ theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
       have hq6 := (MemM.lift_ok hq5).1
       have e5 := (MemM.lift_ok hq5).2
       subst m₅
-      rw [ptrValEq_self] at hq6; cases hq6
+      rw [ptrValEq_self _ hu] at hq6; cases hq6
       unfold casPtrFinish at h5
       simp only [↓reduceIte] at h5
       have hblk₀ : m₀.blocks = m.blocks := by rw [hm₀]; try rfl
@@ -604,8 +605,9 @@ theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
 /-- **Strong pointer `cmpxchg`** of an owned pointer-valued word that holds the expected value
 (sequential: choice 0): it succeeds, and the word holds the new value. -/
 theorem FTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicPtrVal α]
-    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder) :
+    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder)
+    (hu : AtomicPtrVal.isUndef v = false) :
     FTriple (aptsE p v) (cmpxchgPtrAt 0 succ fail 8 p v new) (fun r => ⟪r = none⟫ ⋆ aptsE p new) :=
-  (FTTriple.cmpxchgPtr hα p v new succ fail).toFTriple
+  (FTTriple.cmpxchgPtr hα p v new succ fail hu).toFTriple
 
 end Zig
