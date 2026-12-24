@@ -7,7 +7,7 @@ import ZigLean.Sep.Std.IoCond
 std's translated `Io.Condition.waitUncancelable`, `signal` and `broadcast` as a `CondImpl`, for
 every `Io` whose futex slots meet the contract `IoFutexImpl`, with std's `Io.Mutex` over the same
 `Io` (`ioMutex`). 0.16.0's wait calls `waitInner(…, true)` (`WaitShape.call`).
-`V0_17_1/IoCondSpec.lean` is the instance for 0.17.1, under the same names.
+`IoOpen/IoCondSpec.lean` is the instance for 0.17.1, under the same names.
 -/
 
 namespace IoOpen.IoCondSpec

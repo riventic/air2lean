@@ -31,8 +31,8 @@ translate() {
     "$work/IoOpenRoot/IoOpen/$3.lean"
 }
 # proofs VERSION MODULE: the proofs over the last translations, with only the standard axioms in
-# every theorem and definition (an instance of a contract is a definition). VX_Y_Z/MODULE.lean is a
-# module whose equations differ per version.
+# every theorem and definition (an instance of a contract is a definition). VX_Y_Z/MODULE.lean
+# replaces MODULE.lean for a version whose code differs.
 proofs() {
   local out="$work/$2-$1.txt" source="$here/IoOpen/V${1//./_}/$2.lean" names
   [ -f "$source" ] || source="$here/IoOpen/$2.lean"
