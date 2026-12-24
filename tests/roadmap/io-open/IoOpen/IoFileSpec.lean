@@ -37,6 +37,11 @@ abbrev writeErrors : Array ErrName := #["AccessDenied", "BrokenPipe", "DeviceBus
   "FileBusy", "FileTooBig", "InputOutput", "LockViolation", "NoDevice", "NoSpaceLeft",
   "NotOpenForWriting", "PermissionDenied", "SystemResources", "Unexpected", "WouldBlock"]
 
+/-- The errors of `Io.Operation.FileReadStreaming.Error`. -/
+abbrev readErrors : Array ErrName := #["AccessDenied", "ConnectionResetByPeer", "EndOfStream",
+  "InputOutput", "IsDir", "LockViolation", "NotOpenForReading", "SocketUnconnected",
+  "SystemResources", "Unexpected", "WouldBlock"]
+
 /-- The environment's `operate` and `fileClose` functions. -/
 def operateEnv : EnvFn Tgt (Option Ptr × Io_Operation) (Except ErrName Io_Operation_Result__union_1) :=
   fun f a => Ext.call0 f a.1 a.2
@@ -82,6 +87,36 @@ theorem operate_read_spec (hv : 0 ≤ io.vtable.off) (Er : Array ErrName) (f : I
           ⟪D'.map (·.place) = D.map (·.place) ∧ FileGot ops Er l l' (bufferBytes D') r⟫ ⋆
             Open f l' ⋆ buffersAt data.ptr D') := by
   fsym [FnSpec.fileRead h]
+
+set_option maxHeartbeats 8000000 in
+/-- **std's `Io.File.writeStreaming`, for every `Io`**: the wrapper stores `operate`'s result, whose
+payload is a tagged union with an error union of its own, and reads its parts back. -/
+theorem writeStreaming_spec (hv : 0 ≤ io.vtable.off) (f : Io_File) (header data : Slice)
+    (splat : BitVec 64) (l : FileLog) (hd : Option DataPart) (D : List DataPart)
+    (h : ∀ q l hd D, FnSpec (fileWritePre ops io.userdata R Open q l hd D)
+      (fileWritePost ops writeErrors R Open q l hd D) (operateTbl.callOr operateEnv fo)) :
+    CTriple (⟪D ≠ [] ∧ data.len.toNat = D.length⟫ ⋆ vtR (io.vtable.add 120) [fo] ⋆ R ⋆ Open f l ⋆
+        headerAt header hd ⋆ dataAt data.ptr D ⋆ plain)
+      (Io_File_writeStreaming f io header data splat)
+      (fun r => vtR (io.vtable.add 120) [fo] ⋆ R ⋆ headerAt header hd ⋆ dataAt data.ptr D ⋆ plain ⋆
+        FAssn.ex fun l' : FileLog =>
+          ⟪StreamWrote writeErrors l l' (fileBytes hd D splat.toNat) r⟫ ⋆ Open f l') := by
+  fsym [operate_write_spec io fo R Open hv (h := h)]
+
+set_option maxHeartbeats 8000000 in
+/-- **std's `Io.File.readStreaming`, for every `Io`** whose errors are the declared ones. -/
+theorem readStreaming_spec (hv : 0 ≤ io.vtable.off) (f : Io_File) (data : Slice) (l : FileLog)
+    (D : List BufPart)
+    (h : ∀ f data l D, FnSpec (fileReadPre ops io.userdata R Open f data l D)
+      (fileReadPost ops readErrors R Open f data l D) (operateTbl.callOr operateEnv fo)) :
+    CTriple (⟪D ≠ [] ∧ data.len.toNat = D.length⟫ ⋆ vtR (io.vtable.add 120) [fo] ⋆ R ⋆ Open f l ⋆
+        buffersAt data.ptr D ⋆ plain)
+      (Io_File_readStreaming f io data)
+      (fun r => vtR (io.vtable.add 120) [fo] ⋆ R ⋆ plain ⋆ FAssn.ex fun D' : List BufPart =>
+        FAssn.ex fun l' : FileLog =>
+          ⟪D'.map (·.place) = D.map (·.place) ∧ StreamGot readErrors l l' (bufferBytes D') r⟫ ⋆
+            Open f l' ⋆ buffersAt data.ptr D') := by
+  fsym [operate_read_spec io fo R Open hv readErrors (h := h)]
 
 set_option maxHeartbeats 4000000 in
 /-- **`file.close(io)`, for every `Io`** whose `fileClose` slot holds a function that meets the

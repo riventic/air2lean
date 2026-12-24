@@ -1,4 +1,6 @@
 import EventReuse.Steps
+import Proofs.Shared.Handoff.Ops
+import ZigLean.Sep.Sync.EventTimed
 
 /-!
 # The operations of `event_reuse.twice`, from the contracts
@@ -10,6 +12,8 @@ client unfolds an implementation.
 
 - **The wait** of a round (`wp_ewait`): its sleep is no deadlock, because the round's task is there
   and sets the event (`ewait_live`; `FEvent.SleepLive` gives `main`'s place, so the round).
+- **The wait with a timeout** (`wp_ewaitTimeout`, `EventTimedImpl`): with `ok` it is that wait
+  (`ewait_set`), with an error `main` is where it was and can wait again.
 - **`isSet` after the wait** is `true` (`wp_isSetT`): the round's `is_set` write happened before
   `main`. **After the reset** it is `false` (`wp_isSetF`): no task sets the event before the second
   spawn.
@@ -211,19 +215,13 @@ theorem ewait_live {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {g : Gh} (hg : g.2.ph
   · exfalso
     rcases h.2.1 with h | h <;> rw [h] at htk <;> cases htk
 
-/-- **`main`'s wait** of a round: the round's task has set the event, and its write happened before
-`main`. -/
-theorem wp_ewait (io : ι) (hgv : (proto taskOf).Gives (ei.env io)) (hp : p = EV.ptr) {q₀ q₁ : Ph}
-    (hq : Waits q₀ q₁) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.Plain)
-    (hi : (proto taskOf).inv (upd G 0 (gO rM { ph := q₀ })) m) :
-    (proto taskOf).WP 0 (ei.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
-      (proto taskOf).inv (upd G' 0 (gO rM { ph := q₁ })) m') G m d := by
-  obtain ⟨hone, hhb⟩ := ewait_ok hi
+/-- **After `main`'s wait** of a round found the event set: the round's task has set it, and its write
+happened before `main`. -/
+theorem ewait_set {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {G' : ThreadId → Gh} {m' : Mem} {rM : Res}
+    (hset : E.IsSet m') (hsy : E.Synced 0 m')
+    (hi' : (proto taskOf).inv (upd G' 0 (gO rM { ph := q₀ })) m') :
+    (proto taskOf).inv (upd G' 0 (gO rM { ph := q₁ })) m' := by
   have hm₀ : q₀.isMain = true := by rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
-  refine WP.mono ?_ (ei.wait_wp fitsE rfl hp 0 (gO rM { ph := q₀ }) rfl rfl hm₀ io hgv G m d
-    hone hhb (ewait_live hq rfl) hpl hi)
-  rintro _ G' m' d' ⟨hd, hc, hset, hsy, hi'⟩
-  refine ⟨hd, hc, ?_⟩
   refine inv_main hi' hm₀ ?_ ?_ ?_ ?_ ?_ fun rX hu => ?_
   iterate 5 rcases hq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide
   have h0 : ((upd G' 0 (gO rM { ph := q₀ })) 0).2.ph = q₀ := by rw [upd_self]; rfl
@@ -243,6 +241,47 @@ theorem wp_ewait (io : ι) (hgv : (proto taskOf).Gives (ei.env io)) (hp : p = EV
       fun _ => hnw
   · exact hu.facts.main rfl (fun _ => iff_of_true hset' hP)
       (fun _ => hu.facts.d1 (by rw [upd_self]; rfl)) (fun _ => hP) fun _ => hnw
+
+/-- **`main`'s wait** of a round: the round's task has set the event, and its write happened before
+`main`. -/
+theorem wp_ewait (io : ι) (hgv : (proto taskOf).Gives (ei.env io)) (hp : p = EV.ptr) {q₀ q₁ : Ph}
+    (hq : Waits q₀ q₁) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.Plain)
+    (hi : (proto taskOf).inv (upd G 0 (gO rM { ph := q₀ })) m) :
+    (proto taskOf).WP 0 (ei.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
+      (proto taskOf).inv (upd G' 0 (gO rM { ph := q₁ })) m') G m d := by
+  obtain ⟨hone, hhb⟩ := ewait_ok hi
+  have hm₀ : q₀.isMain = true := by rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
+  refine WP.mono ?_ (ei.wait_wp fitsE rfl hp 0 (gO rM { ph := q₀ }) rfl rfl hm₀ io hgv G m d
+    hone hhb (ewait_live hq rfl) hpl hi)
+  rintro _ G' m' d' ⟨hd, hc, hset, hsy, hi'⟩
+  exact ⟨hd, hc, ewait_set hq hset hsy hi'⟩
+
+open Zig.Handoff (timed) in
+omit ei in
+/-- **`main`'s wait with a timeout** (`EventTimedImpl`) of a round: with `ok` as after `wp_ewait`; with
+`error.Canceled` or `error.Timeout` it is still before the wait, and knows nothing of the event. It
+has the clock's state again. -/
+theorem wp_ewaitTimeout {T : Type} {Ok Ends Expired : T → Prop}
+    (eti : EventTimedImpl Tgt ι Ok Ends Expired) (io : ι)
+    (hgv : (proto taskOf).Gives (eti.timedEnv io)) (hp : p = EV.ptr) {q₀ q₁ : Ph} (hq : Waits q₀ q₁)
+    {to : T} (hto : Ok to) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res}
+    (hK : timed (eti.clock io) rM) (hi : (proto taskOf).inv (upd G 0 (gO rM { ph := q₀ })) m) :
+    (proto taskOf).WP 0 (eti.waitTimeout p io to) (fun r G' m' d' => d' < d ∧ m'.current = 0 ∧
+      ∃ rM', timed (eti.clock io) rM' ∧
+        (r = .ok () ∧ (proto taskOf).inv (upd G' 0 (gO rM' { ph := q₁ })) m' ∨
+          (r = .error "Canceled" ∨ r = .error "Timeout" ∧ Expired to) ∧
+            (proto taskOf).inv (upd G' 0 (gO rM' { ph := q₀ })) m')) G m d := by
+  obtain ⟨hone, hhb⟩ := ewait_ok hi
+  obtain ⟨rR, rF, hdis, rfl, hR, hpl⟩ := hK
+  have hm₀ : q₀.isMain = true := by rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
+  refine WP.mono ?_ (eti.wait_timeout_wp_resource fitsE rfl hp 0 (gO (rsum rR rF) { ph := q₀ }) rfl
+    rfl hm₀ io hgv to hto G m d rR rF hR hpl hdis rfl hone hhb (fun _ => ewait_live hq rfl) hi)
+  rintro r G' m' d' ⟨hd, hc, hr, rR', hR', hdis', hi'⟩
+  refine ⟨hd, hc, _, ⟨rR', rF, hdis', rfl, hR', hpl⟩, ?_⟩
+  rcases hr with ⟨rfl, hset, hsy⟩ | ⟨rfl, -⟩ | ⟨rfl, he⟩
+  · exact .inl ⟨rfl, ewait_set hq hset hsy hi'⟩
+  · exact .inr ⟨.inl rfl, hi'⟩
+  · exact .inr ⟨.inr ⟨rfl, he⟩, hi'⟩
 
 /-- **`isSet` after `main`'s wait** is `true`. -/
 theorem wp_isSetT (hp : p = EV.ptr) {q : Ph} (hq : AfterWait q) {G : ThreadId → Gh} {m : Mem}

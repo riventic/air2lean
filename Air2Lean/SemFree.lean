@@ -88,6 +88,15 @@ theorem EnvOff.set {x : InstId} {env env' : Env} (h : EnvOff x env env') (id : I
   · rfl
   · exact h d hd
 
+theorem EnvOff.hold {x : InstId} {env env' : Env} (h : EnvOff x env env') (p : Val)
+    (held : Option Value) : EnvOff x (env.hold p held) (env'.hold p held) := by
+  intro d hd
+  cases held <;> cases p <;> simp only [Env.hold] <;> first
+    | exact h d hd
+    | (split
+       · subst_vars; rw [h _ hd]
+       · exact h d hd)
+
 /-- An environment and the same without the binding of `x`. -/
 theorem EnvOff.unset (x : InstId) (env : Env) (t : TyId) (v : Value) :
     EnvOff x (env.set x t v) env := by
@@ -122,6 +131,10 @@ theorem cellVal_off {v : Val} (hv : freeVal x v = true) : cellVal f env v = cell
   cases v <;> first
     | rfl
     | simp only [cellVal, operand_off h f hv]
+
+theorem refStore_off {p v : Val} (hp : freeVal x p = true) (hv : freeVal x v = true) :
+    refStore f env p v = refStore f env' p v := by
+  simp only [refStore, operand_off h f hv, operandTy_off h hp, operandTy_off h hv]
 
 theorem storeAs_off {v : Val} (hv : freeVal x v = true) (p : Zig.Ptr) (a : Nat) :
     storeAs f env p a v = storeAs f env' p a v := by
@@ -187,7 +200,8 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
     try simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     first
       | rfl
-      | simp only [evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, ptrOperand, fieldBaseOperand,
+      | simp only [evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, castPtr, ptrOperand,
+        fieldBaseOperand,
           sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, laneOf?,
           laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, operand_off h f, operandTy_off h, hf]
       | simp only [evalMem, evalPure]
@@ -341,7 +355,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only at hr ha hl
     simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, ha, hl]
-    exact bind_congr fun p => bind_congr fun _ => ih p _ (h.set _ _ _) (freeBody_cons hf).2
+    exact bind_congr fun v => ih v _ (h.set _ _ _) (freeBody_cons hf).2
   case case16 =>
     intro i rest env hop hr hne env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -363,8 +377,8 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
       simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] using
         freeInst_op hi
     simp only [execInst, operand_off h c.func hpv.1, cellVal_off h c.func hpv.2,
-      evalMem_off h c.func ⟨id, ty, .store p v⟩ (freeInst_op hi)]
-    exact bind_congr fun _ => ih _ (h.set _ _ _) hrest
+      refStore_off h c.func hpv.1 hpv.2, evalMem_off h c.func ⟨id, ty, .store p v⟩ (freeInst_op hi)]
+    exact bind_congr fun held => ih held _ ((h.hold p held).set _ _ _) hrest
   case case19 =>
     intro i rest env name nr sp args hop e he env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop

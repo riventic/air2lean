@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""C14 mutants of the program that uses one `Io.Event` twice (check.sh).
+"""C14 mutants of the programs that use one `Io.Event` twice (check.sh).
 
-`run ROOT` changes the retained 0.17.1 translation (`EventReuse/Gen.lean`) per mutant and elaborates
-two modules over it. Both must fail, with an error in the named declaration (scripts/lean_mutant.py):
-the proof (`Spec.lean` when std's code changes, `Client.lean` when the client does) and one
-kernel-computed run of `Runs.lean`, which then ends in another result. ROOT holds the sources and the
-built modules of the 0.17.1 translation (`ROOT/EventReuse`).
+`run ROOT` changes the retained 0.17.1 translation (`EventReuse/Gen.lean`) per mutant. ROOT holds the
+sources and the built modules of the 0.17.1 translation (`ROOT/EventReuse`). Over the mutant
+- the proof must fail, with an error in the named declaration (scripts/lean_mutant.py): `Spec.lean` or
+  `Timed.lean` when std's code changes, `Client.lean` or `TimedClient.lean` when the client does;
+- a kernel-computed run ends in another result. For `MUTANTS` the theorem of `Runs.lean` fails. For
+  `TIMED` the kernel proves the negation of the theorem of `TimedRuns.lean`.
 `--self-test` checks every anchor.
 """
 from pathlib import Path
+import re
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -39,6 +41,30 @@ MUTANTS = {
     "event-reset-stores-set": (
         [(STORE, STORE.replace("unset", "is_set"))], ("Spec", "ioEventCode"), "overlap_run"),
 }
+PASS = "Io_Event_waitTimeout.loop19"
+NOT_LEFT = "let i46 ← pure (Zig.le true i45 (0 : BitVec 96))"
+TIMEOUT = 'pure (.ret (.error "Timeout" : Except Zig.ErrName (Unit)))'
+REGISTER = "Io_Event.unset Io_Event.waiting"
+AGAIN = "let _i11 ← Zig.callC (Io_Event_waitUncancelable i10 p1)"
+# The wait with a timeout: name -> (the function, (anchor, replacement), (module, declaration) of the
+# proof that must fail, the run of TimedRuns.lean that must have another outcome)
+TIMED = {
+    # At the deadline the wait does not end. (`timeout_run` then has no end; in `late_set_run` the
+    # waiter's next look finds the event set.)
+    "event-timeout-only-past-deadline": (
+        PASS, (NOT_LEFT, NOT_LEFT.replace("Zig.le", "Zig.lt")), ("Timed", "loop_eq"), "late_set_run"),
+    # A wait that timed out says that the event is set.
+    "event-timeout-returns-ok": (
+        PASS, (TIMEOUT, TIMEOUT.replace('.error "Timeout"', ".ok ()")), ("Timed", "loop_eq"),
+        "timeout_run"),
+    # The waiter sets the event itself, where it should register.
+    "event-timeout-wait-sets": (
+        "Io_Event_waitTimeout", (REGISTER, REGISTER.replace("waiting", "is_set")),
+        ("Timed", "ioEventTimedCode"), "woken_run"),
+    # The client takes an error of the wait for its end, and goes on without a second wait.
+    "event-timeout-client-goes-on": (
+        "nextTimed", (AGAIN, "let _i11 ← pure ()"), ("TimedClient", "nextTimed_wp"), "twice_expired"),
+}
 
 SELF = "tests/roadmap/event-reuse/mutations.py"
 CHECK = "tests/roadmap/event-reuse/check.sh"
@@ -48,7 +74,25 @@ GEN = Path("EventReuse/Gen.lean")
 def mutants():
     text = (HERE / GEN).read_text(encoding="utf-8")
     for name, (edits, proof, broken) in MUTANTS.items():
-        yield name, edit(text, edits, name), (proof, ("Runs", broken))
+        yield name, edit(text, edits, name), proof, broken
+    for name, (function, change, proof, broken) in TIMED.items():
+        start = text.index(f"def {function} ")
+        end = text.index("\n\n", start)
+        yield name, text[:start] + edit(text[start:end], [change], name) + text[end:], proof, broken
+
+
+def negated_run(target, name):
+    """A copy of TimedRuns.lean whose one theorem is the negation of the run NAME. (A check that the
+    run fails would say less, and a failed kernel evaluation takes three times the memory.)"""
+    blocks = (HERE / "EventReuse/TimedRuns.lean").read_text(encoding="utf-8").split("\n\n")
+    theorem = re.compile(r"^theorem (\w+)", re.M)
+    text = "\n\n".join(b for b in blocks if set(theorem.findall(b)) <= {name})
+    head = f"theorem {name} : letI := extAt 5\n    "
+    start = text.index(head) + len(head)
+    end = text.index(" := by\n", start)
+    source = target / "TimedRuns.lean"
+    source.write_text(f"{text[:start]}¬ ({text[start:end]}){text[end:]}", encoding="utf-8")
+    return source
 
 
 def main(argv):
@@ -56,13 +100,21 @@ def main(argv):
         print(f"event-reuse mutant self-test: {len(list(mutants()))}")
     elif len(argv) == 3 and argv[1] == "run":
         lib = Path(argv[2])
-        for name, text, checks in mutants():
+        for name, text, (module, declaration), broken in mutants():
             target = lib.parent / name
             shadow(lib, GEN, target)
             build_gen(name, target, GEN, text, target)
-            for module, declaration in checks:
-                source = lib / "EventReuse" / f"{module}.lean"
-                reject(name, *run([source], target), source, [declaration])
+            source = lib / f"EventReuse/{module}.lean"
+            reject(name, *run([source], target), source, [declaration])
+            if name in TIMED:
+                rc, out = run([negated_run(target, broken)], target)
+                if rc != 0:
+                    sys.stderr.write(out[-4000:])
+                    raise SystemExit(f"{name}: SURVIVED: no proof that {broken} has another outcome")
+                print(f"{name}: {broken} has another outcome")
+            else:
+                source = lib / "EventReuse/Runs.lean"
+                reject(name, *run([source], target), source, [broken])
             killed(SELF, name, CHECK)
     else:
         raise SystemExit("usage: mutations.py --self-test | run ROOT")

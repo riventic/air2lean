@@ -103,6 +103,42 @@ def eachFile {F : Type} (P : F → FileLog → FAssn) : List (F × FileLog) → 
   | [] => FAssn.emp
   | f :: fs => P f.1 f.2 ⋆ eachFile P fs
 
+/-- The files `fs` at `p`, each with its struct and its state `P`: `filesAt` and `eachFile` in one
+list (`filesWith_split`). A loop over the files keeps the ones it has treated in this form
+(`filesWith_snoc`) beside the `filesAt`/`eachFile` of the rest. -/
+def filesWith {F : Type} [Enc F] (P : F → FileLog → FAssn) (p : Ptr) (a : Nat) :
+    List (F × FileLog) → FAssn
+  | [] => FAssn.emp
+  | f :: fs => (up (pts p a f.1) ⋆ P f.1 f.2) ⋆ filesWith P (p.add (Enc.size F)) a fs
+
+/-- The file after the files `xs` joins them. -/
+theorem filesWith_snoc {F : Type} [Enc F] {P : F → FileLog → FAssn} {a : Nat} {f : F} {l : FileLog} :
+    ∀ {xs : List (F × FileLog)} {p : Ptr}, EUpd
+      (filesWith P p a xs ⋆ (up (pts (p.add ((Enc.size F * xs.length : Nat) : Int)) a f) ⋆ P f l))
+      (filesWith P p a (xs ++ [(f, l)]))
+  | [], p => EUpd.of_imp fun _ h => by
+    simp only [List.length_nil, Nat.mul_zero, Int.cast_ofNat_Int, Ptr.add_zero] at h
+    exact sep_comm h
+  | x :: xs, p => EUpd.trans (EUpd.of_imp fun _ h => sep_assoc h)
+    (EUpd.frameL (EUpd.trans (EUpd.of_imp fun _ h => by
+      refine sep_mono_right (fun _ h => ?_) h
+      rw [Ptr.add_add, show ((Enc.size F : Nat) : Int) + ((Enc.size F * xs.length : Nat) : Int) =
+        ((Enc.size F * (x :: xs).length : Nat) : Int) by
+          rw [List.length_cons, Nat.mul_succ]; omega]
+      exact h) filesWith_snoc))
+
+/-- The structs and the states of the files, apart. -/
+theorem filesWith_split {F : Type} [Enc F] {P : F → FileLog → FAssn} {a : Nat} :
+    ∀ {fs : List (F × FileLog)} {p : Ptr}, EUpd (filesWith P p a fs)
+      (filesAt p a (fs.map (·.1)) ⋆ eachFile P fs)
+  | [], _ => EUpd.of_imp fun _ h => sep_emp.mpr h
+  | f :: fs, p => EUpd.trans (EUpd.frameL filesWith_split) (EUpd.of_imp fun _ h => by
+    have e : ((up (pts p a f.1) ⋆ P f.1 f.2) ⋆
+          (filesAt (p.add (Enc.size F)) a (fs.map (·.1)) ⋆ eachFile P fs)) =
+        ((up (pts p a f.1) ⋆ filesAt (p.add (Enc.size F)) a (fs.map (·.1))) ⋆
+          (P f.1 f.2 ⋆ eachFile P fs)) := by ac_rfl
+    exact (congrFun e _).mp h)
+
 section FileIface
 
 variable {Tgt C F O T : Type}
@@ -165,6 +201,63 @@ def fileReadPost (V : FileOps F O T) (Er : Array ErrName) (R : FAssn) (Open : F 
   R ⋆ FAssn.ex fun D' : List BufPart => FAssn.ex fun l' : FileLog =>
     ⟪D'.map (·.place) = D.map (·.place) ∧ FileGot V Er l l' (bufferBytes D') r⟫ ⋆
       Open f l' ⋆ buffersAt data.ptr D'
+
+/-! ### The results of std's wrappers
+
+`Io.File.writeStreaming` and `readStreaming` call `operate` and return the result of the operation,
+the two error layers of the slot (`Cancelable!Operation.Result`, whose payload is again an error
+union) joined into one. -/
+
+/-- What a streaming write leaves of the log `l`, by its result `r`, when it offered `offered`: the
+first `n` bytes accepted, or a cancellation or an error of `Ew` after some prefix. -/
+def StreamWrote (Ew : Array ErrName) (l l' : FileLog) (offered : List UInt8) :
+    Except ErrName (BitVec 64) → Prop
+  | .ok n => n.toNat ≤ offered.length ∧ l' = { l with wrote := l.wrote ++ offered.take n.toNat }
+  | .error e => (e = "Canceled" ∨ Ew.contains e = true) ∧
+      ∃ k, l' = { l with wrote := l.wrote ++ offered.take k }
+
+section StreamWrote
+
+variable {Ew : Array ErrName} {l : FileLog} {offered : List UInt8} {n : BitVec 64} {e : ErrName}
+  {k : Nat}
+
+@[fsym] theorem StreamWrote.ok (h : n.toNat ≤ offered.length) :
+    StreamWrote Ew l { l with wrote := l.wrote ++ offered.take n.toNat } offered (.ok n) := ⟨h, rfl⟩
+
+@[fsym] theorem StreamWrote.canceled :
+    StreamWrote Ew l { l with wrote := l.wrote ++ offered.take k } offered (.error "Canceled") :=
+  ⟨.inl rfl, k, rfl⟩
+
+@[fsym] theorem StreamWrote.failed (h : Ew.contains e = true) :
+    StreamWrote Ew l { l with wrote := l.wrote ++ offered.take k } offered (.error e) :=
+  ⟨.inr h, k, rfl⟩
+
+end StreamWrote
+
+/-- What a streaming read leaves of the log `l` and the buffers' bytes `bs`, by its result `r`: the
+first `n` bytes filled, or a cancellation or an error of `Er`, which may lose delivered bytes. -/
+def StreamGot (Er : Array ErrName) (l l' : FileLog) (bs : List Byte) :
+    Except ErrName (BitVec 64) → Prop
+  | .ok n => ∃ got : List UInt8, got.length = n.toNat ∧ n.toNat ≤ bs.length ∧
+      bs.take n.toNat = got.map wbyte ∧ l' = { l with read := l.read ++ got }
+  | .error e => (e = "Canceled" ∨ Er.contains e = true) ∧ ∃ lost, l' = { l with read := l.read ++ lost }
+
+section StreamGot
+
+variable {Er : Array ErrName} {l : FileLog} {bs : List Byte} {n : BitVec 64} {e : ErrName}
+  {got : List UInt8}
+
+@[fsym] theorem StreamGot.ok (h : got.length = n.toNat) (hn : n.toNat ≤ bs.length)
+    (hb : bs.take n.toNat = got.map wbyte) :
+    StreamGot Er l { l with read := l.read ++ got } bs (.ok n) := ⟨got, h, hn, hb, rfl⟩
+
+@[fsym] theorem StreamGot.canceled :
+    StreamGot Er l { l with read := l.read ++ got } bs (.error "Canceled") := ⟨.inl rfl, got, rfl⟩
+
+@[fsym] theorem StreamGot.failed (h : Er.contains e = true) :
+    StreamGot Er l { l with read := l.read ++ got } bs (.error e) := ⟨.inr h, got, rfl⟩
+
+end StreamGot
 
 /-- The precondition of `fileClose`: the open files `fs` in the slice. -/
 def fileClosePre [Enc F] (ctx : C) (al : Nat) (R : FAssn) (Open : F → FileLog → FAssn)

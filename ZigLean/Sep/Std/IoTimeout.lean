@@ -6,7 +6,8 @@ import ZigLean.Sep.Sync.IoSlots
 `IoTimeout K` is the value of an `Io.Timeout` in nanoseconds on a clock of `K`: none, a duration from
 now, or a deadline. What a wait with it needs and reports is stated over the range `V` of each clock
 (`clockReadIn`), so a client's statement names both:
-- `Ok V to`: the wait's arithmetic on `i96` does not overflow, whatever the clock returns in `V`;
+- `Ok V to`: the wait's arithmetic on `i96` does not overflow, whatever the clock returns in `V`
+  (`OkLeft` for a wait that subtracts the other way round);
 - `Expired V to`: the clock returned values in `V` that are at or past the deadline. For a duration
   these are two reads `s` and `v` with `s + d ≤ v`. Nothing orders two reads of a clock in general, so
   this says what the clock said, not that time has passed; a `V` that is narrower says more.
@@ -40,6 +41,13 @@ def Ok : IoTimeout K → Prop
   | duration k d => ∀ s, V k s → Fits (s + d) ∧ ∀ v, V k v → Fits (v - (s + d))
   | deadline k t => ∀ v, V k v → Fits (v - t)
 
+/-- `Ok` for a wait that computes the time left, `deadline - now` (`Io.Event.waitTimeout`), where
+`Ok`'s wait computes `now - deadline`. The ranges differ at one end of `i96`. -/
+def OkLeft : IoTimeout K → Prop
+  | none => True
+  | duration k d => ∀ s, V k s → Fits (s + d) ∧ ∀ v, V k v → Fits (s + d - v)
+  | deadline k t => ∀ v, V k v → Fits (t - v)
+
 /-- The clock was at or past the timeout's deadline (module doc). -/
 def Expired : IoTimeout K → Prop
   | none => False
@@ -55,6 +63,12 @@ variable {V} {to dl : IoTimeout K}
 
 /-- The deadline of a timeout without overflow has none. -/
 theorem Deadline.ok (h : Deadline V to dl) (ho : Ok V to) : Ok V dl := by
+  cases to with
+  | none => obtain rfl : dl = none := h; exact ho
+  | duration k d => obtain ⟨s, hs, rfl⟩ := h; exact (ho s hs).2
+  | deadline k t => obtain rfl : dl = deadline k t := h; exact ho
+
+theorem Deadline.okLeft (h : Deadline V to dl) (ho : OkLeft V to) : OkLeft V dl := by
   cases to with
   | none => obtain rfl : dl = none := h; exact ho
   | duration k d => obtain ⟨s, hs, rfl⟩ := h; exact (ho s hs).2
@@ -97,6 +111,12 @@ theorem Fits.past (h : Fits (a.toInt - b.toInt)) (hg : ge true (a - b) (0 : BitV
     b.toInt ≤ a.toInt := by
   have h₀ : (0 : Int) ≤ (a - b).toInt := by
     simpa [ge, le, BitVec.sle] using hg
+  rw [h.sub.2] at h₀; omega
+
+/-- std's check `deadline - now <= 0`. -/
+theorem Fits.due (h : Fits (a.toInt - b.toInt)) (hl : le true (a - b) (0 : BitVec 96) = true) :
+    a.toInt ≤ b.toInt := by
+  have h₀ : (a - b).toInt ≤ 0 := by simpa [le, BitVec.sle] using hl
   rw [h.sub.2] at h₀; omega
 
 end IoTimeout

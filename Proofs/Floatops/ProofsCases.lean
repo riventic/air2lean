@@ -32,7 +32,8 @@ theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 
       13, _ | 16, _ | 17, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ |
       24, _ | 25, _ =>
     simp only [op80, opSpec80A64, f80Reads, opSpec, op128Profile, fmaProfile, F128Rt.sqrt80,
-      FloatTarget.fmaRt, BitVec.reduceBEq, BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
+      FloatTarget.fmaRt, FloatTarget.mul, FloatTarget.rem, FloatTarget.mod, BitVec.reduceBEq,
+      BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
       ↓reduceIte, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
       StateT.run_lift, StateT.run_monadLift, monadLift_self, bind_assoc, pure_bind,
       map_bind, map_pure, bind_pure, softF80Chk_bind, softF80Chk_bind_pure, Zig.callM]
@@ -82,6 +83,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, monadLift_bind, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -103,6 +105,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op32, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -124,6 +127,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op64, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -155,9 +159,12 @@ theorem floatopsCode :
     rfl
   sels128 n hn a b c := by
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
-    | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
+    | 0, _ | 1, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
+    | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op128, opSpec128, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod, FloatTarget.mul, FloatTarget.div128,
+        FloatTarget.routes128, op128Profile, F128Rt.div, id_eq,
+        Zig.Float.divTruncRt, Zig.Float.divFloorRt, Zig.Float.divTruncRt016, Zig.Float.divFloorRt016,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -272,20 +279,20 @@ theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 
   match n, hn with
   | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
   | 4, _ | 7, _ | 8, _ | 13, _ | 16, _ | 17, _ =>
-    simp only [op80, opSpec, fmaProfile, FloatTarget.fmaRt,
+    simp only [op80, opSpec, fmaProfile, FloatTarget.fmaRt, FloatTarget.rem, FloatTarget.mod,
       BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
       StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
       monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
   | 10, _ =>
     show _ = (Zig.Float.floorChk a : Zig.MemM Zig.F80)
     unfold op80
-    -- Pre-0.16 output uses the legacy wrapper; current output already uses floorChk.
-    try rw [Zig.Float.floorRtLegacyChk_eq a ha]
+    -- Pre-0.16 output has the legacy wrapper as a route; current output already uses floorChk.
+    try rw [Zig.Float.floorRtLegacyChk_eq a ha, Zig.Float.agree_self]
     generalize Zig.Float.floorChk a = x; rcases x with _ | _ | _ <;> rfl
   | 11, _ =>
     show _ = (Zig.Float.ceilChk a : Zig.MemM Zig.F80)
     unfold op80
-    try rw [Zig.Float.ceilRtLegacyChk_eq a ha]
+    try rw [Zig.Float.ceilRtLegacyChk_eq a ha, Zig.Float.agree_self]
     generalize Zig.Float.ceilChk a = x; rcases x with _ | _ | _ <;> rfl
   | 12, _ =>
     show _ = (Zig.Float.truncChk a : Zig.MemM Zig.F80)
@@ -318,6 +325,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, monadLift_bind, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -339,6 +347,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op32, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -360,6 +369,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op64, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -391,9 +401,12 @@ theorem floatopsCode :
     rfl
   sels128 n hn a b c := by
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
-    | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
+    | 0, _ | 1, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
+    | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op128, opSpec128, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod, FloatTarget.mul, FloatTarget.div128,
+        FloatTarget.routes128, op128Profile, F128Rt.div, id_eq,
+        Zig.Float.divTruncRt, Zig.Float.divFloorRt, Zig.Float.divTruncRt016, Zig.Float.divFloorRt016,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -512,7 +525,8 @@ theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 
       13, _ | 16, _ | 17, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ |
       24, _ | 25, _ =>
     simp only [op80, opSpec80A64, f80Reads, opSpec, op128Profile, fmaProfile, F128Rt.sqrt80,
-      FloatTarget.fmaRt, BitVec.reduceBEq, BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
+      FloatTarget.fmaRt, FloatTarget.mul, FloatTarget.rem, FloatTarget.mod, BitVec.reduceBEq,
+      BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
       ↓reduceIte, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
       StateT.run_lift, StateT.run_monadLift, monadLift_self, bind_assoc, pure_bind,
       map_bind, map_pure, bind_pure, softF80Chk_bind, softF80Chk_bind_pure, Zig.callM]
@@ -562,6 +576,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, monadLift_bind, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -583,6 +598,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op32, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -604,6 +620,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op64, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -635,9 +652,12 @@ theorem floatopsCode :
     rfl
   sels128 n hn a b c := by
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
-    | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
+    | 0, _ | 1, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
+    | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op128, opSpec128, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod, FloatTarget.mul, FloatTarget.div128,
+        FloatTarget.routes128, op128Profile, F128Rt.div, id_eq,
+        Zig.Float.divTruncRt, Zig.Float.divFloorRt, Zig.Float.divTruncRt016, Zig.Float.divFloorRt016,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -756,7 +776,8 @@ theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 
       13, _ | 16, _ | 17, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ |
       24, _ | 25, _ =>
     simp only [op80, opSpec80A64, f80Reads, opSpec, op128Profile, fmaProfile, F128Rt.sqrt80,
-      FloatTarget.fmaRt, BitVec.reduceBEq, BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
+      FloatTarget.fmaRt, FloatTarget.mul, FloatTarget.rem, FloatTarget.mod, BitVec.reduceBEq,
+      BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
       ↓reduceIte, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
       StateT.run_lift, StateT.run_monadLift, monadLift_self, bind_assoc, pure_bind,
       map_bind, map_pure, bind_pure, softF80Chk_bind, softF80Chk_bind_pure, Zig.callM]
@@ -806,6 +827,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, monadLift_bind, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -827,6 +849,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op32, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -848,6 +871,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op64, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -879,9 +903,12 @@ theorem floatopsCode :
     rfl
   sels128 n hn a b c := by
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
-    | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
+    | 0, _ | 1, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
+    | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op128, opSpec128, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod, FloatTarget.mul, FloatTarget.div128,
+        FloatTarget.routes128, op128Profile, F128Rt.div, id_eq,
+        Zig.Float.divTruncRt, Zig.Float.divFloorRt, Zig.Float.divTruncRt016, Zig.Float.divFloorRt016,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -996,20 +1023,20 @@ theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 
   match n, hn with
   | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
   | 4, _ | 7, _ | 8, _ | 13, _ | 16, _ | 17, _ =>
-    simp only [op80, opSpec, fmaProfile, FloatTarget.fmaRt,
+    simp only [op80, opSpec, fmaProfile, FloatTarget.fmaRt, FloatTarget.rem, FloatTarget.mod,
       BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
       StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
       monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
   | 10, _ =>
     show _ = (Zig.Float.floorChk a : Zig.MemM Zig.F80)
     unfold op80
-    -- Pre-0.16 output uses the legacy wrapper; current output already uses floorChk.
-    try rw [Zig.Float.floorRtLegacyChk_eq a ha]
+    -- Pre-0.16 output has the legacy wrapper as a route; current output already uses floorChk.
+    try rw [Zig.Float.floorRtLegacyChk_eq a ha, Zig.Float.agree_self]
     generalize Zig.Float.floorChk a = x; rcases x with _ | _ | _ <;> rfl
   | 11, _ =>
     show _ = (Zig.Float.ceilChk a : Zig.MemM Zig.F80)
     unfold op80
-    try rw [Zig.Float.ceilRtLegacyChk_eq a ha]
+    try rw [Zig.Float.ceilRtLegacyChk_eq a ha, Zig.Float.agree_self]
     generalize Zig.Float.ceilChk a = x; rcases x with _ | _ | _ <;> rfl
   | 12, _ =>
     show _ = (Zig.Float.truncChk a : Zig.MemM Zig.F80)
@@ -1042,6 +1069,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, monadLift_bind, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1063,6 +1091,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op32, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1084,6 +1113,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op64, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1115,9 +1145,12 @@ theorem floatopsCode :
     rfl
   sels128 n hn a b c := by
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
-    | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
+    | 0, _ | 1, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
+    | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op128, opSpec128, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod, FloatTarget.mul, FloatTarget.div128,
+        FloatTarget.routes128, op128Profile, F128Rt.div, id_eq,
+        Zig.Float.divTruncRt, Zig.Float.divFloorRt, Zig.Float.divTruncRt016, Zig.Float.divFloorRt016,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1236,7 +1269,8 @@ theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 
       13, _ | 16, _ | 17, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ |
       24, _ | 25, _ =>
     simp only [op80, opSpec80A64, f80Reads, opSpec, op128Profile, fmaProfile, F128Rt.sqrt80,
-      FloatTarget.fmaRt, BitVec.reduceBEq, BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
+      FloatTarget.fmaRt, FloatTarget.mul, FloatTarget.rem, FloatTarget.mod, BitVec.reduceBEq,
+      BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
       ↓reduceIte, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
       StateT.run_lift, StateT.run_monadLift, monadLift_self, bind_assoc, pure_bind,
       map_bind, map_pure, bind_pure, softF80Chk_bind, softF80Chk_bind_pure, Zig.callM]
@@ -1286,6 +1320,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, monadLift_bind, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1307,6 +1342,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op32, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1328,6 +1364,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op64, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1359,9 +1396,12 @@ theorem floatopsCode :
     rfl
   sels128 n hn a b c := by
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
-    | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
+    | 0, _ | 1, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
+    | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op128, opSpec128, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod, FloatTarget.mul, FloatTarget.div128,
+        FloatTarget.routes128, op128Profile, F128Rt.div, id_eq,
+        Zig.Float.divTruncRt, Zig.Float.divFloorRt, Zig.Float.divTruncRt016, Zig.Float.divFloorRt016,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1480,7 +1520,8 @@ theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 
       13, _ | 16, _ | 17, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ |
       24, _ | 25, _ =>
     simp only [op80, opSpec80A64, f80Reads, opSpec, op128Profile, fmaProfile, F128Rt.sqrt80,
-      FloatTarget.fmaRt, BitVec.reduceBEq, BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
+      FloatTarget.fmaRt, FloatTarget.mul, FloatTarget.rem, FloatTarget.mod, BitVec.reduceBEq,
+      BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
       ↓reduceIte, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
       StateT.run_lift, StateT.run_monadLift, monadLift_self, bind_assoc, pure_bind,
       map_bind, map_pure, bind_pure, softF80Chk_bind, softF80Chk_bind_pure, Zig.callM]
@@ -1530,6 +1571,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, monadLift_bind, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1551,6 +1593,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op32, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1572,6 +1615,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op64, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1603,9 +1647,12 @@ theorem floatopsCode :
     rfl
   sels128 n hn a b c := by
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
-    | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
+    | 0, _ | 1, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
+    | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op128, opSpec128, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod, FloatTarget.mul, FloatTarget.div128,
+        FloatTarget.routes128, op128Profile, F128Rt.div, id_eq,
+        Zig.Float.divTruncRt, Zig.Float.divFloorRt, Zig.Float.divTruncRt016, Zig.Float.divFloorRt016,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1720,20 +1767,20 @@ theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 
   match n, hn with
   | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
   | 4, _ | 7, _ | 8, _ | 13, _ | 16, _ | 17, _ =>
-    simp only [op80, opSpec, fmaProfile, FloatTarget.fmaRt,
+    simp only [op80, opSpec, fmaProfile, FloatTarget.fmaRt, FloatTarget.rem, FloatTarget.mod,
       BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
       StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
       monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
   | 10, _ =>
     show _ = (Zig.Float.floorChk a : Zig.MemM Zig.F80)
     unfold op80
-    -- Pre-0.16 output uses the legacy wrapper; current output already uses floorChk.
-    try rw [Zig.Float.floorRtLegacyChk_eq a ha]
+    -- Pre-0.16 output has the legacy wrapper as a route; current output already uses floorChk.
+    try rw [Zig.Float.floorRtLegacyChk_eq a ha, Zig.Float.agree_self]
     generalize Zig.Float.floorChk a = x; rcases x with _ | _ | _ <;> rfl
   | 11, _ =>
     show _ = (Zig.Float.ceilChk a : Zig.MemM Zig.F80)
     unfold op80
-    try rw [Zig.Float.ceilRtLegacyChk_eq a ha]
+    try rw [Zig.Float.ceilRtLegacyChk_eq a ha, Zig.Float.agree_self]
     generalize Zig.Float.ceilChk a = x; rcases x with _ | _ | _ <;> rfl
   | 12, _ =>
     show _ = (Zig.Float.truncChk a : Zig.MemM Zig.F80)
@@ -1766,6 +1813,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, monadLift_bind, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1787,6 +1835,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op32, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1808,6 +1857,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op64, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1839,9 +1889,12 @@ theorem floatopsCode :
     rfl
   sels128 n hn a b c := by
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
-    | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
+    | 0, _ | 1, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
+    | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op128, opSpec128, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod, FloatTarget.mul, FloatTarget.div128,
+        FloatTarget.routes128, op128Profile, F128Rt.div, id_eq,
+        Zig.Float.divTruncRt, Zig.Float.divFloorRt, Zig.Float.divTruncRt016, Zig.Float.divFloorRt016,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -1960,7 +2013,8 @@ theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 
       13, _ | 16, _ | 17, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ |
       24, _ | 25, _ =>
     simp only [op80, opSpec80A64, f80Reads, opSpec, op128Profile, fmaProfile, F128Rt.sqrt80,
-      FloatTarget.fmaRt, BitVec.reduceBEq, BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
+      FloatTarget.fmaRt, FloatTarget.mul, FloatTarget.rem, FloatTarget.mod, BitVec.reduceBEq,
+      BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
       ↓reduceIte, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
       StateT.run_lift, StateT.run_monadLift, monadLift_self, bind_assoc, pure_bind,
       map_bind, map_pure, bind_pure, softF80Chk_bind, softF80Chk_bind_pure, Zig.callM]
@@ -2010,6 +2064,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, monadLift_bind, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2031,6 +2086,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op32, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2052,6 +2108,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op64, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2083,9 +2140,12 @@ theorem floatopsCode :
     rfl
   sels128 n hn a b c := by
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
-    | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
+    | 0, _ | 1, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
+    | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op128, opSpec128, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod, FloatTarget.mul, FloatTarget.div128,
+        FloatTarget.routes128, op128Profile, F128Rt.div, id_eq,
+        Zig.Float.divTruncRt, Zig.Float.divFloorRt, Zig.Float.divTruncRt016, Zig.Float.divFloorRt016,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2204,7 +2264,8 @@ theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 
       13, _ | 16, _ | 17, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ |
       24, _ | 25, _ =>
     simp only [op80, opSpec80A64, f80Reads, opSpec, op128Profile, fmaProfile, F128Rt.sqrt80,
-      FloatTarget.fmaRt, BitVec.reduceBEq, BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
+      FloatTarget.fmaRt, FloatTarget.mul, FloatTarget.rem, FloatTarget.mod, BitVec.reduceBEq,
+      BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
       ↓reduceIte, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
       StateT.run_lift, StateT.run_monadLift, monadLift_self, bind_assoc, pure_bind,
       map_bind, map_pure, bind_pure, softF80Chk_bind, softF80Chk_bind_pure, Zig.callM]
@@ -2254,6 +2315,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, monadLift_bind, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2275,6 +2337,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op32, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2296,6 +2359,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op64, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2327,9 +2391,12 @@ theorem floatopsCode :
     rfl
   sels128 n hn a b c := by
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
-    | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
+    | 0, _ | 1, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
+    | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op128, opSpec128, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod, FloatTarget.mul, FloatTarget.div128,
+        FloatTarget.routes128, op128Profile, F128Rt.div, id_eq,
+        Zig.Float.divTruncRt, Zig.Float.divFloorRt, Zig.Float.divTruncRt016, Zig.Float.divFloorRt016,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2444,20 +2511,20 @@ theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 
   match n, hn with
   | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
   | 4, _ | 7, _ | 8, _ | 13, _ | 16, _ | 17, _ =>
-    simp only [op80, opSpec, fmaProfile, FloatTarget.fmaRt,
+    simp only [op80, opSpec, fmaProfile, FloatTarget.fmaRt, FloatTarget.rem, FloatTarget.mod,
       BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
       StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
       monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
   | 10, _ =>
     show _ = (Zig.Float.floorChk a : Zig.MemM Zig.F80)
     unfold op80
-    -- Pre-0.16 output uses the legacy wrapper; current output already uses floorChk.
-    try rw [Zig.Float.floorRtLegacyChk_eq a ha]
+    -- Pre-0.16 output has the legacy wrapper as a route; current output already uses floorChk.
+    try rw [Zig.Float.floorRtLegacyChk_eq a ha, Zig.Float.agree_self]
     generalize Zig.Float.floorChk a = x; rcases x with _ | _ | _ <;> rfl
   | 11, _ =>
     show _ = (Zig.Float.ceilChk a : Zig.MemM Zig.F80)
     unfold op80
-    try rw [Zig.Float.ceilRtLegacyChk_eq a ha]
+    try rw [Zig.Float.ceilRtLegacyChk_eq a ha, Zig.Float.agree_self]
     generalize Zig.Float.ceilChk a = x; rcases x with _ | _ | _ <;> rfl
   | 12, _ =>
     show _ = (Zig.Float.truncChk a : Zig.MemM Zig.F80)
@@ -2490,6 +2557,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, monadLift_bind, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2511,6 +2579,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op32, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2532,6 +2601,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op64, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2563,9 +2633,12 @@ theorem floatopsCode :
     rfl
   sels128 n hn a b c := by
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
-    | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
+    | 0, _ | 1, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
+    | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op128, opSpec128, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod, FloatTarget.mul, FloatTarget.div128,
+        FloatTarget.routes128, op128Profile, F128Rt.div, id_eq,
+        Zig.Float.divTruncRt, Zig.Float.divFloorRt, Zig.Float.divTruncRt016, Zig.Float.divFloorRt016,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2684,7 +2757,8 @@ theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 
       13, _ | 16, _ | 17, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ |
       24, _ | 25, _ =>
     simp only [op80, opSpec80A64, f80Reads, opSpec, op128Profile, fmaProfile, F128Rt.sqrt80,
-      FloatTarget.fmaRt, BitVec.reduceBEq, BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
+      FloatTarget.fmaRt, FloatTarget.mul, FloatTarget.rem, FloatTarget.mod, BitVec.reduceBEq,
+      BitVec.reduceToNat, Nat.reduceLT, Bool.false_eq_true,
       ↓reduceIte, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
       StateT.run_lift, StateT.run_monadLift, monadLift_self, bind_assoc, pure_bind,
       map_bind, map_pure, bind_pure, softF80Chk_bind, softF80Chk_bind_pure, Zig.callM]
@@ -2734,6 +2808,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, monadLift_bind, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2755,6 +2830,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op32, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2776,6 +2852,7 @@ theorem floatopsCode :
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op64, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
@@ -2807,9 +2884,12 @@ theorem floatopsCode :
     rfl
   sels128 n hn a b c := by
     match n, hn with
-    | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
-    | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
+    | 0, _ | 1, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
+    | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op128, opSpec128, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
+        FloatTarget.rem, FloatTarget.mod, FloatTarget.mul, FloatTarget.div128,
+        FloatTarget.routes128, op128Profile, F128Rt.div, id_eq,
+        Zig.Float.divTruncRt, Zig.Float.divFloorRt, Zig.Float.divTruncRt016, Zig.Float.divFloorRt016,
         BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
         monadLift_self, monadLift_pure, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]

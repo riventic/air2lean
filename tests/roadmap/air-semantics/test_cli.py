@@ -78,7 +78,8 @@ CANON_PASSES = ['laneElemPtrs', 'versionTags', 'boolOps', 'argRanks', 'errTraces
 
 # The rewrites that a native binding to a theorem in `=` or `⊑` can take off a `trusted-Canon`
 # line (`CanonCertificate.bound`).
-BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps', 'argRanks'}
+BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps', 'argRanks',
+                  'forwardReadOnlyCopies'}
 
 
 def report_line(text, line):
@@ -281,18 +282,21 @@ def check_bound_rewrites(binary, work):
     with an integer constant past a store (`layout.writeTable`'s second `i < 3`) go, and so does
     `x <= x + y` after its unsigned `add` (`slices.copyWithin`, the same theorem, `DupCheck.addLe`).
     Such a constant duplicate past a store or a load goes in the
-    other versions too. On Zig 0.17.1, `versionTags` (a renaming of tags that the decoder applies
+    other versions too. A copy that whole `load`s read (`forwardReadOnlyCopies`,
+    `Copies.execFunc_forward_le`) goes as well. `toOwnedSlice` keeps the line: it stores
+    an aggregate constant, which `Sem.clearOf` counts as a possible use of every copy. On Zig 0.17.1, `versionTags` (a renaming of tags that the decoder applies
     too, bound by `renumberBound`) goes;
     `None` as the fired list asks only that `versionTags` fired."""
     fro, dtc = 'forwardReadOnlyCopies', 'dropTrueChecks'
     expected = {
         ('0.15.2', 'lists'): {'array_list.Aligned(u32,null).allocatedSlice': ([], [dtc]),
                               'array_list.Aligned(u32,null).ensureTotalCapacityPrecise':
-                                  ([fro], [fro, dtc])},
+                                  ([], [fro, dtc]),
+                              'array_list.Aligned(u32,null).toOwnedSlice': ([fro], [fro])},
         ('0.15.2', 'layout'): {'layout.writeTable': ([], [dtc])},
-        ('0.15.2', 'slices'): {'slices.subZ': ([fro], [fro, dtc]), 'slices.sumMid': ([fro], [fro, dtc]),
+        ('0.15.2', 'slices'): {'slices.subZ': ([], [fro, dtc]), 'slices.sumMid': ([], [fro, dtc]),
                                'slices.sentinelArr': ([], [dtc]),
-                               'slices.copyWithin': ([fro], [fro, dtc])},
+                               'slices.copyWithin': ([], [fro, dtc])},
         # `boolOps` (a `bool` `bit_and`/`bit_or`, `BoolOps.execFunc_boolOps`) goes too.
         # A duplicate with an integer constant past a store (`writeTable`) or a load (`sentinelArr`).
         ('0.14.1', 'layout'): {'layout.writeTable': ([], [dtc])},

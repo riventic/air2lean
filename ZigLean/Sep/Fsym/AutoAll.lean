@@ -1,6 +1,7 @@
 import ZigLean.Sep.Fsym.Auto
 import ZigLean.Sep.Fsym.AutoPrim
 import ZigLean.Sep.Fsym.AutoClaims
+import ZigLean.Sep.Fsym.FastFloat
 import ZigLean.Sep.Fsym.AutoWP
 import ZigLean.Sep.Thread.WPSteps
 import ZigLean.Sep.Core.Const
@@ -40,6 +41,7 @@ import ZigLean.Sep.Os.OsFutex
 import ZigLean.Sep.Mem.Device
 import ZigLean.Sep.Os.EnvHost
 import ZigLean.Sep.Os.EnvHostThread
+import ZigLean.Sep.Os.EnvFiles
 import ZigLean.Sep.Inv.TSum
 import ZigLean.Sep.Inv.ListSeg
 import ZigLean.Sep.Inv.Bump
@@ -62,7 +64,8 @@ library: `fsym` (`Auto`) with every `@[fsym]`, `@[fsym_facts]`, `@[fsym_plan]`, 
 provider rule of the library (primitive commands, byte-range claims, `const` globals, arrays,
 the items a loop moves down an array (`ArrMove`), typed values and fields, loads of shared values (`Share`), error unions and optionals through pointers, regions, slices, the
 `std.mem.Allocator` wrappers, the checked integer divisions, remainders, negations and shifts
-(`IntSteps`), blocks, the stack pushes of a budget (`Stack`), a caller part's stack blocks
+(`IntSteps`), flagged float operations (`FastFloat`), blocks, the stack pushes of a budget (`Stack`),
+a caller part's stack blocks
 (`StackPart`), the stack room of a contract in both stack modes (`Room`), the page-mapping
 primitives), the loop and recursion rules (`Loop`, a thread's `ThreadLoop`), the
 thread-local lifetime and lookup rules (`ThreadTls`), start memory (`Init`),
@@ -70,7 +73,8 @@ the full-state witnesses of claims (`Witness`), the step ticks
 (`Tick`), the reset ledger's opaque atoms (`ResetLedger`), the OS futex rows (`OsFutex`:
 `futex_4arg`/`futex_3arg`, `__ulock_wait2`/`__ulock_wake`), the host requests over `hostOwn`
 (`EnvHost`: `Env.Linux.write`/`read`/`close`; in every thread of a concurrent program, with the
-claim of their footprint: `EnvHostThread`), declared device accesses (`Device`), the library sum's arithmetic
+claim of their footprint: `EnvHostThread`; the closes of a host shared between its files:
+`EnvFiles`), declared device accesses (`Device`), the library sum's arithmetic
 (`TSum`), the library list family (`ListSeg`), the bump-ledger family with its registered ghost
 updates (`Bump`) and its instance over the nodes of a child allocator (`NodeBump`), Writer calls through a vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),

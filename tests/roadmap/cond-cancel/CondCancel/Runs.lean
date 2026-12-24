@@ -68,8 +68,8 @@ def endOf {α : Type} (dispatch : Tgt → ConcM Tgt Unit) (main : ConcM Tgt α) 
 
 /-- **A lost wake-up**: the second waiter, thread 3, sleeps for good (module doc). -/
 theorem cancelThenWait_lost :
-    endOf dispatch (cancelThenWait ⟨⟩) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0,
-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1] =
+    endOf dispatch (cancelThenWait ⟨⟩) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0,
+      0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1] =
     some { error := some .deadlock, waiters := 1, signals := 1, asleep := [3], requests := [] } := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
@@ -84,7 +84,8 @@ theorem cancelWhileSignaled_lost :
 /-- **A request that the model does not deliver** to a thread asleep in a cancelable wait (module
 doc). -/
 theorem cancelThenWait_undelivered :
-    endOf dispatch (cancelThenWait ⟨⟩) [0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1] =
+    endOf dispatch (cancelThenWait ⟨⟩) [0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0,
+      1] =
     some { error := some .deadlock, waiters := 1, signals := 0, asleep := [1], requests := [1] } := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel

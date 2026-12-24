@@ -204,25 +204,35 @@ def Float.fma {fmt : FloatFmt} (a b c : Float fmt) : Float fmt :=
     else
       Float.roundRat fmt neg sum
 
-/-- `@mulAdd` on aarch64 (`docs/floats.md` §Targets): `f16`, `f32` and `f64` use the fused
-`fmadd` instruction (`f16` with `fullfp16`, in the `apple_m1` baseline), which rounds the exact
-result once to the format itself. `Float.fma` rounds an `f16` result through `f32` (the x86_64
-promotion); every other case, incl. `f80` and `f128` (compiler_rt `__fmax`/`fmaq` on both
-targets), is `Float.fma`. -/
-def Float.fmaFused {fmt : FloatFmt} (a b c : Float fmt) : Float fmt :=
-  match fmt, a.classify, b.classify, c.classify with
-  | .f16, .finite sa ma ea, .finite sb mb eb, .finite sc mc ec =>
+/-- `a * b + c` rounded once to the format itself, for every format: what a multiply-add
+instruction gives, and LLVM's own folding (`APFloat::fusedMultiplyAdd`). `Float.fma` differs from it
+on `f16` (through `f32`) and `f80` (through `f128`). -/
+def Float.fmaExact {fmt : FloatFmt} (a b c : Float fmt) : Float fmt :=
+  match a.classify, b.classify, c.classify with
+  | .finite sa ma ea, .finite sb mb eb, .finite sc mc ec =>
     let sum := finiteToRat sa ma ea * finiteToRat sb mb eb + finiteToRat sc mc ec
     let neg := if sum = 0 then ((sa != sb) && (ma == 0 || mb == 0)) && (sc && mc == 0) else sum < 0
-    Float.roundRat .f16 neg sum
-  | _, _, _, _ => Float.fma a b c
+    Float.roundRat fmt neg sum
+  | _, _, _ => Float.fma a b c
 
-/-- `@mulAdd` on `f16` where the build does not fix the computation (`F16MulAdd.viaF32OrF64`,
-`docs/floats.md` §Targets): one function of the program rounds the fused result through `f32`,
-another through `f64`. The value where the two agree, else `.unspecified`. -/
-def Float.fmaF16Either (a b c : Float .f16) : Result (Float .f16) :=
-  let viaF64 := Float.conv .f16 (Float.fmaFused (Float.conv .f64 a) (Float.conv .f64 b) (Float.conv .f64 c))
-  if Float.fma a b c = viaF64 then pure viaF64 else throw .unspecified
+/-! ## Routes
+
+A native build can compute one float operation in more than one way: by the compiler_rt helper, by
+LLVM's own folding of known operands, or after a rewrite to another helper or instruction. Which
+way a call takes depends on the optimizer, which the profile does not tell. The model states every
+way (`docs/floats.md` §Routes) and has a value only where they agree. -/
+
+/-- The value of `first` if every other route computes the same one, else `.unspecified`. NaNs
+count as the same: Zig leaves a NaN's bits open (`Float.Allowed`, the relation in
+`ZigLean/Float/Allowed.lean`, with `Float.agree_ok`). `.unspecified` is no native stop
+(`Error.nativeStops`), so also a partial triple must exclude it. -/
+def Float.agree {fmt : FloatFmt} (first : Result (Float fmt)) (rest : List (Result (Float fmt))) :
+    Result (Float fmt) := do
+  let v ← first
+  if rest.all fun route => match route.run with
+      | some (.ok w) => w == v || v.isNaN && w.isNaN
+      | _ => false
+  then pure v else throw .unspecified
 
 /-! ## Round-to-integer ops
 
@@ -243,6 +253,15 @@ private def Float.roundToInt {fmt : FloatFmt} (rule : Rat → Int) (x : Float fm
 def Float.floor {fmt : FloatFmt} (x : Float fmt) : Float fmt := Float.roundToInt (·.floor) x
 def Float.ceil {fmt : FloatFmt} (x : Float fmt) : Float fmt := Float.roundToInt (·.ceil) x
 def Float.trunc {fmt : FloatFmt} (x : Float fmt) : Float fmt := Float.roundToInt truncRat x
+
+/-- `@floor` and `@trunc` read their operand's class only. -/
+theorem Float.floor_congr {fmt : FloatFmt} {x y : Float fmt} (h : x.classify = y.classify) :
+    Float.floor x = Float.floor y := by
+  simp only [Float.floor, Float.roundToInt, h]
+
+theorem Float.trunc_congr {fmt : FloatFmt} {x y : Float fmt} (h : x.classify = y.classify) :
+    Float.trunc x = Float.trunc y := by
+  simp only [Float.trunc, Float.roundToInt, h]
 
 /-- `@round`: nearest integer, ties away from zero (unlike arithmetic rounding, which ties to
 even). -/
@@ -299,12 +318,6 @@ root and extends back (`docs/floats.md` §Per-version differences). The emitter 
 0.14.1 and 0.15.2 only. -/
 def Float.sqrtF128ViaF64 (x : Float .f128) : Float .f128 :=
   Float.conv .f128 (Float.sqrt (Float.conv .f64 x))
-
-/-- `@sqrt` on `f80` on aarch64 before Zig 0.16.0: compiler_rt's soft-float `__sqrtx` is
-`sqrtq` of the `f128` extension, so it rounds to `f64` too (`docs/floats.md` §Targets). x86_64
-uses the x87 `fsqrt` (`Float.sqrt`), and 0.16.0's `__sqrtx` is correctly rounded. -/
-def Float.sqrtF80ViaF64 (x : Float .f80) : Float .f80 :=
-  Float.conv .f80 (Float.sqrt (Float.conv .f64 x))
 
 /-! ## Remainder, modulo, integer division -/
 
@@ -517,25 +530,5 @@ def Float.fmaChk {fmt : FloatFmt} (a b c : Float fmt) : Result (Float fmt) :=
       a.isPseudoDenormalF80 || b.isPseudoDenormalF80 || c.isPseudoDenormalF80 then
     throw .unspecified
   else pure (Float.fma a b c)
-
-/-! ## aarch64: soft-float `f80` (`docs/floats.md` §Targets)
-
-Zig lowers `f80` to LLVM's `x86_fp80` only on x86 (`backendSupportsF80`). On aarch64 every `f80`
-operation except the sign-bit ops (`-x`, `@abs`) is a call into compiler_rt's soft-float
-routines (`__addxf3`, `__ltxf2`, `__truncxfdf2`, `__sqrtx`, `__fminx`, …). These read an
-operand's raw bits, so an unnormal, pseudo-infinity, pseudo-NaN or pseudo-denormal gives a
-routine-specific value or class (e.g. `__truncxfdf2` reads an unnormal as a number). Zig defines
-no value for these encodings, so the model makes such an operation `.unspecified`. -/
-
-/-- Not one of the encodings an IEEE format has: `Float.isInvalidF80` or
-`Float.isPseudoDenormalF80`. -/
-def Float.isNoncanonicalF80 {fmt : FloatFmt} (x : Float fmt) : Bool :=
-  x.isInvalidF80 || x.isPseudoDenormalF80
-
-/-- An aarch64 `f80` operation on the operands `xs`: `.unspecified` if one of them is
-noncanonical, else `r`. The emitter wraps every such operation in it (a transcendental call, which
-is a `MemM` action, follows it). -/
-def Float.softF80Chk {α : Type} (xs : List (Float .f80)) (r : Result α) : Result α :=
-  if xs.any Float.isNoncanonicalF80 then throw .unspecified else r
 
 end Zig
