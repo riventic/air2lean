@@ -4216,6 +4216,10 @@ theorem Result.eq_of_le {α : Type} {x y : Result α} (h : x ⊑ y) (hx : x ≠ 
   | bot => exact absurd rfl hx
   | refl => rfl
 
+open Lean.Order in
+theorem Result.stuck_or_eq {α : Type} {x y : Result α} (h : x ⊑ y) : x = stuck ∨ x = y :=
+  (Classical.em (x = stuck)).imp_right (Result.eq_of_le h)
+
 section Complete
 open Lean.Order
 
@@ -4230,6 +4234,10 @@ theorem adm_app0 {β γ : Type} (f : β → γ) (c : Result γ) :
     admissible (fun x : Result β => f <$> x ⊑ c) := by
   apply admissible_flatOrder (b := (none : Option (Except Zig.Error β)))
   exact FlatOrder.rel.bot
+
+theorem adm_run {β γ : Type} (f : β × Zig.Mem → γ) (m : Zig.Mem) (c : Result γ) :
+    admissible (fun x : MemM β => f <$> x.run m ⊑ c) :=
+  admissible_apply (fun _ (r : Result (β × Zig.Mem)) => f <$> r ⊑ c) m (adm_app0 f c)
 
 theorem adm_app1 {A β γ : Type} (f : β → γ) (a : A) (c : Result γ) :
     admissible (fun g : A → Result β => f <$> g a ⊑ c) :=
@@ -4354,22 +4362,36 @@ theorem loop_comm {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁) (
       · exact PartialOrder.rel_refl
   · exact loop_comm_le b₁ b₂ a₁ a₂ enc F (fun s => rel_of_eq (hb s).symm) ha s
 
-/-- One-way loop commutation for a pure generated body. The reference run keeps the full
-memory in the relation, so this cannot discharge a memory-changing iteration by erasure. -/
-theorem loop_comm_pure_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁) (b₂ : Zig.M σ₂ ε₂)
+/-- `loop_comm_le` for the runs from a memory. -/
+theorem loop_comm_run_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁) (b₂ : Zig.MM σ₂ ε₂)
     (a₁ : ε₁ → Bool) (a₂ : ε₂ → Bool) (enc : ε₂ → ε₁) (F : σ₂ → σ₁)
-    (hb : ∀ s m, (fun r => (mapRes enc F r, m)) <$> b₂.run s ⊑ (b₁.run (F s)).run m)
+    (hb : ∀ s m, (fun r => (mapRes enc F r.1, r.2)) <$> (b₂.run s).run m ⊑ (b₁.run (F s)).run m)
     (ha : ∀ e, a₁ (enc e) = a₂ e) (s : σ₂) (m : Zig.Mem) :
+    (fun r => (mapRes enc F r.1, r.2)) <$> ((Zig.loop b₂ a₂).run s).run m ⊑
+      ((Zig.loop b₁ a₁).run (F s)).run m := by
+  have h := loop_comm_le b₁ b₂ a₁ a₂ enc F (fun s m => by
+    show (mapRes enc F <$> b₂.run s).run m ⊑ _
+    rw [StateT.run_map]; exact hb s m) ha s m
+  change (mapRes enc F <$> (Zig.loop b₂ a₂).run s).run m ⊑ _ at h
+  rwa [StateT.run_map] at h
+
+/-- One-way loop commutation for a pure generated body, from one memory `m`: no iteration of it
+leaves `m`. The reference run keeps the full memory in the relation, so this cannot discharge a
+memory-changing iteration by erasure. -/
+theorem loop_comm_pure_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁) (b₂ : Zig.M σ₂ ε₂)
+    (a₁ : ε₁ → Bool) (a₂ : ε₂ → Bool) (enc : ε₂ → ε₁) (F : σ₂ → σ₁) (m : Zig.Mem)
+    (hb : ∀ s, (fun r => (mapRes enc F r, m)) <$> b₂.run s ⊑ (b₁.run (F s)).run m)
+    (ha : ∀ e, a₁ (enc e) = a₂ e) (s : σ₂) :
     (fun r => (mapRes enc F r, m)) <$> (Zig.loop b₂ a₂).run s ⊑
       ((Zig.loop b₁ a₁).run (F s)).run m := by
-  revert s m
+  revert s
   apply Zig.loop.fixpoint_induct b₂ a₂
-    (motive := fun l => ∀ s m, (fun r => (mapRes enc F r, m)) <$> l.run s ⊑
+    (motive := fun l => ∀ s, (fun r => (mapRes enc F r, m)) <$> l.run s ⊑
       ((Zig.loop b₁ a₁).run (F s)).run m)
-  · apply admissible_pi; intro s; apply admissible_pi; intro m
+  · apply admissible_pi; intro s
     exact admissible_apply (fun _ (r : Result (ε₂ × σ₂)) =>
       (fun r => (mapRes enc F r, m)) <$> r ⊑ ((Zig.loop b₁ a₁).run (F s)).run m) s (adm_app0 _ _)
-  · intro l hl s m
+  · intro l hl s
     rw [Zig.loop.eq_1 b₁ a₁]
     show (fun r => (mapRes enc F r, m)) <$> (b₂ >>= fun e => if a₂ e then l else pure e).run s ⊑
       ((b₁ >>= fun e => if a₁ e then Zig.loop b₁ a₁ else pure e).run (F s)).run m
@@ -4380,13 +4402,12 @@ theorem loop_comm_pure_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ 
       apply MonoBind.bind_mono_right
       intro r
       split
-      · exact hl _ _
+      · exact hl _
       · exact PartialOrder.rel_refl
-    · apply PartialOrder.rel_trans (MonoBind.bind_mono_left (hb s m))
+    · apply PartialOrder.rel_trans (MonoBind.bind_mono_left (hb s))
       apply MonoBind.bind_mono_right
       intro r
-      by_cases h : a₁ r.1.1 = true <;>
-        simp only [h, ite_true, ite_false, StateT.run_pure] <;> exact PartialOrder.rel_refl
+      cases a₁ r.1.1 <;> exact PartialOrder.rel_refl
 
 /-- `loop_comm` for a generated loop of a function without memory (`Zig.M`): the semantics' loop
 runs over memory, which no iteration changes. -/
@@ -4411,7 +4432,7 @@ theorem loop_comm_pure {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε�
       split
       · exact hl _ _
       · exact PartialOrder.rel_refl
-  · exact loop_comm_pure_le b₁ b₂ a₁ a₂ enc F (fun s m => rel_of_eq (hb s m).symm) ha s m
+  · exact loop_comm_pure_le b₁ b₂ a₁ a₂ enc F m (fun s => rel_of_eq (hb s m).symm) ha s
 
 end LoopComm
 
@@ -4693,22 +4714,25 @@ theorem ok_transfer_pure {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop} {
 open Lean.Order in
 /-- Exit safety transfers from a reference computation to a generated approximation. A
 successful generated result is maximal in the flat order, with its complete memory retained. -/
+theorem ok_transfer_le {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop} {x₁ : Zig.MM σ₁ ε₁} {x₂ : Zig.MM σ₂ ε₂}
+    {enc : ε₂ → ε₁} {F : σ₂ → σ₁} {s : σ₂} {m : Zig.Mem}
+    (hle : (fun r => (mapRes enc F r.1, r.2)) <$> (x₂.run s).run m ⊑ (x₁.run (F s)).run m)
+    (hok : Ok P x₁) (r : (ε₂ × σ₂) × Zig.Mem) (hr : ((x₂.run s).run m).run = some (.ok r)) :
+    P (enc r.1.1) := by
+  have hmapped := Result.map_ok (f := fun r : (ε₂ × σ₂) × Zig.Mem => (mapRes enc F r.1, r.2)) hr
+  have heq := Result.eq_of_le hle fun hbot => by rw [hbot] at hmapped; cases hmapped
+  exact hok (F s) m _ (heq ▸ hmapped)
+
+open Lean.Order in
+/-- `ok_transfer_le` for a generated loop of a function without memory, from any memory. -/
 theorem ok_transfer_pure_le {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop}
     {x₁ : Zig.MM σ₁ ε₁} {x₂ : Zig.M σ₂ ε₂}
-    {enc : ε₂ → ε₁} {F : σ₂ → σ₁} {s : σ₂}
-    (hle : ∀ m, (fun r => (mapRes enc F r, m)) <$> x₂.run s ⊑ (x₁.run (F s)).run m)
+    {enc : ε₂ → ε₁} {F : σ₂ → σ₁} {s : σ₂} {m : Zig.Mem}
+    (hle : (fun r => (mapRes enc F r, m)) <$> x₂.run s ⊑ (x₁.run (F s)).run m)
     (hok : Ok P x₁) (r : ε₂ × σ₂) (hr : (x₂.run s).run = some (.ok r)) : P (enc r.1) := by
-  let m : Zig.Mem := default
-  have hmapped : ((fun r => (mapRes enc F r, m)) <$> x₂.run s).run =
-      some (.ok (mapRes enc F r, m)) := Result.map_ok hr
-  have hnonbottom : (fun r => (mapRes enc F r, m)) <$> x₂.run s ≠ stuck := by
-    intro hbot
-    rw [hbot] at hmapped
-    cases hmapped
-  have heq := Result.eq_of_le (hle m) hnonbottom
-  apply hok (F s) m (mapRes enc F r, m)
-  rw [← heq]
-  exact hmapped
+  have hmapped := Result.map_ok (f := fun r : ε₂ × σ₂ => (mapRes enc F r, m)) hr
+  have heq := Result.eq_of_le hle fun hbot => by rw [hbot] at hmapped; cases hmapped
+  exact hok (F s) m _ (heq ▸ hmapped)
 
 /-- After a generated loop, two continuations need to agree only on the results the loop has. -/
 theorem bind_congr_ok {α β : Type} (x : Result α) (Q : α → Prop) (hx : ∀ r, x.run = some (.ok r) → Q r)

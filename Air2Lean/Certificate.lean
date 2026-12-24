@@ -1041,9 +1041,13 @@ structure RunMode where
   /-- The oracle that answers the calls of a function without a view. -/
   answers : String := "gen"
 
-/-- The hypothesis `r<i>` that the slice `s` has the items `a<i>` in `m₀`, as `viewGen` reads them. -/
+/-- The slice `s` has the `items` in `m₀`, as `viewGen` reads them; `read` is the hypothesis `r<i>` that
+they are `a<i>`. -/
+def ViewParam.reads (v : ViewParam) (s items : String) : String :=
+  s!"readAt m₀ (Zig.readSlice ({v.sc.lean}) {v.align} {s}) = pure {items}"
+
 def ViewParam.read (v : ViewParam) (s : String) : String :=
-  s!"(r{v.idx} : readAt m₀ (Zig.readSlice ({v.sc.lean}) {v.align} {s}) = pure a{v.idx})"
+  s!"(r{v.idx} : {v.reads s s!"a{v.idx}"})"
 
 /-- Source and capture metadata of one extracted loop. Equality certificates and
 completeness motives use the same capture, cell and enclosing-exit context. -/
@@ -1328,6 +1332,15 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let proof := #[s!"  simp only [{stepSet}]"] ++ close top.toList (baseSet ++ viewSet rm.views ++ ["Env.val", "Frame.cell"])
   pure (out, proof)
 
+/-- How a completeness proof runs the functions of its clique. -/
+private structure CompleteMode where
+  /-- The oracle that answers their calls. -/
+  oracle : String := "runOn program table"
+  /-- The generated definitions are in `Zig.MemM`. -/
+  mem : Bool := false
+  /-- They are functions of slices, run with a view of the items (`execFuncV`) from the memory `m₀`. -/
+  viewed : Bool := false
+
 /-- One actual executable declaration, with its original AIR and the existing loop capture
 and frame metadata. A loop helper is a member in its own right, rather than a source function
 silently removed from the compiler's induction clique. -/
@@ -1342,9 +1355,13 @@ private structure CompleteDecl where
   /-- A state binder already exposed in the compiler's body arity. Otherwise `StateT.run`
   supplies the state after the recorded original formals. -/
   statePosition : Option Nat
+  mode : CompleteMode := {}
+  /-- The slice parameters of `source` that `mode` views. -/
+  views : Array ViewParam := #[]
 
 private def completeDecl (frag : Array Func) (shapes : Array (String × CertShape))
-    (ns : String) (emitted : EmittedDecl) (compiler : CompiledMember) : Except String CompleteDecl := do
+    (ns : String) (emitted : EmittedDecl) (compiler : CompiledMember) (mode : CompleteMode := {}) :
+    Except String CompleteDecl := do
   let some source := frag.find? (·.name == emitted.id.sourceName)
     | throw s!"actual proof clique contains an uncertified source: {emitted.id.sourceName}"
   let some (_, shape) := shapes.find? (·.1 == source.name)
@@ -1371,7 +1388,8 @@ private def completeDecl (frag : Array Func) (shapes : Array (String × CertShap
     | _, [] => pure none
     | some _, [index] => pure (some index)
     | _, _ => throw s!"unmapped formals in actual executable signature: {compiler.name}"
-  pure { emitted, source, shape, loop, compiler, positions, statePosition }
+  let views ← if mode.viewed then viewParams source else pure #[]
+  pure { emitted, source, shape, loop, compiler, positions, statePosition, mode, views }
 
 private def CompleteDecl.stem (decl : CompleteDecl) : String :=
   let name := "_".intercalate (decl.emitted.name.splitOn "." |>.map plainName)
@@ -1383,6 +1401,45 @@ private def CompleteDecl.values (decl : CompleteDecl) : Array String :=
 
 private def CompleteDecl.binders (decl : CompleteDecl) : String :=
   " ".intercalate ((decl.emitted.params.mapIdx fun i (_, type) => s!"(a{i} : {type})").toList)
+
+/-- The viewed slice whose items the declaration gets as its parameter `i`. -/
+private def CompleteDecl.viewAt (decl : CompleteDecl) (i : Nat) : Option ViewParam :=
+  match decl.loop with
+  | none => decl.views.find? (·.idx == i)
+  | some info => info.caps[i]?.bind fun (id, _) => decl.views.find? (·.arg == id)
+
+/-- The viewed slices that the declaration gets, each with its parameter, and the others: a loop's
+helper has only the ones that the loop captures. -/
+private def CompleteDecl.captured (decl : CompleteDecl) : Array (ViewParam × Nat) :=
+  (Array.range decl.emitted.params.size).filterMap fun i => (decl.viewAt i).map (·, i)
+
+private def CompleteDecl.uncaptured (decl : CompleteDecl) : Array ViewParam :=
+  decl.views.filter fun v => !decl.captured.any (·.1.idx == v.idx)
+
+/-- The binders of the slices with the items `a<i>` (`p<k>`, its count `hs<k>` and its read `r<k>`, by
+the source parameter `k`), and of the items `b<k>` of the slices that the declaration does not get. -/
+private def CompleteDecl.viewBinders (decl : CompleteDecl) : Array (String × String) :=
+  (decl.captured.flatMap fun (v, i) => #[(s!"p{v.idx}", "Zig.Slice"),
+    (s!"hs{v.idx}", s!"a{i}.size = p{v.idx}.len.toNat"), (s!"r{v.idx}", v.reads s!"p{v.idx}" s!"a{i}")]) ++
+    decl.uncaptured.map fun v => (s!"b{v.idx}", s!"Array ({v.sc.lean})")
+
+/-- The view of the run (`Ctx.view`). -/
+private def CompleteDecl.view (decl : CompleteDecl) (d : String) : String :=
+  if decl.views.isEmpty then "(fun _ => none)" else
+    s!"(view_{d} {" ".intercalate (decl.views.toList.map fun v =>
+      match decl.captured.find? (·.1.idx == v.idx) with | some (_, i) => s!"a{i}" | none => s!"b{v.idx}")})"
+
+/-- The memory that the run starts from: a view stays at `m₀`. -/
+private def CompleteDecl.memory (decl : CompleteDecl) : String := if decl.mode.viewed then "m₀" else "m"
+
+private def CompleteDecl.context (decl : CompleteDecl) (air d : String) : String :=
+  s!"⟨program, {air}, args, {decl.mode.oracle}, {decl.view d}⟩"
+
+/-- The value of the loop's captured instruction `id`, the parameter `i`. -/
+private def CompleteDecl.captureValue (decl : CompleteDecl) (i : Nat) (id : InstId) : String :=
+  match decl.viewAt i with
+  | some v => s!"(Value.slice p{v.idx})"
+  | none => (loopScalar decl.source (loopTypes decl.source) (sig decl.source).ret id).enc s!"a{i}"
 
 private def CompleteDecl.formalValue (decl : CompleteDecl) (index : Nat) : Except String String := do
   if let some i := decl.positions.idxOf? index then return s!"a{i}"
@@ -1417,10 +1474,9 @@ private def CompleteDecl.loopHyps (decl : CompleteDecl) : String :=
   | none => ""
   | some info =>
     let tys := loopTypes decl.source
-    let scalar := loopScalar decl.source tys (sig decl.source).ret
     " ".intercalate <|
       ((info.caps.mapIdx fun i (id, _) =>
-        s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, {(scalar id).enc s!"a{i}"}))").toList ++
+        s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, {decl.captureValue i id}))").toList ++
         info.cells.toList.map fun id => s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, .cell {id}))")
 
 private def CompleteDecl.loopHypNameArray (decl : CompleteDecl) : Array String :=
@@ -1432,25 +1488,30 @@ private def CompleteDecl.loopHypNames (decl : CompleteDecl) : String :=
   " ".intercalate decl.loopHypNameArray.toList
 
 private def CompleteDecl.extraBinders (decl : CompleteDecl) (ns : String) : String :=
-  match decl.loop with
-  | none => "(m : Zig.Mem)"
-  | some _ => s!"(args : List Value) (env : Env) (st : Frame) {decl.loopHyps} " ++
-      s!"(s : {ns}.{decl.shape.localsName}) (m : Zig.Mem)"
+  " ".intercalate <| (decl.viewBinders.toList.map fun (name, type) => s!"({name} : {type})") ++
+    (match decl.loop with
+      | none => []
+      | some _ => [s!"(args : List Value) (env : Env) (st : Frame) {decl.loopHyps} " ++
+          s!"(s : {ns}.{decl.shape.localsName})"]) ++
+    if decl.mode.viewed then [] else ["(m : Zig.Mem)"]
 
 private def CompleteDecl.extraNameArray (decl : CompleteDecl) : Array String :=
-  if decl.loop.isSome then #["args", "env", "st"] ++ decl.loopHypNameArray ++ #["s", "m"] else #["m"]
+  decl.viewBinders.map (·.1) ++
+    (if decl.loop.isSome then #["args", "env", "st"] ++ decl.loopHypNameArray ++ #["s"] else #[]) ++
+    if decl.mode.viewed then #[] else #["m"]
 
 private def CompleteDecl.extraNames (decl : CompleteDecl) : String :=
   " ".intercalate decl.extraNameArray.toList
 
 private def CompleteDecl.encodeResult (decl : CompleteDecl) (result d : String) : String :=
-  match decl.loop with
-  | none => s!"(fun {(sig decl.source).ret.binder} => ({(sig decl.source).ret.enc "v"}, m)) <$> {result}"
-  | some _ =>
-    let regs := registers decl.source
-    let scalar := loopCellScalar decl.source (loopTypes decl.source) (sig decl.source).ret
-    let frame := loopFrame decl.shape regs scalar "st" "r.2"
-    s!"(fun r => ((enc_{d} r.1, {frame}), m)) <$> {result}"
+  let ret := (sig decl.source).ret
+  let frame := loopFrame decl.shape (registers decl.source)
+    (loopCellScalar decl.source (loopTypes decl.source) ret) "st"
+  match decl.loop, decl.mode.mem with
+  | none, false => s!"(fun {ret.binder} => ({ret.enc "v"}, {decl.memory})) <$> {result}"
+  | none, true => s!"(fun r => ({ret.enc "r.1"}, r.2)) <$> ({result}).run m"
+  | some _, false => s!"(fun r => ((enc_{d} r.1, {frame "r.2"}), {decl.memory})) <$> {result}"
+  | some _, true => s!"(fun r => ((enc_{d} r.1.1, {frame "r.1.2"}), r.2)) <$> ({result}).run m"
 
 private def CompleteDecl.left (decl : CompleteDecl) (head d : String) : Except String String := do
   pure (decl.encodeResult (← decl.approx head) d)
@@ -1459,26 +1520,30 @@ private def CompleteDecl.fullLeft (decl : CompleteDecl) (head d : String) : Stri
   let app := head ++ String.join (decl.values.toList.map (" " ++ ·))
   decl.encodeResult (if decl.loop.isSome then s!"({app}).run s" else app) d
 
-private def CompleteDecl.right (decl : CompleteDecl) (air : String) : String :=
+/-- The argument values of the function. -/
+private def CompleteDecl.encArgs (decl : CompleteDecl) : String :=
+  "[" ++ ", ".intercalate (((sig decl.source).ps.mapIdx fun i (_, scalar) => match decl.viewAt i with
+    | some v => s!"Value.slice p{v.idx}"
+    | none => scalar.enc s!"a{i}").toList) ++ "]"
+
+private def CompleteDecl.right (decl : CompleteDecl) (air d : String) : String :=
   match decl.loop with
-  | none =>
-    let encArgs := ", ".intercalate (((sig decl.source).ps.mapIdx fun i (_, scalar) => scalar.enc s!"a{i}").toList)
-    s!"((runOn program table {str decl.source.name} [{encArgs}]).run m)"
+  | none => s!"(({decl.mode.oracle} {str decl.source.name} {decl.encArgs}).run {decl.memory})"
   | some info =>
     let regs := registers decl.source
     let scalar := loopCellScalar decl.source (loopTypes decl.source) (sig decl.source).ret
     let frame := loopFrame decl.shape regs scalar "st" "s"
-    s!"(((execIteration ⟨program, {air}, args, runOn program table, fun _ => none⟩ " ++
-      s!"(Array.toList {info.printed}) env).run {frame}).run m)"
+    s!"(((execIteration {decl.context air d} " ++
+      s!"(Array.toList {info.printed}) env).run {frame}).run {decl.memory})"
 
 private def CompleteDecl.motive (decl : CompleteDecl) (fixed : Array String)
     (ns air d : String) : Except String String := do
   pure (s!"fun g => ∀ {decl.binders} {decl.extraBinders ns}, {← decl.guard fixed} → " ++
-    s!"Lean.Order.PartialOrder.rel ({← decl.left "g" d}) {decl.right air}")
+    s!"Lean.Order.PartialOrder.rel ({← decl.left "g" d}) {decl.right air d}")
 
 private def CompleteDecl.fullStatement (decl : CompleteDecl) (head ns air d : String) : String :=
   s!"∀ {decl.binders} {decl.extraBinders ns}, Lean.Order.PartialOrder.rel " ++
-    s!"({decl.fullLeft head d}) {decl.right air}"
+    s!"({decl.fullLeft head d}) {decl.right air d}"
 
 private def CompleteDecl.intros (decl : CompleteDecl) : String :=
   " ".intercalate decl.values.toList ++ " " ++ decl.extraNames
@@ -1515,9 +1580,10 @@ private def CompleteDecl.admissibility (decl : CompleteDecl) (ns air d : String)
   if decl.loop.isSome && decl.statePosition.isNone then
     arguments := arguments.push ("s", s!"{ns}.{decl.shape.localsName}")
   let resultType := if decl.loop.isSome then
-      s!"Zig.Result ({ns}.{decl.shape.exitName} × {ns}.{decl.shape.localsName})"
-    else s!"Zig.Result ({(sig decl.source).ret.lean})"
-  let right := decl.right air
+      s!"{ns}.{decl.shape.exitName} × {ns}.{decl.shape.localsName}"
+    else (sig decl.source).ret.lean
+  let resultType := s!"{if decl.mode.mem then "Zig.MemM" else "Zig.Result"} ({resultType})"
+  let right := decl.right air d
   -- Supply the existing projection rule's dependent codomain and residual predicate
   -- explicitly, rather than asking unification to infer them from an applied function.
   for index in [:arguments.size] do
@@ -1528,7 +1594,7 @@ private def CompleteDecl.admissibility (decl : CompleteDecl) (ns air d : String)
     lines := lines.push <| "    apply Lean.Order.admissible_apply " ++
       s!"(fun _ (r : {type}) => Lean.Order.PartialOrder.rel ({decl.encodeResult app d}) {right}) " ++
       s!"(x := {value})"
-  pure (lines.push "    exact adm_app0 _ _")
+  pure (lines.push s!"    exact {if decl.mode.mem then "adm_run" else "adm_app0"} _ _")
 
 private def CompleteDecl.fixedIntro (decl : CompleteDecl) : Except String (Array String) := do
   let fixed := (Array.range decl.compiler.fixed.size).filter (fun i => decl.compiler.fixed[i]!.isSome)
@@ -1545,12 +1611,13 @@ private def CompleteDecl.boundAdapter (decl : CompleteDecl) (fixed : Array Strin
   let adapter := s!"b_{decl.stem}"
   let result ← decl.approx approx
   let guard ← decl.guard fixed
-  let nativeRet := if decl.loop.isSome then s!"Zig.M {ns}.{decl.shape.localsName} {ns}.{decl.shape.exitName}"
-    else s!"Zig.Result ({(sig decl.source).ret.lean})"
+  let nativeRet := if decl.loop.isSome then
+      s!"{if decl.mode.mem then "Zig.MM" else "Zig.M"} {ns}.{decl.shape.localsName} {ns}.{decl.shape.exitName}"
+    else s!"{if decl.mode.mem then "Zig.MemM" else "Zig.Result"} ({(sig decl.source).ret.lean})"
   let nativeTy := " → ".intercalate ((decl.emitted.params.map (·.2)).toList ++ [nativeRet])
   let state := if decl.loop.isSome then s!" (s : {ns}.{decl.shape.localsName})" else ""
   let args := " ".intercalate decl.values.toList
-  let body := s!"if {guard} then {result} else stuck"
+  let body := s!"if {guard} then {result} else {if decl.mode.mem then "StateT.lift stuck" else "stuck"}"
   let binders := decl.binders ++ state
   let body := if binders.trimAscii.toString.isEmpty then body else s!"fun {binders} => {body}"
   pure #[
@@ -1580,39 +1647,60 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
   let frame := loopFrame decl.shape regs cellScalar
   let state := loopState decl.shape regs cellScalar L
   let B := info.printed
-  let ctx := s!"⟨program, {air}, args, runOn program table, fun _ => none⟩"
+  let ctx := decl.context air d
   let native := s!"Zig.loop ({head} {" ".intercalate decl.values.toList}) {again}"
   let loopLeft := decl.encodeResult s!"({native}).run s" d
-  let loopRight := s!"(((execLoop {ctx} {n} {B} env).run {frame "st" "s"}).run m)"
+  let mem := decl.mode.mem
+  let memory := decl.memory
+  -- `m` as a binder and as an argument: a view stays at `m₀`.
+  let (memBinder, memArg) := if decl.mode.viewed then ("", "") else (" (m : Zig.Mem)", " m")
+  let loopRight := s!"(((execLoop {ctx} {n} {B} env).run {frame "st" "s"}).run {memory})"
   let comm := s!"lc_{decl.stem}"
   let exits := s!"lx_{decl.stem}"
   let use := s!"lu_{decl.stem}"
   let runtimeArgs := " ".intercalate decl.values.toList
+  let viewArgs := String.join (decl.viewBinders.toList.map fun (name, _) => name ++ " ")
+  let iterationArgs := s!"{runtimeArgs} {viewArgs}args env st {decl.loopHypNames} s{memArg}"
   let mut lines := #[
     s!"    have {comm} : ∀ {decl.binders} {decl.extraBinders ns}, Lean.Order.PartialOrder.rel ({loopLeft}) {loopRight} := by",
     s!"      intro {decl.intros}",
     "      unfold execLoop",
-    s!"      exact loop_comm_pure_le _ _ (Exit.again {n}) {again} {enc} (fun s : {L} => {frame "st" "s"})",
-    s!"        (fun s m => {hyp} {runtimeArgs} args env st {decl.loopHypNames} s m)",
-    "        (by intro e; cases e <;> rfl) s m"]
-  let canon := (info.caps.mapIdx fun i (id, _) => (id, (scalar id).enc s!"a{i}")).toList ++
+    s!"      exact {if mem then "loop_comm_run_le" else "loop_comm_pure_le"} _ _ (Exit.again {n}) {again} {enc} (fun s : {L} => {frame "st" "s"})" ++
+      (if mem then "" else s!" {memory}"),
+    s!"        (fun s{if mem then " m" else ""} => {hyp} {iterationArgs})",
+    s!"        (by intro e; cases e <;> rfl) s{if mem then " m" else ""}"]
+  let canon := (info.caps.mapIdx fun i (id, _) => (id, decl.captureValue i id)).toList ++
     info.cells.toList.map fun id => (id, s!"(.cell {id})")
   let envTerm := canon.foldl (init := "(fun _ => none)") fun env (id, value) =>
     s!"(Env.set {env} {id} {tys[id]?.getD 0} {value})"
   let byEnv := " ".intercalate (List.replicate canon.length "(by simp [env, Env.set])")
   let bs := toString info.blocks
   let ls := toString info.parents
+  -- The exits do not depend on a slice that the loop does not capture.
+  let result := if mem then "r.1.1" else "r.1"
+  let allViews := String.join (decl.viewBinders.toList.map fun (name, type) => s!"({name} : {type}) ")
+  let capturedViews := String.join ((decl.viewBinders.extract 0 (3 * decl.captured.size)).toList.map
+    fun (name, type) => s!"({name} : {type}) ")
+  let canonViews := String.join <| (decl.captured.toList.map fun (v, _) => s!"p{v.idx} hs{v.idx} r{v.idx} ") ++
+    decl.uncaptured.toList.map fun _ => "#[] "
   lines := lines ++ #[
-    s!"    have {exits} {decl.binders} (s : {L}) (r : {E} × {L})",
-    s!"        (hr : (({native}).run s).run = some (.ok r)) :",
-    s!"        Exit.again {n} ({enc} r.1) = false ∧ exitOk {bs} {ls} ({enc} r.1) = true := by",
+    s!"    have {exits} {decl.binders} {capturedViews}(s : {L}){if mem then " (m : Zig.Mem)" else ""} " ++
+      (if mem then s!"(r : ({E} × {L}) × Zig.Mem)" else s!"(r : {E} × {L})"),
+    s!"        (hr : (({native}).run s){if mem then ".run m).run" else ".run"} = some (.ok r)) :",
+    s!"        Exit.again {n} ({enc} {result}) = false ∧ exitOk {bs} {ls} ({enc} {result}) = true := by",
     s!"      let env : Env := {envTerm}",
-    s!"      exact ok_transfer_pure_le (F := fun s : {L} => {frame "({} : Frame)" "s"})",
-    s!"        (fun m => {comm} {runtimeArgs} [] env " ++ "{} " ++ s!"{byEnv} s m)",
+    s!"      exact {if mem then "ok_transfer_le" else "ok_transfer_pure_le"} (F := fun s : {L} => {frame "({} : Frame)" "s"})",
+    s!"        ({comm} {runtimeArgs} {canonViews}[] env " ++ "{} " ++
+      s!"{byEnv} s{if mem then " m" else if decl.mode.viewed then "" else " default"})",
     s!"        (execLoop_ok _ {n} _ env {bs} {ls} (by simp [wfBody, wfInst, wfCases])) r hr"]
-  let decoded := info.caps.map fun (id, _) => (scalar id).decT s!"(env.val {id})"
-  let captureHyps := (info.caps.toList.map fun (id, _) =>
-      s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, {(scalar id).enc ((scalar id).decT s!"(env.val {id})")}))") ++
+  -- A captured slice is `p<k>` with its items, any other value is read from the environment.
+  let decode (i : Nat) (id : InstId) : String :=
+    if (decl.viewAt i).isSome then s!"a{i}" else (scalar id).decT s!"(env.val {id})"
+  let decoded := info.caps.mapIdx fun i (id, _) => decode i id
+  let itemBinders := String.join <| decl.captured.toList.map fun (v, i) => s!"(a{i} : Array ({v.sc.lean})) "
+  let captureHyps := (info.caps.mapIdx fun i (id, _) =>
+      let value := if (decl.viewAt i).isSome then decl.captureValue i id else (scalar id).enc (decode i id)
+      s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, {value}))").toList ++
     info.cells.toList.map fun id => s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, .cell {id}))"
   let cellHyps := regs.toList.map fun id =>
     s!"(hc{id} : st.cells {id} = some {(cellScalar id).enc ((cellScalar id).decT s!"(st.cell {id})")})"
@@ -1620,16 +1708,154 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
   let native := s!"Zig.loop ({head} {" ".intercalate decoded.toList}) {again}"
   let left := decl.encodeResult s!"({native}).run {state "st"}" d
   lines := lines ++ #[
-    s!"    have {use} (args : List Value) (env : Env) (st : Frame) (B : Array Inst) (hB : B = {B})",
-    s!"        {" ".intercalate (captureHyps ++ cellHyps)} (m : Zig.Mem) :",
-    s!"        Lean.Order.PartialOrder.rel ({left}) (((execLoop {ctx} {n} B env).run st).run m) := by",
+    s!"    have {use} {itemBinders}{allViews}(args : List Value) (env : Env) (st : Frame) (B : Array Inst) (hB : B = {B})",
+    s!"        {" ".intercalate (captureHyps ++ cellHyps)}{memBinder} :",
+    s!"        Lean.Order.PartialOrder.rel ({left}) (((execLoop {ctx} {n} B env).run st).run {memory}) := by",
     "      subst hB",
     s!"      have e : {frame "st" (state "st")} = st := by",
     "        dsimp only"] ++
       (if eqs.isEmpty then #["        rfl"] else #[s!"        rw [{", ".intercalate eqs}]"]) ++ #[
     "      conv => rhs; rw [← e]",
-    s!"      exact {comm} {" ".intercalate decoded.toList} args env st {decl.loopHypNames} {state "st"} m"]
+    s!"      exact {comm} {" ".intercalate decoded.toList} {viewArgs}args env st {decl.loopHypNames} {state "st"}{memArg}"]
   pure lines
+
+/-- What the completeness proofs of a certificate share. -/
+private structure CompleteEnv where
+  ns : String
+  gen : Func → String
+  air : Func → String
+  stem : Func → String
+  lemmasOf : Func → List String
+  /-- The steps that open the run of a source function under the oracle. -/
+  openRun : CompleteDecl → Array String
+  /-- The simp lemmas of the oracle's answers. -/
+  answers : CompleteDecl → List String := fun _ => []
+
+/-- A declaration without a clique. -/
+private def ordinaryMember (ns : String) (emitted : EmittedDecl) : CompiledMember :=
+  { name := compiledName ns emitted, params := emitted.params.map (fun (name, _) => (name, "default")),
+    fixed := Array.replicate emitted.params.size none }
+
+/-- The body of `decl` is below its run, its calls and loops by `available`: declarations with a term and
+the statement that the term is below their runs (`fullStatement`). In the step `role?` of an induction
+they are the approximations of the clique's `members`, too. -/
+private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (fixed : Array String)
+    (available : Array (CompleteDecl × String × String)) (decl : CompleteDecl) (role? : Option CompiledStep) :
+    Except String (Array String) := do
+  let sd := e.stem decl.source
+  let mem := decl.mode.mem
+  let mut out := #[]
+  let mut available := available.filter fun (other, _, _) => decl.emitted.refs.contains other.emitted.id &&
+    !members.any (·.emitted.id == other.emitted.id)
+  if let some role := role? then
+    let binders := (role.approxs.map (fun a => s!"g_{a.index}")).toList ++
+      (role.ihs.map (fun h => s!"hg_{h.approxIndex}")).toList
+    unless binders.isEmpty do out := out.push s!"    intro {" ".intercalate binders}"
+    for approx in role.approxs do
+      let some member := members.find? (·.compiler.name == approx.member) | throw "unknown retained approximation"
+      let ih := s!"hg_{approx.index}"
+      let head := s!"g_{approx.index}"
+      out := out ++ (← member.boundAdapter fixed head ih e.ns (e.air member.source) (e.stem member.source))
+      available := available.push (member, s!"b_{member.stem}", s!"hb_{member.stem}")
+  out := out ++ (← decl.fixedIntro)
+  -- The ordinary declaration can still sit beneath `partialTerm`'s eta-expanded
+  -- application. Delta expansion opens that exact nonrecursive body without asking
+  -- equation rewriting to match through the approximation's lambda.
+  unless role?.isSome do out := out.push s!"    conv => lhs; delta {e.ns}.{decl.emitted.name}"
+  if decl.loop.isNone then out := out ++ e.openRun decl
+  for (helper, head, hyp) in available do
+    if helper.loop.isSome then
+      out := out ++ (← helper.loopClosure head hyp e.ns (e.gen helper.source) (e.air helper.source) (e.stem helper.source))
+  let views := if decl.views.isEmpty then [] else ["execFuncV", s!"view_{sd}"] ++
+    decl.captured.toList.flatMap fun (v, _) => [s!"len_of_size hs{v.idx}", s!"hs{v.idx}", s!"r{v.idx}"]
+  let definitions := ["air_sem", "id_map'", e.air decl.source, s!"policy_{sd}", s!"entry_{sd}", s!"frame_{sd}"] ++
+    e.lemmasOf decl.source ++ e.answers decl ++ views ++
+    (if decl.loop.isSome || !decl.shape.loops.isEmpty then [s!"enc_{sd}"] else []) ++
+    (available.toList.filterMap fun (member, head, _) => if head == s!"b_{member.stem}" then some head else none) ++
+    ["Env.val", "Frame.cell"]
+  let simpSet := ", ".intercalate definitions
+  let simplify := s!"simp (config := \{ failIfUnchanged := false }) only [{simpSet}]"
+  let bindPrefix (hxy q hx : String) : String :=
+    let descend := s!"refine bind_le_ok _ {q} {hx} ?_"
+    s!"      | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left {hxy})\n" ++
+    "         simp only [bind_map_left]\n" ++
+    "         first\n" ++
+    s!"         | {descend}\n" ++
+    "         | (conv => lhs; rw [← bind_pure_comp]\n" ++
+    s!"            {descend})\n"
+  -- A view stays at `m₀`; any other run is stated for every memory.
+  let memArg := if decl.mode.viewed then "" else " _"
+  out := out ++ #[s!"    {simplify}", "    all_goals repeat (first", "      | exact Lean.Order.PartialOrder.rel_refl"]
+  for (helper, _, _) in available do
+    if let some info := helper.loop then
+      let nproofs := info.caps.size + info.cells.size + (registers helper.source).size
+      let proofs := " ".intercalate (List.replicate nproofs s!"(by first | assumption | rfl | simp only [{simpSet}])")
+      let args := " ".intercalate (List.replicate helper.emitted.params.size "_")
+      -- The slices that the loop captures are the ones that this declaration has.
+      let slices := String.join (helper.captured.toList.map fun (v, _) => s!"p{v.idx} hs{v.idx} r{v.idx} ")
+      let views := String.join ((helper.captured.toList.map fun _ => "_ ") ++ [slices] ++
+        helper.uncaptured.toList.map fun _ => "_ ")
+      out := out.push <|
+        bindPrefix s!"(lu_{helper.stem} {views}_ _ _ _ rfl {proofs}{memArg})" "_"
+          s!"(fun r hr => lx_{helper.stem} {args} {slices}_{if mem then " _" else ""} r hr)" ++
+        s!"         rintro {if mem then "⟨⟨e, s⟩, m⟩" else "⟨e, s⟩"} ⟨h1, h2⟩\n" ++
+        s!"         cases e <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, Exit.again, exitOk] at h1 h2 ⊢)"
+  for (callee, _, hyp) in available do
+    if callee.loop.isNone then
+      let args := " ".intercalate (List.replicate callee.emitted.params.size "_") ++
+        String.join (callee.captured.toList.map fun _ => " _ (by assumption) (by assumption)") ++ memArg
+      out := out.push s!"      | exact {hyp} {args}"
+      let (value, split) := match callee.source.types[callee.source.ret]? with
+        | some (.optional _) | some (.errorUnion ..) => (if mem then "⟨r, m⟩" else "r", s!"cases r <;> {simplify}")
+        | _ => ("r", simplify)
+      out := out.push <|
+        bindPrefix s!"({hyp} {args})" "(fun _ => True)" "(fun _ _ => True.intro)" ++
+        s!"         rintro {value} _\n         {split})"
+  pure <| out ++ #[
+    "      | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_",
+    s!"         intro r _; {simplify})",
+    s!"      | (split <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, *])"] ++
+    -- As in `closeAlts`.
+    (if mem && hasTry decl.source then
+      #["      | (apply Lean.Order.MonoBind.bind_mono_right; refine Prod.forall.2 fun _ _ => ?_; try dsimp only)"] else #[]) ++ #[
+    "      | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)",
+    "      | (apply Lean.Order.MonoBind.bind_mono_right; intro))"]
+
+/-- The proof that the generated definition of `target` is below its run, by the induction principle of
+its clique (`compiler?`), or by its one step. `targetArgs`: its parameters in the statement. -/
+private def CompleteEnv.proof (e : CompleteEnv) (members : Array CompleteDecl) (compiler? : Option CompiledGroup)
+    (available : Array (CompleteDecl × String × String)) (target : CompleteDecl) (targetArgs : Array String) :
+    Except String (Array String) := do
+  let mut fixed := Array.replicate (compiler?.map (·.numFixed) |>.getD 0) ""
+  let mut lines := #[]
+  for index in [:target.compiler.fixed.size] do
+    if let some k := target.compiler.fixed[index]! then
+      let value ← if let some i := target.positions.idxOf? index then pure targetArgs[i]!
+        else if target.statePosition == some index then pure "s" else throw "unmapped target fixed parameter"
+      lines := lines.push s!"  let fixed{k} := {value}"
+      fixed := fixed.set! k s!"fixed{k}"
+  let motive (decl : CompleteDecl) := decl.motive fixed e.ns (e.air decl.source) (e.stem decl.source)
+  lines := lines.push s!"  have h_complete : ({← motive target}) ({← target.partialTerm fixed e.ns}) := by"
+  match compiler? with
+  | none => lines := lines ++ (← e.step members fixed available target none)
+  | some cg =>
+    let some induction := cg.inductions.find? (·.target == target.compiler.name)
+      | throw "missing actual target induction theorem"
+    let motiveArgs ← induction.members.mapM fun role => do
+      let some member := members.find? (·.compiler.name == role.member) | throw "unknown compiler motive member"
+      pure s!"({role.motive.name} := {← motive member})"
+    let fixedArgs := induction.fixed.map fun f => s!"({f.name} := {fixed[f.groupIndex]!})"
+    lines := lines.push s!"    apply {induction.name} {" ".intercalate (fixedArgs ++ motiveArgs).toList}"
+    let goals := ((induction.members.map fun role => (role.adm.index, role.member, false)) ++
+      (induction.members.map fun role => (role.step.index, role.member, true))).qsort (fun a b => a.1 < b.1)
+    for (_, memberName, isStep) in goals do
+      let some member := members.find? (·.compiler.name == memberName) | throw "unknown actual induction goal"
+      let some role := induction.members.find? (·.member == memberName) | throw "missing actual induction role"
+      let body ← if isStep then e.step members fixed available member (some role.step)
+        else member.admissibility e.ns (e.air member.source) (e.stem member.source)
+      lines := lines.push "    ·"
+      lines := lines ++ body.map (indent 2)
+  pure (lines ++ #[s!"  exact h_complete {" ".intercalate targetArgs.toList} {target.extraNames} (by simp)", ""])
 
 /-- The parameters of a function without memory in the certificate: a viewed one is its slice `p<i>`
 with the items `a<i>`. -/
@@ -2808,9 +3034,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       "  simp only [gen, air_sem] at h", "  exact h", ""]
   let completion (decl : CompleteDecl) := if decl.loop.isSome then
       s!"completeHelpers.{decl.emitted.name}_complete" else s!"{declOf decl.source.name}_complete"
-  let ordinary (emitted : EmittedDecl) : CompiledMember :=
-    { name := compiledName ns emitted, params := emitted.params.map (fun (name, _) => (name, "default")),
-      fixed := Array.replicate emitted.params.size none }
+  let ordinary := ordinaryMember ns
+  let proofs : CompleteEnv := {
+    ns, gen := genName, air := airName, stem := (declOf ·.name), lemmasOf := reductionLemmasOf
+    openRun := fun decl => #[s!"    rw [runOn_of_lookup (by decide) lookup_{declOf decl.source.name}]"] }
   let mut complete : Array (CompleteDecl × String × String) := #[]
   let declarations := parts.declGroups.flatMap (·.members)
   -- A completeness proof uses its callees' theorems at arbitrary arguments, so a callee with
@@ -2834,131 +3061,30 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
         completeDecl frag shapes ns decl member
     let ids := members.map (·.emitted.id)
     let externals := (members.flatMap (·.emitted.refs)).filter (!ids.contains ·)
-    -- Keep the existing unsupported memory/source-arity/callee boundaries. Capture count is
-    -- not a new bound: helper admissibility uses the generic application rule above.
-    if members.any (fun m => m.source.params.size > 4 || isMem m.source || !(declaredErrs m.source).isEmpty) ||
+    -- A function in memory is in `table` only next to a declared error set (`kept`).
+    if members.any (fun m => isMem m.source || !(declaredErrs m.source).isEmpty) ||
         !externals.all (fun id => complete.any (fun (decl, _, _) => decl.emitted.id == id)) then
       for member in members do
         if member.loop.isNone && calling member.source then
-          lines := lines.push s!"-- `{member.source.name}`: no completeness theorem (arity, memory, declared error set or callee outside this generator's scheme)."
+          lines := lines.push s!"-- `{member.source.name}`: no completeness theorem (memory, declared error set or callee outside this generator's scheme)."
       continue
     for target in members do
       if target.loop.isNone && !calling target.source then continue
       let d := declOf target.source.name
       let s := sig target.source
-      let native := s!"{ns}.{target.emitted.name}"
       let targetArgs := if target.loop.isSome then target.values else s.ps.map (fun (i, _) => s!"p{i}")
-      let targetExtra := target.extraNames
-      let mut fixed := Array.replicate (compiler?.map (·.numFixed) |>.getD 0) ""
-      let mut fixedBindings := #[]
-      for index in [:target.compiler.fixed.size] do
-        if let some k := target.compiler.fixed[index]! then
-          let value ← if let some i := target.positions.idxOf? index then pure targetArgs[i]!
-            else if target.statePosition == some index then pure "s" else throw "unmapped target fixed parameter"
-          fixedBindings := fixedBindings.push s!"  let fixed{k} := {value}"
-          fixed := fixed.set! k s!"fixed{k}"
-      let motive ← target.motive fixed ns (airName target.source) d
-      let partialTerm ← target.partialTerm fixed ns
       if target.loop.isSome then
         lines := lines ++ #[
           s!"/-- One generated helper iteration is below its canonical AIR iteration. -/",
           s!"private theorem {completion target} {target.binders} {target.extraBinders ns} :",
-          s!"    Lean.Order.PartialOrder.rel ({target.fullLeft native d}) {target.right (airName target.source)} := by"]
+          s!"    Lean.Order.PartialOrder.rel ({target.fullLeft s!"{ns}.{target.emitted.name}" d}) {target.right (airName target.source) d} := by"]
       else
         lines := lines ++ #[
           s!"/-- `{target.source.name}`: the generated definition terminates only as the AIR does: it is below `run`. -/",
           s!"theorem {d}_complete {s.binders} (m : Zig.Mem) :",
           s!"    Lean.Order.PartialOrder.rel ({genRes target.source s.argNames})",
           s!"      ((runOn program table {str target.source.name} [{s.encArgs}]).run m) := by"]
-      lines := lines ++ fixedBindings
-      lines := lines.push s!"  have h_complete : ({motive}) ({partialTerm}) := by"
-      let step (decl : CompleteDecl) (role? : Option CompiledStep) : Except String (Array String) := do
-        let sd := declOf decl.source.name
-        let mut out := #[]
-        let mut available := complete.filter (fun (other, _, _) =>
-          decl.emitted.refs.contains other.emitted.id && !ids.contains other.emitted.id)
-        if let some role := role? then
-          let binders := (role.approxs.map (fun a => s!"g_{a.index}")).toList ++
-            (role.ihs.map (fun h => s!"hg_{h.approxIndex}")).toList
-          unless binders.isEmpty do out := out.push s!"    intro {" ".intercalate binders}"
-          for approx in role.approxs do
-            let some member := members.find? (·.compiler.name == approx.member) | throw "unknown retained approximation"
-            let ih := s!"hg_{approx.index}"
-            let head := s!"g_{approx.index}"
-            out := out ++ (← member.boundAdapter fixed head ih ns (airName member.source) (declOf member.source.name))
-            available := available.push (member, s!"b_{member.stem}", s!"hb_{member.stem}")
-        out := out ++ (← decl.fixedIntro)
-        -- The ordinary declaration can still sit beneath `partialTerm`'s eta-expanded
-        -- application. Delta expansion opens that exact nonrecursive body without asking
-        -- equation rewriting to match through the approximation's lambda.
-        unless role?.isSome do out := out.push s!"    conv => lhs; delta {ns}.{decl.emitted.name}"
-        if decl.loop.isNone then
-          out := out.push s!"    rw [runOn_of_lookup (by decide) lookup_{sd}]"
-        for (helper, head, hyp) in available do
-          if helper.loop.isSome then
-            out := out ++ (← helper.loopClosure head hyp ns (genName helper.source) (airName helper.source) (declOf helper.source.name))
-        let definitions := ["air_sem", "id_map'", airName decl.source, s!"policy_{sd}", s!"entry_{sd}", s!"frame_{sd}"] ++
-          reductionLemmasOf decl.source ++
-          (if decl.loop.isSome || !decl.shape.loops.isEmpty then [s!"enc_{sd}"] else []) ++
-          (available.toList.filterMap fun (member, head, _) => if head == s!"b_{member.stem}" then some head else none) ++
-          ["Env.val", "Frame.cell"]
-        let simpSet := ", ".intercalate definitions
-        let simplify := s!"simp (config := \{ failIfUnchanged := false }) only [{simpSet}]"
-        let bindPrefix (hxy q hx : String) : String :=
-          let descend := s!"refine bind_le_ok _ {q} {hx} ?_"
-          s!"      | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left {hxy})\n" ++
-          "         simp only [bind_map_left]\n" ++
-          "         first\n" ++
-          s!"         | {descend}\n" ++
-          "         | (conv => lhs; rw [← bind_pure_comp]\n" ++
-          s!"            {descend})\n"
-        out := out ++ #[s!"    {simplify}", "    all_goals repeat (first", "      | exact Lean.Order.PartialOrder.rel_refl"]
-        for (helper, _, _) in available do
-          if let some info := helper.loop then
-            let nproofs := info.caps.size + info.cells.size + (registers helper.source).size
-            let proofs := " ".intercalate (List.replicate nproofs s!"(by first | assumption | rfl | simp only [{simpSet}])")
-            let args := " ".intercalate (List.replicate helper.emitted.params.size "_")
-            out := out.push <|
-              bindPrefix s!"(lu_{helper.stem} _ _ _ _ rfl {proofs} _)" "_"
-                s!"(fun r hr => lx_{helper.stem} {args} _ r hr)" ++
-              "         rintro ⟨e, s⟩ ⟨h1, h2⟩\n" ++
-              s!"         cases e <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, Exit.again, exitOk] at h1 h2 ⊢)"
-        for (callee, _, hyp) in available do
-          if callee.loop.isNone then
-            let args := " ".intercalate (List.replicate callee.emitted.params.size "_")
-            out := out.push s!"      | exact {hyp} {args} _"
-            let split := match callee.source.types[callee.source.ret]? with
-              | some (.optional _) | some (.errorUnion ..) => s!"cases r <;> {simplify}"
-              | _ => simplify
-            out := out.push <|
-              bindPrefix s!"({hyp} {args} _)" "(fun _ => True)" "(fun _ _ => True.intro)" ++
-              s!"         intro r _\n         {split})"
-        out := out ++ #[
-          "      | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_",
-          s!"         intro r _; {simplify})",
-          s!"      | (split <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, *])",
-          "      | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)",
-          "      | (apply Lean.Order.MonoBind.bind_mono_right; intro))"]
-        pure out
-      match compiler? with
-      | none => lines := lines ++ (← step target none)
-      | some cg =>
-        let some induction := cg.inductions.find? (·.target == target.compiler.name)
-          | throw "missing actual target induction theorem"
-        let motiveArgs ← induction.members.mapM fun role => do
-          let some member := members.find? (·.compiler.name == role.member) | throw "unknown compiler motive member"
-          pure s!"({role.motive.name} := {← member.motive fixed ns (airName member.source) (declOf member.source.name)})"
-        let fixedArgs := induction.fixed.map fun f => s!"({f.name} := {fixed[f.groupIndex]!})"
-        lines := lines.push s!"    apply {induction.name} {" ".intercalate (fixedArgs ++ motiveArgs).toList}"
-        let goals := ((induction.members.map fun role => (role.adm.index, role.member, false)) ++
-          (induction.members.map fun role => (role.step.index, role.member, true))).qsort (fun a b => a.1 < b.1)
-        for (_, memberName, isStep) in goals do
-          let some member := members.find? (·.compiler.name == memberName) | throw "unknown actual induction goal"
-          let some role := induction.members.find? (·.member == memberName) | throw "missing actual induction role"
-          let body ← if isStep then step member (some role.step) else member.admissibility ns (airName member.source) (declOf member.source.name)
-          lines := lines.push "    ·"
-          lines := lines ++ body.map (indent 2)
-      lines := lines ++ #[s!"  exact h_complete {" ".intercalate targetArgs.toList} {targetExtra} (by simp)", ""]
+      lines := lines ++ (← proofs.proof members compiler? complete target targetArgs)
     for member in members do
       complete := complete.push (member, s!"{ns}.{member.emitted.name}", completion member)
       if member.loop.isNone && calling member.source then
