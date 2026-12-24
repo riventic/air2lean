@@ -146,8 +146,8 @@ The list is checked from three sides:
 
 This covers the rules, not the program: a comptime branch on the mode can give the Debug build other
 code (BM-4). Fresh Debug exports of all examples (four versions, three LLVM targets; stage2_x86_64 at
-0.15.2, 0.16.0 and 0.17.1) translate to the ReleaseSafe text, with **one exception: `threadsync` at
-0.14.1 and 0.15.2**. The Debug `std.Thread.Mutex` is `DebugImpl`, which also stores the id of the
+0.15.2, 0.16.0 and 0.17.1) translate to the ReleaseSafe text, but for the listed rule and **one
+example: `threadsync` at 0.14.1 and 0.15.2**. The Debug `std.Thread.Mutex` is `DebugImpl`, which also stores the id of the
 locking thread. Its export calls `Thread.getCurrentId`, for which there is no model, so the translator
 rejects it. The Debug runs compare that build with the ReleaseSafe `threadsync`. They show that the
 results agree on the tested inputs, and nothing about `DebugImpl`.
