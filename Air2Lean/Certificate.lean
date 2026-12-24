@@ -203,7 +203,7 @@ def printDialect (d : Dialect) : String :=
   s!"\{ version := {repr d.version}, arch := {str d.arch}, os := {str d.os}, ptrBytes := {d.ptrBytes}, " ++
   s!"endian := {repr d.endian}, errorSetBits := {d.errorSetBits}, backend := {str d.backend}, " ++
   s!"buildMode := {str d.buildMode}, noLibc := {bool d.noLibc}, " ++
-  s!"features := {repr d.features}, floatSemantics := {repr d.floatSemantics} }"
+  s!"features := {arr str d.features}, linkLibc := {opt bool d.linkLibc}, floatSemantics := {repr d.floatSemantics} }"
 
 /-- Constructor quotation of the whole decoded `Func`, including every source field and
 operations outside the proof fragment (the round trip compares it with the decoded golden AIR).
@@ -1105,25 +1105,26 @@ def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
 set): equal binds, equal branches (a loop after an early return is in one), and at a `try` the two
 cases of its error union, a called function's answer. The value and memory of a bind are two variables
-there: `split` then puts the case of the value into both sides. -/
+there: `split` then puts the case of the value into both sides. The first alternative before these is a
+syntactic `rfl`: unfolding two sides that differ is slow, so the unrestricted one is the last. -/
 def closeAlts (f : Func) (set : String) : Array String :=
   let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
   let bind := "    | (refine bind_congr fun _ => ?_)"
-  if hasTry f then
-      #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)", bind, branch, s!"    | (split <;> simp (config := \{ failIfUnchanged := false }) only [{set}]))"]
-    else #[bind, branch ++ ")"]
+  (if hasTry f then
+      #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)", bind, branch, s!"    | (split <;> simp (config := \{ failIfUnchanged := false }) only [{set}])"]
+    else #[bind, branch]) ++ #["    | rfl)"]
 
 /-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
 of a `try`. -/
 def flatStep (f : Func) (set : String) : Array String :=
   #[s!"  simp only [{set}]"] ++ if hasTry f then
-    #["  all_goals repeat (first", "    | rfl"] ++ closeAlts f set else #[]
+    #["  all_goals repeat (first", "    | with_reducible rfl"] ++ closeAlts f set else #[]
 
 /-- The rewrites of a function's fields, which `loopCert` states: they keep the function folded in the
 loops' contexts. `{air}_name`: the step policy (`program.ticked {air}.name`) reads the name, which the
 `policy_`/`entry_` lemmas state for the name's literal. -/
 def fieldLemmas (air : String) : List String :=
-  [s!"{air}_name", s!"{air}_body", s!"{air}_types", s!"{air}_layouts", s!"{air}_params"]
+  [s!"{air}_name", s!"{air}_dialect", s!"{air}_body", s!"{air}_types", s!"{air}_layouts", s!"{air}_params"]
 
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
 lemmas, the exit encoding, and per loop (innermost first) the one-iteration lemma, the loop
@@ -1167,6 +1168,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let stateOf := loopState sh regs cellScalar L
   let mut out : Array String := #[
     s!"theorem {air}_name : {air}.name = {str f.name} := rfl",
+    s!"theorem {air}_dialect : {air}.dialect = {printDialect f.dialect} := rfl",
     s!"theorem {air}_body : {air}.body =\n  {← printBodyOrThrow f.name f.body} := rfl",
     s!"theorem {air}_types : {air}.types = {arr printTy f.types} := rfl",
     s!"theorem {air}_layouts : {air}.layouts = {arr printLayout f.layouts} := rfl",
@@ -1193,7 +1195,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let close (loops : List (InstId × Nat × String)) (set : List String) : Array String :=
     let set := ", ".intercalate (set ++ ["Exit.again", "exitOk"])
     let pat := if rm.mem then "⟨⟨e, s⟩, m⟩" else "⟨e, s⟩"
-    #["  all_goals repeat (first", "    | rfl"] ++
+    #["  all_goals repeat (first", "    | with_reducible rfl"] ++
       (loops.toArray.map fun (n, nfree, va) =>
         s!"    | (refine bind_congr_ok _ _ (fun r hr => {d}_loop{n}_exits {va}{" ".intercalate (List.replicate nfree "_")} _ {if rm.mem then "_ " else ""}r hr) ?_\n" ++
         s!"       rintro {pat} ⟨ha, hk⟩\n" ++
@@ -1819,7 +1821,8 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
     s!"            {descend})\n"
   -- A view stays at `m₀`; any other run is stated for every memory.
   let memArg := if decl.mode.viewed then "" else " _"
-  out := out ++ #[s!"    {simplify}", "    all_goals repeat (first", "      | exact Lean.Order.PartialOrder.rel_refl"]
+  out := out ++ #[s!"    {simplify}", "    all_goals repeat (first",
+    "      | with_reducible exact Lean.Order.PartialOrder.rel_refl"]
   for (helper, _, _) in available do
     if let some info := helper.loop then
       let nproofs := info.caps.size + info.cells.size + (registers helper.source).size
@@ -1848,14 +1851,16 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
         bindPrefix s!"({hyp} {args})" "(fun _ => True)" "(fun _ _ => True.intro)" ++
         s!"         rintro {value} _\n         {split})"
   pure <| out ++ #[
-    -- Syntactic: unfolding two different computations to compare them is slow.
+    -- As in `closeAlts`: syntactic first, and the unrestricted alternatives last.
     "      | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_",
     s!"         intro r _; {simplify})",
     s!"      | (split <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, *])"] ++
-    -- As in `closeAlts`.
+    -- The value and memory of a bind are two variables, as in `closeAlts`.
     (if mem && hasTry decl.source then
-      #["      | (apply Lean.Order.MonoBind.bind_mono_right; refine Prod.forall.2 fun _ _ => ?_; try dsimp only)"] else #[]) ++ #[
-    "      | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)",
+      #["      | (with_reducible apply Lean.Order.MonoBind.bind_mono_right; refine Prod.forall.2 fun _ _ => ?_; try dsimp only)"] else #[]) ++ #[
+    "      | (with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)",
+    "      | (simp only [map_bind]; with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)",
+    "      | exact Lean.Order.PartialOrder.rel_refl",
     "      | (apply Lean.Order.MonoBind.bind_mono_right; intro))"]
 
 /-- The proof that the generated definition of `target` is below its run, by the induction principle of
