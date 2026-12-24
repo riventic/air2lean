@@ -2407,6 +2407,18 @@
           "anchor": "theorem timeout_no_env"
         },
         {
+          "path": "tests/roadmap/cond-timeout/CondTimeout/Neg.lean",
+          "anchor": "theorem timeout_unsignaled"
+        },
+        {
+          "path": "tests/roadmap/cond-timeout/CondTimeout/Neg.lean",
+          "anchor": "theorem never_times_out"
+        },
+        {
+          "path": "tests/roadmap/cond-timeout/CondTimeout/Runs.lean",
+          "anchor": "theorem assume_run"
+        },
+        {
           "path": "tests/roadmap/event-reuse/EventReuse/Neg.lean",
           "anchor": "theorem next_early"
         }
@@ -2558,6 +2570,26 @@
         {
           "name": "deregister-takes-signal",
           "path": "tests/roadmap/cond-cancel/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "timeout-keeps-registration",
+          "path": "tests/roadmap/cond-timeout/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "timeout-without-mutex",
+          "path": "tests/roadmap/cond-timeout/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "timeout-only-past-deadline",
+          "path": "tests/roadmap/cond-timeout/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "timeout-takes-signal",
+          "path": "tests/roadmap/cond-timeout/mutations.py",
           "category": "invariant-transfer"
         },
         {

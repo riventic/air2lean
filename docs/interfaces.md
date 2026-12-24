@@ -253,8 +253,8 @@ spurious return) are refuted for some implementation.
 **Over a vtable** (`--io-model translated`, `ZigLean/Sep/Sync/IoSlots.lean`). std's wrappers read
 the slot and call the function it holds. `F.Slots S fw fk` says that the functions `fw` and `fk` in
 the slots `futexWaitUncancelable` and `futexWake` meet the contract `F`, and `F.CancelSlot S fc`
-that the function in `futexWait` does when it is called with no timeout. No rule covers another
-timeout, so a client that passes one has no proof. The read of the slot needs the vtable: the
+that the function in `futexWait` does when it is called with no timeout. `IoFutexImpl.TimedSlot`
+says it for every timeout (below). The read of the slot needs the vtable: the
 protocol's memory has the persistent knowledge of the slots (`Mem.Knows`, from a thread's part by
 `FLock.Fits.knows`). In such a memory the wrappers run as the contract's functions
 (`Slots.agreesAt`, `CancelSlot.wp_wait`), so every rule of the contract applies.
@@ -288,6 +288,27 @@ three futex slots meet the contract, `futexWait` with `CancelWord`
 (`F.Env slots ⋆ F.CancelEnv cslot`). 0.16.0's cancelable wait loses wake-ups and has no such
 contract. The client is `handoff` of `tests/roadmap/cond-cancel`: the value is 7 and no schedule
 gives an error, whether or not the receiver's wait is canceled.
+
+**The condition wait with a timeout** (`CondTimedImpl`, `ZigLean/Sep/Sync/Cond.lean`) is an extension
+of `CondCancelImpl`. `waitTimeout` returns with the mutex held and the waiter out of the condition, with
+`ok`, `error.Canceled` or `error.Timeout`. `error.Timeout` says what the clock's contract says
+(`Expired`), and not that nobody signaled: a signal that no other waiter needs goes with the waiter that
+times out. The parts:
+
+* `IoFutexImpl.TimedWord`: the slot `futexWait` with any timeout, at a word next to a lock. The slot's
+  type has no timeout outcome, so an expiry is an early return, which may come at any time. The client
+  owes the liveness argument only for a timeout that never expires. The hand model's futex with the OS
+  model's timed wait has it (`osWaitTimed_waitAt`).
+* `clockReadIn` (`ZigLean/Sep/Iface/Dispatch.lean`) and `IoClockSlot` (`ZigLean/Sep/Std/IoTimeout.lean`):
+  the slot `now` returns a value of a range `V` and keeps the clock's state `R`, which its caller holds.
+  So only the thread that has that state can wait with a timeout, unless the state is empty or shared
+  knowledge.
+* `IoTimeout.Ok V` and `IoTimeout.Expired V`: std's `i96` arithmetic with the timeout does not overflow
+  on the range, and the clock returned values of the range at or past the deadline. Both stand in a
+  client's statement. Without a range a timeout of 1 ns overflows (`clock_overflow`).
+
+`IoCondTimedCode.implOf` proves it for std's `Io.Condition.waitTimeout` of 0.17.1 over every such `Io`.
+The client is `handoff` of `tests/roadmap/cond-timeout`.
 
 **A second use of an event or a wait group.** `EventImpl` has `reset` and `isSet`, and
 `WaitGroupImpl` has `reset` and `isDone`. A reset starts a new round of the event
