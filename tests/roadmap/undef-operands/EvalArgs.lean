@@ -31,13 +31,13 @@ def roots (x : BitVec 32) : List (String × String) := [
   ("argAround", Row.show_ (UndefArgs.argAround x)), ("argIndirect", Row.show_ (UndefArgs.argIndirect x)),
   ("argIndirectPtr", Row.show_ (UndefArgs.argIndirectPtr x))]
 
-/-- The address of an `undefined` pointer is `.illegal`, whatever the oracle: a native
-`ReleaseSafe` build may see a different one at each use. -/
+/-- The address of an `undefined` pointer is `.unspecified`, whatever the oracle: a native
+`ReleaseSafe` build may see a different one at each use, and goes on. -/
 def ptrBit (word : BitVec 64) : Option (Except Zig.Error Bool) :=
   ((UndefArgs.ptrBit).run' (UndefArgs.mem0 .fresh #[word])).run
 
 #guard [0, 4, 0xFFFFFFFFFFFFFFFF].all fun w => match ptrBit w with
-  | some (.error .illegal) => true
+  | some (.error .unspecified) => true
   | _ => false
 
 def main : IO Unit := do

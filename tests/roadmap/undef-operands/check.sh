@@ -2,8 +2,10 @@
 # `undefined` operands: explicit undefined bytes in a store, `Zig.undefArg` for a call argument
 # that no reached function reads (args.zig, every Zig version), or rejection. Needs a built
 # translator and `lake build ZigLean`; runs no compiler. `check.sh --native` builds and runs only
-# args_native.zig with a stock Zig (AIR2LEAN_ZIG_NATIVE) for x86_64-linux-musl in Docker and
-# compares its output with expected-args.txt.
+# args_native.zig and observe_native.zig with a stock Zig (AIR2LEAN_ZIG_NATIVE) for
+# x86_64-linux-musl in Docker and compares their output with expected-args.txt and with the defined
+# lines of expected-observe.txt (its other lines are `.unspecified` in the model: the native program
+# prints some value there and goes on).
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -18,6 +20,12 @@ if [ "${1:-}" = --native ]; then
       -femit-bin="$work/$mode" tests/roadmap/undef-operands/args_native.zig
     docker run --rm --platform linux/amd64 -v "$work:/w:ro" alpine:3 "/w/$mode" 2> "$work/$mode.txt"
     diff tests/roadmap/undef-operands/expected-args.txt "$work/$mode.txt"
+    "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} "-O$mode" -target x86_64-linux-musl \
+      -femit-bin="$work/observe-$mode" tests/roadmap/undef-operands/observe_native.zig
+    docker run --rm --platform linux/amd64 -v "$work:/w:ro" alpine:3 "/w/observe-$mode" 2> "$work/observe-$mode.txt"
+    diff <(sed 's/ error .*//' tests/roadmap/undef-operands/expected-observe.txt) \
+      <(awk 'NR == FNR { if (/ error /) open[$1]; next } $1 in open { print $1; next } { print }' \
+        tests/roadmap/undef-operands/expected-observe.txt "$work/observe-$mode.txt")
   done
   echo "undef-operands native: ok"
   exit 0
@@ -40,9 +48,15 @@ cmp "$work/UndefOperands/Gen.lean" tests/roadmap/undef-operands/UndefOperands/Ge
 PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/undef-operands/test_cli.py "$translator"
 # `undefined` call arguments: the same results as the native programs, for every Zig version.
 python3 -B scripts/fixture-exports.py check undef-operands
-PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/undef-operands/test_args.py "$translator" --emit "$work/args"
+PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/undef-operands/test_args.py "$translator" --emit "$work"
 for args in "$work"/args/*; do
   "${lean_cmd[@]}" -R "$args" -o "$args/UndefArgs/Gen.olean" "$args/UndefArgs/Gen.lean"
   LEAN_PATH="$args:$LEAN_PATH" "${lean_cmd[@]}" --run tests/roadmap/undef-operands/EvalArgs.lean > "$args/rows.txt"
   diff tests/roadmap/undef-operands/expected-args.txt "$args/rows.txt"
+done
+# Observing an `undefined` pointer is `.unspecified`, carrying it is not (observe.zig).
+for observe in "$work"/observe/*; do
+  "${lean_cmd[@]}" -R "$observe" -o "$observe/UndefObserve/Gen.olean" "$observe/UndefObserve/Gen.lean"
+  LEAN_PATH="$observe:$LEAN_PATH" "${lean_cmd[@]}" --run tests/roadmap/undef-operands/EvalObserve.lean > "$observe/rows.txt"
+  diff tests/roadmap/undef-operands/expected-observe.txt "$observe/rows.txt"
 done

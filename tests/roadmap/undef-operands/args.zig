@@ -2,7 +2,7 @@
 //! passes it on to one that does, or is one of several targets that all do. The results are defined
 //! (args_native.zig prints them, expected-args.txt). `reads*` are the roots whose callee may read the
 //! argument: the translator rejects each (test_args.py). `ptrBit` observes the address of an
-//! `undefined` pointer (`--allocator-model translated`: `.illegal`).
+//! `undefined` pointer (`--allocator-model translated`: `.unspecified`).
 const Pair = struct { a: u32, b: u32 };
 const Bits = packed struct { a: u3, b: u5 };
 const Color = enum(u8) { red, green };

@@ -3,11 +3,14 @@
 each case translates a root of an export with the functions it reaches.
 
 * `arg*`, all value kinds: `Zig.undefArg` is passed, in both allocator models. With `--emit DIR`,
-  their translation is written to DIR/<version>/UndefArgs/Gen.lean (check.sh evaluates it).
+  their translation is written to DIR/args/<version>/UndefArgs/Gen.lean (check.sh evaluates it).
 * `reads*`: a function that the call can reach may read the argument: rejected, naming it.
 * A callee that is not translated (an extern function, or none in the program): rejected.
 * `ptrBit`: an observed pointer is rejected in std mode; in translated mode it is `Zig.undefPtr`,
-  whose address is `.illegal` (the `#guard` of EvalArgs.lean).
+  whose address is `.unspecified` (the `#guard` of EvalArgs.lean).
+* `undef*` of observe.zig: rejected in std mode (the callee reads the argument); translated mode
+  writes DIR/observe/<version>/UndefObserve/Gen.lean, which check.sh evaluates. Its null tests are
+  `Zig.optPtrIsSome`/`optPtrIsNull`, never the test of the option.
 """
 import argparse
 import json
@@ -42,8 +45,8 @@ def references(node):
             yield from references(value)
 
 
-def closure(documents, roots):
-    reached, pending = {}, [f"args.{r}" for r in roots]
+def closure(documents, roots, prefix="args."):
+    reached, pending = {}, [prefix + r for r in roots]
     while pending:
         name = pending.pop()
         if name in documents and name not in reached:
@@ -52,22 +55,22 @@ def closure(documents, roots):
     return reached
 
 
-def run(binary, documents, flags, directory):
+def run(binary, documents, flags, directory, namespace="UndefArgs", prefix="args."):
     air = directory / "air"
     air.mkdir()
     for name, document in documents.items():
         (air / f"{name}.json").write_text(json.dumps(document))
     out = directory / "Gen.lean"
-    result = subprocess.run([str(binary), str(air), "-o", str(out), "--namespace", "UndefArgs", "--prefix", "args.",
-                             *flags], text=True, capture_output=True, check=False, timeout=120)
+    result = subprocess.run([str(binary), str(air), "-o", str(out), "--namespace", namespace,
+                             "--prefix", prefix, *flags], text=True, capture_output=True, check=False, timeout=120)
     report = subprocess.run([str(binary), "--diagnostics-json", str(air), *flags],
                             text=True, capture_output=True, check=False, timeout=120)
     return result, out, json.loads(report.stdout)
 
 
-def accept(binary, documents, flags):
+def accept(binary, documents, flags, *names):
     with tempfile.TemporaryDirectory(prefix="air2lean-undef-args-") as d:
-        result, out, report = run(binary, documents, flags, Path(d))
+        result, out, report = run(binary, documents, flags, Path(d), *names)
         assert result.returncode == 0, result.stderr
         assert report["status"] == "checked", report
         return out.read_text()
@@ -115,9 +118,24 @@ def main():
         assert "Zig.undefPtr" in accept(binary, closure(documents, ["ptrBit"]), MODES[1])
         checks += 1
         if options.emit:
-            gen = options.emit / export.name / "UndefArgs" / "Gen.lean"
+            gen = options.emit / "args" / export.name / "UndefArgs" / "Gen.lean"
             gen.parent.mkdir(parents=True)
             gen.write_text(accept(binary, closure(documents, [*roots, "ptrBit"]), MODES[1]))
+    for export in sorted((HERE / "air-observe").iterdir()):
+        documents = {p.stem: json.loads(p.read_text()) for p in export.glob("*.json")}
+        roots = sorted(n.removeprefix("observe.") for n in documents if n.startswith(("observe.undef", "observe.real")))
+        assert len(roots) == 28, roots
+        for root in roots:
+            if root.startswith("undef"):
+                checks += reject(binary, closure(documents, [root], "observe."), [], " may read")
+        text = accept(binary, closure(documents, roots, "observe."), MODES[1], "UndefObserve", "observe.")
+        assert ".isSome)" not in text and ".isNone)" not in text, export.name
+        assert "Zig.optPtrIsSome" in text and "Zig.optPtrIsNull" in text, export.name
+        checks += 1
+        if options.emit:
+            gen = options.emit / "observe" / export.name / "UndefObserve" / "Gen.lean"
+            gen.parent.mkdir(parents=True)
+            gen.write_text(text)
     print(f"{checks} undefined-argument CLI checks passed")
 
 
