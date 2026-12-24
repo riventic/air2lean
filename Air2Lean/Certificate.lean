@@ -1905,6 +1905,12 @@ private def Clique.fixedBinders (c : Clique) : String :=
 
 def apply (head : String) (args : List String) : String := " ".intercalate (head :: args)
 
+/-- The parameter `i` in the induction: `name i`, or `fixed<k>`. -/
+private def CompleteDecl.value (decl : CompleteDecl) (name : Nat → String) (i : Nat) : String :=
+  match decl.fixedAt i with
+  | some k => s!"fixed{k}"
+  | none => name i
+
 /-- How the induction on a clique's generated definitions reads a member: the name of its parameter `i`,
 and the relation of (an approximation of) its generated definition, applied to its parameters, to the
 function's run. A fixed parameter is `fixed<k>`. -/
@@ -1918,10 +1924,6 @@ private structure CliqueRel where
   /-- The relation is admissible in the generated definition. -/
   adm : String
 
-private def CliqueRel.value (r : CliqueRel) (decl : CompleteDecl) (f : Func) (i : Nat) : String :=
-  match decl.fixedAt i with
-  | some k => s!"fixed{k}"
-  | none => r.name f i
 
 private def CliqueRel.own (r : CliqueRel) (decl : CompleteDecl) (f : Func) : List String :=
   decl.varying.toList.map (r.name f)
@@ -2015,20 +2017,20 @@ private def CliqueRel.splitFixed (r : CliqueRel) (decl : CompleteDecl) (f : Func
 /-- **Completeness of a recursive clique in `Zig.MemM`.** `approx_<k>` answers a call of the clique by the
 approximation of its generated definition and any other call as `callGen`. `<d>_complete`: the generated
 definition of a member is related to its run (`rel run gen`). In a step the body over the approximations
-is the function's run under `approx_<k>` (`Sem.le_run_step`, `Sem.agrees_run_step`). `names`: the clique's
+is the function's run under `approx_<k>` (`Sem.le_run_step`, `Sem.agrees_run_step`). `group`: the clique's
 functions in the order of `<d>_calls`. `outer`: the other callees, with a proof for each. -/
 private def cliqueCert (group : Array Func) (c : Clique) (k : Nat) (ns : String) (gen air stem : Func → String)
     (lemmasOf : Func → List String) (typed : Func → List String) (rel : String → String → String)
     (adm step stuck : String) (outer : Array (String × String)) : Except String (Array String) := do
   let encode (f : Func) (head : String) := s!"((fun {(sig f).ret.binder} => {(sig f).ret.enc "v"}) <$> {head})"
-  let r : CliqueRel := {
-    name := fun _ i => s!"p{i}"
-    ret := fun f => s!"Zig.MemM ({(sig f).ret.lean})"
-    rel := fun _ _ _ => ""
-    adm := s!"exact {adm} _ _" }
+  let name (i : Nat) := s!"p{i}"
   let args (decl : CompleteDecl) (f : Func) : String :=
-    ", ".intercalate ((sig f).ps.toList.map fun (i, sc) => sc.enc (r.value decl f i))
-  let r := { r with rel := fun decl f head => rel s!"(run program {str f.name} [{args decl f}])" (encode f head) }
+    ", ".intercalate ((sig f).ps.toList.map fun (i, sc) => sc.enc (decl.value name i))
+  let r : CliqueRel := {
+    name := fun _ => name
+    ret := fun f => s!"Zig.MemM ({(sig f).ret.lean})"
+    rel := fun decl f head => rel s!"(run program {str f.name} [{args decl f}])" (encode f head)
+    adm := s!"exact {adm} _ _" }
   let mut out := #[
     "open Classical in",
     "/-- The approximated generated definitions of a recursive clique as the answers to its calls. -/",
@@ -2094,14 +2096,14 @@ private def viewCliqueCert (c : Clique) (k : Nat) (ns : String) (gen air stem : 
     s!"RelLe true (fun q p => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀) ({gen}) ({run})"
   let result (f : Func) (head : String) := s!"(fun {(sig f).ret.binder} => ({(sig f).ret.enc "v"}, m₀)) <$> {head}"
   let readAt (v : ViewParam) (slice : String) := s!"readAt m₀ (Zig.readSlice ({v.sc.lean}) {v.align} {slice})"
-  let r : CliqueRel := {
-    name, ret := fun f => s!"Zig.Result ({(sig f).ret.lean})", rel := fun _ _ _ => "",
-    adm := "exact relLe_map_adm _ _ _" }
   let args (decl : CompleteDecl) (f : Func) : String := ", ".intercalate <| (sig f).ps.toList.map fun (i, sc) =>
-    if isView f i then s!"Value.slice p{i}" else sc.enc (r.value decl f i)
-  let r := { r with
+    if isView f i then s!"Value.slice p{i}" else sc.enc (decl.value (name f) i)
+  let r : CliqueRel := {
+    name
+    ret := fun f => s!"Zig.Result ({(sig f).ret.lean})"
+    adm := "exact relLe_map_adm _ _ _"
     extra := fun decl f => (viewsOf f).flatMap (fun v => #[(s!"p{v.idx}", "Zig.Slice"),
-      (s!"r{v.idx}", s!"{readAt v s!"p{v.idx}"} = pure {r.value decl f v.idx}")]) ++
+      (s!"r{v.idx}", s!"{readAt v s!"p{v.idx}"} = pure {decl.value (name f) v.idx}")]) ++
       #[("m", "Zig.Mem"), ("hm", "UpToReads m₀ m")]
     rel := fun decl f head => relLe (result f head) s!"(run program {str f.name} [{args decl f}]).run m" }
   let mut out := #[
