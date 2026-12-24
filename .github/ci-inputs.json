@@ -79,6 +79,7 @@
         "docs/c-frontend.md",
         "docs/env-boundaries.md",
         "docs/premises.md",
+        "docs/rwlock-contracts.md",
         "docs/std-models.md",
         "docs/target-matrix.md",
         "docs/trust-report.md"

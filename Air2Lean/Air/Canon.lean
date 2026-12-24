@@ -43,11 +43,16 @@ supported version, so one translation (and the proofs over it) serves all versio
    projection to the value read, and drops the copy, the `bitcast`s and the `load`s. A slice's
    elements remain memory: only an adjacent, single projection/load chain can read them early.
 2. `itemReads`. A read of one item through a pointer is `ptr_elem_val` in 0.15.2, and
-   `ptr_elem_ptr` then `load` in 0.16.0. A read of one item of a local array is a `load` of the
-   whole array then `array_elem_val` in 0.15.2, and the same `ptr_elem_ptr` and `load` in 0.16.0.
-   The pass changes both pairs to one `ptr_elem_val`, if the first instruction has no other use
-   and is not a lane pointer (`vector_index`), which stays a bit-pointer; a load of a vector whose
-   lanes are not power-of-two bytes (`bool`, `u3`, `u24`, `f80`) is not folded either.
+   `ptr_elem_ptr` then `load` in 0.16.0. Some reads of one item of an array (`a[i]` of a local,
+   `p.*[i]`) are a `load` of the whole array then `array_elem_val` in 0.14.1 and 0.15.2, and the
+   same `ptr_elem_ptr` and `load` in 0.16.0.
+   The pass changes the first pair to one `ptr_elem_val`, and the second one only for an array in a
+   local that no other thread can reach (`localPlaces`). The whole-array load reads every item, so
+   it races with another thread's write of any item, which the read of one item does not
+   (docs/architecture-audit/2026-12-24-narrowed-reads.md). Every other whole-array load stays, and
+   the model reads the whole array, as the AIR says. A pair is changed only if its first instruction
+   has no other use and is not a lane pointer (`vector_index`), which stays a bit-pointer; a load of
+   a vector whose lanes are not power-of-two bytes (`bool`, `u3`, `u24`, `f80`) is not folded either.
    A `slice_elem_ptr`/`load` pair similarly becomes `slice_elem_val` at the load's position.
    In every pair, the second instruction must come directly after the first in its body (debug
    instructions aside): no write comes between a `load` and its `array_elem_val`, and an item
@@ -616,6 +621,64 @@ partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
     if gone.contains i.id || (isDbgTag i.tag && i.uses.any gone.contains) then none else some i
   return { f with body }
 
+/-- The field and item pointers: operand 0 is the pointer to the object that has the field or item. -/
+def allocAddressTags : List String :=
+  ["struct_field_ptr", "struct_field_ptr_index_0", "struct_field_ptr_index_1",
+   "struct_field_ptr_index_2", "struct_field_ptr_index_3", "ptr_elem_ptr"]
+
+/-- The `alloc`s whose address does not escape: no other thread, callee or caller has it or can get
+it. An address is the `alloc` or a value formed from an address: a field or item pointer, pointer
+arithmetic, or a `bitcast` (to a type of any kind). It is used only as the pointer of a plain `load`
+or store, as the base of another address, or by a debug instruction. Every other use is an escape:
+a stored or returned address, a call argument, integer arithmetic, an atomic operation, a slice, and
+every tag that is not listed here.
+
+It admits a cast to another pointee, because it is a fact about who has the address.
+`usesEscapingAllocs` (`Air2Lean/Memory.lean`) asks another question, on the decoded function: which
+`alloc` must be a memory block because a `Locals` field cannot hold it. -/
+def unsharedAllocs (f : RawFunc) : Std.HashSet InstId := Id.run do
+  let all := flatten f.body
+  let formsAddress (tag : String) : Bool :=
+    allocAddressTags.contains tag || tag == "ptr_add" || tag == "ptr_sub" || tag == "bitcast"
+  -- Each address, with the `alloc` that it comes from.
+  let mut root : Std.HashMap InstId InstId := {}
+  let mut unshared : Std.HashSet InstId := {}
+  for i in all do
+    if i.tag == "alloc" then
+      root := root.insert i.id i.id
+      unshared := unshared.insert i.id
+    else if formsAddress i.tag then
+      if let some (.inst b) := (i.args[0]? : Option Val) then
+        if let some r := root[b]? then root := root.insert i.id r
+  for i in all do
+    for p in i.uses do
+      let some r := root[p]? | continue
+      -- `p` is the pointer operand and nothing else: `store(p, p)` stores the address.
+      let asPointer := i.args[0]? == some (.inst p) && (i.uses.filter (· == p)).size == 1
+      let access := i.tag == "load" || i.tag == "store" || i.tag == "store_safe"
+      unless isDbgTag i.tag || (asPointer && (access || root.contains i.id)) do
+        unshared := unshared.erase r
+  return unshared
+
+/-- The pointers to a whole object in an `alloc` that no other thread can reach
+(`unsharedAllocs`), each with its pointee type: the `alloc`, and the field and item pointers of such
+an object. A `load` of the pointee type through one is in bounds, aligned and in no data race. A
+cast or pointer arithmetic can point past the object, a bit-pointer names bits of a host integer,
+and a volatile read is a device effect of every item (`plainPtrOf`), so none of them is here. -/
+def localPlaces (f : RawFunc) : Std.HashMap InstId TyId := Id.run do
+  let unshared := unsharedAllocs f
+  let mut places : Std.HashMap InstId TyId := {}
+  for i in flatten f.body do
+    let t := i.ty.bind (f.types[·]?)
+    let l := i.ty.bind (f.layouts[·]?)
+    let some (.ptr _ _ child) := t | continue
+    unless plainPtrOf t l do continue
+    let inObject := match (i.args[0]? : Option Val) with
+      | some (.inst b) => allocAddressTags.contains i.tag && places.contains b
+      | _ => false
+    if unshared.contains i.id || inObject then places := places.insert i.id child
+  return places
+
 /-- `itemReads` (module doc). -/
 def itemReads (f : RawFunc) : RawFunc := Id.run do
   let all := flatten f.body
@@ -629,6 +692,7 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
     | _ => none
   -- The non-debug instruction after each one in the same body.
   let next := nextNonDebug f.body
+  let places := localPlaces f
   -- The item read that replaces each instruction, and the instructions that go.
   let mut repl : Std.HashMap InstId (String × Val × Val) := {}
   let mut gone : Std.HashSet InstId := {}
@@ -655,8 +719,12 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
       -- A `load` that is itself folded with its item pointer stays as that item read: folding it
       -- again would name the pointer that goes.
       let folded := repl.contains x.id
-      if !packed && !folded && u.tag == "array_elem_val" && u.args[0]? == some (.inst x.id) &&
-          next[x.id]? == some u.id then
+      -- The load reads every item, the item read one: another thread must not reach the others.
+      let isLocal := match p with
+        | .inst b => (places[b]?).any (some · == x.ty)
+        | _ => false
+      if isLocal && !packed && !folded && u.tag == "array_elem_val" &&
+          u.args[0]? == some (.inst x.id) && next[x.id]? == some u.id then
         if let some i := u.args[1]? then
           repl := repl.insert u.id ("ptr_elem_val", p, i); gone := gone.insert x.id
     | _, _, _, _ => pure ()
@@ -671,10 +739,6 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
 constant (`resolveComptimeKnownAllocPtr`); operand 0 is the parent pointer. Sema rewrites the
 writing ones (`optional_payload_ptr_set`, `errunion_payload_ptr_set`) to placeholders itself, so
 one that reads a placeholder is not dropped. -/
-def allocAddressTags : List String :=
-  ["struct_field_ptr", "struct_field_ptr_index_0", "struct_field_ptr_index_1",
-   "struct_field_ptr_index_2", "struct_field_ptr_index_3", "ptr_elem_ptr"]
-
 def allocProjectionTags : List String :=
   allocAddressTags ++ ["ptr_slice_ptr_ptr", "ptr_slice_len_ptr", "bitcast"]
 

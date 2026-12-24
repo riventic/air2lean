@@ -231,7 +231,7 @@ def eintrRun (shared timed : Bool) : List String :=
     let t ← spawnKid
     let env := Os.Env.example
     for _ in [0, 1] do
-      let _ ← lift (tgkill env env.pid (env.tid t) SIG_IO)
+      let _ ← ConcM.shared (tgkill env env.pid (env.tid t) SIG_IO)
     ConcM.sync (.join t)
     code <$> lift (load (BitVec 64) 8 slot)
 
@@ -327,7 +327,7 @@ def eintrRun (old timed : Bool) : List String :=
     let _ ← lift (alloc .stack 4 4)
     let t ← spawnKid
     for _ in [0, 1] do
-      let _ ← lift (pthread_kill t SIG_IO)
+      let _ ← ConcM.shared (pthread_kill t SIG_IO)
     ConcM.sync (.join t)
     code <$> lift (load (BitVec 32) 4 slot)
 

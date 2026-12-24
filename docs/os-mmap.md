@@ -74,6 +74,10 @@ live is free address space again, and a later block may be placed there, as the 
 A thread's stack cut off its mapping by `clone` is such a prefix while the thread runs
 (MM-19, [os-threads.md](os-threads.md)); the stack reserves keep every other placement out of it.
 
+The result depends on the mappings, the attempts and the budget at the moment of the call, which other
+threads change. So a concurrent function runs each of the three calls after a stop
+(`Zig.callSharedC`, [audit](architecture-audit/2026-12-24-shared-state-scheduling-points.md)).
+
 ## munmap
 
 A mapping is a block of kind `.mapped lo`: its live bytes are the offsets from `lo` to its

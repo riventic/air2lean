@@ -203,7 +203,7 @@ inductive heapWordExit where
 -- air2lean-premises: {"ALC-09":[0]}
 def heapWord (p0 : Zig.Allocator) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
   let e ← ((do
-    let i2 ← Zig.callMC (Zig.Allocator.create p0 4 4)
+    let i2 ← Zig.callSharedC (Zig.Allocator.create p0 4 4)
     match i2 with
     | .error _ => (do
       let i4 ← Zig.callRC (Zig.unwrapErr i2)
@@ -219,7 +219,7 @@ def heapWord (p0 : Zig.Allocator) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.E
       let i13 ← Zig.callMC (Zig.load (BitVec 8) 1 (i9.elem 1 (3 : BitVec 64)))
       let i14 ← Zig.intCast false false 32 i13 (safe := false)
       let i15 ← pure (i12 ||| i14)
-      let _i16 ← Zig.callMC (Zig.Allocator.destroy p0 4 v3)
+      let _i16 ← Zig.callSharedC (Zig.Allocator.destroy p0 4 v3)
       let i17 ← pure ((.ok i15) : Except Zig.ErrName (BitVec 32))
       pure (.ret i17))) : Zig.CM Tgt heapWordLocals heapWordExit).run' (default : heapWordLocals)
   match e with

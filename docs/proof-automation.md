@@ -852,7 +852,7 @@ backend):
   protocol's: a read of a shared object, a holder's step on the lock's resource) is stated on
   `ConcM.liftMem x` with a post over the value; the step-form lemmas of hand proofs
   (`WP.liftM_fowned`, `WP.callMC_ptrProject`) do not apply. Stops (atomics, `sync`, `spawn`,
-  `join`, the stop before an operation on shared state `WP.yieldC`, the spin hint
+  `join`, the stop before an operation on shared state `WP.yield`/`WP.yieldC`, the spin hint
   `WP.spinLoopHintC`) and a detach (`WP.detachC`) keep their step form. A `dispatch` arm
   `discard x` is `(fun _ => ()) <$> x` (`discard_concM`).
 * **A rule's hypotheses** are of three kinds. A *continuation* names the rule's post, which is

@@ -1,0 +1,119 @@
+# Scheduling points of the steps on shared state
+
+Class: soundness (outcomes missing from the model). Fixed for concurrent functions in
+`ZigLean/Conc/Basic.lean` (`ConcM.shared`), `ZigLean/Conc/Call.lean` (`callSharedC`) and
+`Air2Lean/Emit.lean`. Open for a `MemM` function that a concurrent one calls (see the end).
+
+This is the second finding of the
+[audit of the cancelation operations](2026-12-24-cancel-scheduling-points.md). A thread of the model
+takes turns only at stops (`ConcM.sync`). A `MemM` step runs in the turn of the operation before it.
+For a plain load or store that is right: if another thread's step does not commute with it, the two
+race, and the race check throws `.illegal` in either order. An allocation, a mapping, a device event
+and a signal also depend on state that other threads change, but no race check covers them.
+
+## The finding
+
+A worker sets a flag `x` and then allocates. `main` frees `q` only after it has seen `x`. Natively the
+free can come before the allocation, and the new block can get the address of `q`. In the model the
+store and the allocation were one turn, so `q` was live at the allocation in every schedule and for
+every placement.
+
+`tests/roadmap/address-reuse/Schedules.lean` runs each client under every schedule and compares the
+exact set of results. "Before" is the same client without the stop.
+
+| Client | Question | Operation | Before | Now |
+|---|---|---|---|---|
+| `reuse` | 1: the new block has the address of `q` | `rawAlloc`, `malloc`, `mmap` | 0 | 0, 1 |
+| `attempts` | one attempt fails: 1 `main`'s, 2 the worker's | `rawAlloc`, `malloc`, `mmap` | 0, 2 | 0, 1, 2 |
+| `budget` | room for one block: 1 no room, 2 the worker's free came first | `rawFree`, `free`, `munmap` | 0, 2 | 0, 1, 2 |
+| `growAfterUnmap` | 1: an `mremap` in place has the room that `main` unmapped | `mremap` | 0 | 0, 1 |
+| `sizeOfFreed` | `malloc_size` of a block that `main` frees | `malloc_size` | 8 | 8, `.illegal` |
+| `events` | 1: `main`'s device event came first | `vload`, `vstore`, `vasm` | 0 | 0, 1 |
+| `signalJoined` | 1: the signalled thread was already joined by `main` | `pthread_kill` | 0 | 0, 1 |
+
+In the rows with a result 0 for "`main` did not see `x`", 0 is in both sets for that reason too.
+`sizeOfFreed` is a use after free that the model accepted.
+
+**Native witness.** `tests/roadmap/address-reuse/native.zig`, the client `reuse`, 50000 rounds,
+`-OReleaseFast -lc`, stock Zig 0.17.1, aarch64-macos, 2026-12-24, three runs. Only rounds in which
+`main` saw the flag count.
+
+| Operation | Same address (excluded by the old model) | Other address |
+|---|---|---|
+| `mmap` | 17954, 18731, 14960 | 28286, 28369, 31122 |
+| `malloc` | 100, 110, 100 | 47541, 47964, 48286 |
+
+The counts depend on timing.
+
+## The fix
+
+One mechanism. `ConcM.shared x` is a stop and then the `MemM` step `x`. The translator emits
+`callSharedC` for each such step in a concurrent function, and `callM` in a sequential one, where no
+other thread runs. The rows of the OS model stay effects in `MemM`: they say what the call does, and
+`ConcM.shared` says when. The stop is `SyncOp.yield`, so it only adds schedules: the scheduler may
+always pick the same thread again.
+
+The hand-written allocator model (`ZigLean/Mem/Alloc.lean`) gets no new code: only the calls of it are
+lifted. It goes away with the plan in [allocator-model.md](../allocator-model.md).
+
+## Every operation
+
+The scope is every `MemM` step and every `ConcM` primitive whose result or effect depends on state
+that other threads change. "Stop" says where the scheduling point is. **First**, **own** and **raced**
+have the meaning of the first audit.
+
+| Operation | Shared state | Stop | Verdict |
+|---|---|---|---|
+| `Zig.Allocator` calls (`create`, `alloc`, `dupe`, `realloc`, …): `rawAlloc` | live blocks (address), attempts, budget | **was missing** | fixed, `callSharedC` |
+| `Zig.Allocator` calls (`destroy`, `free`): `rawFree`, `poisonFree` | the budget; the address is free for reuse | **was missing** | fixed: a free commutes with an allocation up to the choice of placement and failure oracle, but not under a fixed budget |
+| `Os.mmap` | live blocks, stack reserves, attempts, budget | **was missing** | fixed |
+| `Os.munmap` | the same as a free | **was missing** | fixed |
+| `Os.mremap` | room after the mapping, attempts, budget | **was missing** | fixed |
+| `Os.Darwin.malloc`, `free` | as `rawAlloc`, `rawFree` | **was missing** | fixed for the callers in the tests; the translator does not emit these rows, and must emit them through `sharedMName` |
+| `Os.Darwin.malloc_size` | whether the block is live; no access is recorded | **was missing** | as above |
+| `vload`, `vstore`, `vasm`, `vasmEffect`, volatile item loads | the device's trace, which its answers depend on | **was missing** | fixed |
+| `Os.Linux.tgkill`, `Os.Darwin.pthread_kill` | whether the target is alive, its pending interrupt | **was missing** | fixed for the callers in the tests; the translator does not emit these rows |
+| `Os.Darwin.pthread_threadid_np` of another thread | whether it is alive | **was missing** | as above |
+| `pthread_detach`, `detachC` | the caller's handle: own; `threadAlive` is the same before and after | none | good |
+| `Darwin.__error` | the thread's own cell | none | good |
+| `clock_gettime` and the other clock reads | the number of reads | `.yield`, first | good |
+| Futex rows, `osUnfair*`, `takeInterrupt` | the queue; the thread's own interrupt | `pickC` or `.yield`, first | good |
+| `clone`, `SyncOp.spawn`: thread record, stack reserve (`Mem.withStack`) | thread table, live blocks | is a stop | good |
+| `clone`: `stackBelow`, `giveStack` | the stack block: raced (a write is recorded); then first after the spawn | the spawn's | good |
+| `cloneExit`, the store and wake of `CHILD_CLEARTID` | the word, the queue | `pickC`, first | good |
+| `Future.slotAlloc` in `asyncWithPolicyC` | as `rawAlloc` | `asyncChoice`, first | good |
+| Free of the future's slot after a failed spawn; `Future.take` | as `rawFree` | the spawn's, the join's, first | good |
+| `tlsEnter`, `tlsExit`, `allocStack`, frame entry and exit | live blocks | none | good: see below |
+| `ptrAddr`, `ptrEqAddr`, `keyAt` | the address of a block | none | good: it never changes, also after a free |
+| `ptrFromAddr` | which block has the address | none | good: an earlier step finds the old block or none, and an access through that is `.illegal` |
+| `ptrProject`, `inBounds` | whether the block is live | none | good: no native effect; the block can only die, so the early check is one of the native orders and the access has its own check |
+| `arbitraryWord`, `returnAddress`, `undefPtr`, `envWord` | the counter of the oracle | none | good: any value is possible, and a statement holds for every oracle |
+| Tick counters (`tick`) | a sum | none | good: additions commute |
+| Registry models (EXT-04) | their claimed footprint: raced | none | good |
+| `extCall` | the environment's state | its own stops | good: its contract holds for every environment |
+| Plain loads, stores, `memcpy`, `memset` | bytes: raced | none | good |
+
+**Stack blocks.** A new frame, the thread-local block and their exit do take or give an address, and
+an allocation of another thread can depend on it. With a stack budget they lie in the thread's reserve,
+which it owns from its spawn (a stop), so no other step sees them. Without a budget the block goes where
+the placement says. Another thread's allocation has its own stop now, so it can run between any two
+turns. The block itself can only get an address that is free at its thread's turn, which starts at a
+stop. What stays out is the run in which another thread frees between that stop and the frame's entry
+and the frame takes the freed address. An `alloca` is never at the address of a freed heap block or
+mapping natively, because the reserve is not unmapped while its thread runs (premise STK-02).
+
+## Not covered here
+
+- **A `MemM` function that a concurrent function calls** (open; engine ledger
+  `shared-step-in-memm-function`). A
+  function is concurrent if it has a sync op of its own or calls one that has (`concFunctions`,
+  `Air2Lean/Memory.lean`). A function that only unmaps, such as `heap.PageAllocator.free`, `unmap` or
+  `realloc`, is a `MemM` function, and its call from a concurrent one is one step without a stop. So
+  the schedules of the table are still missing for those calls. The fix is one rule: a function with a
+  step on shared state is concurrent if concurrent code can reach it. Its proofs are total triples over
+  `MemM` today, so that is a change of its own.
+- **`CVTable.ofRaw`** runs an allocator's entry in one step. A client's theorem holds for every
+  environment, so for this one; the vtable of the translated page allocator should be the direct
+  `ConcM` one once the point above is done.
+- **`Zig.Allocator.realloc`** allocates, copies and frees in one step after its stop. It goes with the
+  hand-written model.

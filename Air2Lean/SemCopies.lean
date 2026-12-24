@@ -334,7 +334,7 @@ theorem Inv.agree {R : Roles} {env env' : Env} (h : Inv R env env') (f : Func) {
     (hu : use R v = true) : Agree (ren R) f env' env v := by
   cases v
   case inst j => simp only [Agree, renVal, operand, operandTy, h.get hu, and_self]
-  all_goals simp only [Agree, renVal, operand, constVal_ren, operandTy, Val.constTy?, and_self]
+  all_goals exact ⟨operand_const_ren _ f _ _ _ (by simp), rfl⟩
 
 theorem Inv.agrees {R : Roles} {env env' : Env} (h : Inv R env env') (f : Func) {op : Op}
     (hu : (topVals op).all (use R) = true) : ∀ v ∈ topVals op, Agree (ren R) f env' env v :=

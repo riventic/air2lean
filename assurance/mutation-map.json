@@ -2076,9 +2076,57 @@
           "path": "tests/roadmap/cancellation/Schedules.lean",
           "category": "other",
           "anchor": "each \"any-end-clears-awaiter\""
+        },
+        {
+          "name": "add-not-counted",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"add-not-counted\""
+        },
+        {
+          "name": "task-start-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"task-start-not-recorded\""
+        },
+        {
+          "name": "empty-load-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"empty-load-not-recorded\""
+        },
+        {
+          "name": "take-flag-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"take-flag-not-recorded\""
+        },
+        {
+          "name": "take-state-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"take-state-not-recorded\""
+        },
+        {
+          "name": "task-end-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"task-end-not-recorded\""
+        },
+        {
+          "name": "task-end-not-seen",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"task-end-not-seen\""
+        },
+        {
+          "name": "clear-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"clear-not-recorded\""
         }
       ],
-      "note": "Runtime.lean (CI) runs two client mutants: awaiting instead of canceling leaves no canceled result, and dropping the cleanup store on error.Canceled gives a result outside Outcome. Schedules.lean (CI) drops each scheduling point of Io.Group.await and cancel, and the free order of the requests: each mutant loses a result of its client over every schedule. It also drops each clause of the group's awaiter (std: at most one): each mutant accepts a program that std stops at an assertion, or rejects a correct one."
+      "note": "Runtime.lean (CI) runs two client mutants: awaiting instead of canceling leaves no canceled result, and dropping the cleanup store on error.Canceled gives a result outside Outcome. Schedules.lean (CI) drops each scheduling point of Io.Group.await and cancel, and the free order of the requests: each mutant loses a result of its client over every schedule. It also drops each clause of the group's awaiter (std: at most one): each mutant accepts a program that std stops at an assertion, or rejects a correct one. And it drops each access of the group operations to the group's bytes, and the edge from a task's end to the awaiter: each mutant accepts a data race, or rejects a correct program."
     },
     "C06": {
       "categories": [
@@ -3243,6 +3291,66 @@
           "anchor": "mutant \"reuse-policy-ignored\""
         },
         {
+          "name": "alloc-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "(heap, \"alloc\", \"free\")"
+        },
+        {
+          "name": "free-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "(heap, \"alloc\", \"free\")"
+        },
+        {
+          "name": "malloc-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "(malloc, \"malloc\", \"c-free\")"
+        },
+        {
+          "name": "c-free-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "(malloc, \"malloc\", \"c-free\")"
+        },
+        {
+          "name": "mmap-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "(mmap, \"mmap\", \"munmap\")"
+        },
+        {
+          "name": "munmap-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "(mmap, \"mmap\", \"munmap\")"
+        },
+        {
+          "name": "mremap-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "op := \"mremap\""
+        },
+        {
+          "name": "malloc-size-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "op := \"malloc-size\""
+        },
+        {
+          "name": "device-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "op := \"device\""
+        },
+        {
+          "name": "pthread-kill-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "op := \"pthread-kill\""
+        },
+        {
           "name": "integer-bytes-decode-as-pointer",
           "path": "tests/roadmap/pointer-bytes/mutations.py",
           "category": "other",
@@ -3255,7 +3363,7 @@
           "anchor": "\"zero-bytes-decode-as-non-nullable-pointer\""
         }
       ],
-      "note": "Check.lean (address-reuse/check.sh) runs the strict-provenance and reuse expectations under a mutated mode/policy and requires that they fail. pointer-bytes/check.sh (MM-11): a pointer decode that reads nonzero integer bytes as a pointer, or zero bytes as a non-nullable pointer, fails the kernel theorems (`probe_nonzero_illegal`, `probe_null_illegal`)."
+      "note": "Check.lean (address-reuse/check.sh) runs the strict-provenance and reuse expectations under a mutated mode/policy and requires that they fail. Schedules.lean (same script) drops the stop before each step on shared state: each mutant loses a result of its client over every schedule. pointer-bytes/check.sh (MM-11): a pointer decode that reads nonzero integer bytes as a pointer, or zero bytes as a non-nullable pointer, fails the kernel theorems (`probe_nonzero_illegal`, `probe_null_illegal`)."
     },
     "M06": {
       "categories": [
@@ -3343,6 +3451,14 @@
         {
           "path": "tests/roadmap/libm-contract/test_native.py",
           "anchor": "def test_unfaithful_results_are_rejected"
+        },
+        {
+          "path": "tests/roadmap/libm-contract/test_bounds.py",
+          "anchor": "def test_the_bound_counts_the_units_passed"
+        },
+        {
+          "path": "tests/roadmap/libm-contract/test_mono.py",
+          "anchor": "def test_an_interval_across_a_turning_point_or_a_pole_refutes_nothing"
         }
       ],
       "mutants": [
@@ -3371,6 +3487,10 @@
           "path": "tests/roadmap/libm-contract/mutations.py",
           "category": "other"
         },
+        {"name": "overflow-never-negative", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+
+        {"name": "overflow-sides-swapped", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+
         {
           "name": "libm-pick-never-compiler",
           "path": "tests/roadmap/libm-contract/mutations.py",
@@ -3401,6 +3521,30 @@
           "path": "tests/roadmap/libm-contract/mutations.py",
           "category": "profile-selection"
         },
+        {"name": "libm-bound-one-unit-less", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "libm-bound-nan-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "trig-index-early", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "trig-box-range-dropped", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "trig-box-empty", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "sin-certificate-shifted", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "cos-certificate-shifted", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "tan-certificate-one-sign", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "bound-below-slack-flipped", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "bound-above-slack-flipped", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "bound-above-from-below", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "bound-zero-is-one", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "every-ignores-profile", "path": "tests/roadmap/libm-contract/mutations.py", "category": "profile-selection"},
+        {"name": "libsystem-tan-bound-two", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "libm-mono-across-turn", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "libm-mono-falls-ignored", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "mono-sin-falls", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "mono-log-outside-domain", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "mono-tan-across-pole", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "mono-falls-not-reversed", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "mono-separated-outside", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "cos-f128-row-monotone", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "hann-cos-not-faithful", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "hann-error-too-small", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
         {"name": "routes-default-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
         {"name": "routes-unrecorded-build-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
         {"name": "routes-any-version", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
@@ -5566,7 +5710,87 @@
           "category": "other"
         },
         {
-          "name": "copy-use-asm",
+          "name": "copy-use-asm-in",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "copy-use-asm-out",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "copy-asm-is-use",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "copy-nav-is-use",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "copy-ret-addr-is-use",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "clear-union-part",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "clear-aggregate-part",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "clear-aggregate-use",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "clear-aggregate-first",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "clear-aggregate-rest",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "clear-slice-pointer",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "clear-slice-length",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "clear-not-enum",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "clear-not-global",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "clear-not-ptr-null",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "clear-not-ptr-other",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "clear-not-ptr-int",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },
@@ -6020,6 +6244,16 @@
           "category": "other"
         },
         {
+          "name": "recursive-loop-add-as-sub",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "recursive-view-loop-drops-increment",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
           "name": "debug-wrong-live-id",
           "path": "tests/roadmap/air-semantics/CanonBinding.lean",
           "category": "other",
@@ -6146,6 +6380,51 @@
         },
         {
           "name": "item-read-past-write",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-any-pointer",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-other-type",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-cast-base",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-bit-pointer",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-volatile",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-any-use",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-stored-address",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-stored-in-itself",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-formed-address",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },

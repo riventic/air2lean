@@ -9,6 +9,14 @@
       "cwd": "repo"
     },
     {
+      "out": "air/{version}/hann-x86_64-linux",
+      "source": "hann.zig",
+      "filter": "hann.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
       "out": "air/{version}/x86_64-linux-musl",
       "source": "logistic.zig",
       "filter": "logistic.",

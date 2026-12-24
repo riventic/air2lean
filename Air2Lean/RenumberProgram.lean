@@ -298,22 +298,48 @@ Renaming keeps `Func.usesMemoryLocally`: each analysis it reads is the original 
 
 section Memory
 
+theorem any_attach {α : Type} (l : Array α) (p : α → Bool) :
+    (l.attach.any fun ⟨e, _⟩ => p e) = l.any p := by
+  simp
+
+theorem any_congr_mem {α : Type} {l : Array α} {p q : α → Bool} (h : ∀ e ∈ l, p e = q e) :
+    l.any p = l.any q := by
+  rw [Bool.eq_iff_iff, Array.any_eq_true', Array.any_eq_true']
+  exact exists_congr fun e => and_congr_right fun he => by rw [h e he]
+
 theorem pointsToMem_ren (v : Val) : (renVal ρ v).pointsToMem = v.pointsToMem := by
   cases v with
   | optSome t w => simpa [renVal, Val.pointsToMem] using pointsToMem_ren w
   | errUnionOk t w => simpa [renVal, Val.pointsToMem] using pointsToMem_ren w
+  | unionVal t k w => simpa [renVal, Val.pointsToMem] using pointsToMem_ren w
+  | sliceConst t p n => simp [renVal, Val.pointsToMem]
+  | agg t elems =>
+    rw [renVal_agg, Val.pointsToMem, Val.pointsToMem, any_attach _ (Val.pointsToMem),
+      any_attach _ (Val.pointsToMem), Array.any_map]
+    exact any_congr_mem fun e _ => pointsToMem_ren e
   | _ => simp [renVal, Val.pointsToMem]
 termination_by sizeOf v
-decreasing_by all_goals simp_wf; omega
+decreasing_by
+  all_goals simp_wf
+  all_goals first | omega | (have := Array.sizeOf_lt_of_mem ‹_ ∈ elems›; omega)
 
 theorem hasUndefExcept_ren (allowed : TyId → Bool) (v : Val) :
     (renVal ρ v).hasUndefExcept allowed = v.hasUndefExcept allowed := by
   cases v with
   | optSome t w => simpa [renVal, Val.hasUndefExcept] using hasUndefExcept_ren allowed w
   | errUnionOk t w => simpa [renVal, Val.hasUndefExcept] using hasUndefExcept_ren allowed w
+  | unionVal t k w => simpa [renVal, Val.hasUndefExcept] using hasUndefExcept_ren allowed w
+  | sliceConst t p n =>
+    simp only [renVal, Val.hasUndefExcept, hasUndefExcept_ren allowed p, hasUndefExcept_ren allowed n]
+  | agg t elems =>
+    rw [renVal_agg, Val.hasUndefExcept, Val.hasUndefExcept, any_attach _ (Val.hasUndefExcept allowed),
+      any_attach _ (Val.hasUndefExcept allowed), Array.any_map]
+    exact any_congr_mem fun e _ => hasUndefExcept_ren allowed e
   | _ => simp [renVal, Val.hasUndefExcept]
 termination_by sizeOf v
-decreasing_by all_goals simp_wf; omega
+decreasing_by
+  all_goals simp_wf
+  all_goals first | omega | (have := Array.sizeOf_lt_of_mem ‹_ ∈ elems›; omega)
 
 theorem hasNestedUndef_ren (v : Val) : (renVal ρ v).hasNestedUndef = v.hasNestedUndef := by
   have h := hasUndefExcept_ren (ρ := ρ) (fun _ => false) v

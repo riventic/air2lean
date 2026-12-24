@@ -13,7 +13,8 @@ to the exact value `f q` by a finite rational certificate.
   when `e^b ≤ q`.
 
 The `…_consistent` theorems prove that no two certificates contradict each other
-(`b ≤ f q ≤ c` gives `b ≤ c`), so a function between all certified bounds exists.
+(`b ≤ f q ≤ c` gives `b ≤ c`), so a function between all certified bounds exists. The `….mono` theorems
+weaken a certified bound and `….mono_left` move the operand: `e^q` and `β^q` are increasing.
 -/
 
 namespace Zig
@@ -276,6 +277,81 @@ theorem ExpLe.one {q : Rat} (hq : q ≤ 0) : ExpLe q 1 := by
   rw [Rat.one_pow'] at this
   grind
 
+/-- A finer index gives the better estimate. -/
+private theorem exp_refine {q : Rat} {n k : Nat} (h : ExpIndex q n) (hk : 0 < k) :
+    (1 + q / n) ^ n ≤ (1 + q / (n * k : Nat)) ^ (n * k) := by
+  have hn := h.pos
+  have hk0 : (0 : Rat) < k := Rat.natCast_pos.mpr hk
+  have hk1 : (1 : Rat) ≤ k := by exact_mod_cast (Rat.natCast_le_natCast.mpr hk : ((1 : Nat) : Rat) ≤ k)
+  obtain ⟨h1, h2⟩ := h.div
+  have e1 : q / n * n = q := Rat.div_mul_cancel (by grind)
+  have hnk : (0 : Rat) < (n * k : Nat) := by push_cast; exact Rat.mul_pos hn hk0
+  have e2 : q / (n * k : Nat) * (n * k : Nat) = q := Rat.div_mul_cancel (by grind)
+  have e3 : q / (n * k : Nat) * k = q / n := by
+    have : q / (n * k : Nat) * k * n = q / n * n := by push_cast at *; grind
+    exact Rat.le_antisymm (Rat.le_of_mul_le_mul_right (this ▸ Rat.le_refl) hn)
+      (Rat.le_of_mul_le_mul_right (this ▸ Rat.le_refl) hn)
+  have h3 : -1 ≤ q / (n * k : Nat) := by
+    generalize q / (n * k : Nat) = t at *
+    refine Rat.le_of_mul_le_mul_right (c := (k : Rat)) ?_ hk0
+    grind
+  rw [Nat.mul_comm n k, Rat.pow_mul', Nat.mul_comm k n]
+  refine Rat.pow_le_pow_left (by grind) ?_ n
+  have := Rat.one_add_mul_le_pow h3 k
+  grind
+
+/-! ### A certified bound can be weakened -/
+
+theorem ExpGe.mono {q b c : Rat} (h : ExpGe q b) (hc : c ≤ b) : ExpGe q c :=
+  let ⟨n, hn, hb⟩ := h
+  ⟨n, hn, Rat.le_trans hc hb⟩
+
+theorem ExpLe.mono {q b c : Rat} (h : ExpLe q b) (hc : b ≤ c) : ExpLe q c :=
+  let ⟨n, hn, hb⟩ := h
+  ⟨n, hn, Rat.le_trans hb (Rat.mul_le_mul_of_nonneg_right hc
+    (Rat.pow_nonneg (by have := hn.div; grind)))⟩
+
+/-- An index of two numbers and a multiple of a given one. -/
+private theorem ExpIndex.common {q q' : Rat} {n : Nat} (h : ExpIndex q n) :
+    ∃ k, 0 < k ∧ ExpIndex q (n * k) ∧ ExpIndex q' (n * k) := by
+  obtain ⟨k, hk⟩ := ExpIndex.exists q'
+  have hn : 0 < n := Rat.natCast_pos.mp h.pos
+  have hk0 : 0 < k := Rat.natCast_pos.mp hk.pos
+  have a1 : (n : Rat) ≤ (n * k : Nat) := Rat.natCast_le_natCast.mpr (Nat.le_mul_of_pos_right n hk0)
+  have a2 : (k : Rat) ≤ (n * k : Nat) := Rat.natCast_le_natCast.mpr (Nat.le_mul_of_pos_left k hn)
+  obtain ⟨h1, h2⟩ := h
+  obtain ⟨h3, h4⟩ := hk
+  exact ⟨k, hk0, ⟨by grind, by grind⟩, ⟨by grind, by grind⟩⟩
+
+private theorem Rat.div_le_div_natCast {a b : Rat} {n : Nat} (hn : (0 : Rat) < n) (h : a ≤ b) :
+    a / n ≤ b / n := by
+  have e1 : a / n * n = a := Rat.div_mul_cancel (by grind)
+  have e2 : b / n * n = b := Rat.div_mul_cancel (by grind)
+  exact Rat.le_of_mul_le_mul_right (by rw [e1, e2]; exact h) hn
+
+/-- `b ≤ e^q` gives `b ≤ e^q'` for `q ≤ q'`. -/
+theorem ExpGe.mono_left {q q' b : Rat} (h : ExpGe q b) (hq : q ≤ q') : ExpGe q' b := by
+  obtain ⟨n, hn, hb⟩ := h
+  obtain ⟨k, hk, h1, h2⟩ := hn.common (q' := q')
+  refine ⟨n * k, h2, Rat.le_trans hb (Rat.le_trans (exp_refine hn hk) ?_)⟩
+  have := Rat.div_le_div_natCast h1.pos hq
+  exact Rat.pow_le_pow_left (by have := h1.div; grind) (by grind) _
+
+/-- `e^q ≤ b` gives `e^q' ≤ b` for `q' ≤ q`. -/
+theorem ExpLe.mono_left {q q' b : Rat} (h : ExpLe q b) (hq : q' ≤ q) : ExpLe q' b := by
+  obtain ⟨n, hn, hb⟩ := h
+  obtain ⟨k, hk, h1, h2⟩ := hn.common (q' := q')
+  have hb0 : 0 ≤ b := by
+    have := ExpGe.consistent (ExpGe.zero q) ⟨n, hn, hb⟩
+    exact this
+  refine ⟨n * k, h2, Rat.le_trans hb (Rat.mul_le_mul_of_nonneg_left ?_ hb0)⟩
+  have r := exp_refine (q := -q) (n := n) ⟨by have := hn.2; grind, by have := hn.1; grind⟩ hk
+  have e (m : Nat) : 1 + -q / (m : Rat) = 1 - q / m := by rw [Rat.div_def, Rat.div_def]; grind
+  rw [e, e] at r
+  refine Rat.le_trans r ?_
+  have := Rat.div_le_div_natCast h1.pos hq
+  exact Rat.pow_le_pow_left (by have := h1.div; grind) (by grind) _
+
 /-! ## `β^q` for a rational base -/
 
 /-- `β^q ≤ b`. -/
@@ -306,5 +382,47 @@ theorem PowLe.consistent_log {β q a b : Rat} (hβ : 1 < β) (ha : PowLe β a q)
   rw [← Rat.zpow_mul_natCast h0, ← Rat.pow_mul'] at h1
   rw [← Rat.zpow_mul_natCast h0, ← Rat.pow_mul', Nat.mul_comm] at h2
   exact (Rat.le_iff a b).mpr ((Rat.zpow_le_zpow_iff hβ).mp (Rat.le_trans h1 h2))
+
+theorem PowGe.mono {β q b c : Rat} (h : PowGe β q b) (hc : c ≤ b) : PowGe β q c := by
+  by_cases h0 : c ≤ 0
+  · exact .inl h0
+  · rcases h with h | h
+    · exact .inl (Rat.le_trans hc h)
+    · exact .inr (Rat.le_trans (Rat.pow_le_pow_left (by grind) hc _) h)
+
+theorem PowLe.mono {β q b c : Rat} (h : PowLe β q b) (hc : b ≤ c) : PowLe β q c :=
+  ⟨by have := h.1; grind, Rat.le_trans h.2 (Rat.pow_le_pow_left (Rat.le_of_lt h.1) hc _)⟩
+
+private theorem Rat.le_of_pow_le_pow {a b : Rat} (hb : 0 ≤ b) {n : Nat} (hn : n ≠ 0)
+    (h : a ^ n ≤ b ^ n) : a ≤ b :=
+  Rat.not_lt.mp fun hlt => absurd (Rat.pow_lt_pow_left hb hlt hn) (Rat.not_lt.mpr h)
+
+/-- `β^q ≤ b` gives `β^q' ≤ b` for `q' ≤ q`. -/
+theorem PowLe.mono_left {β q q' b : Rat} (hβ : 1 < β) (h : PowLe β q b) (hq : q' ≤ q) :
+    PowLe β q' b := by
+  obtain ⟨hb, h⟩ := h
+  have h0 : β ≠ 0 := by grind
+  have hβ0 : 0 ≤ β := by grind
+  refine ⟨hb, Rat.le_of_pow_le_pow (Rat.pow_nonneg (Rat.le_of_lt hb)) q.den_nz ?_⟩
+  have h1 := Rat.pow_le_pow_left (Rat.zpow_nonneg hβ0) h q'.den
+  have h2 := (Rat.zpow_le_zpow_iff hβ).mpr ((Rat.le_iff q' q).mp hq)
+  rw [Rat.zpow_mul_natCast h0, Rat.zpow_mul_natCast h0] at h2
+  rw [← Rat.pow_mul', Nat.mul_comm, Rat.pow_mul'] at h1
+  exact Rat.le_trans h2 h1
+
+/-- `b ≤ β^q` gives `b ≤ β^q'` for `q ≤ q'`. -/
+theorem PowGe.mono_left {β q q' b : Rat} (hβ : 1 < β) (h : PowGe β q b) (hq : q ≤ q') :
+    PowGe β q' b := by
+  by_cases hb : b ≤ 0
+  · exact .inl hb
+  have h := h.resolve_left hb
+  have h0 : β ≠ 0 := by grind
+  have hβ0 : 0 ≤ β := by grind
+  refine .inr (Rat.le_of_pow_le_pow (Rat.zpow_nonneg hβ0) q.den_nz ?_)
+  have h1 := Rat.pow_le_pow_left (Rat.pow_nonneg (by grind)) h q'.den
+  have h2 := (Rat.zpow_le_zpow_iff hβ).mpr ((Rat.le_iff q q').mp hq)
+  rw [Rat.zpow_mul_natCast h0, Rat.zpow_mul_natCast h0] at h2
+  rw [← Rat.pow_mul', Nat.mul_comm, Rat.pow_mul'] at h1
+  exact Rat.le_trans h1 h2
 
 end Zig

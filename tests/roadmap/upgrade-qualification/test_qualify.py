@@ -334,6 +334,13 @@ class RecordTests(Base):
         q.write_record(self.out, record)
         self.assertIn('translation:basic: recorded result has no evidence', q.check_record(self.out))
 
+    def test_a_module_that_was_deleted_later_is_named(self):
+        modules = sorted(m for o in self.record['obligations'] for m in o['scope'].get('modules', []))
+        self.assertTrue(modules)
+        self.assertEqual(q.absent_modules(self.record, self.root), [])
+        (self.root / (modules[0].replace('.', '/') + '.lean')).unlink()
+        self.assertEqual(q.absent_modules(self.record, self.root), [modules[0]])
+
     def test_unknown_result_fails(self):
         record = q.load_record(self.out)
         record['results']['ghost'] = {'status': 'pass'}
