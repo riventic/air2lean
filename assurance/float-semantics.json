@@ -8277,7 +8277,7 @@
     "LibmClient.Refute::LibmClient.cos_f80_not_mono": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "LibmClient.Refute::LibmClient.exp_f80_musl_not_mono": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "LibmClient.Refute::LibmClient.cos_f128_above_one": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
-    "LibmClient.Refute::LibmClient.f16_least": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Refute::LibmClient.f16_least": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "LibmClient.Refute::LibmClient.faithful_not_mono": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "LibmClient.Refute::LibmClient.refute_above": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "LibmClient.Refute::LibmClient.refute_below": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
@@ -9545,7 +9545,7 @@
       ],
       "correspondence": "model"
     },
-    "tests/roadmap/libm-contract/LibmClient/Refute.lean": {"labels": ["abstract-spec", "libm-contract@open"], "correspondence": "model"},
+    "tests/roadmap/libm-contract/LibmClient/Refute.lean": {"labels": ["ieee", "libm-contract@open"], "correspondence": "model"},
     "tests/roadmap/libm-contract/LibmClient/Platform.lean": {
       "labels": [
         "libm-contract@libsystem",
