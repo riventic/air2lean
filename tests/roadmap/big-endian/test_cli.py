@@ -221,6 +221,7 @@ def check_version(binary, version):
     for name, error in [
         ("reject.atomicU12.json", "an atomic op on a 12-bit integer representation"),
         ("reject.atomicU24.json", "an atomic op on a 24-bit integer representation"),
+        ("reject.atomicP24.json", "an atomic op on a 24-bit integer representation"),
         # `f80` in memory is modelled (`f80.zig`); its arithmetic is compiler_rt soft float there.
         ("reject.f80Add.json", "an `f80` operation other than `@bitCast`, `-x` and `@abs`"),
         ("reject.vecByte.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),

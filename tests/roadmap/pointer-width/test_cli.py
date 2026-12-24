@@ -226,6 +226,8 @@ def main():
         assert "Zig.atomicLoadC (n := 32) Zig.AtomicOrder.seqCst 4 p0" in control, control
         checks += 1
 
+    checks += check_threads(binary)
+
     # atomics.zig at 32 bits: an atomic op wider than wasm32's 32-bit atomics (`Target.atomicBits`;
     # Zig itself rejects one) and a `cmpxchg` on a padded representation (`u24`) are rejected.
     for version in ["0.17.1", "0.14.1"]:
@@ -277,6 +279,58 @@ def main():
     checks += check_f80(binary)
 
     print(f"pointer-width CLI checks passed ({checks})")
+
+
+def check_threads(binary):
+    """A `std.Thread` handle is a pointer-sized value in memory (`handles.zig`): 4 bytes on
+    wasm32-wasi, 8 on x86_64. wasm32-freestanding has no threads and an empty handle, and an export
+    with a handle of the other width is not the model's: both are rejected by the layout comparison.
+    Every call that starts, joins or waits for a thread stays rejected at 32 bits
+    (`thread_calls.zig`; premise ORD-06 covers wasm32 without threads only): `spawn` and `join`
+    (0.15.2, 0.14.1, CPU feature `atomics`), and `std.Io`'s futexes, groups and futures (0.17.1,
+    0.16.0). `std.Thread.Futex` ends in wasm's `memory.atomic.wait32` in inline assembly."""
+    calls_model = "is outside the 32-bit pointer model (thread calls, futexes and Io calls are modelled"
+    checks = 0
+    for version in ("0.17.1", "0.16.0", "0.15.2", "0.14.1"):
+        for target, size in [("wasm32-wasi", 4), ("x86_64-linux", 8)]:
+            docs = load(f"handles/{target}", version)
+            text = run(binary, docs, prefix="handles.")
+            assert f"Zig.Enc.record {2 * size} {size} (fun (v : Job)" in text, (version, target)
+            assert f"Zig.store (α := Zig.ThreadId) {size} " in text, (version, target)
+            assert ("open scoped Zig.Wasm32" in text) == (size == 4), (version, target)
+            # The handle of the other width.
+            other = one(docs, "handles.nth.json")
+            for ty in other["handles.nth.json"]["types"]:
+                if ty.get("name") == "Thread":
+                    ty.update(abi_size=12 - size, abi_align=12 - size)
+            run(binary, other, prefix="handles.",
+                error=f"size {size} and alignment {size}, the compiler {12 - size} and {12 - size}")
+            checks += 2
+        run(binary, load("handles/wasm32-freestanding", version), prefix="handles.",
+            error="size 4 and alignment 4, the compiler 0 and 1")
+        checks += 1
+    for version in ("0.17.1", "0.16.0"):
+        docs = load("thread_calls/wasm32-wasi", version)
+        work = one(docs, "thread_calls.work.json")
+        for name, error in [("wait", calls_model), ("wake", calls_model), ("group", calls_model),
+                            ("future", "an Io.Future is outside the 32-bit pointer model")]:
+            run(binary, {**one(docs, f"thread_calls.io_calls.{name}.json"), **work}, error=error,
+                prefix="thread_calls.")
+            checks += 1
+    for version, asm in [("0.15.2", "inline assembly is outside the 32-bit pointer model"),
+                         ("0.14.1", "0.14.1 inline-assembly AIR uses a layout the exporter does not decode")]:
+        docs = load("thread_calls/wasm32-atomics", version)
+        work = one(docs, "thread_calls.work.json")
+        for name in ("spawnOne", "joinOne"):
+            run(binary, {**one(docs, f"thread_calls.thread_calls.{name}.json"), **work},
+                error=calls_model, prefix="thread_calls.")
+            checks += 1
+        futex = {k: v for k, v in docs.items() if k.startswith("Thread.Futex.")}
+        for name in ("wait", "wake"):
+            run(binary, {**one(docs, f"thread_calls.thread_calls.{name}.json"), **futex}, error=asm,
+                prefix="thread_calls.")
+            checks += 1
+    return checks
 
 
 F80_OP = "an `f80` operation other than `@bitCast`, `-x` and `@abs`"

@@ -1,0 +1,545 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "wasm32-wasi.0.1...0.2.2-musl",
+  "pointer_bits": 32,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "lime1",
+  "features": [
+   "atomics",
+   "bulk_memory",
+   "extended_const",
+   "multivalue",
+   "mutable_globals",
+   "nontrapping_fptoint",
+   "sign_ext"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "Thread.Futex.WasmImpl.wait",
+ "module": "std",
+ "src": {
+  "file": "Thread/Futex.zig",
+  "module": "std",
+  "decl_line": 463
+ },
+ "params": [
+  0,
+  1,
+  2
+ ],
+ "noalias": [],
+ "ret": 3,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "arg",
+   "ty": 2,
+   "param": 2
+  },
+  {
+   "id": 3,
+   "tag": "alloc",
+   "ty": 4
+  },
+  {
+   "id": 4,
+   "tag": "store_safe",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 3
+    },
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "tag": "bitcast",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 3
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "tag": "dbg_stmt",
+   "ty": 5,
+   "line": 5,
+   "column": 29
+  },
+  {
+   "id": 11,
+   "tag": "block",
+   "ty": 7,
+   "body": [
+    {
+     "id": 12,
+     "tag": "is_non_null",
+     "ty": 8,
+     "args": [
+      {
+       "inst": 2
+      }
+     ]
+    },
+    {
+     "id": 19,
+     "tag": "cond_br",
+     "ty": 9,
+     "args": [
+      {
+       "inst": 12
+      }
+     ],
+     "then": [
+      {
+       "id": 13,
+       "tag": "optional_payload",
+       "ty": 10,
+       "args": [
+        {
+         "inst": 2
+        }
+       ]
+      },
+      {
+       "id": 14,
+       "tag": "dbg_var_val",
+       "ty": 5,
+       "args": [
+        {
+         "inst": 13
+        }
+       ],
+       "name": "to"
+      },
+      {
+       "id": 15,
+       "tag": "dbg_stmt",
+       "ty": 5,
+       "line": 5,
+       "column": 43
+      },
+      {
+       "id": 16,
+       "tag": "intcast_safe",
+       "ty": 7,
+       "args": [
+        {
+         "inst": 13
+        }
+       ]
+      },
+      {
+       "id": 17,
+       "tag": "br",
+       "ty": 9,
+       "target": 11,
+       "args": [
+        {
+         "inst": 16
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 18,
+       "tag": "br",
+       "ty": 9,
+       "target": 11,
+       "args": [
+        {
+         "ty": 7,
+         "val": "-1"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "tag": "dbg_var_val",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 11
+    }
+   ],
+   "name": "to"
+  },
+  {
+   "id": 21,
+   "tag": "dbg_stmt",
+   "ty": 5,
+   "line": 13,
+   "column": 30
+  },
+  {
+   "id": 22,
+   "tag": "load",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 5
+    }
+   ]
+  },
+  {
+   "id": 23,
+   "tag": "struct_field_ptr_index_0",
+   "ty": 11,
+   "args": [
+    {
+     "inst": 22
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "tag": "bitcast",
+   "ty": 12,
+   "args": [
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "tag": "assembly",
+   "ty": 1,
+   "unsupported": true
+  },
+  {
+   "id": 26,
+   "tag": "dbg_var_val",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 25
+    }
+   ],
+   "name": "result"
+  },
+  {
+   "id": 27,
+   "tag": "dbg_stmt",
+   "ty": 5,
+   "line": 17,
+   "column": 17
+  },
+  {
+   "id": 28,
+   "tag": "block",
+   "ty": 5,
+   "body": [
+    {
+     "id": 36,
+     "tag": "switch_br",
+     "ty": 9,
+     "args": [
+      {
+       "inst": 25
+      }
+     ],
+     "cases": [
+      {
+       "items": [
+        {
+         "ty": 1,
+         "val": "0"
+        }
+       ],
+       "ranges": [],
+       "body": [
+        {
+         "id": 29,
+         "tag": "br",
+         "ty": 9,
+         "target": 28,
+         "args": [
+          {
+           "ty": 5,
+           "val": "{}"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "items": [
+        {
+         "ty": 1,
+         "val": "1"
+        }
+       ],
+       "ranges": [],
+       "body": [
+        {
+         "id": 30,
+         "tag": "br",
+         "ty": 9,
+         "target": 28,
+         "args": [
+          {
+           "ty": 5,
+           "val": "{}"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "items": [
+        {
+         "ty": 1,
+         "val": "2"
+        }
+       ],
+       "ranges": [],
+       "body": [
+        {
+         "id": 31,
+         "tag": "dbg_stmt",
+         "ty": 5,
+         "line": 20,
+         "column": 18
+        },
+        {
+         "id": 32,
+         "tag": "ret_safe",
+         "ty": 9,
+         "args": [
+          {
+           "ty": 3,
+           "err": "Timeout"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 33,
+       "tag": "dbg_stmt",
+       "ty": 5,
+       "line": 21,
+       "column": 21
+      },
+      {
+       "id": 34,
+       "tag": "call",
+       "ty": 9,
+       "callee": {
+        "ty": 13,
+        "func": "debug.FullPanic((function 'defaultPanic')).reachedUnreachable",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": []
+      },
+      {
+       "id": 35,
+       "tag": "unreach",
+       "ty": 9
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 37,
+   "tag": "ret_safe",
+   "ty": 9,
+   "args": [
+    {
+     "ty": 3,
+     "payload": {
+      "ty": 5,
+      "val": "{}"
+     }
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 14,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "optional",
+   "child": 10,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "error_union",
+   "error": 15,
+   "payload": 5,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 0,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 1,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "fn () noreturn"
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(u32)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 1,
+     "offset": 0
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "Timeout"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  }
+ ]
+}

@@ -2110,6 +2110,12 @@ def FCtx.hostSize (fc : FCtx) (ptrTy : TyId) : Nat := (fc.layouts[ptrTy]?.map (�
 def FCtx.atomicFn (fc : FCtx) (name : String) : String :=
   if fc.bigEndian then s!"Zig.{name}Of .big" else s!"Zig.{name}"
 
+/-- The ABI integer that an atomic load or store through `ptr` accesses where the value comes last
+in it: a padded integer at big endian (`atomicCell?`). -/
+def FCtx.atomicCell? (fc : FCtx) (ptr : Val) : Option (Bool × Nat) := do
+  guard fc.bigEndian
+  Air2Lean.atomicCell? fc.types fc.layouts (← (fc.valTyId? ptr).bind (ptrChild fc.types))
+
 /-- The bit-pointer access `name` (`ZigLean/Packed.lean`), or its byte-order form at `.big`
 (`ZigLean/Endian.lean`) for a big-endian profile. -/
 def FCtx.bitsFn (fc : FCtx) (name : String) : String :=
@@ -3894,19 +3900,26 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   -- An atomic op is a sync op: the oracle picks the message or the place, and another thread can
   -- run first (`ZigLean/Conc/Call.lean`).
   | .atomicLoad ptr order =>
-    let bits := fc.tyBits inst.ty
+    -- A padded integer at big endian: the low bits of its ABI integer.
+    let (bits, low) := match fc.atomicCell? ptr with
+      | some (_, cell) => (cell, s!"Zig.trunc {fc.tyBits inst.ty} <$> ")
+      | none => (fc.tyBits inst.ty, "")
     let o := orderTerm order
     -- `unordered` has its own ops, without the order (`ZigLean/Conc/AtomicWord.lean`).
     let expr := if order == .unordered then
         if fc.atomicPtr ptr then s!"Zig.atomicLoadUnorderedEncC ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
         else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicLoadUnorderedAsC"} ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
-        else s!"{fc.atomicFn "atomicLoadUnorderedC"} (n := {bits}) {fc.ptrAlign ptr} {rv ptr}"
+        else s!"{low}{fc.atomicFn "atomicLoadUnorderedC"} (n := {bits}) {fc.ptrAlign ptr} {rv ptr}"
       else if fc.atomicPtr ptr then s!"Zig.atomicLoadPtrC ({fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr}"
       else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicLoadAsC"} ({fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr}"
-      else s!"{fc.atomicFn "atomicLoadC"} (n := {bits}) {o} {fc.ptrAlign ptr} {rv ptr}"
+      else s!"{low}{fc.atomicFn "atomicLoadC"} (n := {bits}) {o} {fc.ptrAlign ptr} {rv ptr}"
     let (env, l) := bindAct fc env inst.id expr; (env, some l)
   | .atomicStore ptr v order =>
-    let args := s!"{fc.ptrAlign ptr} {rv ptr} {rv v}"
+    -- A padded integer at big endian: extended to its ABI integer.
+    let value := match fc.atomicCell? ptr with
+      | some (signed, cell) => s!"(BitVec.{if signed then "signExtend" else "setWidth"} {cell} {rv v})"
+      | none => rv v
+    let args := s!"{fc.ptrAlign ptr} {rv ptr} {value}"
     let expr := if order == .unordered then
         if fc.atomicPtr ptr then s!"Zig.atomicStoreUnorderedEncC (α := {fc.pointeeTy ptr}) {args}"
         else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicStoreUnorderedAsC"} {args}"

@@ -1,4 +1,5 @@
-import ZigLean.Mem.Width
+import ZigLean.Mem.ThreadWidth
+import ZigLean.Mem.Thread
 import ZigLean.Mem.Lemmas
 
 /-!
@@ -17,6 +18,23 @@ An unsigned sum whose maximum is reserved (`addBelowMaxOpt`) is the closed form 
 -/
 
 namespace Zig
+
+/-! ## Thread handles -/
+
+/-- A store of a `std.Thread` handle, at either width, is a store of an encoding: `w.bytes` bytes
+that read back as the handle. -/
+theorem threadEnc_lawful (w : PtrWidth) : @LawfulEnc ThreadId (threadEnc w) :=
+  letI := threadEnc w
+  have hn : w.bytes ≤ 16 := by cases w <;> decide
+  { size_encode := fun _ => handleBytes_size _ hn
+    decode_encode := fun t => by
+      show (do match ← handleOfBytes w.bytes (handleBytes (.thread t) w.bytes) with
+        | .thread tid => pure tid
+        | _ => throw .unspecified : Result ThreadId) = pure t
+      rw [handleOfBytes_handleBytes _ (by cases w <;> decide) hn]; rfl }
+
+/-- The 64-bit handle is `ZigLean/Mem/Thread.lean`'s. -/
+theorem threadEnc_w64 : threadEnc .w64 = (inferInstance : Enc ThreadId) := rfl
 
 /-! ## Integer widths -/
 
@@ -441,6 +459,9 @@ instance : LawfulEnc (Option Ptr) where
   size_encode v := by cases v <;> simp [Enc.encode, Enc.size, ptrFrags_size]
   decode_encode v := optPtrEnc_roundtrip .w32 v
 
+instance : LawfulEnc ThreadId := threadEnc_lawful .w32
+
+example : Enc.size ThreadId = 4 := rfl
 example : Enc.size Ptr = 4 := rfl
 example : Enc.size (Option Ptr) = 4 := rfl
 example : Enc.size Slice32 = 8 := rfl

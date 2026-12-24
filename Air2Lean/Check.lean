@@ -407,9 +407,9 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
   -- size and alignment of any other pointer.
   | some (.ptr size ..) => pure (if size == "slice" then 2 * pb else pb, pb)
   | some .allocator => pure (2 * pb, pb)
-  | some .thread =>
-    if pb != 8 then throw "a std.Thread handle is outside the 32-bit pointer model"
-    pure (8, 8)
+  -- One pointer or `pthread_t` (`Zig.threadEnc`); a target without threads
+  -- (wasm32-freestanding) has an empty handle, which the layout comparison rejects.
+  | some .thread => pure (pb, pb)
   | some .io =>
     if pb != 8 then throw "a std.Io value is outside the 32-bit pointer model"
     pure (16, 8)
@@ -585,6 +585,19 @@ def fillsAbiSize (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool 
   match packedBits types id, modelSize? types layouts id with
   | some bits, some size => bits == 8 * size
   | _, _ => false
+
+/-- The ABI integer that an atomic load or store of the padded integer type `id` (`u12`, `u24`)
+accesses: its bits, and whether a store sign-extends into it. A load takes the value from its low
+bits, at every version. `none` for a type of at most one byte or without padding bits
+(`fillsAbiSize`), whose op is on its own bits. At big endian the value comes last in that integer
+(`FCtx.atomicCell?`, `Air2Lean/Emit.lean`); at little endian it comes first, and the ops on its own
+bits leave the padding undefined. -/
+def atomicCell? (types : Array Ty) (layouts : Array Layout) (id : TyId) : Option (Bool × Nat) :=
+  match types[id]? with
+  | some (.int signed bits) =>
+    if bits ≤ 8 || fillsAbiSize types layouts id then none
+    else (modelSize? types layouts id).map fun size => (signed, 8 * size)
+  | _ => none
 
 /-- An integer or float lane type whose bits fill its ABI size (`fillsAbiSize`): a vector of it is
 its lanes at a byte stride on every backend. Other lanes (`u9`, `u24`, `f80`, `u192` where
@@ -4080,20 +4093,23 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
     | _ => false
   let hostOf (t : TyId) : Nat := (f.layouts[t]?.map (·.hostSize)).getD 0
   -- An atomic op is the little-endian op under a byte swap (`ZigLean/Conc/Endian.lean`): its
-  -- integer representation is at most one byte or fills its ABI size: natively the op accesses the
-  -- whole ABI integer (a `u24` cell is a `u32`), whose value bytes come last, where the swapped
-  -- `BitVec 24` op of the model takes the first ones. A pointer's bytes are symbolic, the same at
-  -- both orders.
+  -- integer representation is at most one byte or fills its ABI size. A padded one is accessed as
+  -- its whole ABI integer (a `u24` cell is a `u32`), whose value bytes come last: a load or store
+  -- of a padded integer is emitted at that width (`atomicCell?`); an RMW, whose result could
+  -- carry into the padding, and a padded enum or packed struct, whose extension the export does
+  -- not record, are not modelled. A pointer's bytes are symbolic, the same at both orders.
   let atomicPtr (v : Val) : Option TyId := (tyOf v).bind (ptrChild f.types)
-  let atomicWidth (v : Val) : Except String Unit := do
+  let atomicWidth (v : Val) (loadStore : Bool) : Except String Unit := do
     let some c := atomicPtr v | return
+    if loadStore && (atomicCell? f.types f.layouts c).isSome then return
     if let some bits := packedBits f.types c then
       unless bits ≤ 8 || fillsAbiSize f.types f.layouts c do
         fail s!"an atomic op on a {bits}-bit integer representation (more than one byte, with \
-          padding bits in its ABI integer)"
+          padding bits in its ABI integer) other than an integer load or store"
   for i in insts do
     match i.op with
-    | .atomicLoad p _ | .atomicStore p _ _ | .atomicRmw _ _ p _ | .cmpxchg _ p .. => atomicWidth p
+    | .atomicLoad p _ | .atomicStore p _ _ => atomicWidth p true
+    | .atomicRmw _ _ p _ | .cmpxchg _ p .. => atomicWidth p false
     | .asm .. => fail "inline assembly"
     -- The little-endian byte offset of a byte-aligned packed field (`FCtx.fieldOffsetIn`).
     | .fieldPtr b _ =>
@@ -5213,7 +5229,7 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
   else if let some fn := threadFn? callee f.ioModel then
     if usizeBits != 64 then
       throw s!"{f.name}: model callee '{callee}' is outside the {usizeBits}-bit pointer model \
-        (thread handles, futexes and Io groups are modelled for 64-bit targets only)"
+        (thread calls, futexes and Io calls are modelled for 64-bit targets only)"
     match fn with
     | .spawn =>
       count 2
