@@ -355,6 +355,7 @@ REJECTION = """
 name = "rejection"
 path = "rejection"
 """
+REJECTION_LAKEFILE = Path(__file__).with_name("rejection") / "lakefile.lean"
 
 
 def make_workspace(kind: str, name: str, src: Path, rejections: bool = False) -> tuple[Path, list[str]]:
@@ -380,7 +381,7 @@ def make_workspace(kind: str, name: str, src: Path, rejections: bool = False) ->
         name=NAME, root=json.dumps(str(ROOT)), globs=json.dumps(modules)) + (REJECTION if rejections else ""))
     if rejections:
         (workspace / "rejection").mkdir(exist_ok=True)
-        shutil.copy(Path(__file__).with_name("rejection") / "lakefile.lean", workspace / "rejection")
+        shutil.copy(REJECTION_LAKEFILE, workspace / "rejection")
     # Lake's record of the requirements, which may be those of an earlier manifest: Lake writes it again.
     (workspace / "lake-manifest.json").unlink(missing_ok=True)
     check_names(workspace)

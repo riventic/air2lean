@@ -181,8 +181,8 @@ its negative checks, unless it passes `--reuse`.
 **Recorded rejections** (`mutant --reuse`; a trial, used by `interfaces` only). The facet
 `rejection` (`scripts/rejection/lakefile.lean`, required by the mutant workspaces alone) is a Lake
 target that succeeds when Lean rejects the module, with Lean's messages as its output. Its trace is
-the module's own (source, compiled imports, native code of the engine, toolchain, options, names),
-so any changed input elaborates the module again. It is recorded only when the imports built, Lean
+the module's own (source, compiled imports, native code of the engine, toolchain, options, names)
+with the facet's file, so any changed input or rule elaborates the module again. It is recorded only when the imports built, Lean
 exited with code 1 and every error is located in the module's source; a module that builds, a failed
 import, a killed process and an error that depends on the machine (stack, memory) are never recorded,
 and `lake build M` then decides as without `--reuse`. The requirements on the failure (`--expect`,

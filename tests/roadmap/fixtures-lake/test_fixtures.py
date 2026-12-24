@@ -181,6 +181,16 @@ class ReusedRejection(Repo):
         self.assertEqual(self.mutant("def base : Nat := 3\n", "\n" + self.USE)[:2], (0, False))
         self.assertEqual(self.mutant("def base : Nat := 3\n", "\n" + self.USE)[:2], (0, True))
 
+    def test_changed_rules_leave_no_old_record(self):
+        rules = self.repo / "rules/lakefile.lean"
+        rules.parent.mkdir()
+        shutil.copy(fx.REJECTION_LAKEFILE, rules)
+        with mock.patch.object(fx, "REJECTION_LAKEFILE", rules):
+            self.assertEqual(self.mutant(self.BASE, self.USE)[:2], (0, False))
+            self.assertEqual(self.mutant(self.BASE, self.USE)[:2], (0, True))
+            rules.write_text(rules.read_text().replace('["deep recursion"', '["proved that", "deep recursion"'))
+            self.assertEqual(self.mutant(self.BASE, self.USE)[:2], (0, False))
+
     def test_a_recorded_rejection_hides_no_survivor(self):
         for _ in range(2):
             self.assertEqual(self.mutant(self.BASE, self.USE)[0], 0)

@@ -12,16 +12,16 @@ def machineErrors : List String :=
 
 /-- `lake build M:rejection` succeeds when M's imports build and Lean rejects M itself: exit code 1
 with located errors in M's source, and nothing else logged as an error. The file holds Lean's
-messages as `lake build M` prints them. Its trace is the one Lake keeps for M's own build, so the
-same inputs give the recorded rejection and any other input elaborates M again. Everything else (M
-builds, a killed Lean, an error that depends on the machine) fails the target, and Lake stores no
-failed target. -/
+messages as `lake build M` prints them. Its trace is the one Lake keeps for M's own build, and this
+file: the same inputs under the same rules give the recorded rejection, any change elaborates M
+again. Every other outcome (M builds, a killed Lean, an error that depends on the machine) fails
+the target, and Lake stores no failed target. -/
 module_facet rejection mod : FilePath := do
   let presetup ← mod.presetup.fetch
   let setup ← mod.setup.fetch
   presetup.bindM fun pre => setup.mapM fun setup => do
     setTrace pre.trace
-    addPureTrace machineErrors "rejection"
+    addPureTrace (include_str "lakefile.lean") "rejection"
     let file := mod.irPath "rejection"
     let source := relPathFrom mod.pkg.dir pre.srcFile
     buildFileUnlessUpToDate' (text := true) file do
