@@ -5,8 +5,9 @@ import ZigLean.Float.Value
 
 `docs/floats.md` §Transcendental functions: Zig specifies no accuracy for `@sin`, `@cos`,
 `@tan`, `@exp`, `@exp2`, `@log`, `@log2`, `@log10` — only that the result is *some* float, so
-the model treats each one as an uninterpreted (`opaque`) function of its argument: a proof can
-state `isNaN`/`isInf`/`isFinite` closure properties about it (if any hold) but never its value.
+the model treats each one as a family of uninterpreted (`opaque`) functions of its argument, one per
+implementation that can compute a call (`LibmBy`), of which every dynamic call uses one
+(`Float.libmCall`, `ZigLean/Float/LibmCall.lean`): a proof can state `isNaN`/`isInf`/`isFinite` closure properties about it (if any hold) but never its value.
 `Float.libm` carries no defining equation for that reason; `@[implemented_by]` supplies its
 runtime behaviour by linking to `tests/diff/libm/libm.zig` (agent E), a static library built
 from Zig's own compiler_rt, so `#eval`/the differential tests actually compute real
@@ -106,16 +107,47 @@ original unnarrowed `fmt` — matching `Float fmt` inside each branch would only
 *expected type*, not substitute `fmt` in an explicit argument used there (see `Value.lean`'s
 `Float.inf`/`Float.nan`). -/
 
-/-- The routine that implements the transcendental functions of one profile: its key is
+/-- What the transcendental functions of one profile are computed by. `key` is
 `BuildProfile.libmKey` (Zig version, target triple, ABI, CPU and features), written by the
 translator into every call. The targets link different routines (compiler_rt without libc,
 libSystem on macOS) and compiler_rt itself differs between targets and versions, so the model has
-one unrelated function per key (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md). -/
+unrelated functions per key (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md). -/
 structure LibmImpl where
   key : String
+  /-- The compiler may compute a call itself (`BuildProfile.libmFolds`): it folds a call on a known
+  operand with its own host's libm, or rewrites it to another routine's call. Every LLVM build
+  except Debug does (docs/architecture-audit/2026-12-08-libm-fold.md). -/
+  folds : Bool
   deriving DecidableEq, Repr, Inhabited
 
-private def Float.libmImpl (_ : LibmImpl) (op : LibmOp) {fmt : FloatFmt} (x : Float fmt) :
+/-- Who computes one dynamic call. The model does not enumerate the implementations
+(docs/research/F02.md §More than two implementations): it only separates the code that is linked into
+the program from the compiler. -/
+inductive LibmBy where
+  /-- A routine linked into the program. `0` is the one that the operation names; another one is, for
+  example, the joined `__sincosf_stret` of a `@sin` beside a `@cos`. -/
+  | linked (k : BitVec 64)
+  /-- The compiler: a folded constant or a rewritten call. -/
+  | compiler (k : BitVec 64)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- The implementations that the calls of a profile use. -/
+def LibmImpl.Uses (impl : LibmImpl) : LibmBy → Prop
+  | .linked _ => True
+  | .compiler _ => impl.folds = true
+
+/-- The implementation that an arbitrary word picks. The word 0 picks the routine that the operation
+names. -/
+def LibmImpl.pick (impl : LibmImpl) (w : BitVec 64) : LibmBy :=
+  if impl.folds && w.getLsbD 0 then .compiler (w >>> 1) else .linked w
+
+theorem LibmImpl.uses_pick (impl : LibmImpl) (w : BitVec 64) : impl.Uses (impl.pick w) := by
+  unfold LibmImpl.pick
+  split
+  · next h => exact (Bool.and_eq_true _ _ ▸ h).1
+  · trivial
+
+private def Float.libmImpl (_ : LibmImpl) (op : LibmOp) (_ : LibmBy) {fmt : FloatFmt} (x : Float fmt) :
     Float fmt :=
   let raw := x.bits.toNat
   let resultBits : Nat := match fmt with
@@ -158,9 +190,10 @@ private def Float.libmImpl (_ : LibmImpl) (op : LibmOp) {fmt : FloatFmt} (x : Fl
 
 /-- `@sin`/`@cos`/`@tan`/`@exp`/`@exp2`/`@log`/`@log2`/`@log10`: no defining equation (see the
 module docstring) — `Float.libmImpl` supplies the compiled behaviour (the differential test's
-compiler_rt archive, for every key). One function per profile key `impl`; functions of
-different keys are unrelated (premise MTH-02). -/
+compiler_rt archive, for every key and implementation). One function per profile `impl` and
+implementation `s`: no two of them are known to agree (premise MTH-02). -/
 @[implemented_by Float.libmImpl]
-opaque Float.libm (impl : LibmImpl) (op : LibmOp) {fmt : FloatFmt} (x : Float fmt) : Float fmt
+opaque Float.libm (impl : LibmImpl) (op : LibmOp) (s : LibmBy) {fmt : FloatFmt} (x : Float fmt) :
+    Float fmt
 
 end Zig
