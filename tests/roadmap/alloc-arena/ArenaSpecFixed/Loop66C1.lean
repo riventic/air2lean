@@ -31,7 +31,7 @@ theorem loop66_c1 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option 
         else Exit66 CI ctx Ac Sc Kc pu pf cu cf v0.toNat v1.toNat r) := by
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset.loop66
-  fsym [loop78_ct CI h ctx Ac Sc Kc (cf) ok, CAllocSpec.free' h,
+  fsym [loop78_ct CI h ctx Ac Sc Kc cf ok, CAllocSpec.free' h,
     CAllocSpec.alloc_upTo h hfit, CAllocSpec.resize_upTo h hfit, ChildAlloc.cown_refund,
     FTotalTriple.region_storePacked_wpts, FTotalTriple.region_store_wpts,
     FTotalTriple.region_storeAll]

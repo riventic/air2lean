@@ -117,8 +117,8 @@ def Inv66 (pu pf : Ptr) (xu xf : Option Ptr) (cu cf : Nat) (v0 v1 : Nat)
 def Exit66 (pu pf : Ptr) (cu cf : Nat) (v0 v1 : Nat)
     (r : heap_ArenaAllocator_resetExit × heap_ArenaAllocator_resetLocals) : FAssn :=
   FAssn.ex fun s' : heap_ArenaAllocator_resetLocals =>
-    ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI s'.ok v0 (cu) pu ⋆
-      KeptAt CI s'.ok v1 (cf) pf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
+    ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI s'.ok v0 cu pu ⋆
+      KeptAt CI s'.ok v1 cf pf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
 
 end Retain
 -- END case instances
