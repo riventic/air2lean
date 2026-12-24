@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""F02: mutants of `Zig.LibmContract`, of `Zig.LibmBound` and its certificates, and of the calls that
-they are about (Q02, docs/mutation-map.md).
+"""F02: mutants of `Zig.LibmContract`, `Zig.LibmBound` and `Zig.LibmMono`, of their certificates, and of the
+calls that they are about (Q02, docs/mutation-map.md).
 
     mutations.py WORK     (check.sh; needs the built imports of the mutated files)
 
@@ -24,6 +24,7 @@ CHECK = "tests/roadmap/libm-contract/check.sh"
 CONTRACT = "ZigLean/Float/LibmContract.lean"
 TRIG = "ZigLean/Float/TrigEnclosure.lean"
 BOUND = "ZigLean/Float/LibmBound.lean"
+MONO = "ZigLean/Float/LibmMono.lean"
 REFUTE = "tests/roadmap/libm-contract/LibmClient/Refute.lean"
 LIBM = "ZigLean/Float/Libm.lean"
 CALL = "ZigLean/Float/LibmCall.lean"
@@ -87,7 +88,7 @@ MUTANTS = {
                                   ["LibmBound.mono"]),
     # The upper side about lower bounds: no routine has the contract.
     "bound-above-from-below": (BOUND, [("op.Above q c →\n    c + fmt.slack k c ≤ d", "op.Below q c →\n    c + fmt.slack k c ≤ d")],
-                               ["LibmOp.exists_near"]),
+                               ["LibmOp.Near.zero_iff"]),
     # The bound `0` allows a unit: the sine can leave `[-1, 1]`.
     "bound-zero-is-one": (BOUND, [("  k * (2 * (fmt.unitRoundoff * c.abs", "  (k + 1) * (2 * (fmt.unitRoundoff * c.abs")],
                           ["FloatFmt.slack_zero"]),
@@ -96,6 +97,24 @@ MUTANTS = {
                               ["LibmImpl.Every.of_linked"]),
     # The recorded row of libSystem's `tan` refutes the bound 1 and not 2.
     "libsystem-tan-bound-two": (REFUTE, [("¬ LibmBound 1 .tan .f64 f", "¬ LibmBound 2 .tan .f64 f")], ["tan_f64_libSystem"]),
+    # The sine rises where the cosine is negative: no interval around zero is left, and no routine rises there.
+    "mono-sin-falls": (MONO, [("| .sin, p, q => ∀ t, p ≤ t → t ≤ q → CosGe t 0", "| .sin, p, q => ∀ t, p ≤ t → t ≤ q → CosLe t 0")],
+                       ["LibmOp.Rises.sin", "LibmOp.Under.rises"]),
+    # A logarithm that rises from a negative operand: the result there is a NaN, so no routine has both contracts.
+    "mono-log-outside-domain": (MONO, [("| .log10, p, _ => 0 ≤ p", "| .log10, p, _ => 0 ≤ p ∨ p < 0")], ["LibmMono.exists"]),
+    # The cosine nonzero at each point only: an interval across a pole, where no tangent rises.
+    "mono-tan-across-pole": (MONO, [("(∀ t, p ≤ t → t ≤ q → TrigCert t fun _ c => 0 < c) ∨\n      ∀ t, p ≤ t → t ≤ q → TrigCert t fun _ c => c < 0",
+                                     "∀ t, p ≤ t → t ≤ q → (TrigCert t fun _ c => 0 < c) ∨ TrigCert t fun _ c => c < 0")],
+                             ["LibmOp.Under.rises"]),
+    # Where the function falls, the results in the order of the operands.
+    "mono-falls-not-reversed": (MONO, [("∧ (op.Falls p q → Float.le (f y) (f x) = true)", "∧ (op.Falls p q → Float.le (f x) (f y) = true)")],
+                                ["LibmBound.mono_iff", "LibmMono.exists"]),
+    # The float on the outer sides of both exact values: a faithful routine need not order the results.
+    "mono-separated-outside": (MONO, [("op.Above p c ∧ op.Below q c", "op.Below p c ∧ op.Above q c")], ["LibmBound.le_of_separated"]),
+    # The row of `@cos` with the result 1 at both operands is monotone.
+    "cos-f128-row-monotone": (REFUTE, [("f ⟨0x3f8e0000000000000000000000000001⟩ = ⟨0x3fff0000000000000000000000000001⟩) :\n    ¬ LibmMono",
+                                        "f ⟨0x3f8e0000000000000000000000000001⟩ = ⟨0x3fff0000000000000000000000000000⟩) :\n    ¬ LibmMono")],
+                              ["cos_f128_not_mono"]),
 }
 
 

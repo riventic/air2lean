@@ -30,7 +30,9 @@ no certificate puts the exact value inside the format, and with the sign of the 
 result is finite where the exact value is certified inside the format (`LibmOp.FiniteAt`,
 `LibmOp.Accepts.finite`): at every finite operand for `sin` and `cos`, at every positive one for the
 logarithms. A `tan` can overflow: `tan 177.5` is beyond `f16`.
-The contract never says that two calls agree or that a function is monotone.
+The contract never says that two calls agree, nor that a function is monotone: a routine can have it and give the
+results at two operands in the wrong order. That is a contract of its own too (`LibmMono`,
+`ZigLean/Float/LibmMono.lean`).
 
 `LibmContract.exists` shows that every contract has an implementation, so an assumption of one is
 satisfiable.

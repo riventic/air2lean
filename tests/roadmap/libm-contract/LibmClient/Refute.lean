@@ -128,7 +128,28 @@ theorem cos_f128_not_mono {f : F128 → F128}
   rw [h.1, h.2] at this
   exact absurd this (by decide +kernel)
 
-/-- That result is above 1, so the routine is not faithful either. -/
+/-- Their `f80` `@cos` gives 1 at `-2^-64` and the float below 1 at the next operand, where the cosine rises.
+Both results are neighbours of the exact value: no bound refutes them. -/
+theorem cos_f80_not_mono {f : F80 → F80}
+    (h : f ⟨0xbfbf8000000000000000⟩ = ⟨0x3fff8000000000000000⟩ ∧
+      f ⟨0xbfbeffffffffffffffff⟩ = ⟨0x3ffeffffffffffffffff⟩) :
+    ¬ LibmMono .cos .f80 f := fun M => by
+  have := (M ⟨0xbfbf8000000000000000⟩ ⟨0xbfbeffffffffffffffff⟩ (-1 / 2 ^ 64) (-(2 ^ 64 - 1) / 2 ^ 128)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)).1 (.cos (by decide +kernel) (by decide +kernel))
+  rw [h.1, h.2] at this
+  exact absurd this (by decide +kernel)
+
+/-- musl's `f80` `@exp` on x86_64 (every version) falls between two neighbours. -/
+theorem exp_f80_musl_not_mono {f : F80 → F80}
+    (h : f ⟨0x3ffec63d76c6dc65c9d3⟩ = ⟨0x40008ad4c6452c728916⟩ ∧
+      f ⟨0x3ffec63d76c6dc65c9d4⟩ = ⟨0x40008ad4c6452c728915⟩) :
+    ¬ LibmMono .exp .f80 f := fun M => by
+  have := (M ⟨0x3ffec63d76c6dc65c9d3⟩ ⟨0x3ffec63d76c6dc65c9d4⟩ (0xc63d76c6dc65c9d3 / 2 ^ 64)
+    (0xc63d76c6dc65c9d4 / 2 ^ 64) (by decide +kernel) (by decide +kernel) (by decide +kernel)).1 trivial
+  rw [h.1, h.2] at this
+  exact absurd this (by decide +kernel)
+
+/-- The `f128` `@cos` at the second operand is above 1, so the routine is not faithful either. -/
 theorem cos_f128_above_one {f : F128 → F128}
     (h : f ⟨0x3f8e0000000000000000000000000001⟩ = ⟨0x3fff0000000000000000000000000001⟩) :
     ¬ LibmBound 0 .cos .f128 f := fun B => by

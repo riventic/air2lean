@@ -19,9 +19,12 @@ A certificate of a property of `(sin q, cos q)` is an index at which the whole b
 
 `TrigCert.common` proves that two certificates at one operand share a point, so none contradicts another
 (`SinGe.consistent`, …). It is what makes the certificates mean something: a box without a point
-would certify everything. Its core is `sin² + cos² ≤ 1` in the limit (`trig_norm`), from the Cauchy
-product of the two series. No operand is reduced by a multiple of `π`, so the enclosures hold for every
-`q`, but a certificate at a large `q` needs an index above `|q| / 4`.
+would certify everything. Its core is `sin² + cos² ≤ 1` in the limit (`trig_norm`): the addition formula
+`cos (q - q) = cos² q + sin² q`, an instance of `trig_add`, which the products of the partial sums meet up to a
+rest that vanishes. No operand is reduced by a multiple of `π`, so the enclosures hold for every
+`q`, but a certificate at a large `q` needs an index above `|q| / 4`. `TrigCert.near` gives the property at the
+partial sums themselves, up to any distance; `ZigLean/Float/TrigMono.lean` proves from it where the
+functions are monotone.
 
 `SinGe.of_corner`, … evaluate a certificate: the ends of a box decide it.
 -/
