@@ -548,7 +548,7 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
     rw [← Array.forIn_toList]
     simp only [List.forIn_cons, List.forIn_nil, StateT.run_bind, bind_assoc]
     refine WP.bind (WP.joinC (tid := 1) (rec := { spawner := 0, joined := false, gated := gt }) r1
-      (handleOpen_own r1 hc.symm rfl rfl (.inr rfl)) (by show (1 : Nat) ≠ m.current; rw [hc]; decide)
+      (handleOpen_own r1 hc.symm rfl rfl (.inr (by simp))) (by show (1 : Nat) ≠ m.current; rw [hc]; decide)
       fun k _ => ⟨.main .taken w h B, hiT, fun G₁ m₁ hg₁ hi₁ => ?_⟩)
     obtain ⟨ph, w₁, hm, B', h0, -, hma₁, hsh⟩ := hi₁.main
     rw [hg₁] at h0; cases h0

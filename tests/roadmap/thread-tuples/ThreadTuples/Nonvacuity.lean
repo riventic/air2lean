@@ -219,7 +219,7 @@ theorem mixed_capture_fork_join_source (first second : BitVec 32) :
     rw [htf, hthreads]; rfl
   have hlt : 0 < mfork.threads.size := by rw [htf]; simp
   have hne : m.threads.size ≠ 0 := by rw [hthreads]; decide
-  have hcl := Proto.claim_run hrec (handleOpen_own hrec rfl rfl) hne
+  have hcl := Proto.claim_run hrec (Proto.handleOpen_own hrec rfl rfl) hne
   obtain ⟨mjoin, hj⟩ := Proto.join_run (tid := m.threads.size)
     (m := ({mfork with current := 0} : Mem).claimed m.threads.size { spawner := 0, joined := false })
     (joinValid_main ((claimed_ne (Ne.symm hne)).trans h0) rfl (claimed_rec hrec))

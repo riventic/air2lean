@@ -297,7 +297,7 @@ theorem freeable_done (hi : (proto c hc wOf).inv (upd G 0 (gO rp .done)) m)
   rw [hs] at hu
   rcases (by unfold ThreadId at *; omega : u = 0 ∨ u = 1) with rfl | rfl
   · exact .inl hcur.symm
-  · exact .inr ⟨_, h1, hcur.symm, rfl, rfl⟩
+  · exact .inr ⟨_, h1, congrArg some hcur.symm, rfl, rfl⟩
 
 /-- At `done` every handle is consumed; a free keeps that. -/
 theorem consumed_free {q : Ptr} {x : Unit} (h : ((free q).run m).run = some (.ok (x, m')))

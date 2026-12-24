@@ -58,7 +58,7 @@ private theorem fork_join_inputs (σ : Placement) :
     rw [hthreads, hfirst]
     simp
   have hr0 : ({ m with current := 0 } : Mem).threads[first]? = _ := hr
-  have hc := Proto.claim_run hr0 (handleOpen_own hr0 rfl rfl) hne
+  have hc := Proto.claim_run hr0 (Proto.handleOpen_own hr0 rfl rfl) hne
   have h0 : m.threads[0]? = some { spawner := 0, joined := true } := by
     rw [hthreads]; simp [SpawnFailure.mem0, Mem.ofGlobals]
   obtain ⟨m', hj⟩ := Proto.join_run (tid := first)
