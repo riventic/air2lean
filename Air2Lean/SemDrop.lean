@@ -922,8 +922,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hn]
-      exact Rl.bind_right fun vs => Rl.bind_right fun v =>
-        (ih v).1 (henv.set hD (okInst_ty hD hi) _) hrest
+      exact Rl.bind_right fun v => (ih v).1 (henv.set hD (okInst_ty hD hi) _) hrest
     · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case21 =>
     intro i rest env n hop ih

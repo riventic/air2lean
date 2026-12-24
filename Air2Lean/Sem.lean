@@ -194,25 +194,31 @@ concurrent call (`Thread.spawn`, `Thread.join`, a futex call: `boundFn?`) is a s
 the ZigLean operation that the emitted code runs, through `BodyMonad.conc`. A spawn holds its child as
 data, a `Tgt`; `SpawnTargets` ties that data to a function of the program and its arguments. -/
 
-/-- What a spawn target of the program stands for: the function `(task t).1` on the captured
-arguments `(task t).2`. `target?` is the target that a spawn of a function makes; it may have none, which
-leaves the spawn stuck, so a certificate of a spawner is an equation of trees, never only `⊑`.
-`policy` is the program's spawn policy (`--spawn-policy`), the one of the emitted spawns.
+/-- What a spawn target of the program stands for: `task t` is a function of the program and the
+captured arguments. `target?` is the target that a spawn of a function on arguments makes, and
+stands for that function and those arguments (`task_target`). Both may be `none` (a capture without a
+`Value`, an `Io.async` task): the spawn, or the child, is then stuck. A stuck run is below every
+other, so a certificate of a spawner is an equation of trees, never only `⊑`. `policy` is the
+program's spawn policy (`--spawn-policy`), the one of the emitted spawns.
 
 Nothing here says that a scheduler runs `task t` for `t`: that is `Sem.dispatch`, which a
 certificate proves equal to the generated `dispatch`. -/
 class SpawnTargets (Tgt : Type) where
   policy : Zig.SpawnPolicy
   target? : String → List Value → Option Tgt
-  task : Tgt → String × List Value
-  task_target : ∀ {name args t}, target? name args = some t → task t = (name, args)
+  task : Tgt → Option (String × List Value)
+  task_target : ∀ {name args t}, target? name args = some t → task t = some (name, args)
+
+/-- The targets that decode from a function and its arguments (`dec`) and stand for exactly them. -/
+@[instance_reducible] def SpawnTargets.ofTask {Tgt : Type} (policy : Zig.SpawnPolicy)
+    (task : Tgt → Option (String × List Value)) (dec : String → List Value → Option Tgt) : SpawnTargets Tgt where
+  policy := policy
+  target? name args := (dec name args).filter fun t => task t == some (name, args)
+  task := task
+  task_target h := eq_of_beq (Option.filter_eq_some_iff.mp h).2
 
 /-- A program without a spawn has no target. -/
-instance : SpawnTargets Empty where
-  policy := .available
-  target? _ _ := none
-  task := nofun
-  task_target := nofun
+instance : SpawnTargets Empty := .ofTask .available nofun fun _ _ => none
 
 /-- `M` runs function bodies: a step over the memory, and a step of `Zig.ConcM Tgt`, which can stop at
 sync ops, with the program's spawn targets. -/
@@ -3841,9 +3847,11 @@ def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String
       groupAsyncStep (← Zig.callRC (do (← operand c.func env g).asPtr))
         (← Zig.callRC (do (← operand c.func env io).asIo)) t)
     match eager with
-    | some t => do
-      let _ ← StateT.lift (c.call (T.task t).1 (T.task t).2)
-      pure .void
+    | some t => match T.task t with
+      | some (name, vs) => do
+        let _ ← StateT.lift (c.call name vs)
+        pure .void
+      | none => liftR stuck
     | none => pure .void
   | some fn, vals => liftC (evalBound T c.func env fn worker vals)
 
@@ -4615,7 +4623,9 @@ theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : Li
   · exact monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ => hcall _ _)
   · refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun eager => ?_)
     split
-    · exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)
+    · split
+      · exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)
+      · exact monotone_const _
     · exact monotone_const _
   · exact monotone_const _
 

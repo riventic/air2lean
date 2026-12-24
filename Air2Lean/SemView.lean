@@ -167,7 +167,7 @@ theorem Value.PtrsIn.of_noPtr {R : Zig.Ptr → Prop} : ∀ {v : Value}, v.noPtr 
   | .aggCons v t, h => by
     simp only [Value.noPtr, Bool.and_eq_true] at h
     exact ⟨Value.PtrsIn.of_noPtr h.1, Value.PtrsIn.of_noPtr h.2⟩
-  | .int .., _ | .float .., _ | .bool _, _ | .void, _ | .optNone, _ | .aggNil, _ | .slice _, _
+  | .int .., _ | .float .., _ | .bool _, _ | .void, _ | .optNone, _ | .aggNil, _ | .slice _, _ | .handle _, _
   | .cell _, _ | .errName _, _ | .errErr _, _ => trivial
 
 /-! ### Pointer fragments in raw unions
@@ -286,7 +286,8 @@ theorem items_ptrsIn : ∀ {w : Value} {vs : List Value}, w.PtrsIn R → w.items
     · exact items_ptrsIn hw.2 hb v hv
   | .int .., _, _, h | .float .., _, _, h | .bool _, _, _, h | .void, _, _, h | .ptr _, _, _, h
   | .slice _, _, _, h | .optNone, _, _, h | .optSome _, _, _, h | .errOk _, _, _, h
-  | .errErr _, _, _, h | .errName _, _, _, h | .bytes _, _, _, h | .cell _, _, _, h => by cases h
+  | .errErr _, _, _, h | .errName _, _, _, h | .bytes _, _, _, h | .cell _, _, _, h
+  | .handle _, _, _, h => by cases h
 
 /-- Encoding preserves membership of pointers, including individual pointer fragments. -/
 def EncIn (R : Zig.Ptr → Prop) (e : Zig.Enc Value) : Prop := ∀ v, v.PtrsIn R → BytesIn R (e.encode v)
@@ -2529,7 +2530,11 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     obtain ⟨-, c, hc, hfit⟩ := hri
     obtain rfl : c.name = name := by
       simp only [ViewCall.fits, Bool.and_eq_true, beq_iff_eq] at hfit; exact hfit.1
-    simp only [execInst, he]
+    simp only [execInst, he, callValue_memM]
+    by_cases hb : (boundFn? f c.name).isSome = true
+    · simp only [hb, ite_true]
+      exact sim_bind (P := fun _ => False) (sim_liftR _ fun _ h => by cases h) fun _ h => h.elim
+    simp only [hb, ite_false, bind_assoc]
     refine sim_bind (sim_liftR _ fun vs hvs => ViewCall.fits_args henv hfit hvs) fun vs hvs => ?_
     exact sim_bind (sim_call fun m hm => hcall c hc vs m hvs hm) fun v hv =>
       ih v hrest (henv.set _ _ _ hv hid)
@@ -2780,8 +2785,8 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hi := Walk.everyInst_self hc
     simp only [callsIn, he, Option.isSome_none, Bool.false_or, List.contains_iff_mem] at hi
-    simp only [execInst, he, h name hi]
-    exact bind_congr fun vs => bind_congr fun v => ih v hrest
+    simp only [execInst, he, callValue_memM, h name hi]
+    exact bind_congr fun v => ih v hrest
   all_goals
     intro i; obtain ⟨id, ty, op⟩ := i; intro rest env; intros
     simp only at *

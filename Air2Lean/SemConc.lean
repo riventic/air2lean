@@ -44,10 +44,22 @@ def runConc (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (names conc : List String
   else ConcM.liftMem (runOn p names name args)
 partial_fixpoint
 
-/-- What a spawned thread runs: the program's function of its target, on the captured arguments. The
-result is dropped, as `Thread.spawn` and `Io.Group` do. -/
-def dispatch (p : Prog) (names conc : List String) (t : Tgt) : ConcM Tgt Unit :=
-  discard (runConc Tgt p names conc (SpawnTargets.task t).1 (SpawnTargets.task t).2)
+/-- What a thread spawned for `t` runs if `G` answers calls: the function that `t` stands for, on the
+captured arguments. The result is dropped, as `Thread.spawn` and `Io.Group` do. -/
+def runTask (G : Oracle (ConcM Tgt)) (t : Tgt) : ConcM Tgt Unit :=
+  match SpawnTargets.task t with
+  | some (name, args) => discard (G name args)
+  | none => ConcM.liftMem (StateT.lift stuck)
+
+/-- The interpreter's dispatcher: a child runs the semantics of its function. -/
+def dispatch (p : Prog) (names conc : List String) : Tgt → ConcM Tgt Unit :=
+  runTask (runConc Tgt p names conc)
+
+theorem runTask_mono {G H : Oracle (ConcM Tgt)} (h : G ⊑ H) (t : Tgt) : runTask G t ⊑ runTask H t := by
+  unfold runTask
+  split
+  · exact MonoBind.bind_mono_left (h _ _)
+  · exact PartialOrder.rel_refl
 
 omit [SpawnTargets Tgt] in
 theorem liftMem_stuck_le {α : Type} (y : ConcM Tgt α) :
@@ -313,14 +325,14 @@ instance [SpawnTargets Tgt] : LoopMonad (ConcM Tgt) where
     exact AllLeaves.sup _ hc (CCPO.csup_spec hc) h
 
 /-- After a loop, two continuations need to agree only on the results that the loop has. -/
-theorem bind_congr_returns {α β : Type} {x : ConcM Tgt α} {Q : α → Prop} (hx : Returns Q x)
+theorem bind_congr_returns [SpawnTargets Tgt] {α β : Type} {x : ConcM Tgt α} {Q : α → Prop} (hx : Returns Q x)
     {k₁ k₂ : α → ConcM Tgt β} (h : ∀ a, Q a → k₁ a = k₂ a) : x >>= k₁ = x >>= k₂ := by
   funext n m
   exact AllLeaves.bind_congr (fun a k ha => congrFun (congrFun (h a.1 ha) k) a.2) (x n m) (hx n m)
 
 /-- What every result of a loop of the semantics satisfies, the generated loop it commutes with
 satisfies for its encoded results. -/
-theorem returns_transfer {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop} {x₁ : Zig.CM Tgt σ₁ ε₁}
+theorem returns_transfer [SpawnTargets Tgt] {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop} {x₁ : Zig.CM Tgt σ₁ ε₁}
     {x₂ : Zig.CM Tgt σ₂ ε₂} {enc : ε₂ → ε₁} {F : σ₂ → σ₁} {s : σ₂}
     (heq : x₁.run (F s) = mapRes enc F <$> x₂.run s) (hok : Ok P x₁) :
     Returns (fun r => P (enc r.1)) (x₂.run s) := by

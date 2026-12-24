@@ -377,8 +377,8 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
       simpa only [freeOp, opVals] using freeInst_op hi
     have hm := mapM_agree (operand c.func env) (operand c.func env') args.toList fun a ha =>
       operand_off h c.func (List.all_eq_true.mp hargs a ha)
-    simp only [execInst, hn, hm]
-    exact bind_congr fun vs => bind_congr fun v => ih v _ (h.set _ _ _) hrest
+    simp only [execInst, hn, callValue_memM, hm]
+    exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
   case case21 =>
     intro i rest env n hop ih env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop

@@ -806,7 +806,7 @@ theorem execBody_walk
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hq := everyInst_self hi
     simp only [inst, execInst, wctx, hn]
-    exact Rl.bind_right fun vs => Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest
+    exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest
   case case21 =>
     intro i rest env n hop ih hI _ hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
