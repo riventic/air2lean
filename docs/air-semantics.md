@@ -130,6 +130,8 @@ The file then contains:
 * `f_run` (no certified calls) or `f_sound` + `f_complete` + `f_eq` (calls, recursion):
   **equality** of that selected-domain least fixpoint and the generated definition. The
   unrestricted `run program` remains the meaning of the complete source program.
+* A function in `Zig.MemM` that calls certified functions is not in `table`: its `f_run` is the equality
+  with `run program` itself ([§Callers with memory](#callers-with-memory)).
 
 The proofs are generic: one `simp only` with the `air_sem` simp set (`Air2Lean/SemAttr.lean`)
 after one unfolding of the generated definition, and fixpoint induction over a generated
@@ -167,7 +169,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Optionals and error unions | `is_null`/`is_non_null`, `optional_payload`, `wrap_optional`, `is_err`/`is_non_err`, `unwrap_errunion_payload`/`_err`, `wrap_errunion_payload`/`_err`, `try`; their constants | `Option α`, `Except Zig.ErrName α`; `Zig.optPayload`, `Zig.isErr`, `Zig.unwrapPayload`, `Zig.unwrapErr`; `try` a `match` | normalization: the generated value encoded (`Value.ofOpt`, `Value.ofExcept`) and one lemma per operation (`optGet_ofOpt`, …) | **done** as values (registers, returns, calls) for payloads that are integers, `bool` or `void`; not pointer optionals, not in memory (`is_null_ptr`, `optional_payload_ptr`, …), not as parameters yet |
 | Enums and names | enum parameters, results and register locals; `is_named_enum_value`, `tag_name`, `error_name` | the generated inductive type (a structure for a non-exhaustive enum) with `toBits`, `ofInt?`, `isNamed`, `tagName`; `errorNameOf` | per enum, lemmas that relate a value to its tag (`<E>.ofBits_bits`, `<E>.inv`, `<E>.named`, `<E>.tagName`); `errorName` for the error names; then normalization. The generic parts are in `Air2Lean/SemNames.lean` (`valOk_enum`, `tagNameIn_tree`, `errorNameIn_idxOf`) | **done** for an integer tag; a certificate's program has the name blocks (`Sem.withNames`), not the global blocks |
 | Error sets | error parameters and results; `bitcast` between error sets, `@intFromError`, `@errorFromInt`, `cmp_lte_errors_len` | `Zig.ErrName`; `Zig.errorIn`, `Zig.intFromErrorIn`, `Zig.errorFromIntIn` on `errorTable` | normalization. The Lean type `Zig.ErrName` has every name, so a parameter of a declared set adds a hypothesis `e<i>` to `f_step`, `f_run` and `f_complete`: the argument is one of the set's errors (`valOk_err_contains`). `f_fix` and `f_sound` need none | **done**; with a parameter of a declared set, a function that has a loop or a slice parameter is excluded, and one that makes certified calls has no `_complete`; a cast of an error union and a comparison of errors are excluded |
-| Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done** for pure functions; memory callers get `_sound` only; a recursive memory clique charges its frame in both (`Program.framed`: `Zig.enterFrame`/`Zig.leaveFrame`, STK-01) |
+| Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done**; a recursive function in `Zig.MemM` or with a slice parameter that has a loop gets `_sound` only; a recursive memory clique charges its frame in both (`Program.framed`: `Zig.enterFrame`/`Zig.leaveFrame`, STK-01) |
 | Loops | `loop`/`repeat` | a separate `f.loop<n>` definition under `Zig.loop` with an `f.again<n>` predicate | loop commutation ([§Loops](#loops)) | **done** (`loop_comm` in `Zig.MemM`, `loop_comm_pure` in `Zig.M`) |
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | normalization: the semantics allocates at the `alloc`, which is equal when only `arg`, `dbg_stmt` and other `alloc`s come before it ([§Locals](#locals)) | **done** (allocated before any effect, at the top level) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
@@ -380,10 +382,12 @@ function's own callers. The certificate instantiates it once per function:
 * `f_answer` is the statement for the program itself (`run`). A callee without memory has it from
   its own `_run` or `_eq` (`runOn_eq_run`: the certified functions are closed under calls), a view from
   `f_call`. `f_run` restates it for a caller that read the items, in the form of `f_step`.
-* Recursive views have it by one fixpoint induction (`run_view_le`), whose step is `f_call`. That gives
-  every run with a behaviour (`RelLe true`), so these functions, their callers and the callers of a
-  function with soundness only end in `f_sound`, not `f_run`: the missing direction is that the AIR
-  terminates when the generated definition does.
+* Recursive views have it by two fixpoint inductions. The one over the program (`run_view_le`), whose step is
+  `f_call`, gives every run of the AIR that has a behaviour (`RelLe true`). The one over the generated
+  definitions (`f_complete`, by the clique's own `fixpoint_induct`) gives the converse: the AIR terminates
+  when the generated definition does. Its step replaces the clique by an approximation, `viewApprox_<k>`
+  answers the calls by it, and `execFunc_viewCalls_ge` composes them. A recursive function that also has a
+  loop has the first direction only and ends in `f_sound`, and so do its callers.
 
 Outside stay a call with a slice that is not the function's own parameter, or at another item type or
 alignment (`viewCallsOf`).
@@ -423,9 +427,15 @@ The certificate (`callersCert`) answers the calls of a caller by `callGen`, over
 with the slices read first. `f_step` is the normalization over it, `f_callee` says that a function of the
 program answers as `callGen` from memories up to reads (`Agrees`), and `f_run` restates it for one call. The
 callee may be a function of slices, one certified by an equality, or another such caller; the slice may be any
-value, not only a parameter. A clique of callers goes by one fixpoint induction (`agrees_recursive`). Such a
-clique, and a caller of a function with soundness only, ends in `f_sound`: it says nothing where the program
-has no behaviour.
+value, not only a parameter. A clique of callers goes by the same two inductions (`agrees_recursive` and
+`f_complete`, whose step is `agrees_run_step`).
+
+A caller that reaches no function of slices has no reads to forget: its `f_callee` and `f_run` are equalities
+of the whole run, memory included, by its callees' equalities (`run_eq`), and for a clique by
+`run_le_recursive` and `f_complete` (`le_run_step`).
+
+A clique with a loop, and a caller of a function with soundness only, ends in `f_sound`: it says nothing where
+the program has no behaviour.
 
 Outside stay a caller without memory, a caller where it or a callee has a parameter of a declared error set
 (the calls are answered only at arguments of the parameters' types, which the Lean type of an error does not
@@ -1085,7 +1095,7 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `errors` | `parseDigit` (an error-union return), `digitOrZero` (a call, `is_non_err`, both unwraps); `sumDigits` (a slice parameter, a loop, a `try` of `parseDigit`) | `_eq`; `sumDigits`: `_view`, `_run` up to reads |
 | `options` | `find` (a slice parameter, an optional return); `findOr`, `firstIndexPlusOne` (they pass the slice on to `find`) | `_view`; `find`: `_step`, the others `_run`, up to reads |
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
-| `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run`; `sumTo`, `addDown`: `_sound` |
+| `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
 | `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `total` (passes an array's items on to `sumSlice`) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`: `_run` up to reads |
 | `threads` | `writeFlag` (memory) | `_run` |
 | `vectors` | `sMod`, `sRem` | `_run` |
@@ -1272,7 +1282,7 @@ causal controls on fabricated outcomes.
   expected one and every other function is listed; every function has exactly one
   `trusted-Canon` line of known rewrites in pipeline order, and none lists `renumber` (its native
   binding holds for every committed example); flag misuse is rejected; no `sorry`, `admit` or
-  `native_decide`; a certified memory function with calls has `_sound`.
+  `native_decide`; a certified memory function with calls has `_run`.
 * `tests/roadmap/air-semantics/CanonBinding.lean` (run by `test_lean.py`): the native bindings'
   causal controls, for the debug-ID map and for `renumberBound` (an injective renaming binds; a
   collapsed ID, a changed operand or changed metadata does not).
@@ -1376,8 +1386,8 @@ Ordered by the functions they unlock in the committed examples:
    allocated after an effect, nested loops in a function with escaping locals.
 5. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)), with the placement
    obstruction of [§Locals](#locals) for `forwardReadOnlyCopies`.
-6. **Completeness for memory callers**: `pointers.sumTo` and `pointers.addDown` have `_sound`
-   only.
+6. **Completeness of recursion with a loop** for functions in `Zig.MemM` and functions of slices: the loop
+   lemmas are over the generated definitions, not over their approximations (`clique?`).
 7. **Concurrency**: a step relation over `Zig.ConcM` (atomics, threads, futex); then the
    `Thread.*` and `Io.*` functions that the 25 concurrent exclusions are.
 
