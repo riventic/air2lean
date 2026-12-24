@@ -374,8 +374,6 @@ theorem lift (r : Result α) : ReadCongr (StateT.lift r : MemM α) := by
   · rfl
   · exact ⟨rfl, h⟩
 
-theorem monadLift (r : Result α) : ReadCongr (liftM r : MemM α) := lift r
-
 theorem throw (e : Error) : ReadCongr (MonadExcept.throw e : MemM α) := ⟨fun _ _ _ => rfl⟩
 
 theorem bind {x : MemM α} {f : α → MemM β} (hx : ReadCongr x) (hf : ∀ a, ReadCongr (f a)) :
@@ -922,7 +920,7 @@ theorem readsWf_ofGlobals (σ : Placement) (gs : List (Array Byte × Nat × Bloc
   have : (#[#[]] : Array VClock)[t]! = #[] := by
     rcases t with _ | t
     · rfl
-    · simp [getElem!_def]; rfl
+    · simp; rfl
   show VClock.get (#[#[]] : Array VClock)[t]! 0 ≤ _
   rw [this]
   exact Nat.zero_le _
