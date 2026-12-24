@@ -203,7 +203,7 @@ structure IoFutexImpl (Tgt : Type) where
   /-- **The wait of a thread whose protocol's invariant does not depend on the scheduler's
   futex state** (`Mem.SchedOnly`), on a word that it reads (the kernel's recorded read of the
   word), that holds a `u32` and that the kernel may compare (`FutexCompare`). The thread is at
-  `put r₀`, and the invariant survives its steps on its part at every `put r` (the fifth premise,
+  `put r₀`, and the invariant survives its steps on its part at every `put r` (the `FTTriple` premise,
   module doc): it goes on at `put r₀`. Partial correctness only. -/
   waitSched_wp : ∀ {γ : Type} {P : Proto Tgt γ} {put : Res → γ} {r₀ : Res} {p : Ptr}
     {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat}

@@ -305,15 +305,16 @@ def ptrAligned (p : Ptr) (a : Nat) : FAssn := FAssn.ex fun (bA : BlockId × Nat)
 theorem ptrAligned_persistent (p : Ptr) (a : Nat) : Persistent (ptrAligned p a) :=
   .ex fun _ => Persistent.lift.sep .known
 
-/-- The address that the memory knows. -/
+/-- The address that the memory knows; the pointer is not `undefined`. -/
 theorem ptrAligned.run {p : Ptr} {a : Nat} {m : Mem} (h : m.Knows (ptrAligned p a)) :
+    p.isUndef = false ∧
     ∃ x : Int, 0 < x ∧ x % (a : Int) = 0 ∧ x < 2 ^ 64 ∧ (ptrAddr p).run m = pure (x, m) := by
   obtain ⟨r, ⟨⟨b, A⟩, h⟩, hk⟩ := h
   obtain ⟨⟨hb, h0, ha, hl⟩, -, hkn, -⟩ := sep_lift.mp h
   obtain ⟨blk, hblk, rfl⟩ := hk (.addr b A) (by rw [hkn]; rfl)
   obtain ⟨_, off⟩ := p
   cases hb
-  exact ⟨_, h0, ha, hl, ptrAddr_run hblk off⟩
+  exact ⟨rfl, _, h0, ha, hl, ptrAddr_run hblk off⟩
 
 /-- **The userdata check of a slot function passes** where the memory knows the address: a
 `@ptrCast(@alignCast(userdata))` to a type with the alignment 8 runs on in the same memory. -/
@@ -322,7 +323,7 @@ theorem ptrAligned.check8 {Tgt α : Type} {p : Ptr} {m : Mem} {n : Nat}
       (∀ k : BitVec 64 → ConcM Tgt α,
         (ConcM.liftMem (do pure (BitVec.ofInt 64 (← optPtrAddr (some p)))) >>= k) n m = k x n m) ∧
       ∀ k : Unit → ConcM Tgt α, (ConcM.liftMem (checkAlign 8 p) >>= k) n m = k () n m := by
-  obtain ⟨x, h0, h8, hl, hr⟩ := ptrAligned.run h
+  obtain ⟨hu, x, h0, h8, hl, hr⟩ := ptrAligned.run h
   obtain ⟨y, rfl⟩ := Int.eq_ofNat_of_zero_le (Int.le_of_lt h0)
   have hy : y < 2 ^ 64 := by omega
   have ht : (BitVec.ofInt 64 (y : Int)).toNat = y := by
@@ -339,7 +340,7 @@ theorem ptrAligned.check8 {Tgt α : Type} {p : Ptr} {m : Mem} {n : Nat}
       rw [StateT.run_bind, hr]; rfl
     exact ConcM.liftMem_run_bind h1 k
   · have h1 : (checkAlign 8 p).run m = pure ((), m) := by
-      unfold checkAlign
+      simp only [checkAlign, hu, Bool.false_eq_true, ↓reduceIte]
       rw [StateT.run_bind, hr, pure_bind]
       have : ((y : Int) % (8 : Nat) != 0) = false := by simpa using h8
       simp only [this]; rfl
