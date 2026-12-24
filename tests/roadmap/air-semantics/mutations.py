@@ -1058,6 +1058,19 @@ CANON = {
     # forwardReadOnlyCopies: a read that can run before the copy's store is forwarded the value.
     'copy-read-before-store-forwarded': one('              runsAfter pos s.id u.id) then', '              true) then',
                                             'forwardReadOnlyCopies.read.before.store'),
+    # forwardReadOnlyCopies: a cast that is no plain view of the copy is forwarded
+    # (docs/architecture-audit/2026-12-24-canon-copy-cast.md).
+    'copy-stricter-align-forwarded': one('| some a, some b => b ≤ a | _, _ => false\n', '| some _, some _ => true | _, _ => false\n',
+                                         'forwardReadOnlyCopies.stricter.align'),
+    'copy-bit-pointer-forwarded': one('if plainPtrOf t l then', 'if plainPtrOf t (l.map ({ · with hostSize := 0 })) then',
+                                      'forwardReadOnlyCopies.bit.pointer'),
+    'copy-allowzero-forwarded': one('if plainPtrOf t l then', 'if plainPtrOf t (l.map ({ · with allowzero := false })) then',
+                                    'forwardReadOnlyCopies.allowzero'),
+    'copy-c-pointer-forwarded': one('if plainPtrOf t l then',
+                                    'if plainPtrOf (t.map fun | .ptr _ c d => .ptr "one" c d | t => t) l then',
+                                    'forwardReadOnlyCopies.c.pointer'),
+    'copy-volatile-forwarded': one('if plainPtrOf t l then', 'if plainPtrOf t (l.map ({ · with isVolatile := false })) then',
+                                   'forwardReadOnlyCopies.volatile.alloc'),
     # itemReads: an item of a loaded array is read from memory after a later write.
     'item-read-past-write': one('u.args[0]? == some (.inst x.id) &&\n          next[x.id]? == some u.id then',
                                 'u.args[0]? == some (.inst x.id) then', 'itemReads.write.between'),

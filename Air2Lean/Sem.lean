@@ -2294,7 +2294,7 @@ def bitAccess? (f : Func) (t : TyId) : Option (Nat × Nat × PackedDict) :=
 theorem bitAccess?_plain {f : Func} {t : TyId} (hp : f.plainPtr t = true) : bitAccess? f t = none := by
   have h : bitPtr? f t = none := by
     unfold bitPtr?
-    unfold Func.plainPtr at hp
+    unfold Func.plainPtr plainPtrOf at hp
     split at hp <;> simp_all
   simp only [bitAccess?, h]
 
@@ -5163,7 +5163,7 @@ theorem execInst_alloc (c : Ctx) (id : InstId) (ty : TyId) (rest : List Inst) (e
 attribute [air_sem ↓] execInst_store execInst_alloc
 attribute [air_sem] Env.held run_pure_result
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
-  evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
+  evalMem ptrOperand operandTy Func.plainPtr plainPtrOf loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf

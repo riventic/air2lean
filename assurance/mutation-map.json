@@ -5787,6 +5787,31 @@
           "category": "forwarding"
         },
         {
+          "name": "copy-stricter-align-forwarded",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "copy-bit-pointer-forwarded",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "copy-allowzero-forwarded",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "copy-c-pointer-forwarded",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "copy-volatile-forwarded",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
           "name": "item-read-past-write",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"

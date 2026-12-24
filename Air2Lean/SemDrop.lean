@@ -364,7 +364,7 @@ theorem bind_lift_stuck {α β : Type} {x : Result α}
 /-- A pointer type of the semantics is a pointer type. -/
 theorem ptrTy_ptr {f : Func} {t : TyId} (h : f.ptrTy t = true) :
     ∃ size k c, f.types[t]? = some (.ptr size k c) := by
-  unfold Func.ptrTy Func.plainPtr Func.nullPtr at h
+  unfold Func.ptrTy Func.plainPtr plainPtrOf Func.nullPtr at h
   cases ht : f.types[t]? with
   | none => simp [ht] at h
   | some ty => cases ty <;> first | exact ⟨_, _, _, rfl⟩ | simp [ht] at h
