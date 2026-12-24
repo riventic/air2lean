@@ -98,11 +98,11 @@ def IoR (e : FootprintEntry) : Prop := e.block = 0 ∧ 0 < e.len ∧ e.off < 16
 theorem covers_io : Covers IoR 0 0 16 := fun _ hb hl _ h2 => ⟨hb, hl, by omega⟩
 
 /-- The tasks of the group after `j` tasks. -/
-def grp (j : Nat) : Array (Ptr × ThreadId) := (Array.range j).map fun i => (gPtr, i + 1)
+def grp (j : Nat) : Array (Ptr × GroupEntry) := (Array.range j).map fun i => (gPtr, .task (i + 1))
 
 /-- The threads: `main` and its tasks (spawned or deferred, `gated`), which it spawned; a joined
-task has ended. Before the `await` the group records the tasks; after it, `main` joins them in
-order. -/
+task has ended. Before the `await` the group records the tasks; from its take on, the group records
+no task, and `main` joins them in order. -/
 def Shape (X : ThreadId → Ph) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧
   (∀ u, 1 ≤ u → u < m.threads.size → ∃ jn gt,
@@ -111,7 +111,8 @@ def Shape (X : ThreadId → Ph) (m : Mem) : Prop :=
   (∀ u, m.threads.size ≤ u → X u = .none) ∧
   ((∃ j k, k ≤ j ∧ j ≤ 3 ∧ X 0 = .spawn j k ∧ m.threads.size = k + 1 ∧ m.groups = grp k ∧
       ∀ u, joinedB m u = false) ∨
-   (∃ i k, i ≤ k ∧ k ≤ 3 ∧ X 0 = .joins i k ∧ m.threads.size = k + 1 ∧ m.groups = #[] ∧
+   (∃ i k, i ≤ k ∧ k ≤ 3 ∧ X 0 = .joins i k ∧ m.threads.size = k + 1 ∧
+      (∀ u, m.groups.any (·.2 == .task u) = false) ∧
       ∀ u, joinedB m u = true ↔ 1 ≤ u ∧ u ≤ i))
 
 /-- The initial `Io.Group` (the model handle `Zig.IoGroup`). -/
@@ -617,7 +618,7 @@ theorem setPart_gSpawn {rM r : Res} {j k : Nat} : L.setPart (gSpawn rM j k) r = 
 /-- `main` after the `await` of `k` tasks and `i` joins. -/
 abbrev gJoins (rM : Res) (i k : Nat) : Gh := gOut rM (.joins i k)
 
-theorem grp_succ (j : Nat) : grp (j + 1) = (grp j).push (gPtr, j + 1) := by
+theorem grp_succ (j : Nat) : grp (j + 1) = (grp j).push (gPtr, .task (j + 1)) := by
   simp [grp, Array.range_succ]
 
 /-- A new ghost value for `main` with the same count keeps the counter's resource. -/
@@ -658,7 +659,7 @@ theorem inv_spawnParts {G₁ : ThreadId → Gh} {m₁ m' : Mem} {child : ThreadI
     (hf : ((Thread.forkWith gt).run { m₁ with current := 0 }).run = some (.ok (child, m'))) :
     child = k + 1 ∧ m'.current = 0 ∧
       proto.inv (upd (upd G₁ child (gOut rP (.task false))) 0 (gSpawn rM (j + 1) (k + 1)))
-        { m' with scOff := m'.scOffIf true, groups := m'.groups.push (gPtr, child) } := by
+        { m' with scOff := m'.scOffIf true, groups := m'.groups.push (gPtr, .task child) } := by
   obtain ⟨rX, hiL, hU⟩ := hi
   obtain ⟨h00, hrec, hnone, hph⟩ := hU.shape
   have hX0 : (G₁ 0).2 = .spawn j k := by rw [hg]; rfl
@@ -745,10 +746,11 @@ theorem inv_spawnParts {G₁ : ThreadId → Gh} {m₁ m' : Mem} {child : ThreadI
       · rwa [if_neg h] at hv
     rw [hjb v] at this; cases this
 
-/-- `Group.await` takes the three tasks: `main` goes to its joins. -/
-theorem inv_await {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat}
-    (hi : proto.inv (upd G 0 (gSpawn rM 3 k)) m) :
-    proto.inv (upd G 0 (gJoins rM 0 k)) { m with scOff := m.scOffIf true, groups := #[] } := by
+/-- `Group.await` takes the three tasks (`hgs`: the group records no task now): `main` goes to its
+joins. -/
+theorem inv_await {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat} {gs : Array (Ptr × GroupEntry)}
+    (hi : proto.inv (upd G 0 (gSpawn rM 3 k)) m) (hgs : ∀ u, gs.any (·.2 == .task u) = false) :
+    proto.inv (upd G 0 (gJoins rM 0 k)) { m with scOff := m.scOffIf true, groups := gs } := by
   obtain ⟨rX, hiL, hU⟩ := hi
   obtain ⟨h00, hrec, hnone, hph⟩ := hU.shape
   have hX0 : (upd G 0 (gSpawn rM 3 k) 0).2 = .spawn 3 k := by rw [upd_self]; rfl
@@ -765,7 +767,7 @@ theorem inv_await {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat}
   have hX : ∀ u, u ≠ 0 → upd G 0 (gJoins rM 0 k) u = upd G 0 (gSpawn rM 3 k) u := fun u hu => by
     rw [upd_ne _ _ hu, upd_ne _ _ hu]
   refine ⟨rX, hl.groups _, ⟨⟨h00, fun u hu1 hu => ?_, fun u hu => ?_, .inr ⟨0, k, Nat.zero_le _,
-    by omega, by show (upd G 0 (gJoins rM 0 k) 0).2 = _; rw [upd_self]; rfl, hsz, rfl,
+    by omega, by show (upd G 0 (gJoins rM 0 k) 0).2 = _; rw [upd_self]; rfl, hsz, hgs,
     fun u => ?_⟩⟩, hU.io, hU.rest, fun v hv => ?_⟩⟩
   · obtain ⟨jn, gt, hr, hj, hk'⟩ := hrec u hu1 hu
     have hu0 : u ≠ 0 := by unfold ThreadId at *; omega
@@ -801,7 +803,7 @@ theorem join_ok {G : ThreadId → Gh} {m : Mem} {i k : Nat} (hik : i < k) (hi : 
     · rfl
     · simp at this; exfalso; unfold ThreadId at *; omega
   subst hjn
-  exact ⟨hlt, join_run (m := { m with current := 0 }) hr rfl rfl (.inr (by simp [hgr]))⟩
+  exact ⟨hlt, join_run (m := { m with current := 0 }) hr rfl rfl (.inr (hgr _))⟩
 
 /-- `main`'s join of task `i + 1`: it takes the task's (empty) part. -/
 theorem inv_join {G₁ : ThreadId → Gh} {m m' : Mem} {rM : Res} {i k : Nat} (hik : i < k)
@@ -907,6 +909,20 @@ theorem eager_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat} (hp : rM.Plain) (
   rintro _ G' m' d' ⟨hd', hc', hi'⟩
   exact ⟨rfl, hd', hc', k, by omega, hi'⟩
 
+/-- At `main`'s stops before the await, the group records its `k` tasks. -/
+theorem groups_spawn {G : ThreadId → Gh} {m : Mem} {rM : Res} {j k : Nat}
+    (hi : proto.inv (upd G 0 (gSpawn rM j k)) m) : m.groups = grp k := by
+  obtain ⟨rX, -, hU⟩ := hi
+  obtain ⟨-, -, -, ⟨j, k', -, -, h0, -, hgr, -⟩ | ⟨i, k', -, -, h0, -⟩⟩ := hU.shape
+  · change (upd G 0 (gSpawn rM _ k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0; exact hgr
+  · change (upd G 0 (gSpawn rM _ k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0
+
+theorem grp_unawaited {m : Mem} {k : Nat} (hg : m.groups = grp k) (g : Ptr) :
+    m.groupAwaited g = false := by
+  refine Bool.eq_false_iff.mpr fun h => ?_
+  obtain ⟨i, hi, h⟩ := Array.any_iff_exists.mp h
+  simp [hg, grp, GroupEntry.isAwaiter] at h
+
 /-- One `Group.async` by `main` at its `j`-th async (`j < 3`, `k` tasks so far), under every
 execution that an environment can pick: a thread (task `k + 1`; on an assignment failure, `main`
 runs the task), `main`'s own `add`, or a deferred task (task `k + 1`, gated until the `await`). -/
@@ -927,7 +943,8 @@ theorem async_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat}
     rw [groupAsyncOutcomeC, if_pos rfl]
     refine WP.groupAsyncCFail fun k₂ hk₂ => ⟨gSpawn rM j k, hi₁', fun G₂ m₂ hg₂ hi₂ => ?_⟩
     obtain ⟨rP, hpP, hiP⟩ := inv_copy_plain hp hi₂ hg₂
-    refine ⟨fun _ => ?_, gOut rP (.task false), ⟨rfl, rP, hpP, rfl⟩, fun child m' hf => ?_⟩
+    refine ⟨fun _ => ?_, gOut rP (.task false), ⟨rfl, rP, hpP, rfl⟩,
+      grp_unawaited (groups_spawn hiP) _, fun child m' hf => ?_⟩
     · have hi₂' : proto.inv (upd G₂ 0 (gSpawn rM j k)) { m₂ with current := 0 } := by
         rw [← hg₂, upd_same]
         exact fits.inv_cur 0 hi₂ (by rw [hg₂]; exact (by decide : LPh.out ≠ LPh.gone))
@@ -944,7 +961,7 @@ theorem async_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat}
     refine WP.groupDeferC fun k₂ hk₂ => ⟨gSpawn rM j k, hi₁', fun G₂ m₂ hg₂ hi₂ => ?_⟩
     obtain ⟨rP, hpP, hiP⟩ := inv_copy_plain hp hi₂ hg₂
     refine ⟨gOut rP (.task false), ⟨rfl, rP, hpP, rfl⟩,
-      fun _ => ⟨rfl, .inr rfl⟩, fun child m' hf => ?_⟩
+      fun _ => ⟨rfl, .inr rfl⟩, grp_unawaited (groups_spawn hiP) _, fun child m' hf => ?_⟩
     obtain ⟨rfl, hc', hi'⟩ := inv_spawnParts hpP hj hiP (by rw [upd_self]) hf
     rw [upd_comm G₂ _ _ (Nat.succ_ne_zero k).symm, upd_upd] at hi'
     exact ⟨rfl, by omega, hc', k + 1, by omega, hi'⟩
@@ -1033,29 +1050,39 @@ theorem joins_spec {σ : Type} {s : σ} {k : Nat} :
     simp only [StateT.run_pure, pure_bind]
     exact joins_spec n (i + 1) (by omega) hc' hi' h
 
-/-- After the asyncs the group records the `k` tasks. -/
-theorem groups_spawn3 {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat}
-    (hi : proto.inv (upd G 0 (gSpawn rM 3 k)) m) : m.groups = grp k := by
-  obtain ⟨rX, -, hU⟩ := hi
-  obtain ⟨-, -, -, ⟨j, k', -, -, h0, -, hgr, -⟩ | ⟨i, k', -, -, h0, -⟩⟩ := hU.shape
-  · change (upd G 0 (gSpawn rM 3 k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0; exact hgr
-  · change (upd G 0 (gSpawn rM 3 k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0
+/-- `Group.await`'s end keeps `main`'s phase. -/
+theorem inv_done {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat}
+    (hi : proto.inv (upd G 0 (gJoins rM k k)) m) : proto.inv (upd G 0 (gJoins rM k k))
+      { m with groups := m.groups.filter (· != (gPtr, .awaiter m.current)) } := by
+  obtain ⟨rX, hiL, hU⟩ := hi
+  obtain ⟨h00, hrec, hnone, hph⟩ := hU.shape
+  refine ⟨rX, hiL.groups _ (so := m.scOff), ⟨⟨h00, hrec, hnone, ?_⟩, hU.io, hU.rest, hU.jle⟩⟩
+  obtain ⟨j, k', -, -, h0, -⟩ | ⟨i, k', hik, hk3, h0, hsz, hgr, hjb⟩ := hph
+  · change (upd G 0 (gJoins rM k k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0
+  · refine .inr ⟨i, k', hik, hk3, h0, hsz, fun u => ?_, hjb⟩
+    have h := hgr u
+    rw [← Array.any_toList, List.any_eq_false] at h ⊢
+    rw [Array.toList_filter]
+    exact fun e he => h e (List.mem_filter.mp he).1
 
-/-- `Group.await`'s take of the group's `k` tasks: 1 … k; the group is empty after it. -/
-theorem take_run {m : Mem} {k : Nat} (hk : k ≤ 3) (hg : m.groups = grp k) :
+/-- The group after `Group.await`'s take of its `k` tasks: `main` is its awaiter, if it had one. -/
+def taken (k : Nat) : Array (Ptr × GroupEntry) := if k = 0 then #[] else #[(gPtr, .awaiter 0)]
+
+/-- `Group.await`'s take of the group's `k` tasks: 1 … k. -/
+theorem take_run {m : Mem} {k : Nat} (hk : k ≤ 3) (hg : m.groups = grp k) (hc : m.current = 0) :
     ((Thread.groupTake gPtr).run m).run =
-      some (.ok (⟨List.range' 1 k⟩, { m with scOff := m.scOffIf true, groups := #[] })) := by
-  unfold Thread.groupTake
-  simp only [StateT.run_bind, StateT.run_get, pure_bind, hg]
-  rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl
-  · rw [show (grp 0).filter (·.1 != gPtr) = #[] by decide +kernel,
-      show ((grp 0).filter (·.1 == gPtr)).map (·.2) = ⟨List.range' 1 0⟩ by decide +kernel]; rfl
-  · rw [show (grp 1).filter (·.1 != gPtr) = #[] by decide +kernel,
-      show ((grp 1).filter (·.1 == gPtr)).map (·.2) = ⟨List.range' 1 1⟩ by decide +kernel]; rfl
-  · rw [show (grp 2).filter (·.1 != gPtr) = #[] by decide +kernel,
-      show ((grp 2).filter (·.1 == gPtr)).map (·.2) = ⟨List.range' 1 2⟩ by decide +kernel]; rfl
-  · rw [show (grp 3).filter (·.1 != gPtr) = #[] by decide +kernel,
-      show ((grp 3).filter (·.1 == gPtr)).map (·.2) = ⟨List.range' 1 3⟩ by decide +kernel]; rfl
+      some (.ok (⟨List.range' 1 k⟩, { m with scOff := m.scOffIf true, groups := taken k })) := by
+  have ht : m.groupTasks gPtr = ⟨List.range' 1 k⟩ := by
+    unfold Mem.groupTasks; rw [hg]
+    rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl <;> decide +kernel
+  have hr : (grp k).filter (·.1 != gPtr) ++
+      (if (⟨List.range' 1 k⟩ : Array ThreadId).isEmpty then #[] else #[(gPtr, .awaiter 0)]) =
+        taken k := by
+    rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl <;> decide +kernel
+  rw [Thread.groupTake_run (grp_unawaited hg _), ht, hc, hg, hr]
+
+theorem taken_no_task (k : Nat) (u : ThreadId) : (taken k).any (·.2 == .task u) = false := by
+  unfold taken; split <;> simp
 
 /-- After the `k` joins: `main` takes the counter back (`FLock.Inv.take`), which holds 3 (`k`
 tasks and `3 - k` of its own increments); every thread is joined, and the tasks' read shares of
@@ -1425,12 +1452,8 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     exact fits.inv_cur 0 hi₂ (by rw [hg₂]; exact (by decide : LPh.out ≠ LPh.gone))
   generalize hm₇ : ({ m₇' with current := 0 } : Mem) = m₇ at hi₇ ⊢
   have hc₇ : m₇.current = 0 := by rw [← hm₇]
-  have hrun := take_run hk3 (groups_spawn3 hi₇)
-  refine WP.bind (WP.callMC (fun e he => by rw [hrun] at he; cases he) fun tids m₈ hr => ?_)
-  rw [hrun] at hr
-  simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
-  obtain ⟨rfl, rfl⟩ := hr
-  refine ⟨rfl, ?_⟩
+  have hrun := take_run hk3 (groups_spawn hi₇) hc₇
+  refine WP.bind (WP.callMC_ok hrun rfl ?_)
   -- `main` is not an `Io` task: no cancelation
   refine WP.bind (WP.callMC (fun e he => by rw [isTask_run] at he; cases he) fun b m₈ hr => ?_)
   rw [isTask_run] at hr
@@ -1439,13 +1462,20 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
   obtain rfl : b = false := by rw [← hb]; simp [hc₇]
   refine ⟨rfl, ?_⟩
   simp only [Bool.false_eq_true, ↓reduceIte]
-  have hiA := inv_await hi₇
+  have hiA := inv_await hi₇ (taken_no_task k)
   rw [← Array.forIn_toList]
   simp only [StateT.run_bind]
-  refine WP.bind (joins_spec (k := k) (m := { m₇ with scOff := m₇.scOffIf true, groups := #[] }) k 0 (by omega) hc₇ hiA
-    fun rJoined G₄ m₁₁ d₄ hc₁₁ hi₁₁ => ?_)
-  simp only [StateT.run_pure]
-  refine WP.pure' ?_
+  refine WP.bind (joins_spec (k := k) (m := { m₇ with
+      scOff := m₇.scOffIf true, groups := taken k }) k 0 (by omega) hc₇ hiA
+    fun rJoined G₄ m₁₀ d₄ hc₁₀ hi₁₀ => ?_)
+  simp only [StateT.run_pure, pure_bind]
+  -- `main` is no longer the group's awaiter
+  refine WP.bind (WP.callMC_ok (Thread.groupDone_run _ _) rfl (WP.pure' ?_))
+  have hi₁₁ := inv_done hi₁₀
+  have hc₁₁ : ({ m₁₀ with
+    groups := m₁₀.groups.filter (· != (gPtr, .awaiter m₁₀.current)) } : Mem).current = 0 := hc₁₀
+  generalize ({ m₁₀ with
+    groups := m₁₀.groups.filter (· != (gPtr, .awaiter m₁₀.current)) } : Mem) = m₁₁ at hi₁₁ hc₁₁ ⊢
   simp only [StateT.run_bind]
   -- the counter holds 3
   obtain ⟨own, rX, r, ho, hp, hsz, hja, hbk, hb1, hio, hall⟩ := inv_final hi₁₁
@@ -1527,6 +1557,6 @@ theorem groupCounter_reclaim (env : Env) {σ : Placement} {fuel : Nat} {o : Nat 
     (fun _ _ _ _ _ hq => hq.2.1) rfl (main_spec σ io) h
   exact hq
 
-nonvacuity_witness take_run := ⟨{ groups := grp 3 }, 3, Nat.le_refl 3, rfl, trivial⟩
+nonvacuity_witness take_run := ⟨{ groups := grp 3 }, 3, Nat.le_refl 3, rfl, rfl, trivial⟩
 
 end Iogroup.GroupCounter

@@ -14,7 +14,7 @@
 # fields at several arities and both byte orders, overlapping fields rejected) and plain accesses
 # of atomic words that keep their tag (AtomicPlain) and accesses of a struct whose fields several
 # parts own (Parts) and thread steps by the sequential rules with the locality of their command
-# (Threads; EnvHostThread: host requests with the claim of their buffer) and views of atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
+# (Threads; EnvHostThread: host requests with the claim of their buffer, and the closes of the host's files) and views of atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
 # as their fields (Structs: a derived layout's `LawfulEnc`, split and join, padding, fail-closed
 # cases) and a stored value at another element type (ByteViews: sub-words of integers, array items,
 # floats, both byte orders, the payload of an error union or optional as a cell of its own;

@@ -2963,7 +2963,9 @@ jobs:
           lake env lean --run tests/roadmap/cancellation/Schedules.lean
           python3 -B scripts/mutation_kill_log.py --check tests/roadmap/cancellation/Schedules.lean \
             tests/roadmap/cancellation/Schedules.lean await-take-no-stop await-test-no-stop \
-            cancel-take-no-stop request-no-stop requests-together requests-in-spawn-order
+            cancel-take-no-stop request-no-stop requests-together requests-in-spawn-order \
+            awaiter-not-recorded take-ignores-awaiter add-ignores-awaiter empty-group-awaited \
+            awaiter-never-ends awaiter-ends-before-joins awaiter-kept-on-cancel any-end-clears-awaiter
 
       # Qualify the complete Zig 0.16.0 Linux translation selected above. The explicit
       # assembly/libm policy is reviewed for this profile and the pinned Lean release.

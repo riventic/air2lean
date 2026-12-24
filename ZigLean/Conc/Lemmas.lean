@@ -89,6 +89,18 @@ theorem WP.callMC {x : MemM α} {s : σ} {Q : α × σ → (ThreadId → γ) →
     P.WP t ((callMC x : CM Tgt σ α).run s) Q G m n :=
   WP.liftM (x := x) herr h hnone
 
+/-- A `MemM` call with a known successful run that keeps the number of threads. -/
+theorem WP.callMC_ok {α : Type} {x : MemM α} {v : α} {m' : Mem} {s : σ}
+    {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop} (hx : (x.run m).run = some (.ok (v, m')))
+    (hsz : m'.threads.size = m.threads.size) (h : Q (v, s) G m' n) :
+    P.WP t ((Zig.callMC x : CM Tgt σ α).run s) Q G m n := by
+  refine WP.callMC (fun e he => ?_) (fun a m'' hr => ?_) fun hn => by rw [hx] at hn; cases hn
+  · rw [hx] at he; cases he
+  · rw [hx] at hr
+    simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
+    obtain ⟨rfl, rfl⟩ := hr
+    exact ⟨hsz, h⟩
+
 /-- Forming a derived pointer in bounds (`ptrProject`, MM-3): no stop, no error, the memory
 does not change. -/
 theorem WP.callMC_ptrProject {p : Ptr} {f : Ptr → Ptr} {s : σ}
@@ -1960,7 +1972,7 @@ theorem race_of {m : Mem} {b o len : Nat} {k : AccessKind} {e : FootprintEntry}
 /-- `Thread.join` of a thread that the current thread spawned and did not join yet. -/
 theorem join_run {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
     (hs : rec.spawner = m.current) (hj : rec.joined = false)
-    (hg : rec.gated = false ∨ m.groups.any (·.2 == tid) = false := by exact .inl rfl) :
+    (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
     ∃ m', ((Thread.join tid).run m).run = some (.ok ((), m')) := by
   have hng : m.isGated tid = false := by rcases hg with hg | hg <;> simp [Mem.isGated, hr, hg]
   unfold Thread.join
@@ -2955,18 +2967,49 @@ theorem fork_clocks_one {c : Array VClock} {b : VClock} (h : c.size = 1) (u : Na
     exact ⟨x, Array.toList_inj.mp (by simp [hx])⟩
   rcases (by omega : u = 0 ∨ u = 1) with rfl | rfl <;> rfl
 
+/-- A fork keeps the groups' awaiters. -/
+theorem Thread.fork_awaited {gated : Bool} {m m' : Mem} {c t : ThreadId} {g : Ptr}
+    (h : ((Thread.forkWith gated).run { m with current := t }).run = some (.ok (c, m'))) :
+    m'.groupAwaited g = m.groupAwaited g := by
+  rw [Proto.forkWith_run] at h
+  cases h
+  rfl
+
+/-- A group without an awaiter takes a new task. -/
+theorem Thread.groupAdd_run {m : Mem} {g : Ptr} (tid : ThreadId) (h : m.groupAwaited g = false) :
+    ((Thread.groupAdd g tid).run m).run = some (.ok ((),
+      { m with scOff := m.scOffIf true, groups := m.groups.push (g, .task tid) })) := by
+  unfold Thread.groupAdd
+  simp only [StateT.run_bind, StateT.run_get, pure_bind, h]
+  rfl
+
+/-- The take of a group without an awaiter: the current thread is its awaiter now, if it had a task. -/
+theorem Thread.groupTake_run {m : Mem} {g : Ptr} (h : m.groupAwaited g = false) :
+    ((Thread.groupTake g).run m).run = some (.ok (m.groupTasks g,
+      { m with
+        scOff := m.scOffIf true
+        groups := (m.groups.filter fun e => e.1 != g) ++
+          if (m.groupTasks g).isEmpty then #[] else #[(g, .awaiter m.current)] })) := by
+  unfold Thread.groupTake
+  simp only [StateT.run_bind, StateT.run_get, pure_bind, h]
+  rfl
+
+theorem Thread.groupDone_run (g : Ptr) (m : Mem) :
+    ((Thread.groupDone g).run m).run = some (.ok ((),
+      { m with groups := m.groups.filter (· != (g, .awaiter m.current)) })) := rfl
+
 /-- The thread outcome of `Io.Group.async(g, io, f, args)`: a spawn of `tgt`, which the group at
 `g` records, or, when the environment's assignment fails (a proof with `Proto.spawnFails`), the
-task in the caller (`fallback`). -/
+task in the caller (`fallback`). No thread awaits the group (`Mem.groupAwaited`). -/
 theorem WP.groupAsyncCFail {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
       (P.spawnFails = true →
         P.WP t ((Zig.callC fallback : CM Tgt σ Unit).run s) Q G₁ { m₁ with current := t } k) ∧
-      ∃ g₀, P.init tgt g₀ ∧ ∀ child m',
+      ∃ g₀, P.init tgt g₀ ∧ m₁.groupAwaited g = false ∧ ∀ child m',
         (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
         Q ((), s) (upd G₁ child g₀)
-          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, child) } k)
+          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, .task child) } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n := by
   unfold Zig.groupAsyncC
@@ -2974,22 +3017,20 @@ theorem WP.groupAsyncCFail {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt
   refine WP.bind (WP.bind (WP.sync (fun k hk => ?_) hcost))
   obtain ⟨gh, hi, hc⟩ := h k hk
   refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
-  obtain ⟨hfail, g₀, hg₀, hk'⟩ := hc G₁ m₁ hg hi₁
+  obtain ⟨hfail, g₀, hg₀, hna, hk'⟩ := hc G₁ m₁ hg hi₁
   refine ⟨fun hp e => WP.pure' (hfail hp), g₀, hg₀, fun child m' hf => WP.pure' ?_⟩
   dsimp only
-  refine WP.callMC (fun e he => (MemM.modify_err he).elim) fun a m'' hr => ?_
-  have := modify_ok hr
-  subst this
-  exact ⟨rfl, hk' child m' hf⟩
+  exact WP.callMC_ok (Thread.groupAdd_run child ((Thread.fork_awaited hf).trans hna)) rfl
+    (hk' child m' hf)
 
 /-- `WP.groupAsyncCFail` in a proof for `available` environments only. -/
 theorem WP.groupAsyncC {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
-      ∃ g₀, P.init tgt g₀ ∧ ∀ child m',
+      ∃ g₀, P.init tgt g₀ ∧ m₁.groupAwaited g = false ∧ ∀ child m',
         (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
         Q ((), s) (upd G₁ child g₀)
-          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, child) } k)
+          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, .task child) } k)
     (hsf : P.spawnFails = false := by rfl)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n :=
@@ -2999,14 +3040,16 @@ theorem WP.groupAsyncC {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Uni
     hcost
 
 /-- A deferred `Io.Group.async` task (`groupDeferC`): a gated spawn of `tgt`, which the group at
-`g` records; in strict mode the task's ghost value satisfies `joins` (it waits at its `gate`). -/
+`g` records (no thread awaits it, `Mem.groupAwaited`); in strict mode the task's ghost value satisfies
+`joins` (it waits at its `gate`). -/
 theorem WP.groupDeferC {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
-      ∃ g₀, P.init tgt g₀ ∧ (P.strict = true → P.joins g₀) ∧ ∀ child m',
+      ∃ g₀, P.init tgt g₀ ∧ (P.strict = true → P.joins g₀) ∧ m₁.groupAwaited g = false ∧
+        ∀ child m',
         (Thread.forkGated.run { m₁ with current := t }).run = some (.ok (child, m')) →
         Q ((), s) (upd G₁ child g₀)
-          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, child) } k)
+          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, .task child) } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.groupDeferC g io tgt : CM Tgt σ Unit).run s) Q G m n := by
   unfold Zig.groupDeferC
@@ -3014,12 +3057,10 @@ theorem WP.groupDeferC {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
   refine WP.bind (WP.bind (WP.sync (fun k hk => ?_) hcost))
   obtain ⟨gh, hi, hc⟩ := h k hk
   refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
-  obtain ⟨g₀, hg₀, hj₀, hk'⟩ := hc G₁ m₁ hg hi₁
+  obtain ⟨g₀, hg₀, hj₀, hna, hk'⟩ := hc G₁ m₁ hg hi₁
   refine ⟨g₀, hg₀, hj₀, fun child m' hf => WP.pure' ?_⟩
-  refine WP.callMC (fun e he => (MemM.modify_err he).elim) fun a m'' hr => ?_
-  have := modify_ok hr
-  subst this
-  exact ⟨rfl, hk' child m' hf⟩
+  exact WP.callMC_ok (Thread.groupAdd_run child ((Thread.fork_awaited hf).trans hna)) rfl
+    (hk' child m' hf)
 
 /-! ## Errors of atomic ops (audit soundness-2026-10-14 S4)
 
