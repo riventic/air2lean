@@ -2893,6 +2893,14 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
                    imports := c.imports })
     fun ex => return .error (← ex.toMessageData.toString)
 
+/-- A generated allocator state (`Air2Lean.InvGen.statesOf`): its struct (its creator where the
+struct is not found), the function that makes an allocator of it, and the family with its text and
+the library module that states it, or why there is none. -/
+structure StateOut where
+  struct : Name
+  creator : Name
+  result : Except String (String × String × Name)
+
 /-- The loops of `module`, all with their bodies in the namespace `ns`, sorted. -/
 def loopsOf (module ns : Name) : MetaM (Array (Name × Name)) := do
   let env ← getEnv
@@ -2902,7 +2910,6 @@ def loopsOf (module ns : Name) : MetaM (Array (Name × Name)) := do
     if let some (.defnInfo d) := env.find? n then
       for l in ← loopApps d.value do
         if !out.contains l then out := out.push l
-  if out.isEmpty then throwError "module {module} runs no `Zig.loop`"
   if let some (b, _) := out.find? (!ns.isPrefixOf ·.1) then
     throwError "the loop body {b} is outside the namespace {ns}"
   return out.qsort (fun a b => a.1.toString < b.1.toString)
@@ -2916,13 +2923,17 @@ changes the pruning (the library is not hashed; `scripts/invgen.py check` finds 
 entry in `loops` names its family and the facts Houdini pruned (`pruned`), or why it has no
 invariant (`none`), and the function that runs the loop with its fingerprint (`function`,
 `fingerprint`, from `fingerprints`: `[definition, fingerprint]` of the translated functions,
-`docs/stable-generation.md`), so that a stale file says which loops' functions changed. The
+`docs/stable-generation.md`), so that a stale file says which loops' functions changed. `states`
+(the module's allocator states, `Air2Lean.InvGen.statesOf`) follow the loops, each with its entry in
+the record's `states`: its family or why it has no invariant, and the function that creates it. The
 current environment must import `ZigLean.Sep.Fsym.AutoAll`: the pruning walks run `fsym`. -/
 def generate (module ns : Name) (generator inputs : Json) (specs contracts : Array Name := #[])
-    (fingerprints : Array (String × String)) (pointees : Pointees := #[]) :
-    MetaM (String × Array (String × String)) := do
+    (fingerprints : Array (String × String)) (pointees : Pointees := #[])
+    (states : Array StateOut := #[]) : MetaM (String × Array (String × String)) := do
   let rules ← contracts.mapM fun r => return (← contractOf r, r)
   let all ← loopsOf module ns
+  if all.isEmpty && states.isEmpty then
+    throwError "module {module} runs no `Zig.loop` and has no allocator state"
   -- The inner loops that each body runs. A loop is generated after them: the walks of its step
   -- apply their generated definitions (`Cand.deps`), and without them it gets none.
   let inner ← all.mapM fun (b, _) => do
@@ -2970,6 +2981,21 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
     | .error why =>
       loops := loops.push (Json.mkObj (head ++ [("none", Json.str why)]))
       skipped := skipped.push (loop, why)
+  let mut stateRecords := #[]
+  for st in states do
+    let state := relName ns st.struct
+    let f := relName ns st.creator
+    let some (_, fp) := fingerprints.find? (·.1 == f) | throwError "no fingerprint of {f}"
+    let head : List (String × Json) :=
+      [("state", Json.str state), ("function", Json.str f), ("fingerprint", Json.str fp)]
+    match st.result with
+    | .ok (family, text, lib) =>
+      stateRecords := stateRecords.push (Json.mkObj (head ++ [("family", Json.str family)]))
+      defs := defs.push text
+      unless libs.contains lib do libs := libs.push lib
+    | .error why =>
+      stateRecords := stateRecords.push (Json.mkObj (head ++ [("none", Json.str why)]))
+      skipped := skipped.push (state, why)
   let body := s!"import {module}\n\
     {String.join (specs.toList.map (s!"import {·}\n"))}\
     {String.join ((libs.qsort (·.toString < ·.toString)).toList.map (s!"import {·}\n"))}\
@@ -2986,9 +3012,11 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
     {"\n".intercalate defs.toList}\n\
     end {ns}\n"
   -- (a file generated with contracts: the modules that state them, and the rules)
-  let extra : List (String × Json) := if contracts.isEmpty then [] else [
+  -- (and the allocator states, if the module has any)
+  let extra : List (String × Json) := (if contracts.isEmpty then [] else [
     ("specs", Json.arr (specs.map (Json.str ·.toString))),
-    ("contracts", Json.arr (contracts.map (Json.str ·.toString)))]
+    ("contracts", Json.arr (contracts.map (Json.str ·.toString)))]) ++
+    (if stateRecords.isEmpty then [] else [("states", Json.arr stateRecords)])
   let fields : List (String × Json) := [
     ("version", (3 : Nat)), ("generator", generator), ("inputs", inputs),
     ("module", module.toString), ("namespace", ns.toString), ("loops", Json.arr loops),

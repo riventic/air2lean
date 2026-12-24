@@ -61,6 +61,8 @@ FIRST = [
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
      'QueueAdt'),
     ('tests/roadmap/c-libc/CLibc/Inv.lean', 'tests/roadmap/c-libc', 'CLibc.Gen', 'CLibc'),
+    ('tests/roadmap/alloc-fba/AllocFba/Inv.lean', 'tests/roadmap/alloc-fba', 'AllocFba.Gen',
+     'AllocFba.Gen'),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -273,15 +275,16 @@ def fingerprints(doc):
 
 def changed_functions(committed, fresh):
     """The functions whose fingerprints differ between the records of two generated files (each
-    loop's `function` and `fingerprint`), with their loops; a function only one record has
-    counts as changed."""
+    loop's and allocator state's `function` and `fingerprint`), with their loops and states; a
+    function only one record has counts as changed."""
     def loops(text):
         prefix = integrity()['INVGEN_PREFIX']
         first = text.split(b'\n', 1)[0]
         if not first.startswith(prefix):
             raise ValueError('no record')
         record = json.loads(first[len(prefix):])
-        return [(e['loop'], e['function'], e['fingerprint']) for e in record['loops']]
+        return [(e.get('loop') or e['state'], e['function'], e['fingerprint'])
+                for e in record['loops'] + record.get('states', [])]
     try:
         old, new = loops(committed), loops(fresh)
     except (ValueError, KeyError, TypeError):

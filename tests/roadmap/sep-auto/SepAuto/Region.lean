@@ -472,4 +472,32 @@ theorem carve_start_realign (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array By
           ⟪t.size = bs.size - k⟫ ⋆ up (regionIn (p.add k) A S K 1 t)) := by
   fsym
 
+/-- An empty region beside the whole one (ledger #66's first goal, `up_region_empty`). -/
+theorem empty_beside (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (_hb : 0 < bs.size) :
+    FTotalTriple (up (regionIn p A S K 1 bs)) (pure () : MemM Unit)
+      (fun _ => (FAssn.ex fun pad : Array Byte =>
+          ⟪pad.size = 0⟫ ⋆ up (regionIn p A S K 1 pad)) ⋆ up (regionIn p A S K 1 bs)) := by
+  fsym
+
+/-- The padding before an aligned part, of a size `d` that the case `d = 0` leaves empty. -/
+theorem empty_padding (p : Ptr) (A S d : Nat) (K : BlockKind) (bs : Array Byte) (hd : d ≤ bs.size)
+    (ha : (A + p.off.toNat + d) % 8 = 0) :
+    FTotalTriple (up (regionIn p A S K 1 bs)) (pure () : MemM Unit)
+      (fun _ => (FAssn.ex fun pad : Array Byte => ⟪pad.size = d⟫ ⋆ up (regionIn p A S K 1 pad)) ⋆
+        FAssn.ex fun t : Array Byte => ⟪t.size = bs.size - d⟫ ⋆ up (regionIn (p.add d) A S K 8 t)) := by
+  by_cases h : d = 0
+  · subst h; fsym
+  · fsym
+
+set_option linter.unusedVariables false in
+/-- No region of one byte is made beside the whole one. -/
+example (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (hb : 0 < bs.size) : True := by
+  fail_if_success
+    have : FTotalTriple (up (regionIn p A S K 1 bs)) (pure () : MemM Unit)
+        (fun _ => (FAssn.ex fun pad : Array Byte =>
+            ⟪pad.size = 1⟫ ⋆ up (regionIn p A S K 1 pad)) ⋆ up (regionIn p A S K 1 bs)) := by
+      fsym
+      done
+  trivial
+
 end SepAuto.Region

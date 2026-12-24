@@ -1036,26 +1036,22 @@
   {
    "id": "65",
    "title": "An update's Q₀ is compared with library atoms only",
-   "status": "open",
+   "status": "closed",
    "requester": "fba-reset",
-   "progress": "open, reproduction unstable (2026-11-24, scratch probes, not in the tree). With `def Pub64 p : FAssn := fun r => (FAssn.ex fun v => apts p v) r`, `def Fee65 q := apts q 0#64` and the update `pub65 : v.toNat < 10 → EUpd (apts p v ⋆ apts q 0#64) (Pub64 p ⋆ Fee65 q)`, the goal `FTotalTriple (apts q 0#64 ⋆ apts p x) (pure ()) (fun _ => Pub64 p ⋆ apts q 0#64)` under `hx : x.toNat < 5` is left by `fsym [pub65]` as `EUpd (apts q 0#64 ⋆ apts p x) (Pub64 p ⋆ apts q 0#64)`. The same goal with the definitions named `Pub`, `Zero` and the update `pub_zero`, in another file, is closed. The cause of the difference was not found (suspected: an order of heads by name in `tryUpd`); the next step is to find it with `set_option trace` on both.",
+   "progress": "DONE on claude/p09-fba-inv. Where the planner does not reach the return's postcondition from `Q₀` as written, `tryUpd` plans again with `Q₀`'s definitions unfolded, also below its existentials (`unfoldLeavesEx`, ZigLean/Sep/Fsym/Auto.lean). The recorded probe (`Pub64`, `Fee65`) closes. Regressions: sep-auto Updates (`Folded.unfolded_post`), RegisteredUpd (`ret_take`).",
    "request": "**An update's Q₀ is compared with library atoms only**: `tryUpd` does not unfold Q₀'s user definitions, so a Q₀ written with a library definition (`allocPost`, `pshare`, `epFee`) does not close against Qv. WORKAROUND (FBA Full.lean): Q₀ written with explicit library atoms (`bshare`, `epTok ⋆ ⟪0 < φ⟫`, explicit tuples).",
-   "workaround_sites": [
-    "tests/roadmap/alloc-fba/AllocFba/Full.lean"
-   ],
-   "deletion_plan": "restate Q0 with the library definitions (`allocPost`, `pshare`, `epFee`) once tryUpd unfolds Q0's user definitions; delete the explicit-atom form."
+   "workaround_sites": [],
+   "deletion_plan": "Done: `alloc_upd` with its explicit atoms is deleted; the bump family's `bump_alloc` (ZigLean/Sep/Inv/Bump.lean) serves it."
   },
   {
    "id": "66",
    "title": "The planner cannot produce an empty region",
-   "status": "open",
+   "status": "closed",
    "requester": "fba-reset",
-   "progress": "open, goal (1) only. Goal (2) DONE claude/page-align (2026-12-21, PR #1307): `carve` realigns a part at an address that is a multiple of the wanted alignment (`up_region_realign`, ZigLean/Sep/Fsym/AutoRules.lean), regression `SepAuto.Region.carve_start_realign`; the FBA workaround stays for goal (1). Before: reproduced minimally 2026-11-24 (SepAuto/LedgerOpen.lean, row 66), two goals: (1) from `regionIn p A S K 1 bs`, the post `(∃ pad, ⟪pad.size = 0⟫ ⋆ regionIn p A S K 1 pad) ⋆ regionIn p A S K 1 bs` is left as one `EUpd` (no empty region is made); (2) a carve at the start to a larger alignment that the start has (`8 ∣ p.off.toNat`, `8 ∣ A`): `regionIn p A S K 8 (bs.extract 0 k) ⋆ ∃ t, ⟪t.size = bs.size - k⟫ ⋆ regionIn (p.add k) A S K 1 t` is left as one `EUpd`. Planner work in the region provider (an empty-region producer, and a carve that raises the alignment from divisibility facts).",
+   "progress": "DONE. Goal (1) on claude/p09-fba-inv: a postcondition region of unknown bytes whose size is `0` is made beside a state region of its labels (`makeEmpty`, ZigLean/Sep/Fsym/Auto.lean; `up_region_empty`, AutoRules.lean). Goal (2) on claude/page-align (2026-12-21, PR #1307): `carve` realigns a part at an address that is a multiple of the wanted alignment (`up_region_realign`). Regressions: sep-auto Region (`empty_beside`, `empty_padding`, `carve_start_realign`; a region of one byte beside the whole one is rejected).",
    "request": "**The planner cannot produce an empty region** (a padding of size 0) nor carve a region at its exact start with a different alignment (`2^k ∣ 1`). WORKAROUND (FBA `alloc_upd`): the update takes the whole tail and outputs the grant region and the new tail.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-fba/AllocFba/Full.lean"
-   ],
-   "deletion_plan": "split `alloc_upd` back into carve and grant once the planner produces an empty region and carves at an exact start with a different alignment."
+   "workaround_sites": [],
+   "deletion_plan": "Done: `alloc_upd` is deleted; the grant with its padding is one update of the bump family (`bump_alloc`), since the padding becomes junk of the ledger's coverage and not a region of the return."
   },
   {
    "id": "enum-literal-unify",
@@ -1070,14 +1066,12 @@
   {
    "id": "67",
    "title": "updHeads keeps a user head folded only at Qv's top level",
-   "status": "open",
+   "status": "closed",
    "requester": "fba-reset",
-   "progress": "open, no discriminating repro yet (2026-11-24, scratch probes): with `Pub64` as in row 65 and `pub67 : v.toNat < 10 → EUpd (apts p v) (Pub64 p)`, the nested goal (post `Own67 p q`, `def Own67 p q := apts q 0#64 ⋆ Body67 p`, `def Body67 p := Pub64 p ⋆ emp`) is left as `EUpd (apts q 0#64 ⋆ apts p x) (Own67 p q)`, but so is the control with the head at the top level (post `apts q 0#64 ⋆ Pub64 p`): a one-atom update beside a framed atom is not applied in this form at all, so the probe does not isolate the nesting. FBA's `fown` is still written out (AllocFba/Full.lean). Next step: a control that passes (the shape of FBA's own update), then nest it.",
+   "progress": "DONE on claude/p09-fba-inv. The nested goal of the recorded probe closes (`Own67`, `Body67`). Its control had failed for another reason: `pub67` without a named pointer fits both words of the state and took the framed one. Regressions: sep-auto Updates (`Folded.nested_head`), RegisteredUpd (`ret_nested`: the head below an existential of another definition).",
    "request": "**`updHeads` keeps a user head folded only at Qv's top level**: a head nested under another definition (`fbody`) is unfolded. WORKAROUND: FBA `fown` written out (no `fbody`).",
-   "workaround_sites": [
-    "tests/roadmap/alloc-fba/AllocFba/Full.lean"
-   ],
-   "deletion_plan": "write `fown` with `fbody` once updHeads keeps a nested user head folded."
+   "workaround_sites": [],
+   "deletion_plan": "Done: `fown` is deleted; the invariant is generated over the family's one atom `bump`."
   },
   {
    "id": "68",
@@ -1425,9 +1419,9 @@
   {
    "id": "P09-E5",
    "title": "@[fsym_upd] ghost-update registry keyed by heads, tried at returns",
-   "status": "open",
+   "status": "closed",
    "requester": "P09",
-   "progress": "pending maintainer approval",
+   "progress": "DONE on claude/p09-fba-inv: `@[fsym_upd]` (`GhostUpd`, `fsymUpdExt`, ZigLean/Sep/Fsym/AutoAttr.lean) keyed by the `@[fsym_atom]` heads of both sides, tried at a return that neither the planner nor a caller's update closes, used only where it closes the return; the unknowns are read off the return (`readReturn`, Auto.lean). Approved by the maintainer 2026-10-15 (docs/invariant-synthesis.md, Maintainer decisions 1: engine requests P09-E1 to E5); registry entry in assurance/proof-framework.json approved by the coordinator 2026-12-24. First user: the bump-ledger family (ZigLean/Sep/Inv/Bump.lean). Regression: sep-auto RegisteredUpd (wrong index, too small a region, no `EUpd` and no atom rejected).",
    "request": "`@[fsym_upd]` ghost-update registry keyed by heads, tried at returns; generalizes caller updates (9f); replaces #64–#67 workarounds with the bump-ledger family",
    "workaround_sites": [],
    "deletion_plan": ""

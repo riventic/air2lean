@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 255 rows, 45 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 255 rows, 41 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -29,13 +29,9 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [lake-needs-race](#row-lake-needs-race) | Lake 4.34 creates the jobs of concurrent `needs` facet keys twice and can deadlock | lake-hang lane (arc hangs of the assurance extraction and kernel-replay builds, 2026-11-04) | `scripts/assumptions.py`, `tests/roadmap/fixtures-lake/test_needs_race.py` | When a toolchain update fixes the race, the control assertion of tests/roadmap/fixtures-lake/test_needs_race.py fails. Then delete assumptions.needs_first (its callers build only the generated modules again), delete the test, and close this row. |
 | [code-instance-copies](#row-code-instance-copies) | A std module's code-structure instance is hand-written text repeated per translation: five copies of the `LinuxWakeCode`/`ThreadMutexCode` instance, three each of `ThreadFutexCode`, `ThreadCondCode` and `ThreadEventCode`, six of `ThreadHandoffCode` | lane threadsync-cond (PR 3 of threadsync-0141, coordinator brief 2026-12-14) | `Proofs/Threadsync/Futex.lean`, `Proofs/Threadsync/ThreadMutex.lean`, `Proofs/Threadsync/MutexCases.lean`, `Proofs/Threadsync/DeadlineInit.lean`, `Proofs/Threadsync/Cond.lean`, `Proofs/Threadsync/CondCases.lean`, `Proofs/Threadsync/Event.lean`, `Proofs/Threadsync/EventCases.lean`, `Proofs/Threadsync/Handoff.lean`, `Proofs/Threadsync/HandoffCases.lean`, `Proofs/Threadsync/Mutex.lean`, `Proofs/Threadsync/WaitGroup.lean`, `Proofs/Threadsync/WaitGroupCases.lean`, `Proofs/Lists/Append.lean`, `Proofs/Lists/AppendCases.lean`, `Proofs/Lists/Policy.lean`, `Proofs/Lists/PolicyCases.lean` | Replace the hand-written instances (`linuxWake`, `mutexCode`, `futexCode`, `condCode`, `eventCode`, the hand-off's `code`/`allCode`/`handoffCode`/`handoffAllCode`, and the case `dinit_eq`/`errno_nonneg`) and the clients' `code` instances of `ThreadMutexCounterCode` and `ThreadWaitGroupCode` (with their `kW`/`finW`/`finM`/`finWG`/`tallyInit`/`*_eq`/`dispatch_*` helpers) of the thirteen workaround sites by the generated ones, one per translation, delete the copies, and close this row. |
 | [27](#row-27) | Planning a user rule whose precondition holds an if-guarded grant (I.owned 0 s.ptr bs = if bs.size = 0 then... | one-logic-alloc | `tests/roadmap/alloc-fba/AllocFba/Wrappers.lean` | state realloc_spec through reallocAdvanced_spec once fsym plans an if-guarded grant against the opened state; delete the inlined walk. |
-| [65](#row-65) | An update's Q₀ is compared with library atoms only | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | restate Q0 with the library definitions (`allocPost`, `pshare`, `epFee`) once tryUpd unfolds Q0's user definitions; delete the explicit-atom form. |
-| [66](#row-66) | The planner cannot produce an empty region | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | split `alloc_upd` back into carve and grant once the planner produces an empty region and carves at an exact start with a different alignment. |
-| [67](#row-67) | updHeads keeps a user head folded only at Qv's top level | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | write `fown` with `fbody` once updHeads keeps a nested user head folded. |
 | [70d](#row-70d) | Conc/Returns: no client yet | csl/T-term | - | first client: a turn-counting protocol proof (T-term, research C13); if T-term is dropped, delete with Proto.cost. |
 | [arena-resize-update-cost](#row-arena-resize-update-cost) | (perf) whole-state updates at every return: the arena's resize | arena-gen (arena macros -> fsym) | - | - |
 | [carve-size-probes](#row-carve-size-probes) | A carve's size probes searched the case facts of other regions | arena-retain (retaining reset over wpts headers) | - | - |
-| [P09-E5](#row-p09-e5) | @[fsym_upd] ghost-update registry keyed by heads, tried at returns | P09 | - | - |
 | [golden-schema-12](#row-golden-schema-12) | the committed schema-11 goldens migrate to schema 12, so their residual goals and counterexample sites get Zig source spans | P08 lane p08-diag (2026-12-17; coordinator: not part of P08, sequenced separately) | - | - |
 | [naming-simprocs-cost](#row-naming-simprocs-cost) | the name-keeping normalization costs no more than the lemmas it replaces | P08 lane p08-diag (2026-12-17; coordinator: record, do not work around) | - | - |
 | [cond-start-anywhere](#row-cond-start-anywhere) | a condition's start at any point of a program: `FCond.Inv.start` asks an empty futex queue and the condition's words `Ok` at every thread | lane lock-start (2026-11-25), the rest of #lock-start-anywhere; `FRw.Base.start` (RwLockStart.lean) and `RwProd.start` (RwProdStart.lean) inherit it | - | - |
@@ -170,7 +166,10 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [62](#row-62) | A struct access over several parts in a thread |
 | [63](#row-63) | planShares' split ignores tags |
 | [64](#row-64) | An update at a return against a state with an undecided if |
+| [65](#row-65) | An update's Q₀ is compared with library atoms only |
+| [66](#row-66) | The planner cannot produce an empty region |
 | [enum-literal-unify](#row-enum-literal-unify) | A rule's named enum literal does not unify with the same value in constructor form |
+| [67](#row-67) | updHeads keeps a user head folded only at Qv's top level |
 | [68](#row-68) | WP walk: a side goal whose unknown is fixed by a LATER conjunct is not re-solved |
 | [68d](#row-68d) | Thread/ThreadCall (WP.call_fowned): used by fsym's WP backend |
 | [69](#row-69) | WP rules are tried on a command with a different head; the failed unification unfolds both generated functions |
@@ -202,6 +201,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [P09-E2](#row-p09-e2) | strongest-postcondition inference at returns for FTotalTriple/FTriple and the thread backends, as inferPost... |
 | [P09-E3](#row-p09-e3) | abduction report |
 | [P09-E4](#row-p09-e4) | @[fsym_inv] loop-invariant registry |
+| [P09-E5](#row-p09-e5) | @[fsym_upd] ghost-update registry keyed by heads, tried at returns |
 | [residual-air-site](#row-residual-air-site) | a residual goal names its AIR instruction, so a failed obligation maps to its Zig file and line |
 | [lock-start-anywhere](#row-lock-start-anywhere) | a lock's start at any point of a program: the clock, waiter and atomics premises of `FLock.Inv.make` range over the whole machine |
 | [list-walk-step](#row-list-walk-step) | a list walk's step from its invariant: split the ghost list by the cursor's test, unfold and fold the list |
@@ -1309,28 +1309,24 @@ Request: **An update at a return against a state with an undecided `if`** (FBA `
 <a id="row-65"></a>
 ### #65 An update's Q₀ is compared with library atoms only
 
-Status: **open**. Requester: fba-reset.
+Status: **closed**. Requester: fba-reset.
 
-Progress: open, reproduction unstable (2026-11-24, scratch probes, not in the tree). With `def Pub64 p : FAssn := fun r => (FAssn.ex fun v => apts p v) r`, `def Fee65 q := apts q 0#64` and the update `pub65 : v.toNat < 10 → EUpd (apts p v ⋆ apts q 0#64) (Pub64 p ⋆ Fee65 q)`, the goal `FTotalTriple (apts q 0#64 ⋆ apts p x) (pure ()) (fun _ => Pub64 p ⋆ apts q 0#64)` under `hx : x.toNat < 5` is left by `fsym [pub65]` as `EUpd (apts q 0#64 ⋆ apts p x) (Pub64 p ⋆ apts q 0#64)`. The same goal with the definitions named `Pub`, `Zero` and the update `pub_zero`, in another file, is closed. The cause of the difference was not found (suspected: an order of heads by name in `tryUpd`); the next step is to find it with `set_option trace` on both.
+Historical note: DONE on claude/p09-fba-inv. Where the planner does not reach the return's postcondition from `Q₀` as written, `tryUpd` plans again with `Q₀`'s definitions unfolded, also below its existentials (`unfoldLeavesEx`, ZigLean/Sep/Fsym/Auto.lean). The recorded probe (`Pub64`, `Fee65`) closes. Regressions: sep-auto Updates (`Folded.unfolded_post`), RegisteredUpd (`ret_take`).
 
 Request: **An update's Q₀ is compared with library atoms only**: `tryUpd` does not unfold Q₀'s user definitions, so a Q₀ written with a library definition (`allocPost`, `pshare`, `epFee`) does not close against Qv. WORKAROUND (FBA Full.lean): Q₀ written with explicit library atoms (`bshare`, `epTok ⋆ ⟪0 < φ⟫`, explicit tuples).
 
-Workaround sites: `tests/roadmap/alloc-fba/AllocFba/Full.lean`
-
-Deletion plan: restate Q0 with the library definitions (`allocPost`, `pshare`, `epFee`) once tryUpd unfolds Q0's user definitions; delete the explicit-atom form.
+Deletion plan: Done: `alloc_upd` with its explicit atoms is deleted; the bump family's `bump_alloc` (ZigLean/Sep/Inv/Bump.lean) serves it.
 
 <a id="row-66"></a>
 ### #66 The planner cannot produce an empty region
 
-Status: **open**. Requester: fba-reset.
+Status: **closed**. Requester: fba-reset.
 
-Progress: open, goal (1) only. Goal (2) DONE claude/page-align (2026-12-21, PR #1307): `carve` realigns a part at an address that is a multiple of the wanted alignment (`up_region_realign`, ZigLean/Sep/Fsym/AutoRules.lean), regression `SepAuto.Region.carve_start_realign`; the FBA workaround stays for goal (1). Before: reproduced minimally 2026-11-24 (SepAuto/LedgerOpen.lean, row 66), two goals: (1) from `regionIn p A S K 1 bs`, the post `(∃ pad, ⟪pad.size = 0⟫ ⋆ regionIn p A S K 1 pad) ⋆ regionIn p A S K 1 bs` is left as one `EUpd` (no empty region is made); (2) a carve at the start to a larger alignment that the start has (`8 ∣ p.off.toNat`, `8 ∣ A`): `regionIn p A S K 8 (bs.extract 0 k) ⋆ ∃ t, ⟪t.size = bs.size - k⟫ ⋆ regionIn (p.add k) A S K 1 t` is left as one `EUpd`. Planner work in the region provider (an empty-region producer, and a carve that raises the alignment from divisibility facts).
+Historical note: DONE. Goal (1) on claude/p09-fba-inv: a postcondition region of unknown bytes whose size is `0` is made beside a state region of its labels (`makeEmpty`, ZigLean/Sep/Fsym/Auto.lean; `up_region_empty`, AutoRules.lean). Goal (2) on claude/page-align (2026-12-21, PR #1307): `carve` realigns a part at an address that is a multiple of the wanted alignment (`up_region_realign`). Regressions: sep-auto Region (`empty_beside`, `empty_padding`, `carve_start_realign`; a region of one byte beside the whole one is rejected).
 
 Request: **The planner cannot produce an empty region** (a padding of size 0) nor carve a region at its exact start with a different alignment (`2^k ∣ 1`). WORKAROUND (FBA `alloc_upd`): the update takes the whole tail and outputs the grant region and the new tail.
 
-Workaround sites: `tests/roadmap/alloc-fba/AllocFba/Full.lean`
-
-Deletion plan: split `alloc_upd` back into carve and grant once the planner produces an empty region and carves at an exact start with a different alignment.
+Deletion plan: Done: `alloc_upd` is deleted; the grant with its padding is one update of the bump family (`bump_alloc`), since the padding becomes junk of the ledger's coverage and not a region of the return.
 
 <a id="row-enum-literal-unify"></a>
 ### #enum-literal-unify A rule's named enum literal does not unify with the same value in constructor form
@@ -1344,15 +1340,13 @@ Request: **Unify a ground value with a named literal of the same value.** In `un
 <a id="row-67"></a>
 ### #67 updHeads keeps a user head folded only at Qv's top level
 
-Status: **open**. Requester: fba-reset.
+Status: **closed**. Requester: fba-reset.
 
-Progress: open, no discriminating repro yet (2026-11-24, scratch probes): with `Pub64` as in row 65 and `pub67 : v.toNat < 10 → EUpd (apts p v) (Pub64 p)`, the nested goal (post `Own67 p q`, `def Own67 p q := apts q 0#64 ⋆ Body67 p`, `def Body67 p := Pub64 p ⋆ emp`) is left as `EUpd (apts q 0#64 ⋆ apts p x) (Own67 p q)`, but so is the control with the head at the top level (post `apts q 0#64 ⋆ Pub64 p`): a one-atom update beside a framed atom is not applied in this form at all, so the probe does not isolate the nesting. FBA's `fown` is still written out (AllocFba/Full.lean). Next step: a control that passes (the shape of FBA's own update), then nest it.
+Historical note: DONE on claude/p09-fba-inv. The nested goal of the recorded probe closes (`Own67`, `Body67`). Its control had failed for another reason: `pub67` without a named pointer fits both words of the state and took the framed one. Regressions: sep-auto Updates (`Folded.nested_head`), RegisteredUpd (`ret_nested`: the head below an existential of another definition).
 
 Request: **`updHeads` keeps a user head folded only at Qv's top level**: a head nested under another definition (`fbody`) is unfolded. WORKAROUND: FBA `fown` written out (no `fbody`).
 
-Workaround sites: `tests/roadmap/alloc-fba/AllocFba/Full.lean`
-
-Deletion plan: write `fown` with `fbody` once updHeads keeps a nested user head folded.
+Deletion plan: Done: `fown` is deleted; the invariant is generated over the family's one atom `bump`.
 
 <a id="row-68"></a>
 ### #68 WP walk: a side goal whose unknown is fixed by a LATER conjunct is not re-solved
@@ -1683,9 +1677,9 @@ Request: `@[fsym_inv]` loop-invariant registry: apply the backend's loop rule wi
 <a id="row-p09-e5"></a>
 ### #P09-E5 @[fsym_upd] ghost-update registry keyed by heads, tried at returns
 
-Status: **open**. Requester: P09.
+Status: **closed**. Requester: P09.
 
-Progress: pending maintainer approval
+Historical note: DONE on claude/p09-fba-inv: `@[fsym_upd]` (`GhostUpd`, `fsymUpdExt`, ZigLean/Sep/Fsym/AutoAttr.lean) keyed by the `@[fsym_atom]` heads of both sides, tried at a return that neither the planner nor a caller's update closes, used only where it closes the return; the unknowns are read off the return (`readReturn`, Auto.lean). Approved by the maintainer 2026-10-15 (docs/invariant-synthesis.md, Maintainer decisions 1: engine requests P09-E1 to E5); registry entry in assurance/proof-framework.json approved by the coordinator 2026-12-24. First user: the bump-ledger family (ZigLean/Sep/Inv/Bump.lean). Regression: sep-auto RegisteredUpd (wrong index, too small a region, no `EUpd` and no atom rejected).
 
 Request: `@[fsym_upd]` ghost-update registry keyed by heads, tried at returns; generalizes caller updates (9f); replaces #64–#67 workarounds with the bump-ledger family
 

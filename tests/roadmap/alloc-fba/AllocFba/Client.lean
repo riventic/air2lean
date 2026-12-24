@@ -24,7 +24,17 @@ namespace AllocFba.Client
 abbrev bufp : Ptr := ⟨some 0, 0⟩
 abbrev vtp : Ptr := ⟨some 5, 0⟩
 
-abbrev buf (A₀ Ac : Nat) : FBuf := ⟨bufp, 12, A₀, 16, .global, Ac⟩
+abbrev buf (A₀ : Nat) : BumpBuf := ⟨bufp, 12, A₀, 16, .global⟩
+
+/-- **The allocator that the generated `allocator` helper returns** is over this struct and its
+generated vtable, and the initialized struct and its free buffer start a new ledger, whose whole
+epoch token the caller gets. -/
+theorem fallocator_init (ctx : Ptr) (N : BumpBuf) :
+    FTotalTriple (bumpInit (heap_FixedBufferAllocator.hdr ctx N 0) N)
+      (heap_FixedBufferAllocator_allocator ctx)
+      (fun a => ⟪a = (⟨ctx, vtp⟩ : mem_Allocator)⟫ ⋆
+        FAssn.ex fun γ => (finv ctx N γ 0).own ⋆ epTok γ 0 Frac.one) := by
+  fsym
 
 def expected (v : BitVec 8) : BitVec 32 :=
   BitVec.ofNat 32 (v.toNat + v.toNat + (v + 1).toNat)
@@ -43,9 +53,7 @@ theorem client_spec (v : BitVec 8) (A₀ S D : Nat) (q : Frac) (bs : Array Byte)
           (bshare 0 q 12 ⋆ bclaim 0 0 12 none))))))
       (fba_client v)
       (fun r => ⟪Res v r⟫ ⋆ (sp 0 S D ⋆ Junk)) := by
-  have hprefix : (bs.extract 0 12).size = 12 := by simp [Array.size_extract, hs]
-  have init := fun (ctx : Ptr) (Ac : Nat) (cb : BlockId) =>
-    @fallocator_init ctx (buf A₀ Ac) q 0 cb (bs.extract 0 12) hprefix
+  have init := fun ctx => fallocator_init ctx (buf A₀)
   have reset := freset_spec
   have halfFees (γ e : Nat) :
       epTok γ e Frac.one = (epFee γ e Frac.one.half ⋆ epFee γ e Frac.one.half) := by
@@ -63,12 +71,12 @@ theorem client_spec (v : BitVec 8) (A₀ S D : Nat) (q : Frac) (bs : Array Byte)
           (epFee_add γ e (a := Frac.one.half) (b := Frac.one.half) (Frac.half_pos (by decide)) (Frac.half_pos (by decide)))
   simp only [halfFees] at init reset
   fsym [init,
-    fun ctx Ac γ e n t S' D' => Wrappers.alloc_of (vtp := vtp) (t := t) (S := S') (D := D')
-      (fallocSpec ctx (buf A₀ Ac) γ e) Frac.one.half n,
-    fun ctx Ac γ e s n bs t S' D' => Wrappers.realloc_of (vtp := vtp) (t := t) (S := S') (D := D')
-      (fallocSpec ctx (buf A₀ Ac) γ e) Frac.one.half s n bs,
-    fun ctx Ac γ e s bs => Wrappers.free_of (vtp := vtp) (fallocSpec ctx (buf A₀ Ac) γ e)
+    fun ctx γ e n t S' D' => Wrappers.alloc_of (vtp := vtp) (t := t) (S := S') (D := D')
+      (fallocSpec ctx (buf A₀) γ e) Frac.one.half n,
+    fun ctx γ e s n bs t S' D' => Wrappers.realloc_of (vtp := vtp) (t := t) (S := S') (D := D')
+      (fallocSpec ctx (buf A₀) γ e) Frac.one.half s n bs,
+    fun ctx γ e s bs => Wrappers.free_of (vtp := vtp) (fallocSpec ctx (buf A₀) γ e)
       Frac.one.half s bs,
-    reset, fun (h : Heap) => EUpd.of_imp (@JunkAt.junk h)]
+    reset]
 
 end AllocFba.Client
