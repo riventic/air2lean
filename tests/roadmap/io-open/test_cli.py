@@ -86,6 +86,16 @@ def main(exe):
             for extra in ((), ("--model-registry", str(REGISTRY))):
                 rejects(run(exe, passed, out, *translated, *extra),
                         "ioslot.callResolution: inst 3: " + NO_CONTRACT + ": the indirect callee has the function type")
+            # The file slots: std's `operate` and `close` dispatch to the program's functions and the
+            # environment's; std's streaming wrappers (`save`, `fetch`) translate over them.
+            files = HERE / "air-file" / version
+            result = run(exe, files, out, *translated, "--model-registry", str(REGISTRY), prefix="iofile.")
+            assert result.returncode == 0, result.stderr
+            text = out.read_text()
+            assert "Zig.callMC (Halted_operate i5 p1) else Zig.callC (Zig.extCall (Ext.call0 i4 i5 p1))" in text
+            assert "Zig.callMC (Halted_fileClose i8 i12) else Zig.callC (Zig.extCall (Ext.call1 i7 i8 i12))" in text
+            assert all(f"def {name} [Ext]" in text for name in
+                       ("Io_File_writeStreaming", "Io_File_writeStreamingAll", "Io_File_readStreaming"))
             # The futex slots: std's wrappers read the slot and call it through the environment, or
             # throw `.illegal` in a closed program, which has no function of the slots' type. In
             # 0.16.0 `Io.Condition.waitInner` also calls through `futexWait`, whose type comes first.
@@ -102,7 +112,7 @@ def main(exe):
                 result = run(exe, air, out, *translated, prefix=prefix)
                 assert result.returncode == 0, result.stderr
                 assert "Ext" not in out.read_text()
-            checks += 11
+            checks += 12
     print(f"io-open: {checks} CLI checks passed")
 
 

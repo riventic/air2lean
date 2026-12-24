@@ -116,13 +116,18 @@ def fileWritePre (V : FileOps F O T) (ctx : C) (R : FAssn) (Open : F → FileLog
 
 /-- What a write leaves of the log `l`, by its result `r`, when it offered `offered`: canceled, the
 first `n` bytes accepted, or an error of `Ew`. -/
-abbrev FileWrote (V : FileOps F O T) (Ew : Array ErrName) (l l' : FileLog) (offered : List UInt8)
+def FileWrote (V : FileOps F O T) (Ew : Array ErrName) (l l' : FileLog) (offered : List UInt8)
     (r : Except ErrName T) : Prop :=
   (r = .error "Canceled" ∧ ∃ k, l' = { l with wrote := l.wrote ++ offered.take k }) ∨
   (∃ n : BitVec 64, r = .ok (V.wrote (.ok n)) ∧ n.toNat ≤ offered.length ∧
     l' = { l with wrote := l.wrote ++ offered.take n.toNat }) ∨
   ∃ e, r = .ok (V.wrote (.error e)) ∧ Ew.contains e = true ∧
     ∃ k, l' = { l with wrote := l.wrote ++ offered.take k }
+
+/-- A canceled write may have accepted nothing. -/
+@[fsym] theorem FileWrote.canceled {V : FileOps F O T} {Ew : Array ErrName} {l : FileLog}
+    {offered : List UInt8} : FileWrote V Ew l l offered (.error "Canceled") :=
+  .inl ⟨rfl, 0, by simp⟩
 
 /-- The postcondition of `operate` at a write: the slices are unchanged and the file is open, with
 the log that the result says (`FileWrote`). -/
@@ -140,12 +145,17 @@ def fileReadPre (V : FileOps F O T) (ctx : C) (R : FAssn) (Open : F → FileLog 
 
 /-- What a read leaves of the log `l` and the buffers' bytes `bs`, by its result `r`: canceled, the
 first `n` bytes filled, or an error of `Er`. -/
-abbrev FileGot (V : FileOps F O T) (Er : Array ErrName) (l l' : FileLog) (bs : List Byte)
+def FileGot (V : FileOps F O T) (Er : Array ErrName) (l l' : FileLog) (bs : List Byte)
     (r : Except ErrName T) : Prop :=
   (r = .error "Canceled" ∧ ∃ lost, l' = { l with read := l.read ++ lost }) ∨
   (∃ (n : BitVec 64) (got : List UInt8), r = .ok (V.got (.ok n)) ∧ got.length = n.toNat ∧
     n.toNat ≤ bs.length ∧ bs.take n.toNat = got.map wbyte ∧ l' = { l with read := l.read ++ got }) ∨
   ∃ e, r = .ok (V.got (.error e)) ∧ Er.contains e = true ∧ ∃ lost, l' = { l with read := l.read ++ lost }
+
+/-- A canceled read may have lost nothing. -/
+@[fsym] theorem FileGot.canceled {V : FileOps F O T} {Er : Array ErrName} {l : FileLog}
+    {bs : List Byte} : FileGot V Er l l bs (.error "Canceled") :=
+  .inl ⟨rfl, [], by simp⟩
 
 /-- The postcondition of `operate` at a read: the same buffers, with the bytes and the log that the
 result says (`FileGot`). -/

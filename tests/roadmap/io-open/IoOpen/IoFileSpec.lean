@@ -101,26 +101,29 @@ end Clients
 def haltedState (t : Ptr) : FAssn := FAssn.ex fun n : BitVec 64 => FAssn.ex fun b : BlockId =>
   FAssn.ex fun A : Nat => ⟪t.block = some b ∧ (A + t.off.toNat) % 8 = 0⟫ ⋆ known b A ⋆ up (pts t 8 n)
 
-/-- The toy keeps no state per file: what went through a handle is a fact of its caller alone. -/
-def haltedOpen (_ : Io_File) (_ : FileLog) : FAssn := FAssn.emp
+section Halted
+
+/-! The toy touches no file: its functions meet the contracts for any assertions of the files. -/
+
+variable (Open : Io_File → FileLog → FAssn)
 
 omit [Ext] in
 set_option maxHeartbeats 4000000 in
 /-- **`Halted.operate` meets the write contract**, by its translated code. -/
 theorem haltedOperate_write (t : Ptr) (q : FileWrite Io_File) (l : FileLog) (hd : Option DataPart)
     (D : List DataPart) :
-    FnSpec (Tgt := Tgt) (fileWritePre ops (some t) (haltedState t) haltedOpen q l hd D)
-      (fileWritePost ops writeErrors (haltedState t) haltedOpen q l hd D)
+    FnSpec (Tgt := Tgt) (fileWritePre ops (some t) (haltedState t) Open q l hd D)
+      (fileWritePost ops writeErrors (haltedState t) Open q l hd D)
       fun a => ConcM.liftMem (Halted_operate a.1 a.2) := by
   rintro ⟨u, o⟩
-  unfold fileWritePre fileWritePost haltedState haltedOpen
+  unfold fileWritePre fileWritePost haltedState
   fsym
 
 omit [Ext] in
 /-- **`Halted.fileClose` meets the close contract.** -/
 theorem haltedClose (t : Ptr) (fs : List (Io_File × FileLog)) :
-    FnSpec (Tgt := Tgt) (fileClosePre (some t) 4 (haltedState t) haltedOpen fs)
-      (fileClosePost 4 (haltedState t) haltedOpen fs)
+    FnSpec (Tgt := Tgt) (fileClosePre (some t) 4 (haltedState t) Open fs)
+      (fileClosePost 4 (haltedState t) Open fs)
       fun a => ConcM.liftMem (Halted_fileClose a.1 a.2) := by
   rintro ⟨u, s⟩
   unfold fileClosePre fileClosePost
@@ -132,20 +135,21 @@ set_option maxHeartbeats 8000000 in
 theorem offerHalted_spec (t : Ptr) (f : Io_File) (l : FileLog) (s : Slice) (A S : Nat)
     (K : BlockKind) (bytes : List UInt8) (hs : s.len.toNat = bytes.length) :
     CTriple (vtR ((⟨some 0, 0⟩ : Ptr).add 120) [⟨some 16, 0⟩] ⋆
-        vtR ((⟨some 0, 0⟩ : Ptr).add 376) [⟨some 48, 0⟩] ⋆ haltedState t ⋆
+        vtR ((⟨some 0, 0⟩ : Ptr).add 376) [⟨some 48, 0⟩] ⋆ haltedState t ⋆ Open f l ⋆
         up (bytesAt s.ptr A S K (bytes.map wbyte).toArray) ⋆ plain)
       (offerHalted t f s)
       (fun r => vtR ((⟨some 0, 0⟩ : Ptr).add 120) [⟨some 16, 0⟩] ⋆
         vtR ((⟨some 0, 0⟩ : Ptr).add 376) [⟨some 48, 0⟩] ⋆ haltedState t ⋆
         up (bytesAt s.ptr A S K (bytes.map wbyte).toArray) ⋆ plain ⋆ FAssn.ex fun l' : FileLog =>
-          ⟪FileWrote ops writeErrors l l' bytes r⟫) := by
-  have h := offer_spec ⟨some t, ⟨some 0, 0⟩⟩ ⟨some 16, 0⟩ ⟨some 48, 0⟩ (haltedState t) haltedOpen
-    haltedOpen (Int.le_refl 0) f l s A S K bytes hs
+          ⟪FileWrote ops writeErrors l l' bytes r⟫ ⋆ Open f l') := by
+  have h := offer_spec ⟨some t, ⟨some 0, 0⟩⟩ ⟨some 16, 0⟩ ⟨some 48, 0⟩ (haltedState t) Open
+    Open (Int.le_refl 0) f l s A S K bytes hs
     (fun q l hd D => Table.contract_of_sel (C := FnSpec _ _) (by rfl) operateEnv
-      (haltedOperate_write t q l hd D))
-    (fun fs => Table.contract_of_sel (C := FnSpec _ _) (by rfl) closeEnv (haltedClose t fs))
-  unfold haltedOpen at h
+      (haltedOperate_write Open t q l hd D))
+    (fun fs => Table.contract_of_sel (C := FnSpec _ _) (by rfl) closeEnv (haltedClose Open t fs))
   fsym [h]
+
+end Halted
 
 omit [Ext] in
 /-- **`closeOne` meets no close contract**, whatever its state `R` (that some memory has): the
@@ -157,9 +161,7 @@ theorem closeOne_no_close (u : Option Ptr) (R : FAssn) (Open Closed : Io_File �
       fun a => ConcM.liftMem (closeOne a.1 a.2) := fun h => by
   have t := FnSpec.fileClose h ⟨⟨some 0, 0⟩, 0⟩ []
   have : Error.unreachable = .stackOverflow :=
-    t 0 m r rF hh (sep_lift.2 ⟨rfl, by
-      show (R ⋆ FAssn.emp ⋆ FAssn.emp) r
-      rw [FAssn.emp_sep_eq]; exact sep_emp.2 hr⟩) hf ho
+    t 0 m r rF hh (sep_lift.2 ⟨rfl, sep_mono_right (fun _ h => sep_emp.2 h) (sep_emp.2 hr)⟩) hf ho
   cases this
 
 end IoOpen.IoFileSpec
