@@ -112,7 +112,8 @@ structure SyscallCode (Tgt : Type) where
     let x ← ConcM.liftMem push
     let q ← ConcM.liftMem (tlsPtr key)
     let v ← ConcM.liftMem (load (Option Ptr) 8 q)
-    if v.isSome then reg x v else ConcM.liftMem (init x))
+    let c ← ConcM.liftMem (StateT.lift (optPtrIsSome v))
+    if c then reg x v else ConcM.liftMem (init x))
   push_threads : ∀ m x m', (push.run m).run = some (.ok (x, m')) → m'.threads = m.threads
   push_init : ∀ (t : ThreadId) (r : Res), stackPre room t r → ∃ B : X → FAssn,
     (∀ b x r', idleCell b r → B x r' → idleCell b r') ∧
@@ -160,6 +161,7 @@ theorem start_wp {put : Res → γ} {r : Res} (hcur : m.current = t) (hpre : sta
   refine WP.bind (WP.liftMem_tlsPtr htl₁ (WP.bind (hpart (hsub b x r₁ hcell hB).load.frame hc₁ rfl hi₁
     fun v m₂ r₂ _ hq hc₂ hi₂ => ?_)))
   obtain ⟨rfl, rfl⟩ := hq
+  refine WP.bind (show P.WP t (pure false) _ G m₂ n from WP.pure' ?_)
   exact hpart (hinit x) hc₂ hB hi₂ fun v m₃ r₃ _ hq hc₃ hi₃ => by
     obtain ⟨rfl, rfl⟩ := sep_lift.mp hq
     exact h m₃ hc₃ hi₃

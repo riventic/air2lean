@@ -48,12 +48,13 @@ theorem start_eq : ∃ reg : Ptr × Ptr × Ptr × Ptr → Option Ptr →
       let x ← ConcM.liftMem push
       let q ← ConcM.liftMem (tlsPtr 0)
       let v ← ConcM.liftMem (load (Option Ptr) 8 q)
-      if v.isSome then reg x v else ConcM.liftMem (init x)) := by
+      let c ← ConcM.liftMem (StateT.lift (optPtrIsSome v))
+      if c then reg x v else ConcM.liftMem (init x)) := by
   refine ⟨fun x v => (?_ : Ptr → Ptr → Ptr → Ptr → Option Ptr → ConcM Tgt _)
     x.1 x.2.1 x.2.2.1 x.2.2.2 v, ?_⟩
   rotate_left
   · unfold Io_Threaded_Syscall_start push init idleAt
-    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
+    simp only [fsym_norm, -optPtrIsSome_cases, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
       StateT.run_get, StateT.run_pure]
     rfl
 

@@ -53,7 +53,7 @@ theorem park_spec {F : IoFutexImpl Tgt} {fc : Ptr} {V : FAssn} (hF : F.CancelSlo
     (hi : P.inv (upd G t (put r₀)) m)
     (hstep : ∀ {α : Type} {x : MemM α} {Pa : FAssn} {Qa : α → FAssn} {r : Res} {G₁ : ThreadId → γ}
       {m₁ : Mem} {d : Nat} {Q₁ : α → (ThreadId → γ) → Mem → Nat → Prop},
-      FTTriple (Pa ⋆ FAssn.cur t) x (fun a => Qa a ⋆ FAssn.cur t) → m₁.current = t → Pa r →
+      FTTriple (Pa ⋆ Zig.cur t) x (fun a => Qa a ⋆ Zig.cur t) → m₁.current = t → Pa r →
       P.inv (upd G₁ t (put r)) m₁ →
       (∀ a m' r', (x.run m₁).run = some (.ok (a, m')) → Qa a r' → m'.current = t →
         P.inv (upd G₁ t (put r')) m' → Q₁ a G₁ m' d) →
@@ -102,8 +102,10 @@ theorem wrong_error_no_slot (F : IoFutexImpl Tgt) (S : IoCancelSlot Tgt) (fc : P
   have hr := hw.waitCancelable_wp F (e := 0) (n := 0)
     (Q := fun r _ _ _ => r = .ok () ∨ r = .error "Canceled") ⟨⟩ hcost hns hc hpre hrdy hi
     fun _ _ _ _ _ _ _ hr => hr.imp id And.left
-  unfold Proto.WP at hr
-  rw [← hF.wait m .emp, h] at hr
-  rcases WP.pure_inv hr with h | h <;> simp at h
+  have hr' : P.WP t (pure (.error "Timeout") : ConcM Tgt (Except ErrName Unit))
+      (fun r _ _ _ => r = .ok () ∨ r = .error "Canceled") G m 0 := by
+    unfold Proto.WP at hr ⊢
+    rwa [← hF.wait m .emp, h] at hr
+  rcases WP.pure_inv hr' with h | h <;> simp at h
 
 end IoOpen.IoParkSpec
