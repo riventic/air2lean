@@ -65,6 +65,13 @@ their own label. Prefixes may not overlap (none is a prefix of another). A famil
 theorem that takes its label is a `stale-float-semantics-label`, and the source check reports a
 prefix that names no `Air2Lean/` module.
 
+A generated AIR certificate (`Proofs/<Ex>/AirCert.lean`, [air-semantics.md](air-semantics.md)) has no
+registry entry. Its theorems state runs of the interpreter, so both modes, on programs of the dialects
+that the module records, and their names (`sum_loop7`) change with the program. The gate reads the
+label from the module: `ieee+compiler-rt` at those Zig versions and targets only, by the same
+helper-port rule as a family default. A certificate whose dialect cannot be read has no label, so its
+theorems fail the audit.
+
 `non_numerical` lists reviewed exemptions (`module::name` → reason). A theorem may be
 exempt only if its closure does not reach the float model. `checks` lists Lean test files
 outside `ZigLean/`/`Proofs/` that contain anonymous float `example`s, e.g.

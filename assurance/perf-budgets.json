@@ -145,10 +145,7 @@
       "air_zig_version": "0.15.2",
       "namespace": "Basic",
       "prefix": "basic.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "Proofs/Basic/Gen.lean",
       "proof_modules": [
         "Proofs.Basic.Arith",
@@ -251,10 +248,7 @@
       "air_zig_version": "0.15.2",
       "namespace": "Slices",
       "prefix": "slices.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "tests/golden/0.15.2/slices/Gen.lean",
       "proof_modules": [
         "Proofs.Slices.Gen",
@@ -471,10 +465,7 @@
       "air_zig_version": "0.16.0",
       "namespace": "Vectors",
       "prefix": "vectors.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "Proofs/Vectors/Gen.lean",
       "proof_modules": [
         "Proofs.Vectors.CheckedAdd",
@@ -580,10 +571,7 @@
       "air_zig_version": "0.15.2",
       "namespace": "Variants",
       "prefix": "variants.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "Proofs/Variants/Gen.lean",
       "proof_modules": [
         "Proofs.Variants.Gen",
@@ -683,8 +671,6 @@
       "namespace": "Floatops",
       "prefix": "floatops.",
       "translate_args": [
-        "--profile",
-        "legacy-abi64-le",
         "--float-semantics",
         "compiler-rt"
       ],
@@ -1044,10 +1030,7 @@
       "air_zig_version": "0.16.0",
       "namespace": "Atomics",
       "prefix": "atomics.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "Proofs/Atomics/Gen.lean",
       "proof_modules": [
         "Proofs.Atomics.Gen",
@@ -1170,10 +1153,7 @@
       "air_zig_version": "0.15.2",
       "namespace": "Errors",
       "prefix": "errors.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "Proofs/Errors/Gen.lean",
       "proof_modules": [
         "Proofs.Errors.Gen",
@@ -1272,10 +1252,7 @@
       "air_zig_version": "0.15.2",
       "namespace": "Floatconv",
       "prefix": "floatconv.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "Proofs/Floatconv/Gen.lean",
       "proof_modules": [
         "Proofs.Floatconv.Gen",
@@ -1374,10 +1351,7 @@
       "air_zig_version": "0.15.2",
       "namespace": "Floats",
       "prefix": "floats.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "Proofs/Floats/Gen.lean",
       "proof_modules": [
         "Proofs.Floats.Dot",
@@ -1477,10 +1451,7 @@
       "air_zig_version": "0.16.0",
       "namespace": "Iogroup",
       "prefix": "iogroup.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "Proofs/Iogroup/Gen.lean",
       "proof_modules": [
         "Proofs.Iogroup.Counter",
@@ -1585,10 +1556,7 @@
       "air_zig_version": "0.15.2",
       "namespace": "Options",
       "prefix": "options.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "Proofs/Options/Gen.lean",
       "proof_modules": [
         "Proofs.Options.Gen",
@@ -1687,10 +1655,7 @@
       "air_zig_version": "0.15.2",
       "namespace": "Pointers",
       "prefix": "pointers.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "Proofs/Pointers/Gen.lean",
       "proof_modules": [
         "Proofs.Pointers.Gen",
@@ -1796,10 +1761,7 @@
       "air_zig_version": "0.15.2",
       "namespace": "Recursion",
       "prefix": "recursion.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "Proofs/Recursion/Gen.lean",
       "proof_modules": [
         "Proofs.Recursion.Gen",
@@ -1898,10 +1860,7 @@
       "air_zig_version": "0.16.0",
       "namespace": "Sync",
       "prefix": "sync.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": null,
       "proof_modules": [
         "Proofs.Sync.Gen",
@@ -2036,10 +1995,7 @@
       "air_zig_version": "0.16.0",
       "namespace": "Threads",
       "prefix": "threads.",
-      "translate_args": [
-        "--profile",
-        "legacy-abi64-le"
-      ],
+      "translate_args": [],
       "reference_gen": "Proofs/Threads/Gen.lean",
       "proof_modules": [
         "Proofs.Threads.Counter",

@@ -20,6 +20,9 @@ against the manifest) and scans the committed copy for host-local paths. `replay
 additionally reruns the guarded proof receipt on the current tree and requires the same compiled
 theorem audit as the committed one.
 
+`export` replaces a fixture's committed AIR with a fresh export of the checkout's patched compiler
+(`--check`: fails if one would change); `scripts/regen.sh` runs it after an exporter change.
+
 `regenerate WORKDIR` reruns the pipeline on the checkout (patched 0.16.0 AIR-only export,
 translation, native build with stock Zig, guarded proof receipt) and requires the fresh bytes to
 match the committed fixture before it records and strictly checks a fresh manifest. It writes
@@ -36,6 +39,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).absolute().parents[1]
@@ -253,6 +257,26 @@ def record_manifest(fx, out, air_dir, receipt, binary, stock, generated_from_hea
     am.demand(code == 0, 'could not record the manifest ' + str(out))
 
 
+def export_air(fx, write):
+    """Export the fixture's AIR with the checkout's patched compiler: the files that differ from the
+    committed ones, which are replaced when `write`. The lighter first stage of `regenerate`."""
+    compiler = subprocess.run([str(ROOT / 'scripts/zig-air.sh'), VERSION], cwd=ROOT, check=True, stdout=subprocess.PIPE,
+                              text=True).stdout.split('\n')[-2]
+    committed = {p.name: p.read_bytes() for p in (fx['path'] / 'air').glob('*.json')}
+    with tempfile.TemporaryDirectory() as scratch:
+        subprocess.run([compiler, 'build-obj', '-fno-emit-bin', '-OReleaseSafe', '-fno-error-tracing',
+                        '-target', fx['target'], '-mcpu=baseline', fx['source']], cwd=ROOT, check=True,
+                       env=dict(os.environ, ZIG_AIR_JSON_DIR=scratch, ZIG_AIR_JSON_FILTER=fx['filter']))
+        fresh = {p.name: p.read_bytes() for p in Path(scratch).glob('*.json')}
+    am.demand(fresh, 'the export wrote no AIR')
+    changed = sorted(n for n in fresh.keys() | committed.keys() if fresh.get(n) != committed.get(n))
+    if write:
+        for name in changed:
+            path = fx['path'] / 'air' / name
+            path.write_bytes(fresh[name]) if name in fresh else path.unlink()
+    return ['%s/air/%s' % (fx['dir'], name) for name in changed]
+
+
 def regenerate(fx, a):
     work = Path(os.path.abspath(a.workdir))
     am.demand(not work.exists(), 'WORKDIR must not exist: ' + str(work))
@@ -395,7 +419,7 @@ def record(fx, a):
 def main(argv):
     parser = argparse.ArgumentParser(prog='provenance-evidence.py', description=__doc__.split('\n\n')[0])
     parser.add_argument('--fixture', choices=(*FIXTURES, 'all'), default='provenance',
-                        help='which committed fixture (all: check/replay only; default provenance)')
+                        help='which committed fixture (all: check/replay/export only; default provenance)')
     sub = parser.add_subparsers(dest='action', required=True)
     c = sub.add_parser('check', help='offline recheck of the committed fixture')
     c.add_argument('--strict', action='store_true', help='also fail on drift of repository-wide links')
@@ -417,6 +441,8 @@ def main(argv):
     g.add_argument('--allow-dirty', action='store_true')
     g.add_argument('--refresh', action='store_true',
                    help='do not compare the fresh theorem audit, native binary and manifest with the committed ones')
+    e = sub.add_parser('export', help="replace the fixture's committed AIR with a fresh export (needs the patched Zig)")
+    e.add_argument('--check', action='store_true', help='write nothing; fail if a file would change')
     i = sub.add_parser('install', help="copy WORKDIR's verified receipt into the fixture, path-redacted")
     i.add_argument('workdir')
     r = sub.add_parser('record', help='record the fixture manifest from the clean tree and refresh pins.json')
@@ -431,6 +457,10 @@ def main(argv):
     try:
         if a.action == 'regenerate':
             return regenerate(FIXTURES[names[0]], a)
+        if a.action == 'export':
+            changed = [path for n in names for path in export_air(FIXTURES[n], not a.check)]
+            print('\n'.join(('stale: ' if a.check else 'wrote ') + path for path in changed) or 'provenance AIR: current')
+            return 1 if a.check and changed else 0
         if a.action == 'install':
             return install(FIXTURES[names[0]], a)
         if a.action == 'record':

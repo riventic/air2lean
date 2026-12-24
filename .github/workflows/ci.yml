@@ -778,8 +778,6 @@ jobs:
         run: |
           python3 -B tests/roadmap/premises/test_premises.py
           python3 -B scripts/premises.py check
-          # F2/S1/H1: one theorem universe, kernel replay records and report freshness (no Lean).
-          python3 -B tests/roadmap/theorem-universe/test_universe.py -v
 
       # T05: the native/wasm32 correspondence relation over the committed observation records
       # (no compiler; the 0.16.0 records are re-observed in the native part).
@@ -1049,6 +1047,12 @@ jobs:
       - name: Build runtime library + translator
         if: ${{ !env.AIR2LEAN_REUSED }}
         run: lake build
+
+      # F2/S1/H1: one theorem universe, kernel replay records and report freshness. No Lean build,
+      # but the module names are Lake's own (`lake query`), so it runs after elan is installed.
+      - name: Theorem universe
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' }}
+        run: python3 -B tests/roadmap/theorem-universe/test_universe.py -v
 
       # Every tracked generated module must be the current translator's output for its
       # committed AIR (docs/generated-code.md).
@@ -2533,7 +2537,7 @@ jobs:
             [ "${#files[@]}" -eq 4 ]
             lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean "$triple" "${files[@]}"
           done
-          python3 tests/roadmap/aarch64-abi/test_lowering.py -v Check.test_designated_mutants_are_killed
+          python3 tests/roadmap/aarch64-abi/test_lowering.py -v
 
       - name: aarch64 ABI profile proofs (T04, 0.16.0)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
