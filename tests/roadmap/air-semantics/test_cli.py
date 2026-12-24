@@ -286,7 +286,7 @@ def check_bound_rewrites(binary, work):
     Such a constant duplicate past a store or a load goes in the
     other versions too. A copy that whole `load`s read (`forwardReadOnlyCopies`,
     `Copies.execFunc_forward_le`) goes as well. `toOwnedSlice` keeps the line: it stores
-    a composite constant, which `Sem.clearOf` counts as a possible use of every copy. On Zig 0.17.1, `versionTags` (a renaming of tags that the decoder applies
+    an aggregate constant, which `Sem.clearOf` counts as a possible use of every copy. On Zig 0.17.1, `versionTags` (a renaming of tags that the decoder applies
     too, bound by `renumberBound`) goes;
     `None` as the fired list asks only that `versionTags` fired."""
     fro, dtc = 'forwardReadOnlyCopies', 'dropTrueChecks'
