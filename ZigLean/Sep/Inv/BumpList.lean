@@ -27,6 +27,7 @@ a child allocator pushes a node per grant of its child.
 | `bumps_free_other` | any grant goes back, its bytes become junk |
 | `bumps_shrink_last`, `bumps_grow_last` | the last grant changes its length, the index moves with it |
 | `bumps_shrink_other` | any grant gives back its end, which becomes junk |
+| `bumps_grow_node` | the head's region grows in place, over the share that the state keeps of its block (`bumps_lent`) |
 | `bumps_push` | a region whole joins the list as its head, the old head's tail becomes junk |
 | `bumps_release` | the whole epoch token: no grant is out, every region is whole again, with its claim and its share, at the next epoch |
 | `ledger_new`, `bumps_nil`, `bumps_first` | a new ledger, with no region or with its first one |

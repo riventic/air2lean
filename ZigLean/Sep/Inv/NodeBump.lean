@@ -25,6 +25,8 @@ Nothing here names a module's type.
 | `nodeInv Y CI S γ e` | the allocator invariant (`FAllocInv`), a reset ledger (`nodeInv.ledger`) |
 | `node_releaseC` | the whole epoch token: both lists are whole nodes, the ledger is at the next epoch |
 | `node_keep` | from at most one whole node per list (`Y.Kept`), the lists of an epoch with no grant |
+| `CAllocSpec.resize_head` | the child grows the head node in place while clients hold grants in it |
+| `node_push_alloc` | a node joins the used list with a grant in it |
 | `nodeInv_create` | a new allocator over the child: no node, a fresh ledger, a fee |
 -/
 
