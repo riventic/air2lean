@@ -11,7 +11,7 @@ a hand-built raw function on which the rewrite's own condition decides the outco
 * a rewrite that drops, forwards or moves an instruction must leave unchanged a function that
   differs from its pattern in exactly the condition that makes the rewrite meaning-preserving
   (a read before the copy's store, a write between a load and its item read, a signed `0 <= x`,
-  a pointer comparison repeated after a call, a read placeholder or lane pointer, a load that is
+  a pointer comparison repeated after a call or an atomic op, a read placeholder or lane pointer, a load that is
   no pointer formation);
 * a rewrite that only renames or renumbers must give the one right result (an integer `bit_and`
   stays, an `arg` takes its runtime slot, a call receives the error return trace), and decoding
@@ -155,6 +155,13 @@ def ptrDupPastCall : RawFunc := ptrDup #[callG 7]
 call, the second after it. -/
 def ptrDupCompareBeforeCall : RawFunc := ptrDup #[] #[callG 7]
 
+def atomicLoad (id : InstId) (p : Val) : RawInst :=
+  { inst id "atomic_load" tU8 #[p] with order := some "seq_cst" }
+
+/-- An atomic load between the two pointer comparisons' checks: in a concurrent function the thread
+stops there, and goes on from the memory that the other threads left (`CanonConc.sync_not_ub`). -/
+def ptrDupPastAtomic : RawFunc := ptrDup #[atomicLoad 7 (.inst 0)]
+
 /-- A load through a C pointer, a safety check, then the loaded value: the load is no pointer
 formation (it reads the memory), so it stays before the check. -/
 def loadBeforeCheck : RawFunc :=
@@ -167,6 +174,12 @@ def formationBeforeCall : RawFunc :=
   fn .v0_16_0 #[tCPtr, tBool] #[arg 0 tCPtr 0, arg 1 tBool 1,
     inst 2 "ptr_add" tCPtr #[.inst 0, .int tU64 1],
     { inst 3 "call" tVoid with callee := some (.func "canon.g" false) }, check 4 1,
+    inst 8 "load" tU8 #[.inst 2], ret 9 (.inst 8)]
+
+/-- `formationBeforeCall` with an atomic load for the call. -/
+def formationBeforeAtomic : RawFunc :=
+  fn .v0_16_0 #[tCPtr, tBool, tPU8] #[arg 0 tCPtr 0, arg 1 tBool 1, arg 5 tPU8 2,
+    inst 2 "ptr_add" tCPtr #[.inst 0, .int tU64 1], atomicLoad 3 (.inst 5), check 4 1,
     inst 8 "load" tU8 #[.inst 2], ret 9 (.inst 8)]
 
 def unchanged (name : String) (rewrite : RawFunc → RawFunc) (f : RawFunc) : String × Bool :=
@@ -199,8 +212,10 @@ def checks : List (String × Bool) := [
   unchanged "dropTrueChecks.signed" dropTrueChecks signedCheck,
   unchanged "dropTrueChecks.ptr.past.call" dropTrueChecks ptrDupPastCall,
   unchanged "dropTrueChecks.ptr.compared.before.call" dropTrueChecks ptrDupCompareBeforeCall,
+  unchanged "dropTrueChecks.ptr.past.atomic" dropTrueChecks ptrDupPastAtomic,
   unchanged "sinkPastChecks.load" sinkPastChecks loadBeforeCheck,
-  unchanged "sinkPastChecks.call" sinkPastChecks formationBeforeCall]
+  unchanged "sinkPastChecks.call" sinkPastChecks formationBeforeCall,
+  unchanged "sinkPastChecks.atomic" sinkPastChecks formationBeforeAtomic]
 
 end CanonRewrites
 

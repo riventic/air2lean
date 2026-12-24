@@ -214,6 +214,7 @@ theorem projectTo_ub {β : Type} (f : Func) (t rt : TyId) (q : Zig.Ptr) (g : Zig
     (K : Zig.Ptr → MemM β)
     (hK : q.isUndef = true → ∀ m, ((K q).run m).run = none ∨
       ((K q).run m).run = some (.error .illegal)) : UbM (projectTo f t rt q g >>= K) (K (g q)) := by
+  rw [ubM_memM]
   intro m
   show UbOut ((projectTo f t rt q g >>= K).run m).run ((K (g q)).run m).run
   rw [StateT.run_bind]

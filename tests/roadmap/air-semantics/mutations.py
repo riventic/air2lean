@@ -1311,6 +1311,11 @@ CANON = {
     # sinkPastChecks: a pointer formation moves past a call when a safety check follows it.
     'sink-past-call': one('    let between := (b.extract (p + 1) (p + 1 + q)).takeWhile sinkPassable',
                           '    let between := b.extract (p + 1) (p + 1 + q)', 'sinkPastChecks.call'),
+    # sinkPassable: an atomic load counts as an instruction that leaves the memory alone. In a
+    # concurrent function the thread stops there (CanonConc.lean, `sync_not_ub`).
+    'pass-atomic-load': one('  "slice_elem_ptr", "struct_field_ptr", ',
+                            '  "slice_elem_ptr", "atomic_load", "struct_field_ptr", ',
+                            'dropTrueChecks.ptr.past.atomic sinkPastChecks.atomic'),
 }
 
 # name -> the edit of CanonCertificate.lean that puts a rewrite bound only up to `≼` on the wrong

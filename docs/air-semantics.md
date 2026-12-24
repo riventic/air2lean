@@ -546,7 +546,7 @@ is the scheduler's part, outside the function's meaning.
   because the native op has another meaning (padding bits that a backend compares or does not mask,
   `.Max` and `.Min` of a packed struct on a self-hosted backend); the op is then stuck. AIR has no
   fence: Zig removed `@fence` in 0.14.
-* **Program.** `runConc p names conc` (`Air2Lean/SemConc.lean`) is the least fixpoint for the
+* **Program.** `runConc p names conc` (`Air2Lean/SemTree.lean`) is the least fixpoint for the
   functions `conc` in `ConcM`; a call of another function is its run over memory, with no stop, as
   `Zig.callMC` calls it. Such a callee stays in `table`, with `f_sound` if it has calls of its own, since
   the oracle `genC` answers by `gen` and not by `callGen`.
@@ -558,8 +558,16 @@ is the scheduler's part, outside the function's meaning.
   fact by `rfl` (`air_f_atomic<n>`), and its `simp` calls keep the proof of every rewrite
   (`implicitDefEqProofs := false`): without it the kernel's check is exponential in the number of
   sync ops and state steps of the body.
-* **Canon.** The preservation theorems of the rewrites are about runs over memory. In a concurrent
-  function every fired rewrite stays on the `trusted-Canon` line.
+* **Canon.** The theorems about the Canon rewrites are stated once, for every body monad with the laws
+  `Sem.LawfulBody` (`Air2Lean/SemUb.lean`), which `Zig.MemM` and `Zig.ConcM` have
+  (`Air2Lean/SemTree.lean`). In `Zig.ConcM` a relation of two runs is one of two trees: they stop at
+  the same sync ops with the same memories, and agree for every answer and every memory in between; in
+  `≼`, up to illegal behaviour of the run before the rewrite, on every branch. No rewrite with a
+  theorem moves or drops a memory access past a sync op: `sinkPastChecks` passes only instructions
+  that leave the memory alone, a dropped comparison reads no memory (or has only still instructions
+  between it and its duplicate), and an item read folds two neighbours into one access of the same
+  bytes. So a concurrent function trusts the same rewrites as a sequential one, by the same native
+  bindings; `RenumberProgram.runConc_renumber` is `run_renumber` for `runConc`.
 
 * **Bound calls** (`callValue`, `evalBound`). A call of a `std` function that a reviewed row of
   `Air2Lean/StdModels.lean` binds to the thread model (`threadFn?`) is the third kind of callee, next to
@@ -936,7 +944,10 @@ rewrite skips them, `dropFunc` folds only neighbours), and the third pattern (`l
 `Raw.canonicalizeTraced` with `CanonCertificate.boundRel`. For example, on the 0.15.2 goldens
 `lists.allocatorWord` has an adjacent pointer and load and its `itemReads` appears on
 `ub-refined-Canon`. The whole-array loads in `slices.localArr` leave `itemReads` on
-`trusted-Canon`. The CLI test also checks the alignment boundary in `layout.lowByte` on
+`trusted-Canon`. For those no relation holds, not even `≼`: the function before reads every item and
+the function after one, so the race record differs, and a write of another item by another thread
+races only with the function before
+([kernel-checked](../tests/roadmap/air-semantics/CanonConc.lean)). The CLI test also checks the alignment boundary in `layout.lowByte` on
 0.16.0 and 0.17.1, where the item pointer has alignment 4 and `Drop.foldOk` requires 1.
 
 `dropDeadRuntimeLanePtrs` is covered by `Drop.execFunc_drop_ub` and by nothing stronger. The
@@ -1206,7 +1217,7 @@ that names neither: `y` and its check go. The proof carries what the run knows p
 instructions between: `x` is bound to the comparison's value `v` (or `v` is `true`, for
 `x <= x + y` after its `add`, which binds no comparison), and the comparison has the value `v` on
 the memory (`DupCheck.Known`; a still step keeps both); once the check of `x` has passed,
-`v` is `true` (`DupCheck.checkOf_ok`: the `else` body panics). At `y`, the comparison has the
+`v` is `true` (`DupCheck.checkOf_cases`: the `else` body panics). At `y`, the comparison has the
 value `true`, and `TrueCheck.execBody_dropCheck` drops the check. `DupCheck.execFunc_dup` is the
 result in `=`, for every function, every `S` with `Walk.keeps`, argument list, memory and oracle.
 The native binding `CanonCertificate.dupBound` guesses `S` as `zeroLeBound` does and compares
@@ -1326,15 +1337,15 @@ certificate with the first reason found:
 | Reason | Functions |
 |---|---|
 | a parameter that is not an integer, `bool`, enum, error, pointer, slice or struct of these (optionals, floats, vectors, unions, packed structs, …) | 49 |
-| a call that starts or joins a thread or waits on a futex | 15 |
-| an instruction outside the fragment | 11 |
+| an instruction outside the fragment | 12 |
+| an escaping local allocated after an instruction with effects ([§Locals](#locals), allocation point) | 7 |
+| a futex, lock or `Io.Group` call, which the interpreter runs, without a certificate rule | 5 |
+| an operand outside the fragment | 4 |
 | a return type outside the fragment (unions, floats, …) | 3 |
 | an access through a pointer outside the fragment | 3 |
 | a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
 | a slice parameter whose items are not integers, `bool` or structs of these (floats) | 2 |
-| a load of a type outside the fragment | 2 |
-| an escaping local allocated after an instruction with effects ([§Locals](#locals), allocation point) | 2 |
-| an atomic op, a `switch` or a result outside the fragment | 2 each |
+| a load, an atomic op, a `switch` or a result outside the fragment | 2 each |
 | a store of a type outside the fragment; a call of a function outside the fragment; a comparison of non-integers; a register local read before it is set | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
@@ -1624,9 +1635,8 @@ Ordered by the functions they unlock in the committed examples:
 6. **Completeness of recursion with a loop** for functions in `Zig.MemM` and functions of slices: the loop
    lemmas are over the generated definitions, not over their approximations (`clique?`).
 7. **Concurrency** ([§Concurrent functions](#concurrent-functions)): the frame's blocks at entry
-   ([§Locals](#locals), allocation point; `threads.race` and `threads.disjoint`); struct values, which
-   `atomic.Value(T).init` returns (8 functions of `atomics` and `threads` store one); certificate rules
-   for the bound calls of `std.Io` (5 functions of `iogroup`); then the preservation
-   theorems of Canon in `Zig.ConcM`.
+   ([§Locals](#locals), allocation point; the first reason of 7 spawners of `atomics` and `threads`); field
+   paths into a register local, which `atomic.Value(T).init` uses for its result (8 functions of `atomics`
+   and `threads` store one); certificate rules for the bound calls of `std.Io` (5 functions of `iogroup`).
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

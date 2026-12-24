@@ -34,15 +34,15 @@ stays trusted:
 
 * `atomic.Value(threads.Phase).init` trusted-Canon: none
 * `atomic.Value(u32).init` trusted-Canon: none
-* `threads.bump` trusted-Canon: forwardReadOnlyCopies, renumber
-* `threads.claim` trusted-Canon: forwardReadOnlyCopies, renumber
-* `threads.claimOnce` trusted-Canon: forwardReadOnlyCopies, renumber
-* `threads.disjoint` trusted-Canon: forwardReadOnlyCopies, renumber
-* `threads.parallelCounter` trusted-Canon: forwardReadOnlyCopies, itemReads, renumber
-* `threads.race` trusted-Canon: forwardReadOnlyCopies, renumber
-* `threads.swapFlag` trusted-Canon: forwardReadOnlyCopies, renumber
+* `threads.bump` trusted-Canon: none
+* `threads.claim` trusted-Canon: none
+* `threads.claimOnce` trusted-Canon: none
+* `threads.disjoint` trusted-Canon: none
+* `threads.parallelCounter` trusted-Canon: itemReads
+* `threads.race` trusted-Canon: none
+* `threads.swapFlag` trusted-Canon: none
 * `threads.writeFlag` trusted-Canon: none
-* `threads.xchgRace` trusted-Canon: forwardReadOnlyCopies, renumber
+* `threads.xchgRace` trusted-Canon: none
 -/
 
 def source_0 : _root_.Air2Lean.Func :=

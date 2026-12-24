@@ -6361,6 +6361,11 @@
           "category": "other"
         },
         {
+          "name": "pass-atomic-load",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "ub-bound-as-equal",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"

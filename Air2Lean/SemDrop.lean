@@ -643,7 +643,7 @@ end OkLemmas
 /-! ## The simulation -/
 
 /-- `c` running the body `b`. -/
-abbrev dctx (c : Ctx) (b : Array Inst) : Ctx := { c with func := c.func.withBody b }
+abbrev dctx {M : Type → Type} (c : Ctx M) (b : Array Inst) : Ctx M := { c with func := c.func.withBody b }
 
 /-- The item pointer that `elem_ptr` forms. -/
 def elemPtrP (f : Func) (env : Env) (tx : TyId) (p idx : Val) : MemM Zig.Ptr := do
@@ -662,8 +662,10 @@ theorem evalMem_elemPtr (f : Func) (env : Env) (x : InstId) (tx : TyId) (p idx :
   rcases (pointee? f tx).bind (layoutOf f) with _ | ⟨size, snd⟩ <;> cases f.ptrTy tx <;> rfl
 
 section Sim
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
 variable {r : Rel} {D : InstId → Bool} {F : InstId → Option Fold} {T : InstId → Option TyId}
-  (c : Ctx) (b : Array Inst)
+  (c : Ctx M) (b : Array Inst)
 
 /-- The folded pair: an item pointer and the `load` of it, against the item read, with the
 bodies after them related in every environment that binds both. -/
@@ -676,7 +678,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       (execBody (dctx c b) (⟨u, tu, foldOp slice (.elemPtr p idx)⟩ :: post) env) := by
   cases ht : operandTy env p with
   | none =>
-    simp only [execInst, evalStep_memM, elemPtr_untyped c.func x tx idx ht]
+    simp only [execInst, evalStep, atomicOp, Bool.false_eq_true, ↓reduceIte, elemPtr_untyped c.func x tx idx ht]
     exact Ub.of_le (stuck_le _ _)
   | some t =>
     obtain ⟨hs, hp, a, size, al₁, al₂, ha, hsz, hlay, hax⟩ := foldOk_elim hT hfold ht
@@ -685,8 +687,8 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
         liftMem (elemPtrP c.func env tx p idx) >>= fun q =>
           liftMem (evalMem c.func (env.set x tx (.ptr q)) ⟨u, tu, .load (.inst x)⟩) >>= fun w =>
             execBody c rest ((env.set x tx (.ptr q)).set u tu w) := by
-      simp only [execInst, evalStep_memM, execBody, evalMem_elemPtr, liftMem_bind, liftMem_pure, bind_assoc,
-        pure_bind, operand, Env.set, ↓reduceIte, liftR_pure_bind]
+      simp only [execInst, evalStep, atomicOp, Bool.false_eq_true, execBody, evalMem_elemPtr, liftMem_bind,
+        liftMem_pure, bind_assoc, pure_bind, operand, Env.set, ↓reduceIte, liftR_pure_bind]
     -- After the pair, the pointer's binding does not matter to the rewritten body.
     have hK : ∀ q w, Ub (execBody c rest ((env.set x tx (.ptr q)).set u tu w))
         (execBody (dctx c b) post (env.set u tu w)) := fun q w => by
@@ -701,7 +703,8 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       have ha' : execBody (dctx c b) (⟨u, tu, foldOp false (.elemPtr p idx)⟩ :: post) env =
           liftMem (evalMem c.func env ⟨u, tu, .ptrElemVal p idx⟩) >>= fun w =>
             execBody (dctx c b) post (env.set u tu w) := by
-        simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
+        simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, evalStep, atomicOp, dctx,
+          evalMem_withBody]
       rw [ha']
       exact Ub.bind_pair hstep hK
     | true =>
@@ -712,20 +715,21 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
           liftMem (evalMem c.func env ⟨u, tu, .sliceElemVal p idx⟩) >>= fun w =>
             execBody (dctx c b) post (env.set u tu w) := by
         cases p <;>
-          simp only [foldOp, ↓reduceIte, execBody, execInst, evalStep_memM, dctx, hview, evalMem_withBody]
+          simp only [foldOp, ↓reduceIte, execBody, execInst, evalStep, atomicOp, Bool.false_eq_true, dctx,
+            hview, evalMem_withBody]
       rw [ha']
       exact Ub.bind_pair hstep hK
 
 /-- The statement of the simulation for a body in an environment. -/
 abbrev Stmt (r : Rel) (D : InstId → Bool) (F : InstId → Option Fold) (T : InstId → Option TyId)
-    (c : Ctx) (b : Array Inst) (l : List Inst) (env : Env) : Prop :=
+    (c : Ctx M) (b : Array Inst) (l : List Inst) (env : Env) : Prop :=
   Inv r D T env → okBody r D F T c.func (c.func.withBody b) l = true →
     Rl r (execBody c l env) (execBody (dctx c b) (dropBody D F l) env)
 
 /-- After a `load`, the statement holds for the rest of the body, whatever was loaded: what a
 fold of the instruction before the `load` uses. -/
 abbrev Next (r : Rel) (D : InstId → Bool) (F : InstId → Option Fold) (T : InstId → Option TyId)
-    (c : Ctx) (b : Array Inst) (i : Inst) (rest : List Inst) (env : Env) : Prop :=
+    (c : Ctx M) (b : Array Inst) (i : Inst) (rest : List Inst) (env : Env) : Prop :=
   ∀ p, i.op = .load p → ∀ w, Stmt r D F T c b rest (env.set i.id i.ty w)
 
 theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l env,
@@ -1093,6 +1097,10 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
           rw [dropBody_alone D F rest hD hF,
             Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19
               h20]
+          have he : (evalStep c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
+              liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
+            cases op <;> first | rfl | (simp [formation] at hform)
+          rw [he]
           refine Ub.silent (evalMem_silent c.func env id ty hform) fun v => ?_
           have h := (ih v).1 (henv.set hD (by simp only [hTx, beq_self_eq_true, Bool.or_true]) v) hrest
           rwa [execBody_off (dctx c b) id _ _ _ (EnvOff.unset id env ty v) hfree] at h
@@ -1123,15 +1131,15 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
         case call cv args =>
           cases cv <;> first
             | exact (h14 _ _ _ _ rfl).elim
-            | (simp only [dropInst, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
+            | (simp only [dropInst, execBody, execInst, dctx, evalStep_withBody]
                exact Rl.bind_right ih')
         case sliceElemVal sv idx =>
           cases sv <;> first
             | exact (h18 _ _ rfl).elim
-            | (simp only [dropInst, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
+            | (simp only [dropInst, execBody, execInst, dctx, evalStep_withBody]
                exact Rl.bind_right ih')
         case loopSwitchBr v cs el =>
-          simp only [dropInst, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
+          simp only [dropInst, execBody, execInst, dctx, evalStep_withBody]
           exact Rl.bind (Rl.refl _) ih'
         all_goals first
           | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
@@ -1140,7 +1148,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
           | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
           | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
           | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim
-          | (simp only [dropInst, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
+          | (simp only [dropInst, execBody, execInst, dctx, evalStep_withBody]
              exact Rl.bind_right ih')
     · rcases okInst_dropped hD (okBody_cons hok (fused_dropped hD)).1 with h | ⟨hs, h⟩
       · cases op <;> first
@@ -1149,7 +1157,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       · have hst := evalMem_stuck henv.envD id h
         cases op <;> first
           | (simp [stuckIn] at h; done)
-          | (simp only [execInst, evalStep_memM, hst]; exact Rl.stuck hs _ _)
+          | (simp only [execInst, evalStep, atomicOp, Bool.false_eq_true, ↓reduceIte, hst]; exact Rl.stuck hs _ _)
 
 /-- The body before the rewrite and the body after it, in the same environment and frame, in
 the relation `r`. -/
@@ -1162,9 +1170,13 @@ end Sim
 
 /-! ## Functions -/
 
+section Lift
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+
 /-- `execFunc` before and after a rewrite that meets its obligation. -/
 theorem execFunc_drop {r : Rel} {D : InstId → Bool} {F : InstId → Option Fold}
-    {T : InstId → Option TyId} (prog : Prog) (o : Oracle) (f : Func) (args : List Value)
+    {T : InstId → Option TyId} (prog : Prog) (o : Oracle M) (f : Func) (args : List Value)
     (hok : dropOk r D F T f = true) :
     RlM r (execFunc prog o f args) (execFunc prog o (dropFunc D F f) args) :=
   execFunc_of_body prog o f _ args <|
@@ -1177,7 +1189,7 @@ instructions that Canon's dropping rewrites remove): for every function, every s
 instruction IDs that names only `line` and `dbg` instructions and whose drop keeps each `alloc`'s
 register classification (`dropOk .eq`), every argument list, the full memory and every oracle. -/
 theorem execFunc_dropDebug {D : InstId → Bool} {F : InstId → Option Fold} {T : InstId → Option TyId}
-    (prog : Prog) (o : Oracle) (f : Func) (args : List Value) (hok : dropOk .eq D F T f = true) :
+    (prog : Prog) (o : Oracle M) (f : Func) (args : List Value) (hok : dropOk .eq D F T f = true) :
     execFunc prog o (dropFunc D F f) args = execFunc prog o f args :=
   (execFunc_drop prog o f args hok : execFunc prog o f args = _).symm
 
@@ -1187,7 +1199,7 @@ debug information and `stuckIn` instructions (`dropOk .le`), every argument list
 memory and every oracle, the function after the drop has every behaviour of the function
 before. It is no equality: the function before is stuck where it runs a dropped placeholder. -/
 theorem execFunc_drop_le {D : InstId → Bool} {F : InstId → Option Fold} {T : InstId → Option TyId}
-    (prog : Prog) (o : Oracle) (f : Func) (args : List Value) (hok : dropOk .le D F T f = true) :
+    (prog : Prog) (o : Oracle M) (f : Func) (args : List Value) (hok : dropOk .le D F T f = true) :
     execFunc prog o f args ⊑ execFunc prog o (dropFunc D F f) args :=
   execFunc_drop prog o f args hok
 
@@ -1209,7 +1221,7 @@ stuck, illegal, or has the outcome of the function after (`≼`). It is no refin
 function before forms the pointer, which is illegal for an index past the count and for a base
 outside its block. -/
 theorem execFunc_drop_ub {D : InstId → Bool} {F : InstId → Option Fold} {T : InstId → Option TyId}
-    (prog : Prog) (o : Oracle) (f : Func) (args : List Value) (hok : dropOk .ub D F T f = true) :
+    (prog : Prog) (o : Oracle M) (f : Func) (args : List Value) (hok : dropOk .ub D F T f = true) :
     UbM (execFunc prog o f args) (execFunc prog o (dropFunc D F f) args) :=
   execFunc_drop prog o f args hok
 
@@ -1220,9 +1232,11 @@ theorem execFunc_drop_ub_eq {D : InstId → Bool} {F : InstId → Option Fold} {
     (m : Zig.Mem) (hs : ((execFunc prog o f args).run m).run ≠ none)
     (hi : ((execFunc prog o f args).run m).run ≠ some (.error .illegal)) :
     ((execFunc prog o (dropFunc D F f) args).run m).run = ((execFunc prog o f args).run m).run := by
-  rcases execFunc_drop_ub prog o f args hok m with h | h | h
+  rcases ubM_memM.mp (execFunc_drop_ub prog o f args hok) m with h | h | h
   · exact absurd h hs
   · exact absurd h hi
   · exact h.symm
+
+end Lift
 
 end Air2Lean.Drop

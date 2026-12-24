@@ -84,7 +84,7 @@ def outcome {α : Type} (x : Zig.MemM α) (m : Zig.Mem) : Option (Option Zig.Err
 
 theorem outcome_ub {α : Type} {x y : Zig.MemM α} (h : UbM x y) (m : Zig.Mem) :
     outcome x m = none ∨ outcome x m = some (some .illegal) ∨ outcome x m = outcome y m := by
-  rcases h m with h | h | h
+  rcases ubM_memM.mp h m with h | h | h
   · exact .inl (by simp only [outcome, h])
   · exact .inr (.inl (by simp only [outcome, h]))
   · exact .inr (.inr (by simp only [outcome, h]))

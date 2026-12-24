@@ -27,14 +27,14 @@ generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
 stays trusted:
 
-* `Io.Mutex.lock` trusted-Canon: forwardReadOnlyCopies, renumber
-* `Io.Mutex.lockUncancelable` trusted-Canon: forwardReadOnlyCopies, renumber
-* `Io.Mutex.tryLock` trusted-Canon: forwardReadOnlyCopies, renumber
-* `Io.Mutex.unlock` trusted-Canon: forwardReadOnlyCopies, renumber
+* `Io.Mutex.lock` trusted-Canon: none
+* `Io.Mutex.lockUncancelable` trusted-Canon: none
+* `Io.Mutex.tryLock` trusted-Canon: none
+* `Io.Mutex.unlock` trusted-Canon: none
 * `debug.assert` trusted-Canon: none
-* `iogroup.add` trusted-Canon: forwardReadOnlyCopies, renumber
-* `iogroup.groupConcurrent` trusted-Canon: renumber
-* `iogroup.groupCounter` trusted-Canon: renumber
+* `iogroup.add` trusted-Canon: none
+* `iogroup.groupConcurrent` trusted-Canon: none
+* `iogroup.groupCounter` trusted-Canon: none
 -/
 
 def source_0 : _root_.Air2Lean.Func :=

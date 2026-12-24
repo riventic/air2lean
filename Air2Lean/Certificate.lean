@@ -1488,9 +1488,10 @@ structure RunMode where
   /-- The oracle that answers the calls of a function without a view. -/
   answers : String := "gen"
 
-/-- An option of every `simp` call of a concurrent function's step. `simp` leaves out the proof of a
+/-- The options of every `simp` call of a concurrent function's step. `simp` leaves out the proof of a
 rewrite by `rfl`; the kernel then finds it again at each of the nested binds around it, in time
-exponential in their number. -/
+exponential in their number. The step limit is above the default because one call rewrites the whole
+body: a loop with a weak `cmpxchg` (`atomics.push`) already needs more than 100,000. -/
 def explicitProofs : String := " (implicitDefEqProofs := false) (maxSteps := 1000000)"
 
 def RunMode.simpOpt (rm : RunMode) : String := if rm.conc.isSome then explicitProofs else ""
