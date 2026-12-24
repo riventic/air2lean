@@ -292,8 +292,9 @@ partial def fieldScalar? (f : Func) (t : TyId) : Option Scalar :=
     { lean := s!"{ty} ({sc.lean})", enc := fun v => s!"({enc} (fun x => {sc.enc "x"}) {v})", decT,
       dec := fun i => decT s!"(args.getD {i} .void)", decVar := fun i => decT s!"v{i}" }
   match f.types[t]? with
-  | some .void => some { lean := "Unit", enc := fun _ => "Value.void", dec := fun _ => "()",
-      decVar := fun _ => "()", ignoresValue := true }
+  | some .void => some {
+      lean := "Unit", enc := fun _ => "Value.void", dec := fun _ => "()", decVar := fun _ => "()",
+      ignoresValue := true }
   | some (.optional c) => if Sem.optTy f t then wrap "Option" "Value.ofOpt" "Value.toOpt" c else none
   | some (.errorUnion e c) => if anyErr e then wrap "Except Zig.ErrName" "Value.ofExcept" "Value.toExcept" c else none
   | some (.errorSet _) => if anyErr t then scalar? f t else none
@@ -373,10 +374,10 @@ partial def structReason (f : Func) (t : TyId) : Option String :=
 /-- The struct types among the values of the types `ts` of `f`, through optionals, error unions and
 fields: a struct after the structs of its fields. -/
 partial def structsIn (f : Func) (ts : Array TyId) : Array TyId := Id.run do
-  let mut out := #[]
+  let mut out : Array TyId := #[]
   for t in ts do
-    let inner := match f.types[t]? with
-      | some (.struct _ _ fields) => structsIn f (fields.map (·.2)) ++
+    let inner : Array TyId := match f.types[t]? with
+      | some (.struct _ _ fields) => structsIn f (fields.map fun (_, c) => c) ++
           if (scalar? f t).isSome then #[t] else #[]
       | some (.optional c) | some (.errorUnion _ c) => structsIn f #[c]
       | _ => #[]

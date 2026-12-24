@@ -174,7 +174,8 @@ Per instruction family, the emission strategy and its proof obligation:
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | normalization: the semantics allocates at the `alloc`, which is equal when only `arg`, `dbg_stmt` and other `alloc`s come before it ([§Locals](#locals)) | **done** (allocated before any effect, at the top level) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
 | Floats (interpreter only) | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*` at `--float-semantics ieee` | none yet (`Sem.Value.float` holds the generated `Zig.Float fmt`) | interpreter arms with the generated code's `Zig.Float` functions and its version and target selections ([§Floats](#floats)); not certified; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod`, libm functions and vectors stay outside |
-| Byte locals, aggregates, unions, enums in memory, globals, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
+| Structs | parameters, results, register locals, call arguments and slice items of a struct type; `struct_field_val`, `aggregate_init`, struct constants; `load`/`store` of a struct | the generated structure, its projections and constructor; the `Zig.Enc` instance `Zig.Enc.record …` | per structure type, `<S>.enc`/`<S>.dec` and one instance each of the library's typing, storage and memory lemmas ([§Structs](#structs)); then normalization | **done** for a struct that is not `packed`, with any number of fields of the value kinds above, nested; a result written through `ret_ptr` field by field is excluded ([§Structs](#structs)) |
+| Byte locals, arrays, unions, enums in memory, globals, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
 
 ### Loops
 
@@ -214,8 +215,8 @@ including the final-exit tick:
 The semantics' `alloc` has two meanings, decided on the decoded AIR alone (`Sem.regAlloc`):
 
 * a **register local**: every use of the `alloc` is the pointer of a `load` or `store`, or debug
-  information (`regUse` lists the operations that may use it; any other operation counts as
-  taking the address). It is a cell of the frame (`Frame.cells`, `none` while undefined): a
+  information (`regUse` lists the operations whose operands may be checked; any other operation
+  counts as taking the address, so `struct_field_ptr` of the `alloc` does). It is a cell of the frame (`Frame.cells`, `none` while undefined): a
   `load` reads it (`.unspecified` if undefined, as undefined bytes are), a `store` writes it.
   These are Clight's non-addressable temporaries;
 * otherwise an **addressable local**: a `Zig.Mem` stack block (`Zig.allocStack`), freed at
@@ -252,6 +253,43 @@ the allocation order on both sides. A register local's field starts at its defau
 cell starts undefined, so a register must be set by the instruction after its `alloc`. The
 loop lemmas map every register into the frame, so registers must also be allocated before
 every loop.
+
+### Structs
+
+A struct value of the interpreter is its fields in order, `Value.ofList [v₀, …]`; the generated
+value is a structure with one projection per field. The certificate generates, per structure type
+`S`, one pair of functions, and no proof of its own:
+
+```lean
+@[reducible] def S.enc (x : S) : Sem.Value := Sem.Value.ofList [enc₀ x.f₀, …]
+@[reducible] def S.dec (v : Sem.Value) : S := ⟨dec₀ (field 0 of v), …⟩
+```
+
+where `encᵢ`/`decᵢ` are the pair of the field's type: a scalar's constructor, an enum's tag, an
+optional's `Value.ofOpt`, or another structure's `enc`. Everything else is an instance of a law
+that `Air2Lean/SemStruct.lean` proves once, by the shape of the type:
+
+* `Sem.Typed f n t enc dec`: an encoded value has the AIR type `t` (`valOkIn`), a value of the
+  type is the encoding of its decoding, and it names no register cell. One lemma per value kind;
+  `Typed.struct` puts the fields' facts together, for any number of fields and any nesting.
+* `Sem.Stored f n t enc e`: the interpreter's memory dictionary at `t` (`encOf`) is the generated
+  `Zig.Enc` instance `e` mapped through `enc`: same size, alignment, bytes, padding and provenance.
+  `Stored.struct` relates `Zig.Enc.record` on both sides, part by part, so the offsets and the
+  undefined padding bytes are those of the layout table and not a guess. `Stored.loadEnc` and
+  `Stored.storeEnc` turn a load and a store of the struct into the generated code's.
+
+The certificate states the instances as `S`'s lemmas and rewrites with them; a type that has no
+instance has no certificate. The exclusions, each with the reason in the report:
+
+* a `packed` struct: its value in memory is an integer of `Zig.Packed`, not a record;
+* a field whose kind is not a value of the fragment (a union, an array, a float, a function
+  pointer), or an error of a declared set: the Lean type `Zig.ErrName` has every name, and a
+  hypothesis per field would have to pass through every call;
+* a parameter nested deeper than `Sem.argsOk` checks (three levels): its hypothesis says nothing
+  about the fields below, so the decoding of a wrong value could not be excluded;
+* a result that the function writes through `ret_ptr` field by field: `struct_field_ptr` takes the
+  address of the result's storage, so the semantics keeps it in a block and the generated code in
+  a `Locals` field ([§Locals](#locals)).
 
 ### Floats
 

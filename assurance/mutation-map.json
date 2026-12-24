@@ -5262,6 +5262,26 @@
         {"name": "agg-field-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-init-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-init-sentinel-as-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+
+        {"name": "cell-field-read-takes-address", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+
+        {"name": "cell-agg-init-takes-address", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+
+        {"name": "cell-agg-const-takes-address", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+
+        {"name": "cell-agg-address-unseen", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+
+        {"name": "struct-wrong-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+
+        {"name": "struct-swapped-fields", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+
+        {"name": "struct-wrong-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+
+        {"name": "struct-put-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+
+        {"name": "struct-field-of-other", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+
+        {"name": "struct-swapped-offsets", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
         {"name": "agg-init-reversed","path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
         {"name": "agg-item-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-item-bounds-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},

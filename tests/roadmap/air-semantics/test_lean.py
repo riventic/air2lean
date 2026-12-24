@@ -21,6 +21,8 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
     certificate checks, and its mutants do not.
 (i) tests/roadmap/atomic-arms: the functions with one atomic op of each kind certify at every Zig
     version, and the fresh certificates at a little-endian and a big-endian target check.
+(j) tests/roadmap/struct-values: the functions on struct values certify, the fresh certificate
+    checks, and its mutants (another field, swapped fields, a wrong field value) do not.
 """
 import argparse
 import json
@@ -168,11 +170,15 @@ def check_certificate(cert, tmp):
     return check
 
 
-def check_module(gen, cert, tmp):
-    """Compile the generated module `gen` into `tmp`, then kernel-check the certificate `cert`."""
+def compile_module(gen, tmp):
     olean = subprocess.run(['lake', 'env', 'lean', f'--root={tmp}', '-o', str(gen.with_suffix('.olean')), str(gen)],
                            cwd=ROOT, capture_output=True, text=True, timeout=1800)
     assert olean.returncode == 0, olean.stdout + olean.stderr
+
+
+def check_module(gen, cert, tmp):
+    """Compile the generated module `gen` into `tmp`, then kernel-check the certificate `cert`."""
+    compile_module(gen, tmp)
     check_certificate(cert, tmp)
 
 
@@ -387,6 +393,70 @@ def check_view_calls(binary, tmp):
     print('view calls: certificates of functions that pass their slices on check')
 
 
+# The functions of tests/roadmap/struct-values without a certificate, and why: a word of the reason.
+STRUCT_EXCLUDED = {
+    'deepId': 'nested deeper', 'low': 'packed', 'where': 'error', 'swapped': 'ret_ptr',
+}
+
+# Mutants of that certificate, as in `MUTATIONS`: another field read, a wrong field value, and
+# another field of a struct in memory.
+STRUCT_MUTATIONS = {
+    'struct-wrong-field': ('(.structFieldVal (.inst 0) 1)', '(.structFieldVal (.inst 0) 0)', 'width_step', 'def'),
+    'struct-put-other-field': ('(.fieldPtr (.inst 0) 0)', '(.fieldPtr (.inst 0) 1)', 'put_step', 'def'),
+}
+
+# Mutants of the generated code that the certificate is about: name -> (old, new, the first theorem
+# that must break). A struct made of its values in the wrong order, one made of a wrong value, a
+# struct of another type passed on, and the two fields' offsets exchanged in the memory dictionary.
+STRUCT_GEN_MUTATIONS = {
+    'struct-swapped-fields': ('{ lo := i1, hi := i2 : Range }', '{ lo := i2, hi := i1 : Range }', 'between_step'),
+    'struct-wrong-value': ('hi := (9 : BitVec 32) }', 'hi := (8 : BitVec 32) }', 'origin_step'),
+    'struct-field-of-other': ('let i7 ← pure ((i6).x)', 'let i7 ← pure ((i6).y)', 'reach_step'),
+    'struct-swapped-offsets': (
+        '({ lo := t.1, hi := t.2 } : Range)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 ',
+        '({ lo := t.1, hi := t.2 } : Range)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 0 ',
+        None),
+}
+
+
+def reject_generated(name, gen, cert, old, new, theorem, tmp):
+    """The generated module `gen` with `old` replaced by `new` has no certificate: `cert` fails, first at `theorem`."""
+    source = gen.read_text()
+    assert source.count(old) == 1, (name, old)
+    here = tmp / f'gen-{name}'
+    here.mkdir()
+    mutant = here / gen.name
+    mutant.write_text(source.replace(old, new))
+    compile_module(mutant, here)
+    result = run_certificate(cert, here)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, f'mutant {name} ({theorem}) still checks'
+    lines = cert.read_text().splitlines()
+    start = next(i for i, l in enumerate(lines) if l.startswith(f'theorem {theorem} '))
+    end = next(i for i in range(start + 1, len(lines)) if lines[i] == '')
+    errors = [int(l.split(':')[1]) for l in output.splitlines() if l.startswith(str(cert)) and ': error' in l]
+    assert errors and start < errors[0] <= end + 1, (theorem, errors, output[:2000])
+    log_kill(SELF, name, SELF)
+    print(f'mutant {name}: {theorem} rejected')
+
+
+def check_struct_values(binary, tmp):
+    air = ROOT / 'tests/roadmap/struct-values/air/0.17.1'
+    gen, cert, certified = certify(binary, air, tmp, 'StructValues', 'struct_values.')
+    names = {path.stem.removeprefix('struct_values.') for path in air.glob('*.json')}
+    text = cert.read_text()
+    assert set(certified) == {f'struct_values.{n}' for n in names - set(STRUCT_EXCLUDED)}, certified
+    for name, reason in STRUCT_EXCLUDED.items():
+        line = next(l for l in text.splitlines() if f'struct_values.{name}' in l and reason in l)
+        assert line, (name, reason)
+    check_module(gen, cert, tmp)
+    print(f'struct values: {len(certified)} certified functions check')
+    for name, mutation in STRUCT_MUTATIONS.items():
+        reject_mutant(name, text, *mutation, tmp)
+    for name, mutation in STRUCT_GEN_MUTATIONS.items():
+        reject_generated(name, gen, cert, *mutation, tmp)
+
+
 # Not certified: an atomic op on a packed struct, an enum or an optional pointer, whose values in memory
 # are outside the fragment, and a null test of an optional pointer (`Certificate.instReason`).
 ATOMIC_EXCLUDED = ['addPacked', 'casPtr', 'swapTag', 'takeOpt']
@@ -461,6 +531,7 @@ def main():
         check_clique_order(args.binary, Path(tmp))
         check_view_calls(args.binary, Path(tmp))
         check_null_pointers(args.binary, Path(tmp))
+        check_struct_values(args.binary, Path(tmp))
         check_atomic_arms(args.binary, Path(tmp))
         check_modeled_panic_cycle(args.binary, Path(tmp))
     print('AIR semantics Lean checks passed')
