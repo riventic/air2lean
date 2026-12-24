@@ -16,6 +16,11 @@
     "row": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000",
     "error": "0"
    },
+   "8a8949a353d98ae3": {
+    "bound": 1,
+    "row": "4001c1d038350bbf5e38514672eaca32 -> 3ffe785040ad58ad0e58a3dda90db462",
+    "error": "1.05"
+   },
    "d76c286bc6735a81": {
     "bound": null,
     "row": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000",
@@ -38,6 +43,11 @@
     "row": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000",
     "error": "0"
    },
+   "8a8949a353d98ae3": {
+    "bound": 1,
+    "row": "4001c1d038350bbf5e38514672eaca32 -> 3ffe785040ad58ad0e58a3dda90db462",
+    "error": "1.05"
+   },
    "d76c286bc6735a81": {
     "bound": null,
     "row": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000",
@@ -49,6 +59,11 @@
     "bound": null,
     "row": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000",
     "error": "0"
+   },
+   "6ca83971507e1987": {
+    "bound": 1,
+    "row": "e71c4b52361388600ec0b3811b53dc7c -> 3ffe741d78e2a4f2f30b7c047226e63d",
+    "error": "1.10"
    },
    "6cdc25269803d4bd": {
     "bound": null,
@@ -71,6 +86,11 @@
     "bound": null,
     "row": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000",
     "error": "0"
+   },
+   "6ca83971507e1987": {
+    "bound": 1,
+    "row": "e71c4b52361388600ec0b3811b53dc7c -> 3ffe741d78e2a4f2f30b7c047226e63d",
+    "error": "1.10"
    },
    "6cdc25269803d4bd": {
     "bound": null,
@@ -633,6 +653,138 @@
     "f80 sin": "4dbe3b625d645098",
     "f80 sin+": "4dbe3b625d645098",
     "f80 tan": "81a848b90c2e51d4"
+   }
+  },
+  {
+   "zig": "0.15.2",
+   "target": "x86_64-linux",
+   "libc": "gnu",
+   "mode": "Debug",
+   "results": {
+    "f128 cos": "d76c286bc6735a81",
+    "f128 cos+": "d76c286bc6735a81",
+    "f128 sin": "4d0d0767132fcb6f",
+    "f128 sin+": "4d0d0767132fcb6f",
+    "f128 tan": "4999378f0a63c2c8",
+    "f16 cos": "eaa17d90182a6bfc",
+    "f16 cos+": "eaa17d90182a6bfc",
+    "f16 sin": "8c5bb0dd45204442",
+    "f16 sin+": "8c5bb0dd45204442",
+    "f16 tan": "cba7581cbeae7e54",
+    "f32 cos": "6e6597ad9af99254",
+    "f32 cos+": "6e6597ad9af99254",
+    "f32 sin": "79baa919441f88d0",
+    "f32 sin+": "79baa919441f88d0",
+    "f32 tan": "caa2a8d5cc4c918a",
+    "f64 cos": "3270acb37b8fdfd3",
+    "f64 cos+": "3270acb37b8fdfd3",
+    "f64 sin": "a295ded234e457a4",
+    "f64 sin+": "a295ded234e457a4",
+    "f64 tan": "a35e9e9ca299cde3",
+    "f80 cos": "3846d31e85d73cae",
+    "f80 cos+": "3846d31e85d73cae",
+    "f80 sin": "febdccd7e09cb92d",
+    "f80 sin+": "febdccd7e09cb92d",
+    "f80 tan": "f3159e22ca8e3818"
+   }
+  },
+  {
+   "zig": "0.15.2",
+   "target": "x86_64-linux",
+   "libc": "none",
+   "mode": "ReleaseSafe",
+   "results": {
+    "f128 cos": "d76c286bc6735a81",
+    "f128 cos+": "d76c286bc6735a81",
+    "f128 sin": "4d0d0767132fcb6f",
+    "f128 sin+": "4d0d0767132fcb6f",
+    "f128 tan": "4999378f0a63c2c8",
+    "f16 cos": "eaa17d90182a6bfc",
+    "f16 cos+": "eaa17d90182a6bfc",
+    "f16 sin": "8c5bb0dd45204442",
+    "f16 sin+": "8c5bb0dd45204442",
+    "f16 tan": "cba7581cbeae7e54",
+    "f32 cos": "6e6597ad9af99254",
+    "f32 cos+": "6e6597ad9af99254",
+    "f32 sin": "79baa919441f88d0",
+    "f32 sin+": "79baa919441f88d0",
+    "f32 tan": "caa2a8d5cc4c918a",
+    "f64 cos": "3270acb37b8fdfd3",
+    "f64 cos+": "3270acb37b8fdfd3",
+    "f64 sin": "a295ded234e457a4",
+    "f64 sin+": "a295ded234e457a4",
+    "f64 tan": "a35e9e9ca299cde3",
+    "f80 cos": "3846d31e85d73cae",
+    "f80 cos+": "3846d31e85d73cae",
+    "f80 sin": "febdccd7e09cb92d",
+    "f80 sin+": "febdccd7e09cb92d",
+    "f80 tan": "f3159e22ca8e3818"
+   }
+  },
+  {
+   "zig": "0.14.1",
+   "target": "aarch64-linux",
+   "libc": "gnu",
+   "mode": "Debug",
+   "results": {
+    "f128 cos": "8466e61b4c0482a4",
+    "f128 cos+": "8466e61b4c0482a4",
+    "f128 sin": "a8642136efb84956",
+    "f128 sin+": "a8642136efb84956",
+    "f128 tan": "3707c0c53434f0f5",
+    "f16 cos": "eaa17d90182a6bfc",
+    "f16 cos+": "eaa17d90182a6bfc",
+    "f16 sin": "8c5bb0dd45204442",
+    "f16 sin+": "8c5bb0dd45204442",
+    "f16 tan": "cba7581cbeae7e54",
+    "f32 cos": "6e6597ad9af99254",
+    "f32 cos+": "6e6597ad9af99254",
+    "f32 sin": "79baa919441f88d0",
+    "f32 sin+": "79baa919441f88d0",
+    "f32 tan": "caa2a8d5cc4c918a",
+    "f64 cos": "53eacfe0265ed3ca",
+    "f64 cos+": "53eacfe0265ed3ca",
+    "f64 sin": "2432d6f657c5a716",
+    "f64 sin+": "2432d6f657c5a716",
+    "f64 tan": "0e3b1f2962cf91c4",
+    "f80 cos": "8fea99a2800423f9",
+    "f80 cos+": "8fea99a2800423f9",
+    "f80 sin": "8b716fa6a2d616a2",
+    "f80 sin+": "8b716fa6a2d616a2",
+    "f80 tan": "0c31dc6b6668eb9c"
+   }
+  },
+  {
+   "zig": "0.14.1",
+   "target": "aarch64-linux",
+   "libc": "musl",
+   "mode": "Debug",
+   "results": {
+    "f128 cos": "8a8949a353d98ae3",
+    "f128 cos+": "8a8949a353d98ae3",
+    "f128 sin": "6ca83971507e1987",
+    "f128 sin+": "6ca83971507e1987",
+    "f128 tan": "3707c0c53434f0f5",
+    "f16 cos": "eaa17d90182a6bfc",
+    "f16 cos+": "eaa17d90182a6bfc",
+    "f16 sin": "8c5bb0dd45204442",
+    "f16 sin+": "8c5bb0dd45204442",
+    "f16 tan": "cba7581cbeae7e54",
+    "f32 cos": "6e6597ad9af99254",
+    "f32 cos+": "6e6597ad9af99254",
+    "f32 sin": "79baa919441f88d0",
+    "f32 sin+": "79baa919441f88d0",
+    "f32 tan": "caa2a8d5cc4c918a",
+    "f64 cos": "53eacfe0265ed3ca",
+    "f64 cos+": "53eacfe0265ed3ca",
+    "f64 sin": "2432d6f657c5a716",
+    "f64 sin+": "2432d6f657c5a716",
+    "f64 tan": "0e3b1f2962cf91c4",
+    "f80 cos": "8fea99a2800423f9",
+    "f80 cos+": "8fea99a2800423f9",
+    "f80 sin": "8b716fa6a2d616a2",
+    "f80 sin+": "8b716fa6a2d616a2",
+    "f80 tan": "0c31dc6b6668eb9c"
    }
   },
   {

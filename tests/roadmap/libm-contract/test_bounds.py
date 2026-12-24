@@ -74,9 +74,14 @@ class Records(unittest.TestCase):
                     self.assertEqual(self.bounds_of(entry, name),
                                      dict.fromkeys(bounds.OPS, 0) | {'tan': 2 if system and name == 'f64' else 0})
 
-    def test_no_bound_is_claimed_for_f128(self):
+    def test_only_the_long_double_of_musl_has_a_bound_past_f64(self):
+        """musl's `sinl` and `cosl` serve the `f80` of x86_64 and the `f128` of aarch64 at 0.14.1."""
+        musl = {('0.14.1', 'x86_64-linux', 'musl', 'f80'): 0, ('0.14.1', 'aarch64-linux', 'musl', 'f128'): 1}
         for entry in self.RECORDS['builds']:
-            self.assertEqual(set(self.bounds_of(entry, 'f128').values()), {None})
+            for name in ('f80', 'f128'):
+                k = musl.get((entry['zig'], entry['target'], entry['libc'], name))
+                with self.subTest(name, **{key: entry[key] for key in bounds.KEYS}):
+                    self.assertEqual(self.bounds_of(entry, name), dict.fromkeys(bounds.OPS, k) | {'tan': None})
 
     def test_every_version_and_architecture_has_records(self):
         self.assertEqual({(r['zig'], r['target']) for r in self.RECORDS['builds']},

@@ -392,7 +392,7 @@ means that no `k` up to 8 holds: do not assume a bound there.
 - **`f80` and `f128`.** 0.14.1 and 0.15.2 compute in `f64`: a NaN past its range, and inside it a result with 53
   correct bits (`LibmClient.sin_f128_via_f64`). 0.16.0 and 0.17.1 have code for the format, but reduce large operands in `f64`
   ([upstream draft](upstream/compiler-rt-extended-trig-reduction.md)). Only musl's `sinl` and
-  `cosl` (`f80`, x86_64-linux with musl at 0.14.1) meet a bound.
+  `cosl`, linked at 0.14.1, meet a bound: 0 for the `f80` of x86_64-linux, 1 for the `f128` of aarch64-linux.
 - **`f16` `@tan` breaks `LibmContract`**, not the bound: `tan(177.5)` is about -66350, past the greatest `f16`,
   and every version returns `-inf`, which `LibmContract.finite` excludes
   (`LibmClient.tan_f16_overflow`). No premise claims the contract for `f16`.
