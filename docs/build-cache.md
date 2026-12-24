@@ -126,7 +126,7 @@ except the runs listed under "One mode" below:
 | --- | --- |
 | `fixtures.py build [TARGET...]` | `lake build` of fixture libraries or modules (no target: every library) in the package, through `cas.py run`. Lake also builds the root-package modules they import, into the root `.lake/build`. |
 | `fixtures.py audit M... [--declaration NAME]...` | `scripts/assumptions.py --no-build --all-declarations` over the built modules: the axioms come from the compiled environment, with kernel replay (`leanchecker`), not from a message log. Fails unless every theorem of the modules uses only `propext`, `Classical.choice`, `Quot.sound`, no declaration depends on `sorry`, the report has no violation in the modules (an axiom, opaque or unsafe declaration outside the policy, a float-semantics label issue), every named declaration exists in them, and each reaches only the standard axioms in the extractor's dependency graph (a definition whose value carries proofs, such as `AllocFba.FBA.ledger`, is checked like a theorem); every audited fixture module is the Lake-built olean. The extractor's driver (a file that runs the compiled extractor `.lake/build/bin/assurance`) is built by Lake (`assumptions.py --extract-in`, in the generated workspace `tests/roadmap/.lake/extraction`, which requires the package): its trace (the driver's text with the extractor's SHA-256, each audited module's trace, the toolchain) decides when the extraction runs again, and an unchanged one replays the build's stored log, which carries the report. The policy, the kernel replay and the freshness checks run on every audit. |
-| `fixtures.py mutant NAME --src DIR --fails M [--expect TEXT]... [--messages FILE]` | a negative check: DIR is the fixture's sources with one mutation, built as a workspace of its own (`tests/roadmap/.lake/mutants/NAME`). `lake build M` must fail on M itself: Lake's list of failed targets is exactly M, an error is located in M's source, and each `--expect` text occurs. A failed import, a missing module or a killed process is not a kill. `--messages FILE` writes the output with Lean's own locations (`PATH:LINE:COL: error: ...`), for a check that requires the error in a named theorem. |
+| `fixtures.py mutant NAME --src DIR --fails M [--expect TEXT]... [--messages FILE] [--reuse]` | a negative check: DIR is the fixture's sources with one mutation, built as a workspace of its own (`tests/roadmap/.lake/mutants/NAME`). `lake build M` must fail on M itself: Lake's list of failed targets is exactly M, an error is located in M's source, and each `--expect` text occurs. A failed import, a missing module or a killed process is not a kill. `--messages FILE` writes the output with Lean's own locations (`PATH:LINE:COL: error: ...`), for a check that requires the error in a named theorem. `--reuse`: M's elaboration is reused while its inputs are the same ("Recorded rejections" below). |
 | `fixtures.py workspace NAME --src DIR [M...]` | the positive counterpart: DIR is the fixture's sources with some modules replaced (another Zig version's translation under the same module names), built in `tests/roadmap/.lake/workspaces/NAME`; every module (or each M) must build. |
 | `fixtures.py axioms [--workspace NAME] M...` | every constant of the built modules uses only `propext`, `Classical.choice`, `Quot.sound` (`collectAxioms`, the source of `#print axioms`); fails unless the modules are up to date. `audit` adds the kernel replay and the policy. |
 | `fixtures.py instance PRIMARY --subst OLD=NEW... [--write]` | a module stated once for several Zig versions or targets: the instance is PRIMARY with each OLD name component (`V0_17_1`) replaced by NEW, in its text and its path. Fails unless the committed instance is that text byte for byte (`--write` writes it). |
@@ -144,7 +144,8 @@ changed (a comment that leaves the `.olean` as it was rebuilds the edited module
 `AllocTranslated.Eval`; restoring either file restored the earlier artifacts from the cache with
 no elaboration. Every check still runs every
 step: the translator comparison, the audit, the mutants and the native runs run each time, so a
-check result is never reused.
+check result is never reused. What `mutant --reuse` reuses is an elaboration, as a build does: the
+check reads its messages and decides on every run.
 
 **Translations.** A retained translation (`AllocFba/Gen.lean`, `AllocArena/ArenaLinux.lean`, ...)
 is a tracked module of the library. The check first translates the AIR afresh and requires the
@@ -173,9 +174,22 @@ translates them afresh under the module names of the first and builds each versi
 name, and a workspace of their own keeps the two apart (in one workspace Lake would build only
 one of two same-named modules). The mutant workspace has the package name `fixtures`, which is
 part of a module's trace: an unchanged copy has the fixture module's trace (an artifact-cache
-hit), the mutated module and its dependents have their own. A failing build is never cached, so
+hit), the mutated module and its dependents have their own. Lake never caches a failing build, so
 the module that must fail is elaborated on every run: a second run of an unchanged check costs
-its negative checks.
+its negative checks, unless it passes `--reuse`.
+
+**Recorded rejections** (`mutant --reuse`; used by `interfaces` only). The facet
+`rejection` (`scripts/rejection/lakefile.lean`, required by the mutant workspaces alone) is a Lake
+target that succeeds when Lean rejects the module, with Lean's messages as its output. Its trace is
+the module's own (source, compiled imports, native code of the engine, toolchain, options, names)
+with the facet's file, so any changed input or rule elaborates the module again. It is recorded only when the imports built, Lean
+exited with code 1 and every error is located in the module's source; a module that builds, a failed
+import, a killed process and an error that depends on the machine (stack, memory) are never recorded,
+and `lake build M` then decides as without `--reuse`. The requirements on the failure (`--expect`,
+the theorems that must fail, no timeout) are no part of the record: they read the messages on every
+run. Kill evidence is always fresh: with `AIR2LEAN_MUTATION_KILL_LOG` set, `--reuse` has no effect.
+The records stay in the worktree (`tests/roadmap/.lake/mutants`), never in the shared cache, and the
+output says `(recorded, same inputs)` for each reused one.
 
 **Module names are unique by check.** Lake builds only one of two modules with the same name in
 two libraries and reports success for both (seen with Lake 4.34: the second library's

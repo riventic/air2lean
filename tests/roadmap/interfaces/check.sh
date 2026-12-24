@@ -105,7 +105,7 @@ other_encoding_fails() {
   mkdir -p "$src/Interfaces"
   cp "$work/$version/Interfaces/Kinds.lean" "$source" "$src/Interfaces/"
   python3 -B scripts/fixtures.py mutant "interfaces-$spec-${version//./_}" --src "$src" \
-    --fails "Interfaces.$spec" --messages "$log"
+    --fails "Interfaces.$spec" --messages "$log" --reuse
   python3 - "$source" "$log" "$version" "$@" <<'PY'
 import re, sys
 source, text, version = open(sys.argv[1]).read().splitlines(), open(sys.argv[2]).read(), sys.argv[3]
@@ -236,7 +236,7 @@ open(sys.argv[2], "w").write("\n".join(lines))
 PY
   spec=${proofs%.lean}
   python3 -B scripts/fixtures.py mutant "interfaces-$name" --src "$mroot" --fails "${spec//\//.}" \
-    --messages "$mroot.log"
+    --messages "$mroot.log" --reuse
   python3 -B tests/roadmap/callbacks/mutants.py classify "$name" 1 "$mroot.log" "$mroot/$proofs" ||
     { tail -60 "$mroot.log" >&2; exit 1; }
 ' bash {} "$work/mutants" "$here" ::: "${mutations[@]}"
