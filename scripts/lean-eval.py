@@ -7,7 +7,7 @@ precondition and postcondition (Lean text over the parameter names and `r : Exce
 are decided per input.
 
 Supported functions: `Zig.Result` and `Zig.MemM` functions (the latter run from the program's
-start memory `mem0 .fresh`). The value kinds are the classes below, one per kind the translator
+start memory, `start_memory`). The value kinds are the classes below, one per kind the translator
 emits; a type is resolved by walking the generated Lean type and the AIR type table together,
 and every operation on a value (enumeration, the row encoding, the Lean decoder and renderer, the
 Zig literal, reading a native result) is that class's method, so a nested type needs nothing of
@@ -51,7 +51,11 @@ import random
 import re
 import signal
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from start_memory import start_memory  # noqa: E402
 
 MAX_CASES = 20000
 SUPPORTED = ('integers, bool, void, floats, vectors, enums, structs, tagged unions, optionals, error unions and read-only '
@@ -1270,7 +1274,7 @@ class Signature:
     memory: bool            # a `Zig.MemM` function: run from `start`
     typed: bool             # resolved against the AIR type table (else integers are assumed unsigned)
     frame: object = None    # a function over places: its input is one `Frame`
-    start: str = 'mem0 .fresh'  # the start memory
+    start: str = 'mem0 .fresh'  # the start memory (`start_memory`)
 
     @property
     def types(self): return [self.frame] if self.frame else [t for _, t in self.params]
@@ -1358,10 +1362,8 @@ def signature(gen_text, function, air=None, lengths=None):
     if monad not in ('Zig.Result', 'Zig.MemM'):
         raise Unsupported(f'{function} is a {monad} function; the goal search covers sequential Zig.Result and Zig.MemM functions')
     memory = monad == 'Zig.MemM'
-    mem0 = re.search(r'^def mem0 (.*)$', gen_text, re.M)
-    if memory and not mem0: raise Unsupported(f'{function} uses memory and Gen.lean has no mem0')
-    # A program that reads the oracle of arbitrary words: this run answers 0 to every query.
-    start = 'mem0 .fresh' + (' #[]' if mem0 and '(arbitrary : ' in mem0.group(1) else '')
+    start = start_memory(gen_text)
+    if memory and not start: raise Unsupported(f'{function} uses memory and Gen.lean has no mem0')
     typed = isinstance(air, dict) and isinstance(air.get('types'), list) and isinstance(air.get('params'), list)
     if typed and len(air['params']) != len(binders): raise Unsupported(f'{function}: the AIR parameters do not line up with the generated ones')
     # The translation's prefix: the leading part of the AIR name that the Lean name drops (`shapes.` of `shapes.mirror`,
