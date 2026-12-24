@@ -34,7 +34,8 @@ supported version, so one translation (and the proofs over it) serves all versio
 1. `forwardReadOnlyCopies`. Sema lowers `&v` of a constant value `v` (a parameter, a union
    payload) to a read-only stack copy: `alloc`, one `store` of `v`, and `bitcast`s to a const
    pointer after the store in the store's own body. Only this shape is rewritten: a `bitcast`
-   outside that body, or a second store, keeps the `alloc`. Zig 0.16.0 reads a field, the
+   outside that body, a second store, or a `bitcast` that is no plain view of the copy (a stricter
+   alignment, a bit-pointer, `volatile`, `allowzero`, a C pointer) keeps the `alloc`. Zig 0.16.0 reads a field, the
    length or an element of a struct, union or slice value through such a copy
    (`struct_field_ptr_index_N`, `ptr_slice_len_ptr`, `slice_elem_ptr`, then `load`), where 0.15.2
    reads the value (`struct_field_val`, `slice_len`, `slice_elem_val`). Nothing writes the copy,
@@ -411,6 +412,17 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
       users := users.insert u ((users.getD u #[]).push i)
   let isConstPtr (ty : Option TyId) : Bool :=
     match ty.bind (f.types[·]?) with | some (.ptr _ c _) => c | _ => false
+  -- The alignment of a plain pointer type, by the rule of `Func.plainPtr`.
+  let plainAlign? (ty : Option TyId) : Option Nat :=
+    match ty.bind (f.types[·]?), ty.bind (f.layouts[·]?) with
+    | some (.ptr size _ _), some l =>
+      if (size == "one" || size == "many") && !l.isVolatile && !l.allowzero && l.hostSize == 0 then l.ptrAlign
+      else none
+    | _, _ => none
+  -- A cast of the plain pointer type `s` to `t` that reads the same place with no further
+  -- condition: at a stricter alignment a misaligned address is illegal, which a value has not.
+  let plainView (s t : Option TyId) : Bool :=
+    match plainAlign? s, plainAlign? t with | some a, some b => b ≤ a | _, _ => false
   -- A volatile read is an observable device effect (L13), never a forwardable copy read.
   let isVolatilePtr (ty : Option TyId) : Bool :=
     ((ty.bind (f.layouts[·]?)).map (·.isVolatile)).getD false
@@ -442,8 +454,8 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
     let rest := us.filter fun u => !(stores.any (·.id == u.id))
     if let #[s] := stores then
       if let some v := s.args[1]? then
-        if (match v with | .undef _ => false | _ => true) &&
-            rest.all (fun u => u.tag == "bitcast" && isConstPtr u.ty && !isVolatilePtr u.ty &&
+        if (match v with | .undef _ => false | _ => true) && (plainAlign? a.ty).isSome &&
+            rest.all (fun u => u.tag == "bitcast" && isConstPtr u.ty && plainView a.ty u.ty &&
               (a.ty.bind fun sourceTy => u.ty.map (samePointee f.types sourceTy)).getD false &&
               runsAfter pos s.id u.id) then
           copyVal := copyVal.insert a.id v
