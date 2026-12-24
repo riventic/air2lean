@@ -632,6 +632,80 @@ theorem kept_chain {sz : Nat} : ∀ {x : Option Ptr} {r : Res}, Y.Kept CI sz x r
     exact ⟨[⟨N, A, S, K, sz, q⟩], sep_lift.mpr ⟨by simp, 0, none, buf, sep_lift.mpr ⟨⟨rfl, ⟨h0, hal, h1, hu, hsm⟩, hb⟩, of_eq (by
       simp only [NodeLayout.Chain, Zig.sep_emp_eq]) h⟩⟩⟩
 
+/-- **A node joins the used list with a grant in it** (`bumps_push`, `bumps_alloc`): a node whole but for its
+header's words, whose link names the old head and whose index word `i` is past the grant at `p`, becomes
+the head; the grant's bytes, share and claim are the client's, for the fee `φ`. -/
+theorem node_push_alloc [hY : Y.Lawful] {c : Nat} {u : Option Ptr} {N : Ptr} {A Sz sz a : Nat} {K : BlockKind} {q φ : Frac}
+    {i : BitVec 64} {buf : Array Byte} {p : Ptr} (h0 : 0 ≤ N.off) (hal : (A + N.off.toNat) % 2 ^ Y.lg = 0)
+    (hsz : sz % Y.unit = 0) (hb : buf.size = sz - Y.hdr) (hpb : p.block = N.block) (hlo : N.off + Y.hdr ≤ p.off)
+    (hhi : p.off.toNat < N.off.toNat + Y.hdr + i.toNat) (hcap : Y.hdr + i.toNat ≤ sz) (hpa : (A + p.off.toNat) % a = 0) :
+    EUpd (Y.Used CI γ e c u ⋆ (up (regionIn (N.add Y.link) A Sz K 8 (Enc.encode u)) ⋆ (up (regionIn (N.add Y.hdr) A Sz K 1 buf) ⋆
+        (pshare N q (N.off.toNat + sz) CI.tag ⋆ (pclaim N N.off.toNat (N.off.toNat + sz) CI.tag ⋆ (Y.words N sz i ⋆
+          (CI.ntok N sz Y.lg A Sz K q ⋆ epFee γ e φ)))))))
+      (Y.Used CI γ e (sz - Y.hdr + c) (some N) ⋆ FAssn.ex fun bs : Array Byte => FAssn.ex fun q' => FAssn.ex fun j =>
+        ⟪bs.size = N.off.toNat + Y.hdr + i.toNat - p.off.toNat⟫ ⋆ (up (regionIn p A Sz K a bs) ⋆
+          (gfrag γ e j (p, bs.size, q', A, K, φ) ⋆ (pshare p q' (p.off.toNat + bs.size) (some (γ, e)) ⋆
+            pclaim p p.off.toNat (p.off.toNat + bs.size) (some (γ, e)))))) := by
+  have hl := hY.link
+  have hl0 := hY.link0
+  have e8 : (Enc.encode u).size = 8 := LawfulEnc.size_encode _
+  let LK := up (regionIn (N.add Y.link) A Sz K 8 (Enc.encode u))
+  let BF := up (regionIn (N.add Y.hdr) A Sz K 1 buf)
+  let R0 := pshare N q (N.off.toNat + sz) CI.tag ⋆ (pclaim N N.off.toNat (N.off.toNat + sz) CI.tag ⋆ (Y.words N sz i ⋆
+    (CI.ntok N sz Y.lg A Sz K q ⋆ epFee γ e φ)))
+  refine EUpd.trans (EUpd.of_ac (Q := BF ⋆ (LK ⋆ (Y.Used CI γ e c u ⋆ R0))) (by simp only [LK, BF, R0]; ac_rfl)) ?_
+  refine EUpd.withFact (φ := (∃ b, N.block = some b) ∧ K ≠ .constGlobal ∧ A + (N.off.toNat + sz) ≤ 2 ^ 63 ∧ 0 < q.val)
+    (fun m r rF hh hp hsq => ?_) fun ⟨⟨b, hbk⟩, hK, hA, hq⟩ => ?_
+  · have hbd := (MemFacts.regionIn_bound (by omega)).sepL m r rF hh hp hsq
+    obtain ⟨_, _, -, -, ⟨⟨-, hc, b, hb', -⟩, -⟩, ⟨_, _, -, -, -, ⟨_, _, -, -, -, ⟨_, _, -, -, hsh, -⟩⟩⟩⟩ := hp
+    refine ⟨⟨b, hb'⟩, hc, ?_, ((pshare_iff hb').mp hsh).1⟩
+    simp only [Ptr.add] at hbd; omega
+  let nd : ChildNode := ⟨N, A, Sz, K, sz, q⟩
+  have hf : nd.Facts Y := ⟨h0, hal, by simp only [nd]; omega, hsz, by simp only [nd]; omega⟩
+  obtain ⟨e1, e2, e4⟩ := hf.ends (CI := CI)
+  have hbf : ((Y.lay CI).buf nd).blk = b := by simp only [BumpBuf.blk, nd, Ptr.add, hbk, Option.getD_some]
+  have es : pshare N q (N.off.toNat + sz) CI.tag = pshare (N.add Y.hdr) q (N.off.toNat + sz) CI.tag := by simp only [pshare, Ptr.add]
+  refine EUpd.trans (known_of_owns ((Owns.region (p := N.add Y.link) (A := A) (S := Sz) (K := K) (a := 8) (bs := Enc.encode u)
+    (b := b) (i := 0) hbk (by omega)).within (Within.sepR (Within.sepL (Within.refl _))))) ?_
+  refine EUpd.trans (EUpd.of_imp (P' := FAssn.ex fun ns => FAssn.ex fun ei => ⟪u = ns.head?.map ChildNode.N ∧ Y.cap ns = c⟫ ⋆
+    ((bumps (Y.lay CI) CI.tag ns γ e ei ⋆ ((Y.lay CI).headMem ns ⋆ ((Y.lay CI).whole CI.tag nd ⋆ LK))) ⋆
+      (epFee γ e φ ⋆ Y.own1 CI nd i))) fun _ h => ?_) ?_
+  · rw [used_eq] at h
+    obtain ⟨ns, h⟩ := sep_exR (of_eq (Q := (known b A ⋆ (BF ⋆ (LK ⋆ R0))) ⋆ FAssn.ex fun ns => ⟪Y.cap ns = c⟫ ⋆ Y.UsedL CI γ e ns u)
+      (by ac_rfl) h)
+    obtain ⟨hc, h⟩ := sep_lift.mp (of_eq (sep_left_comm_eq _ _ _) h)
+    obtain ⟨ei, h⟩ := sep_exR (sep_mono_right (fun _ => used_elim) h)
+    obtain ⟨hu, h⟩ := sep_lift.mp (of_eq (sep_left_comm_eq _ _ _) h)
+    refine ⟨ns, ei, sep_lift.mpr ⟨⟨hu, hc⟩, ?_⟩⟩
+    have h := sep_mono_left (Q := FAssn.ex fun bs : Array Byte => ⟪bs.size = sz - Y.hdr⟫ ⋆ up (regionIn (N.add Y.hdr) A Sz K 1 bs))
+      (fun _ x => ⟨buf, sep_lift.mpr ⟨hb, x⟩⟩) (of_eq (Q := BF ⋆ ((known b A ⋆ (LK ⋆ R0)) ⋆ ((Y.lay CI).headMem ns ⋆
+        bumps (Y.lay CI) CI.tag ns γ e ei))) (by ac_rfl) h)
+    refine of_eq ?_ h
+    have e4 : pclaim N N.off.toNat (N.off.toNat + sz) CI.tag = (pclaim N N.off.toNat (N.off.toNat + Y.hdr) CI.tag ⋆
+      pclaim (N.add Y.hdr) (N.off.toNat + Y.hdr) (N.off.toNat + sz) CI.tag) := e4
+    simp only [R0, BumpLayout.whole, NodeLayout.own1, hbf, e2, es, e4]
+    rw [← e1]
+    simp only [NodeLayout.lay, nd]
+    ac_rfl
+  refine EUpd.exAll fun ns => EUpd.exAll fun ei => EUpd.lift fun ⟨hu, hc⟩ => ?_
+  have hLK : LK = (Y.lay CI).linkAt nd ns := by simp only [LK, BumpLayout.linkAt, hu, nd]
+  rw [hLK]
+  have hv : ((Y.lay CI).buf nd).Ok := ⟨by rw [hbf]; exact hbk, by simp only [nd, Ptr.add]; omega,
+    by rw [e2]; simp only [nd]; omega, hK⟩
+  refine EUpd.trans (EUpd.frame (bumps_push (v := nd) hv hq)) ?_
+  refine EUpd.trans (EUpd.of_ac (Q := (bumps (Y.lay CI) CI.tag (nd :: ns) γ e 0 ⋆ epFee γ e φ) ⋆ ((Y.lay CI).linkAt nd ns ⋆ Y.own1 CI nd i))
+    (by ac_rfl)) (EUpd.trans (EUpd.frame (bumps_alloc (p := p) (ej := i.toNat) (a := a) hpb (by simp only [nd, Ptr.add]; omega)
+      (by simp only [nd, Ptr.add]; omega) (by simp only [nd]; omega) hpa)) (EUpd.of_imp fun _ h => ?_))
+  have e1 : (N.add Y.hdr).off.toNat = N.off.toNat + Y.hdr := e1
+  have h := sep_mono_left (Q := Y.Used CI γ e (sz - Y.hdr + c) (some N)) (fun _ x => ⟨nd, ns, i, sep_lift.mpr
+    ⟨⟨rfl, hf, by simp only [NodeLayout.cap_cons, hc, nd]⟩, x⟩⟩) (of_eq (Q := (Y.own1 CI nd i ⋆ ((Y.lay CI).linkAt nd ns ⋆
+      bumps (Y.lay CI) CI.tag (nd :: ns) γ e i.toNat)) ⋆ FAssn.ex fun bs : Array Byte => FAssn.ex fun q' => FAssn.ex fun j =>
+        ⟪bs.size = (N.add Y.hdr).off.toNat + i.toNat - p.off.toNat⟫ ⋆ (up (regionIn p A Sz K a bs) ⋆
+          (gfrag γ e j (p, bs.size, q', A, K, φ) ⋆ (pshare p q' (p.off.toNat + bs.size) (some (γ, e)) ⋆
+            pclaim p p.off.toNat (p.off.toNat + bs.size) (some (γ, e)))))) (by ac_rfl) h)
+  rw [e1] at h
+  exact h
+
 /-- **The child grows the head node in place** (`bumps_grow_node`) while clients hold grants in it: the
 request takes the child's token and the share that the ledger keeps of the node's block, and no bytes.
 The node after it (`nd'`) is the old one, or it has the new size, its buffer the new bytes. The header's
