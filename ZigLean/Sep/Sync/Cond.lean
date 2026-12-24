@@ -1977,7 +1977,7 @@ theorem wp_waitCancelEp {F : IoFutexImpl Tgt} {expires : Prop}
   have hh : ∀ r, L.held (L.setPart g r) = rnil := fun r =>
     (L.held_setPart _ _).trans (hF.heldOut hgo hi)
   have hfa := fun r => waitEpFacts hC (hgr r) (hgor r) (hh r) hlive
-  have hft := fun r => waitEpTimedFacts hC (hgr r) (hgor r) (hh r)
+  have hft := fun r => waitEpTimedFacts (t := t) hC (hgr r) (hgor r) (hh r)
   have := hF'.wait_wp ⟨⟩ (afterWait i jr e) hF (hF.wRest (.inr rfl))
     (hF.wAp (.inr rfl)) hcost hgo hc hpre hrdy hi (fun r => waitEpRequest hC (hgor r) _)
     (fun r G₁ m₁ hg₁ _ hi₁ => hF.retEp (hgr r) (hgor r) hg₁ hi₁) (fun r => waitEpRead hC (hgr r))
