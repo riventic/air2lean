@@ -27,9 +27,9 @@ esac
 python3 -B scripts/fixture-exports.py check futures
 python3 -B scripts/lean-deps.py --build tests/roadmap/futures
 # The 0.16.0 proofs of the environment client are the 0.17.1 ones with that version's names.
-python3 -B scripts/fixtures.py instance $case_dir/FuturesEnv17/Proofs.lean --subst FuturesEnv17=FuturesEnv16 \
+python3 -B scripts/fixtures.py instance $case_dir/EnvRead/FuturesEnv17.lean --subst FuturesEnv17=FuturesEnv16 \
   --rename os_linux_errno__anon_e364564323c2=os_linux_errno
-for proof in $case_dir/Futures/Proofs.lean $case_dir/Futures/Strict.lean $case_dir/FuturesEnv17/Proofs.lean \
+for proof in $case_dir/Futures/Proofs.lean $case_dir/Futures/Strict.lean $case_dir/EnvRead/FuturesEnv17.lean \
     ZigLean/Conc/FutureLemmas.lean ZigLean/Conc/Future.lean ZigLean/Sep/Thread/Future.lean \
     ZigLean/Sep/Os/EnvHostThread.lean; do
   if grep -nE '\b(sorry|admit|native_decide|axiom)\b' "$proof"; then
@@ -69,11 +69,11 @@ for version in "${versions[@]}"; do
   "${lean_cmd[@]}" -R "$out" -o "$out/$ns/Gen.olean" "$out/$ns/Gen.lean"
   if [ "$version" = 0.17.1 ]; then
     cmp "$out/$ns/Gen.lean" $case_dir/$ns/Gen.lean
-    "${lean_cmd[@]}" -R $case_dir $case_dir/$ns/Proofs.lean
+    "${lean_cmd[@]}" -R $case_dir $case_dir/EnvRead/$ns.lean
   else
     # Its translation is not retained: compiled and audited here (axioms, sorry, kernel replay).
-    python3 -B scripts/theorem_universe.py gate $case_dir/$ns/Proofs.lean --root $case_dir \
-      --lean-path "$out" --output-dir "$out/universe"
+    python3 -B scripts/theorem_universe.py gate $case_dir/EnvRead/$ns.lean --root $case_dir \
+      --lean-path "$out" --output-dir "$out/universe/EnvRead"
   fi
   echo "futures: proofs and schedules over the $version translation passed"
 done

@@ -1,3 +1,4 @@
+import ZigLean.Sep.Iface.Dispatch
 import ZigLean.Sep.Os.EnvHost
 import ZigLean.Sep.Os.Mmap
 import ZigLean.Sep.Fsym.AutoThread
@@ -34,14 +35,6 @@ open FAssn Conc
 
 /-! ## The claim of a footprint block -/
 
-/-- The block of an owned extent, with its size and kind. -/
-private theorem claim_block {m : Mem} {r rF : Res} (hh : Holds m r rF) {q : Ptr} {A S : Nat}
-    {K : BlockKind} {bs : Array Byte} {b : BlockId}
-    (hp : (up (bytesAt q A S K bs) ⋆ bext b S K) r) :
-    ∃ blk, m.blocks[b]? = some blk ∧ blk.bytes.size = S ∧ blk.kind = K := by
-  obtain ⟨blk, h1, -, h3, h4⟩ := (BlockIs.of_within BlockIs.bext (Within.refl _).sepR) m r rF hh hp
-  exact ⟨blk, h1, h3, h4⟩
-
 /-- A claim's run on the block of its parameter. -/
 private theorem claim_run {α : Type} [External.Region α] {x : α} {k : AccessKind} {b : BlockId}
     {blk : Block} {m : Mem} (hx : External.Region.block x = some b) (hb : m.blocks[b]? = some blk) :
@@ -57,12 +50,15 @@ records one access, and the block stays. A `const` global cannot be claimed for 
     FTotalTriple (up (bytesAt q A S K bs) ⋆ bext b S K) (External.claim x k)
       (fun _ => up (bytesAt q A S K bs) ⋆ bext b S K) :=
   .of_run fun m r rF hh hp hs => by
-    obtain ⟨blk, hblk, -, hkd⟩ := claim_block hh hp
-    refine ⟨(), _, r, (claim_run (hx.trans hb) hblk).trans (recordAccessIn_run (fun h => ?_)
-      (noRace_of_singleThread hs.1.single _ _ _ _)), hh.readAt _ _ _ _ _, hp, hs.readAt _ _ _ _ _⟩
-    cases hw : k.isWrite with
-    | false => rfl
-    | true => exact absurd (hkd.symm.trans h) (hK hw)
+    obtain ⟨blk, hblk, -, -, hkd⟩ :=
+      (BlockIs.of_within BlockIs.bext (Within.refl _).sepR) m r rF hh hp
+    obtain ⟨m', hrun, hm'⟩ := External.claim_run x k hs.1.single fun b' blk' h1 h2 h3 => by
+      cases (hx.trans hb).symm.trans h1
+      cases hblk.symm.trans h2
+      exact Bool.eq_false_iff.mpr fun hw => hK hw (hkd.symm.trans h3)
+    rcases hm' with rfl | ⟨_, _, rfl⟩
+    · exact ⟨(), _, r, hrun, hh, hp, hs⟩
+    · exact ⟨(), _, r, hrun, hh.readAt _ _ _ _ _, hp, hs.readAt _ _ _ _ _⟩
 
 /-- The generated model call `claim … *> implementation` as the bind that the walk steps. -/
 @[fsym_norm] theorem seqRight_memM {α β : Type} (x : MemM α) (y : MemM β) :
@@ -192,7 +188,8 @@ theorem host_rest {P : FAssn} (hw : Within (hostOwn H) P) :
     ∃ R : FAssn, (∀ r, P r → (hostOwn H ⋆ R) r) ∧ (∀ q n, OwnsPtr P q n → OwnsPtr R q n) ∧
       ∀ q n, ReadsPtr P q n → ReadsPtr R q n := by
   refine ⟨fun r => P ⟨r.heap, r.know, (Ghost.envAt .host H).add r.gh⟩, fun r hp => ?_,
-    fun q n ho b hb r hp => ho b hb ⟨r.heap, r.know, (Ghost.envAt .host H).add r.gh⟩ hp, fun q n ho b hb r hp x h1 h2 => ?_⟩
+    fun q n ho b hb r hp => ho b hb ⟨r.heap, r.know, (Ghost.envAt .host H).add r.gh⟩ hp,
+    fun q n ho b hb r hp x h1 h2 => ?_⟩
   · obtain ⟨F, hr⟩ := hw r hp
     obtain ⟨r₂, -, rfl⟩ := envOwn_sep_elim hr
     exact envOwn_sep_intro hp
@@ -265,7 +262,8 @@ owned read of the bytes, then the host step. -/
       subst hH; simp only [StateT.run, Env.Linux.write, hopen m rfl, hn, ↓reduceIte]; rfl)
       (ThreadLocal.pure _)
   let send (bytes : Array Byte) : MemM (BitVec 64) := match byteValues? bytes.toList with
-    | some buf => fun m => Pure.pure ((m.host.afterWrite h buf).1, m.hostStep (m.host.afterWrite h buf).2)
+    | some buf => fun m =>
+      Pure.pure ((m.host.afterWrite h buf).1, m.hostStep (m.host.afterWrite h buf).2)
     | none => MonadExcept.throw .unspecified
   refine of_run (c := Zig.loadBytes p c.toNat 1 >>= send) (fun m hH => ?_)
     (bind (Q := fun _ => hostOwn H ⋆ R) (loadBytesOwned fun b hb r hp x h1 h2 => ?_)

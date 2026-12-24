@@ -6,7 +6,7 @@ reach the Lake libraries), builds one mutated Gen.lean per mutant below it and r
 own checks against it: a `runtime` mutant is run by `Futures/Runtime.lean` (every schedule of each
 program) and killed only by the `require` failure named in the table, a `proof` mutant by the
 elaboration of `Futures/Proofs.lean`, a `strict` mutant by `Futures/Strict.lean`, an `env` mutant
-(of `FuturesEnv17/Gen.lean`) by `FuturesEnv17/Proofs.lean`, killed only by
+(of `FuturesEnv17/Gen.lean`) by `EnvRead/FuturesEnv17.lean`, killed only by
 errors in the named theorems. A mutant that
 fails to build, or fails for another reason, aborts the run; a survivor is a finding. Only a
 rejected mutant reports its kill (`kill`). `--self-test` checks every anchor.
@@ -25,7 +25,7 @@ RUNTIME = HERE / "Futures/Runtime.lean"
 PROOFS = HERE / "Futures/Proofs.lean"
 STRICT = HERE / "Futures/Strict.lean"
 ENV_GEN = "FuturesEnv17/Gen.lean"
-ENV_PROOFS = HERE / "FuturesEnv17/Proofs.lean"
+ENV_PROOFS = HERE / "EnvRead/FuturesEnv17.lean"
 AWAIT_VALUE_END = ("let i6 ← Zig.awaitC (α := BitVec 32) p0 i2\n    pure (.ret i6)) : Zig.CM Tgt awaitValueLocals "
                    "awaitValueExit).run' { (default : awaitValueLocals) with f := s2 }\n  Zig.free s2\n")
 

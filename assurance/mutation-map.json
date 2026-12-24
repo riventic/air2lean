@@ -1999,6 +1999,10 @@
         {
           "path": "tests/roadmap/futures/Futures/Proofs.lean",
           "anchor": "theorem leak_illegal"
+        },
+        {
+          "path": "tests/roadmap/futures/EnvRead/FuturesEnv17.lean",
+          "anchor": "### Negative: the task needs the host and the buffer"
         }
       ],
       "mutants": [
@@ -2010,9 +2014,11 @@
         {"name": "cancel-is-await", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
         {"name": "cancel-point-skipped", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
         {"name": "future-storage-leaked", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"},
-        {"name": "owned-future-double-free", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"}
+        {"name": "owned-future-double-free", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"},
+        {"name": "env-task-error-swallowed", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
+        {"name": "env-parent-ignores-count", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"}
       ],
-      "note": "mutations.py mutates the retained translation. The runtime schedules, partial proofs or strict proofs must reject each mutant for its named reason."
+      "note": "mutations.py mutates the retained translations. The runtime schedules, partial proofs, strict proofs or the proofs of the environment client must reject each mutant for its named reason."
     },
     "C09": {
       "categories": [
