@@ -104,6 +104,13 @@ def read_use(arm, kind):
     return one(first, f'  | {arm} => true\n{first}', f'copy.class.{kind}')
 
 
+def clear_not(arm, kind):
+    """The constants ARM count as naming every local (`clearOf`)."""
+    line = '  | .float .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => true\n'
+    return one(line, line.replace(f' | {arm}', '') + f'  | {arm} => false\n',
+               f'copy.class.beside.{kind} reg.class.beside.{kind}')
+
+
 # The payload branch of `try` and `try_ptr`, and one that runs the error body.
 TRY_PAYLOAD = '    | .errOk x => execBody c rest (env.set i.id i.ty x)\n'
 TRY_ERROR = '    | .errOk _ => execBody c errBody.toList env\n'
@@ -505,13 +512,11 @@ SEM = {
     'clear-slice-length': one('  | .sliceConst _ p n => clearOf a p && clearOf a n\n',
                               '  | .sliceConst _ p _ => clearOf a p\n',
                               'copy.class.constant.slice.len reg.class.in.slice.len'),
-    **{f"clear-not-{kind.replace('.', '-')}": one(
-        '  | .float .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => true\n',
-        ('  | .float .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => true\n'
-         .replace(f' | {arm}', '') + f'  | {arm} => false\n'),
-        f'copy.class.beside.{kind} reg.class.beside.{kind}')
-       for kind, arm in (('enum', '.enumTag ..'), ('global', '.ptrConst ..'), ('ptr.null', '.ptrNull _'),
-                         ('ptr.other', '.ptrOther ..'), ('ptr.int', '.ptrInt ..'))},
+    'clear-not-enum': clear_not('.enumTag ..', 'enum'),
+    'clear-not-global': clear_not('.ptrConst ..', 'global'),
+    'clear-not-ptr-null': clear_not('.ptrNull _', 'ptr.null'),
+    'clear-not-ptr-other': clear_not('.ptrOther ..', 'ptr.other'),
+    'clear-not-ptr-int': clear_not('.ptrInt ..', 'ptr.int'),
     'copy-use-ret-load': one('  | .retLoad x | .countBits _ x', '  | .retLoad _ => true\n  | .countBits _ x',
                              'copy.class.retLoad'),
     'copy-use-stored': one('  | .store x y | .withOverflow _ x y',
