@@ -249,7 +249,8 @@ theorem dafter_out {t : ThreadId} {g' : γ} {D d k : Nat} {b : BitVec 32} {s : X
 /-- `deregister` after a successful `cmpxchg` that owes a wake: the epoch's increment and the wake
 of one waiter. -/
 theorem dafter_owed (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none) {t : ThreadId}
-    {g' : γ} {D d k q : Nat} {sh : Array Word.Entry} {b : BitVec 32} {s : X.σd} {G : ThreadId → γ} {m : Mem} {io : ι}
+    {g' : γ} {D d k q : Nat} {sh : Array Word.Entry} {b : BitVec 32} {s : X.σd}
+    {G : ThreadId → γ} {m : Mem} {io : ι}
     (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (hps : X.dprev s = Packed.ofBits b)
     (ho : FCond.Owes b) (hd : k < D) (hi : P.inv (upd G t (C.set g' (.inc q 1 sh))) m) :
     P.WP t ((dafterOf O X.wa X.si X.dprev X.dsetPrev X.drep X.dret C.S.ptr io none).run s)

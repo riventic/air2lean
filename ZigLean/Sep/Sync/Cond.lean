@@ -41,14 +41,15 @@ cancelable wait has none. The cancelable wait of 0.16.0 leaves with `waiters -= 
 leave `signals > waiters`, which this primitive does not admit: it has no contract (register C14).
 
 **The client's part.** Roles: `FCond.sx` are the ghost values that may signal (`Inv.sx`),
-`FCond.cx` those whose wait may be canceled. A thread in the condition's critical code (`en`, `ld`) holds the mutex (`Inv.crit`); one in its
-signal code (`sl`, `inc`, `wk`) is outside or holding the mutex (`Inv.lp`); both run no lock
-code, so a client's `Fits` `ok` excludes them (`CPh.busy`, `Fits.ok_calm`) and a lock step keeps
-the invariant (`Inv.lstep`). A step of the condition's code keeps the client's rest `U` given
-the code's transition (`CPh.Next`, at `cx` also `CPh.Leave`; the entry `out → en` is the client's `hent` of
-`CondImpl.wait_wp`) and the epoch's writes (they change only at a signaller's `epoch += 1`, its
-step `inc → wk`: `FCond.prim`, `Fits.wStep`), and the waiter's load and registration and a
-signaller's entry and post are the code's (`SigStep`).
+`FCond.cx` those whose wait may be canceled. A thread in the condition's critical code (`en`,
+`ld`) holds the mutex (`Inv.crit`); one in its signal code (`sl`, `inc`, `wk`) is outside or
+holding the mutex (`Inv.lp`); both run no lock code, so a client's `Fits` `ok` excludes them
+(`CPh.busy`, `Fits.ok_calm`) and a lock step keeps the invariant (`Inv.lstep`). A step of the
+condition's code keeps the client's rest `U` given the code's transition (`CPh.Next`, at `cx` also
+`CPh.Leave`; the entry `out → en` is the client's `hent` of `CondImpl.wait_wp`) and the epoch's
+writes (they change only at a signaller's `epoch += 1`, its step `inc → wk`: `FCond.prim`,
+`Fits.wStep`), and the waiter's load and registration and a signaller's entry and post are the
+code's (`SigStep`).
 -/
 
 namespace Zig
@@ -145,11 +146,10 @@ def SigStep (t : ThreadId) : CPh → CPh → Mem → Mem → Prop
 
 /-- **The condition as a primitive next to its mutex `L`** (`FPrim.ofWords`; a protocol keeps it:
 `C.Fits L P U ok`). Its words are the state and the epoch; the roles are `sx` (`true`) and `cx`
-(`false`); the calm places are
-those out of the busy code (`ok` reads no other place: a thread out of the busy code runs lock
+(`false`); the calm places are those out of the busy code (`ok` reads no other place: a thread out of the busy code runs lock
 code). A step of its code at a word `W` is an `MStep` with the stepping thread's transition
-(`CPh.Next`, or `CPh.Leave` of a thread whose wait may be canceled), its lock place and resource (the same, or `out`/`away` around a futex wait: only a
-waiter goes `away`, and only a registered waiter comes back from it: a thread in another
+(`CPh.Next`, or `CPh.Leave` of a thread whose wait may be canceled), its lock place and
+resource (the same, or `out`/`away` around a futex wait: only a waiter goes `away`, and only a registered waiter comes back from it: a thread in another
 primitive's futex wait does not step in this one's code), the epoch's writes (they change only
 at a signaller's `epoch += 1`, its step `inc q n h → wk n q h`), and the waiter's load and
 registration and a signaller's entry and post as the code takes them (`SigStep`); it carries the

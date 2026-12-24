@@ -1244,7 +1244,8 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo prodOf) (U Lo) ok where
       ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, -, rfl⟩ | ⟨r, -, hi, -, hs, hcW, -, -, hL, rfl⟩⟩
     · -- only `main` registers, so a canceled wait of `main` owes no wake
       replace hn := hn.resolve_right fun hl => FCond.not_leave
-        (fun u v hu' hv => (hu.wait0 (CPh.isReg_waits hu')).trans (hu.wait0 (CPh.isReg_waits hv)).symm)
+        (fun u v hu' hv =>
+          (hu.wait0 (CPh.isReg_waits hu')).trans (hu.wait0 (CPh.isReg_waits hv)).symm)
         hI hl.2 (fun u hu => upd_ne _ _ hu) (by rw [upd_self]; rfl) hsg
       refine cstep G rY m m' t p q h W hW hn hq hu hY hs hEp (fun sh c q n h' e1 e2 => ?_) hI
       rw [e1, e2] at hsg

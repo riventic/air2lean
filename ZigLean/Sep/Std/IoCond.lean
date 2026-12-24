@@ -240,8 +240,8 @@ structure IoCondLoop {Tgt ι : Type} (B : IoCondBase Tgt ι) where
   oagain_done : oagain done = false := by rfl
   /-- The inner loop's body. -/
   inner : Ptr → ι → Ptr → CM Tgt σ E
-  inner_eq : ∀ p io q, inner p io q = IoCondCode.innerOf B.wa B.si B.pack prev setPrev B.M.lock irep istop
-    done p io q
+  inner_eq : ∀ p io q, inner p io q = IoCondCode.innerOf B.wa B.si B.pack prev setPrev
+    B.M.lock irep istop done p io q
 
 attribute [instance] IoCondLoop.inh
 

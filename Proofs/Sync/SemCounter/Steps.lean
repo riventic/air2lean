@@ -678,7 +678,8 @@ theorem kstep (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem) (G' : Th
     (hu : U G rX m) : U G' rX' m' := by
   rcases hs with ⟨hsi, hs | ⟨hci, hs⟩⟩
   · rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
-      ⟨p, q, h, ⟨hn | ⟨⟨⟩, -⟩, hq, hs, hEp, hsg, -⟩, hWI, rfl⟩ | ⟨r, -, hi, -, hs, hcW, -, -, hL, rfl⟩⟩
+      ⟨p, q, h, ⟨hn | ⟨⟨⟩, -⟩, hq, hs, hEp, hsg, -⟩, hWI, rfl⟩ |
+      ⟨r, -, hi, -, hs, hcW, -, -, hL, rfl⟩⟩
     · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hWI hI hsi
     · exact U_own hW hu hi hY hs.cells hcW hL rfl rfl hI hsi
   · cases hs with

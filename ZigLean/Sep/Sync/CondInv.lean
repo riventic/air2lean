@@ -1388,8 +1388,8 @@ theorem Inv.cnt_frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ
 queue stay (`hwq`), another thread's new queue entry is at the mutex (`hwt`), the threads and the
 clocks only grow, and `t` goes to `g'`. The premises on `g'` are the invariant's fields for `t` at
 its new place: a signaller's place stays (`hsig`); the acquired writes of a waiter's place (`hld`,
-`hreg`: it keeps its registration); queued at the epoch it is about to sleep (`hq`); its own queue entries as a waiter
-(`hqw`); in the critical code it holds the mutex, alone, with room (`hcr`); it exists (`htn`); and
+`hreg`: it keeps its registration); queued at the epoch it is about to sleep (`hq`); its own queue
+entries as a waiter (`hqw`); in the critical code it holds the mutex, alone, with room (`hcr`); it exists (`htn`); and
 the count (`hcnt`, from `Inv.cnt_frame` or a step's own count lemma). -/
 theorem Inv.frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (hI : C.Inv L G m)
     (hS : C.S.hist m' = C.S.hist m) (hE : C.Ep.hist m' = C.Ep.hist m)
@@ -1987,7 +1987,9 @@ theorem Inv.unreg {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr : Nat}
   have hold : C.lastS m = (C.S.hist m)[(C.S.hist m).size - 1]! := rfl
   have hcnt := hI.cnt_unreg (g' := g') (m' := m') ht
     (hp.imp And.left fun h => ⟨_, _, h.1⟩) (by rw [hlast]; exact hxw)
-    (by rw [hlast]; rcases hp with ⟨h, h0 | h0⟩ | ⟨h, -⟩ <;> rw [h] <;> simp only [CPh.incN] <;> omega)
+    (by
+      rw [hlast]
+      rcases hp with ⟨h, h0 | h0⟩ | ⟨h, -⟩ <;> rw [h] <;> simp only [CPh.incN] <;> omega)
     (by rw [hE]) hqd (by rw [hwk])
   refine ⟨by omega, fun k hk => ?_, fun k hk => ?_, by rw [hE]; exact hI.e32,
     by rw [hE]; exact hI.ep, fun q h0 hq hlt' => ?_, fun v q n' sh h => ?_, fun u i' e' h => ?_,

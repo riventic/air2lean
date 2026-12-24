@@ -45,7 +45,8 @@ theorem waits_eq (v : Receive.Io) (p : Ptr) :
   · simp only [Io_futexWaitUncancelable__anon_66142888cd0b,
       Io_futexWaitUncancelable__anon_db8d73c2f746, Io_futexWaitUncancelable__anon_71adb1d04dcd,
       slots, IoFutexSlots.ops, IoVtable.read, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
-      CNorm.run_callMC, CNorm.run_callC, CNorm.run_liftM, bind_assoc, pure_bind, map_bind, map_pure, bind_pure_unit, extCall]
+      CNorm.run_callMC, CNorm.run_callC, CNorm.run_liftM, bind_assoc, pure_bind, map_bind,
+      map_pure, bind_pure_unit, extCall]
     rfl
 
 /-- std's translated `Io.futexWaitTimeout` with no timeout is the slot's cancelable wait. -/
