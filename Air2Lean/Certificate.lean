@@ -3080,6 +3080,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     lines := lines.push s!"theorem callee_{k} : panicOf? {str n} = {rhs} := rfl"
     panicLemmas := panicLemmas.push (n, s!"callee_{k}")
     -- A call that is no panic handler: bound to a row of the thread model, or a function's.
+    -- `(rfl)` keeps the fact out of `dsimp`: a definitional step would leave `simp` with a proof of
+    -- `none = none`, which does not discharge the premise of `Sem.callValue_call`.
     if (panicCallee? n).isNone then if let some f := funcs[0]? then
       let row ← match Sem.boundFn? f n with
         | some .spawn => pure "some .spawn"
@@ -3087,7 +3089,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
         | some .detach => pure "some .detach"
         | some _ => throw s!"the bound call `{n}` has no certificate rule"  -- `concReason` excludes it
         | none => pure "none"
-      lines := lines.push s!"theorem bound_{k} : threadFn? {str n} {ioModelT f} = {row} := rfl"
+      lines := lines.push s!"theorem bound_{k} : threadFn? {str n} {ioModelT f} = {row} := (rfl)"
       panicLemmas := panicLemmas.push (n, s!"bound_{k}")
   lines := lines.push ""
   let reductionLemmasOf (f : Func) :=
