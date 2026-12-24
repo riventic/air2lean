@@ -30,6 +30,7 @@ a child allocator pushes a node per grant of its child.
 | `bumps_push` | a region whole joins the list as its head, the old head's tail becomes junk |
 | `bumps_release` | the whole epoch token: no grant is out, every region is whole again, with its claim and its share, at the next epoch |
 | `ledger_new`, `bumps_nil`, `bumps_first` | a new ledger, with no region or with its first one |
+| `bumps_restart` | a ledger with no grant after a release (`noGrants`), with no region |
 
 **Coverage** (`BumpFacts.cov`): every byte of a region is junk, a grant's or the head's tail.
 **Accounting** (`BumpFacts.acct`): on every block, the shares the allocator keeps and the grants'

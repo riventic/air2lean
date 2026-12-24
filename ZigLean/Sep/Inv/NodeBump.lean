@@ -352,6 +352,18 @@ theorem used_elim : ∀ {ns : List ChildNode} {x : Option Ptr} {r : Res}, Y.Used
   | [], some _, _, h => h.1.elim
   | _ :: _, none, _, h => h.1.elim
 
+/-- Where a node's buffer starts and ends, and the node's claim as its header's and its buffer's. -/
+theorem ChildNode.Facts.ends {nd : ChildNode} (hf : nd.Facts Y) :
+    (nd.N.add Y.hdr).off.toNat = nd.N.off.toNat + Y.hdr ∧ ((Y.lay CI).buf nd).fin = nd.N.off.toNat + nd.sz ∧
+      pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + nd.sz) CI.tag =
+        (pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + Y.hdr) CI.tag ⋆
+          pclaim (nd.N.add Y.hdr) (nd.N.off.toNat + Y.hdr) (nd.N.off.toNat + nd.sz) CI.tag) := by
+  have h0 := hf.off0
+  have h1 := hf.hdr
+  have e1 : (nd.N.add Y.hdr).off.toNat = nd.N.off.toNat + Y.hdr := by simp only [Ptr.add]; omega
+  refine ⟨e1, by simp only [BumpBuf.fin, e1]; omega, ?_⟩
+  rw [pclaim_rebase (p := nd.N.add Y.hdr) (p' := nd.N) rfl, pclaim_split (by omega) (by omega)]
+
 /-- One node's memory from the family's, folded: its header, its buffer and its claim whole. -/
 theorem node_whole [Y.Lawful] {nd : ChildNode} {ns : List ChildNode} {R : FAssn} {r : Res}
     (h : (((Y.lay CI).whole CI.tag nd ⋆ (Y.lay CI).mem nd ns) ⋆ R) r) :
@@ -375,21 +387,13 @@ theorem node_whole [Y.Lawful] {nd : ChildNode} {ns : List ChildNode} {R : FAssn}
     (up (regionIn (nd.N.add Y.hdr) nd.A nd.S nd.K 1 buf) ⋆ (known ((Y.lay CI).buf nd).blk nd.A ⋆
         ((Y.lay CI).linkAt nd ns ⋆ (pclaim (nd.N.add Y.hdr) (nd.N.add Y.hdr).off.toNat ((Y.lay CI).buf nd).fin CI.tag ⋆
           (pshare (nd.N.add Y.hdr) nd.q ((Y.lay CI).buf nd).fin CI.tag ⋆ R))))))) (by ac_rfl) h)
-  have h0 := hf.off0
-  have h1 := hf.hdr
-  have e1 : (nd.N.add Y.hdr).off.toNat = nd.N.off.toNat + Y.hdr := by simp only [Ptr.add]; omega
-  have e2 : ((Y.lay CI).buf nd).fin = nd.N.off.toNat + nd.sz := by
-    simp only [BumpBuf.fin, NodeLayout.lay_buf, e1]; omega
+  obtain ⟨e1, e2, e4⟩ := hf.ends (CI := CI)
   have e3 : pshare (nd.N.add Y.hdr) nd.q (nd.N.off.toNat + nd.sz) CI.tag =
       pshare nd.N nd.q (nd.N.off.toNat + nd.sz) CI.tag := by simp only [pshare, Ptr.add]
-  have e4 : pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + nd.sz) CI.tag =
-      (pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + Y.hdr) CI.tag ⋆
-        pclaim (nd.N.add Y.hdr) (nd.N.off.toNat + Y.hdr) (nd.N.off.toNat + nd.sz) CI.tag) := by
-    rw [pclaim_rebase (p := nd.N.add Y.hdr) (p' := nd.N) rfl, pclaim_split (by omega) (by omega)]
   rw [e1, e2, e3] at h
   refine sep_mono_right (fun _ x => ⟨i, buf, sep_lift.mpr ⟨⟨hf, hs⟩, x⟩⟩) (of_eq ?_ h)
   rw [e4]
-  simp only [NodeLayout.own1, BumpLayout.linkAt, NodeLayout.lay]
+  simp only [NodeLayout.own1, BumpLayout.linkAt]
   ac_rfl
 
 /-- **The family's whole regions are the list of whole nodes.** -/
@@ -458,15 +462,9 @@ theorem used_keep [hY : Y.Lawful] {sz : Nat} {x : Option Ptr} {P : FAssn} (hact 
     have hl := hY.link
     have hl0 := hY.link0
     have e8 : (Enc.encode (none : Option Ptr)).size = 8 := LawfulEnc.size_encode _
-    have e1 : (nd.N.add Y.hdr).off.toNat = nd.N.off.toNat + Y.hdr := by simp only [Ptr.add]; omega
-    have e2 : ((Y.lay CI).buf nd).fin = nd.N.off.toNat + nd.sz := by
-      simp only [BumpBuf.fin, NodeLayout.lay_buf, e1]; omega
+    obtain ⟨e1, e2, e4⟩ := hf.ends (CI := CI)
     have e3 : pshare nd.N nd.q (nd.N.off.toNat + nd.sz) CI.tag =
         pshare (nd.N.add Y.hdr) nd.q (nd.N.off.toNat + nd.sz) CI.tag := by simp only [pshare, Ptr.add]
-    have e4 : pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + nd.sz) CI.tag =
-        (pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + Y.hdr) CI.tag ⋆
-          pclaim (nd.N.add Y.hdr) (nd.N.off.toNat + Y.hdr) (nd.N.off.toNat + nd.sz) CI.tag) := by
-      rw [pclaim_rebase (p := nd.N.add Y.hdr) (p' := nd.N) rfl, pclaim_split (by omega) (by omega)]
     let LK := up (regionIn (nd.N.add Y.link) nd.A nd.S nd.K 8 (Enc.encode (none : Option Ptr)))
     let F := (Y.own1 CI nd 0 ⋆ (up (regionIn (nd.N.add Y.hdr) nd.A nd.S nd.K 1 buf) ⋆
       (pclaim (nd.N.add Y.hdr) (nd.N.off.toNat + Y.hdr) (nd.N.off.toNat + nd.sz) CI.tag ⋆
@@ -485,7 +483,7 @@ theorem used_keep [hY : Y.Lawful] {sz : Nat} {x : Option Ptr} {P : FAssn} (hact 
       rw [hm] at hm'; cases hm'
       have := hsq.2.2.2 b blk hm hl'
       exact ⟨b, hbk, h2.1.2.1, ((pshare_iff hbk).mp h3).1, by omega⟩
-    have hbf : ((Y.lay CI).buf nd).blk = b := by simp only [BumpBuf.blk, NodeLayout.lay_buf, Ptr.add, hbk, Option.getD_some]
+    have hbf : ((Y.lay CI).buf nd).blk = b := by simp only [BumpBuf.blk, Ptr.add, hbk, Option.getD_some]
     refine EUpd.trans (known_of_owns ((Owns.region (p := nd.N.add Y.link) (A := nd.A) (S := nd.S) (K := nd.K)
       (a := 8) (bs := Enc.encode (none : Option Ptr)) (b := b) (i := 0) hbk (by omega)).within
         (Within.sepL (Within.refl _)))) ?_
@@ -507,7 +505,7 @@ theorem used_keep [hY : Y.Lawful] {sz : Nat} {x : Option Ptr} {P : FAssn} (hact 
       rw [e3, ← e1]
       simp only [NodeLayout.lay, List.head?_nil, Option.map_none]
       ac_rfl
-    refine EUpd.trans (EUpd.frame (bumps_push (v := nd) ⟨by rw [hbf]; exact hbk, by simp only [NodeLayout.lay_buf, Ptr.add]; omega,
+    refine EUpd.trans (EUpd.frame (bumps_push (v := nd) ⟨by rw [hbf]; exact hbk, by simp only [Ptr.add]; omega,
       by rw [e2]; exact hA, hK⟩ hq)) (EUpd.of_imp fun _ h => ?_)
     exact sep_mono_left (fun _ x => ⟨[nd], sep_lift.mpr ⟨by simp, 0, sep_lift.mpr ⟨⟨rfl, hf⟩, x⟩⟩⟩)
       (of_eq (Q := (Y.own1 CI nd 0 ⋆ ((Y.lay CI).linkAt nd [] ⋆ bumps (Y.lay CI) CI.tag [nd] γ e 0)) ⋆ P) (by ac_rfl) h)
@@ -723,7 +721,7 @@ def nodeInv.ledger (γ e : Nat) : ResetLedger (nodeInv Y CI S γ e) γ e :=
 variable {Y CI S} {γ e : Nat}
 
 /-- **A grant is in the block of a used node, past its header.** -/
-theorem node_granted [hY : Y.Lawful] {p : Ptr} {k : Nat} {φ : Frac} {bs : Array Byte} {m : Mem} {r rF : Res}
+theorem node_granted [Y.Lawful] {p : Ptr} {k : Nat} {φ : Frac} {bs : Array Byte} {m : Mem} {r rF : Res}
     (hh : Holds m r rF) (hs : m.FSeq) (h : ((nodeInv Y CI S γ e).own ⋆ (nodeInv Y CI S γ e).granted p k φ bs) r) :
     (FAssn.ex fun ns => FAssn.ex fun cf => ⟪∃ nd ∈ ns, p.block = nd.N.block ∧ nd.N.off + Y.hdr ≤ p.off⟫ ⋆
       (nodeOwnL Y CI S γ e ns cf ⋆ (nodeInv Y CI S γ e).granted p k φ bs)) r := by
