@@ -184,7 +184,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [76](#row-76) | Read of a read-shared io prefix in a protocol: hand copies of wp_io |
 | [return-bool-split](#row-return-bool-split) | A return whose Boolean value the postcondition matches on is not split |
 | [update-result-unknowns](#row-update-result-unknowns) | An update's result unknowns and the bundle projections of its postcondition |
-| [update-plan-views](#row-update-plan-views) | An update's halves planned through views of the atoms the planner did not find |
+| [update-plan-views](#row-update-plan-views) | An update's precondition planned through views of the atoms the planner did not find |
 | [arith-implications](#row-arith-implications) | The arithmetic solver on implications |
 | [rule-instances-first](#row-rule-instances-first) | A rule whose instance arguments have no instance is planned anyway |
 | [probe-case-budget](#row-probe-case-budget) | A probe's search through the case facts is unbounded |
@@ -1501,7 +1501,7 @@ Historical note: DONE: landed with the arena (#279) and its macro replacement (#
 Request: **`tryUpd` solved an update's side goals before it compared `Q₀` with the return's postcondition**, so an unknown that only `Q₀` names (the result `r` of the arena's `rresizePost … r`, constrained by `r = true`) was taken from any fact of the side goal's shape (`Rat.blt 0 φ.val = true`), and the projections of an expanded bundle (`v.A'` of `v : FV`) were reduced in `P₀` and the side goals but not in `Q₀`, so `acEq` with the return's postcondition failed. Fixed: `Q₀` (projections of constructor applications reduced, `reduceCtorProjs`) is unified with the return's postcondition (same head, reducible) before the side goals.
 
 <a id="row-update-plan-views"></a>
-### #update-plan-views An update's halves planned through views of the atoms the planner did not find
+### #update-plan-views An update's precondition planned through views of the atoms the planner did not find
 
 Status: **closed**. Requester: arena-retain (retaining reset over wpts headers).
 

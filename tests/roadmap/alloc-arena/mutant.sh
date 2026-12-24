@@ -85,11 +85,11 @@ EOF
   python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails "ArenaSpec.$4"
   echo "alloc-arena mutant $1: rejected (ArenaSpec.$4 fails for it)"
 }
-invariant_mutant arena-inv-sizes-odd "unit := 2" "unit := 1" Retain
-invariant_mutant arena-inv-node-align "lg := 3" "lg := 2" Retain
-invariant_mutant arena-inv-words-swapped "wpts N (BitVec.ofNat 64 sz) ⋆ wpts (N.add 8) i" \
+invariant_mutant "arena-inv-sizes-odd" "unit := 2" "unit := 1" Retain
+invariant_mutant "arena-inv-node-align" "lg := 3" "lg := 2" Retain
+invariant_mutant "arena-inv-words-swapped" "wpts N (BitVec.ofNat 64 sz) ⋆ wpts (N.add 8) i" \
   "wpts N i ⋆ wpts (N.add 8) (BitVec.ofNat 64 sz)" Retain
-invariant_mutant arena-inv-lists-swapped "aptsE (ctx.add 16) u ⋆ aptsE (ctx.add 24) f" \
+invariant_mutant "arena-inv-lists-swapped" "aptsE (ctx.add 16) u ⋆ aptsE (ctx.add 24) f" \
   "aptsE (ctx.add 24) u ⋆ aptsE (ctx.add 16) f" Entries
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-inv-sizes-odd \
   arena-inv-node-align arena-inv-words-swapped arena-inv-lists-swapped
