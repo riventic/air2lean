@@ -37398,8 +37398,8 @@ def views : Table := [
 def typed_total (args : List Value) : Bool := argsOk air_total air_total.params.toList args
 theorem typed_total_ok (p0 : Zig.Ptr) : typed_total [(Value.ptr p0)] = true := rfl
 
-/-- The generated definitions as the answers to the calls of a caller of view functions: a
-slice argument is read (`Zig.readSlice`), as the generated caller reads it. -/
+/-- The generated definitions as the answers to the calls of a caller in `Zig.MemM`. A slice argument
+of a view function is read (`Zig.readSlice`), as the generated caller reads it. -/
 def callGen : Oracle
   | "slices.sumSlice", args =>
     if typed_sumSlice args then (do
@@ -37492,7 +37492,7 @@ theorem total_run (p0 : Zig.Ptr) (m : Zig.Mem) (hwf : m.ReadsWf) :
   simp only [air_sem] at h
   exact h
 
-/-- The functions certified as callers of view functions, by fully qualified name. -/
+/-- The functions in `Zig.MemM` that are certified with their calls, by fully qualified name. -/
 def callers : Table := [
   "slices.total"]
 

@@ -1,5 +1,5 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
-import Air2Lean.Sem
+import Air2Lean.SemCallers
 import Proofs.Pointers.Gen
 
 set_option linter.unusedSimpArgs false
@@ -11951,18 +11951,14 @@ theorem callee_1 : panicOf? "pointers.addTo" = none := rfl
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
-  "pointers.addDown",
   "pointers.addTo",
   "pointers.delay",
   "pointers.dueOf",
   "pointers.same",
-  "pointers.sumTo",
   "pointers.swap"]
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle
-  | "pointers.addDown", args =>
-    (fun _ => Value.void) <$> Pointers.addDown ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)
   | "pointers.addTo", args =>
     (fun _ => Value.void) <$> Pointers.addTo ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)
   | "pointers.delay", args =>
@@ -11971,34 +11967,9 @@ def gen : Oracle
     (fun v => (Value.ptr v)) <$> Pointers.dueOf ((args.getD 0 .void).toPtr)
   | "pointers.same", args =>
     (fun v => (Value.bool v)) <$> Pointers.same ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr)
-  | "pointers.sumTo", args =>
-    (fun v => (Value.int false 64 v)) <$> Pointers.sumTo ((args.getD 0 .void).toBV 32)
   | "pointers.swap", args =>
     (fun _ => Value.void) <$> Pointers.swap ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr)
   | _, _ => StateT.lift stuck
-
-/-- `pointers.addDown`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
-theorem addDown_step (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
-    (execFunc program gen air_addDown [(Value.ptr p0), (Value.int false 32 p1)]).run m =
-      (fun r => (Value.void, r.2)) <$> (Pointers.addDown p0 p1).run m := by
-  conv => rhs; rw [Pointers.addDown]
-  simp only [air_addDown, air_sem, policy_addDown, entry_addDown, frame_addDown, source_0, callee_0, gen]
-
-theorem addDown_fix (args : List Value)
-    (h : argsOk air_addDown air_addDown.params.toList args = true) :
-    execFunc program gen air_addDown args = gen "pointers.addDown" args := by
-  replace h : argsOk air_addDown [0, 1] args = true := h
-  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
-  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
-  obtain rfl := argsOk_nil h
-  replace h0 : valOk (.ptr "one" false 5) v0 = true := h0
-  rw [valOk_ptr (hs := by decide) h0]
-  replace h1 : valOk (.int false 32) v1 = true := h1
-  rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_addDown _).run m = (gen _ _).run m
-  rw [addDown_step v0.toPtr (v1.toBV 32)]
-  simp only [gen, air_sem]
 
 /-- `pointers.addTo`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem addTo_step (call : Oracle) (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
@@ -12089,162 +12060,6 @@ theorem same_fix (args : List Value)
   rw [same_step gen v0.toPtr v1.toPtr]
   simp only [gen, air_sem]
 
-theorem air_sumTo_name : air_sumTo.name = "pointers.sumTo" := rfl
-theorem air_sumTo_body : air_sumTo.body =
-  #[⟨0, 0, (.arg 0)⟩,
-    ⟨21, 2, (.line 2)⟩,
-    ⟨1, 3, .alloc⟩,
-    ⟨2, 2, (.store (.inst 1) (.int 1 (0 : Int)))⟩,
-    ⟨22, 2, (.dbg (some "acc") (some (.inst 1)))⟩,
-    ⟨23, 2, (.line 3)⟩,
-    ⟨3, 4, .alloc⟩,
-    ⟨4, 2, (.store (.inst 3) (.int 0 (0 : Int)))⟩,
-    ⟨24, 2, (.dbg (some "i") (some (.inst 3)))⟩,
-    ⟨5, 2, (.block #[⟨6, 5, (.loop #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
-    ⟨8, 0, (.load (.inst 3))⟩,
-    ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
-    ⟨10, 5, (.condBr (.inst 9) #[⟨26, 2, (.line 4)⟩,
-    ⟨11, 0, (.load (.inst 3))⟩,
-    ⟨27, 2, (.line 4)⟩,
-    ⟨12, 2, (.call (.func "pointers.addTo" false none) #[(.inst 1), (.inst 11)])⟩,
-    ⟨28, 2, (.line 4)⟩,
-    ⟨29, 2, (.dbg none none)⟩,
-    ⟨30, 2, (.line 4)⟩,
-    ⟨13, 0, (.load (.inst 3))⟩,
-    ⟨31, 2, (.line 4)⟩,
-    ⟨14, 0, (.arith .add .checked (.inst 13) (.int 0 (1 : Int)))⟩,
-    ⟨15, 2, (.store (.inst 3) (.inst 14))⟩,
-    ⟨16, 5, (.br 7 .void)⟩] #[⟨17, 5, (.br 5 .void)⟩])⟩])⟩,
-    ⟨18, 5, (.repeat 6)⟩])⟩])⟩,
-    ⟨32, 2, (.line 5)⟩,
-    ⟨19, 1, (.load (.inst 1))⟩,
-    ⟨33, 2, (.line 5)⟩,
-    ⟨20, 5, (.ret (.inst 19))⟩] := rfl
-theorem air_sumTo_types : air_sumTo.types = #[(.int false 32), (.int false 64), .void, (.ptr "one" false 1), (.ptr "one" false 0), .noreturn, .bool, (.other "fn (*u64, u32) void")] := rfl
-theorem air_sumTo_layouts : air_sumTo.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
-theorem air_sumTo_params : air_sumTo.params = #[0] := rfl
-
-/-- The generated exits of `pointers.sumTo` as AIR exits. -/
-def enc_sumTo : Pointers.sumToExit → Exit
-  | .ret v => .ret (Value.int false 64 v)
-  | .br7 => .br 7 .void
-  | .br5 => .br 5 .void
-  | .rep6 => .rep 6
-
-theorem sumTo_loop6_body (args : List Value) (env : Env) (st : Frame) (x0 : BitVec 32) (x1 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.int false 32 x0))) (h1 : env 1 = some (3, (Value.ptr x1))) (h3 : env 3 = some (4, .cell 3)) (s : Pointers.sumToLocals) (m : Zig.Mem) :
-    ((execIteration ⟨program, air_sumTo, args, gen, (fun _ => none)⟩ (Array.toList #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
-    ⟨8, 0, (.load (.inst 3))⟩,
-    ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
-    ⟨10, 5, (.condBr (.inst 9) #[⟨26, 2, (.line 4)⟩,
-    ⟨11, 0, (.load (.inst 3))⟩,
-    ⟨27, 2, (.line 4)⟩,
-    ⟨12, 2, (.call (.func "pointers.addTo" false none) #[(.inst 1), (.inst 11)])⟩,
-    ⟨28, 2, (.line 4)⟩,
-    ⟨29, 2, (.dbg none none)⟩,
-    ⟨30, 2, (.line 4)⟩,
-    ⟨13, 0, (.load (.inst 3))⟩,
-    ⟨31, 2, (.line 4)⟩,
-    ⟨14, 0, (.arith .add .checked (.inst 13) (.int 0 (1 : Int)))⟩,
-    ⟨15, 2, (.store (.inst 3) (.inst 14))⟩,
-    ⟨16, 5, (.br 7 .void)⟩] #[⟨17, 5, (.br 5 .void)⟩])⟩])⟩,
-    ⟨18, 5, (.repeat 6)⟩]) env).run (Frame.setCell st 3 (some (Value.int false 32 s.i)))).run m =
-      ((fun r => (enc_sumTo r.1, (Frame.setCell st 3 (some (Value.int false 32 r.2.i))))) <$> (Pointers.sumTo.loop6 x0 x1).run s).run m := by
-  conv => rhs; rw [Pointers.sumTo.loop6]
-  simp only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, gen, h0, h1, h3, Env.val, Frame.cell]
-  all_goals repeat (first
-    | rfl
-    | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
-
-theorem sumTo_loop6_comm (args : List Value) (env : Env) (st : Frame) (x0 : BitVec 32) (x1 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.int false 32 x0))) (h1 : env 1 = some (3, (Value.ptr x1))) (h3 : env 3 = some (4, .cell 3)) (s : Pointers.sumToLocals) :
-    (execLoop ⟨program, air_sumTo, args, gen, (fun _ => none)⟩ 6 #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
-    ⟨8, 0, (.load (.inst 3))⟩,
-    ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
-    ⟨10, 5, (.condBr (.inst 9) #[⟨26, 2, (.line 4)⟩,
-    ⟨11, 0, (.load (.inst 3))⟩,
-    ⟨27, 2, (.line 4)⟩,
-    ⟨12, 2, (.call (.func "pointers.addTo" false none) #[(.inst 1), (.inst 11)])⟩,
-    ⟨28, 2, (.line 4)⟩,
-    ⟨29, 2, (.dbg none none)⟩,
-    ⟨30, 2, (.line 4)⟩,
-    ⟨13, 0, (.load (.inst 3))⟩,
-    ⟨31, 2, (.line 4)⟩,
-    ⟨14, 0, (.arith .add .checked (.inst 13) (.int 0 (1 : Int)))⟩,
-    ⟨15, 2, (.store (.inst 3) (.inst 14))⟩,
-    ⟨16, 5, (.br 7 .void)⟩] #[⟨17, 5, (.br 5 .void)⟩])⟩])⟩,
-    ⟨18, 5, (.repeat 6)⟩] env).run (Frame.setCell st 3 (some (Value.int false 32 s.i))) =
-      mapRes enc_sumTo (fun s : Pointers.sumToLocals => (Frame.setCell st 3 (some (Value.int false 32 s.i)))) <$> (Zig.loop (Pointers.sumTo.loop6 x0 x1) Pointers.sumTo.again6).run s := by
-  unfold execLoop
-  exact loop_comm _ _ (Exit.again 6) Pointers.sumTo.again6 enc_sumTo (fun s : Pointers.sumToLocals => (Frame.setCell st 3 (some (Value.int false 32 s.i))))
-    (fun s => by funext m; exact sumTo_loop6_body args env st x0 x1 h0 h1 h3 s m)
-    (by intro e; cases e <;> rfl) s
-
-theorem sumTo_loop6_exits (x0 : BitVec 32) (x1 : Zig.Ptr) (s : Pointers.sumToLocals) (m : Zig.Mem) (r : (Pointers.sumToExit × Pointers.sumToLocals) × Zig.Mem)
-    (hr : (((Zig.loop (Pointers.sumTo.loop6 x0 x1) Pointers.sumTo.again6).run s).run m).run = some (.ok r)) :
-    Exit.again 6 (enc_sumTo r.1.1) = false ∧ exitOk [5] [] (enc_sumTo r.1.1) = true := by
-  let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.int false 32 x0)) 1 3 (Value.ptr x1)) 3 4 (.cell 3))
-  exact ok_transfer (F := fun s : Pointers.sumToLocals => (Frame.setCell ({} : Frame) 3 (some (Value.int false 32 s.i))))
-    (sumTo_loop6_comm [] env {} x0 x1 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
-    (execLoop_ok _ 6 _ env [5] [] (by simp [wfBody, wfInst, wfCases])) m r hr
-
-theorem sumTo_loop6 (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
-    (hB : B = #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
-    ⟨8, 0, (.load (.inst 3))⟩,
-    ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
-    ⟨10, 5, (.condBr (.inst 9) #[⟨26, 2, (.line 4)⟩,
-    ⟨11, 0, (.load (.inst 3))⟩,
-    ⟨27, 2, (.line 4)⟩,
-    ⟨12, 2, (.call (.func "pointers.addTo" false none) #[(.inst 1), (.inst 11)])⟩,
-    ⟨28, 2, (.line 4)⟩,
-    ⟨29, 2, (.dbg none none)⟩,
-    ⟨30, 2, (.line 4)⟩,
-    ⟨13, 0, (.load (.inst 3))⟩,
-    ⟨31, 2, (.line 4)⟩,
-    ⟨14, 0, (.arith .add .checked (.inst 13) (.int 0 (1 : Int)))⟩,
-    ⟨15, 2, (.store (.inst 3) (.inst 14))⟩,
-    ⟨16, 5, (.br 7 .void)⟩] #[⟨17, 5, (.br 5 .void)⟩])⟩])⟩,
-    ⟨18, 5, (.repeat 6)⟩])
-    (h0 : env 0 = some (0, (Value.int false 32 (Value.toBV 32 (env.val 0))))) (h1 : env 1 = some (3, (Value.ptr (Value.toPtr (env.val 1))))) (h3 : env 3 = some (4, .cell 3))
-    (hc3 : st.cells 3 = some (Value.int false 32 (Value.toBV 32 (st.cell 3)))) :
-    (execLoop ⟨program, air_sumTo, args, gen, (fun _ => none)⟩ 6 B env).run st =
-      mapRes enc_sumTo (fun s : Pointers.sumToLocals => (Frame.setCell st 3 (some (Value.int false 32 s.i)))) <$>
-        (Zig.loop (Pointers.sumTo.loop6 (Value.toBV 32 (env.val 0)) (Value.toPtr (env.val 1))) Pointers.sumTo.again6).run { (default : Pointers.sumToLocals) with i := (Value.toBV 32 (st.cell 3)), acc := Value.toPtr (env.val 1) } := by
-  subst hB
-  have e : (Frame.setCell st 3 (some (Value.int false 32 { (default : Pointers.sumToLocals) with i := (Value.toBV 32 (st.cell 3)), acc := Value.toPtr (env.val 1) }.i))) = st := by
-    dsimp only
-    rw [Frame.setCell_eq _ _ _ hc3]
-  conv => lhs; rw [← e]
-  exact sumTo_loop6_comm args env st (Value.toBV 32 (env.val 0)) (Value.toPtr (env.val 1)) h0 h1 h3 { (default : Pointers.sumToLocals) with i := (Value.toBV 32 (st.cell 3)), acc := Value.toPtr (env.val 1) }
-
-/-- `pointers.sumTo`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
-theorem sumTo_step (p0 : BitVec 32) (m : Zig.Mem) :
-    (execFunc program gen air_sumTo [(Value.int false 32 p0)]).run m =
-      (fun r => ((Value.int false 64 r.1), r.2)) <$> (Pointers.sumTo p0).run m := by
-  conv => rhs; rw [Pointers.sumTo]
-  simp only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, gen, sumTo_loop6, Env.val, Frame.cell]
-  all_goals repeat (first
-    | rfl
-    | (refine bind_congr_ok _ _ (fun r hr => sumTo_loop6_exits _ _ _ _ r hr) ?_
-       rintro ⟨⟨e, s⟩, m⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, gen, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
-    | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
-
-theorem sumTo_fix (args : List Value)
-    (h : argsOk air_sumTo air_sumTo.params.toList args = true) :
-    execFunc program gen air_sumTo args = gen "pointers.sumTo" args := by
-  replace h : argsOk air_sumTo [0] args = true := h
-  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
-  obtain rfl := argsOk_nil h
-  replace h0 : valOk (.int false 32) v0 = true := h0
-  rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_sumTo _).run m = (gen _ _).run m
-  rw [sumTo_step (v0.toBV 32)]
-  simp only [gen, air_sem]
-
 /-- `pointers.swap`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem swap_step (call : Oracle) (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
     (execFunc program call air_swap [(Value.ptr p0), (Value.ptr p1)]).run m =
@@ -12270,7 +12085,7 @@ theorem swap_fix (args : List Value)
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
-  ⟨(by intro f args hp ha; rw [lookup_addDown] at hp; cases hp; exact addDown_fix args ha), (by intro f args hp ha; rw [lookup_addTo] at hp; cases hp; exact addTo_fix args ha), (by intro f args hp ha; rw [lookup_delay] at hp; cases hp; exact delay_fix args ha), (by intro f args hp ha; rw [lookup_dueOf] at hp; cases hp; exact dueOf_fix args ha), (by intro f args hp ha; rw [lookup_same] at hp; cases hp; exact same_fix args ha), (by intro f args hp ha; rw [lookup_sumTo] at hp; cases hp; exact sumTo_fix args ha), (by intro f args hp ha; rw [lookup_swap] at hp; cases hp; exact swap_fix args ha), trivial⟩
+  ⟨(by intro f args hp ha; rw [lookup_addTo] at hp; cases hp; exact addTo_fix args ha), (by intro f args hp ha; rw [lookup_delay] at hp; cases hp; exact delay_fix args ha), (by intro f args hp ha; rw [lookup_dueOf] at hp; cases hp; exact dueOf_fix args ha), (by intro f args hp ha; rw [lookup_same] at hp; cases hp; exact same_fix args ha), (by intro f args hp ha; rw [lookup_swap] at hp; cases hp; exact swap_fix args ha), trivial⟩
 
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
@@ -12338,24 +12153,373 @@ theorem swap_complete (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
       ((runOn program table "pointers.swap" [(Value.ptr p0), (Value.ptr p1)]).run m) :=
   rel_of_eq (swap_run p0 p1 m).symm
 
-/-- `pointers.addDown`: every terminating AIR run is the generated definition's. -/
-theorem addDown_sound (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
-    Lean.Order.PartialOrder.rel ((runOn program table "pointers.addDown" [(Value.ptr p0), (Value.int false 32 p1)]).run m)
-      ((fun r => (Value.void, r.2)) <$> (Pointers.addDown p0 p1).run m) := by
-  have h : Lean.Order.PartialOrder.rel ((runOn program table "pointers.addDown" [(Value.ptr p0), (Value.int false 32 p1)]).run m)
-      ((gen "pointers.addDown" [(Value.ptr p0), (Value.int false 32 p1)]).run m) := run_le_gen "pointers.addDown" [(Value.ptr p0), (Value.int false 32 p1)] m
-  simp only [gen, air_sem] at h
-  exact h
+/-- The certified functions of `table` call only each other. -/
+theorem closed : (table.all fun n => (program.lookup n).all fun f =>
+    Walk.everyBody (callsIn table) f.body.toList) = true := by
+  simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, air_addTo, source_1, lookup_delay, air_delay, source_4, lookup_dueOf, air_dueOf, source_5, lookup_same, air_same, source_7, lookup_swap, air_swap, source_11]
 
-/-- `pointers.sumTo`: every terminating AIR run is the generated definition's. -/
-theorem sumTo_sound (p0 : BitVec 32) (m : Zig.Mem) :
-    Lean.Order.PartialOrder.rel ((runOn program table "pointers.sumTo" [(Value.int false 32 p0)]).run m)
-      ((fun r => ((Value.int false 64 r.1), r.2)) <$> (Pointers.sumTo p0).run m) := by
-  have h : Lean.Order.PartialOrder.rel ((runOn program table "pointers.sumTo" [(Value.int false 32 p0)]).run m)
-      ((gen "pointers.sumTo" [(Value.int false 32 p0)]).run m) := run_le_gen "pointers.sumTo" [(Value.int false 32 p0)] m
-  simp only [gen, air_sem] at h
-  exact h
+def typed_addTo (args : List Value) : Bool := argsOk air_addTo air_addTo.params.toList args
+theorem typed_addTo_ok (p0 : Zig.Ptr) (p1 : BitVec 32) : typed_addTo [(Value.ptr p0), (Value.int false 32 p1)] = true := rfl
 
--- `pointers.addDown`: no completeness theorem (arity, memory, declared error set or callee outside this generator's scheme).
--- `pointers.sumTo`: no completeness theorem (arity, memory, declared error set or callee outside this generator's scheme).
+def typed_addDown (args : List Value) : Bool := argsOk air_addDown air_addDown.params.toList args
+theorem typed_addDown_ok (p0 : Zig.Ptr) (p1 : BitVec 32) : typed_addDown [(Value.ptr p0), (Value.int false 32 p1)] = true := rfl
+
+def typed_sumTo (args : List Value) : Bool := argsOk air_sumTo air_sumTo.params.toList args
+theorem typed_sumTo_ok (p0 : BitVec 32) : typed_sumTo [(Value.int false 32 p0)] = true := rfl
+
+/-- The generated definitions as the answers to the calls of a caller in `Zig.MemM`. A slice argument
+of a view function is read (`Zig.readSlice`), as the generated caller reads it. -/
+def callGen : Oracle
+  | "pointers.addTo", args =>
+    if typed_addTo args then ((fun _ => Value.void) <$> Pointers.addTo ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32))
+    else StateT.lift stuck
+  | "pointers.addDown", args =>
+    if typed_addDown args then ((fun _ => Value.void) <$> Pointers.addDown ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32))
+    else StateT.lift stuck
+  | "pointers.sumTo", args =>
+    if typed_sumTo args then ((fun v => (Value.int false 64 v)) <$> Pointers.sumTo ((args.getD 0 .void).toBV 32))
+    else StateT.lift stuck
+  | _, _ => StateT.lift stuck
+
+theorem callGen_addTo (p0 : Zig.Ptr) (p1 : BitVec 32) :
+    callGen "pointers.addTo" [(Value.ptr p0), (Value.int false 32 p1)] = ((fun _ => Value.void) <$> Pointers.addTo p0 p1) := rfl
+
+theorem callGen_addDown (p0 : Zig.Ptr) (p1 : BitVec 32) :
+    callGen "pointers.addDown" [(Value.ptr p0), (Value.int false 32 p1)] = ((fun _ => Value.void) <$> Pointers.addDown p0 p1) := rfl
+
+theorem callGen_sumTo (p0 : BitVec 32) :
+    callGen "pointers.sumTo" [(Value.int false 32 p0)] = ((fun v => (Value.int false 64 v)) <$> Pointers.sumTo p0) := rfl
+
+/-- `pointers.addTo` answers its callers as `callGen`. -/
+theorem addTo_callee : ∀ args, (run program "pointers.addTo" args) = (callGen "pointers.addTo" args) := by
+  intro args
+  by_cases h : typed_addTo args = true
+  ·
+    replace h : argsOk air_addTo [0, 1] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOk (.ptr "one" false 3) v0 = true := h0
+    rw [valOk_ptr (hs := by decide) h0]
+    replace h1 : valOk (.int false 32) v1 = true := h1
+    rw [valOk_int h1]
+    generalize v0.toPtr = p0
+    generalize (v1.toBV 32) = p1
+    funext m
+    show (run program "pointers.addTo" _).run m = (callGen "pointers.addTo" _).run m
+    rw [callGen_addTo p0 p1, ← runOn_eq_run closed (by decide), addTo_run p0 p1 m]
+    simp only [air_sem]
+  · simp only [callGen, h, Bool.false_eq_true, ite_false]
+    exact run_illTyped lookup_addTo h
+
+/-- `pointers.addDown`: the AIR semantics of the decoded function, with `callGen` answering its calls,
+equals the generated definition. -/
+theorem addDown_step (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
+    (execFunc program callGen air_addDown [(Value.ptr p0), (Value.int false 32 p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Pointers.addDown p0 p1).run m := by
+  conv => rhs; rw [Pointers.addDown]
+  simp only [air_addDown, air_sem, policy_addDown, entry_addDown, frame_addDown, source_0, callee_0, typed_addDown_ok, callGen]
+
+theorem addDown_fix (args : List Value) :
+    execFunc program callGen air_addDown args = callGen "pointers.addDown" args := by
+  by_cases h : typed_addDown args = true
+  ·
+    replace h : argsOk air_addDown [0, 1] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOk (.ptr "one" false 5) v0 = true := h0
+    rw [valOk_ptr (hs := by decide) h0]
+    replace h1 : valOk (.int false 32) v1 = true := h1
+    rw [valOk_int h1]
+    funext m
+    show (execFunc program callGen air_addDown _).run m = (callGen _ _).run m
+    rw [addDown_step v0.toPtr (v1.toBV 32), callGen_addDown]
+    simp only [air_sem]
+  · simp only [callGen, h, Bool.false_eq_true, ite_false]
+    rw [execFunc]
+    split
+    · exact absurd ‹_› h
+    · rfl
+
+theorem addDown_calls : Walk.everyBody (callsIn (["pointers.addDown"] : List String)) air_addDown.body.toList = true := by
+  simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_addDown, source_0, callee_0]
+
+theorem callees_0 : ∀ n ∈ (["pointers.addDown"] : List String), ∀ args,
+    Lean.Order.PartialOrder.rel (run program n args) (callGen n args) := by
+  refine run_le_recursive (names := ([] : List String)) ?_ ?_
+  · intro n hn f hf
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hn
+    rcases hn with rfl
+    · rw [lookup_addDown] at hf; cases hf; exact ⟨addDown_calls, addDown_fix⟩
+  ·
+    intro c hc
+    cases hc
+
+open Classical in
+/-- The approximated generated definitions of a recursive clique as the answers to its calls. -/
+noncomputable def approx_0 (g_addDown : (BitVec 32) → Zig.MemM (Unit)) (fixed0 : Zig.Ptr) : Oracle
+  | "pointers.addDown", args =>
+    if typed_addDown args then (if ((args.getD 0 .void).toPtr) = fixed0 then ((fun _ => Value.void) <$> g_addDown ((args.getD 1 .void).toBV 32)) else StateT.lift stuck)
+    else StateT.lift stuck
+  | _, _ => StateT.lift stuck
+
+/-- `pointers.addDown`: the generated definition has a behaviour only where the program does. -/
+theorem addDown_complete (p0 : Zig.Ptr) (p1 : BitVec 32) :
+    Lean.Order.PartialOrder.rel ((fun _ => Value.void) <$> (Pointers.addDown p0 p1)) (run program "pointers.addDown" [(Value.ptr p0), (Value.int false 32 p1)]) := by
+  have h : ∀ (fixed0 : Zig.Ptr) , (fun g => ∀ (p1 : BitVec 32), Lean.Order.PartialOrder.rel ((fun _ => Value.void) <$> g p1) (run program "pointers.addDown" [(Value.ptr fixed0), (Value.int false 32 p1)]))
+      ((fun (v1 : BitVec 32) => Pointers.addDown fixed0 v1)) := by
+    intro fixed0
+    apply Pointers.addDown.fixpoint_induct (p0 := fixed0) (motive := fun g => ∀ (p1 : BitVec 32), Lean.Order.PartialOrder.rel ((fun _ => Value.void) <$> g p1) (run program "pointers.addDown" [(Value.ptr fixed0), (Value.int false 32 p1)]))
+    ·
+      apply Lean.Order.admissible_pi; intro p1
+      apply Lean.Order.admissible_apply (fun _ (g : Zig.MemM (Unit)) => Lean.Order.PartialOrder.rel ((fun _ => Value.void) <$> g) (run program "pointers.addDown" [(Value.ptr fixed0), (Value.int false 32 p1)])) (x := p1)
+      exact le_run_adm _ _
+    ·
+      intro g_0 hg_0 p1
+      refine le_run_step (A := approx_0 g_0 fixed0) lookup_addDown addDown_calls (fun m => ?_) ?_
+      ·
+        simp only [air_addDown, air_sem, policy_addDown, entry_addDown, frame_addDown, source_0, callee_0, typed_addDown_ok, approx_0, callGen, eq_self]
+      · intro c hc
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+        rcases hc with rfl
+        · intro args
+          by_cases h : typed_addDown args = true
+          ·
+            replace h : argsOk air_addDown [0, 1] args = true := h
+            obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+            obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+            obtain rfl := argsOk_nil h
+            replace h0 : valOk (.ptr "one" false 5) v0 = true := h0
+            rw [valOk_ptr (hs := by decide) h0]
+            replace h1 : valOk (.int false 32) v1 = true := h1
+            rw [valOk_int h1]
+            generalize v0.toPtr = p0
+            generalize (v1.toBV 32) = p1
+            rcases Classical.em (p0 = fixed0) with rfl | e0
+            rotate_left
+            ·
+              simp only [approx_0, typed_addDown_ok, air_sem, e0, ite_true, ite_false]
+              exact stuck_le_run
+            simp only [approx_0, typed_addDown_ok, air_sem, eq_self, ite_true, ite_false]
+            exact hg_0 p1
+          · simp only [approx_0, h, Bool.false_eq_true, ite_false]
+            exact stuck_le_run
+  exact h p0 p1
+
+/-- `pointers.addDown` answers its callers as `callGen`. -/
+theorem addDown_callee : ∀ args, (run program "pointers.addDown" args) = (callGen "pointers.addDown" args) :=
+  fun args => by
+  by_cases h : typed_addDown args = true
+  ·
+    replace h : argsOk air_addDown [0, 1] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOk (.ptr "one" false 5) v0 = true := h0
+    rw [valOk_ptr (hs := by decide) h0]
+    replace h1 : valOk (.int false 32) v1 = true := h1
+    rw [valOk_int h1]
+    generalize v0.toPtr = p0
+    generalize (v1.toBV 32) = p1
+    have hle := callees_0 "pointers.addDown" (by decide) [(Value.ptr p0), (Value.int false 32 p1)]
+    rw [callGen_addDown] at hle ⊢
+    exact Lean.Order.PartialOrder.rel_antisymm hle (addDown_complete p0 p1)
+  · simp only [callGen, h, Bool.false_eq_true, ite_false]
+    exact run_illTyped lookup_addDown h
+
+/-- `pointers.addDown`: the program equals the generated definition. -/
+theorem addDown_run (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
+    ((run program "pointers.addDown" [(Value.ptr p0), (Value.int false 32 p1)]).run m) = ((fun r => (Value.void, r.2)) <$> (Pointers.addDown p0 p1).run m) := by
+  have h := addDown_callee [(Value.ptr p0), (Value.int false 32 p1)]
+  rw [h, callGen_addDown]
+  simp only [air_sem]
+
+theorem air_sumTo_name : air_sumTo.name = "pointers.sumTo" := rfl
+theorem air_sumTo_body : air_sumTo.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨21, 2, (.line 2)⟩,
+    ⟨1, 3, .alloc⟩,
+    ⟨2, 2, (.store (.inst 1) (.int 1 (0 : Int)))⟩,
+    ⟨22, 2, (.dbg (some "acc") (some (.inst 1)))⟩,
+    ⟨23, 2, (.line 3)⟩,
+    ⟨3, 4, .alloc⟩,
+    ⟨4, 2, (.store (.inst 3) (.int 0 (0 : Int)))⟩,
+    ⟨24, 2, (.dbg (some "i") (some (.inst 3)))⟩,
+    ⟨5, 2, (.block #[⟨6, 5, (.loop #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
+    ⟨8, 0, (.load (.inst 3))⟩,
+    ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
+    ⟨10, 5, (.condBr (.inst 9) #[⟨26, 2, (.line 4)⟩,
+    ⟨11, 0, (.load (.inst 3))⟩,
+    ⟨27, 2, (.line 4)⟩,
+    ⟨12, 2, (.call (.func "pointers.addTo" false none) #[(.inst 1), (.inst 11)])⟩,
+    ⟨28, 2, (.line 4)⟩,
+    ⟨29, 2, (.dbg none none)⟩,
+    ⟨30, 2, (.line 4)⟩,
+    ⟨13, 0, (.load (.inst 3))⟩,
+    ⟨31, 2, (.line 4)⟩,
+    ⟨14, 0, (.arith .add .checked (.inst 13) (.int 0 (1 : Int)))⟩,
+    ⟨15, 2, (.store (.inst 3) (.inst 14))⟩,
+    ⟨16, 5, (.br 7 .void)⟩] #[⟨17, 5, (.br 5 .void)⟩])⟩])⟩,
+    ⟨18, 5, (.repeat 6)⟩])⟩])⟩,
+    ⟨32, 2, (.line 5)⟩,
+    ⟨19, 1, (.load (.inst 1))⟩,
+    ⟨33, 2, (.line 5)⟩,
+    ⟨20, 5, (.ret (.inst 19))⟩] := rfl
+theorem air_sumTo_types : air_sumTo.types = #[(.int false 32), (.int false 64), .void, (.ptr "one" false 1), (.ptr "one" false 0), .noreturn, .bool, (.other "fn (*u64, u32) void")] := rfl
+theorem air_sumTo_layouts : air_sumTo.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_sumTo_params : air_sumTo.params = #[0] := rfl
+
+/-- The generated exits of `pointers.sumTo` as AIR exits. -/
+def enc_sumTo : Pointers.sumToExit → Exit
+  | .ret v => .ret (Value.int false 64 v)
+  | .br7 => .br 7 .void
+  | .br5 => .br 5 .void
+  | .rep6 => .rep 6
+
+theorem sumTo_loop6_body (args : List Value) (env : Env) (st : Frame) (x0 : BitVec 32) (x1 : Zig.Ptr)
+    (h0 : env 0 = some (0, (Value.int false 32 x0))) (h1 : env 1 = some (3, (Value.ptr x1))) (h3 : env 3 = some (4, .cell 3)) (s : Pointers.sumToLocals) (m : Zig.Mem) :
+    ((execIteration ⟨program, air_sumTo, args, callGen, (fun _ => none)⟩ (Array.toList #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
+    ⟨8, 0, (.load (.inst 3))⟩,
+    ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
+    ⟨10, 5, (.condBr (.inst 9) #[⟨26, 2, (.line 4)⟩,
+    ⟨11, 0, (.load (.inst 3))⟩,
+    ⟨27, 2, (.line 4)⟩,
+    ⟨12, 2, (.call (.func "pointers.addTo" false none) #[(.inst 1), (.inst 11)])⟩,
+    ⟨28, 2, (.line 4)⟩,
+    ⟨29, 2, (.dbg none none)⟩,
+    ⟨30, 2, (.line 4)⟩,
+    ⟨13, 0, (.load (.inst 3))⟩,
+    ⟨31, 2, (.line 4)⟩,
+    ⟨14, 0, (.arith .add .checked (.inst 13) (.int 0 (1 : Int)))⟩,
+    ⟨15, 2, (.store (.inst 3) (.inst 14))⟩,
+    ⟨16, 5, (.br 7 .void)⟩] #[⟨17, 5, (.br 5 .void)⟩])⟩])⟩,
+    ⟨18, 5, (.repeat 6)⟩]) env).run (Frame.setCell st 3 (some (Value.int false 32 s.i)))).run m =
+      ((fun r => (enc_sumTo r.1, (Frame.setCell st 3 (some (Value.int false 32 r.2.i))))) <$> (Pointers.sumTo.loop6 x0 x1).run s).run m := by
+  conv => rhs; rw [Pointers.sumTo.loop6]
+  simp only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, typed_addTo_ok, callGen, h0, h1, h3, Env.val, Frame.cell]
+  all_goals repeat (first
+    | rfl
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
+
+theorem sumTo_loop6_comm (args : List Value) (env : Env) (st : Frame) (x0 : BitVec 32) (x1 : Zig.Ptr)
+    (h0 : env 0 = some (0, (Value.int false 32 x0))) (h1 : env 1 = some (3, (Value.ptr x1))) (h3 : env 3 = some (4, .cell 3)) (s : Pointers.sumToLocals) :
+    (execLoop ⟨program, air_sumTo, args, callGen, (fun _ => none)⟩ 6 #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
+    ⟨8, 0, (.load (.inst 3))⟩,
+    ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
+    ⟨10, 5, (.condBr (.inst 9) #[⟨26, 2, (.line 4)⟩,
+    ⟨11, 0, (.load (.inst 3))⟩,
+    ⟨27, 2, (.line 4)⟩,
+    ⟨12, 2, (.call (.func "pointers.addTo" false none) #[(.inst 1), (.inst 11)])⟩,
+    ⟨28, 2, (.line 4)⟩,
+    ⟨29, 2, (.dbg none none)⟩,
+    ⟨30, 2, (.line 4)⟩,
+    ⟨13, 0, (.load (.inst 3))⟩,
+    ⟨31, 2, (.line 4)⟩,
+    ⟨14, 0, (.arith .add .checked (.inst 13) (.int 0 (1 : Int)))⟩,
+    ⟨15, 2, (.store (.inst 3) (.inst 14))⟩,
+    ⟨16, 5, (.br 7 .void)⟩] #[⟨17, 5, (.br 5 .void)⟩])⟩])⟩,
+    ⟨18, 5, (.repeat 6)⟩] env).run (Frame.setCell st 3 (some (Value.int false 32 s.i))) =
+      mapRes enc_sumTo (fun s : Pointers.sumToLocals => (Frame.setCell st 3 (some (Value.int false 32 s.i)))) <$> (Zig.loop (Pointers.sumTo.loop6 x0 x1) Pointers.sumTo.again6).run s := by
+  unfold execLoop
+  exact loop_comm _ _ (Exit.again 6) Pointers.sumTo.again6 enc_sumTo (fun s : Pointers.sumToLocals => (Frame.setCell st 3 (some (Value.int false 32 s.i))))
+    (fun s => by funext m; exact sumTo_loop6_body args env st x0 x1 h0 h1 h3 s m)
+    (by intro e; cases e <;> rfl) s
+
+theorem sumTo_loop6_exits (x0 : BitVec 32) (x1 : Zig.Ptr) (s : Pointers.sumToLocals) (m : Zig.Mem) (r : (Pointers.sumToExit × Pointers.sumToLocals) × Zig.Mem)
+    (hr : (((Zig.loop (Pointers.sumTo.loop6 x0 x1) Pointers.sumTo.again6).run s).run m).run = some (.ok r)) :
+    Exit.again 6 (enc_sumTo r.1.1) = false ∧ exitOk [5] [] (enc_sumTo r.1.1) = true := by
+  let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.int false 32 x0)) 1 3 (Value.ptr x1)) 3 4 (.cell 3))
+  exact ok_transfer (F := fun s : Pointers.sumToLocals => (Frame.setCell ({} : Frame) 3 (some (Value.int false 32 s.i))))
+    (sumTo_loop6_comm [] env {} x0 x1 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (execLoop_ok _ 6 _ env [5] [] (by simp [wfBody, wfInst, wfCases])) m r hr
+
+theorem sumTo_loop6 (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+    (hB : B = #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
+    ⟨8, 0, (.load (.inst 3))⟩,
+    ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
+    ⟨10, 5, (.condBr (.inst 9) #[⟨26, 2, (.line 4)⟩,
+    ⟨11, 0, (.load (.inst 3))⟩,
+    ⟨27, 2, (.line 4)⟩,
+    ⟨12, 2, (.call (.func "pointers.addTo" false none) #[(.inst 1), (.inst 11)])⟩,
+    ⟨28, 2, (.line 4)⟩,
+    ⟨29, 2, (.dbg none none)⟩,
+    ⟨30, 2, (.line 4)⟩,
+    ⟨13, 0, (.load (.inst 3))⟩,
+    ⟨31, 2, (.line 4)⟩,
+    ⟨14, 0, (.arith .add .checked (.inst 13) (.int 0 (1 : Int)))⟩,
+    ⟨15, 2, (.store (.inst 3) (.inst 14))⟩,
+    ⟨16, 5, (.br 7 .void)⟩] #[⟨17, 5, (.br 5 .void)⟩])⟩])⟩,
+    ⟨18, 5, (.repeat 6)⟩])
+    (h0 : env 0 = some (0, (Value.int false 32 (Value.toBV 32 (env.val 0))))) (h1 : env 1 = some (3, (Value.ptr (Value.toPtr (env.val 1))))) (h3 : env 3 = some (4, .cell 3))
+    (hc3 : st.cells 3 = some (Value.int false 32 (Value.toBV 32 (st.cell 3)))) :
+    (execLoop ⟨program, air_sumTo, args, callGen, (fun _ => none)⟩ 6 B env).run st =
+      mapRes enc_sumTo (fun s : Pointers.sumToLocals => (Frame.setCell st 3 (some (Value.int false 32 s.i)))) <$>
+        (Zig.loop (Pointers.sumTo.loop6 (Value.toBV 32 (env.val 0)) (Value.toPtr (env.val 1))) Pointers.sumTo.again6).run { (default : Pointers.sumToLocals) with i := (Value.toBV 32 (st.cell 3)), acc := Value.toPtr (env.val 1) } := by
+  subst hB
+  have e : (Frame.setCell st 3 (some (Value.int false 32 { (default : Pointers.sumToLocals) with i := (Value.toBV 32 (st.cell 3)), acc := Value.toPtr (env.val 1) }.i))) = st := by
+    dsimp only
+    rw [Frame.setCell_eq _ _ _ hc3]
+  conv => lhs; rw [← e]
+  exact sumTo_loop6_comm args env st (Value.toBV 32 (env.val 0)) (Value.toPtr (env.val 1)) h0 h1 h3 { (default : Pointers.sumToLocals) with i := (Value.toBV 32 (st.cell 3)), acc := Value.toPtr (env.val 1) }
+
+/-- `pointers.sumTo`: the AIR semantics of the decoded function, with `callGen` answering its calls,
+equals the generated definition. -/
+theorem sumTo_step (p0 : BitVec 32) (m : Zig.Mem) :
+    (execFunc program callGen air_sumTo [(Value.int false 32 p0)]).run m =
+      (fun r => ((Value.int false 64 r.1), r.2)) <$> (Pointers.sumTo p0).run m := by
+  conv => rhs; rw [Pointers.sumTo]
+  simp only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, typed_addTo_ok, callGen, sumTo_loop6, Env.val, Frame.cell]
+  all_goals repeat (first
+    | rfl
+    | (refine bind_congr_ok _ _ (fun r hr => sumTo_loop6_exits _ _ _ _ r hr) ?_
+       rintro ⟨⟨e, s⟩, m⟩ ⟨h1, h2⟩
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, typed_addTo_ok, callGen, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
+
+theorem sumTo_fix (args : List Value) :
+    execFunc program callGen air_sumTo args = callGen "pointers.sumTo" args := by
+  by_cases h : typed_sumTo args = true
+  ·
+    replace h : argsOk air_sumTo [0] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOk (.int false 32) v0 = true := h0
+    rw [valOk_int h0]
+    funext m
+    show (execFunc program callGen air_sumTo _).run m = (callGen _ _).run m
+    rw [sumTo_step (v0.toBV 32), callGen_sumTo]
+    simp only [air_sem]
+  · simp only [callGen, h, Bool.false_eq_true, ite_false]
+    rw [execFunc]
+    split
+    · exact absurd ‹_› h
+    · rfl
+
+theorem sumTo_calls : Walk.everyBody (callsIn (["pointers.addTo"] : List String)) air_sumTo.body.toList = true := by
+  simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_sumTo, source_10, callee_1]
+
+/-- `pointers.sumTo` answers its callers as `callGen`. -/
+theorem sumTo_callee : ∀ args, (run program "pointers.sumTo" args) = (callGen "pointers.sumTo" args) :=
+  run_eq lookup_sumTo sumTo_calls sumTo_fix (by
+    intro c hc
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl
+    · exact addTo_callee
+  )
+
+/-- `pointers.sumTo`: the program equals the generated definition. -/
+theorem sumTo_run (p0 : BitVec 32) (m : Zig.Mem) :
+    ((run program "pointers.sumTo" [(Value.int false 32 p0)]).run m) = ((fun r => ((Value.int false 64 r.1), r.2)) <$> (Pointers.sumTo p0).run m) := by
+  have h := sumTo_callee [(Value.int false 32 p0)]
+  rw [h, callGen_sumTo]
+  simp only [air_sem]
+
+/-- The functions in `Zig.MemM` that are certified with their calls, by fully qualified name. -/
+def callers : Table := [
+  "pointers.addDown",
+  "pointers.sumTo"]
+
 end Pointers.AirCert
