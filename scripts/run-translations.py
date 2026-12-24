@@ -4,13 +4,13 @@
   run-translations.py --version V --backend B --mode M --examples "EX ..." --out DIR
                       [--target T] [--zig-air ZIG]
 
-A build-mode run compares the native build with the model of the same backend and mode. The
-committed translations are those of a ReleaseSafe build with LLVM. For each example, this exports
+A build-mode run compares the native build with the model of its backend, under the rules of its
+mode. The committed translations are those of a ReleaseSafe build with LLVM. For each example, this exports
 the AIR with the patched compiler (scripts/zig-air.sh V, or --zig-air; the filters of
 scripts/check.sh) for the run's backend, mode and target, and translates it under that profile
 (`--allow-unqualified-build-mode`, plus the example's arguments, scripts/example_args.py). M is
-Debug or ReleaseSafe. ReleaseFast and ReleaseSmall runs are compared with the ReleaseSafe model
-(docs/build-modes.md).
+Debug for a Debug run of an example that `mode_translations` lists, else ReleaseSafe
+(docs/build-modes.md §Native runs).
 
 * `--backend stage2_x86_64` (`-fno-llvm -target x86_64-linux-gnu`): a run translates every
   example. One that a backend rule rejects (`CheckCtx.checkStage2Backend`) is left out of the run,

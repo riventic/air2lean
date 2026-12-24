@@ -63,11 +63,11 @@ tree=$out/tree model=
 # examples with their own translation) and `excluded`.
 model_tree() {
   local model_mode=ReleaseSafe changed replace=() ex spec
-  if [ "$1" = Debug ]; then model_mode=Debug; fi
   own=''
   if [ "$backend" = stage2_x86_64 ]; then
     own=$examples
   else
+    if [ "$1" = Debug ]; then model_mode=Debug; fi
     changed=$(python3 -B scripts/check-tree.py mode-translations "$version" "$model_mode") || return 1
     for ex in $examples; do case " $changed " in *" $ex "*) own="$own $ex" ;; esac; done
   fi

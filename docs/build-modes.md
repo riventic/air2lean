@@ -35,7 +35,9 @@ Native behaviour is related to the model only by the bounded differential tests 
 probes (TRU-03).
 
 **Debug/llvm** keeps the safety checks. It is qualified only as agreement on the tested
-inputs, including safety panics. Debug AIR is never exported.
+inputs, including safety panics. Its model is the ReleaseSafe translation, except where the
+translator has another rule for the Debug build ([below](#the-model-of-a-run)). No Debug translation
+is committed.
 
 The translator admits only the qualified profiles (`BuildProfile.qualifiedBuilds`:
 `ReleaseSafe`/`stage2_llvm`, and `ReleaseSafe`/`stage2_x86_64` at the versions with native records,
@@ -102,8 +104,7 @@ as Zig builds compiler_rt. These are test oracles, not a claimed program build.
 ## Native runs
 
 `AIR2LEAN_DIFF_OPTIMIZE` and `AIR2LEAN_DIFF_BACKEND` make `scripts/diff.sh` build the
-native harness in another mode or backend (`-fllvm`, `-fno-llvm`). The model side is
-unchanged, so every run compares native behaviour with the ReleaseSafe model. In
+native harness in another mode or backend (`-fllvm`, `-fno-llvm`). In
 ReleaseFast and ReleaseSmall the safety checks are gone: an input on which the model
 throws is illegal behaviour, so it is counted as `ub_excluded` and not compared. Rows for
 which the harness cannot render the result of such a call count the same way, and so do those
@@ -114,6 +115,44 @@ A record has the case count, the count of every outcome, each exclusion by funct
 triaged mismatches with a reproducer, and the examples left out. `scripts/build-mode-docker.sh`
 runs the x86_64-linux pairs in the pinned linux/amd64 local-CI image (emulated on an arm64
 host; under Rosetta the harness is linked with `-z norelro`, see [rosetta.md](rosetta.md)).
+
+### The model of a run
+
+`scripts/build-mode-native.sh` builds the Lean side of a run in a check tree:
+
+- **ReleaseSafe, ReleaseFast and ReleaseSmall on LLVM**: the committed ReleaseSafe translations of the
+  host.
+- **Debug on LLVM**: the same, except for the examples in `mode_translations` of the registry. For
+  these, a rule of the translator depends on the mode. `scripts/run-translations.py` exports their
+  Debug AIR and translates it under the Debug profile. The record names them in `own_translations`.
+- **stage2_x86_64, every mode**: the backend's own ReleaseSafe translations
+  ([below](#own-translations-of-stage2_x86_64)).
+
+`mode_translations` has one entry: `floatops` at Zig 0.17.1 on aarch64-linux. There LLVM lowers an `f16`
+`@mulAdd` through `f32` in one Debug function and through `f64` in another
+(`Dialect.f16MulAddPerFunction`, [floats.md](floats.md) §Targets,
+[upstream draft](upstream/llvm-aarch64-globalisel-f16-fma.md)). The Debug model is `.unspecified` where
+the two results differ (`Zig.Float.fmaF16Either`), and the ReleaseSafe model is the `f64` result.
+
+The list is checked from three sides:
+
+- `tests/roadmap/build-modes/mode_translations.py` translates the committed AIR under both modes and
+  requires another translation exactly for the listed examples, and none under the stage2_x86_64
+  profile.
+- `scripts/diff.sh` refuses to compare a listed example with a translation of another mode
+  (`check-tree.py check-models --mode`).
+- `build-modes.py check` rejects a record of a listed example that does not name it in
+  `own_translations`.
+
+This covers the rules, not the program: a comptime branch on the mode can give the Debug build other
+code (BM-4). Fresh Debug exports of all examples (four versions, three LLVM targets; stage2_x86_64 at
+0.15.2, 0.16.0 and 0.17.1) translate to the ReleaseSafe text, with **one exception: `threadsync` at
+0.14.1 and 0.15.2**. The Debug `std.Thread.Mutex` is `DebugImpl`, which also stores the id of the
+locking thread. Its export calls `Thread.getCurrentId`, for which there is no model, so the translator
+rejects it. The Debug runs compare that build with the ReleaseSafe `threadsync`. They show that the
+results agree on the tested inputs, and nothing about `DebugImpl`.
+
+### LLVM runs
 
 Zig 0.16.0 (stock), 88862 cases per aarch64-macos and aarch64-linux run (each host's own
 translations, `scripts/check-tree.py create --host-goldens 0.16.0`), recorded on 2026-12-24 on the
@@ -173,21 +212,21 @@ ReleaseSafe and Debug runs of x86_64-linux (arc, native; 87614 cases, stale), aa
 0 mismatches, 0 `ub_excluded` in every committed record.
 `examples/threadsync` is `version_excluded` (its `zig-versions` does not list 0.17.1).
 
-**Open: `f16` `@mulAdd` in the 0.17.1 aarch64-linux Debug build.** The new Debug run has 4
-mismatches in `floatops.op16` (selector 4), so no new record was written; the committed one (86410
-cases) is older than these inputs and does not reproduce:
+**`f16` `@mulAdd` in the 0.17.1 aarch64-linux Debug build.** Four inputs of `floatops.op16`
+(selector 4) differ between the two builds of this host:
 
-| Operands | Debug build | Model |
+| Operands | Debug | ReleaseSafe |
 | --- | --- | --- |
 | `0xc290, 0xc47c, 0x0ffe` | `0x4b5c` | `0x4b5b` |
 | `0xbf80, 0x74e8, 0x154e` | `0xf89a` | `0xf899` |
 | `0xee40, 0xb848, 0x0643` | `0x6ab0` | `0x6ab1` |
 | `0x3e00, 0x3c01, 0x8001` | `0x3e02` | `0x3e01` |
 
-At `-mcpu=baseline` the Debug build computes the operation through `f32` (`fcvt s; fmadd s; fcvt h`,
-rounded twice), the ReleaseSafe build through `f64` (`fcvt d; fmadd d; fcvt h`), which is the model's
-0.17.1 rule ([floats.md](floats.md) §Targets). The ReleaseSafe run agrees on all four. The mismatch is
-not triaged, and the Debug record's scope names it.
+At `-mcpu=baseline` this Debug function computes the operation through `f32` (`fcvt s; fmadd s; fcvt h`,
+rounded twice), the ReleaseSafe build through `f64` (`fcvt d; fmadd d; fcvt h`). The Debug run uses its
+own `floatops` translation, which gives `.unspecified` on these four (pinned per mode in
+`tests/diff/floatops/unspecified.Linux-aarch64.txt`), so they count as `unspecified_exclusion`, not as
+matches: 1838 against 1834 in ReleaseSafe.
 
 There is no ReleaseFast or ReleaseSmall record for 0.17.1. Its earlier runs show BM-1 in 171
 `layout.setNum` cases on all three hosts (the model writes `Num`'s hidden tag byte at offset 4, which
@@ -236,7 +275,9 @@ kills it after 20 seconds. A killed case is a fatal `native_harness_failure`
 (docs/outcome-accounting.md); none occurs in the recorded runs. With this, the four
 LLVM modes run on the hosted runner in about 16 minutes, Lean build excluded.
 
-**stage2_x86_64.** The self-hosted backend disagreed with the LLVM backend and the model on
+### stage2_x86_64 runs
+
+The self-hosted backend disagreed with the LLVM backend and the model on
 legal inputs in three places
 ([`stage2-x86_64-divergences.zig`](../tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig)).
 Each is now modelled with the backend's own lowering, outside the subset on a `stage2_x86_64`
@@ -317,11 +358,13 @@ exports of the reproducer's `modF16` and `setNib` (0.16.0, 0.17.1; declared in
 that `setNib` is rejected under its profile and accepted when the profile names stage2_llvm, and
 that `modF16` is translated with each backend's `@mod` lowering and rejected under stage2_c.
 
+#### Own translations of stage2_x86_64
+
 A stage2_x86_64 run tests the backend's own translation. `scripts/build-mode-native.sh` (on a
 native x86_64-linux host) and `scripts/build-mode-docker.sh` first run
-`scripts/stage2-translations.py`: each example is exported by the patched compiler with
-`-fno-llvm -target x86_64-linux-gnu -mcpu=baseline` and translated under that stage2_x86_64
-profile, and the run's Lean side builds that translation in place of the committed one (a
+`scripts/run-translations.py`: each example is exported by the patched compiler with
+`-OReleaseSafe -fno-llvm -target x86_64-linux-gnu -mcpu=baseline` and translated under that
+stage2_x86_64 profile, and the run's Lean side builds that translation in place of the committed one (a
 check tree, `check-tree.py create --replace`); `own-lowering` lists the examples where it
 differs from the committed one (a float `@mod`, the self-hosted backend's vector layouts). A
 rejected example is left out with its diagnostics in the run record's `excluded_examples`, as is
@@ -405,8 +448,8 @@ ReleaseFast or ReleaseSmall must link this page.
 `check` also validates each run record: its counts add up, only ReleaseFast and ReleaseSmall
 exclude model-throwing inputs, the mismatches of every function are triaged with an existing
 reproducer and fall under an exception (qualified) or finding (unqualified) of the record, every
-example left out is explained, and no tested source uses `@setFloatMode`. A qualified record needs
-a run for each target it lists.
+example left out is explained, no tested source uses `@setFloatMode`, and a run of an example in
+`mode_translations` used its own translation. A qualified record needs a run for each target it lists.
 
 `record` writes nothing for a run whose mismatches are not exactly the triaged ones (`--triage FILE`,
 one entry per function with its case count), for an incomplete run or one with exclusion pin

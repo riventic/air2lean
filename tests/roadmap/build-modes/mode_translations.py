@@ -15,8 +15,13 @@ libm key (`libmImpl`, premise MTH-02) is not a difference: the key only names th
 Every translation with its own host golden (`Gen-<host>.lean`) must be covered (but `OVERLAYS`). An
 example without one has one translation for every target.
 
-The Debug AIR itself is not committed: that it is the ReleaseSafe AIR of the examples was checked
-with fresh exports (docs/build-modes.md §Native runs), and a run of a listed example exports it.
+The self-hosted x86_64 backend has no entry: its runs use the ReleaseSafe export in every mode. The
+same AIR under its profile must give the same result, translation or rejection, in both modes.
+
+This checks the translator's rules, not the exports: the Debug AIR is not committed. Fresh Debug
+exports of the examples are the ReleaseSafe ones, except `threadsync`, whose `std.Thread.Mutex`
+(0.14.1, 0.15.2) has another implementation in Debug (docs/build-modes.md §Native runs). A run of a
+listed example exports its Debug AIR.
 
 Usage: mode_translations.py [AIR2LEAN_BINARY]  (default .lake/build/bin/air2lean)
 """
@@ -41,7 +46,7 @@ VERSIONS = sorted(norm.VERSIONS)
 # the OS selects). Their check translates the merged set without a profile (scripts/gen-integrity.py
 # `compose`), so no profile rule applies.
 OVERLAYS = {('0.15.2', 'aarch64-macos', 'threadsync')}
-KEY_MODE = b'\\"%s\\",\\"stage2_llvm\\"'
+LLVM, SELF_HOSTED = 'stage2_llvm', 'stage2_x86_64'
 
 
 def host_air(version, ex, target):
@@ -68,13 +73,14 @@ def target_docs(air, version, target):
     return docs
 
 
-def translate(docs, ex, target, mode):
-    """The translated body of `docs` with build mode `mode`, or None when it is rejected."""
+def translate(docs, ex, target, mode, backend=LLVM):
+    """The translated body of `docs` with build mode `mode` and `backend`, or None when it is
+    rejected. The mode in a libm key is written as ReleaseSafe."""
     with tempfile.TemporaryDirectory(prefix='air2lean-mode-') as tmp:
         air, gen = Path(tmp) / 'air', Path(tmp) / 'Gen.lean'
         air.mkdir()
         for name, doc in docs.items():
-            doc = dict(doc, profile=dict(doc['profile'], build_mode=mode))
+            doc = dict(doc, profile=dict(doc['profile'], build_mode=mode, backend=backend))
             (air / name).write_text(json.dumps(doc), encoding='utf-8')
         extra = rt.example_args(ROOT, ex, host=rt.TARGETS[target][0].lower())
         done = subprocess.run([str(BINARY), str(air), '-o', str(gen), '--namespace', rt.namespace(ex),
@@ -82,7 +88,9 @@ def translate(docs, ex, target, mode):
                               capture_output=True, text=True, check=False)
         if done.returncode:
             return None
-        return norm.split_generated(gen.read_bytes(), required=True)[1]
+        body = norm.split_generated(gen.read_bytes(), required=True)[1]
+        key = '\\"%s\\",\\"' + backend + '\\"'
+        return body.replace((key % mode).encode(), (key % 'ReleaseSafe').encode())
 
 
 def derive():
@@ -100,8 +108,7 @@ def derive():
                 if translate(docs, golden.name, target, 'ReleaseSafe') != committed:
                     continue  # An overlay of part of the functions, not one complete export.
                 covered.add(key)
-                debug = translate(docs, golden.name, target, 'Debug')
-                if debug is None or debug.replace(KEY_MODE % b'Debug', KEY_MODE % b'ReleaseSafe') != committed:
+                if translate(docs, golden.name, target, 'Debug') != committed:
                     changed.add(key)
     return covered, changed
 
@@ -131,6 +138,18 @@ class ModeTranslations(unittest.TestCase):
             for target in rt.TARGETS:
                 with self.subTest(version=version, target=target):
                     self.assertIn((version, target, 'floatops'), self.covered)
+
+    def test_no_self_hosted_translation_depends_on_the_mode(self):
+        accepted = set()
+        for version, target, ex in sorted(self.covered):
+            if target == 'x86_64-linux':
+                docs = target_docs(host_air(version, ex, target), version, target)
+                safe, debug = (translate(docs, ex, target, mode, SELF_HOSTED) for mode in ('ReleaseSafe', 'Debug'))
+                with self.subTest(version=version, example=ex):
+                    self.assertEqual(safe, debug)
+                if safe is not None:
+                    accepted.add(version)
+        self.assertEqual(accepted, set(VERSIONS))
 
     def test_the_listed_translation_has_the_debug_rule(self):
         docs = target_docs(host_air('0.17.1', 'floatops', 'aarch64-linux'), '0.17.1', 'aarch64-linux')

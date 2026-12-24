@@ -1443,11 +1443,11 @@ def floatSqrt (f : Func) : {fmt : FloatFmt} → Zig.Float fmt → Zig.Float fmt
 /-- `@mulAdd` at the target's rule (`FCtx.mulAddExpr`, `docs/floats.md` §Targets): aarch64's fused
 instruction for `f32`/`f64` (`fmaFused`, which leaves `f80`/`f128` to compiler_rt), the reference
 rule (`fmaChk`) elsewhere; an `f16` by `Dialect.f16MulAdd`: the fused `f16` instruction, through
-`f32` (`fmaChk`'s `f16` case), or the `f64` operation on the extended operands rounded to `f16`
-(the target's `f64` multiply-add, or a multiply and an add), or either of the last two
-(`fmaF16Either`). At `compiler-rt` the fused and the
-reference rule are compiler_rt's (`fmaFusedOf`, `fmaChkOf`), except for an `f16` done in `f64` by
-the target's own instruction (`F16MulAdd.viaF64 false`). -/
+`f32` (`fmaChk`'s `f16` case), the `f64` operation on the extended operands rounded to `f16`
+(the target's `f64` multiply-add, or a multiply and an add), or through `f32` or `f64` by function
+(`fmaF16Either`). At `compiler-rt` the fused and the reference rule are compiler_rt's (`fmaFusedOf`,
+`fmaChkOf`), except for an `f16` done in `f64` by the target's own instruction
+(`F16MulAdd.viaF64 false`). -/
 def floatMulAdd (f : Func) : {fmt : FloatFmt} → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt →
     Result (Zig.Float fmt)
   | .f16, a, b, c =>

@@ -97,10 +97,8 @@ if [ "$backend" = stage2_x86_64 ]; then
   # (copied over the committed module in the container); an example the stage2_x86_64 rules
   # reject, or that the backend cannot compile (examples/asm), is left out and listed in
   # <output-dir>/excluded-examples.json.
-  # ReleaseFast and ReleaseSmall use the ReleaseSafe model.
-  model_mode=ReleaseSafe
-  if [ "$optimize" = Debug ]; then model_mode=Debug; fi
-  python3 -B scripts/run-translations.py --version "$version" --backend "$backend" --mode "$model_mode" \
+  # It is the ReleaseSafe one in every mode: no rule of this backend depends on the mode.
+  python3 -B scripts/run-translations.py --version "$version" --backend "$backend" --mode ReleaseSafe \
     --examples "$examples" --out "$snapshot/stage2"
   while IFS='=' read -r module source; do
     mkdir -p "$snapshot/replace/$(dirname "$module")"
