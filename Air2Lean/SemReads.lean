@@ -843,7 +843,7 @@ theorem mapM_lift_errs {β γ : Type} {P : Error → Prop} (g : β → Result γ
   | nil => cases h
   | cons b bs ih =>
     rw [List.foldlM_cons] at h
-    simp only [map_eq_pure_bind, StateT.run_bind, StateT.run_lift, StateT.run_pure, bind_assoc, pure_bind] at h
+    simp only [map_eq_pure_bind, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind] at h
     rcases Result.bind_error h with h | ⟨_, _, h⟩
     · exact hg _ _ h
     · exact ih _ h
@@ -870,7 +870,7 @@ theorem mapM_lift_defined {β γ : Type} (g : β → Result γ) (hg : ∀ b, (g 
   | nil => exact Result.pure_run_ne_none _
   | cons b bs ih =>
     rw [List.foldlM_cons]
-    simp only [map_eq_pure_bind, StateT.run_bind, StateT.run_lift, StateT.run_pure, bind_assoc, pure_bind]
+    simp only [map_eq_pure_bind, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
     exact Result.bind_run_ne_none (hg b) fun _ => ih _ _
 
 theorem readSlice_defined {α : Type} [Enc α] [DecodesUb α] (al : Nat) (s : Slice) (m : Mem) :

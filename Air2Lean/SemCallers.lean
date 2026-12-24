@@ -326,7 +326,7 @@ theorem RelN.both {x y : Result (α × Mem)} (h₁ : RelN E true r x y) (h₂ : 
     RelN E l r x y := by
   unfold RelN RelR at *
   rcases hx : x.run with _ | (e | a) <;> rcases hy : y.run with _ | (e' | b) <;>
-    simp only [hx, hy, reduceCtorEq, and_false, and_true, false_or, or_false, true_or, or_true, true_and,
+    simp only [hx, hy, reduceCtorEq, and_false, and_true, false_or, or_false, true_or, or_true,
       Option.some.injEq, Except.error.injEq, exists_eq_right'] at h₁ h₂ ⊢ <;>
     first | trivial | exact h₁ | exact h₂
 
@@ -362,7 +362,7 @@ theorem _root_.Air2Lean.Sem.ReadCongr.of_agrees {x : MemM α}
   unfold RelN RelR at h₁ h₂
   unfold RelR
   rcases hx : (x.run m).run with _ | (e | a) <;> rcases hy : (x.run m').run with _ | (e' | b) <;>
-    simp only [hx, hy, reduceCtorEq, and_false, false_and, and_true, false_or, or_false, true_or,
+    simp only [hx, hy, reduceCtorEq, and_false, false_and, and_true, false_or, or_false,
       or_true, exists_false, Bool.false_eq_true] at h₁ h₂ ⊢ <;>
     first | trivial | exact h₁
 

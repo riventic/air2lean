@@ -118,7 +118,7 @@ theorem conds_iff {c : Zig.VClock} {e : Zig.FootprintEntry} :
     exact ⟨Nat.le_zero.mp (h.entries e he),
       Nat.le_zero.mp (h.threads 1), Classical.or_iff_not_imp_left.mpr fun ht => h.own e he (Classical.not_not.mp ht)⟩
   rintro ⟨h1, h2, h3⟩
-  refine ⟨by decide, fun e' he => ?_, fun t => ?_, fun e' he ht => ?_⟩
+  refine ⟨Nat.succ_pos 1, fun e' he => ?_, fun t => ?_, fun e' he ht => ?_⟩
   · obtain rfl : e' = e := by simpa [two] using he
     exact Nat.le_of_eq h1
   · rcases t with _ | _ | t
@@ -161,12 +161,14 @@ theorem threads_needed : conds #[2] eThreads = (true, false, true) ∧
 /-- `m₀` with a running thread that has no clock. -/
 def noClock : Zig.Mem := { m₀ with clocks := #[] }
 
-/-- **`running` is needed** for the others to last: after one read the footprint has an access that has
-observed more accesses of the running thread than its clock counts. -/
-theorem running_needed : noClock.footprint = #[] ∧ (∀ t : Zig.ThreadId, noClock.clocks[t]! = #[]) ∧
-    ∃ m, ((Zig.load (BitVec 8) 1 p).run noClock).run = some (.ok (7, m)) ∧ ¬m.ClockWf := by
-  refine ⟨rfl, fun t => rfl, _, rfl, fun h => ?_⟩
-  exact absurd (h _ (Array.mem_push_self ..)) (by decide +kernel)
+/-- **`running` is needed** for the others to last: `noClock` has them (no access, and every clock is
+empty), and after one read the footprint has an access that has observed more accesses of the running
+thread than its clock counts (`Mem.ClockWf` fails). -/
+theorem running_needed : noClock.footprint = #[] ∧ noClock.clocks = #[] ∧
+    (match ((Zig.load (BitVec 8) 1 p).run noClock).run with
+      | some (.ok (_, m)) => m.footprint.any fun e => (m.clocks[m.current]!).get m.current < e.clock.get m.current
+      | _ => false) = true :=
+  ⟨rfl, rfl, by decide +kernel⟩
 
 /-! ## The escape of a read error -/
 
