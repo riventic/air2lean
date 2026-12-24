@@ -187,7 +187,7 @@ instance [Y.Lawful] : (Y.lay CI).Linked where
   blk _ := rfl
   off nd := by
     have := Lawful.link (Y := Y)
-    simp only [lay, Ptr.add]; omega
+    simp only [Ptr.add]; omega
 
 /-- A grant's block is live from 8 bytes below the grant on (`Live.bumps_grant`, a `Live` provider; the
 grant is the one that a token of the state names). -/
@@ -353,7 +353,7 @@ theorem used_elim : ∀ {ns : List ChildNode} {x : Option Ptr} {r : Res}, Y.Used
   | _ :: _, none, _, h => h.1.elim
 
 /-- One node's memory from the family's, folded: its header, its buffer and its claim whole. -/
-theorem node_whole [hY : Y.Lawful] {nd : ChildNode} {ns : List ChildNode} {R : FAssn} {r : Res}
+theorem node_whole [Y.Lawful] {nd : ChildNode} {ns : List ChildNode} {R : FAssn} {r : Res}
     (h : (((Y.lay CI).whole CI.tag nd ⋆ (Y.lay CI).mem nd ns) ⋆ R) r) :
     (known ((Y.lay CI).buf nd).blk nd.A ⋆ (FAssn.ex fun i : BitVec 64 => FAssn.ex fun buf : Array Byte =>
       ⟪nd.Facts Y ∧ buf.size = nd.sz - Y.hdr⟫ ⋆
@@ -366,7 +366,7 @@ theorem node_whole [hY : Y.Lawful] {nd : ChildNode} {ns : List ChildNode} {R : F
       up (regionIn (nd.N.add Y.hdr) nd.A nd.S nd.K 1 bs)) ⋆ (known ((Y.lay CI).buf nd).blk nd.A ⋆
         ((Y.lay CI).linkAt nd ns ⋆ (pclaim (nd.N.add Y.hdr) (nd.N.add Y.hdr).off.toNat ((Y.lay CI).buf nd).fin CI.tag ⋆
           (pshare (nd.N.add Y.hdr) nd.q ((Y.lay CI).buf nd).fin CI.tag ⋆ R)))))) (by
-    simp only [BumpLayout.whole, BumpLayout.mem, show (Y.lay CI).linked = true from rfl, if_true]
+    simp only [BumpLayout.whole, BumpLayout.mem, ite_true]
     simp only [NodeLayout.lay]; ac_rfl) h
   obtain ⟨i, h⟩ := sep_ex.mp h
   obtain ⟨hf, h⟩ := sep_lift.mp (sep_assoc h)

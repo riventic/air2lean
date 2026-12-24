@@ -827,7 +827,7 @@ theorem bumps_first {jh : Heap} (hv : (L.buf v).Ok) (hq : 0 < (L.q v).val) (hlab
       (bumps L t [v] γ e 0) :=
   EUpd.trans (EUpd.of_ac (by
     simp only [BumpV.parts, BumpV.headParts, BumpLayout.headMem, BumpLayout.sealed, sharesL, List.tail_nil,
-      Zig.sep_emp_eq, Zig.emp_sep_eq]; ac_rfl))
+      Zig.emp_sep_eq]; ac_rfl))
     (push_core (vs := []) (ei := 0) (w := ⟨#[], Frac.one, [], 0, GMap.empty, jh⟩) (empty_facts jh) hv hq
       (fun _ h => by cases h) (fun x c h => hlab v (List.mem_cons_self ..) x c h))
 
@@ -836,7 +836,7 @@ theorem bumps_nil {jh : Heap} :
     EUpd ((gauthP γ e GMap.empty t ⋆ LedgerRcpts γ e GMap.empty) ⋆ JunkAt jh) (bumps L t [] γ e 0) :=
   EUpd.of_imp fun _ h => ⟨⟨#[], Frac.one, [], 0, GMap.empty, jh⟩, sep_lift.mpr ⟨empty_facts jh, of_eq (by
     simp only [BumpV.parts, BumpV.headParts, BumpLayout.sealed, sharesL, List.tail_nil,
-      Zig.sep_emp_eq, Zig.emp_sep_eq]) h⟩⟩
+      Zig.emp_sep_eq]) h⟩⟩
 
 /-- **A ledger with no grant** at epoch `e` and the junk of its past ones: what is left of a state that has
 given back every region. -/
@@ -901,7 +901,7 @@ private theorem sealed_owns (hl : L.Linked) {b : BlockId} {u : V} (hb : (L.buf u
   | v :: vs, h => by
     rcases List.mem_cons.mp h with rfl | h
     · refine Owns.within (link_owns (vs := vs) hl hb) ?_
-      simp only [BumpLayout.sealed, BumpLayout.mem, hl.on, if_true]
+      simp only [BumpLayout.sealed, BumpLayout.mem, hl.on, ite_true]
       exact Within.sepL (Within.sepR (Within.sepR (Within.sepR (Within.refl _))))
     · exact Owns.within (sealed_owns hl hb h) (Within.sepR (Within.refl _))
 
@@ -929,7 +929,7 @@ theorem bumps_push [hl : L.Linked] (hv : (L.buf v).Ok) (hq : 0 < (L.q v).val) :
   | cons u' vs =>
     rcases List.mem_cons.mp hu with rfl | hu
     · refine Owns.within (link_owns (vs := vs) hl hb') (Within.sepR (Within.sepL ?_))
-      simp only [BumpLayout.headMem, BumpLayout.mem, hl.on, if_true]
+      simp only [BumpLayout.headMem, BumpLayout.mem, hl.on, ite_true]
       exact Within.sepR (Within.refl _)
     · exact Owns.within (sealed_owns hl hb' hu) (Within.sepL (Within.sepR (Within.sepR (Within.sepL (Within.refl _)))))
 
