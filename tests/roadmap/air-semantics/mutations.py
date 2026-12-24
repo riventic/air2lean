@@ -1070,7 +1070,7 @@ READ_CONGR = {
     # A running thread without a clock: an access is not counted (`running_needed`).
     'reads-wf-running-dropped': one(
         '  running : m.current < m.clocks.size\n', '  running : m.current ≤ m.current\n', '',
-        proof=['Zig.Mem.ReadsWf.recorded']),
+        proof=['_root_.Zig.Mem.ReadsWf.recorded']),
     # An access that has observed accesses the running thread has not made yet (`entries_needed`): the
     # race check of a store.
     'reads-wf-entries-dropped': one(
