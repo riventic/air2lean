@@ -178,7 +178,7 @@ hit), the mutated module and its dependents have their own. Lake never caches a 
 the module that must fail is elaborated on every run: a second run of an unchanged check costs
 its negative checks, unless it passes `--reuse`.
 
-**Recorded rejections** (`mutant --reuse`; a trial, used by `interfaces` only). The facet
+**Recorded rejections** (`mutant --reuse`; used by `interfaces` only). The facet
 `rejection` (`scripts/rejection/lakefile.lean`, required by the mutant workspaces alone) is a Lake
 target that succeeds when Lean rejects the module, with Lean's messages as its output. Its trace is
 the module's own (source, compiled imports, native code of the engine, toolchain, options, names)

@@ -46,7 +46,7 @@ Every Lean file of a converted fixture is elaborated by Lake, in one mode:
   text must occur in the output. A failed import, a missing module or a killed process is not a
   rejection of the mutant. `--messages FILE`: also writes Lake's output with each message's
   location as Lean prints it (`PATH:LINE:COL: error: ...`), for a check that requires the error
-  in a named theorem. `--reuse` (a trial, `interfaces` only): Lake keeps the rejection of MODULE as
+  in a named theorem. `--reuse` (used by `interfaces` only): Lake keeps the rejection of MODULE as
   the output of a target of its own (scripts/rejection/lakefile.lean) with MODULE's trace, so
   MODULE is elaborated again exactly when one of its inputs changes. Only the elaboration is
   reused: the requirements above and the caller's read the recorded messages on every run. A
