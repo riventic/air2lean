@@ -1,6 +1,5 @@
-import ZigLean.Sep.Std.ThreadFutex
+import ZigLean.Sep.Std.ThreadFutexPart
 import ZigLean.Sep.Sync.SchedWait
-import ZigLean.Sep.Thread.StackPart
 
 /-!
 # std's futex wait at a protocol that does not read the scheduler's state
@@ -37,7 +36,7 @@ variable {Tgt γ : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ}
 /-- **The untimed OS wait of a thread at `g`** for the protocols of `IoFutexImpl.waitSched_wp`, from
 their premises and `FutexCompare`: it goes on with the thread's ghost value, on either OS. -/
 theorem FutexCompare.wp_osWait {p : Ptr} {e : BitVec 32}
-    (hcost : P.cost = none) (hns : P.strict = false) (hcur : m.current = t)
+    (hcost : P.cost = none) (hns : P.strict = false)
     (hi : P.inv (upd G t g) m)
     (hkeep : ∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂)
     (hbytes : ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
@@ -78,6 +77,20 @@ theorem FutexCompare.wp_osWait {p : Ptr} {e : BitVec 32}
   · exact h _ (by omega) _ _ _ (by decide) hc₄ (hback hg₄ (hos _ _ _ _ hg₄ hi₄ rfl))
   · exact h _ (by omega) _ _ _ (by decide) hc₄ (hback hg₄ hi₄)
 
+/-- The return code of a macOS wait, one more stop of the oracle, for a protocol that keeps its
+invariant over the scheduler's steps at `g`. -/
+theorem wp_ulockSched (hcost : P.cost = none)
+    (hkeep : ∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂)
+    {w : Os.WaitResult} {d : Nat} {Q : BitVec 32 → (ThreadId → γ) → Mem → Nat → Prop} (hd : d ≤ n)
+    (hc : m.current = t) (hi : P.inv (upd G t g) m)
+    (hk : ∀ d', d' ≤ n → ∀ s G₂ m₂, Os.Darwin.WaitCode w s → m₂.current = t →
+      P.inv (upd G₂ t g) m₂ → Q s G₂ m₂ d') :
+    P.WP t (Os.Darwin.ulockResult w : ConcM Tgt (BitVec 32)) Q G m d :=
+  WP.ulockResult (fun _ k hk' => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ _ s hs => hk k (by omega) s G₁ _ hs rfl (by
+      rw [← hg₁, upd_same]
+      exact hkeep _ _ _ hg₁ hi₁ (IoFutexImpl.schedOnly_current _ _))⟩)
+    (fun _ s hs => hk d hd s G m hs hc hi) hcost
+
 /-- **std's untimed futex wait**, on either OS, for the protocols of `IoFutexImpl.waitSched_wp`: the
 thread waits at the states `put r` for its part `r`, which admits the `timespec` block
 (`stackPre 24`), and the client's invariant survives its steps on that part (`hpart`). It goes on
@@ -100,50 +113,39 @@ theorem FutexWaitCode.sched_wp (C : FutexWaitCode Tgt) {put : Res → γ} {r₀ 
       ((recordAccess bid o 4 .atomicRead).run m₁).run = some (.ok ((), m₂)) → P.inv G₁ m₂)
     (hcmp : ∀ r, FutexCompare P t (put r) p) {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d ≤ n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (put r₀)) m' → Q () G₁ m' d) :
-    P.WP t (C.wait p e) Q G m n := by
-  obtain ⟨TR, -, halloc, hfree, -⟩ :=
-    stackPre.elim (n := 16) (a := 8) (c := 24) (by decide) (by decide) (by decide) hpre
-  refine C.wait_wp
-    (fun G' m' n' => n' ≤ n ∧ m'.current = t ∧ P.inv (upd G' t (put r₀)) m')
-    (fun G' m' n' => n' ≤ n ∧ m'.current = t ∧ P.inv (upd G' t (put r₀)) m')
-    (fun q G' m' n' => n' ≤ n ∧ m'.current = t ∧ ∃ bs r, bs.size = 16 ∧
-      SPart 16 8 TR q bs r ∧ P.inv (upd G' t (put r)) m')
-    (fun q G' m' n' => n' ≤ n ∧ m'.current = t ∧ ∃ bs r, bs.size = 16 ∧
-      SPart 16 8 TR q bs r ∧ P.inv (upd G' t (put r)) m')
-    (fun _ G' m' n' => n' ≤ n ∧ m'.current = t ∧ P.inv (upd G' t (put r₀)) m')
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ⟨Nat.le_refl n, hcur, hi⟩
-    fun G' m' n' ⟨hn, hc, hi'⟩ => h n' hn G' m' hc hi'
-  · -- the push of the `timespec` block (Linux)
-    rintro G' m' n' Q' ⟨hn, hc, hi'⟩ hk
-    exact hpart halloc hc rfl hi'
-      fun q m'' r' _ hq hc' hi'' => hk q G' m'' _ ⟨hn, hc', _, r', by simp, hq, hi''⟩
-  · -- its undefined bytes
-    rintro q G' m' n' Q' ⟨hn, hc, bs, r, hbs, hq, hi'⟩ hk
-    exact hpart (SPart.storeBytes_all (bs' := Array.replicate 16 Byte.undef) (by decide) hbs
-        (by simp) (Nat.dvd_refl 8)).frame hc hq hi'
-      fun _ m'' r' _ hq' hc' hi'' => hk G' m'' _ ⟨hn, hc', _, r', by simp, hq', hi''⟩
-  · rintro q G' m' n' ⟨_, _, _, r, _, _, hi'⟩
-    exact (hcmp r).word _ _ (upd_self _ _ _) hi'
-  · -- the OS wait, with the block on the part (Linux)
-    rintro q G' m' n' Q' ⟨hn, hc, bs, r, hbs, hq, hi'⟩ hk
-    exact (hcmp r).wp_osWait hcost hns hc hi' (hkeep r) (hbytes r) (hread r)
-      fun d hd w G₁ m₁ hto hc₁ hi₁ => hk w G₁ m₁ d hto ⟨by omega, hc₁, bs, r, hbs, hq, hi₁⟩
-  · -- the `free` of the block: the part is the caller's again
-    rintro q G' m' n' Q' ⟨hn, hc, bs, r, hbs, hq, hi'⟩ hk
-    exact hpart (hfree q bs hbs) hc hq hi'
-      fun _ m'' r' _ hq' hc' hi'' => hk G' m'' _ ⟨hn, hc', by
-        rwa [show r' = r₀ from hq'] at hi''⟩
-  · exact fun ⟨_, _, hi'⟩ => (hcmp r₀).word _ _ (upd_self _ _ _) hi'
-  · -- the OS wait (macOS)
-    rintro G' m' n' Q' ⟨hn, hc, hi'⟩ hk
-    exact (hcmp r₀).wp_osWait hcost hns hc hi' (hkeep r₀) (hbytes r₀) (hread r₀)
-      fun d hd w G₁ m₁ hto hc₁ hi₁ => hk w G₁ m₁ d hto ⟨by omega, hc₁, hi₁⟩
-  · -- its return code
-    rintro w G' m' n' Q' ⟨hn, hc, hi'⟩ hk
-    exact WP.ulockResult (fun _ k hk' => ⟨put r₀, hi', fun G₁ m₁ hg₁ hi₁ _ s hs =>
-        hk s G₁ _ k hs ⟨by omega, rfl, by
-          rw [← hg₁, upd_same]
-          exact hkeep r₀ _ _ _ hg₁ hi₁ (IoFutexImpl.schedOnly_current _ _)⟩⟩)
-      (fun _ s hs => hk s G' m' n' hs ⟨hn, hc, hi'⟩) hcost
+    P.WP t (C.wait p e) Q G m n :=
+  C.part_wp (put' := put) (D := (· ≤ n)) hcur hi hpart
+    (fun r _ _ hi' => (hcmp r).word _ _ (upd_self _ _ _) hi')
+    (fun r _ _ _ _ hi' hk => (hcmp r).wp_osWait hcost hns hi' (hkeep r) (hbytes r) (hread r) hk)
+    hpart (wp_ulockSched hcost (hkeep r₀)) hpre h
+
+/-- **`Io.Threaded`'s cancelable futex wait** by a thread that is not registered with it
+(`SyscallCode.Ready`), for the protocols of `FutexWaitCode.sched_wp`: it returns `ok`. -/
+theorem FutexCancelCode.sched_wp {S : SyscallCode Tgt} (C : FutexCancelCode S) {put : Res → γ}
+    {r₀ : Res} {p : Ptr} {e : BitVec 32} (hcost : P.cost = none) (hns : P.strict = false)
+    (hcur : m.current = t) (hpre : stackPre (24 + S.room) t r₀) (hrdy : S.Ready t r₀ m)
+    (hi : P.inv (upd G t (put r₀)) m)
+    (hpart : ∀ {α : Type} {x : MemM α} {Pa : FAssn} {Qa : α → FAssn} {r : Res}
+      {G₁ : ThreadId → γ} {m₁ : Mem} {d : Nat} {Q₁ : α → (ThreadId → γ) → Mem → Nat → Prop},
+      FTTriple (Pa ⋆ Zig.cur t) x (fun a => Qa a ⋆ Zig.cur t) → m₁.current = t → Pa r →
+      P.inv (upd G₁ t (put r)) m₁ →
+      (∀ a m' r', (x.run m₁).run = some (.ok (a, m')) → Qa a r' → m'.current = t →
+        P.inv (upd G₁ t (put r')) m' → Q₁ a G₁ m' d) →
+      P.WP t (ConcM.liftMem x : ConcM Tgt α) Q₁ G₁ m₁ d)
+    (hkeep : ∀ r G₁ m₁ m₂, G₁ t = put r → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂)
+    (hbytes : ∀ r G₁ m₁, G₁ t = put r → P.inv G₁ m₁ →
+      ∃ v : BitVec 32, ∀ b, p.block = some b → curBytes m₁ b p.off.toNat 4 = Enc.encode v)
+    (hread : ∀ r G₁ m₁ m₂ bid blk o, G₁ t = put r → P.inv G₁ m₁ → m₁.current = t →
+      m₁.access p 4 4 = pure (bid, blk, o) →
+      ((recordAccess bid o 4 .atomicRead).run m₁).run = some (.ok ((), m₂)) → P.inv G₁ m₂)
+    (hcmp : ∀ r, FutexCompare P t (put r) p)
+    {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d ≤ n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (put r₀)) m' →
+      Q (.ok ()) G₁ m' d) :
+    P.WP t (C.wait p e) Q G m n :=
+  C.part_wp (put' := put) (D := (· ≤ n)) hpre hrdy hcur hi hpart
+    (fun r _ _ hi' => (hcmp r).word _ _ (upd_self _ _ _) hi')
+    (fun r _ _ _ _ hi' hk => (hcmp r).wp_osWait hcost hns hi' (hkeep r) (hbytes r) (hread r) hk)
+    hpart (wp_ulockSched hcost (hkeep r₀)) h
 
 end Zig
