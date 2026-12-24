@@ -119,6 +119,15 @@ inductive ResRel (P : Tgt → Prop) : Except (Option Zig.Error) (TS Tgt β × Op
   | ok (ts₁ ts₂) (v : Option β) (s₁ s₂) (ht : TSRel P ts₁ ts₂) (hs : StateRel P s₁ s₂) :
       ResRel P (.ok (ts₁, v, s₁)) (.ok (ts₂, v, s₂))
 
+/-- A turn that branches keeps its choices next to the result. -/
+theorem ResRel.ite {γ : Type} {c : Prop} [Decidable c]
+    {x₁ x₂ y₁ y₂ : Except (Option Zig.Error) (TS Tgt β × Option β × State Tgt α) × γ}
+    (h₁ : c → ResRel P x₁.1 y₁.1) (h₂ : ¬ c → ResRel P x₂.1 y₂.1) :
+    ResRel P (if c then x₁ else x₂).1 (if c then y₁ else y₂).1 := by
+  by_cases h : c
+  · simpa only [if_pos h] using h₁ h
+  · simpa only [if_neg h] using h₂ h
+
 theorem kids_getElem? {kids₁ kids₂ : Array (TS Tgt Unit)} (hs : kids₁.size = kids₂.size)
     (hk : ∀ i (h₁ : i < kids₁.size) (h₂ : i < kids₂.size), TSRel P kids₁[i] kids₂[i]) (i : Nat) :
     (kids₁[i]? = none ∧ kids₂[i]? = none) ∨
@@ -276,7 +285,7 @@ theorem turn_rel (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t))
     refine onMem_rel (rel _ _ _) _ fun c u₁ u₂ hu hmem => ?_
     dsimp only
     rw [hmem]
-    exact settle_rel (hu.push (.paused _ _ _ _ nofun fun _ m => hD _ (hop _ rfl) _ m)) t (hk' _ _)
+    exact settle_rel (hu.push (.paused _ _ _ _ (by nofun) fun _ m => hD _ (hop _ rfl) _ m)) t (hk' _ _)
   | spawn tgt =>
     have child : ∀ (mem : Mem) (step : Nat) (trace : Array Nat),
         ResRel P
@@ -290,15 +299,14 @@ theorem turn_rel (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t))
       refine onMem_rel (rel _ _ _) _ fun c u₁ u₂ hu hmem => ?_
       dsimp only
       rw [hmem]
-      exact settle_rel (hu.push (.paused _ _ _ _ nofun fun _ m => hD _ (hop _ rfl) _ m)) t (hk' _ _)
-    simp only [turnTrace, State.spawnOutcome]
-    cases env.spawn with
-    | available => exact child _ _ _
+      exact settle_rel (hu.push (.paused _ _ _ _ (by nofun) fun _ m => hD _ (hop _ rfl) _ m)) t (hk' _ _)
+    cases he : env.spawn with
+    | available =>
+      simp only [turnTrace, State.spawnOutcome, he]
+      exact child _ _ _
     | fallible =>
-      simp only [State.choose]
-      split
-      · exact child _ _ _
-      · exact settle_rel (rel _ _ _) t (hk' _ _)
+      simp only [turnTrace, State.spawnOutcome, he, State.choose]
+      exact ResRel.ite (fun _ => child _ _ _) fun _ => settle_rel (rel _ _ _) t (hk' _ _)
   | wait ptr e sh =>
     simp only [turnTrace, State.onMem]
     generalize ((Zig.Thread.futexWait ptr e sh).run { mem with current := t }).run = r
@@ -307,9 +315,8 @@ theorem turn_rel (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t))
     · exact .error _
     · exact settle_rel (rel _ _ _) t (hk' _ _)
     · dsimp only [State.choose]
-      split
-      · exact settle_rel (rel _ _ _) t (hk' _ _)
-      · exact .ok _ _ _ _ _ (.paused _ _ _ _ hop hk') (rel _ _ _)
+      exact ResRel.ite (fun _ => settle_rel (rel _ _ _) t (hk' _ _))
+        fun _ => .ok _ _ _ _ _ (.paused _ _ _ _ hop hk') (rel _ _ _)
   | unfairWait ptr =>
     simp only [turnTrace, State.onMem]
     generalize ((Zig.Thread.unfairWait ptr).run { mem with current := t }).run = r
@@ -318,9 +325,8 @@ theorem turn_rel (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t))
     · exact .error _
     · exact settle_rel (rel _ _ _) t (hk' _ _)
     · dsimp only [State.choose]
-      split
-      · exact settle_rel (rel _ _ _) t (hk' _ _)
-      · exact .ok _ _ _ _ _ (.paused _ _ _ _ hop hk') (rel _ _ _)
+      exact ResRel.ite (fun _ => settle_rel (rel _ _ _) t (hk' _ _))
+        fun _ => .ok _ _ _ _ _ (.paused _ _ _ _ hop hk') (rel _ _ _)
   | wake ptr n =>
     simp only [turnTrace, State.chooseWake]
     obtain ⟨hc, hr⟩ := chooseMany_rel o _ (rel { mem with current := t } step trace)
@@ -338,6 +344,7 @@ theorem go_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) (o
   | succ fuel ih =>
     intro s₁ s₂ h
     simp only [go, nextWith, ready_eq h, anyRunning_eq h]
+    generalize s₂.ready = ready
     split
     · exact .inr rfl
     obtain ⟨m₁, m₂, kids₁, kids₂, mem, step, trace, hm, hs, hk⟩ := h
@@ -345,12 +352,12 @@ theorem go_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) (o
         StateRel P ⟨m₁, kids₁, mem, step, trace⟩ ⟨m₂, kids₂, mem, step, trace⟩ :=
       ⟨_, _, _, _, _, _, _, hm, hs, hk⟩
     simp only [State.choose]
-    generalize (State.ready _)[_]! = t
+    generalize ready[(_ : Nat)]! = t
     split
     · cases hm with
       | done => exact .inl rfl
       | paused d op k₁ k₂ hop hk' =>
-        have ht := turn_rel env hD fuel o 0 (rel (step + 1) (trace.push (State.ready ⟨_, kids₂, mem, step, trace⟩).size))
+        have ht := turn_rel env hD fuel o 0 (rel (step + 1) (trace.push ready.size))
           d op k₁ k₂ hop hk'
         revert ht
         dsimp only
@@ -367,12 +374,12 @@ theorem go_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) (o
           | some v => exact .inr rfl
           | none => exact ih ⟨_, _, _, _, _, _, _, hts, hs', hk''⟩
     · rcases kids_getElem? hs hk (t - 1) with ⟨e₁, e₂⟩ | ⟨t₁, t₂, e₁, e₂, hkid⟩
-      · simp only [e₁]; exact .inl rfl
+      · simp only [e₁]; exact .inl trivial
       simp only [e₁, e₂]
       cases hkid with
       | done => exact .inl rfl
       | paused d op k₁ k₂ hop hk' =>
-        have ht := turn_rel env hD fuel o t (rel (step + 1) (trace.push (State.ready ⟨m₂, kids₂, mem, step, trace⟩).size))
+        have ht := turn_rel env hD fuel o t (rel (step + 1) (trace.push ready.size))
           d op k₁ k₂ hop hk'
         revert ht
         dsimp only
@@ -386,7 +393,8 @@ theorem go_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) (o
         | ok ts₁ ts₂ v u₁ u₂ hts hu =>
           obtain ⟨_, _, _, _, _, _, _, hm', hs', hk''⟩ := hu
           refine ih ⟨_, _, _, _, _, _, _, hm', by simp only [Array.size_set!, hs'], fun i h₁ h₂ => ?_⟩
-          simp only [Array.set!_eq_setIfInBounds, Array.getElem_setIfInBounds]
+          simp only [Array.set!_eq_setIfInBounds]
+          rw [Array.getElem_setIfInBounds (by simpa using h₁), Array.getElem_setIfInBounds (by simpa using h₂)]
           split
           · exact hts
           · exact hk'' _ _ _
