@@ -958,7 +958,7 @@ before it. In a loop the roles hold for the iteration that binds them.
 
 `CanonCertificate.copyBound` compares `fwdFunc` of the actual decoded input with the actual decoded
 output natively (TRU-02), as for the other rewrites. Of the 4,523 tracked functions on which the
-rewrite fires it binds 3,706. The others stay `trusted-Canon`: 742 read a field or a slice field of
+rewrite fires it binds 3,713. The others stay `trusted-Canon`: 735 read a field or a slice field of
 the copy, and 75 fold an item pointer with its `load`.
 
 `tests/roadmap/air-semantics/CanonCopies.lean` has the kernel-checked boundaries: `copy_not_eq` (no
