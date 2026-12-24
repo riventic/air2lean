@@ -121,6 +121,21 @@ def anyFieldsToInt (p0 : Vector (BitVec 16 × Zig.ErrName) 2) : Zig.Result (BitV
 
 attribute [zig_run] anyFieldsToInt
 
+structure comptimeFieldToIntLocals where
+  deriving Inhabited
+
+inductive comptimeFieldToIntExit where
+  | ret (v : BitVec 32)
+
+def comptimeFieldToInt (p0 : Vector (BitVec 16) 2) : Zig.Result (BitVec 32) := do
+  let e ← ((do
+    let i1 ← (letI : Zig.Enc (Vector (BitVec 16) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.tupleLast 2 2 0 (inferInstance : Zig.Enc (BitVec 16))); Zig.reprCast (BitVec 32) (p0 : Vector (BitVec 16) 2))
+    pure (.ret i1)) : Zig.M comptimeFieldToIntLocals comptimeFieldToIntExit).run' (default : comptimeFieldToIntLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] comptimeFieldToInt
+
 structure errFieldsToIntLocals where
   deriving Inhabited
 
@@ -238,6 +253,26 @@ def intToAutoFields (p0 : BitVec 64) : Zig.Result (BitVec 16) := do
   | .ret v => pure v
 
 attribute [zig_run] intToAutoFields
+
+structure intToComptimeFieldLocals where
+  deriving Inhabited
+
+inductive intToComptimeFieldExit where
+  | ret (v : BitVec 32)
+
+def intToComptimeField (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
+  let e ← ((do
+    let i1 ← (letI : Zig.Enc (Vector (BitVec 16) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.tupleLast 2 2 0 (inferInstance : Zig.Enc (BitVec 16))); Zig.reprCast (Vector (BitVec 16) 2) (p0 : BitVec 32))
+    let i2 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
+    let i3 ← pure ((i2))
+    let _i4 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
+    let i5 ← Zig.intCast false false 32 i3 (safe := false)
+    let i6 ← pure (i5 ||| (327680 : BitVec 32))
+    pure (.ret i6)) : Zig.M intToComptimeFieldLocals intToComptimeFieldExit).run' (default : intToComptimeFieldLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] intToComptimeField
 
 structure intToErrFieldsLocals where
   deriving Inhabited

@@ -203,6 +203,7 @@ Findings, AIR semantics and certificates (V01/V02):
 [dropping rewrites](architecture-audit/canon-drop-rewrites.md),
 [sink rewrite](architecture-audit/canon-sink-rewrite.md),
 [true checks](architecture-audit/canon-true-checks.md),
+[a copy read through a stricter cast](architecture-audit/2026-12-24-canon-copy-cast.md),
 [padded ints in the interpreter](architecture-audit/padded-int-interpreter.md).
 
 Findings, assurance tooling:
@@ -245,6 +246,7 @@ Compiler:
 [128-bit seq_cst load with LSE2](upstream/sc-load-128-lse2.md),
 [`@shrExact` check poison](upstream/shr-exact-check-poison.md),
 [x86_64 backend bool array to vector](upstream/x86_64-stage2-bool-array-to-vector.md),
+[self-hosted constant tuple with a comptime field](upstream/stage2-comptime-tuple-constant.md),
 [zero-bit sentinel slice check](upstream/zero-bit-sentinel-slice-check.md),
 [`@errorName` sign extension (0.14.1)](upstream/zig-0.14.1-error-name-sign-extension.md).
 

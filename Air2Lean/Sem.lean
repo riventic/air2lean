@@ -1719,15 +1719,13 @@ def errSubset (f : Func) (s t : TyId) : Bool :=
   | some (.errorSet (some names)) => names.all (errIn f t)
   | _ => false
 
-/-- The error unions `s` and `t` have the same declared errors, in one order, and the same payload
-type: one value type under two ids. -/
-def sameErrUnion (f : Func) (s t : TyId) : Bool :=
+/-- The error unions `s` and `t` have the same payload type (one type, possibly under two ids), and
+every declared error of `s` is one of `t`'s: a value of `s` is a value of `t` (`return f();` into a
+larger error set). -/
+def widensErrUnion (f : Func) (s t : TyId) : Bool :=
   match f.types[s]?, f.types[t]? with
   | some (.errorUnion es p), some (.errorUnion et q) =>
-    (p == q || f.types[p]? == f.types[q]? && f.layouts[p]? == f.layouts[q]?) &&
-      match f.types[es]?, f.types[et]? with
-      | some (.errorSet (some xs)), some (.errorSet (some ys)) => xs == ys
-      | _, _ => false
+    (p == q || f.types[p]? == f.types[q]? && f.layouts[p]? == f.layouts[q]?) && errSubset f es et
   | _, _ => false
 
 /-- The integer type of an error's code: unsigned, of the compilation's error width. -/
@@ -1738,7 +1736,7 @@ def errInt? (f : Func) (t : TyId) : Option Nat :=
 
 /-- The kinds of a cast that involves errors, from the type `s` to the type `t` (`errCast`). -/
 inductive ErrCast where
-  /-- Between two error sets, or two ids of one error union type. -/
+  /-- Between two error sets, or from an error union into one with more errors. -/
   | set | union
   /-- `@intFromError` and `@errorFromInt`: the code's width and the numbering. -/
   | toInt (w : Nat) (table : Array String)
@@ -1753,7 +1751,7 @@ def errCast? (f : Func) (s t : TyId) : Option ErrCast :=
   | .int .., .errorSet _ => match errInt? f s, f.errorTable with
     | some w, some table => some (.ofInt w table)
     | _, _ => none
-  | .errorUnion .., .errorUnion .. => if sameErrUnion f s t then some .union else none
+  | .errorUnion .., .errorUnion .. => if widensErrUnion f s t then some .union else none
   | _, _ => none
 
 /-- The cast `c` of the value `v` of the type `s` to the type `t`. -/
@@ -5011,7 +5009,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr
   optPtrTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
   checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
-  errCast? errCast errSubset sameErrUnion errInt? Zig.errorIn List.all_toArray
+  errCast? errCast errSubset widensErrUnion errInt? Zig.errorIn List.all_toArray
   tagNameOf errorNameOf nameTy enumTag? optCast optCastOk castOf? List.find?_toArray List.find?_cons List.isEmpty_toArray List.isEmpty_cons Option.isNone_none Option.isNone_some
 
 end Cert

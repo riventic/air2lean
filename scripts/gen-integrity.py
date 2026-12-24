@@ -434,11 +434,12 @@ FIXTURES = [
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     # tuple-memory/check.sh (L07, docs/aggregate-casts.md §Tuples in memory): one translation per
-    # version.
-    (f"tests/roadmap/tuple-memory/TupleMemory/V{v.replace('.', '_')}/Gen.lean",
-     f"tests/roadmap/tuple-memory/air/{v}/tuple_memory",
-     ["--namespace", f"TupleMemory.V{v.replace('.', '_')}", "--prefix", "tuple_memory."], "exact")
+    # source and version.
+    (f"tests/roadmap/tuple-memory/TupleMemory/V{v.replace('.', '_')}/{module}.lean",
+     f"tests/roadmap/tuple-memory/air/{v}/{src}",
+     ["--namespace", f"TupleMemory.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+    for module, src, ns in (("Gen", "tuple_memory", ""), ("Fields", "tuple_fields", ".Fields"))
 ] + [
     # union-field-write/check.sh (docs/architecture-audit/2026-12-17-union-field-write-default.md):
     # one translation per version.

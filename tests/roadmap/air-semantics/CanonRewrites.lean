@@ -40,11 +40,21 @@ def tArr : TyId := 9
 def tPArr : TyId := 10
 def tLane : TyId := 11
 def tTrace : TyId := 12
+/-- `*align(2) const u8`, the bit-pointer `*align(1:0:1) const u8`, `*allowzero const u8`,
+`[*c]const u8` and `*volatile u8`. -/
+def tPAligned : TyId := 13
+def tPBits : TyId := 14
+def tPZero : TyId := 15
+def tPC : TyId := 16
+def tPVolatile : TyId := 17
+/-- `*align(2) u8`. -/
+def tPU8Aligned : TyId := 18
 
 def types : Array Ty := #[
   .int false 8, .int true 32, .bool, .void, .noreturn, .ptr "one" false tU8, .ptr "one" true tU8,
   .ptr "c" false tU8, .int false 64, .array 4 tU8 false, .ptr "one" false tArr,
-  .ptr "one" false tU8, .optional tPU8]
+  .ptr "one" false tU8, .optional tPU8, .ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" true tU8,
+  .ptr "c" true tU8, .ptr "one" false tU8, .ptr "one" false tU8]
 
 def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
 
@@ -52,7 +62,10 @@ def layouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 4, align := some 4 },
   { size := some 1, align := some 1 }, { size := some 0, align := some 1 }, {}, ptrLayout, ptrLayout,
   ptrLayout, { size := some 8, align := some 8 }, { size := some 4, align := some 1 }, ptrLayout,
-  { ptrLayout with runtimeLane := true }, { size := some 8, align := some 8 }]
+  { ptrLayout with runtimeLane := true }, { size := some 8, align := some 8 },
+  { ptrLayout with ptrAlign := some 2 }, { ptrLayout with hostSize := 1 },
+  { ptrLayout with allowzero := true }, ptrLayout, { ptrLayout with isVolatile := true },
+  { ptrLayout with ptrAlign := some 2 }]
 
 def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : RawInst :=
   { id, tag, ty := some ty, args, body := #[], thenBody := #[], elseBody := #[], cases := #[],
@@ -105,6 +118,14 @@ def readLanePtr : RawFunc :=
 def readBeforeStore : RawFunc :=
   fn .v0_16_0 #[tU8] #[arg 0 tU8 0, inst 1 "alloc" tPU8, inst 2 "bitcast" tPConst #[.inst 1],
     inst 3 "load" tU8 #[.inst 2], inst 4 "store" tVoid #[.inst 1, .inst 0], ret 5 (.inst 3)]
+
+/-- A copy of the parameter in an `alloc` of the type `t`, read once through a cast to the type `c`. -/
+def copyThrough (t c : TyId) : RawFunc :=
+  fn .v0_16_0 #[tU8] #[arg 0 tU8 0, inst 1 "alloc" t, inst 2 "store" tVoid #[.inst 1, .inst 0],
+    inst 3 "bitcast" c #[.inst 1], inst 4 "load" tU8 #[.inst 3], ret 5 (.inst 4)]
+
+/-- The copy forwarded. -/
+def copyForwarded : RawFunc := fn .v0_16_0 #[tU8] #[arg 0 tU8 0, ret 5 (.inst 0)]
 
 /-- An array loaded whole, a write to it, then an item of the loaded value: the old item. -/
 def writeBetween : RawFunc :=
@@ -166,6 +187,14 @@ def checks : List (String × Bool) := [
   unchanged "dropDeadAllocPlaceholders.read" dropDeadAllocPlaceholders readPlaceholder,
   unchanged "dropDeadRuntimeLanePtrs.read" dropDeadRuntimeLanePtrs readLanePtr,
   unchanged "forwardReadOnlyCopies.read.before.store" forwardReadOnlyCopies readBeforeStore,
+  -- A cast is a plain view of the copy, or the `alloc` stays.
+  ("forwardReadOnlyCopies.plain", forwardReadOnlyCopies (copyThrough tPU8 tPConst) == copyForwarded),
+  ("forwardReadOnlyCopies.laxer.align", forwardReadOnlyCopies (copyThrough tPU8Aligned tPConst) == copyForwarded),
+  unchanged "forwardReadOnlyCopies.stricter.align" forwardReadOnlyCopies (copyThrough tPU8 tPAligned),
+  unchanged "forwardReadOnlyCopies.bit.pointer" forwardReadOnlyCopies (copyThrough tPU8 tPBits),
+  unchanged "forwardReadOnlyCopies.allowzero" forwardReadOnlyCopies (copyThrough tPU8 tPZero),
+  unchanged "forwardReadOnlyCopies.c.pointer" forwardReadOnlyCopies (copyThrough tPU8 tPC),
+  unchanged "forwardReadOnlyCopies.volatile.alloc" forwardReadOnlyCopies (copyThrough tPVolatile tPConst),
   unchanged "itemReads.write.between" itemReads writeBetween,
   unchanged "dropTrueChecks.signed" dropTrueChecks signedCheck,
   unchanged "dropTrueChecks.ptr.past.call" dropTrueChecks ptrDupPastCall,

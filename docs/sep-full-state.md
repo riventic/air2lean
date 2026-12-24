@@ -1322,7 +1322,7 @@ fragments `ex k v` (at most one per key is valid) and frame authorities `auth k 
 one per key, the counted fragments at most `N`). Composition adds the three counts pointwise.
 Validity is closed under dropping a part. A key is used in one of two modes:
 
-* **Frame authority** (the credits): `●N` is a fragment. No judgment creates a counted
+* **Frame authority** (the credits, the turns): `●N` is a fragment. No judgment creates a counted
   fragment, because a frame may hold `●N` with all `N` fragments out (`ACell.frag_le`). Only an
   adequacy theorem adds `◯N ⋅ ●N` (`ACell.Valid.addAuth`, `ACell.Valid.addAuthLe`).
 * **Memory authority** (the stack tokens, the step ticks): the memory demands exactly one
@@ -1330,9 +1330,13 @@ Validity is closed under dropping a part. A key is used in one of two modes:
   fragments of a key by a memory quantity. One more fragment is invalid or not accepted
   (`ACell.MemEx.no_mint`), so no judgment creates one.
 
+A key in neither mode is free: any proof may take a fragment (`EUpd.fragOwn_take`; the duties).
+
 The keys of the full-state logic are `AKey`: `cred` (the credits), `sp t`, `blk t b` and
 `frm t ℓ` (the stack tokens below), `cur` (the running thread, §Stack depth), `spent` and
-`unmetered` (§Step ticks) and `noStack` (§Plain mode). The cell is `Ghost.ac : ACell AKey (Nat × Nat)` (`KCell`), and `GOk` has one
+`unmetered` (§Step ticks), `noStack` (§Plain mode), `turn` and `duty ℓ` (§Turns and duties). Two
+tables sort them: `AKey.hasAuth` (a frame may hold `●N`: `cred`, `turn`) and `AKey.memRead`
+(`MemAuth` reads the key: all but `turn` and `duty ℓ`). The cell is `Ghost.ac : ACell AKey (Nat × Nat)` (`KCell`), and `GOk` has one
 conjunct for the memory authority of all keys, `MemAuth m (g.add gF).ac`
 (`ZigLean/Sep/Core/MemAuth.lean`):
 
@@ -1341,7 +1345,7 @@ conjunct for the memory authority of all keys, `MemAuth m (g.add gF).ac`
 | `stack : StackAuth m c` | the stack tokens (§Status of step 3) |
 | `tick : TickAuth m c` | the meter and the receipts (§Step ticks) |
 | `noStack` | a `noStack` fragment implies `m.NoStack` (no thread has a stack budget) |
-| `onlyCred` | only the key `cred` has authorities |
+| `onlyAuth` | only a key with `hasAuth` has authorities |
 | `cur` | the `cur` token's value is the running thread (`m.current`) |
 | `env` | each environment fragment `⟨k, v⟩` of `Ghost.env` is held at most once and names the memory's value, `m.env k = v` (§Environment fragments) |
 
@@ -1359,6 +1363,29 @@ demands them. The drop rules (`FTriple.drop`, `EUpd.drop`, `CTriple.forget`, `FT
 `GOk.mono`) require `Ghost.Affine` (no exclusive fragment) of the dropped
 part. Kernel-checked (`tests/roadmap/stack-region/Tokens.lean`, `drop_sp_cx`): the start memory
 with a budget authorizes `sp 0 64 0` and does not authorize the cell without it.
+
+### Turns and duties
+
+Two keys for the termination of code that waits ([research/C13.md](research/C13.md), "Wait tokens:
+the design"; `ZigLean/Sep/Core/Turns.lean`). The memory reads neither.
+
+* **`turns n`** (key `turn`, frame authority): `n` turns of the scheduler that the owner may spend or
+  give away. `turns (a + b) = turns a ⋆ turns b`, `turns 0 = emp`, and turns are dropped
+  (`EUpd.turns_drop`).
+  * *No memory step changes the authority.* `MemAuth.auth_iff`: the memory accepts a cell with `●N`
+    added exactly when it accepts the cell without it, whatever the memory. The credits differ: a
+    step ends their `●0` (`meter`).
+  * *Nobody makes a turn.* A resource without a turn authority and with at most `n` turns
+    (`Res.AtMost`) still has at most `n` after every update and every triple (`EUpd.atMost`,
+    `FTriple.atMost`, `FTotalTriple.atMost`, `FTTriple.atMost`, `FTTotalTriple.atMost`,
+    `CTriple.atMost`), in the plain mode too, where credits are free.
+* **`duty ℓ`** (no authority): the owner must act, at level `ℓ`. Anybody may take one
+  (`EUpd.duty_take`); it binds only its owner. The resource lets a duty go (`EUpd.duty_drop`). That a
+  duty is given up only in a turn that pays compares the parts at two stops, so it is a condition of
+  the protocol. `fsym` therefore never drops a duty by itself.
+
+The protocol does not use them yet. Counterexamples for each condition:
+`tests/roadmap/fair-progress/FairProgress/Turns.lean`.
 
 ### Status of step 3
 
