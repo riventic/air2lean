@@ -63,9 +63,9 @@ illegal behaviour. It is false
 The ReleaseSafe AIR marks a bare union's tag but contains no trace of a comptime branch, so the
 translator cannot tell which programs are affected, and a claim limited to the unaffected ones could
 not be enforced. The maintainer's decision on BM-4 is therefore that ReleaseFast and ReleaseSmall are
-outside the claims, with no new records or claims for them ([T04](../assurance/register/T04.md)). To
-qualify them again needs a mechanism that detects a mode-dependent program (the audit's M1 and M2;
-it recommends M2, the exporter recording reads of the mode). That is a pending maintainer decision.
+outside the claims, with no new claims for them ([T04](../assurance/register/T04.md)). To qualify
+them again would need a mechanism that detects a mode-dependent program (the audit's M1 and M2). By
+the same decision none is built.
 
 `scripts/build-modes.py check` enforces this. The registry's `findings` must agree with the audit's
 table, and while a layout finding is open there, no record of ReleaseFast or ReleaseSmall may be

@@ -138,7 +138,7 @@
         "BM-1",
         "BM-4"
       ],
-      "missing": "A mechanism that detects every program whose layout or code depends on the build mode, so that a transfer claim can be refused for it. The ReleaseSafe AIR shows only the safety tag of a bare union, not a comptime branch on the mode (docs/architecture-audit/2026-11-25-build-modes-0171.md, BM-4). The audit recommends option M2, the exporter recording reads of the mode; it is a pending maintainer decision.",
+      "missing": "A mechanism that detects every program whose layout or code depends on the build mode, so that a transfer claim can be refused for it. The ReleaseSafe AIR shows only the safety tag of a bare union, not a comptime branch on the mode (docs/architecture-audit/2026-11-25-build-modes-0171.md, BM-4). By the maintainer's decision none is built: the mode stays outside the claims.",
       "evidence": [
         {
           "kind": "profile",
@@ -183,7 +183,7 @@
         "BM-1",
         "BM-4"
       ],
-      "missing": "A mechanism that detects every program whose layout or code depends on the build mode, so that a transfer claim can be refused for it. The ReleaseSafe AIR shows only the safety tag of a bare union, not a comptime branch on the mode (docs/architecture-audit/2026-11-25-build-modes-0171.md, BM-4). The audit recommends option M2, the exporter recording reads of the mode; it is a pending maintainer decision.",
+      "missing": "A mechanism that detects every program whose layout or code depends on the build mode, so that a transfer claim can be refused for it. The ReleaseSafe AIR shows only the safety tag of a bare union, not a comptime branch on the mode (docs/architecture-audit/2026-11-25-build-modes-0171.md, BM-4). By the maintainer's decision none is built: the mode stays outside the claims.",
       "evidence": [
         {
           "kind": "run",
@@ -282,7 +282,7 @@
       "backend": "stage2_x86_64",
       "status": "qualified",
       "claim": "tested-input-agreement",
-      "scope": "Debug keeps every safety check. Native runs on x86_64-linux hardware (emulated: false) of the differential examples with -fno-llvm -mcpu=baseline, one record per Zig version. Each run tests the backend's own translation: scripts/stage2-translations.py exports every example with the patched compiler for the stage2_x86_64 profile, and the run builds that translation (it differs from the LLVM one where the backend lowers differently, e.g. strided vector lanes and float @mod, Dialect.floatModLowering?). layout is rejected on that profile (CheckCtx.checkStage2Backend: a signed packed-union field narrower than a register, docs/upstream/x86_64-stage2-packed-union-signed-field.md) and examples/asm does not compile, so they are excluded_examples with their reasons. 74121 (0.15.2) or 74221 cases per version, no mismatch. No Debug AIR is exported or translated, and no claim goes beyond the tested inputs.",
+      "scope": "Debug keeps every safety check. Native runs on x86_64-linux hardware (emulated: false) of the differential examples with -fno-llvm -mcpu=baseline, one record per Zig version. Each run tests the backend's own translation: scripts/run-translations.py exports every example with the patched compiler for the stage2_x86_64 profile, and the run builds that translation (it differs from the LLVM one where the backend lowers differently, e.g. strided vector lanes and float @mod, Dialect.floatModLowering?). layout is rejected on that profile (CheckCtx.checkStage2Backend: a signed packed-union field narrower than a register, docs/upstream/x86_64-stage2-packed-union-signed-field.md) and examples/asm does not compile, so they are excluded_examples with their reasons. 74121 (0.15.2) or 74221 cases per version, no mismatch. No Debug AIR is exported or translated, and no claim goes beyond the tested inputs.",
       "premise": "The Debug -fno-llvm build of the same source behaves, on the tested inputs, like the ReleaseSafe analyzed-AIR model (PRF-02, SEM-01), provided export and translation (TRU-02) and the self-hosted x86_64 lowering (TRU-03) are faithful, and the program is outside the stage2_x86_64 rejections. Evidence is the 0-mismatch differential run only.",
       "premises": [
         "PRF-02",
@@ -317,7 +317,7 @@
       "backend": "stage2_x86_64",
       "status": "qualified",
       "claim": "tested-input-agreement",
-      "scope": "ReleaseSafe keeps every safety check. Native runs on x86_64-linux hardware (emulated: false) of the differential examples with -fno-llvm -mcpu=baseline, one record per Zig version. Each run tests the backend's own translation: scripts/stage2-translations.py exports every example with the patched compiler for the stage2_x86_64 profile, and the run builds that translation (it differs from the LLVM one where the backend lowers differently, e.g. strided vector lanes and float @mod, Dialect.floatModLowering?). layout is rejected on that profile (CheckCtx.checkStage2Backend: a signed packed-union field narrower than a register, docs/upstream/x86_64-stage2-packed-union-signed-field.md) and examples/asm does not compile, so they are excluded_examples with their reasons. 74121 (0.15.2) or 74221 cases per version, no mismatch. ReleaseSafe stage2_x86_64 AIR of a recorded version is translated without --allow-unqualified-build-mode (BuildProfile.qualifiedBuilds). No claim goes beyond the tested inputs.",
+      "scope": "ReleaseSafe keeps every safety check. Native runs on x86_64-linux hardware (emulated: false) of the differential examples with -fno-llvm -mcpu=baseline, one record per Zig version. Each run tests the backend's own translation: scripts/run-translations.py exports every example with the patched compiler for the stage2_x86_64 profile, and the run builds that translation (it differs from the LLVM one where the backend lowers differently, e.g. strided vector lanes and float @mod, Dialect.floatModLowering?). layout is rejected on that profile (CheckCtx.checkStage2Backend: a signed packed-union field narrower than a register, docs/upstream/x86_64-stage2-packed-union-signed-field.md) and examples/asm does not compile, so they are excluded_examples with their reasons. 74121 (0.15.2) or 74221 cases per version, no mismatch. ReleaseSafe stage2_x86_64 AIR of a recorded version is translated without --allow-unqualified-build-mode (BuildProfile.qualifiedBuilds). No claim goes beyond the tested inputs.",
       "premise": "The ReleaseSafe -fno-llvm build of the same source behaves, on the tested inputs, like the ReleaseSafe analyzed-AIR model (PRF-02, SEM-01), provided export and translation (TRU-02) and the self-hosted x86_64 lowering (TRU-03) are faithful, and the program is outside the stage2_x86_64 rejections. Evidence is the 0-mismatch differential run only.",
       "premises": [
         "PRF-02",

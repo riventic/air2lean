@@ -778,8 +778,9 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   instruction, on `f16` too where the profile's CPU has `fullfp16` (the aarch64-macos baseline
   `apple_m1`; not the aarch64-linux baseline `generic`). Without `fullfp16` an `f16` `@mulAdd`
   is the fused instruction of a wider format rounded to `f16`: `f32` up to Zig 0.16.0, `f64`
-  from 0.17.1 (`Dialect.f16MulAdd`). The rules (`Target.floatRules`) are read from the Zig LLVM
-  backend and compiler_rt sources and checked by each host's differential test and by the
+  from 0.17.1 in the optimized modes, and either of the two in a 0.17.1 Debug build, where the model
+  has no value unless they agree (`Dialect.f16MulAdd`). The rules (`Target.floatRules`) are read
+  from the Zig LLVM backend and compiler_rt sources and checked by each host's differential test and by the
   native `fma` and `cpu` rows of [aarch64-abi.md](aarch64-abi.md#muladd-and-other-cpus); the
   profile must have `fp_armv8`. On aarch64-linux the
   `f128` `long double` libcalls (`sqrtl`, `fmal`, …) are compiler_rt's: the checker rejects the
