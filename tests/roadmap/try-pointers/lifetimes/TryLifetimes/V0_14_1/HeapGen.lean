@@ -169,7 +169,7 @@ def mem_Allocator_allocBytesWithAlignment__anon_88fafa3d55da [Ext] (p0 : mem_All
           let i16 ← (Zig.callC (Zig.extCall (Ext.call0 i14 i15 p1 i10 p2)))
           pure (.br11 i16)) : Zig.CM Tgt mem_Allocator_allocBytesWithAlignment__anon_88fafa3d55daLocals mem_Allocator_allocBytesWithAlignment__anon_88fafa3d55daExit) with
         | .br11 v11 => (do
-          let i18 ← pure ((v11).isSome)
+          let i18 ← Zig.callRC (Zig.optPtrIsSome v11)
           if i18 then (do
             let i20 ← Zig.optPayload v11
             pure (.br9 i20))

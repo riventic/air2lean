@@ -413,7 +413,7 @@ def mem_Allocator_allocBytesAligned__anon_b3e850caa830 (p0 : mem_Allocator) (p1 
           let i15 ← (if i13 == (⟨some 1, 0⟩ : Zig.Ptr) then Zig.callM (heap_FixedBufferAllocator_alloc i14 p1 mem_Alignment.«1» p2) else throw .illegal)
           pure (.br10 i15)) : Zig.MM mem_Allocator_allocBytesAligned__anon_b3e850caa830Locals mem_Allocator_allocBytesAligned__anon_b3e850caa830Exit) with
         | .br10 v10 => (do
-          let i17 ← pure ((v10).isSome)
+          let i17 ← Zig.callR (Zig.optPtrIsSome v10)
           if i17 then (do
             let i19 ← Zig.optPayload v10
             pure (.br9 i19))
@@ -533,7 +533,7 @@ def mem_Allocator_allocBytesAligned__anon_a2e1a5d586e3 (p0 : mem_Allocator) (p1 
           let i15 ← (if i13 == (⟨some 1, 0⟩ : Zig.Ptr) then Zig.callM (heap_FixedBufferAllocator_alloc i14 p1 mem_Alignment.«4» p2) else throw .illegal)
           pure (.br10 i15)) : Zig.MM mem_Allocator_allocBytesAligned__anon_a2e1a5d586e3Locals mem_Allocator_allocBytesAligned__anon_a2e1a5d586e3Exit) with
         | .br10 v10 => (do
-          let i17 ← pure ((v10).isSome)
+          let i17 ← Zig.callR (Zig.optPtrIsSome v10)
           if i17 then (do
             let i19 ← Zig.optPayload v10
             pure (.br9 i19))
@@ -1144,7 +1144,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e (p0 : mem_Allocator) (p1 : 
               let i50 ← (if i48 == (⟨some 3, 0⟩ : Zig.Ptr) then Zig.callM (heap_FixedBufferAllocator_remap i49 i34 i44 v35 p3) else throw .illegal)
               pure (.br45 i50)) : Zig.MM mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
             | .br45 v45 => (do
-              let i52 ← pure ((v45).isSome)
+              let i52 ← Zig.callR (Zig.optPtrIsSome v45)
               if i52 then (do
                 let i54 ← Zig.optPayload v45
                 let i55 ← pure i54
@@ -1167,7 +1167,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e (p0 : mem_Allocator) (p1 : 
                 let i69 ← (if i67 == (⟨some 1, 0⟩ : Zig.Ptr) then Zig.callM (heap_FixedBufferAllocator_alloc i68 v35 i63 p3) else throw .illegal)
                 pure (.br64 i69)) : Zig.MM mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
               | .br64 v64 => (do
-                let i71 ← pure ((v64).isSome)
+                let i71 ← Zig.callR (Zig.optPtrIsSome v64)
                 if i71 then (do
                   let i73 ← Zig.optPayload v64
                   pure (.br62 i73))

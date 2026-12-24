@@ -416,7 +416,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
         match ← ((do
           let i17 ← Zig.atomicLoadUnorderedEncC (Option (Zig.Ptr)) 8 (⟨some 0, 0⟩ : Zig.Ptr)
           match ← ((do
-            let i19 ← pure ((i17).isNone)
+            let i19 ← Zig.callRC (Zig.optPtrIsNull i17)
             if i19 then (do
               let _i21 ← modify (fun s => { s with local14 := none })
               let _i22 ← modify (fun s => { s with local15 := none })
@@ -459,7 +459,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
             let _i54 ← modify (fun s => { s with local53 := v44 })
             let i57 ← pure (((← get).local53).ptr)
             let i58 ← Zig.callMC (mem_alignPointer__anon_787bfe5d1eab i57 i10)
-            let i59 ← pure ((i58).isSome)
+            let i59 ← Zig.callRC (Zig.optPtrIsSome i58)
             match ← ((do
               if i59 then (do
                 pure .br60)
@@ -766,7 +766,7 @@ inductive heap_PageAllocator_resizeExit where
 def heap_PageAllocator_resize (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : mem_Alignment) (p3 : BitVec 64) (p4 : BitVec 64) : Zig.MemM (Bool) := do
   let e ← ((do
     let i5 ← Zig.callM (heap_PageAllocator_realloc p1 p2 p3 false)
-    let i6 ← pure ((i5).isSome)
+    let i6 ← Zig.callR (Zig.optPtrIsSome i5)
     pure (.ret i6)) : Zig.MM heap_PageAllocator_resizeLocals heap_PageAllocator_resizeExit).run' (default : heap_PageAllocator_resizeLocals)
   match e with
   | .ret v => pure v
@@ -848,7 +848,7 @@ def mem_Allocator_allocBytesAligned__anon_0618802aa46a (p0 : mem_Allocator) (p1 
           let i15 ← (if i13 == (⟨some 2, 0⟩ : Zig.Ptr) then Zig.callC (heap_PageAllocator_alloc i14 p1 mem_Alignment.«1» p2) else throw .illegal)
           pure (.br10 i15)) : Zig.CM Tgt mem_Allocator_allocBytesAligned__anon_0618802aa46aLocals mem_Allocator_allocBytesAligned__anon_0618802aa46aExit) with
         | .br10 v10 => (do
-          let i17 ← pure ((v10).isSome)
+          let i17 ← Zig.callRC (Zig.optPtrIsSome v10)
           if i17 then (do
             let i19 ← Zig.optPayload v10
             pure (.br9 i19))
@@ -901,7 +901,7 @@ def mem_Allocator_allocBytesAligned__anon_c9141768de1a (p0 : mem_Allocator) (p1 
           let i15 ← (if i13 == (⟨some 2, 0⟩ : Zig.Ptr) then Zig.callC (heap_PageAllocator_alloc i14 p1 mem_Alignment.«4» p2) else throw .illegal)
           pure (.br10 i15)) : Zig.CM Tgt mem_Allocator_allocBytesAligned__anon_c9141768de1aLocals mem_Allocator_allocBytesAligned__anon_c9141768de1aExit) with
         | .br10 v10 => (do
-          let i17 ← pure ((v10).isSome)
+          let i17 ← Zig.callRC (Zig.optPtrIsSome v10)
           if i17 then (do
             let i19 ← Zig.optPayload v10
             pure (.br9 i19))
@@ -1207,7 +1207,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e (p0 : mem_Allocator) (p1 : 
               let i50 ← (if i48 == (⟨some 4, 0⟩ : Zig.Ptr) then Zig.callMC (heap_PageAllocator_remap i49 i34 i44 v35 p3) else throw .illegal)
               pure (.br45 i50)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
             | .br45 v45 => (do
-              let i52 ← pure ((v45).isSome)
+              let i52 ← Zig.callRC (Zig.optPtrIsSome v45)
               if i52 then (do
                 let i54 ← Zig.optPayload v45
                 let i55 ← pure i54
@@ -1230,7 +1230,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e (p0 : mem_Allocator) (p1 : 
                 let i69 ← (if i67 == (⟨some 2, 0⟩ : Zig.Ptr) then Zig.callC (heap_PageAllocator_alloc i68 v35 i63 p3) else throw .illegal)
                 pure (.br64 i69)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
               | .br64 v64 => (do
-                let i71 ← pure ((v64).isSome)
+                let i71 ← Zig.callRC (Zig.optPtrIsSome v64)
                 if i71 then (do
                   let i73 ← Zig.optPayload v64
                   pure (.br62 i73))
@@ -1391,7 +1391,7 @@ def mem_Allocator_remap__anon_e29e4a94db2b (p0 : mem_Allocator) (p1 : Zig.Slice)
               let i41 ← (if i39 == (⟨some 4, 0⟩ : Zig.Ptr) then Zig.callM (heap_PageAllocator_remap i40 i24 i34 v25 i35) else throw .illegal)
               pure (.br36 i41)) : Zig.MM mem_Allocator_remap__anon_e29e4a94db2bLocals mem_Allocator_remap__anon_e29e4a94db2bExit) with
             | .br36 v36 => (do
-              let i43 ← pure ((v36).isSome)
+              let i43 ← Zig.callR (Zig.optPtrIsSome v36)
               if i43 then (do
                 let i45 ← Zig.optPayload v36
                 pure (.br33 i45))
@@ -1602,7 +1602,7 @@ def grow (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) (p3 : BitVec 8) 
     | .br14 => (do
       match ← ((do
         let i32 ← pure ((← get).got)
-        let i33 ← pure ((i32).isSome)
+        let i33 ← Zig.callRC (Zig.optPtrIsSome (i32.map (·.ptr)))
         if i33 then (do
           let i35 ← Zig.optPayload i32
           let _i37 ← modify (fun s => { s with local36 := i35 })
@@ -2144,7 +2144,7 @@ def page_grow_stale (p0 : BitVec 64) (p1 : BitVec 8) : Zig.ConcM Tgt (BitVec 64)
               let _i84 ← modify (fun s => { s with r := (0 : BitVec 64) })
               match ← ((do
                 let i86 ← pure ((← get).got)
-                let i87 ← pure ((i86).isSome)
+                let i87 ← Zig.callRC (Zig.optPtrIsSome (i86.map (·.ptr)))
                 if i87 then (do
                   let i89 ← Zig.optPayload i86
                   let _i91 ← modify (fun s => { s with local90 := i89 })

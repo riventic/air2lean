@@ -1040,7 +1040,7 @@ def unorderedPointers (p0 : BitVec 32) (p1 : Bool) : Zig.ConcM Tgt (BitVec 32) :
       let i9 ← Zig.atomicLoadUnorderedEncC (Zig.Ptr) 8 (⟨some 7, 0⟩ : Zig.Ptr)
       match ← ((do
         let i11 ← Zig.atomicLoadUnorderedEncC (Option (Zig.Ptr)) 8 (⟨some 8, 0⟩ : Zig.Ptr)
-        let i12 ← pure ((i11).isSome)
+        let i12 ← Zig.callRC (Zig.optPtrIsSome i11)
         if i12 then (do
           let i14 ← Zig.optPayload i11
           pure (.br10 i14))

@@ -728,7 +728,7 @@ inductive zigc_c_malloc_malloc_usable_sizeExit where
 def zigc_c_malloc_malloc_usable_size (p0 : Option (Zig.Ptr)) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     match ← ((do
-      let i2 ← pure ((p0).isSome)
+      let i2 ← Zig.callR (Zig.optPtrIsSome p0)
       if i2 then (do
         let i4 ← Zig.optPayload p0
         pure (.br1 i4))
