@@ -42,10 +42,11 @@ pub fn publishRead() u32 {
   and never a dead or foreign block. A failed allocation publishes nothing.
 
 **Protocol.** Ghost values (`Gh`): `main` is `pre`, `run` (at the acquire load), `joins`, `post`
-(at the load after the join), `held` (at the destroy: the node is live); A is `start`, `wrote` (node allocated and 42 written, at its
-store), `fin`. The invariant (`Inv`) keeps the slot's location (`SlotLoc`): one message `null`,
-or `null` then A's message `some node`, and then A has ended, the node is live and holds 42, and
-every write to the node happened before the message's release clock.
+(at the load after the join), `held` (at the destroy: the node is live); A is `start`, `wrote`
+(node allocated and 42 written, at its store), `fin`. The invariant (`Inv`) keeps the slot's
+location (`SlotLoc`): one message `null`, or `null` then A's message `some node`, and then A has
+ended, the node is live and holds 42, and every write to the node happened before the message's
+release clock.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto
@@ -821,8 +822,8 @@ theorem joinedAll_kid {G : ThreadId → Gh} {m : Mem} {u : ThreadId} (hi : Inv G
     · rw [Array.getElem?_eq_getElem hi'] at hr₁
       rw [Option.some.inj hr₁, hsp] at hs; exact absurd hs (Nat.ne_of_lt hu)
 
-/-- A (thread 1): the allocation (after a stop), the write of 42 and the release store (a stop), or the end
-after a failed allocation. -/
+/-- A (thread 1): the allocation (after a stop), the write of 42 and the release store (a stop), or
+the end after a failed allocation. -/
 theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : proto.inv G m) :
     proto.WP u (dispatch tgt) (proto.QKid u) G { m with current := u } d := by
@@ -1274,29 +1275,22 @@ theorem joinedAll_post {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (h0 : (G 0
 theorem step_last {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : Option Ptr} (hi : Inv G m)
     (hg : G 0 = .post) (hc : m.current = 0)
     (h : ((atomicLoadPtrAt (Option Ptr) c .relaxed 8 sPtr).run m).run = some (.ok (v, m'))) :
-    m'.threads = m.threads ∧ m'.blocks = m.blocks ∧ m'.clocks.size = m.clocks.size ∧
-      m'.current = m.current ∧ Inv G m' ∧ (v = none ∨ (v = some nPtr ∧ NodeAt m')) := by
+    m'.threads = m.threads ∧ m'.current = m.current ∧ Inv G m' ∧ (v = none ∨ (v = some nPtr ∧ NodeAt m')) := by
   obtain ⟨b, blk, o, li, m₁, pos, hacc, -, hl, hpos, hv, rfl⟩ := atomicLoadPtrAt_ok h
   obtain ⟨rfl, rfl, -⟩ := acc_slot hi.b0 hacc
   have hsz := (thr_of hi.thr (.inr (.inr (.inl (by rw [hg]; rfl))))).1
   have ht : m.current < m.threads.size := by rw [hc, hsz]; decide
   have hir := hi.record (b := 0) (o := 0) (len := intSize 64) (k := .atomicRead) ht
     (fun h => by cases h) (fun _ h => by cases h) (.inr (.inr (.inr ⟨rfl, rfl⟩)))
-  have hcl0 : VClock.le (m.clocks[0]!) ((m.recordAt 0 0 (intSize 64) .atomicRead).clocks[0]!) = true :=
-    recordAt_le _ _ _ _ _ _
   have hcur : (m.recordAt 0 0 (intSize 64) .atomicRead).current = 0 := hc
   have hthr : (m.recordAt 0 0 (intSize 64) .atomicRead).threads = m.threads := rfl
-  have hblk : (m.recordAt 0 0 (intSize 64) .atomicRead).blocks = m.blocks := rfl
-  have hcsz : (m.recordAt 0 0 (intSize 64) .atomicRead).clocks.size = m.clocks.size := by
-    simp [Mem.recordAt]
-  generalize m.recordAt 0 0 (intSize 64) .atomicRead = mr at hir hl hcur hthr hblk hcl0 hcsz
+  generalize m.recordAt 0 0 (intSize 64) .atomicRead = mr at hir hl hcur hthr
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_slot hir.slot hl
   have hiM := hir.setLoc hfl k
   have hl0 : ({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]! = l := rfl
   have hg' := grows_loadM { mr with atomics := #[l], nextMsg := k } 0 .relaxed
     ((({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]!).msgs[pos]!)
-  refine ⟨hg'.threads.trans hthr, hg'.blocks.trans hblk,
-    by simp [Proto.loadM, Proto.observeM, AtomicOrder.isAcq, hcsz],
+  refine ⟨hg'.threads.trans hthr,
     by simp [Proto.loadM, Proto.observeM, AtomicOrder.isAcq, hcur, hc], hiM.grow hg', ?_⟩
   have hlt := loadOpts_lt hpos
   obtain ⟨-, -, -, -, -, ⟨m0, hms, h0⟩ | ⟨m0, m1, hms, h0, h1, -, hn, -, -, -, hpost⟩⟩ := hfl
@@ -1465,7 +1459,7 @@ theorem main_spec (d : Nat) : proto.WP 0 publishRead QM G0 { mem0 with current :
     show 0 < _; rw [(thr_of hi₁₀'.thr (.inr (.inr (.inl (by rw [hg₅]; rfl))))).1]; decide
   refine WP.bind (WP.callMC (fun e he => (slotLoad_noErr hi₁₀' ht₁₀ hcr' e he).elim)
     fun w m₁₁ hl₂ => ?_)
-  obtain ⟨hth₁₁, -, -, hc₁₁, hi₁₁, hw⟩ := step_last hi₁₀' hg₅ rfl hl₂
+  obtain ⟨hth₁₁, hc₁₁, hi₁₁, hw⟩ := step_last hi₁₀' hg₅ rfl hl₂
   refine ⟨by rw [hth₁₁], ?_⟩
   -- past the join, `main` can free: it joined every thread, and the slot is live
   have after : ∀ {G : ThreadId → Gh} {m : Mem}, Inv G m → (G 0).joined = true → m.current = 0 →

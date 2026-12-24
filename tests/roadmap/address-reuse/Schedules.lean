@@ -128,8 +128,7 @@ def spawn (t : Task) : M ThreadId := do
   | .ok u => pure u
   | .error _ => throw .panic
 
-def get (p : Option Ptr) : M Ptr := do
-  match p with
+def get : Option Ptr → M Ptr
   | some p => pure p
   | none => throw .panic
 
