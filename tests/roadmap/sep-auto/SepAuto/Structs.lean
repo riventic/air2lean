@@ -121,6 +121,49 @@ theorem store_whole (q : Ptr) (v w : Fba) :
     FTotalTriple (up (pts q 8 v)) (Zig.store 8 q w) (fun _ => up (pts q 8 w)) := by
   fsym
 
+/-- A `bool` field as Zig up to 0.16 stores it (`boolEncLoose`), and a struct that holds one. The law
+comes from the fields' own dictionaries (`Enc.record_lawful`); no layout is derived. -/
+structure LooseFlag where
+  on : Bool
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc LooseFlag :=
+  Zig.Enc.record 1 1 (fun (v : LooseFlag) => (v.on)) (fun t => ({ on := t } : LooseFlag))
+    (Zig.Enc.Parts.last 0 (Zig.boolEncLoose))
+
+structure LooseFile where
+  handle : BitVec 32
+  flag : LooseFlag
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc LooseFile :=
+  Zig.Enc.record 8 4 (fun (v : LooseFile) => (v.handle, v.flag))
+    (fun t => ({ handle := t.1, flag := t.2 } : LooseFile))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (LooseFlag))))
+
+theorem fold_loose (p : Ptr) (A : Nat) (v : LooseFile) (ha : (A + p.off.toNat) % 4 = 0) :
+    EUpd (up (bytesAt p A 8 .stack (writeBytes (Array.replicate 8 .undef) 0 (Enc.encode v))))
+      (up (pts p 4 v)) := by
+  fsym_entail
+
+/-- Two fields at one offset: the record does not read back what it writes, and gets no law. -/
+structure Overlap where
+  x : BitVec 32
+  y : BitVec 32
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Overlap :=
+  Zig.Enc.record 8 4 (fun (v : Overlap) => (v.x, v.y)) (fun t => ({ x := t.1, y := t.2 } : Overlap))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 32))))
+
+set_option linter.unusedVariables false in
+example (p : Ptr) (A : Nat) (v : Overlap) (ha : (A + p.off.toNat) % 4 = 0) : True := by
+  fail_if_success
+    have : EUpd (up (bytesAt p A 8 .stack (Enc.encode v))) (up (pts p 4 v)) := by
+      fsym_entail
+      done
+  trivial
+
 theorem fold_nested (p : Ptr) (A : Nat) (v : Outer) (ha : (A + p.off.toNat) % 8 = 0) :
     EUpd (up (bytesAt p A 32 .stack (Enc.encode v))) (up (pts p 8 v)) := by
   fsym_entail

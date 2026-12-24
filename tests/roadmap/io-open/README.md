@@ -29,8 +29,8 @@ an open interface, proved against the slot's library contract.
   one claims that a write accepts every byte, one closes a closed handle.
   std's wrappers `writeStreaming`, `writeStreamingAll` and `readStreaming` (`save`, `fetch`)
   translate and have no proof yet: they store the slot's result in a stack slot and read it back
-  through `finiteTryPayloadPtr`, for which `fsym` has no rule on a block's bytes
-  (engine-ledger row `io-open-interface`).
+  through `finiteTryPayloadPtr`, for which `fsym` has no rule when the payload names errors
+  (engine-ledger row `stored-union-payload`).
 * The futex slots, whose contract is `IoFutexImpl`. `IoOpen/IoFutexSpec.lean` proves std's own
   `Io.Mutex.lockUncancelable` and `unlock` (the closure of `mutexCounter` of `examples/sync`) for
   every `Io` whose slots meet it (`lock_spec`, `unlock_spec`), and `IoOpen/IoParkSpec.lean` std's
