@@ -6882,6 +6882,20 @@
       },
       "block_sha256": "bd22a936f690d3fc1339e28d36fae1766e6e88f97da26dc00e93ae058c2c0fb9"
     },
+    "tests/roadmap/undef-operands/check.sh#undef-exchange-by-identity": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/undef-operands/check.sh"
+      },
+      "block_sha256": "36959317d8ee672657facf814be0ef84f50dc018d4a0ee431beaab35070b9dad"
+    },
+    "tests/roadmap/undef-operands/check.sh#undef-null-test-by-constructor": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/undef-operands/check.sh"
+      },
+      "block_sha256": "36959317d8ee672657facf814be0ef84f50dc018d4a0ee431beaab35070b9dad"
+    },
     "tests/roadmap/union-field-write/mutations.py#decode-then-default": {
       "killed_by": {
         "kind": "check",
