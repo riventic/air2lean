@@ -1,5 +1,11 @@
 {
   "air_sha256": {
+    "air-env/0.16.0/futures_env.awaitRead.json": "29113e7300875e26e245b094810e54e16d0af7b37e83477611cc10fc98813246",
+    "air-env/0.16.0/futures_env.readOne.json": "e06985842828395f1f229cb76911482645b2322030b04ed7a1981a5c740185bf",
+    "air-env/0.16.0/os.linux.errno.json": "91f81b81a73c6aff5bfc119a2a9d5f4e498db615845640bb1ca527f2170c0251",
+    "air-env/0.17.1/futures_env.awaitRead.json": "9a9a7192ec41047ec6fad5dad018d464c1520436423a3ba2a425fe23016886ef",
+    "air-env/0.17.1/futures_env.readOne.json": "1b68d6e8bea9629885568d96dbab26f3b247a2c6a876323c17cc2f0b4f8c6838",
+    "air-env/0.17.1/os.linux.errno__func_5.json": "25dc198e457e7cdf6782fac04c243e38f2246fbb1a1797b3f127834f9f24ebd4",
     "air/0.16.0/futures.awaitError.json": "c2fa10bbbd25c33af2d9f44dcb181d805e6c0af076bc83c1d3a098bdba63f147",
     "air/0.16.0/futures.awaitOwned.json": "dbe528210c0bba0452de2aadf34866e2a8a588b04ce02264dbe4e90d0ef23342",
     "air/0.16.0/futures.awaitPair.json": "db8e6b32cea82d0930bbaf0748da2ac4bab9f12a0faa08ef1adac6becf96f25d",
@@ -25,10 +31,11 @@
     "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
     "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
   },
-  "manifest_sha256": "055be124f185e19fe793826bbb87cb3685bf1f4861fc737bd59012c0b3bfc6a6",
+  "manifest_sha256": "080ead5395e161fe36edc24b7dad0abb85ed1cc4e0da6f6e60a17607007a93c3",
   "schema": 1,
   "sources_sha256": {
     "futures.zig": "326fc296bb2f9b5e08a8a6c491a8fc855e3540ed09b29da6ddcfc82fd0d049f8",
+    "futures_env.zig": "9440a6fa694d3e5ae17b9a128697376f258975b5101239ca866f06aba293ab3a",
     "native.zig": "86e2ae0c69864893a7e9c1c22a1d759534645da45bb61add44a055ee6b80b94e"
   }
 }

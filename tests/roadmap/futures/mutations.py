@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""C08 mutants of the retained futures translation (`Futures/Gen.lean`).
+"""C08 mutants of the retained futures translations (`Futures/Gen.lean`, `FuturesEnv17/Gen.lean`).
 
-`run WORK` takes the directory `check.sh` built the clean `Futures/Gen.olean` in (LEAN_PATH must
+`run WORK` takes the directory `check.sh` built the clean Gen.olean files in (LEAN_PATH must
 reach the Lake libraries), builds one mutated Gen.lean per mutant below it and runs the fixture's
 own checks against it: a `runtime` mutant is run by `Futures/Runtime.lean` (every schedule of each
 program) and killed only by the `require` failure named in the table, a `proof` mutant by the
-elaboration of `Futures/Proofs.lean`, a `strict` mutant by `Futures/Strict.lean`, killed only by
+elaboration of `Futures/Proofs.lean`, a `strict` mutant by `Futures/Strict.lean`, an `env` mutant
+(of `FuturesEnv17/Gen.lean`) by `FuturesEnv17/Proofs.lean`, killed only by
 errors in the named theorems. A mutant that
 fails to build, or fails for another reason, aborts the run; a survivor is a finding. Only a
 rejected mutant reports its kill (`kill`). `--self-test` checks every anchor.
@@ -23,10 +24,12 @@ GEN = "Futures/Gen.lean"
 RUNTIME = HERE / "Futures/Runtime.lean"
 PROOFS = HERE / "Futures/Proofs.lean"
 STRICT = HERE / "Futures/Strict.lean"
+ENV_GEN = "FuturesEnv17/Gen.lean"
+ENV_PROOFS = HERE / "FuturesEnv17/Proofs.lean"
 AWAIT_VALUE_END = ("let i6 ← Zig.awaitC (α := BitVec 32) p0 i2\n    pure (.ret i6)) : Zig.CM Tgt awaitValueLocals "
                    "awaitValueExit).run' { (default : awaitValueLocals) with f := s2 }\n  Zig.free s2\n")
 
-# name -> (edits, ("runtime", failing message) | ("proof" or "strict", theorems that must fail)).
+# name -> (edits, ("runtime", failing message) | ("proof", "strict" or "env", theorems that must fail)).
 # Each `old` occurs exactly once in the retained translation.
 MUTANTS = {
     # The task computes another function: the awaited value is not the task's result.
@@ -69,13 +72,27 @@ MUTANTS = {
     "owned-future-double-free": ([
         ("  Zig.free s4\n  Zig.free s2", "  Zig.free s4\n  Zig.free s4\n  Zig.free s2"),
     ], ("strict", ["awaitOwned_main"])),
+    # The task reports a failed read(2) as a read of no byte: the parent never sees the error.
+    "env-task-error-swallowed": ([
+        ("pure (.br5 (.error \"InputOutput\" : Except Zig.ErrName (BitVec 64)))",
+         "pure (.br5 (.ok (0 : BitVec 64) : Except Zig.ErrName (BitVec 64)))"),
+    ], ("env", ["readOne_spec", "returns_answers"])),
+    # The parent ignores the task's count: at the end of input it returns its own initial byte.
+    "env-parent-ignores-count": ([
+        ("pure (.ret (.error \"EndOfStream\" : Except Zig.ErrName (BitVec 8)))", "pure .br14"),
+    ], ("env", ["awaitRead_main", "returns_answers"])),
 }
+
+
+def generated(name):
+    """The retained translation that the mutant changes."""
+    return ENV_GEN if MUTANTS[name][1][0] == "env" else GEN
 
 
 def build(name, work):
     edits, _ = MUTANTS[name]
-    target = Path(work) / "mutants" / name
-    build_gen(name, target, GEN, edit((HERE / GEN).read_text(encoding="utf-8"), edits, name), work)
+    target, gen = Path(work) / "mutants" / name, generated(name)
+    build_gen(name, target, gen, edit((HERE / gen).read_text(encoding="utf-8"), edits, name), work)
     return target
 
 
@@ -89,7 +106,7 @@ def run(work):
                 raise SystemExit(f"{name}: SURVIVED or failed for another reason (expected {how[1]!r}, exit {rc})")
             print(f"{name}: rejected by the runtime schedules: {how[1]}")
         else:
-            proof = PROOFS
+            proof = ENV_PROOFS if how[0] == "env" else PROOFS
             if how[0] == "strict":
                 # Strict imports the generated task equations from Proofs. Rebuild them
                 # against this mutant so a stale clean olean can never furnish a proof.
@@ -105,8 +122,8 @@ def run(work):
 
 def main(argv):
     if argv[1:] == ["--self-test"]:
-        source = (HERE / GEN).read_text(encoding="utf-8")
         for name, (edits, _) in MUTANTS.items():
+            source = (HERE / generated(name)).read_text(encoding="utf-8")
             assert edit(source, edits, name) != source, name
         print(f"futures mutant self-test: {len(MUTANTS)}")
     elif len(argv) == 3 and argv[1] == "run":
