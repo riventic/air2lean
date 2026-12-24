@@ -396,7 +396,19 @@ def check_view_calls(binary, tmp):
 # The functions of tests/roadmap/struct-values without a certificate, and why: a word of the reason.
 STRUCT_EXCLUDED = {
     'pathId': 'nested deeper', 'low': 'packed', 'where': 'error of a declared set',
-    'swapped': 'an instruction outside', 'greater': 'place differently',
+    'swapped': 'an instruction outside',
+}
+# Since 0.16.0 the comparison is over copies in locals.
+STRUCT_NEW_EXCLUDED = STRUCT_EXCLUDED | {'greater': 'place differently'}
+# A big-endian target has no dictionary for a struct in memory.
+STRUCT_BIG_EXCLUDED = STRUCT_EXCLUDED | dict.fromkeys(
+    ['greater', 'put', 'reset', 'copy', 'copyExtern', 'widthAt', 'find', 'total', 'totalTwice'], 'Sem.hasDicts')
+# Each export: what it leaves out, and whether its certificate is elaborated here. Before 0.16.0 the
+# padding of a `bool` and of an odd-width integer is not checked, so 0.14.1 has other dictionaries.
+STRUCT_EXPORTS = {
+    'air/0.14.1': (STRUCT_EXCLUDED, True), 'air/0.15.2': (STRUCT_EXCLUDED, False),
+    'air/0.16.0': (STRUCT_NEW_EXCLUDED, False), 'air-s390x': (STRUCT_BIG_EXCLUDED, True),
+    'air/0.17.1': (STRUCT_NEW_EXCLUDED, True),
 }
 
 # Mutants of that certificate, as in `MUTATIONS`: another field read, a wrong field value, and
@@ -442,20 +454,24 @@ def reject_generated(name, gen, cert, old, new, theorem, tmp):
 
 
 def check_struct_values(binary, tmp):
-    air = ROOT / 'tests/roadmap/struct-values/air/0.17.1'
-    gen, cert, certified = certify(binary, air, tmp, 'StructValues', 'struct_values.')
-    names = {path.stem.removeprefix('struct_values.') for path in air.glob('*.json')}
-    text = cert.read_text()
-    assert set(certified) == {f'struct_values.{n}' for n in names - set(STRUCT_EXCLUDED)}, certified
-    for name, reason in STRUCT_EXCLUDED.items():
-        line = next(l for l in text.splitlines() if f'struct_values.{name}' in l and reason in l)
-        assert line, (name, reason)
-    check_module(gen, cert, tmp)
-    print(f'struct values: {len(certified)} certified functions check')
+    for export, (excluded, elaborate) in STRUCT_EXPORTS.items():
+        air = ROOT / 'tests/roadmap/struct-values' / export
+        here = tmp / export.replace('/', '-')
+        here.mkdir()
+        gen, cert, certified = certify(binary, air, here, 'StructValues', 'struct_values.')
+        names = {path.stem.removeprefix('struct_values.') for path in air.glob('*.json')}
+        text = cert.read_text()
+        assert set(certified) == {f'struct_values.{n}' for n in names - set(excluded)}, (export, certified)
+        for name, reason in excluded.items():
+            assert re.search(rf'^\* `struct_values\.{name}`: .*{reason}', text, re.M), (export, name, reason)
+        if elaborate:
+            check_module(gen, cert, here)
+        print(f'struct values {export}: {len(certified)} functions {"check" if elaborate else "have a certificate"}')
+    # The mutants are of the last export's certificate.
     for name, mutation in STRUCT_MUTATIONS.items():
-        reject_mutant(name, text, *mutation, tmp)
+        reject_mutant(name, text, *mutation, here)
     for name, mutation in STRUCT_GEN_MUTATIONS.items():
-        reject_generated(name, gen, cert, *mutation, tmp)
+        reject_generated(name, gen, cert, *mutation, here)
 
 
 # Not certified: an atomic op on a packed struct, an enum or an optional pointer, whose values in memory

@@ -448,6 +448,10 @@ def isStruct (f : Func) (t : TyId) : Bool :=
 /-- A struct that memory holds in the fragment. -/
 def memStruct (f : Func) (t : TyId) : Bool := isStruct f t && storable f t && Sem.hasDicts f
 
+/-- What a reason about a type in memory adds at a target where that excludes every struct. -/
+def noDictsNote (f : Func) : String :=
+  if Sem.hasDicts f then "" else " (memory has no structs at this target: `Sem.hasDicts`)"
+
 /-- A value of the type `t` holds no pointer (`Sem.Value.noPtr`). -/
 partial def noPtrTy (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with
@@ -483,9 +487,9 @@ def viewParams (f : Func) : Except String (Array ViewParam) := do
     -- The translator's `Zig.index` has no item at the length.
     if f.sentinelTy p then throw "a slice parameter with a sentinel"
     let some item := Sem.pointee? f p | throw "a slice parameter without an item type"
-    let some sc := scalar? f item | throw "a slice parameter whose items are not integers, `bool` or structs of these"
+    let some sc := scalar? f item | throw s!"a slice parameter whose items are not integers, `bool` or structs of these{noDictsNote f}"
     unless memTy f item && noPtrTy f item do
-      throw "a slice parameter whose items are not integers, `bool` or structs of these"
+      throw s!"a slice parameter whose items are not integers, `bool` or structs of these{noDictsNote f}"
     let some arg := f.body.find? (fun i => match i.op with | .arg j => j == idx | _ => false)
       | throw "a slice parameter without its `arg`"
     let some pa := Sem.ptrAlignOf f p | throw "a slice parameter without an alignment"
@@ -570,11 +574,11 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     vals [a, b]
   | .load p => do
     let _ ← ptrVal p
-    unless cellTy p i.ty do throw s!"inst {i.id}: a load of a type outside the fragment"
+    unless cellTy p i.ty do throw s!"inst {i.id}: a load of a type outside the fragment{noDictsNote f}"
   | .store p v => do
     let _ ← ptrVal p
     vals [v]
-    unless typed (cellTy p) v do throw s!"inst {i.id}: a store of a type outside the fragment"
+    unless typed (cellTy p) v do throw s!"inst {i.id}: a store of a type outside the fragment{noDictsNote f}"
   | .fieldPtr b idx => do
     let t ← ptrVal b
     unless f.ptrTy i.ty && (f.fieldOffset? t idx).isSome do
@@ -608,11 +612,11 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
   | .ptrElemVal p n => do
     let t ← ptrVal p
     vals [n]
-    unless typed (isIntTy f) n && memTy f i.ty && ptr64 t do throw s!"inst {i.id}: an item load outside the fragment"
+    unless typed (isIntTy f) n && memTy f i.ty && ptr64 t do throw s!"inst {i.id}: an item load outside the fragment{noDictsNote f}"
   | .sliceElemVal sl n => do
     let _ ← sliceVal sl
     vals [n]
-    unless typed (isIntTy f) n && memTy f i.ty do throw s!"inst {i.id}: an item load outside the fragment"
+    unless typed (isIntTy f) n && memTy f i.ty do throw s!"inst {i.id}: an item load outside the fragment{noDictsNote f}"
   | .sliceLen sl => do
     let _ ← sliceVal sl
   | .slicePtr sl => do
@@ -3270,7 +3274,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   for f in frag do
     -- The dictionaries of a slice's items that the generated module has not.
     for n in (readStructs f).flatMap (namedIn f) do
-      if let some (_, text) := parts.dictionaries.find? (·.1 == n) then
+      if let some text := parts.dictionary n then
         unless instances.contains n do
           instances := instances.push n
           lines := lines ++ #[text, ""]
