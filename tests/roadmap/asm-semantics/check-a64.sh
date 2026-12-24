@@ -10,9 +10,10 @@
 # The probes are built with LLVM, one for each CPU feature (A64Probe.lean `groups`): for
 # `-mcpu=generic` the assembler accepts only Armv8.0-A base instructions, for `generic+crc` also the
 # CRC32 instructions, which it must refuse for `generic` (the feature table's claims,
-# Air2Lean/AsmFeatures.lean). Both have both operand styles (A64Probe.lean `Operands`): the evidence of the aarch64 row of `asmBackendTable`
-# (Air2Lean/AsmBackends.lean). Rows: aarch64-macos on an aarch64 Mac, and
-# aarch64-linux in a `linux/arm64` container (on an aarch64 Linux host: directly). On another host
+# Air2Lean/AsmFeatures.lean). Each is built in both operand styles (A64Probe.lean `Operands`): the
+# evidence of the aarch64 row of `asmBackendTable` (Air2Lean/AsmBackends.lean). Rows: aarch64-macos on
+# an aarch64 Mac, and aarch64-linux in a `linux/arm64` container (on an aarch64 Linux host: directly).
+# On another host
 # only the decoder tests run. Needs `lake build Air2Lean.AsmIsaA64`. Not part of any proof.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
