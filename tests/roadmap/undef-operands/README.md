@@ -50,7 +50,30 @@ optional, error set and union, tagged union, array, vector, slice, pointers), on
 pass the argument on, and the `reads*` roots that are rejected. `air-args/` is its export for every
 Zig version. `test_args.py` checks both allocator models, `EvalArgs.lean` evaluates the accepted
 roots to the native results in `expected-args.txt` (Debug and ReleaseSafe agree), and
-`ptrBit` shows that the address of an `undefined` pointer is `.illegal`.
+`ptrBit` shows that the address of an `undefined` pointer is `.unspecified`.
+
+## Observing an `undefined` pointer
+
+Under `--allocator-model translated` an `undefined` pointer may be copied, cast, offset and stored
+(`undefCarry`). An operation whose result depends on its address or on whether it is null is
+`.unspecified`: native code goes on with some value. An access through it is `.illegal`
+([audit](../../../docs/architecture-audit/2026-12-24-undefined-pointer-observation.md)).
+`observe.zig` has one pair of roots per operation: `undef*` passes `undefined`, `real*` a real
+pointer (the control). `EvalObserve.lean` evaluates both for three oracle words against
+`expected-observe.txt`; `test_args.py` checks that std mode rejects each `undef*` root and that no
+null test of a `?*T` is a test of the `Option`. `check.sh --native` compares the defined lines.
+
+Where the native results of an `undef*` root differ (Debug / ReleaseSafe, 2026-12-24):
+
+| Root | x86_64-linux-musl | aarch64-macos (0.16.0, 0.17.1) |
+|---|---|---|
+| `undefIsSet` | `false` / `true` (0.14.1) | `false` / `true` |
+| `undefEqual`, `undefOptEqual` | `false` / `true` (all four) | `false` / `true` |
+| `undefFieldBit` | `false` / `true` (all four) | `false` / `true` |
+| `undefBelow` | `true` / `false` (0.14.1) | agree |
+| `undefExchange` | `true` / `false` (0.14.1–0.16.0) | `true` / `false` |
+
+Every program goes on after the operation and exits with 0.
 
 ```sh
 lake build air2lean ZigLean

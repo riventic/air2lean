@@ -48,7 +48,7 @@
  "src": {
   "file": "observe.zig",
   "module": "observe",
-  "decl_line": 75
+  "decl_line": 83
  },
  "params": [],
  "noalias": [],

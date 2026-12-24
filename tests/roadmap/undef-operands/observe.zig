@@ -59,9 +59,17 @@ noinline fn itemSet(p: [*]u32) bool {
     const o: ?*u32 = &p[1];
     return o != null;
 }
-noinline fn exchange(p: *u32) bool {
+// A compare-exchange whose expected value is the pointer that the word holds.
+inline fn exchangeOf(p: *u32) bool {
     var word: *u32 = p;
     return @cmpxchgStrong(*u32, &word, p, &other, .seq_cst, .seq_cst) == null;
+}
+noinline fn exchange(p: *u32) bool {
+    return exchangeOf(p);
+}
+// Its only caller passes `undefined`, so LLVM makes the stored and the expected value two uses of it.
+noinline fn exchangeOnce(p: *u32) bool {
+    return exchangeOf(p);
 }
 noinline fn carry(p: *Pair) u32 {
     const q: *u32 = &p.b;
@@ -145,7 +153,7 @@ export fn realItemSet() bool {
     return itemSet(&items);
 }
 export fn undefExchange() bool {
-    return exchange(undefined);
+    return exchangeOnce(undefined);
 }
 export fn realExchange() bool {
     return exchange(&cell.a);

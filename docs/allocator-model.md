@@ -62,15 +62,14 @@ original rejection.
   divides is admitted; every other integer pointer constant is rejected.
 - **An `undefined` single/many-item pointer operand** (`std.heap.page_allocator` is
   `.{ .ptr = undefined, .vtable = … }`) is `Zig.undefPtr`: a pointer without a block and
-  without an address (its offset is negative, from the same oracle). It can be passed on, copied
-  and stored; an access through it and an observation of its address (`@intFromPtr`, a
-  comparison, a null check of a `[*c]T`, an alignment check) are `.illegal`. That is conservative for code that
-  only computes with the address. One arbitrary address would be unsound: each use of an
-  `undefined` pointer may see another one. A direct `undefined` operand of an atomic is
-  rejected. A pointer compare-exchange whose expected value is an `undefined` pointer that
-  came through a parameter or memory is still compared by identity (ledger
-  `undef-ptr-cmpxchg`), and a null test of a `?*T` that holds an `undefined` pointer answers "not
-  null" (ledger `undef-ptr-null-test`); both are open soundness gaps. Other `undefined` operands: [generated-code.md](generated-code.md).
+  without an address (its offset is negative, from the same oracle; `Zig.Ptr.isUndef`). A copy, a
+  cast, an offset or a store of it carries it. An operation whose result depends on its address or on
+  whether it is null (`@intFromPtr`, a comparison, a null test of a `?*T` or `[*c]T`, a pointer
+  compare-exchange, a futex key) is `.unspecified`: each use of an `undefined` pointer may see another
+  address, and native code goes on with some value. `.illegal` would be wrong there, since a partial
+  concurrent proof may drop an illegal run
+  ([audit](architecture-audit/2026-12-24-undefined-pointer-observation.md)). An access through it is
+  `.illegal`. A direct `undefined` operand of an atomic is rejected. Other `undefined` operands: [generated-code.md](generated-code.md).
 - **Pointer-valued atomics** (`PageAllocator`'s address hint) are the thread model's pointer
   atomics, the same in both modes (`ZigLean/Mem/AtomicPtr.lean`, C09): messages keep the
   pointer's bytes and provenance, and a compare-exchange compares identities (`.unspecified`

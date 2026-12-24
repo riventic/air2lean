@@ -48,7 +48,7 @@
  "src": {
   "file": "observe.zig",
   "module": "observe",
-  "decl_line": 147
+  "decl_line": 155
  },
  "params": [],
  "noalias": [],
@@ -63,7 +63,7 @@
    "tag": "dbg_stmt",
    "ty": 1,
    "line": 2,
-   "column": 20
+   "column": 24
   },
   {
    "id": 1,
@@ -71,7 +71,7 @@
    "ty": 0,
    "callee": {
     "ty": 2,
-    "func": "observe.exchange",
+    "func": "observe.exchangeOnce",
     "module": "root",
     "noreturn": false
    },
