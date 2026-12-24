@@ -31,7 +31,7 @@ once and instantiate to every instance unchanged.
 namespace Lists.Container
 
 open Zig Zig.FAssn Lists.Open
-open Lists.Alloc (list node pushed pushRoom fees)
+open Lists.Alloc (list node pushed pushedOr pushRoom fees)
 
 -- BEGIN case instances
 -- The instances use the generated operations through their contracts only (`push_room`,
@@ -73,14 +73,14 @@ theorem linkedAdd_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (hd : Opt
     refine CTriple.ret' _ fun _ h => ?_
     have h' : ((I.own ⋆ ((node I φ p v hd ⋆ list I φ hd xs.reverse) ⋆ vtR vtp fns.toList)) ⋆
         (room κ k ⋆ unmetered)) _ :=
-      ac_cast h (by simp only [pushed, LList]; ac_rfl)
+      ac_cast h (by simp only [pushedOr, LList]; ac_rfl)
     refine sep_mono_left (fun _ h => sep_mono_right (fun _ h => sep_mono_left (fun _ h => ?_) h) h) h'
     show list I φ (some p) (xs ++ [v]).reverse _
     rw [List.reverse_append, List.reverse_singleton, List.singleton_append]
     exact ⟨p, hd, sep_lift.mpr ⟨rfl, h⟩⟩
   | error e =>
     refine CTriple.ret' _ fun _ h => ?_
-    simp only [pushed] at h
+    simp only [pushedOr] at h
     exact ac_cast h (by simp only [Added]; ac_rfl)
 
 /-- The linked list as a `SeqImpl`. -/

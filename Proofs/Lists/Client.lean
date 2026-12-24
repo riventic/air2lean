@@ -83,6 +83,12 @@ theorem NoLeak.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → C
   have ⟨r', hh', hq, _⟩ := ((hc ctx vtp fns I e φ hfit h).toSolo n).holds_of_ok hh hr hs hrun
   ⟨r', hh', hq⟩
 
+/-- What a build returns: the list of `xs`, or `error.OutOfMemory` and the fee of every item
+back. -/
+abbrev built (I : FAllocInv) (φ : Frac) (xs : List (BitVec 32)) :
+    Except ErrName (Option Ptr) → FAssn :=
+  builtOf (Alloc.node I φ) I φ xs
+
 section Client
 variable [Ext]
 

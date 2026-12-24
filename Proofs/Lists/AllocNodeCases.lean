@@ -1,4 +1,5 @@
 import Proofs.Lists.Grants
+import Proofs.Lists.LinkedCases
 import Proofs.Lists.Open.V0_14_1.H_6c696e7578.Gen
 import Proofs.Lists.Open.V0_15_2.H_6c696e7578.Gen
 import Proofs.Lists.Open.V0_16_0.H_6c696e7578.Gen
@@ -22,9 +23,26 @@ open Zig Zig.FAssn
 namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc
 
 open Lists.Open.V0_15_2.H_6c696e7578
-open Lists.Alloc (node nodeRest destroy_of_grant)
+open Lists.Alloc (destroy_of_grant)
 
 -- BEGIN case instances
+/-! ## Nodes -/
+
+/-- The rest of a node's grant for the fee `φ` besides its fields. -/
+abbrev nodeRest (I : FAllocInv) (φ : Frac) (p : Ptr) : FAssn := I.fieldsRest Node 3 φ p
+
+/-- A node that `I`'s allocator granted for the fee `φ`. -/
+abbrev node (I : FAllocInv) (φ : Frac) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
+  Linked.node (nodeRest I φ) p v q
+
+/-- The list at `hd` of nodes that `I`'s allocator granted for the fee `φ` holds `xs`. -/
+abbrev list (I : FAllocInv) (φ : Frac) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn :=
+  Linked.list (nodeRest I φ) hd xs
+
+/-- The layout of `Node` in this translation: its fields fit in a grant at alignment `2 ^ 3`. -/
+theorem node_fits : Enc.IsRecord.Fits Node 3 :=
+  ⟨fun _ => rfl, fun _ => rfl, by decide, by decide, by decide⟩
+
 /-! ## The allocator -/
 
 /-- The alignment argument of the generated entries, from its log2. -/
@@ -44,7 +62,6 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 /-! ## `destroy` -/
 
-set_option maxRecDepth 20000 in
 /-- `destroy` of a grant: its fee back, and what the allocator tells about the freed pointer
 (`FAllocInv.freed`). -/
 theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
@@ -55,25 +72,14 @@ theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
   unfold mem_Allocator_destroy__anon_a9add1f02861
   fsym [CAllocSpec.free h]
 
-set_option maxRecDepth 20000 in
-/-- `destroy` of a node gives its grant back to the allocator. -/
-theorem destroy_spec (p : Ptr) (v : BitVec 32) (q : Option Ptr)
+/-- **The contract of `destroy` on a node**: its grant goes back to the allocator. The generated
+invariant of `freeAll`'s loop is read from this contract (`Proofs/Lists/AllocInv.lean`). -/
+theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (node I φ p v q ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_of_grant fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
-
-set_option maxRecDepth 20000 in
-/-- **The contract of `destroy` on a node**, with the node's fields in view (the form the loop
-body of `freeAll` has): the contract that the generated invariant of `freeAll`'s loop is read
-from (`Proofs/Lists/AllocInv.lean`). -/
-theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
-    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ ((up (pts p 8 q) ⋆ (up (pts (p.add 8) 4 v) ⋆ nodeRest I φ p)) ⋆ vtR vtp fns.toList))
-      (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
-      (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_spec ctx vtp fns I e φ p v q h
+  destroy_of_grant node_fits fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
 -- END case instances
 
 end Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc
@@ -81,9 +87,26 @@ end Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc
 namespace Lists.OpenContracts.V0_16_0.H_6c696e7578.Alloc
 
 open Lists.Open.V0_16_0.H_6c696e7578
-open Lists.Alloc (node nodeRest destroy_of_grant)
+open Lists.Alloc (destroy_of_grant)
 
 -- BEGIN case instances
+/-! ## Nodes -/
+
+/-- The rest of a node's grant for the fee `φ` besides its fields. -/
+abbrev nodeRest (I : FAllocInv) (φ : Frac) (p : Ptr) : FAssn := I.fieldsRest Node 3 φ p
+
+/-- A node that `I`'s allocator granted for the fee `φ`. -/
+abbrev node (I : FAllocInv) (φ : Frac) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
+  Linked.node (nodeRest I φ) p v q
+
+/-- The list at `hd` of nodes that `I`'s allocator granted for the fee `φ` holds `xs`. -/
+abbrev list (I : FAllocInv) (φ : Frac) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn :=
+  Linked.list (nodeRest I φ) hd xs
+
+/-- The layout of `Node` in this translation: its fields fit in a grant at alignment `2 ^ 3`. -/
+theorem node_fits : Enc.IsRecord.Fits Node 3 :=
+  ⟨fun _ => rfl, fun _ => rfl, by decide, by decide, by decide⟩
+
 /-! ## The allocator -/
 
 /-- The alignment argument of the generated entries, from its log2. -/
@@ -103,7 +126,6 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 /-! ## `destroy` -/
 
-set_option maxRecDepth 20000 in
 /-- `destroy` of a grant: its fee back, and what the allocator tells about the freed pointer
 (`FAllocInv.freed`). -/
 theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
@@ -114,25 +136,14 @@ theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
   unfold mem_Allocator_destroy__anon_a9add1f02861
   fsym [CAllocSpec.free h]
 
-set_option maxRecDepth 20000 in
-/-- `destroy` of a node gives its grant back to the allocator. -/
-theorem destroy_spec (p : Ptr) (v : BitVec 32) (q : Option Ptr)
+/-- **The contract of `destroy` on a node**: its grant goes back to the allocator. The generated
+invariant of `freeAll`'s loop is read from this contract (`Proofs/Lists/AllocInv.lean`). -/
+theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (node I φ p v q ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_of_grant fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
-
-set_option maxRecDepth 20000 in
-/-- **The contract of `destroy` on a node**, with the node's fields in view (the form the loop
-body of `freeAll` has): the contract that the generated invariant of `freeAll`'s loop is read
-from (`Proofs/Lists/AllocInv.lean`). -/
-theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
-    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ ((up (pts p 8 q) ⋆ (up (pts (p.add 8) 4 v) ⋆ nodeRest I φ p)) ⋆ vtR vtp fns.toList))
-      (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
-      (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_spec ctx vtp fns I e φ p v q h
+  destroy_of_grant node_fits fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
 -- END case instances
 
 end Lists.OpenContracts.V0_16_0.H_6c696e7578.Alloc
@@ -140,9 +151,26 @@ end Lists.OpenContracts.V0_16_0.H_6c696e7578.Alloc
 namespace Lists.OpenContracts.V0_17_1.H_6c696e7578.Alloc
 
 open Lists.Open.V0_17_1.H_6c696e7578
-open Lists.Alloc (node nodeRest destroy_of_grant)
+open Lists.Alloc (destroy_of_grant)
 
 -- BEGIN case instances
+/-! ## Nodes -/
+
+/-- The rest of a node's grant for the fee `φ` besides its fields. -/
+abbrev nodeRest (I : FAllocInv) (φ : Frac) (p : Ptr) : FAssn := I.fieldsRest Node 3 φ p
+
+/-- A node that `I`'s allocator granted for the fee `φ`. -/
+abbrev node (I : FAllocInv) (φ : Frac) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
+  Linked.node (nodeRest I φ) p v q
+
+/-- The list at `hd` of nodes that `I`'s allocator granted for the fee `φ` holds `xs`. -/
+abbrev list (I : FAllocInv) (φ : Frac) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn :=
+  Linked.list (nodeRest I φ) hd xs
+
+/-- The layout of `Node` in this translation: its fields fit in a grant at alignment `2 ^ 3`. -/
+theorem node_fits : Enc.IsRecord.Fits Node 3 :=
+  ⟨fun _ => rfl, fun _ => rfl, by decide, by decide, by decide⟩
+
 /-! ## The allocator -/
 
 /-- The alignment argument of the generated entries, from its log2. -/
@@ -162,7 +190,6 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 /-! ## `destroy` -/
 
-set_option maxRecDepth 20000 in
 /-- `destroy` of a grant: its fee back, and what the allocator tells about the freed pointer
 (`FAllocInv.freed`). -/
 theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
@@ -173,25 +200,14 @@ theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
   unfold mem_Allocator_destroy__anon_a9add1f02861
   fsym [CAllocSpec.free h]
 
-set_option maxRecDepth 20000 in
-/-- `destroy` of a node gives its grant back to the allocator. -/
-theorem destroy_spec (p : Ptr) (v : BitVec 32) (q : Option Ptr)
+/-- **The contract of `destroy` on a node**: its grant goes back to the allocator. The generated
+invariant of `freeAll`'s loop is read from this contract (`Proofs/Lists/AllocInv.lean`). -/
+theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (node I φ p v q ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_of_grant fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
-
-set_option maxRecDepth 20000 in
-/-- **The contract of `destroy` on a node**, with the node's fields in view (the form the loop
-body of `freeAll` has): the contract that the generated invariant of `freeAll`'s loop is read
-from (`Proofs/Lists/AllocInv.lean`). -/
-theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
-    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ ((up (pts p 8 q) ⋆ (up (pts (p.add 8) 4 v) ⋆ nodeRest I φ p)) ⋆ vtR vtp fns.toList))
-      (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
-      (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_spec ctx vtp fns I e φ p v q h
+  destroy_of_grant node_fits fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
 -- END case instances
 
 end Lists.OpenContracts.V0_17_1.H_6c696e7578.Alloc
@@ -199,9 +215,26 @@ end Lists.OpenContracts.V0_17_1.H_6c696e7578.Alloc
 namespace Lists.OpenContracts.V0_14_1.H_6c696e7578.Alloc
 
 open Lists.Open.V0_14_1.H_6c696e7578
-open Lists.Alloc (node nodeRest destroy_of_grant)
+open Lists.Alloc (destroy_of_grant)
 
 -- BEGIN case instances
+/-! ## Nodes -/
+
+/-- The rest of a node's grant for the fee `φ` besides its fields. -/
+abbrev nodeRest (I : FAllocInv) (φ : Frac) (p : Ptr) : FAssn := I.fieldsRest Node 3 φ p
+
+/-- A node that `I`'s allocator granted for the fee `φ`. -/
+abbrev node (I : FAllocInv) (φ : Frac) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
+  Linked.node (nodeRest I φ) p v q
+
+/-- The list at `hd` of nodes that `I`'s allocator granted for the fee `φ` holds `xs`. -/
+abbrev list (I : FAllocInv) (φ : Frac) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn :=
+  Linked.list (nodeRest I φ) hd xs
+
+/-- The layout of `Node` in this translation: its fields fit in a grant at alignment `2 ^ 3`. -/
+theorem node_fits : Enc.IsRecord.Fits Node 3 :=
+  ⟨fun _ => rfl, fun _ => rfl, by decide, by decide, by decide⟩
+
 /-! ## The allocator -/
 
 /-- The alignment argument of the generated entries, from its log2. -/
@@ -221,7 +254,6 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 /-! ## `destroy` -/
 
-set_option maxRecDepth 20000 in
 /-- `destroy` of a grant: its fee back, and what the allocator tells about the freed pointer
 (`FAllocInv.freed`). -/
 theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
@@ -232,25 +264,14 @@ theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
   unfold mem_Allocator_destroy__anon_a9add1f02861
   fsym [CAllocSpec.free h]
 
-set_option maxRecDepth 20000 in
-/-- `destroy` of a node gives its grant back to the allocator. -/
-theorem destroy_spec (p : Ptr) (v : BitVec 32) (q : Option Ptr)
+/-- **The contract of `destroy` on a node**: its grant goes back to the allocator. The generated
+invariant of `freeAll`'s loop is read from this contract (`Proofs/Lists/AllocInv.lean`). -/
+theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (node I φ p v q ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_of_grant fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
-
-set_option maxRecDepth 20000 in
-/-- **The contract of `destroy` on a node**, with the node's fields in view (the form the loop
-body of `freeAll` has): the contract that the generated invariant of `freeAll`'s loop is read
-from (`Proofs/Lists/AllocInv.lean`). -/
-theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
-    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ ((up (pts p 8 q) ⋆ (up (pts (p.add 8) 4 v) ⋆ nodeRest I φ p)) ⋆ vtR vtp fns.toList))
-      (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
-      (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_spec ctx vtp fns I e φ p v q h
+  destroy_of_grant node_fits fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
 -- END case instances
 
 end Lists.OpenContracts.V0_14_1.H_6c696e7578.Alloc
