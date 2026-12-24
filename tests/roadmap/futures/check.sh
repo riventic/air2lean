@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # C08 gate: Io.Future model, translation, proofs and runtime schedules (docs/futures.md).
 # The AIR exports (Zig 0.17.1 and 0.16.0) are made by scripts/fixture-exports.py from exports.json;
-# the retained Futures/Gen.lean and FuturesEnv17/Gen.lean are the 0.17.1 translations, byte for byte. The proofs and the runtime
-# schedules run over each version's fresh translation.
+# the retained Futures/Gen.lean and FuturesEnv17/Gen.lean are the 0.17.1 translations, byte for byte.
+# The proofs and the runtime schedules run over each version's fresh translation.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"

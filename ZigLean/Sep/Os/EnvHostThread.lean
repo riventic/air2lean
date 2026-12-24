@@ -290,6 +290,10 @@ end ThreadLocal
 
 /-! ## The start of a program with an environment component -/
 
+/-- An environment fragment owns no byte. -/
+theorem envOwn_owned {k : EnvKey} {v : k.Val} {r : Res} (h : envOwn k v r) : r.owned = Heap.empty :=
+  Res.owned_eq_empty h.1 (by rw [h.2.2]; rfl)
+
 /-- A `sepN` of resources without a fragment of an environment component holds none. -/
 theorem sepN_noEnv {x : EnvFrag} {f : Nat → FAssn} (hf : ∀ j r, f j r → r.gh.env x = 0) :
     ∀ {n : Nat} {r : Res}, sepN n f r → r.gh.env x = 0

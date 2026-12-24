@@ -210,9 +210,6 @@ def awaitPost (H : Host) (h : Handle) (v : Except ErrName (BitVec 8)) (m : Mem) 
 /-- The memory at program start in the host environment `H`. -/
 def start (σ : Placement) (H : Host) : Mem := { mem0 σ with host := H }
 
-theorem hostOwn_owned {H : Host} : ∀ r, hostOwn H r → r.owned = Heap.empty :=
-  fun _ hr => Res.owned_eq_empty hr.1 (by rw [hr.2.2]; rfl)
-
 set_option maxHeartbeats 1500000 in
 theorem awaitRead_main {errs : List IoError} (hC : Contract H.ops errs) {fd : BitVec 32}
     (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (σ : Placement) (io : Io)
@@ -307,7 +304,7 @@ theorem awaitRead_main {errs : List IoError} (hC : Contract H.ops errs) {fd : Bi
       obtain ⟨b', hq₆⟩ := Zig.sep_ex.mp hq₆
       obtain ⟨⟨hyb, hy0⟩, hq₆⟩ := sep_lift.mp (Zig.sep_assoc hq₆)
       exact wp_free_last_frame (F := hostOwn (H.afterRead h 1).2) (A := Ay) (S := 1)
-        (Inv.mainStep hi' ho₆ ht₆) hc₆ (of_eq (by ac_rfl) hq₆) hostOwn_owned hyb hy0
+        (Inv.mainStep hi' ho₆ ht₆) hc₆ (of_eq (by ac_rfl) hq₆) (fun _ => envOwn_owned) hyb hy0
         (filled_size hC ho) (by decide) fun m₇ r₇ hi₇ hF hj hfr =>
           ⟨hv, hi₇.own.env (k := .host) (R := emp) (Array.getElem?_eq_some_iff.mp hi₇.t0).1
             (by rw [ownOf_main]; exact sep_emp.mpr hF), hj, hfr⟩
