@@ -258,6 +258,16 @@ theorem FTotalTriple.free_room {p : Ptr} {A Sz : Nat} {K : BlockKind} {bs : Arra
     obtain ⟨hf, hk0, h2⟩ := pop_imp hκ hk h2
     exact sep_lift.mpr ⟨⟨hf, hk0⟩, r₁, r₂, hd, rfl, h1, h2⟩
 
+/-- `free_room` of a block held as a whole region (`free_region`: a local array). -/
+theorem FTotalTriple.free_room_region {p : Ptr} {A S Sz a : Nat} {K K' : BlockKind} {bs : Array Byte}
+    {b : BlockId} (hpb : p.block = some b) (hS : bs.size = Sz) (h0 : p.off = 0) (hpos : 0 < Sz)
+    (hK : K' ≠ .constGlobal) (hκ : κ' = κ.push c) (hk : k' + c = k) :
+    FTotalTriple ((up (regionIn p A S K a bs) ⋆ bext b Sz K') ⋆
+      (taken κ (some b) c k ⋆ room κ' k')) (Zig.free p) (fun _ => room κ k) :=
+  FTotalTriple.eupd (EUpd.frame (EUpd.region_extent hpb (by omega)))
+    ((FTotalTriple.free_room hpb hS h0 hpos hK hκ hk).pre fun _ h =>
+      sep_mono_left (fun _ hr => sep_mono_left (fun _ hb => ⟨hb.1.2.2, hb.2⟩) hr) h)
+
 /-- **A frame of a recursive call, from room** (total, in either mode). -/
 theorem FTotalTriple.enterFrame_room (hc : frameBase ≤ k) :
     FTotalTriple (room κ k) Zig.enterFrame
@@ -333,7 +343,8 @@ theorem FLogic.loop_ghost_room {L : FLogic} {κ : StackPos} [h : L.Pushes κ] {�
   · exact FTotalTriple.loop_ghost inv post step s n
 
 attribute [fsym] FTriple.allocStack_room FTotalTriple.allocStack_room FLogic.allocStack_room
-  FTotalTriple.free_room FTotalTriple.enterFrame_room FTotalTriple.leaveFrame_room
+  FTotalTriple.free_room FTotalTriple.free_room_region FTotalTriple.enterFrame_room
+  FTotalTriple.leaveFrame_room
 
 /-! ## A statement at another room -/
 

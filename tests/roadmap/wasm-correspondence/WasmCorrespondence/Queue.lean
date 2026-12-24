@@ -63,6 +63,17 @@ theorem eventKey_lt (t t' : BitVec 64) (s s' : BitVec 32) :
   simp only [eventKey, ← BitVec.toNat_inj]
   omega
 
+/-- The word the generated code hashes: the time shifted over the sequence number. -/
+private theorem word_eq {t w : BitVec 64} (hw : w.toNat < 2 ^ 32) :
+    (Zig.shl t 32#6 ||| w) = BitVec.ofNat 64 (t.toNat * 2 ^ 32 + w.toNat) := by
+  apply BitVec.eq_of_toNat_eq
+  have h := Nat.shiftLeft_add_eq_or_of_lt hw (t.toNat % 2 ^ 32)
+  have e : (Zig.shl t 32#6).toNat = (t.toNat % 2 ^ 32) <<< 32 := by
+    show (t <<< 32).toNat = _
+    simp only [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]; omega
+  rw [BitVec.toNat_or, e, ← h, BitVec.toNat_ofNat, Nat.shiftLeft_eq]
+  omega
+
 /-! ## Sorted values -/
 
 private theorem le_trans' (a b c : Nat) (h : decide (a ≤ b) = true) (h' : decide (b ≤ c) = true) :
@@ -278,12 +289,17 @@ structure Sinking (bs : Array Byte) (n i : Nat) : Prop where
 structure Filled (bs : Array Byte) (n : Nat) (x : BitVec 64) : Prop extends Queued key bs n where
   keys : sortedKeys (slot key bs) n = sortedKeys (genKey x) n
 
+/-- The key of the last popped event, `0` before the first pop. -/
+@[fsym_arith] def lastKey : Option T → Nat
+  | none => 0
+  | some e => key e
+
 /-- The first `n` slots are a heap; the hash of the popped events is `h`, that of all is `H`, and the
-last popped event `last` is not after any that is left. -/
+last popped event `last` is not after the first that is left. -/
 structure Draining (bs : Array Byte) (n : Nat) (h : BitVec 64) (last : Option T) (H : BitVec 64) :
     Prop extends Queued key bs n where
   hash : hashKeys h (sortedKeys (slot key bs) n) = H
-  order : ∀ e, last = some e → ∀ i, i < n → key e ≤ slot key bs i
+  order : n = 0 ∨ lastKey key last ≤ key (itemAt T bs 0)
 
 variable {key} {mk : BitVec 64 → BitVec 32 → T} {bs bs' : Array Byte} {n i j m : Nat}
 
@@ -534,7 +550,15 @@ end Push
 @[fsym] theorem Filled.drain {x h : BitVec 64} (hf : Filled key bs n x) (hi : i = n) (hj : j = n) :
     Draining key bs i h Option.none (hashKeys h (sortedKeys (genKey x) j)) := by
   subst hi hj
-  exact ⟨hf.toQueued, by rw [hf.keys], fun _ h => by cases h⟩
+  exact ⟨hf.toQueued, by rw [hf.keys], .inr (Nat.zero_le _)⟩
+
+@[fsym] theorem Draining.hasItem {h H : BitVec 64} {last : Option T} (hd : Draining key bs n h last H)
+    (hj : j < n) : HasItem T bs j := hd.items j hj
+
+/-- No event is left: the hash (`Draining.hash`) is that of the popped ones. -/
+@[fsym_arith] theorem hashKeys_none {h : BitVec 64} {f : Nat → Nat} (hn : n = 0) :
+    hashKeys h (sortedKeys f n) = h := by
+  subst hn; simp [sortedKeys, hashKeys]
 
 section Pop
 
@@ -542,7 +566,7 @@ variable [E : EventEnc T key mk]
 include E
 
 /-- The slots after the event at `n` is stored at the root. -/
-theorem moved_items (hs : bs.size = 512) (hn : n < 32) :
+theorem moved_items (hs : bs.size = 512) :
     Enc.decode (itemBytes T (writeBytes bs 0 (Enc.encode (itemAt T bs n))) 0) = pure (itemAt T bs n) ∧
       ∀ k, k < 32 → k ≠ 0 →
         itemBytes T (writeBytes bs 0 (Enc.encode (itemAt T bs n))) k = itemBytes T bs k := by
@@ -554,40 +578,46 @@ theorem moved_items (hs : bs.size = 512) (hn : n < 32) :
 
 /-- The last event moved to the root is on its way down. -/
 @[fsym] theorem Draining.sink {h H : BitVec 64} {last : Option T} (hd : Draining key bs m h last H)
-    (hm : m = n + 1) (hs : bs.size = 512) (hn : m ≤ 32) :
-    Sinking key (writeBytes bs 0 (Enc.encode (itemAt T bs n))) n 0 := by
-  subst hm
-  obtain ⟨h0, h1⟩ := moved_items (T := T) hs (by omega : n < 32)
+    (hm : m = n + 1) (hs : bs.size = 512) (hn : m ≤ 32) (hi : i = 0) :
+    Sinking key (writeBytes bs 0 (Enc.encode (itemAt T bs n))) n i := by
+  subst hm hi
+  obtain ⟨h0, h1⟩ := moved_items (T := T) (n := n) hs
   refine ⟨fun k hk => ?_, hd.heap.pop fun k hk hk0 => congrArg key (itemAt_congr (h1 k (by omega) hk0))⟩
   by_cases hk0 : k = 0
   · subst hk0; exact .of_decode h0
   · unfold HasItem; rw [h1 k (by omega) hk0]; exact hd.items k (by omega)
 
 /-- The event moved to the root has gone down: the least event is popped and hashed. -/
-@[fsym] theorem Draining.pop {h h' H : BitVec 64} {last : Option T}
+@[fsym] theorem Draining.pop {h h' H t w : BitVec 64} {last : Option T}
     (hd : Draining key bs m h last H) (hq : Queued key bs' n)
     (hm : m = n + 1) (hs : bs.size = 512) (hn : m ≤ 32)
     (hk : sortedKeys (slot key bs') n =
       sortedKeys (slot key (writeBytes bs 0 (Enc.encode (itemAt T bs n)))) n)
-    (hh : h' = (h ^^^ BitVec.ofNat 64 (key (itemAt T bs 0))) * 0x100000001b3#64) :
-    Draining key bs' n h' (some (itemAt T bs 0)) H := by
-  subst hm
-  obtain ⟨h0, h1⟩ := moved_items (T := T) hs (by omega : n < 32)
+    (hh : h' = h) (hw : w.toNat < 2 ^ 32) (ht : key (itemAt T bs 0) = t.toNat * 2 ^ 32 + w.toNat) :
+    Draining key bs' n (Zig.mulWrap (h' ^^^ (Zig.shl t 32#6 ||| w)) 1099511628211#64)
+      (some (itemAt T bs 0)) H := by
+  subst hm hh
+  have hh : Zig.mulWrap (h' ^^^ (Zig.shl t 32#6 ||| w)) 1099511628211#64 =
+      (h' ^^^ BitVec.ofNat 64 (key (itemAt T bs 0))) * 0x100000001b3#64 := by
+    rw [ht, Zig.mulWrap, ← word_eq hw]
+  obtain ⟨h0, h1⟩ := moved_items (T := T) (n := n) hs
   have hp := sortedKeys_pop (f := slot key bs)
     (g := slot key (writeBytes bs 0 (Enc.encode (itemAt T bs n)))) (n := n) hd.heap.min
     (congrArg key (itemAt_of_decode h0))
     fun k hk hk0 => congrArg key (itemAt_congr (h1 k (by omega) hk0))
-  refine ⟨hq, ?_, fun e he i hi => ?_⟩
+  refine ⟨hq, ?_, ?_⟩
   · rw [← hd.hash, hp, hk, hh]; rfl
-  · cases he
-    have hmem : slot key bs' i ∈ sortedKeys (slot key bs') n := by
+  · rcases Nat.eq_zero_or_pos n with hn0 | hi
+    · exact .inl hn0
+    refine .inr ?_
+    have hmem : slot key bs' 0 ∈ sortedKeys (slot key bs') n := by
       unfold sortedKeys
-      exact List.mem_mergeSort.mpr (List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩)
-    have hmem' : slot key bs' i ∈ sortedKeys (slot key bs) (n + 1) := by
+      exact List.mem_mergeSort.mpr (List.mem_map.mpr ⟨0, List.mem_range.mpr hi, rfl⟩)
+    have hmem' : slot key bs' 0 ∈ sortedKeys (slot key bs) (n + 1) := by
       rw [hp, ← hk]; exact List.mem_cons_of_mem _ hmem
     unfold sortedKeys at hmem'
     obtain ⟨j, hj, e⟩ := List.mem_map.mp (List.mem_mergeSort.mp hmem')
-    rw [← e]; exact hd.heap.min j (List.mem_range.mp hj)
+    exact Nat.le_trans (hd.heap.min j (List.mem_range.mp hj)) (Nat.le_of_eq e)
 
 end Pop
 
