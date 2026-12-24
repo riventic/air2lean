@@ -836,16 +836,39 @@ def unfairWait (p : Ptr) : MemM Bool := do
       pure true
     else pure false
 
-/-- `Io.Group`: the task `tid` belongs to the group at `g`. -/
-def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := modify fun m =>
-  { m with scOff := m.scOffIf true, groups := m.groups.push (g, tid) }
+/-- `Io.Group`: the task `tid` belongs to the group at `g`.
 
-/-- `Io.Group`: the tasks of the group at `g`, in the order of their spawn; they leave the group,
-which releases its deferred tasks (`forkGated`, `Mem.isGated`): they can start now. -/
+`.illegal` while a thread awaits or cancels the group. In std a new task is undefined then once all
+other tasks of the group have ended (`Io.Group.await`): the awaiter is about to clear the group's
+count. The memory does not record that a task has ended, so the model rejects the new task also
+while another one still runs, which std allows (conservative). -/
+def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := do
+  let m ← get
+  if m.groupAwaited g then throw .illegal
+  set { m with scOff := m.scOffIf true, groups := m.groups.push (g, .task tid) }
+
+/-- The start of an await or a cancel of the group at `g` (`Io.Group`): its tasks, in the order of
+their spawn. They leave the group, which releases its deferred tasks (`forkGated`, `Mem.isGated`):
+they can start now. The current thread is the group's awaiter from here to `groupDone`.
+
+`.illegal` if the group has an awaiter: std sets `have_awaiter` and asserts that it was clear
+(`groupAwait`, `groupCancel`, `Io/Threaded.zig`). A group without tasks gets no awaiter: its token is
+null, and `Io.Group.await` and `cancel` return before they call the implementation. -/
 def groupTake (g : Ptr) : MemM (Array ThreadId) := do
   let m ← get
-  set { m with scOff := m.scOffIf true, groups := m.groups.filter (·.1 != g) }
-  pure ((m.groups.filter (·.1 == g)).map (·.2))
+  if m.groupAwaited g then throw .illegal
+  let tids := m.groupTasks g
+  let awaiter : Array (Ptr × GroupEntry) := if tids.isEmpty then #[] else #[(g, .awaiter m.current)]
+  set { m with
+    scOff := m.scOffIf true, groups := m.groups.filter (fun e : Ptr × GroupEntry => e.1 != g) ++ awaiter }
+  pure tids
+
+/-- The end of an await or a cancel of the group at `g`: the current thread is no longer its awaiter
+(std clears the flags before it returns). Nothing changes if it was not, as in the await of a group
+without tasks: another thread may be the awaiter by now. The thread is off the SC order since its
+`groupTake`. -/
+def groupDone (g : Ptr) : MemM Unit := modify fun m =>
+  { m with groups := m.groups.filter (· != (g, .awaiter m.current)) }
 
 /-! ## Cancelation (`Io.Group.cancel`, 0.16.0; `docs/std-models.md` §Cancelation)
 

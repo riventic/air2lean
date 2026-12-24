@@ -2028,9 +2028,57 @@
           "path": "tests/roadmap/cancellation/Schedules.lean",
           "category": "other",
           "anchor": "expect \"requests-in-spawn-order\""
+        },
+        {
+          "name": "awaiter-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "pairs \"awaiter-not-recorded\""
+        },
+        {
+          "name": "take-ignores-awaiter",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "pairs \"take-ignores-awaiter\""
+        },
+        {
+          "name": "add-ignores-awaiter",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "each \"add-ignores-awaiter\""
+        },
+        {
+          "name": "empty-group-awaited",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "each \"empty-group-awaited\""
+        },
+        {
+          "name": "awaiter-never-ends",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "pairs \"awaiter-never-ends\""
+        },
+        {
+          "name": "awaiter-ends-before-joins",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "pairs \"awaiter-ends-before-joins\""
+        },
+        {
+          "name": "awaiter-kept-on-cancel",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"awaiter-kept-on-cancel\""
+        },
+        {
+          "name": "any-end-clears-awaiter",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "each \"any-end-clears-awaiter\""
         }
       ],
-      "note": "Runtime.lean (CI) runs two client mutants: awaiting instead of canceling leaves no canceled result, and dropping the cleanup store on error.Canceled gives a result outside Outcome. Schedules.lean (CI) drops each scheduling point of Io.Group.await and cancel, and the free order of the requests: each mutant loses a result of its client over every schedule."
+      "note": "Runtime.lean (CI) runs two client mutants: awaiting instead of canceling leaves no canceled result, and dropping the cleanup store on error.Canceled gives a result outside Outcome. Schedules.lean (CI) drops each scheduling point of Io.Group.await and cancel, and the free order of the requests: each mutant loses a result of its client over every schedule. It also drops each clause of the group's awaiter (std: at most one): each mutant accepts a program that std stops at an assertion, or rejects a correct one."
     },
     "C06": {
       "categories": [

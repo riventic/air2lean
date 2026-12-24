@@ -129,10 +129,10 @@ instance : Enc Io where
   decode bs := do
     if (← handleOfBytes 16 bs) = .io then pure ⟨⟩ else throw .unspecified
 
-/-- `std.Io.Group`: the model keeps a group's tasks in `Mem.groups`, keyed by the group's
-address (`Thread.groupAdd`), and writes nothing into the group. Its fields (`token`, the
-implementation's record, and `state`) are not translated: `Io.Threaded` writes them, the model
-does not. The only value is `Io.Group.init`. -/
+/-- `std.Io.Group`: the model keeps a group's tasks and its awaiter in `Mem.groups`, keyed by the
+group's address (`Thread.groupAdd`, `groupTake`), and writes nothing into the group. Its fields
+(`token`, the implementation's record, and `state`) are not translated: `Io.Threaded` writes them,
+the model does not. The only value is `Io.Group.init`. -/
 structure IoGroup where
   deriving DecidableEq, Repr, Inhabited
 
@@ -206,7 +206,9 @@ thread), the caller (eager) and `groupDeferC` (deferred), which the run's enviro
 (`Env`). When the environment's assignment fails (`SpawnPolicy.fallible`), `Group.async` runs
 the task in the caller and `Group.concurrent` returns `ConcurrencyUnavailable`. `Group.cancel`
 gives each task a cancelation request (`Thread.requestCancel`, one task after another), which the
-task's next cancelation point delivers, and then joins the tasks. -/
+task's next cancelation point delivers, and then joins the tasks. From the take of the tasks to its
+end, an await or a cancel is the group's only one, and the group gets no new task
+(`Thread.groupTake`, `groupDone`, `groupAdd`). -/
 
 /-- One outcome of `Io.Group.async(g, io, function, args)`: the task `t` runs as a new thread of
 the group. -/
@@ -275,27 +277,33 @@ def groupAwaitTaskC : List ThreadId → CM Tgt σ (Except ErrName Unit)
 /-- `Io.Group.await`: joins each task of the group, in the order of their spawn. `main` is not
 an `Io` task and is never canceled; an awaiting task can be (`groupAwaitTaskC`). The take reads
 the group's shared status (an atomic op in std), so a scheduling point comes first. A task needs a
-second one: a deferred task that the take releases can run before the request is tested. -/
+second one: a deferred task that the take releases can run before the request is tested. Every end
+of the await, also a canceled one, comes after the last join and ends the awaiter
+(`Thread.groupDone`). -/
 def groupAwaitC (g : Ptr) (_ : Io) : CM Tgt σ (Except ErrName Unit) := do
   yieldC
   let tids ← callMC (Thread.groupTake g)
-  if ← callMC Thread.isTask then
-    yieldC
-    groupAwaitTaskC tids.toList
-  else
-    for tid in tids do joinC tid
-    pure (.ok ())
+  let r ← if ← callMC Thread.isTask then do
+      yieldC
+      groupAwaitTaskC tids.toList
+    else do
+      for tid in tids do joinC tid
+      pure (.ok ())
+  callMC (Thread.groupDone g)
+  pure r
 
 /-- `Io.Group.cancel`: a cancelation request for each task of the group (`groupRequestC`), then a
 join of each (the canceler's wait is uncancelable). The take and each request follow a
 scheduling point: a task can pass its cancelation points before its request arrives. A task
-that ended before its request never observes it; the requests end with the joined tasks. -/
+that ended before its request never observes it; the requests end with the joined tasks, and then
+the awaiter does (`Thread.groupDone`). -/
 def groupCancelC (g : Ptr) (_ : Io) : CM Tgt σ Unit := do
   yieldC
   let tids ← callMC (Thread.groupTake g)
   groupRequestC tids.toList
   for tid in tids do joinC tid
   callMC (Thread.dropCancels tids)
+  callMC (Thread.groupDone g)
 
 /-! ### `std.Thread` (0.14.1, 0.15.2; `docs/std-models.md` §Thread model) -/
 

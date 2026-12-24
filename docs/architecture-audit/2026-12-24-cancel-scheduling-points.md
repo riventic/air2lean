@@ -40,6 +40,58 @@ may always pick the same thread again.
 
 The counts depend on timing.
 
+## The group has one awaiter
+
+Class: soundness (the model accepted undefined behaviour). Fixed in `ZigLean/Mem/Thread.lean`
+(`groupTake`, `groupAdd`, `groupDone`) and `ZigLean/Conc/Call.lean`. Found by the lane of #1399.
+
+`groupAwait` and `groupCancel` set `have_awaiter` in the group's status word with a `fetchOr`, assert that
+it and `canceled` were clear, and clear them right before they return (`Io/Threaded.zig`, the same in
+0.16.0 and 0.17.1). So a second await or cancel is undefined from the first one's `fetchOr` to its
+return, also when all tasks have ended by then. In the model, the first call's take emptied the
+group's list, so the second one found nothing to wait for and returned.
+
+**The fix.** The group records its awaiter (`GroupEntry.awaiter` in `Mem.groups`) from the take
+to the end of the call, after the last join on every path. While it does, a take is `.illegal`, and so is
+a new task. The awaiter is state of its own: it does not follow from the tasks that still run.
+
+| Case | std | Model |
+|---|---|---|
+| Await or cancel while another one is in progress | assertion | `.illegal` |
+| The same when all tasks have ended, but the first call has not returned | assertion: the bit is still set, so the token is not null | `.illegal` |
+| A task of the group awaits it while another thread does | assertion | `.illegal` |
+| A task of the group awaits it, nobody else does | waits for itself for good | `.illegal` (`Thread.join`: only the spawner joins); conservative |
+| An await that is canceled | the bits stay set until all tasks have ended | the awaiter stays until the last join; then the group can be used again |
+| A group without tasks, also by two threads at a time | token null: `Io.Group.await` and `cancel` return before they call the implementation, nothing is asserted | no awaiter is recorded, `ok` |
+| All tasks have ended, and nobody has awaited them yet: two awaits | the token is null again, so both return, if the last task has left the count before both calls; else as the first two rows | the group still records its tasks: `.illegal` if the calls overlap. Conservative for those runs, not for the program: no task can tell another thread that it has left the count |
+| Await, cancel or a new task after a finished call | legal | legal |
+| A new task while another thread awaits, all other tasks have ended | undefined: the awaiter clears the status over the new task's count, or two tasks signal one awaiter | `.illegal` |
+| The same while a task of the group still runs | legal, the awaiter waits for the new task too | `.illegal`; conservative |
+
+The last two rows were a gap too: the model accepted both. It rejects both because it has no state for
+"the last task has left the count".
+
+**Exact results**, over every schedule (`Schedules.lean`, `awaiters`); `first` and `second` are each
+`await` and `cancel`.
+
+| Client | Results before | Results now |
+|---|---|---|
+| `twoAwaiters`: a second thread, while a task of the group runs | 1 | `.illegal` |
+| `insideTask`: a task of the group | 1 | `.illegal` |
+| `tasksEnded`: a second thread once the last task is at its end | 0, 1 | 0, 1, `.illegal` |
+| `addWhileAwaited`: a new task; 3 is a run where the first call had not returned | 0, 1, 3, `.illegal` | 0, 1, `.illegal` |
+| `emptyAwaitEnds`: the await of the empty group ends while another thread is the awaiter | 0, 1, `.illegal` | 0, `.illegal` |
+| `again`, `emptyGroup`, `againAfterCanceled` (legal) | 2; 1; 1, 2 | the same |
+
+**Native witness.** `tests/roadmap/cancellation/awaiters.zig`, `-OReleaseSafe` and Debug, stock Zig 0.16.0 and
+0.17.1, aarch64-macos, 2026-12-24. All four builds gave the same.
+
+| Client | Result |
+|---|---|
+| `await-await`, `await-cancel`, `cancel-await`, `cancel-cancel`; `inside`; `ended`, `ended-cancel` | the second call stops at its `assert(!….have_awaiter)` (0.17.1: `Io/Threaded.zig:2346`, `2405`; 0.16.0: `2306`, `2365`) |
+| `late-add`, `late-add-cancel` | another assertion fails (`Io.Group.await`: the token is not null; `Task.start`: the count is 0), or a task signals an awaiter that has gone (segmentation fault) |
+| `empty`, `again` | `ok` |
+
 ## Every operation
 
 The scope is `ZigLean/Conc` and `ZigLean/Mem/Thread.lean`. "Stop" says where the scheduling point is.
@@ -59,8 +111,9 @@ These facts are used more than once:
 | `assignmentChoiceC` (spawn budget) | live children of the caller: own | `pickC`, first | good |
 | `SyncOp.asyncChoice` | number of threads | is a stop | good |
 | `groupAsyncC`, `groupConcurrentC`, `groupDeferC`: `Thread.groupAdd` after the spawn | the group's tasks | the spawn's | good: std adds the task to the group's count under the pool's mutex, before the task can run |
-| `groupTake` in `groupAwaitC`, `groupCancelC` | the group's tasks | **was missing** | finding 5, `yieldC` |
+| `groupTake` in `groupAwaitC`, `groupCancelC` | the group's tasks and awaiter | **was missing** | finding 5, `yieldC` |
 | `groupTake`: release of the deferred tasks | their gate | the same | good: they may start later than their release |
+| `groupDone` in `groupAwaitC`, `groupCancelC` | the group's awaiter | the last join's | good: between the end of the last task and this step, the awaiter waits at its join, and another thread can move then. A call without a task has no awaiter to end |
 | `cancelPending`, first test in `groupAwaitTaskC` | the thread's request | **was missing** | findings 3 and 4, `yieldC` |
 | `cancelPending`, later tests in `groupAwaitTaskC` and in `lateCancelC` | the thread's request | the join's or wait's, first | good: join and wait only change own state before the test |
 | `lateCancelC` in an await of an empty group | the thread's request | the await's | good: std returns `ok` and leaves the request |
@@ -103,6 +156,13 @@ results, with and without a stop before the test, for a word that matches and on
   in which the awaiter stays at its stop until the request is there. But the schedule in which the
   awaiter goes on too early stays in the model. If a task ends only when it is canceled, that
   schedule is a `.deadlock` that std does not have. This is conservative.
+- **Two awaits in a row without synchronization (open, a third finding).** Before it returns, std clears the
+  awaiter's bits with a plain store of the group's token, and the next `Io.Group.await` reads the token
+  atomically. Client: `main` awaits the group and then sets a flag with a `monotonic` store; another
+  thread sees the flag with a `monotonic` load and awaits the group. The two accesses race. The
+  model keeps the group outside the program's bytes and records no access for it, so it accepts this
+  client. It is the same for `Io.Group.async` after such an await. The fix is an access to the
+  group's bytes in the race check at each group operation; then each client proof must own them.
 - **Allocation (open, a second finding).** `Zig.rawAlloc`, `Zig.alloc`, `Os.mmap` and `Os.Malloc.malloc`
   are plain `MemM` steps, so they run in the turn of the operation before them. The address of a new
   block depends on the blocks that are live then. Client: a worker sets `x` and then allocates `p`;
