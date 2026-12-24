@@ -48,7 +48,7 @@
  "src": {
   "file": "args.zig",
   "module": "args",
-  "decl_line": 146
+  "decl_line": 156
  },
  "params": [
   0

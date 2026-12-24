@@ -8,7 +8,7 @@ pub fn main() void {
         "argEnum",     "argStruct",   "argPartial",    "argPacked", "argOptional",
         "argErrorSet", "argErrorUnion", "argUnion",    "argArray",  "argVector",
         "argSlice",    "argPointer",  "argOptPointer", "argPassed", "argAround",
-        "argIndirect",
+        "argIndirect", "argIndirectPtr",
     };
     _ = args;
     inline for (roots) |name| {

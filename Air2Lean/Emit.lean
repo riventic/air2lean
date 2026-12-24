@@ -3077,6 +3077,8 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
     let tn := match fc.tyOfId ((fc.valTyId? callee).getD 0) with
       | .ptr _ _ c => match fc.tyOfId c with | .other n => n | _ => ""
       | _ => ""
+    -- A `←` in an argument (`Zig.undefPtr`, `Zig.readSlice`) needs a `do` inside the branch.
+    let branch (call : String) (nested : Nat) := if nested == 0 then call else s!"(do {call})"
     let arms := (fc.fnBlocks.filter (·.1 == tn)).map fun (_, name, block) =>
       -- A function cut at the `std.Io` interface boundary (`ioCutFunctions`; the program check
       -- rejects any other target without AIR): its address is the program's, so the call throws
@@ -3089,12 +3091,12 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       let (argsStr, nested) := fc.callArgs env memCallee args
       let call := fc.callOf name s!"{lean} {argsStr}" memCallee
       { EmittedCode.withRefs
-          s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then {call} else " #[.function name] with
+          s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then {branch call nested} else " #[.function name] with
         weight := nested }
     let (last, nested) := match fc.openFnTys.idxOf? tn with
       | some i =>
         let (argsStr, nested) := fc.callArgs env true args
-        (s!"Zig.callC (Zig.extCall (Ext.call{i} {rv callee} {argsStr}))", nested)
+        (branch s!"Zig.callC (Zig.extCall (Ext.call{i} {rv callee} {argsStr}))" nested, nested)
       | none => ("throw .illegal", 0)
     call (EmittedCode.combine s!"({String.join (arms.toList.map (·.code))}{last})" arms)
       (arms.foldl (· + ·.weight) nested)

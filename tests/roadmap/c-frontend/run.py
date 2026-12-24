@@ -99,7 +99,7 @@ RT_VECTOR_PTRCAST = "a pointer cast between a vector and another pointee type is
 COMPILER_RT_FUNCTION = "compiler_rt:"
 SETJMP_SYMBOLS = {"setjmp", "_setjmp", "sigsetjmp", "__sigsetjmp", "longjmp", "_longjmp", "siglongjmp"}
 VARIADIC_EXTERN = re.compile(r"extern function '(\w+)' is variadic")
-EXPORT_ROUNDS = 8 # export/closure rounds, as `project.py export`'s default `max_iterations`
+EXPORT_ROUNDS = 32  # export/closure rounds, a bound, not a depth (`malloc_vec` needs more than 8)
 # `Air2Lean/Air/Op.lean` `panicErrorFor?`: the safety-check handlers, modelled by the translator.
 PANIC_PREFIX = "debug.FullPanic((function 'defaultPanic'))."
 STAGES = ["c_native", "translate_c", "zig_native", "air_export", "air2lean", "lean"]
@@ -381,6 +381,9 @@ def stage_air_export(zig_air, zig_file, module, work):
         if all(any(n.startswith(p) for p in prefixes) for n in missing):
             break  # nothing more to ask for: what is still missing has no AIR under its name
         prefixes += [n for n in missing if not any(n.startswith(p) for p in prefixes)]
+    else:
+        return {"status": "failed", "files": len(files),
+                "log": f"no closure after {EXPORT_ROUNDS} export rounds; still missing: {', '.join(missing)}"}, None
     for f, doc in docs.items():
         if doc.get("name", f.stem) not in reached:
             f.unlink()

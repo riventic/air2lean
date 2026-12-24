@@ -94,13 +94,14 @@ def main():
     for export in sorted((HERE / "air-args").iterdir()):
         documents = {p.stem: json.loads(p.read_text()) for p in export.glob("*.json")}
         roots = sorted(n.removeprefix("args.") for n in documents if n.startswith("args.arg"))
-        assert len(roots) == 21, roots
+        assert len(roots) == 22, roots
         for flags in MODES:
             text = accept(binary, closure(documents, roots), flags)
-            # One argument per root, and the two arms of the indirect call. In translated mode the
-            # `*u32` is `Zig.undefPtr`. `passed` and `around` pass their parameter on.
-            pointer = 1 if flags else 0
-            assert text.count("Zig.undefArg") == 22 - pointer, (export.name, text.count("Zig.undefArg"))
+            # One argument per root and per arm of the two indirect calls. In translated mode a
+            # `*u32` is `Zig.undefPtr` (`argPointer`, the two arms of `argIndirectPtr`).
+            # `passed` and `around` pass their parameter on.
+            pointer = 3 if flags else 0
+            assert text.count("Zig.undefArg") == 24 - pointer, (export.name, text.count("Zig.undefArg"))
             assert text.count("Zig.undefPtr") >= pointer
             checks += 1
             for root, marker in READERS.items():

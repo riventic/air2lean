@@ -28,7 +28,8 @@ def roots (x : BitVec 32) : List (String × String) := [
   ("argArray", Row.show_ (Args.argArray x)), ("argVector", Row.show_ (Args.argVector x)),
   ("argSlice", Row.show_ (Args.argSlice x)), ("argPointer", Row.show_ (Args.argPointer x)),
   ("argOptPointer", Row.show_ (Args.argOptPointer x)), ("argPassed", Row.show_ (Args.argPassed x)),
-  ("argAround", Row.show_ (Args.argAround x)), ("argIndirect", Row.show_ (Args.argIndirect x))]
+  ("argAround", Row.show_ (Args.argAround x)), ("argIndirect", Row.show_ (Args.argIndirect x)),
+  ("argIndirectPtr", Row.show_ (Args.argIndirectPtr x))]
 
 /-- The address of an `undefined` pointer is `.illegal`, whatever the oracle: a native
 `ReleaseSafe` build may see a different one at each use. -/

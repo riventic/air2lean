@@ -61,3 +61,6 @@ argAround 4294967294 32
 argIndirect 0 1
 argIndirect 5 10
 argIndirect 4294967294 4294967295
+argIndirectPtr 0 4
+argIndirectPtr 5 10
+argIndirectPtr 4294967294 2

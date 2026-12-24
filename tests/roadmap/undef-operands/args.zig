@@ -135,6 +135,16 @@ export fn argAround(x: u32) u32 {
 export fn argIndirect(x: u32) u32 {
     return ops[x % 2](undefined, x);
 }
+fn holdA(_: *u32, x: u32) u32 {
+    return x +% 4;
+}
+fn holdB(_: *u32, x: u32) u32 {
+    return x +% 5;
+}
+const ptrOps = [2]*const fn (*u32, u32) u32{ holdA, holdB };
+export fn argIndirectPtr(x: u32) u32 {
+    return ptrOps[x % 2](undefined, x);
+}
 
 fn addrBit(p: *u32) bool {
     return @intFromPtr(p) & 4 == 0;
