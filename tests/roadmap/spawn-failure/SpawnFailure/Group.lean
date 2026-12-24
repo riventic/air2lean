@@ -286,7 +286,7 @@ What changes the protocol at the child's step is a lemma about the invariant; th
 /-- A child that is not done is thread 1 and owns its flag, with `0`. -/
 theorem kid_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r : Res} {g x : Ptr} {ax : Nat}
     {w : BitVec 32} (hi : (proto v).inv G m) (hu : 0 < u) (hgu : G u = .kid r g x ax w false) :
-    u = 1 ∧ 1 < m.threads.size ∧ ∃ b, FOwned (upd (ownOf G m) 1 r) (rest G) { m with current := 1 } ∧
+    u = 1 ∧ 1 < m.threads.size ∧ ∃ b, FOwned (upd (ownOf G m) 1 r) (rest G) m ∧
       x.block = some b ∧ x.off = 0 ∧ ax % 4 = 0 ∧ flagA x ax b 0 r := by
   have hi : Inv v G m := hi
   obtain ⟨hj, hut, rfl⟩ := kid_live hi hu hgu
@@ -294,14 +294,14 @@ theorem kid_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r : Res} {g x 
   obtain ⟨⟨hxb, hx0, hax⟩, hfl⟩ := sep_lift.mp hka
   have hown : upd (ownOf G m) 1 r = ownOf G m := by
     rw [show r = ownOf G m 1 by unfold ownOf; rw [hj, hgu]; rfl, upd_same]
-  exact ⟨rfl, hut, b, by rw [hown]; exact hi.own.current 1, hxb, hx0, hax, hfl⟩
+  exact ⟨rfl, hut, b, by rw [hown]; exact hi.own, hxb, hx0, hax, hfl⟩
 
 /-- The child's end: it owns its flag, now with its value. -/
 theorem kid_done {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {g x : Ptr} {ax : Nat}
     {w : BitVec 32} {b : BlockId} {hF : Heap} (hi : (proto v).inv G m) (hgu : G 1 = .kid r g x ax w false)
     (ho : FOwned (upd (ownOf G m) 1 r') (rest G) m') (hxb : x.block = some b) (hx0 : x.off = 0)
     (hax : ax % 4 = 0) (hq : flagA x ax b w r')
-    (hs : FStepIn ((rest G).heap.erase ∪ hF) { m with current := 1 } m') :
+    (hs : FStepIn ((rest G).heap.erase ∪ hF) m m') :
     (proto v).inv (upd G 1 (.kid r' g x ax w true)) m' := by
   have hi : Inv v G m := hi
   have hj : joinedB m 1 = false := (kid_live hi (by decide) hgu).1
@@ -339,8 +339,7 @@ theorem kid_done {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {g x : Ptr} {ax
   · rw [hth]; exact hi.t0
   · -- the group's block is lent, so the child's step does not touch it
     rw [upd_ne _ _ (by decide)] at h0
-    refine GroupCell.step (m := { m with current := 1 }) ((hi.grp ph w₀ rG B h0 hp).congr rfl rfl) hs
-      fun l hl => ?_
+    refine (hi.grp ph w₀ rG B h0 hp).step hs fun l hl => ?_
     obtain ⟨ph', w', hm, B', h0', hB, hma, -⟩ := hi.main
     rw [h0] at h0'; cases h0'
     have hG : GroupRes B.g (some 1) rG := grpA_res hB (by cases ph <;> first | exact hma | cases hp)
@@ -383,10 +382,11 @@ theorem kid_records {G : ThreadId → Gh} {m m' : Mem} {r : Res} {g x : Ptr} {ax
     cases ph <;> simpa only [Shape, KidRec, hr.threads, hr.groups] using hsh
   · obtain ⟨ph', w', rG', B', h0', -, -, hsh⟩ := hi.main
     rw [h0] at h0'; cases h0'
-    cases ph <;> first
-      | cases hp
-      | (obtain ⟨-, -, -, ⟨_, _, hk⟩, -⟩ := hsh
-         rw [hgu] at hk; cases hk; exact hc)
+    cases ph with
+    | solo | joined => cases hp
+    | async | taken =>
+      obtain ⟨-, -, -, ⟨_, _, hk⟩, -⟩ := hsh
+      rw [hgu] at hk; cases hk; exact hc
 
 theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto v).init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : (proto v).inv G m) :
@@ -410,7 +410,6 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto v).init tgt g) (u : Thre
     have hc₁ : m₁.current = 1 := hr.current
     have hj₁ : joinedB m₁ 1 = false := (LockWord.joinedB_congr hr.threads ▸ hj :)
     obtain ⟨-, hlt, b, ho, hxb, hx0, hax, hfl⟩ := kid_facts hi₁ hu hgu
-    rw [show ({ m₁ with current := 1 } : Mem) = m₁ by rw [← hc₁]] at ho
     refine WP.mono (Q := fun _ G₂ m₂ _ => m₂.current = 1 ∧ m₂.threads = m₁.threads ∧
       ∃ r', (proto v).inv (upd G₂ 1 (.kid r' gr x ax w true)) m₂) ?_ (by
         fsym [writeWorker_spec w hxb hx0 hax, kid_done hi₁ hgu])
@@ -547,13 +546,13 @@ theorem solo_keep {G : ThreadId → Gh} {m m' : Mem} {B : Blks} {w w' : BitVec 3
 theorem fallback_inv {G : ThreadId → Gh} {m m' : Mem} {B : Blks} {r₀ rQ : Res}
     (hB : B.Ok) (hi : Inv v (upd G 0 (.main .solo 0 r₀ B)) m)
     (ho : FOwned (upd (ownOf (upd G 0 (.main .solo 0 r₀ B)) m) 0 rQ) rnil m')
-    (hq : (up (bytesAt B.x B.ax 4 .stack (Enc.encode v)) ⋆ bauth B.kx 4 .stack Frac.one ⋆
+    (hq : (flagA B.x B.ax B.kx v ⋆
       up (bytesAt B.g B.ag 16 .stack (groupBytes none)) ⋆ bauth B.kg 16 .stack Frac.one) rQ)
     (hth : m'.threads = m.threads) (hgr : m'.groups = m.groups) :
     Inv v (upd G 0 (.main .solo v rQ B)) m' := by
   obtain ⟨ph, w, hm, B', h0, -, -, hsh⟩ := hi.main
   rw [upd_self] at h0; cases h0
-  exact solo_keep hi hB (sep_assoc' hq) ho hth (hgr.trans hsh.2.1)
+  exact solo_keep hi hB hq ho hth (hgr.trans hsh.2.1)
 
 /-- Nobody awaits the group before `Group.async`. -/
 theorem solo_unawaited {G : ThreadId → Gh} {m : Mem} {w : BitVec 32} {r : Res} {B : Blks}
