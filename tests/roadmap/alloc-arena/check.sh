@@ -67,7 +67,7 @@ python3 -B scripts/fixtures.py build AllocArena
 # targets and the patched one, whose `free` and `resize` add a bounds check; the walks of the
 # other translations are `ArenaSpec*.lean`'s derived by `scripts/gen-integrity.py`); the
 # library's results that they use (`node_releaseC`: `reset`'s ghost part with the lists' capacities;
-# `node_keep`: the kept nodes are the arena at the next epoch; `node_empty`: no node is kept;
+# `node_keep`: the kept nodes are the arena at the next epoch; `bumps_restart`: no node is kept;
 # `chain_cap_le`: a list's capacity is at most 2^63), the M01 statements
 # (`node_granted`: a slice the arena takes back lies in one of its nodes;
 # `reset_free_all_frame`: `reset(.free_all)` keeps every other resource), and `loop78_ct`
@@ -81,7 +81,7 @@ for name in fresh_node no_apts no_header_apts_triple header_wpts; do
   theorems+=(--declaration "Zig.HeaderTagCX.$name")
 done
 theorems+=(--declaration Zig.HeaderMixCX.size_load_reads --declaration Zig.HeaderMixCX.size_load_rule)
-for name in node_releaseC node_keep node_empty chain_cap_le node_granted nodeInv_create; do
+for name in node_releaseC node_keep bumps_restart chain_cap_le node_granted nodeInv_create; do
   theorems+=(--declaration "Zig.$name")
 done
 # The specification, once for every translation (AllocArena/Code.lean: `Code`'s theorems), and

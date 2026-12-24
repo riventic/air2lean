@@ -7,7 +7,7 @@ Each translation of the arena (`AllocArena/ArenaLinux.lean`, `ArenaMacos.lean`,
 `ArenaFixedLinux.lean`, and Zig 0.17.1's in the check tree) is its own generated module, with its
 own spawn-target type `Tgt` and its own copies of the std types, so no generated term of one is a
 term of another. The specification is therefore stated here once, over a generic translation:
-the contract each walk of a translation discharges (`CreateCt`, `FreeCt`, `ResizeCt`, `RemapCt`, `CountCt`,
+the contract each walk of a translation discharges (`FreeCt`, `ResizeCt`, `RemapCt`, `CountCt`,
 `DeinitCt`, `ResetFreeAllCt`, `ResetRetainCt`, `ResetLimitCt`; stated over the invariant of
 `AllocArena/Core.lean`, the library's node family at the arena's layout, for the translation's
 entries and the module's allocators `tables` as parameters) and the theorems that follow from the
@@ -26,14 +26,6 @@ open Zig Zig.Region Zig.FAssn AllocArena.Core
 variable {Tgt : Type}
 
 /-! ## The contracts of a translation's walks -/
-
-/-- **Creation**: `allocator` of an initialized struct (`init`: the child and two empty lists) over a child
-whose state and a part of whose fee the arena takes: the invariant of a fresh ledger at epoch `e` with a
-positive fee and an accepted request (`FAllocInv.creationPost`). -/
-abbrev CreateCt {α : Type} (allocator : Ptr → MemM α) : Prop :=
-  ∀ (CI : ChildAlloc) (ctx : Ptr),
-    FTotalTriple (mem CI ctx none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (allocator ctx)
-      (fun _ => FAssn.ex fun γ => FAssn.ex fun e => (inv CI γ e ctx).creationPost)
 
 /-- `free` from a grant's token and bytes: the state and the grant's fee back. -/
 abbrev FreeCt (free : Ptr → Slice → Nat → BitVec 64 → ConcM Tgt Unit) : Prop :=
@@ -94,7 +86,7 @@ abbrev ReleasedC (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (cu cf : Nat) : FAss
   nodeReleasedC node CI (mem CI ctx) γ e cu cf
 
 /-- `reset(.free_all)` from the released arena: both lists back to the child, the list heads empty, and
-the arena with no node at epoch `e + 1` (`node_empty`). -/
+the arena with no node at epoch `e + 1` (`bumps_restart`). -/
 abbrev ResetFreeAllCt (tables : AllocTables Tgt) (reset : Ptr → ConcM Tgt Bool) : Prop :=
   ∀ (CI : ChildAlloc), CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv →
     ∀ (γ e : Nat) (ctx : Ptr) (cu cf : Nat),

@@ -1189,11 +1189,22 @@ layout of `S` (`--headers`) picks a library family, and the file gets the instan
   invariant at epoch `e` of the reset ledger `γ`. The family has its variable record, facts and
   ghost updates once (a grant carved behind padding, the last or any grant given back, shrunk or
   grown, the reset, the start of a ledger), registered with `@[fsym_upd]`; nothing of them names a
-  module.
+  module. It is the one-region case of the ledger over a list of regions
+  (`ZigLean/Sep/Inv/BumpList.lean`), where its facts and updates are proved.
+* **Nodes of a child** (`ZigLean/Sep/Inv/NodeBump.lean`), for a struct of a child `Allocator` value and
+  two list heads (the used nodes' and the free ones'), over a struct of the module that has a node's
+  shape: two words, one of them its size and the other the index of the bytes handed out, then its only
+  link. `Node.layout` is that shape (header, link offset, alignment, the unit of its sizes when a packed
+  size word has flags below them), `S.mem CI ctx u f` the struct's memory with the list heads `u` and
+  `f`, and `S.inv CI ctx γ e := nodeInv Node.layout CI (S.mem CI ctx) γ e` the invariant over every child
+  `CI`. The regions of the ledger are the used nodes' buffers; `reset`'s ghost part (every node whole
+  again, the kept ones the next epoch's) is the family's too.
 
 The candidate is decided by walks inside the generator, as Houdini pruning is (S2f): the four
 entries of std's vtable against `FAllocSpec`'s statements, `f` against the creation post and
-`S.reset`, where the module has it, against the next epoch. If any walk leaves a goal, the state
+`S.reset`, where the module has it, against the next epoch. For the nodes of a child they are `f` and
+`S.free`, over each reading of the words and of the list heads until one closes: `alloc` and `reset`
+call the child, whose contract the module's proofs instantiate. If any walk leaves a goal, the state
 gets no invariant and the record's `states` entry holds the reason (fail closed).
 
 Client: `tests/roadmap/alloc-fba`. `AllocFba/Inv.lean` is generated without hints, and

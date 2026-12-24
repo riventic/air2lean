@@ -24,7 +24,8 @@ Nothing here names a module's type.
 | `nodeOwnC Y CI S γ e cu cf` | the allocator's state, whose lists have the capacities `cu` and `cf` |
 | `nodeInv Y CI S γ e` | the allocator invariant (`FAllocInv`), a reset ledger (`nodeInv.ledger`) |
 | `node_releaseC` | the whole epoch token: both lists are whole nodes, the ledger is at the next epoch |
-| `node_keep` | from at most one whole node per list (`Y.Kept`), the state at an epoch with no grant |
+| `node_keep` | from at most one whole node per list (`Y.Kept`), the lists of an epoch with no grant |
+| `nodeInv_create` | a new allocator over the child: no node, a fresh ledger, a fee |
 -/
 
 namespace Zig
@@ -286,8 +287,7 @@ def nodeOwn (γ e : Nat) : FAssn := FAssn.ex fun cu => FAssn.ex fun cf => nodeOw
 whole token. -/
 def nodeReleasedC (γ e cu cf : Nat) : FAssn :=
   FAssn.ex fun u : Option Ptr => FAssn.ex fun f : Option Ptr =>
-    S u f ⋆ (((gauthP γ (e + 1) GMap.empty CI.tag ⋆ LedgerRcpts γ (e + 1) GMap.empty) ⋆ (Junk ⋆
-      epTok γ (e + 1) Frac.one)) ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ (Y.ChainC CI u cu ⋆ Y.ChainC CI f cf)))
+    S u f ⋆ ((noGrants CI.tag γ (e + 1) ⋆ epTok γ (e + 1) Frac.one) ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ (Y.ChainC CI u cu ⋆ Y.ChainC CI f cf)))
 
 end State
 
@@ -413,8 +413,7 @@ is at the next epoch with no grant. `P` witnesses the child's tag as active. -/
 theorem used_release [hY : Y.Lawful] {ns : List ChildNode} {x : Option Ptr} {P : FAssn}
     (hact : ∀ r, P r → Act r.gh.ls CI.tag) :
     EUpd ((Y.UsedL CI γ e ns x ⋆ epTok γ e Frac.one) ⋆ P)
-      (((gauthP γ (e + 1) GMap.empty CI.tag ⋆ LedgerRcpts γ (e + 1) GMap.empty) ⋆ (Junk ⋆
-        epTok γ (e + 1) Frac.one)) ⋆ (Y.Chain CI ns x ⋆ P)) := by
+      ((noGrants CI.tag γ (e + 1) ⋆ epTok γ (e + 1) Frac.one) ⋆ (Y.Chain CI ns x ⋆ P)) := by
   refine EUpd.trans (EUpd.of_imp (P' := FAssn.ex fun i => ⟪x = ns.head?.map ChildNode.N⟫ ⋆
     ((bumps (Y.lay CI) CI.tag ns γ e i ⋆ epTok γ e Frac.one) ⋆ ((Y.lay CI).headMem ns ⋆ P))) fun _ h => ?_)
     (EUpd.exAll fun i => EUpd.lift fun hx => ?_)
@@ -425,22 +424,19 @@ theorem used_release [hY : Y.Lawful] {ns : List ChildNode} {x : Option Ptr} {P :
   refine EUpd.trans (EUpd.of_ac (Q := (Y.lay CI).wholes CI.tag ns ⋆ (((gauthP γ (e + 1) GMap.empty CI.tag ⋆
     LedgerRcpts γ (e + 1) GMap.empty) ⋆ (JunkAt jh ⋆ epTok γ (e + 1) Frac.one)) ⋆ P)) (by ac_rfl))
     (EUpd.trans (wholes_chain ns) (EUpd.of_imp fun _ h => ?_))
-  exact of_eq (by ac_rfl) (sep_mono_left (Q := Junk) (fun _ h => JunkAt.junk h) (of_eq (Q := JunkAt jh ⋆
+  exact of_eq (by simp only [noGrants]; ac_rfl) (sep_mono_left (Q := Junk) (fun _ h => JunkAt.junk h) (of_eq (Q := JunkAt jh ⋆
     (Y.Chain CI ns (ns.head?.map ChildNode.N) ⋆ (((gauthP γ (e + 1) GMap.empty CI.tag ⋆
       LedgerRcpts γ (e + 1) GMap.empty) ⋆ epTok γ (e + 1) Frac.one) ⋆ P))) (by ac_rfl) h))
 
 /-- **An empty ledger starts over what was kept of the used nodes** (`bumps_nil`, `bumps_push`): one
 whole node with an empty index, or none. `P` witnesses the child's tag as active. -/
 theorem used_keep [hY : Y.Lawful] {sz : Nat} {x : Option Ptr} {P : FAssn} (hact : ∀ r, P r → Act r.gh.ls CI.tag) :
-    EUpd (Y.Kept CI sz x ⋆ (((gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty) ⋆ Junk) ⋆ P))
+    EUpd (Y.Kept CI sz x ⋆ (noGrants CI.tag γ e ⋆ P))
       ((FAssn.ex fun ns => ⟪Y.cap ns = sz - Y.hdr⟫ ⋆ Y.UsedL CI γ e ns x) ⋆ P) := by
   cases x with
   | none =>
     refine EUpd.lift fun hs => ?_
-    refine EUpd.trans (EUpd.of_imp fun _ h => sep_ex.mp (of_eq (Q := Junk ⋆ ((gauthP γ e GMap.empty CI.tag ⋆
-      LedgerRcpts γ e GMap.empty) ⋆ P)) (by ac_rfl) h)) (EUpd.exAll fun jh => ?_)
-    refine EUpd.trans (EUpd.of_ac (Q := ((gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty) ⋆ JunkAt jh) ⋆ P)
-      (by simp only [JunkAt]; ac_rfl)) (EUpd.trans (EUpd.frame (bumps_nil (L := Y.lay CI))) (EUpd.of_imp fun _ h => ?_))
+    refine EUpd.trans (EUpd.frame (bumps_restart (L := Y.lay CI))) (EUpd.of_imp fun _ h => ?_)
     exact sep_mono_left (fun _ x => ⟨[], sep_lift.mpr ⟨by simp [hs], x⟩⟩) h
   | some N =>
     refine EUpd.ex fun A => EUpd.ex fun Sz => EUpd.ex fun K => EUpd.ex fun q => EUpd.ex fun buf =>
@@ -452,7 +448,7 @@ theorem used_keep [hY : Y.Lawful] {sz : Nat} {x : Option Ptr} {P : FAssn} (hact 
           pshare nd.N nd.q (nd.N.off.toNat + nd.sz) CI.tag))) ⋆
         (up (regionIn (nd.N.add Y.hdr) nd.A nd.S nd.K 1 buf) ⋆
           pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + nd.sz) CI.tag)) ⋆
-      (((gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty) ⋆ Junk) ⋆ P))
+      (noGrants CI.tag γ e ⋆ P))
       ((FAssn.ex fun ns => ⟪Y.cap ns = nd.sz - Y.hdr⟫ ⋆ Y.UsedL CI γ e ns (some nd.N)) ⋆ P)
     have hb : buf.size = nd.sz - Y.hdr := hb
     clear_value nd
@@ -474,7 +470,7 @@ theorem used_keep [hY : Y.Lawful] {sz : Nat} {x : Option Ptr} {P : FAssn} (hact 
     let LK := up (regionIn (nd.N.add Y.link) nd.A nd.S nd.K 8 (Enc.encode (none : Option Ptr)))
     let F := (Y.own1 CI nd 0 ⋆ (up (regionIn (nd.N.add Y.hdr) nd.A nd.S nd.K 1 buf) ⋆
       (pclaim (nd.N.add Y.hdr) (nd.N.off.toNat + Y.hdr) (nd.N.off.toNat + nd.sz) CI.tag ⋆
-        (((gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty) ⋆ Junk)))))
+        noGrants CI.tag γ e)))
     refine EUpd.trans (EUpd.of_ac (Q := LK ⋆ (pshare nd.N nd.q (nd.N.off.toNat + nd.sz) CI.tag ⋆ (P ⋆ F)))
       (by rw [e4]; simp only [LK, F, NodeLayout.own1]; ac_rfl)) ?_
     refine EUpd.withFact (φ := ∃ b, nd.N.block = some b ∧ nd.K ≠ .constGlobal ∧ 0 < nd.q.val ∧
@@ -493,16 +489,11 @@ theorem used_keep [hY : Y.Lawful] {sz : Nat} {x : Option Ptr} {P : FAssn} (hact 
     refine EUpd.trans (known_of_owns ((Owns.region (p := nd.N.add Y.link) (A := nd.A) (S := nd.S) (K := nd.K)
       (a := 8) (bs := Enc.encode (none : Option Ptr)) (b := b) (i := 0) hbk (by omega)).within
         (Within.sepL (Within.refl _)))) ?_
-    refine EUpd.trans (EUpd.of_imp fun _ h => sep_ex.mp (of_eq (Q := Junk ⋆ ((gauthP γ e GMap.empty CI.tag ⋆
-      LedgerRcpts γ e GMap.empty) ⋆ (known b nd.A ⋆ (LK ⋆ (pshare nd.N nd.q (nd.N.off.toNat + nd.sz) CI.tag ⋆ (P ⋆
-        (Y.own1 CI nd 0 ⋆ (up (regionIn (nd.N.add Y.hdr) nd.A nd.S nd.K 1 buf) ⋆
-          pclaim (nd.N.add Y.hdr) (nd.N.off.toNat + Y.hdr) (nd.N.off.toNat + nd.sz) CI.tag)))))))) (by simp only [F]; ac_rfl) h))
-      (EUpd.exAll fun jh => ?_)
-    refine EUpd.trans (EUpd.of_ac (Q := ((gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty) ⋆ JunkAt jh) ⋆
+    refine EUpd.trans (EUpd.of_ac (Q := noGrants CI.tag γ e ⋆
       (LK ⋆ (up (regionIn (nd.N.add Y.hdr) nd.A nd.S nd.K 1 buf) ⋆ (known b nd.A ⋆ (pshare nd.N nd.q
         (nd.N.off.toNat + nd.sz) CI.tag ⋆ (pclaim (nd.N.add Y.hdr) (nd.N.off.toNat + Y.hdr) (nd.N.off.toNat + nd.sz) CI.tag ⋆
-          (Y.own1 CI nd 0 ⋆ P))))))) (by simp only [JunkAt]; ac_rfl)) ?_
-    refine EUpd.trans (EUpd.frame (bumps_nil (L := Y.lay CI))) ?_
+          (Y.own1 CI nd 0 ⋆ P))))))) (by simp only [F]; ac_rfl)) ?_
+    refine EUpd.trans (EUpd.frame (bumps_restart (L := Y.lay CI))) ?_
     refine EUpd.trans (EUpd.of_imp (P' := (bumps (Y.lay CI) CI.tag [] γ e 0 ⋆ ((Y.lay CI).headMem [] ⋆
       ((Y.lay CI).whole CI.tag nd ⋆ (Y.lay CI).linkAt nd []))) ⋆ (Y.own1 CI nd 0 ⋆ P)) fun _ h => ?_) ?_
     · have h := sep_mono_left (Q := FAssn.ex fun bs : Array Byte => ⟪bs.size = nd.sz - Y.hdr⟫ ⋆
@@ -780,34 +771,19 @@ theorem node_releaseC [Y.Lawful] {cu cf : Nat} :
     (S u f ⋆ Y.ChainC CI f cf)))) (by ac_rfl)) (EUpd.trans (used_release fun _ => cown_act (Within.sepL (Within.refl _)))
       (EUpd.of_imp fun _ h => ⟨u, f, ?_⟩))
   exact of_eq (by ac_rfl) (sep_mono_left (Q := Y.ChainC CI u cu) (fun _ x => ⟨ns, sep_lift.mpr ⟨hc, x⟩⟩)
-    (of_eq (Q := Y.Chain CI ns u ⋆ (S u f ⋆ (((gauthP γ (e + 1) GMap.empty CI.tag ⋆
-      LedgerRcpts γ (e + 1) GMap.empty) ⋆ (Junk ⋆ epTok γ (e + 1) Frac.one)) ⋆ ((CI.cown ⋆
+    (of_eq (Q := Y.Chain CI ns u ⋆ (S u f ⋆ ((noGrants CI.tag γ (e + 1) ⋆ epTok γ (e + 1) Frac.one) ⋆ ((CI.cown ⋆
         vtR CI.vtp CI.fns.toList) ⋆ Y.ChainC CI f cf)))) (by ac_rfl) h))
 
-/-- **The state from what was kept of each list** (`used_keep`): at most one whole node of the used list,
-with an empty index, and one of the free list, over a ledger with no grant. -/
-theorem node_keep [Y.Lawful] {u f : Option Ptr} {su sf : Nat} :
-    EUpd (S u f ⋆ (Y.Kept CI su u ⋆ (Y.Kept CI sf f ⋆ (gauthP γ e GMap.empty CI.tag ⋆ (LedgerRcpts γ e GMap.empty ⋆
-        (CI.cown ⋆ (vtR CI.vtp CI.fns.toList ⋆ Junk)))))))
-      (nodeOwnC Y CI S γ e (su - Y.hdr) (sf - Y.hdr)) := by
-  rw [nodeOwnC_eq]
-  refine EUpd.trans (EUpd.of_ac (Q := Y.Kept CI su u ⋆ (((gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty) ⋆
-    Junk) ⋆ (CI.cown ⋆ (vtR CI.vtp CI.fns.toList ⋆ (S u f ⋆ Y.Kept CI sf f))))) (by ac_rfl))
-    (EUpd.trans (used_keep fun _ => cown_act (Within.sepL (Within.refl _))) (EUpd.ex fun ns => EUpd.trans
-      (EUpd.of_imp fun _ h => sep_assoc h) (EUpd.lift fun hc => EUpd.of_imp fun _ h =>
-        ⟨ns, sep_lift.mpr ⟨hc, u, f, ?_⟩⟩)))
-  exact of_eq (by ac_rfl) (sep_mono_left (Q := Y.ChainC CI f (sf - Y.hdr)) (fun _ => kept_chain)
-    (of_eq (Q := Y.Kept CI sf f ⋆ (S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ Y.UsedL CI γ e ns u))) (by ac_rfl) h))
-
-/-- The state with no node: what a new allocator starts from, and what a reset that keeps nothing
-leaves. -/
-theorem node_empty [Y.Lawful] :
-    EUpd (S none none ⋆ (gauthP γ e GMap.empty CI.tag ⋆ (LedgerRcpts γ e GMap.empty ⋆
-        (CI.cown ⋆ (vtR CI.vtp CI.fns.toList ⋆ Junk))))) (nodeOwnC Y CI S γ e 0 0) := by
-  have h := node_keep (Y := Y) (CI := CI) (S := S) (γ := γ) (e := e) (u := none) (f := none) (su := Y.hdr) (sf := Y.hdr)
-  rw [Nat.sub_self] at h
-  have hk : Y.Kept CI Y.hdr none = emp := funext fun _ => propext ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩
-  simpa only [hk, Zig.emp_sep_eq] using h
+/-- **The lists from what was kept of each** (`used_keep`), over a ledger with no grant: at most one whole
+node of the used list, with an empty index, and one of the free list. A reset that keeps nothing restarts the
+ledger alone (`bumps_restart`). -/
+@[fsym_upd] theorem node_keep [Y.Lawful] {u f : Option Ptr} {su sf : Nat} :
+    EUpd (Y.Kept CI su u ⋆ (Y.Kept CI sf f ⋆ (noGrants CI.tag γ e ⋆ CI.own)))
+      (Y.Used CI γ e (su - Y.hdr) u ⋆ (Y.ChainC CI f (sf - Y.hdr) ⋆ CI.own)) := by
+  refine EUpd.trans (EUpd.of_ac (Q := Y.Kept CI su u ⋆ (noGrants CI.tag γ e ⋆ (CI.own ⋆ Y.Kept CI sf f))) (by ac_rfl))
+    (EUpd.trans (used_keep fun _ => CI.act_within (Within.sepL (Within.refl _))) (EUpd.of_imp fun _ h => ?_))
+  rw [← used_eq] at h
+  exact sep_mono_right (fun _ h => sep_comm (sep_mono_right (fun _ => kept_chain) h)) h
 
 /-- **Creation** from the struct's memory with empty lists and the child's state with a part of its fee:
 the state with the whole fee of a new ledger at epoch `0` (every request is accepted; acceptance is not
@@ -815,14 +791,14 @@ success). -/
 @[fsym_upd] theorem nodeInv_create [Y.Lawful] :
     EUpd (S none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (FAssn.ex fun γ => (nodeInv Y CI S γ 0).creationPost) := by
   refine EUpd.trans (ledger_new (t := CI.tag)) (EUpd.exAll fun γ => ?_)
-  refine EUpd.trans (EUpd.of_imp fun _ h => ?_) (EUpd.trans (EUpd.frame (R := epTok γ 0 Frac.one)
-    (node_empty (Y := Y) (CI := CI) (S := S) (γ := γ) (e := 0))) (EUpd.trans (EUpd.of_imp fun _ h =>
-      sep_mono_left (Q := (nodeInv Y CI S γ 0).own) (fun _ x => ⟨0, 0, x⟩) h) (EUpd.trans
-        ((nodeInv.ledger Y CI S γ 0).creationPost ⟨1, 0, by decide, by decide, trivial⟩)
-          (EUpd.of_imp fun _ h => ⟨γ, h⟩))))
-  exact of_eq (by ac_rfl) (sep_mono_left (Q := Junk) (fun _ x => JunkAt.junk x) (of_eq (Q := JunkAt (fun _ => none) ⋆
-    ((gauthP γ 0 GMap.empty CI.tag ⋆ LedgerRcpts γ 0 GMap.empty) ⋆ (epTok γ 0 Frac.one ⋆ (S none none ⋆ (CI.cown ⋆
-      vtR CI.vtp CI.fns.toList))))) (by ac_rfl) h))
+  refine EUpd.trans (EUpd.frame (bumps_nil (L := Y.lay CI))) (EUpd.trans (P' := (nodeInv Y CI S γ 0).own ⋆ epTok γ 0 Frac.one)
+    (EUpd.of_imp fun _ h => ?_) (EUpd.trans ((nodeInv.ledger Y CI S γ 0).creationPost ⟨1, 0, by decide, by decide, trivial⟩)
+      (EUpd.of_imp fun _ h => ⟨γ, h⟩)))
+  exact sep_mono_left (fun _ x => ⟨0, 0, none, none, sep_mono_right (fun _ => sep_mono_right fun _ b =>
+      sep_mono_left (fun _ b => sep_lift.mpr ⟨rfl, b⟩) (sep_mono_right (Q := emp) (fun _ e => ⟨[], sep_lift.mpr ⟨rfl, e⟩⟩)
+        (sep_emp.mpr b))) x⟩)
+    (of_eq (Q := (S none none ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ bumps (Y.lay CI) CI.tag [] γ 0 0)) ⋆ epTok γ 0 Frac.one)
+      (by ac_rfl) h)
 
 end Inv
 

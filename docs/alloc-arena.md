@@ -402,7 +402,7 @@ Not proved yet, in order:
   header words viewed as bytes of the granted region, and the refund joins the reservoir
   (`ChildAlloc.cown_refund`); `free_all` loads the arena struct across its region and two atomic
   words, runs `deinit`, stores the empty list heads and ends in the arena with no node at epoch
-  `e + 1` (`node_empty`).
+  `e + 1` (`bumps_restart`).
   **The retaining modes done** (`reset_retain_capacity_spec`, `reset_retain_with_limit_spec`,
   each specification file; the child hypothesis `CI.FitsUpTo (2 ^ 63) 3`, O-C). Both state the
   capacity they keep. The arena's state names the capacity of each list (`ownC CI γ e ctx cu cf`:
@@ -438,7 +438,7 @@ Not proved yet, in order:
   `packedRoundTrip`; the regions relabelled and joined). The kept nodes are the arena at epoch
   `e + 1` (`node_keep`: the kept used node is the first used node with its whole buffer as the
   tail, the kept free node the free list; the arena's capacities are the kept buffers' sizes);
-  a limit of `0` takes `free_all`'s path (`node_empty`).
+  a limit of `0` takes `free_all`'s path (`bumps_restart`).
   **The child's fee** (coordinator decision 2026-10-13): the arena pays its child's fee for each
   node, so `own` keeps a reservoir of it, `ChildAlloc.cown = CI.own ⋆ ∃ φc > 0, CI.fee φc`. The arena's
   creator supplies the reservoir; it is the arena's share of its child's fee. A node's fee is

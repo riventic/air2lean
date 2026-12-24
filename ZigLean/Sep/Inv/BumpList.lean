@@ -838,6 +838,16 @@ theorem bumps_nil {jh : Heap} :
     simp only [BumpV.parts, BumpV.headParts, BumpLayout.sealed, sharesL, List.tail_nil,
       Zig.sep_emp_eq, Zig.emp_sep_eq]) h⟩⟩
 
+/-- **A ledger with no grant** at epoch `e` and the junk of its past ones: what is left of a state that has
+given back every region. -/
+@[fsym_atom] def noGrants (t : STag) (γ e : Nat) : FAssn :=
+  (gauthP γ e GMap.empty t ⋆ LedgerRcpts γ e GMap.empty) ⋆ Junk
+
+/-- `bumps_nil` from the ledger with no grant. -/
+theorem bumps_restart : EUpd (noGrants t γ e) (bumps L t [] γ e 0) :=
+  EUpd.trans (EUpd.of_imp fun _ h => sep_ex.mp (sep_comm h)) <| EUpd.exAll fun _ =>
+    EUpd.trans (EUpd.of_imp fun _ h => sep_comm h) bumps_nil
+
 /-- **A new ledger with no region**, at epoch `0`, whose whole epoch token is the owner's. -/
 theorem ledger_new {P : FAssn} :
     EUpd P (FAssn.ex fun γ => ((gauthP γ 0 GMap.empty t ⋆ LedgerRcpts γ 0 GMap.empty) ⋆

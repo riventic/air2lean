@@ -26,12 +26,14 @@ open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
 -- BEGIN case instances from reset
 /-! ## Creation -/
 
-/-- `allocator` of an initialized arena establishes the invariant (`CreateCt`). -/
-theorem creation : CreateCt heap_ArenaAllocator_allocator := by
-  intro CI ctx
-  fsym
+/-- **Creation**: `allocator` of an initialized struct (`init`: the child and two empty lists) over a child
+whose state and a part of whose fee the arena takes: the invariant of a fresh ledger with a positive fee
+and an accepted request (`FAllocInv.creationPost`). -/
+theorem creation (CI : ChildAlloc) (ctx : Ptr) :
+    FTotalTriple (mem CI ctx none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (heap_ArenaAllocator_allocator ctx)
+      (fun _ => FAssn.ex fun γ => FAssn.ex fun e => (inv CI γ e ctx).creationPost) := by fsym
 
-/-- The precondition holds at a program's start (`Admission.creation_start`). -/
+-- The precondition holds at a program's start.
 nonvacuity_witness creation := ⟨Admission.child, ⟨some 1, 0⟩, Admission.creation_start.toFAdmit⟩
 
 /-! ## `deinit` and `reset`
@@ -187,12 +189,12 @@ end Retain
 /-! ## `reset` -/
 
 /-- `reset(.free_all)` (`ResetFreeAllCt`): `deinit` gives both lists back to the child, the list
-heads become empty, and the arena has no node at epoch `e + 1` (`node_empty`). -/
+heads become empty, and the arena has no node at epoch `e + 1` (`bumps_restart`). -/
 theorem reset_free_all_ct : ResetFreeAllCt tables fun ctx => heap_ArenaAllocator_reset ctx .free_all := by
   intro CI h γ e ctx cu cf
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset
-  fsym [deinit_ct CI h, node_empty]
+  fsym [deinit_ct CI h, bumps_restart (L := node.lay CI)]
 
 /-- `reset(.retain_capacity)` (`ResetRetainCt`): each list's capacity (`count_spec`), then
 `loop66_ct` gives every node back to the child except at most one per list, and what is kept is
@@ -202,16 +204,16 @@ theorem reset_retain_capacity_ct :
   intro CI h hfit γ e ctx cu cf
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset RetainPost
-  fsym [count_spec CI, loop66_ct CI h ctx, node_keep]
+  fsym [count_spec CI, loop66_ct CI h ctx]
 
 /-- `reset(.retain_with_limit l)` (`ResetLimitCt`): as `retain_capacity` with the limit `l` (a
-limit of `0` is `free_all`'s path: `deinit`, `node_empty`). -/
+limit of `0` is `free_all`'s path: `deinit`, `bumps_restart`). -/
 theorem reset_retain_with_limit_ct :
     ResetLimitCt tables fun ctx l => heap_ArenaAllocator_reset ctx (.retain_with_limit l) := by
   intro CI h hfit γ e ctx cu cf l
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset RetainPost
-  fsym [count_spec CI, loop66_ct CI h ctx, node_keep, deinit_ct CI h, node_empty]
+  fsym [count_spec CI, loop66_ct CI h ctx, deinit_ct CI h, bumps_restart (L := node.lay CI)]
 -- END case instances
 
 end AllocArena.ArenaSpecFixed
