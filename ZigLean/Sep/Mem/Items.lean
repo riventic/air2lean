@@ -8,11 +8,12 @@ by field, so the array is not `arr p vs` until every item is written. It is a re
 what is known of its items is a proposition about the bytes: `HasItem T bs i` says that item `i`
 of `bs` holds a value of `T`, and `itemAt T bs i` is that value. An invariant of a loop over such an array
 is a proposition about `HasItem` and `itemAt` of the region's bytes; a write is `writeBytes`, whose
-items are `HasItem.write`/`itemAt_write` (an item stored whole), `HasItem.of_decode` (an item whose
+items are `decode_itemBytes_write` (an item stored whole), `HasItem.of_decode` (an item whose
 fields were stored one by one) and `itemBytes_write_other` (every item the write does not reach).
 
-`FTotalTriple.regionLoadItemOf` is the step rule: a load of an item that is there gives it, whatever
-wrote it (`regionLoadWrittenOf` is the load of the bytes of the last store).
+`FTotalTriple.regionLoadItemOf` is the step rule of a load: an item that is there is loaded, whatever
+wrote it (`regionLoadWrittenOf` is the load of the bytes of the last store). `regionStoreFieldOf` is
+the store of one field of an item, which keeps the region whole.
 -/
 
 namespace Zig
@@ -103,6 +104,47 @@ theorem regionLoadItem0 {T : Type} [Enc T] [Inhabited T] {al : Nat}
   have t := regionLoadItemOf (p := p) (A := A) (S := S) (K := K) (a := a) (al := al)
     (i := (0 : BitVec 64)) (T := T) hit hpos (by simpa using ho) hal (by simp)
   simpa [Ptr.elemOf_eq, Ptr.add_zero] using t
+
+/-! A field stored through its item's pointer: the stride `sz` is the item's size, not the field's. -/
+
+/-- **Store of a field at byte `k` of an item** of a region: `p.elemOf sz i` is the item's pointer. The
+region stays whole (`regionStoreOf` is the store of a whole item). The index is a `usize` of any width;
+`regionStoreField` is the 64-bit instance. -/
+@[fsym] theorem regionStoreFieldOf {T : Type} [Enc T] [LawfulEnc T] {w sz : Nat} {i : BitVec w} {k : Int}
+    {al : Nat} (v : T) (hpos : 0 < Enc.size T) (h0 : 0 ≤ k)
+    (ho : sz * i.toNat + k.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a)
+    (halo : al ∣ sz * i.toNat + k.toNat) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al ((p.elemOf sz i).add k) v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs (sz * i.toNat + k.toNat) (Enc.encode v)))) := by
+  have e : (p.elemOf sz i).add k = p.add ((sz * i.toNat + k.toNat : Nat) : Int) := by
+    rw [Ptr.elemOf_eq]; simp only [Ptr.add, Int.natCast_add, Int.toNat_of_nonneg h0, Int.add_assoc]
+  rw [e]
+  exact regionStoreAdd v hpos (Int.natCast_nonneg _) (by rwa [Int.toNat_natCast]) hal
+    (by rwa [Int.toNat_natCast])
+
+@[fsym] theorem regionStoreField {T : Type} [Enc T] [LawfulEnc T] {sz : Nat} {i : BitVec 64} {k : Int}
+    {al : Nat} (v : T) (hpos : 0 < Enc.size T) (h0 : 0 ≤ k)
+    (ho : sz * i.toNat + k.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a)
+    (halo : al ∣ sz * i.toNat + k.toNat) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al ((p.elem sz i).add k) v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs (sz * i.toNat + k.toNat) (Enc.encode v)))) :=
+  regionStoreFieldOf v hpos h0 ho hal halo
+
+/-- `regionStoreFieldOf` for the field at byte `0`, through the item's pointer itself. -/
+@[fsym] theorem regionStoreFirstOf {T : Type} [Enc T] [LawfulEnc T] {w sz : Nat} {i : BitVec w}
+    {al : Nat} (v : T) (hpos : 0 < Enc.size T) (ho : sz * i.toNat + Enc.size T ≤ bs.size)
+    (hal : al ∣ a) (halo : al ∣ sz * i.toNat) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.elemOf sz i) v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs (sz * i.toNat) (Enc.encode v)))) := by
+  simpa [Ptr.add_zero] using regionStoreFieldOf (p := p) (A := A) (S := S) (K := K) (i := i) (k := 0)
+    v hpos (Int.le_refl 0) (by simpa using ho) hal (by simpa using halo)
+
+@[fsym] theorem regionStoreFirst {T : Type} [Enc T] [LawfulEnc T] {sz : Nat} {i : BitVec 64}
+    {al : Nat} (v : T) (hpos : 0 < Enc.size T) (ho : sz * i.toNat + Enc.size T ≤ bs.size)
+    (hal : al ∣ a) (halo : al ∣ sz * i.toNat) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.elem sz i) v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs (sz * i.toNat) (Enc.encode v)))) :=
+  regionStoreFirstOf v hpos ho hal halo
 
 end FTotalTriple
 

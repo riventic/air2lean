@@ -25,6 +25,20 @@ def xorshifts (x : BitVec 64) : Nat → BitVec 64
   | 0 => x
   | n + 1 => xorshift (xorshifts x n)
 
+/-- The generator's state is `y` after `n` steps from `x`. -/
+structure Generated (x : BitVec 64) (n : Nat) (y : BitVec 64) : Prop where
+  eq : xorshifts x n = y
+
+@[fsym] theorem Generated.start {x : BitVec 64} {n : Nat} (h : n = 0) : Generated x n x := by
+  subst h; exact ⟨rfl⟩
+
+/-- One step, as the generated code computes it. -/
+@[fsym] theorem Generated.step {x y z : BitVec 64} {m n : Nat} (h : Generated x n y) (hm : m = n + 1)
+    (hz : z = y ^^^ Zig.shl y 13#6 ^^^ Zig.shr false (y ^^^ Zig.shl y 13#6) 7#6 ^^^
+      Zig.shl (y ^^^ Zig.shl y 13#6 ^^^ Zig.shr false (y ^^^ Zig.shl y 13#6) 7#6) 17#6) :
+    Generated x m z := by
+  subst hm hz; exact ⟨congrArg xorshift h.eq⟩
+
 /-- The place of an event in the event order: the earlier time first, then the lower sequence
 number (`eventKey_lt`: the order of `des_event_before`). -/
 @[fsym_arith] def eventKey (time : BitVec 64) (seq : BitVec 32) : Nat := time.toNat * 2 ^ 32 + seq.toNat
@@ -486,12 +500,17 @@ theorem pushed_items (hs : bs.size = 512) (hn : n < 32) (t : BitVec 64) (s : Bit
   · unfold HasItem; rw [h2 k (by omega)]; exact h.items k (by omega)
 
 /-- The generator's next event has gone up: one more event is queued. -/
-@[fsym] theorem Filled.push {x : BitVec 64} {t : BitVec 64} {s : BitVec 32} {o o' : Nat}
+@[fsym] theorem Filled.push {x y : BitVec 64} {t : BitVec 64} {s : BitVec 32} {o o' : Nat}
     (h : Filled key bs n x) (hq : Queued key bs' m) (hs : bs.size = 512) (hn : n < 32)
     (hk : sortedKeys (slot key bs') m = sortedKeys (slot key (pushed bs o o' t s)) m)
     (ho : o = 16 * n) (ho' : o' = 16 * n + 8) (hm : m = n + 1)
-    (ht : eventKey t s = genKey x n) : Filled key bs' m x := by
+    (hg : Generated x n y)
+    (ht : t.toNat = (y ^^^ Zig.shl y 13#6 ^^^ Zig.shr false (y ^^^ Zig.shl y 13#6) 7#6 ^^^
+      Zig.shl (y ^^^ Zig.shl y 13#6 ^^^ Zig.shr false (y ^^^ Zig.shl y 13#6) 7#6) 17#6).toNat % 8)
+    (hq' : s.toNat = n) : Filled key bs' m x := by
   subst ho ho' hm
+  have ht : eventKey t s = genKey x n := by
+    rw [eventKey, genKey, ht, hq', (hg.step rfl rfl).eq]
   obtain ⟨h0, -, h2⟩ := pushed_items (key := key) hs hn t s
   refine ⟨hq, hk.trans ?_⟩
   have a := h.keys
@@ -512,9 +531,10 @@ end Push
 @[fsym] theorem Filled.empty {x : BitVec 64} (hn : n = 0) : Filled key bs n x := by
   subst hn; exact ⟨⟨fun _ h => absurd h (by omega), fun _ _ h => absurd h (by omega)⟩, rfl⟩
 
-@[fsym] theorem Filled.drain {x h : BitVec 64} (hf : Filled key bs n x) :
-    Draining key bs n h Option.none (hashKeys h (sortedKeys (genKey x) n)) :=
-  ⟨hf.toQueued, by rw [hf.keys], fun _ h => by cases h⟩
+@[fsym] theorem Filled.drain {x h : BitVec 64} (hf : Filled key bs n x) (hi : i = n) (hj : j = n) :
+    Draining key bs i h Option.none (hashKeys h (sortedKeys (genKey x) j)) := by
+  subst hi hj
+  exact ⟨hf.toQueued, by rw [hf.keys], fun _ h => by cases h⟩
 
 section Pop
 
