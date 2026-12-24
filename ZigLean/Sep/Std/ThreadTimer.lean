@@ -63,7 +63,7 @@ theorem bytes_size (s p : Nat) : (bytes s p).size = 32 := by
 theorem bytes_started (s p : Nat) : (bytes s p).extract 0 (0 + 16) = instBytes s := by
   rw [bytes, Array.extract_append, instBytes_size,
     Array.extract_eq_self_of_le (by rw [instBytes_size]; decide),
-    Array.extract_eq_empty_of_le (by decide), Array.append_empty]
+    Array.extract_eq_empty_of_le (by rw [instBytes_size]; decide), Array.append_empty]
 
 theorem bytes_previous (s p : Nat) : (bytes s p).extract 16 (16 + 16) = instBytes p := by
   rw [bytes, Array.extract_append, instBytes_size,
