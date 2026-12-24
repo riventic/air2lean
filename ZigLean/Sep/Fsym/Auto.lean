@@ -8076,6 +8076,9 @@ where go (T q L : Expr) (pcs : Array (Nat × Nat × Nat × Option Nat)) (fs : Ar
 /-- The head of a typed atom `up (pts …)` (`headKey`). -/
 def ptsKey : Name := `lift ++ ``Zig.pts
 
+/-- The heads of the atoms that state bytes and no value. -/
+def rawKeys : List Name := [`lift ++ ``Zig.regionIn, `lift ++ ``Zig.bytesAt]
+
 /-- The registered view `lem` at `args`, which its atoms' unification left partly unassigned: the
 instances by synthesis, every hypothesis solved, nothing undetermined; an error otherwise. -/
 def closeView (lem : Expr) (args : Array Expr) : TacticM Expr := do
@@ -8185,14 +8188,19 @@ the wanted atom's block is split into its pieces for a wanted atom of another ty
 payload of an error union), and a registered join gives it back (`joinLemma?`).
 `(P', EUpd P P')` for the viewed state `P'`, or `none` if no atom was viewed. For a step's
 precondition (`viewStep`) and an entailment's state (`fsym_entail`: bytes as the region a
-postcondition names, ledger #48). -/
+postcondition names, ledger #48).
+
+A wanted atom that names a value comes before one of raw bytes, whichever rule asked first: the
+view as bytes keeps the value only as a fact about them, and the atom that names it is then gone. -/
 def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option (Expr × Expr)) := do
   let lemmas := fsymViewExt.getState (← getEnv)
   if lemmas.isEmpty || wanted.isEmpty then return none
   let s ← saveState
   let mut st ← St.init P
   let mut viewed : Array Expr := #[]
-  for wa in wanted do
+  let (raw, valued) := wanted.partition fun wa =>
+    rawKeys.contains (headKey (viewDemand wa.expr.getLambdaBody).1)
+  for wa in valued ++ raw do
     let (_, _, request) ← openAbstractMVarsResult wa
     let (w, knowledge) := viewDemand request
     let k := headKey w
@@ -10155,11 +10163,6 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let φs ← left.mapM fun m => do instantiateMVars (← m.getType)
     s1.restore
     restoreInspectArith
-    -- A side condition that nothing decides (an item that a region holds, `HasItem`): no split
-    -- closes its negative case, so another view of the atoms comes first, for the rules it opens.
-    if ← φs.anyM fun φ => return !φ.hasExprMVar && !φ.hasSyntheticSorry &&
-        (← isClass? φ).isNone && (← synthInstance? (mkApp (mkConst ``Decidable) φ)).isNone then
-      if let some r ← viewed wanted then return r
     -- (never an instance: it is synthesized or not, `refutedSide`)
     if let some φ ← φs.findM? fun φ => return !φ.hasExprMVar && !φ.hasSyntheticSorry &&
         (← isClass? φ).isNone then

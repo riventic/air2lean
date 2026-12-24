@@ -138,8 +138,8 @@ theorem call_on_payload (q : Ptr) (x : BitVec 32) (f : Ptr → MemM Unit)
 abbrev WideBits : Nat := 17
 
 /-- The payload under another error width (`pts⟨bits⟩`), a byte stored and another one read. The
-load's rules for a region's items (`regionLoadItemOf`) ask that the item is there, which nothing
-decides: the walk views the payload as a cell of its own before it splits on that. -/
+store's rules for a region (`regionStoreFirstOf`) ask for the payload's bytes: the walk views the
+payload as a cell of its own first, which keeps its value. -/
 theorem width_payload_bytes (q : Ptr) (x : BitVec 32) (y : BitVec 8) :
     FTotalTriple (up (pts⟨WideBits⟩ q 4 (Except.ok x : Except ErrName (BitVec 32))))
       (do let _ ← Zig.store 1 ((errPayloadPtrW 17 (BitVec 32) q).elem 1 (1 : BitVec 64)) y
