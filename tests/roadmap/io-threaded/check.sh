@@ -45,7 +45,7 @@ for version in 0.16.0 0.17.1; do
   for target in linux:Linux macos:Macos; do
     "$translator" "$here/air-${target%%:*}/$version" -o "$root/IoThreaded/Slots.lean" \
       --namespace IoThreaded.Slots --profile abi64-le-v1 --io-model translated
-    elaborate Slots
+    elaborate Slots > "$work/Slots.txt" 2>&1 || { cat "$work/Slots.txt" >&2; exit 1; }
     for module in "${target##*:}" Cancel; do
       proofs "$module"
       echo "io-threaded: $module holds over the $version ${target%%:*} translation"

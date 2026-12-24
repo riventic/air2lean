@@ -149,19 +149,54 @@ theorem waitLock_wp {e : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → 
   obtain ⟨_, hw⟩ := wait_code
   exact FutexWaitCode.lock_wp (.darwin (waitOf _ hw)) hP hcost hc1 he hg hok hpre hcur hi h
 
-/-- **The conclusion of `IoFutexImpl.waitWord_wp`** for the translated `futexWaitUncancelable`,
-from a rule of the OS wait at the word (`FLock.wp_wordOsWaitTo`, whose client facts are those of
-the contract). -/
-theorem waitWord_wp {W : Word 32 4} {A : γ → Prop} {e : BitVec 32} {g' : γ}
-    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (hP : L.Fits K P U ok) (hW : W.InRest U A)
-    (hcost : P.cost = none) (hi : P.inv (upd G t g) m)
-    (hwait : ∀ {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop},
-      (∀ d, d < n → ∀ r G₁ m', m'.current = t → r ≠ .timedOut → P.inv (upd G₁ t g') m' →
-        Q r G₁ m' d) → P.WP t (Os.futexWait W.ptr e false : ConcM Tgt Os.WaitResult) Q G m n)
-    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g') m' → Q () G₁ m' d) :
+/-- **`IoFutexImpl.waitWord_wp`** of the translated `futexWaitUncancelable`: the code owns no stack
+block, so the client's facts are the OS wait's (`FLock.wp_wordOsWaitTo`). -/
+theorem waitWord_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
+    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {A : γ → Prop} {W : Word 32 4}
+    {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (p : K.Ph),
+    L.Fits K P U ok → W.InRest U A → W.ApartL L.toLockWord → P.cost = none →
+    L.ph g = .out → m.current = t → stackPre 24 t (L.part g) → P.inv (upd G t g) m →
+    (∀ G₁ m₁ (b : Bool) (o : OsState), (G₁ t = g ∨ G₁ t = K.pl.set g p) → m₁.current = t → P.inv G₁ m₁ →
+      o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁.leaveSc b with os := o }) →
+    (∀ G₁ m₁, G₁ t = g → m₁.current = t → P.inv G₁ m₁ →
+      P.inv (upd G₁ t (K.pl.set g p)) m₁) →
+    (∀ G₁ rY m₁ m', G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → W.hist m' = W.hist m₁ →
+      W.Ok m' (fun u => A (G₁ u)) → W.Ok m₁ (fun u => A (G₁ u)) → t < m₁.clocks.size →
+      W.Run m₁ m' →
+      (∀ hF, (∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) →
+        FStepIn hF m₁ m') →
+      (W.Fresh m₁ → W.Fresh m' ∧ ∀ u, W.ownPos m₁ u ≤ W.ownPos m' u) →
+      L.Inv G₁ (rsum (W.cellsR m') rY) m' → P.inv G₁ m') →
+    (∀ G₁ rX m₁, U (upd G₁ t g) rX m₁ → L.WInv (L.pl (upd G₁ t g)) m₁ →
+      U (upd G₁ t (L.set g .away rnil)) rX m₁) →
+    (∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁) →
+    (∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
+      m₁.waiters.any (·.1 == t) = false →
+      W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
+      M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o →
+      (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
+      W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks → W.Holds m₁ e →
+      U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) }) →
+    (∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.waiters.any (·.1 == t) = false →
+      (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
+      (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
+        (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
+          M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o ∧
+          W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
+      U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M) →
+    A g → A (L.set g .away rnil) →
+    (∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
+      Q () G₁ m' d) →
     P.WP t (Io_Threaded_Thread_futexWaitUncancelable W.ptr e none) Q G m n := by
+  intro γ L K P U ok A W e t G m n g Q p hP hW hap hcost hg hc _ hi hos hret hrd hUa hlive hUs hUo
+    hlv hlva h
   obtain ⟨_, hw⟩ := wait_code
-  exact (waitOf _ hw).word_wp hP hcost hW hi hwait h
+  exact (waitOf _ hw).word_wp hP hcost hW hi (fun h' => FLock.wp_wordOsWaitTo hP hW hap p hg hc hi
+    hos hret hrd hUa hlive hUs hUo h' hcost hlv hlva) h
 
 /-- **`IoFutexImpl.wakeLock_wp`** of the translated `futexWake`, with one more premise: the
 caller's part pays the loop's ticks (`payUnmetered`). -/
