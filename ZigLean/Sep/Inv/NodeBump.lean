@@ -103,6 +103,23 @@ theorem cown_refund {u v : Frac} :
 
 end ChildAlloc
 
+/-- **An allocation of the child paid from the reservoir** (`ChildAlloc.cown`), which keeps a positive part of the fee:
+`CAllocSpec.alloc_upTo` for half of it (`FAllocInv.fee_half`). -/
+theorem CAllocSpec.alloc_cown {Tgt : Type} {vt : CVTable Tgt} {CI : ChildAlloc} (h : CAllocSpec vt CI.cctx CI.toFAllocInv)
+    {m k : Nat} (hfit : CI.FitsUpTo m k) (len ra : BitVec 64) (φ : Frac) (hφ : 0 < φ.val) (h1 : 0 < len.toNat) (h2 : k < 64)
+    (h3 : len.toNat ≤ m) :
+    CTriple (CI.own ⋆ CI.fee φ) (vt.alloc CI.cctx len k ra)
+      (fun
+        | none => CI.own ⋆ CI.fee φ
+        | some p => FAssn.ex fun ψ : Frac => ⟪0 < ψ.val⟫ ⋆ ((CI.own ⋆ CI.fee ψ) ⋆
+            FAssn.ex fun bs => ⟪bs.size = len.toNat⟫ ⋆ CI.granted p k ψ bs)) := by
+  rw [CI.fee_half hφ]
+  refine CTriple.pre (CTriple.post ((h.alloc_upTo hfit len ra φ.half h1 h2 h3).frame (R := CI.fee φ.half)) fun r _ x => ?_)
+    fun _ x => sep_assoc' x
+  cases r with
+  | none => exact sep_assoc x
+  | some p => exact ⟨φ.half, sep_lift.mpr ⟨Frac.half_pos hφ, of_eq (by simp only [FAllocInv.allocPost]; ac_rfl) x⟩⟩
+
 /-! ## Nodes -/
 
 /-- **What a node looks like** (module doc). -/

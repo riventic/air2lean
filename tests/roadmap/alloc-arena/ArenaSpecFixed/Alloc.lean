@@ -135,7 +135,7 @@ theorem loop31_ct (φ : Frac) (s : heap_ArenaAllocator_allocLocals) :
   refine CTriple.lift fun _ => ?_
   refine CTriple.eupd_post ?_ (partP_part CI γ e ctx)
   cases s
-  fsym [nodeSizeFor_spec, alignedIndex_spec, CAllocSpec.alloc_upTo h hfit, tryPush_ct CI γ e ctx,
+  fsym [nodeSizeFor_spec, alignedIndex_spec, CAllocSpec.alloc_cown h hfit, tryPush_ct CI γ e ctx,
     FTotalTriple.region_storePacked_wpts, FTotalTriple.region_storeAll, FTotalTriple.region_storeBytesAll]
 
 end Alloc

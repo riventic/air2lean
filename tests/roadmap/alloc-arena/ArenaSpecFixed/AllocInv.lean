@@ -114,10 +114,10 @@ theorem pushed_grant {n k : Nat} {φ : Frac} {p : Ptr} :
 
 /-- **`tryPushNode`** of a node at `N` whose link holds the head `u`: in one thread the head is still `u`, so it
 succeeds. It reads the node's header word and the head's, which tell that they are two nodes. -/
-theorem tryPush_ct (φ : Frac) (u : Option Ptr) (N : Ptr) (v : BitVec 64) (A S : Nat) (K : BlockKind) :
-    CTriple (Tgt := Tgt) (mem CI ctx u none ⋆ (Upper CI γ e φ u ⋆ (wpts N v ⋆
+theorem tryPush_ct (φ : Frac) (u f : Option Ptr) (N : Ptr) (v : BitVec 64) (A S : Nat) (K : BlockKind) :
+    CTriple (Tgt := Tgt) (mem CI ctx u f ⋆ (Upper CI γ e φ u ⋆ (wpts N v ⋆
         up (regionIn (N.add 16) A S K 8 (Enc.encode u))))) (heap_ArenaAllocator_tryPushNode ctx N)
-      (fun r => ⟪r = .success⟫ ⋆ (mem CI ctx (some N) none ⋆ (Upper CI γ e φ u ⋆ (wpts N v ⋆
+      (fun r => ⟪r = .success⟫ ⋆ (mem CI ctx (some N) f ⋆ (Upper CI γ e φ u ⋆ (wpts N v ⋆
         up (regionIn (N.add 16) A S K 8 (Enc.encode u)))))) := by
   unfold heap_ArenaAllocator_tryPushNode
   simp only [Upper]
@@ -146,9 +146,21 @@ def Part (nx : Option heap_ArenaAllocator_allocExit) (len k : Nat) (φ : Frac) :
   | (.ret v, _) => (inv CI γ e ctx).allocPost len k φ v ⋆ plain
   | (x, s) => ⟪nx = some x⟫ ⋆ Mid CI γ e ctx φ s
 
-/-- `Part`, where a returned block is told by the node that `alloc` has just pushed. -/
-def PartP (nx : Option heap_ArenaAllocator_allocExit) (len k : Nat) (φ : Frac) : heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals → FAssn
+/-- A failure leaves the arena as it was, and the fee. -/
+theorem at_none {n k : Nat} {φ : Frac} {r : Res}
+    (h : (FAssn.ex fun u : Option Ptr => FAssn.ex fun f : Option Ptr => At CI γ e ctx φ u f) r) :
+    ((inv CI γ e ctx).allocPost n k φ none ⋆ plain) r := by
+  obtain ⟨u, f, cf, h⟩ := h
+  have ac : ∀ M F C U V : FAssn, (M ⋆ (F ⋆ (C ⋆ (U ⋆ V)))) = (U ⋆ (M ⋆ (F ⋆ (C ⋆ V)))) := by intros; ac_rfl
+  obtain ⟨cu, h⟩ := sep_ex.mp (of_eq (ac _ _ _ _ _) h)
+  have ac : ∀ M F C U E V : FAssn, ((U ⋆ E) ⋆ (M ⋆ (F ⋆ (C ⋆ V)))) = (((M ⋆ (C ⋆ (U ⋆ F))) ⋆ E) ⋆ V) := by intros; ac_rfl
+  exact sep_mono_left (fun _ => sep_mono_left fun _ h => ⟨cu, cf, u, f, h⟩) (of_eq (ac _ _ _ _ _ _) h)
+
+/-- `Part`, where a returned block is told by the node that `alloc` has just pushed, and a failure by the arena. -/
+def PartP (nx : Option heap_ArenaAllocator_allocExit) (len k : Nat) (φ : Frac) :
+    heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals → FAssn
   | (.ret (some p), _) => Pushed CI γ e ctx len k φ p
+  | (.ret none, _) => FAssn.ex fun u : Option Ptr => FAssn.ex fun f : Option Ptr => At CI γ e ctx φ u f
   | r => Part CI γ e ctx nx len k φ r
 
 theorem partP_part {nx : Option heap_ArenaAllocator_allocExit} {len k : Nat} {φ : Frac}
@@ -157,7 +169,7 @@ theorem partP_part {nx : Option heap_ArenaAllocator_allocExit} {len k : Nat} {φ
   obtain ⟨x, s⟩ := r
   cases x <;> try exact EUpd.of_imp fun _ h => h
   rename_i v
-  cases v <;> first | exact EUpd.of_imp fun _ h => h | exact pushed_grant CI γ e ctx
+  cases v <;> first | exact pushed_grant CI γ e ctx | exact EUpd.of_imp fun _ => at_none CI γ e ctx
 
 end Alloc
 
