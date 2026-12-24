@@ -68,11 +68,11 @@ theorem lift_pure_bind {α β : Type} (a : α) (K : α → MemM β) :
 theorem liftMem_bind {α β : Type} (x : MemM α) (k : α → MemM β) :
     liftMem (x >>= k) = liftMem x >>= fun a => liftMem (k a) := by
   apply StateT.ext; intro fr
-  simp only [liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+  simp only [liftMem_memM, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
 
 theorem liftMem_pure {α : Type} (a : α) : liftMem (pure a : MemM α) = pure a := by
   apply StateT.ext; intro fr
-  simp only [liftMem, StateT.run_lift, StateT.run_pure, pure_bind]
+  simp only [liftMem_memM, StateT.run_lift, StateT.run_pure, pure_bind]
 
 theorem liftR_pure_bind {α β : Type} (a : α) (K : α → SM β) : liftR (pure a : Result α) >>= K = K a := rfl
 
@@ -366,9 +366,9 @@ theorem bind_pair {α β γ : Type} {E : MemM α} {L : α → MemM β} {P : MemM
   intro fr
   have e₁ : (Sem.liftMem E >>= fun v => Sem.liftMem (L v) >>= Kb v).run fr =
       (E >>= fun v => L v >>= fun w => (Kb v w).run fr) := by
-    simp only [Sem.liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+    simp only [Sem.liftMem_memM, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
   have e₂ : (Sem.liftMem P >>= Ka).run fr = (P >>= fun w => (Ka w).run fr) := by
-    simp only [Sem.liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+    simp only [Sem.liftMem_memM, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
   rw [e₁, e₂]
   exact UbM.bind_pair h fun v w => hK v w fr
 

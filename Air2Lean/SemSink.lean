@@ -866,15 +866,15 @@ theorem execBody_walk
     case call cv args =>
       cases cv <;> first
         | exact (h14 _ _ _ _ rfl).elim
-        | (simp only [inst, execInst, wctx, evalMem_withBody]
+        | (simp only [inst, execInst, evalStep_memM, wctx, evalMem_withBody]
            exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest)
     case sliceElemVal sv idx =>
       cases sv <;> first
         | exact (h18 _ _ rfl).elim
-        | (simp only [inst, execInst, wctx, evalMem_withBody]
+        | (simp only [inst, execInst, evalStep_memM, wctx, evalMem_withBody]
            exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest)
     case loopSwitchBr =>
-      simp only [inst, execInst, wctx, evalMem_withBody]
+      simp only [inst, execInst, evalStep_memM, wctx, evalMem_withBody]
       exact Rl.bind (Rl.refl _) fun v => ih v (hset _ env v hq hI) hrest
     all_goals first
       | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
@@ -883,7 +883,7 @@ theorem execBody_walk
       | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
       | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
       | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim
-      | (simp only [inst, execInst, wctx, evalMem_withBody]
+      | (simp only [inst, execInst, evalStep_memM, wctx, evalMem_withBody]
          exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest)
 
 end Sim

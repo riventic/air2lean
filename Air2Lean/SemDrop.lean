@@ -1063,15 +1063,15 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
         case call cv args =>
           cases cv <;> first
             | exact (h14 _ _ _ _ rfl).elim
-            | (simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
+            | (simp only [dropInst, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
                exact Rl.bind_right ih')
         case sliceElemVal sv idx =>
           cases sv <;> first
             | exact (h18 _ _ rfl).elim
-            | (simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
+            | (simp only [dropInst, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
                exact Rl.bind_right ih')
         case loopSwitchBr v cs el =>
-          simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
+          simp only [dropInst, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
           exact Rl.bind (Rl.refl _) ih'
         all_goals first
           | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
@@ -1080,7 +1080,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
           | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
           | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
           | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim
-          | (simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
+          | (simp only [dropInst, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
              exact Rl.bind_right ih')
     · rcases okInst_dropped hD (okBody_cons hok (fused_dropped hD)).1 with h | ⟨hs, h⟩
       · cases op <;> first
@@ -1089,7 +1089,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       · have hst := evalMem_stuck henv.envD id h
         cases op <;> first
           | (simp [stuckIn] at h; done)
-          | (simp only [execInst, hst]; exact Rl.stuck hs _ _)
+          | (simp only [execInst, evalStep_memM, hst]; exact Rl.stuck hs _ _)
 
 /-- The body before the rewrite and the body after it, in the same environment and frame, in
 the relation `r`. -/

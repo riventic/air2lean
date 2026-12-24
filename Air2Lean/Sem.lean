@@ -2252,6 +2252,9 @@ def liftR [Monad M] [BodyMonad M Tgt] {α : Type} (x : Result α) : StateT Frame
 def liftC [BodyMonad M Tgt] {α : Type} (x : Zig.CM Tgt Frame α) : StateT Frame M α :=
   fun fr => BodyMonad.conc (x fr)
 
+theorem run_liftC [Monad M] [BodyMonad M Tgt] {α : Type} (x : Zig.CM Tgt Frame α) (fr : Frame) :
+    (liftC x : StateT Frame M α).run fr = BodyMonad.conc (x.run fr) := rfl
+
 theorem liftMem_memM {α : Type} (x : MemM α) : (liftMem x : SM α) = StateT.lift x := rfl
 theorem liftR_memM {α : Type} (x : Result α) : (liftR x : SM α) = StateT.lift (StateT.lift x) := rfl
 
@@ -4522,19 +4525,6 @@ theorem run_le_of_fixpoint (p : Prog) (G : Oracle)
         intro m; exact FlatOrder.rel.bot
     · intro m; exact FlatOrder.rel.bot
 
-/-- The semantics of a program whose functions can be concurrent (`Program.concurrent`), as a tree of
-sync ops (`Zig.ConcM`): a concurrent function runs in `ConcM`, its concurrent callees by this
-oracle; every other function is `run`'s, with no stop (as `Zig.callMC` calls it). The spawn
-targets `Tgt` are any type: no arm spawns, a call of `std.Thread.spawn` and its like is of a name
-outside the program (stuck). -/
-def runC (Tgt : Type) (p : Prog) (name : String) (args : List Value) : ConcM Tgt Value :=
-  if p.concurrent name then
-    match p.lookup name with
-    | some f => execFunc p (runC Tgt p) f args
-    | none => ConcM.liftMem (StateT.lift stuck)
-  else ConcM.liftMem (run p name args)
-partial_fixpoint
-
 theorem run_of_lookup {p : Prog} {name : String} {f : Func} (h : p.lookup name = some f)
     (args : List Value) : run p name args = execFunc p (run p) f args := by
   rw [run]; simp only [h]
@@ -4881,7 +4871,7 @@ theorem ok_pure {σ α : Type} {P : α → Prop} {a : α} (h : P a) : Ok (σ := 
 theorem ok_lift {α : Type} {P : α → Prop} {x : Zig.Result α} (h : ∀ a, x.run = some (.ok a) → P a) :
     Ok P (liftR x) := by
   intro s m r hr
-  simp only [liftR, StateT.run_lift, StateT.run_bind, StateT.run_pure] at hr
+  simp only [liftR_memM, StateT.run_lift, StateT.run_bind, StateT.run_pure] at hr
   obtain ⟨_, hx, hp⟩ := Result.bind_ok hr
   obtain ⟨a, hx', hp'⟩ := Result.bind_ok hx
   cases hp'
@@ -5343,6 +5333,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
+  mem_memM mem_concM conc_concM run_liftC evalStep atomicOp
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? packedUnionBits? Option.orElse
   Option.isSome_some
