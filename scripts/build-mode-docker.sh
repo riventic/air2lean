@@ -23,6 +23,10 @@ if [ "${1:-}" = --inside ]; then
   mkdir -p /artifacts /work
   cd /work
   tar -xf /snapshot/source.tar -C /work
+  # This target's committed translations of <version>, as scripts/build-mode-native.sh tests them.
+  python3 -B scripts/check-tree.py host-goldens "$version" | while IFS='=' read -r module source; do
+    cp "$source" "$module"
+  done
   # A stage2_x86_64 run builds the backend's own translations (scripts/stage2-translations.py).
   if [ -d /snapshot/replace ]; then cp -R /snapshot/replace/. /work/; fi
   # Serialize the existing shared tool volume, including its first pinned install.

@@ -2797,17 +2797,16 @@ jobs:
           mode='${{ matrix.part }}'
           mkdir -p "$RUNNER_TEMP/build-modes"
           summary="$RUNNER_TEMP/build-modes/$mode.json"
-          # Inexact float @divExact is a pinned model .illegal (no mismatch to triage since the
-          # soundness batch); `record --verify` requires exactly the committed counts. The record
-          # check runs even when the differential run failed.
-          failed=0
+          # ReleaseFast and ReleaseSmall mismatch on the inputs of the open layout finding BM-1.
+          # `record --verify` decides: it requires exactly the committed record's cases and
+          # mismatching inputs, and accepts a failed diff.sh only when those triaged mismatches
+          # explain it.
+          diff_exit=0
           AIR2LEAN_DIFF_OPTIMIZE=$mode AIR2LEAN_DIFF_BACKEND=llvm \
-            AIR2LEAN_DIFF_REPORT="$summary" scripts/diff.sh || failed=1
-          python3 scripts/build-modes.py record --verify --summary "$summary" \
+            AIR2LEAN_DIFF_REPORT="$summary" scripts/diff.sh || diff_exit=$?
+          python3 scripts/build-modes.py record --verify --diff-exit "$diff_exit" --summary "$summary" \
             --zig "$(command -v zig)" --zig-version "${{ matrix.zig }}" --target x86_64-linux \
-            --mode "$mode" --backend llvm --explicit-backend \
-            || failed=1
-          [ "$failed" -eq 0 ]
+            --mode "$mode" --backend llvm --explicit-backend
 
       # The summaries behind the build-mode check, so that a changed example set can be
       # re-recorded (`build-modes.py record --summary ... --zig-sha256 ...`, docs/build-modes.md).
@@ -3784,9 +3783,12 @@ jobs:
           failed=0
           for mode in ReleaseSafe Debug ReleaseFast ReleaseSmall; do
             summary="$RUNNER_TEMP/build-modes/$mode.json"
+            # As in the test job: `record --verify` accepts a failed diff.sh only when the
+            # record's triaged mismatches (BM-1) explain it.
+            diff_exit=0
             AIR2LEAN_DIFF_OPTIMIZE=$mode AIR2LEAN_DIFF_BACKEND=llvm \
-              AIR2LEAN_DIFF_REPORT="$summary" scripts/diff.sh || failed=1
-            python3 scripts/build-modes.py record --verify --summary "$summary" \
+              AIR2LEAN_DIFF_REPORT="$summary" scripts/diff.sh || diff_exit=$?
+            python3 scripts/build-modes.py record --verify --diff-exit "$diff_exit" --summary "$summary" \
               --zig "$(command -v zig)" --zig-version 0.16.0 --target aarch64-linux \
               --mode "$mode" --backend llvm --explicit-backend || failed=1
           done

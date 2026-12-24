@@ -24,6 +24,11 @@ stage2_x86_64 run's own translations, scripts/stage2-translations.py).
 Each run recreates DEST from scratch. DEST must be new or an earlier check tree (it holds a
 `.air2lean-check-tree.json` marker, written first), outside every tracked directory and cache.
 
+  check-tree.py host-goldens VERSION
+
+Prints the `PATH=SOURCE` pairs that `--host-goldens VERSION` replaces on this host, one per line,
+for a tree that is already a private copy (scripts/build-mode-docker.sh's container).
+
   check-tree.py check-models VERSION EXAMPLE...
 
 Fails unless each example's `Proofs/<Ex>/Gen.lean` in this tree (the checkout or a check tree)
@@ -233,6 +238,8 @@ def main(argv=None):
     make.add_argument('--replace', action='append', default=[], metavar='PATH=SOURCE')
     make.add_argument('--host-goldens', metavar='VERSION',
                       help="replace each example's module with this host's committed translation")
+    goldens = sub.add_parser('host-goldens')
+    goldens.add_argument('version')
     models = sub.add_parser('check-models')
     models.add_argument('version')
     models.add_argument('examples', nargs='+')
@@ -240,6 +247,9 @@ def main(argv=None):
     try:
         if args.command == 'check-models':
             check_models(args.version, args.examples)
+        elif args.command == 'host-goldens':
+            for spec in host_goldens(args.version):
+                print(spec)
         else:
             # An explicit --replace of a module wins over its host golden (the later spec wins).
             create(args.dest, (host_goldens(args.host_goldens) if args.host_goldens else []) + args.replace)

@@ -6,17 +6,21 @@
 # backend's own translations instead (scripts/stage2-translations.py), and the examples that the
 # backend rules reject or that the backend cannot compile are left out of the run and its record.
 # Each mode's summary goes to <output-dir>/<mode>.json, and its record to
-# assurance/build-mode-runs/ (scripts/build-modes.py record; --verify compares instead).
+# assurance/build-mode-runs/ (scripts/build-modes.py record; --verify compares instead). A run with
+# mismatches is recorded only when FILE (JSON, one entry per function) triages exactly those.
 #
-# usage: scripts/build-mode-native.sh [--verify] <version> <llvm|stage2_x86_64> <output-dir> \
-#          <Debug|ReleaseSafe|ReleaseFast|ReleaseSmall>...
+# usage: scripts/build-mode-native.sh [--verify | --triage FILE] <version> <llvm|stage2_x86_64> \
+#          <output-dir> <Debug|ReleaseSafe|ReleaseFast|ReleaseSmall>...
 # Env: AIR2LEAN_EXAMPLES (default: this host's default selection), AIR2LEAN_ZIG (default: the
 # stock Zig of <version>, scripts/cas.py host-zig). Run it under scripts/build-guard.py.
 set -euo pipefail
 
-verify=
-if [ "${1:-}" = --verify ]; then verify=--verify; shift; fi
-[ "$#" -ge 4 ] || { sed -n 11,14p "$0" >&2; exit 2; }
+record_args=()
+case "${1:-}" in
+  --verify) record_args=(--verify); shift ;;
+  --triage) record_args=(--triage "$(realpath "${2:?--triage needs a file}")"); shift 2 ;;
+esac
+[ "$#" -ge 4 ] || { sed -n 12,15p "$0" >&2; exit 2; }
 version=$1 backend=$2 out=$3
 shift 3
 # The record derives its target from uname and hashes the compiler below. diff.sh
@@ -66,16 +70,16 @@ status=0
 for mode in "$@"; do
   summary=$out/$mode.json
   echo "== $version $target $mode $backend: $examples"
-  if ! (cd "$tree" && AIR2LEAN_ZIG=$zig AIR2LEAN_DIFF_OPTIMIZE=$mode AIR2LEAN_DIFF_BACKEND=$backend \
-      AIR2LEAN_EXAMPLES=$examples AIR2LEAN_DIFF_REPORT=$summary bash scripts/diff.sh) >"$out/diff-$mode.log" 2>&1; then
-    # A failed run (a mismatch, a build error) never replaces or verifies a committed record.
-    status=1
-    echo "scripts/diff.sh failed: $out/diff-$mode.log (no record written)" >&2
-    tail -n 15 "$out/diff-$mode.log"
-    continue
-  fi
+  diff_exit=0
+  (cd "$tree" && AIR2LEAN_ZIG=$zig AIR2LEAN_DIFF_OPTIMIZE=$mode AIR2LEAN_DIFF_BACKEND=$backend \
+      AIR2LEAN_EXAMPLES=$examples AIR2LEAN_DIFF_REPORT=$summary bash scripts/diff.sh) \
+      >"$out/diff-$mode.log" 2>&1 || diff_exit=$?
+  [ "$diff_exit" -eq 0 ] || echo "scripts/diff.sh exited $diff_exit: $out/diff-$mode.log" >&2
   tail -n 15 "$out/diff-$mode.log"
-  python3 -B scripts/build-modes.py record $verify --summary "$summary" --zig "$zig" \
+  # A failed run (an untriaged mismatch, a build error) never replaces or verifies a committed
+  # record: `record` accepts a failure only when the triaged mismatches explain it.
+  python3 -B scripts/build-modes.py record ${record_args[@]+"${record_args[@]}"} \
+    --diff-exit "$diff_exit" --summary "$summary" --zig "$zig" \
     --zig-version "$version" --target "$target" --mode "$mode" --backend "$backend" \
     --explicit-backend ${excluded[@]+"${excluded[@]}"} || status=1
 done
