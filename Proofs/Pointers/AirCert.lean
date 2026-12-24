@@ -12363,9 +12363,77 @@ theorem addDown_fix (args : List Value) :
 theorem addDown_calls : Walk.everyBody (callsIn (["pointers.addDown"] : List String)) air_addDown.body.toList = true := by
   simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_addDown, source_0, callee_0]
 
+/-- `pointers.addDown`: the generated definition is below every oracle that the clique does not leave. -/
+theorem addDown_least (o : Oracle)
+    (h₁ : ∀ n ∈ (["pointers.addDown"] : List String), ∀ f, program.lookup n = some f → ∀ args, Lean.Order.PartialOrder.rel (execFunc program o f args) (o n args))
+    (h₂ : ∀ c ∈ ([] : List String), ∀ args, o c args = callGen c args)
+    (a0 : Zig.Ptr) (a1 : BitVec 32) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (Pointers.addDown a0 a1).run m) ((o "pointers.addDown" [(Value.ptr a0), (Value.int false 32 a1)]).run m) := by
+  classical
+  let fixed0 := a0
+  have h_complete : (fun g => ∀ (a0 : Zig.Ptr) (a1 : BitVec 32) (m : Zig.Mem), a0 = fixed0 → Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (g a1).run m) ((o "pointers.addDown" [(Value.ptr a0), (Value.int false 32 a1)]).run m)) ((fun (v1 : BitVec 32) => Pointers.addDown fixed0 v1)) := by
+    apply Pointers.addDown.fixpoint_induct (p0 := fixed0) (motive := fun g => ∀ (a0 : Zig.Ptr) (a1 : BitVec 32) (m : Zig.Mem), a0 = fixed0 → Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (g a1).run m) ((o "pointers.addDown" [(Value.ptr a0), (Value.int false 32 a1)]).run m))
+    ·
+      apply Lean.Order.admissible_pi; intro a0
+      apply Lean.Order.admissible_pi; intro a1
+      apply Lean.Order.admissible_pi; intro m
+      apply Lean.Order.admissible_pi; intro hfixed
+      apply Lean.Order.admissible_apply (fun _ (r : Zig.MemM (Unit)) => Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (r).run m) ((o "pointers.addDown" [(Value.ptr a0), (Value.int false 32 a1)]).run m)) (x := a1)
+      exact adm_run _ _ _
+    ·
+      intro g_0 hg_0
+      intro a0 a1 m hfixed
+      have hfixed0 := hfixed
+      subst a0
+      refine Lean.Order.PartialOrder.rel_trans (y := (execFunc program o air_addDown _).run _) ?_ (h₁ "pointers.addDown" (by decide) _ lookup_addDown _ m)
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_addDown, policy_addDown, entry_addDown, frame_addDown, source_0, callee_0, typed_addDown_ok, callGen, Env.val, Frame.cell]
+      all_goals repeat (first
+        | with_reducible exact Lean.Order.PartialOrder.rel_refl
+        | exact hg_0 _ _ _ rfl
+        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hg_0 _ _ _ rfl))
+           simp only [bind_map_left]
+           first
+           | refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_
+           | (conv => lhs; rw [← bind_pure_comp]
+              refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
+           rintro r _
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_addDown, policy_addDown, entry_addDown, frame_addDown, source_0, callee_0, typed_addDown_ok, callGen, Env.val, Frame.cell])
+        | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_addDown, policy_addDown, entry_addDown, frame_addDown, source_0, callee_0, typed_addDown_ok, callGen, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_addDown, policy_addDown, entry_addDown, frame_addDown, source_0, callee_0, typed_addDown_ok, callGen, Env.val, Frame.cell, *])
+        | (with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | (simp only [map_bind]; with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | exact Lean.Order.PartialOrder.rel_refl
+        | (apply Lean.Order.MonoBind.bind_mono_right; intro))
+  exact h_complete a0 a1 m rfl
+
+theorem least_0 (o : Oracle)
+    (h₁ : ∀ n ∈ (["pointers.addDown"] : List String), ∀ f, program.lookup n = some f → ∀ args, Lean.Order.PartialOrder.rel (execFunc program o f args) (o n args))
+    (h₂ : ∀ c ∈ ([] : List String), ∀ args, o c args = callGen c args) :
+    ∀ n ∈ (["pointers.addDown"] : List String), ∀ args, Lean.Order.PartialOrder.rel (callGen n args) (o n args) := by
+  intro n hn args
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hn
+  rcases hn with rfl
+  · by_cases h : typed_addDown args = true
+    ·
+      replace h : argsOk air_addDown [0, 1] args = true := h
+      obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+      obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+      obtain rfl := argsOk_nil h
+      replace h0 : valOk (.ptr "one" false 5) v0 = true := h0
+      rw [valOk_ptr (hs := by decide) h0]
+      replace h1 : valOk (.int false 32) v1 = true := h1
+      rw [valOk_int h1]
+      generalize v0.toPtr = p0
+      generalize (v1.toBV 32) = p1
+      rw [callGen_addDown]
+      exact map_le_run fun m => addDown_least o h₁ h₂ p0 p1 m
+    · simp only [callGen, h, Bool.false_eq_true, ite_false]
+      exact stuck_le_run
+
 theorem callees_0 : ∀ n ∈ (["pointers.addDown"] : List String), ∀ args,
-    Lean.Order.PartialOrder.rel (run program n args) (callGen n args) := by
-  refine run_le_recursive (names := ([] : List String)) ?_ ?_
+    (run program n args) = (callGen n args) := by
+  refine run_eq_recursive (names := ([] : List String)) ?_ ?_ least_0
   · intro n hn f hf
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hn
     rcases hn with rfl
@@ -12374,77 +12442,9 @@ theorem callees_0 : ∀ n ∈ (["pointers.addDown"] : List String), ∀ args,
     intro c hc
     cases hc
 
-open Classical in
-/-- The approximated generated definitions of a recursive clique as the answers to its calls. -/
-noncomputable def approx_0 (g_addDown : (BitVec 32) → Zig.MemM (Unit)) (fixed0 : Zig.Ptr) : Oracle
-  | "pointers.addDown", args =>
-    if typed_addDown args then (if ((args.getD 0 .void).toPtr) = fixed0 then ((fun _ => Value.void) <$> g_addDown ((args.getD 1 .void).toBV 32)) else StateT.lift stuck)
-    else StateT.lift stuck
-  | _, _ => StateT.lift stuck
-
-/-- `pointers.addDown`: the generated definition has a behaviour only where the program does. -/
-theorem addDown_complete (p0 : Zig.Ptr) (p1 : BitVec 32) :
-    Lean.Order.PartialOrder.rel ((fun _ => Value.void) <$> (Pointers.addDown p0 p1)) (run program "pointers.addDown" [(Value.ptr p0), (Value.int false 32 p1)]) := by
-  have h : ∀ (fixed0 : Zig.Ptr) , (fun g => ∀ (p1 : BitVec 32), Lean.Order.PartialOrder.rel ((fun _ => Value.void) <$> g p1) (run program "pointers.addDown" [(Value.ptr fixed0), (Value.int false 32 p1)]))
-      ((fun (v1 : BitVec 32) => Pointers.addDown fixed0 v1)) := by
-    intro fixed0
-    apply Pointers.addDown.fixpoint_induct (p0 := fixed0) (motive := fun g => ∀ (p1 : BitVec 32), Lean.Order.PartialOrder.rel ((fun _ => Value.void) <$> g p1) (run program "pointers.addDown" [(Value.ptr fixed0), (Value.int false 32 p1)]))
-    ·
-      apply Lean.Order.admissible_pi; intro p1
-      apply Lean.Order.admissible_apply (fun _ (g : Zig.MemM (Unit)) => Lean.Order.PartialOrder.rel ((fun _ => Value.void) <$> g) (run program "pointers.addDown" [(Value.ptr fixed0), (Value.int false 32 p1)])) (x := p1)
-      exact le_run_adm _ _
-    ·
-      intro g_0 hg_0 p1
-      refine le_run_step (A := approx_0 g_0 fixed0) lookup_addDown addDown_calls (fun m => ?_) ?_
-      ·
-        simp only [air_addDown, air_sem, policy_addDown, entry_addDown, frame_addDown, source_0, callee_0, typed_addDown_ok, approx_0, callGen, eq_self]
-      · intro c hc
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-        rcases hc with rfl
-        · intro args
-          by_cases h : typed_addDown args = true
-          ·
-            replace h : argsOk air_addDown [0, 1] args = true := h
-            obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
-            obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
-            obtain rfl := argsOk_nil h
-            replace h0 : valOk (.ptr "one" false 5) v0 = true := h0
-            rw [valOk_ptr (hs := by decide) h0]
-            replace h1 : valOk (.int false 32) v1 = true := h1
-            rw [valOk_int h1]
-            generalize v0.toPtr = p0
-            generalize (v1.toBV 32) = p1
-            rcases Classical.em (p0 = fixed0) with rfl | e0
-            rotate_left
-            ·
-              simp only [approx_0, typed_addDown_ok, air_sem, e0, ite_true, ite_false]
-              exact stuck_le_run
-            simp only [approx_0, typed_addDown_ok, air_sem, eq_self, ite_true, ite_false]
-            exact hg_0 p1
-          · simp only [approx_0, h, Bool.false_eq_true, ite_false]
-            exact stuck_le_run
-  exact h p0 p1
-
 /-- `pointers.addDown` answers its callers as `callGen`. -/
 theorem addDown_callee : ∀ args, (run program "pointers.addDown" args) = (callGen "pointers.addDown" args) :=
-  fun args => by
-  by_cases h : typed_addDown args = true
-  ·
-    replace h : argsOk air_addDown [0, 1] args = true := h
-    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
-    obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
-    obtain rfl := argsOk_nil h
-    replace h0 : valOk (.ptr "one" false 5) v0 = true := h0
-    rw [valOk_ptr (hs := by decide) h0]
-    replace h1 : valOk (.int false 32) v1 = true := h1
-    rw [valOk_int h1]
-    generalize v0.toPtr = p0
-    generalize (v1.toBV 32) = p1
-    have hle := callees_0 "pointers.addDown" (by decide) [(Value.ptr p0), (Value.int false 32 p1)]
-    rw [callGen_addDown] at hle ⊢
-    exact Lean.Order.PartialOrder.rel_antisymm hle (addDown_complete p0 p1)
-  · simp only [callGen, h, Bool.false_eq_true, ite_false]
-    exact run_illTyped lookup_addDown h
+  callees_0 "pointers.addDown" (by decide)
 
 /-- `pointers.addDown`: the program equals the generated definition. -/
 theorem addDown_run (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
@@ -12454,6 +12454,7 @@ theorem addDown_run (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
   simp only [air_sem]
 
 theorem air_sumTo_name : air_sumTo.name = "pointers.sumTo" := rfl
+theorem air_sumTo_dialect : air_sumTo.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_sumTo_body : air_sumTo.body =
   #[⟨0, 0, (.arg 0)⟩,
     ⟨21, 2, (.line 2)⟩,
@@ -12515,11 +12516,12 @@ theorem sumTo_loop6_body (args : List Value) (env : Env) (st : Frame) (x0 : BitV
     ⟨18, 5, (.repeat 6)⟩]) env).run (Frame.setCell st 3 (some (Value.int false 32 s.i)))).run m =
       ((fun r => (enc_sumTo r.1, (Frame.setCell st 3 (some (Value.int false 32 r.2.i))))) <$> (Pointers.sumTo.loop6 x0 x1).run s).run m := by
   conv => rhs; rw [Pointers.sumTo.loop6]
-  simp only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, typed_addTo_ok, callGen, h0, h1, h3, Env.val, Frame.cell]
+  simp only [air_sumTo_name, air_sumTo_dialect, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, typed_addTo_ok, callGen, h0, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
-    | rfl
+    | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
 
 theorem sumTo_loop6_comm (args : List Value) (env : Env) (st : Frame) (x0 : BitVec 32) (x1 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.int false 32 x0))) (h1 : env 1 = some (3, (Value.ptr x1))) (h3 : env 3 = some (4, .cell 3)) (s : Pointers.sumToLocals) :
@@ -12588,14 +12590,15 @@ theorem sumTo_step (p0 : BitVec 32) (m : Zig.Mem) :
     (execFunc program callGen air_sumTo [(Value.int false 32 p0)]).run m =
       (fun r => ((Value.int false 64 r.1), r.2)) <$> (Pointers.sumTo p0).run m := by
   conv => rhs; rw [Pointers.sumTo]
-  simp only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, typed_addTo_ok, callGen, sumTo_loop6, Env.val, Frame.cell]
+  simp only [air_sumTo_name, air_sumTo_dialect, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, typed_addTo_ok, callGen, sumTo_loop6, Env.val, Frame.cell]
   all_goals repeat (first
-    | rfl
+    | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => sumTo_loop6_exits _ _ _ _ r hr) ?_
-       rintro ⟨⟨e, s⟩, m⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, typed_addTo_ok, callGen, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       rintro ⟨⟨e, s⟩, m⟩ ⟨ha, hk⟩
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumTo_name, air_sumTo_dialect, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, typed_addTo_ok, callGen, sumTo_loop6, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
 
 theorem sumTo_fix (args : List Value) :
     execFunc program callGen air_sumTo args = callGen "pointers.sumTo" args := by

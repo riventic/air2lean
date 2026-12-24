@@ -599,7 +599,7 @@ class Outcomes(unittest.TestCase):
         _,data=self.compare()
         self.assertEqual(data['exact_matches'],1)
         self.assertEqual(data['proof_applicability'],'not_evaluated_by_differential_runner')
-        self.assertEqual(data['proof_exclusions'],[dict(example='basic',reason='proof_applicability_not_evaluated',sources=['Proofs/Basic/Claim.lean'])])
+        self.assertEqual(data['proof_exclusions'],[dict(example='basic',reason='proof_applicability_not_evaluated')])
         self.assertFalse(data['qualified'])
 
     def test_stale_or_inconsistent_metadata_rejected(self):

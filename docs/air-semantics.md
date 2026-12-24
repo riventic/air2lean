@@ -169,7 +169,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Optionals and error unions | `is_null`/`is_non_null`, `optional_payload`, `wrap_optional`, `is_err`/`is_non_err`, `unwrap_errunion_payload`/`_err`, `wrap_errunion_payload`/`_err`, `try`; their constants | `Option α`, `Except Zig.ErrName α`; `Zig.optPayload`, `Zig.isErr`, `Zig.unwrapPayload`, `Zig.unwrapErr`; `try` a `match` | normalization: the generated value encoded (`Value.ofOpt`, `Value.ofExcept`) and one lemma per operation (`optGet_ofOpt`, …) | **done** as values (registers, returns, calls) for payloads that are integers, `bool` or `void`; not pointer optionals, not in memory (`is_null_ptr`, `optional_payload_ptr`, …), not as parameters yet |
 | Enums and names | enum parameters, results and register locals; `is_named_enum_value`, `tag_name`, `error_name` | the generated inductive type (a structure for a non-exhaustive enum) with `toBits`, `ofInt?`, `isNamed`, `tagName`; `errorNameOf` | per enum, lemmas that relate a value to its tag (`<E>.ofBits_bits`, `<E>.inv`, `<E>.named`, `<E>.tagName`); `errorName` for the error names; then normalization. The generic parts are in `Air2Lean/SemNames.lean` (`valOk_enum`, `tagNameIn_tree`, `errorNameIn_idxOf`) | **done** for an integer tag; a certificate's program has the name blocks (`Sem.withNames`), not the global blocks |
 | Error sets | error parameters and results; `bitcast` between error sets, `@intFromError`, `@errorFromInt`, `cmp_lte_errors_len` | `Zig.ErrName`; `Zig.errorIn`, `Zig.intFromErrorIn`, `Zig.errorFromIntIn` on `errorTable` | normalization. The Lean type `Zig.ErrName` has every name, so a parameter of a declared set adds a hypothesis `e<i>` to `f_step`, `f_run` and `f_complete`: the argument is one of the set's errors (`valOk_err_contains`). `f_fix` and `f_sound` need none | **done**; with a parameter of a declared set, a function that has a loop or a slice parameter is excluded, and one that makes certified calls has no `_complete`; a cast of an error union and a comparison of errors are excluded |
-| Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done**; a recursive function in `Zig.MemM` or with a slice parameter that has a loop gets `_sound` only; a recursive memory clique charges its frame in both (`Program.framed`: `Zig.enterFrame`/`Zig.leaveFrame`, STK-01) |
+| Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done**; a recursive memory clique charges its frame in both (`Program.framed`: `Zig.enterFrame`/`Zig.leaveFrame`, STK-01) |
 | Loops | `loop`/`repeat` | a separate `f.loop<n>` definition under `Zig.loop` with an `f.again<n>` predicate | loop commutation ([§Loops](#loops)) | **done** (`loop_comm` in `Zig.MemM`, `loop_comm_pure` in `Zig.M`) |
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | normalization: the semantics allocates at the `alloc`, which is equal when only `arg`, `dbg_stmt` and other `alloc`s come before it ([§Locals](#locals)) | **done** (allocated before any effect, at the top level) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
@@ -412,10 +412,8 @@ function's own callers. The certificate instantiates it once per function:
   `f_call`. `f_run` restates it for a caller that read the items, in the form of `f_step`.
 * Recursive views have it by two fixpoint inductions. The one over the program (`run_view_le`), whose step is
   `f_call`, gives every run of the AIR that has a behaviour (`RelLe true`). The one over the generated
-  definitions (`f_complete`, by the clique's own `fixpoint_induct`) gives the converse: the AIR terminates
-  when the generated definition does. Its step replaces the clique by an approximation, `viewApprox_<k>`
-  answers the calls by it, and `execFunc_viewCalls_ge` composes them. A recursive function that also has a
-  loop has the first direction only and ends in `f_sound`, and so do its callers.
+  definitions gives the converse, `f_complete`: the AIR terminates when the generated definition does
+  ([§Recursive cliques](#recursive-cliques)).
 
 Outside stay a call with a slice that is not the function's own parameter, or at another item type or
 alignment (`viewCallsOf`).
@@ -455,19 +453,42 @@ The certificate (`callersCert`) answers the calls of a caller by `callGen`, over
 with the slices read first. `f_step` is the normalization over it, `f_callee` says that a function of the
 program answers as `callGen` from memories up to reads (`Agrees`), and `f_run` restates it for one call. The
 callee may be a function of slices, one certified by an equality, or another such caller; the slice may be any
-value, not only a parameter. A clique of callers goes by the same two inductions (`agrees_recursive` and
-`f_complete`, whose step is `agrees_run_step`).
+value, not only a parameter.
 
 A caller that reaches no function of slices has no reads to forget: its `f_callee` and `f_run` are equalities
-of the whole run, memory included, by its callees' equalities (`run_eq`), and for a clique by
-`run_le_recursive` and `f_complete` (`le_run_step`).
+of the whole run, memory included, by its callees' equalities (`run_eq`).
 
-A clique with a loop, and a caller of a function with soundness only, ends in `f_sound`: it says nothing where
-the program has no behaviour.
+A clique of callers has the same two statements (`agrees_eq_recursive`, `run_eq_recursive`;
+[§Recursive cliques](#recursive-cliques)). A caller of a function with soundness only ends in `f_sound`: it
+says nothing where the program has no behaviour.
 
 Outside stay a caller without memory, a caller where it or a callee has a parameter of a declared error set
 (the calls are answered only at arguments of the parameters' types, which the Lean type of an error does not
 say), and a callee of slices that returns a pointer.
+
+#### Recursive cliques
+
+The compiler makes the functions of a recursive clique, and every loop that calls one of them, one
+`partial_fixpoint` clique. In a step of its `fixpoint_induct` a loop's iteration is an arbitrary approximation,
+so the loop is no run of the interpreter under any call oracle, and no equation of the step compares the two.
+One inequality does, for every number and nesting of loops and every size of the clique:
+
+* **Least answers** (`f_least`). Let `o` be any oracle that no body of the clique leaves: the interpreter's run
+  of each body under `o` is below `o`'s answer, and `o` answers the other callees as the generated definitions
+  do. Then the generated definitions are below `o`. The motive of a function is that inequality, and the motive
+  of a loop's iteration is that it is below `execIteration` under `o`
+  (`loop_comm_run_le`, `loop_comm_pure_le`). A loop without a call of the clique has the same lemma without an
+  induction.
+* **The converse** follows by a choice of `o`. For an equality it is the program's own `run`
+  (`run_eq_recursive`). Up to reads it is `agreeing`: the generated definition's answer where it agrees with the
+  program, and no behaviour elsewhere (`agrees_eq_recursive`). For functions of slices `viewAgreeing` is the
+  same from the outermost call's memory (`viewAgreeing_closed`, per function `f_closed`; `viewAgreeing_ge`).
+
+A generated definition that is not the least solution of its equations would pass `f_step` and `f_sound`, and
+fails here.
+
+The induction is one declaration with a step for each function and loop of the clique, so the certificate gives
+it Lean's default `maxHeartbeats` for each of them (`inductionBudget`).
 
 ### Canonicalization (V02)
 
@@ -493,7 +514,7 @@ the final function changes nothing. `≈` is:
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
 | 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an operand that is no pointer (an integer constant, or an instruction whose static type is no plain pointer) past any instruction: equality. `x <= x + y` after its `add`, with `x`'s static type unsigned at the `add`'s type: equality. `x <= x + y` with `x` signed and a duplicate of two pointers past an instruction that may change the memory: no theorem; the first is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate and `x <= x + y`, `DupCheck.execFunc_dupTyped` (the walk with the environment typing `Drop.EnvT`, `Walk.execFunc_walk_inv`) plus `CanonCertificate.dupBound`; every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
-| 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([below](#the-refinement-that-admits-illegal-behaviour-before)) |
+| 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([below](#the-refinement-that-admits-illegal-behaviour-before)). The third pattern, a whole-array `load` then `array_elem_val`, has no theorem: the fold reads one item where the AIR reads all, so it is made only in a local whose address no other thread can get (`Raw.unsharedAllocs`), and it stays trusted ([audit](architecture-audit/2026-12-24-narrowed-reads.md)) |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk .le`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
 | `dropDeadRuntimeLanePtrs` | neither: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)). What holds is `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`: a pointer formation that nothing reads goes, over the silent step `Sem.evalMem_silent`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)); a lane pointer of a plain pointer type leaves `trusted-Canon` for `ub-refined-Canon`, and one as Zig exports it (a bit-pointer, whose formation `Sem` leaves stuck inside the count, so `≼` is vacuous there) stays trusted ([audit](architecture-audit/canon-drop-rewrites.md)) |
@@ -1362,6 +1383,10 @@ causal controls on fabricated outcomes.
 * `tests/roadmap/air-semantics/CanonCopyCast.lean` (`lake env lean --run`): a copy read through a
   cast to a stricter alignment is not its value (`cast_not_refined`), and `forwardReadOnlyCopies`
   leaves it alone ([audit](architecture-audit/2026-12-24-canon-copy-cast.md)).
+* `tests/roadmap/air-semantics/CanonItemReads.lean` (`lake env lean --run`): a whole-array load races
+  with a write of another item and the read of one item does not (`whole_race`), and `itemReads`
+  leaves such a load alone; what the remaining folds change (`local_undef`, `aligned_item`;
+  [audit](architecture-audit/2026-12-24-narrowed-reads.md)).
 * `tests/roadmap/air-semantics/CanonCheck.lean` (`lake env lean --run`): the three boundaries of
   `dropTrueChecks` (`0 <= x` no equality; `x <= x + y` and a duplicate pointer comparison after a
   call not `≼`), the instance of the function theorem (`zero_le`), the causal controls of
@@ -1393,7 +1418,8 @@ causal controls on fabricated outcomes.
   lemma); a hand-written caller fixture gets `_eq`; the Zig 0.15.2 slices goldens certify their
   expected functions and the fresh certificate checks; so do the functions of
   `tests/roadmap/view-calls` (Zig 0.17.1) that pass their slices on: recursive, mutually
-  recursive, with two slices in both orders, with a `try` and no loop.
+  recursive, recursive in nested loops, with two slices in both orders, with a `try` and no loop. A
+  generated module with another operator in a recursive loop breaks the loop's lemma and `_least`.
 * `tests/roadmap/air-semantics/mutations.py` (Q02, [mutation-map.md](mutation-map.md)): the
   interpreter and the trusted rewrites themselves are mutated, in a check tree. `SemArms.lean`
   states the meaning of every instruction kind of the fragment on concrete inputs (a literal
@@ -1448,20 +1474,18 @@ instruction. Each theorem unfolds only its own function.
 
 Ordered by the functions they unlock in the committed examples:
 
-1. **Termination** for recursive functions of slices and for callers with memory, whose theorems say
-   nothing where the program has no behaviour ([§Pure-function slices](#pure-function-slices)).
-2. **Certificates over memory values** (the arms exist, no committed example certifies one):
+1. **Certificates over memory values** (the arms exist, no committed example certifies one):
    optionals and error unions in memory (`pointers.setOpt`, `pointers.bumpOpt`), aggregates and
    enums (`basic.weightedTardiness`, `variants`), floats and vectors.
-3. **Remaining value kinds**: `==` and `!=` of errors, slices and optionals of other payloads
+2. **Remaining value kinds**: `==` and `!=` of errors, slices and optionals of other payloads
    than pointers; pointers in memory at a 32-bit target.
-4. **Wider locals and loops**: registers allocated inside or after a loop, escaping locals
+3. **Wider locals and loops**: registers allocated inside or after a loop, escaping locals
    allocated after an effect, nested loops in a function with escaping locals.
-5. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)), with the placement
+4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)), with the placement
    obstruction of [§Locals](#locals) for the projections of `forwardReadOnlyCopies`.
-6. **Completeness of recursion with a loop** for functions in `Zig.MemM` and functions of slices: the loop
-   lemmas are over the generated definitions, not over their approximations (`clique?`).
-7. **Concurrency**: a step relation over `Zig.ConcM` (atomics, threads, futex); then the
+5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
+   `f_sound`: the Lean type of an error does not say which errors the parameter allows.
+6. **Concurrency**: a step relation over `Zig.ConcM` (atomics, threads, futex); then the
    `Thread.*` and `Io.*` functions that the 25 concurrent exclusions are.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

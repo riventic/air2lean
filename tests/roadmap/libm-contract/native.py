@@ -161,9 +161,9 @@ def judge(op, fmt, x, r):
             return (None if r == x else 'expected the zero operand'), None
         if op.startswith('log'):
             return (None if r == fmt.sign | fmt.infinity else 'expected -inf'), None
-    if fmt.infinite(r) and op not in ('exp', 'exp2'):
-        return 'infinite result', None
     real = exact(op, value, fmt)
+    if fmt.infinite(r) and (real >= -fmt.maximum if r & fmt.sign else real <= fmt.maximum):
+        return 'infinite result', None
     at = fmt.ordinal(r)
     below, here, above = fmt.at(at - 1), fmt.at(at), fmt.at(at + 1)
     for neighbour in (below, here, above):

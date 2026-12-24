@@ -10,7 +10,8 @@ a hand-built raw function on which the rewrite's own condition decides the outco
 
 * a rewrite that drops, forwards or moves an instruction must leave unchanged a function that
   differs from its pattern in exactly the condition that makes the rewrite meaning-preserving
-  (a read before the copy's store, a write between a load and its item read, a signed `0 <= x`,
+  (a read before the copy's store, a write between a load and its item read, a whole-array load
+  through an address that another thread can have, a signed `0 <= x`,
   a pointer comparison repeated after a call, a read placeholder or lane pointer, a load that is
   no pointer formation);
 * a rewrite that only renames or renumbers must give the one right result (an integer `bit_and`
@@ -49,12 +50,22 @@ def tPC : TyId := 16
 def tPVolatile : TyId := 17
 /-- `*align(2) u8`. -/
 def tPU8Aligned : TyId := 18
+/-- `[8]u8` and `*[8]u8`, a bit-pointer to a `[4]u8`, `struct { x: u8, a: [4]u8 }` and a pointer to
+it, and `*volatile [4]u8`. -/
+def tArr8 : TyId := 19
+def tPArr8 : TyId := 20
+def tPArrBits : TyId := 21
+def tStruct : TyId := 22
+def tPStruct : TyId := 23
+def tPArrVolatile : TyId := 24
 
 def types : Array Ty := #[
   .int false 8, .int true 32, .bool, .void, .noreturn, .ptr "one" false tU8, .ptr "one" true tU8,
   .ptr "c" false tU8, .int false 64, .array 4 tU8 false, .ptr "one" false tArr,
   .ptr "one" false tU8, .optional tPU8, .ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" true tU8,
-  .ptr "c" true tU8, .ptr "one" false tU8, .ptr "one" false tU8]
+  .ptr "c" true tU8, .ptr "one" false tU8, .ptr "one" false tU8, .array 8 tU8 false,
+  .ptr "one" false tArr8, .ptr "one" false tArr, .struct "S" "auto" #[("x", tU8), ("a", tArr)],
+  .ptr "one" false tStruct, .ptr "one" false tArr]
 
 def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
 
@@ -65,7 +76,9 @@ def layouts : Array Layout := #[
   { ptrLayout with runtimeLane := true }, { size := some 8, align := some 8 },
   { ptrLayout with ptrAlign := some 2 }, { ptrLayout with hostSize := 1 },
   { ptrLayout with allowzero := true }, ptrLayout, { ptrLayout with isVolatile := true },
-  { ptrLayout with ptrAlign := some 2 }]
+  { ptrLayout with ptrAlign := some 2 }, { size := some 8, align := some 1 }, ptrLayout,
+  { ptrLayout with hostSize := 5 }, { size := some 5, align := some 1, offsets := #[0, 1] }, ptrLayout,
+  { ptrLayout with isVolatile := true }]
 
 def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : RawInst :=
   { id, tag, ty := some ty, args, body := #[], thenBody := #[], elseBody := #[], cases := #[],
@@ -127,11 +140,31 @@ def copyThrough (t c : TyId) : RawFunc :=
 /-- The copy forwarded. -/
 def copyForwarded : RawFunc := fn .v0_16_0 #[tU8] #[arg 0 tU8 0, ret 5 (.inst 0)]
 
-/-- An array loaded whole, a write to it, then an item of the loaded value: the old item. -/
-def writeBetween : RawFunc :=
-  fn .v0_15_2 #[tPArr] #[arg 0 tPArr 0, inst 1 "load" tArr #[.inst 0],
-    inst 2 "store" tVoid #[.inst 0, .undef tArr], inst 3 "array_elem_val" tU8 #[.inst 1, .int tU64 2],
-    ret 4 (.inst 3)]
+/-- Item 2 of a whole-array load of the type `t` through `p`, with `between` after the load. The
+function has the local `%2 : *[4]u8`, a copy of its first parameter; the second parameter `%1` is
+another `*[4]u8`. `uses` comes after the copy. -/
+def wholeRead (uses : Array RawInst := #[]) (p : InstId := 2) (t : TyId := tArr)
+    (between : Array RawInst := #[]) : RawFunc :=
+  fn .v0_15_2 #[tArr, tPArr] (#[arg 0 tArr 0, arg 1 tPArr 1, inst 2 "alloc" tPArr,
+      inst 3 "store" tVoid #[.inst 2, .inst 0]] ++ uses ++ #[inst 10 "load" t #[.inst p]] ++ between ++
+    #[inst 12 "array_elem_val" tU8 #[.inst 10, .int tU64 2], ret 13 (.inst 12)])
+
+/-- `wholeRead` with the pair as one item read. -/
+def itemRead (uses : Array RawInst := #[]) (p : InstId := 2) : RawFunc :=
+  let f := wholeRead uses p
+  { f with body := (f.body.filter (·.id != 10)).map fun i =>
+      if i.id == 12 then { i with tag := "ptr_elem_val", args := #[.inst p, .int tU64 2] } else i }
+
+/-- A local array loaded whole, a write to it, then an item of the loaded value: the old item. -/
+def writeBetween : RawFunc := wholeRead (between := #[inst 11 "store" tVoid #[.inst 2, .undef tArr]])
+
+/-- A call that gets the value `v`. -/
+def pass (id : InstId) (v : InstId) : RawInst :=
+  { inst id "call" tVoid #[.inst v] with callee := some (.func "canon.g" false) }
+
+/-- `%6`: a pointer of the type `t` to the field `a` of the struct local `%5`. -/
+def fieldPlace (t : TyId) : Array RawInst :=
+  #[inst 5 "alloc" tPStruct, inst 6 "struct_field_ptr_index_1" t #[.inst 5]]
 
 /-- The check `0 <= x` of a signed `x`: false for a negative one. -/
 def signedCheck : RawFunc :=
@@ -196,6 +229,32 @@ def checks : List (String × Bool) := [
   unchanged "forwardReadOnlyCopies.c.pointer" forwardReadOnlyCopies (copyThrough tPU8 tPC),
   unchanged "forwardReadOnlyCopies.volatile.alloc" forwardReadOnlyCopies (copyThrough tPVolatile tPConst),
   unchanged "itemReads.write.between" itemReads writeBetween,
+  -- A whole-array load becomes an item read in a local whose address no other thread can get
+  -- (`unsharedAllocs`, `localPlaces`; docs/architecture-audit/2026-12-24-narrowed-reads.md).
+  ("itemReads.local", itemReads wholeRead == itemRead),
+  ("itemReads.local.field", itemReads (wholeRead (fieldPlace tPArr) 6) == itemRead (fieldPlace tPArr) 6),
+  -- Item pointers, casts and pointer arithmetic that this function alone writes through.
+  ("itemReads.local.address.used",
+    let uses := #[inst 4 "ptr_elem_ptr" tPU8 #[.inst 2, .int tU64 1], inst 5 "store" tVoid #[.inst 4, .int tU8 7],
+      inst 6 "bitcast" tCPtr #[.inst 2], inst 7 "ptr_add" tCPtr #[.inst 6, .int tU64 3],
+      inst 8 "store_safe" tVoid #[.inst 7, .int tU8 7], inst 9 "dbg_var_ptr" tVoid #[.inst 2]]
+    itemReads (wholeRead uses) == itemRead uses),
+  unchanged "itemReads.other.pointer" itemReads (wholeRead (p := 1)),
+  unchanged "itemReads.escape.call" itemReads (wholeRead #[pass 4 2]),
+  unchanged "itemReads.escape.item.call" itemReads
+    (wholeRead #[inst 4 "ptr_elem_ptr" tPU8 #[.inst 2, .int tU64 1], pass 5 4]),
+  unchanged "itemReads.escape.int.call" itemReads (wholeRead #[inst 4 "bitcast" tU64 #[.inst 2], pass 5 4]),
+  unchanged "itemReads.escape.stored" itemReads (wholeRead #[inst 4 "store" tVoid #[.inst 1, .inst 2]]),
+  unchanged "itemReads.escape.stored.in.itself" itemReads (wholeRead #[inst 4 "store" tVoid #[.inst 2, .inst 2]]),
+  unchanged "itemReads.escape.slice" itemReads (wholeRead #[inst 4 "array_to_slice" tPU8 #[.inst 2]]),
+  unchanged "itemReads.escape.atomic" itemReads
+    (wholeRead #[{ inst 4 "atomic_load" tU8 #[.inst 2] with order := some "seq_cst" }]),
+  -- A load that can reach past the local, bits of a host integer, a volatile read (a device effect
+  -- of every item), and a load of another type.
+  unchanged "itemReads.cast.base" itemReads (wholeRead #[inst 4 "bitcast" tPArr8 #[.inst 2]] 4 tArr8),
+  unchanged "itemReads.bit.pointer" itemReads (wholeRead (fieldPlace tPArrBits) 6),
+  unchanged "itemReads.volatile" itemReads (wholeRead (fieldPlace tPArrVolatile) 6),
+  unchanged "itemReads.other.type" itemReads (wholeRead (t := tArr8)),
   unchanged "dropTrueChecks.signed" dropTrueChecks signedCheck,
   unchanged "dropTrueChecks.ptr.past.call" dropTrueChecks ptrDupPastCall,
   unchanged "dropTrueChecks.ptr.compared.before.call" dropTrueChecks ptrDupCompareBeforeCall,

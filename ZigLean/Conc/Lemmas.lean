@@ -225,16 +225,35 @@ theorem WP.pickC {count : Mem → Nat} {s : σ} {Q : Nat × σ → (ThreadId →
   WP.pickC_exists (fun k hk => let ⟨g, hi, hc⟩ := h k hk
     ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩) hcost
 
-/-- A stop where another thread can run first (`Zig.yieldC`). -/
+/-- A stop where another thread can run first (`ConcM.yield`). -/
+theorem WP.yield {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (ConcM.yield : ConcM Tgt Unit) Q G m n := by
+  refine WP.sync (fun k hk => ?_) hcost
+  obtain ⟨g, hi, hc⟩ := h k hk
+  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
+
+/-- `WP.yield` for the lifted stop (`Zig.yieldC`). -/
 theorem WP.yieldC {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.yieldC : CM Tgt σ Unit).run s) Q G m n := by
-  show P.WP t (ConcM.sync .yield >>= fun a => pure (a, s)) Q G m n
-  refine WP.bind (WP.sync (fun k hk => ?_) hcost)
-  obtain ⟨g, hi, hc⟩ := h k hk
-  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => WP.pure' (hc G₁ m₁ hg hi₁)⟩
+  show P.WP t (ConcM.yield >>= fun a => pure (a, s)) Q G m n
+  exact WP.bind (WP.yield (fun k hk => let ⟨g, hi, hc⟩ := h k hk
+    ⟨g, hi, fun G₁ m₁ hg hi₁ => WP.pure' (hc G₁ m₁ hg hi₁)⟩) hcost)
+
+/-- A step on state that other threads change (`Zig.callSharedC`): a stop, then the step. -/
+theorem WP.callSharedC {x : MemM α} {s : σ} {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      P.WP t ((Zig.callMC x : CM Tgt σ α).run s) Q G₁ { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.callSharedC x : CM Tgt σ α).run s) Q G m n := by
+  show P.WP t ((ConcM.yield >>= fun _ => ConcM.liftMem x) >>= fun a => pure (a, s)) Q G m n
+  rw [bind_assoc]
+  exact WP.bind (WP.yield h hcost)
 
 /-- The requests of a canceled group (`groupRequestFrom`): a thread whose ghost value `g` and
 invariant survive one request to any of the tasks keeps them over all of them, in any order. -/
@@ -2966,101 +2985,6 @@ theorem fork_clocks_one {c : Array VClock} {b : VClock} (h : c.size = 1) (u : Na
     obtain ⟨x, hx⟩ := List.length_eq_one_iff.mp this
     exact ⟨x, Array.toList_inj.mp (by simp [hx])⟩
   rcases (by omega : u = 0 ∨ u = 1) with rfl | rfl <;> rfl
-
-/-- A fork keeps the groups' awaiters. -/
-theorem Thread.fork_awaited {gated : Bool} {m m' : Mem} {c t : ThreadId} {g : Ptr}
-    (h : ((Thread.forkWith gated).run { m with current := t }).run = some (.ok (c, m'))) :
-    m'.groupAwaited g = m.groupAwaited g := by
-  rw [Proto.forkWith_run] at h
-  cases h
-  rfl
-
-/-- A group without an awaiter takes a new task. -/
-theorem Thread.groupAdd_run {m : Mem} {g : Ptr} (tid : ThreadId) (h : m.groupAwaited g = false) :
-    ((Thread.groupAdd g tid).run m).run = some (.ok ((),
-      { m with scOff := m.scOffIf true, groups := m.groups.push (g, .task tid) })) := by
-  unfold Thread.groupAdd
-  simp only [StateT.run_bind, StateT.run_get, pure_bind, h]
-  rfl
-
-/-- The take of a group without an awaiter: the current thread is its awaiter now, if it had a task. -/
-theorem Thread.groupTake_run {m : Mem} {g : Ptr} (h : m.groupAwaited g = false) :
-    ((Thread.groupTake g).run m).run = some (.ok (m.groupTasks g,
-      { m with
-        scOff := m.scOffIf true
-        groups := (m.groups.filter fun e => e.1 != g) ++
-          if (m.groupTasks g).isEmpty then #[] else #[(g, .awaiter m.current)] })) := by
-  unfold Thread.groupTake
-  simp only [StateT.run_bind, StateT.run_get, pure_bind, h]
-  rfl
-
-theorem Thread.groupDone_run (g : Ptr) (m : Mem) :
-    ((Thread.groupDone g).run m).run = some (.ok ((),
-      { m with groups := m.groups.filter (· != (g, .awaiter m.current)) })) := rfl
-
-/-- The thread outcome of `Io.Group.async(g, io, f, args)`: a spawn of `tgt`, which the group at
-`g` records, or, when the environment's assignment fails (a proof with `Proto.spawnFails`), the
-task in the caller (`fallback`). No thread awaits the group (`Mem.groupAwaited`). -/
-theorem WP.groupAsyncCFail {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
-      (P.spawnFails = true →
-        P.WP t ((Zig.callC fallback : CM Tgt σ Unit).run s) Q G₁ { m₁ with current := t } k) ∧
-      ∃ g₀, P.init tgt g₀ ∧ m₁.groupAwaited g = false ∧ ∀ child m',
-        (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
-        Q ((), s) (upd G₁ child g₀)
-          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, .task child) } k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n := by
-  unfold Zig.groupAsyncC
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.bind (WP.sync (fun k hk => ?_) hcost))
-  obtain ⟨gh, hi, hc⟩ := h k hk
-  refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
-  obtain ⟨hfail, g₀, hg₀, hna, hk'⟩ := hc G₁ m₁ hg hi₁
-  refine ⟨fun hp e => WP.pure' (hfail hp), g₀, hg₀, fun child m' hf => WP.pure' ?_⟩
-  dsimp only
-  exact WP.callMC_ok (Thread.groupAdd_run child ((Thread.fork_awaited hf).trans hna)) rfl
-    (hk' child m' hf)
-
-/-- `WP.groupAsyncCFail` in a proof for `available` environments only. -/
-theorem WP.groupAsyncC {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
-      ∃ g₀, P.init tgt g₀ ∧ m₁.groupAwaited g = false ∧ ∀ child m',
-        (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
-        Q ((), s) (upd G₁ child g₀)
-          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, .task child) } k)
-    (hsf : P.spawnFails = false := by rfl)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n :=
-  WP.groupAsyncCFail (fun k hk => by
-    obtain ⟨gh, hi, hc⟩ := h k hk
-    exact ⟨gh, hi, fun G₁ m₁ hg hi₁ => ⟨(fun hp => by rw [hsf] at hp; cases hp), hc G₁ m₁ hg hi₁⟩⟩)
-    hcost
-
-/-- A deferred `Io.Group.async` task (`groupDeferC`): a gated spawn of `tgt`, which the group at
-`g` records (no thread awaits it, `Mem.groupAwaited`); in strict mode the task's ghost value satisfies
-`joins` (it waits at its `gate`). -/
-theorem WP.groupDeferC {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
-      ∃ g₀, P.init tgt g₀ ∧ (P.strict = true → P.joins g₀) ∧ m₁.groupAwaited g = false ∧
-        ∀ child m',
-        (Thread.forkGated.run { m₁ with current := t }).run = some (.ok (child, m')) →
-        Q ((), s) (upd G₁ child g₀)
-          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, .task child) } k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.groupDeferC g io tgt : CM Tgt σ Unit).run s) Q G m n := by
-  unfold Zig.groupDeferC
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.bind (WP.sync (fun k hk => ?_) hcost))
-  obtain ⟨gh, hi, hc⟩ := h k hk
-  refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
-  obtain ⟨g₀, hg₀, hj₀, hna, hk'⟩ := hc G₁ m₁ hg hi₁
-  refine ⟨g₀, hg₀, hj₀, fun child m' hf => WP.pure' ?_⟩
-  exact WP.callMC_ok (Thread.groupAdd_run child ((Thread.fork_awaited hf).trans hna)) rfl
-    (hk' child m' hf)
 
 /-! ## Errors of atomic ops (audit soundness-2026-10-14 S4)
 

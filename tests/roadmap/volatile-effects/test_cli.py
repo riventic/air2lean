@@ -9,6 +9,7 @@ import argparse
 import copy
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -271,6 +272,37 @@ def device_only_fixtures(version="0.16.0"):
             inst(0, "arg", 3, param=0), inst(1, "store", 1, [ref(0), dict(ty=0, undef=True)]),
             returning(2, void)]), "a store of `undefined`"),
     }
+
+
+def concurrent(document):
+    """The function with an atomic load of a new `*u32` parameter first: a concurrent function."""
+    document = copy.deepcopy(document)
+    args = sum(i["tag"] == "arg" for i in document["body"])
+    word, pointer = len(document["types"]), len(document["types"]) + 1
+    document["types"] += [copy.deepcopy(U32), ptr(word, volatile=False)]
+    document["params"].append(pointer)
+    arg = inst(100, "arg", pointer, param=args)
+    del arg["args"]
+    document["body"][args:args] = [arg, inst(101, "atomic_load", word, [ref(100)], order="seq_cst")]
+    return document
+
+
+def check_concurrent_device(binary, tmp, air):
+    """A concurrent function has a stop before each device event; a sequential one has none."""
+    out = tmp / "Gen.lean"
+    documents = [(name, document, DEVICE_CONTRACT) for name, (document, _) in fixtures().items()
+                 if DEVICE_EXPECTED[name] is None and name.endswith("_volatile") and name != "keep_volatile"]
+    asm = json.loads((DEVICE_CONTRACT.parent / "air-asm/0.16.0/device_asm.elapsed.json").read_text())
+    documents.append(("elapsed", asm, DEVICE_CONTRACT.parent / "tsc.json"))
+    for name, document, contract in documents:
+        for stops, doc in ((False, document), (True, concurrent(document))):
+            write(air, {name: doc})
+            result = invoke(binary, air, "-o", out, "--namespace", "Volatile", "--device-contract", contract)
+            assert result.returncode == 0, (name, stops, result.stderr)
+            events = [line for line in out.read_text().splitlines()
+                      if re.search(r"Zig\.(vload|vstore|vasm|vasmEffect) air2lean_device", line)]
+            assert events and all(("Zig.callSharedC (" in line) == stops for line in events), (name, events)
+    return len(documents)
 
 
 def check_device(binary, tmp, air):
@@ -638,7 +670,7 @@ def main():
         air.mkdir()
         checks = (check_fixtures(binary, air) + check_emission(binary, tmp, air) +
                   check_registry(binary, tmp, air) + check_device(binary, tmp, air) +
-                  check_asm(binary, tmp, air))
+                  check_concurrent_device(binary, tmp, air) + check_asm(binary, tmp, air))
     print(f"volatile effect checks: {checks}")
 
 

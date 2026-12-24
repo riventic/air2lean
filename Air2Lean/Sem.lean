@@ -167,9 +167,11 @@ theorem Frame.setCell_eq (fr : Frame) (id : InstId) (v : Option Value) (h : fr.c
     fr.setCell id v = fr := by
   subst h; cases fr; simp only [setCell, mk.injEq, true_and]; funext j; split <;> simp_all
 
-/-- Writes to different cells commute; a certificate orders them by id. -/
+/-- Writes to different cells commute; a certificate orders them by id. `id` (removed by `id_eq`) keeps
+`simp` from taking this for a permutation lemma, which it applies only when the result is smaller in its
+term order: that depends on the values, not on the ids. -/
 theorem Frame.setCell_comm (fr : Frame) (a b : InstId) (v w : Option Value) (h : b < a) :
-    (fr.setCell a v).setCell b w = (fr.setCell b w).setCell a v := by
+    (fr.setCell a v).setCell b w = (fr.setCell b w).setCell a (id v) := by
   cases fr; simp only [setCell, mk.injEq, true_and]; funext j
   by_cases hb : j = b <;> by_cases ha : j = a <;> simp_all <;> omega
 
@@ -4374,6 +4376,11 @@ theorem run_of_lookup {p : Prog} {name : String} {f : Func} (h : p.lookup name =
     (args : List Value) : run p name args = execFunc p (run p) f args := by
   rw [run]; simp only [h]
 
+/-- A call whose arguments do not match the parameters is stuck. -/
+theorem run_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
+    (h : ¬argsOk f f.params.toList args = true) : run p n args = StateT.lift stuck := by
+  rw [run_of_lookup hf, execFunc, ite_eq_right h]
+
 /-- Execute a certified subprogram's names while retaining the complete original program
 for every MM/CM and recursion decision. Restricting the lookup domain never rebuilds its
 call graph or supplies replacement bodies for functions outside the fragment. -/
@@ -4421,6 +4428,10 @@ theorem Result.eq_of_le {α : Type} {x y : Result α} (h : x ⊑ y) (hx : x ≠ 
   | bot => exact absurd rfl hx
   | refl => rfl
 
+open Lean.Order in
+theorem Result.stuck_or_eq {α : Type} {x y : Result α} (h : x ⊑ y) : x = stuck ∨ x = y :=
+  (Classical.em (x = stuck)).imp_right (Result.eq_of_le h)
+
 section Complete
 open Lean.Order
 
@@ -4435,6 +4446,10 @@ theorem adm_app0 {β γ : Type} (f : β → γ) (c : Result γ) :
     admissible (fun x : Result β => f <$> x ⊑ c) := by
   apply admissible_flatOrder (b := (none : Option (Except Zig.Error β)))
   exact FlatOrder.rel.bot
+
+theorem adm_run {β γ : Type} (f : β × Zig.Mem → γ) (m : Zig.Mem) (c : Result γ) :
+    admissible (fun x : MemM β => f <$> x.run m ⊑ c) :=
+  admissible_apply (fun _ (r : Result (β × Zig.Mem)) => f <$> r ⊑ c) m (adm_app0 f c)
 
 theorem adm_app1 {A β γ : Type} (f : β → γ) (a : A) (c : Result γ) :
     admissible (fun g : A → Result β => f <$> g a ⊑ c) :=
@@ -4559,22 +4574,36 @@ theorem loop_comm {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁) (
       · exact PartialOrder.rel_refl
   · exact loop_comm_le b₁ b₂ a₁ a₂ enc F (fun s => rel_of_eq (hb s).symm) ha s
 
-/-- One-way loop commutation for a pure generated body. The reference run keeps the full
-memory in the relation, so this cannot discharge a memory-changing iteration by erasure. -/
-theorem loop_comm_pure_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁) (b₂ : Zig.M σ₂ ε₂)
+/-- `loop_comm_le` for the runs from a memory. -/
+theorem loop_comm_run_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁) (b₂ : Zig.MM σ₂ ε₂)
     (a₁ : ε₁ → Bool) (a₂ : ε₂ → Bool) (enc : ε₂ → ε₁) (F : σ₂ → σ₁)
-    (hb : ∀ s m, (fun r => (mapRes enc F r, m)) <$> b₂.run s ⊑ (b₁.run (F s)).run m)
+    (hb : ∀ s m, (fun r => (mapRes enc F r.1, r.2)) <$> (b₂.run s).run m ⊑ (b₁.run (F s)).run m)
     (ha : ∀ e, a₁ (enc e) = a₂ e) (s : σ₂) (m : Zig.Mem) :
+    (fun r => (mapRes enc F r.1, r.2)) <$> ((Zig.loop b₂ a₂).run s).run m ⊑
+      ((Zig.loop b₁ a₁).run (F s)).run m := by
+  have h := loop_comm_le b₁ b₂ a₁ a₂ enc F (fun s m => by
+    show (mapRes enc F <$> b₂.run s).run m ⊑ _
+    rw [StateT.run_map]; exact hb s m) ha s m
+  change (mapRes enc F <$> (Zig.loop b₂ a₂).run s).run m ⊑ _ at h
+  rwa [StateT.run_map] at h
+
+/-- One-way loop commutation for a pure generated body, from one memory `m`: no iteration of it
+leaves `m`. The reference run keeps the full memory in the relation, so this cannot discharge a
+memory-changing iteration by erasure. -/
+theorem loop_comm_pure_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁) (b₂ : Zig.M σ₂ ε₂)
+    (a₁ : ε₁ → Bool) (a₂ : ε₂ → Bool) (enc : ε₂ → ε₁) (F : σ₂ → σ₁) (m : Zig.Mem)
+    (hb : ∀ s, (fun r => (mapRes enc F r, m)) <$> b₂.run s ⊑ (b₁.run (F s)).run m)
+    (ha : ∀ e, a₁ (enc e) = a₂ e) (s : σ₂) :
     (fun r => (mapRes enc F r, m)) <$> (Zig.loop b₂ a₂).run s ⊑
       ((Zig.loop b₁ a₁).run (F s)).run m := by
-  revert s m
+  revert s
   apply Zig.loop.fixpoint_induct b₂ a₂
-    (motive := fun l => ∀ s m, (fun r => (mapRes enc F r, m)) <$> l.run s ⊑
+    (motive := fun l => ∀ s, (fun r => (mapRes enc F r, m)) <$> l.run s ⊑
       ((Zig.loop b₁ a₁).run (F s)).run m)
-  · apply admissible_pi; intro s; apply admissible_pi; intro m
+  · apply admissible_pi; intro s
     exact admissible_apply (fun _ (r : Result (ε₂ × σ₂)) =>
       (fun r => (mapRes enc F r, m)) <$> r ⊑ ((Zig.loop b₁ a₁).run (F s)).run m) s (adm_app0 _ _)
-  · intro l hl s m
+  · intro l hl s
     rw [Zig.loop.eq_1 b₁ a₁]
     show (fun r => (mapRes enc F r, m)) <$> (b₂ >>= fun e => if a₂ e then l else pure e).run s ⊑
       ((b₁ >>= fun e => if a₁ e then Zig.loop b₁ a₁ else pure e).run (F s)).run m
@@ -4585,13 +4614,12 @@ theorem loop_comm_pure_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ 
       apply MonoBind.bind_mono_right
       intro r
       split
-      · exact hl _ _
+      · exact hl _
       · exact PartialOrder.rel_refl
-    · apply PartialOrder.rel_trans (MonoBind.bind_mono_left (hb s m))
+    · apply PartialOrder.rel_trans (MonoBind.bind_mono_left (hb s))
       apply MonoBind.bind_mono_right
       intro r
-      by_cases h : a₁ r.1.1 = true <;>
-        simp only [h, ite_true, ite_false, StateT.run_pure] <;> exact PartialOrder.rel_refl
+      cases a₁ r.1.1 <;> exact PartialOrder.rel_refl
 
 /-- `loop_comm` for a generated loop of a function without memory (`Zig.M`): the semantics' loop
 runs over memory, which no iteration changes. -/
@@ -4616,7 +4644,7 @@ theorem loop_comm_pure {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε�
       split
       · exact hl _ _
       · exact PartialOrder.rel_refl
-  · exact loop_comm_pure_le b₁ b₂ a₁ a₂ enc F (fun s m => rel_of_eq (hb s m).symm) ha s m
+  · exact loop_comm_pure_le b₁ b₂ a₁ a₂ enc F m (fun s => rel_of_eq (hb s m).symm) ha s
 
 end LoopComm
 
@@ -4898,22 +4926,25 @@ theorem ok_transfer_pure {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop} {
 open Lean.Order in
 /-- Exit safety transfers from a reference computation to a generated approximation. A
 successful generated result is maximal in the flat order, with its complete memory retained. -/
+theorem ok_transfer_le {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop} {x₁ : Zig.MM σ₁ ε₁} {x₂ : Zig.MM σ₂ ε₂}
+    {enc : ε₂ → ε₁} {F : σ₂ → σ₁} {s : σ₂} {m : Zig.Mem}
+    (hle : (fun r => (mapRes enc F r.1, r.2)) <$> (x₂.run s).run m ⊑ (x₁.run (F s)).run m)
+    (hok : Ok P x₁) (r : (ε₂ × σ₂) × Zig.Mem) (hr : ((x₂.run s).run m).run = some (.ok r)) :
+    P (enc r.1.1) := by
+  have hmapped := Result.map_ok (f := fun r : (ε₂ × σ₂) × Zig.Mem => (mapRes enc F r.1, r.2)) hr
+  have heq := Result.eq_of_le hle fun hbot => by rw [hbot] at hmapped; cases hmapped
+  exact hok (F s) m _ (heq ▸ hmapped)
+
+open Lean.Order in
+/-- `ok_transfer_le` for a generated loop of a function without memory, from any memory. -/
 theorem ok_transfer_pure_le {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop}
     {x₁ : Zig.MM σ₁ ε₁} {x₂ : Zig.M σ₂ ε₂}
-    {enc : ε₂ → ε₁} {F : σ₂ → σ₁} {s : σ₂}
-    (hle : ∀ m, (fun r => (mapRes enc F r, m)) <$> x₂.run s ⊑ (x₁.run (F s)).run m)
+    {enc : ε₂ → ε₁} {F : σ₂ → σ₁} {s : σ₂} {m : Zig.Mem}
+    (hle : (fun r => (mapRes enc F r, m)) <$> x₂.run s ⊑ (x₁.run (F s)).run m)
     (hok : Ok P x₁) (r : ε₂ × σ₂) (hr : (x₂.run s).run = some (.ok r)) : P (enc r.1) := by
-  let m : Zig.Mem := default
-  have hmapped : ((fun r => (mapRes enc F r, m)) <$> x₂.run s).run =
-      some (.ok (mapRes enc F r, m)) := Result.map_ok hr
-  have hnonbottom : (fun r => (mapRes enc F r, m)) <$> x₂.run s ≠ stuck := by
-    intro hbot
-    rw [hbot] at hmapped
-    cases hmapped
-  have heq := Result.eq_of_le (hle m) hnonbottom
-  apply hok (F s) m (mapRes enc F r, m)
-  rw [← heq]
-  exact hmapped
+  have hmapped := Result.map_ok (f := fun r : ε₂ × σ₂ => (mapRes enc F r, m)) hr
+  have heq := Result.eq_of_le hle fun hbot => by rw [hbot] at hmapped; cases hmapped
+  exact hok (F s) m _ (heq ▸ hmapped)
 
 /-- After a generated loop, two continuations need to agree only on the results the loop has. -/
 theorem bind_congr_ok {α β : Type} (x : Result α) (Q : α → Prop) (hx : ∀ r, x.run = some (.ok r) → Q r)
@@ -5049,6 +5080,19 @@ theorem errGet_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName �
 
 theorem errGetErr_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
     (Value.ofExcept g e).errGetErr = Value.errName <$> Zig.unwrapErr e := by cases e <;> rfl
+
+/-! The generated code's operations on a value whose case is known (a callee's answer after `cases`). -/
+
+theorem isErr_ok {α : Type} (a : α) : Zig.isErr (.ok a) = false := rfl
+theorem isErr_error {α : Type} (n : Zig.ErrName) : Zig.isErr (.error n : Except _ α) = true := rfl
+theorem unwrapPayload_ok {α : Type} (a : α) : Zig.unwrapPayload (.ok a) = pure a := rfl
+theorem unwrapPayload_error {α : Type} (n : Zig.ErrName) :
+    Zig.unwrapPayload (.error n : Except _ α) = throw .illegal := rfl
+theorem unwrapErr_ok {α : Type} (a : α) : Zig.unwrapErr (.ok a) = throw .illegal := rfl
+theorem unwrapErr_error {α : Type} (n : Zig.ErrName) :
+    Zig.unwrapErr (.error n : Except _ α) = pure n := rfl
+theorem optPayload_some {α : Type} (a : α) : Zig.optPayload (some a) = pure a := rfl
+theorem optPayload_none {α : Type} : Zig.optPayload (none : Option α) = throw .illegal := rfl
 
 /-- The `try` of `execInst` on a symbolic error union (a called function's answer): the generated
 code's two cases. Rewritten before the arms are visited (`↓`), so that each arm runs with its own
@@ -5215,7 +5259,9 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   operand constVal plainOpt optTy ptrOpt isErrorUnion errUnionOperand Value.optIsSome_some Value.optIsSome_ptr Value.optIsSome_slice Value.optIsSome_none Value.optGet_some
   Value.optGet_none Value.errIsErr_ok Value.errIsErr_err Value.errGet_ok Value.errGet_err
   Value.errGetErr_ok Value.errGetErr_err Value.errWrap_name Env.set Value.asInt Value.asBool ofOpt_some ofOpt_none ofExcept_ok
-  ofExcept_error optIsSome_ofOpt optIsSome_ofOptPtr optIsSome_ofOptSlice optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept Zig.isNonErr arithFn divFn cmpFn bitFn liftR litBV Exit.again
+  ofExcept_error optIsSome_ofOpt optIsSome_ofOptPtr optIsSome_ofOptSlice optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept Zig.isNonErr
+  isErr_ok isErr_error unwrapPayload_ok unwrapPayload_error unwrapErr_ok unwrapErr_error optPayload_some
+  optPayload_none arithFn divFn cmpFn bitFn liftR litBV Exit.again
   bind_ite map_ite run_ite' throw_bind map_throw run_throw run_throwMM run_throwMem Zig.call liftMem free_nil
   Array.toList List.mapM_cons List.mapM_nil List.getElem?_toArray Option.getD_some
   List.getElem_cons_zero StateT.run'_eq StateT.run_bind StateT.run_pure StateT.run_map
@@ -5232,7 +5278,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
   ptrProject_elem_size_zero Nat.min_def ite_self Nat.reduceLeDiff
-  Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm Nat.reduceLT
+  Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm id_eq Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none

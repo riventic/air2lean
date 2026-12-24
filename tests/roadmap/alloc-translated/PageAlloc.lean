@@ -155,7 +155,8 @@ theorem alloc_top : (((vt.alloc ⟨none, 0⟩ 1 13 0).run (placedAt (2 ^ 47 - 12
 -- (`map` of 0.14.1 and 0.15.2 joins two ways to compute the mapping's length, and `fsym_norm` copies
 -- the rest of the code into both: 347k heartbeats; budget 1.25 times that, `docs/perf-budgets.md`)
 set_option maxHeartbeats 450000 in
-/-- `map` stops only at its two atomic ops' oracle picks, which one thread answers itself. -/
+/-- `map` stops only at its two atomic ops' oracle picks and before each mapping call
+(`Zig.callSharedC`), which one thread answers itself. -/
 theorem map_threadFree (len : BitVec 64) (a : mem_Alignment) :
     ConcM.ThreadFree (heap_PageAllocator_map len a) := by
   unfold heap_PageAllocator_map

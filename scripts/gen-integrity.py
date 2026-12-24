@@ -315,12 +315,14 @@ FIXTURES = [
     ("tests/roadmap/alloc-fba/AllocFba/Gen.lean", "tests/roadmap/alloc-fba/air/0.17.1/client-linux",
      ["--namespace", "AllocFba.Gen", "--prefix", "client.", "--allocator-model", "translated"], "exact"),
 ] + [
-    # tests/roadmap/libm-contract/check.sh: compiler_rt's `@exp` (no libc) at every version, and
-    # the platform's, whose contract is premise MTH-08.
+    # tests/roadmap/libm-contract/check.sh: compiler_rt's `@exp` and `@cos` (no libc) at every version, and
+    # the platform's `@exp`, whose contract is premise MTH-08.
     (f"tests/roadmap/libm-contract/LibmClient/V{v.replace('.', '_')}/{module}/Gen.lean",
      f"tests/roadmap/libm-contract/air/{v}/{export}",
-     ["--namespace", f"LibmClient.V{v.replace('.', '_')}.{module}", "--prefix", "logistic.", *extra], "exact")
+     ["--namespace", f"LibmClient.V{v.replace('.', '_')}.{module}", "--prefix",
+      "hann." if module == "Hann" else "logistic.", *extra], "exact")
     for v, module, export, extra in (
+        *((v, "Hann", "hann-x86_64-linux", []) for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
         ("0.14.1", "X64", "x86_64-linux", []), ("0.15.2", "X64", "x86_64-linux", []),
         ("0.16.0", "X64", "x86_64-linux", []), ("0.17.1", "X64", "x86_64-linux", []),
         ("0.14.1", "Musl", "x86_64-linux-musl",
