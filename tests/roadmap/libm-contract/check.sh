@@ -4,11 +4,13 @@
 # of logistic.zig if every `@exp` that the build uses has the contract, over the translations of Zig
 # 0.17.1, 0.16.0, 0.15.2 and 0.14.1 without libc, and LibmClient/Platform.lean for the platform's `@exp` by premise
 # MTH-08. The retained AIR is the export that exports.lock.json pins, the retained translations are
-# the translator's output, and every proof is the 0.17.1 one renamed. native.py's judgement is
-# tested on recorded wrong results; mutants of the contract and of the calls must break it
+# the translator's output, and every proof is the 0.17.1 one renamed. LibmClient/Refute.lean refutes the
+# bounds of `@sin`, `@tan` and `@exp` that a recorded native row breaks. The judgements of native.py and
+# bounds.py are tested on recorded wrong results; mutants of the contract and of the calls must break it
 # (mutations.py), and the folding counterexample (architecture-audit/libm-fold) stays a run.
 # Run it under scripts/build-guard.py. Needs a built translator; runs no patched compiler. With
-# AIR2LEAN_NATIVE_ZIG (a stock Zig with records for this host), also compares native.json.
+# AIR2LEAN_NATIVE_ZIG (a stock Zig with records for this host), also compares native.json,
+# and with AIR2LEAN_NATIVE_BOUNDS=1 too bounds.json (about five minutes per build mode and libc).
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -19,6 +21,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-libm-contract.XXXXXX"
 trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check libm-contract
 python3 -B "$here/test_native.py"
+python3 -B "$here/test_bounds.py"
 platform=(--allow-unqualified-build-mode --assume-platform-libm)
 translate() { # VERSION MODULE EXPORT [FLAG...]
   local namespace=V${1//./_}.$2
@@ -40,9 +43,11 @@ python3 -B scripts/fixtures.py build LibmClient
 python3 -B scripts/fixtures.py audit --library LibmClient \
   --declaration LibmClient.V0_17_1.X64.logistic64_total \
   --declaration LibmClient.V0_14_1.Musl.logistic64_platform \
-  --declaration LibmClient.V0_15_2.Macos.logistic64_platform
+  --declaration LibmClient.V0_15_2.Macos.logistic64_platform \
+  --declaration LibmClient.sin_f128_via_f64
 # Two calls on one operand can differ, and the native result of the folding finding is a run.
 bash tests/roadmap/architecture-audit/libm-fold/check.sh --require-fixed libm-congruence
 python3 -B "$here/mutations.py" "$work"
 [ -z "${AIR2LEAN_NATIVE_ZIG:-}" ] || python3 -B "$here/native.py" run "$AIR2LEAN_NATIVE_ZIG"
+[ -z "${AIR2LEAN_NATIVE_BOUNDS:-}" ] || python3 -B "$here/bounds.py" run "${AIR2LEAN_NATIVE_ZIG:?}"
 echo 'libm-contract: ok'

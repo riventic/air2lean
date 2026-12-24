@@ -3076,6 +3076,10 @@
         {
           "path": "tests/roadmap/libm-contract/test_native.py",
           "anchor": "def test_unfaithful_results_are_rejected"
+        },
+        {
+          "path": "tests/roadmap/libm-contract/test_bounds.py",
+          "anchor": "def test_the_bound_counts_the_units_passed"
         }
       ],
       "mutants": [
@@ -3134,6 +3138,20 @@
           "path": "tests/roadmap/libm-contract/mutations.py",
           "category": "profile-selection"
         },
+        {"name": "libm-bound-one-unit-less", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "libm-bound-nan-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "trig-index-early", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "trig-box-range-dropped", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "trig-box-empty", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "sin-certificate-shifted", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "cos-certificate-shifted", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "tan-certificate-one-sign", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "bound-below-slack-flipped", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "bound-above-slack-flipped", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "bound-above-from-below", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "bound-zero-is-one", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "every-ignores-profile", "path": "tests/roadmap/libm-contract/mutations.py", "category": "profile-selection"},
+        {"name": "libsystem-tan-bound-two", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
         {"name": "routes-default-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
         {"name": "routes-unrecorded-build-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
         {"name": "routes-any-version", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},

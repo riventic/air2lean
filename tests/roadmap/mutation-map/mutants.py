@@ -58,6 +58,7 @@ FINGERPRINT_TEST = 'FingerprintTests.test_fold_invalidation_and_sidecar_checks'
 WASM = 'tests/roadmap/wasm-correspondence/test_correspondence.py'
 C_FRONTEND = 'tests/roadmap/c-frontend/test_run.py'
 LIBM = 'tests/roadmap/libm-contract/test_native.py'
+BOUNDS = 'tests/roadmap/libm-contract/test_bounds.py'
 
 # name -> (script, anchor, replacement, test file, module global holding the script, killing tests)
 MUTANTS = {
@@ -150,6 +151,14 @@ MUTANTS = {
         "if op.startswith('log') and value < 0:\n        return",
         "if op.startswith('log') and value < 0:\n        return None, None\n        return",
         LIBM, 'native', ('Judge.test_log_domain_condition',)),
+    # F02: a native row must not support a smaller bound than the one it meets.
+    'libm-bound-one-unit-less': (
+        'tests/roadmap/libm-contract/bounds.py', 'int(distance / unit) + 1', 'int(distance / unit)',
+        BOUNDS, 'bounds', ('LeastBound.test_the_bound_counts_the_units_passed',)),
+    # F02: a NaN at a finite operand meets no bound.
+    'libm-bound-nan-accepted': (
+        'tests/roadmap/libm-contract/bounds.py', 'if fmt.nan(r) or (', 'if fmt.nan(r):\n        return 0\n    if (',
+        BOUNDS, 'bounds', ('LeastBound.test_special_values',)),
     # I09: release metadata must reject a host outside the supported host set.
     'compat-unknown-host-accepted': (
         'scripts/compat.py', ' or any(h not in KNOWN_HOSTS for h in hosts)', '',

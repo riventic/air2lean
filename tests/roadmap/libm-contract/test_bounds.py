@@ -58,6 +58,35 @@ class LeastBound(unittest.TestCase):
         self.assertGreater(least('tan', 'f16', '3c00', '7c00'), bounds.LIMIT)
 
 
+class Records(unittest.TestCase):
+    RECORDS = bounds.load()
+
+    def bounds_of(self, entry, name):
+        """The recorded bounds of a format, by operation. A missing result is an error, never a bound."""
+        return {op: self.RECORDS['results'][f'{name} {op}'][entry['results'][f'{name} {op}']]['bound']
+                for op in bounds.OPS}
+
+    def test_f16_f32_and_f64_are_faithful_but_for_the_tangent_of_libsystem(self):
+        for entry in self.RECORDS['builds']:
+            system = entry['libc'] == 'system' and entry['zig'] in ('0.14.1', '0.15.2')
+            for name in ('f16', 'f32', 'f64'):
+                with self.subTest(name, **{k: entry[k] for k in bounds.KEYS}):
+                    self.assertEqual(self.bounds_of(entry, name),
+                                     dict.fromkeys(bounds.OPS, 0) | {'tan': 2 if system and name == 'f64' else 0})
+
+    def test_no_bound_is_claimed_for_f128(self):
+        for entry in self.RECORDS['builds']:
+            self.assertEqual(set(self.bounds_of(entry, 'f128').values()), {None})
+
+    def test_every_version_and_architecture_has_records(self):
+        self.assertEqual({(r['zig'], r['target']) for r in self.RECORDS['builds']},
+                         {(zig, target) for zig in ('0.14.1', '0.15.2', '0.16.0', '0.17.1')
+                          for target in ('aarch64-linux', 'aarch64-macos', 'x86_64-linux')})
+
+    def test_the_documentation_has_the_recorded_table(self):
+        self.assertIn(bounds.table(self.RECORDS), (HERE.parents[2] / 'docs/floats.md').read_text())
+
+
 class Operands(unittest.TestCase):
     def test_the_hardest_reduction_is_sampled(self):
         """`6381956970095103 * 2^797` is the `f64` nearest to a multiple of `pi / 2`."""
