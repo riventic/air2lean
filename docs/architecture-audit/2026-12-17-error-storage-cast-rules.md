@@ -1,9 +1,9 @@
 # Audit: the error-storage cast rules after the byte model (2026-12-17)
 
 Class: relaxation of fail-closed checker rules (no soundness finding). Status: rules R-a..R-c
-relaxed in PR "opaque round trip" (lane `io-threaded-gaps`); the typed↔typed arm follows in its
-own PR; R-d (pointer escapes from error-bearing globals) follows in a third PR with the
-differential table appended below. A row in which the model gives a value native code does not
+relaxed in PR "opaque round trip" (lane `io-threaded-gaps`); the typed↔typed arm relaxed with the
+error numbering (L04, branch `claude/l04-try`; rows in the differential table below); R-d (pointer
+escapes from error-bearing globals) follows in its own PR with its rows. A row in which the model gives a value native code does not
 give stops the relaxation and keeps the rejection.
 
 ## The rules
@@ -79,7 +79,7 @@ reached only by a later recovery, which is itself checked.
 
 | Form | Why |
 |---|---|
-| typed↔typed casts that change the decoder over error storage (`*anyerror!u32 → *u32`) | held for its own PR with rows for a `u8` read of a code byte, a write-then-error-read and a padding/undefined pointee pair; until then the old diagnostic |
+| typed↔typed casts that change the decoder over error storage (`*anyerror!u32 → *u32`), in an export without the error numbering | the bytes are the compilation's codes; with `error-table.air2lean` (docs/air-json.md §Error table) the cast is admitted (L04) |
 | vector pointees on either side of a cast | a vector has no defined byte layout (langref §Vectors) |
 | `@ptrFromInt` to an error-bearing pointee, `extern` opaque handles | no provenance: the bytes were not written by the program |
 | std-declared opaque types (`Io.AnyFuture`) | a model handle, not program storage; rejected in every use by `checkTy`, and neither side of a round trip in `CheckCtx.bitcast` |
@@ -122,8 +122,23 @@ Over-rejections kept as they are (fail closed):
 
 The direct typed↔typed rejection (`*anyerror!u32 → *u32`) can be bypassed through
 `*anyopaque` (`Checker.lean` admits `(20, 5)` and `(5, 6)`). This is the argument of this note:
-the foreign read is `.unspecified` either way. The direct arm is held for PR2's rows only.
+the foreign read is `.unspecified` either way. Since L04 the direct arm is admitted too, when the
+export has the numbering.
 
 ## Differential table
 
-Added when R-d lands.
+Typed↔typed casts (L04). The functions are in `tests/roadmap/try-pointers/lifetimes/try_payloads.zig`
+(`union*`, a `*Failure!u8` viewed as `*[4]u8`: code bytes 0 and 1, payload byte 2), run natively by
+the tests of that file (stock 0.14.1, 0.15.2, 0.16.0 and 0.17.1, ReleaseSafe and Debug) and checked
+in the kernel on each version's translation (`TryLifetimes/V*/Payloads.lean`).
+
+| Case | Native | Model |
+|---|---|---|
+| write the payload's byte, then read the union (`unionPayloadByte`), union holds a payload | the byte written | the same (`_native`, and for every value `_owned`) |
+| the same, union holds an error | the error, unchanged | the same (`_error`) |
+| clear the code bytes and write the payload's (`unionClearCode`), union holds an error | the payload written | the same (`_native`) |
+| read a code byte (`unionCodeByte`), union holds a payload | 0 | 0 (`_native`) |
+| read a code byte, union holds an error | a byte of the compilation's code | `.unspecified` (`_error`): no value, a conservative stop |
+| the cast in an export without `error-table.air2lean` | (no run) | rejected by the translator (`lifetimes/check.sh`, `error-storage/Qualifier.lean`) |
+
+The rows for R-d are added when it lands.

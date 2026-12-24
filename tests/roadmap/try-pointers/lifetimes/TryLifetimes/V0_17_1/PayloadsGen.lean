@@ -12,6 +12,9 @@ structure Pair where
 instance : Zig.Enc Pair :=
   Zig.Enc.record 8 4 (fun (v : Pair) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : Pair)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 16))))
 
+/-- The compilation's error numbering (the exporter's `error-table.air2lean`): code `i + 1` is `errorTable[i]`. -/
+def errorTable : Array Zig.ErrName := #["Bad", "Other", "ConcurrencyUnavailable", "Canceled", "InputOutput", "SystemResources", "IsDir", "ConnectionResetByPeer", "NotOpenForReading", "SocketUnconnected", "WouldBlock", "AccessDenied", "LockViolation", "Unexpected", "EndOfStream", "DiskQuota", "FileTooBig", "NoSpaceLeft", "DeviceBusy", "PermissionDenied", "BrokenPipe", "NotOpenForWriting", "NoDevice", "FileBusy", "ProcessFdQuotaExceeded", "SystemFdQuotaExceeded", "MessageOversize", "NetworkDown", "PortUnreachable", "ConnectionTimedOut", "NetworkUnreachable", "HostUnreachable", "ConnectionRefused", "AddressFamilyUnsupported", "FastOpenAlreadyInProgress", "SocketNotBound", "Timeout", "PathAlreadyExists", "SymLinkLoop", "LinkQuotaExceeded", "FileNotFound", "NotDir", "ReadOnlyFileSystem", "NetworkNotFound", "NameTooLong", "BadPathName", "PipeBusy", "AntivirusInterference", "FileLocksUnsupported", "Streaming", "OperationUnsupported", "FileSystem", "UnrecognizedVolume", "DirNotEmpty", "CrossDevice", "HardwareFailure", "NotLink", "UnsupportedReparsePointType", "Unseekable", "Unimplemented", "CorruptedData", "ReadFailed", "NotTerminalDevice", "NonResizable", "LockedMemoryLimitExceeded", "OutOfMemory", "ProcessNotFound", "CurrentDirUnlinked", "PathExceedsLimit", "InvalidWtf8", "InvalidExe", "InvalidBatchScriptArg", "ResourceLimitReached", "InvalidUserId", "InvalidProcessGroupId", "InvalidName", "ProcessAlreadyExec", "UnsupportedOperation", "EnvironmentVariableMissing", "UnrecognizedFormat", "ClockUnavailable", "EntropyUnavailable", "AddressInUse", "AddressUnavailable", "ProtocolUnsupportedBySystem", "ProtocolUnsupportedByAddressFamily", "SocketModeUnsupported", "OptionUnsupported", "SocketNotListening", "ConnectionAborted", "BlockedByFirewall", "ProtocolFailure", "ConnectionPending", "InterfaceNotFound", "UnknownHostName", "ResolvConfParseFailed", "InvalidDnsARecord", "InvalidDnsAAAARecord", "InvalidDnsCnameRecord", "NameServerFailure", "NoAddressReturned", "DetectingNetworkConfigurationFailed", "Unsupported", "WriteFailed", "Overflow", "InvalidDebugInfo", "MissingDebugInfo", "UnsupportedDebugInfo", "StreamTooLong", "NoSymtab", "NoStrtab", "BadSymtab", "TruncatedElfFile", "InvalidCompressedSection", "InvalidElfMagic", "InvalidElfVersion", "InvalidElfClass", "InvalidElfEndian", "MemoryMappingNotSupported", "CrcMismatch", "MappingAlreadyExists", "BadGzipHeader", "BadZlibHeader", "WrongGzipChecksum", "WrongGzipSize", "WrongZlibChecksum", "InvalidCode", "InvalidMatch", "WrongStoredBlockNlen", "InvalidBlockType", "InvalidDynamicBlockHeader", "OversubscribedHuffmanTree", "IncompleteHuffmanTree", "MissingEndOfBlockCode", "InvalidCharacter", "UnsupportedAddrSize", "UnimplementedUserOpcode", "InvalidOpcode", "InvalidOperation", "InvalidOperand", "InvalidRegister", "UnsupportedRegister", "UnsupportedDwarfVersion", "UnsupportedAugmentation", "IncompatibleRegisterSize", "UnimplementedExpressionCall", "UnimplementedOpcode", "UnimplementedTypedComparison", "UnimplementedTypeConversion", "UnknownExpressionOpcode", "IncompleteExpressionContext", "InvalidCFAOpcode", "InvalidExpression", "InvalidFrameBase", "InvalidIntegralTypeSize", "InvalidSubExpression", "InvalidTypeLength", "TruncatedIntegralType", "DivisionByZero", "WindowTooSmall", "Closed", "ParseFailed", "UnresolvedScope", "InvalidEnd", "Incomplete", "NonCanonical", "InvalidDnsPacket", "InvalidHostName", "SectionOversize", "ThreadQuotaExceeded", "SizeTooSmall", "InvalidSyscallParameters"]
+
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
 
@@ -325,6 +328,62 @@ def resetOnErrorPair (p0 : Zig.Ptr) (p1 : Pair) : Zig.MemM (Except Zig.ErrName (
   | .ret v => pure v
 
 attribute [zig_run] resetOnErrorPair
+
+structure unionClearCodeLocals where
+  deriving Inhabited
+
+inductive unionClearCodeExit where
+  | ret (v : Except Zig.ErrName (BitVec 8))
+
+def unionClearCode (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Except Zig.ErrName (BitVec 8)) := do
+  let e ← ((do
+    let i2 ← pure (p0)
+    let i3 ← pure i2
+    let _i4 ← Zig.store (α := BitVec 8) 1 i3 (0 : BitVec 8)
+    let i5 ← Zig.callM (Zig.ptrProject i2 (·.elem 1 (1 : BitVec 64)))
+    let _i6 ← Zig.store (α := BitVec 8) 1 i5 (0 : BitVec 8)
+    let i7 ← Zig.callM (Zig.ptrProject i2 (·.elem 1 (2 : BitVec 64)))
+    let _i8 ← Zig.store (α := BitVec 8) 1 i7 p1
+    let i9 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 8)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 8))); Zig.load (Except Zig.ErrName (BitVec 8)) 2 p0)
+    pure (.ret i9)) : Zig.MM unionClearCodeLocals unionClearCodeExit).run' (default : unionClearCodeLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] unionClearCode
+
+structure unionCodeByteLocals where
+  deriving Inhabited
+
+inductive unionCodeByteExit where
+  | ret (v : BitVec 8)
+
+def unionCodeByte (p0 : Zig.Ptr) : Zig.MemM (BitVec 8) := do
+  let e ← ((do
+    let i1 ← pure (p0)
+    let i2 ← Zig.callM (Zig.load (BitVec 8) 1 (i1.elem 1 (0 : BitVec 64)))
+    pure (.ret i2)) : Zig.MM unionCodeByteLocals unionCodeByteExit).run' (default : unionCodeByteLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] unionCodeByte
+
+structure unionPayloadByteLocals where
+  deriving Inhabited
+
+inductive unionPayloadByteExit where
+  | ret (v : Except Zig.ErrName (BitVec 8))
+
+def unionPayloadByte (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Except Zig.ErrName (BitVec 8)) := do
+  let e ← ((do
+    let i2 ← pure (p0)
+    let i3 ← Zig.callM (Zig.ptrProject i2 (·.elem 1 (2 : BitVec 64)))
+    let _i4 ← Zig.store (α := BitVec 8) 1 i3 p1
+    let i5 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 8)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 8))); Zig.load (Except Zig.ErrName (BitVec 8)) 2 p0)
+    pure (.ret i5)) : Zig.MM unionPayloadByteLocals unionPayloadByteExit).run' (default : unionPayloadByteLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] unionPayloadByte
 
 structure writeAlias16Locals where
   deriving Inhabited

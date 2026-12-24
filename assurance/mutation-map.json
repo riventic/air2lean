@@ -702,7 +702,8 @@
     },
     "L04": {
       "categories": [
-        "layout"
+        "layout",
+        "failure-cleanup"
       ],
       "negative_tests": [
         {
@@ -730,6 +731,21 @@
           "name": "payload-write-into-error-code",
           "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
           "category": "layout"
+        },
+        {
+          "name": "union-code-not-cleared",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "layout"
+        },
+        {
+          "name": "heap-union-cleanup-dropped",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "failure-cleanup"
+        },
+        {
+          "name": "concurrent-writes-one-union",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "other"
         }
       ]
     },
@@ -2355,6 +2371,14 @@
         {
           "path": "tests/roadmap/io-open/IoOpen/IoPrimRuns.lean",
           "anchor": "theorem no_vtable_illegal"
+        },
+        {
+          "path": "tests/roadmap/cond-cancel/CondCancel/ReceiveNeg.lean",
+          "anchor": "theorem receive_never_canceled"
+        },
+        {
+          "path": "tests/roadmap/cond-cancel/CondCancel/ReceiveRuns.lean",
+          "anchor": "theorem timeout_no_env"
         }
       ],
       "mutants": [
@@ -2490,6 +2514,21 @@
           "name": "io-rwlock-last-reader-no-post",
           "path": "tests/roadmap/io-open/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "deregister-epoch-kept",
+          "path": "tests/roadmap/cond-cancel/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "deregister-signals-not-clamped",
+          "path": "tests/roadmap/cond-cancel/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "deregister-takes-signal",
+          "path": "tests/roadmap/cond-cancel/mutations.py",
+          "category": "invariant-transfer"
         }
       ]
     },

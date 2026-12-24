@@ -477,6 +477,23 @@ theorem EUpd.spts_join {q₁ q₂ : Frac} :
     ⟨r₁, r₂, hd, e, h1.2, h2.2⟩ hs
   exact ⟨r', hh', by have := h1.1; have := h2.1; simp only [Frac.add]; grind, hr'⟩
 
+/-- **A typed share in halves** (a reader per half; `p ↦ v` first by `EUpd.spts_whole`). -/
+theorem EUpd.spts_halves {q : Frac} : EUpd (spts p a q v) (spts p a q.half v ⋆ spts p a q.half v) :=
+  EUpd.of_imp fun _ h => spts_split (Frac.half_pos h.1) (Frac.half_pos h.1) (by
+    rwa [Frac.half_add_half])
+
+/-- **`p ↦ v` in two read shares**: `main`'s step before it lends the value to a reader. -/
+theorem EUpd.pts_halves :
+    EUpd (up (pts p a v)) (spts p a Frac.one.half v ⋆ spts p a Frac.one.half v) :=
+  EUpd.spts_whole.trans EUpd.spts_halves
+
+/-- **Two half shares of `p ↦ v` are `p ↦ v`** again: `main`'s step after the readers' joins. -/
+theorem EUpd.halves_pts :
+    EUpd (spts p a Frac.one.half v ⋆ spts p a Frac.one.half v) (up (pts p a v)) :=
+  EUpd.trans (by have := EUpd.spts_join (p := p) (a := a) (v := v) (q₁ := Frac.one.half)
+                    (q₂ := Frac.one.half)
+                 rwa [Frac.half_add_half] at this) EUpd.spts_unwhole
+
 /-! ## A load through a share of a named heap
 
 A typed load through the share `q` of a named heap `H` (`sheap H q`), which stays. A reader's

@@ -240,6 +240,11 @@ const Compat = struct {
         return if (v17) false else tag == .bitcast;
     }
 
+    /// A `ty_op` tag that lowers `@ptrCast`: `ptr_cast` since 0.17.0, `bitcast` before.
+    fn isPtrCast(tag: Air.Inst.Tag) bool {
+        return if (v17) tag == .ptr_cast else tag == .bitcast;
+    }
+
     /// `vector_store_elem` (0.14.1, 0.15.2; 0.16.0 rejects a runtime vector index in Sema): a
     /// store of one lane at a runtime index, `v[i] = x` through a vector pointer.
     fn isVectorStoreElem(tag: Air.Inst.Tag) bool {
@@ -1189,9 +1194,11 @@ const W = struct {
     /// error count bounds the codes it reads. Tags are compared by name: not every version has
     /// each. Also a `bitcast` whose operand or result holds error storage in an array item
     /// (`itemHoldsErrors`): Zig 0.14.1 and 0.15.2 accept `[2]E` ↔ `u32`, a memory
-    /// reinterpretation whose bytes are the compilation's codes (L07).
+    /// reinterpretation whose bytes are the compilation's codes (L07). Also a pointer cast that
+    /// gives error storage another pointee type (`castsErrorPointee`), in every version.
     fn convertsErrorInt(w: *W, tag: Air.Inst.Tag, inst: Air.Inst.Index) bool {
         if (Compat.isErrorIntTag(tag)) return true;
+        if (Compat.isPtrCast(tag) and w.castsErrorPointee(inst)) return true;
         if (!Compat.isBitcast(tag)) return false;
         const zcu = w.pt.zcu;
         const ip = &zcu.intern_pool;
@@ -1200,6 +1207,55 @@ const W = struct {
         const result = result_ty.zigTypeTag(zcu) == .error_set;
         const operand = operand_ty.zigTypeTag(zcu) == .error_set;
         return result != operand or itemHoldsErrors(zcu, result_ty) or itemHoldsErrors(zcu, operand_ty);
+    }
+
+    /// The pointer cast `inst` changes the pointee type and error storage is reachable from one
+    /// side (`reachesErrors`): `Allocator.create`/`destroy` view an `E!T` as its bytes, which
+    /// are the compilation's codes (L04). A cast that erases to or recovers from a pointer to an
+    /// opaque type views no bytes, and the translator needs no numbering for it.
+    fn castsErrorPointee(w: *W, inst: Air.Inst.Index) bool {
+        const zcu = w.pt.zcu;
+        const ip = &zcu.intern_pool;
+        const target = pointee(zcu, w.air.typeOfIndex(inst, ip)) orelse return false;
+        const source = pointee(zcu, w.air.typeOf(w.data(inst).ty_op.operand, ip)) orelse return false;
+        if (source.toIntern() == target.toIntern()) return false;
+        if (source.zigTypeTag(zcu) == .@"opaque" or target.zigTypeTag(zcu) == .@"opaque") return false;
+        return w.reachesErrors(source) or w.reachesErrors(target);
+    }
+
+    /// What the pointer (or optional pointer) type `ty` points to.
+    fn pointee(zcu: *Zcu, ty: Type) ?Type {
+        const ptr = if (ty.zigTypeTag(zcu) == .optional) ty.optionalChild(zcu) else ty;
+        return if (ptr.zigTypeTag(zcu) == .pointer) ptr.childType(zcu) else null;
+    }
+
+    /// Is error storage reachable from `start` through values and pointers? The reachability of
+    /// the translator's `Check.castErrorCapability`, with the same bound of 1024 types; keep the
+    /// two in step. A missed type only leaves out the table, and the translator then rejects.
+    fn reachesErrors(w: *W, start: Type) bool {
+        const zcu = w.pt.zcu;
+        var seen: std.AutoHashMapUnmanaged(InternPool.Index, void) = .empty;
+        defer seen.deinit(w.gpa);
+        var queue: std.ArrayListUnmanaged(Type) = .empty;
+        defer queue.deinit(w.gpa);
+        queue.append(w.gpa, start) catch return false;
+        var next: usize = 0;
+        while (next < queue.items.len and seen.count() < 1024) : (next += 1) {
+            const ty = queue.items[next];
+            if ((seen.getOrPut(w.gpa, ty.toIntern()) catch return false).found_existing) continue;
+            switch (ty.zigTypeTag(zcu)) {
+                .error_set, .error_union => return true,
+                .array, .vector, .pointer => queue.append(w.gpa, ty.childType(zcu)) catch return false,
+                .optional => queue.append(w.gpa, ty.optionalChild(zcu)) catch return false,
+                .@"struct" => if (Compat.hasFields(zcu, ty)) for (0..ty.structFieldCount(zcu)) |i|
+                    queue.append(w.gpa, ty.fieldType(i, zcu)) catch return false,
+                .@"union" => if (Compat.hasFields(zcu, ty))
+                    for (0..ty.unionTagTypeHypothetical(zcu).enumFieldCount(zcu)) |i|
+                        queue.append(w.gpa, ty.unionFieldTypeByIndex(i, zcu)) catch return false,
+                else => {},
+            }
+        }
+        return false;
     }
 
     /// `ty` is an array whose items hold error storage (`holdsErrors`).

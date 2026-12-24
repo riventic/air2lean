@@ -4723,8 +4723,9 @@ Every substitution is recorded for caller terms (`substRecorded`); an equation w
 cannot be substituted is skipped. -/
 partial def unifyBlocks (g : MVarId) : TacticM MVarId := g.withContext do
   let hyps := (← getLCtx).foldl (fun acc d => if d.isImplementationDetail then acc else acc.push d) #[]
-  -- `some k` of a value `k`
-  let isVal (e : Expr) := e.isAppOfArity ``Option.some 2 && !e.appArg!.hasFVar && !e.appArg!.hasMVar
+  -- `some k` of a value `k`: a term that is not a local (a number, a new block's index
+  -- `m.blocks.size`, ledger #wp-part-split)
+  let isVal (e : Expr) := e.isAppOfArity ``Option.some 2 && !e.appArg!.isFVar && !e.appArg!.hasMVar
   -- `b` of `some b`, a local
   let someVar? (e : Expr) : Option Expr :=
     if e.isAppOfArity ``Option.some 2 && e.appArg!.isFVar then some e.appArg! else none
@@ -11236,6 +11237,19 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     if rX.expr != X then
       return ← wpGoal (← applySimpResultToTarget g t (← Simp.mkCongrFun rX r)) user extra fuel noCases
     if ← assnByHyp g X r then return []
+  -- an update of the thread's part (a spawn's split `EUpd P (?A ⋆ B)`, `B` the child's part): the
+  -- planner, as at a call's precondition (`tryRule`); what the plan leaves is the unknown
+  -- (ledger #wp-part-split)
+  if t.isAppOfArity ``EUpd 2 && !t.appFn!.appArg!.hasExprMVar then
+    let s ← saveState
+    let restoreArith ← (← caches).saveArith noCases
+    try
+      let rQ ← unfoldReduceEq t.appArg!
+      let g' ← if rQ.expr == t.appArg! then pure g else
+        applySimpResultToTarget g t (← Simp.mkCongrArg t.appFn! rQ)
+      if ← closePre g' then return []
+    catch ex => trace[fsym] "update of the part: {ex.toMessageData}"
+    s.restore; restoreArith
   let ctx ← wpFactCtx extra
   let s ← saveState
   try

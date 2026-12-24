@@ -115,6 +115,8 @@ structure FSem (γ X : Type) (L : FLock γ) (C : FCond γ) extends FPlace γ SPh
   set_cset : ∀ g c s, set (C.set g c) s = C.set (set g s) c
   /-- The condition's signallers are the threads at `pst`. -/
   sx_iff : ∀ g, C.sx g ↔ (ph g).isPst = true
+  /-- No wait of the semaphore is canceled: its code waits at the condition uncancelably. -/
+  cx_none : ∀ g, ¬ C.cx g := by exact fun _ => id
 
 namespace FSem
 
@@ -520,6 +522,7 @@ theorem Inv.cstep (hS : L.Fits S.prim P U ok) {G G' : ThreadId → γ} {rX rX' :
   have hap : ∀ W, (W = C.S ∨ W = C.Ep) → W.ApartL L.toLockWord := hS.apart
   obtain ⟨W, rY, hW, rfl, rfl, hY, hC', hmv | hown⟩ := hst
   · obtain ⟨p, q, h, ⟨hn, hq, hms, -, -⟩, hwL, rfl⟩ := hmv
+    replace hn := hn.resolve_right fun h => S.cx_none _ h.1
     have hkE : C.Ep.key m' = C.Ep.key m := hms.key (hsub.2 C.Ep (.inr rfl)).1
     have hqh : L.ph (G t) = .holds → q = .holds := fun hh => by
       rcases hq with ⟨rfl, -⟩ | ⟨ho, -, -⟩
@@ -1198,8 +1201,12 @@ theorem Fits.toC (hS : S.Fits P U ok) : C.Fits L P U ok where
   set_l g p q h := lset_c hS.toFits g q h p
   ph_part g r := cph_part hS.toFits g r
   set_part g p r := pset_c hS.toFits g r p
-  role_l _ g q h := hS.role_l () g q h
-  role_part _ g r := hS.role_part () g r
+  role_l
+    | true, g, q, h => hS.role_l () g q h
+    | false, _, _, _ => iff_of_false (S.cx_none _) (S.cx_none _)
+  role_part
+    | true, g, r => hS.role_part () g r
+    | false, _, _ => iff_of_false (S.cx_none _) (S.cx_none _)
   holdLive := hS.holdLive
   gather := hS.gather
   ok_calm g p q hp hq := by
