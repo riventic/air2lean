@@ -59,14 +59,15 @@ private theorem fma (t : Target) (a b c : BitVec 64) :
     (kernels t).f32_fma a b c = f32FmaWord (profile t).fma a b c := by
   cases t <;>
     simp only [kernels, profile, Expected.fmaRoutine, zig_run, zig_unfold, f32FmaWord, f32Word, f32Fma,
-      FmaRule.eval, fma_rules, trunc, intCast_unsigned_widen (n := FloatFmt.f32.width) _ 64 (by decide)] <;>
+      FmaRule.eval, fmaRoutes_f32, fma_rules, trunc, intCast_unsigned_widen (n := FloatFmt.f32.width) _ 64 (by decide)] <;>
     split <;> try rfl
   all_goals generalize Zig.Float.toBits? _ = w; rcases w with _ | _ | _ <;> rfl
 
 private theorem sin (t : Target) (a : BitVec 64) :
-    (kernels t).f64_sin a = (Zig.Float.libm (profile t).libm .sin (Zig.Float.ofBits a : Float .f64)).toBits? := by
-  cases t <;> simp only [kernels, profile, zig_run, zig_unfold] <;>
-    generalize Zig.Float.toBits? _ = w <;> rcases w with _ | _ | _ <;> rfl
+    (kernels t).f64_sin a = sinCall (profile t).libm a := by
+  funext m
+  change ((kernels t).f64_sin a).run m = (sinCall (profile t).libm a).run m
+  cases t <;> simp [kernels, profile, sinCall, zig_run, callR, callM, StateT.run'_eq]
 
 /-- Every translation meets the contract at its float profile. -/
 theorem meets (t : Target) : (kernels t).Meets (profile t) :=
@@ -105,16 +106,16 @@ theorem f32_fma_wasi (a b c : BitVec 64) :
     Wasi.f32_fma a b c = f32FmaWord Expected.fmaRoutine a b c := (meets .wasi).fma a b c
 
 theorem f64_sin_x64 (a : BitVec 64) :
-    X64.f64_sin a = (Zig.Float.libm X64.libmImpl .sin (Zig.Float.ofBits a : Float .f64)).toBits? :=
+    X64.f64_sin a = sinCall X64.libmImpl a :=
   (meets .x64).sin a
 theorem f64_sin_a64 (a : BitVec 64) :
-    A64.f64_sin a = (Zig.Float.libm A64.libmImpl .sin (Zig.Float.ofBits a : Float .f64)).toBits? :=
+    A64.f64_sin a = sinCall A64.libmImpl a :=
   (meets .a64).sin a
 theorem f64_sin_wasm32 (a : BitVec 64) :
-    Wasm32.f64_sin a = (Zig.Float.libm Wasm32.libmImpl .sin (Zig.Float.ofBits a : Float .f64)).toBits? :=
+    Wasm32.f64_sin a = sinCall Wasm32.libmImpl a :=
   (meets .wasm32).sin a
 theorem f64_sin_wasi (a : BitVec 64) :
-    Wasi.f64_sin a = (Zig.Float.libm Wasi.libmImpl .sin (Zig.Float.ofBits a : Float .f64)).toBits? :=
+    Wasi.f64_sin a = sinCall Wasi.libmImpl a :=
   (meets .wasi).sin a
 
 /-- wasm32's `f32_fma` has the values that x86_64's has, and aarch64's has more: it rounds once, so it

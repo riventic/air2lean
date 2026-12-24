@@ -1,4 +1,5 @@
 import ZigLean.Float.Faithful
+import ZigLean.Float.LibmCall
 import ZigLean.Float.LibmContract
 
 /-!
@@ -16,8 +17,9 @@ import ZigLean.Float.LibmContract
   value have one value (`FloatKernels.Meets.f32_fma_agree`). For all operands and all routes, two
   results are equal, or no `f32` value lies strictly between them (`FmaRule.routes_tolerated`). This is
   the class `tolerated` with 1 ulp.
-* `f64_sin` is one uninterpreted function per target (`Zig.Float.libm`, premise MTH-02). Its contract
-  (`LibmContract .sin`) fixes the results at NaN, infinities and zeros and that a finite operand
+* `f64_sin` is a call of an uninterpreted function (`Zig.Float.libmCall`, premise MTH-02): one per target
+  and implementation that its build may use, picked by a word of the oracle. The contract of all of them
+  (`LibmMeets`, `LibmContract .sin` for each) fixes the results at NaN, infinities and zeros and that a finite operand
   gives a finite result, and bounds no error (`sin_tolerated`).
 -/
 
@@ -98,8 +100,8 @@ theorem fma_rules (x y z : Float .f32) :
 
 /-- The routine or instruction by which the translation of a target with this rule computes the first
 route of a `@mulAdd` on `f32`. -/
-def FmaRule.routine : FmaRule → Float .f32 → Float .f32 → Float .f32 → Result (Float .f32)
-  | .fused => Zig.Float.fmaRtFused · · ·
+def FmaRule.call : FmaRule → Float .f32 → Float .f32 → Float .f32 → Result (Float .f32)
+  | .fused => fun x y z => pure (Zig.Float.fmaRtFused x y z)
   | .routine => Zig.Float.fmaRtChk
   | .routine017 => Zig.Float.fmaRt017Chk
 
@@ -255,7 +257,7 @@ structure FloatKernels where
   f64_sqrt : BitVec 64 → Result (BitVec 64)
   f64_to_i64 : BitVec 64 → Result (BitVec 64)
   f32_fma : BitVec 64 → BitVec 64 → BitVec 64 → Result (BitVec 64)
-  f64_sin : BitVec 64 → Result (BitVec 64)
+  f64_sin : BitVec 64 → MemM (BitVec 64)
 
 /-- The bits of an `f32` result in a `u64`; a NaN's are `.unspecified`. -/
 def f32Word (r : Float .f32) : Result (BitVec 64) := (BitVec.setWidth 64) <$> r.toBits?
@@ -273,13 +275,21 @@ theorem f32FmaWord_fused (a b c : BitVec 64) : f32FmaWord .fused a b c = f32Word
 instruction gives) is the word of the rule's float. It is a statement about the routine, not about a
 compiled `@mulAdd`, which need not call it. -/
 theorem fmaf_routine_word (rule : FmaRule) (a b c : BitVec 64) :
-    (rule.routine (Zig.Float.ofBits (a.setWidth 32)) (Zig.Float.ofBits (b.setWidth 32))
+    (rule.call (Zig.Float.ofBits (a.setWidth 32)) (Zig.Float.ofBits (b.setWidth 32))
       (Zig.Float.ofBits (c.setWidth 32)) >>= f32Word) = f32Word (f32Fma rule a b c) := by
   cases rule <;> rfl
 
-/-- The contract of `f64_sin` for a target whose `@sin` is the routine `impl`. -/
-def SinMeets (impl : LibmImpl) (f : BitVec 64 → Result (BitVec 64)) : Prop :=
-  ∀ a, f a = (Zig.Float.libm impl .sin (Zig.Float.ofBits a : Float .f64)).toBits?
+/-- One call of `@sin` in the profile `impl`, and the bits of its result; a NaN's are `.unspecified`. -/
+def sinCall (impl : LibmImpl) (a : BitVec 64) : MemM (BitVec 64) := do
+  let r ← Zig.Float.libmCall impl .sin (Zig.Float.ofBits a : Float .f64)
+  r.toBits?
+
+/-- The contract of `f64_sin` for a target with the profile `impl`. -/
+def SinMeets (impl : LibmImpl) (f : BitVec 64 → MemM (BitVec 64)) : Prop :=
+  ∀ a, f a = sinCall impl a
+
+/-- The memory after a call that reads one word of the oracle (`Zig.Float.libmCall_run`). -/
+def afterCall (m : Mem) : Mem := { m with arbitraryNext := m.arbitraryNext + 1 }
 
 /-- The contract of a translation for the float profile `p`: only `f32_fma` and `f64_sin` mention
 it. -/
@@ -313,9 +323,11 @@ theorem FloatKernels.Meets.f32_fma_value_iff {k : FloatKernels} {p : FloatProfil
   unfold f32FmaWord
   split
   · rename_i e
-    exact ⟨fun hw => ⟨_, ⟨e, rfl⟩, hw⟩, fun ⟨_, ⟨_, hr⟩, hw⟩ => hr ▸ hw⟩
+    exact ⟨fun hw => ⟨_, ⟨e, rfl⟩, hw⟩, fun ⟨_, ⟨_, hr⟩, hw⟩ => by
+      subst hr; exact hw⟩
   · rename_i e
-    exact ⟨fun hw => by cases congrArg ExceptT.run hw, fun ⟨_, ⟨e', _⟩, _⟩ => absurd e' e⟩
+    refine ⟨fun hw => ?_, fun ⟨_, ⟨e', _⟩, _⟩ => absurd e' e⟩
+    cases congrArg ExceptT.run hw
 
 /-- **`@mulAdd` on `f32` between two targets**: where both translations have a value, it is one value.
 What two builds may return where one of them has none is `FmaRule.routes_tolerated`. -/
@@ -372,19 +384,33 @@ theorem FloatKernels.Meets.f32_fma_eq_iff {k k' : FloatKernels} {p p' : FloatPro
   replace h1 := congrArg ExceptT.run (h1.symm.trans h1')
   replace h2 := congrArg ExceptT.run (h2.symm.trans h2')
   revert h1 h2
-  cases p.fma <;> cases p'.fma <;> intro h1 h2 <;> first | rfl | cases h1 | cases h2
+  cases p.fma <;> cases p'.fma <;> intro h1 h2 <;> first | rfl | (cases h1; done) | (cases h2; done)
 
-/-- **`@sin` between two targets** whose routines meet the contract: the word of a zero is itself on
-both, a NaN or infinite operand gives an unspecified NaN on both, and any other operand gives the
-word of a finite float on each, with no bound on their distance (`sin_tolerated`). -/
-theorem SinMeets.tolerated {f f' : BitVec 64 → Result (BitVec 64)} {i i' : LibmImpl}
-    (h : SinMeets i f) (h' : SinMeets i' f') (C : LibmContract .sin .f64 (Zig.Float.libm i .sin))
-    (C' : LibmContract .sin .f64 (Zig.Float.libm i' .sin)) (a : BitVec 64) :
+/-- One call of `@sin` gives the word of the result of an implementation that the profile uses, whatever
+the oracle's words are. -/
+theorem sinCall_run (impl : LibmImpl) (a : BitVec 64) (m : Mem) :
+    ∃ s, impl.Uses s ∧ (sinCall impl a).run m =
+      (·, afterCall m) <$> (Zig.Float.libm impl .sin s (Zig.Float.ofBits a : Float .f64)).toBits? := by
+  refine ⟨_, impl.uses_pick (m.arbitrary.getD m.arbitraryNext 0), ?_⟩
+  change StateT.run (liftM (Zig.Float.toBits? (Zig.Float.libm impl .sin
+    (impl.pick (m.arbitrary.getD m.arbitraryNext 0)) (Zig.Float.ofBits a : Float .f64))) : MemM (BitVec 64))
+    (afterCall m) = _
+  generalize Zig.Float.toBits? _ = w
+  rcases w with _ | _ | _ <;> rfl
+
+/-- **`@sin` between two targets** when every implementation that each of them uses (a linked routine
+or the compiler's own result) meets the contract, for any two memories and so any oracle: the word of
+a zero is itself on both, a NaN or infinite operand gives an unspecified NaN on both, and any other
+operand gives the word of a finite float on each, with no bound on their distance (`sin_tolerated`).
+The call changes nothing but the oracle's position. -/
+theorem SinMeets.tolerated {f f' : BitVec 64 → MemM (BitVec 64)} {i i' : LibmImpl}
+    (h : SinMeets i f) (h' : SinMeets i' f') (C : LibmMeets i .sin .f64) (C' : LibmMeets i' .sin .f64)
+    (a : BitVec 64) (m m' : Mem) :
     let x : Float .f64 := Zig.Float.ofBits a
-    (x.toRat? = none → f a = throw .unspecified ∧ f' a = throw .unspecified) ∧
-      (x.toRat? = some 0 → f a = pure a ∧ f' a = pure a) ∧
-      ∀ q, x.toRat? = some q → ∃ r r' : Float .f64, f a = pure r.bits ∧
-        f' a = pure r'.bits ∧ (∃ v, r.toRat? = some v) ∧ ∃ v, r'.toRat? = some v := by
+    (x.toRat? = none → (f a).run m = throw .unspecified ∧ (f' a).run m' = throw .unspecified) ∧
+      (x.toRat? = some 0 → (f a).run m = pure (a, afterCall m) ∧ (f' a).run m' = pure (a, afterCall m')) ∧
+      ∀ q, x.toRat? = some q → ∃ r r' : Float .f64, (f a).run m = pure (r.bits, afterCall m) ∧
+        (f' a).run m' = pure (r'.bits, afterCall m') ∧ (∃ v, r.toRat? = some v) ∧ ∃ v, r'.toRat? = some v := by
   have number : ∀ {r : Float .f64} {v}, r.toRat? = some v → r.toBits? = pure r.bits := by
     intro r v hv
     unfold Zig.Float.toRat? at hv
@@ -392,12 +418,16 @@ theorem SinMeets.tolerated {f f' : BitVec 64 → Result (BitVec 64)} {i i' : Lib
     cases hc : r.classify <;> simp_all
   have nan : ∀ {r : Float .f64}, r.isNaN = true → r.toBits? = throw .unspecified := by
     intro r hr; rw [Zig.Float.toBits?, ite_eq_left hr]
-  obtain ⟨t1, t2, t3⟩ := sin_tolerated C C' (Zig.Float.ofBits a)
-  rw [h a, h' a]
-  refine ⟨fun hx => ⟨nan (t1 hx).1, nan (t1 hx).2⟩, fun hx => ?_, fun q hq => ?_⟩
-  · rw [(t2 hx).1, (t2 hx).2]
-    exact ⟨number hx, number hx⟩
+  obtain ⟨s, hs, e⟩ := sinCall_run i a m
+  obtain ⟨s', hs', e'⟩ := sinCall_run i' a m'
+  obtain ⟨t1, t2, t3⟩ := sin_tolerated (C s hs) (C' s' hs') (Zig.Float.ofBits a)
+  rw [h a, h' a, e, e']
+  refine ⟨fun hx => ?_, fun hx => ?_, fun q hq => ?_⟩
+  · rw [nan (t1 hx).1, nan (t1 hx).2]; exact ⟨rfl, rfl⟩
+  · rw [(t2 hx).1, (t2 hx).2, number hx]; exact ⟨rfl, rfl⟩
   · obtain ⟨⟨v, hv⟩, v', hv'⟩ := t3 q hq
-    exact ⟨_, _, number hv, number hv', ⟨v, hv⟩, v', hv'⟩
+    refine ⟨_, _, ?_, ?_, ⟨v, hv⟩, v', hv'⟩
+    · rw [number hv]; rfl
+    · rw [number hv']; rfl
 
 end WasmCorrespondence

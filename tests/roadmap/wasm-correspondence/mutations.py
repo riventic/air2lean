@@ -84,7 +84,7 @@ MUTANTS = {
                         "let i9 ← pure (Zig.Float.fmaRt017Fused i4 i6 i8)"),
     "fma-one-route": (FLOATS, "let i9 ← Zig.Float.fmaRoutes Zig.Float.fmaRt017Chk [] i4 i6 i8",
                       "let i9 ← Zig.Float.fmaRt017Chk i4 i6 i8"),
-    "sin-cos": (FLOATS, "Zig.Float.libm libmImpl .sin i1", "Zig.Float.libm libmImpl .cos i1"),
+    "sin-cos": (FLOATS, "Zig.Float.libmCall libmImpl .sin i1", "Zig.Float.libmCall libmImpl .cos i1"),
 }
 
 

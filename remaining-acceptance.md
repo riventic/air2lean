@@ -72,16 +72,24 @@ Completed (PR #1379, 2026-12-24), each scope item and acceptance criterion check
   each target's proof is the loops' invariants and `fsym`. `des_queue_drain_run` states the run from program start.
 * *Tolerances for numerical code:* `FloatKernels.Meets k p` (`Floats.lean`). `+ * /`, `@sqrt` and the checked `@intFromFloat` are the same
   function on every target, with a NaN's bits unspecified. `@mulAdd` on `f32` is fused on aarch64 and compiler_rt's `fmaf` on
-  baseline x86_64 and wasm32: for all operands the results are equal or neighbouring floats (`f32_fma_tolerated`, by
-  `Float.Faithful` in the library), and they are the same function exactly when the rules are (`f32_fma_eq_iff`). `@sin` is the
-  target's own routine: the theorem gives what `LibmContract` gives (NaN, zero, finite), and the one-ulp bound is of the records only.
+  baseline x86_64 and wasm32, where a build may also fold the call: for all operands the results of any two builds are equal
+  or neighbouring floats (`FmaRule.routes_tolerated`, by `Float.Faithful` in the library). A translation has a value exactly where
+  all routes of its target and version agree (`f32_fma_value_iff`), two translations that have one have the same (`f32_fma_agree`),
+  and they are the same function exactly when the rules are (`f32_fma_eq_iff`). `@sin` is a
+  call of the target's own function, by any implementation that its build may use: the theorem gives what `LibmContract` for all of
+  them gives (NaN, zero, finite), and the one-ulp bound is of the records only.
 * *Claims distinguish exact, tolerated and target-specific:* `exact_agree`, `des_queue_drain_agree` and `ieee_agree` are the exact class,
-  `f32_fma_tolerated` and `SinMeets.tolerated` the tolerated one, and `usize_bits_eq_iff`, `pw_byte_count_eq_iff` and `pw_succ_eq_iff`
+  `FmaRule.routes_tolerated` and `SinMeets.tolerated` the tolerated one, and `usize_bits_eq_iff`, `pw_byte_count_eq_iff` and `pw_succ_eq_iff`
   the target-specific one: two translations agree there exactly when their widths do.
 * *No native theorem is relabeled:* a translation meets no other width's contract (`meets_iff`); `Relabel.lean` checks for each class of
   kernel that the native theorem does not elaborate as the wasm32 statement; the unit tests move each claim to each other
-  target and the checker refuses it. Eleven mutants of the wasm32 translation fail the shared statements, one of them the
+  target and the checker refuses it. Twelve mutants of the wasm32 translation fail the shared statements, one of them the
   native `@mulAdd` rule given to wasm32.
+
+Changed 2026-12-24 (F02, the routes): the first contract gave x86_64 and wasm32 the word of `fmaf` for all operands. That is false
+of a build that folds the call; `FmaWitnesses.lean` proves "no value" at one operand triple for each version of `fmaf`, next to the
+two words. The acceptance section was read again against the new statements: the tolerance is still specified for all operands, now
+for every route, and the three classes are still distinct, so the status stays.
 
 Findings: the relation had declared `@mulAdd` on `f32` equal on both sides; it is not, and two operand triples show it (one of them is a
 double rounding that 0.17.1's `fmaf` still has, [upstream draft](docs/upstream/compiler-rt-fmaf-subnormal-double-rounding.md)). The

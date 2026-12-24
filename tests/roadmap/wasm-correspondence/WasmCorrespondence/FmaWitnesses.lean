@@ -16,7 +16,7 @@ open Zig
 
 /-- The word that the call of `fmaf` returns, for a rule of `FmaRule`. -/
 def routineWord (rule : FmaRule) (a b c : BitVec 64) : Result (BitVec 64) :=
-  rule.routine (Zig.Float.ofBits (a.setWidth 32)) (Zig.Float.ofBits (b.setWidth 32))
+  rule.call (Zig.Float.ofBits (a.setWidth 32)) (Zig.Float.ofBits (b.setWidth 32))
     (Zig.Float.ofBits (c.setWidth 32)) >>= f32Word
 
 /-- **Zig 0.16.0**, a normal result: `fmaf` gives `0x3f800000`, one rounding `0x3f800001`. -/
