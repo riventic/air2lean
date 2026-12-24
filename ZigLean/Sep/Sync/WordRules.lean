@@ -1085,35 +1085,48 @@ theorem Fits.atOp (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv Move 
   rw [hwait] at this
   exact notQ_mem this
 
-/-- **An interrupt's delivery** (`Os.takeInterrupt`: only the OS state changes, and the thread
-may leave the SC order) by the current
-thread `t`, at a lock place where it steps on its own part (`ownAt`), keeps the protocol's
-invariant: it is a step on `t`'s own part that keeps its part (`Fits.wOwn`), given that the
-primitive's invariant does not read the OS state (`hIos`). -/
-theorem Fits.wOs (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv Move ownAt) P U ok)
-    (hW : Ws W) (hIos : ∀ G m b o, Inv G m → Inv G { m.leaveSc b with os := o })
-    (hat : ownAt (L.ph (G t))) (hc : m.current = t) (hi : P.inv G m) (b : Bool) (o : OsState)
-    (hclock : o.clockReads = m.os.clockReads) :
-    P.inv G { m.leaveSc b with os := o } := by
+/-- **The delivery of an interrupt or of a cancelation request** (`Os.takeInterrupt`,
+`Thread.takeCancel`: only the OS state and the pending requests change, and the thread may leave
+the SC order) by the current thread `t`, at a lock place where it steps on its own part (`ownAt`),
+keeps the protocol's invariant: it is a step on `t`'s own part that keeps its part (`Fits.wOwn`),
+given that it keeps the primitive's invariant (`hI`). -/
+theorem Fits.wRequest (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv Move ownAt) P U ok)
+    (hW : Ws W) (hat : ownAt (L.ph (G t))) (hc : m.current = t) (hi : P.inv G m) (b : Bool)
+    (o : OsState) (cs : Array ThreadId) (hclock : o.clockReads = m.os.clockReads)
+    (hI : Inv G m → Inv G { m.leaveSc b with os := o, cancels := cs }) :
+    P.inv G { m.leaveSc b with os := o, cancels := cs } := by
   obtain ⟨rX, hL, hU⟩ := (hK.inv _ _).mp hi
   obtain ⟨hw, rY, rfl, hY⟩ := (hK.wRest hW) _ _ _ hU
-  have hst : L.Step t m { m.leaveSc b with os := o } :=
+  have hst : L.Step t m { m.leaveSc b with os := o, cancels := cs } :=
     LockWord.Step.same rfl rfl rfl rfl rfl rfl rfl (hx := Mem.Aux.osState (m := m.leaveSc b) hclock)
-  have hL' := hL.lstay hst (hL.w.osState b o)
+  have hwo := hL.w.osState b o
+  have hL' := hL.lstay hst ⟨hwo.csize, hwo.live, hwo.blk, hwo.word, hwo.one,
+    ⟨hwo.loc.only, hwo.loc.ok, hwo.loc.plain⟩, hwo.wfp, hwo.rel, hwo.fq, hwo.wit, hwo.owner⟩
   have hset : upd G t (L.setPart (G t) (L.part (G t))) = G := by rw [L.setPart_self, upd_same]
-  have hcl : W.cellsR { m.leaveSc b with os := o } = W.cellsR m := Word.cellsR_congr rfl
-  have hs := ((FStepIn.leaveSc b).trans
-    (FStepIn.os (m.leaveSc b) (rsum (L.wordR m) (rsum (W.cellsR m) rY)).owned o)).reads
+  have hcl : W.cellsR { m.leaveSc b with os := o, cancels := cs } = W.cellsR m :=
+    Word.cellsR_congr rfl
+  have hs := ((FStepIn.leaveSc b).trans (.of_same (m := m.leaveSc b)
+      (m' := { m.leaveSc b with os := o, cancels := cs })
+      (hF := (rsum (L.wordR m) (rsum (W.cellsR m) rY)).owned) fun _ h => h)).reads
     (hR := (rsum (L.wordR m) (rsum (W.cellsR m) rY)).shared.inter
       (rsum (L.part (G t)) (L.held (G t))).shared)
-  obtain ⟨hw', hh⟩ := hw.fields_native (m' := { m.leaveSc b with os := o })
+  obtain ⟨hw', hh⟩ := hw.fields_native (m' := { m.leaveSc b with os := o, cancels := cs })
     rfl rfl rfl rfl (fun _ => VClock.le_refl _)
   have hU' := hK.wOwn (r := L.part (G t)) hW hat hU hL hY hc hs (fun _ _ => rfl)
     hw' hh
     (by rw [hset, hcl]; exact hL')
-    (by rw [hset]; exact hIos _ _ b o (hK.wInv _ _ _ hU))
+    (by rw [hset]; exact hI (hK.wInv _ _ _ hU))
   rw [hset, hcl] at hU'
   exact (hK.inv _ _).mpr ⟨_, hL', hU'⟩
+
+/-- **An interrupt's delivery** (`Fits.wRequest`, with the same pending requests) keeps the
+protocol's invariant, given that the primitive's invariant does not read the OS state (`hIos`). -/
+theorem Fits.wOs (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv Move ownAt) P U ok)
+    (hW : Ws W) (hIos : ∀ G m b o, Inv G m → Inv G { m.leaveSc b with os := o })
+    (hat : ownAt (L.ph (G t))) (hc : m.current = t) (hi : P.inv G m) (b : Bool) (o : OsState)
+    (hclock : o.clockReads = m.os.clockReads) :
+    P.inv G { m.leaveSc b with os := o } :=
+  hK.wRequest hW hat hc hi b o m.cancels hclock (hIos _ _ b o)
 
 end Words
 

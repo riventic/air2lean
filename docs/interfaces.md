@@ -180,8 +180,10 @@ The proof side belongs to the full-state framework (on main since the arena land
 * **Contracts are per slot.** The contract of a slot is a library contract. `ioSlotContracts`
   (`Air2Lean/StdModels.lean`) lists the slots that have one, with the contract's name:
   `random`, with the fill contract of `std.Random`'s `fillFn` (`randomFillPre`/`randomFillPost`,
-  stated for every context type: `Option Ptr` here, for the `?*anyopaque` userdata), and
-  `futexWait`, `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next section). A call
+  stated for every context type: `Option Ptr` here, for the `?*anyopaque` userdata), `now`, with
+  the clock contract `clockReadPre`/`clockReadPost` (for every clock, some timestamp; only the
+  implementation's own state changes, and nothing is said of the value), and `futexWait`,
+  `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next section). A call
   through any other slot fails closed at its call site with `no contract for std.Io.<slot>`,
   whether or not the slot's type is open, in the translation and in the diagnostics
   (`checkIoSlotCall`, `Air2Lean/Check.lean`). A slot's function that reaches a call site
@@ -202,10 +204,12 @@ The proof side belongs to the full-state framework (on main since the arena land
   `vtR (io.vtable.add off) [f]`: the one slot of the vtable that it reads. An implementation of
   the program meets the contract by its translated code (`Table.contract_of_sel`).
   `tests/roadmap/io-open` proves a die roll for every `Io` (`roll_spec`), a toy implementation
-  that meets the fill contract (`toyRandom_fill`) and the roll over it (`rollToy_spec`). This
-  holds over the 0.16.0 and 0.17.1 translations. Its negatives: a call through `now` is
-  rejected (`test_cli.py`). A client that knows another slot, or claims more than the contract
-  gives, has no proof (`IoSlotNeg.lean`).
+  that meets the fill contract (`toyRandom_fill`) and the roll over it (`rollToy_spec`), and the
+  same for a clock read (`clock_spec`, `toyNow_clock`, `clockToy_spec`). This
+  holds over the 0.16.0 and 0.17.1 translations. Its negatives: a call through `clockResolution`
+  is rejected (`test_cli.py`). A client that knows another slot, or claims more than the contract
+  gives, has no proof (`IoSlotNeg.lean`). A clock that reads only one of the clocks meets no
+  contract (`awakeOnly_no_clock`).
 * **Transitional, per program.** `--io-model std` (the default) keeps the hand rows and is
   byte-identical to the translation before. The switch is per program, not per slot. The hand
   rows share state that a real `Io` keeps in its own (the hand `groupCancel` sets `Mem.cancels`,
@@ -228,6 +232,9 @@ functions with `Proto.WP` rules that mirror the OS rules of the same families.
   `wakeWord_wp` (as `FLock.wp_wordOsWake`: at least `min c k` of the `k` waiters at the key).
 * Any protocol whose invariant survives the scheduler's futex bookkeeping (`Mem.SchedOnly`) and
   the implementation's own steps (`Admin`): `waitSched_wp` and `waitCancelableSched_wp`.
+* Optional, `IoFutexImpl.CancelWord`: the cancelable wait at a word next to a lock, as `waitWord_wp`
+  with the exit `error.Canceled`. `Io.Condition`'s cancelable wait needs it. The hand model has it
+  (`hand_cancelWord`).
 
 Cancelation is stated over the implementation's abstract `Pending t m`, not over the scheduler's
 `Mem.cancels`: the cancelable wait returns `ok` or `error.Canceled`, the latter only after a state
@@ -271,6 +278,16 @@ environment `F.Env slots`: the two futex slots of the `Io` value hold functions 
 `IoEventCode.implOf` and `IoCondCode.implOf` do the same for `Io.Event` and `Io.Condition`, and
 `IoSemCode.impl` and `IoRwLockCode.impl` for `Io.Semaphore` and `Io.RwLock`, whose environment is that
 of the primitives they call (`ioEvent`, `ioCond`, `ioSem`, `ioRwLock` of `tests/roadmap/io-open`).
+
+**The cancelable condition wait** (`CondCancelImpl`, `ZigLean/Sep/Sync/Cond.lean`) is an extension
+of `CondImpl`, so a condition without it keeps its contract. `waitCancelable` returns with the mutex
+held and the waiter out of the condition: with `ok` as after `wait`, or with `error.Canceled` when a
+request of the waiter was pending while it was registered. `IoCondCancelCode.implOf` proves it for
+std's `Io.Condition.wait` of 0.17.1 (`waitTimeout(…, .none)` with `deregister`) over every `Io` whose
+three futex slots meet the contract, `futexWait` with `CancelWord`
+(`F.Env slots ⋆ F.CancelEnv cslot`). 0.16.0's cancelable wait loses wake-ups and has no such
+contract. The client is `handoff` of `tests/roadmap/cond-cancel`: the value is 7 and no schedule
+gives an error, whether or not the receiver's wait is canceled.
 
 A client gives the environment from its start memory: its protocol keeps the program's globals in
 its rest and knows the environment there. The library has the pieces

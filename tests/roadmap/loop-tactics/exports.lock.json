@@ -54,6 +54,7 @@
     "counted/variants/0.16.0/air/counted.upNe.json": "cfcb47ce9c092aff979cdf500fbc4e9b935ee6ecad15346444cd5f5f4eb1dcc3",
     "lists/variants/layout/air/debug.SafetyLock.assertUnlocked.json": "02a19ad3dc58871947b3745c8fbd45fc519aded3ff4380d078a73a96e839691c",
     "lists/variants/layout/air/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "lists/variants/layout/air/error-table.air2lean": "9c8c3388be4da0737c29d5d9ba90c91ed70932da1249c3bfcdc081fafa21b783",
     "lists/variants/layout/air/lists.evens.json": "6618154d8b12e848c40d526b9e5a97b34fe6880526315d8fe0881a609f981e9d",
     "lists/variants/layout/air/lists.freeAll.json": "5f23a9a02c3dd455ec32c0ae958ab992b3c441dc7f81316ab14246890ff9b586",
     "lists/variants/layout/air/lists.push.json": "5edff8952f1229b60f23a894153416058b6952b09cbf20fb0e002285f9405fba",
@@ -83,6 +84,7 @@
     "lists/variants/layout/air/~air2lean-sha256-d62300f856f618d200c1ccdec0f282399db28206bbab8ef16da3387c0a2e1ee5.json": "a35899beb4084800a3ced72439e73647153e85659fb73dbe58c1667c6656baa6",
     "lists/variants/permuted/air/debug.SafetyLock.assertUnlocked.json": "02a19ad3dc58871947b3745c8fbd45fc519aded3ff4380d078a73a96e839691c",
     "lists/variants/permuted/air/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "lists/variants/permuted/air/error-table.air2lean": "9c8c3388be4da0737c29d5d9ba90c91ed70932da1249c3bfcdc081fafa21b783",
     "lists/variants/permuted/air/lists.evens.json": "6618154d8b12e848c40d526b9e5a97b34fe6880526315d8fe0881a609f981e9d",
     "lists/variants/permuted/air/lists.freeAll.json": "14045dde4a2f8a044a1cc4848c8c0bddb2070691227dcbea74accbb2c2c0e60f",
     "lists/variants/permuted/air/lists.push.json": "015f5b496c4a8fef149444acce47164d534e4f1ca21e75192163f767155c4564",
@@ -114,6 +116,7 @@
     "nested/variants/0.14.1/air/nested.pairs.json": "943eaf1ba6826e89fc0c51fe5502d08b7963c74648aa39693f3d4fc2faca752f",
     "nested/variants/0.15.2/air/nested.pairs.json": "8fb8f1ba99cf2908133f00436d7d9654ea08210c9cd256ec52987fedb5ebc3d3",
     "nested/variants/0.17.1/air/nested.pairs.json": "5e93b3efc9688d4f363b404ef5925f5b23787cc0970132535ba9a6818f9adbef",
+    "search/air/error-table.air2lean": "48afbf360ac39ac855005d2c9a1238820cf90b0ef7e7a7d49d00753364f6c6c7",
     "search/air/mem.findSentinel__func_402.json": "10370dc72dbadcec68d603e74be3afaa748c7e57c3343eaa36ce0bbec9f78d5f",
     "search/air/mem.findSentinel__func_695.json": "3a1bc4fbeb72db0c34cce003a4f344cdeb192ee1d19c9cd16b553cf1d9d30818",
     "search/air/mem.findSentinel__func_697.json": "fa649b1915816d136e7eb0dd5e808ab5378b8874747284071f5d99a48605626a",
@@ -126,6 +129,7 @@
     "search/air/search.len16.json": "16b2bcd124a54ff2c43e6e50a36345e882987abf70a8030dffb19f5e7d7c7dd5",
     "search/air/search.len32.json": "ca8fe01334cafe97c0ac84424d21dd89ee07a69bd8651868128c2ff8a9385303",
     "search/air/search.len8.json": "5123b8384e48b720ed03d1fd6c42591022ddcea947766da55801d60705a4f4fa",
+    "search/variants/0.16.0/air/error-table.air2lean": "989cd171c1b9da81da58d6d37f6500409d68609928188edb80ed53d8685694aa",
     "search/variants/0.16.0/air/mem.findSentinel__anon_17423.json": "ac97e8cd98082473047ede48aea9dd855960bce42a3b583716a44fd615d8eba1",
     "search/variants/0.16.0/air/mem.findSentinel__anon_27833.json": "52138f1bdd3e32fb2e090d33e5b2bc1edd742c70f0a8c120098114d92d126db2",
     "search/variants/0.16.0/air/mem.findSentinel__anon_27848.json": "c98f9fed27de852fdbc77d577747a2131bd061099cef1c6ad748b4f204c02500",
@@ -140,10 +144,10 @@
     "search/variants/0.16.0/air/search.len8.json": "a5cdedfa39ca7eb5720a7ba1448c959469db02c9ee57fc744a0d9806d2c22de7"
   },
   "compilers": {
-    "0.14.1": "98a906ade71d1737716b5cd0d4bfbe342d0cd41200d56179458b623ed3f05f52",
-    "0.15.2": "b61e4c8996ef8c811adf4e56a66c2e561f9f9a60192d4494518c7bfdf0d26697",
-    "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
-    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+    "0.14.1": "45472c27dd847ef9ee1b24ebd7ac1a801af8ca2ff7e21403254848f75f24029b",
+    "0.15.2": "cf1fc1e07bba3d97508404c4d69a81260df0b556a78f6dfb09b085b6eb02f7d0",
+    "0.16.0": "1e4f4c2155e144b16a946a17349d7c9b511bdb238d4797ecf26ee53067f1ae54",
+    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
   },
   "manifest_sha256": "c501900cf2a7db06c4bed8500c411563171d3a7c6154636e0c0bde90027b387e",
   "schema": 1,
