@@ -417,15 +417,24 @@ partial def allInsts (body : Array Inst) : Array Inst :=
     | .switchBr _ cs e => allInsts e ++ cs.flatMap (allInsts ·.body)
     | _ => #[]
 
+/-- The value of a captured tuple of constants (`Sem.constAgg`), integers and `bool`s. -/
+def constTuple? (f : Func) (v : Val) : Option String := do
+  let some (.ok w) := (Sem.constAgg f.noBody v).run | none
+  let part : Sem.Value → Option String
+    | .int s w x => some s!"Value.int {bool s} {w} {x.toNat}#{w}"
+    | .bool b => some s!"Value.bool {b}"
+    | _ => none
+  let parts ← (← w.items?).mapM part
+  return s!"Value.ofList [{", ".intercalate parts}]"
+
 /-- Why one instruction is outside the certificate fragment (nested bodies are checked by
 `localReason`, which visits every instruction). -/
 def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array InstId) (i : Inst) :
     Except String Unit := do
   let vals (vs : List Val) : Except String Unit :=
     unless vs.all (simpleVal f) do throw s!"inst {i.id}: an operand outside the fragment"
-  -- The captured tuple of a spawn; no other operation of the fragment takes an aggregate.
-  let captured (t : TyId) (vs : Array Val) : Except String Unit := do
-    vals vs.toList
+  -- The type of a spawn's captured tuple; no other operation of the fragment takes an aggregate.
+  let captured (t : TyId) : Except String Unit := do
     unless (match f.types[t]? with | some (.tuple ts) => ts.all fun t => (scalar? f t).isSome | _ => false) do
       throw s!"inst {i.id}: an aggregate outside the fragment"
   let intRes : Except String Unit :=
@@ -562,12 +571,14 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     | some .spawn => do  -- its configuration is not read (`Sem.evalBound`)
       for v in args.toList.drop 1 do
         match v with
-        | .agg t vs => captured t vs
+        | .agg t _ => do
+          captured t
+          unless (constTuple? f v).isSome do throw s!"inst {i.id}: a captured constant outside the fragment"
         | v => vals [v]
     | some _ => vals args.toList
     | none => if worker.isSome then throw s!"inst {i.id}: a call with a function argument" else vals args.toList
   | .call .. => throw s!"inst {i.id}: an indirect call"
-  | .aggregateInit elems => captured i.ty elems
+  | .aggregateInit elems => do captured i.ty; vals elems.toList
   | .condBr c _ _ => vals [c]
   | .switchBr v cs _ => do
     match v with
@@ -1240,8 +1251,8 @@ def fieldFacts (f : Func) (air : String) : Except String (List String × Array S
     s!"theorem {air}_ioModel : {air}.ioModel = {ioModelT f} := rfl"])
 
 /-- The facts of `f`'s target and types that a step of a concurrent function rewrites with: the byte
-order, the kind of each atomic op's pointee (`Sem.atomicFor?`), and the parts of each aggregate
-(`Sem.initCount?`, `Sem.sentinelValue?`). -/
+order, the kind of each atomic op's pointee (`Sem.atomicFor?`), the parts of each aggregate
+(`Sem.initCount?`, `Sem.sentinelValue?`) and the value of each constant one (`constTuple?`). -/
 def concFacts (f : Func) (air : String) : List String × Array String := Id.run do
   let tys : Std.HashMap InstId TyId := (allInsts f.body).foldl (fun m i => m.insert i.id i.ty) {}
   let mut uses : Array (Sem.AtomicUse × String × TyId) := #[]
@@ -1277,6 +1288,13 @@ def concFacts (f : Func) (air : String) : List String × Array String := Id.run 
   for t in (aggs.map (·.1)).toList.eraseDups do
     names := names ++ [s!"{air}_sentinel{t}"]
     out := out.push s!"theorem {air}_sentinel{t} : sentinelValue? {air} {t} = none := rfl"
+  let consts := (allInsts f.body).flatMap fun i => match i.op with
+    | .call _ args => args.filterMap fun v => if v matches .agg .. then (constTuple? f v).map (printVal v, ·) else none
+    | _ => #[]
+  for (v, w) in consts.toList.eraseDups do
+    let n := names.length
+    names := names ++ [s!"{air}_const{n}"]
+    out := out.push s!"theorem {air}_const{n} : constAgg {air}.noBody {v} = pure ({w}) := rfl"
   return (names, out)
 
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
