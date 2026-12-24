@@ -385,6 +385,15 @@ theorem bind {x : MemM α} {f : α → MemM β} (hx : ReadCongr x) (hf : ∀ a, 
 theorem map {x : MemM α} (f : α → β) (hx : ReadCongr x) : ReadCongr (f <$> x) := by
   rw [← bind_pure_comp]; exact hx.bind fun _ => .pure _
 
+theorem relR_map_self {r : Result (α × Mem)} (g : α × Mem → α × Mem)
+    (h : ∀ p, r.run = some (.ok p) → SameUpTo p (g p)) : RelR SameUpTo r (g <$> r) := by
+  unfold RelR
+  rw [ExceptT.run_map]
+  rcases hr : r.run with _ | (e | p)
+  · trivial
+  · rfl
+  · exact h p hr
+
 /-- A step whose run is `f`, which reads neither the footprint nor the clocks and keeps them. -/
 theorem of_update {x : MemM α} (f : Mem → Result (α × Mem)) (hx : ∀ m, x.run m = f m)
     (hf : ∀ m fp ck, f { m with footprint := fp, clocks := ck } =
@@ -394,13 +403,9 @@ theorem of_update {x : MemM α} (f : Mem → Result (α × Mem)) (hx : ∀ m, x.
     ReadCongr x := by
   refine ⟨fun m m' h => ?_⟩
   rw [hx, hx, h.eq_with, hf]
-  obtain ⟨r, hr⟩ : ∃ r, f m = r := ⟨_, rfl⟩
-  rw [hr]
-  rcases r with _ | (e | p)
-  · trivial
-  · rfl
-  · obtain ⟨h1, h2, h3⟩ := hk m p (congrArg ExceptT.run hr)
-    exact relR_pure (a := p) ⟨rfl, h.update h1 h2 h3⟩
+  refine relR_map_self _ fun p hp => ?_
+  obtain ⟨h1, h2, h3⟩ := hk m p hp
+  exact ⟨rfl, h.update h1 h2 h3⟩
 
 /-- A step that computes its result (`g`) from the memory without the footprint and the clocks, and
 keeps the memory. -/
@@ -485,7 +490,7 @@ theorem free (p : Ptr) : ReadCongr (Zig.free p) := by
       · rw [h.freeRaces_eq]
         split
         · rfl
-        · rename_i b _ blk _ _ _
+        · rename_i b _ _ blk _ _ _
           refine relR_pure ⟨rfl, ?_⟩
           rw [h.eq_with]
           exact h.update (M := m.afterFree b blk) rfl rfl rfl
@@ -598,8 +603,11 @@ theorem memset [Enc α] (al : Nat) (p : Ptr) (n : BitVec 64) (v : Option α) :
     ReadCongr (Zig.memset al p n v) :=
   .ite (.pure _) ((access ..).bind fun _ => storeBytes ..)
 
-theorem memmove (size da sa : Nat) (d s : Ptr) (n : BitVec 64) : ReadCongr (Zig.memmove size da sa d s n) :=
-  .ite (.pure _) ((access ..).bind fun _ => (loadBytes ..).bind fun _ => storeBytes ..)
+theorem memmove (size da sa : Nat) (d s : Ptr) (n : BitVec 64) : ReadCongr (Zig.memmove size da sa d s n) := by
+  unfold Zig.memmove
+  refine .ite (.pure _) ?_
+  exact (access d (n.toNat * size) da).bind fun _ =>
+    (loadBytes s (n.toNat * size) sa .read).bind fun _ => storeBytes ..
 
 theorem memcpy (size da sa : Nat) (d s : Ptr) (n k : BitVec 64) : ReadCongr (Zig.memcpy size da sa d s n k) :=
   .ite (.throw _) (memmove ..)
@@ -624,8 +632,13 @@ theorem mapM_lift {β γ : Type} (g : β → Result γ) (xs : Array β) :
     rw [List.foldlM_cons]
     exact ((lift _).bind fun _ => .pure _).bind fun acc => ih acc
 
-theorem readSlice [Enc α] (al : Nat) (s : Slice) : ReadCongr (Zig.readSlice α al s) :=
-  .ite (.pure _) ((ReadCongr.ite (.pure _) (loadBytes ..)).bind fun _ => mapM_lift ..)
+theorem readSlice [Enc α] (al : Nat) (s : Slice) : ReadCongr (Zig.readSlice α al s) := by
+  unfold Zig.readSlice
+  refine .ite (.pure _) ?_
+  dsimp only
+  split
+  · exact mapM_lift ..
+  · exact (loadBytes ..).bind fun _ => mapM_lift ..
 
 theorem ptrLt (a b : Ptr) : ReadCongr (Zig.ptrLt a b) := (ptrAddr a).bind fun _ => (ptrAddr b).bind fun _ => .pure _
 
