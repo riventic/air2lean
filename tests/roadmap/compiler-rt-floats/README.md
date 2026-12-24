@@ -20,5 +20,6 @@ rounded sum ([upstream draft](../../../docs/upstream/compiler-rt-fma-power-of-tw
 
 ```sh
 bash tests/roadmap/compiler-rt-floats/check.sh                                  # under build-guard
-python3 -B tests/roadmap/compiler-rt-floats/rt_floats.py native <stock zig>     # repeat the native rows
+# Repeat the native rows, on x86_64-linux or on the Mac through Docker (docs/rosetta.md):
+AIR2LEAN_ROSETTA=1 bash -c '. scripts/rosetta.sh; python3 -B tests/roadmap/compiler-rt-floats/rt_floats.py native <stock zig>'
 ```
