@@ -1,7 +1,7 @@
 import ArenaSpecFixed.Entries
 import ArenaSpecFixed.Loop66C0
 import ArenaSpecFixed.Loop66C1
-import ArenaSpecFixed.AllocCt
+import ArenaSpecFixed.Spec
 import ArenaSpecFixed.Bound
 import AllocArena.Admission
 
@@ -218,10 +218,25 @@ theorem reset_retain_with_limit_ct :
   fsym [count_spec CI, loop66_ct CI h ctx, deinit_ct CI h, bumps_restart (L := node.lay CI)]
 -- END case instances
 
+/-! ## The instance's creation (`ArenaSpecFixed/Spec.lean`) -/
+
+/-- **Creation of the instance**: `creation`'s precondition next to the plain mode, over a child that takes what the
+arena asks for to serve one byte. -/
+theorem cAllocSpec.creation (CI : ChildAlloc) (ctx : Ptr) (hfit : CI.FitsUpTo (need 1 0) 3) :
+    FTotalTriple ((mem CI ctx none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) ⋆ plain) (heap_ArenaAllocator_allocator ctx)
+      (fun _ => FAssn.ex fun γ => FAssn.ex fun e => (Code.specInv CI γ e ctx).creationPost) :=
+  FTotalTriple.eupd_post (creation CI ctx).frame fun _ => EUpd.ex fun γ => EUpd.ex fun e =>
+    EUpd.trans (Code.creationPost_spec CI γ e ctx hfit) (EUpd.of_imp fun _ h => ⟨γ, e, h⟩)
+
+-- The precondition holds at a program's start.
+nonvacuity_witness cAllocSpec.creation :=
+  ⟨Admission.child, ⟨some 1, 0⟩, fun _ _ => trivial, Admission.creation_start_plain.toFAdmit⟩
+
 end AllocArena.ArenaSpecFixed
 
 #print axioms AllocArena.ArenaSpecFixed.creation
 #print axioms AllocArena.ArenaSpecFixed.alloc_ct
+#print axioms AllocArena.ArenaSpecFixed.cAllocSpec.creation
 #print axioms AllocArena.ArenaSpecFixed.free_ct
 #print axioms AllocArena.ArenaSpecFixed.resize_ct
 #print axioms AllocArena.ArenaSpecFixed.remap_ct

@@ -1,4 +1,4 @@
-import ArenaSpecFixed.Retain
+import ArenaSpecFixed.Spec
 import ZigLean.Conc.RunResult
 
 /-!
@@ -14,13 +14,6 @@ left, with an overflow check. So an arena with a node panics on `alloc(2 ^ 64 - 
 namespace AllocArena.ArenaSpecFixed.Bound
 
 open Zig Zig.FAssn AllocArena.ArenaFixedLinux
-
-/-- The patched arena's four entries. -/
-def vt : CVTable Tgt where
-  alloc c n k ra := heap_ArenaAllocator_alloc c n (al k) ra
-  resize c s k n ra := heap_ArenaAllocator_resize c s (al k) n ra
-  remap c s k n ra := heap_ArenaAllocator_remap c s (al k) n ra
-  free c s k ra := heap_ArenaAllocator_free c s (al k) ra
 
 /-- A `FixedBufferAllocator` over the 256-byte global `small` and an arena over it, on the stack. -/
 def setup : MemM Ptr := do
@@ -76,6 +69,41 @@ theorem not_fits_all (I : FAllocInv) (h : CAllocSpec vt arena I) (h8 : I.fits 8 
   rw [Witness.errOf_eq_some.mp client_overflow] at ht
   cases ht
 
+/-! ## The steps of `alloc` -/
+
+/-- The steps counted up to the end of a run that returns (`0` for any other run). -/
+def ticksOf {α : Type} (r : Option (Except Error (α × Mem))) : Nat := match r with
+  | some (.ok (_, m)) => m.ticks
+  | _ => 0
+
+set_option maxHeartbeats 1000000 in
+set_option maxRecDepth 100000 in
+/-- **`alloc` of 8 bytes counts steps**: its entry and its loop's body. -/
+theorem alloc_ticks : 0 < ticksOf (((Sched.soloRun 1000 (vt.alloc arena 8 0 0)).run mInit).run) := by
+  unfold vt
+  iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+/-- **No specification of the arena has its state next to a full meter**: for every invariant `I` with
+`CAllocSpec vt arena I` whose `fits` admits 8 bytes, `I.own` and a fee do not hold right after `init` in a frame with
+the credit authority `●0`. The arena's own resources do (`creation` holds in every frame), so the state of an
+instance has to hold more: that no meter runs (`Code.specInv`). -/
+theorem no_spec_under_meter (I : FAllocInv) (h : CAllocSpec vt arena I) (h8 : I.fits 8 0) :
+    ¬ ∃ φ r rF, Holds mInit r rF ∧ (I.own ⋆ I.fee φ) r ∧ 0 < rF.gh.ac.auth .cred 0 := by
+  rintro ⟨φ, r, rF, hh, ho, hF⟩
+  have ht := (h.alloc 8 0 0 φ (by decide) (by decide) h8).toSolo 1000 mInit r rF hh ho mInit_fseq
+  have hn := alloc_ticks
+  revert ht hn
+  generalize ((Sched.soloRun 1000 (vt.alloc arena 8 0 0)).run mInit).run = x
+  rcases x with _ | _ | ⟨v, m'⟩
+  · exact fun _ h => absurd h (by decide)
+  · exact fun _ h => absurd h (by simp [ticksOf])
+  · rintro ⟨r', hh', -, -⟩ hn
+    have := hh'.ghost.2.2.2.tick.meter 0 (by simp only [Ghost.add_ac, ACell.add_auth]; omega)
+    simp only [ticksOf] at hn
+    omega
+
 end AllocArena.ArenaSpecFixed.Bound
 
 #print axioms AllocArena.ArenaSpecFixed.Bound.not_fits_all
+#print axioms AllocArena.ArenaSpecFixed.Bound.no_spec_under_meter

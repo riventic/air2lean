@@ -1,4 +1,5 @@
 import AllocArena.Core
+import ZigLean.Sep.Iface.AllocHolding
 
 /-!
 # The translated `ArenaAllocator`: its contracts, once for every translation
@@ -199,6 +200,36 @@ theorem alloc_spec {tables : AllocTables Tgt} {alloc : Ptr → BitVec 64 → Nat
       (fun r => (inv CI γ e ctx).allocPost len.toNat k φ r ⋆ plain) :=
   (hct CI h γ e ctx len k ra φ hpos hk hfit hchild).toSolo fuel
 
+/-! ## The full contract -/
+
+/-- **The arena's invariant as an instance of the contract**, over every child `CI`: the state also holds the
+plain mode, since `alloc` counts steps (`FAllocInv.holding`), and the arena takes a request when its child
+takes every size the arena may ask for (`need`). -/
+abbrev specInv (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) : FAllocInv :=
+  ((inv CI γ e ctx).fitting fun len k => (inv CI γ e ctx).fits len k ∧ CI.FitsUpTo (need len k) 3).holding plain
+
+/-- **The arena meets `CAllocSpec` over every child that does**: the four fields as they stand in the contract,
+from the walks of a translation's entries. -/
+theorem cAllocSpec {tables : AllocTables Tgt} {vt : CVTable Tgt} (ha : AllocCt tables vt.alloc)
+    (hr : ResizeCt vt.resize) (hm : RemapCt vt.remap) (hf : FreeCt vt.free) (CI : ChildAlloc)
+    (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv) (γ e : Nat) (ctx : Ptr) :
+    CAllocSpec vt ctx (specInv CI γ e ctx) :=
+  .holding_of (fun len k ra φ h1 h2 h3 => ha CI h γ e ctx len k ra φ h1 h2 h3.1 h3.2)
+    (fun s k n ra A S K q q' φ tl _ h2 _ h4 h5 _ => (hr CI γ e ctx s k n ra A S K q q' φ tl h4 h2 h5).frame)
+    (fun s k n ra φ bs _ h2 _ h4 h5 => (hm CI γ e ctx s k n ra φ bs h4 h5 h2).frame)
+    (fun s k ra φ bs _ h2 h3 => ((hf CI γ e ctx s k ra φ bs h2 h3).post fun _ _ => sep_emp.mpr).frame)
+
+/-- **The instance's state from the arena's creation** (`ArenaSpec*.creation`) next to the plain mode, over a child
+that takes what the arena asks for to serve one byte. -/
+theorem creationPost_spec (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (hfit : CI.FitsUpTo (need 1 0) 3) :
+    EUpd ((inv CI γ e ctx).creationPost ⋆ plain) (specInv CI γ e ctx).creationPost :=
+  EUpd.trans (EUpd.of_imp fun _ => sep_mono_left fun _ => FAllocInv.creationPost_fitting
+    ⟨1, 0, by decide, by decide, by decide, hfit⟩) FAllocInv.creationPost_holding
+
+/-- The instance's state is a reset ledger: the whole epoch token shows that no grant is out. -/
+def specInv.ledger (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) : ResetLedger (specInv CI γ e ctx) γ e :=
+  ((nodeInv.ledger node CI (mem CI ctx) γ e).fitting _).holding plain
+
 /-! ## `reset`, for every translation -/
 
 section Reset
@@ -221,6 +252,16 @@ theorem reset_free_all_spec {reset : Ptr → ConcM Tgt Bool} (hct : ResetFreeAll
         (EUpd.of_imp (P' := FAssn.ex fun cu => FAssn.ex fun cf => ReleasedC CI γ e ctx cu cf)
           fun _ h => ⟨cu, cf, h⟩))) (EUpd.ex fun cu => EUpd.ex fun cf => EUpd.of_imp fun _ h => ⟨cu, cf, h⟩)) <|
     CTriple.ex fun cu => CTriple.ex fun cf => hct CI h γ e ctx cu cf
+
+/-- **`reset(.free_all)` for a client of the instance** (`specInv`): its state at the next epoch. -/
+theorem reset_free_all_inst {reset : Ptr → ConcM Tgt Bool} (hct : ResetFreeAllCt tables reset)
+    (γ e : Nat) (ctx : Ptr) :
+    CTriple (Tgt := Tgt) ((specInv CI γ e ctx).own ⋆ epTok γ e Frac.one) (reset ctx)
+      (fun r => ⟪r = true⟫ ⋆ ((specInv CI γ (e + 1) ctx).own ⋆ epTok γ (e + 1) Frac.one)) :=
+  (reset_free_all_spec CI h hct γ e ctx).conseq
+    (fun _ => of_eq (show ((inv CI γ e ctx).own ⋆ plain) ⋆ epTok γ e Frac.one = _ by ac_rfl))
+    (fun r _ => of_eq (show _ = ⟪r = true⟫ ⋆ (((inv CI γ (e + 1) ctx).own ⋆ plain) ⋆ epTok γ (e + 1) Frac.one) by
+      ac_rfl))
 
 /-- **(M01) `reset(.free_all)` ends exactly the arena's allocations.** Every resource `F` of the
 caller (another allocator's grants and state, stack and global buffers, other threads' shares)
