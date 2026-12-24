@@ -10,6 +10,9 @@ A flagged operation gives its expression and the fact that it `Fits`; that is it
 proves holds for every association, commutation and contraction. A second use of the same value
 gives another one. A flagged comparison compares two such results, so a walk that needs its outcome
 has to decide it by the envelopes (`gt_of_error`, `lt_of_error`), else it takes both branches.
+
+The rules are about the model. For native code they need the proposed premise MTH-09, not accepted yet
+(`ZigLean/Float/FastOps.lean`, Open premise); the translator emits none of these operations.
 -/
 
 namespace Zig

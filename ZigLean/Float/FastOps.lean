@@ -23,6 +23,11 @@ compiler may choose. An operation is `.illegal` unless its expression `Fits`, wh
 for all of them (docs/research/F03.md §What the flags permit). This is conservative: a
 region whose `abs1` reaches the overflow threshold is rejected although the strict evaluation, or
 even every evaluation, stays finite.
+
+**Open premise.** That a native fast-math operation returns one of these picks is not a theorem and is
+not covered by MTH-01 (strict IEEE arithmetic). It is the proposed premise MTH-09, which the maintainer
+has not accepted (docs/research/F03.md). Until then the theorems about this module concern the
+model only, and the translator rejects every `*_optimized` tag, so no translated code reaches it.
 -/
 
 namespace Zig

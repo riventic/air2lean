@@ -30,6 +30,9 @@ use of it may see.
 roundings on a path than `e` has operations gives a `Permitted` result of `e`. `Rearranged` is the
 instance that the flags name: every evaluation of every association, commutation and contraction
 (`Rearranged.permitted`); the strict result is one (`permitted_eval`).
+
+These are theorems about IEEE evaluations. That a compiler produces one of them is the proposed premise
+MTH-09, not accepted yet (`ZigLean/Float/FastOps.lean`, Open premise).
 -/
 
 namespace Zig
