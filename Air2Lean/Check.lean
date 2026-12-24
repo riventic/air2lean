@@ -195,7 +195,8 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
     if nullablePtrTy types layouts id && l.hostSize != 0 then
       throw s!"{fnName}: near line {line}: nullable bit-pointers are outside the qualified pointer fragment"
     -- A bit-pointer reads and writes its host's `hostSize` bytes, any count (`Zig.loadBits`):
-    -- `(bits + 7) / 8` on LLVM (3 for a `packed struct(u24)`), the ABI size on x86_64.
+    -- `(bits + 7) / 8` on LLVM (3 for a `packed struct(u24)`), the ABI size on x86_64. At big
+    -- endian from Zig 0.17 the access is the host's ABI integer (`extHostSize?`).
     -- A lane pointer's host is the vector's integer bytes (`Zig.loadLane`), of any count.
     if l.hostSize != 0 then
       -- Its field's bit size is what `Zig.loadBits`/`Zig.storeUndefBits` read and write.
@@ -3533,7 +3534,8 @@ private def checkGlobalAliasAt (f : Func) (pty g off : Nat) : Except String Unit
   checkMemTy f.name f.types f.layouts 0 child f.errorSetBits
   let (size, _) ← (modelLayout f.types f.layouts child f.errorSetBits).mapError fun e => s!"{f.name}: {e}"
   let pointerLayout := globalAliasPointerLayout f pty
-  let width := if pointerLayout.hostSize == 0 then size else pointerLayout.hostSize
+  let width := if pointerLayout.hostSize == 0 then size
+    else (extHostSize? f.dialect f.layouts pty).getD pointerLayout.hostSize
   let (globalSize, _) ← (modelLayout f.types f.layouts global.ty f.errorSetBits).mapError fun e => s!"{f.name}: {e}"
   if off > globalSize || width > globalSize - off then
     throw s!"{f.name}: global alias subobject exceeds its backing storage"
@@ -4049,23 +4051,11 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
     if fs.any (fun (_, t) => f.types[t]? matches some (.vector ..)) then
       fail "a vector field of a packed struct or union"
     else pure ()
-  -- A packed struct or union whose backing integer has whole padding bytes (`u24`: 3 value bytes
-  -- in 4) where the dialect stores integers extended (Zig 0.17.1, `Dialect.intPadding`): natively
-  -- the zero-extended ABI integer, so at big endian the padding comes first; the model's packed
-  -- encodings put the value bytes first (docs/architecture-audit/big-endian-packed-padding.md).
-  let extended := f.dialect.intPadding == .extended
-  let paddedPacked (id : TyId) : Bool := extended &&
-    (packedBits f.types id).any fun w => ((f.layouts[id]?).bind (·.size)).any ((w + 7) / 8 < ·)
-  for (t, id) in f.types.zipIdx do
-    match t with
-    | .struct _ "packed" _ | .union _ "packed" none _ =>
-      if paddedPacked id then
-        fail "a packed struct or union whose backing integer has padding bytes, stored extended \
-          (Zig 0.17)"
-    | _ => pure ()
+  for t in f.types do
     match t with
     -- A packed union is its backing integer at the profile's order (`Zig.PackedU.getOf`, …,
-    -- `ZigLean/PackedRepr.lean`), every field at its low bits. Zig 0.16 on gives every field the
+    -- `ZigLean/PackedRepr.lean`; with its padding first from Zig 0.17, `Dialect.packedExt`),
+    -- every field at its low bits. Zig 0.16 on gives every field the
     -- union's width; a narrower field (up to 0.15.2) has no big-endian evidence.
     | .union _ "packed" none fs =>
       vectorField fs
@@ -4090,14 +4080,17 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
     | _ => false
   let hostOf (t : TyId) : Nat := (f.layouts[t]?.map (·.hostSize)).getD 0
   -- An atomic op is the little-endian op under a byte swap (`ZigLean/Conc/Endian.lean`): its
-  -- integer representation is at most one byte or a whole number of bytes. A pointer's bytes
-  -- are symbolic, the same at both orders.
+  -- integer representation is at most one byte or fills its ABI size: natively the op accesses the
+  -- whole ABI integer (a `u24` cell is a `u32`), whose value bytes come last, where the swapped
+  -- `BitVec 24` op of the model takes the first ones. A pointer's bytes are symbolic, the same at
+  -- both orders.
   let atomicPtr (v : Val) : Option TyId := (tyOf v).bind (ptrChild f.types)
   let atomicWidth (v : Val) : Except String Unit := do
-    if let some bits := (atomicPtr v).bind (packedBits f.types) then
-      unless bits ≤ 8 || bits % 8 == 0 do
-        fail s!"an atomic op on a {bits}-bit integer representation (neither at most one byte nor a \
-          whole number of bytes)"
+    let some c := atomicPtr v | return
+    if let some bits := packedBits f.types c then
+      unless bits ≤ 8 || fillsAbiSize f.types f.layouts c do
+        fail s!"an atomic op on a {bits}-bit integer representation (more than one byte, with \
+          padding bits in its ABI integer)"
   for i in insts do
     match i.op with
     | .atomicLoad p _ | .atomicStore p _ _ | .atomicRmw _ _ p _ | .cmpxchg _ p .. => atomicWidth p

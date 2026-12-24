@@ -61,6 +61,8 @@ globs = [
   "ZigLean.Os.Mmap",
   "ZigLean.Os.MmapRun",
   "ZigLean.Packed",
+  "ZigLean.PackedExt",
+  "ZigLean.PackedExtLemmas",
   "ZigLean.PackedLayout",
   "ZigLean.PackedLemmas",
   "ZigLean.PackedRepr",

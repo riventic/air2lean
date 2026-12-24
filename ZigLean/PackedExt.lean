@@ -12,8 +12,11 @@ generated only for a big-endian profile (`Dialect.packedExt`).
 **Padding.** The store extends the backing integer by its signedness: a `packed struct(i24)` of
 `-2` is `ff ff ff fe`, a `packed struct(u24)` of the same bits `00 ff ff fe`. The export does not
 say which, so the model states the padding only where both extensions agree: zero if the top bit of
-the value is a determined 0, else undefined (`Packed.extMask`). A load is a plain `trunc`
-(`FuncGen.load`, packed types): it ignores the padding.
+the value is a determined 0, else undefined (`Packed.extMask`). A native load is a plain `trunc`
+(`FuncGen.load`, packed types) that ignores the padding, but a native copy of an aggregate keeps
+the padding of its packed fields. A decode of the model therefore has no value where the padding is
+not the one that a store of the value writes (`Packed.padOk`, `.unspecified`: conservative for the
+plain load).
 
 **Bit-pointers.** A field pointer's host is an integer of `host_size` = `(bits + 7) / 8` bytes. Its
 loads read the ABI integer of that width and truncate it with `trunc nuw`, which is poison unless the padding
@@ -44,14 +47,30 @@ def Packed.encodeExt (o : ByteOrder) {α : Type} {n : Nat} [Packed α n] (v : α
   o.arrange (maskedBytes ((Packed.toBits v).setWidth (8 * intSizeAt c n))
     (Packed.extMask (Packed.toBits v) (Packed.mask v) (8 * intSizeAt c n)))
 
+/-- The ABI integer `bs` (order `o`) has the padding that `Packed.encodeExt` writes for its low `n`
+bits: zero if the top one of them is a determined 0, else any. A decode needs it, so that a value
+read out of an aggregate and written back has the bytes of a native copy, a `memcpy` that keeps the
+padding. -/
+def Packed.padOk (o : ByteOrder) (n : Nat) (bs : Array Byte) : Bool :=
+  hostBit (o.arrange bs) (n - 1) != some false ||
+    (List.range (8 * bs.size)).all fun j => decide (j < n) || hostBit (o.arrange bs) j == some false
+
 /-- The `n`-bit backing integer of a packed struct at byte order `o` and alignment cap `c`, stored
-extended (`Packed.encodeExt`); a load truncates the ABI integer. -/
+extended (`Packed.encodeExt`); a load truncates the ABI integer (`Packed.padOk`). -/
 @[instance_reducible] def backingEncExt (o : ByteOrder) (n : Nat) (c : Option Nat := none) :
     Enc (BitVec n) where
   size := intSizeAt c n
   align := intAlignAt c n
   encode v := Packed.encodeExt o v c
-  decode bs := intOfBytes n (o.arrange (bs.extract 0 (intSizeAt c n)))
+  decode bs :=
+    let bs := bs.extract 0 (intSizeAt c n)
+    if Packed.padOk o n bs then intOfBytes n (o.arrange bs) else throw .unspecified
+
+/-- The bytes of an `n`-bit packed union of `size` bytes stored extended (`Packed.encodeExt`): as
+they are, if their padding is the stored one (`Packed.padOk`). -/
+def PackedU.decodeExt (o : ByteOrder) (n size : Nat) (bs : Array Byte) : Result (Vector Byte size) :=
+  let u := Raw.ofArray size bs
+  if Packed.padOk o n u.toArray then pure u else throw .unspecified
 
 /-! ## Bit-pointer hosts -/
 

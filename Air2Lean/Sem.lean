@@ -456,11 +456,18 @@ def unionPacked (o : Zig.ByteOrder) (w size : Nat) : PackedDict where
     | .bytes bs => bs.size == size
     | _ => false
 
+/-- A packed union of `w` bits in `size` bytes whose padding bytes come first in memory
+(`Dialect.packedExt`, `ZigLean/PackedExt.lean`). Its operations have no dictionary here (stuck: a
+conservative over-approximation), as every struct has none at big endian (`hasDicts`). -/
+def unionPadFirst (f : Func) (w size : Nat) : Bool := f.dialect.packedExt && (w + 7) / 8 < size
+
 /-- The dictionary of the packed union `t` (`unionPacked` at the target's byte order, the union's
-bit width and the exporter's size); `none` for every other type. -/
+bit width and the exporter's size); `none` for every other type and where its padding comes first
+(`unionPadFirst`). -/
 def packedUnion? (f : Func) (t : TyId) : Option PackedDict :=
   match packedUnionBits? f t, (f.layouts[t]?).bind (·.size) with
-  | some w, some size => some (unionPacked (byteOrder f) w size)
+  | some w, some size =>
+    if unionPadFirst f w size then none else some (unionPacked (byteOrder f) w size)
   | _, _ => none
 
 /-- The dictionary of a packed struct or packed union `t`: a value whose bits are its meaning
@@ -875,6 +882,31 @@ read decodes them (§Extern and packed unions). The same bytes at every target. 
     | _ => Array.replicate size .undef
   decode bs := pure (.bytes (Zig.Raw.ofArray size bs).toArray)
 
+/-- A packed union of `w` bits, fewer than its `size` bytes hold, at the byte order `o`: `rawEnc`,
+but a store writes the union's bits and undefined padding (`Zig.Packed.encodeOf`), never the
+padding of the bytes that the value was loaded from. -/
+@[instance_reducible] def paddedUnionEnc (o : Zig.ByteOrder) (w size align : Nat) : Zig.Enc Value where
+  size := size
+  align := align
+  encode v := match v with
+    | .bytes bs => Zig.padTo size
+        (o.arrange (Zig.maskedBytes (Zig.PackedU.bitsAt o w bs) (Zig.PackedU.maskAt o w bs)))
+    | _ => Array.replicate size .undef
+  decode bs := pure (.bytes (Zig.Raw.ofArray size bs).toArray)
+
+/-- The memory dictionary of the `extern` or `packed` union `t` of the exporter's `size` and
+alignment: `rawEnc`, or for a packed union with padding bits `paddedUnionEnc`; `none` for one whose
+bits have no dictionary or whose padding comes first (`unionPadFirst`). -/
+def untaggedEnc? (f : Func) (t : TyId) (size align : Nat) : Option (Zig.Enc Value) :=
+  match f.types[t]? with
+  | some (.union _ "packed" none _) => match packedUnionBits? f t with
+    | some w =>
+      if w == 8 * size then some (rawEnc size align)
+      else if unionPadFirst f w size then none
+      else some (paddedUnionEnc (byteOrder f) w size align)
+    | none => none
+  | _ => some (rawEnc size align)
+
 /-- ZigLean's instance of `uN`/`iN` at the function's byte order (generated code for a big-endian
 profile opens `Zig.BigEndian`). -/
 def intEncAt (f : Func) (w : Nat) : Zig.Enc (BitVec w) :=
@@ -1105,9 +1137,10 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
           (fields.zipIdx.toList.mapM fun ((_, ft), k) =>
             (unionTagVal? f t k).bind fun tv => (encOf f n ft).map fun e => (tv, e))
       else none
-    -- An `extern` or `packed` union: its bytes (`rawEnc`).
+    -- An `extern` or `packed` union: its bytes (`untaggedEnc?`).
     | some (.union _ _ none _) =>
-      if untaggedUnion f t then (layoutOf f t).map fun (size, align) => rawEnc size align else none
+      if untaggedUnion f t then (layoutOf f t).bind fun (size, align) => untaggedEnc? f t size align
+      else none
     | some (.errorSet _) => errSetEncOf f t
     | some (.errorUnion s p) => errUnionEncOf f t s (encOf f n p)
     | _ => none
@@ -1196,7 +1229,8 @@ def rawField? (f : Func) (t : TyId) (idx : Nat) : Option (Nat × RawField) :=
         else none
       else if layout == "packed" then
         match packedUnionBits? f t, packable? f ft with
-        | some w, some d => some (size, .pkd (byteOrder f) w d)
+        | some w, some d =>
+          if unionPadFirst f w size then none else some (size, .pkd (byteOrder f) w d)
         | _, _ => none
       else none
     | none => none

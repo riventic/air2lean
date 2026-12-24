@@ -130,6 +130,51 @@ theorem Packed.arrange_encodeExt (o : ByteOrder) {α : Type} {n : Nat} [Packed �
         (Packed.extMask (Packed.toBits v) (Packed.mask v) (8 * intSizeAt c n)) :=
   o.arrange_arrange _
 
+/-- Bit `j` of a value's masked bytes: the value's bit where the mask has it. -/
+theorem hostBit_maskedBytes {n : Nat} (v k : BitVec n) {j : Nat} (hj : j < n) :
+    hostBit (maskedBytes v k) j = if k.getLsbD j then some (v.getLsbD j) else none := by
+  have hs : j / 8 < (maskedBytes v k).size := by simp [maskedBytes]; omega
+  have hm : j % 8 < 8 := Nat.mod_lt _ (by omega)
+  have e : 8 * (j / 8) + j % 8 = j := Nat.div_add_mod j 8
+  have hb : ∀ x : BitVec n, (BitVec.ofNat 8 (x.toNat >>> (8 * (j / 8)))).getLsbD (j % 8) =
+      x.getLsbD j := fun x => by
+    rw [BitVec.getLsbD_ofNat, Nat.testBit_shiftRight, e, decide_eq_true hm, Bool.true_and]
+    rfl
+  unfold hostBit
+  rw [Array.getElem?_eq_getElem hs]
+  simp only [maskedBytes, Array.getElem_map, Array.getElem_range, bit_ofDefBits, hb]
+
+/-- **A store writes the padding that a decode needs.** -/
+theorem Packed.padOk_encodeExt (o : ByteOrder) {α : Type} {n : Nat} [Packed α n] (v : α)
+    (c : Option Nat) : Packed.padOk o n (Packed.encodeExt o v c) = true := by
+  have hn := le_eight_mul_intSizeAt c n
+  unfold Packed.padOk
+  rw [Packed.arrange_encodeExt, Packed.encodeExt_size, Bool.or_eq_true]
+  by_cases h : ((Packed.mask v).msb && !(Packed.toBits v).msb) = true
+  · right
+    rw [List.all_eq_true]
+    intro j hj
+    have hj : j < 8 * intSizeAt c n := by simpa using hj
+    by_cases hjn : j < n
+    · simp [hjn]
+    · rw [hostBit_maskedBytes _ _ hj, Packed.extMask, ite_eq_left h, BitVec.getLsbD_signExtend,
+        BitVec.getLsbD_setWidth, BitVec.getLsbD_of_ge _ j (by omega)]
+      simp only [Bool.and_eq_true] at h
+      simp [hjn, hj, h.1, BitVec.getLsbD_of_ge _ j (Nat.le_of_not_lt hjn)]
+  · left
+    by_cases h0 : n = 0
+    · subst h0
+      by_cases hs : 0 < 8 * intSizeAt c 0
+      · rw [hostBit_maskedBytes _ _ hs, Packed.extMask, ite_eq_right h, BitVec.getLsbD_setWidth]
+        simp
+      · rw [show 8 * intSizeAt c 0 = 0 by omega]
+        simp [hostBit, maskedBytes]
+    · rw [hostBit_maskedBytes _ _ (by omega), Packed.extMask_getLsbD _ _ hn (by omega),
+        BitVec.getLsbD_setWidth]
+      simp only [BitVec.msb_eq_getLsbD_last] at h
+      have h1 : n - 1 < 8 * intSizeAt c n := by omega
+      cases hk : (Packed.mask v).getLsbD (n - 1) <;> simp_all
+
 /-- **A stored packed value reads back its bits**, at both orders and every alignment cap, when
 they are all determined. -/
 theorem Packed.decode_encodeExt (o : ByteOrder) {α : Type} {n : Nat} [Packed α n] (v : α)
@@ -137,9 +182,12 @@ theorem Packed.decode_encodeExt (o : ByteOrder) {α : Type} {n : Nat} [Packed α
     (backingEncExt o n c).decode (Packed.encodeExt o v c) = pure (Packed.toBits v) := by
   have hle := intBytes_le_intSizeAt c n
   have hn := le_eight_mul_intSizeAt c n
-  show intOfBytes n (o.arrange ((Packed.encodeExt o v c).extract 0 (intSizeAt c n))) = _
+  show (if Packed.padOk o n ((Packed.encodeExt o v c).extract 0 (intSizeAt c n)) then
+    intOfBytes n (o.arrange ((Packed.encodeExt o v c).extract 0 (intSizeAt c n)))
+    else throw .unspecified) = _
   rw [show (Packed.encodeExt o v c).extract 0 (intSizeAt c n) = Packed.encodeExt o v c by
       rw [← Packed.encodeExt_size o v c]; simp,
+    Packed.padOk_encodeExt, ite_eq_left rfl,
     Packed.arrange_encodeExt, ← intOfBytes_intBytes (Packed.toBits v)]
   refine intOfBytes_congr_byteBits (by simp [maskedBytes]; omega) (by simp [intBytes_size]) ?_
   intro i h1 h2 hi
@@ -236,20 +284,6 @@ theorem Packed.encodeExt_padZero (o : ByteOrder) {α : Type} {n : Nat} [Packed �
     simp
   rw [hm, hx]
   rfl
-
-/-- Bit `j` of a value's masked bytes: the value's bit where the mask has it. -/
-theorem hostBit_maskedBytes {n : Nat} (v k : BitVec n) {j : Nat} (hj : j < n) :
-    hostBit (maskedBytes v k) j = if k.getLsbD j then some (v.getLsbD j) else none := by
-  have hs : j / 8 < (maskedBytes v k).size := by simp [maskedBytes]; omega
-  have hm : j % 8 < 8 := Nat.mod_lt _ (by omega)
-  have e : 8 * (j / 8) + j % 8 = j := Nat.div_add_mod j 8
-  have hb : ∀ x : BitVec n, (BitVec.ofNat 8 (x.toNat >>> (8 * (j / 8)))).getLsbD (j % 8) =
-      x.getLsbD j := fun x => by
-    rw [BitVec.getLsbD_ofNat, Nat.testBit_shiftRight, e, decide_eq_true hm, Bool.true_and]
-    rfl
-  unfold hostBit
-  rw [Array.getElem?_eq_getElem hs]
-  simp only [maskedBytes, Array.getElem_map, Array.getElem_range, bit_ofDefBits, hb]
 
 /-- **A field of a stored value through its bit-pointer host** is the value's bits there. -/
 theorem readHostExt_encodeExt (o : ByteOrder) {α : Type} {n : Nat} [Packed α n] (v : α)
@@ -357,6 +391,13 @@ theorem encodeExt_u24_top :
 theorem encodeExt_u17 :
     Packed.encodeExt .big 0x0abcd#17 = #[.int 0, .int 0, .int 0xab, .int 0xcd] ∧
     Packed.encodeExt .big 0x1abcd#17 = #[.undef, .part 1 1, .int 0xab, .int 0xcd] := by
+  decide +kernel
+
+/-- A copy of dirty padding is no value: natively an aggregate's copy keeps the `77`, which a
+stored `0x2bcdef` never has. With the top value bit set every padding is one a store may leave. -/
+theorem padOk_u24 :
+    Packed.padOk .big 24 #[.int 0x77, .int 0x2b, .int 0xcd, .int 0xef] = false ∧
+    Packed.padOk .big 24 #[.int 0x77, .int 0xab, .int 0xcd, .int 0xef] = true := by
   decide +kernel
 
 end Zig
