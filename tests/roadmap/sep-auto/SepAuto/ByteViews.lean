@@ -134,6 +134,20 @@ theorem call_on_payload (q : Ptr) (x : BitVec 32) (f : Ptr → MemM Unit)
       (fun _ => up (pts q 4 (Except.ok (x + 1) : Except ErrName (BitVec 32)))) := by
   fsym [hf]
 
+/-- The error code's bits under `--error-limit 100000`. -/
+abbrev WideBits : Nat := 17
+
+/-- The payload under another error width (`pts⟨bits⟩`), a byte stored and another one read. The
+load's rules for a region's items (`regionLoadItemOf`) ask that the item is there, which nothing
+decides: the walk views the payload as a cell of its own before it splits on that. -/
+theorem width_payload_bytes (q : Ptr) (x : BitVec 32) (y : BitVec 8) :
+    FTotalTriple (up (pts⟨WideBits⟩ q 4 (Except.ok x : Except ErrName (BitVec 32))))
+      (do let _ ← Zig.store 1 ((errPayloadPtrW 17 (BitVec 32) q).elem 1 (1 : BitVec 64)) y
+          Zig.load (BitVec 8) 1 ((errPayloadPtrW 17 (BitVec 32) q).elem 1 (3 : BitVec 64)))
+      (fun r => ⟪r = x.extractLsb' 24 8⟫ ⋆ up (pts⟨WideBits⟩ q 4
+        (Except.ok (x.extractLsb' 16 16 ++ y ++ x.extractLsb' 0 8) : Except ErrName (BitVec 32)))) := by
+  fsym
+
 /-! ## A caller's definition of the value (ledger #value-eq-user-def) -/
 
 /-- `f` of the payload; an error stays. -/

@@ -10155,6 +10155,11 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let φs ← left.mapM fun m => do instantiateMVars (← m.getType)
     s1.restore
     restoreInspectArith
+    -- A side condition that nothing decides (an item that a region holds, `HasItem`): no split
+    -- closes its negative case, so another view of the atoms comes first, for the rules it opens.
+    if ← φs.anyM fun φ => return !φ.hasExprMVar && !φ.hasSyntheticSorry &&
+        (← isClass? φ).isNone && (← synthInstance? (mkApp (mkConst ``Decidable) φ)).isNone then
+      if let some r ← viewed wanted then return r
     -- (never an instance: it is synthesized or not, `refutedSide`)
     if let some φ ← φs.findM? fun φ => return !φ.hasExprMVar && !φ.hasSyntheticSorry &&
         (← isClass? φ).isNone then

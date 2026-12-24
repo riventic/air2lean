@@ -838,6 +838,11 @@ backend):
   closed premises (a spawn of one target or another; regressions `SepAuto.WP`
   `rule_complete_first`, `rule_partial_last`), and a caller's rule keeps its priority over the
   library's.
+* **Views before an undecidable split.** Where the only rule left has a side goal that the facts do
+  not decide, `fsym` splits on it. If the side goal has no `Decidable` instance (`HasItem`: a region
+  holds an item), nothing closes the negative case, so the state's atoms are viewed first and the
+  step is tried again; the split is what is left if no view gets past it (regression
+  `SepAuto.ByteViews` `width_payload_bytes`).
 * **One form for memory steps.** A memory step of generated code (`(callMC x).run s`,
   `(liftM x).run s`, `callRC`, `liftR`) is `ConcM.liftMem x >>= fun a => pure (a, s)` in the
   normal form, consecutive steps one `ConcM.liftMem`. A rule for a memory step (the library's, a
