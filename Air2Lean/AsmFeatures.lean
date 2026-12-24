@@ -125,7 +125,10 @@ def asmFeaturesAarch64 : List AsmFeatureRow := [
   { mnemonics := ["add", "adds", "sub", "subs", "cmp", "cmn", "neg", "negs", "adc", "adcs", "sbc",
       "sbcs", "ngc", "ngcs", "and", "ands", "orr", "eor", "bic", "bics", "orn", "eon", "tst", "mvn",
       "mov", "movz", "movn", "movk", "lsl", "lsr", "asr", "ror", "madd", "msub", "mul", "mneg", "csel",
-      "csinc", "csinv", "csneg", "cset", "csetm", "cinc", "cinv", "cneg"], features := [] },
+      "csinc", "csinv", "csneg", "cset", "csetm", "cinc", "cinv", "cneg",
+      "ubfm", "sbfm", "bfm", "ubfx", "sbfx", "bfxil", "ubfiz", "sbfiz", "bfi", "uxtb", "uxth", "sxtb",
+      "sxth", "sxtw", "extr", "ccmp", "ccmn", "smaddl", "umaddl", "smsubl", "umsubl", "smull", "umull",
+      "smnegl", "umnegl", "smulh", "umulh"], features := [] },
   -- FEAT_CRC32 (optional in Armv8.0-A).
   { mnemonics := ["crc32b", "crc32h", "crc32w", "crc32x", "crc32cb", "crc32ch", "crc32cw",
       "crc32cx"], features := ["crc"] }]

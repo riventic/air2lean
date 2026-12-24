@@ -160,6 +160,12 @@ inductive SelOp where
   | csel | csinc | csinv | csneg
   deriving DecidableEq, Repr
 
+/-- The bit-field moves: zeros or copies of the field's sign bit around the field, or the
+destination's old bits. -/
+inductive BfOp where
+  | ubfm | sbfm | bfm
+  deriving DecidableEq, Repr
+
 /-- The modelled operations. The sources are in the order of the assembly syntax. -/
 inductive Op where
   /-- `add`, `sub`, `adds`, `subs` (`cmp`, `cmn`, `neg`, `negs`): sources `n`, `m`. -/
@@ -183,6 +189,19 @@ inductive Op where
   /-- `csel`, `csinc`, `csinv`, `csneg` (`cset`, `csetm`, `cinc`, `cinv`, `cneg`): sources `n`,
   `m`. -/
   | sel (op : SelOp) (c : Cond)
+  /-- `ubfm`, `sbfm` (`ubfx`, `sbfx`, `ubfiz`, `sbfiz`, `uxtb`, `uxth`, `sxtb`, `sxth`, `sxtw`): source
+  `n`. `bfm` (`bfi`, `bfxil`): the destination's old value, then `n`. -/
+  | bitfield (op : BfOp) (immr imms : Nat)
+  /-- `extr`: sources `n` (the upper half) and `m`. (`ror` by an immediate is `shift`.) -/
+  | extr (lsb : Nat)
+  /-- `ccmp` (`sub`), `ccmn`: sources `n`, `m`; the flags are `other` if the condition does not
+  hold. -/
+  | condCmp (sub : Bool) (other : Flags) (c : Cond)
+  /-- `smaddl`, `umaddl`, `smsubl`, `umsubl` (`smull`, `umull`, `smnegl`, `umnegl`): 32-bit sources `n`
+  and `m`, 64-bit source `a`. -/
+  | mulAddLong (signed sub : Bool)
+  /-- `smulh`, `umulh`: sources `n`, `m`. -/
+  | mulHigh (signed : Bool)
   deriving DecidableEq, Repr
 
 /-- `AddWithCarry`: the sum and its flags. -/
@@ -231,6 +250,22 @@ def UnOp.eval {n : Nat} (a : BitVec n) : UnOp → BitVec n
     ((a &&& low) <<< 8) ||| ((a >>> 8) &&& low)
   | .rev32 => (Zig.byteSwap a).rotateRight 32
 
+/-- `ubfm`, `sbfm` and `bfm` with the immediates `r` and `s`: for `r ≤ s` the field is the bits `r`
+to `s` of `v`, moved to bit 0; else it is the low `s + 1` bits, moved to bit `n - r`. -/
+def BfOp.eval {n : Nat} (old v : BitVec n) (r s : Nat) (op : BfOp) : BitVec n :=
+  let low := if r ≤ s then r else 0
+  let pos := if r ≤ s then 0 else n - r
+  let width := s + 1 - low
+  let field := (v >>> low).setWidth width
+  match op with
+  | .ubfm => field.setWidth n <<< pos
+  | .sbfm => field.signExtend n <<< pos
+  | .bfm => (old &&& ~~~((BitVec.allOnes width).setWidth n <<< pos)) ||| (field.setWidth n <<< pos)
+
+/-- The smallest width that has the bits below `k`. -/
+def lowWidth (k : Nat) : Width :=
+  if k ≤ 8 then .w8 else if k ≤ 16 then .w16 else if k ≤ 32 then .w32 else .w64
+
 /-- Source `k` cut to `n` bits. -/
 def arg (n : Nat) (vs : List (BitVec 64)) (k : Nat) : BitVec n := (vs[k]?.getD 0).setWidth n
 
@@ -267,24 +302,49 @@ def Op.eval (n : Nat) (vs : List (BitVec 64)) (f : Flags) : Op → BitVec n × F
       | .csinc => arg n vs 1 + 1
       | .csinv => ~~~(arg n vs 1)
       | .csneg => -(arg n vs 1), f)
+  | .bitfield op r s =>
+    (match op with
+      | .bfm => BfOp.eval (arg n vs 0) (arg n vs 1) r s op
+      | _ => BfOp.eval 0 (arg n vs 0) r s op, f)
+  | .extr k => ((arg n vs 1 >>> k) ||| (arg n vs 0 <<< (n - k)), f)
+  | .condCmp sub other c =>
+    let m := arg n vs 1
+    (0, if c.holds f then
+        (if sub then addWithCarry (arg n vs 0) (~~~m) true else addWithCarry (arg n vs 0) m false).2
+      else other)
+  | .mulAddLong signed sub =>
+    let long (k : Nat) : BitVec n :=
+      if signed then (arg 32 vs k).signExtend n else (arg 32 vs k).setWidth n
+    let p := long 0 * long 1
+    (if sub then arg n vs 2 - p else arg n vs 2 + p, f)
+  | .mulHigh signed =>
+    let long (k : Nat) : BitVec (n + n) :=
+      if signed then (arg n vs k).signExtend (n + n) else (arg n vs k).setWidth (n + n)
+    (((long 0 * long 1) >>> n).setWidth n, f)
 
 /-- The widths at which the operation reads its sources. An extended register is read at 32
-bits, for `uxtx` and `sxtx` at the operand size. -/
+bits, for `uxtx` and `sxtx` at the operand size. The source of a bit-field move is read up to the
+field's last bit (`sxtw x0, w1` does not depend on the upper half of `x1`). -/
 def Op.srcWidths (sz : Size) : Op → List Width
   | .addSub _ _ (.ext e _) => [sz.width, if e = .uxtx ∨ e = .sxtx then sz.width else .w32]
   | .addSub _ _ (.shift _ _) | .adcSbc _ _ | .logic .. | .shift _ | .div _ | .sel _ _ =>
     [sz.width, sz.width]
   | .un _ => [sz.width]
   | .mulAdd _ => [sz.width, sz.width, sz.width]
+  | .extr _ | .condCmp .. | .mulHigh _ => [sz.width, sz.width]
+  | .bitfield .bfm _ s => [sz.width, lowWidth (s + 1)]
+  | .bitfield _ _ s => [lowWidth (s + 1)]
+  | .mulAddLong _ _ => [.w32, .w32, .w64]
   | .movWide .movk _ => [sz.width, .w64]
   | .movWide _ _ => [.w64]
 
 def Op.setsFlags : Op → Bool
   | .addSub _ s _ | .adcSbc _ s | .logic _ _ s _ _ => s
+  | .condCmp .. => true
   | _ => false
 
 def Op.readsFlags : Op → Bool
-  | .adcSbc _ _ | .sel _ _ => true
+  | .adcSbc _ _ | .sel _ _ | .condCmp .. => true
   | _ => false
 
 /-! ## Instructions -/
@@ -292,7 +352,8 @@ def Op.readsFlags : Op → Bool
 structure Instr where
   op : Op
   sz : Size
-  /-- The destination; `none` is the zero register: the result is dropped (`cmp`, `tst`). -/
+  /-- The destination; `none` is the zero register: the result is dropped (`cmp`, `tst`); a
+  conditional compare has none. -/
   dst : Option (Loc Reg)
   srcs : List Src
   deriving DecidableEq, Repr
@@ -398,6 +459,22 @@ def Op.encodable (sz : Size) (dst : Option (Loc Reg)) (srcs : List Src) : Op →
     | some d, .movk, [.loc l, .imm v] => l == d && v.toNat < 65536
     | some _, .movz, [.imm v] | some _, .movn, [.imm v] => v.toNat < 65536
     | _, _, _ => false
+  | .bitfield op r s =>
+    r < sz.width.bits && s < sz.width.bits &&
+    match op, dst, srcs with
+    | .bfm, some d, [.loc l, n] => l == d && n.isReg
+    | .bfm, _, _ => false
+    | _, _, [n] => n.isReg
+    | _, _, _ => false
+  | .extr k => srcs.length == 2 && srcs.all Src.isReg && k < sz.width.bits
+  | .condCmp .. =>
+    dst.isNone &&
+    match srcs with
+    | [n, .imm v] => n.isReg && v.toNat < 32
+    | [n, m] => n.isReg && m.isReg
+    | _ => false
+  | .mulAddLong _ _ => sz == .x && srcs.length == 3 && srcs.all Src.isReg
+  | .mulHigh _ => sz == .x && srcs.length == 2 && srcs.all Src.isReg
 
 def Instr.encodable (i : Instr) : Bool :=
   i.dst.all isGpr && i.op.encodable i.sz i.dst i.srcs
@@ -539,7 +616,7 @@ instance : PlacedInstrSet Instr Reg where
 
 attribute [zig_unfold] Instr.step Instr.effect Instr.result Instr.vals Instr.operands State.write
   Op.srcWidths Op.setsFlags Op.eval Src.val Size.width arg Mod.eval Shift.eval Ext.eval
-  LogicOp.eval UnOp.eval addWithCarry flagsLoc Cond.holds
+  LogicOp.eval UnOp.eval BfOp.eval lowWidth addWithCarry flagsLoc Cond.holds
 
 /-- The sum and the carry of `addWithCarry` are the sum of the naturals: what a proof about a
 carry chain needs (`attribute [-zig_unfold] addWithCarry in` keeps `simp [zig_unfold]` from

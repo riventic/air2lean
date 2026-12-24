@@ -30,8 +30,13 @@ size of the extension.
 
 **Aliases** (Arm ARM C6.2, "is an alias of") are decoded as the instruction they stand for: `cmp`,
 `cmn`, `neg`, `negs`, `ngc`, `ngcs`, `tst`, `mvn`, `mov`, `mul`, `mneg`, `cset`, `csetm`, `cinc`,
-`cinv`, `cneg`. The immediate forms of `lsl`, `lsr`, `asr` and `ror` (aliases of `ubfm`, `sbfm`, `extr`)
-are the model's shifts.
+`cinv`, `cneg`, `ubfx`, `sbfx`, `bfxil`, `ubfiz`, `sbfiz`, `bfi`, `uxtb`, `uxth`, `sxtb`, `sxth`, `sxtw`,
+`smull`, `umull`, `smnegl`, `umnegl`. The immediate forms of `lsl`, `lsr`, `asr` and `ror` (aliases of
+`ubfm`, `sbfm`, `extr`) are the model's shifts. `bfc` is not accepted (an alias of Armv8.2-A assemblers).
+
+**Mixed sizes.** The source of `uxtb`, `uxth`, `sxtb`, `sxth`, `sxtw` and the factors of a long multiply
+are `w` registers whatever the destination's size (Arm ARM C6.2); every other instruction has
+registers of one size.
 
 Everything else is rejected with the operand or instruction that is not covered.
 -/
@@ -171,7 +176,9 @@ def asmIsaA64Mnemonics : List String :=
    "ngcs", "and", "ands", "orr", "eor", "bic", "bics", "orn", "eon", "tst", "mvn", "mov", "lsl", "lsr",
    "asr", "ror", "clz", "cls", "rbit", "rev", "rev16", "rev32", "madd", "msub", "mul", "mneg", "udiv",
    "sdiv", "movz", "movn", "movk", "csel", "csinc", "csinv", "csneg", "cset", "csetm", "cinc", "cinv",
-   "cneg"]
+   "cneg", "ubfm", "sbfm", "bfm", "ubfx", "sbfx", "bfxil", "ubfiz", "sbfiz", "bfi", "uxtb", "uxth",
+   "sxtb", "sxth", "sxtw", "extr", "ccmp", "ccmn", "smaddl", "umaddl", "smsubl", "umsubl", "smull",
+   "umull", "smnegl", "umnegl", "smulh", "umulh"]
 
 /-- One statement as an instruction of the model. -/
 def asmIsaA64Instr (names : Array String) (locs : Array (Loc Reg)) (widths : Array Width)
@@ -272,6 +279,49 @@ def asmIsaA64Instr (names : Array String) (locs : Array (Loc Reg)) (widths : Arr
     if v < 0 then bad
     let old := if op == .movk then [d] else []
     make (.movWide op k) sz (← dstOf d) (old ++ [.imm (BitVec.ofInt 64 v)])
+  let bitfield (op : BfOp) (sz : Size) (d n : Src) (immr imms : Nat) : Except AsmIsaError Instr := do
+    make (.bitfield op immr imms) sz (← dstOf d) (if op == .bfm then [d, n] else [n])
+  -- `op d, n, #i, #j`; `fields bits i j` are the immediates of the bit-field move.
+  let bits (op : BfOp) (fields : Nat → Nat → Nat → Option (Nat × Nat)) :
+      Except AsmIsaError Instr := do
+    match args with
+    | [.reg d szd, .reg n szn, .imm i, .imm j] =>
+      let sz ← sameSize [szd, szn]
+      if i < 0 || j < 0 then bad
+      let some (immr, imms) := fields sz.width.bits i.toNat j.toNat
+        | throw (.uncovered s!"{text} has no encoding (the field is empty or does not fit the \
+            register)")
+      bitfield op sz d n immr imms
+    | _ => bad
+  -- The field of `width` bits at `lsb`, of the source (`ubfx`, …) or of the destination (`ubfiz`, …).
+  let extractField (n lsb width : Nat) : Option (Nat × Nat) :=
+    if 0 < width && lsb + width ≤ n then some (lsb, lsb + width - 1) else none
+  let insertField (n lsb width : Nat) : Option (Nat × Nat) :=
+    if 0 < width && lsb + width ≤ n then some ((n - lsb) % n, width - 1) else none
+  -- `op d, wn`: the extension of the low `width` bits of a `w` register.
+  let extend (op : BfOp) (width : Nat) (sizes : List Size) : Except AsmIsaError Instr := do
+    match args with
+    | [.reg d sz, .reg n .w] =>
+      unless sizes.contains sz do bad
+      bitfield op sz d n 0 (width - 1)
+    | _ => bad
+  let condCmp (sub : Bool) : Except AsmIsaError Instr := do
+    let (n, m, sz, f, c) ← match args with
+      | [.reg n szn, .reg m szm, .imm f, .cond c] => pure (n, m, ← sameSize [szn, szm], f, c)
+      | [.reg n sz, .imm v, .imm f, .cond c] =>
+        if v < 0 then bad else pure (n, .imm (BitVec.ofInt 64 v), sz, f, c)
+      | _ => bad
+    unless 0 ≤ f && f < 16 do
+      throw (.uncovered s!"{text} has no encoding (the flags are 4 bits)")
+    make (.condCmp sub (.ofBits (BitVec.ofInt 64 f <<< 28)) c) sz none [n, m]
+  -- `op xd, wn, wm[, xa]`.
+  let long (signed sub withA : Bool) : Except AsmIsaError Instr := do
+    match args, withA with
+    | [.reg d .x, .reg n .w, .reg m .w, .reg a .x], true =>
+      make (.mulAddLong signed sub) .x (← dstOf d) [n, m, a]
+    | [.reg d .x, .reg n .w, .reg m .w], false =>
+      make (.mulAddLong signed sub) .x (← dstOf d) [n, m, .zr]
+    | _, _ => bad
   match stmt.mnemonic with
   | "add" => dnRest (addSub false false)
   | "adds" => dnRest (addSub false true)
@@ -344,6 +394,38 @@ def asmIsaA64Instr (names : Array String) (locs : Array (Loc Reg)) (widths : Arr
   | "cinc" => sel .csinc 1 true
   | "cinv" => sel .csinv 1 true
   | "cneg" => sel .csneg 1 true
+  | "ubfm" => bits .ubfm fun _ r s => some (r, s)
+  | "sbfm" => bits .sbfm fun _ r s => some (r, s)
+  | "bfm" => bits .bfm fun _ r s => some (r, s)
+  | "ubfx" => bits .ubfm extractField
+  | "sbfx" => bits .sbfm extractField
+  | "bfxil" => bits .bfm extractField
+  | "ubfiz" => bits .ubfm insertField
+  | "sbfiz" => bits .sbfm insertField
+  | "bfi" => bits .bfm insertField
+  | "uxtb" => extend .ubfm 8 [.w]
+  | "uxth" => extend .ubfm 16 [.w]
+  | "sxtb" => extend .sbfm 8 [.w, .x]
+  | "sxth" => extend .sbfm 16 [.w, .x]
+  | "sxtw" => extend .sbfm 32 [.x]
+  | "extr" =>
+    match args with
+    | [.reg d szd, .reg n szn, .reg m szm, .imm k] =>
+      if k < 0 then bad
+      make (.extr k.toNat) (← sameSize [szd, szn, szm]) (← dstOf d) [n, m]
+    | _ => bad
+  | "ccmp" => condCmp true
+  | "ccmn" => condCmp false
+  | "smaddl" => long true false true
+  | "umaddl" => long false false true
+  | "smsubl" => long true true true
+  | "umsubl" => long false true true
+  | "smull" => long true false false
+  | "umull" => long false false false
+  | "smnegl" => long true true false
+  | "umnegl" => long false true false
+  | "smulh" => regs (.mulHigh true) 2
+  | "umulh" => regs (.mulHigh false) 2
   | _ => throw (.uncovered s!"instruction '{stmt.mnemonic}' is not modelled")
 
 /-- How a decoded statement spells the operand `text`. -/
@@ -400,6 +482,14 @@ def asmIsaA64RenderInstr (i : Instr) : String :=
       let o := match op with
         | .csel => ".csel" | .csinc => ".csinc" | .csinv => ".csinv" | .csneg => ".csneg"
       s!".sel {o} {cond c}"
+    | .bitfield op r s =>
+      let o := match op with | .ubfm => ".ubfm" | .sbfm => ".sbfm" | .bfm => ".bfm"
+      s!".bitfield {o} {r} {s}"
+    | .extr k => s!".extr {k}"
+    | .condCmp sub f c =>
+      s!".condCmp {bool sub} ⟨{bool f.n}, {bool f.z}, {bool f.c}, {bool f.v}⟩ {cond c}"
+    | .mulAddLong signed sub => s!".mulAddLong {bool signed} {bool sub}"
+    | .mulHigh signed => s!".mulHigh {bool signed}"
   let src : Src → String
     | .loc l => s!".loc {loc l}"
     | .zr => ".zr"

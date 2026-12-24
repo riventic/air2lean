@@ -35,6 +35,13 @@ native results must refute every one, else the probe could not have found that e
 - `"logic-flags-kept"`: `ands` and `bics` leave C and V as they were.
 - `"shift-not-reduced"`: a register shift amount is not reduced modulo the size.
 - `"div-zero-ones"`: a division by zero gives all ones (the RISC-V rule).
+- `"sbfm-unsigned"`: `sbfx`, `sxtb` and their kind fill with zeros.
+- `"bfm-clears"`: `bfi` and `bfxil` clear the bits outside the field.
+- `"extr-swapped"`: `extr` takes its first source as the lower half.
+- `"ccmp-flags-kept"`: a conditional compare whose condition fails keeps the flags.
+- `"ccmp-unconditional"`: a conditional compare always compares.
+- `"smull-unsigned"`: `smaddl` and its kind extend their factors with zeros.
+- `"smulh-unsigned"`: `smulh` is `umulh`.
 -/
 
 open Air2Lean hiding Op
@@ -131,7 +138,35 @@ def lines (sp : Spelling) (sz : Size) : List String :=
   ["csel", "csinc"].map (s!"{·} {ops "dzb"}, lt") ++
   ((conds.filter fun c => c != "al" && c != "nv").flatMap fun c =>
     ["cset", "csetm"].map (s!"{·} {ops "d"}, {c}") ++
-    ["cinc", "cinv", "cneg"].map (s!"{·} {ops "da"}, {c}"))
+    ["cinc", "cinv", "cneg"].map (s!"{·} {ops "da"}, {c}")) ++
+  -- bit-field moves
+  (["ubfm", "sbfm", "bfm"].flatMap fun m =>
+    s!"{m} {ops "dd"}, #7, #11" :: [0, 1, 8, bits - 1].flatMap fun immr =>
+      [0, 7, 15, 30, bits - 1].map fun imms => s!"{m} {ops "da"}, #{immr}, #{imms}") ++
+  (["ubfx", "sbfx", "bfxil", "ubfiz", "sbfiz", "bfi"].flatMap fun m =>
+    s!"{m} {ops "dz"}, #3, #5" ::
+      [(0, 1), (0, 8), (0, bits), (4, 16), (7, 9), (1, bits - 1), (bits - 1, 1)].map
+        fun (lsb, width) => s!"{m} {ops "da"}, #{lsb}, #{width}") ++
+  ["ubfx", "sbfiz"].map (s!"{·} {ops "za"}, #3, #5") ++
+  ((["sxtb", "sxth"] ++ if sz == .x then ["sxtw"] else ["uxtb", "uxth"]).flatMap fun m =>
+    ["a", "d", "z"].map fun n => s!"{m} {ops "d"}, {reg sp .w (n.toList.headD 'z')}") ++
+  (["dab", "dba", "daa", "dza", "daz"].flatMap fun rs =>
+    amounts.map fun k => s!"extr {ops rs}, #{k}") ++
+  -- conditional compares
+  (["ccmp", "ccmn"].flatMap fun m =>
+    (conds.zipIdx.flatMap fun (c, k) =>
+      [s!"{m} {ops "ab"}, #{k % 16}, {c}", s!"{m} {ops "a"}, #{k * 7 % 32}, #{(k + 5) % 16}, {c}"]) ++
+    (List.range 16).map (fun f => s!"{m} {ops "ab"}, #{f}, ne") ++
+    [s!"{m} {ops "a"}, #31, #0, hs", s!"{m} {ops "az"}, #4, eq", s!"{m} {ops "zb"}, #8, lt"]) ++
+  -- long multiplies: 32-bit factors, 64-bit results
+  if sz == .w then [] else
+    let long (d n m : Char) : String := s!"{r d}, {reg sp .w n}, {reg sp .w m}"
+    (["smaddl", "umaddl", "smsubl", "umsubl"].flatMap fun m =>
+      [s!"{m} {long 'd' 'a' 'b'}, {r 'c'}", s!"{m} {long 'd' 'a' 'b'}, {r 'z'}",
+       s!"{m} {long 'd' 'd' 'd'}, {r 'd'}"]) ++
+    (["smull", "umull", "smnegl", "umnegl"].flatMap fun m =>
+      [s!"{m} {long 'd' 'a' 'b'}", s!"{m} {long 'd' 'b' 'd'}", s!"{m} {long 'd' 'a' 'z'}"]) ++
+    (["smulh", "umulh"].flatMap fun m => ["dab", "dba", "ddb", "daz"].map (s!"{m} {ops ·}"))
 
 def instances : List String :=
   [Size.w, .x].flatMap fun sz =>
@@ -201,7 +236,7 @@ def emit (version : String) (o : Operands) : IO Unit := do
   for i in inputs do
     IO.println s!"    .\{ {", ".intercalate (i.toList.map fun v => toString v.toNat)} },"
   IO.println "};"
-  IO.println "var buf: [64 << 20]u8 = undefined;\
+  IO.println "var buf: [128 << 20]u8 = undefined;\
     \npub fn main() void {\
     \n    var n: usize = 0;\
     \n    for (fns) |f| for (&inputs) |*i| {\
@@ -232,14 +267,21 @@ def row (s : State Reg) : String := s!"{hex (s (.reg (.x 0)))} {hex (s flagsLoc)
 
 /-! ## Coverage -/
 
-/-- An operation up to its shift amount. -/
+/-- An operation up to its shift amount, and up to the flags of a conditional compare. The two
+cases of a bit-field move (`BfOp.eval`) stay apart. -/
 def norm : Op → Op
   | .addSub s f (.shift sh _) => .addSub s f (.shift sh 0)
   | .addSub s f (.ext e _) => .addSub s f (.ext e 0)
   | .logic op i f sh _ => .logic op i f sh 0
+  | .bitfield op r s => .bitfield op (if r ≤ s then 0 else 1) 0
+  | .extr _ => .extr 0
+  | .condCmp s _ c => .condCmp s (.ofBits 0) c
   | op => op
 
 def bools : List Bool := [false, true]
+
+def allConds : List Cond :=
+  [.eq, .ne, .cs, .cc, .mi, .pl, .vs, .vc, .hi, .ls, .ge, .lt, .gt, .le, .al, .nv]
 
 def family : List Op :=
   (bools.flatMap fun s => bools.flatMap fun f =>
@@ -253,8 +295,10 @@ def family : List Op :=
   bools.map .mulAdd ++ bools.map .div ++
   ([MovOp.movz, .movn, .movk].flatMap fun op => [0, 16, 32, 48].map fun k => .movWide op k) ++
   ([SelOp.csel, .csinc, .csinv, .csneg].flatMap fun op =>
-    [Cond.eq, .ne, .cs, .cc, .mi, .pl, .vs, .vc, .hi, .ls, .ge, .lt, .gt, .le, .al, .nv].map fun c =>
-      .sel op c)
+    allConds.map (.sel op)) ++
+  ([BfOp.ubfm, .sbfm, .bfm].flatMap fun op => [0, 1].map fun r => .bitfield op r 0) ++
+  [.extr 0] ++ (bools.flatMap fun s => allConds.map (.condCmp s (.ofBits 0))) ++
+  (bools.flatMap fun s => bools.map (.mulAddLong s)) ++ bools.map .mulHigh
 
 /-- Every encodable operation is in the family. -/
 theorem family_complete {op : Op} {sz : Size} {dst : Option (Loc Reg)} {srcs : List Src}
@@ -293,11 +337,20 @@ theorem family_complete {op : Op} {sz : Size} {dst : Option (Loc Reg)} {srcs : L
     have : k = 0 ∨ k = 16 ∨ k = 32 ∨ k = 48 := by omega
     rcases this with rfl | rfl | rfl | rfl <;> cases op <;> decide
   | sel op c => cases op <;> cases c <;> decide
+  | bitfield op r s =>
+    show Op.bitfield op (if r ≤ s then 0 else 1) 0 ∈ family
+    split <;> cases op <;> decide
+  | extr k => exact show Op.extr 0 ∈ family by decide
+  | condCmp s f c =>
+    show Op.condCmp s (.ofBits 0) c ∈ family
+    cases s <;> cases c <;> decide
+  | mulAddLong s t => cases s <;> cases t <;> decide
+  | mulHigh s => cases s <;> decide
 
 /-- Does the operation exist at the size? -/
 def atSize (op : Op) (sz : Size) : Bool :=
   match op with
-  | .un .rev32 => sz == .x
+  | .un .rev32 | .mulAddLong .. | .mulHigh _ => sz == .x
   | .movWide _ k => k < sz.width.bits
   | _ => true
 
@@ -336,7 +389,29 @@ def mutants : List (String × (Instr → State Reg → State Reg)) := [
   ("div-zero-ones", fun i s => match i.op, i.dst with
     | .div _, some l =>
       if (i.vals s)[1]?.getD 0 == 0 then s.set i.sz.width l (BitVec.allOnes _) else i.step s
-    | _, _ => i.step s)]
+    | _, _ => i.step s),
+  ("sbfm-unsigned", fun i s => match i.op with
+    | .bitfield .sbfm r t => { i with op := .bitfield .ubfm r t : Instr }.step s
+    | _ => i.step s),
+  ("bfm-clears", fun i s => match i.op with
+    | .bitfield .bfm r t =>
+      { i with op := .bitfield .ubfm r t, srcs := i.srcs.drop 1 : Instr }.step s
+    | _ => i.step s),
+  ("extr-swapped", fun i s => match i.op with
+    | .extr _ => { i with srcs := i.srcs.reverse : Instr }.step s
+    | _ => i.step s),
+  ("ccmp-flags-kept", fun i s => match i.op with
+    | .condCmp b _ c => { i with op := .condCmp b (.ofBits (s flagsLoc)) c : Instr }.step s
+    | _ => i.step s),
+  ("ccmp-unconditional", fun i s => match i.op with
+    | .condCmp b f _ => { i with op := .condCmp b f .al : Instr }.step s
+    | _ => i.step s),
+  ("smull-unsigned", fun i s => match i.op with
+    | .mulAddLong true b => { i with op := .mulAddLong false b : Instr }.step s
+    | _ => i.step s),
+  ("smulh-unsigned", fun i s => match i.op with
+    | .mulHigh true => { i with op := .mulHigh false : Instr }.step s
+    | _ => i.step s)]
 
 /-! ## The comparison -/
 
