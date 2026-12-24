@@ -92,6 +92,37 @@ class Exploration(unittest.TestCase):
         self.assertFalse(x['qualified']); self.assertFalse(data['qualified'])
         self.assertEqual(scope['blockers'], ['proof_applicability_not_evaluated'])
 
+    def test_scope_is_qualified_by_its_matches_and_its_theorems(self):
+        match = ({'ok': 1}, {'ok': 1}, K.VALUE, K.VALUE, self.search('witness', runs=2))
+        capped = ({'ok': 1}, {'ok': 1}, K.VALUE, K.VALUE, self.search('capped'))
+        theorem = {'name': 'Basic.foo_spec', 'module': 'Proofs.Basic.Proofs', 'run': 'committed'}
+        proved = {'foo': {'theorems': [theorem], 'problems': []}}
+        cases = [(match, proved, [], []),
+                 (match, {}, [], ['no_all_schedules_theorem']),
+                 (match, {'foo': {'theorems': [theorem], 'problems': ['x']}}, [], ['theorem_not_applicable']),
+                 # A listed theorem whose module does not exist cannot be tied to a function.
+                 (match, proved, ['Basic.bar_spec: no module Proofs.Basic.Bar'], ['theorem_not_applicable']),
+                 (capped, proved, [], ['search_cap', 'non_matching_cases'])]
+        for case, functions, problems, blockers in cases:
+            with self.subTest(blockers=blockers, problems=problems):
+                self.seed([case])
+                evaluated = {'basic': {'problems': problems, 'runs': {}, 'functions': functions}}
+                with patch.object(REPORT, 'proof_applicability', return_value=evaluated): data = self.compare()[1]
+                scope = self.scope(data)
+                self.assertEqual((scope['blockers'], scope['qualified']), (blockers, not blockers))
+                self.assertEqual(data['schedule_exploration']['qualified_scopes'], int(not blockers))
+                self.assertEqual(data['proof_applicability'], 'evaluated_per_scope')
+                self.assertFalse(data['qualified'])
+
+    def test_an_evaluation_that_fails_qualifies_nothing(self):
+        self.seed([({'ok': 1}, {'ok': 1}, K.VALUE, K.VALUE, None)])
+        (self.root/'assurance').mkdir()
+        (self.root/'assurance/theorem-list.json').write_text('{')
+        data = self.compare()[1]; scope = self.scope(data)
+        self.assertEqual((data['exact_matches'], scope['qualified']), (1, False))
+        self.assertIn('theorem_not_applicable', scope['blockers'])
+        self.assertTrue(scope['proofs']['problems'])
+
     def test_reduction_is_declared_absent_and_unproved(self):
         self.seed([({'ok': 1}, {'ok': 1}, K.VALUE, K.VALUE, None)])
         reduction = self.compare()[1]['schedule_exploration']['reduction']
