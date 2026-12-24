@@ -23,8 +23,10 @@ theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false)
 def Futex.wakeCode : LinuxWakeCode Tgt where
   Er := os_linux_E__enum_1
   success := os_linux_E__enum_1.SUCCESS
-  inval := os_linux_E__enum_1.INVAL
-  fault := os_linux_E__enum_1.FAULT
+  sw x := if x == os_linux_E__enum_1.SUCCESS then pure ()
+    else if x == os_linux_E__enum_1.INVAL then pure ()
+    else if x == os_linux_E__enum_1.FAULT then pure ()
+    else throw .unreachable
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
   impl := Thread_Futex_LinuxImpl_wake
@@ -33,7 +35,7 @@ def Futex.wakeCode : LinuxWakeCode Tgt where
   -- clamp the code does not have is not rewritten), the code of `math.cast` run on each side of
   -- `maxInt(i32)`; the futex op (a `FUTEX_OP` packed struct, or the literal `129`) is
   -- `WAKE | PRIVATE` by `rfl`.
-  impl_eq _ c := by
+  impl_eq _ c _ := by
     unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
     simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
@@ -101,8 +103,10 @@ theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false)
 def Futex.wakeCode : LinuxWakeCode Tgt where
   Er := os_linux_E__enum_1
   success := os_linux_E__enum_1.SUCCESS
-  inval := os_linux_E__enum_1.INVAL
-  fault := os_linux_E__enum_1.FAULT
+  sw x := if x == os_linux_E__enum_1.SUCCESS then pure ()
+    else if x == os_linux_E__enum_1.INVAL then pure ()
+    else if x == os_linux_E__enum_1.FAULT then pure ()
+    else throw .unreachable
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
   impl := Thread_Futex_LinuxImpl_wake
@@ -111,7 +115,7 @@ def Futex.wakeCode : LinuxWakeCode Tgt where
   -- clamp the code does not have is not rewritten), the code of `math.cast` run on each side of
   -- `maxInt(i32)`; the futex op (a `FUTEX_OP` packed struct, or the literal `129`) is
   -- `WAKE | PRIVATE` by `rfl`.
-  impl_eq _ c := by
+  impl_eq _ c _ := by
     unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
     simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
@@ -188,10 +192,13 @@ def Futex.wakeCode : DarwinWakeCode Tgt where
     | _ => throw .panic
   Er := c_darwin_E
   errOf x := Zig.enumOf (c_darwin_E.ofInt? (Zig.val true x))
+  sw e := if e == c_darwin_E.INTR then pure .rep25
+    else if e == c_darwin_E.FAULT then throw .unreachable
+    else if e == c_darwin_E.NOENT then pure .ret
+    else if e == c_darwin_E.ALREADY then throw .unreachable
+    else throw .unreachable
   intr := c_darwin_E.INTR
-  fault := c_darwin_E.FAULT
   noent := c_darwin_E.NOENT
-  already := c_darwin_E.ALREADY
   err_intr := rfl
   err_noent := rfl
   opOf s := Zig.Packed.toBits s.local2
@@ -204,7 +211,7 @@ def Futex.wakeCode : DarwinWakeCode Tgt where
     simp only [Thread_Futex_DarwinImpl_wake.loop25, DarwinWakeCode.bodyOf, bind_assoc,
       pure_bind, Norm.ite_bind] <;> rfl
   impl := Thread_Futex_DarwinImpl_wake
-  impl_eq _ _ := by
+  impl_eq _ _ _ := by
     simp only [Thread_Futex_DarwinImpl_wake, DarwinWakeCode.implOf, pure_bind] <;> rfl
   wake := Thread_Futex_wake
   wake_eq _ _ := by
@@ -261,8 +268,10 @@ theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false)
 def Futex.wakeCode : LinuxWakeCode Tgt where
   Er := os_linux_E__enum_1
   success := os_linux_E__enum_1.SUCCESS
-  inval := os_linux_E__enum_1.INVAL
-  fault := os_linux_E__enum_1.FAULT
+  sw x := if x == os_linux_E__enum_1.SUCCESS then pure ()
+    else if x == os_linux_E__enum_1.INVAL then pure ()
+    else if x == os_linux_E__enum_1.FAULT then pure ()
+    else throw .unreachable
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
   impl := Thread_Futex_LinuxImpl_wake
@@ -271,7 +280,7 @@ def Futex.wakeCode : LinuxWakeCode Tgt where
   -- clamp the code does not have is not rewritten), the code of `math.cast` run on each side of
   -- `maxInt(i32)`; the futex op (a `FUTEX_OP` packed struct, or the literal `129`) is
   -- `WAKE | PRIVATE` by `rfl`.
-  impl_eq _ c := by
+  impl_eq _ c _ := by
     unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
     simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
@@ -339,8 +348,10 @@ theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false)
 def Futex.wakeCode : LinuxWakeCode Tgt where
   Er := os_linux_E__enum_1
   success := os_linux_E__enum_1.SUCCESS
-  inval := os_linux_E__enum_1.INVAL
-  fault := os_linux_E__enum_1.FAULT
+  sw x := if x == os_linux_E__enum_1.SUCCESS then pure ()
+    else if x == os_linux_E__enum_1.INVAL then pure ()
+    else if x == os_linux_E__enum_1.FAULT then pure ()
+    else throw .unreachable
   errno := os_linux_errnoFromSyscall
   errno_ok _ h := errno_nonneg h
   impl := Thread_Futex_LinuxImpl_wake
@@ -349,7 +360,7 @@ def Futex.wakeCode : LinuxWakeCode Tgt where
   -- clamp the code does not have is not rewritten), the code of `math.cast` run on each side of
   -- `maxInt(i32)`; the futex op (a `FUTEX_OP` packed struct, or the literal `129`) is
   -- `WAKE | PRIVATE` by `rfl`.
-  impl_eq _ c := by
+  impl_eq _ c _ := by
     unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
     simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,

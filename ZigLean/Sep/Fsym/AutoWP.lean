@@ -257,13 +257,25 @@ thread frees a block (e.g. a waiter's stack block, `FEvent.Synced.of_clocks`). -
     (h : ((StateT.lift x : MemM α).run m).run = some (.ok (a, m'))) : m'.clocks = m.clocks := by
   rw [(MemM.lift_ok h).2]
 
-/-- A field pointer that formed is the projection, and leaves the memory as it is. -/
+/-- A field pointer that formed is the projection, and leaves the memory as it is. The base is not
+`undefined`: a field pointer of the `undefined` pointer is that pointer. -/
 @[fsym_run] theorem ptrProject_runFacts {m m' : Mem} {p q : Ptr} {f : Ptr → Ptr}
-    (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) : q = f p ∧ m' = m := by
-  simp only [ptrProject, StateT.run] at h
-  split at h
-  · simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at h; exact ⟨h.1.symm, h.2.symm⟩
-  · simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run] at h
+    (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) (hu : p.isUndef = false) :
+    q = f p ∧ m' = m := by
+  obtain ⟨hq | ⟨h1, -⟩, rfl⟩ := ptrProject_ok (m := m) (p := p) (project := f) h
+  · exact ⟨hq, rfl⟩
+  · rw [hu] at h1; cases h1
+
+/-- `ptrProject_runFacts` of a pointer whose block is a hypothesis. -/
+@[fsym_run] theorem ptrProject_runFacts_block {m m' : Mem} {p q : Ptr} {f : Ptr → Ptr} {b : BlockId}
+    (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) (hb : p.block = some b) :
+    q = f p ∧ m' = m :=
+  ptrProject_runFacts h (Ptr.isUndef_of_block hb)
+
+/-- A pointer that formed leaves the memory as it is, whatever its base. -/
+@[fsym_run] theorem ptrProject_mem {m m' : Mem} {p q : Ptr} {f : Ptr → Ptr}
+    (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) : m' = m :=
+  (ptrProject_ok (m := m) (p := p) (project := f) h).2
 
 /-- `WP.spawnC` with the new thread's ghost value chosen after the fork: the fork's result is a
 function of the memory, so a ghost value per result is one ghost value for the step (a start
@@ -306,11 +318,8 @@ theorem allocStack_native {size align : Nat} {m : Mem} :
 theorem ptrProject_native {p : Ptr} {f : Ptr → Ptr} {m : Mem} :
     ∀ e, ((ptrProject p f).run m).run = some (.error e) → e.nativeStops := by
   intro e he
-  simp only [ptrProject, StateT.run] at he
-  split at he
-  · simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at he
-  · simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run] at he
-    rw [← he]; rfl
+  rcases ptrProject_cases p f m with ⟨q, _, h⟩ | h <;> rw [h] at he <;> cases he
+  rfl
 
 /-- A cancelation point's check of a pending request: no error, no state change. -/
 theorem _root_.Zig.Thread.cancelPending_run (m : Mem) : (Thread.cancelPending.run m).run =

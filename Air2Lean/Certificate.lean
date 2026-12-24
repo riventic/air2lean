@@ -65,7 +65,7 @@ def printTy : Ty → String
   | .io => ".io"
   | .ioGroup => ".ioGroup"
   | .future r => s!"(.future {r})"
-  | .opaque n std => s!"(.opaque {str n} {std})"
+  | .opaque n => s!"(.opaque {str n})"
   | .other n => s!"(.other {str n})"
 
 partial def printVal : Val → String

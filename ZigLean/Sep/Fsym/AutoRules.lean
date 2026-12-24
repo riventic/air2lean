@@ -153,6 +153,18 @@ theorem _root_.Zig.MemFacts.pre (L : FLogic) {β : Type} {P : FAssn} {c : MemM �
     {φ : Prop} (hX : MemFacts P φ) (t : φ → L.T P c Q) : L.T P c Q :=
   pre_eupd L hX.eupd (L.lift t)
 
+/-- A fact of an assertion from the triple of a program that does nothing (`caseFact?`: the cases of
+the assertion are walked as a precondition). -/
+theorem MemFacts.of_triple {P : FAssn} {φ : Prop}
+    (h : FTriple P (pure () : MemM Unit) fun _ _ => φ) : MemFacts P φ := fun m r rF hh hp hs =>
+  let ⟨_, _, hφ, _⟩ := h m r rF hh hp hs
+  hφ
+
+/-- … where a case proves the fact. -/
+theorem fact_ret (L : FLogic) {P : FAssn} {φ : Prop} (h : φ) :
+    L.T P (pure () : MemM Unit) fun _ _ => φ :=
+  L.ret' () fun _ _ => h
+
 /-- A fact of a part `X` of the precondition that needs the memory, in the context. -/
 theorem pre_mfact (L : FLogic) {β : Type} {R : FAssn} {Q : β → FAssn} {c : MemM β} {X : FAssn} {φ : Prop}
     (hX : MemFacts X φ) (t : φ → L.T (X ⋆ R) c Q) : L.T (X ⋆ R) c Q :=
@@ -725,6 +737,33 @@ without signed overflow: `safe` only decides the error of an overflow. -/
     FTotalTriple P (StateT.lift (optPayload o) : MemM α) (fun v => ⟪o = some v⟫ ⋆ P) := by
   obtain ⟨v, rfl⟩ := Option.isSome_iff_exists.mp h
   exact (FTotalTriple.ret (Q := fun r => ⟪some v = some r⟫ ⋆ P) v).pre fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
+
+/-- An operation that depends on the address of a pointer (`ptrObserve`) passes for one that is not
+`undefined`. The side goal follows from the pointer's block or its offset, which the facts of an owned
+atom give (`isUndef_eq_false`). -/
+@[fsym] theorem ptrObserve_step {p : Ptr} (hu : p.isUndef = false) :
+    FTotalTriple P (StateT.lift (ptrObserve p) : MemM Unit) (fun _ => P) := by
+  rw [show ptrObserve p = pure () by simp [ptrObserve, hu]]
+  exact FTotalTriple.ret (Q := fun _ => P) ()
+
+/-- **The null test of an optional pointer** (`?*T`, `?[]T`): `false` at null, else the payload is
+observed (`ptrObserve`). The walk splits at `o.isSome` first, as at a branch on it, so an assertion by
+cases on `o` (a list segment, an allocator's result) is opened before the payload's atoms have to
+show that it is not `undefined`. -/
+theorem optPtrIsSome_cases (o : Option Ptr) : optPtrIsSome o =
+    if o.isSome = true then optPayload o >>= fun p => ptrObserve p >>= fun _ => pure true
+    else pure false := by
+  cases o <;> rfl
+
+/-- `optPtrIsSome_cases` of `== null`. -/
+theorem optPtrIsNull_cases (o : Option Ptr) : optPtrIsNull o =
+    if o.isSome = true then optPayload o >>= fun p => ptrObserve p >>= fun _ => pure false
+    else pure true := by
+  cases o with
+  | none => rfl
+  | some p => cases h : p.isUndef <;> simp [optPtrIsNull, optPtrIsSome, optPayload, ptrObserve, h] <;> rfl
+
+attribute [fsym_norm] optPtrIsSome_cases optPtrIsNull_cases Option.isSome_map
 
 /-- The payload of an error union that holds one (`try`, `catch unreachable`). -/
 @[fsym] theorem unwrapPayload_step {α : Type} (e : Except ErrName α) (h : Zig.isNonErr e = true) :

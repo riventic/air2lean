@@ -7,13 +7,13 @@ values, so the only thing a program has of it is a single-item pointer (`*Handle
 (`Ty.opaque`, `Air2Lean/Air/Op.lean`): a declared opaque type gets exactly what `*anyopaque`
 had, and nothing is specific to one name.
 
-**The one boundary: the declaring module.** An opaque type that the standard library declares
-(the entry's `module` is `std`: `Io.AnyFuture`, `c.pthread_t`) is not in the subset, in any
-use. A pointer to one can be the handle of a hand-written std model (`Io.Future.any_future` is
-the record of `Zig.Future`), whose bytes are the model's and not the native ones. The primitive
-`anyopaque` and every opaque type declared outside std are admitted. Such a type may stand in
-the type table (as the field of a modelled std type); only a use of it is rejected
-([std models](../../../docs/std-models.md#opaque-std-handles)).
+**The declaring module makes no difference.** The program's own opaque types, std's
+(`Io.AnyFuture`) and the C handles that std declares (`c.FILE`, `c.DIR`, the pointee of
+`c.pthread_t` on Linux and macOS) follow the rules below. A hand-written std model that keeps its
+record behind such a pointer (`Io.Future.any_future`, the native handle of a `std.Thread`) holds
+it as model handle bytes, which a load of the pointer reads as `.unspecified`, never as a value
+([std models](../../../docs/std-models.md#opaque-std-handles),
+[audit](../../../docs/architecture-audit/2026-11-26-std-model-handles.md)).
 
 ## What is in the subset
 
@@ -44,7 +44,7 @@ damaged AIR that has them is rejected too (`Checker.lean`, `negatives.py`).
 |---|---|
 | the opaque type by value (a parameter, result, variable, field, array item, optional payload) | `opaque type '…' has no size, alignment or values: only a single-item pointer to it is a value` |
 | `[*]T`, `[]T`, `[*c]T` of an opaque `T` | the same |
-| an opaque type of the standard library, also behind a single-item pointer (`?*Io.AnyFuture`, `f.any_future != null`) | `opaque type '…' is declared in the standard library: a pointer to it can be a handle of a hand-written std model, …` |
+| a libc call that makes or takes a C handle (`c.pthread_self()`), without a binding | `extern function 'pthread_self' … has no definition in the program … and no registry model` |
 | a load or store through the pointer, of any type; an atomic load, store, rmw or cmpxchg; a field pointer | `a value in memory is outside the subset` (or the first row, for a load of the opaque type) |
 | pointer arithmetic, an item pointer | `type … has no size in the AIR file` |
 | an item access, `@memset`, `@memcpy` with it as destination or source | `item access through pointer type …, which has no items` |
@@ -105,6 +105,11 @@ model. check.sh runs each row over every schedule and environment choice of the 
 | a neighbouring field's `[*]u64` | `.unspecified` |
 | the API only, also in a user struct (controls) | the native result |
 
+The same through a type that names the handle: `f.any_future.?` cast to `*u64` and loaded, and
+`f.any_future != null` (`std_handles.zig`), and the native handle in a `*const std.Thread`
+(`c_handles.zig`'s `handleOf`) are `.unspecified` on every schedule (`RunnerStd.lean`,
+`RunnerC.lean`).
+
 ## Zig versions
 
 The exporter is one source for all four versions (`zig-patch/air-json/json.zig`); the patched
@@ -128,7 +133,8 @@ the form of every unsupported type; it stays rejected with `type '…' is outsid
 | `roundtrip.zig`, `air-roundtrip/<version>` | An interface `{userdata: ?*anyopaque, vtable}` over a context with an error field, recovered in every vtable function (both allocator models); `peekCode` recovers it as another type |
 | `RunnerRoundtrip.lean`, `expected-roundtrip.txt` | Its model transcript, and the native one (`native ` lines: values the model reads as `.unspecified`) |
 | `air-reject/<version>` | Compiler exports of `reject.zig` |
-| `std_handles.zig`, `air-std/<version>` | Uses of std's `Io.AnyFuture` (0.17.1, 0.16.0), all rejected |
+| `std_handles.zig`, `air-std/<version>`, `RunnerStd.lean` | Uses of std's `Io.AnyFuture` (0.17.1, 0.16.0): the model's record is no value of it |
+| `c_handles.zig`, `air-c-linux/<version>`, `air-c-macos/<version>`, `RunnerC.lean` | The C handles that std declares (x86_64-linux-gnu and aarch64-macos, all four versions) |
 | `handle_fields.zig`, `air-fields/<version>` | Fields of `mem.Allocator` and `Thread` handles (all four versions): rejected as values, translated as addresses and under `--allocator-model translated` |
 | `io_fields.zig`, `air-io-fields/<version>` | Fields of `Io` and `Io.Future` handles (0.17.1, 0.16.0) |
 | `group_handles.zig`, `air-group/<version>` | The bytes of an `Io.Group` (0.17.1, 0.16.0) |

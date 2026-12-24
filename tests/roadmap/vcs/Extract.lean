@@ -192,9 +192,10 @@ theorem swapSelf_contract (p : Ptr) (old : BitVec 32) :
   fsym
 
 -- A functional result next to the heap effect. Pointer `==` compares addresses
--- (`ptrEqAddr_raw`): two provenance-free pointers are equal iff their addresses are.
+-- (`ptrEqAddr_raw`): two provenance-free pointers with an address (not `undefined`, whose offset is
+-- negative) are equal iff their addresses are.
 theorem same_contract (p q : Ptr) :
-    FTotalTriple ⟪p.block = none ∧ q.block = none⟫ (Pointers.same p q)
+    FTotalTriple ⟪p.block = none ∧ q.block = none ∧ 0 ≤ p.off ∧ 0 ≤ q.off⟫ (Pointers.same p q)
       (fun r => ⟪r = decide (p.off = q.off)⟫ ⋆ emp) := by
   fsym
 

@@ -1549,39 +1549,59 @@ theorem memFree_optIsSome {α : Type} [Zig.Enc α] {m₀ : Mem} {R : Zig.Ptr →
   · exact memFree_throw _
 
 theorem memFree_ptrAddr {m₀ : Mem} (p : Zig.Ptr) : MemFree m₀ (fun _ => True) (Zig.ptrAddr p) := by
-  refine ⟨match Zig.addrIn m₀.blocks p with | some v => pure v | none => throw .illegal,
+  refine ⟨match Zig.addrIn m₀.blocks p with | some v => pure v | none => throw p.addrError,
     fun _ _ => trivial, fun m hm => ?_⟩
   rw [Zig.ptrAddr_run_addrIn, hm]; cases Zig.addrIn m₀.blocks p <;> rfl
 
 /-- Pointer formation reads the blocks' bounds only (`Zig.Mem.inBounds`). -/
 theorem memFree_ptrProject {m₀ : Mem} (p : Zig.Ptr) (proj : Zig.Ptr → Zig.Ptr) :
-    MemFree m₀ (fun q => q = proj p) (Zig.ptrProject p proj) := by
+    MemFree m₀ (fun q => q = proj p ∨ q = p) (Zig.ptrProject p proj) := by
   refine ⟨if proj p = p ∨ ((proj p).block = p.block ∧ m₀.inBounds p = true ∧
-      m₀.inBounds (proj p) = true) then pure (proj p) else throw .illegal, fun q hq => ?_,
-    fun m hm => ?_⟩
+      m₀.inBounds (proj p) = true) then pure (proj p) else if p.isUndef then pure p
+      else throw .illegal, fun q hq => ?_, fun m hm => ?_⟩
   · split at hq
-    · cases hq; rfl
-    · cases hq
+    · cases hq; exact .inl rfl
+    · split at hq
+      · cases hq; exact .inr rfl
+      · cases hq
   · have hb : ∀ q, m.inBounds q = m₀.inBounds q := fun q => by unfold Mem.inBounds; rw [hm]
     simp only [Zig.ptrProject, StateT.run, hb]
-    split <;> rfl
+    split
+    · rfl
+    · split <;> rfl
 
 /-- A pointer that formation gives from one into a block of `f`'s globals is one too. -/
 theorem memFree_ptrProject_in {m₀ : Mem} {f : Func} {p : Zig.Ptr} (hp : InGlobals f p)
     (proj : Zig.Ptr → Zig.Ptr) (hb : ∀ q, (proj q).block = q.block) :
     MemFree m₀ (fun q => Value.PtrsIn (InGlobals f) (.ptr q)) (Zig.ptrProject p proj) :=
   memFree_mono (memFree_ptrProject p proj) fun q hq b hqb => by
-    subst hq; rw [hb] at hqb; exact hp b hqb
+    rcases hq with rfl | rfl
+    · rw [hb] at hqb; exact hp b hqb
+    · exact hp b hqb
 
 theorem memFree_ptrIsNull {m₀ : Mem} (p : Zig.Ptr) : MemFree m₀ (fun _ => True) (Zig.ptrIsNull p) :=
   memFree_bind (memFree_ptrAddr p) fun _ _ => memFree_pure trivial
 
 theorem memFree_ptrRequireNonNull {m₀ : Mem} {P : Zig.Ptr → Prop} {p : Zig.Ptr} (hp : P p) :
     MemFree m₀ P (Zig.ptrRequireNonNull p) := by
+  unfold Zig.ptrRequireNonNull
+  split
+  · exact memFree_pure hp
   refine memFree_bind (memFree_ptrIsNull p) fun _ _ => ?_
   split
   · exact memFree_throw _
   · exact memFree_pure hp
+
+theorem memFree_ptrToOptional {m₀ : Mem} {P : Zig.Ptr → Prop} {p : Zig.Ptr} (hp : P p) :
+    MemFree m₀ (fun o => ∀ r, o = some r → P r) (Zig.ptrToOptional p) := by
+  have hs : ∀ r, some p = some r → P r := fun r h => by cases h; exact hp
+  unfold Zig.ptrToOptional
+  split
+  · exact memFree_pure hs
+  refine memFree_bind (memFree_ptrIsNull p) fun _ _ => ?_
+  split
+  · exact memFree_pure fun _ h => nomatch h
+  · exact memFree_pure hs
 
 /-- A pointer with its address unchanged (`sameAddr`) is the pointer. -/
 theorem memFree_sameAddr {m₀ : Mem} {P : Zig.Ptr → Prop} {p : Zig.Ptr} (hp : P p) (f : Func)
@@ -1596,7 +1616,10 @@ theorem memFree_projectTo {m₀ : Mem} {f : Func} {p : Zig.Ptr} (hp : InGlobals 
     MemFree m₀ (fun q => Value.PtrsIn (InGlobals f) (.ptr q)) (projectTo f t rt p proj) := by
   unfold projectTo
   split
-  · refine memFree_bind (memFree_ptrIsNull p) fun _ _ => ?_
+  · unfold Zig.ptrProjectNonnull
+    split
+    · exact memFree_pure hp
+    refine memFree_bind (memFree_ptrIsNull p) fun _ _ => ?_
     split
     · exact memFree_throw _
     · exact memFree_ptrProject_in hp proj hb
@@ -1840,10 +1863,7 @@ theorem memFree_optIsSomeAt (o : TyId) (a : Nat) :
       · exact memFree_lift okR_stuck
     · split
       · refine memFree_bind (memFree_loadEnc hg hq _ _) fun w _ => ?_
-        split
-        · exact memFree_pure trivial
-        · exact memFree_pure trivial
-        · exact memFree_lift okR_stuck
+        exact memFree_lift fun _ _ => trivial
       · exact memFree_lift okR_stuck
 
 theorem memFree_optSetSomeAt (o : TyId) {same : MemM Zig.Ptr} (hs : MemFree m₀ (InGlobals f) same) :
@@ -1996,7 +2016,10 @@ theorem memFree_ptrEqAddr {m₀ : Mem} (x y : Zig.Ptr) :
 
 theorem memFree_optPtrEqAddr {m₀ : Mem} (x y : Option Zig.Ptr) :
     MemFree m₀ (fun _ => True) (Zig.optPtrEqAddr x y) := by
-  cases x <;> cases y <;> first | exact memFree_pure trivial | exact memFree_ptrEqAddr _ _
+  cases x <;> cases y <;> first
+    | exact memFree_pure trivial
+    | exact memFree_ptrEqAddr _ _
+    | exact memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => memFree_pure trivial
 
 /-- A cast with a nullable pointer on one side keeps the pointer, or makes it address zero. -/
 theorem memFree_nullConv {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
@@ -2008,14 +2031,10 @@ theorem memFree_nullConv {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
   · exact memFree_lift okR_stuck
   · exact memFree_bind (memFree_ptrRequireNonNull (hq _ rfl)) fun _ hr => memFree_pure hr
   · exact memFree_lift okR_stuck
-  · refine memFree_bind (P := fun o => ∀ r, o = some r → InGlobals f r)
-      (memFree_bind (memFree_ptrIsNull _) fun _ _ => ?_) fun o ho => ?_
-    · split
-      · exact memFree_pure fun _ h => nomatch h
-      · exact memFree_pure hq
-    · cases o with
-      | none => exact memFree_pure trivial
-      | some r => exact memFree_pure (ho r rfl)
+  · refine memFree_bind (memFree_ptrToOptional (hq _ rfl)) fun o ho => ?_
+    cases o with
+    | none => exact memFree_pure trivial
+    | some r => exact memFree_pure (ho r rfl)
 
 theorem memFree_nullCast {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     (hq : ∀ p, q = some p → InGlobals f p) (c : NullCast) (a b : Nat) :
@@ -2026,6 +2045,10 @@ theorem memFree_nullCast {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     cases q with
     | none => exact memFree_pure trivial
     | some p =>
+      show MemFree _ _ (Zig.checkAlign b p)
+      unfold Zig.checkAlign
+      split
+      · exact memFree_pure trivial
       refine memFree_bind (memFree_ptrAddr p) fun _ _ => ?_
       split
       · exact memFree_throw _

@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""`undefined` call arguments (args.zig), for a root-built translator: the rule is per program, so
+each case translates a root of an export with the functions it reaches.
+
+* `arg*`, all value kinds: `Zig.undefArg` is passed, in both allocator models. With `--emit DIR`,
+  their translation is written to DIR/args/<version>/UndefArgs/Gen.lean (check.sh evaluates it).
+* `reads*`: a function that the call can reach may read the argument: rejected, naming it.
+* A callee that is not translated (an extern function, or none in the program): rejected.
+* `ptrBit`: an observed pointer is rejected in std mode; in translated mode it is `Zig.undefPtr`,
+  whose address is `.unspecified` (the `#guard` of EvalArgs.lean).
+* `undef*` of observe.zig: rejected in std mode (the callee reads the argument); translated mode
+  writes DIR/observe/<version>/UndefObserve/Gen.lean, which check.sh evaluates. Its null tests are
+  `Zig.optPtrIsSome`/`optPtrIsNull`, never the test of the option.
+"""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+MODES = ([], ["--allocator-model", "translated"])
+RULE = "is outside the subset (`undefined` is never read as a default"
+# Each rejected root: the argument and the function that may read it.
+READERS = {
+    "readsValue": "argument 0 that 'args.value' may read",
+    "readsIf": "argument 0 that 'args.valueIf' may read",
+    "readsStore": "argument 0 that 'args.keep' may read",
+    "readsLater": "argument 0 that 'args.valueLater' may read",
+    "readsThrough": "argument 0 that 'args.valueThrough' may read",
+    "readsAddress": "argument 0 that 'args.addressOf' may read",
+    "readsIndirect": "argument 0 that 'args.sum' may read",
+}
+
+
+def references(node):
+    if isinstance(node, dict):
+        if isinstance(node.get("func"), str):
+            yield node["func"]
+        for value in node.values():
+            yield from references(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from references(value)
+
+
+def closure(documents, roots, prefix="args."):
+    reached, pending = {}, [prefix + r for r in roots]
+    while pending:
+        name = pending.pop()
+        if name in documents and name not in reached:
+            reached[name] = documents[name]
+            pending.extend(references(documents[name]))
+    return reached
+
+
+def run(binary, documents, flags, directory, namespace="UndefArgs", prefix="args."):
+    air = directory / "air"
+    air.mkdir()
+    for name, document in documents.items():
+        (air / f"{name}.json").write_text(json.dumps(document))
+    out = directory / "Gen.lean"
+    result = subprocess.run([str(binary), str(air), "-o", str(out), "--namespace", namespace,
+                             "--prefix", prefix, *flags], text=True, capture_output=True, check=False, timeout=120)
+    report = subprocess.run([str(binary), "--diagnostics-json", str(air), *flags],
+                            text=True, capture_output=True, check=False, timeout=120)
+    return result, out, json.loads(report.stdout)
+
+
+def accept(binary, documents, flags, *names):
+    with tempfile.TemporaryDirectory(prefix="air2lean-undef-args-") as d:
+        result, out, report = run(binary, documents, flags, Path(d), *names)
+        assert result.returncode == 0, result.stderr
+        assert report["status"] == "checked", report
+        return out.read_text()
+
+
+def reject(binary, documents, flags, marker, stderr=None):
+    """Rejected with `marker` in the diagnostics; the translation's message is `stderr` or the same."""
+    with tempfile.TemporaryDirectory(prefix="air2lean-undef-args-") as d:
+        result, out, report = run(binary, documents, flags, Path(d))
+        assert result.returncode == 1 and not out.exists(), (marker, result.stderr)
+        assert (stderr or marker) in result.stderr, (marker, result.stderr)
+        hits = [e for e in report["diagnostics"] if marker in e["message"]]
+        assert hits and all(RULE in e["message"] and e["code"] == "CONSTANT_FAILURE" and e["category"] == "unsupported_semantics"
+                            for e in hits), (marker, report)
+    return 1
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--emit", type=Path)
+    options = parser.parse_args()
+    binary, checks = options.binary, 0
+    for export in sorted((HERE / "air-args").iterdir()):
+        documents = {p.stem: json.loads(p.read_text()) for p in export.glob("*.json")}
+        roots = sorted(n.removeprefix("args.") for n in documents if n.startswith("args.arg"))
+        assert len(roots) == 22, roots
+        for flags in MODES:
+            text = accept(binary, closure(documents, roots), flags)
+            # One argument per root and per arm of the two indirect calls. In translated mode a
+            # `*u32` is `Zig.undefPtr` (`argPointer`, the two arms of `argIndirectPtr`).
+            # `passed` and `around` pass their parameter on.
+            pointer = 3 if flags else 0
+            assert text.count("Zig.undefArg") == 24 - pointer, (export.name, text.count("Zig.undefArg"))
+            assert text.count("Zig.undefPtr") >= pointer
+            checks += 1
+            for root, marker in READERS.items():
+                checks += reject(binary, closure(documents, [root]), flags, marker)
+        # The callee without AIR, and as an extern function.
+        alone = closure(documents, ["argInt"])
+        del alone["args.int"]
+        checks += reject(binary, alone, [], "argument 0 of a call that can run code that is not translated",
+                         stderr="the callee 'args.int' has no AIR file")
+        checks += reject(binary, closure(documents, ["ptrBit"]), [], "argument 0 that 'args.addrBit' may read")
+        assert "Zig.undefPtr" in accept(binary, closure(documents, ["ptrBit"]), MODES[1])
+        checks += 1
+        if options.emit:
+            gen = options.emit / "args" / export.name / "UndefArgs" / "Gen.lean"
+            gen.parent.mkdir(parents=True)
+            gen.write_text(accept(binary, closure(documents, [*roots, "ptrBit"]), MODES[1]))
+    for export in sorted((HERE / "air-observe").iterdir()):
+        documents = {p.stem: json.loads(p.read_text()) for p in export.glob("*.json")}
+        roots = sorted(n.removeprefix("observe.") for n in documents if n.startswith(("observe.undef", "observe.real")))
+        assert len(roots) == 28, roots
+        for root in roots:
+            if root.startswith("undef"):
+                checks += reject(binary, closure(documents, [root], "observe."), [], " may read")
+        text = accept(binary, closure(documents, roots, "observe."), MODES[1], "UndefObserve", "observe.")
+        assert ".isSome)" not in text and ".isNone)" not in text, export.name
+        assert "Zig.optPtrIsSome" in text and "Zig.optPtrIsNull" in text, export.name
+        checks += 1
+        if options.emit:
+            gen = options.emit / "observe" / export.name / "UndefObserve" / "Gen.lean"
+            gen.parent.mkdir(parents=True)
+            gen.write_text(text)
+    print(f"{checks} undefined-argument CLI checks passed")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

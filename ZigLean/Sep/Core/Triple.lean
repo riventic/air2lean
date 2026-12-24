@@ -899,17 +899,14 @@ theorem ptrAddr_run {m : Mem} {b : BlockId} {blk : Block} (hb : m.blocks[b]? = s
     pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.bind, ExceptT.bindCont]
 
 /-- Address resolution returns the numeric address without changing memory or refuses an
-unknown block. A known block's address remains usable after it is freed. -/
+unknown block or an `undefined` pointer (`Ptr.addrError`). A known block's address remains usable after it is freed. -/
 theorem ptrAddr_cases (p : Ptr) (m : Mem) :
     (∃ a, (Zig.ptrAddr p).run m = pure (a, m)) ∨
-      (Zig.ptrAddr p).run m = (throw .illegal : Result (Int × Mem)) := by
-  rcases p with ⟨b, off⟩
-  cases b with
-  | none => exact .inl ⟨off, rfl⟩
-  | some b =>
-    cases hb : m.blocks[b]? with
-    | none => exact .inr (by simp [Zig.ptrAddr, hb, zig_unfold])
-    | some blk => exact .inl ⟨(blk.addr : Int) + off, ptrAddr_run hb off⟩
+      (Zig.ptrAddr p).run m = (throw p.addrError : Result (Int × Mem)) := by
+  rw [ptrAddr_run_addrIn]
+  cases addrIn m.blocks p with
+  | none => exact .inr rfl
+  | some a => exact .inl ⟨a, rfl⟩
 
 /-- Actual block-address alignment gives the unchanged-memory address run; a footprint or
 the allocation's alignment field alone does not imply this fact. -/
@@ -951,13 +948,15 @@ theorem FTriple.ptrAddr {b : BlockId} {A : Nat} (off : Int) :
     obtain ⟨blk, hblk, hA⟩ := hh.know (.addr b A) (by rw [hp.2.1]; rfl)
     exact ⟨_, m, r, ptrAddr_run hblk off, hh, sep_lift.mpr ⟨by rw [hA], hp⟩, hs⟩
 
-theorem ptrAddr_none_run (m : Mem) (off : Int) : (Zig.ptrAddr ⟨none, off⟩).run m = pure (off, m) := rfl
+theorem ptrAddr_none_run (m : Mem) {off : Int} (h0 : 0 ≤ off) :
+    (Zig.ptrAddr ⟨none, off⟩).run m = pure (off, m) := by simp [Zig.ptrAddr, h0]
 
-/-- `@intFromPtr` of a pointer without a block (an integer handle): no knowledge needed. -/
-theorem FTriple.ptrAddr_none {P : FAssn} (off : Int) :
+/-- `@intFromPtr` of a pointer without a block (an integer handle): no knowledge needed. An
+`undefined` pointer (a negative offset, `Zig.undefPtr`) has no address. -/
+theorem FTriple.ptrAddr_none {P : FAssn} {off : Int} (h0 : 0 ≤ off) :
     FTriple P (Zig.ptrAddr ⟨none, off⟩) (fun a => ⟪a = off⟫ ⋆ P) :=
   FTriple.of_run fun m r _ hh hp hs =>
-    ⟨off, m, r, ptrAddr_none_run m off, hh, sep_lift.mpr ⟨rfl, hp⟩, hs⟩
+    ⟨off, m, r, ptrAddr_none_run m h0, hh, sep_lift.mpr ⟨rfl, hp⟩, hs⟩
 
 /-- `@ptrFromInt` changes nothing and never fails. Its result may point into a dead block (or a
 frame block), which a later access checks; with more than one covering block it carries no
@@ -1083,8 +1082,10 @@ theorem free (p : Ptr) : Tame (Zig.free p) := of_eq fun m v m' h => by
 theorem ptrAddr (p : Ptr) : Tame (Zig.ptrAddr p) := of_eq fun m v m' h => by
   unfold Zig.ptrAddr at h
   split at h
-  · obtain ⟨-, rfl⟩ := Conc.Proto.MemM.pure_ok h
-    exact ⟨rfl, KMono.refl _, LDMono.refl _, MemAuth.Keep.refl _⟩
+  · split at h
+    · obtain ⟨-, rfl⟩ := Conc.Proto.MemM.pure_ok h
+      exact ⟨rfl, KMono.refl _, LDMono.refl _, MemAuth.Keep.refl _⟩
+    · exact (Conc.Proto.MemM.throw_ok h).elim
   · obtain ⟨a₁, m₁, hg, h₁⟩ := Conc.Proto.MemM.bind_ok h
     obtain ⟨rfl, rfl⟩ := Conc.Proto.MemM.get_ok hg
     split at h₁

@@ -61,7 +61,7 @@ def currentValue  : Zig.MemM (BitVec 32) := do
     match ← ((do
       let i1 ← Zig.tlsPtr 0
       let i2 ← Zig.load (Option (Zig.Ptr)) 8 i1
-      let i3 ← pure ((i2).isSome)
+      let i3 ← Zig.callR (Zig.optPtrIsSome i2)
       if i3 then (do
         let i5 ← Zig.optPayload i2
         pure (.br0 i5))
@@ -132,7 +132,7 @@ def leakedSlot  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
       let _i9 ← Zig.joinC v4
       match ← ((do
         let i11 ← Zig.load (Option (Zig.Ptr)) 8 i0
-        let i12 ← pure ((i11).isSome)
+        let i12 ← Zig.callRC (Zig.optPtrIsSome i11)
         if i12 then (do
           let i14 ← Zig.optPayload i11
           pure (.br10 i14))
@@ -141,7 +141,7 @@ def leakedSlot  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
       | .br10 v10 => (do
         match ← ((do
           let i18 ← Zig.load (Option (Zig.Ptr)) 8 v10
-          let i19 ← pure ((i18).isSome)
+          let i19 ← Zig.callRC (Zig.optPtrIsSome i18)
           if i19 then (do
             pure (.br17 (.ok (1 : BitVec 32) : Except Zig.ErrName (BitVec 32))))
           else (do
@@ -187,7 +187,7 @@ def mainOnly (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
     let i17 ← Zig.load (Zig.Ptr) 8 i16
     let i18 ← pure i17
     let i19 ← Zig.load (Option (Zig.Ptr)) 8 i18
-    let i20 ← pure ((i19).isSome)
+    let i20 ← Zig.callR (Zig.optPtrIsSome i19)
     match ← ((do
       if i20 then (do
         pure .br21)

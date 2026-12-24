@@ -116,8 +116,9 @@ theorem writeRegion_range_getD (p : Ptr) (n : Nat) (bs : Array Byte) :
     writeRegion p n ((List.range n).map (bs.getD · .undef)).toArray = writeRegion p n bs := by
   simp only [writeRegion, fitBytes_range_getD]
 
-/-- A pointer output: the old pointer moved by the opaque's signed offset. -/
-def movePtr (p : Ptr) (delta : BitVec 64) : Ptr := p.add delta.toInt
+/-- A pointer output: the old pointer moved by the opaque's signed offset; an `undefined` one stays
+`undefined` (`Ptr.isUndef`). -/
+def movePtr (p : Ptr) (delta : BitVec 64) : Ptr := if p.isUndef then p else p.add delta.toInt
 
 /-! ## Environment reads (A01, premise ASM-05)
 

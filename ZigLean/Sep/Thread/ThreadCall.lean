@@ -1,5 +1,5 @@
 import ZigLean.Sep.Core.Conc
-import ZigLean.Sep.Thread.ThreadOwned
+import ZigLean.Sep.Thread.ThreadRest
 
 /-!
 # A call of a concurrent function inside a protocol (`WP.call_fowned`)
@@ -46,64 +46,164 @@ theorem Step.of_solo {op : SyncOp Tgt} {G : ThreadId → γ} {m : Mem}
   | pick count => exact fun c hc => h c hc
   | _ => cases hs
 
+section Steps
+
+variable {Qa : α → FAssn} {Q : α → (ThreadId → γ) → Mem → Nat → Prop} {S : γ → Res → Prop}
+  {D : (ThreadId → γ) → Mem → Mem → γ → Prop}
+
+open Classical in
+/-- One outcome in one memory, as a step: a segment of a call is a thread triple of it
+(`Run.safe`). -/
+private noncomputable def segment {β : Type} (m : Mem) (o : β × Mem) : MemM β :=
+  fun m' => if m' = m then pure o else ExceptT.mk none
+
+private theorem segment_run {β : Type} (m : Mem) (o : β × Mem) :
+    ((segment m o).run m).run = some (.ok o) := by
+  simp only [segment, StateT.run, if_pos rfl]; rfl
+
+private theorem segment_triple {β : Type} {m m' : Mem} {v : β} {Pa : FAssn} {Qa : β → FAssn}
+    (h : ∀ r rF, Holds m r rF → Pa r → m.FConc → m.OwnsRes m.current r →
+      ∃ r', Holds m' r' rF ∧ Qa v r' ∧ m'.FConc ∧ m'.OwnsRes m'.current r' ∧
+        FStepIn rF.owned m m' (rF.shared.inter r.shared)) :
+    FTTriple Pa (segment m (v, m')) Qa := by
+  intro m₀ r rF hh hp hc ho
+  by_cases e : m₀ = m
+  · subst e; rw [segment_run]; exact h r rF hh hp hc ho
+  · have : ((segment m (v, m')).run m₀).run = none := by
+      simp only [segment, StateT.run, if_neg e]; rfl
+    rw [this]; trivial
+
+/-- **A call's run, stop by stop, keeps the protocol** (`WP.call_steps`): each segment is a step on
+the thread's own part, whose post is the run's rest. -/
+theorem Run.safe (hcost : P.cost = none)
+    (hown : ∀ G m r, P.inv G m → S (G t) r →
+      (∃ rF, Holds { m with current := t } r rF) ∧ ({ m with current := t } : Mem).FConc ∧
+        ({ m with current := t } : Mem).OwnsRes t r ∧ ({ m with current := t } : Mem).MsgCov)
+    (hstep : ∀ {β : Type} {x : MemM β} {Pa : FAssn} {Qa : β → FAssn}, FTTriple Pa x Qa →
+      ∀ G m m' r v, P.inv G m → S (G t) r → Pa r →
+        (x.run { m with current := t }).run = some (.ok (v, m')) →
+        ∃ g' r', Qa v r' ∧ S g' r' ∧ m'.threads.size = m.threads.size ∧ m'.current = t ∧
+          P.inv (upd G t g') m' ∧ D G m m' g')
+    (hpost : ∀ G m m' g' r' v d, P.inv G m → D G m m' g' → P.inv (upd G t g') m' →
+      m'.current = t → S g' r' → Qa v r' → Q v G m' d) :
+    ∀ {n} (tr : CoN Tgt (α × Mem) n) {G : ThreadId → γ} {m : Mem} {r : Res},
+      P.inv G m → S (G t) r →
+      (∀ rF, Holds { m with current := t } r rF → ({ m with current := t } : Mem).FConc →
+        ({ m with current := t } : Mem).OwnsRes t r →
+        CTriple.Run Qa { m with current := t } r rF tr) →
+      P.Safe t Q m.threads.size G tr
+  | _, .leaf none, _, _, _, _, _, _ => by simp only [Safe]; exact .inl (.inr hcost)
+  | _, .leaf (some (.error _)), G, m, r, hi, hs, h => by
+    obtain ⟨⟨rF, hh⟩, hc, ho, -⟩ := hown G m r hi hs
+    simp only [Safe]; exact .inr (h rF hh hc ho)
+  | _, .leaf (some (.ok (v, m'))), G, m, r, hi, hs, h => by
+    obtain ⟨g', r', hq, hs', hsz, hc', hi', hd⟩ := hstep (segment_triple (v := v) (Qa := Qa)
+      (Pa := (· = r)) fun r₀ rF hh e hc ho => by
+        rw [show r₀ = r from e] at hh ho ⊢; exact CTriple.Run.ok_iff.mp (h rF hh hc ho)) G m m' r v hi hs rfl
+          (segment_run _ _)
+    simp only [Safe]
+    exact ⟨hsz, hpost G m m' g' r' v _ hi hd hi' hc' hs' hq⟩
+  | _, .sync op m₁ k, G, m, r, hi, hs, h => by
+    obtain ⟨⟨rF, hh⟩, hc, ho, -⟩ := hown G m r hi hs
+    have hso := (CTriple.Run.sync_iff.mp (h rF hh hc ho)).1
+    obtain ⟨g', r', hk, hs', hsz, hc', hi', -⟩ := hstep (segment_triple (v := ()) (m' := m₁)
+      (Qa := fun _ r' => ∀ m₂ rF₂, m₂.current = m₁.current → Holds m₂ r' rF₂ → m₂.FConc →
+        m₂.OwnsRes m₂.current r' → ∀ ρ, soloAnswer op m₂ ρ →
+          (soloResp op = some ρ ∨ m₂.MsgCov) → CTriple.Run Qa m₂ r' rF₂ (k ρ m₂))
+      (Pa := (· = r)) fun r₀ rF hh e hc ho => by
+        rw [show r₀ = r from e] at hh ho ⊢
+        obtain ⟨-, r', hh₁, hc₁, ho₁, hst, hk⟩ := CTriple.Run.sync_iff.mp (h rF hh hc ho)
+        exact ⟨r', hh₁, hk, hc₁, ho₁, hst⟩) G m m₁ r () hi hs rfl (segment_run _ _)
+    refine (Safe.sync_none hcost).mpr ⟨hsz, g', hi', fun G₁ m₂ hg hi₂ _ =>
+      Step.of_solo hso fun ρ hρ => ?_⟩
+    have hs₂ : S (G₁ t) r' := hg ▸ hs'
+    obtain ⟨-, -, -, hcov⟩ := hown G₁ m₂ r' hi₂ hs₂
+    exact Run.safe hcost hown hstep hpost (k ρ { m₂ with current := t }) (m := m₂) hi₂ hs₂
+      fun rF₂ hh₂ hc₂ ho₂ => hk _ rF₂ hc'.symm hh₂ hc₂ ho₂ ρ hρ (.inr hcov)
+
+/-- **A call of a concurrent function by thread `t` of a protocol, from the protocol's step on
+`t`'s own part** (module doc). `S g r` says that the call reaches the ghost value `g` and that `r`
+is `t`'s part there; `D` is what the protocol says of one segment. The protocol owes, at those
+values only:
+- `hown`: `t` owns its part, in a memory whose messages are covered;
+- `hstep`: a thread triple on the part that returns gives a value with the part of its post, the
+  invariant and `D`;
+- `hpost`: the caller's postcondition from the call's, after the last segment. -/
+theorem WP.call_steps {x : ConcM Tgt α} {Pa : FAssn} (hx : CTriple Pa x Qa)
+    (hcost : P.cost = none)
+    (hown : ∀ G m r, P.inv G m → S (G t) r →
+      (∃ rF, Holds { m with current := t } r rF) ∧ ({ m with current := t } : Mem).FConc ∧
+        ({ m with current := t } : Mem).OwnsRes t r ∧ ({ m with current := t } : Mem).MsgCov)
+    (hstep : ∀ {β : Type} {x : MemM β} {Pa : FAssn} {Qa : β → FAssn}, FTTriple Pa x Qa →
+      ∀ G m m' r v, P.inv G m → S (G t) r → Pa r →
+        (x.run { m with current := t }).run = some (.ok (v, m')) →
+        ∃ g' r', Qa v r' ∧ S g' r' ∧ m'.threads.size = m.threads.size ∧ m'.current = t ∧
+          P.inv (upd G t g') m' ∧ D G m m' g')
+    (hpost : ∀ G m m' g' r' v d, P.inv G m → D G m m' g' → P.inv (upd G t g') m' →
+      m'.current = t → S g' r' → Qa v r' → Q v G m' d)
+    {G : ThreadId → γ} {m : Mem} {r : Res} {n : Nat} (hi : P.inv G m) (hc : m.current = t)
+    (hs : S (G t) r) (hp : Pa r) : P.WP t x Q G m n := by
+  subst hc
+  unfold WP
+  exact Run.safe hcost hown hstep hpost (x n m) hi hs fun rF hh hc ho => hx n m r rF hh hp hc ho
+
+/-- What a memory step's `WP` says of a run of it that returns. -/
+theorem WP.liftMem_ok {x : MemM α} {G : ThreadId → γ} {m m' : Mem} {v : α} {n : Nat}
+    (h : P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n)
+    (hr : (x.run m).run = some (.ok (v, m'))) :
+    m'.threads.size = m.threads.size ∧ Q v G m' n := by
+  unfold WP at h
+  have e : (ConcM.liftMem x : ConcM Tgt α) n m = .leaf (some (.ok (v, m'))) :=
+    congrArg CoN.leaf hr
+  rw [e] at h
+  simpa only [Safe] using h
+
+/-- A result's depth is at most the depth the run began with. -/
+theorem WP.depth {x : ConcM Tgt α} {G : ThreadId → γ} {m : Mem} {n : Nat}
+    (h : P.WP t x Q G m n) : P.WP t x (fun v G₁ m' d => d ≤ n ∧ Q v G₁ m' d) G m n := by
+  have key : ∀ {n N G} (tr : CoN Tgt (α × Mem) n), P.Safe t Q N G tr →
+      P.Safe t (fun v G₁ m' d => d ≤ n ∧ Q v G₁ m' d) N G tr := by
+    intro n N G tr
+    induction tr generalizing N G with
+    | leaf r =>
+      rcases r with _ | _ | ⟨b, m⟩ <;> simp only [Safe] <;> try exact id
+      exact fun ⟨hN, hq⟩ => ⟨hN, Nat.le_refl _, hq⟩
+    | sync op m k ih =>
+      simp only [Safe]
+      exact fun ⟨hN, g, hi, hch, hk⟩ => ⟨hN, g, hi, hch, fun G₁ m₁ hg hi₁ ht =>
+        Step.mono P (fun r G₂ m₂ hs => Safe.mono
+          (fun _ _ _ _ ⟨hd, hq⟩ => ⟨Nat.le_succ_of_le hd, hq⟩) _ (ih r m₂ hs)) (hk G₁ m₁ hg hi₁ ht)⟩
+  unfold WP at h ⊢
+  exact key _ h
+
+/-- **The caller's own ghost value is read at a stop only**: a run from any other value `g` of `t`
+is one from `G`, when the postcondition does not name `t`'s value. -/
+theorem WP.of_upd {x : ConcM Tgt α} {G : ThreadId → γ} {g : γ} {m : Mem} {n : Nat}
+    (hcost : P.cost = none)
+    (h : P.WP t x (fun v G₁ m' d => ∀ g', Q v (upd G₁ t g') m' d) (upd G t g) m n) :
+    P.WP t x Q G m n := by
+  unfold WP at h ⊢
+  revert h
+  generalize x n m = tr
+  intro h
+  match tr with
+  | .leaf none => simpa only [Safe] using h
+  | .leaf (some (.error _)) => simpa only [Safe] using h
+  | .leaf (some (.ok (v, m'))) =>
+    simp only [Safe] at h ⊢
+    exact ⟨h.1, by have := h.2 (G t); rwa [upd_upd, upd_same] at this⟩
+  | .sync op m₁ k =>
+    obtain ⟨hN, g', hi, hk⟩ := (Safe.sync_none hcost).mp h
+    refine (Safe.sync_none hcost).mpr ⟨hN, g', by rwa [upd_upd] at hi, fun G₁ m₂ hg hi₂ ht =>
+      Step.mono P (fun ρ G₂ m₃ hs => Safe.mono (fun v G₃ m' d hq => ?_) _ hs) (hk G₁ m₂ hg hi₂ ht)⟩
+    have := hq (G₃ t); rwa [upd_same] at this
+
+end Steps
+
 section Call
 
 variable {Qa : α → FAssn} {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
   {res : γ → Res} {set : γ → Res → γ}
-
-/-- **A call's run, stop by stop, keeps the protocol** (`WP.call_fowned`): from a memory of the
-invariant switched to thread `t`, where the other parts and the rest are the run's frame. -/
-theorem Run.safe (hcost : P.cost = none) (hres : ∀ g r, res (set g r) = r)
-    (hinv : ∀ G m, P.inv G m → t < m.threads.size ∧ ∃ rO, FOwned (fun u => res (G u)) rO m)
-    (hloc : ∀ G m m' rO rR r', P.inv G m →
-      sepN m.threads.size (partsBut (fun u => res (G u)) t) rR →
-      FOwned (upd (fun u => res (G u)) t r') rO m' →
-      FStepIn (rsum rR rO).owned { m with current := t } m'
-        ((rsum rR rO).shared.inter (res (G t)).shared) →
-      P.inv (upd G t (set (G t) r')) m')
-    (hpost : ∀ G m m' rO rR r' v d, P.inv G m →
-      sepN m.threads.size (partsBut (fun u => res (G u)) t) rR →
-      FOwned (upd (fun u => res (G u)) t r') rO m' →
-      FStepIn (rsum rR rO).owned { m with current := t } m'
-        ((rsum rR rO).shared.inter (res (G t)).shared) → Qa v r' →
-      Q v G m' d) :
-    ∀ {n} (tr : CoN Tgt (α × Mem) n) {G : ThreadId → γ} {m : Mem} {rO rR : Res},
-      P.inv G m → t < m.threads.size → FOwned (fun u => res (G u)) rO m →
-      sepN m.threads.size (partsBut (fun u => res (G u)) t) rR → FHeap.Disjoint rR.heap rO.heap →
-      CTriple.Run Qa { m with current := t } (res (G t))
-        ⟨rR.heap ∪ rO.heap, rR.know.union rO.know, (rR.gh.add rO.gh).add (Ghost.cur t)⟩ tr →
-      P.Safe t Q m.threads.size G tr
-  | _, .leaf none, _, _, _, _, _, _, _, _, _, _ => by simp only [Safe]; exact .inl (.inr hcost)
-  | _, .leaf (some (.error _)), _, _, _, _, _, _, _, _, _, h => by simp only [Safe]; exact .inr h
-  | _, .leaf (some (.ok (v, m'))), G, m, rO, rR, hi, htl, ho, hR, hRO, h => by
-    obtain ⟨r', hh', hq, hc', ho', hst⟩ := CTriple.Run.ok_iff.mp h
-    -- the call ran with the running thread's token in its frame: its part holds none
-    obtain ⟨hnc, hh'⟩ := Holds.dropCurF
-      (rF := ⟨rR.heap ∪ rO.heap, rR.know.union rO.know, rR.gh.add rO.gh⟩) hh'
-    rw [Res.owned_addGh, Res.shared_addGh] at hst
-    have hs := (ho.current t).step rfl htl hR hRO hh' hc' ho' hst.interL hnc
-    simp only [Safe]
-    exact ⟨by rw [hst.threads], hpost G m m' rO rR r' v _ hi hR hs hst hq⟩
-  | _, .sync op m₁ k, G, m, rO, rR, hi, htl, ho, hR, hRO, h => by
-    obtain ⟨hso, r', hh₁, hc₁, ho₁, hst, hk⟩ := CTriple.Run.sync_iff.mp h
-    obtain ⟨hnc, hh₁⟩ := Holds.dropCurF
-      (rF := ⟨rR.heap ∪ rO.heap, rR.know.union rO.know, rR.gh.add rO.gh⟩) hh₁
-    rw [Res.owned_addGh, Res.shared_addGh] at hst
-    have hs := (ho.current t).step rfl htl hR hRO hh₁ hc₁ ho₁ hst.interL hnc
-    refine (Safe.sync_none hcost).mpr ⟨by rw [hst.threads], set (G t) r',
-      hloc G m m₁ rO rR r' hi hR hs hst, fun G₁ m₂ hg hi₂ _ => Step.of_solo hso fun ρ hρ => ?_⟩
-    obtain ⟨htl₂, rO₂, ho₂⟩ := hinv G₁ m₂ hi₂
-    obtain ⟨rR₂, hR₂, hRO₂, hh₂⟩ := (ho₂.current t).part htl₂
-    have hh₂ := hh₂.addCurF (ho₂.part_noCur hR₂)
-    have e : res (G₁ t) = r' := by rw [hg, hres]
-    rw [e] at hh₂
-    have hc₂ : ({ m₂ with current := t } : Mem).FConc :=
-      ⟨by show t < m₂.clocks.size; rw [ho₂.csize]; exact htl₂, ho₂.conc.1, ho₂.conc.2.1⟩
-    have hown : ({ m₂ with current := t } : Mem).OwnsRes t r' := e ▸ ho₂.owns t htl₂
-    have hk₂ := hk { m₂ with current := t } _ hst.current.symm hh₂ hc₂ hown ρ hρ (.inr ho₂.conc.2.2)
-    rw [← e] at hk₂
-    exact Run.safe hcost hres hinv hloc hpost (k ρ { m₂ with current := t }) (m := m₂) hi₂ htl₂ ho₂
-      hR₂ hRO₂ hk₂
 
 /-- **A call of a concurrent function by thread `t` of a protocol** (module doc): the call's
 `CTriple` on the thread's part, with an invariant that keeps the parts (`hinv`) and is local to
@@ -125,15 +225,30 @@ theorem WP.call_fowned {x : ConcM Tgt α} {Pa : FAssn} (hx : CTriple Pa x Qa)
       Q v G m' d)
     {G : ThreadId → γ} {m : Mem} {n : Nat} (hi : P.inv G m) (hc : m.current = t)
     (hp : Pa (res (G t))) : P.WP t x Q G m n := by
-  obtain ⟨htl, rO, ho⟩ := hinv G m hi
-  have em : ({ m with current := t } : Mem) = m := by rw [← hc]
-  obtain ⟨rR, hR, hRO, hh⟩ := ho.part htl
-  have hh' := hh.addCurF (ho.part_noCur hR)
-  rw [hc] at hh'
-  have hx' := hx n m _ _ hh' hp ⟨by rw [hc, ho.csize]; exact htl, ho.conc.1, ho.conc.2.1⟩
-    (hc ▸ ho.owns t htl)
-  unfold WP
-  exact Run.safe hcost hres hinv hloc hpost (x n m) hi htl ho hR hRO (by rw [em]; exact hx')
+  refine WP.call_steps (S := fun g r => res g = r)
+    (D := fun G m m' g' => ∃ rO rR, sepN m.threads.size (partsBut (fun u => res (G u)) t) rR ∧
+      FOwned (upd (fun u => res (G u)) t (res g')) rO m' ∧
+      FStepIn (rsum rR rO).owned { m with current := t } m'
+        ((rsum rR rO).shared.inter (res (G t)).shared))
+    hx hcost ?_ ?_ ?_ hi hc rfl hp
+  · rintro G m r hi rfl
+    obtain ⟨htl, rO, ho⟩ := hinv G m hi
+    obtain ⟨rR, -, -, hh⟩ := (ho.current t).part htl
+    exact ⟨⟨_, hh⟩, ⟨by show t < m.clocks.size; rw [ho.csize]; exact htl, ho.conc.1, ho.conc.2.1⟩,
+      ho.owns t htl, ho.conc.2.2⟩
+  · rintro β x Pa Qa htt G m m' r v hi rfl hp hr
+    obtain ⟨htl, rO, ho⟩ := hinv G m hi
+    obtain ⟨-, r', ho', hq, rR, hR, hst⟩ := (WP.liftMem_fownedR (P := P) (G := G) (n := 0)
+      (Q := fun v _ m' _ => ∃ r', FOwned (upd (fun u => res (G u)) t r') rO m' ∧ Qa v r' ∧ ∃ rR,
+        sepN m.threads.size (partsBut (fun u => res (G u)) t) rR ∧
+        FStepIn (rsum rR rO).owned { m with current := t } m'
+          ((rsum rR rO).shared.inter (res (G t)).shared))
+      htt (ho.current t) rfl htl hp (fun _ _ r' _ ho' hq h => ⟨r', ho', hq, h⟩)
+      (.inl (.inr hcost))).liftMem_ok hr
+    exact ⟨_, r', hq, hres (G t) r', by rw [hst.threads], hst.current,
+      hloc G m m' rO rR r' hi hR ho' hst, rO, rR, hR, by rw [hres]; exact ho', hst⟩
+  · rintro G m m' g' r' v d hi ⟨rO, rR, hR, ho', hst⟩ - - rfl hq
+    exact hpost G m m' rO rR _ v d hi hR ho' hst hq
 
 end Call
 

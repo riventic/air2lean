@@ -71,6 +71,10 @@ theorem Keeps.mstep (hk : B.Keeps G m rL rH rX) (hs : C.MStep W t m m')
     exact Keeps.sleepAt hk hw hc hEo hkey fun hn => ht ⟨_, Array.mem_push_self, hn⟩
   | woken => exact ⟨rfl, Keeps.queue hk₁ (hk₁.facts.w.requeue hk₁.facts.w.fq hk₁.facts.w.wit)⟩
   | resume => exact ⟨rfl, hk₁⟩
+  | queue =>
+    exact ⟨rfl, Keeps.queue hk₁ (hk₁.facts.w.push hkey fun hn => ht ⟨_, Array.mem_push_self, hn⟩)⟩
+  | expire _ =>
+    exact ⟨rfl, Keeps.queue hk₁ (hk₁.facts.w.dequeue fun w hw => (Array.mem_filter.mp hw).1)⟩
   | wake c cs h => exact Keeps.wakeAt hk hkey h
 
 /-- **A rest at a word's cells with `B`'s side in front** (module doc): the side as the rest

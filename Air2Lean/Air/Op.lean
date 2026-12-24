@@ -90,14 +90,13 @@ inductive Ty where
   held in memory as a model handle. -/
   | future (result : TyId)
   /-- An opaque type: the primitive `anyopaque` (`Ty.anyopaque`) or a declared `opaque {}`
-  (`name` is its qualified name). It has no size, alignment or values: only a single-item
-  pointer to it is a value (`Check.lean`'s `checkTy`), and nothing is loaded or stored through
-  one. `std`: the standard library declares it (`Identity.stdDeclared`). A pointer to such a
-  type can be a handle of a hand-written std model (`Io.AnyFuture`, the record of
-  `Zig.Future`), whose bytes are the model's and not the native ones, so it is no value of the
-  subset (`opaqueTy`); the type may still stand in a type table, as the field of a modelled
-  std type. -/
-  | opaque (name : String) (std : Bool := false)
+  (`name` is its qualified name) of any module: the program's, std's (`Io.AnyFuture`) or a C
+  handle's (`c.FILE`, the pointee of `c.pthread_t`). It has no size, alignment or values: only a
+  single-item pointer to it is a value (`Check.lean`'s `checkTy`), and nothing is loaded or
+  stored through one. A hand-written std model that keeps its own record behind such a pointer
+  (`Zig.Future`'s `any_future`, `Zig.ThreadId` for `pthread_t`) holds it as model handle bytes
+  (`Byte.handle`), which no pointer decoder reads. -/
+  | opaque (name : String)
   | other (name : String)
   deriving Repr, Inhabited, BEq
 
@@ -108,18 +107,10 @@ def Ty.anyopaqueName : String := "anyopaque"
 /-- The primitive `anyopaque`. -/
 def Ty.anyopaque : Ty := .opaque Ty.anyopaqueName
 
-/-- Type `id` is an opaque type whose single-item pointers are values of the subset: the
-primitive, or one declared outside the standard library. An unknown id is not. -/
+/-- Type `id` is an opaque type: only its single-item pointers are values. An unknown id is not. -/
 def opaqueTy (types : Array Ty) (id : TyId) : Bool :=
   match types[id]? with
-  | some (.opaque _ std) => !std
-  | _ => false
-
-/-- Type `id` is an opaque type that the standard library declares (`Io.AnyFuture`): a pointer
-to it can be a handle of a hand-written std model, so it is in no use of the subset. -/
-def stdOpaqueTy (types : Array Ty) (id : TyId) : Bool :=
-  match types[id]? with
-  | some (.opaque _ std) => std
+  | some (.opaque _) => true
   | _ => false
 
 /-- `@fieldParentPtr` to a parent of type `ty` is unchecked illegal behaviour unless the field
