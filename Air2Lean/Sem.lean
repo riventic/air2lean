@@ -3225,13 +3225,26 @@ the ids and placement proposals of later blocks (`docs/air-semantics.md` §Local
 on the decoded AIR alone and conservative: an operation not listed in `regUse` counts as taking
 the address, so the `alloc` stays a block. -/
 
-/-- `v` does not name the instruction `a`. A composite constant counts as possibly naming it. -/
+mutual
+
+/-- `v` does not name the instruction `a`: it is no reference to `a`, and no part of a composite
+constant is one. A constant with a value names no instruction (`clearOf_of_value`, SemFree.lean). -/
 def clearOf (a : InstId) : Val → Bool
   | .inst b => b != a
   | .int .. | .bool _ | .void | .undef _ | .func .. | .optNull _ | .err .. | .errUnionErr .. => true
-  | .float .. => true
-  | .optSome _ v | .errUnionOk _ v => clearOf a v
-  | _ => false
+  | .float .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => true
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => clearOf a v
+  | .agg _ ⟨elems⟩ => clearOfs a elems
+  | .sliceConst _ p n => clearOf a p && clearOf a n
+termination_by structural v => v
+
+/-- No part of an aggregate constant names `a`. -/
+def clearOfs (a : InstId) : List Val → Bool
+  | [] => true
+  | v :: vs => clearOf a v && clearOfs a vs
+termination_by structural l => l
+
+end
 
 /-- `op` uses `a` (directly, not in its nested bodies) at most as the pointer of `load`/`store`
 or in debug information. -/
@@ -3346,7 +3359,7 @@ decreasing_by
 end
 
 /-- `op` uses `b` at most as the pointer of a `load`, or in debug information. The operations that
-`regUse` does not list are listed here, but `asm` and the dispatches: they count as a use. -/
+`regUse` does not list are listed here, but the dispatches: they count as a use. -/
 def readUse (b : InstId) : Op → Bool
   | .store x y | .withOverflow _ x y | .shlWithOverflow x y | .shift _ x y | .setUnionTag x y
   | .arrayElemVal x y | .slice x y | .memset x y | .memcpy _ x y | .atomicStore x y _
@@ -3357,6 +3370,7 @@ def readUse (b : InstId) : Op → Bool
   | .structFieldVal x _ | .atomicLoad x _ => clearOf b x
   | .cmpxchg _ x y z _ _ | .vectorStoreElem x y z => clearOf b x && clearOf b y && clearOf b z
   | .aggregateInit xs => xs.toList.all (clearOf b ·)
+  | .asm _ _ _ outs ins => (outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)
   | op => regUse b op
 
 /-- `op` gives the copy `a` its value: a `store` to it of an instruction's value. -/
@@ -5162,7 +5176,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Bool.true_and beq_self_eq_true List.toList_toArray
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   allocVal copyAlloc givesCopy notRead notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
-  regAlloc regBody regInst regCases regUse clearOf cellRead cellVal Frame.setCell_cells
+  regAlloc regBody regInst regCases regUse clearOf clearOfs cellRead cellVal Frame.setCell_cells
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
   ptrProject_elem_size_zero Nat.min_def ite_self Nat.reduceLeDiff

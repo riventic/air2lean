@@ -35,6 +35,8 @@ open Zig Air2Lean.Sem
 /-- An injective renaming of instruction IDs. -/
 def Inj (ρ : InstId → InstId) : Prop := ∀ a b, ρ a = ρ b → a = b
 
+mutual
+
 /-- An operand with its instruction reference renamed. `Raw.validateRefs` rejects an instruction
 reference nested in a constant, so `Raw.renumber` renames only top-level references; renaming the
 nested ones `clearOf` inspects too keeps the theorem free of that side condition. -/
@@ -42,7 +44,27 @@ def renVal (ρ : InstId → InstId) : Val → Val
   | .inst id => .inst (ρ id)
   | .optSome t v => .optSome t (renVal ρ v)
   | .errUnionOk t v => .errUnionOk t (renVal ρ v)
+  | .unionVal t k v => .unionVal t k (renVal ρ v)
+  | .agg t ⟨elems⟩ => .agg t ⟨renParts ρ elems⟩
+  | .sliceConst t p n => .sliceConst t (renVal ρ p) (renVal ρ n)
   | v => v
+termination_by structural v => v
+
+def renParts (ρ : InstId → InstId) : List Val → List Val
+  | [] => []
+  | v :: vs => renVal ρ v :: renParts ρ vs
+termination_by structural l => l
+
+end
+
+theorem renParts_eq (ρ : InstId → InstId) : ∀ l : List Val, renParts ρ l = l.map (renVal ρ)
+  | [] => rfl
+  | v :: vs => congrArg (renVal ρ v :: ·) (renParts_eq ρ vs)
+
+theorem renVal_agg (ρ : InstId → InstId) (t : TyId) (elems : Array Val) :
+    renVal ρ (.agg t elems) = .agg t (elems.map (renVal ρ)) := by
+  obtain ⟨l⟩ := elems
+  simp only [renVal, renParts_eq, List.map_toArray]
 
 def renAsm (ρ : InstId → InstId) (o : AsmOperand) : AsmOperand := { o with ref := o.ref.map (renVal ρ) }
 
@@ -416,6 +438,8 @@ theorem renEnv_empty (ρ : InstId → InstId) : renEnv ρ (fun _ => none) = fun 
 
 /-! ## Register locals are renamed with their allocations -/
 
+mutual
+
 theorem clearOf_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) :
     ∀ v : Val, clearOf (ρ a) (renVal ρ v) = clearOf a v
   | .inst b => by
@@ -425,10 +449,21 @@ theorem clearOf_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) :
       · have : ρ b ≠ ρ a := fun e => h (hρ _ _ e)
         rw [beq_false_of_ne this, beq_false_of_ne h]
     simp only [renVal, clearOf, bne, e]
-  | .optSome _ v | .errUnionOk _ v => by simp only [renVal, clearOf, clearOf_ren hρ a v]
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => by
+    simp only [renVal, clearOf, clearOf_ren hρ a v]
+  | .agg _ ⟨elems⟩ => by simp only [renVal, clearOf, clearOfs_ren hρ a elems]
+  | .sliceConst _ p n => by simp only [renVal, clearOf, clearOf_ren hρ a p, clearOf_ren hρ a n]
   | .int .. | .float .. | .bool _ | .void | .undef _ | .func .. | .optNull _ | .err .. | .errUnionErr ..
-  | .enumTag .. | .unionVal .. | .agg .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt ..
-  | .sliceConst .. => rfl
+  | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => rfl
+termination_by structural v => v
+
+theorem clearOfs_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) :
+    ∀ l : List Val, clearOfs (ρ a) (renParts ρ l) = clearOfs a l
+  | [] => rfl
+  | v :: vs => by simp only [renParts, clearOfs, clearOf_ren hρ a v, clearOfs_ren hρ a vs]
+termination_by structural l => l
+
+end
 
 theorem renCases_all {ρ : InstId → InstId} (cs : List SwitchCase)
     (p : Array Val → Array (Val × Val) → Bool) :
@@ -598,11 +633,37 @@ theorem copyAlloc_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (a : In
 
 theorem constVal_ren (ρ : InstId → InstId) (f : Func) (v : Val) :
     constVal f (renVal ρ v) = constVal f v := by
-  cases v <;> rfl
+  cases v
+  case agg t elems => cases elems; rfl
+  all_goals rfl
+
+mutual
+
+theorem constAgg_ren (ρ : InstId → InstId) (f : Func) :
+    ∀ v : Val, constAgg f (renVal ρ v) = constAgg f v
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => by
+    simp only [renVal, constAgg, constAgg_ren ρ f v]
+  | .agg _ ⟨elems⟩ => by
+    simp only [renVal, constAgg, constAggs_ren ρ f elems, renParts_eq, List.length_map]
+  | .inst _ | .int .. | .float .. | .bool _ | .void | .undef _ | .func .. | .optNull _ | .err ..
+  | .errUnionErr .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt ..
+  | .sliceConst .. => rfl
+termination_by structural v => v
+
+theorem constAggs_ren (ρ : InstId → InstId) (f : Func) :
+    ∀ l : List Val, constAggs f (renParts ρ l) = constAggs f l
+  | [] => rfl
+  | v :: vs => by simp only [renParts, constAggs, constAgg_ren ρ f v, constAggs_ren ρ f vs]
+termination_by structural l => l
+
+end
 
 theorem operand_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env : Env) (v : Val) :
     operand f (renEnv ρ env) (renVal ρ v) = operand f (renVals ρ env) v := by
-  cases v <;> simp only [renVal, operand, renEnv_apply hρ, renVals, constVal_ren]
+  cases v
+  case agg t elems =>
+    simpa only [operand] using constAgg_ren ρ f.noBody (.agg t elems)
+  all_goals simp only [renVal, operand, renEnv_apply hρ, renVals, constVal_ren, constAgg, constAgg_ren]
 
 theorem operandTy_ren {ρ : InstId → InstId} (hρ : Inj ρ) (env : Env) (v : Val) :
     operandTy (renEnv ρ env) (renVal ρ v) = operandTy env v := by

@@ -302,18 +302,43 @@ theorem pointsToMem_ren (v : Val) : (renVal ρ v).pointsToMem = v.pointsToMem :=
   cases v with
   | optSome t w => simpa [renVal, Val.pointsToMem] using pointsToMem_ren w
   | errUnionOk t w => simpa [renVal, Val.pointsToMem] using pointsToMem_ren w
+  | unionVal t k w => simpa [renVal, Val.pointsToMem] using pointsToMem_ren w
+  | sliceConst t p n => simp [renVal, Val.pointsToMem]
+  | agg t elems =>
+    have h : ∀ e ∈ elems, (renVal ρ e).pointsToMem = e.pointsToMem := fun e _ => pointsToMem_ren e
+    rw [renVal_agg, Val.pointsToMem, Val.pointsToMem]
+    simp only [Bool.eq_iff_iff, Array.any_eq_true_iff_exists_mem, Array.mem_attach, true_and,
+      Subtype.exists, Array.mem_map]
+    constructor
+    · rintro ⟨_, ⟨e, he, rfl⟩, hp⟩; exact ⟨e, he, (h e he).symm ▸ hp⟩
+    · rintro ⟨e, he, hp⟩; exact ⟨_, ⟨e, he, rfl⟩, (h e he).symm ▸ hp⟩
   | _ => simp [renVal, Val.pointsToMem]
 termination_by sizeOf v
-decreasing_by all_goals simp_wf; omega
+decreasing_by
+  all_goals simp_wf
+  all_goals first | omega | (have := Array.sizeOf_lt_of_mem ‹_ ∈ elems›; omega)
 
 theorem hasUndefExcept_ren (allowed : TyId → Bool) (v : Val) :
     (renVal ρ v).hasUndefExcept allowed = v.hasUndefExcept allowed := by
   cases v with
   | optSome t w => simpa [renVal, Val.hasUndefExcept] using hasUndefExcept_ren allowed w
   | errUnionOk t w => simpa [renVal, Val.hasUndefExcept] using hasUndefExcept_ren allowed w
+  | unionVal t k w => simpa [renVal, Val.hasUndefExcept] using hasUndefExcept_ren allowed w
+  | sliceConst t p n =>
+    simp only [renVal, Val.hasUndefExcept, hasUndefExcept_ren allowed p, hasUndefExcept_ren allowed n]
+  | agg t elems =>
+    have h : ∀ e ∈ elems, (renVal ρ e).hasUndefExcept allowed = e.hasUndefExcept allowed := fun e _ => hasUndefExcept_ren allowed e
+    rw [renVal_agg, Val.hasUndefExcept, Val.hasUndefExcept]
+    simp only [Bool.eq_iff_iff, Array.any_eq_true_iff_exists_mem, Array.mem_attach, true_and,
+      Subtype.exists, Array.mem_map]
+    constructor
+    · rintro ⟨_, ⟨e, he, rfl⟩, hp⟩; exact ⟨e, he, (h e he).symm ▸ hp⟩
+    · rintro ⟨e, he, hp⟩; exact ⟨_, ⟨e, he, rfl⟩, (h e he).symm ▸ hp⟩
   | _ => simp [renVal, Val.hasUndefExcept]
 termination_by sizeOf v
-decreasing_by all_goals simp_wf; omega
+decreasing_by
+  all_goals simp_wf
+  all_goals first | omega | (have := Array.sizeOf_lt_of_mem ‹_ ∈ elems›; omega)
 
 theorem hasNestedUndef_ren (v : Val) : (renVal ρ v).hasNestedUndef = v.hasNestedUndef := by
   have h := hasUndefExcept_ren (ρ := ρ) (fun _ => false) v
