@@ -225,7 +225,8 @@ theorem wp_ewait (io : ι) (hgv : (proto taskOf).Gives (ei.env io)) (hp : p = EV
   rintro _ G' m' d' ⟨hd, hc, hset, hsy, hi'⟩
   refine ⟨hd, hc, ?_⟩
   refine inv_main hi' hm₀ ?_ ?_ ?_ ?_ ?_ fun rX hu => ?_
-  iterate 5 rcases hq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide
+  iterate 4 rcases hq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide
+  · rcases hq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> exact ⟨rfl, rfl⟩
   have h0 : ((upd G' 0 (gO rM { ph := q₀ })) 0).2.ph = q₀ := by rw [upd_self]; rfl
   have hset' : (EV.hist m')[(EV.hist m').size - 1]!.Val (2 : BitVec 32) := hset
   have hP := (hu.facts.iss (by
@@ -308,13 +309,13 @@ theorem wp_reset (hp : p = EV.ptr) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM
     (proto taskOf).WP 0 (ei.reset p) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
       (proto taskOf).inv (upd G' 0 (gO rM { ph := .zr })) m') G m d := by
   have hi₁ : (proto taskOf).inv (upd G 0 (gO rM { ph := .rs })) m :=
-    inv_main hi rfl rfl (by decide) (by decide) (by decide) (by decide) fun rX hu =>
+    inv_main hi rfl rfl (by decide) (by decide) (by decide) ⟨rfl, rfl⟩ fun rX hu =>
       hu.facts.main rfl (fun h => absurd rfl h) (fun _ => hu.facts.d1 (by rw [upd_self]; rfl))
         (fun h => by cases h) (fun _ => hu.facts.nw (by rw [upd_self]; rfl))
   refine WP.mono ?_ (ei.reset_wp fitsE rfl hp 0 (gO rM { ph := .rs }) rfl (.inl rfl) mayReset
     G m d hi₁)
   rintro _ G' m' d' ⟨hd, hc, ⟨hz, -⟩, hi'⟩
-  refine ⟨hd, hc, inv_main hi' rfl rfl (by decide) (by decide) (by decide) (by decide) fun rX hu => ?_⟩
+  refine ⟨hd, hc, inv_main hi' rfl rfl (by decide) (by decide) (by decide) ⟨rfl, rfl⟩ fun rX hu => ?_⟩
   refine hu.facts.main rfl (fun _ => iff_of_false (fun h =>
     absurd (FEvent.val_eq h hz) (by decide)) ?_) (fun _ => hu.facts.d1 (by rw [upd_self]; rfl))
     (fun h => by cases h) (fun h => by cases h)

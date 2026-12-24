@@ -2075,7 +2075,7 @@
         },
         {
           "path": "tests/roadmap/detached-threads/Runtime.lean",
-          "anchor": "theorem two_awaits_illegal"
+          "anchor": "theorem two_awaits_after_stop"
         },
         {
           "path": "tests/roadmap/detached-threads/targets.py",

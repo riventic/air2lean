@@ -830,13 +830,13 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m₀ m : Mem} {n : 
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' r₁, n = k + 1 → m'.current = 0 → Inv (upd G₁ 0 (.main .j2 r₁ B)) m' →
       Q ((), s) G₁ m' k) :
-    proto.WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q (upd G 0 (.main .mid r B)) m n := by
+    proto.WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
   have hi := inv_mid hi₀ ho hC hth
   obtain ⟨tls, hr⟩ : KidRec m 1 false none := by
     obtain ⟨_, _, _, h0, -, -, hsh⟩ := hi.main
     rw [upd_self] at h0; cases h0; exact hsh.2.1
   refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
-    ⟨_, (upd_upd G 0 _ _).symm ▸ inv_call hi hcur hr (.inl ⟨rfl, rfl, rfl⟩), fun G₁ m₁ hg hi₁ => ?_⟩
+    ⟨_, inv_call hi hcur hr (.inl ⟨rfl, rfl, rfl⟩), fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨_, _, _, h0, -, -, hsh⟩ := Inv.main hi₁
   rw [hg] at h0; cases h0
   refine ⟨fun _ => ⟨Nat.zero_lt_one, by rw [hsh.1]; decide, ⟨_, _, .inl rfl⟩, kid_valid hi₁ hsh.2.1⟩,
@@ -873,8 +873,9 @@ theorem main_spec (σ : Placement) (d : Nat) :
   have hth : ({ mem0 σ with current := 0 } : Mem).threads = #[mainRec] := mem0_threads σ
   letI : Inhabited Res := ⟨rnil⟩
   unfold twoCounters
-  fsym [inv_start, inv_spawn_pre, inv_spawn_one, wp_join1, wp_join2, wp_tlsPtr_in, store_tlsIn (T := BitVec 32), load_tlsIn (T := BitVec 32),
-    u32At_load, wr, proto, KidRec, allConsumed_of_threads, QM]
+  fsym [inv_start, inv_spawn_pre, inv_spawn_one, wp_join1, wp_join2, wp_tlsPtr_in,
+    store_tlsIn (T := BitVec 32), load_tlsIn (T := BitVec 32), u32At_load, wr, proto, KidRec,
+    allConsumed_of_threads, QM]
 
 /-! ## The results -/
 

@@ -107,4 +107,16 @@ theorem mainStore_succ {c d : Nat} {m m' : Mem}
   rw [show (Thread.claim 1).run m' = ExceptT.mk (some (.ok ((), _))) from hj]
   rfl
 
+/-- Without depth for the join, the turn after the store runs out of fuel. -/
+theorem mainStore_zero {c : Nat} {m m' : Mem}
+    (h : ((atomicStoreAt c .release 4 fPtr (1 : BitVec 32)).run m).run = some (.ok ((), m')))
+    (hc : m'.current = 0) (ht : m'.threads = thr0 false) : mainStore c 1 0 m = .leaf none := by
+  show (CoN.leaf ((atomicStoreAt c .release 4 fPtr (1 : BitVec 32)).run m)).bind _ = _
+  rw [show (atomicStoreAt c .release 4 fPtr (1 : BitVec 32)).run m = ExceptT.mk (some (.ok ((), m'))) from h]
+  have hr : m'.threads[1]? = some { spawner := 0, joined := false } := by rw [ht]; rfl
+  have hj := claim_run hr (handleOpen_own hr hc.symm rfl) (by rw [hc]; decide)
+  show (CoN.leaf ((Thread.claim 1).run m')).bind _ = _
+  rw [show (Thread.claim 1).run m' = ExceptT.mk (some (.ok ((), _))) from hj]
+  rfl
+
 end IdleLoop.Client

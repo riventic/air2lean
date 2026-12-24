@@ -41,7 +41,8 @@ on, the scheduler does that thread's op, and the thread runs to its next stop.
 - **Catch scope.** `ConcM.tryCatch` handles errors produced by the thread before or after a
   sync op. Errors raised by the scheduler's execution of spawn/join/wait/wake or its end check
   terminate the entire run; sync responses carry only successful results, so such errors do
-  not enter the thread's catch handler.
+  not enter the thread's catch handler. A handle that a join call may not consume is the thread's
+  own error (`Thread.claim`, before the sync op). No generated code and no library function catches it.
 - **Fuel.** `fuel` bounds the number of turns and the depth of each thread's run. Out of fuel is
   `none`, as a loop that does not end.
 

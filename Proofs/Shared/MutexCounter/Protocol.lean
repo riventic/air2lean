@@ -614,9 +614,9 @@ theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hrp : ∀ l, 
 
 /-! ## `main`'s join and free -/
 
-/-- **`main`'s join of the kid** at the end of its `work`: it consumes the handle and waits; then it takes the counter (4) and the mutex's word back
-(`FLock.Inv.take`); every thread is joined, the `Counter` is block 0 and every clock is below
-`main`'s. -/
+/-- **`main`'s join of the kid** at the end of its `work`: it consumes the handle and waits; then it
+takes the counter (4) and the mutex's word back (`FLock.Inv.take`); every thread is joined, the
+`Counter` is block 0 and every clock is below `main`'s. -/
 theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rp : Res}
     (hi : (proto Lo workOf).inv (upd G 0 (gOut rp 2)) m) (hcur : m.current = 0)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}

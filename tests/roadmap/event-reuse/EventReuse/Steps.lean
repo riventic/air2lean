@@ -659,8 +659,9 @@ theorem inv_call {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : ThreadId} {rec 
       (by rw [upd_snd]; exact hsh) (by
         rw [upd_snd]
         refine hu.facts.main (Ph.late_main hl₁) (fun _ => ?_) (fun _ => ?_) (fun _ => ?_)
-          (fun h => by rw [hsy] at h; cases h)
-        · have := hu.facts.iss (by rw [hX0]; exact hrs); rw [hX0] at this; rw [hcu]; exact this
+          (fun h => Bool.noConfusion (hsy.symm.trans h))
+        · have := hu.facts.iss (by rw [hX0]; exact hrs); rw [hX0] at this
+          rw [show (gO rM { ph := p₁ }).2.ph.cur = p₀.cur from hcu]; exact this
         · exact hu.facts.d1 (by rw [hX0]; exact hd.1)
         · exact hu.facts.d2 (by rw [hX0]; exact hd.2))
     rwa [hG] at this
@@ -675,8 +676,8 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     (proto taskOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
   have hr : m.threads[1]? = some { spawner := 0, joined := false } := by
     obtain ⟨_, -, hu⟩ := hi
-    have := (shape3 hu.shape (by dsimp only; rw [upd_self]; rfl)).2.2.1
-    dsimp only at this; rwa [upd_self] at this
+    have := (shape3 hu.shape (by rw [upd_self]; rfl)).2.2.1
+    rw [upd_self] at this; exact this
   refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
     ⟨_, inv_call hi hcur hr (.inl ⟨rfl, rfl, rfl⟩), fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁
@@ -732,8 +733,8 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     (proto taskOf).WP 0 ((joinC 2 : CM Tgt σ Unit).run s) Q G m n := by
   have hr : m.threads[2]? = some { spawner := 0, joined := false } := by
     obtain ⟨_, -, hu⟩ := hi
-    have := (shape3 hu.shape (by dsimp only; rw [upd_self]; rfl)).2.2.2.1
-    dsimp only at this; rwa [upd_self] at this
+    have := (shape3 hu.shape (by rw [upd_self]; rfl)).2.2.2.1
+    rw [upd_self] at this; exact this
   refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
     ⟨_, inv_call hi hcur hr (.inr ⟨rfl, rfl, rfl⟩), fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁

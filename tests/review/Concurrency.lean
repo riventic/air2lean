@@ -125,8 +125,13 @@ private def catchTests : IO Unit := do
   -- Scheduler-origin failures occur before the successful sync continuation;
   -- the structural catch handles thread errors but cannot intercept these.
   check "scheduler invalid join is fatal"
-    (run 10 (tryCatch (do let _ ← ConcM.join 99; pure 0) (fun _ => pure 7)))
+    (run 10 (tryCatch (do let _ ← ConcM.sync (.join 99); pure 0) (fun _ => pure 7)))
     (some (.error .illegal))
+  -- The join call consumes the handle before the sync op, so a handle that it may not consume is
+  -- the thread's own error (`Thread.claim`).
+  check "a handle that is not open is the caller's error"
+    (run 10 (tryCatch (do let _ ← ConcM.join 99; pure 0) (fun _ => pure 7)))
+    (some (.ok 7))
   check "scheduler invalid wait is fatal"
     (run 10 (tryCatch (do let _ ← ConcM.sync (.wait ⟨none, 0⟩ 0 false); pure 0) (fun _ => pure 7)))
     (some (.error .illegal))

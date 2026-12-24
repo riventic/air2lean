@@ -47,7 +47,8 @@ section Free
 variable [StructSite] {Tgt : Type} {wOf : Tgt → Option Ptr}
 
 /-- **At `done` `main` may free the `Shared`** (module doc): the block is live and a stack block
-(the base's pin), and its end races with no access: `main` joined the writer (`freeRaces_of_joined`). The free is the library's (`WP.liftMem_free`). -/
+(the base's pin), and its end races with no access: `main` joined the writer
+(`freeRaces_of_joined`). The free is the library's (`WP.liftMem_free`). -/
 theorem freeable_done {G : ThreadId → Gh} {m : Mem} {rp : Res}
     (hi : (proto wOf).inv (upd G 0 (gO rp .done)) m) (hc : m.current = 0) :
     m.Freeable StructSite.b := by

@@ -28,8 +28,8 @@ table's steps keep the parts (`FOwned.keep`).
 
 `main` and the child are each one `fsym` walk. The protocol's steps are rules about the
 invariant, passed as hints: `wp_async` (both outcomes, from `afterAsync_spec`) and `wp_await`
-(from `await_spec`) at `main`'s stops; `writeWorker_spec` and `kid_done` in the child. The fallback's own write is a walk too (`fallback_inv`).
--/
+(from `await_spec`) at `main`'s stops; `writeWorker_spec` and `kid_done` in the child. The
+fallback's own write is a walk too (`fallback_inv`). -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn SpawnFailure
 

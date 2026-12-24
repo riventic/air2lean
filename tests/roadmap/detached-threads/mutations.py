@@ -81,9 +81,9 @@ MODEL_MUTANTS = {
     "free-exempts-spawner": ("ZigLean/Mem/Basic.lean", [("r.joiner == some m.current && r.joined && !r.released",
                                                          "r.spawner == m.current && r.joined && !r.released")],
                              ["free_unordered_illegal"]),
-    # Any thread awaits or cancels a group: two awaits at the same time are missed.
+    # Any thread awaits or cancels a group.
     "group-any-thread": (THREAD, [("m.threads[u]?.any (·.spawner == m.current)", "m.threads[u]?.isSome")],
-                         ["await_by_other_illegal", "cancel_by_other_illegal", "two_awaits_illegal",
+                         ["await_by_other_illegal", "cancel_by_other_illegal", "two_awaits_after_stop",
                           "mixed_group_illegal"]),
     # `main`'s end asks only for the threads that `main` spawned.
     "leak-by-child": (THREAD, [("m.threads.any fun r => !r.joined", "m.threads.any fun r => r.spawner == 0 && !r.joined")],

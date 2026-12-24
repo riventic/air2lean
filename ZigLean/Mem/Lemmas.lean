@@ -915,7 +915,8 @@ theorem freeRaces_of_clock {m : Mem} {b n : Nat}
     (VClock.le_bump (m.clocks[m.current]!) m.current)
   rw [hcl] at hle; cases hle
 
-/-- The end of a block does not race if the current thread joined each other thread (and there are as many clocks as threads). -/
+/-- The end of a block does not race if the current thread joined each other thread (and there are
+as many clocks as threads). -/
 theorem freeRaces_of_joined {m : Mem} {b n : Nat} (hcs : m.clocks.size = m.threads.size)
     (h : ∀ u < m.threads.size, u = m.current ∨
       ∃ r, m.threads[u]? = some r ∧ r.joiner = some m.current ∧ r.joined = true ∧ r.released = false) :

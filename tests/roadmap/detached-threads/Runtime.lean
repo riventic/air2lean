@@ -25,8 +25,8 @@ file pins, by kernel evaluation of `Sched.run`, what the model accepts and rejec
    whichever thread spawned it.
 6. **The end of a block** races with an access of a thread that another thread joined.
 7. **A group belongs to the spawner of its tasks** (THR-04): an await or a cancel by another thread is
-   `.illegal`, so two awaits at the same time are found, and nobody awaits a group with tasks of two
-   threads.
+   `.illegal`, and nobody awaits a group with tasks of two threads. Two awaits at the same time are
+   not always found (`two_awaits_missed`, a known gap).
 
 `mutations.py` changes the model's rules and requires the named theorems to fail. No `native_decide` is
 used.
@@ -354,11 +354,13 @@ theorem free_unordered_illegal : every .illegal freeUnordered = true := by decid
 
 /-! ## 7. A group belongs to the spawner of its tasks -/
 
-/-- `main` spawns a task of a group, and `B` does `t` with the group. -/
-def groupOf (t : Ptr → Tgt) (aw : Bool) : ConcM Tgt Nat := do
+/-- `main` spawns a task of a group, and `B` does `t` with the group. If `aw`, `main` awaits the group
+too; `stop`: after a yield. -/
+def groupOf (t : Ptr → Tgt) (aw : Bool) (stop := false) : ConcM Tgt Nat := do
   let g ← mem (allocStack 16 8)
   add g
   let b ← spawn (t g)
+  if stop then yield
   if aw then await g
   join b
   pure 1
@@ -367,11 +369,22 @@ theorem await_by_other_illegal : every .illegal (groupOf .await false) = true :=
 
 theorem cancel_by_other_illegal : every .illegal (groupOf .cancel false) = true := by decide +kernel
 
-/-- **Two awaits at the same time**, by `main` and by `B`: std asserts that there is no other awaiter. A
-schedule where `B` comes first is `.illegal`. Without the rule every schedule gives a result: the first
-await empties the group, so the second one returns at once. -/
-theorem two_awaits_illegal : (explore (groupOf .await true) 12 []).contains .illegal = true := by
+/-- The number of schedules of `main`, of those that return 1, and of those that are `.illegal`. -/
+def counts (main : ConcM Tgt Nat) : Nat × Nat × Nat :=
+  let l := explore main 12 []
+  (l.length, l.countP (· == .ok 1), l.countP (· == .illegal))
+
+/-- **A gap of the model, not a guarantee** (`group-second-awaiter`, `docs/engine-ledger.md`). `main`
+awaits the group while `B` awaits or cancels it. Natively this is undefined: std asserts that there is no
+other awaiter. The model accepts every schedule, because no stop comes before `main`'s await: `main`
+empties the list in the turn that spawns `B`, `B` then finds no task, and the rule of the spawner has
+nothing to check. The fix must turn these runs into `.illegal`. -/
+theorem two_awaits_missed :
+    counts (groupOf .await true) = (5, 5, 0) ∧ counts (groupOf .cancel true) = (5, 5, 0) := by
   decide +kernel
+
+/-- With a stop before `main`'s await, `B` can come first. Only those schedules are `.illegal`. -/
+theorem two_awaits_after_stop : counts (groupOf .await true true) = (10, 7, 3) := by decide +kernel
 
 /-- `main` and `B` each spawned a task of the group: neither may await it. -/
 def mixedGroup (byMain : Bool) : ConcM Tgt Nat := do

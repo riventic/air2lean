@@ -610,9 +610,9 @@ namespace Thread
 
 /-- The bookkeeping of a spawn: a new thread, spawned by the current one, whose clock is the
 spawner's clock after a bump (the fork edge of the happens-before order; `Mem.born` keeps it for the
-consumer of the handle). The current thread does not change. `gated`: the record of a deferred task (`forkGated`). The child is on the SC order
-if the parent is; a deferred task is not, as its start waits for the group's `groupTake`, an edge
-that the C11 model does not have (ORD-07). -/
+consumer of the handle). The current thread does not change. `gated`: the record of a deferred task
+(`forkGated`). The child is on the SC order if the parent is; a deferred task is not, as its start
+waits for the group's `groupTake`, an edge that the C11 model does not have (ORD-07). -/
 def forkWith (gated : Bool) : MemM ThreadId := do
   let m ← get
   let parent := m.current
@@ -853,12 +853,15 @@ def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := modify fun m =>
 /-- `Io.Group`: the tasks of the group at `g`, in the order of their spawn; they leave the group,
 which releases its deferred tasks (`forkGated`, `Mem.isGated`): they can start now.
 
-Only the thread that spawned every task of the group may await or cancel it; else `.illegal` (THR-04,
-conservative). Std documents both calls as not threadsafe: any thread may be the awaiter, one at a
-time (`assert(!pre_await_status.have_awaiter)`, `Io/Threaded.zig`). The model would miss a second
-one: the first takes the list at once, so the second finds no task and returns while the first still
-waits. With this rule the second thread's await is `.illegal` in the schedules where it comes
-first. -/
+Only the thread that spawned every task that the group still records may await or cancel it; else
+`.illegal` (conservative: natively any thread may be the awaiter, one at a time).
+
+**Gap.** Std asserts that there is no other awaiter (`assert(!pre_await_status.have_awaiter)`,
+`Io/Threaded.zig`). The model does not find every such pair: the first await empties the list, so a
+second await or cancel, by any thread, that comes while the first one still waits finds no task. The
+rule above has nothing to check then, and the call returns `ok`. Counterexample: `two_awaits_missed`
+(`tests/roadmap/detached-threads/Runtime.lean`); finding: `group-second-awaiter` in
+`docs/engine-ledger.md`. -/
 def groupTake (g : Ptr) : MemM (Array ThreadId) := do
   let m ← get
   let tids := (m.groups.filter (·.1 == g)).map (·.2)

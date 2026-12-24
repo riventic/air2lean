@@ -1,4 +1,5 @@
 import IdleLoop.Shape
+import ZigLean.Sep.Thread.ThreadFacts
 
 /-!
 # Scheduler turns of the client
@@ -55,10 +56,15 @@ theorem ready_store {s : Sched.State Tgt Unit} {d dw : Nat} {wp : WorkerAt}
     s.ready = #[0, 1] := by
   cases wp <;> simp_all [Sched.State.ready, mainP, workerTS, Sched.canGo]
 
+/-- `main` waits for the worker, which waits for nobody. -/
+theorem no_circle {m : Mem} (ht : m.threads = thr0 true) : Thread.joinCycle m 0 = false := by
+  exact joinCycle_of_free fun r h => .inl (by rw [ht] at h; cases h; rfl)
+
 theorem ready_join {s : Sched.State Tgt Unit} {d dw : Nat} {wp : WorkerAt}
     (hm : s.main = .paused (mainP .join d)) (hk : s.kids = #[workerTS wp dw]) (hw : wp ≠ .done)
     (ht : s.mem.threads = thr0 true) :
     s.ready = #[1] := by
+  have hc := no_circle ht
   cases wp <;> simp_all [Sched.State.ready, mainP, workerTS, Sched.canGo, Thread.joinValid, Mem.isGated, thr0,
     Sched.State.isDone]
 
@@ -151,14 +157,13 @@ theorem tt_store_zero (o : Nat → Nat) (f : Nat) (S : Sched.State Tgt Unit) (hi
   obtain ⟨u, m', hs⟩ := ok_of (nn_atomicStoreAt
     ((atT S 0).choose o (storeCnt (atT S 0).mem)).1 .release 4 fPtr (1 : BitVec 32))
     (store_noErr hic (by exact (by decide : 0 < 2)) (choice_lt _ _))
+  cases u
+  obtain ⟨hc', -, hi'⟩ := step_store hic rfl hs
   refine ⟨none, ?_, rfl⟩
   have htt : (Sched.turnTrace ⟨.any, .available⟩ dispatch f o 0 S (mainP .store 0)).1 =
       Sched.settle 0 ((atT S 0).choose o (storeCnt (atT S 0).mem)).2
-      ((CoN.leaf ((atomicStoreAt ((atT S 0).choose o (storeCnt (atT S 0).mem)).1 .release 4 fPtr
-        (1 : BitVec 32)).run (atT S 0).mem)).bind fun (a, m') k => syncJoin 1 k m') := rfl
-  rw [htt, show (atomicStoreAt ((atT S 0).choose o (storeCnt (atT S 0).mem)).1 .release 4 fPtr
-    (1 : BitVec 32)).run (atT S 0).mem = ExceptT.mk (some (.ok (u, m'))) from hs]
-  rfl
+      (mainStore ((atT S 0).choose o (storeCnt (atT S 0).mem)).1 1 0 (atT S 0).mem) := rfl
+  rw [htt, mainStore_zero hs hc' hi'.thr]; rfl
 
 theorem tt_join (o : Nat → Nat) (f d : Nat) (S : Sched.State Tgt Unit) (hi : Inv true S.mem) :
     ∃ M, (Sched.turnTrace ⟨.any, .available⟩ dispatch f o 0 S (mainP .join d)).1 = .ok (.done, some (), M) := by
@@ -171,7 +176,7 @@ theorem tt_join (o : Nat → Nat) (f d : Nat) (S : Sched.State Tgt Unit) (hi : I
     rw [hth] at hr
     cases hr
     show (Array.set! _ _ _).any _ = false
-    rw [hth]; rfl
+    rw [hth]; decide +kernel
   simp only [Sched.turnTrace, mainP, Sched.State.onMem, hj, Sched.settle, bind, Except.bind,
     Sched.State.leaks, hu, Bool.false_and, Bool.false_eq_true, and_false, ↓reduceIte]
   exact ⟨_, rfl⟩

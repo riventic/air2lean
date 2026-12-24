@@ -138,8 +138,9 @@ theorem TaskA.ext {tgt : Tgt} {A : Nat} {d : Bool} {r : Res}
 
 /-- The threads after `main`'s table `tbl` of pending futures: each task `(c, tgt, A)` of the
 table is a live thread of `main` with that target and record address, listed once, whose handle is
-open unless `main` waits for it (`w`); every other spawned thread has been joined. (The address is `main`'s record of it: `main` keeps the record's
-first bytes at it, the task its result cells, and the join puts the two together.) -/
+open unless `main` waits for it (`w`); every other spawned thread has been joined. (The address is
+`main`'s record of it: `main` keeps the record's first bytes at it, the task its result cells, and
+the join puts the two together.) -/
 def Pending (G : ThreadId → Gh Tgt) (m : Mem) (tbl : List (ThreadId × Tgt × Nat))
     (w : Option ThreadId := none) : Prop :=
   (∀ c tgt A, (c, tgt, A) ∈ tbl → 0 < c ∧ m.threads[c]? =

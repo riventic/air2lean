@@ -31,7 +31,8 @@ says `every`:
 | No thread joins itself, and no circle of threads joins | `self_join_illegal`, `circle_illegal` |
 | `main` may not end with a handle that nobody consumed, whoever spawned the thread, unless a detached thread still runs | `unjoined_illegal`, `child_leak_illegal`, `lost_illegal`; `detached_ok`, `held_by_detached_ok` |
 | A free needs an edge from the joiner of the thread that used the block | `free_unordered_illegal` |
-| Only the thread that spawned all tasks of an `Io.Group` awaits or cancels it | `await_by_other_illegal`, `cancel_by_other_illegal`, `two_awaits_illegal`, `mixed_group_illegal`; `own_group_ok` |
+| Only the thread that spawned all tasks of an `Io.Group` awaits or cancels it | `await_by_other_illegal`, `cancel_by_other_illegal`, `mixed_group_illegal`, `two_awaits_after_stop`; `own_group_ok` |
+| Known gap (`group-second-awaiter`, `docs/engine-ledger.md`): a second await or cancel of a group is accepted while the first one waits | `two_awaits_missed` |
 
 `mutations.py` holds the mutants, and `check.sh` runs it. A mutant of the detach (`keep-handle`: it
 does not consume the handle; `not-released`: it consumes it as a join would) replaces `Zig.detachC`
