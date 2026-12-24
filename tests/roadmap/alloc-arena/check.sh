@@ -7,7 +7,8 @@
 # the stock arena's O-E run is illegal where native code has undefined behaviour); obstructions
 # O-A and O-E are kernel-checked (ArenaObstruction.lean); `free`, `resize` and `remap` are proved
 # against FAllocSpec for each module (ArenaSpec*.lean, by fsym over the invariant of AllocArena/Core.lean);
-# an alloc that reserves nothing and a retaining reset that keeps no node are rejected (mutant.sh);
+# an alloc that reserves nothing, a retaining reset that keeps no node and wrong invariants are rejected
+# (mutant.sh);
 # the admissions fail closed (test_cli.py).
 # Every Lean file is a module of the fixture's library AllocArena (tests/roadmap/lakefile.toml),
 # built by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py).
@@ -51,7 +52,7 @@ done
 # The library: the translations, AllocArena/Eval.lean (`#guard`s), the obstructions, `reset`'s
 # retaining modes (HeaderTagCX.lean: a fresh node over a stale atomic location has no `apts`
 # header, only a `wpts` one; HeaderMixCX.lean: a `wpts` header word has a thread rule after
-# reuse, MM-21), the arena as an instance of the library's node family (AllocArena/Core.lean over
+# reuse, MM-21), the arena as an instance of the library's node family (AllocArena/Inv.lean, generated, over
 # ZigLean/Sep/Inv/NodeBump.lean: the invariant, its ghost updates and `reset`'s ghost part) and the
 # specs.
 python3 -B scripts/fixtures.py build AllocArena
@@ -104,7 +105,7 @@ for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
   for part in "$here/$spec"/*.lean; do part=${part##*/}; specs+=("$spec.${part%.lean}"); done
 done
 audit() {
-  python3 -B scripts/fixtures.py audit ArenaObstruction HeaderTagCX HeaderMixCX AllocArena.Core \
+  python3 -B scripts/fixtures.py audit ArenaObstruction HeaderTagCX HeaderMixCX AllocArena.Inv AllocArena.Core \
     AllocArena.Code AllocArena.Admission "${specs[@]}" "${theorems[@]}"
 }
 audit
