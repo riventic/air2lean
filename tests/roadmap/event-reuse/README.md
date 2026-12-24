@@ -21,7 +21,8 @@ waits again. The first task can still be inside `set` when the second round star
 - `Protocol.lean`, `Steps.lean`, `Ops.lean`: the client's protocol, for every implementation of the
   mutex and event contracts.
 - `Client.lean`: `twice` gives 36 under every schedule (`twice_spec`), and no schedule gives an error
-  (`twice_safe`), for every such `Io`. The proof uses the contracts only.
+  other than a stack overflow (`twice_safe`), for every such `Io`, when spawns succeed. The proof
+  uses the contracts only.
 - `Runs.lean`: the hand model's futex gives such an `Io` (`hand_env`). Two kernel-computed runs
   complete.
 - `Neg.lean`: a first wait that also sees the second task's store has no proof.
