@@ -48,7 +48,7 @@
  "src": {
   "file": "std_handles.zig",
   "module": "std_handles",
-  "decl_line": 6
+  "decl_line": 7
  },
  "params": [
   0

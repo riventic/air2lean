@@ -300,14 +300,14 @@
     "air-roundtrip/0.17.1/roundtrip.viaLocal.json": "fee15de5ac6bdc1c400acc1361c54aeefef72167fe71b18b6c46d5852010cc10",
     "air-roundtrip/0.17.1/roundtrip.viaPeek.json": "6b72035f16b78264588f29fa32b7e1575067436f8962e00502dac0af73cc7ede",
     "air-roundtrip/0.17.1/roundtrip.viaSeq.json": "740c208064734138f8318ffe6a36cec4977299de244dabf22e4fd0515b7f87dd",
-    "air-std/0.16.0/std_handles.isNull.json": "65b9e27be7612c70b44e9539c8338992af246e45fc481fc82c1403fa2ff3bad9",
-    "air-std/0.16.0/std_handles.peek.json": "f8b105c5a5dfa4b72011fbe3b3cbe162899b3436a06fe0ffc674b782de30a5b1",
-    "air-std/0.16.0/std_handles.pending.json": "eac4defbda12a5e696fa1ab26b8fac6b359e8c42af9c4b3620c432ca9f61e85b",
-    "air-std/0.16.0/std_handles.square.json": "6660eb6d9d158d91a1ee1e34a9dac351d947d00b80f82cf03549b61e55eb01f6",
-    "air-std/0.17.1/std_handles.isNull.json": "9c986c5ec4d52b023448940982408fab3ac4b8a545a9b91949602faac753559c",
-    "air-std/0.17.1/std_handles.peek.json": "4941c571e91029664c786a6afe90a55f5d6f6f5f72244479a4bc1917ba68193a",
-    "air-std/0.17.1/std_handles.pending.json": "7ccaec4ea9548743ea36638e9e60eebbc7b34a0d598cacd138af733085f9afba",
-    "air-std/0.17.1/std_handles.square.json": "20dacc6b329abd9b3c7a80f5b13a58149327b43dc7be15aa37e5d7e8fbdfdbf7",
+    "air-std/0.16.0/std_handles.isNull.json": "d21704c0ee56ff4f82073faf5a14be60a41a413996508f2071e14dc9e92e0de9",
+    "air-std/0.16.0/std_handles.peek.json": "b323b7ace52ce4b75932147b4f83a8dc5bc3a014d7a13021938f0659f60d01da",
+    "air-std/0.16.0/std_handles.pending.json": "aca8c1aeb519b73dda19300f0ddb2944559b21d2cd0233fbd0c9df71e906f567",
+    "air-std/0.16.0/std_handles.square.json": "64fbe4078803a7e06d40ee973e3389a1037ce7b515376c102225e019d2c15802",
+    "air-std/0.17.1/std_handles.isNull.json": "d10b8c0a2b9f7030d7c42c517090e2f114f0fdb749a2fe9760e823b974f5d2cc",
+    "air-std/0.17.1/std_handles.peek.json": "ed2f5da9822b07066f1049b3d8cb8c13aa0e7fed495bf608ed07d90e3092ccf8",
+    "air-std/0.17.1/std_handles.pending.json": "99bbd62bbaf5d51c6fd3a7caa8fab6c45793f51ab3a9cfc8304b8e9ea2de8a45",
+    "air-std/0.17.1/std_handles.square.json": "dabb01c83b0586a3744e42cb9fdf85b1a56a1f4ea17e92d8c112472a4d2ee413",
     "air/0.14.1/opaque_ptrs.address.json": "4a15c1f9b5b88d01cad6e29d6b70118223094679d97283b64471cb80028ba24e",
     "air/0.14.1/opaque_ptrs.alignDown.json": "01c534da5d99f1ea28ef140de836c53db94e07351977e7fcad0692ec1acc48a4",
     "air/0.14.1/opaque_ptrs.alignUp.json": "ca17f5c8a66abc9499eacaaea43e01f978d06a90d127a5dacb921315852e14a4",
@@ -464,6 +464,6 @@
     "opaque_ptrs.zig": "6c2961739c8a5a3e732e7e618215fbad286409ea1892e7ca0a34147bd6ae3c4e",
     "reject.zig": "41d143c533accd1a0b5139ee723d5d9076dbdf21db2563f40df22c0ba38a79f6",
     "roundtrip.zig": "b4ba6def341915d3c46543be1fe4f65903894ead00c5d029f2b270d459971de6",
-    "std_handles.zig": "b6cb6a17ca064eb4311373152ad040e09d660b44b4a11f5509261e909757bed1"
+    "std_handles.zig": "2cc43ba2e7779874dd2aa271ab6fcf8b4230d90e02708a2930ecc8742f47fcd3"
   }
 }
