@@ -3258,6 +3258,22 @@ theorem execFunc_viewCalls_ge (prog : Prog) {m₀ m : Mem} (f : Func) (args : Li
     · unfold RelR; rename_i hn; rw [hn]; trivial
     · exact relR_symm (hcall.resolve_left fun h => ‹¬_› h.2)
 
+/-- The result `z` of that step is the generated body `x` over the approximation. -/
+theorem RelLe.view_step {α : Type} {m₀ : Mem} {x : Result α} {enc : α → Value} {y z : Result (Value × Mem)}
+    (hz : z = (fun v => (enc v, m₀)) <$> x)
+    (h : RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ UpToReads m₀ p.2 ∧ q.2 = m₀) z y)
+    (henc : ∀ v, (enc v).noPtr = true) :
+    RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+      ((fun v => (enc v, m₀)) <$> x) y := by
+  subst hz
+  refine h.imp id fun h => ?_
+  unfold RelR at h ⊢
+  rcases hx : x.run with _ | (e | v) <;> rcases hy : y.run with _ | (e' | p) <;>
+    simp only [ExceptT.run_map, hx, hy] at h ⊢ <;>
+    first
+    | exact h
+    | exact ⟨h.1, h.1 ▸ henc _, h.2⟩
+
 /-- The motive of that induction is admissible. -/
 theorem relLe_map_adm {α β γ : Type} (R : β → γ → Prop) (f : α → β) (y : Result γ) :
     admissible (fun x : Result α => RelLe true R (f <$> x) y) := by

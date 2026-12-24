@@ -1701,6 +1701,54 @@ def answersAs (le name run : String) : String :=
 def illTyped : Array String :=
   #["    split", "    · exact absurd ‹_› h", "    · exact .inr relR_stuck"]
 
+/-- The proof parts of a view function's run at a caller (`viewCert`, `viewCliqueCert`). -/
+structure ViewProof where
+  /-- The items of each slice as a view (`Holds`), from the caller's read (`Zig.readSlice`), the
+  hypothesis of the given name. -/
+  holds : (ViewParam → String) → Array String
+  /-- `Sem.roBody`, and `Sem.ArgsView`. -/
+  ro : String
+  argsView : Array String
+  /-- The answers to the calls by a hypothesis `hcall`, whose arguments before and after the callee's are
+  the two strings. -/
+  hcalls : String → String → Array String
+
+def viewProof (f : Func) (air d : String) (calleeLemmas : List String) (calls : List Sem.ViewCall) :
+    Except String ViewProof := do
+  let views := (← viewSig f false).views
+  let sourceSet := ", ".intercalate ([air, "air_sem"] ++ calleeLemmas)
+  let enc (v : ViewParam) := s!"(fun x => {v.sc.enc "x"})"
+  let holds (hyp : ViewParam → String) : Array String := views.flatMap fun v => #[
+    s!"obtain ⟨v{v.idx}, hs{v.idx}, -⟩ := holds_of_readSlice (f := {air}) (t := {v.item}) (a := {v.ptrAlign})",
+    s!"  {enc v} {hyp v} hwf (fun q al => by simp only [{sourceSet}])",
+    s!"  (fun size al h => by",
+    s!"    simp only [{sourceSet}, Option.some.injEq, Prod.mk.injEq] at h",
+    "    obtain ⟨rfl, rfl⟩ := h",
+    "    decide)"]
+  let roProof := s!"(by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, {sourceSet}, view_{d}, viewTy_{d},\n" ++
+    "      List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some" ++
+    (if !calls.isEmpty then ", List.any_cons, List.any_nil, Option.any_some])" else "])")
+  let argsView : Array String :=
+    #["intro k items idx t hk ha", s!"simp only [view_{d}] at hk"] ++
+    (views.flatMap fun v => #[
+      "split at hk",
+      "· cases hk",
+      "  subst_vars",
+      s!"  rw [show argAt {air} {v.arg} = some ({v.idx}, {v.sliceTy}) from rfl] at ha",
+      "  cases ha",
+      s!"  exact ⟨p{v.idx}, {v.ptrAlign}, rfl, rfl, v{v.idx}, by simp [Value.noPtr]⟩"]) ++
+    #["all_goals cases hk"]
+  let slotReads (c : Sem.ViewCall) := conjIntro <| c.slots.map fun (i, j) =>
+    s!"(fun s h => by\n          rw [show vs[{i}]? = some (Value.slice p{j}) from hs ({i}, {j}) (by decide)] at h\n" ++
+      s!"          cases h; exact ⟨a{j}, r{j}⟩)"
+  let hcalls (outer wf : String) : Array String := if calls.isEmpty then #["cases hc"] else
+    #["simp only [List.mem_cons, List.not_mem_nil, or_false] at hc",
+      s!"rcases hc with {" | ".intercalate (calls.map fun _ => "rfl")}"] ++
+    calls.toArray.flatMap fun c => #[
+      s!"· refine hcall {str c.name} (by decide) {outer}vs m {wf}?_ hm", "  simp only [viewReady]"] ++
+      if c.slots.isEmpty then #[] else #[s!"  exact {slotReads c}"]
+  pure { holds, ro := roProof, argsView, hcalls }
+
 /-- The certificate of a function without memory with slice parameters (`isView`): its view
 (`view_<d>`, the items of each slice parameter by its `arg` instruction), `<d>_view` (the run with
 the view is the generated definition, by normalization) and `<d>_step` (from a memory in which the
@@ -1745,28 +1793,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
     out := out ++ loopLines ++ stmt ++ stepProof ++ #[""]
   else
     out := out ++ stmt ++ flatStep f (", ".intercalate ([air, "air_sem"] ++ callSet ++ viewLemmas)) ++ #[""]
-  -- The proof parts of the function's run at a caller. The caller's materialization
-  -- (`Zig.readSlice`, hypothesis `hyp`) gives the view (`Holds`).
-  let holds (hyp : ViewParam → String) : Array String := views.flatMap fun v => #[
-    s!"obtain ⟨v{v.idx}, hs{v.idx}, -⟩ := holds_of_readSlice (f := {air}) (t := {v.item}) (a := {v.ptrAlign})",
-    s!"  {enc v} {hyp v} hwf (fun q al => by simp only [{sourceSet}])",
-    s!"  (fun size al h => by",
-    s!"    simp only [{sourceSet}, Option.some.injEq, Prod.mk.injEq] at h",
-    "    obtain ⟨rfl, rfl⟩ := h",
-    "    decide)"]
-  let roProof := s!"(by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, {sourceSet}, view_{d}, viewTy_{d},\n" ++
-    "      List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some" ++
-    (if viewCalls then ", List.any_cons, List.any_nil, Option.any_some])" else "])")
-  let argsView : Array String :=
-    #["intro k items idx t hk ha", s!"simp only [view_{d}] at hk"] ++
-    (views.flatMap fun v => #[
-      "split at hk",
-      "· cases hk",
-      "  subst_vars",
-      s!"  rw [show argAt {air} {v.arg} = some ({v.idx}, {v.sliceTy}) from rfl] at ha",
-      "  cases ha",
-      s!"  exact ⟨p{v.idx}, {v.ptrAlign}, rfl, rfl, v{v.idx}, by simp [Value.noPtr]⟩"]) ++
-    #["all_goals cases hk"]
+  let pf ← viewProof f air d calleeLemmas calls
   unless viewCalls do
     out := out ++ #[
       s!"/-- `{f.name}`, called with the items its caller read (`Zig.readSlice`, from `m`): the AIR",
@@ -1777,35 +1804,26 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
       s!"    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)",
       s!"      ((execFunc program call {air} [{vs.encArgs}]).run m)",
       s!"      ((fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen} {vs.genArgs}) := by"] ++
-      (holds fun v => s!"r{v.idx}").map (indent 2) ++ #[
+      (pf.holds fun v => s!"r{v.idx}").map (indent 2) ++ #[
       s!"  rw [← {d}_view call {vs.viewArgs} m]",
       s!"  refine execFunc_view program m {air} _ call {viewTerm} viewTy_{d}",
-      s!"    {roProof}",
+      s!"    {pf.ro}",
       s!"    ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m)"] ++
-      argsView.map (indent 2) ++ #[""]
+      pf.argsView.map (indent 2) ++ #[""]
   if viewCalls || answered then
-    let slotReads (c : Sem.ViewCall) := conjIntro <| c.slots.map fun (i, j) =>
-      s!"(fun s h => by\n          rw [show vs[{i}]? = some (Value.slice p{j}) from hs ({i}, {j}) (by decide)] at h\n" ++
-        s!"          cases h; exact ⟨a{j}, r{j}⟩)"
-    let hcalls : Array String := if calls.isEmpty then #["cases hc"] else
-      #["simp only [List.mem_cons, List.not_mem_nil, or_false] at hc",
-        s!"rcases hc with {" | ".intercalate (calls.map fun _ => "rfl")}"] ++
-      calls.toArray.flatMap fun c => #[
-        s!"· refine hcall {str c.name} (by decide) m₀ vs m hwf ?_ hm", "  simp only [viewReady]"] ++
-        if c.slots.isEmpty then #[] else #[s!"  exact {slotReads c}"]
     let typed : Array String := invertArgs f air "" ++
       (s.ps.map fun (i, sc) => s!"generalize {sc.decVar i} = p{i}") ++
       #["intro hr hm", "simp only [viewReady] at hr"] ++
       (views.mapIdx fun j v => s!"obtain ⟨a{v.idx}, r{v.idx}⟩ := hr{conjPart views.size j} _ rfl") ++
       (views.map fun v => s!"obtain ⟨m{v.idx}, l{v.idx}⟩ := readAt_ok r{v.idx}") ++
-      (holds fun v => s!"l{v.idx}") ++ #[
+      (pf.holds fun v => s!"l{v.idx}") ++ #[
       s!"rw [viewGen_{d} m₀ {vs.readArgs}]",
       "refine RelLe.answer ?_ (by intro v; first | rfl | (cases v <;> rfl))",
       s!"rw [← {d}_view {if viewCalls then "m₀" else "(viewGen m₀)"} {vs.viewArgs} m₀]",
       s!"refine execFunc_viewCalls le program {air} _ call (viewGen m₀) {viewTerm} viewTy_{d} {viewCallList calls}",
-      s!"  {roProof}",
+      s!"  {pf.ro}",
       s!"  ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm",
-      "·"] ++ argsView.map (indent 2) ++ #["· intro c hc vs m hs hm"] ++ hcalls.map (indent 2)
+      "·"] ++ pf.argsView.map (indent 2) ++ #["· intro c hc vs m hs hm"] ++ (pf.hcalls "m₀ " "hwf ").map (indent 2)
     out := out ++ #[
       s!"/-- `{f.name}` at a caller: when its calls answer as `viewGen`, so does the function. -/",
       s!"theorem {d}_call (le : Bool) (call : Oracle)",
@@ -1840,6 +1858,325 @@ def closedCert (table : Array Func) (air stem : Func → String) (lemmasOf : Fun
     "theorem closed : (table.all fun n => (program.lookup n).all fun f =>",
     "    Walk.everyBody (callsIn table) f.body.toList) = true := by",
     s!"  simp only [{", ".intercalate set}]", ""]
+
+/-- The fixpoint metadata of a recursive clique of functions: its members in the compiler's order
+(`CompleteDecl`) and the types of the fixed parameters. -/
+private structure Clique where
+  members : Array (CompleteDecl × Func)
+  inductions : Array CompiledInduction
+  fixedTypes : Array String
+
+/-- The metadata of the clique `group`; `none` when one of its functions has a loop, whose certificate
+has soundness only. -/
+private def clique? (group : Array Func) (shapes : Array (String × CertShape)) (ns : String)
+    (declGroups : Array DeclGroup) (compiled : Array CompiledGroup) : Except String (Option Clique) := do
+  if group.any fun f => (allInsts f.body).any (·.op matches .loop _) then return none
+  let some decls := declGroups.find? fun g => g.members.any fun d => group.any fun f => d.id == .function f.name
+    | throw "a recursive clique without an emitted declaration group"
+  unless decls.members.size == group.size && group.all fun f => decls.members.any (·.id == .function f.name) do
+    throw "a recursive clique is not its emitted declaration group"
+  let cg ← compiledGroupFor compiled ns decls
+  let members ← cg.members.mapM fun member => do
+    let some decl := decls.members.find? (compiledName ns · == member.name)
+      | throw "a compiler member without an emitted declaration"
+    let some f := group.find? fun f => decl.id == .function f.name
+      | throw "a compiler member outside the recursive clique"
+    pure (← completeDecl group shapes ns decl member, f)
+  let mut fixedTypes := Array.replicate cg.numFixed ""
+  for (decl, _) in members do
+    for index in [:decl.compiler.fixed.size] do
+      if let some k := decl.compiler.fixed[index]! then fixedTypes := fixedTypes.set! k (← decl.formalType ns index)
+  pure (some { members, inductions := cg.inductions, fixedTypes })
+
+/-- The fixed parameter that the parameter `i` is, if any. -/
+private def CompleteDecl.fixedAt (decl : CompleteDecl) (i : Nat) : Option Nat :=
+  decl.compiler.fixed[decl.positions[i]!]!
+
+/-- The varying parameters, by index, in the order of the compiler's motive. -/
+private def CompleteDecl.varying (decl : CompleteDecl) : Array Nat :=
+  (Array.range decl.compiler.fixed.size).filterMap fun index =>
+    if decl.compiler.fixed[index]!.isNone then decl.positions.idxOf? index else none
+
+private def Clique.fixedNames (c : Clique) : Array String := c.fixedTypes.mapIdx fun k _ => s!"fixed{k}"
+
+private def Clique.fixedBinders (c : Clique) : String :=
+  String.join (c.fixedTypes.mapIdx fun k t => s!"(fixed{k} : {t}) ").toList
+
+def apply (head : String) (args : List String) : String := " ".intercalate (head :: args)
+
+/-- How the induction on a clique's generated definitions reads a member: the name of its parameter `i`,
+and the relation of (an approximation of) its generated definition, applied to its parameters, to the
+function's run. A fixed parameter is `fixed<k>`. -/
+private structure CliqueRel where
+  name : Func → Nat → String
+  /-- The result type of the generated definition. -/
+  ret : Func → String
+  /-- Further binders of the relation. -/
+  extra : CompleteDecl → Func → Array (String × String) := fun _ _ => #[]
+  rel : CompleteDecl → Func → String → String
+  /-- The relation is admissible in the generated definition. -/
+  adm : String
+
+private def CliqueRel.value (r : CliqueRel) (decl : CompleteDecl) (f : Func) (i : Nat) : String :=
+  match decl.fixedAt i with
+  | some k => s!"fixed{k}"
+  | none => r.name f i
+
+private def CliqueRel.own (r : CliqueRel) (decl : CompleteDecl) (f : Func) : List String :=
+  decl.varying.toList.map (r.name f)
+
+/-- The type of a member's approximation: its varying parameters and its result. -/
+private def CliqueRel.approxType (r : CliqueRel) (decl : CompleteDecl) (f : Func) (skip := 0) : String :=
+  " → ".intercalate (((decl.varying.toList.drop skip).map fun i => s!"({decl.emitted.params[i]!.2})") ++ [r.ret f])
+
+/-- `h`: the relation of the generated definition of `target` for all fixed parameters, by the compiler's
+induction principle. `step` proves a member's step, after `intro` of the approximations and the
+hypotheses about them; it gets the approximation of a member and its hypothesis, if the step has them. -/
+private def Clique.induct (c : Clique) (r : CliqueRel) (ns : String) (target : CompleteDecl) (f : Func)
+    (step : CompleteDecl → Func → (CompleteDecl → Option (String × String)) → Except String (Array String)) :
+    Except String (Array String) := do
+  let some induction := c.inductions.find? (·.target == target.compiler.name)
+    | throw "a recursive function without its induction theorem"
+  let memberOf (name : String) : Except String (CompleteDecl × Func) :=
+    match c.members.find? (·.1.compiler.name == name) with
+    | some m => pure m
+    | none => throw "a compiler motive outside the recursive clique"
+  let motive (decl : CompleteDecl) (f : Func) : String :=
+    let binders := (decl.varying.map fun i => s!"({r.name f i} : {decl.emitted.params[i]!.2})") ++
+      (r.extra decl f).map fun (name, type) => s!"({name} : {type})"
+    "fun g => " ++ (if binders.isEmpty then "" else s!"∀ {" ".intercalate binders.toList}, ") ++
+      r.rel decl f (apply "g" (r.own decl f))
+  let names (decl : CompleteDecl) (f : Func) : List String := r.own decl f ++ ((r.extra decl f).map (·.1)).toList
+  let admissible (decl : CompleteDecl) (f : Func) : Array String :=
+    ((names decl f).toArray.map fun x => s!"apply Lean.Order.admissible_pi; intro {x}") ++
+      ((r.own decl f).toArray.mapIdx fun j x =>
+        s!"apply Lean.Order.admissible_apply (fun _ (g : {r.approxType decl f (j + 1)}) => " ++
+          s!"{r.rel decl f (apply "g" ((r.own decl f).drop (j + 1)))}) (x := {x})") ++ #[r.adm]
+  let motives ← induction.members.mapM fun role => do
+    let (decl, g) ← memberOf role.member
+    pure s!"({role.motive.name} := {motive decl g})"
+  let fixedArgs := induction.fixed.map fun f => s!"({f.name} := fixed{f.groupIndex})"
+  let fixed := c.fixedNames
+  let mut out := #[
+    s!"  have h : {if fixed.isEmpty then "" else s!"∀ {c.fixedBinders}, "}({motive target f})",
+    s!"      ({← target.partialTerm fixed ns}) := by"] ++
+    (if fixed.isEmpty then #[] else #[s!"    intro {" ".intercalate fixed.toList}"]) ++
+    #[s!"    apply {induction.name} {" ".intercalate (fixedArgs ++ motives).toList}"]
+  let goals := ((induction.members.map fun role => (role.adm.index, role, false)) ++
+    (induction.members.map fun role => (role.step.index, role, true))).qsort (fun a b => a.1 < b.1)
+  for (_, role, isStep) in goals do
+    let (decl, g) ← memberOf role.member
+    let approx (m : CompleteDecl) := (role.step.approxs.find? (·.member == m.compiler.name)).map fun a =>
+      (s!"g_{a.index}", s!"hg_{a.index}")
+    let intros := (role.step.approxs.map fun a => s!"g_{a.index}").toList ++
+      (role.step.ihs.map fun h => s!"hg_{h.approxIndex}").toList ++ names decl g
+    let lines ← if isStep then do
+        pure ((if intros.isEmpty then #[] else #[apply "intro" intros]) ++ (← step decl g approx))
+      else pure (admissible decl g)
+    out := out.push "    ·" ++ lines.map (indent 6)
+  pure out
+
+/-- The parameters of `target` that are the fixed ones, in their order. -/
+private def Clique.fixedArgs (c : Clique) (r : CliqueRel) (target : CompleteDecl) (f : Func) :
+    Except String (List String) :=
+  (List.range c.fixedTypes.size).mapM fun k =>
+    match (List.range target.positions.size).find? fun i => target.fixedAt i == some k with
+    | some i => pure (r.name f i)
+    | none => throw "a fixed parameter that a recursive function does not have"
+
+/-- The approximations of the clique's members in one step, for the oracle that answers by them: a member
+that the step does not call has none. -/
+private def Clique.approxArgs (c : Clique) (approx : CompleteDecl → Option (String × String)) (stuck : String) :
+    List String :=
+  c.members.toList.map fun (g, _) => match approx g with
+    | some (head, _) => head
+    | none => if g.varying.isEmpty then s!"({stuck})" else
+      s!"(fun {" ".intercalate (g.varying.toList.map fun _ => "_")} => {stuck})"
+
+/-- The answer of the clique's oracle to a call of the member `decl`: its approximation, where the call
+passes the fixed parameters on. `values`: the call's arguments. -/
+private def CompleteDecl.answer (decl : CompleteDecl) (head : String) (values : Nat → String)
+    (encode : String → String) (stuck : String) : String :=
+  let fixed := (List.range decl.positions.size).filterMap fun i => (decl.fixedAt i).map fun k => (i, k)
+  String.join (fixed.map fun (i, k) => s!"if {values i} = fixed{k} then ") ++
+    encode (apply head (decl.varying.toList.map values)) ++
+    String.join (fixed.map fun _ => s!" else {stuck}")
+
+/-- The case split on whether a call of the member `decl` passes the fixed parameters on; `other` closes
+the case that it does not, from the hypothesis of the given name. -/
+private def CliqueRel.splitFixed (r : CliqueRel) (decl : CompleteDecl) (f : Func)
+    (other : String → Array String) : Array String :=
+  (Array.range decl.positions.size).flatMap fun i => match decl.fixedAt i with
+    | none => #[]
+    | some k => #[s!"rcases Classical.em ({r.name f i} = fixed{k}) with rfl | e{i}", "rotate_left", "·"] ++
+        (other s!"e{i}").map (indent 2)
+
+/-- **Completeness of a recursive clique in `Zig.MemM`.** `approx_<k>` answers a call of the clique by the
+approximation of its generated definition and any other call as `callGen`. `<d>_complete`: the generated
+definition of a member is related to its run (`rel run gen`). In a step the body over the approximations
+is the function's run under `approx_<k>` (`Sem.le_run_step`, `Sem.agrees_run_step`). `names`: the clique's
+functions in the order of `<d>_calls`. `outer`: the other callees, with a proof for each. -/
+private def cliqueCert (group : Array Func) (c : Clique) (k : Nat) (ns : String) (gen air stem : Func → String)
+    (lemmasOf : Func → List String) (typed : Func → List String) (rel : String → String → String)
+    (adm step stuck : String) (outer : Array (String × String)) : Except String (Array String) := do
+  let encode (f : Func) (head : String) := s!"((fun {(sig f).ret.binder} => {(sig f).ret.enc "v"}) <$> {head})"
+  let r : CliqueRel := {
+    name := fun _ i => s!"p{i}"
+    ret := fun f => s!"Zig.MemM ({(sig f).ret.lean})"
+    rel := fun _ _ _ => ""
+    adm := s!"exact {adm} _ _" }
+  let args (decl : CompleteDecl) (f : Func) : String :=
+    ", ".intercalate ((sig f).ps.toList.map fun (i, sc) => sc.enc (r.value decl f i))
+  let r := { r with rel := fun decl f head => rel s!"(run program {str f.name} [{args decl f}])" (encode f head) }
+  let mut out := #[
+    "open Classical in",
+    "/-- The approximated generated definitions of a recursive clique as the answers to its calls. -/",
+    s!"noncomputable def approx_{k} {" ".intercalate (c.members.toList.map fun (decl, f) => s!"(g_{stem f} : {r.approxType decl f})")} {c.fixedBinders}: Oracle"]
+  for (decl, f) in c.members do
+    let s := sig f
+    out := out ++ #[s!"  | {str f.name}, args =>",
+      s!"    if typed_{stem f} args then ({decl.answer s!"g_{stem f}" (fun i => ((s.ps[i]?).map (·.2.dec i)).getD "") (encode f) "StateT.lift stuck"})",
+      "    else StateT.lift stuck"]
+  for (n, _) in outer do out := out.push s!"  | {str n}, args => callGen {str n} args"
+  out := out ++ #["  | _, _ => StateT.lift stuck", ""]
+  let stepProof (_ : CompleteDecl) (f : Func) (approx : CompleteDecl → Option (String × String)) :
+      Except String (Array String) := do
+    let d := stem f
+    let set := ", ".intercalate ([air f, "air_sem", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++ lemmasOf f ++
+      typed f ++ [s!"approx_{k}", "callGen", "eq_self"])
+    let mut lines := #[
+      s!"refine {step} (A := {apply s!"approx_{k}" (c.approxArgs approx "StateT.lift stuck" ++ c.fixedNames.toList)}) lookup_{d} {d}_calls (fun m => ?_) ?_",
+      "·"] ++ flatStep f set ++ #["· intro c hc",
+      "  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc",
+      s!"  rcases hc with {" | ".intercalate ((group.toList.map fun _ => "rfl") ++ outer.toList.map fun _ => "rfl")}"]
+    for g in group do
+      let some (member, _) := c.members.find? (·.2.name == g.name) | throw "a clique's function without a compiler member"
+      let e := stem g
+      let unfold (more : String) := s!"simp only [approx_{k}, typed_{e}_ok, air_sem, {more}, ite_true, ite_false]"
+      let typedCase : Array String := invertArgs g (air g) "" ++
+        ((sig g).ps.map fun (i, sc) => s!"generalize {sc.decVar i} = p{i}") ++
+        r.splitFixed member g (fun e => #[unfold e, s!"exact {stuck}"]) ++
+        #[unfold "eq_self", match approx member with
+          | some (_, hg) => s!"exact {apply hg (r.own member g)}"
+          | none => s!"exact {stuck}"]
+      lines := lines ++ #["  · intro args", s!"    by_cases h : typed_{e} args = true", "    ·"] ++
+        typedCase.map (indent 6) ++
+        #[s!"    · simp only [approx_{k}, h, Bool.false_eq_true, ite_false]", s!"      exact {stuck}"]
+    for (_, proof) in outer do lines := lines.push s!"  · exact {proof}"
+    pure lines
+  for (target, f) in c.members do
+    let s := sig f
+    out := out ++ #[
+      s!"/-- `{f.name}`: the generated definition has a behaviour only where the program does. -/",
+      s!"theorem {stem f}_complete {s.binders} :",
+      s!"    {rel s!"(run program {str f.name} [{s.encArgs}])" (encode f s!"({gen f} {s.argNames})")} := by"] ++
+      (← c.induct r ns target f stepProof) ++
+      #[s!"  exact {apply "h" ((← c.fixedArgs r target f) ++ r.own target f)}", ""]
+  pure out
+
+/-- **Completeness of a recursive clique of view functions**, as `cliqueCert`: `viewApprox_<k>` answers the
+clique's calls by the approximations, applied to the items that `Zig.readSlice` reads from `m₀`, and any
+other call as `viewGen`. A step is `Sem.execFunc_viewCalls_ge`. `outer`: the other callees with their
+`<d>_answer`, which are equalities. -/
+private def viewCliqueCert (c : Clique) (k : Nat) (ns : String) (gen air stem : Func → String)
+    (lemmasOf : Func → List String) (typed : Func → List String) (calls : Func → List Sem.ViewCall)
+    (outer : Array (String × String)) : Except String (Array String) := do
+  let mut sigs : Std.HashMap String ViewSig := {}
+  for (_, f) in c.members do sigs := sigs.insert f.name (← viewSig f true)
+  let sigOf (f : Func) : ViewSig := sigs.getD f.name
+    { views := #[], params := "", binders := "", viewArgs := "", readBinders := "", readArgs := "", reads := "",
+      encArgs := "", genArgs := "" }
+  let viewsOf (f : Func) := (sigOf f).views
+  let isView (f : Func) (i : Nat) := (viewsOf f).any (·.idx == i)
+  let name (f : Func) (i : Nat) := if isView f i then s!"a{i}" else s!"p{i}"
+  let relLe (gen run : String) :=
+    s!"RelLe true (fun q p => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀) ({gen}) ({run})"
+  let result (f : Func) (head : String) := s!"(fun {(sig f).ret.binder} => ({(sig f).ret.enc "v"}, m₀)) <$> {head}"
+  let readAt (v : ViewParam) (slice : String) := s!"readAt m₀ (Zig.readSlice ({v.sc.lean}) {v.align} {slice})"
+  let r : CliqueRel := {
+    name, ret := fun f => s!"Zig.Result ({(sig f).ret.lean})", rel := fun _ _ _ => "",
+    adm := "exact relLe_map_adm _ _ _" }
+  let args (decl : CompleteDecl) (f : Func) : String := ", ".intercalate <| (sig f).ps.toList.map fun (i, sc) =>
+    if isView f i then s!"Value.slice p{i}" else sc.enc (r.value decl f i)
+  let r := { r with
+    extra := fun decl f => (viewsOf f).flatMap (fun v => #[(s!"p{v.idx}", "Zig.Slice"),
+      (s!"r{v.idx}", s!"{readAt v s!"p{v.idx}"} = pure {r.value decl f v.idx}")]) ++
+      #[("m", "Zig.Mem"), ("hm", "UpToReads m₀ m")]
+    rel := fun decl f head => relLe (result f head) s!"(run program {str f.name} [{args decl f}]).run m" }
+  let mut out := #[
+    "open Classical in",
+    "/-- The approximated generated definitions of a recursive clique as the answers to its calls. -/",
+    s!"noncomputable def viewApprox_{k} {" ".intercalate (c.members.toList.map fun (decl, f) => s!"(g_{stem f} : {r.approxType decl f})")} {c.fixedBinders}(m₀ : Zig.Mem) : Oracle"]
+  for (decl, f) in c.members do
+    let s := sig f
+    out := out ++ #[s!"  | {str f.name}, args =>", s!"    if typed_{stem f} args then StateT.lift (do"] ++
+      ((viewsOf f).map fun v => s!"      let a{v.idx} ← {readAt v s!"((args.getD {v.idx} .void).toSlice)"}") ++
+      #["      " ++ decl.answer s!"g_{stem f}" (fun i => if isView f i then s!"a{i}" else
+          ((s.ps[i]?).map (·.2.dec i)).getD "") (fun g => s!"((fun {s.ret.binder} => {s.ret.enc "v"}) <$> {g})") "stuck" ++ ")",
+        "    else StateT.lift stuck"]
+  for (n, _) in outer do out := out.push s!"  | {str n}, args => viewGen m₀ {str n} args"
+  out := out ++ #["  | _, _ => StateT.lift stuck", ""]
+  let stepProof (decl : CompleteDecl) (f : Func) (approx : CompleteDecl → Option (String × String)) :
+      Except String (Array String) := do
+    let d := stem f
+    let vs := sigOf f
+    let pf ← viewProof f (air f) d (lemmasOf f) (calls f)
+    let callees := ((calls f).map (·.name)).eraseDups
+    let oracle (fixed : List String) := s!"({apply s!"viewApprox_{k}" (c.approxArgs approx "stuck" ++ fixed)} m₀)"
+    let mut lines := #[
+      s!"have hcall : ∀ n ∈ ({calleeList (calls f)} : List String), ∀ args m, viewReady m₀ n args → UpToReads m₀ m →",
+      s!"    {relLe s!"({oracle c.fixedNames.toList} n args).run m₀" "(run program n args).run m"} := by",
+      s!"  clear {" ".intercalate (r.own decl f ++ ((r.extra decl f).map (·.1)).toList)}",
+      "  intro n hn", "  simp only [List.mem_cons, List.not_mem_nil, or_false] at hn",
+      s!"  rcases hn with {" | ".intercalate (callees.map fun _ => "rfl")}"]
+    for callee in callees do
+      match c.members.find? (·.2.name == callee) with
+      | none =>
+        let some (_, answer) := outer.find? (·.1 == callee) | throw s!"no answer of `{callee}`"
+        lines := lines.push s!"  · exact fun args m hr hm => .inr (relR_symm (relLe_false.1 ({answer} m₀ args m hwf hr hm)))"
+      | some (member, g) =>
+        let e := stem g
+        let views := viewsOf g
+        let unfold (more : String) := s!"simp only [{", ".intercalate ([s!"viewApprox_{k}", s!"typed_{e}_ok"] ++
+          (views.toList.map fun v => s!"r{v.idx}") ++ ["air_sem", more, "ite_true", "ite_false"])}]"
+        let some (_, hg) := approx member | throw "a compiler step without the approximation of a callee"
+        let typedCase : Array String := invertArgs g (air g) "" ++
+          ((sig g).ps.map fun (i, sc) => s!"generalize {sc.decVar i} = p{i}") ++
+          #["intro hr hm", "simp only [viewReady] at hr"] ++
+          (views.mapIdx fun j v => s!"obtain ⟨a{v.idx}, r{v.idx}⟩ := hr{conjPart views.size j} _ rfl") ++
+          r.splitFixed member g (fun e => #[unfold e, "exact .inl ⟨rfl, rfl⟩"]) ++
+          #[unfold "eq_self", s!"exact {apply hg (r.own member g ++ ((r.extra member g).map (·.1)).toList)}"]
+        lines := lines ++ #["  · intro args m", s!"    by_cases h : typed_{e} args = true", "    ·"] ++
+          typedCase.map (indent 6) ++
+          #["    · intro _ _", s!"      simp only [viewApprox_{k}, h, Bool.false_eq_true, ite_false]",
+            "      exact .inl ⟨rfl, rfl⟩"]
+    -- From here on the fixed parameters have the function's names, as in `viewProof`.
+    let fixed ← c.fixedArgs r decl f
+    lines := lines ++ (fixed.toArray.mapIdx fun k x => s!"obtain ⟨{x}, rfl⟩ : ∃ x, x = fixed{k} := ⟨_, rfl⟩") ++
+      (vs.views.map fun v => s!"obtain ⟨m{v.idx}, l{v.idx}⟩ := readAt_ok r{v.idx}") ++
+      (pf.holds fun v => s!"l{v.idx}")
+    let view := s!"(view_{d} {" ".intercalate (vs.views.toList.map fun v => s!"a{v.idx}")})"
+    let set := [air f, "air_sem"] ++ lemmasOf f ++ typed f ++ [s!"viewApprox_{k}", "viewGen", "eq_self", "execFuncV",
+      s!"view_{d}", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
+      vs.views.toList.flatMap fun v => [s!"len_of_size hs{v.idx}", s!"hs{v.idx}", s!"r{v.idx}"]
+    pure <| lines ++ #[
+      s!"rw [run_of_lookup lookup_{d}]",
+      s!"refine RelLe.view_step (z := (execFuncV program {oracle fixed} {view} {air f} [{vs.encArgs}]).run m₀) ?_ ?_",
+      "  (by intro v; first | rfl | (cases v <;> rfl))",
+      "·"] ++ flatStep f (", ".intercalate set) ++ #[
+      s!"· refine execFunc_viewCalls_ge program {air f} _ (run program) _ {view} viewTy_{d} {viewCallList (calls f)}",
+      s!"    {pf.ro}",
+      s!"    ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm",
+      "  ·"] ++ pf.argsView.map (indent 4) ++ #["  · intro c hc vs m hs hm"] ++ (pf.hcalls "" "").map (indent 4)
+  for (target, f) in c.members do
+    let vs := sigOf f
+    out := out ++ #[
+      s!"/-- `{f.name}`: the generated definition has a behaviour only where the program does. -/",
+      s!"theorem {stem f}_complete (m₀ : Zig.Mem) (hwf : m₀.ClockWf) {vs.readBinders} (m : Zig.Mem) (hm : UpToReads m₀ m) :",
+      s!"    {relLe (result f s!"{gen f} {vs.genArgs}") s!"(run program {str f.name} [{vs.encArgs}]).run m"} := by"] ++
+      (← c.induct r ns target f stepProof) ++
+      #[s!"  exact {apply "h" ((← c.fixedArgs r target f) ++ r.own target f ++ ((r.extra target f).map (·.1)).toList)}", ""]
+  pure out
 
 /-- The certificates of the view functions (`viewsCert`). -/
 structure ViewsCert where
@@ -1892,7 +2229,8 @@ calls ends with `<d>_run` (or `<d>_sound`), the form of `<d>_step` for the progr
 that a function outside `views` calls. -/
 def viewsCert (views table : Array Func) (shapes : Array (String × CertShape)) (ns : String)
     (gen air stem : Func → String) (lemmasOf : Func → List String)
-    (theoremOf : Func → String × Bool) (asked : List String) : Except String ViewsCert := do
+    (theoremOf : Func → String × Bool) (asked : List String) (declGroups : Array DeclGroup)
+    (compiled : Array CompiledGroup) : Except String ViewsCert := do
   let funcs := table ++ views
   let callsOf : Std.HashMap String (List Sem.ViewCall) :=
     .ofList (← views.toList.mapM fun f => do pure (f.name, ← viewCallsOf funcs f))
@@ -1925,10 +2263,15 @@ def viewsCert (views table : Array Func) (shapes : Array (String × CertShape)) 
   let groups := Graph.callGroupsBy views (·.name) fun f => ((calls f).map (·.name)).toArray
   for (group, recursive) in groups, k in [:groups.size] do
     let names := group.toList.map (·.name)
+    let typed (f : Func) := ((calls f).filterMap fun c =>
+      (funcs.find? (·.name == c.name)).map (s!"typed_{stem ·}_ok")).eraseDups
+    let outer := ((group.toList.flatMap fun f => (calls f).map (·.name)).filter (!names.contains ·)).eraseDups
+    let outerEq := outer.all (exact.getD · false)
+    let clique ← if recursive && outerEq then clique? group shapes ns declGroups compiled else .ok none
+    let eq := if recursive then clique.isSome else outerEq
     for f in group do
-      let typed := (calls f).filterMap fun c => (funcs.find? (·.name == c.name)).map (s!"typed_{stem ·}_ok")
       out := out ++ (← viewCert f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns
-        (gen f) (air f) (stem f) (lemmasOf f) (calls f) typed.eraseDups (answered f))
+        (gen f) (air f) (stem f) (lemmasOf f) (calls f) (typed f) (answered f))
     -- The proof that `call` answers a callee's calls, by the callee: `ofAnswer` from its `<d>_answer`.
     let hcall (f : Func) (ofAnswer : String → String → String) : Array String :=
       let cs := ((calls f).map (·.name)).eraseDups
@@ -1951,12 +2294,28 @@ def viewsCert (views table : Array Func) (shapes : Array (String × CertShape)) 
           (hcall f fun c thm => if names.contains c then s!"ih {str c} (by decide)" else
             s!"fun m₀ args m hwf hr hm => ({thm} m₀ args m hwf hr hm).of_below (hle _ args m)").map (indent 4)
       out := out.push ""
+    if let some c := clique then
+      out := out ++ (← viewCliqueCert c k ns gen air stem lemmasOf typed calls
+        (outer.toArray.map fun n => (n, ((funcs.find? (·.name == n)).map stem).getD n ++ "_answer")))
     for f in group do
       let d := stem f
-      let eq := !recursive && (calls f).all fun c => exact.getD c.name false
       exact := exact.insert f.name eq
       unless answered f do continue
-      out := out ++ if recursive then #[
+      let vs ← viewSig f true
+      out := out ++ if recursive && eq then answer f true ++ #[
+          "  intro m₀ args m hwf",
+          s!"  by_cases h : typed_{d} args = true",
+          "  ·"] ++ invertArgs f (air f) "    " ++ ((sig f).ps.map fun (i, sc) => s!"    generalize {sc.decVar i} = p{i}") ++ #[
+          "    intro hr hm",
+          s!"    have hle := answers_{k} {str f.name} (by decide) m₀ _ m hwf hr hm",
+          "    simp only [viewReady] at hr"] ++
+          (vs.views.mapIdx fun j v => s!"    obtain ⟨a{v.idx}, r{v.idx}⟩ := hr{conjPart vs.views.size j} _ rfl") ++ #[
+          s!"    rw [viewGen_{d} m₀ {vs.readArgs}] at hle ⊢",
+          s!"    exact relLe_false.2 (relR_of_relLe hle ({d}_complete m₀ hwf {vs.readArgs} m hm))",
+          "  · intro _ _",
+          "    simp only [viewGen, h, Bool.false_eq_true, ite_false]",
+          s!"    rw [run_illTyped lookup_{d} h]", "    exact .inr relR_stuck", ""]
+        else if recursive then #[
           s!"theorem {d}_answer : {answersAs "true" (str f.name) s!"run program {str f.name}"} :=",
           s!"  answers_{k} {str f.name} (by decide)", ""]
         else answer f eq ++ #[
@@ -1966,7 +2325,6 @@ def viewsCert (views table : Array Func) (shapes : Array (String × CertShape)) 
           (hcall f fun c thm => if eq || !exact.getD c false then thm else
             s!"fun m₀ args m hwf hr hm => ({thm} m₀ args m hwf hr hm).weaken").map (indent 2) ++ #[""]
       if (calls f).isEmpty then continue
-      let vs ← viewSig f true
       let s := sig f
       let ready := conjIntro <| vs.views.toList.map fun v =>
         s!"(fun s h => by cases h; exact ⟨a{v.idx}, readAt_of_run r{v.idx}⟩)"
@@ -1991,166 +2349,6 @@ def viewsCert (views table : Array Func) (shapes : Array (String × CertShape)) 
   out := out.push ("def views : Table := [\n" ++
     ",\n".intercalate (views.toList.map fun f => s!"  {str f.name}") ++ "]\n")
   return { lines := out, typed := (funcs.filter answered).map (·.name), closed := !pure.isEmpty, exact }
-
-/-- The fixpoint metadata of a clique of functions in `Zig.MemM`: its members in the compiler's order
-(`CompleteDecl`) and the types of the fixed parameters. `none` when a loop is in the clique or in one of
-its functions: `callersCert` then has soundness only. -/
-private structure Clique where
-  members : Array (CompleteDecl × Func)
-  inductions : Array CompiledInduction
-  fixedTypes : Array String
-
-private def clique? (group : Array Func) (shapes : Array (String × CertShape)) (ns : String)
-    (declGroups : Array DeclGroup) (compiled : Array CompiledGroup) : Except String (Option Clique) := do
-  if group.any fun f => (allInsts f.body).any (·.op matches .loop _) then return none
-  let some decls := declGroups.find? fun g => g.members.any fun d => group.any fun f => d.id == .function f.name
-    | throw "a recursive clique without an emitted declaration group"
-  unless decls.members.size == group.size && group.all fun f => decls.members.any (·.id == .function f.name) do
-    throw "a recursive clique is not its emitted declaration group"
-  let cg ← compiledGroupFor compiled ns decls
-  let members ← cg.members.mapM fun member => do
-    let some decl := decls.members.find? (compiledName ns · == member.name)
-      | throw "a compiler member without an emitted declaration"
-    let some f := group.find? fun f => decl.id == .function f.name
-      | throw "a compiler member outside the recursive clique"
-    pure (← completeDecl group shapes ns decl member, f)
-  let mut fixedTypes := Array.replicate cg.numFixed ""
-  for (decl, _) in members do
-    for index in [:decl.compiler.fixed.size] do
-      if let some k := decl.compiler.fixed[index]! then fixedTypes := fixedTypes.set! k (← decl.formalType ns index)
-  pure (some { members, inductions := cg.inductions, fixedTypes })
-
-/-- The varying parameters of a clique's member, by the function's index. -/
-private def CompleteDecl.varying (decl : CompleteDecl) : Array Nat :=
-  (Array.range decl.compiler.fixed.size).filterMap fun index =>
-    if decl.compiler.fixed[index]!.isNone then decl.positions.idxOf? index else none
-
-/-- The value of the parameter `i` in an induction: a varying one is `p<i>`, a fixed one `fixed<k>`. -/
-private def CompleteDecl.value (decl : CompleteDecl) (i : Nat) : String :=
-  match decl.compiler.fixed[decl.positions[i]!]! with
-  | some k => s!"fixed{k}"
-  | none => s!"p{i}"
-
-/-- The type of the approximation of a member: its varying parameters, and its result `result`. -/
-private def CompleteDecl.approxType (decl : CompleteDecl) (result : String) : String :=
-  " → ".intercalate ((decl.varying.toList.map fun i => s!"({decl.emitted.params[i]!.2})") ++ [result])
-
-/-- **The induction on a recursive clique's generated definitions.** `approx_<k>` answers a call of the
-clique by the approximation of its generated definition, where the call passes the fixed parameters on,
-and any other call as `callGen`. `<d>_complete` states that the generated definition of a member is
-related to its run (`rel run gen`): the compiler's induction principle leaves one step for each member,
-which `step` closes: the body over the approximations is the function's run under `approx_<k>`
-(`Sem.le_run_step`, `Sem.agrees_run_step`). `rel`: the relation with its lemmas of admissibility, of the
-step and of no behaviour. `outer`: the other callees, with a proof for each. -/
-private def cliqueCert (group : Array Func) (c : Clique) (k : Nat) (ns : String) (gen air stem : Func → String)
-    (lemmasOf : Func → List String) (typed : Func → List String) (rel : String → String → String)
-    (adm step stuck : String) (outer : Array (String × String)) : Except String (Array String) := do
-  let fixedBinders := " ".intercalate (c.fixedTypes.mapIdx fun k t => s!"(fixed{k} : {t})").toList
-  let fixedNames := " ".intercalate (c.fixedTypes.mapIdx fun k _ => s!"fixed{k}").toList
-  let ret (f : Func) := s!"Zig.MemM ({(sig f).ret.lean})"
-  let app (head : String) (args : List String) : String := " ".intercalate (head :: args)
-  let encode (f : Func) (head : String) := s!"((fun {(sig f).ret.binder} => {(sig f).ret.enc "v"}) <$> {head})"
-  let isFixed (decl : CompleteDecl) (i : Nat) : Bool := !decl.varying.contains i
-  let mut out := #[
-    "open Classical in",
-    "/-- The generated definitions of a recursive clique, approximated, as the answers to its calls. -/",
-    s!"noncomputable def approx_{k} {" ".intercalate (c.members.toList.map fun (decl, f) => s!"(g_{stem f} : {decl.approxType (ret f)})")} {fixedBinders} : Oracle"]
-  for (decl, f) in c.members do
-    let s := sig f
-    let head := app s!"g_{stem f}" ((s.ps.toList.filter fun (i, _) => !isFixed decl i).map fun (i, sc) => sc.dec i)
-    let guards := s.ps.toList.filter fun (i, _) => isFixed decl i
-    out := out ++ #[s!"  | {str f.name}, args =>",
-      s!"    if typed_{stem f} args then (" ++
-        String.join (guards.map fun (i, sc) => s!"if {sc.dec i} = {decl.value i} then ") ++ encode f head ++
-        String.join (guards.map fun _ => " else StateT.lift stuck") ++ ")\n    else StateT.lift stuck"]
-  for (n, _) in outer do out := out.push s!"  | {str n}, args => callGen {str n} args"
-  out := out ++ #["  | _, _ => StateT.lift stuck", ""]
-  -- The motive of a member: its approximation `g` is related to its run, for the fixed parameters.
-  let related (decl : CompleteDecl) (f : Func) (head : String) : String :=
-    let args := ", ".intercalate ((sig f).ps.toList.map fun (i, sc) => sc.enc (decl.value i))
-    rel s!"(run program {str f.name} [{args}])" (encode f head)
-  let varyingBinders (decl : CompleteDecl) := String.join (decl.varying.toList.map fun i =>
-    s!"(p{i} : {decl.emitted.params[i]!.2}) ")
-  let motive (decl : CompleteDecl) (f : Func) : String :=
-    let own := decl.varying.toList.map fun i => s!"p{i}"
-    s!"fun g => " ++ (if own.isEmpty then "" else s!"∀ {varyingBinders decl}, ") ++ related decl f (app "g" own)
-  let memberOf (name : String) : Except String (CompleteDecl × Func) :=
-    match c.members.find? (·.1.compiler.name == name) with
-    | some m => pure m
-    | none => throw "a compiler motive outside the recursive clique"
-  let admissible (decl : CompleteDecl) (f : Func) : Array String :=
-    let own := decl.varying
-    own.map (fun i => s!"apply Lean.Order.admissible_pi; intro p{i}") ++
-      (own.mapIdx fun j i =>
-        let rest := (own.extract (j + 1) own.size).toList
-        let type := " → ".intercalate ((rest.map fun i => s!"({decl.emitted.params[i]!.2})") ++ [ret f])
-        s!"apply Lean.Order.admissible_apply (fun _ (g : {type}) => {related decl f (app "g" (rest.map fun i => s!"p{i}"))}) (x := p{i})") ++
-      #[s!"exact {adm} _ _"]
-  let stepProof (decl : CompleteDecl) (f : Func) (role : CompiledStep) : Except String (Array String) := do
-    let binders := (role.approxs.map fun a => s!"g_{a.index}") ++ role.ihs.map fun h => s!"hg_{h.approxIndex}"
-    let approxOf (g : CompleteDecl) := role.approxs.find? (·.member == g.compiler.name)
-    -- A member that this one does not call has no approximation in the step.
-    let answers := c.members.toList.map fun (g, _) => match approxOf g with
-      | some a => s!"g_{a.index}"
-      | none => "(" ++ (if g.varying.isEmpty then "" else s!"fun {" ".intercalate (g.varying.toList.map fun _ => "_")} => ") ++
-          "StateT.lift stuck)"
-    let intros := binders ++ decl.varying.map fun i => s!"p{i}"
-    let d := stem f
-    let set := ", ".intercalate ([air f, "air_sem", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++ lemmasOf f ++
-      typed f ++ [s!"approx_{k}", "callGen", "eq_self"])
-    let mut lines := (if intros.isEmpty then #[] else #[s!"intro {" ".intercalate intros.toList}"]) ++ #[
-      s!"refine {step} (A := approx_{k} {" ".intercalate answers} {fixedNames}) lookup_{d} {d}_calls (fun m => ?_) ?_",
-      "·"] ++ flatStep f set ++ #["· intro c hc",
-      "  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc",
-      s!"  rcases hc with {" | ".intercalate ((group.toList.map fun _ => "rfl") ++ outer.toList.map fun _ => "rfl")}"]
-    for g in group do
-      let some (target, _) := c.members.find? (·.2.name == g.name) | throw "a clique's function without a compiler member"
-      let e := stem g
-      let ps := (sig g).ps
-      let unfold (more : List String) := s!"simp only [{", ".intercalate ([s!"approx_{k}", s!"typed_{e}_ok", "air_sem"] ++ more ++ ["ite_true", "ite_false"])}]"
-      let guarded := ps.filterMap fun (i, _) => (target.compiler.fixed[target.positions[i]!]!).map (i, ·)
-      lines := lines ++ #["  · intro args", s!"    by_cases h : typed_{e} args = true", "    ·"] ++
-        (invertArgs g (air g) "      ") ++ (ps.map fun (i, sc) => s!"      generalize {sc.decVar i} = p{i}") ++
-        (guarded.flatMap fun (i, k) => #[
-          s!"      rcases Classical.em (p{i} = fixed{k}) with rfl | e{i}", "      rotate_left",
-          s!"      · {unfold [s!"e{i}"]}", s!"        exact {stuck}"]) ++
-        #[s!"      {unfold ["eq_self"]}",
-          match approxOf target with
-          | some a => s!"      exact {app s!"hg_{a.index}" (target.varying.toList.map fun i => s!"p{i}")}"
-          | none => s!"      exact {stuck}",
-          s!"    · simp only [approx_{k}, h, Bool.false_eq_true, ite_false]", s!"      exact {stuck}"]
-    for (_, proof) in outer do lines := lines.push s!"  · exact {proof}"
-    pure lines
-  for (target, f) in c.members do
-    let some induction := c.inductions.find? (·.target == target.compiler.name)
-      | throw "a recursive function without its induction theorem"
-    let fixed := c.fixedTypes.mapIdx fun k _ => s!"fixed{k}"
-    let s := sig f
-    let fixedAt (k : Nat) : Except String String :=
-      match (Array.range target.positions.size).find? fun i => target.compiler.fixed[target.positions[i]!]! == some k with
-      | some i => pure s!"p{i}"
-      | none => throw "a fixed parameter that a recursive function does not have"
-    let motives ← induction.members.mapM fun role => do
-      let (decl, g) ← memberOf role.member
-      pure s!"({role.motive.name} := {motive decl g})"
-    let fixedArgs := induction.fixed.map fun f => s!"({f.name} := fixed{f.groupIndex})"
-    let gen := app (gen f) (s.ps.toList.map fun (i, _) => s!"p{i}")
-    out := out ++ #[
-      s!"/-- `{f.name}`: the generated definition has a behaviour only where the program does. -/",
-      s!"theorem {stem f}_complete {s.binders} :",
-      s!"    {rel s!"(run program {str f.name} [{s.encArgs}])" (encode f gen)} := by",
-      s!"  have h : {if fixed.isEmpty then "" else s!"∀ {fixedBinders}, "}({motive target f}) ({← target.partialTerm fixed ns}) := by"] ++
-      (if fixed.isEmpty then #[] else #[s!"    intro {fixedNames}"]) ++
-      #[s!"    apply {induction.name} {" ".intercalate (fixedArgs ++ motives).toList}"]
-    let goals := ((induction.members.map fun role => (role.adm.index, role, false)) ++
-      (induction.members.map fun role => (role.step.index, role, true))).qsort (fun a b => a.1 < b.1)
-    for (_, role, isStep) in goals do
-      let (decl, g) ← memberOf role.member
-      let lines ← if isStep then stepProof decl g role.step else pure (admissible decl g)
-      out := out.push "    ·" ++ lines.map (indent 6)
-    let args := (← (Array.range fixed.size).mapM fixedAt) ++ target.varying.map fun i => s!"p{i}"
-    out := out ++ #[s!"  exact {app "h" args.toList}", ""]
-  pure out
 
 /-- The certificates of the functions `callers` in `Zig.MemM` that make calls, after those of `views` and
 `table`. `callGen` answers the calls by the generated definitions, as the generated caller does.
@@ -2331,10 +2529,9 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
       out := out ++ #[s!"/-- `{f.name}` answers its callers as `callGen`. -/",
           s!"theorem {d}_callee : ∀ args, {agrees f eq} :="] ++
         (if eq && recursive then #["  fun args => by",
-            s!"  have hle := callees_{k} {str f.name} (by decide) args",
             s!"  by_cases h : typed_{d} args = true", "  ·"] ++ invertArgs f (air f) "    " ++
-            (s.ps.map fun (i, sc) => s!"    rw [{sc.inv s!"h{i}"}] at hle") ++
-            (s.ps.map fun (i, sc) => s!"    generalize {sc.decVar i} = p{i} at hle ⊢") ++ #[
+            (s.ps.map fun (i, sc) => s!"    generalize {sc.decVar i} = p{i}") ++ #[
+            s!"    have hle := callees_{k} {str f.name} (by decide) [{s.encArgs}]",
             s!"    rw [callGen_{d}] at hle ⊢",
             s!"    exact {if isPlain then "Lean.Order.PartialOrder.rel_antisymm hle" else "hle.both"} ({d}_complete {s.argNames})"] ++
             illTyped f true
@@ -2508,7 +2705,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let viewSection (theoremOf : Func → String × Bool) : Except String (Array String) := do
     let asked := (callers.toList.flatMap fun f => (callsIn f).toList).filter fun n => views.any (·.name == n)
     let viewed ← if views.isEmpty then pure {} else
-      viewsCert views frag shapes ns genName airName (declOf ·.name) reductionLemmasOf theoremOf asked
+      viewsCert views frag shapes ns genName airName (declOf ·.name) reductionLemmasOf theoremOf asked parts.declGroups compiled
     if callers.isEmpty then return viewed.lines
     return viewed.lines ++ (← callersCert callers views frag shapes ns genName airName (declOf ·.name)
       reductionLemmasOf theoremOf isMem viewed reaching parts.declGroups compiled)
