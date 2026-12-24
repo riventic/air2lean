@@ -2689,7 +2689,14 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   -- slice read in a function that uses memory.
   | .sliceElemVal .. => pure line
   -- An address only: the access through the field pointer is checked at its `load`/`store`.
-  | .sliceFieldPtr .. => pure line
+  | .sliceFieldPtr len p =>
+    unless cx.pointee? p matches some (.ptr "slice" ..) do
+      cx.fail line "`ptr_slice_len_ptr`/`ptr_slice_ptr_ptr` operand is not a pointer to a slice"
+    let field := (ptrChild cx.types ty).bind (cx.types[·]?)
+    unless (if len then field == some (.int false (8 * ptrBytesOf cx.layouts))
+        else field matches some (.ptr "many" ..)) do
+      cx.fail line "`ptr_slice_len_ptr`/`ptr_slice_ptr_ptr` result is not a pointer to the slice's field"
+    pure line
   | .memset p _ =>
     cx.itemAccess line p
     unless cx.hasLength p do

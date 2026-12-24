@@ -373,7 +373,7 @@ so a fix has to update the record and a fixed bug cannot come back unnoticed.
 CI runs `--light` (all profiles) on every job, `--air` with 1000 seeds of the mixed corpus and 1000 of
 the default version's seed set (`scripts/compat.py default`) against the built translator, and `--heavy`
 over seeds 0-2 of the `core`, `wide`, `ext`, `lang` and `conc` profiles in the full 0.16.0 job, which also
-runs `--control` and `--regressions`. Larger ranges are a manual job (`--campaign`).
+runs `--control` and `--regressions`; the 0.17.1 `lean` job runs both too, with `mem` seeds 0-2. Larger ranges are a manual job (`--campaign`).
 
 Every run is bounded:
 

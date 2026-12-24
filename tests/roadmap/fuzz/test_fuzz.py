@@ -95,6 +95,24 @@ class AirFuzz(unittest.TestCase):
         self.assertFalse(set(foreign) & set(tags))
         self.assertEqual(sorted(others), sorted(set(air_fuzz.supported_versions()) - {"0.17.1"}))
 
+    def test_type_sweep_changes_one_type_of_every_tag(self):
+        corpus = air_fuzz.seed_set("0.17.1")
+        before = json.dumps(corpus)
+        cases = list(air_fuzz.type_sweep(corpus, 1))
+        self.assertEqual(json.dumps(corpus), before)  # each case is a changed copy
+        self.assertEqual({tag for _, tag, _ in cases},
+                         {"arg", "ret", "call", "load", "block", "br", "wrap_optional", "is_non_null", "is_null", "cmp_eq"})
+        by_what = {what: docs for docs, _, what in cases}
+        self.assertEqual(len(by_what), len(cases))
+        load = "builtin:global inst 0 load: result -> ('ptr', 'one')"
+        self.assertEqual(by_what[load][0]["body"][0]["ty"], 3)
+        # The operand becomes a new parameter, or an earlier instruction, of the wrong type.
+        doc = by_what["builtin:void inst 2 wrap_optional: operand 0 -> parameter ('bool', None)"][0]
+        self.assertEqual((doc["params"], doc["body"][0]), ([4], dict(id=9, tag="arg", ty=4, param=0)))
+        self.assertEqual(doc["body"][2]["args"], [{"inst": 9}])
+        doc = by_what["builtin:void inst 7 cmp_eq: operand 1 -> instruction ('optional', None)"][0]
+        self.assertEqual(doc["body"][6]["args"], [{"inst": 3}, {"inst": 2}])
+
     def test_version_generation_is_reproducible_and_uses_the_version_mutations(self):
         corpus = air_fuzz.load_corpus("0.17.1")
         vocab = air_fuzz._vocabulary(corpus, "0.17.1")

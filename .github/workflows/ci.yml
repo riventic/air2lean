@@ -1952,6 +1952,20 @@ jobs:
           # array_to_vector: every lane kind and sentinel arrays, translation and native differential.
           AIR2LEAN_ZIG_NATIVE="${{ github.workspace }}/host-zig/zig" tests/roadmap/zig017/tovec/check.sh
 
+      # Q01 on the newest version, whose stored padding bits the `mem` reference treats differently:
+      # every seeded model bug is caught, three `mem` seeds, and the committed reproducers.
+      - name: Generated Zig differential fuzzing (0.17.1 controls)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        env:
+          AIR2LEAN_ZIG_VERSION: ${{ matrix.zig }}
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+          AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
+        run: |
+          set -euo pipefail
+          tests/roadmap/fuzz/check.sh --control "$RUNNER_TEMP/zig-fuzz"
+          tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 mem
+          tests/roadmap/fuzz/check.sh --regressions "$RUNNER_TEMP/zig-fuzz/regressions"
+
       # P04/P06: the ring buffer and the shifting array of queue.zig (0.17.1) prove the queue
       # contract (QueueImpl) with their step counts, its clients are proved from the contract
       # only, pushAll with its exact step count under the capacity premise; seeded mutants fail;

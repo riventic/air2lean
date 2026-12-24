@@ -5710,6 +5710,10 @@
           "anchor": "Check.lean rejects operand references to instructions without a result (Op.hasResult)"
         },
         {
+          "path": "tests/roadmap/fuzz/regressions/seed-0.15.2-103211/case.json",
+          "anchor": "Check.lean rejects ptr_slice_len_ptr/ptr_slice_ptr_ptr of a pointer whose pointee is not a slice"
+        },
+        {
           "path": "tests/roadmap/fuzz/regressions/seed-6199/case.json",
           "anchor": "Check.lean rejects pointer arithmetic whose result type is not a pointer"
         },

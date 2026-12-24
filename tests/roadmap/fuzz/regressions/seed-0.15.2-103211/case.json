@@ -1,0 +1,16 @@
+{
+ "seed": 103211,
+ "original_failure": "emit:placeholder",
+ "expected_exit": 1,
+ "fixed_by": "Check.lean rejects ptr_slice_len_ptr/ptr_slice_ptr_ptr of a pointer whose pointee is not a slice",
+ "generator": {
+  "seed": 103211,
+  "origin": "tests/roadmap/pointer-width/air/0.15.2/cptrs/wasm32-wasi/cptrs.optAddr.json",
+  "steps": [
+   "doc0: delete ['body', 3, 'body', 1, 'then', 0]",
+   "doc0: tag ['body', 6] -> ptr_slice_len_ptr",
+   "doc0: list ['body', 3, 'body', 1, 'then', 2, 'body', 0, 'args'] op1 0 0"
+  ]
+ },
+ "zig_version": "0.15.2"
+}

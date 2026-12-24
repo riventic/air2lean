@@ -5,6 +5,7 @@ Drives a previously built translator; never builds it or invokes a compiler.
 
   air_fuzz.py run BINARY [--seeds N] [--start S] [--save DIR] [--report FILE] [--zig-version V]
   air_fuzz.py replay BINARY            # committed regressions/ must pass the oracle, in-file seeds be accepted
+  air_fuzz.py sweep BINARY --zig-version V [--per-tag N] [--save DIR]   # every tag with operands of other types
   air_fuzz.py show SEED [--out DIR] [--zig-version V]   # write the generated input for one seed
 
 A case is reproducible from (seed, corpus): the corpus is the sorted list of committed
@@ -21,9 +22,12 @@ placeholder, untyped rejection, disagreement) is a failure and is shrunk to a mi
 input that keeps the same failure signature.
 """
 import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import copy
 import functools
 import json
+import os
 from pathlib import Path
 import random
 import re
@@ -530,6 +534,90 @@ def shrink_case(binary, files, kind):
     return files
 
 
+# --- type sweep ----------------------------------------------------------------------------
+
+def _instructions(doc):
+    """The instructions of a document, in order."""
+    return [node for _, node in nodes(doc["body"]) if isinstance(node, dict) and "tag" in node and "id" in node]
+
+
+def _operands(inst):
+    """The operands of INST that name an instruction, those of nested bodies excluded."""
+    return [node for path, node in nodes({k: v for k, v in inst.items() if k != "body"})
+            if type(node.get("inst") if isinstance(node, dict) else None) is int
+            and not any(k in ("body", "then", "else") for k in path)]
+
+
+def type_sweep(corpus, per_tag):
+    """Each tag of CORPUS (its first PER_TAG instructions) with one wrong type at a time: (documents,
+    tag, description). For every kind of type in the document (`k`, and a pointer's `size`), each operand
+    becomes a new parameter of that kind and an earlier instruction of it (which can be a local),
+    and the result gets that type. The random mutations rarely make such a pair for a rare tag."""
+    seen = Counter()
+    for name, docs in corpus:
+        types = docs[0].get("types")
+        if docs[0].get("schema") != 12 or not types:
+            continue
+        kinds = {}
+        for index, ty in enumerate(types):
+            if ty["k"] not in ("noreturn", "other"):
+                kinds.setdefault((ty["k"], ty.get("size")), index)
+        instructions = _instructions(docs[0])
+        for at, inst in enumerate(instructions):
+            if inst["tag"].startswith("dbg") or seen[inst["tag"]] >= per_tag:
+                continue
+            seen[inst["tag"]] += 1
+
+            def variant(edit, what):
+                changed = copy.deepcopy(docs)
+                edit(changed[0], _instructions(changed[0])[at])
+                return changed, inst["tag"], f"{name} inst {inst['id']} {inst['tag']}: {what}"
+
+            fresh = max(i["id"] for i in instructions) + 1
+            earlier = {}
+            for i in instructions[:at]:
+                earlier.setdefault((types[i["ty"]]["k"], types[i["ty"]].get("size")), i["id"])
+            for kind, ty in kinds.items():
+                for k in range(len(_operands(inst))):
+                    def parameter(doc, target, k=k, ty=ty):
+                        n = len(doc["params"])
+                        doc["params"].append(ty)
+                        _operands(target)[k]["inst"] = fresh
+                        doc["body"].insert(n, dict(id=fresh, tag="arg", ty=ty, param=n))
+
+                    def instruction(_, target, k=k, kind=kind):
+                        _operands(target)[k]["inst"] = earlier[kind]
+
+                    yield variant(parameter, f"operand {k} -> parameter {kind}")
+                    if kind in earlier:
+                        yield variant(instruction, f"operand {k} -> instruction {kind}")
+                yield variant(lambda _, target, ty=ty: target.update(ty=ty), f"result -> {kind}")
+
+
+def cmd_sweep(args):
+    binary = Path(args.binary).resolve(strict=True)
+    outcomes, failures = Counter(), {}
+
+    def one(case):
+        docs, tag, what = case
+        files = [_dump(doc) for doc in docs]
+        return tag, what, files, evaluate(binary, files)
+
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+        for tag, what, files, (kind, observed) in pool.map(one, type_sweep(load_corpus(args.zig_version), args.per_tag)):
+            outcomes[kind or f"ok:{observed.get('emit')}"] += 1
+            if kind:
+                print(f"{what}: {kind}", flush=True)
+                failures.setdefault((tag, kind), (files, what))
+    if args.save:  # one case of each tag and failure kind
+        for (tag, kind), (files, what) in failures.items():
+            save_regression(Path(args.save), f"sweep-{tag}", kind, shrink_case(binary, files, kind),
+                            {"origin": what, "steps": ["sweep"]}, args.zig_version)
+    print(json.dumps({"sweep": args.zig_version, "per_tag": args.per_tag, "outcomes": dict(sorted(outcomes.items()))}))
+    print(f"{len(failures)} failing tags")
+    return 1 if failures or not outcomes else 0
+
+
 # --- commands ----------------------------------------------------------------------------
 
 def case_name(seed, version=None):
@@ -633,6 +721,11 @@ def main(argv=None):
     run.add_argument("--no-shrink", dest="shrink", action="store_false")
     replay = sub.add_parser("replay")
     replay.add_argument("binary")
+    sweep = sub.add_parser("sweep")
+    sweep.add_argument("binary")
+    sweep.add_argument("--zig-version", choices=supported_versions(), required=True)
+    sweep.add_argument("--per-tag", type=int, default=1)
+    sweep.add_argument("--save", help="write shrunk failures as regression directories here")
     show = sub.add_parser("show")
     show.add_argument("seed", type=int)
     show.add_argument("--out")
@@ -640,7 +733,7 @@ def main(argv=None):
         command.add_argument("--zig-version", choices=supported_versions(),
                              help="mutate only this version's seeds and committed AIR (default: the mixed corpus)")
     args = parser.parse_args(argv)
-    return {"run": cmd_run, "replay": cmd_replay, "show": cmd_show}[args.command](args)
+    return {"run": cmd_run, "replay": cmd_replay, "sweep": cmd_sweep, "show": cmd_show}[args.command](args)
 
 
 if __name__ == "__main__":
