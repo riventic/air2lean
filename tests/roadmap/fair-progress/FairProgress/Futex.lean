@@ -29,7 +29,7 @@ def waiter : (n : Nat) → Mem → CoN Unit (Unit × Mem) n
 
 def main : ConcM Unit Unit :=
   ConcM.sync (.spawn ()) >>= fun _ => ConcM.sync .yield >>= fun _ => ConcM.liftMem publish >>= fun _ =>
-    ConcM.sync (.wake w 1) >>= fun _ => ConcM.sync (.join 1)
+    ConcM.sync (.wake w 1) >>= fun _ => ConcM.join 1
 
 abbrev dispatch : Unit → ConcM Unit Unit := fun _ => waiter
 
@@ -140,7 +140,7 @@ theorem futex_starves (F : Nat) : (run env dispatch F ones main m0).run = none :
     have hst : start main m0 (F + 1) = some
         { main := .paused ⟨F, .spawn (), fun r m => (CoN.leaf (some (.ok (r, m)))).bind fun (a, m) k =>
             (ConcM.sync .yield >>= fun _ => ConcM.liftMem publish >>= fun _ =>
-              ConcM.sync (.wake w 1) >>= fun _ => ConcM.sync (.join 1) : ConcM Unit Unit) k m⟩,
+              ConcM.sync (.wake w 1) >>= fun _ => ConcM.join 1 : ConcM Unit Unit) k m⟩,
           kids := #[], mem := cur m0 0, step := 0, trace := #[] } := rfl
     rw [runTrace_of_start hst]
     match F with
@@ -154,7 +154,7 @@ theorem futex_starves (F : Nat) : (run env dispatch F ones main m0).run = none :
       have : ∃ km tr, next env dispatch ones (F + 1)
           { main := .paused ⟨F + 1, .spawn (), fun r m => (CoN.leaf (some (.ok (r, m)))).bind fun (a, m) k =>
               (ConcM.sync .yield >>= fun _ => ConcM.liftMem publish >>= fun _ =>
-                ConcM.sync (.wake w 1) >>= fun _ => ConcM.sync (.join 1) : ConcM Unit Unit) k m⟩,
+                ConcM.sync (.wake w 1) >>= fun _ => ConcM.join 1 : ConcM Unit Unit) k m⟩,
             kids := #[], mem := cur m0 0, step := 0, trace := #[] } =
           .inl (0, two F (F + 1) km .yield 0 1 tr fun _ m => waiter (F + 1) m) := by
         simp [next, nextWith, State.ready, State.choose, canGo, turnTrace, settle, ones, State.spawnOutcome, fm0,
