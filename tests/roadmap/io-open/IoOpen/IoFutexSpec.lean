@@ -25,6 +25,12 @@ section Every
 
 variable [Ext]
 
+/-- The environment's function of the two futex slots' type: the field of `Ext` that has the type
+(`call0` in the 0.17.1 translation; `call1` in the 0.16.0 one, whose condition also has a call
+through `futexWait`). -/
+def futexCall (f : Ptr) (ud : Option Ptr) (p : Ptr) (x : BitVec 32) : ConcM Tgt Unit := by
+  first | exact Ext.call0 f ud p x | exact Ext.call1 f ud p x
+
 /-- The futex slots of the `Io` value `v`: `futexWaitUncancelable` at 104, `futexWake` at 112, and
 the call through a pointer of their type, which only the environment serves (the program has no
 function of the type). -/
@@ -32,27 +38,48 @@ def slots (v : IoFutex.Io) : IoFutexSlots Tgt where
   toIoVtable := ⟨v.userdata, v.vtable⟩
   offWait := 104
   offWake := 112
-  call f a := extCall (Ext.call0 f a.1 a.2.1 a.2.2)
+  call f a := extCall (futexCall f a.1 a.2.1 a.2.2)
+
+/-- std's translated `Io.futexWaitUncancelable` is the slot's wait, at the word of the mutex, of the
+event and of the condition's epoch. -/
+theorem waits_eq (v : IoFutex.Io) (p : Ptr) :
+    (∀ e : Io_Mutex_State, Io_futexWaitUncancelable__anon_66142888cd0b v p e =
+      (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e)) ∧
+    (∀ e : Io_Event, Io_futexWaitUncancelable__anon_db8d73c2f746 v p e =
+      (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e)) ∧
+    (∀ e : BitVec 32, Io_futexWaitUncancelable__anon_71adb1d04dcd v p e =
+      (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e)) := by
+  refine ⟨fun e => ?_, fun e => ?_, fun e => ?_⟩ <;>
+  · simp only [Io_futexWaitUncancelable__anon_66142888cd0b,
+      Io_futexWaitUncancelable__anon_db8d73c2f746, Io_futexWaitUncancelable__anon_71adb1d04dcd,
+      slots, IoFutexSlots.ops, IoVtable.read, StateT.run'_eq,
+      StateT.run_bind, StateT.run_pure, CNorm.run_callMC, CNorm.run_callC, CNorm.run_liftM,
+      bind_assoc, pure_bind, map_bind, map_pure, bind_pure_unit, extCall]
+    rfl
+
+/-- std's translated `Io.futexWake` is the slot's wake, at the same three words. -/
+theorem wakes_eq (v : IoFutex.Io) (p : Ptr) (c : BitVec 32) :
+    Io_futexWake__anon_abb0e28be9a9 v p c = (IoFutexSlots.ops slots).wake v p c ∧
+    Io_futexWake__anon_4452949d4fe3 v p c = (IoFutexSlots.ops slots).wake v p c ∧
+    Io_futexWake__anon_61005c422fa7 v p c = (IoFutexSlots.ops slots).wake v p c := by
+  refine ⟨?_, ?_, ?_⟩ <;>
+  · by_cases h : (c == 0) = true <;>
+    simp only [h, Io_futexWake__anon_abb0e28be9a9, Io_futexWake__anon_4452949d4fe3,
+      Io_futexWake__anon_61005c422fa7, slots, IoFutexSlots.ops, IoVtable.read,
+      Bool.false_eq_true, ↓reduceIte, StateT.run'_eq,
+      StateT.run_bind, StateT.run_pure, CNorm.run_callMC, CNorm.run_callC, CNorm.run_liftM,
+      bind_assoc, pure_bind, map_bind, map_pure, bind_pure_unit, extCall]
+    rfl
 
 /-- std's translated `Io.futexWaitUncancelable` is the slot's wait. -/
 theorem wait_eq (v : IoFutex.Io) (p : Ptr) (e : Io_Mutex_State) :
     Io_futexWaitUncancelable__anon_66142888cd0b v p e =
-      (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e) := by
-  simp only [Io_futexWaitUncancelable__anon_66142888cd0b, slots, IoFutexSlots.ops,
-    IoVtable.read, StateT.run'_eq,
-    StateT.run_bind, StateT.run_pure, CNorm.run_callMC, CNorm.run_callC, CNorm.run_liftM,
-    bind_assoc, pure_bind, map_bind, map_pure, bind_pure_unit, extCall]
-  rfl
+      (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e) := (waits_eq v p).1 e
 
 /-- std's translated `Io.futexWake` is the slot's wake. -/
 theorem wake_eq (v : IoFutex.Io) (p : Ptr) (c : BitVec 32) :
-    Io_futexWake__anon_abb0e28be9a9 v p c = (IoFutexSlots.ops slots).wake v p c := by
-  by_cases h : (c == 0) = true <;>
-  simp only [h, Io_futexWake__anon_abb0e28be9a9, slots, IoFutexSlots.ops, IoVtable.read,
-    Bool.false_eq_true, ↓reduceIte, StateT.run'_eq,
-    StateT.run_bind, StateT.run_pure, CNorm.run_callMC, CNorm.run_callC, CNorm.run_liftM,
-    bind_assoc, pure_bind, map_bind, map_pure, bind_pure_unit, extCall]
-  rfl
+    Io_futexWake__anon_abb0e28be9a9 v p c = (IoFutexSlots.ops slots).wake v p c :=
+  (wakes_eq v p c).1
 
 /-- The states of `Io.Mutex`. -/
 def ioMutexS : LockWord.States Io_Mutex_State where
@@ -138,10 +165,14 @@ end Every
 
 /-! ## An environment that meets the contract -/
 
+/-- The environment that serves the futex slots' type with `c` (`futexCall`) and no other type. -/
+@[reducible] def futexExt (c : Ptr → Option Ptr → Ptr → BitVec 32 → ConcM Tgt Unit) : Ext := by
+  first | exact { call0 := c } | exact { call0 := fun _ _ _ _ _ => throw .illegal, call1 := c }
+
 /-- The environment whose function at `fw` is the hand model's wait and at `fk` its wake
 (`IoFutexImpl.hand`, transitional). -/
-@[reducible] def handExt (fw fk : Ptr) : Ext where
-  call0 f _ p x := if f == fw then IoFutexImpl.hand.wait ⟨⟩ p x
+@[reducible] def handExt (fw fk : Ptr) : Ext :=
+  futexExt fun f _ p x => if f == fw then IoFutexImpl.hand.wait ⟨⟩ p x
     else if f == fk then IoFutexImpl.hand.wake ⟨⟩ p x else throw .illegal
 
 theorem hand_slots (fw fk : Ptr) (hne : fk ≠ fw) (v : IoFutex.Io) :

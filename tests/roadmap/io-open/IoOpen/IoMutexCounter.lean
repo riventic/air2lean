@@ -198,8 +198,8 @@ theorem no_vtable_illegal : letI := handExt fw fk;
   decide +kernel
 
 /-- `handExt` with a wake that wakes nobody. -/
-@[reducible] def lostExt : Ext where
-  call0 f _ p x := if f == fw then IoFutexImpl.hand.wait ⟨⟩ p x
+@[reducible] def lostExt : Ext :=
+  futexExt fun f _ p x => if f == fw then IoFutexImpl.hand.wait ⟨⟩ p x
     else if f == fk then pure () else throw .illegal
 
 /-- With the lost wake the same run deadlocks. -/

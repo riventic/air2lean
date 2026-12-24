@@ -542,4 +542,34 @@ theorem return_bool_mention (f g : Nat → Bool) (a : Nat) (h : f a = g a) :
 
 end Split
 
+namespace Folded
+
+/-! ## Definitions in an update's postcondition and around the return's (ledger #65, #67) -/
+
+def Pub (p : Ptr) : FAssn := fun r => (FAssn.ex fun v : BitVec 64 => apts p v) r
+def Fee (q : Ptr) : FAssn := apts q 0#64
+
+theorem pub_fee {p q : Ptr} {v : BitVec 64} (_ : v.toNat < 10) :
+    EUpd (apts p v ⋆ apts q 0#64) (Pub p ⋆ Fee q) :=
+  EUpd.of_imp fun _ h => sep_mono_left (fun _ h => ⟨v, h⟩) h
+
+/-- The update names `Fee q`, the return the word it stands for (#65). -/
+theorem unfolded_post (p q : Ptr) (x : BitVec 64) (hx : x.toNat < 5) :
+    FTotalTriple (apts q 0#64 ⋆ apts p x) (pure ()) (fun _ => Pub p ⋆ apts q 0#64) := by
+  fsym [pub_fee]
+
+theorem pub {p : Ptr} {v : BitVec 64} (_ : v.toNat < 10) : EUpd (apts p v) (Pub p) :=
+  EUpd.of_imp fun _ h => ⟨v, h⟩
+
+def Body (p : Ptr) : FAssn := Pub p ⋆ emp
+def Own (p q : Ptr) : FAssn := apts q 0#64 ⋆ Body p
+
+/-- The head that the update produces is under another definition of the return (#67). (The
+update fits both words, so the caller names the one it is for.) -/
+theorem nested_head (p q : Ptr) (x : BitVec 64) (hx : x.toNat < 5) :
+    FTotalTriple (apts q 0#64 ⋆ apts p x) (pure ()) (fun _ => Own p q) := by
+  fsym [pub (p := p)]
+
+end Folded
+
 end SepAuto.Updates

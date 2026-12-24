@@ -7,16 +7,20 @@ import ZigLean.Sep.Sync.LockSteps
 
 `Io.Event`'s `waitUncancelable` and `set` (Zig 0.16.0's std code; 0.17.1 translates to the same
 code) are the same code in every program that uses them: only the names differ (each program's
-`Gen` defines its own `Io_Event`, exits and locals). `IoEventCode Tgt F` is that code passed as
+`Gen` defines its own `Io_Event`, exits and locals). `IoEventCode Tgt O` is that code passed as
 parameters: the functions of a program's `Gen` with their unfolding equations, stated over the
 code's normal form (`setOf`, `bodyOf`, `waitOf`). The generated code's matches on the event's
 value and on its own exits are continuations that are fields (`kX`, `kS`, `sfin`, `kB`, `kP`,
 `kL`, `fin`) with their equations at the values the code takes, so `fsym` walks the shape with
-the rules of the futex event (`ZigLean/Sep/Sync/Event.lean`). The futex calls are those of
-`std.Io`'s futex slots `F : IoFutexImpl Tgt`, used only through their contract.
-`IoEventCode.impl` proves the event contract (`EventImpl`) once; a program instantiates the
-structure with its names, its `Io`'s futex implementation and `rfl`/`simp` proofs of the
-equations (`Proofs/Sync/Event.lean`, `Proofs/Sync/EventCases.lean`).
+the rules of the futex event (`ZigLean/Sep/Sync/Event.lean`). The futex calls are the operations
+`O : IoFutexOps Tgt ι`, as in `IoMutexCode` (`ZigLean/Sep/Std/IoMutex.lean`): those of an
+implementation `F : IoFutexImpl Tgt` of `std.Io`'s futex slots, or std's wrappers over a vtable
+that holds them. The walks use only the contract, in every memory of the protocol in which the
+operations are the implementation's (`IoFutexOps.AgreesAt`).
+`IoEventCode.implOf` proves the event contract (`EventImpl`) once, with the environment that makes
+the operations the implementation's (`impl`: over an implementation itself, none); a program
+instantiates the structure with its names, its `Io`'s futex operations and `rfl`/`simp` proofs of
+the equations (`Proofs/Sync/Event.lean`, `Proofs/Sync/EventCases.lean`, `tests/roadmap/io-open`).
 
 The wait's walk pays each loop tick from a positive unmetered caller fragment and each futex wait
 from `F.waitPre`, while preserving the complete caller part. The unticked setter needs no payment
@@ -29,13 +33,13 @@ open Conc Proto
 
 namespace IoEventCode
 
-variable {Tgt ε σ E : Type} [Packed ε 32] (F : IoFutexImpl Tgt)
+variable {Tgt ι ε σ E : Type} [Packed ε 32] (O : IoFutexOps Tgt ι)
 
 /-- `set` in normal form: the release `xchg(is_set)`, then the generated match on the old value
 (`kX`: a futex wake of every waiter for `waiting`, nothing else), on its exit (`kS`) and on the
 function's exit (`fin`). -/
-def setOf [Inhabited σ] (isSet : ε) (kX : Ptr → Io → ε → CM Tgt σ E) (kS : E → CM Tgt σ E)
-    (fin : E → ConcM Tgt Unit) (p : Ptr) (io : Io) : ConcM Tgt Unit := do
+def setOf [Inhabited σ] (isSet : ε) (kX : Ptr → ι → ε → CM Tgt σ E) (kS : E → CM Tgt σ E)
+    (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) : ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       let v ← atomicRmwAsC .xchg .release 4 p isSet
       let y ← kX p io v
@@ -45,9 +49,9 @@ def setOf [Inhabited σ] (isSet : ε) (kX : Ptr → Io → ε → CM Tgt σ E) (
 /-- `waitUncancelable`'s loop body in normal form: the loop-entry tick, the futex wait at
 `waiting`, an acquire load, and the generated matches on the value read (`kB`: a repeat for
 `waiting`, the return for `is_set`). -/
-def bodyOf (waiting : ε) (kB : ε → CM Tgt σ E) (p : Ptr) (io : Io) : CM Tgt σ E := do
+def bodyOf (waiting : ε) (kB : ε → CM Tgt σ E) (p : Ptr) (io : ι) : CM Tgt σ E := do
   callMC tick
-  F.waitC io p waiting
+  O.waitC io p waiting
   let v ← atomicLoadAsC ε .acquire 4 p
   kB v
 
@@ -56,7 +60,7 @@ match on the value read (`kP`: the return for `is_set`, the loop's entry for `wa
 generated match on that exit (`kL`: the loop at the loop's entry) and on the function's exit
 (`fin`). -/
 def waitOf [Inhabited σ] (unset waiting : ε) (kP : ε → CM Tgt σ E) (mid : E)
-    (kL : Ptr → Io → E → CM Tgt σ E) (fin : E → ConcM Tgt Unit) (p : Ptr) (io : Io) :
+    (kL : Ptr → ι → E → CM Tgt σ E) (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) :
     ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       let x ← cmpxchgAsC .acquire .acquire 4 p unset waiting
@@ -69,9 +73,9 @@ def waitOf [Inhabited σ] (unset waiting : ε) (kP : ε → CM Tgt σ E) (mid : 
 
 end IoEventCode
 
-/-- `Io.Event`'s code in a program's generated code, over the futex slots `F` of its `Io`
+/-- `Io.Event`'s code in a program's generated code, over the futex operations `O` of its `Io`
 (module doc). -/
-structure IoEventCode (Tgt : Type) (F : IoFutexImpl Tgt) where
+structure IoEventCode (Tgt : Type) {ι : Type} (O : IoFutexOps Tgt ι) where
   /-- `Io.Event`. -/
   ε : Type
   [pk : Packed ε 32]
@@ -92,17 +96,17 @@ structure IoEventCode (Tgt : Type) (F : IoFutexImpl Tgt) where
   smid : ν
   sret : ν
   /-- `set`'s generated matches: on the old value, on that exit, on the function's exit. -/
-  kX : Ptr → Io → ε → CM Tgt μ ν
+  kX : Ptr → ι → ε → CM Tgt μ ν
   kX_unset : ∀ p io, kX p io unset = pure smid := by intros; rfl
   kX_waiting : ∀ p io, kX p io waiting =
-    (do F.wakeC io p (4294967295 : BitVec 32); pure smid) := by intros; rfl
+    (do O.wakeC io p (4294967295 : BitVec 32); pure smid) := by intros; rfl
   kX_isSet : ∀ p io, kX p io isSet = pure smid := by intros; rfl
   kS : ν → CM Tgt μ ν
   kS_mid : kS smid = pure sret := by rfl
   sfin : ν → ConcM Tgt Unit
   sfin_ret : sfin sret = pure () := by rfl
   /-- `set`. -/
-  set : Ptr → Io → ConcM Tgt Unit
+  set : Ptr → ι → ConcM Tgt Unit
   set_eq : ∀ p io, set p io = IoEventCode.setOf isSet kX kS sfin p io
   /-- `waitUncancelable`'s locals and exits: the return, the loop's entry, the loop's repeat. -/
   σ : Type
@@ -118,27 +122,27 @@ structure IoEventCode (Tgt : Type) (F : IoFutexImpl Tgt) where
   kB : ε → CM Tgt σ E
   kB_waiting : kB waiting = pure rep := by rfl
   kB_isSet : kB isSet = pure ret := by rfl
-  body : Ptr → Io → CM Tgt σ E
-  body_eq : ∀ p io, body p io = IoEventCode.bodyOf F waiting kB p io
+  body : Ptr → ι → CM Tgt σ E
+  body_eq : ∀ p io, body p io = IoEventCode.bodyOf O waiting kB p io
   /-- `waitUncancelable`'s generated matches: on the value its `cmpxchg` read, on that exit (the
   loop at its entry), on the function's exit. -/
   kP : ε → CM Tgt σ E
   kP_waiting : kP waiting = pure mid := by rfl
   kP_isSet : kP isSet = pure ret := by rfl
-  kL : Ptr → Io → E → CM Tgt σ E
+  kL : Ptr → ι → E → CM Tgt σ E
   kL_mid : ∀ p io, kL p io mid = loop (body p io) again := by intros; rfl
   kL_ret : ∀ p io, kL p io ret = pure ret := by intros; rfl
   fin : E → ConcM Tgt Unit
   fin_ret : fin ret = pure () := by rfl
   /-- `waitUncancelable`. -/
-  wait : Ptr → Io → ConcM Tgt Unit
+  wait : Ptr → ι → ConcM Tgt Unit
   wait_eq : ∀ p io, wait p io = IoEventCode.waitOf unset waiting kP mid kL fin p io
 
 namespace IoEventCode
 
 attribute [instance] IoEventCode.pk IoEventCode.sinh IoEventCode.inh
 
-variable {Tgt : Type} {F : IoFutexImpl Tgt} (K : IoEventCode Tgt F)
+variable {Tgt ι : Type} {O : IoFutexOps Tgt ι} {F : IoFutexImpl Tgt} (K : IoEventCode Tgt O)
 
 /-- A value of the event's word decodes. -/
 theorem dec : ∀ b : BitVec 32, (b = 0 ∨ b = 1 ∨ b = 2) →
@@ -239,16 +243,18 @@ theorem wp_cas (hE : L.Fits (E.prim L) P U ok) {succ fail : AtomicOrder}
 end Rules
 
 /-- `Io.Event.set` by a thread out of the event's code, out of the lock's code or gone from it: a
-release `xchg(is_set)` (`wp_xchgAs`), then a wake if it read `waiting`; it is done (`sd`). -/
+release `xchg(is_set)` (`wp_xchgAs`), then a wake if it read `waiting`; it is done (`sd`). The
+operations are the implementation's in every memory of the protocol (`hO`). -/
 theorem set_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = E.W.ptr) (t : ThreadId) (g : γ) (hgx : E.ph g = .out)
-    (hgo : L.ph g = .out ∨ L.ph g = .gone) (hsx : E.sx g) (io : Io) (G : ThreadId → γ) (m : Mem)
+    (hgo : L.ph g = .out ∨ L.ph g = .gone) (hsx : E.sx g) (io : ι)
+    (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem)
     (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (K.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
       P.inv (upd G' t (E.set g .sd)) m') G m d := by
   subst hp
   rw [K.set_eq, setOf]
-  fsym [K.wp_xchg (g := g) hE, FEvent.wp_wake F (g := E.set g .sw) hE,
+  fsym [K.wp_xchg (g := g) hE, FEvent.wp_wake hO (g := E.set g .sw) hE,
     hE.lph, E.ph_set, E.set_set,
     K.kX_unset, K.kX_waiting, K.kX_isSet, K.kS_mid, K.sfin_ret]
 
@@ -258,12 +264,13 @@ admits every caller part and returns it exactly; it does not use the gone setter
 theorem set_wp_resource (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = E.W.ptr) (t : ThreadId) (g : γ) (hgx : E.ph g = .out)
     (hgo : L.ph g = .out ∨ L.ph g = .gone) (hsx : E.sx g)
-    (_ : E.GoneUnjoined L P t g) (io : Io) (G : ThreadId → γ) (m : Mem)
+    (_ : E.GoneUnjoined L P t g) (io : ι)
+    (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem)
     (d : Nat) (_ : anyPart t (L.part g)) (hi : P.inv (upd G t g) m) :
     P.WP t (K.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
       ∃ r', keepPart t (L.part g) r' ∧ P.inv (upd G' t (L.setPart (E.set g .sd) r')) m')
       G m d := by
-  refine WP.mono ?_ (K.set_wp hE hcost hp t g hgx hgo hsx io G m d hi)
+  refine WP.mono ?_ (K.set_wp hE hcost hp t g hgx hgo hsx io hO G m d hi)
   rintro _ G' m' d' ⟨hd, hc, hs, hi'⟩
   exact ⟨hd, hc, hs, L.part g, rfl, by rw [FEvent.setPart_set_self hE]; exact hi'⟩
 
@@ -281,7 +288,7 @@ def waitPost (P : Proto Tgt γ) (E : FEvent γ) (t : ThreadId) (g : γ) (D : Nat
 theorem body_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (t : ThreadId) (g : γ) (hgx : E.ph g = .out) (hgo : L.ph g = .out)
     (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hpre : F.waitPre t (L.part g)) (D : Nat)
-    (io : Io)
+    (io : ι) (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m)
     (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
       P.Live t G₁ m₁)
     (s : K.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
@@ -292,7 +299,7 @@ theorem body_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
       else K.waitPost P E t g D r G' m' d') G m d := by
   rw [K.body_eq, bodyOf]
   fsym [hE.wp_tick_unmetered (g := E.set g .w1),
-    FEvent.wp_wait F (g := E.set g .w1) hE (ε := K.ε) (e := K.waiting)
+    FEvent.wp_wait hO (g := E.set g .w1) hE (ε := K.ε) (e := K.waiting)
       (by rw [K.bits1]; rfl) (hpre := by rw [hE.lpart]; exact hpre),
     K.wp_load (g := E.set g .w1) hE (E.ph_set g .w1),
     hE.lpart, hE.lph, E.ph_set, E.set_set, FEvent.set_of hgx,
@@ -302,7 +309,8 @@ theorem body_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
 only waiter (`hone`, `hhb`): it returns when the event is set. -/
 theorem wait_wp_unmetered (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = E.W.ptr) (t : ThreadId) (g : γ) (hgx : E.ph g = .out)
-    (hgo : L.ph g = .out) (hwx : E.wx g) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hgo : L.ph g = .out) (hwx : E.wx g) (io : ι)
+    (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hone : ∀ u, u ≠ t → ¬ (E.ph (G u)).Waiting)
     (hhb : ∀ j < (E.W.hist m).size, (E.W.hist m)[j]!.Val (1 : BitVec 32) →
       VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true)
@@ -317,7 +325,7 @@ theorem wait_wp_unmetered (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none
   rw [K.wait_eq, waitOf]
   fsym [K.wp_cas (g := E.set g .w0) hE,
     WP.loop _ _ (K.waitInv P E t g d) (fun _ => 0) (K.waitPost P E t g d)
-      (K.body_wp hE hcost t g hgx hgo hu hpre d io hlive),
+      (K.body_wp hE hcost t g hgx hgo hu hpre d io hO hlive),
     hE.lph, E.ph_set, E.set_set, FEvent.set_of hgx,
     K.kP_waiting, K.kP_isSet, K.kL_mid, K.kL_ret, K.fin_ret,
     K.again_rep, K.again_ret, waitInv, waitPost]
@@ -326,7 +334,8 @@ theorem wait_wp_unmetered (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none
 unmetered fragment at each entry and preserves its whole part, including stack resources. -/
 theorem wait_wp_resource (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = E.W.ptr) (t : ThreadId) (g : γ) (hgx : E.ph g = .out)
-    (hgo : L.ph g = .out) (hwx : E.wx g) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hgo : L.ph g = .out) (hwx : E.wx g) (io : ι)
+    (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hone : ∀ u, u ≠ t → ¬ (E.ph (G u)).Waiting)
     (hhb : ∀ j < (E.W.hist m).size, (E.W.hist m)[j]!.Val (1 : BitVec 32) →
       VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true)
@@ -336,27 +345,36 @@ theorem wait_wp_resource (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     P.WP t (K.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       E.IsSet m' ∧ E.Synced t m' ∧ ∃ r', keepPart t (L.part g) r' ∧
         P.inv (upd G' t (L.setPart g r')) m') G m d := by
-  refine WP.mono ?_ (K.wait_wp_unmetered hE hcost hp t g hgx hgo hwx io G m d
+  refine WP.mono ?_ (K.wait_wp_unmetered hE hcost hp t g hgx hgo hwx io hO G m d
     hone hhb hlive hu.1 hu.2 hi)
   rintro _ G' m' d' ⟨hd, hc, hs, hy, hi'⟩
   exact ⟨hd, hc, hs, hy, L.part g, rfl, by simpa only [L.setPart_self] using hi'⟩
 
-/-- **`Io.Event` is an event** (`EventImpl`), in every program whose code it is. -/
-def impl : EventImpl Tgt where
+/-- **`Io.Event` is an event** (`EventImpl`), in every program whose code it is, over futex
+operations that are an implementation's in every memory that knows `Ev io`: its environment. -/
+def implOf (F : IoFutexImpl Tgt) (Ev : ι → FAssn) (hEv : ∀ io, Persistent (Ev io))
+    (hO : ∀ io m, m.Knows (Ev io) → O.AgreesAt F io m) : EventImpl Tgt ι where
   wait := K.wait
   set := K.set
+  env := Ev
+  env_persistent := hEv
   wait_pre := F.tickWaitPre
   wait_post := keepPart
   wait_plain_pre _ _ := F.tickWaitPre_plain
   wait_plain_post _ _ _ _ hr := hr
-  wait_wp_resource hE hcost _ hp t g hgx hgo hwx io _ :=
-    K.wait_wp_resource hE hcost hp t g hgx hgo hwx io
+  wait_wp_resource hE hcost _ hp t g hgx hgo hwx io hgv :=
+    K.wait_wp_resource hE hcost hp t g hgx hgo hwx io fun _ _ h => hO io _ (hgv h)
   set_pre := anyPart
   set_post := keepPart
   set_unmetered_pre _ _ _ := trivial
   set_unmetered_post _ _ _ _ hr := hr
-  set_wp_resource hE hcost _ hp t g hgx hgo hsx hj io _ :=
-    K.set_wp_resource hE hcost hp t g hgx hgo hsx hj io
+  set_wp_resource hE hcost _ hp t g hgx hgo hsx hj io hgv :=
+    K.set_wp_resource hE hcost hp t g hgx hgo hsx hj io fun _ _ h => hO io _ (hgv h)
+
+/-- `Io.Event` over every implementation of the futex slots, whose operations need nothing of the
+memory. -/
+def impl {F : IoFutexImpl Tgt} (K : IoEventCode Tgt F.ops) : EventImpl Tgt :=
+  K.implOf F (fun _ => FAssn.emp) (fun _ => Persistent.emp) fun io m _ => F.ops_agreesAt io m
 
 end IoEventCode
 

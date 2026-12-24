@@ -292,14 +292,14 @@ theorem AgreesAt.wp_waitC {α : Type} {w : Nat} [Packed α w] {e : α} (h : O.Ag
   rwa [show (O.waitC io p e : CM Tgt σ Unit).run s n m = (F.waitC ⟨⟩ p e : CM Tgt σ Unit).run s n m
     from congrArg (CoN.bind · _) (h.1 p _ n)]
 
-/-- The implementation's wake of one waiter in generated code gives the operations'. -/
-theorem AgreesAt.wp_wakeC (h : O.AgreesAt F io m)
-    (hw : P.WP t ((F.wakeC ⟨⟩ p (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n) :
-    P.WP t ((O.wakeC io p (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n := by
+/-- The implementation's wake of at least one waiter in generated code gives the operations'. -/
+theorem AgreesAt.wp_wakeC {c : BitVec 32} (h : O.AgreesAt F io m)
+    (hw : P.WP t ((F.wakeC ⟨⟩ p c : CM Tgt σ Unit).run s) Q G m n)
+    (hc : 1 ≤ c.toNat := by decide) :
+    P.WP t ((O.wakeC io p c : CM Tgt σ Unit).run s) Q G m n := by
   unfold Proto.WP at hw ⊢
-  rwa [show (O.wakeC io p (1 : BitVec 32) : CM Tgt σ Unit).run s n m =
-    (F.wakeC ⟨⟩ p (1 : BitVec 32) : CM Tgt σ Unit).run s n m
-    from congrArg (CoN.bind · _) (h.2 p _ n rfl)]
+  rwa [show (O.wakeC io p c : CM Tgt σ Unit).run s n m = (F.wakeC ⟨⟩ p c : CM Tgt σ Unit).run s n m
+    from congrArg (CoN.bind · _) (h.2 p _ n (beq_false_of_ne fun e => by simp [e] at hc))]
 
 end IoFutexOps
 

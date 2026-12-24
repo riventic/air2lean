@@ -21,7 +21,7 @@ namespace Sync.CaseContracts.V0_17_1.H_6c696e7578
 open Sync.Gen.V0_17_1.H_6c696e7578
 
 /-- `Io.Event`'s code in the Zig 0.17.1 Linux translation (as `Sync.ioEventCode`). -/
-def eventCode : IoEventCode Tgt IoFutexImpl.hand where
+def eventCode : IoEventCode Tgt IoFutexImpl.hand.ops where
   ε := Io_Event
   unset := .unset
   waiting := .waiting
@@ -89,7 +89,7 @@ namespace Sync.CaseContracts.V0_16_0.H_6c696e7578
 open Sync.Gen.V0_16_0.H_6c696e7578
 
 /-- `Io.Event`'s code in the Zig 0.16.0 Linux translation (as `Sync.ioEventCode`). -/
-def eventCode : IoEventCode Tgt IoFutexImpl.hand where
+def eventCode : IoEventCode Tgt IoFutexImpl.hand.ops where
   ε := Io_Event
   unset := .unset
   waiting := .waiting
@@ -157,7 +157,7 @@ namespace Sync.CaseContracts.V0_16_0.H_64617277696e
 open Sync.Gen.V0_16_0.H_64617277696e
 
 /-- `Io.Event`'s code in the Zig 0.16.0 Darwin translation (as `Sync.ioEventCode`). -/
-def eventCode : IoEventCode Tgt IoFutexImpl.hand where
+def eventCode : IoEventCode Tgt IoFutexImpl.hand.ops where
   ε := Io_Event
   unset := .unset
   waiting := .waiting

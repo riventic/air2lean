@@ -429,6 +429,21 @@ partial def unfoldLeaves (e : Expr) : MetaM Simp.Result := do
     return ← sepResult (← unfoldLeaves e.appFn!.appArg!) (← unfoldLeaves e.appArg!)
   unfoldAtom e
 
+/-- `unfoldLeaves`, also under the assertion's existentials. -/
+partial def unfoldLeavesEx (e : Expr) : MetaM Simp.Result := do
+  let r ← unfoldLeaves e
+  let e := r.expr
+  if e.isAppOfArity sepN 2 then
+    return ← r.mkEqTrans (← sepResult (← unfoldLeavesEx e.appFn!.appArg!) (← unfoldLeavesEx e.appArg!))
+  unless e.isAppOfArity exN 2 do return r
+  let .lam n d b _ := e.appArg! | return r
+  withLocalDeclD n d fun x => do
+    let b := b.instantiate1 x
+    let rb ← unfoldLeavesEx b
+    if rb.expr == b then return r
+    let pf? ← rb.proof?.mapM fun h => do mkCongrArg e.appFn! (← mkFunExt (← mkLambdaFVars #[x] h))
+    r.mkEqTrans { expr := mkApp e.appFn! (← mkLambdaFVars #[x] rb.expr), proof? := pf? }
+
 /-- An assertion unfolded (`unfoldLeaves`), then its projections reduced (`reduceProjsEq`): each
 step with its proof. -/
 def unfoldReduceEq (X : Expr) : MetaM Simp.Result := do
@@ -6145,6 +6160,36 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
       s0.restore
   return none
 
+/-- The region atom `q` of the postcondition, of unknown bytes, whose size `n` is `0`, made beside
+a region of its address, size label and kind (`up_region_empty`): the padding of an allocation that
+needs none (ledger #66). -/
+def makeEmpty (st : St) (q : Array Expr) (n : Expr) : TacticM (Option (St × Expr)) := do
+  -- (a size or label that the plan has not determined is not decided here)
+  let q ← q.mapM fun x => instantiateMVars x
+  let n ← instantiateMVars n
+  if !q[5]!.isMVar || n.hasExprMVar || q[:4].any (·.hasExprMVar) then return none
+  if (← proveArith (← mkEq n (mkNatLit 0)) (quick := true) (cases := false)).isNone then return none
+  let some (b, hb) ← blockOf q[0]! | return none
+  for i in [0:st.ats.size] do
+    let some r := regionArgs? st.ats[i]! | continue
+    let s0 ← saveState
+    try
+      unless ← withReducible (isDefEq q[1]! r[1]! <&&> isDefEq q[2]! r[2]! <&&> isDefEq q[3]! r[3]!) do
+        throwError "labels"
+      if q[4]!.isMVar then discard <| isDefEq q[4]! (mkNatLit 1)
+      let some h0 ← proveArith (← mkAppM ``LE.le #[mkIntLit 0, ← mkAppM ``Zig.Ptr.off #[q[0]!]]) | throwError "offset"
+      let some ha ← proveArith (← mkEq (← mkAppM ``HMod.hMod #[← mkAppM ``HAdd.hAdd #[r[1]!,
+        ← offNat q[0]!], q[4]!]) (mkNatLit 0)) | throwError "align"
+      let h ← mkAppOptM ``up_region_empty #[r[0]!, r[1]!, r[2]!, r[3]!, r[4]!, q[4]!, r[5]!, q[0]!, b, hb, h0, ha]
+      let empty ← mkAppOptM ``Array.empty #[(← inferType q[5]!).appArg!]
+      let x ← mkRegion q[0]! r[1]! r[2]! r[3]! q[4]! empty
+      unless ← isDefEq q[5]! empty do throwError "bytes"
+      return some (← st.step #[i] #[x, st.ats[i]!] h, x)
+    catch ex =>
+      trace[fsym] "empty region: {ex.toMessageData}"
+      s0.restore
+  return none
+
 /-- Join two adjacent regions of the state (the second at the end of the first), except those a
 postcondition region has claimed. -/
 def joinOnce (st : St) (claimed : Array Expr) : TacticM (Option St) := do
@@ -7046,6 +7091,9 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
         let some st' ← joinOnce st claimed | break
         st := st'
         if let some (st', x) ← carve st q n? claimed whole then
+          st := st'; claimed := claimed.push x; done := true
+      if let (false, some n) := (done, n?) then
+        if let some (st', x) ← makeEmpty st q n then
           st := st'; claimed := claimed.push x; done := true
       unless done do
         noteWanted a qats
@@ -8292,17 +8340,90 @@ def closePre (g : MVarId) : TacticM Bool := do
     m.assign (← mkAppM ``EUpd.trans #[h, g2])
     return (← closeEntail g2.mvarId!).isEmpty
 
-/-- Apply the caller's update `u : EUpd P₀ Q₀` at a return of `v` into `Q v`: plan
+/-- The registered updates (`@[fsym_upd]`) whose precondition's atoms are in the state `P`. -/
+def registeredUpds (P : Expr) : MetaM (Array GhostUpd) := do
+  return (fsymUpdExt.getState (← getEnv)).filter (·.pre.all fun c => (P.find? (·.isConstOf c)).isSome)
+
+/-- Unify each of `pats` with the one atom of `ats` that it unifies with; one that unifies with
+several is left. -/
+def unifyUnique (pats ats : Array Expr) : MetaM Unit := do
+  for a in pats do
+    let mut found : Option Expr := none
+    let mut unique := true
+    for x in ats do
+      let s ← saveState
+      if ← unifyAtom (← instantiateMVars a) x then
+        if found.isSome then unique := false
+        found := some x
+      s.restore
+    if let some x := found.filter fun _ => unique then discard <| unifyAtom (← instantiateMVars a) x
+
+/-- **The unknowns `args` of a registered update `EUpd P₀ Q₀`, read off the return** into `Qv`
+from the state `P`, before its precondition is planned. A caller's update names its variables by
+its own arguments; a registered one has only its statement, and what the step chose (a grant's
+address and length, the new index of a bump region) is in the return's postcondition and in the
+memory the program wrote:
+
+* `P₀`'s opaque atoms (`@[fsym_atom]`) are the state's;
+* the return's postcondition is opened (`instQ`): its atoms of a head that `Q₀` does not produce
+  are the state's (the struct's words: `hdr ?i` gives the new index `?i`);
+* `Q₀`'s atoms are the return's, the size of unknown bytes read from its size fact, on both sides.
+
+Only a value without unknowns is taken. It is a proposal: the update's hypotheses and both plans
+check it. -/
+def readReturn (args : Array Expr) (P₀ Q₀ P Qv : Expr) : TacticM Unit := do
+  let env ← getEnv
+  let ats := atoms P
+  unifyUnique ((atoms P₀).filter fun a => a.getAppFn.constName?.any (isFsymAtom env)) ats
+  let s ← saveState
+  let (Qi, _) ← instQ (← reduceProjs Qv)
+  let (Q₀i, _) ← instQ (← reduceProjs (← instantiateMVars Q₀))
+  let isAtom (a : Expr) := !a.isAppOfArity liftN 1 && headKey a != .anonymous
+  let us := (atoms Q₀i).filter isAtom
+  -- the return's bytes with a size fact `⟪?bs'.size = n⟫`: `?bs'.size` in another atom (a grant's
+  -- token) is `n`, and their region is the planner's to carve, not the state's region as it is
+  let facts := (atoms Qi).filter (·.isAppOfArity liftN 1)
+  let qs ← ((atoms Qi).filter isAtom).mapM fun a => Meta.transform a (pre := fun e => do
+    unless e.isAppOfArity ``Array.size 2 && e.appArg!.isMVar do return .continue
+    return match ← sizeFact? facts e.appArg! with
+      | some n => .done n
+      | none => .continue)
+  let kept ← qs.filterM fun a => do
+    if us.any (headKey · == headKey a) then return false
+    let some q := regionArgs? a | return true
+    return (← sizeFact? facts q[5]!).isNone
+  unifyUnique kept ats
+  unifyUnique us (← qs.mapM fun a => instantiateMVars a)
+  -- a size that only `Q₀`'s fact about its bytes names is the return's for the same bytes
+  let facts₀ := (atoms Q₀i).filter (·.isAppOfArity liftN 1)
+  for a in us do
+    let some q := regionArgs? a | continue
+    let bs ← instantiateMVars q[5]!
+    let some n₀ ← sizeFact? facts₀ bs | continue
+    if (← instantiateMVars n₀).hasExprMVar then
+      if let some n ← sizeFact? facts bs then discard <| isDefEq n₀ n
+  let vals ← args.mapM fun a => do
+    let v ← instantiateMVars a
+    return if v.hasExprMVar then none else some v
+  s.restore
+  for a in args, v? in vals do
+    let some v := v? | continue
+    if (← instantiateMVars a).hasExprMVar then discard <| isDefEq a v
+
+/-- Apply the update `u : EUpd P₀ Q₀` at a return of `v` into `Q v` (the caller's, or a registered
+one, whose unknowns are read off the return first, `readReturn`): plan
 `EUpd P (P₀ ⋆ R)` (the frame `R`; `P₀`'s unknowns from the state, its hypotheses as side goals;
 `closePre`), then `EUpd (Q₀ ⋆ R) (Q v)`. Returns the proof of `EUpd P (Q v)` with the goals left,
 or `none` if the update does not apply. -/
-def tryUpd (g : MVarId) (c u P Qv : Expr) : TacticM (Option (Expr × List MVarId)) := do
+def tryUpd (g : MVarId) (c u P Qv : Expr) (registered := false) :
+    TacticM (Option (Expr × List MVarId)) := do
   let s ← saveState
   try
     let (args, _, concl) ← forallMetaTelescope (← inferType u)
     let concl ← whnfR concl
     unless concl.isAppOfArity ``EUpd 2 do s.restore; return none
     etaStructArgs args
+    if registered then readReturn args concl.appFn!.appArg! concl.appArg! P Qv
     -- the precondition unfolded, so that the plan's proof does not mention unknowns that only
     -- the update's hypotheses determine (fields of an expanded structure)
     let rP₀ ← unfoldReduceEq (← instantiateMVars concl.appFn!.appArg!)
@@ -8348,8 +8469,23 @@ def tryUpd (g : MVarId) (c u P Qv : Expr) : TacticM (Option (Expr × List MVarId
     -- the update's postcondition is the return's (up to the order and `emp`), else the planner
     let (h2, left2) ← try pure (← mkAppM ``atom_eq #[← acEq Q₀R Qv], [])
       catch _ => do
-        let m ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[Q₀R, Qv])
-        pure (m, ← closeEntail m.mvarId!)
+        let plan (X : Expr) : TacticM (Expr × List MVarId) := do
+          let m ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[X, Qv])
+          return (m, ← closeEntail m.mvarId!)
+        let s1 ← saveState
+        let (m, left) ← plan Q₀R
+        let isOpen (m : MVarId) : TacticM Bool := isUpd (.mvar m)
+        if !(← left.anyM isOpen) then pure (m, left) else
+          -- (the definitions of `Q₀` unfolded, as the state's are (`normPre`) and the
+          -- postcondition's (`instQ`): `allocPost`, `epFee`, a user's; ledger #65)
+          let rU ← unfoldLeavesEx Q₀R
+          if rU.expr == Q₀R then pure (m, left) else
+            let s2 ← saveState
+            s1.restore
+            let (m', left') ← plan rU.expr
+            if ← left'.anyM isOpen then s2.restore; pure (m, left) else
+              let e ← mkExpectedTypeHint (← rU.getProof' Q₀R) (← mkEq Q₀R rU.expr)
+              pure (← mkAppM ``EUpd.trans #[← mkAppM ``atom_eq #[e], m'], left')
     -- (the planner leaves an update goal, possibly per case of a split, where it fails)
     if ← left2.anyM fun m => return (← instantiateMVars (← m.getType)).isAppOfArity ``EUpd 2 then
       trace[fsym] "update {u}: postcondition not reached"
@@ -9568,7 +9704,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     -- `if` of the state that the facts do not decide is split on first, so that each case tries
     -- the updates with its own atoms (the entailment alone splits it inside, ledger #64)
     if (atoms P).any (·.isAppOfArity ``ite 5) then
-      if ← user.anyM fun u => do isUpd (← refreshUser u) then
+      if (← user.anyM fun u => do isUpd (← refreshUser u)) ||
+          (← registeredUpds P).any (!·.pre.isEmpty) then
         if let some cond ← stateIf? then
           trace[fsym] "return: split on the state's condition {cond}"
           return ← splitWalk g cond
@@ -9645,6 +9782,22 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let wanted := misses.foldl (fun ws more => more.foldl pushWanted ws) initial
     demands.set wanted
     s.restore
+    -- the library's updates (`@[fsym_upd]`) whose atoms the state and the postcondition name;
+    -- one is used only where it closes the return, so a partial result stays the caller's
+    let regs ← registeredUpds P
+    unless regs.isEmpty do
+      let (Qi, _) ← instQ (← reduceProjs Qv)
+      s.restore
+      for u in regs do
+        unless u.post.all fun c => (Qi.find? (·.isConstOf c)).isSome do continue
+        let e ← mkConstWithFreshMVarLevels u.decl
+        if let some (pf, []) ← reportLimit m!"the update {u.decl} at a return"
+            (tryUpd g c e P Qv (registered := true)) then
+          trace[fsym] "return: closed by the update {u.decl}"
+          g.assign (← mkAppOptM (L.nm ``ret) #[L.L, none, P, Q, v, pf])
+          return []
+        s.restore
+      demands.set wanted
     -- (before the value's split, the extra facts and the views: a refuted branch costs no walk)
     if ← unreachable then return []
     -- a returned value of an enumeration (a `Bool` expression `n ≤ len`, not a constructor) that

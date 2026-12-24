@@ -18,7 +18,7 @@ open Zig Zig.Conc
 namespace Sync
 
 /-- `Io.Condition`'s code in this program. -/
-def ioCondCode : IoCondCode Tgt IoFutexImpl.hand where
+def ioCondCode : IoCondCode Tgt IoFutexImpl.hand.ops where
   M := ioMutex
   S := Io_Condition_State
   wa := Io_Condition_State.waiters

@@ -51,7 +51,10 @@
 # rejected)
 # and items through a pointer that moved or has a signed index (ItemPtr; a pointer outside the array
 # or between two items, and an item of another index, rejected).
-# LedgerOpen holds the smallest goal of each open engine-ledger row as an expected failure.
+# and registered ghost updates (RegisteredUpd: `@[fsym_upd]` over a small family, its unknowns read
+# off the return; a wrong index, a region too small, and theorems that are no update rejected).
+# The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
+# failure (none now).
 # Its large user is
 # the FixedBufferAllocator
 # (tests/roadmap/alloc-fba/AllocFba/Full.lean). Every example is a module of the fixture's library
