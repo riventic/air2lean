@@ -44,6 +44,16 @@ def runConc (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (names conc : List String
   else ConcM.liftMem (runOn p names name args)
 partial_fixpoint
 
+/-- `SpawnTargets.ofTask` makes a target that decodes to a target of just this function and these
+arguments. -/
+theorem target_ofTask {Tgt : Type} {policy : Zig.SpawnPolicy} {task : Tgt → Option (String × List Value)}
+    {dec : String → List Value → Option Tgt} {name : String} {args : List Value} {t : Tgt}
+    (hd : dec name args = some t) (ht : task t = some (name, args)) :
+    (SpawnTargets.ofTask policy task dec).target? name args = some t := by
+  show (dec name args).filter (fun t => task t == some (name, args)) = some t
+  rw [hd]
+  exact Option.filter_eq_some_iff.mpr ⟨rfl, beq_iff_eq.mpr ht⟩
+
 /-- What a thread spawned for `t` runs if `G` answers calls: the function that `t` stands for, on the
 captured arguments. The result is dropped, as `Thread.spawn` and `Io.Group` do. -/
 def runTask (G : Oracle (ConcM Tgt)) (t : Tgt) : ConcM Tgt Unit :=
@@ -419,6 +429,14 @@ theorem cmpxchgWeakAsCOf_eq {n : Nat} [Zig.Packed α n] (o : Zig.ByteOrder) (s l
     | none => rfl
     | some _ => map_callRC ..
 
+/-- A spawned thread drops its function's result, so the encoding of the result too. -/
+theorem discard_map (f : α → β) (x : ConcM Tgt α) : (discard (f <$> x) : ConcM Tgt Unit) = discard x := by
+  simp only [discard, Functor.discard, LawfulFunctor.map_const, Function.comp_apply, Functor.map_map,
+    Function.const_apply, Function.const]
+
+theorem spawnWithPolicyC_available (t : Tgt) :
+    (Zig.spawnWithPolicyC .available t : Zig.CM Tgt σ _) = Zig.spawnC t := rfl
+
 /-! ### Atomic ops on a `bool`
 
 The interpreter's op on the `Value`s of the dictionary `boolPacked` is the generated one on `Bool`. -/
@@ -509,6 +527,8 @@ end BoolAtomic
 
 attribute [air_sem] boolPacked_ok atomicLoadBits_bool atomicLoadBits_bool_unordered atomicStoreBits_bool
   atomicStoreBits_bool_unordered atomicRmwBits_bool cmpxchgBits_bool
+
+attribute [air_sem] spawnWithPolicyC_available Zig.spawnC Zig.joinC Zig.detachC
 
 attribute [air_sem] freeC_nil freeC_cons liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_ite
   Zig.Auto.liftMem_bind Zig.Auto.liftMem_ite Zig.Auto.liftMem_throw Zig.CNorm.liftMem_pure Zig.CNorm.liftMem_lift_pure

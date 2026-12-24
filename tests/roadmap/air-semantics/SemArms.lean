@@ -13,8 +13,9 @@ operations, comparisons of integers, booleans and pointers, casts, optionals and
 constants, memory (blocks, register locals, fields, items of pointers and slices), control flow
 and calls (the oracle, the panic handlers, the argument check, the frame's end), globals (the
 memory at program start of a one-function program, `withGlobals`), and names, slices with a sentinel
-and casts of errors, and atomic operations (`atomicChecks`: a run of a concurrent body
-with a fixed answer at each choice, on one and on two threads).
+and casts of errors, atomic operations (`atomicChecks`: a run of a concurrent body
+with a fixed answer at each choice, on one and on two threads), and the calls bound to the thread model
+(`boundChecks`: whole programs under the scheduler, over every schedule).
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
 any check failed. `mutations.py` requires each designated mutant of `Air2Lean/Sem.lean` to fail
@@ -2841,6 +2842,218 @@ def atomicChecks : List Check := [
   rmwRow "max.signed" .max atPI8 tI8 (-56) 3 (i8 (-56)) 3 ++
   rmwRow "min.signed" .min atPI8 tI8 (-56) 3 (i8 (-56)) 200
 
+/-! ## Bound concurrent calls (`callValue`, `evalBound`)
+
+Whole runs under the scheduler: `c.main` spawns `c.child`, both hand-written AIR, and the child is run
+by the interpreter too (`SpawnTargets.task`). A check states the set of the outcomes over every
+schedule and every choice of the environment, enumerated from the option counts of the runs. -/
+
+/-- The spawn targets: `c.child` on its captured arguments, and one that is no function here. -/
+inductive ST where
+  | child (p : Zig.Ptr) (x : BitVec 32)
+  | other
+  deriving DecidableEq
+
+@[instance_reducible] def childTargets (policy : Zig.SpawnPolicy) : SpawnTargets ST := .ofTask policy
+  (fun
+    | .child p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
+    | .other => none)
+  (fun
+    | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child p (x.setWidth 32))
+    | _, _ => some .other)
+
+def tTh : TyId := at' 12
+def tIo : TyId := at' 13
+def tGroup : TyId := at' 14
+def tPGroup : TyId := at' 15
+def tEUTh : TyId := at' 16
+def tCap : TyId := at' 17
+
+/-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread` and the captured tuple `{ *u32, u32, Io }`. -/
+def boundTypes : Array Ty := #[.thread, .io, .ioGroup, .ptr "one" false tGroup, .errorUnion tSet tTh,
+  .tuple #[tPU32, tU32, tIo]]
+def boundLayouts : Array Layout := #[{ size := some 8, align := some 8 }, { size := some 16, align := some 8 },
+  { size := some 8, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
+  { size := some 32, align := some 8 }]
+
+def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
+    (io : IoModel := .std) : Func :=
+  let f := afn params body d
+  { f with name, types := f.types ++ boundTypes, layouts := f.layouts ++ boundLayouts, ioModel := io }
+
+/-- A run of `c.main(p, g, io)` with the child's body `cb` under the schedule `o`, and its option
+counts. `p` is a `u32` 0 and `g` eight zero bytes. A call of any other function gives the byte 9. -/
+def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io : IoModel)
+    (cb mb : Array Inst) (o : Nat → Nat) : Outcome × Array Nat :=
+  letI : SpawnTargets ST := childTargets policy
+  let none' : Oracle (Zig.ConcM ST) := fun _ _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
+  let G : Oracle (Zig.ConcM ST) := fun name args =>
+    if name == "c.child" then
+      execFunc (M := Zig.ConcM ST) { funcs := #[] } none' (bfn "c.child" #[tPU32, tU32, tIo] cb d) args
+    else pure (u8 9)
+  let dispatch : ST → Zig.ConcM ST Unit := fun t => match SpawnTargets.task t with
+    | some (name, args) => discard (G name args)
+    | none => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
+  let start : Zig.MemM (Zig.Ptr × Zig.Ptr) := do
+    let p ← Zig.allocStack 4 4
+    Zig.store 4 p (0 : BitVec 32)
+    let g ← Zig.allocStack 8 8
+    Zig.store 8 g (0 : BitVec 64)
+    pure (p, g)
+  match (start.run {}).run with
+  | some (.ok ((p, g), m)) =>
+    let main := execFunc (M := Zig.ConcM ST) { funcs := #[] } G (bfn "c.main" #[tPU32, tPGroup, tIo] mb d io)
+      [.ptr p, .ptr g, .handle .io]
+    let (r, counts) := Zig.Sched.runTrace ⟨env, .available⟩ dispatch 40 o main m
+    (match r with
+      | some (.ok (v, _)) => .val v
+      | some (.error e) => .err e
+      | none => .stuck, counts)
+  | _ => (.stuck, #[])
+
+/-- The outcomes of `run` over every sequence of choices, depth first. -/
+partial def sweep (run : (Nat → Nat) → Outcome × Array Nat) (choices : Array Nat := #[])
+    (seen : List Outcome := []) : List Outcome :=
+  let (r, counts) := run fun i => choices.getD i 0
+  let seen := if seen.contains r then seen else r :: seen
+  match (List.range counts.size).reverse.find? fun i => choices.getD i 0 + 1 < counts.getD i 0 with
+  | some i => sweep run ((Array.range i).map (choices.getD · 0) |>.push (choices.getD i 0 + 1)) seen
+  | none => seen
+
+structure Whole where
+  name : String
+  main : Array Inst
+  want : List Outcome
+  child : Array Inst := #[]
+  policy : Zig.SpawnPolicy := .available
+  env : Zig.AsyncEnv := .any
+  d : Dialect := llvm .v0_17_1
+  io : IoModel := .std
+
+def Whole.passes (c : Whole) : Bool :=
+  let got := sweep (wholeRun c.policy c.env c.d c.io c.child c.main)
+  got.all c.want.contains && c.want.all got.contains
+
+def bcall (id : InstId) (t : TyId) (name : String) (args : Array Val) (worker : Option String := none) : Inst :=
+  ⟨id, t, .call (.func name false worker) args⟩
+
+/-- The captured arguments: `p`, 7 and `io`. -/
+def capture : Val := .agg tCap #[.inst 0, cU32 7, .inst 2]
+
+/-- `%10 = Thread.spawn(config, c.child, .{ p, 7, io })`, `%11` its handle. The configuration is not
+read: it is undefined here. -/
+def spawnI (cap : Val := capture) (worker : Option String := some "c.child") : Array Inst := #[
+  bcall 10 tEUTh "Thread.spawn__anon_1" #[.undef tU8, cap] worker, ⟨11, tTh, .errPayload (.inst 10)⟩]
+def joinI (id : InstId) : Inst := bcall id tVoid "Thread.join" #[.inst 11]
+/-- `return p.*` -/
+def retCell : Array Inst := #[load 90 tU32 0, ret 91 (.inst 90)]
+/-- `return` whether `%k` is an error. -/
+def retIsErr (k : InstId) : Array Inst := #[⟨90, tBool, .isErr (.inst k)⟩, ret 91 (.inst 90)]
+/-- The child's `p.* = x` with a release store. -/
+def childStore : Array Inst := #[⟨10, tVoid, .atomicStore (.inst 0) (.inst 1) .release⟩]
+def childRet : Array Inst := #[ret 99 (cU8 0)]
+/-- `if (r is an error) p.* = x`. -/
+def childIfErr (k : InstId) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
+  ⟨31, tNoret, .condBr (.inst 30) (#[store 32 0 (.inst 1)] ++ childRet) childRet⟩]
+
+def groupCall (id : InstId) (t : TyId) (name : String) : Inst := bcall id t name #[.inst 1, .inst 2]
+def groupTask (t : TyId) (name : String) : Inst := bcall 10 t name #[.inst 1, .inst 2, capture] (some "c.child")
+def waitI (id : InstId) (t : TyId) (name : String) (v : Val) : Inst := bcall id t name #[.inst 2, .inst 0, v]
+def wakeI (id : InstId) : Inst := bcall id tVoid "Io.futexWake__anon_4" #[.inst 2, .inst 0, cU32 1]
+def lockI (id : InstId) (t : TyId) (op : String) : Inst := bcall id t ("Thread.Mutex.DarwinImpl." ++ op) #[.inst 0]
+def ok3 : Array Inst := #[ret 91 (cU8 3)]
+
+def boundChecks : List Whole := [
+  -- The child runs its function on the captured arguments; the join waits for it.
+  { name := "bound.spawn.join", main := spawnI ++ #[joinI 12] ++ retCell, child := childStore ++ childRet,
+    want := [.val (u32 7)] },
+  -- Without a join this thread is ahead of the child or races with it.
+  { name := "bound.spawn.race", child := #[store 10 0 (.inst 1)] ++ childRet, want := [.val (u32 0), .err .illegal],
+    main := spawnI ++ #[bcall 12 tEUV "Io.checkCancel" #[.inst 2]] ++ retCell },
+  -- The policy of the program: an assignment that can fail.
+  { name := "bound.spawn.available", main := spawnI ++ retIsErr 10, child := childRet, want := [.val (.bool false)] },
+  { name := "bound.spawn.fallible", main := #[spawnI[0]!] ++ retIsErr 10, child := childRet, policy := .fallible,
+    want := [.val (.bool false), .val (.bool true)] },
+  -- No target: no worker, a function that is none of the targets, captured values of another type.
+  { name := "bound.spawn.worker.none", main := spawnI (worker := none) ++ ok3, child := childRet, want := [.stuck] },
+  { name := "bound.spawn.worker.other", main := spawnI (worker := some "c.other") ++ ok3, child := childRet, want := [.stuck] },
+  { name := "bound.spawn.capture.type", main := spawnI (.agg tCap #[.inst 0, cU8 7, .inst 2]) ++ ok3, child := childRet,
+    want := [.stuck] },
+  -- A stuck or panicking child has no better outcome than that.
+  { name := "bound.spawn.child.panic", main := spawnI ++ #[joinI 12] ++ ok3, child := #[⟨10, tNoret, .trap⟩],
+    want := [.err .panic] },
+  { name := "bound.join.twice", main := spawnI ++ #[joinI 12, joinI 13] ++ ok3, child := childRet,
+    want := [.err .illegal] },
+  { name := "bound.detach", main := spawnI ++ #[bcall 12 tVoid "Thread.detach" #[.inst 11]] ++ ok3, child := childRet,
+    want := [.val (u8 3)] },
+  { name := "bound.detach.join", main := spawnI ++ #[bcall 12 tVoid "Thread.detach" #[.inst 11], joinI 13] ++ ok3,
+    child := childRet, want := [.err .illegal] },
+  -- A futex wait: at another value it goes on; at the value it sleeps or returns spuriously.
+  { name := "bound.futexWaitU.miss", main := #[waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 5)] ++ ok3,
+    want := [.val (u8 3)] },
+  { name := "bound.futexWaitU.hit", main := #[waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0)] ++ ok3,
+    want := [.val (u8 3), .err .deadlock] },
+  { name := "bound.futexWait.miss", main := #[waitI 10 tEUV "Io.futexWait__anon_2" (cU32 5)] ++ retIsErr 10,
+    want := [.val (.bool false)] },
+  { name := "bound.futexWait.hit", main := #[waitI 10 tEUV "Io.futexWait__anon_2" (cU32 0)] ++ retIsErr 10,
+    want := [.val (.bool false), .err .deadlock] },
+  { name := "bound.futexWaitU.big", d := beD, want := [.val (u8 3), .err .deadlock],
+    main := #[store 9 0 (cU32 1), waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 1)] ++ ok3 },
+  { name := "bound.futexWait.big", d := beD, want := [.val (.bool false), .err .deadlock],
+    main := #[store 9 0 (cU32 1), waitI 10 tEUV "Io.futexWait__anon_2" (cU32 1)] ++ retIsErr 10 },
+  { name := "bound.futexWaitU.width", main := #[waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (cU8 0)] ++ ok3,
+    want := [.stuck] },
+  -- The wake ends the wait; a store alone does not.
+  { name := "bound.futexWake", child := childStore ++ #[wakeI 11] ++ childRet, want := [.val (u32 7)],
+    main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
+  { name := "bound.futexWake.none", child := childStore ++ childRet, want := [.val (u32 7), .err .deadlock],
+    main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
+  -- `os_unfair_lock`.
+  { name := "bound.osLock.held", main := #[lockI 10 tVoid "lock", lockI 11 tBool "tryLock", ret 12 (.inst 11)],
+    want := [.val (.bool false)] },
+  { name := "bound.osLock.free", want := [.val (.bool true)],
+    main := #[lockI 9 tVoid "lock", lockI 10 tVoid "unlock", lockI 11 tBool "tryLock", ret 12 (.inst 11)] },
+  { name := "bound.osLock.twice", main := #[lockI 10 tVoid "lock", lockI 11 tVoid "lock"] ++ ok3, want := [.err .illegal] },
+  { name := "bound.osUnlock.free", main := #[lockI 10 tVoid "unlock"] ++ ok3, want := [.err .illegal] },
+  -- `Io.Group.async`: a thread, this thread, or deferred to the await, which waits for each.
+  { name := "bound.groupAsync.await", child := childStore ++ childRet, want := [.val (u32 7)],
+    main := #[groupTask tVoid "Io.Group.async__anon_5", groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  { name := "bound.groupAsync.eager", child := childStore ++ childRet, want := [.val (u32 0), .val (u32 7)],
+    main := #[groupTask tVoid "Io.Group.async__anon_5"] ++ retCell },
+  { name := "bound.groupAsync.thread", child := childStore ++ childRet, want := [.val (u32 0)], env := .threaded 8,
+    main := #[groupTask tVoid "Io.Group.async__anon_5"] ++ retCell },
+  { name := "bound.groupAsync.worker", child := childRet, want := [.stuck],
+    main := #[bcall 10 tVoid "Io.Group.async__anon_5" #[.inst 1, .inst 2, capture] (some "c.other")] ++ ok3 },
+  { name := "bound.groupConcurrent", child := childStore ++ childRet, want := [.val (u32 7)],
+    main := #[groupTask tEUV "Io.Group.concurrent__anon_6", groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  { name := "bound.groupConcurrent.available", main := #[groupTask tEUV "Io.Group.concurrent__anon_6"] ++ retIsErr 10,
+    child := childRet, want := [.val (.bool false)] },
+  { name := "bound.groupConcurrent.fallible", main := #[groupTask tEUV "Io.Group.concurrent__anon_6"] ++ retIsErr 10,
+    child := childRet, want := [.val (.bool false), .val (.bool true)], policy := .fallible },
+  { name := "bound.groupAwait.value", main := #[groupCall 10 tEUV "Io.Group.await"] ++ retIsErr 10,
+    want := [.val (.bool false)] },
+  -- `cancel` requests and then joins: the child sees the request at `checkCancel`, or ended before it.
+  { name := "bound.groupCancel", want := [.val (u32 0), .val (u32 7)],
+    child := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ childIfErr 10,
+    main := #[groupTask tEUV "Io.Group.concurrent__anon_6", groupCall 11 tVoid "Io.Group.cancel"] ++ retCell },
+  { name := "bound.groupAwait.no.cancel", want := [.val (u32 0)],
+    child := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ childIfErr 10,
+    main := #[groupTask tEUV "Io.Group.concurrent__anon_6", groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  { name := "bound.checkCancel.main", main := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ retIsErr 10,
+    want := [.val (.bool false)] },
+  -- Under `--io-model translated` the futex rows are not bound: an ordinary call.
+  { name := "bound.translated", io := .translated, want := [.val (u8 9)],
+    main := #[waitI 10 tU8 "Io.futexWaitUncancelable__anon_3" (cU32 0), ret 11 (.inst 10)] },
+  -- `Io.async` has no arm; a call with another number of arguments neither.
+  { name := "bound.future", main := #[bcall 10 tU8 "Io.async__anon_7" #[.inst 2, capture] (some "c.child"), ret 11 (.inst 10)],
+    child := childRet, want := [.stuck] },
+  { name := "bound.join.args", main := spawnI ++ #[bcall 12 tVoid "Thread.join" #[]] ++ ok3, child := childRet,
+    want := [.stuck] }]
+
+/-- A thread's handle and `std.Io` have no bytes: no load or store. -/
+def handleChecks : List Check := [
+  onBytes "bound.sequential" tPU8 .ptr (#[bcall 1 tVoid "Thread.join" #[.inst 0], ret 2 (cU8 0)]) .stuck]
+
 /-- The value as `atomics.zig` prints it. -/
 def nativeText : Value → Option String
   | .int s _ x => some (if s then toString x.toInt else toString x.toNat)
@@ -2864,7 +3077,7 @@ def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ nameChecks ++ nullChecks ++ atomicChecks
+  unionChecks ++ rawUnionChecks ++ nameChecks ++ nullChecks ++ atomicChecks ++ handleChecks
 
 /-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
@@ -2890,7 +3103,8 @@ def main (args : List String) : IO Unit := do
     return
   let results := SemArms.checks.map fun check =>
     (check.name, decide (SemArms.outcome check.run = check.want))
-  let results := results ++ [("panic.tables.agree", SemArms.panicTablesAgree)]
+  let results := results ++ SemArms.boundChecks.map (fun check => (check.name, check.passes)) ++
+    [("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
   for (name, passed) in results do
     if passed then IO.println s!"check ok {name}"

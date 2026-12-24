@@ -478,11 +478,55 @@ is the scheduler's part, outside the function's meaning.
 * **Canon.** The preservation theorems of the rewrites are about runs over memory. In a concurrent
   function every fired rewrite stays on the `trusted-Canon` line.
 
-Outside, with the reason in the certificate: a call that starts or joins a thread or waits on a
-futex. The translator replaces such a `std` call by a sync op with a spawn target or a key
-(`Zig.spawnC`, `Zig.joinC`, `Zig.futexWaitC`); the interpreter would take it as a third kind of callee
-next to the program's functions and the panic handlers, with the spawn target `Tgt` from the
-program's spawn table. `BodyMonad.conc` already takes any `ConcM` step, so no arm changes for it.
+* **Bound calls** (`callValue`, `evalBound`). A call of a `std` function that a reviewed row of
+  `Air2Lean/StdModels.lean` binds to the thread model (`threadFn?`) is the third kind of callee, next to
+  the panic handlers and the program's functions. The interpreter runs the operation of the row: the one
+  the emitted code runs, so its meaning is ZigLean's and its premises are the row's (STD-02, STD-03,
+  STD-05, STD-06, STD-08, STD-09 and the thread model's). The arms cover `Thread.spawn`, `join` and `detach`, the futex waits
+  and the wake of `std.Io`, `os_unfair_lock`, `Io.Group` and `Io.checkCancel`. `Io.async` and
+  `Io.Future` have no arm (a future's task writes a result record). A thread's handle and `std.Io` are
+  opaque values (`Value.handle`) without bytes: a load or store of one is stuck.
+* **Spawned functions** (`SpawnTargets`). A spawn holds its child as data: a target `t : Tgt` of the
+  generated program. The structure ties each target to a function of the program and its captured
+  arguments (`task`), says which target a spawn of `(name, args)` makes (`target?`, with the law that
+  `task` gives the pair back), and has the spawn policy. So the child is the interpreted function, not
+  an opaque one: `Sem.dispatch` runs `task t` by the semantics. A worker without a target makes the spawn
+  stuck.
+* **Whole programs** (`Air2Lean/SemSched.lean`). A tree says which target it spawns, not what the child
+  does. `program_le` states the rest once, for every program: if the semantics is below the generated
+  oracle and the generated dispatcher runs the generated function of each target, then each run of the
+  AIR semantics under `Sched.run`, children included, that has a result has the same result in the
+  generated program, for every environment, schedule, fuel and start memory. `program_eq` is the equation,
+  for the targets whose worker is certified. The dispatch equation names a target's function and does
+  not run it, so a function that spawns itself is no circle.
+
+Three decisions fixed this design (2026-12-24):
+
+1. *How the interpreter names a child.* Taken: it is generic over the target type `Tgt` with the lawful
+   structure `SpawnTargets`, and has its own dispatcher, which the certificate proves equal to the
+   generated one. Rejected: a map from names to targets without a law. A wrong map (`writeFlag` to
+   `Tgt.swapFlag`) then certifies a generated `race` that spawns `swapFlag`. Also rejected: a target type of
+   the interpreter's own and a relabelling of trees between the two types. It is sound, an instance of the
+   first, and needs every tree lemma twice.
+2. *The congruence of reads* (`ReadCongr`, `run_congr`) stays about `Zig.MemM`. It is false for a body that
+   spawns: a child starts with its parent's clock, so two memories that a reader cannot tell apart give
+   children that a race check can (`forkWith_not`).
+3. *A task of `Io.Group.async` that the caller runs itself* is an ordinary call of `SpawnTargets.task` of the
+   same target, at the place where the generated code has its fallback (`groupAsyncStep_eq`). So the function
+   that a thread would run and the one that the caller runs come from one pair of name and arguments.
+   Rejected: a stuck run, which leaves out every program at a CPU limit.
+
+The certificate of a program with spawns has the instance `targets` (its target type, its tasks, the
+policy of `--spawn-policy`, also in the report line `Spawn policy`), `target_<fn>` (a spawn's name and
+arguments give the generated target), the step equations, `dispatch_<fn>` (an equation: the generated
+dispatcher runs the generated worker), `dispatch_le` and `whole_sound` (`program_le` at this program). A
+step is an equation of trees, so a structure whose `target?` never answers fails it: the interpreter's
+tree is then stuck and the generated one is not.
+
+Outside, with the reason in the certificate: a futex, lock, `Io.Group` or `Io.checkCancel` call (the arms exist;
+the certificate has no rule for them), `Io.async` and `Io.Future`, a spawn in a program with `threadlocal`
+globals, open interfaces or a worker that reads the OS environment (its generated dispatcher is no function of
+the target alone), and a worker outside the fragment.
 
 A certificate takes an atomic op on a value kind that the fragment has in memory: an integer, a
 `bool` (`atomicLoadBits_bool` and its siblings relate the dictionary at `Value` to the one at `Bool`)
@@ -1438,8 +1482,9 @@ Ordered by the functions they unlock in the committed examples:
    obstruction of [§Locals](#locals) for `forwardReadOnlyCopies`.
 6. **Completeness of recursion with a loop** for functions in `Zig.MemM` and functions of slices: the loop
    lemmas are over the generated definitions, not over their approximations (`clique?`).
-7. **Concurrency**: the calls that start or join a thread or wait on a futex
-   ([§Concurrent functions](#concurrent-functions)), the reason of 15 exclusions; then the
-   preservation theorems of Canon in `Zig.ConcM`.
+7. **Concurrency** ([§Concurrent functions](#concurrent-functions)): register locals of a struct type with
+   writes to their fields, which `atomic.Value(T).init` needs (8 functions of `atomics` and `threads`);
+   certificate rules for the bound calls of `std.Io` (5 functions of `iogroup`); then the preservation
+   theorems of Canon in `Zig.ConcM`.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

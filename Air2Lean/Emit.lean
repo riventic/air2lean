@@ -5901,6 +5901,17 @@ def FCtx.certShape (fc : FCtx) : CertShape :=
       | _ => none,
     other := !fc.dispatchTys.isEmpty || fc.rawRet }
 
+/-- The spawn targets of the program as the certificates read them (`Air2Lean/Certificate.lean`). -/
+structure CertSpawn where
+  policy : SpawnSemantics := .available
+  /-- For each spawned function: its Zig name, its `Tgt` constructor, and the function of its first spawn
+  with the types of the captured fields there. -/
+  targets : Array (String × String × Func × Array TyId) := #[]
+  /-- The `Tgt` constructors of the `Io.async` tasks. -/
+  futures : Array String := #[]
+  /-- Why the generated `dispatch` is no function of the target alone, if it is none. -/
+  outside : Option String := none
+
 /-- One emitted program in the pieces that `emitWithNames` concatenates. `groups` are the
 call groups (`callGroups`) in emission order: each group's member source names, the source
 names of the functions it references outside itself (`calleesOf`), and its declarations. -/
@@ -5928,6 +5939,7 @@ structure EmitParts where
   concFuncs : Array String := #[]
   /-- Each function's certificate shape (`CertShape`). -/
   shapes : Array (String × CertShape) := #[]
+  spawn : CertSpawn := {}
   /-- The recursive declaration groups above a bound (`DeclGroup.overLimit`). -/
   groupLimits : Array GroupLimit := #[]
 
@@ -6147,6 +6159,16 @@ def emitProgramParts (program : Program) (prefix_ : String)
     -- The spawn targets and the `Io.async` tasks: `dispatch` calls each by name.
     dispatchTargets := if dispatchStr.isEmpty then #[] else
       targets.map (·.1) ++ futures.map (·.1)
+    spawn := {
+      policy := spawnSemantics
+      targets := targets.map fun (nm, f, fields) => (nm, leanOf nm, f, fields)
+      futures := futures.map fun (nm, _) => futureCtorName (leanOf nm)
+      outside :=
+        if globals.any (·.tls) then some "a thread makes its own `threadlocal` globals"
+        else if !openTys.isEmpty then some "the program has an open interface"
+        else if (targets.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
+          some "a spawned function reads the OS environment"
+        else none }
     declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits }
 
 /-- Convenience entry point for callers with checked source functions and model bindings. The

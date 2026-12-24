@@ -3855,6 +3855,34 @@ def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String
     | none => pure .void
   | some fn, vals => liftC (evalBound T c.func env fn worker vals)
 
+/-! The rewrites of a certificate, one per kind of callee: `callValue` has no equations of its own there. -/
+
+theorem callValue_call [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} (h : boundFn? c.func name = none)
+    (env : Env) (worker : Option String) (args : Array Val) :
+    (callValue c env name worker args : StateT Frame M Value) =
+      liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs) := by
+  unfold callValue; rw [h]
+
+theorem callValue_spawn [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String}
+    (h : boundFn? c.func name = some .spawn) (env : Env) (worker : Option String) (config capture : Val) :
+    (callValue c env name worker #[config, capture] : StateT Frame M Value) = liftC (do
+      let t ← Zig.callRC (spawnTarget (BodyMonad.targets M) worker (← Zig.callRC (operand c.func env capture)))
+      pure (.ofExcept (fun tid => .handle (.thread tid))
+        (← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t))) := by
+  unfold callValue; rw [h]; rfl
+
+theorem callValue_join [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String}
+    (h : boundFn? c.func name = some .join) (env : Env) (worker : Option String) (v : Val) :
+    (callValue c env name worker #[v] : StateT Frame M Value) = liftC (do
+      Zig.joinC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void) := by
+  unfold callValue; rw [h]; rfl
+
+theorem callValue_detach [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String}
+    (h : boundFn? c.func name = some .detach) (env : Env) (worker : Option String) (v : Val) :
+    (callValue c env name worker #[v] : StateT Frame M Value) = liftC (do
+      Zig.detachC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void) := by
+  unfold callValue; rw [h]; rfl
+
 /-- Over memory only a bound concurrent call is stuck, before its operands. -/
 theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
     (callValue c env name worker args : SM Value) =
@@ -4551,6 +4579,11 @@ def Value.toPtr : Value → Zig.Ptr
   | .ptr p => p
   | _ => Zig.Ptr.null
 
+/-- The thread id a thread's handle holds (`0` for any other value). -/
+def Value.toThread : Value → Zig.ThreadId
+  | .handle (.thread tid) => tid
+  | _ => 0
+
 /-- The error an `errName` value holds (`""` for any other value). -/
 def Value.toErr : Value → Zig.ErrName
   | .errName n => n
@@ -4584,6 +4617,14 @@ theorem valOk_ptr {size : String} {c : Bool} {t : TyId} {v : Value}
 theorem valOk_slice {c : Bool} {t : TyId} {v : Value}
     (h : valOk (.ptr "slice" c t) v = true) : v = .slice v.toSlice := by
   cases v <;> simp_all [valOk, Value.toSlice]
+
+theorem valOk_thread {v : Value} (h : valOk .thread v = true) : v = .handle (.thread v.toThread) := by
+  unfold valOk at h
+  split at h <;> first | rfl | (simp_all; done)
+
+theorem valOk_io {v : Value} (h : valOk .io v = true) : v = .handle .io := by
+  unfold valOk at h
+  split at h <;> first | rfl | (simp_all; done)
 
 theorem valOk_err {f : Func} {t : TyId} {names : Option (Array String)} {v : Value}
     (h : valOkIn f 3 t v = true) (ht : f.types[t]? = some (.errorSet names)) : v = .errName v.toErr := by
@@ -5598,7 +5639,8 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
-  mem_memM mem_concM conc_concM run_liftC evalStep atomicOp
+  mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
+  callValue_call callValue_spawn callValue_join callValue_detach boundFn? spawnTarget Value.asThread
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? packedUnionBits? Option.orElse
   Option.isSome_some
