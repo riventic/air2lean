@@ -1992,27 +1992,196 @@ def viewsCert (views table : Array Func) (shapes : Array (String × CertShape)) 
     ",\n".intercalate (views.toList.map fun f => s!"  {str f.name}") ++ "]\n")
   return { lines := out, typed := (funcs.filter answered).map (·.name), closed := !pure.isEmpty, exact }
 
-/-- The certificates of the functions `callers` in `Zig.MemM` that call a view function (`viewCallers`),
-after those of `views` and `table`. Such a caller reads a slice whole and passes the items on, where the
-AIR callee reads the items that it needs: the two sides go on from memories up to reads (`Sem.Near`),
-and the statement is `Sem.RelN`. `callGen` answers the calls by the generated definitions, as the
-generated caller does. `<d>_step` normalizes a caller against its generated definition over these
-answers, as for a function of `table`; `<d>_callee` states that a function of the program answers as
-`callGen` (`Sem.Agrees`): a view by `RelN.readSlice` from its `<d>_answer`, a function of `table` by its
-own theorem (`theoremOf`) and the congruence of the program (`Sem.run_congr`), a caller by the
-congruence of its body (`Sem.agrees_run`), a recursive clique by fixpoint induction
-(`Sem.agrees_recursive`). -/
+/-- The fixpoint metadata of a clique of functions in `Zig.MemM`: its members in the compiler's order
+(`CompleteDecl`) and the types of the fixed parameters. `none` when a loop is in the clique or in one of
+its functions: `callersCert` then has soundness only. -/
+private structure Clique where
+  members : Array (CompleteDecl × Func)
+  inductions : Array CompiledInduction
+  fixedTypes : Array String
+
+private def clique? (group : Array Func) (shapes : Array (String × CertShape)) (ns : String)
+    (declGroups : Array DeclGroup) (compiled : Array CompiledGroup) : Except String (Option Clique) := do
+  if group.any fun f => (allInsts f.body).any (·.op matches .loop _) then return none
+  let some decls := declGroups.find? fun g => g.members.any fun d => group.any fun f => d.id == .function f.name
+    | throw "a recursive clique without an emitted declaration group"
+  unless decls.members.size == group.size && group.all fun f => decls.members.any (·.id == .function f.name) do
+    throw "a recursive clique is not its emitted declaration group"
+  let cg ← compiledGroupFor compiled ns decls
+  let members ← cg.members.mapM fun member => do
+    let some decl := decls.members.find? (compiledName ns · == member.name)
+      | throw "a compiler member without an emitted declaration"
+    let some f := group.find? fun f => decl.id == .function f.name
+      | throw "a compiler member outside the recursive clique"
+    pure (← completeDecl group shapes ns decl member, f)
+  let mut fixedTypes := Array.replicate cg.numFixed ""
+  for (decl, _) in members do
+    for index in [:decl.compiler.fixed.size] do
+      if let some k := decl.compiler.fixed[index]! then fixedTypes := fixedTypes.set! k (← decl.formalType ns index)
+  pure (some { members, inductions := cg.inductions, fixedTypes })
+
+/-- The varying parameters of a clique's member, by the function's index. -/
+private def CompleteDecl.varying (decl : CompleteDecl) : Array Nat :=
+  (Array.range decl.compiler.fixed.size).filterMap fun index =>
+    if decl.compiler.fixed[index]!.isNone then decl.positions.idxOf? index else none
+
+/-- The value of the parameter `i` in an induction: a varying one is `p<i>`, a fixed one `fixed<k>`. -/
+private def CompleteDecl.value (decl : CompleteDecl) (i : Nat) : String :=
+  match decl.compiler.fixed[decl.positions[i]!]! with
+  | some k => s!"fixed{k}"
+  | none => s!"p{i}"
+
+/-- The type of the approximation of a member: its varying parameters, and its result `result`. -/
+private def CompleteDecl.approxType (decl : CompleteDecl) (result : String) : String :=
+  " → ".intercalate ((decl.varying.toList.map fun i => s!"({decl.emitted.params[i]!.2})") ++ [result])
+
+/-- **The induction on a recursive clique's generated definitions.** `approx_<k>` answers a call of the
+clique by the approximation of its generated definition, where the call passes the fixed parameters on,
+and any other call as `callGen`. `<d>_complete` states that the generated definition of a member is
+related to its run (`rel run gen`): the compiler's induction principle leaves one step for each member,
+which `step` closes: the body over the approximations is the function's run under `approx_<k>`
+(`Sem.le_run_step`, `Sem.agrees_run_step`). `rel`: the relation with its lemmas of admissibility, of the
+step and of no behaviour. `outer`: the other callees, with a proof for each. -/
+private def cliqueCert (group : Array Func) (c : Clique) (k : Nat) (ns : String) (gen air stem : Func → String)
+    (lemmasOf : Func → List String) (typed : Func → List String) (rel : String → String → String)
+    (adm step stuck : String) (outer : Array (String × String)) : Except String (Array String) := do
+  let fixedBinders := " ".intercalate (c.fixedTypes.mapIdx fun k t => s!"(fixed{k} : {t})").toList
+  let fixedNames := " ".intercalate (c.fixedTypes.mapIdx fun k _ => s!"fixed{k}").toList
+  let ret (f : Func) := s!"Zig.MemM ({(sig f).ret.lean})"
+  let app (head : String) (args : List String) : String := " ".intercalate (head :: args)
+  let encode (f : Func) (head : String) := s!"((fun {(sig f).ret.binder} => {(sig f).ret.enc "v"}) <$> {head})"
+  let isFixed (decl : CompleteDecl) (i : Nat) : Bool := !decl.varying.contains i
+  let mut out := #[
+    "open Classical in",
+    "/-- The generated definitions of a recursive clique, approximated, as the answers to its calls. -/",
+    s!"noncomputable def approx_{k} {" ".intercalate (c.members.toList.map fun (decl, f) => s!"(g_{stem f} : {decl.approxType (ret f)})")} {fixedBinders} : Oracle"]
+  for (decl, f) in c.members do
+    let s := sig f
+    let head := app s!"g_{stem f}" ((s.ps.toList.filter fun (i, _) => !isFixed decl i).map fun (i, sc) => sc.dec i)
+    let guards := s.ps.toList.filter fun (i, _) => isFixed decl i
+    out := out ++ #[s!"  | {str f.name}, args =>",
+      s!"    if typed_{stem f} args then (" ++
+        String.join (guards.map fun (i, sc) => s!"if {sc.dec i} = {decl.value i} then ") ++ encode f head ++
+        String.join (guards.map fun _ => " else StateT.lift stuck") ++ ")\n    else StateT.lift stuck"]
+  for (n, _) in outer do out := out.push s!"  | {str n}, args => callGen {str n} args"
+  out := out ++ #["  | _, _ => StateT.lift stuck", ""]
+  -- The motive of a member: its approximation `g` is related to its run, for the fixed parameters.
+  let related (decl : CompleteDecl) (f : Func) (head : String) : String :=
+    let args := ", ".intercalate ((sig f).ps.toList.map fun (i, sc) => sc.enc (decl.value i))
+    rel s!"(run program {str f.name} [{args}])" (encode f head)
+  let varyingBinders (decl : CompleteDecl) := String.join (decl.varying.toList.map fun i =>
+    s!"(p{i} : {decl.emitted.params[i]!.2}) ")
+  let motive (decl : CompleteDecl) (f : Func) : String :=
+    let own := decl.varying.toList.map fun i => s!"p{i}"
+    s!"fun g => " ++ (if own.isEmpty then "" else s!"∀ {varyingBinders decl}, ") ++ related decl f (app "g" own)
+  let memberOf (name : String) : Except String (CompleteDecl × Func) :=
+    match c.members.find? (·.1.compiler.name == name) with
+    | some m => pure m
+    | none => throw "a compiler motive outside the recursive clique"
+  let admissible (decl : CompleteDecl) (f : Func) : Array String :=
+    let own := decl.varying
+    own.map (fun i => s!"apply Lean.Order.admissible_pi; intro p{i}") ++
+      (own.mapIdx fun j i =>
+        let rest := (own.extract (j + 1) own.size).toList
+        let type := " → ".intercalate ((rest.map fun i => s!"({decl.emitted.params[i]!.2})") ++ [ret f])
+        s!"apply Lean.Order.admissible_apply (fun _ (g : {type}) => {related decl f (app "g" (rest.map fun i => s!"p{i}"))}) (x := p{i})") ++
+      #[s!"exact {adm} _ _"]
+  let stepProof (decl : CompleteDecl) (f : Func) (role : CompiledStep) : Except String (Array String) := do
+    let binders := (role.approxs.map fun a => s!"g_{a.index}") ++ role.ihs.map fun h => s!"hg_{h.approxIndex}"
+    let approxOf (g : CompleteDecl) := role.approxs.find? (·.member == g.compiler.name)
+    -- A member that this one does not call has no approximation in the step.
+    let answers := c.members.toList.map fun (g, _) => match approxOf g with
+      | some a => s!"g_{a.index}"
+      | none => "(" ++ (if g.varying.isEmpty then "" else s!"fun {" ".intercalate (g.varying.toList.map fun _ => "_")} => ") ++
+          "StateT.lift stuck)"
+    let intros := binders ++ decl.varying.map fun i => s!"p{i}"
+    let d := stem f
+    let set := ", ".intercalate ([air f, "air_sem", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++ lemmasOf f ++
+      typed f ++ [s!"approx_{k}", "callGen", "eq_self"])
+    let mut lines := (if intros.isEmpty then #[] else #[s!"intro {" ".intercalate intros.toList}"]) ++ #[
+      s!"refine {step} (A := approx_{k} {" ".intercalate answers} {fixedNames}) lookup_{d} {d}_calls (fun m => ?_) ?_",
+      "·"] ++ flatStep f set ++ #["· intro c hc",
+      "  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc",
+      s!"  rcases hc with {" | ".intercalate ((group.toList.map fun _ => "rfl") ++ outer.toList.map fun _ => "rfl")}"]
+    for g in group do
+      let some (target, _) := c.members.find? (·.2.name == g.name) | throw "a clique's function without a compiler member"
+      let e := stem g
+      let ps := (sig g).ps
+      let unfold (more : List String) := s!"simp only [{", ".intercalate ([s!"approx_{k}", s!"typed_{e}_ok", "air_sem"] ++ more ++ ["ite_true", "ite_false"])}]"
+      let guarded := ps.filterMap fun (i, _) => (target.compiler.fixed[target.positions[i]!]!).map (i, ·)
+      lines := lines ++ #["  · intro args", s!"    by_cases h : typed_{e} args = true", "    ·"] ++
+        (invertArgs g (air g) "      ") ++ (ps.map fun (i, sc) => s!"      generalize {sc.decVar i} = p{i}") ++
+        (guarded.flatMap fun (i, k) => #[
+          s!"      rcases Classical.em (p{i} = fixed{k}) with rfl | e{i}", "      rotate_left",
+          s!"      · {unfold [s!"e{i}"]}", s!"        exact {stuck}"]) ++
+        #[s!"      {unfold ["eq_self"]}",
+          match approxOf target with
+          | some a => s!"      exact {app s!"hg_{a.index}" (target.varying.toList.map fun i => s!"p{i}")}"
+          | none => s!"      exact {stuck}",
+          s!"    · simp only [approx_{k}, h, Bool.false_eq_true, ite_false]", s!"      exact {stuck}"]
+    for (_, proof) in outer do lines := lines.push s!"  · exact {proof}"
+    pure lines
+  for (target, f) in c.members do
+    let some induction := c.inductions.find? (·.target == target.compiler.name)
+      | throw "a recursive function without its induction theorem"
+    let fixed := c.fixedTypes.mapIdx fun k _ => s!"fixed{k}"
+    let s := sig f
+    let fixedAt (k : Nat) : Except String String :=
+      match (Array.range target.positions.size).find? fun i => target.compiler.fixed[target.positions[i]!]! == some k with
+      | some i => pure s!"p{i}"
+      | none => throw "a fixed parameter that a recursive function does not have"
+    let motives ← induction.members.mapM fun role => do
+      let (decl, g) ← memberOf role.member
+      pure s!"({role.motive.name} := {motive decl g})"
+    let fixedArgs := induction.fixed.map fun f => s!"({f.name} := fixed{f.groupIndex})"
+    let gen := app (gen f) (s.ps.toList.map fun (i, _) => s!"p{i}")
+    out := out ++ #[
+      s!"/-- `{f.name}`: the generated definition has a behaviour only where the program does. -/",
+      s!"theorem {stem f}_complete {s.binders} :",
+      s!"    {rel s!"(run program {str f.name} [{s.encArgs}])" (encode f gen)} := by",
+      s!"  have h : {if fixed.isEmpty then "" else s!"∀ {fixedBinders}, "}({motive target f}) ({← target.partialTerm fixed ns}) := by"] ++
+      (if fixed.isEmpty then #[] else #[s!"    intro {fixedNames}"]) ++
+      #[s!"    apply {induction.name} {" ".intercalate (fixedArgs ++ motives).toList}"]
+    let goals := ((induction.members.map fun role => (role.adm.index, role, false)) ++
+      (induction.members.map fun role => (role.step.index, role, true))).qsort (fun a b => a.1 < b.1)
+    for (_, role, isStep) in goals do
+      let (decl, g) ← memberOf role.member
+      let lines ← if isStep then stepProof decl g role.step else pure (admissible decl g)
+      out := out.push "    ·" ++ lines.map (indent 6)
+    let args := (← (Array.range fixed.size).mapM fixedAt) ++ target.varying.map fun i => s!"p{i}"
+    out := out ++ #[s!"  exact {app "h" args.toList}", ""]
+  pure out
+
+/-- The certificates of the functions `callers` in `Zig.MemM` that make calls, after those of `views` and
+`table`. `callGen` answers the calls by the generated definitions, as the generated caller does.
+`<d>_step` normalizes a caller against its generated definition over these answers, as for a function of
+`table`; `<d>_callee` states that a function of the program answers as `callGen`.
+
+A caller that reaches no view function (not in `reaching`) equals its generated definition: by its
+callees' equalities (`Sem.run_eq`), and in a recursive clique by the two fixpoint inductions of the
+program (`Sem.run_le_recursive`) and of the generated definitions (`cliqueCert`).
+
+A caller of a view function reads a slice whole and passes the items on, where the AIR callee reads the
+items that it needs: the two sides go on from memories up to reads (`Sem.Near`), and the statement is
+`Sem.Agrees`. A view has it by `RelN.readSlice` from its `<d>_answer`, a callee without views by its
+equality and the congruence of the program (`Sem.run_congr`), a caller by the congruence of its body
+(`Sem.agrees_run`), and a recursive clique by the same two inductions (`Sem.agrees_recursive`).
+
+A caller has the first direction only (`<d>_sound`) where a callee does or `clique?` has no metadata. -/
 def callersCert (callers views table : Array Func) (shapes : Array (String × CertShape)) (ns : String)
     (gen air stem : Func → String) (lemmasOf : Func → List String) (theoremOf : Func → String × Bool)
-    (isMem : Func → Bool) (viewed : ViewsCert) : Except String (Array String) := do
+    (isMem : Func → Bool) (viewed : ViewsCert) (reaching : Array String) (declGroups : Array DeclGroup)
+    (compiled : Array CompiledGroup) : Except String (Array String) := do
   let funcs := table ++ views ++ callers
   let callsOf (f : Func) : Array Func := (callsIn f).filterMap fun n => funcs.find? (·.name == n)
   let has (fs : Array Func) (f : Func) : Bool := fs.any (·.name == f.name)
+  -- Without a view, the two sides run on one memory.
+  let plain (f : Func) : Bool := !has views f && !reaching.contains f.name
   let answering := funcs.filter fun g => has callers g || callers.any fun f => has (callsOf f) g
   let mut out := #[]
   if !viewed.closed && answering.any (has table) then out := out ++ closedCert table air stem lemmasOf
-  let mut answer := #["/-- The generated definitions as the answers to the calls of a caller of view functions: a",
-    "slice argument is read (`Zig.readSlice`), as the generated caller reads it. -/", "def callGen : Oracle"]
+  let mut answer := #["/-- The generated definitions as the answers to the calls of a caller in `Zig.MemM`. A slice argument",
+    "of a view function is read (`Zig.readSlice`), as the generated caller reads it. -/", "def callGen : Oracle"]
   let mut lemmas := #[]
   let res (f : Func) (args : String) : String :=
     let s := sig f
@@ -2037,11 +2206,15 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
       s!"theorem callGen_{d} {vs.params} :",
       s!"    callGen {str f.name} [{vs.encArgs}] = ({body (fun i => s!"p{i}") vs.genArgs}) := rfl", ""]
   out := out ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++ lemmas
-  let agrees (f : Func) (exact : Bool) : String :=
-    s!"∀ args, Agrees ReadErr {bool !exact} false (run program {str f.name} args) (callGen {str f.name} args)"
-  let illTyped (f : Func) : Array String := #[
+  let related (plain exact : Bool) (run gen : String) : String :=
+    if !plain then s!"Agrees ReadErr {bool !exact} false {run} {gen}"
+    else if exact then s!"{run} = {gen}" else s!"Lean.Order.PartialOrder.rel {run} {gen}"
+  let agrees (f : Func) (exact : Bool) (n := str f.name) : String :=
+    related (plain f) exact s!"(run program {n} args)" s!"(callGen {n} args)"
+  let illTyped (f : Func) (exact : Bool) : Array String := #[
     s!"  · simp only [callGen, h, Bool.false_eq_true, ite_false]",
-    s!"    exact agrees_illTyped lookup_{stem f} h", ""]
+    s!"    exact {if !plain f then "agrees_illTyped" else if exact then "run_illTyped" else
+      "rel_of_eq <| run_illTyped"} lookup_{stem f} h", ""]
   let mut exact := viewed.exact
   for f in answering do
     if has callers f then continue
@@ -2051,7 +2224,7 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
     exact := exact.insert f.name eq
     out := out ++ #[
       s!"/-- `{f.name}` answers its callers as `callGen`. -/",
-      s!"theorem {d}_callee : {agrees f eq} := by",
+      s!"theorem {d}_callee : ∀ args, {agrees f eq} := by",
       "  intro args", s!"  by_cases h : typed_{d} args = true", "  ·"] ++ invertArgs f (air f) "    " ++
       s.ps.map fun (i, sc) => s!"    generalize {sc.decVar i} = p{i}"
     if has views f then
@@ -2066,21 +2239,35 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
         "    exact RelN.answer (run_congr ..) hn ha"]
     else if eq then
       out := out ++ #[
-        "    refine Agrees.of_eq (run_congr ..) fun m => ?_",
+        "    funext m",
+        s!"    show (run program {str f.name} _).run m = (callGen {str f.name} _).run m",
         s!"    rw [callGen_{d} {s.argNames}, ← runOn_eq_run closed (by decide), {(theoremOf f).1} {s.argNames} m]",
         "    simp only [air_sem]"]
     else
       out := out ++ #[
-        s!"    exact agrees_table run_le_gen closed (by decide) [{s.encArgs}]"]
-    out := out ++ illTyped f
+        s!"    exact run_le_table run_le_gen closed (by decide) [{s.encArgs}]"]
+    out := out ++ illTyped f eq
   let groups := Graph.callGroupsBy callers (·.name) callsIn
   for (group, recursive) in groups, k in [:groups.size] do
-    -- The functions of the group first (`Sem.agrees_recursive`).
-    let own := if recursive then group.toList.map (·.name) else []
-    let outer := ((group.toList.flatMap fun f => (callsOf f).toList.map (·.name)).filter (!own.contains ·)).eraseDups
-    let eq := !recursive && outer.all (exact.getD · false)
+    let names := group.toList.map (·.name)
+    let outer := ((group.toList.flatMap fun f => (callsOf f).toList.map (·.name)).filter (!names.contains ·)).eraseDups
+    let outerEq := outer.all (exact.getD · false)
+    let clique ← if recursive && outerEq then clique? group shapes ns declGroups compiled else pure none
+    let eq := if recursive then clique.isSome else outerEq
+    let isPlain := group.all plain
+    -- One direction, by the fixpoint induction of the program: the functions of the group come first.
+    let below := recursive || (isPlain && !eq)
+    let own := if below then names else []
     let list (ns : List String) := "([" ++ ", ".intercalate (ns.map str) ++ "] : List String)"
     let stemOf (n : String) := ((funcs.find? (·.name == n)).map stem).getD n
+    -- What `<c>_callee` says of the callee `c`, for a group with (`eq`) or without the converse.
+    let answered (eq : Bool) (c : String) : String :=
+      let cEq := exact.getD c false
+      let thm := s!"{stemOf c}_callee"
+      if isPlain then if eq || !cEq then thm else s!"fun args => rel_of_eq ({thm} args)"
+      else if (funcs.find? (·.name == c)).any plain then
+        if cEq then s!"Agrees.of_run_eq {thm}" else s!"Agrees.of_run_le {thm}"
+      else if eq || !cEq then thm else s!"fun args => ({thm} args).weaken"
     for f in group do
       let d := stem f
       let s := sig f
@@ -2114,42 +2301,68 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
         s!"theorem {d}_calls : Walk.everyBody (callsIn {list (own ++ outer)}) {air f}.body.toList = true := by",
         s!"  simp only [{", ".intercalate (["Walk.everyBody", "Walk.everyInst", "Walk.everyCases", "callsIn", "air_sem",
           air f] ++ lemmasOf f)}]", ""]
-    let hcall : Array String := #["intro c hc", "simp only [List.mem_cons, List.not_mem_nil, or_false] at hc"] ++
-      if outer.isEmpty then #["cases hc"] else
-        #[s!"rcases hc with {" | ".intercalate (outer.map fun _ => "rfl")}"] ++ outer.toArray.map fun c =>
-          if eq || !exact.getD c false then s!"· exact {stemOf c}_callee" else
-            s!"· exact fun args => ({stemOf c}_callee args).weaken"
-    if recursive then
+    let hcall : Array String := if outer.isEmpty then #["intro c hc", "cases hc"] else
+        #["intro c hc", "simp only [List.mem_cons, List.not_mem_nil, or_false] at hc", s!"rcases hc with {" | ".intercalate (outer.map fun _ => "rfl")}"] ++ outer.toArray.map fun c =>
+          s!"· exact {answered (eq && !below) c}"
+    if below then
       out := out ++ #[
         s!"theorem callees_{k} : ∀ n ∈ {list own}, ∀ args,",
-        "    Agrees ReadErr true false (run program n args) (callGen n args) := by",
-        s!"  refine agrees_recursive (names := {list outer}) ?_ ?_",
+        s!"    {related isPlain false "(run program n args)" "(callGen n args)"} := by",
+        s!"  refine {if isPlain then "run_le_recursive" else "agrees_recursive"} (names := {list outer}) ?_ ?_",
         "  · intro n hn f hf",
         "    simp only [List.mem_cons, List.not_mem_nil, or_false] at hn",
         s!"    rcases hn with {" | ".intercalate (own.map fun _ => "rfl")}"] ++
         (group.map fun f => s!"    · rw [lookup_{stem f}] at hf; cases hf; exact ⟨{stem f}_calls, {stem f}_fix⟩") ++
         #["  ·"] ++ hcall.map (indent 4) ++ #[""]
+    if let some c := clique then
+      let outerProofs := outer.toArray.map fun c => (c, if isPlain then
+        s!"fun args => rel_of_eq ({stemOf c}_callee args).symm" else
+        if (funcs.find? (·.name == c)).any plain then answered true c else s!"fun args => ({stemOf c}_callee args).weaken_right")
+      let typed (f : Func) := ((callsOf f).toList.map fun g => s!"typed_{stem g}_ok").eraseDups
+      out := out ++ (← cliqueCert group c k ns gen air stem lemmasOf typed
+        (fun run gen => if isPlain then s!"Lean.Order.PartialOrder.rel {gen} {run}" else
+          s!"Agrees ReadErr false true {run} {gen}")
+        (if isPlain then "le_run_adm" else "agrees_run_adm") (if isPlain then "le_run_step" else "agrees_run_step")
+        (if isPlain then "stuck_le_run" else "agrees_stuck") outerProofs)
     for f in group do
       let d := stem f
       let s := sig f
       exact := exact.insert f.name eq
-      out := out ++ #[
-        s!"/-- `{f.name}` answers its callers as `callGen`. -/",
-        s!"theorem {d}_callee : {agrees f eq} :="] ++ (if recursive then
-          #[s!"  callees_{k} {str f.name} (by decide)", ""] else
-          #[s!"  agrees_run lookup_{d} {d}_calls {d}_fix (by"] ++ hcall.map (indent 4) ++ #["  )", ""]) ++ #[
-        s!"/-- `{f.name}`, a caller of a function with a slice parameter: " ++
-          (if eq then "the program" else "every run of the program that has a behaviour"),
-        "has the generated definition's value or error, and a memory that is the generated one's up to reads of",
-        "the running thread (`Sem.Near`); or the generated run ends in the error of a read (`Sem.ReadErr`):",
-        "it reads every item of the slice, the program only those that it needs. -/",
-        s!"theorem {d}_{if eq then "run" else "sound"} {s.binders} (m : Zig.Mem) (hwf : m.ReadsWf) :",
-        s!"    RelN ReadErr {bool !eq} false ((run program {str f.name} [{s.encArgs}]).run m)",
-        s!"      ({genResult f s.argNames (gen f) (isMem f)}) := by",
-        s!"  have h := {d}_callee [{s.encArgs}] m m (.refl hwf)",
-        s!"  rw [callGen_{d} {s.argNames}] at h",
-        "  simp only [air_sem] at h", "  exact h", ""]
-  out := out.push "/-- The functions certified as callers of view functions, by fully qualified name. -/"
+      out := out ++ #[s!"/-- `{f.name}` answers its callers as `callGen`. -/",
+          s!"theorem {d}_callee : ∀ args, {agrees f eq} :="] ++
+        (if eq && recursive then #["  fun args => by",
+            s!"  have hle := callees_{k} {str f.name} (by decide) args",
+            s!"  by_cases h : typed_{d} args = true", "  ·"] ++ invertArgs f (air f) "    " ++
+            (s.ps.map fun (i, sc) => s!"    rw [{sc.inv s!"h{i}"}] at hle") ++
+            (s.ps.map fun (i, sc) => s!"    generalize {sc.decVar i} = p{i} at hle ⊢") ++ #[
+            s!"    rw [callGen_{d}] at hle ⊢",
+            s!"    exact {if isPlain then "Lean.Order.PartialOrder.rel_antisymm hle" else "hle.both"} ({d}_complete {s.argNames})"] ++
+            illTyped f true
+          else if below then #[s!"  callees_{k} {str f.name} (by decide)", ""]
+          else #[s!"  {if isPlain then "run_eq" else "agrees_run"} lookup_{d} {d}_calls {d}_fix (by"] ++
+            hcall.map (indent 4) ++ #["  )", ""]) ++
+        (if isPlain then #[
+          s!"/-- `{f.name}`: " ++ (if eq then "the program equals the generated definition. -/" else
+            "every behaviour of the program is the generated definition's. -/"),
+          s!"theorem {d}_{if eq then "run" else "sound"} {s.binders} (m : Zig.Mem) :",
+          s!"    {related true eq s!"((run program {str f.name} [{s.encArgs}]).run m)"
+            s!"({genResult f s.argNames (gen f) (isMem f)})"} := by",
+          s!"  have h := {d}_callee [{s.encArgs}]"] ++
+          (if eq then #[s!"  rw [h, callGen_{d}]", "  simp only [air_sem]", ""] else
+            #["  replace h := h m", s!"  rw [callGen_{d}] at h", "  exact h", ""])
+        else #[
+          s!"/-- `{f.name}`, a caller of a function with a slice parameter: " ++
+            (if eq then "the program" else "every run of the program that has a behaviour"),
+          "has the generated definition's value or error, and a memory that is the generated one's up to reads of",
+          "the running thread (`Sem.Near`); or the generated run ends in the error of a read (`Sem.ReadErr`):",
+          "it reads every item of the slice, the program only those that it needs. -/",
+          s!"theorem {d}_{if eq then "run" else "sound"} {s.binders} (m : Zig.Mem) (hwf : m.ReadsWf) :",
+          s!"    RelN ReadErr {bool !eq} false ((run program {str f.name} [{s.encArgs}]).run m)",
+          s!"      ({genResult f s.argNames (gen f) (isMem f)}) := by",
+          s!"  have h := {d}_callee [{s.encArgs}] m m (.refl hwf)",
+          s!"  rw [callGen_{d} {s.argNames}] at h",
+          "  simp only [air_sem] at h", "  exact h", ""])
+  out := out.push "/-- The functions in `Zig.MemM` that are certified with their calls, by fully qualified name. -/"
   return out.push ("def callers : Table := [\n" ++
     ",\n".intercalate (callers.toList.map fun f => s!"  {str f.name}") ++ "]\n")
 
@@ -2183,9 +2396,19 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let airName (f : Func) := s!"air_{declOf f.name}"
   let genName (f : Func) := s!"{ns}.{leanDecl f.name}"
   let names := frag.map (·.name)
-  let callers := frag.filter fun f => (viewCallers frag memFuncs).contains f.name
+  let reaching := viewCallers frag memFuncs
   let calling (f : Func) := (callsIn f).any names.contains
   let isMem (f : Func) := memFuncs.contains f.name
+  -- The functions of `callersCert`: `callGen` answers a call with arguments of the parameters' types
+  -- only, which the Lean type of a declared error set does not say. A function in `Zig.MemM` with such
+  -- a call stays in `table`, and so do all its callees (`table` is closed under calls).
+  let calleesOf (f : Func) := frag.filter fun g => (callsIn f).contains g.name
+  let isCaller (f : Func) := reaching.contains f.name || (isMem f && calling f)
+  let mut kept := frag.filter fun f => isMem f && calling f && !reaching.contains f.name &&
+    (#[f] ++ calleesOf f).any fun g => !(declaredErrs g).isEmpty
+  for _ in frag do
+    kept := frag.filter fun g => kept.any fun f => f.name == g.name || (callsIn f).contains g.name
+  let callers := frag.filter fun f => isCaller f && !kept.any (·.name == f.name)
   let enums := enumsOf frag
   let errorNames := frag.any (allInsts ·.body |>.any (·.op.isErrorName))
   -- `head`: the function term (default: the generated definition).
@@ -2268,7 +2491,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   if (errorTableOf funcs).isSome then
     lines := lines ++ #[s!"attribute [local air_sem] {ns}.errorTable", ""]
   if errorNames then if let some f := frag[0]? then lines := lines ++ errorNameDecls f ns
-  -- Functions with a viewed slice parameter, their callers with memory, and the program of the others.
+  -- Functions with a viewed slice parameter, the callers in memory, and the program of the others.
   let views := frag.filter (isView · memFuncs)
   let frag := frag.filter fun f => !isView f memFuncs && !callers.any (·.name == f.name)
   let callees := ((frag ++ views ++ callers).flatMap callsIn).toList.eraseDups
@@ -2281,14 +2504,14 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let reductionLemmasOf (f : Func) :=
     (sourceLemmas.filter fun (n, _) => n == f.name).toList.map (·.2) ++
       (panicLemmas.filter fun (n, _) => (callsIn f).contains n).toList.map (·.2)
-  -- The views, after the functions that they call, and then the callers of the views.
+  -- The views, after the functions that they call, and then the callers in memory.
   let viewSection (theoremOf : Func → String × Bool) : Except String (Array String) := do
-    if views.isEmpty then return #[]
     let asked := (callers.toList.flatMap fun f => (callsIn f).toList).filter fun n => views.any (·.name == n)
-    let viewed ← viewsCert views frag shapes ns genName airName (declOf ·.name) reductionLemmasOf theoremOf asked
+    let viewed ← if views.isEmpty then pure {} else
+      viewsCert views frag shapes ns genName airName (declOf ·.name) reductionLemmasOf theoremOf asked
     if callers.isEmpty then return viewed.lines
     return viewed.lines ++ (← callersCert callers views frag shapes ns genName airName (declOf ·.name)
-      reductionLemmasOf theoremOf isMem viewed)
+      reductionLemmasOf theoremOf isMem viewed reaching parts.declGroups compiled)
   if frag.isEmpty then
     lines := lines ++ (← viewSection fun _ => ("", false))
     lines := lines.push s!"end {ns}.AirCert"

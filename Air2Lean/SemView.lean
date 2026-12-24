@@ -3208,6 +3208,62 @@ theorem RelLe.of_below {le : Bool} {α β : Type} {R : α → β → Prop} {x x'
   | bot => exact .inl ⟨rfl, rfl⟩
   | refl => exact h.weaken
 
+theorem relR_symm {α β : Type} {R : α → β → Prop} {x : Result α} {y : Result β} (h : RelR R x y) :
+    RelR (fun b a => R a b) y x := by
+  unfold RelR at h ⊢
+  rcases hx : x.run with _ | (e | a) <;> rcases hy : y.run with _ | (e' | b) <;> simp only [hx, hy] at h ⊢
+  · exact h.symm
+  · exact h
+
+open Classical in
+/-- **Completeness.** `execFunc_viewCalls` for callees whose answers are known where the view's oracle
+has a behaviour: the step of an induction on the generated definition, whose approximation answers
+the view's calls. -/
+theorem execFunc_viewCalls_ge (prog : Prog) {m₀ m : Mem} (f : Func) (args : List Value)
+    (call callV : Oracle) (V : InstId → Option (Array Value)) (VT : InstId → TyId)
+    (S : List ViewCall)
+    (hro : roBody f V VT S f.body.toList = true) (hargs : ArgsView m₀ f V VT args)
+    (hpure : prog.ticked f.name = false) (hglob : GlobalsRo m₀ f)
+    (hcall : ∀ c ∈ S, ∀ vs m, (∀ p ∈ c.slots, vs[p.1]? = args[p.2]?) → UpToReads m₀ m →
+      RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((callV c.name vs).run m₀) ((call c.name vs).run m))
+    (hm : UpToReads m₀ m) :
+    RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+      ((execFuncV prog callV V f args).run m₀) ((execFunc prog call f args).run m) := by
+  -- `call`, without a behaviour where `callV` has none.
+  let cut : Oracle := fun c vs => fun m => if ((callV c vs).run m₀).run = none then none else (call c vs).run m
+  have hle : cut ⊑ call := fun c vs m => by
+    show (if _ then _ else _ : Result (Value × Mem)) ⊑ _
+    split
+    · exact FlatOrder.rel.bot
+    · exact FlatOrder.rel.refl
+  have h := execFunc_viewCalls false prog f args cut callV V VT S hro hargs hpure hglob (fun c hc vs m hs hm => ?_) hm
+  · have hx : (execFunc prog cut f args).run m ⊑ (execFunc prog call f args).run m := execFunc_le hle prog f args m
+    have h := relLe_false.1 h
+    generalize (execFuncV prog callV V f args).run m₀ = y at h
+    generalize (execFunc prog cut f args).run m = x at h hx
+    cases hx with
+    | bot =>
+      refine .inl ⟨rfl, ?_⟩
+      unfold RelR at h
+      rcases hy : y.run with _ | (e | a)
+      · rfl
+      · rw [hy] at h; exact h.elim
+      · rw [hy] at h; exact h.elim
+    | refl => exact .inr (relR_symm h)
+  · refine .inr ?_
+    have hcall := hcall c hc vs m hs hm
+    show RelR _ (if _ then _ else _ : Result (Value × Mem)) _
+    split
+    · unfold RelR; rename_i hn; rw [hn]; trivial
+    · exact relR_symm (hcall.resolve_left fun h => ‹¬_› h.2)
+
+/-- The motive of that induction is admissible. -/
+theorem relLe_map_adm {α β γ : Type} (R : β → γ → Prop) (f : α → β) (y : Result γ) :
+    admissible (fun x : Result α => RelLe true R (f <$> x) y) := by
+  apply admissible_flatOrder (b := (none : Option (Except Zig.Error α)))
+  exact .inl ⟨rfl, rfl⟩
+
 /-- **Recursion.** Each function of `names` answers as `G`, where it has a behaviour, when it does so
 under every approximation of the program that answers `names` that way (`hstep`: the function's own
 composition step, `execFunc_viewCalls` with `le`). `ready` is what a caller has read: `Zig.readSlice`
