@@ -990,7 +990,7 @@ region is junk and the head's tail (`BumpFacts.cov`) and the shares kept are the
 the regions (`BumpFacts.acct`). The ledger moves to the next epoch (`ledger_bump`), which brings the
 claims back (`EUpd.prevokeC`), so the regions are apart, and each comes out of the junk whole. `P`
 witnesses the regions' world as active. -/
-theorem bumps_release {P : FAssn} (hact : ∀ r, P r → Act r.gh.ls t) :
+theorem bumps_release {P : FAssn} (hact : 1 < vs.length → ∀ r, P r → Act r.gh.ls t) :
     EUpd ((bumps L t vs γ e ei ⋆ epTok γ e Frac.one) ⋆ (L.headMem vs ⋆ P))
       (FAssn.ex fun jh => ⟪(∀ v ∈ vs, (L.buf v).Ok ∧ 0 < (L.q v).val) ∧ L.Labels vs jh⟫ ⋆
         (((gauthP γ (e + 1) GMap.empty t ⋆ LedgerRcpts γ (e + 1) GMap.empty) ⋆ (JunkAt jh ⋆ L.wholes t vs)) ⋆
@@ -1019,9 +1019,15 @@ theorem bumps_release {P : FAssn} (hact : ∀ r, P r → Act r.gh.ls t) :
     (sharesL t (w.kept L vs) ⋆ (JunkAt jh ⋆ (LedgerRcpts γ (e + 1) GMap.empty ⋆ epTok γ (e + 1) Frac.one))))))
     (by ac_rfl)) ?_
   refine EUpd.withFact (φ := vs.Pairwise (RegionsApart L)) (fun m r rF hh h _ => ?_) fun hap => ?_
-  · refine claimed_apart hh h ?_
+  · by_cases hl : 1 < vs.length
+    case neg =>
+      match vs, hl with
+      | [], _ => exact List.Pairwise.nil
+      | [_], _ => exact List.pairwise_singleton ..
+      | _ :: _ :: _, hl => exact absurd hl (by simp)
+    refine claimed_apart hh h ?_
     obtain ⟨r₁, _, -, rfl, -, ⟨r₂, r₃, -, rfl, h2, -⟩⟩ := h
-    exact ((hact r₂ h2).mono (Ghost.ls_add _ _)).mono (Ghost.ls_add' _ _)
+    exact ((hact hl r₂ h2).mono (Ghost.ls_add _ _)).mono (Ghost.ls_add' _ _)
   refine EUpd.trans (EUpd.of_ac (Q := sharesL t (w.kept L vs) ⋆ (claimed L t vs ⋆ (P ⋆ (gauthP γ (e + 1) GMap.empty t ⋆
     (JunkAt jh ⋆ (LedgerRcpts γ (e + 1) GMap.empty ⋆ epTok γ (e + 1) Frac.one)))))) (by ac_rfl)) ?_
   refine EUpd.trans (EUpd.frame (EUpd.regroup (vs.map L.lent) _ (fun d hd => ?_) (fun b => ?_) fun d hd => ?_)) ?_
@@ -1061,6 +1067,47 @@ theorem bumps_act {P : FAssn} {r : Res} (hw : Within (bumps L t vs γ e ei) P) (
   obtain ⟨w, h⟩ := sep_ex.mp h
   exact act_gauthP (P := ((gauthP γ e w.M t ⋆ LedgerRcpts γ e w.M) ⋆ w.parts L t γ e ei vs) ⋆ R)
     (Within.sepL (Within.sepL (Within.sepL (Within.refl _)))) (sep_lift.mp (sep_assoc h)).2 ht
+
+private theorem junk_join {P Q : FAssn} (h₁ : EUpd P Junk) (h₂ : EUpd Q Junk) : EUpd (P ⋆ Q) Junk :=
+  EUpd.trans (EUpd.frame h₁) (EUpd.trans (EUpd.frameL h₂) (EUpd.of_imp fun _ h =>
+    let ⟨_, h⟩ := sep_ex.mp h
+    junk_absorb h))
+
+/-- **Abandoned regions are junk**: a client that does not use its allocator again keeps the bytes
+and forgets the ledger. -/
+theorem bumps_junk (hh : ∀ v ∈ vs, ∀ us, EUpd (L.mem v us) Junk) : EUpd (bumps L t vs γ e ei) Junk := by
+  have hsh : ∀ l : List Piece, EUpd (sharesL t l) Junk := fun l => by
+    induction l with
+    | nil => exact EUpd.of_imp fun _ h => junk_emp h
+    | cons d l ih => exact EUpd.trans EUpd.bshare_drop ih
+  have hse : ∀ {us : List V}, (∀ v ∈ us, ∀ us, EUpd (L.mem v us) Junk) → EUpd (L.sealed γ e us) Junk := fun {us} h => by
+    induction us with
+    | nil => exact EUpd.of_imp fun _ h => junk_emp h
+    | cons v us ih =>
+      refine EUpd.trans (EUpd.of_ac (Q := known (L.buf v).blk (L.buf v).A ⋆ (pcrcpt (L.buf v).ptr
+        (L.buf v).ptr.off.toNat (L.buf v).fin γ e ⋆ (L.mem v us ⋆ L.sealed γ e us)))
+        (by simp only [BumpLayout.sealed]; ac_rfl)) ?_
+      exact Auto.known_drop.trans <| (EUpd.dropL fun _ h => pcrcpt_ghost h).trans <|
+        junk_join (h v (List.mem_cons_self ..) us) (ih fun u hu => h u (List.mem_cons_of_mem _ hu))
+  refine EUpd.trans (EUpd.of_imp fun _ h => sep_emp.mpr h) (bumps_elim fun w hw => ?_)
+  rw [Zig.sep_emp_eq]
+  have hd : EUpd (w.headParts L t γ e ei vs) Junk := by
+    cases vs with
+    | nil => exact EUpd.of_imp fun _ h => junk_emp h
+    | cons v us =>
+      have hs : pshare (L.buf v).ptr w.q (L.buf v).fin t = bshare (L.buf v).blk w.q (L.buf v).fin t :=
+        funext fun _ => propext (pshare_iff (hw.ok v (List.mem_cons_self ..)).1.blk)
+      refine EUpd.trans (EUpd.of_ac (Q := known (L.buf v).blk (L.buf v).A ⋆ (bshare (L.buf v).blk w.q (L.buf v).fin t ⋆
+        (pclaim (L.buf v).ptr ((L.buf v).ptr.off.toNat + ei) (L.buf v).fin (some (γ, e)) ⋆
+          (pcrcpt (L.buf v).ptr (L.buf v).ptr.off.toNat (L.buf v).fin γ e ⋆
+            up (regionIn ((L.buf v).ptr.add (ei : Int)) (L.buf v).A (L.buf v).S (L.buf v).K 1 w.tail)))))
+        (by simp only [BumpV.headParts, hs]; ac_rfl)) ?_
+      exact Auto.known_drop.trans <| EUpd.bshare_drop.trans <| pclaim_drop.trans <|
+        (EUpd.dropL fun _ h => pcrcpt_ghost h).trans <| EUpd.of_imp fun _ h =>
+          junk_absorb (sep_mono_right (fun _ => junk_emp) (sep_emp.mpr h))
+  refine EUpd.trans (EUpd.of_ac (sep_assoc_eq _ _ _)) (EUpd.gauthP_drop.trans <| EUpd.ledgerRcpts_drop.trans <|
+    junk_join hd (junk_join (hse fun v hv => hh v (List.mem_of_mem_tail hv)) (junk_join (hsh w.pool)
+      (EUpd.of_imp fun _ h => h.junk))))
 
 /-! ## What `fsym` reads from the atom -/
 
