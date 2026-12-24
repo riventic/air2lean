@@ -52,7 +52,6 @@ structure Inv (G : ThreadId → Gh) (m : Mem) : Prop where
     (∃ c rK, G 1 = .kid c rK) ∧ ∀ v, v ≠ 0 → v ≠ 1 → G v = .none
   main : ∃ spawned r, G 0 = .main spawned r
   kids : ∀ c r, G 1 = .kid c r → KidA c r
-  spawners : ∀ rec ∈ m.threads, rec.spawner = 0
 
 def proto : Proto Tgt Gh where
   inv := Inv
@@ -104,11 +103,11 @@ theorem ownOf_main (m : Mem) (g : Gh) :
 theorem inv_start {m : Mem} {r rO : Res} {R : FAssn}
     (ho : FOwned (upd (fun _ => rnil) 0 r) rO m)
     (hp : (R ⋆ slot (Array.replicate 8 .undef)) r)
-    (hsz : m.threads.size = 1) (hsp : ∀ rec ∈ m.threads, rec.spawner = 0) :
+    (hsz : m.threads.size = 1) :
     ∃ rP rK, FHeap.Disjoint rP.heap rK.heap ∧ R rP ∧ KidA none rK ∧
       Inv (upd (fun _ => .none) 0 (.main false (rsum rP rK))) m := by
   obtain ⟨rP, rK, hd, rfl, hP, hK⟩ := hp
-  refine ⟨rP, rK, hd, hP, hK, ⟨⟨rO, ?_⟩, ?_, ?_, ?_, ?_, hsp⟩⟩
+  refine ⟨rP, rK, hd, hP, hK, ⟨⟨rO, ?_⟩, ?_, ?_, ?_, ?_⟩⟩
   · rw [ownOf_main]; exact ho
   · intro r h
     cases h
@@ -124,7 +123,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
     {rP rK : Res} (hi : Inv G m) (hg : G 0 = .main false (rsum rP rK))
     (hd : FHeap.Disjoint rP.heap rK.heap) (hK : KidA none rK)
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (child, m'))) :
-    child = 1 ∧ m'.current = 0 ∧
+    child = 1 ∧ m'.current = 0 ∧ m'.threads[1]? = some { spawner := 0, joined := false } ∧
       Inv (upd (upd G 1 (.kid none rK)) 0 (.main true rP)) m' := by
   obtain ⟨hn, hsz⟩ := hi.pre _ hg
   obtain ⟨rfl, hth⟩ := fork_threads hf
@@ -146,7 +145,8 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
       · subst u; simp [hj1, upd, Gh.res]
       · simp [upd, h0, h1]
   rw [hsz] at ho' ⊢
-  refine ⟨rfl, hcur, ⟨⟨rO, by rw [he]; exact ho'⟩, ?_, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨rfl, hcur, by rw [hth, Array.getElem?_push, if_pos hsz.symm],
+    ⟨⟨rO, by rw [he]; exact ho'⟩, ?_, ?_, ?_, ?_⟩⟩
   · intro r h; rw [upd_self] at h; cases h
   · intro r h
     rw [upd_self] at h; cases h
@@ -160,20 +160,6 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
     rw [upd_ne _ _ (by decide), upd_self] at h
     cases h
     exact hK
-  · intro rec hr
-    rw [hth] at hr
-    rcases Array.mem_push.mp hr with hr | rfl
-    · exact hi.spawners rec hr
-    · rfl
-
-/-- Registration changes a TLS field, preserving the invariant's spawner projection. -/
-theorem spawners_setTls {m : Mem} {u : ThreadId} {ids : Array (BlockId × BlockId)}
-    (hsp : ∀ rec ∈ m.threads, rec.spawner = 0) :
-    ∀ rec ∈ (m.setTls u ids).threads, rec.spawner = 0 := by
-  intro rec hr
-  obtain ⟨old, hold, he⟩ := Mem.setTls_spawner hr
-  rw [← he]
-  exact hsp old hold
 
 /-- Pure completion data. Both record equalities are supplied by the existing TLS entry
 and memory-step rules; all metadata projections are derived here, not added as premises. -/
@@ -191,12 +177,6 @@ theorem inv_kid_done {G : ThreadId → Gh} {m mA m' : Mem} {r r' rO : Res} {c : 
       joinedB m' = joinedB (mA.setTls 1 ids) := by unfold joinedB; rw [hth]
       _ = joinedB mA := joinedB_setTls _ _ _
       _ = joinedB m := by unfold joinedB; rw [hA]
-  have hsp : ∀ rec ∈ m'.threads, rec.spawner = 0 := by
-    rw [hth]
-    apply spawners_setTls
-    intro rec hr
-    rw [hA] at hr
-    exact hi.spawners rec hr
   have he : ownOf (upd G 1 (.kid (some c) r')) m' = upd (ownOf G m) 1 r' := by
     funext u
     unfold ownOf
@@ -204,7 +184,7 @@ theorem inv_kid_done {G : ThreadId → Gh} {m mA m' : Mem} {r r' rO : Res} {c : 
     by_cases hu : u = 1
     · subst u; simp [hj, upd, Gh.res]
     · rw [upd_ne _ _ hu, upd_ne _ _ hu]
-  refine ⟨⟨rO, by rw [he]; exact ho'⟩, ?_, ?_, ?_, ?_, hsp⟩
+  refine ⟨⟨rO, by rw [he]; exact ho'⟩, ?_, ?_, ?_, ?_⟩
   · intro rP h0
     rw [upd_ne _ _ (by decide)] at h0
     have hn := (hi.pre rP h0).1 1 (by decide)
@@ -244,6 +224,34 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rP rK : Res} {c : BlockId}
   · rw [hm]
   · rw [hm]; simp [hsz]
 
+/-- **`main`'s join call** consumes the child's handle; nobody's part changes. -/
+theorem inv_call {G : ThreadId → Gh} {m : Mem} {rP : Res} {rec : ThreadRec}
+    (hi : Inv G m) (hg : G 0 = .main true rP) (hr : m.threads[1]? = some rec) :
+    Inv (upd G 0 (.main true rP)) (m.claimed 1 rec) := by
+  rw [← hg, upd_same]
+  have he : ownOf G (m.claimed 1 rec) = ownOf G m := by
+    funext u; unfold ownOf; rw [joinedB_claimed hr]
+  obtain ⟨rO, ho⟩ := hi.own
+  refine ⟨⟨rO, by rw [he]; exact ho.setThread 1 _⟩, fun r h => ?_, fun r h => ?_, hi.main, hi.kids⟩
+  · exact ⟨(hi.pre r h).1, claimed_size.trans (hi.pre r h).2⟩
+  · obtain ⟨hs, hj, hk, hn⟩ := hi.post r h
+    exact ⟨claimed_size.trans hs, by rw [joinedB_claimed hr]; exact hj, hk, hn⟩
+
+/-- **`main`'s join of the child** (a stop): it gets the child's slot, which holds the pointer to the
+dead instance. -/
+theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rP : Res}
+    (hi : Inv (upd G 0 (.main true rP)) m) (hcur : m.current = 0)
+    (hr : m.threads[1]? = some { spawner := 0, joined := false })
+    {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h : ∀ k G₁ m' (c : BlockId) (own : ThreadId → Res) (rO r : Res), n = k + 1 →
+      FOwned (upd own 0 r) rO m' → m'.current = 0 → 0 < m'.threads.size →
+      (KidA (some c) ⋆ (· = rP)) r → Q ((), s) G₁ m' k) :
+    proto.WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q (upd G 0 (.main true rP)) m n := by
+  refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
+    ⟨_, inv_call hi (upd_self _ _ _) hr, fun G₁ m₁ hg hi₁ => ⟨nofun, fun ⟨c, rK, hK⟩ m' hj => ?_⟩⟩
+  obtain ⟨c, rO, r, ho, hc, hsz, hq⟩ := inv_join hi₁ hg hK hj
+  exact h k G₁ m' c _ rO r hk ho hc hsz hq
+
 /-! ## Actual initialization: globals are the protocol frame, never recreated or discarded. -/
 
 def startGlobals : List (Array Byte × Nat × BlockKind) :=
@@ -268,9 +276,8 @@ theorem start_owned :
 theorem start_facts :
     FOwned plainOwn (initRes .fresh startGlobals) { mem0 .fresh with current := 0 } ∧
       plain (plainOwn 0) ∧ (mem0 .fresh).blocks.size = 1 ∧
-      (mem0 .fresh).threads.size = 1 ∧
-      (∀ rec ∈ (mem0 .fresh).threads, rec.spawner = 0) := by
-  exact ⟨start_owned, by rw [plainOwn_zero]; exact plain_intro, rfl, rfl, by decide⟩
+      (mem0 .fresh).threads.size = 1 := by
+  exact ⟨start_owned, by rw [plainOwn_zero]; exact plain_intro, rfl, rfl⟩
 
 /-! ## Program walks -/
 
@@ -290,7 +297,7 @@ theorem inv_alloc {m : Mem} {r rO : Res} {A : Nat} {R : FAssn}
     rw [upd_upd]
   rw [he] at ho
   rw [slot_undef] at hp
-  apply inv_start ho _ (by rw [hth]; rfl) (by rw [hth]; decide)
+  apply inv_start ho _ (by rw [hth]; rfl)
   obtain ⟨rK, rP, hd, he, hk, hp⟩ := hp
   exact sep_comm ⟨rK, rP, hd, he, ⟨A, sep_lift.mpr ⟨ha, hk⟩⟩, hp⟩
 
@@ -300,7 +307,7 @@ theorem inv_spawn_slot {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
     (hk : (up (bytesAt pBlk A 8 .stack (Array.replicate 8 .undef)) ⋆ bext 1 8 .stack) rK)
     (ha : A % 8 = 0)
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (child, m'))) :
-    child = 1 ∧ m'.current = 0 ∧
+    child = 1 ∧ m'.current = 0 ∧ m'.threads[1]? = some { spawner := 0, joined := false } ∧
       Inv (upd (upd G 1 (.kid none rK)) 0 (.main true rP)) m' :=
   inv_spawn hi hg hd ⟨A, sep_lift.mpr ⟨ha, hk⟩⟩ hf
 
@@ -346,7 +353,7 @@ theorem kid_post {G : ThreadId → Gh} {m mA mS m' : Mem} {r r' rO : Res}
   obtain ⟨rD, rS, hd, he, hD, hS⟩ := hq
   have hk : KidA (some c) r' :=
     sep_comm ⟨rD, rS, hd, he, hD, ⟨A, sep_lift.mpr ⟨ha, hS⟩⟩⟩
-  exact ⟨.kid (some c) r', inv_kid_done hi hg ho hk hA hth, ⟨c, r', rfl⟩, by simp [proto]⟩
+  exact ⟨.kid (some c) r', inv_kid_done hi hg ho hk hA hth, ⟨c, r', rfl⟩⟩
 
 theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : Inv G m) :
@@ -388,10 +395,9 @@ theorem main_spec (d : Nat) : proto.WP 0 leaked QM (fun _ => .none) { (mem0 .fre
   letI : Inhabited Res := ⟨rnil⟩
   have := start_facts
   unfold leaked
-  fsym [inv_alloc, inv_spawn_slot, inv_join, slot, KidA, pBlk, proto, QM, start_size,
+  fsym [inv_alloc, inv_spawn_slot, wp_join, slot, KidA, pBlk, proto, QM, start_size,
     frame_dead, still_live (t := 0),
-    FTotalTriple.storeBytesBlock, FTotalTriple.loadBlock_stored, Thread.joinValid, Mem.isGated,
-    @join_run, joinedAll_of_threads]
+    FTotalTriple.storeBytesBlock, FTotalTriple.loadBlock_stored]
 
 /-- **A pointer to a thread-local used after its thread ended never gives a result**, under
 every schedule and every fuel: each run throws or runs out of fuel. -/

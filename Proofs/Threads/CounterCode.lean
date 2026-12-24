@@ -879,7 +879,7 @@ theorem cnt_loc {G : ThreadId → Gh} {m m₁ : Mem} {li : Nat} {k : AccessKind}
     (hcur : m.current < m.threads.size) (hk : k.isAtomic = true)
     (hl : ((locIdx 1 0 4).run (m.recordAt 1 0 4 k)).run = some (.ok (li, m₁))) :
     ∃ tot, CntAt tot li m₁ := by
-  obtain ⟨_, _, _, _, hszR, _, _, _, _, _, _, _, _, hcntR, hfpR⟩ := inv_recordAt n hi hnd hcur
+  obtain ⟨_, _, _, _, _, hszR, _, _, _, _, _, _, _, _, hcntR, hfpR⟩ := inv_recordAt n hi hnd hcur
     (b := 1) (o := 0) (len := 4) (k := k) (hn1 := fun _ h => by subst h; cases hk)
   exact ⟨_, (cntAt_locIdx hcntR (by rw [hszR]; exact Nat.succ_pos _) hl).1⟩
 
@@ -924,7 +924,7 @@ theorem rmw_noErr {G : ThreadId → Gh} {m : Mem} {c : Nat} (hi : Inv n G m) (he
   · refine Proto.loadPrep_noErr (b := 1) (o := 0) (blk := blk) (by simpa using haccW)
       (noRace_b1 hf hcur rfl) ?_
     intro e' h'
-    obtain ⟨_, _, _, _, hszR, _, _, _, _, _, _, _, _, hcntR, hfpR⟩ :=
+    obtain ⟨_, _, _, _, _, hszR, _, _, _, _, _, _, _, _, hcntR, hfpR⟩ :=
       inv_recordAt n hi hnd hcur (b := 1) (o := 0) (len := 4) (k := .atomicWrite) (hn1 := by decide)
     refine Proto.locIdx_noErr (fun i hi' => ?_) (fun hn => (hcntR.2.1 hn).2.2) e' h'
     have hlt := (Array.findIdx?_eq_some_iff_getElem.mp hi').1
@@ -1753,7 +1753,7 @@ theorem final_noErr {G : ThreadId → Gh} {m : Mem} {J : List Nat} {w c : Nat}
   · refine Proto.loadPrep_noErr (b := 1) (o := 0) (blk := blk) (by simpa using hacc)
       (noRace_b1 hf hlt rfl) ?_
     intro e' h'
-    obtain ⟨_, _, _, _, hszR, _, _, _, _, _, _, _, _, hcntR, hfpR⟩ :=
+    obtain ⟨_, _, _, _, _, hszR, _, _, _, _, _, _, _, _, hcntR, hfpR⟩ :=
       inv_recordAt n hi hnd hlt (b := 1) (o := 0) (len := 4) (k := .atomicRead) (hn1 := by decide)
     refine Proto.locIdx_noErr (fun i hi' => ?_) (fun hn => (hcntR.2.1 hn).2.2) e' h'
     have hlt' := (Array.findIdx?_eq_some_iff_getElem.mp hi').1
@@ -1945,7 +1945,7 @@ theorem ex_start {m : Mem} (hpa : PreA m) (hpb : PreB m) : Ex G0 m := by
   · rw [ht] at hr
     simp at hr
     rw [hr]; exact ⟨rfl, rfl⟩
-  · rw [ht, Array.getElem?_eq_none (by simpa using hu)] at hr; cases hr
+  · rw [ht, Array.getElem?_eq_none (show 1 ≤ u from hu)] at hr; cases hr
 
 
 /-- The invariant of `main`'s first loop: slots `0 … local6 - 1` are filled. -/
@@ -2355,7 +2355,11 @@ theorem inv_call {G : ThreadId → Gh} {m : Mem} {s w : Nat} {J : List Nat} {rec
       rw [h1, h2]; exact hsp r₀ (Array.mem_of_getElem? h₀)
     · obtain ⟨r₀, h₀, -, -, -, hjo⟩ := hrow u r hr'
       rw [hjo, hop u r₀ hu h₀]
-      split <;> split <;> split <;> first | rfl | (exfalso; unfold ThreadId at *; omega)
+      by_cases h1 : u = w + 1
+      · rw [if_pos h1, if_pos (Nat.le_of_eq h1)]
+      · by_cases h2 : u ≤ w
+        · rw [if_neg h1, if_pos h2, if_pos (Nat.le_succ_of_le h2)]
+        · rw [if_neg h1, if_neg h2, if_neg (by unfold ThreadId at *; omega)]
 
 /-- The invariant of `main`'s join loop: it joined `local85` threads (the list `J`). -/
 def CounterCode.inv88 (s : K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
@@ -2433,7 +2437,7 @@ theorem CounterCode.loop88_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
     have hopen := hop _ _ (Nat.succ_pos _) hr
     rw [if_neg (Nat.not_succ_le_self _)] at hopen
     have hcall := inv_call n hi₁ he₁ hG4 hcur hr
-    rw [Conc.upd_upd] at hcall
+    rw [Proto.upd_upd] at hcall
     refine WP.bind (WP.joinC hr (handleOpen_own hr (hr₁.1.trans hcur.symm) (hjf hi hG4 hlt₁) hopen
       (.inl hr₁.2)) (fun h => Nat.succ_ne_zero _ (h.trans hcur))
       fun k hk => ⟨_, hcall, fun G₁ m₂ hg₁ hie₂ => ⟨fun _ => ?_, fun hfin m' hj => ?_⟩⟩)

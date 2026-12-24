@@ -35,6 +35,8 @@ inductive Ph where
   | stored
   /-- After the load of `v`. -/
   | got (v : BitVec 32)
+  /-- `main` in its join, which consumed the child's handle. -/
+  | waits (v : BitVec 32)
   /-- The child has ended. -/
   | fin (v : BitVec 32)
   /-- `main` after its join. -/
@@ -47,7 +49,7 @@ def Ph.word : Ph → BitVec 32
 
 /-- What a thread loaded. -/
 def Ph.read : Ph → Option (BitVec 32)
-  | .got v | .fin v | .joined v => some v
+  | .got v | .waits v | .fin v | .joined v => some v
   | _ => Option.none
 
 /-- A thread in `left` or `right`. -/
@@ -59,8 +61,11 @@ def Thr (Y : ThreadId → Ph) (T : Array ThreadRec) : Prop :=
   T[0]? = some { spawner := 0, joined := true } ∧
   ((T.size = 1 ∧ Y 0 = .pre ∧ ∀ u, 1 ≤ u → Y u = .none) ∨
    (T.size = 2 ∧ (∀ u, 2 ≤ u → Y u = .none) ∧
-     ((T[1]? = some { spawner := 0, joined := false } ∧ Run (Y 0) ∧ (Run (Y 1) ∨ ∃ v, Y 1 = .fin v)) ∨
-      (T[1]? = some { spawner := 0, joined := true } ∧ (∃ v, Y 0 = .joined v) ∧ ∃ v, Y 1 = .fin v))))
+     (((T[1]? = some { spawner := 0, joined := false } ∧ Run (Y 0) ∨
+          T[1]? = some { spawner := 0, joined := false, joiner := some 0 } ∧ ∃ v, Y 0 = .waits v) ∧
+        (Run (Y 1) ∨ ∃ v, Y 1 = .fin v)) ∨
+      (T[1]? = some { spawner := 0, joined := true, joiner := some 0 } ∧ (∃ v, Y 0 = .joined v) ∧
+        ∃ v, Y 1 = .fin v))))
 
 /-- **The words and the places**, for `main` at `p` and the child at `q`: `y` is `main`'s word and
 `x` the child's; a loaded value is 0 or 1, and not both threads loaded 0. -/
@@ -84,7 +89,8 @@ def S : ScWords Bool Ph where
     · rcases u with _ | _ | u
       · exact ⟨by rw [hs]; decide, fun h => absurd rfl h⟩
       · refine ⟨by rw [hs]; decide, fun _ => ?_⟩
-        rcases h with ⟨h1, -⟩ | ⟨-, -, h1⟩
+        rcases h with ⟨⟨h1, -⟩ | ⟨h1, -⟩, -⟩ | ⟨-, -, h1⟩
+        · rw [h1]; rfl
         · rw [h1]; rfl
         · exact absurd (.inr h1) hl
       · exact absurd (.inl (hn _ (Nat.le_add_left 2 u))) hl
@@ -106,7 +112,7 @@ def proto (wOf : Tgt → Option Ptr) : Proto Tgt Gh where
   init tgt g := wOf tgt = some sPtr ∧ Slot 8 0 g.1 ∧ g.2 = .go
   fin g := ∃ v, g.2 = .fin v ∧ Slot 8 v g.1
   strict := true
-  joins g := ∃ v, g.2 = .got v
+  joins g := ∃ v, g.2 = .waits v
 
 /-- The protocol is the library's program with shared `seq_cst` words. -/
 theorem isP : S.Of (proto wOf) := ⟨fun _ _ => Iff.rfl, rfl⟩
@@ -122,18 +128,21 @@ private theorem ne2 {u : ThreadId} (h : 2 ≤ u) : u ≠ 0 ∧ u ≠ 1 := by unf
 theorem Thr.of_run (h : Thr Y T) (h0 : Run (Y 0)) : T[0]? = some { spawner := 0, joined := true } ∧
     T.size = 2 ∧ (∀ u, 2 ≤ u → Y u = .none) ∧ T[1]? = some { spawner := 0, joined := false } ∧
       (Run (Y 1) ∨ ∃ v, Y 1 = .fin v) := by
-  obtain ⟨ht, ⟨-, a, -⟩ | ⟨hs, hn, ⟨h1, -, b⟩ | ⟨-, ⟨v, a⟩, -⟩⟩⟩ := h
+  obtain ⟨ht, ⟨-, a, -⟩ | ⟨hs, hn, ⟨⟨h1, -⟩ | ⟨-, v, a⟩, b⟩ | ⟨-, ⟨v, a⟩, -⟩⟩⟩ := h
   · rcases h0 with e | e | ⟨_, e⟩ <;> rw [a] at e <;> cases e
   · exact ⟨ht, hs, hn, h1, b⟩
   · rcases h0 with e | e | ⟨_, e⟩ <;> rw [a] at e <;> cases e
+  · rcases h0 with e | e | ⟨_, e⟩ <;> rw [a] at e <;> cases e
 
-/-- The child before its end, with `main`. -/
-theorem Thr.of_kid (h : Thr Y T) (h1 : Run (Y 1)) : Run (Y 0) := by
-  obtain ⟨-, ⟨-, -, hn⟩ | ⟨-, -, ⟨-, a, -⟩ | ⟨-, -, v, b⟩⟩⟩ := h
-  · have := hn 1 (Nat.le_refl _)
-    rcases h1 with e | e | ⟨_, e⟩ <;> rw [this] at e <;> cases e
-  · exact a
-  · rcases h1 with e | e | ⟨_, e⟩ <;> rw [b] at e <;> cases e
+/-- `main` in its join, with the child. -/
+theorem Thr.of_waits (h : Thr Y T) (h0 : Y 0 = .waits v) :
+    T[0]? = some { spawner := 0, joined := true } ∧ T.size = 2 ∧ (∀ u, 2 ≤ u → Y u = .none) ∧
+      T[1]? = some { spawner := 0, joined := false, joiner := some 0 } := by
+  obtain ⟨ht, ⟨-, a, -⟩ | ⟨hs, hn, ⟨⟨-, a⟩ | ⟨h1, -⟩, -⟩ | ⟨-, ⟨_, a⟩, -⟩⟩⟩ := h
+  · rw [a] at h0; cases h0
+  · rcases a with e | e | ⟨_, e⟩ <;> rw [h0] at e <;> cases e
+  · exact ⟨ht, hs, hn, h1⟩
+  · rw [a] at h0; cases h0
 
 /-- A spawned thread that starts is the child. -/
 theorem Thr.kid_id (h : Thr Y T) {u : ThreadId} (hu : 0 < u) (hg : Y u = .go) : u = 1 := by
@@ -147,15 +156,18 @@ theorem Thr.kid_id (h : Thr Y T) {u : ThreadId} (hu : 0 < u) (hg : Y u = .go) : 
 theorem Thr.main (h : Thr Y T) (h0 : Run (Y 0)) {p : Ph} (hp : Run p) : Thr (upd Y 0 p) T := by
   obtain ⟨ht, hs, hn, h1, b⟩ := h.of_run h0
   exact ⟨ht, .inr ⟨hs, fun u hu => by rw [upd_ne _ _ (ne2 hu).1]; exact hn u hu,
-    .inl ⟨h1, by rw [upd_self]; exact hp, by rwa [upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)]⟩⟩⟩
+    .inl ⟨.inl ⟨h1, by rw [upd_self]; exact hp⟩,
+      by rwa [upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)]⟩⟩⟩
 
 /-- The child moves on in `left`, or ends. -/
 theorem Thr.kid (h : Thr Y T) (h1 : Run (Y 1)) {p : Ph} (hp : Run p ∨ ∃ v, p = .fin v) :
     Thr (upd Y 1 p) T := by
-  have h0 := h.of_kid h1
-  obtain ⟨ht, hs, hn, h1, b⟩ := h.of_run h0
-  exact ⟨ht, .inr ⟨hs, fun u hu => by rw [upd_ne _ _ (ne2 hu).2]; exact hn u hu,
-    .inl ⟨h1, by rwa [upd_ne _ _ (by decide : (0 : ThreadId) ≠ 1)], by rwa [upd_self]⟩⟩⟩
+  obtain ⟨ht, ⟨-, -, hn⟩ | ⟨hs, hn, ⟨a, -⟩ | ⟨-, -, v, b⟩⟩⟩ := h
+  · have := hn 1 (Nat.le_refl _)
+    rcases h1 with e | e | ⟨_, e⟩ <;> rw [this] at e <;> cases e
+  · exact ⟨ht, .inr ⟨hs, fun u hu => by rw [upd_ne _ _ (ne2 hu).2]; exact hn u hu,
+      .inl ⟨by rwa [upd_ne _ _ (by decide : (0 : ThreadId) ≠ 1)], by rwa [upd_self]⟩⟩⟩
+  · rcases h1 with e | e | ⟨_, e⟩ <;> rw [b] at e <;> cases e
 
 theorem word_or (p : Ph) : p.word = 0 ∨ p.word = 1 := by cases p <;> simp [Ph.word]
 
@@ -207,10 +219,10 @@ theorem R_fin (h1 : Y 1 = .got v) (h : S.R Y V T) : S.R (upd Y 1 (.fin v)) V T :
 /-- **`main`'s spawn**: both threads start. -/
 theorem R_spawn (h0 : Y 0 = .pre) (h : S.R Y V T) :
     T.size = 1 ∧ S.R (upd (upd Y T.size .go) 0 .go) V (T.push { spawner := 0, joined := false }) := by
-  obtain ⟨⟨ht, ⟨hs, -, hn⟩ | ⟨-, -, ⟨-, h, -⟩ | ⟨-, ⟨_, h⟩, -⟩⟩⟩, a, b, -⟩ := h
+  obtain ⟨⟨ht, ⟨hs, -, hn⟩ | ⟨-, -, ⟨⟨-, h⟩ | ⟨-, _, h⟩, -⟩ | ⟨-, ⟨_, h⟩, -⟩⟩⟩, a, b, -⟩ := h
   · rw [h0] at b
     rw [hn 1 (Nat.le_refl _)] at a
-    refine ⟨hs, ⟨?_, .inr ⟨by simp [hs], fun u hu => ?_, .inl ⟨?_, ?_, ?_⟩⟩⟩, ?_⟩
+    refine ⟨hs, ⟨?_, .inr ⟨by simp [hs], fun u hu => ?_, .inl ⟨.inl ⟨?_, ?_⟩, ?_⟩⟩⟩, ?_⟩
     · rw [Array.getElem?_push, hs]; exact ht
     · rw [hs, upd_ne _ _ (ne2 hu).1, upd_ne _ _ (ne2 hu).2]
       exact hn u (Nat.le_of_succ_le hu)
@@ -221,12 +233,24 @@ theorem R_spawn (h0 : Y 0 = .pre) (h : S.R Y V T) :
       exact ⟨a, b, nofun, nofun, nofun⟩
   · rcases h with e | e | ⟨_, e⟩ <;> rw [h0] at e <;> cases e
   · rw [h0] at h; cases h
+  · rw [h0] at h; cases h
+
+/-- **`main`'s join call**: it consumes the child's handle. -/
+theorem R_call (h0 : Y 0 = .got v) (h : S.R Y V T) :
+    S.R (upd Y 0 (.waits v)) V (T.set! 1 { spawner := 0, joined := false, joiner := some 0 }) := by
+  obtain ⟨ht, a, b, c, d, e⟩ := h
+  obtain ⟨ht, hs, hn, -, h1⟩ := ht.of_run (.inr (.inr ⟨_, h0⟩))
+  rw [h0] at b c e
+  refine ⟨⟨by simp [Array.set!_eq_setIfInBounds, ht], .inr ⟨by simp [hs], fun u hu => ?_,
+    .inl ⟨.inr ⟨by simp [Array.set!_eq_setIfInBounds, hs], _, upd_self _ _ _⟩, ?_⟩⟩⟩, a, b, c, d, e⟩
+  · rw [upd_ne _ _ (ne2 hu).1]; exact hn u hu
+  · rwa [upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)]
 
 /-- **`main`'s join** of the ended child. -/
-theorem R_join {w : BitVec 32} (h0 : Y 0 = .got v) (h1 : Y 1 = .fin w) (h : S.R Y V T) :
-    S.R (upd Y 0 (.joined v)) V (T.set! 1 { spawner := 0, joined := true }) := by
+theorem R_join {w : BitVec 32} (h0 : Y 0 = .waits v) (h1 : Y 1 = .fin w) (h : S.R Y V T) :
+    S.R (upd Y 0 (.joined v)) V (T.set! 1 { spawner := 0, joined := true, joiner := some 0 }) := by
   obtain ⟨ht, a, b, c, d, e⟩ := h
-  obtain ⟨ht, hs, hn, -, -⟩ := ht.of_run (.inr (.inr ⟨_, h0⟩))
+  obtain ⟨ht, hs, hn, -⟩ := ht.of_waits h0
   rw [h0] at b c e
   refine ⟨⟨by simp [Array.set!_eq_setIfInBounds, ht], .inr ⟨by simp [hs], fun u hu => ?_,
     .inr ⟨by simp [Array.set!_eq_setIfInBounds, hs], ⟨_, upd_self _ _ _⟩, w, ?_⟩⟩⟩, a, b, c, d, e⟩
@@ -236,26 +260,22 @@ theorem R_join {w : BitVec 32} (h0 : Y 0 = .got v) (h1 : Y 1 = .fin w) (h : S.R 
 /-- After the join `main` joined every other thread. -/
 theorem Thr.joined (h : Thr Y T) (h0 : Y 0 = .joined v) :
     ∀ u < T.size, u ≠ 0 → ∃ r, T[u]? = some r ∧ r.spawner = 0 ∧ r.joined = true := by
-  obtain ⟨-, ⟨hs, -, -⟩ | ⟨hs, -, ⟨-, a, -⟩ | ⟨h1, -, -⟩⟩⟩ := h
+  obtain ⟨-, ⟨hs, -, -⟩ | ⟨hs, -, ⟨⟨-, a⟩ | ⟨-, _, a⟩, -⟩ | ⟨h1, -, -⟩⟩⟩ := h
   · intro u hu h; unfold ThreadId at *; omega
   · rcases a with e | e | ⟨_, e⟩ <;> rw [h0] at e <;> cases e
+  · rw [h0] at a; cases a
   · intro u hu h
     obtain rfl : u = 1 := by unfold ThreadId at *; omega
     exact ⟨_, h1, rfl, rfl⟩
 
-theorem Thr.joinedAll {m : Mem} (h : Thr Y m.threads) (h0 : Y 0 = .joined v) : joinedAll 0 m := by
-  intro r hr _
+theorem Thr.allConsumed {m : Mem} (h : Thr Y m.threads) (h0 : Y 0 = .joined v) :
+    allConsumed m := by
+  intro r hr
   obtain ⟨u, hu, rfl⟩ := Array.mem_iff_getElem.mp hr
   by_cases e : u = 0
   · subst e; have := h.1; rw [Array.getElem?_eq_getElem hu] at this; rw [Option.some.inj this]
   · obtain ⟨r, h1, -, h2⟩ := h.joined h0 u hu e
     rw [Array.getElem?_eq_getElem hu] at h1; rw [Option.some.inj h1]; exact h2
-
-/-- `main` spawned every thread. -/
-theorem Thr.spawners {m : Mem} (h : Thr Y m.threads) : ∀ r ∈ m.threads, r.spawner = 0 := by
-  obtain ⟨h0, ⟨hs, -⟩ | ⟨hs, -, ⟨h1, -⟩ | ⟨h1, -⟩⟩⟩ := h
-  · exact spawners_of_two h0 rfl (.inl hs)
-  all_goals exact spawners_of_two h0 rfl (.inr ⟨hs, _, h1, rfl⟩)
 
 end
 

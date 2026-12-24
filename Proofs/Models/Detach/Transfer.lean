@@ -95,7 +95,7 @@ def proto : Proto Tgt Gh where
     | .b h => g = .b .holds ∧ h = 1
   fin g := g = .a true ∨ g = .b .done
   strict := true
-  rank := rank
+  rank _ _ u := rank u
 
 /-- `main`'s post: the result, every handle consumed, and `A`'s by `B`. -/
 def QM (v : BitVec 8) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=

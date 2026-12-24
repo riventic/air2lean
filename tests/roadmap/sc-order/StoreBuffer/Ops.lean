@@ -191,9 +191,7 @@ theorem kid_id (hi : (proto wOf).inv G m) {u : ThreadId} (hu : 0 < u) (hg : (G u
 /-- **The child's end** (`QKid`). -/
 theorem kid_end (hi : (proto wOf).inv (upd G 1 (r, .got v)) m) (hr : Slot 8 v r) :
     (proto wOf).QKid 1 () G m n := by
-  have hi' := isP.move (.fin v) hi fun _ _ => R_fin
-  obtain ⟨_, -, hR⟩ := isP.rel hi'
-  exact ⟨_, hi', ⟨v, rfl, hr⟩, fun _ => joinedAll_of_main hR.1.spawners (by decide)⟩
+  exact ⟨_, isP.move (.fin v) hi fun _ _ => R_fin, v, rfl, hr⟩
 
 private theorem ext_left {a b : Array Byte} {i j : Nat} (h : j ≤ a.size) :
     (a ++ b).extract i j = a.extract i j := by
@@ -298,7 +296,7 @@ theorem whole {a b x y : BitVec 32} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil 
 /-- **`main`'s join of the child**: `main` has the whole `Shared` again, as one thread's memory: the
 two results `a` (the child's) and `b`, not both 0. -/
 theorem wp_join {b : BitVec 32} (hr : Slot 12 b r)
-    (hi : (proto wOf).inv (upd G 0 (r, .got b)) m)
+    (hi : (proto wOf).inv (upd G 0 (r, .got b)) m) (hcur : m.current = 0)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' r' Al bs (x y a : BitVec 32), n = k + 1 → m'.current = 0 →
       FOwned (upd (fun _ => rnil) 0 r') rnil m' →
@@ -306,12 +304,15 @@ theorem wp_join {b : BitVec 32} (hr : Slot 12 b r)
       bs.size = 16 → Enc.decode (bs.extract 0 4) = pure x → Enc.decode (bs.extract 4 8) = pure y →
       Enc.decode (bs.extract 8 12) = pure a → Enc.decode (bs.extract 12 16) = pure b →
       (a = 0 ∨ a = 1) → (b = 0 ∨ b = 1) → ¬ (a = 0 ∧ b = 0) → 0 < m'.threads.size →
-      joinedAll 0 m' → Q ((), s) G₁ m' k) :
+      allConsumed m' → Q ((), s) G₁ m' k) :
     (proto wOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
-  refine isP.join_wp (.joined b)
-    (by rintro (h | ⟨_, h⟩) <;> cases h) (by decide) (by decide)
-    (by show (0 : Nat) < 1; decide) ⟨b, rfl⟩ hi
+  refine isP.join_wp (.waits b) (.joined b)
+    (by rintro (h | ⟨_, h⟩) <;> cases h) (by rintro (h | ⟨_, h⟩) <;> cases h) (by decide) (by decide)
+    (fun _ _ => by show (0 : Nat) < 1; decide) ⟨b, rfl⟩ hi hcur
     (fun Y V T hR h0 => (hR.1.of_run (h0 ▸ .inr (.inr ⟨_, rfl⟩))).2.2.2.1)
+    (fun Y V T hR h0 => R_call h0 hR) (fun Y V T hR h0 => (hR.1.of_waits h0).2.2.2)
+    (fun Y V m hR h0 => joinCycle_of_free fun r h => .inl (by
+      rw [(hR.1.of_waits h0).1] at h; cases h; rfl))
     (fun Y V T g ⟨w, hg, _⟩ h1 h0 => R_join h0 (h1.trans hg)) fun k G₁ m' hk hfin _ hd hc hi' => ?_
   obtain ⟨a, hga, ha⟩ := hfin
   obtain ⟨-, V, rE, hV, ⟨hT, -, -, h1, h2, h3⟩, hE, ho⟩ := isP.finish (fun r hr l => by
@@ -323,7 +324,7 @@ theorem wp_join {b : BitVec 32} (hr : Slot 12 b r)
   obtain ⟨Al, bs, hE, hAl, hs, f1, f2, f3, f4⟩ := whole ho ht (blk_of hi') (hV false) (hV true)
     (sep_mono_left (fun _ e => by subst e; exact ⟨_, _, hd, rfl, hr, ha⟩) hE)
   exact h k G₁ m' rE Al bs _ _ a hk hc ho hE hAl hs f1 f2 f3 f4 (h2 a rfl) (h1 b rfl)
-    (fun ⟨ha, hb⟩ => h3 ⟨by rw [hb]; rfl, by rw [ha]; rfl⟩) ht (hT.joinedAll (upd_self _ _ _))
+    (fun ⟨ha, hb⟩ => h3 ⟨by rw [hb]; rfl, by rw [ha]; rfl⟩) ht (hT.allConsumed (upd_self _ _ _))
 
 end StoreBufferClient
 end Zig

@@ -151,7 +151,7 @@ def G0 : ThreadId → Gh := fun u => if u = 0 then .pre rnil else .none
 /-- Every thread record is consumed, also after a stop (only `current` changes). -/
 theorem consumed_cur {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) {c : ThreadId} :
     allConsumed { m with current := c } :=
-  allConsumed_of (Inv.shape hi)
+  allConsumed_of (hi : Inv G m).shape
 
 /-- The worker is thread 1 and owns its buffer. -/
 theorem kid_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r : Res} {p : Ptr}

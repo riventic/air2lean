@@ -205,7 +205,7 @@ theorem read_task {errs : List IoError} (hC : Contract H.ops errs) {fd : BitVec 
 /-- What the parent's run ends with: the answer's result, the host after exactly one request, every
 task joined and every block freed. -/
 def awaitPost (H : Host) (h : Handle) (v : Except ErrName (BitVec 8)) (m : Mem) : Prop :=
-  v = awaited (H.afterRead h 1).1 ∧ m.host = (H.afterRead h 1).2 ∧ joinedAll 0 m ∧ Freed m
+  v = awaited (H.afterRead h 1).1 ∧ m.host = (H.afterRead h 1).2 ∧ allConsumed m ∧ Freed m
 
 /-- The memory at program start in the host environment `H`. -/
 def start (σ : Placement) (H : Host) : Mem := { mem0 σ with host := H }
@@ -360,7 +360,7 @@ theorem awaitRead_result {errs : List IoError} (hC : Contract H.ops errs) {fd : 
     (henv : env.spawn = .available) {σ : Placement} (io : Io) {fuel : Nat} {o : Nat → Nat}
     {v : Except ErrName (BitVec 8)} {m : Mem}
     (hrun : (Sched.run env dispatch fuel o (awaitRead io fd) (start σ H)).run = some (.ok (v, m))) :
-    v = awaited (H.afterRead h 1).1 ∧ m.host = (H.afterRead h 1).2 ∧ joinedAll 0 m ∧ Freed m := by
+    v = awaited (H.afterRead h 1).1 ∧ m.host = (H.afterRead h 1).2 ∧ allConsumed m ∧ Freed m := by
   obtain ⟨_, _, hq⟩ := (readProto H h fd).run_sound env (Proto.of_available henv) dispatch
     (fun _ => .none) (read_task hC hfd ho) (fun _ _ _ _ _ hq => hq.2.2.1) rfl
     (awaitRead_main hC hfd ho σ io) hrun

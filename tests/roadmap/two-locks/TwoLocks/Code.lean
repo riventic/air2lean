@@ -266,7 +266,7 @@ theorem dispatch_wp (hgv : K.P.Gives (K.M.env ⟨⟩)) (tgt : Tgt) (g : Gh) (hg 
 
 /-- `main`'s post: 24, with every thread joined. -/
 def QM (v : Except ErrName (BitVec 32)) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  v = .ok 24 ∧ joinedAll 0 m
+  v = .ok 24 ∧ allConsumed m
 
 /-- **`twoLocks`**, from the start memory `m₀` of globals that fit and give the site's
 environment; the `Pair` is the block after them. -/
@@ -282,9 +282,9 @@ theorem main_wp (hgv : K.P.Gives (K.M.env ⟨⟩)) {σ₀ : Placement}
   have hzM : (Enc.encode K.zM).size = 4 := by rw [K.zM_bytes]; decide +kernel
   rw [K.main_eq, mainOf]
   fsym [FTriple.allocStack', inv_start (hc := K.hM) (wOf := K.wOf) (hrG := hrG),
-    inv_spawn (hc := K.hM) (wOf := K.wOf), K.work_wp hgv, inv_joins (hc := K.hM) (wOf := K.wOf),
+    inv_spawn (hc := K.hM) (wOf := K.wOf), K.work_wp hgv,
     wp_join (hc := K.hM) (wOf := K.wOf), K.read_wp hgv, freeable_done (hc := K.hM) (wOf := K.wOf),
-    joined_free (hc := K.hM) (wOf := K.wOf), K.hsw, K.p_init, K.zM_bytes, K.Fm.fin_ret, QM, hb]
+    consumed_free (hc := K.hM) (wOf := K.wOf), K.hsw, K.p_init, K.zM_bytes, K.Fm.fin_ret, QM, hb]
 
 /-! ## The results, for every mutex
 

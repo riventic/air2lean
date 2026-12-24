@@ -132,7 +132,7 @@ theorem twice_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)
     next_wp F io hF (.inl ⟨rfl, rfl⟩), next_wp F io hF (.inr ⟨rfl, rfl⟩), Ph.val,
     wp_reset (taskOf := taskOf io) (ioEvent F) rfl, wp_isSetF (taskOf := taskOf io) (ioEvent F) rfl,
     wp_join1 (taskOf := taskOf io), wp_join2 (taskOf := taskOf io),
-    StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), joinedAll_of_threads,
+    StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), allConsumed_of_threads,
     hsw, hb]
 
 end Walks
