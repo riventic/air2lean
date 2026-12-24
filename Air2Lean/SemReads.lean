@@ -402,7 +402,7 @@ theorem of_update {x : MemM α} (f : Mem → Result (α × Mem)) (hx : ∀ m, x.
       p.2.current = m.current ∧ p.2.footprint = m.footprint ∧ p.2.clocks = m.clocks) :
     ReadCongr x := by
   refine ⟨fun m m' h => ?_⟩
-  rw [hx, hx, h.eq_with, hf]
+  rw [hx, hx, h.eq_with, hf m m'.footprint m'.clocks]
   refine relR_map_self _ fun p hp => ?_
   obtain ⟨h1, h2, h3⟩ := hk m p hp
   exact ⟨rfl, h.update h1 h2 h3⟩
@@ -423,6 +423,10 @@ theorem get_read (g : Mem → Result α) (hg : ∀ m fp ck, g { m with footprint
 
 theorem access (p : Ptr) (n al : Nat) : ReadCongr (do (← get).access p n al : MemM (BlockId × Block × Nat)) :=
   get_read (·.access p n al) fun _ _ _ => rfl
+
+theorem access_bind (p : Ptr) (n al : Nat) {k : BlockId × Block × Nat → MemM α} (hk : ∀ r, ReadCongr (k r)) :
+    ReadCongr (do let r ← (← get).access p n al; k r) := by
+  simpa only [bind_assoc] using (access p n al).bind hk
 
 theorem recordAccess (b : BlockId) (o n : Nat) (k : AccessKind) : ReadCongr (Zig.recordAccess b o n k) := by
   refine ⟨fun m m' h => ?_⟩
@@ -447,12 +451,8 @@ theorem recordAccessIn (b : BlockId) (blk : Block) (o n : Nat) (k : AccessKind) 
     · exact .pure _
   · exact .recordAccess ..
 
-theorem loadBytes (p : Ptr) (n al : Nat) (k : AccessKind) : ReadCongr (Zig.loadBytes p n al k) := by
-  have h := (access p n al).bind (f := fun r => do
-    Zig.recordAccessIn r.1 r.2.1 r.2.2 n k
-    Pure.pure (r.2.1.bytes.extract r.2.2 (r.2.2 + n))) fun r =>
-      (recordAccessIn ..).bind fun _ => .pure _
-  simpa only [Zig.loadBytes, bind_assoc] using h
+theorem loadBytes (p : Ptr) (n al : Nat) (k : AccessKind) : ReadCongr (Zig.loadBytes p n al k) :=
+  access_bind _ _ _ fun _ => (recordAccessIn ..).bind fun _ => .pure _
 
 theorem setBlock (b : BlockId) (blk : Block) :
     ReadCongr (do let m ← get; set { m with blocks := m.blocks.set! b blk } : MemM Unit) :=
@@ -601,13 +601,12 @@ theorem optSetSome [Enc α] (p : Ptr) : ReadCongr (Zig.optSetSome α p) :=
 
 theorem memset [Enc α] (al : Nat) (p : Ptr) (n : BitVec 64) (v : Option α) :
     ReadCongr (Zig.memset al p n v) :=
-  .ite (.pure _) ((access ..).bind fun _ => storeBytes ..)
+  .ite (.pure _) (access_bind _ _ _ fun _ => storeBytes ..)
 
 theorem memmove (size da sa : Nat) (d s : Ptr) (n : BitVec 64) : ReadCongr (Zig.memmove size da sa d s n) := by
   unfold Zig.memmove
   refine .ite (.pure _) ?_
-  exact (access d (n.toNat * size) da).bind fun _ =>
-    (loadBytes s (n.toNat * size) sa .read).bind fun _ => storeBytes ..
+  exact access_bind _ _ _ fun _ => (loadBytes ..).bind fun _ => storeBytes ..
 
 theorem memcpy (size da sa : Nat) (d s : Ptr) (n k : BitVec 64) : ReadCongr (Zig.memcpy size da sa d s n k) :=
   .ite (.throw _) (memmove ..)
