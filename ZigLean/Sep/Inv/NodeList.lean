@@ -34,11 +34,6 @@ theorem listSeg_append {tl : Option Ptr} {ys : List V} : ∀ {xs : List V} {hd :
     · obtain ⟨p, q, hp, h⟩ := listSeg_cons h
       exact ⟨p, q, sep_lift.mpr ⟨hp, by rw [show xs.append ys = xs ++ ys from rfl, listSeg_append]; exact sep_mono_right (fun _ h => ⟨md, h⟩) h⟩⟩
 
-/-- `null` starts no segment that ends at a node. -/
-@[fsym_facts] theorem facts_listSeg_none {p : Ptr} : ∀ {vs : List V}, Auto.AtomFacts (listSeg N none (some p) vs) False
-  | [], _, h => nomatch h.1
-  | _ :: _, _, ⟨_, _, h⟩ => nomatch (sep_lift.mp h).1
-
 end Append
 
 namespace NodeLayout
@@ -80,10 +75,6 @@ theorem chain_seg : ∀ {ns : List ChildNode} {x : Option Ptr}, Y.Chain CI ns x 
       obtain ⟨hf, h⟩ := sep_lift.mp (sep_assoc h)
       exact ⟨i, nxt, buf, sep_lift.mpr ⟨hf, of_eq (by ac_rfl) h⟩⟩
 
-/-- The capacity of an append. -/
-@[simp, fsym_arith] theorem cap_append (xs ys : List ChildNode) : Y.cap (xs ++ ys) = Y.cap xs + Y.cap ys := by
-  simp [cap]
-
 /-- The last node of a list. -/
 def lastN (ns : List ChildNode) : Option Ptr := ns.getLast?.map ChildNode.N
 
@@ -91,8 +82,6 @@ def lastN (ns : List ChildNode) : Option Ptr := ns.getLast?.map ChildNode.N
 
 @[simp, fsym_arith] theorem lastN_snoc (ns : List ChildNode) (nd : ChildNode) : lastN (ns ++ [nd]) = some nd.N := by
   simp [lastN]
-
-@[simp, fsym_arith] theorem lastN_one (nd : ChildNode) : lastN [nd] = some nd.N := rfl
 
 /-- The last node of a list told as the nodes before and after one of its nodes: a change of that node that keeps
 its pointer keeps the last node. -/
@@ -158,10 +147,6 @@ block is known there; the fact waits for the node's (the branch of a pointer com
   rw [List.nodup_append] at this
   exact this.2.2 (b, N.off.toNat) (mem_locRange.mpr ⟨rfl, by omega, by omega⟩) (b, N.off.toNat)
     (mem_locRange.mpr ⟨rfl, by omega, by omega⟩) rfl
-
-/-- **An opened node is whole again.** -/
-theorem wholeAt_close {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} : EUpd (Y.NodeAt CI N nd nxt) (Y.WholeAt CI N nd nxt) :=
-  EUpd.of_imp fun _ h => h
 
 /-- The passed nodes as one segment. -/
 private theorem search_seg {x y it bp b : Option Ptr} {r : Res} (h : Y.Search CI x y it bp b r) :

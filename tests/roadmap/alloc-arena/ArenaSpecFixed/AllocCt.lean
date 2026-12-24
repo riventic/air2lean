@@ -29,7 +29,10 @@ theorem alloc_ct : AllocCt tables fun ctx len k ra => heap_ArenaAllocator_alloc 
   · unfold heap_ArenaAllocator_alloc
     by_cases hc : len.toNat + 2 ^ k < 2 ^ 64
     · fsym [loop31_run CI h γ e ctx len k hl hk hc hfit]
-    · fsym
+    · refine CTriple.post (Q := fun r => ⟪r = none⟫ ⋆ FAssn.ex fun u : Option Ptr => FAssn.ex fun f : Option Ptr => At CI γ e ctx φ u f)
+        (by fsym) fun r _ h => ?_
+      obtain ⟨rfl, h'⟩ := sep_lift.mp h
+      exact at_none CI γ e ctx h'
   · obtain ⟨cu, x⟩ := sep_ex.mp (sep_assoc x)
     obtain ⟨cf, x⟩ := sep_ex.mp x
     obtain ⟨u, x⟩ := sep_ex.mp x
