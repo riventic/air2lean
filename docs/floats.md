@@ -342,9 +342,10 @@ records that.
 
 - compiler_rt's routines are Zig code, so their translation can prove it. Nothing does yet: the
   translated code cannot be bound to a program's call (register X01, two build profiles), so the
-  hypothesis stays open and has no premise. It is false for some: 0.14.1's `f32` `@exp2` returns 0 for
-  results below the normal range and its `f64` `@log` is off by 2^43 units at the smallest
-  subnormals, and the `f128` exponentials and logarithms compute in `f64` before 0.17.1.
+  hypothesis stays open and has no premise. The native rows refute it for some routines (§Error bounds): the `f64`
+  `@log2` and `@log10` of every version at subnormal operands, the `f64` `@log` of 0.14.1 and 0.15.2 there, the `f32`
+  `@exp2` of 0.14.1 where the result is subnormal, and the `f80` and `f128` exponentials and logarithms before
+  0.17.1, which compute in `f64`.
 - The platform's routines have it only by premise [MTH-08](premises.md#mth-08), which
   `--assume-platform-libm` admits per profile and records in the header (`"admission":
   "platform-libm"`, `"platform_libm": "musl"`). The translator rejects the flag for a program without
@@ -359,7 +360,9 @@ records that.
   hypothesis open for them.
 
 `tests/roadmap/libm-contract/native.py` checks the rows of `native.zig` against the contract with its
-own multi-precision reference and a declared bound per operation (one unit; `@tan` three).
+own multi-precision reference and a declared bound per operation (one unit; `@tan` three). `bounds.py` (§Error bounds)
+has more operands: every `f16`, and in the other formats those near the ends of the ranges, the exact results and the steps
+of a routine's table.
 
 ### Error bounds
 
@@ -392,10 +395,12 @@ so the window never amplifies a sample, and that it is within `3 (u + η)` of `(
 `LibmBound 0`. That is a hypothesis of the theorems. The native rows below support it.
 
 **What the native routines meet.** `bounds.py` runs `bounds.zig` and gives the least `k` that no row refutes
-(`bounds.json`). `f16` and `f32` are run at every operand. `f64`, `f80` and `f128` are run at a sample with the
-operands nearest to a multiple of `π/2` and huge ones, which can refute a bound and prove none. `–`
-means that no `k` up to 8 holds: do not assume a bound there. A row holds for Debug and ReleaseSafe unless it
-names one.
+(`bounds.json`). It judges each result by exact arithmetic. All eight operations are run at every `f16`, and `@sin`,
+`@cos` and `@tan` at every `f32`. The rest is a sample: for the three the operands nearest to a multiple of `π/2`
+and huge ones, for the others the operands named above. A sample can refute a bound and prove none. `–`
+means that no `k` up to 8 holds, or that a result breaks the contract in another way (a number where a NaN is due): do not
+assume a bound there. For an exponential or a logarithm, 0 means that no row refutes `LibmContract`, and
+everything else that a row does. A row holds for Debug and ReleaseSafe unless it names one.
 
 | Bounds of `@sin` `@cos` `@tan` | `f16` | `f32` | `f64` | `f80` | `f128` |
 |---|---|---|---|---|---|
@@ -414,6 +419,19 @@ names one.
   ([upstream draft](upstream/compiler-rt-extended-trig-reduction.md)). Only musl's `sinl` and
   `cosl`, linked at 0.14.1 and 0.15.2, meet a bound: 0 for the `f80` of x86_64-linux, 1 for the `f128` of
   aarch64-linux.
+- **Exponentials and logarithms in `f16` and `f32`** are faithful in every build run, but for the `f32` `@exp2` of 0.14.1's
+  compiler_rt, which is 0 where the result is subnormal (`LibmClient.exp2_f32_subnormal`). For `f16` these are all
+  operands, so the sample caveat does not apply.
+- **`f64` `@log2` and `@log10`** of compiler_rt are up to `10^-6` off, about 5 million units, at subnormal operands in all
+  four versions: they mix the high word of the scaled operand with the low word of the unscaled one
+  ([upstream draft](upstream/compiler-rt-log-f64-subnormal.md), `LibmClient.log2_f64_subnormal`, `log10_f64_subnormal`). `@log`
+  has the error at 0.14.1 and 0.15.2 (`log_f64_subnormal`), at 0.14.1 with a wrong exponent too
+  (`log_f64_subnormal_exponent`). The routines that premise MTH-08 covers have none of these errors.
+- **`f80` and `f128` exponentials and logarithms** of compiler_rt compute in `f64` up to 0.16.0: `inf` from `e^710` on
+  (`LibmClient.exp_via_f64`), and `-inf` instead of a NaN at the least negative operand (`log_f80_via_f64`,
+  `log_f128_via_f64`). No row refutes those of 0.17.1. musl's `f128` ones on aarch64 have such errors at every version, 0.17.1
+  included (its `@exp2` gives 0 for the subnormal `2^-16446`, `exp2_f128_musl`), and its `f80` `@exp` and `@log10` on x86_64
+  are one float off the faithful ones at some operands (`exp_f80_musl`).
 - **`f16` `@tan` overflows** at two operands, `±177.5`, with the sign of the exact value, which
   `LibmContract` accepts. All builds give the same result at every finite operand (one digest), and on aarch64-macos
   the results at all 65536 encodings meet the contract's conditions (`native.judge`, all four versions).
@@ -421,7 +439,9 @@ names one.
 
 `tests/roadmap/libm-contract/LibmClient/Refute.lean` proves the refutations by the kernel from the one recorded
 result, so a false contract stays refutable: `@exp` on `f128` computed in `f64` breaks `LibmContract` and
-every bound up to `2^100`.
+every bound up to `2^100`. An error of one unit in an exponential needs an estimate `(1 + q/n)^n` with a huge `n`; the
+kernel bounds it by squarings that round down. For the logarithms to a base there is no such certificate, so the one
+unit of musl's `f80` `@log10` is refuted by `bounds.py` alone.
 
 ### Monotonicity
 

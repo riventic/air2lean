@@ -43,19 +43,125 @@ private theorem refute_above (x b : Zig.Float fmt) {q above d : Rat} (hc : op.Ab
   rw [(B x).le q b above d hx.1 hx.2.1 hc hx.2.2] at hr
   exact absurd hr (by decide)
 
-/-- The `f128` `@exp` of Zig 0.14.1 and 0.15.2 computes in `f64`: `@exp(1000)` is `inf`, but
-`e^1000 ≤ 2^1990`. No bound up to `2^100` units holds. -/
-theorem exp_f128_via_f64 {f : F128 → F128}
-    (h : f ⟨0x4008f400000000000000000000000000⟩ = .inf false) : ¬ LibmBound (2 ^ 100) .exp .f128 f :=
-  refute_above ⟨0x4008f400000000000000000000000000⟩ ⟨0x47cf0000000000000000000000000000⟩
-    (q := 1000) (above := 2 ^ 1990) (d := 2 ^ 2000)
-    ⟨2048, ⟨by decide +kernel, by decide +kernel⟩, by decide +kernel⟩ (by decide +kernel)
+/-! ## Exponentials and logarithms
+
+An error of a few units needs an estimate `(1 + q / n) ^ n` with an index `n` that no kernel can expand. `sqrDown`
+bounds it from below by squarings that round down. -/
+
+/-- `x ^ (2 ^ k)`, rounded down to a multiple of `2 ^ -P` after each squaring. -/
+private def sqrDown (P : Nat) : Nat → Rat → Rat
+  | 0, x => x
+  | k + 1, x => sqrDown P k ((x * x * 2 ^ P).floor / 2 ^ P)
+
+private theorem sqrDown_le (P : Nat) : ∀ (k : Nat) {x : Rat}, 0 ≤ x → sqrDown P k x ≤ x ^ (2 ^ k)
+  | 0, x, _ => by rw [sqrDown, Nat.pow_zero, Rat.pow_one]; exact Rat.le_refl
+  | k + 1, x, hx => by
+    have hP : (0 : Rat) < 2 ^ P := Rat.pow_pos (by decide)
+    have hxx := Rat.mul_nonneg hx hx
+    have hf : (0 : Rat) ≤ (x * x * 2 ^ P).floor := by
+      exact_mod_cast Rat.le_floor_iff.mpr (by simpa using Rat.mul_nonneg hxx (Rat.le_of_lt hP))
+    have he : ((x * x * 2 ^ P).floor / 2 ^ P : Rat) * 2 ^ P = (x * x * 2 ^ P).floor := Rat.div_mul_cancel (by grind)
+    have h0 : (0 : Rat) ≤ (x * x * 2 ^ P).floor / 2 ^ P :=
+      Rat.le_of_mul_le_mul_right (by rw [he, Rat.zero_mul]; exact hf) hP
+    have h1 : ((x * x * 2 ^ P).floor / 2 ^ P : Rat) ≤ x * x :=
+      Rat.le_of_mul_le_mul_right (by rw [he]; exact Rat.floor_le _) hP
+    refine Rat.le_trans (sqrDown_le P k h0) (Rat.le_trans (Rat.pow_le_pow_left h0 h1 _) ?_)
+    rw [show x * x = x ^ 2 by grind, ← Rat.pow_mul', Nat.pow_succ, Nat.mul_comm]
+    exact Rat.le_refl
+
+private theorem expGe_of_squares {q b : Rat} (P k : Nat)
+    (h : ExpIndex q (2 ^ k) ∧ 0 ≤ 1 + q / (2 ^ k : Nat) ∧ b ≤ sqrDown P k (1 + q / (2 ^ k : Nat))) : ExpGe q b :=
+  ⟨2 ^ k, h.1, Rat.le_trans h.2.2 (sqrDown_le P k h.2.1)⟩
+
+private theorem expLe_of_squares {q b : Rat} (P k : Nat)
+    (h : ExpIndex q (2 ^ k) ∧ 0 ≤ 1 - q / (2 ^ k : Nat) ∧ 0 ≤ b ∧ 1 ≤ b * sqrDown P k (1 - q / (2 ^ k : Nat))) :
+    ExpLe q b :=
+  ⟨2 ^ k, h.1, Rat.le_trans h.2.2.2 (Rat.mul_le_mul_of_nonneg_left (sqrDown_le P k h.2.1) h.2.2.1)⟩
+
+/-- An exponential or a logarithm that misses any bound has no `LibmContract`. -/
+theorem not_contract (hop : op.isTrig = false) (h : ¬ LibmBound k op fmt f) : ¬ LibmContract op fmt f :=
+  fun C => h ((C.bound hop).mono (Nat.zero_le _))
+
+/-- An `f80` or `f128` `@exp` or `@exp2` that computes in `f64` (Zig 0.14.1 to 0.16.0, musl's of aarch64 at every version)
+is `inf` from about 710 or 1024 on, but `e^1100` and `2^1100` are below `2^2300`. No bound up to `2^100` units holds. -/
+theorem exp_via_f64 (hfmt : fmt = .f80 ∨ fmt = .f128) (hop : op = .exp ∨ op = .exp2) {x : Zig.Float fmt} {q : Rat}
+    (hx : x.toRat? = some q) (hq : q ≤ 1100) (h : f x = .inf false) : ¬ LibmBound (2 ^ 100) op fmt f := by
+  have hc : op.Above q (2 ^ 2300) := by
+    rcases hop with rfl | rfl
+    · exact ExpLe.mono_left ⟨2048, ⟨by decide +kernel, by decide +kernel⟩, by decide +kernel⟩ hq
+    · exact PowLe.mono_left (by decide) (q := 1100) ⟨by decide +kernel, by decide +kernel⟩ hq
+  rcases hfmt with rfl | rfl
+  · exact refute_above x ⟨0x4bb78000000000000000⟩ (d := 2 ^ 3000) hc ⟨hx, by decide +kernel, by decide +kernel⟩
+      (by rw [h]; decide +kernel)
+  · exact refute_above x ⟨0x4bb70000000000000000000000000000⟩ (d := 2 ^ 3000) hc
+      ⟨hx, by decide +kernel, by decide +kernel⟩ (by rw [h]; decide +kernel)
+
+/-- The logarithm of a negative number is a NaN. -/
+theorem log_negative {x : Zig.Float fmt} {q : Rat} (hx : x.toRat? = some q) (hq : op.DomainError q)
+    (h : (f x).isNaN = false) : ¬ LibmContract op fmt f := fun C => by
+  rw [(C x).domain q hx hq] at h
+  cases h
+
+/-- An `f128` logarithm that computes in `f64` rounds the least negative operand to `-0`. -/
+theorem log_f128_via_f64 (hop : op = .log ∨ op = .log2 ∨ op = .log10) {f : F128 → F128}
+    (h : f ⟨0x80000000000000000000000000000001⟩ = .inf true) : ¬ LibmContract op .f128 f :=
+  log_negative (x := ⟨0x80000000000000000000000000000001⟩) (q := -1 / 2 ^ 16494) (by decide +kernel)
+    (by rcases hop with rfl | rfl | rfl <;> (show (_ : Rat) < 0; decide +kernel)) (by rw [h]; decide +kernel)
+
+/-- So does an `f80` one. -/
+theorem log_f80_via_f64 (hop : op = .log ∨ op = .log2 ∨ op = .log10) {f : F80 → F80}
+    (h : f ⟨0x80000000000000000001⟩ = .inf true) : ¬ LibmContract op .f80 f :=
+  log_negative (x := ⟨0x80000000000000000001⟩) (q := -1 / 2 ^ 16445) (by decide +kernel)
+    (by rcases hop with rfl | rfl | rfl <;> (show (_ : Rat) < 0; decide +kernel)) (by rw [h]; decide +kernel)
+
+private theorem x_subnormal : (⟨0x4ff5281570⟩ : F64).toRat? = some (0x4ff5281570 / 2 ^ 1074) := by decide +kernel
+
+/-- compiler_rt's `f64` `@log2` (0.14.1 to 0.17.1) is `10^-6` too great at a subnormal operand: more than `2^20`
+units. -/
+theorem log2_f64_subnormal {f : F64 → F64} (h : f ⟨0x4ff5281570⟩ = ⟨0xc0902eb720810ee9⟩) :
+    ¬ LibmBound (2 ^ 20) .log2 .f64 f :=
+  refute_above ⟨0x4ff5281570⟩ ⟨0xc0902eb720a00000⟩ (above := -2099321 / 2027) (d := -2171975941 / 2 ^ 21)
+    ⟨by decide +kernel, .inr (by decide +kernel)⟩ ⟨x_subnormal, by decide +kernel, by decide +kernel⟩
     (by rw [h]; decide +kernel)
 
-/-- So it has no `LibmContract`. -/
-theorem exp_f128_via_f64_contract {f : F128 → F128}
-    (h : f ⟨0x4008f400000000000000000000000000⟩ = .inf false) : ¬ LibmContract .exp .f128 f :=
-  fun C => exp_f128_via_f64 h ((C.bound rfl).mono (Nat.zero_le _))
+/-- So is its `f64` `@log10`. -/
+theorem log10_f64_subnormal {f : F64 → F64} (h : f ⟨0x4ff5281570⟩ = ⟨0xc0737c5389e7bc0f⟩) :
+    ¬ LibmBound (2 ^ 20) .log10 .f64 f :=
+  refute_above ⟨0x4ff5281570⟩ ⟨0xc0737c5389e80000⟩ (above := -370695 / 1189) (d := -10461278525 / 2 ^ 25)
+    ⟨by decide +kernel, .inr (by decide +kernel)⟩ ⟨x_subnormal, by decide +kernel, by decide +kernel⟩
+    (by rw [h]; decide +kernel)
+
+/-- So is the `f64` `@log` of 0.15.2. -/
+theorem log_f64_subnormal {f : F64 → F64} (h : f ⟨0x4ff5281570⟩ = ⟨0xc0866f05ddc4fd4a⟩) :
+    ¬ LibmBound (2 ^ 20) .log .f64 f :=
+  refute_above ⟨0x4ff5281570⟩ ⟨0xc0866f05dde00000⟩ (above := -717877865 / 10 ^ 6) (d := -3010997999 / 2 ^ 22)
+    ⟨by decide +kernel, expGe_of_squares 1200 44 (by decide +kernel)⟩
+    ⟨x_subnormal, by decide +kernel, by decide +kernel⟩ (by rw [h]; decide +kernel)
+
+/-- The `f64` `@log` of 0.14.1 gives `-745.8…` just below `2^-1022`, where the exact value is `-708.3…`. -/
+theorem log_f64_subnormal_exponent {f : F64 → F64} (h : f ⟨0xfffffffffffff⟩ = ⟨0xc0874e9c65eceee0⟩) :
+    ¬ LibmBound (2 ^ 40) .log .f64 f :=
+  refute_below ⟨0xfffffffffffff⟩ ⟨0xc086300000000000⟩ (q := 0xfffffffffffff / 2 ^ 1074) (below := -709) (d := -710)
+    ⟨by decide +kernel, expLe_of_squares 64 20 (by decide +kernel)⟩ (by decide +kernel) (by rw [h]; decide +kernel)
+
+/-- The `f32` `@exp2` of 0.14.1 is 0 where the result is subnormal. -/
+theorem exp2_f32_subnormal {f : F32 → F32} (h : f ⟨0xc2fc0001⟩ = ⟨0⟩) : ¬ LibmBound (2 ^ 20) .exp2 .f32 f :=
+  refute_below ⟨0xc2fc0001⟩ ⟨0x200000⟩ (q := -0xfc0001 / 2 ^ 17) (below := 1 / 2 ^ 127) (d := 1 / 2 ^ 128)
+    (PowGe.mono_left (by decide) (q := -127) (.inr (by decide +kernel)) (by decide +kernel)) (by decide +kernel)
+    (by rw [h]; decide +kernel)
+
+/-- musl's `f128` `@exp2` (aarch64, every version) is 0 from `2^-16446` on, a subnormal number. -/
+theorem exp2_f128_musl {f : F128 → F128} (h : f ⟨0xc00d00f8000000000000000000000000⟩ = ⟨0⟩) :
+    ¬ LibmBound (2 ^ 40) .exp2 .f128 f :=
+  refute_below ⟨0xc00d00f8000000000000000000000000⟩ ⟨0x800000000000⟩ (q := -16446) (below := 1 / 2 ^ 16446)
+    (d := 1 / 2 ^ 16447) (.inr (by decide +kernel)) (by decide +kernel) (by rw [h]; decide +kernel)
+
+/-- musl's `f80` `@exp` (x86_64, every version) is `2 * 2^-16445` near `e^-16445`, which is below `2^-16445`. -/
+theorem exp_f80_musl {f : F80 → F80} (h : f ⟨0xc00d8079ffffffffffff⟩ = ⟨2⟩) : ¬ LibmBound 0 .exp .f80 f :=
+  refute_above ⟨0xc00d8079ffffffffffff⟩ ⟨1⟩ (q := -0x8079ffffffffffff / 2 ^ 49) (above := 1 / 2 ^ 16445)
+    (d := 1 / 2 ^ 16445) (expLe_of_squares 64 16 (by decide +kernel)) (by decide +kernel) (by rw [h]; decide +kernel)
+
+/-! ## Tangent and sine -/
 
 /-- `tan 177.5 = -66350.7…`. -/
 theorem tan_177_5 : TanLe (355 / 2) (-66000) := .of_corners 124 (-1) (by decide +kernel)
