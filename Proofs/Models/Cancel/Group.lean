@@ -41,9 +41,9 @@ steps are one `fsym` walk; what the protocol does at a step is a lemma about its
 `freed`; the task's `wp_wait`, `inv_task`, `inv_task_end`).
 
 **Protocol.** A thread's ghost value (`Gh`) is `main` at a phase (`MPh`: at its spawn, before
-the take of the group, at its request or join) with the resource it owns, the task's words `W` and the group `g`, or the
-task with the resource it owns, the values of its words and whether it ended. The invariant
-(`Inv`): the parts (`FOwned`, with no rest: every live byte belongs to a part,
+the take of the group, at its request or join) with the resource it owns, the task's words `W` and
+the group `g`, or the task with the resource it owns, the values of its words and whether it
+ended. The invariant (`Inv`): the parts (`FOwned`, with no rest: every live byte belongs to a part,
 `FOwned.cover`), the task's part holds its two words with values allowed by `TaskOk`, and
 the threads and the group's tasks at each phase of `main` (`Shape`). The cancelation state
 (`Mem.cancels`), the futex queue and `current` are not in the invariant: every step that changes
@@ -662,7 +662,7 @@ theorem inv_cancel {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g 
   · rw [upd_ne _ _ (by decide)]; exact h1
   · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn u hu
 
-/-- The request to the task keeps the invariant at `main`'s request phase, as does `main`'s turn. -/
+/-- The request to the task keeps the invariant, with `main` at its phase. -/
 theorem inv_request {G : ThreadId → Gh} {m m' : Mem} {tids : Array ThreadId}
     {ph : MPh} {rG : Res} {W : Words} {g : Ptr} (hi : proto.inv (upd G 0 (.main ph rG W g)) m)
     (hr : ((Thread.requestCancel tids).run m).run = some (.ok ((), m'))) :
