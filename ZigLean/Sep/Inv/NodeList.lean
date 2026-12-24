@@ -149,28 +149,15 @@ private theorem wholeAt_owns [hY : Y.Lawful] {N : Ptr} {nd : ChildNode} {nxt : O
   · exact (ho l hl e).elim
   · simpa [e] using ho l hl
 
-/-- Two owners of bytes from one pointer are not separate. -/
-private theorem apart_of_owns {X Z : FAssn} {N M : Ptr} {n m : Nat} (hn : 0 < n) (hm : 0 < m)
-    (hX : ∀ {b}, N.block = some b → OwnsList (locRange b N.off.toNat n) X)
-    (hZ : ∀ {b}, M.block = some b → OwnsList (locRange b M.off.toNat m) Z) (hN : ∀ r, X r → ∃ b, N.block = some b) :
-    Auto.AtomFacts (X ⋆ Z) (¬ (N.block = M.block ∧ N.off = M.off)) := fun r h ⟨e1, e2⟩ => by
-  obtain ⟨b, hb⟩ := h.elim fun r₁ ⟨_, _, _, h1, _⟩ => hN r₁ h1
-  have := ((hX hb).sep (hZ (e1 ▸ hb)) r h).1
+/-- **A whole node is not at an owned word**, for example at the header of the node that the walk has open. The word's
+block is known there; the fact waits for the node's (the branch of a pointer comparison that says it is the same one). -/
+@[fsym_facts] theorem facts_wholeAt_wpts [hY : Y.Lawful] {N M : Ptr} {nd : ChildNode} {nxt : Option Ptr} {v : BitVec 64}
+    {b : BlockId} (hb : M.block = some b) (hl : 0 < Y.link.toNat) :
+    Auto.AtomFacts (Y.WholeAt CI N nd nxt ⋆ wpts M v) (N.block = some b → N.off ≠ M.off) := fun r h hN e => by
+  have := ((wholeAt_owns hN).sep (OwnsList.wpts hb) r h).1
   rw [List.nodup_append] at this
   exact this.2.2 (b, N.off.toNat) (mem_locRange.mpr ⟨rfl, by omega, by omega⟩) (b, N.off.toNat)
     (mem_locRange.mpr ⟨rfl, by omega, by omega⟩) rfl
-
-/-- **Two whole nodes are at different places.** -/
-@[fsym_facts] theorem facts_wholeAt_wholeAt [hY : Y.Lawful] {N M : Ptr} {nd nd' : ChildNode} {nxt nxt' : Option Ptr}
-    (hl : 0 < Y.link.toNat) :
-    Auto.AtomFacts (Y.WholeAt CI N nd nxt ⋆ Y.WholeAt CI M nd' nxt') (¬ (N.block = M.block ∧ N.off = M.off)) :=
-  apart_of_owns hl hl wholeAt_owns wholeAt_owns fun _ h => (facts_wholeAt _ h).2.1
-
-/-- **A whole node is not at an owned word**, for example at the header of the node that the walk has open. -/
-@[fsym_facts] theorem facts_wholeAt_wpts [hY : Y.Lawful] {N M : Ptr} {nd : ChildNode} {nxt : Option Ptr} {v : BitVec 64}
-    (hl : 0 < Y.link.toNat) :
-    Auto.AtomFacts (Y.WholeAt CI N nd nxt ⋆ wpts M v) (¬ (N.block = M.block ∧ N.off = M.off)) :=
-  apart_of_owns hl (by decide : 0 < 8) wholeAt_owns OwnsList.wpts fun _ h => (facts_wholeAt _ h).2.1
 
 /-- **An opened node is whole again.** -/
 theorem wholeAt_close {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} : EUpd (Y.NodeAt CI N nd nxt) (Y.WholeAt CI N nd nxt) :=

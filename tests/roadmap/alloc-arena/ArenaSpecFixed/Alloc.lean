@@ -124,9 +124,9 @@ theorem loop31_ct (φ : Frac) (s : heap_ArenaAllocator_allocLocals) :
       simp only [List.concat_eq_append, lastN_mid, lastN_nil, lastN_snoc, Option.none_or, Option.some_or, Option.some.injEq] at e4 <;>
       subst e4 <;> rcases l₁.eq_nil_or_concat with rfl | ⟨m₁, p, rfl⟩ <;> try rcases m₁ with _ | ⟨f, m₁⟩
     all_goals simp only [List.concat_eq_append, List.nil_append, List.cons_append, listSeg, listSeg_append, lastN_nil,
-      ← List.cons_append, lastN_snoc]
+      lastN_one, ← List.cons_append, lastN_snoc]
     · fsym [tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
-    · fsym [push_one CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
+    · fsym [push_single CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
     · fsym [push_ends CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
     · fsym [push_last CI ctx, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
     · fsym [push_ends CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]

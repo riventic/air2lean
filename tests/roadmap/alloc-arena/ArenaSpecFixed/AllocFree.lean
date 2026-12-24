@@ -110,6 +110,12 @@ theorem push_last (u : Option Ptr) (F L : Ptr) (m : List ChildNode) (z : ChildNo
     (mem CI ctx u none ⋆ (listSeg (node.WholeAt CI) (some F) (some L) m ⋆ plain))) (by rw [Found]; ac_rfl)
     (sep_mono_left (fun _ h => sep_comm (sep_lift.mpr ⟨rfl, h⟩)) h)⟩
 
+/-- `pushFreeList` of a list of one node. -/
+theorem push_single (u : Option Ptr) (F : Ptr) (z : ChildNode) :
+    CTriple (Tgt := Tgt) (mem CI ctx u none ⋆ (node.WholeAt CI F z none ⋆ plain)) (heap_ArenaAllocator_pushFreeList ctx F F)
+      (fun _ => FAssn.ex fun cf : Nat => mem CI ctx u (some F) ⋆ (node.ChainC CI (some F) cf ⋆ plain)) :=
+  CTriple.pre (push_last CI ctx u F F [] z) fun _ h => sep_mono_right (fun _ h => sep_lift.mpr ⟨rfl, h⟩) h
+
 /-- `pushFreeList` of a list told as its first node, the nodes `m`, and the last one, `z` at `L`. -/
 theorem push_ends (u q : Option Ptr) (F L : Ptr) (f z : ChildNode) (m : List ChildNode) :
     CTriple (Tgt := Tgt) (mem CI ctx u none ⋆ (node.WholeAt CI F f q ⋆ (listSeg (node.WholeAt CI) q (some L) m ⋆
