@@ -81,6 +81,12 @@ def lastN (ns : List ChildNode) : Option Ptr := ns.getLast?.map ChildNode.N
 @[simp, fsym_arith] theorem lastN_snoc (ns : List ChildNode) (nd : ChildNode) : lastN (ns ++ [nd]) = some nd.N := by
   simp [lastN]
 
+/-- The last node of a list told as the nodes before and after one of its nodes: a change of that node that keeps
+its pointer keeps the last node. -/
+@[simp, fsym_arith] theorem lastN_mid (xs ys : List ChildNode) (nd : ChildNode) :
+    lastN (xs ++ nd :: ys) = (lastN ys).or (some nd.N) := by
+  cases h : ys.getLast? <;> simp [lastN, List.getLast?_cons, h]
+
 variable (Y CI)
 
 /-- **A search of a list for one node**, at the cursor `y` of the list from `x`: the nodes that the walk has

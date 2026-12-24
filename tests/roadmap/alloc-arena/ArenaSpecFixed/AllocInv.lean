@@ -53,10 +53,21 @@ section Alloc
 
 variable (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr)
 
+/-- **The used nodes** from the head `u` with the ledger, and the caller's fee. One atom: a part that leaves the
+used list alone carries it; `upper_open` and `upper_fold` open and close it. -/
+@[fsym_atom] def Upper (φ : Frac) (u : Option Ptr) : FAssn :=
+  FAssn.ex fun cu : Nat => node.Used CI γ e cu u ⋆ epFee γ e φ
+
+theorem upper_fold {φ : Frac} {cu : Nat} {u : Option Ptr} :
+    EUpd (node.Used CI γ e cu u ⋆ epFee γ e φ) (Upper CI γ e φ u) := EUpd.of_imp fun _ h => ⟨cu, h⟩
+
+/-- What the walk of the free list leaves alone: the child, the used nodes, the caller's fee. -/
+def Rest (φ : Frac) (u : Option Ptr) : FAssn :=
+  (CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ (Upper CI γ e φ u ⋆ plain)
+
 /-- The arena with the list heads `u` and `f`, and the caller's fee. -/
 def At (φ : Frac) (u f : Option Ptr) : FAssn :=
-  FAssn.ex fun cu : Nat => FAssn.ex fun cf : Nat => mem CI ctx u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆
-    (node.Used CI γ e cu u ⋆ (node.ChainC CI f cf ⋆ (epFee γ e φ ⋆ plain))))
+  FAssn.ex fun cf : Nat => mem CI ctx u f ⋆ (node.ChainC CI f cf ⋆ Rest CI γ e φ u)
 
 /-- The state at the top of `loop31`: no new node yet. -/
 def Inv31 (φ : Frac) (s : heap_ArenaAllocator_allocLocals) : FAssn :=
@@ -71,10 +82,6 @@ def Part (len k : Nat) (φ : Frac) : heap_ArenaAllocator_allocExit × heap_Arena
   | (.ret v, _) => (inv CI γ e ctx).allocPost len k φ v ⋆ plain
   | (.br35, s) | (.br151, s) | (.br350, s) => Mid CI γ e ctx φ s
   | _ => ⟪False⟫
-
-/-- What the search of the free list leaves alone. -/
-def Rest (φ : Frac) (u : Option Ptr) : FAssn :=
-  FAssn.ex fun cu : Nat => (CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ (node.Used CI γ e cu u ⋆ (epFee γ e φ ⋆ plain))
 
 end Alloc
 

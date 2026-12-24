@@ -82,16 +82,17 @@ end List
 def Found (F B : Ptr) (nd : ChildNode) (l₁ l₂ : List ChildNode) (nxt : Option Ptr) : FAssn :=
   listSeg (node.WholeAt CI) (some F) (some B) l₁ ⋆ (node.WholeAt CI B nd nxt ⋆ listSeg (node.WholeAt CI) nxt none l₂)
 
-/-- `pushFreeList` of a list with a chosen node, whole again. -/
-theorem push_found (u : Option Ptr) (F L B : Ptr) (nd : ChildNode) (l₁ l₂ : List ChildNode) (nxt : Option Ptr)
-    (hL : lastN (l₁ ++ nd :: l₂) = some L) :
-    CTriple (Tgt := Tgt) (mem CI ctx u none ⋆ (Found CI F B nd l₁ l₂ nxt ⋆ plain)) (heap_ArenaAllocator_pushFreeList ctx F L)
+/-- `pushFreeList` of a list with a chosen node (told by its parts), whole again. -/
+theorem push_found (u : Option Ptr) (F L B N : Ptr) (A Sz : Nat) (K : BlockKind) (sz : Nat) (q : Frac) (l₁ l₂ : List ChildNode)
+    (nxt : Option Ptr) (hL : lastN (l₁ ++ ⟨N, A, Sz, K, sz, q⟩ :: l₂) = some L) :
+    CTriple (Tgt := Tgt) (mem CI ctx u none ⋆ (Found CI F B ⟨N, A, Sz, K, sz, q⟩ l₁ l₂ nxt ⋆ plain))
+      (heap_ArenaAllocator_pushFreeList ctx F L)
       (fun _ => FAssn.ex fun cf : Nat => mem CI ctx u (some F) ⋆ (node.ChainC CI (some F) cf ⋆ plain)) := by
-  refine CTriple.post (CTriple.pre (push_ct CI ctx u F L (l₁ ++ nd :: l₂) hL) fun _ h => ?_) fun _ _ h => ?_
+  refine CTriple.post (CTriple.pre (push_ct CI ctx u F L (l₁ ++ ⟨N, A, Sz, K, sz, q⟩ :: l₂) hL) fun _ h => ?_) fun _ _ h => ?_
   · refine sep_mono_right (fun _ h => sep_mono_left (fun _ h => ?_) h) h
     rw [listSeg_append]
     exact ⟨some B, sep_mono_right (fun _ x => ⟨B, nxt, sep_lift.mpr ⟨rfl, x⟩⟩) h⟩
-  · refine ⟨node.cap (l₁ ++ nd :: l₂), sep_mono_right (R := node.ChainC CI (some F) _ ⋆ plain)
+  · refine ⟨node.cap (l₁ ++ ⟨N, A, Sz, K, sz, q⟩ :: l₂), sep_mono_right (R := node.ChainC CI (some F) _ ⋆ plain)
       (fun _ h => sep_mono_left (Q := node.ChainC CI (some F) _) (fun _ h => ?_) h) h⟩
     exact ⟨_, sep_lift.mpr ⟨rfl, by rw [chain_seg]; exact h⟩⟩
 
@@ -101,7 +102,7 @@ theorem push_last (u : Option Ptr) (F L : Ptr) (m : List ChildNode) (z : ChildNo
         (node.WholeAt CI L z none ⋆ plain))) (heap_ArenaAllocator_pushFreeList ctx F L)
       (fun _ => FAssn.ex fun cf : Nat => mem CI ctx u (some F) ⋆ (node.ChainC CI (some F) cf ⋆ plain)) := by
   refine CTriple.pre (P := ⟪z.N = L⟫ ⋆ (mem CI ctx u none ⋆ (Found CI F L z m [] none ⋆ plain)))
-    (CTriple.lift fun hz => push_found CI ctx u F L L z m [] none (by rw [lastN_snoc, hz])) fun _ h => ?_
+    (CTriple.lift fun hz => push_found CI ctx u F L L z.N z.A z.S z.K z.sz z.q m [] none (by rw [lastN_snoc, hz])) fun _ h => ?_
   have h : (node.WholeAt CI L z none ⋆ (mem CI ctx u none ⋆ (listSeg (node.WholeAt CI) (some F) (some L) m ⋆ plain))) _ :=
     of_eq (by ac_rfl) h
   have hN : z.N = L := by obtain ⟨_, _, -, -, h, -⟩ := h; exact wholeAt_N _ h
@@ -155,5 +156,38 @@ theorem loop375_ct (len : BitVec 64) (k : Nat) (hk : k < 64) (hc : len.toNat + 2
       ((Zig.loop (heap_ArenaAllocator_alloc.loop375 len ⟨BitVec.ofNat 6 k⟩) heap_ArenaAllocator_alloc.again375).run s)
       (Exit375 CI x s) :=
   CTriple.loop (Inv375 CI x s) (Exit375 CI x s) (loop375_step CI len k hk hc x s) s
+
+/-- `loop375` from its entry: every node of the list from `F` passed, and one of them chosen, `best_fit`. -/
+theorem search_ct (len : BitVec 64) (k : Nat) (hk : k < 64) (hc : len.toNat + 2 ^ k < 2 ^ 64) (F : Ptr) (ns : List ChildNode)
+    (s : heap_ArenaAllocator_allocLocals) (h1 : s.it = some F) (h2 : s.it_prev = none) (h3 : s.best_fit_prev = none)
+    (h4 : s.best_fit = none) (h5 : s.best_fit_diff = 18446744073709551615) :
+    CTriple (Tgt := Tgt) (listSeg (node.WholeAt CI) (some F) none ns ⋆ plain)
+      ((Zig.loop (heap_ArenaAllocator_alloc.loop375 len ⟨BitVec.ofNat 6 k⟩) heap_ArenaAllocator_alloc.again375).run s)
+      (fun r => FAssn.ex fun nd : ChildNode => FAssn.ex fun l₁ : List ChildNode => FAssn.ex fun l₂ : List ChildNode =>
+        FAssn.ex fun nxt : Option Ptr => FAssn.ex fun L : Ptr =>
+        ⟪r.1 = .br374 ∧ r.2.cur_new_node = s.cur_new_node ∧ r.2.local33 = s.local33 ∧ r.2.local34 = s.local34 ∧
+          r.2.best_fit = some nd.N ∧ r.2.best_fit_prev = lastN l₁ ∧ r.2.it_prev = some L ∧ lastN (l₁ ++ nd :: l₂) = some L⟫ ⋆
+        (Found CI F nd.N nd l₁ l₂ nxt ⋆ plain)) := by
+  refine CTriple.post (CTriple.pre (loop375_ct CI len k hk hc (some F) s) fun _ h =>
+    ⟨ns, sep_lift.mpr ⟨⟨rfl, rfl, rfl, fun _ => h5⟩, ?_⟩⟩) fun ⟨x, s'⟩ _ h => ?_
+  · rw [h1, h2, h3, h4]
+    exact sep_lift.mpr ⟨⟨rfl, rfl, rfl⟩, h⟩
+  · cases x <;> try exact h.1.elim
+    obtain ⟨⟨e1, e2, e3⟩, h⟩ := sep_lift.mp h
+    rcases hb : s'.best_fit with _ | B
+    · rw [hb] at h
+      obtain ⟨_, _, -, -, h, -⟩ := h
+      cases h.1.1
+    · rw [hb] at h
+      obtain ⟨nd, h⟩ := sep_ex.mp h
+      obtain ⟨l₁, h⟩ := sep_ex.mp h
+      obtain ⟨l₂, h⟩ := sep_ex.mp h
+      obtain ⟨nxt, h⟩ := sep_ex.mp h
+      obtain ⟨⟨hp, hi⟩, h⟩ := sep_lift.mp (sep_assoc h)
+      have hN : nd.N = B := by obtain ⟨_, _, -, -, ⟨_, _, -, -, -, ⟨_, _, -, -, h, -⟩⟩, -⟩ := h; exact wholeAt_N _ h
+      subst hN
+      obtain ⟨L, hL⟩ : ∃ L, lastN (l₁ ++ nd :: l₂) = some L :=
+        ⟨_, by rw [lastN, List.getLast?_eq_some_getLast (by simp)]; rfl⟩
+      exact ⟨nd, l₁, l₂, nxt, L, sep_lift.mpr ⟨⟨rfl, e1, e2, e3, rfl, hp, hi.trans hL, hL⟩, h⟩⟩
 
 end AllocArena.ArenaSpecFixed
