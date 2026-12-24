@@ -72,7 +72,7 @@ theorem store_next (p : Ptr) (v : Ext) (q : Option Ptr) :
   fsym
 
 /-- A field of the struct field: its `pts` is split at the load. -/
-theorem load_inner (p : Ptr) (b : BlockId) (hb : p.block = some b) (v : Outer) :
+theorem load_inner (p : Ptr) (v : Outer) :
     FTotalTriple (ptsFields p v ⋆ plain) (Zig.load (Option Ptr) 8 (p.add 8))
       (fun r => ⟪r = v.node.next⟫ ⋆ (ptsFields p v ⋆ plain)) := by
   fsym

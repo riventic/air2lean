@@ -44,7 +44,8 @@ abbrev offsetNode (X : Ptr → FAssn) (p : Ptr) (v : BitVec 32) (q : Option Ptr)
 /-- In this translation's layout the node is that. -/
 theorem node_eq (X : Ptr → FAssn) : node X = offsetNode X := by
   funext p v q
-  show ((up (pts (p.add 8) 4 v) ⋆ up (pts (p.add 0) 8 q)) ⋆ X p) = _
+  show ((up (pts (p.add 8) 4 v) ⋆ up (pts (p.add 0) 8 q)) ⋆ X p) =
+    (up (pts p 8 q) ⋆ (up (pts (p.add 8) 4 v) ⋆ X p))
   rw [Ptr.add_zero]
   ac_rfl
 
@@ -115,7 +116,7 @@ example (X : Ptr → FAssn) (hd : Option Ptr) (xs : List (BitVec 32)) :
     FTTotalTriple (offsetList X hd xs ⋆ plain) (reverse hd)
       (fun r => offsetList X r xs.reverse ⋆ plain) := by
   have h := reverse_thread (X := X) hd xs
-  simp only [list, lseg, node_eq] at h
+  simp only [Lists.Linked.list, lseg, node_eq] at h
   exact h
 
 /-- `Lists.Linked.sum_total`, by offsets. -/
@@ -124,7 +125,7 @@ example (X : Ptr → FAssn) (hd : Option Ptr) (xs : List (BitVec 32))
     FTotalTriple (offsetList X hd xs ⋆ plain) (sum hd)
       (fun r => ⟪r = BitVec.ofNat 64 (xs.map BitVec.toNat).sum⟫ ⋆ (offsetList X hd xs ⋆ plain)) := by
   have h := sum_total (X := X) hd xs htot
-  simp only [list, lseg, node_eq] at h
+  simp only [Lists.Linked.list, lseg, node_eq] at h
   exact h
 
 variable {I : FAllocInv} {φ : Frac} {p : Ptr}
@@ -177,7 +178,7 @@ theorem node_of_offsets (v : BitVec 32) (q : Option Ptr) :
         (by ac_rfl)
     obtain ⟨_, _, hl⟩ := (MemFacts.eupd (Zig.Auto.facts_regions_labels (p := p) (q := p.add 12)
       (a := 8) (a' := 4) (S := S₁) (S' := S) hpb hpb hn (by omega))).frame m _ rF hh hw ‹_›
-    exact ⟨trivial, (sep_lift.mp (sep_assoc hl.1)).1.1, trivial⟩
+    exact ⟨trivial, (Zig.sep_lift.mp (Zig.sep_assoc hl)).1.1, trivial⟩
   refine ⟨_, hh, r₁, _, hd, rfl, ⟨⟨A₁, S₁, K₁, bs, ha, hs, hv, hbs, hK₁⟩, hk₁⟩, r₃, _, hd', rfl, h3,
     A₁, S, K, q', r₅, r₆, hd'', rfl, ⟨⟨ha, hK, fun i => pad[i - 12]!, ?_⟩, hk⟩, h6⟩
   refine bytesOn_congr (fun _ _ => rfl) (fun i => (gap_eq i).symm) ((bytesAt_iff_bytesOn h0).mp ?_)
@@ -194,7 +195,7 @@ example (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNa
         | .ok p => offsetNode (offsetRest I φ) p v next
         | .error e => ⟪e = "OutOfMemory"⟫ ⋆ I.fee φ) ⋆ vtR vtp fns.toList) ⋆ plain) :=
   (push_spec ctx vtp fns I e φ next v hfit h).post fun r _ h =>
-    sep_mono_left (fun _ h => sep_mono_right (fun _ h => sep_mono_left (fun _ h => by
+    sep_mono_right (fun _ h => sep_mono_left (fun _ h => sep_mono_left (fun _ h => by
       match r with
       | .error _ => exact h
       | .ok p =>
@@ -207,7 +208,7 @@ example (hd : Option Ptr) (xs : List (BitVec 32)) (h : CAllocSpec (CVTable.env (
     CTriple (I.own ⋆ (offsetList (offsetRest I φ) hd xs ⋆ vtR vtp fns.toList) ⋆ plain)
       (freeAll ⟨ctx, vtp⟩ hd)
       (fun _ => I.own ⋆ (fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  CTriple.eupd (EUpd.frame (EUpd.frameL (EUpd.frame (listSeg_mono fun _ v q => node_of_offsets v q))))
+  CTriple.eupd (EUpd.frameL (EUpd.frame (EUpd.frame (listSeg_mono fun _ v q => node_of_offsets v q))))
     (freeAll_spec ctx vtp fns I e φ hd xs h)
 
 end Offsets
