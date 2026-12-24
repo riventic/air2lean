@@ -89,15 +89,24 @@ def check_libm(binary):
     legacy["schema"] = 11
     run(binary, [legacy], LEGACY_PROFILE, error="profile.link_libc")
     keys = set()
-    for libc, mode, backend in [
-            (False, "ReleaseSafe", "stage2_llvm"),
-            (True, "ReleaseSafe", "stage2_llvm"),
-            (True, "Debug", "stage2_llvm"),
-            (True, "Debug", "stage2_x86_64")]:
+    # `folds` (`Dialect.libmFolds`): whether the compiler may compute a call itself.
+    for libc, mode, backend, folds in [
+            (False, "ReleaseSafe", "stage2_llvm", True),
+            (True, "ReleaseSafe", "stage2_llvm", True),
+            (True, "ReleaseFast", "stage2_llvm", True),
+            (True, "ReleaseSmall", "stage2_llvm", True),
+            (True, "Debug", "stage2_llvm", False),
+            (True, "Debug", "stage2_x86_64", False),
+            (True, "ReleaseSafe", "stage2_x86_64", False),
+            (True, "Debug", "stage2_c", True)]:
         doc["profile"].update(link_libc=libc, link_mode="static", build_mode=mode, backend=backend)
         out = run(binary, [doc], ["--allow-unqualified-build-mode"])
-        keys.add(next(line for line in out.splitlines() if "def libmImpl :" in line))
-    assert len(keys) == 4, keys
+        impl = next(line for line in out.splitlines() if "def libmImpl :" in line)
+        assert impl.endswith(f", folds := {str(folds).lower()} }}"), (mode, backend, impl)
+        assert "Zig.callM (Zig.Float.libmCall libmImpl .sin " in out, out
+        assert "def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : " in out, out
+        keys.add(impl)
+    assert len(keys) == 8, keys
     check_platform_libm(binary, doc)
     doc["profile"].update(build_mode="ReleaseSafe", backend="stage2_llvm")
     for libc in (True, False):

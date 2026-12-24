@@ -5,12 +5,14 @@ import ZigLean.Float.Libm
 /-!
 # The contract of a transcendental routine
 
-`@sin`, `@cos`, `@tan`, `@exp`, `@exp2`, `@log`, `@log2` and `@log10` call a routine that the
-target provides, and the model has one opaque `Float.libm impl op` per profile key (premise
-MTH-02). `LibmContract op fmt f` states what a client may assume about such a routine `f`. It is an
+A call of `@sin`, `@cos`, `@tan`, `@exp`, `@exp2`, `@log`, `@log2` or `@log10` gives the result of one
+of the implementations that its profile uses, the opaque functions `Float.libm impl op s` (premise
+MTH-02). `LibmContract op fmt f` states what a client may assume about such a function `f`, and
+`LibmMeets impl op fmt` that every implementation of the profile has the contract. It is an
 open contract (`docs/interfaces.md`, `docs/floats.md` §Contract of a transcendental function):
 
-* a client is proved for every `f` with the contract and never learns which routine it gets;
+* a client is proved for every implementation with the contract and never learns which one a call
+  uses, nor that two calls use the same one;
 * a routine whose Zig code is translated (compiler_rt) proves the contract, without a premise;
 * a routine of the platform (libSystem, musl) has it only by premise MTH-08
   (`ZigLean/Float/PlatformLibm.lean`).
@@ -107,6 +109,24 @@ structure LibmOp.Accepts (op : LibmOp) (x r : Float fmt) : Prop where
 acceptable. -/
 def LibmContract (op : LibmOp) (fmt : FloatFmt) (f : Float fmt → Float fmt) : Prop :=
   ∀ x, op.Accepts x (f x)
+
+/-- **What a client assumes**: every implementation that the calls of `op` use in the profile `impl`
+has the contract. It does not say that two of them agree. -/
+def LibmMeets (impl : LibmImpl) (op : LibmOp) (fmt : FloatFmt) : Prop :=
+  ∀ s, impl.Uses s → LibmContract op fmt (Float.libm impl op s)
+
+/-- The linked routines and the compiler's own results together are everything a build uses. -/
+theorem LibmMeets.of {impl : LibmImpl} {op : LibmOp}
+    (hl : ∀ k, LibmContract op fmt (Float.libm impl op (.linked k)))
+    (hc : ∀ k, LibmContract op fmt (Float.libm impl op (.compiler k))) : LibmMeets impl op fmt
+  | .linked k, _ => hl k
+  | .compiler k, _ => hc k
+
+/-- A build whose compiler computes no call itself uses the linked routines only. -/
+theorem LibmMeets.of_linked {impl : LibmImpl} {op : LibmOp} (h : impl.folds = false)
+    (hl : ∀ k, LibmContract op fmt (Float.libm impl op (.linked k))) : LibmMeets impl op fmt
+  | .linked k, _ => hl k
+  | .compiler _, hu => absurd (h.symm.trans hu) (by decide)
 
 /-! ## Consequences for a client -/
 
