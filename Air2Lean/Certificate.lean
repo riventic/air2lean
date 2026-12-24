@@ -1100,13 +1100,14 @@ def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..
 
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
 set): equal binds, equal branches (a loop after an early return is in one), and at a `try` the two
-cases of its error union, a called function's answer. -/
+cases of its error union, a called function's answer. The value and memory of a bind are two variables
+there: `split` then puts the case of the value into both sides. -/
 def closeAlts (f : Func) (set : String) : Array String :=
   let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
-  #["    | (refine bind_congr fun _ => ?_)"] ++
-    if hasTry f then
-      #[branch, s!"    | (split <;> simp (config := \{ failIfUnchanged := false }) only [{set}]))"]
-    else #[branch ++ ")"]
+  let bind := "    | (refine bind_congr fun _ => ?_)"
+  if hasTry f then
+      #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)", bind, branch, s!"    | (split <;> simp (config := \{ failIfUnchanged := false }) only [{set}]))"]
+    else #[bind, branch ++ ")"]
 
 /-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
 of a `try`. -/
