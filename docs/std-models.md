@@ -411,6 +411,214 @@ The checker compares types across the caller and worker's separate AIR type tabl
 
 **Known limit**: a spin-wait on a flag that another thread sets goes on for every turn of the scheduler in which the other thread does not run: the search reaches a schedule that sets the flag, but a spin-wait without an atomic op in its loop never stops, and `Zig.loop` returns `none` for it.
 
+### Join right of a thread handle (C07, proposal)
+
+Status: **proposed, not implemented**. It changes the statements of THR-02, THR-10 and STD-03, which
+is a maintainer decision. The text above and `docs/premises.md` describe the model as it is today.
+The rule and its adequacy proof are checked in a prototype on a copy of `ZigLean.Conc.Lemmas` and
+its imports; the last table says which parts are not.
+
+**Problem.** Natively any holder of a `std.Thread` may join or detach it, once. The model gives that
+right to one named thread (`ThreadRec.spawner`), so a translated join of a moved handle is
+`.illegal` on every schedule (`tests/roadmap/detached-threads/Handles`). The translator cannot emit
+`transferHandleC` precisely: a store names no receiver.
+
+**Run-time rule.** The right belongs to the handle, not to a thread. Each thread has a handle record,
+in an array beside `Mem.threads`, so client invariants on the thread table do not change:
+
+```lean
+structure HandleRec where
+  born : VClock := #[]                 -- the spawner's clock at the spawn
+  joiner : Option ThreadId := none     -- the thread whose join call consumed the handle
+
+def Thread.handleOpen (m : Mem) (tid : ThreadId) : Bool :=
+  match m.threads[tid]?, m.handles[tid]? with
+  | some rec, some h => !rec.joined && h.joiner.isNone && !m.isGated tid &&
+      VClock.le h.born (m.clocks[m.current]!)
+  | _, _ => false
+
+def Thread.claim (tid : ThreadId) : MemM Unit := do
+  let m ← get
+  if !handleOpen m tid || tid == m.current then throw .illegal
+  set { m with handles := m.handles.modify tid fun h => { h with joiner := some m.current } }
+
+def joinC (tid : ThreadId) : CM Tgt σ Unit := do
+  callMC (Thread.claim tid)                          -- at the call, no stop
+  StateT.lift (discard (ConcM.sync (.join tid)))     -- waits for the end, merges the clock
+```
+
+- *Once.* The join call consumes the handle before it waits; `detachC` consumes it by setting
+  `joined`. Any second join or detach, by any thread, while the first join waits or after it, is
+  `.illegal` at its call. Both orders of two racing consumers give the same answer, so the race is
+  found on every schedule in which both calls happen, also when the target never ends. It needs no
+  race check of its own.
+- *Happens-before.* The consumer's clock must cover `born`. A spawn argument, a lock and a
+  release/acquire hand-over give that edge; a relaxed one does not and is `.illegal`. Reason: Linux
+  `join` and `detach` read `self.thread.mapped` and the completion, which the spawner wrote with
+  plain stores. On macOS the handle is a value, so there the rule is conservative. A join merges the
+  target's clock into the joiner's; a detach gives no edge.
+- *Self and circles.* A self-join is `.illegal` (`EDEADLK`; the Linux code waits forever); a
+  self-detach is legal. A join that closes a circle of waiting joins is `.illegal`
+  (`Thread.joinValid` with `!joinCycle`): on macOS `pthread_join` may return `EDEADLK`, which std
+  maps to `unreachable`.
+- *Free after join.* `Mem.freeRaces` skips the accesses of a joined child of the freeing thread. It
+  must ask for the **joiner** (`m.joinerOf tid = some m.current`), not the spawner. Otherwise A
+  spawns C, B joins C, A frees C's data without an edge from B, and the race is missed
+  (counterexample `spawner_exemption_misses`). Today's code is right, because only the owner joins.
+- *Lost handles.* A handle may outlive its spawner, so the check moves from each thread's end
+  (`checkJoinedByChild`) to `main`'s end: `.illegal` if a handle is unconsumed and no detached
+  thread still runs (one that runs may hold the right). Lost precision: a leak by another thread is
+  not reported when `main` does not end or a detached thread still runs. That is a leak, not
+  undefined behaviour.
+- `ThreadRec.spawner` stays as history, for the spawn budget (`Mem.spawnLimit`) only.
+
+C11 (7.26.5) and POSIX state the same rule: any thread may join, a thread is joined or detached at
+most once, and simultaneous joins of one target are undefined.
+
+**`transferHandleC` goes away**, with `Thread.transferHandle` and its theorems. No program step moves
+the right, so the ended-thread case is moot: a handle stored for a thread that has ended is an
+unconsumed handle, reported at `main`'s end.
+
+**Accesses after `main`'s end.** Today no detached thread runs after `main` returns, so this native
+bug is missed: a detached thread waits for a flag that `main` sets as its last step, then reads a
+local of `main`. Proposed: when `main` has ended and detached threads still run, each turn's oracle
+choice is "the process exits" or a turn of one of them. The result stays `main`'s value and memory;
+an error of the tail is the run's error; no fuel or no thread that can go on counts as the exit. A
+run without a running detached thread gets no new choice. In the logic `main` then owes, at its end,
+
+```lean
+(allConsumed m ∧ ∀ u, ¬ detachedRuns m u) ∨
+∃ g, P.inv (upd G 0 g) m ∧ P.fin g ∧ (allConsumed m ∨ ∃ u, detachedRuns m u ∧ ¬ P.fin (G u))
+```
+
+The first case is every program without a detached thread. A program with one keeps the invariant
+over `main`'s end, which is what "retains no freed stack data" means.
+
+**Logic.** No judgment changes: `FTriple` and `FTotalTriple` are sequential, and `CTriple` has no
+rule at a spawn or join stop. These parts of `Conc.Proto` change:
+
+```lean
+rank : (ThreadId → γ) → Mem → ThreadId → Nat := fun _ _ t => t    -- was ThreadId → Nat
+def allConsumed (m : Mem) : Prop := ∀ r ∈ m.threads, r.joined = true   -- was joinedAll 0 m
+```
+
+- `Step`'s `.join` clause uses `P.rank G m`. The rank is read on one state, since the holder of a
+  handle can depend on the schedule. Joins still go up in the rank; that excludes both a deadlock
+  and a circle (`joinCycle_false`).
+- `Proto.QKid` no longer asks a spawned thread to have joined its children. `run_sound`, `run_safe`
+  and `run_native` ask for `allConsumed` at `main`'s end instead of `joinedAll 0`.
+- `WP.joinC` has the precondition `Thread.handleOpen m u` and `u ≠ t`. The client restores its
+  invariant over the claim, then after the wait.
+
+The right is a ghost resource in the **existing** ledger; `Res` and `Ghost` do not change:
+
+```lean
+def joinRight (γ u k : Nat) : FAssn := gfrag γ 0 u (code k)
+theorem spawn (h : Records M open) (hu : ¬ open u) :
+  Upd (gauth γ 0 M) (gauth γ 0 (M.set u (some (code k))) ⋆ joinRight γ u k) ∧ Records …
+theorem claim (h : Records M open) :
+  Upd (gauth γ 0 M ⋆ joinRight γ u k) (gauth γ 0 (M.set u none)) ∧ Records …
+theorem exclusive : gauth γ 0 M rA → joinRight γ u k r₁ → joinRight γ u k' r₂ →
+  ¬ Ghost.Ok (rA.gh.add (r₁.gh.add r₂.gh)) gF
+```
+
+The protocol's shared part holds the authority `gauth γ 0 M`, whose map records the open handles.
+Spawn issues the token and join or detach retires it. As an assertion it travels like any other: in
+a spawn capture (`B` of `ForkJoin.wp_spawn`), a lock invariant or a promise. An `FAssn` cannot be
+stored in a `Res` (`FAssn = Res → Prop`), so the token carries a name `k` that a table of the
+protocol maps to the child's promise and its join level:
+
+```lean
+prom : Nat → FAssn × Rat
+theorem wp_join_right (hi : inv (upd G t (r, .run K ks)) m) (hp : (joinRight γ u k ⋆ Pa) r)
+    (hl : level t < (prom k).2) (h : … → (Pa ⋆ (prom k).1) r' → … → Q ((), s) G₁ m' k') :
+  (proto C).WP t ((joinC u).run s) Q G m n
+```
+
+The spawner picks a level after it learns the id; the default is the id itself. The rank of a thread
+is the number of threads below its level, so a later thread can sit below an earlier one that it
+joins. `ForkJoin.wp_spawn` and `wp_join` keep their statements: the children list of `FJ.run K kids`
+is the spawner's local form of the token, and one ghost step turns an entry into a token.
+Client theorems about whole programs keep their statements or get stronger (`allConsumed` implies
+`joinedAll t` for each `t`).
+
+**`Io.Group` and `Io.Future`** join through `joinC`, so a thread other than the spawner may await
+with the happens-before edge. THR-04 and THR-11 ("only the spawner may consume a future") then change
+as well; a second await stays `.illegal`.
+
+**`Thread.detach` in std.** `LinuxThreadImpl.detach`, `PosixThreadImpl.detach`,
+`PosixThreadImpl.join` and the public wrappers are the same code in 0.14.1, 0.15.2, 0.16.0 and
+0.17.1. The detached thread's exit on Linux without libc is not:
+
+| Target | 0.17.1, 0.16.0 | 0.15.2, 0.14.1 |
+|---|---|---|
+| Linux, no libc (`LinuxThreadImpl.freeAndExit`) | `set_tid_address(null)`, signals masked, `munmap`, `exit`: qualified | `munmap`, `exit` with `CHILD_CLEARTID` still set: the kernel then writes 0 into the unmapped block, which another thread may have mapped again. **Rejected** |
+| macOS, or Linux with libc (`PosixThreadImpl`) | `pthread_detach`: qualified | `pthread_detach`: qualified |
+
+The upstream comment in 0.16.0 describes the same corruption. The gate is the `Thread.detach` row of
+`stdModels` for all four versions, plus a target check (`targetOs`, `profile.link_libc`) with its own
+diagnostic. This is read from the source; no native run shows the corruption.
+
+**Proposed premise texts.**
+
+- *THR-02.* "`Thread.spawn` is a sync op that always succeeds in an `available` environment (…as
+  today…). It copies the argument tuple and gives the child a copy of the parent clock. A handle is
+  consumed once, by a join or a detach of any thread that the spawn happened before. The join call
+  consumes it at once, then waits for the thread's end and merges its clock. A second consumption,
+  a self-join, a circle of joins and a consumption that the spawn did not happen before are
+  `.illegal`. When `main` ends, an unconsumed handle is `.illegal` unless a detached thread still
+  runs. The child protocol obligation (`spawnInit`) is explicit."
+- *THR-10, "Detached threads and process exit".* "`Thread.detach` consumes the handle (THR-02)
+  without a happens-before edge; the thread runs on. After `main`'s end detached threads may take any
+  number of turns before the process exits; an error in such a turn is an error of the run. The
+  run's result is `main`'s value and the memory at `main`'s end. A strict-safety proof orders joins
+  by a protocol rank (`Proto.rank`)."
+- *STD-03.* "`Thread.detach` (0.17.1, 0.16.0; 0.15.2 and 0.14.1 only where std uses `pthread`: macOS,
+  or a linked libc) is `Zig.detachC` (THR-10) instead of `lib/std/Thread.zig`'s `detach` over the
+  completion word, `pthread_detach` and the detached thread's exit."
+- *THR-04, THR-11.* A group or future may be awaited by any thread under THR-02's rule.
+
+**Migration.** Each step is final; nothing is kept for a transition.
+
+1. The rule and the logic in one PR, because the definitions have no compatible intermediate form:
+   `Mem/{Basic,Thread,Lemmas}`, `Conc/{Sched,Call,Logic,Lemmas}`, then `Conc/{Returns,Detach,Future,
+   FutureLemmas,Total}`, `Os/Thread`, `Sep/Core/Seq`, `Sep/Thread`, `Sep/Sync` and the clients.
+   Hand-written files that name a changed definition: `joinedAll` 60, `QKid` 52, a join rule 50,
+   `joinValid` 27, `checkJoinedByChild` 11, `transferHandle` 7 (the sets overlap). `Gen.lean` files
+   keep their text. `Proofs/Models/Detach/Transfer.lean` and `Handles/Witness.lean` become proofs
+   that a moved handle returns its value. THR-02, THR-04, THR-10 and THR-11 change here, and
+   `transferHandle` leaves `assurance/premises.json`.
+2. The token and `wp_join_right` in `Sep/Sync/{ForkJoin,ScWords}` and the lock families.
+3. The run after `main`'s end, with the second half of THR-10.
+4. STD-03 for the other versions, with fixtures and native runs. It does not depend on 1–3.
+
+**Rejected.**
+
+| Alternative | Counterexample or cost |
+|---|---|
+| The translator emits the transfer | A store to a global names no receiver. A transfer at a by-value spawn argument breaks a parent that keeps a copy and joins it |
+| The right is consumed when the target has ended | Two joiners of a target that sleeps forever end in a deadlock, not `.illegal` (`bothJoin_sleeper`) |
+| The scheduler looks for two waiting joins | A detach during a waiting join is seen only at the waiter's next turn; the logic gets no exclusive fact |
+| The handle is a memory block that a join frees | One mechanism, but it renumbers every block in every concurrent proof |
+| No happens-before check | A relaxed hand-over races with the spawner's plain writes in the Linux code |
+| `freeRaces` keeps asking for the spawner | Misses a race (`spawner_exemption_misses`) |
+| Keep the check at each thread's end | Rejects A that spawns C, stores the handle and ends before B joins |
+| Every handle consumed at `main`'s end, no exception | Rejects a detached thread that is about to join when `main` returns |
+| No check for lost handles | std requires a join or a detach; the safety theorems would say less |
+| A rank fixed per thread id | The holder of a handle can depend on the schedule |
+| A new ghost component, or the promise in `Res` | The ledger suffices; a promise in `Res` is a non-positive recursion |
+
+**What the prototype checks** (Lean kernel, axioms `propext`, `Classical.choice`, `Quot.sound` only):
+
+| | |
+|---|---|
+| Adequacy (`run_sound`, `run_safe`, `run_native`) and `WP.joinC` with the new rule | proved |
+| `main` spawns A, B joins A by a moved handle, `main` joins B | proved for every schedule and fuel in an `available` environment (`moved_safe`, `moved_result`; `.stackOverflow` excepted, as in `run_safe`); returns A's value |
+| Double join, join after detach, detach after join, two concurrent joins, join against detach, lost handle, free without an edge | `.illegal` on every schedule of a small program, by enumeration (the enumeration is complete by construction, not by a theorem) |
+| Relaxed hand-over, circle of joins | `.illegal` on the one and two schedules checked in the kernel; the interpreter ran all of them |
+| Ledger token: issue, claim, exclusive | proved against the current `ZigLean.Sep.Core.Ghost`, not yet connected to a protocol |
+| `wp_join_right`, join levels, the run after `main`'s end, every module above `Conc.Lemmas`, STD-03 on other versions | **not prototyped** |
+
 ## Spurious wakeups and cancelation
 
 C05. Each row is the outcome set the model permits for one API, with the Zig 0.16.0 source
