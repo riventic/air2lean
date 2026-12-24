@@ -1,5 +1,6 @@
 import ZigLean.Sep.Fsym.Auto
 import ZigLean.Sep.Mem.Local
+import ZigLean.Sep.Mem.StructSize
 import ZigLean.Sep.Alloc.Region
 
 /-!
@@ -120,6 +121,49 @@ theorem store_whole (q : Ptr) (v w : Fba) :
     FTotalTriple (up (pts q 8 v)) (Zig.store 8 q w) (fun _ => up (pts q 8 w)) := by
   fsym
 
+/-- A `bool` field as Zig up to 0.16 stores it (`boolEncLoose`), and a struct that holds one. The law
+comes from the fields' own dictionaries (`Enc.record_lawful`); no layout is derived. -/
+structure LooseFlag where
+  on : Bool
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc LooseFlag :=
+  Zig.Enc.record 1 1 (fun (v : LooseFlag) => (v.on)) (fun t => ({ on := t } : LooseFlag))
+    (Zig.Enc.Parts.last 0 (Zig.boolEncLoose))
+
+structure LooseFile where
+  handle : BitVec 32
+  flag : LooseFlag
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc LooseFile :=
+  Zig.Enc.record 8 4 (fun (v : LooseFile) => (v.handle, v.flag))
+    (fun t => ({ handle := t.1, flag := t.2 } : LooseFile))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (LooseFlag))))
+
+theorem fold_loose (p : Ptr) (A : Nat) (v : LooseFile) (ha : (A + p.off.toNat) % 4 = 0) :
+    EUpd (up (bytesAt p A 8 .stack (writeBytes (Array.replicate 8 .undef) 0 (Enc.encode v))))
+      (up (pts p 4 v)) := by
+  fsym_entail
+
+/-- Two fields at one offset: the record does not read back what it writes, and gets no law. -/
+structure Overlap where
+  x : BitVec 32
+  y : BitVec 32
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Overlap :=
+  Zig.Enc.record 8 4 (fun (v : Overlap) => (v.x, v.y)) (fun t => ({ x := t.1, y := t.2 } : Overlap))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 32))))
+
+set_option linter.unusedVariables false in
+example (p : Ptr) (A : Nat) (v : Overlap) (ha : (A + p.off.toNat) % 4 = 0) : True := by
+  fail_if_success
+    have : EUpd (up (bytesAt p A 8 .stack (Enc.encode v))) (up (pts p 4 v)) := by
+      fsym_entail
+      done
+  trivial
+
 theorem fold_nested (p : Ptr) (A : Nat) (v : Outer) (ha : (A + p.off.toNat) % 8 = 0) :
     EUpd (up (bytesAt p A 32 .stack (Enc.encode v))) (up (pts p 8 v)) := by
   fsym_entail
@@ -132,7 +176,8 @@ theorem fold_split (p : Ptr) (b : BlockId) (hb : p.block = some b) (A : Nat) (v 
   fsym_entail
 
 /-- A real store followed by typed folding and field splitting retains the actual address
-needed by an invariant, even though the typed points themselves hide byte metadata. -/
+needed by an invariant, even though the typed points themselves hide byte metadata. The extent of
+the store is the struct's size, from its layout (`reduceStructSize`). -/
 theorem store_fields_keep_address (p : Ptr) (b : BlockId) (hb : p.block = some b)
     (A : Nat) (v : Fba) (ha : (A + p.off.toNat) % 8 = 0) :
     FTotalTriple
@@ -140,11 +185,6 @@ theorem store_fields_keep_address (p : Ptr) (b : BlockId) (hb : p.block = some b
       (do Zig.store 8 p v; pure ())
       (fun _ => (up (pts p 8 v.end_index) ⋆ up (pts (p.add 8) 8 v.buffer) ⋆
         bext b 24 .stack) ⋆ known b A) := by
-  have hw : (Enc.encode v).size = 24 := by
-    change (Enc.fields 24 [(0, Enc.encode v.end_index), (8, Enc.encode v.buffer)]).size = 24
-    apply fields_size
-    simp only [partSizes, List.map_cons, List.map_nil, LawfulEnc.size_encode]
-    decide
   fsym
 
 /-- The caller's contract needs the innermost word, so three distinct first-field views must
@@ -164,11 +204,6 @@ theorem store_fields_known_exists (p : Ptr) (b : BlockId) (hb : p.block = some b
       (fun _ => FAssn.ex fun A' =>
         (up (pts p 8 v.end_index) ⋆ up (pts (p.add 8) 8 v.buffer) ⋆
           bext b 24 .stack) ⋆ known b A') := by
-  have hw : (Enc.encode v).size = 24 := by
-    change (Enc.fields 24 [(0, Enc.encode v.end_index), (8, Enc.encode v.buffer)]).size = 24
-    apply fields_size
-    simp only [partSizes, List.map_cons, List.map_nil, LawfulEnc.size_encode]
-    decide
   fsym
 
 /-- A committed knowledge update may need a region view while leaving an ordinary quantified
@@ -225,11 +260,6 @@ theorem store_no_known_request (p : Ptr) (b : BlockId) (hb : p.block = some b)
       (Zig.store 8 p v)
       (fun _ => up (bytesAt p A 24 .stack
         (writeBytes (Array.replicate 24 .undef) 0 (Enc.encode v))) ⋆ bext b 24 .stack) := by
-  have hw : (Enc.encode v).size = 24 := by
-    change (Enc.fields 24 [(0, Enc.encode v.end_index), (8, Enc.encode v.buffer)]).size = 24
-    apply fields_size
-    simp only [partSizes, List.map_cons, List.map_nil, LawfulEnc.size_encode]
-    decide
   fsym
 
 theorem free_fields (p : Ptr) (b : BlockId) (hb : p.block = some b) (h0 : p.off = 0)

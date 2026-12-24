@@ -1,5 +1,6 @@
-//! Opaque types that the standard library declares (check.sh): a pointer to one can be the
-//! handle of a hand-written std model, so the translator rejects every use of it.
+//! An opaque type that std declares and a hand-written std model keeps its record behind
+//! (check.sh, RunnerStd.lean): its pointers are ordinary opaque pointers, and the model's record
+//! (model handle bytes) is `.unspecified` for them, never a value.
 const std = @import("std");
 const Io = std.Io;
 

@@ -103,12 +103,21 @@ theorem optPtrAddr_some (p : Ptr) : optPtrAddr (some p) = ptrAddr p := rfl
 theorem optPtrAddr_none : optPtrAddr none = pure 0 := rfl
 
 /- `==` on optional pointers (`optPtrEqAddr`, a `[:null]?*T`'s sentinel check) by the shape of its
-operands: two nulls are equal and a null and a pointer are not, without a step; two pointers
-compare as `ptrEqAddr`, which the pointer rules execute. -/
+operands: two nulls are equal without a step; a null and a pointer are not, after `ptrObserve` of the
+pointer (an `undefined` one may be null); two pointers compare as `ptrEqAddr`. The pointer rules
+execute both. -/
 theorem optPtrEqAddr_none_none : optPtrEqAddr none none = pure true := rfl
-theorem optPtrEqAddr_none_some (q : Ptr) : optPtrEqAddr none (some q) = pure false := rfl
-theorem optPtrEqAddr_some_none (p : Ptr) : optPtrEqAddr (some p) none = pure false := rfl
+theorem optPtrEqAddr_none_some (q : Ptr) : optPtrEqAddr none (some q) =
+    (StateT.lift (ptrObserve q) >>= fun _ => pure false) := rfl
+theorem optPtrEqAddr_some_none (p : Ptr) : optPtrEqAddr (some p) none =
+    (StateT.lift (ptrObserve p) >>= fun _ => pure false) := rfl
 theorem optPtrEqAddr_some_some (p q : Ptr) : optPtrEqAddr (some p) (some q) = ptrEqAddr p q := rfl
+
+/- The side goal of a pointer `cmpxchg`'s rules (`AtomicPtrVal.isUndef v = false`) by the shape of the
+expected value: null is an address, a pointer has one unless it is `undefined` (`isUndef_eq_false`). -/
+@[fsym_arith] theorem isUndef_ptr (p : Ptr) : AtomicPtrVal.isUndef p = p.isUndef := rfl
+@[fsym_arith] theorem isUndef_opt_none : AtomicPtrVal.isUndef (none : Option Ptr) = false := rfl
+@[fsym_arith] theorem isUndef_opt_some (p : Ptr) : AtomicPtrVal.isUndef (some p) = p.isUndef := rfl
 
 /-- Owned atomic bytes: their block reaches their end. -/
 theorem Reaches.abytes {b : BlockId} {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}

@@ -29,8 +29,8 @@ spawns a producer and receives its value: `receive` waits cancelably, and when i
   to the waiters that are left; the canceled waiter takes a signal). Each one breaks the proof of the
   contract, and one of the runs then deadlocks.
 
-A wait with a timeout has no contract. The default mode has no model of the clock that `waitTimeout`
-reads and rejects the wait.
+The wait with a timeout has its own contract and fixture, [`cond-timeout`](../cond-timeout/README.md).
+The default mode has no model of the clock that `waitTimeout` reads and rejects the wait.
 
 ## 0.16.0
 

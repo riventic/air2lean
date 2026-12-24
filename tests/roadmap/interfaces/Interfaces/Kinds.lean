@@ -196,7 +196,7 @@ def mem_Allocator_allocBytesAligned__anon_caf344927cea [Ext] (p0 : mem_Allocator
           let i15 ← (Zig.callC (Zig.extCall (Ext.call0 i13 i14 p1 mem_Alignment.«8» p2)))
           pure (.br10 i15)) : Zig.CM Tgt mem_Allocator_allocBytesAligned__anon_caf344927ceaLocals mem_Allocator_allocBytesAligned__anon_caf344927ceaExit) with
         | .br10 v10 => (do
-          let i17 ← pure ((v10).isSome)
+          let i17 ← Zig.callRC (Zig.optPtrIsSome v10)
           if i17 then (do
             let i19 ← Zig.optPayload v10
             pure (.br9 i19))
@@ -448,7 +448,7 @@ def mem_Allocator_reallocAdvanced__anon_8367c9b39ce8 [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_8367c9b39ce8Locals mem_Allocator_reallocAdvanced__anon_8367c9b39ce8Exit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -496,7 +496,7 @@ def mem_Allocator_reallocAdvanced__anon_8367c9b39ce8 [Ext] (p0 : mem_Allocator) 
                 let i95 ← (Zig.callC (Zig.extCall (Ext.call0 i93 i94 v40 i89 p3)))
                 pure (.br90 i95)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_8367c9b39ce8Locals mem_Allocator_reallocAdvanced__anon_8367c9b39ce8Exit) with
               | .br90 v90 => (do
-                let i97 ← pure ((v90).isSome)
+                let i97 ← Zig.callRC (Zig.optPtrIsSome v90)
                 if i97 then (do
                   let i99 ← Zig.optPayload v90
                   pure (.br88 i99))
@@ -1007,7 +1007,7 @@ def mem_Allocator_allocBytesAligned__anon_0618802aa46a [Ext] (p0 : mem_Allocator
           let i15 ← (Zig.callC (Zig.extCall (Ext.call0 i13 i14 p1 mem_Alignment.«1» p2)))
           pure (.br10 i15)) : Zig.CM Tgt mem_Allocator_allocBytesAligned__anon_0618802aa46aLocals mem_Allocator_allocBytesAligned__anon_0618802aa46aExit) with
         | .br10 v10 => (do
-          let i17 ← pure ((v10).isSome)
+          let i17 ← Zig.callRC (Zig.optPtrIsSome v10)
           if i17 then (do
             let i19 ← Zig.optPayload v10
             pure (.br9 i19))
@@ -1205,7 +1205,7 @@ def mem_Allocator_reallocAdvanced__anon_f958147233af [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_f958147233afLocals mem_Allocator_reallocAdvanced__anon_f958147233afExit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -1232,7 +1232,7 @@ def mem_Allocator_reallocAdvanced__anon_f958147233af [Ext] (p0 : mem_Allocator) 
                 let i78 ← (Zig.callC (Zig.extCall (Ext.call0 i76 i77 v40 i72 p3)))
                 pure (.br73 i78)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_f958147233afLocals mem_Allocator_reallocAdvanced__anon_f958147233afExit) with
               | .br73 v73 => (do
-                let i80 ← pure ((v73).isSome)
+                let i80 ← Zig.callRC (Zig.optPtrIsSome v73)
                 if i80 then (do
                   let i82 ← Zig.optPayload v73
                   pure (.br71 i82))
@@ -1723,7 +1723,7 @@ def mem_Allocator_allocBytesAligned__anon_c9141768de1a [Ext] (p0 : mem_Allocator
           let i15 ← (Zig.callC (Zig.extCall (Ext.call0 i13 i14 p1 mem_Alignment.«4» p2)))
           pure (.br10 i15)) : Zig.CM Tgt mem_Allocator_allocBytesAligned__anon_c9141768de1aLocals mem_Allocator_allocBytesAligned__anon_c9141768de1aExit) with
         | .br10 v10 => (do
-          let i17 ← pure ((v10).isSome)
+          let i17 ← Zig.callRC (Zig.optPtrIsSome v10)
           if i17 then (do
             let i19 ← Zig.optPayload v10
             pure (.br9 i19))
@@ -1935,7 +1935,7 @@ def mem_Allocator_reallocAdvanced__anon_49dee7edffe7 [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_49dee7edffe7Locals mem_Allocator_reallocAdvanced__anon_49dee7edffe7Exit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -1983,7 +1983,7 @@ def mem_Allocator_reallocAdvanced__anon_49dee7edffe7 [Ext] (p0 : mem_Allocator) 
                 let i95 ← (Zig.callC (Zig.extCall (Ext.call0 i93 i94 v40 i89 p3)))
                 pure (.br90 i95)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_49dee7edffe7Locals mem_Allocator_reallocAdvanced__anon_49dee7edffe7Exit) with
               | .br90 v90 => (do
-                let i97 ← pure ((v90).isSome)
+                let i97 ← Zig.callRC (Zig.optPtrIsSome v90)
                 if i97 then (do
                   let i99 ← Zig.optPayload v90
                   pure (.br88 i99))
@@ -2495,7 +2495,7 @@ def mem_Allocator_allocBytesAligned__anon_332dbb1df1a8 [Ext] (p0 : mem_Allocator
           let i15 ← (Zig.callC (Zig.extCall (Ext.call0 i13 i14 p1 mem_Alignment.«16» p2)))
           pure (.br10 i15)) : Zig.CM Tgt mem_Allocator_allocBytesAligned__anon_332dbb1df1a8Locals mem_Allocator_allocBytesAligned__anon_332dbb1df1a8Exit) with
         | .br10 v10 => (do
-          let i17 ← pure ((v10).isSome)
+          let i17 ← Zig.callRC (Zig.optPtrIsSome v10)
           if i17 then (do
             let i19 ← Zig.optPayload v10
             pure (.br9 i19))
@@ -2707,7 +2707,7 @@ def mem_Allocator_reallocAdvanced__anon_734f5ab190d6 [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_734f5ab190d6Locals mem_Allocator_reallocAdvanced__anon_734f5ab190d6Exit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -2755,7 +2755,7 @@ def mem_Allocator_reallocAdvanced__anon_734f5ab190d6 [Ext] (p0 : mem_Allocator) 
                 let i95 ← (Zig.callC (Zig.extCall (Ext.call0 i93 i94 v40 i89 p3)))
                 pure (.br90 i95)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_734f5ab190d6Locals mem_Allocator_reallocAdvanced__anon_734f5ab190d6Exit) with
               | .br90 v90 => (do
-                let i97 ← pure ((v90).isSome)
+                let i97 ← Zig.callRC (Zig.optPtrIsSome v90)
                 if i97 then (do
                   let i99 ← Zig.optPayload v90
                   pure (.br88 i99))
@@ -3267,7 +3267,7 @@ def mem_Allocator_allocBytesAligned__anon_99a2f0789fbd [Ext] (p0 : mem_Allocator
           let i15 ← (Zig.callC (Zig.extCall (Ext.call0 i13 i14 p1 mem_Alignment.«2» p2)))
           pure (.br10 i15)) : Zig.CM Tgt mem_Allocator_allocBytesAligned__anon_99a2f0789fbdLocals mem_Allocator_allocBytesAligned__anon_99a2f0789fbdExit) with
         | .br10 v10 => (do
-          let i17 ← pure ((v10).isSome)
+          let i17 ← Zig.callRC (Zig.optPtrIsSome v10)
           if i17 then (do
             let i19 ← Zig.optPayload v10
             pure (.br9 i19))
@@ -3479,7 +3479,7 @@ def mem_Allocator_reallocAdvanced__anon_2fa18b5dd269 [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_2fa18b5dd269Locals mem_Allocator_reallocAdvanced__anon_2fa18b5dd269Exit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -3527,7 +3527,7 @@ def mem_Allocator_reallocAdvanced__anon_2fa18b5dd269 [Ext] (p0 : mem_Allocator) 
                 let i95 ← (Zig.callC (Zig.extCall (Ext.call0 i93 i94 v40 i89 p3)))
                 pure (.br90 i95)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_2fa18b5dd269Locals mem_Allocator_reallocAdvanced__anon_2fa18b5dd269Exit) with
               | .br90 v90 => (do
-                let i97 ← pure ((v90).isSome)
+                let i97 ← Zig.callRC (Zig.optPtrIsSome v90)
                 if i97 then (do
                   let i99 ← Zig.optPayload v90
                   pure (.br88 i99))
@@ -4160,7 +4160,7 @@ def mem_Allocator_reallocAdvanced__anon_a0c8e47c70a2 [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_a0c8e47c70a2Locals mem_Allocator_reallocAdvanced__anon_a0c8e47c70a2Exit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -4208,7 +4208,7 @@ def mem_Allocator_reallocAdvanced__anon_a0c8e47c70a2 [Ext] (p0 : mem_Allocator) 
                 let i95 ← (Zig.callC (Zig.extCall (Ext.call0 i93 i94 v40 i89 p3)))
                 pure (.br90 i95)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_a0c8e47c70a2Locals mem_Allocator_reallocAdvanced__anon_a0c8e47c70a2Exit) with
               | .br90 v90 => (do
-                let i97 ← pure ((v90).isSome)
+                let i97 ← Zig.callRC (Zig.optPtrIsSome v90)
                 if i97 then (do
                   let i99 ← Zig.optPayload v90
                   pure (.br88 i99))
@@ -4841,7 +4841,7 @@ def mem_Allocator_reallocAdvanced__anon_de801945ea38 [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_de801945ea38Locals mem_Allocator_reallocAdvanced__anon_de801945ea38Exit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -4889,7 +4889,7 @@ def mem_Allocator_reallocAdvanced__anon_de801945ea38 [Ext] (p0 : mem_Allocator) 
                 let i95 ← (Zig.callC (Zig.extCall (Ext.call0 i93 i94 v40 i89 p3)))
                 pure (.br90 i95)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_de801945ea38Locals mem_Allocator_reallocAdvanced__anon_de801945ea38Exit) with
               | .br90 v90 => (do
-                let i97 ← pure ((v90).isSome)
+                let i97 ← Zig.callRC (Zig.optPtrIsSome v90)
                 if i97 then (do
                   let i99 ← Zig.optPayload v90
                   pure (.br88 i99))
@@ -5522,7 +5522,7 @@ def mem_Allocator_reallocAdvanced__anon_5e9267942072 [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_5e9267942072Locals mem_Allocator_reallocAdvanced__anon_5e9267942072Exit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -5570,7 +5570,7 @@ def mem_Allocator_reallocAdvanced__anon_5e9267942072 [Ext] (p0 : mem_Allocator) 
                 let i95 ← (Zig.callC (Zig.extCall (Ext.call0 i93 i94 v40 i89 p3)))
                 pure (.br90 i95)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_5e9267942072Locals mem_Allocator_reallocAdvanced__anon_5e9267942072Exit) with
               | .br90 v90 => (do
-                let i97 ← pure ((v90).isSome)
+                let i97 ← Zig.callRC (Zig.optPtrIsSome v90)
                 if i97 then (do
                   let i99 ← Zig.optPayload v90
                   pure (.br88 i99))
@@ -6199,7 +6199,7 @@ def mem_Allocator_reallocAdvanced__anon_ae504a75f4f5 [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_ae504a75f4f5Locals mem_Allocator_reallocAdvanced__anon_ae504a75f4f5Exit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -6226,7 +6226,7 @@ def mem_Allocator_reallocAdvanced__anon_ae504a75f4f5 [Ext] (p0 : mem_Allocator) 
                 let i78 ← (Zig.callC (Zig.extCall (Ext.call0 i76 i77 v40 i72 p3)))
                 pure (.br73 i78)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_ae504a75f4f5Locals mem_Allocator_reallocAdvanced__anon_ae504a75f4f5Exit) with
               | .br73 v73 => (do
-                let i80 ← pure ((v73).isSome)
+                let i80 ← Zig.callRC (Zig.optPtrIsSome v73)
                 if i80 then (do
                   let i82 ← Zig.optPayload v73
                   pure (.br71 i82))
@@ -6834,7 +6834,7 @@ def mem_Allocator_reallocAdvanced__anon_a5efb66bea65 [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_a5efb66bea65Locals mem_Allocator_reallocAdvanced__anon_a5efb66bea65Exit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -6861,7 +6861,7 @@ def mem_Allocator_reallocAdvanced__anon_a5efb66bea65 [Ext] (p0 : mem_Allocator) 
                 let i78 ← (Zig.callC (Zig.extCall (Ext.call0 i76 i77 v40 i72 p3)))
                 pure (.br73 i78)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_a5efb66bea65Locals mem_Allocator_reallocAdvanced__anon_a5efb66bea65Exit) with
               | .br73 v73 => (do
-                let i80 ← pure ((v73).isSome)
+                let i80 ← Zig.callRC (Zig.optPtrIsSome v73)
                 if i80 then (do
                   let i82 ← Zig.optPayload v73
                   pure (.br71 i82))
@@ -7473,7 +7473,7 @@ def mem_Allocator_reallocAdvanced__anon_0443de9e7f45 [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0443de9e7f45Locals mem_Allocator_reallocAdvanced__anon_0443de9e7f45Exit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -7521,7 +7521,7 @@ def mem_Allocator_reallocAdvanced__anon_0443de9e7f45 [Ext] (p0 : mem_Allocator) 
                 let i95 ← (Zig.callC (Zig.extCall (Ext.call0 i93 i94 v40 i89 p3)))
                 pure (.br90 i95)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0443de9e7f45Locals mem_Allocator_reallocAdvanced__anon_0443de9e7f45Exit) with
               | .br90 v90 => (do
-                let i97 ← pure ((v90).isSome)
+                let i97 ← Zig.callRC (Zig.optPtrIsSome v90)
                 if i97 then (do
                   let i99 ← Zig.optPayload v90
                   pure (.br88 i99))
@@ -8176,7 +8176,7 @@ def mem_Allocator_reallocAdvanced__anon_bbf7731c5936 [Ext] (p0 : mem_Allocator) 
               let i51 ← (Zig.callC (Zig.extCall (Ext.call1 i49 i50 i35 i45 v36 p3)))
               pure (.br46 i51)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_bbf7731c5936Locals mem_Allocator_reallocAdvanced__anon_bbf7731c5936Exit) with
             | .br46 v46 => (do
-              let i53 ← pure ((v46).isSome)
+              let i53 ← Zig.callRC (Zig.optPtrIsSome v46)
               if i53 then (do
                 let i55 ← Zig.optPayload v46
                 let i56 ← pure i55
@@ -8224,7 +8224,7 @@ def mem_Allocator_reallocAdvanced__anon_bbf7731c5936 [Ext] (p0 : mem_Allocator) 
                 let i91 ← (Zig.callC (Zig.extCall (Ext.call0 i89 i90 v36 i85 p3)))
                 pure (.br86 i91)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_bbf7731c5936Locals mem_Allocator_reallocAdvanced__anon_bbf7731c5936Exit) with
               | .br86 v86 => (do
-                let i93 ← pure ((v86).isSome)
+                let i93 ← Zig.callRC (Zig.optPtrIsSome v86)
                 if i93 then (do
                   let i95 ← Zig.optPayload v86
                   pure (.br84 i95))
@@ -8849,7 +8849,7 @@ def mem_Allocator_reallocAdvanced__anon_44dffe82e527 [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_44dffe82e527Locals mem_Allocator_reallocAdvanced__anon_44dffe82e527Exit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -8897,7 +8897,7 @@ def mem_Allocator_reallocAdvanced__anon_44dffe82e527 [Ext] (p0 : mem_Allocator) 
                 let i95 ← (Zig.callC (Zig.extCall (Ext.call0 i93 i94 v40 i89 p3)))
                 pure (.br90 i95)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_44dffe82e527Locals mem_Allocator_reallocAdvanced__anon_44dffe82e527Exit) with
               | .br90 v90 => (do
-                let i97 ← pure ((v90).isSome)
+                let i97 ← Zig.callRC (Zig.optPtrIsSome v90)
                 if i97 then (do
                   let i99 ← Zig.optPayload v90
                   pure (.br88 i99))
@@ -9526,7 +9526,7 @@ def mem_Allocator_reallocAdvanced__anon_f6df9f9552d0 [Ext] (p0 : mem_Allocator) 
               let i55 ← (Zig.callC (Zig.extCall (Ext.call1 i53 i54 i39 i49 v40 p3)))
               pure (.br50 i55)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_f6df9f9552d0Locals mem_Allocator_reallocAdvanced__anon_f6df9f9552d0Exit) with
             | .br50 v50 => (do
-              let i57 ← pure ((v50).isSome)
+              let i57 ← Zig.callRC (Zig.optPtrIsSome v50)
               if i57 then (do
                 let i59 ← Zig.optPayload v50
                 let i60 ← pure i59
@@ -9553,7 +9553,7 @@ def mem_Allocator_reallocAdvanced__anon_f6df9f9552d0 [Ext] (p0 : mem_Allocator) 
                 let i78 ← (Zig.callC (Zig.extCall (Ext.call0 i76 i77 v40 i72 p3)))
                 pure (.br73 i78)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_f6df9f9552d0Locals mem_Allocator_reallocAdvanced__anon_f6df9f9552d0Exit) with
               | .br73 v73 => (do
-                let i80 ← pure ((v73).isSome)
+                let i80 ← Zig.callRC (Zig.optPtrIsSome v73)
                 if i80 then (do
                   let i82 ← Zig.optPayload v73
                   pure (.br71 i82))
@@ -10152,7 +10152,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e [Ext] (p0 : mem_Allocator) 
               let i50 ← (Zig.callC (Zig.extCall (Ext.call1 i48 i49 i34 i44 v35 p3)))
               pure (.br45 i50)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
             | .br45 v45 => (do
-              let i52 ← pure ((v45).isSome)
+              let i52 ← Zig.callRC (Zig.optPtrIsSome v45)
               if i52 then (do
                 let i54 ← Zig.optPayload v45
                 let i55 ← pure i54
@@ -10175,7 +10175,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e [Ext] (p0 : mem_Allocator) 
                 let i69 ← (Zig.callC (Zig.extCall (Ext.call0 i67 i68 v35 i63 p3)))
                 pure (.br64 i69)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
               | .br64 v64 => (do
-                let i71 ← pure ((v64).isSome)
+                let i71 ← Zig.callRC (Zig.optPtrIsSome v64)
                 if i71 then (do
                   let i73 ← Zig.optPayload v64
                   pure (.br62 i73))

@@ -447,13 +447,19 @@ are then proved against it. Zig 0.16.0 and 0.17.1 (`std.Io` has no `VTable` befo
 * `futexWait`, `futexWaitUncancelable`, `futexWake`: `Zig.IoFutexImpl`
   (`ZigLean/Sep/Sync/IoFutex.lean`), of which the slots are the operations `waitCancelable`
   (called with no timeout; no rule covers another), `wait` and `wake` (`IoFutexImpl.CancelSlot`,
-  `Slots`, `ZigLean/Sep/Sync/IoSlots.lean`). -/
+  `Slots`, `ZigLean/Sep/Sync/IoSlots.lean`).
+* `operate` (`File.writeStreaming`, `readStreaming`) and `fileClose` (`File.close`):
+  `Zig.fileWritePre`, `fileReadPre`, `fileClosePre` and their posts, `FnSpec.fileWrite`, `fileRead`,
+  `fileClose` (`ZigLean/Sep/Iface/FileIface.lean`): partial progress, enumerated errors, and a handle
+  that is open or closed. No rule covers another operation of `operate`. -/
 def ioSlotContracts : Array (String × String) := #[
   ("random", "Zig.randomFillPre"),
   ("now", "Zig.clockReadPre"),
   ("futexWait", "Zig.IoFutexImpl"),
   ("futexWaitUncancelable", "Zig.IoFutexImpl"),
-  ("futexWake", "Zig.IoFutexImpl")]
+  ("futexWake", "Zig.IoFutexImpl"),
+  ("operate", "Zig.fileWritePre"),
+  ("fileClose", "Zig.fileClosePre")]
 
 /-- The slot `slot` of `Io.VTable` has a contract (`ioSlotContracts`). -/
 def ioSlotHasContract (slot : String) : Bool := ioSlotContracts.any (·.1 == slot)

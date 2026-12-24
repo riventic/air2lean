@@ -158,6 +158,31 @@ def main(executable):
         write(deep_data)
         invoke(["--model-registry", str(registry)])
         assert "-- air2lean-models:" in out.read_text()
+        # A recursive type that no binding reaches is outside the registry; one that the bound
+        # signature reaches is rejected, by the template and by the registry check.
+        linked = json.loads(fixture.read_text())
+        node = len(linked["types"])
+        linked["types"] += [
+            {"k": "struct", "name": "client.Node", "module": "root", "layout": "auto", "abi_size": 8, "abi_align": 8,
+             "fields": [{"name": "next", "ty": node + 1, "offset": 0}]},
+            {"k": "ptr", "size": "one", "const": False, "child": node, "abi_size": 8, "abi_align": 8,
+             "ptr_align": 8, "volatile": False, "allowzero": False, "address_space": "generic",
+             "host_size": 0, "sentinel": False}]
+        (air / "client.json").write_text(json.dumps(linked))
+        invoke(["--model-registry-template"])
+        assert json.loads(out.read_text())["models"][0]["signature"] == data["models"][0]["signature"]
+        write(data)
+        invoke(["--model-registry", str(registry)])
+        assert "-- air2lean-models:" in out.read_text()
+        linked["params"].append(node + 1)
+        linked["body"].insert(1, {"id": 3, "tag": "arg", "ty": node + 1, "param": 1})
+        linked["body"][2]["args"].append({"inst": 3})
+        (air / "client.json").write_text(json.dumps(linked))
+        recursive = "client: model 'project.identity': model registry: recursive signature is outside the extension API"
+        fail(data, recursive)
+        out.write_text("KEEP")
+        invoke(["--model-registry-template"], False, recursive)
+        assert out.read_text() == "KEEP", "a rejected template overwrote the output"
         # A tuple argument followed by a scalar must remain grouped as (A × B) × C.
         (air / "client.json").write_text(Path(__file__).with_name("tuple-client.json").read_text())
         invoke(["--model-registry-template"])

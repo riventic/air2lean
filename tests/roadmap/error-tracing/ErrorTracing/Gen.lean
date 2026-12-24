@@ -204,7 +204,7 @@ def error_tracing_traceIndex (p0 : Option (Zig.Ptr)) : Zig.MemM (BitVec 64) := d
     let i2 ← pure i1
     let _i3 ← Zig.loadDiscardBytes 8 8 i2
     match ← ((do
-      let i5 ← pure ((p0).isSome)
+      let i5 ← Zig.callR (Zig.optPtrIsSome p0)
       if i5 then (do
         let i7 ← Zig.optPayload p0
         pure (.br4 i7))

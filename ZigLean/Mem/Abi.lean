@@ -55,9 +55,10 @@ def Mem.sentinelFrom (m : Mem) (p : Ptr) (s : BitVec 8) : Bool :=
         (blk.bytes.extract p.off.toNat blk.bytes.size).any (· == .int s)
 
 /-- `p` satisfies `r` in `m` (module doc). `false` for a pointer into a block that does not
-exist, whose address `ptrAddr` refuses too. -/
+exist, whose address `ptrAddr` refuses too. An `undefined` pointer passes: the value crosses the call
+unchanged and is still `undefined` in the callee (`Ptr.isUndef`), as in the cast rules. -/
 def Mem.abiPtrOk (m : Mem) (r : AbiPtrReq) (p : Ptr) : Bool :=
-  match addrIn m.blocks p with
+  p.isUndef || match addrIn m.blocks p with
   | none => false
   | some a =>
     if a = 0 then !r.nonNull

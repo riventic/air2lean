@@ -132,7 +132,7 @@ contract.
 The body is read by a symbolic run over its monadic term (`bind`, `pure`, `get`, `modify`, `ite`,
 the lifted `Zig.load`/`Zig.store`/`Zig.add`/`Zig.sub`/`Zig.intCast`, the unsigned comparisons
 `Zig.lt`/`gt`/`le`/`ge`, `!=` (`bne`), a slice's `len`, `Zig.tick`, a `match` on a known exit,
-an optional pointer's `isSome`, `some` and `Zig.optPayload`, and the loads and stores of a node's
+an optional pointer's `Zig.optPtrIsSome`, `some` and `Zig.optPayload`, and the loads and stores of a node's
 fields through the payload, at offsets by `Zig.ptrProject`):
 this is a reading of the generated term, not a second semantics. Nothing it concludes is trusted.
 
@@ -529,9 +529,7 @@ partial def evalPure (ctx : Ctx) (st : St) (e : Expr) : MetaM Sym := do
     return .subWrap (← evalPure ctx st (e.getArg! 1)) (← evalPure ctx st (e.getArg! 2))
   if e.isAppOfArity `Zig.min 4 && (e.getArg! 1).isConstOf ``Bool.false then
     return .min (← evalPure ctx st (e.getArg! 2)) (← evalPure ctx st (e.getArg! 3))
-  -- an optional pointer: its test (a `while (cur) |n|` over `?*Node`) and a pointer as one
-  if e.isAppOfArity ``Option.isSome 2 && (e.getArg! 0).isConstOf `Zig.Ptr then
-    return .isSome (← evalPure ctx st e.appArg!)
+  -- a pointer as an optional one (its test, `Zig.optPtrIsSome`, is a command: `exec`)
   if e.isAppOfArity ``Option.some 2 && (e.getArg! 0).isConstOf `Zig.Ptr then
     return .some (← evalPure ctx st e.appArg!)
   -- The length of a slice, as a projection function or a primitive projection.
@@ -994,6 +992,12 @@ partial def exec (ctx : Ctx) (st : St) (e : Expr) : MetaM (Array Path) := do
         throwError "a modify that does not rebuild the locals: {body}"
       body.getAppArgs.mapM (evalPure ctx' st')
     return #[{ st := { st' with locals := new }, res := unitV }]
+  | some n@`Zig.callR | some n@`Zig.callRC =>
+    -- the null test of an optional pointer: its answer is `isSome`, or the step fails (an `undefined`
+    -- pointer), which the walk refutes
+    let r := (args.back?.getD default).consumeMData
+    unless r.isAppOfArity `Zig.optPtrIsSome 1 do throwError "an unsupported command {n}"
+    return #[{ st, res := .isSome (← evalPure ctx st r.appArg!) }]
   | some n@`Zig.callM | some n@`Zig.callMC | some n@`Zig.callSharedC | some n@`Zig.callC =>
     -- (`callM r : MM σ α`, `callMC r` and `callSharedC r : CM Tgt σ α` lift the memory command `r`,
     -- `callC r` the concurrent function `r`)

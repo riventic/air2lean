@@ -226,17 +226,16 @@ theorem _root_.Zig.RunFp.ptrProject {F : Array FootprintEntry} {m₀ : Mem} (p :
   simp only [StateT.run]
   have e : ∀ q, (m₀.withFp F).inBounds q = m₀.inBounds q := fun _ => rfl
   rw [e, e]
-  split <;> rfl
+  split
+  · rfl
+  · split <;> rfl
 
 /-- **Pointer formation** (`ptrProject`, MM-3) is local: it reads the blocks only and changes
 nothing, whatever the precondition owns (a pointer known only by its block's address). -/
 theorem ptrProject (p : Ptr) (f : Ptr → Ptr) : ThreadLocal P (Zig.ptrProject p f) :=
   intro fun m _ _ _ _ _ _ => ⟨RunFp.ptrProject p f, fun _ m₀ e => by
-    simp only [Zig.ptrProject, StateT.run] at e
-    split at e
-    · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
-      exact ⟨FStepIn.refl _ _, fun _ _ _ h => h⟩
-    · exact (Proto.MemM.throw_ok (m := m.noFp) e).elim⟩
+    obtain ⟨-, rfl⟩ := ptrProject_ok (m := m.noFp) (p := p) (project := f) e
+    exact ⟨FStepIn.refl _ _, fun _ _ _ h => h⟩⟩
 
 /-- **A pure step, then a local step**: the lift keeps the memory (`bind_keep`). -/
 theorem liftR_bind {β : Type} {g : Result α} {f : α → MemM β} (hf : ∀ v, ThreadLocal P (f v)) :

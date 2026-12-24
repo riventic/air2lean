@@ -257,6 +257,34 @@ theorem takeInterrupt_os {m m' : Mem} {b : Bool}
   · exact ⟨_, _, rfl, rfl⟩
   · exact ⟨false, m.os, rfl, rfl⟩
 
+/-- `timedResume` takes a pending interrupt, then a pending wake, and leaves the futex queue. -/
+theorem timedResume_run (m : Mem) :
+    ((timedResume.run m).run = some (.ok
+      (if m.os.interrupts.contains m.current then .interrupted
+        else if m.woken.contains m.current then .woken else .timedOut,
+      { (if m.os.interrupts.contains m.current then
+          { m.leaveSc true with
+            os := { m.os with interrupts := m.os.interrupts.erase m.current } }
+        else m) with
+          woken := m.woken.erase m.current, waiters := m.waiters.filter (·.1 != m.current) }))) := by
+  unfold timedResume
+  rw [StateT.run_bind, ExceptT.run_bind, takeInterrupt_run]
+  by_cases h : m.current ∈ m.os.interrupts <;>
+    simp [h, Mem.leaveSc, zig_unfold, ExceptT.run, set, StateT.set, MonadStateOf.set]
+
+/-- **A timed sleeper's return**: it is off the futex queue, with its pending wake taken, and at most
+the OS state and whether it is on the SC order changed besides (a delivered interrupt); it never
+consumes a clock read. -/
+theorem timedResume_ok {m m' : Mem} {r : WaitResult}
+    (h : (timedResume.run m).run = some (.ok (r, m'))) :
+    ∃ b o, m' = { ({ m with
+        waiters := m.waiters.filter (·.1 != m.current), woken := m.woken.erase m.current } :
+          Mem).leaveSc b with os := o } ∧ o.clockReads = m.os.clockReads := by
+  rw [timedResume_run] at h; cases h
+  split
+  · exact ⟨_, _, rfl, rfl⟩
+  · exact ⟨false, m.os, rfl, rfl⟩
+
 /-- **The kernel's compare** (`Os.futexWord`): an atomic read of the word (to the memory `M`),
 then the compare of the word's bytes (`Mem.kernelCompare`). -/
 theorem futexWord_ok {p : Ptr} {m m' : Mem} {v : BitVec 32}
@@ -414,6 +442,59 @@ theorem WP.osFutexWake {p : Ptr} {sh : Bool} {w : Option Nat} {spurious : Bool}
     rw [wakeAt_keyOf hpk', hr] at hn; cases hn
 
 open Os in
+/-- The sleep of an OS futex wait (`Os.futexWait` past its compare). -/
+private def osFutexSleep (p : Ptr) (e : BitVec 32) (timed sh : Bool) : ConcM Tgt WaitResult :=
+  if timed then do
+    ConcM.liftMem (enqueue p sh)
+    ConcM.sync .yield
+    ConcM.liftMem timedResume
+  else do
+    ConcM.sync (.wait p e sh)
+    return (if ← ConcM.liftMem takeInterrupt then .interrupted else .woken)
+
+open Os in
+/-- An OS futex wait up to its sleep, timed or not (`WP.osFutexWait`, `WP.osFutexWaitTimed`). -/
+private theorem WP.osFutexWaitCore {p : Ptr} {e : BitVec 32} {timed sh : Bool}
+    {Q : WaitResult → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ b₀ m₀, (Os.takeInterrupt.run m).run = some (.ok (b₀, m₀)) →
+      ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m₀ ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      t < m₁.threads.size →
+      (∀ er, ((futexWord p).run { m₁ with current := t }).run = some (.error er) → P.ErrOk er) ∧
+      (((futexWord p).run { m₁ with current := t }).run = none → P.Partial) ∧
+      ∀ v m₂, ((futexWord p).run { m₁ with current := t }).run = some (.ok (v, m₂)) →
+        m₂.threads.size = m₁.threads.size ∧
+        (v ≠ e → Q .mismatch G₁ m₂ k) ∧
+        (v = e → Q .interrupted G₁ m₂ k ∧ (timed = true → Q .timedOut G₁ m₂ k) ∧
+          P.WP t (osFutexSleep p e timed sh) Q G₁ m₂ k))
+    (hcost : P.cost = none) :
+    P.WP t (Os.futexWait p e timed sh : ConcM Tgt WaitResult) Q G m n := by
+  unfold Os.futexWait Os.pick
+  refine WP.bind (WP.liftMem (fun er he => by rw [takeInterrupt_run] at he; cases he)
+    (fun b₀ m₀ h₀ => ⟨?_, ?_⟩) fun hn => by rw [takeInterrupt_run] at hn; cases hn)
+  · rw [takeInterrupt_run] at h₀; cases h₀; split <;> rfl
+  · refine WP.bind (WP.sync (fun k hk => ?_) hcost)
+    obtain ⟨g, hi, hc⟩ := h b₀ m₀ h₀ k hk
+    refine ⟨g, hi, fun G₁ m₁ hg hi₁ ht c hcr => ?_⟩
+    obtain ⟨herr, hnone, hk'⟩ := hc G₁ m₁ hg hi₁ ht
+    refine WP.bind (WP.liftMem herr (fun v m₂ hr => ?_) hnone)
+    obtain ⟨hsz, hne, heq⟩ := hk' v m₂ hr
+    refine ⟨hsz, ?_⟩
+    by_cases hv : v = e
+    · have hcnt := waitCount_eq (timed := timed) (hv ▸ hr)
+      obtain ⟨hint, htm, hs⟩ := heq hv
+      simp only [hv, ne_eq, not_true_eq_false, ↓reduceIte]
+      match c, hcr with
+      | 0, _ => exact hs
+      | 1, _ => exact WP.pure' hint
+      | c + 2, hcr =>
+        refine WP.pure' (htm ?_)
+        cases timed
+        · simp only [hcnt, Bool.false_eq_true, ↓reduceIte] at hcr; omega
+        · rfl
+    · simp only [hv, ne_eq, not_false_eq_true, ↓reduceIte]
+      exact WP.pure' (hne hv)
+
+open Os in
 /-- **An untimed OS futex wait** (`Os.futexWait p e false sh`, OSF-01) by thread `t` in the
 domain `sh`. A pending interrupt is delivered first (the memory `m₀`); the thread stops with the
 ghost value `g` at the oracle's pick; in the same turn the kernel reads the word (`futexWord`, an
@@ -440,38 +521,71 @@ theorem WP.osFutexWait {p : Ptr} {e : BitVec 32} {sh : Bool}
                   else m₄) k'))
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (Os.futexWait p e false sh : ConcM Tgt WaitResult) Q G m n := by
-  unfold Os.futexWait Os.pick
+  refine WP.osFutexWaitCore (fun b₀ m₀ h₀ k hk => ?_) hcost
+  obtain ⟨g, hi, hc⟩ := h b₀ m₀ h₀ k hk
+  refine ⟨g, hi, fun G₁ m₁ hg hi₁ ht => ?_⟩
+  obtain ⟨herr, hnone, hk'⟩ := hc G₁ m₁ hg hi₁ ht
+  refine ⟨herr, hnone, fun v m₂ hr => ?_⟩
+  obtain ⟨hsz, hne, heq⟩ := hk' v m₂ hr
+  refine ⟨hsz, hne, fun hv => ?_⟩
+  obtain ⟨hint, hw⟩ := heq hv
+  refine ⟨hint, nofun, WP.bind (WP.sync (fun k' hk'' => ?_) hcost)⟩
+  obtain ⟨g', hi', hs⟩ := hw k' hk''
+  refine ⟨g', hi', fun G₂ m₃ hg' hi₂ ht₂ => Step.mono P ?_ (hs G₂ m₃ hg' hi₂ ht₂)⟩
+  intro _ G₄ m₄ hq
   refine WP.bind (WP.liftMem (fun er he => by rw [takeInterrupt_run] at he; cases he)
-    (fun b₀ m₀ h₀ => ⟨?_, ?_⟩) fun hn => by rw [takeInterrupt_run] at hn; cases hn)
-  · rw [takeInterrupt_run] at h₀; cases h₀; split <;> rfl
-  · refine WP.bind (WP.sync (fun k hk => ?_) hcost)
-    obtain ⟨g, hi, hc⟩ := h b₀ m₀ h₀ k hk
-    refine ⟨g, hi, fun G₁ m₁ hg hi₁ ht c hcr => ?_⟩
-    obtain ⟨herr, hnone, hk'⟩ := hc G₁ m₁ hg hi₁ ht
-    refine WP.bind (WP.liftMem herr (fun v m₂ hr => ?_) hnone)
-    obtain ⟨hsz, hne, heq⟩ := hk' v m₂ hr
-    refine ⟨hsz, ?_⟩
-    by_cases hv : v = e
-    · have hcnt := waitCount_eq (timed := false) (hv ▸ hr)
-      simp only [hcnt, Bool.false_eq_true, ↓reduceIte] at hcr
-      obtain ⟨hint, hw⟩ := heq hv
-      simp only [hv, ne_eq, not_true_eq_false, ↓reduceIte]
-      rcases hcr with hc | ⟨hc, -⟩
-      · match c, hc with
-        | 0, _ =>
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          refine WP.bind (WP.sync (fun k' hk'' => ?_) hcost)
-          obtain ⟨g', hi', hs⟩ := hw k' hk''
-          refine ⟨g', hi', fun G₂ m₃ hg' hi₂ ht₂ => Step.mono P ?_ (hs G₂ m₃ hg' hi₂ ht₂)⟩
-          intro _ G₄ m₄ hq
-          refine WP.bind (WP.liftMem (fun er he => by rw [takeInterrupt_run] at he; cases he)
-            (fun b m₅ h₅ => ?_) fun hn => by rw [takeInterrupt_run] at hn; cases hn)
-          rw [takeInterrupt_run] at h₅; cases h₅
-          exact ⟨by split <;> rfl, WP.pure' hq⟩
-        | 1, _ => exact WP.pure' hint
-      · cases hc
-    · simp only [hv, ne_eq, not_false_eq_true, ↓reduceIte]
-      exact WP.pure' (hne hv)
+    (fun b m₅ h₅ => ?_) fun hn => by rw [takeInterrupt_run] at hn; cases hn)
+  rw [takeInterrupt_run] at h₅; cases h₅
+  exact ⟨by split <;> rfl, WP.pure' hq⟩
+
+open Os in
+/-- **An OS futex wait with a timeout** (`Os.futexWait p e true sh`, OSF-01) by thread `t`: as
+`WP.osFutexWait` up to its compare, where it can also end at once with `timedOut`. If it sleeps, `t`
+joins the futex queue in the turn of the compare, whatever wake it has, and stops with the ghost value
+`g'`. It goes on at any later turn (a stop at `yield`: no thread has to wake it, so the rule asks for
+no `P.Live`) and leaves the queue (`Os.timedResume`, `Os.timedResume_ok`). -/
+theorem WP.osFutexWaitTimed {p : Ptr} {e : BitVec 32} {sh : Bool}
+    {Q : WaitResult → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ b₀ m₀, (Os.takeInterrupt.run m).run = some (.ok (b₀, m₀)) →
+      ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m₀ ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      t < m₁.threads.size →
+      (∀ er, ((futexWord p).run { m₁ with current := t }).run = some (.error er) → P.ErrOk er) ∧
+      (((futexWord p).run { m₁ with current := t }).run = none → P.Partial) ∧
+      ∀ v m₂, ((futexWord p).run { m₁ with current := t }).run = some (.ok (v, m₂)) →
+        m₂.threads.size = m₁.threads.size ∧
+        (v ≠ e → Q .mismatch G₁ m₂ k) ∧
+        (v = e → Q .interrupted G₁ m₂ k ∧ Q .timedOut G₁ m₂ k ∧
+          ∃ key, m₂.keyAt p sh = some key ∧ ∀ k', k = k' + 1 →
+            ∃ g', P.inv (upd G₁ t g') { m₂ with waiters := m₂.waiters.push (m₂.current, key) } ∧
+              ∀ G₂ m₃, G₂ t = g' → P.inv G₂ m₃ → t < m₃.threads.size →
+                ∀ r m₄, (timedResume.run { m₃ with current := t }).run = some (.ok (r, m₄)) →
+                  Q r G₂ m₄ k'))
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (Os.futexWait p e true sh : ConcM Tgt WaitResult) Q G m n := by
+  refine WP.osFutexWaitCore (fun b₀ m₀ h₀ k hk => ?_) hcost
+  obtain ⟨g, hi, hc⟩ := h b₀ m₀ h₀ k hk
+  refine ⟨g, hi, fun G₁ m₁ hg hi₁ ht => ?_⟩
+  obtain ⟨herr, hnone, hk'⟩ := hc G₁ m₁ hg hi₁ ht
+  refine ⟨herr, hnone, fun v m₂ hr => ?_⟩
+  obtain ⟨hsz, hne, heq⟩ := hk' v m₂ hr
+  refine ⟨hsz, hne, fun hv => ?_⟩
+  obtain ⟨hint, htm, key, hkey, hw⟩ := heq hv
+  have hen : ((enqueue p sh).run m₂).run =
+      some (.ok ((), { m₂ with waiters := m₂.waiters.push (m₂.current, key) })) := by
+    unfold enqueue
+    rw [StateT.run_bind, futexKeyOf_run hkey]
+    rfl
+  refine ⟨hint, fun _ => htm, WP.bind (WP.liftMem (fun er he => by rw [hen] at he; cases he)
+    (fun u m₃ h₃ => ?_) fun hn => by rw [hen] at hn; cases hn)⟩
+  rw [hen] at h₃; cases h₃
+  refine ⟨rfl, WP.bind (WP.sync (fun k' hk'' => ?_) hcost)⟩
+  obtain ⟨g', hi', hs⟩ := hw k' hk''
+  refine ⟨g', hi', fun G₂ m₃ hg' hi₂ ht₂ => ?_⟩
+  refine WP.liftMem (fun er he => by rw [timedResume_run] at he; cases he)
+    (fun r m₄ h₄ => ⟨?_, hs G₂ m₃ hg' hi₂ ht₂ r m₄ h₄⟩)
+    fun hn => by rw [timedResume_run] at hn; cases hn
+  obtain ⟨b, o, rfl, -⟩ := timedResume_ok h₄
+  rfl
 
 open Os in
 /-- **A macOS wait's return code** (`Darwin.ulockResult`, OSF-01) by thread `t`: after a wake, a

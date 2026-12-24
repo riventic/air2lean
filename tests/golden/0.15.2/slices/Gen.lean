@@ -400,7 +400,7 @@ inductive lenOrExit where
 def lenOr (p0 : Option (Zig.Slice)) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     match ← ((do
-      let i2 ← pure ((p0).isSome)
+      let i2 ← Zig.callR (Zig.optPtrIsSome (p0.map (·.ptr)))
       if i2 then (do
         let i4 ← Zig.optPayload p0
         let i5 ← pure i4.len

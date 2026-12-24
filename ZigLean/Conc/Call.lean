@@ -192,9 +192,13 @@ def futexWaitCancelableC {α : Type} {n : Nat} [Packed α n] (io : Io) (p : Ptr)
     futexWaitC io p expected
     lateCancelC
 
-/-- `Io.futexWake(T, ptr, max_waiters)`, at `ptr`'s private key (`Thread.futexWakePtr`). -/
-def futexWakeC (_ : Io) (p : Ptr) (n : BitVec 32) : CM Tgt σ Unit :=
-  StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.wake p n.toNat)))
+/-- A futex wake of up to `n` waiters at `p`'s private key (`Thread.futexWakePtr`). At an `undefined`
+pointer the threads woken are open: `.unspecified` (`Ptr.isUndef`). -/
+def futexWakeAt (p : Ptr) (n : BitVec 32) : ConcM Tgt Unit :=
+  if p.isUndef then throw .unspecified else discard (ConcM.sync (Tgt := Tgt) (.wake p n.toNat))
+
+/-- `Io.futexWake(T, ptr, max_waiters)`, at `ptr`'s private key (`futexWakeAt`). -/
+def futexWakeC (_ : Io) (p : Ptr) (n : BitVec 32) : CM Tgt σ Unit := StateT.lift (futexWakeAt p n)
 
 /-! ### `Io.Group` (0.16.0; `docs/std-models.md` §Thread model, §Cancelation)
 
@@ -304,9 +308,8 @@ translated `Thread.Mutex.FutexImpl.unlock` (`Air2Lean.ownerCheckedUnlocks`): the
 offset 0 of `p`. -/
 def mutexOwnerCheck (p : Ptr) : ConcM Tgt Unit := ConcM.liftMem (Thread.mutexOwnerCheck p)
 
-/-- `Thread.Futex.wake(ptr, max_waiters)`, at `ptr`'s private key (`Thread.futexWakePtr`). -/
-def threadFutexWakeC (p : Ptr) (n : BitVec 32) : CM Tgt σ Unit :=
-  StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.wake p n.toNat)))
+/-- `Thread.Futex.wake(ptr, max_waiters)`, at `ptr`'s private key (`futexWakeAt`). -/
+def threadFutexWakeC (p : Ptr) (n : BitVec 32) : CM Tgt σ Unit := StateT.lift (futexWakeAt p n)
 
 /-! ### `os_unfair_lock` (macOS; premise OSL-01)
 
