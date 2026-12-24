@@ -196,6 +196,7 @@ theorem candidate_by_fact (p : Ptr) (b : BlockId) (n A S : Nat) (K : BlockKind) 
   unfold Contract at rule
   fsym [rule]
 
+set_option linter.unusedVariables false in
 /-- Every candidate is refuted, the second one by the atom's fact: the contract is given up and
 the callee unfolded, which tells its result. -/
 theorem refuted_unfolds (p : Ptr) (b : BlockId) (n k : Nat) (q q' : Frac)
