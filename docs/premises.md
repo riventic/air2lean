@@ -1177,7 +1177,12 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   `Zig.MemM`, with `run` the least fixpoint over direct calls. Out-of-fragment and ill-typed
   steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`
   or `store`, or debug information; `Sem.regAlloc`, decided on the AIR alone) is a cell of the
-  frame, not a memory block (a register local, as Clight's temporaries). This is faithful
+  frame, not a memory block (a register local, as Clight's temporaries). An `alloc` that is a
+  read-only copy of an instruction's value (`Sem.copyAlloc`, decided on the AIR alone: one `store`
+  in the whole body, of an instruction's value; every other use a cast to a const plain pointer
+  (`Func.plainPtr`: neither `volatile` nor a bit-pointer) to the same pointee, of at most the
+  `alloc`'s alignment, or debug information; every use of such a cast the pointer of a
+  `load`, or debug information) is that value, not a memory block (`Value.ref`). This is faithful
   because such a local's address is unobservable, and theorems hold for every placement `σ`
   (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. An AIR certificate (`Proofs/<Ex>/AirCert.lean`)
   relates the generated definition to this meaning, so `Check.lean` and `Emit.lean` are not
