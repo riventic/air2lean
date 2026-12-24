@@ -379,7 +379,8 @@ The list proofs are one text (`Proofs/Lists`) over the retained 0.17.1 translati
 `Proofs/Lists/Open.lean`, with case theorems over each version's own Open translation.
 `Linked` and `Bounded` have case theorems over each version's own
 Open translation (`Proofs/Lists/Open/V…/H_6c696e7578/Gen.lean`, 0.14.1 to 0.17.1):
-the nodes and lists are translation-free (`Proofs/Lists/Nodes.lean`), and the theorems between
+the lists are the library's (`listSeg`) over a node that names the struct `Node` of its own
+translation (`ptsFields`), and the definitions and theorems between
 the `case instances` markers of `Linked.lean` and `Bounded.lean` are copied into one namespace per
 case (`Lists.OpenContracts.V…/H_6c696e7578.Linked`, in `Proofs/Lists/LinkedCases.lean` and
 `BoundedCases.lean`) by `scripts/gen-integrity.py write-instances` and required for every case by

@@ -21,8 +21,8 @@ concrete allocator enters only through its proved contract.
 A node that `push` allocated for the fee `φ` (`FAllocInv.fee`, `docs/sep-full-state.md` §The fee
 of a grant) is `node I φ p v q`: the fields of the struct `Node` (`Linked.node`) and the rest of
 its grant (`nodeRest I φ p`), at the offsets that the translation gives. `list I φ hd xs` is the
-list of such nodes (`Proofs/Lists/AllocNode.lean`). `reverse` and `sum` (`Proofs/Lists/Linked.lean`) hold for it as for every
-owner of the nodes.
+list of such nodes (`Proofs/Lists/AllocNode.lean`). `reverse` and `sum`
+(`Proofs/Lists/Linked.lean`) hold for it as for every owner of the nodes.
 
 * `push_room`: `push` takes a fee `I.fee φ` and returns a new node in front of `next`, or
   `error.OutOfMemory` and the fee back: the allocator's state `I.own` and the fee are all it keeps.

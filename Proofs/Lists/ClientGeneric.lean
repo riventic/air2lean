@@ -7,8 +7,8 @@ The client of `Proofs/Lists/Client.lean` over any `push`, `freeAll` and `reverse
 `buildWith`, `buildThenFreeWith`), with its specifications proved once from the contracts of the
 three functions: `push` as `Lists.Alloc.push_spec` states it, `freeAll` as `freeAll_spec` and
 `reverse` as `Lists.Linked.reverse_thread`, for the allocator's invariant `I`, the fee `φ`, any
-node `N` and any frame `R` (the vtable). The client of a translation is this one over its three functions, and
-its specifications are these over their theorems: the public translation's
+node `N` and any frame `R` (the vtable). The client of a translation is this one over its three
+functions, and its specifications are these over their theorems: the public translation's
 (`Proofs/Lists/Client.lean`) and each Open interface case's that claims the allocator proofs
 (`Proofs/Lists/ClientCases.lean`). This module names no translation.
 -/
@@ -23,8 +23,8 @@ open Lists.Alloc (fees fees_add fees_succ pushedOr)
 abbrev pre (I : FAllocInv) (φ : Frac) (vtp : Ptr) (fns : VTableFns) (k : Nat) : FAssn :=
   I.own ⋆ (fees I φ k ⋆ vtR vtp fns.toList) ⋆ plain
 
-/-- What a build returns: the list of `xs` over the nodes `N`, or `error.OutOfMemory` and the fee of every item
-back. -/
+/-- What a build returns: the list of `xs` over the nodes `N`, or `error.OutOfMemory` and the fee of
+every item back. -/
 def builtOf (N : Ptr → BitVec 32 → Option Ptr → FAssn) (I : FAllocInv) (φ : Frac)
     (xs : List (BitVec 32)) : Except ErrName (Option Ptr) → FAssn
   | .ok hd => listSeg N hd none xs

@@ -136,6 +136,10 @@ def control(overlay, work, item):
         result = lean_overlay.Overlay([], cdir / 'olean', below=overlay).elaborate(path, cdir / 'src')
     except lean_overlay.Failed as error:  # a file that the specification imports
         return f'{error}: {error.output[-600:]}'
+    # The changed specification itself elaborates: only the proofs about it fail.
+    start = min(theorems[t][0] for t in item['in'])
+    if invgen_mutants.errors_in(result.stdout, path.name, [''], {'': (0, start)}):
+        return f'the changed specification is no statement: {result.stdout[:600]}'
     hit = invgen_mutants.errors_in(result.stdout, path.name, item['in'], theorems)
     if hit != item['in']:
         return f"rejected only in {', '.join(hit) or 'none of them'}: {result.stdout[-600:]}"

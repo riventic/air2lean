@@ -11,7 +11,7 @@ A program that allocates a struct `T` (`create(T)`) owns a grant of `Enc.size T`
 struct that the translator writes (`Enc.IsRecord`), at any field order, with any padding and with
 structs inside it:
 
-* `FAllocInv.grantedAs I p k φ v`: a grant whose bytes hold the value `v : T`;
+* `FAllocInv.grantedAs I p k φ v`: a grant whose bytes hold the fields of the value `v : T`;
 * `ptsFields p v ⋆ I.fieldsRest T k φ p`: the same grant as the struct's fields, each at the offset
   that the translation gives (`ptsFields`), and the rest of the grant: the bytes of no field, the
   allocator's token, and the grant's extent share and claim.
