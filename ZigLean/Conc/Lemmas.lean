@@ -328,7 +328,7 @@ theorem WP.joinC_run {tid : ThreadId} {s : σ} {Q : Unit × σ → (ThreadId →
         Q ((), s) G₁ m' k))
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((joinC tid : CM Tgt σ Unit).run s) Q G m n := by
-  show P.WP t ((ConcM.liftMem (Thread.claim tid) >>= fun _ => ConcM.join (Tgt := Tgt) tid) >>=
+  show P.WP t ((ConcM.liftMem (Thread.claim tid) >>= fun _ => ConcM.sync (Tgt := Tgt) (.join tid)) >>=
     fun a => pure (a, s)) Q G m n
   refine WP.bind (WP.bind (WP.liftMem herr (fun a m' hm => ?_) fun hn => ?_))
   · obtain ⟨rec, hr, h0, hne, rfl⟩ := claim_eq hm

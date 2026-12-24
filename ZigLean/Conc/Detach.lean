@@ -161,7 +161,7 @@ theorem claim_consumes (h : ((Thread.claim tid).run m).run = some (.ok ((), m'))
     ((Thread.claim tid).run { m' with current := u }).run = some (.error .illegal) ∧
       ((Thread.detach tid).run { m' with current := u }).run = some (.error .illegal) := by
   obtain ⟨rec, hr, -, -, -, -, rfl⟩ := claim_run_ok h
-  exact Consumed.illegal ⟨_, get_set_self hr _, .inr nofun⟩ u
+  exact Consumed.illegal ⟨_, get_set_self hr _, .inr (Option.some_ne_none _)⟩ u
 
 /-- After the end of a join, a join call or a detach, by any thread, is `.illegal`. -/
 theorem join_consumes (h : ((Thread.join tid).run m).run = some (.ok ((), m'))) (u : ThreadId) :
@@ -319,19 +319,21 @@ theorem HandlesOk.step (h : HandlesOk m) (hs : ThreadStep m m') : HandlesOk m' :
   | claim hc =>
     obtain ⟨rec, hr, hj, -, -, -, rfl⟩ := claim_run_ok hc
     have hne := root_ne hr hj
-    refine h.set hr rfl rfl (fun _ => VClock.le_refl _) (fun e => absurd e hne) (.inl ⟨fun hrel => ?_,
-      fun _ _ => nofun⟩) rfl rfl rfl rfl
+    refine h.set (rec' := { rec with joiner := some m.current }) (cs := m.clocks) hr rfl rfl
+      (fun _ => VClock.le_refl _) (fun e => absurd e hne)
+      (.inl ⟨fun hrel => ?_, fun _ _ => Option.some_ne_none _⟩) rfl rfl rfl rfl
     rw [((h.recs _ _ hr hne).1 hrel).1] at hj; cases hj
   | detach hd =>
     obtain ⟨rec, hr, hj, hn, -, rfl⟩ := detach_run_ok hd
-    exact h.set hr rfl rfl (fun _ => VClock.le_refl _) (fun e => absurd e (root_ne hr hj))
-      (.inl ⟨fun _ => ⟨rfl, hn⟩, fun _ => nofun⟩) rfl rfl rfl rfl
+    exact h.set (rec' := { rec with joined := true, released := true }) (cs := m.clocks) hr rfl rfl
+      (fun _ => VClock.le_refl _) (fun e => absurd e (root_ne hr hj))
+      (.inl ⟨fun _ => ⟨rfl, hn⟩, fun _ e => absurd e (by simp)⟩) rfl rfl rfl rfl
   | join hj =>
     obtain ⟨rec, hr, hjn, hjd, rfl⟩ := join_run_ok hj
     have hne := root_ne hr hjd
-    refine h.set hr rfl (by simp) (fun u => ?_) (fun e => absurd e hne) (.inl ⟨fun hrel => ?_,
-      fun _ _ => by rw [show ({ rec with joined := true } : ThreadRec).joiner = rec.joiner from rfl, hjn]; nofun⟩)
-      rfl rfl rfl rfl
+    refine h.set (rec' := { rec with joined := true }) (cs := m.clocks.set! m.current _) hr rfl
+      (by simp) (fun u => ?_) (fun e => absurd e hne)
+      (.inl ⟨fun hrel => ?_, fun _ _ => hjn ▸ Option.some_ne_none _⟩) rfl rfl rfl rfl
     · rw [getElem!_set!_ite]
       split
       · rename_i e; rw [e.1]
@@ -345,13 +347,13 @@ theorem HandlesOk.step (h : HandlesOk m) (hs : ThreadStep m m') : HandlesOk m' :
     have hr := Array.getElem?_eq_getElem h.cur
     refine h.set (cs := m.clocks) (rec' := { m.threads[m.current]'h.cur with
       joined := true, released := true, joiner := none }) hr rfl rfl (fun _ => VClock.le_refl _)
-      (fun _ => ⟨rfl, rfl⟩) (.inl ⟨fun _ => ⟨rfl, rfl⟩, fun _ => nofun⟩) ?_ rfl rfl rfl
+      (fun _ => ⟨rfl, rfl⟩) (.inl ⟨fun _ => ⟨rfl, rfl⟩, fun _ e => absurd e (by simp)⟩) ?_ rfl rfl rfl
     refine Array.ext_getElem? fun i => ?_
     rw [Array.getElem?_modify, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
     split
     · rename_i e; subst e; simp [hr, h.cur]
     · rfl
-  | @spawn _ _ gt c hf =>
+  | spawn hf =>
     rw [forkWith_run] at hf; cases hf
     have hcur : m.current < m.clocks.size := h.csize ▸ h.cur
     have hgrow : ∀ u : Nat, u < m.clocks.size → VClock.le (m.clocks[u]!)
@@ -457,7 +459,7 @@ theorem ThreadStep.consumed (h : ThreadStep m m') (hok : HandlesOk m) (hc : Cons
       · exact ⟨r, by rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_ne e]; exact hr, hcr⟩
   cases h with
   | spawnFails => exact ⟨r, hr, hcr⟩
-  | claim h => obtain ⟨rec, hi, -, -, -, -, rfl⟩ := claim_run_ok h; exact key hi fun _ => .inr nofun
+  | claim h => obtain ⟨rec, hi, -, -, -, -, rfl⟩ := claim_run_ok h; exact key hi fun _ => .inr (Option.some_ne_none _)
   | join h => obtain ⟨rec, hi, -, -, rfl⟩ := join_run_ok h; exact key hi fun _ => .inl rfl
   | detach h => obtain ⟨rec, hi, -, -, -, rfl⟩ := detach_run_ok h; exact key hi fun _ => .inl rfl
   | exit h =>
