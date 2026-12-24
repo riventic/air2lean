@@ -148,8 +148,8 @@ theorem Fits.wp_wordOsWaitTimed (hP : L.Fits K P U ok) (hW : W.InRest U A)
   obtain ⟨hkey, hiS⟩ := hP.wordTimedSleep hW hap hg hc₂ hi₂ hsleep (hv ▸ hh)
   refine ⟨_, hkey, fun k' hk' => ⟨_, hiS, fun G₂ m₃ hg₂ hi₃ _ r m₄ h₄ => ?_⟩⟩
   obtain ⟨b, o, rfl, hclock⟩ := Os.timedResume_ok h₄
-  exact h k' (by omega) r G₂ _ rfl
-    (hos _ _ _ _ (.inr (upd_self _ _ _)) rfl (hP.wordTimedEnd hW p hg hheld hend hg₂ hi₃) hclock)
+  have hiE := hP.wordTimedEnd hW p hg hheld hend hg₂ hi₃
+  exact h k' (by omega) r G₂ _ rfl (hos _ _ _ _ (.inr (upd_self _ _ _)) rfl hiE hclock)
 
 end FLock
 
