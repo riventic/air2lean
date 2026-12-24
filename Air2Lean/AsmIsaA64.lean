@@ -531,8 +531,8 @@ def asmIsaA64 : AsmIsaModel Instr Reg where
         comment on Apple targets (write one instruction per line)")
     for stmt in stmts do
       if stmt.mnemonic == "mrs" then
-        throw (.uncovered "'mrs' reads the environment, which the instruction model does not have: \
-          only a device contract can declare the block")
+        throw (.uncovered "'mrs' reads the environment: only a block of 'mrs' and hints alone is an \
+          environment read (Air2Lean/AsmIsa.lean asmEnvBlock)")
       unless asmIsaA64Mnemonics.contains stmt.mnemonic do
         throw (.uncovered s!"instruction '{stmt.mnemonic}' is not modelled")
   decode := asmIsaA64Instr

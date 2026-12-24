@@ -16,6 +16,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 RETAINED = HERE / "Limbs" / "Gen.lean"
+ENV = HERE / "Env" / "Gen.lean"
 VERSIONS = ("0.17.1", "0.16.0", "0.15.2")
 CRC = {"schema": 1, "device": "cpu", "registers": [], "asm": [
     {"template": "crc32w %[r:w], %[n:w], w9", "constraints": ["=r", "r", "{w9}"], "clobbers": ["x17"]}]}
@@ -26,7 +27,7 @@ def load(system, version):
     return {d["name"].split(".", 1)[1]: d for d in docs}
 
 
-def translate(binary, docs, contract=None, extra=()):
+def translate(binary, docs, contract=None, extra=(), namespace="Limbs"):
     """The result of the CLI and the output file; `contract` is a device contract."""
     with tempfile.TemporaryDirectory(prefix="air2lean-asm-a64-") as d:
         air, out = Path(d) / "air", Path(d) / "Gen.lean"
@@ -38,15 +39,15 @@ def translate(binary, docs, contract=None, extra=()):
             (Path(d) / "cpu.json").write_text(json.dumps(contract))
             extra = (*extra, "--device-contract", str(Path(d) / "cpu.json"))
         prefix = next(iter(docs.values()))["name"].split(".", 1)[0] + "."
-        result = subprocess.run([str(binary), str(air), "-o", str(out), "--namespace", "Limbs", "--prefix", prefix,
+        result = subprocess.run([str(binary), str(air), "-o", str(out), "--namespace", namespace, "--prefix", prefix,
                                  "--profile", "abi64-le-v1", *extra],
                                 text=True, capture_output=True, check=False, timeout=120)
         return result, out.read_text()
 
 
-def edited(name, mutate):
+def edited(name, mutate, exports="linux"):
     """The 0.17.1 aarch64-linux export of one function, its asm instruction edited."""
-    document = load("linux", "0.17.1")[name]
+    document = load(exports, "0.17.1")[name]
     mutate(next(i for i in document["body"] if i["tag"] == "assembly"), document)
     return {name: document}
 
@@ -67,8 +68,57 @@ def replace(old, new):
 
 
 def environment(binary):
-    """`mrs` reads the environment: it is one device event if a contract declares the block (DEV-01), of
-    a register that every CPU has, and is rejected otherwise."""
+    """`env.zig`: `mrs` of a reviewed register is an oracle query (ASM-05), on the systems that let a
+    program read the register."""
+    checks = 0
+    retained = ENV.read_text()
+    for version in VERSIONS:
+        result, text = translate(binary, load("env", version), namespace="Env")
+        assert result.returncode == 0, (version, result.stderr)
+        assert text.splitlines()[1:] == retained.splitlines()[1:], version
+        if version == "0.17.1":
+            assert text == retained, "Env/Gen.lean is not the fresh 0.17.1 translation"
+        checks += 1
+    assert retained.count("Zig.Asm.envWord 64") == 3 and "opaque" not in retained, retained
+    checks += 1
+
+    def case(name, mutate, marker=None, extra=()):
+        """One edited export: an environment read (no marker), or a rejection."""
+        result, text = translate(binary, edited(name, mutate, "env"), extra=extra, namespace="Env")
+        if marker is None:
+            assert result.returncode == 0 and "Zig.Asm.envWord 64" in text, (name, result.stderr)
+        else:
+            assert result.returncode == 1 and text == "sentinel\n" and marker in result.stderr, (marker, result.stderr)
+        return 1
+
+    def macos(_, d):
+        d["profile"]["target_triple"] = "aarch64-macos.15.0...27.0-none"
+        d["profile"]["abi"] = "none"
+    def self_hosted(_, d):
+        d["profile"]["backend"] = "stage2_aarch64"
+    # The systems: macOS lets a program read the thread pointer and the counter, not an ID register.
+    checks += case("threadPointer", macos)
+    checks += case("ticks", macos)
+    checks += case("isaFeatures", macos, "the target system 'macos' is not one on which a program can read")
+    checks += case("threadPointer", self_hosted, "'mrs' is not qualified for the backend 'stage2_aarch64'",
+                   ("--allow-unqualified-build-mode",))
+    # A register outside the reviewed table: one that traps on Linux, one the inputs determine.
+    for register in ("cntpct_el0", "nzcv", "pmccntr_el0"):
+        checks += case("threadPointer", replace("tpidr_el0", register),
+                       "the system register is not in the CPU-feature table")
+    # A read next to an instruction that computes; an unwritten output; a write.
+    checks += case("ticks", replace("isb", "add x0, x0, #1"), "in a block of environment reads (only 'mrs' and hints)")
+    checks += case("threadPointer", replace("mrs %[ret], tpidr_el0", "mrs x0, tpidr_el0"),
+                   "writes no output of the block")
+    checks += case("threadPointer", replace("mrs %[ret], tpidr_el0", "msr tpidr_el0, %[ret]"),
+                   "'msr' is not in the CPU-feature table")
+    checks += case("threadPointer", lambda i, _: i.update(clobbers=["memory"]), "memory")
+    return checks
+
+
+def device_reads(binary):
+    """A block with `mrs` that is no environment read (it has an input) is one device event if a contract
+    declares it (DEV-01), of a register that every CPU has, and is rejected otherwise."""
     def read(register):
         return lambda i, _: i.update(source=f"isb\nmrs %[r], {register}", volatile=True)
     def contract(register):
@@ -154,7 +204,7 @@ def main(binary):
     result, text = translate(binary, edited("rem32", with_crc), CRC)
     assert result.returncode == 0 and "Zig.vasm air2lean_device" in text and "airIsa" not in text, result.stderr
     checks += 1
-    checks += environment(binary)
+    checks += environment(binary) + device_reads(binary)
     print(f"PASS asm-a64 CLI: {checks} checks")
 
 

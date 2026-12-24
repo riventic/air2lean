@@ -12,7 +12,7 @@
 # (A64Probe.lean `Operands`): the evidence of the aarch64 row of `asmBackendTable`
 # (Air2Lean/AsmBackends.lean). Rows: aarch64-macos on an aarch64 Mac, and
 # aarch64-linux in a `linux/arm64` container (on an aarch64 Linux host: directly). On another host
-# only the decoder tests run. Needs `lake build Air2Lean.AsmIsaA64`. Not part of any proof.
+# only the decoder tests run. Needs `lake build Air2Lean.AsmBackends`. Not part of any proof.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -40,21 +40,31 @@ if [ ${#zigs[@]} = 0 ]; then
 fi
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-asm-a64.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+# The probe BINARY of a target, its output in FILE.
+run() {
+  if [ "$1" = aarch64-linux-musl ] && [ "$(uname -s)" = Darwin ]; then
+    docker run --rm --platform linux/arm64 -v "$work":/w:ro alpine:3 "/w/$2" 2> "$work/$3"
+  else
+    "$work/$2" 2> "$work/$3"
+  fi
+}
+"${lean_cmd[@]}" --run "$dir/A64Probe.lean" env-emit > "$work/env.zig"
 for target in $targets; do
   checked=
+  os=$(echo "$target" | cut -d- -f2)
   for zig in "${zigs[@]}"; do
     version=$("$zig" version)
+    "$zig" build-exe "$work/env.zig" -target "$target" -mcpu=generic -OReleaseSafe -fllvm -lc \
+      --cache-dir "$work/cache" -femit-bin="$work/env-$target"
+    run "$target" "env-$target" env.txt
+    "${lean_cmd[@]}" --run "$dir/A64Probe.lean" env-check "$os" "$work/env.txt"
     for operands in pinned mixed; do
       probe=probe-$version-$operands
       [ -f "$work/$probe.zig" ] ||
         "${lean_cmd[@]}" --run "$dir/A64Probe.lean" emit "$version" "$operands" > "$work/$probe.zig"
       "$zig" build-exe "$work/$probe.zig" -target "$target" -mcpu=generic -OReleaseSafe -fllvm \
         --cache-dir "$work/cache" -femit-bin="$work/$probe-$target"
-      if [ "$target" = aarch64-linux-musl ] && [ "$(uname -s)" = Darwin ]; then
-        docker run --rm --platform linux/arm64 -v "$work":/w:ro alpine:3 "/w/$probe-$target" 2> "$work/$probe.txt"
-      else
-        "$work/$probe-$target" 2> "$work/$probe.txt"
-      fi
+      run "$target" "$probe-$target" "$probe.txt"
       # One output is checked against the model, every other must be the same.
       if [ -z "$checked" ]; then
         "${lean_cmd[@]}" --run "$dir/A64Probe.lean" check "$work/$probe.txt"
@@ -70,7 +80,8 @@ done
 python3 -B scripts/mutation_kill_log.py --check "$dir/check-a64.sh" "$dir/A64Decode.lean" \
   flags-undeclared-unchecked flags-undefined-unchecked reserved-unchecked bare-narrow-unchecked \
   stack-pointer-unchecked semicolon-unchecked architecture-unchecked field-source-unchecked \
-  insert-old-unchecked conditional-flags-unchecked
+  insert-old-unchecked conditional-flags-unchecked env-system-unchecked env-register-unchecked \
+  env-mixed-unchecked env-output-unchecked
 python3 -B scripts/mutation_kill_log.py --check "$dir/check-a64.sh" "$dir/A64Probe.lean" \
   sub-borrow w-upper-kept sxtw-unsigned condition-inverted rev32-whole logic-flags-kept \
   shift-not-reduced div-zero-ones sbfm-unsigned bfm-clears extr-swapped ccmp-flags-kept \

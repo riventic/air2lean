@@ -54,7 +54,7 @@ inductive AsmIsaKind where
   | zero
   /-- aarch64: a shift or an extension of the operand before it, or a condition. -/
   | modifier
-  /-- aarch64: the option of `isb`. -/
+  /-- aarch64: a system register of `mrs`, or the option of `isb`. -/
   | sys
   deriving DecidableEq, Repr
 

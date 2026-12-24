@@ -3312,6 +3312,26 @@
           "category": "other"
         },
         {
+          "name": "env-system-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "env-register-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "env-mixed-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "env-output-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
           "name": "sub-borrow",
           "path": "tests/roadmap/asm-semantics/A64Probe.lean",
           "category": "other"

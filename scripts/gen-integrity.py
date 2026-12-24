@@ -247,6 +247,8 @@ FIXTURES = [
      ["--namespace", "AsmEnv", "--prefix", "asm_env.", "--profile", "abi64-le-v1"], "exact"),
     ("tests/roadmap/asm-a64/Limbs/Gen.lean", "tests/roadmap/asm-a64/air/linux/0.17.1",
      ["--namespace", "Limbs", "--prefix", "limbs.", "--profile", "abi64-le-v1"], "exact"),
+    ("tests/roadmap/asm-a64/Env/Gen.lean", "tests/roadmap/asm-a64/air/env/0.17.1",
+     ["--namespace", "Env", "--prefix", "env.", "--profile", "abi64-le-v1"], "exact"),
     ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.17.1",
      ["--namespace", "Futures", "--prefix", "futures."], "exact"),
     ("tests/roadmap/futures/FuturesEnv17/Gen.lean", "tests/roadmap/futures/air-env/0.17.1",

@@ -1817,7 +1817,10 @@ def CheckCtx.checkAsmEffect (cx : CheckCtx) (line : Nat) (op : Op) : Except Stri
   if let some entry := op.asmAllowEntry? cx.targetArch then
     if entry.semantics == .spinHint && !op.isSpinHint then
       cx.fail line s!"asm {source.quote} is allowlisted as a spin hint, which has no operands"
-    unless entry.semantics == .envRead && declared do return
+    unless entry.semantics == .envRead && declared do
+      if let .error e := checkAsmEnvRead cx.dialect entry then
+        cx.fail line s!"asm {source.quote} is rejected: {e} (A01, premise ASM-05)"
+      return
   -- A spin hint off its target's list stays rejected: the emitter would make it a hint, not an event.
   if op.isSpinHint then
     cx.fail line s!"spin hint {source.quote} is not allowlisted for target \

@@ -1,5 +1,20 @@
 {
   "air_sha256": {
+    "air/env/0.15.2/env.elapsed.json": "5aea3db95abbd7e471626d22db23b1fc3baf6f747759917cc07db642f37b3054",
+    "air/env/0.15.2/env.isaFeatures.json": "e422648f492039a33b723cacebe82a461cbde55de0b0f6510832186c3b165cfc",
+    "air/env/0.15.2/env.pauseThen.json": "4848c09462e5bd69f5ed4720fa5208b4b17c222747a9f38beca5f380691efa86",
+    "air/env/0.15.2/env.threadPointer.json": "21b4da2829819e1af0ff1b90435aab4ed8df23dbf1d65d8160317812ae4d5acd",
+    "air/env/0.15.2/env.ticks.json": "0d42fa9aa9012aa5dce63787d521b4d2086308861248fa908da2481f4e1e27fa",
+    "air/env/0.16.0/env.elapsed.json": "18cbb844e23f9a56e6784c85a05ade8a98c46ce79c52a6fb72f87dafcac3e203",
+    "air/env/0.16.0/env.isaFeatures.json": "58288b91936aa73cc0f699f7592521148eadf844116ee75ee14d1bf0cd66e8ff",
+    "air/env/0.16.0/env.pauseThen.json": "d7c10e5b302671a6bf68e044742baf09e778ab415ed58ed67e25fc55538d518b",
+    "air/env/0.16.0/env.threadPointer.json": "43db18b816b121f06bee269ddf463c741bd125742ac1ac9f5c0c824715235a85",
+    "air/env/0.16.0/env.ticks.json": "b20dc0b612068728605cbba6a29c89f94ad4fff4ee69e78e5ae9dce9e2bc76e2",
+    "air/env/0.17.1/env.elapsed.json": "a83455d89a16616b4935daddad374860b0e2f49db1dfba01fd0312929f82c88f",
+    "air/env/0.17.1/env.isaFeatures.json": "40646fb0f062f2f5a716d5bf8cb19898d52fe6b72194c06a5cb4c4bb154fee70",
+    "air/env/0.17.1/env.pauseThen.json": "543d7d23df7cad2772c1783b32db0ba42313f6fb4024ce5f448c474788bb9de6",
+    "air/env/0.17.1/env.threadPointer.json": "01bfe029ef46562d95844901e4fb2adec3d6e585e77ef816fa576304d7e993f0",
+    "air/env/0.17.1/env.ticks.json": "30c1f8892becf168e684d6baef1f9cc32470089439ba9964b2fc96a7eba24c7a",
     "air/linux/0.14.1/limbs_014.add256.json": "df999772221089b8414a8cb0cd5bd9bc4e835f182e9cf77c16ab24d4fb9859bd",
     "air/linux/0.14.1/limbs_014.between.json": "6f00b6cafc237c5f2fccbdf75ba922c70b0d23f0a7a171ec6a16ae720ee5f86f",
     "air/linux/0.14.1/limbs_014.mul128.json": "9220d4f118889f4cbf207cc020579c826ae4ac125d60e48cb2db4eee1c513e18",
@@ -47,9 +62,10 @@
     "0.16.0": "1e4f4c2155e144b16a946a17349d7c9b511bdb238d4797ecf26ee53067f1ae54",
     "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
   },
-  "manifest_sha256": "6122dc220e61d88a524e66954ee48e32f3a304fa6676a947df0496add71207df",
+  "manifest_sha256": "7a3872891e8cbda1af547ac3f2f0650262da3892e17a4c6fd0289093d83abf50",
   "schema": 1,
   "sources_sha256": {
+    "env.zig": "12b327465d5aae770606d3567462bf5c667cd13159fe1dd69feba7a46ec7ec46",
     "limbs.zig": "922342fd69279043e7dafb8d3442ddc2bca37c896155ec63c44b6172d9fd1a9a",
     "limbs_014.zig": "91a0bc17816d5c415ca4a6796f30e6f3f0fa9d7bd595177d30a331bac505cee4",
     "native.zig": "14b980571f657fe3f1458247af70fe925bffcbe1af013f41bcb6e649bc4a4772"
