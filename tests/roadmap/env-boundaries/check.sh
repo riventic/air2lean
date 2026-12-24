@@ -29,8 +29,17 @@ python3 -B scripts/fixtures.py instance "$here/ReadClose/EnvStd17.lean" --subst 
   --rename os_linux_errno__anon_e364564323c2=os_linux_errno
 # The `Io.Writer` client for every writer of the drain/flush contract: the same way.
 python3 -B scripts/fixtures.py instance "$here/Writer/EnvWriter17.lean" --subst EnvWriter17=EnvWriter16
+# The slot `fileClose` of `Io.Threaded`: the 0.17.1 x86_64-linux proofs are written, the other
+# version's and target's are them with those names.
+for thr in "EnvThr16 --rename os_linux_errno__anon_e364564323c2=os_linux_errno" \
+    "EnvThrA64v16 --rename os_linux_errno__anon_e364564323c2=os_linux_errno" EnvThrA64v17; do
+  read -r ns rename <<<"$thr"
+  # shellcheck disable=SC2086 # `$rename` is an option and its value, or nothing
+  python3 -B scripts/fixtures.py instance "$here/ThrFile/EnvThr17.lean" --subst "EnvThr17=$ns" $rename
+done
 # Compiled and audited (axioms, sorry, kernel replay), not only elaborated: they are indexed (F2).
-for proofs in StdIo ReadClose/EnvStd17 ReadClose/EnvStd16 Writer/EnvWriter17 Writer/EnvWriter16; do
+for proofs in StdIo ReadClose/EnvStd17 ReadClose/EnvStd16 Writer/EnvWriter17 Writer/EnvWriter16 \
+    ThrFile/EnvThr17 ThrFile/EnvThr16 ThrFile/EnvThrA64v17 ThrFile/EnvThrA64v16; do
   python3 -B scripts/theorem_universe.py gate "$here/$proofs.lean" --root "$here" \
     --lean-path "$work" --output-dir "$work/universe/$proofs"
 done

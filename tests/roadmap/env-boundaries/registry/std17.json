@@ -7,6 +7,10 @@
    "errors": [
     "illegal"
    ],
+   "footprint": {
+    "reads": [],
+    "writes": []
+   },
    "implementation": "Zig.Env.Linux.close",
    "import": "ZigLean.Env.Linux",
    "profile": {

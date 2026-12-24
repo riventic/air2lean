@@ -187,7 +187,8 @@ The proof side belongs to the full-state framework (on main since the arena land
   `fileReadPre`/`fileReadPost`, `fileClose`, with `fileClosePre`/`fileClosePost`
   (`ZigLean/Sep/Iface/FileIface.lean`: partial progress, the enumerated errors, a handle that is
   open or closed; an operation of another kind has no contract, so a client that passes one has no
-  proof), and `futexWait`, `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next
+  proof; std's `Io.Threaded` meets `fileClose`'s on Linux, `fileClose_slot`,
+  [env-boundaries.md](env-boundaries.md#translated-std-io)), and `futexWait`, `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next
   section). A call
   through any other slot fails closed at its call site with `no contract for std.Io.<slot>`,
   whether or not the slot's type is open, in the translation and in the diagnostics

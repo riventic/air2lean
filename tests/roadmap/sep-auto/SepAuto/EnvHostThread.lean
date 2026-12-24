@@ -7,6 +7,9 @@ The generated calls of `write`, `read` and `close` in a concurrent program: the 
 buffer's block (EXT-04), then the request. `fsym` walks them in a thread with the sequential host
 rules and their locality, for any host that meets ENV-01's contract. Without the host fragment, or
 with a write claim of a `const` global, there is no walk.
+
+The same for the host shared between its files (`ZigLean/Sep/Os/EnvFiles.lean`): a close takes the
+token of its file, and no other one.
 -/
 
 namespace SepAuto.EnvHostThread
@@ -51,5 +54,39 @@ theorem claim_const (hb : q.block = some b) (h0 : q.off = 0) :
       (External.claim q .read) (fun _ => up (bytesAt q A 1 .constGlobal (received [x])) ⋆
         bext b 1 .constGlobal) := by
   fsym
+
+/-! ## The host's files -/
+
+variable {γ : Nat} {fd' : BitVec 32} {l l' : FileLog}
+
+/-- **Two open files, the second closed first**: each close takes its own token. -/
+theorem close_two :
+    FTTotalTriple (hostFiles errs γ ⋆ openFile γ fd l ⋆ openFile γ fd' l')
+      (Env.Linux.close fd' >>= fun _ => Env.Linux.close fd)
+      (fun v => ⟪v = 0⟫ ⋆ (hostFiles errs γ ⋆ closedFile γ fd l ⋆ closedFile γ fd' l')) := by
+  fsym
+
+/-- **From the host to a closed file**: a program that holds a host with an open descriptor. -/
+theorem share_close (hC : Contract H.ops errs) (h0 : 0 ≤ fd.toInt)
+    (ho : H.ops.isOpen H.env fd.toNat = true) :
+    FTotalTriple (hostOwn H) (Env.Linux.close fd)
+      (fun _ => FAssn.ex fun γ => hostFiles errs γ ⋆ closedFile γ fd (fileLog fd.toNat H.log)) := by
+  have hs := hostOwn_files (fds := [fd]) hC ⟨by simp, fun x hx => by
+    rw [List.mem_singleton.mp hx]; exact ⟨h0, ho⟩⟩
+  simp only [openFiles, eachFile, List.map_cons, List.map_nil, Zig.sep_emp_eq] at hs
+  refine .eupd hs (.ex fun γ => ?_)
+  fsym
+
+/-- Rejected: the close of a file that is closed, and of a file with no token. -/
+example : True := by
+  fail_if_success
+    have : FTTotalTriple (hostFiles errs γ ⋆ closedFile γ fd l) (Env.Linux.close fd)
+        (fun _ => hostFiles errs γ ⋆ closedFile γ fd l) := by
+      fsym
+  fail_if_success
+    have : FTTotalTriple (hostFiles errs γ ⋆ openFile γ fd' l') (Env.Linux.close fd)
+        (fun _ => hostFiles errs γ ⋆ openFile γ fd' l') := by
+      fsym
+  trivial
 
 end SepAuto.EnvHostThread
