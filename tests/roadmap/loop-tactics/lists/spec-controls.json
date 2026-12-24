@@ -6,7 +6,7 @@
   ],
   "proof": "Proofs/Lists/Linked.lean",
   "old": "ptsFields p ({ val := v, next := q } : Node) ⋆ X p",
-  "new": "pts p 8 q ⋆ pts (p.add 8) 4 v ⋆ X p",
+  "new": "up (pts p 8 q) ⋆ up (pts (p.add 8) 4 v) ⋆ X p",
   "in": [
    "reverse_thread",
    "sum_total"
@@ -22,7 +22,7 @@
   ],
   "proof": "Proofs/Lists/Linked.lean",
   "old": "ptsFields p ({ val := v, next := q } : Node) ⋆ X p",
-  "new": "pts p 4 v ⋆ pts (p.add 8) 8 q ⋆ X p",
+  "new": "up (pts p 4 v) ⋆ up (pts (p.add 8) 8 q) ⋆ X p",
   "in": [
    "reverse_thread",
    "sum_total"
@@ -35,7 +35,7 @@
   ],
   "proof": "Proofs/Lists/Linked.lean",
   "old": "ptsFields p ({ val := v, next := q } : Node) ⋆ X p",
-  "new": "pts p 8 (v.setWidth 64) ⋆ pts (p.add 8) 8 q ⋆ X p",
+  "new": "up (pts p 8 (v.setWidth 64)) ⋆ up (pts (p.add 8) 8 q) ⋆ X p",
   "in": [
    "sum_total"
   ]
@@ -50,7 +50,7 @@
   ],
   "proof": "Proofs/Lists/Linked.lean",
   "old": "ptsFields p ({ val := v, next := q } : Node) ⋆ X p",
-  "new": "pts p 8 q ⋆ pts (p.add 8) 8 (v.setWidth 64) ⋆ X p",
+  "new": "up (pts p 8 q) ⋆ up (pts (p.add 8) 8 (v.setWidth 64)) ⋆ X p",
   "in": [
    "sum_total"
   ]
