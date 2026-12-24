@@ -74,7 +74,7 @@ structure BumpLayout (V : Type) where
   linked : Bool
 
 /-- The nodes of `L` are linked, each link word in its region's block, before the region. -/
-structure BumpLayout.Linked {V : Type} (L : BumpLayout V) : Prop where
+class BumpLayout.Linked {V : Type} (L : BumpLayout V) : Prop where
   on : L.linked = true
   blk : ∀ v, (L.link v).block = (L.buf v).ptr.block
   off : ∀ v, (L.link v).off + 8 ≤ (L.buf v).ptr.off
@@ -846,6 +846,16 @@ private theorem junkAt_owns {jh : Heap} {b x : Nat} {c : Cell} (h : jh (b, x) = 
     simp only [Option.map_some, Option.some.injEq] at this
     exact ⟨fc, rfl, by rw [this], by rw [this]⟩
 
+/-- **An owned byte tells its block's address.** -/
+theorem known_of_owns {b x A : Nat} {K : BlockKind} {P : FAssn} (h : Owns b x A K P) : EUpd P (known b A ⋆ P) := by
+  intro m r rF hh hp _
+  have hkn : m.kn (.addr b A) := by
+    obtain ⟨blk, hblk, -, -, -, ha, -⟩ := h.block hh hp
+    exact ⟨blk, hblk, ha⟩
+  exact ⟨⟨r.heap, r.know.union (Know.single (.addr b A)), r.gh⟩, Holds.addKnow (Know.sub_single hkn) hh,
+    sep_comm ⟨r, ⟨FHeap.empty, Know.single (.addr b A), Ghost.unit⟩, FHeap.disjoint_empty _,
+      by rw [FHeap.union_empty, Ghost.add_unit], hp, rfl, rfl, rfl⟩⟩
+
 /-- Two owned bytes of one block have the same labels. -/
 private theorem owns_agree {b x y A A' : Nat} {K K' : BlockKind} {P : FAssn} (h : Owns b x A K P)
     (h' : Owns b y A' K' P) {m : Mem} {r rF : Res} (hh : Holds m r rF) (hp : P r) : A = A' ∧ K.norm = K'.norm := by
@@ -873,7 +883,7 @@ private theorem sealed_owns (hl : L.Linked) {b : BlockId} {u : V} (hb : (L.buf u
 /-- **A region whole joins the list** as its head, next to its owned link word: the old head is sealed
 (its tail becomes junk), the region's claim is lent as the ledger's. The labels of one block agree
 because the allocator owns a byte of each region's block. -/
-theorem bumps_push (hl : L.Linked) (hv : (L.buf v).Ok) (hq : 0 < (L.q v).val) :
+theorem bumps_push [hl : L.Linked] (hv : (L.buf v).Ok) (hq : 0 < (L.q v).val) :
     EUpd (bumps L t vs γ e ei ⋆ (L.headMem vs ⋆ (L.whole t v ⋆ L.linkAt v vs)))
       (bumps L t (v :: vs) γ e 0 ⋆ L.linkAt v vs) := by
   refine bumps_elim fun w hw => ?_
@@ -1109,6 +1119,50 @@ theorem bumps_junk (hh : ∀ v ∈ vs, ∀ us, EUpd (L.mem v us) Junk) : EUpd (b
     junk_join hd (junk_join (hse fun v hv => hh v (List.mem_of_mem_tail hv)) (junk_join (hsh w.pool)
       (EUpd.of_imp fun _ h => h.junk))))
 
+/-- **An allocator over the family is a reset ledger** (`ZigLean/Sep/Alloc/ResetLedger.lean`): its state
+is, for some value `x` of its own variables, its own memory `hdr x` next to the regions `vs x` at the
+index `ei x`. A grant goes back by `bumps_free_other`. -/
+def bumpsLedger {ι : Type} {I : FAllocInv} {hdr : ι → FAssn} {vs : ι → List V} {ei : ι → Nat}
+    (hown : I.own = FAssn.ex fun x => hdr x ⋆ bumps L t (vs x) γ e (ei x)) (htok : I.tok = ledgerTok γ e)
+    (hfee : I.fee = epFee γ e) (htag : I.tag = some (γ, e)) : ResetLedger I γ e where
+  W := ι × BumpV
+  M x := x.2.M
+  F x := BumpFacts L (vs x.1) (ei x.1) x.2
+  B x := hdr x.1 ⋆ x.2.parts L t γ e (ei x.1) (vs x.1)
+  t := t
+  TF _ _ _ _ _ _ _ _ := True
+  own_eq := hown.trans <| funext fun r => propext
+    ⟨fun ⟨i, h⟩ =>
+      let ⟨w, h⟩ := sep_exR h
+      ⟨(i, w), of_eq (by dsimp only; ac_rfl) h⟩,
+     fun ⟨(i, w), h⟩ => ⟨i, sep_mono_right (fun _ x => ⟨w, x⟩) (of_eq (by dsimp only; ac_rfl) h)⟩⟩
+  tok_eq := by
+    rw [htok]
+    funext p n k A S K q φ r
+    exact propext ⟨fun h => sep_comm (sep_lift.mpr ⟨trivial, h⟩), fun h => (sep_lift.mp (sep_comm h)).2⟩
+  fee_eq := hfee
+  ret s k φ bs _ _ := by
+    rw [hown, hfee]
+    refine EUpd.ex fun i => ?_
+    refine EUpd.trans (EUpd.of_imp (P' := FAssn.ex fun A => FAssn.ex fun S => FAssn.ex fun K => FAssn.ex fun q =>
+      FAssn.ex fun j => pclaim s.ptr s.ptr.off.toNat (s.ptr.off.toNat + bs.size) (some (γ, e)) ⋆ (hdr i ⋆
+        (bumps L t (vs i) γ e (ei i) ⋆ (gfrag γ e j (s.ptr, bs.size, q, A, K, φ) ⋆
+          (up (regionIn s.ptr A S K (2 ^ k) bs) ⋆ pshare s.ptr q (s.ptr.off.toNat + bs.size) (some (γ, e)))))))
+      fun _ h => ?_) (EUpd.exAll fun A => EUpd.exAll fun S => EUpd.exAll fun K => EUpd.exAll fun q =>
+        EUpd.exAll fun j => EUpd.trans pclaim_drop (EUpd.trans (EUpd.frameL bumps_free_other)
+          (EUpd.of_imp fun _ h => sep_mono_left (fun _ x => ⟨i, x⟩) (sep_assoc' h))))
+    obtain ⟨A, h⟩ := sep_exR h
+    obtain ⟨S, h⟩ := sep_exR h
+    obtain ⟨K, h⟩ := sep_exR h
+    obtain ⟨q, h⟩ := sep_exR h
+    rw [htok, htag] at h
+    have h := of_eq (Q := ledgerTok γ e s.ptr bs.size k A S K q φ ⋆ (pclaim s.ptr s.ptr.off.toNat
+      (s.ptr.off.toNat + bs.size) (some (γ, e)) ⋆ (hdr i ⋆ (bumps L t (vs i) γ e (ei i) ⋆
+        (up (regionIn s.ptr A S K (2 ^ k) bs) ⋆ pshare s.ptr q (s.ptr.off.toNat + bs.size) (some (γ, e)))))))
+      (by ac_rfl) h
+    obtain ⟨j, h⟩ := sep_ex.mp h
+    exact ⟨A, S, K, q, j, of_eq (by ac_rfl) h⟩
+
 /-! ## What `fsym` reads from the atom -/
 
 /-- The head's region lies in a block below the address space's end, and the index lies in it. -/
@@ -1159,7 +1213,7 @@ def BumpLayout.Starts (L : BumpLayout V) (vs : List V) (p : Ptr) : Prop :=
 /-- **A grant's block is live from 8 bytes below the grant on** (a `Live` provider): the grant starts in
 or after a region of its block, and the allocator owns the link word before that region (the head's
 next to the atom, the others' in it). -/
-@[fsym_provider] theorem Live.bumps_grant (hl : L.Linked) {p : Ptr} {b : BlockId} {P : FAssn}
+@[fsym_provider] theorem Live.bumps_grant [hl : L.Linked] {p : Ptr} {b : BlockId} {P : FAssn}
     (hs : L.Starts (v :: vs) p) (hw : Within (Zig.bumps L t (v :: vs) γ e ei) P)
     (hn : Within (L.linkAt v vs) P) (hb : p.block = some b) : Live b (p.off.toNat - 8) 0 P := fun m r rF hh hp => by
   obtain ⟨u, hu, hub, ho⟩ := hs

@@ -237,46 +237,14 @@ def bumpInv {w : Nat} (hdr : BitVec w → FAssn) (fits : Nat → Nat → Prop) (
     exact (hact i r₁ h1).mono (Ghost.ls_add _ _)
   fee_add _ _ ha hb := epFee_add γ e ha hb
 
-/-- **A bump allocator is a reset ledger** (`ZigLean/Sep/Alloc/ResetLedger.lean`); a grant goes
-back by `bump_free_other`. -/
+/-- **A bump allocator is a reset ledger** (`bumpsLedger`). -/
 def bumpInv.ledger {w : Nat} {hdr : BitVec w → FAssn} {fits : Nat → Nat → Prop} {N : BumpBuf} {γ e : Nat}
     {t : STag} {hact : ∀ i r, hdr i r → Act r.gh.ls t} :
-    ResetLedger (bumpInv hdr fits N γ e t hact) γ e where
-  W := BitVec w × Frac × BumpV
-  M x := x.2.2.M
-  F x := BumpFacts (bumpBuf N) [x.2.1] x.1.toNat x.2.2
-  B x := hdr x.1 ⋆ x.2.2.parts (bumpBuf N) t γ e x.1.toNat [x.2.1]
-  t := t
-  TF _ _ _ _ _ _ _ _ := True
-  own_eq := funext fun r => propext
-    ⟨fun ⟨i, h⟩ =>
-      let ⟨q, h⟩ := sep_exR h
-      let ⟨w, h⟩ := sep_exR h
-      ⟨(i, q, w), of_eq (by dsimp only; ac_rfl) h⟩,
-     fun ⟨(i, q, w), h⟩ => ⟨i, sep_mono_right (fun _ x => ⟨q, w, x⟩) (of_eq (by dsimp only; ac_rfl) h)⟩⟩
-  tok_eq := by
-    funext p n k A S K q φ r
-    exact propext ⟨fun h => sep_comm (sep_lift.mpr ⟨trivial, h⟩), fun h => (sep_lift.mp (sep_comm h)).2⟩
-  fee_eq := rfl
-  ret s k φ bs _ _ := by
-    refine EUpd.ex fun i => ?_
-    refine EUpd.trans (EUpd.of_imp (P' := FAssn.ex fun A => FAssn.ex fun S => FAssn.ex fun K => FAssn.ex fun q =>
-      FAssn.ex fun j => pclaim s.ptr s.ptr.off.toNat (s.ptr.off.toNat + bs.size) (some (γ, e)) ⋆ (hdr i ⋆
-        (bump t N γ e i.toNat ⋆ (gfrag γ e j (s.ptr, bs.size, q, A, K, φ) ⋆
-          (up (regionIn s.ptr A S K (2 ^ k) bs) ⋆ pshare s.ptr q (s.ptr.off.toNat + bs.size) (some (γ, e)))))))
-      fun _ h => ?_) (EUpd.exAll fun A => EUpd.exAll fun S => EUpd.exAll fun K => EUpd.exAll fun q =>
-        EUpd.exAll fun j => EUpd.trans pclaim_drop (EUpd.trans (EUpd.frameL bump_free_other)
-          (EUpd.of_imp fun _ h => sep_mono_left (fun _ x => ⟨i, x⟩) (sep_assoc' h))))
-    obtain ⟨A, h⟩ := sep_exR h
-    obtain ⟨S, h⟩ := sep_exR h
-    obtain ⟨K, h⟩ := sep_exR h
-    obtain ⟨q, h⟩ := sep_exR h
-    have h := of_eq (Q := ledgerTok γ e s.ptr bs.size k A S K q φ ⋆ (pclaim s.ptr s.ptr.off.toNat
-      (s.ptr.off.toNat + bs.size) (some (γ, e)) ⋆ (hdr i ⋆ (bump t N γ e i.toNat ⋆
-        (up (regionIn s.ptr A S K (2 ^ k) bs) ⋆ pshare s.ptr q (s.ptr.off.toNat + bs.size) (some (γ, e)))))))
-      (by simp only [bumpInv]; ac_rfl) h
-    obtain ⟨j, h⟩ := sep_ex.mp h
-    exact ⟨A, S, K, q, j, of_eq (by ac_rfl) h⟩
+    ResetLedger (bumpInv hdr fits N γ e t hact) γ e :=
+  bumpsLedger (L := bumpBuf N) (t := t) (ι := BitVec w × Frac) (hdr := fun x => hdr x.1) (vs := fun x => [x.2])
+    (ei := fun x => x.1.toNat) (funext fun _ => propext
+      ⟨fun ⟨i, h⟩ => let ⟨q, h⟩ := sep_exR h; ⟨(i, q), h⟩, fun ⟨(i, q), h⟩ => ⟨i, sep_mono_right (fun _ x => ⟨q, x⟩) h⟩⟩)
+    rfl rfl rfl
 
 /-- The pointer `p` is into a held block, at an address that is a multiple of `a`: what a struct's
 own memory does not say about the pointer to it, and code that asks for its address reads. -/
