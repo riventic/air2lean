@@ -229,23 +229,37 @@ functions with `Proto.WP` rules that mirror the OS rules of the same families.
   `FLock.wp_osWait`) and `wakeLock_wp` (from `wake` to `out`, as `FLock.wp_osWake`).
 * A word next to a lock (`Word.InRest`: `Io.Event`'s state, `Io.Condition`'s epoch):
   `waitWord_wp` (as `FLock.wp_wordOsWaitTo`: a mismatch, a wake or a spurious return) and
-  `wakeWord_wp` (as `FLock.wp_wordOsWake`: at least `min c k` of the `k` waiters at the key).
-* Any protocol whose invariant survives the scheduler's futex bookkeeping (`Mem.SchedOnly`) and
-  the implementation's own steps (`Admin`): `waitSched_wp` and `waitCancelableSched_wp`.
+  `wakeWord_wp` (as `FLock.wp_wordOsWake`: at least `min c k` of the `k` waiters at the key, for a
+  request `c ≥ 1` clamped to `maxInt(i32)`).
+* Any protocol whose invariant survives the scheduler's futex bookkeeping (`Mem.SchedOnly`), the
+  thread's own steps on its part and the kernel's compare of the word (`FutexCompare`):
+  `waitSched_wp` and `waitCancelableSched_wp`.
 * Optional, `IoFutexImpl.CancelWord`: the cancelable wait at a word next to a lock, as `waitWord_wp`
-  with the exit `error.Canceled`. `Io.Condition`'s cancelable wait needs it. The hand model has it
-  (`hand_cancelWord`).
+  with the exit `error.Canceled`. `Io.Condition`'s cancelable wait needs it. The hand model and
+  `Io.Threaded` have it (`hand_cancelWord`, `ThreadedFutexCode.cancelWord`).
+
+An implementation may take steps of its own on the calling thread's part and sleep with a block of its
+own there, so a client's facts of a wait hold at every part of the thread. A wait's caller part is
+`waitPre` (the implementation's stack), which every Plain part admits. A wake's is `wakePre` (the ticks
+of a loop that repeats it), which every part with a positive unmetered fragment admits.
 
 Cancelation is stated over the implementation's abstract `Pending t m`, not over the scheduler's
 `Mem.cancels`: the cancelable wait returns `ok` or `error.Canceled`, the latter only after a state
-of the protocol's invariant at which `Pending` held, so `Io.Threaded` can prove it from its own
-cancel state (`Thread.status`). Every wait may also return without a wake. A wait's caller part is
-`waitPre` (the implementation's stack), which every Plain part admits.
+of the protocol's invariant at which `Pending` held. The wait finds the thread's requests in state of
+its own, so its caller shows that this state is as the wait needs it (`Ready`): a client over every
+implementation has it as a hypothesis on `F`. Every wait may also return without a wake.
+
+**`Io.Threaded` is an implementation** (`ThreadedFutexCode.impl`, `ZigLean/Sep/Std/ThreadedFutex.lean`):
+its translated slots prove all six rules on Linux and macOS, for 0.16.0 and 0.17.1, down to the OS futex
+(OSF-01, OSF-02). It is `Ready` for a thread that it did not start, whose `Thread.current` is `null`:
+the main thread from the program's start (`SyscallCode.ready_main`) and a thread of `std.Thread` from
+std's start code (`SyscallCode.ready_of_tlsEnter`). `tests/roadmap/io-threaded` has the instances and a
+closed client, `threadedCounter`: std's `Io.Mutex` over `Io.Threaded`'s vtable, with no `Io` left open.
 
 Clients are proved once for every `F : IoFutexImpl Tgt`: the code structures `IoMutexCode`,
 `IoEventCode` and `IoCondCode`, the rules `FLock.wp_waitOn`/`wp_wakeOn`, `FEvent.wp_wait`/`wp_wake`
 and `FCond.wp_waitEp`/`wp_wakeEp`, and `Proofs/Models/Cancel`, which states the
-cancelation client over any `F` (with the client's admission premise `AdminKeeps F`). Two negative
+cancelation client over any `F` that is ready for its task (`ReadyTask F`). Two negative
 tests show that the contract does not give more: `Cancel.completed_not_provable` (a client that
 ignores `error.Canceled`) and `Cancel.Spurious.spurious_not_provable` (a client that assumes no
 spurious return) are refuted for some implementation.

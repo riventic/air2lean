@@ -12,8 +12,8 @@ stays at one member of the family.
 
 The client also gives what it knows of the kernel's compare (`FutexCompare`): the word is live and
 writable, and the invariant survives the compare (`Os.futexWord`), which is an atomic load and not
-only a recorded read. Without it the translated wait refutes the rule (`tests/roadmap/io-threaded`,
-`Sched.no_impl`).
+only a recorded read. Without it the translated wait is not safe (`tests/roadmap/io-threaded`,
+`Sched.wait_not_safe`).
 -/
 
 namespace Zig
