@@ -205,7 +205,7 @@ theorem crc32_eq_shift {n : Nat} (hn : n ≤ 32) (poly acc : BitVec 32) (d : Bit
       intro i hi
       have h0 : (((d >>> 1).setWidth n).setWidth 32 <<< 1).getLsbD 0 = false := by simp
       simp only [step, h0, Bool.false_eq_true, ite_false, BitVec.xor_zero, BitVec.getLsbD_ushiftRight,
-        BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, Nat.add_sub_cancel_left]
+        BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth]
       by_cases h : i < n
       · simp [h, hi, show 1 + i < 32 by omega]
       · simp [h]
@@ -262,8 +262,8 @@ private theorem bits_ofLanes {w n : Nat} (v : Vector (BitVec w) n) :
       intro i hi
       have hi := List.mem_range.mp hi
       have h := BitCast.getLsbD_ofLanes v n i (by omega) hi
-      rw [Nat.mul_comm] at h
-      simp only [Function.comp, h, Vector.back, Nat.add_sub_cancel]
+      show (BitCast.ofLanes v).getLsbD (n * w + i) = _
+      rwa [show n * w + i = w * n + i by rw [Nat.mul_comm]]
 
 /-- Data of `n` lanes, the lowest first: `n` steps. (An integer in little-endian memory is the
 `ofLanes` of its bytes.) -/
@@ -281,6 +281,11 @@ theorem crc32_ofLanes {w n : Nat} (poly acc : BitVec 32) (v : Vector (BitVec w) 
 
 theorem bytes_append (poly acc : BitVec 32) (l₁ l₂ : List (BitVec 8)) :
     bytes poly acc (l₁ ++ l₂) = bytes poly (bytes poly acc l₁) l₂ := List.foldl_append
+
+/-- The next `n` bytes of a message. -/
+theorem bytes_take_add (poly acc : BitVec 32) (l : List (BitVec 8)) (k n : Nat) :
+    bytes poly (bytes poly acc (l.take k)) ((l.drop k).take n) = bytes poly acc (l.take (k + n)) := by
+  rw [← bytes_append, ← List.take_add]
 
 /-- One step with a little-endian word is the steps of its bytes. -/
 theorem crc32_bytes {n : Nat} (poly acc : BitVec 32) (v : Vector (BitVec 8) n) :
