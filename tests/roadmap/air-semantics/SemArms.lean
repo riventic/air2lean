@@ -869,13 +869,16 @@ def copyChecks : List Check :=
   copyOfPlace #[load 6 tU8 4, ret 7 (.inst 6)] ⟨"copy.place", pure .void, .val (u8 7)⟩,
   copyOfPlace #[load 6 tU8 0, ret 7 (.inst 6)] ⟨"copy.place.after", pure .void, .val (u8 9)⟩,
   -- In a loop, that of its own iteration: `y = x.*; const p = &y; x.* = y + 1; if (p.* == 8) return x.*`.
+  -- `if (x.* != y + 1) return 0` before it ends the loop where a store is lost (the mutant `store-dropped`).
   ⟨"copy.loop", do
     let p ← Zig.allocStack 1 1
     Zig.store 1 p (7 : BitVec 8)
     exec (cfn #[tPU8] #[⟨1, tNoret, .loop #[load 2 tU8 0, ⟨3, tPU8, .alloc⟩, store 4 3 (.inst 2),
       ⟨5, tCU8, .bitcast false (.inst 3)⟩, ⟨6, tU8, .arith .add .wrap (.inst 2) (cU8 1)⟩, store 7 0 (.inst 6),
-      load 8 tU8 5, ⟨9, tBool, .cmp .eq (.inst 8) (cU8 8)⟩,
-      ⟨10, tNoret, .condBr (.inst 9) #[load 11 tU8 0, ret 12 (.inst 11)] #[⟨13, tNoret, .«repeat» 1⟩]⟩]⟩])
+      load 14 tU8 0, ⟨15, tBool, .cmp .eq (.inst 14) (.inst 6)⟩,
+      ⟨16, tNoret, .condBr (.inst 15) #[load 8 tU8 5, ⟨9, tBool, .cmp .eq (.inst 8) (cU8 8)⟩,
+          ⟨10, tNoret, .condBr (.inst 9) #[load 11 tU8 0, ret 12 (.inst 11)] #[⟨13, tNoret, .«repeat» 1⟩]⟩]
+        #[ret 17 (cU8 0)]⟩]⟩])
       [.ptr p], .val (u8 9)⟩]
 
 /-! ## Aggregates: structs, tuples and arrays as values, and their bytes -/
