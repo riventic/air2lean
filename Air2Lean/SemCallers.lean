@@ -584,7 +584,7 @@ theorem RelN.readSlice {β : Type} [Enc α] [DecodesUb α] {al : Nat} {s : Slice
   · rcases hx : ((Zig.readSlice α al s).run m).run with _ | (e | ⟨a', m₀⟩) <;> simp only [hx, hy] at hc
     obtain ⟨rfl, -⟩ := hc
     have hk := h a' m₁ (hn.trans (.readSlice hn.right hy)) (readAt_of_run hx)
-    rw [show (Zig.readSlice α al s).run m' = pure (a, m₁) from Result.eq_pure_of_run hy, pure_bind]
+    rw [show (Zig.readSlice α al s).run m' = pure (a', m₁) from Result.eq_pure_of_run hy, pure_bind]
     exact hk
 
 /-- The end of `RelN.readSlice`: the callee answers from the items as its view does (`<d>_answer` of a
