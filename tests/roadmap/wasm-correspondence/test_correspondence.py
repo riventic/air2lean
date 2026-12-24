@@ -108,7 +108,7 @@ class Relation(unittest.TestCase):
 
     def test_fma_records_are_the_words_of_the_targets_rule(self):
         """The declared `f32_fma` cases return what `FmaRule.eval_witnesses` proves of the rule
-        that `Target.profile` gives the target: the fused instruction on aarch64, this version's
+        that `FloatProofs.profile` gives the target: the fused instruction on aarch64, this version's
         `fmaf` elsewhere."""
         cases = [[int(v, 0) for v in row] for row in self.relation['kernels']['f32_fma']['cases']]
         self.assertEqual(cases, [[0x3f800001, 0x3f7fffff, 0x28000001], [0x1a000001, 0x19fffffe, 0x00400001]])

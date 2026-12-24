@@ -5,9 +5,9 @@ import ZigLean.Sep.Mem.Items
 
 `queueDrain seed n` is what `des_queue_drain` returns, stated without a heap, an array or a target:
 the keys of the `n % 33` generated events in increasing order, folded by FNV-1a. The rest of the file is
-the mathematics of a binary heap over a function `f : Nat → Nat` (the key of each slot), which every
-translation's loop invariants (`V0_17_1/X64/Queue.lean` and its instances) use: it names no
-translation, no memory and no pointer width.
+the mathematics of a binary heap over a function `f : Nat → Nat` (the key of each slot) and of the bytes
+of the array that holds it, which every translation's loop invariants (`V0_17_1/X64/Queue.lean` and its
+instances) use: it names no translation and no pointer width.
 -/
 
 namespace WasmCorrespondence
