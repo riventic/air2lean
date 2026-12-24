@@ -4623,6 +4623,10 @@ private partial def checkConstant (f : Func) (index : OperandTypes) (expected : 
     for (v, k) in elems.zipIdx do recur fields[k]!.2 v
   | .agg _ elems, .tuple fields =>
     unless elems.size == fields.size do fail
+    if f.dialect.misplacesComptimeTuple && (f.layouts[expected]?.any (·.comptimeFields)) then
+      throw s!"{f.name}: a constant tuple with a comptime field (type {expected}) is outside the \
+        {f.dialect.backend} profile: Zig {f.dialect.version} writes its runtime fields at wrong \
+        offsets (codegen.zig generateSymbol, docs/upstream/stage2-comptime-tuple-constant.md)"
     for (v, k) in elems.zipIdx do recur fields[k]! v
   -- `Io.Group.init`, the only constant of the handle type (`Json.lean`'s `parseVal`).
   | .agg _ elems, .ioGroup => unless elems.isEmpty do fail

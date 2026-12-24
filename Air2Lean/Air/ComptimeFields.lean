@@ -30,6 +30,10 @@ def fieldMarks (entry : Json) : Array Bool :=
     | _ => #[]
   if marks.any id then marks else #[]
 
+/-- The key `erase` leaves on a type entry whose comptime fields it dropped (`Layout.comptimeFields`);
+no key of an AIR file (`Schema.lean`). -/
+def erasedKey : String := "comptime_fields_erased"
+
 def Marks.of (marks : Marks) (ty : Option Nat) : Array Bool :=
   (ty.bind (marks[·]?)).getD #[]
 
@@ -124,7 +128,8 @@ def erase (j : Json) : Except String Json := do
   let marks : Marks := types.map fieldMarks
   if marks.all (·.isEmpty) then return j
   let kept := (types.zip marks).map fun (t, m) => match t.getObjVal? "fields" with
-    | .ok (.arr fields) => if m.isEmpty then t else t.setObjVal! "fields" (.arr (dropItems m fields))
+    | .ok (.arr fields) => if m.isEmpty then t
+      else (t.setObjVal! "fields" (.arr (dropItems m fields))).setObjVal! erasedKey (.bool true)
     | _ => t
   let body := (j.getObjVal? "body").toOption.getD (.arr #[])
   let cx : Ctx := { types, marks, insts := instTypes body {} }

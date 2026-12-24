@@ -245,6 +245,7 @@ Compiler:
 [128-bit seq_cst load with LSE2](upstream/sc-load-128-lse2.md),
 [`@shrExact` check poison](upstream/shr-exact-check-poison.md),
 [x86_64 backend bool array to vector](upstream/x86_64-stage2-bool-array-to-vector.md),
+[self-hosted constant tuple with a comptime field](upstream/stage2-comptime-tuple-constant.md),
 [zero-bit sentinel slice check](upstream/zero-bit-sentinel-slice-check.md),
 [`@errorName` sign extension (0.14.1)](upstream/zig-0.14.1-error-name-sign-extension.md).
 

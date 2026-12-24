@@ -160,21 +160,31 @@ disagreement. Native probes confirm it on x86_64, aarch64, s390x (big endian) an
 Linux at all four versions and on aarch64-macos at 0.16.0 and 0.17.1; the target's ABI alignment
 of each field type is what varies (`u64` is 4-aligned on x86, `u128` 8-aligned on s390x).
 
+**Comptime fields.** A `comptime` field of a tuple or an `auto` struct has no runtime storage. Every
+backend skips it in the layout and in an `aggregate_init`, and Sema folds each read of it, so no
+instruction reads or addresses one. The decoder drops these fields before anything else reads the
+file (`ComptimeFields.erase`): the type is its runtime fields, `aggregate_init` and constants lose
+the comptime items, and field indices count runtime fields. An instruction that reads or addresses
+a comptime field is rejected. `tuple_fields.zig` has them between and after runtime fields, alone, in
+a struct, below other tuples and in an `anytype` literal. A pointer to a comptime field
+(`&t[0]`) is a pointer constant of its own (`comptime_field`) and stays rejected. So does a constant
+tuple with a comptime field on a self-hosted backend up to 0.15.2, which writes it at wrong offsets
+([upstream draft](upstream/stage2-comptime-tuple-constant.md)).
+
 **What differs by version** is only which fields have storage, and each field type's own
 encoding:
-- A comptime field has no storage, and the model stores every component of the Lean value, so a
-  tuple or struct with a comptime field is outside the subset (the exporter's `"comptime": true`,
-  `Schema.unmodeledAttrs`, rejected by `checkTy`). Before 0.16 a zero-bit tuple field (`void`,
-  `u0`) is a comptime field too (`@offsetOf` of it is a compile error), so `struct { u8, void, u16 }`
-  is rejected at 0.14.1 and 0.15.2 and modelled from 0.16.0 on, where the zero-bit field is a
-  runtime field at offset 0 (`zero_bit.zig`). The rule does not compare a zero-bit field's offset.
+- Before 0.16 a tuple field of a type with one value (`void`, `u0`) is a comptime field
+  (`@offsetOf` of it is a compile error). From 0.16.0 it is a runtime field at offset 0. So the
+  model's value of `struct { u8, void, u16 }` has a `Unit` component from 0.16.0 on and none before
+  (`zero_bit.zig`). The rule does not compare a zero-bit field's offset.
 - A field's type keeps its own deltas: a `u24`'s padding byte (zero at 0.17.1, undefined before),
   `f80`'s alignment.
 
-A tuple whose size is not a multiple of its alignment is rejected. A zero-bit field's alignment
-counts for the tuple's alignment but not for its size, so `struct { u8, [0]u64 }` has size 1 and
-alignment 8, and the items of an array of it are 1 byte apart
-([upstream draft](upstream/tuple-size-alignment.md)).
+A tuple whose size is not a multiple of its alignment is rejected. From 0.16.0 a zero-bit field's
+alignment counts for the tuple's alignment but not for its size, so `struct { u8, [0]u64 }` has size
+1 and alignment 8, and the items of an array of it are 1 byte apart
+([upstream draft](upstream/tuple-size-alignment.md)). Before 0.16.0 the `[0]u64` is a comptime
+field and the tuple is its `u8`.
 
 The dictionary is lawful by `ZigLean/Mem/TupleLaws.lean`: each level by one Boolean check of its
 field against the ranges after it (`Enc.tupleCons_lawful_of`, `Enc.tupleCons_readsOnly`). A
@@ -183,6 +193,22 @@ with the dictionary bound locally. A load or store through a field pointer of a 
 walked by `fsym` as a struct's field is ([proof-automation.md](proof-automation.md#fields)): the
 bytes of a tuple hold each field at its offset (`Enc.tupleCons_decode_extract`), and a field
 written there gives the tuple with that field replaced (`Enc.tupleCons_decode_write`).
+
+## In-memory coercions
+
+`return f();` from `E1!T` into `E2!T`, where `E2` has every error of `E1`, is an in-memory coercion
+(`Sema.coerceInMemoryAllowed`): the value is unchanged. The rule is recursive and the same at
+every version: an error set into a larger one, a pointer into one with fewer rights (`[]T` into
+`[]const T`, a weaker alignment), and error unions, optionals, arrays and tuples of such pairs. Up to
+0.16.0 the AIR has a `bitcast`. 0.17.1 has an `error_cast` where only the error set changes, and
+otherwise a stack slot that is stored at one type and loaded at the other.
+
+The model has one Lean value for both types (an error is its name), so the cast is its operand
+(`coercesInMemory`, `inMemoryCoercion?` in `Air2Lean/Air/Op.lean`). Through the stack slot the
+error's code is decoded over the larger set. A cast into a set that lacks an error of the source
+is not a coercion and stays rejected for an error union, an optional and an aggregate; for a plain
+error set it is `Zig.errorIn`. `tests/roadmap/tuple-memory/tuple_fields.zig` has each form at every
+version.
 
 ## Round trips: stated condition
 

@@ -4,6 +4,9 @@
 
 /// 4 bytes: the `u8` at 0, the `u16` at 2. The comptime field has no storage.
 pub const C = struct { u8, comptime u32 = 5, u16 };
+/// No padding after a runtime field: the self-hosted backends of 0.14.1 and 0.15.2 misplace such a
+/// constant's fields (docs/upstream/stage2-comptime-tuple-constant.md).
+pub const D = struct { u16, comptime u32 = 5, u16 };
 /// An `auto` struct with a comptime field: 4 bytes, `b` at 0 and `a` at 2.
 pub const Cfg = struct { a: u8, comptime k: u32 = 7, b: u16 };
 /// A field of a type with one value after a comptime field, and a tuple of comptime fields only.
@@ -12,7 +15,7 @@ pub const Mixed = struct { comptime u64 = 1 << 40, void, struct { comptime u8 = 
 var gc: C = .{ 0, 5, 0 };
 var gcfg: Cfg = .{ .a = 0, .b = 0 };
 var gm: Mixed = .{ 1 << 40, {}, .{3}, 9 };
-var ga: [2]C = .{ .{ 1, 5, 2 }, .{ 3, 5, 4 } };
+var ga: [2]D = .{ .{ 1, 5, 2 }, .{ 3, 5, 4 } };
 var go: ?C = null;
 
 pub fn comptimeTuple(a: u8, b: u16) u32 {
@@ -82,6 +85,12 @@ pub fn literal(x: u32) u32 {
 
 pub const Small = error{ Odd, Big };
 pub const Large = error{ Big, Other, Odd };
+/// The shape of `std.Io.Operation.Result`'s payloads: an optional error and a count.
+pub const Counted = struct { ?Small, usize };
+
+var gx: u32 = 0;
+var ge: ?Small = null;
+var gt: Counted = .{ null, 0 };
 
 noinline fn check(x: u32) Small!u32 {
     if (x & 1 == 1) return error.Odd;
@@ -95,7 +104,8 @@ noinline fn widen(x: u32) Large!u32 {
 }
 
 pub fn coerceUnion(x: u32) u32 {
-    return widen(x) catch |e| switch (e) {
+    gx = x;
+    return widen(gx) catch |e| switch (e) {
         error.Odd => 1000,
         error.Big => 2000,
         error.Other => 3000,
@@ -108,7 +118,8 @@ noinline fn first(x: u32) ?Small {
 
 /// `?E1` into `?E2`.
 pub fn coerceOptional(x: u32) u32 {
-    const e: ?Large = first(x);
+    ge = first(x);
+    const e: ?Large = ge;
     return if (e) |v| (if (v == error.Odd) 1 else 2) else 0;
 }
 
@@ -130,13 +141,10 @@ pub fn coercePayload(n: usize) usize {
     return s.len;
 }
 
-noinline fn counted(x: u32) struct { ?Small, usize } {
-    return .{ first(x), x };
-}
-
-/// A tuple with an optional error into one with more errors (the shape of `std.Io`'s results).
+/// A tuple with an optional error into one with more errors.
 pub fn coerceTuple(x: u32) usize {
-    const t: struct { ?Large, usize } = counted(x);
+    gt = .{ first(x), x };
+    const t: struct { ?Large, usize } = gt;
     return if (t[0]) |_| 100 + t[1] else t[1];
 }
 

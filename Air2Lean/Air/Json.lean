@@ -357,7 +357,7 @@ def parseLayout (j : Json) : Except String Layout := do
            isVolatile := ← bool "volatile",
            allowzero := ← bool "allowzero", hostSize,
            bitOffset := bitOffset.getD 0, vectorIndex, runtimeLane, vectorIndexExported,
-           unmodeled := Schema.unmodeled j }
+           comptimeFields := ← bool ComptimeFields.erasedKey, unmodeled := Schema.unmodeled j }
 
 /-- A hex digit's value, `0`-`9`/`a`-`f`/`A`-`F`. -/
 def hexDigitVal (c : Char) : Option Nat :=

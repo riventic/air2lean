@@ -149,6 +149,14 @@ def bitCastAutoItems : ZigVersion → Bool
   | v0_14_1 | v0_15_2 => true
   | v0_16_0 | v0_17_1 => false
 
+/-- `codegen.zig`'s `generateSymbol`, which the self-hosted backends share, misplaces the fields of a
+constant tuple with a comptime field: up to 0.15.2 it pads a field up to the unaligned offset of a
+comptime field after it, not to the next runtime field
+(`docs/upstream/stage2-comptime-tuple-constant.md`). -/
+def misplacesComptimeTuple : ZigVersion → Bool
+  | v0_14_1 | v0_15_2 => true
+  | v0_16_0 | v0_17_1 => false
+
 /-- Comptime lane pointers into bit-packed vectors have native evidence
 (`tests/roadmap/vector-layouts`: `probe.zig` and `lanes.zig` with the stock compiler of each
 version), so `normalize` models them as bit-pointers; so do those into element-stride vectors of
@@ -908,6 +916,14 @@ def misplacesEuPayload (d : Dialect) : Bool :=
   match d.backendKind with
   | .llvm | .wasm | .legacy | .unrecorded => true
   | .x86_64 | .c => false
+
+/-- The dialect may use a backend with the constants of `ZigVersion.misplacesComptimeTuple`;
+`codegen/llvm.zig` and `codegen/c.zig` have constants of their own. `Check.lean`'s `checkConstant`
+fails closed for it. -/
+def misplacesComptimeTuple (d : Dialect) : Bool :=
+  d.version.misplacesComptimeTuple && match d.backendKind with
+  | .x86_64 | .wasm | .unrecorded => true
+  | .llvm | .c | .legacy => false
 
 end Dialect
 

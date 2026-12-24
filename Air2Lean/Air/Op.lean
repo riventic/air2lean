@@ -321,6 +321,8 @@ structure Layout where
   `parseSentinelValue`). Missing in older exports and for a pointer sentinel; an
   `aggregate_init` or `splat` of the array then has no meaning (`arraySentinel?`). -/
   sentinelValue : Option SentinelItem := none
+  /-- A tuple or struct with comptime fields, which `ComptimeFields.erase` dropped. -/
+  comptimeFields : Bool := false
   isVolatile : Bool := false
   allowzero : Bool := false
   /-- A bit-pointer (`&packed_struct.field`): its host integer's size in bytes; else 0. -/

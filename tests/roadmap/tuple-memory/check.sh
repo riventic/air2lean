@@ -2,9 +2,9 @@
 # Tuples in memory (L07, docs/aggregate-casts.md §Tuples in memory, README.md).
 #
 #   check.sh [--check]            translate each retained export (0.14.1 0.15.2 0.16.0 0.17.1),
-#                                 compare with TupleMemory/<version>/Gen.lean, check that each
-#                                 version's Model.lean and Walk.lean are the 0.17.1 ones with the
-#                                 version renamed, build the library TupleMemory
+#                                 compare with TupleMemory/<version>/{Gen,Fields}.lean, check that
+#                                 each version's Model.lean, Walk.lean and FieldsWalk.lean are the
+#                                 0.17.1 ones with the version renamed, build the library TupleMemory
 #                                 (tests/roadmap/lakefile.toml: the translations, the kernel
 #                                 proofs of the models, `fsym`'s walks of the field accesses and
 #                                 RecordShape.lean: struct encodings emitted as `Zig.Enc.record`
@@ -103,8 +103,6 @@ translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-tuple-memory.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-primary="$dir/TupleMemory/V0_17_1/Model.lean"
-walk="$dir/TupleMemory/V0_17_1/Walk.lean"
 models=() mains=() theorems=()
 for v in "${versions[@]}"; do
   t="V${v//./_}"
@@ -112,13 +110,20 @@ for v in "${versions[@]}"; do
   "$translator" "$dir/air/$v/tuple_memory" -o "$work/$t.lean" --namespace "TupleMemory.$t" \
     --prefix tuple_memory.
   cmp "$work/$t.lean" "$dir/TupleMemory/$t/Gen.lean"
+  "$translator" "$dir/air/$v/tuple_fields" -o "$work/$t-Fields.lean" \
+    --namespace "TupleMemory.$t.Fields" --prefix tuple_fields.
+  cmp "$work/$t-Fields.lean" "$dir/TupleMemory/$t/Fields.lean"
   # Every version's model and field walks state the same theorems: the 0.17.1 ones, the version renamed.
   if [ "$t" != V0_17_1 ]; then
-    python3 -B scripts/fixtures.py instance "$primary" --subst "V0_17_1=$t"
-    python3 -B scripts/fixtures.py instance "$walk" --subst "V0_17_1=$t"
+    for m in Model Walk FieldsWalk; do
+      python3 -B scripts/fixtures.py instance "$dir/TupleMemory/V0_17_1/$m.lean" --subst "V0_17_1=$t"
+    done
   fi
-  models+=("TupleMemory.$t.Model" "TupleMemory.$t.Walk")
+  models+=("TupleMemory.$t.Model" "TupleMemory.$t.Walk" "TupleMemory.$t.FieldsWalk")
   for s in sumPtr fieldPtr nested inStruct; do theorems+=(--declaration "TupleMemory.$t.Walk.${s}_sep"); done
+  for s in comptimeTuple comptimeFieldPtr comptimeStruct coerceUnion coerceOptional coerceTuple coercePayload; do
+    theorems+=(--declaration "TupleMemory.$t.FieldsWalk.${s}_sep")
+  done
   mains+=("TupleMemory.$t.Model:TupleMemory.$t.Model.main")
   theorems+=(--declaration "TupleMemory.$t.Model.byteAt_order" --declaration "TupleMemory.$t.Model.t3_lawful")
 done
@@ -151,32 +156,31 @@ for v in "${versions[@]}"; do
   done
   echo "$v: translation, kernel proofs and $(wc -l < "$lines" | tr -d ' ') model lines match x86_64 and aarch64"
 done
-# A zero-bit tuple field: a runtime field at offset 0 from 0.16 (translated), a comptime field
-# before (rejected: no runtime storage).
+# A zero-bit tuple field: a runtime field at offset 0 from 0.16, a comptime field before (no
+# component of the value).
 for v in "${versions[@]}"; do
   out="$work/zero-$v.lean"
-  if "$translator" "$dir/air/$v/zero_bit" -o "$out" --namespace Z --prefix zero_bit. 2> "$work/zero-$v.err"; then
-    case $v in 0.14.*|0.15.*) echo "$v zero_bit.zig: translated, expected the comptime-field rejection" >&2; exit 1 ;; esac
-    grep -q 'Zig.Enc.tupleCons 0 .*Zig.Enc.tupleCons 0 .*Zig.Enc.tupleLast 4 2 2' "$out" ||
-      { echo "$v zero_bit.zig: no tuple dictionary at offsets 0, 0, 2" >&2; exit 1; }
-    echo "$v zero_bit.zig: translated (the zero-bit field at offset 0)"
-  else
-    case $v in 0.14.*|0.15.*) ;; *) cat "$work/zero-$v.err" >&2; exit 1 ;; esac
-    grep -q 'a comptime field (no runtime storage)' "$work/zero-$v.err" ||
-      { cat "$work/zero-$v.err" >&2; exit 1; }
-    echo "$v zero_bit.zig: rejected (a comptime field)"
-  fi
+  "$translator" "$dir/air/$v/zero_bit" -o "$out" --namespace Z --prefix zero_bit.
+  case $v in
+    0.14.*|0.15.*) want='Zig.Enc (BitVec 8 × BitVec 16) := Zig.Enc.tupleCons 0 .*Zig.Enc.tupleLast 4 2 2' ;;
+    *) want='Zig.Enc.tupleCons 0 .*Zig.Enc.tupleCons 0 .*Zig.Enc.tupleLast 4 2 2' ;;
+  esac
+  grep -q "$want" "$out" || { echo "$v zero_bit.zig: no tuple dictionary '$want'" >&2; exit 1; }
+  echo "$v zero_bit.zig: translated ($want)"
 done
 # A zero-bit field with the largest alignment (docs/upstream/tuple-size-alignment.md): from 0.16
-# the export's size 1 is not a multiple of its alignment 8; before, the `[0]u64` field is a
-# comptime field. Both are rejected.
+# the export's size 1 is not a multiple of its alignment 8 (rejected); before, the `[0]u64` field
+# is a comptime field and the tuple its `u8`.
 for v in "${versions[@]}"; do
+  out="$work/za-$v.lean"
   case $v in
-    0.14.*|0.15.*) want='a comptime field (no runtime storage)' ;;
-    *) want='is not the tuple rule: its size 1 is not a multiple of its alignment 8' ;;
+    0.14.*|0.15.*)
+      "$translator" "$dir/air/$v/zero_align" -o "$out" --namespace Z --prefix zero_align.
+      echo "$v zero_align.zig: translated"
+      continue ;;
   esac
-  if "$translator" "$dir/air/$v/zero_align" -o "$work/za-$v.lean" --namespace Z \
-      --prefix zero_align. 2> "$work/za-$v.err"; then
+  want='is not the tuple rule: its size 1 is not a multiple of its alignment 8'
+  if "$translator" "$dir/air/$v/zero_align" -o "$out" --namespace Z --prefix zero_align. 2> "$work/za-$v.err"; then
     echo "$v zero_align.zig: translated, expected the rejection: $want" >&2; exit 1
   fi
   grep -qF "$want" "$work/za-$v.err" || { cat "$work/za-$v.err" >&2; exit 1; }
