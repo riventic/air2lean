@@ -1839,6 +1839,16 @@ jobs:
           set -euo pipefail
           lake build ZigLean
           bash tests/roadmap/sc-order/check.sh
+
+      # compiler_rt's software float routines (Q02, docs/floats.md): the model on the retained
+      # native x86_64-linux baseline rows of every Zig version, kernel-checked, and mutants
+      # of the ports in ZigLean/Float. No compiler.
+      - name: compiler_rt float rows and mutants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: |
+          set -euo pipefail
+          lake build ZigLean
+          bash tests/roadmap/compiler-rt-floats/check.sh
       # Illegal behaviour (docs/illegal-behavior.md): each op's own check gives `.illegal` on the
       # retained 0.16.0 fixtures, emitter mutants that drop a check are killed, translator
       # probes, and the trust-chain audit's unchecked-memcpy case stays fixed.

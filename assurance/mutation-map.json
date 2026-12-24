@@ -5753,7 +5753,19 @@
           "name": "g",
           "path": "scripts/mutate.sh",
           "category": "other"
-        }
+        },
+        {"name": "rt-fmaf-rounds-once", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-fmaf-017-as-legacy", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "profile-selection"},
+        {"name": "rt-fma-017-far-addend", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-fma-017-addend-bound", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-fma-denorm-condition", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "profile-selection"},
+        {"name": "rt-mulf3-correctly-rounded", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-divtf3-016-rounds-after-shift", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-divtf3-016-shift-unwrapped", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-truncxfhf2-correctly-rounded", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-fmodx-no-early-return", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-legacy-round-pseudo-denormal", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "profile-selection"},
+        {"name": "rt-sqrtq-via-f64-dropped", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "profile-selection"}
       ]
     },
     "Q03": {
