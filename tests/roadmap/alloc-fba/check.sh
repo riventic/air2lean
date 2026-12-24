@@ -110,8 +110,8 @@ for v in 0.16.0 0.15.2 0.14.1; do
     python3 -B scripts/invgen.py write "$here/AllocFba/Inv.lean")
   # These roots import or are all the audited modules. Literal targets let the shared
   # build select AllocFba without building unrelated fixture libraries.
-  (cd "$tree" && python3 -B scripts/fixtures.py build AllocFba.CreationDomain AllocFba.Eval AllocFba.Start \
-      AllocFba.Threads AllocFba.Admission &&
+  (cd "$tree" && 
+    python3 -B scripts/fixtures.py build AllocFba.CreationDomain AllocFba.Eval AllocFba.Start AllocFba.Threads AllocFba.Admission &&
     python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
       --declaration AllocFba.Client.client_start)
 done
