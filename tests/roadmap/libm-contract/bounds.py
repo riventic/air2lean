@@ -12,7 +12,7 @@ there. The reference is native.py's multi-precision arithmetic. bounds.json reco
 build and operation the digest of its results, and for each digest the least bound that no row refutes
 (`null`: none up to LIMIT, so no bound is claimed) with the row that decides it. Every `f16` is an operand of
 all operations, and every `f32` one of `@sin`, `@cos` and `@tan`. The other rows are at the operands of
-`operands()`: a sample, which can refute a bound and prove none.
+`rows()`: a sample, which can refute a bound and prove none.
 
 A program built for some families (`--family`) prints their rows only, and `record` then keeps the recorded
 results of the others: the `f32` sweeps of `trig` take minutes, the rest seconds.

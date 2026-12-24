@@ -84,7 +84,7 @@ private theorem expLe_of_squares {q b : Rat} (P k : Nat)
 theorem not_contract (hop : op.isTrig = false) (h : ¬ LibmBound k op fmt f) : ¬ LibmContract op fmt f :=
   fun C => h ((C.bound hop).mono (Nat.zero_le _))
 
-/-- An `f80` or `f128` `@exp` or `@exp2` that computes in `f64` (Zig 0.14.1 to 0.16.0, musl's of aarch64 at every version)
+/-- An `f80` or `f128` `@exp` or `@exp2` that computes in `f64` (Zig 0.14.1 to 0.16.0; musl's `f128` `@exp` on aarch64)
 is `inf` from about 710 or 1024 on, but `e^1100` and `2^1100` are below `2^2300`. No bound up to `2^100` units holds. -/
 theorem exp_via_f64 (hfmt : fmt = .f80 ∨ fmt = .f128) (hop : op = .exp ∨ op = .exp2) {x : Zig.Float fmt} {q : Rat}
     (hx : x.toRat? = some q) (hq : q ≤ 1100) (h : f x = .inf false) : ¬ LibmBound (2 ^ 100) op fmt f := by

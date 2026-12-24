@@ -399,8 +399,8 @@ so the window never amplifies a sample, and that it is within `3 (u + η)` of `(
 `@cos` and `@tan` at every `f32`. The rest is a sample: for the three the operands nearest to a multiple of `π/2`
 and huge ones, for the others the operands named above. A sample can refute a bound and prove none. `–`
 means that no `k` up to 8 holds, or that a result breaks the contract in another way (a number where a NaN is due): do not
-assume a bound there. For an exponential or a logarithm, 0 means that no row refutes `LibmContract`, and
-everything else that a row does. A row holds for Debug and ReleaseSafe unless it names one.
+assume a bound there. For an exponential or a logarithm, 0 means that no result breaks any clause of
+`LibmContract`. A line of a table holds for Debug and ReleaseSafe unless it names one.
 
 | Bounds of `@sin` `@cos` `@tan` | `f16` | `f32` | `f64` | `f80` | `f128` |
 |---|---|---|---|---|---|
@@ -431,9 +431,9 @@ everything else that a row does. A row holds for Debug and ReleaseSafe unless it
   ([upstream draft](upstream/compiler-rt-extended-trig-reduction.md)). Only musl's `sinl` and
   `cosl`, linked at 0.14.1 and 0.15.2, meet a bound: 0 for the `f80` of x86_64-linux, 1 for the `f128` of
   aarch64-linux.
-- **Exponentials and logarithms in `f16` and `f32`** are faithful in every build run, but for the `f32` `@exp2` of 0.14.1's
-  compiler_rt, which is 0 where the result is subnormal (`LibmClient.exp2_f32_subnormal`). For `f16` these are all
-  operands, so the sample caveat does not apply.
+- **Exponentials and logarithms in `f16` and `f32`**: no row refutes them, but for the `f32` `@exp2` of 0.14.1's
+  compiler_rt, which is 0 where the result is subnormal (`LibmClient.exp2_f32_subnormal`). The `f16` rows are all
+  operands, the `f32` ones a sample.
 - **`f64` `@log2` and `@log10`** of compiler_rt are up to `10^-6` off, about 5 million units, at subnormal operands in all
   four versions: they mix the high word of the scaled operand with the low word of the unscaled one
   ([upstream draft](upstream/compiler-rt-log-f64-subnormal.md), `LibmClient.log2_f64_subnormal`, `log10_f64_subnormal`). `@log`
