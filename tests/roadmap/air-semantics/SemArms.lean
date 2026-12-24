@@ -1,4 +1,5 @@
 import Air2Lean.Sem
+import ZigLean.Conc.Sched
 
 /-!
 The interpreter's arms on concrete inputs (V01; the killing check of the `sem` mutants of
@@ -2942,8 +2943,10 @@ def capture : Val := .agg tCap #[.inst 0, cU32 7, .inst 2]
 
 /-- `%10 = Thread.spawn(config, c.child, .{ p, 7, io })`, `%11` its handle. The configuration is not
 read: it is undefined here. -/
-def spawnI (cap : Val := capture) (worker : Option String := some "c.child") : Array Inst := #[
-  bcall 10 tEUTh "Thread.spawn__anon_1" #[.undef tU8, cap] worker, ⟨11, tTh, .errPayload (.inst 10)⟩]
+def spawn1 (cap : Val := capture) (worker : Option String := some "c.child") : Inst :=
+  bcall 10 tEUTh "Thread.spawn__anon_1" #[.undef tU8, cap] worker
+def spawnI (cap : Val := capture) (worker : Option String := some "c.child") : Array Inst :=
+  #[spawn1 cap worker, ⟨11, tTh, .errPayload (.inst 10)⟩]
 def joinI (id : InstId) : Inst := bcall id tVoid "Thread.join" #[.inst 11]
 /-- `return p.*` -/
 def retCell : Array Inst := #[load 90 tU32 0, ret 91 (.inst 90)]
@@ -2972,7 +2975,7 @@ def boundChecks : List Whole := [
     main := spawnI ++ #[bcall 12 tEUV "Io.checkCancel" #[.inst 2]] ++ retCell },
   -- The policy of the program: an assignment that can fail.
   { name := "bound.spawn.available", main := spawnI ++ retIsErr 10, child := childRet, want := [.val (.bool false)] },
-  { name := "bound.spawn.fallible", main := #[spawnI[0]!] ++ retIsErr 10, child := childRet, policy := .fallible,
+  { name := "bound.spawn.fallible", main := #[spawn1] ++ retIsErr 10, child := childRet, policy := .fallible,
     want := [.val (.bool false), .val (.bool true)] },
   -- No target: no worker, a function that is none of the targets, captured values of another type.
   { name := "bound.spawn.worker.none", main := spawnI (worker := none) ++ ok3, child := childRet, want := [.stuck] },
