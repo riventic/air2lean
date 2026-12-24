@@ -85,6 +85,13 @@ inductive Value where
   /-- The address of a register local (`regAlloc`): only `load` and `store` take it, which read
   and write the local's cell in the frame. Every other operation on it is stuck. -/
   | cell (id : InstId)
+  /-- The address of a read-only copy (`copyAlloc`) that holds no value yet: only the `store` of its
+  value takes it. Every other operation on it is stuck. -/
+  | refNew
+  /-- The address of a read-only copy (`copyAlloc`) that holds the value `v` of the type `t`: a cast
+  to a pointer keeps it, and a `load` of the type `t` reads `v`. Every other operation on it is
+  stuck. -/
+  | ref (t : TyId) (v : Value)
   /-- A slice `[]T`: its item pointer and length (`Zig.Slice`). -/
   | slice (s : Zig.Slice)
   /-- An optional `?T` of a payload that is not a pointer: `null`, or the payload. -/
@@ -166,6 +173,16 @@ theorem Frame.setCell_comm (fr : Frame) (a b : InstId) (v w : Option Value) (h :
 
 def Env.set (env : Env) (id : InstId) (t : TyId) (v : Value) : Env :=
   fun j => if j = id then some (t, v) else env j
+
+/-- `env` after a `store` through `p`: if the store gave a read-only copy its value, `p` names the
+address of the copy that holds it (`w`, of `refStore`). -/
+def Env.hold (env : Env) (p : Val) : Option Value → Env
+  | none => env
+  | some w => match p with
+    | .inst a => fun j => if j = a then (env a).map fun q => (q.1, w) else env j
+    | _ => env
+
+@[simp] theorem Env.hold_none (env : Env) (p : Val) : env.hold p none = env := rfl
 
 /-- How a body ends: `br` to a block (with its value), `repeat` of a loop, or `ret`. -/
 inductive Exit where
@@ -640,10 +657,11 @@ def unionOffsets? (f : Func) (t : TyId) : Option (Nat × Nat) :=
     | _, _ => none
   | _ => none
 
-/-- `v` holds no address of a register local (`Value.cell`), at any depth. Only `load` and `store`
-take such an address (`regUse`), so it is never part of another value. -/
+/-- `v` holds no address of a register local (`Value.cell`) or of a read-only copy (`Value.ref`), at
+any depth. Only `load` and `store` take such an address, and a cast that of a copy (`regUse`,
+`copyAlloc`), so it is never part of another value. -/
 def Value.noCell : Value → Bool
-  | .cell _ => false
+  | .cell _ | .refNew | .ref .. => false
   | .optSome v | .errOk v => v.noCell
   | .aggCons v t => v.noCell && t.noCell
   | _ => true
@@ -2936,6 +2954,13 @@ def checkParentOf (f : Func) (c : TyId) (r : Zig.Ptr) : MemM Unit :=
   | some (some (size, align)) => Zig.checkParent size align r
   | none => StateT.lift stuck
 
+/-- The operand `a`, if it is the address of a read-only copy that holds a value (`Value.ref`). -/
+def refOf (env : Env) : Val → Option Value
+  | .inst a => match env a with
+    | some (_, .ref t v) => some (.ref t v)
+    | _ => none
+  | _ => none
+
 /-- The value of an instruction that may access memory but has no control flow and makes no
 call: the straight-line operations (`evalLanes`), `load`, `store`, `struct_field_ptr`, the
 pointer `bitcast`s (pointer casts, `@intFromPtr`, `@ptrFromInt`), pointer comparisons, bulk
@@ -3041,9 +3066,12 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
         | none, some w => do
           let n ← StateT.lift ((← StateT.lift (operand f env a)).asInt w.bits)
           if f.nullPtr i.ty then nullPtrOfAddr b n.toNat else ptrOfAddr b n.toNat
-        | _, _ => do
-          let (q, al) ← StateT.lift (ptrOperand f env a)
-          alignTo al b q
+        | _, _ => match refOf env a with
+          -- The address of a read-only copy stays the address of that copy.
+          | some r => pure r
+          | none => do
+            let (q, al) ← StateT.lift (ptrOperand f env a)
+            alignTo al b q
     else
       -- `@intFromPtr` of a pointer.
       match operandTy env a with
@@ -3278,6 +3306,105 @@ def cellRead (t : Ty) : Option Value → Result Value
 /-- The `alloc` `a` of `f` is a register local. -/
 def regAlloc (f : Func) (a : InstId) : Bool := regBody a f.body.toList
 
+/-! ### Read-only copies
+
+Sema lowers `&v` of a constant value `v` to a copy: `alloc`, one `store` of `v`, and casts to const
+pointers, which `load`s read. Such a copy's address is unobservable too, and it is no memory block
+either (`Value.ref`). The test is on the decoded AIR alone, like `regAlloc`, and conservative: a
+use that is not listed leaves the `alloc` a block. -/
+
+mutual
+
+/-- The number of instructions of the body, nested bodies included, for which `P` holds. -/
+def cntBody (P : Inst → Bool) : List Inst → Nat
+  | [] => 0
+  | i :: rest => cntInst P i + cntBody P rest
+termination_by l => (sizeOf l, 0)
+
+def cntInst (P : Inst → Bool) (i : Inst) : Nat :=
+  (if P i then 1 else 0) + match _h : i.op with
+    | .block b | .loop b | .«try» _ b | .tryPtr _ b => cntBody P b.toList
+    | .condBr _ t e => cntBody P t.toList + cntBody P e.toList
+    | .switchBr _ cs e | .loopSwitchBr _ cs e => cntCases P cs.toList + cntBody P e.toList
+    | _ => 0
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals
+    obtain ⟨id, ty, op⟩ := i
+    simp only at _h
+    subst _h
+    simp_wf
+    try simp only [sizeOf_toList]
+    omega
+
+def cntCases (P : Inst → Bool) : List SwitchCase → Nat
+  | [] => 0
+  | sc :: more => cntBody P sc.body.toList + cntCases P more
+termination_by l => (sizeOf l, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+/-- `op` uses `b` at most as the pointer of a `load`, or in debug information. -/
+def readUse (b : InstId) : Op → Bool
+  | .store p v => clearOf b p && clearOf b v
+  | .retLoad p => clearOf b p
+  | op => regUse b op
+
+/-- `op` gives the copy `a` its value: a `store` to it of an instruction's value. -/
+def copyStore (a : InstId) : Op → Bool
+  | .store (.inst b) (.inst y) => b == a && y != a
+  | _ => false
+
+/-- `i` casts the copy `a`. -/
+def copyCast (a : InstId) : Op → Bool
+  | .bitcast _ (.inst b) => b == a
+  | _ => false
+
+/-- The type `t` of a cast of the copy `a` whose `alloc` has the type `pt`: a const plain pointer
+(so not `volatile`) to the same pointee. -/
+def copyPtr (f : Func) (pt t : TyId) : Bool :=
+  f.plainPtr t && match tyOf f t, pointee? f pt with
+    | .ptr _ true c, some d => c == d
+    | _, _ => false
+
+/-- `i` is no use of the copy `a` of the type `pt`, or one that a read-only copy may have: the store
+of its value, a cast to a const pointer, or debug information. -/
+def copyUse (f : Func) (a : InstId) (pt : TyId) (i : Inst) : Bool :=
+  copyStore a i.op || (copyCast a i.op && copyPtr f pt i.ty) ||
+    match i.op with
+    | .load p => clearOf a p
+    | op => readUse a op
+
+/-- The `alloc` `a` of the type `pt` of `f` is a read-only copy: one `store` in the whole body gives
+it its value, that of an instruction; every other use casts it to a const pointer of the same
+pointee; and such a cast is only the pointer of a `load`. -/
+def copyAlloc (f : Func) (a : InstId) (pt : TyId) : Bool :=
+  let l := f.body.toList
+  cntBody (fun i => copyStore a i.op) l == 1 && cntBody (fun i => !copyUse f a pt i) l == 0 &&
+    cntBody (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) l != 0) l == 0
+
+/-- What an `alloc` that is no register local binds: a read-only copy's address, which allocates
+nothing, or a new stack block. -/
+def allocVal (f : Func) (i : Inst) (size align : Nat) : SM Value :=
+  if copyAlloc f i.id i.ty then pure .refNew
+  else do
+    let p ← liftMem (Zig.allocStack size align)
+    modify fun fr => { fr with blocks := p :: fr.blocks }
+    pure (.ptr p)
+
+/-- The address of the read-only copy `p` after the store of `v`: `v`'s value, of the pointee type
+of `p`. -/
+def refStore (f : Func) (env : Env) (p v : Val) : Result Value := do
+  match (operandTy env p).bind (pointee? f), operandTy env v with
+  | some t, some t' =>
+    let w ← operand f env v
+    if t == t' && valOk (tyOf f t) w then pure (.ref t w) else stuck
+  | _, _ => stuck
+
 /-- The type that a `ret_load` through a pointer of the type `pt` loads: the pointee, when it has
 bits and the export gives its size. No instruction type names it. A result without bits has
 none: a backend returns it without a load (LLVM: `ret void`), so an undefined local or an
@@ -3379,22 +3506,23 @@ def execInst (c : Ctx) (i : Inst) (rest : List Inst) (env : Env) : SM Exit :=
       -- The block's alignment is the pointer type's `align(N)` (MM-1).
       match (pointee? c.func i.ty).bind (layoutOf c.func), ptrAlignOf c.func i.ty with
       | some (size, _), some align => do
-        let p ← liftMem (Zig.allocStack size align)
-        modify fun fr => { fr with blocks := p :: fr.blocks }
-        execBody c rest (env.set i.id i.ty (.ptr p))
+        let v ← allocVal c.func i size align
+        execBody c rest (env.set i.id i.ty v)
       | _, _ => liftR stuck
   | .load p => do
     let v ← (do
       match ← liftR (operand c.func env p) with
       | .cell k => liftR (cellRead (tyOf c.func i.ty) ((← get).cells k))
+      | .ref t v => liftR (if t = i.ty then pure v else stuck)
       | _ => liftMem (evalMem c.func env i))
     execBody c rest (env.set i.id i.ty v)
   | .store p v => do
-    (do
+    let held ← (do
       match ← liftR (operand c.func env p) with
-      | .cell k => modify (·.setCell k (← liftR (cellVal c.func env v)))
-      | _ => do let _ ← liftMem (evalMem c.func env i))
-    execBody c rest (env.set i.id i.ty .void)
+      | .cell k => do modify (·.setCell k (← liftR (cellVal c.func env v))); pure none
+      | .refNew => some <$> liftR (refStore c.func env p v)
+      | _ => do let _ ← liftMem (evalMem c.func env i); pure none)
+    execBody c rest ((env.hold p held).set i.id i.ty .void)
   | .call (.func name _ _) args => do
     match panicOf? name with
     | some e => liftR (throw e)
@@ -4966,6 +5094,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   List.nil_append List.foldr_cons List.foldr_nil true_and and_true Bool.and_true
   Bool.true_and beq_self_eq_true List.toList_toArray
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
+  allocVal copyAlloc cntBody cntInst cntCases readUse copyStore copyCast copyPtr copyUse refStore refOf Env.hold_none
   regAlloc regBody regInst regCases regUse clearOf cellRead cellVal Frame.setCell_cells
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero

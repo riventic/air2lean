@@ -143,7 +143,7 @@ theorem UpToReads.blocks {m₀ m : Mem} (h : UpToReads m₀ m) : m.blocks = m₀
 /-- No pointer in a value (an argument of a run with a view). -/
 def Value.noPtr : Value → Bool
   | .ptr _ => false
-  | .optSome v | .errOk v => v.noPtr
+  | .optSome v | .errOk v | .ref _ v => v.noPtr
   | .aggCons v t => v.noPtr && t.noPtr
   | .bytes bs => noFrag bs
   | _ => true
@@ -152,7 +152,7 @@ def Value.noPtr : Value → Bool
 reads a slice only through its view). -/
 def Value.PtrsIn (R : Zig.Ptr → Prop) : Value → Prop
   | .ptr p => R p
-  | .optSome v | .errOk v => v.PtrsIn R
+  | .optSome v | .errOk v | .ref _ v => v.PtrsIn R
   | .aggCons v t => v.PtrsIn R ∧ t.PtrsIn R
   | .bytes bs => BytesIn R bs
   | _ => True
@@ -160,12 +160,12 @@ def Value.PtrsIn (R : Zig.Ptr → Prop) : Value → Prop
 theorem Value.PtrsIn.of_noPtr {R : Zig.Ptr → Prop} : ∀ {v : Value}, v.noPtr = true → v.PtrsIn R
   | .ptr _, h => by simp [Value.noPtr] at h
   | .bytes _, h => BytesIn.of_noFrag h
-  | .optSome v, h | .errOk v, h => Value.PtrsIn.of_noPtr (v := v) h
+  | .optSome v, h | .errOk v, h | .ref _ v, h => Value.PtrsIn.of_noPtr (v := v) h
   | .aggCons v t, h => by
     simp only [Value.noPtr, Bool.and_eq_true] at h
     exact ⟨Value.PtrsIn.of_noPtr h.1, Value.PtrsIn.of_noPtr h.2⟩
   | .int .., _ | .float .., _ | .bool _, _ | .void, _ | .optNone, _ | .aggNil, _ | .slice _, _
-  | .cell _, _ | .errName _, _ | .errErr _, _ => trivial
+  | .cell _, _ | .refNew, _ | .errName _, _ | .errErr _, _ => trivial
 
 /-! ### Pointer fragments in raw unions
 
@@ -2303,6 +2303,45 @@ theorem cellVal_ok {f : Func} {V : InstId → Option (Array Value)} {args : List
     cases hm
     exact operand_ptrsIn h v _ ha
 
+theorem refStore_ok {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
+    (h : EnvOk f V args env) (p v : Val) :
+    OkR (·.PtrsIn (InGlobals f)) (refStore f env p v) := by
+  intro w hw
+  unfold refStore at hw
+  split at hw
+  · obtain ⟨a, ha, hw⟩ := Result.bind_ok hw
+    split at hw
+    · cases hw; exact operand_ptrsIn h v _ ha
+    · cases hw
+  · cases hw
+
+/-- A read-only copy's address that gets its value: it is no viewed slice. -/
+theorem EnvOk.hold {m₀ : Mem} {f : Func} {V : InstId → Option (Array Value)} {VT : InstId → TyId}
+    {args : List Value} {env : Env} (h : EnvOk f V args env) (hargs : ArgsView m₀ f V VT args)
+    {p : Val} (hp : (operand f env p).run = some (.ok .refNew)) {w : Value}
+    (hw : w.PtrsIn (InGlobals f)) : EnvOk f V args (env.hold p (some w)) := by
+  cases p with
+  | inst a =>
+    simp only [operand] at hp
+    cases ha : env a with
+    | none => rw [ha] at hp; cases hp
+    | some q =>
+      obtain ⟨t, u⟩ := q
+      rw [ha] at hp; cases hp
+      refine ⟨fun k t' u hk => ?_, fun k items t' u hV hk => ?_⟩
+      · simp only [Env.hold] at hk
+        split at hk
+        · rw [ha] at hk; cases hk; exact hw
+        · exact h.1 k t' u hk
+      · simp only [Env.hold] at hk
+        split at hk
+        · subst_vars
+          obtain ⟨idx, harg, hidx⟩ := h.2 _ items _ _ hV ha
+          obtain ⟨s, _, hs, _⟩ := hargs.2 _ items idx _ hV harg
+          rw [hidx] at hs; cases hs
+        · exact h.2 k items t' u hV hk
+  | _ => exact h
+
 /-- The slots of a call that fits (`ViewCall.fits`) get the caller's arguments that they name. -/
 theorem ViewCall.fits_args {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
     {env : Env} (henv : EnvOk f V args env) {n : String} {as : Array Val} {c : ViewCall}
@@ -2494,24 +2533,35 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     simp only [execInst]
     refine sim_bind (P := fun v => v.PtrsIn (InGlobals f)) ?_ fun v hv =>
       ih v hrest (henv.set _ _ _ hv (roInst_view hri (by simp)))
-    refine sim_bind (sim_liftR _ (operand_ptrsIn henv p)) fun w _ => ?_
+    refine sim_bind (sim_liftR _ (operand_ptrsIn henv p)) fun w hw => ?_
     cases w with
     | cell k =>
       exact sim_bind (sim_get (P := FrOk (InGlobals f)) fun _ h => h) fun fr hfr =>
         sim_liftR _ (cellRead_ok hfr _ k)
+    | ref t u =>
+      refine sim_liftR _ fun u' hu => ?_
+      split at hu
+      · cases hu; exact hw
+      · cases hu
     | _ => exact sim_liftMem (evalMem_memFree hg henv _ trivial)
   case case18 =>
     intro i rest env p v hop ih hro hrest henv
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hri := Walk.everyInst_self hro
     simp only [execInst]
-    refine sim_bind (P := fun _ => True) ?_ fun _ _ =>
-      ih hrest (henv.set _ _ _ trivial (roInst_view hri (by simp)))
-    refine sim_bind (sim_liftR _ (operand_ptrsIn henv p)) fun w _ => ?_
+    refine sim_bind (P := fun held => EnvOk f V args (env.hold p held)) ?_ fun _ he =>
+      ih _ hrest (he.set _ _ _ trivial (roInst_view hri (by simp)))
+    refine sim_bind (sim_liftR (P := fun w => (operand f env p).run = some (.ok w)) _
+      fun w hw => hw) fun w hw => ?_
     cases w with
     | cell k =>
-      exact sim_bind (sim_liftR _ (cellVal_ok henv v)) fun cv hcv => sim_modify _ fun _ h => h.setCell k cv hcv
-    | _ => exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ trivial)) fun _ _ => sim_pure trivial
+      exact sim_bind (sim_liftR _ (cellVal_ok henv v)) fun cv hcv =>
+        sim_bind (sim_modify _ fun _ h => h.setCell k cv hcv) fun _ _ => sim_pure henv
+    | refNew =>
+      rw [← bind_pure_comp]
+      exact sim_bind (sim_liftR _ (refStore_ok henv p v)) fun r hr =>
+        sim_pure (henv.hold hargs hw hr)
+    | _ => exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ trivial)) fun _ _ => sim_pure henv
   case case19 =>
     intro i rest env name nr sp as hop e he hro hrest henv
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop

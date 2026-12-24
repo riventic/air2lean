@@ -36,6 +36,9 @@ theorem operand_withBody (env : Env) (v : Val) : operand (f.withBody b) env v = 
 
 theorem cellVal_withBody (env : Env) (v : Val) : cellVal (f.withBody b) env v = cellVal f env v := rfl
 
+theorem refStore_withBody (env : Env) (p v : Val) :
+    refStore (f.withBody b) env p v = refStore f env p v := rfl
+
 theorem errUnionOperand_withBody (env : Env) (v : Val) :
     errUnionOperand (f.withBody b) env v = errUnionOperand f env v := rfl
 
