@@ -3648,9 +3648,11 @@ type's alignment. `structLayoutOf?` builds it and proves its `get` and `of_piece
 of the decoding (`result_bind_eq_pure`, `result_bind_of_pure`), as `encFieldDirect` does.
 `lawfulEncOf?` proves a struct's `LawfulEnc` from its layout (`StructLayout.lawfulEnc`) when its
 encoding writes each field's encoding at the field's offset (`encParts?`, `fields_extract_sz`)
-and each field's type is lawful (an instance, or a struct again). Any other type (a packed
-struct, a union, a storage-wrapped field, a field of size zero) gets none, and the rules that
-need it do not apply. -/
+and each field's type is lawful (an instance, or a struct again). A struct that the translator
+registers (`Enc.record`) has its law from its fields' dictionaries without the layout, so also
+with a storage-wrapped field (`Enc.record_lawful`). Any other type (a packed struct, a union) gets
+no layout, nor does a storage-wrapped field or one of size zero, and the rules that need it do not
+apply. -/
 
 -- the steps name their hypotheses across tactics
 set_option hygiene false in
@@ -3803,9 +3805,19 @@ where
       return ← closeWith g (← `(tactic| exact fun _ => $lem rfl))
     closeWith g (← `(tactic| exact fun _ => rfl))
 
+/-- The struct type, size, field tuples and parts of a record dictionary: the arguments of the
+`Enc.record` that `inst` is by definition. -/
+partial def recordArgs? (inst : Expr) : MetaM (Option (Array Expr)) := do
+  let inst := inst.consumeMData.headBeta
+  if inst.isAppOfArity ``Zig.Enc.record 7 then return some inst.getAppArgs
+  let some e ← withDefault (unfoldDefinition? inst) | return none
+  recordArgs? e
+
 /-- An instance of `ty = LawfulEnc U inst`: synthesized, for a type stored as an integer (an enum,
-a packed struct) from the integer's (`bitsLawfulEnc?`), or for a struct (`inst` its `Enc`) from
-its layout (`lawfulEncOf?` above); cached per run. -/
+a packed struct) from the integer's (`bitsLawfulEnc?`), for a record dictionary from its fields'
+dictionaries (`Enc.record_lawful`), whichever they are (up to Zig 0.16 a `bool` field has
+`boolEncLoose`, not its type's registered one), or for a struct whose `Enc` is written out from its
+layout (`lawfulEncOf?` above); cached per run. -/
 partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) := do
   let ty ← instantiateMVars ty
   if let some i ← trySynth? ty then return some i
@@ -3816,10 +3828,38 @@ partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) :
     let s ← saveState
     try
       if let some i ← bitsLawfulEnc? (ty.getArg! 0) (ty.getArg! 1) then return some i
+      if let some args ← recordArgs? (ty.getArg! 1) then return ← record args
       go (ty.getArg! 0)
     catch ex => do
       trace[fsym] "LawfulEnc of {ty.getArg! 0}: {ex.toMessageData}"; s.restore; pure none
-where go (U : Expr) : TacticM (Option Expr) := do
+where
+  /-- `Enc.record_lawful` at a record's arguments. -/
+  record (args : Array Expr) : TacticM (Option Expr) := do
+    let some hl ← partsLawful? args[6]! | return none
+    let (ms, _, _) ← forallMetaTelescope
+      (← inferType (mkAppN (mkConst ``Zig.Enc.record_lawful) (args.push hl)))
+    let #[hok, hof] := ms | return none
+    unless ← closeWith hok.mvarId! (← `(tactic| decide)) do return none
+    unless ← closeWith hof.mvarId! (← `(tactic| exact fun _ => rfl)) do return none
+    let pf ← instantiateMVars (mkAppN (mkConst ``Zig.Enc.record_lawful) (args ++ #[hl, hok, hof]))
+    if pf.hasExprMVar then return none
+    return some pf
+  /-- `ps.Lawful` from the law of each field's dictionary. -/
+  partsLawful? (ps : Expr) : TacticM (Option Expr) := do
+    let ps := ps.consumeMData
+    let law (α enc : Expr) : TacticM (Option Expr) := do
+      let enc := if enc.isAppOfArity ``inferInstance 2 then enc.appArg! else enc
+      lawfulEncOf? (mkApp2 (mkConst ``LawfulEnc) α enc) (fuel - 1)
+    let pf? ← match ps.getAppFn.constName?, ps.getAppArgs with
+      | some ``Zig.Enc.Parts.last, #[α, _, enc] => law α enc
+      | some ``Zig.Enc.Parts.cons, #[α, _, _, enc, rest] => do
+        let some h ← law α enc | return none
+        let some hs ← partsLawful? rest | return none
+        some <$> mkAppM ``And.intro #[h, hs]
+      | _, _ => return none
+    let some pf := pf? | return none
+    return some (← mkExpectedTypeHint pf (← mkAppM ``Zig.Enc.Parts.Lawful #[ps]))
+  go (U : Expr) : TacticM (Option Expr) := do
   let some (L, pcs) ← structLayoutOf? U | return none
   let some fs ← structFields? U | return none
   let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) U)

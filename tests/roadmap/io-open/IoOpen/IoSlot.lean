@@ -12,6 +12,207 @@ structure Toy where
 instance : Zig.Enc Toy :=
   Zig.Enc.record 1 1 (fun (v : Toy) => (v.state)) (fun t => ({ state := t } : Toy)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 8)))
 
+structure Io_net_Stream_ReadResult where
+  data_len : BitVec 64
+  control_len : BitVec 64
+  control_truncated : Bool
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Io_net_Stream_ReadResult :=
+  Zig.Enc.record 24 8 (fun (v : Io_net_Stream_ReadResult) => (v.data_len, v.control_len, v.control_truncated)) (fun t => ({ data_len := t.1, control_len := t.2.1, control_truncated := t.2.2 } : Io_net_Stream_ReadResult)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (Bool)))))
+
+structure Io_net_SendFlags where
+  confirm : Bool
+  dont_route : Bool
+  eor : Bool
+  oob : Bool
+  fastopen : Bool
+  «_» : BitVec 3
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Packed Io_net_SendFlags 8 where
+  toBits v := ((Zig.Packed.toBits v.confirm).setWidth 8 <<< 0) ||| ((Zig.Packed.toBits v.dont_route).setWidth 8 <<< 1) ||| ((Zig.Packed.toBits v.eor).setWidth 8 <<< 2) ||| ((Zig.Packed.toBits v.oob).setWidth 8 <<< 3) ||| ((Zig.Packed.toBits v.fastopen).setWidth 8 <<< 4) ||| ((Zig.Packed.toBits v.«_»).setWidth 8 <<< 5)
+  ofBits b := { confirm := Zig.Packed.get b 0, dont_route := Zig.Packed.get b 1, eor := Zig.Packed.get b 2, oob := Zig.Packed.get b 3, fastopen := Zig.Packed.get b 4, «_» := Zig.Packed.get b 5 }
+
+structure Io_net_ReceiveFlags where
+  oob : Bool
+  peek : Bool
+  trunc : Bool
+  «_» : BitVec 5
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Packed Io_net_ReceiveFlags 8 where
+  toBits v := ((Zig.Packed.toBits v.oob).setWidth 8 <<< 0) ||| ((Zig.Packed.toBits v.peek).setWidth 8 <<< 1) ||| ((Zig.Packed.toBits v.trunc).setWidth 8 <<< 2) ||| ((Zig.Packed.toBits v.«_»).setWidth 8 <<< 3)
+  ofBits b := { oob := Zig.Packed.get b 0, peek := Zig.Packed.get b 1, trunc := Zig.Packed.get b 2, «_» := Zig.Packed.get b 3 }
+
+structure Io_net_OutgoingMessage where
+  address : Zig.Ptr
+  data_ptr : Zig.Ptr
+  data_len : BitVec 64
+  control : Zig.Slice
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Io_net_OutgoingMessage :=
+  Zig.Enc.record 40 8 (fun (v : Io_net_OutgoingMessage) => (v.address, v.data_ptr, v.data_len, v.control)) (fun t => ({ address := t.1, data_ptr := t.2.1, data_len := t.2.2.1, control := t.2.2.2 } : Io_net_OutgoingMessage)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Zig.Slice))))))
+
+inductive Io_net_IpAddressTag where
+  | ip4
+  | ip6
+  deriving Repr, Inhabited, DecidableEq
+
+def Io_net_IpAddressTag.toBits : Io_net_IpAddressTag → BitVec 1
+  | .ip4 => (0 : BitVec 1)
+  | .ip6 => (1 : BitVec 1)
+
+def Io_net_IpAddressTag.tags : Zig.TagTree Io_net_IpAddressTag :=
+  (.node (.node .nil 0 .ip4 .nil) 1 .ip6 .nil)
+
+def Io_net_IpAddressTag.ofInt? (v : Int) : Option Io_net_IpAddressTag := Zig.TagTree.find? Io_net_IpAddressTag.tags v
+
+def Io_net_IpAddressTag.isNamed (_ : Io_net_IpAddressTag) : Bool := true
+
+instance : Zig.Packed Io_net_IpAddressTag 1 where
+  toBits := Io_net_IpAddressTag.toBits
+  ofBits b := (Io_net_IpAddressTag.ofInt? (Zig.val false b)).getD default
+  valid b := (Io_net_IpAddressTag.ofInt? (Zig.val false b)).isSome
+
+instance : Zig.Enc Io_net_IpAddressTag where
+  size := 1
+  align := 1
+  encode v := (Zig.intEncExt .little false 1).encode v.toBits
+  decode bs := do
+    let b : BitVec 1 ← (Zig.intEncExt .little false 1).decode bs
+    match Io_net_IpAddressTag.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+structure Io_net_Ip4Address where
+  bytes : Vector (BitVec 8) 4
+  port : BitVec 16
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Io_net_Ip4Address :=
+  Zig.Enc.record 6 2 (fun (v : Io_net_Ip4Address) => (v.bytes, v.port)) (fun t => ({ bytes := t.1, port := t.2 } : Io_net_Ip4Address)) (Zig.Enc.Parts.cons 2 (inferInstance : Zig.Enc (Vector (BitVec 8) 4)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 16))))
+
+structure Io_net_Interface where
+  index : BitVec 32
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Io_net_Interface :=
+  Zig.Enc.record 4 4 (fun (v : Io_net_Interface) => (v.index)) (fun t => ({ index := t } : Io_net_Interface)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 32)))
+
+structure Io_net_Ip6Address where
+  port : BitVec 16
+  bytes : Vector (BitVec 8) 16
+  flow : BitVec 32
+  interface : Io_net_Interface
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Io_net_Ip6Address :=
+  Zig.Enc.record 28 4 (fun (v : Io_net_Ip6Address) => (v.port, v.bytes, v.flow, v.interface)) (fun t => ({ port := t.1, bytes := t.2.1, flow := t.2.2.1, interface := t.2.2.2 } : Io_net_Ip6Address)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.cons 10 (inferInstance : Zig.Enc (Vector (BitVec 8) 16)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (Io_net_Interface))))))
+
+inductive Io_net_IpAddress where
+  | ip4 (v : Io_net_Ip4Address)
+  | ip6 (v : Io_net_Ip6Address)
+  | undef_ip4 (v : Io_net_Ip4Address) (written : List String)
+  | undef_ip6 (v : Io_net_Ip6Address) (written : List String)
+  deriving Repr, Inhabited, DecidableEq
+
+def Io_net_IpAddress.tag : Io_net_IpAddress → Io_net_IpAddressTag
+  | .ip4 _ => .ip4
+  | .undef_ip4 _ _ => .ip4
+  | .ip6 _ => .ip6
+  | .undef_ip6 _ _ => .ip6
+
+def Io_net_IpAddress.get_ip4 : Io_net_IpAddress → Zig.Result (Io_net_Ip4Address)
+  | .ip4 v => pure v
+  | .undef_ip4 _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_net_IpAddress.modify_ip4 (g : Io_net_Ip4Address → Io_net_Ip4Address) : Io_net_IpAddress → Io_net_IpAddress
+  | .ip4 v => .ip4 (g v)
+  | .undef_ip4 v w => .undef_ip4 (g v) w
+  | _ => .undef_ip4 (g default) []
+
+def Io_net_IpAddress.setTag_ip4 : Io_net_IpAddress → Io_net_IpAddress
+  | .ip4 v => .ip4 v
+  | .undef_ip4 v w => .undef_ip4 v w
+  | _ => .undef_ip4 default []
+
+def Io_net_IpAddress.set_ip4 (v : Io_net_Ip4Address) (_ : Io_net_IpAddress) : Io_net_IpAddress := .ip4 v
+
+def Io_net_IpAddress.setField_ip4 (k : String) (g : Io_net_Ip4Address → Io_net_Ip4Address) : Io_net_IpAddress → Io_net_IpAddress
+  | .ip4 v => .ip4 (g v)
+  | .undef_ip4 v w => if ["bytes", "port"].all (k :: w).contains then .ip4 (g v) else .undef_ip4 (g v) (k :: w)
+  | _ => if ["bytes", "port"].all ([k]).contains then .ip4 (g default) else .undef_ip4 (g default) ([k])
+
+def Io_net_IpAddress.get_ip6 : Io_net_IpAddress → Zig.Result (Io_net_Ip6Address)
+  | .ip6 v => pure v
+  | .undef_ip6 _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_net_IpAddress.modify_ip6 (g : Io_net_Ip6Address → Io_net_Ip6Address) : Io_net_IpAddress → Io_net_IpAddress
+  | .ip6 v => .ip6 (g v)
+  | .undef_ip6 v w => .undef_ip6 (g v) w
+  | _ => .undef_ip6 (g default) []
+
+def Io_net_IpAddress.setTag_ip6 : Io_net_IpAddress → Io_net_IpAddress
+  | .ip6 v => .ip6 v
+  | .undef_ip6 v w => .undef_ip6 v w
+  | _ => .undef_ip6 default []
+
+def Io_net_IpAddress.set_ip6 (v : Io_net_Ip6Address) (_ : Io_net_IpAddress) : Io_net_IpAddress := .ip6 v
+
+def Io_net_IpAddress.setField_ip6 (k : String) (g : Io_net_Ip6Address → Io_net_Ip6Address) : Io_net_IpAddress → Io_net_IpAddress
+  | .ip6 v => .ip6 (g v)
+  | .undef_ip6 v w => if ["port", "bytes", "flow", "interface"].all (k :: w).contains then .ip6 (g v) else .undef_ip6 (g v) (k :: w)
+  | _ => if ["port", "bytes", "flow", "interface"].all ([k]).contains then .ip6 (g default) else .undef_ip6 (g default) ([k])
+
+/-- The arms of `Io_net_IpAddress`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def Io_net_IpAddress.encArms (d₀ : Zig.Enc (Io_net_Ip4Address)) (d₁ : Zig.Enc (Io_net_Ip6Address)) : Zig.Enc.Arms Io_net_IpAddress Io_net_IpAddressTag where
+  parts v := match v with
+    | .ip4 x₀ => [(0, d₀.encode x₀)]
+    | .ip6 x₀ => [(0, d₁.encode x₀)]
+    | .undef_ip4 _ _ => []
+    | .undef_ip6 _ _ => []
+  decode t bs := match t with
+    | .ip4 => do pure (.ip4 (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .ip6 => do pure (.ip6 (← @Zig.Enc.decodeAt _ d₁ bs 0))
+
+instance : Zig.Enc Io_net_IpAddress :=
+  Zig.Enc.tagged 32 4 28 (inferInstance : Zig.Enc Io_net_IpAddressTag) Io_net_IpAddress.tag (Io_net_IpAddress.encArms (inferInstance : Zig.Enc (Io_net_Ip4Address)) (inferInstance : Zig.Enc (Io_net_Ip6Address)))
+
+structure Io_net_IncomingMessage_Flags where
+  eor : Bool
+  trunc : Bool
+  ctrunc : Bool
+  oob : Bool
+  errqueue : Bool
+  «_» : BitVec 3
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Packed Io_net_IncomingMessage_Flags 8 where
+  toBits v := ((Zig.Packed.toBits v.eor).setWidth 8 <<< 0) ||| ((Zig.Packed.toBits v.trunc).setWidth 8 <<< 1) ||| ((Zig.Packed.toBits v.ctrunc).setWidth 8 <<< 2) ||| ((Zig.Packed.toBits v.oob).setWidth 8 <<< 3) ||| ((Zig.Packed.toBits v.errqueue).setWidth 8 <<< 4) ||| ((Zig.Packed.toBits v.«_»).setWidth 8 <<< 5)
+  ofBits b := { eor := Zig.Packed.get b 0, trunc := Zig.Packed.get b 1, ctrunc := Zig.Packed.get b 2, oob := Zig.Packed.get b 3, errqueue := Zig.Packed.get b 4, «_» := Zig.Packed.get b 5 }
+
+instance : Zig.Enc Io_net_IncomingMessage_Flags where
+  size := 1
+  align := 1
+  encode v := Zig.Enc.encode (Zig.Packed.toBits v)
+  decode bs := do
+    let b : BitVec 8 ← Zig.Enc.decode bs
+    Zig.Packed.ofBits? b
+
+structure Io_net_IncomingMessage where
+  «from» : Io_net_IpAddress
+  data : Zig.Slice
+  control : Zig.Slice
+  flags : Io_net_IncomingMessage_Flags
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Io_net_IncomingMessage :=
+  Zig.Enc.record 72 8 (fun (v : Io_net_IncomingMessage) => (v.«from», v.data, v.control, v.flags)) (fun t => ({ «from» := t.1, data := t.2.1, control := t.2.2.1, flags := t.2.2.2 } : Io_net_IncomingMessage)) (Zig.Enc.Parts.cons 32 (inferInstance : Zig.Enc (Io_net_IpAddress)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Slice)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Zig.Slice)) (Zig.Enc.Parts.last 64 (inferInstance : Zig.Enc (Io_net_IncomingMessage_Flags))))))
+
 structure Io_VTable where
   crashHandler : Zig.Ptr
   async : Zig.Ptr
@@ -266,6 +467,475 @@ def Io_Timeout.setField_deadline (k : String) (g : Io_Clock_Timestamp → Io_Clo
   | .undef_deadline v w => if ["raw", "clock"].all (k :: w).contains then .deadline (g v) else .undef_deadline (g v) (k :: w)
   | _ => if ["raw", "clock"].all ([k]).contains then .deadline (g default) else .undef_deadline (g default) ([k])
 
+inductive Io_OperationTag where
+  | file_read_streaming
+  | file_write_streaming
+  | device_io_control
+  | net_receive
+  | net_send
+  | net_read
+  | net_write
+  deriving Repr, Inhabited, DecidableEq
+
+def Io_OperationTag.toBits : Io_OperationTag → BitVec 3
+  | .file_read_streaming => (0 : BitVec 3)
+  | .file_write_streaming => (1 : BitVec 3)
+  | .device_io_control => (2 : BitVec 3)
+  | .net_receive => (3 : BitVec 3)
+  | .net_send => (4 : BitVec 3)
+  | .net_read => (5 : BitVec 3)
+  | .net_write => (6 : BitVec 3)
+
+def Io_OperationTag.tags : Zig.TagTree Io_OperationTag :=
+  (.node (.node (.node .nil 0 .file_read_streaming .nil) 1 .file_write_streaming (.node .nil 2 .device_io_control .nil)) 3 .net_receive (.node (.node .nil 4 .net_send .nil) 5 .net_read (.node .nil 6 .net_write .nil)))
+
+def Io_OperationTag.ofInt? (v : Int) : Option Io_OperationTag := Zig.TagTree.find? Io_OperationTag.tags v
+
+def Io_OperationTag.isNamed (_ : Io_OperationTag) : Bool := true
+
+instance : Zig.Packed Io_OperationTag 3 where
+  toBits := Io_OperationTag.toBits
+  ofBits b := (Io_OperationTag.ofInt? (Zig.val false b)).getD default
+  valid b := (Io_OperationTag.ofInt? (Zig.val false b)).isSome
+
+instance : Zig.Enc Io_OperationTag where
+  size := 1
+  align := 1
+  encode v := (Zig.intEncExt .little false 3).encode v.toBits
+  decode bs := do
+    let b : BitVec 3 ← (Zig.intEncExt .little false 3).decode bs
+    match Io_OperationTag.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+inductive Io_Operation_Result__union_1 where
+  | file_read_streaming (v : Except Zig.ErrName (BitVec 64))
+  | file_write_streaming (v : Except Zig.ErrName (BitVec 64))
+  | device_io_control (v : BitVec 32)
+  | net_receive (v : Option (Zig.ErrName) × BitVec 64)
+  | net_send (v : Option (Zig.ErrName) × BitVec 64)
+  | net_read (v : Except Zig.ErrName (Io_net_Stream_ReadResult))
+  | net_write (v : Except Zig.ErrName (BitVec 64))
+  | undef_file_read_streaming (v : Except Zig.ErrName (BitVec 64)) (written : List String)
+  | undef_file_write_streaming (v : Except Zig.ErrName (BitVec 64)) (written : List String)
+  | undef_device_io_control (v : BitVec 32) (written : List String)
+  | undef_net_receive (v : Option (Zig.ErrName) × BitVec 64) (written : List String)
+  | undef_net_send (v : Option (Zig.ErrName) × BitVec 64) (written : List String)
+  | undef_net_read (v : Except Zig.ErrName (Io_net_Stream_ReadResult)) (written : List String)
+  | undef_net_write (v : Except Zig.ErrName (BitVec 64)) (written : List String)
+  deriving Repr, Inhabited, DecidableEq
+
+def Io_Operation_Result__union_1.tag : Io_Operation_Result__union_1 → Io_OperationTag
+  | .file_read_streaming _ => .file_read_streaming
+  | .undef_file_read_streaming _ _ => .file_read_streaming
+  | .file_write_streaming _ => .file_write_streaming
+  | .undef_file_write_streaming _ _ => .file_write_streaming
+  | .device_io_control _ => .device_io_control
+  | .undef_device_io_control _ _ => .device_io_control
+  | .net_receive _ => .net_receive
+  | .undef_net_receive _ _ => .net_receive
+  | .net_send _ => .net_send
+  | .undef_net_send _ _ => .net_send
+  | .net_read _ => .net_read
+  | .undef_net_read _ _ => .net_read
+  | .net_write _ => .net_write
+  | .undef_net_write _ _ => .net_write
+
+def Io_Operation_Result__union_1.get_file_read_streaming : Io_Operation_Result__union_1 → Zig.Result (Except Zig.ErrName (BitVec 64))
+  | .file_read_streaming v => pure v
+  | .undef_file_read_streaming _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation_Result__union_1.modify_file_read_streaming (g : Except Zig.ErrName (BitVec 64) → Except Zig.ErrName (BitVec 64)) : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .file_read_streaming v => .file_read_streaming (g v)
+  | .undef_file_read_streaming v w => .undef_file_read_streaming (g v) w
+  | _ => .undef_file_read_streaming (g default) []
+
+def Io_Operation_Result__union_1.setTag_file_read_streaming : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .file_read_streaming v => .file_read_streaming v
+  | .undef_file_read_streaming v w => .undef_file_read_streaming v w
+  | _ => .undef_file_read_streaming default []
+
+def Io_Operation_Result__union_1.set_file_read_streaming (v : Except Zig.ErrName (BitVec 64)) (_ : Io_Operation_Result__union_1) : Io_Operation_Result__union_1 := .file_read_streaming v
+
+def Io_Operation_Result__union_1.get_file_write_streaming : Io_Operation_Result__union_1 → Zig.Result (Except Zig.ErrName (BitVec 64))
+  | .file_write_streaming v => pure v
+  | .undef_file_write_streaming _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation_Result__union_1.modify_file_write_streaming (g : Except Zig.ErrName (BitVec 64) → Except Zig.ErrName (BitVec 64)) : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .file_write_streaming v => .file_write_streaming (g v)
+  | .undef_file_write_streaming v w => .undef_file_write_streaming (g v) w
+  | _ => .undef_file_write_streaming (g default) []
+
+def Io_Operation_Result__union_1.setTag_file_write_streaming : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .file_write_streaming v => .file_write_streaming v
+  | .undef_file_write_streaming v w => .undef_file_write_streaming v w
+  | _ => .undef_file_write_streaming default []
+
+def Io_Operation_Result__union_1.set_file_write_streaming (v : Except Zig.ErrName (BitVec 64)) (_ : Io_Operation_Result__union_1) : Io_Operation_Result__union_1 := .file_write_streaming v
+
+def Io_Operation_Result__union_1.get_device_io_control : Io_Operation_Result__union_1 → Zig.Result (BitVec 32)
+  | .device_io_control v => pure v
+  | .undef_device_io_control _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation_Result__union_1.modify_device_io_control (g : BitVec 32 → BitVec 32) : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .device_io_control v => .device_io_control (g v)
+  | .undef_device_io_control v w => .undef_device_io_control (g v) w
+  | _ => .undef_device_io_control (g default) []
+
+def Io_Operation_Result__union_1.setTag_device_io_control : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .device_io_control v => .device_io_control v
+  | .undef_device_io_control v w => .undef_device_io_control v w
+  | _ => .undef_device_io_control default []
+
+def Io_Operation_Result__union_1.set_device_io_control (v : BitVec 32) (_ : Io_Operation_Result__union_1) : Io_Operation_Result__union_1 := .device_io_control v
+
+def Io_Operation_Result__union_1.get_net_receive : Io_Operation_Result__union_1 → Zig.Result (Option (Zig.ErrName) × BitVec 64)
+  | .net_receive v => pure v
+  | .undef_net_receive _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation_Result__union_1.modify_net_receive (g : Option (Zig.ErrName) × BitVec 64 → Option (Zig.ErrName) × BitVec 64) : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .net_receive v => .net_receive (g v)
+  | .undef_net_receive v w => .undef_net_receive (g v) w
+  | _ => .undef_net_receive (g default) []
+
+def Io_Operation_Result__union_1.setTag_net_receive : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .net_receive v => .net_receive v
+  | .undef_net_receive v w => .undef_net_receive v w
+  | _ => .undef_net_receive default []
+
+def Io_Operation_Result__union_1.set_net_receive (v : Option (Zig.ErrName) × BitVec 64) (_ : Io_Operation_Result__union_1) : Io_Operation_Result__union_1 := .net_receive v
+
+def Io_Operation_Result__union_1.get_net_send : Io_Operation_Result__union_1 → Zig.Result (Option (Zig.ErrName) × BitVec 64)
+  | .net_send v => pure v
+  | .undef_net_send _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation_Result__union_1.modify_net_send (g : Option (Zig.ErrName) × BitVec 64 → Option (Zig.ErrName) × BitVec 64) : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .net_send v => .net_send (g v)
+  | .undef_net_send v w => .undef_net_send (g v) w
+  | _ => .undef_net_send (g default) []
+
+def Io_Operation_Result__union_1.setTag_net_send : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .net_send v => .net_send v
+  | .undef_net_send v w => .undef_net_send v w
+  | _ => .undef_net_send default []
+
+def Io_Operation_Result__union_1.set_net_send (v : Option (Zig.ErrName) × BitVec 64) (_ : Io_Operation_Result__union_1) : Io_Operation_Result__union_1 := .net_send v
+
+def Io_Operation_Result__union_1.get_net_read : Io_Operation_Result__union_1 → Zig.Result (Except Zig.ErrName (Io_net_Stream_ReadResult))
+  | .net_read v => pure v
+  | .undef_net_read _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation_Result__union_1.modify_net_read (g : Except Zig.ErrName (Io_net_Stream_ReadResult) → Except Zig.ErrName (Io_net_Stream_ReadResult)) : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .net_read v => .net_read (g v)
+  | .undef_net_read v w => .undef_net_read (g v) w
+  | _ => .undef_net_read (g default) []
+
+def Io_Operation_Result__union_1.setTag_net_read : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .net_read v => .net_read v
+  | .undef_net_read v w => .undef_net_read v w
+  | _ => .undef_net_read default []
+
+def Io_Operation_Result__union_1.set_net_read (v : Except Zig.ErrName (Io_net_Stream_ReadResult)) (_ : Io_Operation_Result__union_1) : Io_Operation_Result__union_1 := .net_read v
+
+def Io_Operation_Result__union_1.get_net_write : Io_Operation_Result__union_1 → Zig.Result (Except Zig.ErrName (BitVec 64))
+  | .net_write v => pure v
+  | .undef_net_write _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation_Result__union_1.modify_net_write (g : Except Zig.ErrName (BitVec 64) → Except Zig.ErrName (BitVec 64)) : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .net_write v => .net_write (g v)
+  | .undef_net_write v w => .undef_net_write (g v) w
+  | _ => .undef_net_write (g default) []
+
+def Io_Operation_Result__union_1.setTag_net_write : Io_Operation_Result__union_1 → Io_Operation_Result__union_1
+  | .net_write v => .net_write v
+  | .undef_net_write v w => .undef_net_write v w
+  | _ => .undef_net_write default []
+
+def Io_Operation_Result__union_1.set_net_write (v : Except Zig.ErrName (BitVec 64)) (_ : Io_Operation_Result__union_1) : Io_Operation_Result__union_1 := .net_write v
+
+/-- The arms of `Io_Operation_Result__union_1`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def Io_Operation_Result__union_1.encArms (d₀ : Zig.Enc (Except Zig.ErrName (BitVec 64))) (d₁ : Zig.Enc (Except Zig.ErrName (BitVec 64))) (d₂ : Zig.Enc (BitVec 32)) (d₃ : Zig.Enc (Option (Zig.ErrName) × BitVec 64)) (d₄ : Zig.Enc (Option (Zig.ErrName) × BitVec 64)) (d₅ : Zig.Enc (Except Zig.ErrName (Io_net_Stream_ReadResult))) (d₆ : Zig.Enc (Except Zig.ErrName (BitVec 64))) : Zig.Enc.Arms Io_Operation_Result__union_1 Io_OperationTag where
+  parts v := match v with
+    | .file_read_streaming x₀ => [(0, d₀.encode x₀)]
+    | .file_write_streaming x₀ => [(0, d₁.encode x₀)]
+    | .device_io_control x₀ => [(0, d₂.encode x₀)]
+    | .net_receive x₀ => [(0, d₃.encode x₀)]
+    | .net_send x₀ => [(0, d₄.encode x₀)]
+    | .net_read x₀ => [(0, d₅.encode x₀)]
+    | .net_write x₀ => [(0, d₆.encode x₀)]
+    | .undef_file_read_streaming _ _ => []
+    | .undef_file_write_streaming _ _ => []
+    | .undef_device_io_control _ _ => []
+    | .undef_net_receive _ _ => []
+    | .undef_net_send _ _ => []
+    | .undef_net_read _ _ => []
+    | .undef_net_write _ _ => []
+  decode t bs := match t with
+    | .file_read_streaming => do pure (.file_read_streaming (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .file_write_streaming => do pure (.file_write_streaming (← @Zig.Enc.decodeAt _ d₁ bs 0))
+    | .device_io_control => do pure (.device_io_control (← @Zig.Enc.decodeAt _ d₂ bs 0))
+    | .net_receive => do pure (.net_receive (← @Zig.Enc.decodeAt _ d₃ bs 0))
+    | .net_send => do pure (.net_send (← @Zig.Enc.decodeAt _ d₄ bs 0))
+    | .net_read => do pure (.net_read (← @Zig.Enc.decodeAt _ d₅ bs 0))
+    | .net_write => do pure (.net_write (← @Zig.Enc.decodeAt _ d₆ bs 0))
+
+instance : Zig.Enc Io_Operation_Result__union_1 :=
+  Zig.Enc.tagged 40 8 32 (inferInstance : Zig.Enc Io_OperationTag) Io_Operation_Result__union_1.tag (Io_Operation_Result__union_1.encArms (Zig.errorUnionEnc (⟨#["AccessDenied", "ConnectionResetByPeer", "EndOfStream", "InputOutput", "IsDir", "LockViolation", "NotOpenForReading", "SocketUnconnected", "SystemResources", "Unexpected", "WouldBlock"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64)))) (Zig.errorUnionEnc (⟨#["AccessDenied", "BrokenPipe", "DeviceBusy", "DiskQuota", "FileBusy", "FileTooBig", "InputOutput", "LockViolation", "NoDevice", "NoSpaceLeft", "NotOpenForWriting", "PermissionDenied", "SystemResources", "Unexpected", "WouldBlock"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64)))) (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.tupleCons 0 (Zig.optionalErrorEnc (⟨#["Canceled", "ConnectionResetByPeer", "ConnectionTimedOut", "MessageOversize", "NetworkDown", "PortUnreachable", "ProcessFdQuotaExceeded", "SocketUnconnected", "SystemFdQuotaExceeded", "SystemResources", "Unexpected"], by decide, by decide⟩ : Zig.ErrorDomain)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64)))) (Zig.Enc.tupleCons 0 (Zig.optionalErrorEnc (⟨#["AccessDenied", "AddressFamilyUnsupported", "Canceled", "ConnectionRefused", "ConnectionResetByPeer", "ConnectionTimedOut", "FastOpenAlreadyInProgress", "HostUnreachable", "MessageOversize", "NetworkDown", "NetworkUnreachable", "SocketUnconnected", "SystemResources", "Unexpected"], by decide, by decide⟩ : Zig.ErrorDomain)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64)))) (Zig.errorUnionEnc (⟨#["AccessDenied", "ConnectionResetByPeer", "ConnectionTimedOut", "NetworkDown", "SocketUnconnected", "SystemResources", "Unexpected"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Io_net_Stream_ReadResult)))) (Zig.errorUnionEnc (⟨#["AddressFamilyUnsupported", "ConnectionRefused", "ConnectionResetByPeer", "ConnectionTimedOut", "FastOpenAlreadyInProgress", "HostUnreachable", "NetworkDown", "NetworkUnreachable", "SocketNotBound", "SocketUnconnected", "SystemResources", "Unexpected"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64)))))
+
+structure Io_Operation_NetWrite where
+  socket_handle : BitVec 32
+  header : Zig.Slice
+  data : Zig.Slice
+  splat : BitVec 64
+  control : Zig.Slice
+  deriving Repr, Inhabited, DecidableEq
+
+structure Io_Operation_NetSend where
+  socket_handle : BitVec 32
+  messages : Zig.Slice
+  flags : Io_net_SendFlags
+  deriving Repr, Inhabited, DecidableEq
+
+structure Io_Operation_NetReceive where
+  socket_handle : BitVec 32
+  message_buffer : Zig.Slice
+  data_buffer : Zig.Slice
+  flags : Io_net_ReceiveFlags
+  deriving Repr, Inhabited, DecidableEq
+
+structure Io_Operation_NetRead where
+  socket_handle : BitVec 32
+  data : Zig.Slice
+  control : Zig.Slice
+  deriving Repr, Inhabited, DecidableEq
+
+structure Io_File_Flags where
+  nonblocking : Bool
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Io_File_Flags :=
+  Zig.Enc.record 1 1 (fun (v : Io_File_Flags) => (v.nonblocking)) (fun t => ({ nonblocking := t } : Io_File_Flags)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Bool)))
+
+structure Io_File where
+  handle : BitVec 32
+  flags : Io_File_Flags
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Io_File :=
+  Zig.Enc.record 8 4 (fun (v : Io_File) => (v.handle, v.flags)) (fun t => ({ handle := t.1, flags := t.2 } : Io_File)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (Io_File_Flags))))
+
+structure Io_Operation_FileWriteStreaming where
+  file : Io_File
+  header : Zig.Slice
+  data : Zig.Slice
+  splat : BitVec 64
+  deriving Repr, Inhabited, DecidableEq
+
+structure Io_Operation_FileReadStreaming where
+  file : Io_File
+  data : Zig.Slice
+  deriving Repr, Inhabited, DecidableEq
+
+structure Io_Operation_DeviceIoControl__struct_1 where
+  file : Io_File
+  code : BitVec 32
+  arg : Option (Zig.Ptr)
+  deriving Repr, Inhabited, DecidableEq
+
+inductive Io_Operation where
+  | file_read_streaming (v : Io_Operation_FileReadStreaming)
+  | file_write_streaming (v : Io_Operation_FileWriteStreaming)
+  | device_io_control (v : Io_Operation_DeviceIoControl__struct_1)
+  | net_receive (v : Io_Operation_NetReceive)
+  | net_send (v : Io_Operation_NetSend)
+  | net_read (v : Io_Operation_NetRead)
+  | net_write (v : Io_Operation_NetWrite)
+  | undef_file_read_streaming (v : Io_Operation_FileReadStreaming) (written : List String)
+  | undef_file_write_streaming (v : Io_Operation_FileWriteStreaming) (written : List String)
+  | undef_device_io_control (v : Io_Operation_DeviceIoControl__struct_1) (written : List String)
+  | undef_net_receive (v : Io_Operation_NetReceive) (written : List String)
+  | undef_net_send (v : Io_Operation_NetSend) (written : List String)
+  | undef_net_read (v : Io_Operation_NetRead) (written : List String)
+  | undef_net_write (v : Io_Operation_NetWrite) (written : List String)
+  deriving Repr, Inhabited, DecidableEq
+
+def Io_Operation.tag : Io_Operation → Io_OperationTag
+  | .file_read_streaming _ => .file_read_streaming
+  | .undef_file_read_streaming _ _ => .file_read_streaming
+  | .file_write_streaming _ => .file_write_streaming
+  | .undef_file_write_streaming _ _ => .file_write_streaming
+  | .device_io_control _ => .device_io_control
+  | .undef_device_io_control _ _ => .device_io_control
+  | .net_receive _ => .net_receive
+  | .undef_net_receive _ _ => .net_receive
+  | .net_send _ => .net_send
+  | .undef_net_send _ _ => .net_send
+  | .net_read _ => .net_read
+  | .undef_net_read _ _ => .net_read
+  | .net_write _ => .net_write
+  | .undef_net_write _ _ => .net_write
+
+def Io_Operation.get_file_read_streaming : Io_Operation → Zig.Result (Io_Operation_FileReadStreaming)
+  | .file_read_streaming v => pure v
+  | .undef_file_read_streaming _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation.modify_file_read_streaming (g : Io_Operation_FileReadStreaming → Io_Operation_FileReadStreaming) : Io_Operation → Io_Operation
+  | .file_read_streaming v => .file_read_streaming (g v)
+  | .undef_file_read_streaming v w => .undef_file_read_streaming (g v) w
+  | _ => .undef_file_read_streaming (g default) []
+
+def Io_Operation.setTag_file_read_streaming : Io_Operation → Io_Operation
+  | .file_read_streaming v => .file_read_streaming v
+  | .undef_file_read_streaming v w => .undef_file_read_streaming v w
+  | _ => .undef_file_read_streaming default []
+
+def Io_Operation.set_file_read_streaming (v : Io_Operation_FileReadStreaming) (_ : Io_Operation) : Io_Operation := .file_read_streaming v
+
+def Io_Operation.setField_file_read_streaming (k : String) (g : Io_Operation_FileReadStreaming → Io_Operation_FileReadStreaming) : Io_Operation → Io_Operation
+  | .file_read_streaming v => .file_read_streaming (g v)
+  | .undef_file_read_streaming v w => if ["file", "data"].all (k :: w).contains then .file_read_streaming (g v) else .undef_file_read_streaming (g v) (k :: w)
+  | _ => if ["file", "data"].all ([k]).contains then .file_read_streaming (g default) else .undef_file_read_streaming (g default) ([k])
+
+def Io_Operation.get_file_write_streaming : Io_Operation → Zig.Result (Io_Operation_FileWriteStreaming)
+  | .file_write_streaming v => pure v
+  | .undef_file_write_streaming _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation.modify_file_write_streaming (g : Io_Operation_FileWriteStreaming → Io_Operation_FileWriteStreaming) : Io_Operation → Io_Operation
+  | .file_write_streaming v => .file_write_streaming (g v)
+  | .undef_file_write_streaming v w => .undef_file_write_streaming (g v) w
+  | _ => .undef_file_write_streaming (g default) []
+
+def Io_Operation.setTag_file_write_streaming : Io_Operation → Io_Operation
+  | .file_write_streaming v => .file_write_streaming v
+  | .undef_file_write_streaming v w => .undef_file_write_streaming v w
+  | _ => .undef_file_write_streaming default []
+
+def Io_Operation.set_file_write_streaming (v : Io_Operation_FileWriteStreaming) (_ : Io_Operation) : Io_Operation := .file_write_streaming v
+
+def Io_Operation.setField_file_write_streaming (k : String) (g : Io_Operation_FileWriteStreaming → Io_Operation_FileWriteStreaming) : Io_Operation → Io_Operation
+  | .file_write_streaming v => .file_write_streaming (g v)
+  | .undef_file_write_streaming v w => if ["file", "header", "data", "splat"].all (k :: w).contains then .file_write_streaming (g v) else .undef_file_write_streaming (g v) (k :: w)
+  | _ => if ["file", "header", "data", "splat"].all ([k]).contains then .file_write_streaming (g default) else .undef_file_write_streaming (g default) ([k])
+
+def Io_Operation.get_device_io_control : Io_Operation → Zig.Result (Io_Operation_DeviceIoControl__struct_1)
+  | .device_io_control v => pure v
+  | .undef_device_io_control _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation.modify_device_io_control (g : Io_Operation_DeviceIoControl__struct_1 → Io_Operation_DeviceIoControl__struct_1) : Io_Operation → Io_Operation
+  | .device_io_control v => .device_io_control (g v)
+  | .undef_device_io_control v w => .undef_device_io_control (g v) w
+  | _ => .undef_device_io_control (g default) []
+
+def Io_Operation.setTag_device_io_control : Io_Operation → Io_Operation
+  | .device_io_control v => .device_io_control v
+  | .undef_device_io_control v w => .undef_device_io_control v w
+  | _ => .undef_device_io_control default []
+
+def Io_Operation.set_device_io_control (v : Io_Operation_DeviceIoControl__struct_1) (_ : Io_Operation) : Io_Operation := .device_io_control v
+
+def Io_Operation.setField_device_io_control (k : String) (g : Io_Operation_DeviceIoControl__struct_1 → Io_Operation_DeviceIoControl__struct_1) : Io_Operation → Io_Operation
+  | .device_io_control v => .device_io_control (g v)
+  | .undef_device_io_control v w => if ["file", "code", "arg"].all (k :: w).contains then .device_io_control (g v) else .undef_device_io_control (g v) (k :: w)
+  | _ => if ["file", "code", "arg"].all ([k]).contains then .device_io_control (g default) else .undef_device_io_control (g default) ([k])
+
+def Io_Operation.get_net_receive : Io_Operation → Zig.Result (Io_Operation_NetReceive)
+  | .net_receive v => pure v
+  | .undef_net_receive _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation.modify_net_receive (g : Io_Operation_NetReceive → Io_Operation_NetReceive) : Io_Operation → Io_Operation
+  | .net_receive v => .net_receive (g v)
+  | .undef_net_receive v w => .undef_net_receive (g v) w
+  | _ => .undef_net_receive (g default) []
+
+def Io_Operation.setTag_net_receive : Io_Operation → Io_Operation
+  | .net_receive v => .net_receive v
+  | .undef_net_receive v w => .undef_net_receive v w
+  | _ => .undef_net_receive default []
+
+def Io_Operation.set_net_receive (v : Io_Operation_NetReceive) (_ : Io_Operation) : Io_Operation := .net_receive v
+
+def Io_Operation.setField_net_receive (k : String) (g : Io_Operation_NetReceive → Io_Operation_NetReceive) : Io_Operation → Io_Operation
+  | .net_receive v => .net_receive (g v)
+  | .undef_net_receive v w => if ["socket_handle", "message_buffer", "data_buffer", "flags"].all (k :: w).contains then .net_receive (g v) else .undef_net_receive (g v) (k :: w)
+  | _ => if ["socket_handle", "message_buffer", "data_buffer", "flags"].all ([k]).contains then .net_receive (g default) else .undef_net_receive (g default) ([k])
+
+def Io_Operation.get_net_send : Io_Operation → Zig.Result (Io_Operation_NetSend)
+  | .net_send v => pure v
+  | .undef_net_send _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation.modify_net_send (g : Io_Operation_NetSend → Io_Operation_NetSend) : Io_Operation → Io_Operation
+  | .net_send v => .net_send (g v)
+  | .undef_net_send v w => .undef_net_send (g v) w
+  | _ => .undef_net_send (g default) []
+
+def Io_Operation.setTag_net_send : Io_Operation → Io_Operation
+  | .net_send v => .net_send v
+  | .undef_net_send v w => .undef_net_send v w
+  | _ => .undef_net_send default []
+
+def Io_Operation.set_net_send (v : Io_Operation_NetSend) (_ : Io_Operation) : Io_Operation := .net_send v
+
+def Io_Operation.setField_net_send (k : String) (g : Io_Operation_NetSend → Io_Operation_NetSend) : Io_Operation → Io_Operation
+  | .net_send v => .net_send (g v)
+  | .undef_net_send v w => if ["socket_handle", "messages", "flags"].all (k :: w).contains then .net_send (g v) else .undef_net_send (g v) (k :: w)
+  | _ => if ["socket_handle", "messages", "flags"].all ([k]).contains then .net_send (g default) else .undef_net_send (g default) ([k])
+
+def Io_Operation.get_net_read : Io_Operation → Zig.Result (Io_Operation_NetRead)
+  | .net_read v => pure v
+  | .undef_net_read _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation.modify_net_read (g : Io_Operation_NetRead → Io_Operation_NetRead) : Io_Operation → Io_Operation
+  | .net_read v => .net_read (g v)
+  | .undef_net_read v w => .undef_net_read (g v) w
+  | _ => .undef_net_read (g default) []
+
+def Io_Operation.setTag_net_read : Io_Operation → Io_Operation
+  | .net_read v => .net_read v
+  | .undef_net_read v w => .undef_net_read v w
+  | _ => .undef_net_read default []
+
+def Io_Operation.set_net_read (v : Io_Operation_NetRead) (_ : Io_Operation) : Io_Operation := .net_read v
+
+def Io_Operation.setField_net_read (k : String) (g : Io_Operation_NetRead → Io_Operation_NetRead) : Io_Operation → Io_Operation
+  | .net_read v => .net_read (g v)
+  | .undef_net_read v w => if ["socket_handle", "data", "control"].all (k :: w).contains then .net_read (g v) else .undef_net_read (g v) (k :: w)
+  | _ => if ["socket_handle", "data", "control"].all ([k]).contains then .net_read (g default) else .undef_net_read (g default) ([k])
+
+def Io_Operation.get_net_write : Io_Operation → Zig.Result (Io_Operation_NetWrite)
+  | .net_write v => pure v
+  | .undef_net_write _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Io_Operation.modify_net_write (g : Io_Operation_NetWrite → Io_Operation_NetWrite) : Io_Operation → Io_Operation
+  | .net_write v => .net_write (g v)
+  | .undef_net_write v w => .undef_net_write (g v) w
+  | _ => .undef_net_write (g default) []
+
+def Io_Operation.setTag_net_write : Io_Operation → Io_Operation
+  | .net_write v => .net_write v
+  | .undef_net_write v w => .undef_net_write v w
+  | _ => .undef_net_write default []
+
+def Io_Operation.set_net_write (v : Io_Operation_NetWrite) (_ : Io_Operation) : Io_Operation := .net_write v
+
+def Io_Operation.setField_net_write (k : String) (g : Io_Operation_NetWrite → Io_Operation_NetWrite) : Io_Operation → Io_Operation
+  | .net_write v => .net_write (g v)
+  | .undef_net_write v w => if ["socket_handle", "header", "data", "splat", "control"].all (k :: w).contains then .net_write (g v) else .undef_net_write (g v) (k :: w)
+  | _ => if ["socket_handle", "header", "data", "splat", "control"].all ([k]).contains then .net_write (g default) else .undef_net_write (g default) ([k])
+
 structure Io where
   userdata : Option (Zig.Ptr)
   vtable : Zig.Ptr
@@ -514,6 +1184,76 @@ class Ext where
   call0 _ _ _ := throw .illegal
   call1 _ _ _ := throw .illegal
 
+structure Io_failingOperateLocals where
+  local2 : Zig.Ptr
+  deriving Inhabited
+
+inductive Io_failingOperateExit where
+  | ret (v : Except Zig.ErrName (Io_Operation_Result__union_1))
+  | br4
+
+def Io_failingOperate (p0 : Option (Zig.Ptr)) (p1 : Io_Operation) : Zig.MemM (Except Zig.ErrName (Io_Operation_Result__union_1)) := do
+  let s2 ← Zig.allocStack 48 8
+  let e ← ((do
+    let i2 ← pure (← get).local2
+    let i3 ← pure (Io_Operation.tag p1)
+    match ← ((do
+      match i3 with
+      | .file_read_streaming => (do
+        let i8 ← Zig.errSetOk (Io_Operation_Result__union_1) 8 i2
+        let _i9 ← Zig.store (α := Io_OperationTag) 1 (i8.add 32) Io_OperationTag.file_read_streaming
+        let i10 ← pure i8
+        let _i11 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 64)) := Zig.errorUnionEnc (⟨#["AccessDenied", "ConnectionResetByPeer", "EndOfStream", "InputOutput", "IsDir", "LockViolation", "NotOpenForReading", "SocketUnconnected", "SystemResources", "Unexpected", "WouldBlock"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64))); Zig.store (α := Except Zig.ErrName (BitVec 64)) 8 i10 (.error "InputOutput" : Except Zig.ErrName (BitVec 64)))
+        pure .br4)
+      | .file_write_streaming => (do
+        let i13 ← Zig.errSetOk (Io_Operation_Result__union_1) 8 i2
+        let _i14 ← Zig.store (α := Io_OperationTag) 1 (i13.add 32) Io_OperationTag.file_write_streaming
+        let i15 ← pure i13
+        let _i16 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 64)) := Zig.errorUnionEnc (⟨#["AccessDenied", "BrokenPipe", "DeviceBusy", "DiskQuota", "FileBusy", "FileTooBig", "InputOutput", "LockViolation", "NoDevice", "NoSpaceLeft", "NotOpenForWriting", "PermissionDenied", "SystemResources", "Unexpected", "WouldBlock"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64))); Zig.store (α := Except Zig.ErrName (BitVec 64)) 8 i15 (.error "InputOutput" : Except Zig.ErrName (BitVec 64)))
+        pure .br4)
+      | .device_io_control => (do
+        throw (.site Io_failingOperateLocals 18 .unreachable))
+      | .net_receive => (do
+        let i20 ← Zig.errSetOk (Io_Operation_Result__union_1) 8 i2
+        let _i21 ← Zig.store (α := Io_OperationTag) 1 (i20.add 32) Io_OperationTag.net_receive
+        let i22 ← pure i20
+        let i23 ← pure i22
+        let _i24 ← (letI : Zig.Enc (Option (Zig.ErrName)) := Zig.optionalErrorEnc (⟨#["Canceled", "ConnectionResetByPeer", "ConnectionTimedOut", "MessageOversize", "NetworkDown", "PortUnreachable", "ProcessFdQuotaExceeded", "SocketUnconnected", "SystemFdQuotaExceeded", "SystemResources", "Unexpected"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.store (α := Option (Zig.ErrName)) 2 i23 (some "NetworkDown"))
+        let i25 ← Zig.callM (Zig.ptrProject i22 (·.add 8))
+        let _i26 ← Zig.store (α := BitVec 64) 8 i25 (0 : BitVec 64)
+        pure .br4)
+      | .net_send => (do
+        let i28 ← Zig.errSetOk (Io_Operation_Result__union_1) 8 i2
+        let _i29 ← Zig.store (α := Io_OperationTag) 1 (i28.add 32) Io_OperationTag.net_send
+        let i30 ← pure i28
+        let i31 ← pure i30
+        let _i32 ← (letI : Zig.Enc (Option (Zig.ErrName)) := Zig.optionalErrorEnc (⟨#["AccessDenied", "AddressFamilyUnsupported", "Canceled", "ConnectionRefused", "ConnectionResetByPeer", "ConnectionTimedOut", "FastOpenAlreadyInProgress", "HostUnreachable", "MessageOversize", "NetworkDown", "NetworkUnreachable", "SocketUnconnected", "SystemResources", "Unexpected"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.store (α := Option (Zig.ErrName)) 2 i31 (some "NetworkDown"))
+        let i33 ← Zig.callM (Zig.ptrProject i30 (·.add 8))
+        let _i34 ← Zig.store (α := BitVec 64) 8 i33 (0 : BitVec 64)
+        pure .br4)
+      | .net_read => (do
+        let i36 ← Zig.errSetOk (Io_Operation_Result__union_1) 8 i2
+        let _i37 ← Zig.store (α := Io_OperationTag) 1 (i36.add 32) Io_OperationTag.net_read
+        let i38 ← pure i36
+        let _i39 ← (letI : Zig.Enc (Except Zig.ErrName (Io_net_Stream_ReadResult)) := Zig.errorUnionEnc (⟨#["AccessDenied", "ConnectionResetByPeer", "ConnectionTimedOut", "NetworkDown", "SocketUnconnected", "SystemResources", "Unexpected"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Io_net_Stream_ReadResult))); Zig.store (α := Except Zig.ErrName (Io_net_Stream_ReadResult)) 8 i38 (.error "NetworkDown" : Except Zig.ErrName (Io_net_Stream_ReadResult)))
+        pure .br4)
+      | .net_write => (do
+        let i41 ← Zig.errSetOk (Io_Operation_Result__union_1) 8 i2
+        let _i42 ← Zig.store (α := Io_OperationTag) 1 (i41.add 32) Io_OperationTag.net_write
+        let i43 ← pure i41
+        let _i44 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 64)) := Zig.errorUnionEnc (⟨#["AddressFamilyUnsupported", "ConnectionRefused", "ConnectionResetByPeer", "ConnectionTimedOut", "FastOpenAlreadyInProgress", "HostUnreachable", "NetworkDown", "NetworkUnreachable", "SocketNotBound", "SocketUnconnected", "SystemResources", "Unexpected"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64))); Zig.store (α := Except Zig.ErrName (BitVec 64)) 8 i43 (.error "NetworkDown" : Except Zig.ErrName (BitVec 64)))
+        pure .br4)) : Zig.MM Io_failingOperateLocals Io_failingOperateExit) with
+    | .br4 => (do
+      let _i46 ← Zig.loadDiscardBytes 48 8 i2
+      pure (.ret (← (letI : Zig.Enc (Except Zig.ErrName (Io_Operation_Result__union_1)) := Zig.errorUnionEnc (⟨#["Canceled"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Io_Operation_Result__union_1))); Zig.load (Except Zig.ErrName (Io_Operation_Result__union_1)) 8 i2))))
+    | e => pure e) : Zig.MM Io_failingOperateLocals Io_failingOperateExit).run' { (default : Io_failingOperateLocals) with local2 := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] Io_failingOperate
+
 structure debug_assertLocals where
   deriving Inhabited
 
@@ -651,6 +1391,20 @@ def Io_random [Ext] (p0 : Io) (p1 : Zig.Slice) : Zig.ConcM Tgt (Unit) := do
   | .ret => pure ()
 
 attribute [zig_run] Io_random
+
+structure Io_unreachableFileCloseLocals where
+  deriving Inhabited
+
+inductive Io_unreachableFileCloseExit where
+  | ret
+
+def Io_unreachableFileClose (p0 : Option (Zig.Ptr)) (p1 : Zig.Slice) : Zig.MemM (Unit) := do
+  let e ← ((do
+    throw (.site Io_unreachableFileCloseLocals 2 .unreachable)) : Zig.MM Io_unreachableFileCloseLocals Io_unreachableFileCloseExit).run' (default : Io_unreachableFileCloseLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] Io_unreachableFileClose
 
 structure Toy_ioLocals where
   local1 : Io
