@@ -4504,11 +4504,11 @@
         {"name": "arena-inv-node-align", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-inv-words-swapped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-inv-lists-swapped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-alloc-tail-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-alloc-grow-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-alloc-node-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-alloc-child-short", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-alloc-free-node-short", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
+        {"name": "arena-alloc-tail-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other", "anchor": "\"8 i69 i68\" \"8 i69 0\""},
+        {"name": "arena-alloc-grow-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other", "anchor": "\"8 i282 i197 i283\" \"8 i282 i197 i197\""},
+        {"name": "arena-alloc-node-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other", "anchor": "\"8 i835 i836\" \"8 i835 i825\""},
+        {"name": "arena-alloc-child-short", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other", "anchor": "\"i757 mem_Alignment.«8» i760\""},
+        {"name": "arena-alloc-free-node-short", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other", "anchor": "\"pure (Zig.gt false i505 i506)\" \"pure false\""}
       ],
       "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc)."
     },
