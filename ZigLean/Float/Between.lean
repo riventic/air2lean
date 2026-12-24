@@ -44,6 +44,30 @@ theorem Float.toRat?_of_le_le {a r b : Float fmt} {p q : Rat} (ha : a.toRat? = s
       simp [Float.le, Float.lt, Float.eq, hac, hc] at h1
       simp [Float.le, Float.lt, Float.eq, hbc, hc, h1] at h2
 
+theorem Float.le_trans {a b c : Float fmt} (h1 : Float.le a b = true) (h2 : Float.le b c = true) :
+    Float.le a c = true := by
+  unfold Float.le Float.lt Float.eq at *
+  cases ha : a.classify <;> cases hb : b.classify <;> cases hc : c.classify <;>
+    simp only [ha, hb, hc] at h1 h2 ⊢ <;> grind
+
+/-- `+inf` is above every number. -/
+theorem Float.le_of_inf {a b : Float fmt} (ha : a.isNaN = false) (hb : b.classify = .inf false) :
+    Float.le a b = true := by
+  unfold Float.le Float.lt Float.eq
+  cases hc : a.classify with
+  | nan => rw [(isNaN_iff a).mpr hc] at ha; cases ha
+  | inf s => cases s <;> simp [hb]
+  | finite s m e => simp [hb]
+
+/-- `-inf` is below every number. -/
+theorem Float.le_of_neg_inf {a b : Float fmt} (ha : a.classify = .inf true) (hb : b.isNaN = false) :
+    Float.le a b = true := by
+  unfold Float.le Float.lt Float.eq
+  cases hc : b.classify with
+  | nan => rw [(isNaN_iff b).mpr hc] at hb; cases hb
+  | inf s => cases s <;> simp [ha]
+  | finite s m e => simp [ha]
+
 /-! ## Representable numbers -/
 
 /-- Every format represents the integers of magnitude at most 2. -/

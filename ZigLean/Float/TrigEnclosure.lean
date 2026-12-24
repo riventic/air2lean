@@ -697,14 +697,20 @@ theorem TrigCert.near {q : Rat} {P : Rat → Rat → Prop} (h : TrigCert q P) {�
   obtain ⟨w, w0, w1, hw, hw'⟩ := segment_clamp u0 u1 u0' u1' (hu ▸ rc) hc hδ
   exact ⟨_, _, hP _ _ ⟨⟨v, v0, v1, rfl⟩, ⟨w, w0, w1, rfl⟩, hv, hw⟩, by rw [ht]; exact hv', by rw [hu]; exact hw'⟩
 
+/-- Two certificates at one operand hold together, in the later box. -/
+theorem TrigCert.and {q : Rat} {P Q : Rat → Rat → Prop} (hP : TrigCert q P) (hQ : TrigCert q Q) :
+    TrigCert q fun s c => P s c ∧ Q s c := by
+  obtain ⟨m, hm, hP⟩ := hP
+  obtain ⟨n, hn, hQ⟩ := hQ
+  exact ⟨Nat.max m n, hm.mono (Nat.le_max_left m n), fun s c h =>
+    ⟨hP s c (h.mono hm (Nat.le_max_left m n)), hQ s c (h.mono hn (Nat.le_max_right m n))⟩⟩
+
 /-- **Two certificates at one operand share a point**, so they cannot contradict each other. -/
 theorem TrigCert.common {q : Rat} {P Q : Rat → Rat → Prop} (hP : TrigCert q P) (hQ : TrigCert q Q) :
     ∃ s c, P s c ∧ Q s c := by
-  obtain ⟨m, hm, hP⟩ := hP
-  obtain ⟨n, hn, hQ⟩ := hQ
-  have hmax := hm.mono (Nat.le_max_left m n)
-  obtain ⟨s, c, h⟩ := TrigBox.exists hmax
-  exact ⟨s, c, hP s c (h.mono hm (Nat.le_max_left m n)), hQ s c (h.mono hn (Nat.le_max_right m n))⟩
+  obtain ⟨m, hm, h⟩ := hP.and hQ
+  obtain ⟨s, c, hb⟩ := TrigBox.exists hm
+  exact ⟨s, c, h s c hb⟩
 
 theorem SinGe.consistent {q a b : Rat} (ha : SinGe q a) (hb : SinLe q b) : a ≤ b := by
   obtain ⟨s, c, h1, h2⟩ := TrigCert.common ha hb

@@ -353,23 +353,29 @@ private theorem Float.exists_greatest (g : Rat → Rat) (P : Rat → Prop)
   exact ⟨_, w, hw, hPw, fun y d hd hPd =>
     hmax y.bits.toNat y.bits.isLt (g d) (by simp [hval, hd]) ⟨_, d, by rw [hval, hd], hPd, rfl⟩⟩
 
-/-- Consistent bounds have a float between them. -/
-theorem Float.exists_between {L U : Rat → Prop} (h : ∀ a b, L a → U b → a ≤ b) :
-    ∃ (r : Float fmt) (v : Rat), r.toRat? = some v ∧
-      (∀ (b : Float fmt) c, b.toRat? = some c → L c → Float.le b r = true) ∧
-      (∀ (b : Float fmt) c, b.toRat? = some c → U c → Float.le r b = true) := by
+/-- `r` is the greatest float with the property `L`, or the least float if none has it. -/
+def Float.IsFloor (L : Rat → Prop) (r : Float fmt) : Prop :=
+  ∃ v, r.toRat? = some v ∧ (L v ∨ ∀ (b : Float fmt) c, b.toRat? = some c → v ≤ c) ∧
+    ∀ (b : Float fmt) c, b.toRat? = some c → L c → c ≤ v
+
+theorem Float.IsFloor.exists (fmt : FloatFmt) (L : Rat → Prop) : ∃ r : Float fmt, r.IsFloor L := by
   by_cases hL : ∃ (x : Float fmt) (c : Rat), x.toRat? = some c ∧ L c
   · obtain ⟨r, v, hr, hv, hmax⟩ := Float.exists_greatest id L hL
-    refine ⟨r, v, hr, fun b c hb hc => ?_, fun b c hb hc => ?_⟩
-    · rw [le_of_toRat hb hr]; exact decide_eq_true (hmax b c hb hc)
-    · rw [le_of_toRat hr hb]; exact decide_eq_true (h v c hv hc)
-  · by_cases hU : ∃ (x : Float fmt) (c : Rat), x.toRat? = some c ∧ U c
-    · obtain ⟨r, v, hr, hv, hmax⟩ := Float.exists_greatest (- ·) U hU
-      refine ⟨r, v, hr, fun b c hb hc => absurd ⟨b, c, hb, hc⟩ hL, fun b c hb hc => ?_⟩
-      rw [le_of_toRat hr hb]
-      exact decide_eq_true (Rat.neg_le_neg_iff.mp (hmax b c hb hc))
-    · exact ⟨_, _, representable_intCast (fmt := fmt) 0 (by decide),
-        fun b c hb hc => absurd ⟨b, c, hb, hc⟩ hL, fun b c hb hc => absurd ⟨b, c, hb, hc⟩ hU⟩
+    exact ⟨r, v, hr, .inl hv, hmax⟩
+  · obtain ⟨r, v, hr, _, hmax⟩ := Float.exists_greatest (fmt := fmt) (- ·) (fun _ => True)
+      ⟨_, _, representable_intCast 0 (by decide), trivial⟩
+    exact ⟨r, v, hr, .inr fun b c hb => Rat.neg_le_neg_iff.mp (hmax b c hb trivial),
+      fun b c hb hc => absurd ⟨b, c, hb, hc⟩ hL⟩
+
+/-- A floor of `L` lies between the floats of `L` and those above all of `L`. -/
+theorem Float.IsFloor.between {L U : Rat → Prop} {r : Float fmt} (hr : r.IsFloor L)
+    (h : ∀ a b, L a → U b → a ≤ b) :
+    (∀ (b : Float fmt) c, b.toRat? = some c → L c → Float.le b r = true) ∧
+      (∀ (b : Float fmt) c, b.toRat? = some c → U c → Float.le r b = true) := by
+  obtain ⟨v, hr, hv, hmax⟩ := hr
+  refine ⟨fun b c hb hc => ?_, fun b c hb hc => ?_⟩
+  · rw [le_of_toRat hb hr]; exact decide_eq_true (hmax b c hb hc)
+  · rw [le_of_toRat hr hb]; exact decide_eq_true (hv.elim (h v c · hc) fun hv => hv b c hb)
 
 private theorem Float.toRat?_eq_none_of_isNaN {x : Float fmt} (h : x.isNaN = true) :
     x.toRat? = none := by
@@ -383,10 +389,21 @@ private theorem LibmOp.not_ge_le_of_nonpos {op : LibmOp} {q c : Rat}
   rcases hop with rfl | rfl | rfl <;>
     exact ⟨fun h => hn h.1, fun h => hn h.1⟩
 
-/-- A finite result is no overflow. -/
-theorem LibmOp.not_overflow_of_toRat? {r : Float fmt} {v : Rat} {P Q : Prop} (hr : r.toRat? = some v) :
-    (P → r.classify ≠ .inf false) ∧ (Q → r.classify ≠ .inf true) := by
-  constructor <;> intro _ h <;> simp [Float.toRat?, h] at hr
+/-- A finite result inside the domain is acceptable if it has the operation's value at zero and lies
+between the certificates. -/
+theorem LibmOp.Accepts.of_number {op : LibmOp} {x r : Float fmt} {q v : Rat} (hq : x.toRat? = some q)
+    (hr : r.toRat? = some v) (hdom : ¬ op.DomainError q) (hz : q = 0 → op.AtZero x r)
+    (hge : ∀ (b : Float fmt) c, b.toRat? = some c → op.Ge q c → Float.le b r = true)
+    (hle : ∀ (b : Float fmt) c, b.toRat? = some c → op.Le q c → Float.le r b = true) :
+    op.Accepts x r where
+  nan h := by rw [Float.isNaN_false_of_toRat? hq] at h; cases h
+  atInf neg h := by simp [Float.toRat?, h] at hq
+  atZero h := hz (Option.some.inj (hq.symm.trans h))
+  domain q' h hd := by rw [hq] at h; cases h; exact absurd hd hdom
+  defined _ _ _ := Float.isNaN_false_of_toRat? hr
+  overflow _ _ _ _ _ := by constructor <;> intro _ h <;> simp [Float.toRat?, h] at hr
+  ge q' b c h hb hg := by rw [hq] at h; cases h; exact hge b c hb hg
+  le q' b c h hb hl := by rw [hq] at h; cases h; exact hle b c hb hl
 
 /-- Every operand has an acceptable result. -/
 theorem LibmOp.exists_accepts (op : LibmOp) (x : Float fmt) : ∃ r, op.Accepts x r := by
@@ -441,28 +458,17 @@ theorem LibmOp.exists_accepts (op : LibmOp) (x : Float fmt) : ∃ r, op.Accepts 
           fun hb => absurd (by rcases hop with rfl | rfl | rfl <;> exact hb) (hno c).1⟩
       · intro q' b c h _ hge; rw [hq] at h; cases h; exact absurd hge (hno c).1
       · intro q' b c h _ hle; rw [hq] at h; cases h; exact absurd hle (hno c).2
-    -- a number: one that satisfies the operation's value at zero and lies between the certificates
-    obtain ⟨r, v, hr, hz, hge, hle⟩ : ∃ (r : Float fmt) (v : Rat), r.toRat? = some v ∧
-        (q = 0 → op.AtZero x r) ∧
-        (∀ (b : Float fmt) c, b.toRat? = some c → op.Ge q c → Float.le b r = true) ∧
-        (∀ (b : Float fmt) c, b.toRat? = some c → op.Le q c → Float.le r b = true) := by
-      by_cases hsc : op = .sin ∨ op = .cos ∨ op = .tan
-      · rcases hsc with rfl | rfl | rfl
-        · exact ⟨x, q, hq, fun _ => rfl, fun _ _ _ h => h.elim, fun _ _ _ h => h.elim⟩
-        · exact ⟨_, _, representable_intCast (fmt := fmt) 1 (by decide),
-            fun _ => representable_intCast (fmt := fmt) 1 (by decide),
-            fun _ _ _ h => h.elim, fun _ _ _ h => h.elim⟩
-        · exact ⟨x, q, hq, fun _ => rfl, fun _ _ _ h => h.elim, fun _ _ _ h => h.elim⟩
-      · obtain ⟨r, v, hr, hge, hle⟩ := Float.exists_between (fmt := fmt) (L := op.Ge q)
-          (U := op.Le q) fun _ _ => LibmOp.Ge.consistent
-        refine ⟨r, v, hr, fun h0 => ?_, hge, hle⟩
-        cases op <;> simp_all [LibmOp.AtZero]
-    exact ⟨r, by simp [hn], fun neg h => absurd h (hc neg),
-      fun h => hz (by rw [hq] at h; exact Option.some.inj h),
-      fun q' h hd => by rw [hq] at h; cases h; exact absurd hd hdom,
-      fun _ _ _ => Float.isNaN_false_of_toRat? hr, fun _ _ _ _ _ => LibmOp.not_overflow_of_toRat? hr,
-      fun q' b c h hb hg => by rw [hq] at h; cases h; exact hge b c hb hg,
-      fun q' b c h hb hl => by rw [hq] at h; cases h; exact hle b c hb hl⟩
+    -- a number
+    by_cases hsc : op = .sin ∨ op = .cos ∨ op = .tan
+    · have h1 := representable_intCast (fmt := fmt) 1 (by decide)
+      rcases hsc with rfl | rfl | rfl
+      · exact ⟨x, .of_number hq hq hdom (fun _ => rfl) (fun _ _ _ h => h.elim) fun _ _ _ h => h.elim⟩
+      · exact ⟨_, .of_number hq h1 hdom (fun _ => h1) (fun _ _ _ h => h.elim) fun _ _ _ h => h.elim⟩
+      · exact ⟨x, .of_number hq hq hdom (fun _ => rfl) (fun _ _ _ h => h.elim) fun _ _ _ h => h.elim⟩
+    · obtain ⟨r, hr⟩ := Float.IsFloor.exists fmt (op.Ge q)
+      obtain ⟨hge, hle⟩ := hr.between (U := op.Le q) fun _ _ => LibmOp.Ge.consistent
+      obtain ⟨_, hv, _⟩ := hr
+      exact ⟨r, .of_number hq hv hdom (fun _ => by cases op <;> simp_all [LibmOp.AtZero]) hge hle⟩
 
 /-- **Non-vacuity**: every contract, for every operation and format, has an implementation. -/
 theorem LibmContract.exists (op : LibmOp) (fmt : FloatFmt) : ∃ f, LibmContract op fmt f :=
