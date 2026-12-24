@@ -118,7 +118,7 @@ instance : Zig.Packed N 12 where
 instance : Zig.Enc N where
   size := 2
   align := 2
-  encode v := v.bytes.toArray
+  encode v := Zig.Packed.encodeOf .big v
   decode bs := pure ⟨Zig.Raw.ofArray 2 bs⟩
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/

@@ -97,7 +97,7 @@ instance : Zig.Packed Word 24 where
 instance : Zig.Enc Word where
   size := 4
   align := 4
-  encode v := v.bytes.toArray
+  encode v := Zig.Packed.encodeOf .little v
   decode bs := pure ⟨Zig.Raw.ofArray 4 bs⟩
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/

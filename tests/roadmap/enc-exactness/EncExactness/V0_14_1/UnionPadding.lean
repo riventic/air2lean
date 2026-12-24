@@ -55,7 +55,7 @@ instance : Zig.Packed UE 24 where
 instance : Zig.Enc UE where
   size := 4
   align := 4
-  encode v := v.bytes.toArray
+  encode v := Zig.Packed.encodeOf .little v
   decode bs := pure ⟨Zig.Raw.ofArray 4 bs⟩
 
 structure U8 where
@@ -105,7 +105,7 @@ instance : Zig.Packed U7 7 where
 instance : Zig.Enc U7 where
   size := 1
   align := 1
-  encode v := v.bytes.toArray
+  encode v := Zig.Packed.encodeOf .little v
   decode bs := pure ⟨Zig.Raw.ofArray 1 bs⟩
 
 structure U33 where
@@ -130,7 +130,7 @@ instance : Zig.Packed U33 33 where
 instance : Zig.Enc U33 where
   size := 8
   align := 8
-  encode v := v.bytes.toArray
+  encode v := Zig.Packed.encodeOf .little v
   decode bs := pure ⟨Zig.Raw.ofArray 8 bs⟩
 
 structure U32 where
@@ -180,7 +180,7 @@ instance : Zig.Packed U24 24 where
 instance : Zig.Enc U24 where
   size := 4
   align := 4
-  encode v := v.bytes.toArray
+  encode v := Zig.Packed.encodeOf .little v
   decode bs := pure ⟨Zig.Raw.ofArray 4 bs⟩
 
 inductive U24Tag where

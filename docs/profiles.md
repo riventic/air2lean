@@ -332,14 +332,16 @@ baseline `apple_m1`) is rejected (`SEQ_CST_LOWERING`): it is `ldp; dmb ish`, whi
 
 T03 parameterizes the byte order (`Zig.ByteOrder`, `ZigLean/Endian.lean`). A big-endian `uN`
 stores the little-endian value bytes in reverse order: most significant byte first, so the
-partly used byte of a `uN` with `N % 8 ≠ 0` comes first; padding up to the ABI size follows the
-value bytes at both orders. Floats, enums, a slice's length, a packed struct's backing integer, a
-packed union's backing integer (every field at its low bits) and a vector's packed lanes are
-stored as such integers. A vector in memory is the `n * w`-bit integer of its lanes with lane 0 the
-most significant (`Zig.Vec.packedEncOf .big`, `Vec.boolEncOf`): for whole-byte lanes lane 0's
-bytes come first, for others (`u9`, `u12`, `bool`) the integer's partly used byte comes first, as
-the native probe printed for Zig 0.14.1 to 0.17.1 on s390x and mips64 (all eight identical). A lane
-pointer `&v[i]` is a bit-pointer into that integer at bit `(n - 1 - i) * w` (`Zig.laneBitOf`,
+partly used byte of a `uN` with `N % 8 ≠ 0` comes first. Padding up to the ABI size follows the
+value bytes at both orders up to Zig 0.16; from 0.17 an integer is stored as its extended ABI
+integer, so at big endian the padding comes first (`Zig.intEncExt`; packed types below). Floats,
+enums, a slice's length, a packed struct's backing integer, a packed union's backing integer (every
+field at its low bits) and a vector's packed lanes are stored as such integers. A vector in memory
+is the `n * w`-bit integer of its lanes with lane 0 the most significant
+(`Zig.Vec.packedEncOf .big`, `Vec.boolEncOf`): for whole-byte lanes lane 0's bytes come first,
+for others (`u9`, `u12`, `bool`) the integer's partly used byte comes first, as the native probe
+printed for Zig 0.14.1 to 0.17.1 on s390x and mips64 (all eight identical). A lane pointer
+`&v[i]` is a bit-pointer into that integer at bit `(n - 1 - i) * w` (`Zig.laneBitOf`,
 `Zig.loadLaneOf`/`storeLaneOf .big`). A `Byte` holds a defined low prefix, so a lane written into
 an undefined vector above undefined bits of a byte is lost and the vector reads `.unspecified`
 (never a wrong value): an undefined vector filled lane 0 first, as Zig writes a runtime
@@ -367,7 +369,7 @@ closed):
 
 | Rejected on a big-endian profile | Reason |
 | --- | --- |
-| An atomic op on an integer representation of more than 8 bits that is not a whole number of bytes (`u12`) | The big-endian atomic ops are the little-endian ones under a byte swap (`ZigLean/Conc/Endian.lean`) |
+| An atomic RMW or `cmpxchg` on a representation of more than 8 bits that does not fill its ABI integer (`u12`, `u24`), and any atomic op on such an enum or packed struct | Natively an op on the whole ABI integer (a `u24` cell is a `u32`), whose result can carry into the padding. Only the load and store of an integer are modelled on the ABI integer (`atomicCell?`) |
 | External model bindings | No big-endian qualification of their contracts |
 | A `packed union` with a field narrower than the union (Zig 0.14.1 and 0.15.2 allow one; from 0.16 every field has the union's width) | No big-endian evidence for a narrower field |
 | A vector of `f80` lanes | No big-endian lane evidence (lanes at a 16-byte stride, the vector aligned to 32 up to 0.16 and to 8 from 0.17, natively) |
@@ -376,6 +378,15 @@ closed):
 | `error_set_bits` other than 16 | No big-endian error-width evidence |
 | Inline assembly | Unqualified |
 | Byte pointers into packed structs (`@fieldParentPtr` to a packed struct is rejected at both orders: [upstream draft](upstream/field-parent-ptr-packed.md)) | The model's byte offset is the little-endian one. No supported Zig version makes one on a big-endian target (0.14.1 to 0.16.0 `Type.packedStructFieldPtrInfo` only for a little-endian one, 0.17.1 never), so this guard rejects no real export |
+
+A packed struct or union whose backing integer has whole padding bytes (`packed struct(u24)` in 4
+bytes) is stored value bytes first up to Zig 0.16. From 0.17 it is the extended ABI integer
+(`Dialect.packedExt`, `ZigLean/PackedExt.lean`): the padding comes first, zeros where the top value
+bit is a determined 0 and undefined where it is not, because the export does not record whether the
+backing integer is signed. A load needs that padding, else it is `.unspecified`, and a bit-pointer
+reaches its host through the whole ABI integer. The measured images are in
+[architecture-audit/big-endian-packed-padding.md](architecture-audit/big-endian-packed-padding.md),
+the cases in `padded_packed.zig` (`BigEndian.PaddedPacked.<version>.Proofs`).
 
 Integer atomics are admitted at both orders. The atomic messages of
 `ZigLean/Mem/Thread.lean` are the location's memory bytes, read as a little-endian integer, so

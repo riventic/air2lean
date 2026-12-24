@@ -4,6 +4,7 @@
  "error_set_bits": 16,
  "names": [
   "Bad",
+  "WriteFailed",
   "ConcurrencyUnavailable",
   "Canceled",
   "InputOutput",
@@ -105,7 +106,6 @@
   "NoAddressReturned",
   "DetectingNetworkConfigurationFailed",
   "Unsupported",
-  "WriteFailed",
   "InvalidDebugInfo",
   "MissingDebugInfo",
   "UnsupportedDebugInfo",

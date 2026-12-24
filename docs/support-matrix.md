@@ -85,11 +85,11 @@ Counts from `coverage/<version>.json` (`scripts/coverage.py`). This is a source 
 
 ## Requirement register
 
-From [ROADMAP.md](../ROADMAP.md): 90 requirements, 75 complete, 9 partial, 2 open, 4 research. Only `complete` rows are finished; every other ID is current open work (acceptance in [remaining-acceptance.md](../remaining-acceptance.md)). A bounded merged slice does not complete a requirement.
+From [ROADMAP.md](../ROADMAP.md): 90 requirements, 77 complete, 7 partial, 2 open, 4 research. Only `complete` rows are finished; every other ID is current open work (acceptance in [remaining-acceptance.md](../remaining-acceptance.md)). A bounded merged slice does not complete a requirement.
 
 | Area | Complete | Partial | Open | Research |
 |---|---|---|---|---|
-| T: Targets and profiles | T01, T04, T05, T06 | T02, T03 | — | — |
+| T: Targets and profiles | T01, T02, T03, T04, T05, T06 | — | — | — |
 | L: Language and representation | L01, L02, L03, L04, L05, L06, L07, L08, L09, L10, L11, L12, L13, L14 | — | — | — |
 | C: Concurrency | C01, C02, C03, C04, C05, C06, C08, C09, C10, C11, C12 | C07, C14 | — | C13 |
 | M: Memory and allocation | M02, M03, M04, M05, M06 | M01 | — | — |

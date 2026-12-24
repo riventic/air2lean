@@ -373,13 +373,15 @@ FIXTURES = [
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
     # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
-    # structs with a float field), vector_lanes.zig (vectors in memory), wide_align.zig (the
-    # targets' alignment caps), agg_bytes.zig (the bytes of aggregates) and f80.zig (`f80` in
-    # memory) per Zig version and target.
+    # structs with a float field), padded_packed.zig (packed types with padding bytes),
+    # vector_lanes.zig (vectors in memory), wide_align.zig (the targets' alignment caps),
+    # agg_bytes.zig (the bytes of aggregates) and f80.zig (`f80` in memory) per Zig version and
+    # target.
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
      ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
-    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"), ("VectorLanes", "vector_lanes"),
+    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"),
+                     ("PaddedPacked", "padded_packed"), ("VectorLanes", "vector_lanes"),
                      ("WideAlign", "wide_align"), ("AggBytes", "agg_bytes"), ("F80", "f80"))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
@@ -512,6 +514,14 @@ FIXTURES = [
     for stem, d in (("names", "Names"), ("c_ints", "CInts"))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
+] + [
+    # T02 check.sh: handles.zig (a `std.Thread` handle in memory) per Zig version, for the targets
+    # with threads.
+    (f"tests/roadmap/pointer-width/PointerWidth/Handles/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/handles/{target}",
+     ["--namespace", f"PointerWidth.Handles.V{v.replace('.', '_')}.{ns}", "--prefix", "handles."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+    for ns, target in (("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
     # T02 check.sh: atomics.zig (atomic operations), vectors.zig (vectors in memory),
     # vectors_runtime.zig (runtime-index lane stores) and cptrs.zig (C and allowzero pointers as

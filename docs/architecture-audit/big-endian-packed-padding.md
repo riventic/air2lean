@@ -30,13 +30,47 @@ defined value. A `packed union { a: u24, b: i24 }` stores `00 ab cd ef` and a pa
 float field `{ f: f16, x: u8 }` = `{ 1.5, 0xab }` stores `00 ab 3e 00` natively; the model puts
 the value bytes first in both. Zig 0.16.0 stores `ab cd ef ??` (value first), as the model.
 
-**Fix.** `checkBigEndian` rejects, where the dialect stores integers extended
-(`Dialect.intPadding = .extended`: Zig 0.17.1), a packed struct or union whose backing integer is
-narrower than its ABI size by a whole byte ("a packed struct or union whose backing integer has
-padding bytes, stored extended (Zig 0.17)"); `tests/roadmap/big-endian/reject.zig`'s
-`paddedPacked`, checked by `test_cli.py` (rejected on 0.17.1, translated on 0.16.0). No existing
-big-endian fixture has such a type. Supporting them needs the packed encodings to take the
-dialect's extension as `Zig.intEncExt` does: the backing integer's dictionary
-`Zig.intEncExt o false w c` for a packed struct, and the whole ABI bytes reversed
-(`PackedU.leBytes` over the size, not the value bytes) for a packed union, with the undetermined
-bits of a float field kept undefined; left for a later change.
+**First fix (2026-12-09).** `checkBigEndian` rejected such a type from Zig 0.17.
+
+**Model (2026-12-24, T03).** The types are modelled (`Dialect.packedExt`, `ZigLean/PackedExt.lean`)
+and the rejection is gone. `tests/roadmap/big-endian/padded_packed.zig` has the cases, native on
+s390x and mips64 at every version, with theorems on each translation
+(`BigEndian.PaddedPacked.<version>.Proofs`). What the measurements gave, and where they differ from
+the plan above:
+
+- *The extension follows the backing integer's signedness.* `packed struct(i24)` holding `-2` is
+  `ff ff ff fe`, not `00 ff ff fe`, so `Zig.intEncExt o false w c` would have been a wrong defined
+  value. The export gives the backing integer's bits and not its signedness. The two extensions
+  agree exactly where the top value bit is 0, so the model writes the padding as zeros where that
+  bit is a determined 0 and leaves it undefined otherwise (`Zig.Packed.extMask`).
+- *A load does not ignore the padding.* Native code copies an aggregate with `memcpy`, so a padding
+  byte written through a pointer survives a copy (`0x77` did). A decode therefore needs the
+  padding that a store writes (`Zig.Packed.padOk`), else it is `.unspecified`: a value held in
+  Lean has no other padding to give back.
+- *A bit-pointer reaches its host through the whole ABI integer* (`load i32`, `trunc nuw` to the
+  `u24` host), so the host's value bytes are its last ones (`Zig.loadBitsExt`, `storeBitsExt`,
+  `storeUndefBitsExt`), and a nonzero padding is `.unspecified` there.
+
+`ZigLean/PackedExtLemmas.lean` states the rules for every width and size: `backingEncExt_lawful`,
+`Packed.decode_encodeExt`, `Packed.padOk_encodeExt`, `readHostExt_writeHostExt_same` and
+`_disjoint`, `PackedU.bits_ofBits_ext`. The model over-approximates (`.unspecified`, never a wrong
+value) for a value whose top bit is set: its padding bytes, and a bit-pointer into it. Recording the
+backing integer's signedness in the export would make both exact.
+
+**Two more wrong defined values, found while measuring and fixed in the same change:**
+
+- *A copy of a padded packed union carried its padding* (every version, both orders). The generated
+  `Enc` stored the bytes it had loaded, so `0x77` in the padding of the source was `0x77` in the
+  copy; natively the copy is a store of the backing integer (`00` on 0.17.1, unspecified before).
+  Such a union now encodes its bits (`Zig.Packed.encodeOf`, `encodeExt`), in the emitter and in the
+  AIR interpreter (`Air2Lean/Sem.lean`, `paddedUnionEnc`).
+- *An atomic op on a `u24` took the first three bytes of its cell* (every version, big endian).
+  Natively it accesses the `u32` cell, whose last three bytes hold the value: the cell
+  `00 11 22 33` loads `0x112233`. An integer load or store is now emitted on the ABI integer
+  (`atomicCell?`; `paddedCells` of `concurrency.zig`); an RMW, a `cmpxchg`, and an atomic op on a
+  padded enum or packed struct are rejected.
+
+**Open.** At little endian from Zig 0.17 (and for a local at either order) a bit-pointer into a host
+whose padding is not zero, such as a negative `packed struct(i24)`, is poison in LLVM IR (`trunc
+nuw`), where the model reads the value. 50 shapes compiled with 0.17.1 gave no differing native
+result.
