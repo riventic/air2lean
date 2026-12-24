@@ -144,6 +144,65 @@ class Mutant(Repo):
         self.assertRegex(messages.read_text(), r"(?m)^src/Fix/Use\.lean:3:\d+: error: ")
 
 
+class ReusedRejection(Repo):
+    """`mutant --reuse` (scripts/rejection/lakefile.lean): Lake keeps the rejection of a module under
+    the module's own trace. The verdict is the one without `--reuse`, first run or not."""
+    BASE, USE = "def base : Nat := 2\n", "example : base = 1 := by decide\n"
+
+    def mutant(self, base, use, expect=(), reuse=True):
+        """The exit code, whether the rejection was a recorded one, and the messages."""
+        src = self.repo / "src"
+        shutil.rmtree(src, ignore_errors=True)
+        (src / "Fix").mkdir(parents=True)
+        (src / "Fix/Base.lean").write_text(base)
+        (src / "Fix/Use.lean").write_text("import Fix.Base\nimport Lib\n" + use)
+        messages = self.repo / "messages.txt"
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = fx.mutant("t", src, ["Fix.Use"], list(expect), messages, reuse)
+        located = [line for line in messages.read_text().splitlines() if ": error: " in line]
+        return code, "(recorded, same inputs)" in out.getvalue(), located
+
+    def test_same_inputs_give_the_recorded_rejection(self):
+        code, recorded, plain = self.mutant(self.BASE, self.USE, reuse=False)
+        self.assertEqual((code, recorded, len(plain)), (0, False, 1))
+        # The workspace was made without the facet's package: `--reuse` still finds it.
+        self.assertEqual(self.mutant(self.BASE, self.USE), (0, False, plain))
+        self.assertEqual(self.mutant(self.BASE, self.USE), (0, True, plain))
+        # The caller's requirements read the recorded messages on every run.
+        self.assertEqual(self.mutant(self.BASE, self.USE, ["did not evaluate to"])[:1], (1,))
+        self.assertEqual(self.mutant(self.BASE, self.USE, reuse=False), (0, False, plain))
+
+    def test_a_changed_input_is_elaborated_again(self):
+        self.assertEqual(self.mutant(self.BASE, self.USE)[:2], (0, False))
+        self.assertEqual(self.mutant("def base : Nat := 3\n", self.USE)[:2], (0, False))  # an import
+        self.assertEqual(self.mutant("def base : Nat := 3\n", "\n" + self.USE)[:2], (0, False))  # the source
+        self.write("Lib.lean", "def lib : Nat := 7\n")  # a module of the root package
+        self.assertEqual(self.mutant("def base : Nat := 3\n", "\n" + self.USE)[:2], (0, False))
+        self.assertEqual(self.mutant("def base : Nat := 3\n", "\n" + self.USE)[:2], (0, True))
+
+    def test_a_recorded_rejection_hides_no_survivor(self):
+        for _ in range(2):
+            self.assertEqual(self.mutant(self.BASE, self.USE)[0], 0)
+        for _ in range(2):  # the proof holds over the changed import; no import is no kill
+            self.assertEqual(self.mutant("def base : Nat := 1\n", self.USE)[:2], (1, False))
+            self.assertEqual(self.mutant('def base : Nat := "two"\n', self.USE)[:2], (1, False))
+
+    def test_only_a_verdict_of_lean_is_recorded(self):
+        exits = "#eval (IO.Process.exit 137 : IO Unit)\n"  # as a Lean killed under memory pressure
+        limit = '#eval (throw (IO.userError "(kernel) deep recursion detected") : IO Unit)\n'
+        for use in (self.USE + exits, exits, limit):
+            first, second = self.mutant(self.BASE, use), self.mutant(self.BASE, use)
+            self.assertEqual((first[1], second[1]), (False, False), use)
+            self.assertEqual(first, self.mutant(self.BASE, use, reuse=False), use)
+
+    def test_kill_evidence_is_never_a_recorded_rejection(self):
+        for _ in range(2):
+            self.mutant(self.BASE, self.USE)
+        with mock.patch.dict(os.environ, {"AIR2LEAN_MUTATION_KILL_LOG": str(self.repo / "kills.log")}):
+            self.assertEqual(self.mutant(self.BASE, self.USE)[:2], (0, False))
+
+
 class Workspace(Repo):
     """`workspace` builds changed sources under the fixture's module names; `axioms` and `run` read
     its modules, never the fixture package's."""
