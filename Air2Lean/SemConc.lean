@@ -437,6 +437,12 @@ theorem discard_map (f : α → β) (x : ConcM Tgt α) : (discard (f <$> x) : Co
 theorem spawnWithPolicyC_available (t : Tgt) :
     (Zig.spawnWithPolicyC .available t : Zig.CM Tgt σ _) = Zig.spawnC t := rfl
 
+/-- A spawn's stop has the handle or an error. (`StateT.run_lift` does not see it: the type of the
+stop is `SyncOp.Resp`, which `simp` does not unfold.) -/
+theorem run_spawnC (t : Tgt) (s : σ) :
+    (Zig.spawnC t : Zig.CM Tgt σ (Except Zig.ErrName Zig.ThreadId)).run s =
+      @bind (Zig.ConcM Tgt) _ (Except Zig.ErrName Zig.ThreadId) _ (Zig.ConcM.sync (.spawn t)) fun r => pure (r, s) := rfl
+
 /-! ### Atomic ops on a `bool`
 
 The interpreter's op on the `Value`s of the dictionary `boolPacked` is the generated one on `Bool`. -/
@@ -528,7 +534,7 @@ end BoolAtomic
 attribute [air_sem] boolPacked_ok atomicLoadBits_bool atomicLoadBits_bool_unordered atomicStoreBits_bool
   atomicStoreBits_bool_unordered atomicRmwBits_bool cmpxchgBits_bool
 
-attribute [air_sem] spawnWithPolicyC_available Zig.spawnC Zig.joinC Zig.detachC
+attribute [air_sem] spawnWithPolicyC_available run_spawnC Zig.joinC Zig.detachC
 
 attribute [air_sem] freeC_nil freeC_cons liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_ite
   Zig.Auto.liftMem_bind Zig.Auto.liftMem_ite Zig.Auto.liftMem_throw Zig.CNorm.liftMem_pure Zig.CNorm.liftMem_lift_pure

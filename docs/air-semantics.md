@@ -261,9 +261,10 @@ second local has a result in the AIR order and `.stackOverflow` in the generated
 a run reaches; and a store and an `alloc` that both fail give the error of the one that runs first. An
 equation under a hypothesis on the memory would not do for a spawner, whose certificate is an equation of
 trees for every memory (§Concurrent functions). The change that removes the case is in the semantics:
-`execFunc` allocates the frame's blocks at entry, as native code reserves its frame in the prologue, and
-`alloc` gives the block's pointer. It changes the meaning that SEM-06 states, so it is a decision about
-that premise and not part of this design.
+`execFunc` allocates the frame's blocks at entry and `alloc` gives the block's pointer. Native code reserves
+a frame in one step, before the first use of a local; an optimized function that returns before that may
+reserve nothing. The change is to the meaning that SEM-06 states, so it is a decision about that premise and
+not part of this design.
 
 ### Floats
 
