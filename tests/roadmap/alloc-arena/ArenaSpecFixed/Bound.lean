@@ -31,12 +31,12 @@ def setup : MemM Ptr := do
   pure arena
 
 /-- The memory after `setup` from the program start. -/
-def mInit : Mem := match (setup.run (mem0 .fresh)).run with
+def mInit : Mem := match (setup.run (mem0 .fresh #[])).run with
   | some (.ok (_, m)) => m
   | _ => default
 
 /-- The arena that `setup` made. -/
-def arena : Ptr := match (setup.run (mem0 .fresh)).run with
+def arena : Ptr := match (setup.run (mem0 .fresh #[])).run with
   | some (.ok (p, _)) => p
   | _ => default
 
