@@ -147,7 +147,8 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ) (G : Th
       (fun _ _ _ hu => hu.ioPart) (fun _ _ _ hu => hu.io) (fun _ _ _ hu ht _ => U_rec _ hu ht),
     K.M.lock_wp (fits (Lo := K.lo b io) (workOf := K.workOf)) rfl rfl K.hM.symm _ (gOut rp k) _ _
       trivial hp io (gives (Lo := K.lo b io)),
-    K.M.unlock_wp (fits (Lo := K.lo b io) (workOf := K.workOf)) rfl rfl K.hM.symm _ _ _ _ io
+    K.M.unlock_wp (fits (Lo := K.lo b io) (workOf := K.workOf)) rfl rfl K.hM.symm _
+      (gHold rp (k + 1) _) _ _ (K.M.unlock_unmetered_pre _ _ hp.unmetered) io
       (gives (Lo := K.lo b io)),
     (fits (Lo := K.lo b io) (workOf := K.workOf)).wp_hold (g' := gHold rp k),
     (fits (Lo := K.lo b io) (workOf := K.workOf)).wp_hold (g' := gHold rp (k + 1)),

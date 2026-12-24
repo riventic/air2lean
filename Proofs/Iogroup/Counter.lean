@@ -555,7 +555,8 @@ theorem add_spec (t : ThreadId) (rp : Res) (hp : rp.Plain) (p₀ p₁ : Ph) (hin
       fun _ _ _ hu ht hjt hcs => U_read hu ht hjt hcs,
     ioMutex.lock_wp fits rfl rfl rfl _ (gOut rp p₀) _ _ trivial hp
       (hgv := Gives.emp),
-    ioMutex.unlock_wp fits rfl rfl rfl _ _ _ _ _ Gives.emp,
+    ioMutex.unlock_wp fits rfl rfl rfl _ (gHold rp p₁ _) _ _
+      (ioMutex.unlock_unmetered_pre _ _ hp.unmetered) _ Gives.emp,
     fits.wp_hold (g' := gHold rp p₀), fits.wp_hold (g' := gHold rp p₁), U_hold, shape_inc hinc,
     sum_inc hinc, set_out, set_hold, ph_out, ph_hold]
 

@@ -213,7 +213,8 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.σw)
     WP.liftMem_pure (projI (Lo := K.lo b) (workOf := K.workOf) _ _) rfl,
     K.M.lock_wp (fits (Lo := K.lo b) (workOf := K.workOf)) rfl rfl rfl _ (gOut rp k) _ _ trivial
       hp ⟨⟩ (gives (Lo := K.lo b)),
-    K.M.unlock_wp (fits (Lo := K.lo b) (workOf := K.workOf)) rfl rfl rfl _ _ _ _ ⟨⟩
+    K.M.unlock_wp (fits (Lo := K.lo b) (workOf := K.workOf)) rfl rfl rfl _
+      (gHold rp (k + 1) _) _ _ (K.M.unlock_unmetered_pre _ _ hp.unmetered) ⟨⟩
       (gives (Lo := K.lo b)),
     (fits (Lo := K.lo b) (workOf := K.workOf)).wp_hold (g' := gHold rp k),
     (fits (Lo := K.lo b) (workOf := K.workOf)).wp_hold (g' := gHold rp (k + 1)),

@@ -1,0 +1,179 @@
+import ZigLean.Sep.Atomic.Atomic
+import ZigLean.Sep.Os.OsFutex
+
+/-!
+# The kernel's compare of a futex word that the thread owns
+
+A thread may wait on a word whose plain bytes are its own (`up (bytesAt …)`): no other thread
+stores to it, so the wait ends by a wake, an interrupt or a mismatch. The kernel's compare
+(`Os.futexWord`) is an atomic load. At owned bytes it does not throw, reads the bytes' value and
+gives the bytes back as they were: `FTTriple.atomicLoad_up` for an atomic load of any width,
+`FTTriple.futexWord` for the compare. The load puts an atomic location over the bytes, which plain
+owned bytes do not mention (`up`: any atomic layout; `Holds.untag_of`).
+-/
+
+namespace Zig
+
+open FAssn Conc Conc.Proto
+
+/-- **After a step that changes no byte and puts an atomic location over bytes of `r`**, as an
+atomic load at owned bytes does, the memory holds `r` without its tag constraints. -/
+theorem Holds.untag_of {m m' : Mem} {r rF : Res} (hh : Holds m r rF) {b : BlockId} {o len : Nat}
+    (hown : ∀ x, o ≤ x → x < o + len → r.heap (b, x) ≠ none) (hbl : m'.blocks = m.blocks)
+    (htag : ∀ b' x, if Covers b' x (b, o, len) then tagOf (shapes m') b' x = some (o, len)
+      else tagOf (shapes m') b' x = none ∨ tagOf (shapes m') b' x = tagOf (shapes m) b' x)
+    (hkn : KMono m m' ∧ KeepsExt m m' ∧ MemAuth.Keep m m') : Holds m' r.untag rF := by
+  have hu := hh.untag
+  refine ⟨hu.disj, hu.heap.of_whole ⟨by rw [heap_of_blocks hbl]; exact hu.heap.whole.1,
+    fun l fc hl => ?_⟩ fun _ => id, hu.know.trans hkn.1, hu.knowF.trans hkn.1,
+    hu.ghost.keep hkn.2.1 hkn.1.size_le hkn.2.2⟩
+  obtain ⟨x, y⟩ := l
+  by_cases hc : Covers x y (b, o, len)
+  · -- a byte of the location is the resource's, which has no constraint now
+    obtain ⟨rfl, h1, h2⟩ := hc
+    have hn : r.heap (b, y) ≠ none := hown y h1 h2
+    cases e : r.heap (b, y) with
+    | none => exact absurd e hn
+    | some fc0 =>
+      simp only [FHeap.union_apply, Res.untag, e, Option.map_some, Option.some_or,
+        Option.some.injEq] at hl
+      subst hl; trivial
+  · have := htag x y
+    rw [if_neg hc] at this
+    exact TagSat.mono this (hu.heap.whole.2 (x, y) fc hl)
+
+section Load
+
+variable {n : Nat} {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {v : BitVec n}
+
+/-- **An atomic load at plain owned bytes** (choice 0), of any width and order: it does not throw,
+reads the bytes' value and leaves the bytes. -/
+theorem FTTriple.atomicLoad_up (ord : AtomicOrder) {al : Nat} (hn : intSize n = bs.size)
+    (h0 : 0 < bs.size) (hal : (A + p.off.toNat) % al = 0) (hK : K ≠ .constGlobal)
+    (hv : intOfBytes n bs = pure v) :
+    FTTriple (up (bytesAt p A S K bs)) (Zig.atomicLoadAt (n := n) 0 ord al p)
+      (fun w => ⟪w = v⟫ ⋆ up (bytesAt p A S K bs)) := by
+  intro m r rF hh hp hcs ho
+  obtain ⟨hc, hwf, hld⟩ := hcs
+  have hu := hh.untag
+  have hab := abytesAt_untag hp
+  have hou : m.OwnsRes m.current r.untag := owns_step hh ho (.refl _ _) (Mem.NoRevive.of_blocks rfl).revivesOwned hu
+  obtain ⟨b, blk, hacc, hblk, hKn, hx⟩ := hh.bytesAt_access hp (k := 0) (al := al) h0 (by omega)
+    (by simpa using hal)
+  have hacc : m.access p bs.size al = pure (b, blk, p.off.toNat) := by simpa [Ptr.add] using hacc
+  have hacc' : m.access p (intSize n) al = pure (b, blk, p.off.toNat) := by rw [hn]; exact hacc
+  have hpb := (access_eq hacc).1
+  have hKb : blk.kind ≠ .constGlobal := norm_ne_constGlobal hKn hK
+  have hmine : ∀ x, p.off.toNat ≤ x → x < p.off.toNat + bs.size → r.heap (b, x) ≠ none :=
+    fun x h1 h2 e => abytesAt_mine hab hpb x h1 h2 (by simp [FHeap.erase, Res.untag, e])
+  have hcur : ∀ m₀ : Mem, m₀.blocks = m.blocks → curBytes m₀ b p.off.toNat bs.size = bs := by
+    intro m₀ e
+    simp only [curBytes, e, hblk, Option.map_some, Option.getD_some]
+    simpa using hx
+  have hlocok := locIdx_noErr_word hab rfl hc hou hpb .atomicRead
+  have hnr : NoRace m b p.off.toNat (intSize n) .atomicRead := hou.1.noRace fun x h1 h2 =>
+    abytesAt_excl hab hpb x h1 (by rwa [hn] at h2)
+  -- A successful preparation reads the newest message, which has the owned bytes.
+  have hnewest : ∀ li m₁, ((locIdx b p.off.toNat (intSize n)).run
+      (m.recordAt b p.off.toNat (intSize n) .atomicRead)).run = some (.ok (li, m₁)) →
+      (loadOpts m₁ li ord false)[0]? = some ((m₁.atomics[li]!).msgs.size - 1) ∧
+      ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!).bytes = bs ∧
+      (∃ a sn next, m₁ = { m.recordAt b p.off.toNat bs.size .atomicRead with
+        atomics := a, seen := sn, nextMsg := next }) ∧
+      ¬ (m₁.atomics[li]!).In rF.owned ∧ ShapesWF (shapes m₁) ∧
+      ∀ b' x, if Covers b' x (b, p.off.toNat, bs.size)
+        then tagOf (shapes m₁) b' x = some (p.off.toNat, bs.size)
+        else tagOf (shapes m₁) b' x = none ∨ tagOf (shapes m₁) b' x = tagOf (shapes m) b' x := by
+    intro li m₁ hl
+    rw [hn] at hl
+    obtain ⟨hupd, hli, hb, ho, hpos, hlast, hwf₁, htag⟩ :=
+      locIdx_post (m := m.recordAt b p.off.toNat bs.size .atomicRead) hwf h0
+        (by rw [hcur (m.recordAt b p.off.toNat bs.size .atomicRead) rfl]) hl
+    exact ⟨loadOpts_newest hpos, by
+        rw [lastBytes_eq hpos, hlast, hcur (m.recordAt b p.off.toNat bs.size .atomicRead) rfl],
+      hupd, loc_not_in hwf₁ hli hb ho (frame_off hu hab rfl hpb _ (Nat.le_refl _) (by omega)),
+      hwf₁, htag⟩
+  match hrun : ((Zig.atomicLoadAt (n := n) 0 ord al p).run m).run with
+  | none => trivial
+  | some (.error e) =>
+    refine absurd hrun (atomicLoadAt_noErr (fun e' => ?_) (fun li opts m₁ hp => ?_) e)
+    · exact loadPrep_noErr (by simpa using hacc') hnr
+        (fun e'' => by rw [hn]; exact hlocok e'') e'
+    · obtain ⟨b', blk', o', ha', -, hl, rfl⟩ := loadPrep_ok hp
+      simp only [Bool.false_eq_true, ↓reduceIte] at ha'
+      obtain ⟨rfl, rfl, rfl⟩ := access_inj (hacc'.symm.trans ha')
+      obtain ⟨hz, hbytes, -⟩ := hnewest li m₁ hl
+      exact ⟨_, hz, v, by rw [hbytes, hv]; rfl⟩
+  | some (.ok (w, m')) =>
+    obtain ⟨b', blk', o', li, m₁, pos, ha', -, hl, hpos, hw, hm'⟩ := atomicLoadAt_ok hrun
+    obtain ⟨rfl, rfl, rfl⟩ := access_inj (hacc'.symm.trans ha')
+    obtain ⟨hz, hbytes, ⟨a, sn, next, hm₁⟩, hnot, hwf₁, htag⟩ := hnewest li m₁ hl
+    rw [hz] at hpos; cases hpos
+    have hwv : w = v := by
+      rw [hbytes, hv] at hw
+      simpa [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] using hw.symm
+    subst hm'
+    have hblocks : (loadM m₁ li ord
+        ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!)).blocks = m.blocks := by
+      unfold loadM acqM observeM; split <;> simp [hm₁, Mem.recordAt]
+    have hshapes : shapes (loadM m₁ li ord
+        ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!)) = shapes m₁ := by
+      unfold loadM acqM observeM; split <;> rfl
+    have hh' := hh.untag_of hmine hblocks (fun b' x => by rw [hshapes]; exact htag b' x)
+      (kmono_of_blocks hblocks (by
+        unfold Mem.Aux loadM acqM observeM; split <;> simp [hm₁, Mem.recordAt]) (by
+        unfold loadM acqM observeM; split <;> simp [hm₁, Mem.recordAt]))
+    have hs0 := fstep_record hu.erase_disj_owned hc hab rfl hpb hblk rfl hKb .atomicRead
+    have hs1 := FStepIn.locIdx (hR := Heap.empty) h0 (frame_off hu hab rfl hpb)
+      (word_inBlock hu hab rfl hpb (m.recordAt b p.off.toNat bs.size .atomicRead) rfl h0)
+      (by rw [hn] at hl; exact hl)
+    have hst := hs0.trans (hs1.trans (FStepIn.loadM ((hs0.trans hs1).cur hc) _ _ hnot))
+    refine ⟨r.untag, hh', sep_lift.mpr ⟨hwv, ⟨hp.1, hp.2.1, hp.2.2⟩⟩,
+      ⟨hst.cur hc, by rw [hshapes]; exact hwf₁, LDMono.of_blocks hblocks hld⟩,
+      owns_step hh ho hst (Mem.NoRevive.of_blocks hblocks).revivesOwned hh', hst.reads⟩
+
+end Load
+
+/-- **The kernel's compare at plain owned bytes** that hold a `u32`: it does not throw, reads the
+value and leaves the bytes. -/
+theorem FTTriple.futexWord {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    {v : BitVec 32} (hs : bs.size = 4) (hal : (A + p.off.toNat) % 4 = 0) (hK : K ≠ .constGlobal)
+    (hv : intOfBytes 32 bs = pure v) :
+    FTTriple (up (bytesAt p A S K bs)) (Os.futexWord p)
+      (fun w => ⟪w = v⟫ ⋆ up (bytesAt p A S K bs)) := by
+  have hl := FTTriple.atomicLoad_up (S := S) .relaxed (hs.symm ▸ rfl) (by omega) hal hK hv
+  intro m r rF hh hp hcs ho
+  have hacc : ∀ {M : Mem} {r' : Res}, Holds M r' rF → up (bytesAt p A S K bs) r' →
+      ∃ b blk, M.access p 4 4 = pure (b, blk, p.off.toNat) := fun hh' hp' => by
+    obtain ⟨b, blk, h, -⟩ := hh'.bytesAt_access hp' (k := 0) (n := 4) (al := 4) (by decide)
+      (by omega) (by simpa using hal)
+    exact ⟨b, blk, by simpa [Ptr.add] using h⟩
+  have hx := hl m r rF hh hp hcs ho
+  match hrun : ((Os.futexWord p).run m).run with
+  | none => trivial
+  | some (.error e) =>
+    unfold Os.futexWord at hrun
+    rcases MemM.bind_err hrun with h | ⟨w, M, hr, h⟩
+    · rw [h] at hx; exact hx
+    · rw [hr] at hx
+      obtain ⟨r', hh', hq, -⟩ := hx
+      obtain ⟨b, blk, ha⟩ := hacc hh' (sep_lift.mp hq).2
+      simp [zig_unfold, ExceptT.run, ha] at h
+  | some (.ok (w, m')) =>
+    obtain ⟨M, b, blk, o, hr, ha, rfl⟩ := Os.futexWord_ok hrun
+    rw [hr] at hx
+    obtain ⟨r', hh', hq, hcM, hoM, hst⟩ := hx
+    obtain ⟨hwv, hq⟩ := sep_lift.mp hq
+    obtain ⟨b', blk', h'⟩ := hacc hh' hq
+    obtain ⟨rfl, rfl, rfl⟩ := access_inj (h'.symm.trans ha)
+    have hpb := (access_eq ha).1
+    have hoff : ∀ x, p.off.toNat ≤ x → x < p.off.toNat + 4 → rF.owned (b', x) = none :=
+      fun x h1 h2 => frame_off hh'.untag (abytesAt_untag hq) hs hpb x h1 h2
+    have hhK : Holds (M.kernelCompare b' p.off.toNat) r' rF :=
+      Holds.congrMem (m := M) rfl rfl hh' (MemAuth.Keep.of_aux rfl ⟨rfl, rfl, rfl, rfl⟩ rfl)
+    have hsk : FStepIn rF.owned M (M.kernelCompare b' p.off.toNat) :=
+      FStepIn.kernelCompare hoff
+    exact ⟨r', hhK, sep_lift.mpr ⟨hwv, hq⟩, ⟨hcM.1, hcM.2.1, LDMono.of_blocks rfl hcM.2.2⟩,
+      owns_step hh' hoM hsk (Mem.NoRevive.of_blocks rfl).revivesOwned hhK, hst.trans hsk.reads⟩
+
+end Zig

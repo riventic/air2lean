@@ -108,11 +108,12 @@ theorem wp_lockM {q : Ph} (hq : AfterWait q) {G : ThreadId → Gh} {m : Mem} {d 
 
 /-- **`unlock`** at a place `q` where the value holds what the tasks stored. -/
 theorem wp_unlock {t : ThreadId} {q : Ph} (hq : q ≠ .hl) {G : ThreadId → Gh} {m : Mem} {d : Nat}
-    {rp rL : Res} (hi : (proto taskOf).inv (upd G t (gH rp rL { ph := q })) m)
-    (hc : m.current = t) :
+    {rp rL : Res} (hpP : rp.Plain)
+    (hi : (proto taskOf).inv (upd G t (gH rp rL { ph := q })) m) (hc : m.current = t) :
     (proto taskOf).WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       (proto taskOf).inv (upd G' t (gO rp { ph := q })) m') G m d :=
-  mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := q }) rfl ⟨rfl, hq⟩ io hgv G m d hi hc
+  mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := q }) rfl ⟨rfl, hq⟩
+    (mi.unlock_unmetered_pre _ _ hpP.unmetered) io hgv G m d hi hc
 
 end Lock
 

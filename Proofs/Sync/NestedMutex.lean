@@ -123,7 +123,8 @@ theorem nested_wp (mi : MutexImpl Tgt) (hcA : A.c = mi.c) (hcB : B.c = mi.c) (t 
     (by rw [← hp.part, h3p]; exact hpl) io hgv G₁ m₁ d₁ hi₃))
   rintro _ G₂ m₂ d₂ ⟨-, hc₂, rL', hi₄⟩
   -- `unlock B`
-  refine WP.bind (WP.mono ?_ (mi.unlock_wp_to hB rfl rfl hcB t g₃ rL' h3B h3h (Or.inr h3A) io hgv
+  refine WP.bind (WP.mono ?_ (mi.unlock_wp_to hB rfl rfl hcB t g₃ rL' h3B h3h (Or.inr h3A)
+    (mi.unlock_unmetered_pre _ _ (by rw [← hp.part, h3p]; exact hpl.unmetered)) io hgv
     G₂ m₂ d₂ hi₄ hc₂))
   rintro _ G₃ m₃ d₃ ⟨-, hc₃, hi₅⟩
   -- `A`'s unnap: `t` is out of `B`'s code, so not in the futex queue
@@ -137,7 +138,8 @@ theorem nested_wp (mi : MutexImpl Tgt) (hcA : A.c = mi.c) (hcB : B.c = mi.c) (t 
     fun _ hU _ => hp.symm.U_setA hU fun _ _ => trivial
   -- `unlock A`
   refine WP.mono ?_ (mi.unlock_wp hA rfl rfl hcA t _ (by rw [hp.ph_ba, A.ph_set])
-    (B.ph_set _ _ _) io hgv G₃ m₃ d₃ hi₇ hc₃)
+    (B.ph_set _ _ _) (mi.unlock_unmetered_pre _ _
+      (by rw [hp.part_ba, A.part_set, h3p]; exact hpl.unmetered)) io hgv G₃ m₃ d₃ hi₇ hc₃)
   rintro _ G₄ m₄ d₄ ⟨-, hc₄, hi₈⟩
   refine ⟨hc₄, _, ⟨A.ph_set _ _ _, ?_, A.held_set _ _ _, ?_, ?_⟩, hi₈⟩
   · rw [hp.ph_ab, B.ph_set]
