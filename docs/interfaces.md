@@ -235,9 +235,9 @@ of the protocol's invariant at which `Pending` held, so `Io.Threaded` can prove 
 cancel state (`Thread.status`). Every wait may also return without a wake. A wait's caller part is
 `waitPre` (the implementation's stack), which every Plain part admits.
 
-Clients are proved once for every `F : IoFutexImpl Tgt`: `IoMutexCode`, `IoEventCode` and
-`IoCondCode` take `F` as a parameter, as do the rules `FLock.wp_waitOn`/`wp_wakeOn`,
-`FEvent.wp_wait`/`wp_wake` and `FCond.wp_waitEp`/`wp_wakeEp`, and `Proofs/Models/Cancel` states the
+Clients are proved once for every `F : IoFutexImpl Tgt`: the code structures `IoMutexCode`,
+`IoEventCode` and `IoCondCode`, the rules `FLock.wp_waitOn`/`wp_wakeOn`, `FEvent.wp_wait`/`wp_wake`
+and `FCond.wp_waitEp`/`wp_wakeEp`, and `Proofs/Models/Cancel`, which states the
 cancelation client over any `F` (with the client's admission premise `AdminKeeps F`). Two negative
 tests show that the contract does not give more: `Cancel.completed_not_provable` (a client that
 ignores `error.Canceled`) and `Cancel.Spurious.spurious_not_provable` (a client that assumes no
@@ -251,10 +251,11 @@ timeout, so a client that passes one has no proof. The read of the slot needs th
 protocol's memory has the persistent knowledge of the slots (`Mem.Knows`, from a thread's part by
 `FLock.Fits.knows`). In such a memory the wrappers run as the contract's functions
 (`Slots.agreesAt`, `CancelSlot.wp_wait`), so every rule of the contract applies.
-`IoMutexCode` takes its wait and wake as data (`IoFutexOps`), so one walk covers both readings of
-`Io`. `tests/roadmap/io-open` proves it over std's own code (0.16.0 and 0.17.1): `Io.Mutex` locks and
-unlocks for every such `Io` (`lock_spec`, `unlock_spec`), and so does the cancelable wait
-(`park_spec`). A wake that wakes nobody (`lost_no_slots`) and a wait that returns another error than
+`IoMutexCode`, `IoEventCode` and `IoCondCode` take their wait and wake as data (`IoFutexOps`), so one
+walk covers both readings of `Io`. `IoSemCode` and `IoRwLockCode` call no futex themselves and take
+only the `Io` type. `tests/roadmap/io-open` proves it over std's own code (0.16.0 and 0.17.1):
+`Io.Mutex` locks and unlocks for every such `Io` (`lock_spec`, `unlock_spec`), and the cancelable
+wait has its rule (`park_spec`). A wake that wakes nobody (`lost_no_slots`) and a wait that returns another error than
 `Canceled` (`wrong_error_no_slot`) meet no contract.
 
 **The environment of a lock-family contract.** The code of an implementation may read memory that
@@ -267,6 +268,9 @@ implementation that reads no such memory has the environment `emp`, which every 
 environment `F.Env slots`: the two futex slots of the `Io` value hold functions that meet `F`
 (`ioMutex` of `tests/roadmap/io-open`). A memory without the vtable does not have it
 (`empty_no_env`, `null_no_env`), and no `MutexImpl` with this code asks for nothing (`needs_env`).
+`IoEventCode.implOf` and `IoCondCode.implOf` do the same for `Io.Event` and `Io.Condition`, and
+`IoSemCode.impl` and `IoRwLockCode.impl` for `Io.Semaphore` and `Io.RwLock`, whose environment is that
+of the primitives they call (`ioEvent`, `ioCond`, `ioSem`, `ioRwLock` of `tests/roadmap/io-open`).
 
 A client gives the environment from its start memory: its protocol keeps the program's globals in
 its rest and knows the environment there. The library has the pieces

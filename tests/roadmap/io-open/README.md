@@ -25,7 +25,16 @@ an open interface, proved against the slot's library contract.
   of the futex contract. Its environment says that the `Io`'s futex slots meet the contract. A
   memory without the vtable does not have it (`empty_no_env`, `null_no_env`), and the code needs it
   (`needs_env`, `IoOpen/IoFutexCx.lean`).
-* The program `mutexCounter` over that mutex (`IoOpen/IoMutexCounter.lean`): 4 under every schedule
+* std's `Io.Event`, `Io.Condition`, `Io.Semaphore` and `Io.RwLock` as an `EventImpl`, `CondImpl`,
+  `SemImpl` and `RwLockImpl` for the same `Io` values (`ioEvent`, `ioCond`, `ioSem`, `ioRwLock` in
+  `IoOpen/IoEventSpec.lean`, `IoOpen/V0_16_0/IoCondSpec.lean`, `IoOpen/V0_17_1/IoCondSpec.lean`,
+  `IoOpen/IoSemSpec.lean`, `IoOpen/IoRwLockSpec.lean`). The condition has one file per version because
+  0.16.0's `waitUncancelable` calls `waitInner`. `air-futex` has their functions as closure roots.
+  `IoOpen/IoPrimRuns.lean` computes one run of each in which a thread sleeps: it completes, deadlocks
+  over a wake that wakes nobody (`lost_deadlocks`) and is illegal without the vtable
+  (`no_vtable_illegal`). `mutations.py` breaks the operation that wakes the sleeper, one mutant per
+  primitive. Its contract instance and its run must both fail.
+* The program `mutexCounter` over the mutex (`IoOpen/IoMutexCounter.lean`): 4 under every schedule
   (`mutexCounter_spec`) and no error (`mutexCounter_safe`), for every start memory with the
   environment. A `const` global with an `Io.VTable` gives it (`env_of_global`). Mutants: no vtable
   (`no_vtable_illegal`), a wake that wakes nobody (`lost_deadlocks`, `lost_no_env`), no lock

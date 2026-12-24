@@ -30,15 +30,19 @@ translate() {
   "${lean_cmd[@]}" -R "$work/IoOpenRoot" -o "$work/IoOpenRoot/IoOpen/$3.olean" \
     "$work/IoOpenRoot/IoOpen/$3.lean"
 }
-# proofs VERSION MODULE: the proofs over the last translations, with only the standard axioms.
+# proofs VERSION MODULE: the proofs over the last translations, with only the standard axioms in
+# every theorem and definition (an instance of a contract is a definition). VX_Y_Z/MODULE.lean is a
+# module whose equations differ per version.
 proofs() {
-  local out="$work/$2-$1.txt"
-  { cat "$here/IoOpen/$2.lean"; echo
-    grep -o '^theorem [^ :({\[]*' "$here/IoOpen/$2.lean" | while read -r _ t; do
-      echo "#print axioms IoOpen.$2.$t"; done; } > "$work/IoOpenRoot/IoOpen/$2.lean"
+  local out="$work/$2-$1.txt" source="$here/IoOpen/V${1//./_}/$2.lean" names
+  [ -f "$source" ] || source="$here/IoOpen/$2.lean"
+  names=$(grep -oE '^(theorem|def) [^ :({[]+' "$source" | cut -d' ' -f2)
+  { cat "$source"; echo
+    for name in $names; do echo "#print axioms IoOpen.$2.$name"; done
+  } > "$work/IoOpenRoot/IoOpen/$2.lean"
   "${lean_cmd[@]}" -R "$work/IoOpenRoot" -o "$work/IoOpenRoot/IoOpen/$2.olean" \
     "$work/IoOpenRoot/IoOpen/$2.lean" > "$out" 2>&1 || { cat "$out" >&2; exit 1; }
-  python3 - "$out" "$(grep -c '^theorem ' "$here/IoOpen/$2.lean")" <<'PY'
+  python3 - "$out" "$(wc -w <<< "$names")" <<'PY'
 import re, sys
 text, n = open(sys.argv[1]).read(), int(sys.argv[2])
 groups = re.findall(r"depends on axioms: \[([^\]]*)\]|(does not depend on any axioms)", text)
@@ -53,13 +57,16 @@ for version in 0.16.0 0.17.1; do
   translate "$version" air IoSlot ioslot. registry.json
   translate "$version" air-futex IoFutex sync. registry-futex.json
   translate "$version" air-park IoPark iopark. registry-futex.json
-  for module in IoSlotSpec IoFutexSpec IoFutexCx IoMutexCounter IoParkSpec; do
+  for module in IoSlotSpec IoFutexSpec IoEventSpec IoCondSpec IoSemSpec IoRwLockSpec IoFutexCx \
+      IoMutexCounter IoPrimRuns IoParkSpec; do
     proofs "$version" "$module"
   done
 done
 for module in IoSlot IoFutex IoPark; do
   cmp "$work/IoOpenRoot/IoOpen/$module.lean" "$here/IoOpen/$module.lean"
 done
+# The four primitives with a broken waking operation.
+python3 -B "$here/mutations.py" run "$work/IoOpenRoot"
 # A client outside its slot's contract: every theorem of IoSlotNeg.lean fails, at its
 # obstruction (the file's doc).
 status=0
