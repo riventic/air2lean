@@ -62,3 +62,21 @@ for observe in "$work"/observe/*; do
   LEAN_PATH="$observe:$LEAN_PATH" "${lean_cmd[@]}" --run tests/roadmap/undef-operands/EvalObserve.lean > "$observe/rows.txt"
   diff tests/roadmap/undef-operands/expected-observe.txt "$observe/rows.txt"
 done
+# The former answers: each mutant gives its root a definite result, which expected-observe.txt rejects.
+# mutant NAME ROOT SED DEFINITION: the 0.17.1 translation with the edit SED and DEFINITION after its import.
+mutant() {
+  local name=$1 root=$2 edit=$3 dir="$work/$1"
+  mkdir -p "$dir/UndefObserve"
+  sed "$edit" "$work/observe/0.17.1/UndefObserve/Gen.lean" | awk -v text="$4" \
+    '!done && !/^import / && seen { print text; done = 1 } /^import / { seen = 1 } { print }' > "$dir/UndefObserve/Gen.lean"
+  "${lean_cmd[@]}" -R "$dir" -o "$dir/UndefObserve/Gen.olean" "$dir/UndefObserve/Gen.lean"
+  LEAN_PATH="$dir:$LEAN_PATH" "${lean_cmd[@]}" --run tests/roadmap/undef-operands/EvalObserve.lean > "$dir/rows.txt"
+  grep -qx "$root true" "$dir/rows.txt" || { echo "undef-operands: mutant $name not detected" >&2; exit 1; }
+  python3 -B scripts/mutation_kill_log.py --check tests/roadmap/undef-operands/check.sh \
+    tests/roadmap/undef-operands/check.sh "$name"
+}
+mutant 'undef-null-test-by-constructor' undefIsSet 's/Zig\.optPtrIsSome/constructorIsSome/g' \
+  'def constructorIsSome (o : Option Zig.Ptr) : Zig.Result Bool := pure o.isSome'
+mutant 'undef-exchange-by-identity' undefExchange '' \
+  'instance (priority := high) : Zig.AtomicPtrVal Zig.Ptr := { (inferInstance : Zig.AtomicPtrVal Zig.Ptr) with isUndef := fun _ => false }'
+echo "undef-operands: ok"

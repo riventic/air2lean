@@ -61,7 +61,8 @@ Under `--allocator-model translated` an `undefined` pointer may be copied, cast,
 `observe.zig` has one pair of roots per operation: `undef*` passes `undefined`, `real*` a real
 pointer (the control). `EvalObserve.lean` evaluates both for three oracle words against
 `expected-observe.txt`; `test_args.py` checks that std mode rejects each `undef*` root and that no
-null test of a `?*T` is a test of the `Option`. `check.sh --native` compares the defined lines.
+null test of a `?*T` is a test of the `Option`. `Observe.lean` proves that no protocol of a concurrent
+proof drops such a run. Two mutants give the former answers and are rejected. `check.sh --native` compares the defined lines.
 
 Where the native results of an `undef*` root differ (Debug / ReleaseSafe, 2026-12-24):
 
