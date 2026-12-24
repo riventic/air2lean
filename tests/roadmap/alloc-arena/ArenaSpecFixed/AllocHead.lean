@@ -9,7 +9,7 @@ namespace AllocArena.ArenaSpecFixed
 open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux NodeLayout
 
 /-- The `resizing` bit set in an even size. -/
-theorem size_or_one {sz : Nat} (h2 : sz % 2 = 0) (hs : sz < 2 ^ 64) :
+theorem size_or_one {sz : Nat} (h2 : sz % 2 = 0) :
     RmwOp.or.apply false (BitVec.ofNat 64 sz) (Packed.toBits (Packed.ofBits 1#64 : heap_ArenaAllocator_Node_Size)) =
       BitVec.ofNat 64 (sz + 1) := by
   have h : (BitVec.ofNat 64 sz) &&& 1#64 = 0#64 := by
@@ -23,7 +23,7 @@ theorem beginResize_ct (N : Ptr) (sz : Nat) (h2 : sz % 2 = 0) (hs : sz < 2 ^ 64)
     CTriple (Tgt := Tgt) (wpts N (BitVec.ofNat 64 sz)) (heap_ArenaAllocator_Node_beginResize N)
       (fun r => FAssn.ex fun l : BitVec 64 => ⟪r = some ⟨N, l⟩ ∧ l.toNat = sz⟫ ⋆ wpts N (BitVec.ofNat 64 (sz + 1))) := by
   unfold heap_ArenaAllocator_Node_beginResize
-  rw [← size_or_one h2 hs]
+  rw [← size_or_one h2]
   fsym
 
 /-- **`endResize`** of the node that `beginResize` marked: its size word holds the new size. -/
@@ -60,14 +60,14 @@ theorem taken_grant {n k : Nat} {φ : Frac} {p : Ptr} :
   have h0 : 0 ≤ N.off := hf.off0
   have e1 : (N.add (24 : Nat)).off.toNat = N.off.toNat + 24 := by simp only [Ptr.add]; omega
   refine (EUpd.frameL (EUpd.frameL (bumps_alloc (L := node.lay CI) (v := nd) (p := p) (ej := i.toNat) (a := 2 ^ k) hpb
-    (by simp only [lay_buf, nd, Ptr.add]; omega) (by simp only [lay_buf, nd]; omega) (by simp only [lay_buf, nd]; omega)
+    (by simp only [nd, Ptr.add]; omega) (by simp only [nd]; omega) (by simp only [nd]; omega)
     hpa))).trans (EUpd.of_imp fun _ h => ?_)
   have ac : ∀ G B C D E V X : FAssn, ((D ⋆ (E ⋆ (C ⋆ V))) ⋆ (X ⋆ (B ⋆ G))) = (((D ⋆ (E ⋆ ((X ⋆ B) ⋆ C))) ⋆ G) ⋆ V) := by intros; ac_rfl
   refine sep_mono_left (fun _ h => ?_) (of_eq (ac _ _ _ _ _ _ _) h)
   refine sep_mono (fun _ h => ⟨_, cf, some nd.N, f, sep_mono_right (fun _ => sep_mono_right fun _ => sep_mono_left fun _ h =>
     ⟨nd, ns, i, sep_lift.mpr ⟨⟨rfl, hf, rfl⟩, sep_assoc h⟩⟩) h⟩) (fun _ ⟨bs, q', j, h⟩ => ?_) h
   obtain ⟨hs, h⟩ := sep_lift.mp h
-  have hs : bs.size = n := by simp only [lay_buf, nd] at hs; omega
+  have hs : bs.size = n := by simp only [nd] at hs; omega
   exact ⟨bs, sep_lift.mpr ⟨hs, nd.A, nd.S, nd.K, q', sep_mono_right (fun _ => sep_mono_left fun _ h => ⟨j, h⟩) h⟩⟩
 
 /-- `Mid` with the used nodes open. -/

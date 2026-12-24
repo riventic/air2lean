@@ -60,7 +60,7 @@ section Alloc
 variable (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr)
 
 /-- **The used nodes** from the head `u` with the ledger, and the caller's fee. One atom: a part that leaves the
-used list alone carries it; `upper_open` and `upper_fold` open and close it. -/
+used list alone carries it; `upper_fold` closes it. -/
 @[fsym_atom] def Upper (φ : Frac) (u : Option Ptr) : FAssn :=
   FAssn.ex fun cu : Nat => node.Used CI γ e cu u ⋆ epFee γ e φ
 
@@ -79,7 +79,7 @@ theorem upper_push {φ q : Frac} {u : Option Ptr} {N p : Ptr} {A Sz sz a : Nat} 
         ⟪bs.size = N.off.toNat + 24 + i.toNat - p.off.toNat⟫ ⋆ (up (regionIn p A Sz K a bs) ⋆
           (gfrag γ e j (p, bs.size, q', A, K, φ) ⋆ (pshare p q' (p.off.toNat + bs.size) (some (γ, e)) ⋆
             pclaim p p.off.toNat (p.off.toNat + bs.size) (some (γ, e)))))) :=
-  EUpd.ex fun cu => ((EUpd.of_ac (by simp only [NodeLayout.words]; ac_rfl)).trans
+  EUpd.ex fun cu => ((EUpd.of_ac (by ac_rfl)).trans
     (node_push_alloc (Y := node) (c := cu) h0 hal hsz hb hpb hlo hhi hcap hpa)).trans (EUpd.of_imp fun _ h => ⟨_, h⟩)
 
 /-- **`alloc`'s state at a return of a node that it has just pushed**: the node at `N` is the arena's head and `p` is

@@ -188,8 +188,6 @@ theorem remap_spec {remap : Ptr → Slice → Nat → BitVec 64 → BitVec 64 �
       ((inv CI γ e ctx).remapPost s.ptr k φ bs n.toNat) :=
   (hct CI γ e ctx s k n ra φ bs hlen hpos hn).toSolo fuel
 
-/-! ## `reset`, for every translation -/
-
 /-- **`alloc` meets `FAllocSpec`'s `alloc` field** for the arena invariant at every epoch, every child `CI` that
 meets its contract and takes what the arena asks for, and every depth of the one-thread reading (`AllocCt`). -/
 theorem alloc_spec {tables : AllocTables Tgt} {alloc : Ptr → BitVec 64 → Nat → BitVec 64 → ConcM Tgt (Option Ptr)}
@@ -200,6 +198,8 @@ theorem alloc_spec {tables : AllocTables Tgt} {alloc : Ptr → BitVec 64 → Nat
     FLogic.partial.T (((inv CI γ e ctx).own ⋆ (inv CI γ e ctx).fee φ) ⋆ plain) (Sched.soloRun fuel (alloc ctx len k ra))
       (fun r => (inv CI γ e ctx).allocPost len.toNat k φ r ⋆ plain) :=
   (hct CI h γ e ctx len k ra φ hpos hk hfit hchild).toSolo fuel
+
+/-! ## `reset`, for every translation -/
 
 section Reset
 
