@@ -1162,8 +1162,9 @@ jobs:
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed
       # by SemArms.lean or CanonRewrites.lean and, for an arm a committed certificate exercises, by
       # that certificate's theorems; a weakened hypothesis of the view theorem (Air2Lean/SemView.lean)
-      # is killed by SemView.lean's own proof, ViewGlobals.lean its counterexample. The sources are
-      # the same for every Zig version: one row.
+      # is killed by SemView.lean's own proof, ViewGlobals.lean its counterexample, and one of the
+      # congruence of a run (Air2Lean/SemReads.lean) by that module's, ReadCongr.lean its
+      # counterexample. The sources are the same for every Zig version: one row.
       - name: AIR semantics mutants
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
         run: |
