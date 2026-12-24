@@ -212,6 +212,10 @@ def dupAfter : Func :=
   fn #[3, 3] 3 #[⟨0, 3, .arg 0⟩, ⟨1, 3, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩, check 5 4,
     ⟨2, 0, .call (.func "g" false) #[]⟩, ⟨9, 1, .ret (.inst 0)⟩]
 
+/-- `g` is no bound concurrent call: `callValue_call` rewrites a call of it. `(rfl)`: as `bound_<k>` of a
+certificate. -/
+theorem g_unbound : threadFn? "g" .std = none := (rfl)
+
 /-- An oracle whose every call leaves the first block of `mem` above the second. -/
 def swap : Oracle := fun _ _ => do
   set (memAt 16384)
@@ -223,13 +227,15 @@ def dupArgs : List Value := [.ptr ⟨some 0, 0⟩, .ptr ⟨some 1, 0⟩]
 theorem dup_before (prog : Prog) :
     outcome (execFunc prog swap dupBefore dupArgs) mem = some (some .unreachable) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, dupBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, dupBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, g_unbound,
+      air_sem] <;>
     decide +kernel
 
 theorem dup_after (prog : Prog) :
     outcome (execFunc prog swap dupAfter dupArgs) mem = some none := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, dupAfter, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, dupAfter, check, dupArgs, fn, types, layouts, argsOk, ht, hf, g_unbound,
+      air_sem] <;>
     decide +kernel
 
 /-- Dropping a duplicate pointer comparison after a call is not `≼` for every oracle: the
@@ -252,13 +258,15 @@ def orderAfter : Func :=
 theorem order_before (prog : Prog) :
     outcome (execFunc prog swap orderBefore dupArgs) mem = some (some .unreachable) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, orderBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, orderBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, g_unbound,
+      air_sem] <;>
     decide +kernel
 
 theorem order_after (prog : Prog) :
     outcome (execFunc prog swap orderAfter dupArgs) mem = some none := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, orderAfter, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, orderAfter, check, dupArgs, fn, types, layouts, argsOk, ht, hf, g_unbound,
+      air_sem] <;>
     decide +kernel
 
 /-- Where the checks are does not matter: dropping a duplicate whose comparison runs after the
@@ -386,7 +394,8 @@ theorem int_agree (prog : Prog) :
       outcome (execFunc prog swap intAfter [.int false 8 2, .int false 8 1]) mem =
         some (some .unreachable) := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, intBefore, intAfter, check, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, intBefore, intAfter, check, fn, types, layouts, argsOk, ht, hf, g_unbound,
+      air_sem] <;>
     decide +kernel
 
 /-! ## The native binding -/

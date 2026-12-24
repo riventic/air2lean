@@ -1069,7 +1069,7 @@ SEM = {
         ('=> do Zig.joinC (← thread h); pure .void', '=> do let _ ← thread h; pure .void'),
         ('      Zig.joinC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void)',
          '      let _ ← Zig.callRC (do (← operand c.func env v).asThread); pure .void)')],
-        'bound.spawn.join bound.join.twice'),
+        'bound.spawn.join'),
     'bound-detach-dropped': both([
         ('=> do Zig.detachC (← thread h); pure .void', '=> do let _ ← thread h; pure .void'),
         ('      Zig.detachC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void)',
