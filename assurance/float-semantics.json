@@ -2227,7 +2227,13 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.Ops::Floatops.Code.cmp64_nan": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
@@ -2353,7 +2359,13 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.Ops::Floatops.Code.cmp64_eq": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
@@ -2362,7 +2374,13 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.Ops::Floatops.Code.divExact64_eq": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
@@ -2371,7 +2389,13 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.Ops::Floatops.Code.others128": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
@@ -2395,7 +2419,13 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.Ops::Floatops.Code.others16": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
@@ -2419,7 +2449,13 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.Ops::Floatops.Code.others32": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
@@ -2443,7 +2479,13 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.Ops::Floatops.Code.others64": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
@@ -2467,7 +2509,13 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.Ops::Floatops.Code.others80": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
