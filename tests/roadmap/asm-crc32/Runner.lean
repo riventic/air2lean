@@ -16,7 +16,8 @@ native rows must refute each one:
 - `"castagnoli-dropped"`: `crc32x` in place of `crc32cx`.
 - `"doubleword-narrowed"`: `crc32w` in place of `crc32x`, which ignores the upper half of the data.
 - `"halfword-as-byte"`: `crc32cb` in place of `crc32ch`.
-- `"operands-swapped"`: the state and the data of `crc32w` exchanged.
+- `"operands-swapped"`: the state and the data of `crc32b` exchanged. (Of `crc32w` it would be no mutant:
+  its result depends only on the `xor` of the two.)
 -/
 
 open Zig Zig.Isa Zig.Isa.A64
@@ -75,7 +76,7 @@ def mutants : List (String × String × Nat × (A64.Block → A64.Block)) := [
   ("castagnoli-dropped", "crc32cHard", 8, change fun i => { i with op := .crc32 false .w64 }),
   ("doubleword-narrowed", "crc32Hard", 8, change fun i => { i with op := .crc32 false .w32 }),
   ("halfword-as-byte", "crc32cHard", 2, change fun i => { i with op := .crc32 true .w8 }),
-  ("operands-swapped", "crc32Hard", 4, change fun i => { i with srcs := i.srcs.reverse })]
+  ("operands-swapped", "crc32Hard", 1, change fun i => { i with srcs := i.srcs.reverse })]
 
 /-- The check value of the message `123456789` (the CRC catalogue). -/
 def published : List (String × BitVec 32) :=

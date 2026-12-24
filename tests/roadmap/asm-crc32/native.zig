@@ -24,8 +24,8 @@ fn row(name: []const u8, checksum: *const Checksum, message: []const u8) void {
 pub fn main() void {
     // The check value of both algorithms, and the messages of RFC 3720, appendix B.4.
     rows("123456789");
-    rows(&([_]u8{0} ** 32));
-    rows(&([_]u8{0xff} ** 32));
+    rows(&@as([32]u8, @splat(0)));
+    rows(&@as([32]u8, @splat(0xff)));
     var ascending: [32]u8 = undefined;
     var descending: [32]u8 = undefined;
     for (&ascending, &descending, 0..) |*a, *d, i| {

@@ -7,7 +7,9 @@ import ZigLean.Crc
 For every polynomial and every width of the data: the remainder is a shift register that takes the
 data lowest bit first (`crc32_eq_foldl`), so a step with two data words is two steps (`crc32_append`),
 and one with a little-endian word is one step per byte (`crc32_bytes`); and a step of at most 32 bits is
-what a table-driven implementation computes (`crc32_table`).
+what a table-driven implementation computes (`crc32_table`). A loop over a message `l` keeps the state
+`bytes poly a (l.take k)`: `crc32_next` moves it over the next word, `crc32_next_byte` over the next byte
+and `table_next` does that by the table of the bytes.
 -/
 
 namespace Zig.Crc
@@ -289,5 +291,30 @@ theorem bytes_take_add (poly acc : BitVec 32) (l : List (BitVec 8)) (k n : Nat) 
 /-- One step with a little-endian word is the steps of its bytes. -/
 theorem crc32_bytes {n : Nat} (poly acc : BitVec 32) (v : Vector (BitVec 8) n) :
     crc32 poly acc (BitCast.ofLanes v) = bytes poly acc v.toList := crc32_ofLanes ..
+
+/-- **The next word of a message**: `v` is the `n` bytes from `k` on. -/
+theorem crc32_next {n k j : Nat} {poly acc a : BitVec 32} {l : List (BitVec 8)}
+    {v : Vector (BitVec 8) n} (hv : v.toList = (l.drop k).take n) (ha : acc = bytes poly a (l.take k))
+    (hj : j = k + n) : crc32 poly acc (BitCast.ofLanes v) = bytes poly a (l.take j) := by
+  rw [crc32_bytes, hv, ha, bytes_take_add, hj]
+
+/-- **The next byte of a message.** -/
+theorem crc32_next_byte {k j : Nat} {poly acc a : BitVec 32} {l : List (BitVec 8)} (h : k < l.length)
+    (ha : acc = bytes poly a (l.take k)) (hj : j = k + 1) :
+    crc32 poly acc l[k] = bytes poly a (l.take j) := by
+  rw [hj, List.take_add_one, List.getElem?_eq_getElem h, bytes_append, ← ha]; rfl
+
+/-- The table of a table-driven implementation: the step of every byte from the state 0. -/
+def table (poly : BitVec 32) : List (BitVec 32) :=
+  (List.range 256).map fun i => crc32 poly 0 (BitVec.ofNat 8 i)
+
+/-- **The next byte of a message, by the table.** -/
+theorem table_next {k m j : Nat} {poly acc a : BitVec 32} {l : List (BitVec 8)} {t : List (BitVec 32)}
+    (ht : t = table poly) (hm : m < t.length) (hk : k < l.length)
+    (hx : m = (acc.setWidth 8 ^^^ l[k]).toNat) (ha : acc = bytes poly a (l.take k)) (hj : j = k + 1) :
+    t[m] ^^^ acc >>> 8 = bytes poly a (l.take j) := by
+  rw [← crc32_next_byte hk ha hj, crc32_table (by decide)]
+  subst ht hx
+  simp only [table, List.getElem_map, List.getElem_range, BitVec.ofNat_toNat, BitVec.setWidth_eq]
 
 end Zig.Crc

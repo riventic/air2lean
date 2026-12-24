@@ -34,6 +34,10 @@ theorem arr_pts_vector {n : Nat} (hl : vs.length = n) {h : Heap} :
 def itemsAt (vs : List T) (k n : Nat) (h : k + n ≤ vs.length) : Vector T n :=
   ⟨((vs.drop k).take n).toArray, by simp; omega⟩
 
+omit [Enc T] in
+@[simp] theorem itemsAt_toList (vs : List T) (k n : Nat) (h : k + n ≤ vs.length) :
+    (itemsAt vs k n h).toList = (vs.drop k).take n := rfl
+
 /-- An array split at two boundaries goes back together in an actual memory. -/
 private theorem arr_rejoin {k n : Nat} {m : Mem} {h hF : Heap} (hn : 0 < Enc.size T)
     (hk : k + n ≤ vs.length)
