@@ -98,6 +98,208 @@ theorem runConc_le_of_table {p : Prog} {names conc : Table} {G : Oracle (ConcM T
     · subst name; exact hn f args hp
     · exact ih ht he
 
+/-! ## Loops
+
+The loop lemmas of the certificates (`Sem.loop_comm`, `Sem.execLoop_ok`) hold for `ConcM`: mapping
+the results of a tree is continuous, and a tree's results are those of its leaves. -/
+
+section Trees
+open Zig (CoN Mem)
+
+variable {α β γ : Type}
+
+/-- The tree `x` with its results mapped. -/
+def mapTree {n : Nat} (g : α → β) (x : CoN Tgt α n) : CoN Tgt β n :=
+  x.bind fun a _ => .leaf (some (.ok (g a)))
+
+/-- What is below `leaf (some r)`, in a chain with this supremum: that leaf is in the chain. -/
+theorem mem_of_sup_leaf {n : Nat} {c : CoN Tgt α n → Prop} {r : Except Zig.Error α}
+    (hs : is_sup c (.leaf (some r))) : c (.leaf (some r)) := by
+  apply Classical.byContradiction
+  intro h
+  have hb : (CoN.leaf (some r) : CoN Tgt α n) ⊑ .leaf none := (hs _).mpr fun y hy => by
+    have hle : CoN.le y (.leaf (some r)) := (hs _).mp PartialOrder.rel_refl y hy
+    cases hle with
+    | bot => exact .bot _
+    | leaf => exact absurd hy h
+  exact nomatch hb
+
+/-- A mapped supremum is below every bound of the mapped chain. -/
+theorem mapTree_sup_le (g : α → β) : ∀ {n : Nat} {c : CoN Tgt α n → Prop} {s : CoN Tgt α n},
+    chain c → is_sup c s → ∀ z, (∀ y, c y → mapTree g y ⊑ z) → mapTree g s ⊑ z := by
+  intro n
+  induction n with
+  | zero =>
+    intro c s _ hs z h
+    cases s with
+    | leaf r => cases r with
+      | none => exact CoN.le.bot _
+      | some r => exact h _ (mem_of_sup_leaf hs)
+  | succ n ih =>
+    intro c s hc hs z h
+    cases s with
+    | leaf r => cases r with
+      | none => exact CoN.le.bot _
+      | some r => exact h _ (mem_of_sup_leaf hs)
+    | sync op m₀ k =>
+      -- Every element is `leaf none` or stops at `op`; one stops.
+      have shape : ∀ y, c y → y = .leaf none ∨ ∃ k', y = .sync op m₀ k' := fun y hy =>
+        (CoN.le_of_le_sync ((hs _).mp PartialOrder.rel_refl y hy)).imp id fun ⟨k', e, _⟩ => ⟨k', e⟩
+      have hex : ∃ k', c (.sync op m₀ k') := by
+        apply Classical.byContradiction
+        intro hn
+        have hb : (CoN.sync op m₀ k : CoN Tgt α (n + 1)) ⊑ .leaf none := (hs _).mpr fun y hy => by
+          rcases shape y hy with e | ⟨k', e⟩
+          · subst e; exact .bot _
+          · subst e; exact absurd ⟨k', hy⟩ hn
+        exact nomatch hb
+      obtain ⟨k₀, hk₀⟩ := hex
+      obtain ⟨kz, ez, -⟩ := CoN.le_sync (h _ hk₀)
+      subst ez
+      let c' (r : op.Resp) (m : Mem) : CoN Tgt α n → Prop := fun z => ∃ k', c (.sync op m₀ k') ∧ z = k' r m
+      have hc' : ∀ r m, chain (c' r m) := by
+        rintro r m _ _ ⟨k₁, h₁, rfl⟩ ⟨k₂, h₂, rfl⟩
+        rcases hc _ _ h₁ h₂ with h | h
+        · obtain ⟨k', e, h⟩ := CoN.le_sync h
+          cases e; exact .inl (h r m)
+        · obtain ⟨k', e, h⟩ := CoN.le_sync h
+          cases e; exact .inr (h r m)
+      refine CoN.le.sync op m₀ _ _ fun r m => ?_
+      obtain ⟨s', hs'⟩ := CoN.has_csup (hc' r m)
+      -- The rest of `s` is below the supremum of the rests.
+      have hk : k r m ⊑ s' := by
+        have hub : (CoN.sync op m₀ k : CoN Tgt α (n + 1)) ⊑
+            .sync op m₀ (fun r m => Classical.choose (CoN.has_csup (hc' r m))) := (hs _).mpr fun y hy => by
+          rcases shape y hy with e | ⟨k', e⟩
+          · subst e; exact .bot _
+          · subst e
+            exact .sync op m₀ _ _ fun r m =>
+              (Classical.choose_spec (CoN.has_csup (hc' r m)) _).mp PartialOrder.rel_refl _ ⟨k', hy, rfl⟩
+        obtain ⟨k', e, hle⟩ := CoN.le_sync hub
+        cases e
+        refine PartialOrder.rel_trans (hle r m) ?_
+        exact (Classical.choose_spec (CoN.has_csup (hc' r m)) _).mpr
+          fun y hy => (hs' _).mp PartialOrder.rel_refl y hy
+      refine PartialOrder.rel_trans (CoN.bind_mono_left hk) (ih (hc' r m) hs' (kz r m) ?_)
+      rintro _ ⟨k', hk', rfl⟩
+      obtain ⟨kz', e, hle⟩ := CoN.le_sync (h _ hk')
+      cases e; exact hle r m
+
+/-- Every leaf of the tree with a result satisfies `P`. -/
+def AllLeaves (P : α → Prop) : {n : Nat} → CoN Tgt α n → Prop
+  | _, .leaf (some (.ok a)) => P a
+  | _, .leaf _ => True
+  | _, .sync _ _ k => ∀ r m, AllLeaves P (k r m)
+
+theorem AllLeaves.intro {P : α → Prop} (h : ∀ a, P a) : ∀ {n : Nat} (x : CoN Tgt α n), AllLeaves P x
+  | _, .leaf none => trivial
+  | _, .leaf (some (.error _)) => trivial
+  | _, .leaf (some (.ok a)) => h a
+  | _, .sync _ _ k => fun r m => AllLeaves.intro h (k r m)
+
+theorem AllLeaves.bind {P : β → Prop} {Q : α → Prop} {f : α → (k : Nat) → CoN Tgt β k}
+    (h : ∀ a k, Q a → AllLeaves P (f a k)) :
+    ∀ {n : Nat} (x : CoN Tgt α n), AllLeaves Q x → AllLeaves P (x.bind f)
+  | _, .leaf none, _ => trivial
+  | _, .leaf (some (.error _)), _ => trivial
+  | _, .leaf (some (.ok a)), hx => h a _ hx
+  | _, .sync _ _ k, hx => fun r m => AllLeaves.bind h (k r m) (hx r m)
+
+/-- Two continuations of a tree that agree on its results give the same tree. -/
+theorem AllLeaves.bind_congr {Q : α → Prop} {f g : α → (k : Nat) → CoN Tgt β k}
+    (h : ∀ a k, Q a → f a k = g a k) :
+    ∀ {n : Nat} (x : CoN Tgt α n), AllLeaves Q x → x.bind f = x.bind g
+  | _, .leaf none, _ => rfl
+  | _, .leaf (some (.error _)), _ => rfl
+  | _, .leaf (some (.ok a)), hx => h a _ hx
+  | _, .sync op m₀ k, hx => congrArg (CoN.sync op m₀) (funext fun r => funext fun m =>
+      AllLeaves.bind_congr h (k r m) (hx r m))
+
+/-- A supremum has only the chain's results. -/
+theorem AllLeaves.sup (P : α → Prop) : ∀ {n : Nat} {c : CoN Tgt α n → Prop} {s : CoN Tgt α n},
+    chain c → is_sup c s → (∀ y, c y → AllLeaves P y) → AllLeaves P s := by
+  -- Cut a tree at the results outside `P`: the cut chain is the chain.
+  classical
+  let cut {n : Nat} (x : CoN Tgt α n) : CoN Tgt α n :=
+    x.bind fun a _ => if P a then .leaf (some (.ok a)) else .leaf none
+  have hcut : ∀ {n : Nat} (x : CoN Tgt α n), AllLeaves P (cut x) := fun x =>
+    AllLeaves.bind (Q := fun _ => True) (fun a k _ => by
+      show AllLeaves P (if P a then _ else _)
+      split
+      · assumption
+      · trivial) x (AllLeaves.intro (fun _ => trivial) x)
+  have hid : ∀ {n : Nat} (x : CoN Tgt α n), AllLeaves P x → cut x = x := fun x hx =>
+    (AllLeaves.bind_congr (fun a k (h : P a) => by simp only [h, ite_true]) x hx).trans (CoN.bind_leaf_ok x)
+  have hle : ∀ {n : Nat} (x : CoN Tgt α n), cut x ⊑ x := fun x => by
+    have h : cut x ⊑ x.bind fun a _ => .leaf (some (.ok a)) := CoN.bind_mono_right x fun a k => by
+      split
+      · exact CoN.le_refl _
+      · exact .bot _
+    rwa [CoN.bind_leaf_ok] at h
+  intro n c s _ hs h
+  have hub : s ⊑ cut s := (hs _).mpr fun y hy => by
+    rw [← hid y (h y hy)]
+    exact CoN.bind_mono_left ((hs _).mp PartialOrder.rel_refl y hy)
+  rw [PartialOrder.rel_antisymm hub (hle s)]
+  exact hcut s
+
+end Trees
+
+instance : LoopMonad (ConcM Tgt) where
+  map_adm {α β} f k := by
+    have e : (fun v : ConcM Tgt α => f <$> v ⊑ k) =
+        (fun v => ∀ n m, mapTree (fun p : α × Zig.Mem => (f p.1, p.2)) (v n m) ⊑ k n m) := rfl
+    rw [e]
+    apply admissible_pi_apply (β := fun n => Zig.Mem → Zig.CoN Tgt (α × Zig.Mem) n)
+      (fun n v => ∀ m, mapTree (fun p : α × Zig.Mem => (f p.1, p.2)) (v m) ⊑ k n m)
+    intro n
+    apply admissible_pi_apply (β := fun _ : Zig.Mem => Zig.CoN Tgt (α × Zig.Mem) n)
+      (fun m v => mapTree (fun p : α × Zig.Mem => (f p.1, p.2)) v ⊑ k n m)
+    intro m c hc h
+    exact mapTree_sup_le _ hc (CCPO.csup_spec hc) _ h
+  Returns {α} P x := ∀ n m, AllLeaves (fun r : α × Zig.Mem => P r.1) (x n m)
+  returns_true x n m := AllLeaves.intro (fun _ => trivial) (x n m)
+  returns_pure h _ _ := h
+  returns_bind {_ _ _ _ x _} hx h n m := AllLeaves.bind (fun a k ha => h a.1 ha k a.2) (x n m) (hx n m)
+  returns_lift {α P x} h n m := by
+    show AllLeaves (fun r : α × Zig.Mem => P r.1) (.leaf ((StateT.lift x : MemM α).run m))
+    rw [StateT.run_lift]
+    match hx : x.run with
+    | none => rw [show x = ExceptT.mk none from hx]; trivial
+    | some (.error e) => rw [show x = ExceptT.mk (some (.error e)) from hx]; trivial
+    | some (.ok a) => rw [show x = ExceptT.mk (some (.ok a)) from hx]; exact h a hx
+  returns_adm {α} P := by
+    apply admissible_pi_apply (β := fun n => Zig.Mem → Zig.CoN Tgt (α × Zig.Mem) n)
+      (fun n v => ∀ m, AllLeaves (fun r : α × Zig.Mem => P r.1) (v m))
+    intro n
+    apply admissible_pi_apply (β := fun _ : Zig.Mem => Zig.CoN Tgt (α × Zig.Mem) n)
+      (fun m v => AllLeaves (fun r : α × Zig.Mem => P r.1) v)
+    intro m c hc h
+    exact AllLeaves.sup _ hc (CCPO.csup_spec hc) h
+
+/-- After a loop, two continuations need to agree only on the results that the loop has. -/
+theorem bind_congr_returns {α β : Type} {x : ConcM Tgt α} {Q : α → Prop} (hx : Returns Q x)
+    {k₁ k₂ : α → ConcM Tgt β} (h : ∀ a, Q a → k₁ a = k₂ a) : x >>= k₁ = x >>= k₂ := by
+  funext n m
+  exact AllLeaves.bind_congr (fun a k ha => by rw [h a.1 ha]) (x n m) (hx n m)
+
+/-- What every result of a loop of the semantics satisfies, the generated loop it commutes with
+satisfies for its encoded results. -/
+theorem returns_transfer {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop} {x₁ : Zig.CM Tgt σ₁ ε₁}
+    {x₂ : Zig.CM Tgt σ₂ ε₂} {enc : ε₂ → ε₁} {F : σ₂ → σ₁} {s : σ₂}
+    (heq : x₁.run (F s) = mapRes enc F <$> x₂.run s) (hok : Ok P x₁) :
+    Returns (fun r => P (enc r.1)) (x₂.run s) := by
+  have h : Returns (fun r => P r.1) (mapRes enc F <$> x₂.run s) := heq ▸ hok (F s)
+  intro n m
+  have := h n m
+  revert this
+  show AllLeaves _ (Zig.CoN.bind _ _) → _
+  generalize x₂.run s n m = y
+  intro hy
+  induction y with
+  | leaf r => rcases r with _ | _ | a <;> exact hy
+  | sync op m₀ k ih => exact fun r m => ih r m (hy r m)
+
 /-! ## Normal form
 
 A certificate brings both trees to one form: `sync` and `ConcM.liftMem` of single memory steps,
@@ -136,6 +338,35 @@ theorem liftMem_lift_map (f : α → β) (x : Result α) :
   congr 1
   apply StateT.ext; intro m
   simp only [StateT.run_lift, StateT.run_map, map_eq_pure_bind, bind_assoc, pure_bind]
+
+theorem liftMem_lift_bind (x : Result α) (f : α → Result β) :
+    (ConcM.liftMem (StateT.lift (x >>= f)) : ConcM Tgt β) =
+      ConcM.liftMem (StateT.lift x) >>= fun a => ConcM.liftMem (StateT.lift (f a)) := by
+  rw [← Zig.liftMem_bind]
+  congr 1
+  apply StateT.ext; intro m
+  simp only [StateT.run_lift, StateT.run_bind, bind_assoc, pure_bind]
+
+theorem liftMem_lift_ite {c : Prop} [Decidable c] (x y : Result α) :
+    (ConcM.liftMem (StateT.lift (if c then x else y)) : ConcM Tgt α) =
+      if c then ConcM.liftMem (StateT.lift x) else ConcM.liftMem (StateT.lift y) := by
+  split <;> rfl
+
+attribute [air_sem] liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_ite
+  Zig.liftMem_bind Zig.liftMem_ite Zig.liftMem_throw Zig.CNorm.liftMem_pure Zig.CNorm.liftMem_lift_pure
+  Zig.CNorm.liftMem_lift_throw Zig.CNorm.run_callC Zig.CNorm.run_callMC Zig.CNorm.run_callRC
+  Zig.CNorm.run_pickC Zig.CNorm.run_throw Zig.CNorm.throw_bind Zig.CNorm.pick_assoc
+  -- The atomic arms, down to the picks and memory steps that the generated ops unfold to too.
+  evalAtomic orderOf? writeOrder readOrder rmwOf atomicKind? atomicOk atomicOk.cellOk atomicAt?
+  Option.filter_some Value.asPtr Value.asOptPtr packedOperand cellBits atomicLoadInt atomicStoreInt
+  cmpxchgInt atomicLoadPtr atomicStorePtr cmpxchgPtr Value.ofOpt BitVec.setWidth_eq BitVec.signExtend_eq
+  Dialect.masksPadding Dialect.llvmLowered Dialect.bigEndian
+  Zig.atomicLoadCOf Zig.atomicStoreCOf Zig.atomicRmwCOf Zig.cmpxchgCOf Zig.cmpxchgWeakCOf
+  Zig.atomicLoadUnorderedCOf Zig.atomicStoreUnorderedCOf Zig.ByteOrder.swapBits
+  Zig.atomicLoadC Zig.atomicStoreC Zig.atomicRmwC Zig.cmpxchgC Zig.cmpxchgWeakC
+  Zig.atomicLoadUnorderedC Zig.atomicStoreUnorderedC Zig.atomicLoadPtrC Zig.atomicStorePtrC
+  Zig.atomicXchgPtrC Zig.cmpxchgPtrC Zig.cmpxchgWeakPtrC Zig.atomicLoadUnorderedEncC
+  Zig.atomicStoreUnorderedEncC
 
 end Cert
 

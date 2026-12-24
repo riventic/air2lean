@@ -100,6 +100,13 @@ def bitOp : BitOp → String | .and => ".and" | .or => ".or" | .xor => ".xor"
 def cmpOp : CmpOp → String
   | .lt => ".lt" | .le => ".le" | .eq => ".eq" | .ne => ".ne" | .ge => ".ge" | .gt => ".gt"
 
+def atomicOrder : AtomicOrder → String
+  | .unordered => ".unordered" | .monotonic => ".monotonic" | .acquire => ".acquire"
+  | .release => ".release" | .acqRel => ".acqRel" | .seqCst => ".seqCst"
+def rmwOp : RmwOp → String
+  | .xchg => ".xchg" | .add => ".add" | .sub => ".sub" | .and => ".and" | .nand => ".nand"
+  | .or => ".or" | .xor => ".xor" | .max => ".max" | .min => ".min"
+
 mutual
 
 /-- The fragment's instructions as Lean terms; `none` for any other instruction. -/
@@ -142,6 +149,11 @@ partial def printOp : Op → Option String
   | .tagName a => some s!"(.tagName {printVal a})"
   | .errorName a => some s!"(.errorName {printVal a})"
   | .errorsLenLe a => some s!"(.errorsLenLe {printVal a})"
+  | .atomicLoad p o => some s!"(.atomicLoad {printVal p} {atomicOrder o})"
+  | .atomicStore p v o => some s!"(.atomicStore {printVal p} {printVal v} {atomicOrder o})"
+  | .atomicRmw op o p v => some s!"(.atomicRmw {rmwOp op} {atomicOrder o} {printVal p} {printVal v})"
+  | .cmpxchg w p a b s l =>
+    some s!"(.cmpxchg {bool w} {printVal p} {printVal a} {printVal b} {atomicOrder s} {atomicOrder l})"
   | .«try» v b => return s!"(.try {printVal v} {← printBody b})"
   | .block b => return s!"(.block {← printBody b})"
   | .loop b => return s!"(.loop {← printBody b})"
@@ -419,6 +431,10 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     | .inst x => regs.contains x
     | _ => false
   let cellTy (p : Val) (t : TyId) : Bool := memValTy f t || (isReg p && (scalar? f t).isSome)
+  let atomicPtr (u : Sem.AtomicUse) (p : Val) : Except String Unit := do
+    let t ← ptrVal p
+    unless (Sem.pointee? f t).any fun c => (Sem.atomicKind? f c).any (Sem.atomicOk f u) do
+      throw s!"inst {i.id}: an atomic op on a pointee that `Sem.atomicKind?` does not take"
   match i.op with
   | .arg _ | .line _ | .dbg .. | .unreach | .trap | .block _ => pure ()
   | .arith _ _ a b | .div _ a b | .minMax _ a b | .bit _ a b => do intRes; vals [a, b]
@@ -525,6 +541,11 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     for c in cs do
       vals (c.items.toList ++ c.ranges.toList.flatMap fun (a, b) => [a, b])
       if c.items.isEmpty && c.ranges.isEmpty then throw s!"inst {i.id}: an empty switch case"
+  -- The atomic ops (`Sem.evalAtomic`), in a concurrent function only (`Sem.BodyMonad`).
+  | .atomicLoad p _ => atomicPtr .load p
+  | .atomicStore p v _ => do atomicPtr .store p; vals [v]
+  | .atomicRmw op _ p v => do atomicPtr (.rmw op) p; vals [v]
+  | .cmpxchg _ p a b _ _ => do atomicPtr .cmpxchg p; vals [a, b]
   | .loop _ | .«repeat» _ | .alloc => pure ()  -- checked with the function's shape (`localsReason`)
   | _ => throw s!"inst {i.id}: an instruction outside the fragment"
 
@@ -755,27 +776,38 @@ def viewCallsOf (funcs : Array Func) (f : Func) : Except String (List Sem.ViewCa
   pure (cs.foldl (init := []) fun seen c =>
     if seen.any fun s => s.name == c.name && s.slots == c.slots then seen else seen ++ [c])
 
+/-- Why the concurrent function `f` (`Zig.ConcM`) is outside the certificate fragment, before the
+reasons that every function has (`localReason`). -/
+def concReason (f : Func) : Except String Unit := do
+  for i in allInsts f.body do
+    match i.op with
+    | .call (.func n _ target) _ =>
+      if target.isSome || (threadFn? n).isSome || (threadFn? n .translated).isSome then
+        throw s!"calls `{n}`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)"
+    | _ => pure ()
+
 /-- Split the functions into the certificate fragment (closed under direct calls) and the
 others, each with a reason. -/
 def fragment (program : Program)
     (shapes : Array (String × CertShape)) : Array Func × Array (String × String) := Id.run do
   let funcs := program.funcs
-  let memFuncs := program.memFuncs
   let concFuncs := program.concFuncs
+  -- A concurrent function runs over memory too (`isView`).
+  let memFuncs := program.memFuncs ++ concFuncs
   let mut out : Array (String × String) := #[]
   let mut cands : Array (Func × Array String) := #[]
   for f in funcs do
     let reason : Except String (Array String) :=
-      if concFuncs.contains f.name then .error "a concurrent function (`Zig.ConcM`)"
       -- The semantics passes a call's values unchanged; the C-ABI conversion of a bound extern
       -- call (`Func.abiCalls`, `Zig.abiPtr`) is not in it.
-      else if !f.abiCalls.isEmpty then .error "a call with a C-ABI conversion (`Func.abiCalls`)"
+      if !f.abiCalls.isEmpty then .error "a call with a C-ABI conversion (`Func.abiCalls`)"
       else match shapes.find? (·.1 == f.name) with
         -- Fail closed: without the emitter's shape, its locals and loops are unknown.
         | none => .error "no emitted certificate shape (`Emit.CertShape`)"
         -- The semantics' run of a body has no step for a split-off continuation, so no
         -- iteration lemma relates the parts to it.
         | some (_, sh) => if sh.split then .error "a split body (`<fn>.part<id>` definitions)" else
+          (if concFuncs.contains f.name then concReason f else pure ()) *>
           localReason f (memFuncs.contains f.name) >>= fun cs => do
             localsReason f sh
             pure cs
@@ -1002,6 +1034,9 @@ def invertArgs (f : Func) (air : String) (indent : String) : Array String := Id.
 memory) or without memory (`Zig.M`), possibly with views of its slice parameters (`ViewParam`). -/
 structure RunMode where
   mem : Bool
+  /-- A concurrent function (`Zig.ConcM`): the spawn-target type of the program. Its statements are
+  equations of trees, with no start memory `m`. -/
+  conc : Option String := none
   views : Array ViewParam := #[]
   /-- The `Ctx.view` term of the run. -/
   view : String := "(fun _ => none)"
@@ -1090,12 +1125,15 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let L := s!"{ns}.{sh.localsName}"
   let E := s!"{ns}.{sh.exitName}"
   let enc := s!"enc_{d}"
-  let oracle := if rm.viewCalls then "(viewGen m₀)" else if calls then "gen" else "call"
+  let gens := if rm.conc.isSome then ["genC", "gen"] else ["gen"]
+  let oracleTy := match rm.conc with | some T => s!"Oracle (Zig.ConcM {T})" | none => "Oracle"
+  let oracle := if rm.viewCalls then "(viewGen m₀)" else if calls then gens.head! else "call"
   -- The oracle's parameter. A loop's exits do not depend on the answers, except that a hypothesis
   -- `r<i>` names `m₀`.
-  let callBinder := if rm.viewCalls then "(m₀ : Zig.Mem) " else if calls then "" else "(call : Oracle) "
+  let callBinder := if rm.viewCalls then "(m₀ : Zig.Mem) " else if calls then "" else s!"(call : {oracleTy}) "
   let callArg := if rm.viewCalls then "m₀ " else if calls then "" else "call "
-  let stuckArg := if rm.viewCalls then "m₀ " else if calls then "" else "(fun _ _ => StateT.lift stuck) "
+  let stuckArg := if rm.viewCalls then "m₀ " else if calls then ""
+    else if rm.conc.isSome then "(fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) " else "(fun _ _ => StateT.lift stuck) "
   let exitBinder := if rm.viewCalls then callBinder else ""
   let exitArg := if rm.viewCalls then callArg else ""
   let ctx := s!"⟨program, {air}, args, {oracle}, {rm.view}⟩"
@@ -1148,15 +1186,17 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     [s!"view_{d}"] ++ cvs.toList.flatMap fun v =>
       [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++ if rm.viewCalls then [s!"r{v.idx}"] else []
   let baseSet := fieldLemmas ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
-    calleeLemmas ++ (if calls then ["gen"] else [])
+    calleeLemmas ++ (if calls then gens else [])
   -- The tactic that closes a normalized step: equal binds, and after a loop a case split on its
   -- exit, restricted to the exits the loop has (`bind_congr_ok`).
   let close (loops : List (InstId × Nat × String)) (set : List String) : Array String :=
     let set := ", ".intercalate (set ++ ["Exit.again", "exitOk"])
-    let pat := if rm.mem then "⟨⟨e, s⟩, m⟩" else "⟨e, s⟩"
+    let pat := if rm.mem && rm.conc.isNone then "⟨⟨e, s⟩, m⟩" else "⟨e, s⟩"
     #["  all_goals repeat (first", "    | rfl"] ++
       (loops.toArray.map fun (n, nfree, va) =>
-        s!"    | (refine bind_congr_ok _ _ (fun r hr => {d}_loop{n}_exits {va}{" ".intercalate (List.replicate nfree "_")} _ {if rm.mem then "_ " else ""}r hr) ?_\n" ++
+        (let exits := s!"{d}_loop{n}_exits {va}{" ".intercalate (List.replicate nfree "_")} _"
+         if rm.conc.isSome then s!"    | (refine bind_congr_returns ({exits}) ?_\n"
+         else s!"    | (refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_\n") ++
         s!"       rintro {pat} ⟨h1, h2⟩\n" ++
         "       cases e <;> simp (config := { failIfUnchanged := false }) only [" ++ set ++ "] at h1 h2 ⊢)") ++
       closeAlts f set
@@ -1194,12 +1234,14 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let bodySet := ", ".intercalate (baseSet ++ viewSet cvs ++ (caps.toList.map fun (k, _) => s!"h{k}") ++
       (cells.toList.map fun a => s!"h{a}") ++ innerSet ++ ["Env.val", "Frame.cell"])
     let ownXs := ownCaps.map fun (k, _) => s!"x{k}"
-    let bodyRhs := if rm.mem then s!"((fun r => ({enc} r.1, {F "st" "r.2"})) <$> ({app xs}).run s).run m"
+    let bodyRhs := if rm.conc.isSome then s!"(fun r => ({enc} r.1, {F "st" "r.2"})) <$> ({app xs}).run s"
+      else if rm.mem then s!"((fun r => ({enc} r.1, {F "st" "r.2"})) <$> ({app xs}).run s).run m"
       else s!"(fun r => (({enc} r.1, {F "st" "r.2"}), m)) <$> ({app xs}).run s"
     out := out ++ #[
       s!"theorem {d}_loop{n}_body {callBinder}{vb}(args : List Value) (env : Env) (st : Frame) {xBinders}",
-      s!"    {hyps (s!"x{·}")} (s : {L}) (m : Zig.Mem) :",
-      s!"    ((execIteration {ctx} (Array.toList {B}) env).run {F "st" "s"}).run m =",
+      s!"    {hyps (s!"x{·}")} (s : {L}){if rm.conc.isSome then "" else " (m : Zig.Mem)"} :",
+      (let run := s!"(execIteration {ctx} (Array.toList {B}) env).run {F "st" "s"}"
+       if rm.conc.isSome then s!"    {run} =" else s!"    ({run}).run m ="),
       s!"      {bodyRhs} := by",
       s!"  conv => rhs; rw [{gen}.loop{n}]",
       s!"  simp only [{bodySet}]"] ++
@@ -1213,7 +1255,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         s!"      mapRes {enc} (fun s : {L} => {F "st" "s"}) <$> (Zig.loop ({app xs}) {again}).run s := by",
         "  unfold execLoop",
         s!"  exact loop_comm _ _ (Exit.again {n}) {again} {enc} (fun s : {L} => {F "st" "s"})",
-        s!"    (fun s => by funext m; exact {d}_loop{n}_body {bodyArgs} s m)",
+        (if rm.conc.isSome then s!"    (fun s => {d}_loop{n}_body {bodyArgs} s)"
+         else s!"    (fun s => by funext m; exact {d}_loop{n}_body {bodyArgs} s m)"),
         "    (by intro e; cases e <;> rfl) s", ""]
     else
       out := out ++ #[
@@ -1234,7 +1277,16 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let hrTy := if rm.mem then s!"(r : ({E} × {L}) × Zig.Mem)\n    (hr : (((Zig.loop ({app xs}) {again}).run s).run m).run = some (.ok r))"
       else s!"(r : {E} × {L})\n    (hr : ((Zig.loop ({app xs}) {again}).run s).run = some (.ok r))"
     let rr := if rm.mem then "r.1.1" else "r.1"
-    out := out ++ #[
+    if rm.conc.isSome then
+      let on (e : String) := s!"Exit.again {n} {e} = false ∧ exitOk {bs} {ls} {e} = true"
+      out := out ++ #[
+        s!"theorem {d}_loop{n}_exits {vb}{xBinders} (s : {L}) :",
+        s!"    Returns (fun r => {on s!"({enc} r.1)"}) ((Zig.loop ({app xs}) {again}).run s) := by",
+        s!"  let env : Env := {envTerm}",
+        s!"  exact returns_transfer (P := fun e => {on "e"}) (F := fun s : {L} => {F "({} : Frame)" "s"})",
+        s!"    ({d}_loop{n}_comm {commArgs})",
+        s!"    (execLoop_ok _ {n} _ env {bs} {ls} (by simp [wfBody, wfInst, wfCases]))", ""]
+    else out := out ++ #[
       s!"theorem {d}_loop{n}_exits {exitBinder}{vb}{xBinders} (s : {L}){if rm.mem then " (m : Zig.Mem)" else ""} {hrTy} :",
       s!"    Exit.again {n} ({enc} {rr}) = false ∧ exitOk {bs} {ls} ({enc} {rr}) = true := by",
       s!"  let env : Env := {envTerm}"] ++
@@ -1934,6 +1986,95 @@ def viewsCert (views table : Array Func) (shapes : Array (String × CertShape)) 
   return out.push ("def views : Table := [\n" ++
     ",\n".intercalate (views.toList.map fun f => s!"  {str f.name}") ++ "]\n")
 
+/-- The certificates of the concurrent functions `conc` (`Air2Lean/SemConc.lean`): for every depth,
+start memory and answer of the scheduler, the tree of sync ops of the AIR run is the generated
+definition's, its results encoded. `frag`: the certified functions of `table`, which a concurrent
+function calls with no stop. -/
+def concCert (conc frag : Array Func) (shapes : Array (String × CertShape)) (ns : String)
+    (genName airName declOf : Func → String) (lemmasOf : Func → List String) : Except String (Array String) := do
+  if conc.isEmpty then return #[]
+  let names := conc.map (·.name)
+  let T := s!"{ns}.Tgt"
+  let O := s!"Oracle (Zig.ConcM {T})"
+  let encMap (s : Sig) := s!"(fun {s.ret.binder} => {s.ret.enc "v"})"
+  let mut out := #[]
+  if frag.isEmpty then
+    out := out ++ #["/-- No certified function without a sync op. -/", "def table : Table := []",
+      "def gen : Oracle := fun _ _ => StateT.lift stuck",
+      "theorem run_le_gen : Lean.Order.PartialOrder.rel (runOn program table) gen :=",
+      "  run_le_of_table trivial", ""]
+  out := out ++ #["/-- The certified concurrent functions, by fully qualified name. -/",
+    "def concTable : Table := [\n" ++
+      ",\n".intercalate (conc.toList.map fun f => s!"  {str f.name}") ++ "]\n",
+    "/-- The generated definitions as a call oracle of the concurrent functions; a function without a",
+    "sync op runs with no stop. -/", s!"def genC : {O}"]
+  for f in conc do
+    let s := sig f
+    let args := s.ps.map fun (i, sc) => sc.dec i
+    out := out.push
+      s!"  | {str f.name}, args =>\n    {encMap s} <$> {genName f} {" ".intercalate args.toList}"
+  -- The callees by name: `simp` then needs no proof that a name is none of `concTable`.
+  for f in frag do
+    if conc.any (callsIn · |>.contains f.name) then
+      out := out.push s!"  | {str f.name}, args => Zig.ConcM.liftMem (gen {str f.name} args)"
+  out := out.push "  | name, args => Zig.ConcM.liftMem (gen name args)\n"
+  let mut fixes : Array String := #[]
+  for f in conc do
+    let d := declOf f
+    let s := sig f
+    let callees := callsIn f
+    let calls := callees.any fun n => names.contains n || frag.any (·.name == n)
+    let oracle := if calls then "genC" else "call"
+    let simpSet := ", ".intercalate ([airName f, "air_sem", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
+      lemmasOf f ++ s.errNames ++ (if calls then ["genC", "gen"] else []))
+    let rhs := s!"{encMap s} <$> {genName f} {s.argNames}"
+    let stmt := #[
+      s!"/-- `{f.name}`: the tree of the AIR semantics{if calls then ", with the generated program answering its calls," else " (under any call oracle)"} equals the generated definition's. -/",
+      s!"theorem {d}_step {if calls then "" else s!"(call : {O}) "}{s.binders} :",
+      s!"    execFunc program {oracle} {airName f} [{s.encArgs}] =", s!"      {rhs} := by",
+      s!"  conv => rhs; rw [{genName f}]"] ++
+      (if s.errNames.isEmpty then #[] else
+        #[s!"  simp only [List.contains_cons, List.contains_nil, Bool.or_false] at{s.errArgs}"])
+    let (loops, proof) ← if (allInsts f.body).any (·.op matches .loop _) then
+        loopCert f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns (genName f) (airName f) d calls
+          (lemmasOf f) { mem := true, conc := some T }
+      else pure (#[], flatStep f simpSet)
+    out := out ++ loops ++ stmt ++ proof ++ #["",
+      s!"theorem {d}_fix (args : List Value)",
+      s!"    (h : argsOk {airName f} {airName f}.params.toList args = true) :",
+      s!"    execFunc program genC {airName f} args = genC {str f.name} args := by"] ++
+      invertArgs f (airName f) "  " ++ #[
+      s!"  rw [{d}_step {if calls then "" else "genC "}{" ".intercalate (s.ps.toList.map (fun (i, sc) => sc.decVar i) ++ s.errNames)}]",
+      "  simp only [genC, air_sem]", ""]
+    fixes := fixes.push s!"(by intro f args hp ha; rw [lookup_{d}] at hp; cases hp; exact {d}_fix args ha)"
+  out := out ++ #[
+    "/-- The generated program satisfies every certified concurrent function's AIR equation. -/",
+    "theorem genC_fixpoint : FixpointC program genC concTable :=",
+    s!"  ⟨{", ".intercalate (fixes.toList ++ ["trivial"])}⟩", "",
+    "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
+    "result, panic and stop at a sync op that it has is the generated definition's. -/",
+    s!"theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc {T} program table concTable) genC := by",
+    "  refine runConc_le_of_table run_le_gen genC_fixpoint fun name args h => ?_",
+    "  unfold genC",
+    "  split <;> first | rfl | exact absurd (by decide) h", ""]
+  for f in conc do
+    let d := declOf f
+    let s := sig f
+    let calls := (callsIn f).any fun n => names.contains n || frag.any (·.name == n)
+    let run := s!"runConc {T} program table concTable {str f.name} [{s.encArgs}]"
+    let rhs := s!"{encMap s} <$> {genName f} {s.argNames}"
+    out := out ++ if calls then #[
+        s!"/-- `{f.name}`: every behaviour of its AIR run is the generated definition's. -/",
+        s!"theorem {d}_sound {" ".intercalate (s.ps.toList.map fun (i, sc) => s!"(p{i} : {sc.lean})")} :",
+        s!"    Lean.Order.PartialOrder.rel ({run})", s!"      ({rhs}) := by",
+        s!"  have h := runConc_le_gen {str f.name} [{s.encArgs}]",
+        "  simp only [genC, air_sem] at h", "  exact h", ""]
+      else #[
+        s!"/-- `{f.name}` makes no certified call: its AIR semantics equals the generated definition. -/",
+        s!"theorem {d}_run {s.binders} :", s!"    {run} =", s!"      {rhs} := by",
+        s!"  rw [runConc_of_lookup (by decide) lookup_{d}]", s!"  exact {d}_step _ {s.argNames}{s.errArgs}", ""]
+  return out
+
 /-- The certificate file for the complete original `program` and the actual emitted
 declaration plan. Native effects/costs remain derived from `program`; declaration names,
 capture shapes and executable proof cliques come from the same emitter's `parts`.
@@ -1951,8 +2092,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     if group.recursive then discard <| compiledGroupFor compiled ns group
   let program := Sem.withNames program
   let funcs := program.funcs
-  let memFuncs := program.memFuncs
   let concFuncs := program.concFuncs
+  let memFuncs := program.memFuncs ++ concFuncs
   let declNames := parts.declNames
   let shapes := parts.shapes
   let (frag, out) := fragment program shapes
@@ -1981,6 +2122,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let mut lines : Array String := #[
     "-- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.",
     (if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
+      (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemConc" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames"),
     s!"import {genModule}", "",
     -- One simp set serves every function: an argument a function does not need is expected.
@@ -2054,8 +2196,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   if errorNames then if let some f := frag[0]? then lines := lines ++ errorNameDecls f ns
   -- Functions with a viewed slice parameter, and the program of the others.
   let views := frag.filter (isView · memFuncs)
-  let frag := frag.filter (!isView · memFuncs)
-  let callees := ((frag ++ views).flatMap callsIn).toList.eraseDups
+  -- The concurrent functions, certified as trees of sync ops after the others (`concCert`).
+  let conc := frag.filter (concFuncs.contains ·.name)
+  let frag := frag.filter fun f => !isView f memFuncs && !concFuncs.contains f.name
+  let callees := ((frag ++ views ++ conc).flatMap callsIn).toList.eraseDups
   let mut panicLemmas : Array (String × String) := #[]
   for (n, k) in callees.toArray.zipIdx do
     let rhs := match panicCallee? n with | some e => s!"some {e}" | none => "none"
@@ -2069,8 +2213,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let viewSection (theoremOf : Func → String × Bool) : Except String (Array String) :=
     if views.isEmpty then pure #[] else
       viewsCert views frag shapes ns genName airName (declOf ·.name) reductionLemmasOf theoremOf
+  let concSection ← concCert conc frag shapes ns genName airName (declOf ·.name) reductionLemmasOf
   if frag.isEmpty then
-    lines := lines ++ (← viewSection fun _ => ("", false))
+    lines := lines ++ (← viewSection fun _ => ("", false)) ++ concSection
     lines := lines.push s!"end {ns}.AirCert"
     return "\n".intercalate lines.toList ++ "\n"
   lines := lines.push "/-- The certified functions, by fully qualified name. -/"
@@ -2331,7 +2476,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let hasEq (f : Func) := complete.any fun (decl, _, _) => decl.loop.isNone && decl.source.name == f.name
   lines := lines ++ (← viewSection fun f =>
     let d := declOf f.name
-    if !calling f then (s!"{d}_run", true) else if hasEq f then (s!"{d}_eq", true) else (s!"{d}_sound", false))
+    if !calling f then (s!"{d}_run", true) else if hasEq f then (s!"{d}_eq", true) else (s!"{d}_sound", false)) ++ concSection
   lines := lines.push s!"end {ns}.AirCert"
   pure ("\n".intercalate lines.toList ++ "\n")
 

@@ -694,6 +694,13 @@ private def run (args : List String) : IO UInt32 := do
             -- Compiler metadata is read only from a fresh private copy of these exact bytes.
             let certificate ← match (a.airCertificate, a.airCertificateImport) with
               | (some path, some genModule) => do
+                -- The bindings of the Canon rewrites (`CanonCertificate.bound`) are theorems about the
+                -- run over memory (`Sem.execFunc` at `Zig.MemM`): in a concurrent function every
+                -- fired rewrite stays trusted.
+                let canonFired := canonFired.map fun (name, trusted, ubRefined) =>
+                  if program.concurrent name then
+                    (name, ((canonTrace.find? (·.1 == name)).map (·.2)).getD trusted, #[])
+                  else (name, trusted, ubRefined)
                 let metadata ← if parts.declGroups.any (·.recursive) then
                     let modules := match split with
                       | none => #[Lean.Json.mkObj [("name", .str genModule), ("source", .str src),

@@ -3421,6 +3421,16 @@ def orderOf? : AtomicOrder → Option Zig.AtomicOrder
   | .acqRel => some .acqRel
   | .seqCst => some .seqCst
 
+/-- An order that Sema gives no load and no failed `cmpxchg` (a read alone). -/
+def writeOrder : AtomicOrder → Bool
+  | .release | .acqRel => true
+  | _ => false
+
+/-- An order that Sema gives no store. -/
+def readOrder : AtomicOrder → Bool
+  | .acquire | .acqRel => true
+  | _ => false
+
 /-- The operation of an `atomic_rmw`. -/
 def rmwOf : RmwOp → Zig.RmwOp
   | .xchg => .xchg
@@ -3470,7 +3480,8 @@ def atomicOk (f : Func) (u : AtomicUse) : AtomicKind → Bool
     | .rmw _ => arith
     | _ => true
   | .ptr _ => match u with
-    | .rmw op => op == .xchg
+    | .rmw .xchg => true
+    | .rmw _ => false
     | _ => true
 where
   /-- `w` value bits in a cell of `cell` bits. -/
@@ -3582,7 +3593,7 @@ def evalAtomic (f : Func) (env : Env) (i : Inst) : Zig.CM Tgt Frame Value :=
   let o := byteOrder f
   match i.op with
   | .atomicLoad p ord =>
-    if ord == .release || ord == .acqRel then Zig.callRC stuck else
+    if writeOrder ord then Zig.callRC stuck else
     match atomicAt? f env .load p with
     | some (t, k) =>
       if t != i.ty then Zig.callRC stuck else do
@@ -3595,7 +3606,7 @@ def evalAtomic (f : Func) (env : Env) (i : Inst) : Zig.CM Tgt Frame Value :=
       | .ptr true => do pure (.ofOpt .ptr (← atomicLoadPtr (Option Zig.Ptr) (orderOf? ord) a q))
     | none => Zig.callRC stuck
   | .atomicStore p v ord =>
-    if ord == .acquire || ord == .acqRel then Zig.callRC stuck else
+    if readOrder ord then Zig.callRC stuck else
     match atomicAt? f env .store p with
     | some (_, k) => do
       let (q, a) ← Zig.callRC (ptrOperand f env p)
@@ -3629,10 +3640,10 @@ def evalAtomic (f : Func) (env : Env) (i : Inst) : Zig.CM Tgt Frame Value :=
         pure (.ofOpt .ptr (← Zig.atomicXchgPtrC r a q (← Zig.callRC (do (← operand f env v).asOptPtr))))
     | _, _ => Zig.callRC stuck
   | .cmpxchg weak p expected new succ fail =>
-    if fail == .release || fail == .acqRel then Zig.callRC stuck else
-    match atomicAt? f env .cmpxchg p, orderOf? succ, orderOf? fail with
-    | some (t, k), some s, some l =>
-      if optPayloadTy? f i.ty != some t then Zig.callRC stuck else do
+    if writeOrder fail then Zig.callRC stuck else
+    match atomicAt? f env .cmpxchg p, optPayloadTy? f i.ty, orderOf? succ, orderOf? fail with
+    | some (t, k), some c, some s, some l =>
+      if t != c then Zig.callRC stuck else do
       let (q, a) ← Zig.callRC (ptrOperand f env p)
       match k with
       | .int sg w _ => do
@@ -3651,7 +3662,7 @@ def evalAtomic (f : Func) (env : Env) (i : Inst) : Zig.CM Tgt Frame Value :=
         let x ← Zig.callRC (do (← operand f env expected).asOptPtr)
         let y ← Zig.callRC (do (← operand f env new).asOptPtr)
         pure (.ofOpt (.ofOpt .ptr) (← cmpxchgPtr weak s l a q x y))
-    | _, _, _ => Zig.callRC stuck
+    | _, _, _, _ => Zig.callRC stuck
   | _ => Zig.callRC stuck
 
 end Atomic
@@ -4407,7 +4418,7 @@ caller. -/
 theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
     (view : InstId → Option (Array Value)) :
     ∀ l env, monotone (fun o : Oracle M => execBody ⟨prog, f, args, o, view⟩ l env) := by
-  apply execBody.induct ⟨prog, f, args, fun _ _ => BodyMonad.mem (StateT.lift stuck), view⟩
+  apply execBody.induct ⟨prog, f, args, (fun _ _ => BodyMonad.mem (StateT.lift stuck) : Oracle M), view⟩
     (motive2 := fun i rest env => monotone (fun o : Oracle M => execInst ⟨prog, f, args, o, view⟩ i rest env))
     (motive3 := fun s w x cs el env => monotone (fun o : Oracle M => execSwitch ⟨prog, f, args, o, view⟩ s x cs el env))
     (motive4 := fun id body env => monotone (fun o : Oracle M => execLoop ⟨prog, f, args, o, view⟩ id body env))
@@ -4632,16 +4643,112 @@ def Frame.cell (fr : Frame) (k : InstId) : Value := (fr.cells k).getD .void
 abbrev mapRes {σ₁ σ₂ ε₁ ε₂ : Type} (enc : ε₂ → ε₁) (F : σ₂ → σ₁) (r : ε₂ × σ₂) : ε₁ × σ₁ :=
   (enc r.1, F r.2)
 
-section LoopComm
+theorem Result.bind_ok {α β : Type} {x : Result α} {f : α → Result β} {r : β}
+    (h : (x >>= f).run = some (.ok r)) : ∃ a, x.run = some (.ok a) ∧ (f a).run = some (.ok r) := by
+  revert h
+  cases hx : x.run with
+  | none =>
+    intro h
+    have : (x >>= f).run = none := by
+      show (ExceptT.bind x f).run = none
+      simp only [ExceptT.bind, ExceptT.run_mk] at *
+      simp only [ExceptT.run] at hx
+      simp [hx]
+    rw [this] at h; cases h
+  | some e =>
+    cases e with
+    | error err =>
+      intro h
+      have : (x >>= f).run = some (.error err) := by
+        show (ExceptT.bind x f).run = _
+        simp only [ExceptT.bind, ExceptT.run_mk] at *
+        simp only [ExceptT.run] at hx
+        simp [hx, ExceptT.bindCont]
+      rw [this] at h; cases h
+    | ok a =>
+      intro h
+      refine ⟨a, rfl, ?_⟩
+      have : (x >>= f).run = (f a).run := by
+        show (ExceptT.bind x f).run = _
+        simp only [ExceptT.bind, ExceptT.run_mk] at *
+        simp only [ExceptT.run] at hx
+        simp [hx, ExceptT.bindCont]; rfl
+      rwa [this] at h
+
+section LoopMonad
 open Lean.Order
 
 theorem adm_le {α : Type} [CCPO α] (k : α) : admissible (fun x : α => x ⊑ k) :=
   fun _ hc h => csup_le hc h
 
+/-- What the loop lemmas of the certificates need of a body monad: a mapped run is continuous, and a
+run has *results* (`Returns P x`: each of them satisfies `P`). -/
+class LoopMonad (M : Type → Type) {Tgt : outParam Type} [Monad M] [∀ α, CCPO (M α)] [MonoBind M]
+    [BodyMonad M Tgt] where
+  map_adm {α β : Type} (f : α → β) (k : M β) : admissible (fun x : M α => f <$> x ⊑ k)
+  Returns {α : Type} (P : α → Prop) (x : M α) : Prop
+  returns_true {α : Type} (x : M α) : Returns (fun _ => True) x
+  returns_pure {α : Type} {P : α → Prop} {a : α} (h : P a) : Returns P (pure a)
+  returns_bind {α β : Type} {P : β → Prop} {Q : α → Prop} {x : M α} {f : α → M β} (hx : Returns Q x)
+    (h : ∀ a, Q a → Returns P (f a)) : Returns P (x >>= f)
+  returns_lift {α : Type} {P : α → Prop} {x : Result α} (h : ∀ a, x.run = some (.ok a) → P a) :
+    Returns P (BodyMonad.mem (StateT.lift x))
+  returns_adm {α : Type} (P : α → Prop) : admissible (fun x : M α => Returns P x)
+
+export LoopMonad (Returns)
+
+instance : LoopMonad MemM where
+  map_adm {α β} f k := by
+    have e : (fun v : MemM α => f <$> v ⊑ k) =
+        (fun v => ∀ m, (fun p => (f p.1, p.2)) <$> v m ⊑ k m) := by
+      funext v
+      apply propext
+      constructor
+      · intro h m
+        have := h m
+        change StateT.run (f <$> v) m ⊑ _ at this
+        rw [StateT.run_map] at this
+        exact this
+      · intro h m
+        have := h m
+        change StateT.run (f <$> v) m ⊑ _
+        rw [StateT.run_map]
+        exact this
+    rw [e]
+    exact admissible_pi_apply _ fun _ => adm_app0 _ _
+  Returns P x := ∀ m r, (x.run m).run = some (.ok r) → P r.1
+  returns_true _ _ _ _ := trivial
+  returns_pure h m r hr := by
+    simp only [StateT.run_pure] at hr
+    cases hr
+    exact h
+  returns_bind hx h m r hr := by
+    rw [StateT.run_bind] at hr
+    obtain ⟨p, hp, hf⟩ := Result.bind_ok hr
+    exact h _ (hx m p hp) _ _ hf
+  returns_lift h m r hr := by
+    simp only [mem_memM, StateT.run_lift] at hr
+    obtain ⟨a, hx, hp⟩ := Result.bind_ok hr
+    cases hp
+    exact h _ hx
+  returns_adm {α} P := by
+    apply admissible_pi; intro m
+    apply admissible_apply (fun _ (v : Result (α × Zig.Mem)) => ∀ r, v.run = some (.ok r) → P r.1) m
+    apply admissible_flatOrder
+    intro r hr
+    cases hr
+
+end LoopMonad
+
+section LoopComm
+open Lean.Order
+
+variable [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M] [BodyMonad M Tgt] [LoopMonad M]
+
 /-- One-way loop commutation: a mapped body approximation gives the same approximation
 of whole loops. This direction supports completeness of generated helper approximants;
 it preserves the entire memory component rather than projecting away effects. -/
-theorem loop_comm_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁) (b₂ : Zig.MM σ₂ ε₂)
+theorem loop_comm_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : StateT σ₁ M ε₁) (b₂ : StateT σ₂ M ε₂)
     (a₁ : ε₁ → Bool) (a₂ : ε₂ → Bool) (enc : ε₂ → ε₁) (F : σ₂ → σ₁)
     (hb : ∀ s, mapRes enc F <$> b₂.run s ⊑ b₁.run (F s))
     (ha : ∀ e, a₁ (enc e) = a₂ e) (s : σ₂) :
@@ -4650,25 +4757,9 @@ theorem loop_comm_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁
   apply Zig.loop.fixpoint_induct b₂ a₂
     (motive := fun l => ∀ s, mapRes enc F <$> l.run s ⊑ (Zig.loop b₁ a₁).run (F s))
   · apply admissible_pi; intro s
-    apply admissible_apply (fun x (v : MemM (ε₂ × σ₂)) =>
+    apply admissible_apply (fun x (v : M (ε₂ × σ₂)) =>
       mapRes enc F <$> v ⊑ (Zig.loop b₁ a₁).run (F x)) s
-    have e : (fun v : MemM (ε₂ × σ₂) => mapRes enc F <$> v ⊑ (Zig.loop b₁ a₁).run (F s)) =
-        (fun v => ∀ m, (fun p => (mapRes enc F p.1, p.2)) <$> v m ⊑ (Zig.loop b₁ a₁).run (F s) m) := by
-      funext v
-      apply propext
-      constructor
-      · intro h m
-        have := h m
-        change StateT.run (mapRes enc F <$> v) m ⊑ _ at this
-        rw [StateT.run_map] at this
-        exact this
-      · intro h m
-        have := h m
-        change StateT.run (mapRes enc F <$> v) m ⊑ _
-        rw [StateT.run_map]
-        exact this
-    rw [e]
-    exact admissible_pi_apply _ fun _ => adm_app0 _ _
+    exact LoopMonad.map_adm _ _
   · intro l hl s
     rw [Zig.loop.eq_1 b₁ a₁]
     show mapRes enc F <$> (b₂ >>= fun e => if a₂ e then l else pure e).run s ⊑
@@ -4691,7 +4782,7 @@ theorem loop_comm_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁
 /-- Loop commutation: if one run of body `b₁` from a mapped state is the mapped run of `b₂`,
 and the exit encoding commutes with the repeat test, then the loops commute too. Proved by
 fixpoint induction in both directions. -/
-theorem loop_comm {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁) (b₂ : Zig.MM σ₂ ε₂)
+theorem loop_comm {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : StateT σ₁ M ε₁) (b₂ : StateT σ₂ M ε₂)
     (a₁ : ε₁ → Bool) (a₂ : ε₂ → Bool) (enc : ε₂ → ε₁) (F : σ₂ → σ₁)
     (hb : ∀ s, b₁.run (F s) = mapRes enc F <$> b₂.run s)
     (ha : ∀ e, a₁ (enc e) = a₂ e) (s : σ₂) :
@@ -4701,7 +4792,7 @@ theorem loop_comm {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : Zig.MM σ₁ ε₁) (
     apply Zig.loop.fixpoint_induct b₁ a₁
       (motive := fun l => ∀ s, l.run (F s) ⊑ mapRes enc F <$> (Zig.loop b₂ a₂).run s)
     · apply admissible_pi; intro s
-      exact admissible_apply (fun _ (v : MemM (ε₁ × σ₁)) => v ⊑ mapRes enc F <$> (Zig.loop b₂ a₂).run s)
+      exact admissible_apply (fun _ (v : M (ε₁ × σ₁)) => v ⊑ mapRes enc F <$> (Zig.loop b₂ a₂).run s)
         (F s) (adm_le _)
     · intro l hl s
       rw [Zig.loop.eq_1 b₂ a₂]
@@ -4826,123 +4917,69 @@ def exitOk (bs ls : List InstId) : Exit → Bool
   | .rep t => ls.contains t
   | .ret _ => true
 
-theorem Result.bind_ok {α β : Type} {x : Result α} {f : α → Result β} {r : β}
-    (h : (x >>= f).run = some (.ok r)) : ∃ a, x.run = some (.ok a) ∧ (f a).run = some (.ok r) := by
-  revert h
-  cases hx : x.run with
-  | none =>
-    intro h
-    have : (x >>= f).run = none := by
-      show (ExceptT.bind x f).run = none
-      simp only [ExceptT.bind, ExceptT.run_mk] at *
-      simp only [ExceptT.run] at hx
-      simp [hx]
-    rw [this] at h; cases h
-  | some e =>
-    cases e with
-    | error err =>
-      intro h
-      have : (x >>= f).run = some (.error err) := by
-        show (ExceptT.bind x f).run = _
-        simp only [ExceptT.bind, ExceptT.run_mk] at *
-        simp only [ExceptT.run] at hx
-        simp [hx, ExceptT.bindCont]
-      rw [this] at h; cases h
-    | ok a =>
-      intro h
-      refine ⟨a, rfl, ?_⟩
-      have : (x >>= f).run = (f a).run := by
-        show (ExceptT.bind x f).run = _
-        simp only [ExceptT.bind, ExceptT.run_mk] at *
-        simp only [ExceptT.run] at hx
-        simp [hx, ExceptT.bindCont]; rfl
-      rwa [this] at h
-
-/-- Every result of `x`, from any state and memory, satisfies `P`. -/
-def Ok {σ α : Type} (P : α → Prop) (x : Zig.MM σ α) : Prop :=
-  ∀ s m r, ((x.run s).run m).run = some (.ok r) → P r.1.1
-
-theorem ok_pure {σ α : Type} {P : α → Prop} {a : α} (h : P a) : Ok (σ := σ) P (pure a) := by
-  intro s m r hr
-  simp only [StateT.run_pure] at hr
-  cases hr
-  exact h
-
-theorem ok_lift {α : Type} {P : α → Prop} {x : Zig.Result α} (h : ∀ a, x.run = some (.ok a) → P a) :
-    Ok P (liftR x) := by
-  intro s m r hr
-  simp only [liftR_memM, StateT.run_lift, StateT.run_bind, StateT.run_pure] at hr
-  obtain ⟨_, hx, hp⟩ := Result.bind_ok hr
-  obtain ⟨a, hx', hp'⟩ := Result.bind_ok hx
-  cases hp'
-  cases hp
-  exact h _ hx'
-
-theorem ok_stuck {α : Type} {P : α → Prop} : Ok P (liftR (stuck : Result α)) :=
-  ok_lift fun _ h => by cases h
-
-theorem ok_throw {α : Type} {P : α → Prop} {e : Zig.Error} : Ok P (liftR (throw e : Result α)) :=
-  ok_lift fun _ h => by cases h
-
-section OkLoop
+section Ok
 open Lean.Order
 
-theorem ok_loop {σ ε : Type} {P : ε → Prop} {b : Zig.MM σ ε} {a : ε → Bool}
-    (h : Ok (fun e => a e = true ∨ P e) b) : Ok (fun e => a e = false ∧ P e) (Zig.loop b a) := by
-  intro s m r
-  revert s m r
-  apply Zig.loop.fixpoint_induct b a (motive := fun l => ∀ s m r,
-    ((l.run s).run m).run = some (.ok r) → a r.1.1 = false ∧ P r.1.1)
-  · apply admissible_pi; intro s
-    apply admissible_pi; intro m
-    apply admissible_apply (fun _ (v : MemM (ε × σ)) => ∀ r, (v m).run = some (.ok r) → a r.1.1 = false ∧ P r.1.1) s
-    apply admissible_apply (fun _ (v : Zig.Result ((ε × σ) × Zig.Mem)) => ∀ r, v.run = some (.ok r) →
-      a r.1.1 = false ∧ P r.1.1) m
-    apply admissible_flatOrder
-    intro r hr
-    cases hr
-  · intro l hl s m r hr
-    change ((StateT.run (StateT.run (b >>= fun e => if a e then l else pure e) s) m).run = _) at hr
-    rw [StateT.run_bind, StateT.run_bind] at hr
-    obtain ⟨p, hx, hp⟩ := Result.bind_ok hr
-    cases ha : a p.1.1
-    · simp only [ha, Bool.false_eq_true, ↓reduceIte, StateT.run_pure] at hp
-      cases hp
-      have := h s m p hx
-      simp only [ha, Bool.false_eq_true, false_or] at this
-      exact ⟨ha, this⟩
-    · simp only [ha, ↓reduceIte] at hp
-      exact hl _ _ _ hp
+variable [Monad M] [∀ α, CCPO (M α)] [MonoBind M] [BodyMonad M Tgt] [LoopMonad M]
 
-end OkLoop
+/-- Every result of `x`, from any state and memory, satisfies `P`. -/
+def Ok {σ α : Type} (P : α → Prop) (x : StateT σ M α) : Prop :=
+  ∀ s, Returns (fun r => P r.1) (x.run s)
 
-theorem ok_bind' {σ α β : Type} {P : β → Prop} {Q : α → Prop} {x : Zig.MM σ α} {f : α → Zig.MM σ β}
-    (hx : Ok Q x) (h : ∀ a, Q a → Ok P (f a)) : Ok P (x >>= f) := by
-  intro s m r hr
-  rw [StateT.run_bind, StateT.run_bind] at hr
-  obtain ⟨p, hp, hf⟩ := Result.bind_ok hr
-  exact h _ (hx s m p hp) _ _ _ hf
+theorem ok_pure {σ α : Type} {P : α → Prop} {a : α} (h : P a) : Ok (M := M) (σ := σ) P (pure a) :=
+  fun _ => LoopMonad.returns_pure h
 
-theorem ok_bind {σ α β : Type} {P : β → Prop} {x : Zig.MM σ α} {f : α → Zig.MM σ β}
+theorem ok_bind' {σ α β : Type} {P : β → Prop} {Q : α → Prop} {x : StateT σ M α} {f : α → StateT σ M β}
+    (hx : Ok Q x) (h : ∀ a, Q a → Ok P (f a)) : Ok P (x >>= f) :=
+  fun s => LoopMonad.returns_bind (hx s) fun r hr => h r.1 hr r.2
+
+theorem ok_bind {σ α β : Type} {P : β → Prop} {x : StateT σ M α} {f : α → StateT σ M β}
     (h : ∀ a, Ok P (f a)) : Ok P (x >>= f) :=
-  ok_bind' (Q := fun _ => True) (fun _ _ _ _ => trivial) fun a _ => h a
+  ok_bind' (Q := fun _ => True) (fun _ => LoopMonad.returns_true _) fun a _ => h a
 
-theorem ok_iteration {α : Type} {P : α → Prop} (c : Ctx) {body : SM α}
+theorem ok_lift {α : Type} {P : α → Prop} {x : Zig.Result α} (h : ∀ a, x.run = some (.ok a) → P a) :
+    Ok (M := M) P (liftR x) :=
+  fun _ => LoopMonad.returns_bind (LoopMonad.returns_lift h) fun _ ha => LoopMonad.returns_pure ha
+
+theorem ok_stuck {α : Type} {P : α → Prop} : Ok (M := M) P (liftR (stuck : Result α)) :=
+  ok_lift fun _ h => by cases h
+
+theorem ok_throw {α : Type} {P : α → Prop} {e : Zig.Error} : Ok (M := M) P (liftR (throw e : Result α)) :=
+  ok_lift fun _ h => by cases h
+
+theorem ok_loop {σ ε : Type} {P : ε → Prop} {b : StateT σ M ε} {a : ε → Bool}
+    (h : Ok (fun e => a e = true ∨ P e) b) : Ok (fun e => a e = false ∧ P e) (Zig.loop b a) := by
+  apply Zig.loop.fixpoint_induct b a (motive := fun l => Ok (fun e => a e = false ∧ P e) l)
+  · apply admissible_pi; intro s
+    exact admissible_apply (fun _ (v : M (ε × σ)) => Returns (fun r => a r.1 = false ∧ P r.1) v) s
+      (LoopMonad.returns_adm _)
+  · intro l hl
+    refine ok_bind' h fun e he => ?_
+    cases ha : a e
+    · simp only [ha, Bool.false_eq_true, false_or] at he
+      simpa only [Bool.false_eq_true, ↓reduceIte] using ok_pure ⟨ha, he⟩
+    · simpa only [↓reduceIte] using hl
+
+theorem ok_iteration {α : Type} {P : α → Prop} (c : Ctx M) {body : StateT Frame M α}
     (h : Ok P body) : Ok P (iteration c body) := by
   unfold iteration
   split
   · exact ok_bind fun _ => h
   · exact h
 
-theorem ok_ite {σ α : Type} {P : α → Prop} {c : Prop} [Decidable c] {x y : Zig.MM σ α}
+theorem ok_ite {σ α : Type} {P : α → Prop} {c : Prop} [Decidable c] {x y : StateT σ M α}
     (hx : Ok P x) (hy : Ok P y) : Ok P (if c then x else y) := by
   split <;> assumption
 
-theorem ok_mono {σ α : Type} {P Q : α → Prop} {x : Zig.MM σ α} (h : Ok P x) (hpq : ∀ a, P a → Q a) :
-    Ok Q x := fun s m r hr => hpq _ (h s m r hr)
+theorem ok_mono [LawfulMonad M] {σ α : Type} {P Q : α → Prop} {x : StateT σ M α} (h : Ok P x)
+    (hpq : ∀ a, P a → Q a) : Ok Q x := by
+  have := ok_bind' h fun a ha => ok_pure (hpq a ha)
+  rwa [bind_pure] at this
+
+variable [LawfulMonad M]
 
 /-- A well-formed body exits only to the blocks and loops it names (`wfBody`). -/
-theorem execBody_ok (c : Ctx) : ∀ l env (bs ls : List InstId), wfBody bs ls l = true →
+theorem execBody_ok (c : Ctx M) : ∀ l env (bs ls : List InstId), wfBody bs ls l = true →
     Ok (fun e => exitOk bs ls e = true) (execBody c l env) := by
   apply execBody.induct c
     (motive2 := fun i rest env => ∀ bs ls, wfInst bs ls i = true → wfBody bs ls rest = true →
@@ -5014,13 +5051,15 @@ theorem execBody_ok (c : Ctx) : ∀ l env (bs ls : List InstId), wfBody bs ls l 
 
 /-- A loop of a well-formed body leaves only to an enclosing block or loop, never by its own
 `repeat`. -/
-theorem execLoop_ok (c : Ctx) (id : InstId) (body : Array Inst) (env : Env) (bs ls : List InstId)
+theorem execLoop_ok (c : Ctx M) (id : InstId) (body : Array Inst) (env : Env) (bs ls : List InstId)
     (h : wfBody bs (id :: ls) body.toList = true) :
     Ok (fun e => Exit.again id e = false ∧ exitOk bs ls e = true) (execLoop c id body env) := by
   simp only [execLoop]
   refine ok_loop (ok_iteration c (ok_mono (execBody_ok c _ env bs (id :: ls) h) ?_))
   intro e he
   cases e <;> simp_all [exitOk, Exit.again]
+
+end Ok
 
 theorem Result.map_ok {α β : Type} {f : α → β} {x : Result α} {r : α} (h : x.run = some (.ok r)) :
     (f <$> x).run = some (.ok (f r)) := by
