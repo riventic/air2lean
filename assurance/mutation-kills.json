@@ -5032,14 +5032,56 @@
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "da02b4b3837a73af5c9b8a18e78b47980e1b9336b0dcf276c2363031a34d7acd"
+      "block_sha256": "f8efa90eca57766fac520d28088cf6e57cf19c44cf78295cfb72ba4592c054ec"
+    },
+    "tests/roadmap/libm-contract/mutations.py#libm-call-ignores-oracle": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/libm-contract/check.sh"
+      },
+      "block_sha256": "f8efa90eca57766fac520d28088cf6e57cf19c44cf78295cfb72ba4592c054ec"
+    },
+    "tests/roadmap/libm-contract/mutations.py#libm-folds-one-mode": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/libm-contract/check.sh"
+      },
+      "block_sha256": "f8efa90eca57766fac520d28088cf6e57cf19c44cf78295cfb72ba4592c054ec"
+    },
+    "tests/roadmap/libm-contract/mutations.py#libm-folds-unknown-excluded": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/libm-contract/check.sh"
+      },
+      "block_sha256": "f8efa90eca57766fac520d28088cf6e57cf19c44cf78295cfb72ba4592c054ec"
+    },
+    "tests/roadmap/libm-contract/mutations.py#libm-pick-ignores-folds": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/libm-contract/check.sh"
+      },
+      "block_sha256": "f8efa90eca57766fac520d28088cf6e57cf19c44cf78295cfb72ba4592c054ec"
+    },
+    "tests/roadmap/libm-contract/mutations.py#libm-pick-never-compiler": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/libm-contract/check.sh"
+      },
+      "block_sha256": "f8efa90eca57766fac520d28088cf6e57cf19c44cf78295cfb72ba4592c054ec"
+    },
+    "tests/roadmap/libm-contract/mutations.py#libm-rule-named-routine": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/libm-contract/check.sh"
+      },
+      "block_sha256": "f8efa90eca57766fac520d28088cf6e57cf19c44cf78295cfb72ba4592c054ec"
     },
     "tests/roadmap/libm-contract/mutations.py#log-domain-includes-zero": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "da02b4b3837a73af5c9b8a18e78b47980e1b9336b0dcf276c2363031a34d7acd"
+      "block_sha256": "f8efa90eca57766fac520d28088cf6e57cf19c44cf78295cfb72ba4592c054ec"
     },
     "tests/roadmap/local-parent/mutations.py#lost_outer_alias": {
       "killed_by": {
