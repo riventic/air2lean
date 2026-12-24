@@ -3805,13 +3805,16 @@ where
       return ← closeWith g (← `(tactic| exact fun _ => $lem rfl))
     closeWith g (← `(tactic| exact fun _ => rfl))
 
-/-- The struct type, size, field tuples and parts of a record dictionary: the arguments of the
-`Enc.record` that `inst` is by definition. -/
-partial def recordArgs? (inst : Expr) : MetaM (Option (Array Expr)) := do
+/-- The arguments of the dictionary former `c` (of arity `n`: `Enc.record`, `Enc.tagged`) that the
+dictionary `inst` is by definition. -/
+partial def dictArgs? (c : Name) (n : Nat) (inst : Expr) : MetaM (Option (Array Expr)) := do
   let inst := inst.consumeMData.headBeta
-  if inst.isAppOfArity ``Zig.Enc.record 7 then return some inst.getAppArgs
+  if inst.isAppOfArity c n then return some inst.getAppArgs
   let some e ← withDefault (unfoldDefinition? inst) | return none
-  recordArgs? e
+  dictArgs? c n e
+
+/-- The struct type, size, field tuples and parts of a record dictionary. -/
+def recordArgs? (inst : Expr) : MetaM (Option (Array Expr)) := dictArgs? ``Zig.Enc.record 7 inst
 
 /-- An instance of `ty = LawfulEnc U inst`: synthesized, for a type stored as an integer (an enum,
 a packed struct) from the integer's (`bitsLawfulEnc?`), for a record dictionary from its fields'
@@ -3915,18 +3918,22 @@ where
   unless ← isDefEq (← inferType pf) ty do return none
   return some pf
 
-/-! ## Tagged unions (`UnionPayload`, `Decodes`; `Tagged.lean`, ledger #layout-types-case)
+/-! ## Tagged unions (`UnionPayload`, `Decodes`, `Enc.ReadsBack`; `Tagged.lean`, ledger
+#layout-types-case, #stored-union-payload)
 
 A side goal about the bytes of a tagged union, `UnionPayload σ U o s ?x` (a payload read; `s` the
-value in the state) or `Decodes σ bs v` (written tag and payload bytes; `v` the value a
-postcondition names), is proved by the library law (`UnionPayload.tagged`,
-`Decodes.tagged_tag_payload`, `Decodes.tagged_payload_tag`) at the value's arm `c y` (`armOf?`: a
-constructor with one field). The law's obligations are closed in order: its instance is the
-union's registered one, which is `Enc.tagged` (`rfl`, fixing the layout and the arms); its
-conclusion is the goal; the arm's decoding (`rfl`); each tag's decoding names its tag (cases over
-the tag); the constructor is injective; the offsets (`decide`); the tag's and the payload's
-`LawfulEnc` (`lawfulEncOf?`). The size of the bytes written over is a side goal of the walk (a
-fact). Any other value or encoding gives none: the rules do not apply. -/
+value in the state), `Decodes σ bs v` (written tag and payload bytes; `v` the value a
+postcondition names) or `Enc.ReadsBack enc d v` (the value `v` read back from its encoding), is
+proved by the library law (`UnionPayload.tagged`, `Decodes.tagged_tag_payload`,
+`Decodes.tagged_payload_tag`, `Enc.ReadsBack.tagged`) at the value's arm `c y` (`armOf?`: a
+constructor with one field; `Enc.ReadsBack.tagged_void` at any other value: a field without a
+payload). The law's obligations are closed in order: its conclusion is the goal, which fixes the
+payload's dictionary of a read; its instance is the union's, which is `Enc.tagged` (`rfl`, fixing the
+layout and the arms); the arm's parts and decoding (`rfl`, fixing the payload's dictionaries of a
+value read back); each tag's decoding names its tag (cases over the tag); the constructor is
+injective; the offsets (`decide`); the tag's and the payload's `LawfulEnc` (`lawfulEncOf?`). The size
+of the bytes written over and a payload's own `Enc.ReadsBack` are side goals of the walk. Any other
+value or encoding gives none: the rules do not apply. -/
 
 /-- The arm `(c, y)` of a value `s = c y`: a constructor with one field (a union's payload). -/
 def armOf? (s : Expr) : MetaM (Option (Expr × Expr)) := do
@@ -3936,9 +3943,19 @@ def armOf? (s : Expr) : MetaM (Option (Expr × Expr)) := do
   unless ci.numFields == 1 && s.getAppNumArgs == ci.numParams + 1 do return none
   return some (s.appFn!, s.appArg!)
 
-/-- The tagged-union law `lem` (`Tagged.lean`) proving the side goal `t` at the arm `c y`: the
-proof and the goals it leaves (the size of the bytes written over), or `none`. -/
-def taggedLaw? (lem : Name) (c y t : Expr) : TacticM (Option (Expr × List MVarId)) := do
+/-- Close `∀ xs, l = r` by `rfl`: the unification of the sides, which may fix unknowns of the goal. -/
+def closeRfl (g : MVarId) : MetaM Bool := g.withContext do
+  forallTelescope (← instantiateMVars (← g.getType)) fun xs t => do
+    let some (_, l, r) := t.eq? | return false
+    unless ← isDefEq l r do return false
+    g.assign (← mkLambdaFVars xs (← mkExpectedTypeHint (← mkEqRefl l) (← instantiateMVars t)))
+    return true
+
+/-- The tagged-union law `lem` (`Tagged.lean`) proving the side goal `t` at the arm `c y`, or at the
+value `v` without one (`given`: the law's arguments by name): the proof and the goals it leaves
+(the size of the bytes written over, the payload read back), or `none`. -/
+def taggedLaw? (lem : Name) (given : List (Name × Expr)) (t : Expr) :
+    TacticM (Option (Expr × List MVarId)) := do
   let s ← saveState
   let r ← try go catch ex => do trace[fsym] "tagged union law {lem}: {ex.toMessageData}"; pure none
   if r.isNone then s.restore
@@ -3949,19 +3966,23 @@ where go : TacticM (Option (Expr × List MVarId)) := do
   let names ← forallTelescopeReducing fty fun xs _ => xs.mapM (·.fvarId!.getUserName)
   let (ms, bis, concl) ← forallMetaTelescopeReducing fty
   let arg (n : Name) : Option Expr := (names.findIdx? (· == n)).map (ms[·]!)
-  let (some mσ, some mU, some mc, some my, some mi) := (arg `σ, arg `U, arg `c, arg `y, arg `hinst)
-    | return none
-  let .forallE _ U σ _ ← whnf (← inferType c) | return none
-  if σ.hasLooseBVars then return none
-  unless ← isDefEq mσ σ <&&> isDefEq mU U <&&> isDefEq mc c <&&> isDefEq my y do return none
-  -- the registered instances (the union's, the payload's)
+  let some mi := arg `hinst | return none
+  for (n, e) in given do
+    let some m := arg n | return none
+    -- (the type first: a constructor's payload type and union)
+    unless ← isDefEq (← inferType m) (← inferType e) <&&> isDefEq m e do return none
+  -- a law about a stored value states the dictionaries: the goal's (a payload read at its declared
+  -- error set, whose type has another registered one)
+  unless t.isAppOfArity ``Zig.Decodes 4 do
+    unless ← isDefEq concl t do return none
+  -- else the registered instances (the union's, the payload's)
   for i in [0:ms.size] do
-    if bis[i]!.isInstImplicit then
+    if bis[i]!.isInstImplicit && !(← ms[i]!.mvarId!.isAssigned) then
       let some inst ← trySynth? (← instantiateMVars (← inferType ms[i]!)) | return none
       unless ← isDefEq ms[i]! inst do return none
   let some (_, inst, tagged) := (← instantiateMVars (← inferType mi)).eq? | return none
   unless ← isDefEq inst tagged do
-    trace[fsym] "tagged union law: the encoding of {σ} is not `Enc.tagged`"; return none
+    trace[fsym] "tagged union law: {inst} is not `Enc.tagged`"; return none
   mi.mvarId!.assign (← mkEqRefl inst)
   unless ← isDefEq concl t do
     trace[fsym] "tagged union law {lem}: {← instantiateMVars concl} is not {t}"; return none
@@ -3969,10 +3990,10 @@ where go : TacticM (Option (Expr × List MVarId)) := do
   for i in [0:ms.size] do
     let m := ms[i]!.mvarId!
     if ← m.isAssigned then continue
-    if names[i]! == `hs then left := m :: left; continue
+    if names[i]! == `hs || names[i]! == `hy then left := m :: left; continue
     let ty ← instantiateMVars (← m.getType)
     let ok ← match names[i]! with
-      | `hdec => closeWith m (← `(tactic| exact fun _ => rfl))
+      | `henc | `hparts | `hdec => closeRfl m
       | `hresp => closeWith m (← `(tactic| (intro t bs v h; cases t <;>
           first
           | exact Zig.arm_tag_bind h (fun _ => rfl)
@@ -3980,7 +4001,7 @@ where go : TacticM (Option (Expr × List MVarId)) := do
           | exact Zig.arm_tag_throw h)))
       | `hinj => do
         -- (the constructor's injectivity theorem, `C.inj`)
-        let some cn := c.getAppFn.constName? | pure false
+        let some cn := (given.lookup `c).bind (·.getAppFn.constName?) | pure false
         closeWith m (← `(tactic| exact fun _ h => $(mkIdent (cn ++ `inj)) h))
       | `hfit | `htfit | `hapart => closeWith m (← `(tactic| decide))
       | `hlt | `hlu => do
@@ -3996,17 +4017,23 @@ where go : TacticM (Option (Expr × List MVarId)) := do
   if pf.hasSyntheticSorry then return none
   return some (pf, left)
 
-/-- Prove a side goal `UnionPayload σ U o s ?x` or `Decodes σ bs v` about a tagged union's bytes
-(the payload or the value assigned): the proof and the goals it leaves. -/
+/-- Prove a side goal `UnionPayload σ U o s ?x`, `Decodes σ bs v` or `Enc.ReadsBack enc d v` about a
+tagged union's bytes (the payload or the value assigned): the proof and the goals it leaves. -/
 def taggedGoal (t : Expr) : TacticM (Option (Expr × List MVarId)) := do
   let t ← instantiateMVars t
+  let arm? (v : Expr) : TacticM (Option (List (Name × Expr))) := do
+    return (← armOf? v).map fun (c, y) => [(`c, c), (`y, y)]
   if t.isAppOfArity ``Zig.UnionPayload 7 then
-    let some (c, y) ← armOf? (t.getArg! 5) | return none
-    taggedLaw? ``Zig.UnionPayload.tagged c y t
+    let some a ← arm? (t.getArg! 5) | return none
+    taggedLaw? ``Zig.UnionPayload.tagged a t
+  else if t.isAppOfArity ``Zig.Enc.ReadsBack 4 then
+    let v := t.getArg! 3
+    if let some a ← arm? v then taggedLaw? ``Zig.Enc.ReadsBack.tagged a t
+    else taggedLaw? ``Zig.Enc.ReadsBack.tagged_void [(`v, v)] t
   else
-    let some (c, y) ← armOf? (t.getArg! 3) | return none
-    if let some r ← taggedLaw? ``Zig.Decodes.tagged_tag_payload c y t then return some r
-    taggedLaw? ``Zig.Decodes.tagged_payload_tag c y t
+    let some a ← arm? (t.getArg! 3) | return none
+    if let some r ← taggedLaw? ``Zig.Decodes.tagged_tag_payload a t then return some r
+    taggedLaw? ``Zig.Decodes.tagged_payload_tag a t
 
 /-- The unassigned instance arguments of a lemma (`LawfulEnc U`, a class of propositions too)
 by synthesis, where it succeeds; a struct's `LawfulEnc` from its layout (`lawfulEncOf?`), a packed
@@ -4238,6 +4265,8 @@ where
       let some (pf, left) ← g.withContext (taggedGoal t) | return none
       g.assign pf
       go' (left.map (·, depth) ++ rest)
+    else if ← g.withContext (readsBackStep g t) then
+      go' rest
     else
       -- (a hypothesis with unknowns that a later provider goal of the same lemma fixes: after it)
       if depth > 0 && t.hasExprMVar then
@@ -4277,6 +4306,41 @@ where
           !(← instantiateMVars (← g.getType)).hasExprMVar then
         if ← arith g (quick := true) then return some left
       return some (g :: left)
+  /-- A value read back from its encoding, `Enc.ReadsBack enc d v` (or the fields of a struct,
+  `Enc.Parts.ReadsBack`), by the shape of the dictionary `d`: a tagged union at its arm
+  (`taggedGoal`), else the pure lemmas (`Mem/ReadsBack.lean`), whose premises are side goals here (a
+  payload's `LawfulEnc` from its layout, a payload that is a tagged union). A premise of the same
+  kind is about a part of `d`, so the search ends without a bound of its own. -/
+  readsBackStep (g : MVarId) (t : Expr) : TacticM Bool := do
+    let union := t.isAppOfArity ``Zig.Enc.ReadsBack 4
+    unless union || t.isAppOfArity ``Zig.Enc.Parts.ReadsBack 4 do return false
+    if t.hasExprMVar then return false
+    let close (cand : TacticM (Option (Expr × List MVarId))) : TacticM Bool := do
+      let s ← saveState
+      try
+        if let some (pf, left) ← cand then
+          if let some [] ← solveSides left then
+            let pf ← instantiateMVars pf
+            unless pf.hasExprMVar do g.assign pf; return true
+      catch ex => trace[fsym] "read back: {ex.toMessageData}"
+      s.restore
+      return false
+    if union then
+      if (← dictArgs? ``Zig.Enc.tagged 8 (t.getArg! 2)).isSome then
+        if ← close (taggedGoal t) then return true
+    let some names := (fsymRuleExt.getState (← getEnv)).pures.find? (headKey t) | return false
+    for n in names.reverse do
+      let lemma? : TacticM (Option (Expr × List MVarId)) := do
+        let r ← mkConstWithFreshMVarLevels n
+        let (args, _, concl) ← forallMetaTelescope (← inferType r)
+        unless ← withReducibleAndInstances (isDefEq concl t) do return none
+        synthInstArgs args
+        let left ← args.filterM fun a => do
+          if ← a.mvarId!.isAssigned then return false
+          isProp (← inferType a)
+        return some (mkAppN r args, left.toList.map (·.mvarId!))
+      if ← close lemma? then return true
+    return false
   /-- The bytes of a struct, `ReadsAt q n (fun bs => Enc.decode bs = pure ?v) P` for a struct
   that decodes its fields one after the other (`structFields?`): each field's bytes (a provider
   goal again, so a field is read from the part that owns it, or from its own fields), the
@@ -9190,6 +9254,39 @@ def refutedSide (left : List MVarId) : TacticM Bool :=
       s.restore
       restoreArith
 
+/-- **A fact that lists the values of a variable** of the side conditions `φs` (ledger
+#stored-union-payload): a disjunction, or a definition that is one (a contract's result `FileWrote …
+r`: canceled, a count, an error), each of whose cases gives the variable's value (`r = …`, under
+`∃` and `∧`). A side condition about that value (`Enc.ReadsBack` of a stored error union) is
+decided in each case, where `r` alone decides nothing. The fact and its disjunction. -/
+def casesFact? (φs : List Expr) : MetaM (Option (FVarId × Expr)) := do
+  -- (a value with constructors to match on; a number's cases are the arithmetic's)
+  let vs ← (φs.foldl (init := {}) fun s φ => collectFVars s φ).fvarIds.filterM fun v => do
+    let .const tn _ := (← whnfR (← inferType (.fvar v))).getAppFn | return false
+    return (← caseInduct? tn).any (!·.isRec)
+  if vs.isEmpty then return none
+  -- every case of `t` gives the value of `v`
+  let rec gives (v : FVarId) (t : Expr) (fuel : Nat) : MetaM Bool := do
+    let fuel + 1 := fuel | return false
+    let t ← whnfR t
+    if t.isAppOfArity ``Or 2 then return (← gives v (t.getArg! 0) fuel) && (← gives v (t.getArg! 1) fuel)
+    if t.isAppOfArity ``And 2 then return (← gives v (t.getArg! 0) fuel) || (← gives v (t.getArg! 1) fuel)
+    if t.isAppOfArity ``Exists 2 then
+      return ← lambdaTelescope (t.getArg! 1) fun _ b => gives v b fuel
+    let some (_, l, r) := t.eq? | return false
+    return (l == .fvar v && !r.isFVar) || (r == .fvar v && !l.isFVar)
+  for d in (← propHyps).reverse do
+    let ty ← instantiateMVars d.type
+    unless vs.any (ty.containsFVar ·) do continue
+    let t ← whnfR ty
+    let t ← if t.isAppOfArity ``Or 2 then pure t else
+      match ← withDefault (unfoldDefinition? t) with
+      | some t' => whnfR t'
+      | none => continue
+    unless t.isAppOfArity ``Or 2 do continue
+    if ← vs.anyM fun v => return ty.containsFVar v && (← gives v t 16) then return some (d.fvarId, t)
+  return none
+
 /-- **A ghost argument to split at a branch** (a list walk's cursor test, ledger
 #list-walk-step): a variable `d` of a recursive type (a list; not `Nat`, which is arithmetic) that
 is an argument of a state atom that does not unfold because its definition is by cases on `d`
@@ -10203,6 +10300,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let φs ← left.mapM fun m => do instantiateMVars (← m.getType)
     s1.restore
     restoreInspectArith
+    -- (a fact that lists the values of a variable of the condition first: `casesFact?`)
+    if let some (h, ty) ← casesFact? φs then
+      trace[fsym] "split on the values of a variable of the side conditions {φs}: {ty}"
+      return ← casesWalk (← g.replaceLocalDeclDefEq h ty) (.fvar h) user extra fuel
     -- (never an instance: it is synthesized or not, `refutedSide`)
     if let some φ ← φs.findM? fun φ => return !φ.hasExprMVar && !φ.hasSyntheticSorry &&
         (← isClass? φ).isNone then

@@ -8,8 +8,10 @@ A local whose address escapes is a stack block (`allocStack`): `fsym` holds its 
 full extent, `up (bytesAt p A S K bs) ⋆ bext b S K`, until `FTotalTriple.free` gives the block
 back. The `@[fsym]` rules here are the stores and loads at the start of such a block:
 `storeBytesBlock` (raw bytes, `storeUndef`), `storeBlock`, `loadBlock`, `loadBlock_stored` (a
-load of what a store wrote) and `loadBlock_u8` (the first item of a `u8` buffer), and at byte `k`
-of its bytes `storeBytesAt` and `loadBytesAt` (a field). They are the
+load of what a store wrote) and `loadBlock_u8` (the first item of a `u8` buffer), `storeBlock` and
+`loadBlock` for a value of a type without a law (`Enc.ReadsBack`: `storeBlock_readsBack`,
+`loadBlock_readsBack`), and at byte `k` of its bytes `storeBytesAt` and `loadBytesAt` (a field).
+They are the
 native byte rules of `Mem/Ops` (`storeBytes_bytesAt`, `load_bytesAt`, no legacy lifting) at
 byte 0, with the extent framed.
 
@@ -25,6 +27,13 @@ rule (the `@[fsym]` rules above, `Mem/Ops`, `Mem/Block`) lifted by `FTTriple.ofS
 namespace Zig
 
 open FAssn
+
+/-- The dictionary `d` reads the value `v` back from the bytes `enc v`; `enc` is the `encode` of the
+dictionary that stored it. The law of one value, where `LawfulEnc` is the law of a type: a
+dictionary that names errors reads back only the errors of its set (`Mem/ReadsBack.lean`). -/
+structure Enc.ReadsBack {α : Type} (enc : α → Array Byte) (d : Enc α) (v : α) : Prop where
+  size_encode : (enc v).size = d.size
+  decode_encode : d.decode (enc v) = pure v
 
 section Block
 
@@ -42,6 +51,18 @@ variable {T : Type} [Enc T] {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array By
     (K := K) (al := al) hn (by omega) (by simpa using ha) hK).frame (R := bext b S K)
   simpa only [Int.natCast_zero, Ptr.add_zero] using t
 
+/-- `storeBlock` for a value that a dictionary reads back (`Enc.ReadsBack`): its size is the
+dictionary's, where no law of the type gives it. Declared before `storeBlock`, so tried after it. -/
+@[fsym] theorem FTotalTriple.storeBlock_readsBack {w : T} (_hpb : p.block = some b)
+    (hn : 0 < Enc.size T) (hk : Enc.size T ≤ bs.size) (ha : (A + p.off.toNat) % al = 0)
+    (hK : K ≠ .constGlobal) (h : Enc.ReadsBack Enc.encode (inferInstanceAs (Enc T)) w) :
+    FTotalTriple (up (bytesAt p A S K bs) ⋆ bext b S K) (Zig.store al p w)
+      (fun _ => up (bytesAt p A S K (writeBytes bs 0 (Enc.encode w))) ⋆ bext b S K) := by
+  have hs : (Enc.encode w).size = Enc.size T := h.size_encode
+  have t := (FTotalTriple.store_bytesAt (q := p) (k := 0) (bs := bs) (A := A) (S := S) (K := K)
+    w (hs ▸ hn) (by omega) (by simpa using ha) hK).frame (R := bext b S K)
+  simpa only [Int.natCast_zero, Ptr.add_zero] using t
+
 /-- **A store at the start of a block's bytes** held with the block's extent (an escaping local):
 the bytes become the value's, followed by the rest. -/
 @[fsym] theorem FTotalTriple.storeBlock (w : T) (_hpb : p.block = some b)
@@ -52,6 +73,24 @@ the bytes become the value's, followed by the rest. -/
   have t := (FTotalTriple.store_bytesAt (q := p) (k := 0) (bs := bs) (A := A) (S := S) (K := K)
     w hn (by omega) (by simpa using ha) hK).frame (R := bext b S K)
   simpa only [Int.natCast_zero, Ptr.add_zero] using t
+
+/-- **A load, with the dictionary of `T`, of the value that another dictionary stored** at the start
+of a block's bytes (`storeBlock`): it reads that value (`Enc.ReadsBack`). Declared before
+`loadBlock`, so tried after it. -/
+@[fsym] theorem FTotalTriple.loadBlock_readsBack {enc : T → Array Byte} {w : T}
+    (hpb : p.block = some b) (hn : 0 < Enc.size T) (hk : Enc.size T ≤ bs.size)
+    (ha : (A + p.off.toNat) % al = 0) (h : Enc.ReadsBack enc (inferInstanceAs (Enc T)) w) :
+    FTotalTriple (up (bytesAt p A S K (writeBytes bs 0 (enc w))) ⋆ bext b S K) (Zig.load T al p)
+      (fun x => ⟪x = w⟫ ⋆ (up (bytesAt p A S K (writeBytes bs 0 (enc w))) ⋆ bext b S K)) := by
+  have hw : (enc w).size = Enc.size T := h.size_encode
+  have hx := extract_writeBytes bs 0 (enc w) (by omega)
+  rw [hw, Nat.zero_add] at hx
+  have t := (FTotalTriple.load_bytesAt (q := p) (k := 0) (bs := writeBytes bs 0 (enc w)) (A := A)
+    (S := S) (K := K) (al := al) (v := w) hn
+    (by rw [writeBytes_size _ _ _ (by omega)]; omega) (by simpa using ha)
+    (by rw [Nat.zero_add, hx]; exact h.decode_encode)).frame (R := bext b S K)
+  simp only [Int.natCast_zero, Ptr.add_zero] at t
+  exact t.post fun _ _ h => sep_assoc h
 
 /-- **A load at the start of a block's bytes** held with the block's extent, whose first bytes
 decode to `v`. -/

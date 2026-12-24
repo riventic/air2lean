@@ -1,5 +1,6 @@
 import ZigLean.Sep.Mem.Parts
 import ZigLean.Sep.Mem.Arr
+import ZigLean.Sep.Mem.Local
 import ZigLean.Mem.Tuple
 
 /-!
@@ -18,7 +19,10 @@ the struct (`of_pieces`: the decoding reads no padding byte). Everything else is
   gap's bytes (row #79);
 * `StructLayout.join`: the converse, the pieces' labels read from the memory (row #79);
 * `pts_fold_encode`, `pts_fold_write` (`@[fsym_view]`): owned bytes that are a lawful value's
-  encoding (a stored struct) are that value's `pts` (row #78).
+  encoding (a stored struct) are that value's `pts` (row #78);
+* `pts_fold_readsBack` (`@[fsym_view]`): the same for one value that a dictionary reads back
+  (`Enc.ReadsBack`), for a type without a law (row #stored-union-payload);
+  `Enc.ReadsBack.record`: a struct from its fields.
 
 **Padding.** `Enc.fields` writes `.undef` into padding and the generated decoding never reads it,
 so `decode (encode v) = v` holds with padding, and a `pts` (existential over its bytes) does not
@@ -459,6 +463,16 @@ post, the bytes exactly the value's size). -/
 
 end Fold
 
+/-- **A value stored over all of a block's bytes is its `pts`** at each dictionary that reads it
+back: `pts_fold_write` for one value (`ReadsBack`) instead of a lawful type. -/
+@[fsym_view] theorem pts_fold_readsBack {T : Type} {e : Enc T} [d : Enc T] {p : Ptr} {A S a : Nat}
+    {K : BlockKind} {bs : Array Byte} {v : T} (hs : bs.size = Enc.size T)
+    (ha : (A + p.off.toNat) % a = 0) (hK : K ≠ .constGlobal) (h : Enc.ReadsBack e.encode d v) :
+    EUpd (up (bytesAt p A S K (writeBytes bs 0 (e.encode v)))) (up (Zig.pts p a v)) := by
+  rw [writeBytes_all (h.size_encode.trans hs.symm)]
+  exact EUpd.of_imp fun _ hb => FTotalTriple.up_pts_iff_bytesAt.mpr
+    ⟨A, S, K, _, ⟨ha, h.size_encode, h.decode_encode, hK⟩, hb⟩
+
 end Zig
 
 /-! ## A struct's record dictionary reads back what it writes (`Enc.record_lawful`)
@@ -477,56 +491,80 @@ def Enc.Parts.Lawful : {τ : Type} → Enc.Parts τ → Prop
   | _, .last _ enc => @LawfulEnc _ enc
   | _, .cons _ enc rest => @LawfulEnc _ enc ∧ rest.Lawful
 
+/-- The fields `ds` read the values `t` back from what the fields `es`, at the same offsets, wrote:
+the law of one value (`Enc.ReadsBack`), field by field. -/
+inductive Enc.Parts.ReadsBack : {τ : Type} → Enc.Parts τ → Enc.Parts τ → τ → Prop
+  | last {α : Type} {off : Nat} {e d : Enc α} {t : α} (h : Enc.ReadsBack e.encode d t) :
+    Enc.Parts.ReadsBack (.last off e) (.last off d) t
+  | cons {α β : Type} {off : Nat} {e d : Enc α} {es ds : Enc.Parts β} {t : α × β}
+    (h : Enc.ReadsBack e.encode d t.1) (hr : Enc.Parts.ReadsBack es ds t.2) :
+    Enc.Parts.ReadsBack (.cons off e es) (.cons off d ds) t
+
 /-- Each field's byte range `(offset, size)`. -/
 def Enc.Parts.ranges : {τ : Type} → Enc.Parts τ → List (Nat × Nat)
   | _, .last off enc => [(off, enc.size)]
   | _, .cons off enc rest => (off, enc.size) :: rest.ranges
 
-/-- The parts of lawful fields have the fields' ranges. -/
-theorem Enc.Parts.partSizes_parts : ∀ {τ : Type} (ps : Enc.Parts τ), ps.Lawful → ∀ t : τ,
-    Zig.partSizes (ps.parts t) = ps.ranges
-  | _, .last _ enc, hl, t => by
-    simp only [Enc.Parts.parts, Zig.partSizes, List.map_cons, List.map_nil, Enc.Parts.ranges,
-      @LawfulEnc.size_encode _ enc hl t]
-  | _, .cons _ enc rest, hl, t => by
-    simp only [Enc.Parts.parts, Zig.partSizes, List.map_cons, Enc.Parts.ranges,
-      @LawfulEnc.size_encode _ enc hl.1 t.1]
-    exact congrArg _ (rest.partSizes_parts hl.2 t.2)
+theorem Enc.Parts.Lawful.readsBack : ∀ {τ : Type} {ps : Enc.Parts τ}, ps.Lawful → ∀ t : τ,
+    Enc.Parts.ReadsBack ps ps t
+  | _, .last _ enc, hl, t => .last ⟨@LawfulEnc.size_encode _ enc hl t, @LawfulEnc.decode_encode _ enc hl t⟩
+  | _, .cons _ enc _, hl, t =>
+    .cons ⟨@LawfulEnc.size_encode _ enc hl.1 t.1, @LawfulEnc.decode_encode _ enc hl.1 t.1⟩
+      (Enc.Parts.Lawful.readsBack hl.2 t.2)
 
-/-- After any parts `pre`, lawful fields that fit read back their values. -/
-theorem Enc.Parts.reads_fields {N : Nat} : ∀ {τ : Type} (ps : Enc.Parts τ), ps.Lawful →
-    ∀ (pre : List (Nat × Array Byte)) (t : τ),
-    Zig.LayoutOk N (Zig.partSizes (pre ++ ps.parts t)) = true →
-    ps.Reads (Enc.fields N (pre ++ ps.parts t)) t
-  | _, .last off enc, hl, pre, t, h => by
-    have hs := @LawfulEnc.size_encode _ enc hl t
+/-- The parts of fields that are read back have the fields' ranges. -/
+theorem Enc.Parts.ReadsBack.partSizes_parts {τ : Type} {es ds : Enc.Parts τ} {t : τ}
+    (h : Enc.Parts.ReadsBack es ds t) : Zig.partSizes (es.parts t) = ds.ranges := by
+  induction h with
+  | last h => simp only [Enc.Parts.parts, Zig.partSizes, List.map_cons, List.map_nil,
+      Enc.Parts.ranges, h.size_encode]
+  | cons h _ ih =>
+    simp only [Enc.Parts.parts, Zig.partSizes, List.map_cons, Enc.Parts.ranges, h.size_encode]
+    exact congrArg _ ih
+
+/-- After any parts `pre`, fields that fit read back their values. -/
+theorem Enc.Parts.ReadsBack.reads_fields {N : Nat} {τ : Type} {es ds : Enc.Parts τ} {t : τ}
+    (hr : Enc.Parts.ReadsBack es ds t) : ∀ (pre : List (Nat × Array Byte)),
+    Zig.LayoutOk N (Zig.partSizes (pre ++ es.parts t)) = true →
+    ds.Reads (Enc.fields N (pre ++ es.parts t)) t := by
+  induction hr with
+  | @last _ off e d t hb =>
+    intro pre h
     simp only [Enc.Parts.parts] at h ⊢
     refine .last ?_
-    show Enc.decode (Array.extract _ off (off + enc.size)) = _
-    rw [← hs, Zig.fields_extract (post := []) h, @LawfulEnc.decode_encode _ enc hl t]
-  | _, .cons off enc rest, hl, pre, t, h => by
-    have hs := @LawfulEnc.size_encode _ enc hl.1 t.1
+    show d.decode (Array.extract _ off (off + d.size)) = _
+    rw [← hb.size_encode, Zig.fields_extract (post := []) h, hb.decode_encode]
+  | @cons _ _ off e d es ds t hb _ ih =>
+    intro pre h
     simp only [Enc.Parts.parts] at h ⊢
     refine .cons ?_ ?_
-    · show Enc.decode (Array.extract _ off (off + enc.size)) = _
-      rw [← hs, Zig.fields_extract h, @LawfulEnc.decode_encode _ enc hl.1 t.1]
-    · have e : pre ++ (off, enc.encode t.1) :: rest.parts t.2 =
-          (pre ++ [(off, enc.encode t.1)]) ++ rest.parts t.2 := by simp
-      show rest.Reads (Enc.fields N (pre ++ (off, enc.encode t.1) :: rest.parts t.2)) t.2
+    · show d.decode (Array.extract _ off (off + d.size)) = _
+      rw [← hb.size_encode, Zig.fields_extract h, hb.decode_encode]
+    · have e : pre ++ (off, e.encode t.1) :: es.parts t.2 =
+          (pre ++ [(off, e.encode t.1)]) ++ es.parts t.2 := by simp
       rw [e] at h ⊢
-      exact rest.reads_fields hl.2 _ t.2 h
+      exact ih _ h
+
+/-- **A struct reads back** when its fields do, fit and do not overlap. -/
+theorem Enc.ReadsBack.record {σ τ : Type} {size align : Nat} {toFields : σ → τ} {ofFields : τ → σ}
+    {es ds : Enc.Parts τ} {v : σ} (h : Enc.Parts.ReadsBack es ds (toFields v))
+    (hok : Zig.LayoutOk size ds.ranges = true) (hof : ofFields (toFields v) = v) :
+    Enc.ReadsBack (Enc.record size align toFields ofFields es).encode
+      (Enc.record size align toFields ofFields ds) v := by
+  have hok' : Zig.LayoutOk size (Zig.partSizes ([] ++ es.parts (toFields v))) = true := by
+    rw [List.nil_append, h.partSizes_parts]; exact hok
+  refine ⟨Zig.fields_size hok', ?_⟩
+  show (Enc.record size align toFields ofFields ds).decode (Enc.fields size (es.parts (toFields v))) = _
+  rw [← List.nil_append (es.parts (toFields v)),
+    Enc.record_decode_of_reads (h.reads_fields [] hok'), hof]
 
 /-- **A struct's record dictionary is lawful** when its fields are, fit and do not overlap. -/
 theorem Enc.record_lawful {σ τ : Type} {size align : Nat} {toFields : σ → τ} {ofFields : τ → σ}
     {ps : Enc.Parts τ} (hl : ps.Lawful) (hok : Zig.LayoutOk size ps.ranges = true)
     (hof : ∀ v, ofFields (toFields v) = v) :
     @LawfulEnc σ (Enc.record size align toFields ofFields ps) := by
-  have hok' (v : σ) : Zig.LayoutOk size (Zig.partSizes ([] ++ ps.parts (toFields v))) = true := by
-    rw [List.nil_append, ps.partSizes_parts hl]; exact hok
-  refine @LawfulEnc.mk σ (Enc.record size align toFields ofFields ps) (fun v => ?_) (fun v => ?_)
-  · exact Zig.fields_size (hok' v)
-  · show (Enc.record size align toFields ofFields ps).decode (Enc.fields size (ps.parts (toFields v))) = _
-    rw [← List.nil_append (ps.parts (toFields v)), Enc.record_decode_of_reads
-      (ps.reads_fields hl [] _ (hok' v)), hof]
+  have h v := Enc.ReadsBack.record (align := align) (hl.readsBack (toFields v)) hok (hof v)
+  exact @LawfulEnc.mk σ (Enc.record size align toFields ofFields ps) (fun v => (h v).size_encode)
+    fun v => (h v).decode_encode
 
 end Zig

@@ -20,7 +20,9 @@ payload) whose decoding is the payload's at byte `po` (`hdec`, the translator's
   a union field write, which compilers emit in either order);
 * `Decodes.tagged_encode`: the encoding of a value with a defined payload reads back;
 * `UnionPayload.tagged`: every byte string of `c y` holds `y` at the payload offset, when each
-  tag's decoding gives a value of that tag (`hresp`) and `c` is injective.
+  tag's decoding gives a value of that tag (`hresp`) and `c` is injective;
+* `Enc.ReadsBack.tagged`, `Enc.ReadsBack.tagged_void`: one value is read back from its encoding when
+  its payload is, for a payload type without a law (an error union over a finite set).
 
 The per-union obligations (the instance is `Enc.tagged`, the arm's decoding, the offsets) are
 discharged by `fsym` for any union the translator generates (`Auto.lean`, §Tagged unions): the
@@ -197,6 +199,66 @@ theorem UnionPayload.tagged (hinst : inst = Enc.tagged size align to tagD tagOf 
     obtain ⟨x, hx, hc⟩ := result_bind_eq_pure ha
     obtain rfl := hinj x (Auto.result_pure_inj hc)
     exact hx
+
+/-! ### One value read back (`Enc.ReadsBack`) -/
+
+variable {arms' : Enc.Arms σ T}
+
+omit inst [Enc U] in
+/-- **A tagged union reads back** when the payload `y` of its active field does: the dictionary with
+the arms `arms` reads `c y` from what the one with the arms `arms'` wrote. No law of the payload's
+type is needed (`Enc.ReadsBack` of the one value). -/
+theorem Enc.ReadsBack.tagged {e d : Enc U} {enc : σ → Array Byte} {inst : Enc σ}
+    (henc : enc = (Enc.tagged size align to tagD tagOf arms').encode)
+    (hinst : inst = Enc.tagged size align to tagD tagOf arms)
+    (hparts : arms'.parts (c y) = [(po, e.encode y)])
+    (hdec : ∀ bs, arms.decode (tagOf (c y)) bs =
+      (@Enc.decodeAt U d bs po : Result U) >>= fun x => pure (c x))
+    (hlt : @LawfulEnc T tagD) (hy : Enc.ReadsBack e.encode d y)
+    (hfit : po + d.size ≤ size) (htfit : to + tagD.size ≤ size)
+    (hapart : po + d.size ≤ to ∨ to + tagD.size ≤ po) : Enc.ReadsBack enc inst (c y) := by
+  subst henc hinst
+  have ht : (tagD.encode (tagOf (c y))).size = tagD.size := hlt.size_encode _
+  have hs := hy.size_encode
+  have he : (Enc.tagged size align to tagD tagOf arms').encode (c y) =
+      writeBytes (writeBytes (Array.replicate size .undef) to (tagD.encode (tagOf (c y)))) po
+        (e.encode y) := by
+    show Enc.fields size ((to, tagD.encode (tagOf (c y))) :: arms'.parts (c y)) = _
+    rw [hparts]; rfl
+  have h1 : (writeBytes (Array.replicate size Byte.undef) to (tagD.encode (tagOf (c y)))).size = size := by
+    rw [writeBytes_size _ _ _ (by rw [Array.size_replicate]; omega), Array.size_replicate]
+  refine ⟨by rw [he, writeBytes_size _ _ _ (by omega)]; exact h1, ?_⟩
+  have hx := extract_writeBytes (Array.replicate size Byte.undef) to (tagD.encode (tagOf (c y)))
+    (by rw [Array.size_replicate]; omega)
+  have hp := extract_writeBytes (writeBytes (Array.replicate size Byte.undef) to
+    (tagD.encode (tagOf (c y)))) po (e.encode y) (by omega)
+  rw [he, Enc.tagged_decode]
+  simp only [Enc.decodeAt]
+  rw [extract_writeBytes_disjoint _ _ _ _ _ (by omega) (by omega) (by omega), ← ht, hx,
+    show tagD.decode (tagD.encode (tagOf (c y))) = pure (tagOf (c y)) from hlt.decode_encode _, pure_bind, hdec]
+  simp only [Enc.decodeAt]
+  rw [← hs, hp, hy.decode_encode, pure_bind]
+
+omit inst [Enc U] in
+/-- `ReadsBack.tagged` for a field without a payload (`void`). -/
+theorem Enc.ReadsBack.tagged_void {v : σ} {enc : σ → Array Byte} {inst : Enc σ}
+    (henc : enc = (Enc.tagged size align to tagD tagOf arms').encode)
+    (hinst : inst = Enc.tagged size align to tagD tagOf arms)
+    (hparts : arms'.parts v = []) (hdec : ∀ bs, arms.decode (tagOf v) bs = pure v)
+    (hlt : @LawfulEnc T tagD) (htfit : to + tagD.size ≤ size) : Enc.ReadsBack enc inst v := by
+  subst henc hinst
+  have ht : (tagD.encode (tagOf v)).size = tagD.size := hlt.size_encode _
+  have he : (Enc.tagged size align to tagD tagOf arms').encode v =
+      writeBytes (Array.replicate size .undef) to (tagD.encode (tagOf v)) := by
+    show Enc.fields size ((to, tagD.encode (tagOf v)) :: arms'.parts v) = _
+    rw [hparts]; rfl
+  have hx := extract_writeBytes (Array.replicate size Byte.undef) to (tagD.encode (tagOf v))
+    (by rw [Array.size_replicate]; omega)
+  refine ⟨by rw [he, writeBytes_size _ _ _ (by rw [Array.size_replicate]; omega)]; exact Array.size_replicate .., ?_⟩
+  rw [he, Enc.tagged_decode]
+  simp only [Enc.decodeAt]
+  rw [← ht, hx, show tagD.decode (tagD.encode (tagOf v)) = pure (tagOf v) from hlt.decode_encode _,
+    pure_bind, hdec]
 
 end Laws
 
