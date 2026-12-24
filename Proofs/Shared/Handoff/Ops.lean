@@ -22,7 +22,7 @@ every layout (`Layout`) and every implementation of the sync objects (`MutexImpl
 - **The sync objects** (each rule takes that the protocol gives the object's environment, `gives`):
   `main`'s and the producer's `lock` and `unlock`, `main`'s condition wait (`wp_cwait`, with the
   contract's client premises from `Proofs/Shared/Handoff/Steps.lean`; `wp_cwaitCancel`, the
-  cancelable one), the producer's `signal` and
+  cancelable one; `wp_cwaitTimeout`, the one with a timeout), the producer's `signal` and
   `set`, `main`'s event wait.
 - **`v` and `ready`**: the producer's stores and `main`'s loads, on the mutex's resource: the
   library's `FLock.Fits.wp_hold`, which the walks apply, with `U_holdStep` and `U_storeHeld`.
@@ -249,6 +249,59 @@ theorem wp_cwaitCancel (cci : CondCancelImpl Tgt ι) (hLc : Lo.c = cci.c) {p q :
       cwait_live hpl hi hc)
   rw [wlast hu.cinv fun u hr => hu.wait0 (CPh.isReg_waits hr)]
   split <;> decide
+
+/-- `ready` is what `main`, the holder of the mutex, read: its held resource `rL` has the byte, also
+in a later state of the protocol. -/
+theorem hasR_held {G G' : ThreadId → Gh} {rL : Res} {m m' : Mem} {rM rM' : Res}
+    (hi : (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m)
+    (hi' : (proto Lo prodOf).inv (upd G' 0 (gH rM' rL { ph := .run })) m') :
+    (G' 1).2.ph.hasR = (G 1).2.ph.hasR := by
+  have key : ∀ {G : ThreadId → Gh} {m : Mem} {rM : Res},
+      (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m →
+      (up (@pts Bool Lo.eb.enc (Lo.st.ptr.add Lo.ro) 1 (G 1).2.ph.hasR) ⋆ fun _ => True) rL := by
+    rintro G m rM ⟨rX, hL, -⟩
+    have h := hL.res 0 (by rw [upd_self]; rfl)
+    rw [upd_self] at h
+    obtain ⟨r₁, r₂, hd, he, -, h₂⟩ := h
+    simp only [upd0_1] at h₂
+    exact sep_comm (⟨r₁, r₂, hd, he, trivial, h₂⟩ : ((fun _ => True) ⋆ _) rL)
+  exact @pts_agree Bool Lo.eb.enc _ _ _ _ _ _ _ _ (key hi') (key hi)
+
+/-- `main`'s part while it can wait with a timeout: the clock's state `K` next to the plain mode. -/
+abbrev timed (K : FAssn) : FAssn := K ⋆ fun r => r.Plain
+
+theorem timed_plain {K : FAssn} {r : Res} (h : timed K r) : r.Plain := by
+  obtain ⟨_, _, -, rfl, -, h⟩ := h; exact h.rsum_right _
+
+/-- **`main`'s condition wait with a timeout** (`CondTimedImpl`), as `wp_cwaitCancel`: `main` holds
+the mutex again and has the clock's state, with a wake-up, with `error.Canceled` or with
+`error.Timeout`. The contract asks for the room and the entry in every later state, since the clock
+may stop: `main` holds the mutex, so `ready` is still what it read (`hasR_held`) and the producer
+is still before its lock (`cwait_ok`). -/
+theorem wp_cwaitTimeout {T : Type} {Ok Expired : T → Prop} (cti : CondTimedImpl Tgt ι Ok Expired)
+    (hLc : Lo.c = cti.c) {p q : Ptr} (hp : p = Lo.WS.ptr) (hq : q = (L Lo).ptr) (io : ι)
+    (hgv : (proto Lo prodOf).Gives (cti.timedEnv io)) {to : T} (hto : Ok to)
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res} (hK : timed (cti.clock io) rM)
+    (hi : (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0)
+    (hr : (G 1).2.ph.hasR = false) :
+    (proto Lo prodOf).WP 0 (cti.waitTimeout p io q to) (fun r G' m' d' => d' < d ∧ m'.current = 0 ∧
+      (r = .ok () ∨ r = .error "Canceled" ∨ r = .error "Timeout" ∧ Expired to) ∧
+      ∃ rM' rL', timed (cti.clock io) rM' ∧
+        (proto Lo prodOf).inv (upd G' 0 (gH rM' rL' { ph := .run })) m') G m d := by
+  obtain ⟨rR, rF, hdis, rfl, hK, hpl⟩ := hK
+  have hr' : ∀ {G₁ : ThreadId → Gh} {m₁ : Mem} {rM' : Res},
+      (proto Lo prodOf).inv (upd G₁ 0 (gH rM' rL { ph := .run })) m₁ →
+      (G₁ 1).2.ph.hasR = false := fun h => (hasR_held hi h).trans hr
+  refine WP.mono ?_
+    (cti.wait_timeout_wp_resource fitsC rfl hp hq hLc 0 (gH (rsum rR rF) rL { ph := .run }) rfl rfl
+      ⟨rfl, rfl, nofun, nofun⟩ rfl (.inr fun G₁ rX m₁ hu _ => ?_) io hgv to hto G m d rR rF hK hpl
+      hdis rfl (fun G₁ m₁ rR' _ _ hi₁ => (cwait_ok hi₁ (hr' hi₁)).1)
+      (fun G₁ m₁ rR' _ _ hi₁ => (cwait_ok hi₁ (hr' hi₁)).2) (fun _ => cwait_live) hi hc)
+  · rintro r G' m' d' ⟨hd, hc', hr₁, rR', rL', hK', hdis', hi'⟩
+    exact ⟨hd, hc', hr₁.imp_right (Or.imp_left And.left), _, rL',
+      ⟨rR', rF, hdis', rfl, hK', hpl⟩, hi'⟩
+  · rw [wlast hu.cinv fun u hr => hu.wait0 (CPh.isReg_waits hr)]
+    split <;> decide
 
 /-- **The producer's `signal`** at `sg`, with its call snapshot (`inv_snap`): a registered `main`
 is signalled (`signal_sig`); to the event's `set`. -/

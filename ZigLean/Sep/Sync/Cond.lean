@@ -2610,10 +2610,13 @@ structure CondTimedImpl (Tgt : Type) (ι : Type := Io) {T : Type} (Ok Expired : 
     ∀ (io : ι), P.Gives (timedEnv io) → ∀ (to : T), Ok to →
     ∀ (G : ThreadId → γ) (m : Mem) (d : Nat) (rR rF : Res),
     clock io rR → rF.Plain → FHeap.Disjoint rR.heap rF.heap → L.part g = rsum rR rF →
-    (∀ G₁ m₁ rR', clock io rR' → P.inv (upd G₁ t (L.setPart g (rsum rR' rF))) m₁ →
+    (∀ G₁ m₁ rR', clock io rR' → FHeap.Disjoint rR'.heap rF.heap →
+      P.inv (upd G₁ t (L.setPart g (rsum rR' rF))) m₁ →
       ∀ T, (∀ u, T ≤ u → C.ph (upd G₁ t (L.setPart g (rsum rR' rF)) u) = .out) →
         C.nreg (upd G₁ t (L.setPart g (rsum rR' rF))) T < 65535) →
-    (∀ G₁ m₁ rR', clock io rR' → ∀ rX, U (upd G₁ t (L.setPart g (rsum rR' rF))) rX m₁ →
+    (∀ G₁ m₁ rR', clock io rR' → FHeap.Disjoint rR'.heap rF.heap →
+      P.inv (upd G₁ t (L.setPart g (rsum rR' rF))) m₁ →
+      ∀ rX, U (upd G₁ t (L.setPart g (rsum rR' rF))) rX m₁ →
       C.Inv L (upd G₁ t (C.set (L.setPart g (rsum rR' rF)) .en)) m₁ →
       U (upd G₁ t (C.set (L.setPart g (rsum rR' rF)) .en)) rX m₁) →
     (¬ Expired to → ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) →

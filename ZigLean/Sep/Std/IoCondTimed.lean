@@ -206,7 +206,8 @@ def implOf {Ok Expired expires : T → Prop} (Dl : T → T → Prop) (F : IoFute
     obtain ⟨hDl, hK₁⟩ := sep_lift.1 hb
     refine X.coreOf_wp hC' hcost (hLc.trans hc) t (L.setPart g (rsum rR₁ rF))
       ((hC.ph_part _ _).trans hgx) ((L.ph_setPart _ _).trans hgh) ((hC.ok_setPart _ _).mpr hok) io
-      (fun _ _ h => hM io _ (hgv h)) G₁ m₁ d₁ (hroom G₁ m₁ rR₁ hK₁ hi₁) (hent G₁ m₁ rR₁ hK₁)
+      (fun _ _ h => hM io _ (hgv h)) G₁ m₁ d₁ (hroom G₁ m₁ rR₁ hK₁ hdis₁ hi₁)
+      (hent G₁ m₁ rR₁ hK₁ hdis₁ hi₁)
       (I := X.tInv P L C (clock io) rF t g d₁)
       (Post := X.tPost F P L C (clock io) rF (Expired to) g t d₁)
       (fun _ _ _ _ _ h => ⟨rR₁, hK₁, hdis₁, h⟩)
