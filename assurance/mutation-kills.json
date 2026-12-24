@@ -1,5 +1,4 @@
 {
-  "schema": "air2lean-mutation-kills/1",
   "mutants": {
     "a": {
       "block_sha256": "1a3352fc12e4ddd1067fd73d216f3e56f70c68b48e01ff55a4b8ee5b6fac6ec7",
@@ -7351,6 +7350,20 @@
         "target": "tests/roadmap/two-locks/check.sh"
       }
     },
+    "tests/roadmap/undef-operands/check.sh#undef-exchange-by-identity": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/undef-operands/check.sh"
+      },
+      "block_sha256": "36959317d8ee672657facf814be0ef84f50dc018d4a0ee431beaab35070b9dad"
+    },
+    "tests/roadmap/undef-operands/check.sh#undef-null-test-by-constructor": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/undef-operands/check.sh"
+      },
+      "block_sha256": "36959317d8ee672657facf814be0ef84f50dc018d4a0ee431beaab35070b9dad"
+    },
     "tests/roadmap/union-field-write/mutations.py#decode-then-default": {
       "block_sha256": "9fdf98f055e550fe6989752baefc757d286b5e183730d26b4d87d1b8f93cb466",
       "killed_by": {
@@ -7373,25 +7386,25 @@
       }
     },
     "tests/roadmap/vcs/Extract.lean#cells-not-swapped": {
-      "block_sha256": "20cb7200ea8b22694f8fc4f20c4858e6c92617d140ec46edb94f6f138f03d9a7",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vcs/Extract.lean"
-      }
+      },
+      "block_sha256": "c684c07dea9a2934c0b98d0d17d6a056da95a35c3c729febd119d5b9c1397186"
     },
     "tests/roadmap/vcs/Extract.lean#overflow-bound-dropped": {
-      "block_sha256": "20cb7200ea8b22694f8fc4f20c4858e6c92617d140ec46edb94f6f138f03d9a7",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vcs/Extract.lean"
-      }
+      },
+      "block_sha256": "c684c07dea9a2934c0b98d0d17d6a056da95a35c3c729febd119d5b9c1397186"
     },
     "tests/roadmap/vcs/Extract.lean#provenance-premise-dropped": {
-      "block_sha256": "20cb7200ea8b22694f8fc4f20c4858e6c92617d140ec46edb94f6f138f03d9a7",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vcs/Extract.lean"
-      }
+      },
+      "block_sha256": "c684c07dea9a2934c0b98d0d17d6a056da95a35c3c729febd119d5b9c1397186"
     },
     "tests/roadmap/vector-layouts/strided_mutants.py#avx512_item_stride": {
       "block_sha256": "fa19032704e75b25999dab081043a894b087dceb7d66661634ef24c15ccdc306",
@@ -7617,5 +7630,6 @@
         "target": "Proofs.Sync.Proofs"
       }
     }
-  }
+  },
+  "schema": "air2lean-mutation-kills/1"
 }

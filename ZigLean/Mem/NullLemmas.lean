@@ -117,7 +117,8 @@ theorem ptrProjectNonnull_ok {m : Mem} {p : Ptr} {addr : Int} (project : Ptr →
     (ha : (ptrAddr p).run m = pure (addr, m)) (hz : addr ≠ 0) :
     (ptrProjectNonnull p project).run m = (ptrProject p project).run m := by
   have hn := ptrIsNull_nonzero ha hz
-  simp only [ptrProjectNonnull, StateT.run_bind, hn]
+  simp only [ptrProjectNonnull, Ptr.isUndef_of_ptrAddr ha, Bool.false_eq_true, ↓reduceIte,
+    StateT.run_bind, hn]
   simp [pure, ExceptT.pure, ExceptT.mk, bind, ExceptT.bind, ExceptT.bindCont, StateT.run,
     StateT.pure]
 
@@ -134,7 +135,8 @@ theorem ptrOfOptional_toOptional {m : Mem} {p : Ptr} {addr : Int}
     (ha : (ptrAddr p).run m = pure (addr, m)) (hz : addr ≠ 0) :
     (do pure (ptrOfOptional (← ptrToOptional p)) : MemM Ptr).run m = pure (p, m) := by
   have hn := ptrIsNull_nonzero ha hz
-  simp only [ptrToOptional, StateT.run_bind, hn]
+  simp only [ptrToOptional, Ptr.isUndef_of_ptrAddr ha, Bool.false_eq_true, ↓reduceIte,
+    StateT.run_bind, hn]
   simp [ptrOfOptional, pure, ExceptT.pure, ExceptT.mk, bind, ExceptT.bind, ExceptT.bindCont,
     StateT.run, StateT.pure]
 

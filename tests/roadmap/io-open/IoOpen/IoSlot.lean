@@ -606,7 +606,7 @@ inductive Toy_randomExit where
 
 def Toy_random (p0 : Option (Zig.Ptr)) (p1 : Zig.Slice) : Zig.MemM (Unit) := do
   let e ← ((do
-    let i2 ← pure ((p0).isSome)
+    let i2 ← Zig.callR (Zig.optPtrIsSome p0)
     match ← ((do
       if i2 then (do
         pure .br3)
@@ -681,7 +681,7 @@ inductive Toy_nowExit where
 
 def Toy_now (p0 : Option (Zig.Ptr)) (p1 : Io_Clock) : Zig.MemM (Io_Timestamp) := do
   let e ← ((do
-    let i2 ← pure ((p0).isSome)
+    let i2 ← Zig.callR (Zig.optPtrIsSome p0)
     match ← ((do
       if i2 then (do
         pure .br3)

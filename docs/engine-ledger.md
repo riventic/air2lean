@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 257 rows, 42 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 260 rows, 43 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -66,6 +66,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [structlo-blkok-start](#row-structlo-blkok-start) | fsym cannot show `StructLo.BlkOk` from `main`'s allocation before the protocol starts | C14 lanes c14-structlo / c14-structlo2 (2026-12-17, PR #1125 and its Mailbox follow-up) | `Proofs/Shared/MutexCounter/IoCode.lean`, `Proofs/Sync/SemCounter/Code.lean` | Add the rule (fsym-engine lane or the next StructLo lane), replace the hints `Mem.Freeable.of_clocksLe, StructLo.BlkOk, Layout.st`/`st` in the two sites by `StructLo.BlkOk.freeable`, `StructLo.BlkOk.of_blocks`, and close the row. |
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
+| [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 
 ## Closed rows
 
@@ -286,6 +287,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [alloc-addr-nonzero](#row-alloc-addr-nonzero) | The allocation rules do not state that a new block's address is nonzero, so `fsym` cannot decide a null test (`ptrToOptional`, `ptrIsNull`, a C-ABI non-null check) of a local's or a heap block's pointer |
 | [value-eq-user-def](#row-value-eq-user-def) | A pure fact `r = f u` with a caller's definition `f` of a value (or a `match` on a known constructor) is not compared under the constructor |
 | [wp-part-split](#row-wp-part-split) | A spawn's split of the thread's part (`EUpd P (?A ⋆ B)`) is a side goal the WP walk does not close |
+| [undef-ptr-cmpxchg](#row-undef-ptr-cmpxchg) | A pointer compare-exchange compares an `undefined` expected pointer by identity |
+| [undef-ptr-null-test](#row-undef-ptr-null-test) | A null test of an optional pointer that holds an `undefined` pointer answers "not null" |
 
 ## Shared mechanisms
 
@@ -2971,3 +2974,34 @@ Status: **open**. Requester: C10.
 Progress: `tests/roadmap/sc-order/store_buffer.zig` is proved for programs whose threads all stay on the SC order (`AllOnSc.lean`).
 
 Request: (1) A rule for `seq_cst` words beside a thread that waits on a futex, calls the host or reads a clock. (2) The other `seq_cst` litmus shapes (IRIW, 2+2W, R) from Zig source. (3) Translations of the std users of `unordered` (`Thread.Mutex.DebugImpl`, `Io.Threaded.lockStderr`). (4) Optional: the argument that no RC11 outcome is lost, as a simulation lemma.
+
+<a id="row-undef-ptr-cmpxchg"></a>
+### #undef-ptr-cmpxchg A pointer compare-exchange compares an `undefined` expected pointer by identity
+
+Status: **closed**. Requester: X01 lane (2026-12-24, branch claude/x01-malloc).
+
+Historical note: DONE on claude/undef-ptr-observe. `ptrValEq` is `.unspecified` when the stored or the expected pointer is `undefined` (`Ptr.isUndef`), not `.illegal`: native code goes on, and a partial concurrent proof may drop an `.illegal` run. The rules `cmpxchgPtr`, `cmpxchgWeakPtr*` and `weakCasPtr*` have the premise `AtomicPtrVal.isUndef v = false`. A direct `undefined` operand of an atomic access is still rejected (`checkUndefOperands`). Regression: undef-operands (`undefExchange`, Observe.lean, mutant `undef-exchange-by-identity`). Audit: docs/architecture-audit/2026-12-24-undefined-pointer-observation.md.
+
+Request: Soundness gap, `--allocator-model translated` only. The model's pointer compare-exchange (`ptrValEq`, ZigLean/Mem/AtomicPtr.lean) succeeds when the stored and the expected pointer are the same `Zig.undefPtr`. Natively each use of an `undefined` pointer may see another address: store `p` (`undefined`, passed as a parameter), then `cmpxchgStrong` with expected value `p`; Zig 0.16.0 and 0.17.1 succeed in Debug and fail in ReleaseSafe (aarch64-macos), while the model always succeeds. Fix: a compare-exchange whose stored or expected pointer has no address (`addrIn` is `none`) is `.illegal`, as `ptrEq` already is. The rules `cmpxchgPtr`, `cmpxchgWeakPtr*` and `weakCasPtr*` then need the premise that both pointers have an address, which the arena and page allocator proofs have to supply.
+
+Deletion plan: No workaround was built.
+
+<a id="row-undef-ptr-null-test"></a>
+### #undef-ptr-null-test A null test of an optional pointer that holds an `undefined` pointer answers "not null"
+
+Status: **closed**. Requester: X01 lane (2026-12-24, PR #1385).
+
+Historical note: DONE on claude/undef-ptr-observe. `is_null` and `is_non_null` of a `?*T`, `?[*]T` and `?[]T` are `Zig.optPtrIsNull` and `Zig.optPtrIsSome`, and `optPtrEqAddr` with `null` observes the other pointer: `.unspecified` for an `undefined` one, not `.illegal` (see `undef-ptr-cmpxchg`). `fsym` walks a null test in one normal form: the state is split at `isSome`, and the pointer of the `some` case is observed (`ptrObserve_step`), with the premise that it is not `undefined`. A folded list whose cursor is tested gives that premise in a side proof by the cases of the list (`caseFact?`; SepAuto/ListWalk `cursor_tested`), so the walk keeps the list folded. Regression: undef-operands (`undefIsSet`, `undefIsNull`, `undefUnwraps`, `undefSliceSet`, `undefSetInMemory`, `undefOptEqual`, Observe.lean, mutant `undef-null-test-by-constructor`).
+
+Request: Soundness gap, `--allocator-model translated` only. `?*T` is `Option Zig.Ptr`, so wrapping a `*T` gives `some p`, and `is_null`, `is_non_null` and `==`/`!=` with `null` (`optPtrEqAddr`) answer from the constructor, also when `p` is `Zig.undefPtr`, which has no address. Counterexample: `noinline fn isSet(p: *u32) bool { const o: ?*u32 = p; return o != null; }`, called as `isSet(undefined)`. The model returns true for every oracle; natively (aarch64-macos, Zig 0.16.0 and 0.17.1) it is false in Debug and true in ReleaseSafe. Fix: these tests are `.illegal` when the pointer has no address (`addrIn` is `none`), as `ptrIsNull` of a C pointer already is. The generated null tests of optional pointers then become memory actions, and their `fsym` rules need the premise that the pointer has an address, which the arena and page allocator proofs have to supply: the same premise as `undef-ptr-cmpxchg`, so do both together.
+
+Deletion plan: No workaround was built.
+
+<a id="row-osm-01-errno-mremap"></a>
+### #osm-01-errno-mremap OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory`
+
+Status: **open**. Requester: X01 lane (2026-12-24, PR #1385).
+
+Progress: Found while reviewing OSM-01 for Zig 0.17.1; both hold for every Zig version. The statement of the premise is unchanged: a new wording is proposed in PR #1385 and is a maintainer decision.
+
+Request: (1) `Os.mmap` and `Os.mremap` never touch the thread's `errno` cell. Counterexample on macOS: `e.* = 0` with `e = std.c._errno()`, a denied `posix.mmap`, then `e.*` is 0 in the model and 12 (`ENOMEM`) natively (aarch64-macos 0.16.0 and 0.17.1; aarch64-linux-musl with libc on all four versions). (2) `Os.mremap` to a length above the address space fails with `error.OutOfMemory`; Linux 7.0 returns `EINVAL` from 2^56 bytes on (observed on x86_64 and aarch64), which std maps to `error.InvalidSyscallParameters`. `std.heap.PageAllocator` turns every `mremap` error into `null`, so its results do not depend on (2).

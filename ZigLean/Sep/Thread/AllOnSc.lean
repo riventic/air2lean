@@ -116,7 +116,7 @@ variable {m m' : Mem}
 
 @[fsym_run] theorem ptrProject_allOnSc {p q : Ptr} {f : Ptr → Ptr}
     (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) (hm : m.AllOnSc) : m'.AllOnSc :=
-  (ptrProject_runFacts h).2 ▸ hm
+  ptrProject_mem h ▸ hm
 
 @[fsym_run] theorem lift_allOnSc {α : Type} {x : Result α} {a : α}
     (h : ((StateT.lift x : MemM α).run m).run = some (.ok (a, m'))) (hm : m.AllOnSc) : m'.AllOnSc :=

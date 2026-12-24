@@ -643,7 +643,8 @@ theorem weak_head {xs : Array Nat} {ys : Array (Nat × Bool)} {x : Nat} (h : xs[
 expected value (choice 0, which is not a spurious failure): it succeeds, and the word holds the
 new value. -/
 theorem cmpxchgWeakPtr_run {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicPtrVal α]
-    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder) {m : Mem}
+    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder)
+    (hu : AtomicPtrVal.isUndef v = false) {m : Mem}
     {r rF : Res} (hh : Holds m r rF) (hxr : Exact m r) (hxF : Exact m rF) (hp : wptsE p v r)
     (hc : m.current < m.clocks.size) (ho : m.OwnsRes m.current r)
     (hwf : ShapesWF (shapes m)) (hld : m.LiveLayout) :
@@ -735,11 +736,11 @@ theorem cmpxchgWeakPtr_run {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] 
         obtain ⟨e1, e2⟩ := MemM.get_ok hg
         rw [e1, e2] at h4
         rcases MemM.bind_err h4 with he | ⟨eq, m₅, hq5, h5⟩
-        · have := MemM.lift_err he; rw [ptrValEq_self] at this; cases this
+        · have := MemM.lift_err he; rw [ptrValEq_self _ hu] at this; cases this
         have hq6 := (MemM.lift_ok hq5).1
         have e5 := (MemM.lift_ok hq5).2
         subst m₅
-        rw [ptrValEq_self] at hq6; cases hq6
+        rw [ptrValEq_self _ hu] at hq6; cases hq6
         unfold casPtrFinish at h5
         simp only [Bool.not_false, Bool.and_self, ↓reduceIte] at h5
         rcases MemM.bind_err h5 with he | ⟨_, m₆, hc', h6⟩
@@ -780,7 +781,7 @@ theorem cmpxchgWeakPtr_run {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] 
       have hq6 := (MemM.lift_ok hq5).1
       have e5 := (MemM.lift_ok hq5).2
       subst m₅
-      rw [ptrValEq_self] at hq6; cases hq6
+      rw [ptrValEq_self _ hu] at hq6; cases hq6
       unfold casPtrFinish at h5
       simp only [Bool.not_false, Bool.and_self, ↓reduceIte] at h5
       have hblk₀ : m₀.blocks = m.blocks := by rw [hm₀]; try rfl
@@ -832,23 +833,26 @@ theorem cmpxchgWeakPtr_run {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] 
 holds the expected value, in a thread (choice 0, which is not a spurious failure): it succeeds,
 and the word holds the new value. -/
 theorem FTTriple.cmpxchgWeakPtrW {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicPtrVal α]
-    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder) :
+    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder)
+    (hu : AtomicPtrVal.isUndef v = false) :
     FTTriple (wptsE p v) (cmpxchgWeakPtrAt 0 succ fail 8 p v new) (fun r => ⟪r = none⟫ ⋆ aptsE p new) :=
   FTTriple.of_step (fun _ _ _ hh hp => wptsE_fix hh hp) fun _ _ _ hh hxr hxF hp hc ho hw hl =>
-    cmpxchgWeakPtr_run hα p v new succ fail hh hxr hxF hp hc ho hw hl
+    cmpxchgWeakPtr_run hα p v new succ fail hu hh hxr hxF hp hc ho hw hl
 
 /-- **Weak pointer `cmpxchg`** of an owned pointer-valued word, with any tag constraint, that
 holds the expected value (sequential). -/
 theorem FTriple.cmpxchgWeakPtrW {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicPtrVal α]
-    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder) :
+    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder)
+    (hu : AtomicPtrVal.isUndef v = false) :
     FTriple (wptsE p v) (cmpxchgWeakPtrAt 0 succ fail 8 p v new) (fun r => ⟪r = none⟫ ⋆ aptsE p new) :=
-  (FTTriple.cmpxchgWeakPtrW hα p v new succ fail).toFTriple
+  (FTTriple.cmpxchgWeakPtrW hα p v new succ fail hu).toFTriple
 
 /-- **Weak pointer `cmpxchg`** of an `aptsE` word that holds the expected value, in a thread. -/
 theorem FTTriple.cmpxchgWeakPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicPtrVal α]
-    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder) :
+    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder)
+    (hu : AtomicPtrVal.isUndef v = false) :
     FTTriple (aptsE p v) (cmpxchgWeakPtrAt 0 succ fail 8 p v new) (fun r => ⟪r = none⟫ ⋆ aptsE p new) :=
-  (FTTriple.cmpxchgWeakPtrW hα p v new succ fail).pre fun _ => aptsE_wptsE
+  (FTTriple.cmpxchgWeakPtrW hα p v new succ fail hu).pre fun _ => aptsE_wptsE
 
 /-- An array of one element at most whose first element is `x`. -/
 theorem eq_singleton_of_head {β : Type} {xs : Array β} {x : β} (hs : xs.size ≤ 1)
@@ -868,7 +872,8 @@ Without `Mem.MsgCov` the choice `1` may be an older message (`MsgFloorCX`), so t
 rule for it; the memories in which it holds are an oracle pick's resumptions
 (`CTriple.weakCasPtr`). -/
 theorem cmpxchgWeakPtr_spurious_run {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
-    [AtomicPtrVal α] (p : Ptr) (v new : α) (succ fail : AtomicOrder) {m : Mem}
+    [AtomicPtrVal α] (p : Ptr) (v new : α) (succ fail : AtomicOrder)
+    (hu : AtomicPtrVal.isUndef v = false) {m : Mem}
     {r rF : Res} (hmc : m.MsgCov) (hh : Holds m r rF) (hxr : Exact m r) (hxF : Exact m rF)
     (hp : aptsE p v r) (hc : m.current < m.clocks.size) (ho : m.OwnsRes m.current r)
     (hwf : ShapesWF (shapes m)) (hld : m.LiveLayout) :
@@ -917,7 +922,7 @@ theorem cmpxchgWeakPtr_spurious_run {α : Type} [Enc α] [LawfulEnc α] [Decidab
     have hbytes : ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!).bytes = bs := by
       rw [lastBytes_eq hpos, hlast, hcur]
     have heq : ptrMsgEq m₁ li ((m₁.atomics[li]!).msgs.size - 1) v = true := by
-      unfold ptrMsgEq; rw [hbytes, hv]; simp [ptrValEq_self]
+      unfold ptrMsgEq; rw [hbytes, hv]; simp [ptrValEq_self _ hu]
     refine ⟨?_, hbytes, hupd,
       loc_not_in hwf hli hb ho (frame_off hh hab hsz hpb _ (Nat.le_refl _) (by omega)), hwf, htag⟩
     simp [hR, casPtrStrongOpts, hasRmwAfter_last, scReadOk_newest, heq]
@@ -960,11 +965,11 @@ theorem cmpxchgWeakPtr_spurious_run {α : Type} [Enc α] [LawfulEnc α] [Decidab
       obtain ⟨e1, e2⟩ := MemM.get_ok hg
       rw [e1, e2] at h4
       rcases MemM.bind_err h4 with he | ⟨eq, m₅, hq5, h5⟩
-      · have := MemM.lift_err he; rw [ptrValEq_self] at this; cases this
+      · have := MemM.lift_err he; rw [ptrValEq_self _ hu] at this; cases this
       have hq6 := (MemM.lift_ok hq5).1
       have e5 := (MemM.lift_ok hq5).2
       subst m₅
-      rw [ptrValEq_self] at hq6; cases hq6
+      rw [ptrValEq_self _ hu] at hq6; cases hq6
       unfold casPtrFinish at h5
       simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at h5
       rw [MemM.readMsg_run] at h5
@@ -999,7 +1004,7 @@ theorem cmpxchgWeakPtr_spurious_run {α : Type} [Enc α] [LawfulEnc α] [Decidab
     have hq6 := (MemM.lift_ok hq5).1
     have e5 := (MemM.lift_ok hq5).2
     subst m₅
-    rw [ptrValEq_self] at hq6; cases hq6
+    rw [ptrValEq_self _ hu] at hq6; cases hq6
     unfold casPtrFinish at h5
     simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at h5
     -- the failure is a load of the newest message (`loadM`)
@@ -1307,9 +1312,10 @@ theorem FTriple.atomicXchgPtr {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.siz
   (FTTriple.atomicXchgPtr hα p v new ord).toFTriple
 
 theorem FTriple.cmpxchgWeakPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicPtrVal α]
-    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder) :
+    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder)
+    (hu : AtomicPtrVal.isUndef v = false) :
     FTriple (aptsE p v) (cmpxchgWeakPtrAt 0 succ fail 8 p v new) (fun r => ⟪r = none⟫ ⋆ aptsE p new) :=
-  (FTTriple.cmpxchgWeakPtr hα p v new succ fail).toFTriple
+  (FTTriple.cmpxchgWeakPtr hα p v new succ fail hu).toFTriple
 
 theorem FTriple.atomicLoadUnordered (p : Ptr) (v : BitVec 64) :
     FTriple (apts p v) (atomicLoadUnorderedAt (n := 64) 0 8 p) (fun w => ⟪w = v⟫ ⋆ apts p v) :=
@@ -1592,7 +1598,8 @@ so the pick is `0` (`FTTriple.cmpxchgWeakPtr`) or `1` in a covered memory
 (`cmpxchgWeakPtr_spurious_run`). The choice `1` alone has no thread rule: without the
 invariant the read may be an older message (`MsgFloorCX` shows this for a load). -/
 theorem weakCasPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicPtrVal α]
-    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder) :
+    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder)
+    (hu : AtomicPtrVal.isUndef v = false) :
     CTriple (aptsE p v)
       ((ConcM.sync (.pick (weakCasPtrCount succ fail 8 p v)) : ConcM Tgt Nat) >>= fun c =>
         (ConcM.liftMem (cmpxchgWeakPtrAt c succ fail 8 p v new) : ConcM Tgt (Option α)))
@@ -1620,14 +1627,14 @@ theorem weakCasPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicP
         · exact .inl (by omega)
         · exact .inr ⟨by omega, hm⟩
     rcases h01 with rfl | ⟨rfl, hmc⟩
-    · exact Run.liftMem (((FTTriple.cmpxchgWeakPtr hα p v new succ fail).conseq (fun _ h => h)
+    · exact Run.liftMem (((FTTriple.cmpxchgWeakPtr hα p v new succ fail hu).conseq (fun _ h => h)
         fun res _ h => by
           obtain ⟨e, h'⟩ := sep_lift.mp h
           subst e; exact h') m₂ r rF₂ hh₂ hp hc₂ ho₂)
     · refine Run.liftMem (FTTriple.of_step_on Mem.MsgCov (fun _ _ _ hh hp => aptsE_fix hh hp)
         (fun _ _ _ hmc hh hxr hxF hp hc ho hw hl => ?_) m₂ r rF₂ hmc hh₂ hp hc₂ ho₂)
       obtain ⟨hne, hok⟩ :=
-        cmpxchgWeakPtr_spurious_run p v new succ fail hmc hh hxr hxF hp hc ho hw hl
+        cmpxchgWeakPtr_spurious_run p v new succ fail hu hmc hh hxr hxF hp hc ho hw hl
       refine ⟨hne, fun res m' hr => ?_⟩
       obtain ⟨r', hh', hq, h'⟩ := hok res m' hr
       obtain ⟨e, hq'⟩ := sep_lift.mp hq
@@ -1640,13 +1647,14 @@ pick step whose premises are the triples of the two resumptions (a bind rule, wa
 continuation). -/
 theorem weakCasPtr_bind {α β : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
     [AtomicPtrVal α] (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder)
+    (hu : AtomicPtrVal.isUndef v = false)
     {R : FAssn} {g : Option α → ConcM Tgt β} {S : β → FAssn}
     (hn : CTriple (aptsE p new ⋆ R) (g none) S) (hs : CTriple (aptsE p v ⋆ R) (g (some v)) S) :
     CTriple (aptsE p v ⋆ R)
       ((ConcM.sync (.pick (weakCasPtrCount succ fail 8 p v)) : ConcM Tgt Nat) >>= fun c =>
         (ConcM.liftMem (cmpxchgWeakPtrAt c succ fail 8 p v new) : ConcM Tgt (Option α)) >>= g)
       S := by
-  have h := bind (f := g) (weakCasPtr hα p v new succ fail).frame fun res => by
+  have h := bind (f := g) (weakCasPtr hα p v new succ fail hu).frame fun res => by
     cases res with
     | none => exact hn
     | some x =>

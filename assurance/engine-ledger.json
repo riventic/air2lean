@@ -2686,6 +2686,39 @@
    "request": "(1) A rule for `seq_cst` words beside a thread that waits on a futex, calls the host or reads a clock. (2) The other `seq_cst` litmus shapes (IRIW, 2+2W, R) from Zig source. (3) Translations of the std users of `unordered` (`Thread.Mutex.DebugImpl`, `Io.Threaded.lockStderr`). (4) Optional: the argument that no RC11 outcome is lost, as a simulation lemma.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+
+  {
+   "id": "undef-ptr-cmpxchg",
+   "title": "A pointer compare-exchange compares an `undefined` expected pointer by identity",
+   "status": "closed",
+   "requester": "X01 lane (2026-12-24, branch claude/x01-malloc)",
+   "progress": "DONE on claude/undef-ptr-observe. `ptrValEq` is `.unspecified` when the stored or the expected pointer is `undefined` (`Ptr.isUndef`), not `.illegal`: native code goes on, and a partial concurrent proof may drop an `.illegal` run. The rules `cmpxchgPtr`, `cmpxchgWeakPtr*` and `weakCasPtr*` have the premise `AtomicPtrVal.isUndef v = false`. A direct `undefined` operand of an atomic access is still rejected (`checkUndefOperands`). Regression: undef-operands (`undefExchange`, Observe.lean, mutant `undef-exchange-by-identity`). Audit: docs/architecture-audit/2026-12-24-undefined-pointer-observation.md.",
+   "request": "Soundness gap, `--allocator-model translated` only. The model's pointer compare-exchange (`ptrValEq`, ZigLean/Mem/AtomicPtr.lean) succeeds when the stored and the expected pointer are the same `Zig.undefPtr`. Natively each use of an `undefined` pointer may see another address: store `p` (`undefined`, passed as a parameter), then `cmpxchgStrong` with expected value `p`; Zig 0.16.0 and 0.17.1 succeed in Debug and fail in ReleaseSafe (aarch64-macos), while the model always succeeds. Fix: a compare-exchange whose stored or expected pointer has no address (`addrIn` is `none`) is `.illegal`, as `ptrEq` already is. The rules `cmpxchgPtr`, `cmpxchgWeakPtr*` and `weakCasPtr*` then need the premise that both pointers have an address, which the arena and page allocator proofs have to supply.",
+   "workaround_sites": [],
+   "deletion_plan": "No workaround was built."
+  },
+
+  {
+   "id": "undef-ptr-null-test",
+   "title": "A null test of an optional pointer that holds an `undefined` pointer answers \"not null\"",
+   "status": "closed",
+   "requester": "X01 lane (2026-12-24, PR #1385)",
+   "progress": "DONE on claude/undef-ptr-observe. `is_null` and `is_non_null` of a `?*T`, `?[*]T` and `?[]T` are `Zig.optPtrIsNull` and `Zig.optPtrIsSome`, and `optPtrEqAddr` with `null` observes the other pointer: `.unspecified` for an `undefined` one, not `.illegal` (see `undef-ptr-cmpxchg`). `fsym` walks a null test in one normal form: the state is split at `isSome`, and the pointer of the `some` case is observed (`ptrObserve_step`), with the premise that it is not `undefined`. A folded list whose cursor is tested gives that premise in a side proof by the cases of the list (`caseFact?`; SepAuto/ListWalk `cursor_tested`), so the walk keeps the list folded. Regression: undef-operands (`undefIsSet`, `undefIsNull`, `undefUnwraps`, `undefSliceSet`, `undefSetInMemory`, `undefOptEqual`, Observe.lean, mutant `undef-null-test-by-constructor`).",
+   "request": "Soundness gap, `--allocator-model translated` only. `?*T` is `Option Zig.Ptr`, so wrapping a `*T` gives `some p`, and `is_null`, `is_non_null` and `==`/`!=` with `null` (`optPtrEqAddr`) answer from the constructor, also when `p` is `Zig.undefPtr`, which has no address. Counterexample: `noinline fn isSet(p: *u32) bool { const o: ?*u32 = p; return o != null; }`, called as `isSet(undefined)`. The model returns true for every oracle; natively (aarch64-macos, Zig 0.16.0 and 0.17.1) it is false in Debug and true in ReleaseSafe. Fix: these tests are `.illegal` when the pointer has no address (`addrIn` is `none`), as `ptrIsNull` of a C pointer already is. The generated null tests of optional pointers then become memory actions, and their `fsym` rules need the premise that the pointer has an address, which the arena and page allocator proofs have to supply: the same premise as `undef-ptr-cmpxchg`, so do both together.",
+   "workaround_sites": [],
+   "deletion_plan": "No workaround was built."
+  },
+
+  {
+   "id": "osm-01-errno-mremap",
+   "title": "OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory`",
+   "status": "open",
+   "requester": "X01 lane (2026-12-24, PR #1385)",
+   "progress": "Found while reviewing OSM-01 for Zig 0.17.1; both hold for every Zig version. The statement of the premise is unchanged: a new wording is proposed in PR #1385 and is a maintainer decision.",
+   "request": "(1) `Os.mmap` and `Os.mremap` never touch the thread's `errno` cell. Counterexample on macOS: `e.* = 0` with `e = std.c._errno()`, a denied `posix.mmap`, then `e.*` is 0 in the model and 12 (`ENOMEM`) natively (aarch64-macos 0.16.0 and 0.17.1; aarch64-linux-musl with libc on all four versions). (2) `Os.mremap` to a length above the address space fails with `error.OutOfMemory`; Linux 7.0 returns `EINVAL` from 2^56 bytes on (observed on x86_64 and aarch64), which std maps to `error.InvalidSyscallParameters`. `std.heap.PageAllocator` turns every `mremap` error into `null`, so its results do not depend on (2).",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [

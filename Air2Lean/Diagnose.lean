@@ -481,10 +481,11 @@ def collectProgram (units : Array FileResult) (initial : Log)
       if issue.kind.collectedPerCall then
         if let (some function, some instruction) := (issue.function, issue.instruction) then
           if reported.contains (function, instruction) then continue
+      let undefArg := issue.kind == .undefArgument
       log := log.add {
-        code := .programFailure
+        code := if undefArg then .constantFailure else .programFailure
         phase := .program
-        category := .validationFailure
+        category := if undefArg then .unsupportedSemantics else .validationFailure
         message := issue.message
         file := issue.function.bind (fileOf[·]?)
         function := issue.function

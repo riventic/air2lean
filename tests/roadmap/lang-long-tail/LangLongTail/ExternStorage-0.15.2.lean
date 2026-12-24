@@ -123,7 +123,7 @@ def sumList.loop6  : Zig.MM sumListLocals sumListExit := do
   Zig.callM Zig.tick
   match ← ((do
     let i8 ← pure ((← get).n)
-    let i9 ← pure ((i8).isSome)
+    let i9 ← Zig.callR (Zig.optPtrIsSome i8)
     if i9 then (do
       let i11 ← Zig.optPayload i8
       let i12 ← pure ((← get).s)

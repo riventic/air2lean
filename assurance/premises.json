@@ -62,7 +62,9 @@
     "PageLinuxOld": "tests/roadmap/alloc-translated/check.sh translates the committed Zig 0.15.2 and 0.14.1 x86_64-linux page allocator AIR into PageLinuxOld.lean, one after the other.",
     "StridedAvx.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_avx.zig at each AVX CPU and version into StridedAvx/Gen.lean.",
     "CMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed C-backend AIR of c_mem.zig of each version into CMem/Gen.lean.",
-    "Signed.Gen": "tests/roadmap/c-ptr-arith/check.sh translates the committed AIR of signed.zig of each version and target into Signed/Gen.lean."
+    "Signed.Gen": "tests/roadmap/c-ptr-arith/check.sh translates the committed AIR of signed.zig of each version and target into Signed/Gen.lean.",
+    "UndefArgs.Gen": "tests/roadmap/undef-operands/check.sh translates the committed AIR of args.zig of each version into UndefArgs/Gen.lean.",
+    "UndefObserve.Gen": "tests/roadmap/undef-operands/check.sh translates the committed AIR of observe.zig of each version into UndefObserve/Gen.lean."
   },
   "generated_premises": ["TRU-02"],
   "generated_markers": {

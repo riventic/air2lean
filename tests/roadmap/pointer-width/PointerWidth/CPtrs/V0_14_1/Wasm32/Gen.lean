@@ -478,7 +478,7 @@ def cToOptional (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
     let i1 ← Zig.callM (Zig.ptrFromAddrNullable (p0).toNat)
     let i2 ← Zig.callM (Zig.ptrToOptional i1)
     match ← ((do
-      let i4 ← pure ((i2).isSome)
+      let i4 ← Zig.callR (Zig.optPtrIsSome i2)
       if i4 then (do
         let i6 ← Zig.optPayload i2
         let i7 ← Zig.callM (Zig.ptrAddrOf .w32 i6)

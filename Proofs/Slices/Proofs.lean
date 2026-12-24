@@ -63,10 +63,11 @@ theorem fill_spec (s : Slice) (v : BitVec 8) (m m' : Mem)
   simp [fill, zig_unfold, h]
 
 theorem lenOr_none (m : Mem) : (lenOr none).run m = pure (0, m) := by
-  simp [lenOr, zig_unfold]
+  simp [lenOr, zig_unfold, optPtrIsSome_of (o := none) rfl]
 
-theorem lenOr_some (s : Slice) (m : Mem) : (lenOr (some s)).run m = pure (s.len, m) := by
-  simp [lenOr, zig_unfold, optPayload]
+theorem lenOr_some (s : Slice) (hs : s.ptr.isUndef = false) (m : Mem) :
+    (lenOr (some s)).run m = pure (s.len, m) := by
+  simp [lenOr, zig_unfold, optPayload, optPtrIsSome_of (o := some s.ptr) hs]
 
 /-- `s[a..b :0]` with `b < a` panics (`startGreaterThanEnd`). The AIR forms `s.ptr + a` before
 the check, so the pointer must be in bounds: a start past the end of the allocation is already
@@ -80,13 +81,15 @@ theorem subZ_start (s : Slice) (a b : BitVec 64) (h : b.toNat < a.toNat) (m : Me
   simp [subZ, zig_unfold, hle, hp]
 
 /-- `s[a..b :0]` with a start `a > 0` outside the allocation is illegal behaviour (`ptrProject`,
-MM-3), whatever `b` is: forming `s.ptr + a` comes first. -/
+MM-3), whatever `b` is: forming `s.ptr + a` comes first. An offset of an `undefined` pointer is that
+pointer, so it stops at the sentinel's load instead. -/
 theorem subZ_oob (s : Slice) (a b : BitVec 64) (ha0 : a.toNat ≠ 0) (m : Mem)
+    (hu : s.ptr.isUndef = false)
     (ha : m.inBounds (s.ptr.elem 1 a) = false) :
     (subZ s a b).run m = throw .illegal := by
   have hne : s.ptr.elem 1 a ≠ s.ptr := by
     intro he; have := congrArg Ptr.off he; simp [Ptr.elem, Ptr.add_off] at this; omega
-  have hp := ptrProject_illegal (m := m) (·.elem 1 a) hne (by simp [ha])
+  have hp := ptrProject_illegal (m := m) (·.elem 1 a) hne hu (by simp [ha])
   simp only [StateT.run] at hp
   simp [subZ, zig_unfold, hp]
 

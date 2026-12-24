@@ -86,16 +86,11 @@ theorem checkCopyLen {n : Nat} (a b : BitVec n) : Tame (Zig.checkCopyLen a b) :=
 
 theorem checkAlign (al : Nat) (p : Ptr) : Tame (Zig.checkAlign al p) := by
   unfold Zig.checkAlign
-  exact bind (ptrAddr p) fun _ => ite (throw _) (pure' _)
+  exact ite (pure' _) (bind (ptrAddr p) fun _ => ite (throw _) (pure' _))
 
 theorem ptrProject (p : Ptr) (f : Ptr → Ptr) : Tame (Zig.ptrProject p f) := of_eq fun m v m' h => by
-  unfold Zig.ptrProject at h
-  simp only [StateT.run] at h
-  split at h
-  · simp only [pure, ExceptT.pure, ExceptT.mk, ExceptT.run, Option.some.injEq, Except.ok.injEq,
-      Prod.mk.injEq] at h
-    obtain ⟨-, rfl⟩ := h; exact ⟨rfl, KMono.refl _, LDMono.refl _, MemAuth.Keep.refl _⟩
-  · simp [MonadExcept.throw, throwThe, MonadExceptOf.throw, ExceptT.run, ExceptT.mk] at h
+  obtain ⟨-, rfl⟩ := ptrProject_ok (m := m) (p := p) (project := f) h
+  exact ⟨rfl, KMono.refl _, LDMono.refl _, MemAuth.Keep.refl _⟩
 
 /-- `@intFromPtr` as a `usize` of the target's width `w` (`ZigLean/Mem/Width.lean`). -/
 theorem ptrAddrOf (w : PtrWidth) (p : Ptr) : Tame (Zig.ptrAddrOf w p) := by
