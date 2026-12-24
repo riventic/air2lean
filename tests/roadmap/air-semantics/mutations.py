@@ -1064,12 +1064,12 @@ SEM = {
     'bound-spawn-policy-fallible': both([
         ('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .fallible t)'),
         ('(← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t)', '(← Zig.spawnWithPolicyC .fallible t)')],
-        'bound.spawn.available', ('Threads', ['disjoint_step', 'race_step'])),
+        'bound.spawn.available'),
     'bound-join-dropped': both([
         ('=> do Zig.joinC (← thread h); pure .void', '=> do let _ ← thread h; pure .void'),
         ('      Zig.joinC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void)',
          '      let _ ← Zig.callRC (do (← operand c.func env v).asThread); pure .void)')],
-        'bound.spawn.join bound.join.twice', ('Threads', ['disjoint_step', 'race_step'])),
+        'bound.spawn.join bound.join.twice'),
     'bound-detach-dropped': both([
         ('=> do Zig.detachC (← thread h); pure .void', '=> do let _ ← thread h; pure .void'),
         ('      Zig.detachC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void)',

@@ -253,6 +253,18 @@ cell starts undefined, so a register must be set by the instruction after its `a
 loop lemmas map every register into the frame, so registers must also be allocated before
 every loop.
 
+**Allocation point.** So a function that sets one escaping local before it declares the next does not
+certify (`threads.race`, `threads.disjoint`): in AIR the store runs before the second `alloc`, in the
+generated code after it. The two orders are not equal as functions of the memory, so no general lemma
+commutes them. `PlacementCounterexample.lean` checks two cases: a function that returns before its
+second local has a result in the AIR order and `.stackOverflow` in the generated order, from a memory that
+a run reaches; and a store and an `alloc` that both fail give the error of the one that runs first. An
+equation under a hypothesis on the memory would not do for a spawner, whose certificate is an equation of
+trees for every memory (§Concurrent functions). The change that removes the case is in the semantics:
+`execFunc` allocates the frame's blocks at entry, as native code reserves its frame in the prologue, and
+`alloc` gives the block's pointer. It changes the meaning that SEM-06 states, so it is a decision about
+that premise and not part of this design.
+
 ### Floats
 
 A float is `Sem.Value.float fmt x`, the bits `x : Zig.Float fmt` that the generated code holds
@@ -526,7 +538,13 @@ tree is then stuck and the generated one is not.
 Outside, with the reason in the certificate: a futex, lock, `Io.Group` or `Io.checkCancel` call (the arms exist;
 the certificate has no rule for them), `Io.async` and `Io.Future`, a spawn in a program with `threadlocal`
 globals, open interfaces or a worker that reads the OS environment (its generated dispatcher is no function of
-the target alone), and a worker outside the fragment.
+the target alone), a worker outside the fragment, and a spawner that sets an escaping local before it
+declares another ([§Locals](#locals), allocation point).
+
+The certified spawners are those of `tests/roadmap/spawn-arms` (no captured value, several, two workers at
+once, a worker with a sync op, one that spawns itself, a detached thread), at each Zig version and both
+spawn policies. `WholeProgram.lean` has `program_eq` at two of them: `both` (two threads that run at the same
+time) and `relay` (a chain of threads of any length).
 
 A certificate takes an atomic op on a value kind that the fragment has in memory: an integer, a
 `bool` (`atomicLoadBits_bool` and its siblings relate the dictionary at `Value` to the one at `Bool`)
@@ -1189,7 +1207,7 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
 | `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
 | `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `total` (passes an array's items on to `sumSlice`) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`: `_run` up to reads |
-| `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW); `disjoint`, `race` (concurrent: they spawn and join two threads of `writeFlag`) | `_run`; the spawned `writeFlag`, `swapFlag`, `bump`: `dispatch_`; the program: `whole_sound` |
+| `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW) | `_run`; as spawned functions: `dispatch_`; the program: `whole_sound` |
 | `atomics` | `mpWriter`, `mpWriterRelaxed`, `sb`, `ww` (atomic loads and stores), `push` (a weak `cmpxchg` loop), all concurrent | `_run` |
 | `vectors` | `sMod`, `sRem` | `_run` |
 | `iogroup` | `debug.assert` | `_run` |
@@ -1482,8 +1500,9 @@ Ordered by the functions they unlock in the committed examples:
    obstruction of [§Locals](#locals) for `forwardReadOnlyCopies`.
 6. **Completeness of recursion with a loop** for functions in `Zig.MemM` and functions of slices: the loop
    lemmas are over the generated definitions, not over their approximations (`clique?`).
-7. **Concurrency** ([§Concurrent functions](#concurrent-functions)): register locals of a struct type with
-   writes to their fields, which `atomic.Value(T).init` needs (8 functions of `atomics` and `threads`);
+7. **Concurrency** ([§Concurrent functions](#concurrent-functions)): the frame's blocks at entry
+   ([§Locals](#locals), allocation point; `threads.race` and `threads.disjoint`); register locals of a
+   struct type with writes to their fields, which `atomic.Value(T).init` needs (8 functions of `atomics` and `threads`);
    certificate rules for the bound calls of `std.Io` (5 functions of `iogroup`); then the preservation
    theorems of Canon in `Zig.ConcM`.
 

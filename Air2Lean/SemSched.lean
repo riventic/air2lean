@@ -87,8 +87,10 @@ theorem LeOnM.sync (op : SyncOp Tgt) (hop : ∀ t, startsOf op = some t → P t)
   | zero => exact .bot _
   | succ n => exact .sync _ _ _ _ hop fun _ _ => .leaf _
 
-theorem LeOnM.discard {x : ConcM Tgt α} (h : LeOnM P x x) : LeOnM P (discard x) (discard x) :=
+theorem LeOnM.map {x y : ConcM Tgt α} (f : α → β) (h : LeOnM P x y) : LeOnM P (f <$> x) (f <$> y) :=
   h.bind fun _ => .pure _
+
+theorem LeOnM.discard {x : ConcM Tgt α} (h : LeOnM P x x) : LeOnM P (discard x) (discard x) := h.map _
 
 /-- `LeOnM` of a body with locals, from every state. The rules are for one tree on both sides: which targets
 it spawns (`LeOnS P x x`), with a rule per step of the generated code. -/

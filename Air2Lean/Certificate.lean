@@ -1268,12 +1268,15 @@ def concFacts (f : Func) (air : String) : List String × Array String := Id.run 
     names := names ++ [s!"{air}_atomic{n}"]
     out := out.push s!"theorem {air}_atomic{n} : atomicFor? {air} {su} {c} = some ({kind k}) := rfl"
   let aggs := (allInsts f.body).filterMap fun i => match i.op with
-    | .aggregateInit es => some (i.ty, es.size)
+    | .aggregateInit es => some (i.ty, arr printVal es)
     | _ => none
-  for (t, n) in aggs.toList.eraseDups do
-    names := names ++ [s!"{air}_init{t}", s!"{air}_sentinel{t}"]
-    out := out ++ #[s!"theorem {air}_init{t} : initCount? {air} {t} = some {n} := rfl",
-      s!"theorem {air}_sentinel{t} : sentinelValue? {air} {t} = none := rfl"]
+  for (t, es) in aggs.toList.eraseDups do
+    let n := names.length
+    names := names ++ [s!"{air}_init{n}"]
+    out := out.push s!"theorem {air}_init{n} : (initCount? {air} {t} == some (Array.size (α := _root_.Air2Lean.Val) {es})) = true := rfl"
+  for t in (aggs.map (·.1)).toList.eraseDups do
+    names := names ++ [s!"{air}_sentinel{t}"]
+    out := out.push s!"theorem {air}_sentinel{t} : sentinelValue? {air} {t} = none := rfl"
   return (names, out)
 
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
@@ -2861,7 +2864,7 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
     -- The AIR stays opaque: a step rewrites its fields and the facts of `concFacts` only.
     let (factNames, facts) := concFacts f (airName f)
     let factNames := factNames ++ if (spawnsIn f).isEmpty then [] else
-      "spawn_policy" :: ((covered.filter fun t => (spawnsIn f).contains t.f.name).map fun t => s!"target_{declOf t.f}").toList
+      "spawn_policy" :: "Option.toList_none" :: "Value.items?_ofList" :: ((covered.filter fun t => (spawnsIn f).contains t.f.name).map fun t => s!"target_{declOf t.f}").toList
     let rhs := s!"{encMap s} <$> {genName f} {s.argNames}"
     let stmt := #[
       s!"/-- `{f.name}`: the tree of the AIR semantics{if calls then ", with the generated program answering its calls," else " (under any call oracle)"} equals the generated definition's. -/",

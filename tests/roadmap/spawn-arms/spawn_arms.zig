@@ -14,6 +14,10 @@ fn publish(p: *u32, v: u32) void {
     @atomicStore(u32, p, v, .release);
 }
 
+fn raise(p: *u32, v: u32) void {
+    _ = @atomicRmw(u32, p, .Add, v, .monotonic);
+}
+
 /// A worker without a captured value, started twice.
 pub fn idleTwice() !void {
     const a = try Thread.spawn(.{}, idle, .{});
@@ -29,11 +33,11 @@ pub fn putIn(p: *u32, v: u32, on: bool) !u32 {
     return p.*;
 }
 
-/// Two threads that run at the same time.
+/// Two threads that run at the same time, of two workers that differ in nothing but their body.
 pub fn both(p: *u32, v: u32) !void {
     const args = .{ p, v };
     const a = try Thread.spawn(.{}, publish, args);
-    const b = try Thread.spawn(.{}, publish, args);
+    const b = try Thread.spawn(.{}, raise, args);
     a.join();
     b.join();
 }

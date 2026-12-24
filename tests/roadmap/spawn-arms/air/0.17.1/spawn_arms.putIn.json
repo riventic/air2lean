@@ -48,7 +48,7 @@
  "src": {
   "file": "spawn_arms.zig",
   "module": "spawn_arms",
-  "decl_line": 26
+  "decl_line": 30
  },
  "params": [
   0,
@@ -112,7 +112,7 @@
    "ty": 6,
    "callee": {
     "ty": 7,
-    "func": "Thread.spawn__func_673",
+    "func": "Thread.spawn__func_676",
     "module": "std",
     "instance_key": "b085a382efd0c195e402c83a6863e530aeb91df954dd9e5c1671ab6879a2ffad",
     "noreturn": false,

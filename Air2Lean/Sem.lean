@@ -194,15 +194,18 @@ concurrent call (`Thread.spawn`, `Thread.join`, a futex call: `boundFn?`) is a s
 the ZigLean operation that the emitted code runs, through `BodyMonad.conc`. A spawn holds its child as
 data, a `Tgt`; `SpawnTargets` ties that data to a function of the program and its arguments. -/
 
-/-- What a spawn target of the program stands for: `task t` is a function of the program and the
-captured arguments. `target?` is the target that a spawn of a function on arguments makes, and
-stands for that function and those arguments (`task_target`). Both may be `none` (a capture without a
-`Value`, an `Io.async` task): the spawn, or the child, is then stuck. A stuck run is below every
-other, so a certificate of a spawner is an equation of trees, never only `⊑`. `policy` is the
-program's spawn policy (`--spawn-policy`), the one of the emitted spawns.
+/-- What a spawn target of a program stands for: `task t` is the function of the program and its
+captured arguments. `target?` is the target that a spawn of a function on arguments makes. Both may be
+`none` (a capture without a `Value`, an `Io.async` task): the spawn, or the child, is then stuck. A stuck
+run is below every other, so a certificate of a spawner is an equation of trees, never only `⊑`.
 
-Nothing here says that a scheduler runs `task t` for `t`: that is `Sem.dispatch`, which a
-certificate proves equal to the generated `dispatch`. -/
+Where each field is checked:
+* `policy` (the program's spawn policy, `--spawn-policy`) and `target?`: by the certificate. The step
+  equation of a spawner has the generated spawns on its other side, and holds at no other policy or target.
+* `task_target`: here, by whoever builds the structure (`ofTask` by a check at each spawn).
+* `task`, as what the scheduler runs for `t`: by nothing here. The scheduler runs a dispatcher, and that the
+  generated one runs `task t` is a hypothesis of the whole-program theorems (`hd` of `program_le` and
+  `program_eq`, `Air2Lean/SemSched.lean`). A certificate proves it (`dispatch_<fn>`). -/
 class SpawnTargets (Tgt : Type) where
   policy : Zig.SpawnPolicy
   target? : String → List Value → Option Tgt

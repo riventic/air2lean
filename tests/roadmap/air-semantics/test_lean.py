@@ -419,15 +419,14 @@ def check_atomic_arms(binary, tmp):
             print(f'atomic arms {air.name}: {len(certified)} certified functions check')
 
 
-# Mutants of the spawns of `tests/golden/threads` and of a worker that spawns itself (spawn-arms): name ->
-# (which program, the definition of the generated module it changes, text, mutated text, the theorem of the
-# certificate that must break).
+# Mutants of the generated module of `tests/roadmap/spawn-arms`: name -> (the definition that it changes, text,
+# mutated text, the theorem of the certificate that must break).
 SPAWN_MUTANTS = {
-    'spawn-other-worker': ('threads', 'race', 'Zig.spawnC (Tgt.writeFlag i21)', 'Zig.spawnC (Tgt.swapFlag i21)', 'race_step'),
-    'spawn-other-argument': ('threads', 'race', 'let i21 ← pure (i9)', 'let i21 ← pure (i4)', 'race_step'),
-    'spawn-other-dispatch': ('threads', 'dispatch', 'discard (Zig.ConcM.liftMem (writeFlag a))', 'discard (swapFlag a)',
-                             'dispatch_writeFlag'),
-    'spawn-self-dispatch': ('spawn-arms', 'dispatch', 'discard (relay a)', 'discard (publish (a, 0))', 'dispatch_relay'),
+    'spawn-other-worker': ('both', 'Zig.spawnC (Tgt.raise i2)', 'Zig.spawnC (Tgt.publish i2)', 'both_step'),
+    'spawn-other-argument': ('both', 'let i2 ← pure (p0, p1)', 'let i2 ← pure (p0, p1 + 1)', 'both_step'),
+    'spawn-other-dispatch': ('dispatch', 'discard (raise capture0 capture1)', 'discard (publish capture0 capture1)',
+                             'dispatch_raise'),
+    'spawn-self-dispatch': ('dispatch', 'discard (relay a)', 'discard (publish a 0)', 'dispatch_relay'),
 }
 
 
@@ -441,34 +440,30 @@ def check_spawns(binary, tmp):
             assert set(certified) == names, (air, certified)
             assert f'Spawn policy: `.{policy}`' in cert.read_text(), cert
             if air.name == '0.17.1':
-                check_module(gen, cert, tmp)
+                compile_module(gen, tmp)
+                compile_module(cert, tmp)
                 print(f'spawn arms {air.name}, {policy}: {len(certified)} certified functions check')
-    threads = certify(binary, ROOT / 'tests/golden/threads/air', tmp, 'ThreadsFresh', 'threads.')
-    check_module(*threads[:2], tmp)
-    programs = {'threads': threads[:2], 'spawn-arms': (tmp / 'SpawnAvailable0171Gen.lean', tmp / 'SpawnAvailable0171Cert.lean')}
-    for name, (program, definition, old, new, theorem) in SPAWN_MUTANTS.items():
-        gen, cert = programs[program]
-        source = gen.read_text()
-        start = re.search(rf'^def {definition} ', source, re.M).start()
-        end = source.index('\n\n', start)
-        assert source[start:end].count(old) == 1, (name, old)
+    gen, cert = tmp / 'SpawnAvailable0171Gen.lean', tmp / 'SpawnAvailable0171Cert.lean'
+    generated, source = gen.read_text(), cert.read_text()
+    for name, (definition, old, new, theorem) in SPAWN_MUTANTS.items():
+        start = re.search(rf'^def {definition} ', generated, re.M).start()
+        end = generated.index('\n\n', start)
+        assert generated[start:end].count(old) == 1, (name, old)
         work = tmp / name
         work.mkdir()
-        (work / gen.name).write_text(source[:start] + source[start:end].replace(old, new) + source[end:])
+        (work / gen.name).write_text(generated[:start] + generated[start:end].replace(old, new) + generated[end:])
         compile_module(work / gen.name, work)
-        reject_first(name, cert.read_text(), theorem, work)
+        reject_first(name, source, theorem, work)
     # The targets of the certificate itself: none that answers, and those of the other policy.
-    source = threads[1].read_text()
-    never, count = re.subn(r'^(    \| "threads\.writeFlag", args =>) some .*$', r'\1 none', source, flags=re.M)
+    never, count = re.subn(r'^(    \| "spawn_arms\.raise", args =>) some .*$', r'\1 none', source, flags=re.M)
     assert count == 1, source
-    reject_first('spawn-target-never', never, 'target_writeFlag', tmp)
-    assert source.count('.ofTask .available') == source.count('SpawnTargets.policy ThreadsFresh.Tgt = .available') == 1
-    other = source.replace('.ofTask .available', '.ofTask .fallible').replace(
-        'SpawnTargets.policy ThreadsFresh.Tgt = .available', 'SpawnTargets.policy ThreadsFresh.Tgt = .fallible')
-    reject_first('spawn-other-policy', other, 'disjoint_step', tmp)
-    result = lean(ROOT / 'tests/roadmap/air-semantics/WholeProgram.lean')
-    assert result.returncode == 0, result.stdout + result.stderr
-    print('whole program: the runs of threads.race under the semantics are the generated ones')
+    reject_first('spawn-target-never', never, 'target_raise', tmp)
+    law = 'SpawnTargets.policy SpawnAvailable0171.Tgt = .available'
+    assert source.count('.ofTask .available') == source.count(law) == 1
+    other = source.replace('.ofTask .available', '.ofTask .fallible').replace(law, law.replace('available', 'fallible'))
+    reject_first('spawn-other-policy', other, 'both_step', tmp)
+    check_certificate(ROOT / 'tests/roadmap/air-semantics/WholeProgram.lean', tmp)
+    print('whole programs: the runs of spawn_arms.both and relay under the semantics are the generated ones')
 
 
 def check_modeled_panic_cycle(binary, tmp):

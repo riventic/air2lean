@@ -2966,18 +2966,26 @@ def waitI (id : InstId) (t : TyId) (name : String) (v : Val) : Inst := bcall id 
 def wakeI (id : InstId) : Inst := bcall id tVoid "Io.futexWake__anon_4" #[.inst 2, .inst 0, cU32 1]
 def lockI (id : InstId) (t : TyId) (op : String) : Inst := bcall id t ("Thread.Mutex.DarwinImpl." ++ op) #[.inst 0]
 def ok3 : Array Inst := #[ret 91 (cU8 3)]
+/-- `if (r is an error) return true; <rest>; return false`. -/
+def isErrOr (k : InstId) (rest : Array Inst) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
+  ⟨31, tNoret, .condBr (.inst 30) #[ret 32 (.bool true)] (rest ++ #[ret 33 (.bool false)])⟩]
 
 def boundChecks : List Whole := [
   -- The child runs its function on the captured arguments; the join waits for it.
   { name := "bound.spawn.join", main := spawnI ++ #[joinI 12] ++ retCell, child := childStore ++ childRet,
     want := [.val (u32 7)] },
-  -- Without a join this thread is ahead of the child or races with it.
-  { name := "bound.spawn.race", child := #[store 10 0 (.inst 1)] ++ childRet, want := [.val (u32 0), .err .illegal],
-    main := spawnI ++ #[bcall 12 tEUV "Io.checkCancel" #[.inst 2]] ++ retCell },
+  -- Before the join this thread is ahead of the child or behind it, or races with it.
+  { name := "bound.spawn.order", child := childStore ++ childRet, want := [.val (u32 0), .val (u32 7)],
+    main := spawnI ++ #[⟨12, tU32, .atomicLoad (.inst 0) .acquire⟩, joinI 13, ret 14 (.inst 12)] },
+  { name := "bound.spawn.race", child := childStore ++ childRet, want := [.err .illegal],
+    main := spawnI ++ #[load 12 tU32 0, joinI 13, ret 14 (.inst 12)] },
+  -- A thread without a join or a detach at the end.
+  { name := "bound.spawn.unjoined", main := spawnI ++ ok3, child := childRet, want := [.err .illegal] },
   -- The policy of the program: an assignment that can fail.
-  { name := "bound.spawn.available", main := spawnI ++ retIsErr 10, child := childRet, want := [.val (.bool false)] },
-  { name := "bound.spawn.fallible", main := spawn1 ++ retIsErr 10, child := childRet, policy := .fallible,
-    want := [.val (.bool false), .val (.bool true)] },
+  { name := "bound.spawn.available", main := spawn1 ++ isErrOr 10 #[⟨11, tTh, .errPayload (.inst 10)⟩, joinI 12],
+    child := childRet, want := [.val (.bool false)] },
+  { name := "bound.spawn.fallible", main := spawn1 ++ isErrOr 10 #[⟨11, tTh, .errPayload (.inst 10)⟩, joinI 12],
+    child := childRet, policy := .fallible, want := [.val (.bool false), .val (.bool true)] },
   -- No target: no worker, a function that is none of the targets, captured values of another type.
   { name := "bound.spawn.worker.none", main := spawnI (worker := none) ++ ok3, child := childRet, want := [.stuck] },
   { name := "bound.spawn.worker.other", main := spawnI (worker := some "c.other") ++ ok3, child := childRet, want := [.stuck] },
@@ -3022,22 +3030,27 @@ def boundChecks : List Whole := [
   -- `Io.Group.async`: a thread, this thread, or deferred to the await, which waits for each.
   { name := "bound.groupAsync.await", child := childStore ++ childRet, want := [.val (u32 7)],
     main := groupTask tVoid "Io.Group.async__anon_5" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
-  { name := "bound.groupAsync.eager", child := childStore ++ childRet, want := [.val (u32 0), .val (u32 7)],
+  -- Without an await: complete where this thread ran the task, a thread without a join otherwise.
+  { name := "bound.groupAsync.eager", child := childStore ++ childRet, want := [.val (u32 7), .err .illegal],
     main := groupTask tVoid "Io.Group.async__anon_5" ++ retCell },
-  { name := "bound.groupAsync.thread", child := childStore ++ childRet, want := [.val (u32 0)], env := .threaded 8,
+  { name := "bound.groupAsync.thread", child := childStore ++ childRet, want := [.err .illegal], env := .threaded 8,
     main := groupTask tVoid "Io.Group.async__anon_5" ++ retCell },
   { name := "bound.groupAsync.worker", child := childRet, want := [.stuck],
     main := groupTask tVoid "Io.Group.async__anon_5" "c.other" ++ ok3 },
   { name := "bound.groupConcurrent", child := childStore ++ childRet, want := [.val (u32 7)],
     main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
-  { name := "bound.groupConcurrent.available", main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ retIsErr 10,
+  { name := "bound.groupConcurrent.available",
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ isErrOr 10 #[groupCall 11 tEUV "Io.Group.await"],
     child := childRet, want := [.val (.bool false)] },
-  { name := "bound.groupConcurrent.fallible", main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ retIsErr 10,
+  { name := "bound.groupConcurrent.fallible",
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ isErrOr 10 #[groupCall 11 tEUV "Io.Group.await"],
     child := childRet, want := [.val (.bool false), .val (.bool true)], policy := .fallible },
   { name := "bound.groupAwait.value", main := #[groupCall 10 tEUV "Io.Group.await"] ++ retIsErr 10,
     want := [.val (.bool false)] },
-  -- `cancel` requests and then joins: the child sees the request at `checkCancel`, or ended before it.
-  { name := "bound.groupCancel", want := [.val (u32 0), .val (u32 7)],
+  -- `cancel` requests and then joins, so the child sees the request at `checkCancel`. That the child can end
+  -- before the request (0) is no run of `Zig.groupCancelC`: it has no scheduling point before the request. The
+  -- interpreter runs that operation, so with its fix (branch claude/group-cancel-yield) the set is {0, 7}.
+  { name := "bound.groupCancel", want := [.val (u32 7)],
     child := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ childIfErr 10,
     main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tVoid "Io.Group.cancel"] ++ retCell },
   { name := "bound.groupAwait.no.cancel", want := [.val (u32 0)],
