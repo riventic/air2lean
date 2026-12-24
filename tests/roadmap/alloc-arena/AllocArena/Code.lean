@@ -224,7 +224,7 @@ that takes what the arena asks for to serve one byte. -/
 theorem creationPost_spec (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (hfit : CI.FitsUpTo (need 1 0) 3) :
     EUpd ((inv CI γ e ctx).creationPost ⋆ plain) (specInv CI γ e ctx).creationPost :=
   EUpd.trans (EUpd.of_imp fun _ => sep_mono_left fun _ => FAllocInv.creationPost_fitting
-    ⟨1, 0, by decide, by decide, by decide, hfit⟩) FAllocInv.creationPost_holding
+    ⟨1, 0, by decide, by decide, show nodeFits 1 0 by decide, hfit⟩) FAllocInv.creationPost_holding
 
 /-- The instance's state is a reset ledger: the whole epoch token shows that no grant is out. -/
 def specInv.ledger (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) : ResetLedger (specInv CI γ e ctx) γ e :=
@@ -259,8 +259,8 @@ theorem reset_free_all_inst {reset : Ptr → ConcM Tgt Bool} (hct : ResetFreeAll
     CTriple (Tgt := Tgt) ((specInv CI γ e ctx).own ⋆ epTok γ e Frac.one) (reset ctx)
       (fun r => ⟪r = true⟫ ⋆ ((specInv CI γ (e + 1) ctx).own ⋆ epTok γ (e + 1) Frac.one)) :=
   (reset_free_all_spec CI h hct γ e ctx).conseq
-    (fun _ => of_eq (show ((inv CI γ e ctx).own ⋆ plain) ⋆ epTok γ e Frac.one = _ by ac_rfl))
-    (fun r _ => of_eq (show _ = ⟪r = true⟫ ⋆ (((inv CI γ (e + 1) ctx).own ⋆ plain) ⋆ epTok γ (e + 1) Frac.one) by
+    (fun _ => of_eq (show (((inv CI γ e ctx).own ⋆ plain) ⋆ epTok γ e Frac.one) = _ by ac_rfl))
+    (fun r _ => of_eq (show _ = (⟪r = true⟫ ⋆ (((inv CI γ (e + 1) ctx).own ⋆ plain) ⋆ epTok γ (e + 1) Frac.one)) by
       ac_rfl))
 
 /-- **(M01) `reset(.free_all)` ends exactly the arena's allocations.** Every resource `F` of the
