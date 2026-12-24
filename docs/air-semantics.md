@@ -270,8 +270,11 @@ function's dialect:
 * `@sqrt` of an `f128` before Zig 0.16.0 rounds through `f64` (`sqrtF128ViaF64`), and of an `f80`
   on aarch64 before 0.16.0 too (`sqrtF80ViaF64`);
 * `@mulAdd` is the fused instruction on aarch64 (`fmaFused`) and `fmaChk` elsewhere; an `f16`
-  goes by `Dialect.f16MulAdd` (fused, through `f32`, the `f64` operation of the extended
-  operands, or `.unspecified` where the last two differ, `fmaF16Either`);
+  goes by `Dialect.f16MulAdd` (fused, through `f32`, or an `f64` operation on the extended
+  operands);
+* where the build may compute one of these another way (`Dialect.severalRoutes`,
+  `Dialect.mulAddRoutes?`), the operation has a value only if every way gives the same one
+  (`Zig.Float.agree`, [floats.md](floats.md#routes));
 * on aarch64 an operation that reads an `f80` operand is `Zig.Float.softF80Chk` over its `f80`
   operands (`emitScalarGuarded`): a noncanonical encoding is `.unspecified`; `neg`, `abs` and the
   bit reinterpretations read none;

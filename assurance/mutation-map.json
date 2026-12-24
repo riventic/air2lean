@@ -3032,7 +3032,22 @@
           "name": "libm-folds-one-mode",
           "path": "tests/roadmap/libm-contract/mutations.py",
           "category": "profile-selection"
-        }
+        },
+        {"name": "routes-default-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-unrecorded-build-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-any-version", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-any-backend", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-any-target", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-any-format", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-any-operation", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-row-without-evidence", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-operation-left-out", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-mul-left-out", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
+        {"name": "routes-first-value", "path": "tests/roadmap/float-routes/mutations.py", "category": "other"},
+        {"name": "routes-muladd-exact-dropped", "path": "tests/roadmap/float-routes/mutations.py", "category": "other"},
+        {"name": "routes-mul-exact-dropped", "path": "tests/roadmap/float-routes/mutations.py", "category": "other"},
+        {"name": "routes-rem-exact-dropped", "path": "tests/roadmap/float-routes/mutations.py", "category": "other"},
+        {"name": "routes-conv-merge-dropped", "path": "tests/roadmap/float-routes/mutations.py", "category": "other"}
       ]
     },
     "F03": {
@@ -5179,7 +5194,9 @@
         {"name": "float-div-as-mul", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-muladd-unfused", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-muladd-f16-via-f32", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
-        {"name": "float-muladd-f16-either-as-f32", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-muladd-first-route", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-one-route", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-every-op-several-routes", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "float-neg-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-abs-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-sqrt-legacy-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},

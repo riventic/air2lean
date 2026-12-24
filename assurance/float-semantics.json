@@ -5343,6 +5343,51 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.CompilerRt::Zig.Float.fmaRt_zero_addend": {
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.CompilerRt::Zig.Float.mulRt_of_not_finite": {
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.CompilerRt::Zig.Float.mulRt_of_zero": {
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "ZigLean.Float.Error::Zig.FloatFmt.f64_constants": {
       "semantics": "abstract-spec",
       "targets": [
@@ -7873,6 +7918,24 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Ops::Zig.Float.floor_congr": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.Ops::Zig.Float.trunc_congr": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "ZigLean.Sep.Alloc.Wrappers::Zig.FTotalTriple.libmCall": {
       "semantics": "ieee",
       "targets": [
@@ -7904,6 +7967,96 @@
     "ZigLean.Float.PlatformLibm::Zig.PlatformLibm.f64": {
       "semantics": "libm-contract",
       "implementation": "platform",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.RoutesLemmas::Zig.Float.agree_eq": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.RoutesLemmas::Zig.Float.agree_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.RoutesLemmas::Zig.Float.agree_self": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.RoutesLemmas::Zig.conv_f128_self": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.RoutesLemmas::Zig.Float.divRoutes_of_special": {
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.RoutesLemmas::Zig.Float.fmaRt_negZero": {
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.RoutesLemmas::Zig.exactReciprocal?_spec": {
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.RoutesLemmas::Zig.neg_of_mul_eq_one": {
+      "semantics": "abstract-spec",
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
@@ -8413,6 +8566,22 @@
     "tests/roadmap/sep-auto/SepAuto/ByteViews.lean": {
       "labels": [
         "abstract-spec"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/architecture-audit/libm-fold/FmaFold.lean": {
+      "labels": [
+        "compiler-rt@0.14.1,0.15.2,0.16.0",
+        "compiler-rt@0.14.1,0.15.2,0.16.0,0.17.1",
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/float-routes/Routes.lean": {
+      "labels": [
+        "compiler-rt@0.14.1,0.15.2",
+        "compiler-rt@0.14.1,0.15.2,0.16.0,0.17.1",
+        "ieee"
       ],
       "correspondence": "model"
     }

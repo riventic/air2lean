@@ -46,11 +46,13 @@ def dialect (backend arch os : String) (version : ZigVersion) : Dialect :=
 
 def Row.dialect (r : Row) : Dialect := FloatRoutes.dialect r.backend r.arch r.os r.version
 
--- No line is dropped, and none is there twice.
-#guard rows.length == lines.length && lines.eraseDups.length == lines.length
+/-- No line is dropped, and none is there twice. -/
+def recordRead : Bool := rows.length == lines.length && lines.eraseDups.length == lines.length
+#guard recordRead
 
--- The table is the record.
-#guard rows.all fun r => r.dialect.helperOnly r.op r.bits == r.one
+/-- The table is the record. -/
+def tableIsRecord : Bool := rows.all fun r => r.dialect.helperOnly r.op r.bits == r.one
+#guard tableIsRecord
 
 /-- Every build a profile can name, a legacy one (`unverified`), and targets without a row. -/
 def builds : List Dialect :=
@@ -59,17 +61,44 @@ def builds : List Dialect :=
   (("unverified" :: Target.zigBackends).flatMap fun backend => targets.flatMap fun (arch, os) =>
     ZigVersion.all.map (dialect backend arch os))
 
--- Fail closed: one route only where the record has it.
-#guard builds.all fun d => HelperOp.all.all fun op => [16, 32, 64, 80, 128].all fun bits =>
+/-- Fail closed: one route only where the record has it. -/
+def failsClosed : Bool := builds.all fun d => HelperOp.all.all fun op => [16, 32, 64, 80, 128].all fun bits =>
   !d.helperOnly op bits || rows.any fun r =>
     r.one && r.op == op && r.bits == bits && r.backend == d.backend && r.arch == d.arch &&
       r.os == d.os && r.version == d.version
+#guard failsClosed
 
--- A build without a row has the routes, in every format whose helper is not IEEE.
-#guard builds.all fun d => rows.any (fun r => r.backend == d.backend && r.arch == d.arch &&
+/-- A build without a row has the routes. -/
+def unrecordedHasRoutes : Bool := builds.all fun d => rows.any (fun r => r.backend == d.backend && r.arch == d.arch &&
     r.os == d.os) ||
   ({ d with floatSemantics := .compilerRt }.severalRoutes .mul 128 &&
     { d with floatSemantics := .compilerRt }.severalRoutes .div 128 && (d.mulAddRoutes? 80).isSome)
+#guard unrecordedHasRoutes
+
+/-- The model of `op` in `compiler-rt` mode is the IEEE one (§The operations without routes), so an
+operation that a build may compute in several ways needs no routes. -/
+def ieeeModel (d : Dialect) (op : HelperOp) (bits : Nat) : Bool :=
+  let legacy := d.version.compilerRt == .legacy
+  let softF80 := d.floatRules == .aarch64
+  match op with
+  | .mul => bits != 128
+  | .div => bits != 128 && !(bits == 80 && softF80)
+  | .rem => bits != 80
+  | .conv16 => bits != 80 && bits != 128
+  | .floor | .ceil => !(bits == 80 && legacy)
+  | .sqrt => !(legacy && (bits == 128 || bits == 80 && softF80))
+  -- `Float.truncRt017Chk` has no value where the routes differ.
+  | .trunc => true
+  | .mulAdd => (d.mulAddRoutes? bits).isSome ||
+      (bits == 32 || bits == 64) && d.floatRules == .aarch64 ||
+      bits == 16 && d.f16MulAdd == .fused
+
+/-- Where a build may leave the helper, the model states the routes or is the IEEE one. -/
+def noRouteLeftOut : Bool := builds.all fun d =>
+  let d := { d with floatSemantics := .compilerRt }
+  HelperOp.all.all fun op => [16, 32, 64, 80, 128].all fun bits =>
+    d.helperOnly op bits || d.severalRoutes op bits || ieeeModel d op bits
+#guard noRouteLeftOut
 
 -- Every qualified target of the LLVM backend, and the self-hosted x86_64 backend, has its record.
 #guard Target.qualified.all fun t => ZigVersion.all.all fun v => HelperOp.all.all fun op =>
@@ -133,9 +162,10 @@ def noValue (r : Result (Float fmt)) : Bool :=
 def x80 : Float .f80 := ⟨0x3fff8000000080000000#80⟩
 def z80 : Float .f80 := ⟨0x3f378000000000000000#80⟩
 
+def routesOfF80MulAdd : Bool := noValue (Float.fmaRoutes Float.fmaChk [] x80 x80 z80)
+#guard routesOfF80MulAdd
 #guard isValue (Float.fmaChk x80 x80 z80) 0x3fff8000000100000000
 #guard isValue (pure (Float.fmaExact x80 x80 z80)) 0x3fff8000000100000001
-#guard noValue (Float.fmaRoutes Float.fmaChk [] x80 x80 z80)
 
 /-- `@mulAdd(f64, 1/16, 1.0, 2^1023)`: a Debug build adds. -/
 def x64 : Float .f64 := ⟨0x3fb0000000000000#64⟩
@@ -150,20 +180,40 @@ def big64 : Float .f64 := ⟨0x7fe0000000000000#64⟩
 /-- `2^-15` as an `f80` widened to `f128`: the merged conversion loses it. -/
 def tiny128 : Float .f128 := Float.conv .f128 (Float.roundRat .f80 false (1 / 2 ^ 15))
 
+def routesOfConv : Bool := noValue (Float.convRoutes .f16 tiny128)
+#guard routesOfConv
 #guard isValue (Float.convRtChk .f16 tiny128) 0x200
 #guard isValue (Float.convRtChk .f16 (Float.conv .f80 tiny128)) 0
-#guard noValue (Float.convRoutes .f16 tiny128)
 
 /-- `2^-16382 / 2` in `f128` before 0.16.0: the helper flushes it, the multiplication by `1/2` (the
 generated code of `x / 2`) does not. -/
 def min128 : Float .f128 := ⟨0x00010000000000000000000000000000#128⟩
 def two128 : Float .f128 := Float.roundRat .f128 false 2
 
+def routesOfDiv : Bool := noValue (Float.divRoutes Float.divRt id min128 two128)
+#guard routesOfDiv
 #guard isValue (pure (Float.divRt min128 two128)) 0
 #guard isValue (pure (Float.mulRt min128 (Float.roundRat .f128 false (1 / 2)))) (2 ^ 111)
-#guard noValue (Float.divRoutes Float.divRt id min128 two128)
 -- Both quotients truncate to zero.
 #guard isValue (Float.divRoutes Float.divRt Float.trunc min128 two128) 0
+
+/-- The square of `(2 - 2^-112)·2^31` in `f128`: the helper loses a carry. -/
+def x128 : Float .f128 := ⟨0x401effffffffffffffffffffffffffff#128⟩
+
+def routesOfMul : Bool := noValue (Float.mulRoutes x128 x128)
+#guard routesOfMul
+#guard isValue (pure (Float.mulRt x128 x128)) 0x403efffffffffffffffffffffffffffd
+#guard isValue (pure (Float.mul x128 x128)) 0x403efffffffffffffffffffffffffffe
+
+/-- `2^-16382` in `f80` as a pseudo-denormal and as a normal number: `__fmodx` compares the encodings
+and returns the dividend, the exact remainder is zero. -/
+def pseudo80 : Float .f80 := ⟨0x00008000000000000000#80⟩
+def min80 : Float .f80 := ⟨0x00018000000000000000#80⟩
+
+def routesOfRem : Bool := noValue (Float.remRoutes pseudo80 min80) && noValue (Float.modRoutes pseudo80 min80)
+#guard routesOfRem
+#guard isValue (Float.remRtChk pseudo80 min80) 0x00008000000000000000
+#guard isValue (Float.remChk pseudo80 min80) 0
 
 -- Where the routes agree the result is that value, and two NaNs agree.
 #guard isValue (Float.mulRoutes two128 two128) (Float.roundRat .f128 false 4).bits.toNat

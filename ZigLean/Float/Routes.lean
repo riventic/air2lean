@@ -30,7 +30,8 @@ def Float.exactReciprocal? {fmt : FloatFmt} (b : Float fmt) : Option (Float fmt)
 
 /-- `/`, and with `round` the `@div…` built on it, where the soft-float helper is `helper`: by it,
 exactly rounded, or for a power of two `b` by the multiplication helper with the reciprocal. Each
-route rounds its own quotient to an integer, so quotients that differ can still agree. -/
+route rounds its own quotient to an integer, so quotients that differ can still agree. No operand is
+known where the multiplication differs from the exact quotient. -/
 def Float.divRoutes {fmt : FloatFmt} (helper : Float fmt → Float fmt → Float fmt)
     (round : Float fmt → Float fmt) (a b : Float fmt) : Result (Float fmt) :=
   Float.agree (pure (round (helper a b))) (pure (round (Float.div a b)) ::
