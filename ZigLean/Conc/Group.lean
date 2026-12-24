@@ -493,8 +493,8 @@ theorem Thread.groupAdd_run {m : Mem} {g : Ptr} {ts : List ThreadId} {v : Option
     (.inl r1.current)
   refine ⟨m₂, ?_, r1.trans r2, c2⟩
   unfold Thread.groupAdd
-  simp only [discard, StateT.run_bind, StateT.run_map, StateT.run_get, pure_bind, map_pure, hna,
-    Functor.mapConst, Bool.false_eq_true, ↓reduceIte, h1, h2, StateT.run_modify]
+  simp only [StateT.run_bind, StateT.run_get, pure_bind, hna, Bool.false_eq_true, ↓reduceIte, h1, h2,
+    StateT.run_modify]
   rw [Mem.setGroup_with m₂ g _ (m₂.scOffIf true) (m₂.groups.push (g, .task c)), Mem.setGroup_eq m₂]
   rfl
 

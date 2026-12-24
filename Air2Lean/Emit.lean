@@ -2507,10 +2507,10 @@ def FCtx.allocCall (fc : FCtx) (env : Array (InstId × String)) (fn : AllocFn) (
   | .realloc => s!"Zig.Allocator.realloc {a} {rv (arg 1)} {rv (arg 2)}"
 
 /-- The `Tgt` constructor of the `Io.async` task of the worker with generated name `worker`. -/
-def futureCtorName (worker : String) : String := s!"{worker}_future"
+def futureCtorName (worker : String) : String := mangleField s!"{plainName worker}_future"
 
 /-- The `Tgt` constructor of an `Io.Group` task of the worker with generated name `worker`. -/
-def groupCtorName (worker : String) : String := s!"{worker}_task"
+def groupCtorName (worker : String) : String := mangleField s!"{plainName worker}_task"
 
 /-- The `spawnFallbacks` key of the caller's eager execution of an `Io.async` task. -/
 def futureEagerKey (worker : String) : String := s!"future:{worker}"
@@ -5579,7 +5579,7 @@ private def lowerFutureEager (source name : String)
   (lowerCapturedCallWithStorage source name args kind).mapCode (futureEagerBody args.size)
 
 /-- Only async sites execute a caller fallback. Scan all sites before filtering the
-ordered first-use descriptions: an earlier spawn/concurrent site can share the worker. -/
+ordered first-use descriptions: an earlier `concurrent` site can share the worker. -/
 private def lowerSpawnFallbacksWithStorage (funcs : Array Func)
     (descriptions : Array (String × String × Array (String × Option (String × Nat × Option String)) × Nat)) :
     Array (String × EmittedCode) :=
@@ -5693,7 +5693,7 @@ def emitTgtWithStorage (_structNames : Array (String × String)) (extendedCaptur
       String.intercalate " × " (args.toList.map fun (ty, _) => s!"({ty})")
   let ctors := targets.toList.map (fun (n, args, _) => s!"  | {n} (a : {tupleTy args})") ++
     groups.toList.map (fun (n, args, _) =>
-      s!"  | {groupCtorName n} (group : Zig.Ptr) (a : {tupleTy args})") ++
+      s!"  | {groupCtorName n} (taskGroup : Zig.Ptr) (a : {tupleTy args})") ++
     futures.toList.map fun (n, args, _) =>
       s!"  | {futureCtorName n} (futureSlot : Zig.Ptr) (a : {tupleTy args})"
   let captureDoc := if extendedCapture then
@@ -5716,8 +5716,8 @@ def emitTgtWithStorage (_structNames : Array (String × String)) (extendedCaptur
     arm n args (if tls then s!"({run})" else run)
   -- A task of a group runs the worker and leaves its group.
   let groupArms := groups.toList.map fun (n, args, k, _) =>
-    let run := s!"Zig.ConcM.groupTask group (discard ({emitCapturedCallWithStorage n args k}))"
-    arm s!"{groupCtorName n} group" args (if tls then s!"({run})" else run)
+    let run := s!"Zig.ConcM.groupTask taskGroup (discard ({emitCapturedCallWithStorage n args k}))"
+    arm s!"{groupCtorName n} taskGroup" args (if tls then s!"({run})" else run)
   -- An `Io.async` task runs the worker and writes its result into its runtime record.
   let futureArms := futures.toList.map fun (n, args, k, complete, _) =>
     arm s!"{futureCtorName n} futureSlot" args
@@ -5775,7 +5775,7 @@ def generatedBinderNames (funcs : Array Func)
     Std.HashSet String := Id.run do
   let mut names : Std.HashSet String := {}
   for name in #["v", "e", "g", "_g", "u", "b", "bs", "t", "x", "y", "s", "a", "items", "x0", "x1", "x2",
-      "group", "futureSlot", "futureResult"] do
+      "taskGroup", "futureSlot", "futureResult"] do
     names := names.insert name
   for (_, _, fields) in targets do
     if fields.size > 1 then
@@ -5792,10 +5792,13 @@ def generatedBinderNames (funcs : Array Func)
   return names
 
 /-- Allocate source declarations together with their generated names. The unambiguous
-historical spelling stays unchanged; a collision gets a stable suffix. -/
+historical spelling stays unchanged; a collision gets a stable suffix. `taskCtors` gives the
+`Tgt` constructor of a function that a group or an `Io.async` runs (`groupCtorName`, `futureCtorName`):
+no other function gets that name, as it may be a `Thread.spawn` target. -/
 def allocateDeclNames (structs : Array NamedType) (funcs : Array Func) (prefix_ : String)
     (fixed : Array String) (targets : Array (String × Func × Array TyId))
-    (extendedCapture : Bool) : Array NamedType × Array (String × String) := Id.run do
+    (extendedCapture : Bool) (taskCtors : Array (String × (String → String)) := #[]) :
+    Array NamedType × Array (String × String) := Id.run do
   let preferred := structs.map (·.leanName) ++ funcs.map (mangleName prefix_ ·.name)
   let mut used := fixed
   let binders := generatedBinderNames funcs targets extendedCapture
@@ -5821,7 +5824,8 @@ def allocateDeclNames (structs : Array NamedType) (funcs : Array Func) (prefix_ 
     let occupied (name : String) : Array String :=
       let locals := s!"{plainName name}Locals"
       #[name, mangleField locals, mangleField s!"{plainName name}Exit",
-        mangleField s!"instInhabited{locals.capitalize}"]
+        mangleField s!"instInhabited{locals.capitalize}"] ++
+        taskCtors.filterMap fun (task, ctor) => if task == f.name then some (ctor name) else none
     let mut k := 0
     let mut name := mangleField base
     while binders.contains name || (occupied name).any used.contains ||
@@ -6065,6 +6069,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (if nameBoolEnc then #[boolEncName] else #[])
   let (structs, ownFuncNames) := allocateDeclNames (collectNamed funcs prefix_) funcs prefix_ fixed
     (targets ++ groups ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
+    (groups.map (·.1, groupCtorName) ++ futures.map (·.1, futureCtorName))
   let funcNames := ownFuncNames ++ models.mapIdx (fun i m => (m.symbol, s!"air2lean_model_{i}"))
   let structNames := structs.map fun s => (s.zigName, s.leanName)
   let structsStr := (structs.map (emitNamed structNames (encTypeNames funcs memFuncs))).toList

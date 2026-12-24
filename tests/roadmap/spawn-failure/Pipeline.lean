@@ -43,14 +43,15 @@ private def file (version name : String) (params : Array Nat) (ret : Nat) (body 
   obj [("schema", num 11), ("zig_version", .str version), ("target_endian", .str "little"),
     ("name", .str name), ("types", .arr types), ("params", toJson params), ("ret", num ret),
     ("body", .arr body)]
-private def worker (version : String) : Json := file version "worker" #[0, 0] 1
+private def worker (version : String) (name : String := "worker") : Json := file version name #[0, 0] 1
   #[node 0 "arg" 0 #[] [("param", num 0)], node 1 "arg" 0 #[] [("param", num 1)],
     node 2 "ret" 2 #[lit 1 "{}"]]
 private def config (stack : String := "16777216") (nullAllocator : Bool := true) : Json :=
   obj [("ty", num 10), ("elems", .arr #[lit 7 stack,
     if nullAllocator then obj [("ty", num 9), ("null", .bool true)] else
       obj [("ty", num 9), ("undef", .bool true)]])]
-private def spawner (version callee : String) (cfg : Json := config) : Json :=
+private def spawner (version callee : String) (cfg : Json := config) (task : String := "worker") :
+    Json :=
   let group := callee != "Thread.spawn"
   let ret := if !group then 6 else if callee == "Io.Group.async" then 1 else 15
   let argSetup := if group then #[node 0 "arg" 12 #[] [("param", num 0)],
@@ -58,7 +59,7 @@ private def spawner (version callee : String) (cfg : Json := config) : Json :=
   file version "launch" (if group then #[12, 13] else #[]) ret
     (argSetup ++ #[node 2 "aggregate_init" 3 #[lit 0 "7", lit 0 "19"],
       node 3 "call" ret (if group then #[ref 0, ref 1, ref 2] else #[cfg, ref 2])
-        [("callee", obj [("func", .str callee), ("comptime_fn", .str "worker")])],
+        [("callee", obj [("func", .str callee), ("comptime_fn", .str task)])],
       node 4 "ret" 2 #[ref 3]])
 private def parseChecked (j : Json) : Except String Func := do
   let f ← normalize (← Raw.parseFunc j)
@@ -121,7 +122,16 @@ private def fallbackChecks : IO Unit := do
     hasText output "Zig.groupConcurrentWithPolicyC .fallible" &&
     hasText output "Zig.groupAsyncWithPolicyC .fallible" &&
     hasText output "worker capture0 capture1") "mixed-site emission lost a call path"
-  require (hasText output "Zig.ConcM.groupTask group") "a group's task does not leave the group"
+  require (hasText output "Zig.ConcM.groupTask taskGroup") "a group's task does not leave the group"
+  -- `worker_task` as a `Thread.spawn` target beside the group's task `worker`: two constructors.
+  let threads ← parse (spawner "0.16.0" "Thread.spawn" (task := "worker_task"))
+  let threadTask ← parse (worker "0.16.0" "worker_task")
+  for workers in [#[task, threadTask], #[threadTask, task]] do
+    let both := emit (#[{ threads with name := "threads" }, async] ++ workers) "Both" "" #[] .fallible
+    let ctors := (both.splitOn "\n").filterMap fun line =>
+      if line.startsWith "  | worker" then (line.splitOn " (").head? else none
+    require (ctors.length == 2 && ctors[0]? != ctors[1]?)
+      s!"the group's task and the thread share a constructor: {ctors}"
   let base := mkFCtx task #[] #[("worker", "worker")] #[] #[]
   let bare := { base with spawnSemantics := .fallible, spawnFallbacks := #[("worker", "FIRST"), ("worker", "SECOND"), ("late", "LAST")] }
   let prepared := bare.prepareSpawnFallbacks

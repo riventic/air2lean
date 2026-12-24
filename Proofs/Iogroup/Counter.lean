@@ -1112,7 +1112,7 @@ theorem token_spawn {G : ThreadId → Gh} {m : Mem} {rM : Res} {j k : Nat}
     (kids m).getLast? = (m.groupTasks gPtr).back? := by
   obtain ⟨rX, -, hU⟩ := hi
   obtain ⟨-, -, -, ⟨j', k', hk, hj, -, hsz, hgr, -⟩ | ⟨i, k', -, -, h0, -⟩⟩ := hU.shape
-  · rw [grp_tasks hgr (by omega)]; unfold kids; rw [hsz]; exact List.back?_toArray.symm
+  · rw [grp_tasks hgr (by omega)]; unfold kids; rw [hsz]; exact (List.back?_toArray _).symm
   · change (upd G 0 (gSpawn rM j k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0
 
 theorem grp_unawaited {m : Mem} {k : Nat} (hg : m.groups = grp k) (g : Ptr) :

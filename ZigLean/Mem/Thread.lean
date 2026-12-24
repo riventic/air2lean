@@ -897,7 +897,7 @@ count. The memory does not record that a task has ended, so the model rejects th
 while another one still runs, which std allows (conservative). -/
 def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := do
   if (← get).groupAwaited g then throw .illegal
-  discard (groupTokenOk g)
+  let _ ← groupTokenOk g
   storeBytes g 8 (groupTokenBytes (some tid)) .atomicWrite
   modify fun m => { m with scOff := m.scOffIf true, groups := m.groups.push (g, .task tid) }
 
