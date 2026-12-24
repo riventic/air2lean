@@ -12,7 +12,7 @@ every schedule. `handoff_safe`: no schedule gives an error (no race, no deadlock
 panic, no overflow in std's clock arithmetic).
 
 They hold for **every implementation `F` of the futex contract** with the wait with every timeout next to a
-lock (`IoFutexImpl.TimedWord`), **every clock** with a range `V` and a state `R` of its own, every `Io`
+lock (`IoFutexImpl.TimedWord`) that is ready for `main`'s waits (`ReadyMain`), **every clock** with a range `V` and a state `R` of its own, every `Io`
 whose vtable meets both, and every timeout with `TOk V`. The clock's state is a resource of the
 program's globals (`Mem.Has`); `main` owns it from its start to its end, also while it is registered at the
 condition, so only `main` can wait with a timeout.
@@ -48,6 +48,11 @@ theorem gives_env : (P F hFt io b).Gives (F.Env slots io) := (gives (Lo := lo F 
 
 theorem gives_timed : (P F hFt io b).Gives (timedEnv F hFt io) := gives (Lo := lo F hFt io b)
 
+/-- `F` is ready for a wait of `main` that a request can end, with the clock's state and the plain mode
+as `main`'s part, at every state of the protocol (`IoFutexImpl.Ready`). -/
+def ReadyMain : Prop :=
+  ∀ r, timed (clock V R io) r → F.ReadyAt (L (lo F hFt io b)) (P F hFt io b) 0 r
+
 /-- The sync functions that the client calls are their contracts' operations. -/
 theorem ops_eq :
     Io_Mutex_lockUncancelable = (ioMutex F).lock ∧ Io_Mutex_unlock = (ioMutex F).unlock ∧
@@ -69,7 +74,7 @@ theorem producer_wp (all : Bool) (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp :
   simp only [ops_eq F hFc hFt V R]
   fsym [WP.liftMem_pure (projI (Lo := lo F hFt io b) (prodOf := prodOf io) _ _) rfl,
     wp_lockP (Lo := lo F hFt io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F hFt io b) hp,
-    wp_unlockP (Lo := lo F hFt io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F hFt io b),
+    wp_unlockP (Lo := lo F hFt io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F hFt io b) hp,
     wp_signal (Lo := lo F hFt io b) (prodOf := prodOf io) (ioCondU F) rfl io (gives_env F hFt io b) hp,
     wp_broadcast (Lo := lo F hFt io b) (prodOf := prodOf io) (ioCondU F) rfl io (gives_env F hFt io b) hp,
     wp_set (Lo := lo F hFt io b) (prodOf := prodOf io) (ioEvent F) rfl io (gives_env F hFt io b) hp,
@@ -127,8 +132,8 @@ def loopPostU (r : receiveUncancelableExit × receiveUncancelableLocals)
   r.1 = .br4 ∧ Ready F hFt V R io b G m
 
 include hFc in
-theorem receive_body {to : Io_Timeout} (hto : TOk V to) (s : receiveLocals) (G : ThreadId → Gh)
-    (m : Mem) (d : Nat) (h : loopInv F hFt V R io b s G m d) :
+theorem receive_body {to : Io_Timeout} (hto : TOk V to) (hrdy : ReadyMain F hFt V R io b)
+    (s : receiveLocals) (G : ThreadId → Gh) (m : Mem) (d : Nat) (h : loopInv F hFt V R io b s G m d) :
     (P F hFt io b).WP 0 ((receive.loop6 (lo F hFt io b).st.ptr io to).run s) (fun r G' m' d' =>
       if receive.again6 r.1 then loopInv F hFt V R io b r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : receiveLocals) => 0) s)
@@ -140,7 +145,7 @@ theorem receive_body {to : Io_Timeout} (hto : TOk V to) (s : receiveLocals) (G :
     (fitsL (Lo := lo F hFt io b) (prodOf := prodOf io)).wp_tick_plain,
     wp_holdRun (Lo := lo F hFt io b) (prodOf := prodOf io),
     wp_cwaitTimeout (Lo := lo F hFt io b) (prodOf := prodOf io) (ioCond F hFc hFt V R) rfl rfl rfl io
-      (gives_timed F hFt io b) hto,
+      (gives_timed F hFt io b) hto (hrdy := fun G₁ m₁ r h => hrdy r h G₁ m₁),
     wp_unlockRun (Lo := lo F hFt io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io
       (gives_env F hFt io b),
     timed_plain, receive.again6, loopInv, loopPost, Ready, Out]
@@ -168,7 +173,7 @@ include hFc in
 clock was at or past the deadline. `main` is out of the mutex and of the condition, so it can wait
 again. -/
 theorem receive_wp {p : Ptr} (hp : p = (lo F hFt io b).st.ptr) {to : Io_Timeout} (hto : TOk V to)
-    {rM : Res} (hK : timed (clock V R io) rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
+    (hrdy : ReadyMain F hFt V R io b) {rM : Res} (hK : timed (clock V R io) rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
     (hi : (P F hFt io b).inv (upd G 0 (gO rM { ph := .run })) m) :
     (P F hFt io b).WP 0 (receive p io to) (fun r G' m' _ =>
       (r = .ok 7 ∨ r = .error "Canceled" ∨ r = .error "Timeout" ∧ TExpired V to) ∧
@@ -180,7 +185,7 @@ theorem receive_wp {p : Ptr} (hp : p = (lo F hFt io b).st.ptr) {to : Io_Timeout}
     wp_lockM (Lo := lo F hFt io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io
       (gives_env F hFt io b) (timed_plain hK),
     WP.loop _ _ (loopInv F hFt V R io b) (fun _ => 0) (loopPost F hFt V R io b to)
-      (receive_body F hFc hFt V R io b hto),
+      (receive_body F hFc hFt V R io b hto hrdy),
     wp_holdRun (Lo := lo F hFt io b) (prodOf := prodOf io), vOf_ready,
     wp_unlockRun (Lo := lo F hFt io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io
       (gives_env F hFt io b), timed_plain,
@@ -224,7 +229,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     (hfit : Mem.GlobalsFit gs) (hgs : gs.length = b)
     (hE : (Mem.ofGlobals σ₀ gs).Knows (timedEnv F hFt io))
     (hK : (Mem.ofGlobals σ₀ gs).Has (clock V R io)) {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ gs)
-    (all : Bool) {to : Io_Timeout} (hto : TOk V to) (d : Nat) :
+    (hrdy : ReadyMain F hFt V R io b) (all : Bool) {to : Io_Timeout} (hto : TOk V to) (d : Nat) :
     (P F hFt io b).WP 0 (handoff io all to) QM G0 { m₀ with current := 0 } d := by
   obtain ⟨rK, rG, hrK, hG, ho, hth, hat, hq, hb⟩ := FOwned.start_globals_own hfit hE hK hm₀
   have hpl : (clock V R io ⋆ plain) (upd (fun _ => rnil) 0 ⟨rK.heap, rK.know, rK.gh.add Ghost.plain⟩
@@ -243,7 +248,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
       (hIo := fun h => absurd h (by show ¬ (0 = 16); decide)),
     inv_spawn (Lo := lo F hFt io b) (prodOf := prodOf io),
     WP.liftMem_pure (projI (Lo := lo F hFt io b) (prodOf := prodOf io) _ _) rfl,
-    receive_wp F hFc hFt V R io b rfl hto, receiveU_wp F hFc hFt V R io b rfl,
+    receive_wp F hFc hFt V R io b rfl hto hrdy, receiveU_wp F hFc hFt V R io b rfl,
     wp_ewaitRun (Lo := lo F hFt io b) (prodOf := prodOf io) (ioEvent F) rfl io
       (gives_env F hFt io b), timed_plain, timed_start, plain_intro,
     wp_join (Lo := lo F hFt io b) (prodOf := prodOf io), StructLo.BlkOk.freeable,
@@ -256,9 +261,10 @@ section Results
 variable {F hFt V R} (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
   {o : Nat → Nat} {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
   {io} (hE : (Mem.ofGlobals σ₀ gs).Knows (timedEnv F hFt io))
-  (hK : (Mem.ofGlobals σ₀ gs).Has (clock V R io)) (all : Bool) {to : Io_Timeout} (hto : TOk V to)
+  (hK : (Mem.ofGlobals σ₀ gs).Has (clock V R io)) (hrdy : ReadyMain F hFt V R io gs.length)
+  (all : Bool) {to : Io_Timeout} (hto : TOk V to)
 
-include hFc henv hfit hE hK hto
+include hFc henv hfit hE hK hrdy hto
 
 /-- **`handoff` gives 7 under every schedule**, whether or not `main`'s wait times out or is
 canceled. -/
@@ -267,7 +273,7 @@ theorem handoff_spec {v : Except ErrName (BitVec 32)} {m : Mem}
       some (.ok (v, m))) : v = .ok 7 := by
   obtain ⟨_, _, hv, -⟩ := (P F hFt io gs.length).run_sound env (Proto.of_available henv)
     dispatch G0 (dispatch_wp F hFc hFt V R io _) (fun _ _ _ _ _ hq => hq.2)
-    (by rw [Mem.ofGlobals_threads]; rfl) (main_wp F hFc hFt V R io _ hfit rfl hE hK rfl all hto) h
+    (by rw [Mem.ofGlobals_threads]; rfl) (main_wp F hFc hFt V R io _ hfit rfl hE hK rfl hrdy all hto) h
   exact hv
 
 /-- **No run of `handoff` gives an error**: no data race, no deadlock, no illegal call, no
@@ -277,7 +283,7 @@ theorem handoff_safe {e : Error} (he : e ≠ .stackOverflow) :
       some (.error e) :=
   (P F hFt io gs.length).run_safe env (Proto.of_available henv) dispatch G0 rfl
     (dispatch_wp F hFc hFt V R io _) (fun _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
-    (main_wp F hFc hFt V R io _ hfit rfl hE hK rfl all hto) he
+    (main_wp F hFc hFt V R io _ hfit rfl hE hK rfl hrdy all hto) he
 
 end Results
 

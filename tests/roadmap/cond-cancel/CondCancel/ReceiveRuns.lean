@@ -16,9 +16,9 @@ model's (`handExt`).
   `epoch_run`, `clamp_run` and `consume_run` are three schedules in which std's code completes.
   `mutations.py` changes one step of `deregister`, and one of these runs then deadlocks.
 * `timeout_no_env`: an `Io` whose `futexWait` returns `error.Timeout` for no timeout has no such
-  environment, for any implementation of the contract: `handoff` over it panics (`timeout_panics`),
-  because `Io.Condition.wait` has `unreachable` there. By the same schedule `handoff` over the hand
-  model ends with 7 (`handoff_completes`).
+  environment, for any implementation of the contract that is ready for the wait (`ReadyMain`):
+  `handoff` over it panics (`timeout_panics`), because `Io.Condition.wait` has `unreachable` there.
+  By the same schedule `handoff` over the hand model ends with 7 (`handoff_completes`).
 -/
 
 namespace CondCancel.ReceiveRuns
@@ -62,19 +62,20 @@ def gs : List (Array Byte × Nat × BlockKind) :=
 theorem hand_env (σ : Placement) : letI := handExt
     (Mem.ofGlobals σ gs).Knows (cancelEnv (IoFutexImpl.hand : IoFutexImpl Tgt) io) := by
   letI := handExt
-  have hF : IoFutexImpl.hand.Slots (slots io) fw fk := ⟨fun _ _ => rfl, fun _ _ => rfl⟩
-  have hFc : IoFutexImpl.hand.CancelSlot (cslot io) fc := fun _ _ => rfl
+  have hF : IoFutexImpl.hand.Slots (slots io) fw fk :=
+    { wait := fun _ _ _ _ _ => rfl, wake := fun _ _ _ _ _ => rfl }
+  have hFc : IoFutexImpl.hand.CancelSlot (cslot io) fc := { wait := fun _ _ _ _ _ => rfl }
   have hc : vtBytes.extract 96 104 = Enc.encode fc := by decide +kernel
   have hw : vtBytes.extract 104 112 = Enc.encode fw := by decide +kernel
   have hk : vtBytes.extract 112 120 = Enc.encode fk := by decide +kernel
   exact .sep (IoFutexImpl.env_persistent _ slots io)
-    (hF.env (IoFutexSlots.known_of_global (S := slots io) (j := 0) (v := 0) rfl (by decide)
+    (hF.env .emp (IoFutexSlots.known_of_global (S := slots io) (j := 0) (v := 0) rfl (by decide)
       (by decide) rfl (show (0 + 104) % 8 = 0 by decide) (show (0 + 112) % 8 = 0 by decide)
       (by decide +kernel) (by decide +kernel)
       ((congrArg Enc.decode hw).trans (LawfulEnc.decode_encode _))
       ((congrArg Enc.decode hk).trans (LawfulEnc.decode_encode _))))
-    (hFc.env (IoVtable.slot_of_global (S := (cslot io).toIoVtable) (j := 0) (v := 0) rfl (by decide)
-      (by decide) rfl (show (0 + 96) % 8 = 0 by decide) (by decide +kernel)
+    (hFc.env .emp (IoVtable.slot_of_global (S := (cslot io).toIoVtable) (j := 0) (v := 0) rfl
+      (by decide) (by decide) rfl (show (0 + 96) % 8 = 0 by decide) (by decide +kernel)
       ((congrArg Enc.decode hc).trans (LawfulEnc.decode_encode _))))
 
 /-- **No run of `handoff` over the hand model gives an error**, with `signal` or `broadcast`. -/
@@ -82,7 +83,8 @@ theorem hand_safe {env : Env} (henv : env.spawn = .available) {σ : Placement} {
     {o : Nat → Nat} (all : Bool) {e : Error} (he : e ≠ .stackOverflow) : letI := handExt
     (Sched.run env dispatch fuel o (handoff io all) (Mem.ofGlobals σ gs)).run ≠ some (.error e) :=
   letI := handExt
-  handoff_safe IoFutexImpl.hand_cancelWord env henv (by decide +kernel) (hand_env σ) all he
+  handoff_safe IoFutexImpl.hand_cancelWord env henv (by decide +kernel) (hand_env σ)
+    (fun _ _ _ _ _ _ _ => trivial) all he
 
 /-! ## The runs -/
 
@@ -165,11 +167,11 @@ theorem timeout_panics : letI := timeoutExt
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-/-- **No implementation of the contract has such a wait.** -/
+/-- **No implementation of the contract that is ready for the wait has such a wait.** -/
 theorem timeout_no_env (F : IoFutexImpl Tgt) (hFc : F.CancelWord) : letI := timeoutExt
-    ¬ (Mem.ofGlobals .fresh gs).Knows (cancelEnv F io) := fun hE =>
+    ReadyMain F io gs.length → ¬ (Mem.ofGlobals .fresh gs).Knows (cancelEnv F io) := fun hrdy hE =>
   letI := timeoutExt
-  handoff_safe hFc ⟨.any, .available⟩ rfl (by decide +kernel) hE false (by decide)
+  handoff_safe hFc ⟨.any, .available⟩ rfl (by decide +kernel) hE hrdy false (by decide)
     (Witness.errOf_eq_some.mp timeout_panics)
 
 end CondCancel.ReceiveRuns

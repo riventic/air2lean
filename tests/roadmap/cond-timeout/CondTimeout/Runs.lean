@@ -284,9 +284,8 @@ def handTimed : (IoFutexImpl.hand : IoFutexImpl Tgt).TimedWord Io_Timeout fun to
     all_goals simpa using IoFutexImpl.osWaitTimed_waitAt IoFutexImpl.hand
 
 theorem fc_slot :
-    IoFutexImpl.TimedSlot handTimed (tslot io) fc := by
-  intro to p e
-  cases to <;> rfl
+    IoFutexImpl.TimedSlot handTimed (tslot io) fc where
+  wait _ _ to p e n := by cases to <;> rfl
 
 /-- A slot's function in `io`'s vtable. -/
 theorem slot (σ : Placement) (S : IoVtable) (hS : S.vt = ⟨some 0, 0⟩) (o : Nat) (f : Ptr)
@@ -298,7 +297,7 @@ theorem slot (σ : Placement) (S : IoVtable) (hS : S.vt = ⟨some 0, 0⟩) (o : 
     (by simpa using (congrArg Enc.decode hf).trans (LawfulEnc.decode_encode _))
 
 theorem hand_slots : (IoFutexImpl.hand : IoFutexImpl Tgt).Slots (slots io) fw fk :=
-  ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+  { wait := fun _ _ _ _ _ => rfl, wake := fun _ _ _ _ _ => rfl }
 
 theorem slots_known (σ : Placement) : (Mem.ofGlobals σ gsT).Knows ((slots io).Known fw fk) :=
   .sep ((slots io).slot_persistent _ _)
@@ -311,8 +310,8 @@ theorem fc_known (σ : Placement) : (Mem.ofGlobals σ gsT).Knows ((tslot io).Slo
 /-- **The start memory has the futex slots that `Client`'s results ask for**. -/
 theorem tick_env (σ : Placement) :
     (Mem.ofGlobals σ gsT).Knows (timedEnv IoFutexImpl.hand handTimed io) :=
-  .sep (IoFutexImpl.env_persistent _ slots io) (hand_slots.env (slots_known σ))
-    (fc_slot.env (fc_known σ))
+  .sep (IoFutexImpl.env_persistent _ slots io) (hand_slots.env .emp (slots_known σ))
+    (fc_slot.env .emp (fc_known σ))
 
 /-- **The start memory has the clock's state**: the slot `now` and the counter. -/
 theorem tick_clock (σ : Placement) :
@@ -330,8 +329,8 @@ theorem tick_safe {env : Env} (henv : env.spawn = .available) {σ : Placement} {
     {o : Nat → Nat} (all : Bool) {to : Io_Timeout} (hto : TOk tickV to) {e : Error}
     (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o (handoff io all to) (Mem.ofGlobals σ gsT)).run ≠ some (.error e) :=
-  handoff_safe IoFutexImpl.hand_cancelWord env henv (by decide +kernel) (tick_env σ) (tick_clock σ) all
-    hto he
+  handoff_safe IoFutexImpl.hand_cancelWord env henv (by decide +kernel) (tick_env σ) (tick_clock σ)
+    (fun _ _ _ _ _ _ _ => trivial) all hto he
 
 /-- A nanosecond on this clock is a timeout without overflow. -/
 theorem after_ok : TOk tickV (after 1) := by
