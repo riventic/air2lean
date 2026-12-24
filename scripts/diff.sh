@@ -51,7 +51,9 @@
 #                       must be the one whose translations the tree holds (scripts/check-tree.py
 #                       check-models); scripts/check.sh with AIR2LEAN_ZIG_VERSION=V needs a Zig V.
 #   AIR2LEAN_DIFF_OPTIMIZE  Optimize mode of the native harness: Debug, ReleaseSafe (default),
-#                       ReleaseFast or ReleaseSmall (docs/build-modes.md). The shipping build is
+#                       ReleaseFast or ReleaseSmall (docs/build-modes.md). Where a mode changes a
+#                       translation, the tree must hold that mode's (check-models --mode,
+#                       scripts/build-mode-native.sh). The shipping build is
 #                       `build-exe -OReleaseSafe -mcpu=baseline`. ReleaseFast and ReleaseSmall remove
 #                       safety checks, so an input on which the model throws is illegal behavior there:
 #                       it is counted as ub_excluded, not compared.
@@ -310,12 +312,12 @@ echo "== building + running lean side ==" >&2
 # archive relinks it, and Lake's artifact cache never restores one linked against another archive.
 (cd tests/diff && lake build difftest)
 (cd tests/diff && lake env lean --run ScheduleSearchTest.lean)
-# Fail closed: the Lean side must be the translation for the stock Zig's version on this host
-# (scripts/check-tree.py check-models). Checked only before the comparison, so that a
+# Fail closed: the Lean side must be the translation for the stock Zig's version and the build mode
+# on this host (scripts/check-tree.py check-models). Checked only before the comparison, so that a
 # cache-warming run (.github/workflows/ci-cache.yml) still builds the harnesses and tests/diff.
 diff_phase=check_models
 # shellcheck disable=SC2086  # $examples is a space-separated list
-python3 scripts/check-tree.py check-models "$zig_version" $examples
+python3 scripts/check-tree.py check-models --mode "$optimize" "$zig_version" $examples
 diff_phase=run_model
 # Diff.lean runs only the examples this script compares. A model case that uses up its CPU budget
 # ends the run with status 3 after writing that case (`processFile`); the next run resumes after

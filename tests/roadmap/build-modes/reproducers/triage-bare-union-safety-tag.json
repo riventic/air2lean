@@ -1,0 +1,11 @@
+[
+  {
+    "example": "layout",
+    "function": "setNum",
+    "cases": 155,
+    "modes": ["ReleaseFast", "ReleaseSmall"],
+    "classification": "BM-1",
+    "reproducer": "tests/roadmap/build-modes/reproducers/bare-union-safety-tag.zig",
+    "note": "Zig 0.16.0. The bare union Num has a hidden safety tag at offset 4 in ReleaseSafe, and the model stores it there (bit 0 defined: 0 for int, 1 for small). Without runtime safety Num is 4 bytes and byte 4 keeps its input value. The 155 cases are the inputs whose byte 4 has the other bit 0; the other 145 inputs already hold the tag bit. These are legal executions, so the no-illegal-behaviour transfer is false for this function (docs/architecture-audit/2026-11-25-build-modes-0171.md, BM-1, counterexample 3)."
+  }
+]
