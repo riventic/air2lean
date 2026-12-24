@@ -627,6 +627,12 @@ theorem agrees_table {p : Prog} {t : Table} {G : Oracle} (hG : Lean.Order.Partia
     · rw [hx] at hc'; exact hc'.elim
   | refl => exact .inr (.inr (.inr hc'))
 
+/-- A call whose arguments do not match the parameters is stuck. -/
+theorem agrees_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
+    (h : ¬argsOk f f.params.toList args = true) : Agrees E l r (run p n args) (StateT.lift stuck) := by
+  rw [run_of_lookup hf, execFunc, ite_eq_right h]
+  exact ReadCongr.stuck.agrees
+
 /-- A function whose body calls only `names` depends on the oracle only there. -/
 theorem execFunc_calls {p : Prog} {f : Func} {names : List String} {o₁ o₂ : Oracle}
     (hc : Walk.everyBody (callsIn names) f.body.toList = true) (h : ∀ n ∈ names, o₁ n = o₂ n)
