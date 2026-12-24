@@ -576,6 +576,7 @@ class GraphTests(unittest.TestCase):
             for path, text in (('Proofs/One/AirCert.lean', dialect('v0_15_2')),
                                ('Proofs/Two/AirCert.lean', dialect('v0_16_0') + dialect('v0_15_2', '"aarch64"\n"macos"')),
                                ('Proofs/Unread/AirCert.lean', 'theorem t : True := trivial\n'),
+                               ('Proofs/Partly/AirCert.lean', dialect('v0_15_2') + dialect('next')),
                                ('Proofs/Foreign/AirCert.lean', dialect('v0_15_2', '"mips"\n"linux"'))):
                 (Path(tmp) / path).parent.mkdir(parents=True)
                 (Path(tmp) / path).write_text(text)

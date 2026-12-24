@@ -177,13 +177,16 @@ def certificate_defaults(root):
     A certificate states a run of the interpreter (`Air2Lean.Sem`, so both float modes) on programs
     of the dialects it records: the combined label, at those versions and targets only. Its
     theorem names follow the program (`<fn>_loop7`), so no registry entry could keep up with them.
-    A certificate whose dialects are not readable gets no label, and its theorems fail the audit."""
+    A certificate with a dialect that is not readable gets no label, and its theorems fail the audit."""
     defaults = {}
     for path in sorted(Path(root).glob('Proofs/*/AirCert.lean')):
-        dialects = set(CERTIFICATE_DIALECT.findall(path.read_text()))
+        text = path.read_text()
+        found = CERTIFICATE_DIALECT.findall(text)
+        dialects = set(found)
         versions = sorted({v.replace('_', '.') for v, _, _ in dialects}, key=lambda v: tuple(map(int, v.split('.'))))
         targets = sorted({f'{arch}-{system}' for _, arch, system in dialects})
-        if dialects and set(targets) <= set(TARGETS) and set(versions) <= supported_versions(root):
+        if (found and len(found) == text.count('.Dialect.mk\n') and set(targets) <= set(TARGETS)
+                and set(versions) <= supported_versions(root)):
             module = '.'.join(path.relative_to(root).with_suffix('').parts)
             defaults[module] = {'semantics': COMBINED, 'zig_versions': versions, 'targets': targets,
                                 'correspondence': CORRESPONDENCE}
