@@ -73,13 +73,14 @@ def accept(binary, documents, flags):
         return out.read_text()
 
 
-def reject(binary, documents, flags, marker):
+def reject(binary, documents, flags, marker, stderr=None):
+    """Rejected with `marker` in the diagnostics; the translation's message is `stderr` or the same."""
     with tempfile.TemporaryDirectory(prefix="air2lean-undef-args-") as d:
         result, out, report = run(binary, documents, flags, Path(d))
         assert result.returncode == 1 and not out.exists(), (marker, result.stderr)
-        assert marker in result.stderr and RULE in result.stderr, (marker, result.stderr)
+        assert (stderr or marker) in result.stderr, (marker, result.stderr)
         hits = [e for e in report["diagnostics"] if marker in e["message"]]
-        assert hits and all(e["code"] == "CONSTANT_FAILURE" and e["category"] == "unsupported_semantics"
+        assert hits and all(RULE in e["message"] and e["code"] == "CONSTANT_FAILURE" and e["category"] == "unsupported_semantics"
                             for e in hits), (marker, report)
     return 1
 
@@ -107,7 +108,8 @@ def main():
         # The callee without AIR, and as an extern function.
         alone = closure(documents, ["argInt"])
         del alone["args.int"]
-        checks += reject(binary, alone, [], "argument 0 of a call that can run code that is not translated")
+        checks += reject(binary, alone, [], "argument 0 of a call that can run code that is not translated",
+                         stderr="the callee 'args.int' has no AIR file")
         checks += reject(binary, closure(documents, ["ptrBit"]), [], "argument 0 that 'args.addrBit' may read")
         assert "Zig.undefPtr" in accept(binary, closure(documents, ["ptrBit"]), MODES[1])
         checks += 1
