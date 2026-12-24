@@ -79,7 +79,7 @@ theorem bytes_setPrevious (s p v : Nat) : writeBytes (bytes s p) 16 (instBytes v
 
 /-- The signed comparisons of two `isize`s that are not negative are those of their numbers. -/
 theorem cmp {x y : Nat} (hx : x < 2 ^ 63) (hy : y < 2 ^ 63) :
-    (BitVec.ofNat 64 x == BitVec.ofNat 64 y) = decide (x = y) ∧
+    (BitVec.ofNat 64 x = BitVec.ofNat 64 y ↔ x = y) ∧
       Zig.lt true (BitVec.ofNat 64 x) (BitVec.ofNat 64 y) = decide (x < y) ∧
       Zig.gt true (BitVec.ofNat 64 x) (BitVec.ofNat 64 y) = decide (y < x) := by
   have ht : ∀ {z : Nat}, z < 2 ^ 63 → (BitVec.ofNat 64 z).toNat = z := fun h => by
@@ -87,7 +87,7 @@ theorem cmp {x y : Nat} (hx : x < 2 ^ 63) (hy : y < 2 ^ 63) :
   have hi : ∀ {z : Nat}, z < 2 ^ 63 → (BitVec.ofNat 64 z).toInt = z := fun h => by
     rw [BitVec.toInt_eq_toNat_of_lt (by rw [ht h]; omega), ht h]
   refine ⟨?_, ?_, ?_⟩
-  · rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff, ← BitVec.toNat_inj, ht hx, ht hy]
+  · rw [← BitVec.toNat_inj, ht hx, ht hy]
   · simp [Zig.lt, BitVec.slt, hi hx, hi hy]
   · simp [Zig.gt, Zig.lt, BitVec.slt, hi hx, hi hy]
 

@@ -26,7 +26,7 @@ open FAssn Conc Os
 theorem EUpd.plain_drop {P : FAssn} : EUpd (P ⋆ plain) P :=
   EUpd.drop fun _ h => by
     obtain ⟨r₁, r₂, -, rfl, h₁, h₂⟩ := h
-    refine ⟨by simp [h₁.1, h₂.1], by simp [h₁.2.1, h₂.2.1], ?_⟩
+    refine ⟨by simp [h₁.1, h₂.1], by simp [h₁.2.1, h₂.2.1, Know.union_none], ?_⟩
     rw [h₁.2.2, h₂.2.2]
     exact .add ⟨fun _ _ => rfl, fun _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩
 
@@ -87,8 +87,10 @@ theorem bytes_timeout (d : BitVec 64) (T : Array Byte) :
   have hp := encode_some d
   refine opt_decode_of (by rw [size_some]; decide) ?_ ?_
   · rw [hp, show Enc.size (BitVec 64) = 8 from rfl, Array.getElem?_append_right (by omega), hs]; rfl
-  · rw [hp, show Enc.size (BitVec 64) = 8 from rfl, Array.extract_append, hs, ← hs]
-    simpa using LawfulEnc.decode_encode d
+  · rw [hp, show Enc.size (BitVec 64) = 8 from rfl, Array.extract_append, hs,
+      Array.extract_eq_self_of_le (by rw [hs]; decide), Array.extract_eq_empty_of_le (by simp),
+      Array.append_empty]
+    exact LawfulEnc.decode_encode d
 
 /-- **A waiter's part while its deadline block lives**: the block `q`, the state of the clock `K`, and
 the rest `rF` of the part. -/
@@ -141,8 +143,8 @@ theorem start_part (hv : env.Valid) (hF : rF.Plain) {bs : Array Byte} :
   obtain ⟨A, b, hq, h0, hA, h⟩ := h.get
   obtain ⟨rB, rR, hd, rfl, hb, hR⟩ := h
   obtain ⟨rQ, r', hd', rfl, ⟨s, hs⟩, hr⟩ := hR
-  obtain ⟨⟨hs, t, rfl, ht⟩, hK⟩ := sep_lift.mp hs
-  exact ⟨t, s, rfl, hs, ht, SPart.of hq h0 hA ⟨rB, _, hd, rfl, hb, rQ, r', hd', rfl, hK, hr⟩⟩
+  obtain ⟨⟨hv, t, rfl, ht⟩, hK⟩ := sep_lift.mp hs
+  exact ⟨t, s, rfl, hv, ht, SPart.of hq h0 hA ⟨rB, _, hd, rfl, hb, rQ, r', hd', rfl, hK, hr⟩⟩
 
 /-- **`Timer.read` by the waiter**, on the timer in its deadline block: the block's `previous` is a
 reading `v`, not below the last one. The rule says nothing of the result: `Deadline.wait` waits with
@@ -159,7 +161,7 @@ theorem read_part (hv : env.Valid) (hV : ElapsedFits V C.clock) (hF : rF.Plain) 
     have h : ∀ h, (bytesAt q A 48 .stack (Enc.encode (some d : Option (BitVec 64))) ∗
         bytesAt (q.add 16) A 48 .stack (Timer.bytes s v)) h ↔
         bytesAt q A 48 .stack (bytes d (Timer.bytes s v)) h := fun h => by
-      have := bytesAt_append (p := q) (A := A) (S := 48) (K := .stack)
+      have := Region.bytesAt_append (p := q) (A := A) (S := 48) (K := .stack)
         (bs := Enc.encode (some d : Option (BitVec 64))) (bs' := Timer.bytes s v) (h := h)
       rwa [size_some] at this
     exact ⟨fun hr => up_sep ⟨(h _).mpr hr.1, hr.2⟩, fun hr => ⟨(h _).mp (sep_up hr).1, (sep_up hr).2⟩⟩

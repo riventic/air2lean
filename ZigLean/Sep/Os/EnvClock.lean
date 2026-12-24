@@ -67,7 +67,7 @@ theorem CTriple.clockRead {Tgt : Type} {env : Os.Env} {k : Clock} {n A : Nat} {t
   fsym
 
 /-- **`os.linux.clock_gettime(clk, tp)`** (OSK-01): `0`, with the next read of the clock `k` in `tp`. -/
-@[fsym] theorem CTriple.linux_clock_gettime {Tgt : Type} {env : Os.Env} {clk : BitVec 32} {k : Clock}
+theorem CTriple.linux_clock_gettime {Tgt : Type} {env : Os.Env} {clk : BitVec 32} {k : Clock}
     {n A : Nat} {tp : Ptr} {b : BlockId} {bs : Array Byte} (hk : Linux.clockOf clk = some k)
     (hb : tp.block = some b) (h0 : tp.off = 0) (hA : A % 8 = 0) (hbs : bs.size = 16) :
     CTriple (clockOwn n ⋆ (up (bytesAt tp A 16 .stack bs) ⋆ bext b 16 .stack))
@@ -80,7 +80,7 @@ theorem CTriple.clockRead {Tgt : Type} {env : Os.Env} {k : Clock} {n A : Nat} {t
   exact (CTriple.clockRead hb h0 hA hbs).bind fun _ => .ret' _ fun _ h => sep_lift.mpr ⟨rfl, h⟩
 
 /-- **macOS's `clock_gettime(clk, tp)`** (OSK-01): `0`, with the next read of the clock `k` in `tp`. -/
-@[fsym] theorem CTriple.darwin_clock_gettime {Tgt : Type} {env : Os.Env} {clk : BitVec 32} {k : Clock}
+theorem CTriple.darwin_clock_gettime {Tgt : Type} {env : Os.Env} {clk : BitVec 32} {k : Clock}
     {n A : Nat} {tp : Ptr} {b : BlockId} {bs : Array Byte} (hk : Darwin.clockOf clk = some k)
     (hb : tp.block = some b) (h0 : tp.off = 0) (hA : A % 8 = 0) (hbs : bs.size = 16) :
     CTriple (clockOwn n ⋆ (up (bytesAt tp A 16 .stack bs) ⋆ bext b 16 .stack))
