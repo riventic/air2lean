@@ -430,10 +430,12 @@ def ioCondCancelCode (F : IoFutexImpl Tgt) :
     rfl, by rfl, by rfl⟩
   core p io q := Io_Condition_waitTimeout p io q .none
   core_eq := ⟨_, fun _ _ _ => by
-    simp only [Io_Condition_waitTimeout, run'_callC_bind, toDeadline_none, pure_bind, IoCondCode.coreOf, bind_assoc, pure_bind]
+    simp only [Io_Condition_waitTimeout, run'_callC_bind, toDeadline_none, IoCondCode.coreOf,
+      bind_assoc, pure_bind]
     rfl, by rfl, fun _ => by rfl⟩
   wait p io q := Io_Condition_waitTimeout p io q .none
-  wait_eq := ⟨Unit, _, inferInstance, pure, pure, fun _ _ _ => by simp only [bind_pure, run'_callC], fun r _ => ⟨r, rfl, rfl⟩⟩
+  wait_eq := ⟨Unit, _, inferInstance, pure, pure,
+    fun _ _ _ => by simp only [bind_pure, run'_callC], fun r _ => ⟨r, rfl, rfl⟩⟩
 
 /-- What the vtable of `v` must hold for the cancelable wait: the three futex slots' functions, the
 one of `futexWait` with no timeout. -/

@@ -9,7 +9,7 @@ import ZigLean.Conc.RunResult
 The programs run over `io`, whose vtable is global 0. Its futex wait without a timeout and its wake
 are the hand model's; with a timeout the wait is the OS model's timed futex wait (`Os.futexWait`),
 whose expiry returns normally, as the slot's type `Cancelable!void` says. Its clock always reads the
-same time, a parameter. A run's `outcome` has the writes of the condition's state, as pairs
+same time, a parameter; `tick_run` has a clock that counts. A run's `outcome` has the writes of the condition's state, as pairs
 `(waiters, signals)`.
 
 * `timeout_run`: the wait times out, and the waiter takes its registration back.
@@ -296,7 +296,6 @@ theorem slot (σ : Placement) (S : IoVtable) (hS : S.vt = ⟨some 0, 0⟩) (o : 
   IoVtable.slot_of_global (j := 0) (v := 0) rfl (by decide) (by decide) hS (by simpa using ho)
     (by simpa using hs)
     (by simpa using (congrArg Enc.decode hf).trans (LawfulEnc.decode_encode _))
-
 
 theorem hand_slots : (IoFutexImpl.hand : IoFutexImpl Tgt).Slots (slots io) fw fk :=
   ⟨fun _ _ => rfl, fun _ _ => rfl⟩

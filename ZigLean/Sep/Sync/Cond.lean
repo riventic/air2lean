@@ -91,10 +91,9 @@ op at the word `W` (the state or the epoch: a read, or an RMW of the newest writ
 wait's sleep at the epoch, the return of a futex wait, or a futex wake at the epoch. A waiter with a
 timeout joins the queue at the epoch in the turn of its own compare (`queue`: that compare is an `op`
 before it, and a wake left over from an earlier wait stays; that the word holds the waiter's saved
-value is a fact of its place, which the invariant after the step has), and can leave its futex wait by itself
-(`expire`): it goes off the queue at the epoch if it is still there, and takes a wake that it has. An
-op and the
-sleep's compare come with the word for `t` alone (`t` is live, so its access does not race;
+value is a fact of its place, which the invariant after the step has). It can leave its futex wait by
+itself (`expire`): it goes off the queue at the epoch if it is still there, and takes a wake that it
+has. An op and the sleep's compare come with the word for `t` alone (`t` is live, so its access does not race;
 `Word.Ok.single`), and a step keeps the words for every live set (`MStep.word`). -/
 inductive MStep (W : Word 32 4) (t : ThreadId) (m : Mem) : Mem → Prop
   | same : MStep W t m m
