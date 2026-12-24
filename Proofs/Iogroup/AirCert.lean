@@ -14,7 +14,7 @@ Outside the certificate fragment:
 
 * `Io.Mutex.lock`: calls `Io.futexWait__anon_3b6f741ff2d1`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
 * `Io.Mutex.lockUncancelable`: calls `Io.futexWaitUncancelable__anon_66142888cd0b`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
-* `Io.Mutex.tryLock`: inst 4: an operand outside the fragment
+* `Io.Mutex.tryLock`: inst 4: an atomic op on a type outside the fragment
 * `Io.Mutex.unlock`: calls `Io.futexWake__anon_abb0e28be9a9`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
 * `iogroup.add`: inst 3: a load of a type outside the fragment
 * `iogroup.groupConcurrent`: calls `Io.Group.concurrent__anon_b9fb58a31be9`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)

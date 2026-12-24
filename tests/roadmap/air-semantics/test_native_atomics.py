@@ -36,12 +36,14 @@ def main():
     assert model.returncode == 0, model.stdout + model.stderr
     want = rows(model.stdout)
     assert want, 'SemArms.lean lists no check'
+    # The bundled libSystem stubs of an older Zig: the SDK of a newer macOS does not link with it.
+    target = ['-target', 'aarch64-macos.15.0'] if (sys.platform, platform.machine()) == ('darwin', 'arm64') else []
     for zig in args.zig:
         version = subprocess.run([zig, 'version'], check=True, capture_output=True, text=True).stdout.strip()
         for mode in ('Debug', 'ReleaseFast'):
             with tempfile.TemporaryDirectory() as tmp:
                 env = {**os.environ, 'ZIG_LOCAL_CACHE_DIR': tmp}
-                subprocess.run([zig, 'build-exe', str(HERE / 'atomics.zig'), '-O', mode, '-fllvm',
+                subprocess.run([zig, 'build-exe', str(HERE / 'atomics.zig'), '-O', mode, '-fllvm', *target,
                                 f'-femit-bin={tmp}/atomics'], check=True, cwd=tmp, env=env)
                 native = subprocess.run([f'{tmp}/atomics'], capture_output=True, text=True)
             assert native.returncode == 0, native.stderr

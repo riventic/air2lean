@@ -36,6 +36,7 @@ EXAMPLES = ['asm', 'atomics', 'basic', 'errors', 'floatconv', 'floats', 'iogroup
 # The certified functions (none for an example not listed); every other function must be listed
 # as excluded.
 CERTIFIED = {
+    'atomics': ['atomics.mpWriter', 'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.ww'],
     'basic': ['basic.absDiff', 'basic.clampAdd', 'basic.classify', 'basic.scale', 'basic.sum', 'basic.tardiness'],
     'errors': ['errors.digitOrZero', 'errors.parseDigit', 'errors.sumDigits'],
     'iogroup': ['debug.assert'],
@@ -43,9 +44,9 @@ CERTIFIED = {
     'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.delay', 'pointers.dueOf', 'pointers.same', 'pointers.sumTo',
                  'pointers.swap'],
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
-    'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.second',
-               'slices.sumSlice', 'slices.sumZ'],
-    'threads': ['threads.writeFlag'],
+    'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.reverse',
+               'slices.second', 'slices.sumSlice', 'slices.sumZ'],
+    'threads': ['threads.bump', 'threads.swapFlag', 'threads.writeFlag'],
     'vectors': ['vectors.sMod', 'vectors.sRem'],
 }
 
@@ -129,12 +130,16 @@ def check_example(binary, ex, work):
     assert certified == CERTIFIED.get(ex, []), (ex, certified)
     names = sorted(json.loads(path.read_text())['name'] for path in (ROOT / golden(ex)).glob('*.json'))
     assert sorted(certified + excluded) == names, (ex, certified, excluded, names)
-    # Every function, certified or not, names the Canon rewrites it trusts. `renumber` is never
-    # among them: the native binding (`CanonCertificate.renumberBound`) matches each function's
-    # renumbering to `renFunc` of its input, so `execFunc_rename` covers it.
+    # Every function, certified or not, names the Canon rewrites it trusts. `renumber` is among them
+    # for the concurrent functions only: elsewhere the native binding
+    # (`CanonCertificate.renumberBound`) matches each function's renumbering to `renFunc` of its
+    # input, so `execFunc_rename` covers it. That theorem is about runs in `Zig.MemM`.
     trusted = claim_trusted(text, needs_le=True)
     assert sorted(trusted) == names, ex
-    assert not [name for name, passes in trusted.items() if 'renumber' in passes], (ex, trusted)
+    concurrent = set(re.findall(r'^def (\S+)[^\n]*Zig\.ConcM Tgt', committed_gen.read_text(), re.M)) - {'dispatch'}
+    renumbered = {name.removeprefix(f'{ex}.').replace('.', '_')
+                  for name, passes in trusted.items() if 'renumber' in passes}
+    assert renumbered == concurrent, (ex, renumbered ^ concurrent)
     # The Canon trace (scripts/gen-integrity.py's rewrite coverage) leaves the Lean output alone
     # and names every rewrite that fired: the trusted ones (on either line) and the natively
     # bound ones (`CanonCertificate.bound`), which only a rewrite with a theorem in
@@ -364,7 +369,7 @@ TRUSTED_ITEM_READS = {
 
 def check_no_escape_hatches():
     paths = [ROOT / 'Air2Lean/Sem.lean', ROOT / 'Air2Lean/SemView.lean', ROOT / 'Air2Lean/SemAttr.lean',
-             ROOT / 'Air2Lean/SemNames.lean',
+             ROOT / 'Air2Lean/SemNames.lean', ROOT / 'Air2Lean/SemConc.lean',
              ROOT / 'Air2Lean/Certificate.lean',
              ROOT / 'Air2Lean/CanonSem.lean', ROOT / 'Air2Lean/CanonCertificate.lean',
              ROOT / 'Air2Lean/Renumber.lean', ROOT / 'Air2Lean/SemRewrite.lean',
@@ -382,15 +387,15 @@ def check_coverage():
     committed = sorted(p.parent.name.lower() for p in (ROOT / 'Proofs').glob('*/AirCert.lean'))
     assert committed == EXAMPLES, (committed, EXAMPLES)
     round_trip = (ROOT / 'tests/roadmap/air-semantics/RoundTrip.lean').read_text()
-    evals = re.findall(r'^#eval checkTable "([^"]+)" (\w+)\.AirCert\.(table|views) \2\.AirCert\.program$', round_trip, re.M)
+    evals = re.findall(r'^#eval checkTable "([^"]+)" (\w+)\.AirCert\.(table|views|concTable) \2\.AirCert\.program$', round_trip, re.M)
     listed = [(ns.lower(), table) for _, ns, table in evals]
     assert all(air == golden(ns.lower()) for air, ns, _ in evals), (evals, 'RoundTrip.lean')
     assert sorted({ex for ex, _ in listed}) == sorted(CERTIFIED), (listed, 'RoundTrip.lean')
-    # Both tables of a certificate (`table`: the fixpoint program, `views`: functions with a viewed
-    # slice parameter) are checked.
+    # Every table of a certificate (`table`: the fixpoint program, `views`: functions with a viewed
+    # slice parameter, `concTable`: concurrent functions) is checked.
     for ex in CERTIFIED:
         text = (ROOT / 'Proofs' / ex.capitalize() / 'AirCert.lean').read_text()
-        for table in ('table', 'views'):
+        for table in ('table', 'views', 'concTable'):
             assert (re.search(rf'^def {table} : Table', text, re.M) is not None) == ((ex, table) in listed), \
                 (ex, table, 'RoundTrip.lean')
 

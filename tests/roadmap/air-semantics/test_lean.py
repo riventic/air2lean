@@ -382,9 +382,9 @@ def check_view_calls(binary, tmp):
     print('view calls: certificates of functions that pass their slices on check')
 
 
-# Not certified: a constant operand that is an optional pointer or a packed struct, a null test of an
-# optional pointer (`Certificate.instReason`).
-ATOMIC_EXCLUDED = ['addPacked', 'casPtr', 'takeOpt']
+# Not certified: an atomic op on a packed struct, an enum or an optional pointer, whose values in memory
+# are outside the fragment, and a null test of an optional pointer (`Certificate.instReason`).
+ATOMIC_EXCLUDED = ['addPacked', 'casPtr', 'swapTag', 'takeOpt']
 
 
 def check_atomic_arms(binary, tmp):

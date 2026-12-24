@@ -204,7 +204,15 @@ def printLayout (l : Layout) : String :=
   s!"isVolatile := {bool l.isVolatile}, allowzero := {bool l.allowzero}, " ++
   s!"hostSize := {l.hostSize}, bitOffset := {l.bitOffset}, packedLanes := {bool l.packedLanes}, " ++
   s!"vectorIndex := {opt toString l.vectorIndex}, runtimeLane := {bool l.runtimeLane}, " ++
-  s!"vectorIndexExported := {bool l.vectorIndexExported} }"
+  s!"vectorIndexExported := {bool l.vectorIndexExported}" ++
+  -- The fields that `normalize` sets from the profile, each printed only where it is set.
+  String.join ([("stridedLanes", l.stridedLanes), ("arrayLanes", l.arrayLanes), ("unprobedLanes", l.unprobedLanes),
+      ("x86Avx", l.x86Avx), ("x86BoolAvx", l.x86BoolAvx), ("x86Avx512f", l.x86Avx512f)].filterMap fun (n, b) =>
+    if b then some s!", {n} := true" else none) ++
+  (if l.ptrBytes == 8 then "" else s!", ptrBytes := {l.ptrBytes}") ++
+  (if l.alignCap.isNone then "" else s!", alignCap := {opt toString l.alignCap}") ++
+  (if l.floatWords.isEmpty then "" else s!", floatWords := {l.floatWords}") ++
+  (if l.unmodeled.isEmpty then "" else s!", unmodeled := {arr str l.unmodeled}") ++ " }"
 
 def printGlobal (g : Global) : String :=
   s!"\{ name := {opt str g.name}, ty := {g.ty}, isConst := {bool g.isConst}, " ++
@@ -319,6 +327,10 @@ def retScalar? (f : Func) (t : TyId) : Option Scalar :=
   | some (.errorUnion _ c) => wrap "Except Zig.ErrName" "Value.ofExcept" "(.error \"\")" c
   | _ => scalar? f t
 
+/-- The value of a block: also an optional (that of a `cmpxchg`), which an exit only encodes. -/
+def blockScalar? (f : Func) (t : TyId) : Option Scalar :=
+  if f.types[t]? matches some (.optional _) then retScalar? f t else scalar? f t
+
 /-- A safety-panic handler of `Sem.panicOf?`'s literal table (not a generic instance). -/
 def panicCallee? (name : String) : Option String :=
   if (name.splitOn "__anon_").length > 1 then none
@@ -432,9 +444,10 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     | _ => false
   let cellTy (p : Val) (t : TyId) : Bool := memValTy f t || (isReg p && (scalar? f t).isSome)
   let atomicPtr (u : Sem.AtomicUse) (p : Val) : Except String Unit := do
-    let t ← ptrVal p
-    unless (Sem.pointee? f t).any fun c => (Sem.atomicKind? f c).any (Sem.atomicOk f u) do
-      throw s!"inst {i.id}: an atomic op on a pointee that `Sem.atomicKind?` does not take"
+    let some c := Sem.pointee? f (← ptrVal p) | throw s!"inst {i.id}: an atomic op on no pointer"
+    unless memValTy f c do throw s!"inst {i.id}: an atomic op on a type outside the fragment"
+    unless (Sem.atomicFor? f u c).isSome do
+      throw s!"inst {i.id}: an atomic op that has no meaning in `Sem` (`Sem.atomicFor?`)"
   match i.op with
   | .arg _ | .line _ | .dbg .. | .unreach | .trap | .block _ => pure ()
   | .arith _ _ a b | .div _ a b | .minMax _ a b | .bit _ a b => do intRes; vals [a, b]
@@ -717,19 +730,21 @@ def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
   let firstLoop := top.findIdx? fun i => (allInsts #[i]).any (·.op matches .loop _)
   -- A register starts undefined; the translator's field starts at its default.
   for a in regs do
-    let some j := top.findIdx? (·.id == a) | throw s!"inst {a}: a register local inside a nested body"
-    let next := (top.extract (j + 1) top.size).find? fun i => !(i.op matches .line _ | .dbg ..)
-    match (next.map (·.op) : Option Op) with
+    unless top.any (·.id == a) do throw s!"inst {a}: a register local inside a nested body"
+    -- Its first use, at any depth, is a store at the top level.
+    let uses := fun i => (allInsts #[i]).any fun k => (instIdsOf (opVals k.op)).contains a
+    let some k := top.findIdx? uses | throw s!"inst {a}: a register local that nothing sets"
+    match (top[k]?.map (·.op) : Option Op) with
     | some (.store (.inst b) v) =>
       unless b == a && !(v matches .undef _) do throw s!"inst {a}: a register local read before it is set"
     | _ => throw s!"inst {a}: a register local read before it is set"
     unless ((tys[a]?).bind (Sem.pointee? f) |>.bind (scalar? f)).isSome do
       throw s!"inst {a}: a register local of a type outside the fragment"
     -- The loop lemmas map every register into the frame: it must be set before any loop.
-    if firstLoop.any (· < j) then
-      throw s!"inst {a}: a register local allocated after a loop"
+    if firstLoop.any (· < k) then
+      throw s!"inst {a}: a register local set after a loop"
   for (k, t) in sh.blockTys do
-    if sh.brT.contains k && !(f.types[t]? matches some .void) && (scalar? f t).isNone then
+    if sh.brT.contains k && !(f.types[t]? matches some .void) && (blockScalar? f t).isNone then
       throw s!"inst {k}: a block value outside the fragment"
   -- An inner loop's generated state keeps the escaping locals' fields of the outer state, which
   -- the semantics' frame does not name.
@@ -1044,6 +1059,13 @@ structure RunMode where
   `Zig.readSlice` reads from `m₀` (`ViewParam.read`). -/
   viewCalls : Bool := false
 
+/-- An option of every `simp` call of a concurrent function's step. `simp` leaves out the proof of a
+rewrite by `rfl`; the kernel then finds it again at each of the nested binds around it, in time
+exponential in their number. -/
+def explicitProofs : String := " (implicitDefEqProofs := false)"
+
+def RunMode.simpOpt (rm : RunMode) : String := if rm.conc.isSome then explicitProofs else ""
+
 /-- The hypothesis `r<i>` that the slice `s` has the items `a<i>` in `m₀`, as `viewGen` reads them. -/
 def ViewParam.read (v : ViewParam) (s : String) : String :=
   s!"(r{v.idx} : readAt m₀ (Zig.readSlice ({v.sc.lean}) {v.align} {s}) = pure a{v.idx})"
@@ -1104,18 +1126,56 @@ def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
 set): equal binds, equal branches (a loop after an early return is in one), and at a `try` the two
 cases of its error union, a called function's answer. -/
-def closeAlts (f : Func) (set : String) : Array String :=
+def closeAlts (f : Func) (set : String) (opt : String := "") : Array String :=
   let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
   #["    | (refine bind_congr fun _ => ?_)"] ++
     if hasTry f then
-      #[branch, s!"    | (split <;> simp (config := \{ failIfUnchanged := false }) only [{set}]))"]
+      #[branch, s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){opt} only [{set}]))"]
     else #[branch ++ ")"]
 
 /-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
 of a `try`. -/
-def flatStep (f : Func) (set : String) : Array String :=
-  #[s!"  simp only [{set}]"] ++ if hasTry f then
-    #["  all_goals repeat (first", "    | rfl"] ++ closeAlts f set else #[]
+def flatStep (f : Func) (set : String) (opt : String := "") : Array String :=
+  #[s!"  simp{opt} only [{set}]"] ++ if hasTry f then
+    #["  all_goals repeat (first", "    | rfl"] ++ closeAlts f set opt else #[]
+
+/-- The fields of `f`'s AIR `air`, each as a rewrite: their names and theorems. -/
+def fieldFacts (f : Func) (air : String) : Except String (List String × Array String) := do
+  return (["name", "body", "types", "layouts", "params"].map (s!"{air}_{·}"), #[
+    s!"theorem {air}_name : {air}.name = {str f.name} := rfl",
+    s!"theorem {air}_body : {air}.body =\n  {← printBodyOrThrow f.name f.body} := rfl",
+    s!"theorem {air}_types : {air}.types = {arr printTy f.types} := rfl",
+    s!"theorem {air}_layouts : {air}.layouts = {arr printLayout f.layouts} := rfl",
+    s!"theorem {air}_params : {air}.params = {arr toString f.params} := rfl"])
+
+/-- The target facts of `f`'s atomic ops: the byte order, and the kind of each op's pointee
+(`Sem.atomicFor?`). -/
+def atomicFacts (f : Func) (air : String) : List String × Array String := Id.run do
+  let tys : Std.HashMap InstId TyId := (allInsts f.body).foldl (fun m i => m.insert i.id i.ty) {}
+  let mut uses : Array (Sem.AtomicUse × String × TyId) := #[]
+  for i in allInsts f.body do
+    let some (u, su, p) := (match i.op with
+      | .atomicLoad p _ => some (Sem.AtomicUse.load, ".load", p)
+      | .atomicStore p .. => some (.store, ".store", p)
+      | .atomicRmw op _ p _ => some (.rmw op, s!"(.rmw {rmwOp op})", p)
+      | .cmpxchg _ p .. => some (.cmpxchg, ".cmpxchg", p)
+      | _ => none : Option (Sem.AtomicUse × String × Val)) | continue
+    let some c := (match p with
+      | .inst k => tys[k]?
+      | _ => none).bind (Sem.pointee? f) | continue
+    unless uses.any (fun (_, s, t) => s == su && t == c) do uses := uses.push (u, su, c)
+  let kind : Sem.AtomicKind → String
+    | .int s w cell => s!".int {bool s} {w} {cell}"
+    | .bits _ cell arith => s!".bits boolPacked {cell} {bool arith}"  -- the only one of `memValTy`
+    | .ptr opt => s!".ptr {bool opt}"
+  let mut names := [s!"{air}_endian"]
+  let mut out := #[s!"theorem {air}_endian : {air}.dialect.endian = {if f.dialect.bigEndian then ".big" else ".little"} := rfl"]
+  for h : n in [0:uses.size] do
+    let (u, su, c) := uses[n]
+    let some k := Sem.atomicFor? f u c | continue
+    names := names ++ [s!"{air}_atomic{n}"]
+    out := out.push s!"theorem {air}_atomic{n} : atomicFor? {air} {su} {c} = some ({kind k}) := rfl"
+  return (names, out)
 
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
 lemmas, the exit encoding, and per loop (innermost first) the one-iteration lemma, the loop
@@ -1162,14 +1222,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let stateOf := loopState sh regs cellScalar L
   -- `{air}_name`: the loop's step policy (`program.ticked {air}.name`) reads the name, which the
   -- `policy_`/`entry_` lemmas state for the name's literal
-  let fieldLemmas := [s!"{air}_name", s!"{air}_body", s!"{air}_types", s!"{air}_layouts",
-    s!"{air}_params"]
-  let mut out : Array String := #[
-    s!"theorem {air}_name : {air}.name = {str f.name} := rfl",
-    s!"theorem {air}_body : {air}.body =\n  {← printBodyOrThrow f.name f.body} := rfl",
-    s!"theorem {air}_types : {air}.types = {arr printTy f.types} := rfl",
-    s!"theorem {air}_layouts : {air}.layouts = {arr printLayout f.layouts} := rfl",
-    s!"theorem {air}_params : {air}.params = {arr toString f.params} := rfl", "",
+  let (fieldLemmas, fields) ← fieldFacts f air
+  let mut out : Array String := fields ++ #["",
     s!"/-- The generated exits of `{f.name}` as AIR exits. -/",
     s!"def {enc} : {E} → Exit",
     (match retScalar? f f.ret with
@@ -1178,7 +1232,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   for k in sh.brT do
     let t := ((sh.blockTys.find? (·.1 == k)).map (·.2)).getD 0
     out := out.push (if f.types[t]? matches some Ty.void then s!"  | .br{k} => .br {k} .void"
-      else s!"  | .br{k} v => .br {k} {((scalar? f t).getD blank).enc "v"}")
+      else s!"  | .br{k} v => .br {k} {((blockScalar? f t).getD blank).enc "v"}")
   for k in sh.repT do
     out := out.push s!"  | .rep{k} => .rep {k}"
   out := out.push ""
@@ -1198,8 +1252,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
          if rm.conc.isSome then s!"    | (refine bind_congr_returns ({exits}) ?_\n"
          else s!"    | (refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_\n") ++
         s!"       rintro {pat} ⟨h1, h2⟩\n" ++
-        "       cases e <;> simp (config := { failIfUnchanged := false }) only [" ++ set ++ "] at h1 h2 ⊢)") ++
-      closeAlts f set
+        "       cases e <;> simp (config := { failIfUnchanged := false })" ++ rm.simpOpt ++ " only [" ++ set ++ "] at h1 h2 ⊢)") ++
+      closeAlts f set rm.simpOpt
   let ctxs ← loopCertData f sh regs
   let mut done : Array (InstId × Nat × String) := #[]
   for info in ctxs do
@@ -1244,7 +1298,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
        if rm.conc.isSome then s!"    {run} =" else s!"    ({run}).run m ="),
       s!"      {bodyRhs} := by",
       s!"  conv => rhs; rw [{gen}.loop{n}]",
-      s!"  simp only [{bodySet}]"] ++
+      s!"  simp{rm.simpOpt} only [{bodySet}]"] ++
       close inner.toList (baseSet ++ viewSet cvs ++ innerSet ++ ["Env.val", "Frame.cell"]) ++ #[""]
     let bodyArgs := s!"{callArg}{va}args env st {" ".intercalate ownXs.toList} {hNames}"
     if rm.mem then
@@ -1344,7 +1398,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let top := done.filter fun (k, _) => (ctxs.find? (·.inst.id == k)).any (·.parents.isEmpty)
   let stepSet := ", ".intercalate (baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
     ["Env.val", "Frame.cell"])
-  let proof := #[s!"  simp only [{stepSet}]"] ++ close top.toList (baseSet ++ viewSet rm.views ++ ["Env.val", "Frame.cell"])
+  let proof := #[s!"  simp{rm.simpOpt} only [{stepSet}]"] ++ close top.toList (baseSet ++ viewSet rm.views ++ ["Env.val", "Frame.cell"])
   pure (out, proof)
 
 /-- One actual executable declaration, with its original AIR and the existing loop capture
@@ -2025,8 +2079,8 @@ def concCert (conc frag : Array Func) (shapes : Array (String × CertShape)) (ns
     let callees := callsIn f
     let calls := callees.any fun n => names.contains n || frag.any (·.name == n)
     let oracle := if calls then "genC" else "call"
-    let simpSet := ", ".intercalate ([airName f, "air_sem", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
-      lemmasOf f ++ s.errNames ++ (if calls then ["genC", "gen"] else []))
+    -- The AIR stays opaque: a step rewrites its fields and the facts of its atomic ops only.
+    let (atomicNames, atomics) := atomicFacts f (airName f)
     let rhs := s!"{encMap s} <$> {genName f} {s.argNames}"
     let stmt := #[
       s!"/-- `{f.name}`: the tree of the AIR semantics{if calls then ", with the generated program answering its calls," else " (under any call oracle)"} equals the generated definition's. -/",
@@ -2037,9 +2091,13 @@ def concCert (conc frag : Array Func) (shapes : Array (String × CertShape)) (ns
         #[s!"  simp only [List.contains_cons, List.contains_nil, Bool.or_false] at{s.errArgs}"])
     let (loops, proof) ← if (allInsts f.body).any (·.op matches .loop _) then
         loopCert f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns (genName f) (airName f) d calls
-          (lemmasOf f) { mem := true, conc := some T }
-      else pure (#[], flatStep f simpSet)
-    out := out ++ loops ++ stmt ++ proof ++ #["",
+          (atomicNames ++ lemmasOf f) { mem := true, conc := some T }
+      else do
+        let (fieldNames, fields) ← fieldFacts f (airName f)
+        pure (fields.push "", flatStep f (", ".intercalate (fieldNames ++ ["air_sem", s!"policy_{d}",
+          s!"entry_{d}", s!"frame_{d}"] ++ atomicNames ++ lemmasOf f ++ s.errNames ++
+          (if calls then ["genC", "gen"] else []))) explicitProofs)
+    out := out ++ atomics ++ loops ++ stmt ++ proof ++ #["",
       s!"theorem {d}_fix (args : List Value)",
       s!"    (h : argsOk {airName f} {airName f}.params.toList args = true) :",
       s!"    execFunc program genC {airName f} args = genC {str f.name} args := by"] ++

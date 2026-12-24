@@ -93,6 +93,11 @@ pub fn takeFlag(p: *bool) bool {
     return !@atomicRmw(bool, p, .Xchg, true, .acq_rel);
 }
 
+/// `null` when this call set the flag.
+pub fn casFlag(p: *bool) ?bool {
+    return @cmpxchgStrong(bool, p, false, true, .acq_rel, .acquire);
+}
+
 pub fn swapTag(p: *L, v: L) L {
     return @atomicRmw(L, p, .Xchg, v, .seq_cst);
 }
@@ -118,6 +123,7 @@ comptime {
     _ = &casPtr;
     _ = &twice;
     _ = &takeFlag;
+    _ = &casFlag;
     _ = &swapTag;
     _ = &addPacked;
 }

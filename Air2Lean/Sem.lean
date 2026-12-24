@@ -3402,7 +3402,7 @@ type decides which op it is (`atomicKind?`):
 
 * an integer: the op on its bits, `.Max` and `.Min` by its signedness. At a big-endian target the
   value of an integer with padding bits is the low bits of its ABI integer, so a load and a store
-  go through that integer (`cellBits`); an RMW and a `cmpxchg` have no op there (stuck);
+  go through that integer (`atomicFor?`); an RMW and a `cmpxchg` have no op there (stuck);
 * a `bool`, an enum, a packed struct: the op on its `Zig.Packed` bits; bits that are no value (an
   enum tag without a name) are illegal behaviour when they are read;
 * `*T` and `?*T` (one or many items, address zero no value): the message is the pointer, which
@@ -3449,7 +3449,8 @@ def rmwOf : RmwOp → Zig.RmwOp
 
 /-- How an atomic op accesses its pointee. -/
 inductive AtomicKind where
-  /-- `uN`/`iN` in an ABI integer of `cell` bits. -/
+  /-- `uN`/`iN` whose ABI integer has `cell` bits; in `atomicFor?`'s answer, `cell` is the width of
+  the integer that a load and a store access. -/
   | int (s : Bool) (w cell : Nat)
   /-- A `bool` (`cell` = 1, its byte has no undefined bits), an enum or a packed struct (`arith`: an
   RMW other than `.Xchg` exists) through its dictionary. -/
@@ -3495,10 +3496,18 @@ where
     | .rmw .max | .rmw .min | .cmpxchg => false
     | .rmw _ => f.dialect.masksPadding && (w ≤ 8 || !f.dialect.bigEndian)
 
+/-- The kind of the pointee type `t` for the op `u`. A load and a store access the value's bits, and
+at a big-endian target the whole ABI integer (`Check.lean`'s `atomicCell?`). A certificate states
+this answer once for each op. -/
+def atomicFor? (f : Func) (u : AtomicUse) (t : TyId) : Option AtomicKind :=
+  ((atomicKind? f t).filter (atomicOk f u)).map fun
+    | .int s w cell => .int s w (if f.dialect.bigEndian && 8 < w then cell else w)
+    | k => k
+
 /-- The kind of the pointee of the pointer operand `p`, for the op `u`, with the pointee type. -/
 def atomicAt? (f : Func) (env : Env) (u : AtomicUse) (p : Val) : Option (TyId × AtomicKind) :=
   match (operandTy env p).bind (pointee? f) with
-  | some t => ((atomicKind? f t).filter (atomicOk f u)).map (t, ·)
+  | some t => (atomicFor? f u t).map (t, ·)
   | none => none
 
 /-- An operand of the dictionary `d`. -/
@@ -3516,13 +3525,6 @@ def Value.asOptPtr : Value → Result (Option Zig.Ptr)
   | _ => stuck
 
 section Atomic
-
-/-- The bits of the integer that a load or store of `w` bits accesses: at a big-endian target the
-whole ABI integer (`Check.lean`'s `atomicCell?`). -/
-def cellBits (o : Zig.ByteOrder) (w cell : Nat) : Nat :=
-  match o with
-  | .little => w
-  | .big => if w ≤ 8 then w else cell
 
 def atomicLoadInt (o : Zig.ByteOrder) (ord : Option Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) (n : Nat) :
     Zig.CM Tgt Frame (BitVec n) :=
@@ -3566,9 +3568,9 @@ def cmpxchgInt (o : Zig.ByteOrder) (weak : Bool) (s l : Zig.AtomicOrder) (a : Na
   if weak then Zig.cmpxchgWeakCOf o s l a p x y else Zig.cmpxchgCOf o s l a p x y
 
 def cmpxchgBits (o : Zig.ByteOrder) (weak : Bool) (s l : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr)
-    (d : PackedDict) (x y : Value) : Zig.CM Tgt Frame (Option Value) :=
+    (d : PackedDict) (x y : Value) : Zig.CM Tgt Frame Value :=
   have := d.inst
-  match o, weak with
+  Value.ofOpt id <$> match o, weak with
   | .little, true => Zig.cmpxchgWeakAsC (n := d.bits) s l a p x y
   | .little, false => Zig.cmpxchgAsC (n := d.bits) s l a p x y
   | .big, true => Zig.cmpxchgWeakAsCOf .big (n := d.bits) s l a p x y
@@ -3604,7 +3606,7 @@ def evalAtomic (f : Func) (env : Env) (i : Inst) : Zig.CM Tgt Frame Value :=
       let (q, a) ← Zig.callRC (ptrOperand f env p)
       match k with
       | .int s w cell => do
-        pure (.int s w ((← atomicLoadInt o (orderOf? ord) a q (cellBits o w cell)).setWidth w))
+        pure (.int s w ((← atomicLoadInt o (orderOf? ord) a q cell).setWidth w))
       | .bits d _ _ => atomicLoadBits o (orderOf? ord) a q d
       | .ptr false => do pure (.ptr (← atomicLoadPtr Zig.Ptr (orderOf? ord) a q))
       | .ptr true => do pure (.ofOpt .ptr (← atomicLoadPtr (Option Zig.Ptr) (orderOf? ord) a q))
@@ -3619,7 +3621,7 @@ def evalAtomic (f : Func) (env : Env) (i : Inst) : Zig.CM Tgt Frame Value :=
         let x ← Zig.callRC (do (← operand f env v).asInt w)
         -- The padding bits of the ABI integer extend the value by its signedness.
         atomicStoreInt o (orderOf? ord) a q
-          (if s then x.signExtend (cellBits o w cell) else x.setWidth (cellBits o w cell))
+          (if s then x.signExtend cell else x.setWidth cell)
       | .bits d _ _ => do
         atomicStoreBits o (orderOf? ord) a q d (← Zig.callRC (packedOperand f env d v))
       | .ptr false => do
@@ -3657,7 +3659,7 @@ def evalAtomic (f : Func) (env : Env) (i : Inst) : Zig.CM Tgt Frame Value :=
       | .bits d _ _ => do
         let x ← Zig.callRC (packedOperand f env d expected)
         let y ← Zig.callRC (packedOperand f env d new)
-        pure (.ofOpt id (← cmpxchgBits o weak s l a q d x y))
+        cmpxchgBits o weak s l a q d x y
       | .ptr false => do
         let x ← Zig.callRC (do (← operand f env expected).asPtr)
         let y ← Zig.callRC (do (← operand f env new).asPtr)
@@ -4135,7 +4137,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
       "error unions in memory of a payload without a memory encoding (stage 4)"
   -- An atomic op on the pointer `p` (`atomicAt?`), with an order that Sema gives it.
   let atomic (u : AtomicUse) (p : Val) (order : Bool) : List String :=
-    operand p (fun t => (pointee? f t).any fun u' => (atomicKind? f u').any (atomicOk f u))
+    operand p (fun t => ((pointee? f t).bind (atomicFor? f u)).isSome)
       ("atomic ops on a value that is no integer, `bool`, enum, packed struct or pointer, or whose native op " ++
         "the backend does not give the model's meaning (`Check.lean`'s atomic rules)") ++
     if order then [] else ["an atomic op with an order that Sema rejects"]

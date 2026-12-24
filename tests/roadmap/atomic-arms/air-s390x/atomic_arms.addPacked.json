@@ -56,7 +56,7 @@
  "src": {
   "file": "atomic_arms.zig",
   "module": "atomic_arms",
-  "decl_line": 100
+  "decl_line": 105
  },
  "params": [
   0

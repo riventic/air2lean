@@ -2722,7 +2722,12 @@ def atomicChecks : List Check := [
   onCell "atomic.padded.rmw.stage2" tPU7 [5] (valueOf tU7 (aRmw .add (.int tU7 1))) .stuck 0 x86D,
   -- `bool`, enum and packed struct: the value of the bits; an enum tag without a name is illegal.
   onCell "atomic.load.bool" tPBool [1] (valueOf tBool (aLoad)) (.val (.bool true)),
-  onCell "atomic.store.bool" tPBool [0] (byteAfter tVoid (aStore (.bool true)) 0) (.val (u8 1)),
+  onCell "atomic.store.bool" tPBool [0] #[⟨1, tVoid, aStore (.bool true)⟩, ⟨2, tBool, aLoad⟩, ret 3 (.inst 2)]
+    (.val (.bool true)),
+  -- A conservative edge of the model: the store defines one bit, and a plain load of a `bool` reads
+  -- the whole byte. Native code gives `true`.
+  onCell "atomic.store.bool.plain.load" tPBool [0] #[⟨1, tVoid, aStore (.bool true)⟩, load 2 tBool 0,
+    ret 3 (.inst 2)] (.err .unspecified),
   onCell "atomic.xchg.bool" tPBool [1] (valueOf tBool (aRmw .xchg (.bool false))) (.val (.bool true)),
   onCell "atomic.or.bool" tPBool [1] (valueOf tBool (aRmw .or (.bool false))) .stuck,
   onCell "atomic.cas.bool" tPBool [1] (valueOf tOptB (aCas false (.bool false) (.bool true)))
@@ -2760,7 +2765,7 @@ def atomicChecks : List Check := [
   onCell "atomic.cas.weak.hit" tPU8 [5] (valueOf tOpt (aCas true (cU8 5) (cU8 9))) (.val .optNone),
   onCell "atomic.cas.weak.spurious" tPU8 [5] (valueOf tOpt (aCas true (cU8 5) (cU8 9))) (.val (.optSome (u8 5))) 1,
   onCell "atomic.cas.strong.spurious" tPU8 [5] (valueOf tOpt (aCas false (cU8 5) (cU8 9))) (.err .illegal) 1,
-  onCell "atomic.cas.weak.packed" tPK [5] (valueOf tOptK (aCas true (.agg tK #[cU8 5]) (.agg tK #[cU8 9])))
+  onCell "atomic.cas.weak.packed.spurious" tPK [5] (valueOf tOptK (aCas true (.agg tK #[cU8 5]) (.agg tK #[cU8 9])))
     (.val (.optSome (.ofList [u8 5]))) 1,
   onCell "atomic.cas.strong.packed" tPK [5]
     (valueOf tOptK (aCas false (.agg tK #[cU8 5]) (.agg tK #[cU8 9]))) (.err .illegal) 1,

@@ -57,7 +57,7 @@ pub fn main() void {
     row("atomic.cas.bool", @cmpxchgStrong(bool, &flag, false, true, .seq_cst, .seq_cst));
     row("atomic.xchg.bool", @atomicRmw(bool, &flag, .Xchg, false, .seq_cst));
     @atomicStore(bool, &flag, true, .seq_cst);
-    row("atomic.store.bool", byte(&flag, 0));
+    row("atomic.store.bool", @atomicLoad(bool, &flag, .seq_cst));
     var tag: L = .green;
     row("atomic.load.enum", @atomicLoad(L, &tag, .seq_cst));
     _ = @atomicRmw(L, &tag, .Xchg, .yellow, .seq_cst);

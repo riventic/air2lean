@@ -9,7 +9,7 @@ namespace Slices.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `slices.at`, `slices.bumpAt`, `slices.colorName`, `slices.failName`, `slices.prevItem`, `slices.second`, `slices.sumSlice`, `slices.sumZ`
+/-! Certified: `slices.at`, `slices.bumpAt`, `slices.colorName`, `slices.failName`, `slices.prevItem`, `slices.reverse`, `slices.second`, `slices.sumSlice`, `slices.sumZ`
 
 Outside the certificate fragment:
 
@@ -22,7 +22,6 @@ Outside the certificate fragment:
 * `slices.indexOfScalar`: inst 10: an access through a pointer outside the fragment
 * `slices.lenOr`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
 * `slices.localArr`: inst 2: an operand outside the fragment
-* `slices.reverse`: inst 10: a register local read before it is set
 * `slices.sentinelArr`: inst 14: a load of a type outside the fragment
 * `slices.subZ`: inst 20: a slicing (the translator checks its bounds, which no AIR operation does)
 * `slices.sumMid`: inst 19: a slicing (the translator checks its bounds, which no AIR operation does)
@@ -36615,6 +36614,17 @@ theorem entry_prevItem : program.entryTicked "slices.prevItem" = false :=
 theorem frame_prevItem : program.framed "slices.prevItem" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 13 (by decide))
 
+/-- The decoded canonical AIR of `slices.reverse` in the original program. -/
+def air_reverse : _root_.Air2Lean.Func := source_14
+
+theorem lookup_reverse : program.lookup "slices.reverse" = some air_reverse := rfl
+theorem policy_reverse : program.ticked "slices.reverse" = true :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 14 (by decide))
+theorem entry_reverse : program.entryTicked "slices.reverse" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 14 (by decide))
+theorem frame_reverse : program.framed "slices.reverse" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 14 (by decide))
+
 /-- The decoded canonical AIR of `slices.second` in the original program. -/
 def air_second : _root_.Air2Lean.Func := source_15
 
@@ -36681,6 +36691,7 @@ def table : Table := [
   "slices.colorName",
   "slices.failName",
   "slices.prevItem",
+  "slices.reverse",
   "slices.second",
   "slices.sumZ"]
 
@@ -36696,6 +36707,8 @@ def gen : Oracle
     (fun v => (Value.slice v)) <$> Slices.failName ((args.getD 0 .void).toBV 8)
   | "slices.prevItem", args =>
     (fun v => (Value.int false 32 v)) <$> Slices.prevItem ((args.getD 0 .void).toPtr)
+  | "slices.reverse", args =>
+    (fun _ => Value.void) <$> Slices.reverse ((args.getD 0 .void).toSlice)
   | "slices.second", args =>
     (fun v => (Value.int false 32 v)) <$> Slices.second ((args.getD 0 .void).toPtr)
   | "slices.sumZ", args =>
@@ -36806,6 +36819,332 @@ theorem prevItem_fix (args : List Value)
   funext m
   show (execFunc program gen air_prevItem _).run m = (gen _ _).run m
   rw [prevItem_step gen v0.toPtr]
+  simp only [gen, air_sem]
+
+theorem air_reverse_name : air_reverse.name = "slices.reverse" := rfl
+theorem air_reverse_body : air_reverse.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨73, 1, (.line 2)⟩,
+    ⟨1, 1, (.block #[⟨74, 1, (.line 2)⟩,
+    ⟨2, 5, (.sliceLen (.inst 0))⟩,
+    ⟨3, 6, (.bitcast false (.inst 2))⟩,
+    ⟨4, 7, (.cmp .eq (.inst 3) (.int 6 (0 : Int)))⟩,
+    ⟨5, 8, (.condBr (.inst 4) #[⟨75, 1, (.line 2)⟩,
+    ⟨6, 8, (.ret .void)⟩] #[⟨7, 8, (.br 1 .void)⟩])⟩])⟩,
+    ⟨76, 1, (.line 3)⟩,
+    ⟨8, 9, .alloc⟩,
+    ⟨9, 1, (.store (.inst 8) (.int 5 (0 : Int)))⟩,
+    ⟨77, 1, (.dbg (some "i") (some (.inst 8)))⟩,
+    ⟨78, 1, (.line 4)⟩,
+    ⟨10, 9, .alloc⟩,
+    ⟨79, 1, (.line 4)⟩,
+    ⟨11, 5, (.sliceLen (.inst 0))⟩,
+    ⟨80, 1, (.line 4)⟩,
+    ⟨12, 5, (.arith .sub .checked (.inst 11) (.int 5 (1 : Int)))⟩,
+    ⟨13, 1, (.store (.inst 10) (.inst 12))⟩,
+    ⟨81, 1, (.dbg (some "j") (some (.inst 10)))⟩,
+    ⟨14, 1, (.block #[⟨15, 8, (.loop #[⟨16, 1, (.block #[⟨82, 1, (.line 5)⟩,
+    ⟨17, 5, (.load (.inst 8))⟩,
+    ⟨18, 5, (.load (.inst 10))⟩,
+    ⟨19, 6, (.bitcast false (.inst 17))⟩,
+    ⟨20, 6, (.bitcast false (.inst 18))⟩,
+    ⟨21, 7, (.cmp .lt (.inst 19) (.inst 20))⟩,
+    ⟨22, 8, (.condBr (.inst 21) #[⟨23, 1, (.block #[⟨83, 1, (.line 9)⟩,
+    ⟨24, 5, (.load (.inst 8))⟩,
+    ⟨84, 1, (.line 9)⟩,
+    ⟨25, 5, (.sliceLen (.inst 0))⟩,
+    ⟨26, 7, (.cmp .lt (.inst 24) (.inst 25))⟩,
+    ⟨27, 1, (.block #[⟨28, 8, (.condBr (.inst 26) #[⟨29, 8, (.br 27 .void)⟩] #[⟨30, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 24), (.inst 25)])⟩,
+    ⟨31, 8, .unreach⟩])⟩])⟩,
+    ⟨32, 12, (.sliceElemVal (.inst 0) (.inst 24))⟩,
+    ⟨85, 1, (.line 10)⟩,
+    ⟨33, 5, (.load (.inst 8))⟩,
+    ⟨86, 1, (.line 10)⟩,
+    ⟨34, 5, (.sliceLen (.inst 0))⟩,
+    ⟨35, 7, (.cmp .lt (.inst 33) (.inst 34))⟩,
+    ⟨36, 1, (.block #[⟨37, 8, (.condBr (.inst 35) #[⟨38, 8, (.br 36 .void)⟩] #[⟨39, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 33), (.inst 34)])⟩,
+    ⟨40, 8, .unreach⟩])⟩])⟩,
+    ⟨41, 11, (.elemPtr (.inst 0) (.inst 33))⟩,
+    ⟨42, 5, (.load (.inst 10))⟩,
+    ⟨87, 1, (.line 10)⟩,
+    ⟨43, 5, (.sliceLen (.inst 0))⟩,
+    ⟨44, 7, (.cmp .lt (.inst 42) (.inst 43))⟩,
+    ⟨45, 1, (.block #[⟨46, 8, (.condBr (.inst 44) #[⟨47, 8, (.br 45 .void)⟩] #[⟨48, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 42), (.inst 43)])⟩,
+    ⟨49, 8, .unreach⟩])⟩])⟩,
+    ⟨50, 12, (.sliceElemVal (.inst 0) (.inst 42))⟩,
+    ⟨51, 1, (.store (.inst 41) (.inst 50))⟩,
+    ⟨88, 1, (.line 11)⟩,
+    ⟨52, 5, (.load (.inst 10))⟩,
+    ⟨89, 1, (.line 11)⟩,
+    ⟨53, 5, (.sliceLen (.inst 0))⟩,
+    ⟨54, 7, (.cmp .lt (.inst 52) (.inst 53))⟩,
+    ⟨55, 1, (.block #[⟨56, 8, (.condBr (.inst 54) #[⟨57, 8, (.br 55 .void)⟩] #[⟨58, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 52), (.inst 53)])⟩,
+    ⟨59, 8, .unreach⟩])⟩])⟩,
+    ⟨60, 11, (.elemPtr (.inst 0) (.inst 52))⟩,
+    ⟨61, 1, (.store (.inst 60) (.inst 32))⟩,
+    ⟨90, 1, (.line 12)⟩,
+    ⟨91, 1, (.dbg none none)⟩,
+    ⟨62, 8, (.br 23 .void)⟩])⟩,
+    ⟨92, 1, (.line 5)⟩,
+    ⟨93, 1, (.line 6)⟩,
+    ⟨63, 5, (.load (.inst 8))⟩,
+    ⟨94, 1, (.line 6)⟩,
+    ⟨64, 5, (.arith .add .checked (.inst 63) (.int 5 (1 : Int)))⟩,
+    ⟨65, 1, (.store (.inst 8) (.inst 64))⟩,
+    ⟨95, 1, (.line 7)⟩,
+    ⟨66, 5, (.load (.inst 10))⟩,
+    ⟨96, 1, (.line 7)⟩,
+    ⟨67, 5, (.arith .sub .checked (.inst 66) (.int 5 (1 : Int)))⟩,
+    ⟨68, 1, (.store (.inst 10) (.inst 67))⟩,
+    ⟨69, 8, (.br 16 .void)⟩] #[⟨70, 8, (.br 14 .void)⟩])⟩])⟩,
+    ⟨71, 8, (.repeat 15)⟩])⟩])⟩,
+    ⟨72, 8, (.ret .void)⟩] := rfl
+theorem air_reverse_types : air_reverse.types = #[(.ptr "slice" false 12), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" true 5), (.int false 64), (.int false 64), .bool, .noreturn, (.ptr "one" false 5), (.other "fn (usize, usize) noreturn"), (.ptr "one" false 12), (.int false 32)] := rfl
+theorem air_reverse_layouts : air_reverse.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_reverse_params : air_reverse.params = #[0] := rfl
+
+/-- The generated exits of `slices.reverse` as AIR exits. -/
+def enc_reverse : Slices.reverseExit → Exit
+  | .ret => .ret .void
+  | .br1 => .br 1 .void
+  | .br27 => .br 27 .void
+  | .br36 => .br 36 .void
+  | .br45 => .br 45 .void
+  | .br55 => .br 55 .void
+  | .br23 => .br 23 .void
+  | .br16 => .br 16 .void
+  | .br14 => .br 14 .void
+  | .rep15 => .rep 15
+
+theorem reverse_loop15_body (call : Oracle) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Slice)
+    (h0 : env 0 = some (0, (Value.slice x0))) (h8 : env 8 = some (9, .cell 8)) (h10 : env 10 = some (9, .cell 10)) (s : Slices.reverseLocals) (m : Zig.Mem) :
+    ((execIteration ⟨program, air_reverse, args, call, (fun _ => none)⟩ (Array.toList #[⟨16, 1, (.block #[⟨82, 1, (.line 5)⟩,
+    ⟨17, 5, (.load (.inst 8))⟩,
+    ⟨18, 5, (.load (.inst 10))⟩,
+    ⟨19, 6, (.bitcast false (.inst 17))⟩,
+    ⟨20, 6, (.bitcast false (.inst 18))⟩,
+    ⟨21, 7, (.cmp .lt (.inst 19) (.inst 20))⟩,
+    ⟨22, 8, (.condBr (.inst 21) #[⟨23, 1, (.block #[⟨83, 1, (.line 9)⟩,
+    ⟨24, 5, (.load (.inst 8))⟩,
+    ⟨84, 1, (.line 9)⟩,
+    ⟨25, 5, (.sliceLen (.inst 0))⟩,
+    ⟨26, 7, (.cmp .lt (.inst 24) (.inst 25))⟩,
+    ⟨27, 1, (.block #[⟨28, 8, (.condBr (.inst 26) #[⟨29, 8, (.br 27 .void)⟩] #[⟨30, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 24), (.inst 25)])⟩,
+    ⟨31, 8, .unreach⟩])⟩])⟩,
+    ⟨32, 12, (.sliceElemVal (.inst 0) (.inst 24))⟩,
+    ⟨85, 1, (.line 10)⟩,
+    ⟨33, 5, (.load (.inst 8))⟩,
+    ⟨86, 1, (.line 10)⟩,
+    ⟨34, 5, (.sliceLen (.inst 0))⟩,
+    ⟨35, 7, (.cmp .lt (.inst 33) (.inst 34))⟩,
+    ⟨36, 1, (.block #[⟨37, 8, (.condBr (.inst 35) #[⟨38, 8, (.br 36 .void)⟩] #[⟨39, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 33), (.inst 34)])⟩,
+    ⟨40, 8, .unreach⟩])⟩])⟩,
+    ⟨41, 11, (.elemPtr (.inst 0) (.inst 33))⟩,
+    ⟨42, 5, (.load (.inst 10))⟩,
+    ⟨87, 1, (.line 10)⟩,
+    ⟨43, 5, (.sliceLen (.inst 0))⟩,
+    ⟨44, 7, (.cmp .lt (.inst 42) (.inst 43))⟩,
+    ⟨45, 1, (.block #[⟨46, 8, (.condBr (.inst 44) #[⟨47, 8, (.br 45 .void)⟩] #[⟨48, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 42), (.inst 43)])⟩,
+    ⟨49, 8, .unreach⟩])⟩])⟩,
+    ⟨50, 12, (.sliceElemVal (.inst 0) (.inst 42))⟩,
+    ⟨51, 1, (.store (.inst 41) (.inst 50))⟩,
+    ⟨88, 1, (.line 11)⟩,
+    ⟨52, 5, (.load (.inst 10))⟩,
+    ⟨89, 1, (.line 11)⟩,
+    ⟨53, 5, (.sliceLen (.inst 0))⟩,
+    ⟨54, 7, (.cmp .lt (.inst 52) (.inst 53))⟩,
+    ⟨55, 1, (.block #[⟨56, 8, (.condBr (.inst 54) #[⟨57, 8, (.br 55 .void)⟩] #[⟨58, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 52), (.inst 53)])⟩,
+    ⟨59, 8, .unreach⟩])⟩])⟩,
+    ⟨60, 11, (.elemPtr (.inst 0) (.inst 52))⟩,
+    ⟨61, 1, (.store (.inst 60) (.inst 32))⟩,
+    ⟨90, 1, (.line 12)⟩,
+    ⟨91, 1, (.dbg none none)⟩,
+    ⟨62, 8, (.br 23 .void)⟩])⟩,
+    ⟨92, 1, (.line 5)⟩,
+    ⟨93, 1, (.line 6)⟩,
+    ⟨63, 5, (.load (.inst 8))⟩,
+    ⟨94, 1, (.line 6)⟩,
+    ⟨64, 5, (.arith .add .checked (.inst 63) (.int 5 (1 : Int)))⟩,
+    ⟨65, 1, (.store (.inst 8) (.inst 64))⟩,
+    ⟨95, 1, (.line 7)⟩,
+    ⟨66, 5, (.load (.inst 10))⟩,
+    ⟨96, 1, (.line 7)⟩,
+    ⟨67, 5, (.arith .sub .checked (.inst 66) (.int 5 (1 : Int)))⟩,
+    ⟨68, 1, (.store (.inst 10) (.inst 67))⟩,
+    ⟨69, 8, (.br 16 .void)⟩] #[⟨70, 8, (.br 14 .void)⟩])⟩])⟩,
+    ⟨71, 8, (.repeat 15)⟩]) env).run (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j)))).run m =
+      ((fun r => (enc_reverse r.1, (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 r.2.i))) 10 (some (Value.int false 64 r.2.j))))) <$> (Slices.reverse.loop15 x0).run s).run m := by
+  conv => rhs; rw [Slices.reverse.loop15]
+  simp only [air_reverse_name, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, h0, h8, h10, Env.val, Frame.cell]
+  all_goals repeat (first
+    | rfl
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
+
+theorem reverse_loop15_comm (call : Oracle) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Slice)
+    (h0 : env 0 = some (0, (Value.slice x0))) (h8 : env 8 = some (9, .cell 8)) (h10 : env 10 = some (9, .cell 10)) (s : Slices.reverseLocals) :
+    (execLoop ⟨program, air_reverse, args, call, (fun _ => none)⟩ 15 #[⟨16, 1, (.block #[⟨82, 1, (.line 5)⟩,
+    ⟨17, 5, (.load (.inst 8))⟩,
+    ⟨18, 5, (.load (.inst 10))⟩,
+    ⟨19, 6, (.bitcast false (.inst 17))⟩,
+    ⟨20, 6, (.bitcast false (.inst 18))⟩,
+    ⟨21, 7, (.cmp .lt (.inst 19) (.inst 20))⟩,
+    ⟨22, 8, (.condBr (.inst 21) #[⟨23, 1, (.block #[⟨83, 1, (.line 9)⟩,
+    ⟨24, 5, (.load (.inst 8))⟩,
+    ⟨84, 1, (.line 9)⟩,
+    ⟨25, 5, (.sliceLen (.inst 0))⟩,
+    ⟨26, 7, (.cmp .lt (.inst 24) (.inst 25))⟩,
+    ⟨27, 1, (.block #[⟨28, 8, (.condBr (.inst 26) #[⟨29, 8, (.br 27 .void)⟩] #[⟨30, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 24), (.inst 25)])⟩,
+    ⟨31, 8, .unreach⟩])⟩])⟩,
+    ⟨32, 12, (.sliceElemVal (.inst 0) (.inst 24))⟩,
+    ⟨85, 1, (.line 10)⟩,
+    ⟨33, 5, (.load (.inst 8))⟩,
+    ⟨86, 1, (.line 10)⟩,
+    ⟨34, 5, (.sliceLen (.inst 0))⟩,
+    ⟨35, 7, (.cmp .lt (.inst 33) (.inst 34))⟩,
+    ⟨36, 1, (.block #[⟨37, 8, (.condBr (.inst 35) #[⟨38, 8, (.br 36 .void)⟩] #[⟨39, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 33), (.inst 34)])⟩,
+    ⟨40, 8, .unreach⟩])⟩])⟩,
+    ⟨41, 11, (.elemPtr (.inst 0) (.inst 33))⟩,
+    ⟨42, 5, (.load (.inst 10))⟩,
+    ⟨87, 1, (.line 10)⟩,
+    ⟨43, 5, (.sliceLen (.inst 0))⟩,
+    ⟨44, 7, (.cmp .lt (.inst 42) (.inst 43))⟩,
+    ⟨45, 1, (.block #[⟨46, 8, (.condBr (.inst 44) #[⟨47, 8, (.br 45 .void)⟩] #[⟨48, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 42), (.inst 43)])⟩,
+    ⟨49, 8, .unreach⟩])⟩])⟩,
+    ⟨50, 12, (.sliceElemVal (.inst 0) (.inst 42))⟩,
+    ⟨51, 1, (.store (.inst 41) (.inst 50))⟩,
+    ⟨88, 1, (.line 11)⟩,
+    ⟨52, 5, (.load (.inst 10))⟩,
+    ⟨89, 1, (.line 11)⟩,
+    ⟨53, 5, (.sliceLen (.inst 0))⟩,
+    ⟨54, 7, (.cmp .lt (.inst 52) (.inst 53))⟩,
+    ⟨55, 1, (.block #[⟨56, 8, (.condBr (.inst 54) #[⟨57, 8, (.br 55 .void)⟩] #[⟨58, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 52), (.inst 53)])⟩,
+    ⟨59, 8, .unreach⟩])⟩])⟩,
+    ⟨60, 11, (.elemPtr (.inst 0) (.inst 52))⟩,
+    ⟨61, 1, (.store (.inst 60) (.inst 32))⟩,
+    ⟨90, 1, (.line 12)⟩,
+    ⟨91, 1, (.dbg none none)⟩,
+    ⟨62, 8, (.br 23 .void)⟩])⟩,
+    ⟨92, 1, (.line 5)⟩,
+    ⟨93, 1, (.line 6)⟩,
+    ⟨63, 5, (.load (.inst 8))⟩,
+    ⟨94, 1, (.line 6)⟩,
+    ⟨64, 5, (.arith .add .checked (.inst 63) (.int 5 (1 : Int)))⟩,
+    ⟨65, 1, (.store (.inst 8) (.inst 64))⟩,
+    ⟨95, 1, (.line 7)⟩,
+    ⟨66, 5, (.load (.inst 10))⟩,
+    ⟨96, 1, (.line 7)⟩,
+    ⟨67, 5, (.arith .sub .checked (.inst 66) (.int 5 (1 : Int)))⟩,
+    ⟨68, 1, (.store (.inst 10) (.inst 67))⟩,
+    ⟨69, 8, (.br 16 .void)⟩] #[⟨70, 8, (.br 14 .void)⟩])⟩])⟩,
+    ⟨71, 8, (.repeat 15)⟩] env).run (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j))) =
+      mapRes enc_reverse (fun s : Slices.reverseLocals => (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j)))) <$> (Zig.loop (Slices.reverse.loop15 x0) Slices.reverse.again15).run s := by
+  unfold execLoop
+  exact loop_comm _ _ (Exit.again 15) Slices.reverse.again15 enc_reverse (fun s : Slices.reverseLocals => (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j))))
+    (fun s => by funext m; exact reverse_loop15_body call args env st x0 h0 h8 h10 s m)
+    (by intro e; cases e <;> rfl) s
+
+theorem reverse_loop15_exits (x0 : Zig.Slice) (s : Slices.reverseLocals) (m : Zig.Mem) (r : (Slices.reverseExit × Slices.reverseLocals) × Zig.Mem)
+    (hr : (((Zig.loop (Slices.reverse.loop15 x0) Slices.reverse.again15).run s).run m).run = some (.ok r)) :
+    Exit.again 15 (enc_reverse r.1.1) = false ∧ exitOk [14] [] (enc_reverse r.1.1) = true := by
+  let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice x0)) 8 9 (.cell 8)) 10 9 (.cell 10))
+  exact ok_transfer (F := fun s : Slices.reverseLocals => (Frame.setCell (Frame.setCell ({} : Frame) 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j))))
+    (reverse_loop15_comm (fun _ _ => StateT.lift stuck) [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (execLoop_ok _ 15 _ env [14] [] (by simp [wfBody, wfInst, wfCases])) m r hr
+
+theorem reverse_loop15 (call : Oracle) (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+    (hB : B = #[⟨16, 1, (.block #[⟨82, 1, (.line 5)⟩,
+    ⟨17, 5, (.load (.inst 8))⟩,
+    ⟨18, 5, (.load (.inst 10))⟩,
+    ⟨19, 6, (.bitcast false (.inst 17))⟩,
+    ⟨20, 6, (.bitcast false (.inst 18))⟩,
+    ⟨21, 7, (.cmp .lt (.inst 19) (.inst 20))⟩,
+    ⟨22, 8, (.condBr (.inst 21) #[⟨23, 1, (.block #[⟨83, 1, (.line 9)⟩,
+    ⟨24, 5, (.load (.inst 8))⟩,
+    ⟨84, 1, (.line 9)⟩,
+    ⟨25, 5, (.sliceLen (.inst 0))⟩,
+    ⟨26, 7, (.cmp .lt (.inst 24) (.inst 25))⟩,
+    ⟨27, 1, (.block #[⟨28, 8, (.condBr (.inst 26) #[⟨29, 8, (.br 27 .void)⟩] #[⟨30, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 24), (.inst 25)])⟩,
+    ⟨31, 8, .unreach⟩])⟩])⟩,
+    ⟨32, 12, (.sliceElemVal (.inst 0) (.inst 24))⟩,
+    ⟨85, 1, (.line 10)⟩,
+    ⟨33, 5, (.load (.inst 8))⟩,
+    ⟨86, 1, (.line 10)⟩,
+    ⟨34, 5, (.sliceLen (.inst 0))⟩,
+    ⟨35, 7, (.cmp .lt (.inst 33) (.inst 34))⟩,
+    ⟨36, 1, (.block #[⟨37, 8, (.condBr (.inst 35) #[⟨38, 8, (.br 36 .void)⟩] #[⟨39, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 33), (.inst 34)])⟩,
+    ⟨40, 8, .unreach⟩])⟩])⟩,
+    ⟨41, 11, (.elemPtr (.inst 0) (.inst 33))⟩,
+    ⟨42, 5, (.load (.inst 10))⟩,
+    ⟨87, 1, (.line 10)⟩,
+    ⟨43, 5, (.sliceLen (.inst 0))⟩,
+    ⟨44, 7, (.cmp .lt (.inst 42) (.inst 43))⟩,
+    ⟨45, 1, (.block #[⟨46, 8, (.condBr (.inst 44) #[⟨47, 8, (.br 45 .void)⟩] #[⟨48, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 42), (.inst 43)])⟩,
+    ⟨49, 8, .unreach⟩])⟩])⟩,
+    ⟨50, 12, (.sliceElemVal (.inst 0) (.inst 42))⟩,
+    ⟨51, 1, (.store (.inst 41) (.inst 50))⟩,
+    ⟨88, 1, (.line 11)⟩,
+    ⟨52, 5, (.load (.inst 10))⟩,
+    ⟨89, 1, (.line 11)⟩,
+    ⟨53, 5, (.sliceLen (.inst 0))⟩,
+    ⟨54, 7, (.cmp .lt (.inst 52) (.inst 53))⟩,
+    ⟨55, 1, (.block #[⟨56, 8, (.condBr (.inst 54) #[⟨57, 8, (.br 55 .void)⟩] #[⟨58, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 52), (.inst 53)])⟩,
+    ⟨59, 8, .unreach⟩])⟩])⟩,
+    ⟨60, 11, (.elemPtr (.inst 0) (.inst 52))⟩,
+    ⟨61, 1, (.store (.inst 60) (.inst 32))⟩,
+    ⟨90, 1, (.line 12)⟩,
+    ⟨91, 1, (.dbg none none)⟩,
+    ⟨62, 8, (.br 23 .void)⟩])⟩,
+    ⟨92, 1, (.line 5)⟩,
+    ⟨93, 1, (.line 6)⟩,
+    ⟨63, 5, (.load (.inst 8))⟩,
+    ⟨94, 1, (.line 6)⟩,
+    ⟨64, 5, (.arith .add .checked (.inst 63) (.int 5 (1 : Int)))⟩,
+    ⟨65, 1, (.store (.inst 8) (.inst 64))⟩,
+    ⟨95, 1, (.line 7)⟩,
+    ⟨66, 5, (.load (.inst 10))⟩,
+    ⟨96, 1, (.line 7)⟩,
+    ⟨67, 5, (.arith .sub .checked (.inst 66) (.int 5 (1 : Int)))⟩,
+    ⟨68, 1, (.store (.inst 10) (.inst 67))⟩,
+    ⟨69, 8, (.br 16 .void)⟩] #[⟨70, 8, (.br 14 .void)⟩])⟩])⟩,
+    ⟨71, 8, (.repeat 15)⟩])
+    (h0 : env 0 = some (0, (Value.slice (Value.toSlice (env.val 0))))) (h8 : env 8 = some (9, .cell 8)) (h10 : env 10 = some (9, .cell 10))
+    (hc8 : st.cells 8 = some (Value.int false 64 (Value.toBV 64 (st.cell 8)))) (hc10 : st.cells 10 = some (Value.int false 64 (Value.toBV 64 (st.cell 10)))) :
+    (execLoop ⟨program, air_reverse, args, call, (fun _ => none)⟩ 15 B env).run st =
+      mapRes enc_reverse (fun s : Slices.reverseLocals => (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 s.i))) 10 (some (Value.int false 64 s.j)))) <$>
+        (Zig.loop (Slices.reverse.loop15 (Value.toSlice (env.val 0))) Slices.reverse.again15).run { (default : Slices.reverseLocals) with i := (Value.toBV 64 (st.cell 8)), j := (Value.toBV 64 (st.cell 10)) } := by
+  subst hB
+  have e : (Frame.setCell (Frame.setCell st 8 (some (Value.int false 64 { (default : Slices.reverseLocals) with i := (Value.toBV 64 (st.cell 8)), j := (Value.toBV 64 (st.cell 10)) }.i))) 10 (some (Value.int false 64 { (default : Slices.reverseLocals) with i := (Value.toBV 64 (st.cell 8)), j := (Value.toBV 64 (st.cell 10)) }.j))) = st := by
+    dsimp only
+    rw [Frame.setCell_eq _ _ _ hc8, Frame.setCell_eq _ _ _ hc10]
+  conv => lhs; rw [← e]
+  exact reverse_loop15_comm call args env st (Value.toSlice (env.val 0)) h0 h8 h10 { (default : Slices.reverseLocals) with i := (Value.toBV 64 (st.cell 8)), j := (Value.toBV 64 (st.cell 10)) }
+
+/-- `slices.reverse`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem reverse_step (call : Oracle) (p0 : Zig.Slice) (m : Zig.Mem) :
+    (execFunc program call air_reverse [(Value.slice p0)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Slices.reverse p0).run m := by
+  conv => rhs; rw [Slices.reverse]
+  simp only [air_reverse_name, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, reverse_loop15, Env.val, Frame.cell]
+  all_goals repeat (first
+    | rfl
+    | (refine bind_congr_ok _ _ (fun r hr => reverse_loop15_exits _ _ _ r hr) ?_
+       rintro ⟨⟨e, s⟩, m⟩ ⟨h1, h2⟩
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_reverse_name, air_reverse_body, air_reverse_types, air_reverse_layouts, air_reverse_params, air_sem, enc_reverse, policy_reverse, entry_reverse, frame_reverse, source_14, callee_0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
+
+theorem reverse_fix (args : List Value)
+    (h : argsOk air_reverse air_reverse.params.toList args = true) :
+    execFunc program gen air_reverse args = gen "slices.reverse" args := by
+  replace h : argsOk air_reverse [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOk (.ptr "slice" false 12) v0 = true := h0
+  rw [valOk_slice h0]
+  funext m
+  show (execFunc program gen air_reverse _).run m = (gen _ _).run m
+  rw [reverse_step gen v0.toSlice]
   simp only [gen, air_sem]
 
 /-- `slices.second`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -37014,7 +37353,7 @@ theorem sumZ_fix (args : List Value)
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
-  ⟨(by intro f args hp ha; rw [lookup_at] at hp; cases hp; exact at_fix args ha), (by intro f args hp ha; rw [lookup_bumpAt] at hp; cases hp; exact bumpAt_fix args ha), (by intro f args hp ha; rw [lookup_colorName] at hp; cases hp; exact colorName_fix args ha), (by intro f args hp ha; rw [lookup_failName] at hp; cases hp; exact failName_fix args ha), (by intro f args hp ha; rw [lookup_prevItem] at hp; cases hp; exact prevItem_fix args ha), (by intro f args hp ha; rw [lookup_second] at hp; cases hp; exact second_fix args ha), (by intro f args hp ha; rw [lookup_sumZ] at hp; cases hp; exact sumZ_fix args ha), trivial⟩
+  ⟨(by intro f args hp ha; rw [lookup_at] at hp; cases hp; exact at_fix args ha), (by intro f args hp ha; rw [lookup_bumpAt] at hp; cases hp; exact bumpAt_fix args ha), (by intro f args hp ha; rw [lookup_colorName] at hp; cases hp; exact colorName_fix args ha), (by intro f args hp ha; rw [lookup_failName] at hp; cases hp; exact failName_fix args ha), (by intro f args hp ha; rw [lookup_prevItem] at hp; cases hp; exact prevItem_fix args ha), (by intro f args hp ha; rw [lookup_reverse] at hp; cases hp; exact reverse_fix args ha), (by intro f args hp ha; rw [lookup_second] at hp; cases hp; exact second_fix args ha), (by intro f args hp ha; rw [lookup_sumZ] at hp; cases hp; exact sumZ_fix args ha), trivial⟩
 
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
@@ -37081,6 +37420,18 @@ theorem prevItem_complete (p0 : Zig.Ptr) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.prevItem p0).run m)
       ((runOn program table "slices.prevItem" [(Value.ptr p0)]).run m) :=
   rel_of_eq (prevItem_run p0 m).symm
+
+/-- `slices.reverse` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem reverse_run (p0 : Zig.Slice) (m : Zig.Mem) :
+    (runOn program table "slices.reverse" [(Value.slice p0)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Slices.reverse p0).run m := by
+  rw [runOn_of_lookup (by decide) lookup_reverse]
+  exact reverse_step _ p0 m
+
+theorem reverse_complete (p0 : Zig.Slice) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (Slices.reverse p0).run m)
+      ((runOn program table "slices.reverse" [(Value.slice p0)]).run m) :=
+  rel_of_eq (reverse_run p0 m).symm
 
 /-- `slices.second` makes no certified call: its AIR semantics equals the generated definition. -/
 theorem second_run (p0 : Zig.Ptr) (m : Zig.Mem) :
