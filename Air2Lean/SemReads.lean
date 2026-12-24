@@ -215,8 +215,8 @@ theorem raceAt_none_of {m m' : Mem} (h : Near m m') {b : BlockId} {o n : Nat} {k
     rw [h.current] at hwf'
     have := h' e he'
     simp only [raceOf, VClock.concurrent] at this ⊢
-    rw [h.le_next hwf hwf', Mem.ReadsWf.next_le (m := m') (by rw [h.current]; exact hwf')] at this
-    rw [Mem.ReadsWf.next_le hwf]
+    simp only [h.le_next hwf hwf', Mem.ReadsWf.next_le (m := m') (by rw [h.current]; exact hwf')] at this
+    simp only [Mem.ReadsWf.next_le hwf]
     exact this
 
 /-- **The race check** gives both memories the same answer. -/
@@ -303,9 +303,10 @@ theorem record {m m' : Mem} (h : Near m m') (b : BlockId) (o n : Nat) (k : Acces
   have hs : m'.scOffIf (m'.writesCompared b o n k) = m.scOffIf (m.writesCompared b o n k) := by
     rw [h.eq_with]; rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, h.left.recorded b o n k, h.right.recorded b o n k⟩
-  · unfold recorded
-    rw [hs]
-    conv => rhs; rw [← h.rest]
+  · have he := h.eq_with
+    generalize m'.footprint = fp, m'.clocks = ck at he
+    subst he
+    rfl
   · simp only [recorded, Array.set!_eq_setIfInBounds, Array.size_setIfInBounds]; exact h.size
   · intro t ht
     simp only [recorded] at ht ⊢
@@ -349,17 +350,17 @@ of them (tests/roadmap/air-semantics/ReadCongr.lean has the counterexamples). -/
 def SameUpTo {α : Type} (p q : α × Mem) : Prop := p.1 = q.1 ∧ Near p.2 q.2
 
 /-- `x` does the same from memories up to reads. -/
-def ReadCongr {α : Type} (x : MemM α) : Prop :=
-  ∀ m m', Near m m' → RelR SameUpTo (x.run m) (x.run m')
+structure ReadCongr {α : Type} (x : MemM α) : Prop where
+  run : ∀ m m', Near m m' → RelR SameUpTo (x.run m) (x.run m')
 
 namespace ReadCongr
 
 variable {α β : Type}
 
-theorem pure (a : α) : ReadCongr (Pure.pure a : MemM α) := fun _ _ h => relR_pure ⟨rfl, h⟩
+theorem pure (a : α) : ReadCongr (Pure.pure a : MemM α) := ⟨fun _ _ h => relR_pure ⟨rfl, h⟩⟩
 
 theorem lift (r : Result α) : ReadCongr (StateT.lift r : MemM α) := by
-  intro m m' h
+  refine ⟨fun m m' h => ?_⟩
   simp only [StateT.run_lift]
   unfold RelR
   rw [Result.run_bind', Result.run_bind']
@@ -370,16 +371,16 @@ theorem lift (r : Result α) : ReadCongr (StateT.lift r : MemM α) := by
 
 theorem monadLift (r : Result α) : ReadCongr (liftM r : MemM α) := lift r
 
-theorem throw (e : Error) : ReadCongr (MonadExcept.throw e : MemM α) := fun _ _ _ => rfl
+theorem throw (e : Error) : ReadCongr (MonadExcept.throw e : MemM α) := ⟨fun _ _ _ => rfl⟩
 
 theorem bind {x : MemM α} {f : α → MemM β} (hx : ReadCongr x) (hf : ∀ a, ReadCongr (f a)) :
     ReadCongr (x >>= f) := by
-  intro m m' h
+  refine ⟨fun m m' h => ?_⟩
   simp only [StateT.run_bind]
-  refine relR_bind (hx m m' h) ?_
+  refine relR_bind (hx.run m m' h) ?_
   rintro ⟨a, m₁⟩ ⟨b, m₂⟩ ⟨h1, h2⟩
   cases h1
-  exact hf a m₁ m₂ h2
+  exact (hf a).run m₁ m₂ h2
 
 theorem map {x : MemM α} (f : α → β) (hx : ReadCongr x) : ReadCongr (f <$> x) := by
   rw [← bind_pure_comp]; exact hx.bind fun _ => .pure _
@@ -391,15 +392,15 @@ theorem of_update {x : MemM α} (f : Mem → Result (α × Mem)) (hx : ∀ m, x.
     (hk : ∀ m p, (f m).run = some (.ok p) →
       p.2.current = m.current ∧ p.2.footprint = m.footprint ∧ p.2.clocks = m.clocks) :
     ReadCongr x := by
-  intro m m' h
+  refine ⟨fun m m' h => ?_⟩
   rw [hx, hx, h.eq_with, hf]
-  unfold RelR
-  rw [ExceptT.run_map]
-  rcases hr : (f m).run with _ | (e | p)
+  obtain ⟨r, hr⟩ : ∃ r, f m = r := ⟨_, rfl⟩
+  rw [hr]
+  rcases r with _ | (e | p)
   · trivial
   · rfl
-  · obtain ⟨h1, h2, h3⟩ := hk m p hr
-    exact ⟨rfl, h.update h1 h2 h3⟩
+  · obtain ⟨h1, h2, h3⟩ := hk m p (congrArg ExceptT.run hr)
+    exact relR_pure (a := p) ⟨rfl, h.update h1 h2 h3⟩
 
 /-- A step that computes its result (`g`) from the memory without the footprint and the clocks, and
 keeps the memory. -/
@@ -419,7 +420,7 @@ theorem access (p : Ptr) (n al : Nat) : ReadCongr (do (← get).access p n al : 
   get_read (·.access p n al) fun _ _ _ => rfl
 
 theorem recordAccess (b : BlockId) (o n : Nat) (k : AccessKind) : ReadCongr (Zig.recordAccess b o n k) := by
-  intro m m' h
+  refine ⟨fun m m' h => ?_⟩
   have hrun : ∀ m : Mem, (Zig.recordAccess b o n k).run m =
       match raceCheck m (Near.next m) b o n k with
       | some err => MonadExcept.throw err
@@ -474,7 +475,7 @@ theorem alloc (kind : BlockKind) (size al : Nat) : ReadCongr (Zig.alloc kind siz
     (fun m p hp => by split at hp <;> cases hp; exact ⟨rfl, rfl, rfl⟩)
 
 theorem free (p : Ptr) : ReadCongr (Zig.free p) := by
-  intro m m' h
+  refine ⟨fun m m' h => ?_⟩
   simp only [Zig.free, StateT.run_bind, StateT.run_get, pure_bind]
   rw [h.blocks]
   split
@@ -484,10 +485,10 @@ theorem free (p : Ptr) : ReadCongr (Zig.free p) := by
       · rw [h.freeRaces_eq]
         split
         · rfl
-        · refine relR_pure ⟨rfl, ?_⟩
-          have := h.update (M := m.afterFree _ _) rfl rfl rfl
+        · rename_i b _ blk _ _ _
+          refine relR_pure ⟨rfl, ?_⟩
           rw [h.eq_with]
-          exact this
+          exact h.update (M := m.afterFree b blk) rfl rfl rfl
       · rfl
     · rfl
 
@@ -502,9 +503,9 @@ theorem enterFrame : ReadCongr Zig.enterFrame :=
         else Pure.pure ((), { m with stacks := m.pushEntry none frameBase }))
     (fun m => by
       simp only [Zig.enterFrame, StateT.run_bind, StateT.run_get, pure_bind]
-      split
+      rcases (m.stackOf m.current).budget with _ | S
       · rfl
-      · split <;> rfl)
+      · dsimp only; split <;> rfl)
     (fun m fp ck => by
       show (match (m.stackOf m.current).budget with | none => _ | some S => _) = _
       split
@@ -522,9 +523,10 @@ theorem leaveFrame : ReadCongr Zig.leaveFrame :=
       | some _ => { m with stacks := setStackAt m.stacks m.current (m.stackOf m.current).closeFrame }))
     (fun _ => rfl)
     (fun m fp ck => by
-      show (Pure.pure ((), match (m.stackOf m.current).budget with | none => _ | some _ => _) : Result _) =
-        (fun p => (p.1, { p.2 with footprint := fp, clocks := ck })) <$> (Pure.pure ((), match
-          (m.stackOf m.current).budget with | none => _ | some _ => _) : Result _)
+      rw [map_pure]
+      refine congrArg (fun M => (Pure.pure ((), M) : Result (Unit × Mem))) ?_
+      show (match (m.stackOf m.current).budget with | none => _ | some _ => _) = _
+      dsimp only
       split <;> rfl)
     (fun m p hp => by cases hp; dsimp only; split <;> exact ⟨rfl, rfl, rfl⟩)
 
@@ -538,11 +540,10 @@ theorem ptrAddr (p : Ptr) : ReadCongr (Zig.ptrAddr p) :=
         | some blk => Pure.pure (blk.addr + p.off)
         | none => MonadExcept.throw .illegal)
     (fun m => by
-      unfold Zig.ptrAddr
-      split
+      rcases p with ⟨_ | b, o⟩
       · rfl
-      · simp only [StateT.run_bind, StateT.run_get, pure_bind]
-        split <;> rfl)
+      · simp only [Zig.ptrAddr, StateT.run_bind, StateT.run_get, pure_bind]
+        rcases m.blocks[b]? with _ | blk <;> rfl)
     fun _ _ _ => rfl
 
 theorem ptrFromAddr (n : Nat) : ReadCongr (Zig.ptrFromAddr n) :=

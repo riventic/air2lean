@@ -255,4 +255,291 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
 
 end ReadCongr
 
+/-! ## Two runs up to reads
+
+`RelN E l r x y` relates a run `x` of the interpreter with a run `y` of the generated side: `y` ends in
+an error of `E` (a slice that it read has an item outside its type, or the read races: the callee need
+not read that item), or they agree up to reads. With `l` (`r`) the first (the second) may have no
+behaviour: a step of a fixpoint induction on that side. -/
+
+/-- Two results agree, up to the errors `E` of the second and a missing behaviour of either side. -/
+def RelN {α : Type} (E : Error → Prop) (l r : Bool) (x y : Result (α × Mem)) : Prop :=
+  (l = true ∧ x.run = none) ∨ (r = true ∧ y.run = none) ∨ (∃ e, E e ∧ y.run = some (.error e)) ∨
+    RelR SameUpTo x y
+
+/-- From memories up to reads, `x` and `y` agree (`RelN`). -/
+def Agrees {α : Type} (E : Error → Prop) (l r : Bool) (x y : MemM α) : Prop :=
+  ∀ m m', Near m m' → RelN E l r (x.run m) (y.run m')
+
+section Agrees
+
+variable {α β : Type} {E : Error → Prop} {l r : Bool}
+
+theorem relN_pure {a : α} {m m' : Mem} (h : Near m m') :
+    RelN E l r (pure (a, m)) (pure (a, m')) := .inr (.inr (.inr ⟨rfl, h⟩))
+
+theorem RelN.bind {x y : Result (α × Mem)} {f g : α × Mem → Result (β × Mem)} (h : RelN E l r x y)
+    (hf : ∀ a m m', Near m m' → RelN E l r (f (a, m)) (g (a, m'))) :
+    RelN E l r (x >>= f) (y >>= g) := by
+  rcases h with ⟨hl, h⟩ | ⟨hr, h⟩ | ⟨e, he, h⟩ | h
+  · exact .inl ⟨hl, by rw [Result.run_bind', h]⟩
+  · exact .inr (.inl ⟨hr, by rw [Result.run_bind', h]⟩)
+  · exact .inr (.inr (.inl ⟨e, he, by rw [Result.run_bind', h]⟩))
+  · unfold RelR at h
+    rcases hx : x.run with _ | (e | ⟨a, m⟩) <;> rcases hy : y.run with _ | (e' | ⟨b, m'⟩) <;>
+      simp only [hx, hy] at h
+    · refine .inr (.inr (.inr ?_))
+      unfold RelR; rw [Result.run_bind', Result.run_bind', hx, hy]; trivial
+    · refine .inr (.inr (.inr ?_))
+      unfold RelR; rw [Result.run_bind', Result.run_bind', hx, hy]; exact h
+    · obtain ⟨h1, h2⟩ := h
+      dsimp only at h1 h2
+      subst h1
+      have := hf a m m' h2
+      have ex : (x >>= f).run = (f (a, m)).run := by rw [Result.run_bind', hx]
+      have ey : (y >>= g).run = (g (a, m')).run := by rw [Result.run_bind', hy]
+      unfold RelN RelR at this ⊢
+      rw [ex, ey]
+      exact this
+
+/-- The two one-sided statements give the exact one. -/
+theorem RelN.both {x y : Result (α × Mem)} (h₁ : RelN E true r x y) (h₂ : RelN E l true x y) :
+    RelN E l r x y := by
+  unfold RelN RelR at *
+  rcases hx : x.run with _ | (e | a) <;> rcases hy : y.run with _ | (e' | b) <;>
+    simp only [hx, hy, reduceCtorEq, and_false, and_true, false_or, or_false, true_or, or_true, true_and,
+      Option.some.injEq, Except.error.injEq, exists_eq_right'] at h₁ h₂ ⊢ <;>
+    first | trivial | exact h₁ | exact h₂
+
+theorem RelN.weaken {x y : Result (α × Mem)} (h : RelN E l r x y) : RelN E true r x y :=
+  h.imp (fun h => ⟨rfl, h.2⟩) id
+
+theorem RelN.weaken_right {x y : Result (α × Mem)} (h : RelN E l r x y) : RelN E l true x y :=
+  h.imp id fun h => h.imp (fun h => ⟨rfl, h.2⟩) id
+
+theorem Agrees.weaken {x y : MemM α} (h : Agrees E l r x y) : Agrees E true r x y :=
+  fun m m' hn => (h m m' hn).weaken
+
+theorem _root_.Air2Lean.Sem.ReadCongr.agrees {x : MemM α} (h : ReadCongr x) : Agrees E l r x x :=
+  fun m m' hn => .inr (.inr (.inr (h m m' hn)))
+
+theorem Agrees.bind {x y : MemM α} {f g : α → MemM β} (h : Agrees E l r x y)
+    (hf : ∀ a, Agrees E l r (f a) (g a)) : Agrees E l r (x >>= f) (y >>= g) := by
+  intro m m' hn
+  simp only [StateT.run_bind]
+  exact (h m m' hn).bind fun a m m' hn => hf a m m' hn
+
+theorem Agrees.ite {c : Prop} [Decidable c] {x x' y y' : MemM α} (h : Agrees E l r x y)
+    (h' : Agrees E l r x' y') : Agrees E l r (if c then x else x') (if c then y else y') := by
+  split <;> assumption
+
+/-- A computation that agrees with itself where the first run has a behaviour has the congruence: the
+relation is symmetric. -/
+theorem _root_.Air2Lean.Sem.ReadCongr.of_agrees {x : MemM α}
+    (h : Agrees (fun _ => False) true false x x) : ReadCongr x := by
+  intro m m' hn
+  have h₁ := h m m' hn
+  have h₂ := h m' m hn.symm
+  unfold RelN RelR at h₁ h₂
+  unfold RelR
+  rcases hx : (x.run m).run with _ | (e | a) <;> rcases hy : (x.run m').run with _ | (e' | b) <;>
+    simp only [hx, hy, reduceCtorEq, and_false, false_and, and_true, false_or, or_false, true_or,
+      or_true, exists_false, Bool.false_eq_true] at h₁ h₂ ⊢ <;>
+    first | trivial | exact h₁
+
+/-! ### Steps of the interpreter -/
+
+/-- `Agrees` for steps over a frame: from the same frame, the same values and frames. -/
+def AgreesS (E : Error → Prop) (l r : Bool) (x y : SM α) : Prop := ∀ fr, Agrees E l r (x.run fr) (y.run fr)
+
+theorem agreesS_pure (a : α) : AgreesS E l r (pure a : SM α) (pure a) := fun fr => (ReadCongr.pure (a, fr)).agrees
+
+theorem agreesS_bind {x y : SM α} {f g : α → SM β} (h : AgreesS E l r x y)
+    (hf : ∀ a, AgreesS E l r (f a) (g a)) : AgreesS E l r (x >>= f) (y >>= g) := by
+  intro fr
+  simp only [StateT.run_bind]
+  exact (h fr).bind fun p => hf p.1 p.2
+
+theorem agreesS_liftMem {x y : MemM α} (h : Agrees E l r x y) : AgreesS E l r (liftMem x) (liftMem y) := by
+  intro fr
+  simp only [liftMem, StateT.run_lift]
+  exact h.bind fun a => (ReadCongr.pure (a, fr)).agrees
+
+theorem agreesS_liftR (x : Result α) : AgreesS E l r (liftR x) (liftR x) :=
+  agreesS_liftMem (ReadCongr.lift x).agrees
+
+theorem agreesS_get : AgreesS E l r (get : SM Frame) get := fun fr => (ReadCongr.pure (fr, fr)).agrees
+
+theorem agreesS_modify (g : Frame → Frame) : AgreesS E l r (modify g : SM Unit) (modify g) :=
+  fun fr => (ReadCongr.pure ((), g fr)).agrees
+
+section Loop
+open Lean.Order
+
+theorem relN_adm_left (y : Result (α × Mem)) : admissible (fun x : Result (α × Mem) => RelN E true r x y) := by
+  apply admissible_flatOrder
+  exact .inl ⟨rfl, rfl⟩
+
+theorem relN_adm_right (x : Result (α × Mem)) : admissible (fun y : Result (α × Mem) => RelN E l true x y) := by
+  apply admissible_flatOrder
+  exact .inr (.inl ⟨rfl, rfl⟩)
+
+/-- Two loops agree when their iterations do. -/
+theorem agreesS_loop {b₁ b₂ : SM α} (again : α → Bool) (h : AgreesS E l r b₁ b₂) :
+    AgreesS E l r (Zig.loop b₁ again) (Zig.loop b₂ again) := by
+  have hA : ∀ fr m m', Near m m' →
+      RelN E true r (((Zig.loop b₁ again).run fr).run m) (((Zig.loop b₂ again).run fr).run m') := by
+    apply Zig.loop.fixpoint_induct b₁ again (motive := fun w => ∀ fr m m', Near m m' →
+      RelN E true r ((w.run fr).run m) (((Zig.loop b₂ again).run fr).run m'))
+    · apply admissible_pi; intro fr; apply admissible_pi; intro m; apply admissible_pi; intro m'
+      apply admissible_imp
+      exact admissible_apply (fun _ (v : MemM (α × Frame)) => RelN E true r (v m) _) fr
+        (admissible_apply (fun _ (x : Result ((α × Frame) × Mem)) => RelN E true r x _) m (relN_adm_left _))
+    · intro w hw fr m m' hn
+      rw [Zig.loop.eq_1 b₂ again]
+      show RelN E true r (((b₁ >>= fun e => if again e then w else pure e).run fr).run m) _
+      simp only [StateT.run_bind]
+      refine (h fr m m' hn).weaken.bind ?_
+      rintro ⟨e, fr'⟩ m m' hn
+      dsimp only
+      split
+      · exact hw fr' m m' hn
+      · exact relN_pure hn
+  have hB : ∀ fr m m', Near m m' →
+      RelN E l true (((Zig.loop b₁ again).run fr).run m) (((Zig.loop b₂ again).run fr).run m') := by
+    apply Zig.loop.fixpoint_induct b₂ again (motive := fun w => ∀ fr m m', Near m m' →
+      RelN E l true (((Zig.loop b₁ again).run fr).run m) ((w.run fr).run m'))
+    · apply admissible_pi; intro fr; apply admissible_pi; intro m; apply admissible_pi; intro m'
+      apply admissible_imp
+      exact admissible_apply (fun _ (v : MemM (α × Frame)) => RelN E l true _ (v m')) fr
+        (admissible_apply (fun _ (x : Result ((α × Frame) × Mem)) => RelN E l true _ x) m' (relN_adm_right _))
+    · intro w hw fr m m' hn
+      rw [Zig.loop.eq_1 b₁ again]
+      show RelN E l true _ (((b₂ >>= fun e => if again e then w else pure e).run fr).run m')
+      simp only [StateT.run_bind]
+      refine (h fr m m' hn).weaken_right.bind ?_
+      rintro ⟨e, fr'⟩ m m' hn
+      dsimp only
+      split
+      · exact hw fr' m m' hn
+      · exact relN_pure hn
+  exact fun fr m m' hn => (hA fr m m' hn).both (hB fr m m' hn)
+
+end Loop
+
+/-- The value of a `ret_load`. -/
+theorem agreesS_retLoadVal (f : Func) (env : Env) (id : InstId) (p : Val) :
+    AgreesS E l r (retLoadVal f env id p) (retLoadVal f env id p) := by
+  unfold retLoadVal
+  split
+  · refine agreesS_bind (agreesS_liftR _) fun v => ?_
+    split
+    · exact agreesS_bind agreesS_get fun _ => agreesS_liftR _
+    · exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
+  · split
+    · exact agreesS_pure _
+    · exact agreesS_liftR _
+
+/-- **One body under two oracles.** When two oracles answer every call alike up to reads, the runs of a
+body do. -/
+theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
+    (h : ∀ n vs, Agrees E l r (o₁ n vs) (o₂ n vs)) :
+    ∀ body env, AgreesS E l r (execBody ⟨prog, f, args, o₁, fun _ => none⟩ body env)
+      (execBody ⟨prog, f, args, o₂, fun _ => none⟩ body env) := by
+  apply execBody.induct ⟨prog, f, args, o₁, fun _ => none⟩
+    (motive2 := fun i rest env => AgreesS E l r (execInst ⟨prog, f, args, o₁, fun _ => none⟩ i rest env)
+      (execInst ⟨prog, f, args, o₂, fun _ => none⟩ i rest env))
+    (motive3 := fun s w x cs el env => AgreesS E l r
+      (execSwitch ⟨prog, f, args, o₁, fun _ => none⟩ s x cs el env)
+      (execSwitch ⟨prog, f, args, o₂, fun _ => none⟩ s x cs el env))
+    (motive4 := fun id body env => AgreesS E l r (execLoop ⟨prog, f, args, o₁, fun _ => none⟩ id body env)
+      (execLoop ⟨prog, f, args, o₂, fun _ => none⟩ id body env))
+  case case1 => intros; simp only [execBody]; exact agreesS_liftR _
+  case case2 => intro i rest env ih; simp only [execBody]; exact ih
+  case case29 => intro s w x el env ih; simp only [execSwitch]; exact ih
+  case case30 =>
+    intro s w x sc more el env ihb ihm
+    unfold execSwitch
+    refine agreesS_bind (agreesS_liftR _) fun b => ?_
+    split
+    · exact ihb
+    · exact ihm
+  case case31 =>
+    intro id body env ih
+    simp only [execLoop, iteration]
+    refine agreesS_loop _ ?_
+    split
+    · exact agreesS_bind (agreesS_liftMem ReadCongr.tick.agrees) fun _ => ih
+    · exact agreesS_bind (agreesS_pure _) fun _ => ih
+  all_goals
+    intro i; obtain ⟨id, ty, op⟩ := i; intro rest env; intros
+    simp only at *
+    subst_vars
+    simp only [execInst]
+    try simp only [*, ↓reduceIte, Bool.false_eq_true]
+    repeat' (first
+      | assumption
+      | contradiction
+      | (apply_assumption; done)
+      | exact agreesS_pure _
+      | exact agreesS_liftR _
+      | exact agreesS_get
+      | exact agreesS_modify _
+      | exact agreesS_retLoadVal ..
+      | exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
+      | exact agreesS_liftMem (ReadCongr.alloc ..).agrees
+      | exact agreesS_liftMem (h _ _)
+      | (refine agreesS_bind ?_ fun _ => ?_)
+      | split)
+
+theorem ReadCongr.frees : ∀ ps : List Ptr, ReadCongr (ps.forM Zig.free)
+  | [] => .pure _
+  | p :: ps => by rw [Cert.free_cons]; exact (ReadCongr.free p).bind fun _ => frees ps
+
+/-- **One function under two oracles** (`execBody_agrees`). -/
+theorem execFunc_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
+    (h : ∀ n vs, Agrees E l r (o₁ n vs) (o₂ n vs)) :
+    Agrees E l r (execFunc prog o₁ f args) (execFunc prog o₂ f args) := by
+  have when : ∀ {c : Prop} [Decidable c] {x : MemM Unit}, ReadCongr x →
+      Agrees E l r (if c then x else pure ()) (if c then x else pure ()) :=
+    fun hx => .ite hx.agrees (ReadCongr.pure _).agrees
+  unfold execFunc
+  refine .ite ?_ ReadCongr.stuck.agrees
+  refine (when ReadCongr.tick).bind fun _ => (when ReadCongr.enterFrame).bind fun _ =>
+    (execBody_agrees prog f args h _ _ {}).bind fun p => (ReadCongr.frees _).agrees.bind fun _ =>
+      (when ReadCongr.leaveFrame).bind fun _ => ?_
+  split
+  · exact (ReadCongr.pure _).agrees
+  · exact ReadCongr.stuck.agrees
+
+end Agrees
+
+/-! ## The congruence of the program -/
+
+section Run
+open Lean.Order
+
+theorem agrees_adm {α : Type} {E : Error → Prop} {r : Bool} (y : MemM α) :
+    admissible (fun x : MemM α => Agrees E true r x y) := by
+  apply admissible_pi; intro m; apply admissible_pi; intro m'; apply admissible_imp
+  exact admissible_apply (fun _ (x : Result (α × Mem)) => RelN E true r x _) m (relN_adm_left _)
+
+/-- **The congruence of a whole run**: every function of a program does the same from memories up to
+the reads of the running thread, and leaves two such memories. -/
+theorem run_congr (p : Prog) (n : String) (args : List Value) : ReadCongr (run p n args) := by
+  refine .of_agrees ?_
+  revert n args
+  apply run.fixpoint_induct p (motive := fun o => ∀ n args, Agrees (fun _ => False) true false (o n args) (run p n args))
+  · apply admissible_pi; intro n; apply admissible_pi; intro args
+    exact admissible_apply (fun _ (o : List Value → MemM Value) => Agrees _ true false (o args) _) n
+      (admissible_apply (fun _ (x : MemM Value) => Agrees _ true false x _) args (agrees_adm _))
+  · intro o ih n args
+    show Agrees _ true false (match p.lookup n with | some f => execFunc p o f args | none => StateT.lift stuck) _
+    rw [run]
+    split
+    · exact execFunc_agrees p _ args ih
+    · exact ReadCongr.stuck.agrees
+
+end Run
+
 end Air2Lean.Sem
