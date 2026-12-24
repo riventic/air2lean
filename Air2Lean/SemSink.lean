@@ -59,6 +59,8 @@ theorem lift {α : Type} (x : Result α) : StillM (StateT.lift x : MemM α) := b
   · exact .inr (.inl ⟨e, rfl⟩)
   · exact .inr (.inr ⟨a, rfl⟩)
 
+theorem pure {α : Type} (a : α) : StillM (Pure.pure a : MemM α) := fun _ => .inr (.inr ⟨a, rfl⟩)
+
 theorem bind {α β : Type} {x : MemM α} {k : α → MemM β} (hx : StillM x) (hk : ∀ a, StillM (k a)) :
     StillM (x >>= k) := by
   intro m
@@ -197,40 +199,45 @@ theorem ub_silent_at {α β : Type} {x : MemM α} (hx : Silent x) {k : α → SM
 
 theorem Silent.get : Silent (get : MemM Zig.Mem) := fun m => .inr (.inr ⟨m, rfl⟩)
 
-theorem ptrAddr_silent (p : Zig.Ptr) : Silent (Zig.ptrAddr p) := by
-  unfold Zig.ptrAddr
-  split
-  · split
-    · exact Silent.pure _
-    · exact Silent.illegal
-  · refine Silent.bind Silent.get fun s => ?_
-    split
-    · exact Silent.pure _
-    · exact Silent.illegal
+/-- An observation of an address leaves the memory alone; it is no silent step, since the address of an
+`undefined` pointer is `.unspecified`. -/
+theorem ptrAddr_still (p : Zig.Ptr) : StillM (Zig.ptrAddr p) := fun m => by
+  rw [Zig.ptrAddr_run_addrIn]
+  cases Zig.addrIn m.blocks p with
+  | none => exact .inr (.inl ⟨_, rfl⟩)
+  | some v => exact .inr (.inr ⟨_, rfl⟩)
 
-theorem ptrEqAddr_silent (p q : Zig.Ptr) : Silent (Zig.ptrEqAddr p q) := by
-  unfold Zig.ptrEqAddr
-  exact Silent.bind (ptrAddr_silent p) fun _ => Silent.bind (ptrAddr_silent q) fun _ => Silent.pure _
+theorem ptrEqAddr_still (p q : Zig.Ptr) : StillM (Zig.ptrEqAddr p q) :=
+  StillM.bind (ptrAddr_still p) fun _ => StillM.bind (ptrAddr_still q) fun _ => StillM.pure _
 
-theorem ptrLt_silent (p q : Zig.Ptr) : Silent (Zig.ptrLt p q) := by
-  unfold Zig.ptrLt
-  exact Silent.bind (ptrAddr_silent p) fun _ => Silent.bind (ptrAddr_silent q) fun _ => Silent.pure _
+theorem ptrLt_still (p q : Zig.Ptr) : StillM (Zig.ptrLt p q) :=
+  StillM.bind (ptrAddr_still p) fun _ => StillM.bind (ptrAddr_still q) fun _ => StillM.pure _
 
-theorem ptrLe_silent (p q : Zig.Ptr) : Silent (Zig.ptrLe p q) := by
-  unfold Zig.ptrLe
-  exact Silent.bind (ptrAddr_silent p) fun _ => Silent.bind (ptrAddr_silent q) fun _ => Silent.pure _
+theorem ptrLe_still (p q : Zig.Ptr) : StillM (Zig.ptrLe p q) :=
+  StillM.bind (ptrAddr_still p) fun _ => StillM.bind (ptrAddr_still q) fun _ => StillM.pure _
 
-theorem optPtrEqAddr_silent (p q : Option Zig.Ptr) : Silent (Zig.optPtrEqAddr p q) := by
-  cases p <;> cases q <;> first | exact Silent.pure _ | exact ptrEqAddr_silent _ _
+theorem optPtrEqAddr_still (p q : Option Zig.Ptr) : StillM (Zig.optPtrEqAddr p q) := by
+  cases p <;> cases q <;> first
+    | exact StillM.pure _
+    | exact ptrEqAddr_still _ _
+    | exact StillM.bind (StillM.lift _) fun _ => StillM.pure _
 
-theorem ptrIsNull_silent (p : Zig.Ptr) : Silent (Zig.ptrIsNull p) :=
-  Silent.bind (ptrAddr_silent p) fun _ => Silent.pure _
+theorem ptrIsNull_still (p : Zig.Ptr) : StillM (Zig.ptrIsNull p) :=
+  StillM.bind (ptrAddr_still p) fun _ => StillM.pure _
 
-theorem ptrRequireNonNull_silent (p : Zig.Ptr) : Silent (Zig.ptrRequireNonNull p) :=
-  Silent.bind (ptrIsNull_silent p) fun _ => by
-    split
-    · exact Silent.illegal
-    · exact Silent.pure _
+/-- The unwrap of a nullable pointer is silent: it carries an `undefined` pointer. -/
+theorem ptrRequireNonNull_silent (p : Zig.Ptr) : Silent (Zig.ptrRequireNonNull p) := by
+  cases hu : p.isUndef with
+  | true => simp only [Zig.ptrRequireNonNull, hu]; exact Silent.pure _
+  | false =>
+    simp only [Zig.ptrRequireNonNull, hu]
+    refine Silent.bind (fun m => ?_) fun _ => by
+      split
+      · exact Silent.illegal
+      · exact Silent.pure _
+    rcases ptrIsNull_cases p m with ⟨b, h⟩ | h
+    · exact .inr (.inr ⟨b, by rw [h]; rfl⟩)
+    · exact .inr (.inl (by rw [h, Zig.Ptr.addrError, hu]; rfl))
 
 theorem sameAddr_silent (f : Func) (t rt : TyId) (p : Zig.Ptr) : Silent (sameAddr f t rt p) := by
   unfold sameAddr
@@ -245,8 +252,8 @@ theorem evalMem_null_still (f : Func) (env : Env) (id : InstId) (ty : TyId) {op 
   rcases h with rfl | rfl | rfl <;> simp only [evalMem] <;> split <;>
     first
       | exact StillM.lift _
-      | exact StillM.bind (StillM.lift _) fun _ => StillM.of_silent
-          (Silent.bind (ptrIsNull_silent _) fun _ => Silent.pure _)
+      | exact StillM.bind (StillM.lift _) fun _ =>
+          StillM.bind (ptrIsNull_still _) fun _ => StillM.pure _
       | exact StillM.bind (StillM.lift _) fun _ => StillM.of_silent
           (Silent.bind (ptrRequireNonNull_silent _) fun _ => Silent.pure _)
 
@@ -258,15 +265,15 @@ theorem evalMem_cmp_still (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : 
   split
   · refine StillM.bind (StillM.lift _) fun _ => StillM.bind (StillM.lift _) fun _ => ?_
     cases o <;> simp only <;> first
-      | exact StillM.of_silent (Silent.bind (optPtrEqAddr_silent _ _) fun _ => Silent.pure _)
+      | exact StillM.bind (optPtrEqAddr_still _ _) fun _ => StillM.pure _
       | exact StillM.lift _
   refine StillM.bind (StillM.lift _) fun w => ?_
   split
   · refine StillM.bind (StillM.lift _) fun ⟨p, _⟩ => StillM.bind (StillM.lift _) fun ⟨q, _⟩ => ?_
     cases o <;> simp only <;> first
-      | exact StillM.of_silent (Silent.bind (ptrEqAddr_silent _ _) fun _ => Silent.pure _)
-      | exact StillM.of_silent (Silent.bind (ptrLt_silent _ _) fun _ => Silent.pure _)
-      | exact StillM.of_silent (Silent.bind (ptrLe_silent _ _) fun _ => Silent.pure _)
+      | exact StillM.bind (ptrEqAddr_still _ _) fun _ => StillM.pure _
+      | exact StillM.bind (ptrLt_still _ _) fun _ => StillM.pure _
+      | exact StillM.bind (ptrLe_still _ _) fun _ => StillM.pure _
   · exact StillM.lift _
 
 /-- An operation that leaves the memory alone and binds its value: a pointer formation, a

@@ -133,7 +133,8 @@ theorem itemBase_silent (f : Func) (env : Env) (v : Val) (k : BitVec 64) :
         Silent.bind (checkCount_silent f t k) fun _ => Silent.pure _
 
 theorem ptrIsNull_cases (q : Zig.Ptr) (m : Zig.Mem) :
-    (∃ b, (Zig.ptrIsNull q).run m = pure (b, m)) ∨ (Zig.ptrIsNull q).run m = throw .illegal := by
+    (∃ b, (Zig.ptrIsNull q).run m = pure (b, m)) ∨
+      (Zig.ptrIsNull q).run m = throw q.addrError := by
   have h : (Zig.ptrIsNull q).run m =
       (Zig.ptrAddr q).run m >>= fun r => pure (decide (r.1 = 0), r.2) := rfl
   rw [h, Zig.ptrAddr_run_addrIn]
@@ -141,29 +142,34 @@ theorem ptrIsNull_cases (q : Zig.Ptr) (m : Zig.Mem) :
   | none => exact .inr rfl
   | some v => exact .inl ⟨_, rfl⟩
 
-/-- `projectTo` is illegal or the projected pointer, and leaves the memory alone. -/
+/-- `projectTo` is illegal, or the projected pointer or (an `undefined` base) the base itself, and
+leaves the memory alone. -/
 theorem projectTo_cases (f : Func) (t rt : TyId) (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) (m : Zig.Mem) :
-    (projectTo f t rt q g).run m = pure (g q, m) ∨
+    (∃ r, (r = g q ∨ q.isUndef = true ∧ r = q) ∧ (projectTo f t rt q g).run m = pure (r, m)) ∨
       (projectTo f t rt q g).run m = throw .illegal := by
   unfold projectTo
   split
-  · have h : (Zig.ptrProjectNonnull q g).run m =
-        (Zig.ptrIsNull q).run m >>= fun r =>
-          (if r.1 then throw .illegal else Zig.ptrProject q g : MemM Zig.Ptr).run r.2 := rfl
-    rw [h]
-    rcases ptrIsNull_cases q m with ⟨b, hb⟩ | hb
-    · rw [hb, pure_bind]
-      cases b
-      · exact Zig.ptrProject_cases q g m
-      · exact .inr rfl
-    · rw [hb]; exact .inr rfl
+  · cases hu : q.isUndef with
+    | true => exact .inl ⟨q, .inr ⟨rfl, rfl⟩, by simp only [Zig.ptrProjectNonnull, hu]; rfl⟩
+    | false =>
+      have h : (Zig.ptrProjectNonnull q g).run m =
+          (Zig.ptrIsNull q).run m >>= fun r =>
+            (if r.1 then throw .illegal else Zig.ptrProject q g : MemM Zig.Ptr).run r.2 := by
+        simp only [Zig.ptrProjectNonnull, hu]; rfl
+      rw [h, ← hu]
+      rcases ptrIsNull_cases q m with ⟨b, hb⟩ | hb
+      · rw [hb, pure_bind]
+        cases b
+        · exact Zig.ptrProject_cases q g m
+        · exact .inr rfl
+      · rw [hb, Zig.Ptr.addrError, hu]; exact .inr rfl
   · exact Zig.ptrProject_cases q g m
 
 theorem projectTo_silent (f : Func) (t rt : TyId) (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) :
     Silent (projectTo f t rt q g) := by
   intro m
-  rcases projectTo_cases f t rt q g m with hrun | hrun
-  · exact .inr (.inr ⟨g q, by rw [hrun]; rfl⟩)
+  rcases projectTo_cases f t rt q g m with ⟨r, _, hrun⟩ | hrun
+  · exact .inr (.inr ⟨r, by rw [hrun]; rfl⟩)
   · exact .inr (.inl (by rw [hrun]; rfl))
 
 /-- A pointer formation: an item pointer, a field pointer, pointer arithmetic. `Sem` gives each
@@ -201,16 +207,23 @@ theorem evalMem_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op
     · exact Silent.lift (.inl rfl)
   all_goals simp [formation] at h
 
-/-- Forming a pointer and continuing is below continuing with the projected pointer: the
+/-- Forming a pointer and continuing is below continuing with the projected pointer, if a
+continuation with an `undefined` base is stuck or illegal (`hK`: the base is carried): the
 formation only adds illegal behaviour. -/
 theorem projectTo_ub {β : Type} (f : Func) (t rt : TyId) (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr)
-    (K : Zig.Ptr → MemM β) : UbM (projectTo f t rt q g >>= K) (K (g q)) := by
+    (K : Zig.Ptr → MemM β)
+    (hK : q.isUndef = true → ∀ m, ((K q).run m).run = none ∨
+      ((K q).run m).run = some (.error .illegal)) : UbM (projectTo f t rt q g >>= K) (K (g q)) := by
   intro m
   show UbOut ((projectTo f t rt q g >>= K).run m).run ((K (g q)).run m).run
   rw [StateT.run_bind]
-  rcases projectTo_cases f t rt q g m with hrun | hrun
+  rcases projectTo_cases f t rt q g m with ⟨r, hr, hrun⟩ | hrun
   · rw [hrun, pure_bind]
-    exact UbOut.refl _
+    rcases hr with rfl | ⟨hu, rfl⟩
+    · exact UbOut.refl _
+    · rcases hK hu m with h | h
+      · exact .inl h
+      · exact .inr (.inl h)
   · rw [hrun]
     exact .inr (.inl rfl)
 
@@ -232,6 +245,44 @@ theorem load_set (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.P
   simp only [evalMem, hb, hop]
   rfl
 
+/-- A load through an `undefined` pointer is stuck or illegal: the pointer has no block. -/
+theorem loadAs_undef (f : Func) (t : TyId) {q : Zig.Ptr} (a : Nat) (hu : q.isUndef = true)
+    (m : Zig.Mem) :
+    ((loadAs f t q a).run m).run = none ∨ ((loadAs f t q a).run m).run = some (.error .illegal) := by
+  have hb : q.block = none := by
+    cases h : q.block with
+    | none => rfl
+    | some b => rw [Zig.Ptr.isUndef_of_block h] at hu; cases hu
+  have hl : ∀ {α β : Type} (e : Zig.Enc α) (k : α → MemM β),
+      ((@Zig.load α e a q >>= k).run m).run = some (.error .illegal) := fun e k => by
+    have hacc : m.access q (@Zig.Enc.size _ e) a = throw .illegal := by simp only [Zig.Mem.access, hb]
+    have h : (@Zig.load _ e a q).run m = throw .illegal := by
+      show (m.access q (@Zig.Enc.size _ e) a >>= _) >>= _ = _
+      rw [hacc]; rfl
+    rw [StateT.run_bind, h]; rfl
+  have hl' : ∀ {α : Type} (e : Zig.Enc α),
+      ((@Zig.load α e a q).run m).run = some (.error .illegal) := fun e => by
+    have h := hl e pure
+    rwa [bind_pure] at h
+  have henc : ((loadEnc f t q a).run m).run = none ∨
+      ((loadEnc f t q a).run m).run = some (.error .illegal) := by
+    unfold loadEnc
+    split
+    · exact .inr (hl' _)
+    · exact .inl rfl
+  unfold loadAs
+  split
+  · unfold loadInt
+    split
+    · exact .inr (hl _ _)
+    · exact .inl rfl
+  · unfold withBoolEnc
+    split <;> exact .inr (hl _ _)
+  · split
+    · exact .inr (hl _ _)
+    · exact henc
+  · exact henc
+
 /-- Forming the item pointer from `q` and loading through it, against the load from the item's
 address: the tail of both patterns. -/
 theorem itemLoad_ub (f : Func) (env : Env) (x u : InstId) (t tx tu : TyId) (q : Zig.Ptr)
@@ -239,7 +290,9 @@ theorem itemLoad_ub (f : Func) (env : Env) (x u : InstId) (t tx tu : TyId) (q : 
     UbM (projectTo f t tx q g >>= fun q' =>
           evalMem f (env.set x tx (.ptr q')) ⟨u, tu, .load (.inst x)⟩)
       (loadAs f tu (g q) a) := by
-  refine UbM.trans (projectTo_ub f t tx q g _) ?_
+  refine UbM.trans (projectTo_ub f t tx q g _ fun hu m => ?_) ?_
+  · rw [load_set f env x u tx tu _ hp hax]
+    exact loadAs_undef f tu a hu m
   rw [load_set f env x u tx tu _ hp hax]
   exact UbM.refl _
 

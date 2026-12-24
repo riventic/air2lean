@@ -1949,6 +1949,24 @@ def FCtx.callOf (fc : FCtx) (name term : String) (memCallee : Bool) : String :=
 def FCtx.liftR (fc : FCtx) (e : String) : String :=
   s!"{fc.callRName} ({e})"
 
+/-- The payload of the optional type of `v`, where `null` is address 0: a plain pointer or slice
+(`?*T`, `?[]T`). An optional C or `allowzero` pointer has a flag byte. -/
+def FCtx.addrOpt? (fc : FCtx) (payload : TyId) : Option Ty :=
+  match fc.tyOfId payload with
+  | t@(.ptr ..) => if nullablePtrTy fc.types fc.layouts payload then none else some t
+  | _ => none
+
+/-- `FCtx.addrOpt?` of the type of the operand `v`. -/
+def FCtx.addrOptOf? (fc : FCtx) (v : Val) : Option Ty :=
+  match fc.valTy v with
+  | .optional c => fc.addrOpt? c
+  | _ => none
+
+/-- The operand of `Zig.optPtrIsSome` for the optional `o` with the payload type `t`
+(`FCtx.addrOpt?`): the optional pointer, or the pointer half of an optional slice. -/
+def optAddrTerm (t : Ty) (o : String) : String :=
+  if t matches .ptr "slice" .. then s!"({o}.map (·.ptr))" else o
+
 /-- The value at a place, as a term inside a `do` block. -/
 def FCtx.loadPlace (fc : FCtx) (v : Val) : String × Nat :=
   match fc.place? v with
@@ -3608,11 +3626,16 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindAct fc env inst.id s!"Zig.Float.toInt {sgn} {n} {safeStr} {rv a}"
     (env, some l)
   | .isNull a =>
-    let expr := if fc.isPtr a then Rhs.act s!"{fc.callMName} (Zig.ptrIsNull {rv a})" else .val s!"(({rv a}).isNone)"
+    let expr := if fc.isPtr a then Rhs.act s!"{fc.callMName} (Zig.ptrIsNull {rv a})" else
+      match fc.addrOptOf? a with
+      | some t => .act (fc.liftR s!"Zig.optPtrIsNull {optAddrTerm t (rv a)}")
+      | none => .val s!"(({rv a}).isNone)"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .isNonNull a =>
     let expr := if fc.isPtr a then Rhs.act s!"{fc.callMName} (do pure (!(← Zig.ptrIsNull {rv a})))" (nested := 1)
-      else .val s!"(({rv a}).isSome)"
+      else match fc.addrOptOf? a with
+      | some t => .act (fc.liftR s!"Zig.optPtrIsSome {optAddrTerm t (rv a)}")
+      | none => .val s!"(({rv a}).isSome)"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .optPayload a =>
     let expr := if fc.isPtr a then s!"{fc.callMName} (Zig.ptrRequireNonNull {rv a})" else s!"Zig.optPayload {rv a}"
@@ -3623,16 +3646,20 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- Every other `?T` (also `?*allowzero T`) but an error set: a flag byte after the payload.
     let flagged (c : TyId) := fc.storageExpr c
       s!"Zig.optIsSome ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId c)}) {rv p}"
-    let loaded := s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
     let some' := match fc.pointeeOf p with
       | .optional c => match fc.tyOfId c with
-        | .ptr .. => if nullablePtrTy fc.types fc.layouts c then flagged c else loaded
-        | .noreturn => loaded
+        | .ptr .. => match fc.addrOpt? c with
+          | some t => s!"(do {fc.liftR s!"Zig.optPtrIsSome {optAddrTerm t s!"(← {fc.loadMem p (rv p)})"}"})"
+          | none => flagged c
+        | .noreturn => s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
         | .errorSet (some names) => s!"{errOp fc.errBits "optionalErrorIsSome"} {emitErrorDomain names} {fc.ptrAlign p} {rv p}"
         | _ => flagged c
       | _ => placeholder "is_null_ptr of a non-optional"
     let expr := if isNull then s!"(!·) <$> {some'}" else some'
-    let (env, l) := bindAct fc env inst.id expr; (env, some l)
+    let nested := match fc.pointeeOf p with
+      | .optional c => if (fc.addrOpt? c).isSome then 1 else 0
+      | _ => 0
+    let (env, l) := bindAct fc env inst.id expr nested; (env, some l)
   | .optPayloadPtr set p =>
     let expr := match set, fc.pointeeOf p with
       | true, .optional c =>

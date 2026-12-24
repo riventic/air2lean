@@ -209,19 +209,35 @@ theorem Mem.keyAt_of_access {m : Mem} {p : Ptr} {n al : Nat} {b : BlockId} {blk 
 /-- `futexKeyOf` reads the key and keeps the memory. -/
 theorem futexKeyOf_run {m : Mem} {p : Ptr} {sh : Bool} {k : FutexKey}
     (h : m.keyAt p sh = some k) : (futexKeyOf p sh).run m = pure (k, m) := by
-  simp [futexKeyOf, h, zig_unfold, get, getThe, MonadStateOf.get, StateT.get, ExceptT.pure,
+  have hu : p.isUndef = false := by
+    obtain ⟨pb, po⟩ := p
+    cases pb with
+    | some b => rfl
+    | none =>
+      by_cases h0 : 0 ≤ po
+      · exact Ptr.isUndef_of_off h0
+      · simp [Mem.keyAt, addrIn, h0] at h
+  simp [futexKeyOf, ptrObserve, hu, h, zig_unfold, get, getThe, MonadStateOf.get, StateT.get, ExceptT.pure,
     ExceptT.mk, ExceptT.bind, ExceptT.bindCont]
 
-/-- `ptrAddr` is `addrIn` in the state monad: the address and the same memory, or `.illegal`
-without a block. -/
+/-- The error of an operation that needs the address of a pointer without one: `.unspecified` for an
+`undefined` pointer, `.illegal` for one into a block that does not exist. -/
+def Ptr.addrError (p : Ptr) : Error := if p.isUndef then .unspecified else .illegal
+
+/-- `ptrAddr` is `addrIn` in the state monad: the address and the same memory, or an error
+(`Ptr.addrError`). -/
 theorem ptrAddr_run_addrIn (p : Ptr) (m : Mem) : (ptrAddr p).run m = match addrIn m.blocks p with
-    | some v => pure (v, m) | none => throw .illegal := by
+    | some v => pure (v, m) | none => throw p.addrError := by
   obtain ⟨pb, po⟩ := p
   cases pb with
-  | none => by_cases h0 : 0 ≤ po <;> simp [ptrAddr, addrIn, h0] <;> rfl
+  | none =>
+    by_cases h0 : 0 ≤ po
+    · simp [ptrAddr, addrIn, h0]
+    · have hu : (⟨none, po⟩ : Ptr).isUndef = true := by simp [Ptr.isUndef]; omega
+      simp [ptrAddr, addrIn, h0, Ptr.addrError, hu]; rfl
   | some b =>
     cases hb : m.blocks[b]? <;>
-      simp [ptrAddr, addrIn, hb, zig_unfold, get, getThe, MonadStateOf.get, StateT.get,
+      simp [ptrAddr, addrIn, Ptr.addrError, hb, zig_unfold, get, getThe, MonadStateOf.get, StateT.get,
         ExceptT.pure, ExceptT.mk, ExceptT.bind, ExceptT.bindCont, throw, throwThe,
         MonadExceptOf.throw]
 
@@ -382,19 +398,31 @@ theorem ptrProject_block_run {m : Mem} {b : BlockId} {blk : Block} (hb : m.block
   ptrProject_add_run (inBounds_of hp hb h0 (by omega))
     (inBounds_of hp hb (by simp [Ptr.add]; omega) (by simp [Ptr.add]; omega))
 
+/-- An offset of an `undefined` pointer is the `undefined` pointer. -/
+theorem ptrProject_undef {m : Mem} {p : Ptr} (project : Ptr → Ptr) (hu : p.isUndef = true) :
+    (ptrProject p project).run m = pure (p, m) := by
+  have hb : m.inBounds p = false := by
+    obtain ⟨_ | b, po⟩ := p
+    · rfl
+    · cases hu
+  by_cases hs : project p = p
+  · exact ptrProject_same project hs
+  · simp [ptrProject, StateT.run, hs, hb, hu]
+
 /-- Any other derived pointer is illegal behaviour (`getelementptr inbounds` poison). -/
 theorem ptrProject_illegal {m : Mem} {p : Ptr} (project : Ptr → Ptr) (h : project p ≠ p)
+    (hu : p.isUndef = false)
     (hout : ¬ ((project p).block = p.block ∧ m.inBounds p = true ∧ m.inBounds (project p) = true)) :
     (ptrProject p project).run m = throw .illegal := by
   simp only [ptrProject, StateT.run]
-  rw [if_neg (by simp only [not_or]; exact ⟨h, hout⟩)]
+  rw [if_neg (by simp only [not_or]; exact ⟨h, hout⟩), hu]; rfl
 
-/-- A pointer without a block (an `@ptrFromInt` address, the provenance-free result of an
-ambiguous `ptrFromAddr`, `Zig.undefPtr`) has no bounds: any nonzero offset from it is
-`.illegal` (MM-3), only the same pointer is formed. -/
-theorem ptrProject_blockless_add_illegal (m : Mem) (a : Int) {k : Int} (hk : k ≠ 0) :
+/-- An address without a block (an `@ptrFromInt` address, the provenance-free result of an ambiguous
+`ptrFromAddr`) has no bounds: any nonzero offset from it is `.illegal` (MM-3), only the same pointer
+is formed. -/
+theorem ptrProject_blockless_add_illegal (m : Mem) {a : Int} (h0 : 0 ≤ a) {k : Int} (hk : k ≠ 0) :
     (ptrProject ⟨none, a⟩ (·.add k)).run m = throw .illegal :=
-  ptrProject_illegal _ (by simp [Ptr.add]; omega) (by simp [Mem.inBounds])
+  ptrProject_illegal _ (by simp [Ptr.add]; omega) (Ptr.isUndef_of_off h0) (by simp [Mem.inBounds])
 
 /-- Pointer formation never changes memory and keeps the base's block. -/
 theorem ptrProject_block {m m' : Mem} {p q : Ptr} {project : Ptr → Ptr}
@@ -406,24 +434,57 @@ theorem ptrProject_block {m m' : Mem} {p q : Ptr} {project : Ptr → Ptr}
     · rw [ptrProject_run project hc.1 hc.2.1 hc.2.2] at h
       simp [pure, StateT.pure, ExceptT.pure, ExceptT.mk] at h; obtain ⟨rfl, rfl⟩ := h
       exact ⟨hc.1, rfl⟩
-    · rw [ptrProject_illegal project hs hc] at h; cases h
+    · cases hu : p.isUndef with
+      | true => rw [ptrProject_undef project hu] at h; cases h; exact ⟨rfl, rfl⟩
+      | false => rw [ptrProject_illegal project hs hu hc] at h; cases h
 
-/-- Pointer formation either succeeds without a change to memory or is illegal behaviour. -/
+/-- Pointer formation succeeds without a change to memory, with the projection or (an `undefined`
+base) the base itself, or is illegal behaviour. -/
 theorem ptrProject_cases (p : Ptr) (project : Ptr → Ptr) (m : Mem) :
-    (ptrProject p project).run m = pure (project p, m) ∨
+    (∃ q, (q = project p ∨ p.isUndef = true ∧ q = p) ∧
+      (ptrProject p project).run m = pure (q, m)) ∨
       (ptrProject p project).run m = throw .illegal := by
-  simp only [ptrProject, StateT.run]
-  split
-  · exact .inl rfl
-  · exact .inr rfl
+  cases hu : p.isUndef with
+  | true => exact .inl ⟨p, .inr ⟨rfl, rfl⟩, ptrProject_undef project hu⟩
+  | false =>
+    simp only [ptrProject, StateT.run, hu]
+    split
+    · exact .inl ⟨_, .inl rfl, rfl⟩
+    · exact .inr rfl
 
-/-- A pointer that formation returned is the projection; memory is unchanged. -/
+/-- A pointer that formation returned is the projection, or the base itself if that is `undefined`;
+memory is unchanged. -/
 theorem ptrProject_ok {m m' : Mem} {p q : Ptr} {project : Ptr → Ptr}
-    (h : (ptrProject p project).run m = pure (q, m')) : q = project p ∧ m' = m := by
-  simp only [ptrProject, StateT.run] at h
-  split at h
-  · cases h; exact ⟨rfl, rfl⟩
-  · cases h
+    (h : (ptrProject p project).run m = pure (q, m')) :
+    (q = project p ∨ p.isUndef = true ∧ q = p) ∧ m' = m := by
+  rcases ptrProject_cases p project m with ⟨r, hr, e⟩ | e
+  · rw [e] at h; cases h; exact ⟨hr, rfl⟩
+  · rw [e] at h; cases h
+
+/-- **Pointer formation neither gives an `undefined` pointer an address nor takes one away**: the
+result is `undefined` exactly if the base is. So the sign convention behind `Ptr.isUndef` cannot be
+left or entered by an offset. -/
+theorem ptrProject_isUndef {m m' : Mem} {p q : Ptr} {project : Ptr → Ptr}
+    (h : (ptrProject p project).run m = pure (q, m')) : q.isUndef = p.isUndef := by
+  cases hu : p.isUndef with
+  | true => rw [ptrProject_undef project hu] at h; cases h; exact hu
+  | false =>
+    have hb := (ptrProject_block h).1
+    by_cases hs : project p = p
+    · rw [ptrProject_same project hs] at h; cases h; exact hu
+    · obtain ⟨_ | b, po⟩ := p
+      · rw [ptrProject_illegal project hs hu (by simp [Mem.inBounds])] at h; cases h
+      · exact Ptr.isUndef_of_block hb
+
+/-- The smallest case: the `undefined` pointer of the oracle word 0 is at offset -1. A step of 4 bytes
+would land on offset 3, a pointer with an address; formation returns the `undefined` pointer. -/
+example (m : Mem) : (ptrProject ⟨none, -1⟩ (·.add 4)).run m = pure (⟨none, -1⟩, m) :=
+  ptrProject_undef _ rfl
+
+/-- The other direction: `@fieldParentPtr`'s step of -8 from the integer address 4 would land on the
+negative offset -4; formation is `.illegal`. -/
+example (m : Mem) : (ptrProject ⟨none, 4⟩ (·.add (-8))).run m = throw .illegal :=
+  ptrProject_blockless_add_illegal m (by decide) (by decide)
 
 /-- An error union's payload is first (offset 0) or follows the 2-byte error code at offset 0. -/
 theorem errUnionOffsets_payload (size align : Nat) :

@@ -19,6 +19,7 @@ same options of the oracle and the same clocks. Only the value differs:
   address 0) or a pointer whose block is not in the memory throw `.unspecified`: the hardware
   compares addresses, and the model neither claims that outcome nor drops it. So two pointers to
   different blocks never compare equal.
+  A compare with an `undefined` pointer (`Ptr.isUndef`) is `.unspecified` too, also with itself.
 - **RMW.** Zig allows only `.Xchg` on a pointer (`atomicXchgPtrAt`); `Air2Lean/Check.lean` rejects
   the other operations.
 
@@ -31,24 +32,31 @@ namespace Zig
 /-- The address of `p` in `m` (`ptrAddr` without the monad), if it has one (`addrIn`). -/
 def Mem.ptrAddr? (m : Mem) (p : Ptr) : Option Int := addrIn m.blocks p
 
-/-- A pointer value of an atomic op: `*T` or `?*T`. `addr`: its address in a memory (`null`: 0). -/
+/-- A pointer value of an atomic op: `*T` or `?*T`. `addr`: its address in a memory (`null`: 0).
+`isUndef`: it is an `undefined` pointer (`Ptr.isUndef`). -/
 class AtomicPtrVal (α : Type) where
   addr : Mem → α → Option Int
+  isUndef : α → Bool
 
 instance : AtomicPtrVal Ptr where
   addr m p := m.ptrAddr? p
+  isUndef := Ptr.isUndef
 
 instance : AtomicPtrVal (Option Ptr) where
   addr m
     | none => some 0
     | some p => m.ptrAddr? p
+  isUndef
+    | none => false
+    | some p => p.isUndef
 
 section
 variable {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α]
 
 /-- The compare of a pointer `cmpxchg` (module doc): identity; `.unspecified` when identity and
-address disagree or an address is unknown. -/
+address disagree, an address is unknown or a pointer is `undefined`. -/
 def ptrValEq (m : Mem) (a b : α) : Result Bool :=
+  if AtomicPtrVal.isUndef a || AtomicPtrVal.isUndef b then throw .unspecified else
   if a = b then pure true else
   match AtomicPtrVal.addr m a, AtomicPtrVal.addr m b with
   | some x, some y => if x = y then throw .unspecified else pure false
@@ -155,10 +163,17 @@ end
 
 /-! ## The compare keeps block identity -/
 
-/-- Equal pointers compare equal. -/
-theorem ptrValEq_self {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α] (m : Mem) (a : α) :
-    ptrValEq m a a = pure true := by
-  simp [ptrValEq]
+/-- Equal pointers compare equal, unless they are `undefined`. -/
+theorem ptrValEq_self {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α] (m : Mem) {a : α}
+    (hu : AtomicPtrVal.isUndef a = false) : ptrValEq m a a = pure true := by
+  simp [ptrValEq, hu]
+
+/-- A compare with an `undefined` pointer is open, also with itself: native code may see another
+address at each use. -/
+theorem ptrValEq_undef {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α] (m : Mem) {a b : α}
+    (hu : AtomicPtrVal.isUndef a = true ∨ AtomicPtrVal.isUndef b = true) :
+    ptrValEq m a b = throw .unspecified := by
+  rcases hu with h | h <;> simp [ptrValEq, h]
 
 /-- **No compare of different pointers succeeds**: `ptrValEq` of two different pointers is
 `false` or `.unspecified`, never `true`, whatever their addresses. -/
@@ -166,6 +181,8 @@ theorem ptrValEq_ne {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α] {m :
     (h : a ≠ b) : (ptrValEq m a b).run ≠ some (.ok true) := by
   unfold ptrValEq
   simp only [h, ↓reduceIte]
+  split
+  · simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run]
   split
   · split <;> simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run, pure, ExceptT.pure]
   · simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run]
