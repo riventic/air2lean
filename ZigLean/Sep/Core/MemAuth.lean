@@ -15,8 +15,9 @@ frame:
   (`unmetered`) and a meter exclude each other. So no judgment that ticks without paying a
   credit can keep `TickAuth` against a frame that holds `●L` with every credit out.
 * `noStack`: the plain-mode fact `noStack` (no thread has a stack budget) is true.
-* `onlyCred`: no key but `cred` has a frame authority, so a step that adds a fragment of another
-  key (a receipt, `noStack`, `unmetered`) stays valid.
+* `onlyAuth`: only the authority keys (`AKey.hasAuth`: `cred` and `turn`) have a frame authority, so
+  a step that adds a fragment of another key (a receipt, `noStack`, `unmetered`, a `duty`) stays
+  valid.
 * `cur`: the token `cur t` (`curCell`, the one exclusive fragment of the key `cur`) names the
   running thread (`m.current = t`). At most one exists, so a thread holds it only while it runs:
   the thread rules hand it to a thread's step and take it back (`docs/sep-full-state.md` §Stack
@@ -97,8 +98,8 @@ structure MemAuth (m : Mem) (c : KCell) (d : EnvCell) : Prop where
   stack : StackAuth m c
   tick : TickAuth m c
   noStack : 0 < c.frag .noStack → m.NoStack
-  onlyCred : ∀ k L, k ≠ .cred → c.auth k L = 0
-  cur : ∀ v, 0 < c.ex .cur v → v.1 = m.current
+  onlyAuth : ∀ k L, k.hasAuth = false → c.auth k L = 0
+  cur: ∀ v, 0 < c.ex .cur v → v.1 = m.current
   /-- The environment fragments: each at most once, of its component's value in the memory. -/
   env : ∀ f : EnvFrag, 0 < d f → d f = 1 ∧ m.env f.1 = f.2
 
@@ -118,14 +119,14 @@ variable {m m' m'' : Mem} {c : KCell} {d : EnvCell}
 theorem keep (h : MemAuth m c d) (hk : Keep m m') : MemAuth m' c d :=
   ⟨hk.stack c h.stack, ⟨fun L hL => by rw [hk.ticks]; exact h.tick.meter L hL,
     by rw [hk.ticks]; exact h.tick.spent, h.tick.plain⟩, fun hp => hk.noStack (h.noStack hp),
-    h.onlyCred, fun v hv => by rw [hk.current]; exact h.cur v hv,
+    h.onlyAuth, fun v hv => by rw [hk.current]; exact h.cur v hv,
     fun f hf => by rw [hk.env]; exact h.env f hf⟩
 
 /-- **Another environment cell** that the memory authorizes (`env`), beside the same counter
 cell. -/
 theorem withEnv {d' : EnvCell} (h : MemAuth m c d)
     (hd : ∀ f : EnvFrag, 0 < d' f → d' f = 1 ∧ m.env f.1 = f.2) : MemAuth m c d' :=
-  ⟨h.stack, h.tick, h.noStack, h.onlyCred, h.cur, hd⟩
+  ⟨h.stack, h.tick, h.noStack, h.onlyAuth, h.cur, hd⟩
 
 /-- **An environment fragment can be dropped**: fewer fragments are still each at most once, of
 the memory's values. -/
@@ -157,7 +158,7 @@ theorem withSetEnv {d' : EnvCell} (k : EnvKey) (v' : k.Val) (h : MemAuth m c d)
   ⟨h.stack.keep_shape (by simp) (by simp) (by simp) fun _ blk' hb' =>
       ⟨blk', by simpa using hb', rfl, rfl, rfl, rfl⟩,
     ⟨by simpa using h.tick.meter, by simpa using h.tick.spent, h.tick.plain⟩,
-    fun hp t => by simpa [Mem.stackOf] using h.noStack hp t, h.onlyCred,
+    fun hp t => by simpa [Mem.stackOf] using h.noStack hp t, h.onlyAuth,
     fun v hv => by simpa using h.cur v hv, hd⟩
 
 /-- **A component nobody owns may change**: next to a cell without a fragment of `k`, the memory
@@ -405,8 +406,58 @@ theorem _root_.Zig.StackAuth.congr {c c' : KCell} (h : StackAuth m c)
     (he : ∀ k v, c'.ex k v = c.ex k v) : StackAuth m c' :=
   h.congrTid fun k v _ _ => he k v
 
+/-- **The memory reads only the keys of `AKey.memRead`**: a cell with the same exclusive fragments
+and the same counts at those keys is authorized too, whatever turns, duties and turn authorities it
+holds. The memory `m` is arbitrary, so no memory step has a say in them. -/
+theorem congrRead {c' : KCell} (h : MemAuth m c d) (hx : ∀ k v, c'.ex k v = c.ex k v)
+    (hf : ∀ k, k.memRead = true → c'.frag k = c.frag k)
+    (ha : ∀ k L, k.memRead = true → c'.auth k L = c.auth k L)
+    (hn : ∀ k L, k.memRead = false → k.hasAuth = false → c'.auth k L = 0) : MemAuth m c' d := by
+  refine ⟨h.stack.congr hx, ⟨fun L hL => ?_, ?_, fun hp L => ?_⟩, fun hp => ?_, fun k L hk => ?_,
+    fun v hv => h.cur v (by rwa [← hx]), h.env⟩
+  · rw [ha _ _ rfl] at hL; rw [hf _ rfl]; exact h.tick.meter L hL
+  · rw [hf _ rfl]; exact h.tick.spent
+  · rw [hf _ rfl] at hp; rw [ha _ _ rfl]; exact h.tick.plain hp L
+  · rw [hf _ rfl] at hp; exact h.noStack hp
+  · cases hr : k.memRead
+    · exact hn k L hr hk
+    · rw [ha k L hr]; exact h.onlyAuth k L hk
+
+/-- **The memory does not read the authority of an authority key outside `AKey.memRead`** (`turn`):
+two cells that differ only in it are authorized in the same memories. -/
+theorem auth_congr {k : AKey} (hr : k.memRead = false) (hk : k.hasAuth = true) {c' : KCell}
+    (hx : ∀ k v, c'.ex k v = c.ex k v) (hf : ∀ k, c'.frag k = c.frag k)
+    (ha : ∀ k' L, k' ≠ k → c'.auth k' L = c.auth k' L) : MemAuth m c' d ↔ MemAuth m c d := by
+  have h1 : ∀ k' : AKey, k'.memRead = true → k' ≠ k := by
+    rintro _ h rfl; rw [hr] at h; cases h
+  have h2 : ∀ k' : AKey, k'.hasAuth = false → k' ≠ k := by
+    rintro _ h rfl; rw [hk] at h; cases h
+  exact ⟨fun h => h.congrRead (fun k v => (hx k v).symm) (fun k _ => (hf k).symm)
+      (fun k' L h' => (ha k' L (h1 k' h')).symm)
+      fun k' L _ h' => (ha k' L (h2 k' h')).symm.trans (h.onlyAuth k' L h'),
+    fun h => h.congrRead hx (fun k _ => hf k) (fun k' L h' => ha k' L (h1 k' h'))
+      fun k' L _ h' => (ha k' L (h2 k' h')).trans (h.onlyAuth k' L h')⟩
+
+/-- **No memory step changes the authority of `turn`**: every memory authorizes a cell with `●N` of
+such a key exactly when it authorizes the cell without it. So whatever a step does to the memory
+and to the rest of the cell, `●N` stays next to it with the same value. (`cred` is read, and a step
+ends its authority: `tests/roadmap/sep-full/TicksCX.lean`, `meter_cx`.) -/
+theorem auth_iff {k : AKey} (hr : k.memRead = false) (hk : k.hasAuth = true) (N : Nat) :
+    MemAuth m ((ACell.authAt k N).add c) d ↔ MemAuth m c d :=
+  auth_congr hr hk (by simp) (by simp) fun k' L h => by simp [h]
+
+/-- **The memory does not read turns and duties**: `n` counted fragments of a key that it does not
+read, next to an authorized cell, are authorized. -/
+theorem addFrag (h : MemAuth m c d) {k : AKey} (hr : k.memRead = false) (n : Nat) :
+    MemAuth m ((ACell.fragAt k n).add c) d :=
+  h.congrRead (by simp)
+    (fun k' h' => by
+      have : k' ≠ k := by rintro rfl; rw [hr] at h'; cases h'
+      simp [this])
+    (by simp) fun k' L _ h' => by simpa using h.onlyAuth k' L h'
+
 /-- **Dropping a part without exclusive fragments keeps the authority** (credits, receipts,
-the plain-mode facts, a credit authority: everything but the stack tokens and `cur`). -/
+the plain-mode facts, turns, duties, an authority: everything but the stack tokens and `cur`). -/
 theorem drop {a b : KCell} (h : MemAuth m (a.add b) d) (hb : ∀ k v, b.ex k v = 0) :
     MemAuth m a d := by
   obtain ⟨hs, ⟨h1, h2, h3⟩, h4, h5, h6, h7⟩ := h
@@ -454,7 +505,7 @@ theorem restack {c' : KCell} (h : MemAuth m c d) (hs : StackAuth m' c') (ht : m'
   ⟨hs, ⟨fun L hL => by rw [ht, hf]; exact h.tick.meter L (by rw [← ha]; exact hL),
     by rw [ht, hf]; exact h.tick.spent, fun hp L => by
       rw [ha]; exact h.tick.plain (by rw [← hf]; exact hp) L⟩,
-    fun hp => hns (h.noStack (by rw [← hf]; exact hp)), fun k L hk => by rw [ha]; exact h.onlyCred k L hk,
+    fun hp => hns (h.noStack (by rw [← hf]; exact hp)), fun k L hk => by rw [ha]; exact h.onlyAuth k L hk,
     fun v hv => by rw [hc]; exact h.cur v (by rw [← hx]; exact hv),
     fun f hf => by rw [hd]; exact h.env f hf⟩
 
@@ -463,7 +514,7 @@ token (a thread holds `cur` only while it runs). -/
 theorem stop (h : MemAuth m c d) (hc : ∀ v, c.ex .cur v = 0) (t : ThreadId) :
     MemAuth { m with current := t } c d :=
   ⟨h.stack.keep_shape rfl rfl rfl fun _ blk' hb' => ⟨blk', hb', rfl, rfl, rfl, rfl⟩,
-    ⟨h.tick.meter, h.tick.spent, h.tick.plain⟩, h.noStack, h.onlyCred,
+    ⟨h.tick.meter, h.tick.spent, h.tick.plain⟩, h.noStack, h.onlyAuth,
     fun v hv => absurd (hc v) (by omega), h.env⟩
 
 /-- **The start**: in a memory without stack budgets the empty cells are authorized. -/
