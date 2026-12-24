@@ -157,7 +157,7 @@ class ModeTranslations(unittest.TestCase):
 
     def test_the_listed_translation_has_the_debug_rule(self):
         docs = target_docs(host_air('0.17.1', 'floatops', 'aarch64-linux'), '0.17.1', 'aarch64-linux')
-        rule = b'Zig.Float.fmaF16Either'
+        rule = b'Zig.Float.fmaRoutes Zig.Float.fmaChk [(Zig.Float.viaF64 Zig.Float.fmaChk)]'
         self.assertIn(rule, translate(docs, 'floatops', 'aarch64-linux', 'Debug'))
         self.assertNotIn(rule, translate(docs, 'floatops', 'aarch64-linux', 'ReleaseSafe'))
 
