@@ -5556,6 +5556,16 @@
           "category": "other"
         },
         {
+          "name": "recursive-loop-add-as-sub",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "recursive-view-loop-drops-increment",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
           "name": "debug-wrong-live-id",
           "path": "tests/roadmap/air-semantics/CanonBinding.lean",
           "category": "other",

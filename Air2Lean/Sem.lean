@@ -4169,6 +4169,11 @@ theorem run_of_lookup {p : Prog} {name : String} {f : Func} (h : p.lookup name =
     (args : List Value) : run p name args = execFunc p (run p) f args := by
   rw [run]; simp only [h]
 
+/-- A call whose arguments do not match the parameters is stuck. -/
+theorem run_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
+    (h : ¬argsOk f f.params.toList args = true) : run p n args = StateT.lift stuck := by
+  rw [run_of_lookup hf, execFunc, ite_eq_right h]
+
 /-- Execute a certified subprogram's names while retaining the complete original program
 for every MM/CM and recursion decision. Restricting the lookup domain never rebuilds its
 call graph or supplies replacement bodies for functions outside the fragment. -/

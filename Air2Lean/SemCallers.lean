@@ -651,11 +651,6 @@ theorem Agrees.of_run_le {p : Prog} {n : String} {G : Oracle}
     · rw [hx] at hc'; exact hc'.elim
   | refl => exact .inr (.inr (.inr hc'))
 
-/-- A call whose arguments do not match the parameters is stuck. -/
-theorem run_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
-    (h : ¬argsOk f f.params.toList args = true) : run p n args = StateT.lift stuck := by
-  rw [run_of_lookup hf, execFunc, ite_eq_right h]
-
 theorem agrees_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
     (h : ¬argsOk f f.params.toList args = true) : Agrees E l r (run p n args) (StateT.lift stuck) := by
   rw [run_illTyped hf h]; exact ReadCongr.stuck.agrees

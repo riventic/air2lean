@@ -16,7 +16,8 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
     with rendered declaration order fails. A present modeled-panic handler can break executable
     recursion without changing the complete original program's recursive cost classification.
 (g) tests/roadmap/view-calls: functions that pass their slice parameters on to certified
-    functions (recursive, with two slices, with a `try`) certify, and the fresh certificate checks.
+    functions (recursive, with two slices, with a `try`) and recursive functions with loops certify,
+    the fresh certificate checks, and it does not over a mutated generated module.
 (h) tests/roadmap/null-pointers: the functions on C and `allowzero` pointers certify, the fresh
     certificate checks, and its mutants do not.
 """
@@ -358,14 +359,22 @@ def check_clique_order(binary, tmp):
 
 
 # Functions of slices that call: equal to the program, recursive or not.
-VIEW_CALLS = ['alternate', 'countFrom', 'countTwo', 'digitSum', 'equal', 'evenFrom', 'firstDigit', 'oddFrom']
+VIEW_CALLS = ['alternate', 'chainsFrom', 'countFrom', 'countTwo', 'digitRuns', 'digitSum', 'equal', 'evenFrom',
+              'firstDigit', 'oddFrom']
 
 # The functions in `Zig.MemM` that call one of them, or each other (Air2Lean/SemCallers.lean).
-VIEW_CALLERS = {
-    'run': ['countAll', 'countDown', 'countEither', 'countHalves', 'countHalvesRest', 'countNext', 'countStored',
-            'cycleFirst', 'cycleSecond', 'cycleThird', 'digitStored', 'digitsDown', 'halve'],
-    # A recursive function with a loop has one direction only.
-    'sound': ['loopDown'],
+VIEW_CALLERS = ['countAll', 'countDown', 'countEither', 'countHalves', 'countHalvesRest', 'countNext', 'countStored',
+                'cycleFirst', 'cycleSecond', 'cycleThird', 'digitStored', 'digitsDown', 'halve', 'loopDown',
+                'nestedDown', 'roundFirst', 'roundSecond', 'runsDown']
+
+# Mutants of the generated module, in the loop of a recursive function: name -> (function, text,
+# mutated text, the theorems that must fail). The loop's equation and the bound of the least
+# solution (`_least`) each reject it.
+GEN_MUTATIONS = {
+    'recursive-loop-add-as-sub': ('nestedDown', 'Zig.addWrap i25 i26', 'Zig.subWrap i25 i26',
+                                  ['nestedDown_loop19_body', 'nestedDown_least']),
+    'recursive-view-loop-drops-increment': ('chainsFrom', 'Zig.addSat false i30 i34', 'Zig.addSat false i30 i33',
+                                            ['chainsFrom_loop7_body', 'chainsFrom_least']),
 }
 
 
@@ -376,13 +385,44 @@ def check_view_calls(binary, tmp):
     assert certified == sorted(path.stem for path in air.glob('*.json')), certified
     for name in VIEW_CALLS:
         assert f'theorem {name}_run ' in text and f'theorem {name}_view ' in text, name
-    for kind, names in VIEW_CALLERS.items():
-        for name in names:
-            assert f'theorem {name}_{kind} ' in text and f'theorem {name}_callee ' in text, (kind, name)
+    for name in VIEW_CALLERS:
+        assert f'theorem {name}_run ' in text and f'theorem {name}_callee ' in text, name
+    # `branches` has no memory and no slice. No function has one direction only.
+    assert re.findall(r'^theorem (\w+)_sound ', text, re.M) == ['branches'], 'a `_sound` theorem'
+    assert 'theorem branches_eq ' in text
     # `equal` passes its two slices on in both orders: two calls of one callee.
     assert '[⟨"view_calls.startsWith", [(0, 0), (1, 1)]⟩, ⟨"view_calls.startsWith", [(0, 1), (1, 0)]⟩]' in text
     check_module(gen, cert, tmp)
     print('view calls: certificates of functions that pass their slices on check')
+    for name, (fn, old, new, lemmas) in GEN_MUTATIONS.items():
+        reject_generated(binary, air, name, fn, old, new, lemmas, tmp)
+
+
+def reject_generated(binary, air, name, fn, old, new, lemmas, tmp):
+    """The certificate of `fn` alone fails at each of `lemmas` over the module with `old` as `new`."""
+    source, tmp = tmp / f'{name}-air', tmp / name
+    source.mkdir()
+    tmp.mkdir()
+    shutil.copy(air / f'view_calls.{fn}.json', source)
+    gen, cert, _ = certify(binary, source, tmp, 'GenMutant', 'view_calls.')
+    check_module(gen, cert, tmp)
+    text = gen.read_text()
+    assert text.count(old) == 1, (name, old, text)
+    gen.write_text(text.replace(old, new))
+    olean = subprocess.run(['lake', 'env', 'lean', f'--root={tmp}', '-o', str(gen.with_suffix('.olean')), str(gen)],
+                           cwd=ROOT, capture_output=True, text=True, timeout=1800)
+    assert olean.returncode == 0, olean.stdout + olean.stderr
+    result = run_certificate(cert, tmp)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, f'generated mutant {name} still checks'
+    lines, failed = cert.read_text().splitlines(), set()
+    for line in output.splitlines():
+        if line.startswith(f'{cert}:') and ': error' in line:
+            at = int(line.split(':')[1])
+            failed.add(next(m[1] for l in reversed(lines[:at]) if (m := re.match(r'(?:private )?theorem (\S+)', l))))
+    assert set(lemmas) <= failed, (name, failed, output[:2000])
+    log_kill(SELF, name, SELF)
+    print(f'generated mutant {name}: {", ".join(lemmas)} rejected')
 
 
 def check_modeled_panic_cycle(binary, tmp):
