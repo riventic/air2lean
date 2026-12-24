@@ -178,6 +178,10 @@ class RegistryTests(unittest.TestCase):
                 '  high (q : Rat) : f ≤ q\n\nstructure Data where\n  x : F32\n\nend Zig\n')
         self.assertEqual([(kind, name) for kind, name, _ in fs.declarations(text)],
                          [('field', 'Zig.Good.low'), ('field', 'Zig.Good.high')])
+        # A header over several lines (`Floatops.Code`); its binders are not fields.
+        text = ('structure Wide (f : F32)\n    (op : F32 → F32)\n  (g : F32) : Prop where\n  eq : op f = g\n'
+                'structure Data (f : F32)\n    (g : F32) where\n  x : F32 → Prop\n')
+        self.assertEqual([(kind, name) for kind, name, _ in fs.declarations(text)], [('field', 'Wide.eq')])
 
     def test_named_instance_is_a_labelable_declaration(self):
         # A proof-valued instance can reach the float model (the compiled audit labels it); the
@@ -562,6 +566,38 @@ class GraphTests(unittest.TestCase):
         # A `Proofs` theorem is never labeled by a family (the registry cannot name one there).
         report, _ = self.family('Proofs.Fixture', [('add_spec', ['Zig.Float.add'])], {'Air2Lean.Sem': IEEE})
         self.assertEqual(self.classes(report), [('add_spec', 'unlabeled-numerical-theorem')])
+
+    def test_a_generated_certificate_takes_its_label_from_its_dialect(self):
+        # A certificate states a run of the interpreter, so both modes, on programs of one dialect.
+        def dialect(version, target='"x86_64"\n"linux"'):
+            return (f'(@_root_.Air2Lean.Func.mk\n(@_root_.Air2Lean.Dialect.mk\n'
+                    f'@_root_.Air2Lean.ZigVersion.{version}\n{target}\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            for path, text in (('Proofs/One/AirCert.lean', dialect('v0_15_2')),
+                               ('Proofs/Two/AirCert.lean', dialect('v0_16_0') + dialect('v0_15_2', '"aarch64"\n"macos"')),
+                               ('Proofs/Unread/AirCert.lean', 'theorem t : True := trivial\n'),
+                               ('Proofs/Foreign/AirCert.lean', dialect('v0_15_2', '"mips"\n"linux"'))):
+                (Path(tmp) / path).parent.mkdir(parents=True)
+                (Path(tmp) / path).write_text(text)
+            (Path(tmp) / 'zig-patch').mkdir()
+            (Path(tmp) / 'zig-patch/versions.toml').write_bytes((ROOT / 'zig-patch/versions.toml').read_bytes())
+            labels = fs.certificate_defaults(Path(tmp))
+        both = dict(BOTH, zig_versions=['0.15.2'], targets=['x86_64-linux'])
+        self.assertEqual(labels, {'Proofs.One.AirCert': both,
+                                  'Proofs.Two.AirCert': dict(BOTH, zig_versions=['0.15.2', '0.16.0'],
+                                                             targets=['aarch64-macos', 'x86_64-linux'])})
+        raw = self.raw([])
+        for name, dependency in (('sum_loop7', 'Zig.Float.mulRt'), ('sum_view', 'Zig.Float.add')):
+            raw['nodes'].append(self.node(name, 'Proofs.One.AirCert', [dependency], kind='theorem'))
+            raw['theorems'].append({'name': name, 'module': 'Proofs.One.AirCert', 'axioms': []})
+        raw['modules'] = ['Proofs.One.AirCert']
+        report = self.report(raw, dict(copy.deepcopy(self.registry), certificates=labels))
+        self.assertEqual(report['status'], 'pass', report['violations'])
+        records = {t['name']: t['float_semantics']['label'] for t in report['theorems']}
+        self.assertEqual(records, {'sum_loop7': 'ieee+compiler-rt@0.15.2', 'sum_view': 'ieee'})
+        # Without a readable dialect the theorems have no label, and the audit fails.
+        report = self.report(raw, copy.deepcopy(self.registry))
+        self.assertEqual(self.classes(report), [(name, 'unlabeled-numerical-theorem') for name in ('sum_loop7', 'sum_view')])
 
     def test_report_and_receipt_claims_are_rejected(self):
         registry = self.labels(add_spec=IEEE)

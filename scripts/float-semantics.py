@@ -58,6 +58,10 @@ CONTRACT_MODULE = 'ZigLean.Float.LibmContract'
 PLATFORM_MODULE = 'ZigLean.Float.PlatformLibm'
 # Module-family defaults (`module_defaults`) may only name modules under this root.
 DEFAULT_ROOT = 'Air2Lean.'
+# The generated AIR certificates (docs/air-semantics.md): `CERTIFICATE_DIALECT` is the dialect that
+# each certified function's source records.
+CERTIFICATE_DIALECT = re.compile(r'^\(@_root_\.Air2Lean\.Dialect\.mk\n@_root_\.Air2Lean\.ZigVersion\.v(\d+_\d+_\d+)\n'
+                                 r'"(\w+)"\n"(\w+)"$', re.M)
 FLOAT, OPS, RT, LIBM, PLATFORM = 1, 2, 4, 8, 16
 MODULE_FLAGS = {OPS_MODULE: OPS, RT_MODULE: RT, CONTRACT_MODULE: LIBM, PLATFORM_MODULE: PLATFORM}
 NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9!?']*(\.[A-Za-z_][A-Za-z_0-9!?']*)*")
@@ -74,7 +78,9 @@ A64_WORDS = re.compile(r'\b(?:' + '|'.join(n.removeprefix('Zig.Float.') for n in
 DECLARATION = re.compile(r"^(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable|nonrec)\s+)*"
                          r"(theorem|lemma|example|instance)\b\s*([^\s:({\[]*)")
 # Each field of a structure in `Prop` is a theorem `S.field` (its projection).
-PROP_STRUCTURE = re.compile(r'^structure\s+(\S+).*:\s*Prop\s+where\s*$')
+# The header may span lines (`header`: the declaration up to its first `where`).
+STRUCTURE = re.compile(r'^structure\s+(\S+)')
+PROP_HEADER = re.compile(r':\s*Prop\s*$')
 FIELD = re.compile(r"^  ([A-Za-z_][A-Za-z_0-9!?']*)\s*(?:[({\[][^:]*:[^)}\]]*[)}\]]\s*)*:", re.M)
 # A claim witness command (`ZigLean/Witness.lean`) declares the theorem `T.nonvacuous` or `T.returns`.
 WITNESS = re.compile(r"^(nonvacuity_witness|liveness_witness)\s+(\S+)")
@@ -165,6 +171,25 @@ def module_default(module, defaults):
     return None
 
 
+def certificate_defaults(root):
+    """The label of each generated certificate module, read from the module itself.
+
+    A certificate states a run of the interpreter (`Air2Lean.Sem`, so both float modes) on programs
+    of the dialects it records: the combined label, at those versions and targets only. Its
+    theorem names follow the program (`<fn>_loop7`), so no registry entry could keep up with them.
+    A certificate whose dialects are not readable gets no label, and its theorems fail the audit."""
+    defaults = {}
+    for path in sorted(Path(root).glob('Proofs/*/AirCert.lean')):
+        dialects = set(CERTIFICATE_DIALECT.findall(path.read_text()))
+        versions = sorted({v.replace('_', '.') for v, _, _ in dialects}, key=lambda v: tuple(map(int, v.split('.'))))
+        targets = sorted({f'{arch}-{system}' for _, arch, system in dialects})
+        if dialects and set(targets) <= set(TARGETS) and set(versions) <= supported_versions(root):
+            module = '.'.join(path.relative_to(root).with_suffix('').parts)
+            defaults[module] = {'semantics': COMBINED, 'zig_versions': versions, 'targets': targets,
+                                'correspondence': CORRESPONDENCE}
+    return defaults
+
+
 def load_registry(path=None, root=ROOT):
     root = Path(root)
     path = root / REGISTRY if path is None else Path(path)
@@ -212,6 +237,7 @@ def load_registry(path=None, root=ROOT):
                 body['zig_versions'] = chosen.split(',')
             demand(label_text(label_entry(check, body, versions)) == label, 'invalid check label: ' + repr(label))
     registry['sha256'] = hashlib.sha256(raw).hexdigest()
+    registry['certificates'] = certificate_defaults(root)
     return registry
 
 
@@ -326,7 +352,9 @@ def label_theorems(nodes, theorems, modules, registry):
             continue
         entry, family = registry['theorems'].get(key), None
         if entry is None:
-            default = module_default(module, registry['module_defaults'])
+            certificate = registry.get('certificates', {}).get(module)
+            default = ((module, certificate) if certificate
+                       else module_default(module, registry['module_defaults']))
             if default is None:
                 issue(name, module, 'unlabeled-numerical-theorem',
                       'numerical theorem lacks a float-semantics label (assurance/float-semantics.json)')
@@ -424,7 +452,7 @@ def declarations(text):
             scopes.pop()
         match = DECLARATION.match(line)
         witness = WITNESS.match(line)
-        structure = PROP_STRUCTURE.match(line)
+        structure = STRUCTURE.match(line)
         if not match and not witness and not structure:
             i += 1
             continue
@@ -432,6 +460,9 @@ def declarations(text):
         while j < len(lines) and (not lines[j] or lines[j][0].isspace()):
             j += 1
         body = '\n'.join(lines[i:j])
+        if structure and not PROP_HEADER.search(re.split(r'\bwhere\b', body, maxsplit=1)[0]):
+            i = j
+            continue
         if witness:
             kind, names = 'theorem', [witness.group(2) + WITNESS_SUFFIX[witness.group(1)]]
         elif structure:
