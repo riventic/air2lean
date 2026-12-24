@@ -73,6 +73,12 @@
       "approved": "coordinator 2026-10-13 (structural gate, sync)"
     },
     {
+      "name": "EventTimedImpl",
+      "module": "ZigLean.Sep.Sync.EventTimed",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, C14: EventImpl with one more operation, waitTimeout, over the existing Proto.WP; a contract that each implementation proves, no new way to prove a program"
+    },
+    {
       "name": "EventuallyReturns",
       "module": "ZigLean.Conc.Total",
       "status": "target",

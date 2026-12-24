@@ -1,12 +1,14 @@
-import EventReuse.Spec
+import EventReuse.Spec016
 import ZigLean.Sep.Std.IoEventTimed
 
 /-!
 # std's `Io.Event.waitTimeout`, over every `std.Io`: Zig 0.16.0
 
 `Timed.lean` for 0.16.0, with the same names, so `TimedClient.lean` is checked over both. The wait
-makes one pass: a futex wait with the timeout, then `error.Timeout` unless the event is set. It is
-checked over 0.16.0's translation as the module `EventReuse.Timed` (`check.sh`).
+makes one pass: a futex wait with the timeout, then `error.Timeout` unless the event is set.
+
+`check.sh` checks this file over 0.16.0's translation. There `EventReuse.Spec016` is `Spec.lean` over that
+translation, and `EventReuse.Timed` is this file.
 -/
 
 namespace EventReuse.Spec
@@ -49,6 +51,12 @@ def clock (_V : Io_Clock → Int → Prop) (_R : FAssn) (_v : EventReuse.Io) : F
 
 /-! ## The wait with a timeout -/
 
+/-- The generated match on the value that the wait loads after its futex wait. -/
+def look : Io_Event → CM Tgt Io_Event_waitTimeoutLocals Io_Event_waitTimeoutExit
+  | .unset => throw (.site Io_Event_waitTimeoutLocals 30 .unreachable)
+  | .waiting => pure (.ret (.error "Timeout"))
+  | .is_set => pure (.ret (.ok ()))
+
 /-- `Io.Event.waitTimeout`'s code in this program, over the futex slots of its `Io` values. -/
 def ioEventTimedCode : IoEventTimedCode Tgt (IoFutexSlots.ops slots) fun to v => (tslot v).wait to
     where
@@ -59,24 +67,24 @@ def ioEventTimedCode : IoEventTimedCode Tgt (IoFutexSlots.ops slots) fun to v =>
   xmid := .br3
   xrep := .br3
   past := fun _ _ => pure true
-  kT _ _
-    | .unset => throw (.site Io_Event_waitTimeoutLocals 30 .unreachable)
-    | .waiting => pure (.ret (.error "Timeout"))
-    | .is_set => pure (.ret (.ok ()))
+  kT _ _ := look
   rest to p v := do
     let r ← callC ((tslot v).wait to p (IoFutexImpl.bits32 Io_Event.waiting))
     match r with
     | .error e => pure (.ret (.error e))
     | .ok () => do
       let x ← atomicLoadAsC Io_Event .acquire 4 p
-      match x with
-      | .unset => throw (.site Io_Event_waitTimeoutLocals 30 .unreachable)
-      | .waiting => pure (.ret (.error "Timeout"))
-      | .is_set => pure (.ret (.ok ()))
+      look x
   waitTimeout := Io_Event_waitTimeout
   timed_eq := ⟨_, _, _, fun _ _ _ => by
     simp only [Io_Event_waitTimeout, twait_eq, IoEventCode.waitOf, bind_assoc, pure_bind]
-    rfl, by rfl, by rfl, by intros; rfl, by intros; rfl, by intros; rfl⟩
+    rfl, by rfl, by rfl, fun to p v => by
+      refine congrArg (callC ((tslot v).wait to p (IoFutexImpl.bits32 Io_Event.waiting)) >>= ·)
+        (funext fun r => ?_)
+      rcases r with e | _
+      · rfl
+      · exact congrArg (atomicLoadAsC Io_Event .acquire 4 p >>= ·) (funext fun x => by cases x <;> rfl),
+    by intros; rfl, by intros; rfl⟩
 
 section Impl
 

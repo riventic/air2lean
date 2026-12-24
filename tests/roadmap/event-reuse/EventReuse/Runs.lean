@@ -152,8 +152,24 @@ def mainWait [Ext] (t : Io_Timeout) : ConcM Tgt (Except ErrName Unit × Bool) :=
     let _ ← ConcM.sync (Tgt := Tgt) (.join a)
     pure (r, s)
 
-/-- A run from the globals `gs` whose schedule's first choices are `l` (then option 0). -/
-def run [Ext] {α : Type} (main : ConcM Tgt α) (l : List Nat) (gs := gsB) :=
-  Sched.run ⟨.any, .available⟩ dispatch 1000 (fun n => l.getD n 0) main (Mem.ofGlobals .fresh gs)
+/-- A run from the globals `gs` whose schedule's first choices are `l` (then option 0). The threads
+`woken` have a wake left over from an earlier futex wait. -/
+def run [Ext] {α : Type} (main : ConcM Tgt α) (l : List Nat) (gs := gsB)
+    (woken : Array ThreadId := #[]) :=
+  Sched.run ⟨.any, .available⟩ dispatch 1000 (fun n => l.getD n 0) main
+    { Mem.ofGlobals .fresh gs with woken := woken }
+
+/-- The little-endian value of a word's bytes. -/
+def value (bs : Array Byte) : Nat :=
+  bs.foldr (fun b a => a * 256 + match b with | .int v => v.toNat | _ => 0) 0
+
+/-- The value of a run, and the writes of the `Box`'s event: 0 `unset`, 1 `waiting`, 2 `is_set`. -/
+def outcome {α : Type} (r : Result (α × Mem)) : Option (α × List Nat) :=
+  match r.run with
+  | some (.ok (v, m)) => some (v,
+      match m.atomics.find? fun l => l.block == 1 && l.off == 4 with
+      | some l => l.msgs.toList.map fun x => value x.bytes
+      | none => [])
+  | _ => none
 
 end EventReuse.Runs

@@ -10,8 +10,12 @@ import EventReuse.Runs
 * `timeout_run`: the wait times out, and the event is not set.
 * `late_set_run`: the task sets the event after the waiter's last look at it. The wait still gives
   `error.Timeout`, and the event is set when it returns. So `error.Timeout` does not say "not set".
-* `woken_run`: the waiter is woken before its deadline.
-* `twice_expired`: `twiceTimed` gives 36 also when its waits time out.
+* `woken_run`: the event is set while the waiter waits, before its deadline.
+* `early_none_run`: a wait without a timeout goes on after a wake left over from an earlier futex wait,
+  and gives `ok` only when the event is set. (0.16.0's gives `error.Timeout`: `TimedRuns016.lean`.)
+* `alone_run`: a wait without a timeout that no task ends is a deadlock. So the contract asks for the
+  liveness argument there (`TEnds`), and an instance that says "every wait ends" is false.
+* `twice_expired`: `twiceTimed` gives 36 also when a wait times out.
 * `clock_overflow`: with a clock at the greatest `i96`, a timeout of 1 ns overflows in std's
   `Io.Timestamp.addDuration`. So the contract needs a range of the clock.
 -/
@@ -38,7 +42,6 @@ theorem now_spec (now : BitVec 96) (ud : Option Ptr) : letI := extAt now
   show CTriple _ (nowCall now fn u k) _
   simp only [nowCall, beq_self_eq_true, ↓reduceIte]
   fsym
-  rfl
 
 /-- **The start memory has the clock**: the slot `now`, and no state. -/
 theorem const_clock (now : BitVec 96) (σ : Placement) : letI := extAt now
@@ -59,38 +62,48 @@ theorem timed_safe (now : BitVec 96) {env : Env} (henv : env.spawn = .available)
 
 /-- A deadline of 5 ns is a timeout without overflow for the clock at 5 ns. -/
 theorem at_ok : TOk (nowV 5) (at_ 5) :=
-  ⟨_, rfl, fun v hv => by subst hv; decide⟩
+  ⟨_, rfl, fun v hv => by subst hv; unfold IoTimeout.Fits; decide⟩
 
 /-- `d` nanoseconds of the clock `awake`. -/
 def after (d : BitVec 96) : Io_Timeout := .duration ⟨⟨d⟩, .awake⟩
-
-/-- The value of a run. -/
-def outcome {α : Type} (r : Result (α × Mem)) : Option α :=
-  match r.run with
-  | some (.ok (v, _)) => some v
-  | _ => none
 
 attribute [local zig_run] handCall waitCall nowCall mainWait run
 
 /-- **The wait times out**: the clock is at the deadline, and no task has set the event. -/
 theorem timeout_run : letI := extAt 5
-    outcome (run (mainWait (at_ 5)) []) = some (.error "Timeout", false) := by
+    outcome (run (mainWait (at_ 5)) []) = some ((.error "Timeout", false), [0, 1, 2]) := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 /-- **`error.Timeout` does not say that the event is not set**. -/
 theorem late_set_run : letI := extAt 5
-    outcome (run (mainWait (at_ 5)) []) = some (.error "Timeout", true) := by
+    outcome (run (mainWait (at_ 5)) [0, 1, 0, 0, 0, 2, 0, 0, 1, 0, 1, 0, 1]) =
+      some ((.error "Timeout", true), [0, 1, 2]) := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-/-- **The waiter is woken** before its deadline. -/
+/-- **The event is set while the waiter waits**, before its deadline. -/
 theorem woken_run : letI := extAt 5
-    outcome (run (mainWait (at_ 9)) []) = some (.ok (), true) := by
+    outcome (run (mainWait (at_ 9)) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1]) =
+      some ((.ok (), true), [0, 1, 2]) := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-/-- **`twiceTimed` gives 36** also when its waits time out. -/
+/-- **A wait without a timeout is no wait that ends early**: `main` has a wake left over from an
+earlier futex wait. -/
+theorem early_none_run : letI := extAt 5
+    outcome (run (mainWait .none) [0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1] gsB #[0]) =
+      some ((.ok (), true), [0, 1, 2]) := by
+  iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+/-- **A wait without a timeout that no task ends is a deadlock**. -/
+theorem alone_run : letI := extAt 5
+    Witness.errOf (run (Io_Event_waitTimeout (box 4) io .none) []) = some .deadlock := by
+  iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+/-- **`twiceTimed` gives 36** also when a wait times out. -/
 theorem twice_expired : letI := extAt 5
     Witness.okVal (run (twiceTimed io (at_ 5)) [] gs) = some 36 := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])

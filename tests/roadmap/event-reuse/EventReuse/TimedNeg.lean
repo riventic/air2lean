@@ -8,6 +8,9 @@ import EventReuse.TimedClient
   one open goal is the claim. It is false: `TimedRuns.lean`, `late_set_run`.
 * `never_times_out` says that the wait returns `ok` or is canceled. The rule also returns
   `error.Timeout`, and in that case the walk's one open goal is that it is `error.Canceled`.
+* `every_wait_ends` says that every wait can end by itself, also one without a timeout (`Ends` is
+  always true), so that a client owes no liveness argument. The one open goal is that argument
+  (`FEvent.SleepLive`). The claim is false: `TimedRuns.lean`, `alone_run`.
 -/
 
 namespace EventReuse.Client
@@ -29,7 +32,7 @@ theorem timeout_not_set {to : Io_Timeout} (hto : TOk V to) {rM : Res}
   refine WP.mono (fun r G' m' d' h he => ?_)
     (wp_ewaitTimeout (taskOf := taskOf io) (ioEventTimed F hFt V R) io hT rfl (.inl ⟨rfl, rfl⟩) hto
       hK hi)
-  obtain ⟨-, -, -, -, h⟩ := h
+  obtain ⟨-, -, _, -, h⟩ := h
   subst he
   simp at h
 
@@ -40,5 +43,15 @@ theorem never_times_out {to : Io_Timeout} (hto : TOk V to) {rM : Res}
       (fun r _ _ _ => r = .ok () ∨ r = .error "Canceled") G m d := by
   simp only [timed_eq F hFt V R]
   fsym [wp_ewaitTimeout (taskOf := taskOf io) (ioEventTimed F hFt V R) io hT rfl (.inl ⟨rfl, rfl⟩) hto]
+
+omit [StructSite] hT in
+theorem every_wait_ends (I : EventTimedImpl Tgt EventReuse.Io (TOk V) TEnds (TExpired V)) :
+    ∃ J : EventTimedImpl Tgt EventReuse.Io (TOk V) (fun _ => True) (TExpired V),
+      J.waitTimeout = I.waitTimeout :=
+  ⟨{ I with
+      wait_timeout_wp_resource := fun hE hcost _ hp t g hgx hgo hwx io hgv to hto G m d rR rF hC
+          hplain hdis hpart hone hhb _ hi => by
+        refine I.wait_timeout_wp_resource hE hcost hp t g hgx hgo hwx io hgv to hto G m d rR rF hC
+          hplain hdis hpart hone hhb (fun _ => ?_) hi }, rfl⟩
 
 end EventReuse.Client
