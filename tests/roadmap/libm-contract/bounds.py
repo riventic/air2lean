@@ -34,6 +34,7 @@ sys.path.insert(0, str(HERE))
 import native  # noqa: E402
 
 RECORDS = HERE / 'bounds.json'
+SOURCES = ('bounds.zig',)
 OPS = ('sin', 'cos', 'tan', 'sin+', 'cos+')
 SWEPT, SAMPLED = ('f16', 'f32'), ('f64', 'f80', 'f128')
 LIMIT = 8  # the greatest bound that a record states
@@ -123,6 +124,11 @@ def operands():
     return out
 
 
+def data():
+    """The file that bounds.zig embeds."""
+    return 'operands.txt', operands()
+
+
 @functools.cache
 def exact(op, name, x):
     return native.trig(op[:3], FORMATS[name].value(x))
@@ -192,21 +198,23 @@ def record(lines, key, records):
     return entry
 
 
-def build(zig, out, target, libc, mode, flags=()):
+def build(this, zig, out, target, libc, mode, flags=()):
     triple = target if libc in ('none', 'system') else f'{target}-{libc}'
     with tempfile.TemporaryDirectory(prefix='air2lean-bounds-') as directory:
-        shutil.copy(HERE / 'bounds.zig', directory)
-        (Path(directory) / 'operands.txt').write_text('\n'.join(operands()) + '\n')
+        for source in this.SOURCES:
+            shutil.copy(HERE / source, directory)
+        name, lines = this.data()
+        (Path(directory) / name).write_text('\n'.join(lines) + '\n')
         subprocess.run([zig, 'build-exe', f'-O{mode}', '-fllvm', *([] if libc == 'none' else ['-lc']), '-target', triple,
-                        '-mcpu=baseline', *flags, f'-femit-bin={out}', '--name', 'bounds', 'bounds.zig'],
+                        '-mcpu=baseline', *flags, f'-femit-bin={out}', '--name', 'bounds', this.SOURCES[0]],
                        check=True, cwd=directory)
 
 
-def load():
-    return json.loads(RECORDS.read_text()) if RECORDS.is_file() else {'results': {}, 'builds': []}
+def load(path=RECORDS):
+    return json.loads(path.read_text()) if path.is_file() else {'results': {}, 'builds': []}
 
 
-def save(records):
+def save(records, path):
     used = collections.defaultdict(set)
     for entry in records['builds']:
         for name, digest in entry['results'].items():
@@ -214,25 +222,29 @@ def save(records):
     records['results'] = {name: {d: v for d, v in sorted(records['results'][name].items()) if d in used[name]}
                           for name in sorted(used)}
     records['builds'].sort(key=lambda r: ([-int(n) for n in r['zig'].split('.')], r['target'], r['libc'], r['mode']))
-    RECORDS.write_text(json.dumps(records, indent=1) + '\n')
+    path.write_text(json.dumps(records, indent=1) + '\n')
 
 
 def table(records):
-    """The table of docs/floats.md: the least bounds of `sin`, `cos` and `tan` in each format, one line for
-    all builds that share them. A joined `sin` and `cos` gets lines of its own where its bounds differ."""
+    """The table of docs/floats.md: the least bounds of `sin`, `cos` and `tan` in each format."""
+    def cell(r, name, beside):
+        found = [records['results'][o][r['results'][o]]['bound'] for o in
+                 (f'{name} sin{beside}', f'{name} cos{beside}', f'{name} tan')]
+        return ' '.join('–' if k is None else str(k) for k in found)
+    return table_of(records, 'Bounds of `@sin` `@cos` `@tan`', cell)
+
+
+def table_of(records, title, cell):
+    """One line for all builds that share the cells of all formats. A joined `sin` and `cos` gets lines of its
+    own where its cells differ."""
     lines = collections.defaultdict(lambda: collections.defaultdict(list))
     for r in records['builds']:
-        cells = []
-        for beside in ('', '+'):
-            found = [[records['results'][o][r['results'][o]]['bound'] for o in
-                      (f'{name} sin{beside}', f'{name} cos{beside}', f'{name} tan')] for name in FORMATS]
-            cells.append(tuple(' '.join('–' if k is None else str(k) for k in cell) for cell in found))
-        for cell, joined in {cells[1]: ', `@sin` beside `@cos`', cells[0]: ''}.items():
+        cells = [tuple(cell(r, name, beside) for name in FORMATS) for beside in ('', '+')]
+        for cell_, joined in {cells[1]: ', `@sin` beside `@cos`', cells[0]: ''}.items():
             libc = {'none': 'without libc', 'system': ''}.get(r['libc'], 'with ' + r['libc'])
-            lines[cell][f"{r['target']} {libc}".strip() + joined, r['zig']].append(r['mode'])
-    out = ['| Bounds of `@sin` `@cos` `@tan` | ' + ' | '.join(f'`{name}`' for name in FORMATS) + ' |',
-           '|---' * (len(FORMATS) + 1) + '|']
-    for cell, builds in lines.items():
+            lines[cell_][f"{r['target']} {libc}".strip() + joined, r['zig']].append(r['mode'])
+    out = [f'| {title} | ' + ' | '.join(f'`{name}`' for name in FORMATS) + ' |', '|---' * (len(FORMATS) + 1) + '|']
+    for cells, builds in lines.items():
         by_version, versions = collections.defaultdict(list), collections.defaultdict(list)
         for (target, zig), modes in builds.items():
             only = '' if len(modes) == 2 else f' ({modes[0]})'
@@ -240,34 +252,35 @@ def table(records):
         for zig, targets in by_version.items():
             versions[', '.join(targets)].append(zig)
         out.append('| ' + '; '.join(f"{', '.join(zigs)}: {targets}" for targets, zigs in versions.items()) + ' | '
-                   + ' | '.join(cell) + ' |')
+                   + ' | '.join(cells) + ' |')
     return '\n'.join(out)
 
 
-def run(zig):
+def run(this, zig):
     version = subprocess.run([zig, 'version'], check=True, text=True, capture_output=True).stdout.strip()
     target = {'arm64': 'aarch64'}.get(platform.machine(), platform.machine()) + '-' + \
         {'Darwin': 'macos'}.get(platform.system(), platform.system().lower())
-    records = load()
+    records = load(this.RECORDS)
     wanted = [r for r in records['builds'] if (r['zig'], r['target']) == (version, target)]
     if not wanted:
-        raise SystemExit(f'bounds: no record for Zig {version} on {target}')
+        raise SystemExit(f'{this.RECORDS.name}: no record for Zig {version} on {target}')
     status = 0
     with tempfile.TemporaryDirectory(prefix='air2lean-bounds-') as directory:
         for old in wanted:
             binary = Path(directory) / 'bounds'
-            build(str(Path(zig).resolve()), binary, target, old['libc'], old['mode'])
+            build(this, str(Path(zig).resolve()), binary, target, old['libc'], old['mode'])
             done = subprocess.run([binary], check=True, text=True, stderr=subprocess.PIPE)
             new = {'results': {}, 'builds': []}
-            entry = record(done.stderr.splitlines(), {k: old[k] for k in KEYS}, new)
+            entry = this.record(done.stderr.splitlines(), {k: old[k] for k in KEYS}, new)
             if entry != old or any(records['results'][o][d] != new['results'][o][d] for o, d in old['results'].items()):
-                print('bounds: differs from bounds.json', file=sys.stderr)
+                print(f'bounds: differs from {this.RECORDS.name}', file=sys.stderr)
                 status = 1
     return status
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(this):
+    """The commands for a program `this`: a module with `SOURCES`, `RECORDS`, `data`, `record` and `table`."""
+    parser = argparse.ArgumentParser(description=this.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
     for command in ('build', 'record'):
         sub = commands.add_parser(command)
@@ -285,20 +298,20 @@ def main():
     commands.add_parser('table')
     args = parser.parse_args()
     if args.command == 'table':
-        print(table(load()))
+        print(this.table(load(this.RECORDS)))
         return 0
     if args.command == 'run':
-        return run(args.zig)
+        return run(this, args.zig)
     if args.command == 'build':
-        build(args.zig, args.out.resolve(), args.target, args.libc, args.mode, args.flags)
+        build(this, args.zig, args.out.resolve(), args.target, args.libc, args.mode, args.flags)
         return 0
     key = {k: getattr(args, k) for k in KEYS}
-    records = load()
-    entry = record(args.rows.read_text().splitlines(), key, records)
+    records = load(this.RECORDS)
+    entry = this.record(args.rows.read_text().splitlines(), key, records)
     records['builds'] = [r for r in records['builds'] if any(r[k] != key[k] for k in KEYS)] + [entry]
-    save(records)
+    save(records, this.RECORDS)
     return 0
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(sys.modules[__name__]))
