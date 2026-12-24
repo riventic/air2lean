@@ -107,9 +107,11 @@ LEAN
   build Group; build GroupBase
   proofs GroupSpec GroupRuns
   # GroupBase is made here, so these two are no modules of the fixture's library: their audit
-  # (axioms, sorry, kernel replay) runs here.
+  # (axioms, sorry, kernel replay) runs here, under a root that gives them another package than
+  # the modules of $root that they import.
   for module in GroupSpec GroupRuns; do
-    python3 -B scripts/theorem_universe.py gate "$here/EventReuse/$module.lean" --root "$here" \
+    python3 -B scripts/theorem_universe.py gate "$here/EventReuse/$module.lean" \
+      --root "$here/EventReuse" \
       --lean-path "$root" --output-dir "$work/universe/$v/$module" --replay-cache "$work/replay.json"
   done
 done
