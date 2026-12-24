@@ -122,29 +122,34 @@ theorem sep_box {I W B V Rd P b pl : FAssn} {r : Res}
     ac_rfl
   rw [e] at h; exact h
 
+section Start
+
+variable {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte} (hG : Backdrop Lo.env rG)
+  (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
+  (hs : bs.size = Lo.size)
+  (hc : Lo.io = Lo.mo ∧ Lo.mo + 4 = Lo.so ∧ Lo.so + 12 = Lo.xo ∧ Lo.xo + 4 = Lo.ro)
+  (hW : bs.extract Lo.mo (Lo.mo + 4) = Enc.encode (0 : BitVec 32))
+  (hC : bs.extract Lo.so (Lo.so + 8) = Enc.encode (0 : BitVec 64))
+  (hV' : bs.extract (Lo.so + 8) (Lo.so + 12) = Enc.encode (0 : BitVec 32))
+  (hV : bs.extract Lo.xo (Lo.xo + 4) = Enc.encode (0 : BitVec 32))
+  (hR : bs.extract Lo.ro (Lo.ro + 1) = Lo.eb.enc.encode false)
+  (hIo : Lo.io = Enc.size Io → bs.extract 0 Lo.io = Enc.encode (⟨⟩ : Io))
+  (hA : A % Lo.align = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
+  (hat : m.atomics = #[]) (hq : m.waiters = #[])
+
+include hG ho hs hc hW hC hV' hV hR hIo hA hth hat hq
+
 /-- **Before the spawn**: `main` owns the `Box` after its stores (the bytes `bs`, whose mutex,
-three words, `v` and `ready` are 0 and `false`), with its extent, and the plain mode. The
-protocol's invariant holds with `main`'s part the padding and the plain mode (`Res.Plain`: its
-sync waits may use stack blocks, `CondImpl.wait_wp`, `EventImpl.wait_wp`). -/
-theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte} (hG : Backdrop Lo.env rG)
-    (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
-    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆ plain) r)
-    (hs : bs.size = Lo.size)
-    (hc : Lo.io = Lo.mo ∧ Lo.mo + 4 = Lo.so ∧ Lo.so + 12 = Lo.xo ∧ Lo.xo + 4 = Lo.ro)
-    (hW : bs.extract Lo.mo (Lo.mo + 4) = Enc.encode (0 : BitVec 32))
-    (hC : bs.extract Lo.so (Lo.so + 8) = Enc.encode (0 : BitVec 64))
-    (hV' : bs.extract (Lo.so + 8) (Lo.so + 12) = Enc.encode (0 : BitVec 32))
-    (hV : bs.extract Lo.xo (Lo.xo + 4) = Enc.encode (0 : BitVec 32))
-    (hR : bs.extract Lo.ro (Lo.ro + 1) = Lo.eb.enc.encode false)
-    (hIo : Lo.io = Enc.size Io → bs.extract 0 Lo.io = Enc.encode (⟨⟩ : Io))
-    (hA : A % Lo.align = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
-    (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
-    ∃ rM, rM.Plain ∧ (proto Lo prodOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
+three words, `v` and `ready` are 0 and `false`), with its extent, and `Q`. The
+protocol's invariant holds with `main`'s part the padding and `Q`. -/
+theorem inv_of_box_part {Q : FAssn}
+    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆ Q) r) :
+    ∃ rM, ((fun _ => True) ⋆ Q) rM ∧ (proto Lo prodOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
   have hok := Lo.ok
   obtain ⟨_, _, hd, rfl, ⟨rM, _, hdM, rfl, hpM, ⟨_, rW, hdRW, rfl, ⟨rV, rRd, hdVR, rfl, hV₁, hR₁⟩,
     hW₁⟩⟩, ⟨rB, rIO, hdB, rfl, hB₁, hIO⟩⟩ :=
     sep_box (sep_mono_left (fun _ h => sep_mono_left (fun _ h => box_split hs hc h) h) hF)
-  refine ⟨rM, Res.plain_of_sep hpM, ?_⟩
+  refine ⟨rM, sep_mono_left (fun _ _ => trivial) hpM, ?_⟩
   rw [hW] at hW₁; rw [hV] at hV₁; rw [hR] at hR₁
   have hsz : (bs.extract Lo.so (Lo.so + 12)).size = 12 := by simp; omega
   have hx : ∀ k, k ≤ 8 → (bs.extract Lo.so (Lo.so + 12)).extract k (k + 4) =
@@ -159,6 +164,18 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte} (hG : Back
     ⟨A, _, hA, hio, fun h => by rw [hIo (hio.symm.trans h)]; exact LawfulEnc.decode_encode _, hIO⟩
     hW₁ hB₁ hV₁ hR₁ hsz (by rw [hc 0 (by omega)]; decide +kernel)
     (by rw [hc 4 (by omega)]; decide +kernel) (by rw [hx 8 (by omega)]; exact hV') hA hth hat hq
+
+/-- **Before the spawn**: `main` owns the `Box` after its stores (the bytes `bs`, whose mutex,
+three words, `v` and `ready` are 0 and `false`), with its extent, and the plain mode. The
+protocol's invariant holds with `main`'s part the padding and the plain mode (`Res.Plain`: its
+sync waits may use stack blocks, `CondImpl.wait_wp`, `EventImpl.wait_wp`). -/
+theorem inv_of_box
+    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆ plain) r) :
+    ∃ rM, rM.Plain ∧ (proto Lo prodOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
+  obtain ⟨rM, hQ, hi⟩ := inv_of_box_part hG ho hs hc hW hC hV' hV hR hIo hA hth hat hq hF
+  exact ⟨rM, Res.plain_of_sep hQ, hi⟩
+
+end Start
 
 /-! ## The sync objects -/
 
