@@ -161,7 +161,8 @@ theorem now_load {d : ErrorDomain} (hq : q.block = some b) (h0 : q.off = 0) (hA 
     rw [ts_encode, timespecBytes_size]
   have h1 := writeBytes_size (Array.replicate 24 Byte.undef) 16 (errBytes none) (by decide)
   rw [writeBytes_size _ _ _ (by rw [he, h1]; decide), h1]
-  decide
+  exact (by decide : errUnionSize (Enc.size time_Instant) (Enc.align time_Instant) ≤
+    (Array.replicate 24 Byte.undef).size)
 
 end
 
@@ -215,23 +216,30 @@ theorem store_previous {v : Nat} (hal : (A + tp.off.toNat) % 8 = 0) :
     rw [inst_encode]; exact Zig.Timer.bytes_setPrevious s p v
   rwa [e] at h
 
-/-- `Instant.order` on two readings, as a step. -/
-theorem order_step {P : FAssn} {x y : Nat} (hx : x < timespecLimit) (hy : y < timespecLimit) :
+/-- `Instant.order` on two readings, the first one later, as a step. -/
+theorem order_later {P : FAssn} {x y : Nat} (hx : x < timespecLimit) (hy : y < timespecLimit)
+    (hxy : y < x) :
     FTotalTriple P (StateT.lift (time_Instant_order (inst x) (inst y)) : MemM math_Order)
-      (fun o => ⟪(o == math_Order.gt) = decide (y < x)⟫ ⋆ P) := by
+      (fun o => ⟪o = math_Order.gt⟫ ⋆ P) := by
+  obtain ⟨o, h, ho⟩ := order_gt hx hy
+  exact pure_step (by rw [h, eq_of_beq (ho.trans (decide_eq_true hxy))])
+
+/-- `Instant.order` on two readings, the first one not later, as a step. -/
+theorem order_not_later {P : FAssn} {x y : Nat} (hx : x < timespecLimit) (hy : y < timespecLimit)
+    (hxy : x ≤ y) :
+    FTotalTriple P (StateT.lift (time_Instant_order (inst x) (inst y)) : MemM math_Order)
+      (fun o => ⟪o ≠ math_Order.gt⟫ ⋆ P) := by
   obtain ⟨o, h, ho⟩ := order_gt hx hy
   rw [h]
-  exact (FTotalTriple.ret (Q := fun o => ⟪(o == math_Order.gt) = decide (y < x)⟫ ⋆ P) o).pre
-    fun _ hp => sep_lift.mpr ⟨ho, hp⟩
+  exact (FTotalTriple.ret (Q := fun o => ⟪o ≠ math_Order.gt⟫ ⋆ P) o).pre fun _ hp =>
+    sep_lift.mpr ⟨ne_of_beq_false (ho.trans (decide_eq_false (Nat.not_lt.mpr hxy))), hp⟩
 
 /-- `Instant.since` on two readings at most `2^64 - 10^9` nanoseconds apart, as a step. -/
 theorem since_step {P : FAssn} {x y : Nat} (hyx : y ≤ x) (hx : x < timespecLimit)
     (hd : x - y ≤ 2 ^ 64 - 1000000000) :
     FTotalTriple P (StateT.lift (time_Instant_since (inst x) (inst y)) : MemM (BitVec 64))
-      (fun r => ⟪r = BitVec.ofNat 64 (x - y)⟫ ⋆ P) := by
-  rw [since_eq, Zig.Timer.since_eq hyx hx hd]
-  exact (FTotalTriple.ret (Q := fun r => ⟪r = BitVec.ofNat 64 (x - y)⟫ ⋆ P) _).pre
-    fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
+      (fun r => ⟪r = BitVec.ofNat 64 (x - y)⟫ ⋆ P) :=
+  pure_step (by rw [since_eq, Zig.Timer.since_eq hyx hx hd])
 
 variable [Zig.Os.HasEnv] {n : Nat}
 
@@ -241,7 +249,7 @@ theorem gettime_ct :
       (fun r => ⟪r = .ok (inst (Zig.Os.HasEnv.env.clock .boot n)).timestamp⟫ ⋆
         (clockOwn (n + 1) ⋆ plain)) := by
   unfold posix_clock_gettime
-  fsym [CTriple.linux_clock_gettime boot_clock, pure_step errno_zero, load_ts, inst]
+  fsym [CTriple.linux_clock_gettime boot_clock, pure_step errno_zero, load_ts, timespecBytes_size, inst]
 
 /-- **`Instant.now()`**: the next read of the clock. -/
 theorem now_ct :
@@ -268,9 +276,9 @@ theorem sample_ct (hb : tp.block = some b) (hal : (A + tp.off.toNat) % 8 = 0) (h
   unfold time_Timer_sample
   rcases Nat.lt_or_ge p (Zig.Os.HasEnv.env.clock .boot n) with h | h
   · rw [Nat.max_eq_right (Nat.le_of_lt h)]
-    fsym [now_ct, project_previous hb, load_previous hal, store_previous hal, order_step hv hp]
+    fsym [now_ct, project_previous hb, load_previous hal, store_previous hal, order_later hv hp h]
   · rw [Nat.max_eq_left h]
-    fsym [now_ct, project_previous hb, load_previous hal, store_previous hal, order_step hv hp]
+    fsym [now_ct, project_previous hb, load_previous hal, store_previous hal, order_not_later hv hp h]
 
 /-- **`Timer.read(tp)`**: the nanoseconds from `started` to the later of the next read of the clock and
 `previous`. -/
