@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
+import Air2Lean.SemStruct
 import Proofs.Pointers.Gen
 
 set_option linter.unusedSimpArgs false
@@ -8,14 +9,13 @@ namespace Pointers.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `pointers.addDown`, `pointers.addTo`, `pointers.delay`, `pointers.dueOf`, `pointers.same`, `pointers.sumTo`, `pointers.swap`
+/-! Certified: `pointers.addDown`, `pointers.addTo`, `pointers.copyJob`, `pointers.delay`, `pointers.dueOf`, `pointers.same`, `pointers.sumTo`, `pointers.swap`
 
 Outside the certificate fragment:
 
 * `pointers.bumpOpt`: inst 2: an instruction outside the fragment
-* `pointers.copyJob`: inst 2: a load of a type outside the fragment
-* `pointers.maxPtr`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `pointers.setOpt`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `pointers.maxPtr`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `pointers.setOpt`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
 * `pointers.setOptJob`: inst 2: an instruction outside the fragment
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
@@ -11927,6 +11927,17 @@ theorem entry_addTo : program.entryTicked "pointers.addTo" = false :=
 theorem frame_addTo : program.framed "pointers.addTo" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
 
+/-- The decoded canonical AIR of `pointers.copyJob` in the original program. -/
+def air_copyJob : _root_.Air2Lean.Func := source_3
+
+theorem lookup_copyJob : program.lookup "pointers.copyJob" = some air_copyJob := rfl
+theorem policy_copyJob : program.ticked "pointers.copyJob" = true :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem entry_copyJob : program.entryTicked "pointers.copyJob" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem frame_copyJob : program.framed "pointers.copyJob" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+
 /-- The decoded canonical AIR of `pointers.delay` in the original program. -/
 def air_delay : _root_.Air2Lean.Func := source_4
 
@@ -11982,12 +11993,45 @@ theorem entry_swap : program.entryTicked "pointers.swap" = false :=
 theorem frame_swap : program.framed "pointers.swap" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
 
+/-- struct `pointers.Job`: the aggregate of its fields' values, and the structure of an aggregate. -/
+abbrev struct_pointers'Job : Type := Pointers.Job
+def struct_pointers'Job.enc (v : struct_pointers'Job) : Value := (.aggCons (Value.int false 32 v.duration) (.aggCons (Value.int false 32 v.due) (.aggCons (Value.int false 8 v.weight) .aggNil)))
+def struct_pointers'Job.dec (v : Value) : struct_pointers'Job := { duration := (Value.toBV 32 v.first), due := (Value.toBV 32 v.rest.first), weight := (Value.toBV 8 v.rest.rest.first) }
+attribute [local air_sem] struct_pointers'Job.enc struct_pointers'Job.dec
+
+theorem air_copyJob_name : air_copyJob.name = "pointers.copyJob" := rfl
+theorem air_copyJob_body : air_copyJob.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨5, 2, (.line 2)⟩,
+    ⟨2, 3, (.load (.inst 1))⟩,
+    ⟨3, 2, (.store (.inst 0) (.inst 2))⟩,
+    ⟨4, 4, (.ret .void)⟩] := rfl
+theorem air_copyJob_types : air_copyJob.types = #[(.ptr "one" false 3), (.ptr "one" true 3), .void, (.struct "pointers.Job" "auto" #[("duration", 5), ("due", 5), ("weight", 6)]), .noreturn, (.int false 32), (.int false 8)] := rfl
+theorem air_copyJob_layouts : air_copyJob.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 12), align := (some 4), offsets := #[0, 4, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_copyJob_params : air_copyJob.params = #[0, 1] := rfl
+theorem air_copyJob_dialect : air_copyJob.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := some false, floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+attribute [local air_sem] air_copyJob_name air_copyJob_body air_copyJob_types air_copyJob_layouts air_copyJob_params air_copyJob_dialect
+
+theorem air_copyJob_typed3 (n : Nat) : Typed air_copyJob (n + 2) 3 struct_pointers'Job.enc struct_pointers'Job.dec :=
+  ((Typed.struct (f := air_copyJob) (n := n + 1) (t := 3) (toFields := (fun v : struct_pointers'Job => (v.duration, v.due, v.weight))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) × (BitVec 8) => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : struct_pointers'Job))) (fields := #[("duration", 5), ("due", 5), ("weight", 6)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_copyJob) (n := n + 0) (t := 5) (s := false) (w := 32) rfl) (TypedFields.cons (Typed.int (f := air_copyJob) (n := n + 0) (t := 5) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_copyJob) (n := n + 0) (t := 6) (s := false) (w := 8) rfl))))) : _)
+theorem air_copyJob_stored3 (n : Nat) :
+    Stored air_copyJob.noBody (n + 2) 3 struct_pointers'Job.enc (inferInstance : Zig.Enc struct_pointers'Job) :=
+  ((Stored.struct (f := air_copyJob.noBody) (n := n + 1) (t := 3) (toFields := (fun v : struct_pointers'Job => (v.duration, v.due, v.weight))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) × (BitVec 8) => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : struct_pointers'Job))) (fields := #[("duration", 5), ("due", 5), ("weight", 6)]) (l := { size := (some 12), align := (some 4), offsets := #[0, 4, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.cons (Stored.int (f := air_copyJob.noBody) (n := n + 0) (t := 5) (s := false) (w := 32) rfl rfl) (StoredFields.cons (Stored.int (f := air_copyJob.noBody) (n := n + 0) (t := 5) (s := false) (w := 32) rfl rfl) (StoredFields.last (Stored.int (f := air_copyJob.noBody) (n := n + 0) (t := 6) (s := false) (w := 8) rfl rfl))))) : _)
+theorem air_copyJob_load3 (p : Zig.Ptr) (al : Nat) : loadEnc air_copyJob 3 p al = (fun v => struct_pointers'Job.enc v) <$> Zig.load struct_pointers'Job al p :=
+  Stored.loadEnc (air_copyJob_stored3 6) (encFor_struct rfl rfl rfl) p al
+theorem air_copyJob_store3 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_pointers'Job.enc (struct_pointers'Job.dec w) = w) :
+    storeEnc air_copyJob (some 3) p al w = Zig.store al p (struct_pointers'Job.dec w) :=
+  Stored.storeEnc (air_copyJob_stored3 6) (encFor_struct rfl rfl rfl) (air_copyJob_typed3 6) p al h
+attribute [local air_sem ↓] air_copyJob_load3 air_copyJob_store3
+
 theorem callee_0 : panicOf? "pointers.addDown" = none := rfl
 theorem callee_1 : panicOf? "pointers.addTo" = none := rfl
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
   "pointers.addTo",
+  "pointers.copyJob",
   "pointers.delay",
   "pointers.dueOf",
   "pointers.same",
@@ -11997,6 +12041,8 @@ def table : Table := [
 def gen : Oracle
   | "pointers.addTo", args =>
     (fun _ => Value.void) <$> Pointers.addTo ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)
+  | "pointers.copyJob", args =>
+    (fun _ => Value.void) <$> Pointers.copyJob ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr)
   | "pointers.delay", args =>
     (fun _ => Value.void) <$> Pointers.delay ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)
   | "pointers.dueOf", args =>
@@ -12028,6 +12074,29 @@ theorem addTo_fix (args : List Value)
   funext m
   show (execFunc program gen air_addTo _).run m = (gen _ _).run m
   rw [addTo_step gen v0.toPtr (v1.toBV 32)]
+  simp only [gen, air_sem]
+
+/-- `pointers.copyJob`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem copyJob_step (call : Oracle) (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
+    (execFunc program call air_copyJob [(Value.ptr p0), (Value.ptr p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Pointers.copyJob p0 p1).run m := by
+  conv => rhs; rw [Pointers.copyJob]
+  simp only [air_sem, policy_copyJob, entry_copyJob, frame_copyJob, source_3]
+
+theorem copyJob_fix (args : List Value)
+    (h : argsOk air_copyJob air_copyJob.params.toList args = true) :
+    execFunc program gen air_copyJob args = gen "pointers.copyJob" args := by
+  replace h : argsOk air_copyJob [0, 1] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOk (.ptr "one" false 3) v0 = true := h0
+  rw [valOk_ptr (hs := by decide) h0]
+  replace h1 : valOk (.ptr "one" true 3) v1 = true := h1
+  rw [valOk_ptr (hs := by decide) h1]
+  funext m
+  show (execFunc program gen air_copyJob _).run m = (gen _ _).run m
+  rw [copyJob_step gen v0.toPtr v1.toPtr]
   simp only [gen, air_sem]
 
 /-- `pointers.delay`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -12121,7 +12190,7 @@ theorem swap_fix (args : List Value)
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
-  ⟨(by intro f args hp ha; rw [lookup_addTo] at hp; cases hp; exact addTo_fix args ha), (by intro f args hp ha; rw [lookup_delay] at hp; cases hp; exact delay_fix args ha), (by intro f args hp ha; rw [lookup_dueOf] at hp; cases hp; exact dueOf_fix args ha), (by intro f args hp ha; rw [lookup_same] at hp; cases hp; exact same_fix args ha), (by intro f args hp ha; rw [lookup_swap] at hp; cases hp; exact swap_fix args ha), trivial⟩
+  ⟨(by intro f args hp ha; rw [lookup_addTo] at hp; cases hp; exact addTo_fix args ha), (by intro f args hp ha; rw [lookup_copyJob] at hp; cases hp; exact copyJob_fix args ha), (by intro f args hp ha; rw [lookup_delay] at hp; cases hp; exact delay_fix args ha), (by intro f args hp ha; rw [lookup_dueOf] at hp; cases hp; exact dueOf_fix args ha), (by intro f args hp ha; rw [lookup_same] at hp; cases hp; exact same_fix args ha), (by intro f args hp ha; rw [lookup_swap] at hp; cases hp; exact swap_fix args ha), trivial⟩
 
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
@@ -12140,6 +12209,18 @@ theorem addTo_complete (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (Pointers.addTo p0 p1).run m)
       ((runOn program table "pointers.addTo" [(Value.ptr p0), (Value.int false 32 p1)]).run m) :=
   rel_of_eq (addTo_run p0 p1 m).symm
+
+/-- `pointers.copyJob` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem copyJob_run (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
+    (runOn program table "pointers.copyJob" [(Value.ptr p0), (Value.ptr p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Pointers.copyJob p0 p1).run m := by
+  rw [runOn_of_lookup (by decide) lookup_copyJob]
+  exact copyJob_step _ p0 p1 m
+
+theorem copyJob_complete (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (Pointers.copyJob p0 p1).run m)
+      ((runOn program table "pointers.copyJob" [(Value.ptr p0), (Value.ptr p1)]).run m) :=
+  rel_of_eq (copyJob_run p0 p1 m).symm
 
 /-- `pointers.delay` makes no certified call: its AIR semantics equals the generated definition. -/
 theorem delay_run (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
@@ -12192,7 +12273,7 @@ theorem swap_complete (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
     Walk.everyBody (callsIn table) f.body.toList) = true := by
-  simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, air_addTo, source_1, lookup_delay, air_delay, source_4, lookup_dueOf, air_dueOf, source_5, lookup_same, air_same, source_7, lookup_swap, air_swap, source_11]
+  simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, air_addTo, source_1, lookup_copyJob, source_3, lookup_delay, air_delay, source_4, lookup_dueOf, air_dueOf, source_5, lookup_same, air_same, source_7, lookup_swap, air_swap, source_11]
 
 def typed_addTo (args : List Value) : Bool := argsOk air_addTo air_addTo.params.toList args
 theorem typed_addTo_ok (p0 : Zig.Ptr) (p1 : BitVec 32) : typed_addTo [(Value.ptr p0), (Value.int false 32 p1)] = true := rfl

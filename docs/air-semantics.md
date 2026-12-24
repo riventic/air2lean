@@ -1177,11 +1177,11 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 
 | Example | Certified | Theorem |
 |---|---|---|
-| `basic` | `scale`, `clampAdd`, `absDiff`, `tardiness`, `classify`; `sum` (a slice parameter, a loop in `Zig.M`) | `_run`; `sum`: `_view`, `_step` up to reads |
+| `basic` | `scale`, `clampAdd`, `absDiff`, `tardiness`, `classify`, `weightedTardiness` (a struct parameter); `sum` (a slice parameter, a loop in `Zig.M`), `totalWeightedTardiness` (a slice of structs, a loop that passes each on) | `_run`; `sum`: `_view`, `_step` up to reads; `totalWeightedTardiness`: `_view`, `_run` up to reads |
 | `errors` | `parseDigit` (an error-union return), `digitOrZero` (a call, `is_non_err`, both unwraps); `sumDigits` (a slice parameter, a loop, a `try` of `parseDigit`) | `_eq`; `sumDigits`: `_view`, `_run` up to reads |
 | `options` | `find` (a slice parameter, an optional return); `findOr`, `firstIndexPlusOne` (they pass the slice on to `find`) | `_view`; `find`: `_step`, the others `_run`, up to reads |
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
-| `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
+| `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same`, `copyJob` (memory; a load and a store of a struct); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
 | `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `total` (passes an array's items on to `sumSlice`) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`: `_run` up to reads |
 | `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW) | `_run` |
 | `atomics` | `mpWriter`, `mpWriterRelaxed`, `sb`, `ww` (atomic loads and stores), `push` (a weak `cmpxchg` loop), all concurrent | `_run` |
@@ -1189,21 +1189,21 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `iogroup` | `debug.assert` | `_run` |
 | `asm`, `floatconv`, `floats`, `variants` | — | — |
 
-43 of the 146 functions of these 14 examples certify. Every other function is listed in its
+46 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
-| a parameter that is not an integer, `bool`, enum, error, pointer or slice (structs, optionals, floats, vectors, …) | 50 |
+| a parameter that is not an integer, `bool`, enum, error, pointer, slice or struct of these (optionals, floats, vectors, unions, packed structs, …) | 49 |
 | a call that starts or joins a thread or waits on a futex | 15 |
-| an instruction outside the fragment | 9 |
-| a return type outside the fragment (unions, floats, …) | 6 |
+| an instruction outside the fragment | 11 |
+| a return type outside the fragment (unions, floats, …) | 3 |
 | an access through a pointer outside the fragment | 3 |
 | a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
-| a slice parameter whose items are not integers or `bool` (structs, floats) | 3 |
-| a load of a type outside the fragment | 3 |
+| a slice parameter whose items are not integers, `bool` or structs of these (floats) | 2 |
+| a load of a type outside the fragment | 2 |
 | an operand, an atomic op, a `switch` or a result outside the fragment | 2 each |
-| a call of a function outside the fragment; a comparison of non-integers; a register local read before it is set | 3 |
+| a store of a type outside the fragment; a call of a function outside the fragment; a comparison of non-integers; a register local read before it is set | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files certify the same functions in

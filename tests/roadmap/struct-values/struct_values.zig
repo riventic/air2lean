@@ -164,6 +164,19 @@ pub fn totalTwice(items: []const Item) u64 {
     return total(items) *% 2;
 }
 
+/// A struct, or none, from a slice of them.
+pub fn find(items: []const Item, key: u16) ?Item {
+    for (items) |item| {
+        if (item.key == key) return item;
+    }
+    return null;
+}
+
+/// A constant struct in memory.
+pub fn reset(to: *Range) void {
+    to.* = .{ .lo = 1, .hi = -1 };
+}
+
 /// A `packed` struct: no certificate.
 pub fn low(b: Bits) u4 {
     return b.lo;
@@ -205,6 +218,8 @@ comptime {
     _ = &copyExtern;
     _ = &total;
     _ = &totalTwice;
+    _ = &find;
+    _ = &reset;
     _ = &low;
     _ = &where;
     _ = &swapped;

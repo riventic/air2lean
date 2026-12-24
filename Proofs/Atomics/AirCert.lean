@@ -13,7 +13,7 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `atomic.Value(u32).init`: a return type that is not an integer, bool, enum, error, plain pointer, slice or void, or an optional or error union of one
+* `atomic.Value(u32).init`: inst 4: an instruction outside the fragment
 * `atomics.mpRelAcq`: calls `Thread.spawn__anon_ae7cf9c7699f`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
 * `atomics.mpRelaxed`: calls `Thread.spawn__anon_4c903273ea32`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
 * `atomics.sbRelaxed`: calls `Thread.spawn__anon_f596b82cf015`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)

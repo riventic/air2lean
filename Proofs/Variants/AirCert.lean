@@ -12,17 +12,17 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `variants.area`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `variants.area`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
 * `variants.codeOf`: inst 1: a non-integer result
-* `variants.isRound`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `variants.isRound`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
 * `variants.isUrgent`: inst 1: a comparison of non-integers
 * `variants.lightOf`: inst 1: a non-integer result
 * `variants.next`: inst 2: a switch on a non-integer
 * `variants.prioValue`: inst 1: an access through a pointer outside the fragment
-* `variants.radius`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `variants.scale`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `variants.radius`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `variants.scale`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
 * `variants.severity`: inst 2: a switch on a non-integer
-* `variants.totalArea`: a slice parameter whose items are not integers or `bool`
+* `variants.totalArea`: a slice parameter whose items are not integers, `bool` or structs of these
 * `variants.advance`: calls `variants.next`, which is outside the fragment
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate

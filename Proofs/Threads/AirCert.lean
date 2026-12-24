@@ -13,8 +13,8 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `atomic.Value(threads.Phase).init`: a return type that is not an integer, bool, enum, error, plain pointer, slice or void, or an optional or error union of one
-* `atomic.Value(u32).init`: a return type that is not an integer, bool, enum, error, plain pointer, slice or void, or an optional or error union of one
+* `atomic.Value(threads.Phase).init`: inst 3: a store of a type outside the fragment
+* `atomic.Value(u32).init`: inst 4: an instruction outside the fragment
 * `threads.claim`: inst 6: an atomic op on a type outside the fragment
 * `threads.claimOnce`: calls `Thread.spawn__anon_2fe511292441`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
 * `threads.disjoint`: calls `Thread.spawn__anon_38b097f79758`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
