@@ -670,9 +670,9 @@ theorem CAllocSpec.resize_head {Tgt : Type} {vt : CVTable Tgt} (h : CAllocSpec v
           ((Y.lay CI).buf nd).fin CI.tag ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q) ⋆ (CI.own ⋆ LK nd.S nd.K))) (by
         simp only [FAllocInv.rresizePost, FAllocInv.held, FAllocInv.relBytes, hl, e2, es,
           if_neg (Nat.not_lt.mpr (Nat.le_of_lt hn)), Zig.sep_emp_eq]; ac_rfl) x
-      have x := sep_mono (Q := CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q) (fun _ y => ⟨φ, sep_lift.mpr ⟨hφ, y⟩⟩)
-        (fun _ => sep_mono_left (Q := FAssn.ex fun q => ⟪q.val ≤ nd.q.val⟫ ⋆ (pshare (nd.N.add Y.hdr) q
-          ((Y.lay CI).buf nd).fin CI.tag ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q))
+      have x := sep_mono_left (Q := CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q) (fun _ y => ⟨φ, sep_lift.mpr ⟨hφ, y⟩⟩) x
+      have x := sep_mono_right (fun _ => sep_mono_left (Q := FAssn.ex fun q => ⟪q.val ≤ nd.q.val⟫ ⋆
+        (pshare (nd.N.add Y.hdr) q ((Y.lay CI).buf nd).fin CI.tag ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q))
           fun _ y => ⟨q, sep_lift.mpr ⟨hq, y⟩⟩) x
       exact of_eq (by simp only [LK]; ac_rfl) x
     | true =>
