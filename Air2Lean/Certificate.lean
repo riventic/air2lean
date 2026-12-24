@@ -1807,10 +1807,12 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
     decl.loopHypNameArray.toList ++ adapters ++ ["Env.val", "Frame.cell"]
   let simpSet := ", ".intercalate definitions
   let simplify := s!"simp (config := \{ failIfUnchanged := false }) only [{simpSet}]"
+  -- In a loop the environment is a variable: the values that `hxy` decodes from it need the hypotheses.
+  let normalize := if decl.loop.isSome then simplify else "simp only [bind_map_left]"
   let bindPrefix (hxy q hx : String) : String :=
     let descend := s!"refine bind_le_ok _ {q} {hx} ?_"
     s!"      | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left {hxy})\n" ++
-    "         simp only [bind_map_left]\n" ++
+    s!"         {normalize}\n" ++
     "         first\n" ++
     s!"         | {descend}\n" ++
     "         | (conv => lhs; rw [← bind_pure_comp]\n" ++
@@ -1846,7 +1848,8 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
         bindPrefix s!"({hyp} {args})" "(fun _ => True)" "(fun _ _ => True.intro)" ++
         s!"         rintro {value} _\n         {split})"
   pure <| out ++ #[
-    "      | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_",
+    -- Syntactic: unfolding two different computations to compare them is slow.
+    "      | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_",
     s!"         intro r _; {simplify})",
     s!"      | (split <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, *])"] ++
     -- As in `closeAlts`.
@@ -2147,6 +2150,12 @@ private def clique (group : Array Func) (shapes : Array (String × CertShape)) (
 
 def apply (head : String) (args : List String) : String := " ".intercalate (head :: args)
 
+/-- An induction over the clique `members` proves a step for each of its functions and loops in one
+declaration. It gets Lean's default budget for the induction and for each step. -/
+private def inductionBudget (members : Array CompleteDecl) : Array String :=
+  let steps := (members.filter (·.loop.isNone)).foldl (· + 1 + ·.shape.loops.size) 0
+  if steps ≤ 1 then #[] else #[s!"set_option maxHeartbeats {200000 * (steps + 1)} in"]
+
 /-- **The generated definitions of a clique are below every oracle that its bodies do not leave.**
 `<d>_least` states it for the function `<d>` and `completeHelpers.<l>_least` for the loop `<l>`, whose
 iteration is below the one of the interpreter under the oracle. The proof is the induction principle of
@@ -2161,6 +2170,7 @@ private def CompleteEnv.least (e : CompleteEnv) (c : Clique) (binders : String) 
     let d := e.stem decl.source
     let name := if decl.loop.isSome then s!"completeHelpers.{decl.emitted.name}_least" else s!"{d}_least"
     let native := s!"{e.ns}.{decl.emitted.name}"
+    unless decl.loop.isSome do out := out ++ inductionBudget c.members
     out := out ++ #[
       if decl.loop.isSome then "/-- One generated iteration of the loop is below the interpreter's. -/"
         else s!"/-- `{decl.source.name}`: the generated definition is below every oracle that the clique does not leave. -/",
@@ -2926,6 +2936,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       let d := declOf target.source.name
       let s := sig target.source
       let targetArgs := if target.loop.isSome then target.values else s.ps.map (fun (i, _) => s!"p{i}")
+      if group.recursive then lines := lines ++ inductionBudget members
       if target.loop.isSome then
         lines := lines ++ #[
           s!"/-- One generated helper iteration is below its canonical AIR iteration. -/",
