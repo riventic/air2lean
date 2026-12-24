@@ -52,6 +52,40 @@ theorem up_untag {P : Assn} {r : Res} (h : up P r) : up P r.untag := by
   rwa [show r.untag.heap.erase = r.heap.erase by
     funext l; simp only [FHeap.erase, Res.untag]; cases r.heap l <;> rfl]
 
+theorem Res.untag_untag (r : Res) : r.untag.untag = r.untag := by
+  refine congrArg (fun x : FHeap => (⟨x, r.know, r.gh⟩ : Res)) (funext fun l => ?_)
+  show ((r.heap l).map _).map _ = (r.heap l).map _
+  cases r.heap l <;> rfl
+
+/-- A resource without bytes has no tag constraint. -/
+theorem Res.untag_empty {r : Res} (h : r.heap = FHeap.empty) : r.untag = r := by
+  rw [res_eta r, h]; rfl
+
+theorem Res.untag_rsum (a b : Res) : (rsum a b).untag = rsum a.untag b.untag := by
+  refine congrArg (fun x : FHeap => (⟨x, a.know.union b.know, a.gh.add b.gh⟩ : Res))
+    (funext fun l => ?_)
+  show ((a.heap l).or (b.heap l)).map _ = ((a.heap l).map _).or ((b.heap l).map _)
+  cases a.heap l <;> rfl
+
+/-- A separating conjunction of assertions that say nothing of tags says nothing of them. -/
+theorem sep_untag {P Q : FAssn} {r : Res} (hP : ∀ r, P r → P r.untag) (hQ : ∀ r, Q r → Q r.untag)
+    (h : (P ⋆ Q) r) : (P ⋆ Q) r.untag := by
+  obtain ⟨a, b, hd, rfl, ha, hb⟩ := h
+  refine ⟨a.untag, b.untag, fun l => ?_, Res.untag_rsum a b, hP a ha, hQ b hb⟩
+  rcases hd l with e | e
+  · exact .inl (by simp [Res.untag, e])
+  · exact .inr (by simp [Res.untag, e])
+
+/-- The running thread's part without its tag constraints is as good a part. -/
+theorem FOwned.untag {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId}
+    (ho : FOwned own rO m) (hc : m.current = t) (ht : t < m.threads.size) :
+    FOwned (upd own t (own t).untag) rO m := by
+  obtain ⟨rR, hR, hRO, hh⟩ := ho.part ht
+  exact ho.step hc ht hR hRO hh.untag
+    ⟨by rw [hc, ho.csize]; exact ht, ho.conc.1, ho.conc.2.1⟩
+    (owns_step hh (hc ▸ ho.owns t ht) (FStepIn.refl (hR := Heap.empty) _ _)
+      (Mem.NoRevive.of_blocks rfl).revivesOwned hh.untag) (.refl _ _) (ho.noCur.1 t)
+
 /-- A summand of a resource without tag constraints has none. -/
 theorem Res.untag_left {a b : Res} (h : (rsum a b).untag = rsum a b) : a.untag = a := by
   refine congrArg (fun x : FHeap => (⟨x, a.know, a.gh⟩ : Res)) (funext fun l => ?_)
@@ -78,7 +112,8 @@ theorem FTTriple.atomicLoad_own (ord : AtomicOrder) {al : Nat} (hn : intSize n =
   obtain ⟨hc, hwf, hld⟩ := hcs
   have hu := hh.untag
   have hab := abytesAt_untag hp
-  have hou : m.OwnsRes m.current r.untag := owns_step hh ho (.refl _ _) (Mem.NoRevive.of_blocks rfl).revivesOwned hu
+  have hou : m.OwnsRes m.current r.untag := owns_step hh ho (FStepIn.refl (hR := Heap.empty) _ _)
+    (Mem.NoRevive.of_blocks rfl).revivesOwned hu
   obtain ⟨b, blk, hacc, hblk, hKn, hx⟩ := hh.bytesAt_access hp (k := 0) (al := al) h0 (by omega)
     (by simpa using hal)
   have hacc : m.access p bs.size al = pure (b, blk, p.off.toNat) := by simpa [Ptr.add] using hacc
@@ -144,11 +179,14 @@ theorem FTTriple.atomicLoad_own (ord : AtomicOrder) {al : Nat} (hn : intSize n =
       (kmono_of_blocks hblocks (by
         unfold Mem.Aux loadM acqM observeM; split <;> simp [hm₁, Mem.recordAt]) (by
         unfold loadM acqM observeM; split <;> simp [hm₁, Mem.recordAt]))
-    have hs0 := fstep_record hu.erase_disj_owned hc hab rfl hpb hblk rfl hKb .atomicRead
+    have hs0 := FStepIn.recordAt (hR := Heap.empty) (kind := .atomicRead) hc hu.erase_disj_owned
+      (fun x h1 h2 => abytesAt_mine hab hpb x h1 h2) (Array.getElem?_eq_some_iff.mp hblk).1
+      fun h => absurd h (by decide)
     have hs1 := FStepIn.locIdx (hR := Heap.empty) h0 (frame_off hu hab rfl hpb)
       (word_inBlock hu hab rfl hpb (m.recordAt b p.off.toNat bs.size .atomicRead) rfl h0)
       (by rw [hn] at hl; exact hl)
-    have hst := hs0.trans (hs1.trans (FStepIn.loadM ((hs0.trans hs1).cur hc) _ _ hnot))
+    have hst := hs0.trans (hs1.trans (FStepIn.loadM ((hs0.trans hs1).cur hc) ord
+      ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!) hnot))
     exact ⟨r.untag, hh', sep_lift.mpr ⟨hwv, rfl⟩,
       ⟨hst.cur hc, by rw [hshapes]; exact hwf₁, LDMono.of_blocks hblocks hld⟩,
       owns_step hh ho hst (Mem.NoRevive.of_blocks hblocks).revivesOwned hh', hst.reads⟩
@@ -201,11 +239,11 @@ theorem FTTriple.futexWord_own {r₀ : Res} (hv : intOfBytes 32 bs = pure v)
     obtain ⟨b', blk', h', -⟩ := hh'.access_word hs hal (up_untag hp)
     obtain ⟨rfl, rfl, rfl⟩ := access_inj (h'.symm.trans ha)
     have hpb := (access_eq ha).1
-    have hoff : ∀ x, p.off.toNat ≤ x → x < p.off.toNat + 4 → rF.owned (_, x) = none :=
+    have hoff : ∀ x, p.off.toNat ≤ x → x < p.off.toNat + 4 → rF.owned (b, x) = none :=
       fun x h1 h2 => frame_off hh'.untag (abytesAt_untag (up_untag hp)) hs hpb x h1 h2
-    have hhK := Holds.congrMem (m := M) (m' := M.kernelCompare _ p.off.toNat) rfl rfl hh'
+    have hhK := Holds.congrMem (m := M) (m' := M.kernelCompare b p.off.toNat) rfl rfl hh'
       (MemAuth.Keep.of_aux rfl ⟨rfl, rfl, rfl, rfl⟩ rfl)
-    have hsk := FStepIn.kernelCompare (m := M) hoff
+    have hsk := FStepIn.kernelCompare (m := M) (hR := Heap.empty) hoff
     exact ⟨_, hhK, hq, ⟨hcM.1, hcM.2.1, LDMono.of_blocks rfl hcM.2.2⟩,
       owns_step hh' hoM hsk (Mem.NoRevive.of_blocks rfl).revivesOwned hhK, hst.trans hsk.reads⟩
 
@@ -226,14 +264,16 @@ theorem FOwned.futexWord {own : ThreadId → Res} {rO c x : Res} {R : FAssn} {m 
   have hd₂ := FHeap.disjoint_union_left.mp hd
   have h := ho.run hf hc ht (show _ from ⟨r₁, rsum r₂ x,
     FHeap.disjoint_union_right.mpr ⟨hd₁, hd₂.1⟩, by rw [hown]; exact rsum_assoc, rfl, rfl⟩)
-  split at h
-  · trivial
-  · exact h
-  · obtain ⟨r', hF, ho', ⟨_, _, -, rfl, hq, rfl⟩, hs⟩ := h
+  match hr : ((Os.futexWord p).run m).run with
+  | none => trivial
+  | some (.error e) => rw [hr] at h; exact h
+  | some (.ok (w, m')) =>
+    rw [hr] at h
+    obtain ⟨r', hF, ho', ⟨_, _, -, rfl, hq, rfl⟩, hs⟩ := h
     obtain rfl := (sep_lift.mp hq).2
     rw [hu₁] at ho'
-    refine ⟨?_, hF, hs⟩
-    rwa [show rsum r₁ (rsum r₂ x) = own t by rw [hown]; exact rsum_assoc.symm, upd_same] at ho'
+    have e : rsum r₁ (rsum r₂ x) = own t := by rw [hown]; exact rsum_assoc.symm
+    exact ⟨(show upd own t (rsum r₁ (rsum r₂ x)) = own by rw [e, upd_same]) ▸ ho', hF, hs⟩
 
 end Word
 

@@ -44,10 +44,11 @@ def gs : List (Array Byte × Nat × BlockKind) := [(vtBytes, 8, .constGlobal)]
 theorem hand_env (σ : Placement) : letI := handExt
     (Mem.ofGlobals σ gs).Knows ((IoFutexImpl.hand : IoFutexImpl Tgt).Env slots io) := by
   letI := handExt
-  have hF : IoFutexImpl.hand.Slots (slots io) fw fk := { wait := fun _ _ _ _ _ => rfl, wake := fun _ _ _ _ _ => rfl }
+  have hF : IoFutexImpl.hand.Slots (slots io) fw fk :=
+    { wait := fun _ _ _ _ _ => rfl, wake := fun _ _ _ _ _ => rfl }
   have hw : vtBytes.extract 104 112 = Enc.encode fw := by decide +kernel
   have hk : vtBytes.extract 112 120 = Enc.encode fk := by decide +kernel
-  exact hF.env (IoFutexSlots.known_of_global (S := slots io) (j := 0) (v := 0) rfl (by decide)
+  exact hF.env .emp (IoFutexSlots.known_of_global (S := slots io) (j := 0) (v := 0) rfl (by decide)
     (by decide) rfl (show (0 + 104) % 8 = 0 by decide) (show (0 + 112) % 8 = 0 by decide)
     (by decide +kernel) (by decide +kernel)
     ((congrArg Enc.decode hw).trans (LawfulEnc.decode_encode _))

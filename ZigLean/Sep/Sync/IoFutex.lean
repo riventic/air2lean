@@ -364,6 +364,12 @@ def wakeC (io : Io) (p : Ptr) (c : BitVec 32) : CM Tgt σ Unit := callC (F.wake 
 /-- The caller part of a composite operation that ticks (`payUnmetered`) and waits (`waitPre`). -/
 def tickWaitPre : ThreadId → FAssn := fun t r => payUnmetered t r ∧ F.waitPre t r
 
+/-- **The implementation is ready** for a cancelable wait of thread `t` with the part `r`, at every
+state of the protocol `P` in which `t` runs with that part: what a client over every implementation
+assumes of it (`Ready`, module doc). -/
+def ReadyAt {γ : Type} (L : FLock γ) (P : Proto Tgt γ) (t : ThreadId) (r : Res) : Prop :=
+  ∀ G m, L.part (G t) = r → m.current = t → P.inv G m → F.Ready t r m
+
 theorem tickWaitPre_plain {t : ThreadId} {r : Res} (h : r.Plain) : F.tickWaitPre t r :=
   ⟨payUnmetered_plain h, F.waitPre_plain t r h⟩
 
