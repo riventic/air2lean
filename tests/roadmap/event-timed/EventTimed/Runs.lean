@@ -1,0 +1,80 @@
+import EventTimed.Gen
+import ZigLean.Conc.RunResult
+import ZigLean.Sep.Std.ThreadTimer
+import ZigLean.Witness
+
+/-!
+# Runs of `event_timed.zig`, computed by the kernel
+
+`once` starts a task that sets the event and waits for it with a timeout; its result has bit 0 for a wait
+that returned and bit 1 for an event that is set right after the wait.
+
+* `returned_run`: the wait returns with the event set.
+* `returned_late_run`: with no time left the futex wait gives `error.Timeout`, and the read after it finds
+  the event set: the wait returns.
+* `timeout_run`, `timeout_zero_run`: `error.Timeout`, and the event is not set.
+* `late_set_run`, `late_set_zero_run`: `error.Timeout`, and the event is set. So the timeout does not mean
+  that nobody set the event, with time left or without.
+* `once_overflow_run`, `measure_overflow_run`: with a clock that jumps by 2^64 ns, which is a valid
+  environment (`Timer.overflowClock_valid`), `Timer.read` panics. The hypothesis `Os.ElapsedFits` of
+  `Spec.lean` excludes this clock.
+* `measure_run`: the example clock advances by 1 ns per read.
+-/
+
+namespace EventTimed.Runs
+
+open Zig Zig.Conc EventTimed
+
+/-- `once(ns)` in the environment `env` by the schedule that takes the options `l`, then always 0. -/
+def onceRun (env : Os.Env) (ns : BitVec 64) (l : List Nat) : Result (Except ErrName (BitVec 32) × Mem) :=
+  Sched.run ⟨.any, .available⟩ dispatch 400 (fun i => l.getD i 0) (@once ⟨env⟩ ns) (mem0 .fresh)
+
+/-- `measure()` in the environment `env`. -/
+def measureRun (env : Os.Env) : Result (Except ErrName (BitVec 32) × Mem) :=
+  Sched.run ⟨.any, .available⟩ dispatch 400 (fun _ => 0) (@measure ⟨env⟩) (mem0 .fresh)
+
+theorem returned_run : Witness.okVal (onceRun .example 5 [0, 1, 1, 0, 1]) = some 3 := by
+  decide +kernel
+
+theorem returned_late_run :
+    Witness.okVal (onceRun .example 0 [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]) = some 3 := by
+  unfold onceRun
+  iterate 12 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+theorem timeout_run : Witness.okVal (onceRun .example 5 []) = some 0 := by
+  unfold onceRun
+  iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+theorem timeout_zero_run : Witness.okVal (onceRun .example 0 []) = some 0 := by
+  unfold onceRun
+  iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+theorem late_set_run : Witness.okVal
+    (onceRun .example 5 [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]) = some 2 := by
+  unfold onceRun
+  iterate 12 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+theorem late_set_zero_run : Witness.okVal
+    (onceRun .example 0 [0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1]) = some 2 := by
+  unfold onceRun
+  iterate 12 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+theorem once_overflow_run :
+    Witness.errOf (onceRun (Timer.overflowClock .example) 5 []) = some .overflow := by
+  unfold onceRun
+  iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+theorem measure_run : Witness.okVal (measureRun .example) = some 1 := by
+  decide +kernel
+
+theorem measure_overflow_run :
+    Witness.errOf (measureRun (Timer.overflowClock .example)) = some .overflow := by
+  decide +kernel
+
+end EventTimed.Runs

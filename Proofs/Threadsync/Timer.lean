@@ -67,13 +67,14 @@ theorem order_gt {a b : Nat} (ha : a < timespecLimit) (hb : b < timespecLimit) :
   rcases Nat.lt_trichotomy (a / 1000000000) (b / 1000000000) with h | h | h
   · refine ⟨.lt, ?_, by rw [decide_eq_false (by omega)]; rfl⟩
     simp [zig_run, Zig.call, inst, e₁, l₁, h, Nat.ne_of_lt h]
-  · rcases Nat.lt_trichotomy (a % 1000000000) (b % 1000000000) with h' | h' | h'
+  · have hs := e₁.mpr h
+    rcases Nat.lt_trichotomy (a % 1000000000) (b % 1000000000) with h' | h' | h'
     · refine ⟨.lt, ?_, by rw [decide_eq_false (by omega)]; rfl⟩
-      simp [zig_run, Zig.call, inst, h, e₂, l₂, h', Nat.ne_of_lt h']
+      simp [zig_run, Zig.call, inst, hs, e₂, l₂, h', Nat.ne_of_lt h']
     · refine ⟨.eq, ?_, by rw [decide_eq_false (by omega)]; rfl⟩
-      simp [zig_run, Zig.call, inst, h, h']
+      simp [zig_run, Zig.call, inst, hs, e₂.mpr h']
     · refine ⟨.gt, ?_, by rw [decide_eq_true (by omega)]; rfl⟩
-      simp [zig_run, Zig.call, inst, h, e₂, l₂, g₂, h', Nat.ne_of_gt h', Nat.lt_asymm h']
+      simp [zig_run, Zig.call, inst, hs, e₂, l₂, g₂, h', Nat.ne_of_gt h', Nat.lt_asymm h']
   · refine ⟨.gt, ?_, by rw [decide_eq_true (by omega)]; rfl⟩
     simp [zig_run, Zig.call, inst, e₁, l₁, g₁, h, Nat.ne_of_gt h, Nat.lt_asymm h]
 
