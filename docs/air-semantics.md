@@ -219,8 +219,10 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
   These are Clight's non-addressable temporaries;
 * a **read-only copy** of an instruction's value (`Sem.copyAlloc`; Sema's lowering of `&v` for a
   constant value `v`): the whole body has one `store` to the `alloc`, of an instruction's value;
-  every other use is a cast to a const, non-volatile pointer to the same pointee, or debug
-  information; and every use of such a cast is the pointer of a `load`, or debug information. It
+  every other use is a cast to a const plain pointer to the same pointee, of at most the `alloc`'s
+  alignment, or debug information; and every use of such a cast is the pointer of a `load`, or
+  debug information. (A cast to a stricter alignment is illegal at a misaligned address, which a
+  value does not have: [audit](architecture-audit/2026-12-24-canon-copy-cast.md).) It
   is a value: the `alloc` binds an address without a value (`Value.refNew`), the `store` gives it
   the stored value, which must be of the pointee type (`Sem.refStore`, `Value.ref t v`), a cast
   keeps it (`Sem.castPtr`), and a `load` at the type `t` is `v`. A `load` at another type or

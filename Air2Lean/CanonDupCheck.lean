@@ -497,38 +497,31 @@ theorem packedVal_refNew {f : Func} {t : TyId} {d : PackedDict} (h : packedVal? 
     all_goals cases h
     rfl
 
-/-- Every value of a run of `x` satisfies `P`. -/
-def ValM {α : Type} (P : α → Prop) (x : MemM α) : Prop :=
-  ∀ m m' a, (x.run m).run = some (.ok (a, m')) → P a
-
-theorem ValM.lift {α : Type} {P : α → Prop} {x : Result α} (h : OkR P x) :
-    ValM P (StateT.lift x : MemM α) := by
-  intro m m' a ha
+theorem okR_run_lift {α : Type} {P : α → Prop} {x : Result α} (h : OkR P x) (m : Zig.Mem) :
+    OkR (P ·.1) ((StateT.lift x : MemM α).run m) := by
+  rintro ⟨a, m'⟩ ha
   rcases result_split x with rfl | ⟨e, rfl⟩ | ⟨w, rfl⟩
   · cases ha
   · cases ha
   · cases ha; exact h _ rfl
 
-theorem ValM.lift_bind {α β : Type} {P : β → Prop} {x : Result α} {k : α → MemM β}
-    (h : ∀ a, x = pure a → ValM P (k a)) : ValM P (StateT.lift x >>= k : MemM β) := by
-  intro m m' a ha
+theorem okR_run_lift_bind {α β : Type} {P : β × Zig.Mem → Prop} {x : Result α} {k : α → MemM β}
+    {m : Zig.Mem} (h : ∀ a, x = pure a → OkR P ((k a).run m)) :
+    OkR P ((StateT.lift x >>= k : MemM β).run m) := by
+  intro a ha
   rcases result_split x with rfl | ⟨e, rfl⟩ | ⟨w, rfl⟩
   · cases ha
   · cases ha
-  · exact h w rfl m m' a ha
+  · exact h w rfl a ha
 
-theorem ValM.map {α β : Type} {P : β → Prop} (x : MemM α) {g : α → β} (h : ∀ a, P (g a)) :
-    ValM P (do pure (g (← x))) := by
-  intro m m' b hb
-  simp only [StateT.run_bind, ExceptT.run_bind] at hb
-  rcases hx : (x.run m).run with _ | (e | ⟨a, m₁⟩)
-  · rw [hx] at hb; cases hb
-  · rw [hx] at hb; cases hb
-  · rw [hx] at hb; cases hb; exact h a
+theorem okR_run_map {α β : Type} {P : β → Prop} (x : MemM α) {g : α → β} (h : ∀ a, P (g a))
+    (m : Zig.Mem) : OkR (P ·.1) ((do pure (g (← x)) : MemM β).run m) := by
+  rw [StateT.run_bind]
+  exact okR_bind fun a => okR_pure (h a.1)
 
 /-- The value of a comparison is no address of a copy without a value. -/
-theorem evalMem_cmp_ne (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : CmpOp) (a b : Val) :
-    ValM (· ≠ .refNew) (evalMem f env ⟨id, ty, .cmp o a b⟩) := by
+theorem evalMem_cmp_ne (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : CmpOp) (a b : Val)
+    (m : Zig.Mem) : OkR (·.1 ≠ .refNew) ((evalMem f env ⟨id, ty, .cmp o a b⟩).run m) := by
   have hlanes : OkR (· ≠ .refNew) (evalLanes f env ⟨id, ty, .cmp o a b⟩) := by
     simp only [evalLanes, laneOf?]
     split
@@ -542,20 +535,21 @@ theorem evalMem_cmp_ne (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : Cmp
         | split
   simp only [evalMem]
   split
-  · refine ValM.lift_bind fun _ _ => ValM.lift_bind fun _ _ => ?_
+  · refine okR_run_lift_bind fun _ _ => okR_run_lift_bind fun _ _ => ?_
     split <;> first
-      | exact ValM.map _ fun _ h => by cases h
-      | exact ValM.lift okR_stuck
-  · refine ValM.lift_bind fun w _ => ?_
+      | exact okR_run_map (P := (· ≠ Value.refNew)) _ (fun _ h => by cases h) m
+      | exact okR_run_lift (P := (· ≠ Value.refNew)) okR_stuck m
+  · refine okR_run_lift_bind fun w _ => ?_
     split
-    · refine ValM.lift_bind fun _ _ => ValM.lift_bind fun _ _ => ?_
-      split <;> exact ValM.map _ fun _ h => by cases h
-    · exact ValM.lift hlanes
+    · refine okR_run_lift_bind fun _ _ => okR_run_lift_bind fun _ _ => ?_
+      split <;> exact okR_run_map (P := (· ≠ Value.refNew)) _ (fun _ h => by cases h) m
+    · exact okR_run_lift hlanes m
 
 /-- A comparison with the address of a read-only copy without a value has no value. -/
 theorem evalMem_cmp_refNew (f : Func) {env : Env} (id : InstId) (ty : TyId) (o : CmpOp) {a b : Val}
     {p : InstId} {t : TyId} (hp : env p = some (t, .refNew)) (ht : (pointee? f t).isSome = true)
-    (h : a = .inst p ∨ b = .inst p) : ValM (fun _ => False) (evalMem f env ⟨id, ty, .cmp o a b⟩) := by
+    (h : a = .inst p ∨ b = .inst p) (m : Zig.Mem) :
+    OkR (fun _ => False) ((evalMem f env ⟨id, ty, .cmp o a b⟩).run m) := by
   have ho : operand f env (.inst p) = pure .refNew := by simp only [operand, hp]
   have hty : operandTy env (.inst p) = some t := by simp only [operandTy, hp, Option.map_some]
   obtain ⟨q, k, c, hc⟩ : ∃ q k c, f.types[t]? = some (.ptr q k c) := by
@@ -615,15 +609,15 @@ theorem evalMem_cmp_refNew (f : Func) {env : Env} (id : InstId) (ty : TyId) (o :
   · rename_i hoa
     rcases h with rfl | rfl
     · simp only [hty, Option.any_some, hopt, Bool.false_eq_true] at hoa
-    · refine ValM.lift_bind fun _ _ => ?_
-      rw [hop]; exact ValM.lift_bind fun _ h => by cases congrArg ExceptT.run h
-  · refine ValM.lift_bind fun w hw => ?_
+    · refine okR_run_lift_bind fun _ _ => ?_
+      rw [hop]; exact okR_run_lift_bind fun _ h => by cases congrArg ExceptT.run h
+  · refine okR_run_lift_bind fun w hw => ?_
     split
     · rcases h with rfl | rfl
       · rw [ho] at hw; cases congrArg ExceptT.run hw
-      · refine ValM.lift_bind fun _ _ => ?_
-        rw [hpo]; exact ValM.lift_bind fun _ h => by cases congrArg ExceptT.run h
-    · exact ValM.lift hlanes
+      · refine okR_run_lift_bind fun _ _ => ?_
+        rw [hpo]; exact okR_run_lift_bind fun _ h => by cases congrArg ExceptT.run h
+    · exact okR_run_lift hlanes m
 
 /-- What is known of a comparison stays known after a store to a read-only copy. -/
 theorem Known.held {c : Ctx} {m : Zig.Mem} {env env' : Env} {v : Value}
@@ -636,7 +630,7 @@ theorem Known.held {c : Ctx} {m : Zig.Mem} {env env' : Env} {v : Value}
     simp only [Env.hold, hd, ↓reduceIte]
   have hf : freeOp p (.cmp o a b) = true := by
     cases hf : freeOp p (.cmp o a b)
-    · refine (evalMem_cmp_refNew c.func x t o hp htp ?_ m m v hv).elim
+    · refine (evalMem_cmp_refNew c.func x t o hp htp ?_ m ⟨v, m⟩ hv).elim
       have hi : ∀ u, freeVal p u = false → u = .inst p := by
         intro u hu
         cases u <;> simp_all [freeVal]
@@ -649,7 +643,7 @@ theorem Known.held {c : Ctx} {m : Zig.Mem} {env env' : Env} {v : Value}
   · by_cases hxp : x = p
     · rw [hxp, hp] at hx
       cases hx
-      exact absurd rfl (evalMem_cmp_ne c.func env x t o a b m m _ hv)
+      exact absurd rfl (evalMem_cmp_ne c.func env x t o a b m ⟨_, m⟩ hv)
     · exact .inr ⟨tx, by rw [← hoff x hxp]; exact hx⟩
 
 /-- **The list after the first comparison**: where `x` is known (`Known`) and, once a check of

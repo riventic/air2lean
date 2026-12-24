@@ -271,6 +271,7 @@ theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
           fun j => congrArg _ (readUse_erase _ j)]
         obtain ⟨id, ty, op⟩ := i
         cases op <;> simp only [eraseInst, mapDebugInst, copyCast, Bool.false_and]]
+  rfl
 
 theorem allocVal_erase (f : Func) (i : Inst) (size align : Nat) :
     allocVal (eraseFunc f) i size align = allocVal f i size align := by

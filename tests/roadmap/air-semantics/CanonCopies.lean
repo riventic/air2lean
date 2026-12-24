@@ -37,6 +37,9 @@ namespace CanonCopies
 
 open Air2Lean Air2Lean.Sem Lean.Order
 
+-- `simp` evaluates the class of every `alloc` (`regAlloc`, `copyAlloc`) instruction by instruction.
+set_option maxHeartbeats 1600000
+
 /-- Type 3 is `*u8`, 6 is `**u8`, 7 is `*const *u8`, 8 is `*const u8`, 9 is `*const volatile *u8`,
 10 is `S = struct { p: *u8 }`, 11 is `*S`, 12 is `*const S`. -/
 def types : Array Ty := #[
@@ -85,7 +88,10 @@ theorem not_ub {x y : Zig.MemM Value} {m : Zig.Mem} {v : Value} {w : Except Zig.
   · cases h'
   · rw [hy] at h'; cases h'; exact h rfl
 
-attribute [local air_sem] outcome execFunc fn types layouts ptrLayout
+attribute [local air_sem] outcome execFunc fn types layouts ptrLayout Env.hold Copies.fwdFunc Copies.sel
+  Copies.keepsAlloc Copies.fwdBody Copies.fwdInst Copies.fwdCases Copies.okBody Copies.okInst
+  Copies.okCases Copies.step Copies.ren Copies.use Copies.fresh Copies.Role.src Copies.lookup_cons
+  List.lookup_nil Renumber.renFlat Renumber.renVal Renumber.topVals
 
 /-- One live block of the byte 7 at 8192. The placement puts block 1 high and block 2 low. -/
 def mem : Zig.Mem :=
@@ -113,9 +119,11 @@ def gone (id : InstId) : Bool := id == 1
 /-- The rewrite's output refines its input: the theorem's instance. -/
 theorem copy_le (prog : Prog) (o : Oracle) (args : List Value) :
     execFunc prog o copyBefore args ⊑ execFunc prog o copyAfter args := by
-  have h : Copies.fwdFunc gone copyBefore = copyAfter :=
-    congrArg copyBefore.withBody (Array.ext' (by decide +kernel))
-  exact h ▸ Copies.execFunc_forward_le gone prog o copyBefore (by decide +kernel) args
+  have h : Copies.fwdFunc gone copyBefore = copyAfter := by
+    simp [copyBefore, copyAfter, gone, air_sem]
+    rfl
+  exact h ▸ Copies.execFunc_forward_le gone prog o copyBefore
+    (by rw [Copies.fwdOk, h]; simp [copyBefore, copyAfter, gone, air_sem]) args
 
 theorem copy_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o copyBefore ptrArgs) mem = some (.ok (.bool false)) := by
@@ -169,21 +177,21 @@ def fieldBefore : Func :=
 
 /-- The rewrite's output. -/
 def fieldAfter : Func :=
-  fn #[10] 5 #[⟨0, 10, .arg 0⟩, ⟨4, 3, .structFieldVal (.inst 0) 0⟩, ⟨5, 3, .alloc⟩,
-    ⟨6, 5, .cmp .lt (.inst 5) (.inst 4)⟩, ⟨7, 1, .ret (.inst 6)⟩]
+  fn #[10] 5 #[⟨0, 10, .arg 0⟩, ⟨8, 3, .structFieldVal (.inst 0) 0⟩, ⟨5, 3, .alloc⟩,
+    ⟨6, 5, .cmp .lt (.inst 5) (.inst 8)⟩, ⟨7, 1, .ret (.inst 6)⟩]
 
 def structArgs : List Value := [.ofList [.ptr ⟨some 0, 0⟩]]
 
 theorem field_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o fieldBefore structArgs) mem = some (.ok (.bool true)) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [fieldBefore, structArgs, argsOk, ht, hf, air_sem] <;>
+    simp only [fieldBefore, structArgs, argsOk, ht, hf, Value.hasCount, Value.ofList, Value.items?, air_sem] <;>
     decide +kernel
 
 theorem field_after (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o fieldAfter structArgs) mem = some (.ok (.bool false)) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [fieldAfter, structArgs, argsOk, ht, hf, air_sem] <;>
+    simp only [fieldAfter, structArgs, argsOk, ht, hf, Value.hasCount, Value.ofList, Value.items?, air_sem] <;>
     decide +kernel
 
 /-- The rewrite's output is not related to its input where it folds a field pointer. -/
@@ -211,9 +219,11 @@ def loopAfter : Func :=
 
 theorem loop_le (prog : Prog) (o : Oracle) (args : List Value) :
     execFunc prog o loopBefore args ⊑ execFunc prog o loopAfter args := by
-  have h : Copies.fwdFunc (· == 3) loopBefore = loopAfter :=
-    congrArg loopBefore.withBody (Array.ext' (by decide +kernel))
-  exact h ▸ Copies.execFunc_forward_le (· == 3) prog o loopBefore (by decide +kernel) args
+  have h : Copies.fwdFunc (· == 3) loopBefore = loopAfter := by
+    simp [loopBefore, loopAfter, air_sem]
+    rfl
+  exact h ▸ Copies.execFunc_forward_le (· == 3) prog o loopBefore
+    (by rw [Copies.fwdOk, h]; simp [loopBefore, loopAfter, air_sem]) args
 
 /-- A copy of `x.*`, then `between`, then a read of the copy. -/
 def readBefore (between : Inst) : Func :=
@@ -451,7 +461,7 @@ def main : IO Unit := do
       ("a copy with its cast kept", copyBefore, { copyBefore with body := copyBefore.body.eraseIdx! 4 })] do
     expect s!"{label}: no binding" false (CanonCertificate.copyBound pre post)
   for (label, f) in [("before", loopBefore), ("after", loopAfter)] do
-    let ran := outcome (execFunc { funcs := #[] } voids f ptrArgs) mem
+    let ran := outcome (Sem.execFunc { funcs := #[] } voids f ptrArgs) mem
     expect s!"the loop {label} reads its own iteration's copy" true
       (match ran with | some (.ok v) => v == .int false 8 9 | _ => false)
   let fires (label : String) (want : Bool) (raw : Raw.RawFunc) : IO Unit :=

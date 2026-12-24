@@ -592,6 +592,7 @@ theorem copyAlloc_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (a : In
       fun i => by
         rw [copyCast_ren hρ, hid, cntBody_ren _ (fun j => !readUse i.id j.op)
           fun j => congrArg _ (readUse_ren hρ _ j)]]
+  rfl
 
 /-! ## Operands -/
 
@@ -1156,7 +1157,7 @@ theorem InstOk.use {f : Func} {i : Inst} (h : InstOk f i) {a : InstId} (ha : Tak
     · exact .inr (.inr (.inl hu))
     · simp only [hu, Bool.true_and, bne_eq_false_iff_eq] at hc
       simp only [copyPtr, Bool.and_eq_true] at ht
-      exact .inr (.inr (.inr ⟨hu, by simp only [Func.ptrTy, ht.1, Bool.true_or], .inr hc⟩))
+      exact .inr (.inr (.inr ⟨hu, by simp only [Func.ptrTy, ht.1.1, Bool.true_or], .inr hc⟩))
     · refine .inr (.inl ?_)
       obtain ⟨id, ty, op⟩ := i
       cases op <;> first | exact hu | rfl

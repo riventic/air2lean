@@ -711,20 +711,27 @@ def memChecks : List Check := [
 /-! ## Read-only copies -/
 
 /-- The types of the copy functions, after `types`: `*const u8`, `*const volatile u8`, `**const u8`,
-`*const i8` and `*const P`. -/
+`*const i8`, `*const P`, `*align(2) const u8`, the bit-pointer `*align(1:0:1) const u8`,
+`*volatile u8` and `*align(2) u8`. -/
 def cp (k : Nat) : TyId := types.size + k
 def tCU8 : TyId := cp 0
 def tVU8 : TyId := cp 1
 def tPCU8 : TyId := cp 2
 def tCI8 : TyId := cp 3
 def tCP' : TyId := cp 4
+def tCU8x2 : TyId := cp 5
+def tBitU8 : TyId := cp 6
+def tPVU8 : TyId := cp 7
+def tPU8x2 : TyId := cp 8
 
 def cfn (params : Array TyId) (body : Array Inst) : Func :=
   { fn params body with
     types := types ++ #[.ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" false tCU8,
-      .ptr "one" true tI8, .ptr "one" true tP],
+      .ptr "one" true tI8, .ptr "one" true tP, .ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" false tU8,
+      .ptr "one" false tU8],
     layouts := layouts ++ #[ptrLayout 1, { ptrLayout 1 with isVolatile := true }, ptrLayout 8,
-      ptrLayout 1, ptrLayout 4] }
+      ptrLayout 1, ptrLayout 4, ptrLayout 2, { ptrLayout 1 with hostSize := 1 },
+      { ptrLayout 1 with isVolatile := true }, ptrLayout 2] }
 
 /-- `const p = &x`: the copy 1 of the parameter 0, and its cast 3 to a const pointer. -/
 def copyFn (rest : Array Inst) : Func :=
@@ -742,7 +749,7 @@ def inClass (name : String) (f : Func) (want : Bool) : Check :=
 /-- Every operation that takes an operand, on `p`: none but a `load` may take a copy's cast. -/
 def usesOf (p : Val) : List (String × Op) := [
   ("arith", .arith .add .wrap p p), ("overflow", .withOverflow .add (cU8 1) p),
-  ("shl.overflow", .shlWithOverflow (cU8 1) p), ("div", .div .exact (cU8 1) p),
+  ("shl.overflow", .shlWithOverflow (cU8 1) p), ("div", .div .divExact (cU8 1) p),
   ("divFloat", .divFloat (cU8 1) p), ("minMax", .minMax true (cU8 1) p), ("bit", .bit .and (cU8 1) p),
   ("shift", .shift .shl (cU8 1) p), ("not", .not p), ("compare", .cmp .eq (cU8 1) p),
   ("boolAnd", .boolAnd (.bool true) p), ("boolOr", .boolOr (.bool true) p),
@@ -813,6 +820,12 @@ def copyChecks : List Check :=
   inClass "cast.mutable" (copyFn #[⟨4, tPU8, .bitcast false (.inst 1)⟩]) false,
   inClass "cast.volatile" (copyFn #[⟨4, tVU8, .bitcast false (.inst 1)⟩]) false,
   inClass "cast.pointee" (copyFn #[⟨4, tCI8, .bitcast false (.inst 1)⟩]) false,
+  inClass "cast.bits" (copyFn #[⟨4, tBitU8, .bitcast false (.inst 1)⟩]) false,
+  inClass "cast.align" (copyFn #[⟨4, tCU8x2, .bitcast false (.inst 1)⟩]) false,
+  ⟨"copy.class.align.laxer", pure (.bool (copyAlloc (cfn #[tU8] #[⟨1, tPU8x2, .alloc⟩, store 2 1 (.inst 0),
+    ⟨3, tCU8, .bitcast false (.inst 1)⟩]) 1 tPU8x2)), .val (.bool true)⟩,
+  ⟨"copy.class.volatile", pure (.bool (copyAlloc (cfn #[tU8] #[⟨1, tPVU8, .alloc⟩, store 2 1 (.inst 0)])
+    1 tPVU8)), .val (.bool false)⟩,
   inClass "cast.address" (copyFn #[⟨4, tU64, .bitcast false (.inst 1)⟩]) false] ++
   (usesOf (.inst 3)).map (fun (n, op) => inClass n (copyFn #[⟨4, tU8, op⟩]) false) ++
   (usesOf (.inst 1)).filterMap (fun (n, op) =>
@@ -820,8 +833,13 @@ def copyChecks : List Check :=
   -- Outside the class the copy has its meaning as a block.
   [blocks "copy.block.mutable" (copyFn #[⟨4, tPU8, .bitcast false (.inst 1)⟩, store 5 4 (cU8 9), load 6 tU8 3,
     ret 7 (.inst 6)]) [u8 7] (u8 9) 1,
-  blocks "copy.block.second.store" (copyFn #[store 4 1 (.inst 4), store 5 1 (.inst 0), load 6 tU8 3,
-    ret 7 (.inst 6)]) [u8 7] (u8 7) 1,
+  -- A cast to a stricter alignment is illegal at a misaligned address, whether it is read or not.
+  ⟨"copy.block.align", do
+    modify fun m => { m with place := { propose := fun _ => some 65537 } }
+    exec (cfn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCU8x2, .bitcast false (.inst 1)⟩,
+      load 4 tU8 3, ret 5 (.inst 4)]) [u8 7], .err .illegal⟩,
+  blocks "copy.block.second.store" (copyFn #[⟨4, tU8, .arith .add .wrap (.inst 0) (cU8 1)⟩,
+    store 5 1 (.inst 4), load 6 tU8 3, ret 7 (.inst 6)]) [u8 7] (u8 8) 1,
   blocks "copy.block.through" (copyFn #[store 4 3 (cU8 9), load 5 tU8 3, ret 6 (.inst 5)]) [u8 7] (u8 9) 1,
   blocks "copy.block.compare" (copyFn #[⟨4, tBool, .cmp .eq (.inst 3) (.inst 3)⟩, ret 5 (.inst 4)]) [u8 7]
     (.bool true) 1,

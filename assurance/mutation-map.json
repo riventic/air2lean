@@ -5014,7 +5014,17 @@
           "category": "other"
         },
         {
-          "name": "copy-cast-volatile",
+          "name": "copy-cast-not-plain",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "copy-cast-align-any",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "copy-alloc-not-plain",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },

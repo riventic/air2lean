@@ -3370,9 +3370,12 @@ def copyCast (a : InstId) : Op → Bool
   | _ => false
 
 /-- The type `t` of a cast of the copy `a` whose `alloc` has the type `pt`: a const plain pointer
-(so not `volatile`) to the same pointee. -/
+(so neither `volatile` nor a bit-pointer) to the same pointee, of at most the `alloc`'s alignment: a
+cast to a stricter one is illegal at a misaligned address (`alignTo`), which a value does not have. -/
 def copyPtr (f : Func) (pt t : TyId) : Bool :=
-  f.plainPtr t && match tyOf f t, pointee? f pt with
+  f.plainPtr t && (match ptrAlignOf f pt, ptrAlignOf f t with
+    | some a, some b => decide (b ≤ a)
+    | _, _ => false) && match tyOf f t, pointee? f pt with
     | .ptr _ true c, some d => c == d
     | _, _ => false
 
@@ -3397,11 +3400,12 @@ def notCopy (f : Func) (a : InstId) (pt : TyId) (i : Inst) : Bool := !copyUse f 
 def castUsed (f : Func) (a : InstId) (i : Inst) : Bool :=
   copyCast a i.op && cntBody (notRead i.id) f.body.toList != 0
 
-/-- The `alloc` `a` of the type `pt` of `f` is a read-only copy: one `store` in the whole body gives
-it its value, that of an instruction; every other use casts it to a const pointer of the same
-pointee; and such a cast is only the pointer of a `load`. -/
+/-- The `alloc` `a` of the plain pointer type `pt` of `f` is a read-only copy: one `store` in the whole
+body gives it its value, that of an instruction; every other use casts it to a const pointer of the
+same pointee and no stricter alignment; and such a cast is only the pointer of a `load`. -/
 def copyAlloc (f : Func) (a : InstId) (pt : TyId) : Bool :=
   let l := f.body.toList
+  f.plainPtr pt &&
   cntBody (givesCopy a) l == 1 && cntBody (notCopy f a pt) l == 0 && cntBody (castUsed f a) l == 0
 
 /-- What an `alloc` that is no register local binds: a read-only copy's address, which allocates

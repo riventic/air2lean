@@ -29,7 +29,7 @@ open Zig
 
 /-- `copyAlloc` with its counted tests written out. -/
 theorem copyAlloc_eq (f : Func) (a : InstId) (pt : TyId) :
-    copyAlloc f a pt = (cntBody (fun i => copyStore a i.op) f.body.toList == 1 &&
+    copyAlloc f a pt = (f.plainPtr pt && cntBody (fun i => copyStore a i.op) f.body.toList == 1 &&
       cntBody (fun i => !copyUse f a pt i) f.body.toList == 0 &&
       cntBody (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
         f.body.toList == 0) := rfl
