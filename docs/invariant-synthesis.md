@@ -857,8 +857,7 @@ xs.length` for a plain count), because the walk opens no relation for arithmetic
 specification's own definitions, so such a relation is a structure or an inductive proposition there.
 
 The library gives the resources (`ZigLean/Sep/Inv/Offer.lean`, `Slot.lean`). `offered R sz p xs` is the
-whole slice as one atom, over any ownership `R` that can be cut at an item (`Cuts`: a block of bytes, an
-array of items with an `ItemLayout`). Its views cut out the part that the call takes, and the parts join
+whole slice as one atom, owned as `R` (a block of bytes, or an array of items with an `ItemLayout`). Its views cut out the part that the call takes, and the parts join
 again. `slotAt q al n` is a local's stack slot with any contents, for a call that takes the rest's
 slice from memory (`&.{xs[i..]}`).
 
