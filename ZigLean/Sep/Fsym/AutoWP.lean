@@ -28,7 +28,8 @@ unfolded in a `WP` walk.
   `WP.liftMem_checkIndex` (a bounds check of an index in range), `WP.liftMem_pure` (a
   step whose run a protocol lemma gives: a field pointer of a shared object, `fsym
   [WP.liftMem_pure h]`).
-- **Stops**: `spawn` and `join` (`WP.spawnC`, `WP.joinC`), the spin hint (`WP.spinLoopHint`,
+- **Stops**: `spawn` and `join` (`WP.spawnC`, `WP.joinC`), the stop before an operation on shared
+  state (`WP.yieldC`), the spin hint (`WP.spinLoopHint`,
   `WP.spinLoopHintC`, `ZigLean/Conc/Progress.lean`): the thread's ghost value at the stop is fixed
   by the invariant in the context. A detach (`WP.detachC`, `ZigLean/Conc/Detach.lean`) is no
   stop; the handle's record comes from the context's facts.
@@ -369,7 +370,7 @@ attribute [fsym] WP.liftMem_fownedT
 attribute [fsym] WP.liftMem_fowned
 -- the spawn with the new thread's start value per fork result (`WP.spawnC_after`): a start value
 -- that the parent's split at the fork determines comes from the facts of that fork
-attribute [fsym] WP.spawnC_after WP.joinC
+attribute [fsym] WP.spawnC_after WP.joinC WP.yieldC
 -- the atomic loads and stores of every width, order and value type: the oracle's pick is a stop at
 -- the thread's ghost value, then the op is a raw memory step (after the caller's protocol rules)
 attribute [fsym] WP.atomicLoadC WP.atomicLoadAsC WP.atomicStoreC WP.atomicStoreAsC

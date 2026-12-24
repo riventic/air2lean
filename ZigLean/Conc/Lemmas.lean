@@ -213,6 +213,66 @@ theorem WP.pickC {count : Mem → Nat} {s : σ} {Q : Nat × σ → (ThreadId →
   WP.pickC_exists (fun k hk => let ⟨g, hi, hc⟩ := h k hk
     ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩) hcost
 
+/-- A stop where another thread can run first (`Zig.yieldC`). -/
+theorem WP.yieldC {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.yieldC : CM Tgt σ Unit).run s) Q G m n := by
+  show P.WP t (ConcM.sync .yield >>= fun a => pure (a, s)) Q G m n
+  refine WP.bind (WP.sync (fun k hk => ?_) hcost)
+  obtain ⟨g, hi, hc⟩ := h k hk
+  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => WP.pure' (hc G₁ m₁ hg hi₁)⟩
+
+/-- The requests of a canceled group (`groupRequestFrom`): a thread whose ghost value `g` and
+invariant survive one request to any of the tasks keeps them over all of them, in any order. -/
+theorem WP.groupRequestFrom {s : σ} {g : γ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    {all : List ThreadId}
+    (hstep : ∀ G₁ m₁ u m₂, u ∈ all → P.inv (upd G₁ t g) m₁ → m₁.current = t →
+      ((Thread.requestCancel #[u]).run m₁).run = some (.ok ((), m₂)) → P.inv (upd G₁ t g) m₂)
+    (h : ∀ G₁ m₁ k, P.inv (upd G₁ t g) m₁ → m₁.current = t → Q ((), s) G₁ m₁ k)
+    (hcur : ∀ G₁ m₁, P.inv G₁ m₁ → P.inv G₁ { m₁ with current := t })
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    ∀ (k : Nat) (tids : List ThreadId) {G : ThreadId → γ} {m : Mem} {n : Nat},
+      k = tids.length → (∀ u ∈ tids, u ∈ all) → P.inv (upd G t g) m → m.current = t →
+      P.WP t ((Zig.groupRequestFrom k tids : CM Tgt σ Unit).run s) Q G m n
+  | 0, _, _, _, _, _, _, hi, hc => WP.pure' (h _ _ _ hi hc)
+  | k + 1, tids, G, m, n, hk, hall, hi, hc => by
+    simp only [Zig.groupRequestFrom, StateT.run_bind]
+    refine WP.bind (WP.pickC (fun d _ => ⟨g, hi, fun G₁ m₁ hg hi₁ c hcr => ?_⟩) hcost)
+    have hlt : c < tids.length := by
+      rcases hcr with hcr | ⟨h0, -⟩
+      · exact hcr
+      · exact absurd (h0 : tids.length = 0) (by omega)
+    have hu : tids[c]?.toArray = #[tids[c]] := by simp [List.getElem?_eq_getElem hlt]
+    have hi₁' : P.inv (upd G₁ t g) { m₁ with current := t } := by
+      rw [← hg, upd_same]; exact hcur _ _ hi₁
+    refine WP.bind (WP.callMC (fun e he => ?_) fun _ m₂ hr => ?_)
+    · simp [Thread.requestCancel, StateT.run_modify] at he
+    · rw [hu] at hr
+      have hi₂ := hstep _ _ _ _ (hall _ (List.getElem_mem hlt)) hi₁' rfl hr
+      have hc₂ : m₂.current = t := by
+        simp only [Thread.requestCancel, StateT.run_modify] at hr
+        cases hr; rfl
+      have ht₂ : m₂.threads = m₁.threads := by
+        simp only [Thread.requestCancel, StateT.run_modify] at hr
+        cases hr; rfl
+      refine ⟨by rw [ht₂], WP.groupRequestFrom hstep h hcur hcost k _ ?_ (fun u hu =>
+        hall u (List.mem_of_mem_eraseIdx hu)) hi₂ hc₂⟩
+      rw [List.length_eraseIdx_of_lt hlt]; omega
+
+/-- A cancelation request for each of the tasks `tids` (`groupRequestC`): the thread's ghost value
+and invariant survive one request to any of them (`hstep`) and its own turn (`hcur`). -/
+theorem WP.groupRequestC {s : σ} {g : γ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    {tids : List ThreadId} (hi : P.inv (upd G t g) m) (hc : m.current = t)
+    (hstep : ∀ G₁ m₁ u m₂, u ∈ tids → P.inv (upd G₁ t g) m₁ → m₁.current = t →
+      ((Thread.requestCancel #[u]).run m₁).run = some (.ok ((), m₂)) → P.inv (upd G₁ t g) m₂)
+    (hcur : ∀ G₁ m₁, P.inv G₁ m₁ → P.inv G₁ { m₁ with current := t })
+    (h : ∀ G₁ m₁ k, P.inv (upd G₁ t g) m₁ → m₁.current = t → Q ((), s) G₁ m₁ k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.groupRequestC tids : CM Tgt σ Unit).run s) Q G m n :=
+  WP.groupRequestFrom hstep h hcur hcost _ tids rfl (fun _ hu => hu) hi hc
+
 /-- A call to another concurrent function: its post, with the locals of the caller. -/
 theorem WP.callC {r : ConcM Tgt α} {s : σ} {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : P.WP t r (fun a G m d => Q (a, s) G m d) G m n) :

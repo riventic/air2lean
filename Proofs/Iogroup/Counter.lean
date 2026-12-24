@@ -1415,12 +1415,18 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     (loop13_body rM hpM io) { c := cPtr, g := gPtr, local10 := 0 } G0 m₆ d
     ⟨hc₆, by decide, 0, Nat.le_refl _, by simpa using hi₀⟩))
   rintro ⟨e, s'⟩ G₁ m₇ d₁ ⟨rfl, hc₇, k, hk3, hi₇⟩
-  -- `Group.await`: the take of the tasks, then the joins
+  -- `Group.await`: a stop, the take of the tasks, then the joins
   simp only [StateT.run_bind]
   unfold groupAwaitC
   simp only [StateT.run_bind]
+  refine WP.bind (WP.bind (WP.yieldC fun d₂ _ => ⟨gSpawn rM 3 k, hi₇, fun G₂ m₇' hg₂ hi₂ => ?_⟩))
+  have hi₇ : proto.inv (upd G₂ 0 (gSpawn rM 3 k)) { m₇' with current := 0 } := by
+    rw [← hg₂, upd_same]
+    exact fits.inv_cur 0 hi₂ (by rw [hg₂]; exact (by decide : LPh.out ≠ LPh.gone))
+  generalize hm₇ : ({ m₇' with current := 0 } : Mem) = m₇ at hi₇ ⊢
+  have hc₇ : m₇.current = 0 := by rw [← hm₇]
   have hrun := take_run hk3 (groups_spawn3 hi₇)
-  refine WP.bind (WP.bind (WP.callMC (fun e he => by rw [hrun] at he; cases he) fun tids m₈ hr => ?_))
+  refine WP.bind (WP.callMC (fun e he => by rw [hrun] at he; cases he) fun tids m₈ hr => ?_)
   rw [hrun] at hr
   simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
   obtain ⟨rfl, rfl⟩ := hr
