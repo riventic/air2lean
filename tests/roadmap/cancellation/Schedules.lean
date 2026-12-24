@@ -10,7 +10,7 @@ loses the native runs in which another thread moves first. Each client below is 
 **every** schedule (a depth-first search over the oracle's choices; a search that does not end
 fails), and its set of results is compared with the exact expected set.
 
-The parameters `Stops` name each scheduling point of `Io.Group.await` and `Io.Group.cancel`.
+The parameters `Points` name each scheduling point of `Io.Group.await` and `Io.Group.cancel`.
 With all of them the operations are the model's (`await_model`, `cancel_model`, by `rfl`), and
 each mutant drops one: its set of results is smaller. `before` is the model before the
 scheduling points were added.
@@ -38,14 +38,14 @@ inductive Requests where
   | noStop
   deriving DecidableEq
 
-structure Stops where
+structure Points where
   awaitTake : Bool := true
   awaitTest : Bool := true
   cancelTake : Bool := true
   requests : Requests := .anyOrder
 
 /-- The model before the scheduling points were added. -/
-def before : Stops := ⟨false, false, false, .noStop⟩
+def before : Points := ⟨false, false, false, .noStop⟩
 
 variable {Tgt σ : Type}
 
@@ -60,7 +60,7 @@ def request (tids : List ThreadId) : Requests → CM Tgt σ Unit
   | .together => do yieldC; callMC (Thread.requestCancel tids.toArray)
   | .noStop => callMC (Thread.requestCancel tids.toArray)
 
-def awaitTask (s : Stops) : List ThreadId → CM Tgt σ (Except ErrName Unit)
+def awaitTask (s : Points) : List ThreadId → CM Tgt σ (Except ErrName Unit)
   | [] => lateCancelC
   | tid :: rest => do
     let deliver ← if ← callMC Thread.cancelPending then do
@@ -77,7 +77,7 @@ def awaitTask (s : Stops) : List ThreadId → CM Tgt σ (Except ErrName Unit)
       joinC tid
       awaitTask s rest
 
-def await (s : Stops) (g : Ptr) (_ : Io) : CM Tgt σ (Except ErrName Unit) :=
+def await (s : Points) (g : Ptr) (_ : Io) : CM Tgt σ (Except ErrName Unit) :=
   stopIf s.awaitTake do
     let tids ← callMC (Thread.groupTake g)
     if ← callMC Thread.isTask then
@@ -86,7 +86,7 @@ def await (s : Stops) (g : Ptr) (_ : Io) : CM Tgt σ (Except ErrName Unit) :=
       for tid in tids do joinC tid
       pure (.ok ())
 
-def cancel (s : Stops) (g : Ptr) (_ : Io) : CM Tgt σ Unit :=
+def cancel (s : Points) (g : Ptr) (_ : Io) : CM Tgt σ Unit :=
   stopIf s.cancelTake do
     let tids ← callMC (Thread.groupTake g)
     request tids.toList s.requests
@@ -147,7 +147,7 @@ def canceled : Except ErrName Unit → Bool
 
 def concurrent (g : Ptr) (t : Task) : M Unit := discard (groupConcurrentC g ⟨⟩ t)
 
-def body (s : Stops) : Task → M Unit
+def body (s : Points) : Task → M Unit
   | .canceledTo7 r => do
     if canceled (← checkCancelC ⟨⟩) then callMC (store 4 r (7 : BitVec 32))
   | .raise x => do
@@ -181,19 +181,19 @@ def body (s : Stops) : Task → M Unit
       callMC (store 4 r (BitVec.ofNat 32
         ((if canceled first then 2 else 0) + if canceled second then 1 else 0)))
 
-def dispatch (s : Stops) (t : Task) : ConcM Task Unit := (body s t).run' ()
+def dispatch (s : Points) (t : Task) : ConcM Task Unit := (body s t).run' ()
 
 def result (r : Ptr) : M (BitVec 32) := callMC (load (BitVec 32) 4 r)
 
 /-- `main` cancels the group of `t` once it has seen `x`, else awaits it. -/
-def cancelOnceSeen (s : Stops) (x r : Ptr) (t : Task) : M (BitVec 32) := do
+def cancelOnceSeen (s : Points) (x r : Ptr) (t : Task) : M (BitVec 32) := do
   let g ← group
   concurrent g t
   if ← isSet x then cancel s g ⟨⟩ else discard (await s g ⟨⟩)
   result r
 
 /-- One task that a cancelation request may or may not reach in time. -/
-def cancelResult (s : Stops) : M (BitVec 32) := do
+def cancelResult (s : Points) : M (BitVec 32) := do
   let r ← word 0
   let g ← group
   concurrent g (.canceledTo7 r)
@@ -201,7 +201,7 @@ def cancelResult (s : Stops) : M (BitVec 32) := do
   result r
 
 /-- As `cancelResult`, for a deferred task: it runs only once the cancel took it. -/
-def cancelDeferred (s : Stops) : M (BitVec 32) := do
+def cancelDeferred (s : Points) : M (BitVec 32) := do
   let r ← word 0
   let g ← group
   groupDeferC g ⟨⟩ (.canceledTo7 r)
@@ -209,7 +209,7 @@ def cancelDeferred (s : Stops) : M (BitVec 32) := do
   result r
 
 /-- Two tasks: one acts on its request, the other passes a cancelation point after that. -/
-def cancelOrder (firstRaises : Bool) (s : Stops) : M (BitVec 32) := do
+def cancelOrder (firstRaises : Bool) (s : Points) : M (BitVec 32) := do
   let r ← word 0
   let x ← word 0
   let g ← group
@@ -223,19 +223,19 @@ def cancelOrder (firstRaises : Bool) (s : Stops) : M (BitVec 32) := do
   result r
 
 /-- A task sets `x` and awaits its group; `main` cancels the task only after it has seen `x`. -/
-def awaitForwards (s : Stops) : M (BitVec 32) := do
+def awaitForwards (s : Points) : M (BitVec 32) := do
   let r ← word 0
   let x ← word 0
   cancelOnceSeen s x r (.awaiter (← group) x r)
 
 /-- As `awaitForwards`, but a deferred task sets `x`: it runs only once the await took it. -/
-def awaitDeferred (s : Stops) : M (BitVec 32) := do
+def awaitDeferred (s : Points) : M (BitVec 32) := do
   let r ← word 0
   let x ← word 0
   cancelOnceSeen s x r (.deferrer (← group) x r)
 
 /-- A canceled awaiter requests its two tasks one after another. -/
-def awaitOrder (s : Stops) : M (BitVec 32) := do
+def awaitOrder (s : Points) : M (BitVec 32) := do
   let r ← word 0
   let x ← word 0
   let own ← group
@@ -246,7 +246,7 @@ def awaitOrder (s : Stops) : M (BitVec 32) := do
 
 /-- Another thread adds a task to the group of `main` once `main` has set `x`. The model rejects a
 group that takes another thread's task (`Thread.join`), so the run where it does is `.illegal`. -/
-def lateAdd (useAwait : Bool) (s : Stops) : M (BitVec 32) := do
+def lateAdd (useAwait : Bool) (s : Points) : M (BitVec 32) := do
   let r ← word 0
   let x ← word 0
   let g ← group
@@ -260,7 +260,7 @@ def lateAdd (useAwait : Bool) (s : Stops) : M (BitVec 32) := do
 
 /-- The first test of `Io.futexWait` without (`stop = false`, the model) and with a scheduling
 point before it: `r` gets 2 if the wait is canceled, plus 1 if the next point is. -/
-def waitCanceled (stop : Bool) (w : BitVec 32) (s : Stops) : M (BitVec 32) := do
+def waitCanceled (stop : Bool) (w : BitVec 32) (s : Points) : M (BitVec 32) := do
   let r ← word 9
   let x ← word 0
   let g ← group
@@ -286,7 +286,7 @@ def render : Sched.Out (BitVec 32) → String
   | some (.ok (v, _)) => toString v.toNat
 
 /-- The sorted set of results of `client` under every schedule, and the number of schedules. -/
-def outcomes (s : Stops) (client : Stops → M (BitVec 32)) : IO (List String × Nat) := do
+def outcomes (s : Points) (client : Points → M (BitVec 32)) : IO (List String × Nat) := do
   let main := (client s).run' ()
   let mut pre := #[]
   let mut seen : List String := []
@@ -303,7 +303,7 @@ def outcomes (s : Stops) (client : Stops → M (BitVec 32)) : IO (List String ×
     if runs > 3000000 then throw (IO.userError "the search did not end")
   return (seen, runs)
 
-def expect (name : String) (s : Stops) (client : Stops → M (BitVec 32)) (want : List String) :
+def expect (name : String) (s : Points) (client : Points → M (BitVec 32)) (want : List String) :
     IO Unit := do
   let (got, runs) ← outcomes s client
   IO.println s!"{name}: {got} ({runs} schedules)"
@@ -323,7 +323,7 @@ def model : IO Unit := do
       ("awaitOrder", awaitOrder, ["0", "1"], ["0"]),
       ("lateAdd to a cancel", lateAdd false, ["0", illegal], ["0"]),
       ("lateAdd to an await", lateAdd true, ["0", illegal], ["0"])] :
-      List (String × (Stops → M (BitVec 32)) × List String × List String)) do
+      List (String × (Points → M (BitVec 32)) × List String × List String)) do
     expect name {} client all
     expect s!"{name}, before" before client old
 
