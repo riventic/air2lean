@@ -2612,6 +2612,34 @@
       },
       "block_sha256": "1a5b56ed8c4d2ec863190f9ee71d7a4168882fc0cdaea652d142cf4f2fa57cdd"
     },
+    "tests/roadmap/air-semantics/mutations.py#reads-wf-entries-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "block_sha256": "425d9191995c3feda2d550672f35bb7299ef37a2a3adc6187cb82c17e36f9c20"
+    },
+    "tests/roadmap/air-semantics/mutations.py#reads-wf-own-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "block_sha256": "425d9191995c3feda2d550672f35bb7299ef37a2a3adc6187cb82c17e36f9c20"
+    },
+    "tests/roadmap/air-semantics/mutations.py#reads-wf-running-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "block_sha256": "425d9191995c3feda2d550672f35bb7299ef37a2a3adc6187cb82c17e36f9c20"
+    },
+    "tests/roadmap/air-semantics/mutations.py#reads-wf-threads-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "block_sha256": "425d9191995c3feda2d550672f35bb7299ef37a2a3adc6187cb82c17e36f9c20"
+    },
     "tests/roadmap/air-semantics/mutations.py#retload-bitless-loaded": {
       "killed_by": {
         "kind": "check",
