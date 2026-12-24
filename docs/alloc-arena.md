@@ -409,10 +409,11 @@ own vtable, and `fallocSpec` read in one thread (`FAllocSpec`). `specInv` is the
 
 * **Its state also holds `plain`** (`FAllocInv.holding`, `ZigLean/Sep/Iface/AllocHolding.lean`). `alloc` counts steps
   (its entry, its loop, the search of the free list), and a step is provable only from a credit or where no meter
-  runs. The contract names no resource of the caller besides the state and the fee, so one of them must exclude a
-  meter: `ArenaSpecFixed.Bound.no_spec_under_meter` shows it for **every** invariant that meets the contract for this
-  arena. Credits do not serve: the search costs a step per free node, and the contract tells a client nothing about
-  their number.
+  runs. The contract names no resource of the caller besides the state and the fee, so one of them must hold credits
+  or exclude a meter: `ArenaSpecFixed.Bound.no_spec_under_meter` shows that **no** invariant that meets the contract
+  for this arena holds next to a full meter. Credits do not serve: each call gives the state back while it uses
+  credits up, `free` refunds the fee, and the search costs a step per free node, a number that the contract does not
+  tell.
 * **It takes a request when its child takes `need len k` bytes** (`FAllocInv.fitting`), so that the contract holds
   without a hypothesis on the child's bound.
 

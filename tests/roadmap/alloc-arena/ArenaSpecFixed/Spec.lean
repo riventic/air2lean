@@ -37,7 +37,7 @@ theorem cAllocSpec : CAllocSpec vt ctx (Code.specInv CI γ e ctx) :=
 
 /-- The same through the arena's vtable. -/
 theorem cAllocSpec_dispatch : CAllocSpec (CVTable.dispatch tables fns) ctx (Code.specInv CI γ e ctx) :=
-  .dispatch ⟨rfl, rfl, rfl, rfl⟩ (cAllocSpec CI h γ e ctx)
+  .dispatch (impl := vt) ⟨rfl, rfl, rfl, rfl⟩ (cAllocSpec CI h γ e ctx)
 
 /-- **`FAllocSpec`**: the entries read in one thread, at every depth. -/
 theorem fallocSpec (fuel : Nat) : FAllocSpec FLogic.partial (vt.solo fuel) ctx (Code.specInv CI γ e ctx) :=

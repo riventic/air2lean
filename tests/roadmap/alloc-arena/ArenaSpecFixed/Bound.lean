@@ -67,7 +67,7 @@ theorem alloc_ticks : 0 < ticksOf (((Sched.soloRun 1000 (vt.alloc arena 8 0 0)).
 /-- **No specification of the arena has its state next to a full meter**: for every invariant `I` with
 `CAllocSpec vt arena I` whose `fits` admits 8 bytes, `I.own` and a fee do not hold right after `init` in a frame with
 the credit authority `●0`. The arena's own resources do (`creation` holds in every frame), so the state of an
-instance has to hold more: that no meter runs (`Code.specInv`). -/
+instance has to hold more: credits, or, as `Code.specInv` does, that no meter runs. -/
 theorem no_spec_under_meter (I : FAllocInv) (h : CAllocSpec vt arena I) (h8 : I.fits 8 0) :
     ¬ ∃ φ r rF, Holds mInit r rF ∧ (I.own ⋆ I.fee φ) r ∧ 0 < rF.gh.ac.auth .cred 0 := by
   rintro ⟨φ, r, rF, hh, ho, hF⟩
