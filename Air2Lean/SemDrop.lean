@@ -1098,6 +1098,10 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
           rw [dropBody_alone D F rest hD hF,
             Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19
               h20]
+          have he : (evalStep c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
+              liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
+            cases op <;> first | rfl | (simp [formation] at hform)
+          rw [he]
           refine Ub.silent (evalMem_silent c.func env id ty hform) fun v => ?_
           have h := (ih v).1 (henv.set hD (by simp only [hTx, beq_self_eq_true, Bool.or_true]) v) hrest
           rwa [execBody_off (dctx c b) id _ _ _ (EnvOff.unset id env ty v) hfree] at h

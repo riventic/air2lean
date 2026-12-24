@@ -150,7 +150,9 @@ theorem step_mem {α β : Type} {x : MemM α} (hx : StillM x) {k₁ k₂ : α �
     startAt m ((liftMem x >>= k₁).run fr) = startAt m ((liftMem x >>= k₂).run fr) := by
   rw [liftMem_bind_run, liftMem_bind_run, startAt_mem, startAt_mem]
   rcases hx m with h | ⟨e, h⟩ | ⟨a, h⟩ <;> rw [h]
-  exact hk a h
+  · rfl
+  · rfl
+  · exact hk a h
 
 end Steps
 

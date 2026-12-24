@@ -326,8 +326,9 @@ theorem execBody_erase (c : Ctx M) : ∀ l env,
 
 theorem execFunc_erase (prog : Prog) (call : Oracle M) (f : Func) (args : List Value) :
     execFunc prog call (eraseFunc f) args = execFunc prog call f args := by
-  exact (execFunc_of_body (r := .eq) prog call f _ args (congrArg (StateT.run · {})
-    (execBody_erase ⟨prog, f, args, call, fun _ => none⟩ f.body.toList fun _ => none).symm)).symm
+  refine (execFunc_of_body (r := .eq) prog call f (eraseBody f.body.toList).toArray args ?_).symm
+  exact congrArg (StateT.run · ({} : Frame))
+    (execBody_erase ⟨prog, f, args, call, fun _ => none⟩ f.body.toList fun _ => none).symm
 
 theorem execFunc_of_erase_eq (prog : Prog) (call : Oracle M) (f g : Func) (args : List Value)
     (h : eraseFunc f = eraseFunc g) : execFunc prog call f args = execFunc prog call g args := by

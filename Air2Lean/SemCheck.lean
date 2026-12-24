@@ -207,7 +207,6 @@ theorem execBody_trueHead (T : Op → Bool) (S : InstId → Bool) (c : Ctx M)
               (env.set x tx (.bool true))).run fr) ⊑ _
             rw [execBody_dropCheck c x tx i ti hck hfx hfi _
               (List.all_eq_true.mp List.all_takeWhile) env fr m]
-            exact PartialOrder.rel_refl
         · exact PartialOrder.rel_refl
       · exact PartialOrder.rel_refl
     · simp only [hhead, Bool.false_eq_true, ↓reduceIte]

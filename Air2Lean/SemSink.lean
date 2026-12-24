@@ -169,7 +169,9 @@ theorem step_eq {α β : Type} {x : StateT Frame M α} (hx : Still x) {k₁ k₂
   obtain ⟨y, hy, rfl⟩ := hx
   rw [liftMem_bind_run, liftMem_bind_run, startAt_mem, startAt_mem]
   rcases hy m with h | ⟨e, h⟩ | ⟨a, h⟩ <;> rw [h]
-  exact hk a
+  · rfl
+  · rfl
+  · exact hk a
 
 end Still
 

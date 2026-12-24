@@ -31,7 +31,8 @@ This is a compiler-correctness statement about `Sem`, not a program judgment or 
 
 namespace Air2Lean.Copies
 
-open Zig Air2Lean.Sem Air2Lean.Renumber Lean.Order
+open Zig hiding Env
+open Air2Lean.Sem Air2Lean.Renumber Lean.Order
 
 /-! ## The rewrite -/
 

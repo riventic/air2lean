@@ -498,8 +498,16 @@ is the scheduler's part, outside the function's meaning.
   fact by `rfl` (`air_f_atomic<n>`), and its `simp` calls keep the proof of every rewrite
   (`implicitDefEqProofs := false`): without it the kernel's check is exponential in the number of
   sync ops and state steps of the body.
-* **Canon.** The preservation theorems of the rewrites are about runs over memory. In a concurrent
-  function every fired rewrite stays on the `trusted-Canon` line.
+* **Canon.** The theorems about the Canon rewrites are stated once, for every body monad with the laws
+  `Sem.LawfulBody` (`Air2Lean/SemUb.lean`), which `Zig.MemM` and `Zig.ConcM` have
+  (`Air2Lean/SemTree.lean`). In `Zig.ConcM` a relation of two runs is one of two trees: they stop at
+  the same sync ops with the same memories, and agree for every answer and every memory in between; in
+  `≼`, up to illegal behaviour of the run before the rewrite, on every branch. No rewrite with a
+  theorem moves or drops a memory access past a sync op: `sinkPastChecks` passes only instructions
+  that leave the memory alone, a dropped comparison reads no memory (or has only still instructions
+  between it and its duplicate), and an item read folds two neighbours into one access of the same
+  bytes. So a concurrent function trusts the same rewrites as a sequential one, by the same native
+  bindings; `RenumberProgram.runConc_renumber` is `run_renumber` for `runConc`.
 
 Outside, with the reason in the certificate: a call that starts or joins a thread or waits on a
 futex. The translator replaces such a `std` call by a sync op with a spawn target or a key
@@ -826,7 +834,10 @@ rewrite skips them, `dropFunc` folds only neighbours), and the third pattern (`l
 `Raw.canonicalizeTraced` with `CanonCertificate.boundRel`. For example, on the 0.15.2 goldens
 `lists.allocatorWord` has an adjacent pointer and load and its `itemReads` appears on
 `ub-refined-Canon`. The whole-array loads in `slices.localArr` leave `itemReads` on
-`trusted-Canon`. The CLI test also checks the alignment boundary in `layout.lowByte` on
+`trusted-Canon`. For those no relation holds, not even `≼`: the function before reads every item and
+the function after one, so the race record differs, and a write of another item by another thread
+races only with the function before
+([kernel-checked](../tests/roadmap/air-semantics/CanonConc.lean)). The CLI test also checks the alignment boundary in `layout.lowByte` on
 0.16.0 and 0.17.1, where the item pointer has alignment 4 and `Drop.foldOk` requires 1.
 
 `dropDeadRuntimeLanePtrs` is covered by `Drop.execFunc_drop_ub` and by nothing stronger. The
@@ -1507,7 +1518,6 @@ Ordered by the functions they unlock in the committed examples:
 6. **Completeness of recursion with a loop** for functions in `Zig.MemM` and functions of slices: the loop
    lemmas are over the generated definitions, not over their approximations (`clique?`).
 7. **Concurrency**: the calls that start or join a thread or wait on a futex
-   ([§Concurrent functions](#concurrent-functions)), the reason of 15 exclusions; then the
-   preservation theorems of Canon in `Zig.ConcM`.
+   ([§Concurrent functions](#concurrent-functions)), reason 15 of the exclusions.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

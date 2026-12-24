@@ -1133,7 +1133,8 @@ theorem evalAtomic_cf (f : Func) (E : Env) (i : Inst) :
     · exact hstuck
     split
     case h_2 => exact hstuck
-    exact ok_bind fun _ => ok_bind fun _ => ok_pure rfl
+    refine ok_bind fun _ => ?_
+    split <;> exact ok_bind fun _ => ok_bind fun _ => ok_pure rfl
   case atomicRmw op ord p v =>
     simp only [evalAtomic]
     split
@@ -1164,7 +1165,8 @@ theorem evalAtomic_cf (f : Func) (E : Env) (i : Inst) :
     refine ok_bind fun ⟨q, a⟩ => ?_
     split
     · exact ok_bind fun _ => ok_bind fun _ => ok_bind fun _ => ok_pure (hopt _ (fun _ => rfl) _)
-    · have hd := atomicAt_bits hk
+    · rename_i d _ _
+      have hd := atomicAt_bits hk
       refine ok_bind fun x => ok_bind fun y => ?_
       have hnone : ∀ m, OkR ((fun o : Option Value => ∀ v, o = some v → v.noCell = true) ∘ Prod.fst)
           ((pure none : MemM (Option Value)).run m) := mok_pure nofun
@@ -1175,9 +1177,9 @@ theorem evalAtomic_cf (f : Func) (E : Env) (i : Inst) :
           exact mok_bind_lift (rok_ofBits hd b) fun v hv => mok_pure fun _ e => by cases e; exact hv
       unfold cmpxchgBits
       refine ok_map (Q := fun o => ∀ v, o = some v → v.noCell = true) ?_ fun o ho => by
-        cases o
-        · rfl
-        · exact ho _ rfl
+        cases o with
+        | none => rfl
+        | some v => exact hopt (fun _ : Unit => v) (fun _ => ho _ rfl) (some ())
       split
       · refine ok_bind fun _ => ok_callMC (mok_bind fun b => ?_)
         cases b
@@ -2638,6 +2640,9 @@ section Functions
 variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
   [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] [LoopMonad M]
 
+theorem returns_stuck {α : Type} {P : α → Prop} : Returns P (BodyMonad.mem (StateT.lift stuck) : M α) :=
+  LoopMonad.returns_mem fun _ _ h => by cases h
+
 /-- A function's value holds no address of a register local or of a read-only copy, under every
 oracle that keeps the contract. -/
 theorem execFunc_cellFree (prog : Prog) {o : Oracle M} (ho : Oracle.CellFree o) (f : Func)
@@ -2653,9 +2658,9 @@ theorem execFunc_cellFree (prog : Prog) {o : Oracle M} (ho : Oracle.CellFree o) 
         | refine LoopMonad.returns_bind hflow fun e he => ?_
         | refine LoopMonad.returns_bind (LoopMonad.returns_true _) fun _ _ => ?_)) <;>
       (obtain ⟨e, fr⟩ := e
-       cases e <;> first | exact LoopMonad.returns_pure he | exact LoopMonad.returns_mem (mok_lift rok_stuck))
+       cases e <;> first | exact LoopMonad.returns_pure he | exact returns_stuck)
   · simp only [execFunc, h, Bool.false_eq_true, ↓reduceIte]
-    exact LoopMonad.returns_mem (mok_lift rok_stuck)
+    exact returns_stuck
 
 /-- **Renaming instruction IDs preserves a function's execution** (V02, Canon `renumber`): for
 every function, every injective renaming, every argument list and every oracle that keeps the
@@ -2704,6 +2709,7 @@ end Functions
 
 section Fixpoint
 open Lean.Order
+variable {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, CCPO (M α)] [MonoBind M] [BodyMonad M Tgt] [LoopMonad M]
 
 theorem cellFree_adm : admissible (fun o : Oracle M => Oracle.CellFree o) := by
   apply admissible_pi; intro name
@@ -2720,7 +2726,7 @@ theorem run_cellFree (p : Prog) : Oracle.CellFree (run p) := by
   dsimp only
   split
   · exact execFunc_cellFree p ho _ vs
-  · exact LoopMonad.returns_mem (M := MemM) (mok_lift rok_stuck)
+  · exact returns_stuck (M := MemM)
 
 /-- `runOn p names` keeps the oracle contract too. -/
 theorem runOn_cellFree (p : Prog) (names : List String) : Oracle.CellFree (runOn p names) := by
@@ -2730,8 +2736,8 @@ theorem runOn_cellFree (p : Prog) (names : List String) : Oracle.CellFree (runOn
   split
   · split
     · exact execFunc_cellFree p ho _ vs
-    · exact LoopMonad.returns_mem (M := MemM) (mok_lift rok_stuck)
-  · exact LoopMonad.returns_mem (M := MemM) (mok_lift rok_stuck)
+    · exact returns_stuck (M := MemM)
+  · exact returns_stuck (M := MemM)
 
 /-- The semantics with concurrent functions keeps the oracle contract, after every schedule. -/
 theorem runConc_cellFree (Tgt : Type) (p : Prog) (names conc : List String) :
@@ -2742,7 +2748,7 @@ theorem runConc_cellFree (Tgt : Type) (p : Prog) (names conc : List String) :
   split
   · split
     · exact execFunc_cellFree p ho _ vs
-    · exact LoopMonad.returns_mem (M := Zig.ConcM Tgt) (mok_lift rok_stuck)
+    · exact returns_stuck (M := Zig.ConcM Tgt)
   · exact LoopMonad.returns_mem (M := Zig.ConcM Tgt) (runOn_cellFree p names name vs hvs)
 
 end Fixpoint
