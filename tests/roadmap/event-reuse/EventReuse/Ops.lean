@@ -29,10 +29,21 @@ omit [StructSite] in
 theorem cnt_le3 (x : X) : x.cnt ≤ 3 := by unfold X.cnt; split <;> omega
 
 omit [StructSite] in
+theorem cnt1_le {Y : ThreadId → X} {m : Mem} (_ : Shape Y m) : (Y 1).cnt ≤ 3 := cnt_le3 _
+
+omit [StructSite] in
+theorem cnt2_le {Y : ThreadId → X} {m : Mem} (_ : Shape Y m) : (Y 2).cnt ≤ 3 := cnt_le3 _
+
+omit [StructSite] in
 theorem cnt_hl : ({ ph := .hl } : X).cnt = 0 := rfl
 
 omit [StructSite] in
-theorem cnt_un : ({ ph := .un } : X).cnt = 3 := rfl
+/-- A task's store (`hl` to `un`), on either side of the sum in `R`. -/
+theorem cnt_un_l (n : Nat) : ({ ph := .un } : X).cnt + n = ({ ph := .hl } : X).cnt + n + 3 := by
+  show 3 + n = 0 + n + 3; omega
+
+omit [StructSite] in
+theorem cnt_un_r (n : Nat) : n + ({ ph := .un } : X).cnt = n + ({ ph := .hl } : X).cnt + 3 := rfl
 
 /-- What `main` reads after its wait. -/
 def Ph.val : Ph → Nat
@@ -68,7 +79,7 @@ theorem U.val_main {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U G rX m) {p
 
 section Lock
 
-variable (mi : MutexImpl Tgt) (hLc : L.c = mi.c) {p : Ptr} (hp : p = L.ptr) (io : Io)
+variable {ι : Type} (mi : MutexImpl Tgt ι) (hLc : L.c = mi.c) {p : Ptr} (hp : p = L.ptr) (io : ι)
   (hgv : (proto taskOf).Gives (mi.env io))
 
 include hLc hp hgv
@@ -124,10 +135,10 @@ theorem U_hold {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem} {t :
 
 section Event
 
-variable (ei : EventImpl Tgt) {p : Ptr} (hp : p = EV.ptr)
+variable {ι : Type} (ei : EventImpl Tgt ι) {p : Ptr}
 
 /-- **A task's `set`**, at `un`: to its end. -/
-theorem wp_set (io : Io) (hgv : (proto taskOf).Gives (ei.env io)) (hp : p = EV.ptr) {t : ThreadId}
+theorem wp_set (io : ι) (hgv : (proto taskOf).Gives (ei.env io)) (hp : p = EV.ptr) {t : ThreadId}
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hpP : rp.Plain)
     (hi : (proto taskOf).inv (upd G t (gO rp { ph := .un })) m) :
     (proto taskOf).WP t (ei.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
@@ -202,7 +213,7 @@ theorem ewait_live {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {g : Gh} (hg : g.2.ph
 
 /-- **`main`'s wait** of a round: the round's task has set the event, and its write happened before
 `main`. -/
-theorem wp_ewait (io : Io) (hgv : (proto taskOf).Gives (ei.env io)) (hp : p = EV.ptr) {q₀ q₁ : Ph}
+theorem wp_ewait (io : ι) (hgv : (proto taskOf).Gives (ei.env io)) (hp : p = EV.ptr) {q₀ q₁ : Ph}
     (hq : Waits q₀ q₁) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.Plain)
     (hi : (proto taskOf).inv (upd G 0 (gO rM { ph := q₀ })) m) :
     (proto taskOf).WP 0 (ei.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧

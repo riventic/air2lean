@@ -594,6 +594,22 @@ theorem inv_spawnK {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM : Res
     (by show FHeap.Disjoint rM.heap rP.heap; rw [(plain_ghost hpP).1]; exact FHeap.disjoint_empty _)
     rfl rfl rfl rfl fun r hR => R_spawn hk0 hGk hR
 
+/-- `main`'s first spawn. -/
+theorem inv_spawn1 {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} (hp : rM.Plain)
+    (hi : (proto taskOf).inv G m) (hg : G 0 = gO rM { ph := .pre })
+    (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
+    c = 1 ∧ ∃ rP, plain rP ∧
+      (proto taskOf).inv (upd (upd G 1 (gO rP { ph := .lk })) 0 (gO rM { ph := .w1 })) m' :=
+  inv_spawnK hp hi hg (.inl ⟨rfl, rfl, rfl⟩) hf
+
+/-- `main`'s second spawn, in the second round. -/
+theorem inv_spawn2 {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} (hp : rM.Plain)
+    (hi : (proto taskOf).inv G m) (hg : G 0 = gO rM { ph := .zr })
+    (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
+    c = 2 ∧ ∃ rP, plain rP ∧
+      (proto taskOf).inv (upd (upd G 2 (gO rP { ph := .lk })) 0 (gO rM { ph := .w2 })) m' :=
+  inv_spawnK hp hi hg (.inr ⟨rfl, rfl, rfl⟩) hf
+
 /-! ## The joins -/
 
 omit [StructSite] in
