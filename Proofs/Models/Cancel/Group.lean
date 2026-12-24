@@ -129,7 +129,8 @@ def TaskOk (s d : BitVec 32) : Bool → Prop
   | false => s = 0 ∧ d.toNat ≤ 3
   | true => Outcome (s, d)
 
-/-- Where `main` is: at its spawn, at its spin hint, at its join. -/
+/-- Where `main` is: at its spawn, at a stop before the take of the group (its spin hint and the one
+of `Group.cancel`), at its request or its join. -/
 inductive MPh where
   | spawn | hint | join
   deriving DecidableEq
@@ -650,6 +651,15 @@ theorem inv_cancel {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g 
   · rw [upd_ne _ _ (by decide)]; exact h1
   · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn u hu
 
+/-- The request to the task keeps the invariant at `main`'s request phase, as does `main`'s turn. -/
+theorem inv_request {G : ThreadId → Gh} {m m' : Mem} {tids : Array ThreadId}
+    {ph : MPh} {rG : Res} {W : Words} {g : Ptr} (hi : proto.inv (upd G 0 (.main ph rG W g)) m)
+    (hr : ((Thread.requestCancel tids).run m).run = some (.ok ((), m'))) :
+    proto.inv (upd G 0 (.main ph rG W g)) m' := by
+  rw [requestCancel_run] at hr
+  cases hr
+  exact inv_keep hi rfl rfl rfl rfl rfl rfl
+
 /-- The join: the task ended with `Outcome`; `main` takes its words back, next to the group's
 block. -/
 theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g : Ptr} {Ag : Nat}
@@ -705,13 +715,17 @@ theorem freed {G : ThreadId → Gh} {m₀ m : Mem} {rG r : Res} {W : Words} {g :
       simp [ownOf, hn u (by unfold ThreadId at *; omega), Gh.res]
       exact Res.owned_eq_empty rfl
 
-/-- `Group.cancel`'s request and drop as pure memory steps (`WP.liftMem_pure`). -/
-theorem requestCancel_pure (tids : Array ThreadId) (m : Mem) :
-    (Thread.requestCancel tids).run m = pure ((), { m with
-      scOff := m.scOffIf true, cancels := m.cancels ++ tids.filter (· != 0),
-      waiters := m.waiters.filter (fun w => !tids.contains w.1),
-      woken := m.woken ++ (m.waiters.filter (fun w => tids.contains w.1)).map (·.1) }) := rfl
+/-- `Group.cancel`'s requests (`WP.groupRequestC`): `main` keeps its part and its phase `join`. -/
+theorem wp_request {G : ThreadId → Gh} {m : Mem} {n : Nat} {rG : Res} {W : Words} {g : Ptr}
+    {tids : List ThreadId} {Q : Unit × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
+    (hi : Inv (upd G 0 (.main .join rG W g)) m) (hc : m.current = 0)
+    (h : ∀ G₁ m₁ k, proto.inv (upd G₁ 0 (.main .join rG W g)) m₁ → m₁.current = 0 →
+      Q ((), ()) G₁ m₁ k) :
+    proto.WP 0 ((groupRequestC tids : CM Tgt Unit Unit).run ()) Q G m n :=
+  WP.groupRequestC hi hc (fun _ _ _ _ _ hi _ hr => inv_request hi hr)
+    (fun _ _ hi => inv_keep hi rfl rfl rfl rfl rfl rfl) h
 
+/-- `Group.cancel`'s drop as a pure memory step (`WP.liftMem_pure`). -/
 theorem dropCancels_pure (tids : Array ThreadId) (m : Mem) :
     (Thread.dropCancels tids).run m = pure ((), { m with
       cancels := m.cancels.filter (fun u => !tids.contains u) }) := rfl
@@ -734,7 +748,7 @@ theorem main_spec (F : IoFutexImpl Tgt) (n : Nat) :
   have := FOwned.start0_facts (σ := ({} : Mem).place) (m := ({} : Mem)) rfl
   fsym [cancelClient, StateT.run'_eq (m := ConcM Tgt), word_init, FTriple.allocStackDrop,
     wp_async, groupCancelC,
-    wp_take, WP.liftMem_pure (requestCancel_pure _ _), inv_cancel, inv_keep', inv_join,
+    wp_take, wp_request, inv_cancel, inv_keep', inv_join,
     List.forIn_toArray (m := CM Tgt Unit), List.forIn_cons (m := CM Tgt Unit),
     List.forIn_nil (m := CM Tgt Unit),
     wp_pureOwned (dropCancels_pure _ _), word_load, enc_u32, freed, QM,

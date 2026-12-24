@@ -507,6 +507,16 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
   rw [upd_self] at h0; cases h0
   unfold groupAwaitC
   simp only [StateT.run_bind]
+  -- the stop before the take: `main` keeps its phase
+  refine WP.bind (WP.yieldC fun k _ => ⟨.main ph w h B, hi, fun G m₁ hg₁ hi₁ => ?_⟩)
+  have hi : Inv v (upd G 0 (.main ph w h B)) { m₁ with current := 0 } := by
+    rw [← hg₁, upd_same]; exact inv_current hi₁ 0
+  clear hi₁ hg₁ hma hsh
+  generalize hm : ({ m₁ with current := 0 } : Mem) = m at hi ⊢
+  have hc : m.current = 0 := by rw [← hm]
+  clear hm
+  obtain ⟨ph', w', h', B', h0, hB, hma, hsh⟩ := hi.main
+  rw [upd_self] at h0; cases h0
   rcases hph with ⟨rfl, hw⟩ | rfl
   · -- Fallback: the group is empty.
     subst w

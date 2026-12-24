@@ -242,13 +242,12 @@ theorem WP.groupRequestFrom {s : σ} {g : γ} {Q : Unit × σ → (ThreadId → 
     have hlt : c < tids.length := by
       rcases hcr with hcr | ⟨h0, -⟩
       · exact hcr
-      · exact absurd h0 (by simp only at h0 ⊢; omega)
+      · exact absurd (h0 : tids.length = 0) (by omega)
     have hu : tids[c]?.toArray = #[tids[c]] := by simp [List.getElem?_eq_getElem hlt]
     have hi₁' : P.inv (upd G₁ t g) { m₁ with current := t } := by
       rw [← hg, upd_same]; exact hcur _ _ hi₁
     refine WP.bind (WP.callMC (fun e he => ?_) fun _ m₂ hr => ?_)
     · simp [Thread.requestCancel, StateT.run_modify] at he
-      cases he
     · rw [hu] at hr
       have hi₂ := hstep _ _ _ _ (hall _ (List.getElem_mem hlt)) hi₁' rfl hr
       have hc₂ : m₂.current = t := by
