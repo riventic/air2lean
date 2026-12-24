@@ -120,10 +120,11 @@ def dialect_options(example):
     return {'float_semantics': semantics, 'no_libc': '--assume-no-libc' in words}
 
 
-def interpret(version, examples, air_dir, execute, log):
+def interpret(version, examples, air_dir, model, log):
     """Run Conformance.lean on each example's exported AIR (`air_dir/<ex>/*.json`, the
     AIR2LEAN_OUT_DIR of scripts/check.sh; None: exported here): {(example, fn): record}.
-    `execute`: run the functions inside the coverage on their inputs (else only classify them).
+    `model`: the directory of the generated model's outcomes, to run the functions inside the coverage on
+    their inputs, a concurrent one at the schedule of the model's outcome (None: only classify them).
     AIR of another Zig version is never interpreted as this version's."""
     records = {}
     with tempfile.TemporaryDirectory(prefix='air2lean-conformance.') as tmp:
@@ -146,7 +147,7 @@ def interpret(version, examples, air_dir, execute, log):
             manifest.append(entry)
         out = Path(tmp) / 'out.jsonl'
         (Path(tmp) / 'manifest.json').write_text(
-            json.dumps({'out': str(out), 'execute': execute, 'examples': manifest}))
+            json.dumps({'out': str(out), 'examples': manifest, **({'model': str(model)} if model else {})}))
         for command in ([sys.executable, '-B', str(ROOT / 'scripts/fixtures.py'), 'build', RUNNER],
                         [str(ROOT / 'tests/roadmap/.lake/build/bin' / RUNNER), str(Path(tmp) / 'manifest.json')]):
             run = subprocess.run(command, cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -318,8 +319,9 @@ def main():
     host = f'{platform.system()}-{platform.machine()}'
     log = sys.stdout
     examples, excluded = examples_of(version, host, requested)
+    diff_out = Path(args.diff_out).resolve()
     records = interpret(version, examples, Path(args.air_dir).resolve() if args.air_dir else None,
-                        not args.coverage_only, log)
+                        None if args.coverage_only else diff_out / 'lean', log)
     run, skip, table = print_coverage(records, excluded, log)
     ok = True
     if requested:
@@ -333,7 +335,6 @@ def main():
               'reasons': {reason: dict(zip(('functions', 'only', 'instructions'), row)) for reason, row in table.items()}}
     if not args.coverage_only:
         dr = load_script('diff-report')
-        diff_out = Path(args.diff_out).resolve()
         summary = Path(args.diff_report).resolve() if args.diff_report else diff_out / 'report.json'
         agreed, disagreements, stuck = compare(dr, version, records, run, diff_out, summary, host, log)
         cases = sum(agreed.values()) + len(disagreements) + sum(stuck.values())

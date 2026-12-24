@@ -134,6 +134,7 @@ partial def printOp : Op → Option String
   | .sliceLen sl => some s!"(.sliceLen {printVal sl})"
   | .slicePtr sl => some s!"(.slicePtr {printVal sl})"
   | .call c args => some s!"(.call {printVal c} {arr printVal args})"
+  | .aggregateInit es => some s!"(.aggregateInit {arr printVal es})"
   | .isNonNull a => some s!"(.isNonNull {printVal a})"
   | .isNull a => some s!"(.isNull {printVal a})"
   | .optPayload a => some s!"(.optPayload {printVal a})"
