@@ -1,5 +1,6 @@
 import ZigLean.Sep.Os.EnvClock
 import ZigLean.Sep.Core.Room
+import ZigLean.Sep.Fsym.AutoRules
 
 /-!
 # `std.time.Timer` (Zig 0.14.1 and 0.15.2)
@@ -60,8 +61,9 @@ theorem bytes_size (s p : Nat) : (bytes s p).size = 32 := by
   rw [bytes, Array.size_append, instBytes_size, instBytes_size]
 
 theorem bytes_started (s p : Nat) : (bytes s p).extract 0 (0 + 16) = instBytes s := by
-  rw [bytes, Array.extract_append, instBytes_size]
-  simp [← instBytes_size s]
+  rw [bytes, Array.extract_append, instBytes_size,
+    Array.extract_eq_self_of_le (by rw [instBytes_size]; decide),
+    Array.extract_eq_empty_of_le (by decide), Array.append_empty]
 
 theorem bytes_previous (s p : Nat) : (bytes s p).extract 16 (16 + 16) = instBytes p := by
   rw [bytes, Array.extract_append, instBytes_size,
@@ -70,8 +72,8 @@ theorem bytes_previous (s p : Nat) : (bytes s p).extract 16 (16 + 16) = instByte
 
 /-- The store of `previous`. -/
 theorem bytes_setPrevious (s p v : Nat) : writeBytes (bytes s p) 16 (instBytes v) = bytes s v := by
-  rw [writeBytes_eq, instBytes_size, bytes_size, bytes, Array.extract_append, instBytes_size]
-  simp [← instBytes_size s, bytes, instBytes_size]
+  rw [writeBytes_eq, instBytes_size, bytes_size, ← Nat.zero_add 16, bytes_started,
+    Array.extract_eq_empty_of_le (by rw [bytes_size]; decide), Array.append_empty, bytes]
 
 /-! ## `Instant.since` -/
 
@@ -135,16 +137,16 @@ theorem since_eq {v s : Nat} (hsv : s ≤ v) (hv : v < timespecLimit) (hd : v - 
   have e2 : ∀ a b : Nat, a * b < 2 ^ 64 → a < 2 ^ 64 → b < 2 ^ 64 →
       Zig.mul false (BitVec.ofNat 64 a) (BitVec.ofNat 64 b) = pure (BitVec.ofNat 64 (a * b)) := by
     intro a b h ha hb
-    rw [mul_ok (by rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha,
+    rw [Auto.mul_ok (by rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha,
       Nat.mod_eq_of_lt hb]; exact h), BitVec.ofNat_mul]
   have e3 : ∀ a b : Nat, a + b < 2 ^ 64 →
       Zig.add false (BitVec.ofNat 64 a) (BitVec.ofNat 64 b) = pure (BitVec.ofNat 64 (a + b)) := by
     intro a b h
-    rw [add_ok (by rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat]; omega), BitVec.ofNat_add]
+    rw [Auto.add_ok (by rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat]; omega), BitVec.ofNat_add]
   have e4 : ∀ a b : Nat, b ≤ a → a < 2 ^ 64 →
       Zig.sub false (BitVec.ofNat 64 a) (BitVec.ofNat 64 b) = pure (BitVec.ofNat 64 (a - b)) := by
     intro a b h ha
-    rw [sub_ok (by rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat]; omega)]
+    rw [Auto.sub_ok (by rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat]; omega)]
     congr 1
     apply BitVec.eq_of_toNat_eq
     rw [BitVec.toNat_sub_of_le (by rw [BitVec.le_def, BitVec.toNat_ofNat, BitVec.toNat_ofNat]; omega)]
@@ -173,7 +175,7 @@ theorem since_eq {v s : Nat} (hsv : s ≤ v) (hv : v < timespecLimit) (hd : v - 
 
 /-- **The hypothesis `ElapsedFits` is needed**: `Instant.since` panics on the readings `0` and
 `2^64`. -/
-theorem since_overflow : since (2 ^ 64) 0 = throw .overflow := by decide +kernel
+theorem since_overflow : since (2 ^ 64) 0 = throw .overflow := by rfl
 
 /-- The readings `0` and then `2^64` for good: monotone, and below the largest `timespec`. -/
 def overflowClock (env : Os.Env) : Os.Env := { env with clock := fun _ i => if i = 0 then 0 else 2 ^ 64 }
