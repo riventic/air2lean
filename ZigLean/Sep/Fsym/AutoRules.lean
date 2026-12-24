@@ -734,15 +734,24 @@ atom give (`isUndef_eq_false`). -/
   rw [show ptrObserve p = pure () by simp [ptrObserve, hu]]
   exact FTotalTriple.ret (Q := fun _ => P) ()
 
-/-- **The null test of an optional pointer** (`?*T`, `?[]T`) that is null or not `undefined`. -/
-@[fsym] theorem optPtrIsSome_step {o : Option Ptr} (hu : o.any Ptr.isUndef = false) :
-    FTotalTriple P (StateT.lift (optPtrIsSome o) : MemM Bool) (fun r => ⟪r = o.isSome⟫ ⋆ P) :=
-  result_step (fun h => ⟨_, optPtrIsSome_of h, rfl⟩) hu
+/-- **The null test of an optional pointer** (`?*T`, `?[]T`): `false` at null, else the payload is
+observed (`ptrObserve`). The walk splits at `o.isSome` first, as at a branch on it, so an assertion by
+cases on `o` (a list segment, an allocator's result) is opened before the payload's atoms have to
+show that it is not `undefined`. -/
+theorem optPtrIsSome_cases (o : Option Ptr) : optPtrIsSome o =
+    if o.isSome = true then optPayload o >>= fun p => ptrObserve p >>= fun _ => pure true
+    else pure false := by
+  cases o <;> rfl
 
-/-- `optPtrIsSome_step` of `== null`. -/
-@[fsym] theorem optPtrIsNull_step {o : Option Ptr} (hu : o.any Ptr.isUndef = false) :
-    FTotalTriple P (StateT.lift (optPtrIsNull o) : MemM Bool) (fun r => ⟪r = !o.isSome⟫ ⋆ P) :=
-  result_step (fun h => ⟨_, optPtrIsNull_of h, rfl⟩) hu
+/-- `optPtrIsSome_cases` of `== null`. -/
+theorem optPtrIsNull_cases (o : Option Ptr) : optPtrIsNull o =
+    if o.isSome = true then optPayload o >>= fun p => ptrObserve p >>= fun _ => pure false
+    else pure true := by
+  cases o with
+  | none => rfl
+  | some p => cases h : p.isUndef <;> simp [optPtrIsNull, optPtrIsSome, optPayload, ptrObserve, h] <;> rfl
+
+attribute [fsym_norm] optPtrIsSome_cases optPtrIsNull_cases Option.isSome_map
 
 /-- The payload of an error union that holds one (`try`, `catch unreachable`). -/
 @[fsym] theorem unwrapPayload_step {α : Type} (e : Except ErrName α) (h : Zig.isNonErr e = true) :

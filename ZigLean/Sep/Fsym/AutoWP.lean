@@ -151,18 +151,6 @@ theorem WP.liftMem_checkIndex {w : Nat} {len i : BitVec w}
     P.WP t (ConcM.liftMem (checkIndex len i) : ConcM Tgt Unit) Q G m n :=
   WP.liftMem_pure (by rw [checkIndex_of_lt hlt]; rfl) rfl h
 
-/-- **The null test of an optional pointer** that is not `undefined` (as `optPtrIsSome_step` of a
-thread's walk): no stop, no error, the memory as it is. -/
-theorem WP.liftMem_optPtrIsSome {o : Option Ptr} {Q : Bool → (ThreadId → γ) → Mem → Nat → Prop}
-    (hu : o.any Ptr.isUndef = false) (h : Q o.isSome G m n) :
-    P.WP t (ConcM.liftMem (StateT.lift (optPtrIsSome o) : MemM Bool) : ConcM Tgt Bool) Q G m n :=
-  WP.liftMem_pure (by rw [optPtrIsSome_of hu]; rfl) rfl h
-
-theorem WP.liftMem_optPtrIsNull {o : Option Ptr} {Q : Bool → (ThreadId → γ) → Mem → Nat → Prop}
-    (hu : o.any Ptr.isUndef = false) (h : Q (!o.isSome) G m n) :
-    P.WP t (ConcM.liftMem (StateT.lift (optPtrIsNull o) : MemM Bool) : ConcM Tgt Bool) Q G m n :=
-  WP.liftMem_pure (by rw [optPtrIsNull_of hu]; rfl) rfl h
-
 /-! ## The facts of a step's run (`@[fsym_run]`)
 
 A segment's rule gives the continuation the step's run (`(x.run m).run = some (.ok (a, m'))`);
@@ -368,7 +356,6 @@ attribute [fsym] WP.liftMem_native
 -- (after the general pure step: tried first, they leave facts instead of a run's equation)
 attribute [fsym] WP.liftMem_liftR
 attribute [fsym] WP.liftMem_add WP.liftMem_sub WP.liftMem_mul WP.liftMem_checkIndex
-  WP.liftMem_optPtrIsSome WP.liftMem_optPtrIsNull
 
 -- the total forms first: the rules are tried last-registered first, so a partial protocol
 -- takes the partial triple (no termination needed) and a turn-counting one the total triple
