@@ -48,7 +48,7 @@
  "src": {
   "file": "reject_items.zig",
   "module": "reject_items",
-  "decl_line": 22
+  "decl_line": 20
  },
  "params": [
   0
@@ -123,7 +123,7 @@
   },
   {
    "k": "struct",
-   "name": "reject_items.structOptPtrToInt__struct_232",
+   "name": "reject_items.structOptPtrToInt__struct_225",
    "module": "root",
    "layout": "auto",
    "fields": [

@@ -58,6 +58,8 @@ GATES = {
     "tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/Writer/EnvWriter16.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/Writer/EnvWriter17.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/event-reuse/EventReuse/GroupRuns.lean": "tests/roadmap/event-reuse/check.sh",
+    "tests/roadmap/event-reuse/EventReuse/GroupSpec.lean": "tests/roadmap/event-reuse/check.sh",
     "tests/roadmap/futures/EnvRead/FuturesEnv16.lean": "tests/roadmap/futures/check.sh",
     "tests/roadmap/vector-layouts/StridedChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
     "tests/roadmap/vector-layouts/StridedLanesChecks.lean": "tests/roadmap/vector-layouts/strided.sh",

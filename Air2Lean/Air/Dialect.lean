@@ -149,6 +149,14 @@ def bitCastAutoItems : ZigVersion → Bool
   | v0_14_1 | v0_15_2 => true
   | v0_16_0 | v0_17_1 => false
 
+/-- `codegen.zig`'s `generateSymbol`, which the self-hosted backends share, misplaces the fields of a
+constant tuple with a comptime field: up to 0.15.2 it pads a field up to the unaligned offset of a
+comptime field after it, not to the next runtime field
+(`docs/upstream/stage2-comptime-tuple-constant.md`). -/
+def misplacesComptimeTuple : ZigVersion → Bool
+  | v0_14_1 | v0_15_2 => true
+  | v0_16_0 | v0_17_1 => false
+
 /-- Comptime lane pointers into bit-packed vectors have native evidence
 (`tests/roadmap/vector-layouts`: `probe.zig` and `lanes.zig` with the stock compiler of each
 version), so `normalize` models them as bit-pointers; so do those into element-stride vectors of
@@ -502,6 +510,9 @@ structure Dialect where
   /-- The profile's CPU features (`profile.features`); none for a legacy profile. A rule that
   depends on the CPU reads its feature here (`f16MulAdd`: `fullfp16`). -/
   features : Array String := #[]
+  /-- The profile's `link_libc`; `none` when the export does not record it. It selects std's thread
+  implementation (`usesPthreads`). -/
+  linkLibc : Option Bool := none
   /-- `--float-semantics` (`FloatSemantics`): which float functions the model, and so the AIR
   interpreter (`Air2Lean/Sem.lean` §Floats), states. -/
   floatSemantics : FloatSemantics := .ieee
@@ -511,6 +522,12 @@ namespace Dialect
 
 /-- The dialect of a hand-built function: `version` with the legacy profile's facts. -/
 def ofVersion (version : ZigVersion) : Dialect := { version }
+
+/-- `std.Thread.use_pthreads` on Linux and macOS: libc is linked, which macOS requires
+(`Target.requiresLibC`). An export that does not record `link_libc` counts as one without libc
+(fail closed). -/
+def usesPthreads (d : Dialect) : Bool :=
+  d.os == "macos" || (d.os == "linux" && d.linkLibc == some true)
 
 /-- The profile's code generator (`Backend`). -/
 def backendKind (d : Dialect) : Backend :=
@@ -641,6 +658,25 @@ def f80Arith (d : Dialect) : Bool :=
 /-- The build mode is one that LLVM optimizes. -/
 def optimized (d : Dialect) : Bool :=
   ["ReleaseSafe", "ReleaseFast", "ReleaseSmall"].contains d.buildMode
+
+/-- The compiler may compute a transcendental call itself (`Zig.LibmImpl.folds`): LLVM folds a call on
+a known operand with its host's libm, or rewrites it to another call, in every mode except Debug
+(docs/architecture-audit/2026-12-08-libm-fold.md). The C backend's output goes through a C compiler
+that may do the same at a level that the profile does not record. Zig's own x86_64 and wasm backends
+emit the call. An unknown build mode or backend counts as folding: more results are then possible.
+(`optimized` decides the unknown mode the other way for its own purpose.) -/
+def libmFolds (d : Dialect) : Bool :=
+  match d.backendKind with
+  | .llvm => d.buildMode != "Debug"
+  | .x86_64 | .wasm => false
+  | .c | .unrecorded | .legacy => true
+
+/-- The only builds without a compiler's own results. -/
+theorem libmFolds_eq_false_iff (d : Dialect) : d.libmFolds = false ↔
+    d.backend = "stage2_llvm" ∧ d.buildMode = "Debug" ∨ d.backend = "stage2_x86_64" ∨
+      d.backend = "stage2_wasm" := by
+  unfold libmFolds backendKind
+  split <;> rename_i h <;> split at h <;> simp_all
 
 /-- The lowering of an `f16` `@mulAdd` differs between the functions of one program: Zig 0.17.1 on
 an aarch64 CPU without `fullfp16`, in a build that LLVM does not optimize (Debug). There LLVM selects
@@ -908,6 +944,14 @@ def misplacesEuPayload (d : Dialect) : Bool :=
   match d.backendKind with
   | .llvm | .wasm | .legacy | .unrecorded => true
   | .x86_64 | .c => false
+
+/-- The dialect may use a backend with the constants of `ZigVersion.misplacesComptimeTuple`;
+`codegen/llvm.zig` and `codegen/c.zig` have constants of their own. `Check.lean`'s `checkConstant`
+fails closed for it. -/
+def misplacesComptimeTuple (d : Dialect) : Bool :=
+  d.version.misplacesComptimeTuple && match d.backendKind with
+  | .x86_64 | .wasm | .unrecorded => true
+  | .llvm | .c | .legacy => false
 
 end Dialect
 

@@ -130,6 +130,8 @@ The file then contains:
 * `f_run` (no certified calls) or `f_sound` + `f_complete` + `f_eq` (calls, recursion):
   **equality** of that selected-domain least fixpoint and the generated definition. The
   unrestricted `run program` remains the meaning of the complete source program.
+* A function in `Zig.MemM` that calls certified functions is not in `table`: its `f_run` is the equality
+  with `run program` itself ([§Callers with memory](#callers-with-memory)).
 
 The proofs are generic: one `simp only` with the `air_sem` simp set (`Air2Lean/SemAttr.lean`)
 after one unfolding of the generated definition, and fixpoint induction over a generated
@@ -163,11 +165,11 @@ Per instruction family, the emission strategy and its proof obligation:
 | Blocks and branches | `block`/`br`, `cond_br`, `switch_br` on an integer, `ret`, `unreach`, `trap` | `match ← … with \| .br<n> …`, `if`, `if`-chain | normalization (the exits are literal constructors) | **done** |
 | Memory through pointers | `load`/`store` of integers, `bool`, pointers; `struct_field_ptr` of a non-`packed` struct; pointer `bitcast`; pointer `==`/`!=`/order | `Zig.load`/`Zig.store`, `Zig.ptrProject p (·.add off)` (`pure p` at offset 0), `Zig.ptrEqAddr` | normalization over the same `Zig.MemM` (equal memory) | **done** (plain single/many pointers; not `allowzero`, `volatile`, bit-pointers) |
 | Pointer arithmetic and slices | `ptr_add`/`ptr_sub`, `ptr_elem_ptr`/`slice_elem_ptr`, `ptr_elem_val`, `slice_elem_val`, `slice_len`, `slice_ptr`; slice parameters | `Zig.ptrProject p (·.elem size i)` (`·.elemSub`), `Zig.load … (p.elem size i)`, `Zig.checkIndex` then the item load; `Zig.Slice` | normalization; an item projection by zero bytes is `pure p` (`ptrProject_elem_zero`) | **done** for functions in `Zig.MemM` (plain slices, with or without a sentinel: not `volatile`, not `allowzero`); slicing (`slice`, `array_to_slice`), `@memset`/`@memcpy`/`@memmove`, `@fieldParentPtr` and slice field pointers in `Sem` (§Bulk memory, slicing and parent pointers of `Air2Lean/Sem.lean`; the certificates still exclude slicing, whose bounds the translator checks from the operand's definition, and `for`-length checks); `slice_elem_ptr`, and items of an array or vector pointer, check their index against the item count on both sides (`Zig.checkIndex`; `Sem.checkCount`, which a constant in-range index normalizes away, as the translator omits it) |
-| Pure-function slices | a `[]const T` parameter of a function without memory | an `Array` that the caller read (`Zig.readSlice`); `Zig.index`, `Zig.len` | a view ([§Pure-function slices](#pure-function-slices)): `_view` by normalization, `_step` up to read entries | **done** for integer and `bool` items, a function that reads memory only through its slices and passes only its own slice parameters to the functions it calls (`_call`, `_run` or `_sound`); a caller in `Zig.MemM` is excluded |
+| Pure-function slices | a `[]const T` parameter of a function without memory | an `Array` that the caller read (`Zig.readSlice`); `Zig.index`, `Zig.len` | a view ([§Pure-function slices](#pure-function-slices)): `_view` by normalization, `_step` up to read entries | **done** for integer and `bool` items, a function that reads memory only through its slices and passes only its own slice parameters to the functions it calls (`_call`, `_run` or `_sound`), and a caller in `Zig.MemM` (`_callee`, `_run` or `_sound`; [§Callers with memory](#callers-with-memory)) |
 | Optionals and error unions | `is_null`/`is_non_null`, `optional_payload`, `wrap_optional`, `is_err`/`is_non_err`, `unwrap_errunion_payload`/`_err`, `wrap_errunion_payload`/`_err`, `try`; their constants | `Option α`, `Except Zig.ErrName α`; `Zig.optPayload`, `Zig.isErr`, `Zig.unwrapPayload`, `Zig.unwrapErr`; `try` a `match` | normalization: the generated value encoded (`Value.ofOpt`, `Value.ofExcept`) and one lemma per operation (`optGet_ofOpt`, …) | **done** as values (registers, returns, calls) for payloads that are integers, `bool` or `void`; not pointer optionals, not in memory (`is_null_ptr`, `optional_payload_ptr`, …), not as parameters yet |
 | Enums and names | enum parameters, results and register locals; `is_named_enum_value`, `tag_name`, `error_name` | the generated inductive type (a structure for a non-exhaustive enum) with `toBits`, `ofInt?`, `isNamed`, `tagName`; `errorNameOf` | per enum, lemmas that relate a value to its tag (`<E>.ofBits_bits`, `<E>.inv`, `<E>.named`, `<E>.tagName`); `errorName` for the error names; then normalization. The generic parts are in `Air2Lean/SemNames.lean` (`valOk_enum`, `tagNameIn_tree`, `errorNameIn_idxOf`) | **done** for an integer tag; a certificate's program has the name blocks (`Sem.withNames`), not the global blocks |
 | Error sets | error parameters and results; `bitcast` between error sets, `@intFromError`, `@errorFromInt`, `cmp_lte_errors_len` | `Zig.ErrName`; `Zig.errorIn`, `Zig.intFromErrorIn`, `Zig.errorFromIntIn` on `errorTable` | normalization. The Lean type `Zig.ErrName` has every name, so a parameter of a declared set adds a hypothesis `e<i>` to `f_step`, `f_run` and `f_complete`: the argument is one of the set's errors (`valOk_err_contains`). `f_fix` and `f_sound` need none | **done**; with a parameter of a declared set, a function that has a loop or a slice parameter is excluded, and one that makes certified calls has no `_complete`; a cast of an error union and a comparison of errors are excluded |
-| Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done** for pure functions; memory callers get `_sound` only; a recursive memory clique charges its frame in both (`Program.framed`: `Zig.enterFrame`/`Zig.leaveFrame`, STK-01) |
+| Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done**; a recursive function in `Zig.MemM` or with a slice parameter that has a loop gets `_sound` only; a recursive memory clique charges its frame in both (`Program.framed`: `Zig.enterFrame`/`Zig.leaveFrame`, STK-01) |
 | Loops | `loop`/`repeat` | a separate `f.loop<n>` definition under `Zig.loop` with an `f.again<n>` predicate | loop commutation ([§Loops](#loops)) | **done** (`loop_comm` in `Zig.MemM`, `loop_comm_pure` in `Zig.M`) |
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | normalization: the semantics allocates at the `alloc`, which is equal when only `arg`, `dbg_stmt` and other `alloc`s come before it ([§Locals](#locals)) | **done** (allocated before any effect, at the top level) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
@@ -302,9 +304,9 @@ Canon proofs rest, says that an arm reads nothing of the body). A function with 
 therefore outside the conformance run with a reason of its own (`Sem.exactDivChecked`, read from
 the AIR, not from the translator).
 
-Outside: the transcendental functions (`sin` … `log10`): the model's `Zig.Float.libm` is opaque
-(premise MTH-02), a function with no definition, so the generated code states no meaning that the
-interpreter could restate; they stay stuck until a libm contract (F02) defines one. `@sqrt`,
+Outside: the transcendental functions (`sin` … `log10`): the generated call
+(`Zig.Float.libmCall`) picks one of a family of opaque functions by a word of the oracle (premise
+MTH-02), so the generated code states no value that the interpreter could restate; they stay stuck. `@sqrt`,
 `@floor`, `@ceil`, `@trunc`, `@round` and `@abs` are AIR instructions of their own and run. Float
 vectors are the vector family's. An example translated with `--float-semantics compiler-rt`
 (`floatops`, `examples/<ex>/translate.args`) runs at that mode: `conformance.py` hands the
@@ -380,16 +382,64 @@ function's own callers. The certificate instantiates it once per function:
 * `f_answer` is the statement for the program itself (`run`). A callee without memory has it from
   its own `_run` or `_eq` (`runOn_eq_run`: the certified functions are closed under calls), a view from
   `f_call`. `f_run` restates it for a caller that read the items, in the form of `f_step`.
-* Recursive views have it by one fixpoint induction (`run_view_le`), whose step is `f_call`. That gives
-  every run with a behaviour (`RelLe true`), so these functions, their callers and the callers of a
-  function with soundness only end in `f_sound`, not `f_run`: the missing direction is that the AIR
-  terminates when the generated definition does.
+* Recursive views have it by two fixpoint inductions. The one over the program (`run_view_le`), whose step is
+  `f_call`, gives every run of the AIR that has a behaviour (`RelLe true`). The one over the generated
+  definitions (`f_complete`, by the clique's own `fixpoint_induct`) gives the converse: the AIR terminates
+  when the generated definition does. Its step replaces the clique by an approximation, `viewApprox_<k>`
+  answers the calls by it, and `execFunc_viewCalls_ge` composes them. A recursive function that also has a
+  loop has the first direction only and ends in `f_sound`, and so do its callers.
 
 Outside stay a call with a slice that is not the function's own parameter, or at another item type or
-alignment (`viewCallsOf`), and a caller in `Zig.MemM`: it reads the items itself before the call where the
-AIR's callee reads some of them, so the caller goes on from memories that differ in read entries. That
-needs a congruence of a whole `Zig.MemM` run up to read entries, which the view (whose runs stay at `m₀`)
-does not give.
+alignment (`viewCallsOf`).
+
+#### Callers with memory
+
+A function in `Zig.MemM` that calls a function of slices reads the slices whole (`Zig.readSlice`) before
+the call. Its AIR callee reads the items that it needs. From the call on, the two sides run from memories
+with other read entries and another number of accesses in the running thread's clock.
+`Air2Lean/SemReads.lean` and `Air2Lean/SemCallers.lean` relate the two runs:
+
+* **Memories up to reads.** `Near m m'`: every field but the footprint and the running thread's clock is
+  equal; the footprints are equal without the plain reads of the running thread, and the running thread's
+  clock (also where its other accesses recorded it) agrees in every component but its own. It is an
+  equivalence on the memories whose bookkeeping fits the running thread (`Mem.ReadsWf`, below).
+* **The congruence.** `ReadCongr x`: from two such memories `x` has the same value or error, or no
+  behaviour on both, and leaves two such memories. Every memory step of the interpreter has it, since the
+  race check (`Near.raceCheck_eq`), the end of a block (`Near.freeRaces_eq`) and a recorded access
+  (`Near.record`) do. `run_congr` lifts it to a run of any program, with loops and recursion. Three
+  primitives of `Zig.MemM` do not have it, because they observe the reads themselves: `Zig.naEnter` and
+  `Zig.naMark` (the scopes of `noalias` parameters count footprint entries) and `Zig.Thread.forkWith` (a
+  child starts with its parent's clock). The interpreter runs none of them. A new arm of `Sem.evalMem`
+  needs its own lemma, or `ReadCongr.evalMem` does not build.
+* **The hypothesis** `Mem.ReadsWf m` on the start memory: the running thread has a clock, no recorded access
+  and no other thread has observed an access of it that it has not made yet, and its next access has
+  observed its earlier ones. A memory at program start has it (`readsWf_ofGlobals`) and a run keeps it
+  (`run_congr`: `Near.left`). None of its four conditions can go.
+* **The error of a read.** A slice may have an item that the callee never reads, and that item may be
+  undefined or race. The generated caller then ends in that error, where the program has a value. So the
+  statement `RelN ReadErr` has this case beside agreement: the conservative direction, as for a
+  function of slices itself.
+
+`tests/roadmap/air-semantics/ReadCongr.lean` has the kernel-checked counterexamples: the three primitives,
+the conditions of `Mem.ReadsWf`, and the read error; `mutations.py` weakens each condition.
+
+The certificate (`callersCert`) answers the calls of a caller by `callGen`, over the generated definitions
+with the slices read first. `f_step` is the normalization over it, `f_callee` says that a function of the
+program answers as `callGen` from memories up to reads (`Agrees`), and `f_run` restates it for one call. The
+callee may be a function of slices, one certified by an equality, or another such caller; the slice may be any
+value, not only a parameter. A clique of callers goes by the same two inductions (`agrees_recursive` and
+`f_complete`, whose step is `agrees_run_step`).
+
+A caller that reaches no function of slices has no reads to forget: its `f_callee` and `f_run` are equalities
+of the whole run, memory included, by its callees' equalities (`run_eq`), and for a clique by
+`run_le_recursive` and `f_complete` (`le_run_step`).
+
+A clique with a loop, and a caller of a function with soundness only, ends in `f_sound`: it says nothing where
+the program has no behaviour.
+
+Outside stay a caller without memory, a caller where it or a callee has a parameter of a declared error set
+(the calls are answered only at arguments of the parameters' types, which the Lean type of an error does not
+say), and a callee of slices that returns a pointer.
 
 ### Canonicalization (V02)
 
@@ -1045,14 +1095,14 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `errors` | `parseDigit` (an error-union return), `digitOrZero` (a call, `is_non_err`, both unwraps); `sumDigits` (a slice parameter, a loop, a `try` of `parseDigit`) | `_eq`; `sumDigits`: `_view`, `_run` up to reads |
 | `options` | `find` (a slice parameter, an optional return); `findOr`, `firstIndexPlusOne` (they pass the slice on to `find`) | `_view`; `find`: `_step`, the others `_run`, up to reads |
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
-| `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run`; `sumTo`, `addDown`: `_sound` |
-| `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`) | `_run`; `sumSlice`: `_view`, `_step` up to reads |
+| `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
+| `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `total` (passes an array's items on to `sumSlice`) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`: `_run` up to reads |
 | `threads` | `writeFlag` (memory) | `_run` |
 | `vectors` | `sMod`, `sRem` | `_run` |
 | `iogroup` | `debug.assert` | `_run` |
 | `asm`, `atomics`, `floatconv`, `floats`, `variants` | — | — |
 
-35 of the 146 functions of these 14 examples certify. Every other function is listed in its
+36 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
@@ -1065,7 +1115,7 @@ certificate with the first reason found:
 | a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
 | a slice parameter whose items are not integers or `bool` (structs, floats) | 3 |
 | an operand, a load, a `switch` or a result outside the fragment | 2 each |
-| a call of a function outside the fragment, or one certified at the call boundary only; a comparison of non-integers; a register local read before it is set | 4 |
+| a call of a function outside the fragment; a comparison of non-integers; a register local read before it is set | 3 |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files certify the same functions in
@@ -1232,7 +1282,7 @@ causal controls on fabricated outcomes.
   expected one and every other function is listed; every function has exactly one
   `trusted-Canon` line of known rewrites in pipeline order, and none lists `renumber` (its native
   binding holds for every committed example); flag misuse is rejected; no `sorry`, `admit` or
-  `native_decide`; a certified memory function with calls has `_sound`.
+  `native_decide`; a certified memory function with calls has `_run`.
 * `tests/roadmap/air-semantics/CanonBinding.lean` (run by `test_lean.py`): the native bindings'
   causal controls, for the debug-ID map and for `renumberBound` (an injective renaming binds; a
   collapsed ID, a changed operand or changed metadata does not).
@@ -1245,6 +1295,9 @@ causal controls on fabricated outcomes.
 * `tests/roadmap/air-semantics/CanonSink.lean`: the two boundaries of `sinkPastChecks` (no
   refinement in `⊑`; past a call not `≼` for every oracle), the instance of the function theorem
   (`sinkAt_ub`) and the causal controls of `sinkBound`.
+* `tests/roadmap/air-semantics/CanonCopyCast.lean` (`lake env lean --run`): a copy read through a
+  cast to a stricter alignment is not its value (`cast_not_refined`), and `forwardReadOnlyCopies`
+  leaves it alone ([audit](architecture-audit/2026-12-24-canon-copy-cast.md)).
 * `tests/roadmap/air-semantics/CanonCheck.lean` (`lake env lean --run`): the three boundaries of
   `dropTrueChecks` (`0 <= x` no equality; `x <= x + y` and a duplicate pointer comparison after a
   call not `≼`), the instance of the function theorem (`zero_le`), the causal controls of
@@ -1325,9 +1378,8 @@ instruction. Each theorem unfolds only its own function.
 
 Ordered by the functions they unlock in the committed examples:
 
-1. **Memory callers of view functions**: a congruence of a `Zig.MemM` run up to read entries
-   ([§Pure-function slices](#pure-function-slices)); no committed example needs it. Then the missing
-   direction (termination) for recursive views.
+1. **Termination** for recursive functions of slices and for callers with memory, whose theorems say
+   nothing where the program has no behaviour ([§Pure-function slices](#pure-function-slices)).
 2. **Certificates over memory values** (the arms exist, no committed example certifies one):
    optionals and error unions in memory (`pointers.setOpt`, `pointers.bumpOpt`), aggregates and
    enums (`basic.weightedTardiness`, `variants`), floats and vectors.
@@ -1337,8 +1389,8 @@ Ordered by the functions they unlock in the committed examples:
    allocated after an effect, nested loops in a function with escaping locals.
 5. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)), with the placement
    obstruction of [§Locals](#locals) for `forwardReadOnlyCopies`.
-6. **Completeness for memory callers**: `pointers.sumTo` and `pointers.addDown` have `_sound`
-   only.
+6. **Completeness of recursion with a loop** for functions in `Zig.MemM` and functions of slices: the loop
+   lemmas are over the generated definitions, not over their approximations (`clique?`).
 7. **Concurrency**: a step relation over `Zig.ConcM` (atomics, threads, futex); then the
    `Thread.*` and `Io.*` functions that the 25 concurrent exclusions are.
 

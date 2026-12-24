@@ -500,6 +500,31 @@ def Ghost.stackStart (S : Nat) : Ghost :=
 theorem stackStart_intro (S : Nat) : stackStart S (gres (Ghost.stackStart S)) :=
   gres_sep (cur_intro 0) (gres_sep (sp_intro 0 S 0) ⟨rfl, rfl, rfl⟩)
 
+theorem _root_.Zig.Mem.fitFrom_congr {m m' : Mem} (hb : m'.blocks = m.blocks) (size align : Nat) :
+    ∀ fuel A, m'.fitFrom size align fuel A = m.fitFrom size align fuel A
+  | 0, _ => rfl
+  | fuel + 1, A => by
+    simp only [Mem.fitFrom, hb]
+    split
+    · rfl
+    · exact fitFrom_congr hb size align fuel _
+
+/-- The place of the main thread's reserve does not depend on the oracle's words. -/
+theorem _root_.Zig.Mem.reserveAt?_oracle (m : Mem) (t : ThreadId) (S : Nat)
+    (arbitrary : Array (BitVec 64)) :
+    ({ m with arbitrary } : Mem).reserveAt? t S = m.reserveAt? t S := by
+  have h : ({ m with arbitrary } : Mem).firstFit S 16 = m.firstFit S 16 :=
+    Mem.fitFrom_congr (m := m) (m' := { m with arbitrary }) rfl ..
+  unfold Mem.reserveAt? Mem.reserveAt?.fit
+  rw [h]
+  rfl
+
+theorem _root_.Zig.Mem.withStack_oracle (m : Mem) (S : Nat) (arbitrary : Array (BitVec 64)) :
+    ({ m with arbitrary } : Mem).withStack S = { m.withStack S with arbitrary } := by
+  unfold Mem.withStack
+  rw [Mem.reserveAt?_oracle]
+  split <;> rfl
+
 /-- A budget changes only the stack states: the memory invariant stays. -/
 theorem _root_.Zig.Mem.FSeq.withStack {m : Mem} (hs : m.FSeq) (S : Nat) : (m.withStack S).FSeq := by
   unfold Mem.withStack

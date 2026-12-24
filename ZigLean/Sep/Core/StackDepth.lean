@@ -18,6 +18,11 @@ for the per-thread stack budget of the memory model (MM-18, `Mem.stacks`). Keys 
 * `cred` is the credits' key (frame authority), `spent` the receipts of steps run,
   `unmetered` the plain mode of steps and `noStack` the fact that no thread has a stack budget
   (`ZigLean/Sep/Core/MemAuth.lean`).
+* `turn` is the key of the turns that a thread may spend or give away (frame authority), `duty ℓ`
+  that of the duty to act at level `ℓ` (`docs/research/C13.md`, "Wait tokens: the design").
+
+Two tables say how a key behaves: `AKey.hasAuth` (it may have a frame authority) and
+`AKey.memRead` (the memory reads it).
 
 `StackAuth m c` is the memory-authority conjunct about the whole ghost cell `c` (resource and
 frame): every thread with a budget has exactly one `sp` fragment, the live entries of each
@@ -90,18 +95,35 @@ inductive AKey where
   | unmetered
   | noStack
   | cur
+  | turn
+  | duty (ℓ : Nat)
   deriving DecidableEq
 
 /-- The authoritative counter cell of the full-state logic (`Ghost.ac`): the stack tokens, the
-credits, the step receipts and the plain-mode facts. -/
+credits, the step receipts, the plain-mode facts, the turns and the duties. -/
 abbrev KCell := ACell AKey (Nat × Nat)
 
-/-- The thread of a key (none for the credits, the step keys, `noStack` and `cur`). -/
+/-- The thread of a key (none for the credits, the step keys, `noStack`, `cur`, the turns and the
+duties). -/
 def AKey.tid : AKey → Option ThreadId
-  | .cred | .spent | .unmetered | .noStack | .cur => none
+  | .cred | .spent | .unmetered | .noStack | .cur | .turn | .duty _ => none
   | .sp t => some t
   | .blk t _ => some t
   | .frm t _ => some t
+
+/-- **The authority keys**: the keys that may have a frame authority `●N`, which bounds their
+counted fragments, so that no judgment makes one from nothing. No other key has an authority
+(`MemAuth.onlyAuth`), so a step may add a fragment of it. -/
+def AKey.hasAuth : AKey → Bool
+  | .cred | .turn => true
+  | .sp _ | .blk _ _ | .frm _ _ | .spent | .unmetered | .noStack | .cur | .duty _ => false
+
+/-- **The keys that the memory reads** (`MemAuth`): it decides their fragments or meters their
+authority. The turns and the duties are ghost state of the scheduler's turns
+(`docs/research/C13.md`), of which the memory knows nothing (`MemAuth.congrRead`). -/
+def AKey.memRead : AKey → Bool
+  | .cred | .sp _ | .blk _ _ | .frm _ _ | .spent | .unmetered | .noStack | .cur => true
+  | .turn | .duty _ => false
 
 /-- The key of the token of stack entry `e` of thread `t` at logical depth `ℓ`: its block's,
 or (a frame) its depth's. -/

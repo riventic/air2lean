@@ -3,7 +3,11 @@
  "zig_version": "0.14.1",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "handles.joinByArg",
@@ -761,6 +767,7 @@
    "size": "one",
    "const": false,
    "child": 23,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -788,6 +795,7 @@
    "size": "one",
    "const": true,
    "child": 25,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -804,21 +812,27 @@
    "fields": [
     {
      "name": "completion",
-     "ty": 26
+     "ty": 26,
+     "offset": 24
     },
     {
      "name": "child_tid",
-     "ty": 27
+     "ty": 27,
+     "offset": 16
     },
     {
      "name": "parent_tid",
-     "ty": 28
+     "ty": 28,
+     "offset": 20
     },
     {
      "name": "mapped",
-     "ty": 29
+     "ty": 29,
+     "offset": 0
     }
-   ]
+   ],
+   "abi_size": 32,
+   "abi_align": 8
   },
   {
    "k": "other",
@@ -832,21 +846,27 @@
    "fields": [
     {
      "name": "alloc",
-     "ty": 30
+     "ty": 30,
+     "offset": 0
     },
     {
      "name": "resize",
-     "ty": 31
+     "ty": 31,
+     "offset": 8
     },
     {
      "name": "remap",
-     "ty": 32
+     "ty": 32,
+     "offset": 16
     },
     {
      "name": "free",
-     "ty": 33
+     "ty": 33,
+     "offset": 24
     }
-   ]
+   ],
+   "abi_size": 32,
+   "abi_align": 8
   },
   {
    "k": "struct",
@@ -856,9 +876,12 @@
    "fields": [
     {
      "name": "raw",
-     "ty": 34
+     "ty": 34,
+     "offset": 0
     }
-   ]
+   ],
+   "abi_size": 1,
+   "abi_align": 1
   },
   {
    "k": "struct",
@@ -868,9 +891,12 @@
    "fields": [
     {
      "name": "raw",
-     "ty": 28
+     "ty": 28,
+     "offset": 0
     }
-   ]
+   ],
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "int",

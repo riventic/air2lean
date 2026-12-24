@@ -92,6 +92,9 @@ def source_0 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "errors.digitOrZero"
 (@_root_.List.toArray
@@ -486,6 +489,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 0)
@@ -548,6 +552,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Nat)
 (@_root_.Option.none
 @_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -614,6 +619,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 0)
@@ -666,6 +672,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Nat)
 (@_root_.Option.none
 @_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -732,6 +739,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 0)
@@ -784,6 +792,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Nat)
 (@_root_.Option.none
 @_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -848,6 +857,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Nat)
 (@_root_.Option.none
 @_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1047,6 +1057,9 @@ def source_1 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "errors.parseDigit"
 (@_root_.List.toArray
@@ -1560,6 +1573,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 0)
@@ -1622,6 +1636,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Nat)
 (@_root_.Option.none
 @_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1688,6 +1703,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 0)
@@ -1752,6 +1768,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 0)
@@ -1804,6 +1821,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Nat)
 (@_root_.Option.none
 @_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1868,6 +1886,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Nat)
 (@_root_.Option.none
 @_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2054,6 +2073,9 @@ def source_2 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "errors.sumDigits"
 (@_root_.List.toArray
@@ -3188,6 +3210,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 0)
@@ -3250,6 +3273,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Nat)
 (@_root_.Option.none
 @_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -3316,6 +3340,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 0)
@@ -3385,6 +3410,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 0)
@@ -3449,6 +3475,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 0)
@@ -3518,6 +3545,127 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 0)
@@ -3582,59 +3730,6 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
@@ -3677,16 +3772,16 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Nat
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 8)
+(nat_lit 1)
 (@_root_.instOfNatNat
-(nat_lit 8))))
+(nat_lit 1))))
 (@_root_.Option.some
 @_root_.Nat
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 8)
+(nat_lit 1)
 (@_root_.instOfNatNat
-(nat_lit 8))))
+(nat_lit 1))))
 (@_root_.List.toArray
 @_root_.Nat
 (@_root_.List.nil
@@ -3698,6 +3793,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Nat)
 (@_root_.Option.none
 @_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -3763,69 +3859,6 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Option.none
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -3892,6 +3925,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 0)
@@ -3944,6 +3978,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Nat)
 (@_root_.Option.none
 @_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -4008,6 +4043,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Nat)
 (@_root_.Option.none
 @_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -4455,6 +4491,7 @@ theorem sumDigits_loop7_body (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.
   simp only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
+    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | (split <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk]))
@@ -4549,6 +4586,7 @@ theorem sumDigits_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (BitVec 8))
     | (refine bind_congr_ok _ _ (fun r hr => sumDigits_loop7_exits m₀ a0 p0 hs0 r0 _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨h1, h2⟩
        cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | (split <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk]))

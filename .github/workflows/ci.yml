@@ -1153,7 +1153,7 @@ jobs:
           # The drop, sink, true-check and tag theorems' kernel-checked boundaries and the controls
           # of their native bindings (each fails on a wrong outcome). Their imports are built from
           # the files.
-          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines; do
+          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines CanonCopyCast; do
             python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
             lake env lean --run tests/roadmap/air-semantics/$file.lean
           done
@@ -1162,8 +1162,9 @@ jobs:
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed
       # by SemArms.lean or CanonRewrites.lean and, for an arm a committed certificate exercises, by
       # that certificate's theorems; a weakened hypothesis of the view theorem (Air2Lean/SemView.lean)
-      # is killed by SemView.lean's own proof, ViewGlobals.lean its counterexample. The sources are
-      # the same for every Zig version: one row.
+      # is killed by SemView.lean's own proof, ViewGlobals.lean its counterexample, and one of the
+      # congruence of a run (Air2Lean/SemReads.lean) by that module's, ReadCongr.lean its
+      # counterexample. The sources are the same for every Zig version: one row.
       - name: AIR semantics mutants
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
         run: |
@@ -2125,6 +2126,12 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/idle-loops/check.sh
 
+      # C13: the progress theorem under weak fairness without each of its conditions, a futex wait
+      # that returns without a wake, and a polling loop that never sees a store; with mutants.
+      - name: Progress under weak fairness, counterexamples (C13)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/fair-progress/check.sh
+
       # C02: thread-local storage. Retained 0.16.0/0.15.2 exports translate unchanged; per-thread
       # counters over every schedule; a use after the owning thread ended never returns.
       - name: Thread-local storage instances, initialization and lifetime
@@ -2134,10 +2141,10 @@ jobs:
           lake build ZigLean.Sep.Thread.ThreadTls ZigLean.Sep.Thread.ThreadFacts
           bash tests/roadmap/thread-locals/check.sh
 
-      # C07: detached threads. The retained 0.16.0 export translates unchanged and the other
-      # versions are rejected; `detachGlobal` over every schedule; kernel witnesses on the
-      # translated code (a detached reader of a dead frame, a join after a detach, a race with a
-      # detached writer), the hand-written witnesses and the detach mutants.
+      # C07: detached threads. The exports of every version and target translate alike, except
+      # Linux without libc on 0.15.2 and 0.14.1 (rejected); `detachGlobal` over every schedule;
+      # kernel witnesses on the translated code (a detached reader of a dead frame, a join after
+      # a detach, a race with a detached writer), the hand-written witnesses and the detach mutants.
       - name: Detached threads (C07)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: |
@@ -2165,6 +2172,13 @@ jobs:
       - name: Cancelable condition wait (C14)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-cancel/check.sh
+
+      # C14: `reset` and a second use. std's `Io.Event` over every `Io` (0.17.1, 0.16.0) with a
+      # client over every schedule and its mutants; `Thread.WaitGroup` (0.15.2, 0.14.1) with
+      # `reset` and `isDone` meets its contract.
+      - name: Event and wait group used twice (C14)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/event-reuse/check.sh
 
       # Two nested mutexes with a lock order (engine ledger #two-lock-product): the client over
       # every `MutexImpl`, the wrong clients' negatives, and the mutants of its Zig source.

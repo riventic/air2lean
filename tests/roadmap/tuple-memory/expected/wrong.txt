@@ -13,3 +13,14 @@ inStruct: 0xffffffa6
 unionPayload: 0x46
 # The optional error of `struct { ?error{A,B}, usize }` dropped:
 errPairFail: 0x9
+# The value of a comptime field left out, which only the code holds:
+comptimeTuple: 0x2244
+comptimeMixed: 0x10
+# The runtime fields around a comptime field stored without the padding between them:
+comptimeByteAt2: 0x22
+# An error coerced into a larger set by its position in the set, not by its name
+# (`error{ Odd, Big }` into `error{ Big, Other, Odd }`):
+coerceUnionOdd: 0x7d0
+coerceOptionalOdd: 0x2
+# The error of a tuple's optional field lost in the coercion:
+coerceTupleErr: 0x3

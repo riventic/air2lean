@@ -55,16 +55,6 @@ def isMatchingConstraint (outputs : Nat) (c : String) : Bool :=
   | some k => k < outputs
   | none => false
 
-/-- Validate immutable declared error names in linear expected time, without repeatedly
-running quadratic list deduplication for each instruction that references a domain. -/
-def validErrorDomainNames (names : Array String) : Bool := Id.run do
-  if names.size > 65535 then return false
-  let mut seen : Std.HashSet String := {}
-  for name in names do
-    if name.isEmpty || seen.contains name then return false
-    seen := seen.insert name
-  return true
-
 /-- A value's storage can contain symbolic error fragments. Pointer pointees are checked
 separately: the representation of the pointer itself does not encode its child's bytes. -/
 partial def hasErrorStorage (types : Array Ty) (id : TyId) (seen : Array TyId := #[]) : Bool :=
@@ -297,10 +287,10 @@ its fields stay in declaration order, each at its predecessor's end rounded up t
 alignment, the size is the last end rounded up to the tuple's alignment, and the alignment is the
 largest field alignment. A zero-bit field takes no storage; its exported offset names no byte (0
 from Zig 0.16), so it is not compared. (A comptime field, which a zero-bit tuple field is before
-Zig 0.16, is outside the subset: `Schema.unmodeledAttrs`, rejected by `checkTy`.) A tuple whose
-size is not a multiple of its alignment (a zero-bit field's alignment counts for the alignment but
-not for the size: `struct { u8, [0]u64 }` has size 1 and alignment 8,
-`docs/upstream/tuple-size-alignment.md`) is rejected: its array items would not be aligned. -/
+Zig 0.16, is no field here: `ComptimeFields.erase`.) A tuple whose size is not a multiple of its
+alignment (a zero-bit field's alignment counts for the alignment but not for the size:
+`struct { u8, [0]u64 }` has size 1 and alignment 8, `docs/upstream/tuple-size-alignment.md`) is
+rejected: its array items would not be aligned. -/
 def tupleLayoutError? (offsets : Array Nat) (fields : Array (Nat × Nat)) (size align : Nat) :
     Option String := Id.run do
   unless offsets.size == fields.size do
@@ -1815,6 +1805,14 @@ def CheckCtx.checkVolatile (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
             cx.fail line s!"built-in std model '{name}' has no volatile contract (argument \
               type {aty}): {guidance}"
 
+/-- The device contract declares the asm op: a device event (`Zig.vasm`, L13), also where the
+allowlist has the op as an environment read. -/
+def Op.isDeclaredAsm (device : Option DeviceContract) (op : Op) : Bool :=
+  match op with
+  | .asm source _ clobbers outputs inputs =>
+    (device.bind (·.asm? source (asmConstraints outputs inputs) clobbers.toList)).isSome
+  | _ => false  -- keep: only `asm` can be declared
+
 /-- Inline asm effects (L13, A01). An M21 `opaque` asm op is a repeatable function of its
 inputs, which is sound only for input-determined instructions. So every asm must match the
 reviewed allowlist (`Air2Lean/AsmAllowlist.lean`: template, ordered constraints, clobbers,
@@ -1826,12 +1824,10 @@ checked by `checkOp` (M21). -/
 def CheckCtx.checkAsmEffect (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let .asm source isVolatile clobbers outputs inputs := op | return
   let constraints := asmConstraints outputs inputs
-  -- A device contract's declaration of an environment read keeps it a device event (L13).
-  let declared := (cx.device.bind (·.asm? source constraints clobbers.toList)).isSome
   if let some entry := op.asmAllowEntry? cx.targetArch then
     if entry.semantics == .spinHint && !op.isSpinHint then
       cx.fail line s!"asm {source.quote} is allowlisted as a spin hint, which has no operands"
-    unless entry.semantics == .envRead && declared do return
+    unless entry.semantics == .envRead && op.isDeclaredAsm cx.device do return
   -- A spin hint off its target's list stays rejected: the emitter would make it a hint, not an event.
   if op.isSpinHint then
     cx.fail line s!"spin hint {source.quote} is not allowlisted for target \
@@ -2352,29 +2348,13 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         cx.fail line "a cast between a slice (a pointer and a length) and a type that is not a \
           slice is outside the subset: Zig has no such cast (`@ptrCast` of a slice casts its \
           `.ptr`), and the two sides are different values in the model"
+      -- Sema's in-memory coercion of an aggregate, optional or error union (`return f();` into a
+      -- larger error set): the value itself.
+      if inMemoryCoercion? cx.types cx.layouts aty ty then return line
       let bothErrors := isError (cx.types[aty]?) && isError (cx.types[ty]?)
-      -- Duplicate finite error-union IDs preserve the same symbolic decoder only
-      -- when ordered declared names, payload identity and all representation metadata agree.
-      let sameFiniteErrorUnion := ((do
-        let .errorUnion aset apayload ← cx.types[aty]? | none
-        let .errorUnion bset bpayload ← cx.types[ty]? | none
-        let .errorSet (some anames) ← cx.types[aset]? | none
-        let .errorSet (some bnames) ← cx.types[bset]? | none
-        let a ← cx.layouts[aty]?
-        let b ← cx.layouts[ty]?
-        let ae ← cx.layouts[aset]?
-        let be ← cx.layouts[bset]?
-        let _ ← cx.types[apayload]?
-        let payload ← cx.layouts[apayload]?
-        -- Distinct IDs of one payload type (same entry and layout) decode identically.
-        let samePayload := apayload == bpayload ||
-          (cx.types[apayload]? == cx.types[bpayload]? && cx.layouts[apayload]? == cx.layouts[bpayload]?)
-        return samePayload && anames == bnames && validErrorDomainNames anames &&
-          a.size.isSome && a.align.isSome && ae.size.isSome && ae.align.isSome &&
-          payload.size.isSome && payload.align.isSome && a == b && ae == be : Option Bool)).getD false
       -- A Zig ≤0.16 representation cast decides its error storage itself (`reprBitSize`: the
       -- compilation's codes in the items on 0.14.1/0.15.2, rejected otherwise).
-      if aty != ty && !bothErrors && !sameFiniteErrorUnion &&
+      if aty != ty && !bothErrors &&
           (hasErrorStorage cx.types aty || hasErrorStorage cx.types ty) &&
           !cx.bitCast.any (reprCastApplies · cx.types aty ty) then
         cx.fail line "an opaque bitcast involving optional, aggregate or error-union error storage is outside the finite symbolic error-storage fragment"
@@ -4648,6 +4628,10 @@ private partial def checkConstant (f : Func) (index : OperandTypes) (expected : 
     for (v, k) in elems.zipIdx do recur fields[k]!.2 v
   | .agg _ elems, .tuple fields =>
     unless elems.size == fields.size do fail
+    if f.dialect.misplacesComptimeTuple && (f.layouts[expected]?.any (·.comptimeFields)) then
+      throw s!"{f.name}: a constant tuple with a comptime field (type {expected}) is outside the \
+        {f.dialect.backend} profile: Zig {f.dialect.version} writes its runtime fields at wrong \
+        offsets (codegen.zig generateSymbol, docs/upstream/stage2-comptime-tuple-constant.md)"
     for (v, k) in elems.zipIdx do recur fields[k]! v
   -- `Io.Group.init`, the only constant of the handle type (`Json.lean`'s `parseVal`).
   | .agg _ elems, .ioGroup => unless elems.isEmpty do fail
@@ -5175,6 +5159,9 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
       throw s!"{f.name}: model callee '{callee}' is not qualified for this Zig version: \
         {model.symbol} qualified Zig {", ".intercalate (model.zigVersions.toList.map toString)}; \
         no reviewed std source for Zig {f.dialect.version}"
+    if let some why := model.targetGap? f.dialect then
+      throw s!"{f.name}: model callee '{callee}' is not qualified for this target with Zig \
+        {f.dialect.version}: {why}"
   if let some fn := osFn? callee f.allocatorModel then
     checkOsCall f callee fn args ret index
   else if let some fn := allocFn? callee f.allocatorModel then

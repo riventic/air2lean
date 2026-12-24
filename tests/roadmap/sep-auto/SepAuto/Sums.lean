@@ -109,6 +109,34 @@ example : True := by
     have : EUpd (fee true 3 ⋆ fee false 2) (fee false 3 ⋆ fee true 2) := by fsym_entail
   trivial
 
+/-- Turns (`ZigLean/Sep/Core/Turns.lean`) are counted as credits are: a step frames them, and a
+count is split off the sum. -/
+theorem turns_split (R : FAssn) (n : Nat) :
+    FTTotalTriple (R ⋆ credits 1 ⋆ turns (n + 3)) Zig.tick
+      (fun _ => turns 1 ⋆ R ⋆ turns (n + 2)) := by
+  fsym
+
+/-- Turns that are not used are dropped. -/
+theorem turns_paid (R : FAssn) : EUpd (turns 3 ⋆ R) (R ⋆ turns 2) := by
+  fsym_entail
+
+/-- A duty stays next to a step. -/
+theorem duty_framed (R : FAssn) (ℓ : Nat) :
+    FTTotalTriple (duty ℓ ⋆ R ⋆ credits 1) Zig.tick (fun _ => R ⋆ duty ℓ) := by
+  fsym
+
+/-- Rejected: no update makes a turn. -/
+example : True := by
+  fail_if_success
+    have : EUpd (turns 1) (turns 2) := by fsym_entail
+  trivial
+
+/-- Rejected: a duty is not given up in silence (`EUpd.duty_drop` does it by name). -/
+example (R : FAssn) : True := by
+  fail_if_success
+    have : EUpd (duty 0 ⋆ R) R := by fsym_entail
+  trivial
+
 /-- error: @[fsym_plan] SepAuto.Sums.fee_add: `SepAuto.Sums.fee` already has the sum law SepAuto.Sums.fee_add -/
 #guard_msgs in
 attribute [fsym_plan] fee_add

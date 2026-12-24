@@ -166,14 +166,15 @@ abbrev prim (L : FLock γ) : FPrim γ :=
   FPrim.ofWords L C.toFPlace .out (fun p => p.busy = false)
     (fun (sig : Bool) g => cond sig (C.sx g) (C.cx g))
     (fun W => W = C.S ∨ W = C.Ep) (fun _ => C.Live L) (C.Inv L)
-    (fun W t g p q h m m' => (CPh.Next (C.ph g) p ∨ (C.cx g ∧ CPh.Leave (C.ph g) p)) ∧
-      ((q = L.ph g ∧ h = L.held g) ∨
-        ((L.ph g = .out ∨ (L.ph g = .away ∧ (C.ph g).isReg = true)) ∧
+    (fun W t G p q h m m' =>
+      (CPh.Next (C.ph (G t)) p ∨ (C.cx (G t) ∧ CPh.Leave (C.ph (G t)) p)) ∧
+      ((q = L.ph (G t) ∧ h = L.held (G t)) ∨
+        ((L.ph (G t) = .out ∨ (L.ph (G t) = .away ∧ (C.ph (G t)).isReg = true)) ∧
           (q = .out ∨ (q = .away ∧ p.waits = true)) ∧
           h = rnil)) ∧
       C.MStep W t m m' ∧
-      (C.Ep.hist m' = C.Ep.hist m ∨ ∃ q n h, C.ph g = .inc q n h ∧ p = .wk n q h) ∧
-      C.SigStep t (C.ph g) p m m' ∧ C.Live L g)
+      (C.Ep.hist m' = C.Ep.hist m ∨ ∃ q n h, C.ph (G t) = .inc q n h ∧ p = .wk n q h) ∧
+      C.SigStep t (C.ph (G t)) p m m' ∧ C.Live L (G t))
     (fun q => q = .out ∨ q = .holds)
 
 /-- **The window** (module doc): every registered waiter on its way to its futex wait
@@ -294,9 +295,9 @@ variable {W : Word 32 4} {t : ThreadId} {m m' : Mem}
 
 theorem nextMsg (hs : C.MStep W t m m') : m.nextMsg ≤ m'.nextMsg := by
   cases hs with
-  | @op M hw hc hop _ _ =>
+  | @op M hw hc hop hcs _ =>
     have hs : FStepIn (fun _ => none) { m with current := t } m' := by
-      exact Word.actualRun_fstep hw hc (fun _ _ _ => rfl) hop
+      exact Word.actualRun_fstep hw (.self hc hcs) hc (fun _ _ _ => rfl) hop
     exact hs.nextMsg
   | @sleep M _ _ hr _ _ =>
     subst M
@@ -310,9 +311,9 @@ theorem atomics (hs : C.MStep W t m m') (hF : Heap)
     (hW : ∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) :
     ∃ σ, AMap hF { m with current := t } { m' with current := t } σ := by
   cases hs with
-  | @op M hw hc hop _ _ =>
+  | @op M hw hc hop hcs _ =>
     have hs : FStepIn hF { m with current := t } m' := by
-      exact Word.actualRun_fstep hw hc hW hop
+      exact Word.actualRun_fstep hw (.self hc hcs) hc hW hop
     obtain ⟨σ, ha⟩ := hs.atomics
     exact ⟨σ, ha.withCurrent (t := t) rfl⟩
   | @sleep M _ _ hr _ _ =>
@@ -323,9 +324,9 @@ theorem atomics (hs : C.MStep W t m m') (hF : Heap)
 
 theorem threads (hs : C.MStep W t m m') : m'.threads = m.threads := by
   cases hs with
-  | @op M hw hc hop _ _ =>
+  | @op M hw hc hop hcs _ =>
     have hs : FStepIn (fun _ => none) { m with current := t } m' := by
-      exact Word.actualRun_fstep hw hc (fun _ _ _ => rfl) hop
+      exact Word.actualRun_fstep hw (.self hc hcs) hc (fun _ _ _ => rfl) hop
     exact hs.threads
   | @sleep M _ _ hr _ _ =>
     subst M
@@ -336,9 +337,9 @@ theorem threads (hs : C.MStep W t m m') : m'.threads = m.threads := by
 theorem clocks (hs : C.MStep W t m m') (u : Nat) :
     VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true := by
   cases hs with
-  | @op M hw hc hop _ _ =>
+  | @op M hw hc hop hcs _ =>
     have hs : FStepIn (fun _ => none) { m with current := t } m' := by
-      exact Word.actualRun_fstep hw hc (fun _ _ _ => rfl) hop
+      exact Word.actualRun_fstep hw (.self hc hcs) hc (fun _ _ _ => rfl) hop
     exact hs.clock u
   | @sleep M hw hc hr _ _ =>
     subst M
@@ -351,9 +352,9 @@ theorem clocks (hs : C.MStep W t m m') (u : Nat) :
 theorem others (hs : C.MStep W t m m') {u : Nat} (hu : u ≠ t) :
     m'.clocks[u]! = m.clocks[u]! := by
   cases hs with
-  | @op M hw hc hop _ _ =>
+  | @op M hw hc hop hcs _ =>
     have hs : FStepIn (fun _ => none) { m with current := t } m' := by
-      exact Word.actualRun_fstep hw hc (fun _ _ _ => rfl) hop
+      exact Word.actualRun_fstep hw (.self hc hcs) hc (fun _ _ _ => rfl) hop
     exact hs.others u hu
   | @sleep M hw hc hr _ _ =>
     subst M
@@ -364,8 +365,8 @@ theorem others (hs : C.MStep W t m m') {u : Nat} (hu : u ≠ t) :
 
 theorem cells (hs : C.MStep W t m m') {l : Zig.Loc} (hl : ¬ W.In l) : m'.heap l = m.heap l := by
   cases hs with
-  | @op M hw hc hop _ _ =>
-    exact (Word.actualRun_rest hw hc hop).heap l hl
+  | @op M hw hc hop hcs _ =>
+    exact (Word.actualRun_rest hw (.self hc hcs) hc hop).heap l hl
   | @sleep M _ _ hr _ _ =>
     subst M
     rfl
@@ -388,8 +389,8 @@ theorem block (hs : C.MStep W t m m') {b : BlockId} {blk : Block} (hb : m.blocks
     ∃ blk', m'.blocks[b]? = some blk' ∧ blk'.live = blk.live ∧
       blk'.bytes.size = blk.bytes.size ∧ blk'.kind = blk.kind := by
   cases hs with
-  | @op M hw _ hop _ _ =>
-    exact Word.actualRun_block hw hop hb
+  | @op M hw hc hop hcs _ =>
+    exact Word.actualRun_block hw (.self hc hcs) hop hb
   | @sleep M _ _ hr _ _ =>
     subst M
     exact ⟨blk, hb, rfl, rfl, rfl⟩
@@ -399,8 +400,8 @@ theorem block (hs : C.MStep W t m m') {b : BlockId} {blk : Block} (hb : m.blocks
 theorem lockLoc (hs : C.MStep W t m m') {L : LockWord} (hW : W.ApartL L) (hE : C.Ep.ApartL L)
     {i : Nat} {l : ALoc} (hl : L.Loc m i l) : L.Loc m' i l := by
   cases hs with
-  | @op M hw _ hop _ _ =>
-    exact Word.actualRun_lockLoc hw hop hW hl
+  | @op M hw hc hop hcs _ =>
+    exact Word.actualRun_lockLoc hw (.self hc hcs) hop hW hl
   | @sleep M _ _ hr _ _ =>
     subst M
     exact hl
@@ -410,8 +411,8 @@ theorem lockLoc (hs : C.MStep W t m m') {L : LockWord} (hW : W.ApartL L) (hE : C
 /-- A step keeps every block at its address (`FStepIn.addrs`). -/
 theorem addrs (hs : C.MStep W t m m') : m.SameAddrs m' := by
   cases hs with
-  | @op M hw hc hop _ _ =>
-    exact (Word.actualRun_fstep (hF := fun _ => none) hw hc (fun _ _ _ => rfl) hop).addrs
+  | @op M hw hc hop hcs _ =>
+    exact (Word.actualRun_fstep (hF := fun _ => none) hw (.self hc hcs) hc (fun _ _ _ => rfl) hop).addrs
   | @sleep M _ _ hr _ _ =>
     subst M
     exact .of_blocks rfl
@@ -426,9 +427,9 @@ theorem key {W' : Word 32 4} {A : ThreadId → Prop} (hs : C.MStep W t m m') (ho
 theorem waiters (hs : C.MStep W t m m') {w : ThreadId × FutexKey} (hw : w ∈ m'.waiters) :
     w ∈ m.waiters ∨ w = (t, C.Ep.key m) := by
   cases hs with
-  | @op M hv hc hop _ _ =>
+  | @op M hv hc hop hcs _ =>
     have hstep : FStepIn (fun _ => none) { m with current := t } m' := by
-      exact Word.actualRun_fstep hv hc (fun _ _ _ => rfl) hop
+      exact Word.actualRun_fstep hv (.self hc hcs) hc (fun _ _ _ => rfl) hop
     exact .inl (hstep.waiters ▸ hw)
   | @sleep M _ _ hr _ _ =>
     rw [hr] at hw
@@ -442,9 +443,9 @@ theorem waiters (hs : C.MStep W t m m') {w : ThreadId × FutexKey} (hw : w ∈ m
 theorem woken_ne (hs : C.MStep W t m m') {u : ThreadId} (hu : u ≠ t)
     (h : m.woken.contains u = true) : m'.woken.contains u = true := by
   cases hs with
-  | @op M hv hc hop _ _ =>
+  | @op M hv hc hop hcs _ =>
     have hstep : FStepIn (fun _ => none) { m with current := t } m' := by
-      exact Word.actualRun_fstep hv hc (fun _ _ _ => rfl) hop
+      exact Word.actualRun_fstep hv (.self hc hcs) hc (fun _ _ _ => rfl) hop
     rw [hstep.woken]; exact h
   | @sleep M _ _ hr _ _ =>
     subst hr
@@ -463,9 +464,9 @@ theorem waiters_at (hs : C.MStep W t m m') {p : FutexKey} (hp : p ≠ C.Ep.key m
     (hone : ∀ w ∈ m.waiters, w.2 = p → ∀ w' ∈ m.waiters, w'.1 = w.1 → w'.2 ≠ C.Ep.key m) :
     m'.waiters.filter (·.2 == p) = m.waiters.filter (·.2 == p) := by
   cases hs with
-  | @op M hv hc hop _ _ =>
+  | @op M hv hc hop hcs _ =>
     have hstep : FStepIn (fun _ => none) { m with current := t } m' := by
-      exact Word.actualRun_fstep hv hc (fun _ _ _ => rfl) hop
+      exact Word.actualRun_fstep hv (.self hc hcs) hc (fun _ _ _ => rfl) hop
     rw [hstep.waiters]
   | @sleep M _ _ hr _ _ =>
     subst hr
@@ -504,7 +505,7 @@ theorem word_rmw {W' : Word 32 4} {A : ThreadId → Prop} (hs : C.MStep W t m m'
           (∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) →
           FStepIn hF { m with current := t } m' := by
         intro hF hoff
-        exact Word.actualRun_fstep hw hc hoff hop
+        exact Word.actualRun_fstep hw (.self hc hcs) hc hoff hop
       have hpres := Word.preserve_apart (W := W) hv hsteps hmem hap
       exact ⟨hpres.1, .inl (hpres.2.trans hvHist)⟩
   | @sleep M hw hc hr hh hcs =>
@@ -512,7 +513,7 @@ theorem word_rmw {W' : Word 32 4} {A : ThreadId → Prop} (hs : C.MStep W t m m'
       rfl rfl rfl rfl (fun _ => VClock.le_refl _)
     have hM : W'.Ok M A ∧ W'.hist M = W'.hist m := by
       rcases hE with rfl | hap
-      · exact ⟨Word.actualRun_okOf hw hv (hcs ▸ hc) hcs (.compare hr), hh⟩
+      · exact ⟨Word.actualRun_okOf (S := False) hw hv (hcs ▸ hc) hcs (.compare hr), hh⟩
       · have hsteps : ∀ hF : Heap,
             (∀ x, C.Ep.o ≤ x → x < C.Ep.o + 4 → hF (C.Ep.b, x) = none) →
             FStepIn hF { m with current := t } M := by
@@ -667,8 +668,9 @@ theorem _root_.Zig.FLock.Fits.backC (hC : L.Fits (C.prim L) P U ok)
     (hY : ∀ l, W.In l → rY.heap l = none) (hs : C.MStep W t m₁ m')
     (hEp : C.Ep.hist m' = C.Ep.hist m₁ ∨ ∃ q n h, C.ph g = .inc q n h ∧ p = .wk n q h)
     (hL : L.Inv G₁ (rsum (W.cellsR m') rY) m') (hI : C.Inv L (upd G₁ t (C.set g p)) m') :
-    P.inv (upd G₁ t (C.set g p)) m' :=
-  hC.back hW hg₁ ⟨.inl hn, .inl ⟨rfl, rfl⟩, hs, hEp, hsg, hgo⟩ hU hwL hY hL hI
+    P.inv (upd G₁ t (C.set g p)) m' := by
+  subst hg₁
+  exact hC.back hW rfl ⟨.inl hn, .inl ⟨rfl, rfl⟩, hs, hEp, hsg, hgo⟩ hU hwL hY hL hI
 
 /-- **A thread enters the wait** (`out` → `en`) holding the mutex: `hroom`, fewer than `65535`
 waiters are registered (the state's `u16` count; a protocol bounds its waiters); `hent`, the
@@ -1993,7 +1995,8 @@ theorem _root_.Zig.FLock.Fits.afterLeave (hC : L.Fits (C.prim L) P U ok)
   refine ⟨fun ho => ?_, fun ho => ?_⟩
   · exact hC.backC (.inl rfl) hg₁ (live_of hg) (by rw [hg]; exact True.intro)
       (by rw [hg]; exact True.intro) hU hwL hY hms (.inl hE) hL (key _ (.inl ⟨rfl, ho⟩))
-  · exact hC.back (.inl rfl) hg₁ ⟨.inr ⟨hcx, by rw [hg]; rfl⟩, .inl ⟨rfl, rfl⟩, hms, .inl hE,
+  · subst hg₁
+    exact hC.back (.inl rfl) rfl ⟨.inr ⟨hcx, by rw [hg]; rfl⟩, .inl ⟨rfl, rfl⟩, hms, .inl hE,
       by rw [hg]; exact ⟨rfl, _, hh, by rw [hs]; unfold Owes at ho; omega⟩, live_of hg⟩
       hU hwL hY hL (key _ (.inr ⟨rfl, ho⟩))
 

@@ -133,7 +133,7 @@ arithmetic solver. A head with a law is an atom (never unfolded). Regression:
 
 `@[fsym_plan]` also registers a **sum law** `X … (a + b) … = X … a … ⋆ X … b …` (either way
 round; the count is a natural number): the library's are `credits_add` and `spent_add`
-(`Tick.lean`). For a determined atom `X n` of `Q` that the state does not hold as stated, the
+(`Tick.lean`) and `turns_add` (`Turns.lean`). For a determined atom `X n` of `Q` that the state does not hold as stated, the
 planner joins the state's atoms of `X` with the same other arguments that no atom of `Q` takes
 (`X c`, the law backwards) and splits `X n` off (the law forwards, `X c ⟶ X n ⋆ X r`). The rest
 `r` is `c` without the addends of `n` when they are among those of `c`, numerals counted as one
@@ -838,6 +838,10 @@ backend):
   closed premises (a spawn of one target or another; regressions `SepAuto.WP`
   `rule_complete_first`, `rule_partial_last`), and a caller's rule keeps its priority over the
   library's.
+* **Order of views.** A step whose rules miss atoms views the state's atoms as those atoms: first as
+  the ones that name a value (a typed cell), then as raw bytes (`regionIn`, `bytesAt`), whichever rule
+  asked first. So a new rule over regions does not change how a typed cell is walked (regression
+  `SepAuto.ByteViews` `width_payload_bytes`).
 * **One form for memory steps.** A memory step of generated code (`(callMC x).run s`,
   `(liftM x).run s`, `callRC`, `liftR`) is `ConcM.liftMem x >>= fun a => pure (a, s)` in the
   normal form, consecutive steps one `ConcM.liftMem`. A rule for a memory step (the library's, a

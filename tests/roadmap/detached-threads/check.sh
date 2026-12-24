@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# C07 detached threads (README.md): the retained 0.16.0 translation, the rejections of the other
-# versions, the proof, the witnesses on the translated code, the hand-written witnesses and the
-# synthetic pipeline test, and the detach mutants (mutations.py). Needs `lake build air2lean`
+# C07 detached threads (README.md): the exports, the retained 0.17.1 translation, every other
+# version and target (targets.py), the proof, the witnesses on the translated code, the
+# hand-written witnesses, the synthetic pipeline test and the detach mutants (mutations.py). Needs `lake build air2lean`
 # and the library modules the fixture imports (built below); no Zig.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -14,23 +14,14 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-detached-threads.XXXX
 trap 'rm -rf "$work"' EXIT
 args=(--namespace Detached --prefix detached.)
 
-# The retained translation.
-"$translator" "$dir/air/0.16.0" -o "$work/Gen.lean" "${args[@]}"
-cmp "$work/Gen.lean" "$dir/Detached/Gen.lean"
+# The committed exports are what exports.json and the exporter give (no compiler).
+python3 -B scripts/fixture-exports.py check detached-threads
 
-# Every other version rejects `Thread.detach` (fail closed, no output).
-for version in 0.17.1 0.15.2 0.14.1; do
-  if "$translator" "$dir/air/$version" -o "$work/Gen-$version.lean" "${args[@]}" 2>"$work/err-$version"; then
-    echo "error: Zig $version: Thread.detach was admitted" >&2
-    exit 1
-  fi
-  grep -qF "Thread.detach qualified Zig 0.16.0; no reviewed std source for Zig $version" "$work/err-$version" || {
-    cat "$work/err-$version" >&2
-    echo "error: Zig $version: no version diagnostic for Thread.detach" >&2
-    exit 1
-  }
-  [ ! -e "$work/Gen-$version.lean" ] || { echo "error: Zig $version: a rejected input wrote output" >&2; exit 1; }
-done
+# The retained translation, then every version and target: the same translation, or the rejection
+# of Linux without libc on 0.15.2 and 0.14.1 (targets.py).
+"$translator" "$dir/air/0.17.1" -o "$work/Gen.lean" "${args[@]}"
+cmp "$work/Gen.lean" "$dir/Detached/Gen.lean"
+python3 -B "$dir/targets.py" "$translator"
 
 # Moved join handles (handles.zig): every version admits it; 0.17.1's translation is retained.
 "$translator" "$dir/air-handles/0.17.1" -o "$work/Handles.lean" --namespace Handles --prefix handles.
@@ -58,4 +49,7 @@ lake env lean -R "$work/pipeline" "$work/pipeline/Detached.lean"
 # Designated mutants of `Thread.detach`: each breaks its witnesses.
 python3 -B "$dir/mutations.py" --self-test
 python3 -B "$dir/mutations.py" run "$work/olean"
+# The gate's translator mutants (gate_mutants.py `run`, a translator build each, killed by
+# targets.py): here only their anchors.
+python3 -B "$dir/gate_mutants.py" --self-test
 echo 'detached-thread translation, proof, witnesses, rejections and mutants passed'
