@@ -19,8 +19,9 @@ with the plain mode.
 
 **What `error.Timeout` says here**: nothing about the clock (the OS may end a timed wait at any time,
 premise OSF-01) and nothing about the event (a set may come after the last read), so `Expired` is `True`.
-The waiter is out of the event's code. **The hypothesis** `Os.ElapsedFits V k` is a premise of the
-contract: without it `Timer.read` can panic (`ZigLean/Sep/Std/ThreadTimer.lean`).
+The waiter is out of the event's code. **The contract is conditional** on
+`Os.ElapsedFits V k`, which no premise gives: without it `Timer.read` can panic
+(`ZigLean/Sep/Std/ThreadTimer.lean`).
 -/
 
 namespace Zig

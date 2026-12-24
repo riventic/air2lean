@@ -9,8 +9,8 @@ import ZigLean.Sep.Fsym.Auto
 `Timer.start` and `Timer.read` of the generated code meet `TimerCode`'s contracts
 (`ZigLean/Sep/Std/ThreadTimer.lean`), down to the OS row `clock_gettime` (premise OSK-01): the walk of
 `posix.clock_gettime`, `Instant.now`, `Timer.start`, `Timer.sample` and `Timer.read` by `fsym`, and
-the pure `Instant.order` and `Instant.since` on the readings' nanoseconds. The instances for the other
-profiles are in `Proofs/Threadsync/TimerCases.lean`.
+the pure `Instant.order` and `Instant.since` on the readings' nanoseconds. `tests/roadmap/event-timed`
+puts the `case instances` section over the translations of 0.14.1 and 0.15.2.
 -/
 
 open Zig Zig.Conc Zig.FAssn Zig.Os
