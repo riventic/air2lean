@@ -175,15 +175,14 @@ theorem rest_group {rX : Res} (h : IoRest rX) :
   obtain rfl := bauth_eq h0
   obtain rfl := bauth_eq h1
   have hIO : rIO.heap l = none := (hd l).resolve_right (by
-    simp only [rsum, FHeap.union_apply, FHeap.empty, Option.none_or]; exact hl)
+    simp only [FHeap.union_apply, FHeap.empty, Option.none_or]; exact hl)
   simp [FHeap.union_apply, hIO]
 
 /-- A byte of the group is a byte of the protocol's rest. -/
 theorem rest_group_at {rX : Res} (h : IoRest rX) (l : Loc) (hl : GroupAt gPtr l) :
     rX.heap l ≠ none := by
   obtain ⟨rG, hG, hsub⟩ := rest_group h
-  obtain ⟨fc, hfc, -⟩ := hG.bytes l hl
-  rw [hsub l (by rw [hfc]; simp), hfc]; simp
+  rw [hsub l (hG.cell l hl)]; exact hG.cell l hl
 
 /-- A byte of the group is in block 1. -/
 theorem group_block {l : Loc} (hl : GroupAt gPtr l) : l.1 = 1 := (Option.some.inj hl.1).symm

@@ -22,6 +22,11 @@ structure GroupRes (g : Ptr) (r : Res) : Prop where
     fc.cell.kind ≠ .constGlobal
   owned : ∀ l, r.owned l ≠ none → GroupAt g l
 
+theorem GroupRes.cell {g : Ptr} {r : Res} (h : GroupRes g r) (l : Loc) (hl : GroupAt g l) :
+    r.heap l ≠ none := by
+  obtain ⟨fc, hfc, -⟩ := h.bytes l hl
+  rw [hfc]; exact nofun
+
 /-- The group's bytes as a points-to assertion. -/
 theorem GroupRes.of_bytes {g : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {r : Res}
     (h : up (bytesAt g A S K bs) r) (hn : bs.size = 16) (hA : (A + g.off.toNat) % 8 = 0)
@@ -119,8 +124,7 @@ theorem lendGroup (ho : FOwned own Y m) (ht : t < m.threads.size) (hsplit : own 
     (hd : FHeap.Disjoint a.heap rG.heap) (hG : GroupRes g rG) :
     FOwned (upd own t a) (rsum rG Y) m ∧ GroupCell g t [] m :=
   ⟨ho.give ht hsplit hd, .of_owns (ho.owns t ht).1 (by rw [ho.csize]; exact ht) fun l hl => by
-    obtain ⟨fc, hfc, -⟩ := hG.bytes l hl
-    rw [hsplit]; exact Res.excl_sep rfl rfl (.inr (Res.excl_of_heap (by rw [hfc]; simp)))⟩
+    rw [hsplit]; exact Res.excl_sep rfl rfl (.inr (Res.excl_of_heap (hG.cell l hl)))⟩
 
 /-- **The user takes the group's bytes back** when the group has no task. -/
 theorem returnGroup (ho : FOwned own (rsum rG Y) m) (ht : t < m.threads.size)
@@ -161,8 +165,7 @@ theorem WP.groupDone_fowned {PA GA : FAssn} {Q : Unit → (ThreadId → γ) → 
     · have := ho.part_off ht (l := l) (by simp [FHeap.union_apply, hl])
       rw [upd_self] at this; exact .inl this
   have ho' := (ho.records hr fun l hl => by
-    obtain ⟨fc, hfc, -⟩ := hG.bytes l hl
-    simp [FHeap.union_apply, hfc]).returnGroup (by rw [hr.threads]; exact ht) hc' hG hdY
+    simp [FHeap.union_apply, hG.cell l hl]).returnGroup (by rw [hr.threads]; exact ht) hc' hG hdY
   rw [upd_self, upd_upd] at ho'
   refine WP.liftMem (fun e he => by rw [hrun] at he; cases he) (fun a m'' hr' => ?_)
     fun hn => by rw [hrun] at hn; cases hn

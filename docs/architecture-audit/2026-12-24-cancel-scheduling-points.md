@@ -223,11 +223,10 @@ results, with and without a stop before the test, for a word that matches and on
   in which the awaiter stays at its stop until the request is there. But the schedule in which the
   awaiter goes on too early stays in the model. If a task ends only when it is canceled, that
   schedule is a `.deadlock` that std does not have. This is conservative.
-- **A group that nobody awaits.** A task's own accesses at its end (`fetchSub` of `token`, and the last
-  one's plain read and write of `state`) are recorded at the end of the await that joins it, with the
-  task's clock at its end (`Thread.groupLeave`). A run that never awaits or cancels the group does not
-  record them, so an access of another thread that races only with them is accepted there. An exact
-  model needs a hook at the end of a thread.
+- **A group that nobody awaits.** A task's `fetchSub` of `token` at its end is recorded at the end of
+  the await that joins it, with the task's clock at its end (`Thread.groupLeave`). A run that never
+  awaits or cancels the group does not record it, so an access of another thread that races only with
+  it is accepted there. An exact model needs a hook at the end of a thread.
 - **The value of the group.** The model writes nothing into the group's bytes and never reads them. A
   group that is `undefined`, or that the program overwrote while it had no task, is used as before.
   The race check does not see that: the accesses are ordered.

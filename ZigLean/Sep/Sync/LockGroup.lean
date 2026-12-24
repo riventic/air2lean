@@ -23,7 +23,7 @@ theorem Inv.records {W : Loc → Prop} (hi : L.Inv G rX m) (hs : m.Records W m')
   obtain ⟨rL, ho, hLoff, hLX, hF, hnF⟩ := hi.rest
   have hrest : ∀ l, W l → (rsum (L.wordR m) (rsum rL rX)).heap l ≠ none := fun l hl => by
     have := hW l hl
-    simp only [rsum, FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
+    simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
     exact fun _ _ => this
   have hnh : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ ¬ L.Hits e := fun e he =>
     (hs.new e he).imp_right fun ⟨hw, _⟩ ⟨hb, x, h1, h2, h3, h4⟩ =>

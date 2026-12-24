@@ -342,8 +342,7 @@ theorem kid_done {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {x : Ptr} {ax :
     obtain ⟨ph', w', hm, B', h0', hB, hma, -⟩ := hi.main
     rw [h0] at h0'; cases h0'
     have hG : GroupRes B.g rG := grpA_res hB (by cases ph <;> first | exact hma | cases hp)
-    obtain ⟨fc, hfc, -⟩ := hG.bytes l hl
-    simp [rest, h0, Gh.lent, hp, FHeap.erase, hfc]
+    simpa [rest, h0, Gh.lent, hp, FHeap.erase] using hG.cell l hl
 
 /-- `main` spawned every thread, also after a step that keeps the threads. -/
 theorem joined_of {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} (hi : (proto v).inv G m)
@@ -405,8 +404,7 @@ theorem assign_after {B : Blks} (hB : B.Ok) {hX hGr : Res} (hdX : FHeap.Disjoint
   obtain ⟨rfl, hth'⟩ := fork_threads hf
   have ho' := FOwned.fork (r₁ := rnil) (r₂ := hX) (ho₁.current 0) (by rw [hsz₁]; decide)
     (by rw [upd_self]; exact (rnil_rsum hX).symm) (fun _ => .inl rfl) hf
-  have ho' := ho'.records hr fun l hl => by
-    obtain ⟨fc, hfc, -⟩ := (grpA_res hB' hg).bytes l hl; rw [hfc]; simp
+  have ho' := ho'.records hr (grpA_res hB' hg).cell
   rw [hsz₁] at ho' hcell ⊢
   have hjb' : joinedB m₂ = joinedB m₁ :=
     (LockWord.joinedB_congr hr.threads).trans (joinedB_fork hf)
@@ -609,8 +607,7 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
       (by simp [Mem.groupAwaited, hgr]) hblk (by rw [hc]; exact hcell)
     rw [htasks, hgr] at hrun
     rw [hc] at hcell
-    have ho := ho.records hr' fun l hl => by
-      obtain ⟨fc, hfc, -⟩ := hGr.bytes l hl; rw [hfc]; simp
+    have ho := ho.records hr' hGr.cell
     have hc₂ := hr'.current.trans hc
     refine WP.bind (WP.callMC_ok hrun (by show m₂.threads.size = _; rw [hr'.threads]) ?_)
     -- `main` is not an `Io` task: no cancelation point (C05).
@@ -643,8 +640,7 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
       (by rw [hc]; exact hi.grp _ _ _ _ (upd_self _ _ _) rfl)
     rw [htasks, hgr, hc] at hrun
     rw [hc] at hcell
-    have ho := ho.records hr' fun l hl => by
-      obtain ⟨fc, hfc, -⟩ := hG.bytes l hl; rw [hfc]; simp
+    have ho := ho.records hr' hG.cell
     have hc₂ := hr'.current.trans hc
     have hth₂ := hr'.threads
     refine WP.bind (WP.callMC_ok hrun (by show m₂.threads.size = _; rw [hth₂]) ?_)

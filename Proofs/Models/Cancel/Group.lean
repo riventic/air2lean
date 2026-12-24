@@ -569,7 +569,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' m₂ : Mem} {rW rG : Res} {W : Wor
   obtain ⟨hsz, hgr, hn, hW⟩ := hsh
   have ho := FOwned.fork (r₁ := rnil) (r₂ := rW) (ho.current 0) (by rw [hsz]; decide)
     (by rw [upd_self]; exact (rnil_rsum rW).symm) (fun _ => .inl rfl) hf
-  replace ho := ho.records hr fun l hl => by obtain ⟨fc, hfc, -⟩ := hG.bytes l hl; rw [hfc]; simp
+  replace ho := ho.records hr hG.cell
   have hth₂ := hr.threads
   have hgr₂ := hr.groups
   rw [Proto.fork_run] at hf
@@ -687,8 +687,7 @@ theorem wp_take {G : ThreadId → Gh} {m : Mem} {n : Nat} {rG : Res} {W : Words}
   obtain ⟨m', hrun, hrec, hcell'⟩ := Thread.groupTake_run (g := g) (ts := [1])
     (by simp [Mem.groupAwaited, hgr, GroupEntry.isAwaiter]) (ho.groupBlk hG fun _ _ => rfl)
     (by rw [hc]; exact hcell)
-  have ho' := ho.records hrec fun l hl => by
-    obtain ⟨fc, hfc, -⟩ := hG.bytes l hl; rw [hfc]; simp
+  have ho' := ho.records hrec hG.cell
   have ht := hrec.threads
   rw [hc] at hcell'
   have htasks : m.groupTasks g = #[1] := by simp [Mem.groupTasks, hgr, GroupEntry.task?]
