@@ -13,8 +13,8 @@ parameters, built like `IoMutexCode` (`ZigLean/Sep/Std/IoMutex.lean`): the funct
 `Gen` with their unfolding equations over the code's normal form (`bind_assoc`, `pure_bind`), the
 generated matches on the code's own exits as continuations of which the proof uses only their values
 at the exits it takes, the outer mutex `M : MutexImpl` and the semaphore `S : SemImpl` the code
-calls. The blocking entry points (`lock`, `lockShared`, `unlockShared`) take a Plain caller part, which the outer
-mutex's `lock` (`MutexImpl.lock_wp`), the semaphore's wait (`FRw.wp_waitW`, by
+calls. The blocking entry points (`lock`, `lockShared`, `unlockShared`) take a Plain caller part,
+which the outer mutex's `lock` (`MutexImpl.lock_wp`), the semaphore's wait (`FRw.wp_waitW`, by
 `SemImpl.wait_plain_*`) and its post (`SemImpl.post_wp`) admit and keep.
 
 `IoRwLockCode.impl` proves the reader/writer contract (`ZigLean/Sep/Sync/RwLockImpl.lean`) once,

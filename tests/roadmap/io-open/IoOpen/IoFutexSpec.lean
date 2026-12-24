@@ -42,7 +42,7 @@ def slots (v : IoFutex.Io) : IoFutexSlots Tgt where
 
 /-- std's translated `Io.futexWaitUncancelable` is the slot's wait, at the word of the mutex, of the
 event and of the condition's epoch. -/
-theorem wait_eq (v : IoFutex.Io) (p : Ptr) :
+theorem waits_eq (v : IoFutex.Io) (p : Ptr) :
     (∀ e : Io_Mutex_State, Io_futexWaitUncancelable__anon_66142888cd0b v p e =
       (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e)) ∧
     (∀ e : Io_Event, Io_futexWaitUncancelable__anon_db8d73c2f746 v p e =
@@ -58,7 +58,7 @@ theorem wait_eq (v : IoFutex.Io) (p : Ptr) :
     rfl
 
 /-- std's translated `Io.futexWake` is the slot's wake, at the same three words. -/
-theorem wake_eq (v : IoFutex.Io) (p : Ptr) (c : BitVec 32) :
+theorem wakes_eq (v : IoFutex.Io) (p : Ptr) (c : BitVec 32) :
     Io_futexWake__anon_abb0e28be9a9 v p c = (IoFutexSlots.ops slots).wake v p c ∧
     Io_futexWake__anon_4452949d4fe3 v p c = (IoFutexSlots.ops slots).wake v p c ∧
     Io_futexWake__anon_61005c422fa7 v p c = (IoFutexSlots.ops slots).wake v p c := by
@@ -70,6 +70,16 @@ theorem wake_eq (v : IoFutex.Io) (p : Ptr) (c : BitVec 32) :
       StateT.run_bind, StateT.run_pure, CNorm.run_callMC, CNorm.run_callC, CNorm.run_liftM,
       bind_assoc, pure_bind, map_bind, map_pure, bind_pure_unit, extCall]
     rfl
+
+/-- std's translated `Io.futexWaitUncancelable` is the slot's wait. -/
+theorem wait_eq (v : IoFutex.Io) (p : Ptr) (e : Io_Mutex_State) :
+    Io_futexWaitUncancelable__anon_66142888cd0b v p e =
+      (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e) := (waits_eq v p).1 e
+
+/-- std's translated `Io.futexWake` is the slot's wake. -/
+theorem wake_eq (v : IoFutex.Io) (p : Ptr) (c : BitVec 32) :
+    Io_futexWake__anon_abb0e28be9a9 v p c = (IoFutexSlots.ops slots).wake v p c :=
+  (wakes_eq v p c).1
 
 /-- The states of `Io.Mutex`. -/
 def ioMutexS : LockWord.States Io_Mutex_State where

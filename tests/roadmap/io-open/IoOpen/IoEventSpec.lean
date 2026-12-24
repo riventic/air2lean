@@ -37,7 +37,7 @@ def ioEventCode : IoEventCode Tgt (IoFutexSlots.ops slots) where
     | .ret => pure ()
     | _ => throw .panic
   set := Io_Event_set
-  set_eq _ _ := by simp only [Io_Event_set, wake_eq, IoEventCode.setOf, pure_bind]; rfl
+  set_eq _ _ := by simp only [Io_Event_set, wakes_eq, IoEventCode.setOf, pure_bind]; rfl
   σ := Io_Event_waitUncancelableLocals
   E := Io_Event_waitUncancelableExit
   ret := .ret
@@ -54,7 +54,7 @@ def ioEventCode : IoEventCode Tgt (IoFutexSlots.ops slots) where
     | e => pure e
   body := Io_Event_waitUncancelable.loop17
   body_eq _ _ := by
-    simp only [Io_Event_waitUncancelable.loop17, wait_eq, IoEventCode.bodyOf, bind_assoc,
+    simp only [Io_Event_waitUncancelable.loop17, waits_eq, IoEventCode.bodyOf, bind_assoc,
       pure_bind]
     rfl
   kP v := do

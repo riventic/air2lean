@@ -34,7 +34,7 @@ def ioCondCode (F : IoFutexImpl Tgt) : IoCondCode Tgt (IoFutexSlots.ops slots) w
   sagain := Io_Condition_signal.again11
   sbody := Io_Condition_signal.loop11
   sbody_eq _ _ := by
-    simp only [Io_Condition_signal.loop11, wake_eq, bind_assoc, pure_bind, Norm.ite_bind]; rfl
+    simp only [Io_Condition_signal.loop11, wakes_eq, bind_assoc, pure_bind, Norm.ite_bind]; rfl
   signal := Io_Condition_signal
   signal_eq := ⟨_, _, fun _ _ => by
     simp only [Io_Condition_signal, IoCondCode.signalOf, bind_assoc, pure_bind]; rfl,
@@ -49,7 +49,7 @@ def ioCondCode (F : IoFutexImpl Tgt) : IoCondCode Tgt (IoFutexSlots.ops slots) w
   bagain := Io_Condition_broadcast.again11
   bbody := Io_Condition_broadcast.loop11
   bbody_eq _ _ := by
-    simp only [Io_Condition_broadcast.loop11, wake_eq, bind_assoc, pure_bind, Norm.ite_bind]; rfl
+    simp only [Io_Condition_broadcast.loop11, wakes_eq, bind_assoc, pure_bind, Norm.ite_bind]; rfl
   broadcast := Io_Condition_broadcast
   broadcast_eq := ⟨_, _, fun _ _ => by
     simp only [Io_Condition_broadcast, IoCondCode.signalOf, bind_assoc, pure_bind]; rfl,
@@ -71,7 +71,7 @@ def ioCondCode (F : IoFutexImpl Tgt) : IoCondCode Tgt (IoFutexSlots.ops slots) w
     simp only [Io_Condition_waitUncancelable.loop45, bind_assoc, pure_bind, Norm.ite_bind]; rfl
   outer := Io_Condition_waitUncancelable.loop22
   outer_eq := ⟨_, fun _ _ _ => by
-    simp only [Io_Condition_waitUncancelable.loop22, wait_eq, IoCondCode.outerOf, bind_assoc,
+    simp only [Io_Condition_waitUncancelable.loop22, waits_eq, IoCondCode.outerOf, bind_assoc,
       pure_bind]
     rfl, by rfl, by rfl⟩
   R := Unit
