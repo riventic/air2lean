@@ -55,6 +55,7 @@
     "EnvStd17.Gen": "tests/roadmap/env-boundaries/check.sh translates the committed Zig 0.17.1 std I/O AIR into EnvStd17/Gen.lean with the ENV-03 registry.",
     "EnvWriter16.Gen": "tests/roadmap/env-boundaries/check.sh translates the committed Zig 0.16.0 Writer AIR into EnvWriter16/Gen.lean with registry-writer.json.",
     "EnvWriter17.Gen": "tests/roadmap/env-boundaries/check.sh translates the committed Zig 0.17.1 Writer AIR into EnvWriter17/Gen.lean with registry-writer.json.",
+    "EventReuse.GroupBase": "tests/roadmap/event-reuse/check.sh translates the committed Zig 0.15.2 and 0.14.1 AIR of group.zig and puts the futex and event instances of Proofs/Threadsync over it into EventReuse/GroupBase.lean, one version after the other.",
     "StridedMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of each version into StridedMem/Gen.lean.",
     "StridedLanes.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_lanes.zig of each version into StridedLanes/Gen.lean.",
     "StridedRuntime.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_runtime.zig (Zig 0.15.2) into StridedRuntime/Gen.lean.",
