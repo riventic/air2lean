@@ -1,0 +1,501 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...7.2-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.17.1",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "view_calls.digitStored",
+ "module": "root",
+ "src": {
+  "file": "view_calls.zig",
+  "module": "view_calls",
+  "decl_line": 69
+ },
+ "params": [
+  0,
+  1,
+  1,
+  2
+ ],
+ "noalias": [],
+ "ret": 3,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "arg",
+   "ty": 1,
+   "param": 2
+  },
+  {
+   "id": 3,
+   "tag": "arg",
+   "ty": 2,
+   "param": 3
+  },
+  {
+   "id": 4,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 2,
+   "column": 9
+  },
+  {
+   "id": 5,
+   "tag": "block",
+   "ty": 4,
+   "body": [
+    {
+     "id": 6,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 2,
+     "column": 14
+    },
+    {
+     "id": 7,
+     "tag": "call",
+     "ty": 5,
+     "callee": {
+      "ty": 6,
+      "func": "view_calls.equal",
+      "module": "root",
+      "noreturn": false
+     },
+     "args": [
+      {
+       "inst": 1
+      },
+      {
+       "inst": 2
+      }
+     ]
+    },
+    {
+     "id": 20,
+     "tag": "cond_br",
+     "ty": 7,
+     "args": [
+      {
+       "inst": 7
+      }
+     ],
+     "then": [
+      {
+       "id": 8,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 2,
+       "column": 41
+      },
+      {
+       "id": 9,
+       "tag": "load",
+       "ty": 8,
+       "args": [
+        {
+         "inst": 3
+        }
+       ]
+      },
+      {
+       "id": 10,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 2,
+       "column": 41
+      },
+      {
+       "id": 11,
+       "tag": "call",
+       "ty": 9,
+       "callee": {
+        "ty": 10,
+        "func": "view_calls.digit",
+        "module": "root",
+        "noreturn": false
+       },
+       "args": [
+        {
+         "inst": 9
+        }
+       ]
+      },
+      {
+       "id": 16,
+       "tag": "try",
+       "ty": 8,
+       "args": [
+        {
+         "inst": 11
+        }
+       ],
+       "body": [
+        {
+         "id": 12,
+         "tag": "unwrap_errunion_err",
+         "ty": 11,
+         "args": [
+          {
+           "inst": 11
+          }
+         ]
+        },
+        {
+         "id": 13,
+         "tag": "dbg_stmt",
+         "ty": 4,
+         "line": 2,
+         "column": 32
+        },
+        {
+         "id": 14,
+         "tag": "wrap_errunion_err",
+         "ty": 3,
+         "args": [
+          {
+           "inst": 12
+          }
+         ]
+        },
+        {
+         "id": 15,
+         "tag": "ret_safe",
+         "ty": 7,
+         "args": [
+          {
+           "inst": 14
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 17,
+       "tag": "store_safe",
+       "ty": 4,
+       "args": [
+        {
+         "inst": 3
+        },
+        {
+         "inst": 16
+        }
+       ]
+      },
+      {
+       "id": 18,
+       "tag": "br",
+       "ty": 7,
+       "target": 5,
+       "args": [
+        {
+         "ty": 4,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 19,
+       "tag": "br",
+       "ty": 7,
+       "target": 5,
+       "args": [
+        {
+         "ty": 4,
+         "val": "{}"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 3,
+   "column": 5
+  },
+  {
+   "id": 22,
+   "tag": "load",
+   "ty": 8,
+   "args": [
+    {
+     "inst": 3
+    }
+   ]
+  },
+  {
+   "id": 23,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 3,
+   "column": 29
+  },
+  {
+   "id": 24,
+   "tag": "call",
+   "ty": 9,
+   "callee": {
+    "ty": 12,
+    "func": "view_calls.firstDigit",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "tag": "try",
+   "ty": 8,
+   "args": [
+    {
+     "inst": 24
+    }
+   ],
+   "body": [
+    {
+     "id": 25,
+     "tag": "unwrap_errunion_err",
+     "ty": 11,
+     "args": [
+      {
+       "inst": 24
+      }
+     ]
+    },
+    {
+     "id": 26,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 3,
+     "column": 15
+    },
+    {
+     "id": 27,
+     "tag": "wrap_errunion_err",
+     "ty": 3,
+     "args": [
+      {
+       "inst": 25
+      }
+     ]
+    },
+    {
+     "id": 28,
+     "tag": "ret_safe",
+     "ty": 7,
+     "args": [
+      {
+       "inst": 27
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "tag": "add_wrap",
+   "ty": 8,
+   "args": [
+    {
+     "inst": 22
+    },
+    {
+     "inst": 29
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "tag": "store_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 3
+    },
+    {
+     "inst": 30
+    }
+   ]
+  },
+  {
+   "id": 32,
+   "tag": "ret_safe",
+   "ty": 7,
+   "args": [
+    {
+     "ty": 3,
+     "payload": {
+      "ty": 4,
+      "val": "{}"
+     }
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": true,
+   "child": 8,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": true,
+   "child": 13,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 8,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "error_union",
+   "error": 11,
+   "payload": 4,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn ([]const u32, []const u32) bool"
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "error_union",
+   "error": 11,
+   "payload": 8,
+   "abi_size": 4,
+   "abi_align": 2
+  },
+  {
+   "k": "other",
+   "name": "fn (u8) error{NotDigit}!u8"
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "NotDigit"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "other",
+   "name": "fn ([]const u8) error{NotDigit}!u8"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  }
+ ]
+}
