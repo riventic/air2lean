@@ -8495,6 +8495,15 @@
       ],
       "correspondence": "model"
     },
+    "SepAuto.FastFloat::SepAuto.FastFloat.evaluates_fmaFused": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "ZigLean.Float.Fast::Zig.FExpr.Evaluates.add_zero": {
       "semantics": "ieee",
       "targets": [

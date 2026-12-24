@@ -1,4 +1,5 @@
 import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Float.TargetOps
 
 /-!
 # Fast-math operations (`ZigLean/Sep/Fsym/FastFloat.lean`, F03)
@@ -194,6 +195,12 @@ theorem dot_error (R : FAssn) (xs ys : Array (Float fmt)) (hs : xs.size < 2 ^ 64
   rcases Rat.le_total (a := 0) (b := q - ratSum (fun i => a i * b i) xs.size) with h0 | h0
   · rw [Rat.abs_of_nonneg h0]; grind
   · rw [Rat.abs_of_nonpos h0]; grind
+
+/-- aarch64's fused `@mulAdd` (`TargetOps.lean`) is one of the two schedules of a contraction. -/
+theorem evaluates_fmaFused {a b c : FExpr fmt} {n m k : Nat} {x y z : Float fmt} (ha : a.Evaluates n x)
+    (hb : b.Evaluates m y) (hc : c.Evaluates k z) :
+    (FExpr.add (.mul a b) c).Evaluates (Max.max (n + m) k + 2) (x.fmaFused y z) := by
+  cases fmt <;> first | exact .fmaExact ha hb hc | exact .fma ha hb hc
 
 /-! ## A flagged comparison -/
 
