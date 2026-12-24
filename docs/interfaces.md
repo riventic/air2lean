@@ -182,7 +182,8 @@ The proof side belongs to the full-state framework (on main since the arena land
   `random`, with the fill contract of `std.Random`'s `fillFn` (`randomFillPre`/`randomFillPost`,
   stated for every context type: `Option Ptr` here, for the `?*anyopaque` userdata), `now`, with
   the clock contract `clockReadPre`/`clockReadPost` (for every clock, some timestamp; only the
-  implementation's own state changes, and nothing is said of the value), and `futexWait`, `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next section). A call
+  implementation's own state changes, and nothing is said of the value), and `futexWait`,
+  `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next section). A call
   through any other slot fails closed at its call site with `no contract for std.Io.<slot>`,
   whether or not the slot's type is open, in the translation and in the diagnostics
   (`checkIoSlotCall`, `Air2Lean/Check.lean`). A slot's function that reaches a call site
@@ -231,6 +232,9 @@ functions with `Proto.WP` rules that mirror the OS rules of the same families.
   `wakeWord_wp` (as `FLock.wp_wordOsWake`: at least `min c k` of the `k` waiters at the key).
 * Any protocol whose invariant survives the scheduler's futex bookkeeping (`Mem.SchedOnly`) and
   the implementation's own steps (`Admin`): `waitSched_wp` and `waitCancelableSched_wp`.
+* Optional, `IoFutexImpl.CancelWord`: the cancelable wait at a word next to a lock, as `waitWord_wp`
+  with the exit `error.Canceled`. `Io.Condition`'s cancelable wait needs it. The hand model has it
+  (`hand_cancelWord`).
 
 Cancelation is stated over the implementation's abstract `Pending t m`, not over the scheduler's
 `Mem.cancels`: the cancelable wait returns `ok` or `error.Canceled`, the latter only after a state
@@ -274,6 +278,16 @@ environment `F.Env slots`: the two futex slots of the `Io` value hold functions 
 `IoEventCode.implOf` and `IoCondCode.implOf` do the same for `Io.Event` and `Io.Condition`, and
 `IoSemCode.impl` and `IoRwLockCode.impl` for `Io.Semaphore` and `Io.RwLock`, whose environment is that
 of the primitives they call (`ioEvent`, `ioCond`, `ioSem`, `ioRwLock` of `tests/roadmap/io-open`).
+
+**The cancelable condition wait** (`CondCancelImpl`, `ZigLean/Sep/Sync/Cond.lean`) is an extension
+of `CondImpl`, so a condition without it keeps its contract. `waitCancelable` returns with the mutex
+held and the waiter out of the condition: with `ok` as after `wait`, or with `error.Canceled` when a
+request of the waiter was pending while it was registered. `IoCondCancelCode.implOf` proves it for
+std's `Io.Condition.wait` of 0.17.1 (`waitTimeout(…, .none)` with `deregister`) over every `Io` whose
+three futex slots meet the contract, `futexWait` with `CancelWord`
+(`F.Env slots ⋆ F.CancelEnv cslot`). 0.16.0's cancelable wait loses wake-ups and has no such
+contract. The client is `handoff` of `tests/roadmap/cond-cancel`: the value is 7 and no schedule
+gives an error, whether or not the receiver's wait is canceled.
 
 A client gives the environment from its start memory: its protocol keeps the program's globals in
 its rest and knows the environment there. The library has the pieces

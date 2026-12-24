@@ -16,8 +16,9 @@ model's (`handExt`).
   `epoch_run`, `clamp_run` and `consume_run` are three schedules in which std's code completes.
   `mutations.py` changes one step of `deregister`, and one of these runs then deadlocks.
 * `timeout_no_env`: an `Io` whose `futexWait` returns `error.Timeout` for no timeout has no such
-  environment, for any implementation of the contract: `handoff` over it is illegal
-  (`timeout_unreachable`), because `Io.Condition.wait` has `unreachable` there.
+  environment, for any implementation of the contract: `handoff` over it panics (`timeout_panics`),
+  because `Io.Condition.wait` has `unreachable` there. By the same schedule `handoff` over the hand
+  model ends with 7 (`handoff_completes`).
 -/
 
 namespace CondCancel.ReceiveRuns
@@ -61,15 +62,8 @@ def gs : List (Array Byte × Nat × BlockKind) :=
 theorem hand_env (σ : Placement) : letI := handExt
     (Mem.ofGlobals σ gs).Knows (cancelEnv (IoFutexImpl.hand : IoFutexImpl Tgt) io) := by
   letI := handExt
-  have hF : IoFutexImpl.hand.Slots (slots io) fw fk := by
-    refine ⟨fun p e => ?_, fun p c => ?_⟩
-    · show extCall (handCall fw _ p e) = _
-      rw [handCall, ite_eq_left (beq_self_eq_true _)]; rfl
-    · show extCall (handCall fk _ p c) = _
-      rw [handCall, ite_eq_right (by decide), ite_eq_left (beq_self_eq_true _)]; rfl
-  have hFc : IoFutexImpl.hand.CancelSlot (cslot io) fc := fun p e => by
-    show extCall (if fc == fc then _ else _) = _
-    rw [ite_eq_left (beq_self_eq_true _)]; rfl
+  have hF : IoFutexImpl.hand.Slots (slots io) fw fk := ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+  have hFc : IoFutexImpl.hand.CancelSlot (cslot io) fc := fun _ _ => rfl
   have hc : vtBytes.extract 96 104 = Enc.encode fc := by decide +kernel
   have hw : vtBytes.extract 104 112 = Enc.encode fw := by decide +kernel
   have hk : vtBytes.extract 112 120 = Enc.encode fk := by decide +kernel
@@ -161,8 +155,13 @@ theorem consume_run : letI := handExt
 /-- `futexWait` returns `error.Timeout` for no timeout. -/
 @[reducible] def timeoutExt : Ext := extOf fun _ _ => pure (.error "Timeout")
 
-theorem timeout_unreachable : letI := timeoutExt
-    Witness.errOf (runHandoff []) = some .unreachable := by
+/-- `main` waits, and the producer wakes it. -/
+theorem handoff_completes : letI := handExt; Witness.okVal (runHandoff []) = some 7 := by
+  iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+theorem timeout_panics : letI := timeoutExt
+    Witness.errOf (runHandoff []) = some .panic := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
@@ -171,6 +170,6 @@ theorem timeout_no_env (F : IoFutexImpl Tgt) (hFc : F.CancelWord) : letI := time
     ¬ (Mem.ofGlobals .fresh gs).Knows (cancelEnv F io) := fun hE =>
   letI := timeoutExt
   handoff_safe hFc ⟨.any, .available⟩ rfl (by decide +kernel) hE false (by decide)
-    (Witness.errOf_eq_some.mp timeout_unreachable)
+    (Witness.errOf_eq_some.mp timeout_panics)
 
 end CondCancel.ReceiveRuns

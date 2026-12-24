@@ -391,7 +391,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hst0 : (C.ph (G t) = .out → L.ph (G t) ≠ .gone) →
       (C.prim L).Step t G (rsum (W.cellsR m) rY) m (upd G t (L.set (C.set (G t) p) q h))
         (rsum (W.cellsR m') rY) m' := fun hgo =>
-    ⟨W, rY, hW, rfl, rfl, hY, hI, .inl ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, hgo⟩, hWI, rfl⟩⟩
+    ⟨W, rY, hW, rfl, rfl, hY, hI, .inl ⟨p, q, h, ⟨.inl hn, hq, hs, hEp, hsg, hgo⟩, hWI, rfl⟩⟩
   -- the new ghost values
   obtain ⟨G', hG'⟩ : ∃ G', G' = upd G t (L.set (C.set (G t) p) q h) := ⟨_, rfl⟩
   rw [← hG'] at hI hsi hst0 ⊢
