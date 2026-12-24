@@ -239,6 +239,8 @@ FIXTURES = [
     ("tests/roadmap/event-reuse/EventReuse/Gen.lean", "tests/roadmap/event-reuse/air/0.17.1",
      ["--namespace", "EventReuse", "--prefix", "event_reuse.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/event-timed/EventTimed/Gen.lean", "tests/roadmap/event-timed/air/0.15.2",
+     ["--namespace", "EventTimed", "--prefix", "event_timed."], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Callbacks.lean", "tests/roadmap/callbacks/air/0.17.1",
      ["--namespace", "Interfaces.Callbacks", "--prefix", "callbacks.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-callbacks-0.17.1.json"], "exact"),
@@ -1340,7 +1342,8 @@ def run_attest(translator, cases, paths):
 INSTANCE_NAMES = {
     "Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
     "Cond": dict(threadMutex="mutex", threadCond="cond"),
-    "Futex": dict(wakeCode="Futex.wakeCode", waitCode="Futex.waitCode", futexWait="Futex.futexWait"),
+    "Futex": dict(wakeCode="Futex.wakeCode", waitCode="Futex.waitCode", futexWait="Futex.futexWait",
+                  timedCode="Futex.timedCode", futexTimed="Futex.futexTimed"),
     "DeadlineInit": dict(dl0="Threadsync.dl0", dinit_timeout="Threadsync.dinit_timeout"),
     "Event": dict(resetEvent="event"),
     "Handoff": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", threadCond="cond", resetEvent="event",

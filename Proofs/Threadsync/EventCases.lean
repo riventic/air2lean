@@ -48,12 +48,12 @@ def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   body := Thread_ResetEvent_FutexImpl_waitUntilSet.loop37
   body_eq := ⟨_, fun _ _ => by
     simp only [Thread_ResetEvent_FutexImpl_waitUntilSet.loop37, ThreadEventCode.wusBodyOf,
-      bind_assoc, pure_bind, Norm.ite_bind] <;> rfl, by rfl⟩
+      bind_assoc, pure_bind, Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl⟩
   wus := Thread_ResetEvent_FutexImpl_waitUntilSet
   wus_eq := ⟨_, _, fun _ _ => by
     simp only [Thread_ResetEvent_FutexImpl_waitUntilSet, ThreadEventCode.wusOf,
       ThreadEventCode.wusTailOf, ThreadEventCode.wusFinOf, bind_assoc, pure_bind,
-      Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl⟩
+      Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl, fun _ => by rfl⟩
   σf := Thread_ResetEvent_FutexImpl_waitLocals
   Ef := Thread_ResetEvent_FutexImpl_waitExit
   fret := .ret
@@ -118,12 +118,12 @@ def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   body := Thread_ResetEvent_FutexImpl_waitUntilSet.loop37
   body_eq := ⟨_, fun _ _ => by
     simp only [Thread_ResetEvent_FutexImpl_waitUntilSet.loop37, ThreadEventCode.wusBodyOf,
-      bind_assoc, pure_bind, Norm.ite_bind] <;> rfl, by rfl⟩
+      bind_assoc, pure_bind, Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl⟩
   wus := Thread_ResetEvent_FutexImpl_waitUntilSet
   wus_eq := ⟨_, _, fun _ _ => by
     simp only [Thread_ResetEvent_FutexImpl_waitUntilSet, ThreadEventCode.wusOf,
       ThreadEventCode.wusTailOf, ThreadEventCode.wusFinOf, bind_assoc, pure_bind,
-      Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl⟩
+      Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl, fun _ => by rfl⟩
   σf := Thread_ResetEvent_FutexImpl_waitLocals
   Ef := Thread_ResetEvent_FutexImpl_waitExit
   fret := .ret
@@ -188,12 +188,12 @@ def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   body := Thread_ResetEvent_FutexImpl_waitUntilSet.loop37
   body_eq := ⟨_, fun _ _ => by
     simp only [Thread_ResetEvent_FutexImpl_waitUntilSet.loop37, ThreadEventCode.wusBodyOf,
-      bind_assoc, pure_bind, Norm.ite_bind] <;> rfl, by rfl⟩
+      bind_assoc, pure_bind, Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl⟩
   wus := Thread_ResetEvent_FutexImpl_waitUntilSet
   wus_eq := ⟨_, _, fun _ _ => by
     simp only [Thread_ResetEvent_FutexImpl_waitUntilSet, ThreadEventCode.wusOf,
       ThreadEventCode.wusTailOf, ThreadEventCode.wusFinOf, bind_assoc, pure_bind,
-      Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl⟩
+      Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl, fun _ => by rfl⟩
   σf := Thread_ResetEvent_FutexImpl_waitLocals
   Ef := Thread_ResetEvent_FutexImpl_waitExit
   fret := .ret
@@ -258,12 +258,12 @@ def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   body := Thread_ResetEvent_FutexImpl_waitUntilSet.loop37
   body_eq := ⟨_, fun _ _ => by
     simp only [Thread_ResetEvent_FutexImpl_waitUntilSet.loop37, ThreadEventCode.wusBodyOf,
-      bind_assoc, pure_bind, Norm.ite_bind] <;> rfl, by rfl⟩
+      bind_assoc, pure_bind, Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl⟩
   wus := Thread_ResetEvent_FutexImpl_waitUntilSet
   wus_eq := ⟨_, _, fun _ _ => by
     simp only [Thread_ResetEvent_FutexImpl_waitUntilSet, ThreadEventCode.wusOf,
       ThreadEventCode.wusTailOf, ThreadEventCode.wusFinOf, bind_assoc, pure_bind,
-      Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl⟩
+      Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl, fun _ => by rfl⟩
   σf := Thread_ResetEvent_FutexImpl_waitLocals
   Ef := Thread_ResetEvent_FutexImpl_waitExit
   fret := .ret
@@ -328,12 +328,12 @@ def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   body := Thread_ResetEvent_FutexImpl_waitUntilSet.loop37
   body_eq := ⟨_, fun _ _ => by
     simp only [Thread_ResetEvent_FutexImpl_waitUntilSet.loop37, ThreadEventCode.wusBodyOf,
-      bind_assoc, pure_bind, Norm.ite_bind] <;> rfl, by rfl⟩
+      bind_assoc, pure_bind, Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl⟩
   wus := Thread_ResetEvent_FutexImpl_waitUntilSet
   wus_eq := ⟨_, _, fun _ _ => by
     simp only [Thread_ResetEvent_FutexImpl_waitUntilSet, ThreadEventCode.wusOf,
       ThreadEventCode.wusTailOf, ThreadEventCode.wusFinOf, bind_assoc, pure_bind,
-      Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl⟩
+      Norm.ite_bind] <;> rfl, by rfl, fun _ => by rfl, fun _ => by rfl⟩
   σf := Thread_ResetEvent_FutexImpl_waitLocals
   Ef := Thread_ResetEvent_FutexImpl_waitExit
   fret := .ret

@@ -1,7 +1,8 @@
 import Proofs.Threadsync.Cases
-import ZigLean.Sep.Std.ThreadFutex
+import ZigLean.Sep.Std.ThreadFutexTimed
 
-/-! Each translated wake satisfies the equations of its OS implementation.
+/-! Each translated wake and wait satisfies the equations of its OS implementation; the wait with a
+timeout on Linux only.
 The Linux instance bodies come from the checked public block of `Futex.lean`; the macOS
 instance (`DarwinWakeCode`) is its own source here, over the 0.15.2 macOS translation. -/
 
@@ -81,6 +82,45 @@ def Futex.waitCode : LinuxWaitCode Tgt where
 /-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
 def Futex.futexWait : FutexWaitCode Tgt := .linux Futex.waitCode
 
+/-- `LinuxImpl.wait` with a timeout in normal form. The errnos past `TIMEDOUT` are the translation's
+(`rest`), found by unification. -/
+theorem timed_eq : ∃ rest, ∀ p e ns, Thread_Futex_LinuxImpl_wait p e (some ns) =
+    LinuxWaitCode.timedOf os_linux_errnoFromSyscall os_linux_E__enum_1.SUCCESS os_linux_E__enum_1.INTR
+      os_linux_E__enum_1.AGAIN os_linux_E__enum_1.TIMEDOUT debug_assert rest p e ns :=
+  ⟨_, fun _ _ _ => by
+    unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.timedOf
+    -- a step that unfolds the literal does not end
+    generalize (1000000000 : BitVec 64) = k
+    simp only [StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind, StateT.run_get,
+      Option.isSome_some, Zig.optPayload, ↓reduceIte]
+    -- apart: with the lemmas above in one step the kernel's check of the proof is too deep
+    simp only [fsym_norm]
+    -- the branches' instances still name the earlier steps' results, which `rest` does not take
+    dsimp +instances only
+    repeat refine bind_congr fun _ => ?_
+    rfl⟩
+
+/-- `LinuxImpl.wait` with a timeout in this program (`LinuxTimedCode`). -/
+def Futex.timedCode : LinuxTimedCode Tgt where
+  toLinuxWaitCode := Futex.waitCode
+  timedOut := os_linux_E__enum_1.TIMEDOUT
+  errno_timedOut := by
+    show os_linux_errnoFromSyscall _ = _
+    unfold os_linux_errnoFromSyscall; rfl
+  dassert := debug_assert
+  timed_eq := timed_eq
+
+/-- `Thread.Futex.timedWait`'s code in this program (`FutexTimedCode`). -/
+def Futex.futexTimed : FutexTimedCode Tgt where
+  os := .linux Futex.timedCode
+  σ := Thread_Futex_timedWaitLocals
+  E := Thread_Futex_timedWaitExit
+  ret := .ret
+  timedWait := Thread_Futex_timedWait
+  timedWait_eq := ⟨_, fun _ _ _ => by
+    simp only [Thread_Futex_timedWait, LinuxWaitCode.timedWaitOf, bind_assoc, pure_bind,
+      Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
+
 -- END case instances
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e7578
@@ -158,6 +198,45 @@ def Futex.waitCode : LinuxWaitCode Tgt where
 
 /-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
 def Futex.futexWait : FutexWaitCode Tgt := .linux Futex.waitCode
+
+/-- `LinuxImpl.wait` with a timeout in normal form. The errnos past `TIMEDOUT` are the translation's
+(`rest`), found by unification. -/
+theorem timed_eq : ∃ rest, ∀ p e ns, Thread_Futex_LinuxImpl_wait p e (some ns) =
+    LinuxWaitCode.timedOf os_linux_errnoFromSyscall os_linux_E__enum_1.SUCCESS os_linux_E__enum_1.INTR
+      os_linux_E__enum_1.AGAIN os_linux_E__enum_1.TIMEDOUT debug_assert rest p e ns :=
+  ⟨_, fun _ _ _ => by
+    unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.timedOf
+    -- a step that unfolds the literal does not end
+    generalize (1000000000 : BitVec 64) = k
+    simp only [StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind, StateT.run_get,
+      Option.isSome_some, Zig.optPayload, ↓reduceIte]
+    -- apart: with the lemmas above in one step the kernel's check of the proof is too deep
+    simp only [fsym_norm]
+    -- the branches' instances still name the earlier steps' results, which `rest` does not take
+    dsimp +instances only
+    repeat refine bind_congr fun _ => ?_
+    rfl⟩
+
+/-- `LinuxImpl.wait` with a timeout in this program (`LinuxTimedCode`). -/
+def Futex.timedCode : LinuxTimedCode Tgt where
+  toLinuxWaitCode := Futex.waitCode
+  timedOut := os_linux_E__enum_1.TIMEDOUT
+  errno_timedOut := by
+    show os_linux_errnoFromSyscall _ = _
+    unfold os_linux_errnoFromSyscall; rfl
+  dassert := debug_assert
+  timed_eq := timed_eq
+
+/-- `Thread.Futex.timedWait`'s code in this program (`FutexTimedCode`). -/
+def Futex.futexTimed : FutexTimedCode Tgt where
+  os := .linux Futex.timedCode
+  σ := Thread_Futex_timedWaitLocals
+  E := Thread_Futex_timedWaitExit
+  ret := .ret
+  timedWait := Thread_Futex_timedWait
+  timedWait_eq := ⟨_, fun _ _ _ => by
+    simp only [Thread_Futex_timedWait, LinuxWaitCode.timedWaitOf, bind_assoc, pure_bind,
+      Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
 
 -- END case instances
 
@@ -319,6 +398,45 @@ def Futex.waitCode : LinuxWaitCode Tgt where
 /-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
 def Futex.futexWait : FutexWaitCode Tgt := .linux Futex.waitCode
 
+/-- `LinuxImpl.wait` with a timeout in normal form. The errnos past `TIMEDOUT` are the translation's
+(`rest`), found by unification. -/
+theorem timed_eq : ∃ rest, ∀ p e ns, Thread_Futex_LinuxImpl_wait p e (some ns) =
+    LinuxWaitCode.timedOf os_linux_errnoFromSyscall os_linux_E__enum_1.SUCCESS os_linux_E__enum_1.INTR
+      os_linux_E__enum_1.AGAIN os_linux_E__enum_1.TIMEDOUT debug_assert rest p e ns :=
+  ⟨_, fun _ _ _ => by
+    unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.timedOf
+    -- a step that unfolds the literal does not end
+    generalize (1000000000 : BitVec 64) = k
+    simp only [StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind, StateT.run_get,
+      Option.isSome_some, Zig.optPayload, ↓reduceIte]
+    -- apart: with the lemmas above in one step the kernel's check of the proof is too deep
+    simp only [fsym_norm]
+    -- the branches' instances still name the earlier steps' results, which `rest` does not take
+    dsimp +instances only
+    repeat refine bind_congr fun _ => ?_
+    rfl⟩
+
+/-- `LinuxImpl.wait` with a timeout in this program (`LinuxTimedCode`). -/
+def Futex.timedCode : LinuxTimedCode Tgt where
+  toLinuxWaitCode := Futex.waitCode
+  timedOut := os_linux_E__enum_1.TIMEDOUT
+  errno_timedOut := by
+    show os_linux_errnoFromSyscall _ = _
+    unfold os_linux_errnoFromSyscall; rfl
+  dassert := debug_assert
+  timed_eq := timed_eq
+
+/-- `Thread.Futex.timedWait`'s code in this program (`FutexTimedCode`). -/
+def Futex.futexTimed : FutexTimedCode Tgt where
+  os := .linux Futex.timedCode
+  σ := Thread_Futex_timedWaitLocals
+  E := Thread_Futex_timedWaitExit
+  ret := .ret
+  timedWait := Thread_Futex_timedWait
+  timedWait_eq := ⟨_, fun _ _ _ => by
+    simp only [Thread_Futex_timedWait, LinuxWaitCode.timedWaitOf, bind_assoc, pure_bind,
+      Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
+
 -- END case instances
 
 end Threadsync.CaseContracts.V0_15_2.H_6c696e7578
@@ -396,6 +514,45 @@ def Futex.waitCode : LinuxWaitCode Tgt where
 
 /-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
 def Futex.futexWait : FutexWaitCode Tgt := .linux Futex.waitCode
+
+/-- `LinuxImpl.wait` with a timeout in normal form. The errnos past `TIMEDOUT` are the translation's
+(`rest`), found by unification. -/
+theorem timed_eq : ∃ rest, ∀ p e ns, Thread_Futex_LinuxImpl_wait p e (some ns) =
+    LinuxWaitCode.timedOf os_linux_errnoFromSyscall os_linux_E__enum_1.SUCCESS os_linux_E__enum_1.INTR
+      os_linux_E__enum_1.AGAIN os_linux_E__enum_1.TIMEDOUT debug_assert rest p e ns :=
+  ⟨_, fun _ _ _ => by
+    unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.timedOf
+    -- a step that unfolds the literal does not end
+    generalize (1000000000 : BitVec 64) = k
+    simp only [StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind, StateT.run_get,
+      Option.isSome_some, Zig.optPayload, ↓reduceIte]
+    -- apart: with the lemmas above in one step the kernel's check of the proof is too deep
+    simp only [fsym_norm]
+    -- the branches' instances still name the earlier steps' results, which `rest` does not take
+    dsimp +instances only
+    repeat refine bind_congr fun _ => ?_
+    rfl⟩
+
+/-- `LinuxImpl.wait` with a timeout in this program (`LinuxTimedCode`). -/
+def Futex.timedCode : LinuxTimedCode Tgt where
+  toLinuxWaitCode := Futex.waitCode
+  timedOut := os_linux_E__enum_1.TIMEDOUT
+  errno_timedOut := by
+    show os_linux_errnoFromSyscall _ = _
+    unfold os_linux_errnoFromSyscall; rfl
+  dassert := debug_assert
+  timed_eq := timed_eq
+
+/-- `Thread.Futex.timedWait`'s code in this program (`FutexTimedCode`). -/
+def Futex.futexTimed : FutexTimedCode Tgt where
+  os := .linux Futex.timedCode
+  σ := Thread_Futex_timedWaitLocals
+  E := Thread_Futex_timedWaitExit
+  ret := .ret
+  timedWait := Thread_Futex_timedWait
+  timedWait_eq := ⟨_, fun _ _ _ => by
+    simp only [Thread_Futex_timedWait, LinuxWaitCode.timedWaitOf, bind_assoc, pure_bind,
+      Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
 
 -- END case instances
 
