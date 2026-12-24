@@ -11,8 +11,10 @@ import ZigLean.Sep.Mem.Typed
 import ZigLean.Sep.Thread.Share
 import ZigLean.Sep.Mem.Try
 import ZigLean.Sep.Mem.TryPayload
+import ZigLean.Sep.Mem.TryWidth
 import ZigLean.Sep.Mem.EncViews
 import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Alloc.TryRegion
 import ZigLean.Sep.Mem.Slice
 import ZigLean.Sep.Mem.IntSteps
 import ZigLean.Sep.Alloc.Wrappers
@@ -62,7 +64,8 @@ the full-state witnesses of claims (`Witness`), the step ticks
 (`EnvHost`: `Env.Linux.write`/`read`/`close`), declared device accesses (`Device`), the library sum's arithmetic
 (`TSum`), the library list family (`ListSeg`), Writer calls through a vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
-the payload of an error union or optional as a cell of its own (`TryPayload`), the run facts that
+the payload of an error union or optional as a cell of its own (`TryPayload`), error unions at
+every error width (`TryWidth`) and in granted bytes (`TryRegion`), the run facts that
 keep every thread on the SC order (`AllOnSc`) and the WP-walk stops for the spin hint
 (`Conc.Progress`) and a detach (`Conc.Detach`).
 
