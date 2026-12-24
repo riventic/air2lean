@@ -101,6 +101,12 @@ MUTANTS = {
         '  d.llvmLowered || (d.backendKind == .x86_64 && d.version != .v0_14_1)',
         '  d.llvmLowered || d.backendKind == .x86_64 || d.backendKind == .c',
         ('Stage2Rules.test_packed_padding_rejected',)),
+    'stage2-error-width-narrow-accepted': (
+        'translator', 'Air2Lean/Air/Dialect.lean', '  d.llvmLowered || codeSize == 2',
+        '  d.llvmLowered || codeSize ≤ 2', ('Stage2Rules.test_error_width_rejected',)),
+    'stage2-error-width-wide-accepted': (
+        'translator', 'Air2Lean/Air/Dialect.lean', '  d.llvmLowered || codeSize == 2',
+        '  d.llvmLowered || codeSize ≥ 2', ('Stage2Rules.test_error_width_rejected',)),
     'stage2-admitted-any-target': (
         'translator', 'Air2Lean/Air/Profile.lean',
         '      q.target p', '      true',

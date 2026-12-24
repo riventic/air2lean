@@ -4260,6 +4260,21 @@ def checkErrIntStorage (f : Func) : Except String Unit := do
         observed: sign extension where an `E` is zero-extended), so an `E` read from such storage \
         can be poison; use an error width of 8, 16 or 32 bits, or keep the value out of memory"
 
+/-- An error type at an error width (`--error-limit`) that the backend does not lower as the model does
+(`Dialect.errorWidthLowered`) is outside the subset, in every position (fail closed: the constants
+that the backend writes wrongly can also be in a global). The type table has the error set of every
+error union. -/
+def checkErrorWidth (f : Func) : Except String Unit := do
+  if f.dialect.errorWidthLowered (Zig.errCodeSize f.errorSetBits) then return
+  for (t, id) in f.types.zipIdx do
+    if t matches .errorSet _ then
+      throw s!"{f.name}: an error type (type {id}) at a {f.errorSetBits}-bit error width \
+        (`--error-limit`) is outside the subset with backend {f.dialect.backend} at Zig \
+        {f.dialect.version}: the self-hosted backends write the code of every constant error as 2 \
+        bytes, and no other backend than LLVM is qualified for codes of another size \
+        (docs/architecture-audit/2026-12-24-stage2-error-width.md); use the LLVM backend, or an \
+        `--error-limit` from 256 to 65535"
+
 /-- Reject anything `Emit.lean` cannot translate: see the module doc. `device`: the
 `--device-contract` (`CheckCtx.device`). -/
 def check (f : Func) (device : Option DeviceContract := none) : Except String Unit := do
@@ -4356,6 +4371,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
   -- Last: a function outside the subset for a more specific reason reports that one.
   checkPaddedStorage f
   checkErrIntStorage f
+  checkErrorWidth f
 
 /-- First-occurrence instruction types and literal IDs for one function. Building this
 index does not hide duplicate-ID errors: structural validation still scans in source order. -/

@@ -216,8 +216,9 @@ for v in "${versions[@]}"; do
              --declaration "EncExactness.$t.Model.wholeCast24_exact"
              --declaration "EncExactness.$t.Model.signedThenUnsigned32_exact")
   # `?E` and `E!void` in memory at a 6-bit error width (row `?E` of the audit): translated up to
-  # 0.16.0, rejected for 0.17.1 with the LLVM backend (`checkErrIntStorage`), and translated for
-  # the same 0.17.1 AIR relabelled to the self-hosted x86_64 backend.
+  # 0.16.0 and rejected for 0.17.1 with the LLVM backend (`checkErrIntStorage`). The same 0.17.1 AIR
+  # relabelled to the self-hosted x86_64 backend is not under that rule, but its 1-byte error code is
+  # outside the subset there (`checkErrorWidth`; build-modes/stage2_rules.py has both at 10 bits).
   if [ "$t" = V0_17_1 ]; then
     if "$translator" "$dir/air/$v/opt_error" -o "$w/OptError.lean" --namespace X \
         --prefix opt_error. 2> "$w/opt_error.err"; then
@@ -225,8 +226,12 @@ for v in "${versions[@]}"; do
     fi
     grep -q 'with a zero-bit `T` in memory' "$w/opt_error.err" || { cat "$w/opt_error.err" >&2; exit 1; }
     relabel "$dir/air/$v/opt_error" "$w/opt_error_x86" stage2_x86_64
-    "$translator" "$w/opt_error_x86" -o "$w/OptErrorX86.lean" --namespace X --prefix opt_error. \
-      --allow-unqualified-build-mode
+    if "$translator" "$w/opt_error_x86" -o "$w/OptErrorX86.lean" --namespace X --prefix opt_error. \
+        --allow-unqualified-build-mode 2> "$w/opt_error_x86.err"; then
+      echo "$v: opt_error.zig (a 1-byte error code on stage2_x86_64) translated" >&2; exit 1
+    fi
+    grep -q 'at a 6-bit error width .* with backend stage2_x86_64' "$w/opt_error_x86.err" ||
+      { cat "$w/opt_error_x86.err" >&2; exit 1; }
   else
     "$translator" "$dir/air/$v/opt_error" -o "$w/OptError.lean" \
       --namespace "EncExactness.$t.OptError" --prefix opt_error.

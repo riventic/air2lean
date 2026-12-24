@@ -717,6 +717,16 @@ def shlSatLowered (d : Dialect) : Bool :=
   | .x86_64 => false
   | .llvm | .legacy | .c | .wasm | .unrecorded => true
 
+/-- Whether the backend computes error values as the model does at an error width whose code takes
+`codeSize` bytes. The self-hosted backends write the code of a constant `E`, `?E` and `E!T` as a `u16`
+at every width (`src/codegen.zig`, `generateSymbol`, `err_val: u16`, the same at 0.14.1–0.17.1), so a
+code of 1 or 4 bytes shifts everything after it: natively a constant `E!u8` of 7 at `--error-limit
+100000` is an error. Only 2-byte codes have native runs of a backend other than LLVM, so every other
+width is taken as wrong there, for every error value and not only for a constant
+(docs/architecture-audit/2026-12-24-stage2-error-width.md). -/
+def errorWidthLowered (d : Dialect) (codeSize : Nat) : Bool :=
+  d.llvmLowered || codeSize == 2
+
 /-- Whether the backend masks the padding bits of an integer that it gets from an atomic operation
 or from a padded packed union (a `u24` in 4 bytes), as the model reads it. LLVM truncates both. The
 self-hosted x86_64 backend returns the whole cell of an atomic load or RMW, which an earlier RMW

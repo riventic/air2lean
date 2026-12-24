@@ -282,6 +282,12 @@ profile, or no longer a divergence:
   a `*|` of a width other than 8, 16, 32 and 64 bits (`Dialect.mulSatLowered`) on that profile
   ([2026-12-21-packed-struct-padding-0141-and-c.md](architecture-audit/2026-12-21-packed-struct-padding-0141-and-c.md),
   with the C backend's signed `@byteSwap` and `@bitReverse` above 64 bits). 0.15.2 is right.
+- **errors at an `--error-limit` whose code is not 2 bytes** (1–8 and 17–32 bits): the
+  self-hosted backends write the code of every constant error as 2 bytes, so a constant `E!u8` of 7
+  reads as an error. The translator rejects a function with an error set or error union type at
+  these widths on every backend but LLVM (`Dialect.errorWidthLowered`;
+  [2026-12-24-stage2-error-width.md](architecture-audit/2026-12-24-stage2-error-width.md)). The
+  run records have the default limit.
 - **`@enumFromInt` at Zig 0.14.1** (253 cases of `variants.lightOf` in the 0.14.1 run): Sema
   gives a backend without the feature `safety_checked_instructions` (every backend but LLVM)
   an unchecked `bitcast` to the enum, then `is_named_enum_value` and an `invalidEnumValue`

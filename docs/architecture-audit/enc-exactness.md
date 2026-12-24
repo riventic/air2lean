@@ -162,7 +162,8 @@ Fix (fail closed): `Dialect.errIntReprUndefined` (LLVM from 0.17) and `Check.che
 reject, at a padded error width, every type of a function that holds such a value in memory
 (`storesErrIntRepr`: a pointer to it, an aggregate with one inside). A `?E` outside memory stays,
 and so do the widths 8, 16 and 32 and every other backend and version. `check.sh` checks the
-rejection on 0.17.1, the translation of the same AIR relabelled to the self-hosted x86_64 backend,
+rejection on 0.17.1, that the same AIR relabelled to the self-hosted x86_64 backend is rejected for
+its 1-byte error code instead ([2026-12-24-stage2-error-width.md](2026-12-24-stage2-error-width.md)),
 and on 0.14.1–0.16.0 the translations with kernel-checked results (`OptErrorModel.lean`) equal to
 the native outputs; `error-width`'s 0.17.1 exports at 2, 10 and 17 bits are rejected and the rest of
 those programs is still executed. Upstream draft:
