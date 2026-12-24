@@ -30,19 +30,20 @@ x86_64 under Rosetta):
 
 | Zig | aarch64-linux-musl | x86_64-linux-musl |
 |---|---|---|
-| 0.14.1 | 44 | 1594 |
-| 0.15.2 | 79 | 1284 |
+| 0.14.1 | 134 | 980 |
+| 0.15.2 | 135 | 922 |
 | 0.16.0 | 0 | 0 |
 | 0.17.1 | 0 | 0 |
 
-The counts depend on timing. The zeros for 0.16.0 and 0.17.1 are what the source predicts, not a
+The counts depend on timing (other runs gave 44 to 1594). The zeros for 0.16.0 and 0.17.1 are what the source predicts, not a
 proof.
 
 ## Consequence
 
 - `Air2Lean/StdModels.lean`: the `Thread.detach` review of 0.14.1 and 0.15.2 covers only targets
-  that use pthreads (`StdReview.targets`, `Dialect.usesPthreads`). The checker rejects the others with this
-  reason (`Check.lean`, `StdModel.targetGap?`), and an export that does not record `link_libc` too.
+  that use pthreads (`StdReview.targets`, `Dialect.usesPthreads`). The checker rejects the others
+  with this reason (`Check.lean`, `StdModel.targetGap?`), and an export that does not record
+  `link_libc` too.
 - `Thread.spawn` and `join` are not affected: a joined thread does not unmap its block.
 - `tests/roadmap/detached-threads/targets.py` checks the admission and the rejection on real
   exports; `gate_mutants.py` breaks the gate.
