@@ -123,10 +123,10 @@ EOF2
     --expect "unsolved goals"
   echo "alloc-arena mutant $1: rejected (ArenaSpecFixed.Alloc fails for it)"
 }
-alloc_mutant arena-alloc-tail-not-reserved "8 i69 i68" "8 i69 0" 1
-alloc_mutant arena-alloc-grow-not-reserved "8 i282 i197 i283" "8 i282 i197 i197" 1
-alloc_mutant arena-alloc-node-not-reserved "8 i835 i836" "8 i835 i825" 1
-alloc_mutant arena-alloc-child-short "i757 mem_Alignment.«8» i760" "(8 : BitVec 64) mem_Alignment.«8» i760" 3
-alloc_mutant arena-alloc-free-node-short "pure (Zig.gt false i505 i506)" "pure false" 1
+alloc_mutant "arena-alloc-tail-not-reserved" "8 i69 i68" "8 i69 0" 1
+alloc_mutant "arena-alloc-grow-not-reserved" "8 i282 i197 i283" "8 i282 i197 i197" 1
+alloc_mutant "arena-alloc-node-not-reserved" "8 i835 i836" "8 i835 i825" 1
+alloc_mutant "arena-alloc-child-short" "i757 mem_Alignment.«8» i760" "(8 : BitVec 64) mem_Alignment.«8» i760" 3
+alloc_mutant "arena-alloc-free-node-short" "pure (Zig.gt false i505 i506)" "pure false" 1
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-alloc-tail-not-reserved \
   arena-alloc-grow-not-reserved arena-alloc-node-not-reserved arena-alloc-child-short arena-alloc-free-node-short
