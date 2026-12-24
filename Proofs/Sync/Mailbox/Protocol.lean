@@ -33,6 +33,11 @@ namespace Sync.Mailbox
 
 namespace Ph
 
+/-- The producer's joiner while `main` is there: `main` from its join call on. -/
+def joiner : Ph → Option ThreadId
+  | .joins => some 0
+  | _ => Option.none
+
 /-- `main`'s places. -/
 def isMain : Ph → Bool
   | .pre | .wt | .got | .joins => true
@@ -79,7 +84,8 @@ spawned and did not join yet; `main` took the permit only after the producer pos
 def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧
   ((m.threads.size = 1 ∧ (Y 0).ph = .pre ∧ ∀ u, 1 ≤ u → Y u = {}) ∨
-   (m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
+   (m.threads.size = 2 ∧ 
+    m.threads[1]? = some { spawner := 0, joined := false, joiner := (Y 0).ph.joiner } ∧
     (Y 0).ph.isMain ∧ (Y 0).ph ≠ .pre ∧ (Y 1).ph.isProd ∧
     ((Y 0).ph.took = true → (Y 1).ph.posted = true) ∧ ∀ u, 2 ≤ u → Y u = {}))
 
@@ -190,7 +196,7 @@ theorem Shape.congr {Y Y' : ThreadId → X} {m m' : Mem} (h : Shape Y m)
   obtain ⟨h0, ⟨hsz, hy0, hyu⟩ | ⟨hsz, h1, hm, hnp, hp, htk, hyu⟩⟩ := h
   · exact ⟨by rw [hth]; exact h0, .inl ⟨by rw [hth]; exact hsz, by rw [hph]; exact hy0,
       fun u hu => hfr u (by simp only [ThreadId] at *; omega) (hyu u hu)⟩⟩
-  · exact ⟨by rw [hth]; exact h0, .inr ⟨by rw [hth]; exact hsz, by rw [hth]; exact h1,
+  · exact ⟨by rw [hth]; exact h0, .inr ⟨by rw [hth]; exact hsz, by rw [hth, hph]; exact h1,
       by rw [hph]; exact hm, by rw [hph]; exact hnp, by rw [hph]; exact hp,
       by rw [hph, hph]; exact htk, fun u hu => hfr u (by simp only [ThreadId] at *; omega) (hyu u hu)⟩⟩
 

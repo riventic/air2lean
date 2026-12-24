@@ -53,6 +53,50 @@ theorem allConsumed_join {m m' : Mem} {t u : ThreadId}
   · subst e; exact ⟨_, Array.getElem?_setIfInBounds_self_of_lt hi, rfl⟩
   · rw [Array.getElem?_setIfInBounds_ne (Ne.symm e)]; exact h i hi e
 
+/-- **A move of a program place that may be the join call of `u`**: the memory stays, and with it who
+waits for `u` (`w`), or the current thread consumes the handle (`Thread.claim`) and waits. An invariant
+that keeps `u`'s record as a function of the joiner's program place moves the place and the record in
+one step. -/
+def JoinCall (u : ThreadId) (w w' : Option ThreadId) (m m' : Mem) : Prop :=
+  (m' = m ∧ w' = w) ∨ (w' = some m.current ∧ ∃ rec, m.threads[u]? = some rec ∧ m' = m.claimed u rec)
+
+namespace JoinCall
+
+variable {m m' : Mem} {u : ThreadId} {w w' : Option ThreadId}
+
+theorem same (h : w' = w) : JoinCall u w w' m m := .inl ⟨rfl, h⟩
+
+theorem call {rec : ThreadRec} (hr : m.threads[u]? = some rec) (hw : w' = some m.current) :
+    JoinCall u w w' m (m.claimed u rec) := .inr ⟨hw, rec, hr, rfl⟩
+
+theorem size (h : JoinCall u w w' m m') : m'.threads.size = m.threads.size := by
+  rcases h with ⟨rfl, -⟩ | ⟨-, _, -, rfl⟩
+  · rfl
+  · exact claimed_size
+
+theorem ne (h : JoinCall u w w' m m') {v : ThreadId} (hv : v ≠ u) :
+    m'.threads[v]? = m.threads[v]? := by
+  rcases h with ⟨rfl, -⟩ | ⟨-, _, -, rfl⟩
+  · rfl
+  · exact claimed_ne hv
+
+/-- `u`'s record after the move. -/
+theorem row (h : JoinCall u w w' m m') {s : ThreadId} {b : Bool}
+    (hr : m.threads[u]? = some { spawner := s, joined := b, joiner := w }) :
+    m'.threads[u]? = some { spawner := s, joined := b, joiner := w' } := by
+  rcases h with ⟨rfl, rfl⟩ | ⟨rfl, _, hr', rfl⟩
+  · exact hr
+  · rw [claimed_rec hr']; rw [hr] at hr'; cases hr'; rfl
+
+/-- What a join call keeps (`X.claim`), the move keeps. -/
+theorem keep (h : JoinCall u w w' m m') {P : Mem → Prop} (hm : P m)
+    (hc : ∀ rec, m.threads[u]? = some rec → P (m.claimed u rec)) : P m' := by
+  rcases h with ⟨rfl, -⟩ | ⟨-, rec, hr, rfl⟩
+  · exact hm
+  · exact hc rec hr
+
+end JoinCall
+
 /-- **`main` may wait for a thread whose handle it consumed**: nobody joins `main`, so no circle of
 joins passes it. -/
 theorem joinValid_main {m : Mem} {u : ThreadId} {r : ThreadRec} (h0 : m.threads[0]? = some r)

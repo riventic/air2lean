@@ -357,7 +357,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rc : Res
     fun u _ _ _ _ h => absurd h (by rw [(hc' u).1]; nofun),
     fun u _ _ _ h => absurd h (by rw [(hc' u).1]; nofun), hq'⟩
   · simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]; exact h00
-  · simp only [Array.getElem?_push, hs1, ↓reduceIte]
+  · simp only [Array.getElem?_push, hs1, ↓reduceIte]; rw [hX0]; rfl
 
 omit [StructSite] in
 /-- A load of a `u32` that the thread owns. -/
@@ -414,42 +414,43 @@ theorem wp_loadB {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM r : Res} {x : X}
   obtain ⟨hv, hB⟩ := sep_lift.mp hB
   exact sep_lift.mpr ⟨hv, r₁, _, hd, rfl, h1, s₁, s₂, hd', rfl, hA, hB⟩
 
-theorem inv_joins {G : ThreadId → Gh} {m : Mem} {r : Res}
-    (hi : (proto K swOf).inv (upd G 0 (gO r { ph := .got })) m) :
-    (proto K swOf).inv (upd G 0 (gO r { ph := .joins })) m :=
-  inv_move hi rfl rfl rfl rfl (.inl rfl) (by simp [avail, upd_self, gO, Ph.took]) fun _ hu => by
+/-- **`main`'s join call**: it consumes the producer's handle and waits. -/
+theorem inv_joins {G : ThreadId → Gh} {m : Mem} {r : Res} {rec : ThreadRec}
+    (hi : (proto K swOf).inv (upd G 0 (gO r { ph := .got })) m) (hc : m.current = 0)
+    (hr : m.threads[1]? = some rec) :
+    (proto K swOf).inv (upd G 0 (gO r { ph := .joins })) (m.claimed 1 rec) :=
+  inv_move hi rfl rfl rfl rfl (.inl rfl) (by simp [avail, upd_self, gO, Ph.took]) (fun _ hu => by
     have hs := hu.shape
     refine hs.main (by show (upd G 0 _ 0).2.ph ≠ .pre; rw [upd_self]; simp [gO])
       (by show (upd G 0 _ 0).2.ph.isMain = true; rw [upd_self]; rfl)
       (by show (upd G 0 _ 0).2.ph ≠ .pre; rw [upd_self]; simp [gO])
       (fun _ => hs.took (by show (upd G 0 _ 0).2.ph.took = true; rw [upd_self]; rfl))
-      (fun _ e => upd_ne₂ e)
+      (fun _ e => upd_ne₂ e) (.call hr (by rw [upd_self, hc]; rfl)))
+    (.call (w := none) hr rfl)
 
 theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM : Res}
-    (hi : (proto K swOf).inv (upd G 0 (gO rM { ph := .joins })) m)
+    (hi : (proto K swOf).inv (upd G 0 (gO rM { ph := .got })) m) (hcur : m.current = 0)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k G₁ m', n = k + 1 → st.BlkOk m' → m'.ClocksLe → joinedAll 0 m' → Q ((), s) G₁ m' k) :
+    (h : ∀ k G₁ m', n = k + 1 → st.BlkOk m' → m'.ClocksLe → allConsumed m' → Q ((), s) G₁ m' k) :
     (proto K swOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
-  refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
+  have hr : m.threads[1]? = some { spawner := 0, joined := false } := by
+    obtain ⟨_, -, hu⟩ := hi
+    have hx : ((fun u => (upd G 0 (gO rM { ph := .got }) u).2) 0).ph = .got := by
+      dsimp only; rw [upd_self]; rfl
+    obtain ⟨-, ⟨-, h, -⟩ | ⟨-, h, -⟩⟩ := hu.shape
+    · rw [h] at hx; cases hx
+    · rw [h, hx]; rfl
+  refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
+    ⟨_, inv_joins hi hcur hr, fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁
   obtain ⟨h00, ⟨-, h0, -⟩ | ⟨hs2, hr1, -⟩⟩ := hu.shape
   · exfalso; change (G₁ 0).2.ph = _ at h0; rw [hg] at h0; cases h0
   refine ⟨fun _ => ⟨by show (0 : Nat) < 1; decide, by rw [hs2]; decide, ⟨rfl, rfl⟩,
-    by simp [Thread.joinValid, Mem.isGated, hr1]⟩, fun _ => ⟨fun _ =>
-    join_run (m := { m₁ with current := 0 }) hr1 rfl rfl, fun m' hj => ?_⟩⟩
-  obtain ⟨rec, -, -, hm'⟩ := join_eq hj
-  refine h k G₁ m' hk (by rw [hm']; exact hu.blk)
-    (Mem.ClocksLe.join2 hj (by rw [hL.w.csize, hs2])) fun r hr hsp => ?_
-  have hth : m'.threads = m₁.threads.set! 1 { rec with joined := true } := by rw [hm']
-  simp only [hth] at hr
-  obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
-  simp only [Array.size_set!] at hi'
-  simp only [Array.set!_eq_setIfInBounds, Array.getElem_setIfInBounds hi'] at hsp ⊢
-  split
-  · rfl
-  · obtain rfl : i = 0 := by omega
-    rw [Array.getElem?_eq_getElem (by omega)] at h00
-    rw [Option.some.inj h00]
+    joinValid_main h00 rfl (hr1.trans (by dsimp only; rw [hg]; rfl))⟩, fun _ m' hj => ?_⟩
+  exact h k G₁ m' hk (by obtain ⟨rec, -, -, rfl⟩ := join_eq hj; exact hu.blk)
+    (Mem.ClocksLe.join2 hj (by rw [hL.w.csize, hs2])) (allConsumed_join hj fun i hi hne => ⟨_, by
+      obtain rfl : i = 0 := by unfold ThreadId at *; omega
+      exact h00, rfl⟩)
 
 /-! ## The threads -/
 
@@ -462,8 +463,6 @@ theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.th
 theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res}
     (hi : (proto K swOf).inv (upd G 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m) :
     (proto K swOf).QKid 1 () G m d := by
-  refine ⟨_, hi, ⟨rfl, rfl⟩, fun _ => ?_⟩
-  obtain ⟨rX, -, hu⟩ := hi
-  exact joinedAll_of_main (spawners hu.shape) (by decide)
+  exact ⟨_, hi, rfl, rfl⟩
 
 end Sync.Mailbox

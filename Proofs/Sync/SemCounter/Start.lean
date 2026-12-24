@@ -407,6 +407,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
         current := 0,
         clocks := (m.clocks.set! 0 (VClock.bump (m.clocks[0]!) 0)).push (VClock.bump (m.clocks[0]!) 0),
         threads := m.threads.push { spawner := 0, joined := false, gated := false },
+        born := m.born.push (VClock.bump (m.clocks[0]!) 0),
         scOff := so } c :=
     fun _ c h => h.fork (t := 0) hclk (by rw [← hcs]; exact hcn) (by simp) (fun _ h => h)
       (fun u hh => by
@@ -443,7 +444,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
         rw [hcph u] at h; rw [hhE] at hs; exact hsat.mpr (hu.lg.f4 u i jr sn e h hs),
       fun v q n h hv => by rw [hcph v] at hv; exact hsat.mpr (hu.lg.incS v q n h hv)⟩⟩⟩
   · simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]; exact h00
-  · simp only [Array.getElem?_push, hs1, ↓reduceIte]
+  · simp only [Array.getElem?_push, hs1, ↓reduceIte]; rfl
   · exact hu.um.io.fork (t := 0) (by rw [hs1]; decide) (by simp)
       (fun u hu' => hcl u (by rw [hcs]; exact hu')) (by rw [← hcs]; exact hcn) fun _ he _ => he
   · -- `pst`: no thread is in the semaphore's code
@@ -494,12 +495,12 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res}
 
 /-! ## The ends -/
 
-/-- **A thread at the end of `semWork`** (two increments, no permit): `main` to its join, the kid
-to its end (`gone`). -/
-theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Res}
+/-- **A thread at the end of `semWork`** (two increments, no permit): `main` consumes the
+kid's handle and waits, the kid goes to its end (`gone`). -/
+theorem inv_end {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {g : Gh} {rp : Res}
     (hi : (proto semOf).inv (upd G t (gW rp 2 false 0)) m)
-    (hp : (t = 0 ∧ g = gO rp { ph := .joins }) ∨ (t = 1 ∧ g = (⟨.gone, rp, rnil⟩, { ph := .fin }))) :
-    (proto semOf).inv (upd G t g) m := by
+    (hp : (t = 0 ∧ g = gO rp { ph := .joins }) ∨ (t = 1 ∧ g = (⟨.gone, rp, rnil⟩, { ph := .fin })))
+    (hj : JoinCall 1 none g.2.ph.joiner m m') : (proto semOf).inv (upd G t g) m' := by
   obtain ⟨rX, hiL, hU⟩ := hi
   have hgc : g.2.c = .out := by rcases hp with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> rfl
   have hgs : g.2.sp = .out := by rcases hp with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> rfl
@@ -565,10 +566,15 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Re
   have hshape := hU.um.shape
   have ht2 := (hshape.lt (u := t) (k := 2) (b := false) (s := 0)
     (by show (upd G t (gW rp 2 false 0) t).2.ph = _; rw [upd_self]; rfl))
-  have hsh : Shape (xs (upd G t g)) m := by
+  have hsh : Shape (xs (upd G t g)) m' := by
     obtain ⟨h0, ⟨hsz, hy0, -⟩ | ⟨hsz, h1, hm, hk, hyu⟩⟩ := hshape
     · exfalso; rw [ht2.2] at hsz; cases hsz
-    refine ⟨h0, .inr ⟨hsz, h1, ?_, ?_, fun u hu => ?_⟩⟩
+    refine ⟨(hj.ne (by decide)).trans h0, .inr ⟨hj.size.trans hsz, ?_, ?_, ?_, fun u hu => ?_⟩⟩
+    · rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · unfold xs at h1 ⊢; rw [upd_self] at h1 ⊢; exact hj.row h1
+      · rcases hj with ⟨rfl, -⟩ | ⟨h, -⟩
+        · unfold xs at h1 ⊢; rw [upd1_0] at h1 ⊢; exact h1
+        · cases h
     · rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact .inl (by show (upd G 0 _ 0).2.ph = _; rw [upd_self] <;> rfl)
       · show (upd G 1 _ 0).2.ph = .joins ∨ _
@@ -581,56 +587,65 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Re
       · exact .inl (by show (upd G 1 _ 1).2.ph = _; rw [upd_self] <;> rfl)
     · have e : u ≠ t := by have := ht2.1; unfold ThreadId at *; omega
       show (upd G t g u).2.ph = _; rw [hne u e]; exact hyu u hu
-  refine ⟨rX, hl, ⟨hsh, hU.um.io, hU.um.rest, hU.um.blk, hU.um.ws, hU.um.we, hU.um.q⟩,
-    by have := FCond.Inv.out_upd (t := t) (g := g) hU.cinv (by rw [upd_self]; rfl) hgc
-       rwa [upd_upd] at this,
-    hU.sinv.mono hsph hcph hcnt
-      (fun u h => hhold u (hU.sinv.pst u h)) (fun u h => .inl (hlheld u h))
-      (fun _ => VClock.le_refl _) (fun _ h => h) rfl hlph (fun _ h => .inl h) rfl rfl,
-    hU.lg.relabel hcph rfl rfl ?_ ?_ ?_
+  have hC : C.Inv L (upd G t g) m := by
+    have := FCond.Inv.out_upd (t := t) (g := g) hU.cinv (by rw [upd_self]; rfl) hgc
+    rwa [upd_upd] at this
+  have hS : S.Inv (upd G t g) m := hU.sinv.mono hsph hcph hcnt
+    (fun u h => hhold u (hU.sinv.pst u h)) (fun u h => .inl (hlheld u h))
+    (fun _ => VClock.le_refl _) (fun _ h => h) rfl hlph (fun _ h => .inl h) rfl rfl
+  have hLg : Lg (upd G t g) m := by
+    refine hU.lg.relabel hcph rfl rfl ?_ ?_ ?_
       (fun j hj => (hU.lg.ehb j hj).mono (fun u h => .inl (hlheld u h)) (fun _ => VClock.le_refl _)
-        (fun _ h => h) rfl hlph)⟩
-  · by_cases h0 : t = 0
-    · subst h0; exact .inl (by rw [upd_self]; exact hgh)
-    · have h1 : t = 1 := by have := ht2.1; unfold ThreadId at *; omega
-      subst h1; exact .inr (by rw [upd_self]; exact hgh)
-  · intro u k s h
-    by_cases e : u = t
-    · subst e; rw [upd_self] at h; rw [h] at hgh; cases hgh
-    · rw [hne u e] at h; rw [hsum]; exact hU.lg.tot u k s h
-  · intro u h
-    by_cases e : u = t
-    · subst e; rw [upd_self, hgs] at h; cases h
-    · rw [hne u e] at h ⊢; exact hU.lg.wtx u h
+        (fun _ h => h) rfl hlph)
+    · by_cases h0 : t = 0
+      · subst h0; exact .inl (by rw [upd_self]; exact hgh)
+      · have h1 : t = 1 := by have := ht2.1; unfold ThreadId at *; omega
+        subst h1; exact .inr (by rw [upd_self]; exact hgh)
+    · intro u k s h
+      by_cases e : u = t
+      · subst e; rw [upd_self] at h; rw [h] at hgh; cases hgh
+      · rw [hne u e] at h; rw [hsum]; exact hU.lg.tot u k s h
+    · intro u h
+      by_cases e : u = t
+      · subst e; rw [upd_self, hgs] at h; cases h
+      · rw [hne u e] at h ⊢; exact hU.lg.wtx u h
+  rcases hj with ⟨rfl, -⟩ | ⟨-, rec, hr, rfl⟩
+  · exact ⟨rX, hl, ⟨hsh, hU.um.io, hU.um.rest, hU.um.blk, hU.um.ws, hU.um.we, hU.um.q⟩, hC, hS, hLg⟩
+  · exact ⟨rX, hl.claim hr, ⟨hsh, hU.um.io.claim, hU.um.rest.claim, hU.um.blk.claim, hU.um.ws.claim,
+      hU.um.we.claim, hU.um.q⟩, hC.claim, hS.claim, { hLg with ehb := hLg.ehb.claim }⟩
 
 /-- **The kid's end** (`QKid`): it is `gone` at `fin` and spawned no thread. Its part holds no
 read share (`hrp`), so `main`'s join gathers none (`FLock.Inv.join`). -/
 theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hrp : ∀ l, rp.shared l = none)
     (hi : (proto semOf).inv (upd G 1 (gW rp 2 false 0)) m) : (proto semOf).QKid 1 () G m d := by
-  have hi' := inv_end hi (.inr ⟨rfl, rfl⟩)
-  refine ⟨_, hi', ⟨rfl, rfl, hrp⟩, fun _ => ?_⟩
-  obtain ⟨rX, -, hu⟩ := hi'
-  exact joinedAll_of_main (spawners hu.um.shape) (by decide)
+  exact ⟨_, inv_end hi (.inr ⟨rfl, rfl⟩) (.same rfl), rfl, rfl, hrp⟩
 
-/-- **`main`'s join of the kid** at `joins`: then it takes the lock's resource back
+/-- **`main`'s join of the kid** after `semWork`: then it takes the lock's resource back
 (`FLock.Inv.take`): the count 1 and `n`, which is 4 (both threads did two increments); every
 thread is joined, the `SemCounter` is block 0 and every clock is below `main`'s. -/
 theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rp : Res}
-    (hi : (proto semOf).inv (upd G 0 (gO rp { ph := .joins })) m)
+    (hi : (proto semOf).inv (upd G 0 (gW rp 2 false 0)) m) (hcur : m.current = 0)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' (own : ThreadId → Res) (rX r : Res), n = k + 1 → m'.current = 0 →
       FOwned (upd own 0 r) rX m' →
       ((fun r => r = own 0) ⋆ ((up (pts (sPtr.add 16) 8 (1 : BitVec 64)) ⋆
         up (pts nPtr 4 (BitVec.ofNat 32 4))) ⋆ fun r => r = L.wordR m')) r →
-      st.BlkOk m' → m'.ClocksLe → joinedAll 0 m' → m'.threads.size = 2 → Q ((), s) G₁ m' k) :
+      st.BlkOk m' → m'.ClocksLe → allConsumed m' → m'.threads.size = 2 → Q ((), s) G₁ m' k) :
     (proto semOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
-  refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
+  have hr : m.threads[1]? = some { spawner := 0, joined := false } := by
+    obtain ⟨_, -, hu⟩ := hi
+    have hx : xs (upd G 0 (gW rp 2 false 0)) 0 = .work 2 false 0 := by unfold xs; rw [upd_self]; rfl
+    obtain ⟨-, ⟨-, h, -⟩ | ⟨-, h, -⟩⟩ := hu.um.shape
+    · rw [h] at hx; cases hx
+    · rw [h, hx]; rfl
+  refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
+    ⟨gO rp { ph := .joins }, inv_end hi (.inl ⟨rfl, rfl⟩) (.call hr (by rw [hcur]; rfl)),
+      fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁
   obtain ⟨h00, ⟨-, h0, -⟩ | ⟨hs2, hr1, -⟩⟩ := hu.um.shape
   · exfalso; change (G₁ 0).2.ph = _ at h0; rw [hg] at h0; cases h0
   refine ⟨fun _ => ⟨by show (0 : Nat) < 1; decide, by rw [hs2]; decide, ⟨rfl, rfl⟩,
-    by simp [Thread.joinValid, Mem.isGated, hr1]⟩, fun hfin => ⟨fun _ =>
-    join_run (m := { m₁ with current := 0 }) hr1 rfl rfl, fun m' hj => ?_⟩⟩
+    joinValid_main h00 rfl (hr1.trans (by unfold xs; rw [hg]; rfl))⟩, fun hfin m' hj => ?_⟩
   have hcs : m₁.clocks.size = 2 := by rw [hL.w.csize, hs2]
   have hcl := Mem.ClocksLe.join2 hj hcs
   obtain ⟨rec, -, -, hm'⟩ := join_eq hj
@@ -678,16 +693,9 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     unfold pv Pool at hR'; rw [hh, h4] at hR'; exact hR'
   refine h k G₁ m' _ rX _ hk hc' ho (sep_mono_right (fun _ h => sep_mono_left
     (fun r (h : r = rL) => by subst h; exact hR4) h) hsep) (blk_of hL' hu.um.rest) hcl
-    (fun r hr hsp => ?_) hs2'
-  simp only [hth] at hr
-  obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
-  simp only [Array.size_set!] at hi'
-  simp only [Array.set!_eq_setIfInBounds, Array.getElem_setIfInBounds hi'] at hsp ⊢
-  split
-  · rfl
-  · obtain rfl : i = 0 := by omega
-    rw [Array.getElem?_eq_getElem (by omega)] at h00
-    rw [Option.some.inj h00]
+    (allConsumed_join hj fun i hi hne => ⟨_, by
+      obtain rfl : i = 0 := by unfold ThreadId at *; omega
+      exact h00, rfl⟩) hs2'
 
 end SemCounter
 end Zig
