@@ -154,7 +154,8 @@ def main(binary):
     # block or an environment read becomes a device event, see `environment`).
     for contract in (None, CRC):
         result, text = translate(binary, edited("rem32", with_crc), contract)
-        assert result.returncode == 0 and ".crc32 false .w32" in text and "Zig.vasm" not in text, result.stderr
+        assert result.returncode == 0 and ".crc32 false .w32" in text, result.stderr
+        assert "let i2 ← pure (airIsa_" in text and "Zig.vasm air2lean_device" not in text, text
     checks += 2
     checks += environment(binary)
     print(f"PASS asm-a64 CLI: {checks} checks")

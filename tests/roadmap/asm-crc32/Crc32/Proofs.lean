@@ -152,7 +152,8 @@ theorem crc32cSoft_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharg
     simp [Zig.trunc, show i < 32 by omega]
   · rw [BitVec.eq_of_toNat_eq ‹i6.toNat = _›, List.take_length]; exact BitVec.xor_allOnes
 
-/-- **The instructions and std's table compute the same CRC-32C**, of every message in every memory. -/
+/-- **The instructions and std's table compute the same CRC-32C**, of every message, in every
+memory that holds it and has stack room for std's state. -/
 theorem crc32c_agree {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge 4 4 ≤ k) {m : Mem} (hs : m.FSeq)
     {p : Ptr} {n : BitVec 64} {bs : List (BitVec 8)} (h : n.toNat = bs.length)
     (hm : Witness.FAdmit.At m (room κ k ⋆ up (arr p bs) ⋆ unmetered)) :
@@ -253,7 +254,8 @@ theorem crc32Soft_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge
     simp [Zig.trunc, show i < 32 by omega]
   · rw [BitVec.eq_of_toNat_eq ‹i6.toNat = _›, List.take_length]; exact BitVec.xor_allOnes
 
-/-- **The instructions and std's table compute the same CRC-32**, of every message in every memory. -/
+/-- **The instructions and std's table compute the same CRC-32**, of every message, in every
+memory that holds it and has stack room for std's state. -/
 theorem crc32_agree {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge 4 4 ≤ k) {m : Mem} (hs : m.FSeq)
     {p : Ptr} {n : BitVec 64} {bs : List (BitVec 8)} (h : n.toNat = bs.length)
     (hm : Witness.FAdmit.At m (room κ k ⋆ up (arr p bs) ⋆ unmetered)) :
