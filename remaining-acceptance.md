@@ -1,6 +1,6 @@
 # Remaining acceptance — portable companion
 
-All <!-- register:total -->90<!-- /register:total --> IDs, order, classifications and remaining acceptance statements are retained. Counts are <!-- register:counts-plain -->62 complete, 20 partial, 2 open and 6 research<!-- /register:counts-plain -->. Merged bounded work does not automatically close broader acceptance. Published navigation: [roadmap](https://github.com/riventic/air2lean/blob/main/ROADMAP.md) and [this acceptance register](https://github.com/riventic/air2lean/blob/main/remaining-acceptance.md). These are the published navigation destinations. Evidence details remain in the separately reconciled handoff; this companion needs no temporary/private evidence paths.
+All <!-- register:total -->90<!-- /register:total --> IDs, order, classifications and remaining acceptance statements are retained. Counts are <!-- register:counts-plain -->63 complete, 19 partial, 2 open and 6 research<!-- /register:counts-plain -->. Merged bounded work does not automatically close broader acceptance. Published navigation: [roadmap](https://github.com/riventic/air2lean/blob/main/ROADMAP.md) and [this acceptance register](https://github.com/riventic/air2lean/blob/main/remaining-acceptance.md). These are the published navigation destinations. Evidence details remain in the separately reconciled handoff; this companion needs no temporary/private evidence paths.
 
 Use `python3 scripts/register.py remaining` to list incomplete requirements and
 `python3 scripts/register.py show P09` to read one section by ID.
@@ -339,7 +339,7 @@ Bounded progress ([PR124](https://github.com/riventic/air2lean/pull/124)): block
 
 ## M02 — Successful resize remap and realloc
 
-Classification: partial.
+Classification: complete.
 
 in-place success, relocated success and failure; specify preserved bytes, invalidated pointers and capacity changes. Acceptance: both successful growth paths and failure cleanup are proved and differentially tested with suitable allocators.
 
@@ -349,7 +349,11 @@ Native comparison of the proved paths (`tests/roadmap/alloc-translated`, [alloc-
 
 Against the acceptance sentence, for Zig 0.16.0 and 0.17.1 on x86_64-linux and aarch64-macos: the in-place growth, the relocated growth and the failure cleanup are proved (`PageSpec.remap_spec`, `resize_spec`, `PageSpecMacos`: one proof text over both versions' page-allocator translations; the fixed buffer's `FBA.fallocSpec`, Zig 0.16.0 and 0.17.1) and compared with the native runs of the page allocator and the fixed buffer; a client that grows a slice through `remap`, `resize` and `realloc` is proved for every allocator that meets `CAllocSpec` (`Interfaces.GrowSpec`: `move*_grant`, `fit*_grant`, `resize*_grant`, `tests/roadmap/interfaces`, the 0.17.1 translation). The std model's own byte remap and its probe (`tests/roadmap/resize-remap`) are deleted. Left inside the sentence:
 
-- Not forced natively: a kernel that moves a mapping although there is room in place. The model runs it (its oracle `mremapMoves`, proved in `remap_spec`); nothing in user space makes a kernel take that choice, so whether the proof and the model's run suffice for it is a maintainer decision.
+- Nothing. The last case, the kernel moves the mapping although there is room in place, was open because Linux never makes that
+  choice. Closed (PR [#1372](https://github.com/riventic/air2lean/pull/1372), 2026-12-24): QEMU's user-mode `mremap` moves every `MAYMOVE` growth, and the stock-Zig binary of
+  `moves.zig` runs there: `page_grow(81920, 10, 49152)` frees the pages behind the block first, so the room is there by
+  construction (Linux grows it in place). `remap` and `realloc` give 15, moved with the bytes kept, for Zig 0.16.0 and 0.17.1;
+  the model's line under its oracle `mremapMoves` (`Eval.growMoves`) is the same (`expected-linux-moves.txt`).
 
 Closed since: a growth `mremap` that fails for lack of memory (`ENOMEM`) is forced natively on Linux. A child process of `native.zig` reads its mapped page count from `/proc/self/statm`, sets `RLIMIT_AS` to one page more and calls `page_grow(10, 10, 49152, how)`: the block's mapping succeeds, the growth by `mremap` and `realloc`'s new mapping fail, and both calls return 4 (no block; the old one live with its bytes). The model's line (`Eval.enomemLine`: the same call under the failure oracle `fails := fun i _ => i ≥ 1`, over the 0.17.1 and the 0.16.0 translation) and the native runs' (stock Zig 0.16.0 and 0.17.1, `ReleaseSafe`, x86_64-linux) equal the `page_grow_enomem` line of `expected-linux.txt` ([alloc-page.md](docs/alloc-page.md#growth-by-remap-and-realloc-m02)). macOS has no `mremap` and does not enforce `RLIMIT_AS`: no line there.
 
