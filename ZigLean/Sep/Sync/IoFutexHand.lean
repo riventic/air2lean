@@ -363,8 +363,8 @@ def hand : IoFutexImpl Tgt where
 at the call is delivered at once, at `g`, and `t` goes on at `p` (`hret`); else the scheduler's wait
 (`Fits.wordWaitStepTo`), then the late check at `p`. -/
 theorem hand_cancelWord : (hand : IoFutexImpl Tgt).CancelWord where
-  wait_wp {γ L K P U ok A W e t G m n g Q} io p hP hW hap hcost hg hc _ hi hreq hret _ hUa hlive
-      hUs hUo _ hlva h := by
+  wait_wp := @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ hi hreq hret _ hUa
+      hlive hUs hUo _ _ _ hlva h => by
     show P.WP t ((·.1) <$> (futexWaitCancelableC io W.ptr e : CM Tgt Unit _).run ()) Q G m n
     refine WP.map ?_
     unfold futexWaitCancelableC
@@ -384,7 +384,7 @@ theorem hand_cancelWord : (hand : IoFutexImpl Tgt).CancelWord where
       have hgp : L.ph (K.pl.set g p) = .out := (hP.lph _ _).trans hg
       refine WP.bind (WP.futexWaitC fun k hk =>
         ⟨L.set g .away rnil, hP.goAway hg hi (hUa G · m), fun G₁ m₁ hg₁ hi₁ =>
-          hP.wordWaitStepTo hW hap p hg (hP.heldOut hg hi) hlive hUs hUo
+          hP.wordWaitStepTo hW hap p hg (hP.heldOut hg hi) (hlive not_false) hUs hUo
             (K' := fun _ G' m' => P.WP t ((lateCancelC : CM Tgt Unit _).run ()) _ G' m' k)
             (fun G₂ m' hc' hi' => wp_handLateCancel hc' hi'
               (fun _ _ hg₁ hi₁ => hP.inv_cur t hi₁ (by rw [hg₁, hgp]; decide))

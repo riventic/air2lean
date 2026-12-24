@@ -1861,7 +1861,8 @@ theorem wp_waitCancelEp {F : IoFutexImpl Tgt} (hF' : F.CancelWord)
   obtain ⟨ha, hl, hs, hb⟩ := waitEpFacts hC hg hgo (hF.heldOut hgo hi) hlive
   have := hF'.wait_wp ⟨⟩ (afterWait i jr e) hF (hF.wRest (.inr rfl))
     (hF.wAp (.inr rfl)) hcost hgo hc hpre hi (waitEpRequest hC hgo _)
-    (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁) (waitEpRead hC hg) ha hl hs hb
+    (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁) (waitEpRead hC hg) ha (fun _ => hl) hs hb
+    nofun nofun
     (live_of hg) (live_of ((hF.ph_l _ _ _).trans hg)) (Q := Q) (n := n)
     fun d hd r G₁ m' hc' hi' hr => h d hd r G₁ m' hc' hi' <| hr.imp And.left
       fun ⟨he, g₀, G₀, m₀, hg₀, hi₀, hp⟩ => ⟨he, _, m₀, hi₀, by

@@ -2567,6 +2567,37 @@ theorem WInv.requeue {P : ThreadId → LPh} {m : Mem} {c : ThreadId}
   ⟨hi.csize, hi.live, hi.blk, hi.word, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
     hi.rel, hfq, hwit, hi.owner⟩
 
+/-- **A thread joins the futex queue at another key** (the sleep of another word's futex wait,
+`FCond.MStep.sleep`; `WInv.waitOff`/`waitNest` for the whole wait): the invariant holds with
+`(t, k)` in the queue, when `t` is `away` from the lock or holds it at `holdsAway` with `k` in its
+nest (`Queue`), unless `t` was queued at `k` already. -/
+theorem WInv.push {P : ThreadId → LPh} {t : ThreadId} {k : FutexKey} (hi : L.WInv P m)
+    (hk : k ≠ L.key m)
+    (hph : (t, k) ∉ m.waiters → P t = .away ∨ (P t = .holdsAway ∧ L.NestKey m k)) :
+    L.WInv P { m with waiters := m.waiters.push (t, k) } := by
+  refine hi.requeue (c := m.current) (wk := m.woken) (fun w hw => ?_) fun hw => ?_
+  · rcases Array.mem_push.mp hw with hw | rfl
+    · exact hi.fq w hw
+    · by_cases hm : (t, k) ∈ m.waiters
+      · exact hi.fq _ hm
+      · rcases hph hm with h | ⟨h1, h2⟩
+        · exact .inr (.inl ⟨hk, h⟩)
+        · exact .inr (.inr ⟨hk, h1, h2⟩)
+  · have hw' : L.Waits m m.waiters := by
+      unfold LockWord.Waits at hw ⊢
+      rw [Array.any_push] at hw
+      simpa [hk] using hw
+    obtain ⟨v, hv, hvq, h1, h2⟩ := hi.wit hw'
+    refine ⟨v, hv, fun hvw => ?_, h1, h2⟩
+    have hvq' : m.waiters.any (·.1 == v) = false := hvq hvw
+    have hvt : v ≠ t := by
+      rintro rfl
+      by_cases hm : (v, k) ∈ m.waiters
+      · exact ne_of_notQ hvq' hm rfl
+      · rcases hph hm with h | ⟨h, -⟩ <;> rw [h] at hvw <;> cases hvw
+    show (m.waiters.push (t, k)).any (·.1 == v) = false
+    rw [Array.any_push, hvq']; simp [Ne.symm hvt]
+
 /-- **Threads leave the futex queue** (a wake at another key, a waiter that stops waiting by itself):
 a queue with fewer threads keeps the invariant, for any pending wakes. -/
 theorem WInv.dequeue {P : ThreadId → LPh} {m : Mem} {c : ThreadId}
