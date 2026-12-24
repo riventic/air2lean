@@ -211,6 +211,14 @@ theorem last_total (hd : Option Ptr) (f : BitVec 32 → BitVec 32) (xs : List (B
       (last.loop.post hd (xs.map f)) := by
   fsym [lseg_snoc_upd]
 
+/-- **A cursor that is only compared with `null`** (ledger #undef-ptr-null-test): the test observes
+the pointer (`ptrObserve`), so it needs an address, which the node at the cursor has. The folded
+list gives it in a side proof (`caseFact?`), and the walk keeps the list folded. -/
+theorem cursor_tested (cur : Option Ptr) (f : BitVec 32 → BitVec 32) (zs : List (BitVec 32)) :
+    FTotalTriple (chain (zs.map f) cur) (Zig.optPtrIsSome cur : MemM Bool).run
+      (fun b => ⟪b = cur.isSome⟫ ⋆ chain (zs.map f) cur) := by
+  fsym
+
 /-- The planner's constructor fold on its own: the node and the list after it are the list from
 the node, an unknown list (`?l := z :: ys`). -/
 example (ys : List (BitVec 32)) (z : BitVec 32) (pr : Option Ptr) (p : Ptr) :
@@ -232,6 +240,18 @@ example (ys : List (BitVec 32)) (pr : Option Ptr) (p : Ptr) : True := by
     let g ← mkFreshExprSyntheticOpaqueMVar ty
     let gs ← evalTacticAt (← `(tactic| fsym_entail)) g.mvarId!
     if gs.isEmpty then throwError "the update without a node was closed"
+  trivial
+
+set_option linter.unusedVariables false in
+/-- The cursor's test without the list: nothing gives the pointer an address (`undefined` is
+`some undefPtr`), so the walk leaves that condition. -/
+example (cur : Option Ptr) : True := by
+  run_tac withMainContext do
+    let ty ← elabTerm (← `(FTotalTriple FAssn.emp (Zig.optPtrIsSome cur : MemM Bool).run
+      (fun b => ⟪b = cur.isSome⟫))) none
+    let g ← mkFreshExprSyntheticOpaqueMVar ty
+    let (gs, _) ← runReport g.mvarId!
+    if gs.isEmpty then throwError "a null test of a pointer without an address was proved"
   trivial
 
 /-- The same body under another name … -/

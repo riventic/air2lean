@@ -65,5 +65,7 @@ translation agree.
 
 A rule for an observation asks that the pointer is not `undefined`. The side goal follows from the
 pointer's block or its nonnegative offset (`Auto.isUndef_eq_false`), which `fsym` takes from the
-points-to atoms and allocator contracts of the state. `AllocSpec`, `FAllocSpec` and the judgments
+points-to atoms and allocator contracts of the state. A null test is split at `isSome` first, so
+the side goal is about the pointer of the `some` case only; a folded list whose cursor is
+tested gives it in a side proof by the cases of the list (`caseFact?`). `AllocSpec`, `FAllocSpec` and the judgments
 did not change.

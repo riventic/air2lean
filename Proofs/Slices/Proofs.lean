@@ -63,10 +63,11 @@ theorem fill_spec (s : Slice) (v : BitVec 8) (m m' : Mem)
   simp [fill, zig_unfold, h]
 
 theorem lenOr_none (m : Mem) : (lenOr none).run m = pure (0, m) := by
-  simp [lenOr, zig_unfold]
+  simp [lenOr, zig_unfold, optPtrIsSome_of (o := none) rfl]
 
-theorem lenOr_some (s : Slice) (m : Mem) : (lenOr (some s)).run m = pure (s.len, m) := by
-  simp [lenOr, zig_unfold, optPayload]
+theorem lenOr_some (s : Slice) (hs : s.ptr.isUndef = false) (m : Mem) :
+    (lenOr (some s)).run m = pure (s.len, m) := by
+  simp [lenOr, zig_unfold, optPayload, optPtrIsSome_of (o := some s.ptr) hs]
 
 /-- `s[a..b :0]` with `b < a` panics (`startGreaterThanEnd`). The AIR forms `s.ptr + a` before
 the check, so the pointer must be in bounds: a start past the end of the allocation is already

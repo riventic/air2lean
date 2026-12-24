@@ -173,11 +173,14 @@ theorem same_address (m : Mem) {b : BlockId} {blk : Block} (hb : m.blocks[b]? = 
   rw [same_spec]
   simp [ptrEqAddr, ptrAddr, hb, hk, zig_unfold]
 
-theorem maxPtr_none_left (b : Option Ptr) (m : Mem) : (maxPtr none b).run m = pure (b, m) := by
-  simp [maxPtr, zig_unfold]
+theorem maxPtr_none_left (b : Option Ptr) (hb : b.any Ptr.isUndef = false) (m : Mem) :
+    (maxPtr none b).run m = pure (b, m) := by
+  cases b <;> simp [maxPtr, zig_unfold, Zig.optPayload, optPtrIsSome_of hb, optPtrIsSome_of (o := none) rfl]
 
-theorem maxPtr_none_right (p : Ptr) (m : Mem) : (maxPtr (some p) none).run m = pure (some p, m) := by
-  simp [maxPtr, zig_unfold, Zig.optPayload]
+theorem maxPtr_none_right (p : Ptr) (hp : p.isUndef = false) (m : Mem) :
+    (maxPtr (some p) none).run m = pure (some p, m) := by
+  simp [maxPtr, zig_unfold, Zig.optPayload, optPtrIsSome_of (o := some p) hp,
+    optPtrIsSome_of (o := none) rfl]
 
 /-- Two pointers: the one to the larger value; `p` if the values are equal. The second load
 runs on `m₁`, the memory the first left, and records its own footprint entry in `m₂`. -/
@@ -185,9 +188,18 @@ theorem maxPtr_spec {m₁ m₂ : Mem} (p q : Ptr) (m : Mem) (x y : BitVec 32)
     (hx : (load (BitVec 32) 4 p).run m = pure (x, m₁))
     (hy : (load (BitVec 32) 4 q).run m₁ = pure (y, m₂)) :
     (maxPtr (some p) (some q)).run m = pure (some (if y.toNat ≤ x.toNat then p else q), m₂) := by
+  -- (each pointer was loaded through, so it has a block)
+  have hu : ∀ {r : Ptr} {z : BitVec 32} {m m' : Mem},
+      (load (BitVec 32) 4 r).run m = pure (z, m') → r.isUndef = false := by
+    intro r z m m' h
+    obtain ⟨_ | b, o⟩ := r
+    · cases h
+    · rfl
+  have hp := optPtrIsSome_of (o := some p) (hu hx)
+  have hq := optPtrIsSome_of (o := some q) (hu hy)
   simp only [StateT.run, pure, ExceptT.pure, ExceptT.mk] at hx hy
   by_cases h : y.toNat ≤ x.toNat <;>
-    simp [maxPtr, zig_unfold, Zig.optPayload, hx, hy, h, Zig.ge, Zig.le, BitVec.ule]
+    simp [maxPtr, zig_unfold, Zig.optPayload, hp, hq, hx, hy, h, Zig.ge, Zig.le, BitVec.ule]
 
 /-- `delay` adds `d` to the job's `duration` (at offset 0). `NoRace` for the read (`hnr1`) and the
 write (`hnr2`) is an explicit hypothesis, as in `swap_spec`. -/

@@ -153,6 +153,18 @@ theorem _root_.Zig.MemFacts.pre (L : FLogic) {β : Type} {P : FAssn} {c : MemM �
     {φ : Prop} (hX : MemFacts P φ) (t : φ → L.T P c Q) : L.T P c Q :=
   pre_eupd L hX.eupd (L.lift t)
 
+/-- A fact of an assertion from the triple of a program that does nothing (`caseFact?`: the cases of
+the assertion are walked as a precondition). -/
+theorem MemFacts.of_triple {P : FAssn} {φ : Prop}
+    (h : FTriple P (pure () : MemM Unit) fun _ _ => φ) : MemFacts P φ := fun m r rF hh hp hs =>
+  let ⟨_, _, hφ, _⟩ := h m r rF hh hp hs
+  hφ
+
+/-- … where a case proves the fact. -/
+theorem fact_ret (L : FLogic) {P : FAssn} {φ : Prop} (h : φ) :
+    L.T P (pure () : MemM Unit) fun _ _ => φ :=
+  L.ret' () fun _ _ => h
+
 /-- A fact of a part `X` of the precondition that needs the memory, in the context. -/
 theorem pre_mfact (L : FLogic) {β : Type} {R : FAssn} {Q : β → FAssn} {c : MemM β} {X : FAssn} {φ : Prop}
     (hX : MemFacts X φ) (t : φ → L.T (X ⋆ R) c Q) : L.T (X ⋆ R) c Q :=
