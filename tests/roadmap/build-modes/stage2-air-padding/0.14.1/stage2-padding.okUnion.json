@@ -48,7 +48,7 @@
  "src": {
   "file": "stage2-padding.zig",
   "module": "stage2-padding",
-  "decl_line": 69
+  "decl_line": 84
  },
  "params": [
   0
