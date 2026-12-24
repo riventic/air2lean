@@ -285,12 +285,12 @@ generated headline: {"lean_ok": 30}
 | int_promotion | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_ctype | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_stdio | ok | ok | ok | ok | ok | rejected | – | CALLEE_EXTERN_UNBOUND×1, PROGRAM_FAILURE×1 | EXT-VARIADIC |
-| libc_stdlib | ok | ok | ok | runtime_error | ok | rejected | – | CALLEE_BLOCKED×1, CALLEE_EXTERN_UNBOUND×7, CONSTANT_FAILURE×2, PROGRAM_FAILURE×9 | NATIVE-DIVERGENCE |
+| libc_stdlib | ok | ok | ok | runtime_error | ok | rejected | – | CALLEE_EXTERN_UNBOUND×4, PROGRAM_FAILURE×4 | NATIVE-DIVERGENCE |
 | libc_string | ok | ok | ok | ok | ok | rejected | – | INSTRUCTION_FAILURE×14 | RT-VECTOR-PTRCAST |
 | linked_list | ok | ok | ok | ok | ok | checked | ok | – | – |
 | loops | ok | ok | ok | ok | ok | checked | ok | – | – |
 | macros | ok | ok | ok | ok | ok | checked | ok | – | – |
-| malloc_vec | ok | ok | ok | ok | ok | rejected | – | CALLEE_BLOCKED×2, CALLEE_EXTERN_UNBOUND×8, CONSTANT_FAILURE×5, PROGRAM_FAILURE×11 | – |
+| malloc_vec | ok | ok | ok | ok | ok | rejected | – | CALLEE_EXTERN_UNBOUND×3, PROGRAM_FAILURE×3 | – |
 | memcpy_loops | ok | ok | ok | ok | ok | checked | ok | – | – |
 | ptr_arith | ok | ok | ok | ok | ok | checked | ok | – | – |
 | ptr_int_casts | ok | ok | ok | ok | ok | checked | ok | – | – |
@@ -334,9 +334,8 @@ Rejection histogram (files whose diagnostics contain the code):
 
 | code | files |
 |---|---|
-| CALLEE_BLOCKED | 3 |
+| CALLEE_BLOCKED | 1 |
 | CALLEE_EXTERN_UNBOUND | 8 |
-| CONSTANT_FAILURE | 2 |
 | INSTRUCTION_FAILURE | 2 |
 | PROGRAM_FAILURE | 8 |
 
