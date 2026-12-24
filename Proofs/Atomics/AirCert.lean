@@ -44270,7 +44270,7 @@ theorem mpWriter_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_mpWriter [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.mpWriter p0 := by
   conv => rhs; rw [Atomics.mpWriter]
-  simp (implicitDefEqProofs := false) only [air_mpWriter_name, air_mpWriter_body, air_mpWriter_types, air_mpWriter_layouts, air_mpWriter_params, air_sem, policy_mpWriter, entry_mpWriter, frame_mpWriter, air_mpWriter_endian, air_mpWriter_atomic0, source_3]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_mpWriter_name, air_mpWriter_body, air_mpWriter_types, air_mpWriter_layouts, air_mpWriter_params, air_sem, policy_mpWriter, entry_mpWriter, frame_mpWriter, air_mpWriter_endian, air_mpWriter_atomic0, source_3]
 
 theorem mpWriter_fix (args : List Value)
     (h : argsOk air_mpWriter air_mpWriter.params.toList args = true) :
@@ -44314,7 +44314,7 @@ theorem mpWriterRelaxed_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.P
     execFunc program call air_mpWriterRelaxed [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.mpWriterRelaxed p0 := by
   conv => rhs; rw [Atomics.mpWriterRelaxed]
-  simp (implicitDefEqProofs := false) only [air_mpWriterRelaxed_name, air_mpWriterRelaxed_body, air_mpWriterRelaxed_types, air_mpWriterRelaxed_layouts, air_mpWriterRelaxed_params, air_sem, policy_mpWriterRelaxed, entry_mpWriterRelaxed, frame_mpWriterRelaxed, air_mpWriterRelaxed_endian, air_mpWriterRelaxed_atomic0, source_4]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_mpWriterRelaxed_name, air_mpWriterRelaxed_body, air_mpWriterRelaxed_types, air_mpWriterRelaxed_layouts, air_mpWriterRelaxed_params, air_sem, policy_mpWriterRelaxed, entry_mpWriterRelaxed, frame_mpWriterRelaxed, air_mpWriterRelaxed_endian, air_mpWriterRelaxed_atomic0, source_4]
 
 theorem mpWriterRelaxed_fix (args : List Value)
     (h : argsOk air_mpWriterRelaxed air_mpWriterRelaxed.params.toList args = true) :
@@ -44463,7 +44463,7 @@ theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Va
     ⟨45, 14, (.repeat 12)⟩]) env).run (Frame.setCell st 1 (some (Value.int false 32 s.h))) =
       (fun r => (enc_push r.1, (Frame.setCell st 1 (some (Value.int false 32 r.2.h))))) <$> (Atomics.push.loop12 x0).run s := by
   conv => rhs; rw [Atomics.push.loop12]
-  simp (implicitDefEqProofs := false) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, h0, h1, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr fun _ => ?_)
@@ -44594,12 +44594,12 @@ theorem push_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_push [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.push p0 := by
   conv => rhs; rw [Atomics.push]
-  simp (implicitDefEqProofs := false) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, push_loop12, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, push_loop12, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr_returns (push_loop12_exits _ _) ?_
        rintro ⟨e, s⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
 
@@ -44659,7 +44659,7 @@ theorem sb_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_sb [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.sb p0 := by
   conv => rhs; rw [Atomics.sb]
-  simp (implicitDefEqProofs := false) only [air_sb_name, air_sb_body, air_sb_types, air_sb_layouts, air_sb_params, air_sem, policy_sb, entry_sb, frame_sb, air_sb_endian, air_sb_atomic0, air_sb_atomic1, source_6]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_sb_name, air_sb_body, air_sb_types, air_sb_layouts, air_sb_params, air_sem, policy_sb, entry_sb, frame_sb, air_sb_endian, air_sb_atomic0, air_sb_atomic1, source_6]
 
 theorem sb_fix (args : List Value)
     (h : argsOk air_sb air_sb.params.toList args = true) :
@@ -44711,7 +44711,7 @@ theorem ww_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_ww [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.ww p0 := by
   conv => rhs; rw [Atomics.ww]
-  simp (implicitDefEqProofs := false) only [air_ww_name, air_ww_body, air_ww_types, air_ww_layouts, air_ww_params, air_sem, policy_ww, entry_ww, frame_ww, air_ww_endian, air_ww_atomic0, source_10]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_ww_name, air_ww_body, air_ww_types, air_ww_layouts, air_ww_params, air_sem, policy_ww, entry_ww, frame_ww, air_ww_endian, air_ww_atomic0, source_10]
 
 theorem ww_fix (args : List Value)
     (h : argsOk air_ww air_ww.params.toList args = true) :

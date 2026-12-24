@@ -41087,7 +41087,7 @@ theorem bump_loop4_body (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Val
     ⟨22, 6, (.repeat 4)⟩]) env).run (Frame.setCell st 1 (some (Value.int false 32 s.i))) =
       (fun r => (enc_bump r.1, (Frame.setCell st 1 (some (Value.int false 32 r.2.i))))) <$> (Threads.bump.loop4 x0).run s := by
   conv => rhs; rw [Threads.bump.loop4]
-  simp (implicitDefEqProofs := false) only [air_bump_name, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_endian, air_bump_atomic0, source_2, h0, h1, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_bump_name, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_endian, air_bump_atomic0, source_2, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr fun _ => ?_)
@@ -41182,12 +41182,12 @@ theorem bump_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_bump [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Threads.bump p0 := by
   conv => rhs; rw [Threads.bump]
-  simp (implicitDefEqProofs := false) only [air_bump_name, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_endian, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_bump_name, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_endian, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr_returns (bump_loop4_exits _ _) ?_
        rintro ⟨e, s⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) only [air_bump_name, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_endian, air_bump_atomic0, source_2, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_bump_name, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_endian, air_bump_atomic0, source_2, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
 
@@ -41233,7 +41233,7 @@ theorem swapFlag_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_swapFlag [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Threads.swapFlag p0 := by
   conv => rhs; rw [Threads.swapFlag]
-  simp (implicitDefEqProofs := false) only [air_swapFlag_name, air_swapFlag_body, air_swapFlag_types, air_swapFlag_layouts, air_swapFlag_params, air_sem, policy_swapFlag, entry_swapFlag, frame_swapFlag, air_swapFlag_endian, air_swapFlag_atomic0, source_8]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_swapFlag_name, air_swapFlag_body, air_swapFlag_types, air_swapFlag_layouts, air_swapFlag_params, air_sem, policy_swapFlag, entry_swapFlag, frame_swapFlag, air_swapFlag_endian, air_swapFlag_atomic0, source_8]
 
 theorem swapFlag_fix (args : List Value)
     (h : argsOk air_swapFlag air_swapFlag.params.toList args = true) :
