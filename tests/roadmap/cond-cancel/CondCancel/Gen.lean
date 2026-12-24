@@ -115,8 +115,8 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 inductive Tgt where
   | nudge (a : Zig.Ptr)
   | waitReady (a : Zig.Ptr)
-  | waitOnce_task (group : Zig.Ptr) (a : Zig.Ptr)
-  | waitOrQuit_task (group : Zig.Ptr) (a : Zig.Ptr)
+  | waitOnce_task (taskGroup : Zig.Ptr) (a : Zig.Ptr)
+  | waitOrQuit_task (taskGroup : Zig.Ptr) (a : Zig.Ptr)
 
 structure Io_Condition_signalLocals where
   prev_state : Io_Condition_State
@@ -886,8 +886,8 @@ attribute [zig_run] cancelWhileSignaled
 def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .nudge a => discard (nudge a)
   | .waitReady a => discard (waitReady a)
-  | .waitOnce_task group a => Zig.ConcM.groupTask group (discard (waitOnce a))
-  | .waitOrQuit_task group a => Zig.ConcM.groupTask group (discard (waitOrQuit a))
+  | .waitOnce_task taskGroup a => Zig.ConcM.groupTask taskGroup (discard (waitOnce a))
+  | .waitOrQuit_task taskGroup a => Zig.ConcM.groupTask taskGroup (discard (waitOrQuit a))
 
 attribute [zig_run] dispatch
 

@@ -67,7 +67,7 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 /-- The spawn targets of the program. -/
 inductive Tgt where
-  | add_task (group : Zig.Ptr) (a : Zig.Ptr)
+  | add_task (taskGroup : Zig.Ptr) (a : Zig.Ptr)
 
 structure Io_Mutex_lockLocals where
   deriving Inhabited
@@ -508,7 +508,7 @@ attribute [zig_run] groupCounter.loop13 groupCounter
 
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit
-  | .add_task group a => Zig.ConcM.groupTask group (discard (add a))
+  | .add_task taskGroup a => Zig.ConcM.groupTask taskGroup (discard (add a))
 
 attribute [zig_run] dispatch
 

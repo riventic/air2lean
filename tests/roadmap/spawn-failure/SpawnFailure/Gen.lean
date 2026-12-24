@@ -20,7 +20,7 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 /-- The spawn targets of the program; fields are captured by value. -/
 inductive Tgt where
   | writeWorker (a : (Zig.Ptr) × (BitVec 32))
-  | writeWorker_task (group : Zig.Ptr) (a : (Zig.Ptr) × (BitVec 32))
+  | writeWorker_task (taskGroup : Zig.Ptr) (a : (Zig.Ptr) × (BitVec 32))
 
 /-- The child protocol obligation for the complete captured tuple. Pointer
 identities are copied; a proof must explicitly justify ownership transfer or sharing. -/
@@ -224,9 +224,9 @@ def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .writeWorker a =>
     let (capture0, capture1) := a
     discard (Zig.ConcM.liftMem (writeWorker capture0 capture1))
-  | .writeWorker_task group a =>
+  | .writeWorker_task taskGroup a =>
     let (capture0, capture1) := a
-    Zig.ConcM.groupTask group (discard (Zig.ConcM.liftMem (writeWorker capture0 capture1)))
+    Zig.ConcM.groupTask taskGroup (discard (Zig.ConcM.liftMem (writeWorker capture0 capture1)))
 
 attribute [zig_run] dispatch
 

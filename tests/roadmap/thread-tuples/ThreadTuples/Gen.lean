@@ -28,8 +28,8 @@ inductive Tgt where
   | zeroWorker (a : Unit)
   | ZeroWorker_u8_run (a : Unit)
   | mixedWorker (a : (BitVec 32) × (Zig.Ptr) × (BitVec 32) × (Zig.Ptr))
-  | zeroWorker_task (group : Zig.Ptr) (a : Unit)
-  | mixedWorker_task (group : Zig.Ptr) (a : (BitVec 32) × (Zig.Ptr) × (BitVec 32) × (Zig.Ptr))
+  | zeroWorker_task (taskGroup : Zig.Ptr) (a : Unit)
+  | mixedWorker_task (taskGroup : Zig.Ptr) (a : (BitVec 32) × (Zig.Ptr) × (BitVec 32) × (Zig.Ptr))
 
 /-- The child protocol obligation for the complete captured tuple. Pointer
 identities are copied; a proof must explicitly justify ownership transfer or sharing. -/
@@ -415,10 +415,10 @@ def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .mixedWorker a =>
     let (capture0, capture1, capture2, capture3) := a
     discard (Zig.ConcM.liftMem (mixedWorker capture0 capture1 capture2 capture3))
-  | .zeroWorker_task group a => Zig.ConcM.groupTask group (discard (Zig.ConcM.liftMem (StateT.lift (zeroWorker))))
-  | .mixedWorker_task group a =>
+  | .zeroWorker_task taskGroup a => Zig.ConcM.groupTask taskGroup (discard (Zig.ConcM.liftMem (StateT.lift (zeroWorker))))
+  | .mixedWorker_task taskGroup a =>
     let (capture0, capture1, capture2, capture3) := a
-    Zig.ConcM.groupTask group (discard (Zig.ConcM.liftMem (mixedWorker capture0 capture1 capture2 capture3)))
+    Zig.ConcM.groupTask taskGroup (discard (Zig.ConcM.liftMem (mixedWorker capture0 capture1 capture2 capture3)))
 
 attribute [zig_run] dispatch
 
