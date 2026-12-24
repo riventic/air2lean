@@ -2050,7 +2050,7 @@
           "name": "empty-group-awaited",
           "path": "tests/roadmap/cancellation/Schedules.lean",
           "category": "other",
-          "anchor": "pairs \"empty-group-awaited\""
+          "anchor": "each \"empty-group-awaited\""
         },
         {
           "name": "awaiter-never-ends",

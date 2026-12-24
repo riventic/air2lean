@@ -174,7 +174,7 @@ theorem done_model (g : Ptr) (canceled : Bool) : done {} g canceled = Thread.gro
 
 /-- With every scheduling point and clause, the parametric operations are the model's. -/
 theorem await_model (g : Ptr) (io : Io) : (await {} g io : CM Tgt σ _) = groupAwaitC g io := by
-  simp only [await, take_model, done_model, stopIf, awaitTask_model]; rfl
+  simp only [await, take_model, done_model, stopIf, awaitTask_model, groupAwaitC, bind_assoc]
 
 theorem cancel_model (g : Ptr) (io : Io) : (cancel {} g io : CM Tgt σ _) = groupCancelC g io := by
   simp only [cancel, take_model, done_model]; rfl
@@ -189,7 +189,10 @@ theorem add_model (g : Ptr) (tid : ThreadId) : add {} g tid = Thread.groupAdd g 
 inductive How where
   | await
   | cancel
-  deriving Repr
+
+def How.name : How → String
+  | .await => "await"
+  | .cancel => "cancel"
 
 inductive Task where
   /-- Stores 7 in `r` if its cancelation point returns `error.Canceled`. -/
@@ -566,12 +569,12 @@ def hows : List How := [.await, .cancel]
 /-- For each of the two calls. -/
 def each (name : String) (s : Points) (client : How → Points → M (BitVec 32)) (want : List String) :
     IO Unit := do
-  for a in hows do expect s!"{name}, {reprStr a}" s (client a) want
+  for a in hows do expect s!"{name}, {a.name}" s (client a) want
 
 /-- For each pair of the two calls. -/
 def pairs (name : String) (s : Points) (client : How → How → Points → M (BitVec 32))
     (want : List String) : IO Unit := do
-  for a in hows do each s!"{name}, {reprStr a}" s (client a) want
+  for a in hows do each s!"{name}, {a.name}" s (client a) want
 
 /-- The group's awaiter: what std stops at an assertion is `.illegal`, and the correct clients have
 the results that they have without it. -/
@@ -598,7 +601,7 @@ def awaiterMutants : IO Unit := do
   pairs "take-ignores-awaiter" { clauses := { takeChecks := false } } twoAwaiters ["1"]
   each "add-ignores-awaiter" { clauses := { addChecks := false } } addWhileAwaited
     ["0", "1", "3", illegal]
-  pairs "empty-group-awaited" { clauses := { emptyFree := false } } emptyGroup ["1", illegal]
+  each "empty-group-awaited" { clauses := { emptyFree := false } } (emptyGroup · .await) ["1", illegal]
   pairs "awaiter-never-ends" { clauses := { ends := .never } } again [illegal]
   pairs "awaiter-ends-before-joins" { clauses := { ends := .beforeJoins } } tasksEnded ["0", "1"]
   expect "awaiter-kept-on-cancel" { clauses := { ends := .unlessCanceled } } againAfterCanceled

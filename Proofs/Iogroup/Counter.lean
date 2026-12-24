@@ -919,7 +919,9 @@ theorem groups_spawn {G : ThreadId → Gh} {m : Mem} {rM : Res} {j k : Nat}
 
 theorem grp_unawaited {m : Mem} {k : Nat} (hg : m.groups = grp k) (g : Ptr) :
     m.groupAwaited g = false := by
-  simp [Mem.groupAwaited, hg, grp, GroupEntry.isAwaiter]
+  refine Bool.eq_false_iff.mpr fun h => ?_
+  obtain ⟨i, hi, h⟩ := Array.any_iff_exists.mp h
+  simp [hg, grp, GroupEntry.isAwaiter] at h
 
 /-- One `Group.async` by `main` at its `j`-th async (`j < 3`, `k` tasks so far), under every
 execution that an environment can pick: a thread (task `k + 1`; on an assignment failure, `main`
@@ -1049,15 +1051,23 @@ theorem joins_spec {σ : Type} {s : σ} {k : Nat} :
     exact joins_spec n (i + 1) (by omega) hc' hi' h
 
 /-- `Group.await`'s end keeps `main`'s phase. -/
-theorem inv_done {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat} {gs : Array (Ptr × GroupEntry)}
-    (hi : proto.inv (upd G 0 (gJoins rM k k)) m) (hgs : ∀ u, gs.any (·.2 == .task u) = false) :
-    proto.inv (upd G 0 (gJoins rM k k)) { m with groups := gs } := by
+theorem inv_done {G : ThreadId → Gh} {m m' : Mem} {rM : Res} {k : Nat}
+    (hi : proto.inv (upd G 0 (gJoins rM k k)) m)
+    (hr : ((Thread.groupDone gPtr).run m).run = some (.ok ((), m'))) :
+    m'.current = m.current ∧ m'.threads = m.threads ∧ proto.inv (upd G 0 (gJoins rM k k)) m' := by
+  rw [Thread.groupDone_run] at hr
+  cases hr
+  refine ⟨rfl, rfl, ?_⟩
   obtain ⟨rX, hiL, hU⟩ := hi
   obtain ⟨h00, hrec, hnone, hph⟩ := hU.shape
-  refine ⟨rX, hiL.groups gs (so := m.scOff), ⟨⟨h00, hrec, hnone, ?_⟩, hU.io, hU.rest, hU.jle⟩⟩
-  obtain ⟨j, k', -, -, h0, -⟩ | ⟨i, k', hik, hk3, h0, hsz, -, hjb⟩ := hph
+  refine ⟨rX, hiL.groups _ (so := m.scOff), ⟨⟨h00, hrec, hnone, ?_⟩, hU.io, hU.rest, hU.jle⟩⟩
+  obtain ⟨j, k', -, -, h0, -⟩ | ⟨i, k', hik, hk3, h0, hsz, hgr, hjb⟩ := hph
   · change (upd G 0 (gJoins rM k k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0
-  · exact .inr ⟨i, k', hik, hk3, h0, hsz, hgs, hjb⟩
+  · refine .inr ⟨i, k', hik, hk3, h0, hsz, fun u => ?_, hjb⟩
+    have h := hgr u
+    rw [← Array.any_toList, List.any_eq_false] at h ⊢
+    rw [Array.toList_filter]
+    exact fun e he => h e (List.mem_filter.mp he).1
 
 /-- The group after `Group.await`'s take of its `k` tasks: `main` is its awaiter, if it had one. -/
 def taken (k : Nat) : Array (Ptr × GroupEntry) := if k = 0 then #[] else #[(gPtr, .awaiter 0)]
@@ -1465,9 +1475,13 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
   simp only [StateT.run_bind]
   refine WP.bind (joins_spec (k := k) (m := { m₇ with
       scOff := m₇.scOffIf true, groups := taken k }) k 0 (by omega) hc₇ hiA
-    fun rJoined G₄ m₁₁ d₄ hc₁₁ hi₁₁ => ?_)
-  simp only [StateT.run_pure]
-  refine WP.pure' ?_
+    fun rJoined G₄ m₁₀ d₄ hc₁₀ hi₁₀ => ?_)
+  simp only [StateT.run_pure, pure_bind]
+  -- `main` is no longer the group's awaiter
+  refine WP.bind (WP.callMC (fun e he => by rw [Thread.groupDone_run] at he; cases he) fun _ m₁₁ hr => ?_)
+  obtain ⟨hc, hth, hi₁₁⟩ := inv_done hi₁₀ hr
+  have hc₁₁ := hc.trans hc₁₀
+  refine ⟨by rw [hth], WP.pure' ?_⟩
   simp only [StateT.run_bind]
   -- the counter holds 3
   obtain ⟨own, rX, r, ho, hp, hsz, hja, hbk, hb1, hio, hall⟩ := inv_final hi₁₁

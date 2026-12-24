@@ -543,8 +543,7 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
     obtain ⟨rfl, rfl⟩ := hr
     refine ⟨rfl, ?_⟩
     -- `main` is not an `Io` task: no cancelation point (C05).
-    refine WP.bind (WP.bind (WP.callMC (fun e he => by rw [isTask_run] at he; cases he)
-      fun b m₈ hr => ?_))
+    refine WP.bind (WP.callMC (fun e he => by rw [isTask_run] at he; cases he) fun b m₈ hr => ?_)
     rw [isTask_run] at hr
     simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
     obtain ⟨hb, rfl⟩ := hr
@@ -554,8 +553,8 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
     simp only [StateT.run_bind]
     rw [← Array.forIn_toList]
     simp only [List.forIn_nil, StateT.run_pure, pure_bind]
-    refine WP.pure' (WP.bind (WP.callMC (fun e he => by rw [Thread.groupDone_run] at he; cases he)
-      fun _ m₉ hr => ?_))
+    refine WP.bind (WP.callMC (fun e he => by rw [Thread.groupDone_run] at he; cases he)
+      fun _ m₉ hr => ?_)
     rw [Thread.groupDone_run] at hr; cases hr
     exact ⟨rfl, WP.pure' ⟨rfl, hc, .solo, h, .inl rfl, inv_groups hi ⟨.solo, v, h, B, upd_self _ _ _,
       hB, hma, hsz, by simp, hn⟩⟩⟩
@@ -568,8 +567,7 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
     obtain ⟨rfl, rfl⟩ := hr
     refine ⟨rfl, ?_⟩
     -- `main` is not an `Io` task: no cancelation point (C05).
-    refine WP.bind (WP.bind (WP.callMC (fun e he => by rw [isTask_run] at he; cases he)
-      fun b m₈ hr => ?_))
+    refine WP.bind (WP.callMC (fun e he => by rw [isTask_run] at he; cases he) fun b m₈ hr => ?_)
     rw [isTask_run] at hr
     simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
     obtain ⟨hb, rfl⟩ := hr
@@ -641,24 +639,31 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
     have hgr₂ : m₂.groups = m₁.groups := by
       obtain ⟨rec, -, -, hm₂⟩ := Proto.join_eq hj
       rw [hm₂]
-    refine WP.pure' ⟨rfl, hc₂, .joined, rsum h hk, .inr rfl, ⟨rO₁, ?_⟩,
-      fun u h₀ x ax w₀ d hu => ?_, ⟨.joined, v, rsum h hk, B, upd_self _ _ _, hB, ?_, ?_⟩, ?_⟩
-    · have e : ownOf (upd G₁ 0 (.main .joined v (rsum h hk) B)) m₂ =
+    simp only [StateT.run_pure, pure_bind]
+    -- the end of the await: the group has no awaiter
+    refine WP.bind (WP.callMC (fun e he => by rw [Thread.groupDone_run] at he; cases he)
+      fun _ m₃ hr => ?_)
+    rw [Thread.groupDone_run, hgr₂, hgr₁, hc₂,
+      show #[(B.g, GroupEntry.awaiter 0)].filter (· != (B.g, .awaiter 0)) = #[] by simp] at hr
+    cases hr
+    refine ⟨rfl, WP.pure' ⟨rfl, hc₂, .joined, rsum h hk, .inr rfl, ⟨rO₁, ?_⟩,
+      fun u h₀ x ax w₀ d hu => ?_, ⟨.joined, v, rsum h hk, B, upd_self _ _ _, hB, ?_, ?_⟩, ?_⟩⟩
+    · have e : ownOf (upd G₁ 0 (.main .joined v (rsum h hk) B)) { m₂ with groups := #[] } =
           upd (upd (ownOf G₁ m₁) 1 rnil) 0 (rsum h hk) := by
         funext u
         unfold ownOf
-        rw [hjb₂]
+        rw [show joinedB { m₂ with groups := #[] } = joinedB m₂ from rfl, hjb₂]
         by_cases h0 : u = 0
         · subst h0; simp [joinedB, hi₁.t0, upd, Gh.res]
         · by_cases h1 : u = 1
           · subst h1; simp [upd]
           · simp [upd, h0, h1]
-      rw [e]; exact ho₂
+      rw [e]; exact ho₂.keep rfl rfl rfl rfl rfl
     · by_cases h0 : u = 0
       · subst h0; rw [upd_self] at hu; cases hu
       · rw [upd_ne _ _ h0] at hu; exact hi₁.kids u _ _ _ _ _ hu
     · exact ⟨hk, h, hd01.symm, rsum_comm hd01, hka1, hma₁⟩
-    · refine ⟨by rw [hth₂, Array.size_setIfInBounds, hsz₁], ?_, by rw [hgr₂, hgr₁],
+    · refine ⟨by rw [hth₂, Array.size_setIfInBounds, hsz₁], ?_, rfl,
         ⟨hk, by rw [upd_ne _ _ (by decide)]; exact hf1⟩, fun u hu => ?_⟩
       · refine ⟨gt₁, ?_⟩; rw [hth₂, Array.getElem?_setIfInBounds_self_of_lt (by rw [hsz₁]; decide)]
       · rw [upd_ne _ _ (by unfold ThreadId at *; omega), hn₁ u hu]

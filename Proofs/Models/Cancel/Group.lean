@@ -654,10 +654,10 @@ theorem wp_take {G : ThreadId → Gh} {m : Mem} {n : Nat} {rG : Res} {W : Words}
 
 /-- `Group.cancel`'s take (`_hgr`: `main` is the group's awaiter): `main` goes to its join with the
 same part. -/
-theorem inv_cancel {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g : Ptr}
+theorem inv_cancel {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g : Ptr} {c : ThreadId}
     (hi : proto.inv G m) (hg : G 0 = .main .hint rG W g) (hb : m'.blocks = m.blocks)
     (ha : m'.atomics = m.atomics) (ht : m'.threads = m.threads) (hc : m'.clocks = m.clocks)
-    (hf : m'.footprint = m.footprint) (_hgr : m'.groups = #[(g, .awaiter m.current)]) (hx : m.Aux m') :
+    (hf : m'.footprint = m.footprint) (_hgr : m'.groups = #[(g, .awaiter c)]) (hx : m.Aux m') :
     Inv (upd G 0 (.main .join rG W g)) m' := by
   have hi : Inv G m := hi
   obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
