@@ -236,10 +236,6 @@ theorem blocks_append {a b : List (BitVec 8)} {m n : Nat} (ha : a.length = m * b
       compress_congr (fun t ht => blockWord_append hl ht)]
     exact ih (by rw [List.length_drop, ha, Nat.succ_mul]; exact Nat.add_sub_cancel ..) _
 
-/-- The length in bits, as the last two words of the padded message (§5.1), for a message of `n` bytes. -/
-def lengthBytes (w n : Nat) : List (BitVec 8) :=
-  (List.range (2 * (w / 8))).reverse.map fun i => BitVec.ofNat 8 (8 * n / 256 ^ i)
-
 theorem lengthBytes_length (w n : Nat) : (lengthBytes w n).length = 2 * (w / 8) := by simp [lengthBytes]
 
 /-- **The last block or two.** A message is whole blocks `a` and a rest `t` of less than a block. The bit `1` and
@@ -262,7 +258,7 @@ theorem hashValue_split {l : Nat} (h0 : 0 < l) {a t : List (BitVec 8)} {m : Nat}
     rw [List.length_append, ha, hB, Nat.mul_comm m, Nat.mul_add_mod, Nat.mod_eq_of_lt h]
   have hp : pad (l * 8) (a ++ t) = a ++ (t ++ 0x80 :: List.replicate
       ((2 * (16 * l) - 1 - 2 * l - (a ++ t).length % (16 * l)) % (16 * l)) 0 ++ lengthBytes (l * 8) (a ++ t).length) := by
-    simp only [pad, hw, lengthBytes, List.append_assoc, List.cons_append]
+    simp only [pad, hB, hw, List.append_assoc, List.cons_append]
   have key : ∀ (n : Nat) (X : List (BitVec 8)), pad (l * 8) (a ++ t) = a ++ X → X.length = n * (16 * l) →
       hashValue P H (a ++ t) = blocks P X n (blocks P a m H) := fun n X e hX => by
     rw [hashValue, e, show (a ++ X).length / blockBytes (l * 8) = m + n by

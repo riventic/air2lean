@@ -11,7 +11,7 @@ array is a region (`arr_region`). `FTotalTriple.arr_slice` lifts a triple about 
 
 A buffer that a program fills step by step is one region whose first items are known (`Filled`): `@memcpy` and
 `@memset` at the end of the written part extend it (`FTotalTriple.memcpyFill`, `FTotalTriple.memsetFill`), and so does
-a store (`Filled.push`).
+a store of a vector of items (`Filled.pushAll`); a store over a written item replaces it (`Filled.over`).
 -/
 
 namespace Zig
@@ -148,23 +148,6 @@ theorem FTotalTriple.region_tail {α : Type} {c : MemM α} {P : FAssn} {Q : α �
     refine ⟨bt, sep_lift.mpr ⟨hφ, Region.regionIn_join (a' := 1) ?_, j.2⟩⟩
     have e0 : (bs.extract 0 k).size = k := by simp; omega
     rw [e0]; exact j.1
-
-/-- A store of the next item. -/
-@[fsym] theorem Filled.push [LawfulEnc T] {bs : Array Byte} {xs ys : List T} {v : T} {o : Nat} (h : Filled bs xs)
-    (ho : o = Enc.size T * xs.length) (hfit : o + Enc.size T ≤ bs.size) (hy : ys = xs ++ [v]) :
-    Filled (writeBytes bs o (Enc.encode v)) ys := by
-  subst ho hy
-  refine ⟨fun i hi => ?_⟩
-  by_cases hx : i < xs.length
-  · have hm : Enc.size T * i + Enc.size T ≤ Enc.size T * xs.length := by
-      rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hx
-    have hs := LawfulEnc.size_encode v
-    rw [List.getElem_append_left hx, ← h.item i hx]
-    exact congrArg _ (itemBytes_write_other (cs := Enc.encode v) (by omega) (by omega) (by omega))
-  · have e : i = xs.length := by rw [List.length_append, List.length_singleton] at hi; omega
-    subst e
-    rw [List.getElem_append_right (Nat.le_refl _)]
-    simpa using decode_itemBytes_write (v := v) rfl hfit
 
 /-- A store over an item that is written already. -/
 theorem Filled.over [LawfulEnc T] {bs : Array Byte} {xs ys : List T} {u v : T} {o : Nat} (h : Filled bs (xs ++ u :: ys))

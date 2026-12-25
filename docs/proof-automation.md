@@ -126,6 +126,12 @@ calls with 20 to 30 facts.
   where `f` may be a recurrence. The store of item `n` extends it, a load of an earlier item is `f i`
   (`regionLoadFirst`), and `EUpd.region_firstItems` turns the full region into a `[n]T` value.
   Regression: `tests/roadmap/sep-auto/SepAuto/Filled.lean`.
+* `ZigLean/Sep/Mem/ArrRegion.lean` (imported by name, not by `AutoAll`): a buffer that is filled up to a length. The
+  invariant says `Filled bs xs`, the region's first items are the list `xs`. `memcpyFill` (`@memcpy` of a part of an
+  array) and `memsetFill` append to `xs`, `Filled.over` is a store over an item, and `EUpd.region_items` turns the full
+  region into `arr`. `FTotalTriple.arr_slice` lifts a contract about a slice to the whole array. Pass the two
+  `FTotalTriple` rules to `fsym` as arguments; what the caller says about the bytes is a pure lemma of its own
+  (`padded` in the regression, the same file; `Buffered.done` in `tests/roadmap/std-sha2/StdSha2/Rules.lean`).
 * `ZigLean/Sep/Fsym/Auto.lean`: the tactic.
 
 ### Range laws

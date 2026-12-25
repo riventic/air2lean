@@ -1,4 +1,5 @@
 import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Mem.ArrRegion
 import ZigLean.Sep.Mem.Items
 
 /-!
@@ -8,7 +9,8 @@ Library-only examples: an `undefined` array filled in order, each item from an e
 (`FirstItems`, `Mem/Items.lean`), as an array value at its end (`EUpd.region_firstItems`); an owned
 `[n]T` read and written at an index that the code computes (`vector_loadElem`, `vector_storeElem`,
 `Mem/Typed.lean`) and at literal ones (`vectorGetSet`, `Mem/EncViews.lean`); a block assigned whole
-(`store_value`), and some bytes of a buffer read as one array (`arr_loadVecAt`, `Mem/ArrVec.lean`).
+(`store_value`), some bytes of a buffer read as one array (`arr_loadVecAt`, `Mem/ArrVec.lean`), and a buffer
+filled by `@memcpy` and `@memset` (`memcpyFill`, `memsetFill`, `Mem/ArrRegion.lean`).
 -/
 
 namespace SepAuto.Filled
@@ -84,5 +86,28 @@ theorem assign_total (v : Vector (BitVec 32) 8) (h : (A + p.off.toNat) % 4 = 0) 
   have := lawfulEnc_vector (α := BitVec 32) 8
   unfold assign
   fsym [FTotalTriple.store_value]
+
+/-- `@memcpy(buf[0..n], src[0..n]); @memset(buf[n..], 0);` for a `[64]u8`. -/
+def copyPad (s : Ptr) (n : BitVec 64) : MemM Unit := do
+  Zig.memcpy 1 1 1 (p.elem 1 (0 : BitVec 64)) s n n
+  let r ← Zig.sub false (64 : BitVec 64) n
+  Zig.memset (α := BitVec 8) 1 (p.elem 1 n) r (some 0)
+
+/-- What the caller says about the filled bytes: all of `bs`, then `m` zeros. -/
+@[local fsym] theorem padded {bs : List (BitVec 8)} {bd : Array Byte} {i k r m : Nat}
+    (h : Filled bd ([] ++ (bs.drop i).take k ++ List.replicate r (0 : BitVec 8))) (hi : i = 0) (hk : k = bs.length)
+    (hr : r = m) : Filled bd (bs ++ List.replicate m 0) := by
+  subst hi hk hr
+  simpa using h
+
+/-- A buffer filled in two steps, for every length of the first: `@memcpy` and `@memset` each extend its written part. -/
+theorem copyPad_total (s : Ptr) (n : BitVec 64) (bs : List (BitVec 8)) (bd : Array Byte) (hd : bd.size = 64)
+    (hn : bs.length = n.toNat) (h : n.toNat ≤ 64) :
+    FTotalTriple (up (arr s bs) ⋆ up (regionIn p A S K 1 bd)) (copyPad p s n)
+      (fun _ => up (arr s bs) ⋆ FAssn.ex fun bt : Array Byte =>
+        ⟪bt.size = 64 ∧ Filled bt (bs ++ List.replicate (64 - n.toNat) (0 : BitVec 8))⟫ ⋆ up (regionIn p A S K 1 bt)) := by
+  have h0 : Filled bd ([] : List (BitVec 8)) := .nil
+  unfold copyPad
+  fsym [FTotalTriple.memcpyFill, FTotalTriple.memsetFill]
 
 end SepAuto.Filled

@@ -14,6 +14,7 @@ is that integer, for every lane width, whole-byte or not (the LLVM backend's `bi
 
 * `reprCast_vec_int`: vector → integer is `Vec.packBits`.
 * `reprCast_array_int`: array → integer, both without padding, is Zig 0.17's `BitCast.ofLanes`.
+* `reprCast_int_array`: integer → array, the same way back (`BitCast.toLanes`).
 * `reprCast_int_vec`: integer → vector splits the integer into lanes (`laneOf`).
 * `reprCast_int_vec_int`: the round trip integer → vector → integer is the identity.
 -/
