@@ -458,7 +458,7 @@ NON_COMPILER_AIR = {
     'tests/roadmap/fuzz': 'fuzzer-mutated AIR regressions',
     'tests/roadmap/models': 'synthetic model-boundary inputs',
     'tests/roadmap/profiles': 'synthetic profile inputs',
-    'tests/roadmap/air-semantics/fixtures': 'hand-written caller of the golden basic.scale (docs/air-semantics.md)',
+    'tests/roadmap/air-semantics/fixtures': 'certificate fixtures: an export of caller/basic.zig and hand-written panic cycles (test_lean.py)',
     'tests/roadmap/architecture-audit': 'audit counterexamples (compiler exports and hand edits), not coverage evidence',
     'tests/roadmap/illegal-behavior': 'illegal-behaviour fixtures (compiler exports; docs/illegal-behavior.md), not coverage evidence',
     'tests/roadmap/noalias': 'noalias fixtures (compiler exports; docs/illegal-behavior.md), not coverage evidence',

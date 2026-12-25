@@ -1,0 +1,11 @@
+{
+  "exports": [
+    {
+      "out": "fixtures/caller",
+      "source": "caller/basic.zig",
+      "filter": "basic.",
+      "versions": ["0.15.2"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    }
+  ]
+}
