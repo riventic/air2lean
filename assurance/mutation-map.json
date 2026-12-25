@@ -3829,9 +3829,61 @@
         {
           "path": "tests/roadmap/sep-auto/SepAuto/FastFloat.lean",
           "anchor": "(.leaf _x) (.leaf _y)"
+        },
+        {
+          "path": "tests/roadmap/fast-math/test_regions.py",
+          "anchor": "def test_expected_rejections"
+        },
+        {
+          "path": "tests/roadmap/fast-math/test_regions.py",
+          "anchor": "def test_translation_is_rejected"
+        },
+        {
+          "path": "tests/roadmap/fast-math/Membership.lean",
+          "anchor": "OUTSIDE"
         }
       ],
       "mutants": [
+        {
+          "name": "regions-strict-result-is-leaf",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-local-forgets",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-block-forgets",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-store-ignored",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-result-ignored",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-argument-ignored",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-unknown-callee-ignored",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-changed-value-kept",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
         {
           "name": "fast-math-rejection-unchecked",
           "path": "tests/roadmap/mutation-map/mutants.py",
@@ -3843,7 +3895,7 @@
           "category": "other"
         }
       ],
-      "note": "The normalizer rejects every `*_optimized` tag, the inventory requires that rejection with its current reason for each such tag, and the build-mode gate refuses tested sources that set the optimized float mode; the two mutants remove the last two checks. The model of the flagged operations and its rules exist (ZigLean/Float/Fast.lean, FastOps.lean, ZigLean/Sep/Fsym/FastFloat.lean; docs/research/F03.md), and the negative tests state what they must not prove: the strict value of a flagged result, equal uses, an operand that may be NaN. Mutants of the model (a guard without the finiteness test, a dropped `fastObserve`) are due with the translator step; tests/roadmap/fast-math/check.py (the native strict/fast records) runs in no CI job and has no mutants."
+      "note": "The normalizer rejects every `*_optimized` tag, the inventory requires that rejection with its current reason for each such tag, and the build-mode gate refuses tested sources that set the optimized float mode; two mutants remove the last two checks. The others drop one way in which a computed float reaches a flagged region (Air2Lean/FastMath.lean). The model of the flagged operations and its rules exist (ZigLean/Float/Fast.lean, FastOps.lean, ZigLean/Sep/Fsym/FastFloat.lean; docs/research/F03.md), and the negative tests state what they must not prove: the strict value of a flagged result, equal uses, an operand that may be NaN. Mutants of the model (a guard without the finiteness test, a dropped `fastObserve`) are due with the translator step that admits the tags; tests/roadmap/fast-math/check.sh runs the checks of the native records, which have no mutants."
     },
     "F04": {
       "categories": [],

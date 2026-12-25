@@ -24,6 +24,8 @@ is written as two inequalities.
 * `sumLeft_isNaN`: one NaN term makes the whole fold NaN.
 * `lt_of_error`/`gt_of_error`: a comparison against a computed value is decided by the
   exact value whenever the exact value clears the threshold by more than the error bound.
+* `toRat?_trunc`/`toRat?_floor`/`toRat?_ceil`/`toRat?_rem`/`toRat?_min`/`toRat?_max`: the operations that
+  round nothing.
 -/
 
 namespace Zig
@@ -1110,5 +1112,259 @@ theorem conv_toRat_of_wider {fmt fmt2 : FloatFmt} (hp : fmt.fracBits ≤ fmt2.fr
     Nat.lt_of_lt_of_le hmlt (Nat.pow_le_pow_right (by decide) (by simp only [FloatFmt.prec]; omega))
   exact roundRat_finiteToRat_toRat fmt2 s s (Nat.pos_of_ne_zero hm) hmlt2 (by omega)
     (by simp only [FloatFmt.prec] at he_hi ⊢; omega)
+
+/-! ## Exact operations -/
+
+/-- `Float.trunc`/`floor`/`ceil` of a finite float is the integer that the rule gives: an integer of a
+magnitude at most `2^prec`, or the float itself. -/
+private theorem roundToInt_toRat {rule : Rat → Int} (hint : ∀ v : Int, rule v = v)
+    (hrule : ∀ q : Rat, q.floor ≤ rule q ∧ rule q ≤ q.ceil) {fmt : FloatFmt} {x r : Float fmt} {q : Rat}
+    (hx : x.toRat? = some q)
+    (hr : r = match x.classify with
+      | .nan => Float.nan
+      | .inf s => Float.inf s
+      | .finite s m e => if rule (finiteToRat s m e) = 0 then Float.zero s
+        else Float.roundRat fmt (rule (finiteToRat s m e) < 0) (rule (finiteToRat s m e) : Rat)) :
+    r.toRat? = some (rule q : Rat) := by
+  obtain ⟨s, m, e, hc, rfl⟩ := exists_finite_of_toRat? hx
+  rw [hr, hc]
+  dsimp only
+  split
+  · next h0 => rw [h0]; simp [Float.toRat?, classify_zero, finiteToRat_zero]
+  · next h0 =>
+    by_cases he : 0 ≤ e
+    · -- The value is an integer.
+      have hv : finiteToRat s m e = (((if s then -((m * 2 ^ e.toNat : Nat) : Int)
+          else ((m * 2 ^ e.toNat : Nat) : Int)) : Int) : Rat) := by
+        cases s <;> simp [finiteToRat, he] <;> push_cast <;> rfl
+      have hq : ((rule (finiteToRat s m e) : Int) : Rat) = finiteToRat s m e := by rw [hv, hint]
+      have hm : m ≠ 0 := fun h => h0 (by
+        have : ((rule (finiteToRat s m e) : Int) : Rat) = 0 := by rw [hq, h, finiteToRat_zero]
+        exact_mod_cast this)
+      have hs : decide (rule (finiteToRat s m e) < 0) = s := by
+        have h1 := finiteToRat_lt_zero_iff s hm e
+        have h2 : rule (finiteToRat s m e) < 0 ↔ finiteToRat s m e < 0 := by
+          rw [← hq]; norm_cast; rw [hq]
+        cases s <;> simp_all
+      rw [hs, hq]
+      exact (roundRat_toRat_of_classify hc hm s).1.trans hx
+    · -- The magnitude is at most `m < 2^prec`.
+      have hm := classify_mantissa_lt hc
+      have hb := abs_finiteToRat s m e
+      have hle : finiteToRat false m e ≤ ((m : Int) : Rat) := by
+        rw [finiteToRat_false_eq_zpow]
+        have h1 : (2 : Rat) ^ e ≤ 1 := by
+          have := two_zpow_le (a := e) (b := 0) (by omega)
+          rwa [Rat.zpow_zero] at this
+        have h2 := Rat.mul_le_mul_of_nonneg_left h1 (show 0 ≤ (m : Rat) from Rat.natCast_nonneg)
+        push_cast
+        grind
+      have hlo : -((m : Int) : Rat) ≤ finiteToRat s m e ∧ finiteToRat s m e ≤ ((m : Int) : Rat) := by
+        rcases Rat.le_total (a := 0) (b := finiteToRat s m e) with h | h
+        · rw [Rat.abs_of_nonneg h] at hb; grind
+        · rw [Rat.abs_of_nonpos h] at hb; grind
+      have h1 : -(m : Int) ≤ (finiteToRat s m e).floor := Rat.le_floor_iff.mpr (by push_cast; exact_mod_cast hlo.1)
+      have h2 : (finiteToRat s m e).ceil ≤ (m : Int) := Rat.ceil_le_iff.mpr hlo.2
+      have h3 := hrule (finiteToRat s m e)
+      exact roundRat_intCast_toRat fmt _ (by omega)
+
+private theorem floor_le_ceil (q : Rat) : q.floor ≤ q.ceil := by
+  have h := Rat.le_trans (Rat.floor_le q) Rat.le_ceil
+  exact_mod_cast h
+
+/-- `@trunc` is exact. -/
+theorem toRat?_trunc {fmt : FloatFmt} {x : Float fmt} {q : Rat} (hx : x.toRat? = some q) :
+    (Float.trunc x).toRat? = some (truncRat q : Rat) := by
+  refine roundToInt_toRat (rule := truncRat) (fun v => ?_) (fun q => ?_) hx rfl
+  · unfold truncRat; split <;> simp
+  · have := floor_le_ceil q
+    unfold truncRat; split <;> omega
+
+/-- `@floor` is exact. -/
+theorem toRat?_floor {fmt : FloatFmt} {x : Float fmt} {q : Rat} (hx : x.toRat? = some q) :
+    (Float.floor x).toRat? = some (q.floor : Rat) :=
+  roundToInt_toRat (rule := Rat.floor) (fun v => Rat.floor_intCast v)
+    (fun q => ⟨Int.le_refl _, floor_le_ceil q⟩) hx rfl
+
+/-- `@ceil` is exact. -/
+theorem toRat?_ceil {fmt : FloatFmt} {x : Float fmt} {q : Rat} (hx : x.toRat? = some q) :
+    (Float.ceil x).toRat? = some (q.ceil : Rat) :=
+  roundToInt_toRat (rule := Rat.ceil) (fun v => Rat.ceil_intCast v)
+    (fun q => ⟨floor_le_ceil q, Int.le_refl _⟩) hx rfl
+
+theorem rat_abs_mul (a b : Rat) : (a * b).abs = a.abs * b.abs := by
+  rcases Rat.le_total (a := 0) (b := a) with ha | ha <;>
+    rcases Rat.le_total (a := 0) (b := b) with hb | hb
+  · rw [Rat.abs_of_nonneg ha, Rat.abs_of_nonneg hb, Rat.abs_of_nonneg (Rat.mul_nonneg ha hb)]
+  · have := Rat.mul_nonneg ha (show 0 ≤ -b by grind)
+    rw [Rat.abs_of_nonneg ha, Rat.abs_of_nonpos hb, Rat.abs_of_nonpos (by grind)]; grind
+  · have := Rat.mul_nonneg (show 0 ≤ -a by grind) hb
+    rw [Rat.abs_of_nonpos ha, Rat.abs_of_nonneg hb, Rat.abs_of_nonpos (by grind)]; grind
+  · have := Rat.mul_nonneg (show 0 ≤ -a by grind) (show 0 ≤ -b by grind)
+    rw [Rat.abs_of_nonpos ha, Rat.abs_of_nonpos hb, Rat.abs_of_nonneg (by grind)]; grind
+
+/-- Truncation moves a value toward zero by less than 1. -/
+theorem truncRat_bounds (q : Rat) :
+    (0 ≤ q ∧ 0 ≤ (truncRat q : Rat) ∧ (truncRat q : Rat) ≤ q ∧ q < truncRat q + 1) ∨
+      (q ≤ 0 ∧ (truncRat q : Rat) ≤ 0 ∧ q ≤ truncRat q ∧ (truncRat q : Rat) - 1 < q) := by
+  unfold truncRat
+  split
+  · next h =>
+    have h0 : (0 : Int) ≤ q.floor := Rat.le_floor_iff.mpr h
+    have h1 := Rat.floor_lt_iff.mp (Int.lt_succ q.floor)
+    refine .inl ⟨h, by exact_mod_cast h0, Rat.floor_le q, ?_⟩
+    push_cast at h1
+    exact h1
+  · next h =>
+    have h0 : q.ceil ≤ (0 : Int) := Rat.ceil_le_iff.mpr (by have := Rat.not_le.mp h; grind)
+    refine .inr ⟨by grind, by exact_mod_cast h0, Rat.le_ceil, ?_⟩
+    refine Rat.not_le.mp fun h2 => ?_
+    have h3 : q.ceil ≤ q.ceil - 1 := Rat.ceil_le_iff.mpr (by push_cast; exact h2)
+    omega
+
+theorem truncRat_mono {p q : Rat} (h : p ≤ q) : truncRat p ≤ truncRat q := by
+  unfold truncRat
+  split <;> split
+  · exact Rat.le_floor_iff.mpr (Rat.le_trans (Rat.floor_le p) h)
+  · grind
+  · have h1 : p.ceil ≤ (0 : Int) := Rat.ceil_le_iff.mpr (by have : p < 0 := by grind
+                                                            exact Rat.le_of_lt this)
+    have h2 : (0 : Int) ≤ q.floor := Rat.le_floor_iff.mpr (by assumption)
+    omega
+  · exact Rat.ceil_le_iff.mpr (Rat.le_trans h Rat.le_ceil)
+
+/-- **`@rem` is exact**: the remainder is a multiple of the smaller exponent's unit, below the operand
+that has this exponent. -/
+theorem toRat?_rem {fmt : FloatFmt} {x y : Float fmt} {a b : Rat} (hx : x.toRat? = some a)
+    (hy : y.toRat? = some b) (hb : b ≠ 0) :
+    (Float.rem x y).toRat? = some (a - b * (truncRat (a / b) : Rat)) := by
+  obtain ⟨sa, ma, ea, hxc, hae⟩ := exists_finite_of_toRat? hx
+  obtain ⟨sb, mb, eb, hyc, hbe⟩ := exists_finite_of_toRat? hy
+  have hmb : mb ≠ 0 := fun h => hb (by rw [← hbe, h, finiteToRat_zero])
+  unfold Float.rem
+  rw [hxc, hyc]
+  simp only [hmb, ite_false, hae, hbe]
+  generalize ht : truncRat (a / b) = t
+  split
+  · next h0 => rw [h0]; simp [Float.toRat?, classify_zero, finiteToRat_zero]
+  · next h0 =>
+    split
+    · next h1 => rw [hx, h1]
+    · -- `|r| < |b|` and `|r| ≤ |a|`.
+      have hr1 : (a - b * (t : Rat)).abs < b.abs ∧ (a - b * (t : Rat)).abs ≤ a.abs := by
+        have e1 : a - b * (t : Rat) = b * (a / b - t) := by
+          rw [Rat.div_def]
+          have := Rat.mul_inv_cancel b hb
+          grind
+        have e2 : a = b * (a / b) := by
+          rw [Rat.div_def]
+          have := Rat.mul_inv_cancel b hb
+          grind
+        have hb0 : 0 < b.abs := Rat.abs_pos_iff.mpr hb
+        have h3 : (a / b - t).abs < 1 ∧ (a / b - t).abs ≤ (a / b).abs := by
+          rcases ht ▸ truncRat_bounds (a / b) with ⟨h1, h2, h3, h4⟩ | ⟨h1, h2, h3, h4⟩
+          · rw [Rat.abs_of_nonneg (show 0 ≤ a / b - t by grind), Rat.abs_of_nonneg h1]; grind
+          · rw [Rat.abs_of_nonpos (show a / b - t ≤ 0 by grind), Rat.abs_of_nonpos h1]; grind
+        have h4 := Rat.mul_lt_mul_of_pos_left h3.1 hb0
+        have h5 := Rat.mul_le_mul_of_nonneg_left h3.2 (Rat.le_of_lt hb0)
+        rw [e1, rat_abs_mul]
+        refine ⟨by grind, ?_⟩
+        conv => rhs; rw [e2, rat_abs_mul]
+        exact h5
+      -- Both operands and the remainder are multiples of `2^e`.
+      obtain ⟨a1, a2, -⟩ := classify_finite_range hxc
+      obtain ⟨b1, b2, -⟩ := classify_finite_range hyc
+      have ha3 := classify_mantissa_lt hxc
+      have hb3 := classify_mantissa_lt hyc
+      have mult : ∀ (s : Bool) (m : Nat) (f e : Int), e ≤ f → ∃ A : Int, finiteToRat s m f = (A : Rat) * (2 : Rat) ^ e ∧
+          (e = f → A.natAbs = m) := by
+        intro s m f e hef
+        refine ⟨if s then -((m * 2 ^ (f - e).toNat : Nat) : Int) else ((m * 2 ^ (f - e).toNat : Nat) : Int), ?_, ?_⟩
+        · have h1 := finiteToRat_mul_pow s m (f - e).toNat f
+          rw [show f - ((f - e).toNat : Int) = e by omega] at h1
+          rw [← h1]
+          cases s
+          · rw [finiteToRat_false_eq_zpow]; rfl
+          · rw [finiteToRat_true_eq, finiteToRat_false_eq_zpow]
+            simp only [ite_true]
+            push_cast
+            grind
+        · rintro rfl
+          rw [Int.sub_self]
+          cases s <;> simp
+      obtain ⟨e, hme⟩ : ∃ e : Int, Min.min ea eb = e := ⟨_, rfl⟩
+      obtain ⟨A, hA, hA'⟩ := mult sa ma ea e (by omega)
+      obtain ⟨B, hB, hB'⟩ := mult sb mb eb e (by omega)
+      rw [hae] at hA; rw [hbe] at hB
+      have hp := two_zpow_pos e
+      have hR : a - b * (t : Rat) = ((A - B * t : Int) : Rat) * (2 : Rat) ^ e := by
+        rw [hA, hB]; push_cast; grind
+      have habs : ∀ C : Int, ((C : Rat) * (2 : Rat) ^ e).abs = (C.natAbs : Rat) * (2 : Rat) ^ e := fun C => by
+        rcases Int.le_total 0 C with h | h
+        · have h' : (0 : Rat) ≤ C := by exact_mod_cast h
+          rw [rat_abs_mul, Rat.abs_of_nonneg h', Rat.abs_of_nonneg (Rat.le_of_lt hp), ← Rat.intCast_natCast]
+          congr 2; omega
+        · have h' : (C : Rat) ≤ 0 := by exact_mod_cast h
+          rw [rat_abs_mul, Rat.abs_of_nonpos h', Rat.abs_of_nonneg (Rat.le_of_lt hp), ← Rat.intCast_natCast,
+            ← Rat.intCast_neg]
+          congr 2; omega
+      rw [hR, hA, hB, habs, habs, habs] at hr1
+      have c1 : (A - B * t).natAbs < B.natAbs := by
+        have := Rat.lt_of_mul_lt_mul_right hr1.1 (Rat.le_of_lt hp)
+        exact_mod_cast this
+      have c2 : (A - B * t).natAbs ≤ A.natAbs := by
+        have := Rat.le_of_mul_le_mul_right hr1.2 hp
+        exact_mod_cast this
+      have hlt : (A - B * t).natAbs < 2 ^ fmt.prec := by
+        by_cases h : e = ea
+        · rw [hA' h] at c2; omega
+        · rw [hB' (by omega)] at c1; omega
+      have hne : (A - B * t).natAbs ≠ 0 := fun h => h0 (by
+        rw [hR, Int.natAbs_eq_zero.mp h]
+        exact Rat.zero_mul _)
+      have hval : ∀ s, s = decide (a - b * (t : Rat) < 0) →
+          finiteToRat s (A - B * t).natAbs e = a - b * (t : Rat) := by
+        rintro s rfl
+        have h1 := habs (A - B * t)
+        rw [← hR, ← finiteToRat_false_eq_zpow] at h1
+        rcases Rat.le_total (a := 0) (b := a - b * (t : Rat)) with h | h
+        · rw [decide_eq_false (Rat.not_lt.mpr h), ← h1, Rat.abs_of_nonneg h]
+        · have h' : a - b * (t : Rat) < 0 := Rat.lt_of_le_of_ne h h0
+          rw [decide_eq_true h', finiteToRat_true_eq, ← h1, Rat.abs_of_nonpos h]; grind
+      have h := roundRat_finiteToRat_toRat fmt (decide (a - b * (t : Rat) < 0)) (decide (a - b * (t : Rat) < 0))
+        (Nat.pos_of_ne_zero hne) hlt (e := e) (by omega) (by omega)
+      rwa [hval _ rfl] at h
+
+/-- `@min` of finite floats. -/
+theorem toRat?_min {fmt : FloatFmt} {x y : Float fmt} {a b : Rat} (hx : x.toRat? = some a)
+    (hy : y.toRat? = some b) : (Float.min x y).toRat? = some (if a ≤ b then a else b) := by
+  obtain ⟨sa, ma, ea, hxc, rfl⟩ := exists_finite_of_toRat? hx
+  obtain ⟨sb, mb, eb, hyc, rfl⟩ := exists_finite_of_toRat? hy
+  unfold Float.min
+  rw [hxc, hyc]
+  by_cases h : ma = 0 ∧ mb = 0
+  · obtain ⟨rfl, rfl⟩ := h
+    cases fmt <;> simp [Float.toRat?, classify_zero, finiteToRat_zero]
+  · have hle : Float.le x y = decide (finiteToRat sa ma ea ≤ finiteToRat sb mb eb) := by
+      simp only [Float.le, Float.lt, Float.eq, hxc, hyc]
+      grind
+    split <;> simp_all
+    split <;> assumption
+
+/-- `@max` of finite floats. -/
+theorem toRat?_max {fmt : FloatFmt} {x y : Float fmt} {a b : Rat} (hx : x.toRat? = some a)
+    (hy : y.toRat? = some b) : (Float.max x y).toRat? = some (if a ≤ b then b else a) := by
+  obtain ⟨sa, ma, ea, hxc, rfl⟩ := exists_finite_of_toRat? hx
+  obtain ⟨sb, mb, eb, hyc, rfl⟩ := exists_finite_of_toRat? hy
+  unfold Float.max
+  rw [hxc, hyc]
+  by_cases h : ma = 0 ∧ mb = 0
+  · obtain ⟨rfl, rfl⟩ := h
+    cases fmt <;> simp [Float.toRat?, classify_zero, finiteToRat_zero]
+  · have hle : Float.le x y = decide (finiteToRat sa ma ea ≤ finiteToRat sb mb eb) := by
+      simp only [Float.le, Float.lt, Float.eq, hxc, hyc]
+      grind
+    split <;> simp_all
+    split <;> assumption
 
 end Zig

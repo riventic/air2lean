@@ -184,7 +184,8 @@ const Compat = struct {
         return if (v14) false else tag == .runtime_nav_ptr;
     }
 
-    /// A `ty_op` tag that does not exist in every version: `int_from_float_safe` (0.15.2+).
+    /// A `ty_op` tag that does not exist in every version: `int_from_float_safe` and
+    /// `int_from_float_optimized_safe` (0.15.2+).
     /// 0.17.0 renamed `bitcast`/`intcast`/`intcast_safe` to `bit_cast`/`int_cast`/
     /// `int_cast_safe` and split the other casts that `bitcast` covered into their own tags
     /// (`zig-patch/0.17.1/TAGS.md`). Each branch names only its own version's tags.
@@ -192,22 +193,24 @@ const Compat = struct {
         return if (v14)
             tag == .bitcast or tag == .intcast or tag == .intcast_safe
         else if (v17)
-            tag == .int_from_float_safe or tag == .bit_cast or tag == .bit_cast_safe or
+            tag == .int_from_float_safe or tag == .int_from_float_optimized_safe or
+                tag == .bit_cast or tag == .bit_cast_safe or
                 tag == .int_cast or tag == .int_cast_safe or tag == .ptr_cast or
                 tag == .ptr_from_int or tag == .int_from_ptr or tag == .error_cast or
                 tag == .error_from_int or tag == .int_from_error or tag == .union_from_enum or
                 tag == .array_to_vector
         else
-            tag == .int_from_float_safe or tag == .bitcast or tag == .intcast or tag == .intcast_safe;
+            tag == .int_from_float_safe or tag == .int_from_float_optimized_safe or
+                tag == .bitcast or tag == .intcast or tag == .intcast_safe;
     }
 
     /// A `bin_op` tag that does not exist in every version: `memmove` (0.15.2+), `div_ceil`
-    /// (0.17.0+), `bool_and`/`bool_or` (before 0.17.0).
+    /// and `div_ceil_optimized` (0.17.0+), `bool_and`/`bool_or` (before 0.17.0).
     fn isNewBinOp(tag: Air.Inst.Tag) bool {
         return if (v14)
             tag == .bool_and or tag == .bool_or
         else if (v17)
-            tag == .memmove or tag == .div_ceil
+            tag == .memmove or tag == .div_ceil or tag == .div_ceil_optimized
         else
             tag == .memmove or tag == .bool_and or tag == .bool_or;
     }
@@ -1393,6 +1396,22 @@ const W = struct {
             .atomic_store_monotonic,
             .atomic_store_release,
             .atomic_store_seq_cst,
+            // Flagged float operations (`@setFloatMode(.optimized)`).
+            .add_optimized,
+            .sub_optimized,
+            .mul_optimized,
+            .div_float_optimized,
+            .div_trunc_optimized,
+            .div_floor_optimized,
+            .div_exact_optimized,
+            .rem_optimized,
+            .mod_optimized,
+            .cmp_lt_optimized,
+            .cmp_lte_optimized,
+            .cmp_eq_optimized,
+            .cmp_gte_optimized,
+            .cmp_gt_optimized,
+            .cmp_neq_optimized,
             => {
                 const b = w.data(inst).bin_op;
                 try w.writeArgs(&.{ b.lhs, b.rhs });
@@ -1428,6 +1447,7 @@ const W = struct {
             .ret_safe,
             .ret_load,
             .neg,
+            .neg_optimized,
             .is_named_enum_value,
             .is_null_ptr,
             .is_non_null_ptr,
@@ -1478,6 +1498,7 @@ const W = struct {
             .fptrunc,
             .fpext,
             .int_from_float,
+            .int_from_float_optimized,
             .float_from_int,
             .get_union_tag,
             .optional_payload_ptr,

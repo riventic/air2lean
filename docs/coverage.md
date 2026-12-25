@@ -80,7 +80,7 @@ records `mechanical` or `reviewed-override`.
 
 | Disposition | Mechanical rule |
 | --- | --- |
-| `rejected-fast-math` | The tag has the suffix that `normalizeOp` rejects first (`_optimized`). |
+| `rejected-fast-math` | The tag has the marker that `normalizeOp` rejects first (`_optimized`). |
 | `rejected-compiler-state-or-effect` | `runtimeTagReason?` gives the tag a specific diagnostic. |
 | `rejected-exporter-unsupported` | The version-selected exporter arm writes only `"unsupported": true`, or the fallback writes it for every tag it does not name, and `exporterTagReason?` gives the tag a reviewed reason; `normalizeOp` rejects the marker with that reason. Without a reason the row is forbidden. |
 | `rejected-unknown-tag` | Exported, but no `normalizeOp` branch; the fallback rejects it as an unknown AIR tag. |
@@ -141,7 +141,7 @@ semantic support claims.
   (`air2lean --print-op-table`, committed as `coverage/op-table/op-table.json`):
   each named tag is decoded by `normalizeOp` itself, and the row records its `Op`
   constructor, its effect class (`Op.effects`, `Air2Lean/Air/Effects.lean`) and its
-  emitter route (`Op.emitRoute`). The fast-math suffix and every rejection reason
+  emitter route (`Op.emitRoute`). The fast-math marker and every rejection reason
   are in the same table. `normalizeOp` has no tag prefix rule: an unlisted `call*` tag is
   an unknown tag. `tests/roadmap/op-effects/test_op_table.py` checks that the
   committed table is the translator's output and names every tag of `normalizeOp`.

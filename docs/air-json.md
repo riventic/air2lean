@@ -223,7 +223,7 @@ Example: `error{NotDigit}!u8` is `{"k": "error_union", "error": 5, "payload": 0}
 | `mask` | `shuffle`, `shuffle_one`, `shuffle_two`: the shuffle mask, one entry per output lane (schema 9) |
 | `order` | `atomic_load`, `atomic_rmw`: `std.builtin.AtomicOrder` field name (schema 10) |
 | `success_order`, `failure_order` | `cmpxchg_weak`, `cmpxchg_strong` (schema 10) |
-| `unsupported` | `true` if the exporter does not decode this tag's operands |
+| `unsupported` | `true` if the exporter does not decode this tag's operands. An export from before 2026-12-25 has it on every `*_optimized` tag but `reduce_optimized` and `cmp_vector_optimized`; now these have the operands of the tag without `_optimized` (additive, no schema change) |
 
 `mul_add`: `args` is `[lhs, rhs, addend]` (the `pl_op` operand is the addend, written last).
 
