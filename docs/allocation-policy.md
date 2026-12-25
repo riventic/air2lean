@@ -214,6 +214,12 @@ oracle/budget policies, with 1,703 exact matches, 0 mismatches and the one pinne
 `allocatorWord` exclusion; the fixture gave 20 exact policy comparisons; all seven mutants
 were detected. This is a local run, not a qualification record.
 
+Run of 2026-12-25 on aarch64-macos, the first with the translated `TestAllocator` on the model
+side (ReleaseSafe, baseline CPU), Zig 0.17.1, 0.16.0 and 0.15.2 each: 1,710 cases, 1,710 exact
+matches, 0 mismatches and no exclusion (`allocatorWord` is compared too). On Zig 0.16.0, all seven
+mutants were detected, and mutations (h) and (s) gave 414 and 218 mismatches. This is a local
+run as well.
+
 The seven semantic mutants ignore the failure trace, ignore the cap, omit live-allocation
 removal, ignore the failure oracle, ignore the budget, count only the request against the
 budget, or drop a rule's upper bound on the request, all in `TestAllocator`. Each must compile, then fail an explicit fixture outcome/ownership assertion.
