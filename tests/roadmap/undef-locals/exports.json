@@ -1,0 +1,19 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "undef_locals.zig",
+      "filter": "undef_locals.",
+      "versions": [
+        "0.16.0"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ]
+    }
+  ]
+}

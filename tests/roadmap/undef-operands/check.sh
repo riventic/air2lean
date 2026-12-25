@@ -44,15 +44,16 @@ rows() {
 }
 mkdir -p "$work/UndefOperands"
 export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
+# The committed exports are the recorded compiler outputs (no compiler runs here).
+python3 -B scripts/fixture-exports.py check undef-operands
 # The retained translation is the fresh one, byte for byte.
-"$translator" tests/roadmap/undef-operands/air/0.16.0 --profile legacy-abi64-le -o "$work/UndefOperands/Gen.lean" \
+"$translator" tests/roadmap/undef-operands/air/0.16.0 -o "$work/UndefOperands/Gen.lean" \
   --namespace UndefOperands --prefix undef_operands.
 cmp "$work/UndefOperands/Gen.lean" tests/roadmap/undef-operands/UndefOperands/Gen.lean
 "${lean_cmd[@]}" -R "$work" -o "$work/UndefOperands/Gen.olean" "$work/UndefOperands/Gen.lean"
 "${lean_cmd[@]}" -R tests/roadmap/undef-operands tests/roadmap/undef-operands/UndefOperands/Proofs.lean
 PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/undef-operands/test_cli.py "$translator"
 # `undefined` call arguments: the same results as the native programs, for every Zig version.
-python3 -B scripts/fixture-exports.py check undef-operands
 PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/undef-operands/test_args.py "$translator" --emit "$work"
 for args in "$work"/args/*; do
   "${lean_cmd[@]}" -R "$args" -o "$args/UndefArgs/Gen.olean" "$args/UndefArgs/Gen.lean"

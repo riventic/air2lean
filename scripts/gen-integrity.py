@@ -120,9 +120,9 @@ FIXTURES = [
      ["--namespace", "ThreadTuples", "--prefix", "thread_tuples."], "body"),
     ("tests/roadmap/thread-tuples/ThreadTuples/Gen.lean", "tests/roadmap/thread-tuples/air/0.16.0",
      ["--namespace", "ThreadTuples", "--prefix", "thread_tuples."], "body"),
-    ("tests/roadmap/try-pointers/TryPointers/Gen.lean", "tests/roadmap/try-pointers/air/0.16.0",
+    ("tests/roadmap/try-pointers/TryPointers/Gen.lean", "tests/roadmap/try-pointers/air-fresh/0.16.0",
      ["--namespace", "TryPointers", "--prefix", "try_pointers."], "exact"),
-    ("tests/roadmap/try-pointers/aliases/TryAliases/Gen.lean", "tests/roadmap/try-pointers/aliases/air/0.16.0",
+    ("tests/roadmap/try-pointers/aliases/TryAliases/Gen.lean", "tests/roadmap/try-pointers/aliases/air-fresh/0.16.0",
      ["--namespace", "TryAliases", "--prefix", "try_aliases."], "exact"),
     # The only committed AIR whose functions `sinkPastChecks` and `errTraces` rewrite
     # (`canon_coverage_errors`).
@@ -682,10 +682,6 @@ FIXTURES = [
 
 # Reviewed generated-looking files that are not current translator output.
 EXCEPTIONS = {
-    "tests/roadmap/try-pointers/origin/TryPointers/Gen.lean":
-        "historical translator output retained byte-for-byte as a provenance input "
-        "(tests/roadmap/try-pointers/README.md); check-artifacts.py pins its hash and no "
-        "Lean module imports it",
     "tests/roadmap/architecture-audit/claims/AuditClaims/Gen.lean":
         "hand-written stand-in for a translation in the architecture-audit claim counterexamples "
         "(docs/architecture-audit/claims.md); only those untrusted fixtures import it",

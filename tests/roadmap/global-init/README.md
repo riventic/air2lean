@@ -20,7 +20,7 @@ values). A proof about program start quantifies over `ext`; its assumptions abou
 storage are hypotheses on `ext`. Programs without an `extern` global keep `mem0 : Zig.Mem` and
 byte-identical output.
 
-The fixture is hand-written AIR in the exporter's schema (`air/0.16.0`) for:
+`air/0.16.0` is the patched 0.16.0 compiler's export (`exports.json`) of `global_init.zig`:
 
 ```zig
 extern var counter: u32;
@@ -50,8 +50,7 @@ bash tests/roadmap/global-init/check.sh
 
 Scope: the model's contract is that external storage holds a valid encoding of the field type
 before the program starts. External writes during the run, symbol interposition, dynamic linking,
-TLS and the source/native correspondence of `extern` storage are not modelled; the fixture is
-not compiler-exported.
+TLS and the source/native correspondence of `extern` storage are not modelled.
 
 ## Undefined parts, and pointers into globals that hold errors
 

@@ -39,8 +39,10 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-global-init.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/GlobalInit"
 export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
+# The committed exports are the recorded compiler outputs (no compiler runs here).
+python3 -B scripts/fixture-exports.py check global-init
 # The retained translation is the fresh one, byte for byte.
-"$translator" tests/roadmap/global-init/air/0.16.0 --profile legacy-abi64-le -o "$work/GlobalInit/Gen.lean" \
+"$translator" tests/roadmap/global-init/air/0.16.0 -o "$work/GlobalInit/Gen.lean" \
   --namespace GlobalInit --prefix global_init.
 cmp "$work/GlobalInit/Gen.lean" tests/roadmap/global-init/GlobalInit/Gen.lean
 "${lean_cmd[@]}" -R "$work" -o "$work/GlobalInit/Gen.olean" "$work/GlobalInit/Gen.lean"
@@ -50,7 +52,6 @@ cmp "$work/GlobalInit/Gen.lean" tests/roadmap/global-init/GlobalInit/Gen.lean
 "${lean_cmd[@]}" tests/roadmap/strength-log/GlobalInit.lean
 PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/global-init/test_cli.py "$translator"
 # Undefined parts, thread-locals and pointers into globals that hold errors, in the model.
-python3 -B scripts/fixture-exports.py check global-init
 # generate DIR STEM AIR: the translation of the export AIR of STEM.zig and the program of its rows
 generate() {
   local profile=abi64-le-v1

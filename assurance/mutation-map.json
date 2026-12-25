@@ -732,8 +732,8 @@
           "anchor": "def test_missing_or_ambiguous_mutation_site_fails"
         },
         {
-          "path": "tests/roadmap/try-pointers/test_artifacts.py",
-          "anchor": "def test_fresh_air_missing_inventory_or_record_request_fails"
+          "path": "tests/roadmap/try-pointers/test_compiler_qualification.py",
+          "anchor": "def test_missing_function_changes_the_inventory"
         }
       ],
       "mutants": [

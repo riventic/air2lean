@@ -5,7 +5,8 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
 (b) Mutations: a certificate whose embedded AIR differs from what the generated code does
     (one operator changed) no longer checks, at that function's theorem. The committed
     certificates are not vacuous.
-(c) fixtures/caller: a non-recursive caller of a certified function (a path the committed
+(c) fixtures/caller (the 0.15.2 compiler export of caller/basic.zig, exports.json): a non-recursive
+caller of a certified function (a path the committed
     examples do not exercise) gets `_complete` and `_eq`, and its fresh certificate checks.
 (d) Slices and pointer arithmetic: the Zig 0.15.2 files of tests/golden/slices (the committed
     certificate is that of Zig 0.17.1) certify the expected functions, and the fresh certificate
@@ -15,6 +16,8 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
 (f) Fresh recursive certificates use the compiled clique's actual motive order; replacing it
     with rendered declaration order fails. A present modeled-panic handler can break executable
     recursion without changing the complete original program's recursive cost classification.
+fixtures/clique and fixtures/panic are hand-written schema-12 AIR (the profile of the caller export):
+their panic handler calls back into the program with an argument, which no compiler emits.
 (g) tests/roadmap/view-calls: functions that pass their slice parameters on to certified
     functions (recursive, with two slices, with a `try`) and recursive functions with loops certify,
     their fresh certificates check, and not over a mutated generated module.
@@ -279,8 +282,6 @@ def check_caller(binary, tmp):
     gen, cert = tmp / 'CallerGen.lean', tmp / 'CallerCert.lean'
     result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap/air-semantics/fixtures/caller'),
                              '-o', str(gen), '--namespace', 'Caller', '--prefix', 'basic.',
-                             # The fixture AIR is schema 11: the reference ABI is accepted explicitly.
-                             '--profile', 'legacy-abi64-le',
                              '--air-certificate', str(cert), '--air-certificate-import', 'CallerGen'],
                             capture_output=True, text=True, timeout=300)
     assert result.returncode == 0, result.stderr
@@ -295,7 +296,7 @@ def translate_fixture(binary, tmp, fixture, namespace):
     gen, cert = tmp / f'{namespace}Gen.lean', tmp / f'{namespace}Cert.lean'
     result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap/air-semantics/fixtures' / fixture),
                              '-o', str(gen), '--namespace', namespace, '--prefix', f'{fixture}.',
-                             '--profile', 'legacy-abi64-le', '--air-certificate', str(cert),
+                             '--air-certificate', str(cert),
                              '--air-certificate-import', gen.stem],
                             capture_output=True, text=True, timeout=1800)
     assert result.returncode == 0, result.stdout + result.stderr

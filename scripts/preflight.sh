@@ -112,7 +112,7 @@ check 'golden AIR export validation' python3 -B scripts/validate-air.py
 # No compiler: a change to zig-patch/, a fixture's source or its manifest makes its committed
 # export stale (regenerate: scripts/regen.sh --only exports,pins).
 check 'fixture AIR export locks' python3 -B scripts/fixture-exports.py check
-check 'try-pointers exporter and translation pins' python3 -B scripts/regen.py --check --only pins
+check 'retained translation pins' python3 -B scripts/regen.py --check --only pins
 check 'stage trust report' python3 -B scripts/trust-report.py check
 check 'float-semantics labels' python3 scripts/float-semantics.py check
 check 'mutation map' python3 -B scripts/mutation-map.py check

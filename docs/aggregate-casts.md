@@ -67,10 +67,11 @@ optional array item and such an item's optional payload; an optional field of an
 item is rejected. The bytes are decoded with the profile's storage encodings
 (`Dialect.intPadding`): the self-hosted x86_64 backend reads a `u24` payload's padding byte as
 part of the value, so on its profile a padding byte that is not the extension is `.unspecified`.
-On a profile that names no backend (a legacy profile) a padded integer in a repr cast is
+On a backend whose padding encoding the model does not have (the C or wasm backend, a legacy
+profile) a padded integer in a repr cast is
 rejected, fail closed as `checkPaddedStorage` does for a padded integer in memory; before, such
 a cast was decoded with LLVM's encoding whatever the backend
-(`tests/roadmap/aggregate-casts/air-handwritten/reject-padded`). An optional pointer item, which those two
+(`tests/roadmap/aggregate-casts/check.sh`). An optional pointer item, which those two
 versions accept too, stays rejected by name (`reject_items.zig`).
 
 So is error storage a memory reinterpretation (`error_items.zig`): an error set (`anyerror`
@@ -293,8 +294,8 @@ panicking case in its own process; `check.sh --native-opt VERSION`). The transla
   and 0.14.1 compilers (x86_64-linux, ReleaseSafe), pinned by `exports.lock.json`.
   `AggregateCasts/Gen.lean` is the 0.16.0 translation, compared byte for byte; the other two
   translate to the same text apart from the profile header. The compiler also emits the
-  `@ptrFromInt` alignment check and the `?*T` unwrap null check, which the earlier hand-written
-  AIR (`air-handwritten/`) omitted.
+  `@ptrFromInt` alignment check and the `?*T` unwrap null check; `air-fast/0.16.0` (ReleaseFast,
+  no safety checks) translates too.
 - `AggregateCasts/Proofs.lean`, checked by kernel evaluation and `rfl`:
   - round trips without padding (`[4]u8 ↔ u32`, `extern struct {u32, u32} ↔ u64`, and the
     generic theorem instantiated);

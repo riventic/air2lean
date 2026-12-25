@@ -1,5 +1,19 @@
 {
   "air_sha256": {
+    "air-fast/0.16.0/aggregate_casts.bytesToPadded.json": "ea21ba34d6311026a5d4733aa845e54c5c51b7c1a4ecc9d84eb78953bebbbc2a",
+    "air-fast/0.16.0/aggregate_casts.bytesToU32.json": "51ee873c4049e05bd051177ace7b0d1295985f4015f3d43ae0f0f645b56a02a0",
+    "air-fast/0.16.0/aggregate_casts.optAddr.json": "ea9d9b29ca977445a15c868e9f9d5153820b85c1c93cb386f91b9ad1fcff27ac",
+    "air-fast/0.16.0/aggregate_casts.optFromAddr.json": "36222e42a99b9ac292380d5c767a43730c6e27a61b96ab8c2633a99ce31bbe1e",
+    "air-fast/0.16.0/aggregate_casts.optUnwrap.json": "db5ddad3ec987c68c4a3e95ef8c44cbdc0120e0a8c652b671586509c5a883b6e",
+    "air-fast/0.16.0/aggregate_casts.paddedToBytes.json": "d7206ba15d8dc35d7341fe977fdf78e60db9dadcfba48737b38311b656468b37",
+    "air-fast/0.16.0/aggregate_casts.pairToU64.json": "1e1c6b7bffd13a85ad4745decb793cc245c541c71c2e9b64894876e488376d8d",
+    "air-fast/0.16.0/aggregate_casts.ptrWrap.json": "82f9bef3fff2655f0c0528cd0648c94ad96aa9309f57144d28ab1be8286353a8",
+    "air-fast/0.16.0/aggregate_casts.shortToU32.json": "69c720053b710615835138561c909b6bd1f6a9132d905df9fcd7bc8ebfb84388",
+    "air-fast/0.16.0/aggregate_casts.u24x2ToU56.json": "2f25ee9ac9a41ddff7df68053e62d24c50446cc62366f4108fb3b624e6ee639b",
+    "air-fast/0.16.0/aggregate_casts.u32ToBytes.json": "0aa8639bf51f863f727fafd2514aa84aa9fd3e66aca274cf4b84d1d0e8dd432a",
+    "air-fast/0.16.0/aggregate_casts.u32ToWord.json": "e9490ab2aa05d6e94190b60d77829bec6ed2609d952c40ffcb65e90d55a591e8",
+    "air-fast/0.16.0/aggregate_casts.u56ToU24x2.json": "b573889d2c9978566277c2c76ff9e6ed950b7f1be02da0482a78f3b448404d04",
+    "air-fast/0.16.0/aggregate_casts.u64ToPair.json": "23f4d8af56a693e38dd718b200b0c98df88e063b697114576187a647002ce62a",
     "air-opt/0.14.1/opt_pointers.optAddr.json": "f4b5abe1e244d8c60d388083184e4d38b163a43012693d753e0782b2bc88fa00",
     "air-opt/0.14.1/opt_pointers.optAlignUnwrap.json": "c6cb4ce604a7b2727826b6f344849d0574b5872ed162ce1cb2e55450b6c0ec99",
     "air-opt/0.14.1/opt_pointers.optFromAddr.json": "ff04be6ce118b18f5bc9ffdb776ae5784a4daa00ac8d20467b3c5a88f3248c9b",
@@ -69,10 +83,10 @@
     "0.16.0": "285fb121e5203bc2c8de26efa5f4bb960781df0c0b726af7d6593c0e071d7241",
     "0.17.1": "d90d94701884f45a1ac685a0250c48b02483e5a23a8bf9c69acfef9edd37244c"
   },
-  "manifest_sha256": "1a34e28c6eebaa6e435abe5fcc4571b25e7a2161c064700d99338f632df76067",
+  "manifest_sha256": "33a2d82ae4b90e29f61c91d61141df7affec4dc8ac72b5798e96e25600be556e",
   "schema": 1,
   "sources_sha256": {
-    "aggregate_casts.zig": "3373596dd38d170ac8a777e9d7f035143437d0ded0921e470fd90deec24d98d9",
+    "aggregate_casts.zig": "0f4256ea923d40869121d58fff1230b99e4c74ad7b3c159b4f6589ffd3ad7bd3",
     "opt_panic.zig": "6bd6e615ccc51ea0726366911f2fb886609d92b118b4db063ce71e97a9afdeaf",
     "opt_pointers.zig": "e81fd4bd7d8954ddff7cc9b61b0948206394a2a1045b0ecdef03c9a4a6bf9a27",
     "opt_probe.zig": "ae292760031942c6a7bb5d02689135006f068bae85014fec39e3148bf57b36c0",
