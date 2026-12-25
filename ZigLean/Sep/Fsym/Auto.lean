@@ -10783,26 +10783,44 @@ def prunePaths (g : MVarId) (hs : Array FVarId) : TacticM (Option MVarId) := do
     | _ => s.restore; cs.substs.set substs
   return some g
 
-/-- **A side goal by the cases of what the joined paths know**: proved in each case of one of the
-hypotheses `Paths` that name its variables, by the facts (at most `depth` hypotheses one inside
-another). The walk is not split. -/
-partial def byPaths (m : MVarId) (depth : Nat := 2) : TacticM Bool := m.withContext do
-  let t ← instantiateMVars (← m.getType)
-  if t.hasExprMVar then return false
-  for h in ← pathHyps (some t) do
-    let s ← saveState
-    let cs ← caches
-    let substs ← cs.substs.get
-    let ok ← try
-        (← openPaths m h).allM fun m => do
-          if ← arith m (quick := depth < 2) then return true
-          if depth ≤ 1 then return false
-          byPaths m (depth - 1)
-      catch ex => trace[fsym.join] "paths: {ex.toMessageData}"; pure false
-    cs.substs.set substs
-    if ok then return true
-    s.restore
-  return false
+/-- `openPaths`, with what each case decides of the other hypotheses `Paths` (`prunePaths`): the step
+is tried once with all of it, not once per hypothesis that has one case left. -/
+def openPathsPruned (g : MVarId) (h : FVarId) : TacticM (List MVarId) := do
+  let cs ← caches
+  let substs ← cs.substs.get
+  let gs ← openPaths g h
+  let mut out := []
+  for g in gs do
+    cs.substs.set (((← cs.branchSubsts.get).get? g).getD substs)
+    if let some g ← prunePaths g (← g.withContext pathHyps) then
+      cs.branchSubsts.modify (·.insert g (← cs.substs.get))
+      out := out.concat g
+  cs.substs.set substs
+  return out
+
+/-- **A side goal by the cases of what the joined paths know**: proved in each case of the hypotheses
+`Paths` that name its variables, by the facts. The hypotheses are opened one inside another, the newest
+first (at most `depth`): a case has the facts of all of them, so none is tried alone. The solver runs in
+full (`quick`: as a probe) only where no hypothesis is left, on the way there as a probe: a full run that
+fails costs more than the proofs of the cases. The walk is not split. -/
+partial def byPaths (m : MVarId) (quick := false) (depth : Nat := 4) : TacticM Bool := do
+  if (← m.withContext do pathHyps (some (← instantiateMVars (← m.getType)))).isEmpty then return false
+  let s ← saveState
+  let cs ← caches
+  let substs ← cs.substs.get
+  let ok ← try go m depth catch ex => trace[fsym.join] "paths: {ex.toMessageData}"; pure false
+  cs.substs.set substs
+  unless ok do s.restore
+  return ok
+where
+  go (m : MVarId) (depth : Nat) : TacticM Bool := m.withContext do
+    let t ← instantiateMVars (← m.getType)
+    if t.hasExprMVar then return false
+    let hs ← if depth == 0 then pure #[] else pathHyps (some t)
+    let some h := hs[0]? | return ← arith m (quick := quick)
+    (← openPaths m h).allM fun m => do
+      if ← arith m (quick := true) then return true
+      go m (depth - 1)
 
 mutual
 /-- An indirect call `callIndirect f ((p, y) :: arms) d` that no rule covers: `y` if the facts
@@ -11012,7 +11030,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   if fuel == 0 then
     Report.stopMessage m!"fsym: out of fuel (step budget exhausted); goal left open"
     return ← Report.leave g [g] "fuel_exhausted" "program"
-  trace[fsym] "walk {fuel}"
+  trace[fsym] "walk {fuel} at {(← IO.getNumHeartbeats) / 1000}"
   if ← stepPost g then return []
   let h0 ← IO.getNumHeartbeats
   let g ← normPre g
@@ -11145,7 +11163,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let wanted ← cs.wanted.get
     let stuckAll ← IO.mkRef false
     let gs ← joinWalk g user extra fun g => do
-      let gs ← openPaths g h
+      let gs ← openPathsPruned g h
       trace[fsym.join] "the step in {gs.length} cases of the joined paths:{indentExpr (← view g).2.2.2.2.1}"
       let n ← IO.mkRef 0
       let r ← eachBranch gs id fun g => do
@@ -11413,7 +11431,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     unless (← pathHyps (some cond)).isEmpty do
       for pos in [true, false] do
         let h ← mkFreshExprMVar (if pos then cond else mkNot cond)
-        if ← byPaths h.mvarId! 1 then
+        if ← byPaths h.mvarId! (quick := true) then
           return ← walk (← branch g (← instantiateMVars h) pos) user extra (fuel - 1)
     -- a condition that matches on a variable (an error union's tag): split the variable
     let mut found : Option Expr := none
