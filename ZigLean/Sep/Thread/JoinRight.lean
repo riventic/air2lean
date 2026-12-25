@@ -41,11 +41,12 @@ theorem code_ne {k : Nat} : code k ≠ doneCode := fun h =>
 
 end JoinRight
 
-/-- **The right to join or detach thread `u`** (module doc). -/
-def joinRight (γ u k : Nat) : FAssn := gfrag γ 0 u (JoinRight.code k)
+/-- **The right to join or detach thread `u`** (module doc). Irreducible, so that `fsym` matches it as
+one atom of a part: it would unfold a plain definition in a goal and not in the state. -/
+@[irreducible] def joinRight (γ u k : Nat) : FAssn := gfrag γ 0 u (JoinRight.code k)
 
-/-- **Thread `u`'s handle is consumed**: a join of it ended, or it is detached. -/
-def joinDone (γ u : Nat) : FAssn := gfrag γ 0 u JoinRight.doneCode
+/-- **Thread `u`'s handle is consumed**: a join of it ended, or it is detached. An atom as `joinRight`. -/
+@[irreducible] def joinDone (γ u : Nat) : FAssn := gfrag γ 0 u JoinRight.doneCode
 
 /-- The tokens for thread `u` with the grant `g` in `r`. -/
 def Res.tok (r : Res) (γ u : Nat) (g : GRegion) : Nat := (r.gh.led γ).frag (0, u, g)
@@ -62,6 +63,12 @@ variable {γ u k : Nat} {g : GRegion} {M M' : GMap}
 
 theorem gfrag_iff {r : Res} : gfrag γ 0 u g r ↔ r = tokRes γ u g :=
   ⟨fun ⟨h1, h2, h3⟩ => by rw [res_eta r, h1, h2, h3], fun h => h ▸ ⟨rfl, rfl, rfl⟩⟩
+
+theorem joinRight_iff {r : Res} : joinRight γ u k r ↔ r = tokRes γ u (JoinRight.code k) := by
+  unfold joinRight; exact gfrag_iff
+
+theorem joinDone_iff {r : Res} : joinDone γ u r ↔ r = tokRes γ u JoinRight.doneCode := by
+  unfold joinDone; exact gfrag_iff
 
 theorem gauth_iff {r : Res} : gauth γ 0 M r ↔ r = authRes γ M :=
   ⟨fun ⟨h1, h2, h3⟩ => by rw [res_eta r, h1, h2, h3], fun h => h ▸ ⟨rfl, rfl, rfl⟩⟩

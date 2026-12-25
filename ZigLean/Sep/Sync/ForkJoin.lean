@@ -260,11 +260,12 @@ theorem wp_free {p : Ptr} {Pa : FAssn} {Qa : Unit → FAssn}
 
 /-- **A view shift on `t`'s part** (`EUpd`), without a step. -/
 theorem eupd {Pa Qa : FAssn} (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m)
-    (hc : m.current = t) (hp : Pa r) (hu : EUpd Pa Qa) :
+    (hp : Pa r) (hu : EUpd Pa Qa) :
     ∃ r', Qa r' ∧ (proto C J).inv (upd G t (r', .run K ks none a gv)) m := by
-  obtain ⟨_, hi, hcov, hbs⟩ := hi
-  obtain ⟨r', hq, hi'⟩ := hi.eupd live_of hc hp hu
-  exact ⟨r', hq, kept hi hcov hbs (live_run hi (by rw [upd_self])) hi' rfl rfl fun _ => VClock.le_refl _⟩
+  obtain ⟨_, hi, hcov, hbs⟩ := stop hi t
+  obtain ⟨r', hq, hi'⟩ := hi.eupd live_of rfl hp hu
+  exact ⟨r', hq, stop (kept hi hcov hbs (live_run hi (by rw [upd_self])) hi' rfl rfl
+    fun _ => VClock.le_refl _) m.current⟩
 
 /-! ### The tokens -/
 
@@ -387,7 +388,7 @@ theorem split_at {G₁ : ThreadId → Res × FJ} {m₁ : Mem} {Pa A B : FAssn}
   have hi : (proto C J).inv (upd G₁ t (r, .run K ks none a gv)) { m₁ with current := t } := by
     rw [← hg, upd_same]; exact stop hi t
   obtain ⟨_, ⟨r₁, r₂, hd, rfl, h1, h2⟩, M, hi, hc, hb⟩ :=
-    eupd hi rfl hp (hu.trans (.of_imp fun _ h => sep_comm h))
+    eupd hi hp (hu.trans (.of_imp fun _ h => sep_comm h))
   exact ⟨M, r₁, r₂, h1, h2, hd, hi, ok_of hi hc, hb⟩
 
 /-- **A spawn** of `tgt` with the contract `B`, `R`: the thread splits its part into the child's `B`
@@ -466,7 +467,7 @@ theorem wp_spawn_right {tgt : Tgt} {Pa A B R : FAssn} {b : JoinAt} (k : Nat) (hC
     (JoinRight.code k) (fun _ => Detach.fork_born (gt := false) (m := { m₁ with current := t }) hb
       hi₂.csize ht.1 hf) (by rw [upd_snd, hth]; exact hR')
   exact h _ _ _ _ _ hd (inv_mk hi₃ (fun γ' h => by rw [hγ] at h; cases h; exact hok₃) hb')
-    ⟨r₁, _, FHeap.disjoint_empty _, rfl, h1, gfrag_iff.mpr rfl⟩ (by rw [hm])
+    ⟨r₁, _, FHeap.disjoint_empty _, rfl, h1, joinRight_iff.mpr rfl⟩ (by rw [hm])
 
 /-! ### The joins -/
 
@@ -584,7 +585,7 @@ theorem wp_join_upd {Pa R I Y F : FAssn} {ks' : List (ThreadId × FAssn)}
       (Y ⋆ F) r' → m'.current = t → Q ((), s) G₁ m' k) :
     (proto C J).WP t ((joinC u : CM Tgt σ Unit).run s) Q G m n :=
   wp_join hi hcur hk hp fun k G₁ m' _ hn hi' hp' hc =>
-    let ⟨r', hq, hi'⟩ := eupd hi' hc hp' (hJ.trans hj.frame)
+    let ⟨r', hq, hi'⟩ := eupd hi' hp' (hJ.trans hj.frame)
     h k G₁ m' r' hn hi' hq hc
 
 /-- What the holder of a right knows, and the invariant once the right is spent. -/
@@ -634,17 +635,18 @@ theorem one_token {γ : Nat} {g g' : GRegion} {F : FAssn} (hγ : J.γ = some γ)
   omega
 
 /-- **A join by the holder of the right** (module doc), whoever spawned `u`: it gets what the name `k`
-stands for, and the receipt. `u`'s level is above the thread's. -/
-theorem wp_join_right {γ k : Nat} {Pa R : FAssn} {b : JoinAt}
+stands for, and the receipt. `hu`: the right is somewhere in the thread's part, and the planner of
+`fsym` leaves the rest, `A`. `u`'s level is above the thread's. -/
+theorem wp_join_right {γ k : Nat} {Pa A R : FAssn} {b : JoinAt}
     {Q : Unit × σ → (ThreadId → Res × FJ) → Mem → Nat → Prop}
     (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m) (hcur : m.current = t)
-    (hp : (Pa ⋆ joinRight γ u k) r)
+    (hp : Pa r) (hγ : J.γ = some γ) (hu : EUpd Pa (joinRight γ u k ⋆ A))
     (h : ∀ d G₁ m' r', n = d + 1 → (proto C J).inv (upd G₁ t (r', .run K ks none a gv)) m' →
-      ((Pa ⋆ R) ⋆ joinDone γ u) r' → m'.current = t → Q ((), s) G₁ m' d)
-    (hγ : J.γ = some γ) (hk : J.prom k = (R, b)) (hl : a.lvl < b.lvl) :
+      ((A ⋆ R) ⋆ joinDone γ u) r' → m'.current = t → Q ((), s) G₁ m' d)
+    (hk : J.prom k = (R, b)) (hl : a.lvl < b.lvl) :
     (proto C J).WP t ((joinC u : CM Tgt σ Unit).run s) Q G m n := by
-  obtain ⟨r₁, r₂, -, rfl, h1, h2⟩ := hp
-  cases gfrag_iff.mp h2
+  obtain ⟨_, ⟨r₁, r₂, -, rfl, h1, h2⟩, hi⟩ := eupd hi hp (hu.trans (.of_imp fun _ h => sep_comm h))
+  cases joinRight_iff.mp h2
   obtain ⟨M, s₀, hR, hM, hr, hbl, hi', hok, hb, ht⟩ := use_right hγ hi
   obtain ⟨_, hru, hsu⟩ := hR.right u k hM
   have hut : u ≠ t := fun e => by
@@ -661,19 +663,20 @@ theorem wp_join_right {γ k : Nat} {Pa R : FAssn} {b : JoinAt}
   obtain ⟨hi₂, hok₂⟩ := issued hγ hi₁ (hok₁ γ hγ) ht' hMu JoinRight.doneCode
     (fun h => absurd rfl h) hR₁
   exact h d G₁ m' _ hd (inv_mk hi₂ (fun γ' h => by rw [hγ] at h; cases h; exact hok₂) hb₁)
-    ⟨r', _, FHeap.disjoint_empty _, rfl, hr', gfrag_iff.mpr rfl⟩ hc
+    ⟨r', _, FHeap.disjoint_empty _, rfl, hr', joinDone_iff.mpr rfl⟩ hc
 
 /-- **A detach by the holder of the right**, whoever spawned `u`: `u` keeps its part for ever, and
 nobody gets its promise. `u` spawns no thread (`hl`), so `main` may end while it runs. -/
-theorem wp_detach {γ k : Nat} {Pa : FAssn} {Q : Unit × σ → (ThreadId → Res × FJ) → Mem → Nat → Prop}
+theorem wp_detach {γ k : Nat} {Pa A : FAssn}
+    {Q : Unit × σ → (ThreadId → Res × FJ) → Mem → Nat → Prop}
     (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m) (hcur : m.current = t)
-    (hp : (Pa ⋆ joinRight γ u k) r)
+    (hp : Pa r) (hγ : J.γ = some γ) (hu : EUpd Pa (joinRight γ u k ⋆ A))
     (h : ∀ m' r', (proto C J).inv (upd G t (r', .run K ks none a gv)) m' →
-      (Pa ⋆ joinDone γ u) r' → m'.current = t → Q ((), s) G m' n)
-    (hγ : J.γ = some γ) (hl : (J.prom k).2.leaf = true) :
+      (A ⋆ joinDone γ u) r' → m'.current = t → Q ((), s) G m' n)
+    (hl : (J.prom k).2.leaf = true) :
     (proto C J).WP t ((detachC u : CM Tgt σ Unit).run s) Q G m n := by
-  obtain ⟨r₁, r₂, -, rfl, h1, h2⟩ := hp
-  cases gfrag_iff.mp h2
+  obtain ⟨_, ⟨r₁, r₂, -, rfl, h1, h2⟩, hi⟩ := eupd hi hp (hu.trans (.of_imp fun _ h => sep_comm h))
+  cases joinRight_iff.mp h2
   obtain ⟨M, s₀, hR, hM, hr, hbl, hi', hok, hb, ht⟩ := use_right hγ hi
   refine Detach.WP.detachC_open hr ((hcur ▸ hbl : m.BornLe u m.current).handleOpen hr rfl) ?_
   have hd := hR.detach hM hl hr
@@ -696,7 +699,7 @@ theorem wp_detach {γ k : Nat} {Pa : FAssn} {Q : Unit × σ → (ThreadId → Re
   obtain ⟨hi₂, hok₂⟩ := issued hγ hi₁ hok₁ ht' (u := u) (GMap.set_same ..) JoinRight.doneCode
     (fun h => absurd rfl h) (by rw [GMap.set_set]; exact hd)
   exact h _ _ (inv_mk hi₂ (fun γ' h => by rw [hγ] at h; cases h; exact hok₂) (by simpa using hb))
-    ⟨r₁, _, FHeap.disjoint_empty _, rfl, h1, gfrag_iff.mpr rfl⟩ hcur
+    ⟨r₁, _, FHeap.disjoint_empty _, rfl, h1, joinDone_iff.mpr rfl⟩ hcur
 
 /-! ## The ends -/
 
@@ -707,7 +710,7 @@ theorem dones_mem {γ : Nat} : ∀ {gv : List ThreadId} {r : Res}, dones (some �
   | v :: vs, _, ⟨r₁, r₂, _, rfl, h1, h2⟩, u, hu => by
     rw [Res.tok_rsum]
     rcases List.mem_cons.mp hu with rfl | hu
-    · rw [gfrag_iff.mp h1, Res.tok_tokRes]; simp; omega
+    · rw [joinDone_iff.mp h1, Res.tok_tokRes]; simp; omega
     · have := dones_mem h2 u hu; omega
 
 /-- **The receipts of the rights that `t` gave away**: their threads are joined or detached. -/
@@ -744,7 +747,7 @@ theorem drop_dones {y : FJ} (hy : ∃ K a, y = .fin K a) (ht : t < m.threads.siz
         have hd : (P ⋆ (joinDone γ u ⋆ dones (some γ) us)) r := hd
         rw [sep_comm_eq (joinDone γ u), ← sep_assoc_eq] at hd; exact hd
       obtain ⟨r₁, r₂, -, rfl, h1, h2⟩ := hd'
-      cases gfrag_iff.mp h2
+      cases joinDone_iff.mp h2
       obtain ⟨M, hi, hcov, hb⟩ := hi
       obtain ⟨-, hi', hok'⟩ := spent hγ hi (ok_of hi hcov γ hγ) ht
       exact drop_dones hy ht h1 (inv_mk hi' (fun γ' h => by rw [hγ] at h; cases h; exact hok') hb)
@@ -754,17 +757,19 @@ theorem drop_dones {y : FJ} (hy : ∃ K a, y = .fin K a) (ht : t < m.threads.siz
 variable {env : Env} {dispatch : Tgt → ConcM Tgt Unit} {main : ConcM Tgt α} {m₀ : Mem}
   {φ : α → Prop} {fuel : Nat} {o : Nat → Nat}
 
-/-- **What a child's run gives**: it joined its own children, and has the part that its promise
-describes with the receipts of the rights that it gave away. -/
+/-- **What a child's run gives**: it joined its own children, and its part `Pa` has what its promise
+describes and the receipts of the rights that it gave away. -/
 def KidPost (C : Tgt → FAssn → FAssn → Prop) (J : Rights Tgt) (t : ThreadId) (K : FAssn) (a : JoinAt) :
     Unit → (ThreadId → Res × FJ) → Mem → Nat → Prop := fun _ G m _ =>
-  ∃ r gv, (K ⋆ dones J.γ gv) r ∧ (proto C J).inv (upd G t (r, .run K [] none a gv)) m
+  ∃ r gv Pa, (proto C J).inv (upd G t (r, .run K [] none a gv)) m ∧ Pa r ∧
+    EUpd Pa (K ⋆ dones J.γ gv)
 
-/-- **What `main`'s run gives**: a value with `φ`, no child left in its list, and the receipts of the
-rights that it gave away. -/
+/-- **What `main`'s run gives**: a value with `φ`, no child left in its list, and in its part `Pa` the
+receipts of the rights that it gave away, beside anything else (`P`). -/
 def MainPost (C : Tgt → FAssn → FAssn → Prop) (J : Rights Tgt) (φ : α → Prop) :
     α → (ThreadId → Res × FJ) → Mem → Nat → Prop := fun v G m _ =>
-  φ v ∧ ∃ r K a gv P, (P ⋆ dones J.γ gv) r ∧ (proto C J).inv (upd G 0 (r, .run K [] none a gv)) m
+  φ v ∧ ∃ r K a gv Pa P, (proto C J).inv (upd G 0 (r, .run K [] none a gv)) m ∧ Pa r ∧
+    EUpd Pa (dones J.γ gv ⋆ P)
 
 /-- **A target's contract gives the child's run** (`QKid`). `hk`: a child that starts with a part `B`
 at a place of its target keeps the protocol and ends as `KidPost` says. -/
@@ -778,8 +783,9 @@ theorem kid_wp
   obtain ⟨B, K, a, hC, hpl, hb, hr⟩ := hg
   obtain ⟨r, _⟩ := g
   cases hr
-  refine WP.mono (fun _ G' m' _ ⟨r', gv, hq, hi'⟩ => ?_) (hk tgt B K a hC hpl u G _ r n rfl hb (by
+  refine WP.mono (fun _ G' m' _ ⟨r₀, gv, _, hi₀, hp, hu⟩ => ?_) (hk tgt B K a hC hpl u G _ r n rfl hb (by
     rw [← hgu, upd_same]; exact stop hi u))
+  obtain ⟨r', hq, hi'⟩ := eupd hi₀ hp hu
   obtain ⟨M, hi', hcov, hb'⟩ := hi'
   have ht := live_run hi' (by rw [upd_self])
   have hd := dones_done hi' ht (by rw [upd_self]; exact hq)
@@ -804,9 +810,8 @@ theorem kid_of_triple {e : MemM α} {B : FAssn} (ht : FTTriple B e (fun _ => K))
 /-- A child that gave no right away. -/
 theorem kidPost_of : ∀ (v : Unit) G m n,
     (∃ r', K r' ∧ (proto C J).inv (upd G t (r', .run K [] none a)) m) → KidPost C J t K a v G m n :=
-  fun _ _ _ _ ⟨r', hq, hi⟩ => ⟨r', [], by
-    refine ⟨r', rnil, FHeap.disjoint_empty _, (rsum_rnil _).symm, hq, ?_⟩
-    unfold dones; exact ⟨rfl, rfl, rfl⟩, hi⟩
+  fun _ _ _ _ ⟨r', hq, hi⟩ => ⟨r', [], K, hi, hq, .of_imp fun _ h => by
+    unfold dones; exact sep_emp.mpr h⟩
 
 /-- **Every schedule**: from the targets' runs (`kid_wp`) and `main`'s walk, a run that returns gives a
 value with `φ` and no run gives an error: no data race, no deadlock, no panic, no thread left without
@@ -820,7 +825,8 @@ theorem results_rights (henv : env.spawn = .available)
     (∀ v m, (Sched.run env dispatch fuel o main m₀).run = some (.ok (v, m)) → φ v) ∧
     ∀ e, e ≠ .stackOverflow → (Sched.run env dispatch fuel o main m₀).run ≠ some (.error e) := by
   have hj : ∀ (v : α) G m (d : Nat), MainPost C J φ v G m d → allConsumed m :=
-    fun _ _ _ _ ⟨_, _, _, _, _, _, hd, _, hi, _⟩ =>
+    fun _ _ _ _ ⟨_, _, _, _, _, _, _, hi, hp, hu⟩ =>
+      let ⟨_, hd, _, hi, _⟩ := eupd hi hp (hu.trans (.of_imp fun _ h => sep_comm h))
       (inv_iff.mp hi).2.2.2.allConsumed (by simp only [upd_self]; rfl)
         (dones_done hi (live_run hi (by rw [upd_self])) (by rw [upd_self]; exact hd))
   refine ⟨fun v m hr => ?_, fun e he =>
@@ -891,9 +897,8 @@ theorem results (henv : env.spawn = .available)
   results_rights henv
     (fun tgt B K _ hC (hpl : _ = _) t G m r n hc hb hi => by
       subst hpl; exact WP.mono kidPost_of (hk tgt B K hC t G m r n hc hb hi))
-    hsz fun n => WP.mono (fun _ _ _ _ ⟨hφ, r, K, hi⟩ => ⟨hφ, r, K, {}, [], (fun r' => r' = r),
-      ⟨r, rnil, FHeap.disjoint_empty _, (rsum_rnil _).symm, rfl, by unfold dones; exact ⟨rfl, rfl, rfl⟩⟩, hi⟩)
-      (hmain n)
+    hsz fun n => WP.mono (fun _ _ _ _ ⟨hφ, r, K, hi⟩ => ⟨hφ, r, K, {}, [], (· = r), (· = r), hi, rfl,
+      .of_imp fun _ h => by unfold dones; exact sep_comm (sep_emp.mpr h)⟩) (hmain n)
 
 /-- **`results` of a program without globals**: `main` starts with a part of the plain mode,
 which allows its allocations. -/

@@ -68,7 +68,7 @@ theorem contract_wp (γ : Nat) (v : BitVec 32) (tgt : Tgt) (B K : FAssn) (a : Jo
     (ForkJoin.proto (Contract γ v) (rights γ v)).WP t (dispatch tgt)
       (ForkJoin.KidPost (Contract γ v) (rights γ v) t K a) G m n := by
   cases hC with
-  | writeSlot w => exact WP.mono ForkJoin.kidPost_of (ForkJoin.kid_of_triple (writeSlot_ok v w) hc hb hi)
+  | writeSlot w => exact Proto.WP.mono ForkJoin.kidPost_of (ForkJoin.kid_of_triple (writeSlot_ok v w) hc hb hi)
   | joinArg h =>
     obtain rfl : a = {} := hpl
     unfold dispatch joinArg ForkJoin.KidPost
@@ -92,8 +92,8 @@ theorem start {r : Res} (h : (globals globals0 ⋆ plain) r) :
       (gblock 0 (Enc.encode (0 : BitVec 32)) 4 .global ⋆ emp)) ⋆ plain) r := h
   obtain ⟨_, _, hd, rfl, ⟨r₁, r₂, hd', rfl, ⟨A, h1⟩, h0⟩, hp⟩ := h
   obtain ⟨hA, h1⟩ := sep_lift.mp h1
-  have h0 := sep_mono_left (fun _ => gblock_pts (T := BitVec 32) (v := 0) (by decide)
-    (LawfulEnc.decode_encode _) (by decide) (by decide)) h0
+  have h0 := sep_mono_left (fun _ => gblock_pts (T := BitVec 32) (v := 0)
+    (LawfulEnc.size_encode _)(LawfulEnc.decode_encode _) (by decide) (by decide)) h0
   have h := show (((_ ⋆ (_ ⋆ _)) ⋆ ((_ ⋆ _) ⋆ _)) ⋆ _) _ from ⟨_, _, hd, rfl, ⟨r₁, r₂, hd', rfl, h1, h0⟩, hp⟩
   have e : ∀ a b c d e f g : FAssn, (((a ⋆ (b ⋆ c)) ⋆ ((d ⋆ e) ⋆ f)) ⋆ g) =
       ((d ⋆ (a ⋆ c)) ⋆ (b ⋆ (e ⋆ (f ⋆ g)))) := by intros; ac_rfl

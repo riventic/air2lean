@@ -48,13 +48,13 @@ theorem contract_wp (γ : Nat) (v : BitVec 32) (tgt : Tgt) (B K : FAssn) (a : Jo
     (ForkJoin.proto (Contract v) (rights γ v)).WP t (dispatch tgt)
       (ForkJoin.KidPost (Contract v) (rights γ v) t K a) G m n := by
   cases hC with
-  | writeSlot w => exact WP.mono ForkJoin.kidPost_of (ForkJoin.kid_of_triple (writeSlot_ok v w) hc hb hi)
+  | writeSlot w => exact Proto.WP.mono ForkJoin.kidPost_of (ForkJoin.kid_of_triple (writeSlot_ok v w) hc hb hi)
 
 /-- `main` starts with `slot`. -/
 theorem start {r : Res} (h : (globals globals0 ⋆ plain) r) :
     ∃ F, (up (pts slot 4 (0 : BitVec 32)) ⋆ F) r :=
   ⟨_, sep_assoc (sep_mono_left (fun _ h => globals_pts (T := BitVec 32) (j := 1) (gs := globals0) (v := 0)
-    rfl (by decide) (LawfulEnc.decode_encode _) (by decide) (by decide) h) h)⟩
+    rfl (LawfulEnc.size_encode _) (LawfulEnc.decode_encode _) (by decide) (by decide) h) h)⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **A detached worker, on every schedule**: `main` returns 7 without a join, and no run gives an
