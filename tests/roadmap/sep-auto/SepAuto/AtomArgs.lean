@@ -1,4 +1,5 @@
 import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Inv.Swept
 
 /-!
 # An existential's witnesses in a state atom's arguments (`docs/proof-automation.md`, ledger #atom-args-normal-form)
@@ -51,5 +52,126 @@ example (p : Ptr) (a b x y : BitVec 64) : True := by
           FAssn.ex fun w₂ : BitVec 64 => up (arr p [w₀, w₁, w₂])) := by
       fsym
   trivial
+
+/-! ## Items of literal collections (ledger #literal-vector-item-atoms)
+
+The program's normal form reads an item of `#v[a, b]` as the list's (`[a, b][i]`); a state and a
+postcondition say it as they were stated. The two have one head at two types, and match by their
+normal forms (`headNorm?`), whatever the item's type, the length and the index. -/
+
+section Items
+
+/-- Any resource about a value. -/
+opaque Of {α : Type} (x : α) : FAssn
+
+/-- Two fields. -/
+structure Two where
+  x : BitVec 32
+  p : Option Ptr
+
+theorem item_ptr (a b : Ptr) (i : Nat) (h : i < 2) (v : BitVec 32) :
+    FTotalTriple (up (pts ([a, b][i]) 4 v) ⋆ plain) (pure ()) (fun _ => up (pts (#v[a, b][i]) 4 v) ⋆ plain) := by
+  fsym
+
+/-- The other way round, and an array's item. -/
+theorem item_ptr' (a b c : Ptr) (i : Nat) (h : i < 3) (v : BitVec 32) :
+    FTotalTriple (up (pts (#v[a, b, c][i]) 4 v) ⋆ Of (#[a, b, c][i])) (pure ())
+      (fun _ => up (pts (#[a, b, c][i]) 4 v) ⋆ Of ([a, b, c][i])) := by
+  fsym
+
+/-- An optional, a word, a list and a struct, in any atom. -/
+theorem item_types (a b : Option Ptr) (v w : BitVec 32) (xs ys : List Nat) (s t : Two) (i : Nat) (h : i < 2) :
+    FTotalTriple (Of ([a, b][i]) ⋆ Of ([v, w][i]) ⋆ Of ([xs, ys][i]) ⋆ Of ([s, t][i])) (pure ())
+      (fun _ => Of (#v[s, t][i]) ⋆ Of (#v[xs, ys][i]) ⋆ Of (#v[v, w][i]) ⋆ Of (#v[a, b][i])) := by
+  fsym
+
+/-- Under a constructor and a projection. -/
+theorem item_inside (a b : Option Ptr) (s t : Two) (i : Nat) (h : i < 2) :
+    FTotalTriple (Of (some [a, b][i]) ⋆ Of ([s, t][i].p)) (pure ())
+      (fun _ => Of (some #v[a, b][i]) ⋆ Of (#v[s, t][i].p)) := by
+  fsym
+
+/-- The index as a word's value, and another word of the same value. -/
+theorem item_index (a b : Option Ptr) (i j : BitVec 64) (h : i.toNat < 2) (e : j.toNat = i.toNat) :
+    FTotalTriple (Of ([a, b][i.toNat])) (pure ()) (fun _ => Of (#v[a, b][j.toNat])) := by
+  fsym
+
+/-- At a literal index the item is the value itself. -/
+theorem item_literal (a b : Option Ptr) (v w : BitVec 32) (s t : Two) :
+    FTotalTriple (Of a ⋆ Of w ⋆ Of t) (pure ()) (fun _ => Of (#v[a, b][0]) ⋆ Of (#v[v, w][1]) ⋆ Of (#v[s, t][1])) := by
+  fsym
+
+/-- The bound found by a fact of the postcondition, and an item that is still unknown. -/
+theorem item_bound (a b : Option Ptr) (v w : BitVec 32) (i : BitVec 64) (h : i.toNat < 2) :
+    FTotalTriple (Of ([a, b][i.toNat]) ⋆ Of ([v, w][i.toNat])) (pure ()) (fun _ => FAssn.ex fun x : Option Ptr =>
+      FAssn.ex fun y : BitVec 32 => inBounds 2 i.toNat fun h => Of (#v[x, b][i.toNat]'h) ⋆ Of (#v[v, y][i.toNat]'h)) := by
+  fsym
+
+section
+set_option linter.unusedVariables false
+
+/-- Rejected: another item, another collection, the items swapped. -/
+example (a b c : Option Ptr) (i j : Nat) (h : i < 2) (h' : j < 2) (hc : a ≠ c) : True := by
+  fail_if_success
+    have : FTotalTriple (Of ([a, b][i])) (pure ()) (fun _ => Of (#v[a, b][j])) := by fsym
+  fail_if_success
+    have : FTotalTriple (Of ([a, b][i])) (pure ()) (fun _ => Of (#v[c, b][i])) := by fsym
+  fail_if_success
+    have : FTotalTriple (Of ([a, b][i])) (pure ()) (fun _ => Of (#v[b, a][i])) := by fsym
+  trivial
+
+/-- Rejected: another item of a literal index, a word's too. -/
+example (a b : Option Ptr) (v w : BitVec 32) : True := by
+  fail_if_success
+    have : FTotalTriple (Of b) (pure ()) (fun _ => Of (#v[a, b][0])) := by fsym
+  fail_if_success
+    have : FTotalTriple (Of v) (pure ()) (fun _ => Of (#v[v, w][1])) := by fsym
+  trivial
+
+end
+
+end Items
+
+/-! ## The atoms next to one that matched up to an equation (ledger #drop-after-equation-match)
+
+`At p w`'s bound occurs in a proof only, and a fact finds it after the atoms are matched: the state's
+atom, restated as the pattern's instance, names the unknown bound meanwhile. An atom that the
+postcondition does not name is dropped (`@[fsym_drop]`) or framed next to it all the same. -/
+
+section Drop
+
+/-- A value behind a field. -/
+structure Box where
+  val : BitVec 32
+
+/-- `p`, by a bound. -/
+def same {n : Nat} (_ : 0 < n) (p : Ptr) : Ptr := p
+
+/-- A cell whose address names a bound. -/
+def At (p : Ptr) (w : BitVec 32) : FAssn :=
+  FAssn.ex fun h : Below 0 2 => ⟪Found h⟫ ⋆ up (pts (same h.lt p) 4 w)
+
+theorem drop_after_eq (p : Ptr) (b : Box) (v : BitVec 32) (e : b.val = v) :
+    FTotalTriple (spent 1 ⋆ up (pts (same (n := 2) (by decide) p) 4 b.val)) (pure ()) (fun _ => At p v) := by
+  unfold At; fsym
+
+/-- Two atoms by an equation each, two dropped. -/
+theorem drop_after_eqs (p q : Ptr) (b c : Box) (v w : BitVec 32) (e : b.val = v) (e' : c.val = w) :
+    FTotalTriple (spent 1 ⋆ up (pts (same (n := 2) (by decide) p) 4 b.val) ⋆ known 3 7 ⋆
+      up (pts (same (n := 2) (by decide) q) 4 c.val)) (pure ()) (fun _ => At p v ⋆ At q w) := by
+  unfold At; fsym
+
+theorem frame_after_eq (R : FAssn) (p : Ptr) (b : Box) (v : BitVec 32) (e : b.val = v) :
+    FTotalTriple (up (pts (same (n := 2) (by decide) p) 4 b.val) ⋆ R) (pure ()) (fun _ => At p v ⋆ R) := by
+  unfold At; fsym
+
+/-- Rejected: an atom without a drop lemma stays (a cell is not lost). -/
+example (p q : Ptr) (b : Box) (v : BitVec 32) (e : b.val = v) : True := by
+  fail_if_success
+    have : FTotalTriple (up (pts q 4 v) ⋆ up (pts (same (n := 2) (by decide) p) 4 b.val)) (pure ())
+        (fun _ => At p v) := by unfold At; fsym
+  trivial
+
+end Drop
 
 end SepAuto.AtomArgs

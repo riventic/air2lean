@@ -5584,6 +5584,38 @@ private def closePtrField (g : MVarId) : TacticM Bool := do
     unless closed do return false
   return true
 
+/-- An equation of the solver's simp set (`fsym_arith`) rewrites the head of `e` (its key's root,
+`DiscrTree.getMatch`). -/
+def headKeyed (e : Expr) : MetaM Bool := do
+  let .const c _ := e.getAppFn | return false
+  if (← getEnv).isConstructor c then return false
+  (← arithSimpCtx).1.simpTheorems.anyM fun thms => do
+    let ts := (← thms.pre.getMatch e) ++ (← thms.post.getMatch e)
+    return ts.any fun (t : SimpTheorem) => match t.keys[0]? with
+      | some (DiscrTree.Key.const c' _) => c' == c
+      | _ => false
+
+/-- The value `e` in its normal form in the solver's simp set, if that differs: only a head that an
+equation of the set rewrites (`headKeyed`: the planner's match runs on every pair of atoms of a
+head, and a simp run on a head no equation names is wasted), and not a number, which is the
+solver's, unless it is an item of a collection (`#v[a, b][i]`, in normal form `[a, b][i]`, ledger
+#literal-vector-item-atoms). The unknowns of `e` stay as they are (a new metavariable depth: simp
+never assigns them). -/
+def headNorm? (e : Expr) : MetaM (Option Simp.Result) := do
+  unless ← headKeyed e do return none
+  let ty ← whnfR (← inferType e)
+  if ty.isSort || !isItemRead e &&
+      (ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1) then return none
+  let s ← saveState
+  try
+    let (ctx, procs) ← arithSimpCtx
+    let r ← withNewMCtxDepth do
+      let r := (← fsimp e ctx procs).1
+      return { r with expr := ← instantiateMVars r.expr, proof? := ← r.proof?.mapM instantiateMVars }
+    if r.expr == e then return none
+    return some r
+  catch _ => s.restore; return none
+
 /-- Prove `x = y`: pointers by block and offset, numbers by arithmetic, applications of one
 function by congruence (one level at a time), different functions at their reducible head normal
 forms, lists in the normal form of lists, else item by item on it (`normal`: `x` and `y` are parts
@@ -5692,7 +5724,7 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) (norm
       let g' ← applySimpResultToTarget g t r
       if ← proveEqGoal g' depth (fuel - 1) then return true
       s.restore
-    return false
+    return ← viaHeadNorm g x y depth fuel
   -- argument by argument (not `congr 1`, whose closing `rfl` unfolds at default transparency:
   -- `(writeBytes bs o w).size =?= bs.size` evaluated the bytes, 400k heartbeats a return, #46)
   let some pf ← congrArgs x y fun a b => do
@@ -5710,9 +5742,22 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) (norm
       if ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1 then return none
       unless ← withDefault (isDefEq a b) do return none
       return some (← mkEqRefl a)
-    | return false
+    | return ← viaHeadNorm g x y depth fuel
   g.assign pf
   return true
+where
+  /-- `x = y` by the normal forms of the two values (`headNorm?`): the items `#v[a, b][i]` and
+  `[a, b][i]`, whose collections have two types. -/
+  viaHeadNorm (g : MVarId) (x y : Expr) (depth fuel : Nat) : TacticM Bool := do
+    -- (lists and bytes: compared in that form already)
+    let ty ← whnfR (← inferType x)
+    if ty.isAppOfArity ``List 1 || ty.isAppOfArity ``Array 1 then return false
+    let (rx?, ry?) := (← headNorm? x, ← headNorm? y)
+    if rx?.isNone && ry?.isNone then return false
+    let t ← instantiateMVars (← g.getType)
+    let r ← Simp.mkCongr (← Simp.mkCongrArg t.appFn!.appFn! (rx?.getD { expr := x }))
+      (ry?.getD { expr := y })
+    proveEqGoal (← applySimpResultToTarget g t r) depth (fuel - 1)
 
 def proveEq (x y : Expr) : TacticM (Option Expr) := do
   if x == y then return some (← mkEqRefl x)
@@ -5734,35 +5779,17 @@ def ctorHnf? (q p : Expr) : MetaM (Option Expr) := do
   let some p' ← withBudget probeCaseBudget (some <$> whnfD p) | return none
   return if p'.getAppFn.isConstOf c && p'.getAppNumArgs == q.getAppNumArgs then some p' else none
 
-/-- A closed form with unknowns that is not a constructor application nor a number (an
-invariant's array `arrMove ?w x₀ d x₀` at its loop's entry, ledger #p09-closed-form-entry): its
-normal form in the solver's simp set (`fsym_arith`, there the closed form's entry equation
-`arrMove_self`), if that differs. The unknowns stay as they are (a new metavariable depth: simp
-never assigns them, and a normal form with an unknown of its own is not taken); the caller proves
-the match it gives (`proveEq` normalizes the same way). Only a head that an equation of the set
-rewrites (its key's root, `DiscrTree.getMatch`) is normalized: the planner's match runs on every
-pair of atoms of a head, and a simp run on a head no equation names is wasted. -/
+/-- A closed form with unknowns (an invariant's array `arrMove ?w x₀ d x₀` at its loop's entry,
+ledger #p09-closed-form-entry): its normal form (`headNorm?`; there the closed form's entry
+equation `arrMove_self`), if that has no unknown of its own; the caller proves the match it gives
+(`proveEq` normalizes the same way). -/
 def closedFormNorm? (q : Expr) : MetaM (Option Expr) := do
-  let .const c _ := q.getAppFn | return none
-  unless q.hasExprMVar && !(← getEnv).isConstructor c do return none
-  let (ctx, procs) ← arithSimpCtx
-  let keyed (thms : SimpTheorems) : MetaM Bool := do
-    let ts := (← thms.pre.getMatch q) ++ (← thms.post.getMatch q)
-    return ts.any fun (t : SimpTheorem) => match t.keys[0]? with
-      | some (DiscrTree.Key.const c' _) => c' == c
-      | _ => false
-  unless ← ctx.simpTheorems.anyM keyed do return none
-  let ty ← whnfR (← inferType q)
-  if ty.isSort || ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1 then
-    return none
+  unless q.hasExprMVar do return none
   let s ← saveState
-  try
-    let q' ← withNewMCtxDepth do instantiateMVars (← fsimp q ctx procs).1.expr
-    if q' == q then return none
-    let ms ← getMVars q
-    if !(← getMVars q').all ms.contains then s.restore; return none
-    return some q'
-  catch _ => s.restore; return none
+  let some r ← headNorm? q | return none
+  let ms ← getMVars q
+  if !(← getMVars r.expr).all ms.contains then s.restore; return none
+  return some r.expr
 
 /-- Unify a pattern atom `q` (with metavariables) with `p` argument by argument; a
 `BitVec.ofNat w ?m` against a value `v` takes `?m := v.toNat`; a closed form with unknowns is
@@ -5777,13 +5804,17 @@ partial def matchArgs (q p : Expr) : MetaM Bool := do
   -- (a constant's application, or a local function's: a caller's `tok : Ptr → … → FAssn`)
   if (q.getAppFn.isConst || q.getAppFn.isFVar) && q.getAppFn == p.getAppFn &&
       q.getAppNumArgs == p.getAppNumArgs then
-    for (x, y) in q.getAppArgs.zip p.getAppArgs do
-      unless ← matchArgs x y do return false
-    return true
+    let s ← saveState
+    if ← (q.getAppArgs.zip p.getAppArgs).allM fun (x, y) => matchArgs x y then return true
+    s.restore
+    -- (one head at two types, the items `#v[a, b][i]` and `[a, b][i]`: by their normal forms)
+    unless ← headKeyed q do return false
   -- a constructor of the pattern against the value's head normal form (`ctorHnf?`); the caller
   -- proves the match (`proveEq`)
   if let some p' ← ctorHnf? q p then return ← matchArgs q p'
   if let some q' ← closedFormNorm? q then return ← matchArgs q' p
+  if q.hasExprMVar && isItemRead q then
+    if let some p' ← headNorm? p then return ← matchArgs q p'.expr
   return !q.hasExprMVar && !(← inferType q).isSort
 
 /-- The planner's state: the atoms of the resource and `EUpd P₀ (sepOf ats)`. -/
@@ -7361,14 +7392,17 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
         if used.contains i then i := i + 1; continue
         let x := st.ats[i]!
         let rest := st.ats.eraseIdx! i
+        let known := ((← st.ats.mapM instantiateMVars).foldl (init := {}) fun s a => a.collectMVars s).result
         let mut h? := none
         for dn in drops do
           let s' ← saveState
           let lem ← mkConstWithFreshMVarLevels dn
           let (args, _, ty) ← forallMetaTelescope (← inferType lem)
           if ← isDefEq ty (← mkAppM ``EUpd #[mkSep x (sepOf rest), sepOf rest]) then
+            -- (the lemma's own unknowns are found; one of the state, a bound that a fact of the
+            -- postcondition finds, stays, ledger #drop-after-equation-match)
             let h ← instantiateMVars (mkAppN lem args)
-            unless h.hasExprMVar do h? := some h; break
+            if (← getMVars h).all known.contains then h? := some h; break
           s'.restore
         let some h := h? | i := i + 1; continue
         let e ← acEq (sepOf st.ats) (mkSep x (sepOf rest))
