@@ -144,4 +144,19 @@ theorem unlock_wp_to (mi : MutexImpl Tgt ι) {γ : Type} {L : FLock γ} {P : Pro
 
 end MutexImpl
 
+/-- A mutex implementation with its `tryLock`: one that never blocks. It returns `true` and the
+thread holds the lock as after `lock`, or `false` and the thread is where it was, with no
+resource. It needs no caller resource, and no promise says that it succeeds on a free lock (a weak
+compare-exchange may fail there). -/
+structure MutexTryImpl (Tgt : Type) (ι : Type := Io) extends MutexImpl Tgt ι where
+  /-- `tryLock(p)`. -/
+  tryLock : Ptr → ConcM Tgt Bool
+  tryLock_wp : ∀ {γ : Type} {L : FLock γ} {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop}
+    {ok : γ → Prop} {K : FPrim γ}, L.Fits K P U ok → P.cost = none → ∀ {p : Ptr}, p = L.ptr → L.c = c →
+    ∀ (t : ThreadId) (g : γ), L.ph g = .out → ok g → K.enter (K.pl.ph g) →
+    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m →
+    P.WP t (tryLock p) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
+      ((r = true ∧ ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') ∨
+       (r = false ∧ P.inv (upd G' t (L.set g .out rnil)) m'))) G m d
+
 end Zig

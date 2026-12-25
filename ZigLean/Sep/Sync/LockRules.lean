@@ -20,8 +20,8 @@ places before and after are the code's transitions (`LPh.next`, the table); a ru
 | Rule | Op | Place before | Place after |
 |---|---|---|---|
 | `wp_cas` | `cmpxchg(0 → 1)`, acquire | `out` | `holds` (with the resource), `spin` (read `1`), `spin` or `wait` (read `c`) |
-| `wp_orLock` | `or(1)`, acquire (`c = 3`) | `out` | `holds` (read `0`), or `spin` (read `1` or `3`) |
-| `wp_casWeakLock` | weak `cmpxchg(0 → 1)`, acquire (off x86) | `out` | `holds`, or `spin` (any failure) |
+| `wp_orLock` | `or(1)`, acquire (`c = 3`) | `out` | `holds` (read `0`), or `spin` or `out` (read `1` or `3`) |
+| `wp_casWeakLock` | weak `cmpxchg(0 → 1)`, acquire (off x86) | `out` | `holds`, or `spin` or `out` (any failure) |
 | `wp_loadLock` | load, relaxed | any but `gone`, `away` and `holdsAway` | the same |
 | `Fits.toWait` | (no op) | `spin` | `wait` |
 | `wp_xchgLock` | `xchg(c)`, acquire | `spin` | `holds` (read `0`), or `spin` or `wait` |
@@ -562,13 +562,13 @@ theorem Fits.toWait (hP : L.Fits K P U ok) {t : ThreadId} {G : ThreadId → γ} 
 
 /-- `tryLock`, `or(1)` with an acquire, by thread `t` at `out` (`g`), at an entry place of the
 primitive (`hen`). -/
-theorem wp_orLock (hP : L.Fits K P U ok) (hc3 : L.c = 3) {s : σ} {t : ThreadId} {G : ThreadId → γ}
+theorem wp_orLock {p : LPh} (hp : p = .spin ∨ p = .out) (hP : L.Fits K P U ok) (hc3 : L.c = 3) {s : σ} {t : ThreadId} {G : ThreadId → γ}
     {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g))
     (hi : P.inv (upd G t g) m)
     {Q : BitVec 32 × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m' r, m'.current = t →
       ((r = 0 ∧ ∃ rL, P.inv (upd G₁ t (L.set g .holds rL)) m') ∨
-       ((r = 1 ∨ r = 3) ∧ P.inv (upd G₁ t (L.set g .spin rnil)) m')) →
+       ((r = 1 ∨ r = 3) ∧ P.inv (upd G₁ t (L.set g p rnil)) m')) →
       Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((atomicRmwC .or false .acquire 4 L.ptr (1 : BitVec 32) : CM Tgt σ (BitVec 32)).run s)
@@ -580,25 +580,26 @@ theorem wp_orLock (hP : L.Fits K P U ok) (hc3 : L.c = 3) {s : σ} {t : ThreadId}
       (by show L.ph (G₁ t) ≠ _; rw [hg₁, hg]; decide) hcr)
     fun k hk G₁ rX m₁ c r m' hg₁ hiL hU hr => ?_
   have hph : L.pl G₁ t = .out := by show L.ph (G₁ t) = _; rw [hg₁, hg]
-  obtain ⟨hst, hcu, hcase⟩ := hiL.w.orLock hc3 hph rfl hr
+  obtain ⟨hst, hcu, hcase⟩ := hiL.w.orLock hp hc3 hph rfl hr
   refine ⟨hst.threads, h k hk G₁ m' r hcu ?_⟩
   rcases hcase with ⟨hr', hF, hw, hacq⟩ | ⟨hr', hw⟩
   · exact .inl ⟨hr', hP.stepAcq hg₁ hok (LPh.next_of_eq hg rfl) (fun _ => hen)
       (by rw [hg]; decide) hiL hU hst hF hacq hw⟩
-  · exact .inr ⟨hr', hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun _ => hen)
+  · rcases hp with rfl | rfl <;>
+    exact .inr ⟨hr', hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun _ => hen)
       (by rw [hg]; decide) (by decide) hiL hU hst hw⟩
 
 /-- `tryLock` off x86, a weak acquire `cmpxchg` `0 → 1` (`WInv.casWeakLock`), by thread `t` at
 `out` (`g`), at an entry place of the primitive (`hen`): it holds the lock, or (any failure,
 spurious ones too) it is at `spin`. -/
-theorem wp_casWeakLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {s : σ} {t : ThreadId}
+theorem wp_casWeakLock {p : LPh} (hp : p = .spin ∨ p = .out) (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {s : σ} {t : ThreadId}
     {G : ThreadId → γ}
     {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g))
     (hi : P.inv (upd G t g) m)
     {Q : Option (BitVec 32) × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m' r, m'.current = t →
       ((r = none ∧ ∃ rL, P.inv (upd G₁ t (L.set g .holds rL)) m') ∨
-       ((∃ v, r = some v) ∧ P.inv (upd G₁ t (L.set g .spin rnil)) m')) →
+       ((∃ v, r = some v) ∧ P.inv (upd G₁ t (L.set g p rnil)) m')) →
       Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((cmpxchgWeakC (n := 32) .acquire .relaxed 4 L.ptr (0 : BitVec 32) 1 :
@@ -610,12 +611,13 @@ theorem wp_casWeakLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {s : σ} {t : Th
       (by show L.ph (G₁ t) ≠ _; rw [hg₁, hg]; decide) hcr)
     fun k hk G₁ rX m₁ c r m' hg₁ hiL hU hr => ?_
   have hph : L.pl G₁ t = .out := by show L.ph (G₁ t) = _; rw [hg₁, hg]
-  obtain ⟨hst, hcu, hcase⟩ := hiL.w.casWeakLock hc1 hph rfl hr
+  obtain ⟨hst, hcu, hcase⟩ := hiL.w.casWeakLock hp hc1 hph rfl hr
   refine ⟨hst.threads, h k hk G₁ m' r hcu ?_⟩
   rcases hcase with ⟨hr', hF, hw, hacq⟩ | ⟨hr', hw⟩
   · exact .inl ⟨hr', hP.stepAcq hg₁ hok (LPh.next_of_eq hg rfl) (fun _ => hen)
       (by rw [hg]; decide) hiL hU hst hF hacq hw⟩
-  · exact .inr ⟨hr', hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun _ => hen)
+  · rcases hp with rfl | rfl <;>
+    exact .inr ⟨hr', hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun _ => hen)
       (by rw [hg]; decide) (by decide) hiL hU hst hw⟩
 
 /-- A relaxed load of an integer word (`L.c ≠ 1`) by thread `t` (`g`, not `gone`, `away` or

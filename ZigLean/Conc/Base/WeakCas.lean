@@ -145,6 +145,35 @@ theorem cmpxchgWeakAs_noErr {α : Type} {n : Nat} [Packed α n] {c : Nat} {succ 
     · have := MemM.lift_err he2; rw [hr] at this; cases this
     · exact MemM.pure_err h2
 
+/-- A run through a step that succeeds goes on from its result. -/
+theorem MemM.run_bind_ok {α β : Type} {x : MemM α} {f : α → MemM β} {m m₁ : Mem} {a : α}
+    (h : (x.run m).run = some (.ok (a, m₁))) : ((x >>= f).run m).run = ((f a).run m₁).run := by
+  have h' : x m = some (.ok (a, m₁)) := h
+  simp [zig_unfold, h', ExceptT.run]
+
+/-- **A strong CAS's run is a run of the weak one**, with the same choice: the weak CAS has the strong
+choices first (`weakCasOpts_eq`). -/
+theorem cmpxchgAt_weak {n c : Nat} {succ fail : AtomicOrder} {align : Nat} {p : Ptr}
+    {expected new : BitVec n} {r : Option (BitVec n)} {m m' : Mem}
+    (h : ((cmpxchgAt c succ fail align p expected new).run m).run = some (.ok (r, m'))) :
+    ((cmpxchgWeakAt c succ fail align p expected new).run m).run = some (.ok (r, m')) := by
+  unfold cmpxchgAt at h
+  obtain ⟨⟨li, opts⟩, m₁, hp, h₁⟩ := MemM.bind_ok h
+  have hw := weakCasPrep_of hp
+  dsimp only at h₁
+  split at h₁
+  · rename_i pos hpos
+    have hc : (weakCasOpts m₁ li fail expected opts)[c]? = some (pos, false) := by
+      rw [weakCasOpts_eq, Array.getElem?_append_left]
+      · simp [hpos]
+      · simpa using (Array.getElem?_eq_some_iff.mp hpos).1
+    unfold cmpxchgWeakAt
+    rw [MemM.run_bind_ok hw]
+    dsimp only
+    rw [hc]
+    simpa only [and_true] using h₁
+  · exact (MemM.throw_ok h₁).elim
+
 end Proto
 end Conc
 end Zig

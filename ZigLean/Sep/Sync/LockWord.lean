@@ -2192,11 +2192,11 @@ theorem WInv.contend {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
 
 /-- Thread `t` (at `out` or `spin`) writes again the value `w ≠ 0` of the held lock (an acquire
 RMW, as `Thread.Mutex`'s `or 1` on a held lock): the holder stays, and `t` goes to `spin` or to the
-futex wait. An integer word (`L.c ≠ 1`). -/
+futex wait, or stays `out` (a try that gives up). An integer word (`L.c ≠ 1`). -/
 theorem WInv.rmwKeep {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALoc} {w : Nat} {p : LPh}
     (hc1 : L.c ≠ 1)
     (hi : L.WInv P m₁) (hl : L.Loc m₁ li l) (hc : m₁.current = t) (hrec : L.Rec m₁ t)
-    (hph : P t = .out ∨ P t = .spin) (hp : p = .spin ∨ p = .wait)
+    (hph : P t = .out ∨ P t = .spin) (hp : p = .spin ∨ p = .wait ∨ p = .out ∧ P t = .out)
     (hw : L.Val w) (hU0 : L.U32 m₁ (BitVec.ofNat 32 w)) (hw0 : w ≠ 0)
     (hM : M = rmwM m₁ li (l.msgs.size - 1) .acquire (l.msgs[l.msgs.size - 1]!)
       (BitVec.ofNat 32 w)) :
@@ -2206,8 +2206,12 @@ theorem WInv.rmwKeep {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
   have hnw : P t ≠ .wait := by rcases hph with h | h <;> rw [h] <;> decide
   have hna : P t ≠ .away := by rcases hph with h | h <;> rw [h] <;> decide
   have hnA : P t ≠ .holdsAway := by rcases hph with h | h <;> rw [h] <;> decide
-  have hph' : p ≠ .holds := by rcases hp with rfl | rfl <;> decide
-  have hpb : p.busy = true := by rcases hp with rfl | rfl <;> rfl
+  have hph' : p ≠ .holds := by rcases hp with rfl | rfl | ⟨rfl, -⟩ <;> decide
+  have hpb : p.busy = true ∨ (P t).busy = false := by
+    rcases hp with rfl | rfl | ⟨-, h⟩
+    · exact .inl rfl
+    · exact .inl rfl
+    · exact .inr (by rw [h]; rfl)
   have hnF : ¬ Free P := fun hF => hw0 ((hi.free_iff hw ((L.word_u32 hc1).mpr hU0)).mpr hF)
   obtain ⟨ht, -⟩ := hi.live t hng
   obtain ⟨u0, hu0⟩ := not_free_iff.mp hnF
@@ -2218,7 +2222,7 @@ theorem WInv.rmwKeep {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
   subst hm₂
   have hphu : ∀ u, upd P t p u = if u = t then p else P u := fun u => upd_apply
   have hholds : ∀ u, (upd P t p u).held = true ↔ (P u).held = true := fun u => by
-    rw [held_upd hnh (by rcases hp with rfl | rfl <;> rfl)]
+    rw [held_upd hnh (by rcases hp with rfl | rfl | ⟨rfl, -⟩ <;> rfl)]
   refine ⟨hst, hcM, hi.rmw hl hb hst hbM haM rfl (bs4 _) hw
     ((L.bytes_int hc1).mpr (intOfBytes_rmw _))
     (fun u hu => ?_) ?_ (fun u v hu hv => ?_) ?_
@@ -2240,7 +2244,8 @@ theorem WInv.rmwKeep {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
       · subst hvt; exact hi.notQ hnw hna hnA
       · rw [upd_ne _ _ hvt] at hvw; exact hvq hvw
     · rw [hphu]; split
-      · exact hpb
+      · rename_i hvt
+        exact hpb.resolve_right fun h => by rw [hvt, h] at h1; cases h1
       · exact h1
     · have hvh := (hholds v).mp hh
       have e := ofNat_inj hw.lt L.c_lt (u32_eq hU0 ((L.word_u32 hc1).mp (h2 hvh)))
@@ -3113,17 +3118,20 @@ theorem WInv.xchgUnlock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {α : Ty
       .inr ⟨rfl, hi', hrel.pre hst₁ hi.bl⟩⟩
 
 /-- `Thread.Mutex`'s `tryLock`, `or(1)` with an acquire, by thread `t` at `out` (the word's values
-are `0`, `1`, `3`): if the word was `0`, `t` holds the lock; else it goes to `spin`. -/
-theorem WInv.orLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {b : BitVec 32} (hc3 : L.c = 3)
+are `0`, `1`, `3`): if the word was `0`, `t` holds the lock; else it goes to `p`: `spin`, or `out` when it
+gives up. -/
+theorem WInv.orLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {b : BitVec 32} {p : LPh}
+    (hp : p = .spin ∨ p = .out) (hc3 : L.c = 3)
     (hi : L.WInv P m) (hph : P t = .out) (hc : m.current = t)
     (h : ((atomicRmwAt c .or false .acquire 4 L.ptr (1 : BitVec 32)).run m).run =
       some (.ok (b, m'))) :
     L.Step t m m' ∧ m'.current = t ∧
       ((b = 0 ∧ Free P ∧ L.WInv (upd P t .holds) m' ∧ L.Acq P t m m') ∨
-       ((b = 1 ∨ b = 3) ∧ L.WInv (upd P t .spin) m')) := by
+       ((b = 1 ∨ b = 3) ∧ L.WInv (upd P t p) m')) := by
   obtain ⟨ht, -⟩ := hi.live t (by rw [hph]; decide)
   obtain ⟨m₁, li, l, w, hl', hi₁, hst₁, hcu₁, hb₁, hw, rfl, hU, hrec₁, hm'⟩ := hi.rmwAt hc ht h
   have hc1 : L.c ≠ 1 := by omega
+  have hp' : p = .spin ∨ p = .wait ∨ p = .out ∧ P t = .out := hp.imp_right fun h => .inr ⟨h, hph⟩
   rcases hw with rfl | rfl | hwc
   · have hF : Free P := (hi₁.free_iff L.val0 (L.word_zero.mpr hU)).mp rfl
     have he : RmwOp.or.apply false (BitVec.ofNat 32 0) (1 : BitVec 32) = BitVec.ofNat 32 1 := by
@@ -3136,14 +3144,14 @@ theorem WInv.orLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {b : BitVec 
       decide
     rw [he] at hm'
     obtain ⟨hst₂, hcM, hi'⟩ :=
-      hi₁.rmwKeep hc1 hl' hcu₁ hrec₁ (.inl hph) (.inl rfl) L.val1 hU (by decide) hm'
+      hi₁.rmwKeep hc1 hl' hcu₁ hrec₁ (.inl hph) hp' L.val1 hU (by decide) hm'
     exact ⟨hst₁.trans hst₂ (.inl hb₁), hcM, .inr ⟨.inl rfl, hi'⟩⟩
   · subst hwc
     have he : RmwOp.or.apply false (BitVec.ofNat 32 L.c) (1 : BitVec 32) = BitVec.ofNat 32 L.c := by
       rw [hc3]; decide
     rw [he] at hm'
     obtain ⟨hst₂, hcM, hi'⟩ :=
-      hi₁.rmwKeep hc1 hl' hcu₁ hrec₁ (.inl hph) (.inl rfl) L.valC hU L.c_ne0 hm'
+      hi₁.rmwKeep hc1 hl' hcu₁ hrec₁ (.inl hph) hp' L.valC hU L.c_ne0 hm'
     exact ⟨hst₁.trans hst₂ (.inl hb₁), hcM, .inr ⟨.inr (by rw [hc3]; rfl), hi'⟩⟩
 
 /-- An atomic read of the word that is not an acquire, by thread `t`: no place changes. -/
@@ -3513,14 +3521,15 @@ theorem WInv.unfairWait_ok {P : ThreadId → LPh} {m : Mem} {t : ThreadId} (hi :
 
 /-- `Thread.Mutex`'s `tryLock` off x86 (0.15.2 `FutexImpl` on aarch64): a weak acquire
 `cmpxchg` `0 → 1` with a relaxed failure, by thread `t` at `out`. On success `t` holds the lock;
-any failure (another value, or a spurious one at `0`) is a relaxed read, and `t` goes to `spin`. -/
+any failure (another value, or a spurious one at `0`) is a relaxed read, and `t` goes to `p`: `spin`, or
+`out` when it gives up. -/
 theorem WInv.casWeakLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {r : Option (BitVec 32)}
-    (hc1 : L.c ≠ 1) (hi : L.WInv P m) (hph : P t = .out) (hc : m.current = t)
+    {p : LPh} (hp : p = .spin ∨ p = .out) (hc1 : L.c ≠ 1) (hi : L.WInv P m) (hph : P t = .out) (hc : m.current = t)
     (h : ((cmpxchgWeakAt c .acquire .relaxed 4 L.ptr (0 : BitVec 32) 1).run m).run =
       some (.ok (r, m'))) :
     L.Step t m m' ∧ m'.current = t ∧
       ((r = none ∧ Free P ∧ L.WInv (upd P t .holds) m' ∧ L.Acq P t m m') ∨
-       ((∃ v, r = some v) ∧ L.WInv (upd P t .spin) m')) := by
+       ((∃ v, r = some v) ∧ L.WInv (upd P t p) m')) := by
   have hng : P t ≠ .gone := by rw [hph]; decide
   have hnh : (P t).held = false := by rw [hph]; rfl
   have hnw : P t ≠ .wait := by rw [hph]; decide
@@ -3561,7 +3570,9 @@ theorem WInv.casWeakLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {r : Op
     refine ⟨hst₁.trans (by rw [hmM]; exact Step.observe hcu₁ hl' (hi₁.loc.ok li l hl').1 _) (.inl hb₁),
       by rw [hmM, ← hcu₁]; rfl,
       .inr ⟨⟨_, rfl⟩, ?_⟩⟩
-    cases m'; exact hq
+    rcases hp with rfl | rfl
+    · cases m'; exact hq
+    · rw [← hph, upd_same]; exact hi'
 
 /-- `tryLock`'s weak `cmpxchg` does not throw. -/
 theorem WInv.casWeakLock_noErr {P : ThreadId → LPh} {m : Mem} {c : Nat} (hc1 : L.c ≠ 1)
