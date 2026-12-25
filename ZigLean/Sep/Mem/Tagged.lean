@@ -303,4 +303,14 @@ written region that the stores into a union's own region leave (`regionStoreEnc0
   EUpd.of_imp fun _ h => FTotalTriple.up_pts_iff_bytesAt.mpr
     ⟨A, S, K, _, ⟨h.1.1, hd.size, hd.dec, h.1.2.1⟩, ⟨h.1.2.2, h.2⟩⟩
 
+/-- **A value stored over all of a region is its `pts`** (`@[fsym_view]`): `pts_fold_readsBack` for a
+region, which carries the alignment and the kind. -/
+@[fsym_view] theorem pts_fold_readsBack_region {T : Type} {e : Enc T} [d : Enc T] {p : Ptr}
+    {A S a : Nat} {K : BlockKind} {bs : Array Byte} {v : T} (hs : bs.size = Enc.size T)
+    (h : Enc.ReadsBack e.encode d v) :
+    EUpd (up (regionIn p A S K a (writeBytes bs 0 (e.encode v)))) (up (Zig.pts p a v)) := by
+  rw [writeBytes_all (h.size_encode.trans hs.symm)]
+  exact EUpd.of_imp fun _ hb => FTotalTriple.up_pts_iff_bytesAt.mpr
+    ⟨A, S, K, _, ⟨hb.1.1, h.size_encode, h.decode_encode, hb.1.2.1⟩, ⟨hb.1.2.2, hb.2⟩⟩
+
 end Zig
