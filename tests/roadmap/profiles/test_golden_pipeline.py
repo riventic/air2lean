@@ -188,6 +188,15 @@ class ReceiptTests(unittest.TestCase):
         fresh["body"][-1]["ptr"]["off"] = 8
         self.assertNotEqual(NORMALIZER["normalize"](fresh), NORMALIZER["normalize"](golden))
 
+    def test_signatures_match_golden_without_table_but_type_names_stay_observable(self):
+        golden = copy.deepcopy(CURRENT)
+        golden["types"].append({"k": "other", "name": "fn () void"})
+        ty = len(golden["types"]) - 1
+        fresh = dict(copy.deepcopy(golden), fn_types=[{"ty": ty, "cc": "auto", "c": False, "varargs": False}])
+        self.assertEqual(NORMALIZER["normalize"](fresh), NORMALIZER["normalize"](golden))
+        fresh["types"][ty]["name"] = "fn () callconv(.c) void"
+        self.assertNotEqual(NORMALIZER["normalize"](fresh), NORMALIZER["normalize"](golden))
+
     def test_opaque_kind_matches_golden_that_predates_it_but_alignment_stays_observable(self):
         base = len(CURRENT["types"])
         pointer = {"k": "ptr", "size": "one", "child": base}

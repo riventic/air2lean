@@ -174,6 +174,43 @@
   {
    "k": "other",
    "name": "fn (*const u32) callconv(.c) u32"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 5,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 3,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 4,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 5
   }
  ]
 }

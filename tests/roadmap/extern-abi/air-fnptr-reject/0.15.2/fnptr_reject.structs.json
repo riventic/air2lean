@@ -166,6 +166,40 @@
   {
    "k": "other",
    "name": "fn (fnptr_reject.Pair) callconv(.c) c_int"
+  },
+  {
+   "k": "other",
+   "name": "fnptr_reject.Pair"
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 2,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 3,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 0
+  },
+  {
+   "ty": 5,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 6,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 0
   }
  ]
 }

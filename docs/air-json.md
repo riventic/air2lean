@@ -75,6 +75,7 @@ additive `unchecked_ib`, `src` and `dbg_stmt` `column` fields.
 | `globals` | the globals that pointer constants point into (§Global). A global ID is an index into this array. Missing if the function has no pointer constant (schema 6). |
 | `types` | type table. A type ID is an index into this array. Each type is listed once. |
 | `projections` | how each constant pointer at a nonzero offset, or with a projected base, got its offset (§Projections). Additive (no schema change); missing if there is none. The translator rejects a nonzero offset without an entry; AIR golden comparison (`scripts/normalize-air.py`) ignores the table. |
+| `fn_types` | the signature of each function type in `types` (§Function types). Additive (no schema change); missing if there is none. The C-ABI conversion of a function pointer rejects a function type without an entry; AIR golden comparison (`scripts/normalize-air.py`) ignores the table. |
 
 The reader rejects cyclic value types (pointer recursion is allowed), out-of-range type IDs,
 SSA uses before their definition or outside their lexical body, and malformed constant
@@ -97,7 +98,7 @@ contract in prose.
 
 | Object | Required keys | Optional keys |
 |---|---|---|
-| file | `schema`, `zig_version`, `target_endian`, `profile`, `name`, `params`, `noalias`, `ret`, `body`, `types` | `globals`, `module`¹, `src`, `instance_key`, `export`, `externs`, `unchecked_ib`, `projections`, `err_trace` or `err_trace_unresolved: true` (§Error return trace) |
+| file | `schema`, `zig_version`, `target_endian`, `profile`, `name`, `params`, `noalias`, `ret`, `body`, `types` | `globals`, `module`¹, `src`, `instance_key`, `export`, `externs`, `unchecked_ib`, `projections`, `fn_types`, `err_trace` or `err_trace_unresolved: true` (§Error return trace) |
 | `profile` | All [profile fields](profiles.md) shown above except the two linkage fields | Older exports may omit `link_libc` or `link_mode`. The checker requires both for opaque math calls. |
 | every type | `k` | `abi_size`, `abi_align` |
 | `int` / `float` | `signed`, `bits` / `bits` | — |
@@ -117,6 +118,8 @@ contract in prose.
 | pointer constant target | `off` and one of `global`, `null: true`, `unsupported` | `payload_base: true` (with `global`) |
 | projection | `global`, `off`, `path`, `tail` | — |
 | projection step | `off`, `ty` and one of `field`, `payload: true` | — |
+| function type | `ty`, `cc`, `c`, `varargs`, and unless `cc` is `auto` also `params`, `ret` | — |
+| function type parameter | `ty`, `noalias`, `comptime` | — |
 | shuffle lane | one of `a`, `b`, `u: true`, `v` | — |
 | switch case | `items`, `ranges`, `body` | — |
 | asm operand | `constraint`, `name` | `ref` |
@@ -188,7 +191,7 @@ Every type is an object with `"k"`. Child types are type IDs (integers), never n
 | `union` | `name: string`, `module: string`, `layout: "auto"\|"extern"\|"packed"`, `tag: id` (the tag enum; missing for a union without a tag), `safety_tag: id` (the hidden tag enum of a bare union in a safe build; schema 11), `fields: [{name, ty: id}]` in the order of the tag enum's fields |
 | `struct`, `union` without known fields | `name`, `layout`, `no_fields: true` in place of the fields (schema 7). 0.16.0 knows the fields of a container only when its layout is wanted. The 0.16.0 exporter resolves the layout of each struct, union and enum type it writes (`Compat.ensureLayout`), so a container that a function has only behind a pointer (`heap.ArenaAllocator.Node`, `mem.Allocator.VTable`) has its fields too; `no_fields` remains only if that resolution is impossible at that point (the layout is already under analysis). Older 0.16.0 exports have it for such containers. The reader makes it `other`. |
 | `opaque` | `name: string`, `module: string`: a declared `opaque {}` type, an identity like a struct's. It has no size, alignment or values, so the entry has no layout facts. A single-item pointer to it (`*T`, `?*T`) is a value only (Zig cannot load or store through it) and is in the subset, under the rules of `*anyopaque` ([opaque pointers](../tests/roadmap/opaque-pointers/README.md)); the type by value and a many-item, slice or C pointer to it are rejected. The `module` makes no difference: `c.pthread_t`'s pointee and `Io.AnyFuture` (module `std`) follow the same rules ([std models](std-models.md#opaque-std-handles)). Its pointers have `ptr_align` 1. Written by the exporters of all four Zig versions since this kind exists; an older export writes such a type as `other`, which stays rejected. In a golden comparison, `scripts/normalize-air.py` treats the entry like the `other` entry of a golden that predates the kind and drops the `ptr_align` 1 of a pointer to it (a std opaque type that is only in the type table, e.g. macOS's `c.pthread_t__opaque_N`). |
-| `other` | `name: string` (printed type; not in the subset). A function type (`fn (u32) u32`) is `other`; a pointer to it is a function pointer (M20). The C-ABI conversion of a function pointer reads the calling convention, `...` and `noalias` from this name ([c-frontend.md](c-frontend.md#function-pointers)). `anyopaque` (the primitive opaque type, no declaration and no module) is `other` with exactly this name; the reader makes it the same opaque type as an `opaque` entry (which may not have this name), and a pointer to it is a value only (Zig cannot load through it), so it is in the subset. |
+| `other` | `name: string` (printed type; not in the subset). A function type (`fn (u32) u32`) is `other`; a pointer to it is a function pointer (M20). Its signature is in `fn_types` (§Function types). `anyopaque` (the primitive opaque type, no declaration and no module) is `other` with exactly this name; the reader makes it the same opaque type as an `opaque` entry (which may not have this name), and a pointer to it is a value only (Zig cannot load through it), so it is in the subset. |
 
 Schema 5: a type that can be in memory (`int`, `bool`, `void`, `float`, `ptr`, `array`, `vector`, `optional`, `error_union`, `error_set`, `struct`, `enum`, `union`) also has `abi_size: int` and `abi_align: int`, in bytes, if its layout is known when the file is written. A vector's ABI size and alignment round up to a power of 2 (`n * @sizeOf(child)`, then `ceilPow2`); no special-casing in the exporter, which reads `ty.abiSize`/`ty.abiAlignment` for every in-memory type the same way. 0.16.0 resolves a container layout only when some code needs it (`want_layout`); 0.14.1 and 0.15.2 keep a status per container type (`Compat.hasLayout`). A type that a function body loads, stores or takes a field pointer of always has its layout.
 
@@ -399,6 +402,31 @@ is `&items[1].s.len` on wasm32, with `items: [2]struct { s: []const u8, n: usize
 | `tail` | the bytes after the last step (an array item, a pointer cast) |
 
 The translator recomputes `off` from its own layouts, the ones that its loads and stores use (`Check.checkProjections`), and rejects a difference, a step without an offset in the model, and a constant at a nonzero offset without an entry. The byte offsets between the steps are the compiler's (Sema folds `&a[i]` into them), so they stay trusted, like every other number in the file. The types of the steps come last in `types`: the table changes no type ID.
+
+### Function types
+
+`fn_types`, written after `types` and `projections`, has the signature of each function type in `types`, one entry per type in ascending type ID:
+
+```json
+{"ty":20,"cc":"x86_64_sysv","c":true,"varargs":false,"params":[{"ty":14,"noalias":false,"comptime":false},{"ty":14,"noalias":false,"comptime":false}],"ret":0}
+```
+
+is `fn (?*const anyopaque, ?*const anyopaque) callconv(.c) c_int` on x86_64-linux.
+
+| Field | Meaning |
+|---|---|
+| `ty` | the function type (an `other` entry of `types`) |
+| `cc` | the calling convention's tag, as in `externs`; `auto` is Zig's own |
+| `c` | whether the convention is the one that `callconv(.c)` names for the target, its options (the incoming stack alignment) included. A convention with other options has the same `cc` and `c: false`. |
+| `varargs` | the parameter list ends in `...` |
+| `params` | the parameters in order: the type ID, and whether the parameter is `noalias` or `comptime` |
+| `ret` | the type ID of the result |
+
+A function type of Zig's own convention (`cc: "auto"`) has no `params` and `ret`: no ABI fixes how its values are passed, so no conversion applies to it. (The hundred slots of `std.Io.VTable` are such types; every function with an `std.Io` has them in `types`.)
+
+A parameter's `ty` and `ret` are `null` where the call decides the type (`anytype`, or a type that names a comptime parameter). A function type has no alignment; a pointer to it has (`ptr_align`). The types that only a signature names come last in `types`, after those of the projections: the table changes no type ID. The exporter resolves no layout for them, which would change the analysis of the program (the numbers in its `__func_N` names): a container among them is an `other` entry with its name alone, and the layout facts of a type over it can be missing.
+
+The C-ABI conversion of a function pointer reads the table (`Func.fnTyNotC?`, [c-frontend.md](c-frontend.md#function-pointers)), never the printed name, into which the name of any other type can put any text. The reader rejects an entry that contradicts itself or the type table: an unknown type ID, an entry for another kind of type, entries out of order, and `c: true` with a convention that is no target's C convention (`auto`, `async`, `naked`, `inline`).
 
 ## Error table
 

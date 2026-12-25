@@ -453,5 +453,35 @@
    "k": "other",
    "name": "fn (?*const u32) callconv(.c) u32"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 3,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [],
+   "ret": 2
+  },
+  {
+   "ty": 6,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 10,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 8,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 0
+  }
  ]
 }

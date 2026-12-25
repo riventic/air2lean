@@ -138,5 +138,21 @@
    "k": "other",
    "name": "fn (c_int) callconv(.c) c_int"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 1,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
+  }
  ]
 }

@@ -351,6 +351,47 @@
   {
    "k": "other",
    "name": "fn (?*const i16) callconv(.c) i16"
+  },
+  {
+   "k": "optional",
+   "child": 7,
+   "abi_size": 4,
+   "abi_align": 4
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "wasm_mvp",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 5,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 7,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 0
+  },
+  {
+   "ty": 12,
+   "cc": "wasm_mvp",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 13,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 0
   }
  ]
 }

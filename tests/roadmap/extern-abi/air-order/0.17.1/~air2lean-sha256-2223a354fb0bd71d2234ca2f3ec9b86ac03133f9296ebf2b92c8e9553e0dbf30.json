@@ -1035,6 +1035,59 @@
   {
    "k": "other",
    "name": "anyopaque"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 20,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 12,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 18,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 21,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 21,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 17,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 22
   }
  ]
 }

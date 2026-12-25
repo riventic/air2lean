@@ -409,6 +409,61 @@
   {
    "k": "other",
    "name": "fn (c_int) callconv(.c) ?*const u8"
+  },
+  {
+   "k": "optional",
+   "child": 10,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 1,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 7,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 5,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
+  },
+  {
+   "ty": 8,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 5,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 9
   }
  ]
 }

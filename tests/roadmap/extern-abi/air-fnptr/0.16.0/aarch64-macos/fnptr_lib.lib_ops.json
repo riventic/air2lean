@@ -345,5 +345,21 @@
    "k": "other",
    "name": "fn (*const i16) callconv(.c) i16"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 10,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 1,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 2
+  }
  ]
 }

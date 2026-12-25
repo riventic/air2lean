@@ -4355,7 +4355,7 @@ reinterpretation of symbolic error bytes, as for `@ptrCast`).
 function block: only null can break the target type's assertions. Where the two function types
 differ (`qsort`'s comparator), the conversion of the values they pass is due at each call through
 the converted pointer (`convertCallbacks`). Both types must have the C calling convention and a
-fixed parameter list (`fnTyNotC?`). -/
+fixed parameter list (`Func.fnTyNotC?`, from the exported signatures). -/
 
 /-- The alignment that every function's address has on `arch` (the compiler's
 `minFunctionAlignment`): what a function pointer type without `align` asserts. -/
@@ -4419,8 +4419,8 @@ def abiPtrConv (f g : Func) (x y : TyId) : Except String AbiPtrConv := do
       throw "the pointees differ and one may hold symbolic error storage or has no known storage"
   | some s, some t =>
     unless s == t do
-      if let some why := fnTyNotC? s then throw s!"the source function type '{s}' {why}"
-      if let some why := fnTyNotC? t then throw s!"the target function type '{t}' {why}"
+      if let some why := f.fnTyNotC? a.pointee then throw s!"the source function type '{s}' {why}"
+      if let some why := g.fnTyNotC? b.pointee then throw s!"the target function type '{t}' {why}"
     if b.align > a.align then
       throw s!"the target type asserts the function alignment {b.align} and the source type only \
         {a.align} (the model does not fix the address of a function)"

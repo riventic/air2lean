@@ -286,5 +286,21 @@
    "k": "other",
    "name": "fn (*const i16) callconv(.c) i16"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 10,
+   "cc": "wasm_mvp",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 1,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 2
+  }
  ]
 }
