@@ -547,9 +547,17 @@ M01's theorems are stated over the translated `std.heap.ArenaAllocator` in the f
   `v1 = min (l - v0) cf`; `v - v % 2` each); either keeps at most `cu` and `cf` always. Every
   node goes back to the child except at most one per list, which is kept as it is, shrunk or
   grown in place, or replaced (`loop66_ct`).
-* the production-style session client: pending. It is to be proved once over `FAllocSpec` and a
-  reset ledger for every allocator. The patched arena is ready for it (`ArenaSpecFixed.cAllocSpec`,
-  `Code.specInv.ledger`); the stock arena meets `FAllocSpec`'s `alloc` for no child (O-E, O-B).
+* the production-style client: a request-scoped session (`session.zig`, `Session/*.lean`). Every
+  request copies its fields into the scope through `create` and `dupe`, answers from the copies and
+  leaves them there; the scope is reset after every request, answered or out of memory, and
+  deinitialized at the end. `Session.serve_spec` proves it once, for every list of requests and every
+  allocator with a reset and a deinit (`Zig.ResetScope`: `CAllocSpec` in every epoch, a
+  `ResetLedger`, the reset's and the deinit's triple): each request gets the checksum of its fields or
+  `null`, the epoch counts one reset per request, and the end state is `closed`. The instances are
+  the patched arena over every child (`Session.arenaScope`; closed: the child's own state, no grant)
+  and the `FixedBufferAllocator` itself (`Session.fixedScope`). `Session.arena_session_start` closes
+  the arena's instance over the translated fixed buffer from the program's start memory; a block of a
+  second allocator, made before the session, keeps its value across both resets and the deinit.
 
 ### Limits
 
@@ -571,8 +579,8 @@ The hand-written arena model (`.owned a` blocks in `ZigLean/Mem/Owned.lean`, ALC
 (`ZigLean/Sep/Owned.lean`, `ZigLean/Sep/ArenaClient.lean`) was retired before, and M01's statements are made
 over the translated arena ([alloc-spec.md](alloc-spec.md), "Retired claims"): a slice the arena
 takes back lies in one of its nodes (`node_granted`), and `reset(.free_all)` keeps every
-other resource (`Code.reset_free_all_frame`). The session client of M01 waits for a proved
-`alloc`. In the arena's specification a use after a retaining reset is a permission
+other resource (`Code.reset_free_all_frame`). The session client
+of M01 is over the patched arena, whose `alloc` is proved. In the arena's specification a use after a retaining reset is a permission
 violation twice over: `reset` takes back every byte of every node (`Covers`, as for the
 `FixedBufferAllocator`'s `reset_spec`), and its epoch bump makes every kept token stale. A `free`
 on an arena without a node is a permission violation: there is no token of the current epoch for
