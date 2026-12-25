@@ -61,12 +61,14 @@ def readOf (isSet : Ptr → ConcM Tgt Bool) (rOf : σ → BitVec 32) (setR : Bit
     else pure br)
   k t e
 
-/-- `main`: the store, the spawn, and the wait `w`, which gives 1, or 0 after an error. The match on the
-exit of the wait's block is `k`. -/
+/-- `main`: the store, the spawn, and the wait `w`, which gives 1, or 0 after an error. `ok` is what follows
+a wait that returned: to the end `br` of the wait's block, in some versions after a read of the empty
+payload. The match on the exit of the block is `k`. -/
 def onceOf [Enc β] (z : β) (sw : Ptr × ι → Tgt) (w : Ptr → ι → ConcM Tgt (Except ErrName Unit))
-    (setR : BitVec 32 → σ → σ) (ret : Except ErrName (BitVec 32) → E) (br : E)
-    (k : Ptr → ThreadId → E → CM Tgt σ E) (fin : E → ConcM Tgt (Except ErrName (BitVec 32)))
-    (init : Ptr → σ) (bOf : σ → Ptr) (io : ι) : ConcM Tgt (Except ErrName (BitVec 32)) := do
+    (setR : BitVec 32 → σ → σ) (ret : Except ErrName (BitVec 32) → E)
+    (ok : Except ErrName Unit → CM Tgt σ E) (br : E) (k : Ptr → ThreadId → E → CM Tgt σ E)
+    (fin : E → ConcM Tgt (Except ErrName (BitVec 32))) (init : Ptr → σ) (bOf : σ → Ptr) (io : ι) :
+    ConcM Tgt (Except ErrName (BitVec 32)) := do
   let s1 ← Zig.allocStack 4 4
   let e ← StateT.run' ((do
       let s ← get
@@ -80,7 +82,7 @@ def onceOf [Enc β] (z : β) (sw : Ptr × ι → Tgt) (w : Ptr → ι → ConcM 
         modify (setR 1)
         let e ← (do
           let r ← callC (w (bOf s) io)
-          if isNonErr r then pure br
+          if isNonErr r then ok r
           else do
             let _ ← callRC (unwrapErr r)
             modify (setR 0)
@@ -116,12 +118,14 @@ structure OnceCode (Tgt ι : Type) {T : Type} {Ok Ends Expired : T → Prop}
     writeBytes (Array.replicate 4 Byte.undef) 0 (Enc.encode z) = Enc.encode (0 : BitVec 32) := by
       decide +kernel
   main : ι → ConcM Tgt (Except ErrName (BitVec 32))
-  main_eq : ∃ (σ E : Type) (ret : Except ErrName (BitVec 32) → E) (br₁ br₂ : E)
+  main_eq : ∃ (σ E : Type) (ret : Except ErrName (BitVec 32) → E)
+      (ok : Except ErrName Unit → CM Tgt σ E) (br₁ br₂ : E)
       (k₁ : Ptr → ThreadId → E → CM Tgt σ E) (k₂ : ThreadId → E → CM Tgt σ E)
       (fin : E → ConcM Tgt (Except ErrName (BitVec 32))) (init : Ptr → σ) (bOf : σ → Ptr)
       (rOf : σ → BitVec 32) (setR : BitVec 32 → σ → σ),
-    (∀ io, main io = onceOf (σ := σ) z sw (fun p io => Ev.waitTimeout p io to) setR ret br₁ k₁ fin
-        init bOf io) ∧
+    (∀ io, main io = onceOf (σ := σ) z sw (fun p io => Ev.waitTimeout p io to) setR ret ok br₁ k₁
+        fin init bOf io) ∧
+      ok (.ok ()) = pure br₁ ∧
       (∀ p t, k₁ p t br₁ = readOf Ev.isSet rOf setR br₂ k₂ p t) ∧
       (∀ t, k₂ t br₂ = joinOf ret rOf t) ∧
       (∀ v, fin (ret v) = pure v) ∧ (∀ p, bOf (init p) = p) ∧ ∀ v s, rOf (setR v s) = v
@@ -234,8 +238,8 @@ theorem main_wp (hT : (K.P io).Gives (Ev.timedEnv io)) (hto : Ok to)
   obtain ⟨hzB, hz⟩ := K.z_bytes
   have hs : (writeBytes (Array.replicate 4 Byte.undef) 0 (Enc.encode K.z)).size = 4 := by
     rw [hz]; exact LawfulEnc.size_encode _
-  obtain ⟨σ, E, ret, br₁, br₂, k₁, k₂, fin, init, bOf, rOf, setR, he, hk₁, hk₂, hfin, hbo, hro⟩ :=
-    K.main_eq
+  obtain ⟨σ, E, ret, ok, br₁, br₂, k₁, k₂, fin, init, bOf, rOf, setR, he, hok, hk₁, hk₂, hfin, hbo,
+    hro⟩ := K.main_eq
   have hsw : K.taskOf io (K.sw (sPtr, io)) = some sPtr := by
     simp only [taskOf, K.hsw, Option.bind_some, ↓reduceIte]
   rw [he, onceOf]
@@ -245,7 +249,7 @@ theorem main_wp (hT : (K.P io).Gives (Ev.timedEnv io)) (hto : Ok to)
     wp_ewaitTimeout (taskOf := K.taskOf io) Ev io hT rfl hto (hrdy := hrdy),
     wp_isSet (taskOf := K.taskOf io) Ev.toEventImpl rfl, wp_join (taskOf := K.taskOf io),
     StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), joinedAll_of_threads,
-    timed_plain, plain_intro, hsw, hb, hk₁, hk₂, readOf, joinOf, hfin, hbo, hro, Result]
+    timed_plain, plain_intro, hsw, hb, hok, hk₁, hk₂, readOf, joinOf, hfin, hbo, hro, Result]
 
 end Walks
 

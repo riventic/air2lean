@@ -28,15 +28,19 @@ section Code
 
 variable [HasEnv]
 
+/-- The end of the read's block. Its name is the number of an instruction, which differs between the
+versions. -/
+@[match_pattern] abbrev brRead : onceExit := by first | exact .br21 | exact .br22
+
 /-- `once`'s match after its read: at the end of the block, the join. -/
 def kRead (t : ThreadId) : onceExit → CM Tgt onceLocals onceExit
-  | .br21 => EventOnce.joinOf .ret (·.r) t
+  | brRead => EventOnce.joinOf .ret (·.r) t
   | e => pure e
 
 /-- `once`'s match after its wait: at the end of the block, the read. -/
 def kWait (p : Ptr) (t : ThreadId) : onceExit → CM Tgt onceLocals onceExit
   | .br12 => EventOnce.readOf Thread_ResetEvent_isSet (·.r) (fun v s => { s with r := v })
-    .br21 kRead p t
+    brRead kRead p t
   | e => pure e
 
 /-- `once`'s match on its exit. -/
@@ -67,19 +71,25 @@ theorem setter_eq (p : Ptr) (io : Io) : setter p =
   rfl
 
 theorem kWait_eq (p : Ptr) (t : ThreadId) : kWait p t .br12 =
-    EventOnce.readOf (timedEvent hv elapsedFits).isSet (·.r) (fun v s => { s with r := v }) .br21
+    EventOnce.readOf (timedEvent hv elapsedFits).isSet (·.r) (fun v s => { s with r := v }) brRead
       kRead p t := by
   rw [show (timedEvent hv elapsedFits).isSet = Thread_ResetEvent_isSet from rfl]
   rfl
 
-theorem once_eq (ns : BitVec 64) (io : Io) : once ns =
+/-- What follows a wait that returned (`ok`) is read off the code: 0.14.1 reads the empty payload, 0.15.2
+does not. -/
+theorem once_eq (ns : BitVec 64) : ∃ ok, (∀ io, once ns =
     EventOnce.onceOf box0 (fun a => .setter a.1)
       (fun p io => (timedEvent hv elapsedFits).waitTimeout p io ns) (fun v s => { s with r := v }) .ret
-      .br12 kWait finM (fun p => { (default : onceLocals) with s := p }) (·.s) io := by
+      ok .br12 kWait finM (fun p => { (default : onceLocals) with s := p }) (·.s) io) ∧
+    ok (.ok ()) = pure .br12 := by
   rw [show (fun p io => (timedEvent hv elapsedFits).waitTimeout p io ns) =
     fun p _ => Thread_ResetEvent_timedWait p ns from rfl]
   simp only [once, EventOnce.onceOf, pure_bind]
-  rfl
+  constructor
+  constructor
+  · intro _; rfl
+  · rfl
 
 /-- **`once(ns)`'s code**, over std's event with `timedWait`. -/
 def onceCode (ns : BitVec 64) : EventOnce.OnceCode Tgt Io (timedEvent hv elapsedFits) ns where
@@ -93,10 +103,11 @@ def onceCode (ns : BitVec 64) : EventOnce.OnceCode Tgt Io (timedEvent hv elapsed
   β := Box
   z := box0
   main _ := once ns
-  main_eq := ⟨onceLocals, onceExit, .ret, .br12, .br21, kWait, kRead, finM,
-    fun p => { (default : onceLocals) with s := p }, (·.s), (·.r), fun v s => { s with r := v },
-    once_eq hv elapsedFits ns, kWait_eq hv elapsedFits, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-    fun _ _ => rfl⟩
+  main_eq := let ⟨ok, h, hok⟩ := once_eq hv elapsedFits ns
+    ⟨onceLocals, onceExit, .ret, ok, .br12, brRead, kWait, kRead, finM,
+      fun p => { (default : onceLocals) with s := p }, (·.s), (·.r), fun v s => { s with r := v },
+      h, hok, kWait_eq hv elapsedFits, fun _ => rfl, fun _ => rfl, fun _ => rfl,
+      fun _ _ => rfl⟩
 
 end Code
 
