@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 271 rows, 46 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 273 rows, 48 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -70,6 +70,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields | P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437) | - | With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`. |
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out | lane m01-custom-alloc (M01, 2026-12-25) | `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` | Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`. |
+| [atomic-word-from-fresh-bytes](#row-atomic-word-from-fresh-bytes) | An owned atomic word from the plain bytes of a new block | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/session.zig` | make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`. |
+| [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
 
 ## Closed rows
 
@@ -3137,3 +3139,29 @@ Request: The generator knows two allocator state families, the bump buffer and t
 Workaround sites: `tests/roadmap/alloc-budget/AllocBudget/Impl.lean`
 
 Deletion plan: Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`.
+
+<a id="row-atomic-word-from-fresh-bytes"></a>
+### #atomic-word-from-fresh-bytes An owned atomic word from the plain bytes of a new block
+
+Status: **open**. Requester: M01 (claude/m01-session, 2026-12-25).
+
+Progress: 
+
+Request: `aptsE p v` (the arena's list heads, `mem CI ctx u f`) needs cells tagged with their own atomic location. At the program's start the tag can be set (`FAdmit.At.aptsE`, whose premise is `shapes m = []`), but no rule makes one of a stack slot's or a new block's plain bytes: the invariant of a memory (`FSeq`, `FConc`) does not exclude an atomic location in its list that names a block not allocated yet, so the retagging of such a block's cells is not sound for every memory it admits. Wanted: the invariant 'every atomic location is of an allocated block' in both, kept by every step, and from it a form of `allocStack` and `alloc` whose post gives tagged words. Then a program may initialize an arena in a local variable; until then a proved client keeps the arena in a global.
+
+Workaround sites: `tests/roadmap/alloc-arena/session.zig`
+
+Deletion plan: make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`.
+
+<a id="row-struct-slot-as-fields"></a>
+### #struct-slot-as-fields A stack slot's struct bytes handed to a callee that takes the struct's fields
+
+Status: **open**. Requester: M01 (claude/m01-session, 2026-12-25).
+
+Progress: 
+
+Request: A function builds a linked list in its stack slots: each node is a struct written field by field, so the walk holds `bytesAt s A n .stack (writeBytes (writeBytes … (encode a)) 8 (encode b))`. The callee's precondition is a list (`listSeg`) whose node is the fields: `pts s 8 a ⋆ pts (s.add 8) 8 b`. `fsym` has the views of one stored value (`Structs`, `Fields`), but at the call it does not cut a slot's written bytes at the offsets that the callee's `pts` atoms name, and does not fold the nodes into the list from the outermost pointer. Wanted: when a planned precondition asks for `pts (s.add o) a v` and the state has a run of bytes at `s` that covers it, cut the run there (`up_bytesAt_cuts0`) and read the piece's value from the writes; then fold the constructor of a registered list family whose head pointer is known.
+
+Workaround sites: `tests/roadmap/alloc-arena/Session/Two.lean`
+
+Deletion plan: Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`.

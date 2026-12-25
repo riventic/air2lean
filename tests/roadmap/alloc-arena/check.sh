@@ -9,7 +9,9 @@
 # against FAllocSpec for each module (ArenaSpec*.lean, by fsym over the invariant of AllocArena/Core.lean);
 # an alloc that reserves nothing, a retaining reset that keeps no node, wrong invariants and wrong steps of the
 # patched arena's alloc are rejected (mutant.sh);
-# the admissions fail closed (test_cli.py).
+# the admissions fail closed (test_cli.py). The production-style client (M01), a request-scoped session
+# (session.zig, the library modules Session.*), is proved for every allocator with a reset, and over the
+# patched arena over a fixed buffer from the program's start; its runs equal the native ones.
 # Every Lean file is a module of the fixture's library AllocArena (tests/roadmap/lakefile.toml),
 # built by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py).
 # Zig 0.17.1: the stock arena's clients exported by exports.json (pinned by exports.lock.json) and
@@ -100,15 +102,22 @@ for name in Code.alloc_spec Code.cAllocSpec Code.reset_free_all_inst ArenaSpecFi
   theorems+=(--declaration "AllocArena.$name")
 done
 theorems+=(--declaration AllocArena.ArenaSpec.loop78_ct --declaration AllocArena.Admission.creation_start)
+# The session: once for every scope, its two instances, closed from the program's start; the wrong clients' runs.
+for name in answer_spec serve_spec twoRequests_spec arenaScope fixedScope arena_session_spec arena_session_start \
+    Eval.stale_illegal Eval.cross_free_stops Eval.close_ends Eval.unclosed_leaks; do
+  theorems+=(--declaration "Session.$name")
+done
 # Each spec is split into modules that build in parallel (ArenaSpec*.lean's module doc).
 specs=()
 for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
   specs+=("$spec")
   for part in "$here/$spec"/*.lean; do part=${part##*/}; specs+=("$spec.${part%.lean}"); done
 done
+sessions=()
+for part in "$here"/Session/*.lean; do part=${part##*/}; sessions+=("Session.${part%.lean}"); done
 audit() {
   python3 -B scripts/fixtures.py audit ArenaObstruction HeaderTagCX HeaderMixCX AllocArena.Inv AllocArena.Core \
-    AllocArena.Code AllocArena.Admission "${specs[@]}" "${theorems[@]}"
+    AllocArena.Code AllocArena.Admission "${sessions[@]}" "${specs[@]}" "${theorems[@]}"
 }
 audit
 # Zig 0.17.1 (exports.json; its AIR is pinned by exports.lock.json): the stock arena on both
@@ -146,5 +155,10 @@ if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
     --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native-edge"
   "$work/native-edge" 2>> "$work/native-fixed.txt"
   diff "$here/expected-fixed.txt" "$work/native-fixed.txt"
+  # The sessions (Session/Eval.lean runs the translation on the same requests).
+  "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe "$work/fixed/native_session.zig" \
+    --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native-session"
+  "$work/native-session" 2> "$work/native-session.txt"
+  diff "$here/expected-session.txt" "$work/native-session.txt"
 fi
 echo "alloc-arena: ok"

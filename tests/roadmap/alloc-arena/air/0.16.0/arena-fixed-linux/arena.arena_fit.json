@@ -322,7 +322,7 @@
      "ty": 16,
      "callee": {
       "ty": 17,
-      "func": "mem.Allocator.alignedAlloc__anon_10920",
+      "func": "mem.Allocator.alignedAlloc__anon_10921",
       "module": "std",
       "instance_key": "004dab4d837d22e6e9f4e74bf48ea9f90579d0684d467e7dd3b2963f5335b611",
       "noreturn": false
@@ -453,7 +453,7 @@
    "ty": 1,
    "callee": {
     "ty": 21,
-    "func": "mem.Allocator.free__anon_10929",
+    "func": "mem.Allocator.free__anon_10930",
     "module": "std",
     "instance_key": "809fd7dfd3c9f402ca4b360071479a018a1c130950fa3de4ad4fe289c47435bb",
     "noreturn": false
@@ -509,7 +509,7 @@
      "ty": 16,
      "callee": {
       "ty": 17,
-      "func": "mem.Allocator.alignedAlloc__anon_10920",
+      "func": "mem.Allocator.alignedAlloc__anon_10921",
       "module": "std",
       "instance_key": "004dab4d837d22e6e9f4e74bf48ea9f90579d0684d467e7dd3b2963f5335b611",
       "noreturn": false
