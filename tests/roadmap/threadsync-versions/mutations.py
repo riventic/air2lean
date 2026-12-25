@@ -18,7 +18,8 @@ is a finding. Only a rejected mutant reports its kill. `--self-test` checks ever
   for `c > maxInt(i32)` the count is not `LinuxWakeCode.count c`.
 - `wait-wrong-op`: `Thread.Futex.LinuxImpl.wait` passes `FUTEX_WAKE | FUTEX_PRIVATE` (129), not
   `FUTEX_WAIT | FUTEX_PRIVATE` (128), to `futex_4arg`: the instance `Futex.waitCode`
-  (`LinuxWaitCode.impl_eq`, whose normal form fixes the op) has no proof.
+  (`LinuxWaitCode.impl_eq`, whose normal form fixes the op) has no proof, nor has `Futex.timed_eq`,
+  the same for a wait with a timeout.
 - `lock-drops-recheck`: `Thread.Mutex.FutexImpl.lockSlow`'s loop leaves after `Thread.Futex.wait`
   returns, without swapping the state again (a woken or spuriously returning waiter takes a held
   mutex): `ThreadMutex.mutexCode` (`ThreadMutexCode.body_eq`, whose body repeats after the wait)
@@ -99,7 +100,7 @@ MUTANTS = {
     "wait-wrong-op": ("Thread_Futex_LinuxImpl_wait",
                       r"^ *let i\d+ ← Zig\.callC \(Zig\.Os\.Linux\.futex_4arg i\d+ \(128 : BitVec 32\) i\d+ v\d+\)\n",
                       lambda line: line.replace("(128 : BitVec 32)", "(129 : BitVec 32)"),
-                      "Proofs.Threadsync.Futex", [], ["waitCode"]),
+                      "Proofs.Threadsync.Futex", [], ["timed_eq", "waitCode"]),
     "lock-drops-recheck": ("Thread_Mutex_FutexImpl_lockSlow.loop16",
                            r"^ *pure \.br17\)\n",
                            lambda line: line.replace(".br17", ".br15"),
