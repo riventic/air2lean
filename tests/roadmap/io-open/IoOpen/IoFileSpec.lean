@@ -104,6 +104,22 @@ theorem writeStreaming_spec (hv : 0 ≤ io.vtable.off) (f : Io_File) (header dat
   fsym [operate_write_spec io fo R Open hv (h := h)]
 
 set_option maxHeartbeats 8000000 in
+/-- **A streaming write of one slice, without a header, for every `Io`**: the contract of a call that
+is offered a list of bytes (`q` holds the slice). `air2lean-invgen` reads the invariant of a loop that
+offers the rest of a slice from it (docs/invariant-synthesis.md, the offer family). -/
+theorem writeStreaming_one (hv : 0 ≤ io.vtable.off) (f : Io_File) (hp q : Ptr) (s : Slice) (l : FileLog)
+    (A S : Nat) (K : BlockKind) (bytes : List UInt8) (hs : s.len.toNat = bytes.length)
+    (h : ∀ q l hd D, FnSpec (fileWritePre ops io.userdata R Open q l hd D)
+      (fileWritePost ops writeErrors R Open q l hd D) (operateTbl.callOr operateEnv fo)) :
+    CTriple (vtR (io.vtable.add 120) [fo] ⋆ R ⋆ Open f l ⋆ up (pts q 8 s) ⋆
+        up (bytesAt s.ptr A S K (bytes.map wbyte).toArray) ⋆ plain)
+      (Io_File_writeStreaming f io ⟨hp, 0⟩ ⟨q, 1⟩ 1)
+      (fun r => vtR (io.vtable.add 120) [fo] ⋆ R ⋆ up (pts q 8 s) ⋆
+        up (bytesAt s.ptr A S K (bytes.map wbyte).toArray) ⋆ plain ⋆ FAssn.ex fun l' : FileLog =>
+          ⟪StreamWrote writeErrors l l' bytes r ∧ AtMost r bytes.length⟫ ⋆ Open f l') := by
+  fsym [writeStreaming_spec io fo R Open hv (hd := none) (h := h)]
+
+set_option maxHeartbeats 8000000 in
 /-- **std's `Io.File.readStreaming`, for every `Io`** whose errors are the declared ones. -/
 theorem readStreaming_spec (hv : 0 ≤ io.vtable.off) (f : Io_File) (data : Slice) (l : FileLog)
     (D : List BufPart)

@@ -209,7 +209,7 @@ attribute [fsym_upd] bump_alloc bump_free_last bump_free_other bump_shrink_last 
     Reaches b (N.ptr.off.toNat + N.cap) P := fun m r rF hh hp => by
   obtain ⟨R, h⟩ := hw r hp
   obtain ⟨q, h⟩ := sep_ex.mp h
-  exact Reaches.bumps (L := bumpBuf N) (v := q) (P := fun r' => r' = r) hb (by rintro _ rfl; exact ⟨R, h⟩)
+  exact Reaches.bumps (L := bumpBuf N) (v := q) (P := fun r' => r' = r) (by rintro _ rfl; exact ⟨R, h⟩) hb
     (by rintro _ rfl; exact ha _ hp) m r rF hh rfl
 
 /-- The state's ledger is at its epoch, so its grants' tag is active. -/

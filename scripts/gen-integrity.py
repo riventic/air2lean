@@ -269,6 +269,8 @@ FIXTURES = [
      ["--namespace", "Counted", "--prefix", "counted."], "exact"),
     ("tests/roadmap/loop-tactics/search/Search/Gen.lean", "tests/roadmap/loop-tactics/search/air",
      ["--namespace", "Search", "--prefix", "search."], "exact"),
+    ("tests/roadmap/loop-tactics/offer/Offer/Gen.lean", "tests/roadmap/loop-tactics/offer/air",
+     ["--namespace", "Offer", "--prefix", "offer."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
@@ -277,7 +279,8 @@ FIXTURES = [
        ["--namespace", namespace, "--prefix", prefix], "exact")
       for root, namespace, prefix in [("tests/roadmap/loop-tactics/counted", "Counted", "counted."),
                                       ("tests/roadmap/loop-tactics/nested", "Nested", "nested."),
-                                      ("tests/roadmap/loop-tactics/search", "Search", "search.")]
+                                      ("tests/roadmap/loop-tactics/search", "Search", "search."),
+                                      ("tests/roadmap/loop-tactics/offer", "Offer", "offer.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
     # (the list's other Zig versions: the AIR of tests/roadmap/interfaces; a variant with a source
     # of its own has its export in its root)
@@ -712,7 +715,7 @@ def invgen_errors(targets=None, contracts=None):
     for path, root, module, namespace in targets:
         # (a target generated with contracts also reads the module that states them)
         spec, contracts = contracts_of.get(path, (None, []))
-        sources = [invgen["source"](root, module)] + ([invgen["spec_source"](spec)] if spec else [])
+        sources = [invgen["source"](root, module)] + ([invgen["spec_source"](root, spec)] if spec else [])
         try:
             record, body = invgen_record(path)
             generator, inputs = record["generator"], [(name, digest) for name, digest in record["inputs"]]

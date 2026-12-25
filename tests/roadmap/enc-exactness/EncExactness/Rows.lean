@@ -173,7 +173,7 @@ theorem row_thread_int : view (BitVec 64) (7 : ThreadId) = some (.error .unspeci
   decide +kernel
 theorem row_int_thread : view ThreadId (7 : BitVec 64) = some (.error .unspecified) := by
   decide +kernel
-/-- An `Io.Group` (`token` and `state` on the target, written by `Io.Threaded` and not by the
+/-- An `Io.Group` (`token` and `state` on the target, written by `Io.Threaded`; opaque in the
 model) is no pointer and no integer, and zero bytes are no group
 (`docs/architecture-audit/2026-11-26-std-model-handles.md`). -/
 theorem row_group_exact : dec IoGroup (Enc.encode IoGroup.init) = some (.ok {}) := by

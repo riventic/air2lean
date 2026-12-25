@@ -7,8 +7,8 @@
 # the stock arena's O-E run is illegal where native code has undefined behaviour); obstructions
 # O-A and O-E are kernel-checked (ArenaObstruction.lean); `free`, `resize` and `remap` are proved
 # against FAllocSpec for each module (ArenaSpec*.lean, by fsym over the invariant of AllocArena/Core.lean);
-# an alloc that reserves nothing, a retaining reset that keeps no node and wrong invariants are rejected
-# (mutant.sh);
+# an alloc that reserves nothing, a retaining reset that keeps no node, wrong invariants and wrong steps of the
+# patched arena's alloc are rejected (mutant.sh);
 # the admissions fail closed (test_cli.py).
 # Every Lean file is a module of the fixture's library AllocArena (tests/roadmap/lakefile.toml),
 # built by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py).
@@ -90,6 +90,11 @@ for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
       reset_retain_capacity_ct reset_retain_with_limit_ct; do
     theorems+=(--declaration "AllocArena.$spec.$name")
   done
+done
+# `alloc` of the patched arena against FAllocSpec's field, for every child; the request that no
+# specification of it can take (ArenaSpecFixed/Bound.lean).
+for name in Code.alloc_spec ArenaSpecFixed.alloc_ct ArenaSpecFixed.Bound.client_overflow ArenaSpecFixed.Bound.not_fits_all; do
+  theorems+=(--declaration "AllocArena.$name")
 done
 theorems+=(--declaration AllocArena.ArenaSpec.loop78_ct --declaration AllocArena.Admission.creation_start)
 # Each spec is split into modules that build in parallel (ArenaSpec*.lean's module doc).
