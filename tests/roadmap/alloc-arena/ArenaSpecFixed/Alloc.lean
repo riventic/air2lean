@@ -56,17 +56,18 @@ variable (len : BitVec 64) (k : Nat) (hl : 0 < len.toNat) (hk : k < 64) (hc : le
 
 include h hl hk hc hfit in
 set_option maxHeartbeats 6500000 in
-/-- **The step of `alloc`'s loop**: from the generated invariant to `alloc`'s result, without another try. -/
+/-- **The step of `alloc`'s loop**: from the generated invariant to the generated exits, without another try. -/
 theorem loop31_part (φ : Frac) (s0 s : heap_ArenaAllocator_allocLocals) :
     CTriple (Tgt := Tgt) (heap_ArenaAllocator_alloc.loop31.inv len ⟨BitVec.ofNat 6 k⟩ ctx CI γ e k φ s0 s) ((heap_ArenaAllocator_alloc.loop31 len ⟨BitVec.ofNat 6 k⟩ ctx).run s)
-      (Part CI γ e ctx none len.toNat k φ) := by
+      (fun r => ⟪heap_ArenaAllocator_alloc.again31 r.1 = false⟫ ⋆
+        heap_ArenaAllocator_alloc.loop31.post len ⟨BitVec.ofNat 6 k⟩ ctx CI γ e k φ s0 r) := by
   have hd := child_decode CI
   have h2 : 2 ^ k ≤ 2 ^ 63 := Nat.pow_le_pow_right (by decide) (by omega)
   rw [heap_ArenaAllocator_alloc.loop31.eq_def]
   refine cut (fun r => ⟪r.2 = s⟫ ⋆ MidF CI γ e ctx φ s) (by fsym) fun r => CTriple.lift fun hr => ?_
   rw [hr]
   refine cut (Part CI γ e ctx none len.toNat k φ) ?_ fun ⟨x, s⟩ => by
-    cases x <;> first | exact pass fun _ h => h | exact CTriple.lift fun h => by cases h
+    cases x <;> first | exact pass fun _ h => sep_lift.mpr ⟨rfl, h⟩ | exact CTriple.lift fun h => by cases h
   refine cut (Part CI γ e ctx (some .br35) len.toNat k φ) ?first fun ⟨x, s⟩ => ?_
   case first =>
     cases s
