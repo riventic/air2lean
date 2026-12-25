@@ -24,6 +24,8 @@ is modelled by hand.
 | `AllocFba/Eval.lean` | `#guard`s: the translated functions evaluate to `expected.txt` from `mem0` |
 | `AllocFba/Wrappers.lean` | the generated `std.mem.Allocator` wrappers over `FAllocSpec`, for every allocator invariant (`fsym` walks their code; no `Wrap.*`); a wrapper that may push a result slot owns the stack token and room for it, one bound for every Zig version (`stackCharge 24 8`, `create`: `stackCharge 16 8`) |
 | `mutant.sh` | an `alloc` that does not advance `end_index` fails the `FBA.fallocSpec` proof, as do four other mutants of the entries and wrappers (their module's proof) and four wrong invariants in `Inv.lean` (`Full.lean`); the same mutation of the 0.17.1 wasm32 translation fails its `Eval.lean` |
+| `permuted/`, `air/permuted/` | the same client over 0.17.1's allocator with its two fields swapped, and its AIR ("Every Zig version") |
+| `program-mutants.json` | seven wrong entries; the generator, run again on each, finds no invariant that its walks prove (`tests/roadmap/loop-tactics/invgen_program_mutants.py`) |
 | `native.zig`, `expected.txt` | the native run with a stock Zig of any supported version (the same output), on x86_64/aarch64 and on wasm32-wasi under Node (`check.sh` with `AIR2LEAN_NATIVE_ZIG`; with 0.14.1 over `client-0.14.1/client.zig`) |
 
 The Lean files are the library `AllocFba` of the proof-fixture package

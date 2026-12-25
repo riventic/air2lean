@@ -909,9 +909,10 @@ Checked 2026-12-25 (every point above except the arena's; [PR1477](https://githu
   library and node lemmas (`listSeg_snoc_upd`, `destroy_fields`), which this point does not exclude.
 - **Retranslation.** The invariants are generated again, and the unchanged proofs checked over them, for
   `alloc-fba`, `queue-adt` and the lists (0.16.0, 0.15.2, 0.14.1 and permuted fields), `keep` (0.16.0 and
-  permuted fields), `io-open` and `c-libc` (0.16.0), and the clients that already had variants. Before,
-  `queue-adt` and `io-open` reused the 0.17.1 invariants for other versions, and `c-libc` had no other
-  version. One hand edit was needed: `area_rect` and `scale_rect` of `Proofs/Variants` built a `Rect` by
+  permuted fields), and the clients that already had variants. The checks of `io-open` and `c-libc` do
+  the same for 0.16.0, but this change of them has not run yet (stale exports on the branch's base).
+  Before, `queue-adt` and `io-open` reused the 0.17.1 invariants for other versions, and `c-libc` had no
+  other version. One hand edit was needed: `area_rect` and `scale_rect` of `Proofs/Variants` built a `Rect` by
   position, so permuted fields changed what they said; they name the fields now. The permuted `Rect`
   and `Job` (`Proofs/Basic`) were checked once by hand, not by a permanent check.
 - **Wrong programs.** 17 seeded mutants of the program (7 of the FixedBufferAllocator, 7 of the lists,
