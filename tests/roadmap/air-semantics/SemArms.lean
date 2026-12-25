@@ -275,9 +275,31 @@ def nullTypes : Array Ty := #[
   .ptr "one" false tS, .ptr "one" false tArr, .ptr "slice" false tU8, .ptr "one" false tOpt,
   .ptr "one" false tAzSl]
 
+def tU1 : TyId := 133
+def tU3 : TyId := 134
+def tU4 : TyId := 135
+def tOvU8 : TyId := 136
+def tOvI8 : TyId := 137
+def tOvU7 : TyId := 138
+def tV4U1 : TyId := 139
+def tV4U3 : TyId := 140
+def tV4U4 : TyId := 141
+def tOvV4U8 : TyId := 142
+def tOvV4I8 : TyId := 143
+def tOvMixed : TyId := 144
+def tOvLen : TyId := 145
+
+/-- The types of the bit operations: the shift counts `u3`, the bit counts `u4`, the results of the overflow
+builtins (`{ u8, u1 }`, `{ i8, u1 }`, `{ u7, u1 }`, `{ @Vector(4, u8), @Vector(4, u1) }` and its `i8` twin),
+and two pairs that are no such result (a vector with one flag; vectors of two lengths). -/
+def bitTypes : Array Ty := #[
+  .int false 1, .int false 3, .int false 4, .tuple #[tU8, tU1], .tuple #[tI8, tU1], .tuple #[tU7, tU1],
+  .vector 4 tU1, .vector 4 tU3, .vector 4 tU4, .tuple #[tV4U8, tV4U1], .tuple #[tV4I8, tV4U1],
+  .tuple #[tV4U8, tU1], .tuple #[tV2U8, tV4U1]]
+
 def types : Array Ty :=
   baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes ++ vecTypes ++
-    errTypes ++ unitTypes ++ nameTypes ++ orderTypes ++ nullTypes
+    errTypes ++ unitTypes ++ nameTypes ++ orderTypes ++ nullTypes ++ bitTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -354,9 +376,16 @@ def nullLayouts : Array Layout := #[
   nullLayout 1, ptrLayout 8, { size := some 16, align := some 8 }, nullLayout 4, nullLayout 1,
   nullLayout 4, nullLayout 1, { nullLayout 1 with size := some 16 }, nullLayout 1, ptrLayout 8]
 
+def bitLayouts : Array Layout :=
+  let byte : Layout := { size := some 1, align := some 1 }
+  let two : Layout := { size := some 2, align := some 1, offsets := #[0, 1] }
+  let vec : Layout := { size := some 4, align := some 4 }
+  let vecs : Layout := { size := some 8, align := some 4, offsets := #[0, 4] }
+  #[byte, byte, byte, two, two, two, vec, vec, vec, vecs, vecs, vecs, vecs]
+
 def layouts : Array Layout :=
   baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts ++ vecLayouts ++
-    errLayouts ++ unitLayouts ++ nameLayouts ++ orderLayouts ++ nullLayouts
+    errLayouts ++ unitLayouts ++ nameLayouts ++ orderLayouts ++ nullLayouts ++ bitLayouts
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -783,8 +812,8 @@ def usesOf (p : Val) : List (String × Op) := [
   ("arith", .arith .add .wrap p p), ("overflow", .withOverflow .add (cU8 1) p),
   ("shl.overflow", .shlWithOverflow (cU8 1) p), ("div", .div .divExact (cU8 1) p),
   ("divFloat", .divFloat (cU8 1) p), ("minMax", .minMax true (cU8 1) p), ("bit", .bit .and (cU8 1) p),
-  ("shift", .shift .shl (cU8 1) p), ("not", .not p), ("compare", .cmp .eq (cU8 1) p),
-  ("boolAnd", .boolAnd (.bool true) p), ("boolOr", .boolOr (.bool true) p),
+  ("shift", .shift .shl (cU8 1) p), ("count", .countBits .clz p), ("permute", .permuteBits .bitReverse p),
+  ("not", .not p), ("compare", .cmp .eq (cU8 1) p), ("boolAnd", .boolAnd (.bool true) p), ("boolOr", .boolOr (.bool true) p),
   ("intCast", .intCast false p), ("trunc", .trunc p), ("cast", .bitcast false p),
   ("splat", .splat p), ("select", .select (.bool true) (cU8 1) p), ("shuffle", .shuffle (cU8 1) (some p) #[]),
   ("shuffle.mask", .shuffle (cU8 1) none #[.value p]), ("vectorStore", .vectorStoreElem (cU8 1) (cU8 1) p),
@@ -2575,6 +2604,108 @@ def vecChecks : List Check := [
   ⟨"vec.item.ptr.bits.bounds", withBytes fun p => exec (fn #[tPV4U7] #[⟨1, tU7,
     .ptrElemVal (.inst 0) (cIdx 4)⟩, ret 2 (.inst 1)]) [.ptr p], .err .illegal⟩]
 
+/-! ## Shifts, bit counts, bit permutations, integer `@abs` and the overflow builtins -/
+
+/-- `f(a, b) = op a b` at the result type `rt`, for operands of two types. -/
+def bin2 (s t rt : TyId) (op : Val → Val → Op) : Func :=
+  fn #[s, t] #[⟨2, rt, op (.inst 0) (.inst 1)⟩, ret 3 (.inst 2)]
+
+def u1 (n : Nat) : Value := .int false 1 (BitVec.ofNat 1 n)
+def u3 (n : Nat) : Value := .int false 3 (BitVec.ofNat 3 n)
+def u4 (n : Nat) : Value := .int false 4 (BitVec.ofNat 4 n)
+def u16 (n : Nat) : Value := .int false 16 (BitVec.ofNat 16 n)
+
+/-- A shift of a `t` by a `u3`, the count type of `u8` and of `u7`. -/
+def shift (op : ShiftOp) (t : TyId := tU8) : Func := bin2 t tU3 t (.shift op)
+
+def intBitChecks : List Check := [
+  good "shift.shl" (shift .shl) [u8 3, u3 2] (u8 12),
+  good "shift.shl.truncates" (shift .shl) [u8 200, u3 1] (u8 144),
+  -- The count of a width that is no power of two can reach the width: illegal, not zero.
+  good "shift.shl.last" (shift .shl tU7) [u7 1, u3 6] (u7 64),
+  bad "shift.shl.count" (shift .shl tU7) [u7 1, u3 7] .illegal,
+  good "shift.shr" (shift .shr) [u8 200, u3 3] (u8 25),
+  good "shift.shr.signed" (shift .shr tI8) [i8 (-101), u3 2] (i8 (-26)),
+  bad "shift.shr.count" (shift .shr tU7) [u7 64, u3 7] .illegal,
+  good "shift.shlSat" (shift .shlSat) [u8 3, u3 2] (u8 12),
+  good "shift.shlSat.clamp" (shift .shlSat) [u8 200, u3 1] (u8 255),
+  good "shift.shlSat.signed" (shift .shlSat tI8) [i8 (-100), u3 1] (i8 (-128)),
+  -- `<<|` takes any count: past the width a nonzero operand saturates.
+  good "shift.shlSat.count" (bin tU8 tU8 (.shift .shlSat)) [u8 1, u8 200] (u8 255),
+  good "shift.shlSat.count.zero" (bin tU8 tU8 (.shift .shlSat)) [u8 0, u8 200] (u8 0),
+  good "shift.shlExact" (shift .shlExact) [u8 3, u3 2] (u8 12),
+  bad "shift.shlExact.lost" (shift .shlExact) [u8 200, u3 1] .illegal,
+  bad "shift.shlExact.sign" (shift .shlExact tI8) [i8 100, u3 1] .illegal,
+  good "shift.shlExact.signed" (shift .shlExact tI8) [i8 (-3), u3 2] (i8 (-12)),
+  good "shift.shrExact" (shift .shrExact) [u8 12, u3 2] (u8 3),
+  bad "shift.shrExact.lost" (shift .shrExact) [u8 13, u3 2] .illegal,
+  good "shift.shrExact.signed" (shift .shrExact tI8) [i8 (-12), u3 2] (i8 (-3)),
+  -- A count is a natural number: a signed constant that is negative has no meaning.
+  good "shift.count.signed" (un tU8 tU8 (.shift .shl · (.int tI8 2))) [u8 3] (u8 12),
+  stuckOn "shift.count.negative" (un tU8 tU8 (.shift .shlSat · (.int tI8 (-1)))) [u8 1],
+  stuckOn "shift.width" (bin2 tU32 tU3 tU8 (.shift .shl)) [u32 1, u3 1],
+  -- The result of a bit count is as wide as its instruction's type, here `u4`.
+  good "count.clz" (un tU8 tU4 (.countBits .clz)) [u8 1] (u4 7),
+  good "count.clz.zero" (un tU8 tU4 (.countBits .clz)) [u8 0] (u4 8),
+  good "count.clz.odd" (un tU7 tU3 (.countBits .clz)) [u7 1] (u3 6),
+  good "count.ctz" (un tU8 tU4 (.countBits .ctz)) [u8 8] (u4 3),
+  good "count.ctz.zero" (un tU8 tU4 (.countBits .ctz)) [u8 0] (u4 8),
+  good "count.pop" (un tU8 tU4 (.countBits .popcount)) [u8 7] (u4 3),
+  good "count.pop.signed" (un tI8 tU4 (.countBits .popcount)) [i8 (-1)] (u4 8),
+  good "permute.byteSwap" (un tU32 tU32 (.permuteBits .byteSwap)) [u32 0x01020304] (u32 0x04030201),
+  good "permute.byteSwap.16" (un tU16 tU16 (.permuteBits .byteSwap)) [u16 0x0102] (u16 0x0201),
+  stuckOn "permute.byteSwap.bits" (un tU7 tU7 (.permuteBits .byteSwap)) [u7 1],
+  good "permute.bitReverse" (un tU8 tU8 (.permuteBits .bitReverse)) [u8 6] (u8 96),
+  good "permute.bitReverse.signed" (un tI8 tI8 (.permuteBits .bitReverse)) [i8 1] (i8 (-128)),
+  -- `@abs` is unsigned, so that of `minInt` fits; an unsigned operand is its own.
+  good "abs.int" (un tI8 tU8 .abs) [i8 (-5)] (u8 5),
+  good "abs.int.positive" (un tI8 tU8 .abs) [i8 5] (u8 5),
+  good "abs.int.min" (un tI8 tU8 .abs) [i8 (-128)] (u8 128),
+  good "abs.int.unsigned" (un tU8 tU8 .abs) [u8 200] (u8 200),
+  good "overflow.add" (bin tU8 tOvU8 (.withOverflow .add)) [u8 3, u8 4] (.ofList [u8 7, u1 0]),
+  good "overflow.add.wraps" (bin tU8 tOvU8 (.withOverflow .add)) [u8 200, u8 100] (.ofList [u8 44, u1 1]),
+  good "overflow.sub" (bin tU8 tOvU8 (.withOverflow .sub)) [u8 5, u8 3] (.ofList [u8 2, u1 0]),
+  good "overflow.sub.wraps" (bin tU8 tOvU8 (.withOverflow .sub)) [u8 3, u8 5] (.ofList [u8 254, u1 1]),
+  good "overflow.mul" (bin tU8 tOvU8 (.withOverflow .mul)) [u8 3, u8 5] (.ofList [u8 15, u1 0]),
+  good "overflow.mul.wraps" (bin tU8 tOvU8 (.withOverflow .mul)) [u8 20, u8 20] (.ofList [u8 144, u1 1]),
+  -- The signedness of the flag is the result type's.
+  good "overflow.add.signed" (bin tI8 tOvI8 (.withOverflow .add)) [i8 100, i8 100] (.ofList [i8 (-56), u1 1]),
+  good "overflow.add.signed.fits" (bin tI8 tOvI8 (.withOverflow .add)) [i8 (-1), i8 1] (.ofList [i8 0, u1 0]),
+  good "overflow.flag" (fn #[tU8, tU8] #[⟨2, tOvU8, .withOverflow .add (.inst 0) (.inst 1)⟩,
+    ⟨3, tU1, .structFieldVal (.inst 2) 1⟩, ret 4 (.inst 3)]) [u8 200, u8 100] (u1 1),
+  good "overflow.shl" (bin2 tU8 tU3 tOvU8 .shlWithOverflow) [u8 3, u3 2] (.ofList [u8 12, u1 0]),
+  good "overflow.shl.lost" (bin2 tU8 tU3 tOvU8 .shlWithOverflow) [u8 200, u3 1] (.ofList [u8 144, u1 1]),
+  good "overflow.shl.sign" (bin2 tI8 tU3 tOvI8 .shlWithOverflow) [i8 64, u3 1] (.ofList [i8 (-128), u1 1]),
+  bad "overflow.shl.count" (bin2 tU7 tU3 tOvU7 .shlWithOverflow) [u7 1, u3 7] .illegal,
+  -- A result that is no pair of the operands' type and a `u1`, or of vectors of one length.
+  stuckOn "overflow.type.int" (bin tU8 tU8 (.withOverflow .add)) [u8 1, u8 2],
+  stuckOn "overflow.type.flag" (bin tU8 tTup (.withOverflow .add)) [u8 1, u8 2],
+  stuckOn "overflow.type.mixed" (bin tV4U8 tOvMixed (.withOverflow .add)) [vU8 [1, 2, 3, 4], vU8 [1, 2, 3, 4]],
+  stuckOn "overflow.type.length" (bin tV2U8 tOvLen (.withOverflow .add)) [vU8 [1, 2], vU8 [1, 2]],
+  -- On vectors, lane by lane; the overflow builtins give a vector of results and one of flags.
+  good "vec.shift.shl" (bin2 tV4U8 tV4U3 tV4U8 (.shift .shl)) [vU8 [1, 3, 200, 255], .ofList [u3 0, u3 2, u3 1, u3 7]]
+    (vU8 [1, 12, 144, 128]),
+  bad "vec.shift.count" (bin2 tV4U7 tV4U3 tV4U7 (.shift .shr))
+    [.ofList [u7 1, u7 2, u7 3, u7 4], .ofList [u3 0, u3 1, u3 7, u3 0]] .illegal,
+  good "vec.count.clz" (un tV4U8 tV4U4 (.countBits .clz)) [vU8 [0, 1, 128, 16]] (.ofList [u4 8, u4 7, u4 0, u4 3]),
+  good "vec.permute.bitReverse" (un tV4U8 tV4U8 (.permuteBits .bitReverse)) [vU8 [1, 2, 6, 255]]
+    (vU8 [128, 64, 96, 255]),
+  good "vec.abs" (un tV4I8 tV4U8 .abs) [vI8 [-1, 5, -128, 0]] (vU8 [1, 5, 128, 0]),
+  good "vec.overflow.add" (bin tV4U8 tOvV4U8 (.withOverflow .add)) [vU8 [200, 1, 255, 0], vU8 [100, 1, 1, 0]]
+    (.ofList [vU8 [44, 2, 0, 0], .ofList [u1 1, u1 0, u1 1, u1 0]]),
+  good "vec.overflow.mul.signed" (bin tV4I8 tOvV4I8 (.withOverflow .mul)) [vI8 [-128, 2, 16, -1], vI8 [-1, 3, 8, 1]]
+    (.ofList [vI8 [-128, 6, -128, -1], .ofList [u1 1, u1 0, u1 1, u1 0]]),
+  good "vec.overflow.shl" (bin2 tV4U8 tV4U3 tOvV4U8 .shlWithOverflow)
+    [vU8 [1, 200, 3, 255], .ofList [u3 7, u3 1, u3 2, u3 0]]
+    (.ofList [vU8 [128, 144, 12, 255], .ofList [u1 0, u1 1, u1 0, u1 0]]),
+  -- A register local beside such an operation stays one.
+  inRegs "beside.shift" (localFn #[⟨4, tU8, .shift .shl (.inst 3) (.inst 0)⟩,
+    ⟨5, tOvU8, .withOverflow .add (.inst 3) (.inst 0)⟩, ⟨6, tOvU8, .shlWithOverflow (.inst 3) (.inst 0)⟩,
+    ⟨7, tU4, .countBits .clz (.inst 3)⟩, ⟨8, tU8, .permuteBits .bitReverse (.inst 3)⟩]) true]
+  ++ (usesOf (.inst 1)).filterMap fun (n, op) =>
+    if ["shift", "overflow", "shl.overflow", "count", "permute"].contains n then
+      some (inRegs s!"use.{n}" (localFn #[⟨4, tU8, op⟩]) false) else none
+
 /-! ## Globals -/
 
 /-- A named global `n` (a `var` unless `isConst`). -/
@@ -3412,7 +3543,7 @@ def nativeRows : List String :=
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
-  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ globalChecks ++
+  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ nameChecks ++ nullChecks ++ atomicChecks ++ handleChecks
 
 /-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
