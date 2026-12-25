@@ -15,8 +15,8 @@
 #     every library and executable of lakefile.toml and every tracked module of each library
 #     without explicit roots, whether or not a library root imports it (the per-check builds,
 #     `lean-deps.py --build FILES`, derive their modules the same way);
-#   - tests/diff: its Outcome, ScheduleSearch, Concurrent and ListsEnvironment libraries (its executables link
-#     archives that scripts/diff.sh builds with Zig; diff.sh builds them on use);
+#   - tests/diff: the Outcome, ScheduleSearch, Concurrent and ListsEnvironment libraries (its
+#     executables link archives that scripts/diff.sh builds with Zig; diff.sh builds them on use);
 #   - the standalone Lean files (`lean-deps.py --elaborate`): every tracked .lean file outside the
 #     libraries that imports only Lean and this package (strength logs, proof-client fixtures,
 #     tutorials) is elaborated with `lake env lean`; the negative controls in
