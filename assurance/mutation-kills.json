@@ -9436,6 +9436,104 @@
         "target": "tests/roadmap/spawn-failure/check.sh"
       }
     },
+    "tests/roadmap/std-sha2/mutations.py#big-sigma0-amount": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#big-sigma1-amount": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#big-sigma1-amount-512": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#block-index-fixed": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#block-word-unswapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#ch-or": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#constant-truncated": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#maj-and": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#register-shifted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#round-word-repeated": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#schedule-lag": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#small-sigma0-shift": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#state-not-added": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
+    "tests/roadmap/std-sha2/mutations.py#sum-as-difference": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/std-sha2/check.sh"
+      },
+      "block_sha256": "fd55a096e2ebe2bea4235da74213e4852348ab0f48be16cb610c772ed4491236"
+    },
     "tests/roadmap/thread-locals/ThreadLocals/Runtime.lean#immortal-instance": {
       "block_sha256": "4b627a800f5f01bf70f3da48f7fffacf10b799c5e3108665456843a2f8407ac0",
       "killed_by": {

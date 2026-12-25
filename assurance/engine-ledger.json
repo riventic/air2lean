@@ -3035,6 +3035,42 @@
    "request": "**`omegaFactsOn` (Auto.lean) runs `mkAppM` on a split term that names an unknown which the current metavariable context does not declare**: `PANIC at Lean.MetavarContext.getDecl … unknown metavariable`, reached by `tryUpd` → `closePre` → `closeEntail'` → `arithGoals` → `omegaFactsOn` → `mkAppM`. Seen only in a walk that fails: the panic returns a default, the walk goes on and reports its open goals, and the kernel checks every proof, so it is no soundness defect; but the message hides the real one, and a proof that needs the fact would be lost. Reproducer: the mutant `arena-retain-node-dropped` of tests/roadmap/alloc-arena/mutant.sh with `--messages FILE` (six such messages in `ArenaSpec.Loop66`; the same six without the change of #item-read-ranks-after-free-atom). Not known: which step keeps the unknown (`proveClosed`, the proof cache, tests for it with `mctx.decls.contains`).",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "invgen-indexed-fill",
+   "title": "invgen has no invariant for an array filled by index, nor for one array added into another",
+   "status": "open",
+   "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
+   "progress": "",
+   "request": "`air2lean-invgen` offers nothing for the six loops of `std.crypto.hash.sha2`'s `round` (SHA-256 and SHA-512). It gives up on each with \"a pointer projection of a parameter that is not an item at a literal index\" (run on the module `StdSha2.Gen`, 2026-12-25): the loop functions take the array's pointer and form `p.elem size i` at the counter. The loops are: `w[i] = f(i)` over an `undefined` local array (the block's words); `w[i] = g(w[i-16], w[i-15], w[i-7], w[i-2])` over the same array; `s[i] += v[i]` over an owned array. Wanted: accept a projection at the counter, and two families. (a) A region filled in order, `ws.size = S ∧ FirstItems f ws i` (ZigLean/Sep/Mem/Items.lean), with `f` the recurrence read off the stored value. (b) An array updated item by item, `u[j] = if j < i then h[j] + v[j] else h[j]` for the read and stored values of the body. The specification supplies `f` when the body does not determine it (here the byte swap of a loaded word against the big-endian word of FIPS 180-4). `update` and `final` of the same file are further off: \"the struct that parameter 0 points to is 2 translated structures, not one\" (SHA-256 and SHA-512 have the same field names) and \"an unsupported lifted step: @Zig.mul\".",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
+   ],
+   "deletion_plan": "Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py)."
+  },
+  {
+   "id": "union-payload-load-first",
+   "title": "a load of an array item tries the tagged-union payload rule before the field rule",
+   "status": "open",
+   "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
+   "progress": "",
+   "request": "A `load T b (p.elem k i)` at a literal index from an owned `[n]T` closes by `FTotalTriple.encField_loadElem`, but `unionPayload_load0` is tried first and fails on every load, after it has unfolded the array's encoding. In a tail call of std's SHA-256 `round` (about 130 loads) it is more than half of the walk: 367k heartbeats, and 158k with `encField_loadElem` named first in the `fsym` call. Wanted: reject the union rule from the head of the owned value's type before its premises are searched.",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
+   ],
+   "deletion_plan": "Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean."
+  },
+  {
+   "id": "fsym-step-budget",
+   "title": "a walk of straight-line code stops after 400 steps",
+   "status": "open",
+   "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
+   "progress": "",
+   "request": "`fsym` gives every walk a fixed fuel of 400 steps (`walk g user extra 400`, ZigLean/Sep/Fsym/Auto.lean), about one for each load, store and call. The software `round` of SHA-256 is 64 unrolled rounds of about 28 steps: one walk stops in round 14 with \"out of fuel (step budget exhausted)\". Nothing else is missing. `fsym` inlines the translation's tail calls, and with the walk started again on the goal that is left, five times in all, `round256_spec` closes without a contract or a name of a tail call: 2.4M heartbeats, 0.5M to 0.7M for each 400 steps, so the cost is linear (measured 2026-12-25 on 0.17.1). Wanted: a budget that the caller can raise, like `maxHeartbeats` (an option with 400 as its default), or no budget of its own where the heartbeat limit already bounds the walk.",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
+   ],
+   "deletion_plan": "Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function."
   }
  ],
  "mechanisms": [

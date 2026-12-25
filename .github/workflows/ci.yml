@@ -2068,6 +2068,16 @@ jobs:
           AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
         run: bash tests/roadmap/queue-adt/check.sh
 
+      # A02: std's software SHA-2. Exports of every version, the 0.17.1 and 0.16.0 `round` proved equal
+      # to FIPS 180-4 with one proof text, mutants that fail it, and the compiled code of stock 0.17.1
+      # against the translation (docs/research/A02.md).
+      - name: std's software SHA-2 (A02)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        run: |
+          set -euo pipefail
+          bash tests/roadmap/std-sha2/check.sh
+          bash tests/roadmap/std-sha2/native.sh --native "$GITHUB_WORKSPACE/host-zig/zig"
+
       # P04: finite maps behind an interface: two implementations of map.zig meet the library's
       # map contract (MapIface.lean), the clients are proved once from it and instantiated, over
       # every Zig version's translation; seeded mutants fail; the native run with stock 0.17.1.

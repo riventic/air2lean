@@ -222,6 +222,12 @@ name = "Outcomes"
 srcDir = "outcome-taxonomy"
 globs = ["Outcomes.+"]
 
+# A02: std's software SHA-2 against FIPS 180-4 (std-sha2/check.sh).
+[[lean_lib]]
+name = "StdSha2"
+srcDir = "std-sha2"
+globs = ["StdSha2.+"]
+
 # The strength logs that import a fixture library's module (the others import only ZigLean and
 # Proofs and are elaborated by CI's strength-log step).
 [[lean_lib]]

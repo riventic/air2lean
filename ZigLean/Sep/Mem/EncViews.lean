@@ -1,5 +1,4 @@
-import ZigLean.Sep.Fsym.AutoRules
-import ZigLean.ByteViews
+import ZigLean.Sep.Mem.Typed
 
 /-!
 # Representation views of typed values (`EncField` beyond a struct's fields)
@@ -98,35 +97,6 @@ simproc ↓ [fsym_arith] toNatAppend (BitVec.toNat _) := fun e => do
 end Zig
 
 namespace Zig
-
-/-- **Item `i` of an array** (`[n]T`, any item type, any encoding of it): its bytes are those of
-item `i` (`i * Enc.size α` on), and bytes written there that decode to `x` make the array
-`v.set i x`. -/
-theorem EncField.vectorElem {α : Type} [Enc α] {n i : Nat} (hi : i < n) :
-    EncField (Vector α n) α (i * Enc.size α) (fun v => v[i]) (fun v x => v.set i x) where
-  fit := by
-    show i * Enc.size α + Enc.size α ≤ n * Enc.size α
-    rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hi
-  get_dec _ hd := vector_decode_iff.mp hd i hi
-  set_dec {bs cs s v} hs hd hc hv := by
-    have hs : bs.size = n * Enc.size α := hs
-    have hle : ∀ j, j < n → j * Enc.size α + Enc.size α ≤ bs.size := fun j hj => by
-      rw [hs, ← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hj
-    have hfit : i * Enc.size α + cs.size ≤ bs.size := hc ▸ hle i hi
-    refine vector_decode_iff.mpr fun j hj => ?_
-    by_cases hij : i = j
-    · subst hij
-      have e := extract_writeBytes bs (i * Enc.size α) cs hfit
-      rw [hc] at e
-      rw [e, hv, Vector.getElem_set_self]
-    · have hd' : i * Enc.size α + cs.size ≤ j * Enc.size α ∨
-          j * Enc.size α + Enc.size α ≤ i * Enc.size α := by
-        rw [hc]
-        rcases Nat.lt_or_gt_of_ne hij with h | h
-        · left; rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ h
-        · right; rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ h
-      rw [extract_writeBytes_disjoint bs _ cs _ _ hfit (hle j hj) hd',
-        vector_decode_iff.mp hd j hj, Vector.getElem_set_ne _ _ hij]
 
 /-- **The bytes at `o` of an array inside one item**: the item (`h` by `EncField.refl`) or a view
 of the item. -/
@@ -235,5 +205,18 @@ decoded as the `u8` 1 but not as the low byte of a `u16`, so no `EncField` held 
 neither place now, and the view holds. -/
 theorem decode_part_eight : (Enc.decode (#[.part 8 1] : Array Byte) : Result (BitVec 8)) =
     throw .unspecified := rfl
+
+open Lean Meta Simp in
+/-- An item of an array after a store, both at literal indices: `(xs.set i x)[j]` is `x` or `xs[j]`. So a
+load reads the value stored at its own item, and the item that no store reached as the array had it. -/
+simproc [fsym_norm] vectorGetSet (getElem (Vector.set _ _ _ _) _ _) := fun e => do
+  let_expr getElem _ _ _ _ _ vs j hj := e | return .continue
+  let_expr Vector.set α n xs i x hi := vs | return .continue
+  let (some i', some j') := (← getNatValue? i, ← getNatValue? j) | return .continue
+  if i' == j' then
+    return .visit { expr := x, proof? := some (← mkAppOptM ``Vector.getElem_set_self #[α, n, xs, i, x, hi]) }
+  let ne ← mkDecideProof (← mkAppM ``Ne #[i, j])
+  let pf ← mkAppOptM ``Vector.getElem_set_ne #[α, n, i, j, xs, x, hi, hj, ne]
+  return .visit { expr := (← inferType pf).appArg!, proof? := some pf }
 
 end Zig
