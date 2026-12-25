@@ -11,11 +11,15 @@ translator binds) gives the `i`-th clock read of the run `Env.clock k i` and cou
 So OSK-01 is ENV-02's clock with the run's read count as the state (`Ops.withOsClock`, for any
 I/O operations): `readClock_withOsClock` is the read, and `withOsClock_contract` gives the
 contract from the clock conjunct of `Os.Env.Valid` (`Os.Env.ClockMono`) and the contract of the
-I/O operations (decision of 2026-12-17, PR #1138). What this does not give: the host installed in
-`Zig.Mem` (`Mem.host`) and the run's read count (`Mem.os.clockReads`) are two places, and nothing
-yet keeps a host state equal to `(s, clockReads)` along a run; that tie is the environment
-resource of engine-ledger row `env-host-resource`, so a client proved against `Contract` does not
-yet speak about translated `clock_gettime`.
+I/O operations (decision of 2026-12-17, PR #1138).
+
+The host installed in `Zig.Mem` (`Mem.host`) and the run's read count (`Mem.os.clockReads`) are two
+places, and no invariant ties them: a client proved against `Contract` for the installed host says
+nothing about translated `clock_gettime`. The full-state logic owns the two apart, as the
+environment fragments `hostOwn H` and `clockOwn n` (docs/sep-full-state.md §Environment fragments).
+Translated clock code is proved over `clockOwn` with the rules of `ZigLean/Sep/Os/EnvClock.lean`,
+down to OSK-01 (`now_slot`, tests/roadmap/io-clock). `clockOwn` is exclusive, so these proofs are
+about one thread that reads the clocks at a time (engine-ledger row `env-host-resource`).
 -/
 
 namespace Zig.Env

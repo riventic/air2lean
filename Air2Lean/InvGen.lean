@@ -2699,8 +2699,8 @@ def finish (ns : Name) (c : Cand) : MetaM LoopOut := do
 
 /-- A family of loops that is read in a module of its own (`Air2Lean/InvGenOffer.lean`, `InvGenKeep.lean`,
 `InvGenConsume.lean`): the definitions of the loop `body` with the exit test `again` in the namespace
-`ns`, from the given contracts, or `none` if the loop is not of the family's kind (the other families then read it). It
-throws why a loop of its kind has no invariant. -/
+`ns`, from the given contracts, or `none` if the loop is not of the family's kind. It throws why a loop
+of its kind has no invariant; the other families read that loop too (`genLoop`). -/
 abbrev Family := (ns body again : Name) → (contracts : Array (Name × Name)) → MetaM (Option LoopOut)
 
 /-- The invariant `body.inv`, measure `body.meas` and exit post `body.post` of the loop `body`
@@ -2709,24 +2709,33 @@ post) as source text with the pruning decisions, or why there are none; then its
 definitions `body.credits.inv` and `body.credits.post` with the record's entry for them
 (`creditOf`). Each loop has its own heartbeat budget: the walks of the loops before it do not
 count. `deps`: the generated definitions of the inner loops that the body runs (`Cand.deps`).
-`families`: the families that are asked first. -/
+`families`: the families that are asked first, in turn. A loop that none takes has the reason of the first
+that read it as one of its kind. -/
 def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (deps := "")
     (module : Name := .anonymous) (pointees : Pointees := #[]) (families : Array Family := #[]) :
     MetaM (Except String LoopOut) :=
   -- (a heartbeat or recursion limit, too, only costs this loop its invariant)
   withCurrHeartbeats <| tryCatchRuntimeEx
     (do
+      let mut why : Option Exception := none
+      let s ← saveState
       for family in families do
-        if let some out ← family ns body again contracts then return .ok out
-      if (← groupOf? body).isSome then
-        throwError "its body is run through the recursion of a group of functions: only a statement of the \
-          function that runs it gives it an invariant"
-      let c := { ← candLoop ns body again module pointees with deps }
-      -- a file generated with contracts holds the loops that call by them; the others are in
-      -- the module's file generated without contracts
-      if !contracts.isEmpty then
-        throwError "no call by one of the given contracts (a loop of the file generated without them)"
-      return .ok (← finish ns c))
+        try
+          if let some out ← family ns body again contracts then return .ok out
+        catch ex =>
+          s.restore
+          why := why <|> some ex
+      try
+        if (← groupOf? body).isSome then
+          throwError "its body is run through the recursion of a group of functions: only a statement of the \
+            function that runs it gives it an invariant"
+        let c := { ← candLoop ns body again module pointees with deps }
+        -- a file generated with contracts holds the loops that call by them; the others are in
+        -- the module's file generated without contracts
+        if !contracts.isEmpty then
+          throwError "no call by one of the given contracts (a loop of the file generated without them)"
+        return .ok (← finish ns c)
+      catch ex => throw (why.getD ex))
     fun ex => return .error (← ex.toMessageData.toString)
 
 /-- A generated allocator state (`Air2Lean.InvGen.statesOf`): its struct (its creator where the

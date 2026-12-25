@@ -11,6 +11,14 @@ path = "../.."
 [[lean_lib]]
 name = "Outcome"
 
+# The environment of an open translation: the harnesses' TestAllocator, translated (generated;
+# lists/environment.zig), and its use by a harness.
+[[lean_lib]]
+name = "ListsEnvironment"
+
+[[lean_lib]]
+name = "TestAllocator"
+
 [[lean_lib]]
 name = "ScheduleSearch"
 

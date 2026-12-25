@@ -378,6 +378,28 @@ theorem Fits.live (hW : W.Fits L P U ok) {G : ThreadId → γ} {m : Mem} (ht : E
     · exact hW.joins_sx _ h hsx
   · exact hl h0
 
+/-- **A thread with the waiter's role that is out of the event's code and of the lock's keeps the
+waiting bit**: the protocol admits its step into the event's wait (`FLock.Fits.enterWait`), and a
+waiter in it has done its `add(1)` (`Inv.wx`). So a thread whose wait slept has to be `gone` for
+the lock while it resets the group (`WaitGroupImpl.reset_wp` at `L.ph gr = .gone`): the event's
+invariant names it as the writer of `waiting` (`FEvent.Inv.wby`), so it keeps the role until the
+event's reset, and the store of 0 before that clears the waiting bit. It comes back to the lock by
+`FLock.Inv.back`. -/
+theorem Fits.waiter_out (hW : W.Fits L P U ok) {G : ThreadId → γ} {m : Mem} (hi : P.inv G m)
+    (hwx : E.wx (G t)) (he : E.ph (G t) = .out) (hl : L.ph (G t) = .out) : W.wa G = true := by
+  have hi' : P.inv (upd G t (G t)) m := by rw [upd_same]; exact hi
+  obtain ⟨hone, hhb⟩ := hW.entry hwx hi'
+  have hI := hW.invG (hW.toFits.enterWait he hl hwx hone hhb hi')
+  have hwa : W.wa (upd G t (E.set (G t) .w0)) = true :=
+    (hI.wx t (by rw [upd_self]; exact (E.wx_set _ _).mpr hwx)).resolve_right fun h => by
+      rw [upd_self, E.ph_set] at h; cases h.2
+  have h1 := hI.old_toNat hI.gv
+  have h2 := (hW.invG hi).old_toNat hI.gv
+  rw [h1, hwa] at h2
+  cases h : W.wa G
+  · rw [h] at h2; simp at h2; omega
+  · rfl
+
 /-- **A waiter that entered the event at `g` and sleeps while a finish is pending is in no
 deadlock**: the client's premise of `WaitGroupImpl.wait_wp`, for the thread's own place in the
 client (`FEvent.Moved`). -/

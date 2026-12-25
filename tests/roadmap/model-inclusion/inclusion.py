@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """W3 gate: every native result with a REAL std allocator or `std.Io` is a model outcome.
 
-The differential test compares each model run with a hand-written mirror of the model
-(`common.TestAllocator`), so it cannot show that the model includes what the real std code
-does. This gate runs the allocator and `std.Io` examples natively with real implementations
+The differential test runs the lists with an allocator of its own on both sides
+(`common.TestAllocator`, translated for the model), so it cannot show that its outcomes include
+those with a std allocator. This gate runs the allocator and `std.Io` examples natively with real implementations
 and requires outcome-set inclusion (native result in the model's outcomes), not equality:
 
 * `lists` (each input line) with `page_allocator`, `FixedBufferAllocator`, `ArenaAllocator`

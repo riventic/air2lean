@@ -299,6 +299,26 @@ def main (args : List String) : IO Unit := do
     expectError (ModelRegistry.parse (fillDoc (← get <| fillEntry effects fp)).compress) part
   let scalarFootprint ← get <| ModelRegistry.parse (fillDoc (← get <| fillEntry "tracked" (footprintJson [1] [0]))).compress
   expectError (ModelRegistry.check scalarFootprint raw.profile #[fillFunc]) "footprint parameter 1 is not a pointer"
+  -- §Pointer width: a family is taken at the profile's width; a row without the field and one with 64
+  -- give the output of the 64-bit model. The CLI cases at 32 bits: tests/roadmap/registry-width.
+  let widthRow (width : Json) : Except String (Array ModelBinding) := do
+    let fields := (← (← fillEntry "tracked" (footprintJson [] [0])).getObj?).toArray.toList
+    ModelRegistry.parse (fillDoc (Json.mkObj (fields ++ [("pointer_width", width)]))).compress
+  let family ← get <| widthRow (.str "target")
+  require (decide (((emit #[fillFunc] "FillClient" "" family).splitOn
+    "(_root_.FillExample.fill Zig.PtrWidth.w64)").length > 1)) "width family at the profile's width"
+  require (emit #[fillFunc] "FillClient" "" (← get <| widthRow (toJson (64 : Nat))) ==
+    emit #[fillFunc] "FillClient" "" fillModels) "pointer_width 64 is the default"
+  expectError (widthRow (toJson (32 : Nat))) "unsupported pointer_width 32"
+  let profile32 := { raw.profile with pointerBits := 32 }
+  let at32 (models : Array ModelBinding) := models.map ({ · with profile := profile32 })
+  expectError (ModelRegistry.check fillModels profile32 #[fillFunc])
+    "the row is for 64-bit pointers, the program has 32-bit pointers"
+  expectError (ModelRegistry.check (at32 fillModels) profile32 #[fillFunc])
+    "its declarations are stated for 64-bit pointers"
+  -- The rules of the OS primitives (ENV-03, OSM-*) are stated for 64-bit targets.
+  expectError (ModelRegistry.check ((at32 family).map ({ · with symbol := "os.linux.write" })) profile32
+    #[fillFunc]) "the OS primitives are modelled for 64-bit targets only"
   let fillReport := ModelRegistry.report fillModels
   require ((((fillReport.getObjValD "bindings").getArrVal? 0).toOption.getD .null).getObjValD "footprint" ==
     footprintJson [] [0]) "report lists the declared footprint"

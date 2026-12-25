@@ -12,6 +12,8 @@ Kernel-checked, for every program and call oracle:
   so no equality either. For a base outside its block and a failing check, the function before
   the move is `.illegal` at the formation (`sink_before`) and the function after panics at the
   check (`sink_after`). What holds is `≼` (`sink_ub`, an instance of `Sink.execFunc_sink`).
+* `cast_not_refined`, `cast_ub`: the same for a pointer cast. The cast of a null C pointer to a plain
+  pointer is `.illegal` before the null check, which panics after the move.
 * `call_not_ub`: moving a pointer formation past a call is not even `≼` for every oracle. `Sem`
   forms a pointer on the memory at that point (`Zig.ptrProject` reads the base's block), and an
   oracle is any memory step: after one that takes the block away, the formation that had a
@@ -70,8 +72,8 @@ def moved : InstId → Bool := (· == 3)
 
 theorem sinkAt_moves (t : TyId) : Sink.sinkFunc moved (sinkBeforeAt t) = sinkAfterAt t := by
   simp [Sink.sinkFunc, Walk.func, Walk.body, Walk.inst, Func.withBody, Sink.sinkHead,
-    Sink.passable, Sink.passOp, quiet, formation, checkBody, panicHead, freeBody, freeInst, freeOp,
-    opVals, clearOf, freeVal, sinkBeforeAt, sinkAfterAt, formed, check, fn, moved]
+    Sink.passable, Sink.passOp, Sink.makesPtr, quiet, formation, checkBody, panicHead, freeBody,
+    freeInst, freeOp, opVals, freeVal, sinkBeforeAt, sinkAfterAt, formed, check, fn, moved]
 
 /-- What holds for the move is `≼`, whatever the pointer's type is: the function before is stuck,
 illegal, or has the outcome of the function after, for every program, oracle, argument list and
@@ -121,25 +123,71 @@ theorem sink_after (prog : Prog) (o : Oracle) :
       hf, air_sem] <;> decide +kernel
 
 open Lean.Order in
-/-- Moving the formation past the check is no refinement: before the move the function is
-illegal at the formation, after it the function panics at the check. -/
-theorem sink_not_refined (prog : Prog) (o : Oracle) :
-    ¬ (execFunc prog o sinkBefore sinkArgs ⊑ execFunc prog o sinkAfter sinkArgs) := by
+/-- A function that is illegal where another panics is not `⊑` it. -/
+theorem not_refined {α : Type} {x y : Zig.MemM α} (hb : outcome x mem = some (some .illegal))
+    (ha : outcome y mem = some (some .unreachable)) : ¬ (x ⊑ y) := by
   intro h
-  have hb := sink_before prog o
-  have ha := sink_after prog o
-  have hle : (execFunc prog o sinkBefore sinkArgs).run mem ⊑
-      (execFunc prog o sinkAfter sinkArgs).run mem := h mem
+  have hle : x.run mem ⊑ y.run mem := h mem
   have heq := Result.eq_of_le hle fun hs => by simp only [outcome, hs] at hb; cases hb
   simp only [outcome, heq] at hb
   simp only [outcome] at ha
   rw [ha] at hb
   cases hb
 
+open Lean.Order in
+/-- Moving the formation past the check is no refinement: before the move the function is
+illegal at the formation, after it the function panics at the check. -/
+theorem sink_not_refined (prog : Prog) (o : Oracle) :
+    ¬ (execFunc prog o sinkBefore sinkArgs ⊑ execFunc prog o sinkAfter sinkArgs) :=
+  not_refined (sink_before prog o) (sink_after prog o)
+
 /-- What holds is `≼` (`sinkAt_ub`). -/
 theorem sink_ub (prog : Prog) (o : Oracle) (args : List Value) :
     UbM (execFunc prog o sinkBefore args) (execFunc prog o sinkAfter args) :=
   sinkAt_ub 3 prog o args
+
+/-! ## A pointer cast -/
+
+/-- `c[0..n]` of a C pointer `c` as a pointer to an array: the cast `%3` of `%0` to a plain pointer,
+then the null check on `%4`. -/
+def castBefore : Func :=
+  fn #[6, 5] #[⟨0, 6, .arg 0⟩, ⟨4, 5, .arg 1⟩, ⟨3, 3, .bitcast false (.inst 0)⟩, check, ⟨9, 1, .ret (.inst 3)⟩]
+
+/-- `castBefore` with the cast after the check. -/
+def castAfter : Func :=
+  fn #[6, 5] #[⟨0, 6, .arg 0⟩, ⟨4, 5, .arg 1⟩, check, ⟨3, 3, .bitcast false (.inst 0)⟩, ⟨9, 1, .ret (.inst 3)⟩]
+
+theorem cast_moves : Sink.sinkFunc moved castBefore = castAfter := by
+  simp [Sink.sinkFunc, Walk.func, Walk.body, Walk.inst, Func.withBody, Sink.sinkHead,
+    Sink.passable, Sink.passOp, Sink.makesPtr, ptrCast, Func.ptrTy, Func.plainPtr, Func.nullPtr,
+    plainPtrOf, quiet, formation, checkBody, panicHead, freeBody, freeInst, freeOp, opVals, freeVal,
+    castBefore, castAfter, check, fn, moved, types, layouts, ptrLayout]
+
+/-- The move of a cast is `≼` too. -/
+theorem cast_ub (prog : Prog) (o : Oracle) (args : List Value) :
+    UbM (execFunc prog o castBefore args) (execFunc prog o castAfter args) :=
+  cast_moves ▸ Sink.execFunc_sink moved prog o castBefore args
+
+/-- The null pointer, and the failing null check. -/
+def castArgs : List Value := [.ptr Zig.Ptr.null, .bool false]
+
+theorem cast_before (prog : Prog) (o : Oracle) :
+    outcome (execFunc prog o castBefore castArgs) mem = some (some .illegal) := by
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, castBefore, check, castArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    decide +kernel
+
+theorem cast_after (prog : Prog) (o : Oracle) :
+    outcome (execFunc prog o castAfter castArgs) mem = some (some .unreachable) := by
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, castAfter, check, castArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    decide +kernel
+
+open Lean.Order in
+/-- ... and no refinement: the cast of a null pointer is illegal, and the null check panics. -/
+theorem cast_not_refined (prog : Prog) (o : Oracle) :
+    ¬ (execFunc prog o castBefore castArgs ⊑ execFunc prog o castAfter castArgs) :=
+  not_refined (cast_before prog o) (cast_after prog o)
 
 /-! ## Past a call: not `≼` for every oracle -/
 
@@ -216,6 +264,13 @@ the check and the `ret`. -/
 def rawSinkWith (before after : Array RawInst) : RawFunc :=
   { rawSink with body := rawSink.body.extract 0 4 ++ before ++ rawSink.body.extract 4 6 ++ after ++
       rawSink.body.extract 6 7 }
+
+/-- `c[0..n]` of a C pointer as Sema emits it (`slicelen.cPrefixPtr`): `%3 = ptr_add(%0, 0)`, its cast
+`%10` to a plain pointer, then `between` and the null check. -/
+def rawCast (between : Array RawInst := #[]) : RawFunc :=
+  rawFn #[6, 5] (#[{ inst 0 "arg" 6 with param := some 0 }, { inst 4 "arg" 5 with param := some 1 },
+    inst 3 "ptr_add" 6 #[.inst 0, .int 4 0], inst 10 "bitcast" 3 #[.inst 3]] ++ between ++
+    #[rawCheck, inst 9 "ret" 1 #[.inst 10]])
 
 def rawCall : RawInst := { inst 10 "call" 0 with callee := some (.func "canon.g" false) }
 
@@ -296,7 +351,27 @@ def main : IO Unit := do
   expect "formation past a check that calls a panic handler bound" true
     (pastBy "debug.FullPanic((function 'defaultPanic')).outOfBounds")
   expect "formation past a block that calls another function rejected" false (pastBy "canon.g")
-  -- Only a pointer formation moves.
+  -- A pointer cast moves as a formation does, alone and behind the formation that it casts.
+  let (pre, post) ← IO.ofExcept (decoded Raw.sinkPastChecks rawCast)
+  expect "formation and its cast past a null check bound to ≼" true
+    (CanonCertificate.sinkBound pre post && post.body.map (·.id) == #[0, 4, 5, 3, 10, 9])
+  expect "the certificate's relation of the two is ≼" true
+    (CanonCertificate.boundRel pre post matches some .ub)
+  expect "the kernel-checked cast bound" true (CanonCertificate.sinkBound castBefore castAfter)
+  expect "cast moved earlier rejected" false (CanonCertificate.sinkBound castAfter castBefore)
+  expect "the rewrite keeps a formation and its cast before a call" true
+    (Raw.sinkPastChecks (rawCast #[{ rawCall with id := 11 }]) == rawCast #[{ rawCall with id := 11 }])
+  let castTo (t : TyId) : Inst := ⟨2, t, .bitcast false (.inst 0)⟩
+  let pastCast (label : String) (want : Bool) (between : Array Inst) (before after : Inst) : IO Unit :=
+    expect label want (CanonCertificate.sinkBound (body (#[before] ++ between ++ #[check, ret]))
+      (body (between ++ #[check, after, ret])))
+  pastCast "cast past a check bound" true #[] (castTo 3) (castTo 3)
+  pastCast "cast to an integer past a check rejected" false #[] (castTo 4) (castTo 4)
+  pastCast "cast moved and retyped rejected" false #[] (castTo 3) (castTo 6)
+  pastCast "cast past a store rejected" false #[⟨10, 0, .store (.inst 0) (.int 2 1)⟩] (castTo 3) (castTo 3)
+  pastCast "cast past a call rejected" false #[⟨10, 0, .call (.func "g" false) #[]⟩] (castTo 3) (castTo 3)
+  pastCast "cast past its reader rejected" false #[⟨10, 5, .cmp .eq (.inst 2) (.inst 0)⟩] (castTo 3) (castTo 3)
+  -- Nothing else moves.
   expect "load moved past a check rejected" false
     (CanonCertificate.sinkBound (body #[⟨2, 2, .load (.inst 0)⟩, check, ⟨9, 1, .ret (.inst 2)⟩])
       (body #[check, ⟨2, 2, .load (.inst 0)⟩, ⟨9, 1, .ret (.inst 2)⟩]))

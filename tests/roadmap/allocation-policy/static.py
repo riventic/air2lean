@@ -23,7 +23,7 @@ REQUIRED = ('oracle-even-attempts', 'oracle-by-size', 'oracle-attempt-and-size',
 
 class PolicyChecks(unittest.TestCase):
     def test_mutants_change_exactly_one_real_boundary(self):
-        original = (ROOT / 'tests/diff/common.zig').read_text()
+        original = (MUTATIONS.HARNESS / MUTATIONS.ALLOCATOR).read_text()
         for name in MUTATIONS.MUTANTS:
             mutant = MUTATIONS.mutated(original, name)
             self.assertNotEqual(original, mutant)
@@ -96,29 +96,31 @@ class PolicyChecks(unittest.TestCase):
     def test_gate_builds_imports_first(self):
         gate = (HERE / 'check.sh').read_text()
         build = gate.index('scripts/lean-deps.py --build tests/roadmap/allocation-policy')
-        self.assertLess(build, gate.index('lake env lean --run tests/roadmap/allocation-policy/Oracle.lean'))
+        self.assertLess(build, gate.index('scripts/fixtures.py build AllocPolicy'))
         self.assertIn('AIR2LEAN_ALLOCATION_REPORT_DIR', gate)
 
+    def test_gate_retranslates_the_differentials_allocator(self):
+        """Both sides of the lists differential run `TestAllocator`: the model's side is its
+        translation, compared byte for byte, and neither names the hand-written allocator."""
+        gate = (HERE / 'check.sh').read_text()
+        self.assertIn('cmp "$work/ListsEnvironment.lean" tests/diff/ListsEnvironment.lean', gate)
+        for file in ('tests/diff/ListsEnvironment.lean', 'Proofs/Lists/Gen.lean'):
+            self.assertFalse('Zig.Allocator' in (ROOT / file).read_text(), file)
+
     def test_fixtures_import_no_legacy_logic(self):
-        for fixture in ('Oracle.lean', *(p.relative_to(HERE) for p in (HERE / 'AllocPolicy').glob('*.lean'))):
-            self.assertNotIn('ZigLean.Sep', (HERE / fixture).read_text())
+        for fixture in (HERE / 'AllocPolicy').glob('*.lean'):
+            self.assertNotIn('ZigLean.Sep', fixture.read_text())
 
-    def test_gate_runs_general_policy_checks(self):
-        oracle = (HERE / 'Oracle.lean').read_text()
-        for case in ('oracle-even-indices', 'list-as-oracle', 'budget', 'default-uncapped',
-                     'harness-cap', 'large-dupe', 'append-loop-several-failures'):
-            self.assertIn(case, oracle)
-
-    def test_rawalloc_consults_general_oracle(self):
-        source = (ROOT / 'ZigLean/Mem/Alloc.lean').read_text()
-        self.assertIn('  if m.oracleDenies n then return none', source)
+    def test_default_policy_has_no_cap(self):
         basic = (ROOT / 'ZigLean/Mem/Basic.lean').read_text()
         self.assertIn('maxBytes : Nat := unboundedAllocBytes', basic)
 
     def test_legacy_mutation_still_targets_fail_at(self):
-        source = (ROOT / 'scripts/mutate.sh').read_text()
-        self.assertIn('if m.allocPolicy.maxBytes < n ∨ m.allocs ∈ m.allocPolicy.failures then return none', source)
-        self.assertIn('if m.failAt = some m.allocs ∨ m.allocPolicy.maxBytes < n ∨ m.allocs ∈ m.allocPolicy.failures then return none', source)
+        """`init` stores its `fail_at` argument where mutation (h) drops it."""
+        source = (ROOT / 'tests/diff/ListsEnvironment.lean').read_text()
+        init = source[source.index('\ndef init '):].split('\n\n')[0]
+        self.assertEqual(init.count('Zig.store (α := Option (BitVec 64)) 8 i6 p1\n'), 1)
+        self.assertIn('8 i6 none$', (ROOT / 'scripts/mutate.sh').read_text())
 
 if __name__ == '__main__':
     unittest.main()

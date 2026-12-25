@@ -9,7 +9,9 @@
 #              0.16.0: the same Lean files hold over its translation, with Timed016.lean and
 #              TimedRuns016.lean for the wait with a timeout, whose code differs.
 #              0.15.2, 0.14.1: std's `Thread.WaitGroup` in the translation of group.zig, with `reset`
-#              and `isDone`, meets the contract (GroupSpec.lean), and a run completes (GroupRuns.lean).
+#              and `isDone`, meets the contract (GroupSpec.lean). The client is proved from the
+#              contracts (GroupClient.lean), a run completes (GroupRuns.lean), and each mutant of the
+#              client fails, in the proof and in the run (group_mutations.py).
 #              Standard axioms only. Needs a built translator; builds what the Lean files import: run
 #              it under scripts/build-guard.py. No compiler (`scripts/fixture-exports.py export
 #              event-reuse` makes the exports).
@@ -113,7 +115,7 @@ neg Neg False
 neg TimedNeg "¬(G' 1).snd.Pst" 'Except.error "Timeout" = Except.error "Canceled"' 'FEvent.SleepLive L✝ E✝ P✝ t g'
 python3 -B "$here/mutations.py" run "$root"
 
-# The futex and event instances of Proofs/Threadsync, over this translation.
+# The futex, event and mutex instances of Proofs/Threadsync, over this translation.
 instances() { sed -n '/^-- BEGIN case instances/,/^-- END case instances/p' "Proofs/Threadsync/$1.lean"; }
 for v in 0.15.2 0.14.1; do
   use "$v"
@@ -124,6 +126,7 @@ import EventReuse.Group
 import Proofs.Threadsync.Deadline
 import Proofs.Threadsync.EventCode
 import ZigLean.Sep.Std.ThreadFutexTimed
+import ZigLean.Sep.Std.ThreadMutex
 
 namespace EventReuse.GroupSpec
 
@@ -131,13 +134,15 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Threadsync EventReuse.Group
 
 namespace Futex
 LEAN
-    instances Futex; echo 'end Futex'; instances DeadlineInit; instances Event
+    instances Futex; echo 'end Futex'
+    instances DeadlineInit; instances Event; instances ThreadMutex
     echo 'end EventReuse.GroupSpec'
   } > "$root/EventReuse/GroupBase.lean"
   # GroupBase is made here, so the build of the fixture's own files above does not see its imports.
   python3 -B scripts/lean-deps.py --build "$root/EventReuse/GroupBase.lean"
   build Group; build GroupBase
-  proofs GroupSpec GroupRuns
-  audit GroupSpec GroupRuns
+  proofs GroupSpec GroupClient GroupRuns
+  audit GroupSpec GroupClient GroupRuns
+  python3 -B "$here/group_mutations.py" run "$root"
 done
 echo 'event-reuse: ok'

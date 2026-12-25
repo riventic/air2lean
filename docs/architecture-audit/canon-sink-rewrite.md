@@ -27,7 +27,9 @@ with `%3` after `%5`, panics at the check (`CanonSink.sink_before`, `sink_after`
 
 State: proved up to `≼`. `Sink.execFunc_sink` says, for every function, every set of
 instructions, argument list, memory and oracle, that the function before is stuck, `.illegal`, or
-has the outcome of the function after (`CanonSink.sink_ub` is the instance). Where its binding
+has the outcome of the function after (`CanonSink.sink_ub` is the instance). The same holds for a
+moved pointer cast (`CanonSink.cast_ub`, and `cast_not_refined` for `⊑`), which Sema puts after a
+C pointer's formation. Where its binding
 holds (`CanonCertificate.sinkBound`), `sinkPastChecks` leaves `trusted-Canon` for the
 `ub-refined-Canon` line, which every claim of no illegal behaviour treats as trusted (decision of
 2026-12-17, option C, [canon-drop-rewrites.md](canon-drop-rewrites.md)).

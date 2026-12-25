@@ -1,0 +1,14 @@
+zero-sentinel 0 1 1 0
+zero-sentinel 1 1 2 0
+zero-sentinel 2 1 3 0
+nonzero-sentinel 0 1 1 0
+nonzero-sentinel 1 1 2 0
+nonzero-sentinel 2 1 3 0
+repeated-failure 0 0 1 0
+repeated-failure 1 1 2 0
+repeated-failure 2 0 3 0
+repeated-failure 3 1 4 0
+extra-byte-cap 0 1 1 0
+extra-byte-cap 1 0 2 0
+empty-can-fail 0 0 1 0
+overflow-before-allocation

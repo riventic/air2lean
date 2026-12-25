@@ -13,6 +13,8 @@ Kernel-checked, for every program:
   (an instance of `TrueCheck.execFunc_zeroLe`) and no equality. The rewrite reads the constant's
   type, not `x`'s: for an `x` that is no integer of that width, the function before is stuck at
   the comparison and the function after returns.
+* `both_le`, `both_not_eq`: dropping a `0 <= x` and a repeated comparison of one function is `⊑`
+  (`DupCheck.execFunc_trueChecks`) and no equality.
 * `add_not_ub`: dropping `x <= x + y` and its check is in none of the three relations in `Sem`.
   `Raw.dropTrueChecks` reads the type of the `add`; `Sem`'s comparison takes its sign from the
   static type of its first operand (`Sem.cmpTy?`). For an `x` of a signed type under an unsigned
@@ -157,6 +159,64 @@ theorem zero_not_eq (prog : Prog) (o : Oracle) :
   intro h
   have hb := zero_before prog o
   rw [h, zero_after prog o] at hb
+  cases hb
+
+/-! ## `0 <= x` and a repeated comparison in one function: a refinement, no equality -/
+
+/-- What `dropTrueChecks` drops in `heap.PageAllocator.map` (0.14.1, 0.15.2), on two arguments of the
+type `t`: with `zero`, `0 <= x` and its check; `x == y` and its check; with `dup`, the two again. -/
+def bothAt (t : TyId) (zero dup : Bool) : Func :=
+  fn #[t, t] t (#[⟨0, t, .arg 0⟩, ⟨1, t, .arg 1⟩] ++
+    (if zero then #[⟨4, 5, .cmp .le (.int 2 0) (.inst 0)⟩, check 5 4] else #[]) ++
+    #[⟨10, 5, .cmp .eq (.inst 0) (.inst 1)⟩, check 11 10] ++
+    (if dup then #[⟨20, 5, .cmp .eq (.inst 0) (.inst 1)⟩, check 21 20] else #[]) ++
+    #[⟨9, 1, .ret (.inst 0)⟩])
+
+def bothDropped : InstId → Bool := fun i => i == 4 || i == 5 || i == 20 || i == 21
+
+theorem both_drops_zero (t : TyId) :
+    TrueCheck.zeroLeFunc bothDropped (bothAt t true true) = bothAt t false true := by
+  simp [TrueCheck.zeroLeFunc, TrueCheck.trueFunc, Walk.func, Walk.body, Walk.inst, Func.withBody,
+    TrueCheck.trueHead, TrueCheck.between, TrueCheck.zeroLe, TrueCheck.checkOf, Sink.passOp, checkBody,
+    panicHead, freeBody, freeInst, freeOp, opVals, freeVal, tyOf, bothAt, check, fn, types, bothDropped]
+
+theorem both_drops_dup (t : TyId) :
+    DupCheck.dupFunc bothDropped (bothAt t false true) = bothAt t false false := by
+  simp [DupCheck.dupFunc, DupCheck.dupHead, DupCheck.dupHeadW, DupCheck.dupTail, DupCheck.checkTail,
+    DupCheck.pass, DupCheck.passKind, DupCheck.checkOn, DupCheck.sameCmp, DupCheck.sameCmpOp, DupCheck.sameVal,
+    Walk.func, Walk.body, Walk.inst, Func.withBody, TrueCheck.between, TrueCheck.checkOf, checkBody, panicHead,
+    freeBody, freeInst, freeOp, opVals, freeVal, bothAt, check, fn, bothDropped]
+
+open Lean.Order in
+/-- The drop of both is `⊑`, whatever the type of `x` is (`DupCheck.execFunc_trueChecks`). -/
+theorem both_le (t : TyId) (prog : Prog) (o : Oracle) (args : List Value) :
+    execFunc prog o (bothAt t true true) args ⊑ execFunc prog o (bothAt t false false) args :=
+  DupCheck.execFunc_trueChecks bothDropped prog o _ _ args
+    (by simp [Walk.keeps, Walk.everyBody, Walk.everyInst, Walk.allocAt, bothAt, check, fn])
+    (by
+      rw [both_drops_zero, ← both_drops_dup]
+      exact DupCheck.execFunc_dup bothDropped prog o _
+        (by simp [Walk.keeps, Walk.everyBody, Walk.everyInst, Walk.allocAt, bothAt, check, fn]) args)
+
+theorem both_before (prog : Prog) (o : Oracle) :
+    outcome (execFunc prog o (bothAt 5 true true) [.bool true, .bool true]) mem = none := by
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, bothAt, ↓reduceIte, List.append_toArray, List.cons_append, List.nil_append,
+      check, fn, types, layouts, argsOk, ht, hf, air_sem] <;> decide +kernel
+
+theorem both_after (prog : Prog) (o : Oracle) :
+    outcome (execFunc prog o (bothAt 5 false false) [.bool true, .bool true]) mem = some none := by
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, bothAt, Bool.false_eq_true, ↓reduceIte, List.append_toArray, List.cons_append,
+      List.nil_append, check, fn, types, layouts, argsOk, ht, hf, air_sem] <;> decide +kernel
+
+/-- ... and no equality, for an `x` that is no integer (`zero_not_eq`'s reason). -/
+theorem both_not_eq (prog : Prog) (o : Oracle) :
+    execFunc prog o (bothAt 5 true true) [.bool true, .bool true] ≠
+      execFunc prog o (bothAt 5 false false) [.bool true, .bool true] := by
+  intro h
+  have hb := both_before prog o
+  rw [h, both_after prog o] at hb
   cases hb
 
 /-! ## `x <= x + y`: no relation without value typing -/
@@ -413,6 +473,12 @@ def rawZero : RawFunc :=
   rawFn #[2] 2 #[{ inst 0 "arg" 2 with param := some 0 }, inst 4 "cmp_lte" 5 #[.int 2 0, .inst 0],
     rawCheck 5 4, inst 9 "ret" 1 #[.inst 0]]
 
+/-- `bothAt 2 true true` as raw AIR. -/
+def rawBoth : RawFunc :=
+  rawFn #[2, 2] 2 #[{ inst 0 "arg" 2 with param := some 0 }, { inst 1 "arg" 2 with param := some 1 },
+    inst 4 "cmp_lte" 5 #[.int 2 0, .inst 0], rawCheck 5 4, inst 10 "cmp_eq" 5 #[.inst 0, .inst 1],
+    rawCheck 11 10, inst 20 "cmp_eq" 5 #[.inst 0, .inst 1], rawCheck 21 20, inst 9 "ret" 1 #[.inst 0]]
+
 /-- `addBeforeAt t` as raw AIR. -/
 def rawAddAt (t : TyId) : RawFunc :=
   rawFn #[t, t] 2 #[{ inst 0 "arg" t with param := some 0 }, { inst 1 "arg" t with param := some 1 },
@@ -537,6 +603,33 @@ def main : IO Unit := do
       { post with body := post.body.modify 1 fun i => { i with op := .ret (.int 2 0) } })
   -- The other direction is not the theorem's.
   expect "added check rejected" false (CanonCertificate.zeroLeBound post pre)
+  -- Checks of both kinds in one function (`both_le`): neither theorem's binding alone, their
+  -- composition in `⊑`.
+  let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks rawBoth)
+  expect "0 <= x and a duplicate are the kernel-checked instance" true
+    (same pre (bothAt 2 true true) && same post (bothAt 2 false false))
+  expect "0 <= x and a duplicate not bound to 0 <= x alone" false (CanonCertificate.zeroLeBound pre post)
+  expect "0 <= x and a duplicate not bound to = (both_not_eq)" false (CanonCertificate.dupBound pre post)
+  expect "0 <= x and a duplicate bound to ⊑" true (CanonCertificate.trueChecksBound pre post)
+  expect "the certificate's relation of the two is ⊑" true
+    (CanonCertificate.boundRel pre post matches some .le)
+  expect "0 <= x and a duplicate in the other direction rejected" false
+    (CanonCertificate.trueChecksBound post pre)
+  expect "0 <= x and a duplicate with a changed operand rejected" false
+    (CanonCertificate.trueChecksBound pre
+      { post with body := post.body.modify 4 fun i => { i with op := .ret (.inst 1) } })
+  expect "0 <= x and the only check of a comparison rejected" false
+    (CanonCertificate.trueChecksBound (bothAt 2 true false)
+      (fn #[2, 2] 2 #[⟨0, 2, .arg 0⟩, ⟨1, 2, .arg 1⟩, ⟨9, 1, .ret (.inst 0)⟩]))
+  -- `x == y` on pointers, repeated past a call (`dup_not_ub`), beside a `0 <= z`.
+  let bothPtr (keep : Bool) : Func :=
+    let drop (is : Array Inst) := if keep then is else #[]
+    fn #[3, 3, 2] 3 (#[⟨0, 3, .arg 0⟩, ⟨1, 3, .arg 1⟩, ⟨2, 2, .arg 2⟩] ++
+      drop #[⟨4, 5, .cmp .le (.int 2 0) (.inst 2)⟩, check 5 4] ++
+      #[⟨10, 5, .cmp .eq (.inst 0) (.inst 1)⟩, check 11 10, ⟨30, 0, .call (.func "g" false) #[]⟩] ++
+      drop #[⟨20, 5, .cmp .eq (.inst 0) (.inst 1)⟩, check 21 20] ++ #[⟨9, 1, .ret (.inst 0)⟩])
+  expect "0 <= x and a pointer duplicate past a call not bound" false
+    (CanonCertificate.bound (bothPtr true) (bothPtr false))
   -- `Raw.dropTrueChecks` makes drops that the theorem does not cover (`add_not_ub`, a
   -- duplicate); the binding rejects them.
   let (pre, post) ← IO.ofExcept (decoded Raw.dropTrueChecks (rawAddAt 2))

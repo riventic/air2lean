@@ -2,14 +2,10 @@
 
 Two comparisons ([docs/allocation-policy.md](../../../docs/allocation-policy.md)):
 
-1. **The `std` allocator model and its harness** (`Oracle.lean`, `fixture.zig`, `mutations.py`):
-   Lean-only checks of `rawAlloc` under the general policy, and the twenty cases' expected
-   outcomes asserted of the lists differential's `TestAllocator` (its mutants in `mutations.py`).
-   They go when that differential moves to translated code (allocator plan step 5,
-   [allocator-model.md](../../../docs/allocator-model.md#removing-the-hand-written-allocator-models-plan)).
-   The former comparison of `rawAlloc` with `TestAllocator` (`Check.lean`, `compare.py`) is
-   retired: the twenty cases run over translated code below, and the lists differential compares
-   the `std` model with `TestAllocator` line by line on its own.
+1. **The lists differential's allocator** (`fixture.zig`, `mutations.py`, `air/0.17.1/environment-linux`):
+   the twenty cases' expected outcomes asserted of the native `TestAllocator`
+   (`tests/diff/lists/test_allocator.zig`; its mutants in `mutations.py`), and its translation, the
+   environment of the model's side (`tests/diff/ListsEnvironment.lean`), equal to a fresh one.
 2. **The OS-level decision over translated code** (`policy.zig`, `lp.zig`, `AllocPolicy/`,
    `supervisor.zig`, `native.zig`, `expected-linux.txt`, `mutant.sh`): no allocator model.
 
@@ -50,8 +46,8 @@ only has to agree with the model on these runs, which the comparison checks.
 `lp.zig` runs the allocating functions of `examples/lists` (`sumRange`, `listSum`, `evens`,
 `dupe`, `dupeZLen`) over `std.heap.page_allocator` from inputs made from a length and a seed, and
 frees every result; its translation (`AllocPolicy/LpLinux.lean`, Zig 0.17.1 retained and 0.16.0
-in a check tree) replaces, without an allocator model, the `std`-model runs of the lists
-differential's 200 generated policy lines. `gen_cases.py` writes 200 generated policies, forty per
+in a check tree) decides them at the OS level, as the lists differential's 200 generated policy
+lines are decided by its `TestAllocator`. `gen_cases.py` writes 200 generated policies, forty per
 function, once for each side (`AllocPolicy/ListsCases.lean`, `lists_cases.zig`; `check.sh` requires
 both to be its output): a failure list, a cap, a budget, and an oracle of up to three rules over
 (attempt, bytes) in the differential harness's rule language, in page sizes. Each line is the

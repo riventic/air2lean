@@ -29,7 +29,7 @@ supported version, so one translation (and the proofs over it) serves all versio
    * `boolOps`: 0.17.0 also dropped `bool_and`/`bool_or`: Sema's safety checks combine their
      conditions with `bit_and`/`bit_or` on `bool` (or `bool` vector) operands, which the pass
      renames to `bool_and`/`bool_or`. Both evaluate both operands, so the meaning is the same
-     (`BoolOps.execFunc_boolOps`, an equality in `Sem` for a `bool` result).
+     (`BoolOps.execFunc_boolOps`, an equality in `Sem`).
 
 1. `forwardReadOnlyCopies`. Sema lowers `&v` of a constant value `v` (a parameter, a union
    payload) to a read-only stack copy: `alloc`, one `store` of `v`, and `bitcast`s to a const

@@ -126,6 +126,7 @@ OUTSIDE = {
     'tests/roadmap/profiles/test_cli.py': ARGUMENT,
     'tests/roadmap/proof-api/test_cli.py': ARGUMENT,
     'tests/roadmap/proof-api/test_lemmas.py': ARGUMENT,
+    'tests/roadmap/registry-width/test_cli.py': ARGUMENT,
     'tests/roadmap/residual-sites/test_residual_sites.py': SELF_TEST,
     'tests/roadmap/stable-generation/test_cli.py': ARGUMENT,
     'tests/roadmap/theorem-universe/test_universe.py': LAKE,
