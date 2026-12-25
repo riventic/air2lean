@@ -247,7 +247,7 @@ example (ys : List (BitVec 32)) (pr : Option Ptr) (p : Ptr) : True := by
 def Good (_ : List (BitVec 32)) : Prop := False
 
 /-- The goals that `tac` leaves of `ty` are `want`. -/
-def leaves (ty : Term) (tac : TSyntax `tactic) (want : Array Term) : TacticM Unit := withMainContext do
+def leaves (ty : Lean.Term) (tac : TSyntax `tactic) (want : Array Lean.Term) : TacticM Unit := withMainContext do
   let g ← mkFreshExprSyntheticOpaqueMVar (← elabTerm ty none)
   let gs ← evalTacticAt tac g.mvarId!
   let want ← want.mapM fun t => elabTerm t none
