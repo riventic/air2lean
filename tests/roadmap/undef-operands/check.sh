@@ -37,6 +37,11 @@ lean_cmd=(lake env lean)
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-undef-operands.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+# rows PROGRAM DIR: PROGRAM's output over the translation in DIR, in DIR/rows.txt (Lean's errors go there too).
+rows() {
+  LEAN_PATH="$2:$LEAN_PATH" "${lean_cmd[@]}" --run "tests/roadmap/undef-operands/$1.lean" > "$2/rows.txt" ||
+    { cat "$2/rows.txt" >&2; return 1; }
+}
 mkdir -p "$work/UndefOperands"
 export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
 # The retained translation is the fresh one, byte for byte.
@@ -51,7 +56,7 @@ python3 -B scripts/fixture-exports.py check undef-operands
 PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/undef-operands/test_args.py "$translator" --emit "$work"
 for args in "$work"/args/*; do
   "${lean_cmd[@]}" -R "$args" -o "$args/UndefArgs/Gen.olean" "$args/UndefArgs/Gen.lean"
-  LEAN_PATH="$args:$LEAN_PATH" "${lean_cmd[@]}" --run tests/roadmap/undef-operands/EvalArgs.lean > "$args/rows.txt"
+  rows EvalArgs "$args"
   diff tests/roadmap/undef-operands/expected-args.txt "$args/rows.txt"
 done
 # Observing an `undefined` pointer is `.unspecified`, carrying it is not (observe.zig), and no
@@ -59,7 +64,7 @@ done
 "${lean_cmd[@]}" -R tests/roadmap/undef-operands tests/roadmap/undef-operands/Observe.lean
 for observe in "$work"/observe/*; do
   "${lean_cmd[@]}" -R "$observe" -o "$observe/UndefObserve/Gen.olean" "$observe/UndefObserve/Gen.lean"
-  LEAN_PATH="$observe:$LEAN_PATH" "${lean_cmd[@]}" --run tests/roadmap/undef-operands/EvalObserve.lean > "$observe/rows.txt"
+  rows EvalObserve "$observe"
   diff tests/roadmap/undef-operands/expected-observe.txt "$observe/rows.txt"
 done
 # The former answers: each mutant gives its root a definite result, which expected-observe.txt rejects.
@@ -70,7 +75,7 @@ mutant() {
   sed "$edit" "$work/observe/0.17.1/UndefObserve/Gen.lean" | awk -v text="$4" \
     '!done && !/^import / && seen { print text; done = 1 } /^import / { seen = 1 } { print }' > "$dir/UndefObserve/Gen.lean"
   "${lean_cmd[@]}" -R "$dir" -o "$dir/UndefObserve/Gen.olean" "$dir/UndefObserve/Gen.lean"
-  LEAN_PATH="$dir:$LEAN_PATH" "${lean_cmd[@]}" --run tests/roadmap/undef-operands/EvalObserve.lean > "$dir/rows.txt"
+  rows EvalObserve "$dir"
   grep -qx "$root true" "$dir/rows.txt" || { echo "undef-operands: mutant $name not detected" >&2; exit 1; }
   python3 -B scripts/mutation_kill_log.py --check tests/roadmap/undef-operands/check.sh \
     tests/roadmap/undef-operands/check.sh "$name"
