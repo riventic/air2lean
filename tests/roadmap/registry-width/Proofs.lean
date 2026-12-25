@@ -53,4 +53,43 @@ theorem clearAll_spec (buf : Ptr) (len : BitVec _) (hlen : len.toNat = bs.size) 
       (fun _ => up (regionIn buf A S K 1 (memsetBytes len.toNat (some 0#8)))) := by
   fsym
 
+theorem tail_none {bs : Array Byte} {m n : Nat} {v : BitVec 8} (hm : m = bs.size) (h : m ≤ n) :
+    bs.extract 0 n ++ memsetBytes (m - n) (some v) = bs := by
+  subst hm
+  rw [Array.extract_eq_self_of_le h, Nat.sub_eq_zero_of_le h]
+  simp [memsetBytes]
+theorem t1 (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
+    FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
+      (fun r => ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆
+        up (regionIn buf A S K 1 (bs.extract 0 keep.toNat ++
+          memsetBytes (len.toNat - keep.toNat) (some 0#8)))) := by
+  fsym [tail_none]
+
+theorem t2 (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
+    FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
+      (fun r => ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆
+        up (regionIn buf A S K 1 (bs.extract 0 keep.toNat ++
+          memsetBytes (len.toNat - keep.toNat) (some 0#8)))) := by
+  set_option fsym.report true in fsym
+
+attribute [local fsym_arith] tail_none
+theorem t3 (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
+    FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
+      (fun r => ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆
+        up (regionIn buf A S K 1 (bs.extract 0 keep.toNat ++
+          memsetBytes (len.toNat - keep.toNat) (some 0#8)))) := by
+  fsym
+
+/-- pure part only -/
+theorem t4 (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
+    FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
+      (fun r => ∃∃ bs', ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆ up (regionIn buf A S K 1 bs')) := by
+  fsym
+
+theorem t5 (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
+    FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
+      (fun r => ∃∃ bs', ⟪bs' = bs.extract 0 keep.toNat ++
+          memsetBytes (len.toNat - keep.toNat) (some 0#8)⟫ ⋆ up (regionIn buf A S K 1 bs')) := by
+  fsym [tail_none]
+
 end RegistryWidth.Proofs
