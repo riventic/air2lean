@@ -63,7 +63,23 @@
     "air/0.17.1/queue.pushAll.json": "02e2510344783e286088501e8b37c272b666c7a2191440f49495257dbba8feeb",
     "air/0.17.1/queue.rotate.json": "d9865f45a103e30fc57fefc2dbab482babe249da440e4cae17e1b45ea362a43c",
     "air/0.17.1/queue.rotateShift.json": "3cc463beaace9a76afa492551c3d073d84ca3535e7c6f5ad6a696d206d238dcb",
-    "air/0.17.1/queue.rotateSpill.json": "7ff2ac2feb11174881a342a8f7b5d0bcd1c61b9bb96640841ef5725f6f4e1e7f"
+    "air/0.17.1/queue.rotateSpill.json": "7ff2ac2feb11174881a342a8f7b5d0bcd1c61b9bb96640841ef5725f6f4e1e7f",
+    "air/permuted/queue.Ring.count.json": "069113dae493bf85c1ce2d22fa7e407e6a06f819ba7653c2dfd3351a75a5fda6",
+    "air/permuted/queue.Ring.init.json": "8124a8f1267702410939ae090b0864f687786c795451d30cc382258a082309c6",
+    "air/permuted/queue.Ring.pop.json": "637b2191d50c0d528f8239f7a87e74c1b7b5f575c8d41fbfe98fc2881cbfb80a",
+    "air/permuted/queue.Ring.push.json": "c62f9c63ec5a7f3da7c4c6ea4d1c0b25a4d36ec631a95b099ec425c36f76d1a3",
+    "air/permuted/queue.Shift.count.json": "b0e5b3707289615fd2690eaff4e2c09a1642bed9386cf220a4d6a03e332d8c41",
+    "air/permuted/queue.Shift.init.json": "32091a070ea3e6e07602a1f7160342196fe04473fc641afd9874468aa9434bed",
+    "air/permuted/queue.Shift.pop.json": "81568d00a2e702aa7c6c43aa43d36032ec85acf133273b46d2b625652c936c37",
+    "air/permuted/queue.Shift.push.json": "c3d7f810ab72508fb37b98248590de33d0b5ed62e90a03b1e835292754fe7f3a",
+    "air/permuted/queue.Spill.pop.json": "2e2bc9268ae8c301a8a0ade95c8afba5cc68cc9b313095b919ef9bb07c80b8b8",
+    "air/permuted/queue.Spill.popInto.json": "f8f555468bb06f3cf6fc6113deb96b07aadb649e5c1f987c62f2dd517e6b7fb5",
+    "air/permuted/queue.Spill.push.json": "ea4b3393586daa4adc2d599b68b624dce910e63829a35a7813aca5a1c2399450",
+    "air/permuted/queue.Spill.pushFrom.json": "c296bf71b82a90d81aa4ec58afea01c30efacf8eb129de5ca066c6198998d6d1",
+    "air/permuted/queue.pushAll.json": "41a9258a8ed31b23012fe3dc901be67c347cb1f57bb194d5542b37c494de7659",
+    "air/permuted/queue.rotate.json": "ac206e8b0b7510c8863d7f4fb8e2d70b95aac56e508770cc60dc4e5bcf66ff14",
+    "air/permuted/queue.rotateShift.json": "cced03533325ee83cd88d553836ced1de2d433ae0a3886152243e698da81ee8c",
+    "air/permuted/queue.rotateSpill.json": "cc9b6bc97e99fd0059ca346003e5add31665fe602f7c982f01444b3c56099841"
   },
   "compilers": {
     "0.14.1": "b3c57aff4efa7d5c823fd9964ae1140132008a04a3570b89c529d6cd911cc044",
@@ -71,10 +87,11 @@
     "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
     "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
-  "manifest_sha256": "aa03e652b51466997c47f24fe7c1d568786c3fb1bcce512de51d64335697c7d2",
+  "manifest_sha256": "8a4f22e094da355a364d77ab39a4b91030cd65287cacb14a2a5655429a36600e",
   "schema": 1,
   "sources_sha256": {
     "native.zig": "3a8c89b78177a3780050f6f754dfea5863ec1e61cd52efd5258ec35a11c4f334",
+    "permuted/queue.zig": "3f165ebbd074a1e06f622da15522e0c8b380bda0e0b3853cd65fc6cfe14e811e",
     "queue.zig": "c4c2895f547ca48629b3448debc516f496be4a0b757ac4d6fb1e66b5c6f25095"
   }
 }

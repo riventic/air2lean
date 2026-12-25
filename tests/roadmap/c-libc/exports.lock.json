@@ -1,5 +1,10 @@
 {
   "air_sha256": {
+    "air/0.16.0/error-table.air2lean": "f78559ea0325f80c13ccdb8c760d4050a46070bfab6c792d8adcbb75d35ad28d",
+    "air/0.16.0/mem.findSentinel__anon_33132.json": "6445a2d77b89231b619086ac338bd647527af49cb9996e7e1367fda37e1b9ce7",
+    "air/0.16.0/mem.len__anon_33120.json": "011ebbef6b90e6b86192fd484acf8d4664e767d8540f80d4e9baa4b7811d8ee8",
+    "air/0.16.0/~air2lean-sha256-9a3c922c43a4edf73963a37efabbe3571b8787291fb473a656d5507f3b952a4d.json": "fe7bf3edc290bf6d25b693406cb8f7e46527482a421b15d4554233249f15447e",
+    "air/0.16.0/~air2lean-sha256-e28dfc06ef2a783033644bc6c71f9b65c8310c8ee23dbe322c9a99d141c6ddfe.json": "fddb671f25b90d520f37942cd5ff45367710d9f70c45b4410beafd2b4c71eaac",
     "air/0.17.1/debug.assert.json": "0a322508fedb9a0bfc864d6460ecf541c9c631cc8691f5bc7a12aa4a7211e930",
     "air/0.17.1/error-table.air2lean": "48afbf360ac39ac855005d2c9a1238820cf90b0ef7e7a7d49d00753364f6c6c7",
     "air/0.17.1/export-table.air2lean": "929dff00a799dd8a319f4746e45f1e5da5137ff01a431079bf2c6cee26b269ac",
@@ -41,9 +46,10 @@
     "air/0.17.1/~air2lean-sha256-e4ed824ddd2ecf2bf4e138d60ff9e6782f143bfbedc5e3285b0f4613802d8024.json": "6b526c1e4e6264e8accd0d18f42ec93358db63725dd6a044b37b28c3ed4bfb68"
   },
   "compilers": {
+    "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
     "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
-  "manifest_sha256": "56b7fdc519c5be6c0f9044b40b4d11d45fde86ed9de4f3dbecae633f080d7711",
+  "manifest_sha256": "dc4f1e6a86a816c6e27416a96d21aed03c22be5248f7666790ce1712a1eb368d",
   "schema": 1,
   "sources_sha256": {
     "native.zig": "efde431fc60d597cab4516867ffb9c4f112e4763954627fb24d2e5fc8b5bb049",
