@@ -310,7 +310,7 @@ def timerCode : TimerCode Tgt Zig.Os.HasEnv.env where
       (clockOwn n ⋆ plain)) ?_ fun r h => ?_
     · refine CTriple.ex fun n => CTriple.lift fun hn => (start_ct (n := n)).post fun x r h => ?_
       obtain ⟨rfl, r₁, r₂, hd, rfl, hc, hpl⟩ := sep_lift.mp h
-      refine ⟨r₁, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨⟨hn n (Nat.le_refl n), hv.clock_lt clk n⟩, _, rfl,
+      refine ⟨r₁, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨⟨hn n (Nat.le_refl n), hv clk n⟩, _, rfl,
         timer_encode _ _⟩, n + 1, sep_lift.mpr ⟨fun i hi => hn i (by omega), hc⟩⟩⟩, hpl⟩
     · obtain ⟨r₁, r₂, hd, rfl, ⟨n, hc⟩, hpl⟩ := h
       obtain ⟨hn, hc⟩ := sep_lift.mp hc
@@ -322,9 +322,9 @@ def timerCode : TimerCode Tgt Zig.Os.HasEnv.env where
     · refine CTriple.ex fun n => CTriple.lift fun hn => ?_
       have hr : Reading V clk (max p (Zig.Os.HasEnv.env.clock clk n)) := by
         rcases Nat.le_total p (Zig.Os.HasEnv.env.clock clk n) with h | h
-        · rw [Nat.max_eq_right h]; exact ⟨hn n (Nat.le_refl n), hv.clock_lt clk n⟩
+        · rw [Nat.max_eq_right h]; exact ⟨hn n (Nat.le_refl n), hv clk n⟩
         · rw [Nat.max_eq_left h]; exact hp
-      refine (read_ct hb hal hp.2 (hv.clock_lt clk n) hsp (by
+      refine (read_ct hb hal hp.2 (hv clk n) hsp (by
         have := hV _ _ hs.1 hr.1; omega)).post fun x r h => ?_
       obtain ⟨rfl, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, hB⟩, hpl⟩ := sep_lift.mp h
       exact ⟨_, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨hr, Nat.le_max_left _ _, rfl⟩, r₃, r₄, hd', rfl,
@@ -641,7 +641,7 @@ def timerCode : TimerCode Tgt Zig.Os.HasEnv.env where
       (clockOwn n ⋆ plain)) ?_ fun r h => ?_
     · refine CTriple.ex fun n => CTriple.lift fun hn => (start_ct (n := n)).post fun x r h => ?_
       obtain ⟨rfl, r₁, r₂, hd, rfl, hc, hpl⟩ := sep_lift.mp h
-      refine ⟨r₁, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨⟨hn n (Nat.le_refl n), hv.clock_lt clk n⟩, _, rfl,
+      refine ⟨r₁, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨⟨hn n (Nat.le_refl n), hv clk n⟩, _, rfl,
         timer_encode _ _⟩, n + 1, sep_lift.mpr ⟨fun i hi => hn i (by omega), hc⟩⟩⟩, hpl⟩
     · obtain ⟨r₁, r₂, hd, rfl, ⟨n, hc⟩, hpl⟩ := h
       obtain ⟨hn, hc⟩ := sep_lift.mp hc
@@ -653,9 +653,9 @@ def timerCode : TimerCode Tgt Zig.Os.HasEnv.env where
     · refine CTriple.ex fun n => CTriple.lift fun hn => ?_
       have hr : Reading V clk (max p (Zig.Os.HasEnv.env.clock clk n)) := by
         rcases Nat.le_total p (Zig.Os.HasEnv.env.clock clk n) with h | h
-        · rw [Nat.max_eq_right h]; exact ⟨hn n (Nat.le_refl n), hv.clock_lt clk n⟩
+        · rw [Nat.max_eq_right h]; exact ⟨hn n (Nat.le_refl n), hv clk n⟩
         · rw [Nat.max_eq_left h]; exact hp
-      refine (read_ct hb hal hp.2 (hv.clock_lt clk n) hsp (by
+      refine (read_ct hb hal hp.2 (hv clk n) hsp (by
         have := hV _ _ hs.1 hr.1; omega)).post fun x r h => ?_
       obtain ⟨rfl, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, hB⟩, hpl⟩ := sep_lift.mp h
       exact ⟨_, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨hr, Nat.le_max_left _ _, rfl⟩, r₃, r₄, hd', rfl,
@@ -971,7 +971,7 @@ def timerCode : TimerCode Tgt Zig.Os.HasEnv.env where
       (clockOwn n ⋆ plain)) ?_ fun r h => ?_
     · refine CTriple.ex fun n => CTriple.lift fun hn => (start_ct (n := n)).post fun x r h => ?_
       obtain ⟨rfl, r₁, r₂, hd, rfl, hc, hpl⟩ := sep_lift.mp h
-      refine ⟨r₁, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨⟨hn n (Nat.le_refl n), hv.clock_lt clk n⟩, _, rfl,
+      refine ⟨r₁, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨⟨hn n (Nat.le_refl n), hv clk n⟩, _, rfl,
         timer_encode _ _⟩, n + 1, sep_lift.mpr ⟨fun i hi => hn i (by omega), hc⟩⟩⟩, hpl⟩
     · obtain ⟨r₁, r₂, hd, rfl, ⟨n, hc⟩, hpl⟩ := h
       obtain ⟨hn, hc⟩ := sep_lift.mp hc
@@ -983,9 +983,9 @@ def timerCode : TimerCode Tgt Zig.Os.HasEnv.env where
     · refine CTriple.ex fun n => CTriple.lift fun hn => ?_
       have hr : Reading V clk (max p (Zig.Os.HasEnv.env.clock clk n)) := by
         rcases Nat.le_total p (Zig.Os.HasEnv.env.clock clk n) with h | h
-        · rw [Nat.max_eq_right h]; exact ⟨hn n (Nat.le_refl n), hv.clock_lt clk n⟩
+        · rw [Nat.max_eq_right h]; exact ⟨hn n (Nat.le_refl n), hv clk n⟩
         · rw [Nat.max_eq_left h]; exact hp
-      refine (read_ct hb hal hp.2 (hv.clock_lt clk n) hsp (by
+      refine (read_ct hb hal hp.2 (hv clk n) hsp (by
         have := hV _ _ hs.1 hr.1; omega)).post fun x r h => ?_
       obtain ⟨rfl, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, hB⟩, hpl⟩ := sep_lift.mp h
       exact ⟨_, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨hr, Nat.le_max_left _ _, rfl⟩, r₃, r₄, hd', rfl,
@@ -1303,7 +1303,7 @@ def timerCode : TimerCode Tgt Zig.Os.HasEnv.env where
       (clockOwn n ⋆ plain)) ?_ fun r h => ?_
     · refine CTriple.ex fun n => CTriple.lift fun hn => (start_ct (n := n)).post fun x r h => ?_
       obtain ⟨rfl, r₁, r₂, hd, rfl, hc, hpl⟩ := sep_lift.mp h
-      refine ⟨r₁, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨⟨hn n (Nat.le_refl n), hv.clock_lt clk n⟩, _, rfl,
+      refine ⟨r₁, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨⟨hn n (Nat.le_refl n), hv clk n⟩, _, rfl,
         timer_encode _ _⟩, n + 1, sep_lift.mpr ⟨fun i hi => hn i (by omega), hc⟩⟩⟩, hpl⟩
     · obtain ⟨r₁, r₂, hd, rfl, ⟨n, hc⟩, hpl⟩ := h
       obtain ⟨hn, hc⟩ := sep_lift.mp hc
@@ -1315,9 +1315,9 @@ def timerCode : TimerCode Tgt Zig.Os.HasEnv.env where
     · refine CTriple.ex fun n => CTriple.lift fun hn => ?_
       have hr : Reading V clk (max p (Zig.Os.HasEnv.env.clock clk n)) := by
         rcases Nat.le_total p (Zig.Os.HasEnv.env.clock clk n) with h | h
-        · rw [Nat.max_eq_right h]; exact ⟨hn n (Nat.le_refl n), hv.clock_lt clk n⟩
+        · rw [Nat.max_eq_right h]; exact ⟨hn n (Nat.le_refl n), hv clk n⟩
         · rw [Nat.max_eq_left h]; exact hp
-      refine (read_ct hb hal hp.2 (hv.clock_lt clk n) hsp (by
+      refine (read_ct hb hal hp.2 (hv clk n) hsp (by
         have := hV _ _ hs.1 hr.1; omega)).post fun x r h => ?_
       obtain ⟨rfl, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, hB⟩, hpl⟩ := sep_lift.mp h
       exact ⟨_, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨hr, Nat.le_max_left _ _, rfl⟩, r₃, r₄, hd', rfl,
@@ -1634,7 +1634,7 @@ def timerCode : TimerCode Tgt Zig.Os.HasEnv.env where
       (clockOwn n ⋆ plain)) ?_ fun r h => ?_
     · refine CTriple.ex fun n => CTriple.lift fun hn => (start_ct (n := n)).post fun x r h => ?_
       obtain ⟨rfl, r₁, r₂, hd, rfl, hc, hpl⟩ := sep_lift.mp h
-      refine ⟨r₁, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨⟨hn n (Nat.le_refl n), hv.clock_lt clk n⟩, _, rfl,
+      refine ⟨r₁, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨⟨hn n (Nat.le_refl n), hv clk n⟩, _, rfl,
         timer_encode _ _⟩, n + 1, sep_lift.mpr ⟨fun i hi => hn i (by omega), hc⟩⟩⟩, hpl⟩
     · obtain ⟨r₁, r₂, hd, rfl, ⟨n, hc⟩, hpl⟩ := h
       obtain ⟨hn, hc⟩ := sep_lift.mp hc
@@ -1646,9 +1646,9 @@ def timerCode : TimerCode Tgt Zig.Os.HasEnv.env where
     · refine CTriple.ex fun n => CTriple.lift fun hn => ?_
       have hr : Reading V clk (max p (Zig.Os.HasEnv.env.clock clk n)) := by
         rcases Nat.le_total p (Zig.Os.HasEnv.env.clock clk n) with h | h
-        · rw [Nat.max_eq_right h]; exact ⟨hn n (Nat.le_refl n), hv.clock_lt clk n⟩
+        · rw [Nat.max_eq_right h]; exact ⟨hn n (Nat.le_refl n), hv clk n⟩
         · rw [Nat.max_eq_left h]; exact hp
-      refine (read_ct hb hal hp.2 (hv.clock_lt clk n) hsp (by
+      refine (read_ct hb hal hp.2 (hv clk n) hsp (by
         have := hV _ _ hs.1 hr.1; omega)).post fun x r h => ?_
       obtain ⟨rfl, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, hB⟩, hpl⟩ := sep_lift.mp h
       exact ⟨_, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨hr, Nat.le_max_left _ _, rfl⟩, r₃, r₄, hd', rfl,

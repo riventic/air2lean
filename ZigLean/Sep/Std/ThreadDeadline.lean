@@ -150,7 +150,7 @@ variable {Tgt : Type} {env : Os.Env} (C : TimerCode Tgt env) {V : Clock → Int 
   {q : Ptr}
 
 /-- **`Timer.start()` by the waiter**, next to its block. -/
-theorem start_part (hv : env.Valid) (hF : rF.Plain) {bs : Array Byte} :
+theorem start_part (hv : env.ClockLt) (hF : rF.Plain) {bs : Array Byte} :
     CTriple (TPart (clockIn env V C.clock) rF q bs) C.start
       (fun x r => ∃ t s, x = .ok t ∧ Reading V C.clock s ∧ Enc.encode t = Timer.bytes s s ∧
         TPart (clockIn env V C.clock) rF q bs r) := by
@@ -164,7 +164,7 @@ theorem start_part (hv : env.Valid) (hF : rF.Plain) {bs : Array Byte} :
 /-- **`Timer.read` by the waiter**, on the timer in its deadline block: the block's `previous` is a
 reading `v`, not below the last one. The rule says nothing of the result: `Deadline.wait` waits with
 whatever is left. -/
-theorem read_part (hv : env.Valid) (hV : ElapsedFits V C.clock) (hF : rF.Plain) {d : BitVec 64}
+theorem read_part (hv : env.ClockLt) (hV : ElapsedFits V C.clock) (hF : rF.Plain) {d : BitVec 64}
     {s p : Nat} (hs : Reading V C.clock s) (hp : Reading V C.clock p) (hsp : s ≤ p) :
     CTriple (TPart (clockIn env V C.clock) rF q (bytes d (Timer.bytes s p))) (C.read (q.add 16))
       (fun _ r => ∃ v, Reading V C.clock v ∧ s ≤ v ∧

@@ -22,11 +22,11 @@ wake-up, `ETIMEDOUT` gives `error.Timeout`, and the model (OSF-01) gives no othe
 
 ## What is proved, and under which hypothesis
 
-`Spec.lean`, `timedEvent`: std's event with `timedWait` meets `EventTimedImpl` in every valid environment
+`Spec.lean`, `timedEvent`: std's event with `timedWait` meets `EventTimedImpl` for every clock that premise OSK-01 allows (`Os.Env.ClockLt`)
 **for which `Os.ElapsedFits` holds**: no reading of the timer's clock is more than `2^64 - 10^9` ns above
 an earlier one. No accepted premise gives that fact, so it is a hypothesis of the theorem and the theorem
-is no unconditional claim. It is necessary: with a clock that reads 0 and then `2^64` ns, which is a
-valid environment, `Timer.read` panics (`Runs.lean`, `measure_overflow_run`, `once_overflow_run`).
+is no unconditional claim. Both hypotheses hold together (`Timer.elapsedFits_witness`). It is necessary: with a clock that reads 0 and then `2^64` ns, which
+OSK-01 allows (`Timer.overflowClock_osk`), `Timer.read` panics (`Runs.lean`, `measure_overflow_run`, `once_overflow_run`).
 
 After either result the waiter is out of the event's code. `ok` gives an event that is set, and the
 waiter synchronized with a set. `error.Timeout` gives nothing: the OS may end a timed wait at any time, so
