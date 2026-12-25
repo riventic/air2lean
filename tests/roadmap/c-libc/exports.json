@@ -12,6 +12,18 @@
       "closure": ["strfns.*", "compiler_rt.fastMemset", "compiler_rt.strlen", "compiler_rt.memcmp",
                   "c.string.strcmp", "c.string.strchr"],
       "stop": ["debug.FullPanic((function 'defaultPanic')).*"]
+    },
+    {
+      "out": "air/{version}",
+      "source": "strfns.zig",
+      "filter": "strfns.,compiler_rt.strlen,compiler_rt.memcmp,mem.,math.,simd.,debug.assert",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux-musl", "-mcpu=baseline", "-lc",
+               "-fcompiler-rt"],
+      "command": "build-obj",
+      "modules": {"zigc": {"path": "{zig_lib}/c.zig", "args": ["-fno-stack-check", "-fno-stack-protector", "-fno-builtin"]}},
+      "closure": ["compiler_rt.strlen", "compiler_rt.memcmp"],
+      "stop": ["debug.FullPanic((function 'defaultPanic')).*"]
     }
   ]
 }

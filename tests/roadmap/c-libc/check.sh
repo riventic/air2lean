@@ -54,4 +54,13 @@ cmp "$work/CLibc/Gen.lean" "$here/CLibc/Gen.lean"
 AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/CLibc/Inv.lean"
 "${lean_cmd[@]}" -R "$here" -o "$work/CLibc/Inv.olean" "$here/CLibc/Inv.lean"
 python3 -B scripts/lean-deps.py --lean -R "$here" -o "$work/Proof.olean" "$here/Proof.lean"
+# The same proofs over Zig 0.16.0's compiler_rt (its `memcmp` and `strlen` only), whose translation and
+# invariants are generated again (docs/invariant-synthesis.md, "Retranslation").
+AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py retranslate "$here/CLibc/Inv.lean" \
+  "$here/air/0.16.0" "$work/0.16.0"
+for module in Gen Inv; do
+  LEAN_PATH="$work/0.16.0:$LEAN_PATH" "${lean_cmd[@]}" -R "$work/0.16.0" \
+    -o "$work/0.16.0/CLibc/$module.olean" "$work/0.16.0/CLibc/$module.lean"
+done
+LEAN_PATH="$work/0.16.0:$LEAN_PATH" python3 -B scripts/lean-deps.py --lean -R "$here" "$here/Proof.lean"
 echo "c-libc: ok"
