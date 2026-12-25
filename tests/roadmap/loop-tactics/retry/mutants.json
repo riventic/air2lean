@@ -52,5 +52,33 @@
   "in": [
    "push_spec"
   ]
+ },
+ {
+  "name": "retry-total-other-count",
+  "def": "take.loop3.inv",
+  "old": "up (pts p0 8 c)",
+  "new": "up (pts p0 8 (c + p1))",
+  "in": [
+   "take_spec"
+  ]
+ },
+ {
+  "name": "retry-total-exit-count",
+  "def": "take.loop3.post",
+  "old": "(c + p1)",
+  "new": "c",
+  "in": [
+   "take_spec"
+  ]
+ },
+ {
+  "name": "retry-total-answer-repeats",
+  "inv": "Retry/Gen.lean",
+  "def": "take.loop3",
+  "old": "pure (.ret false)",
+  "new": "pure .br5",
+  "in": [
+   "take_spec"
+  ]
  }
 ]

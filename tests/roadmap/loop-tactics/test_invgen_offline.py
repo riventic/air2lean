@@ -1,4 +1,4 @@
-"""`scripts/invgen.py`: the invariants that `write` must not lose, and
+"""`scripts/invgen.py`: the order of generation, the invariants that `write` must not lose, and
 `--offline`: the generated invariants are checked with the network disabled
 (P09, docs/invariant-synthesis.md "Determinism"). Needs no Lean build: the sandbox is tested with
 the probe itself, which sends no packet (a UDP `connect` only picks a route)."""
@@ -148,6 +148,21 @@ class GenerationTest(unittest.TestCase):
             self.assertEqual(self.overlay.Overlay.call_args.args[0], [out, 'variant'])
             argv = self.overlay.in_front.call_args.args[1]
             self.assertEqual(argv[argv.index('--source') + 1], str(out / 'Client/Gen.lean'))
+
+    def test_a_specification_waits_for_the_generated_file_it_imports(self):
+        # `Second.lean` is generated from a specification that imports `First.lean`, which is not written yet
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'One.lean').write_text('import Client.Gen\n')
+            (root / 'Two.lean').write_text('import First\n')
+            second, first = ('Second.lean', '.', 'Client.Gen', 'C'), ('First.lean', '.', 'Client.Gen', 'C')
+            specs = {'Second.lean': ('Two', ['b']), 'First.lean': ('One', ['a'])}
+            with mock.patch.object(invgen, 'ROOT', root), mock.patch.object(invgen, 'CONTRACTS', specs), \
+                    mock.patch.object(invgen, 'TARGETS', [second, first]):
+                self.assertEqual(list(invgen.waves([second, self.plain, first])), [[self.plain], [first], [second]])
+                (root / 'One.lean').write_text('import Second\n')
+                with self.assertRaisesRegex(SystemExit, 'import each other'):
+                    list(invgen.waves([second, first]))
 
 
 class LostInvariantTest(unittest.TestCase):

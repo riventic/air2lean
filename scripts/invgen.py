@@ -62,6 +62,8 @@ BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 # The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
 # aarch64-linux): one fixture holds them side by side, each under its own namespace.
 ENV_STD = ('EnvStd14', 'EnvStd15', 'EnvStdA64v14', 'EnvStdA64v15')
+# Those of std_io16.zig (0.16.0 and 0.17.1).
+ENV_READ = ('EnvStd16', 'EnvStd17', 'EnvStdA64v16', 'EnvStdA64v17')
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
@@ -108,8 +110,10 @@ FIRST = [
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
-    *((f'tests/roadmap/env-boundaries/{ns}/Inv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
-      for ns in ENV_STD),
+    *((f'tests/roadmap/env-boundaries/{ns}/{inv}.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
+      for ns in ENV_STD for inv in ('PosixInv', 'Inv')),
+    *((f'tests/roadmap/env-boundaries/{ns}/PosixInv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
+      for ns in ENV_READ),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -124,13 +128,17 @@ FIRST_CONTRACTS = {
     'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
         'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec']),
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
-        'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt']),
+        'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt', 'Retry.TakeStmt', 'Retry.TakeAnyStmt',
+                      'Retry.EmptyStmt']),
     'tests/roadmap/loop-tactics/consume/Consume/Inv.lean': (
         'ConsumeSpec', ['Consume.node', 'Consume.put_spec', 'Consume.clear_spec']),
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
     **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':
            (f'{ns}.StdWriteSpec', [f'{ns}.Proofs.fs_File_write_spec']) for ns in ENV_STD},
+    **{f'tests/roadmap/env-boundaries/{ns}/PosixInv.lean':
+           (f'{ns}.PosixSpec', [f'{ns}.Proofs.{stmt}' for stmt in stmts])
+       for names, stmts in [(ENV_STD, ('WriteStmt', 'ReadStmt')), (ENV_READ, ('ReadStmt',))] for ns in names},
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
@@ -480,15 +488,49 @@ def retranslate(target, air, out):
     inv.write_bytes(text)
 
 
+def spec_sources(root, spec):
+    """The sources that the specification module `spec` of a target of the fixture at `root` imports,
+    transitively (its own among them), relative to the repository."""
+    imports = integrity()['sibling']('lean-deps.py')['imports']
+    roots, found, todo = (root, spec_root(root, spec), '.'), set(), [spec]
+    written = {t[0] for t in TARGETS}
+    while todo:
+        name = todo.pop()
+        # (a target that is not written yet counts too)
+        path = next((p for r in roots if (ROOT / (p := source(r, name))).is_file() or p in written), None)
+        if path and path not in found:
+            found.add(path)
+            todo += imports(ROOT / path) if (ROOT / path).is_file() else ()
+    return found
+
+
+def waves(targets):
+    """`targets` in the order of generation: first those without contracts, then each target when the
+    generated files that its specification module imports are there (a specification can be proved by
+    invariants generated from another one: `EnvStd15/StdWriteSpec.lean` by `EnvStd15/PosixInv.lean`)."""
+    plain = [t for t in targets if t[0] not in CONTRACTS]
+    if plain:
+        yield plain
+    left = [t for t in targets if t[0] in CONTRACTS]
+    chained = {t[0] for t in left} if len(left) > 1 else set()
+    needs = {t[0]: chained & spec_sources(t[1], CONTRACTS[t[0]][0]) - {t[0]} if chained else set() for t in left}
+    while left:
+        waiting = {t[0] for t in left}
+        ready = [t for t in left if not needs[t[0]] & waiting]
+        if not ready:
+            sys.exit('specifications that import each other\'s generated invariants: ' + ', '.join(sorted(waiting)))
+        yield ready
+        left = [t for t in left if t not in ready]
+
+
 def generated(targets, workers):
     # Specifications can import generated invariants (AllocNode → Linked → OpenInv).
-    # Publish every ordinary result before compiling any specification. The caller
-    # alone writes files, in input order within each phase.
+    # Publish every result of a wave before compiling a specification that imports it. The caller
+    # alone writes files, in input order within each wave.
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for contracts in (False, True):
-            phase = [t for t in targets if (t[0] in CONTRACTS) == contracts]
-            # Finish reads before the caller replaces any source in this phase.
-            results = list(pool.map(generate_target, phase))
+        for wave in waves(targets):
+            # Finish reads before the caller replaces any source in this wave.
+            results = list(pool.map(generate_target, wave))
             yield from results
 
 
