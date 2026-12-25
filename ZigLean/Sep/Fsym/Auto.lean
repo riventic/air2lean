@@ -7389,20 +7389,21 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
     -- atoms left over that a drop lemma forgets (`@[fsym_drop]`: knowledge, claims)
     if frames.isEmpty then
       let drops := fsymDropExt.getState (← getEnv)
-      let known ← getMVars (sepOf st.ats)
       let mut i := 0
       while i < st.ats.size do
         if used.contains i then i := i + 1; continue
         let x := st.ats[i]!
         let rest := st.ats.eraseIdx! i
+        let known ← getMVars (sepOf rest)
         let mut h? := none
         for dn in drops do
           let s' ← saveState
           let lem ← mkConstWithFreshMVarLevels dn
           let (args, _, ty) ← forallMetaTelescope (← inferType lem)
           if ← isDefEq ty (← mkAppM ``EUpd #[mkSep x (sepOf rest), sepOf rest]) then
-            -- (the lemma's own unknowns are found; one of the state, a bound that a fact of the
-            -- postcondition finds, stays, ledger #drop-after-equation-match)
+            -- (an unknown of the atoms that stay, a bound that a fact of the postcondition finds,
+            -- is checked with them at the end, ledger #drop-after-equation-match; one of the
+            -- dropped atom alone is not)
             let h ← instantiateMVars (mkAppN lem args)
             if (← getMVars h).all known.contains then h? := some h; break
           s'.restore
