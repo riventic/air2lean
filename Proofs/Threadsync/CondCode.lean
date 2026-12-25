@@ -399,8 +399,8 @@ theorem wait_wp_resource (hC : C.Fits L P U ok) (hcost : P.cost = none)
   subst hp hq
   obtain ⟨DR, hpl, halloc, hfree⟩ := Threadsync.plain_elim (t := t) hpre
   obtain ⟨kerr, fin, hw, hfin⟩ := X.wait_eq
-  obtain ⟨finw, hfw, hfd⟩ := X.fwait_eq
-  obtain ⟨k, kerr', hout, hkstop, hkdone⟩ := X.outer_eq
+  obtain ⟨finw, hfw, hfd, -⟩ := X.fwait_eq
+  obtain ⟨k, kerr', _, hout, hkstop, hkdone, -⟩ := X.outer_eq
   rw [hw, waitOf]
   refine WP.bind ?_
   rw [StateT.run'_eq]

@@ -74,31 +74,6 @@ namespace ThreadCondCode
 
 variable {Tgt σ E : Type}
 
-/-- The wait after a timeout when the state read last has no signal, in normal form: the relaxed
-`cmpxchg` that takes the registration back; on failure a repeat with the value read (`rep`), on success
-`lock` and the return of `error.Timeout` (`tdone`). -/
-def leaveOf (st : σ → BitVec 32) (setSt : σ → BitVec 32 → σ) (lock : Ptr → ConcM Tgt Unit)
-    (rep tdone : E) (p q : Ptr) : CM Tgt σ E := do
-  let x ← get
-  let x ← sub false (st x) 1
-  let x_1 ← get
-  let x ← cmpxchgWeakC AtomicOrder.relaxed AtomicOrder.relaxed 4 p (st x_1) x
-  if Option.isSome x then do
-    let x ← optPayload x
-    modify fun s => setSt s x
-    pure rep
-  else do
-    callC (lock q)
-    pure tdone
-
-/-- The body of the loop after a timeout in normal form: the loop-entry tick, the inner loop that takes a
-signal, and the generated match `k` after it. -/
-def tbodyOf (inner : Ptr → Ptr → CM Tgt σ E) (again : E → Bool) (k : Ptr → Ptr → E → CM Tgt σ E)
-    (p q : Ptr) : CM Tgt σ E := do
-  callMC tick
-  let y ← loop (inner p q) again
-  k p q y
-
 /-- `Condition.timedWait` in normal form: `FutexImpl.wait` with the timeout. -/
 def twaitOf [Inhabited σ] (fwait : Ptr → Ptr → Option (BitVec 64) → ConcM Tgt (Except ErrName Unit))
     (ret : Except ErrName Unit → E) (fin : E → ConcM Tgt (Except ErrName Unit)) (p q : Ptr)
@@ -113,45 +88,6 @@ end ThreadCondCode
 /-- `Thread.Condition` with `timedWait` in a program's generated code (module doc). -/
 structure ThreadCondTimedCode (Tgt : Type) (env : Os.Env) extends ThreadCondCode Tgt,
     ThreadDeadlineCode Tgt env where
-  /-- The exits after a timeout: the return of `error.Timeout`; the inner loop's end and repeat; the
-  repeat of the loop around it. -/
-  tdone : E
-  tstop : E
-  tirep : E
-  trep : E
-  tiagain : E → Bool
-  tagain : E → Bool
-  oagain_tdone : oagain tdone = false := by rfl
-  tiagain_rep : tiagain tirep = true := by rfl
-  tiagain_stop : tiagain tstop = false := by rfl
-  tiagain_done : tiagain done = false := by rfl
-  tagain_rep : tagain trep = true := by rfl
-  tagain_done : tagain done = false := by rfl
-  tagain_tdone : tagain tdone = false := by rfl
-  /-- The body of the inner loop after a timeout: that of the wait's own inner loop. -/
-  tinner : Ptr → Ptr → CM Tgt σ E
-  tinner_eq : ∀ p q, tinner p q =
-    ThreadCondCode.innerOf st setSt (fun q => M.lock q ⟨⟩) tirep tstop done p q
-  /-- The body of the loop after a timeout. -/
-  tbody : Ptr → Ptr → CM Tgt σ E
-  tbody_eq : ∃ k : Ptr → Ptr → E → CM Tgt σ E,
-    (∀ p q, tbody p q = ThreadCondCode.tbodyOf tinner tiagain k p q) ∧
-    (∀ p q, k p q tstop =
-      ThreadCondCode.leaveOf st setSt (fun q => M.lock q ⟨⟩) trep tdone p q) ∧
-    ∀ p q, k p q done = pure done
-  /-- `outer_eq` with the code after an `error.Timeout`: that loop. -/
-  outer_timed : ∃ (k : E → CM Tgt σ E) (kerr : Ptr → Ptr → Ptr → Except ErrName Unit → CM Tgt σ E)
-      (kt : Ptr → Ptr → E → CM Tgt σ E),
-    (∀ p q d, outer p q d =
-      ThreadCondCode.outerOf ep setEp setSt dwait pay inner iagain k kerr p q d) ∧
-    k istop = pure orep ∧ k done = pure done ∧
-    (∀ p q d, kerr p q d (.error "Timeout") = loop (tbody p q) tagain >>= kt p q) ∧
-    (∀ p q, kt p q done = pure done) ∧ ∀ p q, kt p q tdone = pure tdone
-  /-- `fwait_eq` with the return of `error.Timeout`. -/
-  fwait_timed : ∃ fin : E → ConcM Tgt (Except ErrName Unit),
-    (∀ p q o, fwait p q o = ThreadCondCode.fwaitOf st fd setEp setSt setFd dassert
-      (fun q => M.unlock q ⟨⟩) dinit outer oagain fin p q o) ∧ fin done = pure (.ok ()) ∧
-      fin tdone = pure (.error "Timeout")
   /-- `Condition.timedWait`. -/
   twait : Ptr → Ptr → BitVec 64 → ConcM Tgt (Except ErrName Unit)
   twait_eq : ∃ (σ E : Type) (_ : Inhabited σ) (r : Except ErrName Unit → E)
@@ -318,8 +254,8 @@ theorem twait_wp (hC : C.Fits L P U ok) (hcost : P.cost = none) (hv : env.Valid)
         P.inv (upd G' t (L.set (L.setPart g r') .holds rL)) m') G m d := by
   subst hp hq
   obtain ⟨_, _, _, r, fin, hw, hfin⟩ := X.twait_eq
-  obtain ⟨finw, hfw, hfd, hft⟩ := X.fwait_timed
-  obtain ⟨k, kerr, kt, hout, hkstop, hkdone, hkerr, hktd, hktt⟩ := X.outer_timed
+  obtain ⟨finw, hfw, hfd, hft⟩ := X.fwait_eq
+  obtain ⟨k, kerr, kt, hout, hkstop, hkdone, hkerr, hktd, hktt⟩ := X.outer_eq
   have hplD : ∀ {q r}, X.DlS V rF ns q r → r.Plain := fun ⟨_, _, h⟩ => Dl.plain hF h
   rw [hw, twaitOf]
   refine WP.bind ?_

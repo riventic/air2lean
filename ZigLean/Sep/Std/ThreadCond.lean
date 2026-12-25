@@ -129,7 +129,7 @@ def innerOf (st : σ → BitVec 32) (setSt : σ → BitVec 32 → σ) (lock : Pt
 
 /-- The wait's outer loop body in normal form: the loop-entry tick, `Deadline.wait` at the epoch
 the waiter saved; on success (`pay`: 0.14.1 unwraps the payload) the epoch's and the state's
-loads and the inner loop, `k` the generated match after it; on an error `kerr` (never taken). -/
+loads and the inner loop, `k` the generated match after it; on an error `kerr` (without a timeout never taken). -/
 def outerOf (ep : σ → BitVec 32) (setEp setSt : σ → BitVec 32 → σ)
     (dwait : Ptr → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit))
     (pay : Except ErrName Unit → CM Tgt σ Unit) (inner : Ptr → Ptr → CM Tgt σ E)
@@ -150,6 +150,31 @@ def outerOf (ep : σ → BitVec 32) (setEp setSt : σ → BitVec 32 → σ)
     let y ← loop (inner p q) again
     k y
   else kerr p q d i33
+
+/-- The wait after a timeout when the state read last has no signal, in normal form: the relaxed
+`cmpxchg` that takes the registration back; on failure a repeat with the value read (`rep`), on success
+`lock` and the return of `error.Timeout` (`tdone`). -/
+def leaveOf (st : σ → BitVec 32) (setSt : σ → BitVec 32 → σ) (lock : Ptr → ConcM Tgt Unit)
+    (rep tdone : E) (p q : Ptr) : CM Tgt σ E := do
+  let x ← get
+  let x ← sub false (st x) 1
+  let x_1 ← get
+  let x ← cmpxchgWeakC AtomicOrder.relaxed AtomicOrder.relaxed 4 p (st x_1) x
+  if Option.isSome x then do
+    let x ← optPayload x
+    modify fun s => setSt s x
+    pure rep
+  else do
+    callC (lock q)
+    pure tdone
+
+/-- The body of the loop after a timeout in normal form: the loop-entry tick, the inner loop that takes a
+signal, and the generated match `k` after it. -/
+def tbodyOf (inner : Ptr → Ptr → CM Tgt σ E) (again : E → Bool) (k : Ptr → Ptr → E → CM Tgt σ E)
+    (p q : Ptr) : CM Tgt σ E := do
+  callMC tick
+  let y ← loop (inner p q) again
+  k p q y
 
 /-- `FutexImpl.wait` in normal form: the deadline block on the stack; the epoch's load, the
 registration (`state += 1`, with its `assert`), `unlock`, `Deadline.init` stored in the block, and
@@ -242,7 +267,8 @@ structure ThreadCondCode (Tgt : Type) extends ThreadFutexCode Tgt where
   broadcast : Ptr → ConcM Tgt Unit
   broadcast_eq : ∀ p, broadcast p = ThreadMutexCode.wrapOf (σ := FB.σ) wakeAll FB.ret FB.fin p
   /-- `FutexImpl.wait`'s locals (`epoch`, `state`, `futex_deadline`) and exits: the return of
-  `.ok ()` (`done`), the inner loop's end and repeat, the outer loop's repeat. -/
+  `.ok ()` (`done`) and of `error.Timeout` (`tdone`), the inner loop's end and repeat, the outer loop's
+  repeat; after a timeout, the inner loop's end and repeat and the repeat of the loop around it. -/
   σ : Type
   [inh : Inhabited σ]
   E : Type
@@ -260,16 +286,29 @@ structure ThreadCondCode (Tgt : Type) extends ThreadFutexCode Tgt where
   fd_setSt : ∀ s v, fd (setSt s v) = fd s := by intros; rfl
   fd_setFd : ∀ s v, fd (setFd s v) = v := by intros; rfl
   done : E
+  tdone : E
   istop : E
   irep : E
   orep : E
+  tstop : E
+  tirep : E
+  trep : E
   iagain : E → Bool
   oagain : E → Bool
+  tiagain : E → Bool
+  tagain : E → Bool
   iagain_rep : iagain irep = true := by rfl
   iagain_stop : iagain istop = false := by rfl
   iagain_done : iagain done = false := by rfl
   oagain_rep : oagain orep = true := by rfl
   oagain_done : oagain done = false := by rfl
+  oagain_tdone : oagain tdone = false := by rfl
+  tiagain_rep : tiagain tirep = true := by rfl
+  tiagain_stop : tiagain tstop = false := by rfl
+  tiagain_done : tiagain done = false := by rfl
+  tagain_rep : tagain trep = true := by rfl
+  tagain_done : tagain done = false := by rfl
+  tagain_tdone : tagain tdone = false := by rfl
   /-- The inner loop's body. -/
   inner : Ptr → Ptr → CM Tgt σ E
   inner_eq : ∀ p q, inner p q =
@@ -277,17 +316,32 @@ structure ThreadCondCode (Tgt : Type) extends ThreadFutexCode Tgt where
   /-- The step after a successful `Deadline.wait` (0.14.1: `unwrapPayload`). -/
   pay : Except ErrName Unit → CM Tgt σ Unit
   pay_ok : pay (.ok ()) = pure ()
-  /-- The outer loop's body. -/
+  /-- The body of the inner loop after a timeout: that of the wait's own inner loop. -/
+  tinner : Ptr → Ptr → CM Tgt σ E
+  tinner_eq : ∀ p q, tinner p q =
+    ThreadCondCode.innerOf st setSt (fun q => M.lock q ⟨⟩) tirep tstop done p q
+  /-- The body of the loop after a timeout. -/
+  tbody : Ptr → Ptr → CM Tgt σ E
+  tbody_eq : ∃ k : Ptr → Ptr → E → CM Tgt σ E,
+    (∀ p q, tbody p q = ThreadCondCode.tbodyOf tinner tiagain k p q) ∧
+    (∀ p q, k p q tstop =
+      ThreadCondCode.leaveOf st setSt (fun q => M.lock q ⟨⟩) trep tdone p q) ∧
+    ∀ p q, k p q done = pure done
+  /-- The outer loop's body; after an `error.Timeout` the loop above. -/
   outer : Ptr → Ptr → Ptr → CM Tgt σ E
-  outer_eq : ∃ (k : E → CM Tgt σ E) (kerr : Ptr → Ptr → Ptr → Except ErrName Unit → CM Tgt σ E),
+  outer_eq : ∃ (k : E → CM Tgt σ E) (kerr : Ptr → Ptr → Ptr → Except ErrName Unit → CM Tgt σ E)
+      (kt : Ptr → Ptr → E → CM Tgt σ E),
     (∀ p q d, outer p q d =
       ThreadCondCode.outerOf ep setEp setSt dwait pay inner iagain k kerr p q d) ∧
-    k istop = pure orep ∧ k done = pure done
+    k istop = pure orep ∧ k done = pure done ∧
+    (∀ p q d, kerr p q d (.error "Timeout") = loop (tbody p q) tagain >>= kt p q) ∧
+    (∀ p q, kt p q done = pure done) ∧ ∀ p q, kt p q tdone = pure tdone
   /-- `FutexImpl.wait`. -/
   fwait : Ptr → Ptr → Option (BitVec 64) → ConcM Tgt (Except ErrName Unit)
   fwait_eq : ∃ fin : E → ConcM Tgt (Except ErrName Unit),
     (∀ p q o, fwait p q o = ThreadCondCode.fwaitOf st fd setEp setSt setFd dassert
-      (fun q => M.unlock q ⟨⟩) dinit outer oagain fin p q o) ∧ fin done = pure (.ok ())
+      (fun q => M.unlock q ⟨⟩) dinit outer oagain fin p q o) ∧ fin done = pure (.ok ()) ∧
+      fin tdone = pure (.error "Timeout")
   /-- `Condition.wait`: its locals and exits, the step after a successful `FutexImpl.wait`
   (0.14.1: `unwrapPayload`). -/
   σw : Type
