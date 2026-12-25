@@ -212,8 +212,8 @@ proof files (hand-written: no generator family covers them yet, engine-ledger ro
   (`closeFile`) closes every file and returns: a total triple. It says nothing about the concurrent
   program.
 - `fileClose_slot` (`ThrFile/EnvThrConc17.lean`, and its instances `EnvThrConc16`, `EnvThrConcA64v16`,
-  `EnvThrConcA64v17`): the slot as translated for the concurrent program `fileClose` of `Io.Threaded` meets the contract of the slot
-  (`fileClosePre`/`fileClosePost`, `ZigLean/Sep/Iface/FileIface.lean`), for every list of open
+  `EnvThrConcA64v17`): the slot `fileClose` of `Io.Threaded` as translated for the concurrent
+  program meets the contract of the slot (`fileClosePre`/`fileClosePost`, `ZigLean/Sep/Iface/FileIface.lean`), for every list of open
   files, in every thread and for every host that meets ENV-01: it closes every file, and each
   keeps the log it had (`ClosedWith`). A file is a token over the host (`hostFiles`, `openFile`, `closedFile`,
   `ZigLean/Sep/Os/EnvFiles.lean`). It is a `CTriple`, which is partial: the call stops before each

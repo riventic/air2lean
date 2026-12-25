@@ -266,8 +266,9 @@ stop before it (`Zig.callSharedC`), so another thread can run between it and the
 This holds for every binding, also one with `effects: preserves`: the model can read or change state
 that the program's threads share outside its memory, such as the host (`Mem.host`), and no race check
 covers that state. A function that calls a model is a concurrent function where concurrent code
-reaches it. In a sequential program the call is a plain step. The generated binding first claims the whole block of each footprint parameter (`Zig.External.claim`, a recorded read or
-write access): a conflicting access of another thread without synchronization is then a race,
+reaches it. In a sequential program the call is a plain step. The generated binding first
+claims the whole block of each footprint parameter (`Zig.External.claim`, a recorded read or write
+access): a conflicting access of another thread without synchronization is then a race,
 `.illegal`, before or after the call, even if the model records no access itself.
 `tests/roadmap/callbacks/air-async` (`async_cb.zig`: a thread and the caller each call the
 callback on their own context) translates on all four versions; `AsyncProofs.lean` proves

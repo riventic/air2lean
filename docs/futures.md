@@ -155,8 +155,8 @@ handle, schedule and fuel, with `env.spawn = .available`:
 
 The spawn hands the task the host fragment `hostOwn H` and the buffer, and the join returns them, so
 the task's body is one `fsym` walk with the sequential host rules (`readOne_spec`). The body stops
-before its request, because the threads share the host, so its specification is a `CTriple`. The rules that
-let a thread use them are for every host operation with a declared footprint
+before its request, because the threads share the host, so its specification is a
+`CTriple`. The rules that let a thread use them are for every host operation with a declared footprint
 (`ZigLean/Sep/Os/EnvHostThread.lean`, [sep-full-state.md](sep-full-state.md)). Without the host
 fragment or without the buffer the body does not walk (the negative `example`). Two mutants of the
 translation, a task that hides its error and a parent that ignores the task's count, break
