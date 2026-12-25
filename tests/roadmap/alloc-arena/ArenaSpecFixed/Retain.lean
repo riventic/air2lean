@@ -15,27 +15,6 @@ namespace AllocArena.ArenaSpecFixed
 
 open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
 
--- BEGIN case instances source tables
-/-- The alignment argument of the generated entries, from its log2. -/
-def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩
-
-/-- The module's allocators: the entries that an indirect call through the child's vtable can
-reach, by this module's ids. -/
-def tables : AllocTables Tgt where
-  alloc := [(⟨some 3, 0⟩, fun a => heap_PageAllocator_alloc a.1 a.2.1 (al a.2.2.1) a.2.2.2),
-    (⟨some 8, 0⟩, fun a => ConcM.liftMem (heap_FixedBufferAllocator_alloc a.1 a.2.1 (al a.2.2.1) a.2.2.2)),
-    (⟨some 13, 0⟩, fun a => heap_ArenaAllocator_alloc a.1 a.2.1 (al a.2.2.1) a.2.2.2)]
-  resize := [(⟨some 4, 0⟩, fun a => heap_PageAllocator_resize a.1 a.2.1 (al a.2.2.1) a.2.2.2.1 a.2.2.2.2),
-    (⟨some 9, 0⟩, fun a => ConcM.liftMem (heap_FixedBufferAllocator_resize a.1 a.2.1 (al a.2.2.1) a.2.2.2.1 a.2.2.2.2)),
-    (⟨some 14, 0⟩, fun a => heap_ArenaAllocator_resize a.1 a.2.1 (al a.2.2.1) a.2.2.2.1 a.2.2.2.2)]
-  remap := [(⟨some 5, 0⟩, fun a => heap_PageAllocator_remap a.1 a.2.1 (al a.2.2.1) a.2.2.2.1 a.2.2.2.2),
-    (⟨some 10, 0⟩, fun a => ConcM.liftMem (heap_FixedBufferAllocator_remap a.1 a.2.1 (al a.2.2.1) a.2.2.2.1 a.2.2.2.2)),
-    (⟨some 15, 0⟩, fun a => heap_ArenaAllocator_remap a.1 a.2.1 (al a.2.2.1) a.2.2.2.1 a.2.2.2.2)]
-  free := [(⟨some 6, 0⟩, fun a => heap_PageAllocator_free a.1 a.2.1 (al a.2.2.1) a.2.2.2),
-    (⟨some 11, 0⟩, fun a => ConcM.liftMem (heap_FixedBufferAllocator_free a.1 a.2.1 (al a.2.2.1) a.2.2.2)),
-    (⟨some 16, 0⟩, fun a => heap_ArenaAllocator_free a.1 a.2.1 (al a.2.2.1) a.2.2.2)]
--- END case instances
-
 -- BEGIN case instances from retain
 /-- The child allocator read back from its bytes in the arena struct. -/
 theorem child_decode (CI : ChildAlloc) : Enc.decode CI.bytes = pure (⟨CI.cctx, CI.vtp⟩ : mem_Allocator) := by

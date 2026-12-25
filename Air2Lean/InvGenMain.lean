@@ -1,4 +1,5 @@
 import Air2Lean.InvGenState
+import Air2Lean.InvGenConsume
 import Air2Lean.InvGenKeep
 import Air2Lean.Revision
 
@@ -91,7 +92,8 @@ unsafe def main (argv : List String) : IO UInt32 := do
     let imports : Array Import :=
       #[{ module := module.toName }, { module := `ZigLean.Sep.Fsym.AutoAll },
         { module := `ZigLean.Sep.Core.Cost }, { module := `ZigLean.Sep.Inv.ArrMove },
-          { module := `ZigLean.Sep.Inv.NodeBump }, { module := `ZigLean.Sep.Inv.Walked }] ++
+          { module := `ZigLean.Sep.Inv.NodeBump }, { module := `ZigLean.Sep.Inv.Walked },
+          { module := `ZigLean.Sep.Inv.Consumed }] ++
         specNames.map fun (m : Name) => ({ module := m } : Import)
     let env ← importModules imports {} (loadExts := true)
     -- The default heartbeat limit: a run is bounded and deterministic, never timed.
@@ -102,7 +104,7 @@ unsafe def main (argv : List String) : IO UInt32 := do
             Air2Lean.InvGen.statesOf module.toName ns.toName pointees else pure #[]
         Air2Lean.InvGen.generate module.toName ns.toName generatorRecord (Json.arr inputs)
           specNames (contracts.map fun (c : String) => c.toName) fingerprints pointees states
-          #[Air2Lean.InvGen.keepFamily, Air2Lean.InvGen.offerFamily]).run'.toIO
+          #[Air2Lean.InvGen.keepFamily, Air2Lean.InvGen.offerFamily, Air2Lean.InvGen.consumeFamily]).run'.toIO
         { fileName := "<air2lean-invgen>", fileMap := default } { env }
     for (item, why) in skipped do
       IO.eprintln s!"air2lean-invgen: {item}: no invariant: {why}"

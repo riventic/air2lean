@@ -44,9 +44,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
-# item-move family's closed form with its updates, and the family of allocators over nodes.
+# item-move family's closed form with its updates, the family of allocators over nodes, and the rules of
+# the keeping and the consuming walks.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
-           'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked']
+           'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked', 'ZigLean.Sep.Inv.Consumed']
 BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
@@ -72,6 +73,12 @@ FIRST = [
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
     ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
+    ('tests/roadmap/alloc-arena/ArenaSpec/WalkInv.lean', 'tests/roadmap/alloc-arena',
+     'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
+    ('tests/roadmap/alloc-arena/ArenaSpecMacos/WalkInv.lean', 'tests/roadmap/alloc-arena',
+     'AllocArena.ArenaMacos', 'AllocArena.ArenaMacos'),
+    ('tests/roadmap/alloc-arena/ArenaSpecFixed/WalkInv.lean', 'tests/roadmap/alloc-arena',
+     'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
 ]
@@ -90,6 +97,9 @@ FIRST_CONTRACTS = {
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.ArenaSpecFixed.listed',
                                       'AllocArena.ArenaSpecFixed.Fits']),
+    **{f'tests/roadmap/alloc-arena/{spec}/WalkInv.lean': (
+        f'{spec}.Tables', ['AllocArena.Core.listed', f'AllocArena.{spec}.give_back'])
+       for spec in ('ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed')},
 }
 
 # Retranslations (docs/invariant-synthesis.md, "Retranslation"), by the fixture root of the first
