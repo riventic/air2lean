@@ -159,20 +159,22 @@ def Mem.ofGlobalsTls (σ : Placement) (gs : List (Array Byte × Nat × BlockKind
   | [] => Mem.ofGlobals σ gs
   | x :: inits => (Mem.ofGlobals σ gs).mainTls ((x :: inits).map (·.1)).toArray
 
-/-- `main`'s instances of the `threadlocal` globals `inits`: each global's own block. -/
+/-- `main`'s instances of the `threadlocal` globals `inits`: each global's own block. It reduces to
+`#[]` for a program with none. -/
 def Mem.mainIds (inits : List (BlockId × Array Byte × Nat)) : Array (BlockId × BlockId) :=
-  (inits.map (·.1)).toArray.map fun k => (k, k)
+  (inits.map fun x => (x.1, x.1)).toArray
 
 theorem Mem.ofGlobalsTls_eq (σ : Placement) (gs : List (Array Byte × Nat × BlockKind)) :
     ∀ inits, Mem.ofGlobalsTls σ gs inits = (Mem.ofGlobals σ gs).setTls 0 (Mem.mainIds inits)
   | [] => by
     have h := Mem.ofGlobals_threads σ gs
-    rw [show Mem.mainIds [] = #[] by simp [Mem.mainIds]]
-    show Mem.ofGlobals σ gs = _
+    show Mem.ofGlobals σ gs = (Mem.ofGlobals σ gs).setTls 0 #[]
     unfold Mem.setTls
     generalize Mem.ofGlobals σ gs = m at h ⊢
     cases m; subst h; rfl
-  | _ :: _ => rfl
+  | x :: inits => by
+    show (Mem.ofGlobals σ gs).setTls 0 (((x :: inits).map (·.1)).toArray.map fun k => (k, k)) = _
+    rw [List.map_toArray, List.map_map]; rfl
 
 /-- Only `main` is there at the start. -/
 theorem Mem.ofGlobalsTls_size (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
