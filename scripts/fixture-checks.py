@@ -70,7 +70,7 @@ What CI's job gives a step, the runner gives its unit before the units start (do
 whole-tree generated files gets them made (`materialize`), and of a job that needs job `lake` gets
 the whole root package built. A step declares the rest in its `env:`: AIR2LEAN_GUARD_MODE:
 exclusive (it runs alone: `--alone`, in a build-guard --exclusive admission; `--together` is the
-others), AIR2LEAN_CAS_DIR: "" (without the shared Lake cache) and AIR2LEAN_TOOLS (programs on
+others), AIR2LEAN_CAS_DIR: "" (without the shared Lake cache and the run's shared digest and replays) and AIR2LEAN_TOOLS (programs on
 PATH). A unit whose need cannot be met is refused at the start with one line naming it.
 
 `--prepare` resolves the toolchains of the units that will run (a patched-compiler miss builds it
@@ -357,8 +357,8 @@ def _stage(unit, scratch):
         return text.replace(WS, str(workspace)).replace(TMP, str(temp))
 
     env.update({name: place(value) for name, value in unit['env'].items()})
-    if unit.get('uncached'):  # the enclosing `cas.py run` exported them
-        for name in CAS.LAKE_CACHE_VARIABLES:
+    if unit.get('uncached'):  # what the enclosing `cas.py run` or runtime_run exported
+        for name in (*CAS.LAKE_CACHE_VARIABLES, assumptions.RUNTIME_RUN):
             env.pop(name, None)
     if unit['runner'] == HOST:  # its native runs execute here, each through its row's runner
         for tool in unit.get('tools', ()):
@@ -1091,7 +1091,7 @@ def main(argv=None):
             if u.get('alone'):
                 print('    runs alone')
             if u.get('uncached'):
-                print('    runs without the shared Lake cache')
+                print('    runs without the shared caches')
             if u['error']:
                 print('    fails: %s' % u['error'])
             for s in u['skipped']:
@@ -1143,7 +1143,7 @@ def main(argv=None):
                 command, env = stage(u, scratch / names[u['name']])
                 if env is None:  # said now, not only when the run ends
                     print('fixture-checks: refused: %s: %s' % (u['name'], command[-1]), file=sys.stderr, flush=True)
-                if env is not None:  # one build: the units' audits share their kernel replays
+                if env is not None and not u.get('uncached'):  # one build: the units' audits share kernel replays
                     env['AIR2LEAN_FIXTURE_REPLAY_CACHE'] = str(scratch / 'kernel-replay.json')
                 jobs.append(par.Job(names[u['name']], command, cwd=str(ROOT), env=env))
             grant = elastic_grant()
@@ -1189,8 +1189,8 @@ def main(argv=None):
                             except Unkeyable as error:
                                 print('fixture-checks: no pass is recorded: %s' % error, file=sys.stderr)
                                 inputs = None
-                        for job in jobs:
-                            if job.env is not None:
+                        for u, job in zip(units, jobs):
+                            if job.env is not None and not u.get('uncached'):
                                 job.env[assumptions.RUNTIME_RUN] = os.environ[assumptions.RUNTIME_RUN]
                         try:
                             statuses = par.run(jobs, workers, out=null, err=null, log_dir=logs, stats=stats,

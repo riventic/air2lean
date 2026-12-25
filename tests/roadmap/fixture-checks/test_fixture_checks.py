@@ -517,10 +517,10 @@ class Passes(unittest.TestCase):
         self.assertEqual(self.run_checks("--list-alone")[1], "synthetic: hidden input\n")
         self.assertEqual(self.runs_of_unit(), 0)
 
-    def test_a_unit_that_declares_no_cache_gets_no_lake_cache_variables(self):
+    def test_a_unit_that_declares_no_cache_gets_nothing_the_run_shares(self):
         (self.hidden / "input").write_text("ok\n")
         cache = {name: "x" for name in fc.CAS.LAKE_CACHE_VARIABLES}
-        self.unit["run"] = 'echo run >> "$RUNS"\n[ -z "${LAKE_ARTIFACT_CACHE:-}${LAKE_CACHE_DIR:-}${LAKE_RESTORE_ARTIFACTS:-}" ]\n'
+        self.unit["run"] = 'echo run >> "$RUNS"\n[ -z "${LAKE_ARTIFACT_CACHE:-}${LAKE_CACHE_DIR:-}${LAKE_RESTORE_ARTIFACTS:-}${AIR2LEAN_TOOLCHAIN_RUNTIME_RUN:-}${AIR2LEAN_FIXTURE_REPLAY_CACHE:-}" ]\n'
         with mock.patch.dict(os.environ, cache):
             self.assertEqual(self.run_checks()[0], 1)
             self.unit["uncached"] = True

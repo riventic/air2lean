@@ -989,7 +989,7 @@ needs, its step declares in `env:`:
 | Declaration | The unit |
 |---|---|
 | `AIR2LEAN_GUARD_MODE: exclusive` | runs alone (the timing gates): after the others, one at a time, in a `build-guard.py --exclusive` admission, which waits until no other guard runs and holds back new ones |
-| `AIR2LEAN_CAS_DIR: ""` | runs without the shared Lake cache's `LAKE_*` variables (the proof receipt refuses them) |
+| `AIR2LEAN_CAS_DIR: ""` | runs as in CI, without what the runner shares: the Lake cache's `LAKE_*` variables and the run's toolchain digest and kernel replays (the proof receipt refuses such overlays) |
 | `AIR2LEAN_TOOLS: node` | needs these programs on `PATH` |
 
 A unit whose need cannot be met (a missing program, no exclusive admission, generated files that
