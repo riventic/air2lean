@@ -1304,7 +1304,8 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
    inside the mutant's theorems;
 4. applies each negative control of the client's specification
    (`loop-tactics/lists/spec-controls.json`: the node by the offsets of the other layout, the item
-   of another type, the grant by the size or the alignment of the smaller node) and requires a failure inside every theorem that the control names.
+   of another type, the grant by the size or the alignment of the smaller node) and requires a
+   failure inside every theorem that the control names.
 
 | Client | First translation | Variants |
 |---|---|---|
