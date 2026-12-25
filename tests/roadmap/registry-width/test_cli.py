@@ -101,7 +101,8 @@ def host_import_cases(exe, tmp, version):
     done = air2lean(exe, air, "-o", Path(tmp) / "Out.lean", "--namespace", "T")
     assert done.returncode == 1 and "CALLEE_EXTERN_UNBOUND" in done.stderr, (air, done.stderr)
     assert "host_log" in done.stderr, done.stderr
-    report = air2lean(exe, air, "--diagnostics-json")
+    report = subprocess.run([exe, "--diagnostics-json", str(HERE / "air" / air)], capture_output=True,
+                            text=True, timeout=120, check=False)
     codes = {d["code"] for d in json.loads(report.stdout)["diagnostics"]}
     assert report.returncode == 1 and codes == {"CALLEE_EXTERN_UNBOUND"}, (air, codes)
 
