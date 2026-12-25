@@ -66,6 +66,9 @@ def mem0 (globals0 : List (Array Byte × Nat × BlockKind))
     (_ : noGlobalBytes globals0 = true := by decide) : Mem :=
   ListsEnvironment.mem0 .fresh #[]
 
+-- A program with one byte in a global has no start memory here.
+#guard !noGlobalBytes [(#[], 1, .constGlobal), (#[.int 0], 1, .constGlobal)]
+
 /-! ## The allocator -/
 
 /-- A new block that holds `vs`. -/
