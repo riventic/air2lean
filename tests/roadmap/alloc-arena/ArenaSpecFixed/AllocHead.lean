@@ -76,7 +76,7 @@ def MidO (φ : Frac) (s : heap_ArenaAllocator_allocLocals) : FAssn :=
     mem CI ctx s.local33 f ⋆ (node.ChainC CI f cf ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆
       ((FAssn.ex fun cu : Nat => node.Used CI γ e cu s.local33 ⋆ epFee γ e φ) ⋆ plain))))
 
-/-- `Inv31` with the used nodes open. -/
+/-- The state at the top of `loop31` (`loop31.inv`), as the first part takes it. -/
 def MidF (φ : Frac) (s : heap_ArenaAllocator_allocLocals) : FAssn :=
   FAssn.ex fun f : Option Ptr => ⟪s.cur_new_node = none⟫ ⋆ (FAssn.ex fun cf : Nat =>
     mem CI ctx s.cur_first_node f ⋆ (node.ChainC CI f cf ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆

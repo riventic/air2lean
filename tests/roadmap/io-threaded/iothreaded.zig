@@ -39,18 +39,13 @@ pub fn mutexCounter(io: Io) !u32 {
     return c.n;
 }
 
-/// The storage of an `Io.Threaded`. The futex slots read no field of it, so the program sets none.
-/// It is words because the translator rejects a global `Io.Threaded` (README.md, "Limits").
-const Storage = [@divExact(@sizeOf(Io.Threaded), @sizeOf(u64))]u64;
-var storage: Storage = undefined;
-
-fn threadedOf(words: *Storage) *Io.Threaded {
-    return @ptrCast(words);
-}
+/// The program's `Io.Threaded`, with std's value for a static one. Its threads come from
+/// `std.Thread`, so it needs no worker of its own.
+var threaded: Io.Threaded = .init_single_threaded;
 
 /// The same program on std's own `Io.Threaded`, so that no `Io` is left open.
 pub fn threadedCounter() !u32 {
-    return mutexCounter(threadedOf(&storage).io());
+    return mutexCounter(threaded.io());
 }
 
 const Box = struct {
@@ -95,7 +90,7 @@ pub fn twice(io: Io) !u32 {
 
 /// The same program on std's own `Io.Threaded`.
 pub fn threadedTwice() !u32 {
-    return twice(threadedOf(&storage).io());
+    return twice(threaded.io());
 }
 
 const Parcel = struct {
@@ -144,7 +139,7 @@ pub fn handoff(io: Io, all: bool) !u32 {
 
 /// The same program on std's own `Io.Threaded`.
 pub fn threadedHandoff(all: bool) !u32 {
-    return handoff(threadedOf(&storage).io(), all);
+    return handoff(threaded.io(), all);
 }
 
 /// `next`, whose first wait can also time out.
@@ -178,7 +173,7 @@ const millisecond: Io.Timeout = .{ .duration = .{ .raw = .fromMilliseconds(1), .
 
 /// The same program on std's own `Io.Threaded`, its futex and its clock.
 pub fn threadedTwiceTimed() !u32 {
-    return twiceTimed(threadedOf(&storage).io(), millisecond);
+    return twiceTimed(threaded.io(), millisecond);
 }
 
 /// `receive`, whose wait can also time out.
@@ -202,7 +197,7 @@ pub fn handoffTimed(io: Io, all: bool, timeout: Io.Timeout) !u32 {
 
 /// The same program on std's own `Io.Threaded`, its futex and its clock.
 pub fn threadedHandoffTimed(all: bool) !u32 {
-    return handoffTimed(threadedOf(&storage).io(), all, millisecond);
+    return handoffTimed(threaded.io(), all, millisecond);
 }
 
 comptime {

@@ -154,9 +154,10 @@ theorem execFunc_prog (p q : Prog) (o : Oracle) (f : Func) (args : List Value)
 section Analyses
 variable (g : Func → Func) (funcs : Array Func)
 
-theorem fnRefs_map (hglobals : ∀ f, (g f).globals = f.globals) (htypes : ∀ f, (g f).types = f.types) :
+theorem fnRefs_map (hglobals : ∀ f, (g f).globals = f.globals) (htypes : ∀ f, (g f).types = f.types)
+    (habi : ∀ f, (g f).abiCalls = f.abiCalls) :
     fnRefs (funcs.map g) = fnRefs funcs := by
-  simp only [fnRefs, Array.foldl_map, hglobals, htypes]
+  simp only [fnRefs, Array.foldl_map, hglobals, htypes, habi]
 
 variable (hname : ∀ f, (g f).name = f.name)
   (hrefs : fnRefs (funcs.map g) = fnRefs funcs)
@@ -206,11 +207,12 @@ theorem recursiveIn_map (g : Func → Func) (hname : ∀ f, (g f).name = f.name)
   simp only [recursiveIn, Array.any_map, Function.comp_def, hname]
 
 /-- **The tick policies of a rewritten program** are the original ones when the rewrite keeps
-every function's name, globals, types and local memory, sync, shared-step, task and callee
-facts. -/
+every function's name, globals, types, C-ABI conversions and local memory, sync, shared-step, task
+and callee facts. -/
 theorem tickPolicy_map (p q : Prog) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
     (hm : q.models = p.models) (hname : ∀ f, (g f).name = f.name)
     (hglobals : ∀ f, (g f).globals = f.globals) (htypes : ∀ f, (g f).types = f.types)
+    (habi : ∀ f, (g f).abiCalls = f.abiCalls)
     (hmem : ∀ f, (g f).usesMemoryLocally = f.usesMemoryLocally)
     (hsync : ∀ f, (g f).syncLocally = f.syncLocally)
     (hopen : ∀ f, (g f).hasOpenCall = f.hasOpenCall)
@@ -218,7 +220,7 @@ theorem tickPolicy_map (p q : Prog) (g : Func → Func) (hq : q.funcs = p.funcs.
     (hcallees : ∀ f refs, (g f).callees refs = f.callees refs)
     (hcalleesOf : ∀ names refs f, calleesOf names refs (g f) = calleesOf names refs f)
     (name : String) : q.tickPolicy name = p.tickPolicy name := by
-  have hrefs := fnRefs_map g p.funcs hglobals htypes
+  have hrefs := fnRefs_map g p.funcs hglobals htypes habi
   simp only [Program.tickPolicy, Program.ticked, Program.entryTicked, Program.framed, Program.recursive,
     Program.usesMemory, Program.concurrent, Program.memFuncs, Program.concFuncs, Program.modelNames,
     Program.groups,

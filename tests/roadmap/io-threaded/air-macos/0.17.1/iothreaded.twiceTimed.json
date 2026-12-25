@@ -101,7 +101,7 @@
  "src": {
   "file": "iothreaded.zig",
   "module": "iothreaded",
-  "decl_line": 160
+  "decl_line": 155
  },
  "params": [
   0,
@@ -215,7 +215,7 @@
    "ty": 12,
    "callee": {
     "ty": 13,
-    "func": "Thread.spawn__func_740",
+    "func": "Thread.spawn__func_739",
     "module": "std",
     "instance_key": "8df61160fa4b6186c566b21761fc436eb067e7d5ea85bbfb882aa4159af59af5",
     "noreturn": false,
@@ -554,7 +554,7 @@
      "ty": 12,
      "callee": {
       "ty": 13,
-      "func": "Thread.spawn__func_740",
+      "func": "Thread.spawn__func_739",
       "module": "std",
       "instance_key": "8df61160fa4b6186c566b21761fc436eb067e7d5ea85bbfb882aa4159af59af5",
       "noreturn": false,

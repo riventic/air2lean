@@ -43,7 +43,7 @@ def deadline : Io_Timeout := .deadline ⟨⟨1000000⟩, .awake⟩
 /-- What the wait on the condition at 4 with the timeout `to` returned, with the mutex at 16. With `other`,
 a second thread signals the condition (`signaler`). -/
 def mainWait [Os.HasEnv] (other : Bool) (to : Io_Timeout) : ConcM Tgt (Except ErrName Unit) := do
-  let io ← ConcM.liftMem (Io_Threaded_io storage)
+  let io ← ConcM.liftMem (Io_Threaded_io threaded)
   let wait := do
     Io_Mutex_lockUncancelable (box 16) io
     let r ← Io_Condition_waitTimeout (box 4) io (box 16) to

@@ -35,5 +35,5 @@ invgen_fixture() {
   lake env lean -R "$dir" -o "$work/olean/$ns/Inv.olean" "$dir/$ns/Inv.lean"
   # With Lake's native fsym (scripts/lean-deps.py --lean).
   python3 -B scripts/lean-deps.py --lean -R "$dir" -o "$work/olean/Proof.olean" "$dir/Proof.lean"
-  python3 -B tests/roadmap/loop-tactics/invgen_mutants.py "$dir" "$ns" "$work"
+  python3 -B tests/roadmap/loop-tactics/invgen_mutants.py "$dir" "$ns" "$work" "$@"
 }

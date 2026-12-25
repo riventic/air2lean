@@ -30,7 +30,8 @@ for target in linux:Linux macos:Macos; do
   mkdir -p "$root/IoThreaded"
   export LEAN_PATH="$root:$base_path"
   "$translator" "$here/air-${target%%:*}/$version" -o "$root/IoThreaded/Slots.lean" \
-    --namespace IoThreaded.Slots --profile abi64-le-v1 --io-model translated
+    --namespace IoThreaded.Slots --profile abi64-le-v1 --io-model translated \
+    --allocator-model translated  # the global `Io.Threaded` holds a constant allocator
   # The proofs of both targets import the target's slots as `IoThreaded.Futex`, and those of both
   # versions the version's event as `IoThreaded.TimedEvent` and its condition as `IoThreaded.Cond`.
   cp "$here/IoThreaded/${target##*:}.lean" "$root/IoThreaded/Futex.lean"

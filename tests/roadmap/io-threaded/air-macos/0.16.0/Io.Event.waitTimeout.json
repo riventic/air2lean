@@ -440,7 +440,7 @@
    "ty": 13,
    "callee": {
     "ty": 14,
-    "func": "Io.futexWaitTimeout__anon_20875",
+    "func": "Io.futexWaitTimeout__anon_21018",
     "module": "std",
     "instance_key": "789ef504e0d506d1fc01873233b452626c5d15181e76571c91106c3b6e643cc3",
     "noreturn": false

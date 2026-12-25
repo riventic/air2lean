@@ -101,7 +101,7 @@
  "src": {
   "file": "iothreaded.zig",
   "module": "iothreaded",
-  "decl_line": 151
+  "decl_line": 146
  },
  "params": [
   0,

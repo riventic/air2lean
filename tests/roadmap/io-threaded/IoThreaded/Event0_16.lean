@@ -76,7 +76,7 @@ noncomputable def ioEventTimed : EventTimedImpl Tgt Slots.Io Ok TEnds Expired :=
       ⟨fun _ _ _ => rfl, fun _ _ => rfl⟩ fun _ => trivial
 
 /-- `Io.Threaded`'s own `Io` value in this version's programs, which every closed one makes: its userdata
-is the global `storage`, and its vtable a `const` global. -/
+is the global `threaded`, and its vtable a `const` global. -/
 def threadedIo : Slots.Io := ⟨some ⟨some 110, 0⟩, ⟨some 111, 0⟩⟩
 
 /-! ## Two schedules

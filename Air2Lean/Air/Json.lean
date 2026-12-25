@@ -141,6 +141,8 @@ structure RawFunc where
   /-- `unchecked_ib`: the illegal behaviours that the patched compiler's Sema lowers to `unreach`
   where it has no safety check (`zig-patch/<version>/hook.patch`); empty in older exports. -/
   uncheckedIb : Array String := #[]
+  /-- `projections`: how each constant pointer got its offset; empty in older exports. -/
+  projections : Array ConstProjection := #[]
   /-- `--allocator-model` of this parse (`AllocatorModel`). -/
   allocatorModel : AllocatorModel := .std
   /-- `--io-model` of this parse (`IoModel`). -/
@@ -687,6 +689,11 @@ partial def parseVal (fnName : String) (types : Array Ty) (j : Json) : Except St
         | .vector n _ => pure (n, #[])
         | .struct _ _ fs => pure (fs.size, fs.map (·.2))
         | .tuple fs => pure (fs.size, fs)
+        -- The hand-written allocator model has no value for the fields of a constant.
+        | .allocator => throw s!"{fnName}: a constant `std.mem.Allocator` has no value in the \
+            hand-written allocator model; use --allocator-model translated (docs/allocator-model.md)"
+        | .io => throw s!"{fnName}: a constant `std.Io` has no value in the hand-written Io model; \
+            use --io-model translated (docs/interfaces.md §std.Io)"
         | _ => throw s!"{fnName}: 'elems' constant of unexpected type {repr ty}"
       unless elemsJ.size == count do
         throw s!"{fnName}: aggregate has {elemsJ.size} elements, expected {count}"
@@ -951,6 +958,29 @@ def parseHeader (j : Json) : Except String (String × Nat × String) := do
   let zigVersion ← (← j.getObjVal? "zig_version").getStr?
   return (name, schema, zigVersion)
 
+/-- One entry of the `projections` table. -/
+def parseProjection (j : Json) : Except String ConstProjection := do
+  let path ← (← j.getObjValAs? (Array Json) "path").mapM fun s => do
+    let field ← match optField s "field" with
+      | some k => some <$> k.getNat?
+      | none => pure none
+    return { off := ← s.getObjValAs? Nat "off", ty := ← s.getObjValAs? Nat "ty", field : ProjectionStep }
+  return { global := ← j.getObjValAs? Nat "global", off := ← j.getObjValAs? Nat "off", path,
+           tail := ← j.getObjValAs? Nat "tail" }
+
+/-- The global and offset of every pointer constant of the file at a nonzero offset. -/
+partial def offsetPtrs (j : Json) (acc : Array (Nat × Nat) := #[]) : Array (Nat × Nat) :=
+  match j with
+  | .arr vs => vs.foldl (fun acc v => offsetPtrs v acc) acc
+  | .obj fields =>
+    let acc := match (j.getObjVal? "ptr").toOption with
+      | some p => match p.getObjValAs? Nat "global", p.getObjValAs? Nat "off" with
+        | .ok g, .ok off => if off == 0 || acc.contains (g, off) then acc else acc.push (g, off)
+        | _, _ => acc
+      | none => acc
+    fields.foldl (fun acc _ v => offsetPtrs v acc) acc
+  | _ => acc
+
 /-- Decode everything but the profile, given an already validated (or, for diagnostics, a
 placeholder) profile. -/
 def parseFuncWith (j : Json) (profile : BuildProfile) (allocatorModel : AllocatorModel := .std)
@@ -1012,6 +1042,15 @@ def parseFuncWith (j : Json) (profile : BuildProfile) (allocatorModel : Allocato
   let uncheckedIb ← match optField j "unchecked_ib" with
     | some u => (← u.getArr?).mapM Json.getStr?
     | none => pure #[]
+  let projections ← match optField j "projections" with
+    | some p => (← p.getArr?).mapM parseProjection
+    | none => pure #[]
+  -- A legacy export has no table: its offsets are the exporter's word.
+  if schema ≥ 12 then
+    let listed := projections.map fun p => (p.global, p.off)
+    if let some (g, off) := (offsetPtrs j).find? (!listed.contains ·) then
+      throw s!"{name}: the pointer constant at offset {off} of global {g} has no `projections` \
+        entry, so nothing checks its offset; re-export with a compiler built from zig-patch"
   return {
     schema
     version?
@@ -1029,6 +1068,7 @@ def parseFuncWith (j : Json) (profile : BuildProfile) (allocatorModel : Allocato
     errTrace := ← errTraceField j
     noalias
     uncheckedIb
+    projections
     allocatorModel
     ioModel
   }

@@ -24,7 +24,8 @@ mkdir -p "$root/IoThreaded"
 for version in 0.16.0 0.17.1; do
   for target in linux:Linux macos:Macos; do
     "$translator" "$here/air-${target%%:*}/$version" -o "$root/IoThreaded/Slots.lean" \
-      --namespace IoThreaded.Slots --profile abi64-le-v1 --io-model translated
+      --namespace IoThreaded.Slots --profile abi64-le-v1 --io-model translated \
+      --allocator-model translated  # the global `Io.Threaded` holds a constant allocator
     # The proofs import the target's slots as `IoThreaded.Futex` and the version's condition as
     # `IoThreaded.Cond`.
     cond=Cond${version//./_}

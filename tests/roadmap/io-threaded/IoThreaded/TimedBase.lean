@@ -25,8 +25,8 @@ theorem ticking_osk : ticking.env.ClockMono ∧ ticking.env.ClockLt :=
   ⟨fun _ _ i j _ => by show min i 10 * 1000000 ≤ min j 10 * 1000000; omega,
     fun _ i => by show min i 10 * 1000000 < _; unfold Os.timespecLimit; omega⟩
 
-/-- The program's `storage` of its `Io.Threaded`: the one `var` besides `Thread.current`. -/
-def storage : Ptr := ⟨some (globals0.findIdx fun g => g.2.2 == .global && 8 < g.1.size), 0⟩
+/-- The program's `Io.Threaded`: the one `var` besides `Thread.current`. -/
+def threaded : Ptr := ⟨some (globals0.findIdx fun g => g.2.2 == .global && 8 < g.1.size), 0⟩
 
 /-- A `Box` in a global of its own, at its start values, which are zeros. Its event is at 4. In
 `HandoffTimedRuns.lean` a condition is at 4 and its mutex at 16. -/

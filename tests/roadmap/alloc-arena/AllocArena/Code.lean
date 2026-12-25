@@ -146,10 +146,6 @@ theorem resize_granted_of {resize : Ptr → Slice → Nat → BitVec 64 → BitV
       (fun h => CTriple.frame h) (fun h => CTriple.ex h) (fun h hu => CTriple.eupd_post h hu)
       (fun A S K q q' tl h1 _ => h CI γ e ctx s k n ra A S K q q' φ tl (by omega) hn h1) hlen
 
-/-- The lists that `deinit` has not given back yet, from index `k` of `[used_list, free_list]`. -/
-def Lists9 (CI : ChildAlloc) (used fl : Option Ptr) (cu cf : Nat) (k : BitVec 64) : FAssn :=
-  if k = 0 then node.ChainC CI used cu ⋆ node.ChainC CI fl cf else if k = 1 then node.ChainC CI fl cf else emp
-
 namespace Code
 
 /-! ## `free`, `resize` and `remap` against `FAllocSpec`, for every translation -/

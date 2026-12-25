@@ -82,7 +82,7 @@ theorem io_eq : ∃ (s v : Nat) (bs : Array Byte) (vt : Io_VTable),
 
 /-- The closed program runs on it, with the timeout of a millisecond. -/
 theorem program_eq : iothreaded_threadedTwiceTimed = iothreaded_twiceTimed threadedIo millisecond := by
-  simp only [iothreaded_threadedTwiceTimed, iothreaded_threadedOf, Io_Threaded_io, millisecond,
+  simp only [iothreaded_threadedTwiceTimed, Io_Threaded_io, millisecond,
     threadedIo, fsym_norm, bind_pure]
 
 /-! ## The start of `main` -/

@@ -91,7 +91,7 @@ noncomputable def code (to : Io_Timeout) : CancelHandoffCode Tgt Slots.Io := { H
 /-- The closed program runs on `Io.Threaded`'s `Io` value, with the timeout of a millisecond. -/
 theorem program_eq (all : Bool) :
     iothreaded_threadedHandoffTimed all = iothreaded_handoffTimed threadedIo all millisecond := by
-  simp only [iothreaded_threadedHandoffTimed, iothreaded_threadedOf, Io_Threaded_io, millisecond,
+  simp only [iothreaded_threadedHandoffTimed, Io_Threaded_io, millisecond,
     threadedIo, fsym_norm, bind_pure]
 
 /-- The closed program's timeout is one of those of the wait. -/

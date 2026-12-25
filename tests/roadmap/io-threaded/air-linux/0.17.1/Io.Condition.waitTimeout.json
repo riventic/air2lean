@@ -915,7 +915,7 @@
        "ty": 36,
        "callee": {
         "ty": 37,
-        "func": "Io.futexWaitTimeout__func_527",
+        "func": "Io.futexWaitTimeout__func_525",
         "module": "std",
         "instance_key": "e7b2900e549d4e1d589d1f48ece4c3af01cbd5fac70199b98d7678a0eb01eeb5",
         "noreturn": false

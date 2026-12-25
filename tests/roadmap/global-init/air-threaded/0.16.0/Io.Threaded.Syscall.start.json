@@ -1,0 +1,1603 @@
+{
+ "schema": 12,
+ "zig_version": "0.16.0",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "Io.Threaded.Syscall.start",
+ "module": "std",
+ "src": {
+  "file": "Io/Threaded.zig",
+  "module": "std",
+  "decl_line": 1347
+ },
+ "params": [],
+ "noalias": [],
+ "ret": 0,
+ "body": [
+  {
+   "id": 0,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 9
+  },
+  {
+   "id": 1,
+   "tag": "block",
+   "ty": 2,
+   "body": [
+    {
+     "id": 2,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 30
+    },
+    {
+     "id": 3,
+     "tag": "runtime_nav_ptr",
+     "ty": 3,
+     "global": 0
+    },
+    {
+     "id": 4,
+     "tag": "load",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 3
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "tag": "is_non_null",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 4
+      }
+     ]
+    },
+    {
+     "id": 15,
+     "tag": "cond_br",
+     "ty": 6,
+     "args": [
+      {
+       "inst": 5
+      }
+     ],
+     "then": [
+      {
+       "id": 6,
+       "tag": "optional_payload",
+       "ty": 2,
+       "args": [
+        {
+         "inst": 4
+        }
+       ]
+      },
+      {
+       "id": 7,
+       "tag": "br",
+       "ty": 6,
+       "target": 1,
+       "args": [
+        {
+         "inst": 6
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 8,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 2,
+       "column": 46
+      },
+      {
+       "id": 9,
+       "tag": "ret_ptr",
+       "ty": 7
+      },
+      {
+       "id": 10,
+       "tag": "errunion_payload_ptr_set",
+       "ty": 8,
+       "args": [
+        {
+         "inst": 9
+        }
+       ]
+      },
+      {
+       "id": 11,
+       "tag": "struct_field_ptr_index_0",
+       "ty": 3,
+       "args": [
+        {
+         "inst": 10
+        }
+       ]
+      },
+      {
+       "id": 12,
+       "tag": "store_safe",
+       "ty": 1,
+       "args": [
+        {
+         "inst": 11
+        },
+        {
+         "ty": 4,
+         "null": true
+        }
+       ]
+      },
+      {
+       "id": 13,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 2,
+       "column": 46
+      },
+      {
+       "id": 14,
+       "tag": "ret_load",
+       "ty": 6,
+       "args": [
+        {
+         "inst": 9
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "tag": "alloc",
+   "ty": 9
+  },
+  {
+   "id": 17,
+   "tag": "store_safe",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 16
+    },
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "tag": "bitcast",
+   "ty": 10,
+   "args": [
+    {
+     "inst": 16
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "tag": "dbg_var_val",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 1
+    }
+   ],
+   "name": "thread"
+  },
+  {
+   "id": 20,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 3,
+   "column": 23
+  },
+  {
+   "id": 21,
+   "tag": "load",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 18
+    }
+   ]
+  },
+  {
+   "id": 22,
+   "tag": "struct_field_ptr",
+   "ty": 11,
+   "args": [
+    {
+     "inst": 21
+    }
+   ],
+   "index": 4
+  },
+  {
+   "id": 23,
+   "tag": "load",
+   "ty": 12,
+   "args": [
+    {
+     "inst": 22
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 3,
+   "column": 17
+  },
+  {
+   "id": 25,
+   "tag": "block",
+   "ty": 1,
+   "body": [
+    {
+     "id": 37,
+     "tag": "switch_br",
+     "ty": 6,
+     "args": [
+      {
+       "inst": 23
+      }
+     ],
+     "cases": [
+      {
+       "items": [
+        {
+         "ty": 12,
+         "enum": "1"
+        }
+       ],
+       "ranges": [],
+       "body": [
+        {
+         "id": 26,
+         "tag": "dbg_stmt",
+         "ty": 1,
+         "line": 4,
+         "column": 25
+        },
+        {
+         "id": 27,
+         "tag": "ret_ptr",
+         "ty": 7
+        },
+        {
+         "id": 28,
+         "tag": "errunion_payload_ptr_set",
+         "ty": 8,
+         "args": [
+          {
+           "inst": 27
+          }
+         ]
+        },
+        {
+         "id": 29,
+         "tag": "struct_field_ptr_index_0",
+         "ty": 3,
+         "args": [
+          {
+           "inst": 28
+          }
+         ]
+        },
+        {
+         "id": 30,
+         "tag": "store_safe",
+         "ty": 1,
+         "args": [
+          {
+           "inst": 29
+          },
+          {
+           "ty": 4,
+           "null": true
+          }
+         ]
+        },
+        {
+         "id": 31,
+         "tag": "dbg_stmt",
+         "ty": 1,
+         "line": 4,
+         "column": 25
+        },
+        {
+         "id": 32,
+         "tag": "ret_load",
+         "ty": 6,
+         "args": [
+          {
+           "inst": 27
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "items": [
+        {
+         "ty": 12,
+         "enum": "0"
+        }
+       ],
+       "ranges": [],
+       "body": [
+        {
+         "id": 33,
+         "tag": "br",
+         "ty": 6,
+         "target": 25,
+         "args": [
+          {
+           "ty": 1,
+           "val": "{}"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 34,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 3,
+       "column": 17
+      },
+      {
+       "id": 35,
+       "tag": "call",
+       "ty": 6,
+       "callee": {
+        "ty": 13,
+        "func": "debug.FullPanic((function 'defaultPanic')).corruptSwitch",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": []
+      },
+      {
+       "id": 36,
+       "tag": "unreach",
+       "ty": 6
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 38,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 7,
+   "column": 23
+  },
+  {
+   "id": 39,
+   "tag": "load",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 18
+    }
+   ]
+  },
+  {
+   "id": 40,
+   "tag": "struct_field_ptr_index_3",
+   "ty": 14,
+   "args": [
+    {
+     "inst": 39
+    }
+   ]
+  },
+  {
+   "id": 41,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 7,
+   "column": 38
+  },
+  {
+   "id": 42,
+   "tag": "dbg_inline_block",
+   "ty": 15,
+   "src": {
+    "file": "atomic.zig",
+    "module": "std",
+    "decl_line": 80
+   },
+   "body": [
+    {
+     "id": 43,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "inst": 40
+      }
+     ],
+     "name": "self"
+    },
+    {
+     "id": 44,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "ty": 15,
+       "val": "3"
+      }
+     ],
+     "name": "operand"
+    },
+    {
+     "id": 45,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "ty": 16,
+       "enum": "1"
+      }
+     ],
+     "name": "order"
+    },
+    {
+     "id": 46,
+     "tag": "alloc",
+     "ty": 17
+    },
+    {
+     "id": 47,
+     "tag": "store_safe",
+     "ty": 1,
+     "args": [
+      {
+       "inst": 46
+      },
+      {
+       "inst": 40
+      }
+     ]
+    },
+    {
+     "id": 48,
+     "tag": "bitcast",
+     "ty": 18,
+     "args": [
+      {
+       "inst": 46
+      }
+     ]
+    },
+    {
+     "id": 49,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 39
+    },
+    {
+     "id": 50,
+     "tag": "load",
+     "ty": 14,
+     "args": [
+      {
+       "inst": 48
+      }
+     ]
+    },
+    {
+     "id": 51,
+     "tag": "struct_field_ptr_index_0",
+     "ty": 19,
+     "args": [
+      {
+       "inst": 50
+      }
+     ]
+    },
+    {
+     "id": 52,
+     "tag": "atomic_rmw",
+     "ty": 15,
+     "args": [
+      {
+       "inst": 51
+      },
+      {
+       "ty": 15,
+       "val": "3"
+      }
+     ],
+     "op": "Or",
+     "order": "monotonic"
+    },
+    {
+     "id": 53,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 13
+    },
+    {
+     "id": 54,
+     "tag": "br",
+     "ty": 6,
+     "target": 42,
+     "args": [
+      {
+       "inst": 52
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 55,
+   "tag": "alloc",
+   "ty": 19
+  },
+  {
+   "id": 56,
+   "tag": "store_safe",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 55
+    },
+    {
+     "inst": 42
+    }
+   ]
+  },
+  {
+   "id": 57,
+   "tag": "bitcast",
+   "ty": 20,
+   "args": [
+    {
+     "inst": 55
+    }
+   ]
+  },
+  {
+   "id": 58,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 10,
+   "column": 23
+  },
+  {
+   "id": 59,
+   "tag": "struct_field_ptr_index_0",
+   "ty": 21,
+   "args": [
+    {
+     "inst": 57
+    }
+   ]
+  },
+  {
+   "id": 60,
+   "tag": "load",
+   "ty": 22,
+   "args": [
+    {
+     "inst": 59
+    }
+   ]
+  },
+  {
+   "id": 61,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 7,
+   "column": 17
+  },
+  {
+   "id": 98,
+   "tag": "switch_br",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 60
+    }
+   ],
+   "cases": [
+    {
+     "items": [
+      {
+       "ty": 22,
+       "enum": "1"
+      }
+     ],
+     "ranges": [],
+     "body": [
+      {
+       "id": 63,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 11,
+       "column": 24
+      },
+      {
+       "id": 64,
+       "tag": "call",
+       "ty": 6,
+       "callee": {
+        "ty": 13,
+        "func": "debug.FullPanic((function 'defaultPanic')).reachedUnreachable",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": []
+      },
+      {
+       "id": 65,
+       "tag": "unreach",
+       "ty": 6
+      }
+     ]
+    },
+    {
+     "items": [
+      {
+       "ty": 22,
+       "enum": "3"
+      }
+     ],
+     "ranges": [],
+     "body": [
+      {
+       "id": 66,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 12,
+       "column": 25
+      },
+      {
+       "id": 67,
+       "tag": "call",
+       "ty": 6,
+       "callee": {
+        "ty": 13,
+        "func": "debug.FullPanic((function 'defaultPanic')).reachedUnreachable",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": []
+      },
+      {
+       "id": 68,
+       "tag": "unreach",
+       "ty": 6
+      }
+     ]
+    },
+    {
+     "items": [
+      {
+       "ty": 22,
+       "enum": "2"
+      }
+     ],
+     "ranges": [],
+     "body": [
+      {
+       "id": 69,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 13,
+       "column": 35
+      },
+      {
+       "id": 70,
+       "tag": "call",
+       "ty": 6,
+       "callee": {
+        "ty": 13,
+        "func": "debug.FullPanic((function 'defaultPanic')).reachedUnreachable",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": []
+      },
+      {
+       "id": 71,
+       "tag": "unreach",
+       "ty": 6
+      }
+     ]
+    },
+    {
+     "items": [
+      {
+       "ty": 22,
+       "enum": "4"
+      }
+     ],
+     "ranges": [],
+     "body": [
+      {
+       "id": 72,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 14,
+       "column": 45
+      },
+      {
+       "id": 73,
+       "tag": "call",
+       "ty": 6,
+       "callee": {
+        "ty": 13,
+        "func": "debug.FullPanic((function 'defaultPanic')).reachedUnreachable",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": []
+      },
+      {
+       "id": 74,
+       "tag": "unreach",
+       "ty": 6
+      }
+     ]
+    },
+    {
+     "items": [
+      {
+       "ty": 22,
+       "enum": "5"
+      }
+     ],
+     "ranges": [],
+     "body": [
+      {
+       "id": 75,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 15,
+       "column": 35
+      },
+      {
+       "id": 76,
+       "tag": "call",
+       "ty": 6,
+       "callee": {
+        "ty": 13,
+        "func": "debug.FullPanic((function 'defaultPanic')).reachedUnreachable",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": []
+      },
+      {
+       "id": 77,
+       "tag": "unreach",
+       "ty": 6
+      }
+     ]
+    },
+    {
+     "items": [
+      {
+       "ty": 22,
+       "enum": "0"
+      }
+     ],
+     "ranges": [],
+     "body": [
+      {
+       "id": 78,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 16,
+       "column": 22
+      },
+      {
+       "id": 79,
+       "tag": "ret_ptr",
+       "ty": 7
+      },
+      {
+       "id": 80,
+       "tag": "errunion_payload_ptr_set",
+       "ty": 8,
+       "args": [
+        {
+         "inst": 79
+        }
+       ]
+      },
+      {
+       "id": 81,
+       "tag": "struct_field_ptr_index_0",
+       "ty": 3,
+       "args": [
+        {
+         "inst": 80
+        }
+       ]
+      },
+      {
+       "id": 82,
+       "tag": "bitcast",
+       "ty": 4,
+       "args": [
+        {
+         "inst": 1
+        }
+       ]
+      },
+      {
+       "id": 83,
+       "tag": "store_safe",
+       "ty": 1,
+       "args": [
+        {
+         "inst": 81
+        },
+        {
+         "inst": 82
+        }
+       ]
+      },
+      {
+       "id": 84,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 16,
+       "column": 22
+      },
+      {
+       "id": 85,
+       "tag": "ret_load",
+       "ty": 6,
+       "args": [
+        {
+         "inst": 79
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "items": [
+      {
+       "ty": 22,
+       "enum": "6"
+      }
+     ],
+     "ranges": [],
+     "body": [
+      {
+       "id": 86,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 17,
+       "column": 27
+      },
+      {
+       "id": 87,
+       "tag": "ret_safe",
+       "ty": 6,
+       "args": [
+        {
+         "ty": 0,
+         "err": "Canceled"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "items": [
+      {
+       "ty": 22,
+       "enum": "7"
+      }
+     ],
+     "ranges": [],
+     "body": [
+      {
+       "id": 88,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 18,
+       "column": 26
+      },
+      {
+       "id": 89,
+       "tag": "ret_ptr",
+       "ty": 7
+      },
+      {
+       "id": 90,
+       "tag": "errunion_payload_ptr_set",
+       "ty": 8,
+       "args": [
+        {
+         "inst": 89
+        }
+       ]
+      },
+      {
+       "id": 91,
+       "tag": "struct_field_ptr_index_0",
+       "ty": 3,
+       "args": [
+        {
+         "inst": 90
+        }
+       ]
+      },
+      {
+       "id": 92,
+       "tag": "store_safe",
+       "ty": 1,
+       "args": [
+        {
+         "inst": 91
+        },
+        {
+         "ty": 4,
+         "null": true
+        }
+       ]
+      },
+      {
+       "id": 93,
+       "tag": "dbg_stmt",
+       "ty": 1,
+       "line": 18,
+       "column": 26
+      },
+      {
+       "id": 94,
+       "tag": "ret_load",
+       "ty": 6,
+       "args": [
+        {
+         "inst": 89
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "else": [
+    {
+     "id": 95,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 7,
+     "column": 17
+    },
+    {
+     "id": 96,
+     "tag": "call",
+     "ty": 6,
+     "callee": {
+      "ty": 13,
+      "func": "debug.FullPanic((function 'defaultPanic')).corruptSwitch",
+      "module": "std",
+      "noreturn": true
+     },
+     "args": []
+    },
+    {
+     "id": 97,
+     "tag": "unreach",
+     "ty": 6
+    }
+   ]
+  }
+ ],
+ "globals": [
+  {
+   "name": "Io.Threaded.Thread.current",
+   "module": "std",
+   "ty": 4,
+   "const": false,
+   "threadlocal": true,
+   "extern": false,
+   "init": {
+    "ty": 4,
+    "null": true
+   }
+  }
+ ],
+ "types": [
+  {
+   "k": "error_union",
+   "error": 23,
+   "payload": 24,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 25,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 4,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 2,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 24,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 2,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 2,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 12,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.CancelProtection",
+   "module": "std",
+   "tag": 26,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "unblocked",
+     "value": "0"
+    },
+    {
+     "name": "blocked",
+     "value": "1"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn () noreturn"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 27,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Thread.Status",
+   "module": "std",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "cancelation",
+     "ty": 22
+    },
+    {
+     "name": "awaitable",
+     "ty": 28
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "builtin.AtomicOrder",
+   "module": "std",
+   "tag": 29,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "unordered",
+     "value": "0"
+    },
+    {
+     "name": "monotonic",
+     "value": "1"
+    },
+    {
+     "name": "acquire",
+     "value": "2"
+    },
+    {
+     "name": "release",
+     "value": "3"
+    },
+    {
+     "name": "acq_rel",
+     "value": "4"
+    },
+    {
+     "name": "seq_cst",
+     "value": "5"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 14,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 14,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 15,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 15,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 22,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 8,
+   "bit_offset": 0,
+   "vector_index": null,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.Threaded.Thread.Status__enum_3398",
+   "module": "std",
+   "tag": 29,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "none",
+     "value": "0"
+    },
+    {
+     "name": "parked",
+     "value": "1"
+    },
+    {
+     "name": "blocked",
+     "value": "3"
+    },
+    {
+     "name": "blocked_alertable",
+     "value": "2"
+    },
+    {
+     "name": "canceling",
+     "value": "6"
+    },
+    {
+     "name": "canceled",
+     "value": "7"
+    },
+    {
+     "name": "blocked_canceling",
+     "value": "5"
+    },
+    {
+     "name": "blocked_alertable_canceling",
+     "value": "4"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "Canceled"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Syscall",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "thread",
+     "ty": 4,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Thread",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "next",
+     "ty": 4,
+     "offset": 0
+    },
+    {
+     "name": "id",
+     "ty": 30,
+     "offset": 536
+    },
+    {
+     "name": "handle",
+     "ty": 1,
+     "offset": 540
+    },
+    {
+     "name": "status",
+     "ty": 27,
+     "offset": 8
+    },
+    {
+     "name": "cancel_protection",
+     "ty": 12,
+     "offset": 540
+    },
+    {
+     "name": "futex_waiter",
+     "ty": 31,
+     "offset": 541
+    },
+    {
+     "name": "unpark_flag",
+     "ty": 1,
+     "offset": 541
+    },
+    {
+     "name": "csprng",
+     "ty": 32,
+     "offset": 16
+    }
+   ],
+   "abi_size": 544,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 1,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(Io.Threaded.Thread.Status)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 15,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.Threaded.AwaitableId",
+   "module": "std",
+   "tag": 33,
+   "exhaustive": false,
+   "fields": [
+    {
+     "name": "null",
+     "value": "0"
+    },
+    {
+     "name": "all_ones",
+     "value": "2305843009213693951"
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 3,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "optional",
+   "child": 6,
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Csprng",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "rng",
+     "ty": 34,
+     "offset": 0
+    }
+   ],
+   "abi_size": 520,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 61,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Random.ChaCha",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "state",
+     "ty": 35,
+     "offset": 8
+    },
+    {
+     "name": "offset",
+     "ty": 36,
+     "offset": 0
+    }
+   ],
+   "abi_size": 520,
+   "abi_align": 8
+  },
+  {
+   "k": "array",
+   "len": 512,
+   "child": 37,
+   "sentinel": false,
+   "abi_size": 512,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ]
+}

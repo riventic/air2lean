@@ -42,7 +42,7 @@ theorem closed_safe {fuel : Nat} {o : Nat → Nat} {e : Error} (he : e ≠ .stac
 /-- What the wait with the timeout `to` returned, with a task that sets the event, and whether the event is
 set right after it. -/
 def mainWait [Os.HasEnv] (to : Io_Timeout) : ConcM Tgt (Except ErrName Unit × Bool) := do
-  let io ← ConcM.liftMem (Io_Threaded_io storage)
+  let io ← ConcM.liftMem (Io_Threaded_io threaded)
   match ← ConcM.sync (.spawn (Tgt.iothreaded_add (box, io))) with
   | .error e => pure (.error e, false)
   | .ok a =>
@@ -105,7 +105,7 @@ theorem woken_run : letI := ticking
 
 /-- The nanoseconds left until the end of the timeout `to`, on `Io.Threaded`'s clock. -/
 def timeLeft [Os.HasEnv] (to : Io_Timeout) : ConcM Tgt (Option Int) := do
-  let io ← ConcM.liftMem (Io_Threaded_io storage)
+  let io ← ConcM.liftMem (Io_Threaded_io threaded)
   return (← Io_Timeout_toDurationFromNow to io).map (·.raw.nanoseconds.toInt)
 
 /-- **The time left until a deadline** at 7 ns, when the clock reads 0. In the runs above the clock reads the
@@ -116,7 +116,7 @@ theorem left_run : letI := ticking
 
 /-- `Io.Threaded`'s slot `futexWait` with the timeout `to`, on the event's word. -/
 def slotWait [Os.HasEnv] (to : Io_Timeout) : ConcM Tgt (Except ErrName Unit) :=
-  Io_Threaded_futexWait (some storage) (box 4) 0 to
+  Io_Threaded_futexWait (some threaded) (box 4) 0 to
 
 /-- **A deadline too far from the clock overflows** in the slot. -/
 theorem overflow_run : letI := osAt fun _ => 5

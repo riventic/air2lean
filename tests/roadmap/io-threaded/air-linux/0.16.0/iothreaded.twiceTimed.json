@@ -48,7 +48,7 @@
  "src": {
   "file": "iothreaded.zig",
   "module": "iothreaded",
-  "decl_line": 160
+  "decl_line": 155
  },
  "params": [
   0,
@@ -162,7 +162,7 @@
    "ty": 12,
    "callee": {
     "ty": 13,
-    "func": "Thread.spawn__anon_2765",
+    "func": "Thread.spawn__anon_2755",
     "module": "std",
     "instance_key": "8df61160fa4b6186c566b21761fc436eb067e7d5ea85bbfb882aa4159af59af5",
     "noreturn": false,
@@ -501,7 +501,7 @@
      "ty": 12,
      "callee": {
       "ty": 13,
-      "func": "Thread.spawn__anon_2765",
+      "func": "Thread.spawn__anon_2755",
       "module": "std",
       "instance_key": "8df61160fa4b6186c566b21761fc436eb067e7d5ea85bbfb882aa4159af59af5",
       "noreturn": false,
@@ -3942,7 +3942,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_2891)",
+   "name": "atomic.Value(Thread.Completion__enum_2881)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -4009,7 +4009,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_2891",
+   "name": "Thread.Completion__enum_2881",
    "module": "std",
    "tag": 272,
    "exhaustive": true,

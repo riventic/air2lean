@@ -1518,6 +1518,12 @@ jobs:
           bash tests/roadmap/loop-tactics/offer/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Offer.log"
           # List walks whose locals keep nodes that they passed, the keeping walk (P09).
           bash tests/roadmap/loop-tactics/keep/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Keep.log"
+          # Loops that count over items and handle each by calls and inner loops, the sweep (P09).
+          bash tests/roadmap/loop-tactics/sweep/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Sweep.log"
+          # Loops that try a compare-exchange until it succeeds, the retry loop (P09).
+          bash tests/roadmap/loop-tactics/retry/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Retry.log"
+          # List walks that give each node away by a call, the consuming walk (P09).
+          bash tests/roadmap/loop-tactics/consume/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Consume.log"
 
       # P09 retranslation: the clients of the generated loop invariants, translated by the other
       # Zig versions and with permuted struct fields, need a regeneration and no hand edit.
@@ -1926,6 +1932,11 @@ jobs:
       - name: Translated FixedBufferAllocator against FAllocSpec
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-fba/check.sh
+      # M01: an allocator that a program defines itself (a byte budget over any child) meets the same
+      # contract; a client that names no allocator, closed from the program's start; mutants.
+      - name: A program's own allocator against the allocator contract
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-budget/check.sh
       # The list theorems over an open Allocator are not vacuous: their premises met by the
       # translated FixedBufferAllocator at program start; the claims extractor verifies the companions.
       - name: List theorems over the real FixedBufferAllocator (non-vacuity)
@@ -2223,6 +2234,13 @@ jobs:
       - name: Event and wait group used twice (C14)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/event-reuse/check.sh
+
+      # C14: a mutex and a condition that start after a join, used while another thread may sleep at an
+      # event: std's `Io.Condition` over every `Io` (0.17.1, 0.16.0) with a client over every schedule,
+      # runs, a claim beyond the contract and four mutants.
+      - name: Condition that starts after a join (C14)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/cond-late/check.sh
 
       # C14: `Thread.ResetEvent.timedWait` and `std.time.Timer` (0.15.2, 0.14.1; Linux and macOS) meet their contracts
       # under the hypothesis `Os.ElapsedFits`, with runs, two claims beyond the contract and mutants.

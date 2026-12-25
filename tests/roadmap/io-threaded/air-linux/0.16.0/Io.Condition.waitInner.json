@@ -983,7 +983,7 @@
            "ty": 4,
            "callee": {
             "ty": 33,
-            "func": "Io.futexWait__anon_17619",
+            "func": "Io.futexWait__anon_17669",
             "module": "std",
             "instance_key": "3817be9445db94c87dd9ab9a46aacbbdcc5d0893a0b26b606039d0584bcc5490",
             "noreturn": false

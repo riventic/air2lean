@@ -99,7 +99,7 @@
  "src": {
   "file": "iothreaded.zig",
   "module": "iothreaded",
-  "decl_line": 136
+  "decl_line": 131
  },
  "params": [
   0,
@@ -243,7 +243,7 @@
    "ty": 16,
    "callee": {
     "ty": 17,
-    "func": "Thread.spawn__anon_20894",
+    "func": "Thread.spawn__anon_21037",
     "module": "std",
     "instance_key": "9d0ac0b181fabb7198be4f3cf83106412a56cae80f4773838c0e733be45ca95f",
     "noreturn": false,

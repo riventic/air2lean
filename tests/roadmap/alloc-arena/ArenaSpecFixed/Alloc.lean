@@ -23,7 +23,7 @@ def Chosen (ψ : ChildNode → Prop) (φ : Frac) (s : heap_ArenaAllocator_allocL
       FAssn.ex fun z : Option Ptr => FAssn.ex fun nxt : Option Ptr =>
         ⟪s.cur_new_node = none ∧ s.local34.toNat + 24 ≤ 2 ^ 63 ∧ s.local361 = p ∧
           z.or (some N) = some s.local359 ∧ s.local360 = N ∧ ψ ⟨N, A, Sz, K, sz, q⟩⟫ ⋆
-        (mem CI ctx s.local33 none ⋆ (Found CI s.local358 N ⟨N, A, Sz, K, sz, q⟩ p z nxt ⋆ Rest CI γ e φ s.local33))
+        (mem CI ctx s.local33 none ⋆ (node.Found CI s.local358 N ⟨N, A, Sz, K, sz, q⟩ p z nxt ⋆ Rest CI γ e φ s.local33))
 
 /-- `alloc`'s place in the chosen node: the first aligned index `a` of its buffer. -/
 def Place (k a : Nat) (nd : ChildNode) : Prop := a < 2 ^ k ∧ (nd.A + nd.N.off.toNat + 24 + a) % 2 ^ k = 0
@@ -51,32 +51,24 @@ def Roomy (len k : Nat) (φ : Frac) : heap_ArenaAllocator_allocExit × heap_Aren
       24 + s.local464.toNat + len ≤ nd.sz) φ s
   | r => Part CI γ e ctx (some .br350) len k φ r
 
-/-- The list of whole nodes as a segment, for the search. -/
-theorem chainC_seg {x : Option Ptr} {c : Nat} {r : Res} (h : node.ChainC CI x c r) :
-    (FAssn.ex fun ns => listSeg (node.WholeAt CI) x none ns) r := by
-  obtain ⟨ns, h⟩ := h
-  have h := (sep_lift.mp h).2
-  rw [NodeLayout.chain_seg] at h
-  exact ⟨ns, h⟩
-
 variable (len : BitVec 64) (k : Nat) (hl : 0 < len.toNat) (hk : k < 64) (hc : len.toNat + 2 ^ k < 2 ^ 64)
   (hfit : CI.FitsUpTo (need len.toNat k) 3)
 
 include h hl hk hc hfit in
 set_option maxHeartbeats 4000000 in
-theorem loop31_ct (φ : Frac) (s : heap_ArenaAllocator_allocLocals) :
-    CTriple (Tgt := Tgt) (Inv31 CI γ e ctx φ s) ((heap_ArenaAllocator_alloc.loop31 len ⟨BitVec.ofNat 6 k⟩ ctx).run s)
+theorem loop31_part (φ : Frac) (s0 s : heap_ArenaAllocator_allocLocals) :
+    CTriple (Tgt := Tgt) (heap_ArenaAllocator_alloc.loop31.inv len ⟨BitVec.ofNat 6 k⟩ ctx CI γ e k φ s0 s) ((heap_ArenaAllocator_alloc.loop31 len ⟨BitVec.ofNat 6 k⟩ ctx).run s)
       (Part CI γ e ctx none len.toNat k φ) := by
   have hd := child_decode CI
   have h2 : 2 ^ k ≤ 2 ^ 63 := Nat.pow_le_pow_right (by decide) (by omega)
   rw [heap_ArenaAllocator_alloc.loop31.eq_def]
-  refine cut (fun r => ⟪r.2 = s⟫ ⋆ Inv31 CI γ e ctx φ s) (by fsym) fun r => CTriple.lift fun hr => ?_
+  refine cut (fun r => ⟪r.2 = s⟫ ⋆ MidF CI γ e ctx φ s) (by fsym) fun r => CTriple.lift fun hr => ?_
   rw [hr]
   refine cut (Part CI γ e ctx none len.toNat k φ) ?_ fun ⟨x, s⟩ => by
     cases x <;> first | exact pass fun _ h => h | exact CTriple.lift fun h => by cases h
   refine cut (Part CI γ e ctx (some .br35) len.toNat k φ) ?first fun ⟨x, s⟩ => ?_
   case first =>
-    refine CTriple.eupd_post (CTriple.pre (P := MidF CI γ e ctx φ s) ?_ fun _ h => h) (partT_part CI γ e ctx)
+    refine CTriple.eupd_post ?_ (partT_part CI γ e ctx)
     cases s
     fsym [alignedIndex_spec]
   cases x <;> first | exact pass fun _ h => h | (refine CTriple.lift fun h => ?_; cases h; done) | skip
@@ -98,7 +90,7 @@ theorem loop31_ct (φ : Frac) (s : heap_ArenaAllocator_allocLocals) :
     case search =>
       refine CTriple.pre (P := ⟪s.cur_new_node = none ∧ s.local34.toNat + 24 ≤ 2 ^ 63⟫ ⋆ (mem CI ctx s.local33 none ⋆
         ((FAssn.ex fun ns => listSeg (node.WholeAt CI) (some v) none ns) ⋆ Rest CI γ e φ s.local33))) ?_
-        fun _ h => sep_mono_right (fun _ ⟨_, h⟩ => sep_mono_right (fun _ => sep_mono_left fun _ => chainC_seg CI) h) h
+        fun _ h => sep_mono_right (fun _ ⟨_, h⟩ => sep_mono_right (fun _ => sep_mono_left fun _ => chainC_seg) h) h
       cases s
       fsym [search_ct CI len k hk hc]
     cases x <;> try exact pass fun _ h => h.1.elim
@@ -119,18 +111,27 @@ theorem loop31_ct (φ : Frac) (s : heap_ArenaAllocator_allocLocals) :
         CTriple.lift fun ⟨e1, e2, e3, e4, e5, ⟨e6, e7⟩, e8⟩ => ?_
     dsimp only at e1 e2 e3 e4 e5 e6 e7 e8
     subst e1 e5
-    simp only [Rest, Found]
+    simp only [Rest, NodeLayout.Found]
     rcases p with _ | p <;> subst e3 <;> rcases z with _ | z <;> cases e4 <;> simp only [NodeLayout.Before, NodeLayout.After]
     · fsym [tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
     · fsym [push_ends CI ctx, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
-    · fsym [push_ends CI ctx, ends_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
-    · fsym [push_joined CI ctx, ends_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
+    · fsym [push_ends CI ctx, ends_storeNext (Y := node) (CI := CI), tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
+    · fsym [push_joined CI ctx, ends_storeNext (Y := node) (CI := CI), tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
   cases x <;> first | exact pass fun _ h => h | (refine CTriple.lift fun h => ?_; cases h; done) | skip
   refine CTriple.lift fun _ => ?_
   refine CTriple.eupd_post ?_ (partP_part CI γ e ctx)
   cases s
   fsym [nodeSizeFor_spec, alignedIndex_spec, CAllocSpec.alloc_cown h hfit, tryPush_ct CI γ e ctx,
     FTotalTriple.region_storePacked_wpts, FTotalTriple.region_storeAll, FTotalTriple.region_storeBytesAll]
+
+include h hl hk hc hfit in
+/-- **The step of `alloc`'s loop**: from the generated invariant to the generated exits, without another try. -/
+theorem loop31_ct (φ : Frac) (s0 s : heap_ArenaAllocator_allocLocals) :
+    CTriple (Tgt := Tgt) (heap_ArenaAllocator_alloc.loop31.inv len ⟨BitVec.ofNat 6 k⟩ ctx CI γ e k φ s0 s)
+      ((heap_ArenaAllocator_alloc.loop31 len ⟨BitVec.ofNat 6 k⟩ ctx).run s)
+      (heap_ArenaAllocator_alloc.loop31.post len ⟨BitVec.ofNat 6 k⟩ ctx CI γ e k φ s0) :=
+  (loop31_part CI h γ e ctx len k hl hk hc hfit φ s0 s).post fun ⟨x, _⟩ _ h => by
+    cases x <;> first | exact h | (cases (sep_lift.mp h).1; done)
 
 end Alloc
 

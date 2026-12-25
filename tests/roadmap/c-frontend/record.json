@@ -1349,7 +1349,7 @@
     },
     "zig_native": {
      "status": "runtime_error",
-     "log": "1/1 c_libc_stdlib_native.test.c_frontend_native...thread 39272594 panic: integer overflow\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:106:32: 0x102faa863 in cmp (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n???:?:?: 0x18ab4a07b in ??? (/usr/lib/system/libsystem_c.dylib)\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:124:10: 0x102f69a9b in entry (test)\n    qsort(@ptrCast(@alignCast(v)), 6, @sizeOf(@TypeOf(v.*)), cmp);\n         ^\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:555:57: 0x102f6996b in test.c_frontend_native (test)\n    try std.testing.expectEqual(@as(c_uint, 1150), entry(1, 2));\n                                                        ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x102fab22f in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x18aa50d7b in start (/usr/lib/dyld)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/667779984f81f7416bc9755cf1f19335/test --seed=0x63323859\n"
+     "log": "1/1 c_libc_stdlib_native.test.c_frontend_native...thread 123945868 panic: integer overflow\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:106:32: 0x10026a863 in cmp (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n???:?:?: 0x18ab4a07b in ??? (/usr/lib/system/libsystem_c.dylib)\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:124:10: 0x100229a9b in entry (test)\n    qsort(@ptrCast(@alignCast(v)), 6, @sizeOf(@TypeOf(v.*)), cmp);\n         ^\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:555:57: 0x10022996b in test.c_frontend_native (test)\n    try std.testing.expectEqual(@as(c_uint, 1150), entry(1, 2));\n                                                        ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x10026b22f in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x18aa50d7b in start (/usr/lib/dyld)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/667779984f81f7416bc9755cf1f19335/test --seed=0x3eab2c79\n"
     },
     "air_export": {
      "status": "ok",
@@ -1492,8 +1492,8 @@
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "CALLEE_EXTERN_UNBOUND": 4,
-      "PROGRAM_FAILURE": 4
+      "CALLEE_EXTERN_UNBOUND": 3,
+      "PROGRAM_FAILURE": 3
      },
      "diagnostics": [
       {
@@ -1502,13 +1502,6 @@
        "category": "unsupported_semantics",
        "function": "c.errno__anon_9d61af0f3ff7",
        "message": "c.errno__anon_9d61af0f3ff7: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "c_libc_stdlib.entry",
-       "message": "c_libc_stdlib.entry: CALLEE_EXTERN_UNBOUND: extern function 'qsort' differs from its definition 'zigc:c.stdlib.qsort' in its parameter 3 type, which the C-ABI conversion does not cover: the source type is a function pointer (its signature is not converted at an indirect call) (docs/c-frontend.md \u00a7libc boundary) (docs/air-json.md \u00a7Extern calls)"
       },
       {
        "code": "CALLEE_EXTERN_UNBOUND",
@@ -1535,13 +1528,6 @@
        "code": "PROGRAM_FAILURE",
        "phase": "program",
        "category": "validation_failure",
-       "function": "c_libc_stdlib.entry",
-       "message": "c_libc_stdlib.entry: CALLEE_EXTERN_UNBOUND: extern function 'qsort' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
        "function": "posix.sched_getaffinity",
        "message": "posix.sched_getaffinity: CALLEE_EXTERN_UNBOUND: extern function 'sched_getaffinity' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       },
@@ -1553,7 +1539,7 @@
        "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
-     "diagnostic_count": 8
+     "diagnostic_count": 6
     }
    },
    "c_defined_functions": [

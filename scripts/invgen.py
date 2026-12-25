@@ -44,9 +44,11 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
-# item-move family's closed form with its updates, and the family of allocators over nodes.
+# item-move family's closed form with its updates, the family of allocators over nodes, and the rules of
+# the keeping and the consuming walks.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
-           'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked']
+           'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked', 'ZigLean.Sep.Inv.Swept',
+           'ZigLean.Sep.Inv.Consumed']
 BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
@@ -61,6 +63,12 @@ FIRST = [
      'Offer.Gen', 'Offer'),
     ('tests/roadmap/loop-tactics/keep/Keep/Inv.lean', 'tests/roadmap/loop-tactics/keep',
      'Keep.Gen', 'Keep'),
+    ('tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean', 'tests/roadmap/loop-tactics/sweep',
+     'Sweep.Gen', 'Sweep'),
+    ('tests/roadmap/loop-tactics/retry/Retry/Inv.lean', 'tests/roadmap/loop-tactics/retry',
+     'Retry.Gen', 'Retry'),
+    ('tests/roadmap/loop-tactics/consume/Consume/Inv.lean', 'tests/roadmap/loop-tactics/consume',
+     'Consume.Gen', 'Consume'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -68,9 +76,21 @@ FIRST = [
     ('tests/roadmap/c-libc/CLibc/Inv.lean', 'tests/roadmap/c-libc', 'CLibc.Gen', 'CLibc'),
     ('tests/roadmap/alloc-fba/AllocFba/Inv.lean', 'tests/roadmap/alloc-fba', 'AllocFba.Gen',
      'AllocFba.Gen'),
+    ('tests/roadmap/alloc-budget/AllocBudget/Inv.lean', 'tests/roadmap/alloc-budget', 'AllocBudget.Gen',
+     'AllocBudget.Gen'),
     ('tests/roadmap/alloc-arena/AllocArena/Inv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
     ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',
+     'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
+    *((f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean', 'tests/roadmap/alloc-arena',
+       f'AllocArena.{code}', f'AllocArena.{code}')
+      for spec, code in [('ArenaSpec', 'ArenaLinux'), ('ArenaSpecMacos', 'ArenaMacos'),
+                         ('ArenaSpecFixed', 'ArenaFixedLinux')]),
+    ('tests/roadmap/alloc-arena/ArenaSpec/WalkInv.lean', 'tests/roadmap/alloc-arena',
+     'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
+    ('tests/roadmap/alloc-arena/ArenaSpecMacos/WalkInv.lean', 'tests/roadmap/alloc-arena',
+     'AllocArena.ArenaMacos', 'AllocArena.ArenaMacos'),
+    ('tests/roadmap/alloc-arena/ArenaSpecFixed/WalkInv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
@@ -81,15 +101,27 @@ FIRST = [
 # package: `spec_root`) and the rules. The file then holds the loops that call by one of them; the
 # module's other loops are in its target without contracts.
 FIRST_CONTRACTS = {
-    'Proofs/Lists/AllocInv.lean': ('Proofs.Lists.AllocNode', ['Lists.Alloc.destroy_fields']),
+    'Proofs/Lists/AllocInv.lean': ('Proofs.Lists.AllocNode', ['Lists.Alloc.node', 'Lists.Alloc.destroy_fields']),
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),
+    'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
+        'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec']),
+    'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
+        'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt']),
+    'tests/roadmap/loop-tactics/consume/Consume/Inv.lean': (
+        'ConsumeSpec', ['Consume.node', 'Consume.put_spec', 'Consume.clear_spec']),
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
-        'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.ArenaSpecFixed.listed',
-                                      'AllocArena.ArenaSpecFixed.Fits']),
+        'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
+                                      'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
+    **{f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean': (
+        f'{spec}.Walk', [f'AllocArena.{spec}.loop19_ct'])
+       for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
+    **{f'tests/roadmap/alloc-arena/{spec}/WalkInv.lean': (
+        f'{spec}.Tables', ['AllocArena.Core.listed', f'AllocArena.{spec}.give_back'])
+       for spec in ('ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed')},
 }
 
 # Retranslations (docs/invariant-synthesis.md, "Retranslation"), by the fixture root of the first
@@ -107,6 +139,9 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/search': ('tests/roadmap/loop-tactics/search/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/offer': ('tests/roadmap/loop-tactics/offer/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/keep': ('tests/roadmap/loop-tactics/keep/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants', ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout']),
 }
 
