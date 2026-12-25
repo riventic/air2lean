@@ -254,15 +254,14 @@ theorem publish_total (w q : Ptr) :
   unfold publish
   fsym
 
-/-- One stop is not enough. -/
-example (w q : Ptr) (h : CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr))
-      ((publish w q).deadline 1) (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q))) :
-    CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publish w q).deadline 1)
-      (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
+/-- Rejected: one stop is not enough. -/
+example (w q : Ptr) : True := by
   fail_if_success
-    unfold publish
-    fsym
-  exact h
+    have : CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publish w q).deadline 1)
+        (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
+      unfold publish
+      fsym
+  trivial
 
 /-- Publish, then let the others run. -/
 def publishYield (w q : Ptr) : ConcM Tgt (Option Ptr) :=
@@ -275,14 +274,13 @@ theorem publishYield_total (w q : Ptr) :
   unfold publishYield
   fsym [publish_total]
 
-/-- A callee's partial contract does not say that it returns. -/
-example (w q : Ptr) (h : CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr))
-      ((publishYield w q).deadline 3) (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q))) :
-    CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publishYield w q).deadline 3)
-      (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
+/-- Rejected: a callee's partial contract does not say that it returns. -/
+example (w q : Ptr) : True := by
   fail_if_success
-    unfold publishYield
-    fsym [publish_spec]
-  exact h
+    have : CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publishYield w q).deadline 3)
+        (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
+      unfold publishYield
+      fsym [publish_spec]
+  trivial
 
 end SepAuto.Conc

@@ -55,7 +55,7 @@ theorem spin_partial : CTriple emp spin (fun _ => ⟪False⟫) := by
 theorem spin_unfold : spin = (ConcM.sync .yield : ConcM T Unit) >>= fun _ => spin := by
   show Prod.fst <$> StateT.run (Zig.loop (StateT.lift ConcM.yield : CM T Unit Unit) fun _ => true) () = _
   rw [Zig.loop, StateT.run_bind, StateT.run_lift, bind_assoc, map_bind]
-  congr 1; funext u; rw [pure_bind]
+  congr 1
 
 /-- It uses up every deadline. -/
 theorem spin_total (Q : Unit → FAssn) (d : Nat) : ¬ CTriple emp (spin.deadline d) Q := by
@@ -92,7 +92,7 @@ theorem retry_unfold : retry =
   show Prod.fst <$> StateT.run (Zig.loop attempt fun c => c != 0) () = _
   rw [Zig.loop, StateT.run_bind, attempt, StateT.run_lift, bind_assoc, map_bind]
   congr 1; funext c; rw [pure_bind]
-  cases h : c != 0 <;> simp only [h, Bool.false_eq_true, ↓reduceIte] <;> rfl
+  cases h : c != 0 <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> rfl
 
 /-- The run that always answers `1` never ends, at any depth. -/
 theorem retry_total (Q : Nat → FAssn) : ∀ d, ¬ CTriple emp (retry.deadline d) Q := by
@@ -124,7 +124,7 @@ theorem retry_alone : CTriple emp (retry.alone.deadline 1) (fun _ => emp) := by
   rw [retry_unfold, ConcM.alone_bind, e, bind_assoc]
   refine CTriple.deadline_stop (op := .pick fun _ => 2) (d := 0) (Q := fun _ => emp) ?_ fun _ => ?_
   · have h := CTriple.pick_bind (Tgt := T) (P := emp) (Q := fun _ => emp) (count := fun _ => 2)
-      (f := pure) fun c => CTriple.ret c
+      (f := pure) fun c => CTriple.ret (Q := fun _ => emp) c
     simpa only [bind_pure] using h
   · show CTriple emp ((pure (0 : Nat) : ConcM T Nat).deadline 0) _
     rw [ConcM.deadline_pure]; exact CTriple.ret (Q := fun _ => emp) (0 : Nat)
