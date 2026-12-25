@@ -504,7 +504,7 @@ theorem waits {G₁ : ThreadId → Res × FJ} {m₁ : Mem} (hi : (proto C J).inv
   obtain ⟨_, hR⟩ := rel hi
   have hy : (fun v => (G₁ v).2) t = .run K ks (some (u, R)) a gv := by simp only [hg]
   obtain ⟨-, s₁, b, hr₁, hsig, hbl⟩ := hR.wait _ _ _ _ _ _ _ hy
-  exact ⟨fun e => by subst e; rw [hR.root] at hr₁; cases hr₁, ⟨s₁, hr₁⟩,
+  exact ⟨fun e => (by subst e; rw [hR.root] at hr₁; cases hr₁), ⟨s₁, hr₁⟩,
     FJ.rank_lt ⟨_, _, _, _, by rw [hy]; rfl, hsig, hbl⟩ (hR.lt t (by rw [hg]; nofun)),
     joinValid_of hr₁ rfl rfl rfl (hR.noCycle t)⟩
 
