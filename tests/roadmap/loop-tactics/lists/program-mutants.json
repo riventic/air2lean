@@ -1,0 +1,74 @@
+[
+ {
+  "name": "list-gen-reverse-link-kept",
+  "inv": "Proofs/Lists/OpenInv.lean",
+  "item": "reverse.loop6",
+  "def": "reverse.loop6",
+  "old": "      let _i17 ← Zig.store (α := Option (Zig.Ptr)) 8 i15 i16\n",
+  "new": "",
+  "none": "a local `prev` that is not a word changes"
+ },
+ {
+  "name": "list-gen-reverse-prev-skipped",
+  "inv": "Proofs/Lists/OpenInv.lean",
+  "item": "reverse.loop6",
+  "def": "reverse.loop6",
+  "old": "with prev := i18",
+  "new": "with prev := i16",
+  "none": "a node store whose local does not move to the node"
+ },
+ {
+  "name": "list-gen-reverse-starts-at-the-head",
+  "inv": "Proofs/Lists/OpenInv.lean",
+  "item": "reverse.loop6",
+  "def": "reverse",
+  "old": "{ s with prev := none }",
+  "new": "{ s with prev := p0 }",
+  "proof": "Proofs/Lists/Linked.lean",
+  "in": [
+   "reverse_thread"
+  ]
+ },
+ {
+  "name": "list-gen-sum-starts-at-one",
+  "inv": "Proofs/Lists/OpenInv.lean",
+  "item": "sum.loop6",
+  "def": "sum",
+  "old": "{ s with s := (0 : BitVec 64) }",
+  "new": "{ s with s := (1 : BitVec 64) }",
+  "proof": "Proofs/Lists/Linked.lean",
+  "in": [
+   "sum_total"
+  ]
+ },
+ {
+  "name": "list-gen-sum-counts-nodes",
+  "inv": "Proofs/Lists/OpenInv.lean",
+  "item": "sum.loop6",
+  "def": "sum.loop6",
+  "old": "let i16 ← Zig.add false i12 i15",
+  "new": "let i16 ← Zig.add false i12 (1 : BitVec 64)",
+  "proof": "Proofs/Lists/Linked.lean",
+  "in": [
+   "sum_total"
+  ]
+ },
+ {
+  "name": "list-gen-free-node-kept",
+  "inv": "Proofs/Lists/AllocInv.lean",
+  "item": "freeAll.loop5",
+  "def": "freeAll.loop5",
+  "old": "      let _i14 ← Zig.callC (mem_Allocator_destroy__anon_a9add1f02861 p0 i10)\n",
+  "new": "",
+  "none": "no call by one of the given contracts"
+ },
+ {
+  "name": "list-gen-free-before-next",
+  "inv": "Proofs/Lists/AllocInv.lean",
+  "item": "freeAll.loop5",
+  "def": "freeAll.loop5",
+  "old": "      let i11 ← pure i10\n      let i12 ← Zig.load (Option (Zig.Ptr)) 8 i11\n      let _i13 ← modify (fun s => { s with p := i12 })\n      let _i14 ← Zig.callC (mem_Allocator_destroy__anon_a9add1f02861 p0 i10)\n",
+  "new": "      let i11 ← pure i10\n      let _i14 ← Zig.callC (mem_Allocator_destroy__anon_a9add1f02861 p0 i10)\n      let i12 ← Zig.load (Option (Zig.Ptr)) 8 i11\n      let _i13 ← modify (fun s => { s with p := i12 })\n",
+  "none": "an access to a node after the call that takes it"
+ }
+]
