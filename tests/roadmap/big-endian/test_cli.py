@@ -30,9 +30,9 @@ def exported_versions(*sources):
 
 VERSIONS = exported_versions("big_endian.zig", "reject.zig")
 CAP_VERSIONS = exported_versions("wide_align.zig", "padded_packed.zig")
-# `std.Thread.Futex` exists up to 0.15.2 (0.16.0 moved futexes to `std.Io`).
 # `heapWord` of concurrency.zig allocates through the hand-written model, as in concurrency.sh.
 STD_ALLOCATOR = ("--allocator-model", "std")
+# `std.Thread.Futex` exists up to 0.15.2 (0.16.0 moved futexes to `std.Io`).
 FUTEX_VERSIONS = tuple(v for v in exported_versions("concurrency.zig") if v in ("0.15.2", "0.14.1"))
 
 

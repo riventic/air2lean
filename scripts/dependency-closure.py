@@ -34,12 +34,12 @@ from example_args import example_args  # noqa: E402
 SCHEMA = 1
 KIND = 'air2lean-dependency-closure'
 VERSIONS = ('0.14.1', '0.15.2', '0.16.0')
+# The translator's default `--allocator-model`: a project names none.
+ALLOCATOR_MODEL = 'translated'
 # `Air2Lean/StdModels.lean`: a row qualifies for exactly the Zig versions of its reviewed std
 # sources (`StdReview`): a `review "file" [(version, sha256), ...]` helper, `allocatorZig`
 # (optionally restricted to a version list), `only [versions] helper` or `pthreadsOnly [versions]
 # why helper`, which keeps every version (the target restriction is the translator's check).
-# The translator's default `--allocator-model`: a project names none.
-ALLOCATOR_MODEL = 'translated'
 OSES = ('linux', 'darwin')
 IDENTITY_MARKER = re.compile(r'__(anon|enum|opaque|union|struct)_[0-9]+')
 # A compiler identity number, raw or normalized (`__anon_N`): not stable across exports.
