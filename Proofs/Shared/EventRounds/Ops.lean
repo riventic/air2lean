@@ -27,6 +27,20 @@ namespace Zig.EventRounds
 
 variable [TlsSite] {Tgt : Type} {taskOf : Tgt → Option Ptr}
 
+open Zig.Handoff (timed) in
+/-- `inv_of_box_part` for a `main` that starts with `K` and the plain mode. -/
+theorem inv_of_box_timed {K : FAssn} {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
+    (hEv : Backdrop StructSite.env rG) (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
+    (hF : ((up (bytesAt sPtr A 12 .stack bs) ⋆ bext StructSite.b 12 .stack) ⋆ (K ⋆ plain)) r)
+    (hs : bs.size = 12) (hM : bs.extract 0 4 = Enc.encode (0 : BitVec 32))
+    (hE : bs.extract 4 8 = Enc.encode (0 : BitVec 32))
+    (hN : bs.extract 8 12 = Enc.encode (0 : BitVec 32)) (hA : A % 4 = 0)
+    (hth : m.threads = #[{ spawner := 0, joined := true, tls := TlsSite.tls }])
+    (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
+    ∃ rM, timed K rM ∧ (proto taskOf).inv (upd G0 0 (gO rM { ph := .pre })) m :=
+  let ⟨rM, hp, hi⟩ := inv_of_box_part hEv ho hF hs hM hE hN hA hth hat hq
+  ⟨rM, sep_mono_right (fun _ h => Res.plain_of h) hp, hi⟩
+
 /-! ## The value -/
 
 omit [TlsSite] in
@@ -37,15 +51,17 @@ theorem cnt1_le {Y : ThreadId → X} {m : Mem} (_ : Shape Y m) : (Y 1).cnt ≤ 3
 theorem cnt2_le {Y : ThreadId → X} {m : Mem} (_ : Shape Y m) : (Y 2).cnt ≤ 3 := cnt_le3 _
 
 omit [TlsSite] in
-theorem cnt_hl : ({ ph := .hl } : X).cnt = 0 := rfl
+theorem cnt_hl (i : Array (BlockId × BlockId)) : ({ ph := .hl, tls := i } : X).cnt = 0 := rfl
 
 omit [TlsSite] in
 /-- A task's store (`hl` to `un`), on either side of the sum in `R`. -/
-theorem cnt_un_l (n : Nat) : ({ ph := .un } : X).cnt + n = ({ ph := .hl } : X).cnt + n + 3 := by
+theorem cnt_un_l (n : Nat) (i : Array (BlockId × BlockId)) : ({ ph := .un, tls := i } : X).cnt + n =
+    ({ ph := .hl, tls := i } : X).cnt + n + 3 := by
   show 3 + n = 0 + n + 3; omega
 
 omit [TlsSite] in
-theorem cnt_un_r (n : Nat) : n + ({ ph := .un } : X).cnt = n + ({ ph := .hl } : X).cnt + 3 := rfl
+theorem cnt_un_r (n : Nat) (i : Array (BlockId × BlockId)) : n + ({ ph := .un, tls := i } : X).cnt =
+    n + ({ ph := .hl, tls := i } : X).cnt + 3 := rfl
 
 /-- What `main` reads after its wait. -/
 def Ph.val : Ph → Nat
