@@ -284,49 +284,49 @@
       "module": "Proofs.Floatops.Proofs",
       "example": "floatops",
       "scope": "sequential",
-      "domain": "every selector `sel : u8` and every `a b c : f16`: `op16` is `opSpec sel` (selectors ≥ 26 return `a`); sequential pure function; IEEE model semantics of ZigLean/Float (docs/floats.md)"
+      "domain": "every selector `sel : u8` and every `a b c : f16`: `op16` is `opSpec sel` (selectors ≥ 26 return `a`); sequential memory function, from every memory; a transcendental selector picks its routine by a word of the oracle (MTH-02); IEEE model semantics of ZigLean/Float (docs/floats.md)"
     },
     {
       "name": "op32_spec",
       "module": "Proofs.Floatops.Proofs",
       "example": "floatops",
       "scope": "sequential",
-      "domain": "every selector `sel : u8` and every `a b c : f32`: `op32` is `opSpec sel` (selectors ≥ 26 return `a`); sequential pure function; IEEE model semantics of ZigLean/Float (docs/floats.md)"
+      "domain": "every selector `sel : u8` and every `a b c : f32`: `op32` is `opSpec sel` (selectors ≥ 26 return `a`); sequential memory function, from every memory; a transcendental selector picks its routine by a word of the oracle (MTH-02); IEEE model semantics of ZigLean/Float (docs/floats.md)"
     },
     {
       "name": "op64_spec",
       "module": "Proofs.Floatops.Proofs",
       "example": "floatops",
       "scope": "sequential",
-      "domain": "every selector `sel : u8` and every `a b c : f64`: `op64` is `opSpec sel` (selectors ≥ 26 return `a`); sequential pure function; IEEE model semantics of ZigLean/Float (docs/floats.md)"
+      "domain": "every selector `sel : u8` and every `a b c : f64`: `op64` is `opSpec sel` (selectors ≥ 26 return `a`); sequential memory function, from every memory; a transcendental selector picks its routine by a word of the oracle (MTH-02); IEEE model semantics of ZigLean/Float (docs/floats.md)"
     },
     {
       "name": "op80_spec",
       "module": "Proofs.Floatops.Proofs",
       "example": "floatops",
       "scope": "sequential",
-      "domain": "every selector and every `a b c : f80` with `a` not a pseudo-denormal (a noncanonical encoding that legacy floor/ceil misread): `op80` is `opSpec sel`; sequential pure function; IEEE model semantics of ZigLean/Float (docs/floats.md)"
+      "domain": "every selector and every `a b c : f80` with `a` not a pseudo-denormal (a noncanonical encoding that legacy floor/ceil misread): `op80` is `opSpec sel`; sequential memory function, from every memory; a transcendental selector picks its routine by a word of the oracle (MTH-02); IEEE model semantics of ZigLean/Float (docs/floats.md)"
     },
     {
       "name": "op128_spec",
       "module": "Proofs.Floatops.Proofs",
       "example": "floatops",
       "scope": "sequential",
-      "domain": "every `a b c : f128` and every selector except 3, 5, 6 and 9 (`/`, `@divTrunc`, `@divFloor`, `@sqrt`: they call a different model function per Zig version; `op128_spec_full` covers them): `op128` is `opSpec sel`; sequential pure function; IEEE model semantics of ZigLean/Float (docs/floats.md)"
+      "domain": "every `a b c : f128` and every selector except 3, 5, 6 and 9 (`/`, `@divTrunc`, `@divFloor`, `@sqrt`: they call a different model function per Zig version; `op128_spec_full` covers them): `op128` is `opSpec sel`; sequential memory function, from every memory; a transcendental selector picks its routine by a word of the oracle (MTH-02); IEEE model semantics of ZigLean/Float (docs/floats.md)"
     },
     {
       "name": "op128_spec_full",
       "module": "Proofs.Floatops.Proofs",
       "example": "floatops",
       "scope": "sequential",
-      "domain": "every selector `sel : u8` and every `a b c : f128`: `op128` is `opSpec128 op128Profile sel`, where `op128Profile` is the profile whose helpers the translation calls (`legacy` on 0.14.1/0.15.2: `Float.divRt`, `Float.sqrtF128ViaF64`; `v016` on 0.16.0: `Float.divRt016`, IEEE `Float.sqrt`) and every other selector is `opSpec sel`; sequential pure function; compiler-rt model ports of ZigLean/Float (docs/floats.md §Per-version differences)"
+      "domain": "every selector `sel : u8` and every `a b c : f128`: `op128` is `opSpec128 op128Profile sel`, where `op128Profile` is the profile whose helpers the translation calls (`legacy` on 0.14.1/0.15.2: `Float.divRt`, `Float.sqrtF128ViaF64`; `v016` on 0.16.0: `Float.divRt016`, IEEE `Float.sqrt`) and every other selector is `opSpec sel`; sequential memory function, from every memory; a transcendental selector picks its routine by a word of the oracle (MTH-02); compiler-rt model ports of ZigLean/Float (docs/floats.md §Per-version differences)"
     },
     {
       "name": "op128_eq_opSpec_of_special",
       "module": "Proofs.Floatops.Proofs",
       "example": "floatops",
       "scope": "sequential",
-      "domain": "every selector and every `a b c : f128` with `a` NaN, infinite or zero, or with `b` NaN, infinite or zero and a selector other than 9 (`@sqrt`): `op128` is `opSpec sel` (IEEE division and `@sqrt`) on every profile; sequential pure function; compiler-rt model ports of ZigLean/Float (docs/floats.md)"
+      "domain": "every selector and every `a b c : f128` with `a` NaN, infinite or zero, or with `b` NaN, infinite or zero and a selector other than 9 (`@sqrt`): `op128` is `opSpec sel` (IEEE division and `@sqrt`) on every profile; sequential memory function, from every memory; a transcendental selector picks its routine by a word of the oracle (MTH-02); compiler-rt model ports of ZigLean/Float (docs/floats.md)"
     },
     {
       "name": "divExact64_spec",
@@ -938,16 +938,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "41737262544a774311cbfb653084c57dfca2352d",
+        "head": "ee367ec6a58f4199182b66af61bf2804951172bc",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-24T13:17:30.102039+00:00",
-      "elapsed_seconds": 0.278,
+      "started_utc": "2026-12-25T19:26:33.558198+00:00",
+      "elapsed_seconds": 0.287,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "8acc9351e99b83d43a2f856ccc0fecb758dbb04c8e50eaac4309dde0bc20c33d",
+      "log_sha256": "7cf026bee157215ca8000b999b8081a2673de26307dbc0601e7120e66de61a4f",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Atomics.MPCode",
@@ -1119,51 +1119,51 @@
         },
         "Proofs.Floatops.Gen.V0_14_1.H_64617277696e.Gen": {
           "path": "Proofs/Floatops/Gen/V0_14_1/H_64617277696e/Gen.lean",
-          "sha256": "4ad40a3cc93eafa3c42612d21fc8d05cd78d8c5c95fa89c3cb504ae889eda71a"
+          "sha256": "35c60bdeec0817c6465de63f8b8e29e7ce9e532b821b052813037d642f9b202d"
         },
         "Proofs.Floatops.Gen.V0_14_1.H_6c696e7578.Gen": {
           "path": "Proofs/Floatops/Gen/V0_14_1/H_6c696e7578/Gen.lean",
-          "sha256": "7a9fb002db683f0bebe3e232bab943bb266cb198522ef2a8d7ca923b30a9cc9d"
+          "sha256": "8a585e2656d93845071d55d897221562a7f1f3eccdc002c5ee730a75743c285d"
         },
         "Proofs.Floatops.Gen.V0_14_1.H_6c696e75782d61617263683634.Gen": {
           "path": "Proofs/Floatops/Gen/V0_14_1/H_6c696e75782d61617263683634/Gen.lean",
-          "sha256": "cf3fc0931d9e469ba89cc8daadf33fbaa05bad503de70b8cbd233bbf301131da"
+          "sha256": "dfb14504d67d1c35ea5e131099106d704aa14076ab8a88eac05b4958e49b9b12"
         },
         "Proofs.Floatops.Gen.V0_15_2.H_64617277696e.Gen": {
           "path": "Proofs/Floatops/Gen/V0_15_2/H_64617277696e/Gen.lean",
-          "sha256": "e3fa9a074c7d383817e3d9b51d689b0edbb486ceac2a5d990bac9cbe9aea0a75"
+          "sha256": "385f2468a4e2e15624063e7aaa3008c9ae447b7daa098f434312fdb2ce308c72"
         },
         "Proofs.Floatops.Gen.V0_15_2.H_6c696e7578.Gen": {
           "path": "Proofs/Floatops/Gen/V0_15_2/H_6c696e7578/Gen.lean",
-          "sha256": "af93c77e6f012531e2392cc8d9b5d20e20470fc740ddd7c3ba0201a3707a8fd3"
+          "sha256": "08a437178ceee23e9cb8d99e38dc1e9eb554924866a85bf2c24c6ddfc025ea2b"
         },
         "Proofs.Floatops.Gen.V0_15_2.H_6c696e75782d61617263683634.Gen": {
           "path": "Proofs/Floatops/Gen/V0_15_2/H_6c696e75782d61617263683634/Gen.lean",
-          "sha256": "4ffa9f7f1e892b17129e5efc35a28b392fa7b906b64bcd966e81355d84fa6cf3"
+          "sha256": "465384257306a38e12bbdfd8fcf6386f109caaff0160fb5972a67a672d8597c9"
         },
         "Proofs.Floatops.Gen.V0_16_0.H_64617277696e.Gen": {
           "path": "Proofs/Floatops/Gen/V0_16_0/H_64617277696e/Gen.lean",
-          "sha256": "4a59190e403c7d116d46dbfc2453635eb00cf32b33833c814734e1b99e00fa09"
+          "sha256": "36e4f5621cfe1c3d2faf2f98a5065931835ce465ca237079a1dae5d77c117e9c"
         },
         "Proofs.Floatops.Gen.V0_16_0.H_6c696e7578.Gen": {
           "path": "Proofs/Floatops/Gen/V0_16_0/H_6c696e7578/Gen.lean",
-          "sha256": "c510a3f24095811901931f62c0b2eff3f7bb899a19521ffca768e32cad7bff32"
+          "sha256": "176d0d63086d40ef548d2a56c4cc0616864b1d12f5e548236d97c5cd12db834b"
         },
         "Proofs.Floatops.Gen.V0_16_0.H_6c696e75782d61617263683634.Gen": {
           "path": "Proofs/Floatops/Gen/V0_16_0/H_6c696e75782d61617263683634/Gen.lean",
-          "sha256": "fcacfbb4575d692f2e89937926caef36faf1b63dd4c3ea2c3c2f23a93b2d6bd0"
+          "sha256": "8e798f820ed068b7239668b177364aef69f3eba1d00f16921055511c9b66db0f"
         },
         "Proofs.Floatops.Gen.V0_17_1.H_64617277696e.Gen": {
           "path": "Proofs/Floatops/Gen/V0_17_1/H_64617277696e/Gen.lean",
-          "sha256": "1db02d4519fe0c455f3067546019cbe40fb3c19247a33a4b5da2002189d60e0c"
+          "sha256": "7f0b6cd3a2317bc63a2605ece1046cd937aaef8f315a3fcba7efadd961eaf5ec"
         },
         "Proofs.Floatops.Gen.V0_17_1.H_6c696e7578.Gen": {
           "path": "Proofs/Floatops/Gen/V0_17_1/H_6c696e7578/Gen.lean",
-          "sha256": "5ff775db6be9d01a4a3703b9616050860db4134ef2844d5d740bfe8d8be4e9d1"
+          "sha256": "d2838ca4af467ca6b0a8cb3738151f7f58d82f1b8a24d9f9f812696dcc8ab77b"
         },
         "Proofs.Floatops.Gen.V0_17_1.H_6c696e75782d61617263683634.Gen": {
           "path": "Proofs/Floatops/Gen/V0_17_1/H_6c696e75782d61617263683634/Gen.lean",
-          "sha256": "7a9ce563e899b94a605e829f88a8f6073eb59a256f2fdee0cc628d379fc28802"
+          "sha256": "f0d5c261b5498cfc86613372a527efb7f555fa55e74c58b412a33a6fe8f42a73"
         },
         "Proofs.Layout.Gen.V0_14_1.H_6c696e7578.Gen": {
           "path": "Proofs/Layout/Gen/V0_14_1/H_6c696e7578/Gen.lean",
@@ -1175,43 +1175,43 @@
         },
         "Proofs.Layout.Gen.V0_16_0.H_6c696e7578.Gen": {
           "path": "Proofs/Layout/Gen/V0_16_0/H_6c696e7578/Gen.lean",
-          "sha256": "022156f8d85db17aa7a28b981a7391bcd617b916814efe2edb1f87f62c74b074"
+          "sha256": "da335fddc4a7438af9fc9fd3ce1665c9f6f97390184eb224e015d851d56d3142"
         },
         "Proofs.Layout.Gen.V0_17_1.H_6c696e7578.Gen": {
           "path": "Proofs/Layout/Gen/V0_17_1/H_6c696e7578/Gen.lean",
-          "sha256": "3a5e79502797c2fd8218302d15d995db72458c307eb30fbb48ba077d6f9d053f"
+          "sha256": "c51392df0608e33726cbdeffeaa3e6406ab4e139c846c76733e3039d9507b3d5"
         },
         "Proofs.Lists.Open": {
           "path": "Proofs/Lists/Open.lean",
-          "sha256": "81dc9d73f3933562ed65c47a7c8172cb5f470928cc8af74c12c154fb93ed2600"
+          "sha256": "5f9998967f5148b8dee77b7dec349a97219dcfa484a78b8456f6d18cd2bb87f4"
         },
         "Proofs.Lists.Open.V0_14_1.H_6c696e7578.Gen": {
           "path": "Proofs/Lists/Open/V0_14_1/H_6c696e7578/Gen.lean",
-          "sha256": "8f40f6b673cf2cfb011aaf950d2f736563a5d815d7820577f5771f68c9fdaf11"
+          "sha256": "1ade2ab8da800dceffdc3315c7e42b50862baf575dd3c4422e48d2d91e478298"
         },
         "Proofs.Lists.Open.V0_15_2.H_6c696e7578.Gen": {
           "path": "Proofs/Lists/Open/V0_15_2/H_6c696e7578/Gen.lean",
-          "sha256": "53af5e3f39be2bb8f4936de9dcbb84f402d9cd5811eb890c42cbc197f8b2fedd"
+          "sha256": "1e1a3f0904eb49b3d6192b4ae5574292f3bdaf2b232169d786cf3079e4a814ba"
         },
         "Proofs.Lists.Open.V0_16_0.H_6c696e7578.Gen": {
           "path": "Proofs/Lists/Open/V0_16_0/H_6c696e7578/Gen.lean",
-          "sha256": "adacdbd4c46e53af0f8a5fe5dec0857a3ac708d3c94f5aec18759b77c797007f"
+          "sha256": "20a5921fac0ec16e47fdbf5b68399d604ced9407b5730172764dd1aff61e5140"
         },
         "Proofs.Lists.Open.V0_17_1.H_6c696e7578.Gen": {
           "path": "Proofs/Lists/Open/V0_17_1/H_6c696e7578/Gen.lean",
-          "sha256": "7257e3ccb5334e8ab3e53e60baf39914abb9c8d9e942a3af731e8b9913e2f337"
+          "sha256": "e0e08decd84347d8e0dfb9f9f2af7cebba11e4923f70557bbaa5da4eb36874b6"
         },
         "Proofs.Slices.Gen.V0_15_2.H_6c696e7578.Gen": {
           "path": "Proofs/Slices/Gen/V0_15_2/H_6c696e7578/Gen.lean",
-          "sha256": "ba27687e696c1a230b80fbbecd3446012cd2653741b57ed881dc840af06cb1d7"
+          "sha256": "eccfeb3569e4cbca01f8e3535469734f3192007bca51171ad82c21e13e96bb1a"
         },
         "Proofs.Slices.Gen.V0_16_0.H_6c696e7578.Gen": {
           "path": "Proofs/Slices/Gen/V0_16_0/H_6c696e7578/Gen.lean",
-          "sha256": "b0f645d3262f704c444d41f17a6d17060519cf8577baa9bca01659b09a079dc2"
+          "sha256": "99e04a4af81149d993d89fd3e472a652bc4411c6d84f91065beaf60602a2ac7e"
         },
         "Proofs.Slices.Gen.V0_17_1.H_6c696e7578.Gen": {
           "path": "Proofs/Slices/Gen/V0_17_1/H_6c696e7578/Gen.lean",
-          "sha256": "171afc0c1fc7c2918b2a5e2b5880491645678c1861b9002acd5daab7a859a059"
+          "sha256": "f44dd94efa22b363faddeceaa23079a16387e7d834527385884b5cc374560a5f"
         },
         "Proofs.Sync.Gen.V0_16_0.H_64617277696e.Gen": {
           "path": "Proofs/Sync/Gen/V0_16_0/H_64617277696e/Gen.lean",
@@ -1259,23 +1259,23 @@
         },
         "floatops": {
           "path": "Proofs/Floatops/Gen.lean",
-          "sha256": "6f8fa816b9f5596948c5b7c31c6a8a1a078b016e1e81be7a73ed0752c6fe9725"
+          "sha256": "d0b9294ac93d93e62ab62cd8b45168f7b253361af4d61716595ce7193b1924bf"
         },
         "iogroup": {
           "path": "Proofs/Iogroup/Gen.lean",
-          "sha256": "fcb40c79267f9829eacb186333e420e7f4b3e06dfc04419a39abdc351e0ab65d"
+          "sha256": "f1701e0494da63e6a91130cf3e39eddd9043207c99978ef88bafe5ea7cd67d39"
         },
         "layout": {
           "path": "Proofs/Layout/Gen.lean",
-          "sha256": "4b8cadc7eae4e98dd84802719dec3992edddc06325e2a4ab484e18bb65c49b0d"
+          "sha256": "e0ff3feb651e63b89b719be2e66132b5413160fa4926b721c7cc5033e58c242e"
         },
         "pointers": {
           "path": "Proofs/Pointers/Gen.lean",
-          "sha256": "c203c446ceb364346a6717df0988d9cbc6ee441d149940f715ead154f050654a"
+          "sha256": "263776e515c65e34aa7f50ab83dceaa8bdd2e3f9c798cc0faae1b07cc4029125"
         },
         "slices": {
           "path": "Proofs/Slices/Gen.lean",
-          "sha256": "e012d2569bf430903d47a33f437b20d3efb44b12941a2d770ca4a92f7e9f199c"
+          "sha256": "ac250faa1a932645980409010589814d7dd38e1e8cc528ba5201065df04e6a4f"
         },
         "sync": {
           "path": "Proofs/Sync/Gen.lean",
@@ -1314,56 +1314,56 @@
         "Proofs.Atomics.StackCode": "e6ef9520d52282ac14a6e343fe47077602b6d083d9bcf9396f15cb286b62c322",
         "Proofs.Atomics.StackInv": "ec7c44c2dbb60e7265dce30fb43d135182ee2a300902abe735f9031d636b6c2b",
         "Proofs.Floatops.Cases": "bcd44583a7f97e4c2ab46fdeebed7e7aa34416a5fdfef10d9d88ec36e7200cb5",
-        "Proofs.Floatops.Ops": "9bbebdcdf1807a0ce9983b76bf37bf41afca310ef3e949c766be98e939e95555",
-        "Proofs.Floatops.Proofs": "4f2ec31603231bb92b82487fda67fb236f51c3697ad2cb8daccc275d8ffa284a",
-        "Proofs.Floatops.ProofsCases": "09e6d9e7006090f52ad73878ed8687a4e28188026d48aaa2f3f64f7c220fd4c1",
-        "Proofs.Iogroup.Counter": "bc35d33e93202bc8439779d82f5606c8586e204101a5aab0b8189d730c17b773",
+        "Proofs.Floatops.Ops": "9f104ba44c031ffe4c0731cb7df91e2754abe0712b964402680d164e94fab53d",
+        "Proofs.Floatops.Proofs": "d0f384ce4e58ec5eaee3c820a0fcbb09e26d43db61e01317e5ef7e64263b1813",
+        "Proofs.Floatops.ProofsCases": "87c2c8d3d99062058c7340c6758f3a2238d07d8364955c47aca6f8a2e1c72b3e",
+        "Proofs.Iogroup.Counter": "290bd436f77348466f35932ce9f597ead4d4a7b67b4cbd4098b3d0616dd5f43f",
         "Proofs.Iogroup.Lock": "7353401e3547c631343077d5ee4c1dd7b3e20bcae2929040ddf13458d1fc7ecf",
         "Proofs.Layout.Cases": "5b95d52fab296c5eb98c9591946614b2d6638640cbbbdfa03ecb1c9c7da07e3b",
         "Proofs.Layout.Mem": "25a43b86d4a45ea66857e347af0624d3bfe9e0989dbcb17704995b010486b1f3",
         "Proofs.Layout.MemCases": "00cb8b68352d890206bdef25a928aebc528c7a10990fd3d32ffafa800f8714a7",
         "Proofs.Layout.Proofs": "95819d7498feae036e7e61cc42a42c89dd5fa1b50d9016d20e9b638670acdaaf",
         "Proofs.Layout.ProofsCases": "8398f2c629f33211bd4b49e85e464f82603b4cb52333e0aa1bb24875b1385fa0",
-        "Proofs.Lists.Alloc": "8a337815ea8b4a36b56f39dae70e513f0bf18ff4d9f06e481f3adb14dc8bc34a",
-        "Proofs.Lists.AllocCases": "6167b08fae4f19879aae061cf5c255f57e1fecb58879aef30b16c3e93f1d4c01",
-        "Proofs.Lists.AllocInv": "064c37cc5c693b7ec936dfe4fdc68f8f1dbdb1cb1e868b47777a3721e69d9af9",
-        "Proofs.Lists.AllocInv.V0_14_1.H_6c696e7578": "110cbc397ac94628bf99d771a4b72347a3c9b88fb9f6fc1e20cefb21f3e2e1a6",
-        "Proofs.Lists.AllocInv.V0_15_2.H_6c696e7578": "337562019485a066f576895a4ce79fc9ed53520f1f7a0367cb358e414de93208",
-        "Proofs.Lists.AllocInv.V0_16_0.H_6c696e7578": "385fd57f87c74bddb01ea82d8fe0f0381d7d1babd718edce67b9119bb2b05c4e",
-        "Proofs.Lists.AllocInv.V0_17_1.H_6c696e7578": "f72311eeb131d3dbc6de070136806b33c68388d3dfa519b278ab03e0937667ab",
-        "Proofs.Lists.AllocNode": "2938992533db1295f1be21a02ba489042d54b6e863c67dea2fccd92eea43c8a7",
-        "Proofs.Lists.AllocNodeCases": "a27aaf0e2630c65b172c27fd5a8c8b1624cd4cec8613a11fba29db757430f3ce",
+        "Proofs.Lists.Alloc": "94c351018d790629f499b8af7c376d80dbbdbeee00ecfe5d9c8130cd849eb169",
+        "Proofs.Lists.AllocCases": "05e6156e14d625eb0b8ad1c626283d1c62e5086bdd760641da2dbc76ac4274e5",
+        "Proofs.Lists.AllocInv": "4a82f2bed14d0afff6173da82b4e2f4427636bfb5aea78708f684fb08999fa11",
+        "Proofs.Lists.AllocInv.V0_14_1.H_6c696e7578": "82dcc9a0c16da34330c2b67297aa9cff70b3ad80d612f8ff25af3d7ed848b761",
+        "Proofs.Lists.AllocInv.V0_15_2.H_6c696e7578": "44bb76766ede6395129414804a19d19cad79501f2e7de846e56f1a4014c22e83",
+        "Proofs.Lists.AllocInv.V0_16_0.H_6c696e7578": "92a443acc998b8581aef18c015e905cca35e505b55312dc9f5d642acff5be197",
+        "Proofs.Lists.AllocInv.V0_17_1.H_6c696e7578": "c24f3cf9c3621446b232f7551a01b4ae3119538ac8c05021000dd0d7a03801da",
+        "Proofs.Lists.AllocNode": "53e2b0ab1f4732b638b02f352037881676c136fe861a6577d44acd22d479c68b",
+        "Proofs.Lists.AllocNodeCases": "06d7a0a7e02e8b9a9092ea4dd44da54e4e0c6d6815e709e9657609003adfc1bb",
         "Proofs.Lists.Append": "528dabc32c0d8c1ba7d3e52f4531fb938ba7ed01ffe3b2312a085aae210582a9",
         "Proofs.Lists.AppendCases": "005694182b06ad0b1a777d8546e5131f8825af2bb71abfc4a634afd076ee9ad1",
         "Proofs.Lists.AppendCode": "87c971c123dbdc36e68cdf5f1eba31011c4800c9aef923327f5ebfcd2a0b34f8",
         "Proofs.Lists.Bounded": "26034b1b6d8ce25490ad490a72ac05cb811bf5a7ed099d36d3e1e8c56b971aab",
-        "Proofs.Lists.BoundedCases": "cf488e48d56cd199aca62691294a74c642b3cdc6635683f2b1d07a2161337818",
-        "Proofs.Lists.Container": "8b63242c485eb85403f16eb06fac4081ff0bbd8d2ee4ad954e45fb5ac2803813",
-        "Proofs.Lists.ContainerCases": "7a9fc3e89d955fad890387722b2f5cf3c7818fff1a006f8de1b2f0db855221e2",
+        "Proofs.Lists.BoundedCases": "706fa1c1cf5e86c98f5be5a6ce7a3636b677879f96b537108a34a4a67fcb8ea2",
+        "Proofs.Lists.Container": "527b280e1182784cdba020d063b9b1769c405dd04e39728912121b6f7dfcc72c",
+        "Proofs.Lists.ContainerCases": "bca1eef0ee3d31e5d7726f7174c7ebcfd216e51b448a16900d0029ebfc90f4ad",
         "Proofs.Lists.ContainerGeneric": "db060f6b281c802366549968f932a2662744b6a419643b4bec81bc331463e5b0",
-        "Proofs.Lists.Grants": "bb7c4e85ac36634bc35bb342b328510122bd90640d495810be9a38dcae312db7",
+        "Proofs.Lists.Grants": "dcdfcd8da1b8f977b2eab1ac629c3843ca4a0de1e457e2adcc6f9c2c8da5eb30",
         "Proofs.Lists.Growth": "7aa12afb376ffc3ae694b5378832d4402fb645d5679afa4f7dce213b0fe387c3",
         "Proofs.Lists.GrowthCases": "1ad053bfb0757d472ed8a5a0bde366d90099c60fc8e9e5ced7552e930fb70f7a",
-        "Proofs.Lists.Linked": "47aa5fd419e0b5f138f8ffdd53f9265f78ed696dd0d8a5446a78c3cbb76f0db9",
-        "Proofs.Lists.LinkedCases": "7357e289e6d95c3148f633d532e7207322caab07568901506e6f2726517d2d82",
-        "Proofs.Lists.Nodes": "8e8b805b6ca6f588b519f0bdb33c3ad3f5fe861e1c5b691417fc114eb60c55aa",
-        "Proofs.Lists.OpenInv": "255cf561b30bb2d6939e9e3f1abc11c97fd62772d913e62543a00b282e8b7afe",
-        "Proofs.Lists.OpenInv.V0_14_1.H_6c696e7578": "c83a0776e00ad91d6df758f467f4773666c922a000276e0e282a1e42594a7b7c",
-        "Proofs.Lists.OpenInv.V0_15_2.H_6c696e7578": "fde0ac166b15ae44ece29732da5dbfc4858e68ea5a0928be8ff7736b9abd8d6f",
-        "Proofs.Lists.OpenInv.V0_16_0.H_6c696e7578": "bd14411c7e05c6b6cba4cba209bddfcdddaa89da3ebdb6d0351d715e52957b1d",
-        "Proofs.Lists.OpenInv.V0_17_1.H_6c696e7578": "368c9a7ff9558553695547badd860c60edfe00af198ea689be35320dab0906da",
-        "Proofs.Pointers.Sep": "6d3e56eb652c588f5e3ed489c113372070e6609527bf445f72a2e89de44e63e0",
+        "Proofs.Lists.Linked": "e190b94fa5b783a1371c91d082458114b50f57eb610bdfc299d6c049ff9323b4",
+        "Proofs.Lists.LinkedCases": "42b2517309bd9d23beab657382800ea4115c2c2ca1dd6781b45fc641d6dc1137",
+        "Proofs.Lists.Nodes": "fb27eab59e1c93168172e624253b9180da8980b53d79dbdf34fc35512359d8c1",
+        "Proofs.Lists.OpenInv": "13416b1a5cb225e5fea82f400dda946690653b2537bbe1d457f41e59eccf33fe",
+        "Proofs.Lists.OpenInv.V0_14_1.H_6c696e7578": "c0c5cb2d679c0dff57cc6ce053b2adf8c9703d7a197decfa8ea6d56fc648804f",
+        "Proofs.Lists.OpenInv.V0_15_2.H_6c696e7578": "982d4c726ca835d7974a6b01e1db0266a8cdfd7922897cb159ba3893998e9948",
+        "Proofs.Lists.OpenInv.V0_16_0.H_6c696e7578": "2a667f66bd0333b667b477f6e713f71ba407065bd39c8c2707a358c8b08d9919",
+        "Proofs.Lists.OpenInv.V0_17_1.H_6c696e7578": "99fb8a271c8caa7d44e76b4b2c0969727c267365157b59acf4b8fce03cd6a1a5",
+        "Proofs.Pointers.Sep": "bf695b503d54bdf8d38ed97e101b342978737887c9d34087949543180b46bbab",
         "Proofs.Shared.Counted.Loop": "c9a9566072ec6273557a2d669c8a70e4cf46fb28c7405a727b345374fc6e7ba8",
-        "Proofs.Shared.Handoff.IoCode": "8c36b8c568b846e3d68606b9b328e7994a0711462a6a599b28083ea072ea7d76",
-        "Proofs.Shared.Handoff.Layout": "6a2a0cdfca9b87e0ebf4eaaa8f12bdcce81bcd6e7f664fbe430531c82a13fd48",
-        "Proofs.Shared.Handoff.Ops": "ed19d68537818b5969245ea975648ca28d36b56e5e78c49a80292e7f3ce64e6e",
-        "Proofs.Shared.Handoff.Protocol": "6410dc1def4f36cb72b12e0de584ce8d0855501ab91bdfdc73682b02c98f4abc",
-        "Proofs.Shared.Handoff.Start": "3fbab23ad45c2b377feb129afb81870763cdc247b9303bd8a9c7b0494c930375",
-        "Proofs.Shared.Handoff.Steps": "97d1513ff20a794e2d59a746b4ada48eb0f53c3bf1a13b7949b93be3976e0403",
-        "Proofs.Shared.Handoff.ThreadCode": "e7cad4105b28355a1395cdf0d3440244817ebfd7f264f53fb592a3da1cc6d398",
-        "Proofs.Shared.MutexCounter.IoCode": "49ede3484527dbd97ba05fb9be77223115f2680b21479d8e418fd0083e6c9c82",
-        "Proofs.Shared.MutexCounter.Protocol": "593abe4fb0c35f9c8c5bcd54fa28a3b7d9d847378bc3593f348591f4718c9bb9",
-        "Proofs.Shared.MutexCounter.ThreadCode": "afef086ba81e5b517c4b6ab5cda27d3ff0f27007d99a934b35ec00a675b024e6",
+        "Proofs.Shared.Handoff.IoCode": "0ac6d38275b0f3dd672ae9415d7538da1884961fcd316b849aa93d137db62752",
+        "Proofs.Shared.Handoff.Layout": "af544b5bd0c2a72d3662a8257e0c1229171397e75f8cf163b1aaeef64cd677db",
+        "Proofs.Shared.Handoff.Ops": "6145e974f590f28b2a1cc0b6500602ba52c9d72d56cfb5cf3f55a47ad05c17d9",
+        "Proofs.Shared.Handoff.Protocol": "ec7c126c31e194cf37af4b01b006bc0b09e63359762abb041e0cf70058c31d98",
+        "Proofs.Shared.Handoff.Start": "fc810c806fabd2a1b84ec2611100a640332b96cfc876fdcb4722587e33859e0b",
+        "Proofs.Shared.Handoff.Steps": "008e43c53154f35e408dd76434ae4eda4e6096aca8e4043c3184eb8f9d08f378",
+        "Proofs.Shared.Handoff.ThreadCode": "d621a428de227b3838c1933fa8ee236b21b4a481c05a45049380710d5b51b2a8",
+        "Proofs.Shared.MutexCounter.IoCode": "5ec71888e1e84d8cda6ffb1f2603394d2468461851eb06f88aa167f862d369c5",
+        "Proofs.Shared.MutexCounter.Protocol": "2783cd930180909a51c2f7dfcf4d7a7cb7a64ee1bae5d6447a7cdfa4ae0f5b75",
+        "Proofs.Shared.MutexCounter.ThreadCode": "4e7fc8946eafe610aa5aa582609768d56c9d05c9dc90958d70d0a67e3fb7a9ce",
         "Proofs.Slices.Cases": "6a6849ae19f778d0d8c00b8bc2d0722af584297e4ae69baea20a69a9bd1eac5e",
         "Proofs.Slices.Reverse": "b8d81cac2cc2cde9364a820de4bc9ce46df6247ecb2e44f25b2601e841de9402",
         "Proofs.Slices.Sep": "10acc07596f957ce54cc5fb8e759609896951574509dad2bf8e553bf3069979e",
@@ -1374,8 +1374,8 @@
         "Proofs.Sync.Event": "f26eda9f05f851fa0bc79f70463832e9afe43cfccdf2a74c222ca3e3248838f0",
         "Proofs.Sync.EventCases": "2bccc6f1540962512c0dee0f3bb605e3ef5e3a414490cf9fa988a38aaa7db3ab",
         "Proofs.Sync.Gate": "54171a229b38348f26827bfed2fd02de73174264d5cbaddd77aa560eab0ab450",
-        "Proofs.Sync.Gate.IoCode": "72b8798c943118b610cbbf5df3d57e017746444dbc8d602a62551b5064919ef5",
-        "Proofs.Sync.Gate.Ops": "b2f0df8002cc819a252fa4418d4cbdaf28ec4eb5bab2c985d4ffc91bf386f0c8",
+        "Proofs.Sync.Gate.IoCode": "2d8a57a96baba653b656f7a19faf2fb396855b8fe07f89891f917f17e5e330ad",
+        "Proofs.Sync.Gate.Ops": "1b297a729a3dd28998006904894481f140276ee1547d7ea23b196b9a032d968e",
         "Proofs.Sync.Gate.Protocol": "fdda37bdd77b953897bf3c193e53c6c1f1440ed653b97bdd114f6f5b58185c36",
         "Proofs.Sync.Gate.Start": "a3972b6c64465a1b55d6d2aa472e4319e89746c93280daf68458784b5453ba3d",
         "Proofs.Sync.Gate.Steps": "6d690164c3b4ef281998d8037367c4149b6c27614ffd4992fe9027dd82df06e4",
@@ -1416,7 +1416,7 @@
         "Proofs.Sync.SemCounter.Steps": "6abf894b3ba22da83a48532f5ad9099ce65542bc6ede24422b5fb9de37335cd9",
         "Proofs.Sync.SemCounterCases": "704d5e8a5ebb8b0473b9366dc7fe7cab703efd93985850ef58cc1f88f88749ef",
         "Proofs.Sync.SnapshotCache": "c88b5aee4f88da4c2cda7b5f55bda45239e96a500c939b33473a67e157627906",
-        "Proofs.Sync.SnapshotCache.Client": "78955b75acaa3e107453037813c6e7482b67ec62735bba1b949f92019fd8e963",
+        "Proofs.Sync.SnapshotCache.Client": "44ed642c68f37c7624d065c7a1d2acf30ed0c957b7ac51ef01b67c1d49ba569e",
         "Proofs.Sync.SnapshotCacheCases": "484ffc563b09ba878babc8680f20fe37254d022ba3687dfa5471328acb90d265",
         "Proofs.Threads.Counter": "474230b98454349ac586ff7a0cb112a9074c1246130abaffb4d62affe231674d",
         "Proofs.Threads.CounterCases": "6d0b077744e83f682f129739af9ba265e8c122ddcaefc8f0d2c8edbad742e2eb",
@@ -1427,37 +1427,37 @@
         "Proofs.Threads.Proofs": "3ebead7723a3f51c229c7a6e3f02ec9deb6a9bfa5a41854febdc212d6aaaa373",
         "Proofs.Threads.ProofsCases": "56bab5d24f18bba74fbc7f7956fe384280b658d308149489e293a8e0ecdc2f4c",
         "Proofs.Threadsync.Cases": "832fe220758d27773717c5fdf1ad0e58a6a93fa48a2539ced2b8bd696ffc1bf8",
-        "Proofs.Threadsync.Cond": "1b84495ce442b2001fd31a968fefc576f8f94ea36f5ac39aabc4516c7cdd1dc3",
-        "Proofs.Threadsync.CondCases": "fff256fecff7798d8192939a3b43d0d8514110dac8241cb12209810e8bd5cd81",
-        "Proofs.Threadsync.CondCode": "02e30f351e9b94d3b9f23bfd4134be122da7a64fb0ab42a43641941e9304b3fd",
-        "Proofs.Threadsync.Deadline": "c04f9d424d50da0ea8799a535d3f0e9ebfbe658f00cdc0f5ede58c08dc923ae6",
+        "Proofs.Threadsync.Cond": "ba83b9020db6f4ba4bff94e147b068d50351a30780d9ee5541094037d199c48d",
+        "Proofs.Threadsync.CondCases": "34967401e221629b80c40e7894fe48727b1b58775f7940c510e32fb26a366a29",
+        "Proofs.Threadsync.CondCode": "2c01b2999c6fbeae603c9da7fa4b5799084758181014e729bfabc84fb893ed71",
+        "Proofs.Threadsync.Deadline": "9d7863d063297ec7fdb4a1c5eb133ea71b26e7faacc033a7208ddb2c73eed4e2",
         "Proofs.Threadsync.DeadlineInit": "09f94994d10e3190ace9bc3013867b75f750733ea320b173cd48a622a20dc6c7",
         "Proofs.Threadsync.DeadlineInitCases": "d10263ab085be536f745cac531321fe2830d319c680547d9b472af9d5e26b07f",
-        "Proofs.Threadsync.Event": "2300a3500d4be67865c365b901a138a2c3f7e4891016be007d48b24549ca5aee",
-        "Proofs.Threadsync.EventCases": "6bfe0d7c517880e21831fb2bd27ea0a0d0ae35562190d07241b4bd134762ad1a",
-        "Proofs.Threadsync.EventCode": "f78fd04cda31d01ae7f26f4a0552d9189945a84dfd335baa75d787c7fd831a0a",
-        "Proofs.Threadsync.Futex": "155ad85b5b9be555463d95876f2eaf29e75f44efd5afdd5e52c005791a5cadae",
-        "Proofs.Threadsync.FutexCases": "43ebaf6b6c5f6d4289d502d513a90af0caf92d3ac205a24feda79c9fddd36087",
+        "Proofs.Threadsync.Event": "006e6f5cc725f92ebca30f691ea43b506d4a6ee8454a5b07bf9abc8d17652d94",
+        "Proofs.Threadsync.EventCases": "7422bee6fe2b556e700d48baf60ea7dcfc5073c80689e790359c96f053a588d7",
+        "Proofs.Threadsync.EventCode": "3fff30da1a5045b304195e65678116483eff5d18fa3b7c109341e8d81e83387a",
+        "Proofs.Threadsync.Futex": "a2fb204da777af482fd5f2889ba6091b8c49eb0032006448332aa77c173244dc",
+        "Proofs.Threadsync.FutexCases": "b220920ce7ab41ff0a3cdd94ebd4af290f8e7b0d802bb0615849d77b59882ae8",
         "Proofs.Threadsync.Handoff": "56e4bd9623b02054fe88986a3afd91aaa0980572beec2e1f96bf854ce0665c6f",
         "Proofs.Threadsync.HandoffCases": "6069cc75b7dd808a46120db0031e70f515fe43de7c9f198402bd1d969f2391c8",
         "Proofs.Threadsync.Mutex": "c25d24c278537b8a3657b28352732a0e3c42da552631c8377d03552311e21a4e",
         "Proofs.Threadsync.MutexCases": "60d2f5fa350eec95e8114a97e3a30786f16c2c40dd4f790bb1ecf45babaedc9d",
         "Proofs.Threadsync.ThreadMutex": "89b0c3c7161536e3d316666d8d2b8cd60fa0319961f01736cc69a8a9cc9fc8d2",
         "Proofs.Threadsync.WaitGroup": "086f27a9a8412bb46ce2640ee7a028e717c12fd5cb7551c3be203b617d71e47f",
-        "Proofs.Threadsync.WaitGroup.Code": "0035c3e6456a8550e95ba9f7e6de37a76d0e166fe6e1b13a1b77bee36da3259d",
-        "Proofs.Threadsync.WaitGroup.Group": "b1ea3580b2babf33a51cd2abb1b0ca94ba05469e132487024846c4e2895b9920",
+        "Proofs.Threadsync.WaitGroup.Code": "adc78e934cc8b5c56b4bb7e269df7a6fdad916cdf2f2f88179e17ac8289301d8",
+        "Proofs.Threadsync.WaitGroup.Group": "012dcf14b31536b33d52349a9fcff4e10e04998c5948a816551abc961f782335",
         "Proofs.Threadsync.WaitGroup.Join": "d652dccb96f90596c823dbf34605e8a99e9b1463de99fb9e668d2f6dfa678db8",
         "Proofs.Threadsync.WaitGroup.Main": "3b436921a448456970da28811106f1a65aa803df8c29505cda7b693be8b4869e",
-        "Proofs.Threadsync.WaitGroup.Protocol": "cdc8f905ef0eb890e7f0acde3071850b9197d8a12b780003db47a87a14d3fa01",
-        "Proofs.Threadsync.WaitGroup.Read": "f19f492ba566c647a31a272fcaf51abe4eef703cf97e8009fb1dd3d114f695b8",
+        "Proofs.Threadsync.WaitGroup.Protocol": "11a5f64560c32add84280f3ce885bc835cc91d3b2366e7227cdeba9fafd28448",
+        "Proofs.Threadsync.WaitGroup.Read": "511104dc70e564dea61a9d6db49c37dd49df9f90b44aace0653606574d0152d8",
         "Proofs.Threadsync.WaitGroup.Start": "a462411db85a1cc95bb544005318935f0ff755eece34b2358d0c0ba5bac3aea2",
-        "Proofs.Threadsync.WaitGroup.Task": "cd75d6f9857d9598a49125e5c20bedbc56925865c796261ce214939d0d0c152c",
+        "Proofs.Threadsync.WaitGroup.Task": "e26ddc506b611aa1251c7ca64c718a4270c1e6296f07636fe03ef6fa1d4be78c",
         "Proofs.Threadsync.WaitGroup.Wait": "14a3b900b4ab4bbccbf8c1bd71d5fac79969d94923d4f13f6cfcbd4eaeade610",
         "Proofs.Threadsync.WaitGroupCases": "769be650cd6b5086fd9eba32e5e632f23e737f9c9a40e2f7c9befa9cf166cc70",
-        "Proofs.Variants.Inv": "2d97fa12c74759da28503c2099789b485cf52f057773bbeefb481f31fe47ac87",
-        "Proofs.Variants.Inv.V0_14_1.H_6c696e7578": "77f91a7d55d157dc3d05b37af33f310fa99e9137d5f9785290d010410c8b493d",
-        "Proofs.Variants.Proofs": "c58555a31ccf7e910a57abf7c4490ac94f873a91f2fab49228017890267039ce",
-        "Proofs.Variants.ProofsCases": "8554bc64721de48d6770bfc2cb203800e1f32973872d8af54658ffe5c8ddd059",
+        "Proofs.Variants.Inv": "bf12a400943977178f543b3a828c4c12bd3b9932f40d88e45dc3a7183b93effb",
+        "Proofs.Variants.Inv.V0_14_1.H_6c696e7578": "f7214954f40f0caf3c6247989c71d175dbf4ac959261239263e377d7e86cf2ba",
+        "Proofs.Variants.Proofs": "6be32cd3cbe1ecac98c504a9a1201213699a38b0fecf7090cfaff0679db2daeb",
+        "Proofs.Variants.ProofsCases": "7548ce0bfabf6288878b7523768bf246bbe441933a72a38f9207c8fd63e06ab5",
         "Proofs.Vectors.Proofs": "36534835f81002d8e748074aeba2b6fb4d2ecb3a1366a761ef7dc87344861b7b"
       }
     }
