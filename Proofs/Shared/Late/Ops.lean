@@ -6,9 +6,8 @@ import Proofs.Shared.Late.Start
 Each step of the generated code of `main`, the bystander and the producer is a rule here, for every layout
 and every implementation of the sync objects (`MutexImpl`, `CondImpl`, `EventImpl`), from the contracts
 alone: field pointers (`projI`), the producer's and `main`'s `lock` and `unlock`, `main`'s condition wait,
-the producer's `signal`, `main`'s event `set` and the bystander's event `wait`. The accesses to `v` and
-`ready` are the library's `FLock.Fits.wp_hold` with `U_holdStep` and `U_storeHeld`; the joins are
-`wp_join2` and `wp_join3`.
+the producer's `signal`, `main`'s event `set` and the bystander's event `wait`, and the accesses of the
+mutex's holder to `v` and `ready` (`wp_holdRun`, `wp_holdProd`). The joins are `wp_join2` and `wp_join3`.
 -/
 
 namespace Zig
@@ -24,6 +23,42 @@ theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo kidOf).inv G m) {k
     (hk : k ≤ Lo.size) : (ptrProject Lo.st.ptr (·.add k)).run m = pure (Lo.st.ptr.add k, m) := by
   obtain ⟨rX, -, hu⟩ := hi
   exact StructLo.proj (S := Lo.st) hu.blk hk
+
+/-! ## The mutex's holder on `v` and `ready` -/
+
+/-- **`main`'s step at `run` on the mutex's resource** (`FLock.Fits.wp_hold`). -/
+theorem wp_holdRun {α : Type} {x : MemM α} {G G' : ThreadId → Gh} {Pa : FAssn} {Qa : α → FAssn}
+    {m : Mem} {d : Nat} {rM rL : Res} {Q : α → (ThreadId → Gh) → Mem → Nat → Prop}
+    (hi : (proto Lo kidOf).inv (upd G' 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0)
+    (htt : FTTriple Pa x Qa)
+    (hpa : ∀ r, (L Lo).R (upd G' 0 (gH rM rL { ph := .run })) r → Pa r)
+    (hR : ∀ a r, Qa a r → (L Lo).R (upd G' 0 (gH rM r { ph := .run })) r)
+    (h : ∀ a m' r, m'.current = 0 → Qa a r →
+      (proto Lo kidOf).inv (upd G' 0 (gH rM r { ph := .run })) m' → Q a G m' d) :
+    (proto Lo kidOf).WP 0 (ConcM.liftMem x) Q G m d :=
+  fitsL.wp_hold (g' := fun r => gH rM r { ph := .run }) hi hc (by rw [upd_self]; rfl) htt hpa
+    (fun a r hq => by rw [upd_upd]; exact hR a r hq) (fun r => by rw [upd_self]; exact ⟨rfl, rfl, rfl⟩)
+    (fun rX m' r hiL hu _ hs _ hL => by rw [upd_upd] at hL ⊢; exact U_holdStep hiL hu hs hL)
+    fun a m' r hc' _ hq hi' => h a m' r hc' hq (by rwa [upd_upd] at hi')
+
+/-- **The producer's step on the mutex's resource** from `p₀` to `p₁` (`FLock.Fits.wp_hold`): its load
+of `v` and its stores of `v` and `ready`. -/
+theorem wp_holdProd (p₀ p₁ : Ph) (hp₀ : p₀ = .hl ∨ p₀ = .v7)
+    (hp₁ : p₁ = .hl ∨ p₁ = .v7 ∨ p₁ = .rdy) {α : Type} {x : MemM α} {G G' : ThreadId → Gh}
+    {Pa : FAssn} {Qa : α → FAssn} {m : Mem} {d : Nat} {rp rL : Res}
+    {Q : α → (ThreadId → Gh) → Mem → Nat → Prop}
+    (hi : (proto Lo kidOf).inv (upd G' 3 (gH rp rL { ph := p₀ })) m) (hc : m.current = 3)
+    (htt : FTTriple Pa x Qa)
+    (hpa : ∀ r, (L Lo).R (upd G' 3 (gH rp rL { ph := p₀ })) r → Pa r)
+    (hR : ∀ a r, Qa a r → (L Lo).R (upd G' 3 (gH rp r { ph := p₁ })) r)
+    (h : ∀ a m' r, m'.current = 3 → Qa a r →
+      (proto Lo kidOf).inv (upd G' 3 (gH rp r { ph := p₁ })) m' → Q a G m' d) :
+    (proto Lo kidOf).WP 3 (ConcM.liftMem x) Q G m d :=
+  fitsL.wp_hold (g' := fun r => gH rp r { ph := p₁ }) hi hc (by rw [upd_self]; rfl) htt hpa
+    (fun a r hq => by rw [upd_upd]; exact hR a r hq) (fun r => by rw [upd_self]; exact ⟨rfl, rfl, rfl⟩)
+    (fun rX m' r hiL hu _ hs _ hL => by
+      rw [upd_upd] at hL ⊢; exact U_storeHeld hu hiL hs hL hp₀ hp₁)
+    fun a m' r hc' _ hq hi' => h a m' r hc' hq (by rwa [upd_upd] at hi')
 
 variable {ι : Type} (mi : MutexImpl Tgt ι) (ci : CondImpl Tgt ι) (ei : EventImpl Tgt ι)
   {p q : Ptr} {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp rM rL : Res}

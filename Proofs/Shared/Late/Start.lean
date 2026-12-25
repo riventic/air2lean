@@ -16,7 +16,7 @@ words to the protocol's rest and the mutex with `v` and `ready` to the lock, as 
 namespace Zig
 namespace Late
 
-open Zig.Handoff (Layout box_split sep_box)
+open Zig.Handoff (Layout box_split sep_box timed timed_start)
 open Conc Conc.Proto Zig Zig.FAssn Zig.StructLo
 
 variable {Lo : Layout} {Tgt : Type} {kidOf : Tgt → Option (Bool × Ptr)}
@@ -207,8 +207,9 @@ theorem inv_start {m : Mem} {A : Nat} {wb : Array Byte}
     · rw [hX0] at h; cases h
 
 /-- **After `main`'s stores**, from the `Box`'s bytes `bs` (the mutex and the three words are 0, `v` is 3,
-`ready` is `false`), its extent, and `Q`: the protocol's invariant holds, and `main`'s part is the padding
-and `Q`. The other threads' ghost values are those of `G0` (`hG₀`). -/
+`ready` is `false`), its extent, and `K` and `X` next to the plain mode: the protocol's invariant holds, and
+`main`'s part keeps `K` and the plain mode (`Handoff.timed`). The other threads' ghost values are those of
+`G0` (`hG₀`). -/
 theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte} (hG : Backdrop Lo.env rG)
     (ho : FOwned (upd (fun _ => rnil) 0 r) rG m) (hs : bs.size = Lo.size)
     (hc : Lo.io = Lo.mo ∧ Lo.mo + 4 = Lo.so ∧ Lo.so + 12 = Lo.xo ∧ Lo.xo + 4 = Lo.ro)
@@ -221,15 +222,18 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte} (hG : Back
     (hA : A % Lo.align = 0) (h2 : m.threads.size = 2)
     (ht0 : m.threads[0]? = some { spawner := 0, joined := true })
     (ht1 : m.threads[1]? = some { spawner := 0, joined := true })
-    (hat : m.atomics = #[]) (hq : m.waiters = #[]) {Q : FAssn} {G : ThreadId → Gh}
+    (hat : m.atomics = #[]) (hq : m.waiters = #[]) {K X : FAssn} {G : ThreadId → Gh}
     (hG₀ : ∀ g, upd G 0 g = upd G0 0 g)
-    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆ Q) r) :
-    ∃ rM, (Q ⋆ fun _ => True) rM ∧ (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .pre })) m := by
+    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆
+      ((K ⋆ X) ⋆ plain)) r) :
+    ∃ rM, timed K rM ∧ (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .pre })) m := by
   have hok := Lo.ok
   obtain ⟨_, _, hd, rfl, ⟨rM, _, hdM, rfl, hpM, ⟨_, rW, hdRW, rfl, ⟨rV, rRd, hdVR, rfl, hV₁, hR₁⟩,
     hW₁⟩⟩, ⟨rB, rIO, hdB, rfl, hB₁, hIO⟩⟩ :=
     sep_box (sep_mono_left (fun _ h => sep_mono_left (fun _ h => box_split hs hc h) h) hF)
-  refine ⟨rM, sep_comm (sep_mono_left (fun _ _ => trivial) hpM), ?_⟩
+  refine ⟨rM, sep_mono_right (fun _ h => ?_) (sep_assoc (timed_start
+    (sep_mono_left (fun _ _ => trivial) hpM))), ?_⟩
+  · obtain ⟨_, _, -, rfl, -, h⟩ := h; exact h.rsum_right _
   rw [hG₀]
   rw [hW] at hW₁; rw [hV] at hV₁; rw [hR] at hR₁
   have hsz : (bs.extract Lo.so (Lo.so + 12)).size = 12 := by simp; omega

@@ -277,11 +277,13 @@ theorem prod_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Pl
     wp_lockP (Lo := K.lo b V) (kidOf := K.kidOf io) K.M K.hM.symm rfl io hM hp,
     wp_unlockP (Lo := K.lo b V) (kidOf := K.kidOf io) K.M K.hM.symm rfl io hM hp,
     wp_signal (Lo := K.lo b V) (kidOf := K.kidOf io) K.C rfl io hC hp,
-    (fitsL (Lo := K.lo b V) (kidOf := K.kidOf io)).wp_hold (g' := fun r => gH rp r { ph := .hl }),
-    (fitsL (Lo := K.lo b V) (kidOf := K.kidOf io)).wp_hold (g' := fun r => gH rp r { ph := .v7 }),
-    (fitsL (Lo := K.lo b V) (kidOf := K.kidOf io)).wp_hold (g' := fun r => gH rp r { ph := .rdy }),
-    U_storeHeld (Lo := K.lo b V), vOf, Ph.hasV, Ph.hasR, hfin]
+    wp_holdProd (Lo := K.lo b V) (kidOf := K.kidOf io) .hl .hl (.inl rfl) (.inl rfl)
+      (x := load (BitVec 32) 4 _),
+    wp_holdProd (Lo := K.lo b V) (kidOf := K.kidOf io) .hl .v7 (.inl rfl) (.inr (.inl rfl)),
+    wp_holdProd (Lo := K.lo b V) (kidOf := K.kidOf io) .v7 .rdy (.inr rfl) (.inr (.inr rfl)),
+    vOf, Ph.hasV, Ph.hasR, hfin]
 
+include hM hC hE in
 /-- **The spawn targets of the second phase**: a target its protocol admits is the bystander's or the
 producer's on the `Box`. -/
 theorem kid_wp (tgt : Tgt) (g : Gh) (hg : (K.P₂ io b V).init tgt g) (u : ThreadId)
@@ -367,11 +369,10 @@ theorem loop_body {σ E : Type} {rep stop : E} {again : E → Bool} (har : again
       else K.loopPost io b V stop rM r G' m' d') G m d := by
   obtain ⟨hc, rL, hi⟩ := h
   rw [bodyOf]
-  -- `ready`: the lock holder's step (`FLock.Fits.wp_hold`); `false`: the condition's wait
+  -- `ready`: the lock holder's step (`wp_holdRun`); `false`: the condition's wait
   fsym [WP.liftMem_pure (projI (Lo := K.lo b V) (kidOf := K.kidOf io) _ _) rfl,
     (fitsL (Lo := K.lo b V) (kidOf := K.kidOf io)).wp_tick_plain,
-    (fitsL (Lo := K.lo b V) (kidOf := K.kidOf io)).wp_hold (g' := fun r => gH rM r { ph := .run }),
-    U_holdStep (Lo := K.lo b V),
+    wp_holdRun (Lo := K.lo b V) (kidOf := K.kidOf io),
     wp_cwait (Lo := K.lo b V) (kidOf := K.kidOf io) K.C K.hC.symm rfl rfl io hC hpl,
     har, has, loopInv, loopPost]
 
@@ -393,10 +394,49 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
   refine WP.bind (ForkJoin.first_step rfl (by fsym) (fun _ _ h => ?_) hi rfl hr
     fun s₁ m₁ r₁ hr₁ hi₁ hq₁ hc₁ => ?_)
   · have h := allocStack_runFacts h; exact ⟨h.2.2.1, h.2.2.2.1⟩
-  trace_state
   sorry
 
 end Main
+
+/-! ## The results, for every instance -/
+
+section Results
+
+variable {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs) {σ₀ : Placement}
+  -- the environment of the sync objects
+  {V : FAssn} (hM : ∀ m : Mem, m.Knows V → m.Knows (K.M.env io))
+  (hC : ∀ m : Mem, m.Knows V → m.Knows (K.C.env io))
+  (hE : ∀ m : Mem, m.Knows V → m.Knows (K.Ev.env io)) (hV : (Mem.ofGlobals σ₀ gs).Knows V)
+  (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat}
+
+include hfit hM hC hE hV henv
+
+/-- **`late` gives 7 under every schedule** (every oracle `o`, every `fuel`), from globals that hold the
+sync objects' environment. -/
+theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
+    (h : (Sched.run env K.dispatch fuel o (K.main io) (Mem.ofGlobals σ₀ gs)).run =
+      some (.ok (v, m))) : v = .ok 7 := by
+  obtain ⟨_, _, hv, -⟩ := (K.P io (gs.length + 1) V).run_sound env (Proto.of_available henv)
+    K.dispatch (fun _ => .none)
+    (K.dispatch_wp io (fun _ _ hi => hM _ (gives hi)) (fun _ _ hi => hC _ (gives hi))
+      fun _ _ hi => hE _ (gives hi))
+    (fun _ _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
+    (K.main_wp io (fun _ _ hi => hM _ (gives hi)) (fun _ _ hi => hC _ (gives hi))
+      (fun _ _ hi => hE _ (gives hi)) hfit rfl hV rfl) h
+  exact hv
+
+/-- **No run of `late` gives an error**, from such globals: no data race, no deadlock at a futex, no
+panic, under every schedule. -/
+theorem run_safe {e : Error} (he : e ≠ .stackOverflow) :
+    (Sched.run env K.dispatch fuel o (K.main io) (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
+  (K.P io (gs.length + 1) V).run_safe env (Proto.of_available henv) K.dispatch (fun _ => .none) rfl
+    (K.dispatch_wp io (fun _ _ hi => hM _ (gives hi)) (fun _ _ hi => hC _ (gives hi))
+      fun _ _ hi => hE _ (gives hi))
+    (fun _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
+    (K.main_wp io (fun _ _ hi => hM _ (gives hi)) (fun _ _ hi => hC _ (gives hi))
+      (fun _ _ hi => hE _ (gives hi)) hfit rfl hV rfl) he
+
+end Results
 
 end LateCode
 
