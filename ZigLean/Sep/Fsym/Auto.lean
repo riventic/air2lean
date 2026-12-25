@@ -10120,7 +10120,8 @@ partial def joinTerm (vs : Array PathView) (outer : LocalContext) (ts : Array Ex
   if let some y := (← get).memo.get? ts then return y
   -- (one value written in two ways: `1` and `1#64`)
   if ts.all (fun u => !u.hasFVar && !u.hasLooseBVars) then
-    if ← withNewMCtxDepth (withReducibleAndInstances (ts.allM (isDefEq t))) then return t
+    let same : MetaM Bool := withNewMCtxDepth <| withReducibleAndInstances <| ts.allM fun u => isDefEq t u
+    if ← same then return t
   if ts.all (!·.hasLooseBVars) then
     let ty ← typeIn vs[0]! t
     if ← withLCtx vs[0]!.lctx vs[0]!.insts (isProp ty) then return ← joinVar vs outer ts true new
@@ -10574,7 +10575,7 @@ partial def casesThen (g : MVarId) (d : Expr) (next : MVarId → TacticM (List M
 walks the paths of the goal it is given, `g` with the continuation marked. The paths that reach the
 mark are joined by groups (`joinGroups`, `joinGoal?`); one that joins no other goes on alone. No join
 where the rest does not split again: walking it per path costs less than the join. -/
-partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat)
+partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
     (split : MVarId → TacticM (List MVarId)) : TacticM (List MVarId) := g.withContext do
   let (g, B, α, P, c, Q) ← view g
   let some (f, mark, around) := joinCont? c | return ← split g
@@ -10810,7 +10811,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let plans ← cs.plans.get
     let wanted ← cs.wanted.get
     let stuckAll ← IO.mkRef false
-    let gs ← joinWalk g user extra fuel fun g => do
+    let gs ← joinWalk g user extra fun g => do
       let gs ← openPaths g h
       trace[fsym.join] "the step in {gs.length} cases of the joined paths:{indentExpr (← view g).2.2.2.2.1}"
       let n ← IO.mkRef 0
@@ -10845,7 +10846,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   (← caches).plans.set #[]
   -- split the goal on `cond` and walk both cases (with the condition, or its negation, as a fact)
   let splitWalk (g : MVarId) (cond : Expr) : TacticM (List MVarId) :=
-      joinWalk g user extra fuel fun g => do
+      joinWalk g user extra fun g => do
     let (sp, sn) ← g.byCases cond `hc
     let [gp, gn] ← joinPosts Q [sp.mvarId, sn.mvarId] | throwError "fsym: join"
     let lp ← walk (← destruct gp sp.fvarId) user extra (fuel - 1)
@@ -11092,8 +11093,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       found ← ghostSplit? g P
     trace[fsym] "branch on {cond'}: split variable {found}"
     if let some d := found then
-      return ← joinWalk g user extra fuel (casesWalk · d user extra fuel)
-    return ← joinWalk g user extra fuel fun g => do
+      return ← joinWalk g user extra (casesWalk · d user extra fuel)
+    return ← joinWalk g user extra fun g => do
       let known ← g.withContext (pathHyps (some cond))
       let next (g : MVarId) (h : FVarId) : TacticM (List MVarId) := do
         let some g ← prunePaths (← destruct g h) known | return []
@@ -11109,7 +11110,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- cases on a variable; a term (a field of the locals) is generalized first, with its equation
   -- (`substCtor` then replaces it in the facts, also those of the items it reads: `itemFacts`)
   let splitTerm (d : Expr) : TacticM (Option (List MVarId)) := do
-    if d.isFVar then return some (← joinWalk g user extra fuel (casesWalk · d user extra fuel))
+    if d.isFVar then return some (← joinWalk g user extra (casesWalk · d user extra fuel))
     if !d.hasLooseBVars && !(← isCaseCtorApp d) then
       if let .const tn _ := (← whnfD (← inferType d)).getAppFn then
         if let some ii ← caseInduct? tn then
@@ -11118,7 +11119,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
             let g ← (·.getD g) <$> itemFacts g d
             -- a goal that does not abstract over `d` (a dependent match): no split
             let ok ← IO.mkRef true
-            let r ← joinWalk g user extra fuel fun g => do
+            let r ← joinWalk g user extra fun g => do
               let some (xs, g') ← observing?
                   (g.generalize #[{ expr := d, xName? := `o, hName? := `ho }]) | ok.set false; return []
               casesWalk g' (.fvar xs[0]!) user extra fuel
@@ -11395,7 +11396,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         if let some h ← caseFact? P φ then
           return ← walk (← addMemFact g φ h) user extra (fuel - 1)
         trace[fsym] "split on the side condition {φ}"
-        return ← joinWalk g user extra fuel fun g => do
+        return ← joinWalk g user extra fun g => do
           let (sp, sn) ← g.byCases φ `hc
           let [gp, gn] ← joinPosts Q [sp.mvarId, sn.mvarId] | throwError "fsym: join"
           return (← walk gp user extra (fuel - 1)) ++ (← walk gn user extra (fuel - 1))
