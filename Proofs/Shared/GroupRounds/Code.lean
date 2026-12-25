@@ -18,7 +18,7 @@ error (no data race, no deadlock, no failed assertion on `isDone` or `isSet`).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
-open Threadsync.WG (Layout Decodes st)
+open Threadsync.WG (Layout st)
 open Threadsync.WG.ThreadWaitGroupCode (taskFn tally0 bs0 bs0_facts)
 
 namespace Zig.GroupRounds
@@ -99,7 +99,7 @@ structure GroupTwiceCode (Tgt : Type) where
   zT_bytes : Enc.encode zT = tally0
   nOf : μT → BitVec 32
   size_eq : Enc.size μT = 24
-  decode : Decodes μT nOf
+  decode : Threadsync.WG.Decodes μT nOf
   /-- The tasks' spawn target and its reader. -/
   sw : Ptr → Tgt
   taskOf : Tgt → Option Ptr
@@ -205,7 +205,8 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     wp_isSet (Lo := K.lo) (taskOf := K.taskOf) K.Ev rfl, K.asrt_true,
     wp_join1 (Lo := K.lo) (taskOf := K.taskOf),
     wp_join2 (Lo := K.lo) (taskOf := K.taskOf) K.size_eq K.decode,
-    End.wp_load (Lo := K.lo) (taskOf := K.taskOf) K.size_eq, End.blk, End.races, End.joined,
+    End.wp_load (Lo := K.lo) (taskOf := K.taskOf) (nOf := K.nOf) K.size_eq,
+    End.blk (nOf := K.nOf), End.races (nOf := K.nOf), End.joined (nOf := K.nOf),
     StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), joinedAll_of_threads,
     K.hsw, K.zT_bytes, hb, hk, tailOf, hfin, hbo]
 
