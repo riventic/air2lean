@@ -1190,7 +1190,8 @@ declaration that takes hypotheses from section variables is refused.
   arithmetic, slices of a function that uses memory, optionals and error unions as values,
   `try`, direct calls): an interpreter over the
   decoded `Air2Lean.Func`, with a typed SSA environment, over ZigLean's primitive operations and
-  `Zig.MemM`, with `run` the least fixpoint over direct calls. Out-of-fragment and ill-typed
+  `Zig.MemM`, or `Zig.ConcM` for a concurrent function (`Program.concFuncs`), where an atomic op is
+  ZigLean's, with `run` the least fixpoint over direct calls (`runConc` for concurrent functions). Out-of-fragment and ill-typed
   steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`
   or `store`, or debug information; `Sem.regAlloc`, decided on the AIR alone) is a cell of the
   frame, not a memory block (a register local, as Clight's temporaries). An `alloc` that is a

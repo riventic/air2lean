@@ -207,8 +207,10 @@ inductive Exit where
 /-! ## The monad of a body
 
 The interpreter runs a body in the monad that the generated code of the function runs in:
-`Zig.MemM`, or `Zig.ConcM Tgt` for a function that reaches a sync op (`Program.concurrent`). There is
-one interpreter over both (`BodyMonad`). It differs between them in one place: a step that stops at
+`Zig.MemM`, or `Zig.ConcM Tgt` for a concurrent function (`Program.concFuncs`: a function that reaches a
+sync op, or that concurrent code reaches and that has a step on shared state). An atomic op is
+ZigLean's; a step on shared state without an arm here is stuck. There is one interpreter over both
+(`BodyMonad`). It differs between them in one place: a step that stops at
 a sync op (`BodyMonad.conc`) has no meaning in `Zig.MemM`, so a sequential run of an atomic op is
 stuck. The monad defaults to `Zig.MemM` in `Oracle` and `Ctx`.
 
