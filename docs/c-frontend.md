@@ -34,7 +34,7 @@ f.c ──zig translate-c──▶ c_f.zig ──patched Zig 0.17.1 (AIR only)�
   exported function the C module does not reach (another instance behind the same prefix) is
   removed. Panic handlers are the translator's own boundary and are never exported.
 * The translator runs with `--allocator-model translated`
-  ([allocator-model.md](allocator-model.md)), the mode the project is moving to. Translated C
+  ([allocator-model.md](allocator-model.md)), the default. Translated C
   has no `std.mem.Allocator`; only this mode admits recovering a typed pointer from `void *`
   (`?*anyopaque` → `[*c]T`), which it checks to be free of error storage.
 * Non-`static` C functions become `pub export fn`; `static` ones become `pub fn` with

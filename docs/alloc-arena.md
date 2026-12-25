@@ -39,8 +39,8 @@ sibling still prevents recovery from a numeric field.
 
 ## Translation
 
-Two admissions, both under `--allocator-model translated` only (std mode is unchanged and
-rejects the same AIR):
+Two admissions, both in the default `--allocator-model translated` only (std mode rejects the
+same AIR):
 
 * **Pointer casts over a cyclic error-free type graph.** `Node.allocatedSliceUnsafe`,
   `beginResize`, `loadBuf`, `reset`, `alloc`, `free` and `resize` cast between `*Node` and its

@@ -56,7 +56,7 @@ damaged AIR that has them is rejected too (`Checker.lean`, `negatives.py`).
 
 ## Fields of a std model handle
 
-`std.mem.Allocator` (default allocator model), `std.Thread`, `std.Io` and `std.Io.Future(T)` are
+`std.mem.Allocator` (under `--allocator-model std`), `std.Thread`, `std.Io` and `std.Io.Future(T)` are
 one whole value each in the model (`Zig.Allocator`, a thread id, `Zig.Io`, `Zig.Future`),
 without the native fields ([std models](../../../docs/std-models.md#opaque-std-handles)). A
 field of such a *value* therefore has no translation; before this rule the checker accepted it
@@ -126,7 +126,7 @@ the form of every unsupported type; it stays rejected with `type '…' is outsid
 | `reject.zig` | Compiler controls, including opaque casts accepted by both models, also of a handle over a global that holds an error value |
 | `literal_ptrs.zig`, `air-literal/<version>`, `RunnerLiteral.lean`, `expected-literal.txt` | Constant opaque pointers to globals, literal reads and a rejected write through a recovered pointer |
 | `exports.json`, `exports.lock.json` | The exports (`scripts/fixture-exports.py`) and their pins |
-| `air/<version>` | Compiler exports of the functions of the default allocator model (x86_64-linux ReleaseSafe) |
+| `air/<version>` | Compiler exports of the functions of the `std` allocator model (x86_64-linux ReleaseSafe) |
 | `air-recover/<version>` | Compiler exports of the recovery of a typed pointer (both allocator models) |
 | `roundtrip.zig`, `air-roundtrip/<version>` | An interface `{userdata: ?*anyopaque, vtable}` over a context with an error field, recovered in every vtable function (both allocator models); `peekCode` recovers it as another type |
 | `RunnerRoundtrip.lean`, `expected-roundtrip.txt` | Its model transcript, and the native one (`native ` lines: values the model reads as `.unspecified`) |
