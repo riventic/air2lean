@@ -534,7 +534,8 @@ class CoverageTests(unittest.TestCase):
         self.assertNotFunctional(root)
 
     def test_evidence_cap_matches_the_receipt_writer(self):
-        # A receipt proof-receipt.py may write (an all-shipped audit.json exceeds 64 MiB) must be readable.
+        # A receipt proof-receipt.py may write must be readable; both take the audit's limit from
+        # scripts/assurance_report.py.
         receipt_spec = importlib.util.spec_from_file_location('proof_receipt', SCRIPT.parent / 'proof-receipt.py')
         receipt = importlib.util.module_from_spec(receipt_spec)
         receipt_spec.loader.exec_module(receipt)

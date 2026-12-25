@@ -421,7 +421,7 @@ bash tests/roadmap/assurance/import-metadata.sh "$out/import-metadata.json"
 # The same universe adapter retains all declarations in three canonical Lake contexts.
 # These are bounded candidate controls, not a full census or the external NN Unit binding.
 python3 - "$out" <<'PY'
-import json, subprocess, sys
+import subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path('scripts').resolve()))
 import assumptions

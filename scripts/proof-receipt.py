@@ -39,6 +39,7 @@ def entry_limit(byte_limit, smallest_entry):
 MAX_THEOREMS = assurance_report.THEOREM_CAPACITY
 MAX_DECLARATIONS = entry_limit(assurance_report.MAX_BYTES, [0] * (1 + len(('dependencies', 'kind', 'module', 'name'))))
 MAX_ARTIFACTS = entry_limit(assurance_report.MAX_BYTES, [0] * (1 + len(('module',))))
+MAX_LITERAL_DIGITS = 4300  # of a number in the audit: Python's own default limit, which the audit's writer has too
 MAX_FILE = 512 * 1024 * 1024
 MAX_TOTAL = 16 * 1024 * 1024 * 1024
 OVERLAYS = ('LEAN', 'LAKE', 'LEAN_PATH', 'LEAN_SRC_PATH', 'LEAN_SYSROOT', 'LAKE_HOME', 'ELAN_TOOLCHAIN',
@@ -105,7 +106,7 @@ def pairs(items):
     return result
 
 
-def parse_json(raw, cap=MAX_JSON):
+def parse_json(raw, cap=MAX_JSON, digits=24):
     demand(len(raw) <= cap, 'JSON exceeds byte bound')
     depth, quoted, escaped = 0, False, False
     for byte in raw:
@@ -124,7 +125,7 @@ def parse_json(raw, cap=MAX_JSON):
         elif byte in (93, 125):
             depth -= 1
     def number(value):
-        demand(len(value) <= 24, 'oversized JSON number')
+        demand(len(value) <= digits, 'oversized JSON number')
         return int(value)
     def decimal(value):
         demand(len(value) <= 64, 'oversized JSON decimal')
@@ -145,8 +146,10 @@ def load(path):
 
 
 def load_audit(path):
-    """The report in an attempt's audit.json, parsed as strictly as `load` and decoded from its file format."""
-    return assurance_report.decode(parse_json(read_file(path, assurance_report.MAX_BYTES), assurance_report.MAX_BYTES))
+    """The report in an attempt's audit.json, parsed as strictly as `load` and decoded from its file
+    format. Its numbers may be longer: a theorem's statement holds its natural-number literals."""
+    raw = read_file(path, assurance_report.MAX_BYTES)
+    return assurance_report.decode(parse_json(raw, assurance_report.MAX_BYTES, MAX_LITERAL_DIGITS))
 
 
 def write_new(path, data):

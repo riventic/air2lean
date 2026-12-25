@@ -760,6 +760,20 @@ class ReceiptTests(unittest.TestCase):
         self.refresh_guard()
         r.seal(self.attempt)
 
+    def test_audit_may_hold_a_long_literal_of_a_statement(self):
+        """`Zig.Os.timespecLimit.eq_1` states a 28-digit number; every other JSON stays at 24 digits."""
+        path = self.attempt / 'audit.json'
+        plain = r.load_audit(path)
+        for value in (2 ** 63 * 10 ** 9, 10 ** (r.MAX_LITERAL_DIGITS - 1)):
+            theorem = dict(plain['theorems'][0], statement={'nat': {'value': value}})
+            self.write('audit.json', dict(plain, theorems=[theorem]))
+            audit = r.load_audit(path)
+            self.assertEqual(audit['theorems'][0]['statement']['nat']['value'], value)
+            r.audit_ok(self.plan, audit)
+        path.write_text(path.read_text().replace(str(value), str(value) + '0'))
+        with self.assertRaisesRegex(ValueError, 'oversized JSON number'):
+            r.load_audit(path)
+
     def test_audit_module_checks_cache_success_locally_and_reset(self):
         audit = r.load_audit(self.attempt / 'audit.json')
         audit['nodes'] += [dict(audit['nodes'][0], name='Example.extra' + str(i), kind='definition') for i in range(20)]
