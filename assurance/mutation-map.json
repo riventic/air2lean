@@ -64,10 +64,6 @@
           "anchor": "A `long long` loaded with the i386 System V alignment (4) is rejected"
         },
         {
-          "path": "tests/roadmap/pointer-width/test_cli.py",
-          "anchor": "is outside the 32-bit pointer model (only create, alloc"
-        },
-        {
           "path": "tests/roadmap/alloc-fba/check.sh",
           "anchor": "a 64-bit @returnAddress on wasm32 was accepted"
         },
@@ -3367,6 +3363,10 @@
           "anchor": "theorem append8"
         },
         {
+          "path": "tests/roadmap/byte-sentinel/Pipeline.lean",
+          "anchor": "needs the exported sentinel value"
+        },
+        {
           "path": "ZigLean/Sep/Alloc/SentinelBuf.lean",
           "anchor": "| .error e => ⟪e = \"OutOfMemory\"⟫ ⋆ (I.granted old k φ bs ⋆ I.fee φ)"
         },
@@ -3384,16 +3384,6 @@
         {
           "name": "tag-tree-item-dropped",
           "path": "tests/roadmap/emit-large/enum_mutants.sh",
-          "category": "layout"
-        },
-        {
-          "name": "omit-extra-byte",
-          "path": "tests/roadmap/byte-sentinel/mutations.py",
-          "category": "layout"
-        },
-        {
-          "name": "wrong-sentinel-offset",
-          "path": "tests/roadmap/byte-sentinel/mutations.py",
           "category": "layout"
         },
         {
@@ -3497,7 +3487,7 @@
           "category": "layout"
         }
       ],
-      "note": "byte-sentinel and mutate.sh s mutate the retiring hand model (ZigLean/Mem/Alloc.lean); the sentinel-* mutants mutate the translated std allocator path (interfaces/Interfaces/Sentinel.lean), killed by the unchanged Interfaces.SentinelSpec in interfaces/check.sh; the wide-* mutants mutate the same path for item types wider than a byte (interfaces/Interfaces/Wide.lean: u16, u32, u64), killed by the unchanged Interfaces.WideSpec there; grow-absorb-omits-sentinel mutates std's sentinel accounting in realloc/remap/resize/free of a sentinel slice itself (mem.absorbSentinel in interfaces/Interfaces/Grow.lean), killed by the unchanged Interfaces.GrowSpec there; sentinel-realloc-failure-clobbers-old (the old buffer made undefined before OutOfMemory) and sentinel-realloc-move-omits-copy mutate the u8 realloc path, killed by SentinelSpec.realloc_spec; raw-free-alignment-is-one mutates a raw precondition (interfaces/Interfaces/Raw.lean), killed by RawSpec.give_spec; the kinds-* mutants mutate the other item kinds (interfaces/Interfaces/Kinds.lean: the sentinel 0 for 0xff, a non-null sentinel for null, -0.0 for +0.0, natural alignment for align(16), dupeSentinel without its sentinel), each killed by the unchanged Interfaces.KindsSpec theorem of that kind. The negative tests are over the contract (Interfaces/RawNeg.lean: each raw statement without one precondition refuted for an allocator that meets the contract, ZigLean/Sep/Iface/AllocStrict.lean; Interfaces/GrowNeg.lean: the statements of growth of a sentinel slice itself refuted over Zig 0.15.2 and 0.14.1); the hand-model checks byte-sentinel/Check.lean and sentinel-realloc/Check.lean are no evidence for this row."
+      "note": "mutate.sh s frees a sentinel slice of the open lists translation without its sentinel item (Proofs/Lists/Gen); the sentinel-* mutants mutate the translated std allocator path (interfaces/Interfaces/Sentinel.lean), killed by the unchanged Interfaces.SentinelSpec in interfaces/check.sh; the wide-* mutants mutate the same path for item types wider than a byte (interfaces/Interfaces/Wide.lean: u16, u32, u64), killed by the unchanged Interfaces.WideSpec there; grow-absorb-omits-sentinel mutates std's sentinel accounting in realloc/remap/resize/free of a sentinel slice itself (mem.absorbSentinel in interfaces/Interfaces/Grow.lean), killed by the unchanged Interfaces.GrowSpec there; sentinel-realloc-failure-clobbers-old (the old buffer made undefined before OutOfMemory) and sentinel-realloc-move-omits-copy mutate the u8 realloc path, killed by SentinelSpec.realloc_spec; raw-free-alignment-is-one mutates a raw precondition (interfaces/Interfaces/Raw.lean), killed by RawSpec.give_spec; the kinds-* mutants mutate the other item kinds (interfaces/Interfaces/Kinds.lean: the sentinel 0 for 0xff, a non-null sentinel for null, -0.0 for +0.0, natural alignment for align(16), dupeSentinel without its sentinel), each killed by the unchanged Interfaces.KindsSpec theorem of that kind. The negative tests are over the contract (Interfaces/RawNeg.lean: each raw statement without one precondition refuted for an allocator that meets the contract, ZigLean/Sep/Iface/AllocStrict.lean; Interfaces/GrowNeg.lean: the statements of growth of a sentinel slice itself refuted over Zig 0.15.2 and 0.14.1) and over the export (byte-sentinel/Pipeline.lean: a sentinel slicing without its exported sentinel value is rejected)."
     },
     "M05": {
       "categories": [
@@ -3506,11 +3496,11 @@
       "negative_tests": [
         {
           "path": "tests/roadmap/address-reuse/Check.lean",
-          "anchor": "expect \"std use after free\""
+          "anchor": "expect s!\"{name} use after free\""
         },
         {
           "path": "tests/roadmap/address-reuse/Check.lean",
-          "anchor": "expect \"std double free\""
+          "anchor": "expect s!\"{name} double free\""
         },
         {
           "path": "tests/roadmap/address-reuse/Check.lean",
@@ -3537,18 +3527,6 @@
           "path": "tests/roadmap/address-reuse/Check.lean",
           "category": "other",
           "anchor": "mutant \"reuse-policy-ignored\""
-        },
-        {
-          "name": "alloc-no-stop",
-          "path": "tests/roadmap/address-reuse/Schedules.lean",
-          "category": "other",
-          "anchor": "(heap, \"alloc\", \"free\")"
-        },
-        {
-          "name": "free-no-stop",
-          "path": "tests/roadmap/address-reuse/Schedules.lean",
-          "category": "other",
-          "anchor": "(heap, \"alloc\", \"free\")"
         },
         {
           "name": "malloc-no-stop",

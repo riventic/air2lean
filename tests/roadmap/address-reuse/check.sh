@@ -20,7 +20,7 @@ python3 -B scripts/mutation_kill_log.py --check tests/roadmap/address-reuse/chec
 # without the stop before that step (docs/architecture-audit/2026-12-24-shared-state-scheduling-points.md).
 lake env lean --run tests/roadmap/address-reuse/Schedules.lean
 python3 -B scripts/mutation_kill_log.py --check tests/roadmap/address-reuse/check.sh tests/roadmap/address-reuse/Schedules.lean \
-  alloc-no-stop free-no-stop malloc-no-stop c-free-no-stop mmap-no-stop munmap-no-stop mremap-no-stop \
+  malloc-no-stop c-free-no-stop mmap-no-stop munmap-no-stop mremap-no-stop \
   malloc-size-no-stop device-no-stop pthread-kill-no-stop
 # A worker that frees through a function without a sync op of its own (release.zig): the retained
 # translation is the fresh one, and its exact outcome sets over every schedule, with the freeing

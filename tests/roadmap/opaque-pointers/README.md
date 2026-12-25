@@ -56,20 +56,20 @@ damaged AIR that has them is rejected too (`Checker.lean`, `negatives.py`).
 
 ## Fields of a std model handle
 
-`std.mem.Allocator` (under `--allocator-model std`), `std.Thread`, `std.Io` and `std.Io.Future(T)` are
-one whole value each in the model (`Zig.Allocator`, a thread id, `Zig.Io`, `Zig.Future`),
+`std.Thread`, `std.Io` and `std.Io.Future(T)` are
+one whole value each in the model (a thread id, `Zig.Io`, `Zig.Future`),
 without the native fields ([std models](../../../docs/std-models.md#opaque-std-handles)). A
 field of such a *value* therefore has no translation; before this rule the checker accepted it
 and the generated Lean did not compile (`Invalid projection`).
 
 | Use | Result |
 |---|---|
-| `a.ptr`, `a.vtable`, `io.userdata`, `io.vtable`, `f.result` of a handle value (`struct_field_val`), also of a handle that is a field of another struct | `` `struct_field_val` of a value of type … (`std.mem.Allocator`), which has no fields in the model `` |
-| the same through a local that the model holds as a value (`var c = a; c.ptr`), and a literal built in one (`return .{ .ptr = p, .vtable = v }`) | the same for `struct_field_ptr` |
+| `t.impl`, `io.userdata`, `io.vtable`, `f.result` of a handle value (`struct_field_val`), also of a handle that is a field of another struct | `` `struct_field_val` of a value of type … (`std.Thread`), which has no fields in the model `` |
+| the same through a local that the model holds as a value (`var c = t; c.impl`), and a literal built in one (`return .{ .impl = i }`) | the same for `struct_field_ptr` |
 | a literal as one `aggregate_init` (hand-made AIR; `Checker.lean`) | the same for `aggregate_init` |
-| `&a.vtable` of a handle in memory (`a: *Allocator`), `&t.impl`, `&io.vtable`, `&f.result` | translated: the field's address. A load through it reads what the handle's decoder gives ([model handle bytes](../../../docs/architecture-audit/model-handle-bytes.md)) |
-| the other fields of a struct that holds a handle (`h.n`, `h.a` as a whole) | translated |
-| all of the above for `mem.Allocator` under `--allocator-model translated` | translated: there it is the ordinary struct |
+| `&t.impl` of a handle in memory (`t: *Thread`), `&io.vtable`, `&f.result` | translated: the field's address. A load through it reads what the handle's decoder gives ([model handle bytes](../../../docs/architecture-audit/model-handle-bytes.md)) |
+| the other fields of a struct that holds a handle (`h.n`, `h.t` as a whole) | translated |
+| all of the above for `mem.Allocator` | translated: it is the ordinary struct `{ptr, vtable}` |
 
 The rule is one predicate on the type (`valueFields?` in `Air2Lean/Check.lean`): a struct, a
 union and a tuple have fields as values, nothing else has. No list of handle names decides it.
@@ -133,7 +133,7 @@ the form of every unsupported type; it stays rejected with `type '…' is outsid
 | `air-reject/<version>` | Compiler exports of `reject.zig` |
 | `std_handles.zig`, `air-std/<version>`, `RunnerStd.lean` | Uses of std's `Io.AnyFuture` (0.17.1, 0.16.0): the model's record is no value of it |
 | `c_handles.zig`, `air-c-linux/<version>`, `air-c-macos/<version>`, `RunnerC.lean` | The C handles that std declares (x86_64-linux-gnu and aarch64-macos, all four versions) |
-| `handle_fields.zig`, `air-fields/<version>` | Fields of `mem.Allocator` and `Thread` handles (all four versions): rejected as values, translated as addresses and under `--allocator-model translated` |
+| `handle_fields.zig`, `air-fields/<version>` | Fields of a `Thread` handle (all four versions): rejected as values, translated as addresses. The same uses of the fields of a `mem.Allocator`, an ordinary struct: translated |
 | `io_fields.zig`, `air-io-fields/<version>` | Fields of `Io` and `Io.Future` handles (0.17.1, 0.16.0) |
 | `group_handles.zig`, `air-group/<version>` | The bytes of an `Io.Group` (0.17.1, 0.16.0) |
 | `future_handles.zig`, `air-future/<version>` | The bytes of an `Io.Future`'s `any_future` (0.17.1, 0.16.0) |

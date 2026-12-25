@@ -1,10 +1,19 @@
-//! Native side of the allocator divergences: the real std allocators, stock Zig 0.16.0.
+//! Native side of the allocator probes: the real std allocators, stock Zig 0.16.0.
 const std = @import("std");
 const probe = @import("alloc_probe.zig");
 
-pub fn main() !void {
-    var fba = std.heap.FixedBufferAllocator.init(&probe.arena_bytes);
-    const alias = try probe.aliasProbe(fba.allocator());
-    const remap = try probe.remapProbe(std.heap.page_allocator);
-    std.debug.print("aliasProbe(FixedBufferAllocator)={d}\nremapProbe(page_allocator)={d}\n", .{ alias, remap });
+fn show(name: []const u8, result: anytype) void {
+    if (result) |v| {
+        std.debug.print("{s}={d}\n", .{ name, v });
+    } else |e| {
+        std.debug.print("{s}=error.{s}\n", .{ name, @errorName(e) });
+    }
+}
+
+pub fn main() void {
+    show("aliasFixedBuffer", probe.aliasFixedBuffer());
+    show("aliasPage", probe.aliasPage());
+    show("remapFixedBuffer", probe.remapFixedBuffer());
+    show("remapPage", probe.remapPage());
+    show("remapArena", probe.remapArena());
 }

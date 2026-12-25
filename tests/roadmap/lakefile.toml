@@ -130,7 +130,7 @@ srcDir = "../diff"
 globs = ["ListsEnvironment", "TestAllocator"]
 
 # M04: the native observations of the two sentinel programs over that environment
-# ({byte-sentinel,sentinel-realloc}/check.sh). Not modules: the tests of the `std` model.
+# ({byte-sentinel,sentinel-realloc}/check.sh). Not a module: byte-sentinel/Pipeline.lean, a script.
 [[lean_lib]]
 name = "ByteSentinel"
 srcDir = "byte-sentinel"

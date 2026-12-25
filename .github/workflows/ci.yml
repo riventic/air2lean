@@ -2422,20 +2422,20 @@ jobs:
           python3 -B scripts/fixture-exports.py verify error-tracing --version ${{ matrix.zig }}
           tests/roadmap/error-tracing/check.sh --native "$GITHUB_WORKSPACE/host-zig/zig"
 
-      - name: Byte sentinel allocation source, ownership and kernel mutations
+      - name: Byte sentinel allocation, exported sentinel value
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.full && matrix.zig == '0.16.0' }}
         env:
-          AIR2LEAN_SENTINEL_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}
           AIR2LEAN_SENTINEL_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_SENTINEL_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
         run: |
           python3 -B tests/roadmap/byte-sentinel/static.py
           bash tests/roadmap/byte-sentinel/check.sh
+          python3 -B scripts/fixture-exports.py verify byte-sentinel interfaces --version ${{ matrix.zig }}
 
-      - name: Sentinel reallocation (std model), realloc recognition
+      - name: Sentinel reallocation
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.full && matrix.zig == '0.16.0' }}
         env:
-          AIR2LEAN_SENTINEL_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
           AIR2LEAN_SENTINEL_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_SENTINEL_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
         run: bash tests/roadmap/sentinel-realloc/check.sh

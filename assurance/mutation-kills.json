@@ -497,13 +497,6 @@
       },
       "block_sha256": "e278547cdd0d0752a00408531d1f2f475cc9b29442bea30edbfc17476343f9fa"
     },
-    "tests/roadmap/address-reuse/Schedules.lean#alloc-no-stop": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/address-reuse/check.sh"
-      },
-      "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
-    },
     "tests/roadmap/address-reuse/Schedules.lean#c-free-no-stop": {
       "killed_by": {
         "kind": "check",
@@ -512,13 +505,6 @@
       "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
     },
     "tests/roadmap/address-reuse/Schedules.lean#device-no-stop": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/address-reuse/check.sh"
-      },
-      "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
-    },
-    "tests/roadmap/address-reuse/Schedules.lean#free-no-stop": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/address-reuse/check.sh"
@@ -5165,20 +5151,6 @@
         "kind": "check",
         "target": "tests/roadmap/byte-permutation/check.sh"
       }
-    },
-    "tests/roadmap/byte-sentinel/mutations.py#omit-extra-byte": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/byte-sentinel/check.sh"
-      },
-      "block_sha256": "18b2253ac3f8afccac011fc2e45aac8f4704248ff3ca9a993724a31fb80d2520"
-    },
-    "tests/roadmap/byte-sentinel/mutations.py#wrong-sentinel-offset": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/byte-sentinel/check.sh"
-      },
-      "block_sha256": "18b2253ac3f8afccac011fc2e45aac8f4704248ff3ca9a993724a31fb80d2520"
     },
     "tests/roadmap/c-ptr-arith/check.sh#c-ptr-index-unsigned": {
       "killed_by": {
