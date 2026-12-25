@@ -163,7 +163,7 @@ The relation of a rewrite to the function before it is a parameter (`Sem.Rel`, `
 
 /-- An instruction that is stuck in every environment that binds no ID of `D`:
 
-* a `bitcast` of an integer constant to a type that is no integer, enum or float, and no
+* a `bitcast` of an integer constant to a type that is no integer, `bool`, enum or float, and no
   packed-struct cast (`packedCast?`) or cast to an error (`errCast?`) (Sema's
   placeholder for a comptime-resolved local, `Raw.dropDeadAllocPlaceholders`: an integer is no
   pointer operand);
@@ -172,7 +172,7 @@ The relation of a rewrite to the function before it is a parameter (`Sem.Rel`, `
 def stuckIn (D : InstId → Bool) (f : Func) (ty : TyId) : Op → Bool
   | .bitcast _ (.int t _) =>
     (intTy? f ty).isNone && (enumTag? f ty).isNone && (floatTy? f ty).isNone && (packedCast? f t ty).isNone &&
-      (errCast? f t ty).isNone
+      (errCast? f t ty).isNone && tyOf f ty != .bool
   | .bitcast _ (.inst p) | .fieldPtr (.inst p) _ | .elemPtr (.inst p) _
   | .ptrAdd _ (.inst p) _ | .sliceFieldPtr _ (.inst p) => D p
   | _ => false
@@ -382,9 +382,22 @@ theorem ptrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
     · cases hp : f.ptrTy t
       · cases ptrAlignOf f t <;> rfl
       · exfalso
-        unfold packedVal? packedStruct? packedUnion? packedUnionBits? at hs
+        unfold packedVal? packedStruct? packedUnion? at hs
         obtain ⟨size, k, c, ht⟩ := ptrTy_ptr hp
         simp_all
+
+/-- An integer constant is no slice whose alignment a cast checks. -/
+theorem operand_int_of_sliceCast {f : Func} {t ty : TyId} {b : Nat} (h : sliceCast? f t ty = some b)
+    (env : Env) (n : Int) : operand f env (.int t n) = stuck := by
+  simp only [operand, constVal, tyOf]
+  cases ht : f.types[t]? with
+  | none => simp [packedConst, packedVal?, packedStruct?, packedUnion?, ht]
+  | some u =>
+    cases u
+    case ptr => simp [packedConst, packedVal?, packedStruct?, packedUnion?, ht]
+    case optional => simp [packedConst, packedVal?, packedStruct?, packedUnion?, ht]
+    all_goals
+      simp [sliceCast?, castOf?, Func.plainPtr, plainPtrOf, Func.plainSlice, ht] at h
 
 theorem optPtrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
     optPtrOperand f env (.int t n) = stuck := by
@@ -395,7 +408,7 @@ theorem optPtrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
     · next c ht =>
       have : operand f env (.int t n) = stuck := by
         simp only [operand, constVal, tyOf, ht, Option.getD_some]
-        unfold packedConst packedVal? packedStruct? packedUnion? packedUnionBits?
+        unfold packedConst packedVal? packedStruct? packedUnion?
         simp [ht]
       rw [this]; exact stuck_bind _
     · rfl
@@ -474,19 +487,16 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     cases a
     case int t n =>
       simp only [stuckIn, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-      obtain ⟨⟨⟨⟨hi, he⟩, hf⟩, hp⟩, hx⟩ := h
-      have hr : errCast? f ((operandTy env (.int t n)).getD 0) ty = none := by
-        simpa only [operandTy, Val.constTy?, Option.getD_some] using hx
-      have hc : packedCast? f ((operandTy env (.int t n)).getD 0) ty = none := by
-        simpa only [operandTy, Val.constTy?, Option.getD_some] using hp
-      simp only [evalMem, castPtr_int, optPtrOperand_int, evalPure, hr, hc, hi, he, hf, usizeOf?]
-      split
-      · rfl
-      split
-      · split <;> rfl
-      · split
-        · split <;> rfl
-        · rfl
+      obtain ⟨⟨⟨⟨⟨hi, he⟩, hf⟩, hp⟩, hx⟩, hb⟩ := h
+      have hty : operandTy env (.int t n) = some t := rfl
+      have hb : (tyOf f ty == .bool) = false := by simpa only [bne, Bool.not_eq_true'] using hb
+      simp only [evalMem, castPtr_int, optPtrOperand_int, evalPure, hty, Option.bind_some, Option.getD_some, hx, hp,
+        hi, he, hf, hb, usizeOf?]
+      -- A slice cast reads its operand first, which no integer constant is.
+      repeat' first
+        | rfl
+        | (rename_i h; rw [operand_int_of_sliceCast h]; rfl)
+        | split
     case inst p =>
       simp only [stuckIn] at h
       have hty : operandTy env (.inst p) = none := by simp only [operandTy, henv p h, Option.map_none]

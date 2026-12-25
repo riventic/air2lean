@@ -894,7 +894,7 @@ simulation at one value of it.
   nothing, then `execFunc p o (dropFunc D F f) args = execFunc p o f args`.
 * `Drop.execFunc_drop_le`: if `D` names, besides those, only instructions that are stuck in
   every environment that binds no ID of `D` (`Drop.stuckIn`: a `bitcast` of an integer constant
-  to a type that is neither an integer nor an enum, which is Sema's placeholder; a pointer `bitcast`, field pointer,
+  to a type that is no integer, `bool`, enum or float, which is Sema's placeholder; a pointer `bitcast`, field pointer,
   item pointer or pointer arithmetic of an instruction in `D`; a pointer to a slice's field), then
   `execFunc p o f args ⊑ execFunc p o (dropFunc D F f) args` in `Zig.Result`'s order, whose
   bottom is `Sem.stuck`: wherever the function before the drop has a behaviour, the function

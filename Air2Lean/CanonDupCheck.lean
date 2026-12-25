@@ -530,7 +530,7 @@ theorem evalMem_cmp_refNew (f : Func) {env : Env} (id : InstId) (ty : TyId) (o :
   have hcmp : cmpTy? f t = none := by simp only [cmpTy?, tyOf, hc, Option.getD_some]
   have hvec : vecTy? f t = none := by simp only [vecTy?, tyOf, hc, Option.getD_some]
   have hpk : packedVal? f t = none := by
-    simp only [packedVal?, packedStruct?, packedUnion?, packedUnionBits?, hc]; rfl
+    simp only [packedVal?, packedStruct?, packedUnion?, hc]; rfl
   have hpo : ptrOperand f env (.inst p) = stuck := by
     simp only [ptrOperand, hty, ho, pure_bind]
     split <;> first | rfl | (rename_i h; cases h)
