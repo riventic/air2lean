@@ -941,7 +941,7 @@ def RunCaches.new : IO RunCaches :=
            forward := ← IO.mkRef #[], asks := ← IO.mkRef #[],
            runFwd := ← IO.mkRef #[], forwardEx := ← IO.mkRef #[], fwdTried := ← IO.mkRef {},
            fuelOut := ← IO.mkRef false, omegaTerms := ← IO.mkRef {}, matchers := ← IO.mkRef {},
-           matcherOf := ← IO.mkRef {}, joins := ← IO.mkRef #[], joinCount := ← IO.mkRef 0 }
+           matcherOf := ← IO.mkRef {}, joins := ← IO.mkRef #[], joinCount := ← IO.mkRef 1 }
 
 /-- Restore the existing arithmetic search state with a failed speculative proof choice.
 The simp contexts are prepared before backtracking and are not part of this state. Off
@@ -5094,6 +5094,12 @@ def lazyMethods (procs : Simp.SimprocsArray) (fold? : Option Simp.Context)
         return .done { expr := e }
       -- (the end of a path: the walk takes the continuation, `joinWalk`)
       if e.isAppOf ``atJoin then return .done { expr := e }
+      -- a join point of the program, `have k := f; …`: marked, not copied into the branches
+      if let .letE _ ty f b _ := e then
+        if ty.isForall && (← inferType ty).isSort && !(← isProp ty) then
+          let u ← getDecLevel ty
+          let e' := (b.instantiate1 (mkApp3 (mkConst ``atJoin [u]) ty (mkRawNatLit 0) f)).headBeta
+          return .visit { expr := e', proof? := some (← mkExpectedTypeHint (← mkEqRefl e') (← mkEq e e')) }
       let isIte := e.isAppOfArity ``ite 5
       unless isIte || e.isAppOfArity ``Bind.bind 6 do return ← m.pre e
       if isIte then
@@ -9898,33 +9904,59 @@ def restBranches (e : Expr) : MetaM Bool := do
     | .const c _ => if isBranchConst env c then .found else .done
     | s => if s.isAppOf ``atJoin then .done else .visit).isSome
 
-/-- The program after the command that `c` splits on: `f` of `x >>= f`, also where the branches of
-an `if` carry it (`ite_bind`). -/
-def joinCont? (c : Expr) : Option Expr := do
+/-- The mark (`atJoin`) at the head of the program `c`: its number, its function, and the program
+without it. -/
+partial def headMark? (c : Expr) : Option (Nat × Expr × Expr) := do
+  let c := c.consumeMData
+  if c.isAppOf ``atJoin then
+    guard (c.getAppNumArgs ≥ 4)
+    let f := c.getArg! 2
+    return (← (c.getArg! 1).rawNatLit?, f, (mkAppRange f 3 c.getAppNumArgs c.getAppArgs).headBeta)
+  let i ← if c.isAppOfArity ``Bind.bind 6 then some 4 else if c.isAppOfArity ``StateT.run 5 then some 3
+    else if c.isAppOfArity ``StateT.lift 5 then some 4 else if c.isAppOfArity ``ConcM.liftMem 3 then some 2
+    else none
+  let (n, f, x) ← headMark? (c.getArg! i)
+  return (n, f, mkAppN c.getAppFn (c.getAppArgs.set! i x))
+
+/-- The unopened join points of the program `e` (`atJoin 0 f`), outside other marks. -/
+def joinPoints (e : Expr) : Array Expr := Id.run do
+  let mut out := #[]
+  let mut e := e
+  for _ in [0:4] do
+    -- (`findExt?` tests an application once, with all its arguments)
+    let some k := e.findExt? (fun s =>
+        if s.isAppOf ``atJoin && s.getAppNumArgs ≥ 3 then
+          if (s.getArg! 1).rawNatLit? == some 0 && !(s.getArg! 2).hasLooseBVars then .found else .done
+        else .visit) | break
+    let k := mkAppRange k.getAppFn 0 3 k.getAppArgs
+    out := out.push k
+    e := e.replace fun s => if s == k then some (mkConst ``True) else none
+  return out
+
+/-- The rest of the program after the command that `c` splits on: a join point that the program names
+in each branch of an `if` (in a `match`), else `f` of `x >>= f`, also where the branches of an `if`
+carry it (`ite_bind`); with `c` for a new mark of it. -/
+def joinCont? (c : Expr) : Option (Expr × (Expr → Expr)) := do
+  let points := if c.isAppOfArity ``ite 5 then
+      let t := joinPoints (c.getArg! 3)
+      (joinPoints (c.getArg! 4)).filter t.contains
+    else joinPoints c
+  if let some k := points[0]? then
+    return (k.appArg!, fun f => c.replace fun s => if s == k then some f else none)
+  let set (b f : Expr) := mkAppN b.getAppFn (b.getAppArgs.set! 5 f)
   if c.isAppOfArity ``ite 5 then
     let (t, e) := (c.getArg! 3, c.getArg! 4)
     guard (t.isAppOfArity ``Bind.bind 6 && e.isAppOfArity ``Bind.bind 6 && t.getArg! 5 == e.getArg! 5)
-    return t.getArg! 5
+    return (t.getArg! 5, fun f => mkAppN c.getAppFn ((c.getAppArgs.set! 3 (set t f)).set! 4 (set e f)))
   guard (c.isAppOfArity ``Bind.bind 6)
-  return c.getArg! 5
-
-/-- `c` with its continuation (`joinCont?`) replaced by `f`. -/
-def setCont (c f : Expr) : Expr :=
-  let set (b : Expr) := mkAppN b.getAppFn (b.getAppArgs.set! 5 f)
-  if c.isAppOfArity ``ite 5 then
-    mkAppN c.getAppFn ((c.getAppArgs.set! 3 (set (c.getArg! 3))).set! 4 (set (c.getArg! 4)))
-  else set c
+  return (c.getArg! 5, set c)
 
 /-- The marks of the joins removed (`atJoin n f` is `f`). -/
-def unmark (e : Expr) : Expr :=
+partial def unmark (e : Expr) : Expr :=
   if (e.find? (·.isConstOf ``atJoin)).isNone then e else
-    (e.replace fun s => if s.isAppOf ``atJoin && s.getAppNumArgs ≥ 5 then
-        some (mkAppRange (unmarkArg (s.getArg! 4)) 5 s.getAppNumArgs s.getAppArgs).headBeta
-      else none)
-where
-  /-- (a continuation contains the marks of the joins around it) -/
-  unmarkArg (f : Expr) : Expr := f.replace fun s =>
-    if s.isAppOf ``atJoin && s.getAppNumArgs ≥ 5 then some (s.getArg! 4) else none
+    e.replace fun s => if s.isAppOf ``atJoin && s.getAppNumArgs ≥ 3 then
+        some (mkAppN (unmark (s.getArg! 2)) (s.getAppArgs[3:].toArray.map unmark)).headBeta
+      else none
 
 /-- The goal `g` without marks and without the hypotheses of the joins: a goal the walk leaves. -/
 def unmarkGoal (g : MVarId) : MetaM MVarId := g.withContext do
@@ -10115,10 +10147,13 @@ def atomCore (a : Expr) : Expr :=
 /-- The address of an atom: its first argument that is a pointer or a block number. -/
 def atomKey? (v : PathView) (a : Expr) : MetaM (Option Expr) :=
   withLCtx v.lctx v.insts do
-    for x in (atomCore a).getAppArgs do
-      let ty ← whnfR (← inferType x)
-      if ty.isConstOf ``Zig.Ptr || ty.isConstOf ``Zig.BlockId then return some x
-      if ty.isConstOf ``Nat then return none
+    let a := atomCore a
+    -- (by the declared types of the atom's parameters)
+    let mut ty ← inferType a.getAppFn
+    for x in a.getAppArgs do
+      let .forallE _ d b _ := ty | return none
+      if d.isConstOf ``Zig.Ptr || d.isConstOf ``Zig.BlockId then return some x
+      ty := b
     return none
 
 /-- The atoms of `w` in the order of `v`'s, each with the one it is joined with: of the same head and
@@ -10471,7 +10506,7 @@ where the rest does not split again: walking it per path costs less than the joi
 partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat)
     (split : MVarId → TacticM (List MVarId)) : TacticM (List MVarId) := g.withContext do
   let (g, B, α, P, c, Q) ← view g
-  let some f := joinCont? c | return ← split g
+  let some (f, mark) := joinCont? c | return ← split g
   if f.isAppOf ``atJoin || (← isUnknownPost Q) then return ← split g
   unless ← restBranches f do return ← split g
   let cs ← caches
@@ -10485,10 +10520,9 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   if ty.hasFVar then return ← split g
   let Φ ← mkFreshExprMVarAt {} #[] ty .syntheticOpaque `join
   let id ← cs.joinCount.modifyGet fun n => (n, n + 1)
-  let .forallE _ β b _ ← whnfR (← inferType f) | return ← split g
-  let some m := (if b.isApp then some b.appFn! else none) | return ← split g
-  let f' := mkApp5 (mkConst ``atJoin) β b.appArg! m (mkNatLit id) f
-  let g ← g.replaceTargetDefEq (mkT B α P (setCont c f') Q)
+  let ty ← inferType f
+  let f' := mkApp3 (mkConst ``atJoin [← getDecLevel ty]) ty (mkRawNatLit id) f
+  let g ← g.replaceTargetDefEq (mkT B α P (mark f') Q)
   let outer ← getLCtx
   let insts ← getLocalInstances
   let common ← mkFreshExprSyntheticOpaqueMVar (mkApp (mkConst ``JoinRest) (mkAppN (.mvar Φ.mvarId!) xs))
@@ -10595,14 +10629,13 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   let c := c.consumeMData
   -- the end of a path of a join (`joinWalk`): the path waits for the others at the rest of the
   -- program, unless that only returns or ends a path of the join around it
-  if c.isAppOfArity ``atJoin 6 then
-    let g ← g.replaceTargetDefEq (mkT L α P (mkApp (c.getArg! 4) (c.getArg! 5)).headBeta Q)
+  if let some (id, _, c) := headMark? c then
+    let g ← g.replaceTargetDefEq (mkT L α P c Q)
+    let cs ← caches
+    let some i := (← cs.joins.get).findIdx? (·.id == id) | return ← walk g user extra (fuel - 1)
     let g ← simpProg g extra
     let (g, _, _, _, r, _) ← view g
-    let cs ← caches
-    let some id := (c.getArg! 3).rawNatLit? | throwError "fsym: join mark"
-    let some i := (← cs.joins.get).findIdx? (·.id == id) | return ← walk g user extra (fuel - 1)
-    if r.isAppOfArity ``Pure.pure 4 || isThrow r || r.isAppOf ``atJoin then
+    if r.isAppOfArity ``Pure.pure 4 || isThrow r || (headMark? r).isSome then
       return ← walk g user extra (fuel - 1)
     let path := { goal := g, fuel, substs := ← cs.substs.get, boundary := ← cs.recBoundary.get }
     cs.joins.modify (·.modify i fun F => { F with paths := F.paths.push path })
