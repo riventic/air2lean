@@ -800,6 +800,7 @@ def asmIsaTableJson : Lean.Json :=
     ("format", Lean.toJson (1 : Nat)),
     ("model", .str "ZigLean/Isa/X86.lean"),
     ("instructions", Lean.toJson asmIsaStems),
+    ("vector_instructions", Lean.toJson x86VecMnemonics),
     ("string_model", .str "ZigLean/Isa/X86String.lean"),
     ("string_instructions", Lean.toJson asmIsaStrMnemonics),
     ("aarch64_model", .str "ZigLean/Isa/A64.lean"),
