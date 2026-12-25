@@ -7761,42 +7761,63 @@
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/retry/check.sh"
       },
-      "block_sha256": "16e8b2513d37f6fc05cdb55372d1d194234fea2a9e09db7738fcc8b81f183308"
+      "block_sha256": "eedfd08fe7b875a0e85d005d0aa95bea35fff19cff9f7615d6cedac4ec1c696e"
     },
     "tests/roadmap/loop-tactics/retry/mutants.json#retry-exit-count": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/retry/check.sh"
       },
-      "block_sha256": "16e8b2513d37f6fc05cdb55372d1d194234fea2a9e09db7738fcc8b81f183308"
+      "block_sha256": "eedfd08fe7b875a0e85d005d0aa95bea35fff19cff9f7615d6cedac4ec1c696e"
     },
     "tests/roadmap/loop-tactics/retry/mutants.json#retry-exit-stack": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/retry/check.sh"
       },
-      "block_sha256": "16e8b2513d37f6fc05cdb55372d1d194234fea2a9e09db7738fcc8b81f183308"
+      "block_sha256": "eedfd08fe7b875a0e85d005d0aa95bea35fff19cff9f7615d6cedac4ec1c696e"
     },
     "tests/roadmap/loop-tactics/retry/mutants.json#retry-other-tie": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/retry/check.sh"
       },
-      "block_sha256": "16e8b2513d37f6fc05cdb55372d1d194234fea2a9e09db7738fcc8b81f183308"
+      "block_sha256": "eedfd08fe7b875a0e85d005d0aa95bea35fff19cff9f7615d6cedac4ec1c696e"
     },
     "tests/roadmap/loop-tactics/retry/mutants.json#retry-top-untied": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/retry/check.sh"
       },
-      "block_sha256": "16e8b2513d37f6fc05cdb55372d1d194234fea2a9e09db7738fcc8b81f183308"
+      "block_sha256": "eedfd08fe7b875a0e85d005d0aa95bea35fff19cff9f7615d6cedac4ec1c696e"
+    },
+    "tests/roadmap/loop-tactics/retry/mutants.json#retry-total-answer-repeats": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/retry/check.sh"
+      },
+      "block_sha256": "eedfd08fe7b875a0e85d005d0aa95bea35fff19cff9f7615d6cedac4ec1c696e"
+    },
+    "tests/roadmap/loop-tactics/retry/mutants.json#retry-total-exit-count": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/retry/check.sh"
+      },
+      "block_sha256": "eedfd08fe7b875a0e85d005d0aa95bea35fff19cff9f7615d6cedac4ec1c696e"
+    },
+    "tests/roadmap/loop-tactics/retry/mutants.json#retry-total-other-count": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/retry/check.sh"
+      },
+      "block_sha256": "eedfd08fe7b875a0e85d005d0aa95bea35fff19cff9f7615d6cedac4ec1c696e"
     },
     "tests/roadmap/loop-tactics/retry/mutants.json#retry-undefined-top": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/retry/check.sh"
       },
-      "block_sha256": "16e8b2513d37f6fc05cdb55372d1d194234fea2a9e09db7738fcc8b81f183308"
+      "block_sha256": "eedfd08fe7b875a0e85d005d0aa95bea35fff19cff9f7615d6cedac4ec1c696e"
     },
     "tests/roadmap/loop-tactics/search/mutants.json#compare-credit-count": {
       "killed_by": {
