@@ -506,7 +506,7 @@ from the node's assertion and the call's contract. -/
 def consumeFamily : Family := fun ns body again contracts => do
   let nodes ← contracts.filterM fun (f, rule) => do
     unless f == rule do return false
-    forallTelescope (← getConstInfo rule).type fun _ ty => return !ty.isProp
+    forallTelescope (← getConstInfo rule).type fun _ ty => return ty.isConstOf `Zig.FAssn
   let some (.defnInfo d) := (← getEnv).find? body | return none
   unless (d.value.find? (·.isConstOf `Zig.optPayload)).isSome do return none
   for (node, _) in nodes do

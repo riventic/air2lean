@@ -1,4 +1,4 @@
-import ArenaSpecFixed.Retain
+import ArenaSpecFixed.Walk
 import ArenaSpecFixed.SearchSpec
 import ZigLean.Sep.Atomic.AtomicBits
 

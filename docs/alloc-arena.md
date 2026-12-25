@@ -463,8 +463,9 @@ The proof of `reset`:
   nodes, so the sizes sum to at most `2 ^ 63` (`chain_sizes_le`, from the library's
   `Holds.owned_length_le`: owned bytes have different addresses below `2 ^ 63`, from
   `Mem.LiveDisjoint` and `Mem.LiveBounded`; no premise), and with a header to at most `2 ^ 63`
-  per list (`chain_cap_le`, `count_spec`). `loop66` handles each list (`CTriple.loop`, `Inv66`:
-  a list before its turn is its nodes of capacity `cu` or `cf`, after it `KeptAt` with the list's
+  per list (`chain_cap_le`, `count_spec`). `loop66` handles each list (`CTriple.loop`, `loop66_ct`; its
+  invariant is [generated](invariant-synthesis.md#items-by-a-specification-several-ways-and-a-result-flag) from
+  what becomes of a list, `Core.retained`: a list before its turn is its nodes of capacity `cu` or `cf`, after it `KeptAt` with the list's
   share `v` and that capacity, the kept size tied to the result `ok`): `loop78` gives every node
   but the last back to the child (`loop78_ct`, over a generated invariant, "the consuming walk" in
   docs/invariant-synthesis.md: the nodes left are a suffix of the list, so they hold at most its
@@ -472,7 +473,7 @@ The proof of `reset`:
   most the capacity and a header), and the last is kept: given back if the list's share of
   the limit is just a header, kept as it is if it has that size, shrunk or grown in place by the
   child's `resize` (`CAllocSpec.resize_upTo`, the walk splitting on its released bytes' `if`), or replaced by a new node from
-  the child's `alloc` (`CAllocSpec.alloc_upTo`; the old one given back, the new header's words
+  the child's `alloc` (`CAllocSpec.alloc_cown`; the old one given back, the new header's words
   stored over the granted bytes as `wpts`: `region_storePacked_wpts`, `region_store_wpts`), or
   kept as it is when the child has no room (the result `false`). The new `size` word of a node
   resized in place is a packed store into a `wpts` word in the caller's thread

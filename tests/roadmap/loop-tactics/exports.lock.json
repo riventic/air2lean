@@ -252,20 +252,24 @@
     "search/variants/0.16.0/air/search.len16.json": "cf899835e7d0375a8132e18637e360ce58c0bbca372664448f29ae3ac323d8e3",
     "search/variants/0.16.0/air/search.len32.json": "14355025d62c885fbe19a15d4d8b96a47d04ab99ef3482c7515ac34322e50e7a",
     "search/variants/0.16.0/air/search.len8.json": "bdd26e33517bd682461f755633886588cbae33a73cbfd37fc5dd89d5c58e014a",
-    "sweep/air/sweep.add.json": "333a96d90b54f75c7f7ced99d11f2b3882f82062ecbe3f0f4945dc439a45c133",
-    "sweep/air/sweep.addAll.json": "4d5e3c3b17262198f7e89f50f16d4bb1247c9a1ace0100cfdcbac9659e9d7f4b",
-    "sweep/air/sweep.addInto.json": "0049a42d46dcbbcb0e72c6de67c3d0669e6b9e40facac7e9b60ff550e2fa415e",
-    "sweep/air/sweep.addUntil.json": "ebc51e1690d9e9b635b9617543014e57c82d875c30cb1bc6cee2dd6eeb10eb52",
-    "sweep/air/sweep.averageAll.json": "8eaa01c7088ea793e5bd6537cc86918c11bc87e0ba6e31de8635ef402e90c110",
-    "sweep/air/sweep.clearAll.json": "8d84c941dd2a347b55d281814167cf3187d3763045c740b535411b9fdca952a2",
-    "sweep/air/sweep.halve.json": "3662fdfe3fd775793ead87efff4540977049c7522564daef213551b5149f78dc",
-    "sweep/variants/0.16.0/air/sweep.add.json": "537212122b2aec87cb063e44bd8a46d4d7d5c4bafff01b4d2b4ccaaacdbf84ef",
-    "sweep/variants/0.16.0/air/sweep.addAll.json": "633505fd180e59d514e40113b97182d50ee14d17bf3e6f3c44fe79045adced34",
-    "sweep/variants/0.16.0/air/sweep.addInto.json": "ab33e85f4289b6b6ccf9e89cd8ecb2671109de7508b9f25e9ab93283b7627351",
-    "sweep/variants/0.16.0/air/sweep.addUntil.json": "7a51c2c11a03bf8aa4f43751c7f2152fa1b4fc2c59e591e69c9e44511182bc59",
-    "sweep/variants/0.16.0/air/sweep.averageAll.json": "bc3492f6a3c540250c8dd69875657b972c815c838c007f126bcbcc2c6b825f4e",
-    "sweep/variants/0.16.0/air/sweep.clearAll.json": "9272532b4e32c77605d5e2fbe43afe6c185bd73721e430fb023dbdf93915e88c",
-    "sweep/variants/0.16.0/air/sweep.halve.json": "8d8804d002a79314be70f81e474b9ba3fd78bc9c24e77defe004432c84c72258"
+    "sweep/air/sweep.add.json": "4ce546c5d1d535af656c11871cdb515548ac0cc50b34b26339cdc949fecbd05e",
+    "sweep/air/sweep.addAll.json": "44a65287dea28cf31dfc2d6eb0b7caf1cbc893cf1fb1d432be9ca48c6505fc6c",
+    "sweep/air/sweep.addInto.json": "f30ec9c63f51733257026c24bb39366c0caf33fbefbe9c39eb5d38c73ef1b87f",
+    "sweep/air/sweep.addUntil.json": "d2db6dedd6f13c328d4960508728804e4f882d908bf45f4b5cd16a589282353f",
+    "sweep/air/sweep.averageAll.json": "acde0b9a6ec957259aa9d9473215c0ae5471cfae5a68e219575e91419d34b855",
+    "sweep/air/sweep.clearAll.json": "821a089f3b4b082e8a3d5c1910a8b8bd8968f791f85832b556b278d37550e25f",
+    "sweep/air/sweep.fitAll.json": "bb395c517fcc545b2221fb089bdc72f392a35f43dc5065e2f9c8e0e5a2558411",
+    "sweep/air/sweep.fitLast.json": "a85d0871d10969a4f114a0e634f4c50b4b5fb703096adb9d34f0d5b0544fd1cc",
+    "sweep/air/sweep.halve.json": "b3a8db2fe49f2ead7d6f9fe35cab7d1cd1615af7dd83a89324eb5e51273a9be8",
+    "sweep/variants/0.16.0/air/sweep.add.json": "20ceeabd2ded1af1a1939f966997ca2ec09a1b87bde9211a51d9131059c2281b",
+    "sweep/variants/0.16.0/air/sweep.addAll.json": "cc9cacf465129223826f883d722f610354c0194fe43fad5c355788349137f53c",
+    "sweep/variants/0.16.0/air/sweep.addInto.json": "b1bd177906217505817d42e434e0c1d0076800e416c3084202bcebc770555434",
+    "sweep/variants/0.16.0/air/sweep.addUntil.json": "d41de0864032fda4a03e08e0ce206a037fc5b2de98d0c51bfcf7fbed412c6e6b",
+    "sweep/variants/0.16.0/air/sweep.averageAll.json": "2395eb4723802c00be48e1739eda2adef621cbc145716ee8f365bb627d469796",
+    "sweep/variants/0.16.0/air/sweep.clearAll.json": "55a6c6eb794e60d9906b683ebfc20aa5fc0220bb288916b3098342fc2901838d",
+    "sweep/variants/0.16.0/air/sweep.fitAll.json": "ecef5504b6354a759979930c693766c627bdccafe4cbbcf755c3a4368c9c727f",
+    "sweep/variants/0.16.0/air/sweep.fitLast.json": "074eb50737dec158ffc68234ac79788977a0ec6744d7083ebc08572f49d9c32e",
+    "sweep/variants/0.16.0/air/sweep.halve.json": "237873cd39b137462632619600eede034a38070b8e8a3bc60da5ee5dfe7cc90d"
   },
   "compilers": {
     "0.14.1": "b3c57aff4efa7d5c823fd9964ae1140132008a04a3570b89c529d6cd911cc044",
@@ -288,6 +292,6 @@
     "offer/offer.zig": "8faefaf8bedba3432e28097407517faf88af083edd0f1f8ff5bfed668c92ab53",
     "retry/retry.zig": "176b616593d02b61d1e7f01177e61e54b8448f531517a7359dc8f89c3c265268",
     "search/search.zig": "abfeb8abcdcc8117cc89acf3a5a05e4ac2dd511e52a3b90122db1fc1258a8532",
-    "sweep/sweep.zig": "0351f22b73cd5882d6492c91e39d95dd2e1fa9425e8e1fd5885b9b30186ea68b"
+    "sweep/sweep.zig": "d66f5be27e21347b8427c5e22dbda8472b95c5dff38251453b5aebbf9408f136"
   }
 }
