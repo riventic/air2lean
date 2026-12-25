@@ -486,5 +486,31 @@
    "k": "other",
    "name": "fn (u32) u32"
   }
+ ],
+ "projections": [
+  {
+   "global": 0,
+   "off": 4,
+   "path": [
+    {
+     "off": 0,
+     "ty": 7,
+     "field": 1
+    }
+   ],
+   "tail": 0
+  },
+  {
+   "global": 1,
+   "off": 0,
+   "path": [
+    {
+     "off": 0,
+     "ty": 8,
+     "field": 0
+    }
+   ],
+   "tail": 0
+  }
  ]
 }

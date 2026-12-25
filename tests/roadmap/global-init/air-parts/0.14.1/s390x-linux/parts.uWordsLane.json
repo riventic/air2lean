@@ -219,5 +219,13 @@
    "abi_size": 8,
    "abi_align": 8
   }
+ ],
+ "projections": [
+  {
+   "global": 0,
+   "off": 2,
+   "path": [],
+   "tail": 2
+  }
  ]
 }
