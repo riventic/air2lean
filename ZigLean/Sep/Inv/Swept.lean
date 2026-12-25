@@ -48,8 +48,8 @@ theorem Below.lt {i n : Nat} (h : Below i n) : i < n := Nat.le_of_ble_eq_true h.
 an assertion mentions a bound only inside the proof of an index, which determines nothing. -/
 def Found {p : Prop} (_ : PLift p) : Prop := True
 
-/-- A test that evaluates is found by its evaluation. -/
-@[fsym] theorem Found.rfl {α : Type} {a : α} : Found (⟨Eq.refl a⟩ : PLift (a = a)) := trivial
+/-- A bound is found by its proof: at a loop's entry by evaluation, at the index by the loop's test. -/
+@[fsym] theorem Found.lt {i n : Nat} (h : i < n) : Found (⟨Nat.ble_eq_true_of_le h⟩ : Below i n) := trivial
 
 /-- `P` of item `i`, one of `n`: `P` takes the bound, so that it can name the item `v[i]`. -/
 def inBounds (n i : Nat) (P : i < n → FAssn) : FAssn :=

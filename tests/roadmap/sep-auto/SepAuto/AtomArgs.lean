@@ -120,6 +120,12 @@ example (a b c : Option Ptr) (i j : Nat) (h : i < 2) (h' : j < 2) (hc : a ≠ c)
     have : FTotalTriple (Of ([a, b][i])) (pure ()) (fun _ => Of (#v[b, a][i])) := by fsym
   trivial
 
+/-- Rejected: an item past the bound. -/
+example (a b : Option Ptr) (i : BitVec 64) (h : i.toNat < 3) : True := by
+  fail_if_success
+    have : FTotalTriple emp (pure ()) (fun _ => inBounds 2 i.toNat fun _ => emp) := by fsym
+  trivial
+
 /-- Rejected: another item of a literal index, a word's too. -/
 example (a b : Option Ptr) (v w : BitVec 32) : True := by
   fail_if_success
