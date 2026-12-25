@@ -1,6 +1,7 @@
 import ZigLean.Sha2Lemmas
 import ZigLean.VecCast
 import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Mem.ArrRegion
 
 /-!
 # Rules for std's software SHA-2 `round` (A02)
@@ -174,5 +175,107 @@ abbrev FromRound (P : Params w) (N : Nat) (d : Ptr → Ptr) (dal val wal : Nat) 
         (FAssn.ex fun x : Vector (BitVec w) 8 => up (pts v val x)) ⋆ up (pts i2 wal (words N W)) ⋆ unmetered)
 
 end Contracts
+
+/-! ## Messages in parts
+
+`update` hashes a message in parts: the whole blocks from the message itself or from the state's buffer, and the rest
+goes to the buffer. The facts of the walk are `Chain` and `Upto` (`ZigLean/Sha2Lemmas.lean`) and `Filled`. -/
+
+section Stream
+
+attribute [fsym] Upto.start Upto.step Upto.filled
+
+variable {H v : Vector (BitVec w) 8} {R : FAssn}
+
+/-- **`round` as its callers use it**, for any code `c` of it: the block is an array, and `R` is what else it needs. -/
+abbrev IsRound (P : Params w) (al : Nat) (d : Ptr → Ptr) (R : FAssn) (c : Ptr → Ptr → MemM Unit) : Prop :=
+  ∀ (p0 p : Ptr) (H : Vector (BitVec w) 8) (bs : List (BitVec 8)), bs.length = blockBytes w →
+    FTotalTriple (up (pts (d p0) al H) ⋆ up (arr p bs) ⋆ R) (c p0 p)
+      (fun _ => up (pts (d p0) al (compress P H (blockWord w bs))) ⋆ up (arr p bs) ⋆ R)
+
+/-- `round` on a block inside an array. -/
+theorem IsRound.slice {d : Ptr → Ptr} {c : Ptr → Ptr → MemM Unit} (hc : IsRound P al d R c) {B : Nat} (hB : B = blockBytes w)
+    {p0 p q : Ptr} {vs : List (BitVec 8)} (hqb : q.block = p.block) (h0 : p.off ≤ q.off)
+    (h : (q.off - p.off).toNat + B ≤ vs.length) :
+    FTotalTriple (up (pts (d p0) al H) ⋆ up (arr p vs) ⋆ R) (c p0 q)
+      (fun _ => up (pts (d p0) al (compress P H (blockWord w ((vs.drop (q.off - p.off).toNat).take B)))) ⋆
+        up (arr p vs) ⋆ R) := by
+  subst hB
+  have e := Ptr.eq_add_items (n := 1) hqb h0 (Nat.mod_one _)
+  rw [Nat.div_one] at e
+  generalize (q.off - p.off).toNat = j at h e ⊢
+  subst e
+  have perm : ∀ {A B C : FAssn} r, (A ⋆ B ⋆ C) r → ((A ⋆ C) ⋆ B) r :=
+    fun _ h => sep_assoc' (sep_mono_right (fun _ h => sep_comm h) h)
+  have back : ∀ {A B C : FAssn} r, ((A ⋆ C) ⋆ B) r → (A ⋆ B ⋆ C) r :=
+    fun _ h => sep_mono_right (fun _ h => sep_comm h) (sep_assoc h)
+  exact (FTotalTriple.arr_slice (T := BitVec 8) (k := j) (n := blockBytes w) (by decide) (by decide) h
+    (((hc p0 _ H ((vs.drop j).take (blockBytes w)) (by rw [List.length_take, List.length_drop]; omega)).pre back).post
+      fun _ => perm)).pre perm |>.post fun _ => back
+
+/-- `round` on a buffer that is full, in a block `b` whose address the caller knows. The caller writes the buffer before
+it reads it again, so what it holds is not kept: nothing is written (`Filled bt []`). -/
+theorem IsRound.buffer {d : Ptr → Ptr} {c : Ptr → Ptr → MemM Unit} (hc : IsRound P al d R c) {B : Nat} (hB : B = blockBytes w)
+    {p0 p : Ptr} {A S a : Nat} {K : BlockKind} {b : BlockId} {bd : Array Byte} {xs : List (BitVec 8)} (hp : p.block = some b)
+    (hf : Filled bd xs) (hx : xs.length = B) (hs : bd.size = B) (hpos : 0 < B) :
+    FTotalTriple (known b A ⋆ up (regionIn p A S K a bd) ⋆ up (pts (d p0) al H) ⋆ R) (c p0 p)
+      (fun _ => (known b A ⋆ FAssn.ex fun S' : Nat => FAssn.ex fun K' : BlockKind => FAssn.ex fun bt : Array Byte =>
+        ⟪bt.size = B ∧ Filled bt ([] : List (BitVec 8))⟫ ⋆ up (regionIn p A S' K' 1 bt)) ⋆
+          up (pts (d p0) al (compress P H (blockWord w xs))) ⋆ R) := by
+  subst hB
+  refine ((((hc p0 p H xs hx).eupd (EUpd.frameL (EUpd.frame
+    (EUpd.region_items (A := A) (S := S) (K := K) ⟨by rw [hs, hx]; exact (Nat.one_mul _).symm, hf.item⟩ (Nat.one_dvd a))))).frame
+      (R := known b A)).pre fun _ h => ?_).eupd_post fun _ => ?_
+  · exact sep_comm (sep_mono_right (fun _ h => sep_assoc (sep_mono_left (fun _ h => sep_comm h) (sep_assoc' h))) h)
+  · refine (EUpd.of_imp fun _ h => ?_).trans (EUpd.frame (P := known b A ⋆ up (arr p xs)) ?_)
+    · exact sep_assoc' (sep_mono_right (fun _ h => sep_assoc (sep_mono_left (fun _ h => sep_comm h) (sep_assoc' h))) (sep_comm h))
+    · rintro m _ rF hh ⟨r₁, r₂, hd, rfl, h1, h2⟩ hs
+      obtain ⟨A', S', K', bt, hi, h2⟩ := arr_region h2
+      have hz : bt.size = blockBytes w := by rw [hi.size, hx]; exact Nat.one_mul _
+      obtain ⟨r', hh', h'⟩ := EUpd.known_region hp (hz ▸ hpos) m _ rF hh ⟨r₁, r₂, hd, rfl, h1, h2⟩ hs
+      exact ⟨r', hh', sep_mono_right (fun _ h => ⟨S', K', bt, sep_lift.mpr ⟨⟨hz, .nil⟩, h⟩⟩) h'⟩
+
+/-- **The state after the message `msg`**: the hash value `v` of its whole blocks, the rest of it in the buffer `bd`,
+the lengths of both (`len`, `total`). -/
+structure Buffered (P : Params w) (H : Vector (BitVec w) 8) (msg : List (BitVec 8)) (v : Vector (BitVec w) 8)
+    (bd : Array Byte) (len total : Nat) : Prop where
+  size : bd.size = blockBytes w
+  fits : len < blockBytes w
+  total : total = msg.length
+  parts : ∃ xs ys, msg = xs ++ ys ∧ Chain P H xs v ∧ Filled bd ys ∧ len = ys.length
+
+/-- The rest of `bs` is in the buffer after `ys`: the message is hashed. Either all before `bs` was hashed, or no
+block of `bs` was (`Buffered.short`). -/
+@[fsym] theorem Buffered.done {msg xs ys bs : List (BitVec 8)} {bd : Array Byte} {i j n len total B : Nat}
+    (hB : B = blockBytes w) (h : Upto P H xs bs i v) (hf : Filled bd (ys ++ (bs.drop j).take n)) (hy : ys = []) (hj : j = i)
+    (hm : msg = xs ++ bs) (hn : j + n = bs.length) (hs : bd.size = B)
+    (hlen : len = n) (hfit : n < B) (ht : total = msg.length) : Buffered P H msg v bd len total := by
+  subst hj hy hB
+  have e : (bs.drop j).take n = bs.drop j := List.take_of_length_le (by rw [List.length_drop]; omega)
+  refine ⟨hs, by omega, ht, _, _, ?_, h.chain, hf, ?_⟩
+  · rw [List.nil_append, e, hm, List.append_assoc, List.take_append_drop]
+  · rw [hlen, List.nil_append, List.length_take, List.length_drop]; omega
+
+/-- The bytes `ys` of the buffer and all of `bs` are less than a block. -/
+@[fsym] theorem Buffered.short {u : Vector (BitVec w) 8} {msg xs ys bs : List (BitVec 8)} {bd : Array Byte}
+    {i j n len total B : Nat} (hB : B = blockBytes w) (h : Upto P H xs bs i v) (hx : Chain P H xs u) (hf : Filled bd (ys ++ (bs.drop j).take n))
+    (hj : j = i) (hm : msg = xs ++ ys ++ bs) (hn : j + n = bs.length) (hs : bd.size = B)
+    (hlen : len = ys.length + n) (hfit : ys.length + bs.length < B) (ht : total = msg.length) :
+    Buffered P H msg v bd len total := by
+  subst hj hB
+  have h0 : j = 0 := by
+    obtain ⟨a, ha, -⟩ := hx.run
+    obtain ⟨b, hb, -⟩ := h.chain.run
+    rw [List.length_append, List.length_take, Nat.min_eq_left (by omega), ha] at hb
+    have e := congrArg (· % blockBytes w) hb
+    simp only [Nat.mul_add_mod_self_right, Nat.mul_mod_left] at e
+    rwa [Nat.mod_eq_of_lt (by omega)] at e
+  subst h0
+  refine ⟨hs, by omega, ht, xs, _, ?_, ?_, hf, ?_⟩
+  · rw [List.drop_zero, List.take_of_length_le (by omega), hm, List.append_assoc]
+  · simpa using h.chain
+  · rw [hlen, List.length_append, List.length_take, List.length_drop]; omega
+
+end Stream
 
 end StdSha2

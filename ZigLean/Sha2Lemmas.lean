@@ -284,4 +284,47 @@ theorem hashValue_split {l : Nat} (h0 : 0 < l) {a t : List (BitVec 8)} {m : Nat}
       blocks_append (m := 1) (n := 1) h1]
     rfl
 
+/-! ## A message in parts
+
+A client that hashes a message in parts keeps the hash value of its whole blocks and the bytes after them. -/
+
+variable {H v : Vector (BitVec w) 8} {xs ys zs bs : List (BitVec 8)}
+
+/-- `xs` is whole blocks, and `v` is their hash value from `H`. -/
+structure Chain (P : Params w) (H : Vector (BitVec w) 8) (xs : List (BitVec 8)) (v : Vector (BitVec w) 8) : Prop where
+  run : ∃ m, xs.length = m * blockBytes w ∧ v = blocks P xs m H
+
+theorem Chain.nil : Chain P H [] H := ⟨0, by simp, rfl⟩
+
+/-- One more block. -/
+theorem Chain.step (h : Chain P H xs v) (hy : ys.length = blockBytes w) (hz : zs = xs ++ ys) :
+    Chain P H zs (compress P v (blockWord w ys)) := by
+  obtain ⟨m, hm, rfl⟩ := h
+  subst hz
+  exact ⟨m + 1, by rw [List.length_append, hm, hy, Nat.succ_mul], by rw [blocks_append hm]; rfl⟩
+
+/-- `xs` and the first `i` bytes of `bs` are whole blocks, and `v` is their hash value. -/
+structure Upto (P : Params w) (H : Vector (BitVec w) 8) (xs bs : List (BitVec 8)) (i : Nat) (v : Vector (BitVec w) 8) :
+    Prop where
+  chain : Chain P H (xs ++ bs.take i) v
+
+/-- Nothing of `bs` is read. -/
+theorem Upto.start {i : Nat} (h : Chain P H xs v) (hi : i = 0) : Upto P H xs bs i v :=
+  ⟨by rw [hi, List.take_zero, List.append_nil]; exact h⟩
+
+/-- The next block of `bs`. -/
+theorem Upto.step {i j n l : Nat} (h : Upto P H xs bs i v) (hj : j = i) (hb : l = blockBytes w) (hl : i + l ≤ bs.length)
+    (hn : n = i + l) : Upto P H xs bs n (compress P v (blockWord w ((bs.drop j).take l))) := by
+  subst hj hn
+  exact ⟨h.chain.step (by rw [List.length_take, List.length_drop, ← hb]; omega)
+    (by rw [List.take_add, List.append_assoc])⟩
+
+/-- The first `n` bytes of `bs` close the block that `ys` starts. -/
+theorem Upto.filled {i j n l : Nat} (h : Chain P H xs v) (hj : j = 0) (hb : l = blockBytes w) (hl : ys.length + n = l)
+    (hn : j + n ≤ bs.length) (hi : i = n) :
+    Upto P H (xs ++ ys) bs i (compress P v (blockWord w (ys ++ (bs.drop j).take n))) := by
+  subst hj hi hb
+  exact ⟨h.step (by rw [List.length_append, List.length_take, List.length_drop, Nat.min_eq_left (by omega)]; exact hl)
+    (by rw [List.append_assoc, List.drop_zero])⟩
+
 end Zig.Sha2
