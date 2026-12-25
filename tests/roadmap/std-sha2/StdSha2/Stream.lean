@@ -27,10 +27,12 @@ local notation "update" => crypto_sha2_Sha2x32____1779033703__3144134277__101390
 local notation "Locals" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_updateLocals
 local notation "Exit" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_updateExit
 
-/-- `round`'s contract as its callers use it. -/
-theorem isRound {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge 256 16 + stackCharge 32 4 ≤ k) :
-    IsRound sha256 16 (fun p => p) (room κ k ⋆ unmetered) round :=
-  fun p0 p H bs _ h => round256_spec hk p0 p H bs h
+/-- `round`'s contract in the form that `round_slice` and `round_buffer` take. -/
+theorem round_block {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge 256 16 + stackCharge 32 4 ≤ k)
+    (p0 p : Ptr) (H : Vector (BitVec 32) 8) (bs : List (BitVec 8)) (_ : 0 ≤ p0.off) (h : bs.length = 64) :
+    FTotalTriple (up (pts p0 16 H) ⋆ up (arr p bs) ⋆ room κ k ⋆ unmetered) (round p0 p)
+      (fun _ => up (pts p0 16 (compress sha256 H (blockWord 32 bs))) ⋆ up (arr p bs) ⋆ room κ k ⋆ unmetered) :=
+  round256_spec hk p0 p H bs h
 
 attribute [local irreducible] crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round
 
@@ -68,13 +70,13 @@ theorem _root_.StdSha2.update256_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (h
   by_cases h0 : ys = []
   · subst h0
     unfold crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update
-    fsym [(isRound (κ := κ) hk).slice (B := 64) rfl, FTotalTriple.memcpyFill, FTotalTriple.ptrLe_of]
+    fsym [round_slice (round_block (κ := κ) hk) (B := 64) rfl, FTotalTriple.memcpyFill, FTotalTriple.ptrLe_of]
   have h0 : 0 < ys.length := List.length_pos_iff.mpr h0
   by_cases h1 : ys.length + bs.length < 64
   · unfold crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update
-    fsym [(isRound (κ := κ) hk).slice (B := 64) rfl, FTotalTriple.memcpyFill, FTotalTriple.ptrLe_of]
+    fsym [round_slice (round_block (κ := κ) hk) (B := 64) rfl, FTotalTriple.memcpyFill, FTotalTriple.ptrLe_of]
   · unfold crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update
-    fsym [(isRound (κ := κ) hk).buffer (B := 64) rfl, (isRound (κ := κ) hk).slice (B := 64) rfl,
+    fsym [round_buffer (round_block (κ := κ) hk) (B := 64) rfl, round_slice (round_block (κ := κ) hk) (B := 64) rfl,
       FTotalTriple.memcpyFill, FTotalTriple.ptrLe_of]
 
 /-! ### `final` -/
@@ -133,7 +135,7 @@ theorem _root_.StdSha2.final256_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk
   · have hl := hc.lastOne (l := 4) (ys := ys) (z := 55 - ys.length) (by decide) (by omega)
     rw [← hm] at hl
     unfold crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final
-    fsym [(isRound (κ := κ) hk).buffer (B := 64) rfl (xs := (ys ++ 0x80 :: List.replicate (55 - ys.length) 0) ++ lengthBytes 32 msg.length)
+    fsym [round_buffer (round_block (κ := κ) hk) (B := 64) rfl (xs := (ys ++ 0x80 :: List.replicate (55 - ys.length) 0) ++ lengthBytes 32 msg.length)
         (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, Digested.done, word_bytes]
   · have hl := hc.lastTwo (l := 4) (ys := ys) (y := 63 - ys.length) (by decide) (by omega) (by omega)
     rw [← hm] at hl
@@ -142,9 +144,9 @@ theorem _root_.StdSha2.final256_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk
     have hn : pre.length = 56 := by rw [← hp]; rfl
     clear hp
     unfold crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final
-    fsym [(isRound (κ := κ) hk).buffer (B := 64) rfl (xs := ys ++ 0x80 :: List.replicate (63 - ys.length) 0)
+    fsym [round_buffer (round_block (κ := κ) hk) (B := 64) rfl (xs := ys ++ 0x80 :: List.replicate (63 - ys.length) 0)
         (by simp; omega),
-      (isRound (κ := κ) hk).buffer (B := 64) rfl (xs := pre ++ lengthBytes 32 msg.length)
+      round_buffer (round_block (κ := κ) hk) (B := 64) rfl (xs := pre ++ lengthBytes 32 msg.length)
         (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, Digested.done, word_bytes]
 
 /-- **The digest of a message**, from the state that std's `init` makes: `update` with the message, then `final` (the body
@@ -177,10 +179,12 @@ local notation "update" => crypto_sha2_Sha2x64____7640891576956012808__135039538
 local notation "Locals" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_updateLocals
 local notation "Exit" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_updateExit
 
-/-- `round`'s contract as its callers use it. -/
-theorem isRound {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge 640 8 + stackCharge 64 8 ≤ k) :
-    IsRound sha512 8 (fun p => p.add 16) (room κ k ⋆ unmetered) round :=
-  fun p0 p H bs h0 h => round512_spec hk p0 p H bs h h0
+/-- `round`'s contract in the form that `round_slice` and `round_buffer` take. -/
+theorem round_block {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge 640 8 + stackCharge 64 8 ≤ k)
+    (p0 p : Ptr) (H : Vector (BitVec 64) 8) (bs : List (BitVec 8)) (h0 : 0 ≤ p0.off) (h : bs.length = 128) :
+    FTotalTriple (up (pts (p0.add 16) 8 H) ⋆ up (arr p bs) ⋆ room κ k ⋆ unmetered) (round p0 p)
+      (fun _ => up (pts (p0.add 16) 8 (compress sha512 H (blockWord 64 bs))) ⋆ up (arr p bs) ⋆ room κ k ⋆ unmetered) :=
+  round512_spec hk p0 p H bs h h0
 
 attribute [local irreducible] crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round
 
@@ -218,13 +222,13 @@ theorem _root_.StdSha2.update512_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (h
   by_cases h0 : ys = []
   · subst h0
     unfold crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update
-    fsym [(isRound (κ := κ) hk).slice (B := 128) rfl, FTotalTriple.memcpyFill, FTotalTriple.ptrLe_of]
+    fsym [round_slice (round_block (κ := κ) hk) (B := 128) rfl, FTotalTriple.memcpyFill, FTotalTriple.ptrLe_of]
   have h0 : 0 < ys.length := List.length_pos_iff.mpr h0
   by_cases h1 : ys.length + bs.length < 128
   · unfold crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update
-    fsym [(isRound (κ := κ) hk).slice (B := 128) rfl, FTotalTriple.memcpyFill, FTotalTriple.ptrLe_of]
+    fsym [round_slice (round_block (κ := κ) hk) (B := 128) rfl, FTotalTriple.memcpyFill, FTotalTriple.ptrLe_of]
   · unfold crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update
-    fsym [(isRound (κ := κ) hk).buffer (B := 128) rfl, (isRound (κ := κ) hk).slice (B := 128) rfl,
+    fsym [round_buffer (round_block (κ := κ) hk) (B := 128) rfl, round_slice (round_block (κ := κ) hk) (B := 128) rfl,
       FTotalTriple.memcpyFill, FTotalTriple.ptrLe_of]
 
 /-! ### `final` -/
@@ -283,7 +287,7 @@ theorem _root_.StdSha2.final512_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk
   · have hl := hc.lastOne (l := 8) (ys := ys) (z := 111 - ys.length) (by decide) (by omega)
     rw [← hm] at hl
     unfold crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final
-    fsym [(isRound (κ := κ) hk).buffer (B := 128) rfl (xs := (ys ++ 0x80 :: List.replicate (111 - ys.length) 0) ++ lengthBytes 64 msg.length)
+    fsym [round_buffer (round_block (κ := κ) hk) (B := 128) rfl (xs := (ys ++ 0x80 :: List.replicate (111 - ys.length) 0) ++ lengthBytes 64 msg.length)
         (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, Digested.done, word_bytes]
   · have hl := hc.lastTwo (l := 8) (ys := ys) (y := 127 - ys.length) (by decide) (by omega) (by omega)
     rw [← hm] at hl
@@ -292,9 +296,9 @@ theorem _root_.StdSha2.final512_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk
     have hn : pre.length = 112 := by rw [← hp]; rfl
     clear hp
     unfold crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final
-    fsym [(isRound (κ := κ) hk).buffer (B := 128) rfl (xs := ys ++ 0x80 :: List.replicate (127 - ys.length) 0)
+    fsym [round_buffer (round_block (κ := κ) hk) (B := 128) rfl (xs := ys ++ 0x80 :: List.replicate (127 - ys.length) 0)
         (by simp; omega),
-      (isRound (κ := κ) hk).buffer (B := 128) rfl (xs := pre ++ lengthBytes 64 msg.length)
+      round_buffer (round_block (κ := κ) hk) (B := 128) rfl (xs := pre ++ lengthBytes 64 msg.length)
         (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, Digested.done, word_bytes]
 
 /-- **The digest of a message**, from the state that std's `init` makes: `update` with the message, then `final` (the body

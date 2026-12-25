@@ -10,8 +10,8 @@ What the walks of `crypto.hash.sha2` need, once for the family (word size `w`, p
 the last store of a round completes the array of the working variables (`round_store`), the stores of the
 schedule's words (`store_word`, `next_word`), the schedule as an array (`words_done`), and the final sums
 (`Added`); `Proofs.lean` has the invariants and the theorems. For `update` and `final` (`Stream.lean`): the
-state after a message (`HashState`), the buffer (`Buffered`), `round`'s contract (`IsRound`), and the padding,
-the length and the digest byte by byte.
+state after a message (`HashState`), the buffer (`Buffered`), `round` on a part of an array and on the buffer
+(`round_slice`, `round_buffer`), and the padding, the length and the digest byte by byte.
 -/
 
 open Zig Zig.FAssn Zig.Sha2
@@ -189,14 +189,17 @@ attribute [fsym] Upto.start Upto.step Upto.filled
 
 variable {H v : Vector (BitVec w) 8} {R : FAssn}
 
-/-- **`round` as its callers use it**, for any code `c` of it: the block is an array, and `R` is what else it needs. -/
-abbrev IsRound (P : Params w) (al : Nat) (d : Ptr → Ptr) (R : FAssn) (c : Ptr → Ptr → MemM Unit) : Prop :=
-  ∀ (p0 p : Ptr) (H : Vector (BitVec w) 8) (bs : List (BitVec 8)), 0 ≤ p0.off →
-    bs.length = blockBytes w → FTotalTriple (up (pts (d p0) al H) ⋆ up (arr p bs) ⋆ R) (c p0 p)
-      (fun _ => up (pts (d p0) al (compress P H (blockWord w bs))) ⋆ up (arr p bs) ⋆ R)
+section Round
+
+/- `round`'s contract, for any code `c` of it: the block is an array, and `R` is what else it needs. -/
+variable {d : Ptr → Ptr} {c : Ptr → Ptr → MemM Unit}
+  (hc : ∀ (p0 p : Ptr) (H : Vector (BitVec w) 8) (bs : List (BitVec 8)), 0 ≤ p0.off → bs.length = blockBytes w →
+    FTotalTriple (up (pts (d p0) al H) ⋆ up (arr p bs) ⋆ R) (c p0 p)
+      (fun _ => up (pts (d p0) al (compress P H (blockWord w bs))) ⋆ up (arr p bs) ⋆ R))
+include hc
 
 /-- `round` on a block inside an array. -/
-theorem IsRound.slice {d : Ptr → Ptr} {c : Ptr → Ptr → MemM Unit} (hc : IsRound P al d R c) {B : Nat} (hB : B = blockBytes w)
+theorem round_slice {B : Nat} (hB : B = blockBytes w)
     {p0 p q : Ptr} {vs : List (BitVec 8)} (hp0 : 0 ≤ p0.off) (hqb : q.block = p.block) (h0 : p.off ≤ q.off)
     (h : (q.off - p.off).toNat + B ≤ vs.length) :
     FTotalTriple (up (pts (d p0) al H) ⋆ up (arr p vs) ⋆ R) (c p0 q)
@@ -215,7 +218,7 @@ theorem IsRound.slice {d : Ptr → Ptr} {c : Ptr → Ptr → MemM Unit} (hc : Is
 
 /-- `round` on a buffer that is full, in a block `b` whose address the caller knows. The caller writes the buffer before
 it reads it again, so what it holds is not kept: nothing is written (`Filled bt []`). -/
-theorem IsRound.buffer {d : Ptr → Ptr} {c : Ptr → Ptr → MemM Unit} (hc : IsRound P al d R c) {B : Nat} (hB : B = blockBytes w)
+theorem round_buffer {B : Nat} (hB : B = blockBytes w)
     {p0 p : Ptr} {A S a : Nat} {K : BlockKind} {b : BlockId} {bd : Array Byte} {xs : List (BitVec 8)}
     (hx : xs.length = B) (hp0 : 0 ≤ p0.off) (hp : p.block = some b) (hf : Filled bd xs) (hs : bd.size = B) (hpos : 0 < B) :
     FTotalTriple (known b A ⋆ up (regionIn p A S K a bd) ⋆ up (pts (d p0) al H) ⋆ R) (c p0 p)
@@ -234,6 +237,8 @@ theorem IsRound.buffer {d : Ptr → Ptr} {c : Ptr → Ptr → MemM Unit} (hc : I
       have hz : bt.size = blockBytes w := by rw [hi.size, hx]; exact Nat.one_mul _
       obtain ⟨r', hh', h'⟩ := EUpd.known_region hp (hz ▸ hpos) m _ rF hh ⟨r₁, r₂, hd, rfl, h1, h2⟩ hs
       exact ⟨r', hh', sep_mono_right (fun _ h => ⟨S', K', bt, sep_lift.mpr ⟨⟨hz, .nil⟩, h⟩⟩) h'⟩
+
+end Round
 
 /-- **The state after the message `msg`**: the hash value `v` of its whole blocks, the rest of it in the buffer `bd`,
 the lengths of both (`len`, `total`). -/
