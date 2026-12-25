@@ -1467,8 +1467,8 @@ tree_mutation bc layout Air2Lean/Memory.lean \
 echo "== mutation (bd): a function with only a step on shared state is never concurrent (translator) ==" >&2
 # address-reuse's release.zig: the functions that only unmap are memory functions again.
 tree_mutation bd threads Air2Lean/Memory.lean \
-  's#^          ((reached\.contains f\.name || nextReached\.contains f\.name) \&\& f\.sharedLocally))$#          false)#' \
-  '          false)' check tests/roadmap/address-reuse/check.sh \
+  's#^          ((reached\.contains f\.name || nextReached\.contains f\.name) \&\&$#          (false \&\&#' \
+  '          (false &&' check tests/roadmap/address-reuse/check.sh \
   ' differ: '
 
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }
