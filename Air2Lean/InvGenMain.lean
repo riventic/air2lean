@@ -96,6 +96,7 @@ unsafe def main (argv : List String) : IO UInt32 := do
     let imports : Array Import :=
       #[{ module := module.toName }, { module := `ZigLean.Sep.Fsym.AutoAll },
         { module := `ZigLean.Sep.Core.Cost }, { module := `ZigLean.Sep.Inv.ArrMove },
+          { module := `ZigLean.Sep.Iface.AllocHolding },
           { module := `ZigLean.Sep.Inv.NodeBump }, { module := `ZigLean.Sep.Inv.Walked },
           { module := `ZigLean.Sep.Inv.Swept }, { module := `ZigLean.Sep.Inv.Consumed }] ++
         specNames.map fun (m : Name) => ({ module := m } : Import)

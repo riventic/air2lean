@@ -10,8 +10,8 @@ over every child and the closed program for every environment.
 |---|---|
 | `air/0.17.1/budget-linux/`, `exports.json`, `exports.lock.json` | Zig 0.17.1 AIR, x86_64-linux, and its pin (`scripts/fixture-exports.py`) |
 | `AllocBudget/Gen.lean` | the retained translation; `check.sh` requires the fresh one to be byte-identical |
-| `AllocBudget/Inv.lean` | the generated invariant of the child, `FixedBufferAllocator` (`scripts/invgen.py`); its record says why `Budget` has none (engine ledger row `invgen-counting-wrapper`) |
-| `AllocBudget/Impl.lean` | the entries, the dispatch tables, and `Budget`'s memory as an instance of the library's counting-wrapper family (`ZigLean/Sep/Inv/Tally.lean`) |
+| `AllocBudget/Inv.lean` | the generated invariants (`scripts/invgen.py`): `Budget`'s memory with the library's counting-wrapper family over it (`ZigLean/Sep/Inv/Tally.lean`), and the child's, `FixedBufferAllocator` |
+| `AllocBudget/Impl.lean` | the entries and the dispatch tables |
 | `AllocBudget/Spec.lean` | the policy: `alloc_at`, `resize_at`, `remap_at`, `free_at` give the count after each entry exactly, from every count; the contract: `cAllocSpec`, `cAllocSpec_dispatch` (through the vtable), `fallocSpec`; `cAllocSpec.creation` |
 | `AllocBudget/Fba.lean` | the translated `FixedBufferAllocator` as a child (`fba`, `fba_spec`) |
 | `AllocBudget/Client.lean` | `client_spec`: the client over every allocator that meets the contract |

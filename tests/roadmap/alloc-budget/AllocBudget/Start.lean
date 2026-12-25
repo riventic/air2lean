@@ -19,7 +19,7 @@ client and tests that the budget is whole again.
 
 namespace AllocBudget.Start
 
-open Zig Zig.Witness Zig.FAssn Gen AllocBudget
+open Zig Zig.Witness Zig.FAssn Gen Gen.Budget AllocBudget
 
 /-- The program's buffer: global 4. -/
 abbrev bufp : Ptr := ⟨some 4, 0⟩

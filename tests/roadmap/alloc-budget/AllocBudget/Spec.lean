@@ -16,7 +16,7 @@ The child is a variable: `CI : ChildAlloc` with `CAllocSpec` for the calls throu
 
 namespace AllocBudget
 
-open Zig Zig.FAssn Gen
+open Zig Zig.FAssn Gen Gen.Budget
 
 section Entries
 

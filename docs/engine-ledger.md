@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 277 rows, 52 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 278 rows, 52 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -69,13 +69,13 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields | P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437) | - | With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`. |
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
-| [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out | lane m01-custom-alloc (M01, 2026-12-25) | `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` | Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`. |
 | [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item | P09 (the sweep, claude/p09-heads) | `ZigLean/Sep/Inv/Swept.lean` | `itemOf` (a head of its own for an item, with `itemOf_eq` in `fsym_arith`) becomes `v[i]` in the generated item assertions. |
 | [drop-after-equation-match](#row-drop-after-equation-match) | An atom is not dropped after another one matched up to an equation | P09 (the sweep, claude/p09-heads) | `ZigLean/Sep/Inv/Swept.lean` | `swept`'s handled items take the bound as an argument (`(i : Nat) → i < n → FAssn`) only for this: with the fix both item assertions can name their bound with `inBounds`. |
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidO`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy` and `pass`, and prove `loop31_ct` by one `fsym`. |
 | [node-grant-at-return](#row-node-grant-at-return) | the grant that `alloc` returns is not planned by the node updates | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean` | Register `node_push_alloc`, delete `Taken`, `taken_grant`, `PartT`, `partT_part`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`, and state the exits by the generated `loop31.post`. |
 | [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean` | Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
+| [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return | P09 (counting wrapper, claude/invgen-wrapper) | - | None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom. |
 
 ## Closed rows
 
@@ -306,6 +306,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [list-node-congruence](#row-list-node-congruence) | A list over the specification's node is not one over the generated invariant's node |
 | [ctriple-run-sealed](#row-ctriple-run-sealed) | Elaborating a `CTriple` proof evaluates the generated program |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound |
+| [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out |
 
 ## Shared mechanisms
 
@@ -3134,15 +3135,13 @@ Deletion plan: Delete `Keep.choose` and make its facts candidates of `Keep.cand`
 <a id="row-invgen-counting-wrapper"></a>
 ### #invgen-counting-wrapper air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out
 
-Status: **open**. Requester: lane m01-custom-alloc (M01, 2026-12-25).
+Status: **closed**. Requester: lane m01-custom-alloc (M01, 2026-12-25).
 
-Progress: Open. The proof side is the library family `tallyInvAt`/`tallyInv` (`ZigLean/Sep/Inv/Tally.lean`): the count, its updates and `CTriple.tally_any` are generic in the wrapper's memory. Only the memory of `Budget` (which field is the child, which word is the limit, which word is the count) is written by hand.
+Historical note: DONE (branch claude/invgen-wrapper). `wrapperOf` (Air2Lean/InvGenState.lean) is the third state family: one child `Allocator` and words. It emits `S.mem`, `S.invAt` (`tallyInvAt`) and `S.inv` (`tallyInv`), or for a wrapper that only forwards the child's invariant that also holds the struct (`FAllocInv.holding`). The walks of the vtable's entries over every child decide which word is the count and which the limit; every other word is a parameter. Clients: `tests/roadmap/alloc-budget` and `tests/roadmap/alloc-wrappers` (another layout, further words, no limit, a forwarder, and `Peak`, which moves a second word and gets none, with the failing walks in the record).
 
 Request: The generator knows two allocator state families, the bump buffer and the arena's node lists (one child, two list heads). For `Budget{child, limit, used}` it records "the state has 1 child allocators and 0 list heads, not one and two: outside the node family" (`tests/roadmap/alloc-budget/AllocBudget/Inv.lean`). Wanted: a third family for a struct with one child `Allocator` and words, which emits the struct's memory and the instance of `tallyInvAt`/`tallyInv`, with the roles of the words (count, limit) as candidates that the walks of the entries decide.
 
-Workaround sites: `tests/roadmap/alloc-budget/AllocBudget/Impl.lean`
-
-Deletion plan: Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`.
+Deletion plan: Deleted: `mem`, `invAt` and `inv` (tests/roadmap/alloc-budget/AllocBudget/Impl.lean).
 
 <a id="row-literal-vector-item-atoms"></a>
 ### #literal-vector-item-atoms An atom about an item of a literal vector does not match the program's normal form of the item
@@ -3221,3 +3220,14 @@ Request: State the part of the protocol that both clients share once: `main` wai
 Workaround sites: `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean`
 
 Deletion plan: After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are.
+
+<a id="row-state-if-claim-under-ex"></a>
+### #state-if-claim-under-ex a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return
+
+Status: **open**. Requester: P09 (counting wrapper, claude/invgen-wrapper).
+
+Progress: 
+
+Request: `closeEntail` (ZigLean/Sep/Fsym/Auto.lean, "an assertion-level `if` of the state") unfolds the leaves of the branch it takes with `unfoldLeaves`, which stops at an existential. The branch `ex fun t => ⟪…⟫ ⋆ up (regionIn …) ⋆ pclaim p lo hi c` of `FAllocInv.rresizePost … true` (growth) therefore keeps `pclaim p lo hi c`, while the postcondition's is `bclaim b lo hi c` for the block `b` of `p`: "the state has no atom for bclaim b …". Reproducer, `CI : ChildAlloc` and `M : FAssn` variables: `FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ()) (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by fsym`. An entry that branches on the child's answer closes, because the walk unfolds the state again. Wanted: the taken branch unfolded under its existentials (`unfoldLeavesEx`; not tried).
+
+Deletion plan: None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom.

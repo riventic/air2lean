@@ -151,9 +151,10 @@ The proof side belongs to the full-state framework (on main since the arena land
   `CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv`, so one proof covers every
   child, also one of the environment. The steps:
   1. list the entries in `AllocTables` and show that the vtable selects them (`Selects`);
-  2. state the wrapper's memory. If it counts the bytes that are out,
-     `ZigLean/Sep/Inv/Tally.lean` gives the invariant (`tallyInv`), the count of each grant and their
-     updates;
+  2. generate the wrapper's memory and invariant (`scripts/invgen.py`,
+     [invariant-synthesis.md](invariant-synthesis.md)). If it counts the bytes that are out, the
+     invariant is an instance of `ZigLean/Sep/Inv/Tally.lean` (`tallyInv`), which has the count of each
+     grant and their updates;
   3. prove each entry at an exact count (`tallyInvAt … (· = c)`), walked by `fsym` from the child's
      contract: this states the policy (what a success adds, that a refusal changes nothing, the
      limit);

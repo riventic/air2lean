@@ -2850,14 +2850,12 @@
   {
    "id": "invgen-counting-wrapper",
    "title": "air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out",
-   "status": "open",
+   "status": "closed",
    "requester": "lane m01-custom-alloc (M01, 2026-12-25)",
-   "progress": "Open. The proof side is the library family `tallyInvAt`/`tallyInv` (`ZigLean/Sep/Inv/Tally.lean`): the count, its updates and `CTriple.tally_any` are generic in the wrapper's memory. Only the memory of `Budget` (which field is the child, which word is the limit, which word is the count) is written by hand.",
+   "progress": "DONE (branch claude/invgen-wrapper). `wrapperOf` (Air2Lean/InvGenState.lean) is the third state family: one child `Allocator` and words. It emits `S.mem`, `S.invAt` (`tallyInvAt`) and `S.inv` (`tallyInv`), or for a wrapper that only forwards the child's invariant that also holds the struct (`FAllocInv.holding`). The walks of the vtable's entries over every child decide which word is the count and which the limit; every other word is a parameter. Clients: `tests/roadmap/alloc-budget` and `tests/roadmap/alloc-wrappers` (another layout, further words, no limit, a forwarder, and `Peak`, which moves a second word and gets none, with the failing walks in the record).",
    "request": "The generator knows two allocator state families, the bump buffer and the arena's node lists (one child, two list heads). For `Budget{child, limit, used}` it records \"the state has 1 child allocators and 0 list heads, not one and two: outside the node family\" (`tests/roadmap/alloc-budget/AllocBudget/Inv.lean`). Wanted: a third family for a struct with one child `Allocator` and words, which emits the struct's memory and the instance of `tallyInvAt`/`tallyInv`, with the roles of the words (count, limit) as candidates that the walks of the entries decide.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-budget/AllocBudget/Impl.lean"
-   ],
-   "deletion_plan": "Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: `mem`, `invAt` and `inv` (tests/roadmap/alloc-budget/AllocBudget/Impl.lean)."
   },
   {
    "id": "literal-vector-item-atoms",
@@ -2934,6 +2932,16 @@
     "Proofs/Shared/Late/Steps.lean"
    ],
    "deletion_plan": "After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are."
+  },
+  {
+   "id": "state-if-claim-under-ex",
+   "title": "a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return",
+   "status": "open",
+   "requester": "P09 (counting wrapper, claude/invgen-wrapper)",
+   "progress": "",
+   "request": "`closeEntail` (ZigLean/Sep/Fsym/Auto.lean, \"an assertion-level `if` of the state\") unfolds the leaves of the branch it takes with `unfoldLeaves`, which stops at an existential. The branch `ex fun t => ⟪…⟫ ⋆ up (regionIn …) ⋆ pclaim p lo hi c` of `FAllocInv.rresizePost … true` (growth) therefore keeps `pclaim p lo hi c`, while the postcondition's is `bclaim b lo hi c` for the block `b` of `p`: \"the state has no atom for bclaim b …\". Reproducer, `CI : ChildAlloc` and `M : FAssn` variables: `FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ()) (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by fsym`. An entry that branches on the child's answer closes, because the walk unfolds the state again. Wanted: the taken branch unfolded under its existentials (`unfoldLeavesEx`; not tried).",
+   "workaround_sites": [],
+   "deletion_plan": "None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom."
   }
  ],
  "mechanisms": [

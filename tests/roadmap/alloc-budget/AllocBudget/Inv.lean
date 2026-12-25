@@ -1,6 +1,7 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","264e6791317e746bb29a976857adbb0dc1cf7b72ee7e12c1e72feba494ae5bf5"],["Air2Lean.InvGenKeep","bb3088b0de53d4eee9943f3757858232c83c4dfce60f11b2c67ab4c2dfe6448b"],["Air2Lean.InvGenMain","123608e6bcd7d19c8b55f28ba447b8ddceeda542733fa4233d115cb3a3b678e8"],["Air2Lean.InvGenOffer","678d02c93fb607aa8c4f1b3c63391459d96f213c8612eea476ac6690dbad2a97"],["Air2Lean.InvGenState","ca33f92c7c74e56b20b52fc3edb11b9b6e475cc52445621254bdb8ddec484013"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"c51a4a56808497269a83fd946146387b425ec194a5aa5eefb2080585d883ffe5"},"inputs":[["tests/roadmap/alloc-budget/AllocBudget/Gen.lean","91c00b357c277142de3a40bac92258c6b4d1c71643bcd5ca92c18a4d87a6bfd0"]],"loops":[],"module":"AllocBudget.Gen","namespace":"AllocBudget.Gen","output":"202ef7dfc54625c88651a2d0e79f4e349a199c0c5ad9cf4ac4049b86bdc41181","states":[{"fingerprint":"3ceb568901dfec13025ff7af04b031ed3aabd94d62186604aa1952f16675d680","function":"Budget_allocator","none":"the state has 1 child allocators and 0 list heads, not one and two: outside the node family","state":"Budget"},{"family":"bump","fingerprint":"3fdc50c65dca4fd663444338e8ebe0d554253a5a32bd1ab3d6d512be07c36e27","function":"heap_FixedBufferAllocator_allocator","state":"heap_FixedBufferAllocator"}],"version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","cd4feba7a0b58319dc4b53770962225bb7fde2bd388c22450b36d58455c6c828"],["Air2Lean.InvGenKeep","c5b74d0d69c3b3e11b4d4305600f81676bf4c84bcb98d34c49422f2de906cdc8"],["Air2Lean.InvGenMain","c652c4472b7dfb5b4bce9ca6c74a755023fce545779620b23ec49e41044788f4"],["Air2Lean.InvGenOffer","e9c0a502d22bdc8e71a435a3439e5c802c89e51b40b360f5364ffcdda3bc8643"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","13e99fc793c4bb84b7f95544a2632fa14f3c0215245b0f5b601f6d03be0d15e4"],["Air2Lean.InvGenSwept","5fea6018fabdb72682f170bd4849d4d659d7888cdc867278dbcde24a0ce90f28"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"a60ad873456ca9519d83be7da64a4e11ad135d2e1bf02d2418ca8bf60fec329d"},"inputs":[["tests/roadmap/alloc-budget/AllocBudget/Gen.lean","91c00b357c277142de3a40bac92258c6b4d1c71643bcd5ca92c18a4d87a6bfd0"]],"loops":[],"module":"AllocBudget.Gen","namespace":"AllocBudget.Gen","output":"b232b4de79cd81612c7b2c0b90c1761b4e03b2341a9759e488b85f4b7714d591","states":[{"family":"wrapper","fingerprint":"3ceb568901dfec13025ff7af04b031ed3aabd94d62186604aa1952f16675d680","function":"Budget_allocator","state":"Budget"},{"family":"bump","fingerprint":"3fdc50c65dca4fd663444338e8ebe0d554253a5a32bd1ab3d6d512be07c36e27","function":"heap_FixedBufferAllocator_allocator","state":"heap_FixedBufferAllocator"}],"version":3}
 import AllocBudget.Gen
 import ZigLean.Sep.Inv.Bump
+import ZigLean.Sep.Inv.Tally
 import ZigLean.Sep.Core.Ghost
 import ZigLean.Sep.Fsym.AutoAttr
 import ZigLean.Sep.Inv.ListSeg
@@ -14,6 +15,18 @@ set_option linter.unusedVariables false
 
 namespace AllocBudget.Gen
 open Zig Zig Zig.FAssn
+
+/-- The memory of the `Budget` at `ctx` over the child `CI` when its count (`used` at 24) holds `u`. No entry changes `w16` (`limit` at 16). -/
+def Budget.mem (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w16 : BitVec 64) (u : BitVec 64) : FAssn :=
+  alignedAt ctx 8 ⋆ (up (pts ctx 8 (⟨CI.cctx, CI.vtp⟩ : mem_Allocator)) ⋆ up (pts (ctx.add 16) 8 w16) ⋆ up (pts (ctx.add 24) 8 u))
+
+/-- The invariant of the `Budget` at `ctx`, which counts the bytes of the child `CI` that are out, within `w16`, at a count that `P` says; `γ` names the count (`Zig.tallyInvAt`). -/
+abbrev Budget.invAt (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w16 : BitVec 64) (γ : Nat) (P : Nat → Prop) : Zig.FAllocInv :=
+  tallyInvAt (Budget.mem CI ctx w16) w16.toNat CI γ P
+
+/-- The invariant of the `Budget`: any count (`Zig.tallyInv`). -/
+abbrev Budget.inv (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w16 : BitVec 64) (γ : Nat) : Zig.FAllocInv :=
+  tallyInv (Budget.mem CI ctx w16) w16.toNat CI γ
 
 /-- The memory of the `heap_FixedBufferAllocator` at `ctx` when its index word holds `i` and its slice is the region `N`. -/
 def heap_FixedBufferAllocator.hdr (ctx : Zig.Ptr) (N : Zig.BumpBuf) (i : BitVec 64) : FAssn :=

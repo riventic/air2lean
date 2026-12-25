@@ -10,7 +10,7 @@ stack. Run from the program's start memory it reaches the precondition of `cAllo
 
 namespace AllocBudget.Start
 
-open Zig Zig.Witness Zig.FAssn Gen AllocBudget
+open Zig Zig.Witness Zig.FAssn Gen Gen.Budget AllocBudget
 
 /-- The two structs on the stack, initialized as `budget_client` does it. -/
 def setup (L : BitVec 64) : MemM (Ptr × Ptr) := do
