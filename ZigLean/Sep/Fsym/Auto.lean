@@ -838,6 +838,18 @@ structure JoinFrame where
   id : Nat
   paths : Array JoinPath := #[]
 
+/-- **The facts next to a constructor fold** (`closeEntail`, ledger #fold-hides-refuted-fact). A plan
+tries every constructor for a list that an atom of the postcondition is stuck on. Where one of them
+finds all atoms, and the others miss some, the update fails for the facts about that list and for
+nothing else.
+* `close`: only a fold that closes the update is kept; the update is left, for the views, updates and
+  splits that may still close it.
+* `seen`: the same, and a fold was the only one with a plan: the last attempt can keep it.
+* `keep`: that attempt (`planFoldFacts`): the fold is kept and its unproved facts are the goals. -/
+inductive FoldFacts where
+  | close | seen | keep
+  deriving BEq
+
 /-- The caches of one run of `fsym` (theorems are elaborated in parallel: no global state).
 * `hyp`: the `fsym_arith` normal form of each hypothesis, by `FVarId` (a hypothesis' type only
   changes up to definitional equality): `none` if unchanged, else the new proposition and its
@@ -949,6 +961,8 @@ structure RunCaches where
   /-- The depth of the planner's constructor folds in progress (`closeEntail`, `ctorFold`: a
   postcondition's atom stuck on an unknown of a recursive type, tried at each constructor). -/
   foldDepth : IO.Ref Nat
+  /-- Whether those folds keep one that leaves facts (`FoldFacts`). -/
+  foldFacts : IO.Ref FoldFacts
   /-- The caller's lemmas whose conclusion is an arithmetic fact (`fsym [l]`, a protocol's
   `Shape X m → sum X ≤ 4`): applied to a new hypothesis of a `WP` walk that is their first
   premise, their conclusion a new fact for the arithmetic (`wpForward`). -/
@@ -993,6 +1007,7 @@ def RunCaches.new : IO RunCaches :=
            branchSubsts := ← IO.mkRef {},
            updHeads := ← IO.mkRef #[], updUnfold := ← IO.mkRef false, atomFacts := ← IO.mkRef {},
            chain := ← IO.mkRef #[], chainDepth := ← IO.mkRef 0, foldDepth := ← IO.mkRef 0,
+           foldFacts := ← IO.mkRef .close,
            forward := ← IO.mkRef #[], asks := ← IO.mkRef #[],
            runFwd := ← IO.mkRef #[], forwardEx := ← IO.mkRef #[], fwdTried := ← IO.mkRef {},
            fuelOut := ← IO.mkRef false, omegaTerms := ← IO.mkRef {}, matchers := ← IO.mkRef {},
@@ -5627,16 +5642,16 @@ where
     return (← isCaseCtorApp l) && (← isCaseCtorApp r) && l.getAppFn != r.getAppFn
 
 /-- An unknown `?m` of a recursive type (a list; not `Nat`, which is arithmetic) that an atom of
-`Q` is stuck on (its definition is by cases on it: `lseg X hd tl ?m` does not unfold), with its
-type's constructors and parameters: the planner's constructor fold (`closeEntail`). -/
-def stuckUnknown? (Q : Expr) : MetaM (Option (MVarId × List Name × Array Expr)) := do
+`Q` is stuck on (its definition is by cases on it: `lseg X hd tl ?m` does not unfold), with the
+atom and its type's constructors and parameters: the planner's constructor fold (`closeEntail`). -/
+def stuckUnknown? (Q : Expr) : MetaM (Option (MVarId × Expr × List Name × Array Expr)) := do
   for a in atoms (← instantiateMVars Q) do
     let ds ← stuckRecArgs a fun d => do
       let .mvar m := d | return false
       return !(← m.isAssigned)
     let some d := ds[0]? | continue
     let some (ii, args) ← recCaseType? (← inferType d) | continue
-    return some (d.mvarId!, ii.ctors, args.extract 0 ii.numParams)
+    return some (d.mvarId!, a, ii.ctors, args.extract 0 ii.numParams)
   return none
 
 /-! ## Updates into a postcondition: the planner -/
@@ -7421,14 +7436,16 @@ where
     -- recursive type that the atoms did not assign (`lseg X (some p) none ?ys`, the list a
     -- repetition folds a node into, or the empty prefix at a loop's entry) is tried at each
     -- constructor (`?ys := []`, `?ys := ?z :: ?zs`), each with the whole plan; the first that
-    -- closes the update is kept. At most `maxCtorFolds` nested.
+    -- closes the update is kept. At most `maxCtorFolds` nested. Where none closes it and exactly one
+    -- has a plan, that one's unproved facts are what the return lacks (`FoldFacts`).
     let depth := (← caches).foldDepth
     if (← depth.get) < maxCtorFolds then
-      if let some (m, ctors, params) ← stuckUnknown? Qi then
+      if let some (m, a, ctors, params) ← stuckUnknown? Qi then
+        let mut planned : Array (Tactic.SavedState × IO Unit × List MVarId) := #[]
         for ctor in ctors do
           let s1 ← saveState
           let restore1 ← (← caches).saveArith
-          let closed ← try
+          let left? ← try
               let c ← mkAppOptM ctor (params.map some)
               let (fs, _, _) ← forallMetaTelescope (← inferType c)
               -- Folding a list of records exposes projections of the head. Let separate
@@ -7445,10 +7462,21 @@ where
               unfold.set true
               let left ← try closeEntail g2.mvarId! sizes
                 finally depth.modify (· - 1); unfold.set unfold₀
-              pure left.isEmpty
-            catch _ => pure false
-          if closed then return []
+              -- (no plan, or the atom is `False` at this constructor: `[]` for a segment from `some p`)
+              pure <| if (← left.anyM isUnplanned) ||
+                  !left.isEmpty && (← clashAssn (← unfoldAtom (← instantiateMVars a)).expr) then none
+                else some left
+            catch _ => pure none
+          if let some left := left? then
+            if left.isEmpty then return []
+            planned := planned.push (← saveState, ← (← caches).saveArith, left)
           s1.restore; restore1
+        if let #[(s2, restore2, left)] := planned then
+          let mode := (← caches).foldFacts
+          if (← mode.get) == .keep then
+            s2.restore; restore2
+            return left
+          mode.set .seen
     let qats := atoms Qi
     -- Preserve requested address knowledge before typed views hide byte metadata. Commit only
     -- an actual addition, so ordinary planning can retry without losing it at a later mismatch.
@@ -8987,6 +9015,14 @@ def closeViewed (g : MVarId) : TacticM (List MVarId) := do
     let g2 ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[P', t.appArg!])
     m.assign (← mkAppM ``EUpd.trans #[h, g2])
     return left.filter (· != m) ++ (← closeEntail g2.mvarId!)
+
+/-- The plan of `EUpd P Q` by `plan`, which left an update goal although a constructor fold had left only
+facts (`FoldFacts`), once more from the state `s` with that fold kept: its facts are the goals left. -/
+def planFoldFacts (s : Tactic.SavedState) (plan : TacticM (List MVarId)) : TacticM (List MVarId) := do
+  s.restore
+  let mode := (← caches).foldFacts
+  mode.set .keep
+  try plan finally mode.set .close
 
 /-- `closeViewed` leaves no goal. -/
 def closePre (g : MVarId) : TacticM Bool := return (← closeViewed g).isEmpty
@@ -11254,8 +11290,13 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         return (← isUpdGoal m) || !(← byPaths m)
       Report.leave g left "postcondition_not_proved" "postcondition" (some c)
         (some (mkConst (L.nm ``ret)))
+    (← caches).foldFacts.set .close
     let left ← entail
     if left.isEmpty then return []
+    -- (a retry of a return, with views or in a case of joined paths, leaves the update: that is how the
+    -- caller sees that the retry did not help; the return itself then has its last attempt)
+    let foldFacts := (← (← caches).foldFacts.get) == .seen && (← left.anyM isUpdGoal) &&
+      !(← (← caches).viewProg.get).any (·.1.isAppOfArity ``Pure.pure 4)
     let s1 ← saveState
     -- Rank against the original return, before any assignments by the failed entailment.
     -- Keep caller order within each bucket and across buckets for partial results.
@@ -11349,6 +11390,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       unfold.set true
       let left' ← try entail finally unfold.set false
       if left'.isEmpty then return []
+    -- (what a constructor fold leaves, `FoldFacts`)
+    if foldFacts then return ← planFoldFacts s entail
     s1.restore
     return left
   -- panic: the branch must be unreachable, unless it is an error the goal allows (`FErrTriple E`:
@@ -13285,6 +13328,7 @@ elab "fsym_entail" : tactic => do
     (← caches).wanted.set #[]
     let left ← closeEntail g
     if left.isEmpty then replaceMainGoal []; return
+    let foldFacts := (← (← caches).foldFacts.get) == .seen
     -- the views and the facts of the state's atoms (`entailRetry`): taken if it closes more
     let s1 ← saveState
     if ← left.anyM isUpdGoal then
@@ -13293,6 +13337,7 @@ elab "fsym_entail" : tactic => do
       let left2 ← left.flatMapM fun m => do
         if ← isUpdGoal m then return (← entailRetry m 3).getD [m] else return [m]
       unless ← left2.anyM isUpdGoal do replaceMainGoal left2; return
+      if foldFacts then replaceMainGoal (← planFoldFacts s (closeEntail g)); return
     else if t.isAppOfArity ``EUpd 2 then
       -- facts left: once more from the start with the facts of the state's atoms
       s.restore

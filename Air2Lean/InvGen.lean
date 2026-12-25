@@ -1434,6 +1434,8 @@ structure Fact where
   stands inside that cell's existential, whose variable is `var`. -/
   cell? : Option (Nat × String) := none
   var : String := "v"
+  /-- What the fact says at the exit, over the exit `r`: a fact of the exit post while it is kept. -/
+  post? : Option String := none
   deriving Inhabited
 
 /-- A resource of the invariant, in order. -/
@@ -1469,8 +1471,9 @@ structure Cand where
   facts : Array Fact
   owned : Array Owned
   meas : String
-  /-- The exit type, and the exit post's facts over the exit `r` and its value fact of each
-  written cell `k` (not candidates: the output's walk with the post checks them, `genLoop`). -/
+  /-- The exit type, and the exit post's facts over the exit `r` (besides those of the kept facts,
+  `Fact.post?`) and its value fact of each written cell `k` (not candidates: the output's walk with the
+  post checks them, `genLoop`). -/
   exit : String
   postFacts : Array String
   postCells : Array (Nat × String)
@@ -1541,9 +1544,10 @@ def Cand.body (c : Cand) (keep : Array Bool) (fact : Nat → String) : String :=
   c.assn ((kept.filter (c.facts[·]!.cell?.isNone)).map fact)
     fun k => (kept.filter fun i => (c.facts[i]!.cell?.map (·.1)) == some k).map fact
 
-/-- The exit post's body. -/
-def Cand.post (c : Cand) : String :=
-  c.assn c.postFacts.toList (owned := c.postOwned?.getD c.owned)
+/-- The exit post's body with the kept facts. -/
+def Cand.post (c : Cand) (keep : Array Bool) : String :=
+  let kept := (c.facts.zip keep).filterMap fun (f, k) => if k then f.post? else none
+  c.assn (c.postFacts ++ kept).toList (owned := c.postOwned?.getD c.owned)
     fun k => (c.postCells.filter (·.1 == k)).toList.map (·.2)
 
 /-- The family, as the file's record names it (a ghost measure is a list walk's). -/
@@ -1562,15 +1566,15 @@ def Cand.defs (c : Cand) (keep : Array Bool) (fact : Nat → String) (attr := ""
     {attr}def {c.name}.meas {c.binders}{c.measEntry}(s : {c.loc}) : Nat :=\n  {c.meas}\n"
 
 /-- The exit post `name.post`, prefixed with `attr`. -/
-def Cand.postDef (c : Cand) (attr := "") : String :=
+def Cand.postDef (c : Cand) (keep : Array Bool) (attr := "") : String :=
   s!"/-- The exit post of `{c.name}`: the loop exits with `r`, after all iterations. -/\n\
     {attr}def {c.name}.post {c.binders}(s0 : {c.loc}) {c.entry}(r : {c.exit} × {c.loc}) : \
-    FAssn :=\n  {c.post}\n"
+    FAssn :=\n  {c.post keep}\n"
 
 /-- The generated definitions with the kept facts and the exit post `name.post`, registered for
 `fsym`'s loop rule (`@[fsym_inv]`). -/
 def Cand.output (c : Cand) (keep : Array Bool) : String :=
-  s!"{c.pre}{c.defs keep (c.facts[·]!.text) "@[fsym_inv] "}\n{c.postDef "@[fsym_inv] "}"
+  s!"{c.pre}{c.defs keep (c.facts[·]!.text) "@[fsym_inv] "}\n{c.postDef keep "@[fsym_inv] "}"
 
 /-- The body takes a step (`Zig.tick`) in every run: its invariant holds the plain mode, and a
 walk that counts its steps pays each run with a credit. -/
@@ -1642,7 +1646,7 @@ def Cand.check (ns : Name) (c : Cand) (keep : Array Bool) (final := false) : Str
   -- A list walk (ghost measure): the step of `loop_ghost_ex`, which ends in the exit post at an
   -- exit, also while pruning (its exit moves to the post's lists).
   if c.ghost then
-    let text := if final then c.output keep else c.pre ++ defs ++ c.defs keep use ++ "\n" ++ c.postDef
+    let text := if final then c.output keep else c.pre ++ defs ++ c.defs keep use ++ "\n" ++ c.postDef keep
     return s!"{text}\n\
       set_option fsym.report true in\n\
       theorem {c.name}.houdini {c.tbinders}(s0 : {c.loc}) {c.entry}(s : {c.loc}) (n : Nat) :\n    \

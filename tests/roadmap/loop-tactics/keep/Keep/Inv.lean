@@ -1,4 +1,4 @@
--- air2lean-invgen: {"contracts":["Keep.node"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","b660a02149cf1aa62457884acbd80ca8927181174d7e0398e8d876225b807bbf"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","71a0e61fde14afa0b627b6233a0edda9d76f2fa2c1af8ab638b48c9e0c660abb"],["Air2Lean.InvGenMain","50a594935d71c8f725c74f1c8c6f5c9a99f9292442bc3be9acb2914e85c7d481"],["Air2Lean.InvGenOffer","c290c3bc81e4608ec6ea5b2141792668c157018fa6fe192d985f7c503c8d3bd8"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","323c148c2a1dfc960bc88ad8499fe6992ad8b81ef63f523c57720861541188c0"],["Air2Lean.InvGenSwept","ee1c84237a0ded410f47492ba2d25850398b88ff25607502f31effb0ce32254d"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"69c7b170300d5f434a115f3d88bebf792364614a3cfe3b5c999fd98a3df78332"},"inputs":[["tests/roadmap/loop-tactics/keep/Keep/Gen.lean","d97ecda816daf6179f354f8b8b82e8332fc3e59d8c2de618c37522d55fa1bde0"],["tests/roadmap/loop-tactics/keep/KeepSpec.lean","35e408e47951eec8f2d97e0d2c8f1d970c32f5f38d0222d3265e677204aa820c"]],"loops":[{"fingerprint":"385eccebe2490bab48d64cd3e2ffbc01b400764480c049c60be6e8c9771897f0","function":"everyOther","loop":"everyOther.loop6","none":"the cursor `it` does not go on to a pointer loaded from the node"},{"fingerprint":"240bf9a87972adbef5dc7fe7e46e05b61019ad80b400262ed415751713c6a645","function":"find","loop":"find.loop7","none":"an exit at a node (`break`, `return`): the walk ends before the list does"},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"34715a9dbb173ae1f46a8a09660099b9e99c369face590df6754d3ec437680f3","function":"largest","loop":"largest.loop8","pruned":[]},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"aa255ac66cf4e727931af6f50924de49505616d8e287ff78b6370d442e2cc635","function":"last","loop":"last.loop6","pruned":[]},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"6bec6a138b4b0acae6e472bc03516d59ea15bf1b6999ce940aca2a2aa86ba972","function":"smallest","loop":"smallest.loop14","pruned":[{"fact":"(s.best = none → ys.length = 0)","residual":"the kept facts do not establish the exit post `smallest.loop14.post`: `EUpd","walk":5}]}],"module":"Keep.Gen","namespace":"Keep","output":"bc5cb8185512895137cb314128ce4e71082789416f405670b41930c7bb2464b1","specs":["KeepSpec"],"version":3}
+-- air2lean-invgen: {"contracts":["Keep.node"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","92faa2393ca5073135ae10e18bed511086f54566256f447ed0153b03780d3435"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","ebd65dcb5fc3a07afd91de922927d04e29eae34a1b980d1bc149b34705208b50"],["Air2Lean.InvGenMain","50a594935d71c8f725c74f1c8c6f5c9a99f9292442bc3be9acb2914e85c7d481"],["Air2Lean.InvGenOffer","c290c3bc81e4608ec6ea5b2141792668c157018fa6fe192d985f7c503c8d3bd8"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","323c148c2a1dfc960bc88ad8499fe6992ad8b81ef63f523c57720861541188c0"],["Air2Lean.InvGenSwept","ee1c84237a0ded410f47492ba2d25850398b88ff25607502f31effb0ce32254d"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"ca561555e5c1a505ae98d735113849346411a24076da6f3f2d04532222c127de"},"inputs":[["tests/roadmap/loop-tactics/keep/Keep/Gen.lean","d97ecda816daf6179f354f8b8b82e8332fc3e59d8c2de618c37522d55fa1bde0"],["tests/roadmap/loop-tactics/keep/KeepSpec.lean","35e408e47951eec8f2d97e0d2c8f1d970c32f5f38d0222d3265e677204aa820c"]],"loops":[{"fingerprint":"385eccebe2490bab48d64cd3e2ffbc01b400764480c049c60be6e8c9771897f0","function":"everyOther","loop":"everyOther.loop6","none":"the cursor `it` does not go on to a pointer loaded from the node"},{"fingerprint":"240bf9a87972adbef5dc7fe7e46e05b61019ad80b400262ed415751713c6a645","function":"find","loop":"find.loop7","none":"an exit at a node (`break`, `return`): the walk ends before the list does"},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"34715a9dbb173ae1f46a8a09660099b9e99c369face590df6754d3ec437680f3","function":"largest","loop":"largest.loop8","pruned":[]},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"aa255ac66cf4e727931af6f50924de49505616d8e287ff78b6370d442e2cc635","function":"last","loop":"last.loop6","pruned":[]},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"6bec6a138b4b0acae6e472bc03516d59ea15bf1b6999ce940aca2a2aa86ba972","function":"smallest","loop":"smallest.loop14","pruned":[{"fact":"(s.best = none → ys.length = 0)","residual":"cand6 p1 (ys.reverse ++ i22 :: tail✝) s0\n  { best := s.best, best_prev := s.best_prev, best_val := s.best_val, before := some p, it := i45 } (i22 :: ys) tail✝\n  tail✝.length","walk":1}]}],"module":"Keep.Gen","namespace":"Keep","output":"c98f6514a70b6e1b3ec0635d6c2efbe65e02ac6c84f247e0e5e951ee3cead873","specs":["KeepSpec"],"version":3}
 import Keep.Gen
 import KeepSpec
 import ZigLean.Sep.Inv.Walked
@@ -118,9 +118,9 @@ the nodes passed, last first, with `smallest.loop14.step` for each, and `zs` the
     ⟪xs = ys.reverse ++ zs ∧
       zs.length = n ∧
       Known s.best ∧
+      Known s.best_prev ∧
       Known s.before ∧
-      (s.best = none → s.best_val = 4294967295) ∧
-      Known s.best_prev⟫ ⋆
+      (s.best = none → s.best_val = 4294967295)⟫ ⋆
     walked node Keep.smallest.loop14.step s0.it s0 s.it s ys ⋆
     listSeg node s.it none zs ⋆
     plain
@@ -130,8 +130,8 @@ the nodes passed, last first, with `smallest.loop14.step` for each, and `zs` the
   ⟪r.1 = smallestExit.br13 ∧
       r.2.it = none ∧
       Known r.2.best ∧
-      Known r.2.before ∧
-      Known r.2.best_prev⟫ ⋆
+      Known r.2.best_prev ∧
+      Known r.2.before⟫ ⋆
     walked node Keep.smallest.loop14.step s0.it s0 none r.2 xs.reverse ⋆
     plain
 
@@ -142,9 +142,9 @@ the nodes passed, last first, with `smallest.loop14.step` for each, and `zs` the
     ⟪xs = ys.reverse ++ zs ∧
       zs.length = n ∧
       Known s.best ∧
+      Known s.best_prev ∧
       Known s.before ∧
-      (s.best = none → s.best_val = 4294967295) ∧
-      Known s.best_prev⟫ ⋆
+      (s.best = none → s.best_val = 4294967295)⟫ ⋆
     walked node Keep.smallest.loop14.step s0.it s0 s.it s ys ⋆
     listSeg node s.it none zs
 
@@ -153,8 +153,8 @@ the nodes passed, last first, with `smallest.loop14.step` for each, and `zs` the
   ⟪r.1 = smallestExit.br13 ∧
       r.2.it = none ∧
       Known r.2.best ∧
-      Known r.2.before ∧
-      Known r.2.best_prev⟫ ⋆
+      Known r.2.best_prev ∧
+      Known r.2.before⟫ ⋆
     walked node Keep.smallest.loop14.step s0.it s0 none r.2 xs.reverse
 
 end Keep
