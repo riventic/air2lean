@@ -462,7 +462,8 @@ The proof of `reset`:
   per list (`chain_cap_le`, `count_spec`). `loop66` handles each list (`CTriple.loop`, `Inv66`:
   a list before its turn is its nodes of capacity `cu` or `cf`, after it `KeptAt` with the list's
   share `v` and that capacity, the kept size tied to the result `ok`): `loop78` gives every node
-  but the last back to the child (`loop78_ct`, `Inv78`: the nodes left hold at most the list's
+  but the last back to the child (`loop78_ct`, over a generated invariant, "the consuming walk" in
+  docs/invariant-synthesis.md: the nodes left are a suffix of the list, so they hold at most its
   capacity, and an empty walk had an empty list, of capacity `0`; the last node, `Last`, holds at
   most the capacity and a header), and the last is kept: given back if the list's share of
   the limit is just a header, kept as it is if it has that size, shrunk or grown in place by the

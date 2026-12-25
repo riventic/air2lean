@@ -70,7 +70,7 @@ defined by the cases of the node that a walk has passed last: the nodes that a w
 join it by the constructor, so `fsym` folds a node into it also when the layout `N` names neither
 the item nor the next pointer (what a call that frees the node leaves of it), where the update
 `listSeg_snoc_upd` has no atom to read them from. The generator states the nodes that a walk has
-handed to a call over it (`air2lean-invgen`, a list walk with a call). -/
+handed to a call over it (`air2lean-invgen`, the consuming walk). -/
 def listSegRev : Option Ptr → Option Ptr → List V → FAssn
   | hd, tl, [] => ⟪hd = tl⟫
   | hd, tl, v :: vs => FAssn.ex fun p => N p v tl ⋆ listSegRev hd (some p) vs

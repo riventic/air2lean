@@ -1518,6 +1518,8 @@ jobs:
           bash tests/roadmap/loop-tactics/offer/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Offer.log"
           # List walks whose locals keep nodes that they passed, the keeping walk (P09).
           bash tests/roadmap/loop-tactics/keep/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Keep.log"
+          # List walks that give each node away by a call, the consuming walk (P09).
+          bash tests/roadmap/loop-tactics/consume/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Consume.log"
 
       # P09 retranslation: the clients of the generated loop invariants, translated by the other
       # Zig versions and with permuted struct fields, need a regeneration and no hand edit.
