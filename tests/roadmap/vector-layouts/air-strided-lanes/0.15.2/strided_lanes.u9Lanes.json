@@ -922,5 +922,31 @@
    "abi_size": 6,
    "abi_align": 1
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 11,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 19,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 20,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 21,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

@@ -972,5 +972,31 @@
    "k": "other",
    "name": "anyopaque"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 7,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 19,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 25,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 26,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

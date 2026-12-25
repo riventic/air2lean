@@ -734,13 +734,5 @@
    ],
    "ret": 1
   }
- ],
- "projections": [
-  {
-   "global": 1,
-   "off": 1,
-   "path": [],
-   "tail": 1
-  }
  ]
 }

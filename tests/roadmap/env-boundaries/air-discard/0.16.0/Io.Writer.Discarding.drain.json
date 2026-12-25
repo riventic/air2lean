@@ -1711,5 +1711,37 @@
    "k": "other",
    "name": "fn (*Io.Writer, usize, usize) error{WriteFailed}!void"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 17,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 35,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 36,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 37,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 38,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

@@ -327,5 +327,13 @@
    "k": "other",
    "name": "anyopaque"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 11,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

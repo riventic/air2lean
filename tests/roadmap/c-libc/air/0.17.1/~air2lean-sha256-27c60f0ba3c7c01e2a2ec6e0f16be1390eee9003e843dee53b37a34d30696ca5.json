@@ -292,5 +292,13 @@
    "k": "other",
    "name": "fn ([*]u8, u8, usize) void"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 7,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

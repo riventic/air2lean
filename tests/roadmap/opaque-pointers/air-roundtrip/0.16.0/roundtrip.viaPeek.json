@@ -801,5 +801,31 @@
    "k": "other",
    "name": "fn (?*anyopaque) void"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 10,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 22,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 26,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 29,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

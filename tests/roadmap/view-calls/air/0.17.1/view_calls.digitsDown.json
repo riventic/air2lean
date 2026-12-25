@@ -482,5 +482,19 @@
    "k": "other",
    "name": "fn ([]const u8, *u8) error{NotDigit}!u8"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 9,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

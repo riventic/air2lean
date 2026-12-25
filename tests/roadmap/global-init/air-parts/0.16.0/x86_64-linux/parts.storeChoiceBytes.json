@@ -463,5 +463,15 @@
    "abi_size": 1,
    "abi_align": 1
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 12,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [],
+   "ret": 0
+  }
  ]
 }

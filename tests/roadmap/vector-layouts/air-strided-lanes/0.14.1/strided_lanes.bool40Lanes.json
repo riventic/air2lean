@@ -7425,5 +7425,31 @@
    "abi_size": 5,
    "abi_align": 1
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 50,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 56,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 57,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 58,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

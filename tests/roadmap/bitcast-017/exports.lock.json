@@ -12,7 +12,7 @@
     "air/0.17.1/bitcast017.vecToInt.json": "b473280d6ef7654e34bc392676694407943a346619a41e17a56475c4a815e9d8"
   },
   "compilers": {
-    "0.17.1": "d90d94701884f45a1ac685a0250c48b02483e5a23a8bf9c69acfef9edd37244c"
+    "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
   "manifest_sha256": "841c6c054d92428f56aa6acfa9c748dd78d9db1fc2f81fc73b3e29bc62293653",
   "schema": 1,

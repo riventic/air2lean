@@ -484,5 +484,13 @@
    "k": "other",
    "name": "fn (anyerror) u8"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 13,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

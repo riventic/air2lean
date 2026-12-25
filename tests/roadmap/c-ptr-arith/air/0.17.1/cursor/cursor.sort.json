@@ -1073,5 +1073,27 @@
    "k": "other",
    "name": "fn ([*c]c_uint) callconv(.c) void"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 12,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 14,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 0,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 2
+  }
  ]
 }

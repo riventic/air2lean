@@ -431,5 +431,19 @@
    "k": "other",
    "name": "fn (*anyopaque, []u8) void"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 8,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 15,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

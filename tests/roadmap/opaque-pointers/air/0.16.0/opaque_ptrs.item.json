@@ -335,5 +335,13 @@
    "name": "opaque_ptrs.Handle",
    "module": "root"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 8,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

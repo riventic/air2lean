@@ -160,5 +160,13 @@
    "k": "other",
    "name": "fn (u32) u32"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }
