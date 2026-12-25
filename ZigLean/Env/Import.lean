@@ -1,4 +1,4 @@
-import ZigLean.Env.Linux
+import ZigLean.Env.Bytes
 import ZigLean.External.Width
 
 /-!

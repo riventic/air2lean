@@ -1,0 +1,18 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}/wasm32",
+      "source": "host_imports.zig",
+      "filter": "host_imports.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "air/{version}/rule-import",
+      "source": "rule_import.zig",
+      "filter": "rule_import.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    }
+  ]
+}

@@ -1,6 +1,5 @@
 import ZigLean.Sep.Mem.Try
 import ZigLean.Sep.Core.ErrTriple
-import ZigLean.Sep.Os.EnvHost
 import ZigLean.Sep.Fsym.AutoAttr
 import ZigLean.Env.Boxhub
 
