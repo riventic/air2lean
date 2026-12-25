@@ -124,7 +124,7 @@ for v in 0.15.2 0.14.1; do
 import EventReuse.Group
 import Proofs.Threadsync.Deadline
 import Proofs.Threadsync.EventCode
-import ZigLean.Sep.Std.ThreadFutex
+import ZigLean.Sep.Std.ThreadFutexTimed
 
 namespace EventReuse.GroupSpec
 

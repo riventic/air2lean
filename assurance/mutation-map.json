@@ -2735,6 +2735,18 @@
           "anchor": "theorem next_early"
         },
         {
+          "path": "tests/roadmap/event-timed/EventTimed/Neg.lean",
+          "anchor": "theorem timeout_not_set"
+        },
+        {
+          "path": "tests/roadmap/event-timed/EventTimed/Neg.lean",
+          "anchor": "theorem never_times_out"
+        },
+        {
+          "path": "tests/roadmap/event-timed/EventTimed/Runs.lean",
+          "anchor": "theorem measure_overflow_run"
+        },
+        {
           "path": "tests/roadmap/event-reuse/EventReuse/TimedNeg.lean",
           "anchor": "theorem timeout_not_set"
         },
@@ -2953,6 +2965,36 @@
         {
           "name": "event-reset-stores-set",
           "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-timeout-without-recheck",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "futex-no-time-left-returns",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "timer-since-swapped",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-timeout-not-passed",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-timed-out-returns",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-timer-wall-clock",
+          "path": "tests/roadmap/event-timed/mutations.py",
           "category": "invariant-transfer"
         },
         {

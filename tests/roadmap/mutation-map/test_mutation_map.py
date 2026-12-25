@@ -33,6 +33,7 @@ def load(name, path):
 mm = load('mutation_map', 'scripts/mutation-map.py')
 runner = load('q02_mutants', 'tests/roadmap/mutation-map/mutants.py')
 helper = load('mutation_kill_log', 'scripts/mutation_kill_log.py')
+lean_mutant = load('lean_mutant', 'scripts/lean_mutant.py')
 
 
 def mock_env(**values):
@@ -476,6 +477,19 @@ class Runner(unittest.TestCase):
             for kill in kills:
                 cls, method = kill.split('.')
                 self.assertTrue(hasattr(getattr(module, cls), method), (name, kill))
+
+
+class LeanMutant(unittest.TestCase):
+    def test_error_belongs_to_the_declaration_of_its_command(self):
+        lines = ['theorem a : p := by', '  tac', '', '/-- The doc of', '`b`. -/', '@[simp]',
+                 'theorem b : q := by', '  tac', '', 'set_option maxHeartbeats 1 in', 'def c := 1']
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'M.lean'
+            source.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+            for line, name in [(1, 'a'), (2, 'a'), (4, 'b'), (6, 'b'), (7, 'b'), (8, 'b'), (10, 'c'), (11, 'c')]:
+                self.assertEqual(lean_mutant.error_decls(f'{source}:{line}:0: error: x', source),
+                                 ({name}, []), line)
+            self.assertEqual(lean_mutant.error_decls('N.lean:1:0: error: x', source)[0], set())
 
 
 if __name__ == '__main__':
