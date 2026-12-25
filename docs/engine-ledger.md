@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 280 rows, 50 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 281 rows, 51 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -74,6 +74,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return | P09 (counting wrapper, claude/invgen-wrapper) | - | None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
 | [match-on-pair-component](#row-match-on-pair-component) | A match of the state on a component of the returned pair is not split | P09 (review of #1465, claude/p09-items) | `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean` | In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split. |
+| [publish-pointer-word](#row-publish-pointer-word) | No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it | M01 lane G4a2 (2026-12-25) | `Proofs/Atomics/PtrPublish.lean` | Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected. |
 
 ## Closed rows
 
@@ -3255,3 +3256,16 @@ Request: **`closeEntail` splits a `match` of the state or the postcondition only
 Workaround sites: `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean`
 
 Deletion plan: In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split.
+
+<a id="row-publish-pointer-word"></a>
+### #publish-pointer-word No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it
+
+Status: **open**. Requester: M01 lane G4a2 (2026-12-25).
+
+Progress: Open. The reproducer below is kernel-checked; the design is in the request. `heapWord` of tests/roadmap/big-endian, the other program of group G4a, no longer needs the std model.
+
+Request: `Conc.Word.Ok` (ZigLean/Conc/Base/Word.lean) asks that the word's bytes and each of its messages decode as an integer, but a pointer's bytes are provenance bytes and no integer. Reproducer: `theorem ptr_not_word (W : Conc.Word 64 8) (h : curBytes m W.b W.o 8 = Enc.encode (some p : Option Ptr)) : ¬ W.Ok m A`, from `(intOfBytes 64 (Enc.encode (some p : Option Ptr))).run ≠ some (.ok v)` (`simp [Enc.encode, intOfBytes, byteBits]` with `Array.finRange 8` as a literal). So `atomicStorePtrC`/`atomicLoadPtrC` at a shared word have no rule, and `ScWords` covers `seq_cst` integer ops only and moves no resource. Wanted, as library lemmas and `@[fsym]` rules in the existing judgments: (1) the value clause of `Word.Ok` as a parameter `V : Array Byte → Prop` with today's integer decoder as the default, so that words of `Ptr` and `Option Ptr` share the native lemmas of ZigLean/Sep/Sync/Word.lean; (2) a `LocDisc` instance for stores ordered by happens-before; (3) the load and store lemmas over `atomicLoadPtrAt_ok`/`atomicStorePtrAt_ok` (ZigLean/Conc/PtrAtomicLemmas.lean); (4) a protocol component for words with writes of any order: each thread has a view (the writes known to happen before it), a store gives a resource `Q v` to the rest, an acquire load of a release store raises the view, and a thread whose view covers the write takes `Q v`, for every `Q`. A relaxed store must not let the load take it. The parts, spawn and join steps should be shared with `ScWords`, not copied.
+
+Workaround sites: `Proofs/Atomics/PtrPublish.lean`
+
+Deletion plan: Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected.

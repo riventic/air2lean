@@ -452,14 +452,19 @@ FIXTURES = [
     # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
     # structs with a float field), padded_packed.zig (packed types with padding bytes),
     # vector_lanes.zig (vectors in memory), wide_align.zig (the targets' alignment caps),
-    # agg_bytes.zig (the bytes of aggregates) and f80.zig (`f80` in memory) per Zig version and
-    # target.
+    # agg_bytes.zig (the bytes of aggregates), f80.zig (`f80` in memory), heap_word.zig (an atomic
+    # word from any allocator) and heap_word_run.zig (from the translated FixedBufferAllocator)
+    # per Zig version and target.
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
-     ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
-    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"),
-                     ("PaddedPacked", "padded_packed"), ("VectorLanes", "vector_lanes"),
-                     ("WideAlign", "wide_align"), ("AggBytes", "agg_bytes"), ("F80", "f80"))
+     ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}.", *mode],
+     "exact")
+    for lib, src, mode in (("Names", "names", []), ("PackedBits", "packed_bits", []),
+                           ("PaddedPacked", "padded_packed", []),
+                           ("VectorLanes", "vector_lanes", []), ("WideAlign", "wide_align", []),
+                           ("AggBytes", "agg_bytes", []), ("F80", "f80", []),
+                           ("HeapWord", "heap_word", OPEN_ALLOCATOR),
+                           ("HeapWordRun", "heap_word_run", ["--allocator-model", "translated"]))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [

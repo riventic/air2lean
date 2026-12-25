@@ -1332,50 +1332,49 @@ failure, `weakCasPtrCount_le`, `weakCasCount_le`): its pick keeps both (`CTriple
 the rule of a pointer one takes the pick and the op together (`CTriple.weakCasPtr`), since the
 spurious failure is the newest message only in a covered memory. -/
 
-/-- The bytes of an owned 8-byte word (`apts`, `aptsE` and their `W` forms). -/
-def OwnedWord (p : Ptr) (r : Res) : Prop :=
-  ∃ A S K bs tg, bs.size = 8 ∧ abytesAt p A S K bs tg r
+/-- The bytes of an owned `n`-bit word: `apts`, `aptsE` and their `W` forms (`n = 64`), or plain
+owned bytes of its size (`AtomicBytes.lean`). -/
+def OwnedWord (n : Nat) (p : Ptr) (r : Res) : Prop :=
+  0 < intSize n ∧ ∃ A S K bs tg, bs.size = intSize n ∧ abytesAt p A S K bs tg r
 
-theorem apts_owned {p : Ptr} {v : BitVec 64} {r : Res} (h : apts p v r) : OwnedWord p r :=
-  let ⟨A, S, K, bs, _, _, hsz, _, hab⟩ := h; ⟨A, S, K, bs, _, hsz, hab⟩
+theorem apts_owned {p : Ptr} {v : BitVec 64} {r : Res} (h : apts p v r) : OwnedWord 64 p r :=
+  let ⟨A, S, K, bs, _, _, hsz, _, hab⟩ := h; ⟨by decide, A, S, K, bs, _, hsz, hab⟩
 
 theorem aptsE_owned {α : Type} [Enc α] {p : Ptr} {v : α} {r : Res} (h : aptsE p v r) :
-    OwnedWord p r :=
-  let ⟨A, S, K, bs, _, _, hsz, _, hab⟩ := h; ⟨A, S, K, bs, _, hsz, hab⟩
+    OwnedWord 64 p r :=
+  let ⟨A, S, K, bs, _, _, hsz, _, hab⟩ := h; ⟨by decide, A, S, K, bs, _, hsz, hab⟩
 
-theorem wpts_owned {p : Ptr} {v : BitVec 64} {r : Res} (h : wpts p v r) : OwnedWord p r :=
-  let ⟨A, S, K, bs, tg, _, _, hsz, _, hab⟩ := h; ⟨A, S, K, bs, tg, hsz, hab⟩
+theorem wpts_owned {p : Ptr} {v : BitVec 64} {r : Res} (h : wpts p v r) : OwnedWord 64 p r :=
+  let ⟨A, S, K, bs, tg, _, _, hsz, _, hab⟩ := h; ⟨by decide, A, S, K, bs, tg, hsz, hab⟩
 
 theorem wptsE_owned {α : Type} [Enc α] {p : Ptr} {v : α} {r : Res} (h : wptsE p v r) :
-    OwnedWord p r :=
-  let ⟨A, S, K, bs, tg, _, _, hsz, _, hab⟩ := h; ⟨A, S, K, bs, tg, hsz, hab⟩
+    OwnedWord 64 p r :=
+  let ⟨A, S, K, bs, tg, _, _, hsz, _, hab⟩ := h; ⟨by decide, A, S, K, bs, tg, hsz, hab⟩
 
 section Count
 
-variable {m : Mem} {r rF : Res} {p : Ptr}
+variable {m : Mem} {r rF : Res} {p : Ptr} {n al : Nat}
 
 /-- `newest_before` at the access of a prepared atomic op (its `locIdx` after its record). -/
 theorem newest_at (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) {b o : Nat} {blk : Block}
-    (hacc : m.access p (intSize 64) 8 = pure (b, blk, o)) {k : AccessKind} {li : Nat} {m₁ : Mem}
-    (hl : ((locIdx b o (intSize 64)).run (m.recordAt b o (intSize 64) k)).run = some (.ok (li, m₁))) :
+    (hmc : m.MsgCov) (hw : OwnedWord n p r) {b o : Nat} {blk : Block}
+    (hacc : m.access p (intSize n) al = pure (b, blk, o)) {k : AccessKind} {li : Nat} {m₁ : Mem}
+    (hl : ((locIdx b o (intSize n)).run (m.recordAt b o (intSize n) k)).run = some (.ok (li, m₁))) :
     0 < (m₁.atomics[li]!).msgs.size ∧
       VClock.le ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!).clock
         (m₁.clocks[m₁.current]!) = true := by
-  obtain ⟨A, S, K, bs, tg, hsz, hab⟩ := hw
+  obtain ⟨h0, A, S, K, bs, tg, hsz, hab⟩ := hw
   obtain ⟨hpb, -, -, -, -, -, rfl⟩ := access_eq hacc
-  rw [intSize_64] at hl
-  exact newest_before hh hc.1 ho hmc hc.2.1 hab hsz hpb hl
+  exact newest_before hh hc.1 ho hmc hc.2.1 hab hsz hpb hl h0
 
 theorem floor_at (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) {b o : Nat} {blk : Block}
-    (hacc : m.access p (intSize 64) 8 = pure (b, blk, o)) {k : AccessKind} {li : Nat} {m₁ : Mem}
-    (hl : ((locIdx b o (intSize 64)).run (m.recordAt b o (intSize 64) k)).run = some (.ok (li, m₁))) :
+    (hmc : m.MsgCov) (hw : OwnedWord n p r) {b o : Nat} {blk : Block}
+    (hacc : m.access p (intSize n) al = pure (b, blk, o)) {k : AccessKind} {li : Nat} {m₁ : Mem}
+    (hl : ((locIdx b o (intSize n)).run (m.recordAt b o (intSize n) k)).run = some (.ok (li, m₁))) :
     floorPos m₁ li = (m₁.atomics[li]!).msgs.size - 1 := by
-  obtain ⟨A, S, K, bs, tg, hsz, hab⟩ := hw
+  obtain ⟨h0, A, S, K, bs, tg, hsz, hab⟩ := hw
   obtain ⟨hpb, -, -, -, -, -, rfl⟩ := access_eq hacc
-  rw [intSize_64] at hl
-  exact floor_newest hh hc.1 ho hmc hc.2.1 hab hsz hpb hl
+  exact floor_newest hh hc.1 ho hmc hc.2.1 hab hsz hpb hl h0
 
 theorem access_of_accessW {n a : Nat} {x : BlockId × Block × Nat}
     (h : m.accessW p n a = pure x) : m.access p n a = pure x :=
@@ -1383,8 +1382,8 @@ theorem access_of_accessW {n a : Nat} {x : BlockId × Block × Nat}
 
 /-- An atomic load or RMW of an owned word has one option. -/
 theorem loadPrep_count_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) (ord : AtomicOrder) (rmw : Bool) :
-    optCount ((·.2) <$> loadPrep 64 ord 8 p rmw) m ≤ 1 := by
+    (hmc : m.MsgCov) (hw : OwnedWord n p r) (ord : AtomicOrder) (rmw : Bool) :
+    optCount ((·.2) <$> loadPrep n ord al p rmw) m ≤ 1 := by
   refine optCount_snd_le (Nat.le_refl 1) fun li opts m' hrun => ?_
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := loadPrep_ok hrun
   cases rmw <;> simp only [Bool.false_eq_true, ↓reduceIte] at hacc hl
@@ -1392,32 +1391,32 @@ theorem loadPrep_count_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.c
   · exact Nat.le_trans loadOpts_size_le (readOpts_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl))
 
 theorem loadCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) (ord : AtomicOrder) : loadCount 64 ord 8 p m ≤ 1 :=
+    (hmc : m.MsgCov) (hw : OwnedWord n p r) (ord : AtomicOrder) : loadCount n ord al p m ≤ 1 :=
   loadPrep_count_le hh hc ho hmc hw ord false
 
 theorem rmwCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) (ord : AtomicOrder) : rmwCount 64 ord 8 p m ≤ 1 :=
+    (hmc : m.MsgCov) (hw : OwnedWord n p r) (ord : AtomicOrder) : rmwCount n ord al p m ≤ 1 :=
   loadPrep_count_le hh hc ho hmc hw ord true
 
 /-- An atomic store to an owned word has one place. -/
 theorem storeCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) (ord : AtomicOrder) : storeCount 64 ord 8 p m ≤ 1 := by
+    (hmc : m.MsgCov) (hw : OwnedWord n p r) (ord : AtomicOrder) : storeCount n ord al p m ≤ 1 := by
   refine optCount_snd_le (Nat.le_refl 1) fun li opts m' hrun => ?_
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := storePrep_ok hrun
   exact Nat.le_trans storeSlots_size_le (writeSlots_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl))
 
 /-- The readable messages of a `cmpxchg` at an owned word: one. -/
 theorem casReadPrep_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) {li : Nat} {readable : Array Nat} {m' : Mem}
-    (hrun : ((casReadPrep 64 8 p).run m).run = some (.ok ((li, readable), m'))) :
+    (hmc : m.MsgCov) (hw : OwnedWord n p r) {li : Nat} {readable : Array Nat} {m' : Mem}
+    (hrun : ((casReadPrep n al p).run m).run = some (.ok ((li, readable), m'))) :
     readable.size ≤ 1 := by
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := casReadPrep_ok hrun
   exact readOpts_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl)
 
 /-- A strong `cmpxchg` of an owned word has one option. -/
 theorem casCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) (succ fail : AtomicOrder) (expected : BitVec 64) :
-    casCount 64 succ fail 8 p expected m ≤ 1 := by
+    (hmc : m.MsgCov) (hw : OwnedWord n p r) (succ fail : AtomicOrder) (expected : BitVec n) :
+    casCount n succ fail al p expected m ≤ 1 := by
   refine optCount_snd_le (Nat.le_refl 1) fun li opts m' hrun => ?_
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := casPrep_ok hrun
   exact Nat.le_trans Array.size_filter_le
@@ -1426,7 +1425,7 @@ theorem casCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current
 /-- A strong pointer `cmpxchg` of an owned word has one option. -/
 theorem casPtrCount_le {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α]
     {succ fail : AtomicOrder} (hh : Holds m r rF)
-    (hc : m.FConc) (ho : m.OwnsRes m.current r) (hmc : m.MsgCov) (hw : OwnedWord p r)
+    (hc : m.FConc) (ho : m.OwnsRes m.current r) (hmc : m.MsgCov) (hw : OwnedWord 64 p r)
     (expected : α) : casPtrCount succ fail 8 p expected m ≤ 1 := by
   refine optCount_snd_le (Nat.le_refl 1) fun li opts m' hrun => ?_
   unfold casPtrPrep at hrun
@@ -1452,7 +1451,7 @@ theorem two_filters {xs : Array Nat} (h : xs.size ≤ 1) {f g : Nat → Bool} {�
 failure. -/
 theorem weakCasPtrCount_le {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α]
     {succ fail : AtomicOrder} (hh : Holds m r rF)
-    (hc : m.FConc) (ho : m.OwnsRes m.current r) (hmc : m.MsgCov) (hw : OwnedWord p r)
+    (hc : m.FConc) (ho : m.OwnsRes m.current r) (hmc : m.MsgCov) (hw : OwnedWord 64 p r)
     (expected : α) : weakCasPtrCount succ fail 8 p expected m ≤ 2 := by
   refine optCount_snd_le (by decide) fun li opts m' hrun => ?_
   unfold weakCasPtrPrep at hrun
@@ -1466,8 +1465,8 @@ theorem weakCasPtrCount_le {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal �
 
 /-- A weak `cmpxchg` of an owned word has two options at most. -/
 theorem weakCasCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) (succ fail : AtomicOrder) (expected : BitVec 64) :
-    weakCasCount 64 succ fail 8 p expected m ≤ 2 := by
+    (hmc : m.MsgCov) (hw : OwnedWord n p r) (succ fail : AtomicOrder) (expected : BitVec n) :
+    weakCasCount n succ fail al p expected m ≤ 2 := by
   refine optCount_snd_le (by decide) fun li opts m' hrun => ?_
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := weakCasPrep_ok hrun
   rw [weakCasOpts_eq]
@@ -1475,9 +1474,9 @@ theorem weakCasCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.cur
 
 /-- At an owned word the happens-before floor alone is the newest message. -/
 theorem hbFloor_at (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) {b o : Nat} {blk : Block}
-    (hacc : m.access p (intSize 64) 8 = pure (b, blk, o)) {k : AccessKind} {li : Nat} {m₁ : Mem}
-    (hl : ((locIdx b o (intSize 64)).run (m.recordAt b o (intSize 64) k)).run = some (.ok (li, m₁))) :
+    (hmc : m.MsgCov) (hw : OwnedWord n p r) {b o : Nat} {blk : Block}
+    (hacc : m.access p (intSize n) al = pure (b, blk, o)) {k : AccessKind} {li : Nat} {m₁ : Mem}
+    (hl : ((locIdx b o (intSize n)).run (m.recordAt b o (intSize n) k)).run = some (.ok (li, m₁))) :
     (m₁.atomics[li]!).msgs.size - 1 ≤ hbFloorPos m₁ li := by
   obtain ⟨hpos, hle⟩ := newest_at hh hc ho hmc hw hacc hl
   have hj : (m₁.atomics[li]!).msgs.size - 1 < (m₁.atomics[li]!).msgs.size := by omega
@@ -1491,7 +1490,7 @@ theorem hbFloor_at (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current 
 
 /-- An `unordered` load of an owned word has one option. -/
 theorem unorderedCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) : unorderedCount 8 8 p m ≤ 1 := by
+    (hmc : m.MsgCov) (hw : OwnedWord 64 p r) : unorderedCount 8 8 p m ≤ 1 := by
   refine optCount_snd_le (Nat.le_refl 1) fun li opts m' hrun => ?_
   obtain ⟨b, blk, o, hacc, hl, rfl⟩ := unorderedPrep_ok hrun
   have hge := hbFloor_at hh hc ho hmc hw (b := b) (o := o) (blk := blk) hacc
@@ -1502,7 +1501,7 @@ theorem unorderedCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.c
 
 /-- An `unordered` store to an owned word has one place. -/
 theorem unorderedStoreCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) : unorderedStoreCount 8 8 p m ≤ 1 := by
+    (hmc : m.MsgCov) (hw : OwnedWord 64 p r) : unorderedStoreCount 8 8 p m ≤ 1 := by
   refine optCount_snd_le (Nat.le_refl 1) fun li slots m' hrun => ?_
   obtain ⟨b, blk, o, hacc, hl, rfl⟩ := unorderedStorePrep_ok hrun
   have hge := hbFloor_at hh hc ho hmc hw (b := b) (o := o) (blk := blk) (access_of_accessW hacc)
