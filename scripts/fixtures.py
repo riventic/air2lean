@@ -388,6 +388,9 @@ def make_workspace(kind: str, name: str, src: Path, rejections: bool = False) ->
     if rejections:
         (workspace / "rejection").mkdir(exist_ok=True)
         shutil.copy(REJECTION_LAKEFILE, workspace / "rejection")
+    # The toolchain of the root package: Lake would write it and then stop to be started again, which
+    # it does by itself only under Elan.
+    shutil.copy(ROOT / "lean-toolchain", workspace)
     # Lake's record of the requirements, which may be those of an earlier manifest: Lake writes it again.
     (workspace / "lake-manifest.json").unlink(missing_ok=True)
     check_names(workspace)

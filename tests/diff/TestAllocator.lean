@@ -95,7 +95,7 @@ def live (state : Ptr) : MemM Nat := do
 def liveSizes (state : Ptr) : MemM (List Nat) := do
   let items := (← load test_allocator_TestAllocator 8 state).live.items
   (List.range items.len.toNat).mapM fun i => do
-    return (← load Slice 8 (items.ptr.add (Enc.size Slice * i))).len.toNat
+    return (← load Slice 8 (items.ptr.add (Enc.size Slice * i : Nat))).len.toNat
 
 /-- One run of `main`, a call of the program with the spawn targets' `dispatch`, on one schedule:
 at most `fuel` turns, and every wait and pick takes its first choice. -/

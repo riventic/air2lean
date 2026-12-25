@@ -58,14 +58,15 @@ def observe (zero : Bool) (name : String) (cap : Nat) (failures : Array Nat) (si
 
 end
 
-/-- `overflow.zig`: `n + 1` overflows and the program panics before it calls its allocator. The
-environment is the closed one, in which every call through a vtable is `.illegal`, not a panic. -/
+/-- `overflow.zig`: `n + 1` overflows and the program panics ("integer overflow") before it calls
+its allocator. The environment is the closed one, in which every call through a vtable is
+`.illegal`, not an overflow. -/
 def overflow : IO Unit := do
   letI : Ext := Ext.closed
   match ((TestAllocator.run dispatch
       (makeByte ⟨⟨none, 8⟩, ⟨none, 8⟩⟩ (BitVec.allOnes 64))).run (TestAllocator.mem0 globals0)).run with
-  | some (.error .panic) => IO.println "overflow-before-allocation"
-  | _ => throw (IO.userError "maximum usize must panic before allocation")
+  | some (.error .overflow) => IO.println "overflow-before-allocation"
+  | _ => throw (IO.userError "maximum usize must overflow before allocation")
 
 def main : IO Unit := do
   observe true "zero-sentinel" 64 #[] [0, 1, 8] [true, true, true]

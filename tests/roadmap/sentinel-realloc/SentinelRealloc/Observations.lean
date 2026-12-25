@@ -25,7 +25,7 @@ def hex2 (v : BitVec 8) : String :=
 
 /-- The bytes `0..n` of `s` in hex; `-` for none. -/
 def hex (s : Slice) (n : Nat) : MemM String := do
-  let bytes ← (List.range n).mapM fun i => load (BitVec 8) 1 (s.ptr.add i)
+  let bytes ← (List.range n).mapM fun (i : Nat) => load (BitVec 8) 1 (s.ptr.add i)
   pure (if n = 0 then "-" else String.join (bytes.map hex2))
 
 /-- Fill `n` payload bytes with `a, b, ...`, apply `op`, read only defined bytes, release: the
