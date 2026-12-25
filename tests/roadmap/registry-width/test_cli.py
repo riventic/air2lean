@@ -103,8 +103,10 @@ def host_import_cases(exe, tmp, version):
     assert "host_log" in done.stderr, done.stderr
     report = subprocess.run([exe, "--diagnostics-json", str(HERE / "air" / air)], capture_output=True,
                             text=True, timeout=120, check=False)
-    codes = {d["code"] for d in json.loads(report.stdout)["diagnostics"]}
-    assert report.returncode == 1 and codes == {"CALLEE_EXTERN_UNBOUND"}, (air, codes)
+    found = json.loads(report.stdout)["diagnostics"]
+    # The function's own finding, and the program's with the same cause.
+    assert report.returncode == 1 and all("host_log" in d["message"] for d in found), (air, found)
+    assert "CALLEE_EXTERN_UNBOUND" in {d["code"] for d in found}, (air, found)
 
 
 def main(exe):
