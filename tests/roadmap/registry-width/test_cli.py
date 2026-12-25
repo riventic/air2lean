@@ -79,6 +79,10 @@ def width_cases(exe, tmp, version):
         for value in (32, 16, "64", True, None):
             rejects(lambda r, s=symbol, v=value: row(r, s).update(pointer_width=v), "pointer_width")
 
+    # A model that relies on a built-in model of 64-bit targets.
+    rejects(lambda r: row(r, "filler.fill").update(dependencies=["Thread.join"]),
+            "semantic dependency 'Thread.join' is outside the 32-bit pointer model")
+
     # The 64-bit `usize` as the length, and as the result.
     wide = row(rows["x86_64"], "extern:fill_bytes")["signature"]
 
