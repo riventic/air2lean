@@ -298,7 +298,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_2698",
+   "name": "os.linux.timespec__struct_2747",
    "module": "std",
    "layout": "extern",
    "fields": [

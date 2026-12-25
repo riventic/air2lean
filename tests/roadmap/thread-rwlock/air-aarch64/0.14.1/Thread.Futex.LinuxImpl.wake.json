@@ -160,7 +160,7 @@
      "ty": 8,
      "callee": {
       "ty": 9,
-      "func": "math.cast__anon_8074",
+      "func": "math.cast__anon_8122",
       "module": "std",
       "instance_key": "a53e37896042e980cf5ca47cddce5813b39d01bab4a9c235adc8a50423b01d14",
       "noreturn": false
@@ -555,7 +555,7 @@
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_1900",
+   "name": "os.linux.E__enum_1936",
    "module": "std",
    "tag": 18,
    "exhaustive": false,
@@ -1166,7 +1166,7 @@
   },
   {
    "k": "other",
-   "name": "fn (usize) os.linux.E__enum_1900"
+   "name": "fn (usize) os.linux.E__enum_1936"
   },
   {
    "k": "other",

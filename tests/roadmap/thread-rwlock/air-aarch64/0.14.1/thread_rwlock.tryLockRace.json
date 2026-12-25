@@ -42,7 +42,7 @@
  "src": {
   "file": "thread_rwlock.zig",
   "module": "thread_rwlock",
-  "decl_line": 93
+  "decl_line": 103
  },
  "params": [],
  "noalias": [],
@@ -227,7 +227,7 @@
    "ty": 15,
    "callee": {
     "ty": 16,
-    "func": "Thread.spawn__anon_1679",
+    "func": "Thread.spawn__anon_1704",
     "module": "std",
     "instance_key": "f62317f0f64881cde65a0ac3e58cddb853c76aad6c01e751fed7f97d1bd85642",
     "noreturn": false,
@@ -980,7 +980,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_761)",
+   "name": "atomic.Value(Thread.Completion__enum_785)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -1047,7 +1047,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_761",
+   "name": "Thread.Completion__enum_785",
    "module": "std",
    "tag": 48,
    "exhaustive": true,

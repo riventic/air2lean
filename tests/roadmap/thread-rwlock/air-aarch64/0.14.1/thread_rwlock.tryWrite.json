@@ -42,7 +42,7 @@
  "src": {
   "file": "thread_rwlock.zig",
   "module": "thread_rwlock",
-  "decl_line": 81
+  "decl_line": 91
  },
  "params": [
   0

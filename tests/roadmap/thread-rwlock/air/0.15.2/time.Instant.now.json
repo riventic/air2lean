@@ -331,7 +331,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_2599",
+   "name": "os.linux.timespec__struct_2648",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -358,7 +358,7 @@
   },
   {
    "k": "other",
-   "name": "fn (os.linux.clockid_t) error{Unexpected,UnsupportedClock}!os.linux.timespec__struct_2599"
+   "name": "fn (os.linux.clockid_t) error{Unexpected,UnsupportedClock}!os.linux.timespec__struct_2648"
   },
   {
    "k": "bool",

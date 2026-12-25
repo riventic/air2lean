@@ -78,7 +78,7 @@
  "types": [
   {
    "k": "enum",
-   "name": "os.linux.E__enum_1963",
+   "name": "os.linux.E__enum_1999",
    "module": "std",
    "tag": 4,
    "exhaustive": false,

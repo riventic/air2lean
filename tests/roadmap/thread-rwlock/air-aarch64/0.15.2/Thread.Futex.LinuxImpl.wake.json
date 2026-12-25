@@ -587,7 +587,7 @@
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_1963",
+   "name": "os.linux.E__enum_1999",
    "module": "std",
    "tag": 21,
    "exhaustive": false,
@@ -1198,7 +1198,7 @@
   },
   {
    "k": "other",
-   "name": "fn (usize) os.linux.E__enum_1963"
+   "name": "fn (usize) os.linux.E__enum_1999"
   },
   {
    "k": "noreturn"
