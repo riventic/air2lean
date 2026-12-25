@@ -46,11 +46,6 @@ theorem operand_withBody (env : Env) (v : Val) : operand (f.withBody b) env v = 
 
 theorem cellVal_withBody (env : Env) (v : Val) : cellVal (f.withBody b) env v = cellVal f env v := rfl
 
-theorem allocVal_withBody [Monad M] [BodyMonad M Tgt] {i : Inst}
-    (h : copyAlloc (f.withBody b) i.id i.ty = copyAlloc f i.id i.ty) (size align : Nat) :
-    (allocVal (f.withBody b) i size align : StateT Frame M Value) = allocVal f i size align := by
-  simp only [allocVal, h]
-
 theorem refStore_withBody (env : Env) (p v : Val) :
     refStore (f.withBody b) env p v = refStore f env p v := rfl
 
@@ -72,6 +67,18 @@ theorem pointee_withBody (t : TyId) : pointee? (f.withBody b) t = pointee? f t :
 theorem layoutOf_withBody : layoutOf (f.withBody b) = layoutOf f := rfl
 
 theorem ptrAlignOf_withBody (t : TyId) : ptrAlignOf (f.withBody b) t = ptrAlignOf f t := rfl
+
+/-- An `alloc` that has the same class with the body `b` binds the same address in the same frame. -/
+theorem allocVal?_withBody (c : Ctx M) {i : Inst}
+    (h : copyAlloc (c.func.withBody b) i.id i.ty = copyAlloc c.func i.id i.ty) :
+    allocVal? { c with func := c.func.withBody b } i = allocVal? c i := by
+  simp only [allocVal?, h]
+
+/-- An `alloc` that has the same class with the body `b` has the same stack block. -/
+theorem slotOf_withBody {i : Inst} (hr : regAlloc (f.withBody b) i.id = regAlloc f i.id)
+    (h : copyAlloc (f.withBody b) i.id i.ty = copyAlloc f i.id i.ty) :
+    slotOf (f.withBody b) i = slotOf f i := by
+  simp only [slotOf, hr, h, pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody]
 
 theorem caseHit_withBody (env : Env) (s : Bool) {w : Nat} (x : BitVec w) (sc : SwitchCase) :
     caseHit (f.withBody b) env s x sc = caseHit f env s x sc := rfl
@@ -211,10 +218,9 @@ theorem execFunc_prog (p q : Prog) (o : Oracle M) (f : Func) (args : List Value)
   have hl : q.ticked f.name = p.ticked f.name := congrArg TickPolicy.loop h
   have he : q.entryTicked f.name = p.entryTicked f.name := congrArg TickPolicy.entry h
   have hf : q.framed f.name = p.framed f.name := congrArg TickPolicy.frame h
-  have hb := execBody_prog ⟨p, f, args, o, fun _ => none⟩ q hl f.body.toList (fun _ => none)
-  simp only [execFunc, he, hf]
+  have hb := fun slots => execBody_prog ⟨p, f, args, o, fun _ => none, slots⟩ q hl f.body.toList (fun _ => none)
   simp only at hb
-  rw [hb]
+  simp only [execFunc, he, hf, hb]
 
 end Prog
 
@@ -363,22 +369,25 @@ theorem runConc_map (Tgt : Type) [SpawnTargets Tgt] (p q : Prog) (names conc : L
     have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
     rw [runConc_of_lookup hn hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
 
-/-- **A relation of the bodies is a relation of the functions**: `f` and `f` with the body `b`, whose
-bodies run in the relation `r` from the empty frame and environment. The argument check, the entry
+/-- **A relation of the bodies is a relation of the functions**: `f` and `f` with the body `b`, which
+have the same stack blocks, and whose bodies run in the relation `r` from the empty frame and
+environment at every placement of the blocks. The argument check, the entry
 tick, the frame's charge and the frees at the return read nothing of the body. -/
 theorem execFunc_of_body [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
     [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] {r : Rel} (prog : Prog) (o : Oracle M)
     (f : Func) (b : Array Inst) (args : List Value)
-    (hs : RlM r
-      ((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {})
-      ((execBody ⟨prog, f.withBody b, args, o, fun _ => none⟩ b.toList (fun _ => none)).run {})) :
+    (hslots : slotsOf (f.withBody b) = slotsOf f)
+    (hs : ∀ slots, RlM r
+      ((execBody ⟨prog, f, args, o, fun _ => none, slots⟩ f.body.toList (fun _ => none)).run {})
+      ((execBody ⟨prog, f.withBody b, args, o, fun _ => none, slots⟩ b.toList (fun _ => none)).run {})) :
     RlM r (execFunc prog o f args) (execFunc prog o (f.withBody b) args) := by
-  simp only [execFunc, argsOk_withBody, show (f.withBody b).params = f.params from rfl,
+  simp only [execFunc, hslots, argsOk_withBody, show (f.withBody b).params = f.params from rfl,
     show (f.withBody b).name = f.name from rfl, show (f.withBody b).body = b from rfl]
   by_cases h : argsOk f f.params.toList args = true
   · simp only [h, ↓reduceIte]
-    have hk := RlM.bind hs fun (p : Exit × Frame) => RlM.refl (do
-      p.2.blocks.forM fun q => BodyMonad.mem (Zig.free q)
+    have hk := RlM.bind_right (x := (allocSlots (slotsOf f) : M _)) fun slots =>
+      RlM.bind (hs slots) fun (p : Exit × Frame) => RlM.refl (do
+      slots.reverse.forM fun s => BodyMonad.mem (Zig.free s.2)
       if prog.framed f.name then BodyMonad.mem Zig.leaveFrame
       match p.1 with
       | .ret v => pure v

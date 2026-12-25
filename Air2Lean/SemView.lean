@@ -708,9 +708,9 @@ theorem ptrsIn_partWise (R : Zig.Ptr → Prop) : PartWise (·.PtrsIn R) where
   bytes _ h := BytesIn.of_noFrag h
   init := rawInit_ptrsIn
 
-/-- A frame of a run with a view: no stack blocks, and every pointer in its registers has `R`. -/
+/-- A frame of a run with a view: every pointer in its registers has `R`. -/
 def FrOk (R : Zig.Ptr → Prop) (fr : Frame) : Prop :=
-  fr.blocks = [] ∧ ∀ k v, fr.cells k = some v → v.PtrsIn R
+  ∀ k v, fr.cells k = some v → v.PtrsIn R
 
 /-- The run `x` from a memory up to reads of `m₀` agrees with the run `y` from `m₀`: the same
 values (which satisfy `P`) and frames (`FrOk`), `x`'s memory up to reads of `m₀`, `y`'s `m₀`. -/
@@ -1164,6 +1164,59 @@ decreasing_by
 
 end
 
+mutual
+
+/-- The `alloc`s of a body (`Sem.allocsBody`) pass a test that every instruction passes and that no
+`loop_switch_br` does, whose bodies are not run. -/
+theorem everyBody_allocs {P Q : Inst → Bool} (hQ : ∀ i, P i = true → i.op = .alloc → Q i = true)
+    (hL : ∀ id ty v cs e, P ⟨id, ty, .loopSwitchBr v cs e⟩ = false) :
+    ∀ l, everyBody P l = true → ∀ i ∈ allocsBody l, Q i = true
+  | [] => fun _ i h => by simp only [allocsBody, List.not_mem_nil] at h
+  | j :: rest => fun hp i h => by
+    simp only [everyBody, Bool.and_eq_true] at hp
+    simp only [allocsBody, List.mem_append] at h
+    exact h.elim (everyInst_allocs hQ hL j hp.1 i) (everyBody_allocs hQ hL rest hp.2 i)
+termination_by l => (sizeOf l, 0)
+
+theorem everyInst_allocs {P Q : Inst → Bool} (hQ : ∀ i, P i = true → i.op = .alloc → Q i = true)
+    (hL : ∀ id ty v cs e, P ⟨id, ty, .loopSwitchBr v cs e⟩ = false) (j : Inst) :
+    everyInst P j = true → ∀ i ∈ allocsInst j, Q i = true := by
+  obtain ⟨id, ty, op⟩ := j
+  intro hp i h
+  unfold everyInst at hp
+  unfold allocsInst at h
+  cases op <;> simp only [Bool.and_eq_true, Bool.and_true, List.not_mem_nil, List.mem_append,
+    List.mem_singleton] at hp h
+  case alloc => subst h; exact hQ _ hp rfl
+  case block b | loop b | «try» _ b | tryPtr _ b => exact everyBody_allocs hQ hL b.toList hp.2 i h
+  case condBr v t e =>
+    exact h.elim (everyBody_allocs hQ hL t.toList hp.2.1 i) (everyBody_allocs hQ hL e.toList hp.2.2 i)
+  case switchBr v cs e =>
+    exact h.elim (everyCases_allocs hQ hL cs.toList hp.2.1 i) (everyBody_allocs hQ hL e.toList hp.2.2 i)
+  case loopSwitchBr v cs e => rw [hL] at hp; cases hp
+termination_by (sizeOf j, 1)
+decreasing_by
+  all_goals subst_vars
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals omega
+
+theorem everyCases_allocs {P Q : Inst → Bool} (hQ : ∀ i, P i = true → i.op = .alloc → Q i = true)
+    (hL : ∀ id ty v cs e, P ⟨id, ty, .loopSwitchBr v cs e⟩ = false) :
+    ∀ cs, everyCases P cs = true → ∀ i ∈ allocsCases cs, Q i = true
+  | [] => fun _ i h => by simp only [allocsCases, List.not_mem_nil] at h
+  | sc :: more => fun hp i h => by
+    simp only [everyCases, Bool.and_eq_true] at hp
+    simp only [allocsCases, List.mem_append] at h
+    exact h.elim (everyBody_allocs hQ hL sc.body.toList hp.1 i) (everyCases_allocs hQ hL more hp.2 i)
+termination_by cs => (sizeOf cs, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
 /-- The test holds of the instruction itself. -/
 theorem everyInst_self {P : Inst → Bool} {i : Inst} (h : everyInst P i = true) : P i = true := by
   unfold everyInst at h
@@ -1204,8 +1257,8 @@ pointers and pointer arithmetic): an instruction whose id is viewed is its `arg`
 a register; no item
 pointer, slice pointer or `bitcast` to a pointer (`@ptrFromInt` reads the memory's blocks);
 no name (its block is no global's); `slice_elem_val` only of a viewed slice without a sentinel (the
-view has the items before it); no bulk memory (it writes through a slice); only
-safety-panic calls and the calls `S`. -/
+view has the items before it); no bulk memory (it writes through a slice); no
+dispatch loop (it does not run); only safety-panic calls and the calls `S`. -/
 def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyId) (S : List ViewCall)
     (i : Inst) : Bool :=
   (match V i.id, i.op with
@@ -1215,7 +1268,8 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   match i.op with
   | .alloc => regAlloc f i.id
   | .bitcast .. => !f.ptrTy i.ty && !plainOptPtr f i.ty
-  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ => false
+  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _
+  | .loopSwitchBr .. => false
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
@@ -1226,6 +1280,15 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
 abbrev roBody (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyId)
     (S : List ViewCall) : List Inst → Bool :=
   Walk.everyBody (roInst f V VT S)
+
+/-- Such a function has no stack block. -/
+theorem slotsOf_ro {f : Func} {V : InstId → Option (Array Value)} {VT : InstId → TyId} {S : List ViewCall}
+    (h : roBody f V VT S f.body.toList = true) : slotsOf f = [] := by
+  refine List.filterMap_eq_nil_iff.mpr fun i hi => ?_
+  have hr : regAlloc f i.id = true := Walk.everyBody_allocs (Q := fun i => regAlloc f i.id)
+    (fun i hp ho => by simp only [roInst, ho, Bool.and_eq_true] at hp; exact hp.2)
+    (fun id ty v cs e => by simp only [roInst, Bool.and_false]) _ h i hi
+  simp only [slotOf, hr, Bool.true_or, ↓reduceIte]
 
 /-- Reading item `j` of `s` as the AIR type `t` (the memory path of `slice_elem_val`, from a
 memory up to reads of `m₀`) gives item `j` of `items`, or the same error, and leaves a memory up
@@ -2490,23 +2553,23 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
         ((call c.name vs).run m) ((callV c.name vs).run m₀)) :
     ∀ l env, roBody f V VT S l = true → EnvOk f V args env →
-      Sim le m₀ (InGlobals f) (ExitOk (InGlobals f)) (execBody ⟨prog, f, args, call, fun _ => none⟩ l env)
-        (execBody ⟨prog, f, args, callV, V⟩ l env) := by
-  apply execBody.induct ⟨prog, f, args, call, fun _ => none⟩
+      Sim le m₀ (InGlobals f) (ExitOk (InGlobals f)) (execBody ⟨prog, f, args, call, fun _ => none, []⟩ l env)
+        (execBody ⟨prog, f, args, callV, V, []⟩ l env) := by
+  apply execBody.induct ⟨prog, f, args, call, fun _ => none, []⟩
     (motive2 := fun i rest env => Walk.everyInst (roInst f V VT S) i = true → roBody f V VT S rest = true →
       EnvOk f V args env →
       Sim le m₀ (InGlobals f) (ExitOk (InGlobals f))
-        (execInst ⟨prog, f, args, call, fun _ => none⟩ i rest env)
-        (execInst ⟨prog, f, args, callV, V⟩ i rest env))
+        (execInst ⟨prog, f, args, call, fun _ => none, []⟩ i rest env)
+        (execInst ⟨prog, f, args, callV, V, []⟩ i rest env))
     (motive3 := fun s w x cs el env => Walk.everyCases (roInst f V VT S) cs = true →
       roBody f V VT S el.toList = true → EnvOk f V args env →
       Sim le m₀ (InGlobals f) (ExitOk (InGlobals f))
-        (execSwitch ⟨prog, f, args, call, fun _ => none⟩ s x cs el env)
-        (execSwitch ⟨prog, f, args, callV, V⟩ s x cs el env))
+        (execSwitch ⟨prog, f, args, call, fun _ => none, []⟩ s x cs el env)
+        (execSwitch ⟨prog, f, args, callV, V, []⟩ s x cs el env))
     (motive4 := fun id body env => roBody f V VT S body.toList = true → EnvOk f V args env →
       Sim le m₀ (InGlobals f) (ExitOk (InGlobals f))
-        (execLoop ⟨prog, f, args, call, fun _ => none⟩ id body env)
-        (execLoop ⟨prog, f, args, callV, V⟩ id body env))
+        (execLoop ⟨prog, f, args, call, fun _ => none, []⟩ id body env)
+        (execLoop ⟨prog, f, args, callV, V, []⟩ id body env))
   case case1 =>
     intro env _ _
     simp only [execBody]
@@ -2815,7 +2878,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
 
 /-! ## Functions -/
 
-/-- `execFunc` with the view `view` (`Ctx.view`). Not the meaning of AIR: a certificate normalizes
+/-- `execFunc` with the view `view` (`Ctx.view`) of a function without stack blocks (`slotsOf_ro`). Not the meaning of AIR: a certificate normalizes
 it against the generated definition, and `execFunc_view` relates it to `execFunc`. -/
 def execFuncV (prog : Prog) (call : Oracle) (view : InstId → Option (Array Value))
     (f : Func) (args : List Value) :
@@ -2823,8 +2886,7 @@ def execFuncV (prog : Prog) (call : Oracle) (view : InstId → Option (Array Val
   if argsOk f f.params.toList args then do
     if prog.entryTicked f.name then Zig.tick
     if prog.framed f.name then Zig.enterFrame
-    let (e, frame) ← (execBody ⟨prog, f, args, call, view⟩ f.body.toList (fun _ => none)).run {}
-    frame.blocks.forM Zig.free
+    let (e, _) ← (execBody ⟨prog, f, args, call, view, []⟩ f.body.toList (fun _ => none)).run {}
     if prog.framed f.name then Zig.leaveFrame
     match e with
     | .ret v => pure v
@@ -2854,19 +2916,18 @@ theorem execFunc_viewCalls (le : Bool) (prog : Prog) {m₀ m : Mem} (f : Func) (
     RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
       ((execFunc prog call f args).run m) ((execFuncV prog callV V f args).run m₀) := by
   unfold execFunc execFuncV
-  simp only [Program.entryTicked, hpure, Program.framed_of_ticked hpure, Bool.and_false,
+  simp only [slotsOf_ro hro, allocSlots, List.reverse_nil, Program.entryTicked, hpure, Program.framed_of_ticked hpure, Bool.and_false,
     Bool.false_eq_true, ite_false, pure_bind]
   split
   · simp only [StateT.run_bind]
     have hsim := execBody_view le prog m₀ f args call callV V VT S hargs hpure hglob hcall f.body.toList
       (fun _ => none) hro ⟨fun _ _ _ h => (by cases h), fun _ _ _ _ _ h => (by cases h)⟩ {} m
-      ⟨rfl, fun _ _ h => (by cases h)⟩ hm
+      (fun _ _ h => (by cases h)) hm
     refine relLe_bind hsim ?_
     rintro ⟨⟨e, fr⟩, m⟩ ⟨⟨e', fr'⟩, m'⟩ ⟨h1, _, hfr, hm, rfl⟩
     simp only [Prod.mk.injEq] at h1
     obtain ⟨rfl, rfl⟩ := h1
     dsimp only
-    rw [hfr.1]
     simp only [Cert.free_nil, StateT.run_pure, pure_bind]
     cases e with
     | ret v => exact relLe_pure ⟨rfl, hm, rfl⟩
@@ -2899,19 +2960,20 @@ def callsIn (names : List String) (i : Inst) : Bool :=
 
 /-- A body reads its oracle only at the functions that it calls. -/
 theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
-    (view : InstId → Option (Array Value)) {names : List String} {o₁ o₂ : Oracle}
+    (view : InstId → Option (Array Value)) (slots : List (InstId × Zig.Ptr)) {names : List String}
+    {o₁ o₂ : Oracle}
     (h : ∀ n ∈ names, o₁ n = o₂ n) :
     ∀ l env, Walk.everyBody (callsIn names) l = true →
-      execBody ⟨prog, f, args, o₁, view⟩ l env = execBody ⟨prog, f, args, o₂, view⟩ l env := by
-  apply execBody.induct ⟨prog, f, args, o₁, view⟩
+      execBody ⟨prog, f, args, o₁, view, slots⟩ l env = execBody ⟨prog, f, args, o₂, view, slots⟩ l env := by
+  apply execBody.induct ⟨prog, f, args, o₁, view, slots⟩
     (motive2 := fun i rest env => Walk.everyInst (callsIn names) i = true →
       Walk.everyBody (callsIn names) rest = true →
-      execInst ⟨prog, f, args, o₁, view⟩ i rest env = execInst ⟨prog, f, args, o₂, view⟩ i rest env)
+      execInst ⟨prog, f, args, o₁, view, slots⟩ i rest env = execInst ⟨prog, f, args, o₂, view, slots⟩ i rest env)
     (motive3 := fun s w x cs el env => Walk.everyCases (callsIn names) cs = true →
       Walk.everyBody (callsIn names) el.toList = true →
-      execSwitch ⟨prog, f, args, o₁, view⟩ s x cs el env = execSwitch ⟨prog, f, args, o₂, view⟩ s x cs el env)
+      execSwitch ⟨prog, f, args, o₁, view, slots⟩ s x cs el env = execSwitch ⟨prog, f, args, o₂, view, slots⟩ s x cs el env)
     (motive4 := fun id body env => Walk.everyBody (callsIn names) body.toList = true →
-      execLoop ⟨prog, f, args, o₁, view⟩ id body env = execLoop ⟨prog, f, args, o₂, view⟩ id body env)
+      execLoop ⟨prog, f, args, o₁, view, slots⟩ id body env = execLoop ⟨prog, f, args, o₂, view, slots⟩ id body env)
   case case1 => intros; simp only [execBody]
   case case2 =>
     intro i rest env ih hc
@@ -2997,7 +3059,7 @@ theorem runOn_eq_run {p : Prog} {names : List String}
           · intro m; exact FlatOrder.rel.bot
         have he : execFunc p r f args = execFunc p r' f args := by
           unfold execFunc
-          rw [execBody_calls p f args (fun _ => none) (o₁ := r) (o₂ := r')
+          simp only [execBody_calls p f args (fun _ => none) _ (o₁ := r) (o₂ := r')
             (fun n hn => by funext args; simp only [r', hn, ite_true]) _ _ (hc name hn f hf)]
         rw [he]
         exact execFunc_le hr' p f args
@@ -3435,7 +3497,7 @@ theorem RelLe.view_step {α : Type} {m₀ : Mem} {x : Result α} {enc : α → V
 theorem execFuncV_le {o₁ o₂ : Oracle} (h : o₁ ⊑ o₂) (prog : Prog) (view : InstId → Option (Array Value))
     (f : Func) (args : List Value) : execFuncV prog o₁ view f args ⊑ execFuncV prog o₂ view f args := by
   have hrun : monotone (fun o : Oracle =>
-      (execBody ⟨prog, f, args, o, view⟩ f.body.toList (fun _ => none)).run {}) :=
+      (execBody ⟨prog, f, args, o, view, slots⟩ f.body.toList (fun _ => none)).run {}) :=
     monotone_stateTRun _ (execBody_mono prog f args view _ _) _
   have hmono : monotone (fun o : Oracle => execFuncV prog o view f args) := by
     unfold execFuncV

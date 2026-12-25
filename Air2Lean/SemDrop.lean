@@ -269,10 +269,10 @@ end
 end Ok
 
 /-- The obligation of the rewrite `D`, `F` of the whole function `f`, with the static types
-`T`. -/
+`T`; the function after has the stack blocks of `f`. -/
 def dropOk (r : Rel) (D : InstId → Bool) (F : InstId → Option Fold) (T : InstId → Option TyId)
     (f : Func) : Bool :=
-  okBody r D F T f (dropFunc D F f) f.body.toList
+  okBody r D F T f (dropFunc D F f) f.body.toList && slotsOf (dropFunc D F f) == slotsOf f
 
 /-! ## Stuck instructions -/
 
@@ -935,10 +935,10 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       exact Rl.bind_right fun _ => ih.1 (henv.set hD hT _) hrest
     · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case15 =>
-    intro i rest env hop hr size snd align ha hl ih
+    intro i rest env hop hr v hv ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only at hr ha hl
+    simp only at hr hv
     cases hD : D id
     · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
       have hT := okInst_ty hD hi
@@ -946,25 +946,22 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       simp only [hD, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hi
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hi.2.1, hr, Bool.false_eq_true, ↓reduceIte,
-        pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, ha, hl]
-      rw [allocVal_withBody c.func b (i := ⟨id, ty, .alloc⟩) hi.2.2]
-      exact Rl.bind_right fun v => (ih v).1 (henv.set hD hT _) hrest
+        allocVal?_withBody b c (i := ⟨id, ty, .alloc⟩) hi.2.2, hv]
+      exact ih.1 (henv.set hD hT _) hrest
     · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case16 =>
-    intro i rest env hop hr hne
+    intro i rest env hop hr hv
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only at hr hne
+    simp only at hr hv
     cases hD : D id
     · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
       unfold okInst at hi
       simp only [hD, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hi
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hi.2.1, hr, Bool.false_eq_true, ↓reduceIte,
-        pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody]
-      rcases h1 : (pointee? c.func ty).bind (layoutOf c.func) with _ | ⟨size, snd⟩ <;>
-        rcases h2 : ptrAlignOf c.func ty with _ | align <;> (try simp only [h1, h2]) <;>
-        first | exact Rl.refl _ | exact absurd h2 fun h => hne _ _ _ h1 h
+        allocVal?_withBody b c (i := ⟨id, ty, .alloc⟩) hi.2.2, hv]
+      exact Rl.refl _
     · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case17 =>
     intro i rest env p hop ih
@@ -1198,10 +1195,11 @@ theorem execFunc_drop {r : Rel} {D : InstId → Bool} {F : InstId → Option Fol
     {T : InstId → Option TyId} (prog : Prog) (o : Oracle M) (f : Func) (args : List Value)
     (hok : dropOk r D F T f = true) :
     RlM r (execFunc prog o f args) (execFunc prog o (dropFunc D F f) args) :=
-  execFunc_of_body prog o f _ args <|
-    (execBody_drop (r := r) (D := D) (F := F) (T := T) ⟨prog, f, args, o, fun _ => none⟩
+  have hok := (Bool.and_eq_true _ _).mp hok
+  execFunc_of_body prog o f _ args (beq_iff_eq.mp hok.2) fun slots =>
+    (execBody_drop (r := r) (D := D) (F := F) (T := T) ⟨prog, f, args, o, fun _ => none, slots⟩
       (dropBody D F f.body.toList).toArray (fun _ _ => rfl) f.body.toList (fun _ => none)
-      ⟨fun _ _ => rfl, fun _ _ _ _ h => by cases h⟩ hok).run {}
+      ⟨fun _ _ => rfl, fun _ _ _ _ h => by cases h⟩ hok.1).run {}
 
 /-- **Dropping debug information preserves a function's execution** (V02, the debug
 instructions that Canon's dropping rewrites remove): for every function, every set of

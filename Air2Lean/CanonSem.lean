@@ -273,15 +273,55 @@ theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
         cases op <;> simp only [eraseInst, mapDebugInst, copyCast, Bool.false_and]]
   rfl
 
+mutual
+
+theorem allocsBody_erase : ∀ l, allocsBody (eraseBody l) = allocsBody l
+  | [] => by simp only [eraseBody, mapDebugBody]
+  | i :: rest => by
+    rw [eraseBody, mapDebugBody, allocsBody, allocsBody, allocsInst_erase i, allocsBody_erase rest]
+termination_by l => (sizeOf l, 0)
+
+theorem allocsInst_erase (i : Inst) : allocsInst (eraseInst i) = allocsInst i := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [eraseInst, mapDebugInst] <;> unfold allocsInst <;> simp only
+  case block b | loop b | «try» _ b | tryPtr _ b => exact allocsBody_erase b.toList
+  case condBr v t e => exact congr (congrArg _ (allocsBody_erase t.toList)) (allocsBody_erase e.toList)
+  case switchBr v cs e | loopSwitchBr v cs e =>
+    exact congr (congrArg _ (allocsCases_erase cs.toList)) (allocsBody_erase e.toList)
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals omega
+
+theorem allocsCases_erase : ∀ cs, allocsCases (eraseCases cs) = allocsCases cs
+  | [] => by simp only [eraseCases, mapDebugCases]
+  | sc :: more => by
+    rw [eraseCases, mapDebugCases, allocsCases, allocsCases, List.toList_toArray,
+      allocsBody_erase sc.body.toList, allocsCases_erase more]
+termination_by cs => (sizeOf cs, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+/-- Debug definition IDs do not change a function's stack blocks. -/
+theorem slotsOf_erase (f : Func) : slotsOf (eraseFunc f) = slotsOf f := by
+  simp only [slotsOf, show (eraseFunc f).body.toList = eraseBody f.body.toList from rfl, allocsBody_erase]
+  exact congrArg (List.filterMap · _) (funext fun i =>
+    slotOf_withBody f _ (regAlloc_erase f i.id) (copyAlloc_erase f i.id i.ty))
+
 section Run
 variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
   [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
 
-omit [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M]
-  [LawfulBody M] in
-theorem allocVal_erase (f : Func) (i : Inst) (size align : Nat) :
-    (allocVal (eraseFunc f) i size align : StateT Frame M Value) = allocVal f i size align := by
-  simp only [allocVal, copyAlloc_erase]
+omit [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
+  [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] in
+theorem allocVal?_erase (c : Ctx M) (i : Inst) :
+    allocVal? { c with func := eraseFunc c.func } i = allocVal? c i := by
+  simp only [allocVal?, copyAlloc_erase]
 
 theorem execBody_erase (c : Ctx M) : ∀ l env,
     execBody (eraseCtx c) (eraseBody l) env = execBody c l env := by
@@ -316,7 +356,7 @@ theorem execBody_erase (c : Ctx M) : ∀ l env,
     simp only at *
     subst_vars
     simp_all only [eraseInst, mapDebugInst, eraseCtx, execInst,
-      regAlloc_erase, allocVal_erase, refStore_withBody, operand_withBody, cellVal_withBody, errUnionOperand_withBody,
+      regAlloc_erase, allocVal?_erase, refStore_withBody, operand_withBody, cellVal_withBody, errUnionOperand_withBody,
       sliceOperand_withBody, indexOperand_withBody, itemLayout_withBody, tyOf_withBody,
       pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, evalStep_withBody, evalMem_withBody,
       retLoadVal_withBody, ite_true, ite_false, Bool.false_eq_true]
@@ -326,9 +366,10 @@ theorem execBody_erase (c : Ctx M) : ∀ l env,
 
 theorem execFunc_erase (prog : Prog) (call : Oracle M) (f : Func) (args : List Value) :
     execFunc prog call (eraseFunc f) args = execFunc prog call f args := by
-  refine (execFunc_of_body (r := .eq) prog call f (eraseBody f.body.toList).toArray args ?_).symm
+  refine (execFunc_of_body (r := .eq) prog call f (eraseBody f.body.toList).toArray args
+    (slotsOf_erase f) fun slots => ?_).symm
   exact congrArg (StateT.run · ({} : Frame))
-    (execBody_erase ⟨prog, f, args, call, fun _ => none⟩ f.body.toList fun _ => none).symm
+    (execBody_erase ⟨prog, f, args, call, fun _ => none, slots⟩ f.body.toList fun _ => none).symm
 
 theorem execFunc_of_erase_eq (prog : Prog) (call : Oracle M) (f g : Func) (args : List Value)
     (h : eraseFunc f = eraseFunc g) : execFunc prog call f args = execFunc prog call g args := by

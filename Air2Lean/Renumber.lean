@@ -216,6 +216,9 @@ end
 abbrev renFunc (ρ : InstId → InstId) (f : Func) : Func :=
   f.withBody (renBody ρ f.body.toList).toArray
 
+/-- An `alloc` with its size and alignment, or its block, renamed. -/
+def renSlot {α : Type} (ρ : InstId → InstId) (s : InstId × α) : InstId × α := (ρ s.1, s.2)
+
 /-! ## Register-cell names in values -/
 
 /-- A value with every register-cell name renamed. -/
@@ -380,7 +383,7 @@ def renExit (ρ : InstId → InstId) : Exit → Exit
 open Classical in
 /-- The frame of the renamed run: the cell of `ρ k` is the original cell `k`. -/
 noncomputable def renFrame (ρ : InstId → InstId) (fr : Frame) : Frame :=
-  { blocks := fr.blocks, cells := fun x => if h : ∃ k, ρ k = x then fr.cells h.choose else none }
+  { cells := fun x => if h : ∃ k, ρ k = x then fr.cells h.choose else none }
 
 open Classical in
 /-- The SSA environment of the renamed run: `ρ j` holds `j`'s value, cell names renamed. -/
@@ -631,6 +634,62 @@ theorem copyAlloc_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (a : In
         rw [copyCast_ren hρ, hid, cntBody_ren _ (fun j => !readUse i.id j.op)
           fun j => congrArg _ (readUse_ren hρ _ j)]]
   rfl
+
+mutual
+
+theorem allocsBody_ren (ρ : InstId → InstId) : ∀ l, allocsBody (renBody ρ l) = (allocsBody l).map (renInst ρ)
+  | [] => by simp only [renBody, allocsBody, List.map_nil]
+  | i :: rest => by
+    rw [renBody, allocsBody, allocsBody, allocsInst_ren ρ i, allocsBody_ren ρ rest, List.map_append]
+termination_by l => (sizeOf l, 0)
+
+theorem allocsInst_ren (ρ : InstId → InstId) (i : Inst) :
+    allocsInst (renInst ρ i) = (allocsInst i).map (renInst ρ) := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [renInst, renFlat] <;> unfold allocsInst <;>
+    simp only [List.map_nil, List.map_cons, List.map_append, renInst, renFlat]
+  case block b | loop b | «try» _ b | tryPtr _ b => exact allocsBody_ren ρ b.toList
+  case condBr v t e => exact congr (congrArg _ (allocsBody_ren ρ t.toList)) (allocsBody_ren ρ e.toList)
+  case switchBr v cs e | loopSwitchBr v cs e =>
+    exact congr (congrArg _ (allocsCases_ren ρ cs.toList)) (allocsBody_ren ρ e.toList)
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals omega
+
+theorem allocsCases_ren (ρ : InstId → InstId) :
+    ∀ cs, allocsCases (renCases ρ cs) = (allocsCases cs).map (renInst ρ)
+  | [] => by simp only [renCases, allocsCases, List.map_nil]
+  | sc :: more => by
+    rw [renCases, allocsCases, allocsCases, List.toList_toArray, allocsBody_ren ρ sc.body.toList,
+      allocsCases_ren ρ more, List.map_append]
+termination_by cs => (sizeOf cs, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+/-- The renamed function has the stack blocks of the original one, renamed. -/
+theorem slotsOf_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) :
+    slotsOf (renFunc ρ f) = (slotsOf f).map (renSlot ρ) := by
+  simp only [slotsOf, show (renFunc ρ f).body.toList = renBody ρ f.body.toList from rfl, allocsBody_ren,
+    List.filterMap_map, List.map_filterMap]
+  refine congrArg (List.filterMap · _) (funext fun i => ?_)
+  simp only [Function.comp_apply, slotOf, renInst, regAlloc_ren hρ, copyAlloc_ren hρ, pointee_withBody,
+    layoutOf_withBody, ptrAlignOf_withBody]
+  split
+  · rfl
+  · split <;> rfl
+
+theorem lookup_renSlot {α : Type} {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) :
+    ∀ l : List (InstId × α), (l.map (renSlot ρ)).lookup (ρ a) = l.lookup a
+  | [] => rfl
+  | (b, x) :: l => by
+    simp only [List.map_cons, renSlot, List.lookup_cons, beq_ren hρ]
+    rw [← lookup_renSlot hρ a l]; rfl
 
 /-! ## Operands -/
 
@@ -2007,12 +2066,13 @@ section Held
 variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
   [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] [LoopMonad M]
 
-theorem ok_allocVal (f : Func) (i : Inst) (size align : Nat) :
-    Ok (Slot f i.id) (allocVal f i size align : StateT Frame M Value) := by
-  unfold allocVal
-  split
-  · exact ok_pure (.inr ⟨.inl ⟨_, ‹_›⟩, trivial⟩)
-  · exact ok_bind fun _ => ok_bind fun _ => ok_pure (.inl rfl)
+/-- What an `alloc` binds is a value without a cell name, or the address of a read-only copy. -/
+theorem slot_allocVal? {c : Ctx M} {i : Inst} {v : Value} (h : allocVal? c i = some v) : Slot c.func i.id v := by
+  unfold allocVal? at h
+  split at h
+  · cases h; exact .inr ⟨.inl ⟨_, ‹_›⟩, trivial⟩
+  · obtain ⟨p, _, rfl⟩ := Option.map_eq_some_iff.mp h
+    exact .inl rfl
 
 /-- What a store gives a read-only copy (`Env.hold`) is its address, in its slot. -/
 theorem ok_held {f : Func} {env : Env} (hinv : InvEnv f env) (i : Inst) (pv : Val × Val) :
@@ -2158,14 +2218,14 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
     simp only [execInst, hr, ite_true]
     exact ok_bind fun _ => ih (hinv.setReg hr _) (BodyOk.cons hreg).2
   case case15 =>
-    intro i rest env hop hr size snd align ha hl ih hinv hreg
+    intro i rest env hop hr v hv ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only [execInst, hr, Bool.false_eq_true, ite_false, ha, hl]
-    exact ok_bind' (ok_allocVal _ _ _ _) fun v hv => ih v (hinv.setSlot _ _ hv) (BodyOk.cons hreg).2
+    simp only [execInst, hr, Bool.false_eq_true, ite_false, hv]
+    exact ih (hinv.setSlot _ _ (slot_allocVal? hv)) (BodyOk.cons hreg).2
   case case16 =>
-    intro i rest env hop hr hne _ _
+    intro i rest env hop hr hv _ _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only [execInst, hr, Bool.false_eq_true, ite_false]
+    simp only [execInst, hr, Bool.false_eq_true, ite_false, hv]
     exact ok_stuck
   case case17 =>
     intro i rest env p hop ih hinv hreg
@@ -2267,9 +2327,15 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
 
 end Flow
 
-/-- The context of the renamed run. Everything it reads besides the body is the original
-function's (`SemRewrite`'s `_withBody` lemmas). -/
-abbrev renCtx {M : Type → Type} (ρ : InstId → InstId) (c : Ctx M) : Ctx M := { c with func := renFunc ρ c.func }
+/-- The context of the renamed run. Everything it reads besides the body and the IDs of the stack
+blocks is the original function's (`SemRewrite`'s `_withBody` lemmas). -/
+abbrev renCtx {M : Type → Type} (ρ : InstId → InstId) (c : Ctx M) : Ctx M :=
+  { c with func := renFunc ρ c.func, slots := c.slots.map (renSlot ρ) }
+
+/-- The renamed `alloc` binds the address of the original one. -/
+theorem allocVal?_ren {M : Type → Type} {ρ : InstId → InstId} (hρ : Inj ρ) (c : Ctx M) (id : InstId)
+    (ty : TyId) : allocVal? (renCtx ρ c) ⟨ρ id, ty, .alloc⟩ = allocVal? c ⟨id, ty, .alloc⟩ := by
+  simp only [allocVal?, copyAlloc_ren hρ, lookup_renSlot hρ]
 
 /-! ## Operands of the renamed run -/
 
@@ -2495,11 +2561,6 @@ theorem sim_modify_setCell (hρ : Inj ρ) (k : InstId) (v : Option Value) :
     Sim (M := M) ρ id (modify fun x => x.setCell (ρ k) v) (modify fun x => x.setCell k v) := by
   intro s; simp only [StateT.run_modify, map_pure, mapRes, id, renFrame_setCell hρ]
 
-theorem sim_modify_blocks (p : Zig.Ptr) :
-    Sim (M := M) ρ id (modify fun fr : Frame => { blocks := p :: fr.blocks, cells := fr.cells })
-      (modify fun fr : Frame => { blocks := p :: fr.blocks, cells := fr.cells }) := by
-  intro s; simp only [StateT.run_modify, map_pure, mapRes, id]; rfl
-
 theorem sim_cellRead (hρ : Inj ρ) (t : Ty) (k : InstId) :
     Sim (M := M) ρ id (get >>= fun fr : Frame => liftR (cellRead t (fr.cells (ρ k))))
       (get >>= fun fr : Frame => liftR (cellRead t (fr.cells k))) := by
@@ -2673,27 +2734,22 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     exact sim_bind (sim_modify_setCell hρ id none) (ok_true _) fun _ _ =>
       sim_env (by simp only [renEnv_set hρ, renV]) (ih (hinv.setReg hr _) (BodyOk.cons hreg).2)
   case case15 =>
-    intro i rest env hop hr size snd align ha hl ih hinv hreg
+    intro i rest env hop hr v hv ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only at hr ha hl
+    simp only at hr hv
     have hr' : ¬regAlloc (renFunc ρ c.func) (ρ id) = true := by rw [regAlloc_ren hρ]; exact hr
-    simp only [renInst, renFlat, execInst, renCtx, hr, hr', Bool.false_eq_true, ↓reduceIte,
-      pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, ha, hl]
-    refine sim_bind (g := _root_.id) ?_ (ok_allocVal _ _ _ _) fun v hv =>
-      sim_env (renEnv_set_slot hρ hv) (ih v (hinv.setSlot _ _ hv) (BodyOk.cons hreg).2)
-    simp only [allocVal, copyAlloc_ren hρ]
-    exact sim_ite (sim_pure rfl) (sim_bind (sim_liftMem_eq rfl) (ok_true _) fun p _ =>
-      sim_bind (sim_modify_blocks p) (ok_true _) fun _ _ => sim_pure rfl)
+    have hv' := (allocVal?_ren hρ c id ty).trans hv
+    simp only [renInst, renFlat, execInst, hr, hr', hv, hv', Bool.false_eq_true, ↓reduceIte]
+    exact sim_env (renEnv_set_slot hρ (slot_allocVal? hv))
+      (ih (hinv.setSlot _ _ (slot_allocVal? hv)) (BodyOk.cons hreg).2)
   case case16 =>
-    intro i rest env hop hr hne _ _
+    intro i rest env hop hr hv _ _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only at hr hne
+    simp only at hr hv
     have hr' : ¬regAlloc (renFunc ρ c.func) (ρ id) = true := by rw [regAlloc_ren hρ]; exact hr
-    simp only [renInst, renFlat, execInst, renCtx, hr, hr', Bool.false_eq_true, ↓reduceIte,
-      pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody]
-    rcases h1 : (pointee? c.func ty).bind (layoutOf c.func) with _ | ⟨size, snd⟩ <;>
-      rcases h2 : ptrAlignOf c.func ty with _ | align <;> (try simp only [h1, h2]) <;>
-      first | exact sim_stuck | exact absurd h2 fun h => hne _ _ _ h1 h
+    have hv' := (allocVal?_ren hρ c id ty).trans hv
+    simp only [renInst, renFlat, execInst, hr, hr', hv, hv', Bool.false_eq_true, ↓reduceIte]
+    exact sim_stuck
   case case17 =>
     intro i rest env p hop ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -2929,6 +2985,21 @@ section Functions
 variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
   [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] [LoopMonad M]
 
+/-- Renamed `alloc`s allocate the same blocks. -/
+theorem allocSlots_ren (ρ : InstId → InstId) : ∀ ss,
+    (allocSlots (ss.map (renSlot ρ)) : M _) = List.map (renSlot ρ) <$> allocSlots ss
+  | [] => by simp only [List.map_nil, allocSlots, map_pure]
+  | (a, size, align) :: ss => by
+    simp only [List.map_cons, renSlot, allocSlots]
+    rw [show (fun s : InstId × Nat × Nat => (ρ s.1, s.2)) = renSlot ρ from rfl]
+    simp only [allocSlots_ren ρ ss, map_bind, bind_map_left, map_pure, List.map_cons, renSlot]
+
+theorem frees_renSlot (ρ : InstId → InstId) : ∀ ps : List (InstId × Zig.Ptr),
+    (List.forM (ps.map (renSlot ρ)) fun s => BodyMonad.mem (Zig.free s.2) : M PUnit) =
+      ps.forM fun s => BodyMonad.mem (Zig.free s.2)
+  | [] => rfl
+  | p :: ps => congrArg (BodyMonad.mem (Zig.free p.2) >>= fun _ => ·) (frees_renSlot ρ ps)
+
 theorem returns_stuck {α : Type} {P : α → Prop} : Returns P (BodyMonad.mem (StateT.lift stuck) : M α) :=
   LoopMonad.returns_mem fun _ _ h => by cases h
 
@@ -2937,14 +3008,14 @@ oracle that keeps the contract. -/
 theorem execFunc_cellFree (prog : Prog) {o : Oracle M} (ho : Oracle.CellFree o) (f : Func)
     (args : List Value) : Returns (Value.noCell · = true) (execFunc prog o f args) := by
   by_cases h : argsOk f f.params.toList args = true
-  · have hflow := execBody_flow (c := ⟨prog, f, args, o, fun _ => none⟩) ho
+  · have hflow := fun slots => execBody_flow (c := ⟨prog, f, args, o, fun _ => none, slots⟩) ho
       (noCell_of_argsOk f _ _ h) (fun _ => rfl) f.body.toList (fun _ => none)
       (fun _ _ _ h => by cases h) (fun _ ha => ha) {}
     -- The entry tick and frame, the frees and the frame's release are unit steps around the body.
     by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
       simp only [execFunc, h, ht, hf, Bool.false_eq_true, ↓reduceIte] <;>
       (repeat' (first
-        | refine LoopMonad.returns_bind hflow fun e he => ?_
+        | refine LoopMonad.returns_bind (hflow _) fun e he => ?_
         | refine LoopMonad.returns_bind (LoopMonad.returns_true _) fun _ _ => ?_)) <;>
       (obtain ⟨e, fr⟩ := e
        cases e <;> first | exact LoopMonad.returns_pure he | exact returns_stuck)
@@ -2957,41 +3028,44 @@ contract, the renamed function has the same execution, memory included. -/
 theorem execFunc_rename {ρ : InstId → InstId} (hρ : Inj ρ) (prog : Prog) {o : Oracle M}
     (ho : Oracle.CellFree o) (f : Func) (args : List Value) :
     execFunc prog o (renFunc ρ f) args = execFunc prog o f args := by
-  simp only [execFunc, argsOk_withBody, show (renFunc ρ f).params = f.params from rfl,
-    show (renFunc ρ f).name = f.name from rfl]
+  simp only [execFunc, slotsOf_ren hρ, allocSlots_ren, bind_map_left, argsOk_withBody,
+    show (renFunc ρ f).params = f.params from rfl, show (renFunc ρ f).name = f.name from rfl]
   by_cases h : argsOk f f.params.toList args = true
   · simp only [h, ↓reduceIte]
     have hargs := noCell_of_argsOk f _ _ h
-    have hs := execBody_sim hρ (c := ⟨prog, f, args, o, fun _ => none⟩) ho hargs (fun _ => rfl)
-      f.body.toList (fun _ => none) (fun _ _ _ h => by cases h) (fun _ ha => ha) {}
-    have hflow := execBody_flow (c := ⟨prog, f, args, o, fun _ => none⟩) ho hargs (fun _ => rfl)
-      f.body.toList (fun _ => none) (fun _ _ _ h => by cases h) (fun _ ha => ha) {}
-    rw [renEnv_empty, renFrame_empty] at hs
-    have key : ∀ K : Exit × Frame → M Value,
-        (∀ e fr, exitFree e → K (renExit ρ e, renFrame ρ fr) = K (e, fr)) →
-        (mapRes (renExit ρ) (renFrame ρ) <$>
-            (execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {}) >>= K =
-          (execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {} >>= K := by
-      intro K hK
-      rw [bind_map_left]
-      exact LoopMonad.returns_congr hflow fun p hp => hK p.1 p.2 hp
-    change (do
-      if prog.entryTicked f.name then BodyMonad.mem Zig.tick
-      if prog.framed f.name then BodyMonad.mem Zig.enterFrame
-      let (e, frame) ← (execBody (renCtx ρ ⟨prog, f, args, o, fun _ => none⟩)
-        (renBody ρ f.body.toList) (fun _ => none)).run {}
-      frame.blocks.forM fun p => BodyMonad.mem (Zig.free p)
-      if prog.framed f.name then BodyMonad.mem Zig.leaveFrame
-      match e with | .ret v => pure v | _ => BodyMonad.mem (StateT.lift stuck) : M Value) = _
-    rw [hs, key]
-    · rfl
-    · intro e fr he
+    have key : ∀ slots,
+        ((execBody (renCtx ρ ⟨prog, f, args, o, fun _ => none, slots⟩) (renBody ρ f.body.toList)
+            (fun _ => none)).run {} >>= fun (p : Exit × Frame) => do
+          (slots.map (renSlot ρ)).reverse.forM fun s => BodyMonad.mem (Zig.free s.2)
+          if prog.framed f.name then BodyMonad.mem Zig.leaveFrame
+          match p.1 with | .ret v => pure v | _ => BodyMonad.mem (StateT.lift stuck) : M Value) =
+        (execBody ⟨prog, f, args, o, fun _ => none, slots⟩ f.body.toList (fun _ => none)).run {} >>=
+          fun (p : Exit × Frame) => do
+          slots.reverse.forM fun s => BodyMonad.mem (Zig.free s.2)
+          if prog.framed f.name then BodyMonad.mem Zig.leaveFrame
+          match p.1 with | .ret v => pure v | _ => BodyMonad.mem (StateT.lift stuck) := by
+      intro slots
+      have hs := execBody_sim hρ (c := ⟨prog, f, args, o, fun _ => none, slots⟩) ho hargs (fun _ => rfl)
+        f.body.toList (fun _ => none) (fun _ _ _ h => by cases h) (fun _ ha => ha) {}
+      have hflow := execBody_flow (c := ⟨prog, f, args, o, fun _ => none, slots⟩) ho hargs (fun _ => rfl)
+        f.body.toList (fun _ => none) (fun _ _ _ h => by cases h) (fun _ ha => ha) {}
+      rw [renEnv_empty, renFrame_empty] at hs
+      rw [hs, bind_map_left]
+      refine LoopMonad.returns_congr hflow fun ⟨e, fr⟩ he => ?_
+      simp only [mapRes, ← List.map_reverse, frees_renSlot]
       cases e with
       | ret v =>
         have hv : v.noCell = true := he
-        simp only [renExit, renV_of_noCell ρ hv] <;> rfl
+        simp only [renExit, renV_of_noCell ρ hv]
       | br t v => rfl
       | rep t => rfl
+    have hk := bind_congr (x := (allocSlots (slotsOf f) : M _)) key
+    by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
+      simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
+      first
+        | exact hk
+        | exact bind_congr fun _ => hk
+        | exact bind_congr fun _ => bind_congr fun _ => hk
   · simp only [h, Bool.false_eq_true, ↓reduceIte]
 
 end Functions

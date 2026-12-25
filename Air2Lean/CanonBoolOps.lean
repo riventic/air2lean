@@ -147,6 +147,18 @@ theorem cntBody_boolHead (f : Func) (P : Inst → Bool) (hP : Walk.UseTest P) (l
       cases o <;> simp only [boolOp] <;> try rfl
       all_goals generalize boolTy f t = u; cases u <;> rfl
 
+/-- The rename keeps the `alloc`s and their order. -/
+theorem allocsBody_boolHead (f : Func) (l : List Inst) : allocsBody (boolHead f l) = allocsBody l := by
+  rcases l with _ | ⟨⟨x, t, op⟩, r⟩
+  · rfl
+  · simp only [boolHead, allocsBody]
+    congr 1
+    unfold allocsInst boolOp
+    split
+    · split <;> rfl
+    · split <;> rfl
+    · rfl
+
 /-- **Renaming `bit_and`/`bit_or` of `bool` or `bool` vector type keeps a function's execution**
 (V02, Canon `boolOps`): for every function `f`, every argument list, the full memory and every
 oracle, `f` and `f` with every such `bit_and`/`bit_or` as `bool_and`/`bool_or`, in every body, have
@@ -156,6 +168,7 @@ theorem execFunc_boolOps {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad
     [LawfulBody M] (prog : Prog) (o : Oracle M) (f : Func) (args : List Value) :
     execFunc prog o f args = execFunc prog o (boolFunc f) args :=
   Walk.execFunc_walk (r := .eq) (boolHead f) f (execBody_boolHead f)
-    (Walk.keeps_of_reg _ f (regBody_boolHead f) (cntBody_boolHead f)) prog o args
+    (Walk.keeps_of_reg _ f (regBody_boolHead f) (cntBody_boolHead f)
+      (allocsBody_boolHead f)) prog o args
 
 end Air2Lean.BoolOps

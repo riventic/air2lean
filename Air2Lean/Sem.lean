@@ -33,8 +33,9 @@ The fragment:
   `bool_and`/`bool_or`, `intcast` and `trunc`;
 * control flow: `block`/`br`, `cond_br`, `switch_br` on an integer, `loop`/`repeat`, `ret`,
   `unreach`, `trap`, and a call to a safety-panic handler;
-* memory, ZigLean's byte-level `Zig.Mem` (`Zig.MemM`): `alloc` makes a stack block
-  (`Zig.allocStack`) freed when the function returns; `load`/`store` of an integer, `bool` or
+* memory, ZigLean's byte-level `Zig.Mem` (`Zig.MemM`): a local whose address is taken is a stack
+  block (`Zig.allocStack`), allocated when the function is entered and freed when it returns, and its
+  `alloc` gives the block's address (`allocSlots`); `load`/`store` of an integer, `bool` or
   pointer go through `Zig.load`/`Zig.store` at the pointer type's alignment (`store` of
   `undefined`: `Zig.storeUndef`); `struct_field_ptr` of a non-`packed` struct is
   `Zig.ptrProject` by the field's offset; a pointer `bitcast` keeps the pointer (checking a
@@ -153,10 +154,9 @@ def stuck {α : Type} : Result α := ExceptT.mk none
 /-- SSA environment: the AIR type and the value of each instruction that has run. -/
 abbrev Env := InstId → Option (TyId × Value)
 
-/-- The frame of a running function: the stack blocks it has allocated, newest first (the order
-they are freed in at the return, MM-18), and the contents of its register locals (`none`: undefined). -/
+/-- The frame of a running function: the contents of its register locals (`none`: undefined). Its stack
+blocks do not change while it runs (`Ctx.slots`). -/
 structure Frame where
-  blocks : List Zig.Ptr := []
   cells : InstId → Option Value := fun _ => none
 
 def Frame.setCell (fr : Frame) (id : InstId) (v : Option Value) : Frame :=
@@ -165,23 +165,20 @@ def Frame.setCell (fr : Frame) (id : InstId) (v : Option Value) : Frame :=
 theorem Frame.setCell_cells (fr : Frame) (id j : InstId) (v : Option Value) :
     (fr.setCell id v).cells j = if j = id then v else fr.cells j := rfl
 
-theorem Frame.setCell_blocks (fr : Frame) (id : InstId) (v : Option Value) :
-    (fr.setCell id v).blocks = fr.blocks := rfl
-
 theorem Frame.setCell_setCell (fr : Frame) (id : InstId) (v w : Option Value) :
     (fr.setCell id v).setCell id w = fr.setCell id w := by
-  cases fr; simp only [setCell, mk.injEq, true_and]; funext j; split <;> rfl
+  cases fr; simp only [setCell, mk.injEq]; funext j; split <;> rfl
 
 theorem Frame.setCell_eq (fr : Frame) (id : InstId) (v : Option Value) (h : fr.cells id = v) :
     fr.setCell id v = fr := by
-  subst h; cases fr; simp only [setCell, mk.injEq, true_and]; funext j; split <;> simp_all
+  subst h; cases fr; simp only [setCell, mk.injEq]; funext j; split <;> simp_all
 
 /-- Writes to different cells commute; a certificate orders them by id. `id` (removed by `id_eq`) keeps
 `simp` from taking this for a permutation lemma, which it applies only when the result is smaller in its
 term order: that depends on the values, not on the ids. -/
 theorem Frame.setCell_comm (fr : Frame) (a b : InstId) (v w : Option Value) (h : b < a) :
     (fr.setCell a v).setCell b w = (fr.setCell b w).setCell a (id v) := by
-  cases fr; simp only [setCell, mk.injEq, true_and]; funext j
+  cases fr; simp only [setCell, mk.injEq]; funext j
   by_cases hb : j = b <;> by_cases ha : j = a <;> simp_all <;> omega
 
 def Env.set (env : Env) (id : InstId) (t : TyId) (v : Value) : Env :=
@@ -295,6 +292,8 @@ structure Ctx (M : Type → Type := MemM) where
   items the caller read (`execFuncV`), and `Air2Lean.SemView` proves once that this agrees with
   `execFunc` up to the reads' footprint (`docs/air-semantics.md` §Pure-function slices). -/
   view : InstId → Option (Array Value) := fun _ => none
+  /-- The stack blocks of the function's addressable locals, by the `alloc` (`allocSlots`). -/
+  slots : List (InstId × Zig.Ptr) := []
 
 def tyOf (f : Func) (t : TyId) : Ty := f.types[t]?.getD .void
 
@@ -3813,14 +3812,74 @@ def copyAlloc (f : Func) (a : InstId) (pt : TyId) : Bool :=
   f.plainPtr pt &&
   cntBody (givesCopy a) l == 1 && cntBody (notCopy f a pt) l == 0 && cntBody (castUsed f a) l == 0
 
-/-- What an `alloc` that is no register local binds: a read-only copy's address, which allocates
-nothing, or a new stack block. -/
-def allocVal [Monad M] [BodyMonad M Tgt] (f : Func) (i : Inst) (size align : Nat) : StateT Frame M Value :=
-  if copyAlloc f i.id i.ty then pure .refNew
-  else do
-    let p ← liftMem (Zig.allocStack size align)
-    modify fun fr => { fr with blocks := p :: fr.blocks }
-    pure (.ptr p)
+/-! ### Addressable locals
+
+Every other `alloc` is a stack block. The function allocates all of them when it is entered, in the
+order of the `alloc`s in the body, nested bodies included, and an `alloc` gives the address of its
+block: native code reserves a frame in one step, and a local in a loop has one place, whose bytes the
+next iteration finds. A local that a run does not reach is charged to the stack budget too
+(`docs/air-semantics.md` §Locals). -/
+
+mutual
+
+/-- The `alloc`s of the body, nested bodies included, in order. -/
+def allocsBody : List Inst → List Inst
+  | [] => []
+  | i :: rest => allocsInst i ++ allocsBody rest
+termination_by l => (sizeOf l, 0)
+
+def allocsInst (i : Inst) : List Inst :=
+  match _h : i.op with
+    | .alloc => [i]
+    | .block b | .loop b | .«try» _ b | .tryPtr _ b => allocsBody b.toList
+    | .condBr _ t e => allocsBody t.toList ++ allocsBody e.toList
+    | .switchBr _ cs e | .loopSwitchBr _ cs e => allocsCases cs.toList ++ allocsBody e.toList
+    | _ => []
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals
+    obtain ⟨id, ty, op⟩ := i
+    simp only at _h
+    subst _h
+    simp_wf
+    try simp only [sizeOf_toList]
+    omega
+
+def allocsCases : List SwitchCase → List Inst
+  | [] => []
+  | sc :: more => allocsBody sc.body.toList ++ allocsCases more
+termination_by l => (sizeOf l, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+/-- The block of the `alloc` `i` of `f`: its size, and the alignment of the pointer type, `align(N)`
+included (MM-1). `none` for a register local, a read-only copy, and a type without a layout, whose
+`alloc` is stuck. -/
+def slotOf (f : Func) (i : Inst) : Option (InstId × Nat × Nat) :=
+  if regAlloc f i.id || copyAlloc f i.id i.ty then none
+  else match (pointee? f i.ty).bind (layoutOf f), ptrAlignOf f i.ty with
+    | some (size, _), some align => some (i.id, size, align)
+    | _, _ => none
+
+/-- The stack blocks of `f`, in the order in which it allocates them. -/
+def slotsOf (f : Func) : List (InstId × Nat × Nat) := (allocsBody f.body.toList).filterMap (slotOf f)
+
+/-- Allocate the stack blocks `ss`: the frame of a function (`slotsOf`). -/
+def allocSlots [Monad M] [BodyMonad M Tgt] : List (InstId × Nat × Nat) → M (List (InstId × Zig.Ptr))
+  | [] => pure []
+  | (a, size, align) :: ss => do
+    let p ← BodyMonad.mem (Zig.allocStack size align)
+    let ps ← allocSlots ss
+    pure ((a, p) :: ps)
+
+/-- What an `alloc` that is no register local binds: a read-only copy's address, or the address of its
+stack block (`none` without one). -/
+def allocVal? (c : Ctx M) (i : Inst) : Option Value :=
+  if copyAlloc c.func i.id i.ty then some .refNew else (c.slots.lookup i.id).map .ptr
 
 /-- The address of the read-only copy `p` after the store of `v`: `v`'s value, of the pointee type
 of `p`. -/
@@ -4388,13 +4447,9 @@ def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Fram
       -- A register local starts undefined.
       modify (·.setCell i.id none)
       execBody c rest (env.set i.id i.ty (.cell i.id))
-    else
-      -- The block's alignment is the pointer type's `align(N)` (MM-1).
-      match (pointee? c.func i.ty).bind (layoutOf c.func), ptrAlignOf c.func i.ty with
-      | some (size, _), some align => do
-        let v ← allocVal c.func i size align
-        execBody c rest (env.set i.id i.ty v)
-      | _, _ => liftR stuck
+    else match allocVal? c i with
+      | some v => execBody c rest (env.set i.id i.ty v)
+      | none => liftR stuck
   | .load p => do
     let v ← (do
       match ← liftR (operand c.func env p) with
@@ -4998,7 +5053,8 @@ def argsOk (f : Func) : List TyId → List Value → Bool
 
 /-- Run a function on its argument values: an empty SSA environment (each `arg` instruction
 binds its parameter) and no local cells. A call whose arguments do not match the parameter
-types, and a function that ends other than by `ret`, are stuck. The original program fixes
+types, and a function that ends other than by `ret`, are stuck. The stack blocks of its addressable
+locals are allocated first (`allocSlots`). The original program fixes
 instrumentation even when a generic preservation theorem changes debug IDs in `f`;
 `run` and `runOn` bind `f` to that program's actual lookup. A recursive memory function
 (`Program.framed`) charges its frame to the thread's stack budget after its entry tick
@@ -5009,14 +5065,15 @@ def execFunc [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] 
   if argsOk f f.params.toList args then do
     if prog.entryTicked f.name then BodyMonad.mem Zig.tick
     if prog.framed f.name then BodyMonad.mem Zig.enterFrame
-    let (e, frame) ← (execBody ⟨prog, f, args, call, fun _ => none⟩ f.body.toList (fun _ => none)).run {}
+    let slots ← allocSlots (slotsOf f)
+    let (e, _) ← (execBody ⟨prog, f, args, call, fun _ => none, slots⟩ f.body.toList (fun _ => none)).run {}
     -- The stack frame ends at the return (a panic leaves the memory behind), its blocks in
-    -- reverse order of their allocation (`Frame.blocks` is newest first), so each free is of
+    -- reverse order of their allocation, so each free is of
     -- the top entry of the thread's stack accounting, the shape the logic's free rule takes
     -- (MM-18). The order is a discipline, not a check: `Zig.free` accepts any live block, a
     -- stack entry pops lazily (`StackState.held`), and nothing runs between these frees, so the
     -- memory after the last one is the same for any order.
-    frame.blocks.forM fun p => BodyMonad.mem (Zig.free p)
+    slots.reverse.forM fun s => BodyMonad.mem (Zig.free s.2)
     if prog.framed f.name then BodyMonad.mem Zig.leaveFrame
     match e with
     | .ret v => pure v
@@ -5117,7 +5174,7 @@ theorem monotone_liftCall {γ α : Type} [PartialOrder γ] (g : γ → M α) (hg
 theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List Value)
     (view : InstId → Option (Array Value)) (env : Env) (name : String) (worker : Option String)
     (vals : Array Val) :
-    monotone (fun o : Oracle M => callValue ⟨prog, f, args, o, view⟩ env name worker vals) := by
+    monotone (fun o : Oracle M => callValue ⟨prog, f, args, o, view, slots⟩ env name worker vals) := by
   have hcall (n : String) (vs : List Value) :
       monotone (fun o : Oracle M => (StateT.lift (o n vs) : StateT Frame M Value)) :=
     monotone_liftCall _ (monotone_apply _ _ (monotone_apply _ _ monotone_id))
@@ -5155,11 +5212,11 @@ variable [BodyMonad M Tgt]
 caller. -/
 theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
     (view : InstId → Option (Array Value)) :
-    ∀ l env, monotone (fun o : Oracle M => execBody ⟨prog, f, args, o, view⟩ l env) := by
-  apply execBody.induct ⟨prog, f, args, (fun _ _ => BodyMonad.mem (StateT.lift stuck) : Oracle M), view⟩
-    (motive2 := fun i rest env => monotone (fun o : Oracle M => execInst ⟨prog, f, args, o, view⟩ i rest env))
-    (motive3 := fun s w x cs el env => monotone (fun o : Oracle M => execSwitch ⟨prog, f, args, o, view⟩ s x cs el env))
-    (motive4 := fun id body env => monotone (fun o : Oracle M => execLoop ⟨prog, f, args, o, view⟩ id body env))
+    ∀ l env, monotone (fun o : Oracle M => execBody ⟨prog, f, args, o, view, slots⟩ l env) := by
+  apply execBody.induct ⟨prog, f, args, (fun _ _ => BodyMonad.mem (StateT.lift stuck) : Oracle M), view, slots⟩
+    (motive2 := fun i rest env => monotone (fun o : Oracle M => execInst ⟨prog, f, args, o, view, slots⟩ i rest env))
+    (motive3 := fun s w x cs el env => monotone (fun o : Oracle M => execSwitch ⟨prog, f, args, o, view, slots⟩ s x cs el env))
+    (motive4 := fun id body env => monotone (fun o : Oracle M => execLoop ⟨prog, f, args, o, view, slots⟩ id body env))
   case case1 =>
     intro env
     simp only [execBody]
@@ -5220,16 +5277,16 @@ theorem execFunc_mono {γ : Type} [PartialOrder γ] (prog : Prog) (g : γ → Or
     (f : Func) (args : List Value) : monotone (fun x => execFunc prog (g x) f args) := by
   -- Only the body's run reads the oracle; the frame's end after it (the frees, the exit) is the
   -- same for every oracle, so it is not restated here.
-  have hrun : monotone (fun x =>
-      (execBody ⟨prog, f, args, g x, fun _ => none⟩ f.body.toList (fun _ => none)).run {}) :=
-    monotone_compose (g := fun o : Oracle M =>
-      (execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {}) hg
-      (monotone_stateTRun _ (execBody_mono prog f args _ _ _) _)
+  have hrun : ∀ slots, monotone (fun x =>
+      (execBody ⟨prog, f, args, g x, fun _ => none, slots⟩ f.body.toList (fun _ => none)).run {}) :=
+    fun slots => monotone_compose (g := fun o : Oracle M =>
+      (execBody ⟨prog, f, args, o, fun _ => none, slots⟩ f.body.toList (fun _ => none)).run {}) hg
+      (monotone_stateTRun _ (execBody_mono prog f args _ _ _ _) _)
   unfold execFunc
   apply monotone_ite _ _ _ _ (monotone_const _)
   -- The entry tick and the frame's charge are unit steps that do not read the oracle.
   repeat' (first
-    | exact monotone_bind _ _ _ hrun (monotone_const _)
+    | exact monotone_bind _ _ _ (hrun _) (monotone_const _)
     | apply monotone_ite
     | (apply monotone_bind
        exact monotone_const _
@@ -6245,12 +6302,14 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   List.nil_append List.foldr_cons List.foldr_nil true_and and_true Bool.and_true
   Bool.true_and beq_self_eq_true List.toList_toArray
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
-  allocVal copyAlloc givesCopy notRead notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
+  allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
+  List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
+  copyAlloc givesCopy notRead notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
   regAlloc regBody regInst regCases regUse clearOf clearOfs cellRead cellVal Frame.setCell_cells
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
   ptrProject_elem_size_zero Nat.min_def ite_self Nat.reduceLeDiff
-  Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm id_eq Nat.reduceLT
+  Frame.setCell_setCell Frame.setCell_comm id_eq Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp

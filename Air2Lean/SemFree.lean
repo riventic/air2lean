@@ -430,16 +430,16 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     simp only [execInst, hr, ↓reduceIte]
     exact bind_congr fun _ => ih _ (h.set _ _ _) (freeBody_cons hf).2
   case case15 =>
-    intro i rest env hop hr size snd align ha hl ih env' h hf
+    intro i rest env hop hr v hv ih env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only at hr ha hl
-    simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, ha, hl]
-    exact bind_congr fun v => ih v _ (h.set _ _ _) (freeBody_cons hf).2
+    simp only at hr hv
+    simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, hv]
+    exact ih _ (h.set _ _ _) (freeBody_cons hf).2
   case case16 =>
-    intro i rest env hop hr hne env' h hf
+    intro i rest env hop hr hv env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only at hr
-    simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte]
+    simp only at hr hv
+    simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, hv]
   case case17 =>
     intro i rest env p hop ih env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
