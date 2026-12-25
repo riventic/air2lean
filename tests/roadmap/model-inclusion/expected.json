@@ -1,20 +1,10 @@
 {
   "schema": "air2lean-model-inclusion-expected/1",
   "known_divergences": {
-    "io_probe/threaded/cancelProbe": {
-      "divergence": "D-IO-CANCEL",
-      "reason": "Io.Threaded delivers Group.cancel to the waiting task, whose futexWait returns error.Canceled (native 1); the model's cancel is await and its futexWait never cancels, so every schedule deadlocks.",
-      "link": "docs/architecture-audit/models.md#divergences-native-vs-model"
-    },
-    "io_probe/single_threaded/handoffProbe": {
-      "divergence": "D-IO-INLINE",
-      "reason": "Io.Threaded.global_single_threaded runs Group.async inline, so the task waits for a store that comes after async returns and the program hangs; under the default available spawn policy every task is a new model thread and the hand-off always completes with 5.",
-      "link": "docs/architecture-audit/models.md#divergences-native-vs-model"
-    },
     "iogroup/single_threaded/groupConcurrent": {
       "divergence": "D-IO-CONCURRENT",
-      "reason": "Found by this gate. Io.Threaded.global_single_threaded has no concurrency, so Group.concurrent returns error.ConcurrencyUnavailable; under the default available spawn policy the model's concurrent always assigns a thread. --spawn-policy fallible includes the error. Same root as D-IO-INLINE (THR-02, IOM-01).",
-      "link": "docs/std-models.md#caller-supplied-allocator-and-io"
+      "reason": "Io.Threaded.global_single_threaded has no concurrency, so Group.concurrent returns error.ConcurrencyUnavailable. The difftest runs the model in the environment with Env.spawn = available, a hypothesis under which every thread assignment succeeds, so no schedule gives the error. An environment with Env.spawn = fallible includes it; only theorems that cover fallible environments (THR-03) hold for this Io.",
+      "link": "docs/architecture-audit/models.md#divergences-native-vs-model"
     }
   }
 }

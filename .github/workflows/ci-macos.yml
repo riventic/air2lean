@@ -328,6 +328,16 @@ jobs:
           cd "$tree"
           lake build Proofs
 
+      # E04 (W3): each native result with a real std allocator or `std.Io` is a model outcome, except
+      # the known divergences (docs/std-models.md#caller-supplied-allocator-and-io).
+      - name: Model inclusion of real std allocators and Io
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.zig == '0.16.0' }}
+        env:
+          AIR2LEAN_ZIG_NATIVE: ${{ runner.temp }}/host-zig-${{ matrix.zig }}/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+          AIR2LEAN_INCLUSION_EVIDENCE: ${{ runner.temp }}/model-inclusion.json
+        run: bash tests/roadmap/model-inclusion/check.sh
+
       # As in the test job: no step may modify, delete or add a tracked or unignored file.
       - name: Checkout unchanged by verification (macOS)
         if: ${{ !env.AIR2LEAN_REUSED }}

@@ -3,6 +3,8 @@
 Status: audit of `origin/main` at `af9ddc30` (2026-10-08). Unmerged branches are named where they
 change the picture. Nothing here changes a model. The native-vs-model counterexamples are in
 [`tests/roadmap/architecture-audit/models/`](../../tests/roadmap/architecture-audit/models/check.sh).
+D-ALLOC-ALIAS and D-ALLOC-REMAP (in the default allocator mode), D-IO-CANCEL and D-IO-INLINE are
+fixed since ([current state](#divergences-native-vs-model)); the summary describes the audited tree.
 
 **Principle (user decision, 2026-10-08).** Only base OS primitives get trusted models: memory
 uses `posix.mmap`/`munmap`/`mremap` (premise OSM-01), and IO uses posix-level
@@ -159,7 +161,9 @@ the probes give the native values, and the current check requires that. They rem
 `--allocator-model std` until it is deleted ([allocator-model.md](../allocator-model.md)). The
 historical IO divergences below are fixed in the probe: `groupCancelC` requests cancellation before
 joining, so `cancelProbe` can return 1, return 2 after a spurious wake or deadlock when
-the waiter runs inline. The hand-off can now also deadlock inline.
+the waiter runs inline. The hand-off can now also deadlock inline. `tests/roadmap/model-inclusion`
+confirms both on 2026-12-25: the native `cancelProbe` result 1 and the native single-threaded
+hang of `handoffProbe` are model outcomes. D-IO-CONCURRENT is the one row that still differs.
 
 Run `bash tests/roadmap/architecture-audit/models/check.sh`. It needs the patched 0.16.0
 exporter and stock 0.16.0. It runs on macOS
@@ -180,9 +184,9 @@ handoffProbe=5 (or out of fuel)            handoffProbe(single_threaded)=hang (t
 |---|---|---|---|
 | D-ALLOC-ALIAS | T01 + Z01: fresh disjoint block for every allocator | "`create` leaves every existing block unchanged" (frame and separation). False for FixedBufferAllocator, an arena over a buffer, or any user allocator over visible memory. Resolved by the translated allocators (default mode). | `alloc_probe.zig` `aliasFixedBuffer` |
 | D-ALLOC-REMAP | S08: `Allocator.remap` returns `none` for every nonzero item size, under every policy (since the byte-remap modes are deleted, for byte slices too) | "`remap` of a nonempty slice never succeeds". False for `page_allocator`, `c_allocator` and `smp_allocator` shrinks. Resolved by the translated allocators (default mode). | `remapPage`, `remapArena` |
-| D-IO-CANCEL | S15, S29: never cancels; `cancel = await` | "the task's `futexWait` never fails", "`cancelProbe` never returns 1" | `io_probe.zig` `cancelProbe` |
-| D-IO-INLINE | T03 + THR-02 default `available` | "the hand-off never deadlocks" (`run_safe`). False for an Io whose `async` runs inline (`global_single_threaded`, a saturated `async_limit`). `--spawn-policy fallible` includes the inline fallback, but it is opt-in. | `handoffProbe` |
-| D-IO-CONCURRENT | T03 + THR-02 default `available` | "`Group.concurrent` never fails". `global_single_threaded` returns `error.ConcurrencyUnavailable` (`examples/iogroup` `groupConcurrent`). Found by the step 0c gate; `--spawn-policy fallible` includes it. | `tests/roadmap/model-inclusion` |
+| D-IO-CANCEL | S15, S29: never cancels; `cancel = await` | "the task's `futexWait` never fails", "`cancelProbe` never returns 1". Resolved: `groupCancelC` requests cancellation and a cancelable `futexWait` delivers it. | `io_probe.zig` `cancelProbe` |
+| D-IO-INLINE | T03 + THR-02 default `available` | "the hand-off never deadlocks" (`run_safe`). False for an Io whose `async` runs inline (`global_single_threaded`, a saturated `async_limit`). `--spawn-policy fallible` includes the inline fallback, but it is opt-in. Resolved: `Group.async` may run the task in the caller under every policy (`groupAsyncOutcomeC`), so the hand-off can deadlock. | `handoffProbe` |
+| D-IO-CONCURRENT | T03 + THR-02 `available` | "`Group.concurrent` never fails". `global_single_threaded` returns `error.ConcurrencyUnavailable` (`examples/iogroup` `groupConcurrent`). Found by the step 0c gate. Open for a theorem whose environment is `available`, now an explicit hypothesis (`Env.spawn`); a `fallible` environment includes the error. | `tests/roadmap/model-inclusion` |
 | D5 futex spurious | S15–S19 | "a wait returns only after a wake". The std doc says spurious wakeups are possible (`Io.zig:1541-1549`, and the same for `Thread.Futex`). No fixture, because forcing one natively needs signal injection. | — |
 | D6 os_unfair_lock | S20–S22 | Non-owner unlock succeeds in the model. Natively, libplatform aborts ("Unlock of an os_unfair_lock not owned by current thread"). Recursive lock is a model deadlock but a native abort. Zig documents non-owner unlock as illegal behavior, so the model misses illegal behavior. Overlaps the unchecked-IB inventory. Resolved 2026-12-21 (OSL-01): both are `.illegal` in the model. | `tests/roadmap/sep-full/UnfairWordCX.lean`, `tests/roadmap/aarch64-abi/Futex.lean` (`unlockUnowned`, `lockRecursive`) |
 | D7 float default | Z10 | The default `ieee` mode differs from the reference target for f128 `*` and `/`, `@mulAdd`, f80→f16, and f80 rem/floor (groups A, B, E–H). Documented and labeled, so not hidden. | `docs/floats.md` |
@@ -229,8 +233,8 @@ handoffProbe=5 (or out of fuel)            handoffProbe(single_threaded)=hang (t
 - 0c: `tests/roadmap/model-inclusion` runs `lists`, `sync`, `iogroup` and the probes above
   natively with `page_allocator`, `FixedBufferAllocator`, `ArenaAllocator`,
   `DebugAllocator`, `Io.Threaded` and `global_single_threaded`, and requires outcome-set
-  inclusion. D-IO-CANCEL, D-IO-INLINE and D-IO-CONCURRENT are its expected failures; any other
-  divergence fails it. (The allocator probes left it with the hand-written model: the audit's
+  inclusion. D-IO-CONCURRENT is its one expected failure (D-IO-CANCEL and D-IO-INLINE were, until
+  the model included them); any other divergence fails it. (The allocator probes left it with the hand-written model: the audit's
   own check requires their exact native results of the translated allocators.)
 - 0d: a project registry binding in a std namespace is rejected unless it is an OS
   primitive (`osPrimitiveBindings`); matched by name until B1 lands.

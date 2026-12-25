@@ -8,12 +8,11 @@ and requires outcome-set inclusion (native result in the model's outcomes), not 
 
 * `lists` (each input line) with `page_allocator`, `FixedBufferAllocator`, `ArenaAllocator`
   and `DebugAllocator`; the model's outcomes are its results over the allocation policies of
-  `policy-inputs` (no failure, and a failure at each of the first `FAIL_PREFIX` attempts, all
-  with the harness's 1 MiB request cap). A subset of the policies under-approximates the
+  `policy-inputs` (no failure with and without the harness's 1 MiB request cap, and a failure
+  at each of the first `FAIL_PREFIX` attempts). A subset of the policies under-approximates the
   model's outcome set, so an inclusion found here is real; a miss is a divergence or a policy
-  to add. The model without a cap (its default) is too slow for the inputs above the cap
-  (a 1 MiB block of model bytes takes minutes): a native result of such an input that is not
-  in the capped outcomes is reported as `unevaluated`, never as included.
+  to add. A native result outside the outcomes of an input that is out of memory under the cap
+  is reported as `unevaluated`, never as included.
 * `sync` and `iogroup` with `Io.Threaded` and `Io.Threaded.global_single_threaded`; the
   model's outcomes are found by the differential schedule search, with a native hang
   searched as the model's `Zig.Error.deadlock` (every thread blocked).
@@ -34,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
@@ -47,8 +47,9 @@ AUDIT = 'docs/architecture-audit/models.md#divergences-native-vs-model'
 ALLOCATORS = ('page', 'fixed_buffer', 'arena', 'debug')
 IOS = ('threaded', 'single_threaded')
 LISTS = ('sumRange', 'dupe', 'dupeZLen', 'evens', 'listSum')
-IO_FUNCTIONS = {'sync': ('mutexCounter', 'handoff', 'semaphoreCounter', 'rwLockRead', 'rwLockSnapshotPair'),
-                'iogroup': ('groupCounter', 'groupConcurrent')}
+# The functions that the difftest runs of an example are those with an input file.
+IO_FUNCTIONS = {ex: tuple(sorted(p.stem for p in (ROOT / f'tests/diff/{ex}/inputs').glob('*.jsonl')))
+                for ex in ('sync', 'iogroup')}
 IO_PROBES = ('cancelProbe', 'handoffProbe')
 FAIL_PREFIX = 4
 OUT_OF_MEMORY = {'err': 'OutOfMemory'}
@@ -64,9 +65,10 @@ def lines(path: Path) -> list[str]:
 
 # ----------------------------------------------------------------------------- model inputs
 
-def policies() -> list[int | None]:
-    """The difftest's legacy policy argument: no failure, or the allocation that fails."""
-    return [None, *range(FAIL_PREFIX)]
+def policies() -> list[int | dict | None]:
+    """The difftest's policy argument: no failure, the allocation that fails, or no failure and no
+    request cap."""
+    return [None, *range(FAIL_PREFIX), {'max_bytes': None}]
 
 
 def policy_inputs(src: Path, dst: Path) -> None:
@@ -90,21 +92,22 @@ def policy_inputs(src: Path, dst: Path) -> None:
 # ----------------------------------------------------------------------------- native Io
 
 def io_native(binary: Path, kind: str, out: Path, runs: int, timeout: float) -> None:
-    """Run each Io function `runs` times; write the observed lines (a hang searched as a model
-    deadlock) as the difftest's Zig side, plus `native.json` with the raw outcomes."""
+    """Run each Io function `runs` times (at once: a hang costs one timeout); write the observed
+    lines (a hang searched as a model deadlock) as the difftest's Zig side, plus `native.json` with
+    the raw outcomes."""
+    def observe(name: str) -> str:
+        try:
+            done = subprocess.run([str(binary), kind, name], capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return HANG
+        text = done.stderr.strip()
+        return text if done.returncode == 0 and text.startswith('{') else f'crash:{done.returncode}'
+
     raw = {}
     for ex, names in [*IO_FUNCTIONS.items(), ('io_probe', IO_PROBES)]:
         for name in names:
-            seen = []
-            for _ in range(runs):
-                try:
-                    done = subprocess.run([str(binary), kind, f'{ex}.{name}'], capture_output=True,
-                                          text=True, timeout=timeout)
-                    text = done.stderr.strip()
-                    seen.append(text if done.returncode == 0 and text.startswith('{') else
-                                f'crash:{done.returncode}')
-                except subprocess.TimeoutExpired:
-                    seen.append(HANG)
+            with ThreadPoolExecutor(runs) as pool:
+                seen = list(pool.map(observe, [f'{ex}.{name}'] * runs))
             raw[f'{ex}.{name}'] = seen
             if ex in IO_FUNCTIONS:
                 # The difftest's layout: one input line per run, the native line as its target.
@@ -263,6 +266,13 @@ def check(work: Path, evidence: Path | None) -> int:
     return 1 if problems else 0
 
 
+def row_ids() -> set[str]:
+    """The rows that `check` makes of this tree's examples."""
+    return ({f'lists/{kind}/{name}' for kind in ALLOCATORS for name in LISTS} |
+            {f'{ex}/{kind}/{name}' for kind in IOS
+             for ex, names in [*IO_FUNCTIONS.items(), ('io_probe', IO_PROBES)] for name in names})
+
+
 def validate() -> int:
     expected = load_expected()
     report = json.loads(EVIDENCE.read_text())
@@ -270,6 +280,9 @@ def validate() -> int:
     if report.get('schema') != 'air2lean-model-inclusion-evidence/1' or report.get('status') != 'pass':
         problems.append('committed evidence is not a passing schema-1 record')
     rows = {r['id']: r for r in report.get('rows', [])}
+    for row_id in sorted(row_ids() ^ set(rows)):
+        problems.append(f'{row_id}: ' + ('evidence names no function of this tree' if row_id in rows else
+                                         'no evidence') + '; run check.sh again')
     for row_id, entry in expected.items():
         r = rows.get(row_id)
         if r is None or r.get('status') != 'xfail' or r.get('divergence') != entry['divergence']:

@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -136,6 +137,12 @@ class Inclusion(unittest.TestCase):
 
     def test_committed_expectations_and_evidence(self):
         self.assertEqual(inclusion.validate(), 0)
+
+    def test_evidence_without_a_function_of_the_tree_is_stale(self):
+        with mock.patch.dict(inclusion.IO_FUNCTIONS, sync=(*inclusion.IO_FUNCTIONS['sync'], 'added')):
+            self.assertEqual(inclusion.validate(), 1)
+        with mock.patch.dict(inclusion.IO_FUNCTIONS, sync=inclusion.IO_FUNCTIONS['sync'][1:]):
+            self.assertEqual(inclusion.validate(), 1)
 
 
 if __name__ == '__main__':

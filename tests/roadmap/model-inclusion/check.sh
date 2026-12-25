@@ -3,34 +3,38 @@
 # result with a REAL std allocator or std.Io implementation must be one of the model's
 # outcomes; known divergences are expected failures (expected.json). See inclusion.py.
 #
-# Needs stock Zig 0.16.0 (native runs), the patched 0.16.0 exporter (audit probes, exported for
-# x86_64-linux as in tests/roadmap/architecture-audit/models/check.sh) and the difftest binary
-# that `AIR2LEAN_EXAMPLES="lists sync iogroup" scripts/diff.sh` builds. Run from any directory;
-# heavy steps belong under scripts/build-guard.py.
+# Needs stock Zig 0.16.0 (native runs) and the patched 0.16.0 exporter (audit probes, exported for
+# x86_64-linux as in tests/roadmap/architecture-audit/models/check.sh). The model side is the
+# difftest of this tree: scripts/diff.sh builds it (and first runs the differential test of the
+# same examples). Run from any directory, under scripts/build-guard.py; about 2 minutes. CI runs it
+# in the macos/0.16.0 row (ci-macos.yml), so scripts/fixture-checks.py does on a Mac.
 #
 # Env: AIR2LEAN_ZIG_NATIVE  stock 0.16.0 (default ~/.cache/air2lean/host-0.16.0/zig)
-#      AIR2LEAN_ZIG_AIR     patched 0.16.0 (default /opt/dev/air2lean-build/zig-air-0.16.0/bin/zig)
+#      AIR2LEAN_ZIG_AIR     patched 0.16.0 (default scripts/zig-air.sh 0.16.0)
 #      AIR2LEAN_INCLUSION_RUNS      native runs per Io function (default 8, at most 20)
 #      AIR2LEAN_INCLUSION_EVIDENCE  evidence output (default: the committed evidence.json)
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
 stock=${AIR2LEAN_ZIG_NATIVE:-$HOME/.cache/air2lean/host-0.16.0/zig}
-patched=${AIR2LEAN_ZIG_AIR:-/opt/dev/air2lean-build/zig-air-0.16.0/bin/zig}
+patched=${AIR2LEAN_ZIG_AIR:-$("$repo/scripts/zig-air.sh" 0.16.0)}
 runs=${AIR2LEAN_INCLUSION_RUNS:-8}
 evidence=${AIR2LEAN_INCLUSION_EVIDENCE:-$here/evidence.json}
-difftest=$repo/tests/diff/.lake/build/bin/difftest
 audit=tests/roadmap/architecture-audit/models
-[ -x "$difftest" ] || {
-  echo "error: build the difftest first: AIR2LEAN_EXAMPLES='lists sync iogroup' scripts/diff.sh" >&2
-  exit 2
-}
 work=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-model-inclusion.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 cd "$repo"
 
+echo "== building the translator and the difftest ==" >&2
+lake build air2lean
+AIR2LEAN_EXAMPLES="lists sync iogroup" AIR2LEAN_ZIG=$stock AIR2LEAN_DIFF_REPORT=$work/diff-report.json \
+  scripts/diff.sh
+# A copy: a later scripts/diff.sh of this checkout may link the binary again.
+difftest=$work/difftest
+cp tests/diff/.lake/build/bin/difftest "$difftest"
+
 native() {
-  "$stock" build-exe -OReleaseSafe -mcpu=baseline --cache-dir "$work/cache" \
+  "$stock" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -mcpu=baseline --cache-dir "$work/cache" \
     --global-cache-dir "$work/gcache" "$@"
 }
 echo "== building native harnesses ==" >&2

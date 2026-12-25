@@ -2,185 +2,177 @@
   "schema": "air2lean-model-inclusion-evidence/1",
   "status": "pass",
   "summary": {
-    "pass": 35,
-    "xfail": 3
+    "pass": 41,
+    "xfail": 1
   },
   "failures": [],
   "rows": [
     {
       "id": "lists/page/sumRange",
-      "runs": 303,
-      "included": 291,
-      "unevaluated": 12,
-      "native_distinct": 41,
+      "runs": 349,
+      "included": 349,
+      "native_distinct": 45,
       "outside_model": [],
-      "status": "pass",
-      "note": "unevaluated: a request above the 1 MiB harness cap"
+      "status": "pass"
     },
     {
       "id": "lists/fixed_buffer/sumRange",
-      "runs": 303,
-      "included": 291,
-      "unevaluated": 12,
-      "native_distinct": 41,
+      "runs": 349,
+      "included": 349,
+      "native_distinct": 45,
       "outside_model": [],
-      "status": "pass",
-      "note": "unevaluated: a request above the 1 MiB harness cap"
+      "status": "pass"
     },
     {
       "id": "lists/arena/sumRange",
-      "runs": 303,
-      "included": 291,
-      "unevaluated": 12,
-      "native_distinct": 41,
+      "runs": 349,
+      "included": 349,
+      "native_distinct": 45,
       "outside_model": [],
-      "status": "pass",
-      "note": "unevaluated: a request above the 1 MiB harness cap"
+      "status": "pass"
     },
     {
       "id": "lists/debug/sumRange",
-      "runs": 303,
-      "included": 291,
-      "unevaluated": 12,
-      "native_distinct": 41,
+      "runs": 349,
+      "included": 349,
+      "native_distinct": 45,
       "outside_model": [],
-      "status": "pass",
-      "note": "unevaluated: a request above the 1 MiB harness cap"
+      "status": "pass"
     },
     {
       "id": "lists/page/dupe",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 289,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 327,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/fixed_buffer/dupe",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 289,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 327,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/arena/dupe",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 289,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 327,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/debug/dupe",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 289,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 327,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/page/dupeZLen",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 288,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 327,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/fixed_buffer/dupeZLen",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 288,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 327,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/arena/dupeZLen",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 288,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 327,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/debug/dupeZLen",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 288,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 327,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/page/evens",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 296,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 334,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/fixed_buffer/evens",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 296,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 334,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/arena/evens",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 296,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 334,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/debug/evens",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 296,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 334,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/page/listSum",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 267,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 300,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/fixed_buffer/listSum",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 267,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 300,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/arena/listSum",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 267,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 300,
       "outside_model": [],
       "status": "pass"
     },
     {
       "id": "lists/debug/listSum",
-      "runs": 300,
-      "included": 300,
-      "native_distinct": 267,
+      "runs": 340,
+      "included": 340,
+      "native_distinct": 300,
       "outside_model": [],
       "status": "pass"
     },
     {
-      "id": "sync/threaded/mutexCounter",
+      "id": "sync/threaded/gatePair",
       "runs": 8,
       "included": 8,
       "native": {
-        "{\"ok\":4}": 8
+        "{\"ok\":2}": 8
       },
       "outside_model": [],
       "status": "pass"
@@ -196,7 +188,17 @@
       "status": "pass"
     },
     {
-      "id": "sync/threaded/semaphoreCounter",
+      "id": "sync/threaded/handoffAll",
+      "runs": 8,
+      "included": 8,
+      "native": {
+        "{\"ok\":7}": 8
+      },
+      "outside_model": [],
+      "status": "pass"
+    },
+    {
+      "id": "sync/threaded/mutexCounter",
       "runs": 8,
       "included": 8,
       "native": {
@@ -226,11 +228,11 @@
       "status": "pass"
     },
     {
-      "id": "iogroup/threaded/groupCounter",
+      "id": "sync/threaded/semaphoreCounter",
       "runs": 8,
       "included": 8,
       "native": {
-        "{\"ok\":3}": 8
+        "{\"ok\":4}": 8
       },
       "outside_model": [],
       "status": "pass"
@@ -246,11 +248,21 @@
       "status": "pass"
     },
     {
-      "id": "sync/single_threaded/mutexCounter",
+      "id": "iogroup/threaded/groupCounter",
       "runs": 8,
       "included": 8,
       "native": {
-        "{\"ok\":4}": 8
+        "{\"ok\":3}": 8
+      },
+      "outside_model": [],
+      "status": "pass"
+    },
+    {
+      "id": "sync/single_threaded/gatePair",
+      "runs": 8,
+      "included": 8,
+      "native": {
+        "{\"ok\":2}": 8
       },
       "outside_model": [],
       "status": "pass"
@@ -266,7 +278,17 @@
       "status": "pass"
     },
     {
-      "id": "sync/single_threaded/semaphoreCounter",
+      "id": "sync/single_threaded/handoffAll",
+      "runs": 8,
+      "included": 8,
+      "native": {
+        "{\"ok\":7}": 8
+      },
+      "outside_model": [],
+      "status": "pass"
+    },
+    {
+      "id": "sync/single_threaded/mutexCounter",
       "runs": 8,
       "included": 8,
       "native": {
@@ -296,11 +318,11 @@
       "status": "pass"
     },
     {
-      "id": "iogroup/single_threaded/groupCounter",
+      "id": "sync/single_threaded/semaphoreCounter",
       "runs": 8,
       "included": 8,
       "native": {
-        "{\"ok\":3}": 8
+        "{\"ok\":4}": 8
       },
       "outside_model": [],
       "status": "pass"
@@ -316,24 +338,30 @@
         "{\"ok\":{\"err\":\"ConcurrencyUnavailable\"}}"
       ],
       "status": "xfail",
+      "note": "capped schedule search",
       "divergence": "D-IO-CONCURRENT",
-      "reason": "Found by this gate. Io.Threaded.global_single_threaded has no concurrency, so Group.concurrent returns error.ConcurrencyUnavailable; under the default available spawn policy the model's concurrent always assigns a thread. --spawn-policy fallible includes the error. Same root as D-IO-INLINE (THR-02, IOM-01).",
-      "link": "docs/std-models.md#caller-supplied-allocator-and-io"
+      "reason": "Io.Threaded.global_single_threaded has no concurrency, so Group.concurrent returns error.ConcurrencyUnavailable. The difftest runs the model in the environment with Env.spawn = available, a hypothesis under which every thread assignment succeeds, so no schedule gives the error. An environment with Env.spawn = fallible includes it; only theorems that cover fallible environments (THR-03) hold for this Io.",
+      "link": "docs/architecture-audit/models.md#divergences-native-vs-model"
+    },
+    {
+      "id": "iogroup/single_threaded/groupCounter",
+      "runs": 8,
+      "included": 8,
+      "native": {
+        "{\"ok\":3}": 8
+      },
+      "outside_model": [],
+      "status": "pass"
     },
     {
       "id": "io_probe/threaded/cancelProbe",
       "runs": 8,
-      "included": 0,
+      "included": 8,
       "native": {
         "{\"ok\":1}": 8
       },
-      "outside_model": [
-        "{\"ok\":1}"
-      ],
-      "status": "xfail",
-      "divergence": "D-IO-CANCEL",
-      "reason": "Io.Threaded delivers Group.cancel to the waiting task, whose futexWait returns error.Canceled (native 1); the model's cancel is await and its futexWait never cancels, so every schedule deadlocks.",
-      "link": "docs/architecture-audit/models.md#divergences-native-vs-model"
+      "outside_model": [],
+      "status": "pass"
     },
     {
       "id": "io_probe/threaded/handoffProbe",
@@ -358,17 +386,12 @@
     {
       "id": "io_probe/single_threaded/handoffProbe",
       "runs": 8,
-      "included": 0,
+      "included": 8,
       "native": {
         "hang": 8
       },
-      "outside_model": [
-        "hang"
-      ],
-      "status": "xfail",
-      "divergence": "D-IO-INLINE",
-      "reason": "Io.Threaded.global_single_threaded runs Group.async inline, so the task waits for a store that comes after async returns and the program hangs; under the default available spawn policy every task is a new model thread and the hand-off always completes with 5.",
-      "link": "docs/architecture-audit/models.md#divergences-native-vs-model"
+      "outside_model": [],
+      "status": "pass"
     }
   ],
   "scope": "Native results of the listed std implementations on these inputs, each checked against the model outcomes of the listed policies or schedules. Not a proof that the model includes every behavior of these implementations."
