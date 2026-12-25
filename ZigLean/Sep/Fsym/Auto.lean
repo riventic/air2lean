@@ -7817,18 +7817,38 @@ def reportLimit {α : Type} (what : MessageData) (x : TacticM α) : TacticM α :
       logError m!"fsym: {if ex.isMaxHeartbeat then "heartbeat" else "recursion depth"} limit in {what}"
     throw ex
 
-/-- The stops `d₁` of a deadline `d` that a command takes, the rest `d₂`, and `d₁ + d₂ = d`. -/
+/-- `k * e` added to the sum `acc`: a literal, and the other terms with their literal factors. -/
+partial def sumForm (e : Expr) (k : Nat := 1) (acc : Nat × Array (Expr × Nat) := (0, #[])) :
+    MetaM (Nat × Array (Expr × Nat)) := do
+  let e := e.consumeMData
+  if let some n ← evalNat e then return (acc.1 + k * n, acc.2)
+  let term := match acc.2.findIdx? (·.1 == e) with
+    | some i => (acc.1, acc.2.modify i fun (t, n) => (t, n + k))
+    | none => (acc.1, acc.2.push (e, k))
+  match e.getAppFnArgs with
+  | (``HAdd.hAdd, #[_, _, _, _, a, b]) => sumForm b k (← sumForm a k acc)
+  | (``HMul.hMul, #[_, _, _, _, a, b]) =>
+    if let some n ← evalNat a then sumForm b (k * n) acc
+    else if let some n ← evalNat b then sumForm a (k * n) acc
+    else return term
+  | _ => return term
+
+/-- The stops `d₁` of a deadline `d` that a command takes, the rest `d₂`, and `d₁ + d₂ = d`. Both are
+read as sums, so a caller's `5 * d` pays for five calls of a callee with the deadline `d`. -/
 def splitDeadline (d₁ d : Expr) : MetaM (Option (Expr × Expr)) := do
   let d₁ ← instantiateMVars d₁
   if let (some a, some b) := (← evalNat d₁, ← evalNat d) then
     if a ≤ b then return some (mkNatLit (b - a), ← mkEqRefl d) else return none
-  let r ← mkFreshExprMVar (mkConst ``Nat)
-  if ← isDefEq (← mkAppM ``HAdd.hAdd #[d₁, r]) d then
-    return some (← instantiateMVars r, ← mkEqRefl d)
-  if ← isDefEq (← mkAppM ``HAdd.hAdd #[r, d₁]) d then
-    let r ← instantiateMVars r
-    return some (r, ← mkAppM ``Nat.add_comm #[d₁, r])
-  return none
+  let (a, ts₁) ← sumForm d₁
+  let (b, ts) ← sumForm d
+  unless a ≤ b && ts₁.all fun (t, n) => ts.any fun (t', m) => t == t' && n ≤ m do return none
+  let mut rest := mkNatLit (b - a)
+  for (t, m) in ts do
+    let n := (ts₁.find? (·.1 == t)).elim 0 (·.2)
+    if n < m then
+      rest ← mkAppM ``HAdd.hAdd #[← mkAppM ``HMul.hMul #[mkNatLit (m - n), t], rest]
+  let some hd ← omegaRaw #[] (← mkEq (← mkAppM ``HAdd.hAdd #[d₁, rest]) d) | return none
+  return some (rest, hd)
 
 /-- A stop of a call that one thread answers itself. -/
 def isStop (x : Expr) : Bool := x.isAppOfArity ``ConcM.sync 2 || x.isAppOfArity ``ConcM.yield 1
@@ -7852,9 +7872,11 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let some (kind, cmd) := ruleConcl? concl | do
       trace[fsym] "rule {rule}: not a triple {concl}"; rollback; return none
     -- a rule about a callee with a deadline of its own, in a goal with one; a rule about any
-    -- other concurrent command than a stop says nothing about its termination
-    let (cmd, own?) := if cmd.isAppOfArity ``ConcM.deadline 4
-      then (cmd.getArg! 3, some (cmd.getArg! 2)) else (cmd, none)
+    -- other concurrent command than a stop says nothing about its termination (an entry of a table
+    -- with deadlines, `CVTable.deadline`, reduces to one)
+    let cmd' ← if L.dl.isSome then whnfR cmd else pure cmd
+    let (cmd, own?) := if cmd'.isAppOfArity ``ConcM.deadline 4
+      then (cmd'.getArg! 3, some (cmd'.getArg! 2)) else (cmd, none)
     if own?.isSome != (L.dl.isSome && kind == ``CTriple && !isStop x) then rollback; return none
     let rawCmd := cmd
     let cmdView ← if recCmd then recCommandView cmd else pure ({ expr := cmd } : Simp.Result)

@@ -52,31 +52,10 @@ theorem spin_partial : CTriple emp spin (fun _ => ⟪False⟫) := by
     (fun s => CTriple.bind CTriple.yield fun _ => CTriple.ret (Q := fun _ => emp) ((), s)) ()
   exact CTriple.bind h fun _ => CTriple.of_pure (φ := False) (fun _ h => h.1) False.elim
 
-theorem spin_unfold : spin = (ConcM.sync .yield : ConcM T Unit) >>= fun _ => spin := by
-  show Prod.fst <$> StateT.run (Zig.loop (StateT.lift ConcM.yield : CM T Unit Unit) fun _ => true) () = _
-  rw [Zig.loop, StateT.run_bind, StateT.run_lift, bind_assoc, map_bind]
-  congr 1
-
 /-- It uses up every deadline. -/
-theorem spin_total (Q : Unit → FAssn) (d : Nat) : ¬ CTriple emp (spin.deadline d) Q := by
-  intro h
-  have key : ∀ d (m : Mem) (r rF : Res), ¬ CTriple.Run Q m r rF ((spin (d + 1) m).deadline d) := by
-    intro d
-    induction d with
-    | zero =>
-      intro m r rF h
-      rw [spin_unfold] at h
-      obtain ⟨_, e, _⟩ := CTriple.Run.deadline_sync (op := .yield) (k := fun _ m' => spin 0 m') h
-      cases e
-    | succ d ih =>
-      intro m r rF h
-      rw [spin_unfold] at h
-      obtain ⟨d', e, h⟩ := CTriple.Run.deadline_sync (op := .yield) (k := fun _ m' => spin (d + 1) m') h
-      cases e
-      obtain ⟨-, r', hh, hc, ho, -, hk⟩ := CTriple.Run.sync_iff.mp h
-      exact ih m r' rF (hk m rF rfl hh hc ho () trivial (.inl rfl))
-  obtain ⟨m, r, rF, hh, hp, hs, -⟩ := emp_admit
-  exact key d m r rF (h (d + 1) m r rF hh hp hs.fconc (.of_owns (hs.1.single.owns _)))
+theorem spin_total (Q : Unit → FAssn) (d : Nat) : ¬ CTriple emp (spin.deadline d) Q :=
+  have ⟨_, _, _, hh, hp, hs, _⟩ := emp_admit
+  spin_partial.no_deadline hh hp hs
 
 /-! ## 2. A retry loop -/
 

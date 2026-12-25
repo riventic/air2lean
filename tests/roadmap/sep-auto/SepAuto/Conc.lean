@@ -275,6 +275,23 @@ theorem twice_total (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64)
   unfold twice
   fsym [h]
 
+/-- Any deadline of the callee, read off a sum: two calls take `2 * d` of `3 * d + e`. -/
+theorem twice_total_any (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64) (d e : Nat)
+    (h : CTriple (apts w u) (k.deadline d) (fun _ => apts w u)) :
+    CTriple (apts w u) ((twice k).deadline (3 * d + e)) (fun _ => apts w u) := by
+  unfold twice
+  fsym [h]
+
+set_option linter.unusedVariables false in
+/-- Rejected: the deadline pays for one call. -/
+example (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64) (d : Nat)
+    (h : CTriple (apts w u) (k.deadline d) (fun _ => apts w u)) : True := by
+  fail_if_success
+    have : CTriple (apts w u) ((twice k).deadline (d + 1)) (fun _ => apts w u) := by
+      unfold twice
+      fsym [h]
+  trivial
+
 set_option linter.unusedVariables false in
 /-- Rejected: a callee's partial contract does not say that it returns. -/
 example (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64)

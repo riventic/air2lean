@@ -664,8 +664,9 @@ theorem CAllocSpec.solo (fuel : Nat) : FAllocSpec FLogic.partial (vt.solo fuel) 
 
 end CAllocSpec
 
-/-- The entries, each with the deadline `d` (`ConcM.deadline`). -/
-def CVTable.deadline (vt : CVTable Tgt) (d : Nat) : CVTable Tgt where
+/-- The entries, each with the deadline `d` (`ConcM.deadline`): `CAllocSpec` of this table is the total
+contract. Reducible: `fsym` reads the deadline of an entry's rule through the table. -/
+@[reducible] def CVTable.deadline (vt : CVTable Tgt) (d : Nat) : CVTable Tgt where
   alloc c n k ra := (vt.alloc c n k ra).deadline d
   resize c s k n ra := (vt.resize c s k n ra).deadline d
   remap c s k n ra := (vt.remap c s k n ra).deadline d
@@ -766,6 +767,12 @@ theorem CVTable.dispatch_of_fresh {t : AllocTables Tgt} {fns : VTableFns} (hf : 
 theorem CAllocSpec.dispatch {t : AllocTables Tgt} {fns : VTableFns} {impl : CVTable Tgt}
     {ctx : Ptr} {I : FAllocInv} (hs : Selects t fns impl) (h : CAllocSpec impl ctx I) :
     CAllocSpec (CVTable.dispatch t fns) ctx I := by
+  rwa [CVTable.dispatch_of_selects hs]
+
+/-- **The dispatch keeps the deadline of the implementation it selects** (the total contract). -/
+theorem CAllocSpec.dispatch_deadline {t : AllocTables Tgt} {fns : VTableFns} {impl : CVTable Tgt}
+    {ctx : Ptr} {I : FAllocInv} {d : Nat} (hs : Selects t fns impl)
+    (h : CAllocSpec (impl.deadline d) ctx I) : CAllocSpec ((CVTable.dispatch t fns).deadline d) ctx I := by
   rwa [CVTable.dispatch_of_selects hs]
 
 /-- **The dispatch through a fresh vtable meets the environment's contract** (premise EXT-05: the

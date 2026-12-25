@@ -183,6 +183,16 @@ theorem deadline_solo (h : CTriple P (x.deadline d) Q) {n : Nat} (hd : d ≤ n) 
       (h n m r rF hh hp hs.fconc (.of_owns (hs.1.single.owns _)))
     exact ⟨v, m', e⟩⟩
 
+/-- **A call that never returns keeps no deadline**: from a memory that holds `P`, a call that is
+partially correct for the postcondition `False` meets no total statement. -/
+theorem no_deadline {m : Mem} {r rF : Res} {Q' : α → FAssn} (h : CTriple P x (fun _ => ⟪False⟫))
+    (hh : Holds m r rF) (hp : P r) (hs : m.FSeq) : ¬ CTriple P (x.deadline d) Q' := fun ht => by
+  obtain ⟨v, m', e⟩ := (ht.deadline_solo (Nat.le_refl d)).2 m r rF hh hp hs
+  have h := h.toSolo d m r rF hh hp hs
+  rw [e] at h
+  obtain ⟨_, -, hf, -⟩ := h
+  exact hf.1
+
 /-- **The same call in the calling thread**, while other threads run. -/
 theorem deadline_soloThread (h : CTriple P (x.deadline d) Q) {n : Nat} (hd : d ≤ n) :
     FTTotalTriple P (soloRun n x) Q :=
