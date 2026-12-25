@@ -434,8 +434,9 @@ The proof of `reset`:
   token, the whole share and the whole claim). The used nodes are pairwise disjoint because the
   revoked claims are whole, which the junk conversion of each buffer needs.
   **`deinit` and `reset(.free_all)` done**, walked by `fsym` in each specification file
-  (`deinit_ct`, `reset_free_all_spec`): `deinit`'s two loops (`CTriple.loop`, invariants over the
-  lists not yet given back) give each node to the child's `free` through the vtable
+  (`deinit_ct`, `reset_free_all_spec`): `deinit`'s two loops (the outer one's
+  invariant generated from the inner one's contract: [the
+  sweep](invariant-synthesis.md#implemented-the-sweep-counted-loops-over-items-handled-by-contracts)) give each node to the child's `free` through the vtable
   (`CAllocSpec (CVTable.dispatch tables CI.fns)`, the module's allocators as `tables`), the node's
   header words viewed as bytes of the granted region, and the refund joins the reservoir
   (`ChildAlloc.cown_refund`); `free_all` loads the arena struct across its region and two atomic

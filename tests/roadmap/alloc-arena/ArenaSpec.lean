@@ -73,9 +73,11 @@ translation owns a block only where its code differs (the patched arena's `free`
 vtable ids of its `tables`).
 
 **Modules.** The proofs are split so that the heavy walks build in parallel: `free`, `resize` and
-`remap` in `ArenaSpec/Entries.lean`; the child's `tables`, `loop78` and `loop66`'s invariant in
-`ArenaSpec/Retain.lean`; `loop66`'s body per list in `ArenaSpec/Loop66C0.lean` and
-`ArenaSpec/Loop66C1.lean`. This module imports them and holds the rest.
+`remap` in `ArenaSpec/Entries.lean`; the child's `tables`, `deinit`'s inner loop (`loop19`), `loop78`
+and `loop66`'s invariant in `ArenaSpec/Retain.lean`; `loop66`'s body per list in
+`ArenaSpec/Loop66C0.lean` and `ArenaSpec/Loop66C1.lean`. The invariant of `deinit`'s outer loop
+(`loop9`) is generated from `loop19_ct`: `ArenaSpec/HeadsInv.lean`. This module imports them and holds
+the rest.
 -/
 
 namespace AllocArena.ArenaSpec

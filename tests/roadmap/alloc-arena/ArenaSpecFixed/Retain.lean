@@ -3,7 +3,7 @@ import AllocArena.Code
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `ArenaSpecFixed`: the child's tables and `reset`'s `loop78`
+# `ArenaSpecFixed`: the child's tables, `deinit`'s `loop19` and `reset`'s `loop78`
 
 `ArenaSpec/Retain.lean` over the patched arena's translation: its own `tables` (the patched module
 numbers its functions differently, so the vtable ids differ), the rest generated

@@ -3,7 +3,7 @@ import AllocArena.Code
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `ArenaSpecMacos`: the child's tables and `reset`'s `loop78`
+# `ArenaSpecMacos`: the child's tables, `deinit`'s `loop19` and `reset`'s `loop78`
 
 `ArenaSpec/Retain.lean` over the aarch64-macos translation (generated blocks,
 `scripts/gen-integrity.py write-instances`): what the walks of `loop66`'s body need

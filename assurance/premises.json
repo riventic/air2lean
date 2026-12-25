@@ -293,6 +293,7 @@
     "ZigLean.Sep.Core.Loop": ["SEM-02", "SEM-03", "SEM-04"],
     "ZigLean.Sep.Inv.ListSeg": ["SEM-02", "SEM-03", "SEM-04"],
     "ZigLean.Sep.Inv.Walked": ["SEM-02", "SEM-03", "SEM-04"],
+    "ZigLean.Sep.Inv.Swept": ["SEM-02", "SEM-03", "SEM-04"],
     "ZigLean.Sep.Mem.Device": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01", "DEV-01"],
     "ZigLean.Sep.Iface.Queue": ["SEM-02", "SEM-03", "SEM-04", "STK-01", "STK-02"],
     "ZigLean.Sep.Alloc.AllocSpec": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],

@@ -3,9 +3,10 @@ import AllocArena.Code
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `ArenaSpec`: the child's tables and `reset`'s `loop78`
+# `ArenaSpec`: the child's tables, `deinit`'s `loop19` and `reset`'s `loop78`
 
-The module's allocators (`tables`), the child read back from the arena struct (`child_decode`),
+The module's allocators (`tables`), `deinit`'s inner loop (`loop19_ct`, the contract from which
+`ArenaSpec/HeadsInv.lean` is generated), the child read back from the arena struct (`child_decode`),
 `loop78` of `reset`'s retaining modes and `loop66`'s invariant and exit (`Inv66`, `Exit66`): what
 the two heavy walks of `loop66`'s body need (`ArenaSpec/Loop66C0.lean`, `ArenaSpec/Loop66C1.lean`,
 which build in parallel). `ArenaSpec.lean` imports them; its module doc describes the proofs. The
