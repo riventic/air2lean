@@ -6,8 +6,8 @@ import ZigLean.Sep.Std.ThreadGroup
 
 `group.zig` in the translations of 0.14.1 and 0.15.2: the program's `Thread.ResetEvent` with `reset`
 is an `EventImpl`, and its `Thread.WaitGroup` with `reset` and `isDone` a `WaitGroupImpl`. The file
-supplies the generated names only. `GroupBase` is written by `check.sh`: the futex and event
-instances of `Proofs/Threadsync` (their `case instances` sections) over this translation.
+supplies the generated names only. `GroupBase` is written by `check.sh`: the futex, event
+and mutex instances of `Proofs/Threadsync` (their `case instances` sections) over this translation.
 -/
 
 namespace EventReuse.GroupSpec
