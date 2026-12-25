@@ -180,15 +180,19 @@ theorem know (h : Early P₁ G G₁ n) {g₀ : γ₁} (ht : G t = .old g₀ S) {
 
 /-- **The switch**: `main` has joined every thread but itself, so no other thread runs in the first
 phase, and the ghost values of the second phase are `gE` at the threads that ended and `gN` else. -/
-theorem late (h : Early P₁ G G₁ n) (hS : ∀ v ∈ S, (G v).isDone)
+theorem late {g₀ : γ₁} (h : Early P₁ (Conc.upd G 0 (.old g₀ S)) G₁ n)
     (hall : ∀ u : ThreadId, u ≠ 0 → u < n → u ∈ S) :
     (∀ u, u ≠ 0 → ¬ (G u).isOld) ∧
       ∀ g : γ₂, Conc.upd (fun u => (G u).late gN gE) 0 g =
         Conc.upd (fun u => if u < n then gE else gN) 0 g := by
   have key : ∀ u, u ≠ 0 → if u < n then (G u).isDone else G u = .none := fun u hu => by
     split
-    · exact hS u (hall u hu ‹_›)
-    · exact h.1 u (Nat.le_of_not_lt ‹_›)
+    · have h0 := h.2 0
+      rw [upd_self] at h0
+      have := h0.2 u (hall u hu ‹_›)
+      rwa [upd_ne _ _ hu] at this
+    · have := h.1 u (Nat.le_of_not_lt ‹_›)
+      rwa [upd_ne _ _ hu] at this
   refine ⟨fun u hu ho => ?_, fun g => funext fun u => ?_⟩
   · have := key u hu
     split at this
@@ -294,42 +298,46 @@ theorem Early.step {op : SyncOp Tgt} (h : Early P₁ G G₁ m.threads.size) {g�
 
 /-- **A run under `P₁`** in the first phase. -/
 theorem Safe.phase₁ {Q : α → (ThreadId → γ₁) → Mem → Nat → Prop} (hcost : P₁.cost = none) {n N : Nat}
-    (x : CoN Tgt (α × Mem) n) (h : Early P₁ G G₁ N) (ht : ∃ g, G t = .old g S)
+    (x : CoN Tgt (α × Mem) n) (h : ∃ g, Early P₁ (Conc.upd G t (.old g S)) G₁ N)
     (hx : P₁.Safe t Q N G₁ x) :
-    (phased P₁ P₂ gN gE).Safe t (fun a G' m' d => ∃ G₁', Early P₁ G' G₁' m'.threads.size ∧
-      (∃ g, G' t = .old g S) ∧ Q a G₁' m' d) N G x := by
+    (phased P₁ P₂ gN gE).Safe t (fun a G' m' d => ∃ G₁',
+      (∃ g, Early P₁ (Conc.upd G' t (.old g S)) G₁' m'.threads.size) ∧ Q a G₁' m' d) N G x := by
   induction x generalizing G G₁ N with
   | leaf r =>
     rcases r with _ | _ | ⟨b, m⟩ <;> simp only [Safe] at hx ⊢
     · exact .inl (.inr rfl)
     · rwa [hs] at hx
-    · exact ⟨hx.1, _, by rw [hx.1]; exact h, ht, hx.2⟩
+    · exact ⟨hx.1, _, by rw [hx.1]; exact h, hx.2⟩
   | sync op m k ih =>
     rw [Safe.sync_none hcost] at hx
     rw [Safe.sync_none rfl]
     obtain ⟨hN, g, hi, hk⟩ := hx
-    obtain ⟨g₀, ht⟩ := ht
-    refine ⟨hN, .old g S, .inl ⟨_, by rw [hN]; exact h.upd ht g, hi⟩, fun G' m' hg hi' hsz => ?_⟩
+    obtain ⟨g₀, h⟩ := h
+    have h' := h.upd (upd_self _ _ _) g
+    rw [upd_upd] at h'
+    refine ⟨hN, .old g S, .inl ⟨_, by rw [hN]; exact h', hi⟩, fun G' m' hg hi' hsz => ?_⟩
     rcases hi' with ⟨G₁', hE, hi'⟩ | ⟨hno, -⟩
     · have hg' : G₁' t = g := by have := hE.2 t; rw [hg] at this; exact this.1
-      exact hE.step hs hr hf hg (fun r G₂ G₂' m₂ h1 h2 h3 => ih r m₂ h1 h2 h3)
+      exact hE.step hs hr hf hg
+        (fun r G₂ G₂' m₂ h1 ⟨g₂, h2⟩ h3 => ih r m₂ ⟨g₂, by rw [← h2, upd_same]; exact h1⟩ h3)
         (hk G₁' m' hg' hi' hsz)
     · exact absurd (by rw [hg]; trivial) (hno t)
 
 /-- **A run under `P₁`** in the first phase (module doc). -/
 theorem WP.phase₁ {x : ConcM Tgt α} {Q : α → (ThreadId → γ₁) → Mem → Nat → Prop} {n : Nat}
-    (hcost : P₁.cost = none) (h : Early P₁ G G₁ m.threads.size) (ht : ∃ g, G t = .old g S)
+    (hcost : P₁.cost = none) (h : ∃ g, Early P₁ (Conc.upd G t (.old g S)) G₁ m.threads.size)
     (hx : P₁.WP t x Q G₁ m n) :
-    (phased P₁ P₂ gN gE).WP t x (fun a G' m' d => ∃ G₁', Early P₁ G' G₁' m'.threads.size ∧
-      (∃ g, G' t = .old g S) ∧ Q a G₁' m' d) G m n := by
-  unfold WP at hx ⊢; exact Safe.phase₁ hs hr hf hcost _ h ht hx
+    (phased P₁ P₂ gN gE).WP t x (fun a G' m' d => ∃ G₁',
+      (∃ g, Early P₁ (Conc.upd G' t (.old g S)) G₁' m'.threads.size) ∧ Q a G₁' m' d) G m n := by
+  unfold WP at hx ⊢; exact Safe.phase₁ hs hr hf hcost _ h hx
 
-/-- **A join in the first phase**: the thread `u` has ended, and `t` knows it. -/
+/-- **A join in the first phase**: the thread `u` has ended, and `t` knows it (`u` joins `S`). -/
 theorem WP.phaseJoin {u : ThreadId} {s : σ} {Q : Unit × σ → (ThreadId → γ₁) → Mem → Nat → Prop}
-    {n : Nat} (hcost : P₁.cost = none) (h : Early P₁ G G₁ m.threads.size) (ht : ∃ g, G t = .old g S)
+    {n : Nat} (hcost : P₁.cost = none)
+    (h : ∃ g, Early P₁ (Conc.upd G t (.old g S)) G₁ m.threads.size)
     (hx : P₁.WP t ((Zig.joinC u : CM Tgt σ Unit).run s) Q G₁ m n) :
     (phased P₁ P₂ gN gE).WP t ((Zig.joinC u : CM Tgt σ Unit).run s) (fun a G' m' d => ∃ G₁',
-      Early P₁ G' G₁' m'.threads.size ∧ (∃ g, G' t = .old g S) ∧ (G' u).isDone ∧ Q a G₁' m' d)
+      (∃ g, Early P₁ (Conc.upd G' t (.old g (u :: S))) G₁' m'.threads.size) ∧ Q a G₁' m' d)
       G m n := by
   refine WP.joinC fun k hk => ?_
   subst hk
@@ -337,8 +345,10 @@ theorem WP.phaseJoin {u : ThreadId} {s : σ} {Q : Unit × σ → (ThreadId → �
   change P₁.Safe t Q m.threads.size G₁ (.sync (.join u) m fun _ m' => .leaf (some (.ok (((), s), m')))) at hx
   rw [Safe.sync_none hcost] at hx
   obtain ⟨-, g, hi, hx⟩ := hx
-  obtain ⟨g₀, ht⟩ := ht
-  refine ⟨.old g S, .inl ⟨_, h.upd ht g, hi⟩, fun G' m' hg hi' => ?_⟩
+  obtain ⟨g₀, h⟩ := h
+  have h' := h.upd (upd_self _ _ _) g
+  rw [upd_upd] at h'
+  refine ⟨.old g S, .inl ⟨_, h', hi⟩, fun G' m' hg hi' => ?_⟩
   rcases hi' with ⟨G₁', hE, hi'⟩ | ⟨hno, -⟩
   · have hg' : G₁' t = g := by have := hE.2 t; rw [hg] at this; exact this.1
     have hsz : t < m'.threads.size := Nat.lt_of_not_le fun hle => by
@@ -351,8 +361,8 @@ theorem WP.phaseJoin {u : ThreadId} {s : σ} {Q : Unit × σ → (ThreadId → �
     refine ⟨fun hs' => ?_, fun hfin => ⟨(hst.2 hfin).1, fun m₂ hr' => ?_⟩⟩
     · obtain ⟨h1, h2, h3, h4⟩ := hst.1 hs'
       exact ⟨h1, h2, by rw [hg] at h3; exact h3, h4⟩
-    · obtain ⟨G₂', h1, h2, h3⟩ := (hst.2 hfin).2 m₂ hr'
-      refine ⟨G₂', h1, h2, ?_, h3⟩
+    · obtain ⟨G₂', h1, ⟨g₂, h2⟩, h3⟩ := (hst.2 hfin).2 m₂ hr'
+      refine ⟨G₂', ⟨g₂, h1.know h2 ?_⟩, h3⟩
       have h4 := hE.2 u
       revert h4 hfin
       cases G' u with
@@ -500,9 +510,12 @@ theorem phased_kid {dispatch : Tgt → ConcM Tgt Unit} (hs : P₁.strict = P₂.
     obtain ⟨rfl, hg⟩ := hg
     rcases hi with ⟨G₁, hE', hi⟩ | ⟨hno, -⟩
     · have hg' : G₁ u = g := by have := hE'.2 u; rw [hgu] at this; exact this.1
-      refine WP.mono ?_ (WP.phase₁ hs hr hf hc₁ (by exact hE') ⟨g, hgu⟩ (h₁ tgt g hg u G₁ m n hu hg' hi))
-      rintro _ G' m' _ ⟨G₁', h1, ⟨_, h2⟩, g', hi', hf', hj⟩
-      exact ⟨.done g', .inl ⟨_, h1.finish h2 hf', hi'⟩, hf', fun hs' => hj (hs.trans hs')⟩
+      refine WP.mono ?_ (WP.phase₁ hs hr hf hc₁
+        ⟨g, by rw [← hgu, upd_same]; exact hE'⟩ (h₁ tgt g hg u G₁ m n hu hg' hi))
+      rintro _ G' m' _ ⟨G₁', ⟨_, h1⟩, g', hi', hf', hj⟩
+      have h2 := h1.finish (upd_self _ _ _) hf'
+      rw [upd_upd] at h2
+      exact ⟨.done g', .inl ⟨_, h2, hi'⟩, hf', fun hs' => hj (hs.trans hs')⟩
     · exact absurd (by rw [hgu]; trivial) (hno u)
   | new g =>
     rcases hi with ⟨G₁, hE', -⟩ | ⟨hno, hi⟩
