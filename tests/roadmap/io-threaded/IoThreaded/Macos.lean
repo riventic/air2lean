@@ -55,11 +55,14 @@ registration. -/
 theorem wait_code : ∃ narrow,
     (∀ p e, Io_Threaded_Thread_futexWaitInner p e true none =
       DarwinWaitCode.implOf (errOf narrow) c_darwin_E.INTR c_darwin_E.FAULT waitRest p e) ∧
-    ∃ rest, ∀ p e, Io_Threaded_Thread_futexWait p e none =
-      DarwinWaitCode.sysOf Io_Threaded_Syscall_start Io_Threaded_Syscall_finish (errOf narrow)
-        c_darwin_E.INTR c_darwin_E.FAULT rest p e := by
+    ∀ ns, ∃ rest,
+      DarwinWaitCode.TimedOutOk (errOf narrow) c_darwin_E.INTR c_darwin_E.FAULT rest ∧
+      ∀ p e, Io_Threaded_Thread_futexWait p e ns =
+        DarwinWaitCode.sysOf Io_Threaded_Syscall_start Io_Threaded_Syscall_finish (errOf narrow)
+          c_darwin_E.INTR c_darwin_E.FAULT rest ns p e := by
   first
-  | refine ⟨true, fun _ _ => ?_, fun _ => waitRest, fun _ _ => ?_⟩
+  | refine ⟨true, fun _ _ => ?_, fun ns => ⟨fun _ => waitRest,
+      ⟨c_darwin_E.TIMEDOUT, rfl, rfl, rfl, fun _ => rfl⟩, fun _ _ => ?_⟩⟩
     · unfold Io_Threaded_Thread_futexWaitInner DarwinWaitCode.implOf errOf waitRest
       simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
         StateT.run_get, StateT.run_pure, StateT.run_modify, Option.isSome_none,
@@ -69,16 +72,22 @@ theorem wait_code : ∃ narrow,
     · unfold Io_Threaded_Thread_futexWait Io_Threaded_Thread_futexWaitInner DarwinWaitCode.sysOf
         errOf waitRest
       simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
-        StateT.run_get, StateT.run_pure, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+        StateT.run_get, StateT.run_pure, Bool.false_eq_true, ↓reduceIte]
       refine bind_congr fun x => ?_
       cases x with
       | error => simp only [fsym_norm, pure_bind, StateT.run_bind, StateT.run_pure, unwrapErr]
       | ok =>
-        simp only [fsym_norm, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
-          StateT.run_get, StateT.run_pure, StateT.run_modify,
-          Zig.intCast_unsigned_widen _ 64 (by decide : 32 ≤ 64)]
-        rfl
-  | refine ⟨false, fun _ _ => ?_, fun _ => waitRest, fun _ _ => ?_⟩
+        -- the three timeouts: none, `0` nanoseconds (std passes `1`), more
+        rcases ns with _ | d
+        case' some => by_cases hd : d = 0
+        all_goals
+          simp only [*, DarwinWaitCode.timeoutOf, Option.isSome_none, Option.isSome_some, fsym_norm,
+            bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind, StateT.run_get, StateT.run_pure,
+            StateT.run_modify, Bool.false_eq_true, ↓reduceIte,
+            Zig.intCast_unsigned_widen _ 64 (by decide : 32 ≤ 64)]
+          rfl
+  | refine ⟨false, fun _ _ => ?_, fun ns => ⟨fun _ => waitRest,
+      ⟨c_darwin_E.TIMEDOUT, rfl, rfl, rfl, fun _ => rfl⟩, fun _ _ => ?_⟩⟩
     · unfold Io_Threaded_Thread_futexWaitInner DarwinWaitCode.implOf errOf waitRest
       simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
         StateT.run_get, StateT.run_pure, StateT.run_modify, Option.isSome_none,
@@ -88,15 +97,20 @@ theorem wait_code : ∃ narrow,
     · unfold Io_Threaded_Thread_futexWait Io_Threaded_Thread_futexWaitInner DarwinWaitCode.sysOf
         errOf waitRest
       simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
-        StateT.run_get, StateT.run_pure, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+        StateT.run_get, StateT.run_pure, Bool.false_eq_true, ↓reduceIte]
       refine bind_congr fun x => ?_
       cases x with
       | error => simp only [fsym_norm, pure_bind, StateT.run_bind, StateT.run_pure, unwrapErr]
       | ok =>
-        simp only [fsym_norm, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
-          StateT.run_get, StateT.run_pure, StateT.run_modify,
-          Zig.intCast_unsigned_widen _ 64 (by decide : 32 ≤ 64)]
-        rfl
+        -- the three timeouts: none, `0` nanoseconds (std passes `1`), more
+        rcases ns with _ | d
+        case' some => by_cases hd : d = 0
+        all_goals
+          simp only [*, DarwinWaitCode.timeoutOf, Option.isSome_none, Option.isSome_some, fsym_norm,
+            bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind, StateT.run_get, StateT.run_pure,
+            StateT.run_modify, Bool.false_eq_true, ↓reduceIte,
+            Zig.intCast_unsigned_widen _ 64 (by decide : 32 ≤ 64)]
+          rfl
 
 /-- `UL{ .op = .COMPARE_AND_WAIT, .NO_ERRNO = true, .WAKE_ALL = all }` as the `u32` the kernel
 reads. -/
@@ -168,7 +182,7 @@ noncomputable def code : ThreadedFutexCode Tgt where
   sys := Syscall.code
   waitCode := .darwin (waitOf _ wait_code.choose_spec.1)
   cancelCode := .darwin (waitOf _ wait_code.choose_spec.1)
-    (fun p e => Io_Threaded_Thread_futexWait p e none) wait_code.choose_spec.2
+    (fun ns p e => Io_Threaded_Thread_futexWait p e ns) wait_code.choose_spec.2
   wakeCode := .darwin (wakeOf _ wake_code.choose_spec)
 
 /-- **The translated futex slots of `Io.Threaded` are an implementation of the contract.** -/
