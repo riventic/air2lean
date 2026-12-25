@@ -257,10 +257,13 @@ theorem programs_eq : ∃ (s v : Nat) (bs : Array Byte) (vt : Io_VTable),
 set_option maxRecDepth 8000 in
 /-- The program's globals fit the address space, by their sizes (`ZigLean/Sep/Core/StartSize.lean`). -/
 theorem globals_fit : Mem.GlobalsFit globals0 := by
-  simp only [Mem.GlobalsFit, globals0, List.map_cons, List.map_nil, size_splice, Enc.size_record,
-    Enc.partSizes_cons, Enc.partSizes_last, Enc.size_vector, LawfulEnc.size_encode,
-    Array.size_replicate]
-  decide +kernel
+  refine .of_sizes (ns := ?_) ?sizes ?fit
+  case sizes =>
+    simp only [globals0, List.map_cons, List.map_nil, size_splice, Enc.size_record,
+      Enc.partSizes_cons, Enc.partSizes_last, Enc.size_vector, LawfulEnc.size_encode,
+      Array.size_replicate]
+    rfl
+  case fit => decide +kernel
 
 /-- **The start memory has the environment** of the mutex for the program's `Io`. -/
 theorem env_start (σ : Placement) : ∃ io : Slots.Io,

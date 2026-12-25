@@ -279,6 +279,9 @@ The globals are named: `globals0` (reducible and `simp`; `globals0 ext` with an 
 (`mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length)` by `rfl`) and frames the others with
 `FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Core/WitnessStart.lean), however many
 there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/AllocFba/Start.lean`).
+`decide +kernel` proves `Mem.GlobalsFit globals0` by computing every byte. With a large struct or
+`undefined` parts, take `Mem.GlobalsFit.of_sizes` and the size rules of
+`ZigLean/Sep/Core/StartSize.lean` (`tests/roadmap/io-threaded/IoThreaded/Client.lean`).
 
 **The oracle.** A program with a function that reads an arbitrary word of the oracle
 `Mem.arbitrary` (`@returnAddress()` and an `undefined` pointer under `--allocator-model translated`,
