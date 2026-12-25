@@ -938,14 +938,16 @@ loop. Such is `std.heap.ArenaAllocator.deinit`'s loop over its two lists. The sl
 offers one call the *rest* of a slice; here the item is a value, a call may own any assertion of it,
 and several calls may handle it one after another.
 
-The invariant is `swept n A B i ⋆ frame` (`ZigLean/Sep/Inv/Swept.lean`): `A` of the items below the
+The invariant is `swept A B i ⋆ frame` (`ZigLean/Sep/Inv/Swept.lean`): `A` of the items below the
 index and `B` from it on, for any `n` and any two assertions `A` ("after") and `B` ("before") of an
 item. Two registered updates move it: `swept_next` puts the handled item with the others and takes the
-next one, and `swept_all` is the exit (`sweptAll n A`). The item at the index stands behind the loop's own
+next one, and `swept_all` is the exit (`sweptAll A`). The item at the index stands behind the loop's own
 test `i < n`, so no proof splits the index into its values: at the entry (index `0`) and at the exit
 `swept` and `sweptAll` evaluate to the items' assertions. An assertion names its item as
 `(itemOf v i).val`, which evaluates to the item at a literal index, also in the literal vectors of the
-loop's entry (`#v[p, q]`), and which is the program's `v[i]` at the loop's index (`itemOf_val`).
+loop's entry (`#v[p, q]`), and which is the program's `v[i]` at the loop's index (`itemOf_val`). An item that
+is no number or pointer (a list's head) is named `itemRead v i h`, the program's `v[i]` by definition (ledger
+`eq-normal-form-any-type`).
 
 The generator (`Air2Lean/InvGenSwept.lean`) reads `A` and `B` off the contracts of the commands that
 an iteration runs, given by `--contract`: a call's, or an inner loop's (a theorem about
@@ -971,7 +973,7 @@ then. The specification says it, as a definition of type `Zig.ItemSpec φ α γ`
 * `frame`: what the loop uses for every item and gives back.
 
 The flag fits because `swept_next` lets the handled items weaken in the step that adds the next one: its
-hypothesis `Weakens A A'` is `∀ i, EUpd (A i) (A' i)`. For `S.done f` and `S.done f'` it is
+hypothesis `Weakens A A'` is `∀ i h, EUpd (A i h) (A' i h)`. For `S.done f` and `S.done f'` it is
 `S.weaker f f'` (`ItemSpec.done_weakens`) or `f' = f` (`ItemSpec.done_same`).
 
 The generator matches by types alone: each component of `α` with the one vector of that type which the body
