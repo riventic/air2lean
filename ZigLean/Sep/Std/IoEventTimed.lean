@@ -17,7 +17,9 @@ timeout, so the wait decides by itself. The versions differ in how:
 `IoEventTimedCode Tgt O tw` is that code over the futex operations `O` and the futex wait `tw` of its
 `Io`, for every value of the timeout's type `T`: the entry, one pass (`pass`), and the passes that a
 version makes (`rest`). `pass_wp` proves a pass, `RestOk` says what the passes give, and
-`loops_ok` and `once_ok` prove it for the two versions. `implOf` adds the wait to the event.
+`loops_ok` and `once_ok` prove it for the two versions. `Io.Event.wait`, which only a cancelation
+request can end, is the same code without a decision (`noTimeout_ok`). `implOf` adds the wait to the
+event.
 
 The wait learns nothing of the event from a wake-up. When it stops with an error it goes back out of
 the event's code (`FLock.Fits.leaveWait`), and a set may have come after its last load.
@@ -261,6 +263,18 @@ theorem loops_ok {toDl : T → ι → ConcM Tgt T} {again : K.X → Bool} (h : K
     exact ⟨x, rfl, he⟩
 
 end
+
+/-- **`Io.Event.wait`**, the wait that only a cancelation request can end, is the loop of passes with
+one value for the timeout and a decision that never stops. The caller's resource `clock` is any. -/
+theorem noTimeout_ok {tw : ι → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)}
+    (K : IoEventTimedCode Tgt O fun _ : Unit => tw) (hFc : F.CancelWord) {Ev clock : ι → FAssn}
+    (hO : ∀ io (m : Mem), m.Knows (Ev io) → ∀ p e n, tw io p e n m = F.waitCancelable ⟨⟩ p e n m)
+    {again : K.X → Bool} (h : K.Loops (fun _ _ => pure ()) again)
+    (hp : ∀ io, K.past () io = pure false) :
+    K.RestOk F (fun _ => True) (fun _ => False) (fun _ => False) Ev clock :=
+  loops_ok ⟨fun _ => F.waitCancelable, fun _ => hFc⟩ (fun io m h _ => hO io m h) h
+    (fun _ _ => True) (fun _ _ _ => CTriple.ret' _ fun _ h => sep_lift.2 ⟨trivial, h⟩)
+    fun io _ _ _ => by rw [hp io]; exact CTriple.ret' _ fun _ h => sep_lift.2 ⟨Bool.false_ne_true, h⟩
 
 /-- **`Io.Event` with its wait with a timeout** (`EventTimedImpl`): the event `D` with the wait, whose
 passes meet `RestOk` (`once_ok`, `loops_ok`). Its environment `Ev` makes the futex wait an

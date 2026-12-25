@@ -1296,6 +1296,9 @@ structure FCtx where
   conc : Bool := false
   /-- The names of the concurrent functions. -/
   concFuncs : Array String := #[]
+  /-- The program's registry models (`Program.modelNames`): the call of one is a step on shared
+  state (`sharedMName`). -/
+  models : Array String := #[]
   /-- `Func.openFnTys`: the program's open function types (`docs/interfaces.md`). Nonempty: the
   module declares `Ext`, and every concurrent definition takes `[Ext]`. -/
   openFnTys : Array String := #[]
@@ -1625,8 +1628,8 @@ def FCtx.targetTy (fc : FCtx) (target : InstId) : Ty :=
 def FCtx.callMName (fc : FCtx) : String := if fc.conc then "Zig.callMC" else "Zig.callM"
 
 /-- The lift of a memory operation on state that other threads change and no race check covers (an
-allocation, a mapping, their frees, a device event). In a concurrent function a stop comes first
-(`Zig.ConcM.shared`). -/
+allocation, a mapping, their frees, a device event, the call of a registry model). In a concurrent
+function a stop comes first (`Zig.ConcM.shared`). -/
 def FCtx.sharedMName (fc : FCtx) : String := if fc.conc then "Zig.callSharedC" else "Zig.callM"
 
 /-- A device event (L13) as a statement: the device is shared with every thread (`sharedMName`). -/
@@ -2012,6 +2015,7 @@ def FCtx.callRName (fc : FCtx) : String :=
 /-- The call `term` of the function `name`, lifted to this function's monad. -/
 def FCtx.callOf (fc : FCtx) (name term : String) (memCallee : Bool) : String :=
   if fc.concFuncs.contains name then s!"Zig.callC ({term})"
+  else if fc.models.contains name then s!"{fc.sharedMName} ({term})"
   else if memCallee then s!"{fc.callMName} ({term})"
   else s!"{fc.callRName} ({term})"
 
@@ -5129,9 +5133,9 @@ private def emitOneFunctionWithFallbackMap (f : Func)
     (spawnFallbacks : Array (String × EmittedCode) := #[]) (rawFuncs : Array String := #[])
     (recursive : Bool) (ticks : TickPolicy) (device : Option DeviceContract := none)
     (naCallee : Bool := false) (envFuncs : Array String := #[]) (split : SplitBound := {})
-    (returning : Array String := #[]) : FuncParts :=
+    (returning : Array String := #[]) (models : Array String := #[]) : FuncParts :=
   let fc := mkFCtxUnprepared f structNames funcNames memFuncs globalIds concFuncs rawFuncs
-  let fc := { fc with osEnv := envFuncs.contains f.name }
+  let fc := { fc with osEnv := envFuncs.contains f.name, models }
   let fc := { fc with fnBlocks := fnBlocks, spawnSemantics := spawnSemantics, spawnFallbacks := spawnFallbacks, spawnFallbackMap := some spawnFallbackMap, recursive, ticks,
                       deviceContract := device.isSome, deviceAsms := device, split,
                       returning }.prepareInstUses
@@ -6170,7 +6174,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (members, recursive, members.toList.map fun f =>
       emitOneFunctionWithFallbackMap f spawnFallbackMap structNames funcNames memFuncs
         (idsOf f) fnBlocks concFuncs spawnSemantics spawnFallbacks rawFuncs recursive
-        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split returning)
+        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split returning
+        program.modelNames)
   let sourceOwners : Std.HashMap String Nat := program.groups.zipIdx.foldl
     (fun owners ((members, _), index) =>
       members.foldl (fun owners f => owners.insert f.name index) owners) {}

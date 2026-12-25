@@ -8,7 +8,8 @@ import IoClock.V0_16_0.Runs
   about a program that runs, and its order is the one of the run.
 * `wall_no_clock`: `wallNow`, which answers with the wall clock, meets no clock contract with order at
   `awake`, whatever its state and range are.
-* `cpu_no_clock`: `Io.Threaded.now` meets no contract that includes a CPU clock.
+* `cpu_no_clock`, `cpu_no_slot`: `Io.Threaded.now` meets no contract that includes a CPU clock, with
+  order or without.
 -/
 
 namespace IoClock.V0_16_0.Limits
@@ -87,5 +88,12 @@ theorem cpu_no_clock {D mono : Io_Clock → Prop} (hD : D .cpu_process) {V : Io_
     ¬ ∀ lo, FnSpec (clockOrdPre D (some t) R lo) (clockOrdPost mono nanos V R lo)
       (fun a => Io_Threaded_now a.1 a.2) := fun h => by
   rcases of_run (FnSpec.clockOrd_any h _ hD lo) hR threaded_cpu with ⟨_, _, e, -⟩ | e <;> cases e
+
+/-- **`Io.Threaded.now` is no clock slot that covers a CPU clock**, also without order. So a slot
+contract about every clock (`IoClocks.on` always true) leaves `Io.Threaded` out. -/
+theorem cpu_no_slot {V : IoClocks Io_Clock} (hD : V.on .cpu_process) {R : FAssn} (hR : Has R) :
+    ¬ FnSpec (clockReadOn V.on (some t) R) (clockReadIn (fun k v => V k (nanos v)) R)
+      (fun a => Io_Threaded_now a.1 a.2) := fun h => by
+  rcases of_run (h.clockReadOn _ hD) hR threaded_cpu with ⟨_, _, e, -⟩ | e <;> cases e
 
 end IoClock.V0_16_0.Limits

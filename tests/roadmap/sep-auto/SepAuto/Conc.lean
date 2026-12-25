@@ -113,6 +113,32 @@ theorem callOpen_env (e : EnvFn Tgt (BitVec 64) (BitVec 64)) (f : Ptr) (x : BitV
   unfold callOpen
   fsym [he]
 
+/-- A table whose first function is a step on shared state (a registry model). -/
+def tblShared : Table Tgt (BitVec 64) (BitVec 64) :=
+  [(⟨some 1, 0⟩, fun x => ConcM.shared (pure (x + 1))), (⟨some 2, 0⟩, dbl)]
+
+/-- The call through that table as the translator emits it: the first arm stops before its step. -/
+def callShared (e : EnvFn Tgt (BitVec 64) (BitVec 64)) (f : Ptr) (x : BitVec 64) :
+    ConcM Tgt (BitVec 64) :=
+  (do
+    let r ← (if f == (⟨some 1, 0⟩ : Ptr) then callSharedC (pure (x + 1))
+      else if f == (⟨some 2, 0⟩ : Ptr) then callC (dbl x) else callC (extCall (e f x)))
+    pure (r + 0) : CM Tgt Unit (BitVec 64)).run' ()
+
+/-- An arm of two commands (the stop, the step) and the others have one common continuation, so the
+call is one command that a specification of the table call covers. -/
+theorem callShared_rule (e : EnvFn Tgt (BitVec 64) (BitVec 64)) (f : Ptr) (x : BitVec 64)
+    (R : FAssn) (h : ∀ y, CTriple (Tgt := Tgt) R (tblShared.callOr e f y) (fun _ => R)) :
+    CTriple (Tgt := Tgt) R (callShared e f x) (fun _ => R) := by
+  unfold callShared
+  fsym [h]
+
+/-- The arm with the stop, when the facts select it. -/
+theorem callShared_arm (e : EnvFn Tgt (BitVec 64) (BitVec 64)) (x : BitVec 64) (R : FAssn) :
+    CTriple (Tgt := Tgt) R (callShared e ⟨some 1, 0⟩ x) (fun r => ⟪r = x + 1⟫ ⋆ R) := by
+  unfold callShared
+  fsym
+
 /-- An environment's function of three arguments as the generated `Ext.call<i>` is one: its
 `EnvFn` reads the call's argument tuple by projections (as `drainEnv` of `std.Io.Writer`). -/
 def tupleEnv (k : Ptr → Ptr → BitVec 64 → BitVec 64 → ConcM Tgt (BitVec 64)) :

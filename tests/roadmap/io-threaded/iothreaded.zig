@@ -1,4 +1,4 @@
-//! std's `Io.Threaded` behind the futex slots of `std.Io` (check.sh), and one closed program over it.
+//! std's `Io.Threaded` behind the futex slots of `std.Io` (check.sh), and two closed programs over it.
 //! The slots: the implementations that its vtable holds in `futexWaitUncancelable`, `futexWait` and
 //! `futexWake`, reached through std's own wrappers.
 const std = @import("std");
@@ -53,9 +53,55 @@ pub fn threadedCounter() !u32 {
     return mutexCounter(threadedOf(&storage).io());
 }
 
+const Box = struct {
+    m: Io.Mutex = .init,
+    ev: Io.Event = .unset,
+    v: u32 = 0,
+};
+
+/// Adds 3 to the value, then sets the event.
+fn add(b: *Box, io: Io) void {
+    b.m.lockUncancelable(io);
+    b.v += 3;
+    b.m.unlock(io);
+    b.ev.set(io);
+}
+
+/// The value after the event of the current round. A cancelation request can end the first wait.
+fn next(b: *Box, io: Io) u32 {
+    b.ev.wait(io) catch b.ev.waitUncancelable(io);
+    std.debug.assert(b.ev.isSet());
+    b.m.lockUncancelable(io);
+    defer b.m.unlock(io);
+    return b.v;
+}
+
+/// `twice` of `tests/roadmap/event-reuse` with cancelable waits: two rounds of one `Io.Event`.
+pub fn twice(io: Io) !u32 {
+    var b: Box = .{};
+    const t = try std.Thread.spawn(.{}, add, .{ &b, io });
+    const x = next(&b, io);
+    b.ev.reset();
+    std.debug.assert(!b.ev.isSet());
+    const u = std.Thread.spawn(.{}, add, .{ &b, io }) catch |e| {
+        t.join();
+        return e;
+    };
+    const y = next(&b, io);
+    t.join();
+    u.join();
+    return 10 * x + y;
+}
+
+/// The same program on std's own `Io.Threaded`.
+pub fn threadedTwice() !u32 {
+    return twice(threadedOf(&storage).io());
+}
+
 comptime {
     _ = &wait;
     _ = &waitCancelable;
     _ = &wake;
     _ = &threadedCounter;
+    _ = &threadedTwice;
 }

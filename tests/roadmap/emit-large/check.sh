@@ -50,7 +50,7 @@ translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 # is the core count): as many as the memory budget holds, at up to 3.5 GiB for a translation.
 LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(python3 -B scripts/par.py --print-jobs --mem-mib 3584)}
 export LEAN_NUM_THREADS
-python3 -B scripts/lean-deps.py --build "$here" tests/roadmap/global-init
+python3 -B scripts/lean-deps.py --build tests/roadmap/emit-large tests/roadmap/global-init
 lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym (mutants)
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-emit-large.XXXXXX")

@@ -170,10 +170,12 @@ theorem memoryFunctions_map (hmem : ∀ f, (g f).usesMemoryLocally = f.usesMemor
 
 theorem concFunctions_map (hsync : ∀ f, (g f).syncLocally = f.syncLocally)
     (hopen : ∀ f, (g f).hasOpenCall = f.hasOpenCall)
-    (hshared : ∀ f, (g f).sharedLocally = f.sharedLocally) (htasks : ∀ f, (g f).tasks = f.tasks) :
-    concFunctions (funcs.map g) = concFunctions funcs := by
+    (hshared : ∀ f, (g f).sharedLocally = f.sharedLocally) (htasks : ∀ f, (g f).tasks = f.tasks)
+    (models : Array String) :
+    concFunctions (funcs.map g) models = concFunctions funcs models := by
   have hclosure : ∀ refs n conc reached,
-      concClosure (funcs.map g) refs n conc reached = concClosure funcs refs n conc reached := by
+      concClosure (funcs.map g) models refs n conc reached =
+        concClosure funcs models refs n conc reached := by
     intro refs n
     induction n with
     | zero => intros; rfl
@@ -218,7 +220,8 @@ theorem tickPolicy_map (p q : Prog) (g : Func → Func) (hq : q.funcs = p.funcs.
     (name : String) : q.tickPolicy name = p.tickPolicy name := by
   have hrefs := fnRefs_map g p.funcs hglobals htypes
   simp only [Program.tickPolicy, Program.ticked, Program.entryTicked, Program.framed, Program.recursive,
-    Program.usesMemory, Program.concurrent, Program.memFuncs, Program.concFuncs, Program.groups,
+    Program.usesMemory, Program.concurrent, Program.memFuncs, Program.concFuncs, Program.modelNames,
+    Program.groups,
     hq, hm, memoryFunctions_map g p.funcs hname hrefs hcallees hmem,
     concFunctions_map g p.funcs hname hrefs hcallees hsync hopen hshared htasks,
     callGroups_map g p.funcs hname hrefs hcalleesOf, recursiveIn_map g hname]

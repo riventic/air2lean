@@ -28,7 +28,7 @@ namespace CondTimeout.Client
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Handoff CondTimeout CondTimeout.Spec
 
 variable [Ext] (F : IoFutexImpl Tgt) (hFc : F.CancelWord)
-  (hFt : F.TimedWord Io_Timeout fun to => to ≠ .none) (V : Io_Clock → Int → Prop) (R : FAssn)
+  (hFt : F.TimedWord Io_Timeout fun to => to ≠ .none) (V : IoClocks Io_Clock) (R : FAssn)
   (io : CondTimeout.Io) (b : BlockId)
 
 /-- The translation's `bool`, of `ready`. -/

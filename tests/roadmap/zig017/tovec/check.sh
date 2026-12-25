@@ -16,7 +16,7 @@ esac
 python3 -B scripts/fixture-exports.py check zig017
 : "${AIR2LEAN_ZIG_NATIVE:?set a stock Zig 0.17.1}"
 [ "$("$AIR2LEAN_ZIG_NATIVE" version)" = 0.17.1 ] || { echo 'AIR2LEAN_ZIG_NATIVE is not Zig 0.17.1' >&2; exit 1; }
-python3 -B scripts/lean-deps.py --build "$dir"
+python3 -B scripts/lean-deps.py --build tests/roadmap/zig017/tovec
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first' >&2; exit 1; }
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-tovec.XXXXXX")

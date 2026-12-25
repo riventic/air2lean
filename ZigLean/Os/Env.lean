@@ -20,10 +20,11 @@ parameters or premises of every concurrent theorem, never constants of the model
 * `mallocSlack`: the bytes `malloc` adds to request `n` at allocation attempt `i`
   (`malloc_size` reports them).
 
-`Env.Valid` is the premise that a theorem states about the environment: at least one CPU, thread
-ids that are distinct and positive, monotone clocks for `awake` and `boot`, and clock values that
-fit a `timespec`. A theorem over every `env` with `env.Valid` covers every environment that the
-premises allow. Libc's `malloc`/`free` are thread-safe (OSM-02): no allocator flag is needed for
+`Env.Valid` collects the premises on the environment: at least one CPU, thread ids that are distinct
+and positive, monotone clocks for `awake` and `boot` (`Env.ClockMono`), and clock values that fit a
+`timespec` (`Env.ClockLt`). No environment meets all of them, since the ids of infinitely many threads
+cannot be distinct in 32 bits (`EnvCX.not_valid`). So a theorem takes only the conjuncts it uses;
+one that took `env.Valid` would say nothing. Libc's `malloc`/`free` are thread-safe (OSM-02): no allocator flag is needed for
 them.
 -/
 
@@ -64,14 +65,21 @@ takes this part). -/
 def Env.ClockMono (env : Env) : Prop :=
   ∀ k : Clock, k.monotone = true → ∀ i j, i ≤ j → env.clock k i ≤ env.clock k j
 
-/-- The premise on the environment (module doc). -/
+/-- Every reading of a clock fits a `timespec`: the other clock conjunct of `Env.Valid`, also on
+its own (as `Env.ClockMono`). -/
+def Env.ClockLt (env : Env) : Prop :=
+  ∀ k i, env.clock k i < timespecLimit
+
+/-- The premise on the environment (module doc). No environment meets it as a whole
+(`EnvCX.not_valid`: `tid_inj` asks for infinitely many ids of 32 bits), so a theorem takes the
+conjuncts that it uses. -/
 structure Env.Valid (env : Env) : Prop where
   cpus_pos : 0 < env.cpus
   tid_inj : ∀ a b, env.tid a = env.tid b → a = b
   tid_pos : ∀ t, 0 < (env.tid t).toInt
   pid_pos : 0 < env.pid.toInt
   clock_mono : env.ClockMono
-  clock_lt : ∀ k i, env.clock k i < timespecLimit
+  clock_lt : env.ClockLt
 
 /-- The run's environment (`Zig.Env`) agrees with the OS: `Io.Threaded`'s `async_limit` is
 `cpus - 1` for the CPU count of the affinity mask. -/

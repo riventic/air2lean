@@ -1,5 +1,17 @@
 {
   "air_sha256": {
+    "air-host/0.17.1/host.after.json": "bc07320ac9df1d7e41cb06a1dc805b8809b88f99b7d32e44bcc008fda06d1c0f",
+    "air-host/0.17.1/host.attempt.json": "67df2e1aa22f81ee00ea4dc689148283e233977a1b26b4beaa0bab7fb7ffb8e7",
+    "air-host/0.17.1/host.direct.json": "a5c47db646d0ef541fcc84ee1ad985dd0df1213b79f39dcabc9cb679137d2bcd",
+    "air-host/0.17.1/host.host_direct.json": "c0cef9a830b043888f6278634b6314e9ac6cbb9e84a165a72835fd2bb85710d1",
+    "air-host/0.17.1/host.host_indirect.json": "150b6abb8665016ca042d1cbcbc43aabd7c6c25309bcb9cefbc53603e1eecf80",
+    "air-host/0.17.1/host.host_query.json": "30073a1e464b6ccdc955463bba899a4046a7b4b58a238fb3670ee5065602a57f",
+    "air-host/0.17.1/host.host_twice.json": "7b06d62424b767c54af805dfc8e7f13091082ae82c4c5057a04fae0af5d4700b",
+    "air-host/0.17.1/host.indirect.json": "e5876126c932fab47bac9286be5a304ae7453bfbd3547196cad71a28b0915d75",
+    "air-host/0.17.1/host.next.json": "feab00f87afa39fbfa692516b13d16b36a50638e9a9140cd6138c459a874a8f0",
+    "air-host/0.17.1/host.nextBy.json": "229c5d0f3b23f6fe4dc0d4cb0190bbc92b9981ce473ef888537a0db1a0ff7ddc",
+    "air-host/0.17.1/host.twice.json": "08d45f372cfeac255156b2879e24a28d36de6686f61b7857654408f1763b5f7e",
+    "air-host/0.17.1/~air2lean-sha256-6c62242d9dff071a471667f243ee8c3deaf800944a7bcc59bf7a803d59527717.json": "e81eaf67ed847899fd71a5c7bb48b591c1ba85dba7abca97ee3ee081eb20e539",
     "air/0.17.1/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
     "air/0.17.1/error-table.air2lean": "cb642707ad1f70ed5f9b1957ff11725fa8d9cbb6ba5da4d5197a56fffb53f1a7",
     "air/0.17.1/heap.PageAllocator.alloc.json": "3a685cd0c7a7b03721b391b061d04f7b6f374d656a87814906387a2893591163",
@@ -34,9 +46,10 @@
   "compilers": {
     "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
   },
-  "manifest_sha256": "3f9e966dbf3efff571a4f676ffe304b1271ef2f1b4c55daa3f8a66dd5e40597d",
+  "manifest_sha256": "858cec6d7d4bd3916819c699bbf9ed46b22669cc51c0243e47f03fde44d944f9",
   "schema": 1,
   "sources_sha256": {
+    "host.zig": "b806a86e7c43db1b155e42a6fb930f0f476ab7e3c514dd148022185164b180a0",
     "native.zig": "425f4c2b8587cf44d9005a79bf3a1c703ddd8cf79fc03bb6fb024ac00f189b76",
     "release.zig": "5d0cb38c400a0615a76200ea0c439cadef78efb6a0640745396f6f37297c8c24"
   }
