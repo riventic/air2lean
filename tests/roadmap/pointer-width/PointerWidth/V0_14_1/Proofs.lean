@@ -2,9 +2,7 @@ import PointerWidth.V0_14_1.Wasm32.Gen
 import PointerWidth.V0_14_1.Wasi.Gen
 import PointerWidth.V0_14_1.X64.Gen
 import ZigLean.Mem.WidthLemmas
-import ZigLean.Sep.Alloc.WrappersWidth
 import ZigLean.Sep.Fsym.AutoAll
-import ZigLean.Sep.Fsym.SoloRun
 
 /-!
 # T02: one client, proved under the wasm32 and the x86_64 profile
