@@ -51,10 +51,11 @@ ROOT = Path(__file__).resolve().parent.parent
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
 # item-move family's closed form with its updates, the families of allocators over nodes and over one child,
-# the rules of the keeping and the consuming walks, and the fold of a local.
+# the rules of the keeping and the consuming walks, the fold of a local, and the prefix and the sums of a branching iteration.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
            'ZigLean.Sep.Iface.AllocHolding', 'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked',
-           'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold']
+           'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold', 'ZigLean.Sep.Inv.Prefix',
+           'ZigLean.Sep.Inv.TSum']
 BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
 # The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
@@ -228,6 +229,7 @@ OPEN_TARGETS, OPEN_CONTRACTS = open_cases()
 # `<Family>.Gen.V<v>.H_<host>`) at `<directory>/V<v>/H_<host>.lean`.
 GOLDEN = {
     'Proofs/Basic/Inv.lean': ('Proofs.Basic.Gen', 'Basic', 'Proofs/Basic/Inv', []),
+    'Proofs/Errors/Inv.lean': ('Proofs.Errors.Gen', 'Errors', 'Proofs/Errors/Inv', []),
     'Proofs/Floats/Inv.lean': ('Proofs.Floats.Gen', 'Floats', 'Proofs/Floats/Inv', []),
     'Proofs/Options/Inv.lean': ('Proofs.Options.Gen', 'Options', 'Proofs/Options/Inv', []),
     'Proofs/Variants/Inv.lean': ('Proofs.Variants.Gen', 'Variants', 'Proofs/Variants/Inv', ['0.14.1']),
