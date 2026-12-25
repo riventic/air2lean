@@ -7,7 +7,7 @@ import ZigLean.Sep.Mem.Parts
 
 What the proofs about translated std I/O say of the host after a loop of requests on one handle,
 stated once for every Zig version and target: `Wrote`/`Failed` for a loop of writes, `Got` for a loop
-of reads, with one lemma per answer of the host. The proofs of each translation (`StdIo.lean`,
+of reads, with one lemma per answer of the host. The proofs of each translation (`FileClose/`,
 `ReadClose/`) import this module; `check.sh` compiles it.
 -/
 

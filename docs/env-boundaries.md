@@ -23,8 +23,8 @@ translated-code theorems cover every contracted `Ops σ` (`writeAllClose_spec_re
 lake build ZigLean ZigLean.Env.Linux air2lean
 lake env lean tests/roadmap/env-boundaries/WriteAll.lean
 python3 -B tests/roadmap/env-boundaries/test_env_boundaries.py
-tests/roadmap/env-boundaries/check.sh      # translate std I/O, elaborate, check StdIo.lean
-scripts/fixture-exports.py verify env-boundaries   # fresh AIR with the patched 0.15.2/0.16.0 compilers
+tests/roadmap/env-boundaries/check.sh      # translate std I/O, elaborate, check the proofs
+scripts/fixture-exports.py verify env-boundaries   # fresh AIR with the patched compilers
 ```
 
 ## Operations
@@ -154,13 +154,15 @@ kept, and at the panic handlers, which the translator normalizes.
 `scripts/fixture-exports.py verify env-boundaries` re-exports the AIR with the patched
 compilers and compares it with the committed AIR (`export` rewrites it). `translate.sh` translates the closures with the filled registry and
 compares the output with `expected/` and `registry/`. `check.sh` then elaborates the output
-and checks `StdIo.lean`, `ReadClose/` and `Writer/`. The `Iovec.lean` execution checks cover
+and checks the proofs in `FileClose/`, `ReadClose/`, `Writer/` and `ThrFile/`. The `Iovec.lean` execution checks cover
 short transfers, zero requests, oversized counts and lengths, and an oversized host response.
 
-- **Zig 0.15.2** (`std_io15.zig`): `writeAllClose` (`defer file.close(); try
-  file.writeAll(bytes)`) and `readAllClose`. The translated std code is `fs.File.writeAll`,
-  `write`, `close`, `readAll` and `read`, plus `posix.write`, `read`, `close`, `errno` and
-  `unexpectedErrno`.
+- **Zig 0.14.1 and 0.15.2** (`std_io15.zig`): `writeAllClose` (`defer file.close(); try
+  file.writeAll(bytes)`) and `readAllClose` (`defer file.close(); return file.readAll(buf)`). The
+  translated std code is `fs.File.writeAll`, `write`, `close`, `readAll` and `read`, plus
+  `posix.write`, `read`, `close`, `errno` and `unexpectedErrno` (`EnvStd14`, `EnvStd15`). The two
+  versions' `posix.read` and `posix.write` differ in the error switch only at codes that ENV-01's
+  six errors do not contain (`SRCH`, `NOENT`, `PERM`, `MSGSIZE`).
 - **Zig 0.16.0 and 0.17.1** (`std_io16.zig`): `readClose` (`defer std.Io.Threaded.closeFd(fd);
   return posix.read(fd, buf)`). The translated std code is `posix.read`, `os.linux.errno`,
   `Io.Threaded.closeFd` and `recoverableOsBugDetected` (`EnvStd16`, `EnvStd17`). Both versions'
@@ -182,21 +184,23 @@ short transfers, zero requests, oversized counts and lengths, and an oversized h
   `clock_gettime` (OSK-01's rows, no registry entry), and std's `Io.Clock.now`, `Io.Clock.Timestamp.now`
   and both `untilNow`. The proofs hold for every target.
 - **aarch64-linux**: the first three sources exported for `aarch64-linux` (`air-a64/`,
-  `air-iov-a64/`; `EnvStdA64v15`…`EnvIovA64v17`) translate with the same five bindings under the
-  target's own profile. `check.sh` elaborates every translation with its bindings' evidence; the
-  proofs below are about the x86_64-linux translations, except those of the slots
-  `fileClose` and `now`, which hold for every target listed.
+  `air-iov-a64/`; `EnvStdA64v14`…`EnvIovA64v17`) translate with the same five bindings under the
+  target's own profile. `check.sh` elaborates every translation with its bindings' evidence. The
+  proofs about the file clients, `readClose` and the slots `fileClose` and `now` below hold for
+  every target listed; no theorem is about `writevRaw` or `readvRaw`.
 
-`StdIo.lean` (0.15.2) and `ReadClose/EnvStd17.lean` (0.17.1; `ReadClose/EnvStd16.lean` is the
-same file for 0.16.0, `scripts/fixtures.py instance`) prove these theorems on the generated
-code, from ENV-01 and the ENV-03 models only. No std function has a hand-written model. Each
+`FileClose/EnvStd15.lean` (0.15.2) and `ReadClose/EnvStd17.lean` (0.17.1), both for x86_64-linux,
+prove these theorems on the generated code, from ENV-01 and the ENV-03 models only. The other
+version of each source (0.14.1, 0.16.0) and aarch64-linux have the same proof text with the names of
+their translation (`EnvStd14`, `EnvStdA64v14`, `EnvStdA64v15`; `EnvStd16`, `EnvStdA64v16`,
+`EnvStdA64v17`; `scripts/fixtures.py instance`). No std function has a hand-written model. Each
 is a total triple of the full-state logic over the host fragment `hostOwn H` and the buffer's
 bytes (`docs/sep-full-state.md` §Environment fragments), walked by `fsym` with the host rules of
 `ZigLean/Sep/Os/EnvHost.lean`; the loops' invariants are `@[fsym_inv]` definitions in the
 proof files (hand-written: no generator family covers them yet, engine-ledger row
 `env-host-resource`).
 
-- `EnvStd15.Proofs.writeAllClose_spec`: on an open descriptor whose buffer bytes are owned,
+- `writeAllClose_spec` (`FileClose/`, four translations): on an open descriptor whose buffer bytes are owned,
   the generated code never faults and terminates, and the buffer is unchanged. It either
   writes the whole buffer (the `wrote` events concatenate to it), or returns the first error
   under std's Zig error name after a proper prefix. On both paths the handle is closed exactly
@@ -204,7 +208,18 @@ proof files (hand-written: no generator family covers them yet, engine-ledger ro
   retried by the translated `fs.File.writeAll` loop. Each `write` offers at most `0x7ffff000`
   bytes (`posix.write`'s cap). `writeAllClose_exact` states the host after the writes exactly;
   `writeAllClose_spec_replay` restates the spec for any `Ops σ` through `Ops.replay`.
-- `EnvStd17.Proofs.readClose_spec` and `EnvStd16.Proofs.readClose_spec`: on an open descriptor
+- `readAllClose_spec` (`FileClose/`, four translations): on an open descriptor whose buffer is
+  owned and writable, the generated code never faults and terminates. The bytes received are at the
+  start of the buffer, in order, and the rest of the buffer is unchanged. The result is their
+  number, which is the buffer's length or, after an answer of zero bytes (end of file), less; or it
+  is the first error's name in `posix.read`'s switch, before the buffer is full. The handle is
+  closed exactly once and last, and other handles are unchanged. `readAllClose_exact` states the
+  host after the reads and the buffer through one relation (`Got`, `EnvStdIo.lean`).
+- `writeAllClose_start` and `readAllClose_start`: the hypotheses of the two specs hold together. Each
+  runs its client, by the spec, from a concrete state: a five-byte buffer, descriptor 3 open and a
+  scripted host that moves two bytes per request for `n` requests, for every `n` (then a write gets
+  `BrokenPipe` and a read gets the end of the file).
+- `readClose_spec` (`ReadClose/`, four translations): on an open descriptor
   and a nonempty writable buffer, the result is the received byte count, with those bytes now
   in the buffer, or the error's name in `posix.read`'s switch. The handle is closed exactly
   once and last. `readClose_exact` states the result and the host through `Host.afterRead`.
@@ -302,9 +317,9 @@ stated contract:
   the CPU clocks, the wall clock's epoch). These premises are assumed, not verified against a kernel.
 - **Translated Zig I/O.** Only the paths listed in [Translated std I/O](#translated-std-io)
   and [`std.Io`](#stdio-zig-0160-and-0171-what-is-covered-and-what-is-rejected) are translated and
-  proved. No theorem covers file I/O of Zig 0.14.1, file I/O on macOS, a read or write client on
-  aarch64-linux (those translate, with their bindings' evidence), or `readAllClose` of 0.15.2 (it
-  translates). Unknown calls fail translation.
+  proved. No theorem covers file I/O on macOS, `writevRaw` or `readvRaw` (they translate, with their
+  bindings' evidence), or a write of 0.16.0 or 0.17.1 down to the operating system
+  (`Io.Threaded.operate`, EXT-04). Unknown calls fail translation.
 - **Concurrency.** `Zig.Env` is sequential: a request is one step of the thread that holds the
   host (`hostOwn`, or `hostFiles` when it is shared between files). Two threads that make requests
   or read a clock (`clockOwn`) at the same time without a lock, cancellation and reentrancy are not

@@ -9,9 +9,9 @@ import EnvStdA64v17.Gen
 `EnvStdA64v17.Gen` is `std_io16.zig`'s `readClose` with std's `posix.read` and
 `Io.Threaded.closeFd`, translated by `translate.sh` with only `os.linux.{read,close}` bound
 (`registry/std<NN>.json`, ZigLean/Env/Linux.lean). No std function is modelled by hand. The file
-of the Zig 0.17.1 translation is written; the file of the 0.16.0 translation is the same text
-with that version's names (`scripts/fixtures.py instance`, `check.sh`): the statements and
-proofs are the same for both versions.
+of the Zig 0.17.1 translation for x86_64-linux is written; the files of the 0.16.0 and the
+aarch64-linux translations are the same text with their names (`scripts/fixtures.py instance`,
+`check.sh`): the statements and proofs are the same for both versions and targets.
 
 The statements are total triples of the full-state logic over the host fragment `hostOwn H`
 (`docs/sep-full-state.md` §Environment fragments), for every installed host `H` that meets
