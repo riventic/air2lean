@@ -6,23 +6,31 @@ namespace Session
 
 open Zig Zig.FAssn AllocArena.ArenaFixedLinux AllocArena.ArenaSpecFixed
 
-/-- A request: its fields and its reply. -/
+/-- A request: its node, its fields and its reply. -/
 structure Req where
-  fs : List (Array (BitVec 8))
+  node : Ptr
+  hd : Option Ptr
+  fs : List Fld
   reply : Option (BitVec 64)
 
 /-- A `Request` and its fields. -/
 def reqNode (p : Ptr) (r : Req) (q : Option Ptr) : FAssn :=
-  FAssn.ex fun hd : Option Ptr => up (pts p 8 q) ⋆ (up (pts (p.add 8) 8 hd) ⋆
-    (up (pts (p.add 16) 8 r.reply) ⋆ fields hd r.fs))
+  ⟪p = r.node⟫ ⋆ (up (pts p 8 q) ⋆ (up (pts (p.add 8) 8 r.hd) ⋆ (up (pts (p.add 16) 8 r.reply) ⋆ fields r.hd r.fs)))
 
 /-- The list of the requests. -/
 abbrev requests (hd : Option Ptr) (rs : List Req) : FAssn := listSeg reqNode hd none rs
 
-/-- `rs'` are the requests `rs` answered: each reply is the checksum of the request's fields, or
-`null` (no memory). -/
-def Answered (rs rs' : List Req) : Prop :=
-  rs'.map (·.fs) = rs.map (·.fs) ∧ ∀ r ∈ rs', r.reply = some (fieldSum r.fs) ∨ r.reply = none
+/-- The checksum of a request. -/
+def Req.sum (r : Req) : BitVec 64 := fieldSum (r.fs.map (·.vs))
+
+/-- The answer of a request: the checksum of its fields, or `null` (no memory). -/
+def Answers (r r' : Req) : Prop := r' = { r with reply := some r.sum } ∨ r' = { r with reply := none }
+
+/-- `rs'` are the requests `rs`, each one answered. -/
+def Answered : List Req → List Req → Prop
+  | [], [] => True
+  | r :: rs, r' :: rs' => Answers r r' ∧ Answered rs rs'
+  | _, _ => False
 
 /-- The module's functions of the type of `Scope.reset` and `Scope.deinit`. -/
 def callbacks : Table Tgt Ptr Unit :=
@@ -33,18 +41,15 @@ def callbacks : Table Tgt Ptr Unit :=
 variable {ctx vtp rp dp : Ptr} {fns : VTableFns} {γ : Nat} {I : Nat → FAllocInv} {closed : Nat → FAssn}
 
 /-- An answered request in front of answered requests. -/
-theorem answered_cons {r : Req} {rs rs' : List Req} {p : Ptr} {q hd : Option Ptr} {v : Option (BitVec 64)}
-    (h : Answered rs rs') (hv : v = some (fieldSum r.fs) ∨ v = none) :
-    EUpd (requests q rs' ⋆ (up (pts p 8 q) ⋆ (up (pts (p.add 8) 8 hd) ⋆ (up (pts (p.add 16) 8 v) ⋆ fields hd r.fs))))
-      (FAssn.ex fun rs' => ⟪Answered (r :: rs) rs'⟫ ⋆ requests (some p) rs') := by
-  refine EUpd.of_imp fun _ hr => ⟨⟨r.fs, v⟩ :: rs', sep_lift.mpr ⟨⟨by simp [h.1], ?_⟩, ?_⟩⟩
-  · intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact hv
-    · exact h.2 x hx
-  · refine ⟨p, q, sep_lift.mpr ⟨rfl, ?_⟩⟩
-    refine sep_ex.mpr ⟨hd, ?_⟩
-    exact ac_cast hr (by ac_rfl)
+theorem answered_cons {r : Req} {rs rs' : List Req} {q : Option Ptr} {v : Option (BitVec 64)}
+    (h : Answered rs rs') (hv : v = some r.sum ∨ v = none) :
+    EUpd (requests q rs' ⋆ (up (pts r.node 8 q) ⋆ (up (pts (r.node.add 8) 8 r.hd) ⋆ (up (pts (r.node.add 16) 8 v) ⋆ fields r.hd r.fs))))
+      (FAssn.ex fun rs' => ⟪Answered (r :: rs) rs'⟫ ⋆ requests (some r.node) rs') := by
+  refine EUpd.of_imp fun _ hr => ⟨{ r with reply := v } :: rs', sep_lift.mpr ⟨⟨?_, h⟩, r.node, q, ?_⟩⟩
+  · rcases hv with rfl | rfl
+    · exact .inl rfl
+    · exact .inr rfl
+  · exact sep_lift.mpr ⟨rfl, sep_assoc' (sep_lift.mpr ⟨rfl, ac_cast hr (by ac_rfl)⟩)⟩
 
 seal session_answer in
 set_option maxHeartbeats 1000000 in
@@ -52,7 +57,7 @@ set_option maxHeartbeats 1000000 in
 theorem serve_loop (h : ResetScope (CVTable.dispatch tables fns) ctx (callbacks.call rp) (callbacks.call dp) γ I closed)
     (hf : ∀ e, (I e).fits (24 : BitVec 64).toNat 3) :
     ∀ (rs : List Req) (it : Option Ptr) (e : Nat),
-      (∀ r ∈ rs, ∀ v ∈ r.fs, 0 < v.size → ∀ e, (I e).fits v.size 0) →
+      (∀ r ∈ rs, ∀ f ∈ r.fs, 0 < f.vs.size → ∀ e, (I e).fits f.vs.size 0) →
       CTriple (((I e).own ⋆ ((I e).fee Frac.one ⋆ (requests it rs ⋆ vtR vtp fns.toList))) ⋆ plain)
         ((Zig.loop (session_serve.loop5 ⟨⟨ctx, vtp⟩, rp, dp⟩) session_serve.again5).run ⟨it⟩)
         (fun r => ⟪r.1 = .br4⟫ ⋆ ((FAssn.ex fun rs' => ⟪Answered rs rs'⟫ ⋆
@@ -60,7 +65,7 @@ theorem serve_loop (h : ResetScope (CVTable.dispatch tables fns) ctx (callbacks.
   | [], none, e, _ => by
     rw [CM.loop_run]
     conv in StateT.run (session_serve.loop5 _) _ => rw [session_serve.loop5]
-    have : Answered [] [] := ⟨rfl, by simp⟩
+    have : Answered [] [] := trivial
     fsym [session_serve.again5.eq_def]
   | r :: rs, some p, e, hv => by
     rw [CM.loop_run]
@@ -79,7 +84,7 @@ seal session_serve.loop5 in
 each one and ends deinitialized. -/
 theorem serve_spec (h : ResetScope (CVTable.dispatch tables fns) ctx (callbacks.call rp) (callbacks.call dp) γ I closed)
     (hf : ∀ e, (I e).fits (24 : BitVec 64).toNat 3) (rs : List Req) (hd : Option Ptr) (e : Nat)
-    (hv : ∀ r ∈ rs, ∀ v ∈ r.fs, 0 < v.size → ∀ e, (I e).fits v.size 0) :
+    (hv : ∀ r ∈ rs, ∀ f ∈ r.fs, 0 < f.vs.size → ∀ e, (I e).fits f.vs.size 0) :
     CTriple (((I e).own ⋆ ((I e).fee Frac.one ⋆ (requests hd rs ⋆ vtR vtp fns.toList))) ⋆ plain)
       (session_serve ⟨⟨ctx, vtp⟩, rp, dp⟩ hd)
       (fun _ => (FAssn.ex fun rs' => ⟪Answered rs rs'⟫ ⋆

@@ -14,12 +14,18 @@ def bytes (s : Slice) (vs : Array (BitVec 8)) : FAssn :=
     FAssn.ex fun K : BlockKind => FAssn.ex fun a : Nat =>
       ⟪s.ptr.block = some b ∧ s.len.toNat = vs.size⟫ ⋆ (known b B ⋆ up (regionIn s.ptr A Sz K a (itemsBytes vs)))
 
-/-- A `Field` holding `vs`. -/
-def fieldNode (p : Ptr) (vs : Array (BitVec 8)) (q : Option Ptr) : FAssn :=
-  FAssn.ex fun s : Slice => up (pts p 8 q) ⋆ (up (pts (p.add 8) 8 s) ⋆ bytes s vs)
+/-- A field: its node, its slice and the bytes in the slice. -/
+structure Fld where
+  node : Ptr
+  s : Slice
+  vs : Array (BitVec 8)
+
+/-- A `Field`. -/
+def fieldNode (p : Ptr) (f : Fld) (q : Option Ptr) : FAssn :=
+  ⟪p = f.node⟫ ⋆ (up (pts p 8 q) ⋆ (up (pts (p.add 8) 8 f.s) ⋆ bytes f.s f.vs))
 
 /-- The list of a request's fields. -/
-abbrev fields (hd : Option Ptr) (fs : List (Array (BitVec 8))) : FAssn := listSeg fieldNode hd none fs
+abbrev fields (hd : Option Ptr) (fs : List Fld) : FAssn := listSeg fieldNode hd none fs
 
 /-- A copy: its bytes, and the fee paid for each of its two blocks. -/
 structure Item where

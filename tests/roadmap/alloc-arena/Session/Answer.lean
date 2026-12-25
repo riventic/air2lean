@@ -109,32 +109,32 @@ seal mem_Allocator_dupe__anon_63991a21d32c in
 /-- `copyAll`'s loop, by induction on the fields. -/
 theorem copy_loop (L : ResetLedger I γ e) (h : CAllocSpec (CVTable.dispatch tables fns) ctx I)
     (hf : I.fits (24 : BitVec 64).toNat 3) :
-    ∀ (fs : List (Array (BitVec 8))) (it hd : Option Ptr) (cs : List Item) (ρ : Frac), 0 < ρ.val →
-      (∀ c ∈ cs, 0 < c.φ.val) → (∀ v ∈ fs, 0 < v.size → I.fits v.size 0) →
+    ∀ (fs : List Fld) (it hd : Option Ptr) (cs : List Item) (ρ : Frac), 0 < ρ.val →
+      (∀ c ∈ cs, 0 < c.φ.val) → (∀ f ∈ fs, 0 < f.vs.size → I.fits f.vs.size 0) →
       CTriple ((I.own ⋆ (I.fee ρ ⋆ (copies I hd cs ⋆ (fields it fs ⋆ vtR vtp fns.toList)))) ⋆ plain)
         ((Zig.loop (session_copyAll.loop7 ⟨ctx, vtp⟩) session_copyAll.again7).run ⟨hd, it⟩)
-        (fun r => (LoopPost I (ρ.add (paid cs)) (fs.reverse ++ cs.map (·.vs)) r ⋆
+        (fun r => (LoopPost I (ρ.add (paid cs)) ((fs.map (·.vs)).reverse ++ cs.map (·.vs)) r ⋆
           (fields it fs ⋆ vtR vtp fns.toList)) ⋆ plain)
   | [], none, hd, cs, ρ, hρ, hc, _ => by
     rw [CM.loop_run]
     conv in StateT.run (session_copyAll.loop7 _) _ => rw [session_copyAll.loop7]
     fsym [session_copyAll.again7.eq_def]
-  | v :: fs, some p, hd, cs, ρ, hρ, hc, hv => by
+  | f :: fs, some p, hd, cs, ρ, hρ, hc, hv => by
     rw [CM.loop_run]
     conv in StateT.run (session_copyAll.loop7 _) _ => rw [session_copyAll.loop7]
     have hh : 0 < ρ.half.val := Frac.half_pos hρ
     have hφ : 0 < ρ.half.half.val := Frac.half_pos hh
-    have ih := fun it hd => copy_loop L h hf fs it hd (⟨v, ρ.half.half⟩ :: cs) ρ.half hh
+    have ih := fun it hd => copy_loop L h hf fs it hd (⟨f.vs, ρ.half.half⟩ :: cs) ρ.half hh
       (fun c hc' => by rcases List.mem_cons.mp hc' with rfl | h; exact hφ; exact hc c h)
       (fun w hw => hv w (by simp [hw]))
-    rw [show ρ.half.add (paid (⟨v, ρ.half.half⟩ :: cs)) = ρ.add (paid cs) by
+    rw [show ρ.half.add (paid (⟨f.vs, ρ.half.half⟩ :: cs)) = ρ.add (paid cs) by
       rw [← paid_cons, Frac.half_add_half, Frac.half_add_half],
-      show fs.reverse ++ (⟨v, ρ.half.half⟩ :: cs).map (·.vs) = (v :: fs).reverse ++ cs.map (·.vs) by simp] at ih
+      show (fs.map (·.vs)).reverse ++ (⟨f.vs, ρ.half.half⟩ :: cs).map (·.vs) = ((f :: fs).map (·.vs)).reverse ++ cs.map (·.vs) by simp] at ih
     rw [fee_quarters hρ]
-    by_cases h0 : v.size = 0
+    by_cases h0 : f.vs.size = 0
     · fsym [session_copyAll.again7.eq_def, ih, create_spec ctx vtp fns I ρ.half.half h hf, dupe_empty,
         create_ret (cs := cs) hρ hc L, node_ret (cs := cs) hρ hc L]
-    · have hfit := hv v (by simp) (by omega)
+    · have hfit := hv f (by simp) (by omega)
       fsym [session_copyAll.again7.eq_def, ih, create_spec ctx vtp fns I ρ.half.half h hf,
         dupe_spec ctx vtp fns I ρ.half.half h,
         create_ret (cs := cs) hρ hc L, node_ret (cs := cs) hρ hc L]
@@ -146,13 +146,13 @@ theorem copy_loop (L : ResetLedger I γ e) (h : CAllocSpec (CVTable.dispatch tab
 variable (I) in
 /-- What `copyAll` returns: the copies in the reverse order of the fields, or no memory and every copy given
 back. -/
-def CopyPost (T : Frac) (fs : List (Array (BitVec 8))) : Except ErrName (Option Ptr) → FAssn
-  | .ok hd => Kept I T fs.reverse hd
+def CopyPost (T : Frac) (fs : List Fld) : Except ErrName (Option Ptr) → FAssn
+  | .ok hd => Kept I T (fs.map (·.vs)).reverse hd
   | .error e => ⟪e = "OutOfMemory"⟫ ⋆ (I.own ⋆ I.fee T)
 
 theorem copyAll_spec (L : ResetLedger I γ e) (h : CAllocSpec (CVTable.dispatch tables fns) ctx I)
-    (hf : I.fits (24 : BitVec 64).toNat 3) (fs : List (Array (BitVec 8))) (hd : Option Ptr) (T : Frac)
-    (hT : 0 < T.val) (hv : ∀ v ∈ fs, 0 < v.size → I.fits v.size 0) :
+    (hf : I.fits (24 : BitVec 64).toNat 3) (fs : List Fld) (hd : Option Ptr) (T : Frac)
+    (hT : 0 < T.val) (hv : ∀ f ∈ fs, 0 < f.vs.size → I.fits f.vs.size 0) :
     CTriple ((I.own ⋆ (I.fee T ⋆ (fields hd fs ⋆ vtR vtp fns.toList))) ⋆ plain)
       (session_copyAll ⟨ctx, vtp⟩ hd)
       (fun r => (CopyPost I T fs r ⋆ (fields hd fs ⋆ vtR vtp fns.toList)) ⋆ plain) := by
@@ -179,18 +179,18 @@ theorem checksum_spec (cs : List Item) (hd : Option Ptr) :
 variable (I) in
 /-- What `answer` returns: the checksum of the fields, or no memory. Either way every block is back and all
 fees with it. -/
-def AnswerPost (T : Frac) (fs : List (Array (BitVec 8))) : Except ErrName (BitVec 64) → FAssn
-  | .ok v => ⟪v = fieldSum fs⟫ ⋆ (I.own ⋆ I.fee T)
+def AnswerPost (T : Frac) (fs : List Fld) : Except ErrName (BitVec 64) → FAssn
+  | .ok v => ⟪v = fieldSum (fs.map (·.vs))⟫ ⋆ (I.own ⋆ I.fee T)
   | .error e => ⟪e = "OutOfMemory"⟫ ⋆ (I.own ⋆ I.fee T)
 
 theorem answer_spec (L : ResetLedger I γ e) (h : CAllocSpec (CVTable.dispatch tables fns) ctx I)
-    (hf : I.fits (24 : BitVec 64).toNat 3) (fs : List (Array (BitVec 8))) (hd : Option Ptr) (T : Frac)
-    (hT : 0 < T.val) (hv : ∀ v ∈ fs, 0 < v.size → I.fits v.size 0) :
+    (hf : I.fits (24 : BitVec 64).toNat 3) (fs : List Fld) (hd : Option Ptr) (T : Frac)
+    (hT : 0 < T.val) (hv : ∀ f ∈ fs, 0 < f.vs.size → I.fits f.vs.size 0) :
     CTriple ((I.own ⋆ (I.fee T ⋆ (fields hd fs ⋆ vtR vtp fns.toList))) ⋆ plain)
       (session_answer ⟨ctx, vtp⟩ hd)
       (fun r => (AnswerPost I T fs r ⋆ (fields hd fs ⋆ vtR vtp fns.toList)) ⋆ plain) := by
   unfold session_answer
   fsym [copyAll_spec ctx vtp fns L h hf, checksum_spec, copies_ret L]
-  exact (congrArg fieldSum (by assumption)).trans (fieldSum_reverse fs)
+  exact (congrArg fieldSum (by assumption)).trans (fieldSum_reverse _)
 
 end Session
