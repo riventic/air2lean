@@ -1343,6 +1343,21 @@ def budgeted (S : Nat) (f : Func) (args : List Value) : Zig.MemM Value := do
   modify fun m => { m with stacks := #[{ budget := some S }] }
   exec f args { funcs := #[f] }
 
+/-- A block local in one branch of a conditional. -/
+def branchBlock : Func :=
+  fn #[tBool] #[⟨1, tNoret, .condBr (.inst 0)
+    #[⟨2, tPU8, .alloc⟩, ⟨3, tPU8, .bitcast false (.inst 2)⟩, store 4 3 (cU8 7), load 5 tU8 3, ret 6 (.inst 5)]
+    #[ret 7 (cU8 2)]⟩]
+
+/-- `count` with a block local in its loop, which each iteration stores to and loads from. -/
+def loopBlock : Func :=
+  fn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (cU8 0), ⟨3, tNoret, .loop #[load 4 tU8 1,
+    ⟨11, tPU8, .alloc⟩, ⟨12, tPU8, .bitcast false (.inst 11)⟩, store 13 12 (.inst 4), load 14 tU8 12,
+    ⟨5, tBool, .cmp .lt (.inst 14) (.inst 0)⟩,
+    ⟨6, tNoret, .condBr (.inst 5)
+      #[⟨7, tU8, .arith .add .checked (.inst 4) (cU8 1)⟩, store 8 1 (.inst 7), ⟨9, tNoret, .«repeat» 3⟩]
+      #[ret 10 (.inst 14)]⟩]⟩]
+
 /-- The stack depth that a run of `recursive` (base case) leaves behind under the budget `S`. -/
 def frameLeft (S : Nat) : Zig.MemM Value := do
   let _ ← budgeted S recursive [.bool false, .ptr Zig.Ptr.null]
@@ -1394,6 +1409,12 @@ def flowChecks : List Check := [
   ⟨"flow.entry.frame.released", frameLeft 16, .val (u64 0)⟩,
   -- A function without recursion charges no frame.
   ⟨"flow.entry.frame.nonrecursive", budgeted 0 countMem [u8 2, .ptr Zig.Ptr.null], .val (u8 2)⟩,
+  -- The stack blocks are allocated at the entry: one in a branch that does not run is charged too,
+  -- and one in a loop is charged once (`Sem.slotsOf`).
+  good "flow.entry.block.nested" branchBlock [.bool true] (u8 7),
+  ⟨"flow.entry.block.charged", budgeted 0 branchBlock [.bool false], .err .stackOverflow⟩,
+  ⟨"flow.entry.block.fits", budgeted 1 branchBlock [.bool false], .val (u8 2)⟩,
+  ⟨"flow.entry.block.loop", budgeted 1 loopBlock [u8 3], .val (u8 3)⟩,
   bad "flow.unreachable" (fn #[] #[⟨0, tNoret, .unreach⟩]) [] .unreachable,
   bad "flow.trap" (fn #[] #[⟨0, tNoret, .trap⟩]) [] .panic,
   good "flow.try.payload" tryFn [.errOk (u8 7)] (u8 7),
