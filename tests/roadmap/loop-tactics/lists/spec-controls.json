@@ -49,12 +49,25 @@
    "0.16.0",
    "0.15.2",
    "0.14.1",
-   "permuted",
-   "wide"
+   "permuted"
   ],
   "proof": "Proofs/Lists/Linked.lean",
   "old": "ptsFields p (nodeOf v q) ⋆ X p",
   "new": "up (pts p 8 q) ⋆ up (pts (p.add 8) 8 (v.setWidth 64)) ⋆ X p",
+  "in": [
+   "sum_loop_exact",
+   "sum_total",
+   "sum_exact"
+  ]
+ },
+ {
+  "name": "a-wider-item-behind-the-added-field",
+  "variants": [
+   "wide"
+  ],
+  "proof": "Proofs/Lists/Linked.lean",
+  "old": "ptsFields p (nodeOf v q) ⋆ X p",
+  "new": "up (pts (p.add 16) 8 q) ⋆ up (pts (p.add 24) 8 (v.setWidth 64)) ⋆ X p",
   "in": [
    "sum_loop_exact",
    "sum_total",

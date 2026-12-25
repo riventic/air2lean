@@ -56,6 +56,7 @@ import lean_overlay  # noqa: E402
 LOOPS = 'tests/roadmap/loop-tactics'
 # root: the fixture root of the first translation (the key of scripts/invgen.py VARIANTS);
 # files: the hand-written files, relative to the repository; mutants: the seeded mutants;
+# only: the variants of a file that is not checked against all of them;
 # controls: the negative controls of the specification;
 # source: the program, and the declaration in which a variant's own source may differ;
 # added: by variant, the fields that its source adds to the declaration, each with a default value.
@@ -80,6 +81,9 @@ CLIENTS = {
     'lists': {'root': '.', 'mutants': f'{LOOPS}/lists/mutants.json',
               'files': ['Proofs/Lists/Linked.lean', 'Proofs/Lists/Alloc.lean', 'Proofs/Lists/Bounded.lean',
                         'Proofs/Lists/Client.lean', 'Proofs/Lists/Container.lean', f'{LOOPS}/Queue.lean'],
+              # `append` of the older versions has another name or another growth call, stated per
+              # version (Proofs/Lists/GrowthCases.lean, AppendCases.lean, ContainerCases.lean).
+              'only': {'Proofs/Lists/Container.lean': ['0.16.0', 'permuted', 'layout', 'wide']},
               'source': ('examples/lists/lists.zig', r'pub const Node = (?:extern )?struct \{.*?\n\};\n'),
               'added': {'wide': ['mark: u128 = 0']},
               'controls': f'{LOOPS}/lists/spec-controls.json'},
@@ -184,6 +188,8 @@ def check(name, client, vroot, work):
                                    work / 'olean')
     try:
         for file in client['files']:
+            if variant not in client.get('only', {}).get(file, [variant]):
+                continue
             overlay.check(file, client['root'])
             print(f'{name}/{variant}: {file} checked against the retranslation, unchanged', flush=True)
     except lean_overlay.Failed as error:
