@@ -68,7 +68,7 @@ of the scalable register that contains it (`z0`) clobber it. -/
 def a64Reg? (name : String) : Option Reg :=
   if name == "nzcv" then some .nzcv
   else (a64Gpr? name).map (.x ·.1) <|>
-    (if ["v", "q", "d", "s", "h", "b", "z"].any name.startsWith then
+    (if ["v", "q", "d", "s", "h", "b", "z"].any (name.startsWith ·) then
       (a64Vec? ("v" ++ (name.drop 1).toString)).map .v else none)
 
 /-- The register of the pin `name` of an operand of width `w`: a vector register for a 128-bit
