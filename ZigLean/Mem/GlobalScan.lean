@@ -1,4 +1,4 @@
-import ZigLean.Mem.Basic
+import ZigLean.Mem.Enc
 
 namespace Zig.Mem
 
@@ -40,3 +40,71 @@ theorem ofGlobals_scan (σ : Placement) (gs : List (Array Byte × Nat × BlockKi
   scanGlobals_eq gs { place := σ } rfl
 
 end Zig.Mem
+
+/-! ## A struct's bytes
+
+`Enc.fields` splices each field into the bytes of the ones before it, so the kernel walks a struct of `n`
+fields `n` times and keeps every step. std's `Io.VTable`, a constant of each program over `Io.Threaded`, has
+106 fields. -/
+
+namespace Zig.Enc
+
+/-- The bytes from `pos` on of a struct of `size` bytes whose other fields are `parts`, in the order of
+their offsets. `none`: a field that starts before `pos` or ends behind the struct. -/
+def scanParts (size : Nat) : Nat → List (Nat × Array Byte) → Option (List Byte)
+  | pos, [] => some (List.replicate (size - pos) Byte.undef)
+  | pos, (o, bs) :: parts =>
+    if pos ≤ o ∧ o + bs.size ≤ size then
+      (scanParts size (o + bs.size) parts).map fun rest =>
+        List.replicate (o - pos) Byte.undef ++ (bs.toList ++ rest)
+    else none
+
+private theorem foldl_scanParts {size : Nat} : ∀ {parts : List (Nat × Array Byte)} {pre rest : List Byte},
+    pre.length ≤ size → scanParts size pre.length parts = some rest →
+    parts.foldl (fun acc (o, bs) => writeBytes acc o bs)
+      (pre ++ List.replicate (size - pre.length) Byte.undef).toArray = (pre ++ rest).toArray
+  | [], pre, rest, _, h => by simp only [scanParts, Option.some.injEq] at h; rw [← h]; rfl
+  | (o, bs) :: parts, pre, rest, _, h => by
+    simp only [scanParts] at h
+    split at h
+    next hc =>
+      obtain ⟨tail, ht, rfl⟩ := Option.map_eq_some_iff.mp h
+      have hl : (pre ++ (List.replicate (o - pre.length) Byte.undef ++ bs.toList)).length = o + bs.size := by
+        simp only [List.length_append, List.length_replicate, Array.length_toList]; omega
+      have := foldl_scanParts (size := size) (rest := tail)
+        (pre := pre ++ (List.replicate (o - pre.length) Byte.undef ++ bs.toList))
+        (by omega) (by rw [hl]; exact ht)
+      rw [hl] at this
+      rw [← List.append_assoc (List.replicate _ _), ← List.append_assoc pre, ← this, List.foldl_cons]
+      congr 1
+      apply Array.ext'
+      have ho : pre.length ≤ o := hc.1
+      have hs : o + bs.toList.length ≤ size := by simpa using hc.2
+      simp only [writeBytes_eq, Array.toList_append, Array.toList_extract, List.extract_eq_take_drop,
+        List.length_append, List.length_replicate, ← Array.length_toList]
+      simp only [List.drop_zero, Nat.sub_zero, List.take_append, List.drop_append, List.take_replicate,
+        List.drop_replicate, List.take_of_length_le ho, List.append_assoc]
+      rw [List.drop_eq_nil_of_le (as := pre) (i := o + bs.toList.length) (by omega),
+        show Min.min (o - pre.length) (size - pre.length - (0 - pre.length)) = o - pre.length by omega]
+      simp only [List.take_nil, List.nil_append, List.length_nil]
+      congr 5
+      omega
+    next => cases h
+
+/-- The bytes of `Enc.fields`, in one scan when the fields are in the order of their offsets. -/
+def scanFields (size : Nat) (parts : List (Nat × Array Byte)) : Array Byte :=
+  match scanParts size 0 parts with
+  | some bs => bs.toArray
+  | none => fields size parts
+
+/-- The kernel evaluates a struct's bytes in one scan, by the unchanged definition of its encoding. -/
+theorem fields_scan (size : Nat) (parts : List (Nat × Array Byte)) :
+    fields size parts = scanFields size parts := by
+  unfold scanFields
+  split
+  next bs h =>
+    have := foldl_scanParts (pre := []) (Nat.zero_le size) h
+    simpa [fields] using this
+  next => rfl
+
+end Zig.Enc

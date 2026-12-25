@@ -28,8 +28,8 @@ theorem ticking_osk : ticking.env.ClockMono ∧ ticking.env.ClockLt :=
 /-- The program's `storage` of its `Io.Threaded`: the one `var` besides `Thread.current`. -/
 def storage : Ptr := ⟨some (globals0.findIdx fun g => g.2.2 == .global && 8 < g.1.size), 0⟩
 
-/-- A `Box` in a global of its own, at its start values, which are zeros. Its event is at 4. The global has
-room for a `Parcel` too (`HandoffTimedRuns.lean`), whose condition is at 4. -/
+/-- A `Box` in a global of its own, at its start values, which are zeros. Its event is at 4. In
+`HandoffTimedRuns.lean` a condition is at 4 and its mutex at 16. -/
 def box (off : Int := 0) : Ptr := ⟨some globals0.length, off⟩
 
 /-- The program's globals and the one of `box`. -/
@@ -38,10 +38,11 @@ def boxGlobals : List (Array Byte × Nat × BlockKind) :=
 
 def boxMem : Mem := (Mem.ofGlobals .fresh boxGlobals).mainTls #[0]
 
-/-- A run of `main` from `m` whose schedule's first choices are `l` (then option 0). -/
-def run [Os.HasEnv] {α : Type} (main : ConcM Tgt α) (l : List Nat) (m : Mem) :
-    Result (α × Mem) :=
-  Sched.run ⟨.any, .available⟩ dispatch 1000 (fun n => l.getD n 0) main m
+/-- A run of `main` from `m` whose schedule's first choices are `l` (then option 0). A spawned thread runs
+`thread` of its target. -/
+def run [Os.HasEnv] {α : Type} (main : ConcM Tgt α) (l : List Nat) (m : Mem)
+    (thread : Tgt → ConcM Tgt Unit := dispatch) : Result (α × Mem) :=
+  Sched.run ⟨.any, .available⟩ thread 1000 (fun n => l.getD n 0) main m
 
 /-- The value of a run, and the writes of the word at 4 of `box`: the event's are 0 `unset`, 1 `waiting`,
 2 `is_set`. -/
@@ -56,6 +57,11 @@ def outcome {α : Type} (r : Result (α × Mem)) : Option (α × List (Array Byt
 /-- `d` nanoseconds of the clock `awake`. -/
 def after (d : BitVec 96) : Io_Timeout := .duration ⟨⟨d⟩, .awake⟩
 
-def scanned : { m // boxMem = m } := ⟨_, congrArg (·.mainTls #[0]) (Mem.ofGlobals_scan .fresh boxGlobals)⟩
+/-- The start memory as the kernel evaluates it: one scan of the globals, and one of `Io.Threaded`'s vtable. -/
+noncomputable def scanned : { m // boxMem = m } := by
+  refine ⟨?m, ?h⟩
+  case h =>
+    simp only [boxMem, boxGlobals, globals0, Mem.ofGlobals_scan, Enc.record_encode, Enc.fields_scan]
+    exact rfl
 
 end IoThreaded.TimedBase

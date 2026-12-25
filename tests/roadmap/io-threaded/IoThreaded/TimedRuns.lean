@@ -75,7 +75,7 @@ def wakeOnce : { d // dispatch = d } := by
     exact rfl
 
 /-- What the kernel evaluates for a run of `mainWait`. -/
-def waitRun [Os.HasEnv] (to : Io_Timeout) (l : List Nat) : { r // run (mainWait to) l boxMem = r } :=
+noncomputable def waitRun [Os.HasEnv] (to : Io_Timeout) (l : List Nat) : { r // run (mainWait to) l boxMem = r } :=
   ⟨Sched.run ⟨.any, .available⟩ wakeOnce.1 1000 (fun n => l.getD n 0) (waitOnce to).1 scanned.1, by
     rw [run, ← wakeOnce.2, ← (waitOnce to).2, ← scanned.2]⟩
 
@@ -93,7 +93,7 @@ theorem late_set_run : letI := ticking
 
 /-- **`error.Timeout` does not say that the event is not set.** -/
 theorem timeout_not_unset : ¬ ∀ (e : Os.HasEnv) l b w,
-    outcome (@run e _ (@mainWait e (after 1000000)) l boxMem) = some ((.error "Timeout", b), w) →
+    outcome (@run e _ (@mainWait e (after 1000000)) l boxMem dispatch) = some ((.error "Timeout", b), w) →
       b = false := fun h =>
   Bool.noConfusion (h ticking _ true _ late_set_run)
 

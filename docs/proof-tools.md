@@ -365,6 +365,12 @@ theorem mutexCounter_completes :
 2. The kernel computes the run (`Witness.okVal`/`Witness.errOf`, `ZigLean/Conc/RunResult.lean`).
    A wrong value, a run out of fuel, or a reached loop that is not unfolded or needs more
    iterations leaves the goal unproved.
+3. The kernel keeps every step in memory, so a run shows one thing over the smallest program and
+   the shortest schedule that show it. Two rewrites make the start memory cheap
+   (`ZigLean/Mem/GlobalScan.lean`): `Mem.ofGlobals_scan` places the globals in one scan, and
+   `Enc.fields_scan` lays out a struct constant in one. std's `Io.VTable`, a global of each program
+   over `Io.Threaded`, took 1.4 GB without the second
+   (`tests/roadmap/io-threaded/IoThreaded/TimedBase.lean`, `scanned`).
 
 The same witness is stated again over the translations of other Zig versions and targets (the case
 theorems of [theorem-inventory.md](theorem-inventory.md)). The run's path differs between them (a
