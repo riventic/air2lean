@@ -53,7 +53,7 @@ inductive Contract (γ : Nat) (v : BitVec 32) : Tgt → FAssn → FAssn → Prop
 
 /-- The rights of the program: the one name stands for the worker's promise. The worker is above the
 joiners, which wait for it. -/
-def rights (γ : Nat) (v : BitVec 32) : ForkJoin.Rights Tgt where
+abbrev rights (γ : Nat) (v : BitVec 32) : ForkJoin.Rights Tgt where
   γ := some γ
   prom _ := (up (pts slot 4 v), { lvl := 1 })
   place tgt a := match tgt with

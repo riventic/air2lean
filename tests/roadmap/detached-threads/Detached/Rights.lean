@@ -35,7 +35,7 @@ inductive Contract (v : BitVec 32) : Tgt → FAssn → FAssn → Prop
   | writeSlot (w : BitVec 32) : Contract v (.writeSlot v) (up (pts slot 4 w)) (up (pts slot 4 v))
 
 /-- The one name stands for the worker's promise. The worker spawns no thread, so it may be detached. -/
-def rights (γ : Nat) (v : BitVec 32) : ForkJoin.Rights Tgt where
+abbrev rights (γ : Nat) (v : BitVec 32) : ForkJoin.Rights Tgt where
   γ := some γ
   prom _ := (up (pts slot 4 v), { lvl := 1, leaf := true })
   place _ a := a = { lvl := 1, leaf := true }

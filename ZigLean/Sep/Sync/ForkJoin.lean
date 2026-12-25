@@ -364,12 +364,12 @@ theorem forked {c : ThreadId} {r₁ r₂ : Res} {x₀ x₁ : FJ} (hi : (forkJoin
   · by_cases h : v = t
     · subst h
       rw [upd_self] at htok
-      exact ⟨v, ht, by rw [hg]; show 0 < (rsum r₁ r₂).tok γ i g; rw [Res.tok_rsum]; exact Nat.lt_of_lt_of_le htok (Nat.le_add_right ..), hcl v⟩
+      exact ⟨v, ht, by rw [hg]; exact Nat.lt_of_lt_of_le htok (Nat.le_add_right ..), hcl v⟩
     · rw [upd_ne _ _ h] at htok
       by_cases h' : v = c
       · subst h'
         rw [upd_self] at htok
-        exact ⟨t, ht, by rw [hg]; show 0 < (rsum r₁ r₂).tok γ i g; rw [Res.tok_rsum]; exact Nat.lt_of_lt_of_le htok (Nat.le_add_left ..),
+        exact ⟨t, ht, by rw [hg]; exact Nat.lt_of_lt_of_le htok (Nat.le_add_left ..),
           Detach.fork_covers (gt := false) hi.csize (VClock.le_refl _) hf⟩
       · rw [upd_ne _ _ h'] at htok
         rw [hsz] at hv
@@ -399,19 +399,19 @@ theorem wp_spawn {tgt : Tgt} {Pa A B R : FAssn} (hC : C tgt B R)
     (h : ∀ k G₁ m' r' c, n = k + 1 →
       (proto C J).inv (upd G₁ t (r', .run K ((c, R) :: ks) none a gv)) m' →
       A r' → m'.current = t → (∀ k ∈ ks, k.1 ≠ c) → Q (.ok c, s) G₁ m' k)
-    (hpl : J.place tgt a ∧ a.leaf = false := by exact ⟨rfl, rfl⟩) :
+    (hpl : J.place tgt a) (hl : a.leaf = false) :
     (proto C J).WP t ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
   refine WP.spawnC_after fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨M, r₁, r₂, h1, h2, hd, hi₂, hok, hb⟩ := split_at hg hi₁ hp hu
   have hR := (inv_iff.mp hi₂).2.2.2
-  refine ⟨⟨(r₂, .run R [] none a), B, R, a, hC, hpl.1, h2, rfl⟩, fun c m' hf =>
-    ⟨(r₂, .run R [] none a), ⟨B, R, a, hC, hpl.1, h2, rfl⟩, ?_⟩⟩
+  refine ⟨⟨(r₂, .run R [] none a), B, R, a, hC, hpl, h2, rfl⟩, fun c m' hf =>
+    ⟨(r₂, .run R [] none a), ⟨B, R, a, hC, hpl, h2, rfl⟩, ?_⟩⟩
   obtain ⟨hc, hm⟩ := fork_eq hf
   have ht := live_run hi₂ (by rw [upd_self])
   have hct : t ≠ c := by rw [hc]; exact Nat.ne_of_lt ht.1
   obtain ⟨hi', hok', hb'⟩ := forked (x₀ := .run R [] none a)
     (x₁ := .run K ((m₁.threads.size, R) :: ks) none a gv) hi₂ hok hb (upd_self _ _ _) hd hf
-    (hR.spawn (by simp only [upd_self]) hpl.2)
+    (hR.spawn (by simp only [upd_self]) hl)
   rw [upd_comm _ _ _ hct.symm, upd_upd, upd_comm _ _ _ hct, ← hc] at hi' hok'
   refine h _ _ _ _ _ hk (inv_mk hi' hok' hb') h1 (by rw [hm]) fun k hk => ?_
   have := (Array.getElem?_eq_some_iff.mp (hR.kid t K ks none a gv (by simp only [upd_self]) k.1 k.2 hk).2.1).1
@@ -426,9 +426,9 @@ theorem wp_spawn_upd {tgt : Tgt} {Pa A B R I Y F : FAssn} (hC : C tgt B R) (hj :
     (h : ∀ k G₁ m' r' c, n = k + 1 →
       (proto C J).inv (upd G₁ t (r', .run K ((c, R) :: ks) none a gv)) m' →
       A r' → m'.current = t → (∀ k ∈ ks, k.1 ≠ c) → Q (.ok c, s) G₁ m' k)
-    (hpl : J.place tgt a ∧ a.leaf = false := by exact ⟨rfl, rfl⟩) :
+    (hpl : J.place tgt a) (hl : a.leaf = false) :
     (proto C J).WP t ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n :=
-  wp_spawn hC hi hp (hJ.trans (hj.frame.trans hu)) h hpl
+  wp_spawn hC hi hp (hJ.trans (hj.frame.trans hu)) h hpl hl
 
 /-- **A spawn whose join right is a resource** (module doc): the name `k` stands for the child's promise
 `R` and place `b`; the thread gets `joinRight γ c k` and owes the receipt. -/
@@ -438,20 +438,19 @@ theorem wp_spawn_right {tgt : Tgt} {Pa A B R : FAssn} {b : JoinAt} (k : Nat) (hC
     (h : ∀ d G₁ m' r' c, n = d + 1 →
       (proto C J).inv (upd G₁ t (r', .run K ks none a (c :: gv))) m' →
       (A ⋆ joinRight γ c k) r' → m'.current = t → Q (.ok c, s) G₁ m' d)
-    (hk : J.γ = some γ ∧ J.prom k = (R, b) := by exact ⟨rfl, rfl⟩)
-    (hpl : J.place tgt b ∧ a.leaf = false := by exact ⟨rfl, rfl⟩) :
+    (hγ : J.γ = some γ) (hk : J.prom k = (R, b)) (hpl : J.place tgt b) (hl : a.leaf = false) :
     (proto C J).WP t ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
   refine WP.spawnC_after fun d hd => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨M, r₁, r₂, h1, h2, hdj, hi₂, hok, hb⟩ := split_at hg hi₁ hp hu
   have hR := (inv_iff.mp hi₂).2.2.2
-  refine ⟨⟨(r₂, .run R [] none b), B, R, b, hC, hpl.1, h2, rfl⟩, fun c m' hf =>
-    ⟨(r₂, .run R [] none b), ⟨B, R, b, hC, hpl.1, h2, rfl⟩, ?_⟩⟩
+  refine ⟨⟨(r₂, .run R [] none b), B, R, b, hC, hpl, h2, rfl⟩, fun c m' hf =>
+    ⟨(r₂, .run R [] none b), ⟨B, R, b, hC, hpl, h2, rfl⟩, ?_⟩⟩
   obtain ⟨hc, hm⟩ := fork_eq hf
   have ht := live_run hi₂ (by rw [upd_self])
   have hct : t ≠ c := by rw [hc]; exact Nat.ne_of_lt ht.1
   have hR' := hR.spawnRight (k := k) (t := t) (K := K) (ks := ks) (a := a) (gv := gv)
-    (by simp only [upd_self]) hpl.2
-  rw [hk.2] at hR'
+    (by simp only [upd_self]) hl
+  rw [hk] at hR'
   have hMc : M m₁.threads.size = none := hR.size_none.1
   obtain ⟨hi', hok', hb'⟩ := forked (x₀ := .run R [] none b)
     (x₁ := .run K ks none a (m₁.threads.size :: gv)) hi₂ hok hb (upd_self _ _ _) hdj hf
@@ -463,10 +462,10 @@ theorem wp_spawn_right {tgt : Tgt} {Pa A B R : FAssn} {b : JoinAt} (k : Nat) (hC
   rw [upd_snd, ← hc, upd_comm _ _ _ hct.symm, upd_upd, upd_comm _ _ _ hct] at hR'
   have hth : m'.threads = m₁.threads.push { spawner := t, joined := false } := by rw [hm]
   have ht' := live_run hi' (by rw [upd_self])
-  obtain ⟨hi₃, hok₃⟩ := issued hk.1 hi' (hok' γ hk.1) ht' (u := c) (by rw [hc]; exact hMc)
+  obtain ⟨hi₃, hok₃⟩ := issued hγ hi' (hok' γ hγ) ht' (u := c) (by rw [hc]; exact hMc)
     (JoinRight.code k) (fun _ => Detach.fork_born (gt := false) (m := { m₁ with current := t }) hb
       hi₂.csize ht.1 hf) (by rw [upd_snd, hth]; exact hR')
-  exact h _ _ _ _ _ hd (inv_mk hi₃ (fun γ' h => by rw [hk.1] at h; cases h; exact hok₃) hb')
+  exact h _ _ _ _ _ hd (inv_mk hi₃ (fun γ' h => by rw [hγ] at h; cases h; exact hok₃) hb')
     ⟨r₁, _, FHeap.disjoint_empty _, rfl, h1, gfrag_iff.mpr rfl⟩ (by rw [hm])
 
 /-! ### The joins -/
@@ -642,27 +641,26 @@ theorem wp_join_right {γ k : Nat} {Pa R : FAssn} {b : JoinAt}
     (hp : (Pa ⋆ joinRight γ u k) r)
     (h : ∀ d G₁ m' r', n = d + 1 → (proto C J).inv (upd G₁ t (r', .run K ks none a gv)) m' →
       ((Pa ⋆ R) ⋆ joinDone γ u) r' → m'.current = t → Q ((), s) G₁ m' d)
-    (hk : J.γ = some γ ∧ J.prom k = (R, b) := by exact ⟨rfl, rfl⟩)
-    (hl : a.lvl < b.lvl := by decide) :
+    (hγ : J.γ = some γ) (hk : J.prom k = (R, b)) (hl : a.lvl < b.lvl) :
     (proto C J).WP t ((joinC u : CM Tgt σ Unit).run s) Q G m n := by
   obtain ⟨r₁, r₂, -, rfl, h1, h2⟩ := hp
   cases gfrag_iff.mp h2
-  obtain ⟨M, s₀, hR, hM, hr, hbl, hi', hok, hb, ht⟩ := use_right hk.1 hi
+  obtain ⟨M, s₀, hR, hM, hr, hbl, hi', hok, hb, ht⟩ := use_right hγ hi
   obtain ⟨_, hru, hsu⟩ := hR.right u k hM
   have hut : u ≠ t := fun e => by
     subst e
-    rw [upd_self, hk.2] at hsu
+    rw [upd_self, hk] at hsu
     simp only [FJ.sig_run, Option.some.injEq, Prod.mk.injEq] at hsu
     rw [hsu.2] at hl; exact absurd hl (Rat.lt_irrefl)
-  have hcl := hR.claimRight (upd_self _ _ _) hM (by rw [hk.2]; exact hl) hr
-  rw [upd_upd, hk.2] at hcl
+  have hcl := hR.claimRight (upd_self _ _ _) hM (by rw [hk]; exact hl) hr
+  rw [upd_upd, hk] at hcl
   refine wp_wait hut hr ((hcur ▸ hbl : m.BornLe u m.current).handleOpen hr rfl) hcur h1
-    (claimed_inv hi' (fun γ' h => by rw [hk.1] at h; cases h; exact hok) hb hcur hr hcl)
+    (claimed_inv hi' (fun γ' h => by rw [hγ] at h; cases h; exact hok) hb hcur hr hcl)
     fun d G₁ m' r' M' hd hr' hc hMu hi₁ hok₁ hb₁ hR₁ => ?_
   have ht' := live_run hi₁ (by rw [upd_self])
-  obtain ⟨hi₂, hok₂⟩ := issued hk.1 hi₁ (hok₁ γ hk.1) ht' hMu JoinRight.doneCode
+  obtain ⟨hi₂, hok₂⟩ := issued hγ hi₁ (hok₁ γ hγ) ht' hMu JoinRight.doneCode
     (fun h => absurd rfl h) hR₁
-  exact h d G₁ m' _ hd (inv_mk hi₂ (fun γ' h => by rw [hk.1] at h; cases h; exact hok₂) hb₁)
+  exact h d G₁ m' _ hd (inv_mk hi₂ (fun γ' h => by rw [hγ] at h; cases h; exact hok₂) hb₁)
     ⟨r', _, FHeap.disjoint_empty _, rfl, hr', gfrag_iff.mpr rfl⟩ hc
 
 /-- **A detach by the holder of the right**, whoever spawned `u`: `u` keeps its part for ever, and
@@ -672,7 +670,7 @@ theorem wp_detach {γ k : Nat} {Pa : FAssn} {Q : Unit × σ → (ThreadId → Re
     (hp : (Pa ⋆ joinRight γ u k) r)
     (h : ∀ m' r', (proto C J).inv (upd G t (r', .run K ks none a gv)) m' →
       (Pa ⋆ joinDone γ u) r' → m'.current = t → Q ((), s) G m' n)
-    (hγ : J.γ = some γ := by exact rfl) (hl : (J.prom k).2.leaf = true := by exact rfl) :
+    (hγ : J.γ = some γ) (hl : (J.prom k).2.leaf = true) :
     (proto C J).WP t ((detachC u : CM Tgt σ Unit).run s) Q G m n := by
   obtain ⟨r₁, r₂, -, rfl, h1, h2⟩ := hp
   cases gfrag_iff.mp h2

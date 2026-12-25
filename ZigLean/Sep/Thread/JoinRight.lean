@@ -293,7 +293,7 @@ theorem spend (ho : FOwned own (rsum X (authRes γ M)) m) (hX : ∀ u g, X.tok �
     by_cases hv : v = t
     · subst hv
       rw [upd_self] at hp
-      rw [hr, Res.tok_rsum, Res.tok_tokRes, if_pos rfl] at h1t
+      rw [hr, Res.tok_rsum, Res.tok_tokRes, ite_eq_left rfl] at h1t
       omega
     · rw [upd_ne _ _ hv] at hp
       exact hv (ho.tok_unique hp hut)
