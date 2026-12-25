@@ -96,13 +96,13 @@ theorem WInv.back {P : ThreadId → LPh} (hi : L.WInv P m) (hph : P t = .gone)
     rw [held_upd hnh rfl]
   have hq := hi.notQ_mem (t := t) (by rw [hph]; decide) (by rw [hph]; decide)
     (by rw [hph]; decide)
-  refine ⟨hi.csize, fun u hu => ?_, hi.blk, ?_, fun h => noCode_upd (hi.noCode h) t rfl, fun u v hu hv => hi.one u v ((hholds u).mp hu)
-    ((hholds v).mp hv), hi.loc, fun e he hh => ?_, fun i l hl => ?_, fun w hw => ?_, fun hp => ?_,
+  refine ⟨hi.csize, fun u hu => ?_, hi.blk, ?_, fun h => noCode_upd (hi.noCode h) t rfl,
+    fun u v hu hv => hi.one u v ((hholds u).mp hu) ((hholds v).mp hv), hi.loc, fun e he hh => ?_, fun i l hl => ?_, fun w hw => ?_, fun hp => ?_,
     fun u hu => hi.owner u ((hholds u).mp hu)⟩
   · by_cases e : u = t
     · subst e; exact ⟨ht, hj⟩
     · rw [upd_ne _ _ e] at hu; exact hi.live u hu
-  · obtain ⟨w, hw, hu, hz⟩ := hi.word; exact ⟨w, hw, hu, hz.trans (free_upd hnh rfl).symm⟩
+  · intro _; obtain ⟨w, hw, hu, hz⟩ := hi.word; exact ⟨w, hw, hu, hz.trans (free_upd hnh rfl).symm⟩
   · rcases hr.word e he hh with h' | hle
     · exact .inl h'
     refine (hi.wfp e he hh).imp id fun h' u hu hg => ?_
