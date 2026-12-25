@@ -351,7 +351,11 @@ times out. The parts:
   client's statement. Without a range a timeout of 1 ns overflows (`clock_overflow`).
 
 `IoCondTimedCode.implOf` proves it for std's `Io.Condition.waitTimeout` of 0.17.1 over every such `Io`.
-The client is `handoff` of `tests/roadmap/cond-timeout`.
+The client is `handoff` of `tests/roadmap/cond-timeout`. `ThreadCondTimedCode.implOf` proves it for std's
+`Thread.Condition.timedWait` of 0.15.2 and 0.14.1, under the hypothesis `Os.ElapsedFits` on the timer's
+clock. There `Expired` is `True`, because the OS may end a timed wait at any time. `Thread.Condition` has
+no cancelable wait; `CondImpl.uncanceled` gives it one in which no request is ever pending. The client
+is `handoff` of `tests/roadmap/cond-timed`.
 
 **A second use of an event or a wait group.** `EventImpl` has `reset` and `isSet`, and
 `WaitGroupImpl` has `reset` and `isDone`. A reset starts a new round of the event

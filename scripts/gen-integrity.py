@@ -250,6 +250,8 @@ FIXTURES = [
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/event-timed/EventTimed/Gen.lean", "tests/roadmap/event-timed/air/0.15.2",
      ["--namespace", "EventTimed", "--prefix", "event_timed."], "exact"),
+    ("tests/roadmap/cond-timed/CondTimed/Gen.lean", "tests/roadmap/cond-timed/air/0.15.2",
+     ["--namespace", "CondTimed", "--prefix", "cond_timed."], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Callbacks.lean", "tests/roadmap/callbacks/air/0.17.1",
      ["--namespace", "Interfaces.Callbacks", "--prefix", "callbacks.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-callbacks-0.17.1.json"], "exact"),
