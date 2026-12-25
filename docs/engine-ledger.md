@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 291 rows, 52 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 291 rows, 51 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -65,7 +65,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
-| [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
 | [update-before-post-if](#row-update-before-post-if) | An update at a return is tried before the split that an undecided `if` of the postcondition needs | lane m01-slot-pool (M01, 2026-12-25) | `tests/roadmap/alloc-slots/AllocSlots/Spec.lean` | Drop the `rcases Nat.lt_trichotomy` in `resize_at` and `remap_at`. |
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
@@ -309,6 +308,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields |
 | [ctriple-run-sealed](#row-ctriple-run-sealed) | Elaborating a `CTriple` proof evaluates the generated program |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound |
+| [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment |
 | [invgen-slot-pool](#row-invgen-slot-pool) | air2lean-invgen has no state family for an allocator that cuts its own buffer into slots |
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out |
 | [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item |
@@ -3133,15 +3133,13 @@ Deletion plan: Deleted: `alignedIndex_head` (AllocInv.lean).
 <a id="row-fold-hides-refuted-fact"></a>
 ### #fold-hides-refuted-fact a pure fact that fails next to a constructor fold is reported as the whole entailment
 
-Status: **open**. Requester: P09 (keeping walk, claude/p09-arena-inv).
+Status: **closed**. Requester: P09 (keeping walk, claude/p09-arena-inv).
 
-Progress: 
+Historical note: DONE (claude/fold-residual). `closeEntail'` tries every constructor as before and notes when none closes the update and exactly one has a plan: every other one has no plan, or its atom is `False` there (`clashAssn`: `[]` for a segment from `some p`). The last attempt of a return, after the caller's updates, the views and the splits, plans once more with that fold kept (`planFoldFacts`, `FoldFacts`), and its unproved facts are the residuals, about the lists that the fold chose; `fsym_entail` does the same. No attempt that can still close the return sees it: until then the update is left as before, also inside a retry with views, which is kept or not by that. Two constructors with a plan leave the update. Regressions: tests/roadmap/sep-auto/SepAuto/ListWalk.lean (the fact at `fsym_entail` and at a return; an atom that is `False`, and two constructors with a plan, leave the update). In the generator a fact names what it gives the exit post (`Fact.post?`), so the pruning drops both. `smallest.loop14` prunes the fact in the first walk, with the fact as its residual. Not covered: the same return where one of the caller's updates (`fsym [u]`) is needed besides the fold still leaves the update.
 
 Request: A return whose postcondition has existential lists that a constructor fold determines (`FAssn.ex fun ys => ⟪… ∧ φ s ys⟫ ⋆ walked … s ys`) leaves the whole `EUpd` when `φ` does not hold, not `φ` at the lists that the fold chose. `Air2Lean.InvGen.houdini` prunes by the head of a residual (P09-E1), so it finds no fact to drop. Reproducer: the step of `smallest.loop14` (tests/roadmap/loop-tactics/keep) with the fact `s.best = none → ys.length = 0`, which its record lists as pruned. Wanted: where every fold but one is refuted by its atoms, keep that fold and leave its pure facts as residuals.
 
-Workaround sites: `Air2Lean/InvGenKeep.lean`
-
-Deletion plan: Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune.
+Deletion plan: Deleted: `Keep.choose` (Air2Lean/InvGenKeep.lean); its facts are candidates of `Keep.cand`.
 
 <a id="row-invgen-slot-pool"></a>
 ### #invgen-slot-pool air2lean-invgen has no state family for an allocator that cuts its own buffer into slots

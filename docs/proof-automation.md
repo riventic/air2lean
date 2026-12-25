@@ -581,7 +581,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   recursive type that the state's atoms do not assign (`lseg X (some p) none ?ys`: the list a
   repetition folds a node into, or the empty prefix at a loop's entry) is tried at each
   constructor (`?ys := []`, `?ys := ?z :: ?ys'`), each with the whole plan, the first that closes
-  the update kept, at most `maxCtorFolds` nested (the **constructor fold**). When a constructor
+  the update kept, at most `maxCtorFolds` nested (the **constructor fold**). Where none closes it, and one
+  constructor has a plan while the others miss an atom or make the atom `False`, a return (and
+  `fsym_entail`) leaves that plan's unproved facts, about the list that the fold chose, in place of the
+  update (`FoldFacts`; the last attempt, after updates, views and splits; regression
+  `SepAuto/ListWalk.lean`). When a constructor
   argument is a record with no matching local type, `etaStructArgs` lets separate atoms fix its
   fields. In `SepAuto.Views.stored_slice_array`, the stored slice determines the descriptor's
   slice, and a separate byte range supplies its contents. Missing payload ownership fails.
