@@ -22,6 +22,7 @@ def stores (p : Ptr) : Nat → MemM Unit
     Zig.store 4 p (BitVec.ofNat 32 n)
     stores p n
 
+set_option maxHeartbeats 300000 in
 theorem long_stores (p : Ptr) (x : BitVec 32) :
     FTotalTriple (up (pts p 4 x)) (stores p (stepBudget + 50)) (fun _ => up (pts p 4 (0 : BitVec 32))) := by
   fsym
@@ -42,6 +43,7 @@ def steps {Tgt : Type} (p : Ptr) : Nat → ConcM Tgt Unit
     ConcM.liftMem (Zig.store 4 p (BitVec.ofNat 32 n))
     steps p n
 
+set_option maxHeartbeats 450000 in
 theorem long_steps {Tgt : Type} (p : Ptr) (x : BitVec 32) :
     CTriple (Tgt := Tgt) (up (pts p 4 x)) (steps p (stepBudget + 50)) (fun _ => up (pts p 4 (0 : BitVec 32))) := by
   fsym

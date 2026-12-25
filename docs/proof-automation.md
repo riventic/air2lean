@@ -460,10 +460,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `{ bits := 0#6 }` that Zig 0.14.1 computes at run time; regression
   `tests/roadmap/sep-auto/SepAuto/Unify.lean`). A rule about a part of the precondition is framed (the
   part is matched structurally, the rest is the frame). An atom at another pointer
-  is passed over by the pointers' terms (`ptrsApart`): two literal distances from one pointer, or a
-  pointer whose block no fact ties to the other's; only the rest is the arithmetic solver's. So the
-  rules that do not fit a load or a store cost little however many atoms and rules there are
-  (regression `tests/roadmap/sep-auto/SepAuto/PtrApart.lean`). Its hypotheses are side goals: blocks
+  is passed over by the pointers' terms (`ptrsApart`, `atomsApart`): two literal distances from one
+  pointer, or a pointer whose block no fact ties to the other's; only the rest is the arithmetic
+  solver's. So a rule that does not fit a load or a store costs little (regression
+  `tests/roadmap/sep-auto/SepAuto/PtrApart.lean`). Its hypotheses are side goals: blocks
   (from the context), providers (§Providers, with backtracking) and arithmetic; a side goal that
   is not arithmetic is closed by a hypothesis equal to it **up to arithmetic** in its arguments
   (`I.fits x.toNat 0` by `I.fits (n + 1) 0` with `x.toNat = n + 1`: `congrEq`, function by

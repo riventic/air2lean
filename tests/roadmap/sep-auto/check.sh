@@ -78,6 +78,10 @@
 # a cached proof is not reused where an unknown of it is gone).
 # and a client's struct before its protocol starts (StructStart: its block from the extent the
 # thread owns; an extent too small, of another block or kind, or of no part of the thread rejected).
+# and the step budget (StepBudget: programs with more commands and branches than the budget has steps, in
+# three backends; a walk that goes on without either stops with the reason `fuel_exhausted`)
+# and pointers told apart by their terms (PtrApart: loads next to other owned objects; one cell by the
+# facts of its block and offset; an unknown block and another literal offset rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
 # failure (none now).
 # Its large user is

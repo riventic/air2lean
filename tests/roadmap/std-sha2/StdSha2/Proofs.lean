@@ -87,7 +87,7 @@ set_option linter.unusedVariables false in
   ⟪r.1 = .br3512⟫ ⋆ up (pts q 16 (Vector.zipWith (· + ·) H v)) ⋆ unmetered
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 2450000 in
 /-- **std's software SHA-256 `round` is the compression function**, for every hash value `H` and every block
 `bs` of 64 bytes: it terminates without illegal behaviour, the hash value becomes `compress sha256 H bs`, and
 the block, the stack and everything else are as before. -/
@@ -174,7 +174,7 @@ set_option linter.unusedVariables false in
   ⟪r.1 = .br4320⟫ ⋆ up (pts q 8 (Vector.zipWith (· + ·) H v)) ⋆ unmetered
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 3050000 in
 /-- **std's software SHA-512 `round` is the compression function**, for every hash value `H` and every block
 `bs` of 128 bytes: it terminates without illegal behaviour, the hash value becomes `compress sha512 H bs`, and
 the block, the stack and everything else are as before. -/

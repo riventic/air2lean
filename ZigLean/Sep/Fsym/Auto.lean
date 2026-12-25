@@ -5069,14 +5069,13 @@ def openBlock (p q : Expr) : MetaM Bool := do
     let .fvar x := e | return false
     return !(← x.isLetVar)
   unless ← isVar p do return false
-  -- the types of the context without the offsets of pointers
   let mut facts := #[]
   for d in ← getLCtx do
     if d.isImplementationDetail || isJoinHyp d.type then continue
     let t ← instantiateMVars d.type
-    let t := if let some v := d.value? then mkApp t v else t
-    facts := facts.push <| t.replace fun e =>
-      if e.isAppOfArity ``Zig.Ptr.off 1 && (ptrBase e.appArg!).isFVar then some (mkConst ``Int) else none
+    facts := facts.push (if let some v := d.value? then mkApp t v else t)
+  let offset? (e : Expr) : Option Expr :=
+    if e.isAppOfArity ``Zig.Ptr.off 1 && (ptrBase e.appArg!).isFVar then some (mkConst ``Int) else none
   let mut same := #[p]
   let mut i := 0
   while i < same.size do
@@ -5084,7 +5083,7 @@ def openBlock (p q : Expr) : MetaM Bool := do
     i := i + 1
     if q.containsFVar x.fvarId! then return false
     for t in facts do
-      unless t.containsFVar x.fvarId! do continue
+      unless t.containsFVar x.fvarId! && (t.replace offset?).containsFVar x.fvarId! do continue
       let some (_, l, r) := t.eq? | return false
       unless l.isAppOfArity ``Zig.Ptr.block 1 && r.isAppOfArity ``Option.some 2 do return false
       for y in #[ptrBase l.appArg!, r.appArg!.consumeMData] do
@@ -5101,6 +5100,17 @@ def ptrsApart (x y : Expr) : MetaM Bool := do
   let (p, q) := (ptrBase p, ptrBase q)
   if p == q then return false
   openBlock p q <||> openBlock q p
+
+/-- The atoms `a` and `b` of one head are not provably equal: their pointers are apart (`ptrsApart`). The
+planner passes over such an atom of the state before it matches the other arguments. -/
+partial def atomsApart (a b : Expr) : MetaM Bool := do
+  if a.isAppOfArity ``Zig.FAssn.up 1 && b.isAppOfArity ``Zig.FAssn.up 1 then
+    return ← atomsApart a.appArg! b.appArg!
+  unless a.getAppFn == b.getAppFn && a.getAppNumArgs == b.getAppNumArgs do return false
+  (a.getAppArgs.zip b.getAppArgs).anyM fun (x, y) => do
+    if x == y || x.hasExprMVar then return false
+    unless (← whnfR (← inferType y)).isConstOf ``Zig.Ptr do return false
+    ptrsApart x y
 
 /-- A local declared at `BlockId` (`Nat` behind an `abbrev`: the declared type tells a block
 from a number). -/
@@ -7497,6 +7507,7 @@ where
           for i in [0:st.ats.size] do
             let x := st.ats[i]!
             if taken[i]! || headKey a != headKey x then continue
+            if ← atomsApart a x then continue
             let s' ← saveState
             if ← matchArgs a x then
               if (← proveEq x (← instantiateMVars a)).isSome then taken := taken.set! i true; break
@@ -7735,6 +7746,7 @@ where
         for i in [0:st.ats.size] do
           if used.contains i then continue
           if headKey a != headKey st.ats[i]! then continue
+          if ← atomsApart a st.ats[i]! then continue
           let s' ← saveState
           if ← matchArgs a st.ats[i]! then
             let a' ← instantiateMVars a
