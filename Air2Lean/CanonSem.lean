@@ -317,10 +317,8 @@ section Run
 variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
   [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
 
-omit [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
-  [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] in
-theorem allocVal?_erase (c : Ctx M) (i : Inst) :
-    allocVal? { c with func := eraseFunc c.func } i = allocVal? c i := by
+theorem allocVal?_erase (f : Func) (slots : List (InstId × Zig.Ptr)) (i : Inst) :
+    allocVal? (eraseFunc f) slots i = allocVal? f slots i := by
   simp only [allocVal?, copyAlloc_erase]
 
 theorem execBody_erase (c : Ctx M) : ∀ l env,

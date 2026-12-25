@@ -71,7 +71,7 @@ theorem ptrAlignOf_withBody (t : TyId) : ptrAlignOf (f.withBody b) t = ptrAlignO
 /-- An `alloc` that has the same class with the body `b` binds the same address in the same frame. -/
 theorem allocVal?_withBody (c : Ctx M) {i : Inst}
     (h : copyAlloc (c.func.withBody b) i.id i.ty = copyAlloc c.func i.id i.ty) :
-    allocVal? { c with func := c.func.withBody b } i = allocVal? c i := by
+    allocVal? (c.func.withBody b) c.slots i = allocVal? c.func c.slots i := by
   simp only [allocVal?, h]
 
 /-- An `alloc` that has the same class with the body `b` has the same stack block. -/
