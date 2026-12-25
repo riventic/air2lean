@@ -112,7 +112,8 @@ structure Block (I R : Type) where
   inputs : List (Loc R × Width)
   /-- The outputs, in output order. -/
   outputs : List (Loc R × Width)
-  /-- The early-clobber (`&`) outputs: no input shares their register. -/
+  /-- The early-clobber (`&`) outputs: no other operand shares their register. An input tied to one
+  is the same operand to the model: one location, which holds the input until it is written. -/
   early : List (Loc R) := []
   /-- The clobbered registers. -/
   clobbers : List R := []
@@ -221,7 +222,7 @@ def writable [InstrSet I R] (b : Block I R) (l : Loc R) : Bool :=
 def declared (b : Block I R) : Bool :=
   distinct b.inputLocs && distinct b.outputLocs &&
     b.clobbers.all (fun r => !(b.inputLocs ++ b.outputLocs).contains (.reg r)) &&
-    b.early.all (fun l => b.outputLocs.contains l && !b.inputLocs.contains l)
+    b.early.all b.outputLocs.contains
 
 def checkReads (b : Block I R) (n : Nat) (t : Track R) :
     List (Loc R × Width) → Option (Violation R)

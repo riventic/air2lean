@@ -2949,13 +2949,11 @@ def asmPtrOperands (types : Array Ty) (tyOf : Val → Option TyId)
   outputs.map (fun o => isPtr ((o.ref.bind tyOf).bind (ptrChild types))) ++
     inputs.map (fun i => isPtr (i.ref.bind tyOf))
 
-/-- The bit width of `v`'s type within `f` (0 if it is not an integer): `Op.asm`'s operands, since
-`Check.lean` accepts only register (so integer) operands. -/
+/-- The bit width of `v`'s type within `f` (`asmTyBits`): `Op.asm`'s operands. -/
 def asmValBits (f : Func) (v : Val) : Nat :=
-  let tyBits (tid : TyId) : Nat := match f.types[tid]? with | some (.int _ b) => b | _ => 0
   match v with
-  | .inst id => ((f.allInsts.find? (·.id == id)).map fun i => tyBits i.ty).getD 0
-  | v => (v.constTy?.map tyBits).getD 0
+  | .inst id => ((f.allInsts.find? (·.id == id)).map fun i => asmTyBits f.types i.ty).getD 0
+  | v => (v.constTy?.map (asmTyBits f.types)).getD 0
 
 /-- The bit width of each output of an asm op: the result (no `ref`) has the instruction's type
 `resTy`; an lvalue output has its pointer's child type. -/
@@ -2963,9 +2961,8 @@ def asmOutputWidths (types : Array Ty) (tyOf : Val → Option TyId) (resTy : TyI
     (outputs : Array AsmOperand) : Array Nat :=
   -- A pointer output (a region base, A01) gets the opaque's 64-bit offset.
   let tyBits (tid : TyId) : Nat := match types[tid]? with
-    | some (.int _ b) => b
     | some (.ptr ..) => 64
-    | _ => 0
+    | _ => asmTyBits types tid
   outputs.map fun o => match o.ref with
     | none => tyBits resTy
     | some r => ((tyOf r).bind fun p => match types[p]? with
@@ -4226,7 +4223,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     else
     -- Same identity as `collectAsmOps` (`asmKey`, `asmOpName`): this must name the very `opaque`
     -- def that pass emitted, or the call below resolves to nothing.
-    let inputWidths := inputs.map fun i => match fc.valTy i.ref.get! with | .int _ b => b | _ => 0
+    let inputWidths := inputs.map fun i =>
+      ((fc.valTyId? i.ref.get!).map (asmTyBits fc.types)).getD 0
     let outputWidths := asmOutputWidths fc.types fc.valTyId? inst.ty outputs
     let constraints := outputs.map (·.constraint) ++ inputs.map (·.constraint)
     -- A02: an `isa` entry's op is the defined block function (`airIsa_<hash>`).
@@ -4269,8 +4267,19 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- A region guard names the old values, so it follows their reads; the earlier forms keep
     -- the guard first.
     let pre := if regions.isEmpty then guard ++ rwReads else rwReads ++ guard
-    let args := (inputs.toList.zipIdx.filter fun (_, j) => !ptrAt (outputs.size + j)).map (fun (i, _) => rv i.ref.get!) ++
-      (rwOuts.filter fun (_, k) => !ptrAt k).map (rwName ·.2) ++ (List.range reads.length).map readName
+    -- A vector operand is the 128 bits of its register, lane 0 lowest (A02).
+    let outTy? (o : AsmOperand) : Option TyId := match o.ref with
+      | none => some inst.ty
+      | some ptr => (fc.valTyId? ptr).bind (ptrChild fc.types)
+    let toReg (ty? : Option TyId) (v : String) : String :=
+      if (ty?.bind (asmVecLanes? fc.types)).isSome then s!"(Zig.BitCast.ofLanes ({v}).lanes)" else v
+    let ofReg (ty? : Option TyId) (v : String) : String := match ty?.bind (asmVecLanes? fc.types) with
+      | some (n, w) => s!"⟨Zig.BitCast.toLanes (n := {n}) (w := {w}) ({v})⟩"
+      | none => v
+    let args := (inputs.toList.zipIdx.filter fun (_, j) => !ptrAt (outputs.size + j)).map
+        (fun (i, _) => toReg (fc.valTyId? i.ref.get!) (rv i.ref.get!)) ++
+      (rwOuts.filter fun (_, k) => !ptrAt k).map (fun (o, k) => toReg (outTy? o) (rwName k)) ++
+      (List.range reads.length).map readName
     let call := if args.isEmpty then name else s!"{name} {String.intercalate " " args}"
     -- S7: an opaque is total, so the allowlist entry's fault condition guards it
     -- (`Zig.asmTrap`, `Zig.Error.trap`); an entry that never faults keeps `pure`. The checker
@@ -4293,7 +4302,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | some none => .val s!"({call})"
       | some (some c) => .act s!"Zig.asmTrap ({c}) ({call})"
       | none => .act "air2lean_asm_fault_unknown"
-    if outputs.size ≤ 1 && outputs.all (·.ref.isNone) && regions.isEmpty then
+    if outputs.size ≤ 1 && outputs.all (·.ref.isNone) && regions.isEmpty &&
+        (asmVecLanes? fc.types inst.ty).isNone then
       let (env, l) := bindLet fc env inst.id guarded
       (env, some l)
     else
@@ -4317,7 +4327,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, lines) := outputs.toList.zipIdx.foldl
         (init := (env, pre ++ regionReads ++ [first] ++ regionWrites))
         fun (env, ls) (o, k) =>
-          let value := if ptrAt k then s!"(Zig.Asm.movePtr {rwName k} {proj k})" else proj k
+          let value := if ptrAt k then s!"(Zig.Asm.movePtr {rwName k} {proj k})"
+            else ofReg (outTy? o) (proj k)
           match o.ref with
           | none =>
             let (env, l) := bindVal fc env inst.id value

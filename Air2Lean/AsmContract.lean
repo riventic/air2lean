@@ -14,6 +14,7 @@ lowers (`docs/generated-code.md` §Inline asm, `ZigLean/Asm.lean`, premise ASM-0
 | `+m` | an lvalue | as `+r`, through the memory operand |
 | input `r`, `{reg}` | an integer value | opaque input |
 | input digit `k` | an integer value | opaque input tied to the write-only register output `k` |
+| `x` (x86_64), `w` (aarch64) for `r`; `{xmm0}`, `{v0}` | a 128-bit vector of integers, only in a block of the instruction model (A02) | the register's 128 bits, lane 0 lowest |
 
 Clobbers name registers and flags (`cc`, `rax`, `eax`, …): none is Lean-visible state, but a
 clobbered register may not also be a pinned (`{reg}`) operand. A `"memory"` clobber is rejected
@@ -79,6 +80,22 @@ def parseAsmOutput (c : String) : Option AsmOutput :=
 /-- Is this output read-write (`+r`, `+{reg}`, `+m`)? -/
 def AsmOperand.isReadWrite (o : AsmOperand) : Bool :=
   ((parseAsmOutput o.constraint).map (·.readWrite)).getD false
+
+/-- The lanes (count, bits) of a type whose values fill a 128-bit vector register: a vector of 8-, 16-,
+32- or 64-bit integers. Lane 0 is in the lowest bits. -/
+def asmVecLanes? (types : Array Ty) (t : TyId) : Option (Nat × Nat) :=
+  match types[t]? with
+  | some (.vector n child) => match types[child]? with
+    | some (.int _ w) => if [8, 16, 32, 64].contains w && n * w == 128 then some (n, w) else none
+    | _ => none
+  | _ => none
+
+/-- The bits of an operand's type, as the block's function has them; 0 for a type that no register
+holds. -/
+def asmTyBits (types : Array Ty) (t : TyId) : Nat :=
+  match types[t]? with
+  | some (.int _ b) => b
+  | _ => if (asmVecLanes? types t).isSome then 128 else 0
 
 /-- Does the output need the Lean effect wrapper beyond plain register outputs (a read of the old
 value, or a memory operand)? -/
