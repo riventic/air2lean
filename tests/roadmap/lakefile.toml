@@ -56,6 +56,12 @@ globs = ["AllocTranslated.+", "KernelBytes", "ListsPage", "PageAlign", "PageAllo
          "PageConc", "PageConcMacos", "PageCreation", "PageEdge", "PageObstruction", "PageSpec",
          "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok"]
 
+# P09: slot pools whose state the generator writes (alloc-pools/README.md).
+[[lean_lib]]
+name = "AllocPools"
+srcDir = "alloc-pools"
+globs = ["AllocPools.+"]
+
 # P09: wrappers of one child whose state the generator writes (alloc-wrappers/README.md).
 [[lean_lib]]
 name = "AllocWrappers"

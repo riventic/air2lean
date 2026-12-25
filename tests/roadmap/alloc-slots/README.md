@@ -15,7 +15,8 @@ no loop.
 |---|---|
 | `air/{0.14.1,0.15.2,0.16.0,0.17.1}/slots-linux/`, `exports.json`, `exports.lock.json` | the AIR of `slots.zig` from each Zig version, x86_64-linux, and its pin (`scripts/fixture-exports.py`); the client is `../alloc-budget/budget.zig` |
 | `AllocSlots/Gen.lean` | the retained translation (Zig 0.17.1's); `check.sh` requires the fresh one to be byte-identical |
-| `AllocSlots/Impl.lean` | the entries, the dispatch tables, the struct's memory and the instance of the library's slot-pool family (`ZigLean/Sep/Inv/SlotPool.lean`) |
+| `AllocSlots/Inv.lean` | the generated state (`scripts/invgen.py`): the struct's memory `Pool.mem` and the instance of the library's slot-pool family (`ZigLean/Sep/Inv/SlotPool.lean`), `Pool.invAt` and `Pool.inv` |
+| `AllocSlots/Impl.lean` | the entries and the dispatch tables |
 | `AllocSlots/Spec.lean` | the policy: `alloc_at`, `resize_at`, `remap_at`, `free_at` give the result and the state after each entry exactly, from every state; the contract: `cAllocSpec`, `cAllocSpec_dispatch` (through the vtable), `fallocSpec`; `cAllocSpec.creation` |
 | `AllocSlots/Client.lean` | `client_spec`: alloc-budget's client over every allocator that meets the contract |
 | `AllocSlots/Start.lean` | `client_start`: the program from its start memory, with no allocator assumed |
@@ -35,8 +36,6 @@ AIR2LEAN_NATIVE_ZIG=/path/to/zig bash tests/roadmap/alloc-slots/check.sh   # als
   that ends returns the client's sum or `1000`, or stops with a stack overflow.
 * The pool does not see a block that is given back twice (`Neg.twice_run`: two later grants are one
   slot). The contract excludes it, since a grant is given back once.
-* `mem`, `invAt` and `inv` in `Impl.lean` are written by hand until the generator has this state family
-  (engine-ledger row `invgen-slot-pool`).
 * The buffer's items are an `extern union` with the link, so that they have its alignment. An `align`
   on a global is rejected by the translator, because the AIR export does not carry it.
 

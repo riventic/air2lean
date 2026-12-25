@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 291 rows, 53 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 291 rows, 52 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -66,7 +66,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
-| [invgen-slot-pool](#row-invgen-slot-pool) | air2lean-invgen has no state family for an allocator that cuts its own buffer into slots | lane m01-slot-pool (M01, 2026-12-25) | `tests/roadmap/alloc-slots/AllocSlots/Impl.lean` | Delete `mem`, `invAt` and `inv` in AllocSlots/Impl.lean; `scripts/invgen.py` writes AllocSlots/Inv.lean. |
 | [update-before-post-if](#row-update-before-post-if) | An update at a return is tried before the split that an undecided `if` of the postcondition needs | lane m01-slot-pool (M01, 2026-12-25) | `tests/roadmap/alloc-slots/AllocSlots/Spec.lean` | Drop the `rcases Nat.lt_trichotomy` in `resize_at` and `remap_at`. |
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
@@ -310,6 +309,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields |
 | [ctriple-run-sealed](#row-ctriple-run-sealed) | Elaborating a `CTriple` proof evaluates the generated program |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound |
+| [invgen-slot-pool](#row-invgen-slot-pool) | air2lean-invgen has no state family for an allocator that cuts its own buffer into slots |
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out |
 | [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item |
 | [drop-after-equation-match](#row-drop-after-equation-match) | An atom is not dropped after another one matched up to an equation |
@@ -3146,15 +3146,13 @@ Deletion plan: Delete `Keep.choose` and make its facts candidates of `Keep.cand`
 <a id="row-invgen-slot-pool"></a>
 ### #invgen-slot-pool air2lean-invgen has no state family for an allocator that cuts its own buffer into slots
 
-Status: **open**. Requester: lane m01-slot-pool (M01, 2026-12-25).
+Status: **closed**. Requester: lane m01-slot-pool (M01, 2026-12-25).
 
-Progress: 
+Historical note: DONE (branch claude/p09-slot-pool, PR #1523). `poolOf` (Air2Lean/InvGenState.lean) is the fourth state family: one slice, one 64-bit word and one optional pointer to an item of the slice whose link is its first word, in any order. It emits `S.mem`, `S.invAt` (`slotInvAt`) and `S.inv` (`slotInv`). The item gives the size of a slot and the slice the alignment that every slot has; the walks of the vtable's entries, from every exact state, decide whether the word counts the slots that were cut or those that were not. Clients: `tests/roadmap/alloc-slots` and `tests/roadmap/alloc-pools` (other sizes, alignments, field orders and readings, and four pools that get none, each with its reason in the record).
 
 Request: The generator knows the bump buffer, the arena's node lists and the wrapper of one child. For `Pool{slots, cut, free_list}` (tests/roadmap/alloc-slots) the struct's memory and the instance of `slotInvAt`/`slotInv` (ZigLean/Sep/Inv/SlotPool.lean) are written by hand. Wanted: a fourth family for a struct with one slice, a word and an optional pointer to a node of the slice's item type, which emits the struct's memory and the instance (slot size and alignment from the item type), with the role of the word (the slots that were cut) as a candidate that the walks of the entries decide.
 
-Workaround sites: `tests/roadmap/alloc-slots/AllocSlots/Impl.lean`
-
-Deletion plan: Delete `mem`, `invAt` and `inv` in AllocSlots/Impl.lean; `scripts/invgen.py` writes AllocSlots/Inv.lean.
+Deletion plan: Deleted: `mem`, `invAt` and `inv` (tests/roadmap/alloc-slots/AllocSlots/Impl.lean).
 
 <a id="row-update-before-post-if"></a>
 ### #update-before-post-if An update at a return is tried before the split that an undecided `if` of the postcondition needs

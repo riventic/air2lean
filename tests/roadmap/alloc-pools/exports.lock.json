@@ -1,0 +1,48 @@
+{
+  "air_sha256": {
+    "air/0.17.1/pools-linux/debug.assert.json": "28530a3942f4a5b72a0db3f0c8c374ae96a44743d476ec4e8171345130ed90a5",
+    "air/0.17.1/pools-linux/error-table.air2lean": "653c8401224de462c0f103ef81aba1b47e873c21b2968fe2e41f593c4f8e976d",
+    "air/0.17.1/pools-linux/math.isPowerOfTwo__func_67.json": "3cdb2ef3d47381d8727fbdc279d6f9f1b459cf6782a9daa071b74ee09cd471ba",
+    "air/0.17.1/pools-linux/math.mul__func_78.json": "f84c94d6e5cb628d05c219930d8351f37040d09cf46bc0467cd9f281625c8d9d",
+    "air/0.17.1/pools-linux/mem.Alignment.fromByteUnits.json": "38f8a229b50ddda2792c436e1180bf76676ad2d333609c6ca0cfab23bd65ac6c",
+    "air/0.17.1/pools-linux/mem.Alignment.toByteUnits.json": "0dfe0b55a5f82de808fb5bdbbb597c2b6349dd3670be1f009144a4196f9052c4",
+    "air/0.17.1/pools-linux/mem.Allocator.allocBytesAligned__func_102.json": "5d7dd852ee0db40c9faaf8eb531e289901b0915101c13f04cba175b687d0285b",
+    "air/0.17.1/pools-linux/mem.Allocator.allocWithSizeAndAlignment__func_101.json": "4e283e947b97f52fed6e36716c3a964c7cbee3ad5a1afddd08bdd28786316d48",
+    "air/0.17.1/pools-linux/mem.Allocator.alloc__func_99.json": "50e1f54c4573b7c8008c75cae8fde799a6899ea53b3acf93d39e37c09277cdd9",
+    "air/0.17.1/pools-linux/mem.Allocator.free__func_664.json": "2f99f26c920aa47536c8180d9dc2d8d99ff49a3a5ebea7b75d04b2d5674d0848",
+    "air/0.17.1/pools-linux/mem.Allocator.noFree.json": "e7dfdd8978a026bb4adbc037aa185c3061e7ed227d9c87cc1bf45ede80653823",
+    "air/0.17.1/pools-linux/mem.Allocator.noRemap.json": "fa32f42a430ca31f7000d243e858d4d4ea7bb66d31ab5f44d6faf9310850a6ba",
+    "air/0.17.1/pools-linux/mem.Allocator.noResize.json": "3dae3a89b1521e6813bf4489ba602cd09c16eee161f8b798a6a6f985264907e6",
+    "air/0.17.1/pools-linux/mem.Allocator.resize__func_665.json": "b26915fd11303e8e46b8afe343416f0d9e7ea2ee829039f9356717d41a92c26c",
+    "air/0.17.1/pools-linux/mem.absorbSentinel__func_666.json": "36d622b74e6d3b69ce217128f06a662531aff2f74f6e1880679f479f83b8d18b",
+    "air/0.17.1/pools-linux/pools.Blocks.allocator.json": "8c4357d605f50bfc0d7acd753322ffb054a8d15d7fd52da6a012c76da12f0498",
+    "air/0.17.1/pools-linux/pools.Cells.allocator.json": "6ffb353ed5450c722a51587ce8103224bcc446e672ecca8a56e00669a4474540",
+    "air/0.17.1/pools-linux/pools.Cells.give.json": "79410592db137701a0a72a58173ddd2c721031c0eea3524dd579178e158e1263",
+    "air/0.17.1/pools-linux/pools.Cells.init.json": "2f8601e98aec27403c5e389ddf0b0b0f71e9ad809126ae3cb038163db85d70f6",
+    "air/0.17.1/pools-linux/pools.Cells.take.json": "887e6588f5e493ba854a98e094dc161e05443ec48be96378eb1f0790f82d0267",
+    "air/0.17.1/pools-linux/pools.Counted.allocator.json": "7bda42d672a73ac559967bff6471e7578d77abec04260d8590bcb006aceee192",
+    "air/0.17.1/pools-linux/pools.Lines.alloc.json": "f8c615498e967e42ffcaff1192422ed75ea3cb59447c17a3b7dc7deacc09f7eb",
+    "air/0.17.1/pools-linux/pools.Lines.allocator.json": "75b825d00f3d827407eda40f4ccd305a7d84ac28d2a7b62b3420c0c7b82bedc1",
+    "air/0.17.1/pools-linux/pools.Lines.free.json": "312db6e636f06aa6db467959602a65192cb1fba63d6dc14ed75ffe248f9f0169",
+    "air/0.17.1/pools-linux/pools.Lines.init.json": "51c5aa058404d94eab7fb761975179d7246b2dfccf63630f6b8ee3cd8dca6fee",
+    "air/0.17.1/pools-linux/pools.Loose.add.json": "37315f917c7b15747ffc926c85f021cabeb78c03be72d0dc3d800b2d53c34d55",
+    "air/0.17.1/pools-linux/pools.Loose.allocator.json": "b97510c82fd01bb68ed84d598e9071fc477375daed76f3344683080a65223775",
+    "air/0.17.1/pools-linux/pools.Loose.give.json": "d4def72cc6ade31cbccdf98a92d83686a8164425d6166749bad47085e0ae3ba6",
+    "air/0.17.1/pools-linux/pools.Loose.take.json": "569322aaa1a8dccde6977fd0852a7b64cc15915e83b7f4fd6214dee803809d17",
+    "air/0.17.1/pools-linux/pools.Tails.allocator.json": "9c04a6e5514a47d3a95589c2dc54ff3e3e605cc0fa2677500cf99a6468d8a79d",
+    "air/0.17.1/pools-linux/pools.client.json": "dd709b9112edd155eaac87ebbf46e000aa8850c761f94fecaf40110c337dbbf0",
+    "air/0.17.1/pools-linux/pools.pools_client.json": "c78dc34c2736bd8f3217ba6876c5b20f3b86cfdba683703acae6a347f47ea57b",
+    "air/0.17.1/pools-linux/pools.pools_refused.json": "bd684350945c8e31369a8042cdc906335013fa58fa5c3f6bc5d833232d834f32",
+    "air/0.17.1/pools-linux/pools.refuse.json": "4b1b48ca2e5daafd10bc1eb7474590acd3dfa90c7779062c7d45c9de2960bbf4",
+    "air/0.17.1/pools-linux/pools.refuses.json": "e25c77dce8d2874b479979b4840ba3d3f7e8d1f770320364f16a3ee1102024bd"
+  },
+  "compilers": {
+    "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
+  },
+  "manifest_sha256": "217bf4e5bb6f133511af215e96c3184c88e9444e7f590cd308b249e41f4d5fed",
+  "schema": 1,
+  "sources_sha256": {
+    "native.zig": "fda92ddf71f8dde448055155df59ec30dfacf88cd85fd03137d70b893b3e1e50",
+    "pools.zig": "19178bdd93ae689354aa1b1ab03c358883175a5a083897801ea5439b044ad253"
+  }
+}

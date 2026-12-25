@@ -1490,6 +1490,13 @@ matches can be another struct of the program as well, `S` gets no state. The ent
   at any count (`tallyInv`). Without a limit word the bound is what the count holds, `2 ^ 64 - 1`. A
   wrapper that only forwards has no count: `S.inv CI ctx w…` is the child's invariant that also holds
   the struct (`FAllocInv.holding`).
+* **A slot pool** (`ZigLean/Sep/Inv/SlotPool.lean`), for a struct of one slice, one 64-bit word and one
+  optional pointer to an item of the slice, in any order. `S.mem ctx N m c hd` is the struct's memory over the
+  `m` slots of the region `N` when `c` slots were cut and the free list starts at `hd`,
+  `S.invAt ctx N m P := slotInvAt (S.mem ctx N m) N Z la P` the invariant in the states that `P` says (the slots
+  that were cut and the free ones), and `S.inv` the same in any state (`slotInv`). `Z` is the item's size.
+  `2 ^ la` is the alignment that every slot has by the slice's type: the largest power of two that divides both the
+  slice's alignment and `Z`, so `[]align(64) Line` with items of 64 bytes gives 64 and a plain slice the item's.
 
 The candidate is decided by walks inside the generator, as Houdini pruning is (S2f): the four
 entries of std's vtable against `FAllocSpec`'s statements, `f` against the creation post and
@@ -1511,6 +1518,20 @@ walked; without a call of `alloc`, which tells the readings apart, the state get
 
 Clients: `tests/roadmap/alloc-budget` (`Budget`, a count within a limit) and `tests/roadmap/alloc-wrappers`
 (another layout with more words, a count without a limit, a forwarder, and a peak that gets no invariant).
+
+For a slot pool the types decide the slots: the compiler's item types of the slice and of the optional pointer
+(`--headers`, `scripts/invgen.py` `item_type`) have to be one type, whose only link to itself is at offset 0. The
+walks decide what the word counts, the slots that were cut or those that were not. They run from every exact state
+`c`, `fs` over the functions of the vtable that `f` stores, `alloc` and `free` first, and `f` from the state with
+nothing cut. Outside the family, each with its reason in the record: a word that counts something else (the
+grants that are out), a link elsewhere in the slot, a free list of another type than the items, any further
+field, and a target with 32-bit pointers, because `FAllocSpec` has 64-bit lengths (the library family itself
+takes every pointer size). As for a wrapper, `alloc` and `free` have to be called through their function types, `resize` and `remap` are
+walked if they are, and the module is translated with the allocator interface open.
+
+Clients: `tests/roadmap/alloc-slots` (16 bytes at 8, the slots that were cut, Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1)
+and `tests/roadmap/alloc-pools` (24 bytes at 8 with the fields in the reverse order and the slots that are left, 64
+bytes at the slice's alignment 64, and four pools that get no invariant).
 
 Client: `tests/roadmap/alloc-fba`. `AllocFba/Inv.lean` is generated without hints, and
 `AllocFba/Full.lean` (53 lines) holds the statements `fits`, `fallocSpec`, `freset_spec` and
