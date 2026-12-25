@@ -1,5 +1,6 @@
 import IoThreaded.Futex
 import Proofs.Shared.MutexCounter.IoCode
+import ZigLean.Sep.Core.StartSize
 import ZigLean.Sep.Std.IoMutex
 import ZigLean.Sep.Sync.IoSlots
 
@@ -253,8 +254,13 @@ theorem programs_eq : ∃ (s v : Nat) (bs : Array Byte) (vt : Io_VTable),
   case twice => simp only [iothreaded_threadedTwice, Io_Threaded_io, fsym_norm, bind_pure]
   case handoff => simp only [iothreaded_threadedHandoff, Io_Threaded_io, fsym_norm, bind_pure]
 
-/-- The program's globals fit the address space. -/
-theorem globals_fit : Mem.GlobalsFit globals0 := by decide +kernel
+set_option maxRecDepth 8000 in
+/-- The program's globals fit the address space, by their sizes (`ZigLean/Sep/Core/StartSize.lean`). -/
+theorem globals_fit : Mem.GlobalsFit globals0 := by
+  simp only [Mem.GlobalsFit, globals0, List.map_cons, List.map_nil, size_splice, Enc.size_record,
+    Enc.partSizes_cons, Enc.partSizes_last, Enc.size_vector, LawfulEnc.size_encode,
+    Array.size_replicate]
+  decide +kernel
 
 /-- **The start memory has the environment** of the mutex for the program's `Io`. -/
 theorem env_start (σ : Placement) : ∃ io : Slots.Io,

@@ -1,0 +1,58 @@
+import ZigLean.ReprCast
+import ZigLean.Sep.Fsym.AutoRules
+import ZigLean.Sep.Mem.Parts
+
+/-!
+# The sizes of a program's start globals
+
+`Mem.GlobalsFit globals0` asks only for the sizes of the start values. `decide +kernel` alone computes
+their bytes, and a struct with a large array or with `undefined` parts (`writeBytes` of `.undef` over
+the encoding) then costs the kernel gigabytes: `std.Io.Threaded` needs 8 GiB. These rules give the size
+of a start value from the sizes of its fields, without the bytes:
+
+* `size_splice`: of a store into bytes, in bounds or not (`undefined` parts);
+* `Enc.size_record`, with `Enc.partSizes_cons` and `Enc.partSizes_last`: of a struct, nested structs
+  included, from the dictionary that the translator registers;
+* `Enc.size_vector`: of an array. `LawfulEnc.size_encode` gives the other types.
+
+A program's proof rewrites with them and leaves numbers and the encodings of enums and errors to the
+kernel (`IoThreaded.Client.globals_fit`). They hold for every struct, also one whose fields overlap or
+have no lawful encoding, where `fields_size` and `reduceStructSize` do not apply.
+-/
+
+namespace Zig
+
+/-- The size of `n` bytes after a store of `k` bytes at `o`. As a function of numbers it names `n`
+once, so that nested stores stay small terms. -/
+def spliceSize (n o k : Nat) : Nat := if o + k ≤ n then n else Nat.min o n + k
+
+theorem size_splice (a : Array Byte) (o : Nat) (bs : Array Byte) :
+    (writeBytes a o bs).size = spliceSize a.size o bs.size := by
+  rw [size_writeBytes, spliceSize]
+  have : Nat.min o a.size = Min.min o a.size := rfl
+  split <;> omega
+
+theorem size_foldl_writePart (ps : List (Nat × Array Byte)) : ∀ a : Array Byte,
+    (ps.foldl writePart a).size = (partSizes ps).foldl (fun n p => spliceSize n p.1 p.2) a.size := by
+  induction ps with
+  | nil => exact fun _ => rfl
+  | cons p ps ih => intro a; rw [List.foldl_cons, ih, writePart, size_splice]; rfl
+
+/-- **The size of a struct's encoding from its fields' sizes**, whatever their layout. -/
+theorem Enc.size_record {σ τ : Type} {size align : Nat} {toFields : σ → τ} {ofFields : τ → σ}
+    {ps : Enc.Parts τ} (v : σ) : ((Enc.record size align toFields ofFields ps).encode v).size =
+      (partSizes (ps.parts (toFields v))).foldl (fun n p => spliceSize n p.1 p.2) size := by
+  rw [Enc.record_encode, fields_eq, size_foldl_writePart, Array.size_replicate]
+
+theorem Enc.partSizes_cons {α β : Type} (off : Nat) (enc : Enc α) (rest : Enc.Parts β) (a : α)
+    (b : β) : partSizes ((Enc.Parts.cons off enc rest).parts (a, b)) =
+      (off, (enc.encode a).size) :: partSizes (rest.parts b) := rfl
+
+theorem Enc.partSizes_last {α : Type} (off : Nat) (enc : Enc α) (a : α) :
+    partSizes ((Enc.Parts.last off enc).parts a) = [(off, (enc.encode a).size)] := rfl
+
+theorem Enc.size_vector {α : Type} [Enc α] [LawfulEnc α] {n : Nat} (v : Vector α n) :
+    (Enc.encode v).size = n * Enc.size α :=
+  vector_size_encode_of v fun x _ => LawfulEnc.size_encode x
+
+end Zig
