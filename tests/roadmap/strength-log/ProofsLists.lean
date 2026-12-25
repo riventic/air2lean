@@ -144,9 +144,11 @@ theorem gap_eq (i : Nat) :
   show (decide (i < 16) && !inRanges [(8, 4), (0, 8)] i) = inRanges [(12, 4)] i
   rw [Bool.eq_iff_iff]; simp [inRanges]; omega
 
-/-- The rest of a node's grant gives the rest by offsets. -/
-theorem offsetRest_of {r : Res} (h : nodeRest I φ p r) : offsetRest I φ p r := by
-  obtain ⟨A, S, K, q, h⟩ := h
+/-- The rest of a node's grant gives the rest by offsets (which does not keep the labels of the
+block as knowledge). -/
+theorem offsetRest_of : EUpd (nodeRest I φ p) (offsetRest I φ p) := by
+  refine EUpd.exAll fun A => EUpd.exAll fun S => EUpd.exAll fun K => EUpd.exAll fun q =>
+    Persistent.blockLabels.drop.trans (EUpd.of_imp fun r h => ?_)
   obtain ⟨r₁, r₂, hd, rfl, ⟨⟨ha, hK, f, hc⟩, hk⟩, h2⟩ := h
   obtain ⟨-, -, h0, -⟩ := id hc
   refine ⟨A, S, K, q, bytesFrom f 12 4, sep_lift.mpr ⟨bytesFrom_size, r₁, r₂, hd, rfl, ⟨⟨?_, hK,
@@ -156,31 +158,43 @@ theorem offsetRest_of {r : Res} (h : nodeRest I φ p r) : offsetRest I φ p r :=
   have : (A + p.off.toNat) % 8 = 0 := ha
   omega
 
+/-- The padding gives the labels of the block. -/
+theorem labels_of_offsetRest : EUpd (offsetRest I φ p) (FAssn.ex fun A => FAssn.ex fun S =>
+    FAssn.ex fun K => FAssn.ex fun q => FAssn.ex fun pad : Array Byte => ⟪pad.size = 4⟫ ⋆
+      ((blockLabels p 16 A K ⋆ up (regionIn (p.add 12) A S K 4 pad)) ⋆ (I.tok p 16 3 A S K q φ ⋆
+        (pshare p q (p.off.toNat + 16) I.tag ⋆ pclaim p p.off.toNat (p.off.toNat + 16) I.tag)))) :=
+  EUpd.exAll fun A => EUpd.exAll fun S => EUpd.exAll fun K => EUpd.exAll fun q =>
+    EUpd.exAll fun pad => EUpd.lift fun hpad => (EUpd.frame EUpd.blockLabels_intro).trans
+      (EUpd.of_imp fun _ h => ⟨A, S, K, q, pad, sep_lift.mpr ⟨hpad, by rw [hpad] at h; exact h⟩⟩)
+
 /-- A node by its offsets is a node (an update in the memory: `next` gives the alignment). -/
 theorem node_of_offsets (v : BitVec 32) (q : Option Ptr) :
     EUpd (offsetNode (offsetRest I φ) p v q) (Lists.Alloc.node I φ p v q) := by
+  refine (EUpd.frameL (EUpd.frameL labels_of_offsetRest)).trans ?_
   show EUpd _ (node (nodeRest I φ) p v q)
   rw [node_eq]
   intro m r rF hh h _
   obtain ⟨r₁, r₂, hd, rfl, ⟨⟨A₁, S₁, K₁, bs, ha, hs, hv, hbs, hK₁⟩, hk₁⟩, r₃, r₄, hd', rfl, h3,
     A, S, K, q', pad, h4⟩ := h
-  obtain ⟨hpad, r₅, r₆, hd'', rfl, ⟨⟨ha', hK, hb⟩, hk⟩, h6⟩ := sep_lift.mp h4
+  obtain ⟨hpad, _, r₆, hd'', rfl, ⟨r₇, r₈, hd₃, rfl, hL, ⟨ha', hK, hb⟩, hk⟩, h6⟩ := sep_lift.mp h4
   obtain ⟨b, hpb, h0, -⟩ := id hbs
   have hn : 0 < bs.size := by rw [hs]; decide
   obtain ⟨-, rfl, -⟩ : True ∧ A₁ = A ∧ True := by
     have hw : ((up (regionIn p A₁ S₁ K₁ 8 bs) ⋆ up (regionIn (p.add 12) A S K 4 pad)) ⋆
-        (up (pts (p.add 8) 4 v) ⋆ (I.tok p 16 3 A S K q' φ ⋆ (pshare p q' (p.off.toNat + 16) I.tag ⋆
-          pclaim p p.off.toNat (p.off.toNat + 16) I.tag)))) _ :=
+        (up (pts (p.add 8) 4 v) ⋆ blockLabels p 16 A K ⋆ (I.tok p 16 3 A S K q' φ ⋆
+          (pshare p q' (p.off.toNat + 16) I.tag ⋆ pclaim p p.off.toNat (p.off.toNat + 16) I.tag)))) _ :=
       ac_cast (P := up (regionIn p A₁ S₁ K₁ 8 bs) ⋆ (up (pts (p.add 8) 4 v) ⋆
-          (up (regionIn (p.add 12) A S K 4 pad) ⋆ (I.tok p 16 3 A S K q' φ ⋆
+          ((blockLabels p 16 A K ⋆ up (regionIn (p.add 12) A S K 4 pad)) ⋆ (I.tok p 16 3 A S K q' φ ⋆
             (pshare p q' (p.off.toNat + 16) I.tag ⋆ pclaim p p.off.toNat (p.off.toNat + 16) I.tag)))))
-        ⟨r₁, _, hd, rfl, ⟨⟨ha, hK₁, hbs⟩, hk₁⟩, r₃, _, hd', rfl, h3, r₅, r₆, hd'', rfl, ⟨⟨ha', hK, hb⟩, hk⟩, h6⟩
+        ⟨r₁, _, hd, rfl, ⟨⟨ha, hK₁, hbs⟩, hk₁⟩, r₃, _, hd', rfl, h3, _, r₆, hd'', rfl,
+          ⟨r₇, r₈, hd₃, rfl, hL, ⟨ha', hK, hb⟩, hk⟩, h6⟩
         (by ac_rfl)
     obtain ⟨_, _, hl⟩ := (MemFacts.eupd (Zig.Auto.facts_regions_labels (p := p) (q := p.add 12)
       (a := 8) (a' := 4) (S := S₁) (S' := S) hpb hpb hn (by omega))).frame m _ rF hh hw ‹_›
     exact ⟨trivial, (Zig.sep_lift.mp (Zig.sep_assoc hl)).1.1, trivial⟩
   refine ⟨_, hh, r₁, _, hd, rfl, ⟨⟨A₁, S₁, K₁, bs, ha, hs, hv, hbs, hK₁⟩, hk₁⟩, r₃, _, hd', rfl, h3,
-    A₁, S, K, q', r₅, r₆, hd'', rfl, ⟨⟨ha, hK, fun i => pad[i - 12]!, ?_⟩, hk⟩, h6⟩
+    A₁, S, K, q', sep_assoc ⟨_, r₆, hd'', rfl,
+      ⟨r₇, r₈, hd₃, rfl, hL, ⟨ha, hK, fun i => pad[i - 12]!, ?_⟩, hk⟩, h6⟩⟩
   refine bytesOn_congr (fun _ _ => rfl) (fun i => (gap_eq i).symm) ((bytesAt_iff_bytesOn h0).mp ?_)
   rwa [show bytesFrom (fun i => pad[i - 12]!) 12 4 = pad from
     Array.ext (by simp [hpad]) fun i h1 h2 => by simp [bytesFrom, h2]]
@@ -194,14 +208,14 @@ example (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNa
       (fun r => I.own ⋆ ((match r with
         | .ok p => offsetNode (offsetRest I φ) p v next
         | .error e => ⟪e = "OutOfMemory"⟫ ⋆ I.fee φ) ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  (push_spec ctx vtp fns I e φ next v hfit h).post fun r _ h =>
-    sep_mono_right (fun _ h => sep_mono_left (fun _ h => sep_mono_left (fun _ h => by
+  (push_spec ctx vtp fns I e φ next v hfit h).eupd_post fun r =>
+    EUpd.frameL (EUpd.frame (EUpd.frame (by
       match r with
-      | .error _ => exact h
+      | .error _ => exact EUpd.of_imp fun _ h => h
       | .ok p =>
-        have h : node (nodeRest I φ) p v next _ := h
-        rw [node_eq] at h
-        exact sep_mono_right (fun _ h => sep_mono_right (fun _ h => offsetRest_of h) h) h) h) h) h
+        show EUpd (node (nodeRest I φ) p v next) _
+        rw [node_eq]
+        exact EUpd.frameL (EUpd.frameL offsetRest_of))))
 
 /-- `Lists.Alloc.freeAll_spec`, by offsets. -/
 example (hd : Option Ptr) (xs : List (BitVec 32)) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :

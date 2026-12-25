@@ -176,18 +176,74 @@ instance : Zig.Enc Full :=
     (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32))
       (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 32))))
 
-/-- The grant of a struct without padding gives its fields. -/
-theorem full_fields (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Full) (r : Res)
-    (h : I.grantedAs p 2 φ v r) : (ptsFields p v ⋆ I.fieldsRest Full 2 φ p) r :=
-  FAllocInv.fields_of_grantedAs ⟨by decide, by decide⟩ h
+/-- Structs without padding inside a struct. -/
+structure Twice where
+  x : Full
+  y : Full
+  deriving Repr, Inhabited, DecidableEq
 
-/-- The way back is not for it: no byte is outside its fields. -/
-example : ¬ Enc.IsRecord.Gap Full := by decide
+instance : Zig.Enc Twice :=
+  Zig.Enc.record 16 4 (fun (v : Twice) => (v.x, v.y))
+    (fun t => ({ x := t.1, y := t.2 } : Twice))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc Full) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc Full)))
 
-/-- A struct with padding has both ways. -/
+/-- A field without bytes. -/
+structure Zero where
+  a : BitVec 32
+  z : Unit
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Zero :=
+  Zig.Enc.record 4 4 (fun (v : Zero) => (v.a, v.z))
+    (fun t => ({ a := t.1, z := t.2 } : Zero))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc Unit)))
+
+/-- A struct without bytes. -/
+structure Nothing where
+  z : Unit
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Nothing :=
+  Zig.Enc.record 0 1 (fun (v : Nothing) => v.z) (fun t => ({ z := t } : Nothing))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc Unit))
+
+/-- The grant of a struct without padding is its fields and the rest, and these are the grant. -/
+theorem full_fields (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Full) :
+    EUpd (I.grantedAs p 2 φ v) (ptsFields p v ⋆ I.fieldsRest Full 2 φ p) :=
+  EUpd.fields_of_grantedAs ⟨by decide, by decide⟩
+
+theorem full_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Full) :
+    EUpd (ptsFields p v ⋆ I.fieldsRest Full 2 φ p) (I.grantedAs p 2 φ v) :=
+  EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
+
+/-- The same for a struct with padding. -/
 theorem auto_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Auto) :
     EUpd (ptsFields p v ⋆ I.fieldsRest Auto 3 φ p) (I.grantedAs p 3 φ v) :=
-  EUpd.grantedAs_of_fields ⟨by decide, by decide⟩ (by decide)
+  EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
+
+/-- Structs inside a struct, without padding and with it. -/
+theorem twice_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Twice) :
+    EUpd (ptsFields p v ⋆ I.fieldsRest Twice 2 φ p) (I.grantedAs p 2 φ v) :=
+  EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
+
+theorem outer_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Outer) :
+    EUpd (ptsFields p v ⋆ I.fieldsRest Outer 3 φ p) (I.grantedAs p 3 φ v) :=
+  EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
+
+/-- A field without bytes. -/
+theorem zero_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Zero) :
+    EUpd (ptsFields p v ⋆ I.fieldsRest Zero 2 φ p) (I.grantedAs p 2 φ v) :=
+  EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
+
+/-- No byte at all. -/
+theorem nothing_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Nothing) :
+    EUpd (ptsFields p v ⋆ I.fieldsRest Nothing 0 φ p) (I.grantedAs p 0 φ v) :=
+  EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
+
+/-- A larger alignment than the struct's. -/
+theorem full_grant_aligned (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Full) :
+    EUpd (ptsFields p v ⋆ I.fieldsRest Full 6 φ p) (I.grantedAs p 6 φ v) :=
+  EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
 
 /-- A grant at a weaker alignment than a field's does not fit. -/
 example : ¬ Enc.IsRecord.Fits Auto 2 := fun h => absurd h.aligned (by decide)
@@ -198,3 +254,4 @@ end SepAuto.StructAtoms
 #print axioms SepAuto.StructAtoms.load_inner
 #print axioms SepAuto.StructAtoms.list_fields_ext
 #print axioms SepAuto.StructAtoms.full_fields
+#print axioms SepAuto.StructAtoms.full_grant

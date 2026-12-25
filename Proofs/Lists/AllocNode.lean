@@ -10,8 +10,8 @@ Lists.Alloc.destroy_fields`) share: the generator reads the contract of the call
 hands each node to, so this module is its input and comes before the invariant.
 
 A node that an allocator granted for the fee `φ` (`node I φ p v q`) is the fields of the struct
-`Node` at `p` (`Linked.node`) and the rest of its grant (`nodeRest`: the padding bytes, the
-allocator's token, which records `φ`, the grant's extent share and claim); `list` is the list of such
+`Node` at `p` (`Linked.node`) and the rest of its grant (`nodeRest`: the block's address and kind,
+the padding bytes, the allocator's token, which records `φ`, the grant's extent share and claim); `list` is the list of such
 nodes. They name the struct type and its fields, and the translation gives the layout: `node_fits`
 is what it must meet, by `decide`. `destroy_fields` is the contract of
 `a.destroy(n)` on such a node, for every allocator that meets `CAllocSpec` (the environment's, at
@@ -82,7 +82,7 @@ theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
     CTriple (I.own ⋆ (node I φ p v q ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_of_grant node_fits (by decide) fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
+  destroy_of_grant node_fits fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
 -- END case instances
 
 end Lists.Alloc

@@ -28,7 +28,8 @@ A full-state resource `Res` has three parts:
   `tests/roadmap/sep-full/ExactTags.lean` shows that exact tags break the frame rule).
 * `know : Know`: **persistent knowledge** of block addresses, `known b A`: block `b` exists and
   has address `A`. Block ids are never reused and a block's address never changes, so this
-  knowledge stays true after `free` (it is not ownership: it is duplicable, `known_dup`).
+  knowledge stays true after `free` (it is not ownership: it is duplicable, `known_dup`). The same
+  holds for the block's kind up to its normal form (`knownKind b K`) and for its death (`dead b`).
 * `gh : Ghost`: ghost epoch ledgers of named grants (§Ghost state below, rules in `Ghost.lean`); no primitive
   reads or changes them.
 
@@ -248,6 +249,10 @@ inductive KFact where
   (`docs/sep-full-state.md` §Knowledge). Only a step that ends a block gives it (`free`, the
   `munmap` of a whole mapping); an allocator contract does not promise it. -/
   | dead (b : BlockId)
+  /-- Block `b` exists and its kind has the normal form `K` (`BlockKind.norm`). No primitive
+  changes it (`KMono`): a prefix `munmap` moves a mapping's start, which the normal form omits
+  (`docs/sep-full-state.md` §Knowledge). -/
+  | kind (b : BlockId) (K : BlockKind)
 
 /-- A set of persistent facts. -/
 abbrev Know := KFact → Prop
@@ -305,9 +310,10 @@ def _root_.Zig.Mem.kn (m : Mem) : Know
   | .cbyte b o c => ∃ blk, m.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧ blk.live = true ∧
       blk.bytes[o]? = some c
   | .dead b => ∃ blk, m.blocks[b]? = some blk ∧ blk.live = false
+  | .kind b K => ∃ blk, m.blocks[b]? = some blk ∧ blk.kind.norm = K
 
-/-- `m'` keeps every block of `m` at its address, every live `const` global with its bytes, and
-every dead block dead. -/
+/-- `m'` keeps every block of `m` at its address and with its kind's normal form, every live
+`const` global with its bytes, and every dead block dead. -/
 def KMono (m m' : Mem) : Prop := Know.Sub m.kn m'.kn
 
 theorem KMono.refl (m : Mem) : KMono m m := fun _ h => h
@@ -318,12 +324,13 @@ theorem KMono.trans {m₁ m₂ m₃ : Mem} (h₁ : KMono m₁ m₂) (h₂ : KMon
 theorem KMono.of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) : KMono m m' := by
   intro f hk; cases f <;> simpa [Mem.kn, h] using hk
 
-/-- Replacing block `b`, not a `const` global, by one with the same address that is not live
-again if `b` was dead, keeps the knowledge. -/
+/-- Replacing block `b`, not a `const` global, by one with the same address and the same normal
+form of its kind that is not live again if `b` was dead, keeps the knowledge. -/
 theorem KMono.set {m m' : Mem} {b : BlockId} {blk blk' : Block} (hb : m.blocks[b]? = some blk)
     (ha : blk'.addr = blk.addr) (hc : blk.kind ≠ .constGlobal)
     (h : m'.blocks = m.blocks.set! b blk')
-    (hd : blk.live = false → blk'.live = false := by intro hd; simp_all) : KMono m m' := by
+    (hd : blk.live = false → blk'.live = false := by intro hd; simp_all)
+    (hn : blk'.kind.norm = blk.kind.norm := by first | rfl | assumption) : KMono m m' := by
   have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
   have get : ∀ b', m'.blocks[b']? = if b' = b then some blk' else m.blocks[b']? := fun b' => by
     rw [h, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
@@ -347,6 +354,11 @@ theorem KMono.set {m m' : Mem} {b : BlockId} {blk blk' : Block} (hb : m.blocks[b
     by_cases e : b' = b
     · subst e; rw [hb] at hx; cases hx; exact ⟨blk', by simp [get], hd hl⟩
     · exact ⟨x, by simp [get, e, hx], hl⟩
+  | kind b' K =>
+    obtain ⟨x, hx, hK⟩ := hf
+    by_cases e : b' = b
+    · subst e; rw [hb] at hx; cases hx; exact ⟨blk', by simp [get], by rw [hn, hK]⟩
+    · exact ⟨x, by simp [get, e, hx], hK⟩
 
 /-- Blocks are never removed: a memory that knows every block of `m` has at least as many. -/
 theorem KMono.size_le {m m' : Mem} (h : KMono m m') : m.blocks.size ≤ m'.blocks.size := by
@@ -375,6 +387,7 @@ theorem KMono.push {m m' : Mem} {nb : Block} (h : m'.blocks = m.blocks.push nb) 
   | addr b A => obtain ⟨x, hx, hA⟩ := hf; exact ⟨x, get _ _ hx, hA⟩
   | cbyte b o c => obtain ⟨x, hx, hk⟩ := hf; exact ⟨x, get _ _ hx, hk⟩
   | dead b => obtain ⟨x, hx, hl⟩ := hf; exact ⟨x, get _ _ hx, hl⟩
+  | kind b K => obtain ⟨x, hx, hK⟩ := hf; exact ⟨x, get _ _ hx, hK⟩
 
 /-! ## Ghost state: epoch ledgers (`docs/sep-full-state.md` §Ghost state)
 
@@ -1777,6 +1790,13 @@ steps that end a block (`FTotalTriple.free_dead`, `FTotalTriple.munmapWhole_dead
 `Holds.dead`. -/
 def dead (b : BlockId) : FAssn := fun r =>
   r.heap = FHeap.empty ∧ r.know = Know.single (.dead b) ∧ r.gh = Ghost.unit
+
+/-- **Persistent knowledge of block `b`'s kind** (`KFact.kind`): it is `K` up to
+`BlockKind.norm`, as a cell's kind label is (`FMatch`). Owns nothing; true in every later memory
+(`KMono`). A typed points-to hides its cells' labels; with `known b A` this keeps them
+(`FAllocInv.fieldsRest`, `ZigLean/Sep/Alloc/GrantFields.lean`). -/
+def knownKind (b : BlockId) (K : BlockKind) : FAssn := fun r =>
+  r.heap = FHeap.empty ∧ r.know = Know.single (.kind b K.norm) ∧ r.gh = Ghost.unit
 
 /-- `h` owns exactly the bytes `bs` at `p` (block address `A`, size `S`, kind `K`), each with the
 atomic tag `tg`. -/
