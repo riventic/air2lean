@@ -1,9 +1,9 @@
-import EventReuse.Steps
+import Proofs.Shared.EventRounds.Steps
 import Proofs.Shared.Handoff.Ops
 import ZigLean.Sep.Sync.EventTimed
 
 /-!
-# The operations of `event_reuse.twice`, from the contracts
+# The operations of an event's two rounds, from the contracts
 
 Each lemma is one call of the program as the contract's rule at the protocol's places: the mutex
 (`MutexImpl.lock_wp`, `unlock_wp`), the holder's steps on the value (`U_hold`), and the event
@@ -23,31 +23,45 @@ client unfolds an implementation.
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
-namespace EventReuse.Reuse
+namespace Zig.EventRounds
 
-variable [StructSite] {Tgt : Type} {taskOf : Tgt → Option Ptr}
+variable [TlsSite] {Tgt : Type} {taskOf : Tgt → Option Ptr}
+
+open Zig.Handoff (timed) in
+/-- `inv_of_box_part` for a `main` that starts with `K` and the plain mode. -/
+theorem inv_of_box_timed {K : FAssn} {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
+    (hEv : Backdrop StructSite.env rG) (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
+    (hF : ((up (bytesAt sPtr A 12 .stack bs) ⋆ bext StructSite.b 12 .stack) ⋆ (K ⋆ plain)) r)
+    (hs : bs.size = 12) (hM : bs.extract 0 4 = Enc.encode (0 : BitVec 32))
+    (hE : bs.extract 4 8 = Enc.encode (0 : BitVec 32))
+    (hN : bs.extract 8 12 = Enc.encode (0 : BitVec 32)) (hA : A % 4 = 0)
+    (hth : m.threads = #[{ spawner := 0, joined := true, tls := TlsSite.tls }])
+    (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
+    ∃ rM, timed K rM ∧ (proto taskOf).inv (upd G0 0 (gO rM { ph := .pre })) m :=
+  let ⟨rM, hp, hi⟩ := inv_of_box_part hEv ho hF hs hM hE hN hA hth hat hq
+  ⟨rM, sep_mono_right (fun _ h => Res.plain_of h) hp, hi⟩
 
 /-! ## The value -/
 
-omit [StructSite] in
+omit [TlsSite] in
 theorem cnt_le3 (x : X) : x.cnt ≤ 3 := by unfold X.cnt; split <;> omega
 
-omit [StructSite] in
 theorem cnt1_le {Y : ThreadId → X} {m : Mem} (_ : Shape Y m) : (Y 1).cnt ≤ 3 := cnt_le3 _
 
-omit [StructSite] in
 theorem cnt2_le {Y : ThreadId → X} {m : Mem} (_ : Shape Y m) : (Y 2).cnt ≤ 3 := cnt_le3 _
 
-omit [StructSite] in
-theorem cnt_hl : ({ ph := .hl } : X).cnt = 0 := rfl
+omit [TlsSite] in
+theorem cnt_hl (i : Array (BlockId × BlockId)) : ({ ph := .hl, tls := i } : X).cnt = 0 := rfl
 
-omit [StructSite] in
+omit [TlsSite] in
 /-- A task's store (`hl` to `un`), on either side of the sum in `R`. -/
-theorem cnt_un_l (n : Nat) : ({ ph := .un } : X).cnt + n = ({ ph := .hl } : X).cnt + n + 3 := by
+theorem cnt_un_l (n : Nat) (i : Array (BlockId × BlockId)) : ({ ph := .un, tls := i } : X).cnt + n =
+    ({ ph := .hl, tls := i } : X).cnt + n + 3 := by
   show 3 + n = 0 + n + 3; omega
 
-omit [StructSite] in
-theorem cnt_un_r (n : Nat) : n + ({ ph := .un } : X).cnt = n + ({ ph := .hl } : X).cnt + 3 := rfl
+omit [TlsSite] in
+theorem cnt_un_r (n : Nat) (i : Array (BlockId × BlockId)) : n + ({ ph := .un, tls := i } : X).cnt =
+    n + ({ ph := .hl, tls := i } : X).cnt + 3 := rfl
 
 /-- What `main` reads after its wait. -/
 def Ph.val : Ph → Nat
@@ -90,11 +104,12 @@ include hLc hp hgv
 
 /-- **A task's `lock`**: it holds the mutex at `hl`. -/
 theorem wp_lockT {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hpP : rp.Plain)
-    (hi : (proto taskOf).inv (upd G t (gO rp { ph := .lk })) m) :
+    {i : Array (BlockId × BlockId)}
+    (hi : (proto taskOf).inv (upd G t (gO rp { ph := .lk, tls := i })) m) :
     (proto taskOf).WP t (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
-      ∃ rL, (proto taskOf).inv (upd G' t (gH rp rL { ph := .hl })) m') G m d :=
+      ∃ rL, (proto taskOf).inv (upd G' t (gH rp rL { ph := .hl, tls := i })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_task hi' rfl (.inl rfl) rfl⟩)
-    (mi.lock_wp fitsL rfl hp hLc t (gO rp { ph := .lk }) rfl ⟨rfl, nofun⟩ trivial hpP io
+    (mi.lock_wp fitsL rfl hp hLc t (gO rp { ph := .lk, tls := i }) rfl ⟨rfl, nofun⟩ trivial hpP io
       hgv G m d hi)
 
 /-- **`main`'s `lock`** after its wait: it knows the value. -/
@@ -112,11 +127,11 @@ theorem wp_lockM {q : Ph} (hq : AfterWait q) {G : ThreadId → Gh} {m : Mem} {d 
 
 /-- **`unlock`** at a place `q` where the value holds what the tasks stored. -/
 theorem wp_unlock {t : ThreadId} {q : Ph} (hq : q ≠ .hl) {G : ThreadId → Gh} {m : Mem} {d : Nat}
-    {rp rL : Res} (hpP : rp.Plain)
-    (hi : (proto taskOf).inv (upd G t (gH rp rL { ph := q })) m) (hc : m.current = t) :
+    {rp rL : Res} (hpP : rp.Plain) {i : Array (BlockId × BlockId)}
+    (hi : (proto taskOf).inv (upd G t (gH rp rL { ph := q, tls := i })) m) (hc : m.current = t) :
     (proto taskOf).WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
-      (proto taskOf).inv (upd G' t (gO rp { ph := q })) m') G m d :=
-  mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := q }) rfl ⟨rfl, hq⟩
+      (proto taskOf).inv (upd G' t (gO rp { ph := q, tls := i })) m') G m d :=
+  mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := q, tls := i }) rfl ⟨rfl, hq⟩
     (mi.unlock_unmetered_pre _ _ hpP.unmetered) io hgv G m d hi hc
 
 end Lock
@@ -125,11 +140,11 @@ end Lock
 `FLock.Fits.wp_hold`): its step (`U_own`), then its next place: the same one (a load), or a task's
 `un` from `hl` (its store). -/
 theorem U_hold {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem} {t : ThreadId}
-    {rp rL r : Res} {q₀ q₁ : Ph} (hq : q₀ = q₁ ∨ q₀ = .hl ∧ q₁ = .un)
-    (hu : U (upd G t (gH rp rL { ph := q₀ })) rX m)
+    {rp rL r : Res} {q₀ q₁ : Ph} {i : Array (BlockId × BlockId)} (hq : q₀ = q₁ ∨ q₀ = .hl ∧ q₁ = .un)
+    (hu : U (upd G t (gH rp rL { ph := q₀, tls := i })) rX m)
     (hs : FStepIn (rsum (L.wordR m) rX).owned m m' ((rsum (L.wordR m) rX).shared.inter hO))
-    (hL : L.Inv G' rX m') : U (upd G t (gH rp r { ph := q₁ })) rX m' := by
-  have h1 := U_own (g := gH rp r { ph := q₀ }) hu hs.cells hL (by rw [upd_self]; rfl)
+    (hL : L.Inv G' rX m') : U (upd G t (gH rp r { ph := q₁, tls := i })) rX m' := by
+  have h1 := U_own (g := gH rp r { ph := q₀, tls := i }) hu hs.cells hL (by rw [upd_self]; rfl)
     (by rw [upd_self]; rfl)
   rw [upd_upd] at h1
   rcases hq with rfl | ⟨rfl, rfl⟩
@@ -142,14 +157,15 @@ section Event
 
 variable {ι : Type} (ei : EventImpl Tgt ι) {p : Ptr}
 
-/-- **A task's `set`**, at `un`: to its end. -/
+/-- **A task's `set`**, at `un`: the task has set the event. -/
 theorem wp_set (io : ι) (hgv : (proto taskOf).Gives (ei.env io)) (hp : p = EV.ptr) {t : ThreadId}
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hpP : rp.Plain)
-    (hi : (proto taskOf).inv (upd G t (gO rp { ph := .un })) m) :
+    {i : Array (BlockId × BlockId)}
+    (hi : (proto taskOf).inv (upd G t (gO rp { ph := .un, tls := i })) m) :
     (proto taskOf).WP t (ei.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
-      (proto taskOf).inv (upd G' t (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d :=
-  WP.mono (fun _ _ _ _ ⟨hd, hc, _, hi'⟩ => ⟨hd, hc, inv_end hi'⟩)
-    (ei.set_wp fitsE rfl hp t (gO rp { ph := .st }) rfl (.inl rfl) rfl
+      (proto taskOf).inv (upd G' t (gO rp { ph := .fin, tls := i })) m') G m d :=
+  WP.mono (fun _ _ _ _ ⟨hd, hc, _, hi'⟩ => ⟨hd, hc, inv_fin hi'⟩)
+    (ei.set_wp fitsE rfl hp t (gO rp { ph := .st, tls := i }) rfl (.inl rfl) rfl
       (fun h => by cases h) io hgv G m d hpP.unmetered (inv_task hi rfl (.inr rfl) rfl))
 
 /-- `main` at the first or the second wait, and after it. -/
@@ -388,4 +404,4 @@ theorem wp_isSetF (hp : p = EV.ptr) {G : ThreadId → Gh} {m : Mem} {d : Nat} {r
 
 end Event
 
-end EventReuse.Reuse
+end Zig.EventRounds
