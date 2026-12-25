@@ -42,13 +42,13 @@ for thr in "EnvThr16 --rename os_linux_errno__anon_e364564323c2=os_linux_errno" 
     --subst "EnvThrConc17=${ns/Thr/ThrConc}" $rename
 done
 # Compiled and audited (axioms, sorry, kernel replay), not only elaborated: they are indexed (F2).
-for proofs in StdIo ReadClose/EnvStd17 ReadClose/EnvStd16 Writer/EnvWriter17 Writer/EnvWriter16 \
+for proofs in FileClose/EnvStd15 ReadClose/EnvStd17 ReadClose/EnvStd16 Writer/EnvWriter17 Writer/EnvWriter16 \
     ThrFile/EnvThr{17,16,A64v17,A64v16} ThrFile/EnvThrConc{17,16,A64v17,A64v16}; do
   python3 -B scripts/theorem_universe.py gate "$here/$proofs.lean" --root "$here" \
     --lean-path "$work" --output-dir "$work/universe/$proofs"
 done
 # Mutants (mutations.py): contract-violating instances of the scripted client and changed
-# translations of std I/O; WriteAll.lean and StdIo.lean fail in the theorems of the changed fact.
+# translations of std I/O; WriteAll.lean and the proofs fail in the theorems of the changed fact.
 python3 -B "$here/mutations.py" --self-test
 python3 -B "$here/mutations.py" run "$work"
 echo "env-boundaries passed: contract client, ENV-03 bindings, translated std I/O and its proofs"

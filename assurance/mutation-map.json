@@ -4471,6 +4471,10 @@
       "mutants": [
         {"name": "close-keeps-handle-open", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "write-all-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "read-all-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "read-all-error-swallowed", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "forwarding"},
+        {"name": "read-all-stores-at-start", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "other"},
+        {"name": "read-all-advances-by-request", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "other"},
         {"name": "read-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "threaded-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "concurrent-threaded-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
@@ -4498,7 +4502,7 @@
         {"name": "last-byte-kept", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
         {"name": "length-of-the-whole-buffer", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"}
       ],
-      "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdIo.lean), each rejected in the theorems of the changed fact."
+      "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (FileClose/, ReadClose/, Writer/, ThrFile/), each rejected in the theorems of the changed fact."
     },
     "E04": {
       "categories": [],

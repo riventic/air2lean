@@ -33,7 +33,7 @@ GEN = {ns: HERE / f"expected/{ns}.lean"
                   "EnvThrConc17")}
 # The proofs about each mutated translation (EnvStd16's and EnvWriter16's proofs are the 0.17.1
 # ones renamed).
-PROOFS = {"EnvStd15": HERE / "StdIo.lean", "EnvStd17": HERE / "ReadClose/EnvStd17.lean",
+PROOFS = {"EnvStd15": HERE / "FileClose/EnvStd15.lean", "EnvStd17": HERE / "ReadClose/EnvStd17.lean",
           "EnvWriter17": HERE / "Writer/EnvWriter17.lean",
           "EnvThr17": HERE / "ThrFile/EnvThr17.lean",
           "EnvThrConc17": HERE / "ThrFile/EnvThrConc17.lean"}
@@ -81,6 +81,24 @@ STD_MUTANTS = {
         ("let i36 ← pure ((.error i35) : Except Zig.ErrName (Unit))",
          "let i36 ← pure ((.ok ()) : Except Zig.ErrName (Unit))"),
     ], ["writeAllClose_exact"]),
+    # `readAllClose` returns without closing the handle.
+    "read-all-close-skipped": ("EnvStd15", [
+        ("let _i3 ← Zig.callM (fs_File_close p0)", "let _i3 ← pure ()"),
+    ], ["readAllClose_exact"]),
+    # `readAll` stores every read at the buffer's start instead of at the index.
+    "read-all-stores-at-start": ("EnvStd15", [
+        ("let i33 ← Zig.callM (fs_File_read p0 i32)",
+         "let i33 ← Zig.callM (fs_File_read p0 (⟨i15, i24⟩ : Zig.Slice))"),
+    ], ["readAllClose_exact"]),
+    # `readAll` advances by the bytes it asked for instead of the bytes it received.
+    "read-all-advances-by-request": ("EnvStd15", [
+        ("let i45 ← Zig.add false i44 v34", "let i45 ← Zig.add false i44 i24"),
+    ], ["readAllClose_exact"]),
+    # `readAll` reports a read error as a short read.
+    "read-all-error-swallowed": ("EnvStd15", [
+        ("let i36 ← pure ((.error i35) : Except Zig.ErrName (BitVec 64))",
+         "let i36 ← pure ((.ok i14) : Except Zig.ErrName (BitVec 64))"),
+    ], ["readAllClose_exact"]),
     # `readClose` returns without closing the handle.
     "read-close-skipped": ("EnvStd17", [
         ("let _i3 ← Zig.callM (Io_Threaded_closeFd p0)", "let _i3 ← pure ()"),

@@ -1,5 +1,6 @@
 import ZigLean.Env.Linux
 import ZigLean.Sep.Fsym.AutoAll
+import EnvStdIo
 import EnvStd16.Gen
 
 /-!
@@ -20,7 +21,7 @@ ENV-01's contract. `fsym` walks the generated code with the library's host rules
 -/
 
 namespace EnvStd16.Proofs
-open Zig Zig.Env Zig.Env.Linux Zig.FAssn
+open Zig Zig.Env Zig.Env.Linux Zig.FAssn EnvStdIo
 
 theorem errno_err (e : IoError) :
     os_linux_errno (errReturn e) = pure ⟨BitVec.ofNat 16 (errno e)⟩ := by
@@ -39,21 +40,6 @@ theorem errno_ok (n : Nat) (h1 : n < 2 ^ 63) :
   simp [os_linux_errno, zig_unfold, hgt, hlt, Zig.enumOf, os_linux_E__enum_1.ofInt?,
     Zig.val]
   rfl
-
-/-- The error name of each modelled error in `posix.read`'s switch (errors it does not list are
-`error.Unexpected`). -/
-def readErrName : IoError → ErrName
-  | .wouldBlock => "WouldBlock"
-  | .brokenPipe => "Unexpected"
-  | .noSpaceLeft => "Unexpected"
-  | .accessDenied => "Unexpected"
-  | .inputOutput => "InputOutput"
-  | .connectionReset => "ConnectionResetByPeer"
-
-/-- What `posix.read` returns for an `Ops.read` result. -/
-def readResult : Except IoError (List UInt8) → Except ErrName (BitVec 64)
-  | .ok bytes => .ok (BitVec.ofNat 64 bytes.length)
-  | .error e => .error (readErrName e)
 
 /-! ## `posix.read`'s retry loop
 
