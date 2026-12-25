@@ -23,6 +23,9 @@ open Zig
 def LogResumes (ops : Ops Hist) : Prop :=
   ∀ s args bytes, (ops.call s ⟨"boxhub_log", args, bytes⟩).1 = true
 
+theorem LogResumes.returns {H : Host} (h : LogResumes H.ops) (args : List Nat) (bytes : Array Byte) :
+    Import.returns H "boxhub_log" args bytes = true := h _ _ _
+
 abbrev LogArgs (w : PtrWidth) := BitVec 32 × Ptr × BitVec w.bits
 abbrev PanicArgs (w : PtrWidth) := Ptr × BitVec w.bits
 

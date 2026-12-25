@@ -1,35 +1,25 @@
 import ZigLean.Sep.Mem.Try
 import ZigLean.Sep.Core.ErrTriple
 import ZigLean.Sep.Fsym.AutoAttr
-import ZigLean.Env.Boxhub
+import ZigLean.Env.Import
 
 /-!
-# Rules of the host imports (ENV-04)
+# Rules of the host imports
 
-The step rules of `Env.Import.importCall` in the full-state logic, over the host fragment
-`hostOwn H`, for every installed host `H`, and their instances for `boxhub_log` and `boxhub_panic`
-at every pointer width. The bytes that the host reads are owned (`bytesAt`) or known bytes of a
-`const` global (`cbytesAt`, a string literal), and stay.
+The step rules of `Env.Import.importCall`, the family of imports of a wasm module that take scalars
+and one byte range, in the full-state logic: over the host fragment `hostOwn H`, for every installed
+host `H` and every name. The bytes that the host reads are owned (`bytesAt`) or known bytes of a
+`const` global (`cbytesAt`, a string literal), and stay. The range starts at any pointer `p` into the
+bytes at `q`; a whole buffer is `p = q`.
 
 A call has two outcomes, and the host chooses: it returns (the total rules, `hostOwn` moves to the
 host after the call), or it ends the activation (`…_ends`, an error rule at `.trap`). The two side
-conditions exclude each other, so the walk of an error goal splits on them; `boxhub_log`'s rule
-takes ENV-04's `LogResumes` instead.
-
-A client imports this module beside `ZigLean.Sep.Fsym.AutoAll`: a theorem carries the premises of the
-modules it imports, and ENV-04 is about two functions of one host.
+conditions exclude each other. The premise of an import says which of them a client may count on
+(`Env.Boxhub.LogResumes`, ENV-04); the rules assume neither.
 -/
 namespace Zig
 
 namespace Env.Import
-
-/-- The host after a call of the import `name` that read `bytes`. -/
-def after (H : Host) (name : String) (args : List Nat) (bytes : Array Byte) : Host :=
-  (H.afterCall ⟨name, args, values bytes⟩).2
-
-/-- Does the host return from that call? -/
-def returns (H : Host) (name : String) (args : List Nat) (bytes : Array Byte) : Bool :=
-  (H.ops.call H.env ⟨name, args, values bytes⟩).1
 
 @[simp] theorem after_ops (H : Host) (name : String) (args : List Nat) (bytes : Array Byte) :
     (after H name args bytes).ops = H.ops := rfl
@@ -122,9 +112,7 @@ theorem FErrTriple.importCall_ends_of {E : Error → Prop} (hs : bs.size = n)
   subst hx
   exact (FErrTriple.import_answer_ends hd hr hE).pre fun _ hp => sep_comm hp
 
-/-! ## `boxhub_log` and `boxhub_panic`
-
-The range starts at any pointer `p` into the bytes at `q`; a whole buffer is `p = q`. -/
+/-! ## The part of a buffer that a call reads -/
 
 namespace Env.Import
 
@@ -157,59 +145,43 @@ theorem readAt_cpart {bs : Array Byte} {q p : Ptr} {n A : Nat} (hpb : p.block = 
 
 end Env.Import
 
+/-! ## The rules of `fsym` -/
+
 section
 
-variable {w : PtrWidth} {q : Ptr} {A S : Nat} {K : BlockKind} {level : BitVec 32} {c : BitVec w.bits}
+variable {q : Ptr} {A S : Nat} {K : BlockKind}
 
-/-- **`boxhub_log`** of owned, defined bytes: the host after the call. -/
-@[fsym] theorem FTotalTriple.boxhubLog_bytesAt (hl : Boxhub.LogResumes H.ops)
-    (hpb : p.block = q.block) (hpo : q.off ≤ p.off) (hk : (p.off - q.off).toNat + c.toNat ≤ bs.size)
-    (hd : Defined (part bs q p c.toNat)) :
-    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (Boxhub.log w (level, p, c))
-      (fun _ => hostOwn (after H "boxhub_log" [level.toNat] (part bs q p c.toNat)) ⋆
-        up (bytesAt q A S K bs)) :=
-  FTotalTriple.importCall_of (part_size hk) (readAt_part hpb hpo hk) hd (hl _ _ _)
-
-/-- **`boxhub_log`** of the bytes of a `const` global. -/
-@[fsym] theorem FTotalTriple.boxhubLog_cbytesAt (hl : Boxhub.LogResumes H.ops)
-    (hpb : p.block = q.block) (hpo : q.off ≤ p.off) (hk : (p.off - q.off).toNat + c.toNat ≤ bs.size)
-    (hd : Defined (part bs q p c.toNat)) :
-    FTotalTriple (hostOwn H ⋆ cbytesAt q A bs) (Boxhub.log w (level, p, c))
-      (fun _ => hostOwn (after H "boxhub_log" [level.toNat] (part bs q p c.toNat)) ⋆
-        cbytesAt q A bs) :=
-  FTotalTriple.importCall_of (part_size hk) (readAt_cpart hpb hpo hk) hd (hl _ _ _)
-
-/-- **`boxhub_panic`** of owned, defined bytes, when the host returns. -/
-@[fsym] theorem FTotalTriple.boxhubPanic_bytesAt (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
-    (hk : (p.off - q.off).toNat + c.toNat ≤ bs.size) (hd : Defined (part bs q p c.toNat))
-    (hr : returns H "boxhub_panic" [] (part bs q p c.toNat) = true) :
-    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (Boxhub.panic w (p, c))
-      (fun _ => hostOwn (after H "boxhub_panic" [] (part bs q p c.toNat)) ⋆
-        up (bytesAt q A S K bs)) :=
+/-- **A call that returns**, of owned, defined bytes: the host after the call. -/
+@[fsym] theorem FTotalTriple.importCall_bytesAt (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hk : (p.off - q.off).toNat + n ≤ bs.size) (hd : Defined (part bs q p n))
+    (hr : returns H name args (part bs q p n) = true) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (importCall name args p n)
+      (fun _ => hostOwn (after H name args (part bs q p n)) ⋆ up (bytesAt q A S K bs)) :=
   FTotalTriple.importCall_of (part_size hk) (readAt_part hpb hpo hk) hd hr
 
-/-- **`boxhub_panic`** of owned, defined bytes, when the host ends the activation. -/
-@[fsym] theorem FErrTriple.boxhubPanic_bytesAt_ends {E : Error → Prop} (hpb : p.block = q.block)
-    (hpo : q.off ≤ p.off) (hk : (p.off - q.off).toNat + c.toNat ≤ bs.size)
-    (hd : Defined (part bs q p c.toNat))
-    (hr : ¬returns H "boxhub_panic" [] (part bs q p c.toNat) = true) (hE : E .trap) :
-    FErrTriple E (hostOwn H ⋆ up (bytesAt q A S K bs)) (Boxhub.panic w (p, c)) (fun _ => ⟪False⟫) :=
-  FErrTriple.importCall_ends_of (part_size hk) (readAt_part hpb hpo hk) hd (by simpa using hr) hE
-
-/-- **`boxhub_panic`** of the bytes of a `const` global (a string literal), when the host returns. -/
-@[fsym] theorem FTotalTriple.boxhubPanic_cbytesAt (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
-    (hk : (p.off - q.off).toNat + c.toNat ≤ bs.size) (hd : Defined (part bs q p c.toNat))
-    (hr : returns H "boxhub_panic" [] (part bs q p c.toNat) = true) :
-    FTotalTriple (hostOwn H ⋆ cbytesAt q A bs) (Boxhub.panic w (p, c))
-      (fun _ => hostOwn (after H "boxhub_panic" [] (part bs q p c.toNat)) ⋆ cbytesAt q A bs) :=
+/-- **A call that returns**, of the bytes of a `const` global (a string literal). -/
+@[fsym] theorem FTotalTriple.importCall_cbytesAt (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hk : (p.off - q.off).toNat + n ≤ bs.size) (hd : Defined (part bs q p n))
+    (hr : returns H name args (part bs q p n) = true) :
+    FTotalTriple (hostOwn H ⋆ cbytesAt q A bs) (importCall name args p n)
+      (fun _ => hostOwn (after H name args (part bs q p n)) ⋆ cbytesAt q A bs) :=
   FTotalTriple.importCall_of (part_size hk) (readAt_cpart hpb hpo hk) hd hr
 
-/-- **`boxhub_panic`** of the bytes of a `const` global, when the host ends the activation. -/
-@[fsym] theorem FErrTriple.boxhubPanic_cbytesAt_ends {E : Error → Prop} (hpb : p.block = q.block)
-    (hpo : q.off ≤ p.off) (hk : (p.off - q.off).toNat + c.toNat ≤ bs.size)
-    (hd : Defined (part bs q p c.toNat))
-    (hr : ¬returns H "boxhub_panic" [] (part bs q p c.toNat) = true) (hE : E .trap) :
-    FErrTriple E (hostOwn H ⋆ cbytesAt q A bs) (Boxhub.panic w (p, c)) (fun _ => ⟪False⟫) :=
+/-- **A call in which the host ends the activation**, of owned, defined bytes. -/
+@[fsym] theorem FErrTriple.importCall_bytesAt_ends {E : Error → Prop} (hpb : p.block = q.block)
+    (hpo : q.off ≤ p.off) (hk : (p.off - q.off).toNat + n ≤ bs.size)
+    (hd : Defined (part bs q p n)) (hr : ¬returns H name args (part bs q p n) = true)
+    (hE : E .trap) :
+    FErrTriple E (hostOwn H ⋆ up (bytesAt q A S K bs)) (importCall name args p n)
+      (fun _ => ⟪False⟫) :=
+  FErrTriple.importCall_ends_of (part_size hk) (readAt_part hpb hpo hk) hd (by simpa using hr) hE
+
+/-- **A call in which the host ends the activation**, of the bytes of a `const` global. -/
+@[fsym] theorem FErrTriple.importCall_cbytesAt_ends {E : Error → Prop} (hpb : p.block = q.block)
+    (hpo : q.off ≤ p.off) (hk : (p.off - q.off).toNat + n ≤ bs.size)
+    (hd : Defined (part bs q p n)) (hr : ¬returns H name args (part bs q p n) = true)
+    (hE : E .trap) :
+    FErrTriple E (hostOwn H ⋆ cbytesAt q A bs) (importCall name args p n) (fun _ => ⟪False⟫) :=
   FErrTriple.importCall_ends_of (part_size hk) (readAt_cpart hpb hpo hk) hd (by simpa using hr) hE
 
 end

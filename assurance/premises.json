@@ -292,7 +292,7 @@
     "ZigLean.Sep.Core.Extent": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Mem.Ops": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Os.EnvHost": ["ENV-01", "ENV-03"],
-    "ZigLean.Sep.Os.EnvImport": ["ENV-04"],
+    ,
     "ZigLean.Sep.Os.EnvHostThread": ["ENV-01", "ENV-03", "THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
     "ZigLean.Sep.Os.EnvClock": ["OSK-01", "THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
     "ZigLean.Sep.Os.EnvFiles": ["ENV-01", "ENV-03", "THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],

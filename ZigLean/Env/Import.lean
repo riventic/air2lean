@@ -34,6 +34,14 @@ def Defined (bs : Array Byte) : Prop := (byteValues? bs.toList).isSome = true
 /-- The values of defined bytes. -/
 def values (bs : Array Byte) : List UInt8 := (byteValues? bs.toList).getD []
 
+/-- The host after a call of the import `name` that read `bytes`. -/
+def after (H : Host) (name : String) (args : List Nat) (bytes : Array Byte) : Host :=
+  (H.afterCall ⟨name, args, values bytes⟩).2
+
+/-- Does the host return from that call? -/
+def returns (H : Host) (name : String) (args : List Nat) (bytes : Array Byte) : Bool :=
+  (H.ops.call H.env ⟨name, args, values bytes⟩).1
+
 /-- The host's part of a call whose bytes are read: an undefined byte is `.unspecified`, and a host
 that does not return ends the run (`.trap`). -/
 def answer (name : String) (args : List Nat) (bytes : Array Byte) : MemM Unit := fun m =>
