@@ -44,7 +44,7 @@ namespace Zig.ConstPtr
 /-- One resolved projection of a constant pointer base. -/
 inductive Proj where
   /-- `field`: a struct/tuple field at its compiler byte offset, or a slice's `ptr` (0) or
-  `len` (8) field. -/
+  `len` (`PtrWidth.bytes`: 8, or 4 on wasm32) field. -/
   | field (off : Nat)
   /-- `opt_payload` of a non-pointer-like optional: the payload starts the optional. -/
   | optPayload

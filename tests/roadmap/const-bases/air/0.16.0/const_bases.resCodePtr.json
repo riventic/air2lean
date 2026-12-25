@@ -381,5 +381,19 @@
     {
       "k": "noreturn"
     }
+  ],
+  "projections": [
+    {
+      "global": 0,
+      "off": 20,
+      "path": [
+        {
+          "off": 0,
+          "ty": 10,
+          "field": 2
+        }
+      ],
+      "tail": 0
+    }
   ]
 }

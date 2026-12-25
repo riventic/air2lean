@@ -168,5 +168,8 @@ attribute [fsym_provider] ReadsAt.regionInBytes ReadsAt.cbytesAtBytes
 -- The null tests of C pointers (`ZigLean/Mem/Null.lean`) are an address read and a test, which the
 -- rules above and `ptrAddr_of` execute.
 attribute [fsym_norm] Zig.ptrIsNull Zig.ptrRequireNonNull Zig.ptrNonnull Zig.ptrProjectNonnull
+-- The conversion is its check and, into a `?*T`, `ptrToOptional`: the rules above execute both, also
+-- for the arguments and the result of a call through a converted function pointer.
+attribute [fsym_norm] Zig.abiPtr Zig.abiPtrOpt
 
 end Zig

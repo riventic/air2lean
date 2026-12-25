@@ -3,8 +3,11 @@
 const std = @import("std");
 pub const Failure = error{Overflow, Depth};
 pub const Walk = struct {
+    /// The most projections of one constant.
+    pub const max_depth = 64;
+
     off: u64,
-    remaining: u32 = 64,
+    remaining: u32 = max_depth,
 
     pub fn add(off: u64, delta: u64) Failure!u64 {
         const sum = @addWithOverflow(off, delta);

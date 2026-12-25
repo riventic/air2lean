@@ -878,6 +878,59 @@ outside the family; seven mutants) and std's `Io.File.writeStreamingAll` of Zig 
 `Io` whose `operate` slot meets the write contract). A specification module may be a module of the
 fixture (`spec_root` in `scripts/invgen.py`).
 
+### Implemented: the keeping walk (list walks whose locals keep nodes)
+
+A cursor walks a singly linked list to its end, and the loop's pointer locals keep nodes that it has
+passed: the best fit and its predecessor, the last node, the first match. Such is the search of the
+free list in the patched `std.heap.ArenaAllocator.alloc`. The list-walk family has no place for the
+kept nodes: the client needs to know which nodes the locals point to, in order to unlink one.
+
+The invariant holds the nodes passed as one library assertion (`ZigLean/Sep/Inv/Walked.lean`):
+
+    F.loopN.inv … xs s0 s n = ∃ ys zs, ⟪xs = ys.reverse ++ zs ∧ zs.length = n ∧ pinned locals ∧ facts⟫ ⋆
+      walked N F.loopN.step s0.it s0 s.it s ys ⋆ listSeg N s.it none zs (⋆ plain)
+
+`walked N R hd s₀ tl s vs` says that the nodes `vs`, last first, lead from `hd` to `tl`, and that the
+locals went from `s₀` to `s` by one step `R C s' s` for each node `C`. It is stated for every node
+assertion `N` and every relation `R`. The generator (`Air2Lean/InvGenKeep.lean`) runs the body on
+expressions, as the offer family does, and reads `R` off it: `F.loopN.step` says what each repeating
+path sets the pointer locals to, one disjunct per way. For the arena's search it is
+
+    s.it_prev = some C ∧ (s.best_fit_prev = s'.it_prev ∧ s.best_fit = some C ∨
+      s.best_fit_prev = s'.best_fit_prev ∧ s.best_fit = s'.best_fit)
+
+The generator gives no local a role. A client reads what it needs off the exit post by lemmas about
+`walked` for every `N` and `R`: the whole list (`walked_seg`), the last node (`walked_last`), a kept node
+with the nodes before and after it (`walked_kept`), and also its predecessor (`walked_kept_prev`). A node
+joins `walked` by its constructor, so `fsym` needs no update for the step. Rejected were a predicate with
+fixed roles (cursor, last, chosen, predecessor), which fits one search only and needs two updates and a
+case split per loop, and one with optional roles, whose unused ghosts nothing determines.
+
+The specification gives its inputs by `--contract`, told apart by their type: **the node's assertion**
+(a definition `params → Ptr → V → Option Ptr → FAssn`), the contracts of the functions that the body calls,
+and **conditions** on the loop's parameters (a definition `params → Prop` whose parameters have the names
+and types of the loop's; the invariant states it, so the client proves it at the loop's entry). Three kinds of
+facts are tried, and stated if the walk of the step proves them:
+
+* `Known s.c` for each pointer local: it is null or not `undefined`, so a null test may read it;
+* `s.c = none → s.k = e` for a local `k` that changes only when `c` is set to the node, with `e` the one
+  constant that the function assigns to `k` outside of the loop (else the value at the loop's entry);
+* `s.c = none → ys.length = 0`, so at the exit `c` is null only for the empty list.
+
+A fact that does not hold is left out and named in the record (`pruned`). In the arena the last one needs
+the condition `Fits` (a request that wraps around would leave the first node unchosen).
+
+Outside the family, each with its reason: an exit at a node (`break`, `return`), an exit that changes a
+local, a cursor that goes on to something else than a pointer loaded from its node, an inner loop, and
+more than 64 paths. A walk that keeps nothing is the list-walk family's. The relation is about the
+pointer locals only: that the kept node is the *best* one is not stated.
+
+Clients: the arena's search (`tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean`, specification
+`SearchSpec.lean`, theorem `search_ct`), where `Inv375`, `Exit375`, `loop375_step`, `loop375_ct` and the
+library's `NodeLayout.Search` with its two updates are deleted; and `tests/roadmap/loop-tactics/keep`
+(`keep.zig`: the last node, the largest item, the best fit with its predecessor, which `take` unlinks; two
+loops outside the family; mutants of the invariants).
+
 ### Implemented: the credit mode (a second invariant per loop body)
 
 A statement with an exact step count (`sum_exact`, `freeAll_exact`) walks its loop while paying
@@ -1168,6 +1221,7 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 | `tests/roadmap/loop-tactics/nested` (`Proof.lean`) | Zig 0.16.0 | 0.17.1, 0.15.2, 0.14.1 |
 | `tests/roadmap/loop-tactics/search` (`Proof.lean`, 13 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/offer` (`OfferSpec.lean`, `Proof.lean`, 7 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/keep` (`KeepSpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout` |
 
 The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other

@@ -436,11 +436,14 @@ def tripleParts? (concl : Expr) : Option (Expr × Expr × Expr) :=
     fun k => if concl.isAppOfArity k 4 then some (concl.getArg! 1, concl.getArg! 2, concl.getArg! 3)
       else none
 
-/-- The function that the rule `rule` is about: the head of its triple's command. -/
+/-- The function that the rule `rule` is about: the head of its triple's command. A definition of a
+proposition or an assertion (a node, a condition on a loop's parameters) is about no function: it stands
+for itself, for the families that take it. -/
 def contractOf (rule : Name) : MetaM Name := do
   let some info := (← getEnv).find? rule | throwError "no contract `{rule}`"
   unless info.levelParams.isEmpty do throwError "a contract `{rule}` with universe parameters"
   forallTelescope info.type fun _ concl => do
+    if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn) then return rule
     let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
     let some f := cmd.getAppFn.constName? | throwError "a contract `{rule}` whose command is not a call"
     return f
@@ -2895,7 +2898,17 @@ structure LoopOut where
   credits : Json
   imports : Array Name
 
-/-- A family of loops that is read in a module of its own (`Air2Lean/InvGenOffer.lean`): the
+/-- The output of the candidate `c`: pruned by `houdini`, walked once more with its exit post, then its
+credit-mode definitions. -/
+def finish (ns : Name) (c : Cand) : MetaM LoopOut := do
+  let (keep, pruned) ← houdini ns c
+  -- the output itself, with its exit post: a walk with no residual (else no invariant)
+  discard <| walk ns c keep (final := true)
+  -- the second invariant of the body, for the credit mode
+  let (creditText, credits) ← creditOf ns c keep
+  return { family := c.family, text := c.output keep ++ creditText, pruned, credits, imports := c.imports }
+
+/-- A family of loops that is read in a module of its own (`Air2Lean/InvGenOffer.lean`, `InvGenKeep.lean`): the
 definitions of the loop `body` with the exit test `again` in the namespace `ns`, from the given
 contracts, or `none` if the loop is not of the family's kind (the other families then read it). It
 throws why a loop of its kind has no invariant. -/
@@ -2921,13 +2934,7 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
       -- the module's file generated without contracts
       if !contracts.isEmpty && c.rules.isEmpty then
         throwError "no call by one of the given contracts (a loop of the file generated without them)"
-      let (keep, pruned) ← houdini ns c
-      -- the output itself, with its exit post: a walk with no residual (else no invariant)
-      discard <| walk ns c keep (final := true)
-      -- the second invariant of the body, for the credit mode
-      let (creditText, credits) ← creditOf ns c keep
-      return .ok { family := c.family, text := c.output keep ++ creditText, pruned, credits,
-                   imports := c.imports })
+      return .ok (← finish ns c))
     fun ex => return .error (← ex.toMessageData.toString)
 
 /-- A generated allocator state (`Air2Lean.InvGen.statesOf`): its struct (its creator where the

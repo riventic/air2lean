@@ -1,0 +1,48 @@
+{
+  "exports": [
+    {
+      "out": "air-parts/{version}/x86_64-linux",
+      "source": "parts.zig",
+      "filter": "parts.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air-parts/{version}/s390x-linux",
+      "source": "parts.zig",
+      "filter": "parts.",
+      "versions": ["0.17.1", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "air-parts/{version}/wasm32-freestanding",
+      "source": "parts.zig",
+      "filter": "parts.",
+      "versions": ["0.17.1", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "air-tls/{version}/x86_64-linux",
+      "source": "tls.zig",
+      "filter": "tls.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air-escape/{version}/x86_64-linux",
+      "source": "escape.zig",
+      "filter": "escape.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air-threaded/{version}",
+      "source": "threaded.zig",
+      "filter": "threaded.,Io.futexW,Io.Threaded.,Io.Timeout.,Io.Clock.,Io.Duration.,Io.Timestamp.,os.linux.errno,math.,debug.assert",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["threaded.*"],
+      "stop": ["Io.Threaded.random", "Io.Threaded.randomSecure", "Io.Threaded.operate", "Io.Threaded.fileClose"]
+    }
+  ]
+}

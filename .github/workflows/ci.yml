@@ -1516,6 +1516,8 @@ jobs:
           bash tests/roadmap/loop-tactics/search/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Search.log"
           # Loops that offer the rest of a slice to a call, the offer family (P09).
           bash tests/roadmap/loop-tactics/offer/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Offer.log"
+          # List walks whose locals keep nodes that they passed, the keeping walk (P09).
+          bash tests/roadmap/loop-tactics/keep/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Keep.log"
 
       # P09 retranslation: the clients of the generated loop invariants, translated by the other
       # Zig versions and with permuted struct fields, need a regeneration and no hand edit.
@@ -1924,6 +1926,11 @@ jobs:
       - name: Translated FixedBufferAllocator against FAllocSpec
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-fba/check.sh
+      # M01: an allocator that a program defines itself (a byte budget over any child) meets the same
+      # contract; a client that names no allocator, closed from the program's start; mutants.
+      - name: A program's own allocator against the allocator contract
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-budget/check.sh
       # The list theorems over an open Allocator are not vacuous: their premises met by the
       # translated FixedBufferAllocator at program start; the claims extractor verifies the companions.
       - name: List theorems over the real FixedBufferAllocator (non-vacuity)
@@ -2217,6 +2224,12 @@ jobs:
       - name: Thread event wait with a timeout (C14)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/event-timed/check.sh
+
+      # C14: `Thread.Condition.timedWait` (0.15.2, 0.14.1; Linux and macOS) meets the timed condition contract
+      # under the same hypothesis, with a client, runs, two claims beyond the contract and mutants.
+      - name: Thread condition wait with a timeout (C14)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/cond-timed/check.sh
 
       # Two nested mutexes with a lock order (engine ledger #two-lock-product): the client over
       # every `MutexImpl`, the wrong clients' negatives, and the mutants of its Zig source.

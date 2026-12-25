@@ -64,6 +64,8 @@ CLIENTS = {
                'mutants': f'{LOOPS}/search/mutants.json'},
     'offer': {'root': f'{LOOPS}/offer', 'files': [f'{LOOPS}/offer/Proof.lean'],
               'mutants': f'{LOOPS}/offer/mutants.json'},
+    'keep': {'root': f'{LOOPS}/keep', 'files': [f'{LOOPS}/keep/Proof.lean'],
+             'mutants': f'{LOOPS}/keep/mutants.json'},
     'lists': {'root': '.', 'mutants': f'{LOOPS}/lists/mutants.json',
               'files': ['Proofs/Lists/Linked.lean', 'Proofs/Lists/Alloc.lean', 'Proofs/Lists/Bounded.lean',
                         f'{LOOPS}/Queue.lean'],
