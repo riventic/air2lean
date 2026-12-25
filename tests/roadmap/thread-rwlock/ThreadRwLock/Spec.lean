@@ -82,6 +82,11 @@ theorem unlockShared_eq (p : Ptr) :
       fin := fun | .ret => pure () }
     Thread_RwLock_DefaultRwLock_unlockShared p
 
+theorem tryLockShared_eq (p : Ptr) :
+    Thread_RwLock_tryLockShared p = Thread_RwLock_DefaultRwLock_tryLockShared p :=
+  wrapV_eq (σ := Thread_RwLock_tryLockSharedLocals) _ Thread_RwLock_tryLockSharedExit.ret _
+    fun _ => rfl
+
 /-- `Thread.RwLock`'s code (`DefaultRwLock`) in this program. -/
 def threadRwLockCode [HasEnv] : IoRwLockCode Tgt where
   M := mutex
@@ -140,5 +145,29 @@ def threadRwLockCode [HasEnv] : IoRwLockCode Tgt where
 /-- **`Thread.RwLock` of this program is a reader/writer lock** (`RwLockImpl`): `lock`, `unlock`,
 `lockShared` and `unlockShared` (`DefaultRwLock`, std's choice without libc). -/
 def threadRwLock [HasEnv] : RwLockImpl Tgt := threadRwLockCode.impl
+
+/-- `Thread.Mutex` of this program with its `tryLock`. -/
+def mutexTry : MutexTryImpl Tgt := mutexCode.tryImpl Thread_Mutex_tryLock fun _ =>
+  wrapV_eq (σ := Thread_Mutex_tryLockLocals) _ Thread_Mutex_tryLockExit.ret _ fun _ => rfl
+
+/-- `Thread.RwLock`'s code with `tryLockShared`, over `Thread.Mutex` with its `tryLock`. -/
+def threadRwLockTryCode [HasEnv] : IoRwLockTryCode Tgt where
+  toIoRwLockCode := threadRwLockCode
+  MT := mutexTry
+  MT_eq := rfl
+  σT := Thread_RwLock_DefaultRwLock_tryLockSharedLocals
+  ET := Thread_RwLock_DefaultRwLock_tryLockSharedExit
+  tret := .ret
+  tfail := .br9
+  tslow := .br4
+  tno := .br20
+  tryLockShared p _ := Thread_RwLock_tryLockShared p
+  tryLockShared_eq := ⟨_, _, _, _, fun _ _ => by
+    simp only [tryLockShared_eq, Thread_RwLock_DefaultRwLock_tryLockShared,
+      IoRwLockCode.tryLockSharedOf, pure_bind]
+    rfl, by rfl, by rfl, fun _ _ => by rfl, fun _ _ => by rfl, by rfl, by rfl, fun _ => by rfl⟩
+
+/-- **`Thread.RwLock` of this program with its `tryLockShared`** (`RwLockTryImpl`). -/
+def threadRwLockTry [HasEnv] : RwLockTryImpl Tgt := threadRwLockTryCode.impl
 
 end ThreadRwLock.Spec

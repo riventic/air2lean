@@ -1,5 +1,5 @@
 import ThreadRwLock.Spec
-import Proofs.Sync.RwRead.Code
+import Proofs.Sync.RwRead.Try
 import Proofs.Sync.SemCounter.Code
 
 /-!
@@ -102,6 +102,33 @@ def rwCode : RwRead.RwReadCode Tgt where
     main_eq _ := by
       simp only [rwLockSnapshotPair, Counted.mainOf, RwRead.RwReadCode.pairTailOf, pure_bind]; rfl }
 
+/-- The generated code of `rwLockTryRead` is the client's of `tryLockShared`. -/
+def tryCode : RwRead.RwTryCode Tgt where
+  toRwReadCode := rwCode
+  LT := threadRwLockTry
+  σt := tryReadLocals
+  Et := tryReadExit
+  tret := .ret
+  tfin
+    | .ret v => pure v
+    | _ => throw .panic
+  tryRead := tryRead
+  tryRead_eq _ := by
+    simp only [tryRead, RwRead.RwTryCode.tryReadOf, bind_assoc, pure_bind, Norm.ite_bind]; rfl
+  T := {
+    σ := rwLockTryReadLocals
+    init p := { (default : rwLockTryReadLocals) with sh := p }
+    cOf s := s.sh
+    E := rwLockTryReadExit
+    ret := .ret
+    fin
+      | .ret v => pure v
+      | _ => throw .panic
+    main _ := rwLockTryRead
+    main_eq _ := by
+      simp only [rwLockTryRead, Counted.mainOf, RwRead.RwTryCode.tryTailOf, bind_assoc, pure_bind,
+        Norm.ite_bind]; rfl }
+
 /-- `semWork`'s generated code is the counted loop between the `Thread.Semaphore`'s `wait` and
 `post`. -/
 def workCode : Counted.Code Tgt threadSem.wait threadSem.post 0 24 where
@@ -194,6 +221,21 @@ theorem snapshotPair_spec {v : Except ErrName (BitVec 32)} {m : Mem}
 theorem snapshotPair_safe {e : Error} (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o rwLockSnapshotPair (mem0 σ)).run ≠ some (.error e) :=
   rwCode.pair_safe env henv ⟨⟩ (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp)) he
+
+/-- **`rwLockTryRead` gives 2, 12, 22 or 32 under every schedule**: the first read, under a shared lock
+taken by `tryLockShared`, sees 0, 1 or 2 increments or is refused (3); the last read sees both. -/
+theorem rwLockTryRead_spec {v : Except ErrName (BitVec 32)} {m : Mem}
+    (h : (Sched.run env dispatch fuel o rwLockTryRead (mem0 σ)).run = some (.ok (v, m))) :
+    v = .ok 2 ∨ v = .ok 12 ∨ v = .ok 22 ∨ v = .ok 32 :=
+  tryCode.try_spec env henv ⟨⟩ (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp)) h
+
+/-- **No run of `rwLockTryRead` gives an error**: a reader let in by `tryLockShared` is in no data race
+with the writer. -/
+theorem rwLockTryRead_safe {e : Error} (he : e ≠ .stackOverflow) :
+    (Sched.run env dispatch fuel o rwLockTryRead (mem0 σ)).run ≠ some (.error e) :=
+  tryCode.try_safe env henv ⟨⟩ (gs := []) (by decide)
     (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp)) he
 
 /-- **`semaphoreCounter` gives 4 under every schedule**: the one permit guards `n`, so no increment is

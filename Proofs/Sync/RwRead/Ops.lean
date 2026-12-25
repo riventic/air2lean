@@ -207,35 +207,65 @@ theorem wp_unlockN (I : RwLockImpl Tgt) (hIc : I.c = Site.c) (hgv : (proto wOf).
 
 /-! ## The reader -/
 
-/-- **`lockSharedUncancelable`** of a thread at the place `y` (`RwLockImpl.lockShared_wp`): it
-gets a share `q` of a heap `H` with `n` at the writer's increments at that time (`cnt Y`, at
-client parts `Y` with the threads' fact and the caller at `y`), at `rd q H`. -/
-theorem wp_lockShared (I : RwLockImpl Tgt) (hIc : I.c = Site.c) (hgv : (proto wOf).Gives (I.env ⟨⟩))
-    {p : Ptr} (hp : p = cPtr.add (Site.so : Int)) (t : ThreadId) {y : Ph} {rp : Res} (hpl : rp.Plain) (io : Io)
+/-- The room for one more reader, from the two threads (`FRw.nrd_le`). -/
+theorem nrd_room {G : ThreadId → Gh} {m : Mem} (hi : (proto wOf).inv G m) :
+    W.nrd G m + 1 < RwState.countBound :=
+  Nat.lt_of_le_of_lt (Nat.add_le_add_right
+    (Nat.le_trans (FRw.nrd_le G m) (thr_of hi).size_le) 1) (by decide)
+
+/-- What a thread that goes in as a reader from the place `y` gets: a share `q` of a heap `H` with
+`n` at the writer's increments at that time (`cnt Y`, at client parts `Y` with the threads' fact and
+the caller at `y`), at `rd q H`. -/
+abbrev Shared (wOf : Tgt → Option Ptr) (t : ThreadId) (y : Ph) (rp : Res) (G : ThreadId → Gh)
+    (m : Mem) : Prop :=
+  ∃ (q : Frac) (H : FHeap) (Y : ThreadId → Ph), 0 < q.val ∧
+    up (pts nPtr 4 (BitVec.ofNat 32 (cnt Y))) ⟨H, Know.none, Ghost.unit⟩ ∧
+    Thr Y m.threads ∧ Y t = y ∧
+    (proto wOf).inv (upd G t (gR (rsum rp (shareRes H q)) q H y)) m
+
+/-- `Shared` from the contract's post at a reader's return. -/
+theorem Shared.of_rd {t : ThreadId} {y : Ph} {rp : Res} {G : ThreadId → Gh} {m : Mem} {q : Frac}
+    {H : FHeap} (hq : 0 < q.val)
+    (hR : W.R (W.xs (upd G t (gO rp y))) ⟨H, Know.none, Ghost.unit⟩)
+    (hi : (proto wOf).inv (upd G t (gR (rsum rp (shareRes H q)) q H y)) m) :
+    Shared wOf t y rp G m := by
+  have e : (fun u => (upd G t (gO rp y) u).2.x) =
+      fun u => (upd G t (gR (rsum rp (shareRes H q)) q H y) u).2.x :=
+    upd_map (fun g : Gh => g.2.x) G t rfl
+  refine ⟨q, H, fun u => (upd G t (gO rp y) u).2.x, hq, hR, ?_, ?_, hi⟩
+  · rw [e]; exact thr_of hi
+  · show (upd G t (gO rp y) t).2.x = y
+    rw [upd_self]; rfl
+
+/-- **`lockSharedUncancelable`** of a thread at the place `y` (`RwLockImpl.lockShared_wp`): it is a
+reader (`Shared`). -/
+theorem wp_lockShared (I : RwLockImpl Tgt) (hIc : I.c = Site.c)
+    (hgv : (proto wOf).Gives (I.env ⟨⟩)) {p : Ptr} (hp : p = cPtr.add (Site.so : Int))
+    (t : ThreadId) {y : Ph} {rp : Res} (hpl : rp.Plain) (io : Io)
     (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : (proto wOf).inv (upd G t (gO rp y)) m) (hc : m.current = t) :
     (proto wOf).WP t (I.lockShared p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
-      ∃ (q : Frac) (H : FHeap) (Y : ThreadId → Ph), 0 < q.val ∧
-        up (pts nPtr 4 (BitVec.ofNat 32 (cnt Y))) ⟨H, Know.none, Ghost.unit⟩ ∧
-        Thr Y m'.threads ∧ Y t = y ∧
-        (proto wOf).inv (upd G' t (gR (rsum rp (shareRes H q)) q H y)) m') G m d := by
-  have hroom : ∀ G m, (proto wOf).inv G m → W.ph (G t) = .out →
-      W.nrd G m + 1 < RwState.countBound := fun G m hi _ =>
-    Nat.lt_of_le_of_lt (Nat.add_le_add_right
-      (Nat.le_trans (FRw.nrd_le G m) (thr_of hi).size_le) 1) (by decide)
-  refine WP.mono (fun _ G' m' d' hq => ?_)
+      Shared wOf t y rp G' m') G m d :=
+  WP.mono (fun _ _ _ _ ⟨hd, hc', _, _, hq, hR, hi'⟩ => ⟨hd, hc', .of_rd hq hR hi'⟩)
     (I.lockShared_wp (fits (wOf := wOf)) rfl hIc.symm hIc.symm (hp.trans pW) t (gO rp y)
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl hroom io
-      hgv G m d hi hc)
-  obtain ⟨hd, hc', q, H, hq, hR, hi'⟩ := hq
-  have hi'' : (proto wOf).inv (upd G' t (gR (rsum rp (shareRes H q)) q H y)) m' := hi'
-  have e : (fun u => (upd G' t (gO rp y) u).2.x) =
-      fun u => (upd G' t (gR (rsum rp (shareRes H q)) q H y) u).2.x :=
-    upd_map (fun g : Gh => g.2.x) G' t rfl
-  refine ⟨hd, hc', q, H, fun u => (upd G' t (gO rp y) u).2.x, hq, hR, ?_, ?_, hi''⟩
-  · rw [e]; exact thr_of hi''
-  · show (upd G' t (gO rp y) t).2.x = y
-    rw [upd_self]; rfl
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl
+      (fun _ _ hi _ => nrd_room hi) io hgv G m d hi hc)
+
+/-- **`tryLockShared`** of a thread at the place `y` (`RwLockTryImpl.tryLockShared_wp`): it is a
+reader (`Shared`), or it is where it was. -/
+theorem wp_tryLockShared (I : RwLockTryImpl Tgt) (hIc : I.c = Site.c)
+    (hgv : (proto wOf).Gives (I.env ⟨⟩)) {p : Ptr} (hp : p = cPtr.add (Site.so : Int))
+    (t : ThreadId) {y : Ph} {rp : Res} (hpl : rp.Plain) (io : Io)
+    (G : ThreadId → Gh) (m : Mem) (d : Nat)
+    (hi : (proto wOf).inv (upd G t (gO rp y)) m) :
+    (proto wOf).WP t (I.tryLockShared p io) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
+      ((r = true ∧ Shared wOf t y rp G' m') ∨
+       (r = false ∧ (proto wOf).inv (upd G' t (gO rp y)) m'))) G m d :=
+  WP.mono (fun _ _ _ _ ⟨hd, hc', h⟩ => ⟨hd, hc', h.imp_left
+      fun ⟨he, _, _, hq, hR, hi'⟩ => ⟨he, .of_rd hq hR hi'⟩⟩)
+    (I.tryLockShared_wp (fits (wOf := wOf)) rfl hIc.symm hIc.symm (hp.trans pW) t (gO rp y)
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl.unmetered
+      (fun _ _ hi _ => nrd_room hi) io hgv G m d hi)
 
 /-- **The reader's load of `n` through its share** (`FTTotalTriple.load_sheap` on its part): the
 value of the heap its share is of; the share stays. -/

@@ -94,6 +94,12 @@ theorem Thr.cnt_le {Y : ThreadId → Ph} {ts : Array ThreadRec} (h : Thr Y ts) :
     · rw [e]; exact hk
   · unfold cnt; rw [h1]; decide
 
+/-- `n` holds at most 2 (`cnt_le`). -/
+theorem Thr.cnt_toNat_le {Y : ThreadId → Ph} {ts : Array ThreadRec} (h : Thr Y ts) :
+    (BitVec.ofNat 32 (cnt Y)).toNat ≤ 2 := by
+  rw [BitVec.toNat_ofNat]
+  exact Nat.le_trans (Nat.mod_le _ _) h.cnt_le
+
 /-- A thread at a place of the writer is thread 1, with at most two increments. -/
 theorem Thr.wr {Y : ThreadId → Ph} {ts : Array ThreadRec} (h : Thr Y ts) {u : ThreadId} {k : Nat}
     (hu : Y u = .wr k) : u = 1 ∧ k ≤ 2 := by

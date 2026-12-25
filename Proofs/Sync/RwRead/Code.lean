@@ -239,10 +239,7 @@ theorem At.readShared_run (hS : K.At) (rp : Res) (hp : rp.Plain)
       (proto K.wOf).inv (upd G' 0 (gO rp .run)) m') G m d := by
   refine WP.mono ?_ (hS.readShared_wp rp hp 0 .run G m d hi hc)
   rintro v G' m' _ ⟨hc', ⟨Y, ts, hT, -, rfl⟩, hi'⟩
-  refine ⟨hc', ?_, hi'⟩
-  show (BitVec.ofNat 32 (cnt Y)).toNat ≤ 2
-  rw [BitVec.toNat_ofNat]
-  exact Nat.le_trans (Nat.mod_le _ _) hT.cnt_le
+  exact ⟨hc', hT.cnt_toNat_le, hi'⟩
 
 /-- `main`'s read of `n` after its join (`readShared_wp` at `done`): 2. -/
 theorem At.readShared_done (hS : K.At) (rp : Res) (hp : rp.Plain)
@@ -288,6 +285,8 @@ theorem At.read_wp (hS : K.At) {σ₀ : Placement}
     hS.readShared_done, freeable_done (wOf := K.wOf), joined_free (wOf := K.wOf), QRead.of_toNat,
     K.hsw, K.R.c_init, hzB, K.R.fin_ret, readTailOf, hb]
 
+-- one walk per layout, each within the default limit
+set_option maxHeartbeats 400000 in
 /-- **`rwLockSnapshotPair`'s `main`**: as `read_wp`, with both loads of `n` under one read
 lock. -/
 theorem At.pair_wp (hS : K.At) {σ₀ : Placement}

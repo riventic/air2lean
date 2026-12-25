@@ -124,12 +124,12 @@ def slowOf (M : MutexImpl Tgt ι) (ret : E) (p : Ptr) (io : ι) : CM Tgt σ E :=
 /-- `tryLockShared`'s second try in normal form: the outer mutex's `tryLock`; with it the reader
 goes in as on the slow path, without it the exit is `no` (`kN` the generated match on this block's
 exit). -/
-def trySlowOf (M : MutexTryImpl Tgt ι) (kN : E → CM Tgt σ E) (yes no : E) (p : Ptr) (io : ι) :
-    CM Tgt σ E := do
+def trySlowOf (M : MutexImpl Tgt ι) (tryLock : Ptr → ConcM Tgt Bool) (kN : E → CM Tgt σ E)
+    (yes no : E) (p : Ptr) (io : ι) : CM Tgt σ E := do
   let y ← (do
     let pm ← callMC (ptrProject p (·.add 32))
-    let b ← callC (M.tryLock pm)
-    if b then slowAddOf M.toMutexImpl yes p io else pure no)
+    let b ← callC (tryLock pm)
+    if b then slowAddOf M yes p io else pure no)
   kN y
 
 /-- `tryLockShared` in normal form: the load; with no writer in the state, the checked add of a
@@ -141,9 +141,10 @@ def tryLockSharedOf (addR : BitVec 64 → Result (BitVec 64)) (kC : E → CM Tgt
   let e ← StateT.run' ((do
       let v ← atomicLoadC (n := 64) .seqCst 8 p
       let x ← (if (v &&& (4294967295 : BitVec 64) == (0 : BitVec 64)) then (do
-          let n ← addR v
-          let r ← cmpxchgC .seqCst .seqCst 8 p v n
-          let z ← (if r.isSome then (do
+          let z ← (do
+            let n ← addR v
+            let r ← cmpxchgC .seqCst .seqCst 8 p v n
+            if r.isSome then (do
               let _ ← Zig.optPayload r
               pure fail)
             else pure yes)
@@ -797,7 +798,7 @@ structure IoRwLockTryCode (Tgt : Type) (ι : Type := Io) extends IoRwLockCode Tg
     (∀ p io, tryLockShared p io = IoRwLockCode.tryLockSharedOf
       (Zig.add false · (4294967296 : BitVec 64)) kC kS (tret true) tfail tslow fin p io) ∧
     kC tfail = pure tslow ∧ kC (tret true) = pure (tret true) ∧
-    (∀ p io, kS p io tslow = IoRwLockCode.trySlowOf MT kN (tret true) tno p io) ∧
+    (∀ p io, kS p io tslow = IoRwLockCode.trySlowOf M MT.tryLock kN (tret true) tno p io) ∧
     (∀ p io, kS p io (tret true) = pure (tret true)) ∧
     kN (tret true) = pure (tret true) ∧ kN tno = pure (tret false) ∧ ∀ v, fin (tret v) = pure v
 
@@ -834,7 +835,7 @@ theorem tryLockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (
   obtain ⟨kC, kN, kS, fin, htry, hkCf, hkCr, hkS, hkSr, hkNr, hkNn, hfin⟩ := C.tryLockShared_eq
   -- the second try, from any state with `t` where it was
   have hslow : ∀ (s : C.σT) G₁ m₁ k₁, k₁ < d → P.inv (upd G₁ t g) m₁ →
-      P.WP t ((trySlowOf C.MT kN (C.tret true) C.tno W.st.ptr io).run s) (fun r G' m' d' =>
+      P.WP t ((trySlowOf C.M C.MT.tryLock kN (C.tret true) C.tno W.st.ptr io).run s) (fun r G' m' d' =>
         ∃ v, fin r.1 = pure v ∧ d' < d ∧ m'.current = t ∧
         ((v = true ∧ ∃ (q : Frac) (H : FHeap), 0 < q.val ∧
             W.R (W.xs (upd G' t g)) ⟨H, Know.none, Ghost.unit⟩ ∧
@@ -851,7 +852,7 @@ theorem tryLockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (
         (Or.inl (by show W.ph (L.set g .away rnil) = .out; rw [W.ph_l, hwo]))
         G₁ m₁ k₁ (hW.lAway hlo (.inl hmo) hi₁))))
     obtain ⟨hk₂, hc₂, ⟨rfl, rL, hi₂⟩ | ⟨rfl, hi₂⟩⟩ := h₂
-    · rw [ite_eq_left (rfl : true = true), C.MT_eq]
+    · rw [ite_eq_left (rfl : true = true)]
       refine WP.bind (WP.mono ?_ (C.slowAdd_wp hW hcost hMc _ _ t g hg hokM hu hroom io hgv
         G₂ m₂ k₂ hi₂))
       rintro ⟨_, _⟩ G₃ m₃ k₃ ⟨rfl, hk₃, hc₃, hsh⟩
@@ -878,7 +879,9 @@ theorem tryLockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (
   rw [StateT.run_bind]
   refine WP.bind ?_
   by_cases hgd : (b &&& (4294967295 : BitVec 64) == (0 : BitVec 64)) = true
-  · rw [ite_eq_left hgd, StateT.run_bind, CNorm.run_liftR, ← CNorm.run_callRC]
+  · rw [ite_eq_left hgd, StateT.run_bind]
+    refine WP.bind ?_
+    rw [StateT.run_bind, CNorm.run_liftR, ← CNorm.run_callRC]
     refine WP.bind (WP.callRC_ok (v := RwState.encode (rr + 1) ww aa)
       (by rw [hst, haddR rr ww aa hrr hww]; rfl) ?_)
     rw [StateT.run_bind]
@@ -886,18 +889,19 @@ theorem tryLockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (
       (by rw [hst]; exact (RwState.Family.add_reader 31 1 rr ww aa).symm) hi₁
       (fun k hk G₂ m₂ hc₂ q H hq hR hi₂ => ?_) (fun k hk G₂ m₂ b hc₂ hb hi₂ => ?_))
     · -- success: the reader is in
-      rw [StateT.run_bind, CNorm.run_ite,
+      rw [CNorm.run_ite,
         ite_eq_right (show ¬(none : Option (BitVec 64)).isSome = true from Bool.false_ne_true),
-        StateT.run_pure, pure_bind, hkCr, StateT.run_pure]
+        StateT.run_pure]
+      refine WP.pure' ?_
+      rw [hkCr, StateT.run_pure]
       refine WP.pure' ?_
       rw [hkSr, StateT.run_pure]
       exact WP.pure' ⟨true, hfin _, by omega, hc₂, .inl ⟨rfl, q, H, hq,
         IoRwLockCode.share_R hW hi₂, hi₂⟩⟩
     · -- failure: the second try
-      rw [StateT.run_bind, CNorm.run_ite,
-        ite_eq_left (show (some b).isSome = true from rfl), StateT.run_bind, CNorm.run_liftR,
-        ← CNorm.run_callRC]
-      refine WP.bind (WP.bind (WP.callRC_ok (v := b) (by rfl) ?_))
+      rw [CNorm.run_ite, ite_eq_left (show (some b).isSome = true from rfl), StateT.run_bind,
+        CNorm.run_liftR, ← CNorm.run_callRC]
+      refine WP.bind (WP.callRC_ok (v := b) (by rfl) ?_)
       rw [StateT.run_pure]
       refine WP.pure' ?_
       rw [hkCf, StateT.run_pure]

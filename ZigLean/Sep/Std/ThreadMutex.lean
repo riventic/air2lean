@@ -173,6 +173,15 @@ theorem UnitFrame.wrapOf_eq (F : UnitFrame Tgt) (inner : Ptr → ConcM Tgt Unit)
   simp only [ThreadMutexCode.wrapOf, callC, StateT.run'_eq, StateT.run_bind, StateT.run_lift,
     StateT.run_pure, bind_assoc, pure_bind, map_pure, map_bind, F.fin_ret, bind_pure_unit, bind_pure]
 
+/-- `UnitFrame.wrapOf_eq` for a function with a result: `ret` its exit, `fin` the generated match on
+it. -/
+theorem wrapV_eq {σ E α : Type} [Inhabited σ] (x : ConcM Tgt α) (ret : α → E)
+    (fin : E → ConcM Tgt α) (h : ∀ v, fin (ret v) = pure v) :
+    (do let e ← StateT.run' ((do let v ← callC x; pure (ret v)) : CM Tgt σ E) default; fin e) =
+      x := by
+  simp only [callC, StateT.run'_eq, StateT.run_bind, StateT.run_lift, StateT.run_pure, bind_assoc,
+    pure_bind, map_pure, map_bind, h, bind_pure]
+
 /-- `Thread.Mutex`'s (`FutexImpl`) code in a program's generated code (module doc). -/
 structure ThreadMutexCode (Tgt : Type) where
   /-- `Thread.Mutex` with the word `w`: the word is the whole value. -/
@@ -408,11 +417,13 @@ def impl : MutexImpl Tgt where
   unlock_unmetered_pre _ _ _ := trivial
   unlock_wp hP hcost _ hp hc t g hg hok _ io _ := C.unlock_wp hP hcost hp hc t g hg hok io
 
-/-- `Thread.Mutex` (`FutexImpl`) with its `tryLock` (`MutexTryImpl`). -/
-def tryImpl : MutexTryImpl Tgt where
+/-- `Thread.Mutex` (`FutexImpl`) with its `tryLock` (`MutexTryImpl`): `f` is the program's
+`Thread.Mutex.tryLock`, which is `FutexImpl`'s (`wrapV_eq`). -/
+def tryImpl (f : Ptr → ConcM Tgt Bool) (hf : ∀ p, f p = C.tryLock p) : MutexTryImpl Tgt where
   toMutexImpl := C.impl
-  tryLock := C.tryLock
-  tryLock_wp hP hcost _ hp hc t g hg hok hen := C.tryLock_wp (.inr rfl) hP hcost hc hp t g hg hok hen
+  tryLock := f
+  tryLock_wp hP hcost p hp hc t g hg hok hen := by
+    rw [hf]; exact C.tryLock_wp (.inr rfl) hP hcost hc hp t g hg hok hen
 
 end ThreadMutexCode
 
