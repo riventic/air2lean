@@ -284,11 +284,11 @@ implementation has it as a hypothesis on `F`. Every wait may also return without
 its translated slots prove all six rules on Linux and macOS, for 0.16.0 and 0.17.1, down to the OS futex
 (OSF-01, OSF-02). It is `Ready` for a thread that it did not start, whose `Thread.current` is `null`:
 the main thread from the program's start (`SyscallCode.ready_main`) and a thread of `std.Thread` from
-std's start code (`SyscallCode.ready_of_tlsEnter`). `tests/roadmap/io-threaded` has the instances and four
+std's start code (`SyscallCode.ready_of_tlsEnter`). `tests/roadmap/io-threaded` has the instances and five
 closed clients over `Io.Threaded`'s vtable, with no `Io` left open: `threadedCounter`, with std's
 `Io.Mutex`, `threadedTwice` and `threadedHandoff`, whose `main` waits with the cancelable
-`Io.Event.wait` and `Io.Condition.wait`, and `threadedTwiceTimed`, whose `main` waits with
-`Io.Event.waitTimeout`.
+`Io.Event.wait` and `Io.Condition.wait`, and `threadedTwiceTimed` and `threadedHandoffTimed`, whose
+`main` waits with `Io.Event.waitTimeout` and, for 0.17.1, with `Io.Condition.waitTimeout`.
 
 The wait with a timeout (`ThreadedFutexCode.timedWord`) is proved for every timeout with
 `IoTimeout.OkFutex`: none, a duration, or a deadline on a clock of OSK-01 whose distance to every reading
@@ -314,7 +314,7 @@ implementation. For `Io.Threaded`, `R` is the cell of `Thread.current` (`idleCel
 `SyscallCode.ready_of_main` gives `Ready` at every state.
 
 Today only the hand model meets the readiness hypothesis of `Proofs/Models/Cancel` (`ReadyTask`) and of
-`tests/roadmap/cond-timeout` (`ReadyMain`): their protocols have threads without `threadlocal` instances
+`tests/roadmap/cond-timeout` (`ReadyMain`): their programs have no `threadlocal` variable
 ([ledger row `s6-futex-hand-rows`](engine-ledger.md#row-s6-futex-hand-rows), OPEN IN E3 (2)).
 
 **Over a vtable** (`--io-model translated`, `ZigLean/Sep/Sync/IoSlots.lean`). std's wrappers read
@@ -357,7 +357,9 @@ pending, so it has the contract only over an implementation where none ever is
 (`IoCondLateCancelCode.implOf`, `¬ F.Pending t m`), as `Io.Threaded` for a thread that it did not start.
 The client is `CancelHandoffCode` (`Proofs/Shared/Handoff/CancelCode.lean`), with the instances `handoff`
 of `tests/roadmap/cond-cancel` and `threadedHandoff` of `tests/roadmap/io-threaded`: the value is 7 and no
-schedule gives an error, whether or not the receiver's wait is canceled.
+schedule gives an error, whether or not the receiver's wait is canceled. It holds for every wait that can
+end with an error and gives `main` its part back: `waitCancel_ok` shows this for every `CondCancelImpl`,
+and `waitTimeout_ok` for every `CondTimedImpl`.
 
 **The condition wait with a timeout** (`CondTimedImpl`, `ZigLean/Sep/Sync/Cond.lean`) is an extension
 of `CondCancelImpl`. `waitTimeout` returns with the mutex held and the waiter out of the condition, with
@@ -382,7 +384,9 @@ times out. The parts:
   (`clock_overflow`). Over `Io.Threaded` every duration up to 2^94 ns is `Ok` (`duration_ok`).
 
 `IoCondTimedCode.implOf` proves it for std's `Io.Condition.waitTimeout` of 0.17.1 over every such `Io`.
-The client is `handoff` of `tests/roadmap/cond-timeout`. `ThreadCondTimedCode.implOf` proves it for std's
+The client is `CancelHandoffCode` too, with the instances `handoff` of `tests/roadmap/cond-timeout`, for
+every such `Io`, and `threadedHandoffTimed` of `tests/roadmap/io-threaded`, on std's own `Io.Threaded`.
+0.16.0's `Io.Condition` has no wait with a timeout. `ThreadCondTimedCode.implOf` proves it for std's
 `Thread.Condition.timedWait` of 0.15.2 and 0.14.1, under the hypothesis `Os.ElapsedFits` on the timer's
 clock. There `Expired` is `True`, because the OS may end a timed wait at any time. `Thread.Condition` has
 no cancelable wait; `CondImpl.uncanceled` gives it one in which no request is ever pending. The client

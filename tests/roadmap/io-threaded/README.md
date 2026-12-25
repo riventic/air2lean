@@ -1,10 +1,11 @@
 # The futex slots of `Io.Threaded`
 
 `iothreaded.zig` reaches std's own implementations of `futexWaitUncancelable`, `futexWait` and
-`futexWake`, the functions that `Io.Threaded`'s vtable holds, and has four closed clients of them:
+`futexWake`, the functions that `Io.Threaded`'s vtable holds, and has five closed clients of them:
 `threadedCounter` (`Io.Mutex`), `threadedTwice` (`Io.Event.wait`), `threadedTwiceTimed`
-(`Io.Event.waitTimeout`, which also reads the clock through the slot `now`) and `threadedHandoff`
-(`Io.Condition.wait`). The waits of the last three are cancelable. They translate under
+(`Io.Event.waitTimeout`, which also reads the clock through the slot `now`), `threadedHandoff`
+(`Io.Condition.wait`) and `threadedHandoffTimed` (`Io.Condition.waitTimeout`; 0.17.1 only, since 0.16.0's
+condition has no such wait). The waits of the last four are cancelable. They translate under
 `--io-model translated` for 0.16.0 and 0.17.1 on x86_64-linux and aarch64-macos, down to the OS futex
 (OSF-01, OSF-02) and the clock (OSK-01). The exports stop at the functions that the other slots reach
 and no futex path does (`exports.json`).
@@ -25,6 +26,9 @@ The contract of these slots is `IoFutexImpl`
 | `Event0_16.lean`, `Event0_17.lean` | the version's `Io.Event.waitTimeout` over these slots is an `EventTimedImpl` |
 | `TwiceTimed.lean` | `threadedTwiceTimed` gives 36 under every schedule, and no schedule gives an error other than a stack overflow |
 | `TimedRuns.lean` | runs of the wait: a timeout, a set just after it, a wake; the closed client's hypotheses hold together |
+| `CondTimed.lean` (0.17.1) | `Io.Condition.waitTimeout` over these slots is a `CondTimedImpl` |
+| `HandoffTimed.lean` (0.17.1) | `threadedHandoffTimed` gives 7 under every schedule, and no schedule gives an error other than a stack overflow |
+| `HandoffTimedRuns.lean` (0.17.1) | runs of the condition's wait: a timeout, a signal just after it, a wake; the closed client's hypotheses hold together |
 | `Cancel.lean`, `Sched.lean` | why the contract asks for what it does, and who establishes it |
 
 The six rules and the wait with a timeout are proved once in the library, for every version and OS
@@ -36,8 +40,9 @@ version's event as `IoThreaded.TimedEvent`.
 
 ## The wait with a timeout
 
-`check-timed.sh VERSION` has the files about it, for one version and both targets. `main` waits twice with a
-timeout of a millisecond on the clock `awake`, and again without one when the wait ends with an error.
+`check-timed.sh VERSION` has the files about it, for one version and both targets. The `main` of
+`threadedTwiceTimed` waits twice with a timeout of a millisecond on the clock `awake`, and again without one
+when the wait ends with an error. The `main` of `threadedHandoffTimed` does so once, at a condition.
 
 - `futexWait` turns its timeout into nanoseconds, and reads the clock for a deadline. It is the contract's
   wait for every timeout with `FutOk`: the clock is one of OSK-01, and the deadline minus every reading is
@@ -50,8 +55,14 @@ timeout of a millisecond on the clock `awake`, and again without one when the wa
   readings. `TimedRuns.closed_safe` is the result for clocks that OSK-01 allows, so its hypotheses hold
   together.
 - `error.Timeout` does not say that the event is not set (`TimedRuns.late_set_run`, `timeout_not_unset`).
-- `timed_mutations.py`: a slot that drops the timeout, a time left with the wrong sign, and a kernel
-  timeout that std takes for unreachable. Each breaks a proof and a run.
+- The condition's wait computes `now - deadline`, and the slot below it `deadline - now`. The two overflow at
+  different ends of `i96`, so `CondTimed.Ok` asks for both; the same durations have it.
+- The condition's `error.Timeout` does not say that nobody signaled (`HandoffTimedRuns.absorbed_run`,
+  `timeout_not_unsignaled`): a signal that comes just after the timeout goes with the waiter that leaves. So
+  `handoffTimed` looks at its predicate again.
+- `timed_mutations.py`: a slot that drops the timeout, a time left with the wrong sign, a kernel timeout that
+  std takes for unreachable, a condition's waiter that times out and stays counted, and one that returns
+  without the mutex. Each breaks a proof and a run.
 
 ## Why the contract asks for what it does
 
@@ -82,8 +93,8 @@ request: the contract does not promise that a request is delivered.
 * `Ready` holds for a thread that `Io.Threaded` did not start. In a task of `Io.Threaded` itself,
   `Thread.current` points to a shared record, and the cancelable wait changes its status word. That is
   no step on the thread's part, so the contract does not cover it (engine-ledger row
-  `s6-futex-hand-rows`). So no request is ever pending at the `main` of `threadedTwice` and
-  `threadedHandoff` (`Pending` of `futex` is `False`). The proofs do not use it, except 0.16.0's
+  `s6-futex-hand-rows`). So no request is ever pending at the `main` of these clients
+  (`Pending` of `futex` is `False`). The proofs do not use it, except 0.16.0's
   condition: its canceled waiter loses wake-ups, and its wait has the contract for this reason only
   ([`cond-cancel`](../cond-cancel/README.md)).
 * The clients keep their `Io.Threaded` in a global array of words. The translator rejects a global

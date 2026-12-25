@@ -181,6 +181,30 @@ pub fn threadedTwiceTimed() !u32 {
     return twiceTimed(threadedOf(&storage).io(), millisecond);
 }
 
+/// `receive`, whose wait can also time out.
+fn receiveTimed(b: *Parcel, io: Io, timeout: Io.Timeout) Io.Condition.WaitTimeoutError!u32 {
+    b.m.lockUncancelable(io);
+    defer b.m.unlock(io);
+    while (!b.ready) try b.c.waitTimeout(io, &b.m, timeout);
+    return b.v;
+}
+
+/// `handoff` of `tests/roadmap/cond-timeout`: a receiver whose wait ended with an error waits again,
+/// without a timeout.
+pub fn handoffTimed(io: Io, all: bool, timeout: Io.Timeout) !u32 {
+    var b: Parcel = .{};
+    const t = try std.Thread.spawn(.{}, producer, .{ &b, io, all });
+    const v = receiveTimed(&b, io, timeout) catch receiveUncancelable(&b, io);
+    b.done.waitUncancelable(io);
+    t.join();
+    return v;
+}
+
+/// The same program on std's own `Io.Threaded`, its futex and its clock.
+pub fn threadedHandoffTimed(all: bool) !u32 {
+    return handoffTimed(threadedOf(&storage).io(), all, millisecond);
+}
+
 comptime {
     _ = &wait;
     _ = &waitCancelable;
@@ -189,4 +213,6 @@ comptime {
     _ = &threadedTwice;
     _ = &threadedHandoff;
     _ = &threadedTwiceTimed;
+    // 0.16.0's condition has no wait with a timeout.
+    if (@hasDecl(Io.Condition, "waitTimeout")) _ = &threadedHandoffTimed;
 }

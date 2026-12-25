@@ -54,12 +54,13 @@ theorem closed_safe {fuel : Nat} {o : Nat → Nat} {e : Error} (he : e ≠ .stac
 /-- The program's `storage` of its `Io.Threaded`: the one `var` besides `Thread.current`. -/
 def storage : Ptr := ⟨some (globals0.findIdx fun g => g.2.2 == .global && 8 < g.1.size), 0⟩
 
-/-- A `Box` in a global of its own, at its start values. Its event is at 4. -/
+/-- A `Box` in a global of its own, at its start values, which are zeros. Its event is at 4. The global has
+room for a `Parcel` too (`HandoffTimedRuns.lean`), whose condition is at 4. -/
 def box (off : Int := 0) : Ptr := ⟨some globals0.length, off⟩
 
-/-- The program's globals and the `Box`. -/
+/-- The program's globals and the one of `box`. -/
 def boxGlobals : List (Array Byte × Nat × BlockKind) :=
-  globals0 ++ [(Array.replicate 12 (.int 0), 4, .global)]
+  globals0 ++ [(Array.replicate 24 (.int 0), 4, .global)]
 
 def boxMem : Mem := (Mem.ofGlobals .fresh boxGlobals).mainTls #[0]
 
@@ -80,7 +81,8 @@ def mainWait [Os.HasEnv] (to : Io_Timeout) : ConcM Tgt (Except ErrName Unit × B
     let _ ← ConcM.sync (Tgt := Tgt) (.join a)
     pure (r, s)
 
-/-- The value of a run, and the writes of the `Box`'s event: 0 `unset`, 1 `waiting`, 2 `is_set`. -/
+/-- The value of a run, and the writes of the word at 4 of `box`: the event's are 0 `unset`, 1 `waiting`,
+2 `is_set`. -/
 def outcome {α : Type} (r : Result (α × Mem)) : Option (α × List (Array Byte)) :=
   match r.run with
   | some (.ok (v, m)) => some (v,

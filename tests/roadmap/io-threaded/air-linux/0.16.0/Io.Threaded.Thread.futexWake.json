@@ -783,7 +783,7 @@
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_3715",
+   "name": "os.linux.E__enum_3721",
    "module": "std",
    "tag": 19,
    "exhaustive": false,
@@ -1394,7 +1394,7 @@
   },
   {
    "k": "other",
-   "name": "fn (usize) os.linux.E__enum_3715"
+   "name": "fn (usize) os.linux.E__enum_3721"
   },
   {
    "k": "other",

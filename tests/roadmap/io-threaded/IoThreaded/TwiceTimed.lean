@@ -70,22 +70,20 @@ theorem vtable_now (vt : Io_VTable) : 712 ≤ (Enc.encode vt).size ∧
   case h0 => simp only [Enc.Parts.parts, List.getElem?_cons_succ, List.getElem?_cons_zero]
   repeat first | exact (inferInstance : LawfulEnc Ptr) | refine ⟨inferInstance, ?_⟩
 
-/-- **The program runs on `Io.Threaded`'s own `Io` value** `threadedIo`, as the slot `futexWait` does
-when it reads the clock: its userdata is the global `storage`, and its vtable a `const` global with
-`Io.Threaded`'s functions. The numbers of the globals depend on the version. -/
-theorem program_eq : ∃ (s v : Nat) (bs : Array Byte) (vt : Io_VTable),
-    globals0[s]? = some (bs, 8, .global) ∧ globals0[v]? = some (Enc.encode vt, 8, .constGlobal) ∧
+/-- **`threadedIo` is `Io.Threaded`'s own `Io` value**, also in the slot `futexWait` when it reads the
+clock: its userdata is an aligned global, and its vtable a `const` global with `Io.Threaded`'s
+functions. -/
+theorem io_eq : ∃ (s v : Nat) (bs : Array Byte) (vt : Io_VTable),
+    threadedIo = ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩ ∧
+      globals0[s]? = some (bs, 8, .global) ∧ globals0[v]? = some (Enc.encode vt, 8, .constGlobal) ∧
       (vt.futexWait = fc ∧ vt.futexWaitUncancelable = fw ∧ vt.futexWake = fk ∧ vt.now = fnow) ∧
-      (∀ p, Io_Threaded_io p = pure ⟨some p, ⟨some v, 0⟩⟩) ∧
-      iothreaded_threadedTwiceTimed =
-        iothreaded_twiceTimed ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩ millisecond := by
-  first
-  | refine ⟨107, 108, _, _, rfl, rfl, ⟨by rfl, by rfl, by rfl, by rfl⟩, fun _ => by rfl, ?_⟩ <;>
-    simp only [iothreaded_threadedTwiceTimed, iothreaded_threadedOf, Io_Threaded_io, millisecond,
-      fsym_norm, bind_pure]
-  | refine ⟨110, 111, _, _, rfl, rfl, ⟨by rfl, by rfl, by rfl, by rfl⟩, fun _ => by rfl, ?_⟩ <;>
-    simp only [iothreaded_threadedTwiceTimed, iothreaded_threadedOf, Io_Threaded_io, millisecond,
-      fsym_norm, bind_pure]
+      ∀ p, Io_Threaded_io p = pure ⟨some p, ⟨some v, 0⟩⟩ :=
+  ⟨_, _, _, _, rfl, rfl, rfl, ⟨by rfl, by rfl, by rfl, by rfl⟩, fun _ => by rfl⟩
+
+/-- The closed program runs on it, with the timeout of a millisecond. -/
+theorem program_eq : iothreaded_threadedTwiceTimed = iothreaded_twiceTimed threadedIo millisecond := by
+  simp only [iothreaded_threadedTwiceTimed, iothreaded_threadedOf, Io_Threaded_io, millisecond,
+    threadedIo, fsym_norm, bind_pure]
 
 /-! ## The start of `main` -/
 
@@ -104,13 +102,12 @@ variable (hlt : Os.HasEnv.env.ClockLt)
 
 include hlt
 
-/-- **The start memory has all that the client needs of its `Io`**: the vtable's three futex slots, and
-for `main` the clock's state and its `Thread.current`, which is `null`. -/
-theorem start (σ : Placement) : ∃ io : Slots.Io,
-    iothreaded_threadedTwiceTimed = iothreaded_twiceTimed io millisecond ∧
-      (Mem.ofGlobals σ globals0).Knows (timedEnv io) ∧ (Mem.ofGlobals σ globals0).Has (clock io) := by
-  obtain ⟨s, v, bs, vt, hs, hv, ⟨hc, hw, hk, hn⟩, hio, he⟩ := program_eq
-  refine ⟨_, he, ?_⟩
+/-- **The start memory has all that a client with a timeout needs of `threadedIo`**: the vtable's three
+futex slots, and for `main` the clock's state and its `Thread.current`, which is `null`. -/
+theorem start (σ : Placement) : (Mem.ofGlobals σ globals0).Knows (timedEnv threadedIo) ∧
+    (Mem.ofGlobals σ globals0).Has (clock threadedIo) := by
+  obtain ⟨s, v, bs, vt, he, hs, hv, ⟨hc, hw, hk, hn⟩, hio⟩ := io_eq
+  rw [he]
   obtain ⟨hz, hdc, hdw, hdk⟩ := vtable_slots vt
   obtain ⟨hz', hdn⟩ := vtable_now vt
   rw [hc] at hdc
@@ -186,8 +183,8 @@ not its waits time out or are canceled. -/
 theorem threadedTwiceTimed_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o iothreaded_threadedTwiceTimed (mem0 σ)).run =
       some (.ok (v, m))) : v = .ok 36 := by
-  obtain ⟨io, he, hE, hK⟩ := start hlt σ
-  rw [he] at h
+  obtain ⟨hE, hK⟩ := start hlt σ
+  rw [program_eq] at h
   exact twiceTimed_spec env henv hE hK millisecond_ok h
 
 /-- **No run of `threadedTwiceTimed` gives an error** other than a stack overflow: no data race, no
@@ -195,8 +192,8 @@ deadlock at the kernel's futex, no illegal call through the vtable, no read of a
 `Thread.current`, no overflow of std's clock arithmetic, no failed assertion, no panic. -/
 theorem threadedTwiceTimed_safe {e : Error} (hne : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o iothreaded_threadedTwiceTimed (mem0 σ)).run ≠ some (.error e) := by
-  obtain ⟨io, he, hE, hK⟩ := start hlt σ
-  rw [he]
+  obtain ⟨hE, hK⟩ := start hlt σ
+  rw [program_eq]
   exact twiceTimed_safe env henv hE hK millisecond_ok hne
 
 end Results

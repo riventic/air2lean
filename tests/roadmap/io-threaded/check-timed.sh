@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# `Io.Event.waitTimeout` over std's `Io.Threaded`, from its vtable down to the OS futex and clock
-# (README.md): one version, over the committed exports of both targets. `check.sh` audits the modules
-# that the ones here import. For 0.17.1 each mutant fails, in the proof and in a run
-# (timed_mutations.py).
+# `Io.Event.waitTimeout` and, for 0.17.1, `Io.Condition.waitTimeout` over std's `Io.Threaded`, from its
+# vtable down to the OS futex and clock (README.md): one version, over the committed exports of both
+# targets. `check.sh` audits the modules that the ones here import. For 0.17.1 each mutant fails, in the
+# proof and in a run (timed_mutations.py).
 #   check-timed.sh 0.16.0|0.17.1
 # Needs a built translator and the library modules the proofs import (`scripts/lean-deps.py
 # --build` builds them); runs no compiler.
@@ -11,8 +11,8 @@ repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
 here=tests/roadmap/io-threaded
 case ${1:-} in
-0.16.0) event=Event0_16;;
-0.17.1) event=Event0_17;;
+0.16.0) event=Event0_16; cond=();;  # its condition has no wait with a timeout
+0.17.1) event=Event0_17; cond=(CondTimed HandoffTimed HandoffTimedRuns);;
 *) echo 'usage: check-timed.sh 0.16.0|0.17.1' >&2; exit 2;;
 esac
 version=$1
@@ -32,17 +32,20 @@ for target in linux:Linux macos:Macos; do
   "$translator" "$here/air-${target%%:*}/$version" -o "$root/IoThreaded/Slots.lean" \
     --namespace IoThreaded.Slots --profile abi64-le-v1 --io-model translated
   # The proofs of both targets import the target's slots as `IoThreaded.Futex`, and those of both
-  # versions the version's event as `IoThreaded.TimedEvent`.
+  # versions the version's event as `IoThreaded.TimedEvent` and its condition as `IoThreaded.Cond`.
   cp "$here/IoThreaded/${target##*:}.lean" "$root/IoThreaded/Futex.lean"
   cp "$here/IoThreaded/$event.lean" "$root/IoThreaded/TimedEvent.lean"
-  for module in Syscall Client Twice Clock TwiceTimed; do
+  cp "$here/IoThreaded/Cond${version//./_}.lean" "$root/IoThreaded/Cond.lean"
+  for module in Syscall Client Twice Clock TwiceTimed TimedRuns Handoff ${cond[@]+"${cond[@]}"}; do
     cp "$here/IoThreaded/$module.lean" "$root/IoThreaded/$module.lean"
   done
-  for module in Slots Syscall Futex Client Twice Clock TimedEvent TwiceTimed; do
+  modules=(Slots Syscall Futex Client Twice Clock TimedEvent TwiceTimed)
+  if [ "${#cond[@]}" -gt 0 ]; then modules+=(TimedRuns Cond Handoff CondTimed HandoffTimed); fi
+  for module in "${modules[@]}"; do
     "${lean_cmd[@]}" -R "$root" -o "$root/IoThreaded/$module.olean" "$root/IoThreaded/$module.lean" \
       > "$work/$module.txt" 2>&1 || { cat "$work/$module.txt" >&2; exit 1; }
   done
-  for module in Clock "$event" TwiceTimed TimedRuns; do
+  for module in Clock "$event" TwiceTimed TimedRuns ${cond[@]+"${cond[@]}"}; do
     # The audit elaborates the file over this translation: axioms, sorry, kernel replay.
     python3 -B scripts/theorem_universe.py gate "$here/IoThreaded/$module.lean" \
       --root "$here/IoThreaded" --lean-path "$root" \
