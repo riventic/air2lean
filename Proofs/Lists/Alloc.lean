@@ -66,15 +66,15 @@ abbrev pushed (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
 /-- `push`'s grant, as it wrote it: its bytes hold the new node. -/
 abbrev pushResult (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
     Except ErrName Ptr → FAssn :=
-  pushedOr (I.grantedAs · 3 φ ({ val := v, next := next } : Node)) I φ
+  pushedOr (I.grantedAs · (Enc.log2Align Node) φ ({ val := v, next := next } : Node)) I φ
 
 /-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
 stack mode (`Core/Room`). -/
 theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
-    (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    (hfit : I.fits (Enc.size Node) (Enc.log2Align Node)) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k)
       (mem_Allocator_create__anon_48603a336c43 ⟨ctx, vtp⟩)
-      (fun r => I.own ⋆ (I.allocResult 3 16 φ r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
+      (fun r => I.own ⋆ (I.allocResult (Enc.log2Align Node) (Enc.size Node) φ r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
   fsym [CAllocSpec.alloc h]
 
 -- the store of `next` at the start of the node's region (not a default rule, `Alloc/Region.lean`)
@@ -84,7 +84,7 @@ attribute [local fsym] FTotalTriple.regionStore0
 -- budgets measured over those translations (`perf-budgets.py heartbeats record … --tree`)
 set_option maxHeartbeats 400000 in
 theorem push_grant {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option Ptr)
-    (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (v : BitVec 32) (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushResult I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
@@ -100,7 +100,7 @@ seal push in
 the fee back, for every allocator that meets the contract, with room for its stack need
 (`pushRoom`) in either stack mode. -/
 theorem push_room {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option Ptr)
-    (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (v : BitVec 32) (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) :=
@@ -108,7 +108,7 @@ theorem push_room {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option
 
 seal push in
 /-- **`push` in the plain mode** (`push_room` where no thread has a stack budget). -/
-theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) :=
