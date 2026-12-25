@@ -13,7 +13,8 @@ entries are walked by `fsym`. **The stock arena does not satisfy `FAllocSpec`'s
 `alloc` field for any child** (O-E, O-B below): its node sizes grow without bound, so every child
 eventually refuses a request or the arena's own size arithmetic overflows. A patch that fixes
 this ([upstream draft](upstream/arena-oob-gep.md), `upstream/arena-fix.patch`) is translated from
-real AIR and runs as natively; its `alloc` is not proved yet (§What is proved).
+real AIR and runs as natively; its `alloc` is proved against `FAllocSpec`'s `alloc` field for
+every child and every request but `len + 2 ^ k = 2 ^ 64` (`alloc_spec`, §What is proved).
 Fixture: [`tests/roadmap/alloc-arena`](../tests/roadmap/alloc-arena/README.md). The plan and the
 earlier milestone: [alloc-spec.md](alloc-spec.md), [allocator-model.md](allocator-model.md),
 [alloc-page.md](alloc-page.md).
@@ -310,7 +311,7 @@ free list) is not attempted.
     to the child): `BumpFacts.acct`, on every block the shares the ledger keeps and the grants'
     shares sum to the shares that came with the nodes (several nodes may share a block, e.g. a
     `FixedBufferAllocator`'s buffer).
-  * **The ends of `alloc`** (updates of the family, not yet used by a proof of the arena's code):
+  * **The ends of `alloc`** (updates of the family, used by the walk of the patched arena's `alloc`):
     `bumps_alloc` (a grant from the first node's tail; the `FixedBufferAllocator`'s `alloc` uses it),
     `bumps_push` (a node from the child or the free list becomes the first node; the old one's tail
     leaks; `node_push_alloc` is this step with the grant that `alloc` returns from the new node),
@@ -318,8 +319,8 @@ free list) is not attempted.
     it). For the last one the state opens into the share it keeps of the node's block, which the
     child's `resize` takes with the node's token, and the rest (`bumps_lent`; the share is at most
     the node's, `BumpFacts.share`). `CAllocSpec.resize_head` is that call as one rule, for every
-    child and every node layout: on success the first node has the new size, its new bytes are in
-    the tail and the ledger has their claim.
+    child and every node layout: on success the first node, told by its parts, has the new size, its new
+    bytes are in the tail and the ledger has their claim; on failure nothing changed.
   * Axioms: `propext`, `Classical.choice`, `Quot.sound`.
 * **O-E is a stated limit of the stock arena**: the invariant keeps `end_index` within the first
   node's buffer (`BumpFacts.head`), which a failed `alloc` breaks; the stock arena has no
@@ -377,26 +378,38 @@ correction). No arena, FBA or page statement mentioned `vtR`. `vtR` changed type
 `up (vtR …)` switches to `up (vtOwn …)` or to the persistent `vtR` (`vtR_intro`); the arena's
 `own` holds the persistent `vtR CI.vtp CI.fns.toList` of its child (`ChildAlloc`).
 
-Not proved yet, in order:
+**`alloc` of the patched arena is proved** (`Code.alloc_spec` from the walk `ArenaSpecFixed.alloc_ct`):
 
-* **The patched arena's `alloc`**, over the updates above, walked by `fsym`. No induction over the
-  recursive `alloc` group is needed: as in `reset`, the child's entries are reached through
-  `CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv`, whatever allocator the
-  vtable selects. What the walk needs, in order:
-  * The request bound. The arena asks its child for up to
-    `(2 ^ 63 + 2 ^ k + len + 42) * 3 / 2` bytes (the old first node is at most `2 ^ 63` bytes), and
-    no child in the repository accepts every `usize`: the page allocator has
-    `CI.FitsUpTo n 3` for `n + 8 + P ≤ 2 ^ 64`. So the contract takes the child's bound for this
-    size, and the arena's own `fits` (now `True`) has to say so.
-  * Contracts of the pure helpers `nodeSizeFor` and `alignedIndex`, so that the walk has a word with
-    a size fact in place of the nested sum. Without them a trial walk of `loop31` over an empty arena
-    reaches `tryPushNode` and runs out of 4,000,000 heartbeats in the side conditions of its loads.
-  * `loop31`'s invariant: no new node yet (`cur_new_node = none`). In one thread no
-    compare-exchange fails, so the body never runs twice.
-  * The search of the free list (`loop375`) and the unlinking of the best node: a segment of
-    `NodeLayout.Chain` between two nodes, with its split at a node.
-  * The new node's header is stored over plain bytes (`region_storePacked_wpts`, `region_store_wpts`;
-    its `undefined` words `region_storeBytesAll`).
+```
+{(own ⋆ fee φ) ⋆ plain} alloc ctx len k ra {r. allocPost len k φ r ⋆ plain}
+  for 0 < len, k < 64, fits len k := len + 2 ^ k ≠ 2 ^ 64 and CI.FitsUpTo (need len k) 3,
+  need len k := (2 ^ 63 + 2 ^ k + len + 42) * 3 / 2
+```
+
+for every child allocator `CI` that meets `CAllocSpec` through the module's vtable dispatch, one thread.
+
+* **The request bound** (decision 2026-12-24). `fits := True` is false for this `alloc`: the patch's guard lets
+  `n + alignment = 2 ^ 64` pass and the fast path computes `n + alignment - 1` from the left, checked, so an arena
+  with a node panics on `alloc(2 ^ 64 - 2 ^ k, 2 ^ k)` (kernel-checked, `ArenaSpecFixed/Bound.lean`: `client_overflow`
+  is the run, `not_fits_all` refutes every `CAllocSpec` whose `fits` takes 8 and `2 ^ 64 - 1` bytes at alignment 1).
+  `fits` leaves out exactly those requests (`Zig.nodeFits`); a longer one gets `null`. With `>=` in the
+  patch's guard and a new export the bound would go away.
+* **The child's bound** is a hypothesis of `alloc_spec`, as `reset`'s is: the arena asks the child for up to
+  `need len k` bytes (the old first node is at most `2 ^ 63` bytes), and no child here takes every `usize`
+  (the page allocator: `n + 8 + P ≤ 2 ^ 64`). It is not part of `fits`, so `free`, `resize`, `remap`, `reset`,
+  `deinit` and the creation keep their statements.
+* **`plain` on both sides.** The entry ticks (`Zig.tick`), which needs the thread's `plain`. `FAllocSpec.alloc` has no
+  `plain` in its precondition, and `own` cannot hold it: the creation triple would then have to supply it. So the
+  statement is the field framed by `plain`, not yet an `FAllocSpec` instance.
+* The walk (`ArenaSpecFixed/AllocInv.lean`, `AllocHead.lean`, `AllocFree.lean`, `Alloc.lean`, `AllocCt.lean`): contracts of the pure helpers
+  `nodeSizeFor` and `alignedIndex`, so that the walk has a word with a size fact in place of the nested sum;
+  the first node's tail; the child's `resize` of the first node (`CAllocSpec.resize_head`); the free list, searched as
+  segments and unlinked as lists told by their two ends (`NodeLayout.Ends`, `ZigLean/Sep/Inv/NodeList.lean`); a new node (`CAllocSpec.alloc_cown`). In one
+  thread no compare-exchange fails, so the loop's body never runs twice. Its loop invariants and the states between its parts are
+  written by hand (P09, part 3: the generator replaces them).
+
+The proof of `reset`:
+
 * `reset` (stock and patched): `{own e ⋆ epTok γ e 1} reset {own (e + 1) ⋆ epTok γ (e + 1) 1}`.
   **Ghost part done** (`node_releaseC`, from `bumps_release`): from `own e ⋆ epTok γ e 1` to the
   ledger at epoch `e + 1` with no grant and that epoch's whole token, the child with the reservoir,
@@ -465,7 +478,7 @@ Not proved yet, in order:
   location over the end of one grant and the start of the arena's node; before MM-21 that load
   threw `.unspecified`). The retaining modes, which reallocate a node when the child cannot
   resize it (`alloc` then plain header stores), are proved over `wpts` header words (above); the
-  arena's `alloc`, which makes nodes too, is still to be proved over them.
+  patched arena's `alloc`, which makes nodes too, is proved over them as well (`alloc_spec`).
   The whole epoch token shows that no grant is outstanding (`own_epTok_empty`), so every byte of
   every node is junk or the first node's tail (`BumpFacts.cov`) and turns back into a region
   (`EUpd.junkRegion`); `Upd.bump` mints the next epoch's token (the old one is dropped,
@@ -521,7 +534,8 @@ M01's theorems are stated over the translated `std.heap.ArenaAllocator` in the f
   grown in place, or replaced (`loop66_ct`).
 * the production-style session client: pending. It is to be proved once over `FAllocSpec` and a
   reset ledger for every allocator, and is blocked on `alloc`: the stock arena meets `FAllocSpec`'s
-  `alloc` for no child (O-E, O-B) and the patched arena's `alloc` is not proved yet.
+  `alloc` for no child (O-E, O-B) and the patched arena's
+  `alloc_spec` still carries `plain` on both sides.
 
 ### Limits
 

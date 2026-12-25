@@ -1358,9 +1358,10 @@ def BumpLayout.Starts (L : BumpLayout V) (vs : List V) (p : Ptr) : Prop :=
   obtain rfl : (L.buf v).blk = b := Option.some.inj ((hw.ok v (List.mem_cons_self ..)).1.blk.symm.trans hb)
   exact ((((AddrOf.known (A := (L.buf v).A)).sepL).sepL).sepR) m r rF hh h
 
-/-- The head's block reaches the region's end, when the regions' world is active. -/
-@[fsym_provider] theorem Reaches.bumps {b : BlockId} {P : FAssn} (hb : (L.buf v).ptr.block = some b)
-    (hw : Within (Zig.bumps L t (v :: vs) γ e ei) P) (ha : Active t P) :
+/-- The head's block reaches the region's end, when the regions' world is active (the atom comes first: it
+names the region whose block is asked). -/
+@[fsym_provider] theorem Reaches.bumps {b : BlockId} {P : FAssn}
+    (hw : Within (Zig.bumps L t (v :: vs) γ e ei) P) (hb : (L.buf v).ptr.block = some b) (ha : Active t P) :
     Reaches b ((L.buf v).ptr.off.toNat + (L.buf v).cap) P := fun m r rF hh hp => by
   obtain ⟨R, h⟩ := hw r hp
   obtain ⟨w, h⟩ := sep_ex.mp h

@@ -1002,19 +1002,28 @@ def Func.tupleFields? (f : Func) (v : Option Val) : Option (Array TyId) :=
       | some (.tuple fs) => some fs
       | _ => none
 
-/-- The spawn targets of `funcs`: each function that a `Thread.spawn` or an `Io.Group.async` runs,
+/-- The targets of `funcs` that the calls of `kinds` spawn: each function that such a call runs,
 with all captured argument types in source order, in first-use order. -/
-def spawnTargets (funcs : Array Func) : Array (String × Func × Array TyId) :=
+def callTargets (kinds : List ThreadFn) (funcs : Array Func) :
+    Array (String × Func × Array TyId) :=
   funcs.foldl (init := #[]) fun acc f => f.allInsts.foldl (init := acc) fun acc i =>
     match i.op with
     | .call (.func name _ (some sf)) args =>
-      if let some k := (threadFn? name f.ioModel).bind (·.spawnArgs?) then
+      if let some k := ((threadFn? name f.ioModel).filter kinds.contains).bind (·.spawnArgs?) then
         if acc.any (·.1 == sf) then acc else
         match f.tupleFields? (args[k]?) with
         | some fields => acc.push (sf, f, fields)
         | none => acc
       else acc
     | _ => acc
+
+/-- The spawn targets of `funcs`: each function that a `Thread.spawn` runs (`callTargets`). -/
+def spawnTargets : Array Func → Array (String × Func × Array TyId) := callTargets [.spawn]
+
+/-- The group targets of `funcs`: each function that a task of an `Io.Group` runs (`callTargets`).
+They are separate from `spawnTargets`: the task also leaves its group. -/
+def groupTargets : Array Func → Array (String × Func × Array TyId) :=
+  callTargets [.groupAsync, .groupConcurrent]
 
 /-- The future targets of `funcs`: each function that an `Io.async` runs, with its captured
 argument types in source order and the call's `Io.Future` result type, in first-use order
