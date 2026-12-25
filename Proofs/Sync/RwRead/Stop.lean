@@ -26,7 +26,7 @@ namespace Zig
 
 namespace RwRead
 
-open Conc Conc.Proto Zig Zig.FAssn
+open Conc Conc.Proto Zig Zig.FAssn Counted
 
 /-! ## The threads at the end -/
 
@@ -44,7 +44,7 @@ theorem Thr.allJoined {Y : ThreadId → Ph} {ts : Array ThreadRec} (h : Thr Y ts
 
 section Free
 
-variable [StructSite] {Tgt : Type} {wOf : Tgt → Option Ptr}
+variable [Site] {Tgt : Type} {wOf : Tgt → Option Ptr}
 
 /-- **At `done` `main` may free the `Shared`** (module doc): the block is live and a stack block
 (the base's pin), and its end races with no access: the writer is a child of `main` that `main`

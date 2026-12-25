@@ -87,7 +87,7 @@ def tailOf (work : Ptr → ConcM Tgt Unit) (ret : Except ErrName (BitVec 32) →
 end IoMutexCounterCode
 
 /-- The `std.Io` `mutexCounter`'s code in a program's generated code (module doc). -/
-structure IoMutexCounterCode (Tgt : Type) (ι : Type := Io) [Enc ι] [LawfulEnc ι] where
+structure IoMutexCounterCode (Tgt : Type) (ι : Type := Io) [Enc ι] [LawfulEnc ι] [Inhabited ι] where
   /-- `io` fills the `Counter` up to the mutex. -/
   ι_size : Enc.size ι = 16 := by rfl
   /-- The mutex the code calls; its contended value is the layout's. -/
@@ -119,7 +119,7 @@ namespace IoMutexCounterCode
 
 attribute [instance] IoMutexCounterCode.enc
 
-variable {Tgt ι : Type} [Enc ι] [LawfulEnc ι] (K : IoMutexCounterCode Tgt ι) (b : BlockId) (io : ι)
+variable {Tgt ι : Type} [Enc ι] [LawfulEnc ι] [Inhabited ι] (K : IoMutexCounterCode Tgt ι) (b : BlockId) (io : ι)
 
 /-- The layout of the instance's run at `io` whose `Counter` is block `b`. -/
 abbrev lo : Layout := ioLo b io (K.M.env io)

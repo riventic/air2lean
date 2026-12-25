@@ -32,6 +32,7 @@ namespace RwProd
 variable {Xc : Type} {b o : Nat} {R : (ThreadId → Xc) → FAssn}
   {R_plain : ∀ xs r, R xs r → r.know = Know.none ∧ r.gh = Ghost.unit}
   {R_fixed : ∀ xs, (R xs).FixedDom} {E : FClient Xc} {Sz : Nat} {K : BlockKind}
+  {c : Nat} {c_ok : c = 1 ∨ c = 2 ∨ c = 3}
 
 private theorem heap_l {a c : Res} {l : Zig.Loc} (h : a.heap l ≠ none) :
     (rsum a c).heap l ≠ none := by
@@ -47,7 +48,7 @@ private theorem heap_r {a c : Res} {l : Zig.Loc} (h : c.heap l ≠ none) :
 theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : ThreadId → Gh Xc}
     {m : Mem} {t : ThreadId} {e0 : BitVec 32}
     (ho : FOwned own rO m) (hkn : rO.know.Has E.env) (hjt : joinedB m t = false)
-    (ht : t < m.threads.size) (hown : ∀ u, u ≠ t → (M b o).own G m u = own u)
+    (ht : t < m.threads.size) (hown : ∀ u, u ≠ t → (M b o c c_ok).own G m u = own u)
     (hsplit : own t = rsum (G t).1.part
       (rsum (rsum rnil rWM) (rsum (rsum rCnt rWL) (rsum rYw (rsum rR rI)))))
     (hdP : FHeap.Disjoint (G t).1.part.heap
@@ -58,11 +59,11 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
     (hdBY : FHeap.Disjoint (rsum rCnt rWL).heap (rsum rYw (rsum rR rI)).heap)
     (hdY : FHeap.Disjoint rYw.heap (rsum rR rI).heap)
     (hdRI : FHeap.Disjoint rR.heap rI.heap)
-    (hWM : ∀ l, rWM.heap l ≠ none ↔ (M b o (Xc := Xc)).In l) (hWMk : rWM.know = Know.none)
+    (hWM : ∀ l, rWM.heap l ≠ none ↔ (M b o c c_ok (Xc := Xc)).In l) (hWMk : rWM.know = Know.none)
     (hWMg : rWM.gh = Ghost.unit)
-    (hWL : ∀ l, rWL.heap l ≠ none ↔ (L b o R).In l) (hWLk : rWL.know = Know.none)
+    (hWL : ∀ l, rWL.heap l ≠ none ↔ (L b o R c c_ok).In l) (hWLk : rWL.know = Know.none)
     (hWLg : rWL.gh = Ghost.unit)
-    (hYw : ∀ l, rYw.heap l ≠ none ↔ ((W b o R R_plain R_fixed).st.In l ∨
+    (hYw : ∀ l, rYw.heap l ≠ none ↔ ((W b o R R_plain R_fixed c c_ok).st.In l ∨
       ((C b o (Xc := Xc)).S.In l ∨ (C b o (Xc := Xc)).Ep.In l)))
     (hYwk : rYw.know = Know.none) (hYwg : rYw.gh = Ghost.unit)
     (hCnt : up (pts ((p b o).add 8) 8 (0 : BitVec 64)) rCnt)
@@ -76,18 +77,18 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
     (hblk : ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧ o + 40 ≤ blk.bytes.size ∧
       (blk.addr + o) % 8 = 0 ∧ blk.kind ≠ .constGlobal ∧ blk.kind.mappedLo ≤ o)
     (hat : ∀ l ∈ m.atomics, l.block = b → o + 40 ≤ l.off ∨ (l.off < o ∧ l.off + l.len ≤ o))
-    (hq : ∀ w ∈ m.waiters, (w.2 ≠ (M b o (Xc := Xc)).key m ∧ w.2 ≠ (L b o R).key m ∧
+    (hq : ∀ w ∈ m.waiters, (w.2 ≠ (M b o c c_ok (Xc := Xc)).key m ∧ w.2 ≠ (L b o R c c_ok).key m ∧
       w.2 ≠ (C b o (Xc := Xc)).Ep.key m) ∧ (G w.1).1.phA = .away ∧ (G w.1).1.phB = .away)
-    (hst : (W b o R R_plain R_fixed).st.Holds m (RwState.encode 0 0 false))
+    (hst : (W b o R R_plain R_fixed c c_ok).st.Holds m (RwState.encode 0 0 false))
     (hS0 : (C b o (Xc := Xc)).S.Holds m 0) (hE0 : (C b o (Xc := Xc)).Ep.Holds m e0)
-    (hM0 : (M b o (Xc := Xc)).U32 m 0) (hL0 : (L b o R).U32 m 0)
+    (hM0 : (M b o c c_ok (Xc := Xc)).U32 m 0) (hL0 : (L b o R c c_ok).U32 m 0)
     (hall : AllLeOn (fun u => (G u).1.phA ≠ .gone ∨ (G u).1.phB ≠ .gone) m (m.clocks[t]!))
     (hthr : E.T (fun u => (G u).2.x) m.threads)
     (hsh : ∀ e ∈ m.footprint, E.Rg e → VClock.le e.clock (m.clocks[t]!) = true →
       e.kind = .read ∨ AllLe m e.clock)
     (hio : ∃ r, E.Io r ∧ ∀ l fc, r.heap l = some fc → rI.heap l = some fc) :
-    ∃ rX, (M b o).Inv G rX m ∧
-      FLock.Pair.U (L b o R) ((W b o R R_plain R_fixed).Base E Sz K) G rX m := by
+    ∃ rX, (M b o c c_ok).Inv G rX m ∧
+      FLock.Pair.U (L b o R c c_ok) ((W b o R R_plain R_fixed c c_ok).Base E Sz K) G rX m := by
   obtain ⟨blk, hb, hlv, hsz, hal, hkd, hlo⟩ := hblk
   -- a word inside the lock's 40 bytes: no atomic location overlaps it
   have hin : ∀ v nb, o ≤ v → v + nb ≤ o + 40 → ∀ l ∈ m.atomics, l.block = b →
@@ -98,12 +99,12 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
   have hnp : ¬ RwPosted Prod.fst (fun u => sx (G u).2) := fun ⟨⟨u, hu⟩, _⟩ => by
     have h : (G u).2.w = .ww := hu
     rw [(hG u).1] at h; cases h
-  have hRB : (L b o R).R G rCnt := by
+  have hRB : (L b o R c c_ok).R G rCnt := by
     show (up (pts ((p b o).add 8) 8 (pv fun u => sx (G u).2)) ⋆ Pool R fun u => sx (G u).2) rCnt
     rw [show pv (fun u => sx (G u).2) = 0 by unfold pv; exact ite_eq_right hnp,
       show Pool R (fun u => sx (G u).2) = emp by unfold Pool; exact ite_eq_right hnp]
     exact sep_emp.mpr hCnt
-  obtain ⟨hi, hk⟩ := FLock.Pair.start (A := M b o) (B := L b o R) (G := G) (rLA := rnil)
+  obtain ⟨hi, hk⟩ := FLock.Pair.start (A := M b o c c_ok) (B := L b o R c c_ok) (G := G) (rLA := rnil)
     (rY := rsum rR rI) ho hjt ht hown hsplit hdP (fun _ => .inl rfl) hdAB hdB hdBY hdY hYw hYwk
     hYwg hWM hWMk hWMg hWL hWLk hWLg hphA hphB
     (fun u => (hG u).2.2.2.1) (fun u => (hG u).2.2.2.2)
@@ -144,29 +145,29 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
     (hYw l).mpr (.inr (.inl h))
   have hEin : ∀ l, (C b o (Xc := Xc)).Ep.In l → rYw.heap l ≠ none := fun l h =>
     (hYw l).mpr (.inr (.inr h))
-  have hstin : ∀ l, (W b o R R_plain R_fixed).st.In l → rYw.heap l ≠ none := fun l h =>
+  have hstin : ∀ l, (W b o R R_plain R_fixed c c_ok).st.In l → rYw.heap l ≠ none := fun l h =>
     (hYw l).mpr (.inl h)
   have hSE : ∀ l, (C b o (Xc := Xc)).S.In l → ¬ (C b o (Xc := Xc)).Ep.In l := fun l h h' => by
     have h1 : l.2 < o + 20 + 4 := h.2.2
     have h2 : o + 24 ≤ l.2 := h'.2.1
     omega
-  have hstS : ∀ l, (W b o R R_plain R_fixed).st.In l → ¬ (C b o (Xc := Xc)).S.In l :=
+  have hstS : ∀ l, (W b o R R_plain R_fixed c c_ok).st.In l → ¬ (C b o (Xc := Xc)).S.In l :=
     fun l h h' => by
       have h1 : l.2 < o + 8 := h.2.2
       have h2 : o + 20 ≤ l.2 := h'.2.1
       omega
-  have hstE : ∀ l, (W b o R R_plain R_fixed).st.In l → ¬ (C b o (Xc := Xc)).Ep.In l :=
+  have hstE : ∀ l, (W b o R R_plain R_fixed c c_ok).st.In l → ¬ (C b o (Xc := Xc)).Ep.In l :=
     fun l h h' => by
       have h1 : l.2 < o + 8 := h.2.2
       have h2 : o + 24 ≤ l.2 := h'.2.1
       omega
   -- the protocol's rest as the base reads it
-  have eX : rsum (cellsAt (fun l => (W b o R R_plain R_fixed).st.In l ∨
+  have eX : rsum (cellsAt (fun l => (W b o R R_plain R_fixed c c_ok).st.In l ∨
         ((C b o (Xc := Xc)).S.In l ∨ (C b o (Xc := Xc)).Ep.In l)) m) (rsum (rsum rR rI) rO) =
-      rsum ((W b o R R_plain R_fixed).st.cellsR m) (rsum rR
+      rsum ((W b o R R_plain R_fixed c c_ok).st.cellsR m) (rsum rR
         (rsum ((C b o (Xc := Xc)).S.cellsR m) (rsum ((C b o (Xc := Xc)).Ep.cellsR m)
           (rsum rI rO)))) := by
-    rw [cellsAt_or (P := (W b o R R_plain R_fixed).st.In), cellsAt_or (P := (C b o (Xc := Xc)).S.In)]
+    rw [cellsAt_or (P := (W b o R R_plain R_fixed c c_ok).st.In), cellsAt_or (P := (C b o (Xc := Xc)).S.In)]
     simp only [rsum_assoc]
     rw [rsum_left_comm (hcell _ rR fun l h => (hWoff l (hEin l h)).1),
       rsum_left_comm (hcell _ rR fun l h => (hWoff l (hSin l h)).1)]
@@ -177,19 +178,19 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
         AllLeOn (fun u => (G u).1.phA ≠ .gone ∨ (G u).1.phB ≠ .gone) m e.clock := fun V hV e he hh =>
     hown0 e he (.inl (Word.touches_of hh fun x h1 h2 =>
       Res.excl_of_heap (hYwT _ (hV (V.b, x) ⟨rfl, h1, h2⟩))))
-  obtain ⟨hstOk, hst1, hstV, -⟩ := Word.Ok.init (W := (W b o R R_plain R_fixed).st)
-    (A := fun u => (M b o).ph (G u) ≠ .gone)
+  obtain ⟨hstOk, hst1, hstV, -⟩ := Word.Ok.init (W := (W b o R R_plain R_fixed c c_ok).st)
+    (A := fun u => (M b o c c_ok).ph (G u) ≠ .gone)
     ⟨blk, hb, hlv, by show o + 8 ≤ _; omega, hal, hkd, hlo⟩
     (hin o 8 (Nat.le_refl o) (by omega)) hst
     fun e he hh => (htouch _ hstin e he hh).anti fun _ => .inl
   obtain ⟨hSOk, hS1, hSV, -⟩ := Word.Ok.init (W := (C b o (Xc := Xc)).S)
-    (A := fun u => (L b o R).ph (G u) ≠ .gone)
+    (A := fun u => (L b o R c c_ok).ph (G u) ≠ .gone)
     ⟨blk, hb, hlv, by show o + 20 + 4 ≤ _; omega, by show (blk.addr + (o + 20)) % 4 = 0; omega,
       hkd, by show _ ≤ o + 20; omega⟩
     (hin (o + 20) 4 (by omega) (by omega)) hS0
     fun e he hh => (htouch _ hSin e he hh).anti fun _ => .inr
   obtain ⟨hEOk, hE1, hEV, hEc⟩ := Word.Ok.init (W := (C b o (Xc := Xc)).Ep)
-    (A := fun u => (L b o R).ph (G u) ≠ .gone)
+    (A := fun u => (L b o R c c_ok).ph (G u) ≠ .gone)
     ⟨blk, hb, hlv, by show o + 24 + 4 ≤ _; omega, by show (blk.addr + (o + 24)) % 4 = 0; omega,
       hkd, by show _ ≤ o + 24; omega⟩
     (hin (o + 24) 4 (by omega) (by omega)) hE0
@@ -199,7 +200,7 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
   have hIO : FHeap.Disjoint rI.heap rO.heap := hOoff hIT
   have hlive := fun {l : Zig.Loc} => hi.rest_live (l := l)
   obtain ⟨r, hr, hsub⟩ := hio
-  have hbase := FRw.Base.start (W := W b o R R_plain R_fixed) (E := E) (Sz := Sz) (K := K) (G := G)
+  have hbase := FRw.Base.start (W := W b o R R_plain R_fixed c c_ok) (E := E) (Sz := Sz) (K := K) (G := G)
     (rF := rR) (rO := rsum ((C b o (Xc := Xc)).S.cellsR m)
       (rsum ((C b o (Xc := Xc)).Ep.cellsR m) (rsum rI rO))) (e0 := e0)
     (fun u => (hG u).1) (fun u => (hG u).2.1) (fun u => (hG u).2.2.1)

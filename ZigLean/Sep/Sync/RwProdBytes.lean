@@ -30,6 +30,7 @@ namespace RwProd
 variable {Xc : Type} {b o : Nat} {R : (ThreadId → Xc) → FAssn}
   {R_plain : ∀ xs r, R xs r → r.know = Know.none ∧ r.gh = Ghost.unit}
   {R_fixed : ∀ xs, (R xs).FixedDom} {E : FClient Xc} {Sz : Nat} {K : BlockKind}
+  {c : Nat} {c_ok : c = 1 ∨ c = 2 ∨ c = 3}
 
 /-- The pointer `k` bytes after the block's start. -/
 theorem p_add (b k : Nat) : (p b 0).add (k : Int) = p b k := by simp [p, Ptr.add]
@@ -62,7 +63,7 @@ theorem start_bytes {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId}
     (hsh : ∀ e ∈ m.footprint, E.Rg e → VClock.le e.clock (m.clocks[t]!) = true →
       e.kind = .read ∨ AllLe m e.clock) :
     ∃ rM, Q rM ∧ ∀ (G : ThreadId → Gh Xc) (I : FAssn), (G t).1.part = rM →
-      (∀ u, u ≠ t → (M b o).own G m u = own u) →
+      (∀ u, u ≠ t → (M b o c c_ok).own G m u = own u) →
       (∀ r, (up (bytesAt (p b 0) A Sz K (bs.extract 0 o)) ⋆
           up (bytesAt (p b (o + 40)) A Sz K (bs.extract (o + 40) bs.size))) r →
         (R (fun u => (G u).2.x) ⋆ I) r) →
@@ -73,12 +74,12 @@ theorem start_bytes {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId}
         joinedB m u = false) ∨ (G u).1.phA = .gone) →
       (∀ u, (((G u).1.phB = .out ∨ (G u).1.phB = .away) ∧ u < m.threads.size ∧
         joinedB m u = false) ∨ (G u).1.phB = .gone) →
-      (∀ w ∈ m.waiters, (w.2 ≠ (M b o (Xc := Xc)).key m ∧ w.2 ≠ (L b o R).key m ∧
+      (∀ w ∈ m.waiters, (w.2 ≠ (M b o c c_ok (Xc := Xc)).key m ∧ w.2 ≠ (L b o R c c_ok).key m ∧
         w.2 ≠ (C b o (Xc := Xc)).Ep.key m) ∧ (G w.1).1.phA = .away ∧ (G w.1).1.phB = .away) →
       AllLeOn (fun u => (G u).1.phA ≠ .gone ∨ (G u).1.phB ≠ .gone) m (m.clocks[t]!) →
       E.T (fun u => (G u).2.x) m.threads →
-      ∃ rX, (M b o).Inv G rX m ∧
-        FLock.Pair.U (L b o R) ((W b o R R_plain R_fixed).Base E Sz K) G rX m := by
+      ∃ rX, (M b o c c_ok).Inv G rX m ∧
+        FLock.Pair.U (L b o R c c_ok) ((W b o R R_plain R_fixed c c_ok).Base E Sz K) G rX m := by
   -- the block and its bytes
   obtain ⟨blk, hb, hlv, hA, hSz, hKd, hx⟩ :=
     ho.bytesOf ht (rfl : (p b 0).block = some b) (by omega) hF

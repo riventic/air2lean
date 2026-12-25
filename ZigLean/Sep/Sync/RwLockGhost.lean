@@ -11,7 +11,8 @@ thread's places in the rwlock's, the condition's and the semaphore's code and th
 `RwX`), for a reader/writer lock at byte `o` of block `b` in the layout of `Io.RwLock` (the state
 word at `o`, the semaphore at `o + 8`: its count at `o + 8`, its mutex at `o + 16`, its
 condition's state and epoch at `o + 20` and `o + 24`; the outer mutex at `o + 32`) that protects
-any resource `R` of the client parts.
+any resource `R` of the client parts, with any contended value `c` of its mutexes (`Io.Mutex`: 2, the
+default; `Thread.Mutex` on Linux: 3).
 
 - `RwProd.M`, `RwProd.L`: the outer mutex (`FLock.prodA`; it protects nothing, and its holder may
   sleep at the semaphore's mutex and at the epoch) and the semaphore's mutex (`FLock.prodB`; the
@@ -67,13 +68,15 @@ noncomputable def RL (b o : Nat) (R : (ThreadId → Xc) → FAssn) (Y : ThreadId
 
 /-- The outer mutex: it protects nothing; its holder may sleep at the semaphore's mutex and at
 the epoch. -/
-abbrev M (b o : Nat) : FLock (Gh Xc) :=
+abbrev M (b o : Nat) (c : Nat := 2) (c_ok : c = 1 ∨ c = 2 ∨ c = 3 := by decide) :
+    FLock (Gh Xc) :=
   FLock.prodA b (o + 32) (fun _ => emp)
-    (fun q => q = ⟨some b, ((o + 16 : Nat) : Int)⟩ ∨ q = ⟨some b, ((o + 24 : Nat) : Int)⟩)
+    (fun q => q = ⟨some b, ((o + 16 : Nat) : Int)⟩ ∨ q = ⟨some b, ((o + 24 : Nat) : Int)⟩) c c_ok
 
 /-- The semaphore's mutex. -/
-noncomputable abbrev L (b o : Nat) (R : (ThreadId → Xc) → FAssn) : FLock (Gh Xc) :=
-  FLock.prodB b (o + 16) (RL b o R)
+noncomputable abbrev L (b o : Nat) (R : (ThreadId → Xc) → FAssn) (c : Nat := 2)
+    (c_ok : c = 1 ∨ c = 2 ∨ c = 3 := by decide) : FLock (Gh Xc) :=
+  FLock.prodB b (o + 16) (RL b o R) (c := c) (c_ok := c_ok)
 
 /-- The condition: its place is `RwX.c`; the threads at `pst` signal. -/
 def C (b o : Nat) : FCond (Gh Xc) where
@@ -90,8 +93,9 @@ def C (b o : Nat) : FCond (Gh Xc) where
   sx_set _ _ := Iff.rfl
 
 /-- The semaphore: its place is `RwX.sp`; only the writer at `ww` waits. -/
-noncomputable def S (b o : Nat) (R : (ThreadId → Xc) → FAssn) :
-    FSem (Gh Xc) (RwPh × Xc) (L b o R) (C b o) where
+noncomputable def S (b o : Nat) (R : (ThreadId → Xc) → FAssn) (c : Nat := 2)
+    (c_ok : c = 1 ∨ c = 2 ∨ c = 3 := by decide) :
+    FSem (Gh Xc) (RwPh × Xc) (L b o R c c_ok) (C b o) where
   ph g := g.2.sp
   set g s := (g.1, { g.2 with sp := s })
   ph_set _ _ := rfl
@@ -126,8 +130,9 @@ noncomputable def S (b o : Nat) (R : (ThreadId → Xc) → FAssn) :
 /-- The reader/writer lock: its place is `RwX.w`, the client's part `RwX.x`. -/
 noncomputable def W (b o : Nat) (R : (ThreadId → Xc) → FAssn)
     (R_plain : ∀ xs r, R xs r → r.know = Know.none ∧ r.gh = Ghost.unit)
-    (R_fixed : ∀ xs, (R xs).FixedDom) :
-    FRw (Gh Xc) Xc (RwPh × Xc) (M b o) (L b o R) (C b o) (S b o R) where
+    (R_fixed : ∀ xs, (R xs).FixedDom) (c : Nat := 2)
+    (c_ok : c = 1 ∨ c = 2 ∨ c = 3 := by decide) :
+    FRw (Gh Xc) Xc (RwPh × Xc) (M b o c c_ok) (L b o R c c_ok) (C b o) (S b o R c c_ok) where
   ph g := g.2.w
   set g a := (g.1, { g.2 with w := a })
   ph_set _ _ := rfl
@@ -172,25 +177,26 @@ def okS (g : Gh Xc) : Prop := g.2.c.busy = false ∧ (g.2.sp = .out ∨ g.2.sp =
 variable {b o : Nat} {R : (ThreadId → Xc) → FAssn}
   {R_plain : ∀ xs r, R xs r → r.know = Know.none ∧ r.gh = Ghost.unit}
   {R_fixed : ∀ xs, (R xs).FixedDom} {E : FClient Xc} {Sz : Nat} {K : BlockKind} {Tgt : Type}
+  {c : Nat} {c_ok : c = 1 ∨ c = 2 ∨ c = 3}
   {P : Proto Tgt (Gh Xc)}
 
 /-- **The reader/writer protocol over the product ghost value** (module doc): `FRw.Base.fits`
 with the laws of the places by `rfl`. -/
 theorem fits
-    (inv : ∀ G m, P.inv G m ↔ ∃ rX, (M b o).Inv G rX m ∧
-      FLock.Pair.U (L b o R) ((W b o R R_plain R_fixed).Base E Sz K) G rX m)
+    (inv : ∀ G m, P.inv G m ↔ ∃ rX, (M b o c c_ok).Inv G rX m ∧
+      FLock.Pair.U (L b o R c c_ok) ((W b o R R_plain R_fixed c c_ok).Base E Sz K) G rX m)
     (fin : ∀ g, P.fin g → g.1.phA = .gone ∧ g.1.phB = .gone ∧ g.2.w = .out ∧ g.2.c = .out ∧
       g.2.sp = .out)
     (joins : ∀ g, P.joins g → g.1.phA = .out ∧ g.1.phB = .out ∧ g.2.w = .out ∧ g.2.c = .out ∧
       g.2.sp = .out)
     (hRoff : ∀ xs r l, R xs r → ((C b o (Xc := Xc)).S.In l ∨ (C b o (Xc := Xc)).Ep.In l) →
       r.heap l = none)
-    (hIo : ∀ r l, E.Io r → (W b o R R_plain R_fixed).Lk l → r.heap l = none) :
-    (W b o R R_plain R_fixed).Fits P
-      (FLock.Pair.U (L b o R) ((W b o R R_plain R_fixed).Base E Sz K))
-      (FLock.Pair.U (M b o) ((W b o R R_plain R_fixed).Base E Sz K)) (fun _ => True) okS := by
+    (hIo : ∀ r l, E.Io r → (W b o R R_plain R_fixed c c_ok).Lk l → r.heap l = none) :
+    (W b o R R_plain R_fixed c c_ok).Fits P
+      (FLock.Pair.U (L b o R c c_ok) ((W b o R R_plain R_fixed c c_ok).Base E Sz K))
+      (FLock.Pair.U (M b o c c_ok) ((W b o R R_plain R_fixed c c_ok).Base E Sz K)) (fun _ => True) okS := by
   have hpl : ∀ g : Gh Xc, g.2.c = .out → g.2.sp = .out →
-      (S b o R).place.ph g = (.out, .out) := fun g hc hs => Prod.ext hc hs
+      (S b o R c c_ok).place.ph g = (.out, .out) := fun g hc hs => Prod.ext hc hs
   refine FRw.Base.fits inv (fun g h => (fin g h).1) (fun g h => (joins g h).1)
     (fun g h => (fin g h).2.1) (fun g h => (joins g h).2.1)
     (fun g h => ⟨(fin g h).2.2.1, hpl g (fin g h).2.2.2.1 (fin g h).2.2.2.2⟩)
@@ -205,17 +211,17 @@ theorem fits
     (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun G t q r h => ?_)
     (fun _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
     (fun _ _ => rfl) (fun _ _ => rfl)
-  have e : (fun u => (upd G t ((S b o R).place.set (G t) q) u).2.w) = fun u => (G u).2.w := by
+  have e : (fun u => (upd G t ((S b o R c c_ok).place.set (G t) q) u).2.w) = fun u => (G u).2.w := by
     funext u; unfold upd; split
     · rename_i e; subst e; rfl
     · rfl
-  have e' : (fun u => (upd G t ((S b o R).place.set (G t) q) u).2.x) = fun u => (G u).2.x := by
+  have e' : (fun u => (upd G t ((S b o R c c_ok).place.set (G t) q) u).2.x) = fun u => (G u).2.x := by
     funext u; unfold upd; split
     · rename_i e; subst e; rfl
     · rfl
-  have e2 : (fun u => sx (upd G t ((S b o R).place.set (G t) q) u).2) = fun u => sx (G u).2 :=
+  have e2 : (fun u => sx (upd G t ((S b o R c c_ok).place.set (G t) q) u).2) = fun u => sx (G u).2 :=
     funext fun u => Prod.ext (congrFun e u) (congrFun e' u)
-  show RL b o R (fun u => (upd G t ((S b o R).place.set (G t) q) u).2) r
+  show RL b o R (fun u => (upd G t ((S b o R c c_ok).place.set (G t) q) u).2) r
   unfold RL
   rw [e2]
   exact h

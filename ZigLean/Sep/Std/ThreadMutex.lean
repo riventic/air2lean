@@ -166,6 +166,13 @@ structure UnitFrame (Tgt : Type) where
 
 attribute [instance] UnitFrame.inh
 
+/-- A function that only calls another one is that function, so a contract over the called function's
+code serves the caller too. -/
+theorem UnitFrame.wrapOf_eq (F : UnitFrame Tgt) (inner : Ptr → ConcM Tgt Unit) (p : Ptr) :
+    ThreadMutexCode.wrapOf (σ := F.σ) inner F.ret F.fin p = inner p := by
+  simp only [ThreadMutexCode.wrapOf, callC, StateT.run'_eq, StateT.run_bind, StateT.run_lift,
+    StateT.run_pure, bind_assoc, pure_bind, map_pure, map_bind, F.fin_ret, bind_pure_unit, bind_pure]
+
 /-- `Thread.Mutex`'s (`FutexImpl`) code in a program's generated code (module doc). -/
 structure ThreadMutexCode (Tgt : Type) where
   /-- `Thread.Mutex` with the word `w`: the word is the whole value. -/

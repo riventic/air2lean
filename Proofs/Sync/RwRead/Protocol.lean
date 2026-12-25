@@ -1,3 +1,4 @@
+import Proofs.Shared.Counted.Site
 import ZigLean.Sep.Sync.RwLockGhost
 import ZigLean.Sep.Sync.StructRest
 import ZigLean.Sep.Thread.Share
@@ -10,9 +11,11 @@ import ZigLean.Sep.Thread.ThreadFacts
 programs is the same code): `main` spawns a writer, which adds 1 two times to a counter `n`, each
 time between `lockUncancelable` and `unlock` of an `Io.RwLock`; `main` reads `n` between
 `lockSharedUncancelable` and `unlockShared`, joins the writer, and (`rwLockRead`) reads `n` again.
-The `Shared` (block `StructSite.b`, 64 bytes, align 8, a stack block): `io` at 0, the lock at 16
-(its state word at 16, its semaphore's count at 24, the semaphore's mutex at 32, its condition's
-state and epoch at 36 and 40, the outer mutex at 48), `n` at 56.
+The same programs over `Thread.RwLock` (0.15.2, 0.14.1: `tests/roadmap/thread-rwlock`) differ in the
+`Shared`'s layout only, which `Counted.Site` gives. The `Shared` (block `StructSite.b`, `so + 48` bytes,
+align 8, a stack block): `io` before the lock (`so = 16` bytes, or none), the lock at `so` (its state
+word at `so`, its semaphore's count at `so + 8`, the semaphore's mutex at `so + 16`, its condition's
+state and epoch at `so + 20` and `so + 24`, the outer mutex at `so + 32`), `n` at `so + 40`.
 
 This file is the protocol of both programs for every implementation of the lock (`RwLockImpl`):
 the proof uses only the contract, at the instance every client can take (`RwProd`,
@@ -36,7 +39,7 @@ the proof uses only the contract, at the instance every client can take (`RwProd
 namespace Zig
 namespace RwRead
 
-open Conc Conc.Proto Zig Zig.FAssn
+open Conc Conc.Proto Zig Zig.FAssn Counted
 
 /-- Where a thread is in the program (module doc). -/
 inductive Ph where
@@ -129,15 +132,15 @@ theorem Thr.step {Y Y' : ThreadId → Ph} {ts : Array ThreadRec} (h : Thr Y ts) 
 
 /-! ## The `Shared`, its lock and the program's facts -/
 
-variable [StructSite]
+variable [Site]
 
 /-- The `Shared` (block `StructSite.b`). -/
 def cPtr : Ptr := sPtr
 /-- `n`. -/
-def nPtr : Ptr := cPtr.add 56
+def nPtr : Ptr := cPtr.add ((Site.so + 40 : Nat) : Int)
 
 theorem o0 : cPtr.off.toNat = 0 := by simp [cPtr]
-theorem o56 : nPtr.off.toNat = 56 := by simp [nPtr, cPtr, Ptr.add]
+theorem oN : nPtr.off.toNat = Site.so + 40 := by simp [nPtr, cPtr, Ptr.add]; omega
 
 /-- The protected resource: `n`, with the writer's increments. -/
 def R (Y : ThreadId → Ph) : FAssn := up (pts nPtr 4 (BitVec.ofNat 32 (cnt Y)))
@@ -147,26 +150,26 @@ theorem R_plain : ∀ (Y : ThreadId → Ph) (r : Res), R Y r → r.know = Know.n
 
 theorem R_fixed : ∀ Y : ThreadId → Ph, (R Y).FixedDom := fun _ => fixedDom_pts
 
-/-- The bytes of `n`: `56 .. 60` of the `Shared`. -/
+/-- The bytes of `n`: 4 at `so + 40` of the `Shared`. -/
 theorem R_heap {Y : ThreadId → Ph} {r : Res} (h : R Y r) (l : Zig.Loc) :
-    r.heap l ≠ none ↔ l.1 = StructSite.b ∧ 56 ≤ l.2 ∧ l.2 < 60 := by
+    r.heap l ≠ none ↔ l.1 = StructSite.b ∧ Site.so + 40 ≤ l.2 ∧ l.2 < Site.so + 44 := by
   obtain ⟨A, S, K, bs, ⟨-, hs, -, -⟩, hb⟩ := FTotalTriple.up_pts_iff_bytesAt.mp h
   have e : Enc.size (BitVec 32) = 4 := rfl
-  rw [up_bytesAt_some hb (b := StructSite.b) rfl l, hs, o56, e]
+  rw [up_bytesAt_some hb (b := StructSite.b) rfl l, hs, oN, e]
 
-/-- The reader/writer lock of the `Shared`: at its byte 16, protecting `n`. -/
-noncomputable abbrev W : FRw Gh Ph (RwPh × Ph) (RwProd.M StructSite.b 16)
-    (RwProd.L StructSite.b 16 R) (RwProd.C StructSite.b 16) (RwProd.S StructSite.b 16 R) :=
-  RwProd.W StructSite.b 16 R R_plain R_fixed
+/-- The reader/writer lock of the `Shared`: at `so`, protecting `n`. -/
+noncomputable abbrev W : FRw Gh Ph (RwPh × Ph) (RwProd.M StructSite.b Site.so Site.c Site.c_ok)
+    (RwProd.L StructSite.b Site.so R Site.c Site.c_ok) (RwProd.C StructSite.b Site.so) (RwProd.S StructSite.b Site.so R Site.c Site.c_ok) :=
+  RwProd.W StructSite.b Site.so R R_plain R_fixed Site.c Site.c_ok
 
-/-- The bytes of `io` (`0 .. 16` of the `Shared`), which decode to `io`, at the `Shared`'s
-8-aligned address. -/
+/-- The bytes of the `Shared` before the lock, at the `Shared`'s 8-aligned address: they decode to
+`io`, or there are none. -/
 def IoB (r : Res) : Prop :=
-  ∃ A bs, A % 8 = 0 ∧ bs.size = 16 ∧ Enc.decode bs = pure (⟨⟩ : Io) ∧
-    up (bytesAt cPtr A 64 .stack bs) r
+  ∃ A bs, A % 8 = 0 ∧ bs.size = Site.so ∧ (Site.so = 16 → Enc.decode bs = pure (⟨⟩ : Io)) ∧
+    up (bytesAt cPtr A (Site.so + 48) .stack bs) r
 
 theorem IoB.heap {r : Res} (h : IoB r) (l : Zig.Loc) :
-    r.heap l ≠ none ↔ l.1 = StructSite.b ∧ l.2 < 16 := by
+    r.heap l ≠ none ↔ l.1 = StructSite.b ∧ l.2 < Site.so := by
   obtain ⟨A, bs, -, hs, -, hb⟩ := h
   rw [up_bytesAt_some hb (b := StructSite.b) rfl l, hs, o0]
   exact ⟨fun ⟨a, _, c⟩ => ⟨a, by omega⟩, fun ⟨a, c⟩ => ⟨a, Nat.zero_le _, by omega⟩⟩
@@ -174,20 +177,20 @@ theorem IoB.heap {r : Res} (h : IoB r) (l : Zig.Loc) :
 /-- **The program's facts**: the threads, the read-shared bytes of `io`, and the lock's
 environment. -/
 def E : FClient Ph :=
-  FClient.pre Thr StructSite.b 16 IoB
+  FClient.pre Thr StructSite.b Site.so IoB
     (fun _ h x hx => (h.heap (StructSite.b, x)).mpr ⟨rfl, hx⟩) StructSite.env
 
 /-- `n` has no byte of the condition's words (`RwProd.fits`'s `hRoff`). -/
 theorem R_off (Y : ThreadId → Ph) (r : Res) (l : Zig.Loc) (h : R Y r)
-    (hl : (RwProd.C StructSite.b 16 (Xc := Ph)).S.In l ∨
-      (RwProd.C StructSite.b 16 (Xc := Ph)).Ep.In l) :
+    (hl : (RwProd.C StructSite.b Site.so (Xc := Ph)).S.In l ∨
+      (RwProd.C StructSite.b Site.so (Xc := Ph)).Ep.In l) :
     r.heap l = none := by
   refine Classical.byContradiction fun hn => ?_
   obtain ⟨-, h1, -⟩ := (R_heap h l).mp hn
   rcases hl with ⟨-, -, h4⟩ | ⟨-, -, h4⟩
-  · have h4' : l.2 < 16 + 20 + 4 := h4
+  · have h4' : l.2 < Site.so + 20 + 4 := h4
     omega
-  · have h4' : l.2 < 16 + 24 + 4 := h4
+  · have h4' : l.2 < Site.so + 24 + 4 := h4
     omega
 
 /-- The bytes of `io` are none of the bytes the lock's code changes (`RwProd.fits`'s `hIo`). -/
@@ -195,11 +198,11 @@ theorem io_off (r : Res) (l : Zig.Loc) (h : E.Io r) (hk : W.Lk l) : r.heap l = n
   refine Classical.byContradiction fun hn => ?_
   obtain ⟨-, h1⟩ := (IoB.heap h l).mp hn
   rcases hk with ⟨-, h3, -⟩ | ⟨-, h3, -⟩ | ⟨-, h3, -⟩ | ⟨Y, r', hR, hr'⟩
-  · have h3' : 16 ≤ l.2 := h3
+  · have h3' : Site.so ≤ l.2 := h3
     omega
-  · have h3' : 16 + 20 ≤ l.2 := h3
+  · have h3' : Site.so + 20 ≤ l.2 := h3
     omega
-  · have h3' : 16 + 24 ≤ l.2 := h3
+  · have h3' : Site.so + 24 ≤ l.2 := h3
     omega
   · have := ((R_heap hR l).mp hr').2.1
     omega
@@ -222,8 +225,8 @@ variable {Tgt : Type}
 
 /-- The protocol, in strict mode; `wOf` reads the writer's argument from a spawn target. -/
 noncomputable def proto (wOf : Tgt → Option Ptr) : Proto Tgt Gh where
-  inv G m := ∃ rX, (RwProd.M StructSite.b 16).Inv G rX m ∧
-    FLock.Pair.U (RwProd.L StructSite.b 16 R) (W.Base E 64 .stack) G rX m
+  inv G m := ∃ rX, (RwProd.M StructSite.b Site.so Site.c Site.c_ok).Inv G rX m ∧
+    FLock.Pair.U (RwProd.L StructSite.b Site.so R Site.c Site.c_ok) (W.Base E (Site.so + 48) .stack) G rX m
   init tgt g := wOf tgt = some cPtr ∧ ∃ rp, plain rp ∧ g = gO rp (.wr 0)
   fin g := g.1.phA = .gone ∧ g.1.phB = .gone ∧ g.2 = { x := .fin } ∧
     ∀ l, g.1.part.shared l = none
@@ -234,8 +237,8 @@ variable {wOf : Tgt → Option Ptr}
 
 /-- **The protocol has the reader/writer lock** (`RwProd.fits`). -/
 theorem fits : W.Fits (proto wOf)
-    (FLock.Pair.U (RwProd.L StructSite.b 16 R) (W.Base E 64 .stack))
-    (FLock.Pair.U (RwProd.M StructSite.b 16) (W.Base E 64 .stack)) (fun _ => True) RwProd.okS :=
+    (FLock.Pair.U (RwProd.L StructSite.b Site.so R Site.c Site.c_ok) (W.Base E (Site.so + 48) .stack))
+    (FLock.Pair.U (RwProd.M StructSite.b Site.so Site.c Site.c_ok) (W.Base E (Site.so + 48) .stack)) (fun _ => True) RwProd.okS :=
   RwProd.fits (fun _ _ => Iff.rfl)
     (fun g h => ⟨h.1, h.2.1, by rw [h.2.2.1], by rw [h.2.2.1], by rw [h.2.2.1]⟩)
     (fun g h => ⟨h.1, h.2.1, by rw [h.2.2], by rw [h.2.2], by rw [h.2.2]⟩) R_off io_off
