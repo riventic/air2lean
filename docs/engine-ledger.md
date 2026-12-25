@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 271 rows, 46 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 271 rows, 45 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -32,7 +32,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [70d](#row-70d) | Conc/Returns: no client yet | csl/T-term | - | first client: a turn-counting protocol proof (T-term, research C13); if T-term is dropped, delete with Proto.cost. |
 | [arena-resize-update-cost](#row-arena-resize-update-cost) | (perf) whole-state updates at every return: the arena's resize | arena-gen (arena macros -> fsym) | - | - |
 | [carve-size-probes](#row-carve-size-probes) | A carve's size probes searched the case facts of other regions | arena-retain (retaining reset over wpts headers) | - | - |
-| [golden-schema-12](#row-golden-schema-12) | the committed schema-11 goldens migrate to schema 12, so their residual goals and counterexample sites get Zig source spans | P08 lane p08-diag (2026-12-17; coordinator: not part of P08, sequenced separately) | - | - |
 | [naming-simprocs-cost](#row-naming-simprocs-cost) | the name-keeping normalization costs no more than the lemmas it replaces | P08 lane p08-diag (2026-12-17; coordinator: record, do not work around) | - | - |
 | [cond-start-anywhere](#row-cond-start-anywhere) | a condition's start at any point of a program: `FCond.Inv.start` asks an empty futex queue and the condition's words `Ok` at every thread | lane lock-start (2026-11-25), the rest of #lock-start-anywhere; `FRw.Base.start` (RwLockStart.lean) and `RwProd.start` (RwProdStart.lean) inherit it | - | - |
 | [lock-start-under-sleeper](#row-lock-start-under-sleeper) | a lock's start while a thread already sleeps at an unrelated futex: `LockWord.Queue` keeps the sleeper live, so its clock must cover the lock's creating stores | lane cond-start-anywhere (2026-12-22), the rest of #lock-start-anywhere | - | - |
@@ -208,6 +207,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [P09-E4](#row-p09-e4) | @[fsym_inv] loop-invariant registry |
 | [P09-E5](#row-p09-e5) | @[fsym_upd] ghost-update registry keyed by heads, tried at returns |
 | [residual-air-site](#row-residual-air-site) | a residual goal names its AIR instruction, so a failed obligation maps to its Zig file and line |
+| [golden-schema-12](#row-golden-schema-12) | the committed schema-11 goldens migrate to schema 12, so their residual goals and counterexample sites get Zig source spans |
 | [lock-start-anywhere](#row-lock-start-anywhere) | a lock's start at any point of a program: the clock, waiter and atomics premises of `FLock.Inv.make` range over the whole machine |
 | [list-walk-step](#row-list-walk-step) | a list walk's step from its invariant: split the ghost list by the cursor's test, unfold and fold the list |
 | [arith-atom-congruence](#row-arith-atom-congruence) | arithmetic congruence of library atoms (counter-dependent sums) |
@@ -1711,9 +1711,9 @@ Request: Each residual's origin carries the canonical AIR instruction id (and fu
 <a id="row-golden-schema-12"></a>
 ### #golden-schema-12 the committed schema-11 goldens migrate to schema 12, so their residual goals and counterexample sites get Zig source spans
 
-Status: **open**. Requester: P08 lane p08-diag (2026-12-17; coordinator: not part of P08, sequenced separately).
+Status: **closed**. Requester: P08 lane p08-diag (2026-12-17; coordinator: not part of P08, sequenced separately).
 
-Progress: The goldens are migrated: all 1587 AIR files under `tests/golden` are schema 12 with `src` (2026-12-23). Open: 49 schema-11 fixture files under `tests/roadmap` (aggregate-casts 14, undef-locals 9, air-semantics 8, try-pointers 7, undef-operands 5, global-init 4, packed-casts 1, profiles 1; most are hand-written AIR for a Zig source that the README quotes, so an `exports.json` can replace them) and the schema-11 path (`legacy-abi64-le`, its comparison receipts), which stays while a committed input needs it.
+Historical note: The goldens are migrated: all AIR files under `tests/golden` are schema 12 with `src` (2026-12-23). DONE (PR #1470): the 49 schema-11 files under `tests/roadmap` are gone. 42 were replaced by patched-compiler exports (`exports.json`, `exports.lock.json`) or removed in favour of exports that existed or a small edit of one made in the check script; the `air-semantics` `clique` and `panic` fixtures stay hand-written, now schema 12, because their panic handler calls back into the program, which no compiler emits. The only committed schema-11 AIR file left is `tests/roadmap/profiles/legacy.json`, which tests the legacy profile. The `legacy-abi64-le` path and its comparison receipts stay: besides that file, the test suites build schema-11 AIR in memory (`Pipeline.lean`/`Cases.lean` generators and the Python CLI tests under `tests/roadmap`, `scripts/project.py` for a legacy manifest profile).
 
 Request: Re-export every golden example with the newest patched compiler of its version at schema 12 (with `src`), regenerate the translations and certificates by `scripts/regen.sh`, and retire the schema-11 receipt path where no committed input needs it.
 
