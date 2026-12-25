@@ -286,6 +286,16 @@ def mainEnds (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (
   if s.detachedRuns s.mem then tail env dispatch o (v, s.mem) fuel { s with main := .done }
   else (some (.ok (v, s.mem)), s.trace)
 
+/-- With no other thread, none runs detached. -/
+theorem detachedRuns_solo {s : State Tgt α} (m : Mem) (hk : s.kids = #[]) : s.detachedRuns m = false := by
+  unfold State.detachedRuns; rw [Array.any_eq_false]; intro i hi; simp [hk] at hi
+
+/-- With no other thread, `main`'s end is the run's end. -/
+theorem mainEnds_solo (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (fuel : Nat) (v : α)
+    {s : State Tgt α} (hk : s.kids = #[]) :
+    mainEnds env dispatch o fuel v s = (some (.ok (v, s.mem)), s.trace) := by
+  simp [mainEnds, detachedRuns_solo s.mem hk]
+
 /-- Pick one ready thread and run its turn. The runner continues with the new state,
 while the fairness trace records both the thread and the state. -/
 @[inline] def nextWith {β : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat)

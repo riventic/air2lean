@@ -67,14 +67,6 @@ theorem settle_kids {t : ThreadId} {s s' : State Tgt α} {n : Nat} {tree : CoN T
   · split at h <;> cases h; rfl
   · cases h; rfl
 
-/-- With no other thread, `main`'s end is the run's end. -/
-theorem mainEnds_solo (env : Env) (d : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (f : Nat) (v : α)
-    {s : State Tgt α} (hk : s.kids = #[]) :
-    mainEnds env d o f v s = (some (.ok (v, s.mem)), s.trace) := by
-  have hd : s.detachedRuns s.mem = false := by
-    unfold State.detachedRuns; rw [Array.any_eq_false]; intro i hi; simp [hk] at hi
-  simp [mainEnds, hd]
-
 theorem leaf_solo (env : Env) (d : Tgt → ConcM Tgt Unit) (f n : Nat) (v : α) (m : Mem) (s : State Tgt α)
     (hk : s.kids = #[]) :
     (match settle 0 s (CoN.leaf (some (.ok (v, m))) : CoN Tgt (α × Mem) n) with
@@ -82,9 +74,7 @@ theorem leaf_solo (env : Env) (d : Tgt → ConcM Tgt Unit) (f n : Nat) (v : α) 
       | .ok (_, some v, s') => some (.ok (v, s'.mem))
       | .ok (ts, none, s') => (go env d (fun _ => 0) f { s' with main := ts }).1) =
       seqTree (CoN.leaf (some (.ok (v, m))) : CoN Tgt (α × Mem) n) := by
-  have hd : s.detachedRuns m = false := by
-    unfold State.detachedRuns; rw [Array.any_eq_false]; intro i hi; simp [hk] at hi
-  have hl : s.leaks m = m.unjoined := by simp [State.leaks, hd]
+  have hl : s.leaks m = m.unjoined := by simp [State.leaks, detachedRuns_solo m hk]
   simp only [settle, seqTree, hl, true_and]
   cases m.unjoined <;> rfl
 
