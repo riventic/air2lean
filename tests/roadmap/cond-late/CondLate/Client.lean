@@ -27,6 +27,9 @@ def lateCode : LateCode Tgt CondLate.Io where
   C := ioCond F
   Ev := ioEvent F
   eb := eb
+  μM := Io_Mutex
+  μC := Io_Condition
+  μE := Io_Event
   zM := ({ state := { raw := .unlocked } } : Io_Mutex)
   zC := ({ state := { raw := Packed.ofBits (0 : BitVec 32) }, epoch := { raw := 0 } } : Io_Condition)
   zE := Io_Event.unset
@@ -49,8 +52,8 @@ def lateCode : LateCode Tgt CondLate.Io where
   dispatch_helper
     | .helper _, _, h => by
       cases h
-      simp only [dispatch, helper, StateT.run'_eq]
-      rfl
+      simp only [dispatch, helper, StateT.run'_eq, StateT.run_bind, StateT.run_pure, liftM, monadLift,
+        MonadLift.monadLift, StateT.run_lift, bind_assoc, pure_bind, map_bind, map_pure, bind_pure_unit]
   dispatch_kid
     | .bystander _, _, _, _, h => by cases h; rfl
     | .producer _, _, _, _, h => by cases h; rfl
