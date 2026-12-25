@@ -162,6 +162,40 @@ registry test generates `fillClient` from a registered binding and proves the sa
 through the generated obligation (`FillGenerated.lean`). An assumed variant
 (`FillAssumedGenerated.lean`) also checks, but its theorem rests on the binding axiom.
 
+## Pointer width
+
+The signature in a row is that of the row's target: a `usize` is `Ty.int false 32` with 4 bytes on
+wasm32, a pointer has 4 bytes, a slice 8. The Lean declarations say for which pointer width they are
+stated with the optional field `pointer_width`:
+
+| `pointer_width` | The row's `implementation`, `contract` and `proof` | Accepted on |
+|---|---|---|
+| absent, or `64` | declarations of the 64-bit model | 64-bit targets |
+| `"target"` | families over `Zig.PtrWidth` (first explicit argument) | every target |
+
+A family is taken at the profile's width: the generated wasm32 module has
+`_root_.My.fillContract Zig.PtrWidth.w32`, the x86_64 one `… Zig.PtrWidth.w64`. In it a `usize` is
+`BitVec w.bits`, a pointer in memory is encoded by `ptrEnc w`, and a slice parameter is
+`Zig.External.SliceAt w` (`Slice32` or `Slice`):
+
+```lean
+def fillBytesContract (w : Zig.PtrWidth) :
+    Zig.External.Contract (Zig.Ptr × BitVec w.bits × BitVec 8) (BitVec w.bits) where …
+```
+
+A 32-bit target accepts only a family, and the template for one writes the field. A 64-bit
+declaration would often fail there by its type (`BitVec 64` for a length of 32 bits), but not always:
+a model with only pointer parameters has the same type at both widths, and one that loads a pointer
+through its parameter would read 8 bytes where the program has 4. Rejected before output is written:
+a row without `"target"` on a 32-bit target, a row whose profile has another pointer width than the
+program, a signature with a `usize` or a pointer of another size (the diagnostic names the
+parameter), another value of the field, a std OS primitive on a 32-bit target, and a semantic
+dependency on a std model that is stated for 64 bits only.
+
+`tests/roadmap/registry-width` binds an extern function of a pointer and a length, and a function
+that takes a slice, on wasm32-freestanding and x86_64-linux for all four Zig versions: one model
+file, one proof text by `fsym`.
+
 ## Extern functions
 
 A call to an extern function (`docs/air-json.md` §Extern calls) has the callee
