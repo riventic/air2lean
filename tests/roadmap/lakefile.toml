@@ -43,6 +43,12 @@ name = "AllocPolicy"
 srcDir = "allocation-policy"
 globs = ["AllocPolicy.+"]
 
+# M01: a program's own allocator with no child, a slot pool (alloc-slots/README.md).
+[[lean_lib]]
+name = "AllocSlots"
+srcDir = "alloc-slots"
+globs = ["AllocSlots.+"]
+
 [[lean_lib]]
 name = "AllocTranslated"
 srcDir = "alloc-translated"

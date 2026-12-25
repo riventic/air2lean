@@ -1,0 +1,37 @@
+{
+  "air_sha256": {
+    "air/0.17.1/slots-linux/debug.assert.json": "28530a3942f4a5b72a0db3f0c8c374ae96a44743d476ec4e8171345130ed90a5",
+    "air/0.17.1/slots-linux/error-table.air2lean": "653c8401224de462c0f103ef81aba1b47e873c21b2968fe2e41f593c4f8e976d",
+    "air/0.17.1/slots-linux/math.isPowerOfTwo__func_70.json": "c9ba930502cd48c6b65aec03865860b9884a1669f6806dbe6699742f594c31c9",
+    "air/0.17.1/slots-linux/math.mul__func_81.json": "a82b77350e43728682130f5ef33921f8be0441dad5075ab9aa65e98ba7fbdeed",
+    "air/0.17.1/slots-linux/mem.Alignment.fromByteUnits.json": "40faffab0e7bb9e2f7e04b92180c09856453f719a70419ce39c63681e29c2927",
+    "air/0.17.1/slots-linux/mem.Alignment.toByteUnits.json": "0dfe0b55a5f82de808fb5bdbbb597c2b6349dd3670be1f009144a4196f9052c4",
+    "air/0.17.1/slots-linux/mem.Allocator.allocBytesAligned__func_667.json": "16d2455dd3eb546a216f61119dc56caedd04e4f0ce5a5f712e73cd39dffe88a3",
+    "air/0.17.1/slots-linux/mem.Allocator.allocWithSizeAndAlignment__func_666.json": "3af332f618f6334d990ee05b89e1ab8b657aadfcb806c3924d3c35130cff10f9",
+    "air/0.17.1/slots-linux/mem.Allocator.alloc__func_1.json": "1b5a01f64cc84d4dbf8c2a5ba9d9bb0a41a43baf13a86c49813e39dfbb6b6dac",
+    "air/0.17.1/slots-linux/mem.Allocator.free__func_3.json": "edec5fd50cc87bbba2fcad0ee758c028a8e7be17caf108eb545aaafb2962fb74",
+    "air/0.17.1/slots-linux/mem.Allocator.reallocAdvanced__func_665.json": "befaa3a683bf3083192693ed83b67f2a21932c61e6cbf5bd1a6f7c31cd9f17c5",
+    "air/0.17.1/slots-linux/mem.Allocator.realloc__func_2.json": "ea995759694d624dec92339d463834ae1fae6adf83895f796fedc5059f8706c6",
+    "air/0.17.1/slots-linux/mem.absorbSentinel__func_664.json": "46b57b86bb8e10bb6d4991ea71da661dd410ccb2ad28e5e94033ef37868bc641",
+    "air/0.17.1/slots-linux/slots.Pool.alloc.json": "5ab5a2159384e7a717b90d51773e2d5d9e071ee406e877195e991a52f02409cc",
+    "air/0.17.1/slots-linux/slots.Pool.allocator.json": "7975ff36771a130586b6174120e2782c2b53415194d8334fe41fc0c73a664cc4",
+    "air/0.17.1/slots-linux/slots.Pool.fits.json": "2ff1532003cd65ef198ded5355aec05bbb21e2f5bf2ffc7ef66637789f4a2b74",
+    "air/0.17.1/slots-linux/slots.Pool.free.json": "e4418aa9d8d26b33414d0293b0de052497b3e8d844b930d079f82038c8eb1ee8",
+    "air/0.17.1/slots-linux/slots.Pool.init.json": "ec7a36b3cef951edd290a9cfbeeee9875faa776131ac26833f3adb3344b324f7",
+    "air/0.17.1/slots-linux/slots.Pool.owns.json": "c357e41edd46d25c9fc4c3a1ad6363dac96d34007d1e8ec5c57c64032f0bb7cd",
+    "air/0.17.1/slots-linux/slots.Pool.remap.json": "7334e3ec02b11e980b75182d87649d1038c0dea9b3f894af2be40b5206534808",
+    "air/0.17.1/slots-linux/slots.Pool.resize.json": "7b8cb79b870ae9423722536b2fae7ff16a317ed1071e153fa46a0ff85d7d5c2d",
+    "air/0.17.1/slots-linux/slots.slots_client.json": "928ec5eb8d8d08e34cd501514c4f466f9ace53cffbe3ce320cf43eba5a14e5c1",
+    "air/0.17.1/slots-linux/~air2lean-sha256-fa8f87fe25dc612267b88a88beb4cf6a345f055e6431d7b9772c4f49dea6b8a9.json": "df09868b755bde0dbf7d7119551a2e0c04d4d1a97cff46388e8b057280e56783"
+  },
+  "compilers": {
+    "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
+  },
+  "manifest_sha256": "12b10198980882fc9f4444fc7b4bc72e2d149afa737b8c16b82c7679dda0db18",
+  "schema": 1,
+  "sources_sha256": {
+    "../alloc-budget/budget.zig": "0bf4a6349aaf215b3e23cdd99efa061a23f6f035bead4f4531059c193bc80e05",
+    "../alloc-budget/native.zig": "b78d08074a7d772d3c284b792fc31a7cd724e6ae38bb56d209211dd36e1e7d6f",
+    "slots.zig": "4886feabe7c63e630c0d8e1d2903171be8cf44a8ddaef65b8a5f6c5c32cc2c19"
+  }
+}
