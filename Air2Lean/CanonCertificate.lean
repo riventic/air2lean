@@ -183,6 +183,15 @@ def dupBound (pre post : Func) : Bool :=
     dropWalkBound (DupCheck.typedHead pre T) pre post) ||
   dropWalkBound DupCheck.dupHead pre post
 
+/-- Native binding evidence for `DupCheck.execFunc_trueChecks` under TRU-02, a function in which
+checks of both kinds go: `pre` without the `0 <= x` checks that `post` lacks is bound to `pre` in `⊑`
+(`zeroLeBound`), and `post` to that function in `=` (`dupBound`, which holds where the two are the
+same). -/
+def trueChecksBound (pre post : Func) : Bool :=
+  let gone : Std.HashSet InstId := .ofList (droppedIds pre post)
+  let mid := TrueCheck.zeroLeFunc gone.contains pre
+  zeroLeBound pre mid && dupBound mid post
+
 /-- Native binding evidence for `Copies.execFunc_forward_le` under TRU-02: `post` is the complete
 `pre` with the read-only copies whose `alloc` it lacks forwarded (`Copies.fwdFunc`), and the walk
 meets its obligation (`Copies.fwdOk`). The theorem forwards only an `alloc` that `Sem` gives no block
@@ -220,7 +229,7 @@ def noDebug? (f : Func) : Option Func :=
 /-- `boundRel` of the two functions as they are, debug information included. -/
 private def boundRelAsIs (pre post : Func) : Option Sem.Rel :=
   if renumberBound pre post || boolOpsBound pre post || dupBound pre post then some .eq
-  else if zeroLeBound pre post || copyBound pre post then some .le
+  else if trueChecksBound pre post || copyBound pre post then some .le
   else if ubDropBound pre post || sinkBound pre post then some .ub
   else none
 
@@ -236,9 +245,9 @@ its `load`; `none` where no binding holds:
   do), `boolOpsBound`
   (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dupTyped`, `DupCheck.execFunc_dup`);
 * `.le`, the refinement `⊑`, where the function before is stuck only on values that Sema's
-  typing excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no
-  integer of the constant's width) and `copyBound` (`Copies.execFunc_forward_le`; stuck for a copy
-  stored or loaded at another type than its own);
+  typing excludes: `trueChecksBound` (`DupCheck.execFunc_trueChecks`; stuck at `0 <= x` for an `x`
+  that is no integer of the constant's width) and `copyBound` (`Copies.execFunc_forward_le`; stuck
+  for a copy stored or loaded at another type than its own);
 * `.ub`, the refinement `≼` that admits illegal behaviour before: `ubDropBound`
   (`Drop.execFunc_drop_ub`) and `sinkBound` (`Sink.execFunc_sink`).
 
