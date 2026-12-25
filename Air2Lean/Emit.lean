@@ -1610,6 +1610,15 @@ def FCtx.targetTy (fc : FCtx) (target : InstId) : Ty :=
 /-- The lift of a call to a function that uses memory (`Zig.MemM`). -/
 def FCtx.callMName (fc : FCtx) : String := if fc.conc then "Zig.callMC" else "Zig.callM"
 
+/-- The lift of a memory operation on state that other threads change and no race check covers (an
+allocation, a mapping, their frees, a device event). In a concurrent function a stop comes first
+(`Zig.ConcM.shared`). -/
+def FCtx.sharedMName (fc : FCtx) : String := if fc.conc then "Zig.callSharedC" else "Zig.callM"
+
+/-- A device event (L13) as a statement: the device is shared with every thread (`sharedMName`). -/
+def FCtx.deviceStep (fc : FCtx) (term : String) : String :=
+  if fc.conc then s!"{fc.sharedMName} ({term})" else term
+
 /-- `v` is a packed struct or union that can hold undetermined bits (`packedHasMask`: a float or
 packed-union field, or a packed union). Its `==` (and a `switch` on it) compares bits, through
 `Zig.Packed.eq?`: the structure's own equality would compare the model's canonical NaN, or a
@@ -2425,7 +2434,8 @@ def FCtx.callArgs (fc : FCtx) (env : Array (InstId × String)) (memCallee : Bool
 
 /-- A call of a trusted OS model (`checkOsCall`), lifted into the function's monad: a `MemM`
 model (`Zig.Os.<fn> <target> args…`, a packed `prot`/`flags` argument as its bits) through
-`callMName`, a scheduler op (`OsFn.sync`, a `ConcM` model) through `Zig.callC`. -/
+`sharedMName` for the page mappings and `callMName` for the rest, a scheduler op (`OsFn.sync`, a
+`ConcM` model) through `Zig.callC`. -/
 def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args : Array Val) : String :=
   let rv := fc.resolveVal env
   let arg (i : Nat) : String := rv (args[i]?.getD .void)
@@ -2435,6 +2445,7 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
     | "linux" => "Zig.Os.Target.linux"
     | os => placeholder s!"an OS model for target OS '{os}'"
   let mem (term : String) := s!"{fc.callMName} ({term})"
+  let shared (term : String) := s!"{fc.sharedMName} ({term})"
   -- An `enum(u32)` argument (`clockid_t`) as its bits.
   let enumBits (i : Nat) : String :=
     let a := args[i]?.getD .void
@@ -2446,9 +2457,9 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
   match fn with
   | .mmap =>
     let prot := if fc.dialect.version.mmapProtIsU32 then arg 2 else bits 2
-    mem s!"Zig.Os.mmap {target} {arg 0} {arg 1} {prot} {bits 3} {arg 4} {arg 5}"
-  | .munmap => mem s!"Zig.Os.munmap {target} {arg 0}"
-  | .mremap => mem s!"Zig.Os.mremap {target} {arg 0} {arg 1} {arg 2} {bits 3} {arg 4}"
+    shared s!"Zig.Os.mmap {target} {arg 0} {arg 1} {prot} {bits 3} {arg 4} {arg 5}"
+  | .munmap => shared s!"Zig.Os.munmap {target} {arg 0}"
+  | .mremap => shared s!"Zig.Os.mremap {target} {arg 0} {arg 1} {arg 2} {bits 3} {arg 4}"
   | .schedYield => "Zig.callC Zig.Os.Linux.sched_yield"
   | .cSchedYield => "Zig.callC Zig.Os.Darwin.sched_yield"
   | .cErrno => mem "Zig.Os.Darwin.__error"
@@ -2579,6 +2590,10 @@ def FCtx.loadItem (fc : FCtx) (v i : Val) (p idx : String) : String :=
   else
   fc.storageExpr item s!"Zig.load ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId item)}) {fc.itemAlign v} \
     {itemPtr}"
+
+/-- The lift of `loadItem` of `v`: an item of a volatile pointer is a device event (`sharedMName`). -/
+def FCtx.itemMName (fc : FCtx) (v : Val) : String :=
+  if fc.isVolatileVal v then fc.sharedMName else fc.callMName
 
 /-! ## `alloc` → `<Fn>Locals` field prepass -/
 
@@ -3151,7 +3166,7 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
   else if let some fn := osFn? source fc.allocatorModel then
     call (EmittedCode.literal (fc.osCall env fn args)) (fc.operandBinds args)
   else if let some fn := allocFn? source fc.allocatorModel then
-    call (EmittedCode.literal s!"{fc.callMName} ({fc.allocCall env fn args inst.ty})") (fc.operandBinds args)
+    call (EmittedCode.literal s!"{fc.sharedMName} ({fc.allocCall env fn args inst.ty})") (fc.operandBinds args)
   else if let some fn := threadFn? source fc.ioModel then
     call (fc.lowerThreadCall env fn callee args inst.ty) (fc.operandBinds args)
   else if callee.isIndirectCallee then
@@ -3884,7 +3899,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         (env, some l)
     else if fc.isMemPtr ptr && fc.isVolatileVal ptr then
       -- L13 device mode (the checker admits it only with `--device-contract`): an event.
-      let expr := s!"Zig.vload {deviceDefName} {fc.pointeeBits ptr} {fc.ptrAlign ptr} {rv ptr}"
+      let expr := fc.deviceStep s!"Zig.vload {deviceDefName} {fc.pointeeBits ptr} {fc.ptrAlign ptr} {rv ptr}"
       -- An unused read is still one event (`bindLet` names it `_iN`).
       let (env, l) := bindAct fc env inst.id expr; (env, some l)
     else if fc.isMemPtr ptr then
@@ -3913,7 +3928,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
             | none => s!"Zig.Bytes.set s.{field} {off} ({rv v} : {ty})"
       (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"modify (fun s => \{ s with {field} := {new} })"))
     else if fc.isMemPtr ptr && fc.isVolatileVal ptr then
-      (env, some <| .unit inst.id s!"Zig.vstore {deviceDefName} {fc.pointeeBits ptr} {fc.ptrAlign ptr} {rv ptr} {rv v}")
+      (env, some <| .unit inst.id <| fc.deviceStep
+        s!"Zig.vstore {deviceDefName} {fc.pointeeBits ptr} {fc.ptrAlign ptr} {rv ptr} {rv v}")
     else if fc.isMemPtr ptr then
       -- A lane pointer into an element-stride vector stores at its lane's cell (`accessAt`).
       let (ty, (p, align)) := (fc.pointeeTy ptr, fc.accessAt ptr (rv ptr))
@@ -4021,7 +4037,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- A pure function has the items (`Array`); a function that uses memory reads them, after
     -- its own bounds check (`FCtx.indexCheck?`: `.illegal` where no Sema check precedes it).
     let expr := if fc.mem then
-        (fc.guardIndex s i rv (.act (fc.loadItem s i s!"{rv s}.ptr" (rv i)))).wrap (s!"{fc.callMName} ({·})")
+        (fc.guardIndex s i rv (.act (fc.loadItem s i s!"{rv s}.ptr" (rv i)))).wrap (s!"{fc.itemMName s} ({·})")
       else .act (fc.liftR s!"{fc.widthFn "Zig.index" "Zig.indexOf"} {rv s} {rv i}")
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .ptrAdd sub p n =>
@@ -4043,7 +4059,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindLet fc env inst.id (fc.guardIndex p i rv expr (lift := true)); (env, some l)
   | .ptrElemVal p i =>
     let (env, l) := bindLet fc env inst.id
-      ((fc.guardIndex p i rv (.act (fc.loadItem p i (rv p) (rv i)))).wrap (s!"{fc.callMName} ({·})"))
+      ((fc.guardIndex p i rv (.act (fc.loadItem p i (rv p) (rv i)))).wrap (s!"{fc.itemMName p} ({·})"))
     (env, some l)
   | .arrayElemVal a i =>
     -- A vector's lanes are a `Vector` (`Zig.Vec.lanes`).
@@ -4229,7 +4245,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let ins := "[" ++ ", ".intercalate (inputs.toList.map fun i => s!"({rv i.ref.get!}).toNat") ++ "]"
       let expr := if outputs.isEmpty then s!"Zig.vasmEffect {deviceDefName} {source.quote} {ins}"
         else s!"Zig.vasm {deviceDefName} {source.quote} {ins} {fc.tyBits inst.ty}"
-      let (env, l) := bindAct fc env inst.id expr
+      let (env, l) := bindAct fc env inst.id (fc.deviceStep expr)
       (env, some l)
     else
     -- Same identity as `collectAsmOps` (`asmKey`, `asmOpName`): this must name the very `opaque`

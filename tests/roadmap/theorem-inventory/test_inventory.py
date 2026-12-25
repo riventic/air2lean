@@ -1327,7 +1327,117 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(self.fx.load()['runs'], {})
 
 
+class ApplicabilityTests(unittest.TestCase):
+    """`applicability`: the theorems that hold for the module a differential run executed."""
+    SPEC = ('theorem main_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} '
+            '{o : Nat → Nat}%s {v : Except ErrName (BitVec 32)} {m : Mem} (io : Io)\n'
+            '    (h : (Sched.run env dispatch fuel o (main io) (mem0 σ)).run = some (.ok (v, m))) : v = .ok 0 := sorry\n')
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.fx = Fixture(Path(temp.name) / 'repo')
+        resolver = mock.patch.object(ti, 'selected_lake', return_value=self.fx.lake)
+        resolver.start()
+        self.addCleanup(resolver.stop)
+        self.executed = self.fx.root / 'Proofs/Conc/Gen.lean'
+        self.prove()
+
+    def prove(self, extra='', name='main_spec', before=''):
+        path = self.fx.root / 'Proofs/Conc/Proofs.lean'
+        path.write_text('import Proofs.Conc.Gen\nnamespace Conc\n' + before
+                        + (self.SPEC % extra).replace('main_spec', name)
+                        + 'theorem main_sc : okVal (Sched.run env dispatch 100 (sched []) main mem0) = some 0 := by\n'
+                          '  decide +kernel\nend Conc\n')
+        self.fx.record('committed', '0.16.0', *self.fx.guard('committed', ['lake', 'build', 'Proofs'], 'ok\n'))
+
+    def evaluate(self, zig='0.16.0', target='linux'):
+        return ti.applicability(self.fx.root, 'conc', zig, target, self.executed)
+
+    def assertProblem(self, fragment, report):
+        problems = report['problems'] + report['functions'].get('main', {'problems': []})['problems']
+        self.assertTrue(any(fragment in p for p in problems), report)
+
+    def test_a_theorem_with_a_current_build_applies(self):
+        report = self.evaluate()
+        self.assertEqual((report['problems'], list(report['functions'])), ([], ['main']))
+        row = report['functions']['main']
+        self.assertEqual((row['problems'], [t['name'] for t in row['theorems']]), ([], ['Conc.main_spec']))
+        self.assertEqual((row['theorems'][0]['run'], report['runs']['committed']['outcome']), ('committed', 'success'))
+        self.assertEqual(ti.named_theorem_problems(self.fx.root, 'conc', 'main', row['theorems']), [])
+
+    def test_a_missing_module_or_theorem_blocks_the_example(self):
+        named = self.evaluate()['functions']['main']['theorems']
+        self.prove(name='renamed_spec')
+        self.assertProblem('no `theorem` of this name', self.evaluate())
+        self.assertIn('no theorem Conc.main_spec', ti.named_theorem_problems(self.fx.root, 'conc', 'main', named)[0])
+        (self.fx.root / 'Proofs/Conc/Proofs.lean').unlink()
+        self.assertProblem('no module Proofs.Conc.Proofs', self.evaluate())
+        self.assertIn('no module Proofs/Conc/Proofs.lean', ti.named_theorem_problems(self.fx.root, 'conc', 'main', named)[0])
+
+    def test_a_changed_statement_is_not_the_recorded_one(self):
+        named = self.evaluate()['functions']['main']['theorems']
+        self.prove(extra=' {k : Nat}')
+        self.assertIn('not the recorded one', ti.named_theorem_problems(self.fx.root, 'conc', 'main', named)[0])
+
+    def test_another_executed_module_is_a_problem(self):
+        self.executed = self.fx.root / 'executed.lean'
+        self.executed.write_text('namespace Conc\ndef main : Nat := 1\nend Conc\n')
+        self.assertProblem('the executed module is not', self.evaluate())
+
+    def test_a_further_hypothesis_is_a_problem(self):
+        self.prove(extra=' (hf : fuel < 10)')
+        self.assertProblem('assumes `hf : fuel < 10`', self.evaluate())
+        for before in ('variable (hz : False)\ninclude hz\n', 'variable (n : Nat)\n  [Fact False]\n'):
+            self.prove(before=before)
+            self.assertProblem('False`', self.evaluate())
+
+    def test_a_missing_or_stale_build_result_is_a_problem(self):
+        self.executed.write_text('namespace Conc\ndef main : Nat := 2\nend Conc\n')
+        self.assertProblem('no current check result', self.evaluate())
+        (self.fx.root / ti.INVENTORY).unlink()
+        self.assertProblem('is missing', self.evaluate())
+
+    def test_a_version_without_a_translation_is_a_problem(self):
+        self.assertProblem('no committed translation for 0.15.2/linux', self.evaluate('0.15.2'))
+
+    def test_recognized_hypotheses_are_the_runner_s(self):
+        safe = ('theorem s (env : Env) (henv : env.spawn = .available) {e : Error} (io : Io) : e ≠ .stackOverflow → '
+                '(Sched.run env dispatch fuel o (main io) (mem0 σ)).run ≠ some (.error e)')
+        self.assertEqual(ti.unmet_hypotheses(safe), [])
+        self.assertEqual(len(ti.unmet_hypotheses(safe.replace('e ≠ .stackOverflow →', 'e ≠ .deadlock →'))), 1)
+        self.assertEqual(ti.unmet_hypotheses(safe.replace('.available', '.any')), ['henv : env.spawn = .any'])
+        self.assertEqual(ti.exported_programs(safe), {'main'})
+        self.assertEqual(ti.exported_programs(safe.replace('dispatch', 'other')), set())
+        self.assertEqual(ti.exported_programs(safe.replace('(mem0 σ)', 'm')), set())
+        # A theorem about some arguments only is not about the function.
+        for program in ('(main 3)', '(main defaultIo)', '(main io io)', '(main (g io))'):
+            self.assertEqual(ti.exported_programs(safe.replace('(main io)', program)), set(), program)
+        self.assertEqual(ti.exported_programs(safe.replace('(main io)', 'main')), {'main'})
+        unbound = safe.replace(' (io : Io)', '')
+        self.assertEqual(ti.exported_programs(unbound), set())
+        self.assertEqual(ti.exported_programs(unbound, 'variable (io : Io)\n\n' + unbound), {'main'})
+
+
 class RepositoryTests(unittest.TestCase):
+    def test_all_schedules_theorems_apply_to_their_own_translation(self):
+        # The build results are a whole-tree generated file, so only they may be missing here.
+        golden = ROOT / 'tests/golden/0.17.1/sync/Gen.lean'
+        case_gen = ROOT / ti.GI().case_api('sync', '0.17.1', 'linux')[0]
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        fresh = Path(temp.name) / 'Gen.lean'  # As a run translates it: with a profile record.
+        fresh.write_text(case_gen.read_text().split('\n', 1)[0] + '\n' + golden.read_text())
+        for zig, gen, case in (('0.17.1', golden, True), ('0.17.1', fresh, True),
+                               ('0.16.0', ROOT / 'Proofs/Sync/Gen.lean', False)):
+            report = ti.applicability(ROOT, 'sync', zig, 'linux', gen)
+            row = report['functions']['rwLockSnapshotPair']
+            self.assertEqual([t['name'].rsplit('.', 1)[1] for t in row['theorems']],
+                             ['snapshotPair_spec', 'snapshotPair_safe'])
+            self.assertEqual([('case' in t) for t in row['theorems']], [case] * 2)
+            self.assertEqual([p for p in report['problems'] + row['problems']
+                              if 'no current check result' not in p and str(ti.INVENTORY) not in p], [])
+
     def test_committed_list_is_current(self):
         # The recorded results are a whole-tree generated file (assurance/generated.json): CI's
         # `theorem-inventory` job runs the full check on it. Here the committed list alone.

@@ -96,7 +96,7 @@ the implementation is ready), the contract's rule bounds what the wait returns. 
 theorem wrong_error_no_slot (F : IoFutexImpl Tgt) (S : IoCancelSlot Tgt) (fc : Ptr)
     (h : ∀ p e, S.call fc (S.ud, p, e) = pure (.error "Timeout")) {γ : Type} {P : Proto Tgt γ}
     {t : ThreadId} {put : Res → γ} {p : Ptr} {own : (ThreadId → γ) → Mem → ThreadId → Res}
-    {rO c r₀ : Res} {G : ThreadId → γ} {m : Mem} (hw : OwnedWait P t put p own rO c)
+    {rO : (ThreadId → γ) → Res} {c r₀ : Res} {G : ThreadId → γ} {m : Mem} (hw : OwnedWait P t put p own rO c)
     (hcost : P.cost = none) (hns : P.strict = false) (hc : m.current = t) (hpre : F.waitPre t r₀)
     (hrdy : F.Ready t r₀ m) (hi : P.inv (upd G t (put r₀)) m) : ¬ F.CancelSlot S fc := fun hF => by
   have hr := hw.waitCancelable_wp F (e := 0) (n := 0)

@@ -249,7 +249,8 @@ theorem FTTriple.futexWord_own {r₀ : Res} (hv : intOfBytes 32 bs = pure v)
 
 /-- **The kernel's compare at a word of the thread's part** `c`, next to anything in it, in a
 protocol whose parts own the memory (`FOwned`): it ends in no error but the model's stack limit
-(premise STK-01), and the parts stay. The word has no tag constraint (`c.untag = c`). -/
+(premise STK-01), the parts stay, and it touches no cell of the rest `rO`. The word has no tag
+constraint (`c.untag = c`). -/
 theorem FOwned.futexWord {own : ThreadId → Res} {rO c x : Res} {R : FAssn} {m : Mem} {t : ThreadId}
     (hv : intOfBytes 32 bs = pure v) (ho : FOwned own rO m) (hc : m.current = t)
     (ht : t < m.threads.size) (hown : own t = rsum c x) (hd : FHeap.Disjoint c.heap x.heap)
@@ -257,7 +258,7 @@ theorem FOwned.futexWord {own : ThreadId → Res} {rO c x : Res} {R : FAssn} {m 
     match ((Os.futexWord p).run m).run with
     | none => True
     | some (.error e) => e = .stackOverflow
-    | some (.ok (_, m')) => FOwned own rO m' ∧ ∃ hF, FStepIn hF m m' := by
+    | some (.ok (_, m')) => FOwned own rO m' ∧ ∃ hF, FStepIn (rO.heap.erase ∪ hF) m m' := by
   obtain ⟨r₁, r₂, hd₁, rfl, hp₁, -⟩ := hp
   have hu₁ := Res.untag_left hu
   have hf := ((FTTriple.futexWord_own hs hal hK hv hp₁).frame (R := (· = rsum r₂ x)))

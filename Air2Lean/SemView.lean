@@ -3363,11 +3363,89 @@ theorem RelLe.view_step {α : Type} {m₀ : Mem} {x : Result α} {enc : α → V
     | exact h
     | exact ⟨h.1, h.1 ▸ henc _, h.2⟩
 
-/-- The motive of that induction is admissible. -/
-theorem relLe_map_adm {α β γ : Type} (R : β → γ → Prop) (f : α → β) (y : Result γ) :
-    admissible (fun x : Result α => RelLe true R (f <$> x) y) := by
-  apply admissible_flatOrder (b := (none : Option (Except Zig.Error α)))
-  exact .inl ⟨rfl, rfl⟩
+theorem execFuncV_le {o₁ o₂ : Oracle} (h : o₁ ⊑ o₂) (prog : Prog) (view : InstId → Option (Array Value))
+    (f : Func) (args : List Value) : execFuncV prog o₁ view f args ⊑ execFuncV prog o₂ view f args := by
+  have hrun : monotone (fun o : Oracle =>
+      (execBody ⟨prog, f, args, o, view⟩ f.body.toList (fun _ => none)).run {}) :=
+    monotone_stateTRun _ (execBody_mono prog f args view _ _) _
+  have hmono : monotone (fun o : Oracle => execFuncV prog o view f args) := by
+    unfold execFuncV
+    apply monotone_ite _ _ _ _ (monotone_const _)
+    repeat' (first
+      | exact monotone_bind _ _ _ hrun (monotone_const _)
+      | apply monotone_ite
+      | (apply monotone_bind
+         exact monotone_const _
+         apply monotone_of_monotone_apply; intro))
+  exact hmono _ _ h
+
+open Classical in
+/-- `G`, where an answer for a function of `ns` at `m₀` agrees with the program from every memory up to
+reads. Elsewhere it has no behaviour. -/
+noncomputable def viewAgreeing (p : Prog) (ns : List String) (G : Oracle) (m₀ : Mem) : Oracle :=
+  fun n args m => if n ∈ ns → ∀ m', UpToReads m₀ m' →
+      RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((G n args).run m₀) ((run p n args).run m')
+    then (G n args).run m else stuck
+
+theorem viewAgreeing_outer {p : Prog} {ns : List String} {G : Oracle} {m₀ : Mem} {n : String} (hn : n ∉ ns)
+    (args : List Value) : viewAgreeing p ns G m₀ n args = G n args := by
+  funext m; simp only [viewAgreeing, hn, false_implies, ite_true]; rfl
+
+theorem viewAgreeing_inner {p : Prog} {ns : List String} {G : Oracle} {m₀ m : Mem} {n : String} (hn : n ∈ ns)
+    (args : List Value) (hm : UpToReads m₀ m) :
+    RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+      ((viewAgreeing p ns G m₀ n args).run m₀) ((run p n args).run m) := by
+  show RelLe true _ (viewAgreeing p ns G m₀ n args m₀) _
+  unfold viewAgreeing
+  split
+  · rename_i h; exact h hn m hm
+  · exact .inl ⟨rfl, rfl⟩
+
+/-- **Recursive views, exactly.** The body of a function `f` of `ns`, run with its view, does not leave
+`viewAgreeing` when `G` is the body's value (`hview`, `hG`). The generated definitions are the least
+answers with this property, which a certificate proves by their fixpoint induction for every oracle, so
+they are below `viewAgreeing` and answer as the program (`viewAgreeing_ge`). -/
+theorem viewAgreeing_closed {p : Prog} {ns : List String} {G : Oracle} {m₀ : Mem} {f : Func} {n : String}
+    {args : List Value} {α : Type} {enc : α → Value} {r : Result α}
+    (hf : p.lookup n = some f)
+    {V : InstId → Option (Array Value)} (VT : InstId → TyId) (S : List ViewCall)
+    (hro : roBody f V VT S f.body.toList = true) (hargs : ArgsView m₀ f V VT args)
+    (hpure : p.ticked f.name = false) (hglob : GlobalsRo m₀ f)
+    (hview : (execFuncV p G V f args).run m₀ = (fun v => (enc v, m₀)) <$> r)
+    (hG : (G n args).run m₀ = (fun v => (enc v, m₀)) <$> r)
+    (henc : ∀ v, (enc v).noPtr = true)
+    (houter : ∀ c ∈ S, c.name ∉ ns → ∀ vs m, (∀ p ∈ c.slots, vs[p.1]? = args[p.2]?) → UpToReads m₀ m →
+      RelLe false (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((run p c.name vs).run m) ((G c.name vs).run m₀)) :
+    (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ ⊑ (viewAgreeing p ns G m₀ n args).run m₀ := by
+  have hle : viewAgreeing p ns G m₀ ⊑ G := fun n args m => by
+    show viewAgreeing p ns G m₀ n args m ⊑ _
+    unfold viewAgreeing
+    split
+    · exact PartialOrder.rel_refl
+    · exact FlatOrder.rel.bot
+  rcases Result.stuck_or_eq (execFuncV_le hle p V f args m₀) with h | h
+  · rw [show (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ = stuck from h]
+    exact FlatOrder.rel.bot
+  · change (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ = (execFuncV p G V f args).run m₀ at h
+    rw [h]
+    refine rel_of_eq ((hview.trans hG.symm).trans (ite_eq_left fun _ m hm => ?_).symm)
+    have := execFunc_viewCalls_ge p f args (run p) (viewAgreeing p ns G m₀) V VT S hro hargs hpure hglob
+      (fun c hc vs m hs hm => ?_) hm
+    · rw [h, hview, ← run_of_lookup hf] at this
+      rw [hG]
+      exact this.view_step rfl henc
+    · by_cases hcn : c.name ∈ ns
+      · exact viewAgreeing_inner hcn vs hm
+      · rw [viewAgreeing_outer hcn]
+        exact .inr (relR_symm (relLe_false.1 (houter c hc hcn vs m hs hm)))
+
+/-- The generated definition below `viewAgreeing` answers as the program. -/
+theorem viewAgreeing_ge {p : Prog} {ns : List String} {G : Oracle} {m₀ m : Mem} {n : String} {args : List Value}
+    {y : Result (Value × Mem)} (hn : n ∈ ns) (h : y ⊑ (viewAgreeing p ns G m₀ n args).run m₀) (hm : UpToReads m₀ m) :
+    RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+      y ((run p n args).run m) := (viewAgreeing_inner hn args hm).of_below h
 
 /-- **Recursion.** Each function of `names` answers as `G`, where it has a behaviour, when it does so
 under every approximation of the program that answers `names` that way (`hstep`: the function's own

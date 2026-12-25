@@ -2716,6 +2716,16 @@
    "deletion_plan": ""
   },
   {
+   "id": "shared-step-in-memm-function",
+   "title": "A `MemM` function with a step on shared state takes no stop when concurrent code calls it",
+   "status": "open",
+   "requester": "alloc-yield lane (2026-12-24, soundness)",
+   "progress": "A concurrent function runs each step on shared state (std allocator calls, `mmap`/`munmap`/`mremap`, device events) after a stop (`Zig.callSharedC`, docs/architecture-audit/2026-12-24-shared-state-scheduling-points.md). Not covered: a function with such a step and no sync op of its own is a `MemM` function (`concFunctions`, Air2Lean/Memory.lean), and its call from a concurrent one is `Zig.callMC`, one turn with the operation before it. Example: a worker that stores a flag and then calls `heap.PageAllocator.free`. The client `budget` of tests/roadmap/address-reuse/Schedules.lean is that program for `munmap`; without the stop it has the results {0, 2} in place of {0, 1, 2}.",
+   "request": "(1) `concFunctions`: a function with a step on shared state is concurrent if concurrent code can reach it (a concurrent caller, or a spawn target), also in SemRewrite's `concFunctions_map`. (2) The total statements of the page allocator's `free`, `resize` and `remap` (`FAllocSpec`) over the new `ConcM` entries: in a one-thread run a stop does nothing (`soloRun`). (3) The page allocator's `CVTable` made of its `ConcM` entries in place of `CVTable.ofRaw`, which runs an entry in one step.",
+   "workaround_sites": [],
+   "deletion_plan": "No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) goes with the std allocator model (docs/allocator-model.md, L4)."
+  },
+  {
    "id": "undef-ptr-cmpxchg",
    "title": "A pointer compare-exchange compares an `undefined` expected pointer by identity",
    "status": "closed",

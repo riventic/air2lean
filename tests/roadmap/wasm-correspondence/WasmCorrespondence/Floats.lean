@@ -236,7 +236,7 @@ theorem sin_tolerated {f f' : Float .f64 → Float .f64} (C : LibmContract .sin 
       (x.toRat? = some 0 → f x = x ∧ f' x = x) ∧
       ∀ q, x.toRat? = some q → (∃ v, (f x).toRat? = some v) ∧ ∃ v, (f' x).toRat? = some v := by
   refine ⟨fun h => ?_, fun h => ⟨(C x).atZero h, (C' x).atZero h⟩,
-    fun q h => ⟨(C x).finite q h trivial, (C' x).finite q h trivial⟩⟩
+    fun q h => ⟨(C x).finite q h (.sin q), (C' x).finite q h (.sin q)⟩⟩
   cases hc : x.classify with
   | nan =>
     have hn : x.isNaN = true := by simp only [Zig.Float.isNaN, hc]

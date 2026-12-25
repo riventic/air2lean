@@ -1,6 +1,8 @@
 {
   "air_sha256": {
     "air/0.17.1/view_calls.alternate.json": "fdd9634ba552ad37027d012ea38c2d6d3c24f0de0080f12a5aadc395a54d274f",
+    "air/0.17.1/view_calls.branches.json": "d6e61aeaa0977752290c89866d70fff487079a89e27135297e58303b90c0223e",
+    "air/0.17.1/view_calls.chainsFrom.json": "2f52ae8181ee2c5f53a19a3a448aa3e8fb05b54e175e11e4cc1255536f3df23a",
     "air/0.17.1/view_calls.countAll.json": "a93e9f47e002866e02580f46282d8378fdb601444a4be09ed56d1b59058ca566",
     "air/0.17.1/view_calls.countDown.json": "7aa354eecb44ed9f19fc20699baea30c5304ed3268a15a79243472372dc09b5c",
     "air/0.17.1/view_calls.countEither.json": "e9396e2770d8e36c1268c7342666ba4363dd01eba9d2d075b50d5fe9eed0ab7d",
@@ -14,6 +16,7 @@
     "air/0.17.1/view_calls.cycleSecond.json": "ff4e3480b638fbafabd16f956b474589199a0c19bf8a0fceace13176e94a8a55",
     "air/0.17.1/view_calls.cycleThird.json": "9e9344a237b4567431d3879ff50cd3a1ad372f9ed8f7dfa4e640b842cdd3145a",
     "air/0.17.1/view_calls.digit.json": "5a04be5ad9253418052fc2871e17be898357030a834ca680aa629864e3fd1d28",
+    "air/0.17.1/view_calls.digitRuns.json": "a6f7bc4dde2754956984986e5641107a1d871f5c198d4d3801443f5e789194fd",
     "air/0.17.1/view_calls.digitStored.json": "54ca3d91455c8ee5491954b4bd933a4961a1711654babe0f0b591cfa5da6c63d",
     "air/0.17.1/view_calls.digitSum.json": "5fdf2954e8ed7dcad7ac1da2267397cfe5d7d5300aebe0b17ff8bfcade57bf83",
     "air/0.17.1/view_calls.digitsDown.json": "63835345d6c8520747fecea1019559a4e07f4eaf615a448f8a0d8c10449044c8",
@@ -22,7 +25,11 @@
     "air/0.17.1/view_calls.firstDigit.json": "84d96978d67a7593e67839dc67c90aaae7c697db94844086239f1f6719acf3e2",
     "air/0.17.1/view_calls.halve.json": "18fc73f62d007b8a124c5ce61dce47a09ec825d49446795f032c880092dd7aea",
     "air/0.17.1/view_calls.loopDown.json": "72d517d0797bbf4ed3937093325ca88a435b03f182fa2c929531a323a775f9ef",
+    "air/0.17.1/view_calls.nestedDown.json": "076c870289801ac40ba67661d7d9a93c96fd4bb49644d3a9bf6e51d062a40473",
     "air/0.17.1/view_calls.oddFrom.json": "c167d0e7b316f29ce18c536ddad44eee1afd5293faf4635fefcddae31f5448c6",
+    "air/0.17.1/view_calls.roundFirst.json": "93f8299d40355fe09d13d293e81d0879c48600a070cfc263505b1b869a2a3b6f",
+    "air/0.17.1/view_calls.roundSecond.json": "522d3411e056ed76d8cf798083fc652df7d027d5ca8e2a45ac53e1f81399d64c",
+    "air/0.17.1/view_calls.runsDown.json": "321fd468d0a2400255a6ebd82304b4a75c827634cc75b1d664841e40d9ddf707",
     "air/0.17.1/view_calls.startsWith.json": "e612cae441955e36e63bbff005326b326283472ac5bba0ceaef3b61cb8623665"
   },
   "compilers": {
@@ -31,6 +38,6 @@
   "manifest_sha256": "179d6af56da24a533b3a36236285435646759efea3277da372ceec748328049a",
   "schema": 1,
   "sources_sha256": {
-    "view_calls.zig": "72df13cd3eca261cb255779f2c0f5811369ccf191ac48bf7eaa57be97eb2c5a0"
+    "view_calls.zig": "2c401f09ceb863eaaab080c902c8f73a07cd7d7e3cc7cb04561a092faa03c3f0"
   }
 }
