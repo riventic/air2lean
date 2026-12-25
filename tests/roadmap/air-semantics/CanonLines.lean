@@ -78,9 +78,10 @@ def cItem : RawFunc :=
 /-- A decoded function in which a source line and a `store` share the ID 3, and the same function
 without the two: the `store` is no debug information. -/
 def sharedId : Func × Func :=
-  let f : Func := { dialect := .ofVersion .v0_15_2, name := "canon.f", params := #[3], ret := 0, types,
-    layouts, globals := #[], libmKey := item.profile.libmKey,
-    body := #[⟨0, 3, .arg 0⟩, ⟨3, 0, .line 7⟩, ⟨3, 0, .store (.inst 0) (.int 2 1)⟩, ⟨4, 1, .ret .void⟩] }
+  let f : Func :=
+    { dialect := .ofVersion .v0_15_2, name := "canon.f", params := #[3], ret := 0, types, layouts,
+      globals := #[], libmKey := item.profile.libmKey,
+      body := #[⟨0, 3, .arg 0⟩, ⟨3, 0, .line 7⟩, ⟨3, 0, .store (.inst 0) (.int 2 1)⟩, ⟨4, 1, .ret .void⟩] }
   (f, { f with body := f.body.filter (·.id != 3) })
 
 /-- Sema's placeholder of a comptime-resolved local (`bitcast` of 0 to `*u8`), unread. -/

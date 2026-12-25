@@ -425,7 +425,7 @@ theorem cptr_fold : Drop.dropFunc keepAll adjFold cptrBefore = cptrAfter := by
 theorem cptr_ok : Drop.dropOk .ub keepAll adjFold cptrTy cptrBefore = true := by
   simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.pairOk, Drop.foldOk, Drop.fused, Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, Drop.foldOp, freeBody, freeInst, freeOp, opVals,
-    clearOf, freeVal, cptrBefore, fn, keepAll, adjFold, cptrTy, valTy, Func.sliceTy, Func.plainSlice,
+    freeVal, cptrBefore, fn, keepAll, adjFold, cptrTy, valTy, Func.sliceTy, Func.plainSlice,
     Func.nullSlice, Func.ptrTy, Func.plainPtr, plainPtrOf, Func.nullPtr,
     itemPtrAligned, pointee?, layoutOf, tyOf, types, layouts, ptrLayout]
 
@@ -667,14 +667,14 @@ def main : IO Unit := do
     (CanonCertificate.boundRel preS postS == some .ub)
   -- What stands between is no debug information: the fold moves the pointer's index check past it.
   let between (f : Func) (at_ : Nat) (i : Inst) : Func := { f with body := f.body.insertIdx! at_ i }
-  for (label, i) in [("store", (⟨7, 0, .store (.inst 0) .undef⟩ : Inst)), ("load", ⟨7, 2, .load (.inst 0)⟩)] do
+  for (label, i) in [("store", (⟨7, 0, .store (.inst 0) (.undef 2)⟩ : Inst)), ("load", ⟨7, 2, .load (.inst 0)⟩)] do
     expect s!"fold past a {label} rejected" true
       (CanonCertificate.boundRel (between preS 3 i) (between postS 2 i)).isNone
   -- An instruction that only the function before has is no debug information that went.
   expect "live instruction lost beside debug information rejected" true
-    (CanonCertificate.boundRel (between preS 5 ⟨7, 0, .store (.inst 0) .undef⟩) postS).isNone
+    (CanonCertificate.boundRel (between preS 5 ⟨7, 0, .store (.inst 0) (.undef 2)⟩) postS).isNone
   -- An ID that a debug and a live instruction share names no debug information.
-  let shared := between preS 5 ⟨6, 0, .store (.inst 0) .undef⟩
+  let shared := between preS 5 ⟨6, 0, .store (.inst 0) (.undef 2)⟩
   expect "live instruction with a debug instruction's ID is not dropped" true
     (CanonCertificate.noDebug? shared).isNone
   -- A later reader of the folded pointer (not `Raw.itemReads`' output) is rejected.
