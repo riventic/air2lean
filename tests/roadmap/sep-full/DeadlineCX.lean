@@ -53,7 +53,7 @@ theorem spin_partial : CTriple emp spin (fun _ => ⟪False⟫) := by
   exact CTriple.bind h fun _ => CTriple.of_pure (φ := False) (fun _ h => h.1) False.elim
 
 theorem spin_unfold : spin = (ConcM.sync .yield : ConcM T Unit) >>= fun _ => spin := by
-  show Prod.fst <$> (Zig.loop _ _).run () = _
+  show Prod.fst <$> StateT.run (Zig.loop (StateT.lift ConcM.yield : CM T Unit Unit) fun _ => true) () = _
   rw [Zig.loop, StateT.run_bind, StateT.run_lift, bind_assoc, map_bind]
   congr 1; funext u; rw [pure_bind]; rfl
 
@@ -88,7 +88,7 @@ def retry : ConcM T Nat := (Zig.loop attempt fun c => c != 0).run' ()
 theorem retry_unfold : retry =
     (ConcM.sync (.pick fun _ => 2) : ConcM T Nat) >>= fun c : Nat =>
       if c != 0 then retry else pure c := by
-  show Prod.fst <$> (Zig.loop _ _).run () = _
+  show Prod.fst <$> StateT.run (Zig.loop attempt fun c => c != 0) () = _
   rw [Zig.loop, StateT.run_bind, attempt, StateT.run_lift, bind_assoc, map_bind]
   congr 1; funext (c : Nat); rw [pure_bind]
   cases h : c != 0 <;> simp only [h, Bool.false_eq_true, ↓reduceIte] <;> rfl
