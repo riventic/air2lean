@@ -168,7 +168,7 @@
     "0.14.1": "b3c57aff4efa7d5c823fd9964ae1140132008a04a3570b89c529d6cd911cc044",
     "0.15.2": "cace2d432f7f237c6f2658c370fe188dd77c94d1f8f20980f523323d7229a21b"
   },
-  "manifest_sha256": "cbb2d68b2d78196db3243267ccd0594a09ddc879e4d6d0984f0acb4d041be38a",
+  "manifest_sha256": "d1adf854031cd5f9988c10e282a8a6e36c5f2544cb42b5db57d339a02e9d1416",
   "schema": 1,
   "sources_sha256": {
     "cond_timed.zig": "6ddaabc97bf0ecfd14321e9b00506cc1cd9c93bea1b51ee44fc7657da438f0f5",

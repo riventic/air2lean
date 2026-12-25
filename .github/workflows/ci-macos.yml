@@ -277,6 +277,20 @@ jobs:
           bash tests/roadmap/asm-a64/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
           bash tests/roadmap/std-sha2/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
 
+      # OSL-01: programs over `os_unfair_lock_lock`/`_unlock`/`_trylock` natively; the model's runs of
+      # the same programs are in the `lean` part (tests/roadmap/unfair-lock/check.sh). The 0.15.2 row
+      # runs 0.14.1 too.
+      - name: macOS os_unfair_lock rows (OSL-01)
+        if: ${{ !env.AIR2LEAN_REUSED }}
+        run: |
+          set -euo pipefail
+          versions=("${{ matrix.zig }}")
+          if [ "${{ matrix.zig }}" = 0.15.2 ]; then versions+=(0.14.1); fi
+          for version in "${versions[@]}"; do
+            AIR2LEAN_ZIG_NATIVE="$RUNNER_TEMP/host-zig-$version/zig" \
+              bash tests/roadmap/unfair-lock/check.sh --native "$version"
+          done
+
       # T04 weak ordering (docs/weak-ordering.md): this row's version natively on aarch64-macos.
       - name: macOS weak-ordering litmus tests (T04)
         if: ${{ !env.AIR2LEAN_REUSED }}

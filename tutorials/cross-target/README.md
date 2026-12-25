@@ -142,7 +142,7 @@ The source runtime fallback additionally reports these conservative attributions
 reachable runtime declarations and their imports: ALC-01, ALC-02, ALC-03, ALC-04, ALC-05,
 ALC-08, ALC-10, DEV-01, EXT-01, EXT-04, EXT-05, EXT-06, MTH-01, MTH-02, ORD-05, ORD-07, ORD-08,
 OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, PRF-04,
-SEM-04, SEM-05, STD-01, STD-02, STD-03, STD-06, STD-08, STK-02, THR-02, THR-03, THR-04,
+SEM-04, SEM-05, STD-01, STD-02, STD-03, STD-08, STK-02, THR-02, THR-03, THR-04,
 THR-07, THR-10, TRU-04 and TRU-07. PRF-04 comes from the source scan's instance rule: the program's
 `ThreadMutexCode` instance names `Enc` and `Ptr`, so the scan counts every visible `Enc Ptr`
 instance, among them `ZigLean/Mem/Width.lean`'s wasm32 one, which this translation never uses. The full-state mutex contract (`ZigLean/Sep/Sync/Mutex.lean`) and the thread mutex

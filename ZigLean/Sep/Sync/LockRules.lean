@@ -30,6 +30,7 @@ places before and after are the code's transitions (`LPh.next`, the table); a ru
 | `wp_recursionCheck` | `os_unfair_lock`'s recursion check | not holding | the same |
 | `wp_unfairWait` | `os_unfair_lock`'s sleep (`SyncOp.unfairWait`) | `wait` | `spin` |
 | `wp_unfairRelease` | release RMW `unfairHeld → 0` (`c = 1`) | `holds` | `wake` |
+| `wp_unfairWake` | `os_unfair_lock_unlock`'s wake of one waiter | `wake` | `out` |
 | `wp_osWait` | OS futex wait for `c` (`Os.futexWait`, OSF-01) | `spin` | `spin` |
 | `wp_ulockResult` | macOS wait's return code (`Os.Darwin.ulockResult`, OSF-01) | any | the same |
 | `wp_osWake` | OS futex wake of `w ≥ 1` or all (`Os.futexWake`, OSF-02) | `wake` | `out`, or `wake` (spurious `EINTR`) |
@@ -465,7 +466,7 @@ theorem wp_xchgUnlockOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) 
 
 /-- **The scheduler's wake** (`SyncOp.wake`) of `c ≥ 1` waiters at the lock's word, by thread `t`
 at `wake` (`g`): it goes on at `out` (`WInv.wakePtr`). The wake of `os_unfair_lock_unlock`
-(premise OSL-01, `wp_threadWakeOn`) and of the hand model of `std.Io`'s futex
+(premise OSL-01, `wp_unfairWake`) and of the hand model of `std.Io`'s futex
 (`IoFutexImpl.hand`). -/
 theorem wp_syncWakeOn (hP : L.Fits K P U ok) {c : Nat} (hc : 1 ≤ c) {t : ThreadId}
     {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wake) (hok : ok g)
@@ -483,16 +484,16 @@ theorem wp_syncWakeOn (hP : L.Fits K P U ok) {c : Nat} (hc : 1 ≤ c) {t : Threa
     (hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun h => nomatch hg.symm.trans h)
       (by rw [hg]; decide) (by decide) hiL hU hst hl)
 
-/-- `os_unfair_lock_unlock`'s wake of one waiter (`threadFutexWakeC`, premise OSL-01) by thread
-`t` at `wake` (`g`): it goes on at `out` (`wp_syncWakeOn`). -/
-theorem wp_threadWakeOn (hP : L.Fits K P U ok) {s : σ} {t : ThreadId} {G : ThreadId → γ}
+/-- `os_unfair_lock_unlock`'s wake of one waiter (`futexWakeAt`, premise OSL-01) by thread `t` at
+`wake` (`g`): it goes on at `out` (`wp_syncWakeOn`). -/
+theorem wp_unfairWake (hP : L.Fits K P U ok) {t : ThreadId} {G : ThreadId → γ}
     {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wake) (hok : ok g) (hi : P.inv (upd G t g) m)
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .out rnil)) m' →
-      Q ((), s) G₁ m' d)
+      Q () G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((threadFutexWakeC L.ptr (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n :=
-  WP.callC (r := futexWakeAt L.ptr 1) (wp_syncWakeOn hP (by decide) hg hok hi h)
+    P.WP t (futexWakeAt L.ptr (1 : BitVec 32) : ConcM Tgt Unit) Q G m n :=
+  wp_syncWakeOn hP (by decide) hg hok hi h
 
 /-! ### `ok = True`: every thread runs the lock's code -/
 
@@ -642,8 +643,9 @@ theorem wp_loadLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {s : σ} {t : Threa
 
 /-! ### `os_unfair_lock` (macOS; premise OSL-01)
 
-The C lock's contract (`ZigLean/Conc/Call.lean`), at the word of `os_unfair_lock` (`L.c = 1`: its
-in-use state is the lock's handle bytes, `LockWord.Bytes`). -/
+The operations of the C lock's contract (`ZigLean/Conc/Call.lean`), at the word of
+`os_unfair_lock` (`L.c = 1`: its in-use state is the lock's handle bytes, `LockWord.Bytes`). The OS
+rows over them have `wp_osUnfairLock` and `wp_osUnfairUnlock` (`ZigLean/Sep/Std/ThreadMutex.lean`). -/
 
 /-- One try of `os_unfair_lock_lock`/`trylock` (`osUnfairTryC`), by thread `t` at `out` (at an
 entry place of the primitive) or `spin` (`g`): it holds the lock, or it goes to `wait`. -/

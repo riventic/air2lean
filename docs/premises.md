@@ -142,7 +142,7 @@ declaration that takes hypotheses from section variables is refused.
 | Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-09](#asm-09) |
 | Core runtime semantics | [SEM-01](#sem-01) [SEM-02](#sem-02) [SEM-03](#sem-03) [SEM-04](#sem-04) [SEM-06](#sem-06) [SEM-07](#sem-07) |
 | External models | [EXT-01](#ext-01) [EXT-02](#ext-02) [EXT-03](#ext-03) [EXT-04](#ext-04) [EXT-05](#ext-05) [EXT-06](#ext-06) [EXT-07](#ext-07) |
-| Hand-written std models (transitional) | [STD-01](#std-01) [STD-02](#std-02) [STD-03](#std-03) [STD-05](#std-05) [STD-06](#std-06) [STD-08](#std-08) [STD-09](#std-09) [STD-10](#std-10) |
+| Hand-written std models (transitional) | [STD-01](#std-01) [STD-02](#std-02) [STD-03](#std-03) [STD-05](#std-05) [STD-08](#std-08) [STD-09](#std-09) [STD-10](#std-10) |
 | OS page mapping | [OSM-01](#osm-01) |
 | OS thread primitives | [OSF-01](#osf-01) [OSF-02](#osf-02) [OST-01](#ost-01) [OST-02](#ost-02) [OST-03](#ost-03) [OSY-01](#osy-01) [OSK-01](#osk-01) [OSK-02](#osk-02) [OSG-01](#osg-01) [OSL-01](#osl-01) [OSM-02](#osm-02) |
 | Compiler and tool trust | [TRU-01](#tru-01) [TRU-02](#tru-02) [TRU-03](#tru-03) [TRU-04](#tru-04) [TRU-05](#tru-05) [TRU-06](#tru-06) [TRU-07](#tru-07) |
@@ -1474,16 +1474,6 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 - Sources: [std-models.md](std-models.md#retiring-the-hand-models), `Air2Lean/StdModels.lean`,
   `ZigLean/Conc/Call.lean`.
 
-<a id="std-06"></a>
-### STD-06 — Hand model of `Thread.Mutex.DarwinImpl`
-
-- Kind: trusted.
-- Statement: on macOS (0.14.1, 0.15.2), `Thread.Mutex.DarwinImpl.lock`, `unlock` and
-  `tryLock` are the lock contract of OSL-01 instead of std's wrappers over `os_unfair_lock_*`.
-- Derived from: implied by OSL-01.
-- Sources: [std-models.md](std-models.md#retiring-the-hand-models), `Air2Lean/StdModels.lean`,
-  `ZigLean/Conc/Call.lean`.
-
 <a id="std-08"></a>
 ### STD-08 — Hand model of `Io.Group`
 
@@ -1614,7 +1604,7 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   return or a mismatch, `__ulock_wait*` returns `--ull_nwaiters` (xnu-12377.121.6
   `sys_ulock.c:826`), or `-EFAULT` for a word that is not resident. The model leaves both to
   the oracle: one more stop, then `-EFAULT` or any non-negative `c_int`. `ENOMEM` is
-  unreachable. `EDOM` at a `std.Thread.Mutex` word (the STD-06 hand rows) is a recorded model
+  unreachable. `EDOM` at a `std.Thread.Mutex` word (the OSL-01 rows) is a recorded model
   gap ([S6, finding 4](architecture-audit/soundness-2026-10-14.md#s6-hand-rows)). The sources
   are in the `ZigLean/Os/Futex.lean` module doc.
   Other commands, flags and `val2` are outside the model
@@ -1808,10 +1798,11 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   acquisition/unlock. No fairness, FIFO order, termination, time, allocation or stack bound is
   promised; starvation is permitted. Existing total and witness statements retain their
   scope or are reported as exact obstructions.
-- Implementation: the translator binds `os_unfair_lock_lock`, `_unlock` and `_trylock` (std's
-  `Thread.Mutex.DarwinImpl`, 0.14.1 and 0.15.2) to `osUnfairLockC`, `osUnfairUnlockC` and
-  `osUnfairTryLockC` (`ZigLean/Conc/Call.lean`) over the memory operations of
-  `ZigLean/Mem/Thread.lean` (§`os_unfair_lock`). The representation relation: a free word holds
+- Implementation: the translator binds libc's `os_unfair_lock_lock`, `_unlock` and `_trylock`
+  (macOS; every Zig version declares them alike in `std.c`, and `Thread.Mutex.DarwinImpl` of
+  0.14.1 and 0.15.2 is translated std code over them) to the OS rows
+  `Os.Darwin.os_unfair_lock_lock`, `_unlock` and `_trylock` (`ZigLean/Os/UnfairLock.lean`) over
+  the memory operations of `ZigLean/Mem/Thread.lean` (§`os_unfair_lock`). The representation relation: a free word holds
   the integer `0`; a word in use holds the four bytes of the model handle `.unfairLock`
   (`Zig.unfairHeld`), which no program value equals, so a program read, RMW or futex compare of
   it throws `.unspecified` (a conservative over-approximation: natively it reads the owner's
@@ -1828,9 +1819,9 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   (`Proofs/Threadsync/MutexCases.lean`). Regressions: `tests/roadmap/sep-full/UnfairWordCX.lean`
   (the held word has no value, a free word reads `0`, misuse is `.illegal`) and the `unfair`
   rows of `tests/roadmap/aarch64-abi/Futex.lean` (native results against the model's runs).
-- Derived from: tokens `osUnfair`, `unfairHeld`, `unfairTry`, `unfairRelease`, `unfairWait`,
+- Derived from: tokens `os_unfair_lock_`, `osUnfair`, `unfairHeld`, `unfairTry`, `unfairRelease`, `unfairWait`,
   `unfairRecursion`, `DarwinImpl`, `DarwinMutexCode`; implies THR-01, ORD-01, THR-05 (a lock's
-  sleep and wake are the scheduler's waiter queue, as a futex's), STD-06.
+  sleep and wake are the scheduler's waiter queue, as a futex's).
 - Sources: macOS SDK `os/lock.h` (opaque bytes, initialization, owner, address and starvation
   requirements), pinned libplatform
   [`src/os/lock.c`](https://github.com/apple-oss-distributions/libplatform/blob/b7ed7cf5cf7dd12b98672435db2225a860f199d8/src/os/lock.c#L646-L736)

@@ -118,7 +118,7 @@ that this program does not run.
 | STK-01 | The native stack holds the call chain. | The user, for the native run. |
 | TRU-01, TRU-02, TRU-03, TRU-04, TRU-07 | Lean's kernel and axioms, the exporter and translator, the compiler backend, the reviewed opaque list, and how LLVM up to Zig 0.16 reads a `bool`. | Trusted. |
 | ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-10, STD-01, OSM-01, OSM-02, STK-02 | Allocators and stack budgets: the program calls no allocator and sets no stack budget. | Nobody: the program does not reach them. |
-| THR-03, THR-04, THR-07, THR-10, THR-12, STD-03, STD-06, STD-08, OSL-01 | Failing spawns, task groups, progress hints, detached threads, events and the macOS lock: none is used. | Nobody: the program does not reach them. |
+| THR-03, THR-04, THR-07, THR-10, THR-12, STD-03, STD-08, OSL-01 | Failing spawns, task groups, progress hints, detached threads, events and the macOS lock: none is used. | Nobody: the program does not reach them. |
 | OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OST-01, OST-02, OST-03, OSY-01, ENV-01, ENV-02, ENV-03 | Direct system calls, clocks and files: the program makes none. The model's futex and threads stand for the system calls under them (STD-02, STD-05). | Nobody: the program does not reach them. |
 | ORD-05, ORD-08, MTH-01, MTH-02, EXT-01, EXT-04, EXT-05, EXT-06, DEV-01 | Pointer atomics, `unordered` accesses, floats, external calls and devices: none is used. | Nobody: the program does not reach them. |
 <!-- /premises -->

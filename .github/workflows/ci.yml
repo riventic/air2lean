@@ -2320,6 +2320,12 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-timed/check.sh
 
+      # OSL-01: macOS `os_unfair_lock_lock`/`_unlock`/`_trylock` as OS rows (every version), with kernel
+      # runs, `std.Thread.Mutex.tryLock` over them (0.15.2, 0.14.1) and a rejected own declaration.
+      - name: macOS os_unfair_lock rows (OSL-01)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/unfair-lock/check.sh
+
       # Two nested mutexes with a lock order (engine ledger #two-lock-product): the client over
       # every `MutexImpl`, the wrong clients' negatives, and the mutants of its Zig source.
       - name: Two nested mutexes

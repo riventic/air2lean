@@ -1,6 +1,7 @@
 Thread.Mutex.lock
 Thread.Mutex.unlock
 Thread.Mutex.tryLock
+Thread.Mutex.DarwinImpl.
 Thread.Mutex.FutexImpl.
 Thread.Condition.
 Thread.ResetEvent.

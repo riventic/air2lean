@@ -1761,21 +1761,20 @@ class RepositoryTests(unittest.TestCase):
         # `Deadline.init` is translated with `std.time.Timer` over `clock_gettime` (OSK-01).
         self.assertIn("OSK-01", self.premises_of("Proofs/Threadsync/DeadlineInit.lean", "Threadsync.dinit_eq"))
         # The public translation is Linux FutexImpl (the macOS DarwinImpl is a case instance in
-        # MutexCases). The Darwin attribution comes only from the conservative runtime-source
-        # fallback.
+        # MutexCases). The Darwin attribution comes only from the conservative fallbacks (the source
+        # of a runtime module, and the OS modules that the futex library imports).
+        def direct(reason):
+            return "source runtime fallback" not in reason and "source import fallback" not in reason
+
         lock = self.entries[("Proofs/Threadsync/ThreadMutex.lean", "Threadsync.ThreadMutex.lock_wp")]
         self.assertIn("THR-05", lock["premises"])
         self.assertIn("OSL-01", lock["premises"])
         self.assertTrue(lock["via"]["OSL-01"])
-        self.assertTrue(all("source runtime fallback" in reason for reason in lock["via"]["OSL-01"]))
-        # Negative control: the Linux rule has no direct OSL-01 (only the conservative fallback).
-        direct_premises = {pid for pid, reasons in lock["via"].items()
-                           if any("source runtime fallback" not in reason for reason in reasons)}
-        self.assertNotIn("OSL-01", direct_premises)
+        self.assertFalse(any(map(direct, lock["via"]["OSL-01"])))
         # The macOS case's client rests on OSL-01 directly (its DarwinImpl code).
         darwin = self.entries[("Proofs/Threadsync/MutexCases.lean",
                                "Threadsync.CaseContracts.V0_15_2.H_64617277696e.MutexCounter.mutexCounter_spec")]
-        self.assertTrue(any("source runtime fallback" not in reason for reason in darwin["via"]["OSL-01"]))
+        self.assertTrue(any(map(direct, darwin["via"]["OSL-01"])))
         self.assertIn("PRF-02", self.premises_of("Proofs/Sync/RwLockFixture.lean", "Sync.RwLockRead.rwLockRead_spec"))
         self.assertIn("EXT-01", self.premises_of("tests/roadmap/models/Model.lean", "RegistryExample.evidence"))
         self.assertIn("TMR-02", {p for (f, _), e in self.entries.items()

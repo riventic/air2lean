@@ -1492,7 +1492,7 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   `f.eq_def`: its own equation lemmas split a `match` on a parameter into one lemma per case,
   which a computed argument never matches), each `--model` wrapper (`air2lean_model_<i>`) and
   `dispatch`. Also `Zig.loop` (tagged in `ZigLean/Simp.lean`) and the library models that hold a
-  loop, each tagged where it is defined (`Zig.osUnfairLockC`, `ZigLean/Conc/Call.lean`), so that
+  loop, each tagged where it is defined (`Zig.Os.Darwin.os_unfair_lock_lock`, `ZigLean/Os/UnfairLock.lean`), so that
   `ZigLean.Simp` imports no model. A new library model with a `Zig.loop` or a `partial_fixpoint`
   is tagged the same way, as is a `--model` implementation that holds one.
 * **Emission rule.** The translator ends each declaration group with

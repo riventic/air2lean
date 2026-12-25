@@ -30,9 +30,6 @@ inductive ThreadFn where
   | detach
   /-- `Io.futexWait` (cancelable), `Io.futexWaitUncancelable`, `Io.futexWake` (0.16.0). -/
   | futexWait | futexWaitU | futexWake
-  /-- `Thread.Mutex.DarwinImpl.lock`, `.unlock`, `.tryLock` (0.15.2 on macOS): each is one call of
-  `os_unfair_lock_*`, a C function (the exporter does not name an `extern` function). -/
-  | osLock | osUnlock | osTryLock
   /-- `Io.Group.async` (a thread, the caller or deferred), `.concurrent`, `.await`, `.cancel` (0.16.0). -/
   | groupAsync | groupConcurrent | groupAwait | groupCancel
   /-- `Io.async`, `Io.Future(T).await`, `Io.Future(T).cancel`, `Io.checkCancel` (0.16.0, 0.17.1;
@@ -80,13 +77,18 @@ inductive OsFn where
   /-- libc `__ulock_wake(op: UL, addr: ?*const anyopaque, val: u64) c_int` (OSF-02, macOS,
   `Zig.Os.Darwin.__ulock_wake`). -/
   | ulockWake
+  /-- libc `os_unfair_lock_lock(o: *os_unfair_lock) void`, `os_unfair_lock_unlock` (the same type)
+  and `os_unfair_lock_trylock(o: *os_unfair_lock) bool` (OSL-01, macOS,
+  `Zig.Os.Darwin.os_unfair_lock_*`). -/
+  | unfairLock | unfairUnlock | unfairTryLock
   deriving BEq, Repr
 
 /-- The OS primitive lets another thread run: a call of it is a sync op (`Func.syncLocally`), so
 its caller is a concurrent function. -/
 def OsFn.sync : OsFn → Bool
   | .schedYield | .cSchedYield | .clockGettime | .cClockGettime | .futex4 | .futexWaitRaw
-  | .ulockWait2 | .ulockWait | .futex3 | .futexWakeRaw | .ulockWake => true
+  | .ulockWait2 | .ulockWait | .futex3 | .futexWakeRaw | .ulockWake
+  | .unfairLock | .unfairUnlock | .unfairTryLock => true
   | .mmap | .munmap | .mremap | .cErrno => false
 
 /-- The OS primitive reads or changes state that other threads change, and no race check covers it:
@@ -95,7 +97,8 @@ concurrent function runs it after a stop (`Effects.shared`). -/
 def OsFn.shared : OsFn → Bool
   | .mmap | .munmap | .mremap => true
   | .schedYield | .cSchedYield | .clockGettime | .cClockGettime | .futex4 | .futexWaitRaw
-  | .ulockWait2 | .ulockWait | .futex3 | .futexWakeRaw | .ulockWake | .cErrno => false
+  | .ulockWait2 | .ulockWait | .futex3 | .futexWakeRaw | .ulockWake
+  | .unfairLock | .unfairUnlock | .unfairTryLock | .cErrno => false
 
 /-- The OS primitive's model holds at every byte order of a Linux target: the futex rows, whose
 WAIT takes the target's `Zig.Os.Linux.Abi` (`Dialect.linuxAbiArg?`) and whose WAKE reads no
@@ -207,10 +210,6 @@ reader/writer namespace). -/
 private def ioZig : Array StdReview := review "Io.zig" [
   (.v0_16_0, "2d452f28cbeca10280f471b8e1962cdfe2a01000535050af6f6ebcc1a56365d6"),
   (.v0_17_1, "f9f8a0b04f98eee2d9fc4991f9a0c80e6b462f796894ba75cb5fbe70f4b7f075")]
-/-- Byte-identical in 0.14.1 and 0.15.2; `Thread.Mutex` is removed in 0.16.0. -/
-private def mutexZig : Array StdReview := review "Thread/Mutex.zig" [
-  (.v0_14_1, "6916d64495922ac3b61386b659248c7fc0002edabc489f4a4fb64f973c754bcc"),
-  (.v0_15_2, "6916d64495922ac3b61386b659248c7fc0002edabc489f4a4fb64f973c754bcc")]
 /-- `posix.mmap`, `posix.munmap`, `posix.mremap` (`--allocator-model translated`, OS-01): reviewed
 per release in `docs/std-models.md`. The protection argument changes representation
 at 0.16.0 (`ZigVersion.mmapProtIsU32`). -/
@@ -236,8 +235,11 @@ private def cZig : Array StdReview := review "c.zig" [
   (.v0_16_0, "f7062a55808aac78c515abd8bee5d36a596ee2de4116f61a51125107f84be158"),
   (.v0_17_1, "134c44b6d84f2b74913e59b48b5292b1786cf9d6facb8e94f4d3d933d72f9103")]
 /-- macOS libc's `extern "c" fn __ulock_wait2(op: UL, addr: ?*const anyopaque, val: u64,
-timeout_ns: u64, val2: u64) c_int`, `__ulock_wait(…, timeout_us: u32) c_int` and
-`__ulock_wake(op: UL, addr: ?*const anyopaque, val: u64) c_int` (unchanged in every version). -/
+timeout_ns: u64, val2: u64) c_int`, `__ulock_wait(…, timeout_us: u32) c_int`,
+`__ulock_wake(op: UL, addr: ?*const anyopaque, val: u64) c_int`, and
+`os_unfair_lock_lock`/`_unlock(o: *os_unfair_lock) void`, `os_unfair_lock_trylock(…) bool` over
+`os_unfair_lock = extern struct { _os_unfair_lock_opaque: u32 = 0 }` (unchanged in every
+version). -/
 private def darwinZig : Array StdReview := review "c/darwin.zig" [
   (.v0_14_1, "ab9b468c43a73ab1ea9ae46911adf3c8cf2b049761cf4e5476ae50748e3885ac"),
   (.v0_15_2, "4565e4abbe32fa6cdbdcee67d52376dacee82aa7c489d0048e509663500358c9"),
@@ -293,8 +295,7 @@ private def asyncReason (symbol reason : String) : String :=
   s!"{symbol} is not a qualified async API: {reason} (docs/futures.md)"
 
 /-- The one table of built-in std models. Rows without a 0.17.1 review are 0.17.1-unqualified on
-purpose (`docs/std-models.md` §Zig 0.17.1 audit): the `Thread.Mutex.DarwinImpl`,
-`time.Timer` and `Thread.spinLoopHint` rows name std declarations that 0.17.0 no longer has. -/
+purpose (`docs/std-models.md` §Zig 0.17.1 audit). -/
 def stdModels : Array StdModel := #[
   allocModel "mem.Allocator.create" "STD-01" .create #["create"],
   allocModel "mem.Allocator.destroy" "STD-01" .destroy #["destroy"],
@@ -311,9 +312,6 @@ def stdModels : Array StdModel := #[
   threadModel "Io.futexWait" "STD-05" .futexWait #["futexWaitCancelableC"] ioZig,
   threadModel "Io.futexWaitUncancelable" "STD-05" .futexWaitU #["futexWaitC"] ioZig,
   threadModel "Io.futexWake" "STD-05" .futexWake #["futexWakeC"] ioZig,
-  threadModel "Thread.Mutex.DarwinImpl.lock" "STD-06" .osLock #["osUnfairLockC"] mutexZig,
-  threadModel "Thread.Mutex.DarwinImpl.unlock" "STD-06" .osUnlock #["osUnfairUnlockC"] mutexZig,
-  threadModel "Thread.Mutex.DarwinImpl.tryLock" "STD-06" .osTryLock #["osUnfairTryLockC"] mutexZig,
   threadModel "Io.Group.async" "STD-08" .groupAsync #["groupAsyncWithPolicyC", "groupAsyncC", "groupDeferC"] ioZig,
   threadModel "Io.Group.concurrent" "STD-08" .groupConcurrent #["groupConcurrentC", "groupConcurrentWithPolicyC"] ioZig,
   threadModel "Io.Group.await" "STD-08" .groupAwait #["groupAwaitC"] ioZig,
@@ -372,6 +370,10 @@ def stdModels : Array StdModel := #[
   osModel "os.linux.futex_3arg" "OSF-02" .futex3 #["Linux.futex_3arg"] (only [.v0_15_2, .v0_16_0, .v0_17_1] linuxZig) none,
   osModel "os.linux.futex_wake" "OSF-02" .futexWakeRaw #["Linux.futex_3arg"] (only [.v0_14_1] linuxZig) none,
   osModel "extern:__ulock_wake" "OSF-02" .ulockWake #["Darwin.__ulock_wake"] darwinZig none,
+  -- `Thread.Mutex.DarwinImpl` (0.14.1, 0.15.2) is translated from std down to these.
+  osModel "extern:os_unfair_lock_lock" "OSL-01" .unfairLock #["Darwin.os_unfair_lock_lock"] darwinZig none,
+  osModel "extern:os_unfair_lock_unlock" "OSL-01" .unfairUnlock #["Darwin.os_unfair_lock_unlock"] darwinZig none,
+  osModel "extern:os_unfair_lock_trylock" "OSL-01" .unfairTryLock #["Darwin.os_unfair_lock_trylock"] darwinZig none,
   { symbol := "Io.futexWaitTimeout",
     kind := .rejected "Io.futexWaitTimeout is outside the model: it has no clock" },
   { symbol := "Thread.spinLoopHint",

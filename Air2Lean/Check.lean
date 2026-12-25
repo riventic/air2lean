@@ -5001,6 +5001,11 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
     | some (.struct name "extern" fs) =>
       stdNamed name && fs.size == 2 && fs.all (f.types[·.2]? == some (.int true 64))
     | _ => false
+  -- std's `os_unfair_lock`: one opaque `u32` word, the storage OSL-01 is about.
+  let unfairLockTy (t : TyId) : Bool := match f.types[t]? with
+    | some (.struct name "extern" fs) =>
+      stdNamed name && fs.size == 1 && fs.all (f.types[·.2]? == some (.int false 32))
+    | _ => false
   let anyopaque (t : TyId) : Bool := f.types[t]? == some Ty.anyopaque
   -- A plain single-item pointer (no volatile, `allowzero` or packed-field metadata) to `child`.
   let plainPtr (id : Option TyId) (isConst : Bool) (child : TyId → Bool) : Bool := match id with
@@ -5080,6 +5085,12 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
     require (args.size == 3) "argument count"
     require ulockArgs "UL/?*const anyopaque/u64"
     require cIntRet "c_int result"
+  -- OSL-01: libc's lock calls on std's `os_unfair_lock`.
+  | .unfairLock | .unfairUnlock | .unfairTryLock =>
+    require (f.targetOs == "macos") "macOS libc"
+    require (args.size == 1) "argument count"
+    require (plainPtr (argId 0) false unfairLockTy) "*os_unfair_lock"
+    require (f.types[ret]? == some (if fn == .unfairTryLock then .bool else .void)) "result"
 
 /-- Recognized model names still require the runtime signature the emitter applies.
 Comptime-only arguments are absent from AIR; worker arguments are checked separately. -/
@@ -5211,10 +5222,6 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
       checkFutex 1 2 (fn != .futexWake)
       if fn == .futexWake then require (isCode (argTy 2)) "wake-count argument"
       require (if fn == .futexWait then errorUnit else unit) "result"
-    | .osLock | .osUnlock | .osTryLock =>
-      count 1
-      require (receiver 0 "Thread.Mutex.DarwinImpl") "lock pointer argument"
-      require (if fn == .osTryLock then result == some .bool else unit) "result"
     | .futureAsync =>
       -- `Io.async(io, function, args)`: `function` is comptime (`comptime_fn`).
       count 2

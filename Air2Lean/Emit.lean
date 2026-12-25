@@ -2442,6 +2442,9 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
   | .futex3 => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {bits 1} {arg 2}{abi})"
   | .futexWakeRaw => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {arg 1} {arg 2}{abi})"
   | .ulockWake => s!"Zig.callC (Zig.Os.Darwin.__ulock_wake {bits 0} {arg 1} {arg 2})"
+  | .unfairLock => s!"Zig.callC (Zig.Os.Darwin.os_unfair_lock_lock {arg 0})"
+  | .unfairUnlock => s!"Zig.callC (Zig.Os.Darwin.os_unfair_lock_unlock {arg 0})"
+  | .unfairTryLock => s!"Zig.callC (Zig.Os.Darwin.os_unfair_lock_trylock {arg 0})"
 
 /-- A call to the allocator model (`ZigLean/Mem/Alloc.lean`), a `Zig.MemM` term. `ret`: the
 call's result type. `args[0]` is the allocator. -/
@@ -2504,10 +2507,6 @@ def FCtx.lowerThreadCall (fc : FCtx) (env : Array (InstId × String)) (fn : Thre
   | .futexWait => EmittedCode.literal s!"{fc.atomicFn "futexWaitCancelableC"} {String.intercalate " " (args.toList.map rv)}"
   | .futexWaitU => EmittedCode.literal s!"{fc.atomicFn "futexWaitC"} {String.intercalate " " (args.toList.map rv)}"
   | .futexWake => EmittedCode.literal s!"Zig.futexWakeC {String.intercalate " " (args.toList.map rv)}"
-  -- `DarwinImpl.lock(self)`: `self` points to the `os_unfair_lock` (its only field).
-  | .osLock => EmittedCode.literal s!"Zig.osUnfairLockC {rv (args[0]?.getD .void)}"
-  | .osUnlock => EmittedCode.literal s!"Zig.osUnfairUnlockC {rv (args[0]?.getD .void)}"
-  | .osTryLock => EmittedCode.literal s!"Zig.osUnfairTryLockC {rv (args[0]?.getD .void)}"
   -- `Io.Group.async(g, io, args)`: the task is `callee`'s `spawnFn`, its target `Tgt.<worker>_task`
   -- (`emitTgtWithStorage`). `async` is an oracle choice under every policy (a thread, the caller,
   -- deferred), so it always gets the task's caller execution; `concurrent` gets a thread unless the
