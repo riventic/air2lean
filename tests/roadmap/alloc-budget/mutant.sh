@@ -44,7 +44,7 @@ EOF
 mutants=()
 while read -r name; do
   mutants+=("$name")
-  cp "$here/AllocBudget/Impl.lean" "$here/AllocBudget/Spec.lean" "$work/$name/AllocBudget/"
+  cp "$here/AllocBudget/Inv.lean" "$here/AllocBudget/Impl.lean" "$here/AllocBudget/Spec.lean" "$work/$name/AllocBudget/"
   python3 -B scripts/fixtures.py mutant "$name" --src "$work/$name" --fails AllocBudget.Spec
   echo "alloc-budget mutant $name: rejected (AllocBudget.Spec fails for it)"
 done < "$work/mutants"

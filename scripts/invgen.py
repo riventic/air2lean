@@ -74,6 +74,8 @@ FIRST = [
      'AllocFba.Gen'),
     ('tests/roadmap/alloc-budget/AllocBudget/Inv.lean', 'tests/roadmap/alloc-budget', 'AllocBudget.Gen',
      'AllocBudget.Gen'),
+    ('tests/roadmap/alloc-wrappers/AllocWrappers/Inv.lean', 'tests/roadmap/alloc-wrappers', 'AllocWrappers.Gen',
+     'AllocWrappers.Gen'),
     ('tests/roadmap/alloc-arena/AllocArena/Inv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
     ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',

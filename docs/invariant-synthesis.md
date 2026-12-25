@@ -1389,6 +1389,14 @@ layout of `S` (`--headers`) picks a library family, and the file gets the instan
   `f`, and `S.inv CI ctx γ e := nodeInv Node.layout CI (S.mem CI ctx) γ e` the invariant over every child
   `CI`. The regions of the ledger are the used nodes' buffers; `reset`'s ghost part (every node whole
   again, the kept ones the next epoch's) is the family's too.
+* **A wrapper of one child** (`ZigLean/Sep/Inv/Tally.lean`), for a struct with one child `Allocator` value
+  and words. One word may count the bytes that are out and another be the limit of that count; every
+  other field is a parameter `w<offset>` (the limit first, then by offset) that no entry changes.
+  `S.mem CI ctx w… u` is the struct's memory at the count `u`, `S.invAt CI ctx w… γ P := tallyInvAt
+  (S.mem CI ctx w…) w<limit>.toNat CI γ P` the invariant at a count that `P` says, and `S.inv` the same
+  at any count (`tallyInv`). Without a limit word the bound is what the count holds, `2 ^ 64 - 1`. A
+  wrapper that only forwards has no count: `S.inv CI ctx w…` is the child's invariant that also holds
+  the struct (`FAllocInv.holding`).
 
 The candidate is decided by walks inside the generator, as Houdini pruning is (S2f): the four
 entries of std's vtable against `FAllocSpec`'s statements, `f` against the creation post and
@@ -1396,6 +1404,20 @@ entries of std's vtable against `FAllocSpec`'s statements, `f` against the creat
 `S.free`, over each reading of the words and of the list heads until one closes: `alloc` and `reset`
 call the child, whose contract the module's proofs instantiate. If any walk leaves a goal, the state
 gets no invariant and the record's `states` entry holds the reason (fail closed).
+
+For a wrapper the walks decide what each word is. They run over every child that meets `CAllocSpec`, each
+from an exact count, on the functions of the constant vtable that `f` stores (their names do not matter);
+the module's allocators, which the child's calls dispatch to, are read off its indirect calls. `free`
+decides the count: each 64-bit word, or none. `alloc` then decides the limit: each other word, or none.
+`resize`, `remap` and `f` confirm the reading. Two cases outside the family, each with the failing walk of
+every reading in the record: an entry changes a second word (a peak of the count), and a count without a
+limit that is raised without a check (`used += len` panics once the grants' lengths pass `maxInt(usize)`,
+which the child's contract does not exclude). The entries have to be concurrent functions, so the module is
+translated with the allocator interface open. An entry whose function type no call of the module uses is not
+walked.
+
+Clients: `tests/roadmap/alloc-budget` (`Budget`, a count within a limit) and `tests/roadmap/alloc-wrappers`
+(another layout with more words, a count without a limit, a forwarder, and a peak that gets no invariant).
 
 Client: `tests/roadmap/alloc-fba`. `AllocFba/Inv.lean` is generated without hints, and
 `AllocFba/Full.lean` (53 lines) holds the statements `fits`, `fallocSpec`, `freset_spec` and

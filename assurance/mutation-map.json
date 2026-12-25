@@ -5067,9 +5067,16 @@
         {"name": "arena-search-prev-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-search-chosen-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-retry-first-untied", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-retry-node-unknown", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
+        {"name": "arena-retry-node-unknown", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "wrapper-limit-other-word", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "wrapper-count-other-word", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "wrapper-invented-limit", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "wrapper-word-forgotten", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "wrapper-give-keeps-count", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "wrapper-counter-unchecked", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "wrapper-forward-writes", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"}
       ],
-      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc)."
+      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc). Each wrong instance of the wrapper family in AllocWrappers/Inv.lean (the limit or the count another word, a limit that the program does not keep, a word forgotten) and each wrong wrapper (a free that does not count off, a count raised unchecked, a word changed) makes AllocWrappers.Spec fail (tests/roadmap/alloc-wrappers/mutant.sh)."
     },
     "I01": {
       "categories": [

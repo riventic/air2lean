@@ -1935,6 +1935,10 @@ jobs:
       - name: A program's own allocator against the allocator contract
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-budget/check.sh
+      # P09: the generated state of other wrappers of one child, and one that gets none; mutants.
+      - name: Generated states of allocators that wrap one child
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-wrappers/check.sh
       # The list theorems over an open Allocator are not vacuous: their premises met by the
       # translated FixedBufferAllocator at program start; the claims extractor verifies the companions.
       - name: List theorems over the real FixedBufferAllocator (non-vacuity)

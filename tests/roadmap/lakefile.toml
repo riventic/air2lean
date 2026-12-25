@@ -50,6 +50,12 @@ globs = ["AllocTranslated.+", "KernelBytes", "ListsPage", "PageAlign", "PageAllo
          "PageConc", "PageConcMacos", "PageCreation", "PageEdge", "PageObstruction", "PageSpec",
          "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok"]
 
+# P09: wrappers of one child whose state the generator writes (alloc-wrappers/README.md).
+[[lean_lib]]
+name = "AllocWrappers"
+srcDir = "alloc-wrappers"
+globs = ["AllocWrappers.+"]
+
 # M03: the compiled runner of the translated PageAllocator's requests above 1 MiB
 # (alloc-translated/AllocTranslated/Large.lean, built and run by alloc-translated/check.sh in a
 # check tree). Lean's interpreter (`fixtures.py run`, `#eval`) does not run them: it keeps a frame
