@@ -29,7 +29,7 @@ MUTANTS = {
     # The time left until a deadline has the wrong sign.
     "threaded-time-left-reversed": (
         "Io_Timestamp_durationTo", (LEFT, LEFT.replace("i4 i5", "i5 i4")), ("Clock", "dur_spec"),
-        "late_set_run"),
+        "left_run"),
     # The kernel's timeout is an error that std says cannot happen.
     "threaded-timeout-unreachable": (
         "Io_Threaded_Thread_futexWaitInner", (EXPIRED, EXPIRED.replace(

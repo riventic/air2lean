@@ -14,6 +14,7 @@ The translated code runs from the program's own globals, down to the model's fut
 * `woken_run`: the event is set while the waiter waits, before its deadline.
 * `closed_safe`: the hypotheses of the closed program's results hold together, for the clocks of the
   runs. The program then gives 36 in a run that ends (`#guard`, which the interpreter evaluates).
+* `left_run`: the time left until a deadline that the clock has not reached.
 * `overflow_run`, `cpu_run`: why the slot's timeouts have `FutOk` (`Clock.lean`). A deadline at the least
   `i96` overflows in std's `deadline - now`, and a CPU clock is outside OSK-01, whose model stops with
   `.unspecified`. No judgment allows either.
@@ -144,6 +145,17 @@ theorem woken_run : letI := ticking
     outcome (run (mainWait (after 1000000)) TimedEvent.woken boxMem) =
       some ((.ok (), true), writes [.unset, .waiting, .is_set]) := by
   rw [(@waitRun ticking _ _).2]; decide +kernel
+
+/-- The nanoseconds left until the end of the timeout `to`, on `Io.Threaded`'s clock. -/
+def timeLeft [Os.HasEnv] (to : Io_Timeout) : ConcM Tgt (Option Int) := do
+  let io ← ConcM.liftMem (Io_Threaded_io storage)
+  return (← Io_Timeout_toDurationFromNow to io).map (·.raw.nanoseconds.toInt)
+
+/-- **The time left until a deadline** at 7 ns, when the clock reads 0. In the runs above the clock reads the
+deadline itself, so they do not see the sign of the difference. -/
+theorem left_run : letI := ticking
+    outcome (run (timeLeft (.deadline ⟨⟨7⟩, .awake⟩)) [] boxMem) = some (some 7, []) := by
+  rw [scanned.2]; decide +kernel
 
 /-- `Io.Threaded`'s slot `futexWait` with the timeout `to`, on the event's word. -/
 def slotWait [Os.HasEnv] (to : Io_Timeout) : ConcM Tgt (Except ErrName Unit) :=
