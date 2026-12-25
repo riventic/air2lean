@@ -3438,4 +3438,26 @@ structure RwLockImpl (Tgt : Type) (ι : Type := Io) where
     P.WP t (unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (M.set (W.set (M.setPart g r₀) .out) .out rnil)) m') G m d
 
+/-- **A reader/writer lock with its `tryLockShared`**, which never blocks: `true` and the thread is a
+reader, as after `lockShared`; or `false` and it is where it was. No promise says that it succeeds on
+a free lock (the outer mutex's `tryLock` may be a weak compare-exchange). -/
+structure RwLockTryImpl (Tgt : Type) (ι : Type := Io) extends RwLockImpl Tgt ι where
+  /-- `tryLockShared(p, io)`. -/
+  tryLockShared : Ptr → ι → ConcM Tgt Bool
+  tryLockShared_wp : ∀ {γ X Y : Type} {M L : FLock γ} {C : FCond γ} {S : FSem γ Y L C}
+    {W : FRw γ X Y M L C S} {P : Proto Tgt γ} {UM US : (ThreadId → γ) → Res → Mem → Prop}
+    {okM okS : γ → Prop}, W.Fits P UM US okM okS → P.cost = none → M.c = c → L.c = c →
+    ∀ {p : Ptr}, p = W.p → ∀ (t : ThreadId) (g : γ), W.Out g → okM g → okS g →
+    0 < (M.part g).gh.ac.frag .unmetered →
+    -- room (`rwlock-reader-admission-room`), as for `lockShared`
+    (∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound) →
+    ∀ (io : ι), P.Gives (env io) →
+    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m →
+    P.WP t (tryLockShared p io) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
+      ((r = true ∧ ∃ (q : Frac) (H : FHeap), 0 < q.val ∧
+          W.R (W.xs (upd G' t g)) ⟨H, Know.none, Ghost.unit⟩ ∧
+          P.inv (upd G' t (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) m') ∨
+       (r = false ∧ P.inv (upd G' t g) m')))
+      G m d
+
 end Zig
