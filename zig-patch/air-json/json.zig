@@ -972,6 +972,10 @@ const W = struct {
     projections: std.ArrayListUnmanaged(Projection) = .empty,
     /// The IDs of the function types in `queue`, ascending: the `fn_types` table.
     fn_types: std.ArrayListUnmanaged(u32) = .empty,
+    /// The rest of `queue` are types that only signatures name. Nothing of the function has such a
+    /// type, and to resolve its layout would change the program's analysis (the numbers in its
+    /// `__func_N` names): no layout is resolved, and a container gives its name alone.
+    signatures: bool = false,
 
     const Global = union(enum) {
         nav: InternPool.Nav.Index,
@@ -1144,12 +1148,12 @@ const W = struct {
             }
             // After them, for the same reason, the types of the signatures (`writeFnType`).
             if (i + 1 < w.queue.items.len) continue;
+            w.signatures = true;
             while (signed < w.queue.items.len) : (signed += 1) {
                 const info = zcu.typeToFunc(Type.fromInterned(w.queue.items[signed])) orelse continue;
                 try w.fn_types.append(w.gpa, @intCast(signed));
                 if (info.cc == .auto) continue;
-                // By index: resolving a type's layout can grow the intern pool.
-                for (0..info.param_types.len) |k| _ = try w.signatureTypeId(info.param_types.get(ip)[k]);
+                for (info.param_types.get(ip)) |ty| _ = try w.signatureTypeId(ty);
                 _ = try w.signatureTypeId(info.return_type);
             }
         }
@@ -2335,9 +2339,8 @@ const W = struct {
 
     /// One `fn_types` entry: the signature of the function type with the ID `id`. A function type
     /// has no alignment; a pointer to one has it (`ptr_align`). One of Zig's own convention has no
-    /// parameters and result here: no ABI fixes how they are passed, and to resolve the types that
-    /// only `std.Io.VTable`'s hundred slots name would change the program's analysis (its
-    /// `__func_N` names) and triple the export.
+    /// parameters and result here: no ABI fixes how they are passed, and each function with an
+    /// `std.Io` would list the types of a hundred `std.Io.VTable` slots.
     fn writeFnType(w: *W, id: u32) Error!void {
         const zcu = w.pt.zcu;
         const ip = &zcu.intern_pool;
@@ -2433,7 +2436,7 @@ const W = struct {
         const gop = try w.ids.getOrPut(w.gpa, ty.toIntern());
         if (!gop.found_existing) {
             // Before the type's entry and any pointer to it (`ptr_align`) are written.
-            Compat.ensureLayout(w.pt, ty);
+            if (!w.signatures) Compat.ensureLayout(w.pt, ty);
             gop.value_ptr.* = @intCast(w.queue.items.len);
             try w.queue.append(w.gpa, ty.toIntern());
         }
@@ -2471,6 +2474,15 @@ const W = struct {
         const ip = &zcu.intern_pool;
         try w.j.beginObject();
         try w.field("k");
+        if (w.signatures) switch (ty.zigTypeTag(zcu)) {
+            .@"struct", .@"union", .@"enum", .@"opaque" => if (!ty.isTuple(zcu)) {
+                try w.j.write("other");
+                try w.field("name");
+                try w.writeFmt(Compat.fmtType(w.pt, ty));
+                return w.j.endObject();
+            },
+            else => {},
+        };
         switch (ty.zigTypeTag(zcu)) {
             .int => {
                 const info = ty.intInfo(zcu);
