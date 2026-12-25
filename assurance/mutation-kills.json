@@ -7035,13 +7035,6 @@
         "target": "tests/roadmap/null-pointers/check.sh"
       }
     },
-    "tests/roadmap/opaque-pointers/mutant-opaque-alias.sh#opaque-alias-admits-all": {
-      "block_sha256": "fe52d589cc9240c5d9d8f61b3598604a03c48e1fac52da11fd5397e0070dce68",
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/opaque-pointers/check.sh"
-      }
-    },
     "tests/roadmap/opaque-pointers/mutations.py#error-fragment-read-as-ordinal": {
       "block_sha256": "d7a7bce0477057033553273faefab2f4017d66d1afa7d0509bad797d794d931e",
       "killed_by": {
