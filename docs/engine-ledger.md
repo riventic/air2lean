@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 288 rows, 51 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 288 rows, 50 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -73,7 +73,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
 | [match-on-pair-component](#row-match-on-pair-component) | A match of the state on a component of the returned pair is not split | P09 (review of #1465, claude/p09-items) | `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean` | In `loop78_ct` the hand split (the `refine` and the cases `br77`, `br68`) after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` becomes `fsym [hw]` and its two facts about `node.cap` (`cap_left` for the node left, `rfl` for the empty list); checked for the three modules on a scratch merge with claude/p09-retain. |
 | [publish-pointer-word](#row-publish-pointer-word) | No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it | M01 lane G4a2 (2026-12-25) | `Proofs/Atomics/PtrPublish.lean` | Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected. |
-| [p09-host-call-loops](#row-p09-host-call-loops) | No generator family covers a loop that fills a buffer by a call's result | E03 WP7 (branch claude/e03-io-instances, 2026-12-25) | `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean` | Delete the hand-written `@[fsym_inv]` definitions `fs_File_readAll.loop5.*` (FileClose/), generate them into each translation's `Inv.lean` (scripts/invgen.py), and re-instance the other translations' files (`scripts/fixtures.py instance`). |
 | [hint-folded-statement](#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | P09 (claude/p09-host-loops, 2026-12-25) | `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean` | `fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]` become `fsym [posix_read_spec]` and `fsym [posix_write_spec]`. |
 
 ## Closed rows
@@ -315,6 +314,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group |
 | [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return |
 | [item-read-ranks-after-free-atom](#row-item-read-ranks-after-free-atom) | An item of a literal vector under an unknown bound is matched after an atom that fits every item |
+| [p09-host-call-loops](#row-p09-host-call-loops) | No generator family covers a loop that fills a buffer by a call's result |
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 
@@ -3309,15 +3309,11 @@ Request: **`preassign` (the final match of `closeEntail`, Auto.lean) matches the
 <a id="row-p09-host-call-loops"></a>
 ### #p09-host-call-loops No generator family covers a loop that fills a buffer by a call's result
 
-Status: **open**. Requester: E03 WP7 (branch claude/e03-io-instances, 2026-12-25).
+Status: **closed**. Requester: E03 WP7 (branch claude/e03-io-instances, 2026-12-25).
 
-Progress: Open: (A). (B) is DONE (claude/p09-host-loops): the retry family takes a statement of total correctness, with the measure `0`, when its walk shows that no iteration repeats; its walks use the `@[fsym]` rules of the specification module (`errno_ok_step`, `errno_err_step` in `<NS>/PosixSpec.lean`). The loops of `posix.write` and `posix.read` are generated in all eight translations (`<NS>/PosixInv.lean`). For (A), `air2lean-invgen` was asked over `EnvStd15.Gen` (tests/roadmap/env-boundaries, `std_io15.zig` of Zig 0.15.2) with these specifications. (A) `fs_File_readAll.loop5` (`while (index != buffer.len) { amt = read(buffer[index..]); if (amt == 0) break; index += amt; }`), with the contract `FTotalTriple (openHost errs f.handle.toNat H ⋆ up (bytesAt s.ptr A S K (bytes.map wbyte).toArray) ⋆ plain) (fs_File_read f s) (fun r => plain ⋆ ex fun H' => ex fun got => ⟪got.length = bytes.length ∧ AtMost r bytes.length⟫ ⋆ openHost errs f.handle.toNat H' ⋆ up (bytesAt s.ptr A S K (got.map wbyte).toArray))`: "the contract returns `got`, which is no new value of what it takes"; with the bytes as one array `bs`, returned as `cs`: "the contract does not state the offered items as one list". The offer family wants the offered items back unchanged.
+Historical note: DONE (claude/p09-host-loops, claude/p09-fill-family). (B) The retry family takes a statement of total correctness, with the measure `0`, when its walk shows that no iteration repeats; the loops of `posix.write` and `posix.read` are generated in all eight translations (`<NS>/PosixInv.lean`). (A) The offer family has a second form, the fill family (Air2Lean/InvGenOffer.lean; docs/invariant-synthesis.md, "the fill family"): the contract may return other items than it was offered, as many of them. The library has the updates and the facts for it (ZigLean/Sep/Inv/Offer.lean: `offered_*_refill`, `Untouched`, `Refilled`, and `offered` over bytes that need not be initialized). `fs_File_readAll.loop5` is generated in its four translations from `fs_File_read_spec` (`<NS>/StdWriteSpec.lean`), whose relation `HostRead` composes (EnvStdIo.lean). Another client, no std code: tests/roadmap/loop-tactics/fill.
 
 Request: A fill family next to the offer family: the call is offered the rest of an owned buffer and returns it with the first `r` items replaced. The invariant is the contract's postcondition at the index: the items before the index are the received ones, the rest is the buffer at the loop's entry, and the facts of the calls compose (`Got.step` of EnvStdIo.lean is that step for one read). The measure is `len - index`. The exits are the full buffer, a call that returned 0 before that (end of file), and the call's error.
-
-Workaround sites: `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`
-
-Deletion plan: Delete the hand-written `@[fsym_inv]` definitions `fs_File_readAll.loop5.*` (FileClose/), generate them into each translation's `Inv.lean` (scripts/invgen.py), and re-instance the other translations' files (`scripts/fixtures.py instance`).
 
 <a id="row-hint-folded-statement"></a>
 ### #hint-folded-statement A rule given to `fsym` whose type is a folded statement is not read

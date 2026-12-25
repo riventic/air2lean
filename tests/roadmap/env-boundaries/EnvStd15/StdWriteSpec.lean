@@ -1,12 +1,13 @@
 import EnvStd15.PosixInv
 
 /-!
-# E03: the contracts of `fs.File.write` and `fs.File.close` over the ENV-03 primitives
+# E03: the contracts of `fs.File.write`, `fs.File.read` and `fs.File.close` over the ENV-03 primitives
 
 `EnvStd15.Gen` is a translation of `std_io15.zig` (`FileClose/EnvStd15.lean`). Each contract owns the
-installed host with the open handle (`openHost`) and says what the call made of it (`HostWrote`,
-`EnvStdIo.lean`). `air2lean-invgen` reads the invariant and the measure of std's `writeAll` from the
-contract of `write` (`EnvStd15/Inv.lean`, `docs/invariant-synthesis.md`, the offer family). The file of the
+installed host with the open handle (`openHost`) and says what the call made of it (`HostWrote`
+and `HostRead`, `EnvStdIo.lean`). `air2lean-invgen` reads the invariants and the measures of std's `writeAll` and
+`readAll` from the contracts of `write` and `read` (`EnvStd15/Inv.lean`, `docs/invariant-synthesis.md`, the offer and
+the fill family). The file of the
 Zig 0.15.2 translation for x86_64-linux is the written one; the other translations of `std_io15.zig` have
 the same text with their names (`scripts/fixtures.py instance`, `check.sh`).
 
@@ -43,6 +44,39 @@ theorem fs_File_write_spec {f : fs_File} {s : Slice} {H : Host} {errs : List IoE
   unfold openHost
   fsym [fs_File_write, posix_write_spec f.handle]
   all_goals exact HostWrote.isOpen ‹_› ‹_›
+
+/-- `posix.read` into the bytes at `s`, by the relation that composes (`HostRead`). -/
+theorem posix_read_host {fd : BitVec 32} {s : Slice} {H : Host} {errs : List IoError} {A S : Nat} {K : BlockKind}
+    {xs : List Byte} (hfd : handle? fd = some fd.toNat) (hK : K ≠ .constGlobal) (hs : s.len.toNat = xs.length)
+    (h0 : 0 < xs.length) :
+    FTotalTriple (openHost errs fd.toNat H ⋆ up (bytesAt s.ptr A S K xs.toArray) ⋆ plain) (posix_read fd s)
+      (fun r => FAssn.ex fun H' : Host => FAssn.ex fun ys : List Byte =>
+        ⟪HostRead errs fd.toNat H H' xs ys r ∧ MetEnd fd.toNat H H' r ∧ AtMost r xs.length ∧ ys.length = xs.length⟫ ⋆
+          openHost errs fd.toNat H' ⋆ up (bytesAt s.ptr A S K ys.toArray) ⋆ plain) := by
+  refine (FTotalTriple.lift fun ⟨hC, ho⟩ => ?_).pre fun _ hp => sep_assoc hp
+  refine (posix_read_spec fd s H errs s.ptr A S K xs.toArray hfd hC ho rfl (Int.le_refl _) (by omega)
+    (by simp; omega) hK).post fun r _ hq => ?_
+  obtain ⟨c, hq⟩ := hq
+  obtain ⟨⟨hc, ha, hm⟩, hq⟩ := sep_lift.mp hq
+  have hr := HostRead.one hC ho ha hm (by omega) h0
+  refine ⟨_, _, sep_lift.mpr ⟨⟨hr, .one ha, ?_, hr.length⟩, sep_assoc' (sep_lift.mpr ⟨⟨?_, isOpen_afterRead hC ho⟩, ?_⟩)⟩⟩
+  · cases r with
+    | error _ => trivial
+    | ok n => exact Nat.le_trans hm (by omega)
+  · rwa [Host.afterRead_ops]
+  · simpa using hq
+
+set_option maxHeartbeats 4000000 in
+/-- **`fs.File.read`** into the bytes at `s`: the host and the bytes afterwards, and what the result says of them. -/
+theorem fs_File_read_spec {f : fs_File} {s : Slice} {H : Host} {errs : List IoError} {A S : Nat} {K : BlockKind}
+    {xs : List Byte} (hfd : handle? f.handle = some f.handle.toNat) (hK : K ≠ .constGlobal)
+    (hs : s.len.toNat = xs.length) (h0 : 0 < xs.length) :
+    FTotalTriple (openHost errs f.handle.toNat H ⋆ up (bytesAt s.ptr A S K xs.toArray) ⋆ plain)
+      (fs_File_read f s)
+      (fun r => plain ⋆ FAssn.ex fun H' : Host => FAssn.ex fun ys : List Byte =>
+        ⟪HostRead errs f.handle.toNat H H' xs ys r ∧ MetEnd f.handle.toNat H H' r ∧ AtMost r xs.length ∧ ys.length = xs.length⟫ ⋆
+          openHost errs f.handle.toNat H' ⋆ up (bytesAt s.ptr A S K ys.toArray)) := by
+  fsym [fs_File_read, posix_read_host (hfd := hfd) (hK := hK)]
 
 /-- **`fs.File.close`** of the open handle. -/
 theorem fs_File_close_spec {f : fs_File} {H : Host} {errs : List IoError} (hfd : handle? f.handle = some f.handle.toNat) :

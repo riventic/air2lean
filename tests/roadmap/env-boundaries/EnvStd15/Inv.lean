@@ -1,4 +1,4 @@
--- air2lean-invgen: {"contracts":["EnvStd15.Proofs.fs_File_write_spec"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","9582dd919ee2555e0a86f491d5685e5e6aced70b323cf6080543a2723af20e13"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","71a0e61fde14afa0b627b6233a0edda9d76f2fa2c1af8ab638b48c9e0c660abb"],["Air2Lean.InvGenMain","50a594935d71c8f725c74f1c8c6f5c9a99f9292442bc3be9acb2914e85c7d481"],["Air2Lean.InvGenOffer","c290c3bc81e4608ec6ea5b2141792668c157018fa6fe192d985f7c503c8d3bd8"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","323c148c2a1dfc960bc88ad8499fe6992ad8b81ef63f523c57720861541188c0"],["Air2Lean.InvGenSwept","ee1c84237a0ded410f47492ba2d25850398b88ff25607502f31effb0ce32254d"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"5da36a42ced6b376268ae6c175183a89037df2c725a6f27ae89fb63036d3debd"},"inputs":[["tests/roadmap/env-boundaries/EnvStd15/Gen.lean","cc2e34740eb30ffd2e911fecdf30d7c9a573f71e5551d65113c516620a3ea78f"],["tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean","611a40054b74feced5c9d5d69b078367e0537da22d15ed1ce5b2113825ae2215"]],"loops":[{"fingerprint":"2acc7fa86ab0e77c11692f20b43ccdc63585fc0770243c506d388395e5d61bf1","function":"fs_File_readAll","loop":"fs_File_readAll.loop5","none":"a pointer projection of a value that is not a parameter or a node"},{"credits":{"none":"the steps of the call are not counted"},"family":"offer","fingerprint":"f48e6873a78be493d17860335bb626da631fb01cc558c81fe8ab685759e61ce2","function":"fs_File_writeAll","loop":"fs_File_writeAll.loop5","pruned":[{"fact":"SomeOf res_of_call bytes.length","residual":"`SomeOf (Except.ok i0) bytes.length` (postcondition_not_proved)"}]},{"fingerprint":"ca327923d6cf1a6e76733403c16593d86129ece5836b9b7a0213a1374c1d5296","function":"posix_read","loop":"posix_read.loop9","none":"a call: Zig.callM (EnvStd15.air2lean_model_1 p0 i11 i16)"},{"fingerprint":"118a819eb09dcf634181b0c7a35282f6f2274c59fda1edd2cf5d48a5972162a4","function":"posix_write","loop":"posix_write.loop9","none":"a call: Zig.callM (EnvStd15.air2lean_model_2 p0 i11 i16)"}],"module":"EnvStd15.Gen","namespace":"EnvStd15","output":"c8064487db8d784c7e42675fe026149c610d7281ac0a7b330fbefc5f93e74c77","specs":["EnvStd15.StdWriteSpec"],"version":3}
+-- air2lean-invgen: {"contracts":["EnvStd15.Proofs.fs_File_write_spec","EnvStd15.Proofs.fs_File_read_spec"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","9582dd919ee2555e0a86f491d5685e5e6aced70b323cf6080543a2723af20e13"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","71a0e61fde14afa0b627b6233a0edda9d76f2fa2c1af8ab638b48c9e0c660abb"],["Air2Lean.InvGenMain","50a594935d71c8f725c74f1c8c6f5c9a99f9292442bc3be9acb2914e85c7d481"],["Air2Lean.InvGenOffer","6b19ac2ff1ff4b0c7d5bdcc15e9e9cd0a769a1b6631e2e64e06db27480938837"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","323c148c2a1dfc960bc88ad8499fe6992ad8b81ef63f523c57720861541188c0"],["Air2Lean.InvGenSwept","ee1c84237a0ded410f47492ba2d25850398b88ff25607502f31effb0ce32254d"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"ef43401aff42c7e48f047549451b53716b5ba23c415c9c354c24bfaada59f655"},"inputs":[["tests/roadmap/env-boundaries/EnvStd15/Gen.lean","cc2e34740eb30ffd2e911fecdf30d7c9a573f71e5551d65113c516620a3ea78f"],["tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean","f4c9ca79cf65f4db00fb76b92c4ade2ce948ac3260eb1d59d1e34d4e59621875"]],"loops":[{"credits":{"none":"the steps of the call are not counted"},"family":"fill","fingerprint":"2acc7fa86ab0e77c11692f20b43ccdc63585fc0770243c506d388395e5d61bf1","function":"fs_File_readAll","loop":"fs_File_readAll.loop5","pruned":[{"fact":"EnvStdIo.MetEnd p0.handle.toNat H H' res_of_call","residual":"`EnvStdIo.MetEnd p0.handle.toNat H H (Except.ok i0)` (postcondition_not_proved)"}]},{"credits":{"none":"the steps of the call are not counted"},"family":"offer","fingerprint":"f48e6873a78be493d17860335bb626da631fb01cc558c81fe8ab685759e61ce2","function":"fs_File_writeAll","loop":"fs_File_writeAll.loop5","pruned":[{"fact":"SomeOf res_of_call bytes.length","residual":"`SomeOf (Except.ok i0) bytes.length` (postcondition_not_proved)"}]},{"fingerprint":"ca327923d6cf1a6e76733403c16593d86129ece5836b9b7a0213a1374c1d5296","function":"posix_read","loop":"posix_read.loop9","none":"a call: Zig.callM (EnvStd15.air2lean_model_1 p0 i11 i16)"},{"fingerprint":"118a819eb09dcf634181b0c7a35282f6f2274c59fda1edd2cf5d48a5972162a4","function":"posix_write","loop":"posix_write.loop9","none":"a call: Zig.callM (EnvStd15.air2lean_model_2 p0 i11 i16)"}],"module":"EnvStd15.Gen","namespace":"EnvStd15","output":"55c4856d1d4722c02b3efd98941caa72b514175a241c9db0fb99d3dd78cbb9a8","specs":["EnvStd15.StdWriteSpec"],"version":3}
 import EnvStd15.Gen
 import EnvStd15.StdWriteSpec
 import ZigLean.Sep.Inv.Offer
@@ -15,6 +15,39 @@ set_option linter.unusedVariables false
 
 namespace EnvStd15
 open Zig Zig Zig.FAssn
+
+/-- The invariant of `fs_File_readAll.loop5`, a loop that lets `fs_File_read` fill the items `xs` from `index` on: what the
+contract says of one call on all of them, with `index` as its result. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def fs_File_readAll.loop5.inv (p0 : fs_File) (p1 : Slice) (H : Env.Host) (errs : List Env.IoError) (A : Nat) (S : Nat) (K : BlockKind) (xs : List Byte) (s0 s : fs_File_readAllLocals) : FAssn :=
+  FAssn.ex fun H' : Env.Host =>
+  FAssn.ex fun ys : List Byte =>
+  ⟪s.index.toNat ≤ p1.len.toNat ∧
+      p1.len.toNat = xs.length ∧
+      EnvStdIo.HostRead errs p0.handle.toNat H H' xs ys (Except.ok s.index : Except ErrName (BitVec 64)) ∧
+      AtMost (Except.ok s.index : Except ErrName (BitVec 64)) xs.length ∧
+      ys.length = xs.length ∧
+      Untouched s.index (H' = H ∧ ys = xs)⟫ ⋆
+    EnvStdIo.openHost errs p0.handle.toNat H' ⋆
+    plain ⋆
+    offered (fun (q : Ptr) (ys : List Byte) => up (bytesAt q A S K ys.toArray)) 1 p1.ptr ys
+
+/-- The exits of `fs_File_readAll.loop5`: the invariant's facts before the last test and how the loop ended, or the contract's at the error returned. -/
+@[fsym_inv] def fs_File_readAll.loop5.post (p0 : fs_File) (p1 : Slice) (H : Env.Host) (errs : List Env.IoError) (A : Nat) (S : Nat) (K : BlockKind) (xs : List Byte) (s0 : fs_File_readAllLocals) (r : fs_File_readAllExit × fs_File_readAllLocals) : FAssn :=
+  FAssn.ex fun H' : Env.Host =>
+  FAssn.ex fun ys : List Byte =>
+  FAssn.ex fun H'₁ : Env.Host =>
+  FAssn.ex fun ys₁ : List Byte =>
+  ⟪(match r.1 with
+      | (.ret (.error e)) => EnvStdIo.HostRead errs p0.handle.toNat H H'₁ xs ys₁ (Except.ok r.snd.index : Except ErrName (BitVec 64)) ∧ AtMost (Except.ok r.snd.index : Except ErrName (BitVec 64)) xs.length ∧ ys₁.length = xs.length ∧ Untouched r.2.index (H'₁ = H ∧ ys₁ = xs) ∧ EnvStdIo.HostRead errs p0.handle.toNat H H' xs ys (Except.error e : Except ErrName (BitVec 64)) ∧ AtMost (Except.error e : Except ErrName (BitVec 64)) xs.length ∧ ys.length = xs.length
+      | .br4 => EnvStdIo.HostRead errs p0.handle.toNat H H'₁ xs ys₁ (Except.ok r.snd.index : Except ErrName (BitVec 64)) ∧ AtMost (Except.ok r.snd.index : Except ErrName (BitVec 64)) xs.length ∧ ys₁.length = xs.length ∧ Untouched r.2.index (H'₁ = H ∧ ys₁ = xs) ∧ Refilled (H' = H'₁) (fun zs => EnvStdIo.HostRead errs p0.handle.toNat H'₁ H' (List.drop r.snd.index.toNat ys₁) zs (Except.ok 0#64 : Except ErrName (BitVec 64)) ∧ EnvStdIo.MetEnd p0.handle.toNat H'₁ H' (Except.ok 0#64 : Except ErrName (BitVec 64)) ∧ AtMost (Except.ok 0#64 : Except ErrName (BitVec 64)) (List.drop r.snd.index.toNat ys₁).length ∧ zs.length = (List.drop r.snd.index.toNat ys₁).length) r.snd.index p1.len ys₁ ys
+      | _ => False)⟫ ⋆
+    EnvStdIo.openHost errs p0.handle.toNat H' ⋆
+    plain ⋆
+    offered (fun (q : Ptr) (ys : List Byte) => up (bytesAt q A S K ys.toArray)) 1 p1.ptr ys
+
+/-- The items that `fs_File_readAll.loop5` has still to fill: each iteration takes one or more. -/
+@[fsym_inv] def fs_File_readAll.loop5.meas (p0 : fs_File) (p1 : Slice) (H : Env.Host) (errs : List Env.IoError) (A : Nat) (S : Nat) (K : BlockKind) (xs : List Byte) (s : fs_File_readAllLocals) : Nat :=
+  p1.len.toNat - s.index.toNat
 
 /-- The invariant of `fs_File_writeAll.loop5`, a loop that offers `fs_File_write` the items `bytes` from `index` on: what the
 contract says of one call on all of them, with `index` as its result. `s0` holds the locals at loop entry. -/

@@ -197,12 +197,11 @@ their translation (`EnvStd14`, `EnvStdA64v14`, `EnvStdA64v15`; `EnvStd16`, `EnvS
 `EnvStdA64v17`; `scripts/fixtures.py instance`). No std function has a hand-written model. Each
 is a total triple of the full-state logic over the host fragment `hostOwn H` and the buffer's
 bytes (`docs/sep-full-state.md` §Environment fragments), walked by `fsym` with the host rules of
-`ZigLean/Sep/Os/EnvHost.lean`; the invariant and the measure of `writeAll`'s loop are generated from
-the contract of one write, for each of the four translations (`<NS>/StdWriteSpec.lean`, `<NS>/Inv.lean`), and
-those of the loops of `posix.write` and `posix.read` from the two functions' statements, for each of the eight
-(`<NS>/PosixSpec.lean`, `<NS>/PosixInv.lean`). The invariants of the loops of `readAll` and `fileClose` are hand-written
-`@[fsym_inv]` definitions (no generator family covers them yet, engine-ledger rows `p09-host-call-loops` and
-`env-host-resource`).
+`ZigLean/Sep/Os/EnvHost.lean`; the invariants and the measures of the loops of `writeAll` and `readAll` are generated
+from the contracts of one write and of one read, for each of the four translations (`<NS>/StdWriteSpec.lean`,
+`<NS>/Inv.lean`), and those of the loops of `posix.write` and `posix.read` from the two functions' statements, for all eight
+(`<NS>/PosixSpec.lean`, `<NS>/PosixInv.lean`). The invariant of `fileClose`'s loop is a hand-written
+`@[fsym_inv]` definition (no generator family covers it yet, engine-ledger row `env-host-resource`).
 
 - `writeAllClose_spec` (`FileClose/`, four translations): on an open descriptor whose buffer bytes are owned,
   the generated code never faults and terminates, and the buffer is unchanged. It either

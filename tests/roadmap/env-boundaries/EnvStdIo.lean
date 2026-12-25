@@ -9,8 +9,8 @@ import ZigLean.Sep.Core.Init
 What the proofs about translated std I/O say of the host after a loop of requests on one handle,
 stated once for every Zig version and target: `HostWrote` (by `Wrote` and `Failed`) for writes, whose
 laws are the `@[fsym]` rules that the contracts and the generated invariants of `writeAll` need
-(`EnvStd15/StdWriteSpec.lean`, `docs/invariant-synthesis.md`, the offer family), and `Got` for a loop
-of reads, with one lemma per answer of the host. The proofs of each translation (`FileClose/`,
+(`EnvStd15/StdWriteSpec.lean`, `docs/invariant-synthesis.md`, the offer family), and in the same way
+`HostRead` (by `Got`) for reads and the generated invariants of `readAll` (the fill family). The proofs of each translation (`FileClose/`,
 `ReadClose/`) import this module; `check.sh` compiles it.
 -/
 
@@ -212,14 +212,6 @@ inductive HostWroteAll (errs : List IoError) (h : Handle) (H H' : Host) (xs : Li
 
 /-! ## A loop of reads -/
 
-/-- The index of a loop that runs while it is not the length, below it. -/
-theorem toNat_lt_of_bne {i len : BitVec 64} (hne : (i != len) = true) (hle : i.toNat ≤ len.toNat) :
-    i.toNat < len.toNat :=
-  Nat.lt_of_le_of_ne hle fun e => (bne_iff_ne.mp hne) (BitVec.eq_of_toNat_eq e)
-
-theorem toNat_eq_of_not_bne {i len : BitVec 64} (h : ¬(i != len) = true) : i.toNat = len.toNat :=
-  congrArg BitVec.toNat (by simpa using h)
-
 /-- Every event is a read of `h` that received a byte. -/
 def OnlyReads (h : Handle) (evs : List Event) : Prop :=
   ∀ ev ∈ evs, ∃ c, ev = .received h c ∧ c ≠ []
@@ -284,13 +276,6 @@ theorem Got.step {k j : Nat} {n : BitVec 64} (hg : Got H0 H h bs cs i [])
       Nat.zero_add]
     rfl
 
-/-- Storing what a read received keeps the buffer's size. -/
-theorem size_afterRead {k : Nat} {n : BitVec 64} (hr : ReadAnswer (H.afterRead h c).1 (.ok n))
-    (hm : AtMost (.ok n : Except ErrName (BitVec 64)) c) (hle : k + c ≤ cs.size) :
-    (writeBytes cs k (received (readGot (H.afterRead h c).1))).size = cs.size := by
-  obtain ⟨hr, hn⟩ := hr
-  exact writeBytes_size _ _ _ (by rw [hr, received_size, readGot, hn]; exact Nat.le_trans (Nat.add_le_add_left hm k) hle)
-
 /-- A read that received no byte (end of input). -/
 theorem Got.eof {k : Nat} {n : BitVec 64} (hg : Got H0 H h bs cs i [])
     (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true)
@@ -317,21 +302,188 @@ theorem Got.fail {k : Nat} {e : IoError} (hg : Got H0 H h bs cs i [])
   · rw [Host.afterRead_log_err hr, hlog]; simp
   · rw [hr, ← hcs]; simp [readGot, received, writeBytes_empty hk]
 
-/-- The first error after `i < len` received bytes, in `readAll`'s exit form. -/
-theorem Got.failPost {k len : Nat} {en : ErrName} (hg : Got H0 H h bs cs i [])
-    (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true)
-    (hr : ReadAnswer (H.afterRead h c).1 (.error en)) (hk : k ≤ cs.size) (hi : i < len) :
-    ∃ e' i', en = readErrName e' ∧ e' ∈ errs ∧ i' < len ∧
-      Got H0 (H.afterRead h c).2 h bs
-        (writeBytes cs k (received (readGot (H.afterRead h c).1))) i' [.failed h e'] := by
-  obtain _ | hr := hr
-  have hf := hg.fail hc ho hr hk
-  exact ⟨_, i, rfl, hf.1, hi, hf.2⟩
-
 /-- Since `H0`, the host took the reads of `readAll` that received `i` of `len` asked bytes: all of
 them, or fewer and then the end of the input. -/
 def GotAll (H0 H : Host) (h : Handle) (bs cs : Array Byte) (i len : Nat) : Prop :=
   (i = len ∧ Got H0 H h bs cs i []) ∨ (i < len ∧ Got H0 H h bs cs i [.received h []])
+
+/-! ### Reads that fill a part of the buffer each
+
+`Got` over lists: the bytes `xs` of a buffer before and `ys` after. -/
+
+theorem writeBytes_received {g : List UInt8} {xs : List Byte} (_ : g.length ≤ xs.length) :
+    writeBytes xs.toArray 0 (received g) = ((received g).toList ++ xs.drop g.length).toArray := by
+  apply Array.ext'
+  simp [writeBytes_eq, received_size, List.take_of_length_le]
+
+theorem Got.lists {xs ys : List Byte} {last : List Event} (hg : Got H0 H h xs.toArray ys.toArray i last)
+    (hi : i ≤ xs.length) : ∃ evs, H.log = H0.log ++ (evs ++ last) ∧ OnlyReads h evs ∧ (readBytes evs).length = i ∧
+      ys = (received (readBytes evs)).toList ++ xs.drop i := by
+  obtain ⟨-, evs, hlog, honly, rfl, hys⟩ := hg
+  rw [writeBytes_received hi] at hys
+  exact ⟨evs, hlog, honly, rfl, by simpa using congrArg Array.toList hys⟩
+
+/-- Reads that received `i` bytes, then reads into the rest of the buffer that received `n`. -/
+theorem Got.trans {H₁ H₂ : Host} {xs ys zs : List Byte} {n : Nat} {last : List Event}
+    (h₁ : Got H0 H₁ h xs.toArray ys.toArray i []) (h₂ : Got H₁ H₂ h (ys.drop i).toArray zs.toArray n last)
+    (hi : i + n ≤ xs.length) : Got H0 H₂ h xs.toArray (ys.take i ++ zs).toArray (i + n) last := by
+  obtain ⟨evs₁, l₁, o₁, b₁, e₁⟩ := h₁.lists (by omega)
+  have hr₁ : ((received (readBytes evs₁)).toList).length = i := by simp [received_size, b₁]
+  have hd : ys.drop i = xs.drop i := by rw [e₁, List.drop_left' hr₁]
+  rw [hd] at h₂
+  obtain ⟨evs₂, l₂, o₂, b₂, e₂⟩ := h₂.lists (by simp; omega)
+  refine ⟨fun h' => (h₂.isOpen h').trans (h₁.isOpen h'), evs₁ ++ evs₂, by rw [l₂, l₁]; simp, fun ev hev => ?_, ?_, ?_⟩
+  · exact (List.mem_append.mp hev).elim (o₁ ev) (o₂ ev)
+  · simp [readBytes_append, b₁, b₂]
+  · have hb : (readBytes (evs₁ ++ evs₂)).length = i + n := by simp [readBytes_append, b₁, b₂]
+    rw [writeBytes_received (by omega), hb, e₁, List.take_left' hr₁, e₂]
+    simp [readBytes_append, received]
+
+/-- The bytes `rest` of the buffer after the part that the reads were given stay. -/
+theorem Got.frame {xs ys rest : List Byte} {last : List Event} (hg : Got H0 H h xs.toArray ys.toArray i last)
+    (hi : i ≤ xs.length) : Got H0 H h (xs ++ rest).toArray (ys ++ rest).toArray i last := by
+  obtain ⟨evs, l, o, b, e⟩ := hg.lists hi
+  refine ⟨hg.isOpen, evs, l, o, b, ?_⟩
+  rw [writeBytes_received (by simp; omega), b, e, List.drop_append_of_le_length hi, List.append_assoc]
+
+theorem Got.length {xs ys : List Byte} {last : List Event} (hg : Got H0 H h xs.toArray ys.toArray i last)
+    (hi : i ≤ xs.length) : ys.length = xs.length := by
+  obtain ⟨evs, -, -, b, e⟩ := hg.lists hi
+  rw [e, List.length_append, List.length_drop, Array.length_toList, received_size]
+  omega
+
+/-- **What reads into the bytes `xs` made of the host `H`** and of the bytes, which are `ys` then: the result `n`, with the
+first `n` bytes received, 0 after a read that met the end of the input; or an error of `errs`, after fewer bytes than
+there is room for. The relation composes: reads that received `i` bytes, then one into the rest. -/
+inductive HostRead (errs : List IoError) (h : Handle) (H H' : Host) (xs ys : List Byte) :
+    Except ErrName (BitVec 64) → Prop
+  | ok {n : BitVec 64} {last : List Event} (ops : H'.ops = H.ops) (le : n.toNat ≤ xs.length)
+      (got : Got H H' h xs.toArray ys.toArray n.toNat last)
+      (ended : last = [] ∨ (n.toNat = 0 ∧ last = [.received h []])) : HostRead errs h H H' xs ys (.ok n)
+  | error {e : IoError} {i : Nat} (ops : H'.ops = H.ops) (mem : e ∈ errs) (lt : i < xs.length)
+      (got : Got H H' h xs.toArray ys.toArray i [.failed h e]) : HostRead errs h H H' xs ys (.error (readErrName e))
+
+namespace HostRead
+
+variable {H₁ H₂ : Host} {xs ys zs : List Byte} {i j n : BitVec 64} {en : ErrName}
+
+@[fsym] theorem start (hj : j.toNat = 0) : HostRead errs h H H xs xs (.ok j) :=
+  .ok rfl (by omega) (Got.refl H h hj) (.inl rfl)
+
+/-- The reads before index `i` met no end of the input: they received some bytes, or there were none (`Untouched`). -/
+theorem before (h₁ : HostRead errs h H H₁ xs ys (.ok i)) (hu : Untouched i (H₁ = H ∧ ys = xs)) :
+    H₁.ops = H.ops ∧ i.toNat ≤ xs.length ∧ Got H H₁ h xs.toArray ys.toArray i.toNat [] := by
+  obtain ⟨o, l, g, rfl | ⟨h0, -⟩⟩ := h₁
+  · exact ⟨o, l, g⟩
+  · obtain ⟨rfl, rfl⟩ := hu.same h0
+    exact ⟨rfl, l, Got.refl _ _ h0⟩
+
+theorem length {r : Except ErrName (BitVec 64)} (hr : HostRead errs h H H₁ xs ys r) : ys.length = xs.length := by
+  obtain ⟨_, l, g, _⟩ | ⟨_, _, l, g⟩ := hr
+  · exact g.length l
+  · exact g.length (Nat.le_of_lt l)
+
+@[fsym] theorem next (h₁ : HostRead errs h H H₁ xs ys (.ok i)) (hu : Untouched i (H₁ = H ∧ ys = xs))
+    (h₂ : HostRead errs h H₁ H₂ (ys.drop i.toNat) zs (.ok n)) (hn : n.toNat ≠ 0) (hj : j.toNat = i.toNat + n.toNat) :
+    HostRead errs h H H₂ xs (ys.take i.toNat ++ zs) (.ok j) := by
+  obtain ⟨o₁, l₁, g₁⟩ := h₁.before hu
+  obtain ⟨o₂, l₂, g₂, rfl | ⟨h0, -⟩⟩ := h₂
+  · rw [List.length_drop, h₁.length] at l₂
+    exact .ok (o₂.trans o₁) (by omega) (hj ▸ g₁.trans g₂ (by omega)) (.inl rfl)
+  · exact absurd h0 hn
+
+@[fsym] theorem fails (h₁ : HostRead errs h H H₁ xs ys (.ok i)) (hu : Untouched i (H₁ = H ∧ ys = xs))
+    (h₂ : HostRead errs h H₁ H₂ (ys.drop i.toNat) zs (.error en)) :
+    HostRead errs h H H₂ xs (ys.take i.toNat ++ zs) (.error en) := by
+  obtain ⟨o₁, l₁, g₁⟩ := h₁.before hu
+  obtain _ | ⟨o₂, m, l₂, g₂⟩ := h₂
+  rw [List.length_drop, h₁.length] at l₂
+  exact .error (o₂.trans o₁) m (by omega) (g₁.trans g₂ (by omega))
+
+/-- One read of at most `c` bytes. -/
+theorem one {r : Except ErrName (BitVec 64)} (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true)
+    (hr : ReadAnswer (H.afterRead h c).1 r) (hm : AtMost r c) (hl : c ≤ xs.length) (h0 : 0 < xs.length) :
+    HostRead errs h H (H.afterRead h c).2 xs
+      (writeBytes xs.toArray 0 (received (readGot (H.afterRead h c).1))).toList r := by
+  have g0 : Got H H h xs.toArray xs.toArray 0 [] := Got.refl H h rfl
+  obtain @⟨bytes, n, ha, hn⟩ | @⟨e, ha⟩ := id hr
+  · have hle : n.toNat ≤ c := hm
+    by_cases hz : n.toNat = 0
+    · exact .ok (by simp) (by omega) (by simpa [hz] using g0.eof hc ho hr hz (by simp)) (.inr ⟨hz, rfl⟩)
+    · exact .ok (by simp) (by omega) (by simpa using g0.step hc ho hr hm hz rfl (by simpa using hl) rfl) (.inl rfl)
+  · have hf := g0.fail (k := 0) hc ho ha (by simp)
+    exact .error (i := 0) (by simp) hf.1 h0 (by simpa using hf.2)
+
+end HostRead
+
+/-- A read that received nothing met the end of the input: its event is the log's last. -/
+structure MetEnd (h : Handle) (H H' : Host) (r : Except ErrName (BitVec 64)) : Prop where
+  log : ∀ n, r = .ok n → n.toNat = 0 → H'.log = H.log ++ [.received h []]
+
+theorem MetEnd.one {r : Except ErrName (BitVec 64)} (hr : ReadAnswer (H.afterRead h c).1 r) :
+    MetEnd h H (H.afterRead h c).2 r := by
+  refine ⟨?_⟩
+  rintro n rfl h0
+  obtain ⟨ha, hn⟩ := hr
+  rw [Host.afterRead_log_ok ha, List.length_eq_zero_iff.mp (hn.trans h0)]
+
+/-- **What `readAll` into the bytes `xs` made of the host** and of the bytes, which are `ys` then: the number of the
+bytes received, all of them or fewer and then the end of the input; or the first error, before the buffer was full. -/
+inductive HostReadAll (errs : List IoError) (h : Handle) (H H' : Host) (xs ys : List Byte) :
+    Except ErrName (BitVec 64) → Prop
+  | ok {n : BitVec 64} (ops : H'.ops = H.ops) (le : n.toNat ≤ xs.length)
+      (got : GotAll H H' h xs.toArray ys.toArray n.toNat xs.length) : HostReadAll errs h H H' xs ys (.ok n)
+  | error {e : IoError} {i : Nat} (ops : H'.ops = H.ops) (mem : e ∈ errs) (lt : i < xs.length)
+      (got : Got H H' h xs.toArray ys.toArray i [.failed h e]) : HostReadAll errs h H H' xs ys (.error (readErrName e))
+
+namespace HostReadAll
+
+variable {H₁ : Host} {xs ys zs : List Byte} {i len z : BitVec 64} {en : ErrName}
+
+@[fsym] theorem fails (hr : HostRead errs h H H₁ xs ys (.error en)) : HostReadAll errs h H H₁ xs ys (.error en) := by
+  obtain _ | ⟨o, m, l, g⟩ := hr
+  exact .error o m l g
+
+theorem length {r : Except ErrName (BitVec 64)} (hr : HostReadAll errs h H H₁ xs ys r) : ys.length = xs.length := by
+  obtain ⟨_, l, ⟨_, g⟩ | ⟨_, g⟩⟩ | ⟨_, _, l, g⟩ := hr
+  · exact g.length l
+  · exact g.length l
+  · exact g.length (Nat.le_of_lt l)
+
+theorem full (hr : HostRead errs h H H₁ xs ys (.ok i)) (hu : Untouched i (H₁ = H ∧ ys = xs)) (hi : i.toNat = xs.length) :
+    HostReadAll errs h H H₁ xs ys (.ok i) := by
+  obtain ⟨o, l, g⟩ := hr.before hu
+  exact .ok o l (.inl ⟨hi, g⟩)
+
+theorem short {H₂ : Host} (h₁ : HostRead errs h H H₁ xs ys (.ok i)) (hu : Untouched i (H₁ = H ∧ ys = xs))
+    (hi : i.toNat < xs.length) (h₂ : HostRead errs h H₁ H₂ (ys.drop i.toNat) zs (.ok z)) (he : MetEnd h H₁ H₂ (.ok z))
+    (hz : z.toNat = 0) : HostReadAll errs h H H₂ xs (ys.take i.toNat ++ zs) (.ok i) := by
+  obtain ⟨o₁, l₁, g₁⟩ := h₁.before hu
+  have hlog := he.log z rfl hz
+  obtain ⟨o₂, l₂, g₂, hl⟩ := h₂
+  rw [hz] at g₂
+  obtain rfl | ⟨-, rfl⟩ := hl
+  · -- (a read that received nothing left an event)
+    obtain ⟨evs, hl, ho, hb, -⟩ := g₂.lists (Nat.zero_le _)
+    obtain _ | ⟨ev, evs⟩ := evs
+    · simp [hl] at hlog
+    · obtain ⟨b, rfl, hne⟩ := ho ev (by simp)
+      simp [readBytes] at hb
+      exact absurd hb.1 hne
+  · exact .ok (o₂.trans o₁) l₁ (.inr ⟨hi, g₁.trans g₂ (by omega)⟩)
+
+end HostReadAll
+
+/-- The bytes `zs` of a buffer after the part `xs` that a call is given. -/
+theorem bytes_rest {q : Ptr} {A S : Nat} {K : BlockKind} (xs zs : List Byte) {r : Res} :
+    (up (bytesAt q A S K (xs ++ zs).toArray) ⋆ plain) r ↔
+      ((up (bytesAt q A S K xs.toArray) ⋆ plain) ⋆ up (bytesAt (q.add xs.length) A S K zs.toArray)) r := by
+  have he : up (bytesAt q A S K (xs ++ zs).toArray) =
+      (up (bytesAt q A S K xs.toArray) ⋆ up (bytesAt (q.add xs.length) A S K zs.toArray)) := by
+    rw [← List.append_toArray]
+    exact funext fun _ => propext ⟨fun h => up_sep (up_imp (fun _ h => Region.bytesAt_append.mpr h) h),
+      fun h => up_imp (fun _ h => Region.bytesAt_append.mp h) (sep_up h)⟩
+  rw [he, sep_assoc_eq, sep_assoc_eq, sep_comm_eq plain]
 
 theorem isOpen_afterRead (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true) :
     (H.afterRead h c).2.ops.isOpen (H.afterRead h c).2.env h = true := by
