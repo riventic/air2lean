@@ -94,6 +94,27 @@ theorem upd_join_r {A B : FAssn} (h : EUpd P B) :
 
 end Steps
 
+/-! ## Joins of paths (`Auto.joinWalk`)
+
+What the walk of the paths of `x` in `x >>= f` carries, so that `f` is walked once from one state.
+None of these is a premise: each is the identity on what it holds, kept opaque to the search. -/
+
+/-- The program `f` after a command with several paths (a function of the command's result): a path
+whose program is `atJoin n f v` has ended, and waits for the other paths of the join `n`. The mark `0`
+is a join point of the program (`have k := f; if c then … k v … else k w`) that no walk has opened. -/
+def atJoin {α : Type u} (_n : Nat) (f : α) : α := f
+
+/-- What the rest of the program proves for every path of a join (a hypothesis of each path; it is
+stated once the paths have ended). -/
+structure JoinRest (φ : Prop) : Prop where
+  out : φ
+
+/-- What the paths of a join know: `φ` is a disjunction with one case per path (its locals, its facts
+and the values of the joined state's variables). Opaque to the arithmetic: a goal that needs it is
+proved case by case. -/
+structure Paths (φ : Prop) : Prop where
+  out : φ
+
 /-! ## Facts of atoms -/
 
 /-- The assertion `X` implies the fact `φ` (a facts lemma, `@[fsym_facts]`). -/

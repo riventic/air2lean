@@ -1,0 +1,242 @@
+import ZigLean.Sep.Fsym.Auto
+
+/-!
+# `fsym` where branches end: the paths join (`docs/proof-automation.md` §Joins of paths)
+
+The rest of a program after a conditional is walked once, from one state, where the paths agree up to
+the values in it (ledger #join-state-from-paths). What a path knows is still there: the last examples
+need it, or have paths that cannot join, or are wrong programs.
+-/
+
+namespace SepAuto.Joins
+
+open Zig Zig.FAssn Zig.Auto
+
+/-! ## The cost: linear in the number of conditionals -/
+
+/-- `n` conditionals in sequence, each branch ending in the same state. -/
+def writes (p : Ptr) (b : Nat → Bool) : Nat → MemM Unit
+  | 0 => pure ()
+  | n + 1 => do
+    if b n then
+      let v ← Zig.load (BitVec 64) 8 p
+      Zig.store (α := BitVec 64) 8 p v
+    writes p b n
+
+theorem writes_2 (p : Ptr) (v : BitVec 64) (b : Nat → Bool) :
+    FTotalTriple (up (pts p 8 v)) (writes p b 2) (fun _ => up (pts p 8 v)) := by
+  repeat unfold writes
+  fsym
+
+theorem writes_4 (p : Ptr) (v : BitVec 64) (b : Nat → Bool) :
+    FTotalTriple (up (pts p 8 v)) (writes p b 4) (fun _ => up (pts p 8 v)) := by
+  repeat unfold writes
+  fsym
+
+theorem writes_8 (p : Ptr) (v : BitVec 64) (b : Nat → Bool) :
+    FTotalTriple (up (pts p 8 v)) (writes p b 8) (fun _ => up (pts p 8 v)) := by
+  repeat unfold writes
+  fsym
+
+/-- A walk per path would need `2 ^ 16` walks of the last conditional. -/
+theorem writes_16 (p : Ptr) (v : BitVec 64) (b : Nat → Bool) :
+    FTotalTriple (up (pts p 8 v)) (writes p b 16) (fun _ => up (pts p 8 v)) := by
+  repeat unfold writes
+  fsym
+
+/-- In the partial logic. -/
+theorem writes_partial (p : Ptr) (v : BitVec 64) (b : Nat → Bool) :
+    FTriple (up (pts p 8 v)) (writes p b 16) (fun _ => up (pts p 8 v)) := by
+  repeat unfold writes
+  fsym
+
+/-- In a concurrent function. -/
+theorem writes_conc {Tgt : Type} (p : Ptr) (v : BitVec 64) (b : Nat → Bool) :
+    CTriple (Tgt := Tgt) (up (pts p 8 v)) (ConcM.liftMem (writes p b 16)) (fun _ => up (pts p 8 v)) := by
+  repeat unfold writes
+  fsym
+
+/-- In a thread. -/
+theorem writes_thread (p : Ptr) (v : BitVec 64) (b : Nat → Bool) :
+    FTTotalTriple (up (pts p 8 v)) (writes p b 16) (fun _ => up (pts p 8 v)) := by
+  repeat unfold writes
+  fsym
+
+/-- As the translation writes labelled blocks: each conditional sets a local and leaves with a label, which
+a `match` reads. -/
+def labels {Tgt : Type} (p : Ptr) (b : Nat → Bool) : Nat → CM Tgt (BitVec 64) Unit
+  | 0 => pure ()
+  | n + 1 => do
+    match ← ((do
+      if b n then (do
+        let v ← callMC (Zig.load (BitVec 64) 8 p)
+        let _ ← modify fun _ => v
+        pure (some ()))
+      else (do
+        let _ ← callMC (Zig.store (α := BitVec 64) 8 p 1)
+        pure (some ()))) : CM Tgt (BitVec 64) (Option Unit)) with
+    | some _ => labels p b n
+    | none => throw .illegal
+
+theorem labels_12 {Tgt : Type} (p : Ptr) (b : Nat → Bool) (s : BitVec 64) (hs : s.toNat ≤ 1) :
+    CTriple (Tgt := Tgt) (up (pts p 8 (1 : BitVec 64))) ((labels p b 12).run s)
+      (fun r => ⟪r.2.toNat ≤ 1⟫ ⋆ up (pts p 8 (1 : BitVec 64))) := by
+  repeat unfold labels
+  fsym
+
+/-- A block in a block: a path of the inner conditional leaves both, and waits at the outer end. -/
+theorem nested (A B C : FAssn) (x y z w : MemM Unit) (b c d : Bool)
+    (hx : FTotalTriple A x (fun _ => A)) (hy : FTotalTriple A y (fun _ => B)) (hz : FTotalTriple B z (fun _ => A))
+    (hw : FTotalTriple A w (fun _ => C)) :
+    FTotalTriple A (do
+        match ← ((do
+          match ← ((if b then (do x; pure (some false)) else if c then (do y; pure none) else pure (some true)) :
+              MemM (Option Bool)) with
+          | some e => (do (if e then x else pure ()); pure (some ()))
+          | none => (do z; pure (some ()))) : MemM (Option Unit)) with
+        | some _ => (do (if d then x else pure ()); w)
+        | none => throw .illegal)
+      (fun _ => C) := by
+  fsym [hx, hy, hz, hw]
+
+/-! ## Values that differ -/
+
+/-- Each conditional writes a value of its own in each branch. -/
+def picks (p : Ptr) (b : Nat → Bool) : Nat → MemM Unit
+  | 0 => pure ()
+  | n + 1 => do
+    if b n then Zig.store (α := BitVec 64) 8 p 1 else Zig.store (α := BitVec 64) 8 p 2
+    picks p b n
+
+theorem picks_12 (p : Ptr) (v : BitVec 64) (b : Nat → Bool) :
+    FTotalTriple (up (pts p 8 v)) (picks p b 12)
+      (fun _ => FAssn.ex fun w : BitVec 64 => ⟪0 < w.toNat ∧ w.toNat ≤ 2⟫ ⋆ up (pts p 8 w)) := by
+  repeat unfold picks
+  fsym
+
+/-- Two of the three paths of each step split after a call, whose result they share. -/
+def shared (t : MemM Unit) (q : Ptr) (b c : Nat → Bool) : Nat → MemM Unit
+  | 0 => pure ()
+  | n + 1 => do
+    if b n then (do t; if c n then Zig.store (α := BitVec 64) 8 q 1 else Zig.store (α := BitVec 64) 8 q 2)
+    shared t q b c n
+
+theorem shared_8 (t : MemM Unit) (p q : Ptr) (v u : BitVec 64) (b c : Nat → Bool) (hv : v.toNat ≤ 2)
+    (ht : ∀ v : BitVec 64, FTotalTriple (up (pts p 8 v)) t
+      (fun _ => FAssn.ex fun w : BitVec 64 => ⟪w.toNat ≤ 2⟫ ⋆ up (pts p 8 w))) :
+    FTotalTriple (up (pts p 8 v) ⋆ up (pts q 8 u)) (shared t q b c 8)
+      (fun _ => FAssn.ex fun w : BitVec 64 => FAssn.ex fun u : BitVec 64 =>
+        ⟪w.toNat ≤ 2⟫ ⋆ (up (pts p 8 w) ⋆ up (pts q 8 u))) := by
+  repeat unfold shared
+  fsym [ht]
+
+/-- A bound that each branch gives in its own way decides the test after the join. -/
+def bounded (p : Ptr) (b c : Bool) : MemM (BitVec 64) := do
+  if b then Zig.store (α := BitVec 64) 8 p 1 else Zig.store (α := BitVec 64) 8 p 2
+  if c then Zig.store (α := BitVec 64) 8 (p.add 8) 0
+  let v ← Zig.load (BitVec 64) 8 p
+  if v.toNat < 3 then pure v else throw .illegal
+
+theorem bounded_spec (p : Ptr) (v w : BitVec 64) (b c : Bool) :
+    FTotalTriple (up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)) (bounded p b c)
+      (fun r => FAssn.ex fun w' : BitVec 64 => up (pts p 8 r) ⋆ up (pts (p.add 8) 8 w')) := by
+  unfold bounded
+  fsym
+
+/-! ## What only one path knows -/
+
+/-- The value says which branch ran. -/
+def tell (p : Ptr) (b c : Bool) : MemM (BitVec 64) := do
+  if b then Zig.store (α := BitVec 64) 8 p 1 else Zig.store (α := BitVec 64) 8 p 0
+  if c then Zig.store (α := BitVec 64) 8 (p.add 8) 0
+  let v ← Zig.load (BitVec 64) 8 p
+  if v = 1 then (if b then pure v else throw .illegal) else pure 7
+
+theorem tell_spec (p : Ptr) (v w : BitVec 64) (b c : Bool) :
+    FTotalTriple (up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)) (tell p b c)
+      (fun r => FAssn.ex fun w' : BitVec 64 => FAssn.ex fun x : BitVec 64 =>
+        ⟪(b = true → r = 1) ∧ (b = false → r = 7)⟫ ⋆ (up (pts p 8 x) ⋆ up (pts (p.add 8) 8 w'))) := by
+  unfold tell
+  fsym
+
+/-- A flag that a branch sets: the test of it leaves one path, whose facts hold from there. -/
+def flagged (p : Ptr) (n : BitVec 64) (c : Bool) : MemM (BitVec 64) := do
+  let big ← if 5 < n.toNat then pure true else do Zig.store (α := BitVec 64) 8 p n; pure false
+  if c then Zig.store (α := BitVec 64) 8 (p.add 8) 0
+  if big then pure 0 else Zig.load (BitVec 64) 8 p
+
+theorem flagged_spec (p : Ptr) (n w : BitVec 64) (c : Bool) :
+    FTotalTriple (up (pts p 8 (0 : BitVec 64)) ⋆ up (pts (p.add 8) 8 w)) (flagged p n c)
+      (fun r => FAssn.ex fun w' : BitVec 64 => FAssn.ex fun x : BitVec 64 =>
+        ⟪r.toNat ≤ 5⟫ ⋆ (up (pts p 8 x) ⋆ up (pts (p.add 8) 8 w'))) := by
+  unfold flagged
+  fsym
+
+/-- The state after the join is not the rule's for any one value: the step takes each path's. -/
+theorem step_per_path (A : Nat → FAssn) (x y z : MemM Unit) (b c : Bool)
+    (hx : FTotalTriple (A 0) x (fun _ => A 1)) (hy : FTotalTriple (A 0) y (fun _ => A 2))
+    (h1 : FTotalTriple (A 1) z (fun _ => A 3)) (h2 : FTotalTriple (A 2) z (fun _ => A 3)) :
+    FTotalTriple (A 0) (do (if b then x else y); z; if c then pure () else pure ()) (fun _ => A 3) := by
+  fsym [hx, hy, h1, h2]
+
+/-! ## Paths that do not join -/
+
+/-- The branches own different things: the rest is walked for each. -/
+theorem owns (A B C : FAssn) (x y z : MemM Unit) (b c : Bool)
+    (hx : FTotalTriple C x (fun _ => A)) (hy : FTotalTriple C y (fun _ => B))
+    (hA : FTotalTriple A z (fun _ => C)) (hB : FTotalTriple B z (fun _ => C)) :
+    FTotalTriple C (do (if b then x else y); z; if c then pure () else pure ()) (fun _ => C) := by
+  fsym [hx, hy, hA, hB]
+
+/-- The branches own the same word at different addresses. -/
+theorem elsewhere (p q : Ptr) (b c : Bool) (x y : MemM Unit) (C : FAssn)
+    (hx : FTotalTriple C x (fun _ => up (pts p 8 (1 : BitVec 64))))
+    (hy : FTotalTriple C y (fun _ => up (pts q 8 (1 : BitVec 64)))) :
+    FTotalTriple C (do (if b then x else y); if c then pure () else pure ())
+      (fun _ => if b then up (pts p 8 (1 : BitVec 64)) else up (pts q 8 (1 : BitVec 64))) := by
+  fsym [hx, hy]
+
+/-! ## Wrong programs -/
+
+set_option linter.unusedVariables false in
+/-- Rejected: one branch of the first conditional leaves another value. -/
+example (p : Ptr) (v : BitVec 64) (b c : Bool) : True := by
+  fail_if_success
+    have : FTotalTriple (up (pts p 8 v))
+        (do if b then Zig.store (α := BitVec 64) 8 p 1
+            if c then (do let u ← Zig.load (BitVec 64) 8 p; Zig.store (α := BitVec 64) 8 p u))
+        (fun _ => up (pts p 8 v)) := by
+      fsym
+      done
+  trivial
+
+set_option linter.unusedVariables false in
+/-- Rejected: the joined value does not pass the test. -/
+example (p : Ptr) (v w : BitVec 64) (b c : Bool) : True := by
+  fail_if_success
+    have : FTotalTriple (up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w))
+        (do if b then Zig.store (α := BitVec 64) 8 p 1 else Zig.store (α := BitVec 64) 8 p 3
+            if c then Zig.store (α := BitVec 64) 8 (p.add 8) 0
+            let v ← Zig.load (BitVec 64) 8 p
+            if v.toNat < 3 then pure v else throw .illegal)
+        (fun r => FAssn.ex fun w' : BitVec 64 => up (pts p 8 r) ⋆ up (pts (p.add 8) 8 w')) := by
+      fsym
+      done
+  trivial
+
+/-- What the walk leaves after a join is a goal at the program's own step, with no mark of the join in
+it: the rule that was missing closes it. -/
+theorem left (p : Ptr) (v : BitVec 64) (b c : Bool) (z : MemM Unit)
+    (hz : FTotalTriple (up (pts p 8 (3 : BitVec 64))) z (fun _ => up (pts p 8 (3 : BitVec 64)))) :
+    FTotalTriple (up (pts p 8 v))
+      (do if b then Zig.store (α := BitVec 64) 8 p 1 else Zig.store (α := BitVec 64) 8 p 2
+          Zig.store (α := BitVec 64) 8 p 3
+          z
+          if c then pure () else pure ())
+      (fun _ => up (pts p 8 (3 : BitVec 64))) := by
+  fsym
+  guard_target =~ FTotalTriple _ (z >>= _) _
+  refine FTotalTriple.bind hz fun _ => ?_
+  fsym
+
+end SepAuto.Joins

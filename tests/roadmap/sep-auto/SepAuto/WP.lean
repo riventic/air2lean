@@ -112,6 +112,18 @@ theorem branch_runs {Tgt γ : Type} (P : Proto Tgt γ) (hpart : P.Partial) (t : 
       (fun w _ _ _ => w = 7 ∨ w = v) G m n := by
   fsym
 
+/-- **A join point of a run** (`have k := …`, the rest after an `if` without `else`): each branch goes on
+to it. -/
+theorem branch_rest {Tgt γ : Type} (P : Proto Tgt γ) (hpart : P.Partial) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) (own : ThreadId → Res) (rO : Res) (q : Ptr)
+    (v : BitVec 32) (b : Bool) (ho : FOwned own rO m) (hc : m.current = t)
+    (htl : t < m.threads.size) (hp : up (pts q 4 v) (own t)) :
+    P.WP t (do
+        if b then ConcM.liftMem (store (α := BitVec 32) 4 q 7)
+        ConcM.liftMem (load (BitVec 32) 4 q))
+      (fun w _ _ _ => w = 7 ∨ w = v) G m n := by
+  fsym
+
 /-- A function of the thread whose branches end in different states. -/
 def setIfZero (q : Ptr) : MemM Unit := do
   let w ← load (BitVec 32) 4 q
