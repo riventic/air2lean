@@ -69,7 +69,7 @@ extra byte and a payload-only free. No native_decide is used in the new kernel r
 
 ROOT qualification passed the kernel allocation/framing lemmas, all five baseline
 assertions, both strict kernel mutants, the fresh source metadata/emission checks and
-all 13 native/generated observations. The separate ReleaseSafe overflow observation
+all 13 native/generated observations (then over the `std` model). The separate ReleaseSafe overflow observation
 confirmed a panic before any allocation attempt. Registry and actual external-model CLI
 tests passed for sentinel 0 versus 42 and missing metadata. Seven portable checks pass.
 The qualified patched Zig 0.16.0 exporter cache key is
