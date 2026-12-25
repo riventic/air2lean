@@ -1103,6 +1103,28 @@ structure ConstProjection where
   tail : Nat
   deriving Repr, Inhabited, BEq
 
+/-- A parameter of a function type (`FnSig`). -/
+structure FnSigParam where
+  /-- `none`: the call decides the type (`anytype`, or a type that names a comptime parameter). -/
+  ty : Option TyId
+  isNoalias : Bool
+  isComptime : Bool
+  deriving Repr, Inhabited, BEq
+
+/-- The signature of the function type `ty` (the file's `fn_types` table, `docs/air-json.md`
+§Function types). -/
+structure FnSig where
+  ty : TyId
+  /-- The calling convention's tag (`std.builtin.CallingConvention`); `auto` is Zig's own. -/
+  cc : String
+  /-- The convention is the target's C convention (`callconv(.c)`), its options included. -/
+  isC : Bool
+  varargs : Bool
+  params : Array FnSigParam
+  /-- `none` as for a parameter. -/
+  ret : Option TyId
+  deriving Repr, Inhabited, BEq
+
 /-- The form of a pointer value at a C-ABI conversion (`AbiPtrConv`): a `Zig.Ptr` that is never
 null (`plain`: `*T`, `[*]T`), a `Zig.Ptr` that may be address zero (`nullable`: `[*c]T`,
 `*allowzero T`), or an `Option Zig.Ptr` (`optional`: `?*T`, `?[*]T`). -/
@@ -1213,6 +1235,9 @@ structure Func where
   /-- The export's `projections`: every constant pointer at a nonzero offset (`Raw.parseFuncWith`
   requires its entry). Hand-built functions have none. -/
   projections : Array ConstProjection := #[]
+  /-- The export's `fn_types`: the signature of every function type in `types`. Older exports and
+  hand-built functions have none, and a rule that needs one rejects them (`Func.fnTyNotC?`). -/
+  fnTypes : Array FnSig := #[]
   /-- `--allocator-model` of the run that parsed this function (`AllocatorModel`). -/
   allocatorModel : AllocatorModel := .std
   /-- `--io-model` of the run that parsed this function (`IoModel`). -/

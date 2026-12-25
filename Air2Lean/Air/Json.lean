@@ -143,6 +143,8 @@ structure RawFunc where
   uncheckedIb : Array String := #[]
   /-- `projections`: how each constant pointer got its offset; empty in older exports. -/
   projections : Array ConstProjection := #[]
+  /-- `fn_types`: the signatures of the function types; empty in older exports. -/
+  fnTypes : Array FnSig := #[]
   /-- `--allocator-model` of this parse (`AllocatorModel`). -/
   allocatorModel : AllocatorModel := .std
   /-- `--io-model` of this parse (`IoModel`). -/
@@ -968,6 +970,32 @@ def parseProjection (j : Json) : Except String ConstProjection := do
   return { global := ← j.getObjValAs? Nat "global", off := ← j.getObjValAs? Nat "off", path,
            tail := ← j.getObjValAs? Nat "tail" }
 
+/-- The `fn_types` table over the type table `types`: one entry per function type, by ascending ID. -/
+def parseFnTypes (types : Array Ty) (j : Json) : Except String (Array FnSig) := do
+  let typeId (what : String) (k : Json) : Except String (Option TyId) := do
+    if k.isNull then return none
+    let t ← k.getNat?
+    unless t < types.size do throw s!"fn_types: {what}: unknown type id {t}"
+    return some t
+  let mut sigs : Array FnSig := #[]
+  for e in ← j.getArr? do
+    let ty ← e.getObjValAs? Nat "ty"
+    unless types[ty]? matches some (.other _) do throw s!"fn_types: type {ty} is no function type"
+    if sigs.back?.any (ty ≤ ·.ty) then throw s!"fn_types: type {ty} is not in ascending order"
+    let params ← (← e.getObjValAs? (Array Json) "params").mapM fun p => do
+      return { ty := ← typeId s!"a parameter of type {ty}" (← p.getObjVal? "ty"),
+               isNoalias := ← p.getObjValAs? Bool "noalias",
+               isComptime := ← p.getObjValAs? Bool "comptime" : FnSigParam }
+    let sig : FnSig :=
+      { ty, cc := ← e.getObjValAs? String "cc", isC := ← e.getObjValAs? Bool "c",
+        varargs := ← e.getObjValAs? Bool "varargs", params,
+        ret := ← typeId s!"the result of type {ty}" (← e.getObjVal? "ret") }
+    -- The conventions of every target that no C convention is.
+    if sig.isC && ["auto", "async", "naked", "inline"].contains sig.cc then
+      throw s!"fn_types: type {ty} has the calling convention '{sig.cc}' and is marked as C's"
+    sigs := sigs.push sig
+  return sigs
+
 /-- The global and offset of every pointer constant of the file at a nonzero offset. -/
 partial def offsetPtrs (j : Json) (acc : Array (Nat × Nat) := #[]) : Array (Nat × Nat) :=
   match j with
@@ -1045,6 +1073,9 @@ def parseFuncWith (j : Json) (profile : BuildProfile) (allocatorModel : Allocato
   let projections ← match optField j "projections" with
     | some p => (← p.getArr?).mapM parseProjection
     | none => pure #[]
+  let fnTypes ← match optField j "fn_types" with
+    | some t => (parseFnTypes types t).mapError (s!"{name}: {·}")
+    | none => pure #[]
   -- A legacy export has no table: its offsets are the exporter's word.
   if schema ≥ 12 then
     let listed := projections.map fun p => (p.global, p.off)
@@ -1069,6 +1100,7 @@ def parseFuncWith (j : Json) (profile : BuildProfile) (allocatorModel : Allocato
     noalias
     uncheckedIb
     projections
+    fnTypes
     allocatorModel
     ioModel
   }

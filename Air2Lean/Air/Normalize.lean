@@ -628,7 +628,7 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
            globals := raw.globals.map (externCodeGlobal raw.types),
            identities := raw.identities, externs := raw.externs, exportDecl := raw.exportDecl,
            noalias := raw.noalias, uncheckedIb := raw.uncheckedIb,
-           projections := raw.projections,
+           projections := raw.projections, fnTypes := raw.fnTypes,
            allocatorModel := raw.allocatorModel, ioModel := raw.ioModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple,
            libmKey := raw.profile.libmKey }
 

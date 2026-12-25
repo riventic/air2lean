@@ -970,6 +970,8 @@ const W = struct {
     /// How each global pointer constant with an offset or a projected base got its offset, each
     /// once, in first-encounter order: the `projections` table, for the translator to recompute.
     projections: std.ArrayListUnmanaged(Projection) = .empty,
+    /// The IDs of the function types in `queue`, ascending: the `fn_types` table.
+    fn_types: std.ArrayListUnmanaged(u32) = .empty,
 
     const Global = union(enum) {
         nav: InternPool.Nav.Index,
@@ -1131,19 +1133,36 @@ const W = struct {
         try w.field("types");
         try w.j.beginArray();
         var i: usize = 0;
+        var signed: usize = 0;
         while (i < w.queue.items.len) : (i += 1) {
             try w.writeTypeEntry(Type.fromInterned(w.queue.items[i]));
+            if (i + 1 < w.queue.items.len) continue;
             // The projected types come last, so the table changes no type ID. Writing a type
             // writes no pointer constant (`tableFreeSentinel`), so the table is complete here.
-            if (i + 1 == w.queue.items.len) for (w.projections.items) |p| {
+            for (w.projections.items) |p| {
                 for (p.path) |step| _ = try w.typeId(step.ty);
-            };
+            }
+            // After them, for the same reason, the types of the signatures (`writeFnType`).
+            if (i + 1 < w.queue.items.len) continue;
+            while (signed < w.queue.items.len) : (signed += 1) {
+                const info = zcu.typeToFunc(Type.fromInterned(w.queue.items[signed])) orelse continue;
+                try w.fn_types.append(w.gpa, @intCast(signed));
+                // By index: resolving a type's layout can grow the intern pool.
+                for (0..info.param_types.len) |k| _ = try w.signatureTypeId(info.param_types.get(ip)[k]);
+                _ = try w.signatureTypeId(info.return_type);
+            }
         }
         try w.j.endArray();
         if (w.projections.items.len > 0) {
             try w.field("projections");
             try w.j.beginArray();
             for (w.projections.items) |p| try w.writeProjection(p);
+            try w.j.endArray();
+        }
+        if (w.fn_types.items.len > 0) {
+            try w.field("fn_types");
+            try w.j.beginArray();
+            for (w.fn_types.items) |id| try w.writeFnType(id);
             try w.j.endArray();
         }
         try w.j.endObject();
@@ -2298,6 +2317,55 @@ const W = struct {
         try w.j.endArray();
         try w.field("tail");
         try w.j.write(p.tail);
+        try w.j.endObject();
+    }
+
+    /// The ID of a parameter or result type of a function type, null for one that only a call's
+    /// arguments decide (`anytype`, or a type that names a comptime parameter).
+    fn signatureTypeId(w: *W, index: InternPool.Index) Error!?u32 {
+        const ip = &w.pt.zcu.intern_pool;
+        if (index == .generic_poison_type) return null;
+        switch (ip.indexToKey(index)) {
+            .error_union_type => |eu| if (eu.payload_type == .generic_poison_type) return null,
+            else => {},
+        }
+        return try w.typeId(Type.fromInterned(index));
+    }
+
+    /// One `fn_types` entry: the signature of the function type with the ID `id`. A function type
+    /// has no alignment; a pointer to one has it (`ptr_align`).
+    fn writeFnType(w: *W, id: u32) Error!void {
+        const zcu = w.pt.zcu;
+        const ip = &zcu.intern_pool;
+        const info = zcu.typeToFunc(Type.fromInterned(w.queue.items[id])).?;
+        try w.j.beginObject();
+        try w.field("ty");
+        try w.j.write(id);
+        try w.field("cc");
+        try w.j.write(@tagName(info.cc));
+        // Whether it is the convention that `callconv(.c)` names for the target, options (the
+        // incoming stack alignment) included: the test of the compiler's own type printer.
+        try w.field("c");
+        try w.j.write(if (zcu.getTarget().cCallingConvention()) |c| info.cc.eql(c) else false);
+        try w.field("varargs");
+        try w.j.write(info.is_var_args);
+        try w.field("params");
+        try w.j.beginArray();
+        for (info.param_types.get(ip), 0..) |ty, i| {
+            // Only the first 32 parameters can be `comptime` or `noalias`.
+            const bit = std.math.cast(u5, i);
+            try w.j.beginObject();
+            try w.field("ty");
+            try w.j.write(try w.signatureTypeId(ty));
+            try w.field("noalias");
+            try w.j.write(if (bit) |b| info.paramIsNoalias(b) else false);
+            try w.field("comptime");
+            try w.j.write(if (bit) |b| info.paramIsComptime(b) else false);
+            try w.j.endObject();
+        }
+        try w.j.endArray();
+        try w.field("ret");
+        try w.j.write(try w.signatureTypeId(info.return_type));
         try w.j.endObject();
     }
 
