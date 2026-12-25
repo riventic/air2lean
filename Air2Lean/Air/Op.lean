@@ -1120,8 +1120,9 @@ structure FnSig where
   /-- The convention is the target's C convention (`callconv(.c)`), its options included. -/
   isC : Bool
   varargs : Bool
+  /-- Empty for `auto`: the export has no parameters and result of such a type. -/
   params : Array FnSigParam
-  /-- `none` as for a parameter. -/
+  /-- `none` as for a parameter, and for `auto`. -/
   ret : Option TyId
   deriving Repr, Inhabited, BEq
 

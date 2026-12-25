@@ -1147,6 +1147,7 @@ const W = struct {
             while (signed < w.queue.items.len) : (signed += 1) {
                 const info = zcu.typeToFunc(Type.fromInterned(w.queue.items[signed])) orelse continue;
                 try w.fn_types.append(w.gpa, @intCast(signed));
+                if (info.cc == .auto) continue;
                 // By index: resolving a type's layout can grow the intern pool.
                 for (0..info.param_types.len) |k| _ = try w.signatureTypeId(info.param_types.get(ip)[k]);
                 _ = try w.signatureTypeId(info.return_type);
@@ -2333,7 +2334,10 @@ const W = struct {
     }
 
     /// One `fn_types` entry: the signature of the function type with the ID `id`. A function type
-    /// has no alignment; a pointer to one has it (`ptr_align`).
+    /// has no alignment; a pointer to one has it (`ptr_align`). One of Zig's own convention has no
+    /// parameters and result here: no ABI fixes how they are passed, and to resolve the types that
+    /// only `std.Io.VTable`'s hundred slots name would change the program's analysis (its
+    /// `__func_N` names) and triple the export.
     fn writeFnType(w: *W, id: u32) Error!void {
         const zcu = w.pt.zcu;
         const ip = &zcu.intern_pool;
@@ -2349,6 +2353,7 @@ const W = struct {
         try w.j.write(if (zcu.getTarget().cCallingConvention()) |c| info.cc.eql(c) else false);
         try w.field("varargs");
         try w.j.write(info.is_var_args);
+        if (info.cc == .auto) return w.j.endObject();
         try w.field("params");
         try w.j.beginArray();
         for (info.param_types.get(ip), 0..) |ty, i| {

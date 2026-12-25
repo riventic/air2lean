@@ -118,7 +118,7 @@ contract in prose.
 | pointer constant target | `off` and one of `global`, `null: true`, `unsupported` | `payload_base: true` (with `global`) |
 | projection | `global`, `off`, `path`, `tail` | — |
 | projection step | `off`, `ty` and one of `field`, `payload: true` | — |
-| function type | `ty`, `cc`, `c`, `varargs`, `params`, `ret` | — |
+| function type | `ty`, `cc`, `c`, `varargs`, and unless `cc` is `auto` also `params`, `ret` | — |
 | function type parameter | `ty`, `noalias`, `comptime` | — |
 | shuffle lane | one of `a`, `b`, `u: true`, `v` | — |
 | switch case | `items`, `ranges`, `body` | — |
@@ -421,6 +421,8 @@ is `fn (?*const anyopaque, ?*const anyopaque) callconv(.c) c_int` on x86_64-linu
 | `varargs` | the parameter list ends in `...` |
 | `params` | the parameters in order: the type ID, and whether the parameter is `noalias` or `comptime` |
 | `ret` | the type ID of the result |
+
+A function type of Zig's own convention (`cc: "auto"`) has no `params` and `ret`: no ABI fixes how its values are passed, so no conversion applies to it. (The hundred slots of `std.Io.VTable` are such types. To resolve the types that only they name would change the analysis of the program, down to its `__func_N` names, and triple the export.)
 
 A parameter's `ty` and `ret` are `null` where the call decides the type (`anytype`, or a type that names a comptime parameter). A function type has no alignment; a pointer to it has (`ptr_align`). The types that only a signature names come last in `types`, after those of the projections: the table changes no type ID.
 

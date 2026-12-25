@@ -149,7 +149,10 @@ def main(exe):
             pointer = d["types"][d["types"][sig["params"][0]["ty"]]["child"]]
             d["types"] += [{"k": "other", "name": "fn () void"}, dict(pointer, child=base), {"k": "void"}]
             sig["params"][0]["ty"] = base + 1
-            d["fn_types"].append(dict(sig, ty=base, params=[], ret=base + 2, **changes))
+            entry = dict(sig, ty=base, params=[], ret=base + 2, **changes)
+            if entry["cc"] == "auto":
+                del entry["params"], entry["ret"]
+            d["fn_types"].append(entry)
 
         no_signature = "no signature in the export (`fn_types`); re-export with a compiler"
         for edit, needle in (
@@ -164,7 +167,8 @@ def main(exe):
                 (lambda d, s: s["params"][1].update(noalias=True), "names a `noalias` parameter"),
                 (lambda d, s: s["params"][1].update(comptime=True), "names a comptime parameter"),
                 # Signatures that contradict themselves or the type table.
-                (lambda d, s: s.update(cc="auto"), "has the calling convention 'auto' and is marked as C's"),
+                (lambda d, s: s.update(cc="naked"), "has the calling convention 'naked' and is marked as C's"),
+                (lambda d, s: s.update(cc="auto"), "unknown key"),
                 (lambda d, s: s.update(ret=len(d["types"])), "unknown type id"),
                 (lambda d, s: s.update(ty=s["ret"]), "is no function type"),
                 (lambda d, s: d["fn_types"].append(s), "is not in ascending order"),

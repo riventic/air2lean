@@ -183,10 +183,11 @@ def projectionForms : List (String × List Key) :=
   [("field", [req "off" .nat, req "ty" .nat, req "field" .nat]),
    ("payload", [req "off" .nat, req "ty" .nat, req "payload" .marker])]
 
-/-- One entry of the `fn_types` table: the signature of a function type. -/
-def fnTypeKeys : List Key :=
-  [req "ty" .nat, req "cc" .str, req "c" .bool, req "varargs" .bool, req "params" .arr,
-   req "ret" .natOrNull]
+/-- One entry of the `fn_types` table: the signature of a function type, without parameters and
+result for one of Zig's own calling convention (`auto`). -/
+def fnTypeKeys (auto : Bool) : List Key :=
+  [req "ty" .nat, req "cc" .str, req "c" .bool, req "varargs" .bool] ++
+    if auto then [] else [req "params" .arr, req "ret" .natOrNull]
 
 /-- One parameter of an `fn_types` entry. -/
 def fnTypeParamKeys : List Key := [req "ty" .natOrNull, req "noalias" .bool, req "comptime" .bool]
@@ -409,7 +410,7 @@ def validate (j : Json) : Except String Unit := do
     for s in (← items s!"projections[{i}]" p "path") do
       discard <| checkForm s!"projections[{i}].path" projectionForms s
   for (t, i) in (← items "AIR file" j "fn_types").zipIdx do
-    checkKeys s!"fn_types[{i}]" fnTypeKeys t
+    checkKeys s!"fn_types[{i}]" (fnTypeKeys (child? t "cc" == some (.str "auto"))) t
     for p in (← items s!"fn_types[{i}]" t "params") do
       checkKeys s!"fn_types[{i}].params" fnTypeParamKeys p
 

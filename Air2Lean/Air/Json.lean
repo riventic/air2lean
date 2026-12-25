@@ -982,14 +982,16 @@ def parseFnTypes (types : Array Ty) (j : Json) : Except String (Array FnSig) := 
     let ty ← e.getObjValAs? Nat "ty"
     unless types[ty]? matches some (.other _) do throw s!"fn_types: type {ty} is no function type"
     if sigs.back?.any (ty ≤ ·.ty) then throw s!"fn_types: type {ty} is not in ascending order"
-    let params ← (← e.getObjValAs? (Array Json) "params").mapM fun p => do
-      return { ty := ← typeId s!"a parameter of type {ty}" (← p.getObjVal? "ty"),
-               isNoalias := ← p.getObjValAs? Bool "noalias",
-               isComptime := ← p.getObjValAs? Bool "comptime" : FnSigParam }
+    let cc ← e.getObjValAs? String "cc"
+    let (params, ret) ← if cc == "auto" then pure (#[], none) else do
+      let params ← (← e.getObjValAs? (Array Json) "params").mapM fun p => do
+        return { ty := ← typeId s!"a parameter of type {ty}" (← p.getObjVal? "ty"),
+                 isNoalias := ← p.getObjValAs? Bool "noalias",
+                 isComptime := ← p.getObjValAs? Bool "comptime" : FnSigParam }
+      pure (params, ← typeId s!"the result of type {ty}" (← e.getObjVal? "ret"))
     let sig : FnSig :=
-      { ty, cc := ← e.getObjValAs? String "cc", isC := ← e.getObjValAs? Bool "c",
-        varargs := ← e.getObjValAs? Bool "varargs", params,
-        ret := ← typeId s!"the result of type {ty}" (← e.getObjVal? "ret") }
+      { ty, cc, isC := ← e.getObjValAs? Bool "c", varargs := ← e.getObjValAs? Bool "varargs",
+        params, ret }
     -- The conventions of every target that no C convention is.
     if sig.isC && ["auto", "async", "naked", "inline"].contains sig.cc then
       throw s!"fn_types: type {ty} has the calling convention '{sig.cc}' and is marked as C's"
