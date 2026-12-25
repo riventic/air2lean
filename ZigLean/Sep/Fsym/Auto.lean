@@ -911,6 +911,9 @@ structure RunCaches where
   The previous path is restored by `walk.viewed`, never cached as a negative result. -/
   viewProg : IO.Ref (Option (Expr × Array ViewRetryState))
   recBoundary : IO.Ref (Option RecBoundary)
+  /-- The body of the registered loop whose step this path has entered and not yet opened
+  (`groupBody?`). Scoped to a path by `walk`, as `recBoundary` is. -/
+  loopBody : IO.Ref (Option Name)
   /-- The context the caller's terms (`fsym [t]`) were elaborated in (`refreshUser`). -/
   userCtx : IO.Ref LocalContext
   /-- The `WP` backend's simp contexts: concurrent bodies, and hypotheses after a stop. -/
@@ -984,7 +987,7 @@ def RunCaches.new : IO RunCaches :=
            wanted := ← IO.mkRef #[], splits := ← IO.mkRef #[], planNotes := ← IO.mkRef none, plans := ← IO.mkRef #[],
            inferPosts := ← IO.mkRef #[], wpWitnesses := ← IO.mkRef {},
            exits := ← IO.mkRef #[], viewProg := ← IO.mkRef none,
-           recBoundary := ← IO.mkRef none, userCtx := ← IO.mkRef {},
+           recBoundary := ← IO.mkRef none, loopBody := ← IO.mkRef none, userCtx := ← IO.mkRef {},
            wpProg := ← IO.mkRef none, wpHyp := ← IO.mkRef none, substs := ← IO.mkRef {},
            branchSubsts := ← IO.mkRef {},
            updHeads := ← IO.mkRef #[], updUnfold := ← IO.mkRef false, atomFacts := ← IO.mkRef {},
@@ -5482,6 +5485,12 @@ partial def recEntryEquation? (x : Expr) (members : Array Name) :
   let found ← if head.isAppOfArity ``StateT.lift 5 || head.isAppOfArity ``ConcM.liftMem 3 then do
       let some (y, e) ← recEntryEquation? head.appArg! members | return none
       pure (some (mkApp head.appFn! y, ← mkCongrArg head.appFn! e))
+    else if head.isAppOfArity ``StateT.run 5 then do
+      let p := head.getArg! 3
+      let some (y, e) ← recEntryEquation? p members | return none
+      let r ← congrAt (fun z => mkAppN head.getAppFn (head.getAppArgs.set! 3 z)) p
+        { expr := y, proof? := some e }
+      pure (some (r.expr, ← r.getProof' head))
     else do
       let .const n _ := head.getAppFn | return none
       unless members.contains n do return none
@@ -5496,6 +5505,16 @@ partial def recEntryEquation? (x : Expr) (members : Array Name) :
       pure (some (rhs, pf))
   let some (body, eq) := found | return none
   return some (body, ← mkEqTrans (← r.getProof' x) eq)
+
+/-- **The step of a registered loop whose body is a member of a recursive group** (a
+`partial_fixpoint`, which `unfoldCmd` leaves): the body `(B xs).run s`, once, by its unfold
+equation. Only the body whose step this path has entered (`loopBody`): a call of the group in it,
+`B` again included, needs a contract. -/
+def groupBody? (x : Expr) : TacticM (Option Simp.Result) := do
+  let some B ← (← caches).loopBody.get | return none
+  if (← recMember? (mkConst B)).isNone then return none
+  let some (y, e) ← recEntryEquation? x #[B] | return none
+  return some { expr := y, proof? := some e }
 
 def isThrow (c : Expr) : Bool :=
   c.isAppOf ``MonadExcept.throw || c.isAppOf ``MonadExceptOf.throw || c.isAppOf ``throwThe
@@ -6996,6 +7015,18 @@ def etaStructArgs (args : Array Expr) : MetaM Unit := do
     let (fs, _, _) ← forallMetaTelescope (← inferType ctor)
     discard <| isDefEq a (mkAppN ctor fs)
 
+/-- The unknowns of `e` that it names whole, not only by a field (`?v` of `?v :: ?vs`, not of `?v.N`). -/
+partial def wholeUnknowns (env : Environment) (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
+  match e with
+  | .mvar _ => if acc.contains e then acc else acc.push e
+  | .app .. =>
+    let field? := e.getAppFn.constName?.bind env.getProjectionFnInfo?
+    e.getAppArgs.foldl (init := (acc, 0)) (fun (acc, i) x =>
+      (if x.isMVar && field?.any (·.numParams == i) then acc else wholeUnknowns env x acc, i + 1)) |>.1
+  | .lam _ t b _ | .forallE _ t b _ => wholeUnknowns env b (wholeUnknowns env t acc)
+  | .mdata _ x => wholeUnknowns env x acc
+  | _ => acc
+
 /-- Close `EUpd P Q`: open `Q`'s existentials, plan regions and shares, match the remaining
 atoms (up to provable equations of their arguments), drop `up` atoms into `Junk`, prove `Q`'s
 facts by arithmetic. Unproved facts are left as goals; on failure the update goal is left. -/
@@ -7172,7 +7203,16 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
       let mut taken := Array.replicate st.ats.size false
       -- (the most determined atoms first: `apts ?q 0` before `apts ?p ?v`, which would take any
       -- word of the state, whatever the order of its atoms)
-      let ranked ← qats.mapM fun a => return (a, ((← instantiateMVars a).collectMVars {}).result.size)
+      -- (an atom that names only fields of an unknown record, `?v.N`, after one that names the record:
+      -- by a field alone `?v` is a local with that field, not the record a step built from it)
+      let env ← getEnv
+      let qis ← qats.mapM fun a => instantiateMVars a
+      let whole := qis.foldl (fun ms a => wholeUnknowns env a ms) #[]
+      let ranked := qis.mapIdx fun i a =>
+        let ms := (a.collectMVars {}).result
+        let own := wholeUnknowns env a
+        let byField := ms.any fun m => whole.contains (.mvar m) && !own.contains (.mvar m)
+        (qats[i]!, if byField then ms.size + 1000 else ms.size)
       -- A short pattern can be the least constrained one: R ?xs may match either
       -- list, while P ?xs ?p has just one match once another atom fixes ?p.
       -- Only on retry, give unique matches one pass before the ambiguous ones.
@@ -7337,6 +7377,8 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
     -- unknown size, which extends as far as the state's bytes go, or when no region holds it)
     let mut exact : Array Nat := #[]
     let mut claimed : Array Expr := #[]
+    -- the wanted regions with an exact match (equal up to instances: `N.add ↑24`, `N.add 24`)
+    let mut matched : Array Expr := #[]
     -- the sizes other atoms name (`measuredSize?`), by the unknown bytes
     let mut measured : Array (Expr × Expr) := #[]
     for a in qats do
@@ -7352,9 +7394,10 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
         if (regionArgs? st.ats[i]!).isNone || exact.contains i then continue
         let s' ← saveState
         if ← withReducibleAndInstances (isDefEq a st.ats[i]!) then
-          exact := exact.push i; claimed := claimed.push st.ats[i]!; break
+          exact := exact.push i; claimed := claimed.push st.ats[i]!; matched := matched.push a; break
         s'.restore
     for a in qats do
+      if matched.contains a then continue
       let some q := regionArgs? (← instantiateMVars a) | continue
       if (← st.ats.anyM fun x => return x == (← instantiateMVars a)) then continue
       -- a size fact `q.bs.size = n`, a size a rule demands (`carve`'s `whole`), or the size that
@@ -8833,11 +8876,13 @@ def closePre (g : MVarId) : TacticM Bool := return (← closeViewed g).isEmpty
 
 /-- The registered updates (`@[fsym_upd]`) whose precondition's atoms are in the state `P`. -/
 def registeredUpds (P : Expr) : MetaM (Array GhostUpd) := do
-  return (fsymUpdExt.getState (← getEnv)).filter (·.pre.all fun c => (P.find? (·.isConstOf c)).isSome)
+  return (fsymUpdExt.getState (← getEnv)).filter (GhostUpd.names ·.pre P)
 
-/-- Unify each of `pats` with the one atom of `ats` that it unifies with; one that unifies with
-several is left. -/
-def unifyUnique (pats ats : Array Expr) : MetaM Unit := do
+/-- Unify each of `pats` with the one atom of `ats` that it unifies with. One that unifies with
+several is tried again once another has fixed unknowns: a grant's region, one of two in a
+postcondition, is told by the pointer that the grant's token names. -/
+partial def unifyUnique (pats ats : Array Expr) : MetaM Unit := do
+  let mut several := #[]
   for a in pats do
     let mut found : Option Expr := none
     let mut unique := true
@@ -8847,7 +8892,27 @@ def unifyUnique (pats ats : Array Expr) : MetaM Unit := do
         if found.isSome then unique := false
         found := some x
       s.restore
-    if let some x := found.filter fun _ => unique then discard <| unifyAtom (← instantiateMVars a) x
+    let some x := found | continue
+    if unique then discard <| unifyAtom (← instantiateMVars a) x
+    else several := several.push a
+  if several.size < pats.size then unifyUnique several ats
+
+/-- The atoms `ats` as the registered views (`@[fsym_view]`, of one atom as one atom) show them under
+one of the `heads`: the `wpts` of an atomic op's `apts`. For reading unknowns only: a view's
+hypotheses are not asked. -/
+def viewedAs (heads : Array Name) (ats : Array Expr) : MetaM (Array Expr) := do
+  let mut out := #[]
+  for n in fsymViewExt.getState (← getEnv) do
+    let concl := (← getConstInfo n).type.getForallBody
+    unless heads.contains (headKey concl.appArg!) do continue
+    let k := headKey concl.appFn!.appArg!
+    for x in ats do
+      unless headKey x == k do continue
+      let (_, _, concl) ← forallMetaTelescope (← inferType (← mkConstWithFreshMVarLevels n))
+      if ← unifyAtom concl.appFn!.appArg! x then
+        let y ← instantiateMVars concl.appArg!
+        unless y.hasExprMVar do out := out.push y
+  return out
 
 /-- **The unknowns `args` of a registered update `EUpd P₀ Q₀`, read off the return** into `Qv`
 from the state `P`, before its precondition is planned. A caller's update names its variables by
@@ -8855,38 +8920,62 @@ its own arguments; a registered one has only its statement, and what the step ch
 address and length, the new index of a bump region) is in the return's postcondition and in the
 memory the program wrote:
 
-* `P₀`'s opaque atoms (`@[fsym_atom]`) are the state's;
+* `P₀`'s atoms that key the update (`GhostUpd.pre`: `@[fsym_atom]`) are the state's;
 * the return's postcondition is opened (`instQ`): its atoms of a head that `Q₀` does not produce
-  are the state's (the struct's words: `hdr ?i` gives the new index `?i`);
-* `Q₀`'s atoms are the return's, the size of unknown bytes read from its size fact, on both sides.
+  are the state's, also as a view shows them (the struct's words: `hdr ?i` gives the new index
+  `?i`, which an atomic op left as an `apts`); an atom by cases on an unknown that they fix
+  (`NodeLayout.Used … ?u`, the struct's list head) is opened then, too;
+* `Q₀`'s atoms are the return's, the size of unknown bytes read from its size fact, on both sides
+  (a grant's token gives the pointer, which tells its region from the node's others).
 
 Only a value without unknowns is taken. It is a proposal: the update's hypotheses and both plans
 check it. -/
-def readReturn (args : Array Expr) (P₀ Q₀ P Qv : Expr) : TacticM Unit := do
-  let env ← getEnv
+def readReturn (key : GhostUpd) (args : Array Expr) (P₀ Q₀ P Qv : Expr) : TacticM Unit := do
   let ats := atoms P
-  unifyUnique ((atoms P₀).filter fun a => a.getAppFn.constName?.any (isFsymAtom env)) ats
+  -- (`P₀` in the state's form: an atom by cases on a variable stays a `match` there)
+  unifyUnique ((atoms (← unfoldReduceEq P₀).expr).filter fun a =>
+    key.pre.any fun alts => (a.find? fun x => alts.any x.isConstOf).isSome) ats
   let s ← saveState
-  let (Qi, _) ← instQ (← reduceProjs Qv)
   let (Q₀i, _) ← instQ (← reduceProjs (← instantiateMVars Q₀))
   let isAtom (a : Expr) := !a.isAppOfArity liftN 1 && headKey a != .anonymous
-  let us := (atoms Q₀i).filter isAtom
-  -- the return's bytes with a size fact `⟪?bs'.size = n⟫`: `?bs'.size` in another atom (a grant's
-  -- token) is `n`, and their region is the planner's to carve, not the state's region as it is
-  let facts := (atoms Qi).filter (·.isAppOfArity liftN 1)
-  let qs ← ((atoms Qi).filter isAtom).mapM fun a => Meta.transform a (pre := fun e => do
+  -- (`Q₀`'s bytes with a size fact: their size in another atom, a grant's token, is not the return's
+  -- as written, so it is any there)
+  let facts₀ := (atoms Q₀i).filter (·.isAppOfArity liftN 1)
+  let us ← ((atoms Q₀i).filter isAtom).mapM fun a => Meta.transform a (pre := fun e => do
     unless e.isAppOfArity ``Array.size 2 && e.appArg!.isMVar do return .continue
-    return match ← sizeFact? facts e.appArg! with
-      | some n => .done n
-      | none => .continue)
-  let kept ← qs.filterM fun a => do
-    if us.any (headKey · == headKey a) then return false
-    let some q := regionArgs? a | return true
-    return (← sizeFact? facts q[5]!).isNone
-  unifyUnique kept ats
+    if (← sizeFact? facts₀ e.appArg!).isNone then return .continue
+    return .done (← mkFreshExprMVar (mkConst ``Nat)))
+  let mut open' := atoms (← instQ (← reduceProjs Qv)).1
+  let mut facts : Array Expr := #[]
+  let mut qs : Array Expr := #[]
+  let mut more := true
+  while more do
+    -- the return's bytes with a size fact `⟪?bs'.size = n⟫`: `?bs'.size` in another atom (a grant's
+    -- token) is `n`, and their region is the planner's to carve, not the state's region as it is
+    facts := open'.filter (·.isAppOfArity liftN 1)
+    qs ← (open'.filter isAtom).mapM fun a => Meta.transform a (pre := fun e => do
+      unless e.isAppOfArity ``Array.size 2 && e.appArg!.isMVar do return .continue
+      return match ← sizeFact? facts e.appArg! with
+        | some n => .done n
+        | none => .continue)
+    let kept ← qs.filterM fun a => do
+      if us.any (headKey · == headKey a) then return false
+      let some q := regionArgs? a | return true
+      return (← sizeFact? facts q[5]!).isNone
+    -- (`Q₀`'s atoms first: the record a key names, whole, before a word of the state names a field of it)
+    unifyUnique us qs
+    unifyUnique kept (ats ++ (← viewedAs (kept.map headKey) ats))
+    -- the atoms that the unknowns just fixed open
+    more := false
+    let mut next := #[]
+    for a in open' do
+      let a' ← instantiateMVars a
+      let b ← if a' == a || a.isAppOfArity liftN 1 then pure a' else (·.1) <$> instQ a'
+      more := more || b != a'
+      next := next ++ atoms b
+    open' := next
   unifyUnique us (← qs.mapM fun a => instantiateMVars a)
   -- a size that only `Q₀`'s fact about its bytes names is the return's for the same bytes
-  let facts₀ := (atoms Q₀i).filter (·.isAppOfArity liftN 1)
   for a in us do
     let some q := regionArgs? a | continue
     let bs ← instantiateMVars q[5]!
@@ -8896,6 +8985,7 @@ def readReturn (args : Array Expr) (P₀ Q₀ P Qv : Expr) : TacticM Unit := do
   let vals ← args.mapM fun a => do
     let v ← instantiateMVars a
     return if v.hasExprMVar then none else some v
+  trace[fsym] "update {key.decl}: read off the return {vals}"
   s.restore
   for a in args, v? in vals do
     let some v := v? | continue
@@ -8906,7 +8996,7 @@ one, whose unknowns are read off the return first, `readReturn`): plan
 `EUpd P (P₀ ⋆ R)` (the frame `R`; `P₀`'s unknowns from the state, its hypotheses as side goals;
 `closePre`), then `EUpd (Q₀ ⋆ R) (Q v)`. Returns the proof of `EUpd P (Q v)` with the goals left,
 or `none` if the update does not apply. -/
-def tryUpd (g : MVarId) (c u P Qv : Expr) (registered := false) :
+def tryUpd (g : MVarId) (c u P Qv : Expr) (registered : Option GhostUpd := none) :
     TacticM (Option (Expr × List MVarId)) := do
   let s ← saveState
   try
@@ -8914,7 +9004,7 @@ def tryUpd (g : MVarId) (c u P Qv : Expr) (registered := false) :
     let concl ← whnfR concl
     unless concl.isAppOfArity ``EUpd 2 do s.restore; return none
     etaStructArgs args
-    if registered then readReturn args concl.appFn!.appArg! concl.appArg! P Qv
+    if let some key := registered then readReturn key args concl.appFn!.appArg! concl.appArg! P Qv
     -- the precondition unfolded, so that the plan's proof does not mention unknowns that only
     -- the update's hypotheses determine (fields of an expanded structure)
     let rP₀ ← unfoldReduceEq (← instantiateMVars concl.appFn!.appArg!)
@@ -10769,10 +10859,13 @@ partial def walk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel :
     TacticM (List MVarId) := do
   let ref := (← caches).recBoundary
   let previous ← ref.get
+  let bodyRef := (← caches).loopBody
+  let previousBody ← bodyRef.get
   let restoreArith ← (← caches).saveArith previous.isSome
   try walkCore g user extra fuel
   finally
     ref.set previous
+    bodyRef.set previousBody
     restoreArith
 
 /-- One step inside the current traversal path. The wrapper above restores the entry position
@@ -11095,10 +11188,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       let (Qi, _) ← instQ (← reduceProjs Qv)
       s.restore
       for u in regs do
-        unless u.post.all fun c => (Qi.find? (·.isConstOf c)).isSome do continue
+        unless GhostUpd.names u.post Qi do continue
         let e ← mkConstWithFreshMVarLevels u.decl
         if let some (pf, []) ← reportLimit m!"the update {u.decl} at a return"
-            (tryUpd g c e P Qv (registered := true)) then
+            (tryUpd g c e P Qv (registered := some u)) then
           trace[fsym] "return: closed by the update {u.decl}"
           g.assign (← mkAppOptM (L.nm ``ret) #[L.L, none, P, Q, v, pf])
           return []
@@ -11387,7 +11480,9 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   let splits ← (← caches).splits.get
   let partialRule := partial?.isSome
   -- (a refuted rule only for a command that cannot be inlined either)
-  let unfold? ← if partial?.isNone then unfoldCmd x else pure none
+  -- (the step of a loop whose body is a member of a recursive group: opened once, `groupBody?`)
+  let group? ← if partial?.isNone then groupBody? x else pure none
+  let unfold? ← if partial?.isSome then pure none else if group?.isSome then pure group? else unfoldCmd x
   if partial?.isNone && unfold?.isNone then partial? := refuted?
   let wanted ← (← caches).wanted.get
   -- more facts (of the atoms) for the rules' side goals
@@ -11429,10 +11524,15 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       -- stopped, or a join that does not fit, leaves it unknown and stops the continuation. A
       -- step whose every path closed without an exit (the loop never exits): `⟪False⟫`.
       let stepLeft ← IO.mkRef ([] : List MVarId)
+      let walkStep (h : MVarId) : TacticM (List MVarId) := do
+        let ref := (← caches).loopBody
+        let previous ← ref.get
+        ref.set (some R.body)
+        try walk h user extra (fuel - 1) finally ref.set previous
       return left ++ (← eachBranch [step, k] id fun h => do
-        let some E := exit? | walk h user extra (fuel - 1)
+        let some E := exit? | if h == step then walkStep h else walk h user extra (fuel - 1)
         if h == step then
-          let gs ← walk h user extra (fuel - 1)
+          let gs ← walkStep h
           stepLeft.set gs
           return gs
         let stopped := !(← stepLeft.get).isEmpty
@@ -11514,6 +11614,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   if L.conc && x.isAppOfArity ``Zig.callIndirect 5 then
     return ← indirectWalk g L α P c Q x user extra fuel
   if let some r := unfolded? then
+    if group?.isSome then (← caches).loopBody.set none
     return ← walk (← rewriteCmd g L α P Q c x r) user extra (fuel - 1)
   if let some r ← fixedCase then return r
   return ← stop "no_rule" "program" (some x) (← (← caches).plans.get)
