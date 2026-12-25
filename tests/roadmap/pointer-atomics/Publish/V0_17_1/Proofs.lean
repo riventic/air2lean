@@ -53,7 +53,7 @@ theorem create_spec (hfit : I.fits (4 : BitVec 64).toNat 2)
 set_option maxRecDepth 20000 in
 /-- `destroy` of the allocation: its grant goes back for its fee. -/
 theorem destroy_spec (p : Ptr) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (Alloc I φ vtp fns (some p) ⋆ (plain ⋆ Grant I φ p))
+    CTriple (Alloc I φ vtp fns (some p) ⋆ Grant I φ p)
       (mem_Allocator_destroy__anon_7fa4accb9a56 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) := by
   unfold mem_Allocator_destroy__anon_7fa4accb9a56 Alloc Grant
@@ -68,6 +68,25 @@ abbrev P (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (φ : Frac) (b : Bloc
 variable (hfit : I.fits (4 : BitVec 64).toNat 2) (h : CAllocSpec (CVTable.env (env e) fns) ctx I)
 include hfit h
 
+/-- `create(u32)` in the producer. -/
+theorem create_wp (hr : (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) r)
+    (hi : (P ctx vtp fns I φ b).inv (upd G 1 (r, .go)) m) (hc : m.current = 1)
+    {Q' : Except ErrName Ptr → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h₀ : ∀ G₁ m₁ r' d₁, Alloc I φ vtp fns none r' → m₁.current = 1 →
+      (P ctx vtp fns I φ b).inv (upd G₁ 1 (r', .go)) m₁ → Q' (.error "OutOfMemory") G₁ m₁ d₁)
+    (h₁ : ∀ p G₁ m₁ r' d₁, (I.own ⋆ (I.allocResult 2 4 φ (.ok p) ⋆ vtR vtp fns.toList) ⋆ plain) r' →
+      m₁.current = 1 → (P ctx vtp fns I φ b).inv (upd G₁ 1 (r', .go)) m₁ → Q' (.ok p) G₁ m₁ d₁) :
+    (P ctx vtp fns I φ b).WP 1 (mem_Allocator_create__anon_8f6a81b88324 ⟨ctx, vtp⟩) Q' G m d :=
+  wp_call (create_spec hfit h) ⟨_, _, rfl⟩ hi hc hr fun a G₁ m₁ r' d₁ _ hr' hc' hi' => by
+    match a with
+    | .ok p => exact h₁ p G₁ m₁ r' d₁ hr' hc' hi'
+    | .error e =>
+      rw [show I.allocResult 2 4 φ (.error e) = (⟪e = "OutOfMemory"⟫ ⋆ I.fee φ) from rfl,
+        show ∀ a b c d e : FAssn, (a ⋆ ((b ⋆ c) ⋆ d) ⋆ e) = (b ⋆ (a ⋆ (c ⋆ d) ⋆ e)) by
+          intros; ac_rfl] at hr'
+      obtain ⟨rfl, hr₁⟩ := sep_lift.mp hr'
+      exact h₀ G₁ m₁ r' d₁ hr₁ hc' hi'
+
 /-- **`producer`**: it ends with the allocator, without the fee if it published an allocation. -/
 theorem producer_wp (hr : Alloc I φ vtp fns none r)
     (hi : (P ctx vtp fns I φ b).inv (upd G 1 (r, .go)) m) (hc : m.current = 1) :
@@ -75,6 +94,95 @@ theorem producer_wp (hr : Alloc I φ vtp fns none r)
       (fun _ G' m' _ => ∃ x r', (x = .go ∨ ∃ c, x = .sent c) ∧ Alloc I φ vtp fns x.out r' ∧
         (P ctx vtp fns I φ b).inv (upd G' 1 (r', x)) m') G m d := by
   unfold producer
-  fsym [wp_call (create_spec hfit h), wp_fill, wp_publish]
+  fsym [create_wp hfit h, wp_fill, wp_publish]
+
+omit hfit in
+/-- `destroy` in `main`, at its end. -/
+theorem destroy_wp {p : Ptr} {a : Option Ptr} (hr : (Alloc I φ vtp fns (some p) ⋆ Grant I φ p) r)
+    (hi : (P ctx vtp fns I φ b).inv (upd G 0 (r, .done a a)) m) (hc : m.current = 0)
+    {Q' : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
+    (hq : ∀ G₁ m₁ r' d₁, (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) r' → m₁.current = 0 →
+      (P ctx vtp fns I φ b).inv (upd G₁ 0 (r', .done a a)) m₁ → Q' () G₁ m₁ d₁) :
+    (P ctx vtp fns I φ b).WP 0 (mem_Allocator_destroy__anon_7fa4accb9a56 ⟨ctx, vtp⟩ p) Q' G m d :=
+  wp_call (destroy_spec p h) ⟨_, _, rfl⟩ hi hc hr fun _ G₁ m₁ r' d₁ _ => hq G₁ m₁ r' d₁
+
+/-- **The spawn targets**: a target the protocol admits runs `producer`, then the child's end. -/
+theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (P ctx vtp fns I φ b).init tgt g) (u : ThreadId)
+    (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g)
+    (hi : (P ctx vtp fns I φ b).inv G m) :
+    (P ctx vtp fns I φ b).WP u (dispatch tgt) ((P ctx vtp fns I φ b).QKid u) G
+      { m with current := u } d := by
+  cases tgt with
+  | producer a =>
+    obtain ⟨⟨c, v⟩, p⟩ := a
+    obtain ⟨hp, hs, hgo⟩ := hg
+    cases hp
+    obtain rfl : u = 1 := kid_id hi hu (by rw [hgu]; exact hgo)
+    obtain ⟨r, x⟩ := g
+    cases hgo
+    show (P c v fns I φ b).WP 1 (discard (producer ⟨c, v⟩ ⟨some b, 0⟩)) _ _ _ _
+    refine WP.map (WP.mono ?_ (producer_wp hfit h (G := G) hs (by
+      rw [← hgu, upd_same]; exact inv_stop hi 1) rfl))
+    rintro _ G' m' _ ⟨x, r', hx, hr, hi'⟩
+    exact kid_end hx hi' hr
+
+omit h hfit in
+/-- **The program's start**: any memory with one thread, `main`, which owns the allocator (its state,
+the fee of an allocation, the vtable) and the plain mode; no atomic location is in a block that does not
+exist yet. -/
+structure Start (I : FAllocInv) (φ : Frac) (vtp : Ptr) (fns : VTableFns) (r₀ : Res) (m₀ : Mem) :
+    Prop where
+  own : FOwned (upd (fun _ => rnil) 0 r₀) rnil { m₀ with current := 0 }
+  part : (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) r₀
+  one : m₀.threads = #[{ spawner := 0, joined := true }]
+  atomics : ∀ l ∈ m₀.atomics, l.block ≠ m₀.blocks.size
+
+omit h hfit in
+/-- `main`'s post: 0 or 42, every thread joined, and the allocator with all its memory is all that
+is left. -/
+def QM (I : FAllocInv) (φ : Frac) (vtp : Ptr) (fns : VTableFns) (v : BitVec 32) (_ : ThreadId → Gh)
+    (m : Mem) (_ : Nat) : Prop :=
+  (v = 0 ∨ v = 42) ∧ joinedAll 0 m ∧ ∃ r, FOwned (upd (fun _ => rnil) 0 r) rnil m ∧
+    (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) r
+
+omit h hfit in
+/-- The slot's first value is computed without a step of the memory. -/
+theorem init_atomics {m m' : Mem} {v : atomic_Value___u32}
+    (h : ((atomic_Value___u32_init none).run m).run = some (.ok (v, m'))) : m'.atomics = m.atomics := by
+  cases h; rfl
+
+/-- **`publishRead`**, from any start. -/
+theorem main_wp {m₀ : Mem} {r₀ : Res} (hs : Start I φ vtp fns r₀ m₀) (d : Nat) :
+    (P ctx vtp fns I φ m₀.blocks.size).WP 0 (publishRead ⟨ctx, vtp⟩) (QM I φ vtp fns) G0
+      { m₀ with current := 0 } d := by
+  obtain ⟨ho, hp, hth, hat⟩ := hs
+  unfold publishRead
+  fsym [FTriple.allocStack', init_atomics, wp_observe, inv_start (wOf := wOf) (ctx := ctx), p_init (wOf := wOf) (ctx := ctx),
+    inv_spawn (wOf := wOf) (ctx := ctx), wp_load1, wp_read, wp_join, wp_load2, destroy_wp h, wp_end, QM]
+
+/-! ## The results -/
+
+variable {m₀ : Mem} {r₀ : Res} (hs : Start I φ vtp fns r₀ m₀) (sys : Env)
+  (hsys : sys.spawn = .available) {fuel : Nat} {o : Nat → Nat}
+include hs hsys
+
+/-- **Visibility, for every allocator**: a run of `publishRead` that returns gives 0 or 42, under every
+schedule (every oracle `o`, every `fuel`), and all that is left is the allocator, with the fee of an
+allocation: the memory is back. -/
+theorem publishRead_spec {v : BitVec 32} {m : Mem}
+    (hr : (Sched.run sys dispatch fuel o (publishRead ⟨ctx, vtp⟩) m₀).run = some (.ok (v, m))) :
+    (v = 0 ∨ v = 42) ∧ ∃ r, FOwned (upd (fun _ => rnil) 0 r) rnil m ∧
+      (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) r := by
+  obtain ⟨_, _, hv, -, hm⟩ := (P ctx vtp fns I φ m₀.blocks.size).run_sound sys
+    (Proto.of_available hsys) dispatch G0 (dispatch_wp hfit h) (fun _ _ _ _ _ hq => hq.2.1)
+    (by rw [hs.one]; rfl) (main_wp hfit h hs) hr
+  exact ⟨hv, hm⟩
+
+/-- **Lifetime, for every allocator**: no run of `publishRead` gives an error, under any schedule: no
+data race, no access to a freed allocation, no invalid or double free, no deadlock, no panic. -/
+theorem publishRead_safe {err : Error} : err ≠ .stackOverflow →
+    (Sched.run sys dispatch fuel o (publishRead ⟨ctx, vtp⟩) m₀).run ≠ some (.error err) :=
+  (P ctx vtp fns I φ m₀.blocks.size).run_safe sys (Proto.of_available hsys) dispatch G0 rfl
+    (dispatch_wp hfit h) (fun _ _ _ _ hq => hq.2.1) (by rw [hs.one]; rfl) (main_wp hfit h hs)
 
 end Publish.V0_17_1

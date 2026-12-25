@@ -24,6 +24,12 @@ local notation "Pr" => proto I φ vtp fns wOf ctx b
 
 /-! ## A thread's own code -/
 
+/-- A pointer that is not `undefined` is observed without a step (its null test). -/
+theorem wp_observe {p : Ptr} {Q' : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
+    (hu : p.isUndef = false) (h : Q' () G m n) :
+    (Pr).WP t (ConcM.liftMem (StateT.lift (ptrObserve p)) : ConcM Tgt Unit) Q' G m n :=
+  WP.liftMem_pure (by simp [ptrObserve, hu]) rfl h
+
 /-- **A call by a running thread** on its part (an entry of the allocator, by `CAllocSpec`). -/
 theorem wp_call {f : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn} (hx : CTriple Pa f Qa)
     (hl : (S b).live x) (hi : (Pr).inv (upd G t (r, x)) m) (hc : m.current = t) (hpa : Pa r)
@@ -48,12 +54,12 @@ theorem wp_fill {p : Ptr} (hi : (Pr).inv (upd G 1 (r, .go)) m) (hc : m.current =
 
 /-- **`main`'s read of the allocation** that it took. -/
 theorem wp_read {p : Ptr} (hi : (Pr).inv (upd G 0 (r, .got (some p))) m) (hc : m.current = 0)
-    (hpa : (plain ⋆ Grant I φ p) r) {Q' : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m' r', m'.current = 0 → (plain ⋆ Grant I φ p) r' →
+    (hpa : Grant I φ p r) {Q' : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h : ∀ m' r', m'.current = 0 → Grant I φ p r' →
       (Pr).inv (upd G 0 (r', .got (some p))) m' → Q' 42 G m' n) :
     (Pr).WP 0 (ConcM.liftMem (load (BitVec 32) 4 p) : ConcM Tgt (BitVec 32)) Q' G m n := by
   refine ViewWords.step_wp (S := S b) rfl rfl ⟨_, _, rfl⟩ hi hc (Pa := _) (Qa := fun v =>
-    ⟪v = (42 : BitVec 32)⟫ ⋆ (plain ⋆ Grant I φ p)) ?_ hpa fun v m' r' _ hq hc' _ hi' => ?_
+    ⟪v = (42 : BitVec 32)⟫ ⋆ Grant I φ p) ?_ hpa fun v m' r' _ hq hc' _ hi' => ?_
   · unfold Grant
     fsym
   · obtain ⟨rfl, hq₁⟩ := sep_lift.mp hq
@@ -61,11 +67,19 @@ theorem wp_read {p : Ptr} (hi : (Pr).inv (upd G 0 (r, .got (some p))) m) (hc : m
 
 /-! ## The slot's loads and store -/
 
+/-- A published pointer is defined. -/
+theorem Grant.isUndef {p : Ptr} (h : Grant I φ p r) : p.isUndef = false := by
+  obtain ⟨_, h⟩ := h
+  obtain ⟨_, _, _, _, _, _, -, -, -, _, _, -, -, -, _, _, -, -, ⟨_, h⟩, -⟩ := (sep_lift.mp h).2
+  exact Ptr.isUndef_of_block (sep_lift.mp h).1
+
 /-- **`main`'s acquire load**: `null`, or the pointer and with it the allocation. -/
-theorem wp_load1 (hi : (Pr).inv (upd G 0 (r, .run)) m) (hr : plain r)
+theorem wp_load1 (hi : (Pr).inv (upd G 0 (r, .run)) m) (hr : emp r)
     {Q' : Option Ptr × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k G₁ m' r' a, n = k + 1 → m'.current = 0 → (plain ⋆ Q I φ () a) r' →
-      (Pr).inv (upd G₁ 0 (r', .got a)) m' → Q' (a, s) G₁ m' k) :
+    (h₀ : ∀ k G₁ m' r', n = k + 1 → m'.current = 0 → emp r' →
+      (Pr).inv (upd G₁ 0 (r', .got none)) m' → Q' (none, s) G₁ m' k)
+    (h₁ : ∀ k G₁ m' r' p, n = k + 1 → m'.current = 0 → Grant I φ p r' → p.isUndef = false →
+      (Pr).inv (upd G₁ 0 (r', .got (some p))) m' → Q' (some p, s) G₁ m' k) :
     (Pr).WP 0 ((atomicLoadPtrC (Option Ptr) .acquire 8 ⟨some b, 0⟩ : CM Tgt σ (Option Ptr)).run s)
       Q' G m n := by
   refine ViewWords.loadPtr_wp (S := S b) (x := .run) rfl rfl () rfl rfl (fun a _ => rdOf a)
@@ -73,7 +87,7 @@ theorem wp_load1 (hi : (Pr).inv (upd G 0 (r, .run)) m) (hr : plain r)
       (by rw [h0]; cases a <;> rfl) fun hv => by rw [h0] at hv; exact hv.load1 hj)
     fun k G₁ m' a _ hk hc hi' => ?_
   cases a with
-  | none => exact h k G₁ m' r none hk hc (sep_emp.mpr hr) hi'
+  | none => exact h₀ k G₁ m' r hk hc hr hi'
   | some c =>
     obtain ⟨rA, hA, hd, hi''⟩ := ViewWords.take (S := S b) (P := Pr) (x := .rd c) rfl () 1 (some c)
       (.got (some c)) ⟨_, _, rfl⟩ hi'
@@ -90,7 +104,8 @@ theorem wp_load1 (hi : (Pr).inv (upd G 0 (r, .run)) m) (hr : plain r)
         exact this.symm ▸ Nat.lt_succ_self 1)
       (fun Y z T h0 hR => R_main hR (by rw [h0]; nofun) nofun (by rw [h0]; rfl) fun hv => by
         rw [h0] at hv; exact hv.take1)
-    exact h k G₁ m' _ (some c) hk hc ⟨r, rA, hd, rfl, hr, hA⟩ hi''
+    have hg := sep_emp.mp (sep_comm ⟨r, rA, hd, rfl, hr, hA⟩)
+    exact h₁ k G₁ m' _ c hk hc hg (Grant.isUndef hg) hi''
 
 /-- **The producer's release store** of its pointer: it leaves the allocation with the write. -/
 theorem wp_publish {p : Ptr} (hi : (Pr).inv (upd G 1 (r, .go)) m)
@@ -110,13 +125,24 @@ theorem wp_publish {p : Ptr} (hi : (Pr).inv (upd G 1 (r, .go)) m)
 /-- **`main`'s load behind the join** reads what the producer stored: `main` has the allocation now, if
 there is one. -/
 theorem wp_load2 {t o : Option Ptr} (hi : (Pr).inv (upd G 0 (r, .jn t o)) m)
-    (hr : (Alloc I φ vtp fns o ⋆ (plain ⋆ Q I φ () t)) r)
+    (hr : (Alloc I φ vtp fns o ⋆ Q I φ () t) r)
     {Q' : Option Ptr × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k G₁ m' r' a, n = k + 1 → m'.current = 0 →
-      (Alloc I φ vtp fns a ⋆ (plain ⋆ Q I φ () a)) r' →
-      (Pr).inv (upd G₁ 0 (r', .done a a)) m' → Q' (a, s) G₁ m' k) :
+    (h₀ : ∀ k G₁ m' r', n = k + 1 → m'.current = 0 →
+      (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) r' →
+      (Pr).inv (upd G₁ 0 (r', .done none none)) m' → Q' (none, s) G₁ m' k)
+    (h₁ : ∀ k G₁ m' r' p, n = k + 1 → m'.current = 0 → (Alloc I φ vtp fns (some p) ⋆ Grant I φ p) r' →
+      p.isUndef = false → (Pr).inv (upd G₁ 0 (r', .done (some p) (some p))) m' →
+      Q' (some p, s) G₁ m' k) :
     (Pr).WP 0 ((atomicLoadPtrC (Option Ptr) .relaxed 8 ⟨some b, 0⟩ : CM Tgt σ (Option Ptr)).run s)
       Q' G m n := by
+  have h : ∀ k G₁ m' r' a, n = k + 1 → m'.current = 0 → (Alloc I φ vtp fns a ⋆ Q I φ () a) r' →
+      (Pr).inv (upd G₁ 0 (r', .done a a)) m' → Q' (a, s) G₁ m' k := by
+    intro k G₁ m' r' a hk hc hr hi'
+    cases a with
+    | none => exact h₀ k G₁ m' r' hk hc (sep_emp.mp hr) hi'
+    | some p =>
+      obtain ⟨_, _, -, -, -, hg⟩ := id hr
+      exact h₁ k G₁ m' r' p hk hc hr (Grant.isUndef hg) hi'
   -- what `main` took is what the producer stored
   have hto : ∀ c, t = some c → o = some c := fun c e => by
     obtain ⟨z, hR⟩ := ViewWords.Inv.rel (S := S b) hi
@@ -161,60 +187,60 @@ theorem wp_load2 {t o : Option Ptr} (hi : (Pr).inv (upd G 0 (r, .jn t o)) m)
         rw [h0] at hv; exact hv.take2)
     obtain rfl := fin hi''
     refine h k G₁ m' _ _ hk hc ?_ hi''
-    exact sep_assoc (Q := plain)
-      ⟨r, rA, hd, rfl, sep_mono_right (fun _ h => sep_emp.mp h) hr, hA⟩
+    exact ⟨r, rA, hd, rfl, sep_emp.mp hr, hA⟩
 
 /-! ## The start and the spawn -/
 
 /-- No thread at the start. -/
 def G0 : ThreadId → Gh := fun _ => (rnil, .none)
 
+/-- `main`'s part before its spawn: the allocator. (A structure: the walk tells it from the part that
+`main` started with.) -/
+structure Pre (I : FAllocInv) (φ : Frac) (vtp : Ptr) (fns : VTableFns) (r : Res) : Prop where
+  part : Alloc I φ vtp fns none r
+
 /-- **Before the spawn**: `main` owns the slot after its store of `null` (`bs`), the slot's extent and
 the allocator; the invariant holds with `main` at `pre`. No atomic location is in the slot's block, which
 is new. -/
-theorem inv_start {A : Nat} {bs : Array Byte} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
+theorem inv_start {A : Nat} {bs : Array Byte} {as : Array ALoc} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
     (hF : ((up (bytesAt ⟨some b, 0⟩ A 8 .stack bs) ⋆ bext b 8 .stack) ⋆
       (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain)) r)
-    (hbs : bs = Enc.encode (none : Option Ptr)) (hA : A % 8 = 0)
-    (hth : m.threads = #[{ spawner := 0, joined := true }]) (hat : ∀ l ∈ m.atomics, l.block ≠ b) :
-    ∃ rM, Alloc I φ vtp fns none rM ∧ (Pr).inv (upd G0 0 (rM, .pre)) m := by
-  subst hbs
+    (hs : bs.size = 8) (h0 : bs.extract 0 8 = Enc.encode (none : Option Ptr)) (hA : A % 8 = 0)
+    (hth : m.threads = #[{ spawner := 0, joined := true }]) (ha : m.atomics = as)
+    (hat : ∀ l ∈ as, ¬ l.block = b) :
+    ∃ rM, Pre I φ vtp fns rM ∧ (Pr).inv (upd G0 0 (rM, .pre)) m := by
+  rw [Array.extract_eq_self_of_le (by rw [hs]; exact Nat.le_refl _)] at h0
+  subst h0 ha
   have hF' : (Alloc I φ vtp fns none ⋆ ((up (bytesAt ⟨some b, 0⟩ A 8 .stack
       (Enc.encode (none : Option Ptr))) ⋆ emp) ⋆ bext b 8 .stack)) r := by
     rw [sep_emp_eq]; exact sep_comm hF
-  refine ViewWords.start (S := S b) (x := .pre) (xn := .none) (A := fun _ => A) (Sz := fun _ => 8)
+  obtain ⟨rM, hp, hi⟩ := ViewWords.start (S := S b) (x := .pre) (xn := .none) (A := fun _ => A) (Sz := fun _ => 8) (Q := Q I φ)
     (K := fun _ => .stack) (a := fun _ => (none : Option Ptr)) (is := [()]) ho hF'
     (fun _ => List.mem_cons_self ..) (fun _ => rfl) (fun _ => rfl) (fun _ => by simpa [S] using hA)
-    (fun _ => nofun) (by rw [hth]; rfl) (fun l hl _ => hat l hl) ?_
-  rw [hth]
-  refine ⟨?_, .inl ⟨rfl, upd_self _ _ _⟩, ?_⟩
-  · rw [fj_upd]; exact FJ.Rel.start
-  · rw [upd_self, upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)]
-    exact ⟨⟨rfl, rfl⟩, Nat.le_refl _, Nat.le_refl _, nofun, fun _ => rfl, nofun, nofun, fun _ => rfl,
-      nofun⟩
+    (fun _ => nofun) (by rw [hth]; rfl) (fun l hl _ => hat l hl) (by
+      rw [hth]
+      refine ⟨?_, .inl ⟨rfl, upd_self _ _ _⟩, ?_⟩
+      · rw [fj_upd]; exact FJ.Rel.start
+      · rw [upd_self, upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)]
+        exact ⟨⟨rfl, rfl⟩, Nat.le_refl _, Nat.le_refl _, nofun, fun _ => rfl, nofun, nofun, fun _ => rfl,
+          nofun⟩)
+  exact ⟨rM, ⟨hp⟩, hi⟩
 
 /-- The producer has a start value: what `main` gives it at the fork. -/
-theorem p_init {tgt : Tgt} {rM : Res} (hp : Alloc I φ vtp fns none rM)
+theorem p_init {tgt : Tgt} {rM : Res} (hp : Pre I φ vtp fns rM)
     (hw : wOf tgt = some (ctx, vtp, ⟨some b, 0⟩)) : ∃ g, (Pr).init tgt g :=
-  ⟨(rM, .go), hw, hp, rfl⟩
+  ⟨(rM, .go), hw, hp.part, rfl⟩
 
-/-- `main` gives the allocator to the producer and keeps the plain mode. -/
-theorem alloc_split : EUpd (Alloc I φ vtp fns none) (plain ⋆ Alloc I φ vtp fns none) :=
-  (EUpd.plain_split fun r h => by
-    have e : Alloc I φ vtp fns none = ((I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList)) ⋆ plain) := by
-      unfold Alloc; ac_rfl
-    rw [e] at h; exact Res.plain_of_sep h).trans (.of_imp fun _ h => sep_comm h)
-
-/-- **`main`'s spawn of the producer.** -/
-theorem inv_spawn {k : ThreadId} {rM : Res} (hp : Alloc I φ vtp fns none rM) (hi : (Pr).inv G m)
+/-- **`main`'s spawn of the producer**, which gets all that `main` has. -/
+theorem inv_spawn {k : ThreadId} {rM : Res} (hp : Pre I φ vtp fns rM) (hi : (Pr).inv G m)
     (hg : G 0 = (rM, .pre))
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (k, m'))) :
-    k = 1 ∧ m'.current = 0 ∧ ∃ r₁ r₂, plain r₁ ∧ Alloc I φ vtp fns none r₂ ∧
+    k = 1 ∧ m'.current = 0 ∧ ∃ r₁ r₂, emp r₁ ∧ Alloc I φ vtp fns none r₂ ∧
       (Pr).inv (upd (upd G 1 (r₂, .go)) 0 (r₁, .run)) m' := by
   obtain ⟨z, hR⟩ := ViewWords.Inv.rel (S := S b) hi
   have h1 := (R_spawn hR (by simp only [hg])).1
   obtain ⟨rfl, hc, r₁, r₂, ha, hb, hi'⟩ := ViewWords.spawn (S := S b) (P := Pr) (x := .pre) rfl .go .run
-    ⟨_, _, rfl⟩ hi hg hp alloc_split hf fun Y z h0 h => (R_spawn h h0).2
+    ⟨_, _, rfl⟩ hi hg hp.part (.of_imp fun _ h => sep_comm (sep_emp.mpr h)) hf fun Y z h0 h => (R_spawn h h0).2
   rw [h1] at hi'
   exact ⟨h1, hc, r₁, r₂, ha, hb, hi'⟩
 
@@ -240,9 +266,9 @@ theorem kid_end (hx : x = .go ∨ ∃ c, x = .sent c) (hi : (Pr).inv (upd G 1 (r
 
 /-- **`main`'s join**: it has the allocator again. -/
 theorem wp_join {t : Option Ptr} (hi : (Pr).inv (upd G 0 (r, .got t)) m)
-    (hr : (plain ⋆ Q I φ () t) r) {Q' : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
+    (hr : Q I φ () t r) {Q' : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' r' o, n = k + 1 → m'.current = 0 →
-      (Alloc I φ vtp fns o ⋆ (plain ⋆ Q I φ () t)) r' →
+      (Alloc I φ vtp fns o ⋆ Q I φ () t) r' →
       (Pr).inv (upd G₁ 0 (r', .jn t o)) m' → Q' ((), s) G₁ m' k) :
     (Pr).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q' G m n := by
   refine ViewWords.join_wp (S := S b) (x := .got t) rfl rfl (fun y => .jn t y.out) ⟨_, _, rfl⟩
