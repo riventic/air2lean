@@ -293,11 +293,21 @@ if out=$("$translator" "$dir/air-handwritten/0.16.0/reject_void" -o "$work/rejec
   echo 'a Zig 0.16.0 `bitcast` of `void` translated' >&2; exit 1
 fi
 grep -qF 'a `@bitCast` to or from `void` is outside the subset' <<<"$out" || { echo "$out" >&2; exit 1; }
-# A padded payload (`[2]?u24`) on a profile that names no backend (opt_items.intToU24s without
-# its profile): which bytes a load reads is the backend's.
-if out=$("$translator" "$dir/air-handwritten/0.15.2/reject_padded" -o "$work/reject.lean" --namespace Reject --prefix opt_items. 2>&1); then
-  echo 'a representation cast of a padded integer translated on a legacy profile' >&2; exit 1
+# A padded payload (`[2]?u24`) on a backend whose padding encoding the model does not have: which
+# bytes a load reads is the backend's. The altered input is the export of opt_items.intToU24s with
+# only `profile.backend` changed to `stage2_c`.
+mkdir "$work/reject-padded"
+python3 - "$dir/air/0.15.2/opt_items/opt_items.intToU24s.json" "$work/reject-padded" <<'PY'
+import json, sys
+from pathlib import Path
+doc = json.loads(Path(sys.argv[1]).read_text())
+doc['profile']['backend'] = 'stage2_c'
+(Path(sys.argv[2]) / Path(sys.argv[1]).name).write_text(json.dumps(doc))
+PY
+if out=$("$translator" "$work/reject-padded" --allow-unqualified-build-mode -o "$work/reject.lean" --namespace Reject --prefix opt_items. 2>&1); then
+  echo 'a representation cast of a padded integer translated on a backend without a padding encoding' >&2; exit 1
 fi
+grep -qF "is outside the subset for backend 'stage2_c'" <<<"$out" || { echo "$out" >&2; exit 1; }
 grep -qF 'representation `@bitCast` of an integer with padding bits' <<<"$out" || { echo "$out" >&2; exit 1; }
 echo "$((rejected + 2)) rejected casts fail with their diagnostics"
 # Lane pointers into a vector field of a packed struct are rejected (0.14.1, 0.15.2).

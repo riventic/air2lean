@@ -841,7 +841,11 @@
     "air-tls/0.17.1/x86_64-linux/tls.localA.json": "bcfefec0e7cde215d1ddcbe20d378edc6a6539749563f17ca4b43a5fbf352cb0",
     "air-tls/0.17.1/x86_64-linux/tls.statusCleared.json": "84003c456cbfad92a00619d2591ec10b51ead0674d066e7d9b5638014e8c961c",
     "air-tls/0.17.1/x86_64-linux/tls.statusIsHigh.json": "604f635bd6202c8fcb89d3b14cbc472b69aee2e79432654bd492e830a95265a1",
-    "air-tls/0.17.1/x86_64-linux/tls.uLocalB.json": "2d1fe1dc707e2d13930d813b4abeeeaf11af90c8a6d717749c0612e204066126"
+    "air-tls/0.17.1/x86_64-linux/tls.uLocalB.json": "2d1fe1dc707e2d13930d813b4abeeeaf11af90c8a6d717749c0612e204066126",
+    "air/0.16.0/global_init.bump.json": "64ae127c9744bd7c07ab9c4b8c5a56ba1784a809420a3c49ea5fd491a27b6c8f",
+    "air/0.16.0/global_init.readLimit.json": "26cec3ab5aac31a13111ce57688dc28e6b83640a8bac02fe7379010c0deac497",
+    "air/0.16.0/global_init.readScratch.json": "c6558e5f2179c9d3abd4c5fc276596b7a0ef266737b2510d9a8926e686dd547b",
+    "air/0.16.0/global_init.setScratch.json": "3da4a782bacb227cc9bff47c8dfd069df170b51eafb5862acf3ceab72a5280de"
   },
   "compilers": {
     "0.14.1": "4a02443ede19c625388b9eb6dd6caa84ac6939b226e70ff438b1f6afb5a44442",
@@ -849,10 +853,11 @@
     "0.16.0": "285fb121e5203bc2c8de26efa5f4bb960781df0c0b726af7d6593c0e071d7241",
     "0.17.1": "d90d94701884f45a1ac685a0250c48b02483e5a23a8bf9c69acfef9edd37244c"
   },
-  "manifest_sha256": "2dab9f38cba776c7713b7f399d97260d446bd9102636bb28b00808c2b3c80ba1",
+  "manifest_sha256": "e058a0805ece3d6f404e8d28903fee92c9e34ab0683c48e865307ef48d5b0e3e",
   "schema": 1,
   "sources_sha256": {
     "escape.zig": "d812ac6e933ffba5533b6ae407f0de04ca9f0cbcda854fb78c2b67a767950701",
+    "global_init.zig": "5f318c4be702b4a4398415bed428c425c288459bf17623906e0b0daf7992e3c4",
     "native.zig": "56f22c4ec20fe8408444e9c3240af233e1714cebf20e28d4fc2ae9321fc97971",
     "parts.zig": "06948b11de49c4ee314c0f00d6ede439b1be1a18bcdbebc13fd2821a4c627780",
     "threaded.zig": "28f4442f1da7919f7314722c7b6cbdcac675cb9e2d9d1f61cd833d25b8922ff1",

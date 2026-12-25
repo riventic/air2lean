@@ -117,7 +117,8 @@ A precondition over an allocator's invariant holds ghost state (extent shares, b
 the vtable's knowledge) that only updates create. `ZigLean/Sep/Core/WitnessStart.lean` shows it
 admissible in the memory at program start: `FAdmit.init_claims` (the globals with the claim on
 every global's bytes), carried by updates that keep the memory (`FAdmit.eupd`), with leftovers in
-the frame (`FAdmit.frame`). A theorem whose premise is an allocator contract (`CAllocSpec` of
+the frame (`FAdmit.frame`). The updates of a vtable and a buffer global are `gblock_vtR` and
+`gblock_region` (`ZigLean/Sep/Iface/StartGlobals.lean`). A theorem whose premise is an allocator contract (`CAllocSpec` of
 the environment) gets its companion from a proved allocator through
 `CAllocSpec.env_ofRaw` (`docs/interfaces.md`). `tests/roadmap/lists-fba` does both for
 `Lists.Append.append_spec`, `Lists.Alloc.push_spec` and `Lists.Alloc.freeAll_spec` with the translated

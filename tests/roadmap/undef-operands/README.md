@@ -16,18 +16,12 @@ with an `undefined` part) was emitted with those parts as typed defaults, so a l
 | the same argument where a reached function may read it, or the call can run code that is not translated | rejected, `CONSTANT_FAILURE`, `unsupported_semantics`, naming the reader |
 | `undefined` (wholly or partly) as any other operand: return/block result, `aggregate_init` element, arithmetic, `select`, atomic operand, pointer operand; an `undefined` `shuffle` lane | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
 
-The fixture is hand-written AIR in the exporter's schema (`air/0.16.0`) for:
-
-```zig
-const Pair = struct { a: u32, b: u32 };
-const Rec = struct { len: u8, buf: [3]u16 }; // buf at offset 0, len at 6
-var rec: Rec = .{ .len = 0, .buf = .{ 0, 0, 0 } };
-export fn localA() u32 { var s: Pair = .{ .a = 1, .b = undefined }; return s.a; }
-export fn localB() u32 { var s: Pair = .{ .a = 1, .b = undefined }; return s.b; }
-export fn storePair(p: *Pair) void { p.* = .{ .a = 1, .b = undefined }; }
-export fn recLen() u8 { rec = .{ .len = 2, .buf = .{ 1, undefined, 3 } }; return rec.len; }
-export fn recMid() u16 { rec = .{ .len = 2, .buf = .{ 1, undefined, 3 } }; return rec.buf[1]; }
-```
+`air/0.16.0` is the patched 0.16.0 compiler's export (`exports.json`) of `undef_operands.zig`:
+the roots `localA`, `localB` (a local that receives `.{ .a = 1, .b = undefined }`), `storePair`
+(the same value stored through a pointer), `recLen` and `recMid` (a global `Rec` that receives
+`.{ .len = 2, .buf = .{ 1, undefined, 3 } }`). The stored values are comptime-known constants: a
+literal written at the store is split by the compiler into one store per field, and these are one
+`store` of a partly `undefined` constant.
 
 `UndefOperands/Gen.lean` is its retained translation. `UndefOperands/Proofs.lean` proves from
 `mem0` that `localA` returns 1 and `recLen` returns 2 (the defined parts), and that `localB` and

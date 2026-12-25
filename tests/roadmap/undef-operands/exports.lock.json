@@ -419,7 +419,12 @@
     "air-observe/0.17.1/observe.undefSetInMemory.json": "66010d361088438d589b8ac1eb9fb7ce4db2a695e74f51b9a1dd5728ed4e0f64",
     "air-observe/0.17.1/observe.undefSliceSet.json": "c145a45de6eb6a7d3a937ac4465fb5f66a3bb164e944543d242fba2bab54bbea",
     "air-observe/0.17.1/observe.undefUnwraps.json": "dd1435993310316ec77c3038886c87cdcf9f3426c3f614c42d17dc2c3c275b04",
-    "air-observe/0.17.1/observe.unwraps.json": "18929173e3cac762b26378674c6d036c0465deb72e1f68ed79312089b3913604"
+    "air-observe/0.17.1/observe.unwraps.json": "18929173e3cac762b26378674c6d036c0465deb72e1f68ed79312089b3913604",
+    "air/0.16.0/undef_operands.localA.json": "e17651db7a75b325a6dedb301e49cc13fb68b94c887f47c9f4d724e23ac3f62b",
+    "air/0.16.0/undef_operands.localB.json": "1bf59a5e37625059728896ab6769a13b7d7a7a5b7d234b06d64577a17d69185d",
+    "air/0.16.0/undef_operands.recLen.json": "a96d725c9cacc4b45bf3049231906f8deea5e26d40d88ea7002fd04eaca9dbf3",
+    "air/0.16.0/undef_operands.recMid.json": "2ea3de39592e12e276406e372811c235af81f8406e7e49b026f7943d87340953",
+    "air/0.16.0/undef_operands.storePair.json": "9527c15fbf3e64557d057a1917cf6c161bc23af6f426e19c75441fa291415d7f"
   },
   "compilers": {
     "0.14.1": "4a02443ede19c625388b9eb6dd6caa84ac6939b226e70ff438b1f6afb5a44442",
@@ -427,12 +432,13 @@
     "0.16.0": "285fb121e5203bc2c8de26efa5f4bb960781df0c0b726af7d6593c0e071d7241",
     "0.17.1": "d90d94701884f45a1ac685a0250c48b02483e5a23a8bf9c69acfef9edd37244c"
   },
-  "manifest_sha256": "3da38e9569fdda5f5548f293dfbb2e8e4a6200dadf5fb1f83555e188612864a1",
+  "manifest_sha256": "0ec37f100986300514792736561706a61929f359b2361cc63df26daaa9835a98",
   "schema": 1,
   "sources_sha256": {
     "args.zig": "60e1141650eedb8b8d5793e3637dab0de766d1eb9976a248b9fa7fef98840e5c",
     "args_native.zig": "a6a63091853e12043ebf07a19d2656630d0c34b1b012a5547d5d411c2e9691ac",
     "observe.zig": "42191f433392f0162e1f432010f03d9da7ea768dee3325d77c7f4453b6c5c5b9",
-    "observe_native.zig": "f447dbe197c5812e3bcd5f738f156efb3a2ba1d8eace5e77ea19063554636049"
+    "observe_native.zig": "f447dbe197c5812e3bcd5f738f156efb3a2ba1d8eace5e77ea19063554636049",
+    "undef_operands.zig": "7ead9ea6c05a2ae1d39f20c16563df6fdb5e151273743dfba2d187641624e5cd"
   }
 }

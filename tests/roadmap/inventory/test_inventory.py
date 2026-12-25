@@ -154,8 +154,8 @@ class InventoryTests(unittest.TestCase):
         self.assertIsNone(coverage.fixture_request('no_such_tag', ''))
         with patch.dict(coverage.FIXTURE_REQUESTS, {'sub_sat': 'missingFunction'}):
             self.assertIsNone(coverage.fixture_request('sub_sat', (ROOT/coverage.FIXTURE_SOURCE).read_text()))
-        self.assertFalse(coverage.compiler_fixture_path('tests/roadmap/undef-operands/air/0.16.0/a.json'))
-        self.assertTrue(coverage.compiler_fixture_path('tests/roadmap/try-pointers/air/0.16.0/a.json'))
+        self.assertFalse(coverage.compiler_fixture_path('tests/roadmap/packed-fields/air/a.json'))
+        self.assertTrue(coverage.compiler_fixture_path('tests/roadmap/try-pointers/air-fresh/0.16.0/a.json'))
 
     def test_producer_scan(self):
         # Sema names `.add` (directly) and `.cmp_lt` (through an Air.zig helper returning a Tag);

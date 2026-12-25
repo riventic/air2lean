@@ -19,6 +19,22 @@
       "cwd": "repo"
     },
     {
+      "out": "air-fast/{version}",
+      "source": "aggregate_casts.zig",
+      "filter": "aggregate_casts.",
+      "versions": [
+        "0.16.0"
+      ],
+      "args": [
+        "-OReleaseFast",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ],
+      "cwd": "repo"
+    },
+    {
       "out": "air-opt/{version}",
       "source": "opt_pointers.zig",
       "filter": "opt_pointers.",

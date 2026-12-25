@@ -1,0 +1,56 @@
+[
+ {
+  "name": "retry-count-untied",
+  "def": "claim.loop8.inv",
+  "old": "s.cur = c",
+  "new": "True",
+  "in": [
+   "claim_spec"
+  ]
+ },
+ {
+  "name": "retry-exit-count",
+  "def": "claim.loop8.post",
+  "old": "Count p0 p2 (c + p1)",
+  "new": "Count p0 p2 c",
+  "in": [
+   "claim_spec"
+  ]
+ },
+ {
+  "name": "retry-top-untied",
+  "def": "push.loop6.inv",
+  "old": "s.top = top",
+  "new": "True",
+  "in": [
+   "push_spec"
+  ]
+ },
+ {
+  "name": "retry-other-tie",
+  "def": "push.loop6.inv",
+  "old": "s.top = top",
+  "new": "s.top = q",
+  "in": [
+   "push_spec"
+  ]
+ },
+ {
+  "name": "retry-undefined-top",
+  "def": "push.loop6.inv",
+  "old": "AtomicPtrVal.isUndef top = false",
+  "new": "True",
+  "in": [
+   "push_spec"
+  ]
+ },
+ {
+  "name": "retry-exit-stack",
+  "def": "push.loop6.post",
+  "old": "v' :: xs'",
+  "new": "xs'",
+  "in": [
+   "push_spec"
+  ]
+ }
+]

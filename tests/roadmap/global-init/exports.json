@@ -1,6 +1,21 @@
 {
   "exports": [
     {
+      "out": "air/{version}",
+      "source": "global_init.zig",
+      "filter": "global_init.",
+      "versions": [
+        "0.16.0"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ]
+    },
+    {
       "out": "air-parts/{version}/x86_64-linux",
       "source": "parts.zig",
       "filter": "parts.",

@@ -247,7 +247,7 @@
    "ty": 12,
    "callee": {
     "ty": 13,
-    "func": "Thread.spawn__anon_20885",
+    "func": "Thread.spawn__anon_21073",
     "module": "std",
     "instance_key": "7d78172609159e0a58cb13443351ddd19e1328749a6b8dd6bcc0bd6ba5a895f8",
     "noreturn": false,

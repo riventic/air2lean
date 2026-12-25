@@ -169,11 +169,13 @@ The body simulation carries the step through a function: `Drop.execFunc_drop_ub`
 that meets the decidable obligation `Drop.dropOk .ub`, and the native binding
 `CanonCertificate.dropBound .ub` checks that obligation, the theorems' hypotheses included, and
 fails closed. For the function above and its slice form the obligation holds and the theorem is
-instantiated in the kernel (`CanonDrop.adj_ub`, `CanonDrop.slice_ub`). Not covered, and rejected
-by the binding: a pair with debug instructions between the pointer and its `load`, and the
-`load`/`array_elem_val` pattern.
+instantiated in the kernel (`CanonDrop.adj_ub`, `CanonDrop.slice_ub`), and so it is for the
+`allowzero` item pointer of a C pointer (`CanonDrop.cptr_ub`). Debug instructions between the
+pointer and its `load` go first, on both sides (`Drop.execFunc_noDebug`,
+`CanonDrop.spaced_ub`). Not covered, and rejected by the binding: the `load`/`array_elem_val`
+pattern.
 
-The details and what is still open (those two shapes) are in
+The details and what is still open (that shape) are in
 [docs/air-semantics.md](../air-semantics.md#generic-drop-theorems-and-native-binding). Where the
 binding holds, `itemReads` leaves `trusted-Canon` for the `ub-refined-Canon` line (decision of
 2026-12-17, option C), which every claim of no illegal behaviour treats as trusted.

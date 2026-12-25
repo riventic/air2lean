@@ -620,7 +620,7 @@
      "ty": 25,
      "callee": {
       "ty": 26,
-      "func": "math.lossyCast__func_717",
+      "func": "math.lossyCast__func_715",
       "module": "std",
       "instance_key": "c41f1d46f166061b1461ff9f8484abf74d46affeb16f5136760d54d4014d95d5",
       "noreturn": false

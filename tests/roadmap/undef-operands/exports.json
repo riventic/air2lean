@@ -1,6 +1,21 @@
 {
   "exports": [
     {
+      "out": "air/{version}",
+      "source": "undef_operands.zig",
+      "filter": "undef_operands.",
+      "versions": [
+        "0.16.0"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ]
+    },
+    {
       "out": "air-args/{version}",
       "source": "args.zig",
       "filter": "args.",

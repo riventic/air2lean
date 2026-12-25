@@ -97,61 +97,15 @@ theorem push_joined (u : Option Ptr) (F M G L : Ptr) :
       (fun _ => FAssn.ex fun cf : Nat => mem CI ctx u (some F) ⋆ (node.ChainC CI (some F) cf ⋆ plain)) :=
   CTriple.pre (push_ends CI ctx u F L) fun _ h => sep_mono_right (fun _ h => sep_mono_left (fun _ => ends_join) (sep_assoc' h)) h
 
-/-- The list with the chosen node, by its ends. -/
-theorem found_ends {F B L N : Ptr} {A Sz : Nat} {K : BlockKind} {sz : Nat} {q : Frac} {p z nxt : Option Ptr} {r : Res}
-    (hL : z.or (some N) = some L)
-    (h : (node.Before CI F B p ⋆ (node.NodeAt CI B ⟨N, A, Sz, K, sz, q⟩ nxt ⋆ node.After CI nxt z)) r) :
-    node.Ends CI F L none r := by
-  have hN : N = B := by obtain ⟨_, _, -, -, -, ⟨_, _, -, -, h, -⟩⟩ := h; exact wholeAt_N _ h
-  subst hN
-  have h : (node.Before CI F N p ⋆ node.Ends CI N L none) r := by
-    refine sep_mono_right (fun _ h => ?_) h
-    have hw : ∀ {x r}, node.WholeAt CI N ⟨N, A, Sz, K, sz, q⟩ x r → node.Ends CI N N x r := fun h =>
-      ends_last.mpr ⟨[], _, sep_comm (sep_lift.mpr ⟨rfl, h⟩)⟩
-    cases z with
-    | none =>
-      obtain ⟨rfl, h'⟩ := sep_lift.mp (sep_comm h)
-      cases hL
-      exact hw h'
-    | some z =>
-      obtain ⟨G, h⟩ := sep_exR h
-      obtain ⟨rfl, h'⟩ := sep_lift.mp (of_eq (Q := ⟪nxt = some G⟫ ⋆ (node.WholeAt CI N ⟨N, A, Sz, K, sz, q⟩ nxt ⋆
-        node.Ends CI G z none)) (by rw [show node.WholeAt CI N = node.NodeAt CI N from rfl]; ac_rfl) h)
-      cases hL
-      exact ends_join (sep_mono_left (fun _ => hw) h')
-  cases p with
-  | none =>
-    obtain ⟨rfl, h⟩ := sep_lift.mp h
-    exact h
-  | some p => exact ends_join h
-
-/-- **The list with the chosen node**: the nodes before the node `nd` at `B` (the last of them `p`), that node, open,
-and the nodes after it (the last of them `z`). -/
-def Found (F B : Ptr) (nd : ChildNode) (p z nxt : Option Ptr) : FAssn :=
-  node.Before CI F B p ⋆ (node.NodeAt CI B nd nxt ⋆ node.After CI nxt z)
-
 /-- `pushFreeList` of a list with a chosen node (told by its parts), whole again. -/
 theorem push_found (u : Option Ptr) (F L B N : Ptr) (A Sz : Nat) (K : BlockKind) (sz : Nat) (q : Frac) (p z nxt : Option Ptr)
     (hL : z.or (some N) = some L) :
-    CTriple (Tgt := Tgt) (mem CI ctx u none ⋆ (Found CI F B ⟨N, A, Sz, K, sz, q⟩ p z nxt ⋆ plain))
+    CTriple (Tgt := Tgt) (mem CI ctx u none ⋆ (node.Found CI F B ⟨N, A, Sz, K, sz, q⟩ p z nxt ⋆ plain))
       (heap_ArenaAllocator_pushFreeList ctx F L)
       (fun _ => FAssn.ex fun cf : Nat => mem CI ctx u (some F) ⋆ (node.ChainC CI (some F) cf ⋆ plain)) := by
   refine CTriple.eupd ?_ (push_ends CI ctx u F L)
   refine EUpd.of_imp fun _ h => sep_mono_right (fun _ => sep_mono_left fun _ h => ?_) h
-  exact found_ends CI hL h
-
-/-- A store of a whole node's link. -/
-theorem wholeAt_storeNext (N : Ptr) (nd : ChildNode) (q x : Option Ptr) :
-    FTTotalTriple (node.WholeAt CI N nd q) (Zig.store (α := Option Ptr) 8 (N.add 16) x) (fun _ => node.WholeAt CI N nd x) := by
-  fsym [FTotalTriple.region_storeAll]
-
-/-- A store of a list's last link. -/
-theorem ends_storeNext (F L : Ptr) (q x : Option Ptr) :
-    FTTotalTriple (node.Ends CI F L q) (Zig.store (α := Option Ptr) 8 (L.add 16) x) (fun _ => node.Ends CI F L x) :=
-  FTTotalTriple.conseq (P := FAssn.ex fun m : List ChildNode => FAssn.ex fun z : ChildNode =>
-      node.WholeAt CI L z q ⋆ listSeg (node.WholeAt CI) (some F) (some L) m)
-    (FTTotalTriple.ex fun m => FTTotalTriple.ex fun z => ((wholeAt_storeNext CI L z q x).frame).conseq (fun _ h => h)
-      fun _ _ h => ends_last.mpr ⟨m, z, h⟩) (fun _ h => ends_last.mp h) fun _ _ h => h
+  exact found_ends hL h
 
 /-- `loop375` from its entry: every node of the list from `F` passed, and one of them chosen, `best_fit`. The last
 node is one of the list's, so its pointer is not `undefined` (the null test of `it_prev` observes it). -/
@@ -164,7 +118,7 @@ theorem search_ct (len : BitVec 64) (k : Nat) (hk : k < 64) (hc : len.toNat + 2 
         FAssn.ex fun nxt : Option Ptr => FAssn.ex fun L : Ptr =>
         ⟪r.1 = .br374 ∧ r.2.cur_new_node = s.cur_new_node ∧ r.2.local33 = s.local33 ∧ r.2.local34 = s.local34 ∧
           r.2.best_fit = some nd.N ∧ r.2.best_fit_prev = p ∧ r.2.it_prev = some L ∧ z.or (some nd.N) = some L ∧ 0 ≤ L.off⟫ ⋆
-        (Found CI F nd.N nd p z nxt ⋆ plain)) := by
+        (node.Found CI F nd.N nd p z nxt ⋆ plain)) := by
   refine CTriple.post (Q := heap_ArenaAllocator_alloc.loop375.post len ⟨BitVec.ofNat 6 k⟩ CI ns s) ?_ fun ⟨x, s'⟩ _ h => ?_
   · have hf : len.toNat + 2 ^ (BitVec.ofNat 6 k).toNat < 2 ^ 64 := by rwa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hk]
     fsym [alignedIndex_of]
@@ -184,9 +138,9 @@ theorem search_ct (len : BitVec 64) (k : Nat) (hk : k < 64) (hc : len.toNat + 2 
       have hz : s'.it_prev = (lastN ws.reverse).or (some nd.N) := by
         obtain ⟨_, _, -, -, -, ⟨_, _, -, -, -, h⟩⟩ := hs; exact lastSeg_lastN h
       obtain ⟨L, hL⟩ : ∃ L, (lastN ws.reverse).or (some nd.N) = some L := by cases lastN ws.reverse <;> simp
-      have hf : Found CI F nd.N nd (lastN us.reverse) (lastN ws.reverse) nxt _ :=
+      have hf : node.Found CI F nd.N nd (lastN us.reverse) (lastN ws.reverse) nxt _ :=
         sep_mono (fun _ h => seg_before (walked_seg.seg h)) (fun _ => sep_mono_right fun _ h => seg_after (walked_seg.seg h)) hs
       exact ⟨nd, _, _, nxt, L, sep_lift.mpr ⟨⟨rfl, by simp_all, by simp_all, by simp_all, hc, hbp, hz.trans hL, hL,
-        (facts_ends _ (found_ends CI hL hf)).2.2⟩, _, _, hd, rfl, hf, hp⟩⟩
+        (facts_ends _ (found_ends hL hf)).2.2⟩, _, _, hd, rfl, hf, hp⟩⟩
 
 end AllocArena.ArenaSpecFixed
