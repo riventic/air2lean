@@ -47,6 +47,18 @@ theorem ret_head (nd : ChildNode) (ns : List ChildNode) (i : BitVec 64) (ei n k 
     FTotalTriple (Head CI c γ e nd ns i ei φ f cf) (pure (some p)) (fun r => (inv CI c γ e).allocPost n k φ r) := by
   fsym
 
+/-- **The same after an atomic op on the index word**, which leaves the word's atom an `apts`: the new index is
+read off it as the view shows it (`apts_wpts_view`). -/
+theorem ret_head_atomic (nd : ChildNode) (ns : List ChildNode) (i : BitVec 64) (ei n k : Nat) (φ : Frac) (f : Option Ptr) (cf : Nat)
+    (p : Ptr) (hf : nd.Facts node) (hn : 0 < n) (hb : p.block = nd.N.block) (hlo : nd.N.off + 24 + ei ≤ p.off)
+    (hhi : p.off.toNat + n = nd.N.off.toNat + 24 + i.toNat) (hcap : 24 + i.toNat ≤ nd.sz) (hal : (nd.A + p.off.toNat) % 2 ^ k = 0) :
+    FTotalTriple (heads c (some nd.N) f ⋆ (rest CI f cf ⋆ ((wpts nd.N (BitVec.ofNat 64 nd.sz) ⋆ apts (nd.N.add 8) i) ⋆
+        (CI.ntok nd.N nd.sz 3 nd.A nd.S nd.K nd.q ⋆ (pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + 24) CI.tag ⋆
+          (up (regionIn (nd.N.add 16) nd.A nd.S nd.K 8 (Enc.encode (ns.head?.map ChildNode.N))) ⋆
+            (bumps (node.lay CI) CI.tag (nd :: ns) γ e ei ⋆ epFee γ e φ))))))) (pure (some p))
+      (fun r => (inv CI c γ e).allocPost n k φ r) := by
+  fsym
+
 /-- The state at a return of a block of a node that the caller has just linked before the head `u`. -/
 abbrev New (N : Ptr) (A Sz sz : Nat) (K : BlockKind) (q : Frac) (i : BitVec 64) (buf : Array Byte) (φ : Frac) (u f : Option Ptr)
     (cu cf : Nat) : FAssn :=
@@ -57,14 +69,18 @@ abbrev New (N : Ptr) (A Sz sz : Nat) (K : BlockKind) (q : Frac) (i : BitVec 64) 
 
 /-- **A block of a new node**, whatever the list behind it. -/
 theorem ret_new (N : Ptr) (A Sz sz : Nat) (K : BlockKind) (q : Frac) (i : BitVec 64) (buf : Array Byte) (φ : Frac) (u f : Option Ptr)
-    (cu cf n k : Nat) (p : Ptr) (h0 : 0 ≤ N.off) (hal : (A + N.off.toNat) % 2 ^ 3 = 0) (hsz : sz % 2 = 0) (hs : sz < 2 ^ 63)
+    (cu cf n k : Nat) (p : Ptr) (h0 : 0 ≤ N.off) (hal : (A + N.off.toNat) % 2 ^ 3 = 0) (hsz : sz % 2 = 0)
     (hbuf : buf.size = sz - 24) (hn : 0 < n) (hb : p.block = N.block) (hlo : N.off + 24 ≤ p.off)
     (hhi : p.off.toNat + n = N.off.toNat + 24 + i.toNat) (hcap : 24 + i.toNat ≤ sz) (hpa : (A + p.off.toNat) % 2 ^ k = 0) :
     FTotalTriple (New CI c γ e N A Sz sz K q i buf φ u f cu cf) (pure (some p)) (fun r => (inv CI c γ e).allocPost n k φ r) := by
   fsym
 
-/-! ## Rejected -/
+/-! ## Rejected
 
+A return that no update closes is planned with each of them, and again with more facts of the state: 220 to 400
+thousand heartbeats, against 52 and 78 for the two above. -/
+
+set_option maxHeartbeats 800000 in
 set_option linter.unusedVariables false in
 /-- The pointer is not aligned as the request asks. -/
 example (nd : ChildNode) (ns : List ChildNode) (i : BitVec 64) (ei n k : Nat) (φ : Frac) (f : Option Ptr) (cf : Nat) (p : Ptr)
@@ -77,6 +93,7 @@ example (nd : ChildNode) (ns : List ChildNode) (i : BitVec 64) (ei n k : Nat) (�
       done
   trivial
 
+set_option maxHeartbeats 800000 in
 set_option linter.unusedVariables false in
 /-- The block starts before the index: its first bytes are another grant's. -/
 example (nd : ChildNode) (ns : List ChildNode) (i : BitVec 64) (ei n k : Nat) (φ : Frac) (f : Option Ptr) (cf : Nat) (p : Ptr)
@@ -89,10 +106,11 @@ example (nd : ChildNode) (ns : List ChildNode) (i : BitVec 64) (ei n k : Nat) (�
       done
   trivial
 
+set_option maxHeartbeats 800000 in
 set_option linter.unusedVariables false in
 /-- The new node's index word does not cover the block. -/
 example (N : Ptr) (A Sz sz : Nat) (K : BlockKind) (q : Frac) (i : BitVec 64) (buf : Array Byte) (φ : Frac) (u f : Option Ptr)
-    (cu cf n k : Nat) (p : Ptr) (h0 : 0 ≤ N.off) (hal : (A + N.off.toNat) % 2 ^ 3 = 0) (hsz : sz % 2 = 0) (hs : sz < 2 ^ 63)
+    (cu cf n k : Nat) (p : Ptr) (h0 : 0 ≤ N.off) (hal : (A + N.off.toNat) % 2 ^ 3 = 0) (hsz : sz % 2 = 0)
     (hbuf : buf.size = sz - 24) (hn : 0 < n) (hb : p.block = N.block) (hlo : N.off + 24 ≤ p.off)
     (hhi : p.off.toNat + n = N.off.toNat + 24 + i.toNat + 1) (hcap : 24 + i.toNat ≤ sz) (hpa : (A + p.off.toNat) % 2 ^ k = 0) : True := by
   fail_if_success

@@ -8744,6 +8744,23 @@ partial def unifyUnique (pats ats : Array Expr) : MetaM Unit := do
     else several := several.push a
   if several.size < pats.size then unifyUnique several ats
 
+/-- The atoms `ats` as the registered views (`@[fsym_view]`, of one atom as one atom) show them under
+one of the `heads`: the `wpts` of an atomic op's `apts`. For reading unknowns only: a view's
+hypotheses are not asked. -/
+def viewedAs (heads : Array Name) (ats : Array Expr) : MetaM (Array Expr) := do
+  let mut out := #[]
+  for n in fsymViewExt.getState (← getEnv) do
+    let concl := (← getConstInfo n).type.getForallBody
+    unless heads.contains (headKey concl.appArg!) do continue
+    let k := headKey concl.appFn!.appArg!
+    for x in ats do
+      unless headKey x == k do continue
+      let (_, _, concl) ← forallMetaTelescope (← inferType (← mkConstWithFreshMVarLevels n))
+      if ← unifyAtom concl.appFn!.appArg! x then
+        let y ← instantiateMVars concl.appArg!
+        unless y.hasExprMVar do out := out.push y
+  return out
+
 /-- **The unknowns `args` of a registered update `EUpd P₀ Q₀`, read off the return** into `Qv`
 from the state `P`, before its precondition is planned. A caller's update names its variables by
 its own arguments; a registered one has only its statement, and what the step chose (a grant's
@@ -8752,7 +8769,8 @@ memory the program wrote:
 
 * `P₀`'s atoms that key the update (`GhostUpd.pre`: `@[fsym_atom]`) are the state's;
 * the return's postcondition is opened (`instQ`): its atoms of a head that `Q₀` does not produce
-  are the state's (the struct's words: `hdr ?i` gives the new index `?i`); an atom by cases on an
+  are the state's, also as a view shows them (the struct's words: `hdr ?i` gives the new index
+  `?i`, which an atomic op left as an `apts`); an atom by cases on an
   unknown that they fix (`NodeLayout.Used … ?u`, the struct's list head) is opened then, too;
 * `Q₀`'s atoms are the return's, the size of unknown bytes read from its size fact, on both sides.
 
@@ -8784,7 +8802,7 @@ def readReturn (key : GhostUpd) (args : Array Expr) (P₀ Q₀ P Qv : Expr) : Ta
       if us.any (headKey · == headKey a) then return false
       let some q := regionArgs? a | return true
       return (← sizeFact? facts q[5]!).isNone
-    unifyUnique kept ats
+    unifyUnique kept (ats ++ (← viewedAs (kept.map headKey) ats))
     -- the atoms that the unknowns just fixed open
     more := false
     let mut next := #[]

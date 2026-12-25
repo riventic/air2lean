@@ -2859,32 +2859,27 @@
     "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean",
     "tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean"
    ],
-   "deletion_plan": "Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidO`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy` and `pass`, and prove `loop31_ct` by one `fsym`."
+   "deletion_plan": "Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone."
   },
   {
    "id": "node-grant-at-return",
    "title": "the grant that `alloc` returns is not planned by the node updates",
-   "status": "open",
+   "status": "closed",
    "requester": "P09 (retry loop, claude/p09-alloc-loop)",
-   "progress": "",
+   "progress": "DONE (branch claude/fsym-grant-return, PR #1482). `readReturn` (ZigLean/Sep/Fsym/Auto.lean) reads the unknowns of a registered update off all atoms of the return's postcondition, not the key's alone: an atom that fits several is tried again once another has fixed unknowns (`unifyUnique`: the grant's region, one of two, by the pointer in its token), and an atom by cases on an unknown (`NodeLayout.Used`) opens when that is known. The key of an update may be an assertion defined over atoms (`GhostUpd`, AutoAttr.lean), and a wanted region that a state region matches up to instances (`N.add ↑24`, `N.add 24`) is planned once. `node_push_alloc` (ZigLean/Sep/Inv/NodeBump.lean) is registered. Regressions (tests/roadmap/sep-auto/SepAuto/GrantReturn.lean): `ret_head`, `ret_new`, and rejected: a misaligned block, a block before the index, an index word that does not cover the block. Client: `loop31_part` (ArenaSpecFixed/Alloc.lean) states its returns by `FAllocInv.allocPost`.",
    "request": "At a return of a block of the head node, the state has `bumps L t (nd :: ns) γ e i` and the node's index word already holds the new index; the wanted post is `FAllocInv.allocPost` of `nodeInv` (the state again and the grant). `fsym` tries the registered `bumps_alloc` and plans it from the wanted `bumps` alone: it takes the buffer's start for the grant's pointer `p` and stops with `undetermined ?a` (the alignment), although the wanted region `regionIn p _ _ _ (2 ^ k) _` has both. Reproducer: the first part of `loop31` (ArenaSpecFixed/Alloc.lean, `case first`) with the exit `(.ret v, _) => (inv CI γ e ctx).allocPost n k φ v ⋆ plain` in place of `PartT`: both returns stop with `postcondition_not_proved`. Wanted: an update whose variables the wanted atom of its key does not determine takes them from the other wanted atoms of its result (here the region, the claim and the share of the grant). Then `node_push_alloc` can be registered too.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean"
-   ],
-   "deletion_plan": "Register `node_push_alloc`, delete `Taken`, `taken_grant`, `PartT`, `partT_part`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`, and state the exits by the generated `loop31.post`."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: `Taken`, `taken_grant`, `PartT`, `partT_part`, `MidO`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`."
   },
   {
    "id": "loop-step-group-body",
    "title": "the step of a registered loop does not unfold a body that is a member of a recursive group",
-   "status": "open",
+   "status": "closed",
    "requester": "P09 (retry loop, claude/p09-alloc-loop)",
-   "progress": "",
+   "progress": "DONE (branch claude/fsym-grant-return, PR #1482). The step of a registered loop opens a body that is a member of a recursive group once, by its unfold equation (`groupBody?`, ZigLean/Sep/Fsym/Auto.lean: `recEntryEquation?` for the loop's body alone, also below `StateT.run`); the mark is scoped to the step's path and dropped when the body is opened, so a call of the group in it, the body included, needs a contract. Regressions (tests/roadmap/sep-auto/SepAuto/LoopInv.lean, section \"A body that is a member of a recursive group\"): `nest_total`, `spin_ct`, and rejected: a call of the group without a contract, a wrong exit. Client: `alloc_ct` (ArenaSpecFixed/AllocCt.lean) walks `loop31`.",
    "request": "The walk of `heap_ArenaAllocator_alloc` finds the registered invariant of `loop31` and proves its entry (18149 heartbeats), and then stops at the step with `no_rule` at `StateT.run (heap_ArenaAllocator_alloc.loop31 …) s`: the body is a `partial_fixpoint` member, which `unfoldCmd` does not unfold, and `recEntryEquation?` opens one only below a recursive-group rule. Reproducer: `alloc_ct` (ArenaSpecFixed/AllocCt.lean) without `loop31_run` in the list. Wanted: at the step of a registered loop, open the body once by its unfold equation (`eq_def`); a call of the group in it still needs a contract.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean"
-   ],
-   "deletion_plan": "Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: `loop31_run` and `loop31_ct`. The states between the parts of the loop's body are row `join-state-from-paths`."
   }
  ],
  "mechanisms": [
