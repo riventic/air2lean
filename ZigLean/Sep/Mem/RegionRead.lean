@@ -7,6 +7,7 @@ import ZigLean.Sep.Alloc.TryRegion
   them at once (`Zig.readSlice`): from a region that holds the encodings of the items `vs`
   (`itemsBytes vs`), for every lawful encoding, zero-sized ones included, the result is `vs`.
   `readSlice_empty`: an empty slice reads nothing, whatever its pointer is.
+* `LawfulEnc (Vector T n)`: an array `[n]T` reads back what it wrote (its bytes are `itemsBytes`).
 * `regionLoadBelow0`: the first field of a struct whose later field was stored last.
 * `ptrLe_int_left`, `ptrLe_int_right`: the order of a pointer into a block and an integer address
   (a pointer without a block, as the constant pointer of an empty allocation): the aliasing check
@@ -23,8 +24,9 @@ section Items
 
 variable {T : Type} [Enc T]
 
-/-- The bytes of the items `vs`, one after the other. -/
-def itemsBytes (vs : Array T) : Array Byte := vs.flatMap Enc.encode
+/-- The bytes of the items `vs`, one after the other. Irreducible: a rule for the bytes of one encoding that is
+tried on them fails at once instead of running the encodings. -/
+@[irreducible] def itemsBytes (vs : Array T) : Array Byte := vs.flatMap Enc.encode
 
 private theorem flatMap_window {α β : Type} (f : α → List β) (k : Nat) :
     ∀ (l : List α), (∀ x ∈ l, (f x).length = k) → ∀ i (hi : i < l.length),
@@ -63,23 +65,20 @@ theorem itemsBytes_extract (vs : Array T) {i : Nat} (hi : i < vs.size) :
     Nat.succ_mul, Nat.add_sub_cancel_left]
   simpa using this
 
-private theorem mapM_pure_of {α β : Type} {f : α → MemM β} {g : α → β} :
+private theorem mapM_pure_of {m : Type → Type} [Monad m] [LawfulMonad m] {α β : Type} {f : α → m β} {g : α → β} :
     ∀ l : List α, (∀ x ∈ l, f x = pure (g x)) → l.mapM f = pure (l.map g)
   | [], _ => by simp
   | x :: l, h => by
     rw [List.mapM_cons, h x (by simp), mapM_pure_of l fun y hy => h y (by simp [hy])]
     simp
 
-/-- Decoding the items of `itemsBytes vs` one by one gives `vs`. -/
-theorem itemsBytes_decode (vs : Array T) :
-    ((Array.range vs.size).mapM fun i =>
-      (liftM (Enc.decode ((itemsBytes vs).extract (i * Enc.size T) ((i + 1) * Enc.size T)) : Result T) : MemM T)) =
-      pure vs := by
+private theorem range_mapM {m : Type → Type} [Monad m] [LawfulMonad m] {α : Type} (vs : Array α) {f : Nat → m α}
+    (hf : ∀ i (hi : i < vs.size), f i = pure vs[i]) : (Array.range vs.size).mapM f = pure vs := by
   rw [Array.mapM_eq_mapM_toList]
   rcases hv : vs.size with _ | n
   · have : vs = #[] := Array.eq_empty_of_size_eq_zero hv
     subst this; simp
-  · have : Inhabited T := ⟨vs[0]'(by omega)⟩
+  · have : Inhabited α := ⟨vs[0]'(by omega)⟩
     rw [← hv, mapM_pure_of (g := fun i => vs[i]!)]
     · simp only [map_pure]
       congr 1
@@ -88,7 +87,30 @@ theorem itemsBytes_decode (vs : Array T) :
       simp [getElem!_pos vs i h2]
     · intro i hi
       have hi : i < vs.size := by simpa using hi
-      rw [itemsBytes_extract vs hi, LawfulEnc.decode_encode, getElem!_pos vs i hi]; rfl
+      rw [hf i hi, getElem!_pos vs i hi]
+
+/-- Decoding the items of `itemsBytes vs` one by one gives `vs`. -/
+theorem itemsBytes_decode (vs : Array T) :
+    ((Array.range vs.size).mapM fun i =>
+      (liftM (Enc.decode ((itemsBytes vs).extract (i * Enc.size T) ((i + 1) * Enc.size T)) : Result T) : MemM T)) =
+      pure vs :=
+  range_mapM vs fun i hi => by rw [itemsBytes_extract vs hi, LawfulEnc.decode_encode]; rfl
+
+/-- **`[n]T` reads back what it wrote** when `T` does. -/
+instance {n : Nat} : LawfulEnc (Vector T n) where
+  size_encode v := by
+    have h : Enc.encode v = itemsBytes v.toArray := by simp [Enc.encode, itemsBytes, Array.flatMap_def]
+    rw [h, itemsBytes_size]; simp [Enc.size]
+  decode_encode v := by
+    have h : Enc.encode v = itemsBytes v.toArray := by simp [Enc.encode, itemsBytes, Array.flatMap_def]
+    have e := range_mapM (m := Result) v.toArray (f := fun i =>
+      Enc.decode ((itemsBytes v.toArray).extract (i * Enc.size T) ((i + 1) * Enc.size T)))
+      fun i hi => by rw [itemsBytes_extract _ hi, LawfulEnc.decode_encode]
+    rw [Vector.size_toArray] at e
+    rw [h]
+    simp only [Enc.decode] at e ⊢
+    rw [e]
+    simp
 
 end Items
 
@@ -129,8 +151,9 @@ namespace FTotalTriple
   rw [ite_eq_left hlen]; exact FTotalTriple.pure_read rfl
 
 /-- **Load of the item at the start of a region** below a later write of other bytes: a struct's
-first field after its later field was stored. -/
-@[fsym] theorem regionLoadBelow0 {T : Type} [Enc T] [LawfulEnc T] {p : Ptr} {A S : Nat}
+first field after its later field was stored. Not a default rule: it matches the bytes of every region at
+every typed load, so a proof that needs it makes it `local fsym` (as `regionStore0`, `Alloc/Region.lean`). -/
+theorem regionLoadBelow0 {T : Type} [Enc T] [LawfulEnc T] {p : Ptr} {A S : Nat}
     {K : BlockKind} {a al o : Nat} {bs cs : Array Byte} {v : T} (hpos : 0 < Enc.size T)
     (ho : Enc.size T ≤ o) (hfit : o + cs.size ≤ bs.size) (hal : al ∣ a) :
     FTotalTriple (up (regionIn p A S K a (writeBytes (writeBytes bs 0 (Enc.encode v)) o cs)))

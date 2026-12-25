@@ -8,21 +8,26 @@ open Zig Zig.FAssn AllocArena.ArenaFixedLinux AllocArena.ArenaSpecFixed
 
 /-! ## The memory of a request -/
 
-/-- A slice of the bytes `vs`; its pointer is into an object also when it is empty. -/
-def bytes (s : Slice) (vs : Array (BitVec 8)) : FAssn :=
-  FAssn.ex fun b : BlockId => FAssn.ex fun B : Nat => FAssn.ex fun A : Nat => FAssn.ex fun Sz : Nat =>
-    FAssn.ex fun K : BlockKind => FAssn.ex fun a : Nat =>
-      ⟪s.ptr.block = some b ∧ s.len.toNat = vs.size⟫ ⋆ (known b B ⋆ up (regionIn s.ptr A Sz K a (itemsBytes vs)))
-
-/-- A field: its node, its slice and the bytes in the slice. -/
+/-- A field: its node, its slice, the bytes in the slice and the memory they are in (block `b` at address
+`A` of `Sz` bytes and kind `K`, aligned to `a`). -/
 structure Fld where
   node : Ptr
   s : Slice
   vs : Array (BitVec 8)
+  b : BlockId
+  A : Nat
+  Sz : Nat
+  K : BlockKind
+  a : Nat
+
+/-- The bytes of a field; the slice's pointer is into an object also when it is empty. -/
+def Fld.bytes (f : Fld) : FAssn :=
+  ⟪f.s.ptr.block = some f.b ∧ f.s.len.toNat = f.vs.size⟫ ⋆
+    (known f.b f.A ⋆ up (regionIn f.s.ptr f.A f.Sz f.K f.a (itemsBytes f.vs)))
 
 /-- A `Field`. -/
 def fieldNode (p : Ptr) (f : Fld) (q : Option Ptr) : FAssn :=
-  ⟪p = f.node⟫ ⋆ (up (pts p 8 q) ⋆ (up (pts (p.add 8) 8 f.s) ⋆ bytes f.s f.vs))
+  ⟪p = f.node⟫ ⋆ (up (pts p 8 q) ⋆ (up (pts (p.add 8) 8 f.s) ⋆ f.bytes))
 
 /-- The list of a request's fields. -/
 abbrev fields (hd : Option Ptr) (fs : List Fld) : FAssn := listSeg fieldNode hd none fs
@@ -85,8 +90,8 @@ def fieldSum (fs : List (Array (BitVec 8))) : BitVec 64 := (fs.map fun vs => byt
 theorem fieldSum_cons (v : Array (BitVec 8)) (fs : List (Array (BitVec 8))) :
     fieldSum (v :: fs) = byteSum v.toList + fieldSum fs := by simp [fieldSum]
 
--- the first field of a grant's bytes (not a default rule, `Alloc/Region.lean`)
-attribute [local fsym] FTotalTriple.regionStore0
+-- the first field of a grant's bytes (not a default rule, `Mem/RegionRead.lean`)
+attribute [local fsym] FTotalTriple.regionLoadBelow0
 
 /-- `checksum`'s loop, by induction on the list. -/
 theorem checksum_loop :
