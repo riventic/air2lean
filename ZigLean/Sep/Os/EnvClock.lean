@@ -169,7 +169,7 @@ theorem clockOrd_of_read {env : Env} (hmono : env.ClockMono) (hlt : env.ClockLt)
 
 /-- A reading of an OS clock in nanoseconds fits a `timespec`. A structure, so that `fsym` keeps it as one
 fact about the timestamp. -/
-structure Reading (v : Int) : Prop where
+structure FitsTimespec (v : Int) : Prop where
   nonneg : 0 ≤ v
   lt : v < timespecLimit
 
@@ -180,7 +180,7 @@ theorem clockRead_of_read {env : Env} (hlt : env.ClockLt)
     (h : ∀ c k n, kind c = some k → CTriple (clockOwn n ⋆ F) (now (ctx, c))
       (fun v => ⟪ns v = env.clock k n⟫ ⋆ clockOwn (n + 1) ⋆ F)) :
     FnSpec (clockReadOn (fun c => (kind c).isSome) ctx (FAssn.ex clockOwn ⋆ F))
-      (clockReadIn (fun _ v => Reading (ns v)) (FAssn.ex clockOwn ⋆ F)) now := by
+      (clockReadIn (fun _ v => FitsTimespec (ns v)) (FAssn.ex clockOwn ⋆ F)) now := by
   rintro ⟨x, c⟩
   refine CTriple.lift fun ⟨hx, hc⟩ => ?_
   cases hx

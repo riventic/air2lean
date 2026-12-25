@@ -83,7 +83,7 @@ theorem now_eq (v : Slots.Io) (c : Io_Clock) : Io_Clock_now c v = (clockSlot v).
 
 /-- The clocks that `Io.Threaded` answers: those of OSK-01, and their readings. -/
 def threadedClocks : IoClocks Io_Clock :=
-  ⟨fun c => (osClock c).isSome, fun _ => Reading⟩
+  ⟨fun c => (osClock c).isSome, fun _ => FitsTimespec⟩
 
 /-- What a call of `Io.Threaded.now` uses besides the slot. -/
 def reads (v : Slots.Io) : FAssn :=
