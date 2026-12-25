@@ -46,13 +46,54 @@ def template (m : String) (imm? : Option String) (src2 : String) : String × Lis
     (head ++ "%[src2], %[src1], %[dst]", [("src1", "x"), ("src2", src2)])
   else (head ++ "%[src2], %[dst]", [("src1", "0"), ("src2", src2), ("xmm0", "{xmm0}")])
 
-/-- The block as the translator decodes and checks it. -/
-def decode (m : String) (imm? : Option String) (src2 : String) : Except String X86.Block := do
-  let (source, inputs) := template m imm? src2
-  match ← (asmIsaBlock "x86_64" source (operands [("dst", "=x")]) (operands inputs) #[128]
-      (inputs.map fun _ => 128).toArray #[] []).mapError toString with
+/-- A block with the output `dst` as the translator decodes and checks it. -/
+def block (source : String) (inputs : List Op) (bits : Nat := 128) (dst : String := "=x") :
+    Except String X86.Block := do
+  match ← (asmIsaBlock "x86_64" source (operands [("dst", dst)]) (operands inputs) #[128]
+      (inputs.map fun _ => bits).toArray #[] []).mapError (·.message) with
   | .regs .x86_64 b => return b
   | _ => throw "not a block of register instructions"
+
+def decode (m : String) (imm? : Option String) (src2 : String) : Except String X86.Block :=
+  let (source, inputs) := template m imm? src2
+  block source inputs
+
+/-! ## Rejections
+
+Each block differs from an accepted one in one fact. -/
+
+def rejects (b : Except String X86.Block) (reason : String) : Bool :=
+  match b with
+  | .ok _ => false
+  | .error e => (e.splitOn reason).length > 1
+
+def key : List Op := [("a", "0"), ("b", "x"), ("k", "{xmm0}")]
+
+#guard (block "sha256rnds2 %[b], %[dst]" key).isOk
+-- The implicit `xmm0` is not declared, or it is another register.
+#guard rejects (block "sha256rnds2 %[b], %[dst]" (key.take 2)) "do not match the instructions"
+#guard rejects (block "sha256rnds2 %[b], %[dst]" [("a", "0"), ("b", "x"), ("k", "{xmm1}")])
+  "do not match the instructions"
+-- The spelling with `xmm0` written out is not decoded.
+#guard rejects (block "sha256rnds2 %%xmm0, %[b], %[dst]" key) "not the operands of the instruction"
+-- An operand of a 64-bit type.
+#guard rejects (block "sha256rnds2 %[b], %[dst]" key (bits := 64)) "64 bits"
+-- The old destination is no input.
+#guard rejects (block "paddd %[b], %[dst]" [("b", "x")]) "do not match the instructions"
+-- A two-operand form with a memory operand, and the three-operand form of an instruction without one.
+#guard rejects (block "paddd %[b], %[dst]" [("a", "0"), ("b", "m")]) "no multiple of 16"
+#guard (block "vpaddd %[b], %[a], %[dst]" [("a", "x"), ("b", "m")]).isOk
+#guard rejects (block "vsha256msg1 %[b], %[a], %[dst]" [("a", "x"), ("b", "x")]) "vsha256msg1"
+-- The number of operands is the form's.
+#guard rejects (block "paddd %[b], %[a], %[dst]" [("a", "x"), ("b", "x")]) "not the operands"
+#guard rejects (block "vpaddd %[b], %[dst]" [("a", "0"), ("b", "x")]) "not the operands"
+-- An immediate that is missing, is not the instruction's or has no encoding.
+#guard (block "vpalignr $255, %[b], %[a], %[dst]" [("a", "x"), ("b", "x")]).isOk
+#guard rejects (block "vpalignr %[b], %[a], %[dst]" [("a", "x"), ("b", "x")]) "an immediate"
+#guard rejects (block "vpaddd $1, %[b], %[a], %[dst]" [("a", "x"), ("b", "x")]) "an immediate"
+#guard rejects (block "vpalignr $256, %[b], %[a], %[dst]" [("a", "x"), ("b", "x")]) "no encoding at 8 bits"
+-- A general register is no operand of a vector instruction.
+#guard rejects (block "vpaddd %%rax, %[a], %[dst]" [("a", "x"), ("b", "x")]) "64 bits"
 
 /-! ## The native lines -/
 
