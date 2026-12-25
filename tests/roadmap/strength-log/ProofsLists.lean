@@ -176,7 +176,7 @@ theorem node_of_offsets (v : BitVec 32) (q : Option Ptr) :
   intro m r rF hh h _
   obtain ⟨r₁, r₂, hd, rfl, ⟨⟨A₁, S₁, K₁, bs, ha, hs, hv, hbs, hK₁⟩, hk₁⟩, r₃, r₄, hd', rfl, h3,
     A, S, K, q', pad, h4⟩ := h
-  obtain ⟨hpad, r₅, r₆, hd'', rfl, ⟨r₇, r₈, hd₃, rfl, hL, ⟨ha', hK, hb⟩, hk⟩, h6⟩ := sep_lift.mp h4
+  obtain ⟨hpad, _, r₆, hd'', rfl, ⟨r₇, r₈, hd₃, rfl, hL, ⟨ha', hK, hb⟩, hk⟩, h6⟩ := sep_lift.mp h4
   obtain ⟨b, hpb, h0, -⟩ := id hbs
   have hn : 0 < bs.size := by rw [hs]; decide
   obtain ⟨-, rfl, -⟩ : True ∧ A₁ = A ∧ True := by
@@ -186,14 +186,14 @@ theorem node_of_offsets (v : BitVec 32) (q : Option Ptr) :
       ac_cast (P := up (regionIn p A₁ S₁ K₁ 8 bs) ⋆ (up (pts (p.add 8) 4 v) ⋆
           ((blockLabels p 16 A K ⋆ up (regionIn (p.add 12) A S K 4 pad)) ⋆ (I.tok p 16 3 A S K q' φ ⋆
             (pshare p q' (p.off.toNat + 16) I.tag ⋆ pclaim p p.off.toNat (p.off.toNat + 16) I.tag)))))
-        ⟨r₁, _, hd, rfl, ⟨⟨ha, hK₁, hbs⟩, hk₁⟩, r₃, _, hd', rfl, h3, r₅, r₆, hd'', rfl,
+        ⟨r₁, _, hd, rfl, ⟨⟨ha, hK₁, hbs⟩, hk₁⟩, r₃, _, hd', rfl, h3, _, r₆, hd'', rfl,
           ⟨r₇, r₈, hd₃, rfl, hL, ⟨ha', hK, hb⟩, hk⟩, h6⟩
         (by ac_rfl)
     obtain ⟨_, _, hl⟩ := (MemFacts.eupd (Zig.Auto.facts_regions_labels (p := p) (q := p.add 12)
       (a := 8) (a' := 4) (S := S₁) (S' := S) hpb hpb hn (by omega))).frame m _ rF hh hw ‹_›
     exact ⟨trivial, (Zig.sep_lift.mp (Zig.sep_assoc hl)).1.1, trivial⟩
   refine ⟨_, hh, r₁, _, hd, rfl, ⟨⟨A₁, S₁, K₁, bs, ha, hs, hv, hbs, hK₁⟩, hk₁⟩, r₃, _, hd', rfl, h3,
-    A₁, S, K, q', sep_assoc ⟨r₅, r₆, hd'', rfl,
+    A₁, S, K, q', sep_assoc ⟨_, r₆, hd'', rfl,
       ⟨r₇, r₈, hd₃, rfl, hL, ⟨ha, hK, fun i => pad[i - 12]!, ?_⟩, hk⟩, h6⟩⟩
   refine bytesOn_congr (fun _ _ => rfl) (fun i => (gap_eq i).symm) ((bytesAt_iff_bytesOn h0).mp ?_)
   rwa [show bytesFrom (fun i => pad[i - 12]!) 12 4 = pad from

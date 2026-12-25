@@ -31,6 +31,12 @@ theorem pair_fits : Enc.IsRecord.Fits Pair 2 := ⟨by decide, by decide⟩
 abbrev pair (I : FAllocInv) (φ : Frac) (x y : BitVec 32) (p : Ptr) : FAssn :=
   ptsFields p ({ a := x, b := y } : Pair) ⋆ I.fieldsRest Pair 2 φ p
 
+/-- **`swap`** needs the fields and nothing of the grant. -/
+theorem swap_spec (p : Ptr) (x y : BitVec 32) :
+    FTotalTriple (ptsFields p ({ a := x, b := y } : Pair) ⋆ plain) (swap p)
+      (fun _ => ptsFields p ({ a := y, b := x } : Pair) ⋆ plain) := by
+  fsym
+
 /-- The alignment argument of the generated entries, from its log2. -/
 def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩
 
@@ -75,14 +81,6 @@ theorem make_spec (x y : BitVec 32) (hfit : I.fits (8 : BitVec 64).toNat 2)
         vtR vtp fns.toList) ⋆ plain) :=
   Lists.Alloc.push_of_grant pair_fits (@make_grant _ ctx vtp fns I e φ x y hfit h)
 
-/-! ## `swap` -/
-
-/-- **`swap`** needs the fields and nothing of the grant. -/
-theorem swap_spec (p : Ptr) (x y : BitVec 32) :
-    FTotalTriple (ptsFields p ({ a := x, b := y } : Pair) ⋆ plain) (swap p)
-      (fun _ => ptsFields p ({ a := y, b := x } : Pair) ⋆ plain) := by
-  fsym
-
 /-! ## `take` -/
 
 theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 8)
@@ -124,8 +122,9 @@ theorem first_spec (x y : BitVec 32) (hfit : I.fits (8 : BitVec 64).toNat 2)
 
 /-! ## Rejected
 
-The refutation for the statement without its rest is `tests/roadmap/sep-full/GrantLabelsCX.lean`
-(`grants_apart`): the fields of one grant and the rest of another are no grant. -/
+`fsym` does not prove `take` without the pair's own rest. That the fields of one grant and the rest
+of another are no grant is a theorem: `tests/roadmap/sep-full/GrantLabelsCX.lean`
+(`grants_apart`). -/
 
 set_option linter.unusedVariables false in
 /-- The rest of another pair's grant does not free this one. -/
