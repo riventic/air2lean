@@ -1043,8 +1043,9 @@ declaration that takes hypotheses from section variables is refused.
      `asr`, `ror`, `clz`, `cls`, `rbit`, `rev`, `rev16`, `rev32`, `madd`/`msub` (`mul`, `mneg`),
      `udiv`/`sdiv`, `movz`/`movn`/`movk`, `csel`/`csinc`/`csinv`/`csneg`, `ubfm`/`sbfm`/`bfm`,
      `extr`, `ccmp`/`ccmn`, `smaddl`/`umaddl`/`smsubl`/`umsubl`, `smulh`/`umulh` and their aliases;
-     `crc32{b,h,w,x}` and `crc32c{b,h,w,x}`, the step of the reflected CRC-32 (polynomial
-     0x04C11DB7) and CRC-32C (0x1EDC6F41) of a 32-bit checksum with 8, 16, 32 or 64 bits of data;
+     `crc32{b,h,w,x}` and `crc32c{b,h,w,x}`, the step of the reflected cyclic
+     redundancy check of polynomial 0x04C11DB7 (`crc32c`: 0x1EDC6F41), of a 32-bit checksum with 8, 16,
+     32 or 64 bits of data;
      and the hints `nop`, `yield`, `sev`, `sevl` and `isb`, which change no register, no flag and
      no memory (the wording from the bit-field moves on: approved by the maintainer, 2026-12-25).
      A 32-bit register write is zero-extended to 64 bits. The model was written from the Arm ARM
