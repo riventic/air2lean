@@ -9148,9 +9148,10 @@ def readReturn (key : GhostUpd) (args : Array Expr) (P₀ Q₀ P Qv : Expr) : Ta
 one, whose unknowns are read off the return first, `readReturn`): plan
 `EUpd P (P₀ ⋆ R)` (the frame `R`; `P₀`'s unknowns from the state, its hypotheses as side goals;
 `closePre`), then `EUpd (Q₀ ⋆ R) (Q v)`. Returns the proof of `EUpd P (Q v)` with the goals left,
-or `none` if the update does not apply. -/
-def tryUpd (g : MVarId) (c u P Qv : Expr) (registered : Option GhostUpd := none) :
-    TacticM (Option (Expr × List MVarId)) := do
+or `none` if the update does not apply. `asks?` is set to the hypotheses left, once the precondition has
+a plan. -/
+def tryUpd (g : MVarId) (c u P Qv : Expr) (registered : Option GhostUpd := none)
+    (asks? : Option (IO.Ref (Array Expr)) := none) : TacticM (Option (Expr × List MVarId)) := do
   let s ← saveState
   try
     let (args, _, concl) ← forallMetaTelescope (← inferType u)
@@ -9184,6 +9185,8 @@ def tryUpd (g : MVarId) (c u P Qv : Expr) (registered : Option GhostUpd := none)
     let some left ← solveSides sides | do
       trace[fsym] "update {u}: side goals failed {← sides.mapM fun g => do instantiateMVars (← g.getType)}"
       s.restore; return none
+    -- (what the facts do not prove, for the caller: also where the postcondition is not reached)
+    if let some ref := asks? then ref.set (← left.toArray.mapM fun m => do instantiateMVars (← m.getType))
     for a in args do
       let a ← instantiateMVars a
       if a.hasExprMVar && !(← isProp (← inferType a)) then
@@ -11193,12 +11196,14 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   (← caches).wanted.set #[]
   (← caches).splits.set #[]
   (← caches).plans.set #[]
-  -- split the goal on `cond` and walk both cases (with the condition, or its negation, as a fact)
-  let splitWalk (g : MVarId) (cond : Expr) : TacticM (List MVarId) :=
+  -- split the goal on `cond` and walk both cases (with the condition, or its negation, as a fact);
+  -- `closing`: the split is kept only if it closes the goal, so the first open case ends it
+  let splitWalk (g : MVarId) (cond : Expr) (closing := false) : TacticM (List MVarId) :=
       joinWalk g user extra fun g => do
     let (sp, sn) ← g.byCases cond `hc
     let [gp, gn] ← joinPosts Q [sp.mvarId, sn.mvarId] | throwError "fsym: join"
     let lp ← walk (← destruct gp sp.fvarId) user extra (fuel - 1)
+    if closing && !lp.isEmpty then return lp
     return lp ++ (← walk (← destruct gn sn.fvarId) user extra (fuel - 1))
   -- a condition that can be split on: closed and in the goal's context
   let splittable (cond : Expr) : TacticM Bool := g.withContext do
@@ -11265,6 +11270,17 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
           trace[fsym] "return: split on the state's condition {cond}"
           return ← splitWalk g cond
     let s ← saveState
+    -- the return `g` closed by the registered update `u` alone (`asks?`: `tryUpd`)
+    let closeByUpd (g : MVarId) (u : GhostUpd) (asks? : Option (IO.Ref (Array Expr))) : TacticM Bool :=
+        g.withContext do
+      let (g, L, _, P, c, Q) ← view g
+      let v := c.consumeMData.appArg!
+      let e ← mkConstWithFreshMVarLevels u.decl
+      let some (pf, []) ← reportLimit m!"the update {u.decl} at a return"
+        (tryUpd g c e P (mkApp Q v).headBeta (registered := some u) (asks? := asks?)) | return false
+      trace[fsym] "return: closed by the update {u.decl}"
+      g.assign (← mkAppOptM (L.nm ``ret) #[L.L, none, P, Q, v, pf])
+      return true
     let entail : TacticM (List MVarId) := do
       let h ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[P, Qv])
       g.assign (← mkAppOptM (L.nm ``ret) #[L.L, none, P, Q, v, h])
@@ -11347,19 +11363,65 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     -- the library's updates (`@[fsym_upd]`) whose atoms the state and the postcondition name;
     -- one is used only where it closes the return, so a partial result stays the caller's
     let regs ← registeredUpds P
+    -- (the hypotheses that the facts do not decide, of each update whose precondition has a plan)
+    let mut asked : Array (GhostUpd × Expr) := #[]
     unless regs.isEmpty do
       let (Qi, _) ← instQ (← reduceProjs Qv)
       s.restore
       for u in regs do
         unless GhostUpd.names u.post Qi do continue
-        let e ← mkConstWithFreshMVarLevels u.decl
-        if let some (pf, []) ← reportLimit m!"the update {u.decl} at a return"
-            (tryUpd g c e P Qv (registered := some u)) then
-          trace[fsym] "return: closed by the update {u.decl}"
-          g.assign (← mkAppOptM (L.nm ``ret) #[L.L, none, P, Q, v, pf])
-          return []
+        let ref ← IO.mkRef #[]
+        if ← closeByUpd g u (some ref) then return []
         s.restore
+        let asks ← ref.get
+        if !asks.isEmpty && (← asks.allM splittable) then asked := asked.push (u, mkAndN asks.toList)
       demands.set wanted
+    -- Each update is planned against the whole postcondition, and with its hypotheses to prove. So where
+    -- one closes only some cases of an undecided `if` or `match` of the postcondition, or only the case
+    -- in which its hypotheses hold, the return is split and the updates are tried again in each case
+    -- (ledger #update-before-post-if); kept only if every case closes. A case has one condition fewer.
+    let caseSplit : TacticM Bool := do
+      if (updates.isEmpty && regs.isEmpty) || (← isUnknownPost Q) || (← hasExitPost Qv) then return false
+      s.restore
+      let cs ← caches
+      let restore ← cs.saveWalk
+      let plans ← cs.plans.get
+      let wanted ← cs.wanted.get
+      let failed : TacticM Unit := do
+        s.restore; restore
+        cs.plans.set plans
+        cs.wanted.set wanted
+      let (Qi, _) ← instQ (← reduceProjs Qv)
+      let x? ← matchLocal? Qi
+      let conds := (atoms (← instantiateMVars Qi)).filterMap fun a =>
+        if a.isAppOfArity ``ite 5 then some (a.getArg! 1) else none
+      s.restore
+      -- the postcondition's own cases first: no plan reaches it before they are told apart
+      let left? ← if let some cond ← conds.findM? undecided then do
+          trace[fsym] "return: split on the postcondition's condition {cond}"
+          some <$> splitWalk g cond (closing := true)
+        else if let some x := x? then do
+          trace[fsym] "return: split on {mkFVar x}, which a `match` of the postcondition waits for"
+          some <$> casesWalk g (.fvar x) user extra fuel
+        else pure none
+      if let some left := left? then
+        if left.isEmpty then return true
+        trace[fsym] "return: the split leaves goals; not split"
+        failed
+        return false
+      -- else the hypotheses of an update that closes the return where they hold; the other case is a
+      -- return of its own
+      for (u, cond) in asked do
+        unless ← undecided cond do continue
+        let (sp, sn) ← g.byCases cond `hc
+        if ← closeByUpd (← destruct sp.mvarId sp.fvarId) u none then
+          trace[fsym] "return: split on the hypotheses {cond} of the update {u.decl}"
+          if (← walk (← destruct sn.mvarId sn.fvarId) user extra (fuel - 1)).isEmpty then return true
+          trace[fsym] "return: the split leaves goals; not split"
+          failed
+          return false
+        failed
+      return false
     -- (before the value's split, the extra facts and the views: a refuted branch costs no walk)
     if ← unreachable then return []
     -- a returned value of an enumeration (a `Bool` expression `n ≤ len`, not a constructor) that
@@ -11382,6 +11444,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if part?.isNone then
       if let some r ← viewed wanted then return r
     if let some r ← fixedCase then return r
+    if ← caseSplit then return []
     if let some (s2, left) := part? then s2.restore; return left
     -- no update applies here: the caller's atoms unfolded as any other
     let unfold := (← caches).updUnfold
