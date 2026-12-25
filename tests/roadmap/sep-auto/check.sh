@@ -65,6 +65,8 @@
 # and slices offered in parts (Offer: the whole array of an `offered` slice before a cut of it, an unknown
 # family next to a frame, an entry state that only a relation names; another object and a relation
 # that no lemma proves rejected).
+# and a client's struct before its protocol starts (StructStart: its block from the extent the
+# thread owns; an extent too small, of another block or kind, or of no part of the thread rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
 # failure (none now).
 # Its large user is

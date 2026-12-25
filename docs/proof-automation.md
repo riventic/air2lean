@@ -1003,7 +1003,8 @@ waiter, no block):
   an unknown that the second part fixed is tried again;
 * **a spawn's split of the thread's part**: a side goal `EUpd P (?A ⋆ B)` (`FJ.wp_spawn_upd`: the
   child takes `B`, the thread keeps the unknown `?A`) is the planner's: it takes `B` out of `P`,
-  and what is left is `?A`.
+  and what is left is `?A`. A caller's lemma that reads one atom of the part, wherever it is, has
+  the same premise (`StructLo.BlkOk.of_fowned`: the full extent of a client's struct).
 
 Regressions: `tests/roadmap/sep-auto/SepAuto/WPRaw.lean` (raw steps: each item above, and the cases
 that stay open) and `tests/roadmap/sep-auto/SepAuto/WP.lean` (two segments of any protocol, the second's
