@@ -32,7 +32,7 @@
     "air/0.17.1/error-table.air2lean": "cd4f60effae91387cc9bd9d3541bac743e84b9c3b16d865622ebecaa128f73f8"
   },
   "compilers": {
-    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
+    "0.17.1": "d90d94701884f45a1ac685a0250c48b02483e5a23a8bf9c69acfef9edd37244c"
   },
   "manifest_sha256": "183ca05bc2852950866cfd0d966420f0a614aa5c7fad3d90803b9dfca49eeef3",
   "schema": 1,
