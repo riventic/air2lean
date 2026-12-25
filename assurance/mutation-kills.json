@@ -5846,32 +5846,32 @@
       }
     },
     "tests/roadmap/emit-large/enum_mutants.sh#tag-tree-item-dropped": {
-      "block_sha256": "fb700f38caa21ed5478ae40b26b0717355e914edf190ded1929d26eab37a2a2b",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/emit-large/check.sh"
-      }
+      },
+      "block_sha256": "fb700f38caa21ed5478ae40b26b0717355e914edf190ded1929d26eab37a2a2b"
     },
     "tests/roadmap/emit-large/enum_mutants.sh#tag-tree-node-misplaced": {
-      "block_sha256": "fb700f38caa21ed5478ae40b26b0717355e914edf190ded1929d26eab37a2a2b",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/emit-large/check.sh"
-      }
+      },
+      "block_sha256": "fb700f38caa21ed5478ae40b26b0717355e914edf190ded1929d26eab37a2a2b"
     },
     "tests/roadmap/emit-large/mutants.sh#prefix-resume-order": {
-      "block_sha256": "5c5e6c0ace9f8c8944c14322f0891cbca47a49db7066ebccdecee489938f956b",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/emit-large/check.sh"
-      }
+      },
+      "block_sha256": "5c5e6c0ace9f8c8944c14322f0891cbca47a49db7066ebccdecee489938f956b"
     },
     "tests/roadmap/emit-large/mutants.sh#recursive-group-bound-ignored": {
-      "block_sha256": "5c5e6c0ace9f8c8944c14322f0891cbca47a49db7066ebccdecee489938f956b",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/emit-large/check.sh"
-      }
+      },
+      "block_sha256": "5c5e6c0ace9f8c8944c14322f0891cbca47a49db7066ebccdecee489938f956b"
     },
     "tests/roadmap/env-boundaries/mutations.py#close-keeps-handle-open": {
       "killed_by": {
@@ -7523,49 +7523,49 @@
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/check-variants.sh"
       },
-      "block_sha256": "49d646a5c03f5e186881eb444daee264d6ba3943e0c8d7a61b77ad37cd2c02ec"
+      "block_sha256": "8e466bd84e36e859b81f258679fcf71752f4d6dccd112ad3a648a8b78658f1df"
     },
     "tests/roadmap/loop-tactics/lists/program-mutants.json#list-gen-free-node-kept": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/check-variants.sh"
       },
-      "block_sha256": "49d646a5c03f5e186881eb444daee264d6ba3943e0c8d7a61b77ad37cd2c02ec"
+      "block_sha256": "8e466bd84e36e859b81f258679fcf71752f4d6dccd112ad3a648a8b78658f1df"
     },
     "tests/roadmap/loop-tactics/lists/program-mutants.json#list-gen-reverse-link-kept": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/check-variants.sh"
       },
-      "block_sha256": "49d646a5c03f5e186881eb444daee264d6ba3943e0c8d7a61b77ad37cd2c02ec"
+      "block_sha256": "8e466bd84e36e859b81f258679fcf71752f4d6dccd112ad3a648a8b78658f1df"
     },
     "tests/roadmap/loop-tactics/lists/program-mutants.json#list-gen-reverse-prev-skipped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/check-variants.sh"
       },
-      "block_sha256": "49d646a5c03f5e186881eb444daee264d6ba3943e0c8d7a61b77ad37cd2c02ec"
+      "block_sha256": "8e466bd84e36e859b81f258679fcf71752f4d6dccd112ad3a648a8b78658f1df"
     },
     "tests/roadmap/loop-tactics/lists/program-mutants.json#list-gen-reverse-starts-at-the-head": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/check-variants.sh"
       },
-      "block_sha256": "49d646a5c03f5e186881eb444daee264d6ba3943e0c8d7a61b77ad37cd2c02ec"
+      "block_sha256": "8e466bd84e36e859b81f258679fcf71752f4d6dccd112ad3a648a8b78658f1df"
     },
     "tests/roadmap/loop-tactics/lists/program-mutants.json#list-gen-sum-counts-nodes": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/check-variants.sh"
       },
-      "block_sha256": "49d646a5c03f5e186881eb444daee264d6ba3943e0c8d7a61b77ad37cd2c02ec"
+      "block_sha256": "8e466bd84e36e859b81f258679fcf71752f4d6dccd112ad3a648a8b78658f1df"
     },
     "tests/roadmap/loop-tactics/lists/program-mutants.json#list-gen-sum-starts-at-one": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/check-variants.sh"
       },
-      "block_sha256": "49d646a5c03f5e186881eb444daee264d6ba3943e0c8d7a61b77ad37cd2c02ec"
+      "block_sha256": "8e466bd84e36e859b81f258679fcf71752f4d6dccd112ad3a648a8b78658f1df"
     },
     "tests/roadmap/loop-tactics/nested/mutants.json#bound": {
       "killed_by": {

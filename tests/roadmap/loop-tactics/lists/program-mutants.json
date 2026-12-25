@@ -69,6 +69,6 @@
   "def": "freeAll.loop5",
   "old": "      let i11 ← pure i10\n      let i12 ← Zig.load (Option (Zig.Ptr)) 8 i11\n      let _i13 ← modify (fun s => { s with p := i12 })\n      let _i14 ← Zig.callC (mem_Allocator_destroy__anon_a9add1f02861 p0 i10)\n",
   "new": "      let i11 ← pure i10\n      let _i14 ← Zig.callC (mem_Allocator_destroy__anon_a9add1f02861 p0 i10)\n      let i12 ← Zig.load (Option (Zig.Ptr)) 8 i11\n      let _i13 ← modify (fun s => { s with p := i12 })\n",
-  "none": "an access to a node after the call that takes it"
+  "none": "a residual of the step that no candidate explains"
  }
 ]
