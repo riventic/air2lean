@@ -663,7 +663,7 @@ def with_native(root, info, zig_source, function):
 # re-derived: the shapes are exactly those the differential test supports, and a host difference
 # (float bits, libm) is `not_reproduced`, never a program bug.
 
-DIFF_SHARED = ('tests/diff/common.zig', 'tests/diff/compat.zig')
+DIFF_SHARED = ('tests/diff/common.zig', 'tests/diff/compat.zig', 'tests/diff/lists/test_allocator.zig')
 
 
 def diff_row_sources(root, example):

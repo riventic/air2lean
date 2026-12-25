@@ -260,11 +260,11 @@
       }
     },
     "h": {
-      "block_sha256": "d63e563fa443167aa2b01f2aad12c4c2462034cb9e4f3b038f6108a48d498612",
       "killed_by": {
         "kind": "diff",
         "target": "lists"
-      }
+      },
+      "block_sha256": "2eaffbe87162f5163da3b4931da72b47a94eca7ed806c1999eacede02db83bb9"
     },
     "i": {
       "block_sha256": "4f237ae01519f345e2983937732a4ebc28b59e82649f29a6e40ff3d64e7522ea",
@@ -337,11 +337,11 @@
       }
     },
     "s": {
-      "block_sha256": "2b882a617478e511e85957d2d00bb0db1bb19a6374d018d4a011fce5f85f300c",
       "killed_by": {
         "kind": "diff",
         "target": "lists"
-      }
+      },
+      "block_sha256": "ebb9b95e09539119aa887a506edfc973d9eb920944b3ddf77ed543bdbbeebc27"
     },
     "t": {
       "block_sha256": "2cedf87bae4be8a55f889b02bca57965adafee56a141ef9e52576db0219714cf",
@@ -4152,53 +4152,53 @@
       }
     },
     "tests/roadmap/allocation-policy/mutations.py#budget-ignores-live-bytes": {
-      "block_sha256": "38cc291c279750ed50bb182ae4dfb4d69a8409a3bb28fa7abe1e4fc5623fa625",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/allocation-policy/mutations.py"
-      }
+      },
+      "block_sha256": "d9dec5a720e11e9a60689d03a3df8d7869588318bed523277a52199b0dc8858d"
     },
     "tests/roadmap/allocation-policy/mutations.py#ignore-budget": {
-      "block_sha256": "38cc291c279750ed50bb182ae4dfb4d69a8409a3bb28fa7abe1e4fc5623fa625",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/allocation-policy/mutations.py"
-      }
+      },
+      "block_sha256": "d9dec5a720e11e9a60689d03a3df8d7869588318bed523277a52199b0dc8858d"
     },
     "tests/roadmap/allocation-policy/mutations.py#ignore-failure-oracle": {
-      "block_sha256": "38cc291c279750ed50bb182ae4dfb4d69a8409a3bb28fa7abe1e4fc5623fa625",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/allocation-policy/mutations.py"
-      }
+      },
+      "block_sha256": "d9dec5a720e11e9a60689d03a3df8d7869588318bed523277a52199b0dc8858d"
     },
     "tests/roadmap/allocation-policy/mutations.py#ignore-failure-trace": {
-      "block_sha256": "38cc291c279750ed50bb182ae4dfb4d69a8409a3bb28fa7abe1e4fc5623fa625",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/allocation-policy/mutations.py"
-      }
+      },
+      "block_sha256": "d9dec5a720e11e9a60689d03a3df8d7869588318bed523277a52199b0dc8858d"
     },
     "tests/roadmap/allocation-policy/mutations.py#ignore-request-cap": {
-      "block_sha256": "38cc291c279750ed50bb182ae4dfb4d69a8409a3bb28fa7abe1e4fc5623fa625",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/allocation-policy/mutations.py"
-      }
+      },
+      "block_sha256": "d9dec5a720e11e9a60689d03a3df8d7869588318bed523277a52199b0dc8858d"
     },
     "tests/roadmap/allocation-policy/mutations.py#omit-live-removal": {
-      "block_sha256": "38cc291c279750ed50bb182ae4dfb4d69a8409a3bb28fa7abe1e4fc5623fa625",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/allocation-policy/mutations.py"
-      }
+      },
+      "block_sha256": "d9dec5a720e11e9a60689d03a3df8d7869588318bed523277a52199b0dc8858d"
     },
     "tests/roadmap/allocation-policy/mutations.py#oracle-ignores-bytes-upper-bound": {
-      "block_sha256": "38cc291c279750ed50bb182ae4dfb4d69a8409a3bb28fa7abe1e4fc5623fa625",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/allocation-policy/mutations.py"
-      }
+      },
+      "block_sha256": "d9dec5a720e11e9a60689d03a3df8d7869588318bed523277a52199b0dc8858d"
     },
     "tests/roadmap/asm-a64/Runner.lean#bound-ignored": {
       "killed_by": {

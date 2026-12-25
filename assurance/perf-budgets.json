@@ -2794,7 +2794,12 @@
       "air_zig_version": "0.17.1",
       "namespace": "Lists",
       "prefix": "lists.",
-      "translate_args": [],
+      "translate_args": [
+        "--allocator-model",
+        "translated",
+        "--model-registry",
+        "tests/roadmap/interfaces/registry-alloc.json"
+      ],
       "reference_gen": "tests/golden/0.17.1/lists/Gen.lean",
       "proof_modules": [
         "Proofs.Lists.Alloc",

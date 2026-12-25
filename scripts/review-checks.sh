@@ -344,7 +344,7 @@ mkdir -p "$mutate/examples/lists"
 touch "$mutate/examples/lists/lists.zig"
 awk '{ for (i = 1; i <= NF; i++) if ($i != "s") printf "%s ", $i } END { print ""; print "s" }' \
   "$repo_root/scripts/mutation-shards.txt" > "$mutate/scripts/mutation-shards.txt"
-cp "$mutate/ZigLean/Mem/Alloc.lean" "$mutate/original-alloc.lean"
+cp "$mutate/Proofs/Lists/Gen.lean" "$mutate/original-lists.lean"
 cat > "$mutate/scripts/diff.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -352,16 +352,15 @@ if [ ! -f "$DIFF_BASELINE_MARKER" ]; then
   touch "$DIFF_BASELINE_MARKER"
   cmp original-conc.lean ZigLean/Conc.lean || exit 1
   if [ "$DIFF_MODE" = baseline-error ]; then echo 'TOTAL: mismatch=1'; exit 1; fi
-  cmp original-alloc.lean ZigLean/Mem/Alloc.lean || exit 1
+  cmp original-lists.lean Proofs/Lists/Gen.lean || exit 1
   exit 0
 fi
 python3 - <<'PYTEST'
 from pathlib import Path
-before = Path('original-alloc.lean').read_text()
-after = Path('ZigLean/Mem/Alloc.lean').read_text()
-old = 'poisonFree s.ptr (size * (s.len.toNat + 1))'
-new = 'poisonFree s.ptr (size * s.len.toNat)'
-assert before.count(old) == 1 and after == before.replace(old, new), 'mutation changed more than sentinel byte count'
+before = Path('original-lists.lean').read_text()
+after = Path('Proofs/Lists/Gen.lean').read_text()
+old, new = ('let i7 ← Zig.add false i6 (%d : BitVec 64)\n' % n for n in (1, 0))
+assert before.count(old) == 1 and after == before.replace(old, new), 'mutation changed more than the sentinel item'
 assert Path('ZigLean/Conc.lean').read_text() == Path('original-conc.lean').read_text(), 'the runtime root was edited'
 PYTEST
 if [ "$DIFF_MODE" = undetected ]; then echo 'TOTAL: mismatch=0'; exit 0; fi
@@ -375,13 +374,13 @@ run_sentinel() {
     bash "$mutate/scripts/mutate.sh"
 }
 expect_failure "unmutated differential mismatch cannot detect a mutant" "unmutated differential baseline failed" run_sentinel baseline-error diff-baseline-fail
-expect_pass "baseline failure preserves allocator source" cmp "$mutate/original-alloc.lean" "$mutate/ZigLean/Mem/Alloc.lean"
+expect_pass "baseline failure preserves the lists" cmp "$mutate/original-lists.lean" "$mutate/Proofs/Lists/Gen.lean"
 expect_pass "Conc restored after differential baseline failure" cmp "$mutate/original-conc.lean" "$mutate/ZigLean/Conc.lean"
 expect_pass "sentinel mutation changes only sentinel byte count and is detected" run_sentinel detected diff-baseline-pass
-expect_pass "sentinel mutation restores allocator source" cmp "$mutate/original-alloc.lean" "$mutate/ZigLean/Mem/Alloc.lean"
+expect_pass "sentinel mutation restores the lists" cmp "$mutate/original-lists.lean" "$mutate/Proofs/Lists/Gen.lean"
 expect_pass "Conc restored after detected differential mutation" cmp "$mutate/original-conc.lean" "$mutate/ZigLean/Conc.lean"
 expect_failure "undetected sentinel mutation fails" "NOT detected" run_sentinel undetected diff-baseline-undetected
-expect_pass "undetected sentinel mutation restores source" cmp "$mutate/original-alloc.lean" "$mutate/ZigLean/Mem/Alloc.lean"
+expect_pass "undetected sentinel mutation restores source" cmp "$mutate/original-lists.lean" "$mutate/Proofs/Lists/Gen.lean"
 expect_pass "Conc restored after undetected differential mutation" cmp "$mutate/original-conc.lean" "$mutate/ZigLean/Conc.lean"
 
 echo "shell review checks: $passed passed"

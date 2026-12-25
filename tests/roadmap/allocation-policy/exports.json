@@ -16,6 +16,14 @@
       "versions": ["0.16.0", "0.17.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "closure": ["lp.*"]
+    },
+    {
+      "out": "air/{version}/environment-linux",
+      "source": "../../diff/lists/environment.zig",
+      "filter": "environment.,test_allocator.TestAllocator.,heap.PageAllocator,mem.,math.,debug.assert,array_list.,debug.SafetyLock.,simd.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["environment.*"]
     }
   ]
 }
