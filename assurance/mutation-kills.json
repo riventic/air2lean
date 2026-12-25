@@ -7651,6 +7651,55 @@
       },
       "block_sha256": "3fafa457ab0ecfb9a4936e57cbacd5b1c7a505822e619c5919f8541628faea41"
     },
+    "tests/roadmap/loop-tactics/fold/mutants.json#fold-counter-off": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/fold/check.sh"
+      },
+      "block_sha256": "dea36b820ab481d20772472b9f9dbcf084558861c0a396e940c8d93b0e771285"
+    },
+    "tests/roadmap/loop-tactics/fold/mutants.json#fold-exit-no-iteration": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/fold/check.sh"
+      },
+      "block_sha256": "dea36b820ab481d20772472b9f9dbcf084558861c0a396e940c8d93b0e771285"
+    },
+    "tests/roadmap/loop-tactics/fold/mutants.json#fold-index-bound-strict": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/fold/check.sh"
+      },
+      "block_sha256": "dea36b820ab481d20772472b9f9dbcf084558861c0a396e940c8d93b0e771285"
+    },
+    "tests/roadmap/loop-tactics/fold/mutants.json#fold-measure-stays": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/fold/check.sh"
+      },
+      "block_sha256": "dea36b820ab481d20772472b9f9dbcf084558861c0a396e940c8d93b0e771285"
+    },
+    "tests/roadmap/loop-tactics/fold/mutants.json#fold-other-step": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/fold/check.sh"
+      },
+      "block_sha256": "dea36b820ab481d20772472b9f9dbcf084558861c0a396e940c8d93b0e771285"
+    },
+    "tests/roadmap/loop-tactics/fold/mutants.json#fold-sum-narrow": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/fold/check.sh"
+      },
+      "block_sha256": "dea36b820ab481d20772472b9f9dbcf084558861c0a396e940c8d93b0e771285"
+    },
+    "tests/roadmap/loop-tactics/fold/mutants.json#fold-untied": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/fold/check.sh"
+      },
+      "block_sha256": "dea36b820ab481d20772472b9f9dbcf084558861c0a396e940c8d93b0e771285"
+    },
     "tests/roadmap/loop-tactics/keep/mutants.json#keep-emptiness-dropped": {
       "killed_by": {
         "kind": "check",

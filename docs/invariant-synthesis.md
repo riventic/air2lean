@@ -1289,6 +1289,35 @@ of a recursive or indexed type, or with several paths at one constructor, a step
 does not read (`growCapacity`'s `Zig.divTrunc`), and a pure function whose loop body has a second
 test that is not of an item (the prefix family below a bound).
 
+### Implemented: folds by any term
+
+A counted loop that counts up may move a local by any pure term, over a value of any type:
+`s += x * y` over floats, `h = (h ^ x) *% p`. The reading keeps a term that it does not know as it is
+(`Sym.fn`, `Sym.app`: the term over the values of its variables), and the local is a fold of the loop
+(`Counted.folds`). Its new value may read the local itself, the counter, the loop's parameters, the
+locals that the body does not write, and items of array parameters at the counter (`foldStep`). The
+fact is the library relation `Folded f x₀ s0.a x s.a` (`ZigLean/Sep/Inv/Fold.lean`): `s.a` is `s0.a`
+after the steps `f u`, `x₀ ≤ u < x`, in this order. Nothing is reassociated, so it holds for floats. The
+relation is opaque to the walk, which proves it by two `@[fsym]` pure lemmas (`Folded.start` at the
+entry, `Folded.step` for one iteration); at the exit the arithmetic reads it as the equation
+`a = foldUp f x₀ b a₀` (`folded_iff`). A specification states its result by `foldUp`, by `Array.foldl`
+(`foldUp_items`) or, for a float sum, by `Zig.Float.sumLeft` (`Float.sumLeft_eq_foldUp`). A checked sum of
+such a term (`total += x & m`) is an accumulator by `tsum`, as before, with the term as its summand.
+
+Clients: `dot` and `fitness` of `Proofs/Floats` (`Proofs/Floats/Inv.lean`, a target of `scripts/invgen.py`):
+the hand-written loop steps are deleted, `dot_total` and `fitness_total` are bare `fsym` walks, and the
+statements of `dot_eq_sumLeft` and `fitness_eq_sumLeft` are unchanged. `tests/roadmap/loop-tactics/fold`
+(`fold.zig`, Zig 0.17.1, 7 mutants) has an FNV hash, Horner's rule over `f32`, a fold of the counter alone,
+two folds in one loop, a minimum over a widened term and a masked sum. Outside, each with its reason in the
+record: locals that read each other (`fibonacci`), a checked product (`product`: `Zig.mul` may fail, so its
+value is no term), a fold that counts down (`backwards`), and a loop whose test is a term, not a comparison
+with the counter (`collatz`).
+
+The pruning check states each candidate as a definition. One that does not mention the loop's locals is
+stated without them (`Fact.onLocals`). The kernel compares the arguments of a definition before it
+unfolds it, so an ignored argument was compared too: for `h *% 16777619` against `h` it evaluated the
+multiplication in unary, and the walk of `fnv` did not end.
+
 ### Implemented: retranslation needs a regeneration only
 
 The acceptance sentence "retranslation for another Zig version or with permuted struct fields
@@ -1512,18 +1541,17 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `WP.loop` over a protocol: `Proofs/Atomics`, `Iogroup`, `Shared` (5), `Sync/Gate`, `Threads` (4), `Threadsync` (2); `tests/roadmap/cond-timed` (2), `cond-timeout` (2) | 18 | none | the invariant is about the protocol's shared state (a lock, a futex word, ghost tokens); every family is sequential |
 | `Proofs/Basic` `totalWeightedTardiness` | 1 | none | asked: a call with two arguments, not one |
 | `Proofs/Errors` `sumDigits` | 1 | none | asked: a match on an unknown value (the error exit of a call) |
-| `Proofs/Floats` `dot`, `fitness` | 2 | none | asked: unsupported terms (`Zig.Float.mul`, `Zig.Float.sub`) |
 | `Proofs/Slices` `reverse` | 1 | none | asked: a pointer projection that is not of a node (items swapped by two indices) |
 | `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
-| `tests/roadmap/callbacks` `forEach` | 1 | none | asked: an unsupported term (the comparison of a function pointer) |
+| `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer) |
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
-| `tests/roadmap/wasm-correspondence` `des_queue_drain`, 4 loops in 8 translations | 32 | none | asked (0.17.1 x86_64): `Zig.mul`, `Zig.divTrunc`, and two loops around those (heap order) |
+| `tests/roadmap/wasm-correspondence` `des_queue_drain`, 4 loops in 8 translations | 32 | none | asked (0.17.1 x86_64): `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, a cell that is a struct; all four invariants also carry the heap order (`Rising`, `Sinking`, `Filled`, `Draining`), which no numeric fact gives |
 | `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
 | `tests/roadmap/env-boundaries` `posix_write` (4 translations), `posix_read` (8) | 12 | none | retry loops: they repeat only at `EINTR`, an answer that the host model never gives; asked: the retry family takes no statement of total correctness (engine-ledger row `p09-host-call-loops`) |
 | `tests/roadmap/env-boundaries` `fileClose`, 8 translations | 8 | none | a counted loop that hands each item of a slice to a call that takes a resource (engine-ledger row `env-host-resource`); the counted family has no calls |
 | `tests/roadmap/env-boundaries` `fs_File_readAll`, 4 translations | 4 | none | the index moves by a call's result, as in the offer family, but the call fills the buffer: the invariant says what the owned bytes became, and the exit has a third case (end of file) (engine-ledger row `p09-host-call-loops`) |
 
-So 88 loops keep a hand-written invariant: 18 concurrent and 70 sequential, 56 of these in the
+So 86 loops keep a hand-written invariant: 18 concurrent and 68 sequential, 56 of these in the
 translations of `des_queue_drain`, `fileClose` and the std file clients (each written once; the
 other translations have the same text).
 

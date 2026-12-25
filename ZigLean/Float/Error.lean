@@ -1,4 +1,5 @@
 import ZigLean.Float.RoundTrip
+import ZigLean.Sep.Inv.Fold
 
 /-!
 # Rounding error, finite closure and accumulated error
@@ -709,6 +710,14 @@ theorem sqrt_isNaN_of_neg {fmt : FloatFmt} {x : Float fmt} {a : Rat} (hx : x.toR
 def Float.sumLeft {fmt : FloatFmt} (init : Float fmt) (t : Nat → Float fmt) : Nat → Float fmt
   | 0 => init
   | k + 1 => Float.add (Float.sumLeft init t k) (t k)
+
+/-- The left fold as the fold of a loop's local (`ZigLean/Sep/Inv/Fold.lean`): the form in which
+`fsym`'s arithmetic compares it with a generated loop invariant. -/
+@[fsym_arith] theorem sumLeft_eq_foldUp {fmt : FloatFmt} (init : Float fmt) (t : Nat → Float fmt)
+    (n : Nat) : Float.sumLeft init t n = foldUp (fun u x => Float.add x (t u)) 0 n init := by
+  induction n with
+  | zero => exact (foldUp_of_le (Nat.le_refl 0)).symm
+  | succ n ih => rw [Float.sumLeft, foldUp_succ (Nat.zero_le n), ih]
 
 /-- The exact sum `v 0 + … + v (n - 1)`. -/
 def ratSum (v : Nat → Rat) : Nat → Rat
