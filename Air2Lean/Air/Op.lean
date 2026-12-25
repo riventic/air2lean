@@ -174,7 +174,7 @@ def sameTyUpToIds {L : Type} [BEq L] (types : Array Ty) (layouts : Array L) (a b
   for _ in [:budget] do
     let (x, y) :: rest := todo | return true
     todo := rest
-    if x == y || seen.contains (x, y) then continue
+    if (x == y && x < types.size) || seen.contains (x, y) then continue
     seen := seen.push (x, y)
     let (some tx, some ty) := (types[x]?, types[y]?) | return false
     unless tx.head == ty.head && layouts[x]? == layouts[y]? &&
@@ -380,13 +380,34 @@ structure Layout where
   unmodeled : Array String := #[]
   deriving Repr, Inhabited, BEq
 
-/-- Is every value of type `a` also, unchanged, a value of type `b`? This is Sema's in-memory
-coercion (`coerceInMemoryAllowed`, one rule from 0.14.1 to 0.17.1), restricted to the pairs that the
-model represents by one Lean value: an error set into a set with at least its errors, a pointer
-into one with fewer rights (`*T` into `*const T`, a weaker alignment) to the same pointee, and
-error unions, optionals, arrays and tuples of such pairs. Anything else, such as a pointee that
-itself widens, answers `false`. -/
-partial def coercesInMemory (types : Array Ty) (layouts : Array Layout) (a b : TyId)
+/-- Is the representation of the values of type `id` decided? Every type that a value of it holds
+(`valueChildTys`: a pointer's pointee is not part of the value) exists, has a known size and
+alignment and, for an error set, valid names. `noreturn` has no values and no layout. Each type is
+visited once; an exhausted budget answers `false`. -/
+def decidedValueTy (types : Array Ty) (layouts : Array Layout) (id : TyId)
+    (budget : Nat := 4096) : Bool := Id.run do
+  let mut seen : Std.HashSet TyId := {}
+  let mut todo : List TyId := [id]
+  for _ in [:budget] do
+    let x :: rest := todo | return true
+    todo := rest
+    if seen.contains x || uninhabitedTy types x then continue
+    seen := seen.insert x
+    let (some ty, some l) := (types[x]?, layouts[x]?) | return false
+    unless l.size.isSome && l.align.isSome do return false
+    if let .errorSet (some names) := ty then
+      unless validErrorDomainNames names do return false
+    todo := (valueChildTys ty).toList ++ todo
+  return todo.isEmpty
+
+/-- Is every value of type `a` also, unchanged, a value of type `b`, both decided
+(`decidedValueTy`, which `inMemoryCoercion?` checks once for the whole types)? This is Sema's
+in-memory coercion (`coerceInMemoryAllowed`, one rule from 0.14.1 to 0.17.1), restricted to the
+pairs that the model represents by one Lean value: an error set into a set with at least its
+errors, a pointer into one with fewer rights (`*T` into `*const T`, a weaker alignment) to the same
+pointee, and error unions, optionals, arrays and tuples of such pairs. Anything else, such as a
+pointee that itself widens, answers `false`. -/
+private partial def coercesInMemory (types : Array Ty) (layouts : Array Layout) (a b : TyId)
     (fuel : Nat := 256) : Bool :=
   if fuel == 0 then false
   else if sameTyUpToIds types layouts a b then true
@@ -394,12 +415,10 @@ partial def coercesInMemory (types : Array Ty) (layouts : Array Layout) (a b : T
     let rest (x y : TyId) : Bool := coercesInMemory types layouts x y (fuel - 1)
     match layouts[a]?, layouts[b]? with
     | some la, some lb =>
-      la.size.isSome && la.align.isSome && { la with ptrAlign := lb.ptrAlign } == lb &&
+      { la with ptrAlign := lb.ptrAlign } == lb &&
       match types[a]?, types[b]? with
-      | some (.errorSet (some xs)), some (.errorSet ys?) =>
-        validErrorDomainNames xs && match ys? with
-          | none => true
-          | some ys => validErrorDomainNames ys && xs.all ys.contains
+      | some (.errorSet (some _)), some (.errorSet none) => true
+      | some (.errorSet (some xs)), some (.errorSet (some ys)) => xs.all ys.contains
       | some (.errorUnion ea pa), some (.errorUnion eb pb) => rest ea eb && rest pa pb
       | some (.optional x), some (.optional y) => rest x y
       | some (.array n x false), some (.array m y false) => n == m && rest x y
@@ -416,13 +435,15 @@ partial def coercesInMemory (types : Array Ty) (layouts : Array Layout) (a b : T
 /-- A cast from type `a` to type `b` whose result is its operand by `coercesInMemory`: between two
 error unions, optionals, arrays or tuples (Zig up to 0.16.0 writes it as `bitcast`, 0.17.1 as
 `error_cast` or through memory). Casts of pointers, optional pointers and error sets have rules of
-their own. -/
+their own. A type whose representation is not decided (`decidedValueTy`) has no such cast, also not
+to the same type under another id. -/
 def inMemoryCoercion? (types : Array Ty) (layouts : Array Layout) (a b : TyId) : Bool :=
   let aggregate := match types[a]? with
     | some (.errorUnion ..) | some (.array ..) | some (.tuple _) => true
     | some (.optional c) => !(types[c]? matches some (.ptr ..))
     | _ => false
-  a != b && aggregate && coercesInMemory types layouts a b
+  a != b && aggregate && decidedValueTy types layouts a && decidedValueTy types layouts b &&
+    coercesInMemory types layouts a b
 
 /-- The profile's pointer size in bytes, as `normalize` set it in every layout (8 when there is
 no type). -/
@@ -1083,6 +1104,26 @@ structure ExternDecl where
   varargs : Bool
   deriving Repr, Inhabited, BEq
 
+/-- One projection of a constant pointer's base (`ConstProjection`): the field `field` of a `ty`
+(a struct, a tuple, an `auto` union, or a slice's `ptr` 0 or `len` 1), or the payload of an
+optional or error union `ty` (`none`), `off` bytes after the address the step starts from. -/
+structure ProjectionStep where
+  off : Nat
+  ty : TyId
+  field : Option Nat
+  deriving Repr, Inhabited, BEq
+
+/-- How a constant pointer `off` bytes into the global `global` got its offset (the file's
+`projections` table, `docs/air-json.md` §Projections): the steps from the global's address, the
+outermost first, then `tail` bytes. `Check.checkProjections` recomputes `off` from the model's
+layouts. -/
+structure ConstProjection where
+  global : Nat
+  off : Nat
+  path : Array ProjectionStep
+  tail : Nat
+  deriving Repr, Inhabited, BEq
+
 /-- The form of a pointer value at a C-ABI conversion (`AbiPtrConv`): a `Zig.Ptr` that is never
 null (`plain`: `*T`, `[*]T`), a `Zig.Ptr` that may be address zero (`nullable`: `[*c]T`,
 `*allowzero T`), or an `Option Zig.Ptr` (`optional`: `?*T`, `?[*]T`). -/
@@ -1104,12 +1145,15 @@ structure AbiPtrConv where
   sentinel : Option Nat
   deriving Repr, Inhabited, BEq
 
-/-- The direct call of `callee` that an extern declaration of another, ABI-compatible signature
-was bound to (`Check.resolveExternsCollect`): the conversion of each argument from its declared
-type to the definition's and of the result from the definition's type to the declared one,
-`none` where the two types are the same. -/
+/-- The calls of `callee` through another, ABI-compatible signature
+(`Check.resolveExternsCollect`): the conversion of each argument from the call's type to
+`callee`'s and of the result from `callee`'s type to the call's, `none` where the two types are
+the same. `via = none`: the direct calls that an extern declaration was bound to. `via = some tn`:
+the calls through a pointer to the function type `tn`, to which a bound extern call converted a
+pointer to `callee` (`qsort`'s comparator). -/
 structure AbiCall where
   callee : String
+  via : Option String := none
   params : Array (Option AbiPtrConv)
   ret : Option AbiPtrConv
   deriving Repr, Inhabited, BEq
@@ -1120,9 +1164,11 @@ def AbiPtrConv.nonNull (c : AbiPtrConv) : Bool := c.dst == .plain && c.src != .p
 /-- The conversion of argument `k`, if any. -/
 def AbiCall.param? (c : AbiCall) (k : Nat) : Option AbiPtrConv := c.params[k]?.join
 
-/-- The C-ABI conversions of the direct calls of `callee` among `calls`, if any. -/
-def AbiCall.of? (calls : Array AbiCall) (callee : String) : Option AbiCall :=
-  calls.find? (·.callee == callee)
+/-- The C-ABI conversions of the calls of `callee` among `calls`, if any: the direct ones, or
+those through a pointer to the function type `via`. -/
+def AbiCall.of? (calls : Array AbiCall) (callee : String) (via : Option String := none) :
+    Option AbiCall :=
+  calls.find? fun c => c.callee == callee && c.via == via
 
 /-- The linker symbol an `export fn` defines, and its calling convention. -/
 structure ExportDecl where
@@ -1185,6 +1231,9 @@ structure Func where
   compiler lowers to `unreach` (`"for_len"`, `"copy_len"`, the slice facts;
   `Check.uncheckedIbFacts`). Hand-built functions have none. -/
   uncheckedIb : Array String := #[]
+  /-- The export's `projections`: every constant pointer at a nonzero offset (`Raw.parseFuncWith`
+  requires its entry). Hand-built functions have none. -/
+  projections : Array ConstProjection := #[]
   /-- `--allocator-model` of the run that parsed this function (`AllocatorModel`). -/
   allocatorModel : AllocatorModel := .std
   /-- `--io-model` of the run that parsed this function (`IoModel`). -/
@@ -1202,8 +1251,9 @@ structure Func where
   `Ext`'s fields (`docs/interfaces.md`, the model registry's `interfaces`): a call through a
   pointer of one of them that no function of the program serves calls the environment. -/
   openFnTys : Array String := #[]
-  /-- The direct calls whose extern declaration was bound to a definition of an ABI-compatible
-  but different signature, with their C-ABI conversions (`AbiCall`). -/
+  /-- The calls whose extern declaration was bound to a definition of an ABI-compatible but
+  different signature, and those that call a function through a pointer which such a call
+  converted, with their C-ABI conversions (`AbiCall`). -/
   abiCalls : Array AbiCall := #[]
   /-- The program's name blocks, in the AIR semantics' initial memory only (`Sem.withGlobals`);
   the decoder gives none. -/

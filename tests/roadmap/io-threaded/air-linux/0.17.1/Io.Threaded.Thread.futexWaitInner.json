@@ -680,7 +680,7 @@
      "ty": 28,
      "callee": {
       "ty": 29,
-      "func": "os.linux.errno__func_24",
+      "func": "os.linux.errno__func_32",
       "module": "std",
       "instance_key": "e364564323c29a5094402bb7281a5a18f27d3ac0e3a783531d2693a881b85fb0",
       "noreturn": false
@@ -1255,7 +1255,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_23",
+   "name": "os.linux.timespec__struct_350",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -1295,7 +1295,7 @@
   },
   {
    "k": "other",
-   "name": "fn (i96) os.linux.timespec__struct_23"
+   "name": "fn (i96) os.linux.timespec__struct_350"
   },
   {
    "k": "ptr",
@@ -1408,7 +1408,7 @@
   },
   {
    "k": "other",
-   "name": "fn (*const anyopaque, os.linux.FUTEX_OP, u32, ?*const os.linux.timespec__struct_23) usize"
+   "name": "fn (*const anyopaque, os.linux.FUTEX_OP, u32, ?*const os.linux.timespec__struct_350) usize"
   },
   {
    "k": "struct",
@@ -1442,7 +1442,7 @@
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_22",
+   "name": "os.linux.E__enum_31",
    "module": "std",
    "tag": 38,
    "exhaustive": false,
@@ -2053,7 +2053,7 @@
   },
   {
    "k": "other",
-   "name": "fn (usize) os.linux.E__enum_22"
+   "name": "fn (usize) os.linux.E__enum_31"
   },
   {
    "k": "other",

@@ -73,16 +73,6 @@
    }
   },
   {
-   "name": "search",
-   "linkage": "strong",
-   "visibility": "default",
-   "function": {
-    "module": "root",
-    "name": "rejected.search",
-    "cc": "x86_64_sysv"
-   }
-  },
-  {
    "name": "wmemchr",
    "linkage": "weak",
    "visibility": "hidden",

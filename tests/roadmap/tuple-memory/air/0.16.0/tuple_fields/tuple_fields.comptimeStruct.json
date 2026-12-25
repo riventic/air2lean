@@ -501,5 +501,31 @@
   {
    "k": "noreturn"
   }
+ ],
+ "projections": [
+  {
+   "global": 0,
+   "off": 2,
+   "path": [
+    {
+     "off": 0,
+     "ty": 8,
+     "field": 0
+    }
+   ],
+   "tail": 0
+  },
+  {
+   "global": 0,
+   "off": 0,
+   "path": [
+    {
+     "off": 0,
+     "ty": 8,
+     "field": 2
+    }
+   ],
+   "tail": 0
+  }
  ]
 }

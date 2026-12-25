@@ -356,7 +356,6 @@ def golden_paths(version, os_name):
 # in NON_COMPILER_AIR with the reason it is not compiler evidence.
 COMPILER_FIXTURE_ROOTS = {
     'tests/roadmap/thread-tuples/air/{version}': 'tests/roadmap/thread-tuples/provenance.json',
-    'tests/roadmap/try-pointers/air/{version}': 'tests/roadmap/try-pointers/provenance.json',
     'tests/roadmap/bitops/qualified/{version}/air': 'tests/roadmap/bitops/qualified/0.16.0/manifest.json',
     'tests/roadmap/spawn-failure/air/{version}': 'tests/roadmap/spawn-failure/air/provenance.json',
     'tests/roadmap/thread-locals/air/{version}': 'tests/roadmap/thread-locals/README.md',
@@ -390,17 +389,16 @@ def manifest_roots():
 
 
 NON_COMPILER_AIR = {
-    'tests/roadmap/undef-operands/air': 'hand-written AIR in the exporter schema (README)',
-    'tests/roadmap/global-init/air': 'hand-written AIR in the exporter schema (README)',
-    'tests/roadmap/undef-locals/air': 'hand-written AIR in the exporter schema (README)',
-    'tests/roadmap/aggregate-casts/air-handwritten': 'earlier hand-written AIR in the exporter schema (README)',
+    'tests/roadmap/aggregate-casts/air-fast/{version}':
+        'ReleaseFast export (unqualified build mode, check.sh); not coverage evidence',
     'tests/roadmap/packed-fields/air': 'hand-written AIR in the exporter schema (README)',
     'tests/roadmap/packed-casts/air-handwritten':
         'hand-written AIR of the zero-bit `bitcast`, which Sema folds and no compiler emits (README)',
-    'tests/roadmap/try-pointers/aliases/air': 'hand-written AIR (provenance.json air_origin; the compiler export is aliases/air-fresh)',
     'tests/roadmap/error-width/air': 'hand-written AIR per error-code width (make-fixtures.py, README)',
     'tests/roadmap/asm-effects/air': 'hand-written AIR in the exporter schema (README)',
     'tests/roadmap/const-bases/air': 'hand-written AIR in the exporter schema (README)',
+    'tests/roadmap/const-bases/air-slices/{version}/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
     'tests/roadmap/pointer-width/air/{version}/wasm32-freestanding':
         'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
     'tests/roadmap/pointer-width/air/{version}/wasm32-wasi':
@@ -453,10 +451,13 @@ NON_COMPILER_AIR = {
     'tests/roadmap/union-bases/air-reject': 'compiler AIR of rejected union-member bases (test_cli.py, exports.json); not tag evidence',
     'tests/roadmap/opaque-pointers/air-reject': 'compiler AIR of rejected opaque-type uses (check.sh, exports.json); not tag evidence',
     'tests/roadmap/extern-abi/air-reject': 'compiler AIR of extern calls the C-ABI conversion leaves rejected (test_cli.py, exports.json); not tag evidence',
+    'tests/roadmap/extern-abi/air-fnptr-reject': 'compiler AIR of function pointers the C-ABI conversion leaves rejected (test_cli.py, exports.json); not tag evidence',
+    'tests/roadmap/extern-abi/air-fnptr/{version}/wasm32-wasi':
+        'wasm32 compiler export: evidence for the converted function pointers of the 32-bit profile only (check.sh), not this inventory',
     'tests/roadmap/fuzz': 'fuzzer-mutated AIR regressions',
     'tests/roadmap/models': 'synthetic model-boundary inputs',
     'tests/roadmap/profiles': 'synthetic profile inputs',
-    'tests/roadmap/air-semantics/fixtures': 'hand-written caller of the golden basic.scale (docs/air-semantics.md)',
+    'tests/roadmap/air-semantics/fixtures': 'certificate fixtures: an export of caller/basic.zig and hand-written panic cycles (test_lean.py)',
     'tests/roadmap/architecture-audit': 'audit counterexamples (compiler exports and hand edits), not coverage evidence',
     'tests/roadmap/illegal-behavior': 'illegal-behaviour fixtures (compiler exports; docs/illegal-behavior.md), not coverage evidence',
     'tests/roadmap/noalias': 'noalias fixtures (compiler exports; docs/illegal-behavior.md), not coverage evidence',

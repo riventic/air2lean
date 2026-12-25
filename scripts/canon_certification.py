@@ -33,6 +33,8 @@ GENERIC_ROOTS = {
     "Air2Lean.SemDrop": frozenset(f"Air2Lean.Drop.{name}" for name in (
         "execFunc_dropDebug", "execFunc_drop_le", "execFunc_drop_eq", "execFunc_drop_ub",
         "execFunc_drop_ub_eq")),
+    # A rewrite relates two functions as it relates them without their debug information.
+    "Air2Lean.CanonDebug": frozenset({"Air2Lean.Drop.execFunc_noDebug"}),
     # The refinement that admits illegal behaviour before (`SemUb`): the rules a body
     # simulation uses, and the step of `itemReads` in it (`SemItem`).
     "Air2Lean.SemUb": frozenset(f"Air2Lean.Sem.{name}" for name in (

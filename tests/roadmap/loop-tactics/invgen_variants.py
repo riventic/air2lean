@@ -19,9 +19,9 @@ variant (default: all of the client):
   module that imports one is compiled again);
 * each seeded mutant of the client's `mutants.json` (invgen_mutants.py: `old` replaced by `new` in
   the variant's generated invariants) still elaborates and makes the proof fail inside one of the
-  mutant's theorems. A mutant may name its generated file (`inv`, a path below the fixture root;
-  default: the client's first) and the hand-written file that must fail (`proof`; default: the
-  client's first);
+  mutant's theorems. A mutant may name its generated file (`inv`, a path below the fixture root, the
+  invariants or the translation; default: the client's first) and the hand-written file that must
+  fail (`proof`; default: the client's first);
 * each negative control of the client's `controls` that names the variant (`variants`) is
   rejected: the hand-written file `proof` with `old` replaced by `new`, a specification that
   states another layout or another field type than the variant's, fails inside every theorem of
@@ -66,8 +66,12 @@ CLIENTS = {
               'mutants': f'{LOOPS}/offer/mutants.json'},
     'keep': {'root': f'{LOOPS}/keep', 'files': [f'{LOOPS}/keep/Proof.lean'],
              'mutants': f'{LOOPS}/keep/mutants.json'},
+    'sweep': {'root': f'{LOOPS}/sweep', 'files': [f'{LOOPS}/sweep/Proof.lean'],
+              'mutants': f'{LOOPS}/sweep/mutants.json'},
     'retry': {'root': f'{LOOPS}/retry', 'files': [f'{LOOPS}/retry/Proof.lean'],
               'mutants': f'{LOOPS}/retry/mutants.json'},
+    'consume': {'root': f'{LOOPS}/consume', 'files': [f'{LOOPS}/consume/Proof.lean'],
+                'mutants': f'{LOOPS}/consume/mutants.json'},
     'lists': {'root': '.', 'mutants': f'{LOOPS}/lists/mutants.json',
               'files': ['Proofs/Lists/Linked.lean', 'Proofs/Lists/Alloc.lean', 'Proofs/Lists/Bounded.lean',
                         f'{LOOPS}/Queue.lean'],
@@ -181,7 +185,8 @@ def check(name, client, vroot, work):
         results = list(pool.map(lambda m: mutate(client, overlay, vroot, work, m, spans), mutants))
     for mutant, why in zip(mutants, results):
         if not why:
-            print(f"{name}/{variant}: mutant {mutant['name']} of the generated invariant rejected", flush=True)
+            what = mutant.get('inv', 'the generated invariant')
+            print(f"{name}/{variant}: mutant {mutant['name']} of {what} rejected", flush=True)
     errors = [f"{vroot}: mutant {m['name']}: {why}" for m, why in zip(mutants, results) if why]
     controls = json.loads((ROOT / client['controls']).read_text()) if 'controls' in client else []
     for item in controls:

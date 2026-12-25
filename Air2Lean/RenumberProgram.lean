@@ -784,7 +784,7 @@ function's local memory, sync, shared-step, task and callee facts (proved above)
 theorem tickPolicy_renumber (p q : Prog) (σ : Func → InstId → InstId) (hσ : ∀ f, Inj (σ f))
     (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f) (hm : q.models = p.models) (name : String) :
     q.tickPolicy name = p.tickPolicy name :=
-  tickPolicy_map p q _ hq hm (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  tickPolicy_map p q _ hq hm (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
     (fun f => usesMemoryLocally_ren (hσ f) f) (fun f => syncLocally_ren (hσ f) f)
     (fun f => hasOpenCall_ren (hσ f) f) (fun f => sharedLocally_ren (hσ f) f)
     (fun f => tasks_ren (hσ f) f)

@@ -5,7 +5,7 @@ import ZigLean.Sep.Fsym.AutoAll
 # What `retry.zig`'s functions promise
 
 The input of `air2lean-invgen` for the loops that try again (`Retry/Inv.lean`, `--contract`): the statements of
-the functions that run them. `Proof.lean` proves them by the generated invariants.
+the functions that run them. `Proof.lean` proves `ClaimStmt` and `PushStmt` by the generated invariants.
 -/
 
 namespace Retry
@@ -33,7 +33,8 @@ def PushStmt : Prop :=
   ∀ (p n : Ptr) (v : BitVec 32) (q : Option Ptr) (xs : List (BitVec 32)),
     CTriple (Tgt := Tgt) (Stack p xs ⋆ node n v q ⋆ plain) (push p n) (fun _ => Stack p (v :: xs) ⋆ plain)
 
-/-- `drain` sets the count to `0` and returns the old one. -/
+/-- `drain` sets the count to `0` and returns the old one. Not proved: its loop is outside the family, and the
+generator must say so for this statement. -/
 def DrainStmt : Prop :=
   ∀ (p : Ptr) (c : BitVec 64), CTriple (Tgt := Tgt) (wpts p c ⋆ plain) (drain p) (fun r => ⟪r = c⟫ ⋆ wpts p 0 ⋆ plain)
 

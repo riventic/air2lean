@@ -1,5 +1,5 @@
 import AllocFba.Full
-import ZigLean.Sep.Core.WitnessStart
+import ZigLean.Sep.Iface.StartGlobals
 import ZigLean.Sep.Mem.Local
 
 /-!
@@ -34,38 +34,39 @@ abbrev startBuf (A : Nat) : BumpBuf := ⟨⟨some 1, 0⟩, 16, A, 16, .global⟩
 def startRest : FAssn :=
   bauth 1 16 .global Frac.one.half ⋆ (bext 0 24 .global ⋆ bclaim 0 0 24)
 
-attribute [local fsym_facts] MemFacts.bytesAt_bound MemFacts.regionIn_bound in
-/-- The start resources of the struct (at the address `A0`) and its buffer (at `A1`) are the
-creation precondition, the buffer block's extent half lent, next to `startRest`. -/
-theorem start_parts (A0 A1 : Nat) (h0 : A0 % 8 = 0) :
-    EUpd ((up (bytesAt ⟨some 0, 0⟩ A0 24 .global struct0) ⋆ (known 0 A0 ⋆ (bext 0 24 .global ⋆ bclaim 0 0 24))) ⋆
-        (up (bytesAt ⟨some 1, 0⟩ A1 16 .global (Array.replicate 16 .undef)) ⋆
-          (known 1 A1 ⋆ (bext 1 16 .global ⋆ bclaim 1 0 16))))
-      (bumpInit (heap_FixedBufferAllocator.hdr ⟨some 0, 0⟩ (startBuf A1) 0) (startBuf A1) ⋆ startRest) := by
-  have struct : EUpd (up (bytesAt ⟨some 0, 0⟩ A0 24 .global (Enc.encode startStruct)) ⋆ known 0 A0)
-      (up (pts ⟨some 0, 0⟩ 8 startStruct) ⋆ known 0 A0) := by fsym_entail
-  have hdr : EUpd (up (pts ⟨some 0, 0⟩ 8 startStruct) ⋆ known 0 A0)
-      (heap_FixedBufferAllocator.hdr ⟨some 0, 0⟩ (startBuf A1) 0) := by fsym_entail
-  have buffer : EUpd (up (bytesAt ⟨some 1, 0⟩ A1 16 .global (Array.replicate 16 .undef)) ⋆
-        (known 1 A1 ⋆ (bext 1 16 .global ⋆ bclaim 1 0 16)))
-      (⟪A1 + 16 ≤ 2 ^ 63⟫ ⋆ (known 1 A1 ⋆ (bshare 1 Frac.one.half 16 ⋆
-        (up (regionIn ⟨some 1, 0⟩ A1 16 .global 1 (Array.replicate 16 .undef)) ⋆ (bclaim 1 0 16 ⋆ bauth 1 16 .global Frac.one.half))))) := by
-    fsym_entail
-  refine EUpd.trans (EUpd.of_imp fun _ h => ac_cast h (Q := ((up (bytesAt ⟨some 0, 0⟩ A0 24 .global
-      (Enc.encode startStruct)) ⋆ known 0 A0) ⋆ (up (bytesAt ⟨some 1, 0⟩ A1 16 .global (Array.replicate 16 .undef)) ⋆
-      (known 1 A1 ⋆ (bext 1 16 .global ⋆ bclaim 1 0 16)))) ⋆ (bext 0 24 .global ⋆ bclaim 0 0 24))
-    (by unfold struct0; ac_rfl)) ?_
-  refine EUpd.trans (EUpd.frame (EUpd.trans (EUpd.frame (struct.trans hdr)) (EUpd.frameL buffer))) ?_
-  refine EUpd.of_imp fun _ h => ?_
-  obtain ⟨hA, h⟩ := sep_lift.mp (ac_cast h (Q := ⟪A1 + 16 ≤ 2 ^ 63⟫ ⋆
-    ((heap_FixedBufferAllocator.hdr ⟨some 0, 0⟩ (startBuf A1) 0 ⋆ (known 1 A1 ⋆ (bshare 1 Frac.one.half 16 ⋆
-      (up (regionIn ⟨some 1, 0⟩ A1 16 .global 1 (Array.replicate 16 .undef)) ⋆ bclaim 1 0 16)))) ⋆ startRest)) (by unfold startRest; ac_rfl))
-  refine sep_mono_left (fun _ h => ⟨1, Frac.one.half, Array.replicate 16 .undef, sep_lift.mpr ⟨⟨rfl, Int.le_refl 0, ?_, rfl⟩, ?_⟩⟩) h
-  · show A1 + (0 + 16) < 2 ^ 64
+/-- The start resources of the struct and its buffer (at the address `A`) are the creation precondition, the
+buffer block's extent half lent, next to `startRest`. -/
+theorem start_parts :
+    EUpd ((gblock 0 struct0 8 .global ⋆ bclaim 0 0 24) ⋆
+        (gblock 1 (Array.replicate 16 .undef) 8 .global ⋆ bclaim 1 0 16))
+      (FAssn.ex fun A => ⟪A % 8 = 0⟫ ⋆
+        (bumpInit (heap_FixedBufferAllocator.hdr ⟨some 0, 0⟩ (startBuf A) 0) (startBuf A) ⋆ startRest)) := by
+  have struct (A : Nat) : EUpd (gblock 0 struct0 8 .global)
+      (heap_FixedBufferAllocator.hdr ⟨some 0, 0⟩ (startBuf A) 0 ⋆ bext 0 24 .global) := by
+    refine EUpd.exAll fun A0 => EUpd.lift fun ⟨_, h0⟩ => ?_
+    have h0 := h0 (by decide)
+    have words : EUpd (up (bytesAt ⟨some 0, 0⟩ A0 24 .global (Enc.encode startStruct)) ⋆ known 0 A0)
+        (up (pts ⟨some 0, 0⟩ 8 startStruct) ⋆ known 0 A0) := by fsym_entail
+    have hdr : EUpd (up (pts ⟨some 0, 0⟩ 8 startStruct) ⋆ known 0 A0)
+        (heap_FixedBufferAllocator.hdr ⟨some 0, 0⟩ (startBuf A) 0) := by fsym_entail
+    exact EUpd.trans (EUpd.of_imp fun _ h => by rw [struct0_size] at h; exact sep_assoc' h)
+      (EUpd.frame (words.trans hdr))
+  refine EUpd.trans (EUpd.frameL (EUpd.frame (gblock_region (a' := 1) (n := 16) (by decide) (by decide)
+    (Nat.one_dvd 8) (by simp) (by simp)))) ?_
+  rw [sep_ex_eq, sep_ex_eq_right]
+  refine EUpd.exAll fun A => EUpd.trans (EUpd.frame (EUpd.frame (struct A))) (EUpd.of_imp fun _ h => ?_)
+  simp only [Array.size_replicate] at h
+  obtain ⟨⟨-, h1, hA⟩, h⟩ := sep_lift.mp (ac_cast h (Q := ⟪0 < A ∧ A % 8 = 0 ∧ A + 16 ≤ 2 ^ 63⟫ ⋆
+    ((heap_FixedBufferAllocator.hdr ⟨some 0, 0⟩ (startBuf A) 0 ⋆ (known 1 A ⋆ (bshare 1 Frac.one.half 16 ⋆
+      (up (regionIn ⟨some 1, 0⟩ A 16 .global 1 (Array.replicate 16 .undef)) ⋆ bclaim 1 0 16)))) ⋆ startRest))
+    (by unfold startRest; ac_rfl))
+  refine ⟨A, sep_lift.mpr ⟨h1, sep_mono_left (fun _ h => ⟨1, Frac.one.half, Array.replicate 16 .undef,
+    sep_lift.mpr ⟨⟨rfl, Int.le_refl 0, ?_, rfl⟩, ?_⟩⟩) h⟩⟩
+  · show A + (0 + 16) < 2 ^ 64
     omega
-  · rw [show pshare (startBuf A1).ptr Frac.one.half (startBuf A1).fin none = bshare 1 Frac.one.half 16 from
+  · rw [show pshare (startBuf A).ptr Frac.one.half (startBuf A).fin none = bshare 1 Frac.one.half 16 from
         funext fun _ => propext (pshare_iff rfl),
-      show pclaim (startBuf A1).ptr (startBuf A1).ptr.off.toNat (startBuf A1).fin none = bclaim 1 0 16 from
+      show pclaim (startBuf A).ptr (startBuf A).ptr.off.toNat (startBuf A).fin none = bclaim 1 0 16 from
         pclaim_eq rfl]
     exact h
 
@@ -75,17 +76,13 @@ theorem creation_start : ∃ A, FAdmit.Start (bumpInit (heap_FixedBufferAllocato
   have h := FAdmit.Start.init_claims Placement.fresh startGlobals
     (by unfold Mem.GlobalsFit; simp [startGlobals, struct0_size])
     (by simp [startGlobals, BlockKind.mappedLo])
-  simp only [globals, gclaims, startGlobals, List.length_cons, List.length_nil, sepN, gblock, gext,
+  simp only [globals, gclaims, startGlobals, List.length_cons, List.length_nil, sepN,
     List.getElem?_cons_succ, List.getElem?_cons_zero, Nat.reduceAdd, struct0_size,
-    Array.size_replicate, sep_ex_eq, sep_ex_eq_right] at h
-  simp only [Nat.reduceLT, ↓reduceIte, true_implies, Zig.sep_emp_eq] at h
-  obtain ⟨A0, h⟩ := FAdmit.Start.ex h
-  obtain ⟨A1, h⟩ := FAdmit.Start.ex h
-  obtain ⟨⟨-, h0⟩, h⟩ := FAdmit.Start.lift (h.mono fun _ h => ac_cast h (Q := ⟪0 < A0 ∧ A0 % 8 = 0⟫ ⋆
-    (((up (bytesAt ⟨some 0, 0⟩ A0 24 .global struct0) ⋆ (known 0 A0 ⋆ (bext 0 24 .global ⋆ bclaim 0 0 24))) ⋆
-        (up (bytesAt ⟨some 1, 0⟩ A1 16 .global (Array.replicate 16 .undef)) ⋆
-          (known 1 A1 ⋆ (bext 1 16 .global ⋆ bclaim 1 0 16)))) ⋆ (⟪0 < A1 ∧ A1 % 8 = 0⟫ ⋆ plain))) (by ac_rfl))
-  exact ⟨A1, FAdmit.Start.frame ((h.eupd (EUpd.frame (start_parts A0 A1 h0))).mono fun _ h => sep_assoc h)⟩
+    Array.size_replicate, Zig.sep_emp_eq] at h
+  have h := (h.mono fun _ h => ac_cast h (Q := ((gblock 0 struct0 8 .global ⋆ bclaim 0 0 24) ⋆
+    (gblock 1 (Array.replicate 16 .undef) 8 .global ⋆ bclaim 1 0 16)) ⋆ plain) (by ac_rfl)).frame
+  obtain ⟨A, h⟩ := FAdmit.Start.ex (h.eupd start_parts)
+  exact ⟨A, (FAdmit.Start.lift h).2.frame⟩
 
 nonvacuity_witness fallocSpec.creation :=
   have ⟨A, h⟩ := creation_start

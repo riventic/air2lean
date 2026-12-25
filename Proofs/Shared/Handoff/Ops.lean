@@ -313,10 +313,10 @@ theorem hasR_held {G G' : ThreadId → Gh} {rL : Res} {m m' : Mem} {rM rM' : Res
   exact @pts_agree Bool Lo.eb.enc _ _ _ _ _ _ _ _ (key hi') (key hi)
 
 /-- **`main`'s condition wait with a timeout** (`CondTimedImpl`), as `wp_cwaitCancel`: `main` holds
-the mutex again and has the clock's state, with a wake-up, with `error.Canceled` or with
-`error.Timeout`. The contract asks for the room and the entry in every later state, since the clock
-may stop: `main` holds the mutex, so `ready` is still what it read (`hasR_held`) and the producer
-is still before its lock (`cwait_ok`). -/
+the mutex again and has the clock's state, with a wake-up, with `error.Canceled` when a request was
+pending, or with `error.Timeout`. The contract asks for the room and the entry in every later state,
+since the clock may stop: `main` holds the mutex, so `ready` is still what it read (`hasR_held`) and
+the producer is still before its lock (`cwait_ok`). -/
 theorem wp_cwaitTimeout {T : Type} {Ok Expired : T → Prop} (cti : CondTimedImpl Tgt ι Ok Expired)
     (hLc : Lo.c = cti.c) {p q : Ptr} (hp : p = Lo.WS.ptr) (hq : q = (L Lo).ptr) (io : ι)
     (hgv : (proto Lo prodOf).Gives (cti.timedEnv io)) {to : T} (hto : Ok to)
@@ -326,7 +326,8 @@ theorem wp_cwaitTimeout {T : Type} {Ok Expired : T → Prop} (cti : CondTimedImp
     (hi : (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0)
     (hr : (G 1).2.ph.hasR = false) :
     (proto Lo prodOf).WP 0 (cti.waitTimeout p io q to) (fun r G' m' d' => d' < d ∧ m'.current = 0 ∧
-      (r = .ok () ∨ r = .error "Canceled" ∨ r = .error "Timeout" ∧ Expired to) ∧
+      (r = .ok () ∨ (r = .error "Canceled" ∧ ∃ m₀, cti.Pending 0 m₀) ∨
+        r = .error "Timeout" ∧ Expired to) ∧
       ∃ rM' rL', timed (cti.clock io) rM' ∧
         (proto Lo prodOf).inv (upd G' 0 (gH rM' rL' { ph := .run })) m') G m d := by
   obtain ⟨rR, rF, hdis, rfl, hK, hpl⟩ := hK
@@ -340,7 +341,7 @@ theorem wp_cwaitTimeout {T : Type} {Ok Expired : T → Prop} (cti : CondTimedImp
       (fun G₁ m₁ rR' _ _ hi₁ => (cwait_ok hi₁ (hr' hi₁)).2) (fun _ => cwait_live)
       (fun G₁ m₁ rR' hK' hdis' _ hr₁ => hrdy G₁ m₁ _ ⟨rR', rF, hdis', rfl, hK', hpl⟩ hr₁) hi hc)
   · rintro r G' m' d' ⟨hd, hc', hr₁, rR', rL', hK', hdis', hi'⟩
-    exact ⟨hd, hc', hr₁.imp_right (Or.imp_left And.left), _, rL',
+    exact ⟨hd, hc', hr₁.imp_right (Or.imp_left fun ⟨h, _, m₀, _, _, hp⟩ => ⟨h, m₀, hp⟩), _, rL',
       ⟨rR', rF, hdis', rfl, hK', hpl⟩, hi'⟩
   · rw [wlast hu.cinv fun u hr => hu.wait0 (CPh.isReg_waits hr)]
     split <;> decide

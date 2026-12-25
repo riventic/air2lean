@@ -3,7 +3,9 @@
 
 Every path where a global's initial value can be absent is either represented explicitly or
 rejected with a stable diagnostic; it is never replaced by a default. Never builds or invokes
-compilers: the fixtures in air/0.16.0 are hand-written AIR in the exporter's schema.
+compilers: the fixtures in air/0.16.0 are
+the compiler's export of global_init.zig (exports.json). The other inputs are that export with a
+global or its type altered in memory.
 """
 import copy
 import json
@@ -15,22 +17,21 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 AIR = HERE / "air" / "0.16.0"
 GEN = HERE / "GlobalInit" / "Gen.lean"
-# The fixtures are schema-11 AIR: translating them needs the explicit legacy profile.
-ARGS = ["--namespace", "GlobalInit", "--prefix", "global_init.", "--profile", "legacy-abi64-le"]
+ARGS = ["--namespace", "GlobalInit", "--prefix", "global_init."]
 
 
 def fixtures():
     return {p.name: json.loads(p.read_text()) for p in sorted(AIR.glob("*.json"))}
 
 
-def translate(binary, documents, directory):
+def translate(binary, documents, directory, extra=()):
     air = directory / "air"
     air.mkdir()
     for name, document in documents.items():
         (air / name).write_text(json.dumps(document))
     out = directory / "Gen.lean"
     out.write_text("sentinel\n")
-    result = subprocess.run([str(binary), str(air), "-o", str(out), *ARGS], text=True,
+    result = subprocess.run([str(binary), str(air), "-o", str(out), *ARGS, *extra], text=True,
                             capture_output=True, check=False, timeout=60)
     return result, out
 
@@ -42,14 +43,14 @@ def accept(binary, documents):
         return out.read_text()
 
 
-def reject(binary, documents, marker, code="GLOBAL_FAILURE", diagnostic=None):
+def reject(binary, documents, marker, code="GLOBAL_FAILURE", diagnostic=None, extra=()):
     """CLI rejection with `marker`; `--diagnostics-json` reports `code` with `diagnostic`."""
     with tempfile.TemporaryDirectory(prefix="air2lean-global-init-") as d:
-        result, out = translate(binary, documents, Path(d))
+        result, out = translate(binary, documents, Path(d), extra)
         assert result.returncode == 1, (marker, result.returncode, result.stderr)
         assert marker in result.stderr, (marker, result.stderr)
         assert out.read_text() == "sentinel\n", "a rejected input replaced the output"
-        diagnostics = subprocess.run([str(binary), "--diagnostics-json", str(Path(d) / "air"), "--profile", "legacy-abi64-le"],
+        diagnostics = subprocess.run([str(binary), "--diagnostics-json", str(Path(d) / "air"), *extra],
                                      text=True, capture_output=True, check=False, timeout=60)
         assert diagnostics.returncode == 1, diagnostics.stderr
         report = json.loads(diagnostics.stdout)
@@ -103,16 +104,28 @@ def main():
     extern_cases = [
         ("threadlocal", lambda g, d: g.update(threadlocal=True), "it is `extern` (its instances are defined outside the program)"),
         ("init", lambda g, d: g.update(init=dict(ty=0, val="5")), "the AIR file gives it an initial value"),
-        ("unnamed", lambda g, d: (g.pop("name"), g.update(const=True)), "it has no name"),
     ]
     for _, edit, marker in extern_cases:
         checks += reject(binary, mutate(bump, edit), marker)
+
+    # An unnamed `extern` global: schema 12 has no `extern` key on an unnamed global, so the file is
+    # malformed. The check behind it is reached only by the legacy reader, which gets the same
+    # export relabelled as schema 11.
+    def unnamed(g, d):
+        g.pop("name")
+        g.update(const=True)
+    documents = mutate(bump, unnamed)
+    checks += reject(binary, documents, "unknown key 'extern'", "AIR_DECODE")
+    for key in ("profile", "unchecked_ib"):
+        del documents[bump][key]
+    documents[bump]["schema"] = 11
+    checks += reject(binary, documents, "it has no name", extra=("--profile", "legacy-abi64-le"))
 
     # A data pointer is explicit external state (L12, with the external blocks `ExternInit.storage`,
     # tests/roadmap/lang-long-tail); a function pointer or error identity is not.
     def fn_pointer(g, d):
         d["types"].append(dict(k="other", name="fn () callconv(.c) void"))
-        d["types"].append(dict(k="ptr", size="one", const=True, child=len(d["types"]) - 1, ptr_align=1,
+        d["types"].append(dict(k="ptr", size="one", address_space="generic", const=True, child=len(d["types"]) - 1, ptr_align=1,
                                volatile=False, allowzero=False, sentinel=False, host_size=0,
                                abi_size=8, abi_align=8))
         g["ty"] = len(d["types"]) - 1
@@ -129,39 +142,57 @@ def main():
                      "the AIR file has no initial value", "STRUCTURE_FAILURE",
                      "global has no initial value")
 
-    # A partly `undefined` initializer is rejected (emission would read it as 0/false).
+    # The `undefined` parts of a start value are undefined bytes at their places, never 0/false
+    # (parts.zig has every kind of value).
+    def alone(edit):
+        return {scratch: mutate(scratch, edit)[scratch]}
+
     def partial(g, d):
-        d["types"].append(dict(k="struct", name="global_init.Pair", layout="auto",
+        d["types"].append(dict(k="struct", module="root", name="global_init.Pair", layout="auto",
                                fields=[dict(name="a", ty=0, offset=0), dict(name="b", ty=0, offset=4)],
                                abi_size=8, abi_align=4))
         g["ty"] = len(d["types"]) - 1
         g["init"] = dict(ty=g["ty"], elems=[dict(ty=0, val="1"), dict(ty=0, undef=True)])
-    checks += reject(binary, mutate(scratch, partial), "a partly `undefined` initial value")
+    text = accept(binary, alone(partial))
+    assert ") 4 (Array.replicate 4 .undef)), 4, .global)" in text, text
+    checks += 1
 
     def array(g, d):
         d["types"].append(dict(k="array", len=2, child=0, sentinel=False, abi_size=8, abi_align=4))
         g["ty"] = len(d["types"]) - 1
         g["init"] = dict(ty=g["ty"], elems=[dict(ty=0, undef=True), dict(ty=0, val="2")])
-    checks += reject(binary, mutate(scratch, array), "a partly `undefined` initial value")
+    text = accept(binary, alone(array))
+    assert ") 0 (Array.replicate 4 .undef)), 4, .global)" in text, text
+    checks += 1
 
     def optional(g, d):
         d["types"].append(dict(k="optional", child=0, abi_size=8, abi_align=4))
         g["ty"] = len(d["types"]) - 1
         g["init"] = dict(ty=g["ty"], some=dict(ty=0, undef=True))
-    checks += reject(binary, mutate(scratch, optional), "a partly `undefined` initial value")
+    text = accept(binary, alone(optional))
+    assert ") 0 (Array.replicate 4 .undef)), 4, .global)" in text, text
+    checks += 1
+
+    # Without the layout of the type, an `undefined` part has no known place: rejected.
+    def unplaced(g, d):
+        partial(g, d)
+        for field in d["types"][g["ty"]]["fields"]:
+            del field["offset"]
+    checks += reject(binary, alone(unplaced),
+                     "an `undefined` part of its initial value has no known place in memory")
 
     # Unnamed constants that point into each other cannot be given blocks in an order where each
     # one's bytes see the other's final block (`Func.constOrder`): rejected, never guessed.
     def cycle(g, d):
-        d["types"] += [dict(k="struct", name="global_init.Node", layout="auto",
+        d["types"] += [dict(k="struct", module="root", name="global_init.Node", layout="auto",
                             fields=[dict(name="next", ty=len(d["types"]) + 1, offset=0)],
                             abi_size=8, abi_align=8),
-                       dict(k="ptr", size="one", const=True, child=len(d["types"]), ptr_align=8,
+                       dict(k="ptr", size="one", address_space="generic", const=True, child=len(d["types"]), ptr_align=8,
                             volatile=False, allowzero=False, sentinel=False, host_size=0,
                             abi_size=8, abi_align=8)]
         node, ptr = len(d["types"]) - 2, len(d["types"]) - 1
         first = len(d["globals"])
-        d["globals"] += [dict(ty=node, const=True, threadlocal=False, extern=False,
+        d["globals"] += [dict(ty=node, const=True,
                               init=dict(ty=node, elems=[dict(ty=ptr, ptr=dict(**{"global": first + 1 - k}, off=0))]))
                          for k in range(2)]
     checks += reject(binary, mutate(scratch, cycle),
@@ -173,11 +204,11 @@ def main():
     other = documents["global_init.readCounter.json"]
     other["name"] = "global_init.readCounter"
     other["types"][2]["const"] = False
-    other["globals"] = [dict(name="global_init.counter", ty=0, const=False, threadlocal=False,
+    other["globals"] = [dict(name="counter", module="root", ty=0, const=False, threadlocal=False,
                              extern=False, init=dict(ty=0, val="0"))]
     with tempfile.TemporaryDirectory(prefix="air2lean-global-init-") as d:
         result, out = translate(binary, documents, Path(d))
-        assert result.returncode == 1 and "inconsistent shared global 'global_init.counter'" in result.stderr, result.stderr
+        assert result.returncode == 1 and "inconsistent shared global 'counter'" in result.stderr, result.stderr
         assert out.read_text() == "sentinel\n"
     checks += 1
 

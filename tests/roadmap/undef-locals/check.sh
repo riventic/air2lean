@@ -13,8 +13,10 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-undef-locals.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/UndefLocals"
 export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
+# The committed export is the recorded compiler output (undef_locals.zig; no compiler runs here).
+python3 -B scripts/fixture-exports.py check undef-locals
 # The retained translation is the fresh one, byte for byte.
-"$translator" tests/roadmap/undef-locals/air/0.16.0 --profile legacy-abi64-le -o "$work/UndefLocals/Gen.lean" \
+"$translator" tests/roadmap/undef-locals/air/0.16.0 -o "$work/UndefLocals/Gen.lean" \
   --namespace UndefLocals --prefix undef_locals.
 cmp "$work/UndefLocals/Gen.lean" tests/roadmap/undef-locals/UndefLocals/Gen.lean
 "${lean_cmd[@]}" -R "$work" -o "$work/UndefLocals/Gen.olean" "$work/UndefLocals/Gen.lean"
