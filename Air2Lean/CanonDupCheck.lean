@@ -1071,4 +1071,16 @@ theorem execFunc_dupTyped (S : InstId → Bool) (T : InstId → Option TyId) (pr
         · exact .inr (ptrOperand_noPtr hI hb))
     hreg prog o args
 
+open Lean.Order in
+/-- **Dropping checks of both kinds in one rewrite** (V02, Canon `dropTrueChecks`: a function with a
+`0 <= x` and a repeated comparison): the `0 <= x` checks in `S` go first
+(`TrueCheck.execFunc_zeroLe`), and what then has the execution of `g` (`execFunc_dupTyped`,
+`execFunc_dup`, or `g` itself) is refined by `g`. No equality: `TrueCheck.execFunc_zeroLe` is
+none. -/
+theorem execFunc_trueChecks (S : InstId → Bool) (prog : Prog) (o : Oracle) (f g : Func)
+    (args : List Value) (hreg : Walk.keeps (TrueCheck.trueHead (TrueCheck.zeroLe f) S) f = true)
+    (h : execFunc prog o (TrueCheck.zeroLeFunc S f) args = execFunc prog o g args) :
+    execFunc prog o f args ⊑ execFunc prog o g args :=
+  h ▸ TrueCheck.execFunc_zeroLe S prog o f hreg args
+
 end Air2Lean.DupCheck

@@ -225,20 +225,6 @@ theorem optPtrEqAddr_still (p q : Option Zig.Ptr) : StillM (Zig.optPtrEqAddr p q
 theorem ptrIsNull_still (p : Zig.Ptr) : StillM (Zig.ptrIsNull p) :=
   StillM.bind (ptrAddr_still p) fun _ => StillM.pure _
 
-/-- The unwrap of a nullable pointer is silent: it carries an `undefined` pointer. -/
-theorem ptrRequireNonNull_silent (p : Zig.Ptr) : Silent (Zig.ptrRequireNonNull p) := by
-  cases hu : p.isUndef with
-  | true => simp only [Zig.ptrRequireNonNull, hu]; exact Silent.pure _
-  | false =>
-    simp only [Zig.ptrRequireNonNull, hu]
-    refine Silent.bind (fun m => ?_) fun _ => by
-      split
-      · exact Silent.illegal
-      · exact Silent.pure _
-    rcases ptrIsNull_cases p m with ⟨b, h⟩ | h
-    · exact .inr (.inr ⟨b, by rw [h]; rfl⟩)
-    · exact .inr (.inl (by rw [h, Zig.Ptr.addrError, hu]; rfl))
-
 theorem sameAddr_silent (f : Func) (t rt : TyId) (p : Zig.Ptr) : Silent (sameAddr f t rt p) := by
   unfold sameAddr
   split
@@ -1100,23 +1086,45 @@ def passOp : Op → Bool
   | .block b => checkBody b.toList
   | op => quiet op
 
+/-- An instruction of type `ty` in `f` that makes a pointer, which may be moved: a pointer formation
+or a pointer cast. -/
+def makesPtr (f : Func) (ty : TyId) (op : Op) : Bool := formation op || ptrCast f ty op
+
+/-- Making a pointer is silent: stuck, illegal, or a value with the memory unchanged. -/
+theorem evalMem_makesPtr (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
+    (h : makesPtr f ty op = true) : Silent (evalMem f env ⟨id, ty, op⟩) := by
+  rcases Bool.or_eq_true _ _ ▸ h with h | h
+  · exact evalMem_silent f env id ty h
+  · exact evalMem_ptrCast_silent f env id ty h
+
+/-- An instruction that makes a pointer runs by `execInst`'s last arm. -/
+theorem execInst_makesPtr (c : Ctx) (id : InstId) {f : Func} (ty : TyId) {op : Op} (rest : List Inst)
+    (env : Env) (h : makesPtr f ty op = true) :
+    execInst c ⟨id, ty, op⟩ rest env =
+      liftMem (evalMem c.func env ⟨id, ty, op⟩) >>= fun v => execBody c rest (env.set id ty v) := by
+  rcases Bool.or_eq_true _ _ ▸ h with h | h
+  · exact execInst_quiet c id ty rest env (quiet_of_formation h)
+  · cases op <;> first
+      | (simp [ptrCast] at h; done)
+      | (rw [execInst] <;> rfl)
+
 /-- The instruction `x` with the operation `xop` may be moved past `j`: `j` does not name `x`,
 is not `x`, does not bind an operand of `xop`, and leaves the frame and the memory alone. -/
 def passable (x : InstId) (xop : Op) (j : Inst) : Bool :=
   -- The walk of `j`'s nested bodies comes last.
   passOp j.op && j.id != x && freeOp j.id xop && freeInst x j
 
-/-- The head of `l`, if it is a pointer formation in `S`, moved past the longest prefix of the
+/-- The head of `l`, if it is in `S` and makes a pointer in `f`, moved past the longest prefix of the
 rest that it may pass. -/
-def sinkHead (S : InstId → Bool) : List Inst → List Inst
+def sinkHead (f : Func) (S : InstId → Bool) : List Inst → List Inst
   | [] => []
   | i :: r =>
-    if S i.id && formation i.op then
+    if S i.id && makesPtr f i.ty i.op then
       r.takeWhile (passable i.id i.op) ++ i :: r.dropWhile (passable i.id i.op)
     else i :: r
 
-/-- `f` with each pointer formation in `S` moved later (`sinkHead`), in every body. -/
-abbrev sinkFunc (S : InstId → Bool) (f : Func) : Func := Walk.func (sinkHead S) f
+/-- `f` with each pointer formation and pointer cast in `S` moved later (`sinkHead`), in every body. -/
+abbrev sinkFunc (S : InstId → Bool) (f : Func) : Func := Walk.func (sinkHead f S) f
 
 theorem passOp_cases {op : Op} (h : passOp op = true) :
     (∃ n, op = .line n) ∨ (∃ n v, op = .dbg n v) ∨
@@ -1138,8 +1146,8 @@ theorem set_comm (env : Env) {x j : InstId} (h : ¬j = x) (tx tj : TyId) (v w : 
 
 /-- The formation `x`, with the value `v` on the memory `m`, after the instructions `B` that it
 may pass: the body that ran it first has the outcome of the body that runs it after `B`. -/
-theorem execBody_sink_at (c : Ctx) (x : InstId) (tx : TyId) {xop : Op} (hx : formation xop = true)
-    (R : List Inst) : ∀ (B : List Inst), (∀ j ∈ B, passable x xop j = true) →
+theorem execBody_sink_at (c : Ctx) (x : InstId) (tx : TyId) {xop : Op} {f : Func}
+    (hx : makesPtr f tx xop = true) (R : List Inst) : ∀ (B : List Inst), (∀ j ∈ B, passable x xop j = true) →
     ∀ (env : Env) (fr : Frame) (m : Zig.Mem) (v : Value),
       ((evalMem c.func env ⟨x, tx, xop⟩).run m).run = some (.ok (v, m)) →
       UbOut (((execBody c (B ++ R) (env.set x tx v)).run fr).run m).run
@@ -1149,7 +1157,7 @@ theorem execBody_sink_at (c : Ctx) (x : InstId) (tx : TyId) {xop : Op} (hx : for
   | nil =>
     intro _ env fr m v hv
     simp only [List.nil_append, execBody]
-    rw [execInst_quiet c x tx R env (quiet_of_formation hx), liftMem_bind_run, StateT.run_bind,
+    rw [execInst_makesPtr c x tx R env hx, liftMem_bind_run, StateT.run_bind,
       ExceptT.run_bind, hv]
     exact UbOut.refl _
   | cons j B ih =>
@@ -1194,8 +1202,8 @@ theorem execBody_sink_at (c : Ctx) (x : InstId) (tx : TyId) {xop : Op} (hx : for
 
 /-- **Moving a pointer formation past instructions that leave the state alone**: the list before
 is stuck, illegal, or has the outcome of the list after, in every context and environment. -/
-theorem execBody_sinkHead (S : InstId → Bool) (c : Ctx) (l : List Inst) (env : Env) :
-    Ub (execBody c l env) (execBody c (sinkHead S l) env) := by
+theorem execBody_sinkHead (f : Func) (S : InstId → Bool) (c : Ctx) (hc : ∃ b, c.func = f.withBody b)
+    (l : List Inst) (env : Env) : Ub (execBody c l env) (execBody c (sinkHead f S l) env) := by
   rcases l with _ | ⟨⟨x, tx, xop⟩, r⟩
   · exact Ub.refl _
   · simp only [sinkHead]
@@ -1208,8 +1216,9 @@ theorem execBody_sinkHead (S : InstId → Bool) (c : Ctx) (l : List Inst) (env :
       rw [show execBody c (⟨x, tx, xop⟩ :: r) env = execBody c (⟨x, tx, xop⟩ ::
         (r.takeWhile (passable x xop) ++ r.dropWhile (passable x xop))) env from by rw [hr]]
       simp only [execBody]
-      rw [execInst_quiet c x tx _ env (quiet_of_formation h.2)]
-      exact ub_silent_at (evalMem_silent c.func env x tx h.2) fr m fun v hv =>
+      rw [execInst_makesPtr c x tx _ env h.2]
+      have hx : makesPtr c.func tx xop = true := by obtain ⟨b, hb⟩ := hc; rw [hb]; exact h.2
+      exact ub_silent_at (evalMem_makesPtr c.func env x tx hx) fr m fun v hv =>
         execBody_sink_at c x tx h.2 _ _ (List.all_eq_true.mp List.all_takeWhile) env fr m v hv
     · exact Ub.refl _
 
@@ -1220,8 +1229,8 @@ theorem regBody_append (a : InstId) (l₁ l₂ : List Inst) :
   | cons i l ih => simp only [List.cons_append, regBody, ih, Bool.and_assoc]
 
 /-- Moving an instruction keeps the list's register classification. -/
-theorem regBody_sinkHead (S : InstId → Bool) (a : InstId) (l : List Inst) :
-    regBody a (sinkHead S l) = regBody a l := by
+theorem regBody_sinkHead (f : Func) (S : InstId → Bool) (a : InstId) (l : List Inst) :
+    regBody a (sinkHead f S l) = regBody a l := by
   rcases l with _ | ⟨i, r⟩
   · rfl
   · simp only [sinkHead]
@@ -1240,8 +1249,8 @@ theorem cntBody_append (P : Inst → Bool) (l₁ l₂ : List Inst) :
   | cons i l ih => simp only [List.cons_append, cntBody, ih, Nat.add_assoc]
 
 /-- Moving an instruction keeps every count. -/
-theorem cntBody_sinkHead (S : InstId → Bool) (P : Inst → Bool) (l : List Inst) :
-    cntBody P (sinkHead S l) = cntBody P l := by
+theorem cntBody_sinkHead (f : Func) (S : InstId → Bool) (P : Inst → Bool) (l : List Inst) :
+    cntBody P (sinkHead f S l) = cntBody P l := by
   rcases l with _ | ⟨i, r⟩
   · rfl
   · simp only [sinkHead]
@@ -1253,17 +1262,17 @@ theorem cntBody_sinkHead (S : InstId → Bool) (P : Inst → Bool) (l : List Ins
       omega
     · rfl
 
-/-- **Moving pointer formations past safety checks refines a function's execution up to illegal
-behaviour before** (V02, Canon `sinkPastChecks`): for every function, every set `S` of
+/-- **Moving pointer formations and casts past safety checks refines a function's execution up to
+illegal behaviour before** (V02, Canon `sinkPastChecks`): for every function, every set `S` of
 instruction IDs, every argument list, the full memory and every oracle, the function before is
-stuck, illegal, or has the outcome of the function in which each pointer formation in `S` is
-moved past the instructions after it that it may pass (`sinkFunc`). It is no refinement in `⊑`:
-the function before forms the pointer first, which is illegal for a base outside its block,
+stuck, illegal, or has the outcome of the function in which each pointer formation and pointer cast
+in `S` is moved past the instructions after it that it may pass (`sinkFunc`). It is no refinement in
+`⊑`: the function before forms the pointer first, which is illegal for a base outside its block,
 where the function after panics at the check. -/
 theorem execFunc_sink (S : InstId → Bool) (prog : Prog) (o : Oracle) (f : Func)
     (args : List Value) : UbM (execFunc prog o f args) (execFunc prog o (sinkFunc S f) args) :=
-  Walk.execFunc_walk (r := .ub) (sinkHead S) f (fun c _ => execBody_sinkHead S c)
-    (Walk.keeps_of_reg _ f (regBody_sinkHead S) fun P _ => cntBody_sinkHead S P) prog o args
+  Walk.execFunc_walk (r := .ub) (sinkHead f S) f (execBody_sinkHead f S)
+    (Walk.keeps_of_reg _ f (regBody_sinkHead f S) fun P _ => cntBody_sinkHead f S P) prog o args
 
 /-- Where the function before the move returns or panics on the memory `m` otherwise than by
 illegal behaviour, the function after has the same outcome. -/
