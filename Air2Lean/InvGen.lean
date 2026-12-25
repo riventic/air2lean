@@ -436,7 +436,8 @@ def tripleParts? (concl : Expr) : Option (Expr × Expr × Expr) :=
     fun k => if concl.isAppOfArity k 4 then some (concl.getArg! 1, concl.getArg! 2, concl.getArg! 3)
       else none
 
-/-- The function that the rule `rule` is about: the head of its triple's command. A definition of a
+/-- The function that the rule `rule` is about: the head of its triple's command, or the body of the loop
+that the command runs (`(Zig.loop (B …) again).run s`). A definition of a
 proposition or an assertion (a node, a condition on a loop's parameters) is about no function: it stands
 for itself, for the families that take it. -/
 def contractOf (rule : Name) : MetaM Name := do
@@ -445,6 +446,9 @@ def contractOf (rule : Name) : MetaM Name := do
   forallTelescope info.type fun _ concl => do
     if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn) then return rule
     let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
+    if cmd.isAppOf ``StateT.run then
+      if let some l := cmd.getAppArgs.find? (·.isAppOfArity `Zig.loop 7) then
+        if let some body := (l.getArg! 5).getAppFn.constName? then return body
     let some f := cmd.getAppFn.constName? | throwError "a contract `{rule}` whose command is not a call"
     return f
 
@@ -2982,10 +2986,11 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
   if all.isEmpty && states.isEmpty then
     throwError "module {module} runs no `Zig.loop` and has no allocator state"
   -- The inner loops that each body runs. A loop is generated after them: the walks of its step
-  -- apply their generated definitions (`Cand.deps`), and without them it gets none.
+  -- apply their generated definitions (`Cand.deps`), or a given contract about the inner loop;
+  -- without either it gets none.
   let inner ← all.mapM fun (b, _) => do
     let some (.defnInfo d) := (← getEnv).find? b | return #[]
-    return (← loopApps d.value).map (·.1)
+    return ((← loopApps d.value).map (·.1)).filter fun ib => !rules.any (·.1 == ib)
   let mut results : Std.HashMap Name (Except String LoopOut) := {}
   let mut pending := (List.range all.size).toArray
   while !pending.isEmpty do

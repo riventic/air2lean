@@ -48,6 +48,7 @@ import ZigLean.Sep.Inv.TSum
 import ZigLean.Sep.Inv.ListSeg
 import ZigLean.Sep.Inv.Offer
 import ZigLean.Sep.Inv.Slot
+import ZigLean.Sep.Inv.Swept
 import ZigLean.Sep.Inv.Bump
 import ZigLean.Sep.Inv.NodeBump
 import ZigLean.Sep.Inv.NodeList
@@ -83,7 +84,7 @@ claim of their footprint: `EnvHostThread`; the closes of a host shared between i
 `EnvFiles`), a read of a clock over `clockOwn` (`EnvClock`), declared device accesses (`Device`), the
 library sum's arithmetic (`TSum`), the library list family (`ListSeg`), the bump-ledger family with its
 registered ghost updates (`Bump`) and its instance over the nodes of a child allocator (`NodeBump`), the
-lists of such nodes (`NodeList`) with the loads of a packed field of an owned word (`AtomicBits`), Writer
+lists of such nodes (`NodeList`), the items that a counted loop has handled (`Swept`), with the loads of a packed field of an owned word (`AtomicBits`), Writer
 calls through a vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
 the payload of an error union or optional as a cell of its own (`TryPayload`), error unions at

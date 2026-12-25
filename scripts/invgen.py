@@ -46,7 +46,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
 # item-move family's closed form with its updates, and the family of allocators over nodes.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
-           'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked']
+           'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked', 'ZigLean.Sep.Inv.Swept']
 BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
@@ -72,6 +72,10 @@ FIRST = [
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
     ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
+    *((f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean', 'tests/roadmap/alloc-arena',
+       f'AllocArena.{code}', f'AllocArena.{code}')
+      for spec, code in [('ArenaSpec', 'ArenaLinux'), ('ArenaSpecMacos', 'ArenaMacos'),
+                         ('ArenaSpecFixed', 'ArenaFixedLinux')]),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
 ]
@@ -90,6 +94,9 @@ FIRST_CONTRACTS = {
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.ArenaSpecFixed.listed',
                                       'AllocArena.ArenaSpecFixed.Fits']),
+    **{f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean': (
+        f'{spec}.Retain', [f'AllocArena.{spec}.loop19_ct'])
+       for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
 }
 
 # Retranslations (docs/invariant-synthesis.md, "Retranslation"), by the fixture root of the first

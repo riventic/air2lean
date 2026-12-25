@@ -36,6 +36,42 @@ def tables : AllocTables Tgt where
     (⟨some 16, 0⟩, fun a => heap_ArenaAllocator_free a.1 a.2.1 (al a.2.2.1) a.2.2.2)]
 -- END case instances
 
+-- BEGIN case instances from deinit
+section Deinit
+
+variable (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
+
+/-- The inner loop's invariant: the list from `it`. -/
+def Inv19 (l : BitVec 64) (s : heap_ArenaAllocator_deinitLocals) : FAssn :=
+  FAssn.ex fun ns : List ChildNode => ⟪s.local1 = l⟫ ⋆
+    (node.Chain CI ns s.it ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ plain))
+
+/-- The inner loop's exit. -/
+def Exit19 (l : BitVec 64) (r : heap_ArenaAllocator_deinitExit × heap_ArenaAllocator_deinitLocals) :
+    FAssn :=
+  ⟪r = (.br18, ⟨l, none⟩)⟫ ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ plain)
+
+include h in
+/-- One node given back to the child (`free` through the vtable; the refund joins the
+reservoir). -/
+theorem loop19_step (st : heap_ArenaAllocator_State) (l : BitVec 64) (s : heap_ArenaAllocator_deinitLocals) :
+    CTriple (Tgt := Tgt) (Inv19 CI l s) ((heap_ArenaAllocator_deinit.loop19 ⟨⟨CI.cctx, CI.vtp⟩, st⟩).run s)
+      (fun r => if heap_ArenaAllocator_deinit.again19 r.1 then Inv19 CI l r.2 else Exit19 CI l r) := by
+  rcases s with ⟨l', it⟩
+  unfold heap_ArenaAllocator_deinit.loop19
+  fsym [CAllocSpec.free' h, ChildAlloc.cown_refund]
+
+include h in
+theorem loop19_ct (st : heap_ArenaAllocator_State) (l : BitVec 64) (s : heap_ArenaAllocator_deinitLocals) :
+    CTriple (Tgt := Tgt) (Inv19 CI l s)
+      ((Zig.loop (heap_ArenaAllocator_deinit.loop19 ⟨⟨CI.cctx, CI.vtp⟩, st⟩)
+        heap_ArenaAllocator_deinit.again19).run s)
+      (Exit19 CI l) :=
+  CTriple.loop (Inv19 CI l) _ (loop19_step CI h st l) s
+
+end Deinit
+-- END case instances
+
 -- BEGIN case instances from retain
 /-- The child allocator read back from its bytes in the arena struct. -/
 theorem child_decode (CI : ChildAlloc) : Enc.decode CI.bytes = pure (⟨CI.cctx, CI.vtp⟩ : mem_Allocator) := by
