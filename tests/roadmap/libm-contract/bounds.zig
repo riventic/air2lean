@@ -1,17 +1,24 @@
-//! Native results for the error bound of `@sin`, `@cos` and `@tan` (`LibmBound`; bounds.py judges
-//! them). Two parts:
+//! Native results for the error bound of the eight transcendental operations (`LibmBound`; bounds.py judges
+//! them). The program does what the lines of operands.txt say, which bounds.py writes:
 //!
-//! * `sweep format op rows digest worst-operand worst-result`: every finite `f16` and `f32`, compared
-//!   with the `f64` result, whose own error (a few units of `f64`, which the `f64` rows check) is below
-//!   `2^-26` units of `f32`. The digest identifies the routine: two programs with one digest computed
-//!   the same result at every operand.
-//! * `row format op operand result`: the operands of operands.txt, which bounds.py writes.
+//! * `sweep`: `@sin`, `@cos` and `@tan` at every finite `f16` and `f32`, compared with the `f64` result, whose own
+//!   error (a few units of `f64`, which the `f64` rows check) is below `2^-26` units of `f32`. Prints
+//!   `sweep format op rows digest worst-operand worst-result`. The digest identifies the routine: two programs
+//!   with one digest computed the same result at every operand.
+//! * `family format operand`: the operations of a family (`trig`, `exp` or `log`) at one operand. Prints
+//!   `row format op operand result` for each.
 //!
 //! `sin+` and `cos+` are a `@sin` beside a `@cos` of one operand, which an optimized build can join into
 //! one call. Every operand is read at run time, so no compiler evaluates a call.
 const std = @import("std");
 
-const Op = enum { sin, cos, tan, @"sin+", @"cos+" };
+const Op = enum { sin, cos, tan, @"sin+", @"cos+", exp, exp2, log, log2, log10 };
+/// The operations of a family.
+const families = .{
+    .trig = .{ Op.sin, Op.cos, Op.tan, Op.@"sin+", Op.@"cos+" },
+    .exp = .{ Op.exp, Op.exp2 },
+    .log = .{ Op.log, Op.log2, Op.log10 },
+};
 const threads = 16;
 
 pub noinline fn both(comptime F: type, x: F) [2]F {
@@ -25,6 +32,11 @@ fn apply(comptime F: type, comptime op: Op, x: F) F {
         .tan => @tan(x),
         .@"sin+" => both(F, x)[0],
         .@"cos+" => both(F, x)[1],
+        .exp => @exp(x),
+        .exp2 => @exp2(x),
+        .log => @log(x),
+        .log2 => @log2(x),
+        .log10 => @log10(x),
     };
 }
 
@@ -82,6 +94,7 @@ fn part(comptime F: type, comptime op: Op, first: u64, out: *Sweep) void {
             .sin, .@"sin+" => @sin(@as(f64, x)),
             .cos, .@"cos+" => @cos(@as(f64, x)),
             .tan => @tan(@as(f64, x)),
+            else => comptime unreachable, // judged in `row` lines alone
         };
         const result: Bits = @bitCast(r);
         sweep.rows += 1;
@@ -105,25 +118,29 @@ fn sweepAll(comptime F: type, comptime op: Op) !void {
     std.debug.print("sweep {s} {s} {d} {x} {x} {x}\n", .{ @typeName(F), @tagName(op), all.rows, all.digest, all.operand, all.result });
 }
 
-fn row(comptime F: type, text: []const u8) !void {
+fn row(comptime F: type, comptime ops: anytype, text: []const u8) !void {
     const Bits = Encoding(F);
     var bits = try std.fmt.parseInt(Bits, text, 16);
     const operand: *volatile Bits = &bits;
-    inline for (comptime std.enums.values(Op)) |op| {
+    inline for (ops) |op| {
         const x: F = @bitCast(operand.*);
         std.debug.print("row {s} {s} {x} {x}\n", .{ @typeName(F), @tagName(op), operand.*, @as(Bits, @bitCast(apply(F, op, x))) });
     }
 }
 
 pub fn main() !void {
-    inline for (.{ f16, f32 }) |F| {
-        inline for (comptime std.enums.values(Op)) |op| try sweepAll(F, op);
-    }
     var lines = std.mem.tokenizeScalar(u8, @embedFile("operands.txt"), '\n');
     while (lines.next()) |line| {
-        inline for (.{ f16, f32, f64, f80, f128 }) |F| {
-            const name = @typeName(F) ++ " ";
-            if (std.mem.startsWith(u8, line, name)) try row(F, line[name.len..]);
+        if (std.mem.eql(u8, line, "sweep")) {
+            inline for (.{ f16, f32 }) |F| {
+                inline for (families.trig) |op| try sweepAll(F, op);
+            }
+        }
+        inline for (.{ "trig", "exp", "log" }) |family| {
+            inline for (.{ f16, f32, f64, f80, f128 }) |F| {
+                const start = family ++ " " ++ @typeName(F) ++ " ";
+                if (std.mem.startsWith(u8, line, start)) try row(F, @field(families, family), line[start.len..]);
+            }
         }
     }
 }

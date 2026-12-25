@@ -34,6 +34,21 @@ abbrev FreeCt (free : Ptr → Slice → Nat → BitVec 64 → ConcM Tgt Unit) : 
     CTriple (Tgt := Tgt) ((inv CI γ e ctx).own ⋆ (inv CI γ e ctx).granted s.ptr k φ bs)
       (free ctx s k ra) (fun _ => (inv CI γ e ctx).own ⋆ (inv CI γ e ctx).fee φ)
 
+/-- The largest node that `alloc` of `len` bytes at alignment `2 ^ k` asks the child for (the first node has
+at most `2 ^ 63` bytes): `(prev_size + @sizeOf(Node) + 16 + alignment + len) * 3 / 2`, rounded. -/
+def need (len k : Nat) : Nat := (2 ^ 63 + 2 ^ k + len + 42) * 3 / 2
+
+/-- **`alloc`** of `len` bytes at alignment `2 ^ k` for the fee `φ`: a grant of the arena, or `null` and the fee
+back (`FAllocSpec.alloc`). The arena takes every request but `len + 2 ^ k = 2 ^ 64` (`nodeFits`); its child takes what
+the arena asks for (`need`). The caller's thread (`plain`): `alloc` counts a step of the clock. -/
+abbrev AllocCt (tables : AllocTables Tgt) (alloc : Ptr → BitVec 64 → Nat → BitVec 64 → ConcM Tgt (Option Ptr)) :
+    Prop :=
+  ∀ (CI : ChildAlloc), CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv →
+    ∀ (γ e : Nat) (ctx : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac), 0 < len.toNat → k < 64 →
+      (inv CI γ e ctx).fits len.toNat k → CI.FitsUpTo (need len.toNat k) 3 →
+      CTriple (Tgt := Tgt) (((inv CI γ e ctx).own ⋆ (inv CI γ e ctx).fee φ) ⋆ plain) (alloc ctx len k ra)
+        (fun r => (inv CI γ e ctx).allocPost len.toNat k φ r ⋆ plain)
+
 /-- `resize` against the refined contract (`FAllocSpec.resize`): from the token, the client's part
 `q'` of the grant's share and the bytes a shrink releases. -/
 abbrev ResizeCt (resize : Ptr → Slice → Nat → BitVec 64 → BitVec 64 → ConcM Tgt Bool) : Prop :=
@@ -172,6 +187,17 @@ theorem remap_spec {remap : Ptr → Slice → Nat → BitVec 64 → BitVec 64 �
       (Sched.soloRun fuel (remap ctx s k n ra))
       ((inv CI γ e ctx).remapPost s.ptr k φ bs n.toNat) :=
   (hct CI γ e ctx s k n ra φ bs hlen hpos hn).toSolo fuel
+
+/-- **`alloc` meets `FAllocSpec`'s `alloc` field** for the arena invariant at every epoch, every child `CI` that
+meets its contract and takes what the arena asks for, and every depth of the one-thread reading (`AllocCt`). -/
+theorem alloc_spec {tables : AllocTables Tgt} {alloc : Ptr → BitVec 64 → Nat → BitVec 64 → ConcM Tgt (Option Ptr)}
+    (hct : AllocCt tables alloc) (CI : ChildAlloc)
+    (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv) (γ e : Nat) (ctx : Ptr) (fuel : Nat)
+    (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac) (hpos : 0 < len.toNat) (hk : k < 64)
+    (hfit : (inv CI γ e ctx).fits len.toNat k) (hchild : CI.FitsUpTo (need len.toNat k) 3) :
+    FLogic.partial.T (((inv CI γ e ctx).own ⋆ (inv CI γ e ctx).fee φ) ⋆ plain) (Sched.soloRun fuel (alloc ctx len k ra))
+      (fun r => (inv CI γ e ctx).allocPost len.toNat k φ r ⋆ plain) :=
+  (hct CI h γ e ctx len k ra φ hpos hk hfit hchild).toSolo fuel
 
 /-! ## `reset`, for every translation -/
 

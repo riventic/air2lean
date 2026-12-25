@@ -1514,6 +1514,8 @@ jobs:
           bash tests/roadmap/loop-tactics/counted/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Counted.log"
           # Searches over a region's items (std.mem.findSentinel), the prefix family (P09).
           bash tests/roadmap/loop-tactics/search/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Search.log"
+          # Loops that offer the rest of a slice to a call, the offer family (P09).
+          bash tests/roadmap/loop-tactics/offer/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Offer.log"
 
       # P09 retranslation: the clients of the generated loop invariants, translated by the other
       # Zig versions and with permuted struct fields, need a regeneration and no hand edit.
@@ -2972,8 +2974,9 @@ jobs:
             cancel-take-no-stop request-no-stop requests-together requests-in-spawn-order \
             awaiter-not-recorded take-ignores-awaiter add-ignores-awaiter empty-group-awaited \
             awaiter-never-ends awaiter-ends-before-joins awaiter-kept-on-cancel any-end-clears-awaiter \
-            add-not-counted task-start-not-recorded empty-load-not-recorded take-flag-not-recorded \
-            take-state-not-recorded task-end-not-recorded task-end-not-seen clear-not-recorded
+            add-not-counted task-start-not-recorded token-not-loaded take-flag-not-recorded \
+            take-state-not-recorded task-end-not-recorded group-not-cleared any-handle-is-a-token \
+            token-need-not-fit token-of-first-task uncounted-task-may-end
 
       # Qualify the complete Zig 0.16.0 Linux translation selected above. The explicit
       # assembly/libm policy is reviewed for this profile and the pinned Lean release.

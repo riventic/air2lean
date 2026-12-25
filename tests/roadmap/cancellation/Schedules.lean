@@ -12,14 +12,15 @@ fails), and its set of results is compared with the exact expected set.
 
 The parameters `Points` name each scheduling point of `Io.Group.await` and `Io.Group.cancel`, and
 `Clauses` each clause of the group's awaiter: std asserts that a group has at most one. With all of
-them the operations are the model's (`await_model`, `cancel_model`, `concurrent_model`, `defer_model`), and each mutant drops
+them the operations are the model's (`await_model`, `cancel_model`, `concurrent_model`, `defer_model`,
+`groupTask_model`), and each mutant drops
 one: a scheduling point less loses results; a clause less accepts a program that std stops at an
-assertion, or rejects a correct one. `Accesses` names each access of std to the group's bytes that the
-model records: one less accepts a data race. `before` is the model without any of them, `noAwaiter`
-the one without the clauses and the accesses.
+assertion, or rejects a correct one. `Accesses` names each access of std to the group's bytes, and each
+test of their value: one less accepts a data race or a group that is none. `before` is the model
+without any of them, `noAwaiter` the one without the clauses and the accesses.
 
 `native.zig` has the clients `cancelResult`, `cancelOrder` and `awaitForwards` as Zig code, `awaiters.zig`
-the ones of the awaiter, `races.zig` the ones of the accesses.
+the ones of the awaiter, `races.zig` the ones of the accesses, `values.zig` the ones of the value.
 
 Run with `lake env lean --run tests/roadmap/cancellation/Schedules.lean`.
 -/
@@ -55,13 +56,14 @@ inductive End where
   | never
   deriving DecidableEq
 
-/-- The accesses to the group's bytes (`ZigLean/Mem/Thread.lean`, §`Io.Group`). -/
+/-- The accesses to the group's bytes and the tests of their value (`ZigLean/Mem/Thread.lean`,
+§`Io.Group`). -/
 structure Accesses where
   /-- `async` and `concurrent` count the task. -/
   count : Bool := true
   /-- The task's load when it starts. -/
   start : Bool := true
-  /-- The load of an await or a cancel without a task. -/
+  /-- The other operations load the token; else they take it from the group's record. -/
   load : Bool := true
   /-- An await or a cancel with tasks sets its flag. -/
   flag : Bool := true
@@ -69,13 +71,20 @@ structure Accesses where
   state : Bool := true
   /-- The task's `fetchSub` when it ends. -/
   leave : Bool := true
-  /-- The awaiter has seen each `fetchSub`. -/
-  sees : Bool := true
   /-- The awaiter's plain write of the token at its end. -/
   clear : Bool := true
+  /-- A handle of another kind is no token; else it is the null one. -/
+  kind : Bool := true
+  /-- The token must fit the group's record. -/
+  fits : Bool := true
+  /-- A task that ends was counted. -/
+  counted : Bool := true
+  /-- Each new task changes the token: it names the last task. Else it names the first one. -/
+  last : Bool := true
 
 /-- The model without the accesses. -/
-def Accesses.none : Accesses := ⟨false, false, false, false, false, false, false, false⟩
+def Accesses.none : Accesses :=
+  ⟨false, false, false, false, false, false, false, false, false, false, false⟩
 
 structure Clauses where
   /-- The take records the calling thread as the group's awaiter. -/
@@ -138,27 +147,41 @@ def on (b : Bool) (x : MemM Unit) : MemM Unit :=
   | true => x
   | false => pure ()
 
-def addAccess (a : Accesses) (g : Ptr) (tid : ThreadId) : MemM Unit := do
-  on a.count do Thread.groupToken (← get).current g .atomicWrite
-  on a.start (Thread.groupToken tid g .atomicRead)
+/-- `Thread.groupToken`. -/
+def token (a : Accesses) (g : Ptr) : MemM (Option ThreadId) := do
+  match ← StateT.lift (handleOfBytes 8 (← loadBytes g 8 8 .atomicRead)) with
+  | .ioGroup => pure none
+  | .ioGroupBusy u => pure (some u)
+  | _ => if a.kind then throw .unspecified else pure none
 
-def takeAccess (a : Accesses) (g : Ptr) (empty : Bool) : MemM Unit := do
-  let t := (← get).current
-  if empty then on a.load (Thread.groupToken t g .atomicRead)
-  else
-    on a.flag (Thread.groupToken t g .atomicWrite)
-    on a.state (Thread.accessAs t (g.add 8) 8 8 .write)
+/-- The token that fits the tasks of a group. -/
+def tokenOf (a : Accesses) (tasks : Array ThreadId) : Option ThreadId :=
+  match a.last with
+  | true => tasks.back?
+  | false => tasks[0]?
 
-def leave (a : Accesses) (g : Ptr) : List ThreadId → MemM Unit
-  | [] => pure ()
-  | tid :: rest => do
-    on a.leave (Thread.groupToken tid g .atomicWrite)
-    on a.sees do acquireClock ((← get).clocks[tid]!)
-    leave a g rest
+/-- `Thread.groupTokenOk`. -/
+def tokenOk (a : Accesses) (g : Ptr) : MemM (Option ThreadId) := do
+  if a.load then
+    let t ← token a g
+    if a.fits && t != tokenOf a ((← get).groupTasks g) then throw .illegal
+    pure t
+  else pure (tokenOf a ((← get).groupTasks g))
 
-def doneAccess (a : Accesses) (g : Ptr) (tids : Array ThreadId) : MemM Unit := do
-  leave a g tids.toList
-  if !tids.isEmpty then on a.clear do Thread.groupToken (← get).current g .write
+/-- `ConcM.groupTask`. -/
+def groupTask (a : Accesses) (g : Ptr) (body : ConcM Tgt Unit) : ConcM Tgt Unit := do
+  ConcM.liftMem (on a.start (discard (token a g)))
+  body
+  ConcM.liftMem (on a.leave do
+    let t ← token a g
+    if a.counted && t.isNone then throw .illegal
+    storeBytes g 8 (groupTokenBytes t) .atomicWrite)
+
+theorem groupTask_model (g : Ptr) (body : ConcM Tgt Unit) :
+    groupTask {} g body = ConcM.groupTask g body := rfl
+
+def doneAccess (a : Accesses) (g : Ptr) (tids : Array ThreadId) : MemM Unit :=
+  if !tids.isEmpty then on a.clear (storeBytes g 8 (groupTokenBytes none)) else pure ()
 
 /-- `Thread.groupDone` with the accesses `s.clauses.accesses`. -/
 def endCall (s : Points) (g : Ptr) (tids : Array ThreadId) : MemM Unit := do
@@ -167,7 +190,10 @@ def endCall (s : Points) (g : Ptr) (tids : Array ThreadId) : MemM Unit := do
 
 def take (s : Points) (g : Ptr) : MemM (Array ThreadId) := do
   if s.clauses.takeChecks && (← get).groupAwaited g then throw .illegal
-  takeAccess s.clauses.accesses g ((← get).groupTasks g).isEmpty
+  let t ← tokenOk s.clauses.accesses g
+  if t.isSome then
+    on s.clauses.accesses.flag (storeBytes g 8 (groupTokenBytes t) .atomicWrite)
+    on s.clauses.accesses.state (storeBytes (g.add 8) 8 groupStateBytes .write)
   let m ← get
   let tids := m.groupTasks g
   let awaiter : Array (Ptr × GroupEntry) :=
@@ -178,9 +204,11 @@ def take (s : Points) (g : Ptr) : MemM (Array ThreadId) := do
 
 def add (s : Points) (g : Ptr) (tid : ThreadId) : MemM Unit := do
   if s.clauses.addChecks && (← get).groupAwaited g then throw .illegal
-  addAccess s.clauses.accesses g tid
-  let m ← get
-  set { m with scOff := m.scOffIf true, groups := m.groups.push (g, .task tid) }
+  let t ← tokenOk s.clauses.accesses g
+  on s.clauses.accesses.count
+    (storeBytes g 8 (groupTokenBytes (some (if s.clauses.accesses.last then tid else t.getD tid)))
+      .atomicWrite)
+  modify fun m => { m with scOff := m.scOffIf true, groups := m.groups.push (g, .task tid) }
 
 /-- The end of the awaiter right after the take, in the mutant that has it there. -/
 def doneEarly (s : Points) (g : Ptr) : MemM Unit :=
@@ -229,13 +257,10 @@ theorem take_model (g : Ptr) :
   have h : take {} g = Thread.groupTake g := rfl
   simp only [h, doneEarly, pure_bind, bind_pure]
 
-theorem leave_model (g : Ptr) : ∀ tids, leave {} g tids = Thread.groupLeave g tids
-  | [] => rfl
-  | tid :: rest => by simp only [leave, Thread.groupLeave, leave_model g rest]; rfl
-
 theorem done_model (g : Ptr) (tids : Array ThreadId) (canceled : Bool) :
     done {} g tids canceled = Thread.groupDone g tids := by
-  simp only [done, endCall, doneAccess, leave_model]; rfl
+  simp only [done, endCall, doneAccess, on, Thread.groupDone]
+  split <;> simp only [pure_bind]
 
 /-- With every scheduling point and clause, the parametric operations are the model's. -/
 theorem await_model (g : Ptr) (io : Io) : (await {} g io : CM Tgt σ _) = groupAwaitC g io := by
@@ -339,34 +364,52 @@ inductive Task where
   | readThenSet (p y : Ptr)
   /-- `readThenSet` once it sees `x`. -/
   | readAfter (p x y : Ptr)
+  /-- Sets `x`, then ends the program with `overflow` if it does not see `y`. -/
+  | setThenNeed (x y : Ptr)
 
-abbrev M := CM Task Unit
+/-- What a thread runs: a task, of the group at `group` if there is one. -/
+structure Target where
+  group : Option Ptr
+  task : Task
+
+abbrev M := CM Target Unit
 
 def word (v : BitVec 32) : M Ptr := do
   let p ← callMC (alloc .heap 4 4)
   callMC (store 4 p v)
   pure p
 
-def group : M Ptr := callMC (alloc .stack 16 8)
+/-- A group that is `undefined`. -/
+def undefGroup : M Ptr := callMC (alloc .stack 16 8)
+
+def reset (g : Ptr) : M Unit := callMC (store 8 g IoGroup.init)
+
+def group : M Ptr := do
+  let g ← undefGroup
+  reset g
+  pure g
 
 def set (x : Ptr) (ord : AtomicOrder := .release) : M Unit := atomicStoreC ord 4 x (1 : BitVec 32)
 
 def isSet (x : Ptr) (ord : AtomicOrder := .acquire) : M Bool := do
   pure ((← atomicLoadC (n := 32) ord 4 x) == 1)
 
-def concurrent (s : Points) (g : Ptr) (t : Task) : M Unit := discard (concurrentWith s g ⟨⟩ t)
+def concurrent (s : Points) (g : Ptr) (t : Task) : M Unit :=
+  discard (concurrentWith s g ⟨⟩ ⟨some g, t⟩)
+
+def defer (s : Points) (g : Ptr) (t : Task) : M Unit := deferWith s g ⟨⟩ ⟨some g, t⟩
 
 def finish (s : Points) (g : Ptr) : How → M Unit
   | .await => discard (await s g ⟨⟩)
   | .cancel => cancel s g ⟨⟩
 
-def thread (t : Task) : M ThreadId := do
-  match ← spawnC t with
+def thread (t : Task) (group : Option Ptr := none) : M ThreadId := do
+  match ← spawnC ⟨group, t⟩ with
   | .ok u => pure u
   | .error _ => callMC (throw .deadlock) -- not with `SpawnPolicy.available`
 
 def addJoined (s : Points) (g : Ptr) : M Unit := do
-  let u ← thread .idle
+  let u ← thread .idle g
   callMC (add s g u)
   joinC u
 
@@ -376,6 +419,10 @@ def use (s : Points) (g : Ptr) : Use → M Unit
     finish s g how
   | .empty how => finish s g how
   | .add => addJoined s g
+
+/-- A plain copy of a group's 16 bytes, of any value. -/
+def copyBytes (g h : Ptr) : M Unit :=
+  callMC (do storeBytes h 8 (← loadBytes g 16 8 .read) .write)
 
 def readThenSet (p y : Ptr) : M Unit := do
   callMC (loadDiscardBytes 8 8 p)
@@ -394,7 +441,7 @@ def body (s : Points) : Task → M Unit
     set x
     discard (await s g ⟨⟩)
   | .deferrer g x r => do
-    deferWith s g ⟨⟩ (.raiseThenPoint x r)
+    defer s g (.raiseThenPoint x r)
     discard (await s g ⟨⟩)
   | .raiseThenPoint x r => do
     set x
@@ -431,7 +478,7 @@ def body (s : Points) : Task → M Unit
     if ← isSet y then callMC (store 4 r (1 : BitVec 32))
   | .addAfter g x y z r => do
     if ← isSet x then
-      let u ← thread .idle
+      let u ← thread .idle g
       callMC (add s g u)
       set y
       if ← isSet z then
@@ -455,8 +502,14 @@ def body (s : Points) : Task → M Unit
   | .readThenSet p y => readThenSet p y
   | .readAfter p x y => do
     if ← isSet x then readThenSet p y
+  | .setThenNeed x y => do
+    set x
+    if !(← isSet y) then callMC (throw .overflow)
 
-def dispatch (s : Points) (t : Task) : ConcM Task Unit := (body s t).run' ()
+def dispatch (s : Points) (t : Target) : ConcM Target Unit :=
+  match t.group with
+  | some g => groupTask s.clauses.accesses g ((body s t.task).run' ())
+  | none => (body s t.task).run' ()
 
 def result (r : Ptr) : M (BitVec 32) := callMC (load (BitVec 32) 4 r)
 
@@ -479,7 +532,7 @@ def cancelResult (s : Points) : M (BitVec 32) := do
 def cancelDeferred (s : Points) : M (BitVec 32) := do
   let r ← word 0
   let g ← group
-  deferWith s g ⟨⟩ (.canceledTo7 r)
+  defer s g (.canceledTo7 r)
   cancel s g ⟨⟩
   result r
 
@@ -525,13 +578,11 @@ def lateAdd (useAwait : Bool) (s : Points) : M (BitVec 32) := do
   let r ← word 0
   let x ← word 0
   let g ← group
-  match ← spawnC (.adder g x) with
-  | .error _ => pure 99
-  | .ok u =>
-    set x
-    if useAwait then discard (await s g ⟨⟩) else cancel s g ⟨⟩
-    joinC u
-    result r
+  let u ← thread (.adder g x)
+  set x
+  if useAwait then discard (await s g ⟨⟩) else cancel s g ⟨⟩
+  joinC u
+  result r
 
 /-! ### Clients of the awaiter
 
@@ -541,7 +592,7 @@ A deferred task runs only once an await or a cancel has taken it, so it is insid
 def twoAwaiters (first second : How) (s : Points) : M (BitVec 32) := do
   let r ← word 0
   let g ← group
-  deferWith s g ⟨⟩ (.startsFinisher second g r)
+  defer s g (.startsFinisher second g r)
   finish s g first
   result r
 
@@ -549,7 +600,7 @@ def twoAwaiters (first second : How) (s : Points) : M (BitVec 32) := do
 def insideTask (first second : How) (s : Points) : M (BitVec 32) := do
   let r ← word 0
   let g ← group
-  deferWith s g ⟨⟩ (.finisher second g r)
+  defer s g (.finisher second g r)
   finish s g first
   result r
 
@@ -560,7 +611,7 @@ def tasksEnded (first second : How) (s : Points) : M (BitVec 32) := do
   let x ← word 0
   let g ← group
   let u ← thread (.finisherAfter second g x r)
-  deferWith s g ⟨⟩ (.setFlag x)
+  defer s g (.setFlag x)
   finish s g first
   joinC u
   result r
@@ -576,7 +627,7 @@ def addWhileAwaited (first : How) (s : Points) : M (BitVec 32) := do
   let z ← word 0
   let g ← group
   let u ← thread (.addAfter g x y z r)
-  deferWith s g ⟨⟩ (.setThenSee x y q)
+  defer s g (.setThenSee x y q)
   finish s g first
   set z
   joinC u
@@ -586,7 +637,7 @@ def addWhileAwaited (first : How) (s : Points) : M (BitVec 32) := do
 def addInside (first : How) (s : Points) : M (BitVec 32) := do
   let r ← word 0
   let g ← group
-  deferWith s g ⟨⟩ (.addInside g r)
+  defer s g (.addInside g r)
   finish s g first
   result r
 
@@ -625,7 +676,7 @@ def emptyAwaitEnds (first : How) (s : Points) : M (BitVec 32) := do
   let x ← word 0
   let g ← group
   let u ← thread (.awaitThenSet g x)
-  deferWith s g ⟨⟩ (.finisherAfter .await g x r)
+  defer s g (.finisherAfter .await g x r)
   finish s g first
   joinC u
   result r
@@ -650,7 +701,18 @@ def resetEarly (s : Points) : M (BitVec 32) := do
   let x ← word 0
   let g ← group
   concurrent s g (.see x r)
-  callMC (store 8 g IoGroup.init)
+  reset g
+  set x
+  discard (await s g ⟨⟩)
+  result r
+
+/-- `main` moves the group out and back while its task runs, before the task's end. -/
+def moveEarly (s : Points) : M (BitVec 32) := do
+  let r ← word 0
+  let x ← word 0
+  let g ← group
+  concurrent s g (.see x r)
+  copyBytes g g
   set x
   discard (await s g ⟨⟩)
   result r
@@ -703,8 +765,100 @@ def deadGroup (how : How) (s : Points) : M (BitVec 32) := do
 /-- The group's block has 8 bytes. -/
 def shortGroup (how : How) (s : Points) : M (BitVec 32) := do
   let g ← callMC (alloc .stack 8 8)
+  callMC (storeBytes g 8 (groupTokenBytes none))
   use s g (.own how)
   pure 0
+
+/-- `main` reads the token once it has seen the last thing that the task does, and then ends the
+program: nobody awaits the group. -/
+def unawaited (s : Points) : M (BitVec 32) := do
+  let x ← word 0
+  let g ← group
+  concurrent s g (.setFlag x)
+  if ← isSet x then callMC (loadDiscardBytes 8 8 g)
+  callMC (throw .panic)
+
+/-! ### Clients of the group's value -/
+
+/-- Uses the group at `g` with a task that adds 1 to `r`. -/
+def bumpIn (s : Points) (how : How) (g r : Ptr) : M Unit := do
+  concurrent s g (.bump r)
+  finish s g how
+
+/-- `main` uses a group after `write` has set its bytes: `.own` with a task, `.empty` without. -/
+def written (write : Ptr → M Unit) (u : Use) (s : Points) : M (BitVec 32) := do
+  let g ← undefGroup
+  write g
+  use s g u
+  pure 0
+
+/-- `main` copies a group without tasks, also one that it has used, and uses both. -/
+def copyIdle (used : Bool) (how : How) (s : Points) : M (BitVec 32) := do
+  let r ← word 0
+  let g ← group
+  if used then bumpIn s how g r
+  let h ← undefGroup
+  callMC (do store 8 h (← load IoGroup 8 g))
+  bumpIn s how h r
+  bumpIn s how g r
+  result r
+
+/-- `main` finishes a copy of a group with a task, then the group. The task waits for `main` to have the
+copy, which then does not race with the task's end; a run in which it does not wait ends with
+`overflow`. -/
+def copyBusy (copy : Ptr → Ptr → M Unit) (how : How) (s : Points) : M (BitVec 32) := do
+  let x ← word 0
+  let y ← word 0
+  let g ← group
+  let h ← undefGroup
+  concurrent s g (.setThenNeed x y)
+  copy g h
+  set y
+  finish s h how
+  finish s g how
+  pure 0
+
+/-- `main` copies its group with one task, adds another one and writes the copy back, which takes the new
+task out of the count. The tasks wait for `main` to have done that, and `main` for each to have started, so
+nothing races; a run in which one does not wait ends with `overflow`. -/
+def staleCopy (how : How) (s : Points) : M (BitVec 32) := do
+  let y ← word 0
+  let g ← group
+  let h ← undefGroup
+  let start : M Unit := do
+    let x ← word 0
+    concurrent s g (.setThenNeed x y)
+    if !(← isSet x) then callMC (throw .overflow)
+  start
+  copyBytes g h
+  start
+  copyBytes h g
+  set y
+  finish s g how
+  pure 0
+
+/-- `main` stores `Io.Group.init` in its group after each call. -/
+def resetBetween (how : How) (s : Points) : M (BitVec 32) := do
+  let r ← word 0
+  let g ← group
+  for _ in [0, 1] do
+    bumpIn s how g r
+    reset g
+  result r
+
+/-- `main` stores `Io.Group.init` in the group between two steps of its task, without a race, and ends
+the program with `panic`; a run in which one of them does not wait for the other ends with
+`overflow`. -/
+def resetRunning (s : Points) : M (BitVec 32) := do
+  let x ← word 0
+  let y ← word 0
+  let g ← group
+  concurrent s g (.setThenNeed x y)
+  if !(← isSet x) then callMC (throw .overflow)
+  reset g
+  set y
+  yieldC
+  callMC (throw .panic)
 
 /-- The first test of `Io.futexWait` without (`stop = false`, the model) and with a scheduling
 point before it: `r` gets 2 if the wait is canceled, plus 1 if the next point is. -/
@@ -729,6 +883,9 @@ def expect (name : String) (s : Points) (client : Points → M (BitVec 32)) (wan
   unless got == want do throw (IO.userError s!"{name}: expected {want}")
 
 def illegal : String := reprStr Error.illegal
+def unspecified : String := reprStr Error.unspecified
+def panic : String := reprStr Error.panic
+def overflow : String := reprStr Error.overflow
 
 /-- The model, and the model before the scheduling points: every client lost a result. -/
 def model : IO Unit := do
@@ -785,18 +942,20 @@ def awaiters : IO Unit := do
   for s in [{}, noAwaiter] do expect "againAfterCanceled" s againAfterCanceled ["1", "2"]
 
 /-- Each mutant drops one clause of the awaiter. The named client then has other results than in
-`awaiters`, so that check rejects the mutant. -/
+`awaiters`, so that check rejects the mutant. The ones that accept a second awaiter or a late task
+(`unread`) take the token from the record: a group with an awaiter records no task, but its bytes have
+the token of a group with tasks, so the token's test alone rejects these clients. -/
 def awaiterMutants : IO Unit := do
+  let unread (c : Clauses) : Points := { clauses := { c with accesses := { load := false } } }
   pairs "awaiter-not-recorded" noAwaiter twoAwaiters ["1"]
-  pairs "take-ignores-awaiter" { clauses := { takeChecks := false } } twoAwaiters ["1"]
-  each "add-ignores-awaiter" { clauses := { addChecks := false } } addInside ["1"]
+  pairs "take-ignores-awaiter" (unread { takeChecks := false }) twoAwaiters ["1"]
+  each "add-ignores-awaiter" (unread { addChecks := false }) addInside ["1"]
   each "empty-group-awaited" { clauses := { emptyFree := false } } (emptyGroup · .await) ["1", illegal]
   pairs "awaiter-never-ends" { clauses := { ends := .never } } again [illegal]
-  pairs "awaiter-ends-before-joins" { clauses := { ends := .beforeJoins } } twoAwaiters ["1"]
+  pairs "awaiter-ends-before-joins" (unread { ends := .beforeJoins }) twoAwaiters ["1"]
   expect "awaiter-kept-on-cancel" { clauses := { ends := .unlessCanceled } } againAfterCanceled
     ["1", illegal]
-  each "any-end-clears-awaiter" { clauses := { ends := .anyThread } } emptyAwaitEnds
-    ["1", illegal]
+  each "any-end-clears-awaiter" (unread { ends := .anyThread }) emptyAwaitEnds ["0", "1", illegal]
   IO.println "awaiter mutants: each changed a result"
 
 /-- The accesses to the group's bytes: two uses without a happens-before edge race when one of them has a
@@ -815,7 +974,9 @@ def races : IO Unit := do
     expect s!"handOver, {first.name}, {second.name}" {} (handOver true first second) ["0", "1"]
   for (name, client, all, old) in ([
       ("resetEarly", resetEarly, [illegal], ["0", "1"]),
+      ("moveEarly", moveEarly, [illegal], ["0", "1"]),
       ("readAtEnd", readAtEnd, ["0", illegal], ["0", "1"]),
+      ("unawaited", unawaited, [illegal, panic], [panic]),
       ("readBesideAdd", readBesideAdd, [illegal], ["0", "1"]),
       ("readBesideAwait, token", readBesideAwait 0, ["0", illegal], ["0", "1"]),
       ("readBesideAwait, state", readBesideAwait 8, ["0", illegal], ["0", "1"]),
@@ -827,20 +988,53 @@ def races : IO Unit := do
     expect name {} client all
     expect s!"{name}, no accesses" noAwaiter client old
 
-/-- Each mutant drops one access, or the edge from a task's end to the awaiter. The named client then
-has other results than in `races` and `awaiters`. -/
+/-- The group's value: std uses the token that is in the group's bytes. A group of `Io.Group.init`, one
+that a call has finished and a copy of either have no tasks, and the program may use them. Bytes that
+are no token are `.unspecified`. A token that does not fit the tasks of the group is `.illegal`: natively a
+call for a copy of a group with tasks never returns, and a task that ends in a group without tasks stops
+at an assertion. The model without the accesses takes each of these groups for one without tasks. -/
+def values : IO Unit := do
+  let uses := hows.map Use.own ++ hows.map Use.empty
+  for u in uses do
+    for (name, write) in ([
+        ("undefined", fun _ => pure ()),
+        ("zeros", fun g => callMC (store 8 g (0 : BitVec 128))),
+        ("integer", fun g => callMC (store 8 g (1 : BitVec 128))),
+        ("other handle", fun g => callMC (store 8 g (⟨⟩ : Io)))] : List (String × (Ptr → M Unit))) do
+      expect s!"{name} group, {u.name}" {} (written write u) [unspecified]
+      expect s!"{name} group, {u.name}, no accesses" noAwaiter (written write u) ["0"]
+    expect s!"group, {u.name}" {} (written reset u) ["0"]
+  for (s, name) in [(({} : Points), ""), (noAwaiter, ", no accesses")] do
+    for used in [false, true] do
+      each s!"copyIdle, used = {used}{name}" s (copyIdle used) [if used then "3" else "2"]
+    each s!"resetBetween{name}" s resetBetween ["2"]
+  let typed (g h : Ptr) : M Unit := callMC (do store 8 h (← load IoGroup 8 g))
+  each "copyBusy" {} (copyBusy copyBytes) [illegal, overflow]
+  each "copyBusy, typed" {} (copyBusy typed) [unspecified]
+  for copy in [copyBytes, typed] do
+    each "copyBusy, no accesses" noAwaiter (copyBusy copy) ["0", overflow]
+  each "staleCopy" {} staleCopy [illegal, overflow]
+  each "staleCopy, no accesses" noAwaiter staleCopy ["0", overflow]
+  expect "resetRunning" {} resetRunning [illegal, overflow, panic]
+  expect "resetRunning, no accesses" noAwaiter resetRunning [overflow, panic]
+
+/-- Each mutant drops one access, or one test of the group's value. The named client then
+has other results than in `races`, `values` and `awaiters`. -/
 def accessMutants : IO Unit := do
   let without (a : Accesses) : Points := { clauses := { accesses := a } }
-  expect "add-not-counted" (without { count := false }) readBesideAdd ["1", illegal]
-  expect "task-start-not-recorded" (without { start := false }) resetEarly ["1", illegal]
-  expect "empty-load-not-recorded" (without { load := false })
+  each "add-not-counted" (without { count := false }) (again · .await) [illegal]
+  expect "task-start-not-recorded" (without { start := false }) moveEarly ["1", illegal]
+  expect "token-not-loaded" (without { load := false })
     (handOver true (.own .await) (.empty .await)) ["0", "1"]
   expect "take-flag-not-recorded" (without { flag := false }) (readBesideAwait 0) ["0", "1", illegal]
   expect "take-state-not-recorded" (without { state := false }) (readBesideAwait 8) ["0", "1"]
-  expect "task-end-not-recorded" (without { leave := false }) readAtEnd ["0", "1"]
-  expect "task-end-not-seen" (without { sees := false }) againAfterCanceled [illegal]
-  expect "clear-not-recorded" (without { clear := false })
-    (handOver true (.own .await) (.empty .await)) ["0", "1"]
+  expect "task-end-not-recorded" (without { leave := false }) unawaited [panic]
+  each "group-not-cleared" (without { clear := false }) (again · .await) [illegal]
+  expect "any-handle-is-a-token" (without { kind := false })
+    (written (fun g => callMC (store 8 g (⟨⟩ : Io))) (.own .await)) ["0"]
+  each "token-need-not-fit" (without { fits := false }) (copyBusy copyBytes) ["0", overflow]
+  each "token-of-first-task" (without { last := false }) staleCopy ["0", overflow]
+  expect "uncounted-task-may-end" (without { counted := false }) resetRunning [overflow, panic]
   IO.println "access mutants: each changed a result"
 
 /-- Each mutant drops one scheduling point, or the free order of the requests. The named client
@@ -877,6 +1071,7 @@ def main : IO Unit := do
   awaiters
   awaiterMutants
   races
+  values
   accessMutants
 
 end Cancel.Schedules
