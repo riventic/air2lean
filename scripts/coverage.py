@@ -356,7 +356,6 @@ def golden_paths(version, os_name):
 # in NON_COMPILER_AIR with the reason it is not compiler evidence.
 COMPILER_FIXTURE_ROOTS = {
     'tests/roadmap/thread-tuples/air/{version}': 'tests/roadmap/thread-tuples/provenance.json',
-    'tests/roadmap/try-pointers/air/{version}': 'tests/roadmap/try-pointers/provenance.json',
     'tests/roadmap/bitops/qualified/{version}/air': 'tests/roadmap/bitops/qualified/0.16.0/manifest.json',
     'tests/roadmap/spawn-failure/air/{version}': 'tests/roadmap/spawn-failure/air/provenance.json',
     'tests/roadmap/thread-locals/air/{version}': 'tests/roadmap/thread-locals/README.md',
@@ -392,12 +391,11 @@ def manifest_roots():
 NON_COMPILER_AIR = {
     'tests/roadmap/undef-operands/air': 'hand-written AIR in the exporter schema (README)',
     'tests/roadmap/global-init/air': 'hand-written AIR in the exporter schema (README)',
-    'tests/roadmap/undef-locals/air': 'hand-written AIR in the exporter schema (README)',
-    'tests/roadmap/aggregate-casts/air-handwritten': 'earlier hand-written AIR in the exporter schema (README)',
+    'tests/roadmap/aggregate-casts/air-fast/{version}':
+        'ReleaseFast export (unqualified build mode, check.sh); not coverage evidence',
     'tests/roadmap/packed-fields/air': 'hand-written AIR in the exporter schema (README)',
     'tests/roadmap/packed-casts/air-handwritten':
         'hand-written AIR of the zero-bit `bitcast`, which Sema folds and no compiler emits (README)',
-    'tests/roadmap/try-pointers/aliases/air': 'hand-written AIR (provenance.json air_origin; the compiler export is aliases/air-fresh)',
     'tests/roadmap/error-width/air': 'hand-written AIR per error-code width (make-fixtures.py, README)',
     'tests/roadmap/asm-effects/air': 'hand-written AIR in the exporter schema (README)',
     'tests/roadmap/const-bases/air': 'hand-written AIR in the exporter schema (README)',
