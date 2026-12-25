@@ -252,6 +252,10 @@ const Shape = enum {
     div_exact,
     rem,
     mod,
+    // The divisor is a power of two, and the dividend has a second use, `p` (E7 of
+    // docs/architecture-audit/2026-12-08-f03-envelope.md).
+    rem_two,
+    mod_two,
     reduce_add,
     reduce_mul,
     reduce_min,
@@ -343,7 +347,11 @@ fn region(comptime shape: Shape, comptime T: type, in: [*]const Word, out: [*]Wo
         @rem(a, b)
     else if (shape == .mod)
         @mod(a, b)
-    else if (shape == .reduce_add)
+    else if (shape == .rem_two or shape == .mod_two) blk: {
+        const p = a / 3.0;
+        put(T, out, 1, p);
+        break :blk if (shape == .rem_two) @rem(p - 1.0, 8.0) else @mod(p - 1.0, 8.0);
+    } else if (shape == .reduce_add)
         @reduce(.Add, x)
     else if (shape == .reduce_mul)
         @reduce(.Mul, x)

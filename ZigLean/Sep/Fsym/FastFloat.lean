@@ -76,6 +76,11 @@ private theorem andThen {α β : Type} {φ : α → Prop} {c : MemM α} {f : α 
     (hc : FTotalTriple P c (fun r => ⟪φ r⟫ ⋆ P)) (hf : ∀ v, φ v → FTotalTriple P (f v) Q) :
     FTotalTriple P (c >>= f) Q := hc.bind fun v => FTotalTriple.lift (hf v)
 
+/-- A weaker fact about the result. -/
+private theorem weaken {α : Type} {φ ψ : α → Prop} {c : MemM α} (hc : FTotalTriple P c (fun r => ⟪φ r⟫ ⋆ P))
+    (h : ∀ v, φ v → ψ v) : FTotalTriple P c (fun r => ⟪ψ r⟫ ⋆ P) :=
+  hc.post fun v _ hr => have ⟨h1, h2⟩ := sep_lift.mp hr; sep_lift.mpr ⟨h v h1, h2⟩
+
 /-- The check that an expression fits, then the rest. -/
 private theorem fit {β : Type} {e : FExpr fmt} {f : FExpr fmt → MemM β} {Q : β → FAssn} (h : e.Fits)
     (hf : FTotalTriple P (f e) Q) : FTotalTriple P (liftM (Float.fastFit e) >>= f) Q := by
@@ -129,46 +134,62 @@ neighbour. -/
 
 /-! ### Remainders -/
 
-private theorem fastRemPick {a b : FExpr fmt} (ha : a.Fits) (hb : b.Fits) (h0 : b.err < b.real.abs) :
-    FTotalTriple P (Float.fastRemPick a b)
-      (fun r => ⟪∃ x y, a.Permitted x ∧ b.Permitted y ∧ r = x.rem y ∧ (FExpr.leaf r).Fits⟫ ⋆ P) := by
-  unfold Float.fastRemPick
-  refine andThen (fastObserve ha) fun x hx => andThen (fastObserve hb) fun y hy => ?_
-  obtain ⟨p, hp, -⟩ := id hx
-  obtain ⟨q, hq, -⟩ := id hy
-  have hq0 := hy.ne_zero h0 hq
-  have he : y.eq (Float.zero false) = false := by
-    obtain ⟨_, _, _, hc, rfl⟩ := exists_finite_of_toRat? hq
-    simp [Float.eq, hc, classify_zero, finiteToRat_zero, hq0]
-  rw [he]
-  exact done ⟨x, y, hx, hy, rfl, FExpr.fits_leaf (toRat?_rem hp hq hq0)⟩
+/-- The value of a flagged remainder of `a` by the float `y`: the exact remainder of some permitted dividend,
+or, for a power of two, the expression `a - t·y` for some permitted quotient truncated to `t`. -/
+def _root_.Zig.FExpr.RemBy (a : FExpr fmt) (y : Float fmt) (r : FExpr fmt) : Prop :=
+  (∃ x, a.Permitted x ∧ r = .leaf (x.rem y)) ∨
+    y.isPow2 = true ∧ ∃ q, (FExpr.div a (.leaf y)).Permitted q ∧ r = .sub a (.mul (.leaf q.trunc) (.leaf y))
 
-/-- **A flagged `@rem`** is the exact remainder of some permitted operands (`toRat?_rem`). The divisor's
-envelope must exclude zero. -/
-@[fsym] theorem fastRem {a b : FExpr fmt} (ha : a.Fits) (hb : b.Fits) (h0 : b.err < b.real.abs) :
-    FTotalTriple P (Float.fastRem a b)
-      (fun r => ⟪∃ x y, a.Permitted x ∧ b.Permitted y ∧ r = .leaf (x.rem y) ∧ r.Fits⟫ ⋆ P) :=
-  fit ha <| fit hb <| andThen (fastRemPick ha hb h0) fun _ ⟨x, y, hx, hy, hr, hf⟩ =>
-    done ⟨x, y, hx, hy, congrArg _ hr, hf⟩
+/-- The premise of a divisor `y` that is a power of two: the steps of `a - trunc(a / y)·y` fit. -/
+def _root_.Zig.FExpr.RemFits (a : FExpr fmt) (y : Float fmt) : Prop :=
+  y.isPow2 = true → (FExpr.div a (.leaf y)).Fits ∧
+    ∀ q, (FExpr.div a (.leaf y)).Permitted q → (FExpr.sub a (.mul (.leaf q.trunc) (.leaf y))).Fits
+
+private theorem fastRemBy {a : FExpr fmt} {y : Float fmt} {b : Rat} (ha : a.Fits) (hy : y.toRat? = some b)
+    (h0 : b ≠ 0) (h : a.RemFits y) :
+    FTotalTriple P (Float.fastRemBy a y) (fun r => ⟪a.RemBy y r ∧ r.Fits⟫ ⋆ P) := by
+  have he : y.eq (Float.zero false) = false := by
+    obtain ⟨_, _, _, hc, rfl⟩ := exists_finite_of_toRat? hy
+    simp [Float.eq, hc, classify_zero, finiteToRat_zero, h0]
+  unfold Float.fastRemBy
+  rw [he]
+  refine (returnAddress (P := P)).bind fun way => ?_
+  split
+  · next hw =>
+    obtain ⟨hd, hs⟩ := h hw.1
+    refine fit hd <| andThen (fastObserve hd) fun q hq => ?_
+    exact weaken (fastSub (hs q hq)) fun _ ⟨e, hf⟩ => ⟨.inr ⟨hw.1, q, hq, e⟩, e ▸ hf⟩
+  · refine andThen (fastObserve ha) fun x hx => ?_
+    obtain ⟨p, hp, -⟩ := id hx
+    exact done ⟨.inl ⟨x, hx, rfl⟩, FExpr.fits_leaf (toRat?_rem hp hy h0)⟩
+
+/-- **A flagged `@rem`** is a remainder by some permitted divisor (`FExpr.RemBy`), whose envelope must exclude
+zero. For a power of two the result may be as large as the divisor: natively `@rem(a / 3.0 - 1.0, 8.0)` is
+`8.0` for `a = 51` (E7 of the audit). -/
+@[fsym] theorem fastRem {a b : FExpr fmt} (ha : a.Fits) (hb : b.Fits) (h0 : b.err < b.real.abs)
+    (h : ∀ y, b.Permitted y → a.RemFits y) :
+    FTotalTriple P (Float.fastRem a b) (fun r => ⟪∃ y, b.Permitted y ∧ a.RemBy y r ∧ r.Fits⟫ ⋆ P) := by
+  refine fit ha <| fit hb <| andThen (fastObserve hb) fun y hy => ?_
+  obtain ⟨q, hq, -⟩ := id hy
+  exact weaken (fastRemBy ha hq (hy.ne_zero h0 hq) (h y hy)) fun _ hr => ⟨y, hy, hr⟩
 
 /-- **A flagged `@mod`** (LLVM backend): the remainder, or the remainder of the flagged sum `r + b` where a
-use of `a` is negative. The sum must fit for every remainder that can get there. -/
+use of `a` is negative. The sum and its remainder must fit for every remainder that can get there. -/
 @[fsym] theorem fastMod {a b : FExpr fmt} (ha : a.Fits) (hb : b.Fits) (h0 : b.err < b.real.abs)
-    (hs : ∀ x y z, a.Permitted x → b.Permitted y → a.Permitted z → z.lt (Float.zero false) = true →
-      (FExpr.add (.leaf (x.rem y)) b).Fits) :
+    (h : ∀ y, b.Permitted y → a.RemFits y)
+    (hs : ∀ y r z, b.Permitted y → a.RemBy y r → a.Permitted z → z.lt (Float.zero false) = true →
+      (FExpr.add r b).Fits ∧ ∀ y', b.Permitted y' → (FExpr.add r b).RemFits y') :
     FTotalTriple P (Float.fastMod a b)
-      (fun r => ⟪r.Fits ∧ ∃ x y z, a.Permitted x ∧ b.Permitted y ∧ a.Permitted z ∧
-        (z.lt (Float.zero false) = false ∧ r = .leaf (x.rem y) ∨
-          z.lt (Float.zero false) = true ∧ ∃ s y', (FExpr.add (.leaf (x.rem y)) b).Permitted s ∧
-            b.Permitted y' ∧ r = .leaf (s.rem y'))⟫ ⋆ P) := by
-  refine fit ha <| fit hb <| andThen (fastRemPick ha hb h0) fun r ⟨x, y, hx, hy, hr, hf⟩ => andThen (fastObserve ha) fun z hz => ?_
-  subst hr
+      (fun s => ⟪s.Fits ∧ ∃ y r z, b.Permitted y ∧ a.RemBy y r ∧ a.Permitted z ∧
+        (z.lt (Float.zero false) = false ∧ s = r ∨
+          z.lt (Float.zero false) = true ∧ ∃ y', b.Permitted y' ∧ (FExpr.add r b).RemBy y' s)⟫ ⋆ P) := by
+  refine andThen (fastRem ha hb h0 h) fun r ⟨y, hy, hr, hf⟩ => andThen (fastObserve ha) fun z hz => ?_
   split
   · next hneg =>
-    have h := hs x y z hx hy hz hneg
-    exact fit h <| andThen (fastRemPick h hb h0) fun r ⟨s, y', hs, hy', hr, hf⟩ =>
-      done ⟨hf, x, y, z, hx, hy, hz, .inr ⟨hneg, s, y', hs, hy', congrArg _ hr⟩⟩
-  · next hneg => exact done ⟨hf, x, y, z, hx, hy, hz, .inl ⟨by simpa using hneg, rfl⟩⟩
+    obtain ⟨h1, h2⟩ := hs y r z hy hr hz hneg
+    exact fit h1 <| weaken (fastRem h1 hb h0 h2) fun _ ⟨y', hy', hr', hf'⟩ =>
+      ⟨hf', y, r, z, hy, hr, hz, .inr ⟨hneg, y', hy', hr'⟩⟩
+  · next hneg => exact done ⟨hf, y, r, z, hy, hr, hz, .inl ⟨by simpa using hneg, rfl⟩⟩
 
 /-! ### Reductions that pick a lane -/
 
@@ -299,23 +320,37 @@ theorem fastDivCeil {a b : FExpr fmt} : ThreadLocal P (Float.fastDivCeil a b) :=
 theorem fastDivExact {a b : FExpr fmt} : ThreadLocal P (Float.fastDivExact a b) :=
   liftR_bind fun _ => use fun _ => use fun _ => ite (fun _ => pure _) fun _ => throw _
 
-private theorem fastRemPick {β : Type} {a b : FExpr fmt} {f : Float fmt → MemM β}
-    (hf : ∀ v, ThreadLocal P (f v)) : ThreadLocal P (Float.fastRemPick a b >>= f) := by
-  unfold Float.fastRemPick
-  rw [bind_assoc]
-  refine use fun x => ?_
-  rw [bind_assoc]
-  refine use fun y => ?_
+private theorem fastRemBy {β : Type} {a : FExpr fmt} {y : Float fmt} {f : FExpr fmt → MemM β}
+    (hf : ∀ v, ThreadLocal P (f v)) : ThreadLocal P (Float.fastRemBy a y >>= f) := by
+  unfold Float.fastRemBy
   split
   · exact throw _
-  · rw [pure_bind]; exact hf _
+  · rw [bind_assoc]
+    refine bind_of returnAddress (Q := fun _ => P) FTotalTriple.returnAddress.toPartial fun _ => ?_
+    split
+    · rw [bind_assoc]
+      refine liftR_bind fun _ => ?_
+      rw [bind_assoc]
+      exact use fun _ => liftR_bind hf
+    · rw [bind_assoc]
+      exact use fun _ => by rw [pure_bind]; exact hf _
 
-theorem fastRem {a b : FExpr fmt} : ThreadLocal P (Float.fastRem a b) :=
-  liftR_bind fun _ => liftR_bind fun _ => fastRemPick fun _ => pure _
+private theorem fastRem_bind {β : Type} {a b : FExpr fmt} {f : FExpr fmt → MemM β}
+    (hf : ∀ v, ThreadLocal P (f v)) : ThreadLocal P (Float.fastRem a b >>= f) := by
+  unfold Float.fastRem
+  rw [bind_assoc]
+  refine liftR_bind fun _ => ?_
+  rw [bind_assoc]
+  refine liftR_bind fun _ => ?_
+  rw [bind_assoc]
+  exact use fun _ => fastRemBy hf
+
+theorem fastRem {a b : FExpr fmt} : ThreadLocal P (Float.fastRem a b) := by
+  rw [← bind_pure (Float.fastRem a b)]
+  exact fastRem_bind fun _ => pure _
 
 theorem fastMod {a b : FExpr fmt} : ThreadLocal P (Float.fastMod a b) :=
-  liftR_bind fun _ => liftR_bind fun _ => fastRemPick fun _ => use fun _ =>
-    ite (fun _ => liftR_bind fun _ => fastRemPick fun _ => pure _) fun _ => pure _
+  fastRem_bind fun _ => use fun _ => ite (fun _ => liftR_bind fun _ => fastRem) fun _ => pure _
 
 private theorem fastObserveAll {β : Type} : ∀ {es : List (FExpr fmt)} {f : List (Float fmt) → MemM β},
     (∀ v, ThreadLocal P (f v)) → ThreadLocal P (Float.fastObserveAll es >>= f)

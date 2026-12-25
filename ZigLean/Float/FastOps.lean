@@ -93,8 +93,8 @@ def Float.fastObserve (e : FExpr fmt) : MemM (Float fmt) := do
 
 /-! ## Operations that are no rewriting step
 
-LLVM rewrites a flagged rounding to an integer, remainder, minimum or maximum only by its value. Such an
-operation is a use of its operands, and its result is a new leaf: **one** float for all its uses. A
+LLVM rewrites a flagged rounding to an integer, minimum or maximum only by its value, and a remainder too,
+unless the divisor is a power of two (`Float.fastRemBy`). Such an operation is a use of its operands, and its result is a new leaf: **one** float for all its uses. A
 compiler that computed the operation twice from differently rounded operands would break that, so the
 translator step must admit such a result only with one use (docs/research/F03.md §Recommendation). -/
 
@@ -121,29 +121,42 @@ def Float.fastDivExact (a b : FExpr fmt) : MemM (FExpr fmt) := do
   let y ← Float.fastObserve b
   if Float.exactQuotient x y (x.div y) then pure e else throw .illegal
 
-/-- The remainder of one use of each operand; `.illegal` for a zero divisor, whose remainder is NaN. -/
-def Float.fastRemPick (a b : FExpr fmt) : MemM (Float fmt) := do
-  let x ← Float.fastObserve a
-  let y ← Float.fastObserve b
-  if y.eq (Float.zero false) then throw .illegal else pure (x.rem y)
+/-- `|y|` is a power of two, at least 1: LLVM does not call the library for such a divisor. -/
+def Float.isPow2 (y : Float fmt) : Bool :=
+  y.toRat?.any fun q => q.den == 1 && q.num.natAbs == 2 ^ q.num.natAbs.log2
 
-/-- `rem_optimized`. -/
+/-- The remainder by the float `y`; `.illegal` for a zero, whose remainder is NaN. The library computes the
+exact remainder of one use of `a`. For `|y| = 2^k ≥ 1` LLVM may compute `a - trunc(a / y)·y` instead, with the
+flags on each step (`DAGCombiner::visitFREM`): that is a part of the region, and its two uses of `a` may see
+different floats, so the result may be `y` itself (E7 of the audit). The oracle's word picks the way. -/
+def Float.fastRemBy (a : FExpr fmt) (y : Float fmt) : MemM (FExpr fmt) := do
+  if y.eq (Float.zero false) then throw .illegal else
+    let way ← arbitraryWord
+    if y.isPow2 = true ∧ way ≠ 0 then
+      let d ← Float.fastDiv a (.leaf y)
+      let q ← Float.fastObserve d
+      Float.fastSub a (.mul (.leaf q.trunc) (.leaf y))
+    else
+      let x ← Float.fastObserve a
+      pure (.leaf (x.rem y))
+
+/-- `rem_optimized`: one use of the divisor. -/
 def Float.fastRem (a b : FExpr fmt) : MemM (FExpr fmt) := do
   let a ← Float.fastFit a
   let b ← Float.fastFit b
-  pure (.leaf (← Float.fastRemPick a b))
+  let y ← Float.fastObserve b
+  Float.fastRemBy a y
 
 /-- `mod_optimized` on the LLVM backend: `a < 0 ? rem(rem(a, b) + b, b) : rem(a, b)`, all flagged. Each
 operand is used again at each place. The self-hosted x86_64 backend computes another function
 (`Float.modAddOnce`), which this one does not cover. -/
 def Float.fastMod (a b : FExpr fmt) : MemM (FExpr fmt) := do
-  let a ← Float.fastFit a
-  let b ← Float.fastFit b
-  let r ← Float.fastRemPick a b
-  if (← Float.fastObserve a).lt (Float.zero false) then
-    let s ← Float.fastAdd (.leaf r) b
-    pure (.leaf (← Float.fastRemPick s b))
-  else pure (.leaf r)
+  let r ← Float.fastRem a b
+  let x ← Float.fastObserve a
+  if x.lt (Float.zero false) then
+    let s ← Float.fastAdd r b
+    Float.fastRem s b
+  else pure r
 
 /-- One use of every lane of a vector. -/
 def Float.fastObserveAll : List (FExpr fmt) → MemM (List (Float fmt))

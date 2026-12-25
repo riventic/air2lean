@@ -13,7 +13,8 @@ must be one that some oracle gives (`ZigLean/Float/FastOps.lean`), unless the mo
 A result outside is a counterexample to the proposed premise MTH-09: a soundness finding, not a test to
 adapt. The other way round, some shapes have a weaker statement that the project refuses (`refused`): a strict
 operand as a leaf (`strict_*`, E4 of `docs/architecture-audit/2026-12-08-f03-envelope.md`) and a select by a
-flagged compare of two zeros (`select_*`, E6). The records must still refute each of them. Every optimized
+flagged compare of two zeros (`select_*`, E6), and a remainder by a power of two as the remainder of one float
+(`rem_two`, `mod_two`, E7). The records must still refute each of them. Every optimized
 record must refute `strict_mul`: otherwise its region code was not flagged, and its results say nothing.
 -/
 
@@ -62,6 +63,31 @@ def toInt (e : FExpr fmt) : Verdict := do
   let lo := ns.foldl min (ns.headD 0)
   let hi := ns.foldl max (ns.headD 0)
   some fun ws => ws.toList.any fun w => let n := (BitVec.ofNat 32 w).toInt; lo ≤ n && n ≤ hi
+
+/-- The expressions that a flagged remainder of `e` by 8 may be, one for each integer that truncates a permitted
+quotient. They permit the exact remainders by the library too. -/
+def rems (e : FExpr fmt) : Option (List (FExpr fmt)) := do
+  let eight := const fmt 8
+  let q := FExpr.div e eight
+  guard q.Fits
+  let rs := ((ends q).map (·.trunc)).eraseDups.map fun t => FExpr.sub e (.mul (.leaf t) eight)
+  guard (rs.all (·.Fits))
+  some rs
+
+/-- `rem_two` and `mod_two`: the remainder, and the second use `a / 3` of the dividend's operand. -/
+def remTwo (mod : Bool) (a : FExpr fmt) : Verdict := do
+  let p := FExpr.div a (const fmt 3)
+  let e := FExpr.sub p (const fmt 1)
+  let rs ← rems e
+  let negative := (ends e).any (·.lt (Zig.Float.zero false))
+  let rs := (← if mod && negative then
+      rs.foldlM (init := []) fun acc r => do
+        let s := FExpr.add r (const fmt 8)
+        guard s.Fits
+        some (acc ++ (← rems s))
+    else some []) ++ if mod && (ends e).all (·.lt (Zig.Float.zero false)) then [] else rs
+  some fun ws => ws.size == 2 && rs.any (·.Permitted (float fmt (ws.getD 0 0))) &&
+    p.Permitted (float fmt (ws.getD 1 0))
 
 /-- The value that a strict program selects in a `select_*` shape. The compare is exact on leaves. -/
 def selected (shape : String) (x : Array (Zig.Float fmt)) : Verdict := do
@@ -116,6 +142,8 @@ def verdict (shape : String) (x : Array (Zig.Float fmt)) : Verdict := do
     guard (a.Fits && b.Fits && !second.eq (Zig.Float.zero false))
     let r := first.rem second
     if first.lt (Zig.Float.zero false) then rem (.add (.leaf r) b) else use (.leaf r)
+  | "rem_two" => remTwo false a
+  | "mod_two" => remTwo true a
   | "reduce_add" => use (lanes.foldl .add a)
   | "reduce_mul" => use (lanes.foldl .mul a)
   | "reduce_min" => use (.leaf ((x.toList.drop 1 |>.take 7).foldl Zig.Float.min first))
@@ -146,6 +174,8 @@ def refused (shape : String) (x : Array (Zig.Float fmt)) : Verdict :=
   | "strict_mul" => use (.mul (.leaf (first.mul tenth)) seven)
   | "strict_div" => use (.div (.leaf (first.div second)) (.leaf (x.getD 2 default)))
   | "strict_sqrt" => use (.mul (.leaf first.sqrt) (.leaf first.sqrt))
+  -- The remainder of one float by 8 is below 8.
+  | "rem_two" | "mod_two" => some fun ws => (float fmt (ws.getD 0 0)).toRat?.any (·.abs < 8)
   | _ => selected shape x
 
 def format : String → Except String FloatFmt

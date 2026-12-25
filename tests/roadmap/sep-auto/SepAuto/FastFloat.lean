@@ -359,13 +359,13 @@ def snap (x y : Float fmt) : MemM (Float fmt) := do
   let d ← (StateT.lift (Float.fastSub (.leaf x) r) : MemM (FExpr fmt))
   Float.fastObserve d
 
-/-- The remainder is exact, the difference is not. -/
+/-- The remainder by any divisor, also a power of two; the difference continues its expression. -/
 theorem snap_total (R : FAssn) (x y : Float fmt) (hx : (FExpr.leaf x).Fits) (hy : (FExpr.leaf y).Fits)
     (h0 : (FExpr.leaf y).err < (FExpr.leaf y).real.abs)
-    (hfit : ∀ a b, (FExpr.leaf x).Permitted a → (FExpr.leaf y).Permitted b →
-      (FExpr.sub (.leaf x) (.leaf (a.rem b))).Fits) :
-    FTotalTriple R (snap x y) (fun r => ⟪∃ a b, (FExpr.leaf x).Permitted a ∧ (FExpr.leaf y).Permitted b ∧
-      (FExpr.sub (.leaf x) (.leaf (a.rem b))).Permitted r⟫ ⋆ R) := by
+    (hrem : ∀ b, (FExpr.leaf y).Permitted b → (FExpr.leaf x).RemFits b)
+    (hfit : ∀ b r, (FExpr.leaf y).Permitted b → (FExpr.leaf x).RemBy b r → (FExpr.sub (.leaf x) r).Fits) :
+    FTotalTriple R (snap x y) (fun s => ⟪∃ b r, (FExpr.leaf y).Permitted b ∧ (FExpr.leaf x).RemBy b r ∧
+      (FExpr.sub (.leaf x) r).Permitted s⟫ ⋆ R) := by
   unfold snap
   fsym
   all_goals grind
@@ -403,6 +403,13 @@ example (a b : Float fmt) (_h : (FExpr.div (.leaf a) (.leaf b)).Fits) : True := 
   fail_if_success
     have : FTotalTriple emp (Float.fastDivTrunc (.leaf a) (.leaf b))
         (fun r => ⟪r = .leaf (a.div b).trunc⟫) := by fsym
+  trivial
+
+/-- The remainder of one float: false for a power of two. -/
+example (a b : Float fmt) (_ha : (FExpr.leaf a).Fits) (_hb : (FExpr.leaf b).Fits)
+    (_h0 : (FExpr.leaf b).err < (FExpr.leaf b).real.abs) : True := by
+  fail_if_success
+    have : FTotalTriple emp (Float.fastRem (.leaf a) (.leaf b)) (fun r => ⟪r = .leaf (a.rem b)⟫) := by fsym
   trivial
 
 /-- `@intFromFloat` in the range of the exact value only. -/

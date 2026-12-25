@@ -33,14 +33,17 @@ FORMATS = {'f16': (10, 15), 'f32': (23, 127), 'f64': (52, 1023), 'f80': (63, 163
 SHAPES = {
     'madd': 3, 'horner': 4, 'factor': 3, 'cancel': 2, 'neg_sub_mul': 3, 'add_consts': 1, 'mul_consts': 1,
     'dot': 16, 'div': 2, 'div_const': 1, 'div_chain': 3, 'div_mul': 3, 'div_sum': 3, 'div_div': 3,
-    'div_vec': 16, 'div_trunc': 2, 'div_floor': 2, 'div_exact': 2, 'rem': 2, 'mod': 2, 'reduce_add': 8,
+    'div_vec': 16, 'div_trunc': 2, 'div_floor': 2, 'div_exact': 2, 'rem': 2, 'mod': 2, 'rem_two': 1,
+    'mod_two': 1, 'reduce_add': 8,
     'reduce_mul': 8, 'reduce_min': 8, 'reduce_max': 8, 'to_int': 3, 'div_to_int': 2, 'less': 4,
     'strict_add': 1, 'strict_mul': 1, 'strict_div': 3, 'strict_sqrt': 1,
     'select_min': 2, 'select_max': 2, 'select_ne': 2, 'select_pos': 1, 'select_zero': 1,
 }
 
-# Operands whose result leaves the envelope of the strict quotient (E4): one of the first 1000 does.
-WITNESS = {'strict_div.f64': '400658c3bf6fadf2 c002313c7baab09d bfdd3dbce1dc16f2'}
+# Operands that refute a statement about the flags: a result outside the envelope of the strict quotient
+# (E4; one of the first 1000 does), and a remainder by 8 that is 8 (E7; the dividend is 51).
+WITNESS = {'strict_div.f64': '400658c3bf6fadf2 c002313c7baab09d bfdd3dbce1dc16f2',
+           'rem_two.f64': '4049800000000000', 'mod_two.f64': '4049800000000000'}
 
 
 def encode(fmt: str, negative: bool, exponent: int, fraction: int) -> int:
@@ -73,7 +76,8 @@ def vector(rng: random.Random, shape: str, fmt: str, index: int) -> list[int]:
         sign = {'f16': 15, 'f32': 31, 'f64': 63, 'f80': 79}[fmt]
         return [(index >> i + 1 & 1) << sign for i in range(SHAPES[shape])]
     integers = index % 4 == 0
-    narrow = integers or index % 4 != 3 or shape in ('to_int', 'div_to_int', 'rem', 'mod')
+    narrow = integers or index % 4 != 3 or shape in (
+        'to_int', 'div_to_int', 'rem', 'mod', 'rem_two', 'mod_two')
     span = 2 if narrow else max(3, bias // 8)
     word = []
     for i in range(SHAPES[shape]):
