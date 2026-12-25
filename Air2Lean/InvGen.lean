@@ -1,4 +1,5 @@
 import Lean
+import Air2Lean.Names
 import Air2Lean.Revision
 
 /-!
@@ -357,6 +358,8 @@ the field's name and value type in the translated structure (`headersOf`). The i
 as one cell `up (pts p align h)` at its entry value `h`. -/
 structure Header where
   struct : Name
+  /-- The struct's name in the source (`wrappers.Quota`). -/
+  source : String
   align : Nat
   fields : Array (Nat × Name × Expr)
   deriving Inhabited
@@ -2244,11 +2247,47 @@ def loopApps (e : Expr) : MetaM (Array (Name × Name)) := do
     | _, none => throwError "a `Zig.loop` whose exit test is not a definition: {l}"
   out.get
 
-/-- What a function's parameters point to, read off the compiler's types (`--headers`,
-`scripts/invgen.py`: the canonical AIR of the module's functions): per translated function (its
-name without the namespace), each parameter that is a single-item pointer to a struct, with the
-pointer's alignment and the struct's fields as `(offset, name)` in declaration order. -/
-abbrev Pointees := Array (String × Array (Nat × Nat × Array (Nat × String)))
+/-- A parameter of a translated function that is a single-item pointer to a struct: its index, the pointer's
+alignment, the struct's name and its fields as `(offset, name)` in declaration order. -/
+structure Pointee where
+  param : Nat
+  align : Nat
+  struct : String
+  fields : Array (Nat × String)
+  deriving FromJson
+
+/-- A translated function: its definition without the namespace, its name in the source, and its parameters
+that point to structs. -/
+structure SourceFn where
+  definition : String
+  source : String
+  pointees : Array Pointee
+  deriving FromJson
+
+/-- What the compiler says of the program's names and types, in the source's names (`--headers`,
+`scripts/invgen.py`: the canonical AIR of the module's functions). -/
+structure Pointees where
+  functions : Array SourceFn := #[]
+  /-- The field names of each struct of the program. -/
+  structs : Array (Array String) := #[]
+  deriving FromJson, Inhabited
+
+/-- `S` is a structure whose fields, in order, can be the translation of the source's `fields` (`Spells`). -/
+def spelledFields (env : Environment) (S : Name) (fields : Array String) : Bool :=
+  isStructure env S &&
+    let names := getStructureFields env S
+    names.size == fields.size && (fields.zip names).all fun (raw, n) => Spells raw n.getString!
+
+/-- The structure of `among` that is the translation of the struct with the fields `fields` (`spelledFields`),
+in a program with the structs `all`; an error if that is not one structure, or if it can be the translation of
+another struct too. -/
+def headerStruct (env : Environment) (among : Array Name) (fields : Array String) (all : Array (Array String)) :
+    Except String Name := do
+  let structs := among.filter (spelledFields env · fields)
+  let #[S] := structs | throw s!"it is {structs.size} translated structures, not one"
+  if let some other := all.find? fun o => o != fields && spelledFields env S o then
+    throw s!"`{S}` can be the struct with the fields {other} as well"
+  return S
 
 /-- The definitions of `module` with their code (`codeOf?`). Left out are the compiler's copy of a recursive
 definition (`f._unsafe_rec`) and a recursive group's fixed point, which runs the members' bodies unnamed: they
@@ -2280,24 +2319,22 @@ def applierOf (module body : Name) : MetaM (Option (Name × Array (Option Nat)))
 
 /-- The header struct that parameter `j` of the definition `D` (a function, or a loop body run by
 one) points to, by the compiler's type of the function's parameter (`pointees`): the translated
-structure of `module` whose fields are the struct's, by name and in order (exactly one; else none,
-the parameter is no header). A loop body's parameter is followed to the function that runs it. -/
+structure of `module` whose fields are the struct's, by name and in order (`headerStruct`). A loop body's
+parameter is followed to the function that runs it. -/
 partial def headerOf (ns module : Name) (pointees : Pointees) (D : Name) (j : Nat) :
     MetaM (Option Header) := do
-  match pointees.find? (·.1 == relName ns D) with
-  | some (_, ps) =>
-    let some (_, align, fields) := ps.find? (·.1 == j) | return none
+  match pointees.functions.find? (·.definition == relName ns D) with
+  | some fn =>
+    let some p := fn.pointees.find? (·.param == j) | return none
     let env ← getEnv
     let some idx := env.getModuleIdx? module | return none
-    let names := fields.map (Name.mkSimple ·.2)
-    let structs := env.header.moduleData[idx.toNat]!.constNames.filter fun n =>
-      isStructure env n && getStructureFields env n == names
-    let #[S] := structs
-      | throwError "the struct that parameter {j} of `{relName ns D}` points to (fields {names}) is \
-          {structs.size} translated structures, not one"
-    let fs ← withLocalDeclD `h (.const S []) fun h => fields.mapM fun (off, f) => do
-      return (off, Name.mkSimple f, ← inferType (mkApp (.const (S ++ Name.mkSimple f) []) h))
-    return some { struct := S, align, fields := fs }
+    let names := p.fields.map (·.2)
+    let S ← match headerStruct env env.header.moduleData[idx.toNat]!.constNames names pointees.structs with
+      | .ok S => pure S
+      | .error why => throwError "the struct that parameter {j} of `{relName ns D}` points to (fields {names}): {why}"
+    let fs ← withLocalDeclD `h (.const S []) fun h => (p.fields.zip (getStructureFields env S)).mapM
+      fun ((off, _), f) => return (off, f, ← inferType (mkApp (.const (S ++ f) []) h))
+    return some { struct := S, source := p.struct, align := p.align, fields := fs }
   | none =>
     let some (A, args) ← applierOf module D | return none
     let some (some j') := args[j]? | return none
@@ -2305,7 +2342,7 @@ partial def headerOf (ns module : Name) (pointees : Pointees) (D : Name) (j : Na
 
 /-- The candidate invariant, measure and exit post of the loop `body` (the definition run by
 `Zig.loop`) with exit test `again`; throws why there are none. -/
-def candLoop (ns body again : Name) (module : Name := .anonymous) (pointees : Pointees := #[]) : MetaM Cand := do
+def candLoop (ns body again : Name) (module : Name := .anonymous) (pointees : Pointees := {}) : MetaM Cand := do
     let some (.defnInfo d) := (← getEnv).find? body | throwError "not a definition"
     lambdaTelescope (nameInsts 0 d.value) fun xs code => do
       let ty ← inferType code
@@ -2712,7 +2749,7 @@ count. `deps`: the generated definitions of the inner loops that the body runs (
 `families`: the families that are asked first, in turn. A loop that none takes has the reason of the first
 that read it as one of its kind. -/
 def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (deps := "")
-    (module : Name := .anonymous) (pointees : Pointees := #[]) (families : Array Family := #[]) :
+    (module : Name := .anonymous) (pointees : Pointees := {}) (families : Array Family := #[]) :
     MetaM (Except String LoopOut) :=
   -- (a heartbeat or recursion limit, too, only costs this loop its invariant)
   withCurrHeartbeats <| tryCatchRuntimeEx
@@ -2770,7 +2807,7 @@ invariant (`none`), and the function that runs the loop with its fingerprint (`f
 the record's `states`: its family or why it has no invariant, and the function that creates it. The
 current environment must import `ZigLean.Sep.Fsym.AutoAll`: the pruning walks run `fsym`. -/
 def generate (module ns : Name) (generator inputs : Json) (specs contracts : Array Name := #[])
-    (fingerprints : Array (String × String)) (pointees : Pointees := #[])
+    (fingerprints : Array (String × String)) (pointees : Pointees := {})
     (states : Array StateOut := #[]) (families : Array Family := #[]) :
     MetaM (String × Array (String × String)) := do
   let rules ← contracts.mapM fun r => return (← contractOf r, r)

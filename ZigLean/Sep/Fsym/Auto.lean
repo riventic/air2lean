@@ -6973,8 +6973,9 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
     let swap (pf br : Expr) : TacticM (List MVarId) := do
       let f ← withLocalDeclD `x (mkConst ``Zig.FAssn) fun x => do
         mkLambdaFVars #[x] (P.replace fun y => if y == a then some x else none)
-      -- the branch's atoms unfolded (`unfoldLeaves`), so that its facts and existentials open
-      let rb ← unfoldLeaves br
+      -- the branch's atoms unfolded, also under its existentials (`unfoldLeavesEx`): its facts open,
+      -- and a definition under an `∃` (`pclaim`) stands as the postcondition's atoms do (`instQ`)
+      let rb ← unfoldLeavesEx br
       let P' := (mkApp f rb.expr).headBeta
       let pf := (← mkEqTrans? pf rb.proof?).getD pf
       let e ← mkExpectedTypeHint (← mkCongrArg f pf) (← mkEq P P')
@@ -8590,7 +8591,9 @@ partial def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM 
   let s ← saveState
   let mut st ← St.init P
   let mut viewed : Array Expr := #[]
-  let (raw, valued) := wanted.partition fun wa =>
+  -- (a request of a branch that the planner split off can name a local of that branch)
+  let lctx ← getLCtx
+  let (raw, valued) := (wanted.filter (!hasFVarOutside lctx ·.expr)).partition fun wa =>
     rawKeys.contains (headKey (viewDemand wa.expr.getLambdaBody).1)
   for wa in valued ++ raw do
     let (_, _, request) ← openAbstractMVarsResult wa

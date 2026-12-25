@@ -10,7 +10,7 @@
   `close`, a write that makes no progress or reports more than it was given, a monotonic clock that
   runs backwards, an error outside the allowed list). `WriteAll.lean` must then fail in the
   declarations that state the violated field, not elsewhere.
-- `std` mutants change the retained translation of real std I/O (`expected/EnvStd15.lean`,
+- `std` mutants change the retained translation of real std I/O (`EnvStd15/Gen.lean`,
   `expected/EnvStd17.lean`, `expected/EnvWriter17.lean`, `expected/EnvThr17.lean`,
   `expected/EnvThrConc17.lean`): the proofs about that generated code (`PROOFS`) must fail in the theorems that walk the changed function.
 
@@ -28,9 +28,12 @@ from lean_mutant import build_gen, edit, reject, run as run_lean  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
 CLIENT = HERE / "WriteAll.lean"
-GEN = {ns: HERE / f"expected/{ns}.lean"
-       for ns in ("EnvStd15", "EnvStd16", "EnvStd17", "EnvWriter16", "EnvWriter17", "EnvThr17",
-                  "EnvThrConc17")}
+GEN = {"EnvStd15": HERE / "EnvStd15/Gen.lean",
+       **{ns: HERE / f"expected/{ns}.lean"
+          for ns in ("EnvStd16", "EnvStd17", "EnvWriter16", "EnvWriter17", "EnvThr17", "EnvThrConc17")}}
+# The modules between a mutated translation and its proofs, compiled again over it: the contracts and the
+# generated invariants.
+BETWEEN = {"EnvStd15": ("StdWriteSpec.lean", "EnvStd15/Inv.lean")}
 # The proofs about each mutated translation (EnvStd16's and EnvWriter16's proofs are the 0.17.1
 # ones renamed).
 PROOFS = {"EnvStd15": HERE / "StdIo.lean", "EnvStd17": HERE / "ReadClose/EnvStd17.lean",
@@ -71,16 +74,16 @@ STD_MUTANTS = {
     # `writeAll` advances by one byte instead of the bytes the write reported.
     "write-all-advances-one-byte": ("EnvStd15", [
         ("let i38 ← Zig.add false i13 v34", "let i38 ← Zig.add false i13 (1 : BitVec 64)"),
-    ], ["writeAllClose_exact"]),
+    ], ["writeAllClose_host"]),
     # `writeAllClose` returns without closing the handle after a complete write.
     "write-all-close-skipped": ("EnvStd15", [
         ("let _i8 ← Zig.callM (fs_File_close p0)", "let _i8 ← pure ()"),
-    ], ["writeAllClose_exact"]),
+    ], ["writeAllClose_host"]),
     # `writeAll` turns a write error into success.
     "write-all-error-swallowed": ("EnvStd15", [
         ("let i36 ← pure ((.error i35) : Except Zig.ErrName (Unit))",
          "let i36 ← pure ((.ok ()) : Except Zig.ErrName (Unit))"),
-    ], ["writeAllClose_exact"]),
+    ], ["writeAllClose_host"]),
     # `readClose` returns without closing the handle.
     "read-close-skipped": ("EnvStd17", [
         ("let _i3 ← Zig.callM (Io_Threaded_closeFd p0)", "let _i3 ← pure ()"),
@@ -137,6 +140,11 @@ def run_std(name, work):
         shutil.copytree(Path(work) / other, target / other)
     build_gen(name, target, f"{namespace}/Gen.lean",
               edit(GEN[namespace].read_text(encoding="utf-8"), edits, name), work)
+    for module in BETWEEN.get(namespace, ()):
+        output = (target / module).with_suffix(".olean")
+        rc, out = run_lean(["-R", HERE, "-o", output, HERE / module], target, work)
+        if rc != 0:
+            raise SystemExit(f"{name}: {module} does not build over the mutated translation\n{out[-4000:]}")
     proofs = PROOFS[namespace]
     rc, out = run_lean(["-R", HERE, proofs], target, work)
     reject(name, rc, out, proofs, broken)

@@ -389,7 +389,8 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   constructor equation, `o = none` or `o = some a`: `opt_*`). An assertion-level `if c then X else Y`
   (`relBytes`, `newBytes`) takes the branch the facts decide; an undecided one stays an atom and
   is split at the next return (the whole goal, before the caller's updates are tried, if there
-  are some, so that each case plans them with its own atoms; ledger #64).
+  are some, so that each case plans them with its own atoms; ledger #64), with its definitions
+  unfolded also under its existentials (`SepAuto/StateIf.lean`).
 * **Programs** are normalized with `fsym_norm` (the `MM`/`StateT` layer of generated code,
   binds, trivial results, field accessors of structure values), **at the head only**
   (`lazyMethods`): at `x >>= f` only `x` is simplified and the node rewritten (`bind_assoc`,

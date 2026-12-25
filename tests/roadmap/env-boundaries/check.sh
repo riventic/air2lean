@@ -23,6 +23,15 @@ parallel_lean=(python3 -B scripts/par.py --mem-mib 2560 -- "${lean_cmd[@]}")
 "${parallel_lean[@]}" -R "$work" -o "{}/Gen.olean" "{}/Gen.lean" ::: "$work"/Env*/
 # The lemmas shared by the proofs of every version.
 "${lean_cmd[@]}" -R "$here" -o "$work/EnvStdIo.olean" "$here/EnvStdIo.lean"
+# Zig 0.15.2's `writeAll`: the contracts of one write and of the close, the invariant and the measure
+# that air2lean-invgen generates from them (P09, docs/invariant-synthesis.md), regenerated and compared
+# byte for byte, and the proofs. These modules are committed with the translation they import
+# (EnvStd15/Gen.lean), so scripts/theorem_universe.py audits their theorems with the other fixtures'.
+AIR2LEAN_TRANSLATOR=${AIR2LEAN_TRANSLATOR:-"$repo/.lake/build/bin/air2lean"} \
+  python3 -B scripts/invgen.py check --offline "$here/EnvStd15/Inv.lean"
+for module in StdWriteSpec EnvStd15/Inv StdIo; do
+  "${lean_cmd[@]}" -R "$here" -o "$work/$module.olean" "$here/$module.lean"
+done
 # `posix.read`/`Io.Threaded.closeFd`: the 0.17.1 proofs are written, the 0.16.0 ones are them
 # with that version's names.
 python3 -B scripts/fixtures.py instance "$here/ReadClose/EnvStd17.lean" --subst EnvStd17=EnvStd16 \
@@ -42,7 +51,7 @@ for thr in "EnvThr16 --rename os_linux_errno__anon_e364564323c2=os_linux_errno" 
     --subst "EnvThrConc17=${ns/Thr/ThrConc}" $rename
 done
 # Compiled and audited (axioms, sorry, kernel replay), not only elaborated: they are indexed (F2).
-for proofs in StdIo ReadClose/EnvStd17 ReadClose/EnvStd16 Writer/EnvWriter17 Writer/EnvWriter16 \
+for proofs in ReadClose/EnvStd17 ReadClose/EnvStd16 Writer/EnvWriter17 Writer/EnvWriter16 \
     ThrFile/EnvThr{17,16,A64v17,A64v16} ThrFile/EnvThrConc{17,16,A64v17,A64v16}; do
   python3 -B scripts/theorem_universe.py gate "$here/$proofs.lean" --root "$here" \
     --lean-path "$work" --output-dir "$work/universe/$proofs"
