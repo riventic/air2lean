@@ -1,0 +1,26 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "cond_late.zig",
+      "filter": "cond_late.,Io.,atomic.,debug.assert",
+      "closure": [
+        "cond_late.late",
+        "cond_late.helper",
+        "cond_late.bystander",
+        "cond_late.producer"
+      ],
+      "versions": [
+        "0.17.1",
+        "0.16.0"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ]
+    }
+  ]
+}

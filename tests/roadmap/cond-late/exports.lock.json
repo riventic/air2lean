@@ -1,0 +1,52 @@
+{
+  "air_sha256": {
+    "air/0.16.0/Io.Condition.signal.json": "c6da9e82e6eaa3fa023881711c454c7ec503687455e601f94b86e9b90a4ca977",
+    "air/0.16.0/Io.Condition.waitInner.json": "f03995cdb8449310ed0f3bd87a9fd2d36b22b7845a9de2b73a989bf7ffee4d1e",
+    "air/0.16.0/Io.Condition.waitUncancelable.json": "3525f75a8fbedb7151e93682ff93fa66936fa2848416b90fbdb3b098ad97d001",
+    "air/0.16.0/Io.Event.set.json": "e5c72a10db095824b31a6e3b6a2ab7c1523bc9d3f6e60942ad8cde0a6edb75cf",
+    "air/0.16.0/Io.Event.waitUncancelable.json": "a1efca3f0b735740f42e9877575954e05f69f5706f09c2e525db5e59d64ae7bb",
+    "air/0.16.0/Io.Mutex.lockUncancelable.json": "cb58d35d5887b64e0eb348a219548668cb30cdd7bf8a30006794096359067bc1",
+    "air/0.16.0/Io.Mutex.unlock.json": "6c59524128ced55754ed4f3bf46a8cbce17e7aa560c84abf507768136fbc4577",
+    "air/0.16.0/Io.futexWaitTimeout__anon_21628.json": "c64383dc8379eae030ca1164782eb74ef046e2a5c1f37971dfd6180c4cec682f",
+    "air/0.16.0/Io.futexWaitUncancelable__anon_26692.json": "59c23cf28da8dee1547830734308cf69b6fbc1735eea59b52f143195fd8491b5",
+    "air/0.16.0/Io.futexWaitUncancelable__anon_26753.json": "cfb2e9725a0fbae08298070f92ec930d8687745b6ce3169777c40bd2b47840c3",
+    "air/0.16.0/Io.futexWaitUncancelable__anon_4939.json": "6622fe558fbc80619273c64840fb89ccf251d7b454479268b0a5d7103ef54542",
+    "air/0.16.0/Io.futexWait__anon_21619.json": "ff5f95409adf113fbcac023c6e95082274b716c41a5084b5f6b8f8571379be55",
+    "air/0.16.0/Io.futexWake__anon_17557.json": "f97a7f6eb548889e260acde3c6dc62af2edc1b4effb7de6a9a777b4f42b923f9",
+    "air/0.16.0/Io.futexWake__anon_26695.json": "42e0f3081e770fc74b8731c5cedbb92327b597a7ff880662b2d3e4143bdddf00",
+    "air/0.16.0/Io.futexWake__anon_2993.json": "bff236e34cba65ee3fabe9effdfd48a3874e83c9094bd6157eeae9524bc3875d",
+    "air/0.16.0/cond_late.bystander.json": "8da92dab0f720f9cb66e56aa5be51c3de09343065105ba3d6a486b56ee5d0ef6",
+    "air/0.16.0/cond_late.helper.json": "70c68331ccdb36d60e4371a11cb40e6398ac74ef7fe0c80a88e0ab21227334b3",
+    "air/0.16.0/cond_late.late.json": "9d7278dff343ea6e871339d90d19e89c13c03538a5e71c436ffdba69d5ea5772",
+    "air/0.16.0/cond_late.producer.json": "12dd4735f5ea8add1b6bd4c83cc591225e19669ade5fcc4202b120de8f2f3ad1",
+    "air/0.16.0/debug.assert.json": "eef8894b5270a8edeafeca78aaeb4d8403ad8cc7510e84ec971541843d571fa1",
+    "air/0.16.0/error-table.air2lean": "5c48bf5d1f9bd5ddaf58eb7f89d632ef376dfee6bf829f6df20159e681c9426a",
+    "air/0.17.1/Io.Condition.signal.json": "f531659367b4baaa65083c0cb3fc8e2e2d0061eafa50867c17fb25259baec962",
+    "air/0.17.1/Io.Condition.waitUncancelable.json": "468b4bd560acc5bf7589509488c2bb2ccb18f7f0631fc670739286cf85abe943",
+    "air/0.17.1/Io.Event.set.json": "8895ddb4102acbde4d5309396238c731618f78b703605bffa80b03e18af025c1",
+    "air/0.17.1/Io.Event.waitUncancelable.json": "4c7b3d361196808e658cd4863456d88338d87df2faa3e8c36c2e94a2aae98a75",
+    "air/0.17.1/Io.Mutex.lockUncancelable.json": "1ed28c71c7112a6581daf3efbb0bf01d19eb5c5c0ba6aca430fad3fbef25d9c9",
+    "air/0.17.1/Io.Mutex.unlock.json": "dba3d83a883b09a72b9c279d8081784edbb3b954cb39968613be7befa7836546",
+    "air/0.17.1/Io.futexWaitUncancelable__func_40.json": "8b2cc2655a15b0c805d1f4d57f8ee998820bc58c56548ce423a4adb12a69f394",
+    "air/0.17.1/Io.futexWaitUncancelable__func_668.json": "3c3a76d3b426639205effc75d00d531fd6bfa77c55f4aae5bb7f5f01daaf281f",
+    "air/0.17.1/Io.futexWaitUncancelable__func_674.json": "21ce5fc0f5bef337762d03f499fff5f4273dd968e68cc03759e3d28e9d775c9d",
+    "air/0.17.1/Io.futexWake__func_16.json": "aaeb5259363edc5a59ecc628e833efc779c992ca07a41db2ee50422980588d67",
+    "air/0.17.1/Io.futexWake__func_402.json": "4fffd94bd3fa8116d439b4f680692d3bd467580704d3858bdd582e030f48e6c7",
+    "air/0.17.1/Io.futexWake__func_669.json": "7860260c69eefb4f3d50393a8a37e0e1536a828e5a869e79f2b41fd297e94fb0",
+    "air/0.17.1/cond_late.bystander.json": "72ed34c542de9e86bd31a49be84f72f1151f8da15aa892dadf510611e48e2a3f",
+    "air/0.17.1/cond_late.helper.json": "818c48b1d848a2f4cb0f725b2f65d03fde285369bd12e03a91a6e0f08f3e6db7",
+    "air/0.17.1/cond_late.late.json": "5fe444eb33eb85818040817872822bdfe9ff519020ecccf8e1471e381adf5eda",
+    "air/0.17.1/cond_late.producer.json": "57133acb8c23a0fd8f579c6e937c2c91d1887cc2e4db55aee9b9ada82f04c08a",
+    "air/0.17.1/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "air/0.17.1/error-table.air2lean": "5b3e5434869f9cd6e5e48cdf417d487812bea4bd7f97117fa61cb4356ba6c9ce"
+  },
+  "compilers": {
+    "0.16.0": "1e4f4c2155e144b16a946a17349d7c9b511bdb238d4797ecf26ee53067f1ae54",
+    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
+  },
+  "manifest_sha256": "93a03653589bab2f2d392d9594fb65066a7db1990dcfcbc88f0d815d1ba8fd1c",
+  "schema": 1,
+  "sources_sha256": {
+    "cond_late.zig": "a26d9877e1e74c03182794b2afddb839e896fd2463933144eadb9c232359d6f6"
+  }
+}
