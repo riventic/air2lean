@@ -107,7 +107,7 @@ def fixtures(version="0.16.0"):
             inst(0, "arg", 4, param=0), inst(1, "bitcast", 3, [ref(0)]), returning(2, ref(1))]), None),
         "std_volatile": (f("std_volatile", [6], 1, [
             inst(0, "arg", 6, param=0),
-            inst(1, "call", 1, [ref(0)], callee=dict(func="mem.Allocator.free", noreturn=False)),
+            inst(1, "call", 1, [ref(0)], callee=dict(func="Thread.join", noreturn=False)),
             returning(2, void)]), "has no volatile contract"),
     }
 

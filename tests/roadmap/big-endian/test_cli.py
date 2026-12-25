@@ -31,6 +31,8 @@ def exported_versions(*sources):
 VERSIONS = exported_versions("big_endian.zig", "reject.zig")
 CAP_VERSIONS = exported_versions("wide_align.zig", "padded_packed.zig")
 # `std.Thread.Futex` exists up to 0.15.2 (0.16.0 moved futexes to `std.Io`).
+# `heapWord` of concurrency.zig allocates through the hand-written model, as in concurrency.sh.
+STD_ALLOCATOR = ("--allocator-model", "std")
 FUTEX_VERSIONS = tuple(v for v in exported_versions("concurrency.zig") if v in ("0.15.2", "0.14.1"))
 
 
@@ -285,7 +287,7 @@ def check_futex(binary, version):
     row = "os.linux.futex_wait" if version == "0.14.1" else "os.linux.futex_4arg"
     for target, abi in FUTEX_ABIS.items():
         docs = load(version, f"concurrency/{target}")
-        out = run(binary, docs, prefix="concurrency.")
+        out = run(binary, docs, prefix="concurrency.", extra=STD_ALLOCATOR)
         calls = [line for line in out.splitlines() if "Zig.Os.Linux.futex_4arg " in line]
         assert calls, (version, target, "no futex WAIT row")
         for line in calls:
@@ -294,7 +296,7 @@ def check_futex(binary, version):
             wait = "Thread.Futex.LinuxImpl.wait.json"
             text = json.dumps(docs[wait]).replace(f'"func": "{row}"', '"func": "os.linux.clock_gettime"')
             assert text != json.dumps(docs[wait]), (version, target, "no call to the WAIT row")
-            run(binary, {**docs, wait: json.loads(text)}, prefix="concurrency.",
+            run(binary, {**docs, wait: json.loads(text)}, prefix="concurrency.", extra=STD_ALLOCATOR,
                 error=("Thread.Futex.LinuxImpl.wait: 'os.linux.clock_gettime' has no OS model for "
                        "a big-endian target"))
     return len(FUTEX_ABIS) + 2

@@ -222,12 +222,13 @@ def main():
     # integer atomic load is the control that is admitted at 32 bits.
     for version, directory in REJECT.items():
         rejects = load(directory, version)
-        for name, error in [
+        for name, error, *extra in [
             ("reject.atomicPtrRead.json", "an atomic op on a pointer is outside the 32-bit pointer model"),
             ("reject.asmBarrier.json", "inline assembly is outside the 32-bit pointer model"),
-            ("reject.copyOf.json", "is outside the 32-bit pointer model (only create, alloc"),
+            ("reject.copyOf.json", "is outside the 32-bit pointer model (only create, alloc",
+             "--allocator-model", "std"),
         ]:
-            run(binary, one(rejects, name), error=error, prefix="reject.")
+            run(binary, one(rejects, name), error=error, prefix="reject.", extra=extra)
             checks += 1
         control = run(binary, one(rejects, "reject.atomicRead.json"), prefix="reject.")
         assert "Zig.atomicLoadC (n := 32) Zig.AtomicOrder.seqCst 4 p0" in control, control
