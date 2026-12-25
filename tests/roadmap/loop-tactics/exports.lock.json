@@ -70,19 +70,6 @@
     "counted/variants/0.16.0/air/counted.tri.json": "47d070ac32df4d6880d2512d8d53e1714c44dfdaaeef3957b8e2b644c4b3a49a",
     "counted/variants/0.16.0/air/counted.upLe.json": "0c37292a0ed9d9fc8bafb663f34157622cbfe8ef589f143fb5cca2907f6e7122",
     "counted/variants/0.16.0/air/counted.upNe.json": "cfcb47ce9c092aff979cdf500fbc4e9b935ee6ecad15346444cd5f5f4eb1dcc3",
-<<<<<<< HEAD
-    "fold/air/fold.backwards.json": "bbaa6a2bcc0120d2f4aff49fac449d26ca35b32372036fa8f5448db2c354ac4b",
-    "fold/air/fold.both.json": "95228b08144851b8c7ba80803b8760612678706ea9bd21625e5eca258f30700f",
-    "fold/air/fold.collatz.json": "8e5e56aedd9a1b336a99a305602e129c5960b7c194b958f454b53f4ca3c4b4ef",
-    "fold/air/fold.fibonacci.json": "c3746069531f77f5a1f015bf83f3bd50e09dcc106ba04c68e38c9506dbae64b1",
-    "fold/air/fold.fnv.json": "966d5b91181c9ac7d2dfc2f62f1ed2f18799f9e8940ad4c2c1646921d7e4d164",
-    "fold/air/fold.horner.json": "c5270390619b2cce541b92eda80359c563b1891536a1c5e1465f1ae9f60e760c",
-    "fold/air/fold.least.json": "002df029212136a1bc2239000fabe8116866feafcc214f56ef2b21774c8ed158",
-    "fold/air/fold.masked.json": "316882849bd2cef6519e9198529098dcf6d3df1951da6c44e1c0d7a954c0c88e",
-    "fold/air/fold.mix.json": "e407308d6f386592f7aaf441689ba17f66666d03b259b887ade9e42b3aa9d2b9",
-    "fold/air/fold.product.json": "03d45cfdbced2b82e14b93fa567ce5342ddc30d1bf0026a46078abf4d4009194",
-||||||| 45b9b2cc00
-=======
     "fill/air/fill.draw.json": "18cd29e03ea39e437802a5f659d430911ac704361a522ead3ff1550ce08c3be3",
     "fill/air/fill.drawAll.json": "a639f1ac5c6286e43cd7efd7afcb79d7d48507b6a1cb3f8017445dc0d87542d4",
     "fill/air/fill.drawsByOne.json": "24e0a529287b6e110cc15ca419ee9b8842208cf546876b878323a902330d6e99",
@@ -101,7 +88,16 @@
     "fill/variants/0.16.0/air/fill.receiveAllE.json": "fece7fa8d5f6b8533b850c261f8fe11cae457adb06d486c793b2224270e8a3b9",
     "fill/variants/0.16.0/air/fill.scribble.json": "20925c7a4c556b3d5c27dc4a76fcb983fa82590d4063a9d8f301b520535a6f83",
     "fill/variants/0.16.0/air/fill.scribbleAll.json": "5e646d1b3d72725c500a8ea79820a9d0eb074d74c1ff618e657243534031ba92",
->>>>>>> 635898cc8
+    "fold/air/fold.backwards.json": "bbaa6a2bcc0120d2f4aff49fac449d26ca35b32372036fa8f5448db2c354ac4b",
+    "fold/air/fold.both.json": "95228b08144851b8c7ba80803b8760612678706ea9bd21625e5eca258f30700f",
+    "fold/air/fold.collatz.json": "8e5e56aedd9a1b336a99a305602e129c5960b7c194b958f454b53f4ca3c4b4ef",
+    "fold/air/fold.fibonacci.json": "c3746069531f77f5a1f015bf83f3bd50e09dcc106ba04c68e38c9506dbae64b1",
+    "fold/air/fold.fnv.json": "966d5b91181c9ac7d2dfc2f62f1ed2f18799f9e8940ad4c2c1646921d7e4d164",
+    "fold/air/fold.horner.json": "c5270390619b2cce541b92eda80359c563b1891536a1c5e1465f1ae9f60e760c",
+    "fold/air/fold.least.json": "002df029212136a1bc2239000fabe8116866feafcc214f56ef2b21774c8ed158",
+    "fold/air/fold.masked.json": "316882849bd2cef6519e9198529098dcf6d3df1951da6c44e1c0d7a954c0c88e",
+    "fold/air/fold.mix.json": "e407308d6f386592f7aaf441689ba17f66666d03b259b887ade9e42b3aa9d2b9",
+    "fold/air/fold.product.json": "03d45cfdbced2b82e14b93fa567ce5342ddc30d1bf0026a46078abf4d4009194",
     "keep/air/keep.everyOther.json": "c66620c5b66c24f4f9db31432e7b5ff73f00ad7841b39b50031a6af50542ca75",
     "keep/air/keep.find.json": "2b85e31b5a8fd62fca9cf2c8b1208fabf5e966ff604b3c09af48a87c67bca85e",
     "keep/air/keep.largest.json": "50c3d28b72f2b5a12b642eb8c6f796932d595d1fdc870cff90f4625122aa9dcb",
@@ -303,23 +299,13 @@
     "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
     "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
-<<<<<<< HEAD
-  "manifest_sha256": "dc8193babf40c21d9a9b3190dbf3d0151ce92432acb1dd1416447a101bc80fc8",
-||||||| 45b9b2cc00
-  "manifest_sha256": "a23700f10cdf42259645a9a86ce251641833b16d8a6ab092aa2ca564512a8265",
-=======
-  "manifest_sha256": "ff2bc6f0c73cadbcf0ef8d8abe10282f0907c5647019d171418bb6d899cf1396",
->>>>>>> 635898cc8
+  "manifest_sha256": "9c82c04961302d87bc1d176581600512adfe334b6f568c7f40078419900024bc",
   "schema": 1,
   "sources_sha256": {
     "consume/consume.zig": "cef418d89a981fa1242fafa12941d025f06fa5a1db9dc27b7b773db9be4813bd",
     "counted/counted.zig": "9413bb4e8214daedf1ddca7698ee385a3b268fc03509c299e5baae3cd92fbfea",
-<<<<<<< HEAD
-    "fold/fold.zig": "79977c6fb904728c5201e2cbac931c31037c5d90118e4f77df567a6b29e79079",
-||||||| 45b9b2cc00
-=======
     "fill/fill.zig": "e2a78011d4bd50ef6f249ebddd637b528469d48d021c6914b2a509a837d12cb7",
->>>>>>> 635898cc8
+    "fold/fold.zig": "79977c6fb904728c5201e2cbac931c31037c5d90118e4f77df567a6b29e79079",
     "keep/keep.zig": "d3f0d9d6fd85fc1043044d3c2a5b21e093814cda84f3e5b61bd86a8e3fced03a",
     "keep/permuted/keep.zig": "d97a3dbb06cd86fb39859ae43a46630dd720ac9f5078ad724ebc29e8577c6316",
     "lists/layout/lists.zig": "3f9f540aee128a3f475d40dfcedc63c9c02a098c4e9f8dea806f6727e678dc5b",
