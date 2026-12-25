@@ -81,6 +81,7 @@ theorem free_part : FTTriple (X.Bl V rF q) (free q) (fun _ => X.Clk V ⋆ (· = 
     obtain ⟨b, r₀, h₀, hp⟩ := fix hp
     exact ((SPart.free (by decide) hbs).post fun _ r h => by rw [h]; exact h₀) m r rF' hh hp hc ho
 
+variable {X} in
 /-- The block right after `Deadline.init`: both readings of the timer are `s`. -/
 theorem Dl.init {r : Res} (hs : Reading V X.TM.clock s)
     (h : TPart (X.Clk V) rF q (bytes ns (Timer.bytes s s)) r) : X.Dl V rF ns s q r :=
