@@ -149,9 +149,6 @@ theorem updMain {x : X} (h : Shape Y m) (h0 : (Y 0).ph.run = true) (hx : x.ph.ru
   · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact h.2.2.1 u hu
   · rw [e1, upd_self]; exact ⟨a, hx, b, c⟩
 
-/-- The record of `main` lists its instances. -/
-theorem tls_main (h : Shape Y m) : m.tlsOf 0 = TlsSite.tls := by unfold Mem.tlsOf; rw [h.1]; rfl
-
 /-- The record of the task lists its instances. -/
 theorem tls_task (h : Shape Y m) {t : ThreadId} (ht : (Y t).ph.isTask = true) :
     m.tlsOf t = (Y t).tls := by
@@ -273,11 +270,6 @@ theorem apE : EV.ApartL L.toLockWord := .inr (.inr (show 0 + 4 ≤ 2 ^ 64 by dec
 namespace U
 
 variable {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : ThreadId}
-
-/-- The thread that has set the event is the task, in its `set` or after it. -/
-theorem pst (hu : U G rX m) {u : ThreadId} (h : (G u).2.Pst) :
-    (G u).2.ph = .st ∨ (G u).2.ph = .fin :=
-  h.imp (hu.einv.sx u) id
 
 /-! ## Steps that keep the threads' places -/
 

@@ -131,13 +131,7 @@ theorem inv_of_box_part {Q : FAssn} {m : Mem} {r rG : Res} {A : Nat} {bs : Array
       rcases h with (h | h) | h <;> cases h
     · rw [hX0] at h; cases h
 
-/-! ## Field pointers and the threads -/
-
-/-- A field pointer of the `Box` from the protocol's invariant (`StructLo.proj`). -/
-theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto taskOf).inv G m) {k : Nat} (hk : k ≤ 4) :
-    (ptrProject sPtr (·.add k)).run m = pure (sPtr.add k, m) := by
-  obtain ⟨rX, -, hu⟩ := hi
-  exact StructLo.proj (S := st) hu.blk hk
+/-! ## The threads -/
 
 /-- `main` spawned every thread (`spawners_of_recs`: each record of the shape names `main`). -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
