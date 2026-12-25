@@ -5376,6 +5376,34 @@
         "target": "tests/roadmap/cond-cancel/check.sh"
       }
     },
+    "tests/roadmap/cond-late/mutations.py#condition-box-before-join": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-late/check.sh"
+      },
+      "block_sha256": "278f501e99c33c1aba309655804ff31d3f2a2633b267a437f504347cf89bc75a"
+    },
+    "tests/roadmap/cond-late/mutations.py#condition-event-not-set": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-late/check.sh"
+      },
+      "block_sha256": "278f501e99c33c1aba309655804ff31d3f2a2633b267a437f504347cf89bc75a"
+    },
+    "tests/roadmap/cond-late/mutations.py#condition-signal-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-late/check.sh"
+      },
+      "block_sha256": "278f501e99c33c1aba309655804ff31d3f2a2633b267a437f504347cf89bc75a"
+    },
+    "tests/roadmap/cond-late/mutations.py#condition-wait-not-looped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-late/check.sh"
+      },
+      "block_sha256": "278f501e99c33c1aba309655804ff31d3f2a2633b267a437f504347cf89bc75a"
+    },
     "tests/roadmap/cond-start/mutations.py#condition-start-any-waiter": {
       "block_sha256": "56b94470e235a11dc51b651b8f05e3b06a9e1845c8f7388a3db34eb067c42e68",
       "killed_by": {
