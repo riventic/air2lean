@@ -2081,7 +2081,7 @@
           "name": "add-not-counted",
           "path": "tests/roadmap/cancellation/Schedules.lean",
           "category": "other",
-          "anchor": "expect \"add-not-counted\""
+          "anchor": "each \"add-not-counted\""
         },
         {
           "name": "task-start-not-recorded",
@@ -2090,10 +2090,10 @@
           "anchor": "expect \"task-start-not-recorded\""
         },
         {
-          "name": "empty-load-not-recorded",
+          "name": "token-not-loaded",
           "path": "tests/roadmap/cancellation/Schedules.lean",
           "category": "other",
-          "anchor": "expect \"empty-load-not-recorded\""
+          "anchor": "expect \"token-not-loaded\""
         },
         {
           "name": "take-flag-not-recorded",
@@ -2114,19 +2114,37 @@
           "anchor": "expect \"task-end-not-recorded\""
         },
         {
-          "name": "task-end-not-seen",
+          "name": "group-not-cleared",
           "path": "tests/roadmap/cancellation/Schedules.lean",
           "category": "other",
-          "anchor": "expect \"task-end-not-seen\""
+          "anchor": "each \"group-not-cleared\""
         },
         {
-          "name": "clear-not-recorded",
+          "name": "any-handle-is-a-token",
           "path": "tests/roadmap/cancellation/Schedules.lean",
           "category": "other",
-          "anchor": "expect \"clear-not-recorded\""
+          "anchor": "expect \"any-handle-is-a-token\""
+        },
+        {
+          "name": "token-need-not-fit",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "each \"token-need-not-fit\""
+        },
+        {
+          "name": "token-of-first-task",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "each \"token-of-first-task\""
+        },
+        {
+          "name": "uncounted-task-may-end",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"uncounted-task-may-end\""
         }
       ],
-      "note": "Runtime.lean (CI) runs two client mutants: awaiting instead of canceling leaves no canceled result, and dropping the cleanup store on error.Canceled gives a result outside Outcome. Schedules.lean (CI) drops each scheduling point of Io.Group.await and cancel, and the free order of the requests: each mutant loses a result of its client over every schedule. It also drops each clause of the group's awaiter (std: at most one): each mutant accepts a program that std stops at an assertion, or rejects a correct one. And it drops each access of the group operations to the group's bytes, and the edge from a task's end to the awaiter: each mutant accepts a data race, or rejects a correct program."
+      "note": "Runtime.lean (CI) runs two client mutants: awaiting instead of canceling leaves no canceled result, and dropping the cleanup store on error.Canceled gives a result outside Outcome. Schedules.lean (CI) drops each scheduling point of Io.Group.await and cancel, and the free order of the requests: each mutant loses a result of its client over every schedule. It also drops each clause of the group's awaiter (std: at most one): each mutant accepts a program that std stops at an assertion, or rejects a correct one. And it drops each access of the group operations and of a group's task to the group's bytes, and each test of the token that they read: each mutant accepts a data race or a group that is none, or rejects a correct program."
     },
     "C06": {
       "categories": [
@@ -3548,6 +3566,9 @@
         {"name": "mono-falls-not-reversed", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
         {"name": "mono-separated-outside", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
         {"name": "cos-f128-row-monotone", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "exp-squares-rounded-up", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "log2-f64-row-faithful", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "exp-f80-musl-bound-one", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
         {"name": "hann-cos-not-faithful", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
         {"name": "hann-error-too-small", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
         {"name": "routes-default-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},

@@ -1,6 +1,6 @@
 # Remaining acceptance — portable companion
 
-All <!-- register:total -->90<!-- /register:total --> IDs, order, classifications and remaining acceptance statements are retained. Counts are <!-- register:counts-plain -->77 complete, 7 partial, 2 open and 4 research<!-- /register:counts-plain -->. Merged bounded work does not automatically close broader acceptance. Published navigation: [roadmap](https://github.com/riventic/air2lean/blob/main/ROADMAP.md) and [this acceptance register](https://github.com/riventic/air2lean/blob/main/remaining-acceptance.md). These are the published navigation destinations. Evidence details remain in the separately reconciled handoff; this companion needs no temporary/private evidence paths.
+All <!-- register:total -->90<!-- /register:total --> IDs, order, classifications and remaining acceptance statements are retained. Counts are <!-- register:counts-plain -->78 complete, 6 partial, 2 open and 4 research<!-- /register:counts-plain -->. Merged bounded work does not automatically close broader acceptance. Published navigation: [roadmap](https://github.com/riventic/air2lean/blob/main/ROADMAP.md) and [this acceptance register](https://github.com/riventic/air2lean/blob/main/remaining-acceptance.md). These are the published navigation destinations. Evidence details remain in the separately reconciled handoff; this companion needs no temporary/private evidence paths.
 
 Use `python3 scripts/register.py remaining` to list incomplete requirements and
 `python3 scripts/register.py show P09` to read one section by ID.
@@ -634,9 +634,31 @@ Maintain exact-source/profile regression and release audit; wider scopes remain 
 
 ## F02 — Transcendental specifications
 
-Classification: partial.
+Classification: complete.
 
 verified implementation models or target-qualified contracts for domain, classification, monotonicity and error bounds. State any assumed contracts explicitly. Acceptance: a real numeric client proves a useful property using a supported contract; a test FFI implementation is never treated as a kernel theorem.
+
+Audit of the acceptance text, clause by clause. "Fixture" is `tests/roadmap/libm-contract/check.sh`. It builds the library `LibmClient`, audits the axioms of its main theorems and runs the tests of the native records and the mutants.
+
+| Clause | Evidence | Checked by | Holds |
+|---|---|---|---|
+| A verified model or a target-qualified contract | The second one. The contracts are predicates of a routine, for all eight operations and five formats. A theorem takes them as `LibmMeets libmImpl op fmt` or `libmImpl.Every op C`, where `libmImpl` is the build of the translation (Zig version, target, ABI, CPU, mode, backend, libc; premise MTH-02). No routine is a verified model: no translated compiler_rt routine is proved | Fixture; `scripts/premises.py` (preflight) | yes, as a contract |
+| Domain | `LibmOp.Accepts.domain` and `defined` (`ZigLean/Float/LibmContract.lean`): a NaN outside the domain and a number inside it | Build of `ZigLean`; refuted by a row in `LibmClient.log_f128_via_f64` | yes |
+| Classification | `LibmOp.Accepts.nan`, `atInf`, `atZero` and `overflow`; `LibmOp.Accepts.finite` with `LibmOp.FiniteAt.sin`, `cos`, `tan`, `exp` and `log` | Build of `ZigLean`; `LibmClient.tan_f16_overflow` | yes |
+| Monotonicity | `LibmMono`; `LibmMono.le_of_le`; for a client whose calls use several routines `LibmBound.le_of_separated` (`ZigLean/Float/LibmMono.lean`) | Build of `ZigLean`; `mono.json` for each target | yes, as a hypothesis: no premise gives it |
+| Error bounds | Exponentials and logarithms: `LibmOp.Accepts.ge` and `le`, faithful rounding. All eight: `LibmBound`, `LibmOp.Near.error` (`ZigLean/Float/LibmBound.lean`) | Build of `ZigLean`; `bounds.json` for each target | yes; for `@sin`, `@cos` and `@tan` as a hypothesis: no premise gives it |
+| The contracts can be met | `LibmContract.exists`, `LibmBound.exists`, `LibmMono.exists`: one routine has all three, for every operation and format | Build of `ZigLean` | yes |
+| Assumed contracts are explicit | An assumed contract is a hypothesis of the theorem, or premise MTH-08 ([premises.md](docs/premises.md#mth-08)), which only `--assume-platform-libm` admits and the header records. The contract of compiler_rt's routines and of the compiler's own results has no premise and stays a hypothesis | `scripts/premises.py`; `tests/roadmap/premises/test_premises.py`; the fixture checks that the translator refuses the flag without libc | yes |
+| A real numeric client | `logistic.zig`, a stable logistic function: the result is a number in `[0, 1]` for every number (`logistic32_total`, `logistic64_total`, 0.14.1 to 0.17.1); `hann.zig`, a window factor in `[0, 1]` with a stated error (`hann32_total`, `hann64_total`) | Fixture | yes |
+| A supported contract | `logistic32_platform` and `logistic64_platform` (musl at 0.14.1, macOS at 0.15.2) need premise MTH-08 alone. For compiler_rt the hypotheses are about the `f32` and `f64` `@exp` and `@cos`, which no native row refutes at any version | Fixture; `test_bounds.py` | yes, by a premise or a hypothesis with native evidence |
+| A test FFI implementation is no kernel theorem | `Float.libm` is opaque. The archive of `tests/diff/libm` is reached only by its `implemented_by`, which the kernel does not see; a proof by native evaluation has an axiom that the policy rejects | `scripts/theorem_universe.py scan`; `tests/roadmap/assurance/check.sh` (`NativeProof`, `CompilerRedirection`); `test_libm_replacement_requires_exact_private_target` | yes |
+| A native sample is no kernel theorem | The theorems of `LibmClient/Refute.lean` take the recorded result as a hypothesis and only refute contracts | Fixture | yes |
+
+"Verified models or contracts" is an alternative, so a proof about compiler_rt's code is no part of the acceptance text; it is X01's
+work (binding the translated code to a call). The clause "a supported contract" holds in the strict sense: `logistic32_platform` and
+`logistic64_platform` need the registered premise MTH-08 and no hypothesis. The clients over compiler_rt state their contract as a
+hypothesis, and the native rows of `bounds.json` say for which routines it is false. Marked complete on 2026-12-25 on this audit, with the
+fixture's check and mutants passing in the same batch.
 
 ## F03 — Fast math and permitted transformations
 

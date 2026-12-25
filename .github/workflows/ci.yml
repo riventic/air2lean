@@ -2969,8 +2969,9 @@ jobs:
             cancel-take-no-stop request-no-stop requests-together requests-in-spawn-order \
             awaiter-not-recorded take-ignores-awaiter add-ignores-awaiter empty-group-awaited \
             awaiter-never-ends awaiter-ends-before-joins awaiter-kept-on-cancel any-end-clears-awaiter \
-            add-not-counted task-start-not-recorded empty-load-not-recorded take-flag-not-recorded \
-            take-state-not-recorded task-end-not-recorded task-end-not-seen clear-not-recorded
+            add-not-counted task-start-not-recorded token-not-loaded take-flag-not-recorded \
+            take-state-not-recorded task-end-not-recorded group-not-cleared any-handle-is-a-token \
+            token-need-not-fit token-of-first-task uncounted-task-may-end
 
       # Qualify the complete Zig 0.16.0 Linux translation selected above. The explicit
       # assembly/libm policy is reviewed for this profile and the pinned Lean release.
