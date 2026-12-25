@@ -21,12 +21,12 @@ abbrev SliceAt : PtrWidth → Type
   | .w64 => Slice
 
 /-- The pointer of a slice of either width. -/
-def SliceAt.ptr : {w : PtrWidth} → SliceAt w → Ptr
+abbrev SliceAt.ptr : {w : PtrWidth} → SliceAt w → Ptr
   | .w32, s => Zig.SliceOf.ptr s
   | .w64, s => Zig.Slice.ptr s
 
 /-- The item count of a slice of either width. -/
-def SliceAt.len : {w : PtrWidth} → SliceAt w → BitVec w.bits
+abbrev SliceAt.len : {w : PtrWidth} → SliceAt w → BitVec w.bits
   | .w32, s => Zig.SliceOf.len s
   | .w64, s => Zig.Slice.len s
 
