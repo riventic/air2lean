@@ -22,32 +22,13 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import bounds  # noqa: E402
 import native  # noqa: E402
-from bounds import FORMATS, SAMPLED  # noqa: E402
+from bounds import FORMATS, SAMPLED, floor, magnitude  # noqa: E402
 
 RECORDS = HERE / 'mono.json'
 SOURCES = ('mono.zig', 'bounds.zig')
 OPS = ('sin', 'cos', 'tan', 'sin+', 'cos+', 'exp', 'exp2', 'log', 'log2', 'log10')
 PAIRS = {'f64': 1024, 'f80': 256, 'f128': 64}  # the length of a window
 RIGHT, LN2 = Fraction(native.pi(400)) / 2, Fraction(native.LN2)
-
-
-def floor(name, value):
-    """The ordinal of the greatest float at most a number `>= 0` below the greatest float."""
-    fmt = FORMATS[name]
-    least = Fraction(2) ** fmt.minimum
-    if value < least * (1 << (fmt.precision - 1)):
-        return int(value / least)
-    at = bounds.encode(name, value)
-    return at if magnitude(name, at) <= value else at - 1
-
-
-def magnitude(name, ordinal):
-    """The exact value of an ordinal `>= 0`."""
-    precision = FORMATS[name].precision
-    exponent, fraction = ordinal >> (precision - 1), ordinal & ((1 << (precision - 1)) - 1)
-    if exponent:
-        fraction, exponent = fraction | 1 << (precision - 1), exponent - 1
-    return fraction * Fraction(2) ** (exponent + FORMATS[name].minimum)
 
 
 def window(name, family, center, negative, low=0, high=None):
