@@ -13,7 +13,7 @@ stack slot (premise STK-01). Its bound covers the program's two structs and the 
 
 namespace AllocBudget.Start
 
-open Zig Zig.FAssn Gen Gen.Budget AllocBudget
+open Zig Zig.Witness Zig.FAssn Gen Gen.Budget AllocBudget
 
 /-- What the program pushes: its two structs, and the slot of a std wrapper. -/
 abbrev need : Nat := stackCharge 24 8 + stackCharge 32 8 + stackCharge 24 8
@@ -51,7 +51,7 @@ theorem budget_client_total [Ext] (v : BitVec 8) (L : BitVec 64) (A S D : Nat) (
         ((vtR vtp fns.toList ⋆ vtR ⟨some 10, 0⟩ fbaFns.toList) ⋆ (unmetered ⋆
           (cur 0 ⋆ (sp 0 S D ⋆ ⟪D + need ≤ S⟫)))))
       ((budget_client v L).deadline 0)
-      (fun r => ⟪Res v r⟫ ⋆ (sp 0 S D ⋆ Junk)) := by
+      (fun r => ⟪Res v r⟫ ⋆ (sp 0 S D ⋆ (Junk ⋆ unmetered))) := by
   fsym [fun ctx => fba_init ctx (buf A), fun ctx c γ => allocator_init (fba c (buf A) γ 0) ctx L Frac.one,
     fun ctx c γ γ' t S' D' => client_whole_total (fba c (buf A) γ 0) (fba_spec_total c (buf A) γ 0) ctx L γ'
       (show 32 + 2 ^ 0 + 4 ≤ 2 ^ 64 by decide) (show 32 + 2 ^ 0 + 8 ≤ 2 ^ 64 by decide) t S' D' v]
