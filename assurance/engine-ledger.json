@@ -2858,6 +2858,20 @@
     "tests/roadmap/alloc-budget/AllocBudget/Impl.lean"
    ],
    "deletion_plan": "Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`."
+  },
+  {
+   "id": "join-right-lock-families",
+   "title": "The right to join a thread is a resource only in programs whose threads share no word",
+   "status": "open",
+   "requester": "lane c07-step2 (C07, 2026-12-25)",
+   "progress": "Open. `ForkJoin.Rights` has the rights for programs without a shared word (`wp_spawn_right`, `wp_join_right`, `wp_detach`), and `ScWords` keeps a detached thread's part (`Mem.goneB`).",
+   "request": "Two libraries lack the rights. (1) The lock families (`ZigLean/Sep/Sync/Lock.lean`): `joinedB` counts a detached thread as joined, so the invariant gives it no part from the detach on, and no rule admits a detach. A right in the lock's resource (a handle that a mutex protects) also needs the lock's side of `RightsCov`: the token is then in the rest, and the clock that covers the spawn is the lock's. (2) `ScWords` with words: a client's `R` can order the joins, but the ledger is only in `ForkJoin`. In `ForkJoin` a detached thread spawns nothing (`JoinAt.leaf`), until the run goes on after `main`'s end (C07 step 3).",
+   "workaround_sites": [
+    "Proofs/Models/Detach/Transfer.lean",
+    "Proofs/Models/Detach/Worker.lean",
+    "tests/roadmap/detached-threads/Detached/Global.lean"
+   ],
+   "deletion_plan": "The three proofs state a protocol of their own for a program without a shared word. Prove them by `ForkJoin.Rights`, as `tests/roadmap/detached-threads/Detached/Rights.lean` does, once its results also tell the detached thread's record (`detachGlobal_result`), and delete the protocols."
   }
  ],
  "mechanisms": [

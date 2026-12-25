@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 271 rows, 46 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 272 rows, 47 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -70,6 +70,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields | P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437) | - | With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`. |
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out | lane m01-custom-alloc (M01, 2026-12-25) | `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` | Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`. |
+| [join-right-lock-families](#row-join-right-lock-families) | The right to join a thread is a resource only in programs whose threads share no word | lane c07-step2 (C07, 2026-12-25) | `Proofs/Models/Detach/Transfer.lean`, `Proofs/Models/Detach/Worker.lean`, `tests/roadmap/detached-threads/Detached/Global.lean` | The three proofs state a protocol of their own for a program without a shared word. Prove them by `ForkJoin.Rights`, as `tests/roadmap/detached-threads/Detached/Rights.lean` does, once its results also tell the detached thread's record (`detachGlobal_result`), and delete the protocols. |
 
 ## Closed rows
 
@@ -3137,3 +3138,16 @@ Request: The generator knows two allocator state families, the bump buffer and t
 Workaround sites: `tests/roadmap/alloc-budget/AllocBudget/Impl.lean`
 
 Deletion plan: Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`.
+
+<a id="row-join-right-lock-families"></a>
+### #join-right-lock-families The right to join a thread is a resource only in programs whose threads share no word
+
+Status: **open**. Requester: lane c07-step2 (C07, 2026-12-25).
+
+Progress: Open. `ForkJoin.Rights` has the rights for programs without a shared word (`wp_spawn_right`, `wp_join_right`, `wp_detach`), and `ScWords` keeps a detached thread's part (`Mem.goneB`).
+
+Request: Two libraries lack the rights. (1) The lock families (`ZigLean/Sep/Sync/Lock.lean`): `joinedB` counts a detached thread as joined, so the invariant gives it no part from the detach on, and no rule admits a detach. A right in the lock's resource (a handle that a mutex protects) also needs the lock's side of `RightsCov`: the token is then in the rest, and the clock that covers the spawn is the lock's. (2) `ScWords` with words: a client's `R` can order the joins, but the ledger is only in `ForkJoin`. In `ForkJoin` a detached thread spawns nothing (`JoinAt.leaf`), until the run goes on after `main`'s end (C07 step 3).
+
+Workaround sites: `Proofs/Models/Detach/Transfer.lean`, `Proofs/Models/Detach/Worker.lean`, `tests/roadmap/detached-threads/Detached/Global.lean`
+
+Deletion plan: The three proofs state a protocol of their own for a program without a shared word. Prove them by `ForkJoin.Rights`, as `tests/roadmap/detached-threads/Detached/Rights.lean` does, once its results also tell the detached thread's record (`detachGlobal_result`), and delete the protocols.
