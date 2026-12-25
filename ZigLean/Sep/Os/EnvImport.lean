@@ -15,6 +15,9 @@ A call has two outcomes, and the host chooses: it returns (the total rules, `hos
 host after the call), or it ends the activation (`…_ends`, an error rule at `.trap`). The two side
 conditions exclude each other, so the walk of an error goal splits on them; `boxhub_log`'s rule
 takes ENV-04's `LogResumes` instead.
+
+A client imports this module beside `ZigLean.Sep.Fsym.AutoAll`: a theorem carries the premises of the
+modules it imports, and ENV-04 is about two functions of one host.
 -/
 namespace Zig
 

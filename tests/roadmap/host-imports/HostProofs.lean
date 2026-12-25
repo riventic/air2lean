@@ -1,5 +1,6 @@
 import HostImports.Gen
 import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Os.EnvImport
 
 /-!
 # Clients of the host imports of ENV-04
