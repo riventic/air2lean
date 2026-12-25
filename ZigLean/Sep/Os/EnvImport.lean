@@ -63,7 +63,7 @@ theorem FTotalTriple.import_answer (hd : Defined bs) (hr : returns H name args b
       envOwn_sep_intro hb₂, (hs.putEnv .host (after H name args bs)).leaveSc true⟩
     show answer name args bs m = _
     simp only [answer, defined_iff.mp hd, hH]
-    exact if_pos hr
+    exact ite_eq_left hr
 
 /-- The host's part of a call in which it ends the activation. -/
 theorem FErrTriple.import_answer_ends {E : Error → Prop} (hd : Defined bs)
@@ -74,7 +74,7 @@ theorem FErrTriple.import_answer_ends {E : Error → Prop} (hd : Defined bs)
   have hrun : (answer name args bs).run m = throw .trap := by
     show answer name args bs m = _
     simp only [answer, defined_iff.mp hd, hH]
-    exact if_neg (by simpa [returns] using hr)
+    exact ite_eq_right (by simpa [returns] using hr)
   rw [hrun]
   exact hE
 
@@ -83,11 +83,11 @@ theorem FTotalTriple.import_readBytes (hs : bs.size = n) (h : 0 < n → ReadAt p
     FTotalTriple P (readBytes p n) (fun x => ⟪x = bs⟫ ⋆ P) := by
   unfold readBytes
   by_cases hn : n = 0
-  · rw [if_pos hn]
+  · rw [ite_eq_left hn]
     have e : bs = #[] := Array.eq_empty_of_size_eq_zero (hs.trans hn)
     exact (FTotalTriple.ret (Q := fun x => ⟪x = bs⟫ ⋆ P) #[]).pre fun _ hp =>
       sep_lift.mpr ⟨e.symm, hp⟩
-  · rw [if_neg hn]
+  · rw [ite_eq_right hn]
     exact FTotalTriple.loadBytes_of (h (Nat.pos_of_ne_zero hn)) (Nat.pos_of_ne_zero hn) hs
 
 /-- **A call of a host import that returns**: the host after the call; the bytes stay. -/

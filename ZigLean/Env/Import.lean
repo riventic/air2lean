@@ -93,9 +93,9 @@ theorem readBytes_cases (p : Ptr) (n : Nat) (m : Mem) :
         ∀ e ∈ delta.toList, some e.block = p.block ∧ e.kind = .read := by
   unfold readBytes
   by_cases hn : n = 0
-  · rw [if_pos hn]
+  · rw [ite_eq_left hn]
     exact .inr ⟨#[], m, rfl, rfl, rfl, #[], by simp, by simp⟩
-  · rw [if_neg hn]
+  · rw [ite_eq_right hn]
     rcases loadBytes_cases p n 1 m with h | ⟨b, blk, o, hacc, h⟩
     · exact .inl h
     · obtain ⟨hb, -⟩ := access_eq hacc
@@ -130,9 +130,11 @@ theorem evidence {α : Type} (name : String) (args : α → List Nat)
   | none => exact ⟨by simp, .inr (.inl ⟨rfl, bytes, m1, h, hv⟩)⟩
   | some buf =>
     dsimp only
-    split
-    · exact ⟨⟨hbl, bytes, m1, buf, h, hv, rfl⟩, hbl, ⟨delta, hd, he⟩, fun h => nomatch h⟩
-    · next hr => exact ⟨by simp, .inr (.inr ⟨rfl, fun hret => hr (hret bytes m1 buf h hv)⟩)⟩
+    by_cases hr : (m1.host.afterCall ⟨name, args a, buf⟩).1 = true
+    · rw [ite_eq_left hr]
+      exact ⟨⟨hbl, bytes, m1, buf, h, hv, rfl⟩, hbl, ⟨delta, hd, he⟩, fun h => nomatch h⟩
+    · rw [ite_eq_right hr]
+      exact ⟨by simp, .inr (.inr ⟨rfl, fun hret => hr (hret bytes m1 buf h hv)⟩)⟩
 
 /-- **Evidence for a host that returns** (`hret`, from the precondition): the call ends no activation. -/
 theorem evidence_returns {α : Type} (name : String) (args : α → List Nat) (p : α → Ptr)
