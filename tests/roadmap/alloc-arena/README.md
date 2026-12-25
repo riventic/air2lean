@@ -27,7 +27,12 @@ proved: [alloc-arena.md](../../../docs/alloc-arena.md).
 | `ArenaSpecFixed/AllocInv.lean`, `AllocHead.lean`, `AllocFree.lean`, `Alloc.lean`, `AllocCt.lean` | the patched arena's `alloc` against `FAllocSpec`'s field for every child (`alloc_ct`, `Code.alloc_spec`): the helpers' contracts, the first node, the free list, the loop's body and the entry |
 | `ArenaSpecFixed/Spec.lean` | the patched arena as an instance of the whole contract, for every child: `cAllocSpec` (`CAllocSpec`), `cAllocSpec_dispatch` (through its own vtable), `fallocSpec` (`FAllocSpec`); its creation is `cAllocSpec.creation` in `ArenaSpecFixed.lean` |
 | `ArenaSpecFixed/Bound.lean` | `#guard`: `alloc` of `2 ^ 64 - 2 ^ k` bytes at alignment `2 ^ k` gives `null` for every `k`; kernel-checked: `alloc` counts steps (`alloc_ticks`), so no `CAllocSpec` of the arena has its state next to a full step meter (`no_spec_under_meter`) |
-| `mutant.sh` | an `alloc` that reserves nothing is rejected by `AllocArena/Eval.lean` (`arena_three` sees overlapping allocations); a `reset` that drops a node, four wrong generated invariants (`arena-inv-*`) and five wrong steps of the patched `alloc` (`arena-alloc-*`) are rejected by the proofs |
+| `session.zig`, `native_session.zig`, `expected-session.txt` | the production-style client (M01): a request-scoped session over a scope (an allocator with a reset and a deinit), its two scopes, three wrong clients, and the native runs |
+| `Session/{Wrappers,Copies,Answer,Spec,Two}.lean` | the session once for every allocator with a reset ([ResetScope](../../../ZigLean/Sep/Alloc/ResetScope.lean)): the wrappers `create`, `dupe` and `destroy`, one request (`answer_spec`), every list of requests (`serve_spec`), two requests from stack memory (`twoRequests_spec`) |
+| `Session/{Fixed,Instance}.lean` | the scopes: the patched arena over every child (`arenaScope`) and the module's `FixedBufferAllocator` (`fixedScope`) |
+| `Session/{Arena,Start}.lean` | `arena_session` over the patched arena over a fixed buffer (`arena_session_spec`), closed from the program's start memory (`arena_session_start`) |
+| `Session/Eval.lean` | the sessions' runs equal the native ones; use after reset, a cross-allocator free and a leak past the end, computed by the kernel |
+| `mutant.sh` | an `alloc` that reserves nothing is rejected by `AllocArena/Eval.lean` (`arena_three` sees overlapping allocations); a `reset` that drops a node, four wrong generated invariants (`arena-inv-*`) and five wrong steps of the patched `alloc` (`arena-alloc-*`) and four wrong sessions (`session-*`) are rejected by the proofs |
 | `upstream/oob_gep.zig` | the reproducer of O-E ([draft note](../../../docs/upstream/arena-oob-gep.md)): `free` after a failed `alloc` forms an out-of-bounds `inbounds` pointer |
 | `upstream/arena-fix.patch` | the proposed fix (not filed): `free` and `resize` do not form `buf_ptr + end_index` past the buffer (racing `alloc`s), `alloc` gives a reservation that does not fit back and takes a place that fits in its resize path, and sizes that overflow `usize` fail instead of panicking |
 | `test_cli.py` | std mode rejects the same AIR; a cyclic type graph with error storage and an `unordered` load of a `bool` stay rejected |
@@ -45,12 +50,12 @@ AIR2LEAN_NATIVE_ZIG=/path/to/zig-0.16.0/zig bash tests/roadmap/alloc-arena/check
 For Zig 0.16.0, use the repository exporter and the command in `provenance.json` in this
 directory for the two stock targets. Use empty output directories. For the patch, run
 `python3 -B provenance.py --prepare-fixed <Zig lib directory> <new directory>` and run the
-export command there for x86_64-linux, appending `,heap_ArenaAllocator.` to the filter.
+export command there for x86_64-linux, appending `,heap_ArenaAllocator.,session.` to the filter.
 The helper checks the release hash, applies `upstream/arena-fix.patch` to a copy of
 `std/heap/ArenaAllocator.zig` and redirects the client's constructors to that local module.
 The native check uses the same helper. Editing the installed standard library would mark
 all its modules `std@modified` and invalidate the trusted models.
 
-From the repository root, run `python3 -B scripts/fixture-exports.py closure <dir> 'arena.*'`
+From the repository root, run `python3 -B scripts/fixture-exports.py closure <dir> 'arena.*'` (and `'session.*'` for the patched arena's)
 on each export. Replace the three corresponding AIR directories, run this fixture's
 `provenance.py <patched zig-unlocked> <stock zig>` and regenerate the translations.

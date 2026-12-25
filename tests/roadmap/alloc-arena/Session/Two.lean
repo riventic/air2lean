@@ -1,6 +1,13 @@
 import Session.Spec
 import ZigLean.Sep.Mem.BytesCut
 
+/-!
+# Two requests from stack memory
+
+`twoRequests_spec`: `twoRequests` builds two requests in its stack slots, serves them (`serve_spec`) and
+returns the encoding of their replies (`Replies`), again for every scope that meets `ResetScope`.
+-/
+
 namespace Session
 
 open Zig Zig.FAssn AllocArena.ArenaFixedLinux AllocArena.ArenaSpecFixed
@@ -116,8 +123,9 @@ theorem two_out :
   simp only [twoMem, two, requests, fields, listSeg, reqNode, fieldNode, Fld.bytes]
   fsym_entail
 
-/-- The checksums of the two requests. -/
+/-- The checksum of the first request. -/
 def sum1 (v : BitVec 8) : BitVec 64 := v.setWidth 64 + (addWrap v 1#8).setWidth 64
+/-- The checksum of the second request. -/
 def sum2 (v : BitVec 8) : BitVec 64 := (addWrap v 2#8).setWidth 64
 
 /-- The replies of the two requests: each one its checksum, or `null` (no memory). -/

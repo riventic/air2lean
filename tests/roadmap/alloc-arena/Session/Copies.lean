@@ -2,6 +2,14 @@ import Session.Wrappers
 import ZigLean.Sep.Alloc.ResetLedger
 import ZigLean.Sep.Inv.ListSeg
 
+/-!
+# The memory of a request
+
+The two lists of a request, over the library's `listSeg`: its fields (`fields`, bytes of any length anywhere)
+and the copies that `copyAll` makes of them (`copies`, two blocks of the scope's allocator each, with the fee
+paid for them). `sumBytes` and `checksum` read the copies: `fieldSum`, the sum of all bytes modulo `2 ^ 64`.
+-/
+
 namespace Session
 
 open Zig Zig.FAssn AllocArena.ArenaFixedLinux AllocArena.ArenaSpecFixed

@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 265 rows, 45 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 266 rows, 46 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -69,6 +69,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [shared-step-in-memm-function](#row-shared-step-in-memm-function) | A `MemM` function with a step on shared state takes no stop when concurrent code calls it | alloc-yield lane (2026-12-24, soundness) | - | No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) goes with the std allocator model (docs/allocator-model.md, L4). |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound | P09 (arena `alloc`, claude/p09-arena-alloc2) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean` | Delete `alignedIndex_head` (AllocInv.lean) when the `first` and `grow` walks of `loop31_ct` (Alloc.lean) apply `alignedIndex_spec` itself. |
+| [atomic-word-from-fresh-bytes](#row-atomic-word-from-fresh-bytes) | An owned atomic word from the plain bytes of a new block | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/session.zig` | make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`. |
 
 ## Closed rows
 
@@ -3067,3 +3068,16 @@ Request: `solveSides` keeps the first candidate's leftover goal when every provi
 Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`
 
 Deletion plan: Delete `alignedIndex_head` (AllocInv.lean) when the `first` and `grow` walks of `loop31_ct` (Alloc.lean) apply `alignedIndex_spec` itself.
+
+<a id="row-atomic-word-from-fresh-bytes"></a>
+### #atomic-word-from-fresh-bytes An owned atomic word from the plain bytes of a new block
+
+Status: **open**. Requester: M01 (claude/m01-session, 2026-12-25).
+
+Progress: 
+
+Request: `aptsE p v` (the arena's list heads, `mem CI ctx u f`) needs cells tagged with their own atomic location. At the program's start the tag can be set (`FAdmit.At.aptsE`, whose premise is `shapes m = []`), but no rule makes one of a stack slot's or a new block's plain bytes: the invariant of a memory (`FSeq`, `FConc`) does not exclude an atomic location in its list that names a block not allocated yet, so the retagging of such a block's cells is not sound for every memory it admits. Wanted: the invariant 'every atomic location is of an allocated block' in both, kept by every step, and from it a form of `allocStack` and `alloc` whose post gives tagged words. Then a program may initialize an arena in a local variable; until then a proved client keeps the arena in a global.
+
+Workaround sites: `tests/roadmap/alloc-arena/session.zig`
+
+Deletion plan: make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`.

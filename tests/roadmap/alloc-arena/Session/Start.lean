@@ -7,7 +7,7 @@ import ZigLean.Sep.Fsym.AutoAll
 
 `arena_session_start`: every run of the translated `arena_session` from the program's start memory (every
 placement of its blocks, every sequence of the words that `@returnAddress()` reads, every byte `v` and capacity
-`cap`) that ends has a result of `Result v`, or stops with `.stackOverflow` (premise STK-01). No premise about an
+`cap`) that ends has the two replies and the log's byte `v` as its result, or stops with `.stackOverflow` (premise STK-01). No premise about an
 allocator is left: `arena_session_spec`'s precondition holds in that memory (`statics_start`).
 -/
 
@@ -15,8 +15,9 @@ namespace Session
 
 open Zig Zig.Witness Zig.FAssn AllocArena AllocArena.Core AllocArena.ArenaFixedLinux AllocArena.ArenaSpecFixed
 
-/-- `session_fixed` and `session_arena` at the start. -/
+/-- `session_fixed` at the start. -/
 def fixed0 : heap_FixedBufferAllocator := ⟨0, ⟨⟨some 20, 0⟩, 1024⟩⟩
+/-- `session_arena` at the start. -/
 def arena0 : heap_ArenaAllocator := ⟨⟨⟨some 21, 0⟩, ⟨some 25, 0⟩⟩, ⟨none, none⟩⟩
 
 /-- The bytes of a vtable constant. -/
@@ -29,6 +30,7 @@ def used : List (Array Byte × Nat × BlockKind) :=
     (Enc.encode arena0, 8, .global), (#[.undef], 1, .constGlobal), (#[.undef], 1, .constGlobal),
     (vtBytes Fixed.fns, 8, .constGlobal), (vtBytes ArenaSpecFixed.fns, 8, .constGlobal)]
 
+/-- The globals in front of them. -/
 def front : List (Array Byte × Nat × BlockKind) := globals0.take 19
 
 theorem globals_eq : globals0 = front ++ used := rfl
@@ -90,8 +92,12 @@ theorem arena_parts {A : Nat} {r : Res} (h : up (bytesAt ⟨some 22, 0⟩ A 32 .
   have h := up_sep ⟨Region.bytesAt_append.mpr h.1, h.2⟩
   rwa [LawfulEnc.size_encode] at h
 
+/-- Two updates of two parts. -/
 theorem sepE {P P' Q Q' : FAssn} (h : EUpd P P') (h' : EUpd Q Q') : EUpd (P ⋆ Q) (P' ⋆ Q') :=
   (EUpd.frame h).trans (EUpd.frameL h')
+
+theorem mem0_fseq (σ : Placement) (arbitrary : Array (BitVec 64)) : (mem0 σ arbitrary).FSeq :=
+  mem0_eq σ arbitrary ▸ (Mem.init_fseq σ _ fit).withOracle arbitrary
 
 /-- **The session's precondition holds at the program's start.** -/
 theorem statics_start (σ : Placement) (arbitrary : Array (BitVec 64)) : ∃ A B C,
@@ -177,28 +183,28 @@ theorem statics_start (σ : Placement) (arbitrary : Array (BitVec 64)) : ∃ A B
   · exact up_pts_of_region fixed0_size fixed0_decode ⟨⟨a21, 24, .global, by simpa using h21.2, by decide, h.1⟩, h.2⟩
   · exact sep_mono_left (fun _ h => ⟨a22, 32, .global, ⟨by simpa using h22.2, by decide, h.1⟩, h.2⟩) h
 
-/-- A run that ends in a value of `φ`, does not end, or stops for want of stack (STK-01). -/
-def Ends (φ : α → Prop) : Option (Except Error (α × Mem)) → Prop
-  | none => True
-  | some (.error e) => e = .stackOverflow
-  | some (.ok (x, _)) => φ x
+nonvacuity_witness arena_session_spec := by
+  obtain ⟨A, B, C, ⟨hA, hB, hC⟩, h⟩ := statics_start .fresh #[]
+  exact ⟨0, 0, A, B, C, _, _, _, _, _, Array.size_replicate .., Array.size_replicate .., hA, hB, hC,
+    FAdmit.Start.cadmit ⟨_, ⟨mem0_fseq .fresh #[], mem0_eq .fresh #[] ▸ Mem.ofGlobals_footprint _ _⟩, h⟩⟩
 
 /-- **The session, closed from the program's start.** For every placement of the blocks, every byte `v` and every
 capacity `cap` of the buffer, so at whichever allocation the memory runs out: a run that ends has the checksums or
 `0xffff` of the two requests and the log's byte `v` (or `0`, when the log's own block was refused). -/
 theorem arena_session_start (σ : Placement) (arbitrary : Array (BitVec 64)) (n : Nat) (v : BitVec 8) (cap : BitVec 64) :
-    Ends (fun x => x = 0 ∨ ∃ r1 r2, Replies v r1 r2 ∧
-        x = r1.getD 65535#64 ||| (r2.getD 65535#64) <<< 16 ||| (v.setWidth 64) <<< 32)
-      ((Sched.soloRun n (session_arena_session v cap)).run (mem0 σ arbitrary)).run := by
+    match ((Sched.soloRun n (session_arena_session v cap)).run (mem0 σ arbitrary)).run with
+    | none => True
+    | some (.error e) => e = .stackOverflow
+    | some (.ok (x, _)) => x = 0 ∨ ∃ r1 r2, Replies v r1 r2 ∧
+        x = r1.getD 65535#64 ||| (r2.getD 65535#64) <<< 16 ||| (v.setWidth 64) <<< 32 := by
   obtain ⟨A, B, C, ⟨hA, hB, hC⟩, r, rF, hh, hp⟩ := statics_start σ arbitrary
-  have hs : (mem0 σ arbitrary).FSeq := mem0_eq σ arbitrary ▸ (Mem.init_fseq σ _ fit).withOracle arbitrary
-  have h := (arena_session_spec v cap A B C _ _ _ _ _ (by simp) (by simp) hA hB hC).toSolo n _ r rF hh hp hs
+  have h := (arena_session_spec v cap A B C _ _ _ _ _ (by simp) (by simp) hA hB hC).toSolo n _ r rF hh hp (mem0_fseq σ arbitrary)
   revert h
   cases ((Sched.soloRun n (session_arena_session v cap)).run (mem0 σ arbitrary)).run with
   | none => exact fun _ => trivial
   | some x =>
     match x with
-    | .error e => exact fun h => by simpa [Ends] using h
+    | .error e => exact fun h => h
     | .ok (x, m) =>
       rintro ⟨r', -, ⟨R, h⟩, -⟩
       exact (sep_lift.mp h).1

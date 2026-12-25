@@ -2,6 +2,15 @@ import Session.Answer
 import ZigLean.Sep.Alloc.ResetScope
 import ZigLean.Sep.Mem.OptionEnc
 
+/-!
+# The session, for every allocator with a reset
+
+`serve_spec`: `serve` over every list of requests and every scope that meets `ResetScope`: each request is
+answered with the checksum of its fields or with `null` (`Answered`), the scope is reset after each one and
+ends in `closed (e + n)`, `n` the number of requests. It names no allocator; the instances are in
+`Session/Instance.lean`.
+-/
+
 namespace Session
 
 open Zig Zig.FAssn AllocArena.ArenaFixedLinux AllocArena.ArenaSpecFixed

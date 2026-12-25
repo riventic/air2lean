@@ -1,6 +1,15 @@
 import Session.Copies
 import ZigLean.Sep.Core.ConcLoop
 
+/-!
+# The answer to one request
+
+`answer_spec`, for every allocator that meets `CAllocSpec` and has a reset ledger: `answer` copies the fields
+and returns their checksum, or `OutOfMemory` at whichever allocation fails first. In both outcomes the blocks it
+leaves in the scope go back to the allocator's state without code (`copies_ret`, `ResetLedger.ret`), so the
+whole fee is there again and the scope can be reset.
+-/
+
 namespace Session
 
 open Zig Zig.FAssn AllocArena.ArenaFixedLinux AllocArena.ArenaSpecFixed

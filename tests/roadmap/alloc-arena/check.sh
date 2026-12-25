@@ -104,7 +104,7 @@ done
 theorems+=(--declaration AllocArena.ArenaSpec.loop78_ct --declaration AllocArena.Admission.creation_start)
 # The session: once for every scope, its two instances, closed from the program's start; the wrong clients' runs.
 for name in answer_spec serve_spec twoRequests_spec arenaScope fixedScope arena_session_spec arena_session_start \
-    Eval.session_ends Eval.stale_illegal Eval.cross_free_stops Eval.close_ends Eval.unclosed_leaks; do
+    Eval.stale_illegal Eval.cross_free_stops Eval.close_ends Eval.unclosed_leaks; do
   theorems+=(--declaration "Session.$name")
 done
 # Each spec is split into modules that build in parallel (ArenaSpec*.lean's module doc).

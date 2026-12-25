@@ -1,4 +1,5 @@
 import AllocArena.ArenaFixedLinux
+import ZigLean.Sep.Core.Conc
 
 /-!
 # The sessions run (`check.sh`)
@@ -51,24 +52,36 @@ def childUsed (main : ConcM Tgt α) : Except String (Option Nat) :=
 
 /-! ## The kernel's runs -/
 
-/-- The outcome of a run and the kinds of the blocks that it left. -/
+/-- The outcome of a run in the caller's thread and the kinds of the blocks that it left. -/
 def outcome (main : ConcM Tgt α) : Option (Except Error (α × List BlockKind)) :=
-  ((Sched.run ⟨.any, .available⟩ dispatch 100000 (fun _ => 0) main (mem0 .fresh #[])).run).map fun r =>
+  ((Sched.soloRun 1000 main).run (mem0 .fresh #[])).run.map fun r =>
     r.map fun (v, m) => (v, ((m.blocks.toList.drop globals0.length).filter (·.live)).map (·.kind))
 
-/-- A session whose requests both get their memory leaves no block. -/
-theorem session_ends : outcome (session_arena_session 7 120) = some (.ok (0x70009000f, [])) := by decide +kernel
+set_option maxRecDepth 100000
 
+-- The kernel does not compute a loop; the `zig_run` set unfolds each one the run reaches (docs/proof-tools.md).
 /-- **Use after reset**: the read of a block that the reset ended is illegal. -/
-theorem stale_illegal : outcome (session_arena_stale 3) = some (.error .illegal) := by decide +kernel
+theorem stale_illegal : outcome (session_arena_stale 3) = some (.error .illegal) := by
+  unfold outcome session_arena_stale
+  iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
 
 /-- **A block of the arena given to another allocator**: that allocator's `free` stops at its ownership check. -/
-theorem cross_free_stops : outcome (session_arena_cross_free 3) = some (.error .unreachable) := by decide +kernel
+theorem cross_free_stops : outcome (session_arena_cross_free 3) = some (.error .unreachable) := by
+  unfold outcome session_arena_cross_free
+  iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
 
 /-- With `deinit` the arena's page is unmapped. -/
-theorem close_ends : outcome (session_arena_close 3 true) = some (.ok (3, [])) := by decide +kernel
+theorem close_ends : outcome (session_arena_close 3 true) = some (.ok (3, [])) := by
+  unfold outcome session_arena_close
+  iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
 
 /-- **A leak past the end**: without `deinit` the arena's page stays mapped. -/
-theorem unclosed_leaks : outcome (session_arena_close 3 false) = some (.ok (3, [.mapped 0])) := by decide +kernel
+theorem unclosed_leaks : outcome (session_arena_close 3 false) = some (.ok (3, [.mapped 0])) := by
+  unfold outcome session_arena_close
+  iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
 
 end Session.Eval

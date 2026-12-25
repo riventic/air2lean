@@ -2796,6 +2796,18 @@
     "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean"
    ],
    "deletion_plan": "Delete `alignedIndex_head` (AllocInv.lean) when the `first` and `grow` walks of `loop31_ct` (Alloc.lean) apply `alignedIndex_spec` itself."
+  },
+  {
+   "id": "atomic-word-from-fresh-bytes",
+   "title": "An owned atomic word from the plain bytes of a new block",
+   "status": "open",
+   "requester": "M01 (claude/m01-session, 2026-12-25)",
+   "progress": "",
+   "request": "`aptsE p v` (the arena's list heads, `mem CI ctx u f`) needs cells tagged with their own atomic location. At the program's start the tag can be set (`FAdmit.At.aptsE`, whose premise is `shapes m = []`), but no rule makes one of a stack slot's or a new block's plain bytes: the invariant of a memory (`FSeq`, `FConc`) does not exclude an atomic location in its list that names a block not allocated yet, so the retagging of such a block's cells is not sound for every memory it admits. Wanted: the invariant 'every atomic location is of an allocated block' in both, kept by every step, and from it a form of `allocStack` and `alloc` whose post gives tagged words. Then a program may initialize an arena in a local variable; until then a proved client keeps the arena in a global.",
+   "workaround_sites": [
+    "tests/roadmap/alloc-arena/session.zig"
+   ],
+   "deletion_plan": "make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`."
   }
  ],
  "mechanisms": [
