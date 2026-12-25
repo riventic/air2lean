@@ -104,6 +104,12 @@ def libraries(package: Path) -> list[dict]:
     return tomllib.loads((package / "lakefile.toml").read_text(encoding="utf-8")).get("lean_lib", [])
 
 
+def source_dir(package: Path, lib: dict) -> Path:
+    """The library's source directory; one outside the package (`../diff`) without the `..`, so
+    that a module's repository path is the file's own."""
+    return Path(os.path.normpath(package / lib.get("srcDir", ".")))
+
+
 def lake_modules(package: Path, libs: list[dict]) -> dict[str, list[str]]:
     """Each library's modules, as Lake enumerates them (`lake query LIB:modules`)."""
     if not libs:
@@ -166,7 +172,7 @@ def source_modules(root: Path | None = None) -> dict[str, tuple[str, str]]:
         return {}
     out, modules = {}, check_names(package, root)
     for lib in libraries(package):
-        src = package / lib.get("srcDir", ".")
+        src = source_dir(package, lib)
         for module in modules[lib["name"]]:
             out[module] = ((src / (module.replace(".", "/") + ".lean")).relative_to(root).as_posix(),
                            src.relative_to(root).as_posix())
@@ -185,7 +191,7 @@ def source_roots(root: Path | None = None) -> dict[str, str]:
         return {}
     out: dict[str, str] = {}
     for lib in libraries(package):
-        src = package / lib.get("srcDir", ".")
+        src = source_dir(package, lib)
         for pattern in lib.get("globs") or lib.get("roots") or [lib["name"]]:
             base = pattern.removesuffix(".+").removesuffix(".*")
             directory = src / base.replace(".", "/")
@@ -211,7 +217,7 @@ def library_modules(name: str) -> list[str]:
     if lib is None:
         raise SystemExit(f"fixtures: no library {name} in {PACKAGE / 'lakefile.toml'}")
     modules = check_names(PACKAGE)[name]
-    src = PACKAGE / lib.get("srcDir", ".")
+    src = source_dir(PACKAGE, lib)
     stray = sorted(str(p.relative_to(ROOT)) for p in src.rglob("*.lean")
                    if ".".join(p.relative_to(src).with_suffix("").parts) not in modules)
     if stray or not modules:

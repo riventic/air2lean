@@ -39,12 +39,20 @@ bash tests/roadmap/byte-sentinel/check.sh
 ```
 
 The AIR compiler must be rebuilt with this exporter adaptation. An existing exporter
-binary is insufficient. The gate checks fresh source-derived metadata and calls, then
-runs the actual emitted code against the same source compiled natively in ReleaseSafe.
+binary is insufficient. The gate checks fresh source-derived metadata and calls and elaborates
+the emitted code of the `std` model.
+
+The native observations do not run over that model. `ByteSentinel/Gen.lean` is the open translation
+of `source.zig` (`--allocator-model translated`, the allocator from the environment; `exports.json`),
+and `ByteSentinel/Observations.lean` runs it over the harness's own `TestAllocator`, translated down
+to `mmap` (`tests/diff/TestAllocator.lean`), the allocator that `native.zig` compiles. The lines of
+Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1 equal `expected.txt`, and so does the native run (stock
+0.16.0 in the gate; the other three once on aarch64-macos, 2026-12-25).
 Its 13 observations cover zero/nonzero sentinel, empty/one/eight-byte payloads, repeated
 failures, the extra byte crossing a request cap, full-block cleanup and writable payloads.
 Overflow is a separate explicit integer-overflow panic observation with zero allocator
-attempts. Synthetic pipeline checks cover 0/42/255 emission, ten parsed negative cases, and three
+attempts: in the model it runs in the closed environment, where a call of the allocator is
+`.illegal`, not a panic. Synthetic pipeline checks cover 0/42/255 emission, ten parsed negative cases, and three
 normalized negative cases that deliberately bypass JSON. Spawned pointer compatibility
 requires equal explicit byte sentinels, rejects mixed known/missing values, and keeps the
 prior presence-only comparison only when both legacy values are missing. Public capture
