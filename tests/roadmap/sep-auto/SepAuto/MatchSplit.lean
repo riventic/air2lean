@@ -283,6 +283,52 @@ example (p q : Ptr) (n m : Nat) (h : n = m) : True := by
       fsym
   trivial
 
+/-! ## Facts about a returned value (ledger #joined-return-test) -/
+
+/-- An exit that returns an error union, or goes on. -/
+inductive Leave where
+  | ret (r : Except Nat Unit)
+  | on
+
+/-- What the exit says of `n`. -/
+abbrev Leave.says (A E : Nat → Prop) (n : Nat) : Leave → Prop
+  | .ret (.ok _) => A n
+  | .ret (.error _) => E n
+  | .on => False
+
+/-- The value of a fact on a local inside a constructor: the fact reduces when the local is known. -/
+theorem known_inside (A E : Nat → Prop) (n : Nat) (r : Except Nat Unit) :
+    FTotalTriple (⟪Leave.says A E n (.ret r)⟫ ⋆ ⟪r = .ok ()⟫) (pure ()) (fun _ => ⟪A n⟫) := by
+  fsym
+
+/-- The tag of an error union with the literal on the left, as a path's value has it: the one constructor
+that passes the test, in all facts. -/
+theorem tag_of_path (A E : Nat → Prop) (n : Nat) (r : Except Nat Unit) :
+    FTotalTriple (⟪Leave.says A E n (.ret r)⟫ ⋆ ⟪true = !match r with | .error _ => true | .ok _ => false⟫)
+      (pure ()) (fun _ => ⟪A n⟫) := by
+  fsym
+
+/-- The other tag. -/
+theorem tag_of_path_error (A E : Nat → Prop) (n : Nat) (r : Except Nat Unit) :
+    FTotalTriple (⟪Leave.says A E n (.ret r)⟫ ⋆ ⟪¬(!match r with | .error _ => true | .ok _ => false) = true⟫)
+      (pure ()) (fun _ => ⟪E n⟫) := by
+  fsym
+
+/-- No constructor passes both facts: the case does not happen. -/
+theorem no_tag (E : Nat → Prop) (n : Nat) (r : Except Nat Unit) :
+    FTotalTriple (⟪Leave.says (fun _ => False) E n (.ret r)⟫ ⋆
+        ⟪true = !match r with | .error _ => true | .ok _ => false⟫)
+      (pure ()) (fun _ => ⟪n = 0⟫) := by
+  fsym
+
+/-- Rejected: what the other constructor says. -/
+example (A E : Nat → Prop) (n : Nat) (r : Except Nat Unit) : True := by
+  fail_if_success
+    have : FTotalTriple (⟪Leave.says A E n (.ret r)⟫ ⋆
+        ⟪true = !match r with | .error _ => true | .ok _ => false⟫) (pure ()) (fun _ => ⟪E n⟫) := by
+      fsym
+  trivial
+
 /-! ## A cached proof with an unknown -/
 
 /-- A probe's proof is reused while its unknown is declared, and not after a restore that drops the unknown
