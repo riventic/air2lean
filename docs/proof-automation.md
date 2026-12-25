@@ -664,7 +664,7 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   atomic op leaves, as the `wpts` of the invariant), and an atom that names a record whole is matched before one
   that names a field of it (a node that a resize rebuilt). An update may state its atoms under a definition by cases
   (`NodeLayout.Used` in `node_push_alloc`): it is tried where the state or the postcondition names the
-  definition or an atom below it (`GhostUpd.names`). The attribute rejects a theorem that is no
+  definition, or an assertion or atom that it unfolds to (`headsBelow`). The attribute rejects a theorem that is no
   `EUpd` and one that names no `@[fsym_atom]`, which would be tried at every return. Regressions
   `tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean` and `SepAuto/GrantReturn.lean` (the grants of
   an allocator over nodes, from its head node and from a new one).

@@ -86,6 +86,13 @@ theorem ret_new (N : Ptr) (A Sz sz : Nat) (K : BlockKind) (q : Frac) (i : BitVec
     FTotalTriple (New CI c γ e N A Sz sz K q i buf φ u f cu cf) (pure (some p)) (fun r => (inv CI c γ e).allocPost n k φ r) := by
   fsym
 
+/-- **An update whose key the state names unfolded in part**: at the start of an epoch the nodes kept of the two
+lists (`NodeLayout.Kept`) are by cases on the list heads, their nodes' `NodeLayout.Whole` below; `node_keep`. -/
+theorem ret_keep (u f : Option Ptr) (su sf : Nat) :
+    FTotalTriple (heads c u f ⋆ (node.Kept CI su u ⋆ (node.Kept CI sf f ⋆ (noGrants CI.tag γ e ⋆ CI.own)))) (pure ())
+      (fun _ => heads c u f ⋆ (node.Used CI γ e (su - node.hdr) u ⋆ (node.ChainC CI f (sf - node.hdr) ⋆ CI.own))) := by
+  fsym
+
 /-! ## Rejected
 
 A return that no update closes is planned with each of them, and again with more facts of the state: 220 to 400
