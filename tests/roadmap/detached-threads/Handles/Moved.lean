@@ -104,10 +104,10 @@ theorem start {r : Res} (h : (globals globals0 ⋆ plain) r) :
 theorem store_shared {A : Nat} (hA : A % 8 = 0) (h : ThreadId) :
     FTTriple (Raw A) (store (α := ThreadId) 8 shared h)
       (fun _ => up (pts shared 8 h) ⋆ bext 1 8 .global) := by
-  have hs : FTTriple (up (bytesAt shared A 8 .global (Array.replicate 8 .undef)))
-      (store (α := ThreadId) 8 shared h) (fun _ => up (bytesAt shared A 8 .global
-        (writeBytes (Array.replicate 8 .undef) 0 (Enc.encode h)))) := by fsym
-  refine (hs.post fun _ r hb => ?_).frame
+  have hs : FTTriple (Raw A) (store (α := ThreadId) 8 shared h) (fun _ => up (bytesAt shared A 8 .global
+      (writeBytes (Array.replicate 8 .undef) 0 (Enc.encode h))) ⋆ bext 1 8 .global) := by
+    unfold Raw; fsym
+  refine hs.post fun _ r hq => sep_mono_left (fun _ hb => ?_) hq
   rw [writeBytes_all (by rw [LawfulEnc.size_encode]; rfl)] at hb
   exact ⟨⟨A, 8, .global, _, by simpa using hA, LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hb.1,
     by decide⟩, hb.2⟩
