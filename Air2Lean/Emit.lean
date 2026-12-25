@@ -5886,8 +5886,13 @@ def emitModel (m : ModelBinding) (index : Nat) (site : ModelRegistry.CallSite)
   let ids : Array TyId ← match ModelRegistry.argumentTypeIds site.values site.args with
     | .ok ids => pure ids
     | .error error => return placeholder s!"unchecked model arguments: {error}"
-  let tys : Array String := ids.map fun (id : TyId) => emitTy structNames f.types f.types[id]!
-  let result := emitTy structNames f.types f.types[ret]!
+  let ptrBits := 8 * ptrBytesOf f.layouts
+  let tyOf (id : TyId) : String := emitTy structNames f.types f.types[id]! (ptrBits := ptrBits)
+  let tys : Array String := ids.map tyOf
+  let result := tyOf ret
+  -- A width family (`ModelBinding.widthFamily`) is taken at the profile's `Zig.PtrWidth`.
+  let decl (name : String) : String :=
+    if m.widthFamily then s!"(_root_.{name} Zig.PtrWidth.w{ptrBits})" else s!"_root_.{name}"
   let argsTy := if tys.isEmpty then "Unit" else
     " × ".intercalate (tys.map fun ty => s!"({ty})").toList
   let names := (Array.range tys.size).map fun i => s!"p{i}"
@@ -5897,7 +5902,7 @@ def emitModel (m : ModelBinding) (index : Nat) (site : ModelRegistry.CallSite)
   let base := s!"air2lean_model_{index}"
   let errors := "[" ++ ", ".intercalate (m.errors.map ("Zig.Error." ++ ·)).toList ++ "]"
   let termination := if m.termination == "partial" then "«partial»" else "total"
-  let holds := s!"{base}_contract.Holds .{termination} {errors} .{m.effects} _root_.{m.implementation}"
+  let holds := s!"{base}_contract.Holds .{termination} {errors} .{m.effects} {decl m.implementation}"
   -- Right-associated argument tuple: parameter `i` of `n` is `.2` (i times) then `.1` unless last.
   let project (i : Nat) : String :=
     "args" ++ String.join (List.replicate i ".2") ++ (if i + 1 < tys.size then ".1" else "")
@@ -5917,11 +5922,11 @@ def emitModel (m : ModelBinding) (index : Nat) (site : ModelRegistry.CallSite)
         fp.writes.map (s!"Zig.External.claim p{·} .write *> ")).toList)
     | none => ""
   let evidence := match m.proof with
-    | some proof => s!"theorem {base}_evidence : {obligation} := _root_.{proof}"
+    | some proof => s!"theorem {base}_evidence : {obligation} := {decl proof}"
     | none => s!"-- Explicit imported-model assumption; reported in air2lean-models.\naxiom {base}_evidence : {obligation}"
   return String.intercalate "\n\n" ([
-    s!"def {base}_contract : Zig.External.Contract ({argsTy}) ({result}) := _root_.{m.contract}",
-    s!"def {base} {" ".intercalate binders.toList} : Zig.MemM ({result}) := {claims}_root_.{m.implementation} {tuple}"] ++
+    s!"def {base}_contract : Zig.External.Contract ({argsTy}) ({result}) := {decl m.contract}",
+    s!"def {base} {" ".intercalate binders.toList} : Zig.MemM ({result}) := {claims}{decl m.implementation} {tuple}"] ++
     runAttribute #[base] ++ footprintDef ++ [evidence])
 
 /-- The program's pointer width in bits (`FCtx.ptrBits`): every function of one export has the

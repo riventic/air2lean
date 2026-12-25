@@ -27,14 +27,22 @@ cp "$here"/{source,native}.zig "$work/"
   -Mroot="$work/native.zig" -Mcommon=tests/diff/common.zig --cache-dir "$work/native-cache"
 "$work/native" > "$work/native.stdout" 2> "$work/native.txt"
 [ ! -s "$work/native.stdout" ]
-[ "$(wc -l < "$work/native.txt" | tr -d ' ')" = 9 ]
+diff -u "$here/expected.txt" "$work/native.txt"
+# The same observations over the open translation (every allocator is an environment), with the
+# translated TestAllocator, for every Zig version.
+python3 -B scripts/fixture-exports.py check interfaces
+source tests/diff/observations.sh
+AIR2LEAN_TRANSLATOR=$translator test_allocator_lines "$work" tests/roadmap/interfaces/Interfaces/Sentinel.lean \
+  Interfaces.Sentinel source. 'tests/roadmap/interfaces/air/{v}/sentinel' \
+  "$here/SentinelRealloc/Observations.lean" "$here/expected.txt"
 # Zig 0.16.0 itself rejects `realloc` of a sentinel slice: the absorbed buffer is required.
 printf 'const std = @import("std");\nexport fn bad(a: *const std.mem.Allocator, s: [*:0]u8, n: usize) void {\n    _ = a.realloc(s[0..n :0], n + 1) catch {};\n}\n' > "$work/direct.zig"
 if "$zig_native" build-obj -fno-emit-bin "$work/direct.zig" --cache-dir "$work/native-cache" 2> "$work/direct.txt"; then
   echo 'direct sentinel realloc unexpectedly compiled' >&2; exit 1
 fi
 grep -q "destination pointer requires '0' sentinel" "$work/direct.txt"
-# Fresh source export: realloc is a recognized three-argument call; translation emits the model.
+# The `std` model's rows on fresh source (the model's own test, with Check.lean and Pipeline.lean):
+# realloc is a recognized three-argument call; translation emits the model.
 mkdir "$work/air"
 ZIG_AIR_JSON_DIR="$work/air" ZIG_AIR_JSON_FILTER='source.make,source.append,source.resize,source.release' \
   "$zig_air" build-exe -fno-emit-bin -OReleaseSafe -fno-error-tracing -mcpu=baseline --dep common \
@@ -61,7 +69,5 @@ PY
 grep -q 'Zig.Allocator.realloc' "$work/Gen.lean"
 grep -q 'Zig.Allocator.allocSentinel' "$work/Gen.lean"
 grep -q 'Zig.Allocator.freeSentinel' "$work/Gen.lean"
-{ echo 'import ZigLean.Mem.Alloc'; cat "$work/Gen.lean" "$here/Scenarios.lean" "$here/Runner.lean"; } > "$work/Runtime.lean"
-lake env lean --run "$work/Runtime.lean" > "$work/lean.txt"
-diff -u "$work/native.txt" "$work/lean.txt"
-echo 'sentinel realloc gate: Zig 0.16.0 native64 ReleaseSafe; 9 native/generated observations; direct sentinel realloc rejected by Zig; 6 translator rejections'
+lake env lean "$work/Gen.lean"
+echo 'sentinel realloc gate: Zig 0.16.0 native64 ReleaseSafe; 9 native observations, the same over the translated TestAllocator (four versions); direct sentinel realloc rejected by Zig; 6 translator rejections'

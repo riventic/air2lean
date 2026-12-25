@@ -110,6 +110,13 @@ class Names(Repo):
         self.assertEqual(fx.source_roots(self.repo),
                          {f"tests/roadmap/a/{m.replace('.', '/')}.lean": "tests/roadmap/a" for m in modules})
 
+    def test_library_outside_the_package(self):
+        # tests/diff's environment is a library here too: its module's path is the file's own.
+        self.write("tests/diff/Env.lean", "def e := 1\n")
+        self.fixtures([("Env", "../diff", '["Env"]')])
+        self.assertEqual(fx.source_modules(self.repo), {"Env": ("tests/diff/Env.lean", "tests/diff")})
+        self.assertEqual(fx.source_roots(self.repo), {"tests/diff/Env.lean": "tests/diff"})
+
 
 class Mutant(Repo):
     def mutant(self, base, use, expect=()):

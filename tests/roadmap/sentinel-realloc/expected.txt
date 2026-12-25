@@ -1,0 +1,9 @@
+append ok 4 61626364 00 2 1 0
+append-empty ok 1 78 00 2 1 0
+append-fail oom 3 616263 00 2 1 0
+append-cap oom 3 616263 00 2 1 0
+shrink ok 2 6162 00 2 1 0
+shrink-empty ok 0 - 00 2 1 0
+grow ok 4 6162 00 2 1 0
+same ok 2 6162 00 2 1 0
+resize-fail oom 4 61626364 00 2 1 0

@@ -190,6 +190,10 @@ FIXTURES = [
     # X01 the signed item offsets of C pointers (translate-c's Zig; its proofs are CPtrArith.Proofs).
     ("tests/roadmap/c-ptr-arith/CPtrArith/Gen.lean", "tests/roadmap/c-ptr-arith/air/0.17.1/cursor",
      ["--allocator-model", "translated", "--namespace", "CPtrArith", "--prefix", "cursor."], "exact"),
+    # tests/roadmap/byte-sentinel/check.sh: the open translation behind its observations.
+    ("tests/roadmap/byte-sentinel/ByteSentinel/Gen.lean", "tests/roadmap/byte-sentinel/air/0.17.1",
+     ["--namespace", "ByteSentinel.Gen", "--prefix", "source.", "--profile", "abi64-le-v1",
+      *OPEN_ALLOCATOR], "exact"),
     # Open interfaces (docs/interfaces.md): fresh 0.17.1 translations. The lists one is the
     # program of the full-state list proofs (Proofs/Lists), for every allocator.
     ("Proofs/Lists/Open.lean", "tests/roadmap/interfaces/air/0.17.1/lists",
@@ -403,6 +407,11 @@ FIXTURES = [
      ["--namespace", f"AllocPolicy.{module}", "--prefix", f"{prog}.",
       "--allocator-model", "translated"], "exact")
     for prog, module in (("policy", "PolicyLinux"), ("lp", "LpLinux"))
+] + [
+    # The same check: the lists differential's TestAllocator (tests/diff/lists/environment.zig).
+    ("tests/diff/ListsEnvironment.lean", "tests/roadmap/allocation-policy/air/0.17.1/environment-linux",
+     ["--namespace", "DiffTest.ListsEnvironment", "--prefix", "environment.",
+      "--allocator-model", "translated"], "exact"),
 ] + [
     # tests/roadmap/detached-threads/check.sh: Thread.detach (STD-03), Zig 0.17.1.
     ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.17.1",

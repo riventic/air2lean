@@ -313,7 +313,7 @@ silently lack a transitive callee. `project.py closure` (equivalently
 | Class | Meaning |
 |---|---|
 | `exported` | AIR present (a global: its initial value is embedded in the referencing AIR) |
-| `modelled` | boundary: `std_model` (`Air2Lean/StdModels.lean`, qualified for the AIR's Zig version), `registry_binding` (`--model-registry`), `panic_handler` (`panicErrorFor?`), `extern_initial_state` (extern global) |
+| `modelled` | boundary: `std_model` (`Air2Lean/StdModels.lean`, qualified for the AIR's Zig version), `registry_binding` (`--model-registry`), `open_interface` (an indirect call through a function type of an interface of that registry, [interfaces.md](interfaces.md)), `panic_handler` (`panicErrorFor?`), `extern_initial_state` (extern global) |
 | `missing` | required function without AIR: exact FQN, the chain from the root, and the filter prefix (a generic instance `f__anon_<n>` by its base `f`) |
 | `unresolvable` | `runtime_function_pointer` (indirect call with no address-taken function of its type in the closure), `non_function_pointer_callee`, `rejected_std_model`, `std_model_not_qualified`, `std_model_air_conflict`, `unmodelled_noreturn_callee`, `threadlocal_global` (an `extern` thread-local global; a defined one is embedded, C02), `unresolved_global_initializer`; each with function and instruction |
 
@@ -333,7 +333,8 @@ ZIG_AIR_JSON_DIR="$AIR_DIR" ZIG_AIR_JSON_FILTER='lib.deep.leaf,proj.' \
 Calls inside a missing function are unknown until it is exported: iterate export and
 closure until the status is `closed`. `dependency-closure.py goldens` checks every example
 over its committed golden AIR for each supported Zig version and host overlay (the
-`check.sh` overlay order) and also requires `examples/<ex>/filter` to cover the closure.
+`check.sh` overlay order), under the allocator model and the registry of its `translate.args`,
+and also requires `examples/<ex>/filter` to cover the closure.
 
 ```sh
 python3 scripts/dependency-closure.py goldens --format text

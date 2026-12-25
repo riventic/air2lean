@@ -23,6 +23,7 @@ import ZigLean.PackedLayout
 import ZigLean.Vec
 import ZigLean.External
 import ZigLean.External.Callback
+import ZigLean.External.Width
 import ZigLean.Isa.Core
 import ZigLean.Isa.Placement
 import ZigLean.Isa.A64

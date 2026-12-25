@@ -1651,7 +1651,11 @@ order (`ZigLean/Sep/Iface/ClockIface.lean`).
 thread at a time. Two threads that write to two different handles without a lock, or read a clock
 each, cannot both hold it; such a program is proved today only with the fragment inside a lock's
 resource or a protocol invariant. The two ways out and the recommendation are in the engine-ledger
-row `env-host-resource`.
+row `env-host-resource`. For the clock, a duplicable bound on the count of reads is not enough: a frame
+that holds `clockOwn n` may stand beside it, and a read makes that frame false. So the precondition of
+a rule for a clock read excludes `clockOwn` in the frame (`tests/roadmap/sep-full/ClockCX.lean`:
+`readClock_breaks_frame`, `readClock_no_triple`), and only a fragment that `MemAuth` reads can do that
+(`holds_any_count`).
 
 ## Ghost state: epoch ledgers (revocable allocator tokens)
 

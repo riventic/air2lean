@@ -69,6 +69,7 @@ GATES = {
     "tests/roadmap/env-boundaries/ThrFile/EnvThrConcA64v17.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/Writer/EnvWriter16.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/Writer/EnvWriter17.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/event-reuse/EventReuse/GroupClient.lean": "tests/roadmap/event-reuse/check.sh",
     "tests/roadmap/event-reuse/EventReuse/GroupRuns.lean": "tests/roadmap/event-reuse/check.sh",
     "tests/roadmap/event-reuse/EventReuse/GroupSpec.lean": "tests/roadmap/event-reuse/check.sh",
     "tests/roadmap/event-timed/EventTimed/Spec.lean": "tests/roadmap/event-timed/check.sh",
@@ -85,6 +86,7 @@ GATES = {
     "tests/roadmap/io-threaded/IoThreaded/Sched.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/Syscall.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/Twice.lean": "tests/roadmap/io-threaded/check.sh",
+    "tests/roadmap/registry-width/WidthProofs.lean": "tests/roadmap/registry-width/check.sh",
     "tests/roadmap/vector-layouts/StridedChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
     "tests/roadmap/vector-layouts/StridedLanesChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
     "tests/roadmap/vector-layouts/StridedRuntimeChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
@@ -948,6 +950,9 @@ def gate(source: Path, root: Path, lean_path: Path, output: Path, replay_cache: 
     by_file = {u.file: u for u in units}
     lib = output / "lib"
     module = module_of(str(source), str(root))
+    if module.split(".")[0] in RESERVED:
+        # Lean searches the built package first, so a directory there hides this module.
+        raise ValueError(f"{source}: module {module} has the name of a package or toolchain root; rename the file")
     error = compile_unit(str(source), str(root), lib / (module.replace(".", "/") + ".olean"), [lib, lean_path],
                          output / "compile.log", native=native_code(closure_lake(by_file[copied[0]], by_file)))
     if error:

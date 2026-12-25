@@ -140,9 +140,9 @@ def sunkIds (pre post : Func) : Std.HashSet InstId :=
 
 /-- Native binding evidence for `Sink.execFunc_sink` under TRU-02: `post` is the complete `pre`
 with the instructions that come later in it moved by `Sink.sinkFunc`. The theorem has no
-obligation: `Sink.sinkFunc` moves only a pointer formation, and only past instructions that it
-may pass, so a move that the theorem does not cover fails the comparison. The moved set is only
-a guess. -/
+obligation: `Sink.sinkFunc` moves only a pointer formation or a pointer cast (`Sink.makesPtr`), and
+only past instructions that it may pass, so a move that the theorem does not cover fails the
+comparison. The moved set is only a guess. -/
 def sinkBound (pre post : Func) : Bool :=
   sameFunction (Sink.sinkFunc (sunkIds pre post).contains pre) post
 
@@ -183,6 +183,15 @@ def dupBound (pre post : Func) : Bool :=
     dropWalkBound (DupCheck.typedHead pre T) pre post) ||
   dropWalkBound DupCheck.dupHead pre post
 
+/-- Native binding evidence for `DupCheck.execFunc_trueChecks` under TRU-02, a function in which
+checks of both kinds go: `pre` without the `0 <= x` checks that `post` lacks is bound to `pre` in `⊑`
+(`zeroLeBound`), and `post` to that function in `=` (`dupBound`, which holds where the two are the
+same). -/
+def trueChecksBound (pre post : Func) : Bool :=
+  let gone : Std.HashSet InstId := .ofList (droppedIds pre post)
+  let mid := TrueCheck.zeroLeFunc gone.contains pre
+  zeroLeBound pre mid && dupBound mid post
+
 /-- Native binding evidence for `Copies.execFunc_forward_le` under TRU-02: `post` is the complete
 `pre` with the read-only copies whose `alloc` it lacks forwarded (`Copies.fwdFunc`), and the walk
 meets its obligation (`Copies.fwdOk`). The theorem forwards only an `alloc` that `Sem` gives no block
@@ -193,9 +202,9 @@ def copyBound (pre post : Func) : Bool :=
   Copies.fwdOk gone.contains pre && sameFunction (Copies.fwdFunc gone.contains pre) post
 
 /-- Native binding evidence for `BoolOps.execFunc_boolOps` under TRU-02: `post` is the complete
-`pre` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps.boolFunc`).
-The theorem is an equality without obligation; a `bool` vector's rename is not its, so it fails
-the comparison. -/
+`pre` with every `bit_and`/`bit_or` of `bool` or `bool` vector type as `bool_and`/`bool_or`
+(`BoolOps.boolFunc`). The theorem is an equality without obligation; a rename at another type is
+not its, so it fails the comparison. -/
 def boolOpsBound (pre post : Func) : Bool := sameFunction (BoolOps.boolFunc pre) post
 
 /-- `dropBound .ub` where the drop rests on no step that `Sem` leaves stuck on every run that
@@ -220,7 +229,7 @@ def noDebug? (f : Func) : Option Func :=
 /-- `boundRel` of the two functions as they are, debug information included. -/
 private def boundRelAsIs (pre post : Func) : Option Sem.Rel :=
   if renumberBound pre post || boolOpsBound pre post || dupBound pre post then some .eq
-  else if zeroLeBound pre post || copyBound pre post then some .le
+  else if trueChecksBound pre post || copyBound pre post then some .le
   else if ubDropBound pre post || sinkBound pre post then some .ub
   else none
 
@@ -236,9 +245,9 @@ its `load`; `none` where no binding holds:
   do), `boolOpsBound`
   (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dupTyped`, `DupCheck.execFunc_dup`);
 * `.le`, the refinement `⊑`, where the function before is stuck only on values that Sema's
-  typing excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no
-  integer of the constant's width) and `copyBound` (`Copies.execFunc_forward_le`; stuck for a copy
-  stored or loaded at another type than its own);
+  typing excludes: `trueChecksBound` (`DupCheck.execFunc_trueChecks`; stuck at `0 <= x` for an `x`
+  that is no integer of the constant's width) and `copyBound` (`Copies.execFunc_forward_le`; stuck
+  for a copy stored or loaded at another type than its own);
 * `.ub`, the refinement `≼` that admits illegal behaviour before: `ubDropBound`
   (`Drop.execFunc_drop_ub`) and `sinkBound` (`Sink.execFunc_sink`).
 

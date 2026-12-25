@@ -29,7 +29,10 @@ on the mutated module, must complete and fail every check the mutant names (`kil
   dropped. The mutated module must not build: the simulation fails in the declarations the mutant
   names (`proof`).
 - `cert`: the report line of `Air2Lean/CanonCertificate.lean` that a fired rewrite goes on
-  (`boundRel`, `ubDropBound`). `CanonLines.lean` holds a raw function per line.
+  (`boundRel`, `ubDropBound`, `trueChecksBound`). `CanonLines.lean` holds a raw function per line.
+- `cast`, `bool`: the instructions that a theorem covers, one class too many: the casts of
+  `Air2Lean/SemItem.lean` that may move (`ptrCast`), the types of `Air2Lean/CanonBoolOps.lean` whose
+  `bit_and` is renamed (`boolTy`). As for `drop`, the module's own proof fails.
 - `view`: a hypothesis of the view theorem of `Air2Lean/SemView.lean` (`execFunc_view`) weakened.
   The mutated module must not build: its own proof needs the hypothesis, and fails in the
   declarations the mutant names (`proof`; scripts/lean_mutant.py `reject`). `ViewGlobals.lean`
@@ -68,6 +71,8 @@ GROUPS = {
     'canon': ('Air2Lean/Air/Canon.lean', 'tests/roadmap/air-semantics/CanonRewrites.lean'),
     'cert': ('Air2Lean/CanonCertificate.lean', LINES),
     'drop': ('Air2Lean/SemDrop.lean', LINES),
+    'cast': ('Air2Lean/SemItem.lean', LINES),
+    'bool': ('Air2Lean/CanonBoolOps.lean', LINES),
     'view': (VIEW, 'tests/roadmap/air-semantics/ViewGlobals.lean'),
     'reads': (READS, 'tests/roadmap/air-semantics/ReadCongr.lean'),
 }
@@ -1212,6 +1217,31 @@ CERT = {
     # The debug information goes without the obligation of `Drop.execFunc_noDebug`.
     'debug-drop-unchecked': one('if Drop.noDebugOk debug.contains f then some', 'if true then some',
                                 'lines.noDebug.id.trusted'),
+    # A function that loses a `0 <= x` and a repeated check is bound by the first theorem only.
+    'true-checks-not-composed': one('  else if trueChecksBound pre post ||', '  else if zeroLeBound pre post ||',
+                                    'lines.trueChecks.both.bound lines.trueChecks.both.le'),
+    # ... without the check that the rest are repetitions: the only check of a comparison may go.
+    'true-checks-rest-unchecked': one('  zeroLeBound pre mid && dupBound mid post', '  zeroLeBound pre mid',
+                                      'lines.trueChecks.first.trusted'),
+    # ... without the obligation of the `0 <= x` drop (`Walk.keeps`).
+    'true-checks-zero-unchecked': one('  zeroLeBound pre mid && dupBound mid post', '  dupBound mid post',
+                                      'lines.trueChecks.class.trusted'),
+}
+
+# name -> the edit of SemItem.lean that widens the class of silent casts, and the declaration whose
+# proof it breaks.
+CAST = {
+    # A `bitcast` to any type (an enum's checks its tag and panics).
+    'cast-any-type': one('  | .bitcast .. => f.ptrTy ty\n', '  | .bitcast .. => true\n', '',
+                         proof=['evalMem_ptrCast_silent']),
+}
+
+# name -> the edit of CanonBoolOps.lean that widens the renamed types, and the declaration whose
+# proof it breaks.
+BOOL = {
+    # Every vector's `bit_and`, an integer one's too.
+    'bool-ops-any-vector': one('  | .vector _ c => (f.types[c]? matches some .bool)\n', '  | .vector _ _ => true\n',
+                               '', proof=['evalMem_boolTy']),
 }
 
 # name -> the edit of SemDrop.lean that breaks the fold of an item pointer and its `load`, or drops a
@@ -1290,7 +1320,8 @@ READ_CONGR = {
         'e.tid = m.current → VClock.le e.clock e.clock = true\n', '', proof=['raceAt_none_of']),
 }
 
-FAMILIES = {'sem': SEM, 'canon': CANON, 'cert': CERT, 'drop': DROP, 'view': VIEWS, 'reads': READ_CONGR}
+FAMILIES = {'sem': SEM, 'canon': CANON, 'cert': CERT, 'drop': DROP, 'cast': CAST, 'bool': BOOL,
+            'view': VIEWS, 'reads': READ_CONGR}
 MUTANTS = {name: (group, mutant) for group, mutants in FAMILIES.items() for name, mutant in mutants.items()}
 assert len(MUTANTS) == sum(map(len, FAMILIES.values())), 'a mutant name occurs in two groups'
 

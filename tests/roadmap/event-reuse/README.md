@@ -8,7 +8,7 @@ A client may `reset` an event or a wait group after a wait and use it again. The
 |---|---|---|
 | 0.17.1 | `Io.Event` over any `Io` | meets the contracts; the clients `twice` and `twiceTimed` are proved |
 | 0.16.0 | `Io.Event` over any `Io` | the same Lean files hold over its translation; `Timed016.lean` for its `waitTimeout` |
-| 0.15.2, 0.14.1 | `Thread.ResetEvent`, `Thread.WaitGroup` | meet the contracts; one run completes |
+| 0.15.2, 0.14.1 | `Thread.ResetEvent`, `Thread.WaitGroup` | meet the contracts; the client `twice` is proved |
 
 ## The event
 
@@ -55,7 +55,17 @@ when a timeout comes.
 
 ## The wait group
 
-`group.zig` does the same with a `Thread.WaitGroup`, and asserts `isDone` and `!isSet` after the
-reset. `GroupSpec.lean` has the instances of the two contracts, and `GroupRuns.lean` one
-kernel-computed run. `check.sh` takes the futex and event instances from `Proofs/Threadsync`. There is
-no proof of `group.zig`'s `twice` for every schedule.
+`group.zig` does the same with a `Thread.WaitGroup`: `main` starts one task, waits, resets the group,
+asserts `isDone` and `!isSet`, and starts a second task. The first task can still be inside `finish`,
+at the event's `set`, when `main` resets the group. 0.16.0 and 0.17.1 have only
+`Io.Threaded`'s private `WaitGroup`, without `reset` and `isDone`.
+
+- `GroupSpec.lean`: std's `Thread.ResetEvent` and `Thread.WaitGroup` meet the two contracts.
+  `check.sh` takes the futex, event and mutex instances from `Proofs/Threadsync`.
+- `GroupClient.lean`: `twice` gives 2 under every schedule (`twice_spec`), and no schedule gives an
+  error other than a stack overflow (`twice_safe`), when spawns succeed. So no assertion on `isDone` or
+  `isSet` fails. The proof is `GroupTwiceCode`'s (`Proofs/Shared/GroupRounds`: the client's protocol
+  and walks, for every implementation of the mutex, wait-group and event contracts).
+- `GroupRuns.lean`: one kernel-computed run.
+- `group_mutations.py`: a client without the reset, and one that resets the group while the first task
+  can still call `finish`. Each one breaks the proof, and the run then ends at a failed assertion.
