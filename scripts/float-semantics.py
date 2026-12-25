@@ -76,7 +76,7 @@ NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9!?']*(\.[A-Za-z_][A-Za-z_0-9!?']*)*")
 # and abstracted proof lemmas. They are reported, but their parent states the claim.
 PRIVATE = re.compile(r'^_private(?:\.[^.]+)*?\.0\.')
 GENERATED_PART = re.compile(r'_(?:proof|simp|sparseCasesOn|auxLemma)(?:_\d+)*')
-AUXILIARY = re.compile(r'(^|\.)(eq_\d+|eq_def|inj|injEq|sizeOf_spec|else_eq|ofNat_ctorIdx|ctorIdx_ofNat)$')
+AUXILIARY = re.compile(r'(^|\.)(eq_\d+|eq_def|inj|injEq|sizeOf_spec|else_eq|ofNat_ctorIdx|ctorIdx_ofNat|brecOn(?:\.eq)?)$')
 # Source-level float vocabulary (the light check only; the audit uses the checked graph).
 FLOAT_WORDS = re.compile(r'\bZig\.F(?:16|32|64|80|128)\b|\bF(?:16|32|64|80|128)\b|\bFloat\b|'
                          r'\bFloatFmt\b|\bisNaN\b|\bisInf\b|\bisFinite\b|\btoRat\?')

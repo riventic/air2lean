@@ -772,9 +772,10 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' }}
         run: python3 -I -B tests/roadmap/modular-output/test_keys.py
 
-      # Offline, over the committed Proofs/<Ex>/Gen.lean files the index describes.
+      # Offline, over the committed Proofs/<Ex>/Gen.lean files the index describes. In the part that
+      # reads the prose documentation: the marked tables of every docs/ page are compared.
       - name: Theorem premise reference and index
-        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' }}
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'docs' }}
         run: |
           python3 -B tests/roadmap/premises/test_premises.py
           python3 -B scripts/premises.py check
@@ -963,7 +964,7 @@ jobs:
         run: |
           set -euo pipefail
           for mode in ReleaseSafe ReleaseFast; do
-            python3 scripts/abi-probe.py observe --zig "$PWD/host-zig/zig" \
+            python3 scripts/abi-probe.py observe --zig "${{ github.workspace }}/host-zig/zig" \
               --profile "tests/roadmap/abi-probes/0.14.1/x86_64-linux-gnu-$mode.json" \
               --output "$RUNNER_TEMP/abi-x86_64-linux-gnu-$mode.json"
           done
@@ -977,7 +978,7 @@ jobs:
         run: |
           set -euo pipefail
           for mode in ReleaseSafe ReleaseSafe-bits8 ReleaseSafe-bits32; do
-            python3 scripts/abi-probe.py observe --zig "$PWD/host-zig/zig" \
+            python3 scripts/abi-probe.py observe --zig "${{ github.workspace }}/host-zig/zig" \
               --profile "tests/roadmap/abi-probes/x86_64-linux-gnu-$mode.json" \
               --output "$RUNNER_TEMP/abi-width-x86_64-linux-gnu-$mode.json"
           done
@@ -1732,7 +1733,7 @@ jobs:
           python3 tests/roadmap/diagnostics/test_cli.py "$PWD/.lake/build/bin/air2lean" 2>&1 | tee "$diagnostics_evidence_dir/cli.log"
           PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/blocker-collection/test_cli.py "$PWD/.lake/build/bin/air2lean" 2>&1 | tee "$diagnostics_evidence_dir/blockers.log"
           # I05 source spans: real exports of the fixture must locate each marked statement.
-          bash tests/roadmap/diagnostics-complete/export.sh "$PWD/zig-air-${{ matrix.zig }}/bin/zig" "$diagnostics_evidence_dir/air"
+          bash tests/roadmap/diagnostics-complete/export.sh "${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig" "$diagnostics_evidence_dir/air"
           PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/diagnostics-complete/test_cli.py "$PWD/.lake/build/bin/air2lean" \
             --export-air "$diagnostics_evidence_dir/air" 2>&1 | tee "$diagnostics_evidence_dir/complete.log"
 
@@ -2299,7 +2300,7 @@ jobs:
           python3 scripts/project.py closure example-project.json --format text
           python3 scripts/dependency-closure.py goldens --format text
           # I01: original-source export of examples/basic with the patched compiler (closure fixed point).
-          AIR2LEAN_ZIG_AIR="$PWD/zig-air-0.16.0/bin/zig" AIR2LEAN_TRANSLATOR="$PWD/.lake/build/bin/air2lean" \
+          AIR2LEAN_ZIG_AIR="${{ github.workspace }}/zig-air-0.16.0/bin/zig" AIR2LEAN_TRANSLATOR="$PWD/.lake/build/bin/air2lean" \
             python3 -m unittest discover -s tests/roadmap/project-export -k RealCompilerTest -v
           work="$(mktemp -d "${RUNNER_TEMP}/air2lean-project.XXXXXX")"
           python3 scripts/project.py translate example-project.json \
@@ -2510,16 +2511,7 @@ jobs:
 
       - name: Finite symbolic error-storage model and checker controls
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
-        run: |
-          set -euo pipefail
-          storage_evidence_dir="$RUNNER_TEMP/error-storage-controls"
-          mkdir -p "$storage_evidence_dir"
-          lake build ZigLean.Mem.Lemmas
-          lake env lean --run tests/roadmap/error-storage/Qualifier.lean
-          lake env lean --run tests/roadmap/error-storage/GlobalAlias.lean
-          lake env lean --run tests/roadmap/error-storage/Runtime.lean
-          lake env lean --run tests/roadmap/error-storage/Pipeline.lean "$storage_evidence_dir/Synthetic.lean"
-          lake env lean -R "$storage_evidence_dir" "$storage_evidence_dir/Synthetic.lean"
+        run: tests/roadmap/error-storage/check-controls.sh
 
       # L10: error-code widths. Width-quantified proofs (proof-only module), the hand-written
       # 16/8/10/17-bit fixtures, the recorded native observations against the model, and this
@@ -2811,8 +2803,8 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           set -euo pipefail
-          python3 scripts/wasm-correspondence.py record --zig "$PWD/host-zig/zig" --target native --verify
-          python3 scripts/wasm-correspondence.py record --zig "$PWD/host-zig/zig" --target wasm32 --verify
+          python3 scripts/wasm-correspondence.py record --zig "${{ github.workspace }}/host-zig/zig" --target native --verify
+          python3 scripts/wasm-correspondence.py record --zig "${{ github.workspace }}/host-zig/zig" --target wasm32 --verify
 
       # T05: kernels.zig translated for x86_64-linux, aarch64-macos, wasm32-freestanding and
       # wasm32-wasi by each exported Zig version; one contract, met by every translation.
@@ -2861,6 +2853,10 @@ jobs:
           AIR2LEAN_CI: "1"
           AIR2LEAN_EXAMPLES: ${{ matrix.examples }}
           AIR2LEAN_ZIG_VERSION: ${{ matrix.zig }}
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+          # What the steps below read, per version: the trees and this summary.
+          AIR2LEAN_CHECK_REPORT_DIR: .lake/check-reports/${{ matrix.zig }}
+          AIR2LEAN_DIFF_REPORT: ${{ runner.temp }}/diff-summary/${{ matrix.zig }}/report.json
           AIR2LEAN_DIFF: ${{ matrix.full && '1' || matrix.zig == '0.14.1' && '1' || '0' }}
           AIR2LEAN_OUT_DIR: ${{ runner.temp }}/air-out
           AIR2LEAN_DIFF_ZIG_CACHE: ${{ runner.temp }}/zig-diff-cache
@@ -2879,7 +2875,7 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/conformance.py --zig-version '${{ matrix.zig }}' \
             --air-dir "$RUNNER_TEMP/air-out" \
             --diff-out "$(cat '.lake/check-reports/${{ matrix.zig }}/diff-tree')/tests/diff/out" \
-            --diff-report tests/diff/out/report.json
+            --diff-report "$RUNNER_TEMP/diff-summary/${{ matrix.zig }}/report.json"
 
       # T06: correspondence beyond the committed inputs (docs/build-modes.md §Fresh inputs): the
       # generated inputs again from a seed derived from the commit, in a check tree; any value,
@@ -2947,7 +2943,7 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
-          summary=tests/diff/out/report.json
+          summary="$RUNNER_TEMP/diff-summary/${{ matrix.zig }}/report.json"
           out="$RUNNER_TEMP/accounting"
           python3 scripts/accounting.py publish --summary "$summary" \
             --json "$out/accounting.json" --markdown "$out/accounting.md"
@@ -2962,14 +2958,14 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: diff-summary-${{ matrix.zig }}-${{ runner.os }}-${{ runner.arch }}
-          path: tests/diff/out/report.json
+          path: ${{ runner.temp }}/diff-summary/${{ matrix.zig }}/report.json
           if-no-files-found: warn
           retention-days: 30
 
       - name: Typed outcomes and bounded schedule regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.full && matrix.zig == '0.15.2' || !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.full && matrix.zig == '0.16.0' }}
         run: |
-          summary="$PWD/tests/diff/out/report.json"  # check.sh writes it in the checkout.
+          summary="$RUNNER_TEMP/diff-summary/${{ matrix.zig }}/report.json"
           tree=$(cat .lake/check-reports/${{ matrix.zig }}/diff-tree)  # Where check.sh's diff test ran.
           cd "$tree"
           python3 -I -B tests/roadmap/outcome-accounting/test_report.py
@@ -3203,7 +3199,7 @@ jobs:
           python3 -B tests/roadmap/bitops-native/qualify.py check
           lake build ZigLean Air2Lean air2lean
           python3 -B tests/roadmap/bitops-native/qualify.py run --version "${{ matrix.zig }}" \
-            --zig-air "$PWD/zig-air-${{ matrix.zig }}/bin/zig" --zig zig \
+            --zig-air "${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig" --zig zig \
             --targets x86_64-linux,aarch64-linux \
             --exec x86_64-linux=host,aarch64-linux=qemu:qemu-aarch64-static \
             --evidence "$RUNNER_TEMP/bitops-native.json"
@@ -3301,12 +3297,12 @@ jobs:
       - name: Review regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate }}
         env:
-          AIR2LEAN_REVIEW_ZIG14: ${{ matrix.zig == '0.14.1' && format('{0}/zig-air-{1}/bin/zig', github.workspace, matrix.zig) || '' }}
-          AIR2LEAN_REVIEW_ZIG15: ${{ matrix.zig == '0.15.2' && format('{0}/zig-air-{1}/bin/zig', github.workspace, matrix.zig) || '' }}
-          AIR2LEAN_REVIEW_ZIG16: ${{ matrix.zig == '0.16.0' && format('{0}/zig-air-{1}/bin/zig', github.workspace, matrix.zig) || '' }}
-          AIR2LEAN_REVIEW_ZIG17: ${{ matrix.zig == '0.17.1' && format('{0}/zig-air-{1}/bin/zig', github.workspace, matrix.zig) || '' }}
+          AIR2LEAN_ZIG_VERSION: ${{ matrix.zig }}
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
           AIR2LEAN_REVIEW_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
         run: |
+          minor=${AIR2LEAN_ZIG_VERSION#0.}
+          export "AIR2LEAN_REVIEW_ZIG${minor%%.*}=$AIR2LEAN_ZIG_AIR"
           tree=$(cat .lake/check-reports/${{ matrix.zig }}/build-tree)
           cd "$tree"
           scripts/review.sh
@@ -3350,7 +3346,7 @@ jobs:
         env:
           AIR2LEAN_EXAMPLES: ${{ matrix.examples }}
           AIR2LEAN_ZIG_VERSION: ${{ matrix.zig }}
-          AIR2LEAN_ZIG_AIR: zig-air-${{ matrix.zig }}/bin/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
           AIR2LEAN_MUTATION_SHARD: ${{ matrix.shard }}
           AIR2LEAN_MUTATION_SHARDS: "5"
           AIR2LEAN_MUTATION_KILL_LOG: ${{ runner.temp }}/mutation-kills.log
@@ -3369,10 +3365,6 @@ jobs:
           set -euo pipefail
           repo_root=$(python3 -c 'from pathlib import Path; print(Path.cwd().resolve())')
           cd "$repo_root"
-          # check.sh left this host's profile-headed translations in Proofs/<Ex>/Gen.lean. With
-          # AIR2LEAN_CI=1 it already failed on any body that differs from the committed module, so
-          # only the header is discarded here; the receipt binds the committed modules.
-          git checkout -- Proofs
           temp_root=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve(strict=True))' "$RUNNER_TEMP")
           lean_executable=$(elan which lean)
           lean_toolchain=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve(strict=True).parent.parent)' "$lean_executable")
@@ -3381,55 +3373,8 @@ jobs:
           receipt_parent=$(mktemp -d "$temp_root/proof-receipt.XXXXXX")
           export AIR2LEAN_BUILD_LOCK="$temp_root/air2lean-build.lock"
           export PYTHONDONTWRITEBYTECODE=1
-          # BEGIN proof receipt compiler stash
-          compiler_stash=$(mktemp -d "$temp_root/proof-receipt-compilers.XXXXXX")
-          restore_receipt_compilers() {
-            original_status=$?
-            trap - EXIT
-            restore_failed=0
-            for compiler in host-zig zig-air-0.16.0; do
-              if [ -e "$compiler_stash/$compiler" ] || [ -L "$compiler_stash/$compiler" ]; then
-                if [ -e "$repo_root/$compiler" ] || [ -L "$repo_root/$compiler" ]; then
-                  echo "proof receipt compiler restore collision: $repo_root/$compiler; retained $compiler_stash/$compiler" >&2
-                  restore_failed=1
-                elif ! mv -T --no-clobber -- "$compiler_stash/$compiler" "$repo_root/$compiler"; then
-                  echo "proof receipt compiler restore failed: $compiler_stash/$compiler" >&2
-                  restore_failed=1
-                elif [ -e "$compiler_stash/$compiler" ] || [ -L "$compiler_stash/$compiler" ]; then
-                  echo "proof receipt compiler restore skipped; retained $compiler_stash/$compiler" >&2
-                  restore_failed=1
-                fi
-              fi
-            done
-            if [ "$original_status" -eq 0 ] && [ "$restore_failed" -ne 0 ]; then original_status=2; fi
-            exit "$original_status"
-          }
-          # Install before validation or either move; a partial setup also restores owned roots.
-          trap restore_receipt_compilers EXIT
-          python3 - "$repo_root" "$compiler_stash" <<'PYSTASH'
-          from pathlib import Path
-          import subprocess, sys
-          root, stash = map(Path, sys.argv[1:])
-          if root.resolve(strict=True) != root or stash.resolve(strict=True) != stash or stash.is_relative_to(root):
-              raise SystemExit('proof receipt compiler stash requires physical paths outside the checkout')
-          names = ('host-zig', 'zig-air-0.16.0')
-          tracked = subprocess.run(['git', '-C', str(root), 'ls-files', '-z', '--', *names],
-                                   check=True, stdout=subprocess.PIPE, timeout=5).stdout
-          if tracked:
-              raise SystemExit('proof receipt compiler roots contain tracked files')
-          for name in names:
-              path = root / name
-              if path.is_symlink() or not path.is_dir() or path.resolve(strict=True) != path:
-                  raise SystemExit('proof receipt compiler root must be a physical directory: ' + str(path))
-          PYSTASH
-          for compiler in host-zig zig-air-0.16.0; do
-            mv -T --no-clobber -- "$repo_root/$compiler" "$compiler_stash/$compiler"
-            if [ -e "$repo_root/$compiler" ] || [ -L "$repo_root/$compiler" ]; then
-              echo "proof receipt compiler stash move incomplete: $repo_root/$compiler" >&2
-              exit 2
-            fi
-          done
-          # END proof receipt compiler stash
+          # The compilers unpacked at the checkout's root stay outside it until the shell exits.
+          . tests/roadmap/proof-receipts/stash-compilers.sh
           # No step writes a tracked file, so the receipt binds a clean tree (no --allow-dirty;
           # release consumers refuse a receipt that recorded that permission).
           bash tests/roadmap/proof-receipts/check.sh \
@@ -3651,9 +3596,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/weak"
-          for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
-            python3 scripts/weak-ordering.py observe --zig "$RUNNER_TEMP/host-zig-$v/zig" \
-              --target aarch64-linux-gnu --output "$RUNNER_TEMP/weak/aarch64-linux-gnu-$v.txt"
+          for zig in "$RUNNER_TEMP"/host-zig-0.17.1 "$RUNNER_TEMP"/host-zig-0.16.0 \
+              "$RUNNER_TEMP"/host-zig-0.15.2 "$RUNNER_TEMP"/host-zig-0.14.1; do
+            python3 scripts/weak-ordering.py observe --zig "$zig/zig" \
+              --target aarch64-linux-gnu --output "$RUNNER_TEMP/weak/aarch64-linux-gnu-${zig##*-}.txt"
           done
           python3 scripts/weak-ordering.py check "$RUNNER_TEMP"/weak/*.txt tests/roadmap/weak-ordering/observed/*.txt
           python3 tests/roadmap/weak-ordering/test_weak.py
@@ -3665,9 +3611,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/sc-order"
-          for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
-            python3 scripts/weak-ordering.py observe --suite sc-order --zig "$RUNNER_TEMP/host-zig-$v/zig" \
-              --target aarch64-linux-gnu --output "$RUNNER_TEMP/sc-order/aarch64-linux-gnu-$v.txt"
+          for zig in "$RUNNER_TEMP"/host-zig-0.17.1 "$RUNNER_TEMP"/host-zig-0.16.0 \
+              "$RUNNER_TEMP"/host-zig-0.15.2 "$RUNNER_TEMP"/host-zig-0.14.1; do
+            python3 scripts/weak-ordering.py observe --suite sc-order --zig "$zig/zig" \
+              --target aarch64-linux-gnu --output "$RUNNER_TEMP/sc-order/aarch64-linux-gnu-${zig##*-}.txt"
           done
           python3 scripts/weak-ordering.py check --suite sc-order "$RUNNER_TEMP"/sc-order/*.txt
       # Fresh native AIR export, compared with the goldens, translated, built and differentially
@@ -3679,7 +3626,9 @@ jobs:
           AIR2LEAN_ZIG_VERSION: "0.17.1"
           AIR2LEAN_DIFF: "1"
           AIR2LEAN_ZIG: ${{ runner.temp }}/host-zig-0.17.1/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-0.17.1/bin/zig
           AIR2LEAN_OUT_DIR: ${{ runner.temp }}/air-out/0.17.1
+          AIR2LEAN_CHECK_REPORT_DIR: .lake/check-reports/0.17.1
           AIR2LEAN_DIFF_REPORT: ${{ runner.temp }}/diff-summary/0.17.1/report.json
         run: scripts/check.sh
       - name: aarch64-linux proofs (0.17.1)
@@ -3697,7 +3646,9 @@ jobs:
           AIR2LEAN_ZIG_VERSION: "0.16.0"
           AIR2LEAN_DIFF: "1"
           AIR2LEAN_ZIG: ${{ runner.temp }}/host-zig-0.16.0/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-0.16.0/bin/zig
           AIR2LEAN_OUT_DIR: ${{ runner.temp }}/air-out/0.16.0
+          AIR2LEAN_CHECK_REPORT_DIR: .lake/check-reports/0.16.0
           AIR2LEAN_DIFF_REPORT: ${{ runner.temp }}/diff-summary/0.16.0/report.json
         run: scripts/check.sh
 
@@ -3717,7 +3668,9 @@ jobs:
           AIR2LEAN_ZIG_VERSION: "0.15.2"
           AIR2LEAN_DIFF: "1"
           AIR2LEAN_ZIG: ${{ runner.temp }}/host-zig-0.15.2/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-0.15.2/bin/zig
           AIR2LEAN_OUT_DIR: ${{ runner.temp }}/air-out/0.15.2
+          AIR2LEAN_CHECK_REPORT_DIR: .lake/check-reports/0.15.2
           AIR2LEAN_DIFF_REPORT: ${{ runner.temp }}/diff-summary/0.15.2/report.json
         run: scripts/check.sh
 
@@ -3737,7 +3690,9 @@ jobs:
           AIR2LEAN_ZIG_VERSION: "0.14.1"
           AIR2LEAN_DIFF: "1"
           AIR2LEAN_ZIG: ${{ runner.temp }}/host-zig-0.14.1/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-0.14.1/bin/zig
           AIR2LEAN_OUT_DIR: ${{ runner.temp }}/air-out/0.14.1
+          AIR2LEAN_CHECK_REPORT_DIR: .lake/check-reports/0.14.1
           AIR2LEAN_DIFF_REPORT: ${{ runner.temp }}/diff-summary/0.14.1/report.json
         run: scripts/check.sh
 
@@ -3995,9 +3950,10 @@ jobs:
           python3 -B tests/roadmap/bitops-native/gen.py --check
           # Every version runs; the step fails afterwards if any did.
           failed=""
-          for version in 0.16.0 0.15.2 0.14.1; do
+          for zig in "$RUNNER_TEMP"/host-zig-0.16.0 "$RUNNER_TEMP"/host-zig-0.15.2 "$RUNNER_TEMP"/host-zig-0.14.1; do
+            version=${zig##*-}
             python3 -B tests/roadmap/bitops-native/qualify.py native --version "$version" \
-              --zig "$RUNNER_TEMP/host-zig-$version/zig" --target aarch64-linux \
+              --zig "$zig/zig" --target aarch64-linux \
               --evidence "tests/roadmap/bitops-native/evidence/$version.json" || failed="$failed $version"
           done
           [ -z "$failed" ] || { echo "native aarch64-linux bit-operation mismatch on:$failed" >&2; exit 1; }

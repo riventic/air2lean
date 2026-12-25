@@ -2702,7 +2702,13 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.Proofs::cmp64_nan": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
@@ -2720,7 +2726,13 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.Proofs::cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1",
+        "0.15.2",
+        "0.16.0",
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",
@@ -2987,7 +2999,10 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.ProofsCases::Floatops.CaseContracts.V0_14_1.H_64617277696e.cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1"
+      ],
       "targets": [
         "aarch64-macos"
       ],
@@ -3104,7 +3119,10 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.ProofsCases::Floatops.CaseContracts.V0_14_1.H_6c696e7578.cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1"
+      ],
       "targets": [
         "x86_64-linux"
       ],
@@ -3221,7 +3239,10 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.ProofsCases::Floatops.CaseContracts.V0_14_1.H_6c696e75782d61617263683634.cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.14.1"
+      ],
       "targets": [
         "aarch64-linux"
       ],
@@ -3338,7 +3359,10 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.ProofsCases::Floatops.CaseContracts.V0_15_2.H_64617277696e.cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.15.2"
+      ],
       "targets": [
         "aarch64-macos"
       ],
@@ -3455,7 +3479,10 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.ProofsCases::Floatops.CaseContracts.V0_15_2.H_6c696e7578.cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.15.2"
+      ],
       "targets": [
         "x86_64-linux"
       ],
@@ -3572,7 +3599,10 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.ProofsCases::Floatops.CaseContracts.V0_15_2.H_6c696e75782d61617263683634.cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.15.2"
+      ],
       "targets": [
         "aarch64-linux"
       ],
@@ -3689,7 +3719,10 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.ProofsCases::Floatops.CaseContracts.V0_16_0.H_64617277696e.cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.16.0"
+      ],
       "targets": [
         "aarch64-macos"
       ],
@@ -3806,7 +3839,10 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.ProofsCases::Floatops.CaseContracts.V0_16_0.H_6c696e7578.cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.16.0"
+      ],
       "targets": [
         "x86_64-linux"
       ],
@@ -3923,7 +3959,10 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.ProofsCases::Floatops.CaseContracts.V0_16_0.H_6c696e75782d61617263683634.cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.16.0"
+      ],
       "targets": [
         "aarch64-linux"
       ],
@@ -4040,7 +4079,10 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.ProofsCases::Floatops.CaseContracts.V0_17_1.H_64617277696e.cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-macos"
       ],
@@ -4157,7 +4199,10 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.ProofsCases::Floatops.CaseContracts.V0_17_1.H_6c696e7578.cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.17.1"
+      ],
       "targets": [
         "x86_64-linux"
       ],
@@ -4274,7 +4319,10 @@
       "correspondence": "model"
     },
     "Proofs.Floatops.ProofsCases::Floatops.CaseContracts.V0_17_1.H_6c696e75782d61617263683634.cmp64_spec": {
-      "semantics": "ieee",
+      "semantics": "compiler-rt",
+      "zig_versions": [
+        "0.17.1"
+      ],
       "targets": [
         "aarch64-linux"
       ],

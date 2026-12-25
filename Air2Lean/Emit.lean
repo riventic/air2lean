@@ -6252,7 +6252,12 @@ def emitProgramParts (program : Program) (prefix_ : String)
         (if proofApi then (members.toList.zip parts).map fun (f, p) =>
           emitProofApi f p recursiveIds.contains else []))
     (names, callees, text)
+  -- The runtime root holds no proof-only module (assurance/runtime-root.json), so the module of
+  -- the loop rule over memory (`loopSpecLemma`) is imported where a `--proof-api` lemma uses it.
+  let memRule := proofApi && funcs.any fun f =>
+    memFuncs.contains f.name && !concFuncs.contains f.name && !(proofLoops f).isEmpty
   { header := ["import ZigLean"] ++ (models.map (fun m => s!"import {m.importModule}")).toList ++
+      (if memRule then ["import ZigLean.Mem.Lemmas"] else []) ++
       (if spawnSemantics == .fallible then ["/- Thread assignment policy: fallible; all declared spawn errors and Io.Group caller fallback are modeled. -/"] else [])
     -- A big-endian profile: the big-endian encodings (`ZigLean/Endian.lean`, T03).
     opens := wasm32Open funcs ++ (if funcs.any (·.dialect.bigEndian) then ["open scoped Zig.BigEndian"] else [])
