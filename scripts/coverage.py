@@ -389,8 +389,6 @@ def manifest_roots():
 
 
 NON_COMPILER_AIR = {
-    'tests/roadmap/undef-operands/air': 'hand-written AIR in the exporter schema (README)',
-    'tests/roadmap/global-init/air': 'hand-written AIR in the exporter schema (README)',
     'tests/roadmap/aggregate-casts/air-fast/{version}':
         'ReleaseFast export (unqualified build mode, check.sh); not coverage evidence',
     'tests/roadmap/packed-fields/air': 'hand-written AIR in the exporter schema (README)',

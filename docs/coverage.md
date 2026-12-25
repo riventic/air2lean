@@ -212,8 +212,7 @@ recorded provenance in `tests/roadmap/thread-tuples/air`, `tests/roadmap/try-poi
 `tests/roadmap/bitops/qualified/0.16.0/air`, `tests/roadmap/spawn-failure/air`,
 `tests/roadmap/idle-loops/air`, `tests/roadmap/runtime-tags/air` and `tests/roadmap/error-tracing/air` (all four versions), `tests/roadmap/null-pointers/air` and `air-reject`, `tests/roadmap/const-bases/air-fresh` and `air-llvm`, `tests/roadmap/union-bases/air`, the 0.14.1, 0.15.2 and 0.16.0 exports in
 `tests/roadmap/aggregate-casts/air`, and the 0.16.0 and 0.15.2 exports in
-`tests/roadmap/env-boundaries/air` and `tests/roadmap/noreturn-variants/air`. Hand-written AIR (`undef-operands`,
-`global-init`, `packed-fields`, `error-width`),
+`tests/roadmap/env-boundaries/air` and `tests/roadmap/noreturn-variants/air`. Hand-written AIR (`packed-fields`, `error-width`),
 compiler AIR for layout rejections (`noreturn-variants/air-reject`), fuzzer mutants and synthetic model/profile inputs are explicitly excluded. Shared golden files are a single export reused across
 versions; they count for a version only through `check.sh`'s per-version
 re-export comparison.
