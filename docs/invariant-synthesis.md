@@ -448,6 +448,11 @@ candidate's residual goals. The proof file then does not build: no `sorry`, no a
 vacuous, because of the creation triple. It can only make an entry unprovable, and that is
 reported.
 
+A generated file never loses an invariant silently: `scripts/invgen.py write` (so `scripts/regen.sh`) keeps a file
+and fails, with the loop and the new reason, when a loop that has an invariant there would become a refusal
+(`--allow-lost LOOP` for an intended loss). A walk that ends at the heartbeat or recursion limit is reported as a limit,
+not as a reason against the loop.
+
 ## (c) Acceptance
 
 Measured as in the table above. "Hand-written" means lines in files that are neither generated

@@ -1667,6 +1667,29 @@ def opens : String := "open Zig Zig Zig.FAssn"
 /-- The prefix of `fsym`'s report message (`Zig.Auto.Report.line`). -/
 def reportPrefix : String := "fsym-report "
 
+/-- How a loop's reason starts when a walk ended at a limit of the generator's run (heartbeats, recursion depth): it
+says nothing about the loop's shape, and a cheaper walk may give the invariant (`scripts/invgen.py` looks for it). -/
+def limitPrefix : String := "a limit of the walk, no reason against the loop: "
+
+/-- The reason `why` is a limit. -/
+def isLimit (why : String) : Bool := (why.splitOn limitPrefix).length > 1
+
+/-- The error `e` of a walk as such a reason, if it is one: Lean's own limit, or `fsym`'s report of the rule at which
+it was reached. -/
+def limitOf? (e : String) : Option String :=
+  if ["maximum number of heartbeats", "maximum recursion depth", "fsym: heartbeat limit in", "fsym: recursion depth limit in"].any
+      fun s => (e.splitOn s).length > 1 then
+    some (limitPrefix ++ (e.splitOn "\n").headD "") else none
+
+#guard (limitOf? "(deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached\nNote").any isLimit
+#guard (limitOf? "fsym: heartbeat limit in the rule r on the command\n  c").any isLimit
+#guard (limitOf? "unsolved goals\n⊢ P").isNone
+
+/-- The reason that the exception `ex` gives. -/
+def reasonOf (ex : Exception) : MetaM String := do
+  let e ← ex.toMessageData.toString
+  return if isLimit e then e else (limitOf? e).getD e
+
 /-- Elaborate the step check `check` (one theorem that `fsym` walks with its report on) in the
 current environment, which imports the library, with the opens of the generated file: the residuals
 of its report. It throws an error other than the unsolved goals of those residuals (a check that
@@ -1682,6 +1705,7 @@ def stepResiduals (ns : Name) (check : String) : MetaM (Array Json) := do
     let s ← m.data.toString
     if s.startsWith reportPrefix then reports := reports.push (toString (s.drop reportPrefix.length))
     else if m.severity == .error then errors := errors.push s
+  if let some why := errors.findSome? limitOf? then throwError why
   let #[report] := reports
     | throwError "the step check gave {reports.size} `fsym` reports, not one: {errors.getD 0 ""}"
   let .ok residuals := (Json.parse report).bind (·.getObjValAs? (Array Json) "residuals")
@@ -2711,7 +2735,7 @@ def creditOf (ns : Name) (c : Cand) (keep : Array Bool) : MetaM (String × Json)
       discard <| walk ns c keep (credits? := some out)
       let count := if c.ghost then "zs.length" else c.meas
       return (s!"\n{out}", Json.mkObj [("count", count)]))
-    fun ex => return ("", Json.mkObj [("none", ← ex.toMessageData.toString)])
+    fun ex => return ("", Json.mkObj [("none", ← reasonOf ex)])
 
 /-- A loop's generated definitions (plain and credit mode) as text, its family, the pruning
 decisions and the credit mode's record entry, and the library modules they name. -/
@@ -2747,21 +2771,25 @@ definitions `body.credits.inv` and `body.credits.post` with the record's entry f
 (`creditOf`). Each loop has its own heartbeat budget: the walks of the loops before it do not
 count. `deps`: the generated definitions of the inner loops that the body runs (`Cand.deps`).
 `families`: the families that are asked first, in turn. A loop that none takes has the reason of the first
-that read it as one of its kind. -/
+that read it as one of its kind, or a limit that another walk ended at: then none of them has refused it. -/
 def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (deps := "")
     (module : Name := .anonymous) (pointees : Pointees := {}) (families : Array Family := #[]) :
     MetaM (Except String LoopOut) :=
   -- (a heartbeat or recursion limit, too, only costs this loop its invariant)
   withCurrHeartbeats <| tryCatchRuntimeEx
     (do
-      let mut why : Option Exception := none
+      let mut why : Option String := none
+      let better (old : Option String) (new : String) : String :=
+        match old with
+        | some o => if isLimit new && !isLimit o then new else o
+        | none => new
       let s ← saveState
       for family in families do
         try
           if let some out ← family ns body again contracts then return .ok out
         catch ex =>
           s.restore
-          why := why <|> some ex
+          why := some (better why (← reasonOf ex))
       try
         if (← groupOf? body).isSome then
           throwError "its body is run through the recursion of a group of functions: only a statement of the \
@@ -2772,8 +2800,8 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
         if !contracts.isEmpty then
           throwError "no call by one of the given contracts (a loop of the file generated without them)"
         return .ok (← finish ns c)
-      catch ex => throw (why.getD ex))
-    fun ex => return .error (← ex.toMessageData.toString)
+      catch ex => return .error (better why (← reasonOf ex)))
+    fun ex => return .error (← reasonOf ex)
 
 /-- A generated allocator state (`Air2Lean.InvGen.statesOf`): its struct (its creator where the
 struct is not found), the function that makes an allocator of it, and the family with its text and
