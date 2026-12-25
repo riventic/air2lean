@@ -1,5 +1,6 @@
 import Proofs.Shared.Handoff.Layout
 import ZigLean.Sep.Sync.CondWindow
+import ZigLean.Sep.Sync.LockTls
 import ZigLean.Sep.Sync.Mutex
 import ZigLean.Sep.Thread.ThreadFacts
 import ZigLean.Conc.Share
@@ -26,6 +27,9 @@ generated code with the steps here.
   Only the producer in its `signal` signals (`FCond.sx`); `main`'s wait may be canceled
   (`FCond.cx`): it is the only waiter, so it then owes no wake (`FCond.not_leave`). Only `main`
   waits at the event (`FEvent.wx`).
+- **The threads' records** (`Shape`) list their instances of the program's `threadlocal` globals
+  (`Layout.tls` for `main`, `X.tls` for the producer), so an implementation that keeps state of a
+  thread in one finds it at every state of the protocol (`Shape.tls_main`, `Shape.tls_prod`).
 - **The rest `U`**: the threads (`Shape`), and what the contracts need: the epoch has its first
   write only until the producer signals (`ep1`) and moves at most once, with no post possible
   after it (`ep2`, `epS`, `incE`: the window `Fits.win`); while `main` is in the condition's
@@ -100,12 +104,14 @@ def sigd : Ph → Bool
 end Ph
 
 /-- A thread's places (module doc). `sz` is the producer's call snapshot inside its `signal`: the
-number of the state's writes at the call. -/
+number of the state's writes at the call. `tls`: the producer's instances of the program's
+`threadlocal` globals, which its record lists. -/
 structure X where
   ph : Ph := .none
   c : CPh := .out
   e : EPh := .out
   sz : Option Nat := none
+  tls : Array (BlockId × BlockId) := #[]
 
 abbrev Gh := FLG × X
 
@@ -177,16 +183,16 @@ def ok (g : Gh) : Prop :=
   (g.2.c).busy = false ∧ g.2.e = .out ∧ g.2.ph ≠ .hl ∧ g.2.ph ≠ .v7
 
 /-- The threads: `main` alone before its spawn; then `main` and the producer, which `main`
-spawned and did not join yet. -/
+spawned and did not join yet. Each record lists its thread's `threadlocal` instances. -/
 def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
-  m.threads[0]? = some { spawner := 0, joined := true } ∧
+  m.threads[0]? = some { spawner := 0, joined := true, tls := Lo.tls } ∧
   ((m.threads.size = 1 ∧ Y 0 = { ph := .pre } ∧ ∀ u, 1 ≤ u → Y u = {}) ∨
-   (m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
+   (m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false, tls := (Y 1).tls } ∧
     (Y 0).ph.isMain ∧ (Y 0).ph ≠ .pre ∧ (Y 1).ph.isProd ∧ ∀ u, 2 ≤ u → Y u = {}))
 
 /-- The rest of the invariant (module doc). -/
 structure U (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
-  shape : Shape (fun u => (G u).2) m
+  shape : Shape Lo (fun u => (G u).2) m
   io : ReadShared Lo.st.IoR m
   rest : Lo.st.Rest rX m
   blk : Lo.st.BlkOk m
@@ -237,7 +243,7 @@ variable {Tgt : Type}
 def proto (prodOf : Tgt → Option Ptr) : Proto Tgt Gh where
   inv G m := ∃ rX, (L Lo).Inv G rX m ∧ U Lo G rX m
   init tgt g := prodOf tgt = some Lo.st.ptr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
-  fin g := g.1.ph = .gone ∧ g.2 = { ph := .fin }
+  fin g := g.1.ph = .gone ∧ g.2.ph = .fin ∧ g.2.c = .out ∧ g.2.e = .out
   strict := true
   joins g := g.1.ph = .out ∧ g.2 = { ph := .joins }
 
@@ -295,7 +301,7 @@ at the old places and `reg` for the old registrations. -/
 theorem U.congrHist {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} (hu : U Lo G rX m)
     (hX : ∀ u, (G' u).2.ph = (G u).2.ph ∧ (G' u).2.c = (G u).2.c ∧ (G' u).2.sz = (G u).2.sz)
     (hhS : Lo.WS.hist m' = Lo.WS.hist m) (hhE : Lo.WE.hist m' = Lo.WE.hist m)
-    (shape : Shape (fun u => (G' u).2) m') (io : ReadShared Lo.st.IoR m') (rest : Lo.st.Rest rX' m')
+    (shape : Shape Lo (fun u => (G' u).2) m') (io : ReadShared Lo.st.IoR m') (rest : Lo.st.Rest rX' m')
     (blk : Lo.st.BlkOk m') (ws : Lo.WS.Ok m') (we : Lo.WE.Ok m') (wv : Lo.WV.Ok m')
     (cinv : (C Lo).Inv (L Lo) G' m') (einv : (E Lo).Inv (L Lo) G' m')
     (hold : (G 1).2.ph = .hl ∨ (G 1).2.ph = .v7 → (G' 1).1.ph = .holds)
@@ -558,20 +564,44 @@ theorem ne_VE : Lo.WV ≠ Lo.WE := fun h => by
   have h1 : Lo.vo = Lo.so + 4 := congrArg Word.o h
   have := Lo.ok; omega
 
-/-- The threads' shape after a step that keeps every program place and the `X` of a thread that
-is not running yet (or `main` before its spawn). -/
-theorem Shape.congr {Y Y' : ThreadId → X} {m m' : Mem} (h : Shape Y m)
+/-- The threads' shape after a step that keeps every program place, every `tls` and the `X` of a
+thread that is not running yet (or `main` before its spawn). -/
+theorem Shape.congr {Y Y' : ThreadId → X} {m m' : Mem} (h : Shape Lo Y m)
     (hth : m'.threads = m.threads) (hph : ∀ u, (Y' u).ph = (Y u).ph)
-    (hfr : ∀ u, Y u = {} ∨ Y u = { ph := .pre } → Y' u = Y u) : Shape Y' m' := by
+    (htl : ∀ u, (Y' u).tls = (Y u).tls)
+    (hfr : ∀ u, Y u = {} ∨ Y u = { ph := .pre } → Y' u = Y u) : Shape Lo Y' m' := by
   obtain ⟨h0, ⟨hsz, hy0, hyu⟩ | ⟨hsz, h1, hm, hnp, hp, hyu⟩⟩ := h
   · exact ⟨by rw [hth]; exact h0, .inl ⟨by rw [hth]; exact hsz, by rw [hfr 0 (.inr hy0)]; exact hy0,
       fun u hu => by rw [hfr u (.inl (hyu u hu))]; exact hyu u hu⟩⟩
-  · exact ⟨by rw [hth]; exact h0, .inr ⟨by rw [hth]; exact hsz, by rw [hth]; exact h1,
+  · exact ⟨by rw [hth]; exact h0, .inr ⟨by rw [hth]; exact hsz, by rw [hth, htl]; exact h1,
       by rw [hph]; exact hm, by rw [hph]; exact hnp, by rw [hph]; exact hp,
       fun u hu => by rw [hfr u (.inl (hyu u hu))]; exact hyu u hu⟩⟩
 
+/-- The record of `main` lists its instances. -/
+theorem Shape.tls_main {Y : ThreadId → X} {m : Mem} (h : Shape Lo Y m) : m.tlsOf 0 = Lo.tls := by
+  unfold Mem.tlsOf; rw [h.1]; rfl
+
+/-- The record of the producer lists its instances. -/
+theorem Shape.tls_prod {Y : ThreadId → X} {m : Mem} (h : Shape Lo Y m)
+    (hp : (Y 1).ph.isProd = true) : m.tlsOf 1 = (Y 1).tls := by
+  obtain ⟨-, ⟨-, -, hu⟩ | ⟨-, h1, -⟩⟩ := h
+  · rw [hu 1 (Nat.le_refl _)] at hp; cases hp
+  · unfold Mem.tlsOf; rw [h1]; rfl
+
+/-- **The producer's start registers its instances** (`tlsEnter`). -/
+theorem Shape.setTls {Y : ThreadId → X} {m : Mem} (h : Shape Lo Y m)
+    (hp : (Y 1).ph.isProd = true) (ids : Array (BlockId × BlockId)) :
+    Shape Lo (upd Y 1 { Y 1 with tls := ids }) (m.setTls 1 ids) := by
+  obtain ⟨h0, ⟨-, -, hu⟩ | ⟨hs, h1, hm, hnp, -, hu⟩⟩ := h
+  · rw [hu 1 (Nat.le_refl _)] at hp; cases hp
+  unfold Shape
+  simp only [Mem.setTls_getElem?, Mem.setTls_threads_size, upd_self,
+    show upd Y 1 { Y 1 with tls := ids } 0 = Y 0 from upd_ne _ _ (by decide)]
+  exact ⟨h0, .inr ⟨hs, by rw [h1]; rfl, hm, hnp, hp, fun u hu' => by
+    rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hu u hu'⟩⟩
+
 /-- Only the producer (thread 1) is at a producer's place. -/
-theorem Shape.one {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : ThreadId}
+theorem Shape.one {Y : ThreadId → X} {m : Mem} (h : Shape Lo Y m) {u : ThreadId}
     (hp : (Y u).ph.isProd = true) : u = 1 := by
   obtain ⟨-, ⟨-, h0, hu⟩ | ⟨-, -, hm, -, -, hu⟩⟩ := h
   · rcases u with _ | u
@@ -583,7 +613,7 @@ theorem Shape.one {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : ThreadId}
     · rw [hu (u + 2) (Nat.le_add_left 2 u)] at hp; exact absurd hp (by decide)
 
 /-- Only `main` (thread 0) is at a place of `main`. -/
-theorem Shape.zero {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : ThreadId}
+theorem Shape.zero {Y : ThreadId → X} {m : Mem} (h : Shape Lo Y m) {u : ThreadId}
     (hp : (Y u).ph.isMain = true) : u = 0 := by
   obtain ⟨-, ⟨-, -, hu⟩ | ⟨-, -, -, -, hpr, hu⟩⟩ := h
   · rcases u with _ | u
@@ -776,7 +806,10 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     fun q' n h' hq' => ?_, fun h0 => ?_, fun h1 => ?_, fun j hj => ?_, fun h0 => ?_,
     fun n hn => ?_, fun h0 h1 => ?_, fun h1 => ?_, fun w hw => ?_, fun u hu' => ?_⟩
   · -- shape
-    refine Shape.congr hu.shape hth (fun u => (hph u).1) fun u hfr => ?_
+    refine Shape.congr hu.shape hth (fun u => (hph u).1) (fun u => ?_) fun u hfr => ?_
+    · by_cases e : u = t
+      · subst e; rw [hXt]
+      · rw [hG u e]
     by_cases e : u = t
     · subst e
       have hc : (G u).2.c = .out := by rcases hfr with h' | h' <;> rw [h']
@@ -1085,7 +1118,10 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     (hok3 _ (.inr (.inr rfl)) hu.wv) ?_ hI (fun h1 => ?_) (fun j hj => ?_) (fun h1 => ?_)
     (fun w hw => ?_)
   · -- shape
-    refine Shape.congr hu.shape hth (fun u => (hph u).1) fun u hfr => ?_
+    refine Shape.congr hu.shape hth (fun u => (hph u).1) (fun u => ?_) fun u hfr => ?_
+    · by_cases e : u = t
+      · subst e; rw [hXt]
+      · rw [hG u e]
     by_cases e : u = t
     · subst e
       have hfr' : (G u).2.ph = .none ∨ (G u).2.ph = .pre := by
@@ -1212,7 +1248,7 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo prodOf) (U Lo) ok where
     have : ((C Lo).Ep.hist m).size ≤ 2 := hu.ep2
     omega
   toFits := { fitsL with
-  kfin g h := by show g.2.c = _; rw [h.2]
+  kfin _ h := h.2.2.1
   kjoins g h := by show g.2.c = _; rw [h.2]
   sub _ _ _ hu := ⟨hu.cinv, fun W hW => by
     rcases hW with rfl | rfl
@@ -1256,7 +1292,7 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo prodOf) (U Lo) ok where
 
 /-- **The protocol has the event** (the lock's laws as for `fitsL`). -/
 theorem fitsE : (L Lo).Fits ((E Lo).prim (L Lo)) (proto Lo prodOf) (U Lo) ok := { fitsL with
-  kfin g h := by show g.2.e = _; rw [h.2]
+  kfin _ h := h.2.2.2
   kjoins g h := by show g.2.e = _; rw [h.2]
   sub _ _ _ hu := ⟨hu.einv, fun _ hW => hW ▸ ⟨hu.wv.on _, StructLo.Rest.split (S := Lo.st) (fun _ => Lo.wv_box) hu.rest⟩⟩
   apart _ hW := hW ▸ apV

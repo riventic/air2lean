@@ -38,6 +38,12 @@ theorem Conc.ReadShared.setTls {S : FootprintEntry → Prop} {m : Mem} (h : Read
     (t : ThreadId) (ids : Array (BlockId × BlockId)) : ReadShared S (m.setTls t ids) := fun e he hr => by
   simp only [SomeLe, AllLe, Mem.setTls_threads_size]; exact h e he hr
 
+/-- The records after a registration: thread `t`'s lists its new instances. -/
+theorem Mem.setTls_getElem? (m : Mem) (t : ThreadId) (ids : Array (BlockId × BlockId)) (i : Nat) :
+    (m.setTls t ids).threads[i]? =
+      if t = i then (m.threads[i]?).map ({ · with tls := ids }) else m.threads[i]? := by
+  simp only [Mem.setTls, Array.getElem?_modify]
+
 namespace FLock
 
 variable {γ : Type} {L : FLock γ}
@@ -106,6 +112,45 @@ def Conc.ConcM.withTls {Tgt : Type} :
     List (BlockId × Array Byte × Nat) → ConcM Tgt Unit → ConcM Tgt Unit
   | [], body => body
   | x :: inits, body => ConcM.tlsThread (x :: inits) body
+
+/-- **A spawned thread's body with the thread's instances** of any list of `threadlocal` globals
+(`withTls`): the thread makes them (`FLock.Fits.wp_tlsEnter`), runs `body` with them in its part, and
+frees them (`wp_tlsExit`). `s r i` and `e r i` are its ghost values at the start and at the end of
+`body`, with the part `r` and the instances `i` in its record. -/
+theorem FLock.Fits.wp_withTls {γ Tgt : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
+    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} (hP : L.Fits K P U ok)
+    (hcost : P.cost = none) {t : ThreadId} {tls : List (BlockId × Array Byte × Nat)}
+    (htls : ∀ x ∈ tls, 0 < x.2.2 ∧ 0 < x.2.1.size) {body : ConcM Tgt Unit}
+    {s e : Res → Array (BlockId × BlockId) → γ}
+    (hs : ∀ r i, L.ph (s r i) ≠ .gone ∧ L.part (s r i) = r ∧ ∀ r', L.setPart (s r i) r' = s r' i)
+    (he : ∀ r i, L.ph (e r i) ≠ .gone ∧ L.part (e r i) = r ∧ ∀ r', L.setPart (e r i) r' = e r' i)
+    (hreg : ∀ G m r ids, P.inv (upd G t (s r #[])) m →
+      P.inv (upd G t (s r ids)) (m.setTls t ids))
+    (hbody : ∀ G m d r i, r.Plain → P.inv (upd G t (s r i)) m → m.current = t →
+      P.WP t body (fun _ G' m' _ => m'.current = t ∧ P.inv (upd G' t (e r i)) m') G m d)
+    (hrec : ∀ G m r i, P.inv (upd G t (e r i)) m → m.tlsOf t = i)
+    (hend : ∀ G m d r i, plain r → P.inv (upd G t (e r i)) m → P.QKid t () G m d)
+    {G : ThreadId → γ} {m : Mem} {d : Nat} {r : Res} (hp : plain r)
+    (hi : P.inv (upd G t (s r #[])) m) (hc : m.current = t) :
+    P.WP t (ConcM.withTls tls ((fun _ => ()) <$> body)) (P.QKid t) G m d := by
+  cases tls with
+  | nil =>
+    exact WP.map (WP.mono (fun _ _ _ _ h => hend _ _ _ _ _ hp h.2)
+      (hbody G m d r _ (Res.plain_of hp) hi hc))
+  | cons x tls =>
+    refine WP.bind (hP.wp_tlsEnter (R := plain) hcost htls (hs r #[]).1
+      (by rw [(hs r #[]).2.1]; exact hp) hc hi fun ids m₁ r₁ hr hc₁ hi₁ => ?_)
+    rw [(hs r #[]).2.2] at hi₁
+    have hr₁ : r₁.Plain := by
+      obtain ⟨r₂, r₃, -, rfl, h, -⟩ := hr
+      exact (Res.plain_of h).rsum_left r₃
+    refine WP.bind (WP.map (WP.mono (fun _ G₂ m₂ _ h => ?_)
+      (hbody G _ d r₁ ids hr₁ (hreg _ _ _ ids hi₁) hc₁)))
+    refine hP.wp_tlsExit (R := plain) hcost (he r₁ ids).1 ?_ h.1 h.2 fun m₃ r₃ hr₃ _ hi₃ => ?_
+    · rw [hrec _ _ _ _ h.2, (he r₁ ids).2.1]
+      exact sep_comm (sep_mono_right (fun _ h => h.dying htls) hr)
+    · rw [(he r₁ ids).2.2] at hi₃
+      exact hend _ _ _ _ _ hr₃ hi₃
 
 /-- The memory at the start of a program with the globals `gs`, of which `inits` are
 `threadlocal`. -/
