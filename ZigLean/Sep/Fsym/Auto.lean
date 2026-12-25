@@ -8373,6 +8373,106 @@ def viewKnowledge (ats : Array Expr) (x Y h : Expr)
   let viewSt ← viewSt.step #[0] #[Y] h
   return (sepOf viewSt.ats, viewSt.pf)
 
+/-- A wanted typed atom `w = up (pts q a' v)` whose value the state's atoms `ats` own at `q` with
+another alignment `a`: `EUpd.pts_align_le` if `a' ∣ a`; else a second typed atom of the block, at an
+alignment that is a multiple of `a'` and a multiple of `a'` bytes away, gives it
+(`EUpd.pts_align_of`). A struct's field is owned at its type's alignment (`ptsFields`), while an
+access of an `extern` struct's field uses the alignment that the struct and the offset give. The
+atoms' indices, what replaces them and the update. -/
+def alignView? (ats : Array Expr) (w : Expr) :
+    TacticM (Option (Array Nat × Array Expr × Expr)) := do
+  let some (T, q, al, _) ← ptsArgs? w | return none
+  if T.hasExprMVar || q.hasExprMVar then return none
+  let some a' ← natVal? al | return none
+  for h : i in [0:ats.size] do
+    let some (U, p, b, _) ← ptsArgs? ats[i] | continue
+    unless ← withNewMCtxDepth <| withReducible <| isDefEq U T do continue
+    unless ← withNewMCtxDepth (withReducible (isDefEq p q)) <||> return (← proveEq p q).isSome do
+      continue
+    if (← natVal? b) == some a' then return none
+    let x := ats[i].appArg!.consumeMData
+    let Y ← mkAppM ``Zig.FAssn.up #[mkAppN x.getAppFn ((x.getAppArgs.set! 2 q).set! 3 al)]
+    let s ← saveState
+    let update (lem : Name) (X Y : Expr) : TacticM (Option Expr) := do
+      let c := mkConst lem
+      let (args, _, concl) ← forallMetaTelescope (← inferType c)
+      unless ← isDefEq concl (← mkAppM ``EUpd #[X, Y]) do return none
+      for m in args do
+        if ← m.mvarId!.isAssigned then continue
+        let ty ← instantiateMVars (← inferType m)
+        unless ← isProp ty do return none
+        if let some (_, y, z) := ty.eq? then
+          let some h ← proveEq y z | return none
+          unless ← isDefEq m h do return none
+        else unless ← closeWith m.mvarId! (← `(tactic| decide)) <||> arith m.mvarId! do return none
+      return some (← instantiateMVars (mkAppN c args))
+    if let some h ← update ``EUpd.pts_align_le ats[i] Y then return some (#[i], #[Y], h)
+    s.restore
+    for h : j in [0:ats.size] do
+      if i == j then continue
+      let some (_, _, c, _) ← ptsArgs? ats[j] | continue
+      unless (← natVal? c).any (· % a' == 0) do continue
+      if let some h ← update ``EUpd.pts_align_of (mkSep ats[i] ats[j]) (mkSep Y ats[j]) then
+        return some (#[i, j], #[Y, ats[j]], h)
+      s.restore
+    return none
+  return none
+
+/-- The goal is an update `EUpd P Q` (the planner left it). -/
+def isUpdGoal (m : MVarId) : TacticM Bool := isUpd (.mvar m)
+
+mutual
+
+/-- A hypothesis `∀ …, EUpd P Q` of a view proved by the planner, with the views and the facts of
+`P`'s atoms (`entailRetry`), as `fsym_entail` proves it: `false` if anything is left. The unknowns
+of `Q` that the planner found (a frame `?X p`) stay assigned. -/
+partial def closeUpdSide (m : MVarId) : TacticM Bool := do
+  let ref := (← caches).wanted
+  let saved ← ref.get
+  try
+    let (_, m) ← m.intros
+    m.withContext do
+      let t ← instantiateMVars (← m.getType)
+      let rP ← unfoldReduceEq t.appFn!.appArg!
+      let rt ← Simp.mkCongrFun (← Simp.mkCongrArg t.appFn!.appFn! rP) t.appArg!
+      let m ← applySimpResultToTarget m t rt
+      let s ← saveState
+      ref.set #[]
+      if (← closeEntail m).isEmpty then return true
+      s.restore
+      return (← entailRetry m 3).any (·.isEmpty)
+  finally ref.set saved
+
+/-- A wanted atom `w` of a predicate family seen from a state atom of the same family over other
+parameters (a list over the nodes that a specification names, for the list over the nodes that a
+loop's invariant names): a registered view `EUpd X Y` whose `X` and `Y` have `w`'s head
+(`listSeg_mono`), its hypotheses `∀ …, EUpd _ _` by the planner (`closeUpdSide`). The atom's index,
+the atom seen and the update. -/
+partial def congrView? (ats : Array Expr) (w : Expr) : TacticM (Option (Nat × Expr × Expr)) := do
+  let k := headKey w
+  for n in fsymViewExt.getState (← getEnv) do
+    let body := (← getConstInfo n).type.getForallBody
+    unless headKey (body.getArg! 0) == k && headKey (body.getArg! 1) == k do continue
+    for h : i in [0:ats.size] do
+      unless headKey ats[i] == k do continue
+      let s ← saveState
+      try
+        let lem ← mkConstWithFreshMVarLevels n
+        let (args, _, concl) ← forallMetaTelescope (← inferType lem)
+        unless ← isDefEq concl.appArg! w <&&> isDefEq concl.appFn!.appArg! ats[i] do
+          throwError "another atom"
+        for a in args do
+          if ← a.mvarId!.isAssigned then continue
+          unless (← inferType a).getForallBody.isAppOfArity ``EUpd 2 do continue
+          unless ← closeUpdSide a.mvarId! do throwError "hypothesis {← inferType a}"
+        let h ← closeView lem args
+        let Y ← instantiateMVars concl.appArg!
+        if Y == ats[i] then throwError "the same atom"
+        return some (i, Y, h)
+      catch ex => trace[fsym] "view {n} of {ats[i]} for {w}: {ex.toMessageData}"
+      s.restore
+  return none
+
 /-- View the state atoms that provide an atom the planner did not find (`wanted`, from
 `noteWanted`): an atom `x` of the head of a view lemma `EUpd X Y` whose `Y` has an atom of the
 wanted head, in the wanted atom's block; `Y`'s atoms of that head unify with the wanted one where
@@ -8390,7 +8490,7 @@ postcondition names, ledger #48).
 
 A wanted atom that names a value comes before one of raw bytes, whichever rule asked first: the
 view as bytes keeps the value only as a fact about them, and the atom that names it is then gone. -/
-def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option (Expr × Expr)) := do
+partial def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option (Expr × Expr)) := do
   let lemmas := fsymViewExt.getState (← getEnv)
   if lemmas.isEmpty || wanted.isEmpty then return none
   let s ← saveState
@@ -8403,6 +8503,18 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
     let (w, knowledge) := viewDemand request
     let k := headKey w
     if k == .anonymous || k == `fvar then continue
+    -- the wanted atom of a family over other parameters, or a typed value at another alignment
+    if k != ptsKey then
+      if let some (i, Y, h) ← congrView? st.ats w then
+        trace[fsym] "view: {Y}"
+        st ← st.step #[i] #[Y] h
+        viewed := viewed.push Y
+        continue
+    else if let some (idx, outs, h) ← alignView? st.ats w then
+      trace[fsym] "view: alignment {outs}"
+      st ← st.step idx outs h
+      viewed := viewed ++ outs
+      continue
     -- (an atom of an unknown block names no atoms to view: a one-way view would lose others)
     let some wb ← atomBlock? w | continue
     -- a wanted struct joined from its pieces' atoms (ledger #79), or by a registered join (also for
@@ -8485,6 +8597,31 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
       i := i + 1
   if viewed.isEmpty then s.restore; return none
   return some (sepOf st.ats, st.pf)
+
+/-- `fsym_entail` again on an update goal `EUpd P Q` the planner left: `P` with the views of its
+atoms that provide what the planner did not find (owned bytes as the region the postcondition
+names, ledger #48) and the facts of its atoms (a bound of owned bytes, the labels of two regions
+of one block), then the planner; up to `n` rounds on the update goal it leaves (a view opens
+atoms whose facts the next round adds, ledger #58). `none` if nothing was viewed or added. -/
+partial def entailRetry (m : MVarId) (n : Nat) : TacticM (Option (List MVarId)) := m.withContext do
+  if n == 0 then return none
+  let t ← instantiateMVars (← m.getType)
+  let mut P := t.appFn!.appArg!
+  let mut pf? : Option Expr := none
+  if let some (P', h) ← viewAtoms P (← (← caches).wanted.get) then P := P'; pf? := some h
+  if let some (P', h) ← stateFacts P then
+    P := P'
+    pf? := some (← match pf? with | some h0 => mkAppM ``EUpd.trans #[h0, h] | none => pure h)
+  let some pf := pf? | return none
+  let g2 ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[P, t.appArg!])
+  m.assign (← mkAppM ``EUpd.trans #[pf, g2])
+  (← caches).wanted.set #[]
+  let left ← closeEntail g2.mvarId!
+  return some (← left.flatMapM fun r => do
+    if (← instantiateMVars (← r.getType)).isAppOfArity ``EUpd 2 then
+      return (← entailRetry r (n - 1)).getD [r] else return [r])
+
+end
 
 /-- The goal with the state's atoms viewed (`viewAtoms`), or `none`. -/
 def viewStep (g : MVarId) (wanted : Array AbstractMVarsResult) : TacticM (Option MVarId) :=
@@ -9072,32 +9209,6 @@ partial def storeSplitRule? (P x : Expr) (user : Array Expr) (fuel : Nat) :
   catch ex =>
     trace[fsym] "store by pieces failed: {ex.toMessageData}"
     s.restore; return none
-
-/-- The goal is an update `EUpd P Q` (the planner left it). -/
-def isUpdGoal (m : MVarId) : TacticM Bool := isUpd (.mvar m)
-
-/-- `fsym_entail` again on an update goal `EUpd P Q` the planner left: `P` with the views of its
-atoms that provide what the planner did not find (owned bytes as the region the postcondition
-names, ledger #48) and the facts of its atoms (a bound of owned bytes, the labels of two regions
-of one block), then the planner; up to `n` rounds on the update goal it leaves (a view opens
-atoms whose facts the next round adds, ledger #58). `none` if nothing was viewed or added. -/
-partial def entailRetry (m : MVarId) (n : Nat) : TacticM (Option (List MVarId)) := m.withContext do
-  if n == 0 then return none
-  let t ← instantiateMVars (← m.getType)
-  let mut P := t.appFn!.appArg!
-  let mut pf? : Option Expr := none
-  if let some (P', h) ← viewAtoms P (← (← caches).wanted.get) then P := P'; pf? := some h
-  if let some (P', h) ← stateFacts P then
-    P := P'
-    pf? := some (← match pf? with | some h0 => mkAppM ``EUpd.trans #[h0, h] | none => pure h)
-  let some pf := pf? | return none
-  let g2 ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[P, t.appArg!])
-  m.assign (← mkAppM ``EUpd.trans #[pf, g2])
-  (← caches).wanted.set #[]
-  let left ← closeEntail g2.mvarId!
-  return some (← left.flatMapM fun r => do
-    if (← instantiateMVars (← r.getType)).isAppOfArity ``EUpd 2 then
-      return (← entailRetry r (n - 1)).getD [r] else return [r])
 
 /-! ## The walk -/
 

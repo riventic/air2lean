@@ -296,6 +296,7 @@
     "ZigLean.Sep.Iface.Queue": ["SEM-02", "SEM-03", "SEM-04", "STK-01", "STK-02"],
     "ZigLean.Sep.Alloc.AllocSpec": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Alloc.Reclaim": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
+    "ZigLean.Sep.Alloc.GrantFields": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "ORD-05", "THR-08", "OSM-01"],
     "ZigLean.Sep.Alloc.ResetLedger": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Core.OwnedBound": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Core.Claims": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],

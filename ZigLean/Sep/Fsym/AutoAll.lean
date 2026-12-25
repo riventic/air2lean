@@ -37,6 +37,7 @@ import ZigLean.Sep.Core.Witness
 import ZigLean.Sep.Core.Tick
 import ZigLean.Sep.Core.Turns
 import ZigLean.Sep.Alloc.ResetLedger
+import ZigLean.Sep.Alloc.GrantFields
 import ZigLean.Sep.Os.OsFutex
 import ZigLean.Sep.Mem.Device
 import ZigLean.Sep.Os.EnvHost

@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 266 rows, 43 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 269 rows, 44 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -67,6 +67,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
+| [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields | P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437) | - | With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`. |
 
 ## Closed rows
 
@@ -294,6 +295,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [record-law-own-dictionaries](#row-record-law-own-dictionaries) | A struct with a field stored by another dictionary than its type's registered one (a `bool` up to Zig 0.16, `boolEncLoose`) had no `LawfulEnc`, so the bytes of a stored struct did not fold into its `pts` |
 | [stored-union-payload](#row-stored-union-payload) | An error union stored in a raw stack block is read back only when its payload has `LawfulEnc`: std's `writeStreaming` and `readStreaming` stop at `finiteTryPayloadPtr` |
 | [write-all-loop-invariant](#row-write-all-loop-invariant) | The invariant generator rejects the loop of std's `writeStreamingAll`: its call returns a count that advances the index |
+| [list-node-congruence](#row-list-node-congruence) | A list over the specification's node is not one over the generated invariant's node |
+| [ctriple-run-sealed](#row-ctriple-run-sealed) | Elaborating a `CTriple` proof evaluates the generated program |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound |
 
 ## Shared mechanisms
@@ -3066,6 +3069,35 @@ Historical note: DONE (PR #1430). `air2lean-invgen` has the offer family (Air2Le
 Request: Done. Partial correctness only: the contract allows `.ok 0`. Outside the family: two calls in one iteration, an inner loop, an index that also moves by something else.
 
 Deletion plan: No workaround was built.
+
+<a id="row-list-node-congruence"></a>
+### #list-node-congruence A list over the specification's node is not one over the generated invariant's node
+
+Status: **closed**. Requester: P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437).
+
+Historical note: DONE claude/p09-struct-atoms. (1) `congrView?` (ZigLean/Sep/Fsym/Auto.lean): a wanted atom with the head of a held one is reached by a registered `@[fsym_view]` whose premise is `∀ …, EUpd (N …) (N' …)` (`listSeg_mono`, `listSegRev_mono`, ZigLean/Sep/Inv/ListSeg.lean); `closeUpdSide` proves the premise with the planner. (2) `alignView?`: a typed atom at another alignment, weaker (`EUpd.pts_align_le`) or given by a neighbour of the same block (`EUpd.pts_align_of`, ZigLean/Sep/Mem/Typed.lean). Regressions, with rejected layouts, field types, missing parts and alignments: tests/roadmap/sep-auto/SepAuto/StructAtoms.lean.
+
+Request: A specification states a node by the fields of its translated struct (`ptsFields`); a generated invariant states the pieces its loop reads, at the alignment of the accesses. `fsym` needs the step from `listSeg N hd tl xs` to `listSeg N' hd tl xs` when each node of `N` is one of `N'`.
+
+<a id="row-struct-grant-no-padding"></a>
+### #struct-grant-no-padding The grant of a struct without padding is not rebuilt from its fields
+
+Status: **open**. Requester: P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437).
+
+Progress: The way from a struct's fields to its grant (`EUpd.grantedAs_of_fields`, ZigLean/Sep/Alloc/GrantFields.lean) requires a byte of the struct in no field (`Enc.IsRecord.Gap`), so a struct without padding is not converted back (fail closed). The way from the grant to the fields (`FAllocInv.fields_of_grantedAs`) needs no padding. `Node` of examples/lists has four bytes of padding.
+
+Request: The allocator's token names the labels `A S K` of the grant's cells, and `pts` hides the labels of the cells it owns. `EUpd.grantedAs_of_fields` reads them off a padding cell of the block. Without one, the fields alone do not say that their labels are the token's. Failure scenario: a rest whose token was taken at another address or kind, `ptsFields p v ⋆ ∃ A S K, I.tok p n k A S K …`, in which nothing ties `A` and `K` to the cells. The rest has to keep a fact about the block that survives the split: `known b A` gives the address, the normalized kind has no such atom yet (`EUpd.relabel` changes the size label and the kind up to `norm`).
+
+Deletion plan: With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`.
+
+<a id="row-ctriple-run-sealed"></a>
+### #ctriple-run-sealed Elaborating a `CTriple` proof evaluates the generated program
+
+Status: **closed**. Requester: P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437).
+
+Historical note: DONE claude/p09-struct-atoms: `CTriple.Run` is irreducible after its interface lemmas (`Run.ok_iff`, `Run.error_iff`, `Run.sync_iff`, `Run.out`, ZigLean/Sep/Core/Conc.lean). The `maxRecDepth` options of Proofs/Lists/AllocNode.lean and Alloc.lean are deleted.
+
+Request: `CTriple P x Q` unfolds to `∀ n m r rF, … → CTriple.Run Q m r rF (x n m)`, and `Run` recurses on the run's tree. Lean normalizes the type of a term it applies (`whnf`), so it evaluated `x` at a symbolic memory; the nesting grew with the translation and reached the recursion limit first for Zig 0.14.1's `Allocator.create`.
 
 <a id="row-refuted-provider-candidate-first"></a>
 ### #refuted-provider-candidate-first a contract is dropped because its first provider candidate leaves a refuted bound

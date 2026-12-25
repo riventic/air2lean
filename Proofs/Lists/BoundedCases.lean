@@ -15,7 +15,6 @@ open Zig Zig.FAssn
 namespace Lists.OpenContracts.V0_14_1.H_6c696e7578.Linked
 
 open Lists.Open.V0_14_1.H_6c696e7578
-open Lists.Linked (list)
 
 variable {X : Ptr → FAssn}
 
@@ -59,7 +58,6 @@ end Lists.OpenContracts.V0_14_1.H_6c696e7578.Linked
 namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Linked
 
 open Lists.Open.V0_15_2.H_6c696e7578
-open Lists.Linked (list)
 
 variable {X : Ptr → FAssn}
 
@@ -103,7 +101,6 @@ end Lists.OpenContracts.V0_15_2.H_6c696e7578.Linked
 namespace Lists.OpenContracts.V0_16_0.H_6c696e7578.Linked
 
 open Lists.Open.V0_16_0.H_6c696e7578
-open Lists.Linked (list)
 
 variable {X : Ptr → FAssn}
 
@@ -147,7 +144,6 @@ end Lists.OpenContracts.V0_16_0.H_6c696e7578.Linked
 namespace Lists.OpenContracts.V0_17_1.H_6c696e7578.Linked
 
 open Lists.Open.V0_17_1.H_6c696e7578
-open Lists.Linked (list)
 
 variable {X : Ptr → FAssn}
 
