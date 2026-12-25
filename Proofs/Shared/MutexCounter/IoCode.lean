@@ -119,7 +119,8 @@ namespace IoMutexCounterCode
 
 attribute [instance] IoMutexCounterCode.enc
 
-variable {Tgt ι : Type} [Enc ι] [LawfulEnc ι] [Inhabited ι] (K : IoMutexCounterCode Tgt ι) (b : BlockId) (io : ι)
+variable {Tgt ι : Type} [Enc ι] [LawfulEnc ι] [Inhabited ι] (K : IoMutexCounterCode Tgt ι)
+  (b : BlockId) (io : ι)
 
 /-- The layout of the instance's run at `io` whose `Counter` is block `b`. -/
 abbrev lo : Layout := ioLo b io (K.M.env io)

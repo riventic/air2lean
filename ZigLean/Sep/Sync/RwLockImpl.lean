@@ -208,13 +208,13 @@ A client with a fixed set of threads discharges both `hroom` premises from its t
 
 ## Scope (fail closed)
 
-`tryLock`, `tryLockShared` and the cancelable `lock` / `lockShared` have no rule here, so a client that calls them cannot be walked
-and its proof fails closed (`ZigLean/Sep/Sync/RwLock.lean`, module doc: their two open protocol
-obligations, and why the `tryLock` of 0.14.1 to 0.16.0 can have none; `ZigLean/Sep/Std/ThreadRwLock.lean` has the
-rule of `Thread.RwLock.tryLockShared`'s code). The proof that a version's `Io.RwLock` code satisfies
-`RwLockImpl` is the instance's (`ZigLean/Sep/Std/IoRwLock.lean`); a client builds `FRw.Fits` for
-its protocol from the two-lock product (ledger `two-lock-product`, item (5)). No instance and no
-client is in this module.
+`tryLock`, `tryLockShared` and the cancelable `lock` / `lockShared` have no rule here, so a client
+that calls them cannot be walked and its proof fails closed (`ZigLean/Sep/Sync/RwLock.lean`, module
+doc: their two open protocol obligations, and why the `tryLock` of 0.14.1 to 0.16.0 can have none;
+`ZigLean/Sep/Std/ThreadRwLock.lean` has the rule of `Thread.RwLock.tryLockShared`'s code). The proof
+that a version's `Io.RwLock` code satisfies `RwLockImpl` is the instance's
+(`ZigLean/Sep/Std/IoRwLock.lean`); a client builds `FRw.Fits` for its protocol from the two-lock
+product (ledger `two-lock-product`, item (5)). No instance and no client is in this module.
 -/
 
 namespace Zig
@@ -2892,11 +2892,11 @@ theorem Fits.enterR (hW : W.Fits P UM US okM okS) {G₁ : ThreadId → γ} {rY :
     have hL₁ := hL.takeRestR hgt (fun _ => .inl rfl) (hL.ownsShare hgt (fun _ => rfl) hR' hX)
     rwa [hg₁] at hL₁
 
-/-- **A reader's CAS at the word** (`state → state + 2^32` under the code's guard that the expected value
-has no writer), in the word rule's continuation (`FLock.wp_wordWeakCas`, `wp_wordCas`: a strong CAS's run is
-one of the weak one, `cmpxchgAt_weak`): on success `t` is at `rd q H` with the share in its part
-(`Fits.enterR`: the old value is `exp`, so no thread holds the writing bit, `RwState.Family.read_guard`); on
-failure `t` stays and the value read is `MsgOk` (`Inv.load`). -/
+/-- **A reader's CAS at the word** (`state → state + 2^32` under the code's guard that the expected
+value has no writer), in the word rule's continuation (`FLock.wp_wordWeakCas`, `wp_wordCas`: a
+strong CAS's run is one of the weak one, `cmpxchgAt_weak`): on success `t` is at `rd q H` with the
+share in its part (`Fits.enterR`: the old value is `exp`, so no thread holds the writing bit,
+`RwState.Family.read_guard`); on failure `t` stays and the value read is `MsgOk` (`Inv.load`). -/
 theorem Fits.casR (hW : W.Fits P UM US okM okS) {succ fail : AtomicOrder} {exp : BitVec 64}
     (hout : W.ph g = .out) (hmo : M.ph g = .out ∨ M.ph g = .holds)
     (hsc : S.place.ph g = (.out, .out))
@@ -2972,7 +2972,8 @@ theorem wp_casR (hrel : succ.isRel = true := by rfl) (hacq : succ.isAcq = true :
   · obtain ⟨hc', hb, hP⟩ := H.2 j b hj hv hh
     exact hf k hk G₁ m' b hc' hb hP
 
-/-- **A reader's strong CAS** (`tryLockShared`'s `cmpxchgStrong(state, state + 2^32)`): as `wp_casR`. -/
+/-- **A reader's strong CAS** (`tryLockShared`'s `cmpxchgStrong(state, state + 2^32)`): as
+`wp_casR`. -/
 theorem wp_casStrongR (hrel : succ.isRel = true := by rfl) (hacq : succ.isAcq = true := by rfl)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((cmpxchgC (n := 64) succ fail 8 W.st.ptr exp new : CM Tgt σ _).run s) Q G m n := by

@@ -4,12 +4,12 @@ import ZigLean.Sep.Std.ThreadRwLock
 /-!
 # A client of `tryLockShared`, once for every translation and every implementation
 
-`rwLockTryRead` is `rwLockRead` with a first read that does not wait: `tryRead` takes the shared lock
-by `tryLockShared` and gives no value when it is refused, and the `main` goes on with 3 then. The code
-structure `RwTryCode` is `RwReadCode` with the two functions, over `Thread.RwLock`'s code with
-`tryLockShared` (`ThreadRwLockTryCode`), whose rule it uses. The result is `10 * first + 2` with `first` at most 3, and no run
-gives an error: the read under the tried lock is no race, and the refusal leaves the reader out of the
-lock (`try_spec`, `try_safe`).
+`rwLockTryRead` is `rwLockRead` with a first read that does not wait: `tryRead` takes the shared
+lock by `tryLockShared` and gives no value when it is refused, and the `main` goes on with 3 then.
+The code structure `RwTryCode` is `RwReadCode` with the two functions, over `Thread.RwLock`'s code
+with `tryLockShared` (`ThreadRwLockTryCode`), whose rule it uses. The result is `10 * first + 2`
+with `first` at most 3, and no run gives an error: the read under the tried lock is no race, and the
+refusal leaves the reader out of the lock (`try_spec`, `try_safe`).
 -/
 
 namespace Zig

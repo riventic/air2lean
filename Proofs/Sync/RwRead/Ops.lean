@@ -59,7 +59,8 @@ theorem pW : cPtr.add (Site.so : Int) = W.p := by simp [W, RwProd.W, RwProd.p, c
 /-! ## Field pointers and `io` -/
 
 /-- A field pointer of the `Shared` is formed (`ptrProject`, MM-3). -/
-theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto wOf).inv G m) {k : Nat} (hk : k ≤ Site.so + 48) :
+theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto wOf).inv G m) {k : Nat}
+    (hk : k ≤ Site.so + 48) :
     (ptrProject cPtr (·.add k)).run m = pure (cPtr.add k, m) := by
   obtain ⟨blk, hb, -, hsz, -⟩ := FRw.Base.inv_blk (W := W) (E := E) hi
   have hb' : m.blocks[StructSite.b]? = some blk := hb
@@ -153,7 +154,8 @@ theorem wp_ownN {α : Type} {x : MemM α} {Qa : α → FAssn}
 /-- **`lockUncancelable` of the writer after `k` increments** (`RwLockImpl.lock_wp`): it gets `n`
 with the value `k` in its part, at `wr`. -/
 theorem wp_lock (I : RwLockImpl Tgt) (hIc : I.c = Site.c) (hgv : (proto wOf).Gives (I.env ⟨⟩))
-    {p : Ptr} (hp : p = cPtr.add (Site.so : Int)) (t : ThreadId) {k : Nat} {rp : Res} (hpl : rp.Plain) (io : Io)
+    {p : Ptr} (hp : p = cPtr.add (Site.so : Int)) (t : ThreadId) {k : Nat} {rp : Res}
+    (hpl : rp.Plain) (io : Io)
     (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : (proto wOf).inv (upd G t (gO rp (.wr k))) m) (hc : m.current = t) :
     (proto wOf).WP t (I.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ ∃ r rM,
@@ -178,7 +180,8 @@ theorem wp_lock (I : RwLockImpl Tgt) (hIc : I.c = Site.c) (hgv : (proto wOf).Giv
 and `n`, one increment further; it moves to its next increment (`FRw.Base.inv_setX`) and gives
 `n` back. -/
 theorem wp_unlockN (I : RwLockImpl Tgt) (hIc : I.c = Site.c) (hgv : (proto wOf).Gives (I.env ⟨⟩))
-    {p : Ptr} (hp : p = cPtr.add (Site.so : Int)) (t : ThreadId) {k : Nat} (hk : k < 2) {rp r' rM : Res}
+    {p : Ptr} (hp : p = cPtr.add (Site.so : Int)) (t : ThreadId) {k : Nat} (hk : k < 2)
+    {rp r' rM : Res}
     (hpl : rp.Plain)
     (hr' : ((fun x => x = rp) ⋆ up (pts nPtr 4 (BitVec.ofNat 32 (k + 1)))) r')
     (io : Io) (G : ThreadId → Gh) (m : Mem) (d : Nat)
@@ -273,7 +276,8 @@ theorem wp_loadShare {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Pr
 
 /-- **`unlockShared`** of a reader (`RwLockImpl.unlockShared_wp`): it gives its share back. -/
 theorem wp_unlockShared (I : RwLockImpl Tgt) (hIc : I.c = Site.c) (hgv : (proto wOf).Gives (I.env ⟨⟩))
-    {p : Ptr} (hp : p = cPtr.add (Site.so : Int)) (t : ThreadId) {y : Ph} {rp : Res} {q : Frac} {H : FHeap}
+    {p : Ptr} (hp : p = cPtr.add (Site.so : Int)) (t : ThreadId) {y : Ph} {rp : Res} {q : Frac}
+    {H : FHeap}
     (hpl : rp.Plain) (io : Io) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : (proto wOf).inv (upd G t (gR (rsum rp (shareRes H q)) q H y)) m) (hc : m.current = t) :
     (proto wOf).WP t (I.unlockShared p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧

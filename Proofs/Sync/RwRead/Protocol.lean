@@ -12,10 +12,11 @@ programs is the same code): `main` spawns a writer, which adds 1 two times to a 
 time between `lockUncancelable` and `unlock` of an `Io.RwLock`; `main` reads `n` between
 `lockSharedUncancelable` and `unlockShared`, joins the writer, and (`rwLockRead`) reads `n` again.
 The same programs over `Thread.RwLock` (0.15.2, 0.14.1: `tests/roadmap/thread-rwlock`) differ in the
-`Shared`'s layout only, which `Counted.Site` gives. The `Shared` (block `StructSite.b`, `so + 48` bytes,
-align 8, a stack block): `io` before the lock (`so = 16` bytes, or none), the lock at `so` (its state
-word at `so`, its semaphore's count at `so + 8`, the semaphore's mutex at `so + 16`, its condition's
-state and epoch at `so + 20` and `so + 24`, the outer mutex at `so + 32`), `n` at `so + 40`.
+`Shared`'s layout only, which `Counted.Site` gives. The `Shared` (block `StructSite.b`, `so + 48`
+bytes, align 8, a stack block): `io` before the lock (`so = 16` bytes, or none), the lock at `so`
+(its state word at `so`, its semaphore's count at `so + 8`, the semaphore's mutex at `so + 16`, its
+condition's state and epoch at `so + 20` and `so + 24`, the outer mutex at `so + 32`), `n` at
+`so + 40`.
 
 This file is the protocol of both programs for every implementation of the lock (`RwLockImpl`):
 the proof uses only the contract, at the instance every client can take (`RwProd`,
@@ -165,7 +166,8 @@ theorem R_heap {Y : ThreadId → Ph} {r : Res} (h : R Y r) (l : Zig.Loc) :
 
 /-- The reader/writer lock of the `Shared`: at `so`, protecting `n`. -/
 noncomputable abbrev W : FRw Gh Ph (RwPh × Ph) (RwProd.M StructSite.b Site.so Site.c Site.c_ok)
-    (RwProd.L StructSite.b Site.so R Site.c Site.c_ok) (RwProd.C StructSite.b Site.so) (RwProd.S StructSite.b Site.so R Site.c Site.c_ok) :=
+    (RwProd.L StructSite.b Site.so R Site.c Site.c_ok) (RwProd.C StructSite.b Site.so)
+    (RwProd.S StructSite.b Site.so R Site.c Site.c_ok) :=
   RwProd.W StructSite.b Site.so R R_plain R_fixed Site.c Site.c_ok
 
 /-- The bytes of the `Shared` before the lock, at the `Shared`'s 8-aligned address: they decode to
@@ -232,7 +234,8 @@ variable {Tgt : Type}
 /-- The protocol, in strict mode; `wOf` reads the writer's argument from a spawn target. -/
 noncomputable def proto (wOf : Tgt → Option Ptr) : Proto Tgt Gh where
   inv G m := ∃ rX, (RwProd.M StructSite.b Site.so Site.c Site.c_ok).Inv G rX m ∧
-    FLock.Pair.U (RwProd.L StructSite.b Site.so R Site.c Site.c_ok) (W.Base E (Site.so + 48) .stack) G rX m
+    FLock.Pair.U (RwProd.L StructSite.b Site.so R Site.c Site.c_ok) (W.Base E (Site.so + 48) .stack)
+      G rX m
   init tgt g := wOf tgt = some cPtr ∧ ∃ rp, plain rp ∧ g = gO rp (.wr 0)
   fin g := g.1.phA = .gone ∧ g.1.phB = .gone ∧ g.2 = { x := .fin } ∧
     ∀ l, g.1.part.shared l = none
@@ -244,7 +247,8 @@ variable {wOf : Tgt → Option Ptr}
 /-- **The protocol has the reader/writer lock** (`RwProd.fits`). -/
 theorem fits : W.Fits (proto wOf)
     (FLock.Pair.U (RwProd.L StructSite.b Site.so R Site.c Site.c_ok) (W.Base E (Site.so + 48) .stack))
-    (FLock.Pair.U (RwProd.M StructSite.b Site.so Site.c Site.c_ok) (W.Base E (Site.so + 48) .stack)) (fun _ => True) RwProd.okS :=
+    (FLock.Pair.U (RwProd.M StructSite.b Site.so Site.c Site.c_ok) (W.Base E (Site.so + 48) .stack))
+    (fun _ => True) RwProd.okS :=
   RwProd.fits (fun _ _ => Iff.rfl)
     (fun g h => ⟨h.1, h.2.1, by rw [h.2.2.1], by rw [h.2.2.1], by rw [h.2.2.1]⟩)
     (fun g h => ⟨h.1, h.2.1, by rw [h.2.2], by rw [h.2.2], by rw [h.2.2]⟩) R_off io_off

@@ -252,7 +252,8 @@ variable {Tgt : Type} (C : ThreadMutexCode Tgt) {γ : Type} {L : FLock γ} {K : 
 /-- `tryLock` by thread `t` at `out` (`g`), at an entry place of the primitive: `true` and `t`
 holds the mutex, or `false` and `t` is at `f`: `spin` (it goes on in `lock`), or `out` (it gives
 up). -/
-theorem tryLock_wp {f : LPh} (hf : f = .spin ∨ f = .out) (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c) {p : Ptr}
+theorem tryLock_wp {f : LPh} (hf : f = .spin ∨ f = .out) (hP : L.Fits K P U ok)
+    (hcost : P.cost = none) (hc : L.c = c) {p : Ptr}
     (hp : p = L.ptr) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g)) (G : ThreadId → γ)
     (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :

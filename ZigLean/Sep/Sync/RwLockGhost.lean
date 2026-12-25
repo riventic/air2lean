@@ -194,7 +194,8 @@ theorem fits
     (hIo : ∀ r l, E.Io r → (W b o R R_plain R_fixed c c_ok).Lk l → r.heap l = none) :
     (W b o R R_plain R_fixed c c_ok).Fits P
       (FLock.Pair.U (L b o R c c_ok) ((W b o R R_plain R_fixed c c_ok).Base E Sz K))
-      (FLock.Pair.U (M b o c c_ok) ((W b o R R_plain R_fixed c c_ok).Base E Sz K)) (fun _ => True) okS := by
+      (FLock.Pair.U (M b o c c_ok) ((W b o R R_plain R_fixed c c_ok).Base E Sz K)) (fun _ => True)
+      okS := by
   have hpl : ∀ g : Gh Xc, g.2.c = .out → g.2.sp = .out →
       (S b o R c c_ok).place.ph g = (.out, .out) := fun g hc hs => Prod.ext hc hs
   refine FRw.Base.fits inv (fun g h => (fin g h).1) (fun g h => (joins g h).1)

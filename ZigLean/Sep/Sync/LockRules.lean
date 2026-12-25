@@ -562,7 +562,8 @@ theorem Fits.toWait (hP : L.Fits K P U ok) {t : ThreadId} {G : ThreadId → γ} 
 
 /-- `tryLock`, `or(1)` with an acquire, by thread `t` at `out` (`g`), at an entry place of the
 primitive (`hen`). -/
-theorem wp_orLock {p : LPh} (hp : p = .spin ∨ p = .out) (hP : L.Fits K P U ok) (hc3 : L.c = 3) {s : σ} {t : ThreadId} {G : ThreadId → γ}
+theorem wp_orLock {p : LPh} (hp : p = .spin ∨ p = .out) (hP : L.Fits K P U ok) (hc3 : L.c = 3)
+    {s : σ} {t : ThreadId} {G : ThreadId → γ}
     {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g))
     (hi : P.inv (upd G t g) m)
     {Q : BitVec 32 × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -592,7 +593,8 @@ theorem wp_orLock {p : LPh} (hp : p = .spin ∨ p = .out) (hP : L.Fits K P U ok)
 /-- `tryLock` off x86, a weak acquire `cmpxchg` `0 → 1` (`WInv.casWeakLock`), by thread `t` at
 `out` (`g`), at an entry place of the primitive (`hen`): it holds the lock, or (any failure,
 spurious ones too) it is at `spin`. -/
-theorem wp_casWeakLock {p : LPh} (hp : p = .spin ∨ p = .out) (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {s : σ} {t : ThreadId}
+theorem wp_casWeakLock {p : LPh} (hp : p = .spin ∨ p = .out) (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1)
+    {s : σ} {t : ThreadId}
     {G : ThreadId → γ}
     {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g))
     (hi : P.inv (upd G t g) m)

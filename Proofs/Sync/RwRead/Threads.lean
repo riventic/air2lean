@@ -186,7 +186,8 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res}
     · show (upd (upd G 1 _) 0 _ u).2.x = (G u).2.x
       rw [upd_ne _ _ (Nat.ne_of_gt (Nat.lt_of_lt_of_le (by decide : 0 < 2) hu)),
         upd_ne _ _ (Nat.ne_of_gt hu)]
-  obtain ⟨-, hcur, rP, hpP, hinv⟩ := FRw.Base.spawn (W := W) (E := E) (Sz := Site.so + 48) (K := .stack)
+  obtain ⟨-, hcur, rP, hpP, hinv⟩ := FRw.Base.spawn (W := W) (E := E) (Sz := Site.so + 48)
+    (K := .stack)
     (P := proto wOf) (G := G) (t := 0) (g₁ := gO rM .run) (g₀ := gO rnil (.wr 0))
     (fun _ _ => Iff.rfl) (fun _ _ => rfl) (by rw [hg]; exact hp) hi
     (by rw [hg]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) hf
@@ -294,9 +295,11 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
       rw [hm'] <;> rfl
     -- `main` takes the writer's entire part, with its copy of the plain mode
     obtain ⟨rp', hrp'⟩ : ∃ rp',
-        rp' = rsum rp ((RwProd.M (Xc := Ph) StructSite.b Site.so Site.c Site.c_ok).own G₁ m₁ 1) := ⟨_, rfl⟩
+        rp' = rsum rp ((RwProd.M (Xc := Ph) StructSite.b Site.so Site.c Site.c_ok).own G₁ m₁ 1) :=
+          ⟨_, rfl⟩
     have hpl' : rp'.Plain := by rw [hrp']; exact hp.rsum_left _
-    have hgone : ((RwProd.M (Xc := Ph) StructSite.b Site.so Site.c Site.c_ok).ph (G₁ 1)).held = false := by
+    have hgone : ((RwProd.M (Xc := Ph) StructSite.b Site.so Site.c Site.c_ok).ph (G₁ 1)).held =
+      false := by
       have e : (G₁ 1).1.phA = .gone := hfin.1
       show ((G₁ 1).1.phA).held = false
       rw [e] <;> rfl

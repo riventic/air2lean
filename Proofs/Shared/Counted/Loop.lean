@@ -3,19 +3,20 @@ import ZigLean.Sep.Fsym.AutoWP
 /-!
 # A counter struct with a worker thread, as generated code
 
-The shape of `examples/sync`'s counter clients (`mutexCounter`, `semaphoreCounter`;
-`rwLockRead` and `rwLockSnapshotPair`): `main` puts a struct on its stack (an `io`, a sync object
-at the offset `so`, a counter `n` at the offset `no`), spawns a worker on it, and goes on with the
-client's own code. The same clients over `std.Thread`'s sync objects have no `io`: the sync object is
-at offset 0, so the generated code passes the struct's own pointer (`objPtr`), its calls take no `Io`
-(`ioOf` gives the contract's argument), and `main` stores the whole struct at once (`initOf`). The worker (`work`, `semWork`, `writer`) is a loop that two times enters a
-critical section (`enter`), adds 1 to `n`, and leaves the section (`leave`), with the number of
-runs in the function's locals. These are the generated functions' normal forms (`bodyOf`,
-`stepOf`, `workOf`, `mainOf`) and the structures of a translation's names and code equations over
-them (`Code`: the worker; `Main`: a `main`), which a client's code structure has as fields
-(`Proofs/Shared/MutexCounter/IoCode.lean`, `Proofs/Sync/SemCounter/Code.lean`, `Proofs/Sync/RwRead/Code.lean`).
-The offsets, the struct's size, the sync object's alignment, the section's two operations and
-`main`'s code after the spawn are parameters.
+The shape of `examples/sync`'s counter clients (`mutexCounter`, `semaphoreCounter`; `rwLockRead` and
+`rwLockSnapshotPair`): `main` puts a struct on its stack (an `io`, a sync object at the offset `so`,
+a counter `n` at the offset `no`), spawns a worker on it, and goes on with the client's own code.
+The same clients over `std.Thread`'s sync objects have no `io`: the sync object is at offset 0, so
+the generated code passes the struct's own pointer (`objPtr`), its calls take no `Io` (`ioOf` gives
+the contract's argument), and `main` stores the whole struct at once (`initOf`). The worker (`work`,
+`semWork`, `writer`) is a loop that two times enters a critical section (`enter`), adds 1 to `n`,
+and leaves the section (`leave`), with the number of runs in the function's locals. These are the
+generated functions' normal forms (`bodyOf`, `stepOf`, `workOf`, `mainOf`) and the structures of a
+translation's names and code equations over them (`Code`: the worker; `Main`: a `main`), which a
+client's code structure has as fields (`Proofs/Shared/MutexCounter/IoCode.lean`,
+`Proofs/Sync/SemCounter/Code.lean`, `Proofs/Sync/RwRead/Code.lean`). The offsets, the struct's size,
+the sync object's alignment, the section's two operations and `main`'s code after the spawn are
+parameters.
 
 The generated matches on a block's exit (`kB` after the loop body's block, `kW` after the loop,
 `fin` on a function's exit) are fields with their equations at the exits the code reaches, so

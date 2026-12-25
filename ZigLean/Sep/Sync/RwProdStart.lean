@@ -167,7 +167,8 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
       rsum ((W b o R R_plain R_fixed c c_ok).st.cellsR m) (rsum rR
         (rsum ((C b o (Xc := Xc)).S.cellsR m) (rsum ((C b o (Xc := Xc)).Ep.cellsR m)
           (rsum rI rO)))) := by
-    rw [cellsAt_or (P := (W b o R R_plain R_fixed c c_ok).st.In), cellsAt_or (P := (C b o (Xc := Xc)).S.In)]
+    rw [cellsAt_or (P := (W b o R R_plain R_fixed c c_ok).st.In), cellsAt_or
+      (P := (C b o (Xc := Xc)).S.In)]
     simp only [rsum_assoc]
     rw [rsum_left_comm (hcell _ rR fun l h => (hWoff l (hEin l h)).1),
       rsum_left_comm (hcell _ rR fun l h => (hWoff l (hSin l h)).1)]
@@ -200,7 +201,8 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
   have hIO : FHeap.Disjoint rI.heap rO.heap := hOoff hIT
   have hlive := fun {l : Zig.Loc} => hi.rest_live (l := l)
   obtain ⟨r, hr, hsub⟩ := hio
-  have hbase := FRw.Base.start (W := W b o R R_plain R_fixed c c_ok) (E := E) (Sz := Sz) (K := K) (G := G)
+  have hbase := FRw.Base.start (W := W b o R R_plain R_fixed c c_ok) (E := E) (Sz := Sz) (K := K)
+    (G := G)
     (rF := rR) (rO := rsum ((C b o (Xc := Xc)).S.cellsR m)
       (rsum ((C b o (Xc := Xc)).Ep.cellsR m) (rsum rI rO))) (e0 := e0)
     (fun u => (hG u).1) (fun u => (hG u).2.1) (fun u => (hG u).2.2.1)

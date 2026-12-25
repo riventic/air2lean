@@ -55,20 +55,26 @@ theorem box_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = Site.so 
       (piece A bs (Site.so + 20) (Site.so + 24) ⋆
       (piece A bs (Site.so + 24) (Site.so + 28) ⋆
        piece A bs (Site.so + 28) (Site.so + 32))))))) r := by
-  have h' : up (bytesAt (sPtr.add (0 : Nat)) A (Site.so + 32) .stack (bs.extract 0 (Site.so + 32))) r := by
+  have h' : up (bytesAt (sPtr.add (0 : Nat)) A (Site.so + 32) .stack (bs.extract 0 (Site.so + 32)))
+    r := by
     have e : sPtr.add ((0 : Nat) : Int) = sPtr := rfl
     rw [e, show bs.extract 0 (Site.so + 32) = bs by rw [← hs]; exact Array.extract_size]; exact h
   refine sep_mono_right (fun _ hr => ?_)
     (split_at (a := 0) (b := Site.so) (c := Site.so + 32) h' (by omega) (by omega) (by omega))
   refine sep_mono_right (fun _ hr => ?_)
-    (split_at (a := Site.so) (b := Site.so + 8) (c := Site.so + 32) hr (by omega) (by omega) (by omega))
+    (split_at (a := Site.so) (b := Site.so + 8) (c := Site.so + 32) hr (by omega) (by omega)
+    (by omega))
   refine sep_mono_right (fun _ hr => ?_)
-    (split_at (a := Site.so + 8) (b := Site.so + 12) (c := Site.so + 32) hr (by omega) (by omega) (by omega))
+    (split_at (a := Site.so + 8) (b := Site.so + 12) (c := Site.so + 32) hr (by omega) (by omega)
+    (by omega))
   refine sep_mono_right (fun _ hr => ?_)
-    (split_at (a := Site.so + 12) (b := Site.so + 20) (c := Site.so + 32) hr (by omega) (by omega) (by omega))
+    (split_at (a := Site.so + 12) (b := Site.so + 20) (c := Site.so + 32) hr (by omega) (by omega)
+    (by omega))
   refine sep_mono_right (fun _ hr => ?_)
-    (split_at (a := Site.so + 20) (b := Site.so + 24) (c := Site.so + 32) hr (by omega) (by omega) (by omega))
-  exact split_at (a := Site.so + 24) (b := Site.so + 28) (c := Site.so + 32) hr (by omega) (by omega) (by omega)
+    (split_at (a := Site.so + 20) (b := Site.so + 24) (c := Site.so + 32) hr (by omega) (by omega)
+    (by omega))
+  exact split_at (a := Site.so + 24) (b := Site.so + 28) (c := Site.so + 32) hr (by omega)
+    (by omega) (by omega)
 
 omit [Site] in
 theorem sep_box {I C W B P1 N P2 b pl : FAssn} {r : Res}
@@ -112,8 +118,10 @@ theorem inv_start {o : Nat} (hso : Site.so = o) {m : Mem} {r rG : Res} {A : Nat}
   have hs8 : (bs.extract (Site.so + 12) (Site.so + 20)).size = 8 := by simp [hs]
   -- the block and its bytes
   have hP : ((((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add (Site.so : Nat)) A (Site.so + 32) .stack
-      (Enc.encode (1 : BitVec 64))) ⋆ up (bytesAt (sPtr.add (Site.so + 24 : Nat)) A (Site.so + 32) .stack
-      (Enc.encode (0 : BitVec 32)))) ⋆ up (bytesAt (sPtr.add (Site.so + 8 : Nat)) A (Site.so + 32) .stack
+      (Enc.encode (1 : BitVec 64))) ⋆ up (bytesAt (sPtr.add (Site.so + 24 : Nat)) A (Site.so + 32)
+      .stack
+      (Enc.encode (0 : BitVec 32)))) ⋆ up (bytesAt (sPtr.add (Site.so + 8 : Nat)) A (Site.so + 32)
+      .stack
       (Enc.encode (0 : BitVec 32))))) ⋆ (piece A bs (Site.so + 12) (Site.so + 20) ⋆
       (piece A bs 0 Site.so ⋆
         bext StructSite.b (Site.so + 32) .stack))))
@@ -129,9 +137,11 @@ theorem inv_start {o : Nat} (hso : Site.so = o) {m : Mem} {r rG : Res} {A : Nat}
   have hPW := hP; rw [eW] at hPW
   have hPB := hP; rw [eB] at hPB
   obtain ⟨blk, hblk, hl, hAd, hSz, hK, hxW⟩ :=
-    ho.bytesOf ht (rfl : (sPtr.add (Site.so + 8 : Nat)).block = some StructSite.b) (by rw [hs4]; decide) hPW
+    ho.bytesOf ht (rfl : (sPtr.add (Site.so + 8 : Nat)).block = some StructSite.b)
+      (by rw [hs4]; decide) hPW
   obtain ⟨blk', hblk', -, -, -, -, hxB⟩ :=
-    ho.bytesOf ht (rfl : (sPtr.add (Site.so + 12 : Nat)).block = some StructSite.b) (by rw [hs8]; decide) hPB
+    ho.bytesOf ht (rfl : (sPtr.add (Site.so + 12 : Nat)).block = some StructSite.b)
+      (by rw [hs8]; decide) hPB
   rw [hblk] at hblk'; cases hblk'
   rw [sPtr_off, hs4] at hxW
   rw [sPtr_off, hs8] at hxB
@@ -142,13 +152,15 @@ theorem inv_start {o : Nat} (hso : Site.so = o) {m : Mem} {r rG : Res} {A : Nat}
   have hBin : ∀ l, rB.heap l ≠ none ↔ BoxW l := fun l => by
     rw [up_bytesAt_some hB₁ rfl l, sPtr_off, hs8]; rfl
   -- the two words
-  have hwi : ∀ W : Word 32 4, W.b = StructSite.b → Site.so + 12 ≤ W.o → W.o + 4 ≤ Site.so + 20 → W.o % 4 = 0 →
+  have hwi : ∀ W : Word 32 4, W.b = StructSite.b → Site.so + 12 ≤ W.o → W.o + 4 ≤ Site.so + 20 →
+      W.o % 4 = 0 →
       bs.extract W.o (W.o + 4) = Enc.encode (0 : BitVec 32) →
       W.Ok m ∧ (W.hist m).size = 1 ∧ (W.hist m)[0]!.Val (0 : BitVec 32) ∧
         ∀ c, VClock.le (W.hist m)[0]!.clock c = true := fun W hb h1' h2' h4 he =>
     word_init hb (by rw [hAd]; omega) (by rw [hSz]; omega) hblk hl hK hat
       (by
-        have e1 : ∀ as : Array Byte, (as.extract (Site.so + 12) (Site.so + 20)).extract (W.o - (Site.so + 12)) (W.o - (Site.so + 12) + 4) =
+        have e1 : ∀ as : Array Byte, (as.extract (Site.so + 12) (Site.so + 20)).extract
+          (W.o - (Site.so + 12)) (W.o - (Site.so + 12) + 4) =
             as.extract W.o (W.o + 4) := fun as => by
           rw [Array.extract_extract]; congr 1 <;> omega
         rw [← e1, hxB, e1, he]; exact intOfBytes_rmw 0)
@@ -169,7 +181,8 @@ theorem inv_start {o : Nat} (hso : Site.so = o) {m : Mem} {r rG : Res} {A : Nat}
   obtain ⟨rX, hrX, ho'⟩ := Rest.start (S := st) ht ho hd hdB hBin hB₁.2.1 hB₁.2.2
     ⟨A, bs.extract 0 Site.so, hA, by simp [hs, st],
       fun e => by
-        rw [hIo ((show (bs.extract 0 Site.so).size = Site.so by simp [hs]).symm.trans e)]; exact LawfulEnc.decode_encode _,
+        rw [hIo ((show (bs.extract 0 Site.so).size = Site.so by simp [hs]).symm.trans e)];
+          exact LawfulEnc.decode_encode _,
       by rw [show st.ptr = sPtr.add 0 from rfl]; exact hIO⟩ hG
   -- the ghost values
   have hGu : ∀ u, u ≠ 0 → upd G0 0 (gO rM { ph := .pre }) u = G0 u := fun u h => upd_ne _ _ h
@@ -201,7 +214,8 @@ theorem inv_start {o : Nat} (hso : Site.so = o) {m : Mem} {r rG : Res} {A : Nat}
     (by rw [upd_self]; exact hdM) hdLW
     (fun l => ?_) hW₁.2.1 hW₁.2.2 (fun u => ?_) (fun u => ?_) ?_
     ⟨blk, hblk, hl, by rw [hSz]; show Site.so + 8 + 4 ≤ Site.so + 32; omega,
-      by show (blk.addr + (Site.so + 8)) % 4 = 0; rw [hAd]; omega, by rw [hK]; decide, by rw [hK]; simp [BlockKind.mappedLo]⟩
+      by show (blk.addr + (Site.so + 8)) % 4 = 0; rw [hAd]; omega, by rw [hK]; decide, by rw [hK];
+        simp [BlockKind.mappedLo]⟩
     h0 (by rw [hat]; simp) (LockWord.waiters_empty hq)
     ((allLe_of_one h1 (VClock.le_refl _)).on _), ?_⟩
   · rw [upd_ne _ _ hu]
@@ -225,9 +239,11 @@ theorem inv_start {o : Nat} (hso : Site.so = o) {m : Mem} {r rG : Res} {A : Nat}
       unfold Pool; rw [show held _ = false from hheld, show sum _ = 0 from hsum]; rfl
     rw [hpv, hpool]
     exact ⟨rCn, rN, hdCN, rfl,
-      ⟨⟨A, Site.so + 32, .stack, Enc.encode (1 : BitVec 64), by rw [show (sPtr.add (Site.so : Int)).off.toNat = Site.so from sPtr_off _]; omega,
+      ⟨⟨A, Site.so + 32, .stack, Enc.encode (1 : BitVec 64), by
+        rw [show (sPtr.add (Site.so : Int)).off.toNat = Site.so from sPtr_off _]; omega,
         LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hCn.1, by decide⟩, hCn.2.1, hCn.2.2⟩,
-      ⟨⟨A, Site.so + 32, .stack, Enc.encode (0 : BitVec 32), by rw [show nPtr.off.toNat = Site.so + 24 from sPtr_off _]; omega,
+      ⟨⟨A, Site.so + 32, .stack, Enc.encode (0 : BitVec 32), by
+        rw [show nPtr.off.toNat = Site.so + 24 from sPtr_off _]; omega,
         LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hN₁.1, by decide⟩, hN₁.2.1, hN₁.2.2⟩⟩
   · -- the rest
     have hio : ReadShared st.IoR m := fun e he hr => .inr fun u hu => by
@@ -670,7 +686,8 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
   obtain ⟨rL, hR, hsep, ho⟩ := hL'.take (t := 0) hF
     (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone)) hall
     (.of_R fun _ => R_unshared _)
-  have hR4 : (up (pts (sPtr.add (Site.so : Int)) 8 (1 : BitVec 64)) ⋆ up (pts nPtr 4 (BitVec.ofNat 32 4))) rL := by
+  have hR4 : (up (pts (sPtr.add (Site.so : Int)) 8 (1 : BitVec 64)) ⋆ up
+    (pts nPtr 4 (BitVec.ofNat 32 4))) rL := by
     have hR' : R (fun u => (upd G₁ 0 g u).2) rL := hR
     rw [hX] at hR'
     have hh : held (fun u => (G₁ u).2.ph) = false := by
@@ -679,7 +696,8 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     have h4 : sum (fun u => (G₁ u).2.ph) = 4 := by
       show (G₁ 0).2.ph.count + (G₁ 1).2.ph.count = 4
       rw [hg, hfin.2.1]; rfl
-    change (up (pts (sPtr.add (Site.so : Int)) 8 (pv fun u => (G₁ u).2.ph)) ⋆ Pool fun u => (G₁ u).2.ph) rL at hR'
+    change (up (pts (sPtr.add (Site.so : Int)) 8 (pv fun u => (G₁ u).2.ph)) ⋆ Pool fun u =>
+      (G₁ u).2.ph) rL at hR'
     unfold pv Pool at hR'; rw [hh, h4] at hR'; exact hR'
   refine h k G₁ m' _ rX _ hk hc' ho (sep_mono_right (fun _ h => sep_mono_left
     (fun r (h : r = rL) => by subst h; exact hR4) h) hsep) (blk_of hL' hu.um.rest) hcl

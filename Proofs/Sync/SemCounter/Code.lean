@@ -114,7 +114,8 @@ def workAt (rp : Res) (t : ThreadId) (k : Nat) (G : ThreadId → Gh) (m : Mem) :
 
 /-- One run of `semWork`'s loop: `io`, `wait`, the increment of `n`, `io`, `post`. Walked by
 `fsym` in its `WP` mode, with the protocol's steps and the semaphore's contract as rules. -/
-theorem At.loop_body (hS : K.At) (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ) (G : ThreadId → Gh)
+theorem At.loop_body (hS : K.At) (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ)
+    (G : ThreadId → Gh)
     (m : Mem) (d : Nat) (h : K.W.Inv t (workAt (K := K) rp t) s G m d) :
     (proto K.semOf).WP t ((K.W.body sPtr).run s) (fun r G' m' d' =>
       if K.W.again r.1 then K.W.Inv t (workAt (K := K) rp t) r.2 G' m' d' ∧
@@ -141,7 +142,8 @@ theorem At.work_wp (hS : K.At) (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : Th
 
 /-- **The spawn targets**: a target the protocol admits is the kid's on the `SemCounter`, so
 `dispatch` runs `semWork`, then the kid's end (`qkid`). -/
-theorem At.dispatch_wp (hS : K.At) (tgt : Tgt) (g : Gh) (hg : (proto K.semOf).init tgt g) (u : ThreadId)
+theorem At.dispatch_wp (hS : K.At) (tgt : Tgt) (g : Gh) (hg : (proto K.semOf).init tgt g)
+    (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g)
     (hi : (proto K.semOf).inv G m) :
     (proto K.semOf).WP u (K.dispatch tgt) ((proto K.semOf).QKid u) G { m with current := u } d := by
@@ -223,7 +225,8 @@ deadlock, no panic, under every schedule. -/
 theorem run_safe {e : Error} : e ≠ .stackOverflow →
     (Sched.run env K.dispatch fuel o (K.M.main io) (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
   letI := K.site gs.length
-  (proto K.semOf).run_safe env (Proto.of_available henv) K.dispatch G0 rfl (At.dispatch_wp ⟨rfl, K.hS, gives⟩)
+  (proto K.semOf).run_safe env (Proto.of_available henv) K.dispatch G0 rfl
+    (At.dispatch_wp ⟨rfl, K.hS, gives⟩)
     (fun _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
     (At.main_wp ⟨rfl, K.hS, gives⟩ hfit rfl hE rfl io)
 

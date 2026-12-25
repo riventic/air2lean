@@ -169,6 +169,11 @@ in Lean, not Zig exports; they call the translated std operations) are proved th
 `tests/roadmap/sync-contracts/Runtime.lean` executes both clients under five fixed oracles
 as compiled finite witnesses (complete runs with 10 / 34, joined threads, freed block).
 
+std's `Thread.RwLock` of 0.14.1 and 0.15.2 meets `RwLockImpl` with the same code
+(`IoRwLockCode.impl`; `tests/roadmap/thread-rwlock`), and the two clients are proved over it by
+the same walks. `tryLock` is in no contract: the one of 0.14.1, 0.15.2 and 0.16.0 lets a writer in next
+to a reader ([draft](upstream/rwlock-trylock-shares-with-reader.md)).
+
 Not covered, stated: fairness, termination and starvation freedom (every contract is partial
 correctness plus strict safety); what the reader/writer contract `RwLockImpl` covers of
 arbitrary readers and resources; an event with several waiters at a time (`EventImpl`, proved

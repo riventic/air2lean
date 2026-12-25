@@ -123,7 +123,8 @@ structure RwReadCode (Tgt : Type) where
   dispatch : Tgt → ConcM Tgt Unit
   dispatch_eq : ∀ tgt p, wOf tgt = some p → dispatch tgt = (fun _ => ()) <$> W.work p := by
     intro tgt p h; cases tgt <;> cases h; rfl
-  /-- The two `main`s: the `Shared` with its start value, then the program's tail (`rwLockRead`: `readTailOf`; `rwLockSnapshotPair`: `pairTailOf`). -/
+  /-- The two `main`s: the `Shared` with its start value, then the program's tail (`rwLockRead`:
+  `readTailOf`; `rwLockSnapshotPair`: `pairTailOf`). -/
   R : Counted.Main Tgt (so + 48) so ((so + 40 : Nat) : Int) 8 sw zL (RwReadCode.readTailOf readShared)
   P : Counted.Main Tgt (so + 48) so ((so + 40 : Nat) : Int) 8 sw zL
     (RwReadCode.pairTailOf so Lk.lockShared Lk.unlockShared)
@@ -337,7 +338,8 @@ theorem read_spec {v : Except ErrName (BitVec 32)} {m : Mem}
       some (.ok (v, m))) : v = .ok 2 ∨ v = .ok 12 ∨ v = .ok 22 := by
   letI := K.site gs.length
   obtain ⟨_, _, hq⟩ := (proto K.wOf).run_sound env (Proto.of_available henv) K.dispatch G0
-    (At.dispatch_wp ⟨rfl, K.hLk, gives⟩) (fun _ _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
+    (At.dispatch_wp ⟨rfl, K.hLk, gives⟩) (fun _ _ _ _ _ hq => hq.2)
+    (by rw [Mem.ofGlobals_threads]; rfl)
     (At.read_wp ⟨rfl, K.hLk, gives⟩ hfit rfl hE rfl io) h
   exact QRead.result hq
 
@@ -346,7 +348,8 @@ every schedule. -/
 theorem read_safe {e : Error} : e ≠ .stackOverflow →
     (Sched.run env K.dispatch fuel o (K.R.main io) (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
   letI := K.site gs.length
-  (proto K.wOf).run_safe env (Proto.of_available henv) K.dispatch G0 rfl (At.dispatch_wp ⟨rfl, K.hLk, gives⟩)
+  (proto K.wOf).run_safe env (Proto.of_available henv) K.dispatch G0 rfl
+    (At.dispatch_wp ⟨rfl, K.hLk, gives⟩)
     (fun _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
     (At.read_wp ⟨rfl, K.hLk, gives⟩ hfit rfl hE rfl io)
 
@@ -357,7 +360,8 @@ theorem pair_spec {v : Except ErrName (BitVec 32)} {m : Mem}
       some (.ok (v, m))) : v = .ok 0 ∨ v = .ok 11 ∨ v = .ok 22 := by
   letI := K.site gs.length
   obtain ⟨_, _, hq⟩ := (proto K.wOf).run_sound env (Proto.of_available henv) K.dispatch G0
-    (At.dispatch_wp ⟨rfl, K.hLk, gives⟩) (fun _ _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
+    (At.dispatch_wp ⟨rfl, K.hLk, gives⟩) (fun _ _ _ _ _ hq => hq.2)
+    (by rw [Mem.ofGlobals_threads]; rfl)
     (At.pair_wp ⟨rfl, K.hLk, gives⟩ hfit rfl hE rfl io) h
   exact QPair.result hq
 
@@ -366,7 +370,8 @@ panic, under every schedule. -/
 theorem pair_safe {e : Error} : e ≠ .stackOverflow →
     (Sched.run env K.dispatch fuel o (K.P.main io) (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
   letI := K.site gs.length
-  (proto K.wOf).run_safe env (Proto.of_available henv) K.dispatch G0 rfl (At.dispatch_wp ⟨rfl, K.hLk, gives⟩)
+  (proto K.wOf).run_safe env (Proto.of_available henv) K.dispatch G0 rfl
+    (At.dispatch_wp ⟨rfl, K.hLk, gives⟩)
     (fun _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
     (At.pair_wp ⟨rfl, K.hLk, gives⟩ hfit rfl hE rfl io)
 

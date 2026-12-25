@@ -98,9 +98,10 @@ variable (C : ThreadRwLockTryCode Tgt) {γ X Y : Type} {M L : FLock γ} {Cn : FC
 /-- **`tryLockShared`** of a thread out of the lock (`g`), for every protocol with the component
 (`FRw.Fits`) and with `lockShared`'s room: `true` and the thread is a reader, as after `lockShared`
 (`RwLockImpl.lockShared_wp`); or `false` and it is at `g`. It never blocks, and nothing says that it
-succeeds on a free lock. The walk: the load; with no writer in the value read, the checked add and the strong CAS (`FRw.wp_casStrongR`); else, or when the CAS fails, the
-outer mutex's `tryLock` (`ThreadMutexCode.tryLock_wp`), and with it the reader goes in as on
-`lockShared`'s slow path (`IoRwLockCode.slowAdd_wp`). -/
+succeeds on a free lock. The walk: the load; with no writer in the value read, the checked add and
+the strong CAS (`FRw.wp_casStrongR`); else, or when the CAS fails, the outer mutex's `tryLock`
+(`ThreadMutexCode.tryLock_wp`), and with it the reader goes in as on `lockShared`'s slow path
+(`IoRwLockCode.slowAdd_wp`). -/
 theorem tryLockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M.c = C.M.c)
     (_hLc : L.c = C.M.c) {p : Ptr} (hp : p = W.p) (t : ThreadId) (g : γ) (hg : W.Out g)
     (hokM : okM g) (_hokS : okS g) (hu : 0 < (M.part g).gh.ac.frag .unmetered)

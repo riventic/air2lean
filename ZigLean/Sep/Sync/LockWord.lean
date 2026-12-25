@@ -3118,8 +3118,8 @@ theorem WInv.xchgUnlock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {α : Ty
       .inr ⟨rfl, hi', hrel.pre hst₁ hi.bl⟩⟩
 
 /-- `Thread.Mutex`'s `tryLock`, `or(1)` with an acquire, by thread `t` at `out` (the word's values
-are `0`, `1`, `3`): if the word was `0`, `t` holds the lock; else it goes to `p`: `spin`, or `out` when it
-gives up. -/
+are `0`, `1`, `3`): if the word was `0`, `t` holds the lock; else it goes to `p`: `spin`, or `out`
+when it gives up. -/
 theorem WInv.orLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {b : BitVec 32} {p : LPh}
     (hp : p = .spin ∨ p = .out) (hc3 : L.c = 3)
     (hi : L.WInv P m) (hph : P t = .out) (hc : m.current = t)
@@ -3519,12 +3519,13 @@ theorem WInv.unfairWait_ok {P : ThreadId → LPh} {m : Mem} {t : ThreadId} (hi :
 
 /-! ### `Thread.Mutex` (0.15.2) off x86: `tryLock` is a weak `cmpxchg` -/
 
-/-- `Thread.Mutex`'s `tryLock` off x86 (0.15.2 `FutexImpl` on aarch64): a weak acquire
-`cmpxchg` `0 → 1` with a relaxed failure, by thread `t` at `out`. On success `t` holds the lock;
-any failure (another value, or a spurious one at `0`) is a relaxed read, and `t` goes to `p`: `spin`, or
-`out` when it gives up. -/
+/-- `Thread.Mutex`'s `tryLock` off x86 (0.15.2 `FutexImpl` on aarch64): a weak acquire `cmpxchg`
+`0 → 1` with a relaxed failure, by thread `t` at `out`. On success `t` holds the lock; any failure
+(another value, or a spurious one at `0`) is a relaxed read, and `t` goes to `p`: `spin`, or `out`
+when it gives up. -/
 theorem WInv.casWeakLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {r : Option (BitVec 32)}
-    {p : LPh} (hp : p = .spin ∨ p = .out) (hc1 : L.c ≠ 1) (hi : L.WInv P m) (hph : P t = .out) (hc : m.current = t)
+    {p : LPh} (hp : p = .spin ∨ p = .out) (hc1 : L.c ≠ 1) (hi : L.WInv P m) (hph : P t = .out)
+      (hc : m.current = t)
     (h : ((cmpxchgWeakAt c .acquire .relaxed 4 L.ptr (0 : BitVec 32) 1).run m).run =
       some (.ok (r, m'))) :
     L.Step t m m' ∧ m'.current = t ∧
