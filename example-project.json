@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "profile": "tests/roadmap/project/legacy-profile.json",
+  "profile": "tests/roadmap/project/basic-profile.json",
   "float_semantics": "ieee",
   "source_closure": ["examples/basic/basic.zig"],
   "components": {
@@ -9,7 +9,7 @@
     "toolchain": ["lean-toolchain", "lakefile.toml", "lake-manifest.json"]
   },
   "check": {"build_timeout_seconds": 3600, "audit_timeout_seconds": 3600, "rss_mib": 8192},
-  "allowed_assumptions": ["legacy-reference-abi", "trusted-air-translation"],
+  "allowed_assumptions": [ "trusted-air-translation"],
   "roots": [{
     "id": "tardiness",
     "function": "basic.tardiness",
@@ -22,7 +22,7 @@
     "generated": "Proofs/Basic/Gen.lean",
     "contracts": ["Proofs/Basic/Proofs.lean"],
     "goals": [{"theorem": "tardiness_spec", "strength": "total_correctness", "domain": "all pairs of unsigned 32-bit inputs"}],
-    "assumptions": ["legacy-reference-abi", "trusted-air-translation"],
+    "assumptions": [ "trusted-air-translation"],
     "exclusions": ["source closure completeness and tool/runtime inventories are illustrative", "compiler export, theorem dependency checking and shipping backend correspondence not executed"]
   }]
 }

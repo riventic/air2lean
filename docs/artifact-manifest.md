@@ -26,7 +26,7 @@ export or `.lake/check-reports` file). The output path must not exist; it is nev
 | `source` | `--source` (default `examples/EX/`): tracked plus untracked-unignored files | wrong source |
 | `compiler_patch` | `zig-patch/versions.toml` + parsed pin for V, `zig-patch/V/hook.patch`, `zig-patch/air-json/`, `build.sh`, `lock.sh` | changed compiler patch |
 | `air` | `--air-dir` (default `tests/golden/V/EX/air/`) `*.json` | changed AIR |
-| `profile` | the single validated profile shared by all AIR files and any `Gen.lean` header, its `profile_sha256`, Zig version and header scope | wrong profile |
+| `profile` | the single validated profile shared by all AIR files (with their linkage, which a `Gen.lean` header omits) and any `Gen.lean` header, its `profile_sha256`, Zig version and header scope | wrong profile |
 | `translator` | `Air2Lean.lean`, `Air2Lean/`, `scripts/check.sh`, `translate.sh`, `normalize-generated.py`, `normalize-air.py` | changed translator |
 | `generated` | `--generated` (default `Proofs/Ex/Gen.lean`) raw bytes plus body hash without the profile header | edited or regenerated Gen.lean |
 | `runtime` | `ZigLean.lean`, `ZigLean/` | changed runtime semantics |

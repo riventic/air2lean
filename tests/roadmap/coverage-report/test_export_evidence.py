@@ -74,6 +74,21 @@ class ExportEvidenceTests(unittest.TestCase):
         self.assertEqual(sorted(stages['exported']['links']), ['air', 'compiler_patch', 'profile', 'source'])
         self.assertIn('not rerun', stages['exported']['reason'])
 
+    def test_linkage_is_recorded_and_bound_exactly(self):
+        linked = dict(fixtures.PROFILE, link_libc=False, link_mode='static')
+        air = self.repo / 'tests/golden/0.16.0/demo/air/demo.add.json'
+        for name in sorted(air.parent.glob('*.json')):
+            name.write_text(json.dumps(dict(json.loads(name.read_text()), profile=linked)))
+        self.fixture.commit('linkage')
+        self.fixture.manifest.unlink()
+        self.fixture.record()
+        (self.base / 'add.json').write_bytes(air.read_bytes())
+        (self.base / 'profile.json').write_text(json.dumps(linked))
+        stages = self.stages()
+        self.assertEqual((stages['analyzed']['status'], stages['exported']['status']), ('passed', 'passed'), stages)
+        (self.base / 'profile.json').write_text(json.dumps(dict(linked, link_libc=True)))
+        self.assert_failed(self.stages(unchecked=True), 'declared inputs failed preflight')
+
     def test_no_manifest_is_not_evidence(self):
         stages = project.coverage(self.path)['roots'][0]['stages']
         self.assertEqual((stages['analyzed']['status'], stages['exported']['status']), ('not_run', 'not_run'))

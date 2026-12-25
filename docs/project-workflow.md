@@ -42,8 +42,8 @@ separately. Git HEAD alone does not identify dirty input contents; the input has
 
 ## Manifest schema 1
 
-[The example](../example-project.json) uses an existing legacy AIR
-fixture and a declared source closure. All paths resolve relative to the manifest directory,
+[The example](../example-project.json) uses the committed 0.15.2 AIR of
+`examples/basic` with its exported profile (`tests/roadmap/project/basic-profile.json`) and a declared source closure. All paths resolve relative to the manifest directory,
 remain inside that directory after symlink resolution, and name existing regular files.
 To place a manifest at a repository root, adjust its paths to that root; parent traversal
 and absolute input paths are rejected. Unknown keys, duplicate keys, duplicate list entries,
@@ -298,8 +298,8 @@ python3 -m unittest discover -s tests/roadmap/coverage-report -p 'test_*.py' -v
 `example-project.json`, the real translator and a real sealed receipt (CI runs it after the
 all-shipped receipt). It asserts that `tardiness_spec` binds directly at derived total
 correctness, that a wrapper theorem (`weightedTardiness_ok`) and sampled differential tests
-never reach a functional level, and that a real I07 manifest over the legacy `basic` example
-binds `exported` but leaves `analyzed` failed. Goal variants are applied in memory so the
+never reach a functional level, and that a real I07 manifest over the `basic` example
+binds `exported` and `analyzed`. Goal variants are applied in memory so the
 receipt, artifact and hashes remain genuine.
 
 ## Dependency closure
