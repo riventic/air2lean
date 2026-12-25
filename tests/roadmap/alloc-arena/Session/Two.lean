@@ -1,5 +1,6 @@
 import Session.Spec
 import ZigLean.Sep.Mem.BytesCut
+import ZigLean.ReprCast
 
 /-!
 # Two requests from stack memory
@@ -11,6 +12,9 @@ returns the encoding of their replies (`Replies`), again for every scope that me
 namespace Session
 
 open Zig Zig.FAssn AllocArena.ArenaFixedLinux AllocArena.ArenaSpecFixed
+
+-- (the array `text`)
+attribute [local instance] lawfulEnc_vector
 
 /-- Bytes that are an encoding are the value. -/
 theorem pts_of_encode {T : Type} [Enc T] [LawfulEnc T] {p : Ptr} {A Sz a : Nat} {bs : Array Byte} {v : T} {r : Res}

@@ -19,6 +19,7 @@ import ZigLean.Sep.Mem.EncViews
 import ZigLean.Sep.Alloc.Region
 import ZigLean.Sep.Mem.Items
 import ZigLean.Sep.Alloc.TryRegion
+import ZigLean.Sep.Mem.RegionRead
 import ZigLean.Sep.Mem.Slice
 import ZigLean.Sep.Mem.IntSteps
 import ZigLean.Sep.Alloc.Wrappers
@@ -86,7 +87,8 @@ lists of such nodes (`NodeList`) with the loads of a packed field of an owned wo
 calls through a vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
 the payload of an error union or optional as a cell of its own (`TryPayload`), error unions at
-every error width (`TryWidth`) and in granted bytes (`TryRegion`), the run facts that
+every error width (`TryWidth`) and in granted bytes (`TryRegion`), the read of a slice's items
+from a region and the order of a pointer and an integer address (`RegionRead`), the run facts that
 keep every thread on the SC order (`AllOnSc`) and the WP-walk stops for the spin hint
 (`Conc.Progress`) and a detach (`Conc.Detach`).
 

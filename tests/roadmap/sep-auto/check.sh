@@ -62,6 +62,8 @@
 # and slices offered in parts (Offer: the whole array of an `offered` slice before a cut of it, an unknown
 # family next to a frame, an entry state that only a relation names; another object and a relation
 # that no lemma proves rejected).
+# and the read of a slice's items from a region, and a pointer against an integer address (RegionRead: a
+# slice of another length and other items rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
 # failure (none now).
 # Its large user is

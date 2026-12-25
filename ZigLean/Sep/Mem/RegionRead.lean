@@ -7,7 +7,6 @@ import ZigLean.Sep.Alloc.TryRegion
   them at once (`Zig.readSlice`): from a region that holds the encodings of the items `vs`
   (`itemsBytes vs`), for every lawful encoding, zero-sized ones included, the result is `vs`.
   `readSlice_empty`: an empty slice reads nothing, whatever its pointer is.
-* `LawfulEnc (Vector T n)`: an array `[n]T` reads back what it wrote (its bytes are `itemsBytes`).
 * `regionLoadBelow0`: the first field of a struct whose later field was stored last.
 * `ptrLe_int_left`, `ptrLe_int_right`: the order of a pointer into a block and an integer address
   (a pointer without a block, as the constant pointer of an empty allocation): the aliasing check
@@ -95,22 +94,6 @@ theorem itemsBytes_decode (vs : Array T) :
       (liftM (Enc.decode ((itemsBytes vs).extract (i * Enc.size T) ((i + 1) * Enc.size T)) : Result T) : MemM T)) =
       pure vs :=
   range_mapM vs fun i hi => by rw [itemsBytes_extract vs hi, LawfulEnc.decode_encode]; rfl
-
-/-- **`[n]T` reads back what it wrote** when `T` does. -/
-instance {n : Nat} : LawfulEnc (Vector T n) where
-  size_encode v := by
-    have h : Enc.encode v = itemsBytes v.toArray := by simp [Enc.encode, itemsBytes, Array.flatMap_def]
-    rw [h, itemsBytes_size]; simp [Enc.size]
-  decode_encode v := by
-    have h : Enc.encode v = itemsBytes v.toArray := by simp [Enc.encode, itemsBytes, Array.flatMap_def]
-    have e := range_mapM (m := Result) v.toArray (f := fun i =>
-      Enc.decode ((itemsBytes v.toArray).extract (i * Enc.size T) ((i + 1) * Enc.size T)))
-      fun i hi => by rw [itemsBytes_extract _ hi, LawfulEnc.decode_encode]
-    rw [Vector.size_toArray] at e
-    rw [h]
-    simp only [Enc.decode] at e ⊢
-    rw [e]
-    simp
 
 end Items
 
