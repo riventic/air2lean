@@ -8,7 +8,8 @@
         "cond_late.late",
         "cond_late.helper",
         "cond_late.bystander",
-        "cond_late.producer"
+        "cond_late.producer",
+        "Io.Condition.broadcast"
       ],
       "versions": [
         "0.17.1",

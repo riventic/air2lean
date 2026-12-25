@@ -786,13 +786,13 @@ theorem ewait_live (G₁ : ThreadId → Gh) (m₁ : Mem) (_ : (E Lo).ph (G₁ 2)
 
 /-! ## The joins -/
 
-/-- **`main`'s join of the bystander** at `jn`: it takes the bystander's part, and thread 2 is joined at
-`j2`. -/
-theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM : Res}
-    (hi : (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .jn })) m)
+/-- **`main`'s join of the bystander** at `jn`: it takes the bystander's part next to its own, which has
+`K`, and thread 2 is joined at `j2`. -/
+theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM : Res} {K : FAssn}
+    (hK : (K ⋆ fun _ => True) rM) (hi : (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .jn })) m)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k G₁ m' r', n = k + 1 → m'.current = 0 → FHeap.Disjoint rM.heap r'.heap →
-      (proto Lo kidOf).inv (upd G₁ 0 (gO (rsum rM r') { ph := .j2 })) m' → Q ((), s) G₁ m' k) :
+    (h : ∀ k G₁ m' rM', n = k + 1 → m'.current = 0 → (K ⋆ fun _ => True) rM' →
+      (proto Lo kidOf).inv (upd G₁ 0 (gO rM' { ph := .j2 })) m' → Q ((), s) G₁ m' k) :
     (proto Lo kidOf).WP 0 ((joinC 2 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁
@@ -834,8 +834,11 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
   obtain ⟨hwE, hhE⟩ := hu.we.fields_size hbl hat hfp hts hclk
   obtain ⟨hwV, hhV⟩ := hu.wv.fields_size hbl hat hfp hts hclk
   have hcm : m'.current = 0 := by rw [hm']
-  refine h k G₁ m' ((L Lo).own G₁ m₁ 2) hk hcm ?_ ⟨rX, hl, ?_⟩
-  · obtain ⟨rL, ho, -⟩ := hL.rest
+  refine h k G₁ m' (rsum rM ((L Lo).own G₁ m₁ 2)) hk hcm ?_ ⟨rX, hl, ?_⟩
+  · suffices hd : FHeap.Disjoint rM.heap ((L Lo).own G₁ m₁ 2).heap from
+      sep_mono_right (fun _ _ => trivial) (sep_assoc
+        (⟨_, _, hd, rfl, hK, trivial⟩ : ((K ⋆ fun _ => True) ⋆ fun _ => True) _))
+    obtain ⟨rL, ho, -⟩ := hL.rest
     have := ho.disj (u := 0) (v := 2) (by rw [hs4]; decide) (by rw [hs4]; decide) (by decide)
     rw [FLock.own_live (t := 0) (by simp [joinedB]), hg] at this
     exact (FHeap.disjoint_union_left.mp this).1

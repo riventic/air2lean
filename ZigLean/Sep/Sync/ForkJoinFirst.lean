@@ -1,5 +1,6 @@
 import ZigLean.Conc.Phase
 import ZigLean.Sep.Sync.ForkJoin
+import ZigLean.Sep.Sync.StructRest
 
 /-!
 # A first phase of spawns and joins
@@ -133,19 +134,59 @@ theorem First.start (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
   · rw [upd_self]
     exact ⟨ha, hw, nofun, fun u h0 hu => absurd (Nat.lt_one_iff.mp (h1 ▸ hu)) h0⟩
 
+/-- **`main` at the start of a program with the globals `gs`**, which hold `E`
+(`FOwned.start_globals`): in the first phase the globals are in `main`'s part. -/
+theorem start_globals {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
+    (hfit : Mem.GlobalsFit gs) {E : FAssn} (hE : (Mem.ofGlobals σ₀ gs).Knows E) {m : Mem}
+    (hm : m = Mem.ofGlobals σ₀ gs) : ∃ r, (Backdrop E ⋆ plain) r ∧
+      First (γ₂ := γ₂) C (fun _ => .none) r [] [] { m with current := 0 } ∧
+      m.blocks.size = gs.length := by
+  obtain ⟨rX, hX, ho, hpl, hth, ha, hw, hb⟩ := FOwned.start_globals hfit hE hm
+  have h1 : m.threads.size = 1 := by rw [hth]; rfl
+  have hf : m.footprint = #[] := by rw [hm]; exact Mem.ofGlobals_footprint σ₀ gs
+  rw [upd_self] at hpl
+  generalize (⟨FHeap.empty, Know.none, Ghost.plain⟩ : Res) = p at ho hpl
+  have hd : FHeap.Disjoint p.heap rX.heap := by
+    have := ho.disj_rest (t := 0) (by show 0 < m.threads.size; rw [h1]; exact Nat.one_pos)
+    rwa [upd_self] at this
+  refine ⟨rsum p rX, sep_comm ⟨p, rX, hd, rfl, hpl, hX⟩, First.start ⟨⟨rsum p rX, ?_, ?_⟩,
+    fun u _ => ?_, fun u hu => ?_, ho.csize, ho.conc, fun u => ?_, fun v => rfl⟩ hth ha hw, hb⟩
+  · show sepN m.threads.size _ _
+    rw [h1]
+    exact ⟨_, rnil, FHeap.disjoint_empty _, (rsum_rnil _).symm, by rw [partOf, upd_self],
+      rfl, rfl, rfl⟩
+  · obtain ⟨rT, hs, hh⟩ := ho.holds
+    replace hs : sepN m.threads.size _ rT := hs
+    rw [h1] at hs
+    obtain ⟨r₁, r₂, -, rfl, h₁, h₂⟩ := hs
+    obtain rfl : r₂ = rnil := Res.eq_of h₂.1 h₂.2.1 h₂.2.2
+    obtain rfl : r₁ = p := by rw [h₁, upd_self]
+    rw [show (⟨r₁.heap ∪ rnil.heap, _, _⟩ : Res) = r₁ from rsum_rnil _] at hh
+    exact Holds.join hd (FHeap.disjoint_empty _)
+      (by rw [show (⟨rX.heap ∪ rnil.heap, _, _⟩ : Res) = rX from rsum_rnil _]; exact hh)
+  · exact ⟨fun e he => by simp [hf] at he, fun e he => by simp [hf] at he⟩
+  · have hu : m.threads.size ≤ u := hu
+    rw [upd_ne _ _ (by rw [h1] at hu; unfold ThreadId at *; omega)]; exact ⟨rfl, rfl, rfl⟩
+  · have h0 := ho.noCur.1 0
+    rw [upd_self] at h0
+    by_cases e : u = 0
+    · subst e; rw [upd_self]; exact Res.noCur_rsum h0 ho.noCur.2
+    · rw [upd_ne _ _ e]; exact fun _ => rfl
+
 section Main
 
 variable {P₂ : Proto Tgt γ₂} {gN gE : γ₂} {G : ThreadId → Phased FG γ₂} (hs : true = P₂.strict)
 
 include hs in
 /-- **A step of `main`'s own code** in the first phase, which keeps the atomic locations and the
-waiters. -/
+waiters; the continuation gets its run. -/
 theorem first_step {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     {Q : α → (ThreadId → Phased FG γ₂) → Mem → Nat → Prop} (ht : FTTriple Pa x Qa)
     (hx : ∀ a m', (x.run m).run = some (.ok (a, m')) →
       m'.atomics = m.atomics ∧ m'.waiters = m.waiters)
     (hi : First C G r ks S m) (hc : m.current = 0) (hp : Pa r)
-    (h : ∀ a m' r', First C G r' ks S m' → Qa a r' → m'.current = 0 → Q a G m' n) :
+    (h : ∀ a m' r', (x.run m).run = some (.ok (a, m')) → First C G r' ks S m' → Qa a r' →
+      m'.current = 0 → Q a G m' n) :
     (phased (first C) P₂ gN gE).WP 0 (ConcM.liftMem x) Q G m n := by
   obtain ⟨G₁, hE, hi, hq⟩ := hi
   rw [upd_fst] at hi
@@ -156,7 +197,7 @@ theorem first_step {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
       fun _ _ r' _ h1 h2 h3 h4 => ⟨r', h1, h2, h3, h4⟩) ?_
   rintro a m' hrun - ⟨r', h1, h2, h3, h4⟩
   obtain ⟨ha, hw⟩ := hx _ _ hrun
-  refine h a m' r' ⟨G₁, by rw [h3]; exact hE, by rw [upd_fst]; exact h4, ?_⟩ h1 h2
+  refine h a m' r' hrun ⟨G₁, by rw [h3]; exact hE, by rw [upd_fst]; exact h4, ?_⟩ h1 h2
   rw [upd_self]
   exact ⟨ha.trans hq.atomics, hw.trans hq.waiters, by rw [h3]; exact hq.old,
     by rw [h3]; exact hq.known⟩
@@ -309,6 +350,19 @@ theorem First.facts {G : ThreadId → Phased FG γ₂} (hi : First C G r [] S m)
       · simp [hu]
   rw [e, hc, rsum_rnil] at ho
   exact ho
+
+/-- **What `main`'s part knows, the next protocol's rest may know too** (the environment `E` of its sync
+objects, which `main`'s part has since the start, `start_globals`). -/
+theorem know_rest {own : ThreadId → Res} {E : FAssn} (ho : FOwned own rnil m)
+    (ht : t < m.threads.size) (hE : (Backdrop E ⋆ fun _ => True) (own t)) :
+    ∃ rG, Backdrop E rG ∧ FOwned own rG m := by
+  obtain ⟨rR, -, -, hp⟩ := ho.part ht
+  obtain ⟨r₁, r₂, -, he, ⟨-, hk⟩, -⟩ := hE
+  have hs : Know.Sub r₁.know m.kn := by have := hp.know; rw [he] at this; exact this.left
+  obtain ⟨rT, h1, hh⟩ := ho.holds
+  exact ⟨⟨FHeap.empty, r₁.know, Ghost.unit⟩, ⟨rfl, hk⟩,
+    ⟨rT, h1, hh.disj, hh.heap, hh.know, hs, hh.ghost⟩, ho.owns, ho.outside, ho.csize, ho.conc,
+    ho.noCur⟩
 
 /-- **The rest of `main`** runs under `P₂` once it joined all its threads: `P₂`'s ghost values are `gE`
 at the joined threads and `gN` at every later one. -/

@@ -43,14 +43,14 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "Io.futexWake__anon_17557",
+ "name": "Io.futexWaitUncancelable__anon_26724",
  "module": "std",
  "src": {
   "file": "Io.zig",
   "module": "std",
-  "decl_line": 1576
+  "decl_line": 1568
  },
- "instance_key": "61005c422fa7c6c1e5ee41d8f70665b0e142d69f6d5b86f3b82db596f3f277f3",
+ "instance_key": "db8d73c2f746be9b7960618f66cdb98ec19c348b56d5cf441d40720fdf2b7d01",
  "params": [
   0,
   1,
@@ -109,85 +109,51 @@
    "id": 6,
    "tag": "dbg_stmt",
    "ty": 3,
-   "line": 3,
-   "column": 9
+   "line": 2,
+   "column": 39
   },
   {
-   "id": 7,
-   "tag": "block",
-   "ty": 3,
-   "body": [
+   "id": 8,
+   "tag": "bitcast",
+   "ty": 6,
+   "args": [
     {
-     "id": 8,
-     "tag": "cmp_eq",
-     "ty": 6,
-     "args": [
-      {
-       "inst": 2
-      },
-      {
-       "ty": 2,
-       "val": "0"
-      }
-     ]
-    },
-    {
-     "id": 12,
-     "tag": "cond_br",
-     "ty": 7,
-     "args": [
-      {
-       "inst": 8
-      }
-     ],
-     "then": [
-      {
-       "id": 9,
-       "tag": "dbg_stmt",
-       "ty": 3,
-       "line": 3,
-       "column": 27
-      },
-      {
-       "id": 10,
-       "tag": "ret_safe",
-       "ty": 7,
-       "args": [
-        {
-         "ty": 3,
-         "val": "{}"
-        }
-       ]
-      }
-     ],
-     "else": [
-      {
-       "id": 11,
-       "tag": "br",
-       "ty": 7,
-       "target": 7,
-       "args": [
-        {
-         "ty": 3,
-         "val": "{}"
-        }
-       ]
-      }
-     ]
+     "inst": 2
     }
    ]
   },
   {
-   "id": 13,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 4,
-   "column": 14
+   "id": 9,
+   "tag": "bitcast",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 8
+    }
+   ]
   },
   {
-   "id": 14,
+   "id": 11,
+   "tag": "dbg_var_val",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 9
+    }
+   ],
+   "name": "expected_int"
+  },
+  {
+   "id": 12,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 6,
+   "column": 7
+  },
+  {
+   "id": 13,
    "tag": "struct_field_ptr_index_1",
-   "ty": 8,
+   "ty": 7,
    "args": [
     {
      "inst": 5
@@ -195,54 +161,54 @@
    ]
   },
   {
-   "id": 15,
+   "id": 14,
    "tag": "dbg_stmt",
    "ty": 3,
-   "line": 4,
-   "column": 31
+   "line": 6,
+   "column": 36
   },
   {
-   "id": 16,
+   "id": 15,
    "tag": "load",
-   "ty": 9,
+   "ty": 8,
    "args": [
     {
-     "inst": 14
+     "inst": 13
     }
    ]
   },
   {
-   "id": 17,
+   "id": 16,
    "tag": "struct_field_ptr",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 15
+    }
+   ],
+   "index": 13
+  },
+  {
+   "id": 17,
+   "tag": "load",
    "ty": 10,
    "args": [
     {
      "inst": 16
     }
-   ],
-   "index": 14
-  },
-  {
-   "id": 18,
-   "tag": "load",
-   "ty": 11,
-   "args": [
-    {
-     "inst": 17
-    }
    ]
   },
   {
-   "id": 19,
+   "id": 18,
    "tag": "dbg_stmt",
    "ty": 3,
-   "line": 4,
-   "column": 34
+   "line": 6,
+   "column": 39
   },
   {
-   "id": 20,
+   "id": 19,
    "tag": "struct_field_ptr_index_0",
-   "ty": 12,
+   "ty": 11,
    "args": [
     {
      "inst": 5
@@ -250,26 +216,26 @@
    ]
   },
   {
-   "id": 21,
+   "id": 20,
    "tag": "load",
-   "ty": 13,
+   "ty": 12,
    "args": [
     {
-     "inst": 20
+     "inst": 19
     }
    ]
   },
   {
-   "id": 22,
+   "id": 21,
    "tag": "dbg_stmt",
    "ty": 3,
-   "line": 4,
-   "column": 45
+   "line": 6,
+   "column": 50
   },
   {
-   "id": 23,
+   "id": 22,
    "tag": "bitcast",
-   "ty": 14,
+   "ty": 13,
    "args": [
     {
      "inst": 1
@@ -277,42 +243,35 @@
    ]
   },
   {
-   "id": 24,
+   "id": 23,
    "tag": "dbg_stmt",
    "ty": 3,
-   "line": 4,
-   "column": 31
+   "line": 6,
+   "column": 36
   },
   {
-   "id": 25,
+   "id": 24,
    "tag": "call",
    "ty": 3,
    "callee": {
-    "inst": 18
+    "inst": 17
    },
    "args": [
     {
-     "inst": 21
+     "inst": 20
     },
     {
-     "inst": 23
+     "inst": 22
     },
     {
-     "inst": 2
+     "inst": 9
     }
    ]
   },
   {
-   "id": 26,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 4,
-   "column": 5
-  },
-  {
-   "id": 27,
+   "id": 25,
    "tag": "ret_safe",
-   "ty": 7,
+   "ty": 14,
    "args": [
     {
      "ty": 3,
@@ -330,12 +289,12 @@
    "fields": [
     {
      "name": "userdata",
-     "ty": 13,
+     "ty": 12,
      "offset": 0
     },
     {
      "name": "vtable",
-     "ty": 9,
+     "ty": 8,
      "offset": 8
     }
    ],
@@ -357,9 +316,25 @@
    "abi_align": 8
   },
   {
-   "k": "int",
-   "signed": false,
-   "bits": 32,
+   "k": "enum",
+   "name": "Io.Event",
+   "module": "std",
+   "tag": 6,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "unset",
+     "value": "0"
+    },
+    {
+     "name": "waiting",
+     "value": "1"
+    },
+    {
+     "name": "is_set",
+     "value": "2"
+    }
+   ],
    "abi_size": 4,
    "abi_align": 4
   },
@@ -397,18 +372,17 @@
    "abi_align": 8
   },
   {
-   "k": "bool",
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
-   "k": "noreturn"
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 9,
+   "child": 8,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
@@ -436,7 +410,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 11,
+   "child": 10,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
@@ -463,7 +437,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 13,
+   "child": 12,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
@@ -483,7 +457,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 2,
+   "child": 6,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -492,6 +466,9 @@
    "host_size": 0,
    "abi_size": 8,
    "abi_align": 8
+  },
+  {
+   "k": "noreturn"
   },
   {
    "k": "struct",
@@ -566,12 +543,12 @@
     },
     {
      "name": "futexWaitUncancelable",
-     "ty": 11,
+     "ty": 10,
      "offset": 104
     },
     {
      "name": "futexWake",
-     "ty": 11,
+     "ty": 10,
      "offset": 112
     },
     {
@@ -2455,7 +2432,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Operation) error{Canceled}!Io.Operation.Result__union_1080"
+   "name": "fn (?*anyopaque, Io.Operation) error{Canceled}!Io.Operation.Result__union_1084"
   },
   {
    "k": "other",
@@ -2471,15 +2448,15 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1128) error{AccessDenied,BadPathName,Canceled,DiskQuota,FileNotFound,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1132) error{AccessDenied,BadPathName,Canceled,DiskQuota,FileNotFound,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1128) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir.CreatePathStatus"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1132) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir.CreatePathStatus"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1128, Io.Dir.OpenOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1132, Io.Dir.OpenOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir"
   },
   {
    "k": "other",
@@ -2559,11 +2536,11 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, Io.File.Permissions__enum_1128) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, Io.File.Permissions__enum_1132) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1128, Io.Dir.SetFilePermissionsOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,InputOutput,NameTooLong,OperationUnsupported,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1132, Io.Dir.SetFilePermissionsOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,InputOutput,NameTooLong,OperationUnsupported,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
@@ -2631,7 +2608,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.File, Io.File.Permissions__enum_1128) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.File, Io.File.Permissions__enum_1132) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",

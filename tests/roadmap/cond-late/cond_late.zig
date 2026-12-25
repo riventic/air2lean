@@ -52,6 +52,8 @@ pub fn late(io: Io) !u32 {
     return v;
 }
 
+// `broadcast` is no part of `late`: the condition's contract (`CondImpl`) has it.
 comptime {
     _ = &late;
+    _ = &Io.Condition.broadcast;
 }
