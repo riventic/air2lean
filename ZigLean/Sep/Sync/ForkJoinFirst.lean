@@ -28,16 +28,21 @@ open FAssn Conc Conc.Proto
 
 /-- The children in a thread's list. -/
 def kidsOf : FJ → List (ThreadId × FAssn)
-  | .run _ ks => ks
+  | .run _ ks .. => ks
   | _ => []
 
-/-- No atomic location, no waiter, and each thread but `main` is one that `main` joined (`S`) or has in
-its list (`x`: `main`'s state). -/
+/-- The record of a thread that `main` joined. -/
+abbrev joinedRec : ThreadRec := { spawner := 0, joined := true, joiner := some 0 }
+
+/-- No atomic location, no waiter, and each thread but `main` is one that `main` joined (`S`), has in its
+list or waits for (`x`: `main`'s state). -/
 structure Quiet (x : FJ) (S : List ThreadId) (m : Mem) : Prop where
   atomics : m.atomics = #[]
   waiters : m.waiters = #[]
-  old : ∀ u ∈ S, m.threads[u]? = some { spawner := 0, joined := true }
-  known : ∀ u : ThreadId, u ≠ 0 → u < m.threads.size → u ∈ S ∨ ∃ k ∈ kidsOf x, k.1 = u
+  old : ∀ u ∈ S, m.threads[u]? = some joinedRec
+  known : ∀ u : ThreadId, u ≠ 0 → u < m.threads.size → u ∈ S ∨ (∃ k ∈ kidsOf x, k.1 = u) ∨
+    ∃ K ks R a gv, x = .run K ks (some (u, R)) a gv ∧
+      m.threads[u]? = some { spawner := 0, joined := false, joiner := some 0 }
 
 /-- A thread's part and state, and the threads that `main` joined. -/
 abbrev FG := (Res × FJ) × List ThreadId
@@ -45,8 +50,8 @@ abbrev FG := (Res × FJ) × List ThreadId
 variable {Tgt σ α γ₂ : Type} {C : Tgt → FAssn → FAssn → Prop} {m m' : Mem} {t : ThreadId}
   {r : Res} {n : Nat} {s : σ} {ks : List (ThreadId × FAssn)} {S : List ThreadId}
 
-/-- **The first phase's protocol** (module doc). -/
-def first (C : Tgt → FAssn → FAssn → Prop) : Proto Tgt FG where
+/-- **The first phase's protocol** (module doc). `main` alone joins, so the join order is the thread id. -/
+noncomputable def first (C : Tgt → FAssn → FAssn → Prop) : Proto Tgt FG where
   inv G m := (proto C).inv (fun u => (G u).1) m ∧ Quiet (G 0).1.2 (G 0).2 m
   init tgt g := g.2 = [] ∧ (proto C).init tgt g.1
   fin g := (proto C).fin g.1
@@ -87,7 +92,7 @@ theorem first_kid {dispatch : Tgt → ConcM Tgt Unit}
     (tgt : Tgt) (g : FG) (hg : (first C).init tgt g) (u : ThreadId) (G : ThreadId → FG)
     (m : Mem) (n : Nat) (hu : 0 < u) (hgu : G u = g) (hi : (first C).inv G m) :
     (first C).WP u (dispatch tgt) ((first C).QKid u) G { m with current := u } n := by
-  obtain ⟨-, B, K, hC, hb, hr⟩ := hg
+  obtain ⟨-, B, K, _, hC, (rfl : _ = _), hb, hr⟩ := hg
   obtain ⟨⟨r, _⟩, S'⟩ := g
   cases hr
   obtain ⟨β, x, he, htt, hx⟩ := hk tgt B K hC
@@ -97,18 +102,16 @@ theorem first_kid {dispatch : Tgt → ConcM Tgt Unit}
     rw [show (r, FJ.run K []) = (fun v => (G v).1) u by simp only [hgu], upd_same]; exact stop hi u
   have hu0 : (0 : ThreadId) ≠ u := Nat.ne_of_lt hu
   refine WP.map (liftMem_move (P := proto C) (G := fun v => (G v).1) rfl rfl
-    (isP.step_wp (Q := fun _ G₁ m' _ => ∃ r', K r' ∧ m'.threads = m.threads ∧
-      (proto C).inv (upd G₁ u (r', .run K [])) m') ⟨_, _, rfl⟩ hi₀ rfl htt hb nofun
-      fun _ _ r' _ hk' _ hth hi' => ⟨r', hk', hth, hi'⟩) ?_)
+    (wp_step_threads (Q := fun _ G₁ m' _ => ∃ r', K r' ∧ m'.threads = m.threads ∧
+      (proto C).inv (upd G₁ u (r', .run K [])) m') htt hi₀ rfl hb
+      fun _ _ r' _ hi' hk' _ hth => ⟨r', hk', hth, hi'⟩) ?_)
   rintro a m' hrun - ⟨r', hk', hth, hi'⟩
   obtain ⟨ha, hw⟩ := hx _ _ _ hrun
-  have hj : joinedAll u m' := (rel hi').joinedAll (by simp only [upd_self]; rfl)
-  refine ⟨((r', .fin K), []), ⟨?_, ?_⟩, ⟨K, rfl, hk'⟩, fun _ => hj⟩
-  · rw [upd_fst]
-    exact isP.move (.fin K) hi' fun _ _ hy h => h.fin hy
-  · rw [upd_ne _ _ hu0]
-    exact ⟨ha.trans hq.atomics, hw.trans hq.waiters, by rw [hth]; exact hq.old,
-      by rw [hth]; exact hq.known⟩
+  obtain ⟨r₁, h1, hi₁⟩ := (kidPost_of (n := 0) () _ _ _ ⟨r', hk', hi'⟩).fin
+  refine ⟨((r₁, .fin K), []), ⟨by rw [upd_fst]; exact hi₁, ?_⟩, K, {}, rfl, h1⟩
+  rw [upd_ne _ _ hu0]
+  exact ⟨ha.trans hq.atomics, hw.trans hq.waiters, by rw [hth]; exact hq.old,
+    by rw [hth]; exact hq.known⟩
 
 /-! ## `main` -/
 
@@ -122,10 +125,10 @@ def First (C : Tgt → FAssn → FAssn → Prop) (G : ThreadId → Phased FG γ�
 /-- **The start**: the one thread has the part `r`. -/
 theorem First.start (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
     (hth : m.threads = #[{ spawner := 0, joined := true }]) (ha : m.atomics = #[])
-    (hw : m.waiters = #[]) : First (γ₂ := γ₂) C (fun _ => .none) r [] [] m := by
+    (hw : m.waiters = #[]) (hb : m.born.size = 1) : First (γ₂ := γ₂) C (fun _ => .none) r [] [] m := by
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have hinv : (proto C).inv (fun u => (upd (fun v => (G0 v, ([] : List ThreadId))) 0
-      ((r, FJ.run emp []), []) u).1) m := by rw [upd_fst]; exact ForkJoin.start ho hth
+      ((r, FJ.run emp []), []) u).1) m := by rw [upd_fst]; exact ForkJoin.start ho hth hb
   refine ⟨fun v => (G0 v, []), ⟨(G0 0, []), fun u hu => ?_, fun u => ?_⟩, hinv, ?_⟩
   · rw [h1] at hu; exact upd_ne _ _ (Nat.ne_of_gt hu)
   · by_cases e : u = 0
@@ -150,7 +153,8 @@ theorem start_globals {σ₀ : Placement} {gs : List (Array Byte × Nat × Block
     have := ho.disj_rest (t := 0) (by show 0 < m.threads.size; rw [h1]; exact Nat.one_pos)
     rwa [upd_self] at this
   refine ⟨rsum p rX, sep_comm ⟨p, rX, hd, rfl, hpl, hX⟩, First.start ⟨⟨rsum p rX, ?_, ?_⟩,
-    fun u _ => ?_, fun u hu => ?_, ho.csize, ho.conc, fun u => ?_, fun v => rfl⟩ hth ha hw, hb⟩
+    fun u _ => ?_, fun u hu => ?_, ho.csize, ho.conc, fun u => ?_, fun v => rfl⟩ hth ha hw
+      (by rw [hm]; show (Mem.ofGlobals σ₀ gs).born.size = 1; rw [Mem.ofGlobals_eq]; rfl), hb⟩
   · show sepN m.threads.size _ _
     rw [h1]
     exact ⟨_, rnil, FHeap.disjoint_empty _, (rsum_rnil _).symm, by rw [partOf, upd_self],
@@ -192,9 +196,9 @@ theorem first_step {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
   rw [upd_fst] at hi
   rw [upd_self] at hq
   refine liftMem_move (P := proto C) (G := fun u => (G₁ u).1) hs rfl
-    (isP.step_wp (Q := fun a G₁' m' _ => ∃ r', Qa a r' ∧ m'.current = 0 ∧ m'.threads = m.threads ∧
-      (proto C).inv (upd G₁' 0 (r', .run emp ks)) m') ⟨_, _, rfl⟩ hi hc ht hp nofun
-      fun _ _ r' _ h1 h2 h3 h4 => ⟨r', h1, h2, h3, h4⟩) ?_
+    (wp_step_threads (Q := fun a G₁' m' _ => ∃ r', Qa a r' ∧ m'.current = 0 ∧ m'.threads = m.threads ∧
+      (proto C).inv (upd G₁' 0 (r', .run emp ks)) m') ht hi hc hp
+      fun _ _ r' _ h4 h1 h2 h3 => ⟨r', h1, h2, h3, h4⟩) ?_
   rintro a m' hrun - ⟨r', h1, h2, h3, h4⟩
   obtain ⟨ha, hw⟩ := hx _ _ hrun
   refine h a m' r' hrun ⟨G₁, by rw [h3]; exact hE, by rw [upd_fst]; exact h4, ?_⟩ h1 h2
@@ -202,7 +206,7 @@ theorem first_step {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
   exact ⟨ha.trans hq.atomics, hw.trans hq.waiters, by rw [h3]; exact hq.old,
     by rw [h3]; exact hq.known⟩
 
-variable (hr : (first C).rank = P₂.rank) (hf : false = P₂.spawnFails)
+variable (hr : ∀ G₁ G₂ m, (first C).rank G₁ m = P₂.rank G₂ m) (hf : false = P₂.spawnFails)
 include hs hr hf
 
 /-- **A spawn of a helper** `tgt` with the contract `B`, `R`, as `ForkJoin.wp_spawn`. The new thread `c`
@@ -229,14 +233,13 @@ theorem first_spawn {tgt : Tgt} {Pa A B R : FAssn} (hC : C tgt B R)
           (∀ u : ThreadId, u ≠ 0 → u < c → u ∈ S ∨ ∃ k ∈ ks, k.1 = u) ∧
           (first C).inv (upd (upd G₂ c ((r₂, .run R []), [])) 0
             ((r₁, .run emp ((c, R) :: ks)), S)) m' := fun c m' hf => by
-      obtain ⟨hc, hcur, r₁, r₂, h1, h2, hi'⟩ := isP.spawn (.run R [])
-        (.run emp ((m₂.threads.size, R) :: ks)) ⟨emp, ks, rfl⟩ hi₂ (by rw [hg]) hp hu hf
-        fun Y V hy hR => FJ.Rel.spawn hR hy
-      have h0 : 0 < m₂.threads.size := by
-        have := (Array.getElem?_eq_some_iff.mp (rel hi₂).root).1; exact this
-      obtain ⟨-, hm⟩ := fork_eq hf
-      refine ⟨r₁, r₂, h1, h2, hcur, by rw [hc]; exact h0, by rw [hc]; exact hq.known, ?_, ?_⟩
-      · rw [upd_fst, upd_fst, hc]; rw [hc] at hi'; exact hi'
+      obtain ⟨r₁, r₂, h1, h2, hcur, -, hi'⟩ := spawned (R := R) (a := {}) (by rw [hg]) hi₂ hp hu rfl hf
+      have h0 : 0 < m₂.threads.size := let ⟨_, hR⟩ := rel hi₂; (Array.getElem?_eq_some_iff.mp hR.root).1
+      obtain ⟨hc, hm⟩ := fork_eq hf
+      have hkn : ∀ u : ThreadId, u ≠ 0 → u < m₂.threads.size → u ∈ S ∨ ∃ k ∈ ks, k.1 = u :=
+        fun u h1 h2 => (hq.known u h1 h2).imp_right fun h => h.resolve_right fun ⟨_, _, _, _, _, h, _⟩ => by cases h
+      refine ⟨r₁, r₂, h1, h2, hcur, by rw [hc]; exact h0, by rw [hc]; exact hkn, ?_, ?_⟩
+      · rw [upd_fst, upd_fst]; exact hi'
       · rw [upd_self]
         have hth : m'.threads = m₂.threads.push { spawner := 0, joined := false } := by rw [hm]
         refine ⟨by rw [hm]; exact hq.atomics, by rw [hm]; exact hq.waiters, fun u hu => ?_,
@@ -246,15 +249,15 @@ theorem first_spawn {tgt : Tgt} {Pa A B R : FAssn} (hC : C tgt B R)
           rw [hth, Array.getElem?_push, ite_eq_right (Nat.ne_of_lt hl)]; exact h
         · rw [hth, Array.size_push] at hu
           by_cases e : u = m₂.threads.size
-          · exact .inr ⟨_, List.mem_cons_self .., by rw [hc]; exact e.symm⟩
-          · rcases hq.known u hu0 (Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hu) e) with h | ⟨k, h, h'⟩
+          · exact .inr (.inl ⟨_, List.mem_cons_self .., by rw [hc]; exact e.symm⟩)
+          · rcases hkn u hu0 (Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hu) e) with h | ⟨k, h, h'⟩
             · exact .inl h
-            · exact .inr ⟨k, List.mem_cons_of_mem _ h, h'⟩
+            · exact .inr (.inl ⟨k, List.mem_cons_of_mem _ h, h'⟩)
     refine ⟨?_, fun c m' hf => ?_⟩
     · obtain ⟨_, r₂, -, h2, -⟩ := key _ _ (forkWith_run ..)
-      exact ⟨((r₂, .run R []), []), rfl, B, R, hC, h2, rfl⟩
+      exact ⟨((r₂, .run R []), []), rfl, B, R, {}, hC, rfl, h2, rfl⟩
     · obtain ⟨r₁, r₂, h1, h2, hc, h0, hkn, hi'⟩ := key c m' hf
-      exact ⟨((r₂, .run R []), []), ⟨rfl, B, R, hC, h2, rfl⟩, c, r₁, rfl, hk, hi', h1, hc, h0, hkn⟩
+      exact ⟨((r₂, .run R []), []), ⟨rfl, B, R, {}, hC, rfl, h2, rfl⟩, c, r₁, rfl, hk, hi', h1, hc, h0, hkn⟩
   refine WP.mono ?_ (WP.phase₁ (P₂ := P₂) (gN := gN) (gE := gE) hs hr hf rfl hE hwp)
   rintro _ G' m' d ⟨G₁', hE', c, r', rfl, hk, hi', h1, hc, h0, hkn⟩
   exact h d G' m' r' c hk ⟨G₁', hE', hi'⟩ h1 hc h0 hkn
@@ -262,51 +265,72 @@ theorem first_spawn {tgt : Tgt} {Pa A B R : FAssn} (hC : C tgt B R)
 /-- **A join of a helper** in `main`'s list, as `ForkJoin.wp_join`: `main` knows that it has ended. -/
 theorem first_join {u : ThreadId} {Pa R : FAssn} {ks' : List (ThreadId × FAssn)}
     {Q : Unit × σ → (ThreadId → Phased FG γ₂) → Mem → Nat → Prop}
-    (hi : First C G r ks S m) (hk : ks.Perm ((u, R) :: ks')) (hp : Pa r)
+    (hi : First C G r ks S m) (hcur : m.current = 0) (hk : ks.Perm ((u, R) :: ks')) (hp : Pa r)
     (h : ∀ k G' m' r', n = k + 1 → First C G' r' ks' (u :: S) m' → (Pa ⋆ R) r' → m'.current = 0 →
       Q ((), s) G' m' k) :
     (phased (first C) P₂ gN gE).WP 0 ((joinC u : CM Tgt σ Unit).run s) Q G m n := by
   obtain ⟨G₁, hE, hi⟩ := hi
-  have hm : (u, R) ∈ ks := hk.mem_iff.mpr (List.mem_cons_self ..)
-  have hlt : 0 < u := ((rel hi.1).kid 0 emp ks (by simp only [upd_self]) _ hm).1
-  have hu0 : u ≠ 0 := Nat.ne_of_gt hlt
+  obtain ⟨hi, hq⟩ := hi
+  rw [upd_fst] at hi
+  rw [upd_self] at hq
   have hwp : (first C).WP 0 ((joinC u : CM Tgt σ Unit).run s)
       (fun a G₁' m' d => ∃ r', a = ((), s) ∧ n = d + 1 ∧
         (first C).inv (upd G₁' 0 ((r', .run emp ks'), u :: S)) m' ∧ (Pa ⋆ R) r' ∧ m'.current = 0)
       G₁ m n := by
-    refine WP.joinC fun k hk' => ⟨_, hi, fun G₂ m₂ hg hi₂ => ?_⟩
-    obtain ⟨hi₂, hq⟩ := hi₂
-    rw [hg] at hq
-    have hg' : (fun v => (G₂ v).1) 0 = (r, .run emp ks) := by simp only [hg]
-    have hkid := (rel hi₂).kid 0 emp ks (by simp only [hg]) _ hm
-    have hrec : ({ m₂ with current := 0 } : Mem).threads[u]? =
-      some { spawner := 0, joined := false } := hkid.2.1
-    refine ⟨fun _ => ⟨hlt, (Array.getElem?_eq_some_iff.mp hrec).1, ⟨_, _, rfl⟩,
-      by simp [Thread.joinValid, Mem.isGated, hrec]⟩, fun hfin => ⟨fun _ =>
-      join_run (m := { m₂ with current := 0 }) hrec rfl rfl, fun m' hjn => ?_⟩⟩
-    obtain ⟨hd, hcur, hth, ha, hw, hi'⟩ := isP.join (.run emp ks') ⟨_, _, rfl⟩ hu0 hu0 hi₂ hg'
-      (fun Y V T hR hy => (hR.kid _ _ _ hy _ hm).2.1)
-      (fun Y V T g ⟨_, hg, _⟩ hy hyt hR => FJ.Rel.join hR hyt ⟨_, hy.trans hg⟩ hk) hfin hjn
-    obtain ⟨K', hf', hr'⟩ := hfin
-    obtain rfl : K' = R := by
-      rcases hkid.2.2 with ⟨_, e⟩ | e
-      · exact FJ.noConfusion (e.symm.trans hf')
-      · exact (FJ.fin.inj (e.symm.trans hf')).symm
-    refine ⟨_, rfl, hk', ⟨by rw [upd_fst]; exact hi', ?_⟩, ⟨r, _, hd, rfl, hp, hr'⟩, hcur⟩
+    obtain ⟨M, hi, hcov, hb⟩ := hi
+    have hR := (inv_iff.mp hi).2.2.2
+    rw [upd_snd] at hR
+    obtain ⟨hlt, hr₀, -⟩ := hR.kid _ _ _ _ _ _ (upd_self _ _ _) u R
+      (hk.mem_iff.mpr (List.mem_cons_self ..))
+    have hul := (Array.getElem?_eq_some_iff.mp hr₀).1
+    have hc₀ := hR.claim (upd_self _ _ _) hk
+    rw [upd_upd] at hc₀
+    refine WP.joinC hr₀ (handleOpen_own hr₀ hcur.symm rfl) (by rw [hcur]; exact Nat.ne_of_gt hlt)
+      fun k hk' => ⟨((r, .run emp ks' (some (u, R))), S), ⟨by
+        rw [upd_fst]; exact claimed_inv hi (ok_of hi hcov) hb hcur hr₀ hc₀, ?_⟩, fun G₂ m₂ hg hi₂ => ?_⟩
+    · rw [upd_self]
+      refine ⟨hq.atomics, hq.waiters, fun v hv => ?_, fun v hv0 hv => ?_⟩
+      · rw [claimed_ne fun e => by subst e; have := hq.old _ hv; rw [hr₀] at this; cases this]
+        exact hq.old v hv
+      · rw [claimed_size] at hv
+        rcases hq.known v hv0 hv with h | ⟨k, h, rfl⟩ | ⟨_, _, _, _, _, h, hr'⟩
+        · exact .inl h
+        · rcases List.mem_cons.mp (hk.mem_iff.mp h) with rfl | h
+          · exact .inr (.inr ⟨_, _, _, _, _, rfl, by rw [claimed_rec hr₀, hcur]⟩)
+          · exact .inr (.inl ⟨k, h, rfl⟩)
+        · cases h
+    obtain ⟨hi₂, hq₂⟩ := hi₂
+    rw [hg] at hq₂
+    have hg' : (fun v => (G₂ v).1) 0 = (r, .run emp ks' (some (u, R))) := by simp only [hg]
+    obtain ⟨-, ⟨s₁, hr₁⟩, -, hv⟩ := waits hi₂ hg'
+    obtain rfl : s₁ = 0 := by
+      rcases hq₂.known u (Nat.ne_of_gt hlt) (Array.getElem?_eq_some_iff.mp hr₁).1 with h | ⟨k, h, e⟩ |
+        ⟨_, _, _, _, _, -, h⟩
+      · have := hq₂.old u h; rw [hr₁] at this; cases this
+      · obtain ⟨_, hR₂⟩ := rel hi₂
+        have := (hR₂.kid 0 _ _ _ _ _ (congrArg Prod.snd hg') k.1 k.2 h).2.1
+        rw [e, hr₁] at this; cases this
+      · rw [hr₁] at h; cases h; rfl
+    refine ⟨fun _ => ⟨hlt, (Array.getElem?_eq_some_iff.mp hr₁).1, ⟨_, _, _, _, _, rfl⟩, hv⟩,
+      fun hfin m' hjn => ?_⟩
+    obtain ⟨r', M', h1, h2, -, h4, h5, h6, -⟩ := waited (Nat.ne_of_gt hlt) hi₂ hg' hp hfin hjn
+    refine ⟨r', rfl, hk', ⟨by rw [upd_fst]; exact inv_mk h4 h5 h6, ?_⟩, h1, h2⟩
     rw [upd_self]
-    have hul := (Array.getElem?_eq_some_iff.mp hrec).1
-    refine ⟨ha.trans hq.atomics, hw.trans hq.waiters, fun v hv => ?_, fun v hv0 hv => ?_⟩
-    · rw [hth, Array.set!_eq_setIfInBounds]
+    have hul := (Array.getElem?_eq_some_iff.mp hr₁).1
+    have hth := (join_threads (m := { m₂ with current := 0 }) hr₁ hjn).2
+    obtain ⟨_, -, -, hm'⟩ := join_eq hjn
+    refine ⟨by rw [hm']; exact hq₂.atomics, by rw [hm']; exact hq₂.waiters, fun v hv => ?_,
+      fun v hv0 hv => ?_⟩
+    · rw [hth]
       by_cases e : v = u
       · subst e; exact Array.getElem?_setIfInBounds_self_of_lt hul
       · rw [Array.getElem?_setIfInBounds_ne (Ne.symm e)]
-        exact hq.old v ((List.mem_cons.mp hv).resolve_left e)
-    · rw [hth, Array.size_set!] at hv
-      rcases hq.known v hv0 hv with h | ⟨k, h, rfl⟩
+        exact hq₂.old v ((List.mem_cons.mp hv).resolve_left e)
+    · rw [hth, Array.size_setIfInBounds] at hv
+      rcases hq₂.known v hv0 hv with h | ⟨k, h, rfl⟩ | ⟨_, _, _, _, _, h, hr'⟩
       · exact .inl (List.mem_cons_of_mem _ h)
-      · rcases List.mem_cons.mp (hk.mem_iff.mp h) with rfl | h
-        · exact .inl (List.mem_cons_self ..)
-        · exact .inr ⟨k, h, rfl⟩
+      · exact .inr (.inl ⟨k, h, rfl⟩)
+      · cases h; exact .inl (List.mem_cons_self ..)
   refine WP.mono ?_ (WP.phaseJoin (P₂ := P₂) (gN := gN) (gE := gE) hs hr hf rfl hE hwp)
   rintro _ G' m' d ⟨G₁', hE', r', rfl, hk', hi', h1, hc⟩
   exact h d G' m' r' hk' ⟨G₁', hE', hi'⟩ h1 hc
@@ -320,25 +344,21 @@ thread but itself is one that it joined. -/
 theorem First.facts {G : ThreadId → Phased FG γ₂} (hi : First C G r [] S m) :
     FOwned (upd (fun _ => rnil) 0 r) rnil m ∧ m.atomics = #[] ∧ m.waiters = #[] ∧
       m.threads[0]? = some { spawner := 0, joined := true } ∧
-      (∀ u ∈ S, m.threads[u]? = some { spawner := 0, joined := true }) ∧
+      (∀ u ∈ S, m.threads[u]? = some joinedRec) ∧
       ∀ u : ThreadId, u ≠ 0 → u < m.threads.size → u ∈ S := by
   obtain ⟨G₁, -, hi, hq⟩ := hi
   rw [upd_fst] at hi
   rw [upd_self] at hq
-  have hroot := (rel hi).root
+  obtain ⟨M, hi, -⟩ := hi
+  obtain ⟨ho, -, -, hR⟩ := inv_iff.mp hi
+  have hroot := hR.root
   have hall : ∀ u : ThreadId, u ≠ 0 → u < m.threads.size → u ∈ S := fun u h0 hu =>
-    (hq.known u h0 hu).resolve_right fun ⟨_, h, _⟩ => by cases h
+    (hq.known u h0 hu).resolve_right fun h => by
+      rcases h with ⟨_, h, _⟩ | ⟨_, _, _, _, _, h, _⟩ <;> cases h
   refine ⟨?_, hq.atomics, hq.waiters, hroot, hq.old, hall⟩
-  obtain ⟨rY, hY, -, ho, -⟩ := ((isP.inv _ _).mp hi).parts
-  obtain rfl : rY = rnil := by
-    obtain ⟨h1, h2, h3⟩ : emp rY := hY
-    obtain ⟨_, _, _⟩ := rY
-    cases h1; cases h2; cases h3; rfl
-  have hc : cellsAt forkJoin.In m = rnil := by
-    unfold cellsAt rnil; congr 1; funext l; exact ite_eq_right fun ⟨i, _⟩ => i.elim
   have ht : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hroot).1
   have e : ScWords.own (upd (fun u => (G₁ u).1) 0 (r, .run emp [])) m = upd (fun _ => rnil) 0 r := by
-    rw [ScWords.own_upd ⟨ht, by simp [joinedB]⟩]
+    rw [ScWords.own_upd ⟨ht, by simp [Mem.goneB]⟩]
     funext u
     by_cases h0 : u = 0
     · subst h0; rw [upd_self, upd_self]
@@ -346,10 +366,9 @@ theorem First.facts {G : ThreadId → Phased FG γ₂} (hi : First C G r [] S m)
       unfold ScWords.own
       by_cases hu : u < m.threads.size
       · have := hq.old u (hall u h0 hu)
-        simp [joinedB, this, h0]
+        simp [Mem.goneB, this, h0]
       · simp [hu]
-  rw [e, hc, rsum_rnil] at ho
-  exact ho
+  rwa [e] at ho
 
 /-- **What `main`'s part knows, the next protocol's rest may know too** (the environment `E` of its sync
 objects, which `main`'s part has since the start, `start_globals`). -/

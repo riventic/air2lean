@@ -25,7 +25,7 @@ and the OS mapping model only (premise OSM-01). No model of the allocator is use
   `CTriple`, `ZigLean/Sep/Core/Conc.lean`). `alloc_threadFree` and `alloc_run`: the one-thread
   scheduler run is the same tree read sequentially (`Sched.run_eq_seqRun`). The scheduler's run
   itself (`PageObstruction.vt`) is not a `FAllocSpec` entry: it starts thread `0` from any
-  memory and ends it (`checkJoinedByChild`), which an `FSeq` memory with another current thread
+  memory and ends it (`Sched.State.leaks`), which an `FSeq` memory with another current thread
   or an unjoined child fails, whatever the allocator does.
 * **Every alignment** (`ainv = inv own`) from Zig 0.16.0 on; up to a page for 0.14.1 and 0.15.2,
   whose `realloc` ignores the alignment (`PageAlign.maxAlign`). For an

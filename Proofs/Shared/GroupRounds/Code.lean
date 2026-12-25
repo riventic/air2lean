@@ -207,7 +207,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     wp_join2 (Lo := K.lo) (taskOf := K.taskOf) K.size_eq K.decode,
     End.wp_load (Lo := K.lo) (taskOf := K.taskOf) (nOf := K.nOf) K.size_eq,
     End.blk (nOf := K.nOf), End.races (nOf := K.nOf), End.joined (nOf := K.nOf),
-    StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), joinedAll_of_threads,
+    StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), allConsumed_of_threads,
     K.hsw, K.zT_bytes, hb, hk, tailOf, hfin, hbo]
 
 end Walks

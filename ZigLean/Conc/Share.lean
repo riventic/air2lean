@@ -97,6 +97,11 @@ theorem keep (hs : ReadShared R m) (ht : m'.threads.size = m.threads.size)
   · exact .inl ⟨hk, u, by omega, VClock.le_trans hle (hcl u hu)⟩
   · exact .inr fun u hu => VClock.le_trans (h u (by omega)) (hcl u (by omega))
 
+/-- A join call (`Thread.claim`) keeps every share. -/
+theorem claim {u : ThreadId} {rec : ThreadRec} (hs : ReadShared R m) :
+    ReadShared R (m.claimed u rec) :=
+  hs.keep (by simp) (fun _ _ => VClock.le_refl _) fun _ h _ => h
+
 /-- A step may shorten or split recorded accesses. It preserves read sharing if each
 remaining access in the region narrows one that was already in the region. -/
 theorem keepNarrow (hs : ReadShared R m) (ht : m'.threads = m.threads)

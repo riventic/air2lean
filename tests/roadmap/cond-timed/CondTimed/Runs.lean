@@ -36,7 +36,7 @@ def mainWait [Zig.Os.HasEnv] (ns : BitVec 64) : ConcM Tgt (Except ErrName (BitVe
   | .error e => pure (.error e)
   | .ok a =>
     let r ← receive box ns
-    let _ ← ConcM.sync (Tgt := Tgt) (.join a)
+    let _ ← ConcM.join (Tgt := Tgt) a
     pure r
 
 /-- As `mainWait`, by a client that takes `error.Timeout` as "nobody signaled": it then locks the mutex
@@ -50,7 +50,7 @@ def mainAssume [Zig.Os.HasEnv] (ns : BitVec 64) : ConcM Tgt (Except ErrName (Bit
       Thread_Mutex_lock box
       if ← ConcM.liftMem (letI := boolEncLoose; Zig.load Bool 1 (box 20)) then throw .unreachable
       Thread_Mutex_unlock box
-    let _ ← ConcM.sync (Tgt := Tgt) (.join a)
+    let _ ← ConcM.join (Tgt := Tgt) a
     pure r
 
 /-- A run from the globals `gs`, in the environment `env`, whose schedule's first choices are `l` (then

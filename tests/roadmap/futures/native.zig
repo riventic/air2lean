@@ -1,4 +1,4 @@
-//! C08 native check: the stock Zig 0.16.0 `Io.Threaded` gives the outcomes that the model and
+//! C08 native check: the `Io.Threaded` of stock Zig 0.16.0 and 0.17.1 gives the outcomes that the model and
 //! the proofs allow, with assigned tasks and with every task run eagerly in the caller.
 const std = @import("std");
 const source = @import("futures_source");
@@ -19,14 +19,47 @@ fn check(io: std.Io) !void {
     try std.testing.expectEqual(@as(u32, 4), try source.awaitError(io, 5));
 }
 
+// Long enough that the consumer below usually waits for it.
+fn slowSquare(x: u32) u32 {
+    for (0..20_000) |_| std.atomic.spinLoopHint();
+    return x *% x;
+}
+
+fn awaitInto(io: std.Io, f: *std.Io.Future(u32), out: *u32) void {
+    out.* = f.await(io);
+}
+
+fn cancelInto(io: std.Io, f: *std.Io.Future(u32), out: *u32) void {
+    out.* = f.cancel(io);
+}
+
+// A thread that did not start the task consumes its future (`foreignAwait_ok`, THR-11). The starting
+// thread then reads the stored result.
+fn checkForeign(io: std.Io) !void {
+    inline for (.{ awaitInto, cancelInto }) |consume| {
+        for (0..200) |i| {
+            const x: u32 = @intCast(i);
+            var out: u32 = undefined;
+            var f = io.async(slowSquare, .{x});
+            const t = try std.Thread.spawn(.{}, consume, .{ io, &f, &out });
+            t.join();
+            try std.testing.expectEqual(x *% x, out);
+            try std.testing.expectEqual(null, f.any_future);
+            try std.testing.expectEqual(x *% x, f.await(io));
+        }
+    }
+}
+
 test "assigned futures" {
     var threaded: std.Io.Threaded = .init(std.heap.page_allocator, .{});
     defer threaded.deinit();
     try check(threaded.io());
+    try checkForeign(threaded.io());
 }
 
 test "eager futures (async limit zero)" {
     var eager: std.Io.Threaded = .init(std.heap.page_allocator, .{ .async_limit = .nothing });
     defer eager.deinit();
     try check(eager.io());
+    try checkForeign(eager.io());
 }
