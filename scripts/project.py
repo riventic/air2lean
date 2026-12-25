@@ -36,6 +36,7 @@ def _sibling(name):
 
 
 outcomes = _sibling('outcomes')
+assurance_report = _sibling('assurance_report')
 
 
 @functools.cache
@@ -757,7 +758,7 @@ FUNCTIONAL = ('partial_correctness', 'total_correctness')
 # returns, with a liveness witness that some admissible run returns; termination not proved.
 LEVELS = ('none', 'translated', 'compiled', 'tested_sampled', 'proved_scoped',
           'correct_if_returns', 'functionally_verified_total')
-# Receipt evidence: up to proof-receipt.py's MAX_JSON (an all-shipped audit.json exceeds 64 MiB).
+# Receipt evidence but the audit: up to proof-receipt.py's MAX_JSON.
 EVIDENCE_JSON = dict(LIMITS, max_file_bytes=256 * 1024 * 1024)
 DIFF_FAILURES = ('mismatch', 'host_difference', 'input_failure', 'native_harness_failure')
 DIFF_EXCLUSIONS = ('illegal_exclusion', 'unspecified_exclusion', 'unspecified_timer_exclusion', 'search_cap',
@@ -769,8 +770,13 @@ def stage(status, reason, **extra):
     return dict(extra, status=status, reason=reason)
 
 
-def load_evidence(path):
-    return bounded_json(read_bounded(path, EVIDENCE_JSON['max_file_bytes']), EVIDENCE_JSON)
+def load_evidence(path, limits=EVIDENCE_JSON):
+    return bounded_json(read_bounded(path, limits['max_file_bytes']), limits)
+
+
+def load_audit(path):
+    """The report in an audit file (scripts/assurance_report.py)."""
+    return assurance_report.decode(load_evidence(path, dict(LIMITS, max_file_bytes=assurance_report.MAX_BYTES)))
 
 
 def source_sha(row):
@@ -854,8 +860,9 @@ def load_receipt(attempt, verifier, limits):
     """Return (bundle, None) or (None, reason). The format is consumed, never extended."""
     try:
         attempt = attempt.resolve(strict=True)
-        receipt, plan, audit, after = (load_evidence(path_under(attempt, name)) for name in
-                                       ('receipt.json', 'plan.json', 'audit.json', 'after.json'))
+        receipt, plan, after = (load_evidence(path_under(attempt, name)) for name in
+                                ('receipt.json', 'plan.json', 'after.json'))
+        audit = load_audit(path_under(attempt, 'audit.json'))
         if (not isinstance(receipt, dict) or receipt.get('schema') != RECEIPT_SCHEMA or receipt.get('status') != 'audited'
                 or not all(isinstance(x, dict) for x in (plan, audit, after))):
             return None, f'receipt is not a sealed audited schema-{RECEIPT_SCHEMA} receipt'
@@ -1743,7 +1750,7 @@ def project_check(path, translator, staging, tools=None, lock=None, lock_wait=0)
     try:
         if stages['audit']['outcome'] not in ('success', 'child_failed') or stages['audit']['exit_code'] not in (0, 1):
             raise Invalid(f'guard outcome {stages["audit"]["outcome"]}')
-        audit = load_evidence(audit_path)
+        audit = load_audit(audit_path)
         if not isinstance(audit, dict) or audit.get('status') not in ('pass', 'fail') \
                 or not isinstance(audit.get('theorems'), list) or not isinstance(audit.get('nodes'), list):
             raise Invalid('assurance report is not a completed audit')

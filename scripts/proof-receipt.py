@@ -18,8 +18,11 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assurance_report  # noqa: E402
+
 ROOT = Path(__file__).absolute().parents[1]
-# The full assumption audit is written compactly (~165 MB at 29k theorems) and grows with the proof corpus.
+# Every JSON file but the audit, whose limit is assurance_report.MAX_BYTES (load_audit).
 MAX_JSON = 256 * 1024 * 1024
 MAX_FILES = 30000  # Files of a checkout/inventory; independent of the audit's entry counts below.
 
@@ -30,10 +33,12 @@ def entry_limit(byte_limit, smallest_entry):
     return byte_limit // (len(json.dumps(smallest_entry, separators=(',', ':'))) + 1)
 
 
-# Entry-count limits on the audit's arrays follow from the JSON byte limit (docs/proof-receipts.md).
-MAX_THEOREMS = entry_limit(MAX_JSON, {'allowed': True, 'module': '', 'name': ''})
-MAX_DECLARATIONS = entry_limit(MAX_JSON, {'dependencies': [], 'kind': '', 'module': '', 'name': ''})
-MAX_ARTIFACTS = entry_limit(MAX_JSON, {'module': ''})
+# The audit's limits (docs/proof-receipts.md): the stated theorem capacity, and for the other arrays the
+# entries that fit in its byte limit. Entries differ in name, so each has a row of its own in the
+# audit's file: its shape and one index per field.
+MAX_THEOREMS = assurance_report.THEOREM_CAPACITY
+MAX_DECLARATIONS = entry_limit(assurance_report.MAX_BYTES, [0] * (1 + len(('dependencies', 'kind', 'module', 'name'))))
+MAX_ARTIFACTS = entry_limit(assurance_report.MAX_BYTES, [0] * (1 + len(('module',))))
 MAX_FILE = 512 * 1024 * 1024
 MAX_TOTAL = 16 * 1024 * 1024 * 1024
 OVERLAYS = ('LEAN', 'LAKE', 'LEAN_PATH', 'LEAN_SRC_PATH', 'LEAN_SYSROOT', 'LAKE_HOME', 'ELAN_TOOLCHAIN',
@@ -41,7 +46,8 @@ OVERLAYS = ('LEAN', 'LAKE', 'LEAN_PATH', 'LEAN_SRC_PATH', 'LEAN_SYSROOT', 'LAKE_
             # An enclosing run's toolchain digest (assumptions.py runtime_run): a receipt hashes its own.
             'AIR2LEAN_TOOLCHAIN_RUNTIME_RUN')
 INPUTS = ('lean-toolchain', 'lakefile.toml', 'assurance/policy.json', 'scripts/assumptions.py',
-          'tools/Assurance.lean', 'tools/AssuranceMain.lean', 'tools/AssuranceRun.lean', 'scripts/proof-receipt.py', 'tests/roadmap/proof-receipts/check.sh',
+          'tools/Assurance.lean', 'tools/AssuranceMain.lean', 'tools/AssuranceRun.lean', 'scripts/proof-receipt.py', 'scripts/assurance_report.py',
+          'tests/roadmap/proof-receipts/check.sh',
           'assurance/float-semantics.json', 'scripts/float-semantics.py', 'scripts/gen-integrity.py',
           'scripts/premise_markers.py', 'assurance/witness-fixtures.json', 'scripts/theorem_universe.py',
           'scripts/premises.py', 'scripts/example_args.py', 'scripts/lean-deps.py', 'scripts/par.py')
@@ -99,8 +105,8 @@ def pairs(items):
     return result
 
 
-def parse_json(raw):
-    demand(len(raw) <= MAX_JSON, 'JSON exceeds byte bound')
+def parse_json(raw, cap=MAX_JSON):
+    demand(len(raw) <= cap, 'JSON exceeds byte bound')
     depth, quoted, escaped = 0, False, False
     for byte in raw:
         if quoted:
@@ -136,6 +142,11 @@ def mapping(value, label):
 
 def load(path):
     return mapping(parse_json(read_file(path, MAX_JSON)), str(path))
+
+
+def load_audit(path):
+    """The report in an attempt's audit.json, parsed as strictly as `load` and decoded from its file format."""
+    return assurance_report.decode(parse_json(read_file(path, assurance_report.MAX_BYTES), assurance_report.MAX_BYTES))
 
 
 def write_new(path, data):
@@ -539,7 +550,7 @@ def worker(attempt):
         return result.returncode if result.returncode > 0 else 128 - result.returncode
     after = context(plan)
     demand(before == after, 'source/tool/library context changed during audit')
-    audit_ok(plan, load(Path(attempt) / 'audit.json'))
+    audit_ok(plan, load_audit(Path(attempt) / 'audit.json'))
     write_new(Path(attempt) / 'after.json', {'context': after, 'compiled': compiled(plan), 'profiles': profiles()})
     return 0
 
@@ -583,7 +594,8 @@ def caller_obligations(audit):
 def seal(attempt):
     attempt = physical(attempt)
     plan = plan_for(attempt)
-    before, after, audit, guard = [load(attempt / name) for name in ('before.json', 'after.json', 'audit.json', 'guard.json')]
+    before, after, guard = [load(attempt / name) for name in ('before.json', 'after.json', 'guard.json')]
+    audit = load_audit(attempt / 'audit.json')
     demand(type(guard.get('schema')) is int and guard['schema'] == 1 and guard.get('outcome') == 'success'
            and type(guard.get('exit_code')) is int and guard['exit_code'] == 0
            and type(guard.get('child_status')) is int and guard['child_status'] == 0
@@ -646,7 +658,7 @@ def verify(attempt, release=False):
            'invalid receipt')
     demand(receipt['artifacts'] == inventory([attempt / n for n in ('plan.json', *OUTPUTS, 'guard.json', 'guard.log')]),
            'receipt artifacts changed')
-    plan, after, audit = plan_for(attempt), load(attempt / 'after.json'), load(attempt / 'audit.json')
+    plan, after, audit = plan_for(attempt), load(attempt / 'after.json'), load_audit(attempt / 'audit.json')
     demand(type(receipt['theorem_count']) is int and receipt['theorem_count'] == audit['theorem_count'], 'receipt theorem count mismatch')
     # audit_ok below recomputes the audit labels, which never claim binary correspondence.
     demand(receipt['float_semantics'] == float_labels(audit),

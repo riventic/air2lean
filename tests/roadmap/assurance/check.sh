@@ -40,8 +40,10 @@ AIR2LEAN_INIT_MARKER="$PWD/$marker" scripts/assumptions.sh --no-build \
 [ "$status" -ne 0 ] || { echo "ForgedReport: the audit passed" >&2; exit 1; }
 [ ! -e "$marker" ] || { echo "ForgedReport: the audited module's initializer ran in the extractor" >&2; exit 1; }
 python3 - "$out/ForgedReport.json" <<'PY'
-import json, sys
-report = json.loads(open(sys.argv[1]).read())
+import sys
+sys.path.insert(0, 'scripts')
+import assurance_report
+report = assurance_report.load(sys.argv[1])
 assert report['status'] == 'fail', report.get('status')
 assert any(v['trust_class'] == 'sorry' for v in report['violations']), report['violations']
 assert [t['name'] for t in report['theorems']] == ['AssuranceFixture.sorried'], report['theorems']
@@ -65,6 +67,8 @@ scripts/assumptions.sh --no-build --module tests.roadmap.assurance.StatementBind
 python3 - "$out" "$fixtures" <<'PY'
 import contextlib, copy, importlib.util, io, json, subprocess, sys, tempfile
 from pathlib import Path
+sys.path.insert(0, 'scripts')
+import assurance_report
 root, fixtures = map(Path, sys.argv[1:])
 module = 'AssuranceAllDeclarations'
 fixture = root / (module + '.lean')
@@ -192,7 +196,7 @@ for name, flags in [('default', []), ('all', ['--all-declarations'])]:
     report_path = root / ('all-declarations-' + name + '.json')
     subprocess.run(['scripts/assumptions.sh', '--no-build', '--module', module,
                     '--output', str(report_path), *flags], check=True)
-    reports.append(json.loads(report_path.read_text()))
+    reports.append(assurance_report.load(report_path))
 default_report, enabled_report = reports
 assert all(report['status'] == 'pass' for report in reports), reports
 assert 'selected_declaration_roots' not in default_report
@@ -303,7 +307,9 @@ PY
 python3 - "$out/statement-binding.json" <<'PY'
 import json, sys
 from pathlib import Path
-actual = json.loads(Path(sys.argv[1]).read_text())
+sys.path.insert(0, 'scripts')
+import assurance_report
+actual = assurance_report.load(sys.argv[1])
 expected = json.loads(Path('tests/roadmap/coverage-report/statement-binding.json').read_text())
 fields = ('name', 'module', 'dependencies', 'statement_dependencies', 'conclusion_dependencies', 'conclusion', 'statement')
 assert actual['status'] == 'pass', actual['violations']
@@ -335,15 +341,17 @@ float_status() {
   || { echo 'error: labeled float theorem must pass' >&2; exit 1; }
 python3 scripts/float-semantics.py check-report --float-semantics "$out/float-ieee.json" "$out/float-labeled.json"
 python3 - "$out" <<'PY'
-import json, sys
+import sys
 from pathlib import Path
+sys.path.insert(0, 'scripts')
+import assurance_report
 root = Path(sys.argv[1])
-unlabeled = json.loads((root/'float-unlabeled.json').read_text())
+unlabeled = assurance_report.load(root/'float-unlabeled.json')
 assert any(v['name'] == 'AssuranceFixture.float_add_self' and v['trust_class'] == 'unlabeled-numerical-theorem'
            for v in unlabeled['violations']), unlabeled['violations']
-mislabeled = json.loads((root/'float-mislabeled.json').read_text())
+mislabeled = assurance_report.load(root/'float-mislabeled.json')
 assert any(v['trust_class'] == 'float-semantics-mismatch' for v in mislabeled['violations']), mislabeled['violations']
-labeled = json.loads((root/'float-labeled.json').read_text())
+labeled = assurance_report.load(root/'float-labeled.json')
 records = {t['name']: t.get('float_semantics') for t in labeled['theorems']}
 assert records['AssuranceFixture.float_add_self']['label'] == 'ieee', records
 assert records['AssuranceFixture.float_add_self']['binary_correspondence'] == 'not_claimed'
@@ -351,10 +359,12 @@ assert records['AssuranceFixture.nat_add_self'] is None, records
 assert labeled['float_semantics']['labels'] == {'ieee': 1}, labeled['float_semantics']
 PY
 python3 - "$out" <<'PY'
-import json, sys
+import sys
 from pathlib import Path
+sys.path.insert(0, 'scripts')
+import assurance_report
 root = Path(sys.argv[1])
-good = json.loads((root/'good.json').read_text())
+good = assurance_report.load(root/'good.json')
 assert good['status'] == 'pass'
 assert {'AssuranceFixture.opaque_reflexive', 'AssuranceFixture.classical_allowed'} <= {t['name'] for t in good['theorems']}
 private_names = {n['name'] for n in good['nodes'] if n.get('user_name') == 'AssuranceFixture.private_checked'}
@@ -365,28 +375,28 @@ for name, rejected, trust in [
     ('UnexpectedOpaque', 'AssuranceFixture.unexpectedOpaque', 'unexpected-opaque'),
     ('PartialInTheorem', 'AssuranceFixture.wpWalk', 'unexpected-opaque'),
     ('ExternDefinition', 'AssuranceFixture.externalDefinition', 'unexpected-project-extern')]:
-    report = json.loads((root/(name+'.json')).read_text())
+    report = assurance_report.load(root/(name+'.json'))
     assert any(v['name'] == rejected and v['trust_class'] == trust for v in report['violations']), report['violations']
     assert all(not t['allowed'] for t in report['theorems'])
-meta = json.loads((root/'MetaCode.json').read_text())
+meta = assurance_report.load(root/'MetaCode.json')
 assert meta['status'] == 'pass', meta['violations']
 meta_classes = {n['user_name']: n['trust_class'] for n in meta['nodes'] if n['kind'] == 'opaque' and n['module'].startswith('tests.')}
 assert meta_classes == {'AssuranceFixture.metaWalk': 'meta-code-opaque', 'AssuranceFixture.metaCache': 'meta-code-opaque'}, meta_classes
-extern = json.loads((root/'extern-allowed.json').read_text())
+extern = assurance_report.load(root/'extern-allowed.json')
 assert extern['status'] == 'pass'
 external_node = next(n for n in extern['nodes'] if n['name'] == 'AssuranceFixture.externalDefinition')
 assert external_node['extern'] == [{'kind': 'standard', 'backend': 'all', 'target': 'air2lean_assurance_fixture'}]
 assert external_node['extern_trust_class'] == 'allowed-project-extern'
 assert extern['extractor']['cache_reused']
 for fixture in ['HiddenWrapper', 'ProjectAxiom', 'UnexpectedOpaque', 'CompilerRedirection', 'NativeProof', 'ExternDefinition']:
-    assert json.loads((root/(fixture+'.json')).read_text())['extractor']['cache_reused']
-extern_rejected = json.loads((root/'ExternDefinition.json').read_text())
+    assert assurance_report.load(root/(fixture+'.json'))['extractor']['cache_reused']
+extern_rejected = assurance_report.load(root/'ExternDefinition.json')
 assert any(v['name'] == 'AssuranceFixture.unusedExternalDefinition' and v['trust_class'] == 'unexpected-project-extern' for v in extern_rejected['violations'])
 assert 'AssuranceFixture.unusedExternalDefinition' not in extern_rejected['theorems'][0]['extern_dependencies']
-native = json.loads((root/'NativeProof.json').read_text())
+native = assurance_report.load(root/'NativeProof.json')
 assert any(v['trust_class'] == 'compiler-proof-axiom' and '._native.native_decide.ax_' in v['name'] for v in native['violations'])
 assert all(not t['allowed'] for t in native['theorems'])
-redirected = json.loads((root/'CompilerRedirection.json').read_text())
+redirected = assurance_report.load(root/'CompilerRedirection.json')
 assert any(v['name'] == 'AssuranceFixture.logicalDefinition' and v['trust_class'] == 'unexpected-compiler-redirection' for v in redirected['violations'])
 # These ACTUAL compiled negative fixtures still fail policy; their independent candidate
 # evidence must expose non-definitional boundaries on both the boundary and its dependent.
@@ -396,7 +406,7 @@ for fixture, names in {
     'CompilerRedirection': ('logicalDefinition', 'logicalWrapper'),
     'ExternDefinition': ('externalDefinition', 'unusedExternalDefinition', 'external_spec'),
 }.items():
-    report = json.loads((root/(fixture+'.json')).read_text())
+    report = assurance_report.load(root/(fixture+'.json'))
     summary = report['framework_candidates']
     assert summary['complete'] is False and summary['ordinary_exemptions'] == []
     by_name = {n['user_name']: n for n in summary['declarations']}
@@ -415,6 +425,7 @@ import json, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path('scripts').resolve()))
 import assumptions
+import assurance_report
 import theorem_universe
 
 out = Path(sys.argv[1])
@@ -432,7 +443,7 @@ for label, modules, seeds in contexts:
     path = out / (label + '-all-declarations.json')
     result = theorem_universe.audit_modules(modules, [], path, all_declarations=True)
     assert result['status'] == 'pass' and result['exit_code'] == 0, result
-    report = json.loads(path.read_text())
+    report = assurance_report.load(path)
     assert report['modules'] == modules and report['scope'] == 'explicit-modules', path
     assert 'framework_candidates' in report and 'selected_declaration_roots' in report, path
     roots, summary = report['selected_declaration_roots'], report['framework_candidates']

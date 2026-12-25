@@ -55,6 +55,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assurance_report  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = 'assurance/generated.json'
 SCHEMA = 'air2lean-generated/1'
@@ -204,7 +207,7 @@ def comparable(data: dict, rel: str, path: Path) -> bytes:
     fields = next((g.get('run_bound', {}).get(rel) for g in data['groups'] if rel in g['paths']), None)
     if not fields:
         return path.read_bytes()
-    value = json.loads(path.read_text())
+    value = assurance_report.plain(json.loads(path.read_text()))
     for field in fields:
         value = drop(value, field)
     return json.dumps(value, sort_keys=True).encode()
@@ -222,7 +225,7 @@ def differences(a: Path, b: Path) -> list[str]:
         else:
             yield prefix, value
     try:
-        left, right = dict(flat(json.loads(a.read_text()))), dict(flat(json.loads(b.read_text())))
+        left, right = (dict(flat(assurance_report.plain(json.loads(p.read_text())))) for p in (a, b))
     except ValueError:
         return ['bytes']
     return ['%s: %.60r | %.60r' % (k, left.get(k), right.get(k)) for k in sorted(set(left) | set(right))

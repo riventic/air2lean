@@ -815,7 +815,7 @@ class ManifestTests(unittest.TestCase):
             'artifacts': [{'module': self.module, 'olean': assumptions.display(self.olean),
                            'olean_sha256': unit['outputs'][0][1]['sha256'],
                            'source': unit['source']['path'], 'source_sha256': unit['source']['sha256']}]})
-        assumptions.write_report(self.report, self.fixture)
+        assumptions.write_audit(self.report, self.fixture)
 
     def manifest(self, goals, function='ret', bounds=None, name='project.json'):
         manifest = {'schema': 1, 'profile': 'profile.json', 'float_semantics': 'ieee', 'source_closure': ['a.zig'],
@@ -851,7 +851,7 @@ class ManifestTests(unittest.TestCase):
             case = dict(case, name=f'project-{index}.json')
             if case.get('report') is not None:
                 path = self.base / f'assurance-{index}.json'
-                assumptions.write_report(path, case['report'])
+                assumptions.write_audit(path, case['report'])
                 case['report'] = path
             return self.check(**case)
         jobs = int(os.environ.get('AIR2LEAN_JOBS') or min(4, os.cpu_count() or 1))

@@ -23,6 +23,7 @@ import sys
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assurance_report  # noqa: E402
 from assumptions import STANDARD_AXIOMS, write_report  # noqa: E402
 from example_args import example_args  # noqa: E402
 from premise_markers import (GeneratedMarkers, compiled_source_files, generated_module, is_translation,  # noqa: E402
@@ -1672,7 +1673,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if command == "compiled":
             config = load_config(root / CONFIG)
-            audit = json.loads(args.assurance.read_text())
+            audit = assurance_report.load(args.assurance)
             source_files, source_errors = {}, []
             try:
                 source_files = compiled_source_files(audit, root)

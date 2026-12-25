@@ -237,7 +237,7 @@ def stale_report_accepted():
                                 'lake_trace_check': {'modules': [], 'status': 'up-to-date'},
                                 'artifacts': [{'module': 'Stale', 'olean': str(olean), 'olean_sha256': digest,
                                                'source': None, 'source_sha256': None}]}}
-        (base / 'assurance.json').write_text(json.dumps(report))
+        assumptions.write_audit(base / 'assurance.json', report)
         (base / 'profile.json').write_text(json.dumps({'name': 'legacy-abi64-le', 'zig_version': '0.16.0'}))
         manifest = {'schema': 1, 'profile': 'profile.json', 'float_semantics': 'ieee', 'source_closure': ['a.zig'],
                     'components': {'compiler_patch': ['p'], 'runtime': ['r'], 'toolchain': ['t']},

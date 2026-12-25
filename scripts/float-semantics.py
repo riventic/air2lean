@@ -28,6 +28,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assurance_report  # noqa: E402
 from example_args import example_args  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -657,7 +658,8 @@ def main(argv=None):
             registry = load_registry(args.registry, root=args.root)
             problems = []
             for path in args.reports:
-                report = json.loads(path.read_text(), object_pairs_hook=pairs)
+                # An audit report, or a receipt (plain JSON).
+                report = assurance_report.plain(json.loads(path.read_text(), object_pairs_hook=pairs))
                 problems += [f'{path}: {p}' for p in report_problems(report, registry, args.root)]
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f'float semantics error: {error}', file=sys.stderr)

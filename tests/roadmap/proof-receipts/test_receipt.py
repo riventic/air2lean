@@ -81,7 +81,8 @@ class ReceiptTests(unittest.TestCase):
         self.attempt.mkdir()
         self.names = []
         for name in ('scripts/assumptions.py', 'scripts/normalize-generated.py', 'scripts/build-guard.py',
-                     'scripts/proof-receipt.py', 'tests/roadmap/proof-receipts/check.sh', 'assurance/policy.json',
+                     'scripts/proof-receipt.py', 'scripts/assurance_report.py', 'tests/roadmap/proof-receipts/check.sh',
+                     'assurance/policy.json',
                      'tools/Assurance.lean', 'tools/AssuranceMain.lean', 'tools/AssuranceRun.lean', 'lakefile.toml', 'lake-manifest.json', 'lean-toolchain',
                      'zig-patch/versions.toml', 'assurance/float-semantics.json', 'scripts/float-semantics.py',
                      'scripts/gen-integrity.py', 'scripts/premise_markers.py', 'assurance/witness-fixtures.json',
@@ -162,6 +163,7 @@ class ReceiptTests(unittest.TestCase):
         self.fail('unexpected Git invocation: ' + str(args))
 
     def write(self, name, value):
+        value = r.assurance_report.encode(value) if name == 'audit.json' else value
         (self.attempt / name).write_text(json.dumps(value))
 
     def make_audit(self):
@@ -245,7 +247,7 @@ class ReceiptTests(unittest.TestCase):
                 r.module_file(module)
         module = "Proofs.Dep'"
         self.put(self.root / '.lake/build/lib/lean' / (module.replace('.', '/') + '.olean'), b'fixture artifact')
-        audit = r.load(self.attempt / 'audit.json')
+        audit = r.load_audit(self.attempt / 'audit.json')
         audit['nodes'].append(dict(audit['nodes'][0], name='Imported.value', kind='definition', module=module))
         audit['kernel_replay'] = self.replay([module, 'Proofs.One'])
         auditor = r.helper('assumptions')
@@ -299,7 +301,7 @@ class ReceiptTests(unittest.TestCase):
         self.rejected()
 
     def test_unsafe_audit_graph_cannot_seal(self):
-        audit = r.load(self.attempt / 'audit.json')
+        audit = r.load_audit(self.attempt / 'audit.json')
         cases = [('status', 'fail'), ('scope', 'all-shipped-modules'), ('build_checked', False),
                  ('modules', ['ZigLean']), ('theorems', []), ('theorem_count', 0)]
         for key, value in cases:
@@ -403,7 +405,7 @@ class ReceiptTests(unittest.TestCase):
                          ['after.json', 'audit.json', 'before.json', 'guard.json', 'guard.log', 'plan.json'])
 
     def test_receipt_requires_kernel_replay_by_planned_toolchain(self):
-        audit = r.load(self.attempt / 'audit.json')
+        audit = r.load_audit(self.attempt / 'audit.json')
         auditor = r.helper('assumptions')
         policy = auditor.load_policy(self.root / 'assurance/policy.json')
         for label, replay in [('tool', self.replay(['Proofs.One'], tool_sha256='0' * 64)),
@@ -489,7 +491,7 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(receipt['native_adequacy'], 'not_attested')
 
     def test_float_semantics_labels_are_carried_and_binary_claims_rejected(self):
-        audit = r.load(self.attempt / 'audit.json')
+        audit = r.load_audit(self.attempt / 'audit.json')
         self.assertEqual(audit['float_semantics']['binary_correspondence'], 'not_claimed')
         tampered = copy.deepcopy(audit)
         tampered['theorems'][0]['float_semantics'] = {'scope': 'stated', 'label': 'ieee',
@@ -689,7 +691,7 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(reads, [(6, 6), (9, 2), (7, 0)])
 
     def test_malformed_mapping_boundaries_exit_two_without_publication(self):
-        audit = r.load(self.attempt / 'audit.json')
+        audit = r.load_audit(self.attempt / 'audit.json')
         cases = [('plan.json', []), ('plan.json', dict(self.plan, guard=None)),
                  ('before.json', []), ('after.json', []), ('guard.json', []),
                  ('guard.json', dict(self.guard, environment_overrides=None)),
@@ -712,8 +714,54 @@ class ReceiptTests(unittest.TestCase):
         manifest.write_text('[]')
         with self.assertRaises(ValueError): r.context(self.plan)
 
+    def test_audit_file_that_is_not_one_exact_report_is_refused(self):
+        """Every fault of the audit's file format stops the receipt before a check could miss it."""
+        path = self.attempt / 'audit.json'
+        original = json.loads(path.read_text())
+        plain = r.load_audit(path)
+        name = original['atoms'].index('Example.checked')
+
+        def change(edit):
+            document = copy.deepcopy(original)
+            edit(document)
+            return document
+        count = len(original['atoms']) + len(original['rows'])
+        cases = [
+            ('old plain report', plain, 'not in the .* format'),
+            ('schema version', dict(original, schema_version=1), 'unsupported schema version'),
+            ('missing table', {k: v for k, v in original.items() if k != 'shapes'}, 'missing or unknown fields'),
+            ('unknown name index', change(lambda d: d['rows'][-1].__setitem__(1, count)), 'unknown index'),
+            ('negative index', change(lambda d: d['rows'][-1].__setitem__(1, name - count)), 'unknown index'),
+            ('duplicate name', change(lambda d: d['atoms'].append('Example.checked')), 'duplicate atom'),
+            ('duplicate row', change(lambda d: d['rows'].append(d['rows'][0])), 'duplicate row'),
+            ('missing value', change(lambda d: d['rows'][-1].pop()), "does not match its shape's fields")]
+        for label, document, message in cases:
+            path.write_text(json.dumps(document))
+            self.refresh_guard()
+            with self.subTest(label), self.assertRaisesRegex(ValueError, message):
+                r.seal(self.attempt)
+        path.write_text(json.dumps(original).replace('"atoms":', '"atoms": [], "atoms":', 1))
+        self.refresh_guard()
+        with self.assertRaisesRegex(ValueError, 'duplicate JSON key: atoms'):
+            r.seal(self.attempt)
+        # A report without one of its fields, though its file is sound.
+        for field in ('violations', 'nodes', 'theorems', 'kernel_replay', 'freshness', 'policy_sha256'):
+            self.write('audit.json', {k: v for k, v in plain.items() if k != field})
+            self.refresh_guard()
+            with self.subTest(field): self.rejected()
+        # A changed theorem field that the policy recomputes.
+        for field in ('dependencies', 'extern_dependencies', 'violations'):
+            theorem = dict(plain['theorems'][0], **{field: ['Example.other']})
+            self.write('audit.json', dict(plain, theorems=[theorem]))
+            self.refresh_guard()
+            with self.subTest(field): self.rejected()
+        self.assertFalse((self.attempt / 'receipt.json').exists())
+        self.write('audit.json', plain)
+        self.refresh_guard()
+        r.seal(self.attempt)
+
     def test_audit_module_checks_cache_success_locally_and_reset(self):
-        audit = r.load(self.attempt / 'audit.json')
+        audit = r.load_audit(self.attempt / 'audit.json')
         audit['nodes'] += [dict(audit['nodes'][0], name='Example.extra' + str(i), kind='definition') for i in range(20)]
         auditor = r.helper('assumptions')
         audit.update(auditor.apply_policy(audit, auditor.load_policy(self.root / 'assurance/policy.json')))
@@ -745,7 +793,7 @@ class ReceiptTests(unittest.TestCase):
         self.source(source, b'theorem witness : True := True.intro\n')
         self.names.sort()
         auditor = r.helper('assumptions')
-        audit = r.load(self.attempt / 'audit.json')
+        audit = r.load_audit(self.attempt / 'audit.json')
         audit['nodes'].append(dict(audit['nodes'][0], name='Fix.witness', module='Fix.Witness'))
         audit['kernel_replay'] = self.replay(['Fix.Witness', 'Proofs.One'])
         audit.update(auditor.apply_policy(audit, auditor.load_policy(self.root / 'assurance/policy.json')))
@@ -772,18 +820,21 @@ class ReceiptTests(unittest.TestCase):
 
     def test_entry_limits_follow_from_json_byte_limit(self):
         compact = lambda entry: len(json.dumps(entry, separators=(',', ':'))) + 1
-        theorem, node, row = ({'allowed': True, 'module': '', 'name': ''},
-                              {'dependencies': [], 'kind': '', 'module': '', 'name': ''}, {'module': ''})
-        for limit, entry in ((r.MAX_THEOREMS, theorem), (r.MAX_DECLARATIONS, node), (r.MAX_ARTIFACTS, row)):
-            self.assertLessEqual(limit * compact(entry), r.MAX_JSON)
-            self.assertGreater((limit + 1) * compact(entry), r.MAX_JSON)
+        cap = r.assurance_report.MAX_BYTES
+        self.assertEqual(cap, r.assurance_report.THEOREM_CAPACITY * r.assurance_report.THEOREM_BYTES)
+        self.assertEqual(r.MAX_THEOREMS, r.assurance_report.THEOREM_CAPACITY)
+        self.assertLessEqual(cap, r.MAX_FILE)  # the sealed receipt fingerprints the audit
+        node, row = [{'dependencies': [], 'kind': '', 'module': '', 'name': ''}, {'module': ''}]
+        for limit, entry in ((r.MAX_DECLARATIONS, node), (r.MAX_ARTIFACTS, row)):
+            self.assertLessEqual(limit * compact([0] * (1 + len(entry))), cap)
+            self.assertGreater((limit + 1) * compact([0] * (1 + len(entry))), cap)
         self.assertEqual(r.entry_limit(100, {}), 100 // 3)
-        self.assertGreater(r.MAX_DECLARATIONS, 73591)  # CI's all-shipped audit (0.16.0)
+        self.assertGreater(r.MAX_DECLARATIONS, 157649)  # the all-shipped audit of 2026-12-25
         self.assertGreater(r.MAX_THEOREMS, r.MAX_FILES)
         self.assertEqual(r.MAX_FILES, 30000)
 
     def test_declaration_budget_is_independent_of_file_budget(self):
-        audit = r.load(self.attempt / 'audit.json')
+        audit = r.load_audit(self.attempt / 'audit.json')
         node = audit['nodes'][0]
         diagnostic = '^declaration entry must be a JSON object$'
         with mock.patch.object(r, 'MAX_DECLARATIONS', 5):
@@ -794,7 +845,7 @@ class ReceiptTests(unittest.TestCase):
         audit['nodes'].clear()
         with self.assertRaisesRegex(ValueError, '^file inventory exceeds bound$'):
             r.inventory([self.root / 'lean-toolchain'] * 30001)
-        audit = r.load(self.attempt / 'audit.json')
+        audit = r.load_audit(self.attempt / 'audit.json')
         audit['nodes'] += [dict(node, name='Example.budget' + str(i), kind='definition') for i in range(2)]
         auditor = r.helper('assumptions')
         audit.update(auditor.apply_policy(audit, auditor.load_policy(self.root / 'assurance/policy.json')))

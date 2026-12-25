@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Check actual kernel-extracted allocator applications, including their local scope."""
 import copy
-import json
 from pathlib import Path
 import sys
 
@@ -167,4 +166,4 @@ def check(report):
 
 
 if __name__ == '__main__':
-    check(json.loads(Path(sys.argv[1]).read_text()))
+    check(claims.ASSURANCE_REPORT.load(sys.argv[1]))

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """F2: the actual False-own and False-fee kernel spikes cannot back allocator claims."""
 import importlib.util
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -39,7 +38,7 @@ def main():
                                     cwd=ROOT, env=env, capture_output=True, text=True)
             if result.returncode != 0 or not report_path.is_file():
                 raise RuntimeError(result.stdout + result.stderr)
-            report = json.loads(report_path.read_text())
+            report = claims.ASSURANCE_REPORT.load(report_path)
             assert report['status'] == 'pass', report.get('violations')
             assert report['kernel_replay']['status'] == 'pass', report['kernel_replay']
             audited.update(claims.audited_theorems(report))

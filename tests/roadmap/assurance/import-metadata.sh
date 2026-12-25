@@ -22,9 +22,10 @@ done
 LEAN_PATH="$import_dir/lib${LEAN_PATH:+:$LEAN_PATH}" scripts/assumptions.sh --no-build \
   --module AssuranceImportFixture.Root --output "$report"
 python3 - "$report" <<'PY'
-import json, sys
-from pathlib import Path
-report = json.loads(Path(sys.argv[1]).read_text())
+import sys
+sys.path.insert(0, 'scripts')
+import assurance_report
+report = assurance_report.load(sys.argv[1])
 assert report['status'] == 'pass', report.get('violations')
 headers = report['module_imports']
 assert 'AssuranceImportFixture.Bridge' in headers['AssuranceImportFixture.Root'], headers

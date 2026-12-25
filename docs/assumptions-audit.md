@@ -9,10 +9,9 @@ matching theorem declarations in source text. It fails if no checked theorem is 
 The default report is `.lake/assurance/assumptions.json`. Use `--output <path>` to retain a
 release artifact. Exit codes are 0 for an allowed report, 1 for a policy violation, and 2
 for a build, extraction, or policy error. Errors replace an old successful report with an
-error report; they do not leave stale success evidence at that output path. The report is written
-as compact JSON (no indentation, keys in construction order, one trailing newline): the all-shipped
-report is machine-read only, and indented it exceeded the receipt's 256 MiB JSON cap
-(`proof-receipt.py` `MAX_JSON`). Use `python3 -m json.tool` to read one by eye.
+error report; they do not leave stale success evidence at that output path. The report's file is
+machine-read only ([Report file](#report-file)); `python3 scripts/assurance_report.py REPORT` prints
+the report as indented JSON.
 
 `scripts/no-sorry.sh` remains a separate source-level gate. Run all three:
 
@@ -23,6 +22,39 @@ python3 scripts/theorem_universe.py audit --output-dir .lake/theorem-universe \
   --shipped .lake/assurance/assumptions.json
 tests/roadmap/assurance/check.sh
 ```
+
+## Report file
+
+The report repeats itself: each theorem carries its graph node's dependency list, and a name occurs in
+thousands of lists. `scripts/assurance_report.py` therefore writes each distinct value once and
+refers to it by index (file schema 2):
+
+```json
+{"format": "air2lean-assurance-report", "schema_version": 2, "atoms": [], "shapes": [], "rows": []}
+```
+
+`atoms` holds the distinct strings, numbers, booleans and null, `shapes` the distinct key lists of the
+objects, and `rows` the distinct arrays `[0, part...]` and objects `[s, part...]` with the keys
+`shapes[s - 1]`. A part is an index into the atoms followed by the rows before it. The last row is the
+report, which keeps its own `schema_version` 1. No field is left out and none is recomputed by the
+reader: the decoded report equals the audited one, also in its value types and key order, so a check over
+it is the check over the plain report. The all-shipped report of 2026-12-25 (62397 theorems) takes
+65.9 MB; as plain JSON it took 358 MB.
+
+Every reader decodes with that module: `proof-receipt.py`, `artifact-manifest.py`, `project.py`,
+`premises.py`, `claims.py`, `theorem_universe.py`, `fixtures.py`, `float-semantics.py check-report`,
+`canon_certification.py`, `provenance-evidence.py`, `generated.py`, `regen.py` and the fixture checks.
+`premise_markers.py` takes the decoded report. The decoder refuses another format or schema version, a
+missing or unknown field, an index that names no earlier entry, a duplicate entry, and an object row
+whose length differs from its key list. There is no reader for the plain files of schema 1:
+re-run the audit.
+
+The size limits follow from one stated capacity, `THEOREM_CAPACITY` (200000 theorems), times an average
+bound for each theorem with its share of the graph: `THEOREM_BYTES` (1536; measured 1056) gives the
+byte limit of 307.2 MB, and `THEOREM_VALUES` (512; measured 315) the limit on the decoded values, which a small
+file could otherwise exceed by sharing. The nesting limit is 64. The writer checks the theorem and
+byte limits too, so an audit that outgrows them fails when it is written and not in a later reader. Raise
+the capacity, not a byte limit, and keep the byte limit below `proof-receipt.py`'s `MAX_FILE`.
 
 ## Kernel replay (S1)
 

@@ -13,6 +13,9 @@ import unittest
 sys.dont_write_bytecode = True
 ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import assurance_report  # noqa: E402
+
 spec = importlib.util.spec_from_file_location('artifact_manifest', ROOT / 'scripts/artifact-manifest.py')
 r = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(r)
@@ -55,6 +58,7 @@ class ManifestTests(unittest.TestCase):
         self.repo = self.base / 'repo'
         files = {
             'scripts/proof-receipt.py': (ROOT / 'scripts/proof-receipt.py').read_text(),
+            'scripts/assurance_report.py': (ROOT / 'scripts/assurance_report.py').read_text(),
             'scripts/artifact-manifest.py': (ROOT / 'scripts/artifact-manifest.py').read_text(),
             'scripts/normalize-generated.py': (ROOT / 'scripts/normalize-generated.py').read_text(),
             'scripts/normalize-air.py': '# normalizer\n', 'scripts/check.sh': '# check\n',
@@ -297,7 +301,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_compiled_audit_theorems_and_external_air(self):
         audit = self.base / 'audit.json'
-        audit.write_text(json.dumps({'status': 'pass', 'theorems': [
+        audit.write_text(assurance_report.dumps({'status': 'pass', 'theorems': [
             {'name': 'Demo.add_spec', 'module': 'Proofs.Demo.Proofs', 'allowed': True},
             {'name': 'Other.thm', 'module': 'Proofs.Other.Proofs', 'allowed': True}]}))
         fresh = self.base / 'fresh-air'
@@ -307,7 +311,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(manifest['links']['theorems']['value']['compiled_audit']['names'], ['Demo.add_spec'])
         self.assertEqual(manifest['provenance']['status'], 'clean')
         self.assertEqual(len(manifest['provenance']['external_link_paths']), 3)
-        audit.write_text(json.dumps({'status': 'pass', 'theorems': []}))
+        audit.write_text(assurance_report.dumps({'status': 'pass', 'theorems': []}))
         self.assert_only_stale(self.check(), 'theorems')
         (fresh / 'demo.add.json').unlink()
         self.assertEqual(self.check()['links']['air']['removed'], [str(fresh / 'demo.add.json')])
@@ -319,7 +323,7 @@ class ManifestTests(unittest.TestCase):
         (attempt / 'receipt.json').write_text(json.dumps({'schema': 2, 'tree': tree}))
         for name in ('plan.json', 'after.json'):
             (attempt / name).write_text('{"schema": 1}\n')
-        (attempt / 'audit.json').write_text(json.dumps({'status': 'pass', 'theorems': [
+        (attempt / 'audit.json').write_text(assurance_report.dumps({'status': 'pass', 'theorems': [
             {'name': 'toplevel', 'module': 'Proofs.Demo.Proofs', 'allowed': True}]}))
         return attempt
 
@@ -426,7 +430,7 @@ class ManifestTests(unittest.TestCase):
         self.write('evidence/receipt/receipt.json', json.dumps({'schema': 2, 'tree': tree}) + '\n')
         for name in ('plan.json', 'after.json'):
             self.write('evidence/receipt/' + name, '{"schema": 2}\n')
-        self.write('evidence/receipt/audit.json', json.dumps({'status': 'pass', 'theorems': [
+        self.write('evidence/receipt/audit.json', assurance_report.dumps({'status': 'pass', 'theorems': [
             {'name': 'toplevel', 'module': 'Proofs.Demo.Proofs', 'allowed': True}]}))
         self.record('--receipt', str(self.repo / 'evidence/receipt'))
         manifest = json.loads(self.manifest.read_text())

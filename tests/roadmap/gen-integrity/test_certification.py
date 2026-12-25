@@ -167,7 +167,7 @@ class AuditTests(unittest.TestCase):
                 self.assertNotIn("--replay-cache", arguments)
                 self.assertEqual(kwargs["env"]["LEAN_PATH"], "existing-path")
                 self.assertEqual(kwargs["env"]["AIR2LEAN_REPLAY_JOBS"], "2")
-                (work / "audit.json").write_text(json.dumps(audit()))
+                (work / "audit.json").write_text(cc.assurance_report.dumps(audit()))
                 return SimpleNamespace(returncode=0, stdout="", stderr="")
 
             with mock.patch.dict(cc.os.environ, LEAN_PATH="existing-path", AIR2LEAN_JOBS="2"), \
@@ -182,7 +182,7 @@ class AuditTests(unittest.TestCase):
     def test_artifact_change_during_audit_and_audit_process_failure_propagate(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
-            (work / "audit.json").write_text(json.dumps(audit()))
+            (work / "audit.json").write_text(cc.assurance_report.dumps(audit()))
             changed = artifact() | {CANON_SEM: artifact()[CANON_SEM] | dict(olean_sha256="new")}
             with mock.patch.object(cc, "generic_artifacts", side_effect=[artifact(), changed]), \
                     mock.patch.object(cc.subprocess, "run", return_value=SimpleNamespace(returncode=0)):

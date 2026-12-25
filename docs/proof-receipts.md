@@ -120,19 +120,23 @@ GitHub's x86_64 runners and under Rosetta alike.
 Their limitations remain exactly those documented in build-budgets.md. Receipt hashing
 and verification use streaming reads and explicit per-file/inventory limits; they are
 not another compiler process controller or incremental build cache. JSON is capped at
-256 MiB/64 nesting levels, with duplicate keys and oversized/nonfinite numbers rejected.
+256 MiB (`audit.json` at its own limit, below)/64 nesting levels, with duplicate keys and
+oversized/nonfinite numbers rejected.
 Identity files are capped at 512 MiB each, 30000 files and 16 GiB per inventory. The
 remaining inventory allowance limits each streaming read; excess bytes stop hashing
 immediately rather than being checked after the whole inventory is consumed.
 
-Limit rules (`scripts/proof-receipt.py`). The entry-count limits on the untrusted `audit.json`
-arrays are derived, not free constants: `entry_limit(MAX_JSON, smallest_entry)` is the 256 MiB
-JSON byte limit divided by the compact encoding (plus a comma) of the smallest entry the
-validator accepts. `MAX_THEOREMS` guards `theorems` (smallest `{"allowed":true,"module":"","name":""}`),
-`MAX_DECLARATIONS` guards `nodes` (smallest `{"dependencies":[],"kind":"","module":"","name":""}`)
-and `MAX_ARTIFACTS` guards the freshness `artifacts` rows (smallest `{"module":""}`). A count
-limit therefore never rejects an audit the byte limit admits, and growing the corpus needs
-no constant bump; only the byte limit is a policy value. `MAX_FILES` (30000) is a different
+Limit rules (`scripts/proof-receipt.py`). `audit.json` is read through
+`scripts/assurance_report.py` ([Report file](assumptions-audit.md#report-file)), which refuses
+a file that is not one exact report. Its limits follow from the stated theorem capacity there:
+the byte limit is the capacity times a bound per theorem, and `MAX_THEOREMS` is the capacity. The
+other entry-count limits on the untrusted arrays are `entry_limit(byte limit, smallest row)`, the
+byte limit divided by the compact encoding (plus a comma) of the smallest row an entry can have
+in the file: its shape and one index per field. Entries differ in name, so each has a row of its
+own. `MAX_DECLARATIONS` guards `nodes` (fields `dependencies`, `kind`, `module`, `name`)
+and `MAX_ARTIFACTS` guards the freshness `artifacts` rows (field `module`). These two
+therefore never reject an audit the byte limit admits; only the capacity and the bound per
+theorem are policy values. `MAX_FILES` (30000) is a different
 kind of limit: files of a checkout or tracked/inventoried tree (identity inventories, tracked
 files, the artifact manifest's link inventory). It bounds the work of hashing a tree, has no
 relation to the JSON size, and is raised only with a documented reason.

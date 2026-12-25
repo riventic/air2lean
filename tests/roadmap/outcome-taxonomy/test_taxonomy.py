@@ -213,12 +213,12 @@ class ClaimsEvidenceTests(unittest.TestCase):
         fixture = json.loads(FIXTURE.read_text())
         fixture.update(modules=[self.module], module_imports={self.module: []})
         fixture['extractor'] = dict(fixture.get('extractor', {}), **self.runtime)
-        self.report.write_text(json.dumps(dict(fixture, freshness={**self.runtime,
+        assumptions.write_audit(self.report, dict(fixture, freshness={**self.runtime,
             'revision': assumptions.git_revision(), 'lake_trace_check': {'modules': [], 'status': 'up-to-date'},
             'compiled_units': self.compiler_context,
             'artifacts': [{'module': self.module, 'olean': assumptions.display(self.olean),
                            'olean_sha256': unit['outputs'][0][1]['sha256'],
-                           'source': unit['source']['path'], 'source_sha256': unit['source']['sha256']}]})))
+                           'source': unit['source']['path'], 'source_sha256': unit['source']['sha256']}]}))
 
     def run_check(self, rows, strength='total_correctness', function='example.ret', complete=True, diff=True,
                   tamper=None):
@@ -260,15 +260,15 @@ class ClaimsEvidenceTests(unittest.TestCase):
         try:
             for section, key in cases:
                 with self.subTest(section=section, key=key):
-                    report = json.loads(original)
+                    report = assumptions.assurance_report.decode(json.loads(original))
                     del report[section][key]
-                    self.report.write_text(json.dumps(report))
+                    assumptions.write_audit(self.report, report)
                     code, result, err = self.run_check([case('value_match', 'value')])
                     self.assertEqual((code, result), (2, None))
                     self.assertIn('runtime binding', err)
-            report = json.loads(original)
+            report = assumptions.assurance_report.decode(json.loads(original))
             report['extractor']['toolchain_runtime_sha256'] = '0' * 64
-            self.report.write_text(json.dumps(report))
+            assumptions.write_audit(self.report, report)
             code, result, err = self.run_check([case('value_match', 'value')])
             self.assertEqual((code, result), (2, None))
             self.assertIn('runtime binding', err)
@@ -278,14 +278,14 @@ class ClaimsEvidenceTests(unittest.TestCase):
     def test_missing_or_mismatched_compiler_binding_is_refused(self):
         original = self.report.read_text()
         try:
-            missing = json.loads(original)
+            missing = assumptions.assurance_report.decode(json.loads(original))
             del missing['freshness']['compiled_units']
-            mismatched = json.loads(original)
+            mismatched = assumptions.assurance_report.decode(json.loads(original))
             mismatched['freshness']['artifacts'][0].update(source=None, source_sha256=None)
             for report, message in ((missing, 'no compiler-owned run binding'),
                                     (mismatched, 'source/output differs from its run binding')):
                 with self.subTest(message=message):
-                    self.report.write_text(json.dumps(report))
+                    assumptions.write_audit(self.report, report)
                     code, result, err = self.run_check([case('value_match', 'value')])
                     self.assertEqual((code, result), (2, None))
                     self.assertIn(message, err)

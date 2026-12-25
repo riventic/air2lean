@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location('claims', ROOT / 'scripts/claims.py')
 claims = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(claims)
-report = json.loads(Path(sys.argv[1]).read_text())
+report = claims.ASSURANCE_REPORT.load(sys.argv[1])
 assert report['status'] == 'pass', report['violations']
 theorems = claims.audited_theorems(report)
 nodes = claims.nodes_of(report)

@@ -673,6 +673,7 @@ OUTCOMES = _sibling('outcomes')
 MARKERS = _sibling('premise_markers')
 PREMISES = _sibling('premises')
 ASSUMPTIONS = _sibling('assumptions')
+ASSURANCE_REPORT = _sibling('assurance_report')
 REPO = ROOT
 
 
@@ -797,7 +798,7 @@ def main(argv=None) -> int:
         cmd.add_argument('--output', type=Path)
     args = parser.parse_args(argv)
     try:
-        report = json.loads(args.assurance.read_text())
+        report = ASSURANCE_REPORT.load(args.assurance)
         if args.command == 'report':
             result = classify(report)
         elif args.command == 'heads':

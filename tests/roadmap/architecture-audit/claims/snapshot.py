@@ -10,6 +10,8 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import assurance_report  # noqa: E402
 OUT = ROOT / '.lake/architecture-audit/claims'
 GENERATED = ('AuditClaims.root', 'AuditClaims.spin', 'Asm.divmod')
 SNAPSHOT = HERE / 'exposure-report.json'
@@ -25,7 +27,7 @@ def extract():
     theorems, nodes = [], {}
     for name in ('Vacuous', 'Unchecked'):
         path = OUT / f'assurance-{name}.json'
-        report = json.loads(path.read_text())
+        report = assurance_report.load(path)
         # Kernel replay rejects AuditClaims.Unchecked (S1 fixed): its report fails on exactly that.
         violations = report.get('violations') or []
         replay_only = bool(violations) and all(v['trust_class'] == 'kernel-replay-rejected' for v in violations)
@@ -36,7 +38,7 @@ def extract():
         nodes.update({n['name']: {'module': n['module'], 'kind': n['kind']} for n in report['nodes']
                       if n['name'] in GENERATED})
     def shadow(name):
-        report = json.loads((OUT / f'assurance-{name}.json').read_text())
+        report = assurance_report.load(OUT / f'assurance-{name}.json')
         return {'status': report.get('status'), 'name_clash': CLASH in (OUT / f'assurance-{name}.stderr').read_text()}
     shadow_audit = shadow('Shadow')
     shadow_within_audit = shadow('ShadowWithin')

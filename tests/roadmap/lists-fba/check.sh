@@ -50,8 +50,10 @@ python3 -B scripts/fixtures.py audit Proofs.Lists.Append Proofs.Lists.Alloc List
   ListsFba.NotDead Interfaces.SentinelSpec ListsFba.Sentinel Interfaces.WideSpec ListsFba.Wide \
   "${theorems[@]}" --output "$work/assurance.json"
 python3 - "$work/assurance.json" "${sentinel[@]}" <<'PY'
-import json, sys
-report = json.load(open(sys.argv[1]))
+import sys
+sys.path.insert(0, 'scripts')
+import assurance_report
+report = assurance_report.load(sys.argv[1])
 theorems = {t["name"]: t for t in report["theorems"]}
 for name in ("Lists.Append.append_spec", "Lists.Alloc.push_spec", "Lists.Alloc.freeAll_spec",
              "Lists.Alloc.freeAll_freed", *sys.argv[2:]):
@@ -90,8 +92,10 @@ for v in 0.16.0 0.15.2 0.14.1; do
     python3 -B scripts/fixtures.py audit Interfaces.SentinelSpec ListsFba.Sentinel Interfaces.WideSpec \
       ListsFba.Wide "${declarations[@]}" --output "$work/assurance-$v.json")
   python3 - "$work/assurance-$v.json" "$v" "${sentinel[@]}" <<'PY'
-import json, sys
-theorems = {t["name"]: t for t in json.load(open(sys.argv[1]))["theorems"]}
+import sys
+sys.path.insert(0, 'scripts')
+import assurance_report
+theorems = {t["name"]: t for t in assurance_report.load(sys.argv[1])["theorems"]}
 for name in sys.argv[3:]:
     witness = theorems[name]["statement"]["witnesses"]["nonvacuity"]
     assert witness["status"] == "verified", (name, witness)

@@ -207,7 +207,7 @@ def proof_modules(root, inputs):
 
 
 def audit_theorems(root, inputs, audit_path):
-    audit = load(audit_path)
+    audit = receipt.load_audit(audit_path)
     modules = set(proof_modules(root, inputs))
     theorems = audit.get('theorems')
     demand(isinstance(theorems, list) and all(isinstance(t, dict) for t in theorems),
