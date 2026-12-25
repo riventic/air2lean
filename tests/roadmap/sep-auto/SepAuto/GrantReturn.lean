@@ -60,6 +60,16 @@ theorem ret_head_atomic (nd : ChildNode) (ns : List ChildNode) (i : BitVec 64) (
       (fun r => (inv CI c γ e).allocPost n k φ r) := by
   fsym
 
+/-- **A block of the head node after the step changed the node** (a resize in place): the ledger's node is a record
+built from `nd`, so the words' address alone does not tell which node is meant. -/
+theorem ret_head_grown (nd : ChildNode) (ns : List ChildNode) (S sz : Nat) (K : BlockKind) (i : BitVec 64) (ei n k : Nat) (φ : Frac)
+    (f : Option Ptr) (cf : Nat) (p : Ptr) (hf : ChildNode.Facts node ⟨nd.N, nd.A, S, K, sz, nd.q⟩) (hn : 0 < n)
+    (hb : p.block = nd.N.block) (hlo : nd.N.off + 24 + ei ≤ p.off) (hhi : p.off.toNat + n = nd.N.off.toNat + 24 + i.toNat)
+    (hcap : 24 + i.toNat ≤ sz) (hal : (nd.A + p.off.toNat) % 2 ^ k = 0) :
+    FTotalTriple (Head CI c γ e ⟨nd.N, nd.A, S, K, sz, nd.q⟩ ns i ei φ f cf) (pure (some p))
+      (fun r => (inv CI c γ e).allocPost n k φ r) := by
+  fsym
+
 /-- The state at a return of a block of a node that the caller has just linked before the head `u`. -/
 abbrev New (N : Ptr) (A Sz sz : Nat) (K : BlockKind) (q : Frac) (i : BitVec 64) (buf : Array Byte) (φ : Frac) (u f : Option Ptr)
     (cu cf : Nat) : FAssn :=

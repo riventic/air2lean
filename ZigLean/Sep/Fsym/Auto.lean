@@ -6899,6 +6899,18 @@ def etaStructArgs (args : Array Expr) : MetaM Unit := do
     let (fs, _, _) ← forallMetaTelescope (← inferType ctor)
     discard <| isDefEq a (mkAppN ctor fs)
 
+/-- The unknowns of `e` that it names whole, not only by a field (`?v` of `?v :: ?vs`, not of `?v.N`). -/
+partial def wholeUnknowns (env : Environment) (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
+  match e with
+  | .mvar _ => if acc.contains e then acc else acc.push e
+  | .app .. =>
+    let field? := e.getAppFn.constName?.bind env.getProjectionFnInfo?
+    e.getAppArgs.foldl (init := (acc, 0)) (fun (acc, i) x =>
+      (if x.isMVar && field?.any (·.numParams == i) then acc else wholeUnknowns env x acc, i + 1)) |>.1
+  | .lam _ t b _ | .forallE _ t b _ => wholeUnknowns env b (wholeUnknowns env t acc)
+  | .mdata _ x => wholeUnknowns env x acc
+  | _ => acc
+
 /-- Close `EUpd P Q`: open `Q`'s existentials, plan regions and shares, match the remaining
 atoms (up to provable equations of their arguments), drop `up` atoms into `Junk`, prove `Q`'s
 facts by arithmetic. Unproved facts are left as goals; on failure the update goal is left. -/
@@ -7065,7 +7077,16 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
       let mut taken := Array.replicate st.ats.size false
       -- (the most determined atoms first: `apts ?q 0` before `apts ?p ?v`, which would take any
       -- word of the state, whatever the order of its atoms)
-      let ranked ← qats.mapM fun a => return (a, ((← instantiateMVars a).collectMVars {}).result.size)
+      -- (an atom that names only fields of an unknown record, `?v.N`, after one that names the record:
+      -- by a field alone `?v` is a local with that field, not the record a step built from it)
+      let env ← getEnv
+      let qis ← qats.mapM fun a => instantiateMVars a
+      let whole := qis.foldl (fun ms a => wholeUnknowns env a ms) #[]
+      let ranked := qis.mapIdx fun i a =>
+        let ms := (a.collectMVars {}).result
+        let own := wholeUnknowns env a
+        let byField := ms.any fun m => whole.contains (.mvar m) && !own.contains (.mvar m)
+        (qats[i]!, if byField then ms.size + 1000 else ms.size)
       -- A short pattern can be the least constrained one: R ?xs may match either
       -- list, while P ?xs ?p has just one match once another atom fixes ?p.
       -- Only on retry, give unique matches one pass before the ambiguous ones.
@@ -8809,6 +8830,8 @@ def readReturn (key : GhostUpd) (args : Array Expr) (P₀ Q₀ P Qv : Expr) : Ta
       if us.any (headKey · == headKey a) then return false
       let some q := regionArgs? a | return true
       return (← sizeFact? facts q[5]!).isNone
+    -- (`Q₀`'s atoms first: the record a key names, whole, before a word of the state names a field of it)
+    unifyUnique us qs
     unifyUnique kept (ats ++ (← viewedAs (kept.map headKey) ats))
     -- the atoms that the unknowns just fixed open
     more := false
