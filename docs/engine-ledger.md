@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 271 rows, 46 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 272 rows, 47 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -70,6 +70,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields | P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437) | - | With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`. |
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out | lane m01-custom-alloc (M01, 2026-12-25) | `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` | Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`. |
+| [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
 
 ## Closed rows
 
@@ -3137,3 +3138,16 @@ Request: The generator knows two allocator state families, the bump buffer and t
 Workaround sites: `tests/roadmap/alloc-budget/AllocBudget/Impl.lean`
 
 Deletion plan: Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`.
+
+<a id="row-sync-contract-turns"></a>
+### #sync-contract-turns The sync contracts are partial: no completion theorem follows from them
+
+Status: **open**. Requester: C14 lane fair-gate (2026-12-25).
+
+Note: Not unsound: the contracts claim partial correctness only. C13 owns the step; the first client is C14's `gatePair`.
+
+Progress: Not started. The scheduler half (`Sched.progress`, ZigLean/Conc/Fair.lean) and the resource keys `turn` and `duty` (ZigLean/Sep/Core/Turns.lean) are on main. Missing: the change of `Proto` (docs/research/C13.md, step B, after C07's scheduler change), a second rule per sync operation, and the budgets in the contracts.
+
+Request: Completion of a client under `Sched.WeakFair`, from the contracts of the mutex and the condition. Today every sync contract asks `P.cost = none` and says nothing about a call that does not return: a mutex whose `lock` never returns meets `MutexImpl`, and `gatePair` over it is an `IoGateCode` instance that never returns under a weakly fair oracle (tests/roadmap/fair-gate, `stuck_not_returns`). Needed: (1) a turn budget and, for a waiting call, the due thread in `MutexImpl`, `CondImpl` and the other sync contracts; (2) for std's condition a hypothesis on weak CAS failures (ORD-09) and one on stale loads (ORD-10) next to SCH-01: with SCH-01 alone the clause is false for the translated `gatePair` (`gatePair_not_returns`); (3) for ORD-09 a `SyncOp.pick` that says which options are spurious failures: its `count : Mem → Nat` does not.
+
+Deletion plan: Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md.

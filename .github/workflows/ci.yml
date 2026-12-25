@@ -2158,6 +2158,12 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/fair-progress/check.sh
 
+      # C14: `gatePair` never returns under a weakly fair oracle whose weak CAS always fails, a mutex
+      # that never returns meets `MutexImpl`, and one signal for two waiters; with mutants.
+      - name: Completion of gatePair under weak fairness, counterexamples (C14)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/fair-gate/check.sh
+
       # C02: thread-local storage. Retained 0.16.0/0.15.2 exports translate unchanged; per-thread
       # counters over every schedule; a use after the owning thread ended never returns.
       - name: Thread-local storage instances, initialization and lifetime
