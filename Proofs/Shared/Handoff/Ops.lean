@@ -466,7 +466,7 @@ theorem vOf_ready {x : X} (hr : x.ph.hasR = true) : vOf x = 7 := by
 theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} {i : Array (BlockId × BlockId)}
     (hi : (proto Lo prodOf).inv (upd G 1 (⟨.gone, rp, rnil⟩, { ph := .fin, tls := i })) m) :
     (proto Lo prodOf).QKid 1 () G m d := by
-  exact ⟨_, hi, rfl, rfl⟩
+  exact ⟨_, hi, rfl, rfl, rfl, rfl⟩
 
 /-- **`main`'s join of the producer** after its event wait: then every thread is joined, the `Box` is
 block 0 and every clock is below `main`'s. -/

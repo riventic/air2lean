@@ -669,7 +669,7 @@ theorem inv_end {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {g : Gh} {rp :
 /-- **The kid's end** (`QKid`): it is `gone` at `fin` and spawned no thread. Its part holds no
 read share (`hrp`), so `main`'s join gathers none (`FLock.Inv.join`). -/
 theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hrp : ∀ l, rp.shared l = none)
-    (hi : (proto Lo workOf).inv (upd G 1 (gOut rp 2)) m) : (proto Lo workOf).QKid 1 () G m d := by
+    (hi : (proto Lo workOf).inv (upd G 1 (gOut ids rp 2)) m) : (proto Lo workOf).QKid 1 () G m d := by
   exact ⟨_, inv_end hi (.inr ⟨rfl, rfl⟩) (.inr ⟨rfl, rfl⟩), rfl, rfl, hrp⟩
 
 /-! ## `main`'s join and free -/

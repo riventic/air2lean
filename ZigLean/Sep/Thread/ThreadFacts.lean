@@ -100,11 +100,10 @@ end JoinCall
 /-- **`main` may wait for a thread whose handle it consumed**: nobody joins `main`, so no circle of
 joins passes it. -/
 theorem joinValid_main {m : Mem} {u : ThreadId} {r : ThreadRec} (h0 : m.threads[0]? = some r)
-    (hr : r.joined = true) {rec : ThreadRec} (hu : m.threads[u]? = some rec)
-    (hn : rec.joiner = some 0 := by exact rfl) (hj : rec.joined = false := by exact rfl)
-    (hg : rec.gated = false := by exact rfl) :
+    (hr : r.joined = true) {s : ThreadId} {tls : Array (BlockId × BlockId)}
+    (hu : m.threads[u]? = some { spawner := s, joined := false, tls := tls, joiner := some 0 }) :
     Thread.joinValid m 0 u = true :=
-  joinValid_of hu hn hj hg
+  joinValid_of hu rfl rfl rfl
     (joinCycle_of_free fun r' h => .inl (by rw [h0] at h; cases h; exact hr))
 
 /-- While `main` is the only thread, a clock below `main`'s is below every thread's. -/
