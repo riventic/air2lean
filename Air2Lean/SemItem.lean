@@ -471,7 +471,9 @@ theorem nullCast?_ptrTy {f : Func} {s t : TyId} {c : NullCast} {b : Nat} (ht : f
   rintro rfl
   simp only [Func.ptrTy, Bool.or_eq_true] at ht
   unfold nullCast? at h
-  grind
+  simp only at h
+  repeat' split at h
+  all_goals simp_all
 
 /-- A cast with a nullable or an optional pointer on one side is silent, but `@intFromPtr` of a
 `?*T`, whose address may be unspecified. -/
