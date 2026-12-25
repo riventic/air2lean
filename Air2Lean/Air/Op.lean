@@ -1223,6 +1223,17 @@ def plainPtrOf (ty : Option Ty) (l : Option Layout) : Bool :=
 /-- The type `t` of `f` is a plain pointer (`plainPtrOf`). -/
 def Func.plainPtr (f : Func) (t : TyId) : Bool := plainPtrOf f.types[t]? f.layouts[t]?
 
+/-- An item pointer with the layout `ptr`, formed from a pointer or slice with the layout `base`, has
+the alignment that a read of one item through `base` loads with: `base`'s, at most the ABI alignment
+of the item (`Sem.itemLayout`). At a larger one the `load` through the item pointer is illegal at an
+address where the item read is not. The rewrites that make one item read of the pointer and its
+`load` (`Raw.itemReads`, `Raw.forwardReadOnlyCopies`) and the binding of the fold (`Drop.foldOk`)
+share this definition. -/
+def itemPtrAligned (base ptr item : Option Layout) : Bool :=
+  match base.bind (·.ptrAlign), item.bind (·.align) with
+  | some a, some al => ptr.bind (·.ptrAlign) == some (Nat.min a al)
+  | _, _ => false
+
 /-- A plain slice type: not `volatile`, `allowzero` or bit-packed. Its value is an item pointer and
 a length, with or without a sentinel after the items (`Func.sentinelTy`). Shared by `Air2Lean.Sem`
 and its certificate fragment. -/

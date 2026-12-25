@@ -464,7 +464,7 @@ A **function pointer** points to a 1-byte global block of its function in `mem0`
 
 ### Atomics and threads
 
-A function that reaches a sync op (an atomic op, `Thread.spawn`, `Thread.join`, or a call to such a function; `Air2Lean/Memory.lean`'s `concFunctions`) is a **concurrent function**: it returns `Zig.ConcM Tgt α`, and its body runs in `Zig.CM Tgt σ` (`ZigLean/Conc/`). Calls from it: to a concurrent function `Zig.callC`, to a memory function `Zig.callMC` (no stop), to a pure function `Zig.callRC`. A step on state that other threads change and no race check covers (a std allocator call, `mmap`/`munmap`/`mremap`, a `volatile` access or `asm volatile`) is `Zig.callSharedC`: a stop, then the step (`Zig.ConcM.shared`). The scheduler runs it ([std-models.md](std-models.md) §Thread model).
+A function is a **concurrent function** (`Air2Lean/Memory.lean`'s `concFunctions`) if it has a sync op (an atomic op, `Thread.spawn`, `Thread.join`), if it has a step on shared state (`Zig.callSharedC`, below) and concurrent code can reach it, or if it calls a concurrent function. Concurrent code reaches every task and every function that a concurrent function can call, also through a function pointer: a call through a pointer of type `T` reaches every function of type `T` whose address the program takes, and a call into the environment of an open interface reaches every function whose address the program takes. So a function that only frees is a memory function in a sequential program and a concurrent one where a thread runs it. A concurrent function returns `Zig.ConcM Tgt α`, and its body runs in `Zig.CM Tgt σ` (`ZigLean/Conc/`). Calls from it: to a concurrent function `Zig.callC`, to a memory function `Zig.callMC` (no stop), to a pure function `Zig.callRC`. A step on state that other threads change and no race check covers (a std allocator call, `mmap`/`munmap`/`mremap`, a `volatile` access or `asm volatile`) is `Zig.callSharedC`: a stop, then the step (`Zig.ConcM.shared`). The scheduler runs it ([std-models.md](std-models.md) §Thread model).
 
 | AIR | Lean |
 |---|---|
@@ -478,6 +478,7 @@ A function that reaches a sync op (an atomic op, `Thread.spawn`, `Thread.join`, 
 
 `ord` is a `Zig.AtomicOrder` (`monotonic` is `.relaxed`). An `unordered` load or store has its own op without `ord`: `atomicLoadUnorderedC`, `atomicStoreUnorderedC`, their `…AsC` forms for an enum, a `bool` or a packed struct, and their `…EncC` forms for a pointer (`ZigLean/Conc/AtomicWord.lean`). Each `*C` op is a `Zig.pickC` (the oracle picks the message to read or the place of the write, RC11, std-models.md §Thread model), then the op in `MemM` (`Zig.atomicLoadAt c …`).
 | `call` of `Thread.spawn(config, f, args)` | `Zig.spawnC (Tgt.f args)` |
+| `call` of `Io.Group.async(g, io, f, args)` (0.16.0) | `Zig.groupAsyncWithPolicyC … g io (Tgt.f_task g args) …`; `concurrent`: `Zig.groupConcurrentC g io (Tgt.f_task g args)` |
 | `call` of `Thread.join(handle)` | `Zig.joinC handle` |
 | `call` of `Io.futexWaitUncancelable(T, ptr, expected)` / `Io.futexWait` / `Io.futexWake(T, ptr, n)` (0.16.0) | `Zig.futexWaitC io ptr expected` / `Zig.futexWaitCancelableC …` / `Zig.futexWakeC io ptr n` |
 
@@ -492,6 +493,8 @@ def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .bump a => discard (bump a)
   | .writeFlag a => discard (Zig.ConcM.liftMem (writeFlag a))
 ```
+
+What a thread does besides its function is in its dispatcher case. A function that a task of an `Io.Group` runs has a case of its own, which also takes the group and leaves it at the task's end: `| .add_task taskGroup a => Zig.ConcM.groupTask taskGroup (discard (add a))`. The case of an `Io.async` task (`add_future futureSlot a`) also writes the result.
 
 An empty capture has type `Unit`; a single field preserves the scalar constructor shown above. A four-field mixed capture has type `BitVec 32 × Zig.Ptr × BitVec 32 × Zig.Ptr`; the dispatcher calls `worker a.1 a.2.1 a.2.2.1 a.2.2.2` in source order. Pure workers receive a `Zig.readSlice` conversion for each captured slice. For programs containing an empty or multi-field capture, `Tgt.spawnInit P target ghost` is an alias of `P.init target ghost` for expressing the ownership or sharing obligation over the full capture. Such programs also get `Tgt.captures : Tgt → List Zig.Conc.Capture`, which classifies each field in source order from its AIR type. A pointer-free value is `.value`, a pointer is `.ptr p`, a slice is `.slice s`, and any other field is `.other`, for example an aggregate holding a pointer, an allocator, `Io`, or a thread handle. `Zig.FCapture.grant` (`ZigLean/Sep/Thread/ThreadSpawn.lean`) turns this list into the per-argument ownership obligation; see [proofs.md](proofs.md#concurrent-separation-logic).
 

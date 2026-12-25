@@ -1,0 +1,521 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...7.2-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.17.1",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "release.map",
+ "module": "root",
+ "src": {
+  "file": "release.zig",
+  "module": "release",
+  "decl_line": 11
+ },
+ "params": [],
+ "noalias": [],
+ "ret": 0,
+ "body": [
+  {
+   "id": 0,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 1,
+   "tag": "block",
+   "ty": 0,
+   "body": [
+    {
+     "id": 2,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 26
+    },
+    {
+     "id": 3,
+     "tag": "call",
+     "ty": 2,
+     "callee": {
+      "ty": 3,
+      "func": "posix.mmap",
+      "module": "std",
+      "noreturn": false
+     },
+     "args": [
+      {
+       "ty": 4,
+       "null": true
+      },
+      {
+       "ty": 5,
+       "val": "4096"
+      },
+      {
+       "ty": 6,
+       "val": "3"
+      },
+      {
+       "ty": 7,
+       "val": "34"
+      },
+      {
+       "ty": 8,
+       "val": "-1"
+      },
+      {
+       "ty": 9,
+       "val": "0"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "tag": "is_non_err",
+     "ty": 10,
+     "args": [
+      {
+       "inst": 3
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "tag": "cond_br",
+     "ty": 11,
+     "args": [
+      {
+       "inst": 4
+      }
+     ],
+     "then": [
+      {
+       "id": 5,
+       "tag": "unwrap_errunion_payload",
+       "ty": 12,
+       "args": [
+        {
+         "inst": 3
+        }
+       ]
+      },
+      {
+       "id": 6,
+       "tag": "wrap_optional",
+       "ty": 0,
+       "args": [
+        {
+         "inst": 5
+        }
+       ]
+      },
+      {
+       "id": 7,
+       "tag": "br",
+       "ty": 11,
+       "target": 1,
+       "args": [
+        {
+         "inst": 6
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 8,
+       "tag": "unwrap_errunion_err",
+       "ty": 13,
+       "args": [
+        {
+         "inst": 3
+        }
+       ]
+      },
+      {
+       "id": 9,
+       "tag": "br",
+       "ty": 11,
+       "target": 1,
+       "args": [
+        {
+         "ty": 0,
+         "null": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 12,
+   "tag": "ret_safe",
+   "ty": 11,
+   "args": [
+    {
+     "inst": 1
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "optional",
+   "child": 12,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "error_union",
+   "error": 13,
+   "payload": 12,
+   "abi_size": 24,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (?[*]align(4096) u8, usize, os.linux.PROT__struct_2, os.linux.MAP__struct_3, i32, u64) error{AccessDenied,LockedMemoryLimitExceeded,MappingAlreadyExists,MemoryMappingNotSupported,OutOfMemory,PermissionDenied,ProcessFdQuotaExceeded,SystemFdQuotaExceeded,Unexpected}![]align(4096) u8"
+  },
+  {
+   "k": "optional",
+   "child": 14,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "os.linux.PROT__struct_2",
+   "module": "std",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "READ",
+     "ty": 10
+    },
+    {
+     "name": "WRITE",
+     "ty": 10
+    },
+    {
+     "name": "EXEC",
+     "ty": 10
+    },
+    {
+     "name": "SEM",
+     "ty": 10
+    },
+    {
+     "name": "__",
+     "ty": 15
+    },
+    {
+     "name": "GROWSDOWN",
+     "ty": 10
+    },
+    {
+     "name": "GROWSUP",
+     "ty": 10
+    },
+    {
+     "name": "___",
+     "ty": 16
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "os.linux.MAP__struct_3",
+   "module": "std",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "TYPE",
+     "ty": 17
+    },
+    {
+     "name": "FIXED",
+     "ty": 10
+    },
+    {
+     "name": "ANONYMOUS",
+     "ty": 10
+    },
+    {
+     "name": "32BIT",
+     "ty": 10
+    },
+    {
+     "name": "_7",
+     "ty": 18
+    },
+    {
+     "name": "GROWSDOWN",
+     "ty": 10
+    },
+    {
+     "name": "_9",
+     "ty": 19
+    },
+    {
+     "name": "DENYWRITE",
+     "ty": 10
+    },
+    {
+     "name": "EXECUTABLE",
+     "ty": 10
+    },
+    {
+     "name": "LOCKED",
+     "ty": 10
+    },
+    {
+     "name": "NORESERVE",
+     "ty": 10
+    },
+    {
+     "name": "POPULATE",
+     "ty": 10
+    },
+    {
+     "name": "NONBLOCK",
+     "ty": 10
+    },
+    {
+     "name": "STACK",
+     "ty": 10
+    },
+    {
+     "name": "HUGETLB",
+     "ty": 10
+    },
+    {
+     "name": "SYNC",
+     "ty": 10
+    },
+    {
+     "name": "FIXED_NOREPLACE",
+     "ty": 10
+    },
+    {
+     "name": "_21",
+     "ty": 20
+    },
+    {
+     "name": "UNINITIALIZED",
+     "ty": 10
+    },
+    {
+     "name": "_",
+     "ty": 20
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": false,
+   "child": 21,
+   "ptr_align": 4096,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "AccessDenied",
+    "LockedMemoryLimitExceeded",
+    "MappingAlreadyExists",
+    "MemoryMappingNotSupported",
+    "OutOfMemory",
+    "PermissionDenied",
+    "ProcessFdQuotaExceeded",
+    "SystemFdQuotaExceeded",
+    "Unexpected"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": false,
+   "child": 21,
+   "ptr_align": 4096,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 20,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 6,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "enum",
+   "name": "os.linux.MAP_TYPE",
+   "module": "std",
+   "tag": 22,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "SHARED",
+     "value": "1"
+    },
+    {
+     "name": "PRIVATE",
+     "value": "2"
+    },
+    {
+     "name": "SHARED_VALIDATE",
+     "value": "3"
+    },
+    {
+     "name": "DROPPABLE",
+     "value": "8"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 1,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 2,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 5,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 4,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ]
+}

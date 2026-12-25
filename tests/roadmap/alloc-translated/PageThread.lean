@@ -6,22 +6,20 @@ import ZigLean.Sep.Fsym.AutoAll
 /-!
 # The translated `PageAllocator`'s entries as thread triples (L4, fsym-engine ledger #72)
 
-An environment of an open `std.mem.Allocator` (`docs/interfaces.md`) that runs the translated
-`PageAllocator` in the caller's thread needs each entry as a **thread triple** (`FTTriple`): a
-thread calls it while other threads run (`CAllocSpec.ofRaw`, `ZigLean/Sep/Alloc/AllocBridge.lean`).
-The statements are `PageAlloc.fallocSpec`'s (`PageSpec.lean`, `PageAlloc.lean`):
+An environment of an open `std.mem.Allocator` (`docs/interfaces.md`) runs the translated
+`PageAllocator` in the thread that calls it, while other threads run.
 
-* `fthread_alloc`: `alloc` is a concurrent function (its hint word is an atomic); the vtable reads
-  it in the caller's thread (`Sched.soloRun`), and that reading is a step of the thread
-  (`CTriple.toSoloThread` of `PageAlloc.alloc_ct`).
-* `fthread_free`, `fthread_resize`, `fthread_remap`: the invariant and `fsym`'s thread
-  backend, which runs each sequential mapping rule in the thread with its locality provider
-  (`ZigLean/Sep/Os/Mmap.lean`), splitting on `mremap`'s growth-or-shrink condition as the
-  sequential walk does.
-* `cAllocSpec`: the four entries give `CAllocSpec (CVTable.ofRaw vt) c ainv`
-  (`CAllocSpec.ofRaw`): the page allocator as an environment, for every program's `Tgt`. Its
-  `free` ends the grant's block (`FAllocInv.freed` of `PageTok.pinv`: `deadOf`, from
+* `cAllocSpec`: the four concurrent entries (`PageConc.cvt`) give `CAllocSpec` in every program:
+  the page allocator as an environment, for every program's `Tgt` (`CVTable.retarget`). Other
+  threads can move before each mapping call and at `alloc`'s atomic ops. Its `free` ends the
+  grant's block (`FAllocInv.freed` of `PageTok.pinv`: `deadOf`, from
   `FTotalTriple.munmapWhole_dead`).
+* `fthread_alloc`: the reading of `alloc` in the caller's thread (`Sched.soloRun`) is a step of the
+  thread (`CTriple.toSoloThread` of `PageAlloc.alloc_ct`).
+* `fthread_free`, `fthread_resize`, `fthread_remap`: the thread triples of the `Zig.MemM` entries of
+  a sequential program (`PageSpec.vt`), by the invariant and `fsym`'s thread backend, which runs
+  each sequential mapping rule in the thread with its locality provider (`ZigLean/Sep/Os/Mmap.lean`),
+  splitting on `mremap`'s growth-or-shrink condition as the sequential walk does. They are total.
 -/
 
 namespace AllocTranslated.PageThread
@@ -63,16 +61,14 @@ theorem fthread_remap (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : F
       ((inv own).remapPost s.ptr k φ bs n.toNat) := by
   fsym
 
-/-- **The translated `PageAllocator` meets the concurrent allocator contract** (`CAllocSpec`), its
-entries read in the caller's thread (`CVTable.ofRaw`), for every alignment. -/
-theorem cAllocSpec (c : Ptr) {Tgt : Type} : CAllocSpec (CVTable.ofRaw PageAlloc.vt : CVTable Tgt) c ainv :=
-  CAllocSpec.ofRaw
-    (fun len k ra φ hlen hk hfit => fthread_alloc c len k ra φ hlen hk hfit)
-    (fun s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq =>
-      (fthread_resize (own := PageAlloc.own) c s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq).toPartial)
-    (fun s k n ra φ bs hk hn hfit hlen hpos =>
-      (fthread_remap (own := PageAlloc.own) c s k n ra φ bs hk hn hfit hlen hpos).toPartial)
-    (fun s k ra φ bs _ hlen hpos =>
-      (fthread_free (own := PageAlloc.own) c s k ra φ bs hlen hpos).toPartial)
+/-- `page.zig` starts no task, so its entries have no spawn target to map. -/
+def noTgt {Tgt : Type} : PageLinux.Tgt → Tgt := nofun
+
+/-- **The translated `PageAllocator` meets the concurrent allocator contract**
+(`CAllocSpec`) in every program that runs its entries, for every alignment. The entries are the
+translated concurrent functions, with a stop before each step on shared state. -/
+theorem cAllocSpec (c : Ptr) {Tgt : Type} :
+    CAllocSpec (PageConc.cvt.retarget noTgt : CVTable Tgt) c ainv :=
+  (PageAlloc.cvt_spec c).retarget noTgt
 
 end AllocTranslated.PageThread

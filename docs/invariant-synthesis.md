@@ -820,7 +820,7 @@ Outside this slice, each recorded with its reason (fail closed): two calls in on
 call before the body's last access to the node or with a store to the node, a call on another
 node or that takes a value of the body, a contract that does not return its frame, that owns
 more than one value of the node besides `next`, whose postcondition reads the result or that
-returns a value.
+returns a value (such a call is read by the offer family, below).
 
 Client: `Proofs/Lists/AllocInv.lean` (target of `scripts/invgen.py`; specification
 `Proofs/Lists/AllocNode.lean`, contract `Lists.Alloc.destroy_fields`, for every allocator that
@@ -829,6 +829,54 @@ meets `CAllocSpec`). `Proofs/Lists/Alloc.lean`'s `freeAll_done` is a bare
 `freeAll_step_cons`, `freeAll_step` and `freeAll_loop` are deleted, and `freeAll_freed` and
 `freeAll_spec` are unchanged statements (the nodes passed are the fees and `freedSeg`,
 `fees_freed_of_done`).
+
+### Implemented: the offer family (loops that offer the rest of a slice to a call)
+
+`while (i < xs.len) i += try f(xs[i..])`: the loop offers the items from `i` on, the call says how many
+it took, and `i` goes on by that count. Such is std's `Io.File.writeStreamingAll`. Nothing in the loop
+says what the call did, so the family needs the callee's contract (`--contract`, as above), and it
+reads the contract by its shape. It knows no relation and no function by name
+(`Air2Lean/InvGenOffer.lean`). The invariant is what the contract says of **one call on the whole
+slice with the index as its result**:
+
+    F.loopN.inv … s0 s = ∃ l', ⟪pinned locals ∧ i ≤ len ∧ len = xs.length ∧ facts l l' xs (ok i)⟫ ⋆
+      frame ⋆ State l' ⋆ (slotAt q al n) ⋆ offered R sz base xs (⋆ plain)
+
+with `l` the state at the loop's entry and `l'` the state now. The parts come from the contract: its
+list of items is the one that its atom at the pointer `base.elem sz i` names, its state is the variable
+that its postcondition returns as a new value, and the rest of its precondition is the frame. The exit
+post is a `match` on the exit: the facts at `ok i`, with `i = len` where the loop's test failed, and
+after an error of the call the facts at that error.
+
+The step holds if the contract's relation composes. Its laws are pure lemmas next to the relation
+(`@[fsym]`): `start` (nothing is taken at index 0), `next` (a call on the whole that took `i`, then one
+on the rest that took `n`, is one that took `i + n`) and `fails` (the same with an error at the end):
+`StreamWrote` in `ZigLean/Sep/Iface/FileIface.lean`, `Fed` and `Spent` in the fixture. The
+contract states the bound of its result as a fact of its own (`AtMost r xs.length`, or `r.toNat ≤
+xs.length` for a plain count), because the walk opens no relation for arithmetic. `fsym` unfolds a
+specification's own definitions, so such a relation is a structure or an inductive proposition there.
+
+The library gives the resources (`ZigLean/Sep/Inv/Offer.lean`, `Slot.lean`). `offered R sz p xs` is the
+whole slice as one atom, owned as `R` (a block of bytes, or an array of items with an `ItemLayout`).
+Its views cut out the part that the call takes, and the parts join again. `slotAt q al n` is a
+local's stack slot with any contents, for a call that takes the rest's slice from memory
+(`&.{xs[i..]}`); a value stored over all of it is a `pts` (`pts_fold_readsBack_region`).
+
+The invariant is of **partial correctness**: a contract may allow a call that takes nothing, so there is
+no measure and no credit mode, and the client is an `FTriple` or a `CTriple`.
+
+Outside the family, each rejected with its reason: an index that goes on by something else than the
+result, a call that is not offered the items from the index on, a call whose contract's facts are not
+invariant (no bound of the result, no composing relation: the step check fails), two calls or two
+repeating paths in one iteration, an inner loop, a store that the call does not read, a contract that
+does not return what it takes, and any statement that the family does not know.
+
+Clients: `tests/roadmap/loop-tactics/offer` (`offer.zig`: 32-bit items with a plain count, with and
+without an early end; bytes with an error union, offered directly and through a slot; four loops
+outside the family; seven mutants) and std's `Io.File.writeStreamingAll` of Zig 0.17.1 and 0.16.0
+(`tests/roadmap/io-open/IoOpen/IoFileInv.lean`, `IoFileAll.lean`: `writeStreamingAll_spec`, for every
+`Io` whose `operate` slot meets the write contract). A specification module may be a module of the
+fixture (`spec_root` in `scripts/invgen.py`).
 
 ### Implemented: the credit mode (a second invariant per loop body)
 
@@ -1119,6 +1167,7 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 | `tests/roadmap/loop-tactics/counted` (`Proof.lean`, 24 mutants) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 |
 | `tests/roadmap/loop-tactics/nested` (`Proof.lean`) | Zig 0.16.0 | 0.17.1, 0.15.2, 0.14.1 |
 | `tests/roadmap/loop-tactics/search` (`Proof.lean`, 13 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/offer` (`OfferSpec.lean`, `Proof.lean`, 7 mutants) | Zig 0.17.1 | 0.16.0 |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout` |
 
 The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other

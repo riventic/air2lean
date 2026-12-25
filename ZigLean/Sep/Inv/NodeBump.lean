@@ -103,6 +103,23 @@ theorem cown_refund {u v : Frac} :
 
 end ChildAlloc
 
+/-- **An allocation of the child paid from the reservoir** (`ChildAlloc.cown`), which keeps a positive part of the fee:
+`CAllocSpec.alloc_upTo` for half of it (`FAllocInv.fee_half`). -/
+theorem CAllocSpec.alloc_cown {Tgt : Type} {vt : CVTable Tgt} {CI : ChildAlloc} (h : CAllocSpec vt CI.cctx CI.toFAllocInv)
+    {m k : Nat} (hfit : CI.FitsUpTo m k) (len ra : BitVec 64) (φ : Frac) (hφ : 0 < φ.val) (h1 : 0 < len.toNat) (h2 : k < 64)
+    (h3 : len.toNat ≤ m) :
+    CTriple (CI.own ⋆ CI.fee φ) (vt.alloc CI.cctx len k ra)
+      (fun
+        | none => CI.own ⋆ CI.fee φ
+        | some p => FAssn.ex fun ψ : Frac => ⟪0 < ψ.val⟫ ⋆ ((CI.own ⋆ CI.fee ψ) ⋆
+            FAssn.ex fun bs => ⟪bs.size = len.toNat⟫ ⋆ CI.granted p k ψ bs)) := by
+  rw [CI.fee_half hφ]
+  refine CTriple.pre (CTriple.post ((h.alloc_upTo hfit len ra φ.half h1 h2 h3).frame (R := CI.fee φ.half)) fun r _ x => ?_)
+    fun _ x => sep_assoc' x
+  cases r with
+  | none => exact sep_assoc x
+  | some p => exact ⟨φ.half, sep_lift.mpr ⟨Frac.half_pos hφ, of_eq (by simp only [FAllocInv.allocPost]; ac_rfl) x⟩⟩
+
 /-! ## Nodes -/
 
 /-- **What a node looks like** (module doc). -/
@@ -710,8 +727,8 @@ theorem node_push_alloc [hY : Y.Lawful] {c : Nat} {u : Option Ptr} {N : Ptr} {A 
 
 /-- **The child grows the head node in place** (`bumps_grow_node`) while clients hold grants in it: the
 request takes the child's token and the share that the ledger keeps of the node's block, and no bytes.
-The node after it (`nd'`) is at the same address; it is the old one, or it has the new size, its buffer the new bytes. The header's
-words are the caller's: a size word still holds the old size. -/
+The node is told by its parts, which are the old ones on failure and have the new size and buffer on
+success. The header's words are the caller's: its size word still holds the old size. -/
 theorem CAllocSpec.resize_head {Tgt : Type} {vt : CVTable Tgt} (h : CAllocSpec vt CI.cctx CI.toFAllocInv) {m : Nat}
     (hfit : CI.FitsUpTo m Y.lg) (s : Slice) (n ra : BitVec 64) {nd : ChildNode} {ns : List ChildNode} {ei : Nat}
     {lk : Array Byte} (hs : s.ptr = nd.N) (hl : s.len.toNat = nd.sz) (hf : nd.Facts Y) (hlg : Y.lg < 64)
@@ -719,9 +736,12 @@ theorem CAllocSpec.resize_head {Tgt : Type} {vt : CVTable Tgt} (h : CAllocSpec v
     CTriple (CI.own ⋆ (CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q ⋆
         (up (regionIn (nd.N.add Y.link) nd.A nd.S nd.K 8 lk) ⋆ bumps (Y.lay CI) CI.tag (nd :: ns) γ e ei)))
       (vt.resize CI.cctx s Y.lg n ra)
-      (fun b => FAssn.ex fun nd' : ChildNode => ⟪nd'.N = nd.N ∧ nd'.A = nd.A ∧ nd'.Facts Y ∧ nd'.sz = if b then n.toNat else nd.sz⟫ ⋆
-        (CI.own ⋆ (CI.ntok nd'.N nd'.sz Y.lg nd'.A nd'.S nd'.K nd'.q ⋆
-          (up (regionIn (nd'.N.add Y.link) nd'.A nd'.S nd'.K 8 lk) ⋆ bumps (Y.lay CI) CI.tag (nd' :: ns) γ e ei)))) := by
+      (fun
+        | false => CI.own ⋆ (CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q ⋆
+            (up (regionIn (nd.N.add Y.link) nd.A nd.S nd.K 8 lk) ⋆ bumps (Y.lay CI) CI.tag (nd :: ns) γ e ei))
+        | true => FAssn.ex fun S : Nat => FAssn.ex fun K : BlockKind => ⟪ChildNode.Facts Y ⟨nd.N, nd.A, S, K, n.toNat, nd.q⟩⟫ ⋆
+            (CI.own ⋆ (CI.ntok nd.N n.toNat Y.lg nd.A S K nd.q ⋆ (up (regionIn (nd.N.add Y.link) nd.A S K 8 lk) ⋆
+              bumps (Y.lay CI) CI.tag (⟨nd.N, nd.A, S, K, n.toNat, nd.q⟩ :: ns) γ e ei)))) := by
   obtain ⟨p, len⟩ := s
   dsimp only at hs hl
   subst hs
@@ -740,7 +760,7 @@ theorem CAllocSpec.resize_head {Tgt : Type} {vt : CVTable Tgt} (h : CAllocSpec v
         (by dsimp only; omega) hq (fun hh => absurd hh (by dsimp only; omega)))) fun b => ?_) fun r hr => ?_
   · cases b with
     | false =>
-      refine EUpd.of_imp fun _ x => ⟨nd, sep_lift.mpr ⟨⟨rfl, rfl, hf, rfl⟩, ?_⟩⟩
+      refine EUpd.of_imp fun _ x => ?_
       rw [bumps_lent]
       have x := of_eq (Q := (CI.tok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q φ) ⋆ ((pshare (nd.N.add Y.hdr) q
           ((Y.lay CI).buf nd).fin CI.tag ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q) ⋆ (CI.own ⋆ LK nd.S nd.K))) (by
@@ -796,7 +816,7 @@ theorem CAllocSpec.resize_head {Tgt : Type} {vt : CVTable Tgt} (h : CAllocSpec v
         simp only [e2, e2', ep, es, FAllocInv.held, LK, nd']
         rw [pclaim_rebase (p := nd.N.add Y.hdr) (p' := nd.N) rfl]
         ac_rfl
-      · refine ⟨nd', sep_lift.mpr ⟨⟨rfl, rfl, hf', rfl⟩, ?_⟩⟩
+      · refine ⟨S', K', sep_lift.mpr ⟨hf', ?_⟩⟩
         have x := sep_mono_left (Q := CI.ntok nd.N n.toNat Y.lg nd.A S' K' nd.q) (fun _ y => ⟨φ, sep_lift.mpr ⟨hφ, y⟩⟩)
           (of_eq (Q := CI.tok nd.N n.toNat Y.lg nd.A S' K' nd.q φ ⋆ (CI.own ⋆ (LK S' K' ⋆
             bumps (Y.lay CI) CI.tag (nd' :: ns) γ e ei))) (by simp only [LK]; ac_rfl) x)
@@ -825,12 +845,20 @@ variable (Y : NodeLayout) (CI : ChildAlloc) (S : Option Ptr → Option Ptr → F
 theorem cown_act {CI : ChildAlloc} {P : FAssn} {r : Res} (hw : Within CI.cown P) (hp : P r) : Act r.gh.ls CI.tag :=
   CI.act_within (Within.trans (Within.sepL (Within.refl _)) hw) hp
 
+/-- **The requests that an allocator over nodes accepts**: every one but `n + 2 ^ k = 2 ^ 64`. The padded
+length of these requests, `n + 2 ^ k - 1` computed from the left, overflows a `usize` in between and a safe
+build panics; a longer request is refused before that sum (`tests/roadmap/alloc-arena`,
+`ArenaSpecFixed.Bound.not_fits_all`). What the allocator asks its child for is no part of it: a bound on the
+child is a hypothesis (`FAllocInv.FitsUpTo`) of the theorems that call it. -/
+@[fsym_arith] abbrev nodeFits (n k : Nat) : Prop := n + 2 ^ k ≠ 2 ^ 64
+
 /-- **The allocator over nodes of a child** at epoch `e` of the ledger `γ`. A grant's token is the
 ledger's, its fee a part of the epoch token, its share and claim are tagged with the epoch. -/
 def nodeInv (γ e : Nat) : FAllocInv where
   own := nodeOwn Y CI S γ e
   tok := ledgerTok γ e
   fee := epFee γ e
+  fits := nodeFits
   tag := some (γ, e)
   act r h := by
     obtain ⟨_, _, h⟩ := h
@@ -966,13 +994,12 @@ ledger alone (`bumps_restart`). -/
   exact sep_mono_right (fun _ h => sep_comm (sep_mono_right (fun _ => kept_chain) h)) h
 
 /-- **Creation** from the struct's memory with empty lists and the child's state with a part of its fee:
-the state with the whole fee of a new ledger at epoch `0` (every request is accepted; acceptance is not
-success). -/
+the state with the whole fee of a new ledger at epoch `0` (acceptance of a request is not success). -/
 @[fsym_upd] theorem nodeInv_create [Y.Lawful] :
     EUpd (S none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (FAssn.ex fun γ => (nodeInv Y CI S γ 0).creationPost) := by
   refine EUpd.trans (ledger_new (t := CI.tag)) (EUpd.exAll fun γ => ?_)
   refine EUpd.trans (EUpd.frame (bumps_nil (L := Y.lay CI))) (EUpd.trans (P' := (nodeInv Y CI S γ 0).own ⋆ epTok γ 0 Frac.one)
-    (EUpd.of_imp fun _ h => ?_) (EUpd.trans ((nodeInv.ledger Y CI S γ 0).creationPost ⟨1, 0, by decide, by decide, trivial⟩)
+    (EUpd.of_imp fun _ h => ?_) (EUpd.trans ((nodeInv.ledger Y CI S γ 0).creationPost ⟨1, 0, by decide, by decide, show nodeFits 1 0 by decide⟩)
       (EUpd.of_imp fun _ h => ⟨γ, h⟩)))
   exact sep_mono_left (fun _ x => ⟨0, 0, none, none, sep_mono_right (fun _ => sep_mono_right fun _ b =>
       sep_mono_left (fun _ b => sep_lift.mpr ⟨rfl, b⟩) (sep_mono_right (Q := emp) (fun _ e => ⟨[], sep_lift.mpr ⟨rfl, e⟩⟩)

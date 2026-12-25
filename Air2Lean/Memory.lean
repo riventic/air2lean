@@ -621,6 +621,11 @@ ASM-05) or a memory-region contract (`Zig.Asm.readRegion`/`writeRegion`, ASM-06)
 def Op.isMemAsm (arch : String) (op : Op) : Bool :=
   (op.asmAllowEntry? arch).any fun e => e.semantics == .envRead || !e.regions.isEmpty
 
+/-- An allowlisted asm op that reads the environment (`Zig.Asm.envWord`, ASM-05). Declared to the
+translator it is a device event (`Op.isDeclaredAsm`). -/
+def Op.isEnvReadAsm (arch : String) (op : Op) : Bool :=
+  (op.asmAllowEntry? arch).any (·.semantics == .envRead)
+
 /-- An op that only a function that uses memory has (`Effects.memoryOnly`). A call's std model
 depends on `--allocator-model` (`modelledStdFn`). -/
 def memoryOp (op : Op) (mode : AllocatorModel := .std) (io : IoModel := .std) : Bool :=
@@ -892,19 +897,73 @@ the environment (`Func.hasOpenCall`: it can run any code, sync ops included). -/
 def Func.syncLocally (f : Func) : Bool :=
   f.allInsts.any (fun i => (i.op.effectsIn .std f.ioModel).sync) || f.hasOpenCall
 
-/-- The names of the concurrent functions in `funcs` (`Zig.ConcM`): the ones with a sync op,
-then every caller of such a function, up to a fixpoint. A concurrent function also uses memory
-(`memoryOp`). -/
-def concFunctions (funcs : Array Func) : Array String := Id.run do
-  let refs := fnRefs funcs
-  let mut conc := funcs.filterMap fun f => if f.syncLocally then some f.name else none
-  -- The same finite caller closure as `memoryFunctions`, retaining its original order.
-  for _ in [:funcs.size] do
-    let next := funcs.filterMap fun f =>
-      if !conc.contains f.name && (f.callees refs).any conc.contains then some f.name else none
-    if next.isEmpty then return conc
-    conc := conc ++ next
-  return conc
+/-- The type of the operand `v` in `f`. -/
+def Func.operandTy? (f : Func) (v : Val) : Option TyId :=
+  match v with
+  | .inst id => (f.allInsts.find? (·.id == id)).map (·.ty)
+  | v => v.constTy?
+
+/-- The instruction `i` of `f` is a step on state that other threads change and no race check
+covers: an allocator call or a page mapping (`Effects.shared`), or a device event, which is an
+access through a volatile pointer or a declared `asm`. The emitter puts a stop before each one in a
+concurrent function (`FCtx.sharedMName`). An environment read counts whether it is declared or not:
+the declaration is an option of the emission, and the class of a function must not depend on it. -/
+def Func.sharedStepAt (f : Func) (i : Inst) : Bool :=
+  let e := i.op.effectsIn f.allocatorModel f.ioModel
+  e.shared || i.op.isDeviceAsm f.dialect.arch || i.op.isEnvReadAsm f.dialect.arch ||
+  e.access.any fun (v, _) => (f.operandTy? v).any (volatilePtrTy f.types f.layouts)
+
+/-- `f` has a step on shared state itself (`Func.sharedStepAt`). -/
+def Func.sharedLocally (f : Func) : Bool :=
+  f.allInsts.any f.sharedStepAt
+
+/-- The functions that the calls of `f` start as tasks: `Thread.spawn`, `Io.async`,
+`Io.Group.async`. -/
+def Func.tasks (f : Func) : Array String :=
+  f.allInsts.filterMap fun i => match i.op with
+    | .call (.func _ _ (some task)) _ => some task
+    | _ => none
+
+/-- The functions of the program that a call in `f` can run: its callees, and for a call into the
+environment every function whose address the program takes, since the environment can hold the
+address of any of them. -/
+def Func.runs (f : Func) (refs : Array (String × String)) : Array String :=
+  f.callees refs ++ if f.hasOpenCall then refs.map (·.2) else #[]
+
+/-- The closure of `concFunctions`: `conc` are the concurrent functions found so far, `reached`
+the other ones that concurrent code can reach. A round that is not the last one adds a source
+function to one of the two, so `2 * funcs.size` rounds are enough. -/
+def concClosure (funcs : Array Func) (refs : Array (String × String)) :
+    Nat → Array String → Array String → Array String
+  | 0, conc, _ => conc
+  | n + 1, conc, reached =>
+    let run := funcs.flatMap fun f =>
+      if conc.contains f.name || reached.contains f.name then f.runs refs else #[]
+    let nextReached := funcs.filterMap fun f =>
+      if !reached.contains f.name && run.contains f.name then some f.name else none
+    let nextConc := funcs.filterMap fun f =>
+      if !conc.contains f.name && ((f.callees refs).any conc.contains ||
+          ((reached.contains f.name || nextReached.contains f.name) && f.sharedLocally))
+      then some f.name else none
+    if nextReached.isEmpty && nextConc.isEmpty then conc
+    else concClosure funcs refs n (conc ++ nextConc) (reached ++ nextReached)
+
+/-- The names of the concurrent functions in `funcs` (`Zig.ConcM`). The least set with
+
+* every function with a sync op of its own (`Func.syncLocally`);
+* every function with a step on shared state (`Func.sharedLocally`) that concurrent code can
+  reach: a task (`Func.tasks`), a concurrent function, or a function that one of these can run
+  (`Func.runs`, an indirect call through its type included). Without a stop before that step, the
+  schedules in which another thread moves first are missing;
+* every caller of a concurrent function.
+
+So a program without a sync op and without a task has none, and its allocations stay plain
+`Zig.MemM` steps. A concurrent function also uses memory (`memoryOp`). -/
+def concFunctions (funcs : Array Func) : Array String :=
+  let conc := funcs.filterMap fun f => if f.syncLocally then some f.name else none
+  let tasks := funcs.flatMap fun f => f.tasks
+  if conc.isEmpty && tasks.isEmpty then #[]
+  else concClosure funcs (fnRefs funcs) (2 * funcs.size) conc tasks
 
 /-- The names of the functions in `funcs` that reach an OS primitive whose model takes the OS
 environment (`OsFn.env`): the callers of such a primitive, then every caller of such a function
@@ -912,10 +971,7 @@ or spawner of such a task (`Thread.spawn`'s eager fallback runs the task in the 
 a fixpoint. Each takes `[Zig.Os.HasEnv]` (`FCtx.extBinder`). -/
 partial def envFunctions (funcs : Array Func) : Array String :=
   let refs := fnRefs funcs
-  let reaches (f : Func) : Array String := f.callees refs ++ f.allInsts.filterMap fun i =>
-    match i.op with
-    | .call (.func _ _ (some task)) _ => some task
-    | _ => none
+  let reaches (f : Func) : Array String := f.callees refs ++ f.tasks
   let rec go (env : Array String) : Array String :=
     let next := funcs.filterMap fun f =>
       if !env.contains f.name && (reaches f).any env.contains then some f.name else none
@@ -946,19 +1002,28 @@ def Func.tupleFields? (f : Func) (v : Option Val) : Option (Array TyId) :=
       | some (.tuple fs) => some fs
       | _ => none
 
-/-- The spawn targets of `funcs`: each function that a `Thread.spawn` or an `Io.Group.async` runs,
+/-- The targets of `funcs` that the calls of `kinds` spawn: each function that such a call runs,
 with all captured argument types in source order, in first-use order. -/
-def spawnTargets (funcs : Array Func) : Array (String × Func × Array TyId) :=
+def callTargets (kinds : List ThreadFn) (funcs : Array Func) :
+    Array (String × Func × Array TyId) :=
   funcs.foldl (init := #[]) fun acc f => f.allInsts.foldl (init := acc) fun acc i =>
     match i.op with
     | .call (.func name _ (some sf)) args =>
-      if let some k := (threadFn? name f.ioModel).bind (·.spawnArgs?) then
+      if let some k := ((threadFn? name f.ioModel).filter kinds.contains).bind (·.spawnArgs?) then
         if acc.any (·.1 == sf) then acc else
         match f.tupleFields? (args[k]?) with
         | some fields => acc.push (sf, f, fields)
         | none => acc
       else acc
     | _ => acc
+
+/-- The spawn targets of `funcs`: each function that a `Thread.spawn` runs (`callTargets`). -/
+def spawnTargets : Array Func → Array (String × Func × Array TyId) := callTargets [.spawn]
+
+/-- The group targets of `funcs`: each function that a task of an `Io.Group` runs (`callTargets`).
+They are separate from `spawnTargets`: the task also leaves its group. -/
+def groupTargets : Array Func → Array (String × Func × Array TyId) :=
+  callTargets [.groupAsync, .groupConcurrent]
 
 /-- The future targets of `funcs`: each function that an `Io.async` runs, with its captured
 argument types in source order and the call's `Io.Future` result type, in first-use order

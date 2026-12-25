@@ -8,9 +8,9 @@ checks the translator's backend gate and lane-pointer rejection. The theorems ar
 `ZigLean/VecMem.lean`; `docs/vector-proofs.md` §Memory layout gives the scope.
 
 `lanes.zig` uses lane pointers into `u9`, `u3`, `u24` and `bool` vectors (§Lane pointers).
-`air/<version>` holds the AIR that the patched compilers exported from it, `Lanes/Gen.lean` the
+`air/<version>` holds the AIR that the patched compilers exported from it (`exports.json`), `Lanes/Gen.lean` the
 0.16.0 translation, `Lanes/Proofs.lean` theorems on it, and `Lanes/Checks.lean`
-(`lanes_checks.py`) kernel-checked runs of the native test's inputs. `lanes.sh` retranslates every
+(`lanes_checks.py`) kernel-checked runs of the native test's inputs. `check-lanes.sh` retranslates every
 version (0.17.1, 0.16.0, 0.15.2), compares the 0.16.0 translation with `Lanes/Gen.lean` and checks
 the runs on each version's translation and the proofs on the 0.17.1 and 0.16.0 ones (0.15.2 types
 the lane pointers with the vector's alignment, another access statement); `--native` runs the test with a stock Zig and
@@ -28,9 +28,9 @@ zig run -fllvm -OReleaseSafe tests/roadmap/vector-layouts/probe.zig 2> observed.
 lake env lean --run tests/roadmap/vector-layouts/Model.lean observed.txt
 lake env lean --run tests/roadmap/vector-layouts/Model.lean tests/roadmap/vector-layouts/aarch64-macos-ReleaseSafe.txt
 lake env lean --run tests/roadmap/vector-layouts/Checker.lean
-bash tests/roadmap/vector-layouts/lanes.sh
-AIR2LEAN_ZIG_NATIVE=zig bash tests/roadmap/vector-layouts/lanes.sh --native
-AIR2LEAN_ZIG_AIR=zig-air-0.16.0/bin/zig bash tests/roadmap/vector-layouts/lanes.sh --export "$(mktemp -d)"
+bash tests/roadmap/vector-layouts/check-lanes.sh
+AIR2LEAN_ZIG_NATIVE=zig bash tests/roadmap/vector-layouts/check-lanes.sh --native
+AIR2LEAN_ZIG_AIR=zig-air-0.16.0/bin/zig bash tests/roadmap/vector-layouts/check-lanes.sh --export "$(mktemp -d)"
 ```
 
 `aarch64-macos-ReleaseSafe.txt` is the output of stock Zig 0.16.0 on aarch64-macos (Apple M1).

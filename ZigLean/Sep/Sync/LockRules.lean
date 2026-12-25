@@ -55,11 +55,11 @@ exact part: a positive unmetered fragment for a non-blocking operation that may 
 blocking one (`lock_plain_pre`, `wait_plain_pre`, `post_plain_pre`, …): a blocking operation may
 reach a futex wait, and std's translated Linux `Thread.Futex.wait` pushes its `timespec` on the
 stack on every call, which needs the plain mode or a stack token. A composite operation that
-takes a mutex (`SemImpl.post`, the rwlock's lock paths) is blocking. An operation that ticks in
-no implementation states no caller
-part (`MutexImpl.unlock_wp`). `EventImpl.set` states one: the wake of std's translated macOS
-`Thread.Futex` repeats on `EINTR`, and each repeat ticks (decision 2026-11-24, audit S6 finding
-4). They assert no tick count or repeated-payment obligation. The assertions below are the ones the translated code families share. -/
+takes a mutex (`SemImpl.post`, the rwlock's lock paths) is blocking. An operation that wakes a
+futex waiter may tick (`MutexImpl.unlock`, `EventImpl.set`, `CondImpl.signal`): the wake of std's
+translated macOS `Thread.Futex` and `Io.Threaded` repeats on `EINTR`, and each repeat ticks
+(decision 2026-11-24, audit S6 finding 4). They assert no tick count or repeated-payment
+obligation. The assertions below are the ones the translated code families share. -/
 
 /-- A Plain part has a positive unmetered fragment: a Plain caller meets every
 `…_unmetered_pre` admission. -/

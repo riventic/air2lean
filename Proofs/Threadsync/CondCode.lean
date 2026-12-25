@@ -614,6 +614,8 @@ theorem fwait_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
   refine WP.bind (WP.callC (WP.mono ?_ (X.M.unlock_wp hC hcost rfl hLc t _
     (by rw [gD_lph hC]; exact hgh)
     ((hC.ok_setPart _ _).mpr (by rw [hC.ok_calm _ _ .out rfl rfl, FCond.set_of hgx]; exact hok))
+    (X.M.unlock_unmetered_pre _ _
+      (by rw [L.part_setPart]; exact (Threadsync.DPart.plain hpl hdp₁).unmetered))
     ⟨⟩ hgv G₂ m₃ k₂ hi₃ hc₃)))
   rintro _ G₃ m₄ d₃ ⟨hd₃, hc₄, hi₄⟩
   rw [gD_unlock hC] at hi₄

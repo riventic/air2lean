@@ -221,4 +221,69 @@ sign's copies shifted out). -/
   result_step (pre := Zig.shiftCountOk w b = true ∧ Zig.shl (Zig.shr true a b) b = a)
     (fun ⟨hc, h⟩ => ⟨Zig.shr true a b, by simp [Zig.shrExact, hc, h], rfl⟩) ⟨hc, h⟩
 
+/-! ## Signed operations on numbers that are not negative
+
+A signed operation whose operands are not negative and whose result is a number of the type is the
+unsigned one, and these rules state it so (`r.toNat = …`): a chain of such steps (nanoseconds from a
+`timespec`) stays linear for the arithmetic solver, where the registered signed rules (`v = a + b`)
+leave it the sign cases of a wide type. Not registered: a proof names them (`fsym [add_nonneg_step, …]`),
+since the operands' sign is not in the operation. -/
+
+/-- An `@intCast` of a number that is not negative, to a type with room for its double: the number. -/
+theorem intCast_nonneg_step {a : BitVec w} {s₁ s₂ safe : Bool} (ha : 2 * a.toNat < 2 ^ w)
+    (hm : 2 * a.toNat < 2 ^ m) :
+    FTotalTriple P (StateT.lift (Zig.intCast s₁ s₂ m a safe) : MemM (BitVec m))
+      (fun r => ⟪r.toNat = a.toNat⟫ ⋆ P) := by
+  have hv : Zig.val s₁ a = (a.toNat : Int) := by
+    cases s₁
+    · rfl
+    · exact BitVec.toInt_eq_toNat_of_lt ha
+  refine result_step (pre := True) (fun _ => ⟨BitVec.ofNat m a.toNat, ?_, ?_⟩) trivial
+  · have hr : Zig.intLo s₂ m ≤ (a.toNat : Int) ∧ (a.toNat : Int) ≤ Zig.intHi s₂ m := by
+      cases m with
+      | zero => simp at hm; simp; omega
+      | succ k =>
+        rw [Nat.pow_succ] at hm
+        have hk : ((2 ^ k : Nat) : Int) = 2 ^ k := by push_cast; rfl
+        cases s₂
+        · simp only [Zig.intLo_unsigned, Zig.intHi_unsigned, Int.pow_succ]; omega
+        · simp only [Zig.intLo_signed_succ, Zig.intHi_signed_succ]; omega
+    unfold Zig.intCast
+    simp only [hv, hr, and_self, ↓reduceIte, BitVec.ofInt_natCast]
+  · rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+
+/-- Signed `+` of two numbers that are not negative, whose sum is a number of the type. -/
+theorem add_nonneg_step {a b : BitVec w} {safe : Bool} (h : 2 * (a.toNat + b.toNat) < 2 ^ w) :
+    FTotalTriple P (StateT.lift (Zig.add true a b safe) : MemM (BitVec w))
+      (fun r => ⟪r.toNat = a.toNat + b.toNat⟫ ⋆ P) := by
+  refine result_step (pre := True) (fun _ => ⟨a + b, ?_, BitVec.toNat_add_of_lt (by omega)⟩) trivial
+  have ho : a.saddOverflow b = false := by
+    unfold BitVec.saddOverflow
+    rw [BitVec.toInt_eq_toNat_of_lt (by omega), BitVec.toInt_eq_toNat_of_lt (by omega)]
+    cases w with
+    | zero => simp at h; simp; omega
+    | succ k =>
+      rw [Nat.pow_succ] at h
+      have hk : ((2 ^ k : Nat) : Int) = 2 ^ k := by push_cast; rfl
+      simp only [Nat.add_sub_cancel, Bool.or_eq_false_iff, decide_eq_false_iff_not]; omega
+  simp [Zig.add, ho]
+
+/-- Signed `*` of two numbers that are not negative, whose product is a number of the type. -/
+theorem mul_nonneg_step {a b : BitVec w} {safe : Bool} (ha : 2 * a.toNat < 2 ^ w)
+    (hb : 2 * b.toNat < 2 ^ w) (h : 2 * (a.toNat * b.toNat) < 2 ^ w) :
+    FTotalTriple P (StateT.lift (Zig.mul true a b safe) : MemM (BitVec w))
+      (fun r => ⟪r.toNat = a.toNat * b.toNat⟫ ⋆ P) := by
+  refine result_step (pre := True) (fun _ => ⟨a * b, ?_, BitVec.toNat_mul_of_lt (by omega)⟩) trivial
+  have ho : a.smulOverflow b = false := by
+    unfold BitVec.smulOverflow
+    rw [BitVec.toInt_eq_toNat_of_lt ha, BitVec.toInt_eq_toNat_of_lt hb, ← Int.natCast_mul]
+    generalize a.toNat * b.toNat = p at h
+    cases w with
+    | zero => simp at h; simp; omega
+    | succ k =>
+      rw [Nat.pow_succ] at h
+      have hk : ((2 ^ k : Nat) : Int) = 2 ^ k := by push_cast; rfl
+      simp only [Nat.add_sub_cancel, Bool.or_eq_false_iff, decide_eq_false_iff_not]; omega
+  simp [Zig.mul, ho]
+
 end Zig.Auto

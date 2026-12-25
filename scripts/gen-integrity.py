@@ -231,6 +231,12 @@ FIXTURES = [
     ("tests/roadmap/io-open/IoOpen/IoPark.lean", "tests/roadmap/io-open/air-park/0.17.1",
      ["--namespace", "IoOpen.IoPark", "--prefix", "iopark.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/io-clock/IoClock/V0_17_1/Gen.lean", "tests/roadmap/io-clock/air/0.17.1",
+     ["--namespace", "IoClock.V0_17_1", "--prefix", "ioclock.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/io-clock/IoClock/V0_16_0/Gen.lean", "tests/roadmap/io-clock/air/0.16.0",
+     ["--namespace", "IoClock.V0_16_0", "--prefix", "ioclock.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/cond-cancel/CondCancel/Gen.lean", "tests/roadmap/cond-cancel/air/0.16.0",
      ["--namespace", "CondCancel", "--prefix", "cond_cancel."], "exact"),
     ("tests/roadmap/cond-cancel/CondCancel/Receive.lean", "tests/roadmap/cond-cancel/air-receive/0.17.1",
@@ -267,6 +273,8 @@ FIXTURES = [
      ["--namespace", "Counted", "--prefix", "counted."], "exact"),
     ("tests/roadmap/loop-tactics/search/Search/Gen.lean", "tests/roadmap/loop-tactics/search/air",
      ["--namespace", "Search", "--prefix", "search."], "exact"),
+    ("tests/roadmap/loop-tactics/offer/Offer/Gen.lean", "tests/roadmap/loop-tactics/offer/air",
+     ["--namespace", "Offer", "--prefix", "offer."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
@@ -275,7 +283,8 @@ FIXTURES = [
        ["--namespace", namespace, "--prefix", prefix], "exact")
       for root, namespace, prefix in [("tests/roadmap/loop-tactics/counted", "Counted", "counted."),
                                       ("tests/roadmap/loop-tactics/nested", "Nested", "nested."),
-                                      ("tests/roadmap/loop-tactics/search", "Search", "search.")]
+                                      ("tests/roadmap/loop-tactics/search", "Search", "search."),
+                                      ("tests/roadmap/loop-tactics/offer", "Offer", "offer.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
     # (the list's other Zig versions: the AIR of tests/roadmap/interfaces; a variant with a source
     # of its own has its export in its root)
@@ -337,7 +346,12 @@ FIXTURES = [
      f"tests/roadmap/alloc-translated/air/0.17.1/{prog}-{target}",
      ["--namespace", f"AllocTranslated.{prog.title()}{target.title()}", "--prefix", f"{prog}.",
       "--allocator-model", "translated"], "exact")
-    for prog in ("page", "fba", "arena") for target in ("linux", "macos")
+    for prog in ("page", "seq", "fba", "arena") for target in ("linux", "macos")
+] + [
+    # tests/roadmap/address-reuse/check.sh: workers that free through a function without a sync op.
+    ("tests/roadmap/address-reuse/AddressReuse/Release.lean", "tests/roadmap/address-reuse/air/0.17.1",
+     ["--namespace", "AddressReuse.Release", "--prefix", "release.", "--allocator-model", "translated"],
+     "exact"),
 ] + [
     # tests/roadmap/allocation-policy/check.sh: the Zig 0.17.1 translations (0.16.0's are checked
     # in a check tree).
@@ -710,7 +724,7 @@ def invgen_errors(targets=None, contracts=None):
     for path, root, module, namespace in targets:
         # (a target generated with contracts also reads the module that states them)
         spec, contracts = contracts_of.get(path, (None, []))
-        sources = [invgen["source"](root, module)] + ([invgen["spec_source"](spec)] if spec else [])
+        sources = [invgen["source"](root, module)] + ([invgen["spec_source"](root, spec)] if spec else [])
         try:
             record, body = invgen_record(path)
             generator, inputs = record["generator"], [(name, digest) for name, digest in record["inputs"]]

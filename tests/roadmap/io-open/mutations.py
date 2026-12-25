@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """C14 mutants of std's code over an open `std.Io` (check.sh): the waking operation of `Io.Event`,
 `Io.Condition`, `Io.Semaphore` and `Io.RwLock`, and the read-back of an operation's result in
-`Io.File.writeStreaming` and `readStreaming`.
+`Io.File.writeStreaming` and `readStreaming`, and the index of `writeStreamingAll`'s loop.
 
 `run ROOT` changes one step of a retained 0.17.1 translation (`IoOpen/IoFutex.lean`,
 `IoOpen/IoFile.lean`) per mutant and elaborates the named modules over it. Each must fail, with an
@@ -51,6 +51,10 @@ MUTANTS = {"IoFutex": {
     "io-file-read-checks-other-arm": (
         ("(i16 == Io_OperationTag.file_read_streaming)", "(i16 == Io_OperationTag.file_write_streaming)"),
         {"IoFileSpec": "readStreaming_spec"}),
+    # `writeStreamingAll` goes on from the last count, not from the sum of the counts.
+    "io-file-write-all-forgets-index": (
+        ("let i44 ← Zig.add false i14 v40", "let i44 ← pure v40"),
+        {"IoFileAll": "writeStreamingAll_spec"}),
 }}
 
 

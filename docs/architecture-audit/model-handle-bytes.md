@@ -54,7 +54,8 @@ reads a handle byte (`byteBits`, `Byte.defBits` and the pointer decoders fall th
   `.unspecified`: no invented allocator, `Io` or thread.
 
 Since 2026-12-04 the same byte kind holds the objects that a hand model owns inside the
-program's memory: `.ioGroup` (16 bytes, `std.Io.Group`) and `.future task` (8 bytes, the
+program's memory: `.ioGroup` (16 bytes, `std.Io.Group`; since 2026-12-24 `.ioGroupBusy last` in the
+`token` of a group with tasks) and `.future task` (8 bytes, the
 `any_future` word of `std.Io.Future(T)`); see
 [2026-11-26-std-model-handles.md](2026-11-26-std-model-handles.md) §Resolution.
 

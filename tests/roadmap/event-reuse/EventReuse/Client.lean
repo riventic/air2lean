@@ -64,7 +64,7 @@ theorem add_wp {u : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Re
   simp only [ops_eq F]
   fsym [WP.liftMem_pure (projI (taskOf := taskOf io) _ _) rfl,
     wp_lockT (taskOf := taskOf io) (ioMutex F) rfl rfl io hF hp,
-    wp_unlock (taskOf := taskOf io) (ioMutex F) rfl rfl io hF,
+    wp_unlock (taskOf := taskOf io) (ioMutex F) rfl rfl io hF _ hp,
     wp_set (taskOf := taskOf io) (ioEvent F) io hF rfl hp,
     (fitsL (taskOf := taskOf io)).wp_hold (g' := fun r => gH rp r { ph := .hl }),
     (fitsL (taskOf := taskOf io)).wp_hold (g' := fun r => gH rp r { ph := .un }),
@@ -102,7 +102,7 @@ theorem next_wp {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hpl : rM.Pla
     wp_ewait (taskOf := taskOf io) (ioEvent F) io hF rfl hq hpl,
     wp_isSetT (taskOf := taskOf io) (ioEvent F) rfl ha,
     wp_lockM (taskOf := taskOf io) (ioMutex F) rfl rfl io hF ha hpl,
-    wp_unlock (taskOf := taskOf io) (ioMutex F) rfl rfl io hF hl,
+    wp_unlock (taskOf := taskOf io) (ioMutex F) rfl rfl io hF hl hpl,
     (fitsL (taskOf := taskOf io)).wp_hold (g' := fun r => gH rM r { ph := q₁ }), U_hold]
 
 omit hF [Ext] [StructSite] in

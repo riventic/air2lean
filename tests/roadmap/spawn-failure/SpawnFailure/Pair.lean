@@ -133,6 +133,7 @@ def proto : Proto Tgt Gh where
   init tgt g := match tgt with
     | .writeWorker (x, w) => ∃ r ax, g = .kid r x ax w false ∧
         FCapture.grant (transfer x ax w) (Tgt.captures (.writeWorker (x, w))) r
+    | .writeWorker_task .. => False
   fin g := ∃ r x ax w, g = .kid r x ax w true
   strict := true
   joins g := ∃ r B, g = .main .one r B ∨ g = .main .two r B ∨ g = .main .j1 r B
@@ -329,6 +330,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto v).init tgt g) (u : Thre
     obtain ⟨hlt, b, ho, hxb, hx0, hax, hfl⟩ := kid_facts hi hu hgu
     unfold dispatch
     fsym [writeWorker_spec w hxb hx0 hax, kid_done hi hu hgu, kid_joined hi (hu := hu), Proto.QKid]
+  | writeWorker_task => exact hg.elim
 
 /-! ## `main` -/
 

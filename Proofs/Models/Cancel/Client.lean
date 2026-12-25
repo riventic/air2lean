@@ -51,9 +51,9 @@ open Zig
 
 namespace Cancel
 
-/-- The one spawn target: `worker(io, status, done)`. -/
+/-- The one spawn target: `worker(io, status, done)` as a task of `group`. -/
 inductive Tgt where
-  | worker (status done : Ptr)
+  | worker_task (group status done : Ptr)
 
 variable (F : IoFutexImpl Tgt)
 
@@ -70,7 +70,7 @@ def steps (status done : Ptr) : Nat → Nat → CM Tgt Unit Unit
 def worker (status done : Ptr) : ConcM Tgt Unit := (steps F status done 0 3).run' ()
 
 def dispatch : Tgt → ConcM Tgt Unit
-  | .worker status done => worker F status done
+  | .worker_task group status done => ConcM.groupTask group (worker F status done)
 
 /-- `main`: the result is `(status, done)`. -/
 def cancelClient : ConcM Tgt (BitVec 32 × BitVec 32) :=
@@ -80,7 +80,8 @@ def cancelClient : ConcM Tgt (BitVec 32 × BitVec 32) :=
     let done ← callMC (alloc .heap 4 4)
     callMC (store 4 done (0 : BitVec 32))
     let g ← callMC (alloc .stack 16 8)
-    groupAsyncC g ⟨⟩ (Tgt.worker status done) (worker F status done)
+    callMC (store 8 g IoGroup.init)
+    groupAsyncC g ⟨⟩ (Tgt.worker_task g status done) (worker F status done)
     spinLoopHintC
     groupCancelC g ⟨⟩
     let s ← callMC (load (BitVec 32) 4 status)
