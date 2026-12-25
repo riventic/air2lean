@@ -379,6 +379,12 @@
       "approved": "coordinator 2026-12-24, V02: compares the run of the AIR interpreter with the generated definition in a certificate, as RelR, RelLe and UpToReads; no way to prove a program meets a specification"
     },
     {
+      "name": "NoRet",
+      "module": "ZigLean.Conc.Alone",
+      "status": "target",
+      "approved": "maintainer 2026-12-25 (approval 13: Run, Safe, ThreadFree, NoRet; PRs #1512 and #1516)"
+    },
+    {
       "name": "NodeLayout",
       "module": "ZigLean.Sep.Inv.NodeBump",
       "status": "target",
@@ -463,10 +469,22 @@
       "approved": "maintainer 2026-10-15 (reserved-name spoof fixtures, L7; test-only)"
     },
     {
+      "name": "Run",
+      "module": "ZigLean.Sep.Core.Conc",
+      "status": "target",
+      "approved": "maintainer 2026-12-25 (approval 13: Run, Safe, ThreadFree, NoRet; PRs #1512 and #1516)"
+    },
+    {
       "name": "RwLockImpl",
       "module": "ZigLean.Sep.Sync.RwLockImpl",
       "status": "target",
       "approved": "coordinator 2026-11-07 (maintainer 2026-11-03: *Impl gate released, SemImpl and RwLockImpl built like MutexImpl/CondImpl; hroom premises maintainer 2026-11-06; PR #723)"
+    },
+    {
+      "name": "Safe",
+      "module": "ZigLean.Conc.Logic",
+      "status": "target",
+      "approved": "maintainer 2026-12-25 (approval 13: Run, Safe, ThreadFree, NoRet; PRs #1512 and #1516)"
     },
     {
       "name": "ScPrep",
@@ -535,22 +553,28 @@
       "approved": "coordinator 2026-10-13 (structural gate, engine)"
     },
     {
+      "name": "ThreadFree",
+      "module": "ZigLean.Sep.Core.Seq",
+      "status": "target",
+      "approved": "maintainer 2026-12-25 (approval 13: Run, Safe, ThreadFree, NoRet; PRs #1512 and #1516)"
+    },
+    {
       "name": "ThreadLocal",
       "module": "ZigLean.Sep.Thread.ThreadStep",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
-      "name": "TimerCode",
-      "module": "ZigLean.Sep.Std.ThreadTimer",
-      "status": "target",
-      "approved": "coordinator 2026-12-24, #1414: the program's generated Timer.start/Timer.read with one CTriple contract each, discharged per program by fsym; no new way to prove a program"
-    },
-    {
       "name": "TimedSlot",
       "module": "ZigLean.Sep.Sync.IoSlots",
       "status": "target",
       "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
+    },
+    {
+      "name": "TimerCode",
+      "module": "ZigLean.Sep.Std.ThreadTimer",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, #1414: the program's generated Timer.start/Timer.read with one CTriple contract each, discharged per program by fsym; no new way to prove a program"
     },
     {
       "name": "TwoLock",
