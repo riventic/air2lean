@@ -194,8 +194,7 @@ for v in "${versions[@]}"; do
   # The retained translations are the fresh ones, byte for byte (Lake builds the retained files).
   "$translator" "$dir/air/$v/enc_exactness" -o "$w/Gen.lean" --namespace "EncExactness.$t" --prefix enc_exactness.
   cmp "$w/Gen.lean" "$dir/EncExactness/$t/Gen.lean"
-  # An allocator's `vtable` word (docs/architecture-audit/model-handle-bytes.md): an address, read as
-  # no value.
+  # An allocator's `vtable` word (docs/architecture-audit/model-handle-bytes.md): the vtable's address.
   "$translator" "$dir/air/$v/opaque_bytes" -o "$w/Opaque.lean" \
     --namespace "EncExactness.$t.Opaque" --prefix opaque_bytes. --allocator-model translated
   cmp "$w/Opaque.lean" "$dir/EncExactness/$t/Opaque.lean"

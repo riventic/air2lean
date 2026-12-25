@@ -18,8 +18,8 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 TARGETS = ("wasm32-freestanding", "wasm32-wasi", "x86_64-linux")
-# The AIR directories of pointer_width.zig and reject.zig per exported Zig version (0.16.0 by
-# check.sh --export, the others by exports.json).
+# The AIR directories of pointer_width.zig and reject.zig per exported Zig version
+# (exports.json).
 POINTER_WIDTH = {"0.16.0": "{target}",
                  **{v: "pointer_width/{target}" for v in ("0.17.1", "0.15.2", "0.14.1")}}
 # pointer_width.zig's allocator is an open interface (docs/interfaces.md), as in check.sh.
