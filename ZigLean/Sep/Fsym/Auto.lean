@@ -4957,6 +4957,63 @@ partial def ptrBase (p : Expr) : Expr :=
       p.isAppOfArity `Zig.Ptr.elemSigned 4 || p.isAppOfArity `Zig.Ptr.elemSubSigned 4 then
     ptrBase (p.getArg! 0) else p
 
+/-- The pointer that `p` is a literal number of bytes away from (`Ptr.add`, and `Ptr.elem`/`elemOf` at a
+literal item size and index), and that number. -/
+partial def ptrLitOff (p : Expr) : Expr × Int :=
+  let p := p.consumeMData
+  let item? (size v w : Expr) : Option Int := do
+    return ((← natLit? size) * (← natLit? (mkApp2 (mkConst ``BitVec.toNat) w v)) : Nat)
+  let k? : Option Int :=
+    if p.isAppOfArity ``Zig.Ptr.add 2 then
+      let k := p.appArg!.consumeMData
+      k.int? <|> (if k.isAppOfArity ``Nat.cast 3 then Int.ofNat <$> natLit? k.appArg! else none)
+    else if p.isAppOfArity ``Zig.Ptr.elem 3 then item? (p.getArg! 1) (p.getArg! 2) (mkRawNatLit 64)
+    else if p.isAppOfArity ``Zig.Ptr.elemOf 4 then item? (p.getArg! 1) (p.getArg! 3) (p.getArg! 2)
+    else none
+  match k? with
+  | some k => let (q, j) := ptrLitOff (p.getArg! 0); (q, j + k)
+  | none => (p, 0)
+
+/-- The facts leave the block of the pointer local `p` open, and say nothing that ties it to the pointer
+`q`: apart from its offset (`p.off`), `p` occurs only in facts `p.block = some b` for a block variable `b`,
+and the other pointers that the facts put in the block `b` are open in the same way. Then no fact proves
+`p.block = q.block`. -/
+def openBlock (p q : Expr) : MetaM Bool := do
+  let isVar (e : Expr) := do return e.isFVar && !(← e.fvarId!.isLetVar)
+  unless ← isVar p do return false
+  -- the types of the context without the offsets of pointers
+  let mut facts := #[]
+  for d in ← getLCtx do
+    if d.isImplementationDetail || isJoinHyp d.type then continue
+    let t ← instantiateMVars d.type
+    let t := if let some v := d.value? then mkApp t v else t
+    facts := facts.push <| t.replace fun e =>
+      if e.isAppOfArity ``Zig.Ptr.off 1 && (ptrBase e.appArg!).isFVar then some (mkConst ``Int) else none
+  let mut same := #[p]
+  let mut i := 0
+  while i < same.size do
+    let x := same[i]!
+    i := i + 1
+    if q.containsFVar x.fvarId! then return false
+    for t in facts do
+      unless t.containsFVar x.fvarId! do continue
+      let some (_, l, r) := t.eq? | return false
+      unless l.isAppOfArity ``Zig.Ptr.block 1 && r.isAppOfArity ``Option.some 2 do return false
+      for y in #[ptrBase l.appArg!, r.appArg!.consumeMData] do
+        unless ← isVar y do return false
+        unless same.contains y do same := same.push y
+  return true
+
+/-- The pointers `x` and `y` are not equal, or no fact proves that they are, as their terms show: two
+literal distances from one pointer, or a block that the facts leave open (`openBlock`). -/
+def ptrsApart (x y : Expr) : MetaM Bool := do
+  if x.hasExprMVar || y.hasExprMVar then return false
+  let ((p, i), (q, j)) := (ptrLitOff x, ptrLitOff y)
+  if p == q then return i != j
+  let (p, q) := (ptrBase p, ptrBase q)
+  if p == q then return false
+  openBlock p q <||> openBlock q p
+
 /-- A local declared at `BlockId` (`Nat` behind an `abbrev`: the declared type tells a block
 from a number). -/
 def isBlockVar (b : Expr) : MetaM Bool := do
@@ -5745,6 +5802,8 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) (norm
   let some (ty, x, y) := t.eq? | return false
   if ← withReducibleAndInstances (isDefEq x y) then
     g.assign (← mkEqRefl x); return true
+  -- (most pointers of a state: told apart by their terms, before the facts are searched)
+  if (← whnfR ty).isConstOf ``Zig.Ptr && (← ptrsApart x y) then return false
   -- an equation of the context, either way round
   for d in ← getLCtx do
     if d.isImplementationDetail then continue
@@ -8087,25 +8146,6 @@ def etaTupleArgs (args : Array Expr) (cmd : Expr) : MetaM Bool := do
     unless a.isMVar && ms.contains a.mvarId! do return done
     return (← etaTuple a) || done
 
-/-- **The value types a rule is about**: the first atom `pts q a s` of its precondition `P₀` whose type is
-still unknown and has a premise that no typed value of the state `ats` meets by its type alone, a tagged
-union's (`UnionPayload σ U o s x`: `σ`'s dictionary is `Enc.tagged`). The planner would compare the pointer
-of each value with `q`, by arithmetic where the terms differ, before that premise is read (ledger
-#union-payload-load-first). -/
-def typeMissed? (P₀ : Expr) (args ats : Array Expr) : MetaM (Option Expr) := do
-  let pts? (x : Expr) := if x.isAppOfArity ``Zig.FAssn.up 1 && x.appArg!.isAppOfArity ``Zig.pts 5 then
-    some x.appArg! else none
-  for w in atoms P₀ do
-    let some a := pts? w | continue
-    unless (a.getArg! 0).isMVar do continue
-    let union ← args.anyM fun h => do
-      let t ← instantiateMVars (← inferType h)
-      return t.isAppOfArity ``Zig.UnionPayload 7 && t.getArg! 0 == a.getArg! 0
-    if union && !(← ats.anyM fun x => do
-        let some y := pts? x | return false
-        return (← dictArgs? ``Zig.Enc.tagged 8 (y.getArg! 1)).isSome) then return some w
-  return none
-
 /-- Run `x`; a heartbeat or recursion limit hit inside it (a runtime exception, which no `catch`
 of the walk sees) is reported with `what` (the rule and the command it was trying) and rethrown:
 the limit ends the run, at the step that hit it. -/
@@ -8208,10 +8248,6 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     else
       -- frame inference: each atom of the rule's precondition is an atom of `P`
       let ats := atoms P
-      if let some w ← typeMissed? P₀i args ats then
-        trace[fsym] "rule {rule}: no value of its type for {w}"
-        let (_, missed) ← withPlanNotes (noteWanted w)
-        rollback; notePlan rule missed; return none
       let mut used := Array.replicate ats.size false
       let mut literal := true
       let sLit ← saveState

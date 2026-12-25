@@ -459,9 +459,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   a structure of values; a rule at the generated literal `mem_Alignment.«1»` for a call at the
   `{ bits := 0#6 }` that Zig 0.14.1 computes at run time; regression
   `tests/roadmap/sep-auto/SepAuto/Unify.lean`). A rule about a part of the precondition is framed (the
-  part is matched structurally, the rest is the frame). A rule about a value of a tagged union
-  (`UnionPayload σ …`) is not planned where no typed value of the state has such a type
-  (`typeMissed?`; its atom counts as missed, for the views). Its hypotheses are side goals: blocks
+  part is matched structurally, the rest is the frame). An atom at another pointer
+  is passed over by the pointers' terms (`ptrsApart`): two literal distances from one pointer, or a
+  pointer whose block no fact ties to the other's; only the rest is the arithmetic solver's. So the
+  rules that do not fit a load or a store cost little however many atoms and rules there are
+  (regression `tests/roadmap/sep-auto/SepAuto/PtrApart.lean`). Its hypotheses are side goals: blocks
   (from the context), providers (§Providers, with backtracking) and arithmetic; a side goal that
   is not arithmetic is closed by a hypothesis equal to it **up to arithmetic** in its arguments
   (`I.fits x.toNat 0` by `I.fits (n + 1) 0` with `x.toNat = n + 1`: `congrEq`, function by
