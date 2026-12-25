@@ -1,5 +1,6 @@
 import Air2Lean.InvGenState
 import Air2Lean.InvGenKeep
+import Air2Lean.InvGenRetry
 import Air2Lean.Revision
 
 /-!
@@ -22,7 +23,8 @@ mode (all on the lookup path of `LEAN_PATH`: run it under `lake env` after
 `lake build ZigLean.Sep.Fsym.AutoAll ZigLean.Sep.Core.Cost`). `--spec MODULE FILE` imports a hand-written specification
 module too (its source `FILE` is recorded as an input), and `--contract NAME` names a theorem of
 it, the contract of a function that a loop calls, or a definition: a list node's assertion or a condition
-on a loop's parameters (`Air2Lean/InvGenKeep.lean`). With contracts, the output holds the loops that
+on a loop's parameters (`Air2Lean/InvGenKeep.lean`), or the statement of a function that runs a loop
+(`Air2Lean/InvGenRetry.lean`). With contracts, the output holds the loops that
 use one of them (the others are in the module's file generated without contracts). It reads the module's loops and
 allocator states (`Air2Lean.InvGen.statesOf`), and writes the generated
 invariants and measures (`Air2Lean.InvGen.generate`) to `-o FILE` (default: stdout). The first line records the generator's revision (`translator_revision%`: this
@@ -102,7 +104,7 @@ unsafe def main (argv : List String) : IO UInt32 := do
             Air2Lean.InvGen.statesOf module.toName ns.toName pointees else pure #[]
         Air2Lean.InvGen.generate module.toName ns.toName generatorRecord (Json.arr inputs)
           specNames (contracts.map fun (c : String) => c.toName) fingerprints pointees states
-          #[Air2Lean.InvGen.keepFamily, Air2Lean.InvGen.offerFamily]).run'.toIO
+          #[Air2Lean.InvGen.retryFamily, Air2Lean.InvGen.keepFamily, Air2Lean.InvGen.offerFamily]).run'.toIO
         { fileName := "<air2lean-invgen>", fileMap := default } { env }
     for (item, why) in skipped do
       IO.eprintln s!"air2lean-invgen: {item}: no invariant: {why}"

@@ -931,6 +931,37 @@ library's `NodeLayout.Search` with its two updates are deleted; and `tests/roadm
 (`keep.zig`: the last node, the largest item, the best fit with its predecessor, which `take` unlinks; two
 loops outside the family; mutants of the invariants).
 
+### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
+
+A loop of the family is `while (true)` around an attempt that returns when it succeeds and goes round
+again when it does not. Each iteration starts from the state that the function starts from, and each exit
+is the function's return. So the invariant and the exit post come from **the function's statement**: a
+definition `params → Prop` that says a triple about the function (`--contract`; the generator does not need
+its proof). The family (`Air2Lean/InvGenRetry.lean`) names no function, allocator or local:
+
+* the invariant is the statement's precondition. The generator opens it one definition at a time, by `fsym`'s own
+  step (`Zig.Auto.unfold1`, so an `@[fsym_atom]` stays closed), until every local that the function loads before the
+  loop equals an existential of its type. Which one is tried, not guessed from a name;
+* a local that the loop assigns and that starts with a constant or a parameter keeps that value if the walk
+  proves it (else the fact is left out and named in `pruned`), and one that the loop does not assign keeps its value from
+  the entry;
+* a variable of the statement that only the precondition names, such as the old link of a node that every
+  attempt writes, is an existential;
+* the exit post is the statement's postcondition at the value returned.
+
+The check is the walk of the whole function against the statement. For a member of a recursive group (the arena's
+`alloc`, whose child can be another arena) the generator does not have the contracts that the calls in the body
+need. It then walks the entry and the return with the loop's triple as a hypothesis, and the record says so
+(`unwalked`): the step is proved in the module, and an invariant that is not inductive fails there.
+
+Outside the family, each with its reason: a function whose loop does not start from the statement's state,
+a loop whose iterations change what the postcondition names, a statement of total correctness (a loop that
+tries again has no measure), a loop reached with arguments that the parameters do not determine.
+
+Clients: the arena's `alloc` (`ArenaSpecFixed/SearchInv.lean`, statement `AllocStmt` in `SearchSpec.lean`), where
+`Inv31` is deleted; and `tests/roadmap/loop-tactics/retry` (`retry.zig`: a counter with a limit, a push whose weak
+exchange may fail every time, a loop outside the family; mutants of the invariants).
+
 ### Implemented: the credit mode (a second invariant per loop body)
 
 A statement with an exact step count (`sum_exact`, `freeAll_exact`) walks its loop while paying
@@ -1222,6 +1253,7 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 | `tests/roadmap/loop-tactics/search` (`Proof.lean`, 13 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/offer` (`OfferSpec.lean`, `Proof.lean`, 7 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/keep` (`KeepSpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/retry` (`RetrySpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout` |
 
 The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other

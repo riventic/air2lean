@@ -279,6 +279,8 @@ FIXTURES = [
      ["--namespace", "Offer", "--prefix", "offer."], "exact"),
     ("tests/roadmap/loop-tactics/keep/Keep/Gen.lean", "tests/roadmap/loop-tactics/keep/air",
      ["--namespace", "Keep", "--prefix", "keep."], "exact"),
+    ("tests/roadmap/loop-tactics/retry/Retry/Gen.lean", "tests/roadmap/loop-tactics/retry/air",
+     ["--namespace", "Retry", "--prefix", "retry."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
@@ -289,7 +291,8 @@ FIXTURES = [
                                       ("tests/roadmap/loop-tactics/nested", "Nested", "nested."),
                                       ("tests/roadmap/loop-tactics/search", "Search", "search."),
                                       ("tests/roadmap/loop-tactics/offer", "Offer", "offer."),
-                                      ("tests/roadmap/loop-tactics/keep", "Keep", "keep.")]
+                                      ("tests/roadmap/loop-tactics/keep", "Keep", "keep."),
+                                      ("tests/roadmap/loop-tactics/retry", "Retry", "retry.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
     # (the list's other Zig versions: the AIR of tests/roadmap/interfaces; a variant with a source
     # of its own has its export in its root)

@@ -4927,6 +4927,12 @@
         {"name": "keep-emptiness-dropped", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
         {"name": "keep-key-start", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
         {"name": "keep-known-dropped", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
+        {"name": "retry-count-untied", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-exit-count", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-top-untied", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-other-tie", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-undefined-top", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-exit-stack", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
         {"name": "relation", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-sum", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
@@ -4947,7 +4953,9 @@
         {"name": "arena-alloc-free-node-short", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-search-prev-stale", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-search-prev-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-search-chosen-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
+        {"name": "arena-search-chosen-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-retry-first-untied", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-retry-node-unknown", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
       ],
       "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc)."
     },

@@ -52,4 +52,9 @@ abbrev listed (CI : ChildAlloc) : Ptr → ChildNode → Option Ptr → FAssn := 
 /-- The request `p1` at the alignment `p2` lies within the address space, with the padding. -/
 def Fits (p1 : BitVec 64) (p2 : mem_Alignment) : Prop := p1.toNat + 2 ^ p2.bits.toNat < 2 ^ 64
 
+/-- **`alloc`'s statement** (`AllocCt`, proved as `alloc_ct`), over the child's tables. The generator reads the
+state at the top of `alloc`'s loop off it. -/
+abbrev AllocStmt (tables : AllocTables Tgt) : Prop :=
+  AllocCt tables fun ctx len k ra => heap_ArenaAllocator_alloc ctx len ⟨BitVec.ofNat 6 k⟩ ra
+
 end AllocArena.ArenaSpecFixed

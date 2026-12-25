@@ -60,6 +60,10 @@ structure Run where
   anyCmd : Bool := false
   /-- The opaque commands: the unknown result and the command. -/
   cmds : Array (Expr × Expr) := #[]
+  /-- The body of the loop at which the run ends. -/
+  stop? : Option Name := none
+  /-- The run has reached that loop: its body's arguments there. -/
+  entry? : Option (Array Expr) := none
   deriving Inhabited
 
 /-- `r` with the unknown `m` as `v`. -/
@@ -121,7 +125,8 @@ partial def steps (contracts : Array (Name × Name)) (e : Expr) (r : Run) : Meta
     (← casesOf m).flatMapM fun v =>
       steps contracts (e.replace fun x => if x == m then some v else none) (r.subst m v)
   match f, args.size with
-  | ``Bind.bind, 6 => (← steps contracts args[4]! r).flatMapM fun r => steps contracts (mkApp args[5]! r.res) r
+  | ``Bind.bind, 6 => (← steps contracts args[4]! r).flatMapM fun r =>
+      if r.entry?.isSome then return #[r] else steps contracts (mkApp args[5]! r.res) r
   | ``Pure.pure, 4 => ret args[3]!
   | ``MonadState.get, 3 => ret r.locals
   | ``modify, 4 => return #[{ r with locals := ← norm (.app args[3]! r.locals), res := unit }]
@@ -157,7 +162,11 @@ partial def steps (contracts : Array (Name × Name)) (e : Expr) (r : Run) : Meta
     else if v.isAppOfArity ``Except.ok 3 then return #[]
     else throwError "the error of a result that no `match` tests: {v}"
   | ``MonadExcept.throw, _ | ``throwThe, _ => return #[]
-  | `Zig.loop, _ => throwError "an inner loop"
+  | `Zig.loop, _ =>
+    let some body := args[5]? | throwError "a partly applied loop"
+    if r.stop?.isSome && r.stop? == body.getAppFn.constName? then
+      return #[{ r with entry? := some (← body.getAppArgs.mapM (norm ·)) }]
+    throwError "an inner loop"
   | _, _ =>
     if let some (_, rule) := contracts.find? (·.1 == f) then
       if r.call?.isSome then throwError "an iteration with two calls by the given contracts"

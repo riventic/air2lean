@@ -272,6 +272,72 @@ theorem seg_after {x : Option Ptr} {ns : List ChildNode} {r : Res} (h : listSeg 
       | cons nd ns => obtain ⟨p, _, h⟩ := h; cases (sep_lift.mp h).1
     | some G => exact ⟨G, sep_lift.mpr ⟨rfl, ns, sep_lift.mpr ⟨hL, h⟩⟩⟩
 
+/-- A list with a capacity (`ChainC`) as a segment, for a walk of it. -/
+theorem chainC_seg {x : Option Ptr} {c : Nat} {r : Res} (h : Y.ChainC CI x c r) :
+    (FAssn.ex fun ns => listSeg (Y.WholeAt CI) x none ns) r := by
+  obtain ⟨ns, h⟩ := h
+  have h := (sep_lift.mp h).2
+  rw [chain_seg] at h
+  exact ⟨ns, h⟩
+
+variable (Y CI) in
+/-- **A list with a chosen node**: the nodes before the node `nd` at `B` (the last of them `p`), that node, open,
+and the nodes after it (the last of them `z`). -/
+def Found (F B : Ptr) (nd : ChildNode) (p z nxt : Option Ptr) : FAssn :=
+  Y.Before CI F B p ⋆ (Y.NodeAt CI B nd nxt ⋆ Y.After CI nxt z)
+
+/-- The list with the chosen node by its ends: the last node is `z`, or the chosen one if there is none after it. -/
+theorem found_ends {F B L : Ptr} {nd : ChildNode} {p z nxt : Option Ptr} {r : Res} (hL : z.or (some nd.N) = some L)
+    (h : Y.Found CI F B nd p z nxt r) : Y.Ends CI F L none r := by
+  obtain rfl : nd.N = B := by obtain ⟨_, _, -, -, -, ⟨_, _, -, -, h, -⟩⟩ := h; exact wholeAt_N _ h
+  have h : (Y.Before CI F nd.N p ⋆ Y.Ends CI nd.N L none) r := by
+    refine sep_mono_right (fun _ h => ?_) h
+    have hw : ∀ {x r}, Y.WholeAt CI nd.N nd x r → Y.Ends CI nd.N nd.N x r := fun h =>
+      ends_last.mpr ⟨[], _, sep_comm (sep_lift.mpr ⟨rfl, h⟩)⟩
+    cases z with
+    | none =>
+      obtain ⟨rfl, h'⟩ := sep_lift.mp (sep_comm h)
+      cases hL
+      exact hw h'
+    | some z =>
+      obtain ⟨G, h⟩ := sep_exR h
+      obtain ⟨rfl, h'⟩ := sep_lift.mp (of_eq (Q := ⟪nxt = some G⟫ ⋆ (Y.WholeAt CI nd.N nd nxt ⋆
+        Y.Ends CI G z none)) (by rw [show Y.WholeAt CI nd.N = Y.NodeAt CI nd.N from rfl]; ac_rfl) h)
+      cases hL
+      exact ends_join (sep_mono_left (fun _ => hw) h')
+  cases p with
+  | none =>
+    obtain ⟨e, h'⟩ := sep_lift.mp h
+    exact e ▸ h'
+  | some p => exact ends_join h
+
+/-- **A store of a whole node's link**, for every layout. -/
+theorem wholeAt_storeNext (N : Ptr) (nd : ChildNode) (q x : Option Ptr) :
+    FTTotalTriple (Y.WholeAt CI N nd q) (Zig.store (α := Option Ptr) 8 (N.add Y.link) x) (fun _ => Y.WholeAt CI N nd x) := by
+  refine FTTotalTriple.ex fun i => FTTotalTriple.ex fun buf => FTTotalTriple.lift fun hf => ?_
+  obtain ⟨rfl, -, -⟩ := id hf
+  let RG := fun v : Option Ptr => up (regionIn (nd.N.add Y.link) nd.A nd.S nd.K 8 (Enc.encode v))
+  let R := Y.words nd.N nd.sz i ⋆ ((CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q ⋆ pshare nd.N nd.q (nd.N.off.toNat + nd.sz) CI.tag) ⋆
+    (up (regionIn (nd.N.add Y.hdr) nd.A nd.S nd.K 1 buf) ⋆ pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + nd.sz) CI.tag))
+  have hs : ∀ v : Option Ptr, (Enc.encode v).size = 8 := fun v => LawfulEnc.size_encode _
+  have ht : FTTotalTriple (RG q) (Zig.store (α := Option Ptr) 8 (nd.N.add Y.link) x) (fun _ => RG x) := by
+    refine FTTotalTriple.conseq (P := ⟪(nd.A + (nd.N.add Y.link).off.toNat) % 8 = 0⟫ ⋆ RG q) (Q := fun _ => RG x)
+      (FTTotalTriple.lift fun hA => ?_) (fun _ h => sep_lift.mpr ⟨?_, h⟩) fun _ _ h => h
+    · refine FTTotalTriple.ofSeq ((FTotalTriple.region_storeAll x (by decide) hA).conseq
+        (fun _ h => ⟨_, sep_lift.mpr ⟨hs q, h⟩⟩) fun _ _ h => h) (ThreadLocal.store ?_)
+      exact OwnsPtr.regionIn_in rfl (Int.le_refl _) (by rw [hs, hs]; omega)
+    · exact h.1.1
+  refine (ht.frame (R := R)).conseq (fun _ h => of_eq (by simp only [RG, R]; ac_rfl) h) fun _ _ h =>
+    ⟨i, buf, sep_lift.mpr ⟨hf, of_eq (by simp only [RG, R]; ac_rfl) h⟩⟩
+
+/-- **A store of a list's last link**, for every layout. -/
+theorem ends_storeNext (F L : Ptr) (q x : Option Ptr) :
+    FTTotalTriple (Y.Ends CI F L q) (Zig.store (α := Option Ptr) 8 (L.add Y.link) x) (fun _ => Y.Ends CI F L x) :=
+  FTTotalTriple.conseq (P := FAssn.ex fun m : List ChildNode => FAssn.ex fun z : ChildNode =>
+      Y.WholeAt CI L z q ⋆ listSeg (Y.WholeAt CI) (some F) (some L) m)
+    (FTTotalTriple.ex fun m => FTTotalTriple.ex fun z => ((wholeAt_storeNext L z q x).frame).conseq (fun _ h => h)
+      fun _ _ h => ends_last.mpr ⟨m, z, h⟩) (fun _ h => ends_last.mp h) fun _ _ h => h
+
 end NodeLayout
 
 end Zig
