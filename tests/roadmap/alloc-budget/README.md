@@ -16,10 +16,14 @@ over every child and the closed program for every environment.
 | `AllocBudget/Fba.lean` | the translated `FixedBufferAllocator` as a child (`fba`, `fba_spec`) |
 | `AllocBudget/Client.lean` | `client_spec`: the client over every allocator that meets the contract |
 | `AllocBudget/Start.lean` | `client_start`: the program from its start memory, with no allocator assumed |
+| `AllocBudget/Total.lean` | the entries return: the statements of `Spec.lean` with the child's deadline (`cAllocSpec_total`, `fallocSpec_total : FAllocSpec FLogic.total`) |
+| `AllocBudget/ClientTotal.lean` | the client returns, over every allocator whose entries do (`client_total`, `client_solo_total`) |
+| `AllocBudget/StartTotal.lean` | `client_start_total`: the program returns from its start memory with a stack budget |
+| `AllocBudget/Retry.lean` | an `alloc` that retries for ever meets the partial contract (`retry_partial`) and no total one (`retry_not_total`) |
 | `AllocBudget/Admission.lean` | the creation precondition holds in a real state |
 | `AllocBudget/Eval.lean` | the translated program evaluates to `expected.txt` |
 | `AllocBudget/Neg.lean` | wrong clients, run in the kernel: a block given to the wrong allocator (both ways), a use after free; and a refusal that changes nothing |
-| `mutant.sh` | four mutants of the entries that `Spec.lean` rejects |
+| `mutant.sh` | four mutants of the entries that `Spec.lean` rejects, and one that retries for ever, which `Total.lean` rejects |
 | `native.zig`, `expected.txt` | the native run (`check.sh` with `AIR2LEAN_NATIVE_ZIG`) |
 
 ```sh
@@ -28,8 +32,25 @@ bash tests/roadmap/alloc-budget/check.sh
 AIR2LEAN_NATIVE_ZIG=/path/to/zig bash tests/roadmap/alloc-budget/check.sh   # also native, any supported version
 ```
 
-`client_start` is partial correctness: a run that ends returns the client's sum or `1000`, or stops
-with a stack overflow.
+## Partial and total
+
+The calls through a vtable make every entry a concurrent function, whose triple (`CTriple`) is partial
+correctness. The total statement is the same triple of the program with a deadline
+(`Zig.ConcM.deadline`): a run that has not returned after `d` stops counts as a failure. The total
+contract is `CAllocSpec` of the entries with a deadline, and both contracts are proved for every child
+that meets the same one:
+
+* `cAllocSpec` says nothing about termination and asks nothing of the child about it. `client_start`: from
+  the start memory, a run that ends returns the client's sum or `1000`, or stops with a stack overflow.
+* `cAllocSpec_total`: over a child that returns within `d` stops, `Budget` does too. The translated
+  `FixedBufferAllocator` returns without a stop (`fba_spec_total`; `fba_spec` follows from it).
+  `client_start_total`: from the start memory with a stack budget that covers what the program pushes
+  (`need`), the run returns the sum or `1000`, at every depth of the reading. The budget is part of the
+  statement because without one no assertion says that the address space has room for a stack slot
+  (STK-01).
+
+Both are proved because the partial statements do not follow from the total ones: they also hold over a
+child that need not terminate, such as the environment's.
 
 ## Every Zig version
 

@@ -508,16 +508,40 @@ structure Bk where
   L : Expr
   thr : Bool := false
   err : Bool := false
+  /-- `CTriple P (c.deadline d) Q` (`Core/Deadline.lean`): `(Tgt, d)`; `L` is then `DLine.mk Tgt d`,
+  and the goal's program is `c`. -/
+  dl : Option (Expr × Expr) := none
   deriving Inhabited, BEq
+
+/-- A field of a literal `DLine`, reduced: a goal that a rule of `D` leaves has its deadline so. -/
+partial def dlineField (e : Expr) : Expr :=
+  let field? (l : Expr) (i : Nat) :=
+    if l.isAppOfArity ``DLine.mk 2 then some (dlineField (l.getArg! i)) else none
+  let r? := match e.consumeMData with
+    | .proj ``DLine i l => field? l.consumeMData i
+    | e =>
+      if e.isAppOfArity ``DLine.Tgt 1 then field? e.appArg!.consumeMData 0
+      else if e.isAppOfArity ``DLine.stops 1 then field? e.appArg!.consumeMData 1
+      else none
+  r?.getD e
+
+/-- The backend of a call with the deadline `d`. -/
+def Bk.deadline (tgt d : Expr) : Bk :=
+  let (tgt, d) := (dlineField tgt, dlineField d)
+  { conc := true, L := mkApp2 (mkConst ``DLine.mk) tgt d, dl := some (tgt, d) }
+
+/-- The target type of a call's backend. -/
+def Bk.tgt (B : Bk) : Expr := (B.dl.map (·.1)).getD B.L
 
 /-- Partial correctness: partial (`FTriple`, `FTTriple`) rules apply too. -/
 def Bk.part (B : Bk) : Bool :=
-  B.conc || B.L.isConstOf ``FLogic.partial || B.L.isConstOf ``TLogic.partial
+  B.conc && B.dl.isNone || B.L.isConstOf ``FLogic.partial || B.L.isConstOf ``TLogic.partial
 
 /-- The backend's version of a structural lemma of `AutoRules.lean` (`C.n` for `CTriple`, `Th.n`
 for a thread logic, with the same arguments). -/
 def Bk.nm (B : Bk) (n : Name) : Name :=
-  if B.conc then n.getPrefix ++ `C ++ .mkSimple n.getString!
+  if B.dl.isSome then n.getPrefix ++ `D ++ .mkSimple n.getString!
+  else if B.conc then n.getPrefix ++ `C ++ .mkSimple n.getString!
   else if B.thr then n.getPrefix ++ `Th ++ .mkSimple n.getString!
   else if B.err then n.getPrefix ++ `Er ++ .mkSimple n.getString!
   else n
@@ -532,6 +556,9 @@ def view (g : MVarId) : MetaM (MVarId × Bk × Expr × Expr × Expr × Expr) := 
       (``TLogic.T, false, true, false), (``FErrTriple, false, false, true)] do
     if t.isAppOfArity T 5 then
       let a := t.getAppArgs
+      if conc && a[3]!.consumeMData.isAppOfArity ``ConcM.deadline 4 then
+        let x := a[3]!.consumeMData
+        return (g, .deadline a[0]! (x.getArg! 2), a[1]!, a[2]!, (x.getArg! 3).consumeMData, a[4]!)
       return (g, { conc, L := a[0]!, thr, err }, a[1]!, a[2]!, a[3]!.consumeMData, a[4]!)
   for (k, T, L, thr) in [(``FTotalTriple, ``FLogic.T, ``FLogic.total, false),
       (``FTriple, ``FLogic.T, ``FLogic.partial, false), (``FTTotalTriple, ``TLogic.T, ``TLogic.total, true),
@@ -545,6 +572,9 @@ def view (g : MVarId) : MetaM (MVarId × Bk × Expr × Expr × Expr × Expr) := 
     TLogic.T or FErrTriple goal{indentExpr t}"
 
 def mkT (B : Bk) (α P c Q : Expr) : Expr :=
+  if let some (tgt, d) := B.dl then
+    mkAppN (mkConst ``CTriple) #[tgt, α, P, mkApp4 (mkConst ``ConcM.deadline) tgt α d c, Q]
+  else
   mkAppN (mkConst (if B.conc then ``CTriple else if B.thr then ``TLogic.T
       else if B.err then ``FErrTriple else ``FLogic.T))
     #[B.L, α, P, c, Q]
@@ -8174,6 +8204,42 @@ def reportLimit {α : Type} (what : MessageData) (x : TacticM α) : TacticM α :
       logError m!"fsym: {if ex.isMaxHeartbeat then "heartbeat" else "recursion depth"} limit in {what}"
     throw ex
 
+/-- `k * e` added to the sum `acc`: a literal, and the other terms with their literal factors. -/
+partial def sumForm (e : Expr) (k : Nat := 1) (acc : Nat × Array (Expr × Nat) := (0, #[])) :
+    MetaM (Nat × Array (Expr × Nat)) := do
+  let e := e.consumeMData
+  if let some n ← evalNat e then return (acc.1 + k * n, acc.2)
+  let term := match acc.2.findIdx? (·.1 == e) with
+    | some i => (acc.1, acc.2.modify i fun (t, n) => (t, n + k))
+    | none => (acc.1, acc.2.push (e, k))
+  match e.getAppFnArgs with
+  | (``HAdd.hAdd, #[_, _, _, _, a, b]) => sumForm b k (← sumForm a k acc)
+  | (``HMul.hMul, #[_, _, _, _, a, b]) =>
+    if let some n ← evalNat a then sumForm b (k * n) acc
+    else if let some n ← evalNat b then sumForm a (k * n) acc
+    else return term
+  | _ => return term
+
+/-- The stops `d₁` of a deadline `d` that a command takes, the rest `d₂`, and `d₁ + d₂ = d`. Both are
+read as sums, so a caller's `5 * d` pays for five calls of a callee with the deadline `d`. -/
+def splitDeadline (d₁ d : Expr) : MetaM (Option (Expr × Expr)) := do
+  let d₁ ← instantiateMVars d₁
+  if let (some a, some b) := (← evalNat d₁, ← evalNat d) then
+    if a ≤ b then return some (mkNatLit (b - a), ← mkEqRefl d) else return none
+  let (a, ts₁) ← sumForm d₁
+  let (b, ts) ← sumForm d
+  unless a ≤ b && ts₁.all fun (t, n) => ts.any fun (t', m) => t == t' && n ≤ m do return none
+  let mut rest := mkNatLit (b - a)
+  for (t, m) in ts do
+    let n := (ts₁.find? (·.1 == t)).elim 0 (·.2)
+    if n < m then
+      rest ← mkAppM ``HAdd.hAdd #[← mkAppM ``HMul.hMul #[mkNatLit (m - n), t], rest]
+  let some hd ← omegaRaw #[] (← mkEq (← mkAppM ``HAdd.hAdd #[d₁, rest]) d) | return none
+  return some (rest, hd)
+
+/-- A stop of a call that one thread answers itself. -/
+def isStop (x : Expr) : Bool := x.isAppOfArity ``ConcM.sync 2 || x.isAppOfArity ``ConcM.yield 1
+
 /-- Try a rule on the command `x` of `x >>= f`. Returns the continuation goal and side goals.
 A sequential rule is total (`FTotalTriple`, every backend) or partial (`FTriple`, the partial
 backends); in the concurrent backend it executes a `ConcM.liftMem c` command (about `c`), and a
@@ -8192,6 +8258,13 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let concl ← whnfR concl
     let some (kind, cmd) := ruleConcl? concl | do
       trace[fsym] "rule {rule}: not a triple {concl}"; rollback; return none
+    -- a rule about a callee with a deadline of its own, in a goal with one; a rule about any
+    -- other concurrent command than a stop says nothing about its termination (an entry of a table
+    -- with deadlines, `CVTable.deadline`, reduces to one)
+    let cmd' ← if L.dl.isSome then whnfR cmd else pure cmd
+    let (cmd, own?) := if cmd'.isAppOfArity ``ConcM.deadline 4
+      then (cmd'.getArg! 3, some (cmd'.getArg! 2)) else (cmd, none)
+    if own?.isSome != (L.dl.isSome && kind == ``CTriple && !isStop x) then rollback; return none
     let rawCmd := cmd
     let cmdView ← if recCmd then recCommandView cmd else pure ({ expr := cmd } : Simp.Result)
     let cmd ← if recCmd then reduceCtorProjs cmdView.expr else pure cmd
@@ -8218,6 +8291,7 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let target? : Option Expr :=
       if kind == ``CTriple then (if L.conc && (memCmd? x).isNone then some x else none)
       else if isThreadKind kind && !(L.thr || L.conc) then none
+      else if L.dl.isSome && (kind == ``FTriple || kind == ``FTTriple) then none
       else if L.conc then memCmd? x
       else if (kind == ``FTriple || kind == ``FTTriple) && !L.part then none
       else some x
@@ -8340,7 +8414,7 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let P₀ ← normNatLits (← instantiateMVars P₀)
     -- the rule in the backend's kind: `FTotalTriple` (sequential, total), `FTriple` (`P.step`,
     -- `C.step`), `CTriple` (`C.stepC`) or `FErrTriple` (`Er.stepE`)
-    if L.conc && kind == ``FTotalTriple then
+    if L.conc && L.dl.isNone && kind == ``FTotalTriple then
       r ← mkAppM ``FTotalTriple.toPartial #[r]; kind := ``FTriple
     -- the sequential rule of a local command as a thread's rule (`ofSeq`)
     if let some hl := local? then
@@ -8348,10 +8422,12 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
         else (``FTTotalTriple.ofSeq, ``FTTotalTriple)
       r ← mkAppM ofSeq #[r, ← instantiateMVars hl]; kind := k'
     -- a call (`CTriple`) is partial correctness: its steps are partial thread rules
-    if L.conc && kind == ``FTTotalTriple then
+    if L.conc && L.dl.isNone && kind == ``FTTotalTriple then
       r ← mkAppM ``FTTotalTriple.toPartial #[r]; kind := ``FTTriple
     let (stepN, stepAllN) :=
-      if kind == ``CTriple then (``C.stepC, ``C.stepAllC)
+      if L.dl.isSome then
+        (if kind == ``CTriple then (``D.stepC, ``D.stepAllC) else (``D.step, ``D.stepAll))
+      else if kind == ``CTriple then (``C.stepC, ``C.stepAllC)
       else if L.conc then (``C.step, ``C.stepAll)
       else if L.thr then
         (if kind == ``FTTriple then (``Th.P.step, ``Th.P.stepAll) else (``Th.step, ``Th.stepAll))
@@ -8359,9 +8435,22 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
         (if kind == ``FErrTriple then (``Er.stepE, ``Er.stepAllE) else (``Er.step, ``Er.stepAll))
       else if kind == ``FTriple then (``P.step, ``P.stepAll)
       else (``step, ``stepAll)
+    -- the stops that a concurrent command takes of the deadline
+    let mut Lk := L
+    let mut dArgs : Array (Option Expr) := #[]
+    if let some (tgt, d) := L.dl then
+      if kind == ``CTriple then
+        let d₁ ← own?.getDM (pure (mkNatLit 1))
+        let some (d₂, hd) ← splitDeadline d₁ d | do
+          trace[fsym] "rule {rule}: no stop of the deadline {d} is left"; rollback; return none
+        Lk := .deadline tgt d₂
+        dArgs := #[some (← instantiateMVars d₁), some d₂, some hd]
+        if own?.isNone then
+          r ← if x.isAppOfArity ``ConcM.yield 1 then mkAppOptM ``D.of_yield #[tgt, none, none, r]
+            else mkAppOptM ``D.of_stop #[tgt, x.appArg!, none, none, r]
     let kTy ← withLocalDeclD `v β fun v => do
       let pre := if whole then mkApp Q₀ v |>.headBeta else mkSep (mkApp Q₀ v |>.headBeta) R
-      mkForallFVars #[v] (mkT L α pre (mkApp f v).headBeta Q)
+      mkForallFVars #[v] (mkT Lk α pre (mkApp f v).headBeta Q)
     let k ← mkFreshExprSyntheticOpaqueMVar kTy
     if kind == ``FLogic.T then
       -- The contract is already in this logic. It need not prove total correctness.
@@ -8377,17 +8466,17 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     else if let some hE := planned then
       let Q₀R ← withLocalDeclD `v β fun v => do mkLambdaFVars #[v] (mkSep (mkApp Q₀ v).headBeta R)
       let fr ← if kind == ``CTriple || kind == ``FErrTriple then
-          mkAppOptM (kind ++ `frame) #[none, none, P₀, R, Q₀, tx, r]
+          mkAppOptM (kind ++ `frame) #[none, none, P₀, R, Q₀, if L.dl.isSome then none else tx, r]
         else mkAppOptM (kind ++ `frame) #[none, P₀, R, Q₀, tx, r]
       let r' ← mkAppM (kind ++ `eupd) #[hE, fr]
-      g.assign (← mkAppOptM stepAllN #[L.L, β, α, P, Q, tx, f, Q₀R, r', k])
+      g.assign (← mkAppOptM stepAllN (#[some L.L, β, α, P, Q, tx, f, Q₀R] ++ dArgs ++ #[some r', some k]))
     else if whole then
-      g.assign (← mkAppOptM stepAllN #[L.L, β, α, P, Q, tx, f, Q₀, r, k])
+      g.assign (← mkAppOptM stepAllN (#[some L.L, β, α, P, Q, tx, f, Q₀] ++ dArgs ++ #[some r, some k]))
     else
       let e ← acEq P (mkSep P₀ R)
       let g2 ← mkFreshExprSyntheticOpaqueMVar (mkT L α (mkSep P₀ R) (← mkAppM ``Bind.bind #[x, f]) Q)
       g.assign (← mkAppOptM (L.nm ``pre_eq) #[L.L, α, P, mkSep P₀ R, Q, none, e, g2])
-      g2.mvarId!.assign (← mkAppOptM stepN #[L.L, β, α, P₀, R, Q, tx, f, Q₀, r, k])
+      g2.mvarId!.assign (← mkAppOptM stepN (#[some L.L, β, α, P₀, R, Q, tx, f, Q₀] ++ dArgs ++ #[some r, some k]))
     let n := match f.consumeMData with | .lam n .. => n | _ => `v
     let (_, k') ← k.mvarId!.intro n
     Report.record g left "side_condition_not_proved" "rule_premise" (some x) (some rule)
@@ -8409,7 +8498,7 @@ def tryBindRule (g : MVarId) (rule : Expr) : TacticM (Option (List MVarId × Lis
   let s ← saveState
   try
     let (_, L, α, P, c, Q) ← view g
-    unless L.conc do s.restore; return none
+    unless L.conc && L.dl.isNone do s.restore; return none
     let (args, _, concl) ← forallMetaTelescope (← inferType rule)
     let concl ← whnfR concl
     let some (kind, cmd) := ruleConcl? concl | s.restore; return none
@@ -10082,9 +10171,11 @@ def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) (lifted := 
     else if L.L.isConstOf ``TLogic.partial then some ``FTTriple.liftLoop
     else none
   else if mode == .credits then
-    if L.conc then some `Zig.CTriple.loop_exact
+    if L.dl.isSome then none
+    else if L.conc then some `Zig.CTriple.loop_exact
     else if L.L.isConstOf ``FLogic.total then some `Zig.FTotalTriple.loop_exact
     else none
+  else if L.dl.isSome then none
   else if L.conc then some ``CTriple.loop
   else if L.L.isConstOf ``FLogic.total then
     some (if ghost then ``FTotalTriple.loop_ghost_ex else ``FTotalTriple.loop_measure)
@@ -10930,7 +11021,7 @@ partial def indirectWalk (g : MVarId) (L : Bk) (α P c Q x : Expr) (user : Array
       | none => (·.appArg!) <$> inferType e
     rewriteCmd g L α P Q c x { expr := x', proof? := some e }
   if arms.isAppOfArity ``List.nil 1 then
-    let e ← mkAppOptM ``C.callIndirect_nil #[L.L, β, fp, d]
+    let e ← mkAppOptM ``C.callIndirect_nil #[L.tgt, β, fp, d]
     return ← walk (← byEq g e) user extra (fuel - 1)
   unless arms.isAppOfArity ``List.cons 3 do
     return ← Report.leave g [g] "indirect_targets_not_literal" "program" (some x)
@@ -10938,20 +11029,20 @@ partial def indirectWalk (g : MVarId) (L : Bk) (α P c Q x : Expr) (user : Array
   let rest := arms.getArg! 2
   let (p, y) := (hd.getArg! 2, hd.getArg! 3)
   if let some h ← proveEq fp p then
-    let e ← mkAppOptM ``C.callIndirect_pos #[L.L, β, fp, p, y, d, rest, h]
+    let e ← mkAppOptM ``C.callIndirect_pos #[L.tgt, β, fp, p, y, d, rest, h]
     return ← walk (← byEq g e y) user extra (fuel - 1)
   let eqT ← mkEq fp p
   -- `f ≠ p` (a pointer literal of another function, or by the facts)
   let hn ← mkFreshExprMVar (mkNot eqT)
   if ← arith hn.mvarId! (quick := true) <||> closeWith hn.mvarId! (← `(tactic| decide)) then
-    let e ← mkAppOptM ``C.callIndirect_neg #[L.L, β, fp, p, y, d, rest, ← instantiateMVars hn]
+    let e ← mkAppOptM ``C.callIndirect_neg #[L.tgt, β, fp, p, y, d, rest, ← instantiateMVars hn]
     return ← walk (← byEq g e) user extra (fuel - 1)
   let (sp, sn) ← g.byCases eqT `hf
   let gp ← sp.mvarId.withContext do
-    let e ← mkAppOptM ``C.callIndirect_pos #[L.L, β, fp, p, y, d, rest, Expr.fvar sp.fvarId]
+    let e ← mkAppOptM ``C.callIndirect_pos #[L.tgt, β, fp, p, y, d, rest, Expr.fvar sp.fvarId]
     byEq sp.mvarId e y
   let gn ← sn.mvarId.withContext do
-    let e ← mkAppOptM ``C.callIndirect_neg #[L.L, β, fp, p, y, d, rest, Expr.fvar sn.fvarId]
+    let e ← mkAppOptM ``C.callIndirect_neg #[L.tgt, β, fp, p, y, d, rest, Expr.fvar sn.fvarId]
     byEq sn.mvarId e
   let [gp, gn] ← joinPosts Q [gp, gn] | throwError "fsym: join"
   let gp ← destruct gp sp.fvarId
@@ -11157,8 +11248,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- the branch is unreachable: the goal by `of_false`, whose `False` `close` proves
   let ofFalse (close : MVarId → TacticM Bool) : TacticM Bool := do
     let s ← saveState
-    let some [g'] ← observing? (evalTacticAt
-        (← `(tactic| refine $(mkIdent (L.nm ``of_false)) _ ?_)) g) | do s.restore; return false
+    let some [g'] ← observing? (do g.apply (← mkAppOptM (L.nm ``of_false) #[L.L]))
+      | do s.restore; return false
     if ← close g' then return true
     s.restore; return false
   -- a branch whose context is contradictory (a call's outcome `⟪xs.length < C⟫` under a
@@ -11631,7 +11722,9 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   let (x, f) ← if c.isAppOfArity ``Bind.bind 6 then pure (c.getAppArgs[4]!, c.getAppArgs[5]!)
     else do
       -- (applied, not elaborated: the post may be an unknown, `inferPost`)
-      let [g'] ← g.apply (← mkConstWithFreshMVarLevels (L.nm ``bind_pure)) | throwError "fsym"
+      let bindPure ← if L.dl.isSome then mkAppOptM ``D.bind_pure #[L.L]
+        else mkConstWithFreshMVarLevels (L.nm ``bind_pure)
+      let [g'] ← g.apply bindPure | throwError "fsym"
       return ← walk g' user extra (fuel - 1)
   let protectedMembers : Option (Array Name) ← do
     match ← (← caches).recBoundary.get with
@@ -11677,6 +11770,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       let s ← saveState
       if let some (k, []) ← tryRule g r x f then return ← walk k user extra (fuel - 1)
       s.restore
+    if L.dl.isSome then
+      if let some (k, []) ← tryRule g (mkConst ``D.pick_any) x f then
+        return ← walk k user extra (fuel - 1)
+      return ← stop "no_rule" "program" (some x) #[] none
     let [g'] ← evalTacticAt (← `(tactic| refine Zig.Auto.C.pick _ fun _ => ?_)) g | throwError "fsym: pick"
     return ← walk g' user extra (fuel - 1)
   -- a literal pointer that the state does not name: from the atom that holds it, before any
