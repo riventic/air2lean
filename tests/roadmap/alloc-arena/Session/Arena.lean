@@ -11,7 +11,8 @@ A second allocator, the log, holds a grant with `v` through the whole session: t
 every reset and `deinit` of the arena (`x`'s high word), and the grant goes back to the log, not to the arena.
 
 The arena and its child are globals of the program: an owned atomic word (`aptsE`, the arena's list heads) comes from
-the program's start (`FAdmit.At.aptsE`), and the logic has no rule that makes one of a stack slot's plain bytes.
+the program's start (`FAdmit.At.aptsE`), and the logic has no rule that makes one of a stack slot's plain bytes
+(ledger `atomic-word-from-fresh-bytes`).
 -/
 
 namespace Session

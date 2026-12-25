@@ -5163,7 +5163,7 @@ def mem_Allocator_destroy__anon_43960e27cc71 (p0 : mem_Allocator) (p1 : Zig.Ptr)
       let i10 ← Zig.callMC (Zig.ptrProject i9 (·.add 24))
       let i11 ← Zig.load (Zig.Ptr) 8 i10
       let i12 ← pure ((p0).ptr)
-      let _i13 ← (if i11 == (⟨some 6, 0⟩ : Zig.Ptr) then Zig.callMC (heap_PageAllocator_free i12 i5 i6 i7) else if i11 == (⟨some 11, 0⟩ : Zig.Ptr) then Zig.callMC (heap_FixedBufferAllocator_free i12 i5 i6 i7) else if i11 == (⟨some 16, 0⟩ : Zig.Ptr) then Zig.callC (heap_ArenaAllocator_free i12 i5 i6 i7) else throw .illegal)
+      let _i13 ← (if i11 == (⟨some 6, 0⟩ : Zig.Ptr) then Zig.callC (heap_PageAllocator_free i12 i5 i6 i7) else if i11 == (⟨some 11, 0⟩ : Zig.Ptr) then Zig.callMC (heap_FixedBufferAllocator_free i12 i5 i6 i7) else if i11 == (⟨some 16, 0⟩ : Zig.Ptr) then Zig.callC (heap_ArenaAllocator_free i12 i5 i6 i7) else throw .illegal)
       pure .br8) : Zig.CM Tgt mem_Allocator_destroy__anon_43960e27cc71Locals mem_Allocator_destroy__anon_43960e27cc71Exit) with
     | .br8 => (do
       pure .ret)
