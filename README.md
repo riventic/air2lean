@@ -22,6 +22,8 @@ CI and process, audit records).
 
 Threaded examples have partial-correctness and safety proofs over all schedules in the model: completed runs return the stated result, and no schedule gives a data race, deadlock or another error. These proofs allow no result (including out-of-fuel runs); they do not prove termination or fairness. See the [proved examples and concurrency logic](docs/proofs.md#proved-examples).
 
+Std file I/O is translated down to the Linux system calls, whose behavior is a premise. On x86_64- and aarch64-linux, `fs.File.writeAll`, `readAll` and `close` (0.14.1, 0.15.2) and `posix.read` with `Io.Threaded.closeFd` (0.16.0, 0.17.1) are proved to terminate, to move the bytes that they report and to close the file exactly once. macOS file I/O, signals (`EINTR`) and a write through `Io.Threaded` are open ([docs/env-boundaries.md](docs/env-boundaries.md)).
+
 Optional [separation proof tools](docs/proof-tools.md) split scalar-array ownership, apply an element update, and reassemble the whole array while retaining neighboring values and an independent frame. Kernel-checked contracts cover the existing generated `Slices.at` and `Slices.bumpAt` bodies; this bounded model-library interface adds no source/exporter correspondence qualification.
 
 ## Start here: check a proof
