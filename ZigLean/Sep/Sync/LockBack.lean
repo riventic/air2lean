@@ -53,7 +53,7 @@ theorem WayBack.stepIn {hF hR : Heap} (hr : L.WayBack t m h) (hs : FStepIn hF m 
     (hwF : ∀ l, L.In l → hF l ≠ none ∧ hR l = none)
     (hok : ∀ i l, L.Loc m i l → l.len = 4) : L.WayBack t m' h := by
   refine ⟨fun e he hh => ?_, hr.owns.stepIn hs (fun l hl => (hsub l hl).1)
-    (fun x h1 h2 => (hwF _ ⟨rfl, h1, h2⟩).1) hok fun _ l hl => (hsub l hl).2⟩
+    (fun x h1 h2 => (hwF _ ⟨rfl, h1, h2, inferInstance⟩).1) hok fun _ l hl => (hsub l hl).2⟩
   rcases hs.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, -⟩
   · obtain ⟨hb, x, h1, h2, h3, h4⟩ := hh
     have hh₀ : L.Hits e₀ := by
@@ -96,7 +96,7 @@ theorem WInv.back {P : ThreadId → LPh} (hi : L.WInv P m) (hph : P t = .gone)
     rw [held_upd hnh rfl]
   have hq := hi.notQ_mem (t := t) (by rw [hph]; decide) (by rw [hph]; decide)
     (by rw [hph]; decide)
-  refine ⟨hi.csize, fun u hu => ?_, hi.blk, ?_, fun u v hu hv => hi.one u v ((hholds u).mp hu)
+  refine ⟨hi.csize, fun u hu => ?_, hi.blk, ?_, fun h => noCode_upd (hi.noCode h) t rfl, fun u v hu hv => hi.one u v ((hholds u).mp hu)
     ((hholds v).mp hv), hi.loc, fun e he hh => ?_, fun i l hl => ?_, fun w hw => ?_, fun hp => ?_,
     fun u hu => hi.owner u ((hholds u).mp hu)⟩
   · by_cases e : u = t

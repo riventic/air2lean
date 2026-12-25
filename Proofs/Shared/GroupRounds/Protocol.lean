@@ -57,7 +57,7 @@ def R (Y : ThreadId → X) : FAssn :=
 /-- The mutex: bytes 16..20 of the `Tally`, with the contended value of `Lo`. -/
 abbrev L (Lo : Layout) : FLock Gh := FLock.prod StructSite.b 16 R Lo.c Lo.c_ok
 
-theorem evKey_ne {Lo : Layout} (m : Mem) : EV.key m ≠ (L Lo).key m :=
+theorem evKey_ne {Lo : Layout} (m : Mem) : EV.key m ≠ (L Lo).key m := (L Lo).key_eq m ▸
   Mem.wordKey_ne_off (o := 8) (o' := 16) (by decide) (by decide) (by decide) false false
 
 /-- The group's event (module doc). -/
