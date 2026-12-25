@@ -171,6 +171,7 @@
   "manifest_sha256": "cbb2d68b2d78196db3243267ccd0594a09ddc879e4d6d0984f0acb4d041be38a",
   "schema": 1,
   "sources_sha256": {
-    "cond_timed.zig": "6ddaabc97bf0ecfd14321e9b00506cc1cd9c93bea1b51ee44fc7657da438f0f5"
+    "cond_timed.zig": "6ddaabc97bf0ecfd14321e9b00506cc1cd9c93bea1b51ee44fc7657da438f0f5",
+    "native.zig": "fad54c258400588676fc9209bba46598bfc079f4e23753e81ef991b340a92423"
   }
 }

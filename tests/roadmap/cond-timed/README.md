@@ -40,8 +40,7 @@ that finds a signal after its timeout takes it and returns `ok`; so a waiter tha
 - `Neg.lean`: "after `error.Timeout` nobody signaled" and "the wait never times out" have no proof. For
   the first, `assume_run` is a run of a client that relies on it and fails.
 - `mutations.py`: the waiter that timed out keeps its registration; it returns without the mutex; it
-  leaves although there is a signal, each for both targets. For macOS: `DarwinImpl.wait` that returns
-  after `ETIMEDOUT` as if woken, so the waiter sleeps again; a `Thread.Mutex.unlock` that keeps the
-  `os_unfair_lock`. Each breaks an instance and a run.
+  leaves although there is a signal, each for both targets. For macOS: `DarwinImpl.wait` that passes
+  no timeout to `__ulock_wait2`; a `Thread.Mutex.unlock` that keeps the `os_unfair_lock`. Each breaks an instance and a run.
 - `check.sh --native VERSION` runs `native.zig` on an aarch64-macos host (native.txt is the output). It
   is an observation and no part of a proof.

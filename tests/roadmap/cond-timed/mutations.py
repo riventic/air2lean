@@ -20,9 +20,6 @@ from lean_mutant import build_gen, edit, other_outcome, reject, run, shadow  # n
 from mutation_kill_log import killed  # noqa: E402
 
 LEAVE = "Zig.cmpxchgWeakC Zig.AtomicOrder.relaxed Zig.AtomicOrder.relaxed 4 i79 i77 i74"
-TIMED_OUT = ("                  let i39 ← pure (!i38)\n"
-             "                  if i39 then (do\n"
-             '                    pure (.ret (.error "Timeout" : Except Zig.ErrName (Unit))))\n')
 # name -> ((anchor, replacement), the declaration of Base.lean that must fail, the run of Runs.lean
 # that must have another outcome)
 CONDITION = {
@@ -37,10 +34,11 @@ CONDITION = {
         ("let i49 ← pure (i48 != (0 : BitVec 32))", "let i49 ← pure false"), "condCode", "absorbed_run"),
 }
 DARWIN = {
-    # `Thread.Futex.DarwinImpl.wait` returns after `ETIMEDOUT` as if the thread was woken: the waiter
-    # stays registered and sleeps again, so the wait ends only with a signal.
-    "darwin-timed-out-sleeps-again": (
-        (TIMED_OUT, TIMED_OUT.replace('.error "Timeout"', ".ok ()")), "Futex.timed_eq", "timeout_run"),
+    # `Thread.Futex.DarwinImpl.wait` passes 0 to `__ulock_wait2`, which is no timeout: the wait ends only
+    # with a signal.
+    "darwin-wait-without-timeout": (
+        ("{ s with timeout_ns := i8 }", "{ s with timeout_ns := (0 : BitVec 64) }"), "Futex.timed_eq",
+        "timeout_run"),
     # `Thread.Mutex.DarwinImpl.unlock` keeps the `os_unfair_lock`: the wait sleeps with the mutex held.
     "darwin-unlock-keeps-lock": (
         ("let _i2 ← Zig.osUnfairUnlockC i1", "let _i2 ← pure ()"), "mutexCode", "timeout_run"),
