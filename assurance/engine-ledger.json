@@ -2857,14 +2857,12 @@
   {
    "id": "update-before-post-if",
    "title": "An update at a return is tried before the split that an undecided `if` of the postcondition needs",
-   "status": "open",
+   "status": "closed",
    "requester": "lane m01-slot-pool (M01, 2026-12-25)",
-   "progress": "",
+   "progress": "Closed on claude/fsym-post-if. Two causes, one rule (`caseSplit` in `walkCore`'s return). (1) `resize_at`: each update is planned against the whole postcondition, both cases of its undecided `if`, and one update serves one case. (2) `remap_at` has no `if` in its postcondition: the undecided condition is `slot_grow`'s hypothesis `len ≤ n`. Where nothing else closes a return, it is split on an undecided `if` or `match` of the postcondition, else on the hypotheses of a registered update that closes the case in which they hold, and the updates are tried again in each case; the split is kept only if it closes the return. Not covered: a condition that only the plan of an update's precondition meets (a range carve at an undecided bound), and the hypotheses of a caller's update, which stay the caller's goals. Regression tests/roadmap/sep-auto/SepAuto/PostSplit.lean.",
    "request": "`resize` of a slot pool returns true whenever the new length fits, so `n < len`, `n = len` and `len < n` are open at the return, and the contract's `rresizePost` has `newBytes` with an `if len < n`. The first two cases need the shrink update or none, the last the growth update. `return-bool-split` splits the returned Bool only; within a branch each update is planned against the whole postcondition, and `slot_grow` ends with \"postcondition not reached\". Stating the update's result with the same `if` does not help: the state's `if` is split, but the branches do not close (`bshare b q' (p.off + n)` is not found). Reproducer: `resize_at` in tests/roadmap/alloc-slots/AllocSlots/Spec.lean without its first tactic. Wanted: where no update closes a return and the postcondition has an undecided `if`, split on its condition and try the updates again in each branch.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-slots/AllocSlots/Spec.lean"
-   ],
-   "deletion_plan": "Drop the `rcases Nat.lt_trichotomy` in `resize_at` and `remap_at`."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: `rcases Nat.lt_trichotomy` in `resize_at` and `remap_at`."
   },
   {
    "id": "invgen-counting-wrapper",
