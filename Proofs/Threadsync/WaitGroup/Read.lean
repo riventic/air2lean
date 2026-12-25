@@ -193,7 +193,8 @@ theorem wp_read {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.size 
         rw [cellsAt_of (W := st.W) ⟨rfl, h16⟩]
         simpa using heap0 hU'.blk hx
       by_cases h20' : x < 20
-      · exact rsum_heap_ne_l ((L Lo).wordR_some hL'.w.blk ⟨rfl, by show 16 ≤ x; omega, by show x < 20; omega⟩)
+      · exact rsum_heap_ne_l ((L Lo).wordR_some hL'.w.blk
+          ((L Lo).in_iff.mpr ⟨rfl, by show 16 ≤ x; omega, by show x < 20; omega⟩))
       · have hR := hF (free6 hU' h6 hm)
         change up (pts (sPtr.add 20) 4 _) rL at hR
         obtain ⟨_, _, _, bs, ⟨-, hbs, -, -⟩, hbytes⟩ := FTotalTriple.up_pts_iff_bytesAt.mp hR
