@@ -2,8 +2,7 @@
   "schema": "air2lean-model-inclusion-evidence/1",
   "status": "pass",
   "summary": {
-    "pass": 41,
-    "xfail": 1
+    "pass": 42
   },
   "failures": [],
   "rows": [
@@ -175,7 +174,9 @@
         "{\"ok\":2}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "available",
+      "needs_fallible": false
     },
     {
       "id": "sync/threaded/handoff",
@@ -185,7 +186,9 @@
         "{\"ok\":7}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "available",
+      "needs_fallible": false
     },
     {
       "id": "sync/threaded/handoffAll",
@@ -195,7 +198,9 @@
         "{\"ok\":7}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "available",
+      "needs_fallible": false
     },
     {
       "id": "sync/threaded/mutexCounter",
@@ -205,7 +210,9 @@
         "{\"ok\":4}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "available",
+      "needs_fallible": false
     },
     {
       "id": "sync/threaded/rwLockRead",
@@ -215,7 +222,9 @@
         "{\"ok\":2}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "available",
+      "needs_fallible": false
     },
     {
       "id": "sync/threaded/rwLockSnapshotPair",
@@ -225,7 +234,9 @@
         "{\"ok\":0}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "available",
+      "needs_fallible": false
     },
     {
       "id": "sync/threaded/semaphoreCounter",
@@ -235,7 +246,9 @@
         "{\"ok\":4}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "available",
+      "needs_fallible": false
     },
     {
       "id": "iogroup/threaded/groupConcurrent",
@@ -245,7 +258,9 @@
         "{\"ok\":2}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "available",
+      "needs_fallible": false
     },
     {
       "id": "iogroup/threaded/groupCounter",
@@ -255,7 +270,9 @@
         "{\"ok\":3}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "available",
+      "needs_fallible": false
     },
     {
       "id": "sync/single_threaded/gatePair",
@@ -265,7 +282,9 @@
         "{\"ok\":2}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "fallible",
+      "needs_fallible": false
     },
     {
       "id": "sync/single_threaded/handoff",
@@ -275,7 +294,9 @@
         "{\"ok\":7}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "fallible",
+      "needs_fallible": false
     },
     {
       "id": "sync/single_threaded/handoffAll",
@@ -285,7 +306,9 @@
         "{\"ok\":7}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "fallible",
+      "needs_fallible": false
     },
     {
       "id": "sync/single_threaded/mutexCounter",
@@ -295,7 +318,9 @@
         "{\"ok\":4}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "fallible",
+      "needs_fallible": false
     },
     {
       "id": "sync/single_threaded/rwLockRead",
@@ -305,7 +330,9 @@
         "{\"ok\":2}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "fallible",
+      "needs_fallible": false
     },
     {
       "id": "sync/single_threaded/rwLockSnapshotPair",
@@ -315,7 +342,9 @@
         "{\"ok\":0}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "fallible",
+      "needs_fallible": false
     },
     {
       "id": "sync/single_threaded/semaphoreCounter",
@@ -325,23 +354,21 @@
         "{\"ok\":4}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "fallible",
+      "needs_fallible": false
     },
     {
       "id": "iogroup/single_threaded/groupConcurrent",
       "runs": 8,
-      "included": 0,
+      "included": 8,
       "native": {
         "{\"ok\":{\"err\":\"ConcurrencyUnavailable\"}}": 8
       },
-      "outside_model": [
-        "{\"ok\":{\"err\":\"ConcurrencyUnavailable\"}}"
-      ],
-      "status": "xfail",
-      "note": "capped schedule search",
-      "divergence": "D-IO-CONCURRENT",
-      "reason": "Io.Threaded.global_single_threaded has no concurrency, so Group.concurrent returns error.ConcurrencyUnavailable. The difftest runs the model in the environment with Env.spawn = available, a hypothesis under which every thread assignment succeeds, so no schedule gives the error. An environment with Env.spawn = fallible includes it; only theorems that cover fallible environments (THR-03) hold for this Io.",
-      "link": "docs/architecture-audit/models.md#divergences-native-vs-model"
+      "outside_model": [],
+      "status": "pass",
+      "spawn": "fallible",
+      "needs_fallible": true
     },
     {
       "id": "iogroup/single_threaded/groupCounter",
@@ -351,7 +378,9 @@
         "{\"ok\":3}": 8
       },
       "outside_model": [],
-      "status": "pass"
+      "status": "pass",
+      "spawn": "fallible",
+      "needs_fallible": false
     },
     {
       "id": "io_probe/threaded/cancelProbe",

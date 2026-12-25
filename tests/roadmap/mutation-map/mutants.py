@@ -296,6 +296,11 @@ MUTANTS = {
     'inclusion-hang-included-by-race': (
         'tests/roadmap/model-inclusion/inclusion.py', "(m == ILLEGAL and t != DEADLOCK)",
         "(m == ILLEGAL)", 'tests/roadmap/model-inclusion/test_inclusion.py', 'inclusion', ('Inclusion.test_io_hang_needs_a_model_deadlock',)),
+    # E04 (W3): `Io.Threaded` is judged where every thread assignment succeeds.
+    'inclusion-threaded-in-fallible-environment': (
+        'tests/roadmap/model-inclusion/inclusion.py', "IOS = {'threaded': 'available',",
+        "IOS = {'threaded': 'fallible',", 'tests/roadmap/model-inclusion/test_inclusion.py', 'inclusion',
+        ('Inclusion.test_io_row_is_judged_in_the_environment_of_its_implementation',)),
     # E04 (W3): a model that is out of memory under every policy does not include a native value.
     'inclusion-out-of-memory-includes-any-value': (
         'tests/roadmap/model-inclusion/inclusion.py',
