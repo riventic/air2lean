@@ -14,9 +14,10 @@ invariant is written here, and each theorem is its specification, proved by `fsy
 * `spendAll`: bytes, a call that returns an error union, whose error ends the loop;
 * `spendAllVec`: the same with the rest's slice in a local that the call reads.
 
-`sumSome`, `spendAll` and `spendAllVec` end: the loop leaves when the call took nothing, or the contract says that
-a call on some items takes one (`SomeOf`). `sumAll` is of partial correctness: the contract of `feed` allows a call
-that takes nothing.
+`sumSome` and `spendAll` end: the loop leaves when the call took nothing, or the contract says that a call on some
+items takes one (`SomeOf`). The other two theorems are of partial correctness: the contract of `feed` allows a
+call that takes nothing (`sumAll`), and a function that allocates a stack slot (`spendAllVec`) ends only within a
+stack budget, which the plain mode (`plain`) of these statements does not have.
 -/
 
 namespace Offer.Proof
@@ -48,7 +49,7 @@ theorem spendAll_spec (p q : Ptr) (n l : BitVec 64) (A S : Nat) (K : BlockKind) 
 /-- `spendAllVec` does the same through a list of buffers. -/
 theorem spendAllVec_spec (p q : Ptr) (n l : BitVec 64) (A S : Nat) (K : BlockKind) (bytes : List UInt8)
     (hn : n.toNat = bytes.length) :
-    FTotalTriple (up (pts p 8 l) ⋆ up (bytesAt q A S K (bytes.map wbyte).toArray) ⋆ plain) (spendAllVec p q n)
+    FTriple (up (pts p 8 l) ⋆ up (bytesAt q A S K (bytes.map wbyte).toArray) ⋆ plain) (spendAllVec p q n)
       (fun r => FAssn.ex fun l' : BitVec 64 =>
         ⟪SpentAll l l' bytes r⟫ ⋆ up (pts p 8 l') ⋆ up (bytesAt q A S K (bytes.map wbyte).toArray) ⋆ plain) := by
   fsym [spendAllVec, spendAllVecE, spendVec_spec]
