@@ -103,7 +103,7 @@
   "NoAddressReturned",
   "DetectingNetworkConfigurationFailed",
   "WriteFailed",
-  "Closed",
+  "ThreadQuotaExceeded",
   "Overflow",
   "InvalidDebugInfo",
   "MissingDebugInfo",
@@ -159,6 +159,7 @@
   "TruncatedIntegralType",
   "DivisionByZero",
   "WindowTooSmall",
+  "Closed",
   "ParseFailed",
   "UnresolvedScope",
   "InvalidEnd",
@@ -167,7 +168,6 @@
   "InvalidDnsPacket",
   "InvalidHostName",
   "SectionOversize",
-  "ThreadQuotaExceeded",
   "SizeTooSmall",
   "InvalidSyscallParameters"
  ]

@@ -263,14 +263,14 @@
   },
   {
    "k": "other",
-   "name": "fn (*const c.timespec__struct_575) i96"
+   "name": "fn (*const c.timespec__struct_576) i96"
   },
   {
    "k": "noreturn"
   },
   {
    "k": "struct",
-   "name": "c.timespec__struct_575",
+   "name": "c.timespec__struct_576",
    "module": "std",
    "layout": "extern",
    "fields": [

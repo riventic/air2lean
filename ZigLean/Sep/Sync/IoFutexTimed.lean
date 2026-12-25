@@ -106,8 +106,16 @@ def osWaitTimed (_ : Io) (p : Ptr) (e : BitVec 32) : ConcM Tgt (Except ErrName U
 /-- **The OS wait with a timeout meets the contract of a wait that can end by itself**, for every
 `IoFutexImpl` (module doc). -/
 theorem osWaitTimed_waitAt (F : IoFutexImpl Tgt) : F.CancelWaitAt True osWaitTimed where
-  wait_wp := @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ hi hreq hret hrd _ _ _ _ hsleep
-      hend hlv _ h => by
+  wait_wp := @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ _ hi hreq hret hrd _
+      _ _ _ hsleep hend hlv _ h => by
+    -- the wait has no block of its own: the thread stays at its part
+    have hreq := hreq (L.part g)
+    have hret := hret (L.part g)
+    have hrd := hrd (L.part g)
+    have hsleep := hsleep trivial (L.part g)
+    have hend := hend trivial (L.part g)
+    have hlv := hlv (L.part g)
+    rw [L.setPart_self] at hreq hret hrd hsleep hend hlv
     have hheld := hP.heldOut hg hi
     -- an interrupt's delivery is a case of a request's
     have hos : ∀ G₁ m₁ (b : Bool) (o : OsState), (G₁ t = g ∨ G₁ t = K.pl.set g p) →
@@ -129,10 +137,10 @@ theorem osWaitTimed_waitAt (F : IoFutexImpl Tgt) : F.CancelWaitAt True osWaitTim
     -- the word holds `e` in the turn of the compare
     obtain ⟨rY, -, -, -, hw, hcs⟩ := hP.stopW hW hi₁ ht
     have hh := (hw.futexWord_holds (by exact ht) hcs (by show A (G₁ t); rw [hg₁]; exact hlv) hr).1
-    obtain ⟨hkey, hiS⟩ := hP.wordTimedSleep hW hap hg hc₂ hi₂ (hsleep trivial) (hv ▸ hh)
+    obtain ⟨hkey, hiS⟩ := hP.wordTimedSleep hW hap hg hc₂ hi₂ hsleep (hv ▸ hh)
     refine ⟨_, hkey, fun k' hk' => ⟨_, hiS, fun G₂ m₃ hg₂ hi₃ _ r m₄ h₄ => ?_⟩⟩
     obtain ⟨b, o, rfl, hclock⟩ := Os.timedResume_ok h₄
-    have hiE := hP.wordTimedEnd hW p hg hheld (hend trivial) hg₂ hi₃
+    have hiE := hP.wordTimedEnd hW p hg hheld hend hg₂ hi₃
     exact h k' (by omega) _ G₂ _ rfl (hos _ _ _ _ (.inr (upd_self _ _ _)) rfl hiE hclock)
       (.inl ⟨rfl, by omega⟩)
 

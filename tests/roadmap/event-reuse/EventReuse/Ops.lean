@@ -112,11 +112,12 @@ theorem wp_lockM {q : Ph} (hq : AfterWait q) {G : ThreadId → Gh} {m : Mem} {d 
 
 /-- **`unlock`** at a place `q` where the value holds what the tasks stored. -/
 theorem wp_unlock {t : ThreadId} {q : Ph} (hq : q ≠ .hl) {G : ThreadId → Gh} {m : Mem} {d : Nat}
-    {rp rL : Res} (hi : (proto taskOf).inv (upd G t (gH rp rL { ph := q })) m)
-    (hc : m.current = t) :
+    {rp rL : Res} (hpP : rp.Plain)
+    (hi : (proto taskOf).inv (upd G t (gH rp rL { ph := q })) m) (hc : m.current = t) :
     (proto taskOf).WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       (proto taskOf).inv (upd G' t (gO rp { ph := q })) m') G m d :=
-  mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := q }) rfl ⟨rfl, hq⟩ io hgv G m d hi hc
+  mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := q }) rfl ⟨rfl, hq⟩
+    (mi.unlock_unmetered_pre _ _ hpP.unmetered) io hgv G m d hi hc
 
 end Lock
 
@@ -265,7 +266,10 @@ theorem wp_ewaitTimeout {T : Type} {Ok Ends Expired : T → Prop}
     (eti : EventTimedImpl Tgt ι Ok Ends Expired) (io : ι)
     (hgv : (proto taskOf).Gives (eti.timedEnv io)) (hp : p = EV.ptr) {q₀ q₁ : Ph} (hq : Waits q₀ q₁)
     {to : T} (hto : Ok to) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res}
-    (hK : timed (eti.clock io) rM) (hi : (proto taskOf).inv (upd G 0 (gO rM { ph := q₀ })) m) :
+    (hK : timed (eti.clock io) rM)
+    (hrdy : ∀ G₁ m₁ r, timed (eti.clock io) r → L.part (G₁ 0) = r → m₁.current = 0 →
+      (proto taskOf).inv G₁ m₁ → eti.Ready 0 r m₁)
+    (hi : (proto taskOf).inv (upd G 0 (gO rM { ph := q₀ })) m) :
     (proto taskOf).WP 0 (eti.waitTimeout p io to) (fun r G' m' d' => d' < d ∧ m'.current = 0 ∧
       ∃ rM', timed (eti.clock io) rM' ∧
         (r = .ok () ∧ (proto taskOf).inv (upd G' 0 (gO rM' { ph := q₁ })) m' ∨
@@ -275,7 +279,8 @@ theorem wp_ewaitTimeout {T : Type} {Ok Ends Expired : T → Prop}
   obtain ⟨rR, rF, hdis, rfl, hR, hpl⟩ := hK
   have hm₀ : q₀.isMain = true := by rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
   refine WP.mono ?_ (eti.wait_timeout_wp_resource fitsE rfl hp 0 (gO (rsum rR rF) { ph := q₀ }) rfl
-    rfl hm₀ io hgv to hto G m d rR rF hR hpl hdis rfl hone hhb (fun _ => ewait_live hq rfl) hi)
+    rfl hm₀ io hgv to hto G m d rR rF hR hpl hdis rfl hone hhb (fun _ => ewait_live hq rfl)
+    (fun G₁ m₁ rR' hR' hdis' _ hr₁ => hrdy G₁ m₁ _ ⟨rR', rF, hdis', rfl, hR', hpl⟩ hr₁) hi)
   rintro r G' m' d' ⟨hd, hc, hr, rR', hR', hdis', hi'⟩
   refine ⟨hd, hc, _, ⟨rR', rF, hdis', rfl, hR', hpl⟩, ?_⟩
   rcases hr with ⟨rfl, hset, hsy⟩ | ⟨rfl, -⟩ | ⟨rfl, he⟩

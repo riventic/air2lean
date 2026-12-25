@@ -127,6 +127,8 @@ theorem outer_body {expires E : Prop} {K : FAssn} {dl : T}
     (hlive : ¬ expires → ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) →
       L.ph (G₁ t) = .away → P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 →
       (∀ v, (C.ph (G₁ v)).sig = false) → P.Live t G₁ m₁)
+    (hrdy : ∀ G₁ m₁ rR, K rR → FHeap.Disjoint rR.heap rF.heap → (C.ph (G₁ t)).isReg = true →
+      L.part (G₁ t) = rsum rR rF → m₁.current = t → P.inv G₁ m₁ → F.Ready t (rsum rR rF) m₁)
     (s : X.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (h : X.tInv P L C K rF t g D jr s G m d) :
     P.WP t ((X.outer dl C.S.ptr io L.ptr).run s) (fun r G' m' d' =>
@@ -148,7 +150,8 @@ theorem outer_body {expires E : Prop} {K : FAssn} {dl : T}
     rw [L.part_setPart]; exact hplain.rsum_right _
   rw [houter]
   refine X.outerOf_wp hFc hC' hcost hLc t _ (hgx' _) (hok' _) (hcx' _) (hsx' _) (hpl _) jr D io hgv
-    hO hOt hlive (hkdone _ _ _ _) s G m d (fun s' G' m' d' hd hinv => ?_)
+    hO hOt hlive (by rw [L.part_setPart]; exact fun G₁ m₁ => hrdy G₁ m₁ rR hK hdis)
+    (hkdone _ _ _ _) s G m d (fun s' G' m' d' hd hinv => ?_)
     (fun s' G' m' d' hd hpost => ?_) (fun s' G' m' d' hd hask hc ⟨rL, hi⟩ => ?_) h
   · -- no signal: the clock
     obtain ⟨-, hc, i, hi⟩ := hinv
@@ -195,7 +198,7 @@ timeout with `Ok`, `toDeadline` returns a deadline with `Dl to`, and the check a
 comes only from a timeout that never expires (`hne`). -/
 def implOf {Ok Expired expires : T → Prop} (Dl : T → T → Prop) (F : IoFutexImpl Tgt)
     (hFt : F.TimedWord T expires) (D : CondCancelImpl Tgt ι) (hc : D.c = X.M.c)
-    (hP : D.Pending = F.Pending) (Ev : ι → FAssn) (hEv : ∀ io, Persistent (Ev io))
+    (hP : D.Pending = F.Pending) (hR : D.Ready = F.Ready) (Ev : ι → FAssn) (hEv : ∀ io, Persistent (Ev io))
     (hO : ∀ io m, m.Knows (Ev io) → O.AgreesAt F io m)
     (hOt : ∀ io (m : Mem), m.Knows (Ev io) → ∀ dl p e n, tw dl io p e n m = hFt.wait dl ⟨⟩ p e n m)
     (hM : ∀ io (m : Mem), m.Knows (Ev io) → m.Knows (X.M.env io)) (clock : ι → FAssn)
@@ -210,8 +213,9 @@ def implOf {Ok Expired expires : T → Prop} (Dl : T → T → Prop) (F : IoFute
   timedEnv_persistent := hEv
   clock := clock
   wait_timeout_wp_resource {γ L C P U ok} hC' hcost p q hp hq hLc t g hgx hgh hok hcx hsx io hgv to
-      hto G m d rR rF hK hplain hdis hpart hroom hent hlive hi hcur := by
+      hto G m d rR rF hK hplain hdis hpart hroom hent hlive hrdy hi hcur := by
     subst hp hq
+    rw [hR] at hrdy
     have hC := hC'.toFits
     obtain ⟨fin, hw, hfd, hfc⟩ := X.wait_eq
     rw [hw]
@@ -223,7 +227,8 @@ def implOf {Ok Expired expires : T → Prop} (Dl : T → T → Prop) (F : IoFute
     rw [show rF' = rF from hrF] at hi₁ hdis₁
     obtain ⟨hDl, hK₁⟩ := sep_lift.1 hb
     refine X.coreOf_wp hC' hcost (hLc.trans hc) t (L.setPart g (rsum rR₁ rF))
-      ((hC.ph_part _ _).trans hgx) ((L.ph_setPart _ _).trans hgh) ((hC.ok_setPart _ _).mpr hok) io
+      ((hC.ph_part _ _).trans hgx) ((L.ph_setPart _ _).trans hgh) ((hC.ok_setPart _ _).mpr hok)
+      (by rw [L.part_setPart]; exact X.M.unlock_unmetered_pre _ _ (hplain.rsum_right _).unmetered) io
       (fun _ _ h => hM io _ (hgv h)) G₁ m₁ d₁ (hroom G₁ m₁ rR₁ hK₁ hdis₁ hi₁)
       (hent G₁ m₁ rR₁ hK₁ hdis₁ hi₁)
       (I := X.tInv P L C (clock io) rF t g d₁)
@@ -232,7 +237,7 @@ def implOf {Ok Expired expires : T → Prop} (Dl : T → T → Prop) (F : IoFute
       (fun jr => X.outer_body (hFt.wait_wp dl) io (hpast io to dl hDl) hC' hcost (hLc.trans hc) t g
         hgx hok hcx hsx hplain jr d₁ (fun _ _ h => hM io _ (hgv h)) (fun _ _ h => hO io _ (hgv h))
         (fun _ _ h => hOt io _ (hgv h) dl)
-        fun h => hlive fun he => h (hne _ _ hDl he))
+        (fun h => hlive fun he => h (hne _ _ hDl he)) hrdy)
       ?_ hi₁
     rintro ⟨x, s'⟩ G₂ m₂ d₂ ⟨hd₂, hx, hc₂, rR₂, rL, hK₂, hdis₂, hi₂⟩
     rw [hP]

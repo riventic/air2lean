@@ -171,11 +171,12 @@ def relaxedUnlock (p : Ptr) (_io : Io) : ConcM Unit Unit := do
   if v == 2 then discard (ConcM.sync (Tgt := Unit) (.wake p 1)) else pure ()
 
 /-- `MutexImpl.unlock_wp` for `relaxedUnlock` (the contended value `2`, `Io.Mutex`'s) with the
-environment `E` (`MutexImpl.env`; `fun _ => emp`: it asks for nothing). -/
-def UnlockWp (E : Io → FAssn) : Prop :=
+environment `E` (`MutexImpl.env`; `fun _ => emp`: it asks for nothing) and the caller's part `W`
+(`MutexImpl.unlock_pre`; a positive unmetered fragment always is enough). -/
+def UnlockWp (E : Io → FAssn) (W : ThreadId → FAssn) : Prop :=
   ∀ {γ : Type} {L : FLock γ} {P : Proto Unit γ} {U : (ThreadId → γ) → Res → Mem → Prop}
     {ok : γ → Prop} {K : FPrim γ}, L.Fits K P U ok → P.cost = none → ∀ (p : Ptr), p = L.ptr →
-    L.c = 2 → ∀ (t : ThreadId) (g : γ), L.ph g = .holds → ok g → ∀ (io : Io),
+    L.c = 2 → ∀ (t : ThreadId) (g : γ), L.ph g = .holds → ok g → W t (L.part g) → ∀ (io : Io),
     P.Gives (E io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m →
     m.current = t → P.WP t (relaxedUnlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d
@@ -194,11 +195,11 @@ theorem setup_spec : FTTriple (globals [] ⋆ plain) setup setupPost := by
   fsym [setup, setupPost, setupKeep, globals]
 
 /-- The parts after the setup and the spawn: thread 0 owns the word `rW`, the resource `rL`
-and the rest `rP`; every other thread owns nothing. -/
+and the rest `rP`, which has the plain mode; every other thread owns nothing. -/
 theorem start_owned : ∃ (own : ThreadId → Res) (rW rL rP : Res), FOwned own rnil mF ∧
     (∀ u, u ≠ 0 → own u = rnil) ∧ own 0 = rsum (rsum rW rL) rP ∧
     FHeap.Disjoint rW.heap rL.heap ∧ FHeap.Disjoint (rsum rW rL).heap rP.heap ∧
-    up (pts wordPtr 4 (0#32)) rW ∧ up (pts resPtr 8 (0#64)) rL := by
+    up (pts wordPtr 4 (0#32)) rW ∧ up (pts resPtr 8 (0#64)) rL ∧ rP.Plain := by
   have hr := run_of_value setup_value
   have ho : FOwned plainOwn rnil m00 := FOwned.start0_plain Placement.fresh
   have ht : 0 < m00.threads.size := by decide
@@ -218,9 +219,11 @@ theorem start_owned : ∃ (own : ThreadId → Res) (rW rL rP : Res), FOwned own 
   have ht1 : 0 < mS.threads.size := by decide +kernel
   have ho2 := ho1.fork (t := 0) (r₁ := r) (r₂ := rnil) (gt := false) ht1
     (by rw [upd_self]; exact (rsum_rnil r).symm) (FHeap.disjoint_empty _) (run_of_value fork_value)
-  obtain ⟨child, keep, hd, rfl, hchild, -⟩ := hq
+  obtain ⟨child, keep, hd, rfl, hchild, hkeep⟩ := hq
   obtain ⟨wc, qc, hdo, rfl, hw, hqc⟩ := hchild
-  refine ⟨_, wc, qc, keep, ho2, fun u hu => ?_, by simp [upd], hdo, hd, hw, hqc⟩
+  have hpl : keep.Plain := by
+    obtain ⟨_, _, -, rfl, -, h⟩ := hkeep; exact (Res.plain_of_sep h).rsum_right _
+  refine ⟨_, wc, qc, keep, ho2, fun u hu => ?_, by simp [upd], hdo, hd, hw, hqc, hpl⟩
   by_cases h1 : u = 1
   · subst h1; simp [upd]
   · simp [upd, plainOwn, hu, h1]
@@ -254,11 +257,11 @@ theorem pts_cells {T : Type} [Enc T] {b : BlockId} {a : Nat} {v : T} {r : Res}
     cases this
 
 /-- **The lock's invariant at the start** (`FLock.Inv.make`). -/
-theorem start_inv : ∃ rP, P.inv (G0 rP) mF := by
-  obtain ⟨own, rW, rL, rP, ho, hown, h0, hdo, hd, hw, hq⟩ := start_owned
+theorem start_inv : ∃ rP, rP.Plain ∧ P.inv (G0 rP) mF := by
+  obtain ⟨own, rW, rL, rP, ho, hown, h0, hdo, hd, hw, hq, hpl⟩ := start_owned
   obtain ⟨hts, hcs, -, hat, hwt, hj1, hj0, hle01, hle00⟩ := mF_facts
   have hd' := FHeap.disjoint_union_left.mp hd
-  refine ⟨rP, rnil, FLock.Inv.make (L := L) (m := mF) (G := G0 rP) (own := own) (rX := rnil) (rL := rL)
+  refine ⟨rP, hpl, rnil, FLock.Inv.make (L := L) (m := mF) (G := G0 rP) (own := own) (rX := rnil) (rL := rL)
     (rW := rW) (t := 0) ho hj0 (by rw [hts]; decide) (fun u hu => ?_) ?_
     (FHeap.disjoint_union_right.mpr ⟨hd'.2.symm, hd'.1.symm⟩) hdo.symm
     (fun l => (pts_cells hw l).trans (by simp [LockWord.In, FLock.prod]; intro _; exact Iff.rfl)) hw.2.1 hw.2.2
@@ -337,10 +340,12 @@ theorem no_inv_after (G : ThreadId → FLG × Unit) (g : FLG × Unit) (hg : g.1.
     · rw [hle] at h; cases h
 
 /-- **A relaxed `unlock` fails `MutexImpl.unlock_wp`** (module doc), with every environment that
-this run's protocol gives (so with none: `Gives.emp`). -/
-theorem relaxed_unlock_not_wp {E : Io → FAssn} (hE : P.Gives (E ⟨⟩)) : ¬ UnlockWp E := by
+this run's protocol gives (so with none: `Gives.emp`), and every caller part that admits a
+positive unmetered fragment. -/
+theorem relaxed_unlock_not_wp {E : Io → FAssn} {W : ThreadId → FAssn} (hE : P.Gives (E ⟨⟩))
+    (hW : ∀ t r, 0 < r.gh.ac.frag .unmetered → W t r) : ¬ UnlockWp E W := by
   intro H
-  obtain ⟨rP, hi0⟩ := start_inv
+  obtain ⟨rP, hpl, hi0⟩ := start_inv
   -- 1. thread 0 takes the lock: `cmpxchg(0 → 1)` with acquire
   have hcas := FLock.wp_casOn fits st rfl (.inl rfl) (s := ()) (t := 0) (G := G0 rP) (m := mF)
     (n := 2 + 1)
@@ -370,8 +375,8 @@ theorem relaxed_unlock_not_wp {E : Io → FAssn} (hE : P.Gives (E ⟨⟩)) : ¬ 
     (fun _ _ r hc _ _ hi => ⟨hc, r, hi⟩)
   obtain ⟨hcur2, r2, hi2⟩ := WP.liftMem_inv hst (run_of_value store_value)
   -- 3. thread 0 runs the relaxed unlock (the hypothesis)
-  have hu := H fits rfl L.ptr rfl rfl 0 (L.set (G0 rP 0) .holds r2) rfl trivial default hE G' m2
-    (1 + 1) hi2 hcur2
+  have hu := H fits rfl L.ptr rfl rfl 0 (L.set (G0 rP 0) .holds r2) rfl trivial
+    (hW 0 _ hpl.unmetered) default hE G' m2 (1 + 1) hi2 hcur2
   unfold relaxedUnlock at hu
   obtain ⟨g3, hig3, hk3⟩ := WP.pick_inv hu
   have hc3 := hk3 (upd G' 0 g3) m2 (upd_self _ _ _) hig3 (by decide +kernel) 0 (.inl xchg_count)
@@ -387,9 +392,10 @@ theorem relaxed_unlock_not_wp {E : Io → FAssn} (hE : P.Gives (E ⟨⟩)) : ¬ 
 theorem no_relaxed_mutexImpl :
     ¬ ∃ mi : MutexImpl Unit, P.Gives (mi.env ⟨⟩) ∧ mi.unlock = relaxedUnlock ∧ mi.c = 2 := by
   rintro ⟨mi, he, hu, hc⟩
-  refine relaxed_unlock_not_wp he fun hF hcost p hp hLc t g hg hok io hgv G m d hi hcur => ?_
+  refine relaxed_unlock_not_wp he mi.unlock_unmetered_pre
+    fun hF hcost p hp hLc t g hg hok hpre io hgv G m d hi hcur => ?_
   rw [← hu]
-  exact mi.unlock_wp hF hcost hp (hLc.trans hc.symm) t g hg hok io hgv G m d hi hcur
+  exact mi.unlock_wp hF hcost hp (hLc.trans hc.symm) t g hg hok hpre io hgv G m d hi hcur
 
 end Zig.RelaxedUnlockCX
 

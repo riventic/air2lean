@@ -1299,13 +1299,13 @@ theorem Fits.unpst (hS : L.Fits S.prim P U ok) {G : ThreadId → γ} {m : Mem} {
 theorem Fits.wp_unlockPst (mi : MutexImpl Tgt ι) (hS : L.Fits S.prim P U ok)
     (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr) (hLc : L.c = mi.c) (t : ThreadId) (g : γ)
     (rh : Res) (sh : Array Word.Entry) (sc : VClock) (hgo : L.ph g = .out) (hgh : L.held g = rnil)
-    (hcx : C.ph g = .out) (hgs : S.ph g = .out) (hok : ok g) (io : ι)
-    (hgv : P.Gives (mi.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hcx : C.ph g = .out) (hgs : S.ph g = .out) (hok : ok g) (hu : mi.unlock_pre t (L.part g))
+    (io : ι) (hgv : P.Gives (mi.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t (L.set (S.set g (.pst sh sc)) .holds rh)) m)
     (hc : m.current = t) (h0 : S.cnt (upd G t g) = 0) :
     P.WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧ P.inv (upd G' t g) m')
       G m d :=
-  mi.unlock_wp_to hS hcost hp hLc t g rh hgo hgh hok io hgv G m d
+  mi.unlock_wp_to hS hcost hp hLc t g rh hgo hgh hok hu io hgv G m d
     (Fits.unpst hS hi hc hcx hgs h0) hc
 
 /-- **`wait`'s lock** by the mutex's contract (`MutexImpl`), into the semaphore's wait (`wt`): the
