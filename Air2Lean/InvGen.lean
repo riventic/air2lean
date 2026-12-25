@@ -438,13 +438,14 @@ def tripleParts? (concl : Expr) : Option (Expr × Expr × Expr) :=
 
 /-- The function that the rule `rule` is about: the head of its triple's command, or the body of the loop
 that the command runs (`(Zig.loop (B …) again).run s`). A definition of a
-proposition or an assertion (a node, a condition on a loop's parameters) is about no function: it stands
-for itself, for the families that take it. -/
+proposition, an assertion or an item's specification (a node, a condition on a loop's parameters), or an
+equation, is about no function: it stands for itself, for the families that take it. -/
 def contractOf (rule : Name) : MetaM Name := do
   let some info := (← getEnv).find? rule | throwError "no contract `{rule}`"
   unless info.levelParams.isEmpty do throwError "a contract `{rule}` with universe parameters"
   forallTelescope info.type fun _ concl => do
-    if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn) then return rule
+    if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn || concl.isAppOf `Zig.ItemSpec) then return rule
+    if info.isTheorem && concl.isAppOf ``Eq then return rule
     let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
     if cmd.isAppOf ``StateT.run then
       if let some l := cmd.getAppArgs.find? (·.isAppOfArity `Zig.loop 7) then

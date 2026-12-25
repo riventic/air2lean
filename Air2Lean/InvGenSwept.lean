@@ -37,6 +37,9 @@ def maxPaths : Nat := 64
 /-- The largest number of items for which a parameter per item is written out. -/
 def maxGhosts : Nat := 64
 
+/-- The heartbeats of a step's walk: a body that calls an allocator and stores a node has long ones. -/
+def stepHeartbeats : Nat := 8000000
+
 /-- The assertion `e` with its definitions unfolded until it is a separating conjunction, an existential or
 a fact, if one is reached (a contract that names its precondition). -/
 partial def unfoldTop (e : Expr) : MetaM Expr := do
@@ -55,6 +58,11 @@ partial def conjuncts (φ : Expr) : Array Expr :=
   match φ.and? with
   | some (a, b) => conjuncts a ++ conjuncts b
   | none => #[φ]
+
+/-- The fact `φ` as a part of a conjunction. -/
+def clause (text : Expr → MetaM String) (φ : Expr) : MetaM String := do
+  let t ← text φ
+  return if φ.isForall || [``Or, ``Iff, ``Exists].any φ.isAppOf then s!"({t})" else t
 
 /-- `a = b` cannot hold: two constructors differ. -/
 partial def clash (a b : Expr) : MetaM Bool := do
@@ -184,6 +192,97 @@ def indexOf? (structName : Name) (s : Expr) (r : Run) : MetaM (Option (Name × E
         if let some n ← bvLit? (c.getArg! 3) then return some (f, i, n)
     return none
 
+/-- What a mode of the family has read, for the text of the loop's definitions. -/
+structure Parts where
+  /-- The loop's parameters, the types of its locals and exits, and whether it is of `Zig.CM`. -/
+  xs : Array Expr
+  σ : Expr
+  ε : Expr
+  structName : Name
+  conc : Bool
+  /-- Each contract is total: the items left are the measure. -/
+  total : Bool
+  /-- The index, the number of items, and the exit's value. -/
+  index : Name
+  n : Nat
+  exit : Expr
+  /-- The local that the handled items' assertions depend on. -/
+  flag? : Option Name := none
+  /-- The repeating paths and the exits, from the locals `s`. -/
+  rep : Array Run
+  exits : Array Run
+  s : Expr
+  tick : Bool
+  /-- The parameters of the definitions, as binders (the step's, with instances) and as arguments. -/
+  binders : String
+  tbinders : String
+  args : String
+  /-- The definitions of the item assertions, if the loop has its own. -/
+  items : String
+  /-- The handled items at the given locals, and the items to come; how the text names them. -/
+  after : String → String
+  before : String
+  says : String × String
+  /-- The invariant's existentials, facts and frame. -/
+  hidden : String := ""
+  given : Array String := #[]
+  frameText : Array String
+  /-- The step's hypotheses, its first tactics and the rules it is walked with. -/
+  hyps : String
+  first : String := ""
+  uses : Array String
+
+/-- The definitions of the loop `body`, once `fsym` has walked its step with them. -/
+def output (ns body again : Name) (o : Parts) : MetaM LoopOut := do
+  let text := show' ns
+  let bodyArgs := String.join (← o.xs.mapM fun x => return s!"{← x.fvarId!.getUserName} ").toList
+  let loc ← text o.σ
+  let run := s!"@_root_.{body} {bodyArgs}"
+  let name := relName ns body
+  let q (n : String) := s!"_root_.{ns}.{n}"
+  let (n, index) := (o.n, o.index)
+  let fields := getStructureFields (← getEnv) o.structName
+  let same (r : Run) (f : Name) : MetaM Bool := do
+    let field (e : Expr) : MetaM Expr := norm (mkApp (.const (o.structName ++ f) []) e)
+    return (← field r.locals) == (← field o.s)
+  let pinned ← fields.filterM fun f => (o.rep ++ o.exits).allM (same · f)
+  let changed := fields.filter fun f => f != index && !pinned.contains f && o.flag? != some f
+  let plain := if o.tick then #["plain"] else #[]
+  let frameText := o.frameText ++ plain.filter (!o.frameText.contains ·)
+  let sep (as : Array String) := " ⋆\n    ".intercalate as.toList
+  let pins (at_ : String) := pinned.map fun f => s!"{at_}.{f} = s0.{f}"
+  let conj (fs : Array String) := s!"⟪{" ∧\n      ".intercalate fs.toList}⟫"
+  let inv := o.hidden ++ sep (#[conj (o.given ++ #[s!"s.{index}.toNat ≤ {n}"] ++ pins "s"),
+    s!"swept {o.after "s"} {o.before} s.{index}.toNat"] ++ frameText)
+  let post := sep (#[conj (#[s!"r.1 = {← text o.exit}", s!"r.2.{index}.toNat = {n}"] ++ pins "r.2"),
+    s!"sweptAll {o.after "r.2"}"] ++ frameText)
+  let unsaid := if changed.isEmpty then "" else
+    s!"\nNothing is said of {", ".intercalate (changed.map (s!"`{·}`")).toList}, which an iteration changes."
+  let out := s!"{o.items}/-- The invariant of `{name}`, a loop over {n} items: {o.says.1} of the ones below `{index}`,\n\
+    {o.says.2} of the others. `s0` holds the locals at loop entry.{unsaid} -/\n\
+    @[fsym_inv] def {name}.inv {o.binders}(s0 s : {loc}) : FAssn :=\n  {inv}\n\n\
+    /-- The exit of `{name}`: every item handled. -/\n\
+    @[fsym_inv] def {name}.post {o.binders}(s0 : {loc}) (r : {← text o.ε} × {loc}) : FAssn :=\n  {post}\n"
+  let triple := if o.conc then "CTriple" else if o.total then "FTotalTriple" else "FTriple"
+  let bodyBinders := String.join (← o.xs.mapM fun x => do
+    return s!"({← x.fvarId!.getUserName} : {← text (← inferType x)}) ").toList
+  let out := if !o.total then out else s!"{out}\n/-- The measure of `{name}`: the items left. -/\n\
+    @[fsym_inv] def {name}.meas {bodyBinders}(s : {loc}) : Nat :=\n  {n} - s.{index}.toNat\n"
+  let less := if o.total then s!"⟪{q name}.meas {bodyArgs}r.2 < {q name}.meas {bodyArgs}s⟫ ⋆ " else ""
+  let residuals ← stepResiduals ns s!"{out}\n\
+    set_option fsym.report true in\n\
+    set_option maxHeartbeats {stepHeartbeats} in\n\
+    theorem {name}.step {o.tbinders}{o.hyps}(s0 s : {loc}) :\n    \
+      {triple} ({q name}.inv {o.args}s0 s) (({run}).run s)\n      \
+      (fun r => if {q (relName ns again)} r.1 then {less}{q name}.inv {o.args}s0 r.2 else {q name}.post {o.args}s0 r) := by\n  \
+      {o.first}unfold {q name} {q name}.inv {q name}.post{if o.total then s!" {q name}.meas" else ""}\n  fsym [{", ".intercalate o.uses.toList}]\n"
+  if let some r := residuals[0]? then
+    let part (k f : String) := ((r.getObjValD k).getObjValAs? String f).toOption.getD ""
+    throwError "the contracts do not make the sweep invariant: `{part "goal" "text"}` ({part "origin" "reason"})"
+  return { family := "sweep", text := out, pruned := #[],
+           credits := Json.mkObj [("none", "the contracts of the calls state no count of steps")],
+           imports := #[`ZigLean.Sep.Inv.Swept] }
+
 /-- The definitions of the loop `body` (its parameters `xs`, its code `code`) with the exit test
 `again`, checked; `none` if it does not count over items (`claims`: it is this family's then, too). -/
 def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : Array (Name × Name))
@@ -196,10 +295,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   let some structName := σ.constName?
     | if claims then throwError "locals that are not a structure" else return none
   let text := show' ns
-  -- a fact as a part of a conjunction
-  let clause (φ : Expr) : MetaM String := do
-    let t ← text φ
-    return if φ.isForall || [``Or, ``Iff, ``Exists].any φ.isAppOf then s!"({t})" else t
+  let clause := clause text
   withLocalDeclD `s σ fun s => do
   let runs ← try Offer.steps #[] code { locals := s, anyCmd := true, loops := true }
     catch e => if claims then throw e else return none
@@ -313,10 +409,10 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
       let t := String.join exs.toList ++ if atoms.isEmpty then "FAssn.emp" else " ⋆ ".intercalate atoms.toList
       return if names && used.any (mentions h ·) then s!"inBounds {n} i fun h =>\n  {t}" else t
   -- the text
+  let name := relName ns body
   let mut binders := ""
   let mut tbinders := ""
   let mut args := ""
-  let mut bodyArgs := ""
   -- (the item assertions take the parameters that they name)
   let mut shown := before ++ after ++ inBefore ++ reads.map (·.v) ++ (types.filter (ghosts.contains ·.1)).map (·.2)
   let mut itemVars := #[]
@@ -333,7 +429,6 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
     binders := binders ++ b
     tbinders := tbinders ++ (if decl.binderInfo.isInstImplicit then s!"[{decl.userName} : {ty}] " else b)
     args := args ++ s!"{decl.userName} "
-    if xs.contains x then bodyArgs := bodyArgs ++ s!"{decl.userName} "
     if itemVars.contains x then
       itemBinders := itemBinders ++ b
       itemArgs := itemArgs ++ s!"{decl.userName} "
@@ -346,63 +441,268 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
     args := args ++ " ".intercalate each ++ " "
     itemBinders := itemBinders ++ s!"({vec} : Vector (ItemGhost {paren ty}) {n}) "
     itemArgs := itemArgs ++ s!"#v[{", ".intercalate (each.map (s!"⟨{·}⟩"))}] "
-  let hypText := String.join (← hyps.mapM fun (v, ty) => return s!"({← v.fvarId!.getUserName} : {← text ty}) ").toList
-  let loc ← text σ
-  let run := s!"@_root_.{body} {bodyArgs}"
-  let name := relName ns body
-  let q (n : String) := s!"_root_.{ns}.{n}"
-  let fields := getStructureFields (← getEnv) structName
-  let field (e : Expr) (f : Name) : MetaM Expr := norm (mkApp (.const (structName ++ f) []) e)
-  let pinned ← fields.filterM fun f =>
-    return (← field p.run.locals f) == (← field s f) && (← exits.allM fun r => return (← field r.locals f) == (← field s f))
-  let changed := fields.filter fun f => f != index && !pinned.contains f
-  let plain := if runs.any (·.tick) then #["plain"] else #[]
   let frameText ← frame.mapM text
-  let frameText := frameText ++ plain.filter (!frameText.contains ·)
   let itemFn (f : String) := if itemArgs.isEmpty then s!"{name}.{f}" else s!"({name}.{f} {itemArgs.trimAscii})"
-  let sep (as : Array String) := " ⋆\n    ".intercalate as.toList
   let hiddenText ← hidden.mapM fun v => return s!"FAssn.ex fun {← v.fvarId!.getUserName} : {← text (← inferType v)} =>\n  "
   let given := (← eqs.mapM fun (x, v) => return s!"{← text x} = {← text v}") ++ (← facts.mapM clause)
-  let pins (at_ : String) := pinned.map fun f => s!"{at_}.{f} = s0.{f}"
-  let conj (fs : Array String) := s!"⟪{" ∧\n      ".intercalate fs.toList}⟫"
-  let inv := String.join hiddenText.toList ++ sep (#[conj (given ++ #[s!"s.{index}.toNat ≤ {n}"] ++ pins "s"),
-    s!"swept {itemFn "after"} {itemFn "before"} s.{index}.toNat"] ++ frameText)
-  let post := sep (#[conj (#[s!"r.1 = {← text e.res}", s!"r.2.{index}.toNat = {n}"] ++ pins "r.2"),
-    s!"sweptAll {itemFn "after"}"] ++ frameText)
-  let unsaid := if changed.isEmpty then "" else
-    s!"\nNothing is said of {", ".intercalate (changed.map (s!"`{·}`")).toList}, which an iteration changes."
   let handled := ", ".intercalate (p.rules.map fun (r, _) => s!"`{r.componentsRev.head!}`").toList
-  let out := s!"/-- Item `i` of `{name}` before the loop handles it: what {handled} requires. -/\n\
+  let items := s!"/-- Item `i` of `{name}` before the loop handles it: what {handled} requires. -/\n\
     def {name}.before {itemBinders}(i : Nat) : FAssn :=\n  {← itemText before inBefore true}\n\n\
     /-- Item `i` of `{name}` once the loop has handled it: what {handled} leaves. -/\n\
-    def {name}.after {itemBinders}(i : Nat) (h : i < {n}) : FAssn :=\n  {← itemText after #[] false}\n\n\
-    /-- The invariant of `{name}`, a loop over {n} items: `{name}.after` of the ones below `{index}`,\n\
-    `{name}.before` of the others. `s0` holds the locals at loop entry.{unsaid} -/\n\
-    @[fsym_inv] def {name}.inv {binders}(s0 s : {loc}) : FAssn :=\n  {inv}\n\n\
-    /-- The exit of `{name}`: every item handled. -/\n\
-    @[fsym_inv] def {name}.post {binders}(s0 : {loc}) (r : {← text ε} × {loc}) : FAssn :=\n  {post}\n"
+    def {name}.after {itemBinders}(i : Nat) (h : i < {n}) : FAssn :=\n  {← itemText after #[] false}\n\n"
   let isFixed (e : Expr) : Bool := !varying e && !hidden.any (mentions · e)
   let total ← pure !conc <&&> p.rules.allM fun (rule, _) => do
     forallTelescope (← getConstInfo rule).type fun _ concl => return concl.isAppOf `Zig.FTotalTriple
-  let triple := if conc then "CTriple" else if total then "FTotalTriple" else "FTriple"
-  let bodyBinders := String.join (← xs.mapM fun x => do
-    return s!"({← x.fvarId!.getUserName} : {← text (← inferType x)}) ").toList
-  let out := if !total then out else s!"{out}\n/-- The measure of `{name}`: the items left. -/\n\
-    @[fsym_inv] def {name}.meas {bodyBinders}(s : {loc}) : Nat :=\n  {n} - s.{index}.toNat\n"
-  let less := if total then s!"⟪{q name}.meas {bodyArgs}r.2 < {q name}.meas {bodyArgs}s⟫ ⋆ " else ""
-  let uses ← p.rules.mapM fun (rule, ms) => Offer.define.ruleUse text rule ms isFixed
-  let residuals ← stepResiduals ns s!"{out}\n\
-    set_option fsym.report true in\n\
-    theorem {name}.step {tbinders}{hypText}(s0 s : {loc}) :\n    \
-      {triple} ({q name}.inv {args}s0 s) (({run}).run s)\n      \
-      (fun r => if {q (relName ns again)} r.1 then {less}{q name}.inv {args}s0 r.2 else {q name}.post {args}s0 r) := by\n  \
-      unfold {q name} {q name}.inv {q name}.post{if total then s!" {q name}.meas" else ""}\n  fsym [{", ".intercalate uses.toList}]\n"
-  if let some r := residuals[0]? then
-    let part (k f : String) := ((r.getObjValD k).getObjValAs? String f).toOption.getD ""
-    throwError "the contracts do not make the sweep invariant: `{part "goal" "text"}` ({part "origin" "reason"})"
-  return some { family := "sweep", text := out, pruned := #[],
-                credits := Json.mkObj [("none", "the contracts of the calls state no count of steps")],
-                imports := #[`ZigLean.Sep.Inv.Swept] }
+  some <$> output ns body again {
+    xs, σ, ε, structName, conc, total, index, n, exit := e.res, binders, tbinders, args, items, given, frameText
+    rep, exits, s, tick := runs.any (·.tick)
+    after := fun _ => itemFn "after", before := itemFn "before"
+    hidden := String.join hiddenText.toList
+    hyps := String.join (← hyps.mapM fun (v, ty) => return s!"({← v.fvarId!.getUserName} : {← text ty}) ").toList
+    uses := ← p.rules.mapM fun (rule, ms) => Offer.define.ruleUse text rule ms isFixed
+    says := (s!"`{name}.after`", s!"`{name}.before`") }
+
+/-! ## Items by a specification
+
+An iteration may handle its item in several ways (`if (resize) … else if (alloc) … else ok = false`), and
+what it leaves may depend on a local. No single run of the contracts says what the item becomes then: the
+specification does (`Zig.ItemSpec`, given by `--contract`), and `fsym` checks each way against it. The
+generator reads off the loop which vectors the items are in, which local is the flag and which parameters
+the specification takes, by their types. -/
+
+/-- The type of the specification `rule` of an item, if it is one: `Zig.ItemSpec φ α γ`. -/
+def itemSpec? (rule : Name) : MetaM (Option (Expr × Expr × Expr)) := do
+  let some (.defnInfo d) := (← getEnv).find? rule | return none
+  forallTelescope d.type fun _ ty => do
+    unless ty.isAppOfArity `Zig.ItemSpec 3 do return none
+    let parts := (ty.getArg! 0, ty.getArg! 1, ty.getArg! 2)
+    if ty.hasFVar then throwError "the specification `{rule}` has item types that depend on its parameters"
+    return some parts
+
+/-- The components of the item type `α`, a tuple. -/
+partial def components (α : Expr) : MetaM (Array Expr) := do
+  let α ← whnfR α
+  if α.isAppOfArity ``Prod 2 then return #[α.getArg! 0] ++ (← components (α.getArg! 1)) else return #[α]
+
+/-- The tuple of `es`. -/
+def tuple (es : Array Expr) : MetaM Expr := do
+  let some e := es.back? | throwError "an item without a component"
+  es.pop.foldrM (fun a b => mkAppM ``Prod.mk #[a, b]) e
+
+/-- The assertion `e` as the atoms, facts and existentials that `fsym` reads in it, all definitions
+unfolded: the item at the index is opened behind a test, below which the state keeps a definition folded
+(ledger #state-if-under-ex). -/
+partial def openAll {α : Type} (e : Expr) (k : (exs facts atoms : Array Expr) → MetaM α) : MetaM α :=
+  go [e] #[] #[] #[]
+where
+  head (e : Expr) (fuel : Nat) : MetaM Expr := do
+    let w ← norm (← whnfR e)
+    if [`Zig.FAssn.sep, `Zig.FAssn.ex, `Zig.FAssn.lift, `Zig.FAssn.up, `Zig.FAssn.emp].any w.isAppOf then return w
+    if fuel == 0 then return e
+    let some u ← unfoldDefinition? w | return e
+    let r ← head u (fuel - 1)
+    return if r == u then e else r
+  go (todo : List Expr) (exs facts atoms : Array Expr) : MetaM α := do
+    let a :: todo := todo | k exs facts atoms
+    let a ← head (← norm a) 16
+    if a.isAppOfArity `Zig.FAssn.sep 2 then return ← go (a.getArg! 0 :: a.getArg! 1 :: todo) exs facts atoms
+    if a.isAppOfArity `Zig.FAssn.lift 1 then return ← go todo exs (facts ++ conjuncts a.appArg!) atoms
+    if a.isAppOf `Zig.FAssn.emp then return ← go todo exs facts atoms
+    unless a.isAppOfArity `Zig.FAssn.ex 2 do return ← go todo exs facts (atoms.push a)
+    let f := a.getArg! 1
+    let mut n := match f with | .lam n .. => n.eraseMacroScopes | _ => `y
+    while ← exs.anyM fun y => return (← y.fvarId!.getUserName) == n do n := n.appendAfter "'"
+    withLocalDeclD n (a.getArg! 0) fun y => go ((mkApp f y).headBeta :: todo) (exs.push y) facts atoms
+
+/-- The rules `rules` for the step: each contract with the variables that only one of the values `known`
+can be, by their types, and the hypotheses `h…` that say nothing of an iteration, which become the step's.
+An equation is a fact of the step. Returns the hypotheses, the first tactics and the rules' texts. -/
+def rulesOf (text : Expr → MetaM String) (rules : Array Name) (known : Array Expr) :
+    MetaM (String × String × Array String) := do
+  let mut insts := #[]
+  for rule in rules do
+    let (ms, _, concl) ← forallMetaTelescope (← getConstInfo rule).type
+    let mut tys := #[]
+    for m in ms do tys := tys.push (← instantiateMVars (← inferType m))
+    for (m, ty) in ms.zip tys do
+      if ty.hasExprMVar || (← isProp ty) then continue
+      let #[v] ← known.filterM fun v => do withReducible (isDefEq (← inferType v) ty) | continue
+      if (tys.filter (· == ty)).size == 1 then m.mvarId!.assign v
+    insts := insts.push (rule, ms, concl)
+  -- the hypotheses about the known values only, each once; then those of the other rules that are one
+  let mut hyps : Array (Expr × Name) := #[]
+  let props (ms : Array Expr) : MetaM (Array Expr) := ms.filterM fun m => do
+    if ← m.mvarId!.isAssigned then return false
+    isProp (← inferType m)
+  for (rule, ms, _) in insts do
+    for m in ← props ms do
+      let ty ← norm (← inferType m)
+      if ty.hasExprMVar || !(known.any (mentions · ty)) || hyps.any (·.1 == ty) then continue
+      -- (the user's name for it, or a number)
+      let mut n := (← m.mvarId!.getDecl).userName.eraseMacroScopes
+      if n.isAnonymous || reserved n then throwError "a hypothesis of `{rule}` without a name: {ty}"
+      while hyps.any (·.2 == n) || known.any (·.fvarId!.name == n) do n := n.appendAfter "'"
+      hyps := hyps.push (ty, n)
+  let decls := hyps.map fun (ty, n) => (n, ty)
+  withLocalDeclsDND decls fun hs => do
+  for (_, ms, _) in insts do
+    for m in ← props ms do
+      let ty ← instantiateMVars (← inferType m)
+      -- (a proposition of the specification's, `CAllocSpec …`; a comparison is a side goal)
+      unless ty.getAppFn.constName?.any fun c => ![``LT.lt, ``LE.le, ``Eq, ``Ne, ``Not, ``And, ``Or].contains c do continue
+      for h in hs do
+        if ← withReducible (isDefEq ty (← inferType h)) then
+          m.mvarId!.assign h
+          break
+  let mut first := ""
+  let mut uses := #[]
+  for (rule, ms, concl) in insts do
+    if (tripleParts? (← instantiateMVars concl)).isSome then
+      uses := uses.push (← if ← ms.anyM (·.mvarId!.isAssigned) then
+        Offer.define.ruleUse text rule ms (!·.hasExprMVar) else pure s!"@{rule}")
+    else
+      for m in ms do
+        if (← instantiateMVars m).hasExprMVar then
+          throwError "the equation `{rule}` has a variable that is no value of the specification's"
+      first := first ++ s!"have h{first.length} := @{rule}{String.join (← ms.mapM fun m => do return s!" ({← text (← instantiateMVars m)})").toList}\n  "
+  return (String.join (← hyps.mapM fun (ty, n) => return s!"({n} : {← text ty}) ").toList, first, uses)
+
+/-- The definitions of the loop `body` by the specification `spec` of its items, or `none` if the loop's
+items are not of its types. `rules`: the contracts given. -/
+def defineBy (ns body again : Name) (xs : Array Expr) (code : Expr) (spec : Name) (φ α γ : Expr)
+    (rules : Array Name) : MetaM (Option LoopOut) := do
+  let ty ← inferType code
+  let (σ, ε, conc) ←
+    if ty.isAppOfArity `Zig.MM 2 then pure (ty.getArg! 0, ty.getArg! 1, false)
+    else if ty.isAppOfArity `Zig.CM 3 then pure (ty.getArg! 1, ty.getArg! 2, true)
+    else return none
+  let some structName := σ.constName? | return none
+  let text := show' ns
+  let same (a b : Expr) : MetaM Bool := withReducible (isDefEq a b)
+  withLocalDeclD `s σ fun s => do
+  let runs ← try Offer.steps #[] code { locals := s, anyCmd := true, loops := true } catch _ => return none
+  let repeats (r : Run) : MetaM Bool :=
+    return (← whnf (mkApp (.const again []) r.res)).isConstOf ``Bool.true
+  let rep ← runs.filterM repeats
+  let some r := rep[0]? | return none
+  let some (index, idx, n) ← indexOf? structName s r | return none
+  -- the items: a vector read at the index for each component
+  let reads ← itemsOf r idx fun e => !e.hasExprMVar && !e.containsFVar s.fvarId!
+  let cs ← components α
+  unless reads.size == cs.size do return none
+  let mut items := #[]
+  for c in cs do
+    let #[it] ← reads.filterM fun it => do same (← inferType it.x) c | return none
+    items := items.push it
+  let item := s!"`{spec}`"
+  for r in rep do
+    unless (← indexOf? structName s r).any (·.1 == index) do
+      throwError "an iteration that does not go on to the next item (the index `{index}`)"
+  if let some it := items.find? (·.len < n) then throwError "`{← text it.v}` has fewer items than the loop counts"
+  -- the exit at the loop's own test (`fsym` shows that no other is reached)
+  let exits := (← runs.filterM fun r => return !(← repeats r)).filter fun r =>
+    r.conds.any fun (c, o) => !o && c.isAppOfArity `Zig.lt 4 && c.getArg! 2 == idx
+  let some e := exits[0]? | throwError "a loop without an exit at its index's test"
+  if exits.any (·.res != e.res) || e.res.hasExprMVar || e.res.containsFVar s.fvarId! then
+    throwError "an exit with a value that is no constant"
+  -- the flag: the one local of its type that an iteration changes, besides the index
+  let field (e : Expr) (f : Name) : MetaM Expr := norm (mkApp (.const (structName ++ f) []) e)
+  let flag? ← if φ.isConstOf ``Unit then pure none else do
+    let fs ← (getStructureFields (← getEnv) structName).filterM fun f => do
+      if f == index then return false
+      let v ← field s f
+      unless ← same (← inferType v) φ do return false
+      rep.anyM fun r => return (← field r.locals f) != v
+    let #[f] := fs
+      | throwError "the items' specification {item} depends on a value of type `{← text φ}`, and \
+          {if fs.isEmpty then "no local" else "more than one local"} of that type changes: {fs}"
+    pure (some f)
+  let mut names := #[]
+  for x in xs do
+    let n := (← x.fvarId!.getDecl).userName
+    if n.hasMacroScopes || reserved n || [`i, `h, `gs].contains n then throwError "a parameter named {n}"
+    names := names.push n
+  -- the specification's parameters: the loop's of the same type, else the invariant's
+  let (ps, _, _) ← forallMetaTelescope (← getConstInfo spec).type
+  let mut pTys := #[]
+  for p in ps do pTys := pTys.push (← instantiateMVars (← inferType p))
+  for (p, ty) in ps.zip pTys do
+    if ty.hasExprMVar then continue
+    let of ← xs.filterM fun x => do same (← inferType x) ty
+    if of.isEmpty then continue
+    unless of.size == 1 && (← pTys.filterM (same ty)).size == 1 do
+      throwError "the parameter `{(← p.mvarId!.getDecl).userName}` of {item} has the type of more than one value"
+    p.mvarId!.assign of[0]!
+  Offer.withVars ps.toList (names ++ #[`s, `s0, `r, `i, `h, `gs]) fun vars => do
+  let S ← ps.foldlM (fun e p => return .app e (← instantiateMVars p)) (.const spec [])
+  let some mk ← (do
+      let v ← whnf S
+      return if v.isAppOf `Zig.ItemSpec.mk then some v else none)
+    | throwError "the specification {item} is no `Zig.ItemSpec.mk` by its definition"
+  let params := xs ++ vars
+  let binder (inst : Bool) (x : Expr) : MetaM String := do
+    let d ← x.fvarId!.getDecl
+    let b := s!"{d.userName} : {← text (← norm d.type)}"
+    return if inst && d.binderInfo.isInstImplicit then s!"[{b}] " else s!"({b}) "
+  let name := relName ns body
+  -- a ghost value per item
+  let unit := γ.isConstOf ``Unit
+  let mut gn := `g
+  while (names ++ (← vars.mapM (·.fvarId!.getUserName))).any fun x => (List.range n).any fun k => x == gn.appendAfter (toString k) do
+    gn := gn.appendAfter "'"
+  if !unit && n > maxGhosts then throwError "a parameter for each of {n} items (at most {maxGhosts} are written out)"
+  let each := (List.range n).map fun k => if unit then "()" else toString (gn.appendAfter (toString k))
+  let ghosts := s!"#v[{", ".intercalate (each.map (s!"⟨{·}⟩"))}]"
+  let ghostTy ← text γ
+  let gBinder := if unit then "" else s!"({" ".intercalate each} : {ghostTy}) "
+  -- the item to come, written out
+  let atItem {α : Type} (k : Expr → Expr → Expr → MetaM α) : MetaM α :=
+    withLocalDeclD `i (.const ``Nat []) fun i => do
+    withLocalDeclD `h (← mkAppM ``LT.lt #[i, mkNatLit n]) fun h => do
+      let vals ← items.mapM fun it => do
+        let hl ← if it.len == n then pure h else do
+          mkAppM ``Nat.lt_of_lt_of_le #[h, ← mkDecideProof (← mkAppM ``LE.le #[mkNatLit n, mkNatLit it.len])]
+        mkAppM `Zig.itemOf #[it.v, i, hl]
+      k i h (← tuple vals)
+  let itemText ← atItem fun i h a => do text (← mkLambdaFVars #[i, h] a)
+  let gsTy ← mkAppM ``Vector #[← mkAppM `Zig.ItemGhost #[γ], mkNatLit n]
+  let (beforeText, used) ← atItem fun i h a => withLocalDeclD `gs gsTy fun gs => do
+    let g ← mkAppM `Zig.ItemGhost.val #[← mkAppM `Zig.itemOf #[gs, i, h]]
+    openAll (mkApp2 (mk.getArg! 3) a g).headBeta fun exs facts atoms => do
+      let exText ← exs.mapM fun y => do
+        return s!"FAssn.ex fun {← y.fvarId!.getUserName} : {← text (← inferType y)} =>\n  "
+      -- (the parameters that it names, with those of their types)
+      let mut shown := facts ++ atoms ++ (← exs.mapM (inferType ·))
+      let mut used := #[]
+      for x in params.reverse do
+        if shown.any (mentions x ·) then
+          shown := shown.push (← inferType x)
+          used := #[x] ++ used
+      let facts ← facts.mapM fun φ => do clause text (← norm φ)
+      let atoms := (if facts.isEmpty then #[] else #[s!"⟪{" ∧ ".intercalate facts.toList}⟫"]) ++ (← atoms.mapM text)
+      return (s!"inBounds {n} i fun h =>\n  {String.join exText.toList}\
+        {if atoms.isEmpty then "FAssn.emp" else " ⋆ ".intercalate atoms.toList}", used)
+  let bParams ← used.mapM (binder false)
+  let bArgs := String.join (← used.mapM fun x => return s!"{← x.fvarId!.getUserName} ").toList
+  let bodyText := s!"/-- Item `i` of `{name}` before the loop handles it: `{spec}`'s. -/\n\
+    def {name}.before {String.join bParams.toList}(gs : {← text gsTy}) (i : Nat) : FAssn :=\n  {beforeText}\n\n"
+  let frame ← sepAtoms (← norm (mk.getArg! 7))
+  let frame := frame.filter (!·.isAppOf `Zig.FAssn.emp)
+  let known := vars ++ (← ps.filterMapM fun p => do
+    let v ← instantiateMVars p
+    return if xs.contains v then some v else none)
+  let (hyps, first, uses) ← rulesOf text rules known
+  let specText ← text S
+  some <$> output ns body again {
+    xs, σ, ε, structName, conc, total := false, index, n, exit := e.res, flag?, rep, exits, s, first, hyps, uses
+    binders := String.join (← params.mapM (binder false)).toList ++ gBinder
+    tbinders := String.join (← params.mapM (binder true)).toList ++ gBinder
+    args := String.join (← params.mapM fun x => return s!"{← x.fvarId!.getUserName} ").toList ++
+      (if unit then "" else " ".intercalate each ++ " ")
+    items := bodyText, frameText := ← frame.mapM text, tick := runs.any (·.tick)
+    after := fun at_ => s!"(({specText}).done {(flag?.map (s!"{at_}.{·}")).getD "()"} ({itemText}) {ghosts})"
+    before := s!"({name}.before {bArgs}{ghosts})"
+    says := (s!"what `{spec}` makes", s!"`{name}.before`") }
 
 end Swept
 
@@ -411,9 +711,18 @@ inner loops with given contracts. -/
 def sweptFamily : Family := fun ns body again contracts => do
   let some (.defnInfo d) := (← getEnv).find? body | return none
   let used := contracts.filter fun (f, rule) => f != rule && (d.value.find? (·.isConstOf f)).isSome
+  let specs ← contracts.filterMapM fun (f, rule) => do
+    unless f == rule do return none
+    return (← Swept.itemSpec? rule).map (rule, ·)
+  let rules ← contracts.filterMapM fun (f, rule) => do
+    return if f != rule || (← isProof (← mkConstWithLevelParams rule)) then some rule else none
+  lambdaTelescope (nameInsts 0 d.value) fun xs code => do
+  let outs ← specs.filterMapM fun (spec, φ, α, γ) => Swept.defineBy ns body again xs code spec φ α γ rules
+  if outs.size > 1 then throwError "more than one specification of its items: {specs.map (·.1)}"
+  if let some out := outs[0]? then return some out
   if used.isEmpty then return none
   -- (an inner loop by its contract is no other family's)
   let inner := (← loopApps d.value).any fun (b, _) => used.any (·.1 == b)
-  lambdaTelescope (nameInsts 0 d.value) fun xs code => Swept.define ns body again xs code used inner
+  Swept.define ns body again xs code used inner
 
 end Air2Lean.InvGen
