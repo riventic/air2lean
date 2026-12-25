@@ -158,7 +158,8 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
   rw [K.M.main_eq, Counted.mainOf]
   fsym [FTriple.allocStack', inv_start (semOf := K.semOf) hG, inv_spawn (semOf := K.semOf),
     K.work_wp hgv, inv_end (semOf := K.semOf), wp_join (semOf := K.semOf),
-    WP.liftMem_pure (StructLo.proj (S := st) _ _) rfl, Mem.Freeable.of_clocksLe, StructLo.BlkOk, st, joinedAll_of_threads,
+    WP.liftMem_pure (StructLo.proj (S := st) _ _) rfl, StructLo.BlkOk.freeable,
+    StructLo.BlkOk.of_blocks, joinedAll_of_threads,
     K.hsw, K.M.c_init, K.zS_bytes, K.M.fin_ret, tailOf, hb]
 
 end Walks
