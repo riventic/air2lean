@@ -273,38 +273,34 @@ namespace IoCondBase
 
 variable {Tgt ι : Type} (B : IoCondBase Tgt ι)
 
-/-- **`wait` is a cancelable wait of the condition over `F`** (the rule of `CondCancelImpl`), by the
-mutex's holder, out of the condition's code, for a caller with a Plain part, in every protocol that
-gives `Ev io`: the mutex is held again, with a signal taken or with `error.Canceled`. -/
-def CancelWaits (F : IoFutexImpl Tgt) (Ev : ι → FAssn)
-    (wait : Ptr → ι → Ptr → ConcM Tgt (Except ErrName Unit)) : Prop :=
-  ∀ {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
-    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, C.Fits L P U ok →
-    P.cost = none → L.c = B.M.c →
-    ∀ (t : ThreadId) (g : γ), C.ph g = .out → L.ph g = .holds → ok g → C.cx g →
-    (C.sx g ∨ ∀ G₁ rX m₁, U G₁ rX m₁ → (C.ph (G₁ t)).isReg = true →
-      FCond.wOf (C.lastS m₁) ≤ 1) →
-    ∀ (io : ι), P.Gives (Ev io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
-    (∀ T, (∀ u, T ≤ u → C.ph (upd G t g u) = .out) → C.nreg (upd G t g) T < 65535) →
-    (∀ rX, U (upd G t g) rX m → C.Inv L (upd G t (C.set g .en)) m →
-      U (upd G t (C.set g .en)) rX m) →
-    (∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
-      P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
-      P.Live t G₁ m₁) →
-    (∀ G₁ m₁, (C.ph (G₁ t)).isReg = true → L.part (G₁ t) = L.part g → m₁.current = t →
-      P.inv G₁ m₁ → F.Ready t (L.part g) m₁) →
-    (L.part g).Plain → P.inv (upd G t g) m →
-    P.WP t (wait C.S.ptr io L.ptr) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
-      (r = .ok () ∨ r = .error "Canceled" ∧ IoCondLoop.Asked F P C t) ∧
-      ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d
-
 /-- **A condition with a cancelable wait** (`CondCancelImpl`): the condition `D` whose mutex value and
-wait's caller parts are this code's, with `wait`, for every translation of the wait's code
-(`CancelWaits`). -/
+wait's caller parts are this code's, with `wait`, for every translation of the wait's code. The
+obligation `hw` is the contract's rule at these caller parts: from the mutex's holder, out of the
+condition's code and with a Plain part, the wait leads to the mutex held again, with a signal taken or
+with `error.Canceled`. -/
 def cancelImpl (F : IoFutexImpl Tgt) (D : CondImpl Tgt ι) (hc : D.c = B.M.c)
     (hpre : D.wait_pre = plainPart) (hpost : D.wait_post = keepPart)
     (Ev : ι → FAssn) (hEv : ∀ io, Persistent (Ev io))
-    (wait : Ptr → ι → Ptr → ConcM Tgt (Except ErrName Unit)) (hw : B.CancelWaits F Ev wait) :
+    (wait : Ptr → ι → Ptr → ConcM Tgt (Except ErrName Unit))
+    (hw : ∀ (γ : Type) (L : FLock γ) (C : FCond γ) (P : Proto Tgt γ)
+      (U : (ThreadId → γ) → Res → Mem → Prop) (ok : γ → Prop), C.Fits L P U ok →
+      P.cost = none → L.c = B.M.c →
+      ∀ (t : ThreadId) (g : γ), C.ph g = .out → L.ph g = .holds → ok g → C.cx g →
+      (C.sx g ∨ ∀ G₁ rX m₁, U G₁ rX m₁ → (C.ph (G₁ t)).isReg = true →
+        FCond.wOf (C.lastS m₁) ≤ 1) →
+      ∀ (io : ι), P.Gives (Ev io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
+      (∀ T, (∀ u, T ≤ u → C.ph (upd G t g u) = .out) → C.nreg (upd G t g) T < 65535) →
+      (∀ rX, U (upd G t g) rX m → C.Inv L (upd G t (C.set g .en)) m →
+        U (upd G t (C.set g .en)) rX m) →
+      (∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
+        P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
+        P.Live t G₁ m₁) →
+      (∀ G₁ m₁, (C.ph (G₁ t)).isReg = true → L.part (G₁ t) = L.part g → m₁.current = t →
+        P.inv G₁ m₁ → F.Ready t (L.part g) m₁) →
+      (L.part g).Plain → P.inv (upd G t g) m →
+      P.WP t (wait C.S.ptr io L.ptr) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
+        (r = .ok () ∨ r = .error "Canceled" ∧ IoCondLoop.Asked F P C t) ∧
+        ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d) :
     CondCancelImpl Tgt ι where
   toCondImpl := D
   waitCancelable := wait
@@ -317,7 +313,7 @@ def cancelImpl (F : IoFutexImpl Tgt) (D : CondImpl Tgt ι) (hc : D.c = B.M.c)
     subst hp hq
     rw [hpre] at hu
     rw [hpost]
-    refine WP.mono ?_ (hw hC hcost (hLc.trans hc) t g hgx hgh hok hcx hsx io hgv G m d hroom hent
+    refine WP.mono ?_ (hw _ _ _ _ _ _ hC hcost (hLc.trans hc) t g hgx hgh hok hcx hsx io hgv G m d hroom hent
       hlive hrdy hu hi)
     rintro _ G' m' d' ⟨hd, hcur, hr, rL, hi'⟩
     exact ⟨hd, hcur, hr, _, rL, rfl, by simpa only [FLock.setPart_self] using hi'⟩
@@ -722,31 +718,10 @@ theorem outer_body (hFc : F.CancelWord) (hC' : C.Fits L P U ok) (hcost : P.cost 
 
 end
 
-/-- **`Io.Condition.wait`** of 0.17.1 is a condition's cancelable wait. Its environment `Ev` makes the
-futex operations and the cancelable wait an implementation's in every memory that knows `Ev io`
-(`hO`, `hOc`) and gives the mutex's (`hM`); that implementation has a cancelable wait at a word next
-to a lock (`CancelWord`). -/
-theorem waits (hFc : F.CancelWord) {Ev : ι → FAssn}
-    (hO : ∀ io m, m.Knows (Ev io) → O.AgreesAt F io m)
-    (hOc : ∀ io (m : Mem), m.Knows (Ev io) →
-      ∀ p e n, cw io p e n m = F.waitCancelable ⟨⟩ p e n m)
-    (hM : ∀ io (m : Mem), m.Knows (Ev io) → m.Knows (X.M.env io)) :
-    X.CancelWaits F Ev X.wait := by
-  intro γ L C P U ok hC hcost hLc t g hgx hgh hok hcx hsx io hgv G m d hroom hent hlive hrdy hpl hi
-  obtain ⟨fin, hcore, hfd, hfc⟩ := X.core_eq
-  obtain ⟨σw, Ew, hin, k, finw, hw, hk⟩ := X.wait_eq
-  have hgM : P.Gives (X.M.env io) := fun _ _ h => hM io _ (hgv h)
-  exact X.waitOf_wp hC hcost hLc t g hgx hgh hok hpl io hgM G m d hroom hent
-    (Val := fun x => x = X.done ∨ x = X.cdone "Canceled" ∧ Asked F P C t)
-    ⟨fin, hcore, by
-      rintro x (rfl | ⟨rfl, hask⟩)
-      · exact ⟨_, .inl rfl, hfd⟩
-      · exact ⟨_, .inr ⟨rfl, hask⟩, hfc _⟩⟩
-    ⟨σw, Ew, hin, k, finw, hw, fun r hr => hk r (hr.imp_right And.left)⟩
-    (fun jr => X.outer_body hFc hC hcost hLc t g hgx hok hcx hsx hpl jr d io hgM
-      (fun _ _ h => hO io _ (hgv h)) (fun _ _ h => hOc io _ (hgv h)) hlive hrdy) hi
-
-/-- **`Io.Condition` with its cancelable wait** (`waits`, `IoCondBase.cancelImpl`). -/
+/-- **`Io.Condition` of 0.17.1 with its cancelable wait** (`IoCondBase.cancelImpl`). The environment `Ev`
+makes the futex operations and the cancelable wait an implementation's in every memory that knows
+`Ev io` (`hO`, `hOc`) and gives the mutex's (`hM`); that implementation has a cancelable wait at a word
+next to a lock (`CancelWord`). -/
 def implOf (F : IoFutexImpl Tgt) (hFc : F.CancelWord) (D : CondImpl Tgt ι) (hc : D.c = X.M.c)
     (hpre : D.wait_pre = plainPart) (hpost : D.wait_post = keepPart)
     (Ev : ι → FAssn) (hEv : ∀ io, Persistent (Ev io))
@@ -754,7 +729,20 @@ def implOf (F : IoFutexImpl Tgt) (hFc : F.CancelWord) (D : CondImpl Tgt ι) (hc 
     (hOc : ∀ io (m : Mem), m.Knows (Ev io) →
       ∀ p e n, cw io p e n m = F.waitCancelable ⟨⟩ p e n m)
     (hM : ∀ io (m : Mem), m.Knows (Ev io) → m.Knows (X.M.env io)) : CondCancelImpl Tgt ι :=
-  X.cancelImpl F D hc hpre hpost Ev hEv X.wait (X.waits hFc hO hOc hM)
+  X.cancelImpl F D hc hpre hpost Ev hEv X.wait fun γ L C P U ok hC hcost hLc t g hgx hgh hok hcx hsx io
+      hgv G m d hroom hent hlive hrdy hpl hi => by
+    obtain ⟨fin, hcore, hfd, hfc⟩ := X.core_eq
+    obtain ⟨σw, Ew, hin, k, finw, hw, hk⟩ := X.wait_eq
+    have hgM : P.Gives (X.M.env io) := fun _ _ h => hM io _ (hgv h)
+    exact X.waitOf_wp hC hcost hLc t g hgx hgh hok hpl io hgM G m d hroom hent
+      (Val := fun x => x = X.done ∨ x = X.cdone "Canceled" ∧ Asked F P C t)
+      ⟨fin, hcore, by
+        rintro x (rfl | ⟨rfl, hask⟩)
+        · exact ⟨_, .inl rfl, hfd⟩
+        · exact ⟨_, .inr ⟨rfl, hask⟩, hfc _⟩⟩
+      ⟨σw, Ew, hin, k, finw, hw, fun r hr => hk r (hr.imp_right And.left)⟩
+      (fun jr => X.outer_body hFc hC hcost hLc t g hgx hok hcx hsx hpl jr d io hgM
+        (fun _ _ h => hO io _ (hgv h)) (fun _ _ h => hOc io _ (hgv h)) hlive hrdy) hi
 
 end IoCondCancelCode
 
@@ -791,41 +779,9 @@ open IoCondCode IoCondLoop
 variable {Tgt ι : Type} {cw : ι → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)}
   {F : IoFutexImpl Tgt} (X : IoCondLateCancelCode Tgt cw)
 
-/-- **`Io.Condition.wait`** of 0.16.0 is a condition's cancelable wait over a futex implementation
-for which no request is ever pending (`hnp`): its futex wait returns no `error.Canceled`. `Ev` is as
-for `IoCondCancelCode.waits`. -/
-theorem waits (hFc : F.CancelWord) (hnp : ∀ t m, ¬ F.Pending t m) {Ev : ι → FAssn}
-    (hOc : ∀ io (m : Mem), m.Knows (Ev io) →
-      ∀ p e n, cw io p e n m = F.waitCancelable ⟨⟩ p e n m)
-    (hM : ∀ io (m : Mem), m.Knows (Ev io) → m.Knows (X.M.env io)) :
-    X.CancelWaits F Ev X.wait := by
-  intro γ L C P U ok hC hcost hLc t g hgx hgh hok _ _ io hgv G m d hroom hent hlive hrdy hpl hi
-  obtain ⟨fin, hcore, hfd⟩ := X.core_eq
-  obtain ⟨σw, Ew, hin, kw, finw, hw, hk⟩ := X.wait_eq
-  obtain ⟨k, houter, hkstop, hkdone⟩ := X.outer_eq C.S.ptr io L.ptr
-  have hgM : P.Gives (X.M.env io) := fun _ _ h => hM io _ (hgv h)
-  refine WP.mono (fun r G' m' d' ⟨hd, hc, hr, hi⟩ => ⟨hd, hc, .inl hr, hi⟩)
-    (X.waitOf_wp hC hcost hLc t g hgx hgh hok hpl io hgM G m d hroom hent
-      (Val := fun x => x = X.done) (Good := fun r => r = .ok ())
-      ⟨fin, hcore, by rintro x rfl; exact ⟨_, rfl, hfd⟩⟩
-      ⟨σw, Ew, hin, kw, finw, hw, by rintro r rfl; exact hk⟩ (fun jr s G m d' h => ?_) hi)
-  have hD := h.1
-  rw [houter, IoCondCancelCode.lateOf]
-  refine X.poll_wp hFc hC hcost t g hpl jr d io (fun _ _ h => hOc io _ (hgv h)) (fun _ => hlive)
-    hrdy s G m d' (fun r v i G₂ m₂ k₂ hk₂ hc₂ hr hi₂ => ?_) h
-  obtain rfl | ⟨-, _, m₀, -, -, hp⟩ := hr
-  · refine X.take_wpK hC.toFits hcost hLc t g hgx hok hpl io hgM hkdone (X.ep_setEp _ _)
-      (show k₂ ≤ d by omega) (fun s' G' m' k' hk' hinv => ?_) (fun s' G' m' k' _ hpost => ?_) hi₂
-    · rw [hkstop, StateT.run_pure]
-      refine WP.pure' ?_
-      simp only [X.oagain_rep, ↓reduceIte]
-      exact ⟨hinv, by omega⟩
-    · simp only [X.oagain_done, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨hpost.1, trivial, hpost.2.2⟩
-  · exact absurd hp (hnp t m₀)
-
-/-- **0.16.0's `Io.Condition` with its cancelable wait**, over a futex implementation for which no
-request is ever pending (`waits`, `IoCondBase.cancelImpl`). -/
+/-- **0.16.0's `Io.Condition` with its cancelable wait** (`IoCondBase.cancelImpl`), over a futex
+implementation for which no request is ever pending (`hnp`): its futex wait returns no
+`error.Canceled`. `Ev` is as for `IoCondCancelCode.implOf`. -/
 def implOf (F : IoFutexImpl Tgt) (hFc : F.CancelWord) (hnp : ∀ t m, ¬ F.Pending t m)
     (D : CondImpl Tgt ι) (hc : D.c = X.M.c)
     (hpre : D.wait_pre = plainPart) (hpost : D.wait_post = keepPart)
@@ -833,7 +789,31 @@ def implOf (F : IoFutexImpl Tgt) (hFc : F.CancelWord) (hnp : ∀ t m, ¬ F.Pendi
     (hOc : ∀ io (m : Mem), m.Knows (Ev io) →
       ∀ p e n, cw io p e n m = F.waitCancelable ⟨⟩ p e n m)
     (hM : ∀ io (m : Mem), m.Knows (Ev io) → m.Knows (X.M.env io)) : CondCancelImpl Tgt ι :=
-  X.cancelImpl F D hc hpre hpost Ev hEv X.wait (X.waits hFc hnp hOc hM)
+  X.cancelImpl F D hc hpre hpost Ev hEv X.wait fun γ L C P U ok hC hcost hLc t g hgx hgh hok _ _ io hgv
+      G m d hroom hent hlive hrdy hpl hi => by
+    obtain ⟨fin, hcore, hfd⟩ := X.core_eq
+    obtain ⟨σw, Ew, hin, kw, finw, hw, hk⟩ := X.wait_eq
+    obtain ⟨k, houter, hkstop, hkdone⟩ := X.outer_eq C.S.ptr io L.ptr
+    have hgM : P.Gives (X.M.env io) := fun _ _ h => hM io _ (hgv h)
+    refine WP.mono (fun r G' m' d' ⟨hd, hc, hr, hi⟩ => ⟨hd, hc, .inl hr, hi⟩)
+      (X.waitOf_wp hC hcost hLc t g hgx hgh hok hpl io hgM G m d hroom hent
+        (Val := fun x => x = X.done) (Good := fun r => r = .ok ())
+        ⟨fin, hcore, by rintro x rfl; exact ⟨_, rfl, hfd⟩⟩
+        ⟨σw, Ew, hin, kw, finw, hw, by rintro r rfl; exact hk⟩ (fun jr s G m d' h => ?_) hi)
+    have hD := h.1
+    rw [houter, IoCondCancelCode.lateOf]
+    refine X.poll_wp hFc hC hcost t g hpl jr d io (fun _ _ h => hOc io _ (hgv h)) (fun _ => hlive)
+      hrdy s G m d' (fun r v i G₂ m₂ k₂ hk₂ hc₂ hr hi₂ => ?_) h
+    obtain rfl | ⟨-, _, m₀, -, -, hp⟩ := hr
+    · refine X.take_wpK hC.toFits hcost hLc t g hgx hok hpl io hgM hkdone (X.ep_setEp _ _)
+        (show k₂ ≤ d by omega) (fun s' G' m' k' hk' hinv => ?_) (fun s' G' m' k' _ hpost => ?_) hi₂
+      · rw [hkstop, StateT.run_pure]
+        refine WP.pure' ?_
+        simp only [X.oagain_rep, ↓reduceIte]
+        exact ⟨hinv, by omega⟩
+      · simp only [X.oagain_done, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨hpost.1, trivial, hpost.2.2⟩
+    · exact absurd hp (hnp t m₀)
 
 end IoCondLateCancelCode
 
