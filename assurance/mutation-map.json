@@ -3374,6 +3374,13 @@
           "anchor": "op := \"pthread-kill\""
         },
         {
+          "name": "release-in-one-step",
+          "path": "tests/roadmap/address-reuse/AddressReuse/Outcomes.lean",
+          "category": "other",
+          "anchor": "def inOneStep"
+        },
+        {"name": "bd", "path": "scripts/mutate.sh", "category": "other"},
+        {
           "name": "integer-bytes-decode-as-pointer",
           "path": "tests/roadmap/pointer-bytes/mutations.py",
           "category": "other",

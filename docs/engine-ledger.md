@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 265 rows, 45 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 266 rows, 45 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -66,7 +66,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [structlo-blkok-start](#row-structlo-blkok-start) | fsym cannot show `StructLo.BlkOk` from `main`'s allocation before the protocol starts | C14 lanes c14-structlo / c14-structlo2 (2026-12-17, PR #1125 and its Mailbox follow-up) | `Proofs/Shared/MutexCounter/IoCode.lean`, `Proofs/Sync/SemCounter/Code.lean` | Add the rule (fsym-engine lane or the next StructLo lane), replace the hints `Mem.Freeable.of_clocksLe, StructLo.BlkOk, Layout.st`/`st` in the two sites by `StructLo.BlkOk.freeable`, `StructLo.BlkOk.of_blocks`, and close the row. |
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
-| [shared-step-in-memm-function](#row-shared-step-in-memm-function) | A `MemM` function with a step on shared state takes no stop when concurrent code calls it | alloc-yield lane (2026-12-24, soundness) | - | No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) goes with the std allocator model (docs/allocator-model.md, L4). |
+| [registry-model-no-stop](#row-registry-model-no-stop) | A call of a registry model that changes the host's state takes no stop in a concurrent function | Coordinator's review of PR #1438 (2026-12-24, soundness) | - | No workaround was built. |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound | P09 (arena `alloc`, claude/p09-arena-alloc2) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean` | Delete `alignedIndex_head` (AllocInv.lean) when the `first` and `grow` walks of `loop31_ct` (Alloc.lean) apply `alignedIndex_spec` itself. |
 
@@ -289,6 +289,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [alloc-addr-nonzero](#row-alloc-addr-nonzero) | The allocation rules do not state that a new block's address is nonzero, so `fsym` cannot decide a null test (`ptrToOptional`, `ptrIsNull`, a C-ABI non-null check) of a local's or a heap block's pointer |
 | [value-eq-user-def](#row-value-eq-user-def) | A pure fact `r = f u` with a caller's definition `f` of a value (or a `match` on a known constructor) is not compared under the constructor |
 | [wp-part-split](#row-wp-part-split) | A spawn's split of the thread's part (`EUpd P (?A ⋆ B)`) is a side goal the WP walk does not close |
+| [shared-step-in-memm-function](#row-shared-step-in-memm-function) | A `MemM` function with a step on shared state takes no stop when concurrent code calls it |
 | [undef-ptr-cmpxchg](#row-undef-ptr-cmpxchg) | A pointer compare-exchange compares an `undefined` expected pointer by identity |
 | [undef-ptr-null-test](#row-undef-ptr-null-test) | A null test of an optional pointer that holds an `undefined` pointer answers "not null" |
 | [record-law-own-dictionaries](#row-record-law-own-dictionaries) | A struct with a field stored by another dictionary than its type's registered one (a `bool` up to Zig 0.16, `boolEncLoose`) had no `LawfulEnc`, so the bytes of a stored struct did not fold into its `pts` |
@@ -2983,13 +2984,24 @@ Request: (1) A rule for `seq_cst` words beside a thread that waits on a futex, c
 <a id="row-shared-step-in-memm-function"></a>
 ### #shared-step-in-memm-function A `MemM` function with a step on shared state takes no stop when concurrent code calls it
 
-Status: **open**. Requester: alloc-yield lane (2026-12-24, soundness).
+Status: **closed**. Requester: alloc-yield lane (2026-12-24, soundness).
 
-Progress: A concurrent function runs each step on shared state (std allocator calls, `mmap`/`munmap`/`mremap`, device events) after a stop (`Zig.callSharedC`, docs/architecture-audit/2026-12-24-shared-state-scheduling-points.md). Not covered: a function with such a step and no sync op of its own is a `MemM` function (`concFunctions`, Air2Lean/Memory.lean), and its call from a concurrent one is `Zig.callMC`, one turn with the operation before it. Example: a worker that stores a flag and then calls `heap.PageAllocator.free`. The client `budget` of tests/roadmap/address-reuse/Schedules.lean is that program for `munmap`; without the stop it has the results {0, 2} in place of {0, 1, 2}.
+Historical note: DONE on claude/shared-step-conc. (1) `concFunctions` (Air2Lean/Memory.lean): a function with a step on shared state (`Func.sharedStepAt`) that concurrent code can reach is concurrent: a task, or a function that a task or a concurrent function can call, through its type for an indirect call, and every address-taken function for a call into the environment. `SemRewrite.concFunctions_map` and `RenumberProgram.sharedLocally_ren`, `tasks_ren` carry it. (2) The page allocator's `free`, `resize` and `remap` keep their total statements for a sequential program (`seq.zig`, PageSpec.lean); reached by concurrent code they are `CTriple`s with the same pre- and postconditions (PageConc.lean). What is left of the total statement, that such a call returns, is row `conc-call-total`. (3) Its `CVTable` is the four `ConcM` entries (`PageConc.cvt`, `CVTable.retarget`). Regression: tests/roadmap/address-reuse (`release.zig`, AddressReuse/Outcomes.lean: exact outcome sets over every schedule, mutant `release-in-one-step`; scripts/mutate.sh `bd` drops the rule in the translator).
 
 Request: (1) `concFunctions`: a function with a step on shared state is concurrent if concurrent code can reach it (a concurrent caller, or a spawn target), also in SemRewrite's `concFunctions_map`. (2) The total statements of the page allocator's `free`, `resize` and `remap` (`FAllocSpec`) over the new `ConcM` entries: in a one-thread run a stop does nothing (`soloRun`). (3) The page allocator's `CVTable` made of its `ConcM` entries in place of `CVTable.ofRaw`, which runs an entry in one step.
 
 Deletion plan: No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) goes with the std allocator model (docs/allocator-model.md, L4).
+
+<a id="row-registry-model-no-stop"></a>
+### #registry-model-no-stop A call of a registry model that changes the host's state takes no stop in a concurrent function
+
+Status: **open**. Requester: Coordinator's review of PR #1438 (2026-12-24, soundness).
+
+Progress: Found by reading; no outcome set yet. `os.linux.close`, `read` and `write` have `effects: tracked` and a declared footprint (tests/roadmap/env-boundaries/registry/std15.json), so a concurrent program accepts them. They change `Mem.host` (`Mem.hostStep`), but the emitter lifts the call with `Zig.callMC`, `Func.sharedStepAt` (Air2Lean/Memory.lean) does not count it, and `Zig.External.claim` records accesses to memory only. Example: a worker runs `x.store(1, .release); write(fd, ...)`, `main` runs `if (x.load(.acquire) == 1) close(fd)`. The schedule with the `close` before the `write` is missing.
+
+Request: One mechanism: a call of a `tracked` model (direct, through a function pointer, as an async callback, and as a spawn target if that exists) is a step on shared state for the emitter (`FCtx.sharedMName`) and for `concFunctions`; a `preserves` model stays a plain call. `concFunctions` reads only the functions, so the models' effects must reach it, and `SemRewrite.tickPolicy_map` and RenumberProgram must keep the fact. Regression: an exact outcome set over every schedule, and a mutant that drops the stop. The proofs of the concurrent clients (env-boundaries `EnvThr*`, `closeCounted`, callbacks) keep their statements. Check that the text of EXT-04 ("one scheduler step") still fits.
+
+Deletion plan: No workaround was built.
 
 <a id="row-undef-ptr-cmpxchg"></a>
 ### #undef-ptr-cmpxchg A pointer compare-exchange compares an `undefined` expected pointer by identity

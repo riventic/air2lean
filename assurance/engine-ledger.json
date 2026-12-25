@@ -2718,12 +2718,22 @@
   {
    "id": "shared-step-in-memm-function",
    "title": "A `MemM` function with a step on shared state takes no stop when concurrent code calls it",
-   "status": "open",
+   "status": "closed",
    "requester": "alloc-yield lane (2026-12-24, soundness)",
-   "progress": "A concurrent function runs each step on shared state (std allocator calls, `mmap`/`munmap`/`mremap`, device events) after a stop (`Zig.callSharedC`, docs/architecture-audit/2026-12-24-shared-state-scheduling-points.md). Not covered: a function with such a step and no sync op of its own is a `MemM` function (`concFunctions`, Air2Lean/Memory.lean), and its call from a concurrent one is `Zig.callMC`, one turn with the operation before it. Example: a worker that stores a flag and then calls `heap.PageAllocator.free`. The client `budget` of tests/roadmap/address-reuse/Schedules.lean is that program for `munmap`; without the stop it has the results {0, 2} in place of {0, 1, 2}.",
+   "progress": "DONE on claude/shared-step-conc. (1) `concFunctions` (Air2Lean/Memory.lean): a function with a step on shared state (`Func.sharedStepAt`) that concurrent code can reach is concurrent: a task, or a function that a task or a concurrent function can call, through its type for an indirect call, and every address-taken function for a call into the environment. `SemRewrite.concFunctions_map` and `RenumberProgram.sharedLocally_ren`, `tasks_ren` carry it. (2) The page allocator's `free`, `resize` and `remap` keep their total statements for a sequential program (`seq.zig`, PageSpec.lean); reached by concurrent code they are `CTriple`s with the same pre- and postconditions (PageConc.lean). What is left of the total statement, that such a call returns, is row `conc-call-total`. (3) Its `CVTable` is the four `ConcM` entries (`PageConc.cvt`, `CVTable.retarget`). Regression: tests/roadmap/address-reuse (`release.zig`, AddressReuse/Outcomes.lean: exact outcome sets over every schedule, mutant `release-in-one-step`; scripts/mutate.sh `bd` drops the rule in the translator).",
    "request": "(1) `concFunctions`: a function with a step on shared state is concurrent if concurrent code can reach it (a concurrent caller, or a spawn target), also in SemRewrite's `concFunctions_map`. (2) The total statements of the page allocator's `free`, `resize` and `remap` (`FAllocSpec`) over the new `ConcM` entries: in a one-thread run a stop does nothing (`soloRun`). (3) The page allocator's `CVTable` made of its `ConcM` entries in place of `CVTable.ofRaw`, which runs an entry in one step.",
    "workaround_sites": [],
    "deletion_plan": "No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) goes with the std allocator model (docs/allocator-model.md, L4)."
+  },
+  {
+   "id": "registry-model-no-stop",
+   "title": "A call of a registry model that changes the host's state takes no stop in a concurrent function",
+   "status": "open",
+   "requester": "Coordinator's review of PR #1438 (2026-12-24, soundness)",
+   "progress": "Found by reading; no outcome set yet. `os.linux.close`, `read` and `write` have `effects: tracked` and a declared footprint (tests/roadmap/env-boundaries/registry/std15.json), so a concurrent program accepts them. They change `Mem.host` (`Mem.hostStep`), but the emitter lifts the call with `Zig.callMC`, `Func.sharedStepAt` (Air2Lean/Memory.lean) does not count it, and `Zig.External.claim` records accesses to memory only. Example: a worker runs `x.store(1, .release); write(fd, ...)`, `main` runs `if (x.load(.acquire) == 1) close(fd)`. The schedule with the `close` before the `write` is missing.",
+   "request": "One mechanism: a call of a `tracked` model (direct, through a function pointer, as an async callback, and as a spawn target if that exists) is a step on shared state for the emitter (`FCtx.sharedMName`) and for `concFunctions`; a `preserves` model stays a plain call. `concFunctions` reads only the functions, so the models' effects must reach it, and `SemRewrite.tickPolicy_map` and RenumberProgram must keep the fact. Regression: an exact outcome set over every schedule, and a mutant that drops the stop. The proofs of the concurrent clients (env-boundaries `EnvThr*`, `closeCounted`, callbacks) keep their statements. Check that the text of EXT-04 (\"one scheduler step\") still fits.",
+   "workaround_sites": [],
+   "deletion_plan": "No workaround was built."
   },
   {
    "id": "undef-ptr-cmpxchg",

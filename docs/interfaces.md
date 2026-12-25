@@ -51,7 +51,8 @@ be stated, let alone proved.
   instead of `throw .illegal`. `Zig.extCall` is the identity on `Zig.ConcM`: a marker for the
   proof rules and the premise token of EXT-05. An open call can run any code of the
   environment (sync operations included), so every function that reaches one is concurrent
-  (`concFunctions`).
+  (`concFunctions`). The environment can also call back every function whose address the program
+  takes, so each of them that has a step on shared state is concurrent too.
 * **Fail closed.** `--proof-api` rejects a program with open interfaces (its generated lemmas do
   not carry `[Ext]` yet; `--air-certificate` already excludes every model registry). The
   `std` allocator model has no vtable calls, so an `std.mem.Allocator` entry there is unused and
@@ -127,8 +128,12 @@ The proof side belongs to the full-state framework (on main since the arena land
   implementation proves that its blocks fit, the client provides the room, and one proof of
   either serves both stack modes. `QueueImpl` and `SeqImpl` are stated so; an operation that
   pushes no block declares 0 and names no stack resource.
-* **A proved allocator behind the open interface** (`ZigLean/Sep/Alloc/AllocBridge.lean`): a
-  translated allocator's entries as thread triples (`FTTriple`, `FAllocSpec`'s pre- and
+* **A proved allocator behind the open interface** (`ZigLean/Sep/Alloc/AllocBridge.lean`). An
+  allocator whose entries are concurrent functions (the page allocator) is a `CVTable` with a
+  `CAllocSpec`. `CVTable.retarget` moves the entries to the client's spawn-target type and keeps
+  every stop, and `CAllocSpec.env_retarget` discharges EXT-05 for an environment that runs them. An
+  allocator whose entries are memory functions without a step on shared state (the fixed buffer) runs
+  each of them in one step: its entries as thread triples (`FTTriple`, `FAllocSpec`'s pre- and
   postconditions; `fsym` proves them as it proves the sequential ones, each primitive local to
   the thread by its providers) give `CAllocSpec (CVTable.ofRaw vt)` (`CAllocSpec.ofRaw`), so an
   environment whose functions at `fns` run that code (`CVTable.env e fns = CVTable.ofRaw vt`)
