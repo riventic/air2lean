@@ -2970,11 +2970,12 @@
    "status": "open",
    "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
    "progress": "",
-   "request": "`air2lean-invgen` offers nothing for the six loops of `std.crypto.hash.sha2`'s `round` (SHA-256 and SHA-512). It gives up on each with \"a pointer projection of a parameter that is not an item at a literal index\" (run on the module `StdSha2.Gen`, 2026-12-25): the loop functions take the array's pointer and form `p.elem size i` at the counter. The loops are: `w[i] = f(i)` over an `undefined` local array (the block's words); `w[i] = g(w[i-16], w[i-15], w[i-7], w[i-2])` over the same array; `s[i] += v[i]` over an owned array. Wanted: accept a projection at the counter, and two families. (a) A region filled in order, `ws.size = S ∧ FirstItems f ws i` (ZigLean/Sep/Mem/Items.lean), with `f` the recurrence read off the stored value. (b) An array updated item by item, `u[j] = if j < i then h[j] + v[j] else h[j]` for the read and stored values of the body. The specification supplies `f` when the body does not determine it (here the byte swap of a loaded word against the big-endian word of FIPS 180-4). `update` and `final` of the same file are further off: \"the struct that parameter 0 points to is 2 translated structures, not one\" (SHA-256 and SHA-512 have the same field names) and \"an unsupported lifted step: @Zig.mul\".",
+   "request": "`air2lean-invgen` offers nothing for the six loops of `std.crypto.hash.sha2`'s `round` (SHA-256 and SHA-512). It gives up on each with \"a pointer projection of a parameter that is not an item at a literal index\" (run on the module `StdSha2.Gen`, 2026-12-25): the loop functions take the array's pointer and form `p.elem size i` at the counter. The loops are: `w[i] = f(i)` over an `undefined` local array (the block's words); `w[i] = g(w[i-16], w[i-15], w[i-7], w[i-2])` over the same array; `s[i] += v[i]` over an owned array. Wanted: accept a projection at the counter, and two families. (a) A region filled in order, `ws.size = S ∧ FirstItems f ws i` (ZigLean/Sep/Mem/Items.lean), with `f` the recurrence read off the stored value. (b) An array updated item by item, `u[j] = if j < i then h[j] + v[j] else h[j]` for the read and stored values of the body. The specification supplies `f` when the body does not determine it (here the byte swap of a loaded word against the big-endian word of FIPS 180-4). `update` and `final` of the same file are further off: \"the struct that parameter 0 points to is 2 translated structures, not one\" (SHA-256 and SHA-512 have the same field names) and \"an unsupported lifted step: @Zig.mul\". Their loops are an upper bound on the blocks of a message done so far (`update`), the length written byte by byte from the end of the block, and the digest written word by word (`final`): each has a hand-written `.inv/.meas/.post` in Stream.lean, `Upto`, `LengthFrom` and `Digested` with the counter.",
    "workaround_sites": [
-    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean",
+    "tests/roadmap/std-sha2/StdSha2/Stream.lean"
    ],
-   "deletion_plan": "Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py)."
+   "deletion_plan": "Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py)."
   },
   {
    "id": "union-payload-load-first",
@@ -2999,6 +3000,18 @@
     "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
    ],
    "deletion_plan": "Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function."
+  },
+  {
+   "id": "undef-field-return",
+   "title": "a function that returns a constant with an undefined field is not translated",
+   "status": "open",
+   "requester": "A02 (software SHA-2, claude/a02-sha2-hash)",
+   "progress": "",
+   "request": "std's `Sha2x32.init` and `Sha2x64.init` end in `return Self{ .s = ..., .buf = undefined, .buf_len = 0, .total_len = 0 }`. The export has this as a `ret` of a constant with an `undefined` field, and the translator rejects the function on 0.14.1 to 0.17.1: \"crypto.sha2.Sha2x32(...).init: inst 0: an `undefined` operand is outside the subset\" (`checkUndefOperands`, Air2Lean/Check.lean). So no caller of `init` is translated, among them `hash`, and with them every std hash that starts from such a state. Reproducer: an export of tests/roadmap/std-sha2/sha2.zig that calls `sha2.Sha256.hash(ptr[0..len], out, .{})`. The value has a form already: a function whose result is only copied returns `Zig.Bytes T` (`rawFunctions`), and a store of the same constant writes the bytes of its undefined parts as undefined (`undefParts`). Wanted: `ret` (and `br`) of a partly undefined constant makes the function return `Zig.Bytes T` with these bytes; a caller that reads the whole value decodes it and stops with `.unspecified`, as for the raw functions there are.",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Stream.lean"
+   ],
+   "deletion_plan": "Translate `hash` in tests/roadmap/std-sha2/sha2.zig and replace `digest256_spec` and `digest512_spec`, which state `update; final` from the state that `init` makes, by theorems about `hash`."
   }
  ],
  "mechanisms": [
