@@ -72,10 +72,9 @@ oracle. -/
 theorem stuck_not_returns (Q : Except ErrName (BitVec 32) → Mem → Prop) :
     ¬ Total.EventuallyReturnsUnder (WeakFair env stuck.dispatch (stuck.main ⟨⟩) m0) env
       stuck.dispatch (stuck.main ⟨⟩) m0 Q := by
-  intro h
-  obtain ⟨b, hb⟩ := h _ stuck_ends.weakFair
-  obtain ⟨v, m', hv, -⟩ := hb (b + 60) (by omega)
-  rw [stuck_never] at hv; cases hv
+  refine not_returns (B := 60) stuck_ends.weakFair (fun F hF v => ?_) Q
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hF
+  rw [stuck_never]; nofun
 
 /-! ## The missing wake-up -/
 
@@ -109,12 +108,11 @@ theorem one_ends (k : Nat) :
 not complete under a weakly fair oracle. -/
 theorem one_not_returns (Q : Except ErrName (BitVec 32) → Mem → Prop) :
     ¬ Total.EventuallyReturnsUnder (WeakFair env dispatch gateOne m0) env dispatch gateOne m0 Q := by
-  intro h
   have he : Ends env dispatch Sync.Gate.waitersFirst gateOne m0 31 60 := fun F hF => by
     obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hF
     exact (one_ends k).1
-  obtain ⟨b, hb⟩ := h _ he.weakFair
-  obtain ⟨v, m', hv, -⟩ := hb (b + 60) (by omega)
-  rw [(one_ends b).2] at hv; cases hv
+  refine not_returns (B := 60) he.weakFair (fun F hF v => ?_) Q
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hF
+  rw [(one_ends k).2]; nofun
 
 end Zig.FairGate
