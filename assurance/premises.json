@@ -32,6 +32,7 @@
     "DeadlineActual.Gen": "tests/roadmap/deadline-futex/root-selected.sh translates the selected fresh export into DeadlineActual/Gen.lean.",
     "ErrorWidth16.Gen": "tests/roadmap/error-width/check.sh translates the hand-written 16-bit fixtures into ErrorWidth16/Gen.lean.",
     "EmitLarge.Gen": "tests/roadmap/emit-large/check.sh translates a fresh export of emit_large.zig into EmitLarge/Gen.lean (the default split bound).",
+    "Slices.Gen": "tests/roadmap/const-bases/check.sh translates the committed AIR of slice_fields.zig of each version and target into Slices/Gen.lean.",
     "EmitLargeSplit.Gen": "tests/roadmap/emit-large/check.sh translates the same export with --split-weight 4 into EmitLargeSplit/Gen.lean.",
     "Clique.Gen": "tests/roadmap/emit-large/check.sh translates a fresh export of clique.zig into Clique/Gen.lean (the default bounds: its rings with prefix parts).",
     "Tally.Gen": "tests/roadmap/emit-large/check.sh translates a fresh export of tally.zig into whole/Tally/Gen.lean (the default bounds) and split/Tally/Gen.lean (--split-group-weight 3), and its mutant into prefix-mutant/Tally/Gen.lean.",

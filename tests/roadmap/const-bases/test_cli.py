@@ -107,6 +107,13 @@ def ret_value(document):
     return document["body"][-1]["args"][0]
 
 
+def place(document, off):
+    """The returned pointer constant at byte `off`, as a plain byte offset (`projections`)."""
+    value = ret_value(document)
+    value.get("slice_ptr", value)["ptr"]["off"] = off
+    document["projections"] = [{"global": 0, "off": off, "path": [], "tail": off}]
+
+
 def llvm(document):
     document["profile"]["backend"] = "stage2_llvm"
 
@@ -167,20 +174,43 @@ def main():
     # Invalid provenance: an unknown global, and an offset past the object's end.
     def unknown(d):
         ret_value(d)["ptr"]["global"] = 5
+        d["projections"][0]["global"] = 5
     checks += reject(binary, program(unknown, "const_bases.resElemPtr.json"), "pointer has unknown global id 5",
                      "STRUCTURE_FAILURE", cli=False)
 
     def past(d):
-        ret_value(d)["ptr"]["off"] = 33
+        place(d, 33)
     checks += reject(binary, program(past, "const_bases.resCodePtr.json"),
                      "a pointer constant at offset 33 is outside global 0 (32 bytes)",
                      "STRUCTURE_FAILURE")
 
     def past_slice(d):
-        ret_value(d)["slice_ptr"]["ptr"]["off"] = 40
+        place(d, 40)
     checks += reject(binary, program(past_slice, "const_bases.maybeSlice.json"),
                      "a pointer constant at offset 40 is outside global 0 (32 bytes)",
                      "STRUCTURE_FAILURE")
+
+    # The offset is recomputed from the projections: a wrong one, a field or type that the model
+    # does not have, and an offset without an entry are rejected.
+    def step(key, value):
+        def edit(d):
+            d["projections"][0]["path"][0][key] = value
+        return edit
+
+    def shifted(d):
+        ret_value(d)["ptr"]["off"] += 1
+        d["projections"][0]["off"] += 1
+
+    def unlisted(d):
+        del d["projections"]
+    name = "const_bases.resElemPtr.json"
+    checks += reject(binary, program(shifted, name),
+                     "puts the pointer constant at offset 25 of global 0, but its projections give offset 24")
+    checks += reject(binary, program(step("field", 1), name), "its projections give offset 16")
+    for key, value in (("field", 9), ("ty", 99)):
+        checks += reject(binary, program(step(key, value), name), "which has no offset in the memory model")
+    checks += reject(binary, program(unlisted, name),
+                     "the pointer constant at offset 24 of global 0 has no `projections` entry", "AIR_DECODE")
 
     # LLVM and legacy: every constant into the alignment-1 `Failure![3]u8` payload (offsets
     # 22..25, one past its end included) is rejected; the same program is accepted on
@@ -192,7 +222,7 @@ def main():
         def edit(d):
             profile(d)
             if d["name"] == "const_bases.resCodePtr":
-                ret_value(d)["ptr"]["off"] = off
+                place(d, off)
         return {k: v for k, v in program(edit).items() if k not in misplaced}
 
     def aligned(profile, off):
@@ -203,7 +233,7 @@ def main():
             if "globals" in d:
                 d["globals"][0]["init"]["elems"][2] = {"ty": 9, "payload": {"ty": 1, "val": "7"}}
             if d["name"] == "const_bases.resCodePtr":
-                ret_value(d)["ptr"]["off"] = off
+                place(d, off)
         return {k: v for k, v in program(edit).items() if k in (
             "const_bases.resCodePtr.json", "const_bases.maybeElemPtr.json")}
 

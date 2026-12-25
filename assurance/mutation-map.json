@@ -803,6 +803,10 @@
           "anchor": "checks += reject(binary, {misplaced: documents[misplaced]}, marker, cli=True)"
         },
         {
+          "path": "tests/roadmap/const-bases/test_cli.py",
+          "anchor": "checks += reject(binary, program(shifted, name),"
+        },
+        {
           "path": "tests/roadmap/global-payload-pointers/test_profiles.py",
           "anchor": "def test_type_indices_rejected"
         },
@@ -812,6 +816,26 @@
         }
       ],
       "mutants": [
+        {
+          "name": "slice-len-at-8",
+          "path": "tests/roadmap/const-bases/slice_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "slice-len-at-8-unlisted",
+          "path": "tests/roadmap/const-bases/slice_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "slice-len-at-8-hidden",
+          "path": "tests/roadmap/const-bases/slice_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "projection-offset-shifted",
+          "path": "tests/roadmap/const-bases/slice_mutants.py",
+          "category": "layout"
+        },
         {
           "name": "forget-parent",
           "path": "tests/roadmap/global-payload-pointers/mutations.py",

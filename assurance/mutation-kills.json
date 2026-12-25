@@ -5453,6 +5453,34 @@
       },
       "block_sha256": "4a43ba8328ac0ffdc8cac29bf45300905b216af4c69537ded6e07c4a073970ba"
     },
+    "tests/roadmap/const-bases/slice_mutants.py#projection-offset-shifted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/const-bases/check.sh"
+      },
+      "block_sha256": "5e09bd6e745c2d9edbb224813216e414f835338108f125a1d054460a4249336a"
+    },
+    "tests/roadmap/const-bases/slice_mutants.py#slice-len-at-8": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/const-bases/check.sh"
+      },
+      "block_sha256": "5e09bd6e745c2d9edbb224813216e414f835338108f125a1d054460a4249336a"
+    },
+    "tests/roadmap/const-bases/slice_mutants.py#slice-len-at-8-hidden": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/const-bases/check.sh"
+      },
+      "block_sha256": "5e09bd6e745c2d9edbb224813216e414f835338108f125a1d054460a4249336a"
+    },
+    "tests/roadmap/const-bases/slice_mutants.py#slice-len-at-8-unlisted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/const-bases/check.sh"
+      },
+      "block_sha256": "5e09bd6e745c2d9edbb224813216e414f835338108f125a1d054460a4249336a"
+    },
     "tests/roadmap/deadline-cases/mutations.py#boundary-solves-at-deadline": {
       "block_sha256": "a35538a12974ffbdd6243c33e219d4e8cb2b9209aaa496f49d5d336bc43f94fc",
       "killed_by": {
