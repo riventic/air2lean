@@ -16,7 +16,7 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Os EventTimed.Spec
 variable [HasEnv] {V : Clock → Int → Prop} {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {t : ThreadId} {g : γ} {rR rF : Res}
 
-theorem timeout_not_set (hv : HasEnv.env.Valid) (hV : ElapsedFits V Timer.clk)
+theorem timeout_not_set (hv : HasEnv.env.ClockLt) (hV : ElapsedFits V Timer.clk)
     (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hgx : E.ph g = .out) (hgo : L.ph g = .out)
     (hwx : E.wx g) (ns : BitVec 64) (hK : clockIn HasEnv.env V Timer.clk rR) (hF : rF.Plain)
     (hd : FHeap.Disjoint rR.heap rF.heap) (hg : L.part g = rsum rR rF) (G : ThreadId → γ) (m : Mem)
@@ -32,7 +32,7 @@ theorem timeout_not_set (hv : HasEnv.env.Valid) (hV : ElapsedFits V Timer.clk)
   subst hx
   simp [ThreadEventTimedCode.TimedPost] at h
 
-theorem never_times_out (hv : HasEnv.env.Valid) (hV : ElapsedFits V Timer.clk)
+theorem never_times_out (hv : HasEnv.env.ClockLt) (hV : ElapsedFits V Timer.clk)
     (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hgx : E.ph g = .out) (hgo : L.ph g = .out)
     (hwx : E.wx g) (ns : BitVec 64) (hK : clockIn HasEnv.env V Timer.clk rR) (hF : rF.Plain)
     (hd : FHeap.Disjoint rR.heap rF.heap) (hg : L.part g = rsum rR rF) (G : ThreadId → γ) (m : Mem)
