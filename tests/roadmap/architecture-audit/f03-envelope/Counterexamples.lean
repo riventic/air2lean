@@ -30,6 +30,10 @@ rejects every `*_optimized` tag today. Untrusted by design, like every file unde
 * **E4 (nor at a strict operation).** LLVM folds a flagged operation with an unflagged operand if only
   the root has the flag, so the result of a strict operation is no leaf that native code respects
   (`strict_operand`, `strict_sqrt_operand`).
+* **E5 (a quotient is an estimate).** Statements about flagged quotients, conversions and reductions that look
+  safe and are false: one rounding per quotient (`quotient_estimate`), a finite strict result as premise
+  (`quotient_range`, `quotient_merge`, `quotient_cancels`), the integer of an exact quotient
+  (`quotient_trunc`, `to_int_either`), the order of the lanes (`reduce_order`).
 -/
 
 namespace Zig.F03Audit
@@ -210,6 +214,79 @@ theorem strict_sqrt_operand :
     let x := f64 0x3ff0000000000001
     let e : FExpr .f64 := .mul (.leaf (Float.sqrt x)) (.leaf (Float.sqrt x))
     e.Fits ∧ e.eval = one ∧ ¬ e.Permitted x := by
+  decide +kernel
+
+/-! ## E5: quotients -/
+
+/-- An f32 from its bits. -/
+def f32 (bits : Nat) : Float .f32 := Float.ofBits (BitVec.ofNat 32 bits)
+
+/-- **One flagged f32 quotient is not one rounding, nor four.** For `x / y` an estimate `e` of `1 / y` within
+`rcpps`'s bound and LLVM's Newton step give `w`, more than four roundings off. The model's five permit it. -/
+theorem quotient_estimate :
+    let x := f32 0x3f814706
+    let y := f32 0x3f810e40
+    let e := f32 0x3f7dd01f
+    let q₀ := x.mul e
+    let w := q₀.add (e.mul (x.sub (y.mul q₀)))
+    let q := FExpr.leafVal x * (FExpr.leafVal y)⁻¹
+    let u := FloatFmt.unitRoundoff .f32
+    (FExpr.leafVal e * FExpr.leafVal y - 1).abs ≤ 3 / 8192 ∧ w = f32 0x3f80384d ∧
+      ¬ (FExpr.leafVal w - q).abs ≤ ((1 + u) ^ 4 - 1) * q ∧ (FExpr.div (.leaf x) (.leaf y)).Permitted w := by
+  decide +kernel
+
+/-- **A finite strict quotient is no reason to accept a flagged one.** On x86_64, for `x = 2^127` and
+`y = 1.5·2^126` the reciprocal is subnormal, `rcpps` gives 0 and the vector quotient is 0, not `4/3`; for
+`y = 2^-127` the estimate is infinite and the quotient NaN (`tests/roadmap/fast-math`, case `f32x4_div`). -/
+theorem quotient_range :
+    ((f32 0x7f000000).div (f32 0x7ec00000)).isFinite = true ∧
+      ¬ (FExpr.div (.leaf (f32 0x7f000000)) (.leaf (f32 0x7ec00000))).Fits ∧
+      ((f32 0x3f800000).div (f32 0x00400000)).isFinite = true ∧
+      ¬ (FExpr.div (.leaf (f32 0x3f800000)) (.leaf (f32 0x00400000))).Fits := by
+  decide +kernel
+
+/-- **Divisors are multiplied first**: `x / y / z` is `2^-200` as written, but `y·z` overflows and
+`x / (y·z)` is 0. -/
+theorem quotient_merge :
+    let x := z                       -- 2^1000
+    let y := f64 (1623 * 2 ^ 52)     -- 2^600
+    ((x.div y).div y).toRat? = some ((2 : Rat) ^ (-200 : Int)) ∧ x.div (y.mul y) = f64 0 ∧
+      ¬ (FExpr.div (.div (.leaf x) (.leaf y)) (.leaf y)).Fits := by
+  decide +kernel
+
+/-- **A divisor may cancel**: `1 / ((1 + 2^-53) - 1)` is infinite as written, `2^53` exactly. A bound on the
+leaves is no premise for it; `Conditioned` rejects it. -/
+theorem quotient_cancels :
+    let t := f64 (970 * 2 ^ 52)      -- 2^-53
+    let d : FExpr .f64 := .sub (.add (.leaf one) (.leaf t)) (.leaf one)
+    d.Fits ∧ d.real = (2 : Rat) ^ (-53 : Int) ∧ (one.div d.eval).isInf = true ∧
+      ¬ (FExpr.div (.leaf one) d).Fits := by
+  decide +kernel
+
+/-- **An exact quotient stays an estimate**: `x / 49` for `x = 49` is natively `x·(1 / 49)`, just below 1, and
+truncates to 0. So `@divTrunc(49, 49) = 1` is no theorem about flagged code. -/
+theorem quotient_trunc :
+    let x := f64 0x4048800000000000
+    let r := x.mul (one.div x)
+    r = f64 0x3fefffffffffffff ∧ (FExpr.div (.leaf x) (.leaf x)).Fits ∧
+      (FExpr.div (.leaf x) (.leaf x)).Permitted r ∧ r.trunc = f64 0 ∧ (x.div x).trunc = one := by
+  decide +kernel
+
+/-- **`@intFromFloat` may see either neighbour**: `(0.1 + 0.7)·10` is just below 8 as written and 8 after
+distribution. Both are permitted, so the integer is 7 or 8. -/
+theorem to_int_either :
+    let e : FExpr .f64 := .mul (.add (.leaf (f64 0x3fb999999999999a)) (.leaf (f64 0x3fe6666666666666)))
+      (.leaf (f64 0x4024000000000000))
+    e.Fits ∧ e.eval = f64 0x401fffffffffffff ∧ e.Permitted e.eval ∧ e.Permitted (f64 0x4020000000000000) ∧
+      e.eval.truncated = 7 ∧ (f64 0x4020000000000000).truncated = 8 := by
+  decide +kernel
+
+/-- **The order of a sum of lanes is free**: `2^53 + 1 + 1 + 1` lane by lane is `2^53`, in pairs it is
+`2^53 + 2`. Neither is the exact value, both are permitted. -/
+theorem reduce_order :
+    let e : FExpr .f64 := [one, one, one].foldl (fun s x => .add s (.leaf x)) (.leaf big)
+    let r := (big.add one).add (one.add one)
+    e.Fits ∧ e.eval = big ∧ e.Permitted big ∧ r ≠ big ∧ e.Permitted r := by
   decide +kernel
 
 end Zig.F03Audit

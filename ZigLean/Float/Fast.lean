@@ -3,11 +3,13 @@ import ZigLean.Float.Error
 /-!
 # The permitted results of fast-math arithmetic (F03)
 
-`@setFloatMode(.optimized)` lets the compiler reassociate, commute and contract `+ - *` and negation
-over a whole connected region of flagged operations (docs/research/F03.md §What the flags permit).
-So a flagged value is not one float: it is the expression it computes, an `FExpr` over the region's
-**leaves** (the floats that no flagged operation made), and `Permitted e r` says which floats `r` a
-use of it may see.
+`@setFloatMode(.optimized)` lets the compiler reassociate, commute and contract `+ - *` and negation, and
+replace a quotient by a product with a reciprocal, over a whole connected region of flagged operations
+(docs/research/F03.md §What the flags permit). So a flagged value is not one float: it is the expression
+it computes, an `FExpr` over the region's **leaves**, and `Permitted e r` says which floats `r` a use of it
+may see. A leaf is a float that no float operation of the program made: LLVM asks only the last operation
+of a pattern for its flags, so a strict operation below a flagged one is rewritten too
+(docs/architecture-audit/2026-12-08-f03-envelope.md, E4).
 
 * `FExpr.real` is the exact value, `abs` the same expression over the leaves' magnitudes, `abs1` over
   `max |x| 1`, and `size` the number of roundings.
@@ -17,19 +19,22 @@ use of it may see.
   scaled by the factors that an underflowed product meets later (`abs1`). A term without the leaves
   excludes the strict result (docs/architecture-audit/2026-12-08-f03-envelope.md, E1). The sign of a
   zero is free.
-* `Fits e`: the leaves are finite and no association overflows. `abs e` does not bound a partial
-  product (`(a·b)·c` with `a = b = 2^1000`, `c = 2^-1000`), `abs1 e` bounds all of them.
+* `Fits e`: the leaves are finite, no divisor is zero, no association overflows, and no divisor can lose
+  more than half of its value (`Conditioned`). `abs e` does not bound a partial product (`(a·b)·c` with
+  `a = b = 2^1000`, `c = 2^-1000`), `abs1 e` bounds all of them, and the products of divisors with their
+  inverse squares: `x / y / z` with `y = z = 2^600` has no overflow as written, but `y·z` does.
 * `Evaluates e n r`: `r` is a result of evaluating `e` with IEEE operations of any format schedule,
-  each product that feeds a sum fused or not, with at most `n` roundings on a path. The sign of
-  every intermediate zero is free.
+  each product that feeds a sum fused or not, each quotient divided or estimated (`Quotient`), with at
+  most `n` roundings on a path. The sign of every intermediate zero is free.
 * `Rewrites e e'`: `e'` has the exact value of `e` and no larger magnitudes. It holds for
-  association, commutation, the laws of negation and distribution, in both directions and at every
-  place of an expression.
+  association, commutation, the laws of negation, distribution, the merge and the cancellation of
+  quotients and the product with a reciprocal, at every place of an expression.
 
 **Soundness**, `permitted_of_evaluates`: an evaluation of any `e'` with `Rewrites e e'` and no more
-roundings on a path than `e` has operations gives a `Permitted` result of `e`. `Rearranged` is the
-instance that the flags name: every evaluation of every association, commutation and contraction
-(`Rearranged.permitted`); the strict result is one (`permitted_eval`).
+roundings on a path than `e` has operations gives a `Permitted` result of `e`. `permitted_of_flags` is the
+instance that the flags name: merge or cancel quotients (`Simplified`), make any quotient a product with its
+reciprocal (`Reciprocal`), then evaluate any association, commutation and contraction (`Rearranged`). The
+strict result is one (`permitted_eval`).
 
 These are theorems about IEEE evaluations. That a compiler produces one of them is the proposed premise
 MTH-09, not accepted yet (`ZigLean/Float/FastOps.lean`, Open premise).
@@ -39,8 +44,9 @@ namespace Zig
 
 /-- The roundings that the error of one flagged quotient counts as. A division instruction rounds once.
 For `f32` and `f16` LLVM may use a reciprocal estimate instead: on x86_64 an `fdiv fast <4 x float>`
-is `rcpps` (relative error `3/2·2^-12`) and one Newton step, whose error is below `5·u`
-(`Float.newton_quotient`). A vectorized loop gets it too, so the source does not tell. -/
+is `rcpps` and one Newton step, whose error is below five roundings (`FExpr.newton_quotient`). A vectorized
+loop gets it too, so the source does not tell. x86_64 divides `f16` in `f32` and rounds again: less than two
+roundings of `f16`, but the format has the same reserve. -/
 def FloatFmt.quotRoundings : FloatFmt → Nat
   | .f16 | .f32 => 5
   | .f64 | .f80 | .f128 => 1
@@ -192,17 +198,6 @@ private theorem abs_bounds (v : Rat) : 0 ≤ v.abs ∧ -v.abs ≤ v ∧ v ≤ v.
   · rw [Rat.abs_of_nonneg h]; grind
   · rw [Rat.abs_of_nonpos h]; grind
 
-private theorem abs_mul (a b : Rat) : (a * b).abs = a.abs * b.abs := by
-  rcases Rat.le_total (a := 0) (b := a) with ha | ha <;>
-    rcases Rat.le_total (a := 0) (b := b) with hb | hb
-  · rw [Rat.abs_of_nonneg ha, Rat.abs_of_nonneg hb, Rat.abs_of_nonneg (Rat.mul_nonneg ha hb)]
-  · have := Rat.mul_nonneg ha (show 0 ≤ -b by grind)
-    rw [Rat.abs_of_nonneg ha, Rat.abs_of_nonpos hb, Rat.abs_of_nonpos (by grind)]; grind
-  · have := Rat.mul_nonneg (show 0 ≤ -a by grind) hb
-    rw [Rat.abs_of_nonpos ha, Rat.abs_of_nonneg hb, Rat.abs_of_nonpos (by grind)]; grind
-  · have := Rat.mul_nonneg (show 0 ≤ -a by grind) (show 0 ≤ -b by grind)
-    rw [Rat.abs_of_nonpos ha, Rat.abs_of_nonpos hb, Rat.abs_of_nonneg (by grind)]; grind
-
 theorem recip_pos (v : Rat) : 0 < recip v := by
   unfold recip
   split
@@ -240,13 +235,13 @@ private theorem recip_mul {a b : Rat} (ha : a ≠ 0) (hb : b ≠ 0) : recip (a *
   have h1 := abs_mul_recip ha
   have h2 := abs_mul_recip hb
   have h3 := abs_mul_recip (v := a * b) (by grind)
-  rw [abs_mul] at h3
+  rw [rat_abs_mul] at h3
   grind
 
 private theorem recip_inv {a : Rat} (ha : a ≠ 0) : recip a⁻¹ = a.abs := by
   have h0 := Rat.mul_inv_cancel a ha
   have h3 := abs_mul_recip (v := a⁻¹) (by grind)
-  have h2 : a.abs * (a⁻¹).abs = 1 := by rw [← abs_mul, h0]; decide +kernel
+  have h2 : a.abs * (a⁻¹).abs = 1 := by rw [← rat_abs_mul, h0]; decide +kernel
   grind
 
 private theorem recip_neg (a : Rat) : recip (-a) = recip a := by
@@ -689,14 +684,112 @@ theorem Fits.div {a b : FExpr fmt} (h : (FExpr.div a b).Fits) : a.Fits ∧ b.Fit
 
 /-! ## Evaluations -/
 
-/-- `r` is a computed quotient of `x` and `y`: within `quotRoundings` relative errors, and as many
-underflow errors, each scaled by `1 / |y|` if that is more than 1. A division instruction gives one
+/-- `w` is a computed quotient of `p` and `q`: within `quotRoundings` relative errors, and as many
+underflow errors, each scaled by `1 / |q|` if that is more than 1. A division instruction gives one
 (`Evaluates.div` needs no hypothesis for it), a reciprocal estimate with a Newton step another
-(`Float.newton_quotient`). -/
+(`newton_quotient`). -/
+def QuotientError (fmt : FloatFmt) (p q w : Rat) : Prop :=
+  (w - p * q⁻¹).abs ≤ ((1 + fmt.unitRoundoff) ^ fmt.quotRoundings - 1) * (p * q⁻¹).abs +
+    fmt.quotRoundings * (fmt.underflowError * (if recip q ≤ 1 then 1 else recip q))
+
+/-- `QuotientError` for floats. -/
 def Quotient (x y r : Float fmt) : Prop :=
-  ∃ p q w, x.toRat? = some p ∧ y.toRat? = some q ∧ r.toRat? = some w ∧
-    (w - p * q⁻¹).abs ≤ ((1 + fmt.unitRoundoff) ^ fmt.quotRoundings - 1) * (p * q⁻¹).abs +
-      fmt.quotRoundings * (fmt.underflowError * (if recip q ≤ 1 then 1 else recip q))
+  ∃ p q w, x.toRat? = some p ∧ y.toRat? = some q ∧ r.toRat? = some w ∧ QuotientError fmt p q w
+
+private theorem abs_mul_le {x y X Y : Rat} (hx : x.abs ≤ X) (hy : y.abs ≤ Y) : (x * y).abs ≤ X * Y := by
+  have hx' := abs_bounds x
+  have hy' := abs_bounds y
+  exact abs_le (mul_abs_le (by grind) (by grind))
+
+/-- **An estimate `e` of `1 / q` with one Newton step gives a computed quotient** in `f32`, in LLVM's order:
+`q₀ = p·e`, `t = q·q₀`, `r = p - t`, `s = e·r`, `w = q₀ + s`. The bound `3/2·2^-12` for the estimate is the
+one that the x86 manuals state for `rcpps`. Each step may round once or, where it is fused into the next
+one, not at all. The estimate's error enters squared (`2.25·u`); two roundings meet the quotient itself. -/
+theorem newton_quotient {p q e q₀ t r s w : Rat} (hq : q ≠ 0) (he : (e * q - 1).abs ≤ 3 / 8192)
+    (h₀ : (q₀ - p * e).abs ≤ FloatFmt.f32.unitRoundoff * (p * e).abs + FloatFmt.f32.underflowError)
+    (ht : (t - q * q₀).abs ≤ FloatFmt.f32.unitRoundoff * (q * q₀).abs + FloatFmt.f32.underflowError)
+    (hr : (r - (p - t)).abs ≤ FloatFmt.f32.unitRoundoff * (p - t).abs + FloatFmt.f32.underflowError)
+    (hs : (s - e * r).abs ≤ FloatFmt.f32.unitRoundoff * (e * r).abs + FloatFmt.f32.underflowError)
+    (hw : (w - (q₀ + s)).abs ≤ FloatFmt.f32.unitRoundoff * (q₀ + s).abs + FloatFmt.f32.underflowError) :
+    QuotientError .f32 p q w := by
+  unfold QuotientError
+  have hη := FloatFmt.underflowError_pos .f32
+  generalize FloatFmt.f32.underflowError = η at *
+  have hu : FloatFmt.f32.unitRoundoff = 1 / 16777216 := by decide +kernel
+  have hu5 : 5 / 16777216 ≤ (1 + (1 : Rat) / 16777216) ^ 5 - 1 := by decide +kernel
+  simp only [hu] at h₀ ht hr hs hw ⊢
+  -- Everything is taken relative to `q`: `H` bounds `η` and `η / |q|`.
+  have hρ := recip_pos q
+  have hqi := Rat.mul_inv_cancel q hq
+  have hqa : (q⁻¹).abs = recip q := by
+    have h1 := abs_mul_recip hq
+    have h2 : q.abs * (q⁻¹).abs = 1 := by rw [← rat_abs_mul, hqi]; decide +kernel
+    grind
+  obtain ⟨H, hH⟩ : ∃ H, H = η * (if recip q ≤ 1 then 1 else recip q) := ⟨_, rfl⟩
+  have hH1 : η ≤ H := by
+    rw [hH]; split
+    · grind
+    · have := Rat.mul_le_mul_of_nonneg_left (show 1 ≤ recip q by grind) (Rat.le_of_lt hη); grind
+  have hH2 : η * recip q ≤ H := by
+    rw [hH]; split
+    · next h => exact Rat.mul_le_mul_of_nonneg_left h (Rat.le_of_lt hη)
+    · exact Rat.le_refl
+  have scale : ∀ {x y : Rat}, x.abs ≤ 1 / 16777216 * y.abs + η →
+      (x * q⁻¹).abs ≤ 1 / 16777216 * (y * q⁻¹).abs + H := by
+    intro x y h
+    rw [rat_abs_mul, rat_abs_mul, hqa]
+    have := Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt hρ)
+    grind
+  have ht := scale ht
+  have hr := scale hr
+  rw [← hH]
+  clear hH hH2 scale hqa hρ
+  -- `a = p / q`, `c = e·q`, and the values over `q`.
+  obtain ⟨a, ha⟩ : ∃ a, a = p * q⁻¹ := ⟨_, rfl⟩
+  obtain ⟨c, hc⟩ : ∃ c, c = e * q := ⟨_, rfl⟩
+  obtain ⟨T, hT⟩ : ∃ T, T = t * q⁻¹ := ⟨_, rfl⟩
+  obtain ⟨R, hR⟩ : ∃ R, R = r * q⁻¹ := ⟨_, rfl⟩
+  have k1 : p * e = a * c := by grind
+  have k2 : (t - q * q₀) * q⁻¹ = T - q₀ := by grind
+  have k3 : q * q₀ * q⁻¹ = q₀ := by grind
+  have k4 : (r - (p - t)) * q⁻¹ = R - (a - T) := by grind
+  have k5 : (p - t) * q⁻¹ = a - T := by grind
+  have k6 : e * r = c * R := by grind
+  rw [k1] at h₀; rw [k2, k3] at ht; rw [k4, k5] at hr; rw [k6] at hs; rw [← hc] at he
+  rw [← ha]
+  clear k1 k2 k3 k4 k5 k6 ha hc hT hR hqi hq
+  have ba := abs_bounds a
+  have bc := abs_bounds (c - 1)
+  have hc1 : c.abs ≤ 8195 / 8192 := abs_le (by grind)
+  -- The first quotient, the residual and the correction.
+  have m1 := abs_mul_le (Rat.le_refl (a := a.abs)) hc1
+  have m2 := abs_mul_le (Rat.le_refl (a := a.abs)) he
+  have b1 := abs_bounds (q₀ - a * c)
+  have b2 := abs_bounds (a * c)
+  have b3 := abs_bounds (a * (c - 1))
+  have hx : (a - q₀).abs ≤ 3 / 8192 * a.abs + 1 / 16777216 * (8195 / 8192 * a.abs) + H := abs_le (by grind)
+  have hq0 : q₀.abs ≤ 8196 / 8192 * a.abs + H := abs_le (by grind)
+  have b4 := abs_bounds (T - q₀)
+  have b5 := abs_bounds (a - q₀)
+  have hg : (a - T).abs ≤ 4 / 8192 * a.abs + 3 * H := abs_le (by grind)
+  have b6 := abs_bounds (R - (a - T))
+  have b7 := abs_bounds (a - T)
+  have hR : R.abs ≤ 5 / 8192 * a.abs + 5 * H := abs_le (by grind)
+  have u0 : (0 : Rat) ≤ 1 / 16777216 := by decide +kernel
+  have m3 := abs_mul_le hc1 hR
+  have m4 := abs_mul_le he hx
+  have m5 := abs_mul_le hc1 (Rat.le_trans ht (Rat.add_le_add_right.mpr (Rat.mul_le_mul_of_nonneg_left hq0 u0)))
+  have m6 := abs_mul_le hc1 (Rat.le_trans hr (Rat.add_le_add_right.mpr (Rat.mul_le_mul_of_nonneg_left hg u0)))
+  have b8 := abs_bounds (c * (T - q₀))
+  have b9 := abs_bounds (c * (R - (a - T)))
+  have b10 := abs_bounds ((c - 1) * (a - q₀))
+  have b11 := abs_bounds (s - c * R)
+  have key : q₀ + s - a = (c - 1) * (a - q₀) - c * (T - q₀) + c * (R - (a - T)) + (s - c * R) := by grind
+  have hz : (q₀ + s).abs ≤ 8200 / 8192 * a.abs + 5 * H := abs_le (by grind)
+  have b12 := abs_bounds (w - (q₀ + s))
+  have h5 := Rat.mul_le_mul_of_nonneg_right hu5 ba.1
+  simp only [FloatFmt.quotRoundings]
+  refine abs_le ⟨?_, ?_⟩ <;> push_cast <;> grind
 
 /-- `r` is a result of evaluating `e` with IEEE operations, with at most `n` roundings on the way of
 a leaf into `r`. A product that feeds a sum may be fused into it (LLVM's `contract`), rounded through the
@@ -1489,6 +1582,33 @@ theorem Rearranged.permitted {e e' : FExpr fmt} {n : Nat} {r : Float fmt} (hfit 
 theorem permitted_eval {e : FExpr fmt} (hfit : e.Fits) : e.Permitted e.eval :=
   have ⟨_, h⟩ := e.evaluates_eval
   (Rearranged.refl e).permitted hfit h
+
+/-- A finite float is a leaf that fits. -/
+theorem fits_leaf {r : Float fmt} {q : Rat} (h : r.toRat? = some q) : (leaf r).Fits := by
+  obtain ⟨_, _, _, h, -⟩ := exists_finite_of_toRat? h
+  exact ⟨by simp [finite, Float.isFinite, h], .inl rfl, .inl rfl⟩
+
+/-- A leaf has no error of its own. -/
+@[simp] theorem err_leaf (x : Float fmt) : (leaf x).err = 0 := by
+  simp only [err_eq, size, Rat.pow_zero]
+  grind
+
+/-- A use of a leaf sees its value; the sign of a zero is free. -/
+theorem Permitted.of_leaf {x r : Float fmt} {q : Rat} (h : (leaf x).Permitted r) (hx : x.toRat? = some q) :
+    r.toRat? = some q := by
+  obtain ⟨q', hr, h1, h2⟩ := h
+  simp only [err_leaf, real, leafVal, hx, Option.getD_some] at h1 h2
+  rw [hr, show q' = q by grind]
+
+/-- A permitted result is not zero if the envelope excludes it. -/
+theorem Permitted.ne_zero {e : FExpr fmt} {r : Float fmt} {q : Rat} (h : e.Permitted r)
+    (h0 : e.err < e.real.abs) (hq : r.toRat? = some q) : q ≠ 0 := by
+  obtain ⟨q', hq', h1, h2⟩ := h
+  rw [hq] at hq'
+  cases hq'
+  rintro rfl
+  have := abs_le (v := e.real) (S := e.err) ⟨by grind, by grind⟩
+  grind
 
 end FExpr
 

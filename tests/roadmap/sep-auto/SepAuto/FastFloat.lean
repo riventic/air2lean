@@ -14,8 +14,11 @@ local of the loop whose value is the expression so far, and the return is its on
 * `dot_error`: the envelope in numbers, `|r - Σ xᵢ·yᵢ| ≤ ((1 + u)^2n - 1)·Σ |xᵢ·yᵢ|` plus the
   underflow part, for items of magnitude at most `W`.
 * `clear_of_gap`: a flagged comparison that the envelopes decide.
-* Rejected: the strict value of a flagged result, two uses of one value being equal, and an
-  operation on an operand that may be NaN.
+* `average_total`, `bucket_total`, `lowest_total`, `snap_total`: a sum of lanes over a quotient, a truncated
+  quotient as an index, a minimum of lanes, a remainder.
+* Rejected: the strict value of a flagged result, two uses of one value being equal, an operation on an
+  operand that may be NaN, a quotient without a premise on its divisor, the truncated strict quotient, a
+  conversion in the range of the exact value only, and the strict sum of lanes.
 -/
 
 namespace SepAuto.FastFloat
@@ -119,6 +122,11 @@ theorem dot_thread (R : FAssn) (xs ys : Array (Float fmt)) (hs : xs.size < 2 ^ 6
   fsym
   all_goals grind [dotExpr_succ, Zig.lt, Zig.len]
 
+theorem dotExpr_divides (xs ys : Array (Float fmt)) (n : Nat) : (dotExpr xs ys n).divides = false := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [dotExpr, FExpr.divides, ih]
+
 /-- What the envelope of `dotExpr` is made of. -/
 theorem dotExpr_sums {xs ys : Array (Float fmt)} {a b : Nat → Rat} {W : Rat} {n : Nat} (hW : 1 ≤ W)
     (hx : ∀ i, i < n → xs[i]!.toRat? = some (a i) ∧ -W ≤ a i ∧ a i ≤ W)
@@ -179,7 +187,7 @@ theorem dot_error (R : FAssn) (xs ys : Array (Float fmt)) (hs : xs.size < 2 ^ 64
   have hη := FloatFmt.underflowError_pos fmt
   have hρ : 0 < (1 + fmt.unitRoundoff) * (1 + fmt.underflowError) := Rat.mul_pos (by grind) (by grind)
   have hfit : (dotExpr xs ys xs.size).Fits := by
-    refine ⟨h1, .inr ?_⟩
+    refine ⟨h1, .inr ?_, .inl (dotExpr_divides xs ys _)⟩
     have := Rat.mul_le_mul_of_nonneg_left h5 (Rat.le_of_lt (Rat.pow_pos (n := 2 * xs.size) hρ))
     rw [h2]
     grind
@@ -225,6 +233,142 @@ theorem clear_of_gap (R : FAssn) (x y z : Float fmt) {w : Rat} (hz : z.toRat? = 
   fsym
   exact absurd (decided _ _ ‹_› ‹_›) ‹_›
 
+/-! ## Quotients, reductions and conversions -/
+
+/-- `@reduce(.Add, v) / @as(T, n)`, all flagged. -/
+def average (x : Float fmt) (xs : List (Float fmt)) (n : Float fmt) : MemM (Float fmt) := do
+  let s ← (StateT.lift (Float.fastReduceAdd (.leaf x) (xs.map .leaf)) : MemM (FExpr fmt))
+  let q ← (StateT.lift (Float.fastDiv s (.leaf n)) : MemM (FExpr fmt))
+  Float.fastObserve q
+
+/-- **In every order of the lanes, and for a division, a reciprocal or an estimate.** -/
+theorem average_total (R : FAssn) (x : Float fmt) (xs : List (Float fmt)) (n : Float fmt)
+    (hfit : (FExpr.div ((xs.map .leaf).foldl .add (.leaf x)) (.leaf n)).Fits) :
+    FTotalTriple R (average x xs n)
+      (fun r => ⟪(FExpr.div ((xs.map .leaf).foldl .add (.leaf x)) (.leaf n)).Permitted r⟫ ⋆ R) := by
+  have hs := hfit.div.1
+  unfold average
+  fsym
+
+theorem average_thread (R : FAssn) (x : Float fmt) (xs : List (Float fmt)) (n : Float fmt)
+    (hfit : (FExpr.div ((xs.map .leaf).foldl .add (.leaf x)) (.leaf n)).Fits) :
+    FTTotalTriple R (average x xs n)
+      (fun r => ⟪(FExpr.div ((xs.map .leaf).foldl .add (.leaf x)) (.leaf n)).Permitted r⟫ ⋆ R) := by
+  have hs := hfit.div.1
+  unfold average
+  fsym
+
+/-- `@intFromFloat(@divTrunc(x, y))` with safety, as a `u8`. -/
+def bucket (x y : Float fmt) : MemM (BitVec 8) := do
+  let q ← Float.fastDivTrunc (.leaf x) (.leaf y)
+  Float.fastToIntSafe false 8 q
+
+/-- The index is the truncation of some permitted quotient. -/
+theorem bucket_total (R : FAssn) (x y : Float fmt) (hfmt : 8 ≤ fmt.emax)
+    (hfit : (FExpr.div (.leaf x) (.leaf y)).Fits)
+    (hr : ∀ q w, (FExpr.div (.leaf x) (.leaf y)).Permitted q → q.toRat? = some w → 0 ≤ w ∧ w < 256) :
+    FTotalTriple R (bucket x y) (fun r => ⟪∃ q w, (FExpr.div (.leaf x) (.leaf y)).Permitted q ∧
+      q.toRat? = some w ∧ r = BitVec.ofInt 8 (truncRat w)⟫ ⋆ R) := by
+  have tr : ∀ v : Int, truncRat (v : Rat) = v := fun v => by unfold truncRat; split <;> simp
+  -- What the conversion needs from the truncated quotient, which is a leaf and so exact.
+  have value : ∀ q, (FExpr.div (.leaf x) (.leaf y)).Permitted q → ∃ w, q.toRat? = some w ∧
+      intLo false 8 ≤ truncRat ((FExpr.leaf q.trunc).real - (FExpr.leaf q.trunc).err) ∧
+      truncRat ((FExpr.leaf q.trunc).real + (FExpr.leaf q.trunc).err) ≤ intHi false 8 ∧
+      ∀ v, (FExpr.leaf q.trunc).Permitted v → v.truncated = truncRat w := by
+    intro q hq
+    obtain ⟨w, hw, -⟩ := id hq
+    obtain ⟨h0, h1⟩ := hr q w hq hw
+    have ht := toRat?_trunc hw
+    have hreal : (FExpr.leaf q.trunc).real = (truncRat w : Rat) := by simp [FExpr.real, FExpr.leafVal, ht]
+    refine ⟨w, hw, ?_, ?_, fun v hv => ?_⟩
+    · have := truncRat_mono h0
+      rw [hreal, FExpr.err_leaf, Rat.sub_eq_add_neg, Rat.neg_zero, Rat.add_zero, tr]
+      rwa [show truncRat 0 = 0 from by decide +kernel] at this
+    · rw [hreal, FExpr.err_leaf, Rat.add_zero, tr]
+      refine Int.not_lt.mp fun h => ?_
+      have := (truncRat_gt_iff (q := w) (n := 255) (by decide)).mp h
+      push_cast at this
+      grind
+    · simp [Float.truncated, FExpr.leafVal, hv.of_leaf ht, tr]
+  unfold bucket
+  fsym
+  all_goals grind
+
+/-- `@reduce(.Min, v)`, flagged. -/
+def lowest (x : Float fmt) (xs : List (Float fmt)) : MemM (Float fmt) := do
+  let m ← Float.fastReduceMin (.leaf x) (xs.map .leaf)
+  Float.fastObserve m
+
+/-- The least lane is a lower bound of every lane. -/
+theorem lowest_total (R : FAssn) (x : Float fmt) (xs : List (Float fmt))
+    (h : ∀ y ∈ x :: xs, (FExpr.leaf y).Fits) :
+    FTotalTriple R (lowest x xs)
+      (fun r => ⟪∃ m, r.toRat? = some m ∧ ∀ y ∈ x :: xs, ∃ b, y.toRat? = some b ∧ m ≤ b⟫ ⋆ R) := by
+  -- A use of a lane sees its value.
+  have lane : ∀ y v : Float fmt, (FExpr.leaf y).Permitted v → (FExpr.leaf y).Fits →
+      ∃ b, y.toRat? = some b ∧ v.toRat? = some b := fun y v hv hf => by
+    have hfin := hf.1
+    obtain ⟨b, hb⟩ : ∃ b, y.toRat? = some b := by
+      unfold FExpr.finite Zig.Float.isFinite at hfin
+      unfold Zig.Float.toRat?
+      split at hfin <;> simp_all
+    exact ⟨b, hb, hv.of_leaf hb⟩
+  have lanes : ∀ (xs vs : List (Float fmt)), vs.length = (xs.map FExpr.leaf).length →
+      (∀ p ∈ (xs.map FExpr.leaf).zip vs, p.1.Permitted p.2) → (∀ y ∈ xs, (FExpr.leaf y).Fits) →
+      (∀ v ∈ vs, ∃ b, v.toRat? = some b) ∧ ∀ y ∈ xs, ∃ v ∈ vs, y.toRat? = v.toRat? := by
+    intro xs
+    induction xs with
+    | nil => intro vs hl _ _; cases vs <;> simp_all
+    | cons y ys ih =>
+      intro vs hl hp hf
+      cases vs with
+      | nil => simp at hl
+      | cons v vs =>
+        obtain ⟨b, hy, hv⟩ := lane y v (hp (.leaf y, v) (by simp)) (hf y (by simp))
+        obtain ⟨h1, h2⟩ := ih vs (by simpa using hl) (fun p h => hp p (by simp [h])) fun z hz => hf z (by simp [hz])
+        refine ⟨fun w hw => ?_, fun z hz => ?_⟩
+        · rcases List.mem_cons.mp hw with rfl | hw
+          · exact ⟨b, hv⟩
+          · exact h1 w hw
+        · rcases List.mem_cons.mp hz with rfl | hz
+          · exact ⟨v, by simp, hy.trans hv.symm⟩
+          · obtain ⟨w, hw, e⟩ := h2 z hz
+            exact ⟨w, by simp [hw], e⟩
+  have key : ∀ v vs r, (FExpr.leaf x).Permitted v → vs.length = (xs.map FExpr.leaf).length →
+      (∀ p ∈ (xs.map FExpr.leaf).zip vs, p.1.Permitted p.2) →
+      (FExpr.leaf (vs.foldl Float.min v)).Permitted r →
+      ∃ m, r.toRat? = some m ∧ ∀ y ∈ x :: xs, ∃ b, y.toRat? = some b ∧ m ≤ b := by
+    intro v vs r hv hl hp hr
+    obtain ⟨b, hx, hvb⟩ := lane x v hv (h x (by simp))
+    obtain ⟨h1, h2⟩ := lanes xs vs hl hp fun y hy => h y (by simp [hy])
+    obtain ⟨m, hm, hle⟩ := Float.foldl_min_least (x := v) (xs := vs) (by simpa using ⟨⟨b, hvb⟩, h1⟩)
+    refine ⟨m, hr.of_leaf hm, fun y hy => ?_⟩
+    rcases List.mem_cons.mp hy with rfl | hy
+    · rw [hx, ← hvb]; exact hle v (by simp)
+    · obtain ⟨w, hw, e⟩ := h2 y hy
+      rw [e]; exact hle w (by simp [hw])
+  have hall : ∀ e ∈ FExpr.leaf x :: xs.map FExpr.leaf, e.Fits := by simpa using h
+  unfold lowest
+  fsym
+  all_goals grind
+
+/-- `x - @rem(x, y)`, all flagged. -/
+def snap (x y : Float fmt) : MemM (Float fmt) := do
+  let r ← Float.fastRem (.leaf x) (.leaf y)
+  let d ← (StateT.lift (Float.fastSub (.leaf x) r) : MemM (FExpr fmt))
+  Float.fastObserve d
+
+/-- The remainder is exact, the difference is not. -/
+theorem snap_total (R : FAssn) (x y : Float fmt) (hx : (FExpr.leaf x).Fits) (hy : (FExpr.leaf y).Fits)
+    (h0 : (FExpr.leaf y).err < (FExpr.leaf y).real.abs)
+    (hfit : ∀ a b, (FExpr.leaf x).Permitted a → (FExpr.leaf y).Permitted b →
+      (FExpr.sub (.leaf x) (.leaf (a.rem b))).Fits) :
+    FTotalTriple R (snap x y) (fun r => ⟪∃ a b, (FExpr.leaf x).Permitted a ∧ (FExpr.leaf y).Permitted b ∧
+      (FExpr.sub (.leaf x) (.leaf (a.rem b))).Permitted r⟫ ⋆ R) := by
+  unfold snap
+  fsym
+  all_goals grind
+
 /-! ## Rejected -/
 
 /-- The strict value of a flagged result: a use sees some permitted float. -/
@@ -245,6 +389,34 @@ example (_x _y : Float fmt) : True := by
   fail_if_success
     have : FTotalTriple emp (StateT.lift (Float.fastAdd (.leaf _x) (.leaf _y)) : MemM (FExpr fmt))
         (fun _ => emp) := by fsym
+  trivial
+
+/-- A divisor that may be zero, or lose its value to cancellation: `a` and `b` that fit are not enough. -/
+example (a b : FExpr fmt) (_ha : a.Fits) (_hb : b.Fits) (_h0 : b.real ≠ 0) : True := by
+  fail_if_success
+    have : FTotalTriple emp (StateT.lift (Float.fastDiv a b) : MemM (FExpr fmt)) (fun _ => emp) := by fsym
+  trivial
+
+/-- The strict quotient, truncated. -/
+example (a b : Float fmt) (_h : (FExpr.div (.leaf a) (.leaf b)).Fits) : True := by
+  fail_if_success
+    have : FTotalTriple emp (Float.fastDivTrunc (.leaf a) (.leaf b))
+        (fun r => ⟪r = .leaf (a.div b).trunc⟫) := by fsym
+  trivial
+
+/-- `@intFromFloat` in the range of the exact value only. -/
+example (e : FExpr fmt) (_h : e.Fits) (_h0 : 0 ≤ e.real) (_h1 : e.real < 256) : True := by
+  fail_if_success
+    have : FTotalTriple emp (Float.fastToInt false 8 e) (fun _ => emp) := by fsym
+  trivial
+
+/-- The strict sum of lanes, from left to right. -/
+example (x y z : Float fmt) (_h : ([.leaf y, .leaf z].foldl FExpr.add (.leaf x)).Fits) : True := by
+  fail_if_success
+    have : FTotalTriple emp (do
+          let s ← (StateT.lift (Float.fastReduceAdd (.leaf x) [.leaf y, .leaf z]) : MemM (FExpr fmt))
+          Float.fastObserve s)
+        (fun r => ⟪r = (x.add y).add z⟫) := by fsym
   trivial
 
 end SepAuto.FastFloat

@@ -144,21 +144,22 @@ def Float.fastMod (a b : FExpr fmt) : MemM (FExpr fmt) := do
     pure (.leaf (← Float.fastRemPick s b))
   else pure (.leaf r)
 
-/-- One step of `reduce_optimized` with `.Min`. -/
-def Float.fastMin (a b : FExpr fmt) : MemM (FExpr fmt) := do
-  let a ← Float.fastFit a
-  let b ← Float.fastFit b
-  let x ← Float.fastObserve a
-  let y ← Float.fastObserve b
-  pure (.leaf (x.min y))
+/-- One use of every lane of a vector. -/
+def Float.fastObserveAll : List (FExpr fmt) → MemM (List (Float fmt))
+  | [] => pure []
+  | e :: es => do
+    let e ← Float.fastFit e
+    let x ← Float.fastObserve e
+    let xs ← Float.fastObserveAll es
+    pure (x :: xs)
 
-/-- One step of `reduce_optimized` with `.Max`. -/
-def Float.fastMax (a b : FExpr fmt) : MemM (FExpr fmt) := do
-  let a ← Float.fastFit a
-  let b ← Float.fastFit b
-  let x ← Float.fastObserve a
-  let y ← Float.fastObserve b
-  pure (.leaf (x.max y))
+/-- A reduction by `op`, which picks one of the lanes: one use of each. -/
+def Float.fastReducePick (op : Float fmt → Float fmt → Float fmt) (e : FExpr fmt) (es : List (FExpr fmt)) :
+    MemM (FExpr fmt) := do
+  let e ← Float.fastFit e
+  let x ← Float.fastObserve e
+  let xs ← Float.fastObserveAll es
+  pure (.leaf (xs.foldl op x))
 
 /-- `reduce_optimized` with `.Add` over the lanes `e :: es`: the sum's expression, so every order. -/
 def Float.fastReduceAdd (e : FExpr fmt) (es : List (FExpr fmt)) : Result (FExpr fmt) :=
@@ -168,14 +169,14 @@ def Float.fastReduceAdd (e : FExpr fmt) (es : List (FExpr fmt)) : Result (FExpr 
 def Float.fastReduceMul (e : FExpr fmt) (es : List (FExpr fmt)) : Result (FExpr fmt) :=
   Float.fastFit (es.foldl .mul e)
 
-/-- `reduce_optimized` with `.Min` over the lanes `e :: es`. A minimum of non-NaN floats has the same value
-in every order. -/
+/-- `reduce_optimized` with `.Min` over the lanes `e :: es`. The least value does not depend on the order
+(`foldl_min_least`); the sign of a zero is free anyway. -/
 def Float.fastReduceMin (e : FExpr fmt) (es : List (FExpr fmt)) : MemM (FExpr fmt) :=
-  es.foldlM Float.fastMin e
+  Float.fastReducePick Float.min e es
 
 /-- `reduce_optimized` with `.Max` over the lanes `e :: es`. -/
 def Float.fastReduceMax (e : FExpr fmt) (es : List (FExpr fmt)) : MemM (FExpr fmt) :=
-  es.foldlM Float.fastMax e
+  Float.fastReducePick Float.max e es
 
 /-! ## `@intFromFloat` -/
 
@@ -195,11 +196,10 @@ conversion can be `.illegal` after the checks passed. A limit that the format ro
 `f16`) makes its compare poison: `.illegal`. -/
 def Float.fastToIntSafe (s : Bool) (n : Nat) (e : FExpr fmt) : MemM (BitVec n) := do
   let e ← Float.fastFit e
-  if (n : Int) - (if s then 1 else 0) > fmt.emax then throw .illegal
-  let x ← Float.fastObserve e
-  let y ← Float.fastObserve e
-  if x.truncated < intLo s n ∨ y.truncated > intHi s n then throw .overflow
-  Float.fastToInt s n e
+  if (n : Int) - (if s then 1 else 0) > fmt.emax then throw .illegal else
+    let x ← Float.fastObserve e
+    let y ← Float.fastObserve e
+    if x.truncated < intLo s n ∨ y.truncated > intHi s n then throw .overflow else Float.fastToInt s n e
 
 /-- `cmp_*_optimized` with the strict comparison `op`: a use of both operands. -/
 def Float.fastCmp (op : Float fmt → Float fmt → Bool) (a b : FExpr fmt) : MemM Bool := do
@@ -208,6 +208,48 @@ def Float.fastCmp (op : Float fmt → Float fmt → Bool) (a b : FExpr fmt) : Me
   let x ← Float.fastObserve a
   let y ← Float.fastObserve b
   pure (op x y)
+
+private theorem foldl_least {op : Float fmt → Float fmt → Float fmt} {R : Rat → Rat → Prop}
+    (hop : ∀ {x y : Float fmt} {a b : Rat}, x.toRat? = some a → y.toRat? = some b →
+      ∃ c, (op x y).toRat? = some c ∧ R c a ∧ R c b ∧ (c = a ∨ c = b)) (hrefl : ∀ a, R a a)
+    (htrans : ∀ {a b c}, R a b → R b c → R a c) :
+    ∀ {xs : List (Float fmt)} {x : Float fmt} {a : Rat}, x.toRat? = some a →
+      (∀ y ∈ xs, ∃ b, y.toRat? = some b) → ∃ m, (xs.foldl op x).toRat? = some m ∧
+        ∀ y ∈ x :: xs, ∃ b, y.toRat? = some b ∧ R m b
+  | [], x, a, hx, _ => ⟨a, hx, fun y hy => by
+      obtain rfl := List.mem_singleton.mp hy
+      exact ⟨a, hx, hrefl a⟩⟩
+  | y :: xs, x, a, hx, h => by
+    obtain ⟨b, hy⟩ := h y (List.mem_cons_self ..)
+    obtain ⟨c, hc, h1, h2, -⟩ := hop hx hy
+    obtain ⟨m, hm, hall⟩ := foldl_least hop hrefl htrans hc fun z hz => h z (List.mem_cons_of_mem _ hz)
+    refine ⟨m, hm, fun z hz => ?_⟩
+    obtain ⟨c', hc', hmc⟩ := hall _ (List.mem_cons_self ..)
+    rw [hc] at hc'
+    cases hc'
+    rcases List.mem_cons.mp hz with rfl | hz
+    · exact ⟨a, hx, htrans hmc h1⟩
+    · rcases List.mem_cons.mp hz with rfl | hz
+      · exact ⟨b, hy, htrans hmc h2⟩
+      · exact hall z (List.mem_cons_of_mem _ hz)
+
+/-- The value of a minimum over finite lanes is a lower bound of all of them. -/
+theorem Float.foldl_min_least {x : Float fmt} {xs : List (Float fmt)}
+    (h : ∀ y ∈ x :: xs, ∃ b, y.toRat? = some b) : ∃ m, (xs.foldl Float.min x).toRat? = some m ∧
+      ∀ y ∈ x :: xs, ∃ b, y.toRat? = some b ∧ m ≤ b := by
+  obtain ⟨a, hx⟩ := h x (List.mem_cons_self ..)
+  refine foldl_least (fun hx hy => ⟨_, toRat?_min hx hy, ?_⟩) (fun _ => Rat.le_refl) Rat.le_trans hx
+    fun y hy => h y (List.mem_cons_of_mem _ hy)
+  grind
+
+/-- The value of a maximum over finite lanes is an upper bound of all of them. -/
+theorem Float.foldl_max_greatest {x : Float fmt} {xs : List (Float fmt)}
+    (h : ∀ y ∈ x :: xs, ∃ b, y.toRat? = some b) : ∃ m, (xs.foldl Float.max x).toRat? = some m ∧
+      ∀ y ∈ x :: xs, ∃ b, y.toRat? = some b ∧ b ≤ m := by
+  obtain ⟨a, hx⟩ := h x (List.mem_cons_self ..)
+  refine foldl_least (R := fun a b => b ≤ a) (fun hx hy => ⟨_, toRat?_max hx hy, ?_⟩) (fun _ => Rat.le_refl)
+    (fun h h' => Rat.le_trans h' h) hx fun y hy => h y (List.mem_cons_of_mem _ hy)
+  grind
 
 theorem Float.fastFit_ok {e : FExpr fmt} (h : e.Fits) : Float.fastFit e = pure e := by
   simp [Float.fastFit, h]
