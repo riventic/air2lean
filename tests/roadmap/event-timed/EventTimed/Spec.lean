@@ -1,4 +1,7 @@
 import EventTimed.Base
+-- Base's library imports, so that the build before the fixtures finds them (scripts/lean-deps.py)
+import Proofs.Threadsync.EventCode
+import ZigLean.Sep.Mem.TryBlock
 import ZigLean.Sep.Std.ThreadEventTimed
 
 /-!
