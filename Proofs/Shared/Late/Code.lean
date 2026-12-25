@@ -21,7 +21,7 @@ under the protocol of the lock and the condition (`Late.proto`), which starts at
 namespace Zig.Late
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
-open Zig.Handoff (Layout)
+open Zig.Handoff (Layout timed timed_plain)
 
 /-! ## The normal forms -/
 
@@ -257,7 +257,7 @@ variable {b V} (hM : (K.P₂ io b V).Gives (K.M.env io)) (hC : (K.P₂ io b V).G
 include hE in
 /-- **The bystander**, thread 2, from its start to its end. -/
 theorem by_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
-    (hi : (K.P₂ io b V).inv (upd G 2 (gO rp { ph := .bw })) m) (hc : m.current = 2) :
+    (hi : (K.P₂ io b V).inv (upd G 2 (gO rp { ph := .bw })) m) (_ : m.current = 2) :
     (K.P₂ io b V).WP 2 (K.by_ (K.lo b V).st.ptr io) (fun _ G' m' _ => m'.current = 2 ∧
       (K.P₂ io b V).inv (upd G' 2 (⟨.gone, rp, rnil⟩, { ph := .bf })) m') G m d := by
   obtain ⟨σ, E, _, ret, fin, he, hfin⟩ := K.by_eq
@@ -268,7 +268,7 @@ theorem by_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plai
 include hM hC in
 /-- **The producer**, thread 3, from its start to its end. -/
 theorem prod_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
-    (hi : (K.P₂ io b V).inv (upd G 3 (gO rp { ph := .lk })) m) (hc : m.current = 3) :
+    (hi : (K.P₂ io b V).inv (upd G 3 (gO rp { ph := .lk })) m) (_ : m.current = 3) :
     (K.P₂ io b V).WP 3 (K.prod (K.lo b V).st.ptr io) (fun _ G' m' _ => m'.current = 3 ∧
       (K.P₂ io b V).inv (upd G' 3 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
   obtain ⟨σ, E, _, ret, fin, he, hfin⟩ := K.prod_eq
@@ -377,24 +377,135 @@ theorem loop_body {σ E : Type} {rep stop : E} {again : E → Bool} (har : again
     har, has, loopInv, loopPost]
 
 include hM hC hE in
+set_option maxHeartbeats 3200000 in
+/-- **`main` after its join of the helper**, from the first phase's state: the part `r` has the `Box`'s and
+the seed's blocks, and the environment `V` that the first phase kept for `main`. This code runs under the
+second protocol (`ForkJoin.first_rest`), which starts after `main`'s stores into the `Box`
+(`inv_of_box`). -/
+theorem rest_wp {σ E : Type} {ret : Except ErrName (BitVec 32) → E} {br : ThreadId → E} {rep stop : E}
+    {again : E → Bool} {body : ι → Ptr → CM Tgt σ E} {k : Ptr → ι → ThreadId → E → CM Tgt σ E}
+    {k₂ : Ptr → ι → ThreadId → ThreadId → E → CM Tgt σ E} {bOf : σ → Ptr}
+    (hk : ∀ p io t u, k p io t (br u) = (do
+        callC (K.M.lock p io)
+        let e ← loop (body io p) again
+        k₂ p io t u e))
+    (hbody : ∀ io p, body io p = bodyOf K.eb K.C.wait rep stop io p)
+    (hk₂ : ∀ p io t u, k₂ p io t u stop = tailOf K.M.unlock K.Ev.set ret p io t u)
+    (har : again rep = true) (has : again stop = false) {s : σ} (hs : bOf s = (K.lo b V).st.ptr)
+    {b₀ : BlockId} {A : Nat} (hA : A % 4 = 0)
+    {G : ThreadId → Phased ForkJoin.FG Gh} {r : Res} {m : Mem} (d : Nat)
+    (hi : ForkJoin.First K.Seed G r [] [1] m) (hcur : m.current = 0)
+    (hr : (((up (bytesAt (K.lo b V).st.ptr A 24 .stack (Array.replicate 24 .undef)) ⋆ bext b 24 .stack) ⋆
+      up (pts ⟨some b₀, 0⟩ 4 (3 : BitVec 32)) ⋆ bext b₀ 4 .stack) ⋆ (Backdrop V ⋆ plain)) r) :
+    (K.P io b V).WP 0 ((restOf K.eb K.zM K.zC K.zE K.swB K.swP K.Ev.set ret br k bOf io
+      ⟨some b₀, 0⟩).run s) (fun a _ m' _ => a.1 = ret (.ok 7) ∧ Done [b, b₀] m') G m d := by
+  obtain ⟨ho₀, hat, hq, h0, hS, hall⟩ := hi.facts
+  have h1 := hS 1 (List.mem_singleton_self _)
+  have h2 : m.threads.size = 2 := by
+    have h := (Array.getElem?_eq_some_iff.mp h1).1
+    refine Nat.le_antisymm (Nat.le_of_not_lt fun h' => ?_) h
+    exact absurd (List.mem_singleton.mp (hall 2 (by decide) h')) (by decide)
+  obtain ⟨rG, hG, ho⟩ := ForkJoin.know_rest (t := 0) (E := V) ho₀ (by rw [h2]; decide) (by
+    rw [upd_self]
+    rw [sep_left_comm_eq] at hr
+    exact sep_mono_right (fun _ _ => trivial) hr)
+  refine WP.mono (fun _ _ _ _ ⟨_, h⟩ => h) (ForkJoin.first_rest fin_gE rfl hi fun G₂ hG₂ => ?_)
+  rw [h2] at hG₂
+  replace hG₂ : ∀ g, upd G₂ 0 g = upd G0 0 g := hG₂
+  replace hr := (congrArg _ (upd_self (fun _ => rnil) 0 r)).mpr hr
+  clear hi hall hS ho₀
+  have hsB : K.kidOf io (K.swB ((K.lo b V).st.ptr, io)) = some (false, (K.lo b V).st.ptr) := by
+    simp only [kidOf, K.hswB, ↓reduceIte]
+  have hsP : K.kidOf io (K.swP ((K.lo b V).st.ptr, io)) = some (true, (K.lo b V).st.ptr) := by
+    simp only [kidOf, K.hswP, ↓reduceIte]
+  have hzM : (Enc.encode K.zM).size = 4 := by rw [K.zM_bytes]; decide +kernel
+  have hzC : (Enc.encode K.zC).size = 8 := by rw [K.zC_bytes]; decide +kernel
+  have hzE : (Enc.encode K.zE).size = 4 := by rw [K.zE_bytes]; decide +kernel
+  have htd : ∀ {rM : Res}, timed (bext b₀ 4 .stack) rM → (bext b₀ 4 .stack ⋆ fun _ => True) rM :=
+    sep_mono_right (fun _ _ => trivial)
+  unfold restOf
+  fsym [inv_of_box (Lo := K.lo b V) (kidOf := K.kidOf io) (K := bext b₀ 4 .stack)
+      (X := up (pts ⟨some b₀, 0⟩ 4 (3 : BitVec 32)) ⋆ Backdrop V) hG (hG₀ := hG₂),
+    inv_spawn2 (Lo := K.lo b V) (kidOf := K.kidOf io),
+    inv_spawn3 (Lo := K.lo b V) (kidOf := K.kidOf io),
+    WP.liftMem_pure (projI (Lo := K.lo b V) (kidOf := K.kidOf io) _ _) rfl,
+    wp_lockM (Lo := K.lo b V) (kidOf := K.kidOf io) K.M K.hM.symm rfl io hM _,
+    WP.loop _ _ (K.loopInv io b V _) (fun _ => 0) (K.loopPost io b V stop _)
+      (K.loop_body io hC har has _ _),
+    wp_holdRun (Lo := K.lo b V) (kidOf := K.kidOf io), vOf_ready,
+    wp_unlockM (Lo := K.lo b V) (kidOf := K.kidOf io) K.M K.hM.symm rfl io hM _,
+    wp_set (Lo := K.lo b V) (kidOf := K.kidOf io) K.Ev rfl io hE _,
+    wp_join2 (Lo := K.lo b V) (kidOf := K.kidOf io) (K := bext b₀ 4 .stack),
+    wp_join3 (Lo := K.lo b V) (kidOf := K.kidOf io) (b := b₀) (Sz := 4), htd,
+    timed_plain, plain_intro, hsB, hsP, hs, K.zM_bytes, K.zC_bytes, K.zE_bytes, hk, hbody, hk₂, tailOf, loopInv,
+    loopPost]
+
+include hM hC hE in
 set_option maxHeartbeats 1600000 in
 /-- **`main`**, from the start memory `m₀` of a program with the globals `gs`, which hold the environment
 `V` of the sync objects. The first phase: the two stack blocks, the seed, the helper's spawn and join
-(`ForkJoin.first_step`, `first_spawn`, `first_join`). The rest runs under the second protocol
-(`ForkJoin.first_rest`), which starts after `main`'s stores into the `Box` (`inv_of_box`). -/
+(`ForkJoin.first_step`, `first_spawn`, `first_join`); then `rest_wp` and the frees. -/
 theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     (hfit : Mem.GlobalsFit gs) (hgs : b = gs.length + 1) (hV : (Mem.ofGlobals σ₀ gs).Knows V)
     {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ gs) (d : Nat) :
     (K.P io b V).WP 0 (K.main io) QM (fun _ => .none) { m₀ with current := 0 } d := by
   obtain ⟨r, hr, hi, hb⟩ := ForkJoin.start_globals (γ₂ := Gh) (C := K.Seed) hfit hV hm₀
+  replace hb : ({ m₀ with current := 0 } : Mem).blocks.size = gs.length := hb
+  have hc : ({ m₀ with current := 0 } : Mem).current = 0 := rfl
   clear hm₀ hV
+  generalize ({ m₀ with current := 0 } : Mem) = m at hi hb hc ⊢
   obtain ⟨σ, E, ret, br, rep, stop, again, body, k, k₂, fin, init, sOf, bOf, he, hk, hbody, hk₂,
     har, has, hfin, hbo⟩ := K.main_eq
   rw [he, mainOf]
-  refine WP.bind (ForkJoin.first_step rfl (by fsym) (fun _ _ h => ?_) hi rfl hr
+  refine WP.bind (ForkJoin.first_step rfl (by fsym) (fun _ _ h => ?_) hi hc hr
     fun s₁ m₁ r₁ hr₁ hi₁ hq₁ hc₁ => ?_)
   · have h := allocStack_runFacts h; exact ⟨h.2.2.1, h.2.2.2.1⟩
-  sorry
+  have hf₁ := allocStack_runFacts hr₁
+  rw [hb] at hf₁
+  obtain rfl := hf₁.1
+  refine WP.bind (ForkJoin.first_step rfl (by fsym) (fun _ _ h => ?_) hi₁ hc₁ hq₁
+    fun s₂ m₂ r₂ hr₂ hi₂ hq₂ hc₂ => ?_)
+  · have h := allocStack_runFacts h; exact ⟨h.2.2.1, h.2.2.2.1⟩
+  have hf₂ := allocStack_runFacts hr₂
+  rw [hf₁.2.1, ← hgs] at hf₂
+  replace hf₂ := hf₂.1
+  clear hi hr hi₁ hq₁ hr₁ hr₂ hf₁
+  obtain ⟨hs, hbs⟩ := hbo ⟨some gs.length, 0⟩ s₂
+  generalize init _ _ = s₀ at hs hbs ⊢
+  rw [StateT.run'_eq]
+  refine WP.bind (WP.map ?_)
+  simp only [StateT.run_bind, StateT.run_get, pure_bind, bind_assoc, hs, liftM, monadLift,
+    MonadLift.monadLift, StateT.run_lift]
+  -- the seed's store, the helper's spawn and join
+  refine WP.bind (ForkJoin.first_step rfl (Qa := fun _ => FAssn.ex fun A : Nat => FAssn.ex fun c : BlockId =>
+      ⟪s₂.block = some c ∧ A % 4 = 0⟫ ⋆ (up (pts ⟨some gs.length, 0⟩ 4 (0 : BitVec 32)) ⋆
+        (((up (bytesAt s₂ A 24 .stack (Array.replicate 24 .undef)) ⋆ bext c 24 .stack) ⋆
+          bext gs.length 4 .stack) ⋆ (Backdrop V ⋆ plain)))) (by fsym) (fun _ _ h => ?_) hi₂ hc₂ hq₂
+    fun _ m₃ r₃ _ hi₃ hq₃ hc₃ => ?_)
+  · have h := store_runFacts h; exact ⟨h.1, h.2.1⟩
+  obtain ⟨A, c, hq₃⟩ := hq₃
+  obtain ⟨⟨hc, hA⟩, hq₃⟩ := sep_lift.mp hq₃
+  subst hf₂
+  obtain rfl : b = c := Option.some.inj hc
+  refine WP.bind (ForkJoin.first_spawn (P₂ := K.P₂ io b V) rfl rfl rfl (⟨_, K.hswH _, rfl, rfl⟩ :
+    K.Seed _ _ _) hi₃ hq₃ (.of_imp fun _ h => h)
+    fun d₁ G₁ m₄ r₄ c _ hi₄ hr₄ hc₄ h0 hkn => ?_)
+  obtain rfl : c = 1 := by
+    refine Nat.le_antisymm (Nat.le_of_not_lt fun h => ?_) h0
+    rcases hkn 1 (by decide) h with h | ⟨_, h, _⟩ <;> cases h
+  dsimp only
+  simp only [StateT.run_bind]
+  refine WP.bind (ForkJoin.first_join (P₂ := K.P₂ io b V) rfl rfl rfl hi₄ (.refl _) hr₄
+    fun d₂ G₂ m₅ r₅ _ hi₅ hr₅ hc₅ => ?_)
+  refine WP.mono (fun a G₃ m₆ d₃ h => ?_) (K.rest_wp io hM hC hE hk hbody hk₂ har has hbs hA d₂ hi₅ hc₅
+    (by refine Eq.mp (congrFun ?_ _) hr₅; ac_rfl))
+  obtain ⟨ha, hD⟩ := h
+  rw [ha]
+  refine WP.bind (WP.liftMem_free hD.freeable fun m₇ h₇ => ?_)
+  have hD := hD.free h₇ (by simp [hgs])
+  refine WP.bind (WP.liftMem_free hD.freeable fun m₈ h₈ => ?_)
+  rw [hfin]
+  exact WP.pure' ⟨rfl, (hD.free h₈ (by simp)).joined⟩
 
 end Main
 
