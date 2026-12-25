@@ -3037,6 +3037,16 @@
    "deletion_plan": ""
   },
   {
+   "id": "joined-return-test",
+   "title": "A joined path's fact on a returned error union's tag is not read",
+   "status": "closed",
+   "requester": "batch 31 (claude/fsym-join-state with the loops of tests/roadmap/loop-tactics/offer)",
+   "progress": "DONE (coord/batch-1225i). `boolTest?` reads a test with its literal on the left and turns it around; `onlyCase` takes the one constructor that passes a test `(match r with …) = b`, with all facts about `r`; a fact whose `match` names a substituted local inside a constructor, or that tests a substituted Boolean, is split again. A return tries its facts and views before it splits on a `match`'s local (`deferMatch`). Regressions: `tag_of_path`, `tag_of_path_error` and `no_tag` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean.",
+   "request": "After a join of paths the result of a call that returns an error union is a variable. The branch on `!match r with | .error _ => true | .ok _ => false` splits on that variable, and its path leaves the facts `true = !match w with …` and `match Exit.ret w with | .ret (.error e) => … | .br4 => … | _ => False`, with `w` not split: `spendAll_spec` and `spendAllVec_spec` of tests/roadmap/loop-tactics/offer/Proof.lean stop at `SpentAll l l' bytes true`. Without the join the branch splits on `w` itself.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
    "id": "invgen-indexed-fill",
    "title": "invgen has no invariant for an array filled by index, nor for one array added into another",
    "status": "open",
@@ -3051,26 +3061,22 @@
   {
    "id": "union-payload-load-first",
    "title": "a load of an array item tries the tagged-union payload rule before the field rule",
-   "status": "open",
+   "status": "closed",
    "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
-   "progress": "",
+   "progress": "DONE (claude/fsym-step-budget, PR #1532). The rule was not dear for its union: the planner compared the command's pointer with that of every typed atom of the state by the arithmetic solver and by `simp … at *` over the whole context, for each rule whose precondition has a typed atom. `ptrsApart` (ZigLean/Sep/Fsym/Auto.lean) decides by the pointers' terms: two literal distances from one pointer, or a pointer whose block no fact ties to the other's. No rule is moved or named: `FTotalTriple.encField_loadElem` is gone from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. Regression: tests/roadmap/sep-auto/SepAuto/PtrApart.lean.",
    "request": "A `load T b (p.elem k i)` at a literal index from an owned `[n]T` closes by `FTotalTriple.encField_loadElem`, but `unionPayload_load0` is tried first and fails on every load, after it has unfolded the array's encoding. In a tail call of std's SHA-256 `round` (about 130 loads) it is more than half of the walk: 367k heartbeats, and 158k with `encField_loadElem` named first in the `fsym` call. Wanted: reject the union rule from the head of the owned value's type before its premises are searched.",
-   "workaround_sites": [
-    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
-   ],
-   "deletion_plan": "Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "fsym-step-budget",
    "title": "a walk of straight-line code stops after 400 steps",
-   "status": "open",
+   "status": "closed",
    "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
-   "progress": "",
+   "progress": "DONE (claude/fsym-step-budget, PR #1532). `stepBudget` (ZigLean/Sep/Fsym/Auto.lean, still 400) counts only the steps in a row that do not make the program shorter: an inlining, a split on a variable, a retry with more facts or views. A command that a rule runs and an `if` that is replaced by a branch start it anew, so it bounds the engine's own loops and `maxHeartbeats` bounds the program; there is no option to raise. `walk` is a loop over the steps, so the native stack does not grow with the program. `round256_spec` and `round512_spec` are one `fsym` each: the 24 `partN_spec`, their attributes, `Rest` and `FromRound` are deleted. Regression: tests/roadmap/sep-auto/SepAuto/StepBudget.lean (long programs in three backends; walks without progress stop with `fuel_exhausted`).",
    "request": "`fsym` gives every walk a fixed fuel of 400 steps (`walk g user extra 400`, ZigLean/Sep/Fsym/Auto.lean), about one for each load, store and call. The software `round` of SHA-256 is 64 unrolled rounds of about 28 steps: one walk stops in round 14 with \"out of fuel (step budget exhausted)\". Nothing else is missing. `fsym` inlines the translation's tail calls, and with the walk started again on the goal that is left, five times in all, `round256_spec` closes without a contract or a name of a tail call: 2.4M heartbeats, 0.5M to 0.7M for each 400 steps, so the cost is linear (measured 2026-12-25 on 0.17.1). Wanted: a budget that the caller can raise, like `maxHeartbeats` (an option with 400 as its default), or no budget of its own where the heartbeat limit already bounds the walk.",
-   "workaround_sites": [
-    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
-   ],
-   "deletion_plan": "Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function."
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [

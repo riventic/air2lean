@@ -568,6 +568,35 @@ class GraphTests(unittest.TestCase):
                                 {'Air2Lean.Sem': IEEE, 'Air2Lean.Canon': IEEE})
         self.assertEqual(report['status'], 'pass', report['violations'])
 
+    def test_a_regression_takes_the_label_of_the_family_it_is_about(self):
+        def report(module, defaults, dependencies=('Sem.run',)):
+            raw = self.raw([], [self.node('Sem.run', 'Air2Lean.Sem', ['Zig.Float.mulRt']),
+                                self.node('Canon.pass', 'Air2Lean.Canon', ['Zig.Float.add']),
+                                self.node('T.before', module, ['Sem.run'])])
+            raw['nodes'].append(self.node('T.after', module, dependencies, kind='theorem'))
+            raw['theorems'].append({'name': 'T.after', 'module': module, 'axioms': []})
+            raw['modules'] = [module]
+            registry = copy.deepcopy(self.registry)
+            registry['module_defaults'] = {k: dict(v, reason='test family') for k, v in defaults.items()}
+            result = self.report(raw, registry)
+            return result, registry
+        for dependencies in (['Sem.run'], ['T.before']):  # directly, and through the test's program
+            result, registry = report('SomeTest', {'Air2Lean.Sem': BOTH}, dependencies)
+            self.assertEqual(result['status'], 'pass', result['violations'])
+            self.assertEqual(result['theorems'][0]['float_semantics'],
+                             dict(BOTH, scope='stated', label='ieee+compiler-rt@' + ','.join(EVERY),
+                                  module_default='Air2Lean.Sem', binary_correspondence='not_claimed'))
+            self.assertEqual(fs.report_problems(result, registry), [])
+        unlabeled = [('T.after', 'unlabeled-numerical-theorem')]
+        # A library or example theorem states its own label; a theorem about the float model alone, too.
+        for module in ('Proofs.Other', 'ZigLean.Sep.Other'):
+            self.assertEqual(self.classes(report(module, {'Air2Lean.Sem': BOTH})[0]), unlabeled)
+        self.assertEqual(self.classes(report('SomeTest', {'Air2Lean.Sem': BOTH}, ['Zig.Float.add'])[0]), unlabeled)
+        # Two families that disagree give no label; two that agree do.
+        both = ['Sem.run', 'Canon.pass']
+        self.assertEqual(self.classes(report('SomeTest', {'Air2Lean.Sem': BOTH, 'Air2Lean.Canon': IEEE}, both)[0]), unlabeled)
+        self.assertEqual(report('SomeTest', {'Air2Lean.Sem': BOTH, 'Air2Lean.Canon': BOTH}, both)[0]['status'], 'pass')
+
     def test_module_default_outside_air2lean_does_not_apply(self):
         # A `Proofs` theorem is never labeled by a family (the registry cannot name one there).
         report, _ = self.family('Proofs.Fixture', [('add_spec', ['Zig.Float.add'])], {'Air2Lean.Sem': IEEE})

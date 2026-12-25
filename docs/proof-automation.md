@@ -625,8 +625,13 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (`splitLocal`). The split is kept only if every case has a plan; facts left over are goals of
   their case. In a plan with unknowns (a rule's or an update's frame) one value cannot serve all
   cases, so the local is noted (`noteLocal`) and the walk splits the whole goal on it: at a command
-  that no rule applies to, or at a return if that closes it. A `match` on another term, on an
-  unknown or on a literal (`| 0#8 => …`, a test) is not split here. The branch taken of a state's
+  that no rule applies to, with the views of what the rules wanted tried first (the `match` may be of an
+  atom that no rule wants, and the split walks the rest once per case), or at a return if that closes
+  it. The first plan of a return only notes the local too: a fact or a view that completes the plan
+  costs no case. A `match` on another term, on an unknown or on a literal (`| 0#8 => …`, a test) is
+  not split here. A fact that tests a local by a `match` (the tag of a returned error union,
+  `true = !match r with | .error _ => true | .ok _ => false`) names the one constructor that passes
+  (`onlyCase`, ledger #joined-return-test). The branch taken of a state's
   `if` is unfolded under its existentials, as the postcondition is (`unfoldLeavesEx`). Regression
   `tests/roadmap/sep-auto/SepAuto/MatchSplit.lean`; ledger #match-on-pair-component,
   #state-if-under-ex.
