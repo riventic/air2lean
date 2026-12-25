@@ -78,12 +78,11 @@ theorem EUpd.known_region {p : Ptr} {A' : Nat} {b : BlockId} {bs : Array Byte} (
 
 /-- **An array in a block of known address lies apart from a region**: the facts that decide a comparison of their
 addresses (the overlap check of `@memcpy`), also for an array of no items, which owns no bytes. -/
-theorem EUpd.arr_apart {q : Ptr} {A' : Nat} {b b' : BlockId} {bd : Array Byte} {vs : List T} (hp : p.block = some b)
-    (hq : q.block = some b') (hpos : 0 < bd.size) :
+theorem EUpd.arr_apart {q : Ptr} {A' : Nat} {b : BlockId} {bd : Array Byte} {vs : List T} (hp : p.block = some b) (hpos : 0 < bd.size) :
     EUpd (known b A ⋆ up (arr p vs) ⋆ up (regionIn q A' S K a bd))
       (⟪Enc.size T * vs.length = 0 ∨ (A : Int) + p.off + (Enc.size T * vs.length : Nat) ≤ (A' : Int) + q.off ∨
           (A' : Int) + q.off + bd.size ≤ (A : Int) + p.off⟫ ⋆
-        known b' A' ⋆ known b A ⋆ up (arr p vs) ⋆ up (regionIn q A' S K a bd)) := by
+        known b A ⋆ up (arr p vs) ⋆ up (regionIn q A' S K a bd)) := by
   intro m r rF hh h hs
   have apart : Enc.size T * vs.length = 0 ∨ (A : Int) + p.off + (Enc.size T * vs.length : Nat) ≤ (A' : Int) + q.off ∨
       (A' : Int) + q.off + bd.size ≤ (A : Int) + p.off := by
@@ -100,9 +99,7 @@ theorem EUpd.arr_apart {q : Ptr} {A' : Nat} {b b' : BlockId} {bd : Array Byte} {
     have := MemFacts.regions_apart.sepL m _ rF hh h2 hs
     rw [hi.size] at this
     omega
-  obtain ⟨r', hh', h'⟩ := (EUpd.frameL (EUpd.frameL (Auto.known_of_region hq hpos))) m r rF hh h hs
-  refine ⟨r', hh', sep_lift.mpr ⟨apart, ?_⟩⟩
-  exact sep_comm (sep_assoc' (sep_mono_right (fun _ h => sep_assoc' h) h'))
+  exact ⟨r, hh, sep_lift.mpr ⟨apart, h⟩⟩
 
 /-- A pointer given by its block and its offset from `d`. -/
 theorem Ptr.eq_add {d q : Ptr} {n : Int} (hb : q.block = d.block) (ho : q.off = d.off + n) : q = d.add n := by
@@ -168,6 +165,60 @@ theorem FTotalTriple.region_tail {α : Type} {c : MemM α} {P : FAssn} {Q : α �
     subst e
     rw [List.getElem_append_right (Nat.le_refl _)]
     simpa using decode_itemBytes_write (v := v) rfl hfit
+
+/-- A store over an item that is written already. -/
+theorem Filled.over [LawfulEnc T] {bs : Array Byte} {xs ys : List T} {u v : T} {o : Nat} (h : Filled bs (xs ++ u :: ys))
+    (ho : o = Enc.size T * xs.length) (hfit : o + Enc.size T * (ys.length + 1) ≤ bs.size) :
+    Filled (writeBytes bs o (Enc.encode v)) (xs ++ v :: ys) := by
+  subst ho
+  have hs := LawfulEnc.size_encode v
+  rw [Nat.mul_succ] at hfit
+  refine ⟨fun i hi => ?_⟩
+  simp only [List.length_append, List.length_cons] at hi
+  by_cases hx : i = xs.length
+  · subst hx
+    simpa using decode_itemBytes_write (v := v) rfl (by omega)
+  · have hm : Enc.size T * i + Enc.size T ≤ Enc.size T * xs.length ∨
+        Enc.size T * xs.length + Enc.size T ≤ Enc.size T * i := by
+      rcases Nat.lt_or_gt_of_ne hx with h | h
+      · exact .inl (by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ h)
+      · exact .inr (by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ h)
+    have he : Enc.size T * i + Enc.size T ≤ Enc.size T * xs.length + (Enc.size T * ys.length + Enc.size T) := by
+      rw [← Nat.mul_succ, ← Nat.mul_succ, ← Nat.mul_add]; exact Nat.mul_le_mul_left _ (by omega)
+    have g := h.item i (by simp only [List.length_append, List.length_cons]; exact hi)
+    rw [itemBytes_write_other (by omega) (by omega) (by omega), g]
+    congr 1
+    rcases Nat.lt_or_gt_of_ne hx with h | h
+    · rw [List.getElem_append_left h, List.getElem_append_left h]
+    · rw [List.getElem_append_right (by omega), List.getElem_append_right (by omega)]
+      obtain ⟨j, hj⟩ : ∃ j, i - xs.length = j + 1 := ⟨i - xs.length - 1, by omega⟩
+      simp only [hj, List.getElem_cons_succ]
+
+/-- A store of a vector of items after the written ones. -/
+theorem Filled.pushAll [LawfulEnc T] {bs : Array Byte} {xs : List T} {n : Nat} {u : Vector T n} {o : Nat} (h : Filled bs xs)
+    (ho : o = Enc.size T * xs.length) (hfit : o + n * Enc.size T ≤ bs.size) :
+    Filled (writeBytes bs o (Enc.encode u)) (xs ++ u.toList) := by
+  subst ho
+  have hs : (Enc.encode u).size = n * Enc.size T := vector_size_encode_of u fun x _ => LawfulEnc.size_encode x
+  refine ⟨fun i hi => ?_⟩
+  rw [List.length_append, Vector.length_toList] at hi
+  by_cases hx : i < xs.length
+  · have hm : Enc.size T * i + Enc.size T ≤ Enc.size T * xs.length := by
+      rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hx
+    rw [List.getElem_append_left hx, ← h.item i hx, itemBytes_write_other (by omega) (by omega) (by omega)]
+  · obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hx)
+    have hj : j < n := by omega
+    have hm : j * Enc.size T + Enc.size T ≤ n * Enc.size T := by
+      rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hj
+    have e := extract_writeBytes bs (Enc.size T * xs.length) (Enc.encode u) (by omega)
+    have c := flatten_chunk (s := Enc.size T) (u.toArray.map Enc.encode) j
+      (by intro a ha; obtain ⟨x, -, rfl⟩ := Array.mem_map.mp ha; exact LawfulEnc.size_encode x) (by simpa using hj)
+    have c' : (Enc.encode u).extract (j * Enc.size T) ((j + 1) * Enc.size T) = Enc.encode u[j] := c.trans (by simp)
+    rw [← e, Array.extract_extract, Nat.succ_mul, Nat.min_eq_left (by omega)] at c'
+    rw [List.getElem_append_right (by omega)]
+    simp only [Nat.add_sub_cancel_left, Vector.getElem_toList]
+    rw [itemBytes, Nat.mul_add, Nat.mul_comm (Enc.size T) j, Nat.add_assoc, c']
+    exact LawfulEnc.decode_encode _
 
 /-- **`@memcpy`** of the first `n` items of an array to the start of a region: they are its first items. -/
 theorem FTotalTriple.memcpyFill0 {d s : Ptr} {bd : Array Byte} {vs : List T} {n m : BitVec 64} {sz da : Nat}

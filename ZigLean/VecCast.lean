@@ -84,4 +84,11 @@ theorem reprCast_array_int (k n : Nat) (hsize : intSize (8 * k) = k) (hint : int
   have := lawfulEnc_bitVec (n * (8 * k))
   reprCast_of_encode_eq (BitCast.encode_ofLanes_eq_encode_array k n hsize hint v)
 
+/-- **Integer → array**, the same way back (`BitCast.toLanes`). -/
+theorem reprCast_int_array (k n : Nat) (hsize : intSize (8 * k) = k) (hint : intSize (n * (8 * k)) = n * k)
+    (x : BitVec (n * (8 * k))) : reprCast (Vector (BitVec (8 * k)) n) x = pure (BitCast.toLanes x) :=
+  have := lawfulEnc_bitVec (8 * k)
+  have := lawfulEnc_vector (α := BitVec (8 * k)) n
+  reprCast_of_encode_eq (by rw [← BitCast.encode_ofLanes_eq_encode_array k n hsize hint, BitCast.ofLanes_toLanes])
+
 end Zig

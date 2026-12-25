@@ -214,8 +214,8 @@ theorem IsRound.slice {d : Ptr → Ptr} {c : Ptr → Ptr → MemM Unit} (hc : Is
 /-- `round` on a buffer that is full, in a block `b` whose address the caller knows. The caller writes the buffer before
 it reads it again, so what it holds is not kept: nothing is written (`Filled bt []`). -/
 theorem IsRound.buffer {d : Ptr → Ptr} {c : Ptr → Ptr → MemM Unit} (hc : IsRound P al d R c) {B : Nat} (hB : B = blockBytes w)
-    {p0 p : Ptr} {A S a : Nat} {K : BlockKind} {b : BlockId} {bd : Array Byte} {xs : List (BitVec 8)} (hp0 : 0 ≤ p0.off)
-    (hp : p.block = some b)    (hf : Filled bd xs) (hx : xs.length = B) (hs : bd.size = B) (hpos : 0 < B) :
+    {p0 p : Ptr} {A S a : Nat} {K : BlockKind} {b : BlockId} {bd : Array Byte} {xs : List (BitVec 8)}
+    (hx : xs.length = B) (hp0 : 0 ≤ p0.off) (hp : p.block = some b) (hf : Filled bd xs) (hs : bd.size = B) (hpos : 0 < B) :
     FTotalTriple (known b A ⋆ up (regionIn p A S K a bd) ⋆ up (pts (d p0) al H) ⋆ R) (c p0 p)
       (fun _ => (known b A ⋆ FAssn.ex fun S' : Nat => FAssn.ex fun K' : BlockKind => FAssn.ex fun bt : Array Byte =>
         ⟪bt.size = B ∧ Filled bt ([] : List (BitVec 8))⟫ ⋆ up (regionIn p A S' K' 1 bt)) ⋆
@@ -274,49 +274,187 @@ block of `bs` was (`Buffered.short`). -/
   · simpa using h.chain
   · rw [hlen, List.length_append, List.length_take, List.length_drop]; omega
 
-/-- **The state in memory after the message `msg`**: the hash value at `ps`, the message's length at `pt`, the buffer at
-`pb` and its length at `pl`. The bytes of the buffer after its length are not known. -/
-abbrev HashState (P : Params w) (al tw tal : Nat) (ps pt pb pl : Ptr) (H : Vector (BitVec w) 8) (msg : List (BitVec 8)) :
-    FAssn :=
+/-- **The state's memory**: the hash value at `ps`, the message's length at `pt`, the buffer at `pb` and its length at
+`pl`, with the fact `φ` about their values. -/
+abbrev Cells {w : Nat} (al tw tal : Nat) (ps pt pb pl : Ptr)
+    (φ : Vector (BitVec w) 8 → BitVec tw → BitVec 8 → Array Byte → Prop) : FAssn :=
   FAssn.ex fun v : Vector (BitVec w) 8 => FAssn.ex fun total : BitVec tw => FAssn.ex fun len : BitVec 8 =>
   FAssn.ex fun bd : Array Byte => FAssn.ex fun A : Nat => FAssn.ex fun S : Nat => FAssn.ex fun K : BlockKind =>
-    ⟪Buffered P H msg v bd len.toNat total.toNat⟫ ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆
-    up (regionIn pb A S K 1 bd) ⋆ up (pts pl 1 len)
+    ⟪φ v total len bd⟫ ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (regionIn pb A S K 1 bd) ⋆ up (pts pl 1 len)
 
-/-- A triple from the state after `msg` and the bytes `bs`, from one for each hash value `v` of whole blocks `xs` and
-each rest `ys` in the buffer: the addresses of both are known, and the bytes lie apart from the buffer. -/
-theorem HashState.elim {α : Type} {c : MemM α} {Q : α → FAssn} {tw tal : Nat} {ps pt pb pl p : Ptr} {msg bs : List (BitVec 8)}
-    {b : BlockId} {A B : Nat} (hB : B = blockBytes w) (hw : 0 < B) (hb : p.block = some b)
+/-- **The state after the message `msg`**. The bytes of the buffer after its length are not known. -/
+abbrev HashState (P : Params w) (al tw tal : Nat) (ps pt pb pl : Ptr) (H : Vector (BitVec w) 8) (msg : List (BitVec 8)) :
+    FAssn :=
+  Cells al tw tal ps pt pb pl fun v total len bd => Buffered P H msg v bd len.toNat total.toNat
+
+/-- **A triple from the state after `msg`**, from one for each hash value `v` of whole blocks `xs` and each rest `ys` in
+the buffer. The address of the state's block is known. -/
+theorem HashState.elim {α : Type} {c : MemM α} {Q : α → FAssn} {tw tal B : Nat} {ps pt pb pl : Ptr} {msg : List (BitVec 8)}
+    (hB : B = blockBytes w) (hw : 0 < B)
     (key : ∀ (xs ys : List (BitVec 8)) (v : Vector (BitVec w) 8) (total : BitVec tw) (len : BitVec 8) (bd : Array Byte)
-      (A' S : Nat) (K : BlockKind) (b' : BlockId), msg = xs ++ ys → Chain P H xs v → Filled bd ys →
-      bd.size = B → ys.length < B → len.toNat = ys.length → total.toNat = msg.length →
-      pb.block = some b' → (bs.length = 0 ∨ (A : Int) + p.off + bs.length ≤ (A' : Int) + pb.off ∨
-        (A' : Int) + pb.off + B ≤ (A : Int) + p.off) →
-      FTotalTriple (known b' A' ⋆ known b A ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (regionIn pb A' S K 1 bd) ⋆
-        up (pts pl 1 len) ⋆ up (arr p bs) ⋆ R) c Q) :
-    FTotalTriple (known b A ⋆ HashState P al tw tal ps pt pb pl H msg ⋆ up (arr p bs) ⋆ R) c Q := by
+      (A S : Nat) (K : BlockKind) (b : BlockId), msg = xs ++ ys → Chain P H xs v → Filled bd ys → bd.size = B →
+      ys.length < B → len.toNat = ys.length → total.toNat = msg.length → pb.block = some b →
+      FTotalTriple (known b A ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (regionIn pb A S K 1 bd) ⋆
+        up (pts pl 1 len) ⋆ R) c Q) :
+    FTotalTriple (HashState P al tw tal ps pt pb pl H msg ⋆ R) c Q := by
   subst hB
   refine .of_cases fun r h => ?_
-  obtain ⟨r₁, r₂, hd, rfl, hk, r₃, r₄, hd', rfl, ⟨v, total, len, bd, A', S, K, h3⟩, h4⟩ := h
-  obtain ⟨⟨hs, hfit, ht, xs, ys, hm, hc, hf, hlen⟩, h3⟩ := sep_lift.mp h3
-  have hb' : ∃ b', pb.block = some b' := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, h5, _⟩ := h3
-    exact h5.1.2.2.imp fun _ h => h.1
-  obtain ⟨b', hb'⟩ := hb'
+  obtain ⟨r₁, r₂, hd, rfl, ⟨v, total, len, bd, A, S, K, h1⟩, h2⟩ := h
+  obtain ⟨⟨hs, hfit, ht, xs, ys, hm, hc, hf, hlen⟩, h1⟩ := sep_lift.mp h1
+  have hb : ∃ b, pb.block = some b := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, h3, _⟩ := h1
+    exact h3.1.2.2.imp fun _ h => h.1
+  obtain ⟨b, hb⟩ := hb
+  have t := key xs ys v total len bd A S K b hm hc hf hs (hlen ▸ hfit) hlen ht hb
+  refine ⟨up (regionIn pb A S K 1 bd) ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (pts pl 1 len) ⋆ R, Q,
+    (t.pre fun _ h => of_eq (by ac_rfl) h).eupd (EUpd.frame (Auto.known_of_region hb (hs ▸ hw))), ?_, fun _ _ h => h⟩
+  exact of_eq (by ac_rfl) (show ((up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (regionIn pb A S K 1 bd) ⋆
+    up (pts pl 1 len)) ⋆ R) _ from ⟨r₁, r₂, hd, rfl, h1, h2⟩)
+
+/-- `HashState.elim` with an array `bs` in a block of known address: it lies apart from the buffer. -/
+theorem HashState.elim_arr {α : Type} {c : MemM α} {Q : α → FAssn} {tw tal B : Nat} {ps pt pb pl p : Ptr}
+    {msg bs : List (BitVec 8)} {b' : BlockId} {A' : Nat} (hB : B = blockBytes w) (hw : 0 < B) (hb : p.block = some b')
+    (key : ∀ (xs ys : List (BitVec 8)) (v : Vector (BitVec w) 8) (total : BitVec tw) (len : BitVec 8) (bd : Array Byte)
+      (A S : Nat) (K : BlockKind) (b : BlockId), msg = xs ++ ys → Chain P H xs v → Filled bd ys → bd.size = B →
+      ys.length < B → len.toNat = ys.length → total.toNat = msg.length → pb.block = some b →
+      (bs.length = 0 ∨ (A' : Int) + p.off + bs.length ≤ (A : Int) + pb.off ∨ (A : Int) + pb.off + B ≤ (A' : Int) + p.off) →
+      FTotalTriple (known b A ⋆ known b' A' ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (regionIn pb A S K 1 bd) ⋆
+        up (pts pl 1 len) ⋆ up (arr p bs) ⋆ R) c Q) :
+    FTotalTriple (known b' A' ⋆ HashState P al tw tal ps pt pb pl H msg ⋆ up (arr p bs) ⋆ R) c Q := by
+  refine (HashState.elim (R := known b' A' ⋆ up (arr p bs) ⋆ R) hB hw fun xs ys v total len bd A S K b hm hc hf hs hy hlen ht
+    hq => ?_).pre fun _ h => of_eq (by ac_rfl) h
   have t : FTotalTriple ((⟪Enc.size (BitVec 8) * bs.length = 0 ∨
-      (A : Int) + p.off + (Enc.size (BitVec 8) * bs.length : Nat) ≤ (A' : Int) + pb.off ∨
-      (A' : Int) + pb.off + bd.size ≤ (A : Int) + p.off⟫ ⋆ known b' A' ⋆ known b A ⋆ up (arr p bs) ⋆
-      up (regionIn pb A' S K 1 bd)) ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (pts pl 1 len) ⋆ R) c Q := by
+      (A' : Int) + p.off + (Enc.size (BitVec 8) * bs.length : Nat) ≤ (A : Int) + pb.off ∨
+      (A : Int) + pb.off + bd.size ≤ (A' : Int) + p.off⟫ ⋆ known b' A' ⋆ up (arr p bs) ⋆ up (regionIn pb A S K 1 bd)) ⋆
+      known b A ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (pts pl 1 len) ⋆ R) c Q := by
     refine .of_cases fun r h => ?_
     obtain ⟨hap, h⟩ := sep_lift.mp (sep_assoc h)
-    refine ⟨_, Q, key xs ys v total len bd A' S K b' hm hc hf hs (hlen ▸ hfit) hlen ht hb' ?_, ?_, fun _ _ h => h⟩
-    · rwa [hs, show Enc.size (BitVec 8) * bs.length = bs.length from Nat.one_mul _] at hap
-    · exact of_eq (by ac_rfl) h
-  refine ⟨_, Q, t.eupd (EUpd.frame (EUpd.arr_apart hb hb' (hs ▸ hw))), ?_, fun _ _ h => h⟩
-  have h : (known b A ⋆ (up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (regionIn pb A' S K 1 bd) ⋆ up (pts pl 1 len)) ⋆
-    up (arr p bs) ⋆ R) _ := ⟨r₁, _, hd, rfl, hk, r₃, r₄, hd', rfl, h3, h4⟩
-  exact of_eq (by ac_rfl) h
+    refine ⟨_, Q, key xs ys v total len bd A S K b hm hc hf hs hy hlen ht hq ?_, of_eq (by ac_rfl) h, fun _ _ h => h⟩
+    rwa [hs, show Enc.size (BitVec 8) * bs.length = bs.length from Nat.one_mul _] at hap
+  exact (t.eupd (EUpd.frame (EUpd.arr_apart hb (hs ▸ hw)))).pre fun _ h => of_eq (by ac_rfl) h
 
 end Stream
+
+/-! ## The end of a message
+
+`final` closes the message in the buffer (the bit `1`, zeros, the length) and writes the hash value's bytes. What the last
+block holds before the length, `pre`, is chosen before the walk (`LastBlock`); it depends on whether the length fits. -/
+
+section Final
+
+variable {H v : Vector (BitVec w) 8} {msg pre ys : List (BitVec 8)} {bd : Array Byte} {i j n o m z : Nat} {u : BitVec 8}
+
+/-- The bit `1` after the message, over the first of the zeros that fill the buffer. -/
+@[fsym] theorem Filled.mark (h : Filled bd (ys ++ List.replicate n (0 : BitVec 8))) (ho : o = ys.length) (hn : n = z + 1)
+    (hs : o + n ≤ bd.size) :
+    Filled (writeBytes bd o (Enc.encode (0x80 : BitVec 8))) (ys ++ 0x80 :: List.replicate z 0) := by
+  subst hn
+  rw [List.replicate_succ] at h
+  exact h.over (ho.trans (Nat.one_mul _).symm) (by rw [List.length_replicate, show Enc.size (BitVec 8) = 1 from rfl]; omega)
+
+/-- `Filled.mark` in the last block: the last `m` zeros are the room of the length. -/
+@[fsym] theorem Filled.markLast (h : Filled bd (ys ++ List.replicate n (0 : BitVec 8))) (ho : o = ys.length)
+    (hn : n = z + m + 1) (hs : o + n ≤ bd.size) :
+    Filled (writeBytes bd o (Enc.encode (0x80 : BitVec 8))) (ys ++ 0x80 :: List.replicate z 0 ++ List.replicate m 0) := by
+  simpa [List.replicate_append_replicate] using Filled.mark h ho hn hs
+
+/-- Zeros only. A structure over the items: `fsym` neither unfolds the list nor computes it. -/
+structure Zeros (l : List (BitVec 8)) : Prop where
+  zero : ∀ x ∈ l, x = 0
+
+theorem Zeros.replicate (n : Nat) : Zeros (List.replicate n 0) := ⟨fun _ h => List.eq_of_mem_replicate h⟩
+
+/-- A last block without bytes of the message: zeros up to the length. -/
+@[fsym] theorem Filled.zeros (hp : Zeros pre) (h : Filled bd ([] ++ List.replicate z (0 : BitVec 8))) (hz : z = pre.length + m) :
+    Filled bd (pre ++ List.replicate m 0) := by
+  subst hz
+  rw [List.eq_replicate_of_mem hp.zero, List.replicate_append_replicate]
+  exact h
+
+/-- **The last `i` bytes of the length are written**, and `m` is the rest of it. -/
+structure LengthFrom (w : Nat) (pre msg : List (BitVec 8)) (bd : Array Byte) (i m : Nat) : Prop where
+  rest : m = 8 * msg.length / 256 ^ i
+  filled : Filled bd (pre ++ (List.replicate (2 * (w / 8) - i) 0 ++ (lengthBytes w msg.length).drop (2 * (w / 8) - i)))
+
+theorem LengthFrom.store {m' k : Nat} (h : LengthFrom w pre msg bd i m) (hi : i < 2 * (w / 8))
+    (ho : o + (i + 1) = pre.length + 2 * (w / 8)) (hs : o + (i + 1) ≤ bd.size) (hu : u.toNat = m % 256) (hm : m' = m / 256)
+    (hk : k = i + 1) : LengthFrom w pre msg (writeBytes bd o (Enc.encode u)) k m' := by
+  subst hk hm
+  have hl := lengthBytes_length w msg.length
+  refine ⟨by rw [h.rest, Nat.div_div_eq_div_mul, Nat.pow_succ], ?_⟩
+  have e : u = BitVec.ofNat 8 (8 * msg.length / 256 ^ i) := BitVec.eq_of_toNat_eq (by rw [hu, h.rest, BitVec.toNat_ofNat])
+  have g := h.filled
+  rw [show 2 * (w / 8) - i = 2 * (w / 8) - (i + 1) + 1 by omega, List.replicate_succ', List.append_assoc,
+    ← List.append_assoc] at g
+  rw [lengthBytes_drop hi, ← e, ← List.append_assoc]
+  refine Filled.over (u := 0) (by simpa [show 2 * (w / 8) - (i + 1) + 1 = 2 * (w / 8) - i by omega] using g) ?_ ?_
+  · rw [List.length_append, List.length_replicate, show Enc.size (BitVec 8) = 1 from rfl]; omega
+  · rw [List.length_drop, hl, show Enc.size (BitVec 8) = 1 from rfl]; omega
+
+/-- The first byte, the low one: std stores `(n % 32) * 8`. (The sizes are written out: the walk solves them at the word size.) -/
+@[fsym] theorem LengthFrom.first (hl : LastBlock P H msg pre v) (h : Filled bd (pre ++ List.replicate (2 * (w / 8)) 0))
+    (hs : bd.size = 16 * (w / 8)) (h0 : 0 < 2 * (w / 8)) (ho : o + 1 = 16 * (w / 8)) (hu : u.toNat = 8 * msg.length % 256)
+    (hm : m = msg.length / 32) (hi : i = 1) : LengthFrom w pre msg (writeBytes bd o (Enc.encode u)) i m := by
+  have : pre.length + 2 * (w / 8) = 16 * (w / 8) := hl.len
+  exact LengthFrom.store (i := 0) (m := 8 * msg.length)
+    ⟨by simp, by rwa [Nat.sub_zero, List.drop_of_length_le (by rw [lengthBytes_length]; exact Nat.le_refl _), List.append_nil]⟩
+    h0 (by omega) (by omega) hu (by omega) hi
+
+/-- The next one. -/
+@[fsym] theorem LengthFrom.step {m' k : Nat} (h : LengthFrom w pre msg bd i m) (hl : LastBlock P H msg pre v)
+    (hi : i < 2 * (w / 8)) (hs : bd.size = 16 * (w / 8)) (ho : o + (i + 1) = 16 * (w / 8)) (hu : u.toNat = m % 256)
+    (hm : m' = m / 256) (hk : k = i + 1) : LengthFrom w pre msg (writeBytes bd o (Enc.encode u)) k m' := by
+  have : pre.length + 2 * (w / 8) = 16 * (w / 8) := hl.len
+  exact h.store hi (by omega) (by omega) hu hm hk
+
+/-- The last block is complete. -/
+@[fsym] theorem LengthFrom.done (h : LengthFrom w pre msg bd i m) (hi : i = 2 * (w / 8)) :
+    Filled bd (pre ++ lengthBytes w msg.length) := by
+  subst hi
+  simpa using h.filled
+
+/-- The bytes of the first `i` words of `V` are written. -/
+structure Digested (V : Vector (BitVec w) 8) (bd : Array Byte) (i : Nat) : Prop where
+  filled : Filled bd ((V.toList.take i).flatMap wordBytes)
+
+@[fsym] theorem Digested.zero (h0 : i = 0) : Digested v bd i := ⟨by subst h0; exact .nil⟩
+
+theorem Digested.length (V : Vector (BitVec w) 8) {i : Nat} (h : i ≤ 8) :
+    ((V.toList.take i).flatMap wordBytes).length = w / 8 * i := by
+  have : ∀ l : List (BitVec w), (l.flatMap wordBytes).length = w / 8 * l.length := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons x l ih => rw [List.flatMap_cons, List.length_append, ih, wordBytes_length, List.length_cons, Nat.mul_succ]; omega
+  rw [this, List.length_take, Vector.length_toList, Nat.min_eq_left h]
+
+/-- The next word, stored big-endian. The word size is a product, as in `store_word`. -/
+theorem Digested.step {l : Nat} {V : Vector (BitVec (l * 8)) 8} {hj : j < 8} (h : Digested V bd i) (hi : j = i)
+    (ho : o = l * i) (hs : o + l ≤ bd.size) (hm : m = i + 1) :
+    Digested V (writeBytes bd o (Enc.encode (BitCast.toLanes (w := 8) (n := l) (byteSwap V[j])))) m := by
+  subst hi hm
+  refine ⟨?_⟩
+  have g := Filled.pushAll (u := BitCast.toLanes (w := 8) (n := l) (byteSwap V[j])) h.filled (o := o)
+    (by rw [Digested.length _ (Nat.le_of_lt hj), Nat.mul_div_cancel _ (by decide), ho]; exact (Nat.one_mul _).symm)
+    (by rw [show Enc.size (BitVec 8) = 1 from rfl, Nat.mul_one]; exact hs)
+  rw [toLanes_byteSwap] at g
+  rw [List.take_add_one, List.getElem?_eq_getElem (by simpa using hj), List.flatMap_append]
+  simpa using g
+
+/-- **The digest is written**: the output is the bytes of the hash value of the message. -/
+theorem Digested.done {p : Ptr} {A S a N : Nat} {K : BlockKind} (hl : LastBlock P H msg pre v)
+    (h : Digested (compress P v (blockWord w (pre ++ lengthBytes w msg.length))) bd i) (hi : i = 8) (hN : N = 8 * (w / 8))
+    (hs : bd.size = N) : EUpd (up (regionIn p A S K a bd)) (up (arr p (digest P H N msg))) := by
+  subst hi hN
+  have g := h.filled
+  have e := Digested.length (compress P v (blockWord w (pre ++ lengthBytes w msg.length))) (Nat.le_refl 8)
+  rw [← hl.hash] at g e
+  rw [List.take_of_length_le (Nat.le_of_eq Vector.length_toList)] at g e
+  have d : digest P H (8 * (w / 8)) msg = (hashValue P H msg).toList.flatMap wordBytes := by
+    rw [digest, List.take_of_length_le (by omega)]
+  rw [d]
+  exact EUpd.region_items ⟨by rw [hs, e]; show _ = 1 * _; omega, g.item⟩ (Nat.one_dvd a)
+
+end Final
 
 end StdSha2

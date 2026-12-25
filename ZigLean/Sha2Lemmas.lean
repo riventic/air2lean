@@ -284,6 +284,33 @@ theorem hashValue_split {l : Nat} (h0 : 0 < l) {a t : List (BitVec 8)} {m : Nat}
       blocks_append (m := 1) (n := 1) h1]
     rfl
 
+/-- **A big-endian store of a word**: std casts the swapped word to its bytes. -/
+theorem toLanes_byteSwap {n : Nat} (x : BitVec (n * 8)) :
+    (BitCast.toLanes (w := 8) (n := n) (byteSwap x)).toList = wordBytes x := by
+  have hn : n * 8 / 8 = n := Nat.mul_div_cancel _ (by decide)
+  refine List.ext_getElem (by simp [wordBytes, hn]) fun j h1 h2 => ?_
+  have hj : j < n := by simpa using h1
+  apply BitVec.eq_of_getLsbD_eq
+  intro k hk
+  have e : (BitCast.toLanes (w := 8) (n := n) (byteSwap x))[j].getLsbD k = (byteSwap x).getLsbD (8 * j + k) := by
+    rw [← BitCast.getLsbD_ofLanes _ _ _ hj hk, BitCast.ofLanes_toLanes]
+  simp only [Vector.getElem_toList, e, wordBytes, hn, List.getElem_map, List.getElem_reverse, List.length_range,
+    List.getElem_range, BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight, hk, decide_true, Bool.true_and]
+  rw [byteSwap_bit _ _ (by omega), byteSwapIndex, hn]
+  congr 1; omega
+
+theorem wordBytes_length (x : BitVec w) : (wordBytes x).length = w / 8 := by simp [wordBytes]
+
+/-- The last `i + 1` bytes of the length are byte `i` and the last `i`. -/
+theorem lengthBytes_drop {n i : Nat} (hi : i < 2 * (w / 8)) :
+    (lengthBytes w n).drop (2 * (w / 8) - (i + 1)) =
+      BitVec.ofNat 8 (8 * n / 256 ^ i) :: (lengthBytes w n).drop (2 * (w / 8) - i) := by
+  have hl := lengthBytes_length w n
+  rw [List.drop_eq_getElem_cons (by omega), show 2 * (w / 8) - (i + 1) + 1 = 2 * (w / 8) - i by omega]
+  congr 1
+  simp only [lengthBytes, List.getElem_map, List.getElem_reverse, List.length_range, List.getElem_range]
+  congr 3; omega
+
 /-! ## A message in parts
 
 A client that hashes a message in parts keeps the hash value of its whole blocks and the bytes after them. -/
@@ -326,5 +353,29 @@ theorem Upto.filled {i j n l : Nat} (h : Chain P H xs v) (hj : j = 0) (hb : l = 
   subst hj hi hb
   exact ⟨h.step (by rw [List.length_append, List.length_take, List.length_drop, Nat.min_eq_left (by omega)]; exact hl)
     (by rw [List.append_assoc, List.drop_zero])⟩
+
+/-- **The last block of the padded message**: `pre` is what stands in it before the length, and `v` the hash value of
+the blocks before it. -/
+structure LastBlock (P : Params w) (H : Vector (BitVec w) 8) (msg pre : List (BitVec 8)) (v : Vector (BitVec w) 8) :
+    Prop where
+  len : pre.length + 2 * (w / 8) = blockBytes w
+  hash : hashValue P H msg = compress P v (blockWord w (pre ++ lengthBytes w msg.length))
+
+/-- The rest `ys` of the message is in the last block, if the length fits after it. -/
+theorem Chain.lastOne {l z : Nat} {P : Params (l * 8)} {H v : Vector (BitVec (l * 8)) 8} (h0 : 0 < l) (h : Chain P H xs v)
+    (hz : ys.length + 1 + z + 2 * l = 16 * l) : LastBlock P H (xs ++ ys) (ys ++ 0x80 :: List.replicate z 0) v := by
+  obtain ⟨m, hm, rfl⟩ := h
+  have hw : l * 8 / 8 = l := Nat.mul_div_cancel _ (by decide)
+  exact ⟨by simp only [List.length_append, List.length_cons, List.length_replicate, blockBytes, hw]; omega,
+    (hashValue_split h0 hm P H).1 z hz⟩
+
+/-- Else `ys` closes one block more, and the last one starts with zeros. -/
+theorem Chain.lastTwo {l y : Nat} {P : Params (l * 8)} {H v : Vector (BitVec (l * 8)) 8} (h0 : 0 < l) (h : Chain P H xs v)
+    (hy : ys.length + 1 + y = 16 * l) (hl : 16 * l < ys.length + 1 + 2 * l) :
+    LastBlock P H (xs ++ ys) (List.replicate (14 * l) 0)
+      (compress P v (blockWord (l * 8) (ys ++ 0x80 :: List.replicate y 0))) := by
+  obtain ⟨m, hm, rfl⟩ := h
+  have hw : l * 8 / 8 = l := Nat.mul_div_cancel _ (by decide)
+  exact ⟨by simp only [List.length_replicate, blockBytes, hw]; omega, (hashValue_split h0 hm P H).2 y hy hl⟩
 
 end Zig.Sha2
