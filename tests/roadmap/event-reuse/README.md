@@ -68,4 +68,4 @@ at the event's `set`, when `main` resets the group. 0.16.0 and 0.17.1 have only
   and walks, for every implementation of the mutex, wait-group and event contracts).
 - `GroupRuns.lean`: one kernel-computed run.
 - `group_mutations.py`: a client without the reset, and one that resets the group while the first task
-  can still call `finish`. Each one breaks the proof and the run.
+  can still call `finish`. Each one breaks the proof, and the run then ends at a failed assertion.

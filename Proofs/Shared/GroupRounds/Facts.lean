@@ -159,9 +159,6 @@ theorem main_lv {p : Ph} (h : p.isMain = true) : p.lv = true := by unfold lv; rw
 
 theorem early_lv {p : Ph} (h : p.early = true) : p.lv = true := by unfold lv; rw [h, Bool.or_true]
 
-theorem lv_iff {p : Ph} : p.lv = true ↔ p.isMain = true ∨ p.early = true := by
-  unfold lv; rw [Bool.or_eq_true]
-
 end Ph
 
 /-- A thread's ghost value outside the lock (module doc). -/
@@ -479,7 +476,8 @@ theorem task {t : ThreadId} {x : X} (f : Facts Y hW hE c) (ht : t ≠ 0)
     by_cases e : u = t
     · subst e; rw [upd_self]; exact hst
     · rw [upd_ne _ _ e]
-  refine ⟨?_, fun u h => ?_, f.nW.imp id fun ⟨u, h, hle⟩ => ⟨u, by rw [hf]; exact h, by rw [hc u h]; exact hle⟩,
+  refine ⟨?_, fun u h => ?_, f.nW.imp id fun ⟨u, h, hle⟩ =>
+      ⟨u, by rw [hf]; exact h, by rw [hc u h]; exact hle⟩,
     ?_, fun u h => ?_, fun u h1 h2 => ?_, ?_, fun j hj hcj hv => ?_, f.one, by rw [h0]; exact f.nE,
     by rw [h0]; exact f.zu, fun u h => f.zl u (hl u h)⟩
   · have : pn (upd Y t x) = pn Y := by

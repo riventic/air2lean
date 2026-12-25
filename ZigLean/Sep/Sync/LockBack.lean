@@ -9,10 +9,10 @@ with them may take the place `out` again. An example is a wait group's waiter, w
 during the group's `reset` (`WaitGroupImpl.reset_wp`, `FGroup.Fits.waiter_out`) and uses the lock
 again after it.
 
-- `LockWord.Returns t m h`: what thread `t` needs. Each access to the word is atomic or happened
+- `LockWord.WayBack t m h`: what thread `t` needs. Each access to the word is atomic or happened
   before `t`, and each access to the bytes `h` (or to a block that does not exist yet) happened
   before `t` or before the word's newest message. A protocol keeps it while `t` is `gone`
-  (`Returns.of_inv`, `Returns.stepIn`, `Returns.step`).
+  (`WayBack.of_inv`, `WayBack.stepIn`, `WayBack.step`).
 - `FLock.Inv.back`: the step from `gone` to `out`.
 -/
 
@@ -36,22 +36,22 @@ theorem LiveLe.only {c : VClock} (hc : VClock.le c (m.clocks[t]!) = true) :
 
 /-- **What `t` needs to come back to the lock** whose free resource is at the bytes `h` (module
 doc). -/
-structure Returns (L : LockWord) (t : ThreadId) (m : Mem) (h : Heap) : Prop where
+structure WayBack (L : LockWord) (t : ThreadId) (m : Mem) (h : Heap) : Prop where
   word : ∀ e ∈ m.footprint, L.Hits e →
     (e.kind.isAtomic = true ∧ SomeLe m e.clock) ∨ LiveLe (only t) m e.clock
   owns : L.Owns (only t) m h
 
 /-- A thread that has not left the lock has it. -/
-theorem Returns.of_inv {P : ThreadId → LPh} (hi : L.WInv P m) (ht : P t ≠ .gone)
-    (ho : L.Owns P m h) : L.Returns t m h :=
+theorem WayBack.of_inv {P : ThreadId → LPh} (hi : L.WInv P m) (ht : P t ≠ .gone)
+    (ho : L.Owns P m h) : L.WayBack t m h :=
   have hg : ∀ u, only t u ≠ .gone → P u ≠ .gone := fun _ hu => only_ne hu ▸ ht
   ⟨hi.wfpW hg, ho.weaken hg⟩
 
 /-- A step that frames the word and the bytes `h`, and reads none of them, keeps it. -/
-theorem Returns.stepIn {hF hR : Heap} (hr : L.Returns t m h) (hs : FStepIn hF m m' hR)
+theorem WayBack.stepIn {hF hR : Heap} (hr : L.WayBack t m h) (hs : FStepIn hF m m' hR)
     (hsub : ∀ l, h l ≠ none → hF l ≠ none ∧ hR l = none)
     (hwF : ∀ l, L.In l → hF l ≠ none ∧ hR l = none)
-    (hok : ∀ i l, L.Loc m i l → l.len = 4) : L.Returns t m' h := by
+    (hok : ∀ i l, L.Loc m i l → l.len = 4) : L.WayBack t m' h := by
   refine ⟨fun e he hh => ?_, hr.owns.stepIn hs (fun l hl => (hsub l hl).1)
     (fun x h1 h2 => (hwF _ ⟨rfl, h1, h2⟩).1) hok fun _ l hl => (hsub l hl).2⟩
   rcases hs.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, -⟩
@@ -69,12 +69,12 @@ theorem Returns.stepIn {hF hR : Heap} (hr : L.Returns t m h) (hs : FStepIn hF m 
 
 /-- A step of another object's code keeps it: each new access is off the word and the bytes `h` in
 a block that exists, and the word's location stays. -/
-theorem Returns.step (hr : L.Returns t m h) (ht : m'.threads = m.threads)
+theorem WayBack.step (hr : L.WayBack t m h) (ht : m'.threads = m.threads)
     (hb : m.blocks.size ≤ m'.blocks.size)
     (hcl : ∀ u : Nat, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
     (hloc : ∀ i l, L.Loc m i l → L.Loc m' i l)
     (hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨
-      ¬ L.Hits e ∧ ¬ e.Touches h ∧ e.block < m.blocks.size) : L.Returns t m' h := by
+      ¬ L.Hits e ∧ ¬ e.Touches h ∧ e.block < m.blocks.size) : L.WayBack t m' h := by
   have hmono : ∀ {c}, LiveLe (only t) m c → LiveLe (only t) m' c :=
     LiveLe.mono ht (fun u _ => hcl u)
   refine ⟨fun e he hh => ?_, fun e he hw htc => ?_⟩
@@ -88,7 +88,7 @@ theorem Returns.step (hr : L.Returns t m h) (ht : m'.threads = m.threads)
 
 /-- **A thread that left the lock comes back**, given that it exists and was not joined. -/
 theorem WInv.back {P : ThreadId → LPh} (hi : L.WInv P m) (hph : P t = .gone)
-    (ht : t < m.threads.size) (hj : joinedB m t = false) (hr : L.Returns t m h) :
+    (ht : t < m.threads.size) (hj : joinedB m t = false) (hr : L.WayBack t m h) :
     L.WInv (upd P t .out) m := by
   have hnh : (P t).held = false := by rw [hph]; rfl
   have hne : ∀ u, (P u).held = true → u ≠ t := fun u hu e => by rw [e, hnh] at hu; cases hu
@@ -121,7 +121,7 @@ theorem WInv.back {P : ThreadId → LPh} (hi : L.WInv P m) (hph : P t = .gone)
 
 /-- What the free lock owns stays owned when `t` comes back. -/
 theorem Owns.back {P : ThreadId → LPh} {h₁ : Heap} {w : Bool} (ho : L.Owns P m h₁ w)
-    (hr : L.Returns t m h) (hs : ∀ l, h₁ l ≠ none → h l ≠ none) :
+    (hr : L.WayBack t m h) (hs : ∀ l, h₁ l ≠ none → h l ≠ none) :
     L.Owns (upd P t .out) m h₁ w := fun e he hw htc => by
   rcases hr.owns.sub hs e he nofun htc with hle | hb
   · refine (ho e he hw htc).imp (fun h' u hu hg => ?_) id
@@ -140,12 +140,12 @@ variable {γ : Type} {L : FLock γ}
 
 /-- **A thread that left the lock comes back** (module doc): it goes from `gone` to `out` with its
 part, given that it exists and was not joined, and that it may access the word and the free lock's
-resource, whose bytes are in `h` (`LockWord.Returns`). -/
+resource, whose bytes are in `h` (`LockWord.WayBack`). -/
 theorem Inv.back {G : ThreadId → γ} {rX : Res} {m : Mem} {t : ThreadId} {g : γ} {h : Heap}
     (hi : L.Inv G rX m) (hph : L.ph (G t) = .gone) (hg : L.ph g = .out)
     (hpart : L.part g = L.part (G t)) (hheld : L.held g = rnil)
     (ht : t < m.threads.size) (hj : joinedB m t = false)
-    (hRk : ∀ r, L.R G r → L.R (upd G t g) r) (hr : L.Returns t m h)
+    (hRk : ∀ r, L.R G r → L.R (upd G t g) r) (hr : L.WayBack t m h)
     (hs : ∀ r, L.R G r → ∀ l, r.owned l ≠ none → h l ≠ none) : L.Inv (upd G t g) rX m := by
   have hnh : (L.ph (G t)).held = false := by rw [hph]; rfl
   have hgh : (L.ph g).held = false := by rw [hg]; rfl

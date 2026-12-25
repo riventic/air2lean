@@ -172,7 +172,7 @@ theorem U.op {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {g : G
     (hfc : (∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) →
       Facts (upd (fun u => (G u).2) t g.2) (WG.hist m') (EV.hist m) m'.clocks)
     (hlg : g.2.ph.off = true → g.1.ph = .gone)
-    (hbk : (upd G t g 0).2.ph = .rs → (L Lo).Returns 0 m' cntV) :
+    (hbk : (upd G t g 0).2.ph = .rs → (L Lo).WayBack 0 m' cntV) :
     U Lo (upd G t g) (rsum (WG.cellsR m') rY) m' := by
   obtain ⟨hw', hA, hhE, hL⟩ := hq
   replace hhE : EV.hist m' = EV.hist m := hhE
@@ -228,7 +228,7 @@ theorem inv_op {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {rp 
     (hfc : (∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) →
       Facts (upd (fun u => (G u).2) t x₁) (WG.hist m') (EV.hist m) m'.clocks)
     (hlg : x₁.ph.off = true → p = .gone)
-    (hbk : (upd G t (⟨p, rp, rnil⟩, x₁) 0).2.ph = .rs → (L Lo).Returns 0 m' cntV) :
+    (hbk : (upd G t (⟨p, rp, rnil⟩, x₁) 0).2.ph = .rs → (L Lo).WayBack 0 m' cntV) :
     (proto Lo taskOf).inv (upd G t (⟨p, rp, rnil⟩, x₁)) m' := by
   have hx : (G t).2 = x₀ := by rw [hg]; rfl
   have hs := hq.2.1 (fun _ => none) fun _ _ _ => rfl
@@ -358,7 +358,7 @@ theorem inv_clear {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {rM : Res} {w : 
       · rw [hu.lg u (Ph.off_of (Bool.eq_false_iff.mpr fun h => e (hsole u h)))] at hh'; cases hh'
     obtain ⟨rL, -, -, -, hF, -⟩ := hL.rest
     obtain ⟨hR, hown, -⟩ := hF hfr
-    refine LockWord.Returns.of_inv hL.w (by show (G 0).1.ph ≠ _; rw [h0]; decide)
+    refine LockWord.WayBack.of_inv hL.w (by show (G 0).1.ph ≠ _; rw [h0]; decide)
       (hown.sub (fun l hl => ?_))
     obtain ⟨h1, h2, h3⟩ := cntV_ne hl
     change up (pts (sPtr.add 20) 4 _) rL at hR
@@ -472,7 +472,7 @@ theorem U.place {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g 
     (hsh : Shape (upd (fun u => (G u).2) t g.2) m')
     (hfc : Facts (upd (fun u => (G u).2) t g.2) (WG.hist m) (EV.hist m) m'.clocks)
     (hlg : g.2.ph.off = true → g.1.ph = .gone)
-    (hbk : (upd G t g 0).2.ph = .rs → (L Lo).Returns 0 m' cntV) : U Lo (upd G t g) rX m' := by
+    (hbk : (upd G t g 0).2.ph = .rs → (L Lo).WayBack 0 m' cntV) : U Lo (upd G t g) rX m' := by
   obtain ⟨hwG, hhG⟩ := hu.wg.fields_size hb ha hf hts hclk
   obtain ⟨hwE, hhE⟩ := hu.ev.fields_size hb ha hf hts hclk
   have hkE : EV.key m' = EV.key m := Mem.wordKey_of_blocks hb _ _ _
@@ -948,7 +948,8 @@ theorem wp_load (hT : Enc.size μT = 24) (h : End nOf m) {G : ThreadId → Gh} {
     rfl
   have hrun := load_run (α := μT) (m := m) (p := sPtr) (a := 8) (b := StructSite.b) (blk := blk) (o := 0)
     (v := v) (access_of (p := sPtr) rfl hb hl (Int.le_refl _)
-      (by rw [hs, hT]; exact (by decide : (0 : Int) + (24 : Nat) ≤ (24 : Nat))) (by show (blk.addr + 0) % 8 = 0; exact ha)
+      (by rw [hs, hT]; exact (by decide : (0 : Int) + (24 : Nat) ≤ (24 : Nat)))
+      (by show (blk.addr + 0) % 8 = 0; exact ha)
       (by rw [hk]; exact Nat.zero_le _)) hdec (by rw [hk]; nofun)
     (by unfold NoRace raceCheck; rw [ite_eq_left hsolo])
   exact WP.liftMem_pure hrun rfl (hq v _ hv

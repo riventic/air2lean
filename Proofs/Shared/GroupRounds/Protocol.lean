@@ -18,7 +18,7 @@ and the group (`WaitGroupImpl`); the `Tally`'s layout is `threadsync.waitGroup`'
 - **The lock during the reset** (`U.lg`, `U.bk`): a waiter whose wait slept keeps the waiter's role
   until the event's reset, but the store of 0 clears the waiting bit before that; so `main` is `gone`
   for the lock at `rs` (`FGroup.Fits.waiter_out`). There no thread runs the lock's code, and the
-  invariant keeps what `main` needs to come back (`LockWord.Returns`).
+  invariant keeps what `main` needs to come back (`LockWord.WayBack`).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
@@ -113,7 +113,7 @@ structure U (Lo : Layout) (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop wher
   /-- A thread at such a place is `gone` for the lock. -/
   lg : ∀ u, (G u).2.ph.off = true → (G u).1.ph = .gone
   /-- `main` may come back to the lock after the reset. -/
-  bk : (G 0).2.ph = .rs → (L Lo).Returns 0 m cntV
+  bk : (G 0).2.ph = .rs → (L Lo).WayBack 0 m cntV
 
 /-- The protocol, in strict mode; `taskOf` reads a task's argument from a spawn target. -/
 def proto {Tgt : Type} (Lo : Layout) (taskOf : Tgt → Option Ptr) : Proto Tgt Gh where
@@ -173,7 +173,7 @@ theorem congrX (hu : U Lo G rX m) (hX : ∀ u, (G' u).2 = (G u).2) (hhW : WG.his
     (hth : m'.threads = m.threads) (rest : st.Rest rX' m') (blk : st.BlkOk m')
     (wg : WG.Ok m' (fun u => WLive (G u))) (ev : EV.Ok m' (fun u => ELive (G u)))
     (einv : E.Inv (L Lo) G' m') (hlg : ∀ u, (G u).2.ph.off = true → (G' u).1.ph = .gone)
-    (hbk : (G 0).2.ph = .rs → (L Lo).Returns 0 m' cntV)
+    (hbk : (G 0).2.ph = .rs → (L Lo).WayBack 0 m' cntV)
     (q : ∀ w ∈ m'.waiters, w.2 = (L Lo).key m' ∨ w.2 = EV.key m') : U Lo G' rX' m' := by
   have hY : (fun u => (G' u).2) = fun u => (G u).2 := funext hX
   refine ⟨rest, blk, wg.anti fun u h => (WLive_snd (hX u)).mp h,
@@ -243,7 +243,7 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
     (hcW : ∀ l, EV.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm)
     (hh : EV.hist m' = EV.hist m)
     (hL : (L Lo).Inv (upd G t ((L Lo).setPart (G t) r)) (rsum (EV.cellsR m') rY) m')
-    (hbk : (G 0).2.ph = .rs → (L Lo).Returns 0 m' cntV) :
+    (hbk : (G 0).2.ph = .rs → (L Lo).WayBack 0 m' cntV) :
     U Lo (upd G t ((L Lo).setPart (G t) r)) (rsum (EV.cellsR m') rY) m' := by
   have hX : ∀ u, (upd G t ((L Lo).setPart (G t) r) u).2 = (G u).2 ∧
       (upd G t ((L Lo).setPart (G t) r) u).1.ph = (G u).1.ph := fun u => by
@@ -294,7 +294,7 @@ theorem frame_lock {G : ThreadId → Gh} {rX hF : Res} {m : Mem} {t : ThreadId}
 /-- **During the reset a step on a thread's own part keeps `main`'s way back to the lock.** -/
 theorem returns_part {G G' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId}
     (hu : U Lo G rX m) (hs : (L Lo).PartStep t G rX m G' m') (h : (G 0).2.ph = .rs) :
-    (L Lo).Returns 0 m' cntV := by
+    (L Lo).WayBack 0 m' cntV := by
   obtain ⟨-, -, hi, _, hF, hf, hst, -⟩ := hs
   have hfr : (L Lo).Free G := fun u hh => by
     have : (L Lo).pl G u = .gone := hu.gone_rs h u
@@ -399,7 +399,7 @@ theorem facts_estep {G G' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : Thread
 word. -/
 theorem returns_event {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {S : Prop} {t : ThreadId}
     (hu : U Lo G rX m) (hs : E.MStep S t m m') (h : (G 0).2.ph = .rs) :
-    (L Lo).Returns 0 m' cntV := by
+    (L Lo).WayBack 0 m' cntV := by
   obtain ⟨blk, hb, -⟩ := hu.blk
   refine (hu.bk h).step hs.threads hs.addrs.size hs.clocks (fun _ _ => hs.lockLoc apE) fun e he => ?_
   rcases hs.fp he with h' | ⟨h1, h2, h3⟩
