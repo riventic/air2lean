@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 278 rows, 51 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 279 rows, 52 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -75,6 +75,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean` | Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
 | [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return | P09 (counting wrapper, claude/invgen-wrapper) | - | None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom. |
+| [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
 
 ## Closed rows
 
@@ -3231,3 +3232,16 @@ Progress:
 Request: `closeEntail` (ZigLean/Sep/Fsym/Auto.lean, "an assertion-level `if` of the state") unfolds the leaves of the branch it takes with `unfoldLeaves`, which stops at an existential. The branch `ex fun t => ⟪…⟫ ⋆ up (regionIn …) ⋆ pclaim p lo hi c` of `FAllocInv.rresizePost … true` (growth) therefore keeps `pclaim p lo hi c`, while the postcondition's is `bclaim b lo hi c` for the block `b` of `p`: "the state has no atom for bclaim b …". Reproducer, `CI : ChildAlloc` and `M : FAssn` variables: `FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ()) (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by fsym`. An entry that branches on the child's answer closes, because the walk unfolds the state again. Wanted: the taken branch unfolded under its existentials (`unfoldLeavesEx`; not tried).
 
 Deletion plan: None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom.
+
+<a id="row-sync-contract-turns"></a>
+### #sync-contract-turns The sync contracts are partial: no completion theorem follows from them
+
+Status: **open**. Requester: C14 lane fair-gate (2026-12-25).
+
+Note: Not unsound: the contracts claim partial correctness only. C13 owns the step; the first client is C14's `gatePair`.
+
+Progress: Not started. The scheduler half (`Sched.progress`, ZigLean/Conc/Fair.lean) and the resource keys `turn` and `duty` (ZigLean/Sep/Core/Turns.lean) are on main. Missing: the change of `Proto` (docs/research/C13.md, step B, after C07's scheduler change), a second rule per sync operation, and the budgets in the contracts.
+
+Request: Completion of a client under `Sched.WeakFair`, from the contracts of the mutex and the condition. Today every sync contract asks `P.cost = none` and says nothing about a call that does not return: a mutex whose `lock` never returns meets `MutexImpl`, and `gatePair` over it is an `IoGateCode` instance that never returns under a weakly fair oracle (tests/roadmap/fair-gate, `stuck_not_returns`). Needed: (1) a turn budget and, for a waiting call, the due thread in `MutexImpl`, `CondImpl` and the other sync contracts; (2) for std's condition a hypothesis on weak CAS failures (proposed ORD-09) and one on stale loads (proposed ORD-10) next to SCH-01: with SCH-01 alone the clause is false for the translated `gatePair` (`gatePair_not_returns`); (3) for proposed ORD-09 a `SyncOp.pick` that says which options are spurious failures: its `count : Mem → Nat` does not.
+
+Deletion plan: Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md.

@@ -2942,6 +2942,17 @@
    "request": "`closeEntail` (ZigLean/Sep/Fsym/Auto.lean, \"an assertion-level `if` of the state\") unfolds the leaves of the branch it takes with `unfoldLeaves`, which stops at an existential. The branch `ex fun t => ⟪…⟫ ⋆ up (regionIn …) ⋆ pclaim p lo hi c` of `FAllocInv.rresizePost … true` (growth) therefore keeps `pclaim p lo hi c`, while the postcondition's is `bclaim b lo hi c` for the block `b` of `p`: \"the state has no atom for bclaim b …\". Reproducer, `CI : ChildAlloc` and `M : FAssn` variables: `FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ()) (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by fsym`. An entry that branches on the child's answer closes, because the walk unfolds the state again. Wanted: the taken branch unfolded under its existentials (`unfoldLeavesEx`; not tried).",
    "workaround_sites": [],
    "deletion_plan": "None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom."
+  },
+  {
+   "id": "sync-contract-turns",
+   "title": "The sync contracts are partial: no completion theorem follows from them",
+   "status": "open",
+   "requester": "C14 lane fair-gate (2026-12-25)",
+   "progress": "Not started. The scheduler half (`Sched.progress`, ZigLean/Conc/Fair.lean) and the resource keys `turn` and `duty` (ZigLean/Sep/Core/Turns.lean) are on main. Missing: the change of `Proto` (docs/research/C13.md, step B, after C07's scheduler change), a second rule per sync operation, and the budgets in the contracts.",
+   "request": "Completion of a client under `Sched.WeakFair`, from the contracts of the mutex and the condition. Today every sync contract asks `P.cost = none` and says nothing about a call that does not return: a mutex whose `lock` never returns meets `MutexImpl`, and `gatePair` over it is an `IoGateCode` instance that never returns under a weakly fair oracle (tests/roadmap/fair-gate, `stuck_not_returns`). Needed: (1) a turn budget and, for a waiting call, the due thread in `MutexImpl`, `CondImpl` and the other sync contracts; (2) for std's condition a hypothesis on weak CAS failures (proposed ORD-09) and one on stale loads (proposed ORD-10) next to SCH-01: with SCH-01 alone the clause is false for the translated `gatePair` (`gatePair_not_returns`); (3) for proposed ORD-09 a `SyncOp.pick` that says which options are spurious failures: its `count : Mem → Nat` does not.",
+   "workaround_sites": [],
+   "deletion_plan": "Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md.",
+   "note": "Not unsound: the contracts claim partial correctness only. C13 owns the step; the first client is C14's `gatePair`."
   }
  ],
  "mechanisms": [

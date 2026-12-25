@@ -2727,6 +2727,18 @@
       ],
       "negative_tests": [
         {
+          "path": "tests/roadmap/fair-gate/FairGate/Gate.lean",
+          "anchor": "theorem gatePair_not_returns"
+        },
+        {
+          "path": "tests/roadmap/fair-gate/FairGate/Controls.lean",
+          "anchor": "theorem stuck_not_returns"
+        },
+        {
+          "path": "tests/roadmap/fair-gate/FairGate/Controls.lean",
+          "anchor": "theorem one_not_returns"
+        },
+        {
           "path": "tests/roadmap/rwlock-contracts/Runtime.lean",
           "anchor": "| some (.error .illegal) => true"
         },
@@ -2836,6 +2848,21 @@
         }
       ],
       "mutants": [
+        {
+          "name": "cas-succeeds",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "lock-returns",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "broadcast-restored",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
+        },
         {
           "name": "wrong_release",
           "path": "tests/roadmap/two-locks/mutants/wrong_release.zig",
