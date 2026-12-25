@@ -274,6 +274,22 @@ structure mem_Allocator where
 instance : Zig.Enc mem_Allocator :=
   Zig.Enc.record 16 8 (fun (v : mem_Allocator) => (v.ptr, v.vtable)) (fun t => ({ ptr := t.1, vtable := t.2 } : mem_Allocator)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
 
+structure Io_Duration where
+  nanoseconds : BitVec 96
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Io_Duration :=
+  Zig.Enc.record 16 16 (fun (v : Io_Duration) => (v.nanoseconds)) (fun t => ({ nanoseconds := t } : Io_Duration)) (Zig.Enc.Parts.last 0 (Zig.intEncExt .little true 96))
+
+structure Laps where
+  a : Io_Duration
+  b : Io_Duration
+  total : Io_Duration
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Laps :=
+  Zig.Enc.record 48 16 (fun (v : Laps) => (v.a, v.b, v.total)) (fun t => ({ a := t.1, b := t.2.1, total := t.2.2 } : Laps)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Io_Duration)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Io_Duration)) (Zig.Enc.Parts.last 32 (inferInstance : Zig.Enc (Io_Duration)))))
+
 structure atomic_Value_usize where
   raw : BitVec 64
   deriving Repr, Inhabited, DecidableEq
@@ -456,6 +472,11 @@ structure atomic_Value___Io_Threaded_Thread where
 
 instance : Zig.Enc atomic_Value___Io_Threaded_Thread :=
   Zig.Enc.record 8 8 (fun (v : atomic_Value___Io_Threaded_Thread) => (v.raw)) (fun t => ({ raw := t } : atomic_Value___Io_Threaded_Thread)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Option (Zig.Ptr))))
+
+structure Thread_SpawnConfig where
+  stack_size : BitVec 64
+  allocator : Option (mem_Allocator)
+  deriving Repr, Inhabited, DecidableEq
 
 structure SinglyLinkedList_Node where
   next : Option (Zig.Ptr)
@@ -841,10 +862,6 @@ instance : Zig.Packed Io_TimeoutTag 2 where
   ofBits b := (Io_TimeoutTag.ofInt? (Zig.val false b)).getD default
   valid b := (Io_TimeoutTag.ofInt? (Zig.val false b)).isSome
 
-structure Io_Duration where
-  nanoseconds : BitVec 96
-  deriving Repr, Inhabited, DecidableEq
-
 inductive Io_Clock where
   | real
   | awake
@@ -886,6 +903,9 @@ structure Io_Clock_Duration where
   raw : Io_Duration
   clock : Io_Clock
   deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Io_Clock_Duration :=
+  Zig.Enc.record 32 16 (fun (v : Io_Clock_Duration) => (v.raw, v.clock)) (fun t => ({ raw := t.1, clock := t.2 } : Io_Clock_Duration)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Io_Duration)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (Io_Clock))))
 
 structure Io_Clock_Timestamp where
   raw : Io_Timestamp
@@ -2425,8 +2445,20 @@ def errorTable : Array Zig.ErrName := #["ConcurrencyUnavailable", "Canceled", "I
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
-/-- The spawn targets of the program. -/
+/-- The spawn targets of the program; fields are captured by value. -/
 inductive Tgt where
+  | lap (a : (Io) × (Io_Clock_Timestamp) × (Zig.Ptr))
+
+/-- The child protocol obligation for the complete captured tuple. Pointer
+identities are copied; a proof must explicitly justify ownership transfer or sharing. -/
+abbrev Tgt.spawnInit {γ : Type} (P : Zig.Conc.Proto Tgt γ) (target : Tgt) (ghost : γ) : Prop :=
+  P.init target ghost
+
+/-- Each captured field in source order. A value is copied and carries no ownership;
+a pointer or slice copies only its identity, so a spawn proof must hand over or share its
+region (`Zig.FCapture.grant`). An `other` field's obligation cannot be discharged. -/
+def Tgt.captures : Tgt → List Zig.Conc.Capture
+  | .lap (_, _, capture2) => [.other, .value, .ptr capture2]
 
 /-- The environment's implementations of the open interfaces (`docs/interfaces.md`,
 premise EXT-05): `call<i> f args` runs the environment's function at `f`, a pointer that is no
@@ -3011,9 +3043,114 @@ def elapsedWall [Ext] [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : Io_Clock) : Zig.ConcM
 
 attribute [zig_run] elapsedWall
 
+structure lapLocals where
+  deriving Inhabited
+
+inductive lapExit where
+  | ret
+
+def lap [Ext] [Zig.Os.HasEnv] (p0 : Io) (p1 : Io_Clock_Timestamp) (p2 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i3 ← Zig.callC (Io_Clock_Timestamp_untilNow p1 p0)
+    let i4 ← pure ((i3).raw)
+    let _i5 ← Zig.store (α := Io_Duration) 16 p2 i4
+    pure .ret) : Zig.CM Tgt lapLocals lapExit).run' (default : lapLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] lap
+
+structure lapsLocals where
+  a : Zig.Ptr
+  b : Zig.Ptr
+  local29 : Zig.Ptr
+  deriving Inhabited
+
+inductive lapsExit where
+  | ret (v : Except Zig.ErrName (Laps))
+  | br14 (v : Zig.ThreadId)
+
+def laps [Ext] [Zig.Os.HasEnv] (p0 : Io) (p1 : Io_Clock) : Zig.ConcM Tgt (Except Zig.ErrName (Laps)) := do
+  let s3 ← Zig.allocStack 16 16
+  let s5 ← Zig.allocStack 16 16
+  let s29 ← Zig.allocStack 64 16
+  let e ← ((do
+    let i2 ← Zig.callC (Io_Clock_Timestamp_now p0 p1)
+    let i3 ← pure (← get).a
+    let _i4 ← Zig.storeUndef (Io_Duration) 16 i3
+    let i5 ← pure (← get).b
+    let _i6 ← Zig.storeUndef (Io_Duration) 16 i5
+    let i7 ← pure (p0, i2, i3)
+    let i8 ← Zig.spawnC (Tgt.lap i7)
+    match i8 with
+    | .error _ => (do
+      let i10 ← Zig.callRC (Zig.unwrapErr i8)
+      let i11 ← pure (i10)
+      let i12 ← pure ((.error i11) : Except Zig.ErrName (Laps))
+      pure (.ret i12))
+    | .ok v9 => (do
+      match ← ((do
+        let i15 ← pure (p0, i2, i5)
+        let i16 ← Zig.spawnC (Tgt.lap i15)
+        let i17 ← pure (Zig.isNonErr i16)
+        if i17 then (do
+          let i19 ← Zig.callRC (Zig.unwrapPayload i16)
+          pure (.br14 i19))
+        else (do
+          let _i21 ← Zig.callRC (Zig.unwrapErr i16)
+          let i22 ← Zig.callRC (Zig.unwrapErr i16)
+          let _i23 ← Zig.joinC v9
+          let i24 ← pure (i22)
+          let i25 ← pure ((.error i24) : Except Zig.ErrName (Laps))
+          pure (.ret i25))) : Zig.CM Tgt lapsLocals lapsExit) with
+      | .br14 v14 => (do
+        let _i27 ← Zig.joinC v9
+        let _i28 ← Zig.joinC v14
+        let i29 ← pure (← get).local29
+        let i30 ← Zig.errSetOk (Laps) 16 i29
+        let i31 ← pure i30
+        let i32 ← Zig.load (Io_Duration) 16 i3
+        let _i33 ← Zig.store (α := Io_Duration) 16 i31 i32
+        let i34 ← Zig.callMC (Zig.ptrProject i30 (·.add 16))
+        let i35 ← Zig.load (Io_Duration) 16 i5
+        let _i36 ← Zig.store (α := Io_Duration) 16 i34 i35
+        let i37 ← Zig.callMC (Zig.ptrProject i30 (·.add 32))
+        let i38 ← Zig.callC (Io_Clock_Timestamp_untilNow i2 p0)
+        let i39 ← pure ((i38).raw)
+        let _i40 ← Zig.store (α := Io_Duration) 16 i37 i39
+        pure (.ret (← (letI : Zig.Enc (Except Zig.ErrName (Laps)) := Zig.errorUnionEnc (⟨#["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Laps))); Zig.load (Except Zig.ErrName (Laps)) 16 i29))))
+      | e => pure e)) : Zig.CM Tgt lapsLocals lapsExit).run' { (default : lapsLocals) with a := s3, b := s5, local29 := s29 }
+  Zig.free s29
+  Zig.free s5
+  Zig.free s3
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] laps
+
+structure lapsThreadedLocals where
+  deriving Inhabited
+
+inductive lapsThreadedExit where
+  | ret (v : Except Zig.ErrName (Laps))
+
+def lapsThreaded [Ext] [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : Io_Clock) : Zig.ConcM Tgt (Except Zig.ErrName (Laps)) := do
+  let e ← ((do
+    let i2 ← Zig.callMC (Io_Threaded_io p0)
+    let i3 ← Zig.callC (laps i2 p1)
+    let i4 ← pure (i3)
+    pure (.ret i4)) : Zig.CM Tgt lapsThreadedLocals lapsThreadedExit).run' (default : lapsThreadedLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] lapsThreaded
+
 /-- Runs a spawn target (`Zig.Sched.run`). -/
-def dispatch [Ext] : Tgt → Zig.ConcM Tgt Unit :=
-  fun t => nomatch t
+def dispatch [Ext] [Zig.Os.HasEnv] : Tgt → Zig.ConcM Tgt Unit
+  | .lap a =>
+    let (capture0, capture1, capture2) := a
+    discard (lap capture0 capture1 capture2)
 
 attribute [zig_run] dispatch
 

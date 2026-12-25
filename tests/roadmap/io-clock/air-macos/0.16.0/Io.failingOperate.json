@@ -795,7 +795,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Operation.DeviceIoControl__struct_682",
+   "name": "Io.Operation.DeviceIoControl__struct_690",
    "module": "std",
    "layout": "auto",
    "fields": [
@@ -858,7 +858,7 @@
   },
   {
    "k": "union",
-   "name": "Io.Operation.Result__union_941",
+   "name": "Io.Operation.Result__union_949",
    "module": "std",
    "layout": "auto",
    "tag": 5,

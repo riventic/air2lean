@@ -135,43 +135,14 @@ theorem First.start (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
     exact ⟨ha, hw, nofun, fun u h0 hu => absurd (Nat.lt_one_iff.mp (h1 ▸ hu)) h0⟩
 
 /-- **`main` at the start of a program with the globals `gs`**, which hold `E`
-(`FOwned.start_globals`): in the first phase the globals are in `main`'s part. -/
+(`FOwned.start_globals_main`): in the first phase the globals are in `main`'s part. -/
 theorem start_globals {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     (hfit : Mem.GlobalsFit gs) {E : FAssn} (hE : (Mem.ofGlobals σ₀ gs).Knows E) {m : Mem}
     (hm : m = Mem.ofGlobals σ₀ gs) : ∃ r, (Backdrop E ⋆ plain) r ∧
       First (γ₂ := γ₂) C (fun _ => .none) r [] [] { m with current := 0 } ∧
       m.blocks.size = gs.length := by
-  obtain ⟨rX, hX, ho, hpl, hth, ha, hw, hb⟩ := FOwned.start_globals hfit hE hm
-  have h1 : m.threads.size = 1 := by rw [hth]; rfl
-  have hf : m.footprint = #[] := by rw [hm]; exact Mem.ofGlobals_footprint σ₀ gs
-  rw [upd_self] at hpl
-  generalize (⟨FHeap.empty, Know.none, Ghost.plain⟩ : Res) = p at ho hpl
-  have hd : FHeap.Disjoint p.heap rX.heap := by
-    have := ho.disj_rest (t := 0) (by show 0 < m.threads.size; rw [h1]; exact Nat.one_pos)
-    rwa [upd_self] at this
-  refine ⟨rsum p rX, sep_comm ⟨p, rX, hd, rfl, hpl, hX⟩, First.start ⟨⟨rsum p rX, ?_, ?_⟩,
-    fun u _ => ?_, fun u hu => ?_, ho.csize, ho.conc, fun u => ?_, fun v => rfl⟩ hth ha hw, hb⟩
-  · show sepN m.threads.size _ _
-    rw [h1]
-    exact ⟨_, rnil, FHeap.disjoint_empty _, (rsum_rnil _).symm, by rw [partOf, upd_self],
-      rfl, rfl, rfl⟩
-  · obtain ⟨rT, hs, hh⟩ := ho.holds
-    replace hs : sepN m.threads.size _ rT := hs
-    rw [h1] at hs
-    obtain ⟨r₁, r₂, -, rfl, h₁, h₂⟩ := hs
-    obtain rfl : r₂ = rnil := Res.eq_of h₂.1 h₂.2.1 h₂.2.2
-    obtain rfl : r₁ = p := by rw [h₁, upd_self]
-    rw [show (⟨r₁.heap ∪ rnil.heap, _, _⟩ : Res) = r₁ from rsum_rnil _] at hh
-    exact Holds.join hd (FHeap.disjoint_empty _)
-      (by rw [show (⟨rX.heap ∪ rnil.heap, _, _⟩ : Res) = rX from rsum_rnil _]; exact hh)
-  · exact ⟨fun e he => by simp [hf] at he, fun e he => by simp [hf] at he⟩
-  · have hu : m.threads.size ≤ u := hu
-    rw [upd_ne _ _ (by rw [h1] at hu; unfold ThreadId at *; omega)]; exact ⟨rfl, rfl, rfl⟩
-  · have h0 := ho.noCur.1 0
-    rw [upd_self] at h0
-    by_cases e : u = 0
-    · subst e; rw [upd_self]; exact Res.noCur_rsum h0 ho.noCur.2
-    · rw [upd_ne _ _ e]; exact fun _ => rfl
+  obtain ⟨r, hr, -, ho, hth, ha, hw, hb⟩ := FOwned.start_globals_main hfit hE hm
+  exact ⟨r, hr, First.start ho hth ha hw, hb⟩
 
 section Main
 

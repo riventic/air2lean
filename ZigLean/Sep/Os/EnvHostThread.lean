@@ -343,21 +343,26 @@ theorem env (ho : FOwned own rO m) (ht : t < m.threads.size) {v : k.Val} {R : FA
   obtain ⟨_, -, -, hh⟩ := ho.part ht
   exact hh.env h
 
+/-- **`main` alone takes an environment component** at the start: with the part `r` that holds no fragment
+of `k`, it has `envOwn k v` too. -/
+theorem addEnv_main {r : Res} {P : FAssn} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
+    (hth : 0 < m.threads.size) (hp : P r) (h0 : ∀ p, r.gh.env ⟨k, p⟩ = 0) (v : k.Val) :
+    ∃ r', FOwned (upd (fun _ => rnil) 0 r') rnil (m.putEnv k v) ∧ (envOwn k v ⋆ P) r' := by
+  have h := ho.addEnv (k := k) hth v (fun u p => by
+    by_cases e : u = 0
+    · subst e; rw [upd_self]; exact h0 p
+    · rw [upd_ne _ _ e]; rfl) fun _ => rfl
+  rw [Proto.upd_upd, upd_self] at h
+  exact ⟨_, h, envOwn_sep_intro hp⟩
+
 /-- **The start of `main` of a program with no globals in an environment** (`start0_facts`): the
 component `k` starts as `v`, and `main` holds it with the plain mode. -/
 theorem start0_env {σ : Placement} (v : k.Val) (hm : m = (Mem.ofGlobals σ []).putEnv k v) :
     ∃ r, FOwned (upd (fun _ => rnil) 0 r) rnil { m with current := 0 } ∧ (envOwn k v ⋆ plain) r ∧
       m.threads = #[{ spawner := 0, joined := true }] := by
   subst hm
-  have ho := (start0_plain σ).addEnv (k := k) Nat.one_pos v (fun u w => by
-    by_cases e : u = 0
-    · subst e; rw [plainOwn_zero]; rfl
-    · rw [plainOwn_ne e]; rfl) fun _ => rfl
-  refine ⟨_, ?_, envOwn_sep_intro (r := plainOwn 0) (by rw [plainOwn_zero]; exact plain_intro), ?_⟩
-  · unfold plainOwn at ho ⊢
-    rw [Proto.upd_upd] at ho
-    cases k <;> exact ho
-  · cases k <;> rfl
+  obtain ⟨r, ho, hp⟩ := addEnv_main (k := k) (start0_plain σ) Nat.one_pos plain_intro (fun _ => rfl) v
+  exact ⟨r, by cases k <;> exact ho, hp, by cases k <;> rfl⟩
 
 end FOwned
 
