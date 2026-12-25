@@ -855,6 +855,10 @@ end Arith
 -- The library's `Junk` (`Alloc/AllocSpec.lean`) stays opaque: `fsym` absorbs `up` parts into it.
 attribute [fsym_atom] Junk
 
+-- A grant's token in a ledger: also the key of the registered updates that free, shrink or grow a grant, so that
+-- a return of a state without a grant does not plan them.
+attribute [fsym_atom] gfrag
+
 /-! ## Entailment combinators (the proofs `fsym` builds for returns) -/
 
 section Imp
