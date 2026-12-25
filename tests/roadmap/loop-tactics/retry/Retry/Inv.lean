@@ -1,4 +1,4 @@
--- air2lean-invgen: {"contracts":["Retry.ClaimStmt","Retry.PushStmt","Retry.DrainStmt"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","434102c1f56b51ed62f9c119d069667426eb9d5004779ac68c2dabe5b918974e"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","71a0e61fde14afa0b627b6233a0edda9d76f2fa2c1af8ab638b48c9e0c660abb"],["Air2Lean.InvGenMain","f6df8ae3ae470caa8c846fdc233e49b36b9e357588afbcda59af13e074180d12"],["Air2Lean.InvGenOffer","d9ed7862babeb42ed9c43a4a6375cff17938633f156e864f090469fef1daa2e0"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","13e99fc793c4bb84b7f95544a2632fa14f3c0215245b0f5b601f6d03be0d15e4"],["Air2Lean.InvGenSwept","5088ef54f5fba022d631d0ec56f01681d5a7080001880860ce0ec4babd363e28"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"011b0891a65bbb2fa606ea0deb49a1339ce1ea9e3ac6c71e2e049924d02b31d1"},"inputs":[["tests/roadmap/loop-tactics/retry/Retry/Gen.lean","c270b07391e7fdf0c49499d2c11e92c2d655193bcc76bdfc8cf2386d73d83f10"],["tests/roadmap/loop-tactics/retry/RetrySpec.lean","b64da5ab33cafc822de3c9ad57689eed63840e59717e6b16c647941126016bca"]],"loops":[{"credits":{"none":"the invariant is of partial correctness: a loop that tries again may never succeed"},"family":"retry","fingerprint":"bc076a39ecf099a6a74f5b32677c23fbc8ba5023364deb1b82a5af7ba880509a","function":"claim","loop":"claim.loop8","pruned":[]},{"fingerprint":"a00e8867a6a7e53d218fba9976267ffb6e06500bbcea37437dd8a86d18a3d957","function":"drain","loop":"drain.loop7","none":"the walk of `drain` with the state of `Retry.DrainStmt` at the loop leaves `s.taken = s.cur` (postcondition_not_proved)"},{"credits":{"none":"the invariant is of partial correctness: a loop that tries again may never succeed"},"family":"retry","fingerprint":"c91bd5407fc1fe0d893059df12bf835bb9d9a55f25f9e1b9e7056e74c5b4cc28","function":"push","loop":"push.loop6","pruned":[]}],"module":"Retry.Gen","namespace":"Retry","output":"1633728f71f8b5d88826dfd5725c8a3427e7dac6bc87b3c542527f6159054cbf","specs":["RetrySpec"],"version":3}
+-- air2lean-invgen: {"contracts":["Retry.ClaimStmt","Retry.PushStmt","Retry.DrainStmt"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","b660a02149cf1aa62457884acbd80ca8927181174d7e0398e8d876225b807bbf"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","71a0e61fde14afa0b627b6233a0edda9d76f2fa2c1af8ab638b48c9e0c660abb"],["Air2Lean.InvGenMain","50a594935d71c8f725c74f1c8c6f5c9a99f9292442bc3be9acb2914e85c7d481"],["Air2Lean.InvGenOffer","c290c3bc81e4608ec6ea5b2141792668c157018fa6fe192d985f7c503c8d3bd8"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","323c148c2a1dfc960bc88ad8499fe6992ad8b81ef63f523c57720861541188c0"],["Air2Lean.InvGenSwept","ee1c84237a0ded410f47492ba2d25850398b88ff25607502f31effb0ce32254d"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"69c7b170300d5f434a115f3d88bebf792364614a3cfe3b5c999fd98a3df78332"},"inputs":[["tests/roadmap/loop-tactics/retry/Retry/Gen.lean","c270b07391e7fdf0c49499d2c11e92c2d655193bcc76bdfc8cf2386d73d83f10"],["tests/roadmap/loop-tactics/retry/RetrySpec.lean","b64da5ab33cafc822de3c9ad57689eed63840e59717e6b16c647941126016bca"]],"loops":[{"fingerprint":"bc076a39ecf099a6a74f5b32677c23fbc8ba5023364deb1b82a5af7ba880509a","function":"claim","loop":"claim.loop8","none":"the walk of `claim` with the state of `Retry.ClaimStmt` at the loop: the step check gave 0 `fsym` reports, not one: (deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached\n\nNote: Use `set_option maxHeartbeats <num>` to set the limit.\n\nHint: Additional diagnostic information may be available using the `set_option diagnostics true` command."},{"fingerprint":"a00e8867a6a7e53d218fba9976267ffb6e06500bbcea37437dd8a86d18a3d957","function":"drain","loop":"drain.loop7","none":"the walk of `drain` with the state of `Retry.DrainStmt` at the loop: the step check gave 0 `fsym` reports, not one: (deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached\n\nNote: Use `set_option maxHeartbeats <num>` to set the limit.\n\nHint: Additional diagnostic information may be available using the `set_option diagnostics true` command."},{"fingerprint":"c91bd5407fc1fe0d893059df12bf835bb9d9a55f25f9e1b9e7056e74c5b4cc28","function":"push","loop":"push.loop6","none":"the walk of `push` with the state of `Retry.PushStmt` at the loop: the step check gave 0 `fsym` reports, not one: (deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached\n\nNote: Use `set_option maxHeartbeats <num>` to set the limit.\n\nHint: Additional diagnostic information may be available using the `set_option diagnostics true` command."}],"module":"Retry.Gen","namespace":"Retry","output":"464f8a540e9db590c11d3d97e350b7a29f57c4309aea3b67f9ac7fc35a9b6cab","specs":["RetrySpec"],"version":3}
 import Retry.Gen
 import RetrySpec
 import ZigLean.Sep.Core.Ghost
@@ -15,41 +15,5 @@ set_option linter.unusedVariables false
 namespace Retry
 open Zig Zig Zig.FAssn
 
-/-- The invariant of `claim.loop8`, a loop that tries again: the state that `claim` starts from
-(the precondition of `ClaimStmt`), with the parts that the locals hold. -/
-@[fsym_inv] def claim.loop8.inv (p0 : Ptr) (p1 : BitVec 64) (p2 : BitVec 64) (p3 : Ptr) (c : BitVec 64) (x' : BitVec 64) (s0 s : claimLocals) : FAssn :=
-  ⟪s.cur = c⟫ ⋆
-    Count p0 p2 c ⋆
-    up (pts p3 8 x') ⋆
-    plain
-
-/-- The exits of `claim.loop8`: the function's returns,
-by the postcondition of `ClaimStmt`. -/
-@[fsym_inv] def claim.loop8.post (p0 : Ptr) (p1 : BitVec 64) (p2 : BitVec 64) (p3 : Ptr) (c : BitVec 64) (x' : BitVec 64) (s0 : claimLocals) (r : claimExit × claimLocals) : FAssn :=
-  match r.1 with
-  | .ret v => (match v with
-| true => (lift (c.toNat + p1.toNat ≤ p2.toNat)).sep ((Count p0 p2 (c + p1)).sep ((up (pts p3 8 c)).sep plain))
-| false => (lift (p2.toNat < c.toNat + p1.toNat)).sep ((Count p0 p2 c).sep ((up (pts p3 8 x')).sep plain)))
-  | _ => ⟪False⟫
-
-/-- The invariant of `push.loop6`, a loop that tries again: the state that `push` starts from
-(the precondition of `PushStmt`), with the parts that the locals hold. -/
-@[fsym_inv] def push.loop6.inv (p0 : Ptr) (p1 : Ptr) (v' : BitVec 32) (xs' : List (BitVec 32)) (s0 s : pushLocals) : FAssn :=
-  FAssn.ex fun q : Option Ptr =>
-  FAssn.ex fun top : Option Ptr =>
-  ⟪s.top = top ∧
-      AtomicPtrVal.isUndef top = false⟫ ⋆
-    aptsE p0 top ⋆
-    listSeg node top none xs' ⋆
-    up (pts p1 8 q) ⋆
-    up (pts (p1.add 8) 4 v') ⋆
-    plain
-
-/-- The exits of `push.loop6`: the function's returns,
-by the postcondition of `PushStmt`. -/
-@[fsym_inv] def push.loop6.post (p0 : Ptr) (p1 : Ptr) (v' : BitVec 32) (xs' : List (BitVec 32)) (s0 : pushLocals) (r : pushExit × pushLocals) : FAssn :=
-  match r.1 with
-  | .ret => ((Stack p0 (v' :: xs')).sep plain)
-  | _ => ⟪False⟫
 
 end Retry
