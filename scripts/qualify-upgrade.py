@@ -411,6 +411,14 @@ def check_record(path, before=None, after=None, root=ROOT, coverage=ROOT / 'scri
     return problems
 
 
+def absent_modules(record, root=ROOT):
+    """The proof modules a record's obligations name that `root` does not have. Results are about
+    the revision they ran on (`git_head`), so this is no problem of the record; it is not evidence
+    about the present proofs either."""
+    return sorted({m for o in record['obligations'] for m in o['scope'].get('modules', [])
+                   if not (root / (m.replace('.', '/') + '.lean')).is_file()})
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
@@ -470,6 +478,8 @@ def main(argv=None):
     excluded = sorted(oid for oid, r in record['results'].items() if r.get('status') == NOT_APPLICABLE)
     print(f'{args.record}: all upgrade obligations have passing results' +
           (f' ({len(excluded)} not applicable: {", ".join(excluded)})' if excluded else ''))
+    if absent := absent_modules(record):
+        print(f'note: the results are about older revisions; this tree has no {", ".join(absent)}')
     return 0
 
 

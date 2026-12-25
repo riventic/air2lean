@@ -425,15 +425,18 @@ class GraphTests(unittest.TestCase):
         open_, musl = ({'semantics': 'libm-contract', 'implementation': i, 'targets': ['x86_64-linux'],
                          'correspondence': 'model'} for i in ('open', 'musl'))
         extra = [self.node('Zig.LibmContract', 'ZigLean.Float.LibmContract', ['Zig.Float.add']),
-                 self.node('Zig.PlatformLibm', 'ZigLean.Float.PlatformLibm', ['Zig.LibmContract'])]
+                 self.node('Zig.PlatformLibm', 'ZigLean.Float.PlatformLibm', ['Zig.LibmContract']),
+                 self.node('Zig.LibmMono', 'ZigLean.Float.LibmMono', ['Zig.Float.add'])]
         for dependency, entry, label in [
-                ('Zig.LibmContract', open_, 'libm-contract@open'), ('Zig.PlatformLibm', musl, 'libm-contract@musl')]:
+                ('Zig.LibmContract', open_, 'libm-contract@open'), ('Zig.LibmMono', open_, 'libm-contract@open'),
+                ('Zig.PlatformLibm', musl, 'libm-contract@musl')]:
             report = self.report(self.raw([('spec', [dependency])], extra), self.labels(spec=entry))
             self.assertEqual(report['status'], 'pass', report['violations'])
             self.assertEqual(report['float_semantics']['labels'], {label: 1})
             record = next(t for t in report['theorems'] if t['name'] == 'spec')['float_semantics']
             self.assertEqual(record, dict(entry, scope='stated', label=label, binary_correspondence='not_claimed'))
-        for dependency, entry in [('Zig.LibmContract', IEEE), ('Zig.PlatformLibm', IEEE), ('Zig.Float.add', open_),
+        for dependency, entry in [('Zig.LibmContract', IEEE), ('Zig.LibmMono', IEEE), ('Zig.PlatformLibm', IEEE),
+                                  ('Zig.Float.add', open_),
                                   ('Zig.LibmContract', musl), ('Zig.PlatformLibm', open_)]:
             with self.subTest(dependency=dependency, entry=entry):
                 report = self.report(self.raw([('spec', [dependency])], extra), self.labels(spec=entry))

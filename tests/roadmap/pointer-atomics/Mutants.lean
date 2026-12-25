@@ -23,7 +23,7 @@ open Zig Atomics.PtrPublish
 /-- The producer, publishing the node with a relaxed store. -/
 def relaxedProducer (slot : Zig.Ptr) : Zig.ConcM Tgt Unit :=
   ((do
-    match ← Zig.callMC (Zig.Allocator.create ⟨⟩ 4 4) with
+    match ← Zig.callSharedC (Zig.Allocator.create ⟨⟩ 4 4) with
     | .error _ => pure ()
     | .ok n =>
       Zig.store (α := BitVec 32) 4 n (42 : BitVec 32)
@@ -44,12 +44,12 @@ def earlyFree : Zig.ConcM Tgt (BitVec 32) := do
       let r ← ((match ← Zig.atomicLoadPtrC (Option Zig.Ptr) .acquire 8 slot with
         | some p => do
           let v ← Zig.load (BitVec 32) 4 p
-          Zig.callMC (Zig.Allocator.destroy ⟨⟩ 4 p)
+          Zig.callSharedC (Zig.Allocator.destroy ⟨⟩ 4 p)
           pure v
         | none => pure 0) : Zig.CM Tgt Unit (BitVec 32))
       Zig.joinC h
       ((match ← Zig.atomicLoadPtrC (Option Zig.Ptr) .relaxed 8 slot with
-        | some p => Zig.callMC (Zig.Allocator.destroy ⟨⟩ 4 p)
+        | some p => Zig.callSharedC (Zig.Allocator.destroy ⟨⟩ 4 p)
         | none => pure ()) : Zig.CM Tgt Unit Unit)
       pure r) : Zig.CM Tgt Unit (BitVec 32)).run' ()
   Zig.free slot

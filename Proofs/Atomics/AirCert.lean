@@ -32,15 +32,15 @@ generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 stays trusted:
 
 * `atomic.Value(u32).init` trusted-Canon: none
-* `atomics.mpRelAcq` trusted-Canon: forwardReadOnlyCopies
-* `atomics.mpRelaxed` trusted-Canon: forwardReadOnlyCopies
+* `atomics.mpRelAcq` trusted-Canon: none
+* `atomics.mpRelaxed` trusted-Canon: none
 * `atomics.mpWriter` trusted-Canon: none
 * `atomics.mpWriterRelaxed` trusted-Canon: none
 * `atomics.push` trusted-Canon: none
 * `atomics.sb` trusted-Canon: none
-* `atomics.sbRelaxed` trusted-Canon: forwardReadOnlyCopies
-* `atomics.stackPush` trusted-Canon: forwardReadOnlyCopies
-* `atomics.twoPlusTwoW` trusted-Canon: forwardReadOnlyCopies
+* `atomics.sbRelaxed` trusted-Canon: none
+* `atomics.stackPush` trusted-Canon: none
+* `atomics.twoPlusTwoW` trusted-Canon: none
 * `atomics.ww` trusted-Canon: none
 
 The rewrites below are bound only up to `≼` (`CanonCertificate.boundRel`). A run that

@@ -322,19 +322,8 @@ private theorem mul_exact {x y : Float .f32} {a b : Rat} (hx : x.toRat? = some a
 /-- An `f32` has magnitude below `2 ^ 128`. -/
 private theorem f32_abs_lt {x : Float .f32} {a : Rat} (hx : x.toRat? = some a) :
     -(2 : Rat) ^ (128 : Int) ≤ a ∧ a ≤ (2 : Rat) ^ (128 : Int) := by
-  obtain ⟨s, m, e, hc, rfl⟩ := exists_finite_of_toRat? hx
-  have hm := classify_mantissa_lt hc
-  obtain ⟨-, he, -⟩ := classify_finite_range hc
-  have h : finiteToRat false m e ≤ (2 : Rat) ^ (128 : Int) := by
-    have e1 : (2 : Rat) ^ (128 : Int) = finiteToRat false (2 ^ 24) 104 := by decide +kernel
-    rw [e1]
-    apply finiteToRat_false_le
-    simp only [FloatFmt.emax, FloatFmt.prec, FloatFmt.bias, FloatFmt.fracBits, FloatFmt.expBits] at he hm
-    refine Nat.mul_le_mul (Nat.le_of_lt hm) (Nat.pow_le_pow_right (by decide) (by omega))
-  have h0 := finiteToRat_nonneg m e
-  cases s
-  · constructor <;> grind
-  · rw [finiteToRat_true]; constructor <;> grind
+  have h := Float.toRat?_range hx
+  rwa [show FloatFmt.f32.emax + 1 = 128 from rfl] at h
 
 /-- `fmaf`'s `f64` sum: finite, and a faithful rounding of `a·b + c`. -/
 private theorem fmaf_sum {x y z : Float .f32} {a b c : Rat} (hx : x.toRat? = some a)
