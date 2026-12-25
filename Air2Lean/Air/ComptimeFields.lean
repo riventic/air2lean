@@ -122,6 +122,11 @@ private partial def Ctx.rewrite (cx : Ctx) (j : Json) : Except String Json := do
     | _, _ => return out
   | j => return j
 
+/-- A projection step (`docs/air-json.md` §Projections) over the runtime fields of its type. -/
+private def step (marks : Marks) (j : Json) : Except String Json := do
+  let some idx := nat? j "field" | return j
+  return j.setObjVal! "field" (.num (← runtimeIndex "projections" (marks.of (nat? j "ty")) idx))
+
 /-- The file over the runtime fields of its types. -/
 def erase (j : Json) : Except String Json := do
   let .ok (.arr types) := j.getObjVal? "types" | return j
@@ -136,6 +141,11 @@ def erase (j : Json) : Except String Json := do
   let mut out := j.setObjVal! "types" (.arr kept)
   for k in ["types", "globals", "body"] do
     if let .ok v := out.getObjVal? k then out := out.setObjVal! k (← cx.rewrite v)
+  if let .ok (.arr ps) := out.getObjVal? "projections" then
+    let ps ← ps.mapM fun p => do
+      let .ok (.arr path) := p.getObjVal? "path" | return p
+      return p.setObjVal! "path" (.arr (← path.mapM (step marks)))
+    out := out.setObjVal! "projections" (.arr ps)
   return out
 
 end Air2Lean.ComptimeFields

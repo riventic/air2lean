@@ -74,6 +74,7 @@ additive `unchecked_ib`, `src` and `dbg_stmt` `column` fields.
 | `externs` | the extern functions the body calls (§Extern calls), one entry per symbol, in first-call order. Missing if the body calls none. |
 | `globals` | the globals that pointer constants point into (§Global). A global ID is an index into this array. Missing if the function has no pointer constant (schema 6). |
 | `types` | type table. A type ID is an index into this array. Each type is listed once. |
+| `projections` | how each constant pointer at a nonzero offset, or with a projected base, got its offset (§Projections). Additive (no schema change); missing if there is none. The translator rejects a nonzero offset without an entry; AIR golden comparison (`scripts/normalize-air.py`) ignores the table. |
 
 The reader rejects cyclic value types (pointer recursion is allowed), out-of-range type IDs,
 SSA uses before their definition or outside their lexical body, and malformed constant
@@ -96,7 +97,7 @@ contract in prose.
 
 | Object | Required keys | Optional keys |
 |---|---|---|
-| file | `schema`, `zig_version`, `target_endian`, `profile`, `name`, `params`, `noalias`, `ret`, `body`, `types` | `globals`, `module`¹, `src`, `instance_key`, `export`, `externs`, `unchecked_ib`, `err_trace` or `err_trace_unresolved: true` (§Error return trace) |
+| file | `schema`, `zig_version`, `target_endian`, `profile`, `name`, `params`, `noalias`, `ret`, `body`, `types` | `globals`, `module`¹, `src`, `instance_key`, `export`, `externs`, `unchecked_ib`, `projections`, `err_trace` or `err_trace_unresolved: true` (§Error return trace) |
 | `profile` | All [profile fields](profiles.md) shown above except the two linkage fields | Older exports may omit `link_libc` or `link_mode`. The checker requires both for opaque math calls. |
 | every type | `k` | `abi_size`, `abi_align` |
 | `int` / `float` | `signed`, `bits` / `bits` | — |
@@ -114,6 +115,8 @@ contract in prose.
 | unsupported instruction | `id`, `tag`, `unsupported: true` | `ty` |
 | `Ref` | exactly one form of §Ref with its keys (`ty` for every constant form) | `module`¹, `comptime_fn`, `comptime_fn_module`, `instance_key`, `comptime_fn_instance_key` (`func`), `utag` (`uval`) |
 | pointer constant target | `off` and one of `global`, `null: true`, `unsupported` | `payload_base: true` (with `global`) |
+| projection | `global`, `off`, `path`, `tail` | — |
+| projection step | `off`, `ty` and one of `field`, `payload: true` | — |
 | shuffle lane | one of `a`, `b`, `u: true`, `v` | — |
 | switch case | `items`, `ranges`, `body` | — |
 | asm operand | `constraint`, `name` | `ref` |
@@ -378,6 +381,24 @@ writes `"unsupported": true`) stays rejected. 0.14.1 has no such tag: it writes 
 `try_ptr` and `try_ptr_cold` use one `args` operand (the pointer to the error union) and
 `body` for the error branch. The instruction's `ty` is the payload pointer type. On
 success they return that payload's address without reading or copying its bytes.
+
+### Projections
+
+The compiler keeps a constant pointer as a chain: a global, the projections of its base (a struct or tuple field, a union member, `ptr` or `len` of a slice, an optional or error-union payload) and byte offsets between them. The exporter adds these up to the constant's `off`. `projections`, written after `types`, has the terms, one entry per distinct constant:
+
+```json
+{"global": 0, "off": 16, "path": [{"off": 12, "ty": 4, "field": 0}, {"off": 0, "ty": 2, "field": 1}], "tail": 0}
+```
+
+is `&items[1].s.len` on wasm32, with `items: [2]struct { s: []const u8, n: usize }`: 12 bytes to item 1, field 0 (`s`) of the struct 4 at 0, and field 1 (`len`) of the slice 2 at 4.
+
+| Field | Meaning |
+|---|---|
+| `global`, `off` | the constant's (§Ref) |
+| `path` | the steps from the global's address, the outermost first. A step goes `off` bytes on, to a value of the type `ty`, and from there to its field `field` (the declared index; a slice has `ptr` 0 and `len` 1) or to its payload (`payload: true`). |
+| `tail` | the bytes after the last step (an array item, a pointer cast) |
+
+The translator recomputes `off` from its own layouts, the ones that its loads and stores use (`Check.checkProjections`), and rejects a difference, a step without an offset in the model, and a constant at a nonzero offset without an entry. The byte offsets between the steps are the compiler's (Sema folds `&a[i]` into them), so they stay trusted, like every other number in the file. The types of the steps come last in `types`: the table changes no type ID.
 
 ## Error table
 
