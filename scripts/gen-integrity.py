@@ -630,9 +630,11 @@ FIXTURES = [
      ["--namespace", ns, "--prefix", f"{src}.",
       "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/{reg}.json")], "exact")
     for ns, air, src, reg in (
+        ("EnvStd14", "air/0.14.1", "std_io15", "std14"),
         ("EnvStd15", "air/0.15.2", "std_io15", "std15"),
         ("EnvStd16", "air/0.16.0", "std_io16", "std16"),
         ("EnvStd17", "air/0.17.1", "std_io16", "std17"),
+        ("EnvStdA64v14", "air-a64/0.14.1", "std_io15", "a64-std14"),
         ("EnvStdA64v15", "air-a64/0.15.2", "std_io15", "a64-std15"),
         ("EnvStdA64v16", "air-a64/0.16.0", "std_io16", "a64-std16"),
         ("EnvStdA64v17", "air-a64/0.17.1", "std_io16", "a64-std17"),

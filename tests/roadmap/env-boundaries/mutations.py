@@ -10,9 +10,9 @@
   `close`, a write that makes no progress or reports more than it was given, a monotonic clock that
   runs backwards, an error outside the allowed list). `WriteAll.lean` must then fail in the
   declarations that state the violated field, not elsewhere.
-- `std` mutants change the retained translation of real std I/O (`expected/EnvStd15.lean`,
-  `expected/EnvStd17.lean`, `expected/EnvWriter17.lean`, `expected/EnvThr17.lean`,
-  `expected/EnvThrConc17.lean`): the proofs about that generated code (`PROOFS`) must fail in the theorems that walk the changed function.
+- `std` mutants change the retained translation of real std I/O (`expected/<NS>.lean` for the
+  namespaces of `PROOFS`): the proofs about that generated code must fail in the theorems that walk
+  the changed function.
 - `shared` mutants change the concrete start state of `EnvStdIo.lean` so that a hypothesis of the
   client theorems is false there: `FileClose/EnvStd15.lean` must fail in the theorems that run the
   clients from it.
@@ -32,11 +32,14 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 
 CLIENT = HERE / "WriteAll.lean"
 GEN = {ns: HERE / f"expected/{ns}.lean"
-       for ns in ("EnvStd15", "EnvStd16", "EnvStd17", "EnvWriter16", "EnvWriter17", "EnvThr17",
+       for ns in ("EnvStd14", "EnvStd15", "EnvStd16", "EnvStd17", "EnvStdA64v14", "EnvStdA64v15",
+                  "EnvStdA64v16", "EnvStdA64v17", "EnvWriter16", "EnvWriter17", "EnvThr17",
                   "EnvThrConc17")}
 # The proofs about each mutated translation (EnvStd16's and EnvWriter16's proofs are the 0.17.1
 # ones renamed).
-PROOFS = {"EnvStd15": HERE / "FileClose/EnvStd15.lean", "EnvStd17": HERE / "ReadClose/EnvStd17.lean",
+PROOFS = {**{ns: HERE / f"FileClose/{ns}.lean"
+             for ns in ("EnvStd14", "EnvStd15", "EnvStdA64v14", "EnvStdA64v15")},
+          **{ns: HERE / f"ReadClose/{ns}.lean" for ns in ("EnvStd17", "EnvStdA64v16", "EnvStdA64v17")},
           "EnvWriter17": HERE / "Writer/EnvWriter17.lean",
           "EnvThr17": HERE / "ThrFile/EnvThr17.lean",
           "EnvThrConc17": HERE / "ThrFile/EnvThrConc17.lean"}
@@ -69,8 +72,29 @@ CLIENT_MUTANTS = {
     ], ["mem_allErrors"]),
 }
 
+# Both clients of `std_io15.zig` return without closing the handle.
+FILE_CLOSE_SKIPPED = ([
+    ("let _i8 ← Zig.callM (fs_File_close p0)", "let _i8 ← pure ()"),
+    ("let _i3 ← Zig.callM (fs_File_close p0)", "let _i3 ← pure ()"),
+], ["writeAllClose_exact", "readAllClose_exact"])
+# `readClose` returns without closing the handle.
+READ_CLOSE_SKIPPED = ([
+    ("let _i3 ← Zig.callM (Io_Threaded_closeFd p0)", "let _i3 ← pure ()"),
+], ["readClose_exact"])
+
 # std: name -> (translation, edits, theorems of its `PROOFS` file that must fail). Each `old` occurs once.
 STD_MUTANTS = {
+    # The other version's and target's translations: their proofs are about their own code.
+    "file-close-skipped-014": ("EnvStd14", *FILE_CLOSE_SKIPPED),
+    "file-close-skipped-a64-014": ("EnvStdA64v14", *FILE_CLOSE_SKIPPED),
+    "file-close-skipped-a64-015": ("EnvStdA64v15", *FILE_CLOSE_SKIPPED),
+    "read-close-skipped-a64-016": ("EnvStdA64v16", *READ_CLOSE_SKIPPED),
+    "read-close-skipped-a64-017": ("EnvStdA64v17", *READ_CLOSE_SKIPPED),
+    # 0.14.1's `posix.write`, whose switch differs, reports ENOSPC as another error.
+    "write-nospace-renamed-014": ("EnvStd14", [
+        ("pure (.ret (.error \"NoSpaceLeft\" : Except Zig.ErrName (BitVec 64)))",
+         "pure (.ret (.error \"DiskQuota\" : Except Zig.ErrName (BitVec 64)))"),
+    ], ["writeAllClose_exact"]),
     # `writeAll` advances by one byte instead of the bytes the write reported.
     "write-all-advances-one-byte": ("EnvStd15", [
         ("let i38 ← Zig.add false i13 v34", "let i38 ← Zig.add false i13 (1 : BitVec 64)"),
@@ -102,10 +126,7 @@ STD_MUTANTS = {
         ("let i36 ← pure ((.error i35) : Except Zig.ErrName (BitVec 64))",
          "let i36 ← pure ((.ok i14) : Except Zig.ErrName (BitVec 64))"),
     ], ["readAllClose_exact"]),
-    # `readClose` returns without closing the handle.
-    "read-close-skipped": ("EnvStd17", [
-        ("let _i3 ← Zig.callM (Io_Threaded_closeFd p0)", "let _i3 ← pure ()"),
-    ], ["readClose_exact"]),
+    "read-close-skipped": ("EnvStd17", *READ_CLOSE_SKIPPED),
     # `posix.read` reports EAGAIN as another error.
     "read-wouldblock-renamed": ("EnvStd17", [
         ("pure (.ret (.error \"WouldBlock\" : Except Zig.ErrName (BitVec 64)))",

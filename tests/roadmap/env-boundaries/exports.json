@@ -4,7 +4,7 @@
       "out": "air/{version}",
       "source": "std_io15.zig",
       "filter": "std_io15.,fs.File.,posix.,os.linux.",
-      "versions": ["0.15.2"],
+      "versions": ["0.15.2", "0.14.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "closure": ["std_io15.writeAllClose", "std_io15.readAllClose"],
       "stop": ["os.linux.read", "os.linux.write", "os.linux.close", "debug.FullPanic(*", "debug.defaultPanic"]
@@ -40,7 +40,7 @@
       "out": "air-a64/{version}",
       "source": "std_io15.zig",
       "filter": "std_io15.,fs.File.,posix.,os.linux.",
-      "versions": ["0.15.2"],
+      "versions": ["0.15.2", "0.14.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu", "-mcpu=baseline"],
       "closure": ["std_io15.writeAllClose", "std_io15.readAllClose"],
       "stop": ["os.linux.read", "os.linux.write", "os.linux.close", "debug.FullPanic(*", "debug.defaultPanic"]
