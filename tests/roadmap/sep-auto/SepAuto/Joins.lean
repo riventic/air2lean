@@ -106,6 +106,19 @@ theorem tell_spec (p : Ptr) (v w : BitVec 64) (b c : Bool) :
   unfold tell
   fsym
 
+/-- A flag that a branch sets: the test of it leaves one path, whose facts hold from there. -/
+def flagged (p : Ptr) (n : BitVec 64) (c : Bool) : MemM (BitVec 64) := do
+  let big ← if 5 < n.toNat then pure true else do Zig.store (α := BitVec 64) 8 p n; pure false
+  if c then Zig.store (α := BitVec 64) 8 (p.add 8) 0
+  if big then pure 0 else Zig.load (BitVec 64) 8 p
+
+theorem flagged_spec (p : Ptr) (n w : BitVec 64) (c : Bool) :
+    FTotalTriple (up (pts p 8 (0 : BitVec 64)) ⋆ up (pts (p.add 8) 8 w)) (flagged p n c)
+      (fun r => FAssn.ex fun w' : BitVec 64 => FAssn.ex fun x : BitVec 64 =>
+        ⟪r.toNat ≤ 5⟫ ⋆ (up (pts p 8 x) ⋆ up (pts (p.add 8) 8 w'))) := by
+  unfold flagged
+  fsym
+
 /-- The state after the join is not the rule's for any one value: the step takes each path's. -/
 theorem step_per_path (A : Nat → FAssn) (x y z : MemM Unit) (b c : Bool)
     (hx : FTotalTriple (A 0) x (fun _ => A 1)) (hy : FTotalTriple (A 0) y (fun _ => A 2))
