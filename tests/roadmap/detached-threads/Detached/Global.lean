@@ -100,15 +100,15 @@ def proto : Proto Tgt Gh where
   strict := true
 
 /-- No handle is left: each thread is joined or detached. -/
-def Consumed (m : Mem) : Prop := ∀ r ∈ m.threads, r.joined = true
+def NoHandle (m : Mem) : Prop := ∀ r ∈ m.threads, r.joined = true
 
 /-- `main`'s post: the result, and the worker's handle consumed by the detach; the worker may run
 on. -/
 def QM (v : BitVec 32) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  v = 7 ∧ proto.MainEnd G m ∧ Consumed m ∧ m.threads[1]? = some Rd
+  v = 7 ∧ proto.MainEnd G m ∧ NoHandle m ∧ m.threads[1]? = some Rd
 
 /-- Every thread record is consumed: `main`'s own, and the detached worker's. -/
-theorem consumed_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) : Consumed m := by
+theorem noHandle_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) : NoHandle m := by
   intro r hr
   obtain ⟨i, hi, rfl⟩ := Array.getElem_of_mem hr
   have hget := Array.getElem?_eq_getElem hi
@@ -270,7 +270,7 @@ theorem main_spec (σ : Placement) (v : BitVec 32) (n : Nat) :
       exact hn₁ u (by unfold ThreadId at *; omega)
   -- The worker runs on with `slot`: `main` ends with the invariant.
   refine WP.pure' ⟨rfl, .inr ⟨⟨.post rM, ⟨?_, fun u r d hu => ?_, hs⟩, .inl ⟨rM, rfl⟩⟩,
-    fun _ => .inl (consumed_of hs)⟩, consumed_of hs, ?_⟩
+    fun _ => .inl (noHandle_of hs)⟩, noHandle_of hs, ?_⟩
   · obtain ⟨rO₁, ho₁⟩ := hi₁.own
     have hf' := FOwned.fork (r₁ := rM) (r₂ := rK) (ho₁.current 0)
       (by show 0 < m₁.threads.size; rw [hs₁]; decide) (by simp only [hg₁]; rfl) hd hf
@@ -313,7 +313,7 @@ detach (`released`: no join edge). -/
 theorem detachGlobal_result (env : Env) (henv : env.spawn = .available) {σ : Placement} {v r : BitVec 32}
     {fuel : Nat} {o : Nat → Nat} {m : Mem}
     (h : (Sched.run env dispatch fuel o (detachGlobal v) (mem0 σ)).run = some (.ok (r, m))) :
-    r = 7 ∧ Consumed m ∧ m.threads[1]? = some Rd :=
+    r = 7 ∧ NoHandle m ∧ m.threads[1]? = some Rd :=
   let ⟨_, _, hv, _, hj, h1⟩ := (detachGlobal_run env henv h).1 r m rfl
   ⟨hv, hj, h1⟩
 

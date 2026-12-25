@@ -124,17 +124,17 @@ def proto : Proto Tgt Gh where
   strict := true
 
 /-- No handle is left: each thread is joined or detached. -/
-def Consumed (m : Mem) : Prop := ∀ r ∈ m.threads, r.joined = true
+def NoHandle (m : Mem) : Prop := ∀ r ∈ m.threads, r.joined = true
 
 /-- `main`'s post: the result, and the worker's handle consumed by the detach; the worker may run
 on. -/
 def QM (v : BitVec 32) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  v = 7 ∧ proto.MainEnd G m ∧ Consumed m ∧ m.threads[1]? = some Rd
+  v = 7 ∧ proto.MainEnd G m ∧ NoHandle m ∧ m.threads[1]? = some Rd
 
 /-! ## Facts of the invariant -/
 
 /-- Every thread record is consumed: `main`'s own, and the detached worker's. -/
-theorem consumed_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) : Consumed m := by
+theorem noHandle_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) : NoHandle m := by
   intro r hr
   obtain ⟨i, hi, rfl⟩ := Array.getElem_of_mem hr
   have hget := Array.getElem?_eq_getElem hi
@@ -154,16 +154,16 @@ the walks are `fsym`'s (`dispatch_spec`, `main_spec`). -/
 def G0 : ThreadId → Gh := fun u => if u = 0 then .pre rnil else .none
 
 /-- Every thread record is consumed, also after a stop (only `current` changes). -/
-theorem consumed_cur {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) {c : ThreadId} :
-    Consumed { m with current := c } :=
-  consumed_of (hi : Inv G m).shape
+theorem noHandle_cur {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) {c : ThreadId} :
+    NoHandle { m with current := c } :=
+  noHandle_of (hi : Inv G m).shape
 
 /-- `main` ends after its last stop: the worker keeps the protocol with its buffer. -/
 theorem end_cur {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) (hg : G 0 = .post)
     {c : ThreadId} : proto.MainEnd G { m with current := c } :=
   .inr ⟨⟨.post, by
     rw [← hg, upd_same]; exact ⟨(hi : Inv G m).own.current c, (hi : Inv G m).shape⟩, .inl rfl⟩,
-    fun _ => .inl (consumed_cur hi)⟩
+    fun _ => .inl (noHandle_cur hi)⟩
 
 /-- The worker is thread 1 and owns its buffer. -/
 theorem kid_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r : Res} {p : Ptr}
@@ -289,7 +289,7 @@ theorem main_spec (n : Nat) : proto.WP 0 mainRun QM G0 ({} : Mem) n := by
   have hth : ({} : Mem).threads = #[{ spawner := 0, joined := true }] := rfl
   have he : FAssn.emp rnil := ⟨rfl, rfl, rfl⟩
   unfold mainRun main
-  fsym [inv_start, inv_spawn, inv_post, consumed_cur, end_cur, QM, Buf]
+  fsym [inv_start, inv_spawn, inv_post, noHandle_cur, end_cur, QM, Buf]
 
 /-! ## Over all schedules -/
 
@@ -311,7 +311,7 @@ theorem worker_safe (env : Env) (henv : env.spawn = .available) (fuel : Nat) (o 
 join edge). -/
 theorem worker_result (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat} {v : BitVec 32} {m : Mem}
     (h : (Sched.run env dispatch fuel o mainRun {}).run = some (.ok (v, m))) :
-    v = 7 ∧ Consumed m ∧ m.threads[1]? = some Rd :=
+    v = 7 ∧ NoHandle m ∧ m.threads[1]? = some Rd :=
   let ⟨_, _, hv, _, hj, h1⟩ := (worker_run env henv h).1 v m rfl
   ⟨hv, hj, h1⟩
 
