@@ -2324,8 +2324,8 @@
           "anchor": "an unconsumed future was not reported"
         },
         {
-          "path": "tests/roadmap/futures/Futures/Runtime.lean",
-          "anchor": "a future was consumed by another thread"
+          "path": "tests/roadmap/futures/Futures/Proofs.lean",
+          "anchor": "theorem join_foreign_illegal"
         },
         {
           "path": "tests/roadmap/futures/Futures/Runtime.lean",
