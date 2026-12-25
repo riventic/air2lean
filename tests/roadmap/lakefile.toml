@@ -26,6 +26,12 @@ globs = ["AllocArena.+", "ArenaObstruction", "ArenaSpec", "ArenaSpec.+", "ArenaS
          "ArenaSpecMacos", "ArenaSpecMacos.+",
          "HeaderMixCX", "HeaderTagCX"]
 
+# M01: a program's own allocator, a byte budget over any child (alloc-budget/README.md).
+[[lean_lib]]
+name = "AllocBudget"
+srcDir = "alloc-budget"
+globs = ["AllocBudget.+"]
+
 [[lean_lib]]
 name = "AllocFba"
 srcDir = "alloc-fba"
@@ -43,6 +49,12 @@ srcDir = "alloc-translated"
 globs = ["AllocTranslated.+", "KernelBytes", "ListsPage", "PageAlign", "PageAlloc", "PageAllocMacos",
          "PageConc", "PageConcMacos", "PageCreation", "PageEdge", "PageObstruction", "PageSpec",
          "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok"]
+
+# P09: wrappers of one child whose state the generator writes (alloc-wrappers/README.md).
+[[lean_lib]]
+name = "AllocWrappers"
+srcDir = "alloc-wrappers"
+globs = ["AllocWrappers.+"]
 
 # M03: the compiled runner of the translated PageAllocator's requests above 1 MiB
 # (alloc-translated/AllocTranslated/Large.lean, built and run by alloc-translated/check.sh in a
@@ -261,6 +273,15 @@ globs = ["StoreBuffer.+"]
 name = "CPtrArith"
 srcDir = "c-ptr-arith"
 globs = ["CPtrArith.+"]
+
+# The C-ABI conversion at a bound extern call (extern-abi/check.sh, X01): the retained 0.17.1
+# translations of translate-c's Zig with Zig's libc (ExternAbi.Gen; ExternAbi.Order: qsort, qsort_r
+# and bsearch with the program's comparators), their evaluation and the proofs of qsort's comparator
+# call.
+[[lean_lib]]
+name = "ExternAbi"
+srcDir = "extern-abi"
+globs = ["ExternAbi.+"]
 
 # C13: `Sched.progress` without each of its conditions, the futex wait that returns without a wake,
 # the load that never sees a store, and the turns that nobody makes (fair-progress/check.sh). No translation: programs of the model.

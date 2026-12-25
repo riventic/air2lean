@@ -2,7 +2,7 @@ import AllocFba.Admission
 import AllocFba.Threads
 import Proofs.Lists.Append
 import ZigLean.Sep.Alloc.AllocBridge
-import ZigLean.Sep.Core.WitnessStart
+import ZigLean.Sep.Iface.StartGlobals
 import ZigLean.Witness
 
 /-!
@@ -28,8 +28,8 @@ precondition are met by a concrete program and memory, so the theorems are not v
   words, the buffer's region and claim, half of the buffer's extent lent off its authority), the
   fee and the list's unspent fee (each half of the new epoch's token: `FAllocInv.fee` is
   `epFee`), the list (`alist` of `[]`, whose items pointer is the header's own block) and the
-  vtable (`vtR_intro`); the rest joins the frame (`FAdmit.Start.frame`). The buffer's region view
-  and its bound close by `fsym_entail` (`AllocFba.FBA.start_parts`).
+  vtable (`gblock_vtR`); the rest joins the frame (`FAdmit.Start.frame`). The struct and its buffer
+  are the creation precondition by `AllocFba.FBA.start_parts`.
 * **A grant of the real allocator** (`granted_admissible`): a precondition that holds a grant is
   reached by running the allocator. The start is stated with `end_index = 0` and the buffer's
   address a multiple of 8 (`start_admissible_at`; `start_admissible` forgets both), `alloc` of
@@ -81,36 +81,21 @@ theorem env_runs : CVTable.env (Lists.Alloc.env env0) fns = CVTable.ofRaw AllocF
 
 /-! ## The globals -/
 
-/-- The vtable. -/
-def bs2 : Array Byte :=
-  Enc.encode fns.alloc ++ Enc.encode fns.resize ++ Enc.encode fns.remap ++ Enc.encode fns.free
 /-- The header of an empty list whose items pointer is the header's own block. -/
 def bs3 : Array Byte := Enc.encode (Lists.Append.hdrVal hdr 0 0)
 
-theorem bs2_size : bs2.size = 32 := by decide +kernel
 theorem bs3_size : bs3.size = 32 := by decide +kernel
 
 theorem bs3_decode : Enc.decode bs3 = pure (Lists.Append.hdrVal hdr 0 0) := result_eq _ (by decide +kernel)
-theorem bs2_decode : ∀ i (hi : i < fns.toList.length),
-    Enc.decode (bs2.extract (8 * i) (8 * i + 8)) = pure fns.toList[i] := by
-  intro i hi
-  simp only [VTableFns.toList, List.length_cons, List.length_nil] at hi
-  match i, hi with
-  | 0, _ => simp only [VTableFns.toList, List.getElem_cons_zero]; exact result_eq _ (by decide +kernel)
-  | 1, _ => simp only [VTableFns.toList, List.getElem_cons_succ, List.getElem_cons_zero]
-            exact result_eq _ (by decide +kernel)
-  | 2, _ => simp only [VTableFns.toList, List.getElem_cons_succ, List.getElem_cons_zero]
-            exact result_eq _ (by decide +kernel)
-  | 3, _ => simp only [VTableFns.toList, List.getElem_cons_succ, List.getElem_cons_zero]
-            exact result_eq _ (by decide +kernel)
 
 /-- The program's globals: the allocator struct, its buffer, the vtable (a `const`), the list
 header. -/
 def gs : List (Array Byte × Nat × BlockKind) :=
-  [(struct0, 8, .global), (Array.replicate 16 .undef, 8, .global), (bs2, 8, .constGlobal), (bs3, 8, .global)]
+  [(struct0, 8, .global), (Array.replicate 16 .undef, 8, .global), (vtableBytes fns.toList, 8, .constGlobal),
+    (bs3, 8, .global)]
 
 theorem fit : Mem.GlobalsFit gs := by
-  unfold Mem.GlobalsFit; simp [gs, struct0_size, bs2_size, bs3_size]
+  unfold Mem.GlobalsFit; simp [gs, struct0_size, vtableBytes_size, VTableFns.toList, bs3_size]
 
 theorem lo : ∀ g ∈ gs, g.2.2.mappedLo = 0 := by simp [gs, BlockKind.mappedLo]
 
@@ -131,9 +116,9 @@ theorem header_parts (I : FAllocInv) (φ : Frac) (A3 : Nat) (h3 : A3 % 8 = 0) {r
   exact ⟨A3, 32, .global, bs3, by simpa [hdr] using h3, bs3_size, bs3_decode, hb, by decide⟩
 
 /-- What is left of the start resources besides the precondition (it joins the frame). -/
-def left (A2 : Nat) : FAssn :=
-  startRest ⋆ (up (bytesAt vtp A2 32 .constGlobal bs2) ⋆ (known 2 A2 ⋆ (bext 2 32 .constGlobal ⋆
-    (bext 3 32 .global ⋆ (bclaim 3 0 32 ⋆ bclaim 2 0 32)))))
+def left : FAssn :=
+  startRest ⋆ (gblock 2 (vtableBytes fns.toList) 8 .constGlobal ⋆
+    (bext 3 32 .global ⋆ (bclaim 3 0 32 ⋆ bclaim 2 0 32)))
 
 /-- The allocator at the start of the epoch `0` of the ledger `γ`. -/
 abbrev I0 (A1 γ : Nat) : FAllocInv := finv ctx (B A1) γ 0
@@ -158,39 +143,39 @@ the epoch's token), an empty list, the vtable. -/
 theorem start_admissible_at : ∃ A1 γ, FAdmit.Start (startPreAt A1 γ ⋆ plain) := by
   have h := (FAdmit.Start.init_claims Placement.fresh gs fit lo).mono fun _ h =>
     ac_cast h (Q := (globals gs ⋆ gclaims gs) ⋆ plain) (by ac_rfl)
-  simp only [globals, gclaims, gs, List.length_cons, List.length_nil, sepN, gblock, gext,
-    List.getElem?_cons_succ, List.getElem?_cons_zero, Nat.reduceAdd, struct0_size, bs2_size, bs3_size,
-    Array.size_replicate, sep_ex_eq, sep_ex_eq_right] at h
-  simp only [Nat.reduceLT, ↓reduceIte, true_implies, Zig.sep_emp_eq] at h
-  obtain ⟨A0, h⟩ := FAdmit.Start.ex h
-  obtain ⟨A1, h⟩ := FAdmit.Start.ex h
-  obtain ⟨A2, h⟩ := FAdmit.Start.ex h
-  obtain ⟨A3, h⟩ := FAdmit.Start.ex h
-  -- the ledger is new: its name `γ` comes out of the update
-  suffices hs : FAdmit.Start ((FAssn.ex fun γ => startPreAt A1 γ ⋆ left A2) ⋆ plain) by
-    rw [sep_ex_eq] at hs
+  simp only [globals, gclaims, gs, List.length_cons, List.length_nil, sepN, List.getElem?_cons_succ,
+    List.getElem?_cons_zero, Nat.reduceAdd, struct0_size, bs3_size, vtableBytes_size, VTableFns.toList,
+    Nat.reduceMul, Array.size_replicate, Zig.sep_emp_eq] at h
+  -- the buffer's address `A1` and the new ledger's name `γ` come out of the update
+  suffices hs : FAdmit.Start ((FAssn.ex fun A1 => FAssn.ex fun γ => startPreAt A1 γ ⋆ left) ⋆ plain) by
+    simp only [sep_ex_eq] at hs
+    obtain ⟨A1, hs⟩ := FAdmit.Start.ex hs
     obtain ⟨γ, hs⟩ := FAdmit.Start.ex hs
-    exact ⟨A1, γ, FAdmit.Start.frame (R := left A2) (hs.mono fun _ h => ac_cast h (by ac_rfl))⟩
+    exact ⟨A1, γ, FAdmit.Start.frame (R := left) (hs.mono fun _ h => ac_cast h (by ac_rfl))⟩
   refine h.eupd (EUpd.frame ?_)
-  -- the address facts first; the struct's and its buffer's parts next to each other
+  let V := gblock 2 (vtableBytes fns.toList) 8 .constGlobal
   refine EUpd.trans (EUpd.of_imp fun r h => ac_cast h
-    (Q := ⟪0 < A3 ∧ A3 % 8 = 0⟫ ⋆ (⟪0 < A2 ∧ A2 % 8 = 0⟫ ⋆ (⟪0 < A1 ∧ A1 % 8 = 0⟫ ⋆
-      (⟪0 < A0 ∧ A0 % 8 = 0⟫ ⋆
-      (((up (bytesAt ⟨some 0, 0⟩ A0 24 .global struct0) ⋆ (known 0 A0 ⋆ (bext 0 24 .global ⋆ bclaim 0 0 24))) ⋆
-          (up (bytesAt ⟨some 1, 0⟩ A1 16 .global (Array.replicate 16 .undef)) ⋆
-            (known 1 A1 ⋆ (bext 1 16 .global ⋆ bclaim 1 0 16)))) ⋆
-        (up (bytesAt ⟨some 2, 0⟩ A2 32 .constGlobal bs2) ⋆ ((up (bytesAt ⟨some 3, 0⟩ A3 32 .global bs3) ⋆
-          known 3 A3) ⋆ (known 2 A2 ⋆ (bext 2 32 .constGlobal ⋆ (bext 3 32 .global ⋆
-            (bclaim 3 0 32 ⋆ bclaim 2 0 32))))))))))) (by ac_rfl)) ?_
-  refine EUpd.lift fun ⟨_, h3⟩ => EUpd.lift fun ⟨_, h2⟩ => EUpd.lift fun ⟨_, h1⟩ =>
-    EUpd.lift fun ⟨_, h0⟩ => ?_
-  -- the creation precondition (`start_parts`), and a new ledger from it (`bumpInit_start`)
-  refine EUpd.trans (EUpd.frame (EUpd.trans (start_parts A0 A1 h0) (EUpd.frame bumpInit_start))) ?_
-  refine EUpd.trans (EUpd.frameL (EUpd.frame (vtR_intro (vtp := vtp) (fns := fns.toList)
-    (by simpa [vtp] using h2) (by rw [bs2_size]; rfl) (by decide) bs2_decode))) ?_
+    (Q := ((gblock 0 struct0 8 .global ⋆ bclaim 0 0 24) ⋆
+        (gblock 1 (Array.replicate 16 .undef) 8 .global ⋆ bclaim 1 0 16)) ⋆
+      (V ⋆ (gblock 3 bs3 8 .global ⋆ (bclaim 3 0 32 ⋆ bclaim 2 0 32))))
+    (by simp only [V, VTableFns.toList]; ac_rfl)) ?_
+  -- the creation precondition (`start_parts`), a new ledger from it (`bumpInit_start`), the vtable
+  refine EUpd.trans (EUpd.frame start_parts) ?_
+  rw [sep_ex_eq]
+  refine EUpd.exAll fun A1 => EUpd.trans (EUpd.of_imp fun _ => sep_assoc) (EUpd.lift fun h1 => ?_)
+  refine EUpd.trans (EUpd.frame (EUpd.frame bumpInit_start)) ?_
+  refine EUpd.trans (EUpd.frameL (EUpd.frame (gblock_vtR (by decide) (by decide)
+    (by simp [VTableFns.toList])))) ?_
   refine EUpd.of_imp fun r h => ?_
   obtain ⟨γ, h⟩ := Zig.sep_ex.mp (sep_assoc h)
-  refine ⟨γ, ?_⟩
+  -- the list's header, global 3, at the address `A3`
+  obtain ⟨A3, h⟩ := Zig.sep_ex.mp (ac_cast h (Q := gblock 3 bs3 8 .global ⋆
+    (((AllocFba.Gen.heap_FixedBufferAllocator.hdr ctx (B A1) 0 ⋆ bump none (B A1) γ 0 0) ⋆
+      epTok γ 0 Frac.one) ⋆ (startRest ⋆ ((vtR vtp fns.toList ⋆ V) ⋆ (bclaim 3 0 32 ⋆ bclaim 2 0 32)))))
+    (by simp only [V, vtp]; ac_rfl))
+  obtain ⟨⟨-, h3⟩, h⟩ := Zig.sep_lift.mp (sep_assoc h)
+  simp only [gext, bs3_size, Nat.reduceLT, ↓reduceIte] at h
+  refine ⟨A1, γ, ?_⟩
   -- the epoch's token: half is the client's fee, half the list's unspent fee
   rw [← Frac.half_add_half Frac.one, epTok_add] at h
   have fee : ∀ r, epTok γ 0 Frac.one.half r → (I0 A1 γ).fee Frac.one.half r :=
@@ -198,11 +183,11 @@ theorem start_admissible_at : ∃ A1 γ, FAdmit.Start (startPreAt A1 γ ⋆ plai
   have h := ac_cast h (Q := (up (bytesAt ⟨some 3, 0⟩ A3 32 .global bs3) ⋆
       (known 3 A3 ⋆ epTok γ 0 Frac.one.half)) ⋆
     ((AllocFba.Gen.heap_FixedBufferAllocator.hdr ctx (B A1) 0 ⋆ bump none (B A1) γ 0 0) ⋆
-      (epTok γ 0 Frac.one.half ⋆ (vtR vtp fns.toList ⋆ left A2)))) (by unfold left; ac_rfl)
+      (epTok γ 0 Frac.one.half ⋆ (vtR vtp fns.toList ⋆ left)))) (by simp only [left, V]; ac_rfl)
   have h : (Lists.Append.alist (I0 A1 γ) Frac.one.half hdr [] ⋆ (fownAt ctx (B A1) γ 0 0 ⋆
-      ((I0 A1 γ).fee Frac.one.half ⋆ (vtR vtp fns.toList ⋆ left A2)))) r :=
+      ((I0 A1 γ).fee Frac.one.half ⋆ (vtR vtp fns.toList ⋆ left)))) r :=
     sep_mono_right (fun _ x => sep_mono_right (fun _ y => sep_mono_left fee y) x)
-      (sep_mono_left (fun _ x => header_parts (I0 A1 γ) Frac.one.half A3 h3
+      (sep_mono_left (fun _ x => header_parts (I0 A1 γ) Frac.one.half A3 (h3 (by decide))
         (sep_mono_right (fun _ y => sep_mono_right fee y) x)) h)
   exact ac_cast (Zig.sep_lift.mpr ⟨h1, h⟩) (by simp only [startPreAt]; ac_rfl)
 

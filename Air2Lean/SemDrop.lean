@@ -186,13 +186,13 @@ def aloneOk (r : Rel) (T : InstId → Option TyId) (i : Inst) (post : List Inst)
 /-- The side conditions of folding an item pointer of type `tx` over the base `p` and the `load`
 of type `tu` after it (`Sem.itemRead_ptr_ub`, `Sem.itemRead_slice_ub`), by the static type of
 `p` (`T`): the base is a slice exactly when the fold reads a slice item; the item pointer is a
-plain pointer whose pointee has the size of the loaded type; and its alignment is the one the
-item read loads with (`Sem.itemLayout`). -/
+plain or nullable pointer (`Func.ptrTy`) whose pointee has the size of the loaded type; and its
+alignment is the one the item read loads with (`Sem.itemLayout`). -/
 def foldOk (T : InstId → Option TyId) (f : Func) (tx : TyId) (p : Val) (tu : TyId) (slice : Bool) :
     Bool :=
   match valTy T p with
   | some t =>
-    f.sliceTy t == slice && f.plainPtr tx &&
+    f.sliceTy t == slice && f.ptrTy tx &&
       itemPtrAligned f.layouts[t]? f.layouts[tx]? f.layouts[tu]? &&
       match (pointee? f tx).bind (layoutOf f), layoutOf f tu with
       | some (size, _), some (size', _) => size == size'
@@ -622,7 +622,7 @@ theorem okInst_ty {id : InstId} {ty : TyId} {op : Op} (hD : D id = false)
 /-- What `foldOk` says where the environment types the base. -/
 theorem foldOk_elim {env : Env} (hT : EnvT T env) {tx tu : TyId} {p : Val} {slice : Bool} {t : TyId}
     (h : foldOk T f tx p tu slice = true) (ht : operandTy env p = some t) :
-    f.sliceTy t = slice ∧ f.plainPtr tx = true ∧ ∃ a size al₁ al₂,
+    f.sliceTy t = slice ∧ f.ptrTy tx = true ∧ ∃ a size al₁ al₂,
       ptrAlignOf f t = some a ∧ (pointee? f tx).bind (layoutOf f) = some (size, al₁) ∧
       layoutOf f tu = some (size, al₂) ∧ ptrAlignOf f tx = some (Nat.min a al₂) := by
   unfold foldOk at h

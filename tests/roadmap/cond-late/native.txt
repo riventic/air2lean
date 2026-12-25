@@ -1,0 +1,2 @@
+the result is 7, 2000 runs one after the other: yes
+the result is 7, 100 runs in each of 32 threads at once: yes

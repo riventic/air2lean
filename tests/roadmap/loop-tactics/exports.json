@@ -73,6 +73,20 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "sweep/air",
+      "source": "sweep/sweep.zig",
+      "filter": "sweep.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "sweep/variants/{version}/air",
+      "source": "sweep/sweep.zig",
+      "filter": "sweep.",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "retry/air",
       "source": "retry/retry.zig",
       "filter": "retry.",
@@ -83,6 +97,20 @@
       "out": "retry/variants/{version}/air",
       "source": "retry/retry.zig",
       "filter": "retry.",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "consume/air",
+      "source": "consume/consume.zig",
+      "filter": "consume.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "consume/variants/{version}/air",
+      "source": "consume/consume.zig",
+      "filter": "consume.",
       "versions": ["0.16.0"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },

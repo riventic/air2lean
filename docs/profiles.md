@@ -55,8 +55,9 @@ error tracing is reported as `null`. The model still assumes 64-bit pointers,
 little-endian bytes and 16-bit error codes. Explicit big-endian metadata is
 rejected even for legacy exports. Because nothing checks the target, legacy AIR is
 denied by default: the translator (and `--diagnostics-json`) accepts it only with an
-explicit `--profile legacy-abi64-le`. Scripts that translate committed schema-11 goldens
-pass the flag; `scripts/project.py` passes it for a legacy manifest profile.
+explicit `--profile legacy-abi64-le`. No committed golden or fixture export is schema 11; the path
+serves `tests/roadmap/profiles/legacy.json` and the schema-11 AIR that test suites build in memory,
+and `scripts/project.py` passes the flag for a legacy manifest profile.
 
 Schema-12 profiles are admitted only for a qualified build mode and backend
 ([build-modes.md](build-modes.md): `ReleaseSafe` with `stage2_llvm`; `ReleaseSafe` with

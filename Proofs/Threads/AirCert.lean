@@ -36,11 +36,17 @@ stays trusted:
 * `threads.claim` trusted-Canon: none
 * `threads.claimOnce` trusted-Canon: none
 * `threads.disjoint` trusted-Canon: none
-* `threads.parallelCounter` trusted-Canon: itemReads
+* `threads.parallelCounter` trusted-Canon: none
 * `threads.race` trusted-Canon: none
 * `threads.swapFlag` trusted-Canon: none
 * `threads.writeFlag` trusted-Canon: none
 * `threads.xchgRace` trusted-Canon: none
+
+The rewrites below are bound only up to `≼` (`CanonCertificate.boundRel`). A run that
+is neither stuck nor illegal before the rewrite has the same outcome after it. A claim
+of no illegal behaviour must still treat these rewrites as trusted.
+
+* `threads.parallelCounter` ub-refined-Canon: itemReads
 -/
 
 def source_0 : _root_.Air2Lean.Func :=
@@ -1084,6 +1090,10 @@ def source_0 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "macos"
@@ -2028,6 +2038,10 @@ def source_1 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "macos"
@@ -4545,6 +4559,10 @@ def source_2 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "macos"
@@ -7704,6 +7722,10 @@ def source_3 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "macos"
@@ -14344,6 +14366,10 @@ def source_4 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "macos"
@@ -19102,6 +19128,10 @@ def source_5 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "macos"
@@ -27586,6 +27616,10 @@ def source_6 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "macos"
@@ -32207,6 +32241,10 @@ def source_7 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "macos"
@@ -34196,6 +34234,10 @@ def source_8 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "macos"
@@ -35446,6 +35488,10 @@ def source_9 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "macos"
@@ -41141,6 +41187,10 @@ def source_10 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "macos"

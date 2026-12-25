@@ -67,10 +67,11 @@ optional array item and such an item's optional payload; an optional field of an
 item is rejected. The bytes are decoded with the profile's storage encodings
 (`Dialect.intPadding`): the self-hosted x86_64 backend reads a `u24` payload's padding byte as
 part of the value, so on its profile a padding byte that is not the extension is `.unspecified`.
-On a profile that names no backend (a legacy profile) a padded integer in a repr cast is
+On a backend whose padding encoding the model does not have (the C or wasm backend, a legacy
+profile) a padded integer in a repr cast is
 rejected, fail closed as `checkPaddedStorage` does for a padded integer in memory; before, such
 a cast was decoded with LLVM's encoding whatever the backend
-(`tests/roadmap/aggregate-casts/air-handwritten/reject-padded`). An optional pointer item, which those two
+(`tests/roadmap/aggregate-casts/check.sh`). An optional pointer item, which those two
 versions accept too, stays rejected by name (`reject_items.zig`).
 
 So is error storage a memory reinterpretation (`error_items.zig`): an error set (`anyerror`
@@ -207,7 +208,10 @@ The model has one Lean value for both types (an error is its name), so the cast 
 (`coercesInMemory`, `inMemoryCoercion?` in `Air2Lean/Air/Op.lean`). Through the stack slot the
 error's code is decoded over the larger set. A cast into a set that lacks an error of the source
 is not a coercion and stays rejected for an error union, an optional and an aggregate; for a plain
-error set it is `Zig.errorIn`. `tests/roadmap/tuple-memory/tuple_fields.zig` has each form at every
+error set it is `Zig.errorIn`. The rule needs a decided representation of both types
+(`decidedValueTy`): everything that the value holds has a known type, size and alignment and valid
+error names. Otherwise the cast is rejected, also between two ids of one type
+(`tests/roadmap/error-storage/Qualifier.lean`). `tests/roadmap/tuple-memory/tuple_fields.zig` has each form at every
 version.
 
 In a proof, `fsym` walks the stores and loads of such values with the rules of
@@ -290,8 +294,8 @@ panicking case in its own process; `check.sh --native-opt VERSION`). The transla
   and 0.14.1 compilers (x86_64-linux, ReleaseSafe), pinned by `exports.lock.json`.
   `AggregateCasts/Gen.lean` is the 0.16.0 translation, compared byte for byte; the other two
   translate to the same text apart from the profile header. The compiler also emits the
-  `@ptrFromInt` alignment check and the `?*T` unwrap null check, which the earlier hand-written
-  AIR (`air-handwritten/`) omitted.
+  `@ptrFromInt` alignment check and the `?*T` unwrap null check; `air-fast/0.16.0` (ReleaseFast,
+  no safety checks) translates too.
 - `AggregateCasts/Proofs.lean`, checked by kernel evaluation and `rfl`:
   - round trips without padding (`[4]u8 ↔ u32`, `extern struct {u32, u32} ↔ u64`, and the
     generic theorem instantiated);

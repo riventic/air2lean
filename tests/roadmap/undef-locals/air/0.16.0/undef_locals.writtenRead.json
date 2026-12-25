@@ -1,23 +1,78 @@
 {
- "schema": 11,
+ "schema": 12,
  "zig_version": "0.16.0",
  "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
  "name": "undef_locals.writtenRead",
+ "module": "root",
+ "src": {
+  "file": "undef_locals.zig",
+  "module": "undef_locals",
+  "decl_line": 32
+ },
  "params": [],
+ "noalias": [],
  "ret": 0,
  "body": [
   {
    "id": 0,
-   "tag": "alloc",
-   "ty": 4
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 5
   },
   {
    "id": 1,
+   "tag": "alloc",
+   "ty": 2
+  },
+  {
+   "id": 2,
    "tag": "store_safe",
    "ty": 1,
    "args": [
     {
-     "inst": 0
+     "inst": 1
     },
     {
      "ty": 0,
@@ -26,23 +81,30 @@
    ]
   },
   {
-   "id": 2,
+   "id": 3,
    "tag": "dbg_var_ptr",
    "ty": 1,
    "args": [
     {
-     "inst": 0
+     "inst": 1
     }
    ],
    "name": "x"
   },
   {
-   "id": 3,
+   "id": 4,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 3,
+   "column": 5
+  },
+  {
+   "id": 5,
    "tag": "store_safe",
    "ty": 1,
    "args": [
     {
-     "inst": 0
+     "inst": 1
     },
     {
      "ty": 0,
@@ -51,22 +113,29 @@
    ]
   },
   {
-   "id": 4,
+   "id": 6,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 7,
    "tag": "load",
    "ty": 0,
    "args": [
     {
-     "inst": 0
+     "inst": 1
     }
    ]
   },
   {
-   "id": 5,
+   "id": 8,
    "tag": "add_wrap",
    "ty": 0,
    "args": [
     {
-     "inst": 4
+     "inst": 7
     },
     {
      "ty": 0,
@@ -75,12 +144,19 @@
    ]
   },
   {
-   "id": 6,
+   "id": 9,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 10,
    "tag": "ret_safe",
-   "ty": 5,
+   "ty": 3,
    "args": [
     {
-     "inst": 5
+     "inst": 8
     }
    ]
   }
@@ -99,38 +175,6 @@
    "abi_align": 1
   },
   {
-   "k": "struct",
-   "name": "undef_locals.Pair",
-   "layout": "auto",
-   "fields": [
-    {
-     "name": "a",
-     "ty": 0,
-     "offset": 0
-    },
-    {
-     "name": "b",
-     "ty": 0,
-     "offset": 4
-    }
-   ],
-   "abi_size": 8,
-   "abi_align": 4
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 2,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
    "k": "ptr",
    "size": "one",
    "const": false,
@@ -138,6 +182,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -145,15 +190,6 @@
   },
   {
    "k": "noreturn"
-  },
-  {
-   "k": "bool",
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
-   "k": "other",
-   "name": "fn () undef_locals.Pair"
   }
  ]
 }

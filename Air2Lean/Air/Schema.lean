@@ -168,7 +168,16 @@ def topKeys : List Key :=
    req "profile" .obj,
    req "name" .str, moduleKey, opt "src" .obj, opt "instance_key" .str, opt "export" .obj,
    opt "externs" .arr, req "params" .arr, req "noalias" .arr, req "ret" .nat, opt "err_trace" .nat,
-   opt "err_trace_unresolved" .marker, req "body" .arr, opt "globals" .arr, req "types" .arr]
+   opt "err_trace_unresolved" .marker, req "body" .arr, opt "globals" .arr, req "types" .arr,
+   opt "projections" .arr]
+
+/-- One entry of the `projections` table: how a constant pointer into a global got its offset. -/
+def projectionKeys : List Key := [req "global" .nat, req "off" .nat, req "path" .arr, req "tail" .nat]
+
+/-- One step of a projection's `path`: a field, or an optional or error-union payload. -/
+def projectionForms : List (String × List Key) :=
+  [("field", [req "off" .nat, req "ty" .nat, req "field" .nat]),
+   ("payload", [req "off" .nat, req "ty" .nat, req "payload" .marker])]
 
 /-- An `export fn`'s linker symbol and calling convention (`export`, G1). -/
 def exportKeys : List Key := [req "name" .str, req "cc" .str]
@@ -383,6 +392,10 @@ def validate (j : Json) : Except String Unit := do
     let path := s!"globals[{i}]"
     checkKeys path (globalKeys (child? g "name").isSome) g
     if let some init := child? g "init" then checkRef s!"{path}.init" init
+  for (p, i) in (← items "AIR file" j "projections").zipIdx do
+    checkKeys s!"projections[{i}]" projectionKeys p
+    for s in (← items s!"projections[{i}]" p "path") do
+      discard <| checkForm s!"projections[{i}].path" projectionForms s
 
 /-- The unmodeled semantic attributes of one type entry with a non-accepted value, as
 diagnostics. Applies to every schema: absent attributes are accepted. -/

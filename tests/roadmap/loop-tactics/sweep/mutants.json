@@ -1,0 +1,104 @@
+[
+ {
+  "name": "sweep-after-unchanged",
+  "def": "addAll.loop9.after",
+  "old": "addWrap (itemOf vs i h).val p4",
+  "new": "(itemOf vs i h).val",
+  "in": [
+   "addAll_total"
+  ]
+ },
+ {
+  "name": "sweep-index-strict",
+  "def": "addAll.loop9.inv",
+  "old": "s.local6.toNat ≤ 4",
+  "new": "s.local6.toNat < 4",
+  "in": [
+   "addAll_total"
+  ]
+ },
+ {
+  "name": "sweep-exit-one-left",
+  "def": "addAll.loop9.post",
+  "old": "r.2.local6.toNat = 4",
+  "new": "r.2.local6.toNat = 3",
+  "in": [
+   "addAll_total"
+  ]
+ },
+ {
+  "name": "sweep-second-call-forgotten",
+  "def": "averageAll.loop8.after",
+  "old": "addWrap (itemOf vs i h).val p3 / 2",
+  "new": "addWrap (itemOf vs i h).val p3",
+  "in": [
+   "averageAll_total"
+  ]
+ },
+ {
+  "name": "sweep-other-item",
+  "def": "averageAll.loop8.before",
+  "old": "itemOf i4 i h",
+  "new": "itemOf i4 0 (Nat.zero_lt_of_lt h)",
+  "in": [
+   "averageAll_total"
+  ]
+ },
+ {
+  "name": "sweep-measure-constant",
+  "def": "averageAll.loop8.meas",
+  "old": "3 - s.local5.toNat",
+  "new": "3",
+  "in": [
+   "averageAll_total"
+  ]
+ },
+ {
+  "name": "sweep-bound-dropped",
+  "def": "clearAll.loop7.inv",
+  "old": "s.local4.toNat ≤ 3",
+  "new": "True",
+  "in": [
+   "clearAll_total"
+  ]
+ },
+ {
+  "name": "sweep-list-unchanged",
+  "def": "clearAll.loop7.after",
+  "old": "(List.map (fun x => 0) (itemOf vss i h).val)",
+  "new": "(itemOf vss i h).val",
+  "in": [
+   "clearAll_total"
+  ]
+ },
+ {
+  "name": "sweep-program-skips-items",
+  "inv": "Sweep/Gen.lean",
+  "def": "addAll.loop9",
+  "old": "Zig.add false i10 (1 : BitVec 64)",
+  "new": "Zig.add false i10 (2 : BitVec 64)",
+  "in": [
+   "addAll_total"
+  ]
+ },
+ {
+  "name": "sweep-program-one-call",
+  "inv": "Sweep/Gen.lean",
+  "def": "averageAll.loop8",
+  "old": "      let _i16 ← Zig.callM (halve i14)\n",
+  "new": "",
+  "in": [
+   "averageAll_total"
+  ]
+ },
+ {
+  "name": "sweep-program-stops-early",
+  "inv": "Sweep/Gen.lean",
+  "def": "clearAll.loop7",
+  "old": "(3 : BitVec 64)",
+  "new": "(2 : BitVec 64)",
+  "in": [
+   "clearAll_total"
+  ]
+ }
+]

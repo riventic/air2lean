@@ -437,8 +437,9 @@ The proof of `reset`:
   token, the whole share and the whole claim). The used nodes are pairwise disjoint because the
   revoked claims are whole, which the junk conversion of each buffer needs.
   **`deinit` and `reset(.free_all)` done**, walked by `fsym` in each specification file
-  (`deinit_ct`, `reset_free_all_spec`): `deinit`'s two loops (`CTriple.loop`, invariants over the
-  lists not yet given back) give each node to the child's `free` through the vtable
+  (`deinit_ct`, `reset_free_all_spec`): `deinit`'s two loops (the outer one's
+  invariant generated from the inner one's contract: [the
+  sweep](invariant-synthesis.md#implemented-the-sweep-counted-loops-over-items-handled-by-contracts)) give each node to the child's `free` through the vtable
   (`CAllocSpec (CVTable.dispatch tables CI.fns)`, the module's allocators as `tables`), the node's
   header words viewed as bytes of the granted region, and the refund joins the reservoir
   (`ChildAlloc.cown_refund`); `free_all` loads the arena struct across its region and two atomic
@@ -465,7 +466,8 @@ The proof of `reset`:
   per list (`chain_cap_le`, `count_spec`). `loop66` handles each list (`CTriple.loop`, `Inv66`:
   a list before its turn is its nodes of capacity `cu` or `cf`, after it `KeptAt` with the list's
   share `v` and that capacity, the kept size tied to the result `ok`): `loop78` gives every node
-  but the last back to the child (`loop78_ct`, `Inv78`: the nodes left hold at most the list's
+  but the last back to the child (`loop78_ct`, over a generated invariant, "the consuming walk" in
+  docs/invariant-synthesis.md: the nodes left are a suffix of the list, so they hold at most its
   capacity, and an empty walk had an empty list, of capacity `0`; the last node, `Last`, holds at
   most the capacity and a header), and the last is kept: given back if the list's share of
   the limit is just a header, kept as it is if it has that size, shrunk or grown in place by the

@@ -30,7 +30,7 @@
     "tovec/air/0.17.1/tovec.toVecZ8.json": "38c1a25131849208dbd5f6c13b2ba2328786da33edd70196a73e7e419e6e71aa"
   },
   "compilers": {
-    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
+    "0.17.1": "d90d94701884f45a1ac685a0250c48b02483e5a23a8bf9c69acfef9edd37244c"
   },
   "manifest_sha256": "63e0d148cb6313f7c38d418c653ab99ef99b01b631e1a59fd42b81b8b9e12ecd",
   "schema": 1,

@@ -70,12 +70,12 @@ export the same constants. Apart from the profile line, they translate to the sa
 ## Rejections
 
 `air-reject/<version>` holds the exports of `union_reject.zig`. `test_cli.py` checks each
-version and an edited copy of the accepted program:
+version and an edited copy of the accepted program. `resPtr`, a `*const Failure!u32` to a member
+with error storage, is accepted: the member is a matching subobject of the union.
 
 | Input | Diagnostic |
 |---|---|
 | `oddPtr`: `&odd.b` of `union(enum) { a: u8 align(4), b: u8 }`. The compiler puts the payload first (alignment 4), the model's natural layout would put the tag first | exporter `union_field`: `a pointer constant without a global (union_field) is outside the subset` (`CONSTANT_FAILURE`) |
-| `resPtr`: `*const Failure!u32` to a member with error storage | `… outside the finite error-storage fragment` (`STRUCTURE_FAILURE`). A typed alias of symbolic error storage must name a matching subobject, which is not reconstructed through a union member |
 | `{"unsupported": "union_field"}` injected into `wideCellPtr` | the `union_field` diagnostic |
 | the accepted program on `stage2_llvm` | `mixedHighPtr` (offset 7, at or one past `Failure![2]u8`'s payload 6..8 through member `raw`) is rejected, because the scan cannot tell which member a folded offset came from. The other constants, `mixedLowPtr` (5) included, are accepted |
 
