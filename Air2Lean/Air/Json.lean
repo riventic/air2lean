@@ -992,7 +992,7 @@ def parseFnTypes (types : Array Ty) (j : Json) : Except String (Array FnSig) := 
     let sig : FnSig :=
       { ty, cc, isC := ← e.getObjValAs? Bool "c", varargs := ← e.getObjValAs? Bool "varargs",
         params, ret }
-    -- The conventions of every target that no C convention is.
+    -- No target's C convention is one of these.
     if sig.isC && ["auto", "async", "naked", "inline"].contains sig.cc then
       throw s!"fn_types: type {ty} has the calling convention '{sig.cc}' and is marked as C's"
     sigs := sigs.push sig
