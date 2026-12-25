@@ -199,6 +199,31 @@ set -euo pipefail
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo_root"
+
+# One mutation run per checkout: it changes sources in place, so a second run at the same time would
+# build and judge this one's mutants. It waits (AIR2LEAN_LOCK_WAIT seconds, else without limit); the
+# kernel drops the lock when the holder ends, however it ends.
+if [ "${AIR2LEAN_MUTATE_LOCKED:-}" != "$repo_root" ]; then
+  mkdir -p .lake
+  export AIR2LEAN_MUTATE_LOCKED=$repo_root
+  exec python3 -c '
+import fcntl, os, sys, time
+lock = os.open(".lake/mutate.lock", os.O_RDWR | os.O_CREAT, 0o644)
+wait, said, start = os.environ.get("AIR2LEAN_LOCK_WAIT"), False, time.monotonic()
+while True:
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        break
+    except BlockingIOError:
+        if wait and time.monotonic() - start >= int(wait):
+            sys.exit("mutate.sh: another mutation run holds " + os.path.abspath(".lake/mutate.lock"))
+        if not said:
+            print("mutate.sh: waiting for the other mutation run in", os.getcwd(), file=sys.stderr, flush=True)
+            said = True
+        time.sleep(1)
+os.set_inheritable(lock, True)  # held until this process and its children end
+os.execvp(sys.argv[1], sys.argv[1:])' "$BASH" "$repo_root/scripts/mutate.sh" "$@"
+fi
 . "$repo_root/scripts/zig-default.sh"
 
 zig_version=${AIR2LEAN_ZIG_VERSION:-$(air2lean_default_zig_version "$repo_root")}

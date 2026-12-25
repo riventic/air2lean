@@ -101,6 +101,11 @@ if [ -z "${AIR2LEAN_FULL_BUILD_INNER:-}" ]; then
     --log "$logs/full-build.log" --timeout 28800 --lock-wait "${AIR2LEAN_LOCK_WAIT:-3600}" \
     -- bash "$0" "${inner[@]}" || status=$?
   grep -E '^(full-build|fixture-checks)' "$logs/full-build.log" || true
+  # The units that run alone (timing gates), after the build's admission: no guard inside it could
+  # exclude the others (scripts/fixture-checks.sh).
+  if [ "$status" = 0 ] && [ "$fixtures" = 1 ]; then
+    scripts/fixture-checks.sh --alone --logs "$logs/fixtures" || status=$?
+  fi
   exit "$status"
 fi
 lean=()
@@ -184,7 +189,7 @@ if [ "$fixtures" = 1 ]; then
   # sub-admissions, each unit charged its measured peak (scripts/fixture-checks.py `schedule`).
   # The package is built by up to $threads Lean processes at once, like the phases above; a
   # unit's own Lake keeps one.
-  scripts/fixture-checks.sh --logs "$logs/fixtures" --rss-mib "$rss" --lean-threads 1 \
+  scripts/fixture-checks.sh --together --logs "$logs/fixtures" --rss-mib "$rss" --lean-threads 1 \
     ${fixture_threads[@]+"${fixture_threads[@]}"} \
     || { echo 'full-build: fixtures failed' >&2; exit 1; }
 fi

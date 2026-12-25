@@ -376,6 +376,9 @@ def pristine_source(root, version, scratch):
 
 # ------------------------------------------------------------------ Lake artifact cache
 
+LAKE_CACHE_VARIABLES = ('LAKE_ARTIFACT_CACHE', 'LAKE_CACHE_DIR', 'LAKE_RESTORE_ARTIFACTS')  # `lake_env`
+
+
 def lake_env():
     """Lake's own artifact cache in $AIR2LEAN_CAS_DIR/lake, restoring every artifact into
     .lake/build (hard links, read-only) so that tools reading .lake/build see a normal build."""

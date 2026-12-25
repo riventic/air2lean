@@ -58,6 +58,18 @@ class ReplacePrecedence(unittest.TestCase):
         (dest / trace).write_text('changed')
         self.assertEqual((self.repo / trace).read_text(), 'pass')
 
+    def test_own_repository_is_as_clean_as_the_checkout(self):
+        git = ['git', '-C', str(self.repo), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid']
+        subprocess.run([*git, 'commit', '-q', '-m', 'initial'], check=True)
+        dest = self.tmp / 'tree'
+        check_tree.create(dest, [], root=self.repo, repository=True)
+
+        def read(where, *args):
+            return subprocess.run(['git', '-C', str(where), *args], check=True, capture_output=True, text=True).stdout
+
+        self.assertEqual(read(dest, 'status', '--porcelain'), '')
+        self.assertEqual(read(dest, 'rev-parse', 'HEAD'), read(self.repo, 'rev-parse', 'HEAD'))
+
     def test_replace_wins_over_host_golden(self):
         goldens, text = self.run_main('--host-goldens', '0.17.1', '--replace', f'{MODULE}={self.tmp / "own"}')
         goldens.assert_called_once_with('0.17.1')
