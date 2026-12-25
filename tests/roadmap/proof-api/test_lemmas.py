@@ -4,7 +4,8 @@ On committed golden AIR (memory, loops, recursion, errors, concurrency), with th
 translator:
 
 (a) default output (no `--proof-api`) is the committed golden body, and the flag only adds
-    lemma blocks: removing them gives the default output back byte for byte;
+    lemma blocks (and the import of the memory loop rule's module, when a lemma uses the rule):
+    removing them gives the default output back byte for byte;
 (b) renumbered AIR (random exporter IDs, shifted debug lines) gives identical lemma names
     and statements;
 (c) an added unrelated generic instance leaves every existing lemma name and statement
@@ -42,6 +43,7 @@ EXAMPLES = dict(basic='basic.sum', recursion='recursion.isEven', pointers='point
                 threads=None, options=None, floats=None, vectors=None, asm=None)
 BASE = re.compile(r'air2lean_api(?:_\d+)+?(?=_(?:model|unfold|loop\d+_))')
 RECORD = '-- air2lean-proof-lemmas: '
+RULE_IMPORT = 'import ZigLean.Mem.Lemmas'
 
 
 def api(source):
@@ -95,10 +97,14 @@ example : {ns}.{api('recursion.fact')}_model 0 = pure 1 := by
 
 
 def blocks(text):
-    """`base -> [chunk]` for every `--proof-api` chunk, and the text without them."""
+    """`base -> [chunk]` for every `--proof-api` chunk, and the text without them and without the
+    import of the memory loop rule's module, which is there exactly when a lemma uses the rule."""
     found, kept = {}, []
+    assert text.count(RULE_IMPORT) == ('  Zig.loop_spec_mm ' in text), 'import of the memory loop rule'
     for chunk in text.split('\n\n'):
         head = chunk.lstrip('\n')
+        if head == RULE_IMPORT:
+            continue
         if head.startswith(('-- air2lean-proof-', 'abbrev air2lean_api', 'theorem air2lean_api')):
             match = BASE.search(head)
             assert match, head[:200]

@@ -946,7 +946,8 @@ instead (`Zig.BoolEnc`, `ZigLean/Sep/Mem/Typed.lean`; `Proofs/Sync/Gate`, `Proof
 `--proof-api` adds stable, named unfolding and step lemmas for every emitted function:
 pure, memory (`Zig.MemM`), concurrent, error-returning and recursive ones, with or
 without loops. Their ordinary definitions emit exactly as without the flag (the flag
-only adds declarations), and default generation is unchanged.
+only adds declarations and, for a loop over memory, `import ZigLean.Mem.Lemmas`: the module of
+its rule is proof-only, so `import ZigLean` does not reach it), and default generation is unchanged.
 
 Each full source name (after generic-instance renumbering, `Air2Lean/Air/Anon.lean`)
 receives an injective UTF-8 byte encoding `B = air2lean_api_<byte>_<byte>...`. For
