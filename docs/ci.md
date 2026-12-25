@@ -990,7 +990,12 @@ needs, its step declares in `env:`:
 |---|---|
 | `AIR2LEAN_UNIT_ALONE: "1"` | runs alone (the timing gates): after the others, one at a time, in a `build-guard.py --exclusive` admission, which waits until no other guard runs and holds back new ones |
 | `AIR2LEAN_CAS_DIR: ""` | runs as in CI, without what the runner shares: the Lake cache's `LAKE_*` variables and the run's toolchain digest and kernel replays (the proof receipt refuses such overlays) |
+| `AIR2LEAN_UNIT_OWN_TREE: "1"` | changes sources in place (the mutation shards): it runs in its own copy of the checkout, below `.lake/check-tree/units/` and removed with the run |
 | `AIR2LEAN_TOOLS: node` | needs these programs on `PATH` (not checked on a host where its native runs are left out) |
+
+A copy rather than running alone: the five mutation shards then run side by side, and none holds
+the host exclusively for hours. `scripts/mutate.sh` also holds a lock on its checkout for the whole
+run, so two runs in one checkout by hand take turns.
 
 A unit whose need cannot be met (a missing program, no exclusive admission, generated files that
 cannot be made) is refused at the start with one line naming it and the need, and the run fails.

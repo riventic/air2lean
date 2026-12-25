@@ -71,7 +71,8 @@ whole-tree generated files gets them made (`materialize`), and of a job that nee
 the whole root package built. A step declares the rest in its `env:`: AIR2LEAN_UNIT_ALONE: "1"
 (it runs alone: `--alone`, in a build-guard --exclusive admission; `--together` is the
 others), AIR2LEAN_CAS_DIR: "" (without the shared Lake cache and the run's shared digest and replays) and AIR2LEAN_TOOLS (programs on
-PATH). A unit whose need cannot be met is refused at the start with one line naming it.
+PATH). AIR2LEAN_UNIT_OWN_TREE: "1" (it changes sources in place): it runs in a copy of the
+checkout of its own (scripts/check-tree.py --own-repository), removed with the run. A unit whose need cannot be met is refused at the start with one line naming it.
 
 `--prepare` resolves the toolchains of the units that will run (a patched-compiler miss builds it
 under its own scripts/build-guard.py); scripts/full-build.sh calls it before its guarded run.
@@ -259,6 +260,7 @@ def discover(tree):
                                 'package': not fixtures and 'lake' in needs,
                                 'alone': env.get('AIR2LEAN_UNIT_ALONE') == '1',
                                 'uncached': env.get('AIR2LEAN_CAS_DIR') == '',
+                                'own_tree': env.get('AIR2LEAN_UNIT_OWN_TREE') == '1',
                                 'tools': sorted(env.get('AIR2LEAN_TOOLS', '').split()),
                                 'state': set() if fixtures else CI_STEPS.state(run, env)}
     out = CI_STEPS.joined(list(units.values()))
@@ -328,8 +330,11 @@ def _stage(unit, scratch):
     temp.mkdir()
     # The shared build runs after the staging and creates this in a worktree where nothing was built.
     (ROOT / '.lake').mkdir(exist_ok=True)
+    # A unit that changes sources in place works on its own copy, which its command makes when it
+    # starts (after the shared build), below OUTPUT_ROOTS and on the checkout's file system.
+    tree = unit_trees(scratch.parent) / scratch.name if unit.get('own_tree') else ROOT
     for entry in ROOT.iterdir():
-        (workspace / entry.name).symlink_to(entry)
+        (workspace / entry.name).symlink_to(tree / entry.name)
     for version in unit['toolchains']['patched']:
         (workspace / ('zig-air-' + version)).symlink_to(resolve('patched', version).parent.parent)
     for version in unit['toolchains']['stock']:
@@ -374,7 +379,15 @@ def _stage(unit, scratch):
     # (`retries_at_declared`), and the stopped attempt's outputs there are no input of the rerun
     # (spawn-failure's evidence directory must be empty). The staged entries are the host-zig links.
     reset = 'find %s -mindepth 1 -maxdepth 1 ! -name "host-zig-*" -exec rm -rf -- {} +\n' % shlex.quote(str(temp))
+    if tree != ROOT:  # recreated by every attempt, as the temp above
+        reset += 'python3 -B %s create %s --own-repository\ncd %s\n' % (
+            shlex.quote(str(ROOT / 'scripts/check-tree.py')), shlex.quote(str(tree)), shlex.quote(str(tree)))
     return ['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', reset + place(unit['run'])], env
+
+
+def unit_trees(scratch):
+    """The directory of the units' own copies of the checkout for the run whose scratch is SCRATCH."""
+    return ROOT / '.lake/check-tree/units' / scratch.name
 
 
 def elastic_grant():
@@ -1093,6 +1106,8 @@ def main(argv=None):
                 print('    runs alone')
             if u.get('uncached'):
                 print('    runs without the shared caches')
+            if u.get('own_tree'):
+                print('    runs in its own copy of the checkout')
             if u['error']:
                 print('    fails: %s' % u['error'])
             for s in u['skipped']:
@@ -1229,6 +1244,7 @@ def main(argv=None):
                           % ', '.join(changed_inputs(snapshot, after_snapshot)))
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
+            shutil.rmtree(unit_trees(scratch), ignore_errors=True)
         for u, status in zip(units, statuses or []):  # none: the run did not start
             if status != 0:
                 log = logs / (names[u['name']] + '.log')

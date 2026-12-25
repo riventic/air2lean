@@ -12,6 +12,7 @@ that reads it), and `RunInputs` checks the real `run_inputs` on a scratch checko
 Offline: no toolchain, no Lean.
 """
 import contextlib
+import fcntl
 import importlib.util
 import io
 import json
@@ -546,6 +547,52 @@ class Passes(unittest.TestCase):
         with mock.patch.object(fc, "GENERATE", ["false"]):
             self.assertEqual(self.run_checks()[0], 0)
 
+    def two_mutating_units(self, own_tree):
+        """Two units started together, each changing src.txt in place and reading it back after the
+        other has changed it: their exit statuses."""
+        root, flags = self.temp / ("repo-%s" % own_tree), self.temp / ("flags-%s" % own_tree)
+        (root / "scripts").mkdir(parents=True)
+        flags.mkdir()
+        shutil.copy(ROOT / "scripts/check-tree.py", root / "scripts")
+        (root / "src.txt").write_text("original\n")
+        for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c"]):
+            subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+        run = ('echo "mutant $ME" > src.txt\ntouch "$FLAGS/$ME"\n'
+               'for i in $(seq 200); do [ -e "$FLAGS/$OTHER" ] && break; sleep 0.05; done\n'
+               '[ "$(cat src.txt)" = "mutant $ME" ]\n[ "$(git ls-files src.txt)" = src.txt ]\n'
+               '[ "$(cat "$GITHUB_WORKSPACE/src.txt")" = "mutant $ME" ]\n')
+        started = []
+        with mock.patch.object(fc, "ROOT", root), mock.patch.object(fc, "resolve", no_toolchain):
+            for me, other in (("a", "b"), ("b", "a")):
+                unit = dict(self.unit, own_tree=own_tree, run=run,
+                            env={"ME": me, "OTHER": other, "FLAGS": str(flags)})
+                argv, env = fc.stage(unit, self.temp / ("scratch-%s" % own_tree) / me)
+                started.append(subprocess.Popen(argv, env=env, cwd=root, stdout=subprocess.DEVNULL,
+                                                stderr=subprocess.DEVNULL))
+        return [p.wait(timeout=60) for p in started], (root / "src.txt").read_text()
+
+    def test_units_that_change_sources_do_not_see_each_others_changes(self):
+        statuses, source = self.two_mutating_units(own_tree=True)
+        self.assertEqual((statuses, source), ([0, 0], "original\n"))
+        # The control: in one tree, one reads the other's change.
+        self.assertNotEqual(self.two_mutating_units(own_tree=False)[0], [0, 0])
+
+    def test_a_second_mutation_run_in_one_checkout_waits_for_the_lock(self):
+        root = self.temp / "locked"
+        (root / "scripts").mkdir(parents=True)
+        (root / ".lake").mkdir()
+        shutil.copy(ROOT / "scripts/mutate.sh", root / "scripts")
+        env = dict(os.environ, AIR2LEAN_LOCK_WAIT="0")
+        env.pop("AIR2LEAN_MUTATE_LOCKED", None)
+        run = lambda: subprocess.run(["bash", str(root / "scripts/mutate.sh")], env=env, capture_output=True,
+                                     text=True, timeout=60)
+        with open(root / ".lake/mutate.lock", "w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            blocked = run()
+        self.assertEqual(blocked.returncode, 1)
+        self.assertIn("another mutation run holds", blocked.stderr)
+        self.assertNotIn("another mutation run holds", run().stderr)  # free: it goes on
+
     def test_a_unit_that_rebuilds_a_root_module_fails_the_run(self):
         # The race of 2026-10-20: a unit rebuilt root modules in place while others imported them.
         shared = self.temp / "build"
@@ -765,6 +812,7 @@ class Workflow(unittest.TestCase):
         self.assertTrue(unit("(normalized proofs)")["alone"])
         self.assertFalse(unit("Weak CAS")["alone"] or unit("Weak CAS")["uncached"])
         self.assertTrue(unit("theorem audit receipt")["uncached"])
+        self.assertTrue(all(u["own_tree"] == ("Mutation check" in u["name"]) for u in units))
         self.assertEqual(unit("WASM correspondence records")["tools"], ["node"])
         fixture = unit("Callback contracts")
         self.assertFalse(fixture["package"] or fixture["generated"] or fixture["alone"])
