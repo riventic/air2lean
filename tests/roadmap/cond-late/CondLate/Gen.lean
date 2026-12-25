@@ -1060,8 +1060,8 @@ def late [Ext] (p0 : Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
             let _i63 ← Zig.callC (Io_Mutex_unlock i62 p0)
             let i64 ← Zig.callMC (Zig.ptrProject i11 (·.add 12))
             let _i65 ← Zig.callC (Io_Event_set i64 p0)
-            let _i66 ← Zig.joinC v30
-            let _i67 ← Zig.joinC v25
+            let _i66 ← Zig.joinC v25
+            let _i67 ← Zig.joinC v30
             let i68 ← pure ((.ok i61) : Except Zig.ErrName (BitVec 32))
             pure (.ret i68))
           | e => pure e)

@@ -47,8 +47,8 @@ pub fn late(io: Io) !u32 {
     const v = b.v;
     b.m.unlock(io);
     b.stop.set(io);
-    p.join();
     s.join();
+    p.join();
     return v;
 }
 
