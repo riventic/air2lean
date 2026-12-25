@@ -48,7 +48,7 @@
  "src": {
   "file": "wrappers.zig",
   "module": "wrappers",
-  "decl_line": 109
+  "decl_line": 110
  },
  "params": [
   0,
@@ -942,7 +942,7 @@
      "offset": 8
     },
     {
-     "name": "owner",
+     "name": "id",
      "ty": 28,
      "offset": 24
     }

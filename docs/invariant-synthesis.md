@@ -1409,7 +1409,11 @@ prerequisite of S4, not a parallel invariant.
 An allocator's invariant belongs to no loop: it is the state its entries share. `air2lean-invgen`
 finds the states of a module (`Air2Lean/InvGenState.lean`, `creatorsOf`): the structs that a
 function `f(self: *S) Allocator` (std's `allocator`) makes an `Allocator` of. The compiler's
-layout of `S` (`--headers`) picks a library family, and the file gets the instance:
+layout of `S` (`--headers`) picks a library family, and the file gets the instance.
+The structure of `S` in the translation is found by the names of the struct's fields, where a name may carry the
+translator's suffix (`id_air2lean1`; `Air2Lean/Names.lean`, `Spells`). If two structures match, or the one that
+matches can be another struct of the program as well, `S` gets no state. The entries `S.alloc`, `S.free` and
+`S.reset` are found by their names in the source. The families:
 
 * **Bump region** (`ZigLean/Sep/Inv/Bump.lean`), for a struct of one unsigned word (the index) and
   one slice (the region). `S.hdr ctx N i` is the struct's memory when the word holds `i` and the

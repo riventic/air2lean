@@ -4,7 +4,7 @@ import ZigLean.Sep.Iface.AllocHolding
 /-!
 # The wrappers' entries and the module's allocators
 
-`wrappers.zig` defines four allocators over a child. `quotaVt`, `counterVt` and `forwardVt` are the translated
+`wrappers.zig` defines five allocators over a child. `quotaVt`, `counterVt` and `forwardVt` are the translated
 entries of the three that the generated family covers, and `tables` the module's candidates for a call through a
 `std.mem.Allocator.VTable`, `Peak`'s and the `FixedBufferAllocator`'s among them, with the environment's (`Ext`,
 `docs/interfaces.md`) for any other pointer. The invariants are generated (`Inv.lean`).

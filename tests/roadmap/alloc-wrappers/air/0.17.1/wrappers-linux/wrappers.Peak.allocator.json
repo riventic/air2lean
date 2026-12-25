@@ -48,7 +48,7 @@
  "src": {
   "file": "wrappers.zig",
   "module": "wrappers",
-  "decl_line": 145
+  "decl_line": 146
  },
  "params": [
   0
