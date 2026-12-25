@@ -71,8 +71,8 @@ theorem grant_intro {q : Ptr} {A S : Nat} {K : BlockKind} {f : Frac} {bs : Array
     (h : (up (regionIn q A S K 4 bs) ⋆ (pshare q f (q.off.toNat + 8) ⋆
       pclaim q q.off.toNat (q.off.toNat + 8))) r) : any.grantedAs q 2 Frac.one zero r := by
   subst hbs
-  refine ⟨_, sep_lift.mpr ⟨rfl, sep_assoc' (sep_lift.mpr ⟨result_eq _ (by decide),
-    sep_lift.mpr ⟨result_eq _ (by decide), A, S, K, f, ?_⟩⟩)⟩⟩
+  refine ⟨Array.replicate 8 (.int 0), sep_lift.mpr ⟨rfl, sep_assoc' (sep_lift.mpr
+    ⟨result_eq _ (by decide), sep_lift.mpr ⟨result_eq _ (by decide), A, S, K, f, ?_⟩⟩)⟩⟩
   exact sep_mono_right (fun _ h => sep_lift.mpr ⟨trivial, h⟩) h
 
 /-- **One block holds two grants**, and its address is not 0. -/
@@ -100,32 +100,37 @@ theorem two_grants : ∃ A, 0 < A ∧ FAdmit (blockLabels p 8 A .global ⋆
   refine FAdmit.eupd (P := up (regionIn p A 16 .global 4 bytes) ⋆
     (bauth 0 16 .global Frac.one ⋆ bclaim 0 0 16)) ⟨m, r, rF, hh, h, hs, trivial⟩ ?_
   -- a share of each half, lent off the extent; the labels of the block
-  have hshare : EUpd (bauth 0 16 .global Frac.one) ((bauth 0 16 .global Frac.one.half.half ⋆
-      bshare 0 Frac.one.half.half 16) ⋆ bshare 0 Frac.one.half 8) := by
-    rw [← Frac.half_add_half Frac.one]
-    refine (EUpd.lend (by decide) (Frac.half_pos (by decide))).trans (EUpd.frame ?_)
-    conv => lhs; rw [← Frac.half_add_half (Frac.one.half.add Frac.one.half).half]
-    exact EUpd.lend (by decide) (Frac.half_pos (Frac.half_pos (by decide)))
-  refine (EUpd.frame EUpd.blockLabels_intro).trans ((EUpd.frameL (EUpd.frame hshare)).trans
-    (EUpd.of_imp fun r h => ?_))
-  have h := ac_cast (Q := up (regionIn p A 16 .global 4 bytes) ⋆ (blockLabels p 16 A .global ⋆
-    (bauth 0 16 .global Frac.one.half.half ⋆ bshare 0 Frac.one.half.half 16 ⋆
-      bshare 0 Frac.one.half 8 ⋆ bclaim 0 0 16))) h (by ac_rfl)
+  have lend {f : Frac} (k : Nat) (hf : 0 < f.val) (hk : k ≤ 16) :
+      EUpd (bauth 0 16 .global f) (bauth 0 16 .global f.half ⋆ bshare 0 f.half k) := by
+    have h := EUpd.lend (b := 0) (S := 16) (K := .global) (q₁ := f.half) hk (Frac.half_pos hf)
+    rwa [Frac.half_add_half] at h
+  refine (EUpd.frame EUpd.blockLabels_intro).trans ((EUpd.frameL (EUpd.frame ((lend 8 (by decide)
+    (by decide)).trans (EUpd.frame (lend 16 (Frac.half_pos (by decide)) (by decide)))))).trans
+      (EUpd.of_imp fun r h => ?_))
+  have h : (up (regionIn p A 16 .global 4 bytes) ⋆ (blockLabels p 8 A .global ⋆
+      (bauth 0 16 .global Frac.one.half.half ⋆ bshare 0 Frac.one.half.half 16 ⋆
+        bshare 0 Frac.one.half 8 ⋆ bclaim 0 0 16))) r := ac_cast (P := (blockLabels p 8 A .global ⋆
+    up (regionIn p A 16 .global 4 bytes)) ⋆ (((bauth 0 16 .global Frac.one.half.half ⋆
+      bshare 0 Frac.one.half.half 16) ⋆ bshare 0 Frac.one.half 8) ⋆ bclaim 0 0 16)) h (by ac_rfl)
   rw [← bclaim_split (m := 8) (by decide) (by decide)] at h
-  have h := sep_mono_left (fun _ h => up_sep (up_imp (fun _ h =>
-    Region.regionIn_split h (k := 8) (a' := 4) (by decide) (by show (A + 0 + 8) % 4 = 0; omega)) h)) h
+  have h : ((up (regionIn p A 16 .global 4 (bytes.extract 0 8)) ⋆
+      up (regionIn p' A 16 .global 4 (bytes.extract 8 16))) ⋆ (blockLabels p 8 A .global ⋆
+      (bauth 0 16 .global Frac.one.half.half ⋆ bshare 0 Frac.one.half.half 16 ⋆
+        bshare 0 Frac.one.half 8 ⋆ (bclaim 0 0 8 ⋆ bclaim 0 8 16)))) r :=
+    sep_mono_left (fun _ h => up_sep (up_imp (fun _ h => Region.regionIn_split h (k := 8) (a' := 4)
+      (by decide) (by show (A + 0 + 8) % 4 = 0; omega)) h)) h
+  have h : ((blockLabels p 8 A .global ⋆ ((up (regionIn p A 16 .global 4 (bytes.extract 0 8)) ⋆
+      (bshare 0 Frac.one.half 8 ⋆ bclaim 0 0 8)) ⋆ (up (regionIn p' A 16 .global 4 (bytes.extract 8 16)) ⋆
+        (bshare 0 Frac.one.half.half 16 ⋆ bclaim 0 8 16)))) ⋆ bauth 0 16 .global Frac.one.half.half) r :=
+    ac_cast h (by ac_rfl)
   have hp {q : Ptr} {f : Frac} {k lo hi : Nat} (hq : q.block = some 0) {r : Res}
       (h : (bshare 0 f k ⋆ bclaim 0 lo hi) r) : (pshare q f k ⋆ pclaim q lo hi) r :=
     sep_mono (fun _ h => ⟨0, sep_lift.mpr ⟨hq, h⟩⟩) (fun _ h => ⟨0, sep_lift.mpr ⟨hq, h⟩⟩) h
-  refine ac_cast (P := (blockLabels p 16 A .global ⋆ bauth 0 16 .global Frac.one.half.half) ⋆
-    (any.grantedAs p 2 Frac.one zero ⋆ any.grantedAs p' 2 Frac.one zero)) (sep_mono_right
-    (fun _ h => sep_mono
-      (fun _ h => grant_intro (q := p) (f := Frac.one.half) rfl (sep_mono_right (fun _ h => hp rfl h) h))
-      (fun _ h => grant_intro (q := p') (f := Frac.one.half.half) rfl
-        (sep_mono_right (fun _ h => hp rfl h) h)) h)
-    (ac_cast h (by simp only [show (p.add ((8 : Nat) : Int)) = p' from rfl]; ac_rfl))) ?_
-  show ((blockLabels p 8 A .global ⋆ _) ⋆ _) = _
-  ac_rfl
+  exact sep_mono_left (fun _ h => sep_mono_right (fun _ h => sep_mono
+    (fun _ h => grant_intro (q := p) (f := Frac.one.half) (by simp [bytes])
+      (sep_mono_right (fun _ h => hp rfl h) h))
+    (fun _ h => grant_intro (q := p') (f := Frac.one.half.half) (by simp [bytes])
+      (sep_mono_right (fun _ h => hp rfl h) h)) h) h) h
 
 /-! ## The two facts -/
 
