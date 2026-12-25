@@ -73,6 +73,12 @@ theorem loop78_ct (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind) (c : Nat) (s : heap
   all_goals exact ((sep_lift.mp hr).1).elim
 
 end Walks
+
+/-- `countListCapacity` adds up a list's buffer sizes, by its generated invariant (`ArenaSpec/WalkInv.lean`). -/
+theorem count_spec : CountCt heap_ArenaAllocator_countListCapacity := fun CI ns x => by
+  simp only [NodeLayout.chain_seg]
+  fsym [heap_ArenaAllocator_countListCapacity]
+
 -- END case instances
 
 end AllocArena.ArenaSpec

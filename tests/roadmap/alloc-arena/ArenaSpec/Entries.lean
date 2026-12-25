@@ -7,7 +7,7 @@ import ZigLean.Sep.Fsym.AutoAll
 # `ArenaSpec`: the walks of `free`, `resize` and `remap`
 
 The contracts `FreeCt`, `ResizeCt` and `RemapCt` (`AllocArena/Code.lean`) for this translation's
-entries, walked by `fsym` (see `ArenaSpec.lean`'s module doc for the invariant and the proofs), in
+entries, walked by `fsym` (docs/alloc-arena.md has the invariant and the proofs), in
 their own module so that they build in parallel with `reset`'s walks (`ArenaSpec/Walk.lean`,
 `ArenaSpec/Loop66.lean`). The blocks between the `case instances`
 markers are the public walks: `scripts/gen-integrity.py write-instances` derives them onto the
@@ -32,7 +32,7 @@ nonvacuity_witness creation := ⟨Admission.child, ⟨some 1, 0⟩, Admission.cr
 
 -- BEGIN case instances source free
 set_option maxHeartbeats 400000 in
-/-- `free`'s run, case by case (`ArenaSpec.lean`'s module doc). -/
+/-- `free`'s run, case by case (docs/alloc-arena.md). -/
 theorem free_ct : FreeCt fun ctx s k ra => heap_ArenaAllocator_free ctx s ⟨BitVec.ofNat 6 k⟩ ra := by
   intro CI γ e ctx s k ra φ bs hlen hpos
   unfold heap_ArenaAllocator_free

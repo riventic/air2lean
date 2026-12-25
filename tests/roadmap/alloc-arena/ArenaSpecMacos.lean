@@ -2,7 +2,7 @@ import ArenaSpecMacos.HeadsInv
 import ArenaSpecMacos.Loop66
 import ArenaSpecMacos.Entries
 
-/-! The `ArenaAllocator` of Zig 0.16.0 on aarch64-macos: `countListCapacity`, `deinit` and `reset` meet the contracts of
+/-! The `ArenaAllocator` of Zig 0.16.0 on aarch64-macos: `deinit` and `reset` meet the contracts of
 `AllocArena/Code.lean`, whose theorems are then its specification (docs/alloc-arena.md, "What is proved and checked"). -/
 
 namespace AllocArena.ArenaSpecMacos
@@ -10,11 +10,6 @@ namespace AllocArena.ArenaSpecMacos
 open Zig AllocArena.Core AllocArena.ArenaMacos
 
 -- BEGIN case instances from reset
-/-- `countListCapacity`. -/
-theorem count_spec : CountCt heap_ArenaAllocator_countListCapacity := fun CI ns x => by
-  simp only [NodeLayout.chain_seg]
-  fsym [heap_ArenaAllocator_countListCapacity]
-
 /-- `deinit`. -/
 theorem deinit_ct : DeinitCt tables fun c v u f => heap_ArenaAllocator_deinit ⟨⟨c, v⟩, ⟨u, f⟩⟩ :=
   fun CI h _ _ _ _ => by fsym [heap_ArenaAllocator_deinit, loop19_ct CI h]

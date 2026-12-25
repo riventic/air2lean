@@ -2,7 +2,7 @@ import ArenaSpec.HeadsInv
 import ArenaSpec.Loop66
 import ArenaSpec.Entries
 
-/-! The `ArenaAllocator` of Zig 0.16.0 on x86_64-linux: `countListCapacity`, `deinit` and `reset` meet the contracts of
+/-! The `ArenaAllocator` of Zig 0.16.0 on x86_64-linux: `deinit` and `reset` meet the contracts of
 `AllocArena/Code.lean`, whose theorems are then its specification (docs/alloc-arena.md, "What is proved and checked"). -/
 
 namespace AllocArena.ArenaSpec
@@ -10,11 +10,6 @@ namespace AllocArena.ArenaSpec
 open Zig AllocArena.Core AllocArena.ArenaLinux
 
 -- BEGIN case instances source reset
-/-- `countListCapacity`. -/
-theorem count_spec : CountCt heap_ArenaAllocator_countListCapacity := fun CI ns x => by
-  simp only [NodeLayout.chain_seg]
-  fsym [heap_ArenaAllocator_countListCapacity]
-
 /-- `deinit`. -/
 theorem deinit_ct : DeinitCt tables fun c v u f => heap_ArenaAllocator_deinit ⟨⟨c, v⟩, ⟨u, f⟩⟩ :=
   fun CI h _ _ _ _ => by fsym [heap_ArenaAllocator_deinit, loop19_ct CI h]

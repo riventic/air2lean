@@ -29,7 +29,7 @@ nonvacuity_witness creation := ⟨Admission.child, ⟨some 1, 0⟩, Admission.cr
 
 -- BEGIN case instances from free
 set_option maxHeartbeats 400000 in
-/-- `free`'s run, case by case (`ArenaSpec.lean`'s module doc). -/
+/-- `free`'s run, case by case (docs/alloc-arena.md). -/
 theorem free_ct : FreeCt fun ctx s k ra => heap_ArenaAllocator_free ctx s ⟨BitVec.ofNat 6 k⟩ ra := by
   intro CI γ e ctx s k ra φ bs hlen hpos
   unfold heap_ArenaAllocator_free
