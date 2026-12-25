@@ -27,9 +27,9 @@ open Zig Zig.FAssn Interfaces.Pair
 /-- The layout of `Pair`: its fields fit in a grant at alignment `2 ^ 2`. -/
 theorem pair_fits : Enc.IsRecord.Fits Pair 2 := ⟨by decide, by decide⟩
 
-/-- A pair that `I`'s allocator granted for the fee `φ`. -/
-abbrev pair (I : FAllocInv) (φ : Frac) (v : Pair) (p : Ptr) : FAssn :=
-  ptsFields p v ⋆ I.fieldsRest Pair 2 φ p
+/-- A pair of `x` and `y` that `I`'s allocator granted for the fee `φ`. -/
+abbrev pair (I : FAllocInv) (φ : Frac) (x y : BitVec 32) (p : Ptr) : FAssn :=
+  ptsFields p ({ a := x, b := y } : Pair) ⋆ I.fieldsRest Pair 2 φ p
 
 /-- The alignment argument of the generated entries, from its log2. -/
 def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩
@@ -71,16 +71,16 @@ back. -/
 theorem make_spec (x y : BitVec 32) (hfit : I.fits (8 : BitVec 64).toNat 2)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (make ⟨ctx, vtp⟩ x y)
-      (fun r => I.own ⋆ (Lists.Alloc.pushedOr (pair I φ { a := x, b := y }) I φ r ⋆
+      (fun r => I.own ⋆ (Lists.Alloc.pushedOr (pair I φ x y) I φ r ⋆
         vtR vtp fns.toList) ⋆ plain) :=
   Lists.Alloc.push_of_grant pair_fits (@make_grant _ ctx vtp fns I e φ x y hfit h)
 
 /-! ## `swap` -/
 
 /-- **`swap`** needs the fields and nothing of the grant. -/
-theorem swap_spec (p : Ptr) (v : Pair) :
-    FTotalTriple (ptsFields p v ⋆ plain) (swap p)
-      (fun _ => ptsFields p ({ a := v.b, b := v.a } : Pair) ⋆ plain) := by
+theorem swap_spec (p : Ptr) (x y : BitVec 32) :
+    FTotalTriple (ptsFields p ({ a := x, b := y } : Pair) ⋆ plain) (swap p)
+      (fun _ => ptsFields p ({ a := y, b := x } : Pair) ⋆ plain) := by
   fsym
 
 /-! ## `take` -/
@@ -94,16 +94,16 @@ theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 8)
   fsym [CAllocSpec.free' h]
 
 /-- **The fields of a struct without padding and the rest of its grant go back** to the allocator. -/
-theorem destroy_pair (p : Ptr) (v : Pair) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (pair I φ v p ⋆ vtR vtp fns.toList))
+theorem destroy_pair (p : Ptr) (x y : BitVec 32) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (pair I φ x y p ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_51b6f33ddba7 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList)) :=
   Lists.Alloc.destroy_of_grant pair_fits fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
 
 /-- **`take`** returns the field `b`, and the pair's fee is back. -/
-theorem take_spec (p : Ptr) (v : Pair) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (pair I φ v p ⋆ vtR vtp fns.toList) ⋆ plain) (take ⟨ctx, vtp⟩ p)
-      (fun r => ⟪r = v.b⟫ ⋆ I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) := by
+theorem take_spec (p : Ptr) (x y : BitVec 32) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (pair I φ x y p ⋆ vtR vtp fns.toList) ⋆ plain) (take ⟨ctx, vtp⟩ p)
+      (fun r => ⟪r = y⟫ ⋆ I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) := by
   fsym [destroy_pair ctx vtp fns I e φ (h := h)]
 
 /-! ## `first` -/
@@ -129,19 +129,20 @@ The refutation for the statement without its rest is `tests/roadmap/sep-full/Gra
 
 set_option linter.unusedVariables false in
 /-- The rest of another pair's grant does not free this one. -/
-example (p q : Ptr) (v : Pair) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) : True := by
+example (p q : Ptr) (x y : BitVec 32) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) : True := by
   fail_if_success
-    have : CTriple (I.own ⋆ ((ptsFields p v ⋆ I.fieldsRest Pair 2 φ q) ⋆ vtR vtp fns.toList) ⋆ plain)
-        (take ⟨ctx, vtp⟩ p) (fun r => ⟪r = v.b⟫ ⋆ I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) := by
+    have : CTriple (I.own ⋆ ((ptsFields p ({ a := x, b := y } : Pair) ⋆ I.fieldsRest Pair 2 φ q) ⋆
+        vtR vtp fns.toList) ⋆ plain) (take ⟨ctx, vtp⟩ p)
+        (fun r => ⟪r = y⟫ ⋆ I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) := by
       fsym [destroy_pair ctx vtp fns I e φ (h := h)]; done
   trivial
 
 set_option linter.unusedVariables false in
 /-- Nor do the fields alone. -/
-example (p : Ptr) (v : Pair) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) : True := by
+example (p : Ptr) (x y : BitVec 32) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) : True := by
   fail_if_success
-    have : CTriple (I.own ⋆ (ptsFields p v ⋆ vtR vtp fns.toList) ⋆ plain) (take ⟨ctx, vtp⟩ p)
-        (fun r => ⟪r = v.b⟫ ⋆ I.own ⋆ vtR vtp fns.toList ⋆ plain) := by
+    have : CTriple (I.own ⋆ (ptsFields p ({ a := x, b := y } : Pair) ⋆ vtR vtp fns.toList) ⋆ plain)
+        (take ⟨ctx, vtp⟩ p) (fun r => ⟪r = y⟫ ⋆ I.own ⋆ vtR vtp fns.toList ⋆ plain) := by
       fsym [destroy_pair ctx vtp fns I e φ (h := h)]; done
   trivial
 
