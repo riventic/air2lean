@@ -181,6 +181,23 @@ theorem state_of_ord {D mono : K → Prop} {ns : T → Int} {V : K → Int → P
     ∀ r, (S.Slot S.off f ⋆ FAssn.ex R) r → S.State ⟨D, V⟩ ns (FAssn.ex R) r :=
   fun _ hr => ⟨f, clockReadOn_of_ord h, hr⟩
 
+/-- The state with a resource `P` that the clock does not use: a thread that waits with a timeout holds
+both. -/
+theorem state_frame {V : IoClocks K} {ns : T → Int} {R P : FAssn} :
+    ∀ r, (P ⋆ S.State V ns R) r → S.State V ns (P ⋆ R) r := by
+  rintro r ⟨r₁, r₂, hd, rfl, hP, fc, hS, hr⟩
+  refine ⟨fc, fun a => CTriple.lift fun ha => ?_, ?_⟩
+  · refine ((hS a).pre fun _ h => sep_lift.2 ⟨ha, h⟩).frameL.post fun v r h => ?_
+    unfold clockReadIn at h ⊢
+    rwa [sep_left_comm_eq] at h
+  · rw [sep_left_comm_eq]
+    exact ⟨r₁, r₂, hd, rfl, hP, hr⟩
+
+/-- The state has its resource. -/
+theorem State.right {V : IoClocks K} {ns : T → Int} {R : FAssn} {r : Res} (h : S.State V ns R r) :
+    ((fun _ => True) ⋆ R) r :=
+  h.elim fun _ h => sep_mono_left (fun _ _ => trivial) h.2
+
 /-- **A clock read by contract**, for every `Io` and every clock that the contract covers: a timestamp
 in the clock's range, and the state again. -/
 theorem now_spec (V : IoClocks K) (ns : T → Int) (R : FAssn) (k : K) (hk : V.on k) :

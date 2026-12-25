@@ -157,6 +157,15 @@ theorem Mem.Has.sep_plain {m : Mem} {K : FAssn} (hns : m.NoStack) (h : m.Has K) 
   · simpa [Ghost.plain] using hc v
   · simpa [Ghost.plain] using ha L
 
+/-- **The state of a clock over the OS** (OSK-01), next to a resource that has no count of clock reads: the
+count, what the memory knows (the clock's userdata) and the plain mode. -/
+theorem Mem.Has.sep_clock {m : Mem} {E K : FAssn} (hns : m.NoStack) (hE : Persistent E)
+    (hk : m.Knows E) (h : m.Has K) (hK : ∀ r, K r → ∀ v, r.gh.env ⟨.clock, v⟩ = 0) :
+    m.Has (K ⋆ (clockOwn m.os.clockReads ⋆ (E ⋆ plain))) := by
+  have h := ((h.sep_env .clock hK).sep_plain hns).sep_known hE hk
+  rwa [show (E ⋆ plain ⋆ envOwn .clock (m.env .clock) ⋆ K) =
+    (K ⋆ (clockOwn m.os.clockReads ⋆ (E ⋆ plain))) from by ac_rfl] at h
+
 /-- **A global `var`'s typed value at program start** (`globals_pts`). -/
 theorem Mem.Has.of_global {T : Type} [Enc T] {σ : Placement}
     {gs : List (Array Byte × Nat × BlockKind)} (hK0 : ∀ g ∈ gs, g.2.2.mappedLo = 0) {j : Nat}

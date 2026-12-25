@@ -53,7 +53,7 @@ theorem SyscallCode.ready_main {Tgt : Type} (S : SyscallCode Tgt) {σ : Placemen
     (hk : S.key ∈ keys) : (Mem.ofGlobals σ gs).Has (idleCell S.key) ∧
       ∀ r, idleCell S.key r → S.Ready 0 r ((Mem.ofGlobals σ gs).mainTls keys) := by
   exact ⟨(Mem.Has.of_global hK0 hj (LawfulEnc.size_encode _) (LawfulEnc.decode_encode _) (by decide)
-    (by decide)).mono fun r h => ⟨r, rnil, fun _ => .inr rfl, (rsum_rnil r).symm, h, trivial⟩,
+    (by decide)).mono fun _ h => .of_pts h,
     fun r h => S.ready_of_main (by rw [Mem.mainTls, Mem.tlsOf_setTls _ _ _ _ (by simp),
       ite_eq_left rfl]) hk h⟩
 
