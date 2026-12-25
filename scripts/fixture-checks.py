@@ -403,7 +403,18 @@ def name_failure(name, status, log, record):
 
 def unit_trees(scratch):
     """The directory of the units' own copies of the checkout for the run whose scratch is SCRATCH."""
-    return ROOT / '.lake/check-tree/units' / scratch.name
+    return ROOT / '.lake/check-tree/units' / ('%d-%s' % (os.getpid(), scratch.name))
+
+
+def sweep_unit_trees():
+    """Remove the copies that a run ended by a signal left (its process is gone)."""
+    for old in (ROOT / '.lake/check-tree/units').glob('*-*'):
+        try:
+            os.kill(int(old.name.split('-')[0]), 0)
+        except ProcessLookupError:
+            shutil.rmtree(old, ignore_errors=True)
+        except (PermissionError, ValueError):  # another user's process, or no copy of a run
+            pass
 
 
 def elastic_grant():
@@ -1170,6 +1181,7 @@ def main(argv=None):
         logs.mkdir(parents=True, exist_ok=True)
         names = {u['name']: '%02d-%s' % (i, par.safe_name(u['name'])[:80]) for i, u in enumerate(units)}
         try:
+            sweep_unit_trees()
             jobs = []
             for u in units:
                 command, env = stage(u, scratch / names[u['name']])

@@ -597,6 +597,17 @@ class Passes(unittest.TestCase):
         # The control: in one tree, one reads the other's change.
         self.assertNotEqual(self.two_mutating_units(own_tree=False)[0], [0, 0])
 
+    def test_copies_of_a_stopped_run_are_removed_and_a_live_runs_are_not(self):
+        ended = subprocess.Popen(["true"])
+        ended.wait()
+        with mock.patch.object(fc, "ROOT", self.temp / "swept"):
+            live = fc.unit_trees(Path("run"))
+            stale = live.with_name("%d-run" % ended.pid)
+            for tree in (live, stale):
+                (tree / "00-unit").mkdir(parents=True)
+            fc.sweep_unit_trees()
+        self.assertEqual((live.exists(), stale.exists()), (True, False))
+
     def test_a_second_mutation_run_in_one_checkout_waits_for_the_lock(self):
         root = self.temp / "locked"
         (root / "scripts").mkdir(parents=True)
