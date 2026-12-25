@@ -84,18 +84,18 @@ def errorTable : Array Zig.ErrName := #["OutOfMemory", "WriteFailed", "Concurren
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
-  -- 0: slots.Pool.alloc
+  -- 0: slots.Pool.vtable
+  (Zig.Enc.encode (({ alloc := (⟨some 1, 0⟩ : Zig.Ptr), resize := (⟨some 2, 0⟩ : Zig.Ptr), remap := (⟨some 3, 0⟩ : Zig.Ptr), free := (⟨some 4, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal),
+  -- 1: slots.Pool.alloc
   (#[.undef], 1, .constGlobal),
-  -- 1: slots.Pool.resize
+  -- 2: slots.Pool.resize
   (#[.undef], 1, .constGlobal),
-  -- 2: slots.Pool.remap
+  -- 3: slots.Pool.remap
   (#[.undef], 1, .constGlobal),
-  -- 3: slots.Pool.free
+  -- 4: slots.Pool.free
   (#[.undef], 1, .constGlobal),
-  -- 4: slots.buffer
-  (Array.replicate (Zig.Enc.size (Vector (Slot) 4)) .undef, 8, .global),
-  -- 5: a constant
-  (Zig.Enc.encode (({ alloc := (⟨some 0, 0⟩ : Zig.Ptr), resize := (⟨some 1, 0⟩ : Zig.Ptr), remap := (⟨some 2, 0⟩ : Zig.Ptr), free := (⟨some 3, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal)]
+  -- 5: slots.buffer
+  (Array.replicate (Zig.Enc.size (Vector (Slot) 4)) .undef, 8, .global)]
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. The program reads arbitrary words: query `k` of a run answers `arbitrary[k]` (`Mem.arbitrary`). -/
 def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
@@ -307,7 +307,7 @@ def mem_Allocator_allocBytesAligned__anon_0618802aa46a [Ext] (p0 : mem_Allocator
           let i12 ← pure i11
           let i13 ← Zig.load (Zig.Ptr) 8 i12
           let i14 ← pure ((p0).ptr)
-          let i15 ← (if i13 == (⟨some 0, 0⟩ : Zig.Ptr) then Zig.callMC (Pool_alloc i14 p1 mem_Alignment.«1» p2) else Zig.callC (Zig.extCall (Ext.call0 i13 i14 p1 mem_Alignment.«1» p2)))
+          let i15 ← (if i13 == (⟨some 1, 0⟩ : Zig.Ptr) then Zig.callMC (Pool_alloc i14 p1 mem_Alignment.«1» p2) else Zig.callC (Zig.extCall (Ext.call0 i13 i14 p1 mem_Alignment.«1» p2)))
           pure (.br10 i15)) : Zig.CM Tgt mem_Allocator_allocBytesAligned__anon_0618802aa46aLocals mem_Allocator_allocBytesAligned__anon_0618802aa46aExit) with
         | .br10 v10 => (do
           let i17 ← Zig.callRC (Zig.optPtrIsSome v10)
@@ -601,7 +601,7 @@ def mem_Allocator_free__anon_1e60e7ef40f5 [Ext] (p0 : mem_Allocator) (p1 : Zig.S
         let i17 ← Zig.callMC (Zig.ptrProject i16 (·.add 24))
         let i18 ← Zig.load (Zig.Ptr) 8 i17
         let i19 ← pure ((p0).ptr)
-        let _i20 ← (if i18 == (⟨some 3, 0⟩ : Zig.Ptr) then Zig.callMC (Pool_free i19 i3 i13 i14) else Zig.callC (Zig.extCall (Ext.call2 i18 i19 i3 i13 i14)))
+        let _i20 ← (if i18 == (⟨some 4, 0⟩ : Zig.Ptr) then Zig.callMC (Pool_free i19 i3 i13 i14) else Zig.callC (Zig.extCall (Ext.call2 i18 i19 i3 i13 i14)))
         pure .br15) : Zig.CM Tgt mem_Allocator_free__anon_1e60e7ef40f5Locals mem_Allocator_free__anon_1e60e7ef40f5Exit) with
       | .br15 => (do
         pure .ret)
@@ -719,7 +719,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e [Ext] (p0 : mem_Allocator) 
               let i47 ← Zig.callMC (Zig.ptrProject i46 (·.add 16))
               let i48 ← Zig.load (Zig.Ptr) 8 i47
               let i49 ← pure ((p0).ptr)
-              let i50 ← (if i48 == (⟨some 2, 0⟩ : Zig.Ptr) then Zig.callMC (Pool_remap i49 i34 i44 v35 p3) else Zig.callC (Zig.extCall (Ext.call1 i48 i49 i34 i44 v35 p3)))
+              let i50 ← (if i48 == (⟨some 3, 0⟩ : Zig.Ptr) then Zig.callMC (Pool_remap i49 i34 i44 v35 p3) else Zig.callC (Zig.extCall (Ext.call1 i48 i49 i34 i44 v35 p3)))
               pure (.br45 i50)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
             | .br45 v45 => (do
               let i52 ← Zig.callRC (Zig.optPtrIsSome v45)
@@ -742,7 +742,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e [Ext] (p0 : mem_Allocator) 
                 let i66 ← pure i65
                 let i67 ← Zig.load (Zig.Ptr) 8 i66
                 let i68 ← pure ((p0).ptr)
-                let i69 ← (if i67 == (⟨some 0, 0⟩ : Zig.Ptr) then Zig.callMC (Pool_alloc i68 v35 i63 p3) else Zig.callC (Zig.extCall (Ext.call0 i67 i68 v35 i63 p3)))
+                let i69 ← (if i67 == (⟨some 1, 0⟩ : Zig.Ptr) then Zig.callMC (Pool_alloc i68 v35 i63 p3) else Zig.callC (Zig.extCall (Ext.call0 i67 i68 v35 i63 p3)))
                 pure (.br64 i69)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
               | .br64 v64 => (do
                 let i71 ← Zig.callRC (Zig.optPtrIsSome v64)
@@ -805,7 +805,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e [Ext] (p0 : mem_Allocator) 
                       let i122 ← Zig.callMC (Zig.ptrProject i121 (·.add 24))
                       let i123 ← Zig.load (Zig.Ptr) 8 i122
                       let i124 ← pure ((p0).ptr)
-                      let _i125 ← (if i123 == (⟨some 3, 0⟩ : Zig.Ptr) then Zig.callMC (Pool_free i124 i34 i119 p3) else Zig.callC (Zig.extCall (Ext.call2 i123 i124 i34 i119 p3)))
+                      let _i125 ← (if i123 == (⟨some 4, 0⟩ : Zig.Ptr) then Zig.callMC (Pool_free i124 i34 i119 p3) else Zig.callC (Zig.extCall (Ext.call2 i123 i124 i34 i119 p3)))
                       pure .br120) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
                     | .br120 => (do
                       let i127 ← pure v62
@@ -949,7 +949,7 @@ def Pool_allocator (p0 : Zig.Ptr) : Zig.MemM (mem_Allocator) := do
   let e ← ((do
     let i3 ← pure (p0)
     let _i4 ← modify (fun s => { s with local1 := { s.local1 with ptr := i3 } })
-    let _i6 ← modify (fun s => { s with local1 := { s.local1 with vtable := (⟨some 5, 0⟩ : Zig.Ptr) } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with vtable := (⟨some 0, 0⟩ : Zig.Ptr) } })
     pure (.ret (← get).local1)) : Zig.MM Pool_allocatorLocals Pool_allocatorExit).run' (default : Pool_allocatorLocals)
   match e with
   | .ret v => pure v
@@ -1014,7 +1014,7 @@ def slots_client [Ext] (p0 : BitVec 8) (p1 : BitVec 64) : Zig.ConcM Tgt (BitVec 
       else (do
         throw (.site slots_clientLocals 12 .outOfBounds))) : Zig.CM Tgt slots_clientLocals slots_clientExit) with
     | .br9 => (do
-      let i14 ← pure (⟨(⟨some 4, 0⟩ : Zig.Ptr), i7⟩ : Zig.Slice)
+      let i14 ← pure (⟨(⟨some 5, 0⟩ : Zig.Ptr), i7⟩ : Zig.Slice)
       let i15 ← Zig.callMC (Pool_init i14)
       let _i16 ← Zig.store (α := Pool) 8 i2 i15
       match ← ((do

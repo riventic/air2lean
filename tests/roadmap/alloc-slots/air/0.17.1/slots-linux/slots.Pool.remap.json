@@ -48,7 +48,7 @@
  "src": {
   "file": "slots.zig",
   "module": "root",
-  "decl_line": 58
+  "decl_line": 60
  },
  "params": [
   0,

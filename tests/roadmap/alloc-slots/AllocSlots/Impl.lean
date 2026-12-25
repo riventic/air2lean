@@ -41,16 +41,16 @@ def env : AllocEnv Tgt where
 /-- **The allocators that a call through a vtable reaches** in this module: `Pool`'s functions and the
 environment's. -/
 def tables : AllocTables Tgt where
-  alloc := [(⟨some 0, 0⟩, fun a => ConcM.liftMem (Pool_alloc a.1 a.2.1 (al a.2.2.1) a.2.2.2))]
-  resize := [(⟨some 1, 0⟩, fun a => ConcM.liftMem (Pool_resize a.1 a.2.1 (al a.2.2.1) a.2.2.2.1 a.2.2.2.2))]
-  remap := [(⟨some 2, 0⟩, fun a => ConcM.liftMem (Pool_remap a.1 a.2.1 (al a.2.2.1) a.2.2.2.1 a.2.2.2.2))]
-  free := [(⟨some 3, 0⟩, fun a => ConcM.liftMem (Pool_free a.1 a.2.1 (al a.2.2.1) a.2.2.2))]
+  alloc := [(⟨some 1, 0⟩, fun a => ConcM.liftMem (Pool_alloc a.1 a.2.1 (al a.2.2.1) a.2.2.2))]
+  resize := [(⟨some 2, 0⟩, fun a => ConcM.liftMem (Pool_resize a.1 a.2.1 (al a.2.2.1) a.2.2.2.1 a.2.2.2.2))]
+  remap := [(⟨some 3, 0⟩, fun a => ConcM.liftMem (Pool_remap a.1 a.2.1 (al a.2.2.1) a.2.2.2.1 a.2.2.2.2))]
+  free := [(⟨some 4, 0⟩, fun a => ConcM.liftMem (Pool_free a.1 a.2.1 (al a.2.2.1) a.2.2.2))]
   env := env
 
 end
 
 /-- The function pointers in `Pool`'s vtable. -/
-abbrev fns : VTableFns := ⟨⟨some 0, 0⟩, ⟨some 1, 0⟩, ⟨some 2, 0⟩, ⟨some 3, 0⟩⟩
+abbrev fns : VTableFns := ⟨⟨some 1, 0⟩, ⟨some 2, 0⟩, ⟨some 3, 0⟩, ⟨some 4, 0⟩⟩
 
 /-- A call through `Pool`'s vtable runs its entries. -/
 theorem selects [Ext] : Selects tables fns (CVTable.ofRaw vt) := ⟨rfl, rfl, rfl, rfl⟩

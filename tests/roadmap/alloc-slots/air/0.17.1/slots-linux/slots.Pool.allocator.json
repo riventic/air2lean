@@ -48,7 +48,7 @@
  "src": {
   "file": "slots.zig",
   "module": "root",
-  "decl_line": 24
+  "decl_line": 26
  },
  "params": [
   0
@@ -154,8 +154,12 @@
  ],
  "globals": [
   {
+   "name": "slots.Pool.vtable",
+   "module": "root",
    "ty": 9,
    "const": true,
+   "threadlocal": false,
+   "extern": false,
    "init": {
     "ty": 9,
     "elems": [

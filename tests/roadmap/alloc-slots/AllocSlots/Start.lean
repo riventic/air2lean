@@ -19,8 +19,8 @@ namespace AllocSlots.Start
 
 open Zig Zig.Witness Zig.FAssn Gen AllocSlots
 
-/-- The program's buffer of four slots: global 4. -/
-abbrev bufp : Ptr := ⟨some 4, 0⟩
+/-- The program's buffer of four slots: global 5. -/
+abbrev bufp : Ptr := ⟨some 5, 0⟩
 
 /-- The region of the slots that the pool gets. -/
 abbrev buf (A : Nat) (n : BitVec 64) : BumpBuf := ⟨bufp, 16 * min 4 n.toNat, A, 64, .global⟩
@@ -40,11 +40,11 @@ theorem client_pool [Ext] (ctx : Ptr) (N : BumpBuf) (m : BitVec 64) (v : BitVec 
 
 /-- The pool's slots out of the buffer: the rest of the buffer stays with the program. -/
 theorem split {A : Nat} {n : BitVec 64} {q : Frac} {bs : Array Byte} (hs : bs.size = 64) :
-    EUpd (up (regionIn bufp A 64 .global 8 bs) ⋆ (bshare 4 q 64 ⋆ bclaim 4 0 64 none))
+    EUpd (up (regionIn bufp A 64 .global 8 bs) ⋆ (bshare 5 q 64 ⋆ bclaim 5 0 64 none))
       ((pshare bufp q (buf A n).fin none ⋆ (up (regionIn bufp A 64 .global 8 (bs.extract 0 (buf A n).cap)) ⋆
         pclaim bufp 0 (buf A n).fin none)) ⋆
           (up (regionIn (bufp.add (buf A n).cap) A 64 .global 1 (bs.extract (buf A n).cap bs.size)) ⋆
-            bclaim 4 (buf A n).fin 64 none)) := by
+            bclaim 5 (buf A n).fin 64 none)) := by
   have hc : (buf A n).cap ≤ 64 := by simp only [buf]; omega
   have hf : (buf A n).fin = (buf A n).cap := by simp [BumpBuf.fin]
   rw [pclaim_eq rfl, ← bclaim_split (Nat.zero_le (buf A n).fin) (hf ▸ hc)]
@@ -57,21 +57,21 @@ set_option maxHeartbeats 4000000 in
 the pool are given up at the end (`Junk`). -/
 theorem slots_client_spec [Ext] (v : BitVec 8) (n : BitVec 64) (A : Nat) (q : Frac) (bs : Array Byte)
     (hs : bs.size = 64) (hA : A + 64 ≤ 2 ^ 63) (h8 : A % 8 = 0) :
-    CTriple ((up (regionIn bufp A 64 .global 8 bs) ⋆ (bshare 4 q 64 ⋆ bclaim 4 0 64 none)) ⋆
-        (known 4 A ⋆ (vtR vtp fns.toList ⋆ plain))) (slots_client v n)
+    CTriple ((up (regionIn bufp A 64 .global 8 bs) ⋆ (bshare 5 q 64 ⋆ bclaim 5 0 64 none)) ⋆
+        (known 5 A ⋆ (vtR vtp fns.toList ⋆ plain))) (slots_client v n)
       (fun r => ⟪Res v r⟫ ⋆ (Junk ⋆ plain)) := by
   have hN : (buf A n).Slots 16 3 := ⟨by decide, rfl, by decide, by simp only [buf]; omega, by simpa using h8, by decide⟩
   refine CTriple.eupd (EUpd.frame (split (n := n) hs)) ?_
-  fsym [fun ctx m => allocator_init ctx (buf A n) m 4 q 8 (bs.extract 0 (buf A n).cap) hN rfl
+  fsym [fun ctx m => allocator_init ctx (buf A n) m 5 q 8 (bs.extract 0 (buf A n).cap) hN rfl
     (by simp only [Array.size_extract, buf]; omega), fun ctx m => client_pool ctx (buf A n) m v]
 
 /-! ## The start memory holds the precondition -/
 
-/-- The globals the program uses, blocks 0 to 5 in every Zig version: the functions of the vtable, the buffer (4) and
-the vtable (5). -/
+/-- The globals the program uses, blocks 0 to 5 in every Zig version: the vtable (0), its functions and the
+buffer (5). -/
 def gs : List (Array Byte × Nat × BlockKind) :=
   let f := (#[.undef], 1, .constGlobal)
-  [f, f, f, f, (Array.replicate 64 .undef, 8, .global), (vtableBytes fns.toList, 8, .constGlobal)]
+  [(vtableBytes fns.toList, 8, .constGlobal), f, f, f, f, (Array.replicate 64 .undef, 8, .global)]
 
 theorem globals0_eq : globals0 = gs ++ globals0.drop gs.length := by decide +kernel
 
@@ -90,17 +90,17 @@ theorem mem0_fseq (σ : Placement) (arbitrary : Array (BitVec 64)) : (mem0 σ ar
 /-- **The program's precondition holds at its start**, under every placement and oracle. -/
 theorem start (σ : Placement) (arbitrary : Array (BitVec 64)) : ∃ A, A + 64 ≤ 2 ^ 63 ∧ A % 8 = 0 ∧
     FAdmit.At (mem0 σ arbitrary) ((up (regionIn bufp A 64 .global 8 (Array.replicate 64 .undef)) ⋆
-      (bshare 4 Frac.one.half 64 ⋆ bclaim 4 0 64 none)) ⋆ (known 4 A ⋆ (vtR vtp fns.toList ⋆ plain))) := by
+      (bshare 5 Frac.one.half 64 ⋆ bclaim 5 0 64 none)) ⋆ (known 5 A ⋆ (vtR vtp fns.toList ⋆ plain))) := by
   have h := FAdmit.At.init_claims_prefix σ gs _ lo
   simp only [globals, gclaims, gs, List.length_cons, List.length_nil, sepN, List.getElem?_cons_succ,
     List.getElem?_cons_zero, Nat.reduceAdd, Array.size_replicate, List.size_toArray, vtableBytes_size,
     VTableFns.toList, Nat.reduceMul, Zig.sep_emp_eq] at h
   -- the buffer and the vtable; the functions' globals and the vtable's claim join the frame
-  let b := gblock 4 (Array.replicate 64 .undef) 8 .global
-  let v := gblock 5 (vtableBytes fns.toList) 8 .constGlobal
+  let b := gblock 5 (Array.replicate 64 .undef) 8 .global
+  let v := gblock 0 (vtableBytes fns.toList) 8 .constGlobal
   let f (j : BlockId) := gblock j #[.undef] 1 .constGlobal
-  have h := (h.mono fun _ x => ac_cast x (Q := (b ⋆ (v ⋆ (bclaim 4 0 64 ⋆ plain))) ⋆ ((f 0 ⋆ f 1 ⋆ f 2 ⋆ f 3) ⋆
-      (bclaim 0 0 1 ⋆ bclaim 1 0 1 ⋆ bclaim 2 0 1 ⋆ bclaim 3 0 1 ⋆ bclaim 5 0 32))) (by
+  have h := (h.mono fun _ x => ac_cast x (Q := (b ⋆ (v ⋆ (bclaim 5 0 64 ⋆ plain))) ⋆ ((f 1 ⋆ f 2 ⋆ f 3 ⋆ f 4) ⋆
+      (bclaim 0 0 32 ⋆ bclaim 1 0 1 ⋆ bclaim 2 0 1 ⋆ bclaim 3 0 1 ⋆ bclaim 4 0 1))) (by
       simp only [b, v, f, VTableFns.toList]; ac_rfl)).frame
   have h := h.eupd (Mem.init_fseq σ _ fit) (EUpd.trans (EUpd.frame (gblock_region (n := 64) (by decide) (by decide)
     (Nat.dvd_refl 8) (by simp) (by simp))) (EUpd.frameL (EUpd.frame
@@ -110,7 +110,7 @@ theorem start (σ : Placement) (arbitrary : Array (BitVec 64)) : ∃ A, A + 64 �
   obtain ⟨⟨-, h8, hA⟩, h⟩ := (h.mono fun _ x => sep_assoc x).lift
   simp only [Array.size_replicate] at hA h
   refine ⟨A, hA, h8, mem0_eq σ arbitrary ▸ ((h.mono fun _ x => ac_cast x ?_).frame
-    (R := bauth 4 64 .global Frac.one.half ⋆ v)).withOracle arbitrary⟩
+    (R := bauth 5 64 .global Frac.one.half ⋆ v)).withOracle arbitrary⟩
   ac_rfl
 
 /-- **The program from its start.** From `mem0`, under every placement and every sequence of the oracle's words, in

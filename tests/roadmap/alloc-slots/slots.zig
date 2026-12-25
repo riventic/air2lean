@@ -21,8 +21,10 @@ pub const Pool = struct {
         return .{ .slots = slots, .cut = 0, .free_list = null };
     }
 
+    const vtable: Allocator.VTable = .{ .alloc = alloc, .resize = resize, .remap = remap, .free = free };
+
     pub fn allocator(self: *Pool) Allocator {
-        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+        return .{ .ptr = self, .vtable = &vtable };
     }
 
     fn fits(len: usize, alignment: Alignment) bool {

@@ -128,8 +128,8 @@ end Entries
 
 /-! ## Creation -/
 
-/-- `Pool`'s vtable: global 5. -/
-abbrev vtp : Ptr := ⟨some 5, 0⟩
+/-- `Pool`'s vtable: global 0. -/
+abbrev vtp : Ptr := ⟨some 0, 0⟩
 
 /-- What a new `Pool` at `ctx` starts from: the struct that `init` returns, and the slots' region of the held block
 `b` with its claim. -/
