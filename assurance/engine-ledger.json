@@ -2963,6 +2963,32 @@
     "tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean"
    ],
    "deletion_plan": "In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split."
+  },
+  {
+   "id": "invgen-indexed-fill",
+   "title": "invgen has no invariant for an array filled by index, nor for one array added into another",
+   "status": "open",
+   "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
+   "progress": "",
+   "request": "`air2lean-invgen` offers nothing for the six loops of `std.crypto.hash.sha2`'s `round` (SHA-256 and SHA-512). It gives up on each with \"a pointer projection of a parameter that is not an item at a literal index\" (run on the module `StdSha2.Gen`, 2026-12-25): the loop functions take the array's pointer and form `p.elem size i` at the counter. The loops are: `w[i] = f(i)` over an `undefined` local array (the block's words); `w[i] = g(w[i-16], w[i-15], w[i-7], w[i-2])` over the same array; `s[i] += v[i]` over an owned array. Wanted: accept a projection at the counter, and two families. (a) A region filled in order, `ws.size = S ∧ FirstItems f ws i` (ZigLean/Sep/Mem/Items.lean), with `f` the recurrence read off the stored value. (b) An array updated item by item, `u[j] = if j < i then h[j] + v[j] else h[j]` for the read and stored values of the body. The specification supplies `f` when the body does not determine it (here the byte swap of a loaded word against the big-endian word of FIPS 180-4). `update` and `final` of the same file are further off: \"the struct that parameter 0 points to is 2 translated structures, not one\" (SHA-256 and SHA-512 have the same field names) and \"an unsupported lifted step: @Zig.mul\".",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean",
+    "tests/roadmap/std-sha2/proofs.py"
+   ],
+   "deletion_plan": "Delete the nine `loopN.inv/.meas/.post` definitions of the template in tests/roadmap/std-sha2/proofs.py, render Proofs.lean again and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py)."
+  },
+  {
+   "id": "union-payload-load-first",
+   "title": "a load of an array item tries the tagged-union payload rule before the field rule",
+   "status": "open",
+   "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
+   "progress": "",
+   "request": "A `load T b (p.elem k i)` at a literal index from an owned `[n]T` closes by `FTotalTriple.encField_loadElem`, but `unionPayload_load0` is tried first and fails on every load, after it has unfolded the array's encoding. In a tail call of std's SHA-256 `round` (about 130 loads) it is more than half of the walk: 367k heartbeats, and 158k with `encField_loadElem` named first in the `fsym` call. Wanted: reject the union rule from the head of the owned value's type before its premises are searched.",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean",
+    "tests/roadmap/std-sha2/proofs.py"
+   ],
+   "deletion_plan": "Remove `FTotalTriple.encField_loadElem` from `RULES` in tests/roadmap/std-sha2/proofs.py and render Proofs.lean again."
   }
  ],
  "mechanisms": [

@@ -53,6 +53,106 @@ theorem rounds_zero (W : Nat → BitVec w) (H : Vector (BitVec w) 8) : rounds P 
 theorem rounds_succ (W : Nat → BitVec w) (H : Vector (BitVec w) 8) (t : Nat) :
     rounds P W H (t + 1) = round P (P.K.getD t 0) (W t) (rounds P W H t) := rfl
 
+/-! ## Rounds in place
+
+An implementation does not move the eight working variables: a round writes two of them, and the variable
+`j` of round `t` is at `place t j`. `inPlace` is that round on the array, the places as arguments, in the
+form that std computes; `placed t v` is the array that holds the variables `v` of round `t`. -/
+
+/-- The array that holds the working variables `v` of round `t`. -/
+def placed (t : Nat) (v : Vector (BitVec w) 8) : Vector (BitVec w) 8 :=
+  Vector.ofFn fun i => v[(i.val + t) % 8]'(Nat.mod_lt _ (by decide))
+
+/-- One round on the array `m` whose places `a … h` hold the working variables. -/
+def inPlace (P : Params w) (k x : BitVec w) (m : Vector (BitVec w) 8) (a b c d e f g h : Nat)
+    (ha : a < 8) (hb : b < 8) (hc : c < 8) (hd : d < 8) (he : e < 8) (hf : f < 8) (hg : g < 8) (hh : h < 8) :
+    Vector (BitVec w) 8 :=
+  let T₁ := m[h] + bigSigma P.Sigma1 m[e] + (m[g] ^^^ (m[e] &&& (m[f] ^^^ m[g]))) + k + x
+  ((m.set h T₁).set d (m[d] + T₁)).set h (T₁ + bigSigma P.Sigma0 m[a] + (m[a] &&& (m[b] ||| m[c]) ||| m[b] &&& m[c]))
+
+theorem placed_zero (v : Vector (BitVec w) 8) : placed 0 v = v := by
+  ext i hi; simp [placed, Nat.mod_eq_of_lt hi]
+
+/-- Two places of round `t` are one if they hold the same variable. -/
+private theorem place_eq {i j t q r : Nat} (hi : i < 8) (hj : j < 8) (h : (j + t) % 8 = r)
+    (hq : (i + t) % 8 = q) : j = i ↔ q = r := by omega
+
+private theorem lt_eight {q : Nat} (h : q < 8) :
+    q = 0 ∨ q = 1 ∨ q = 2 ∨ q = 3 ∨ q = 4 ∨ q = 5 ∨ q = 6 ∨ q = 7 := by omega
+
+/-- The place of the variable `j` of round `t`. -/
+def place (t j : Nat) : Nat := (j + 7 * t) % 8
+
+theorem place_lt (t j : Nat) : place t j < 8 := Nat.mod_lt _ (by decide)
+
+private theorem place_add (t : Nat) {j : Nat} (hj : j < 8) : (place t j + t) % 8 = j := by
+  unfold place; omega
+
+/-- Round `t` on the array. -/
+def stepAt (P : Params w) (W : Nat → BitVec w) (t : Nat) (m : Vector (BitVec w) 8) : Vector (BitVec w) 8 :=
+  inPlace P (P.K.getD t 0) (W t) m (place t 0) (place t 1) (place t 2) (place t 3) (place t 4) (place t 5)
+    (place t 6) (place t 7) (place_lt ..) (place_lt ..) (place_lt ..) (place_lt ..) (place_lt ..)
+    (place_lt ..) (place_lt ..) (place_lt ..)
+
+/-- **A round in place is a round.** -/
+theorem stepAt_placed (W : Nat → BitVec w) (t : Nat) (v : Vector (BitVec w) 8) :
+    stepAt P W t (placed t v) = placed (t + 1) (round P (P.K.getD t 0) (W t) v) := by
+  have at_ : ∀ {j : Nat} (hj : j < 8), (placed t v)[place t j]'(place_lt ..) = v[j] := by
+    intro j hj
+    simp only [placed, Vector.getElem_ofFn, place_add t hj]
+  simp only [stepAt, inPlace, at_ (show 0 < 8 by decide), at_ (show 1 < 8 by decide), at_ (show 2 < 8 by decide),
+    at_ (show 3 < 8 by decide), at_ (show 4 < 8 by decide), at_ (show 5 < 8 by decide),
+    at_ (show 6 < 8 by decide), at_ (show 7 < 8 by decide), ch_eq, maj_eq]
+  ext1 i hi
+  obtain ⟨q, hq⟩ : ∃ q, (i + t) % 8 = q := ⟨_, rfl⟩
+  have hr : q < 8 := hq ▸ Nat.mod_lt _ (by decide)
+  have hs : (i + (t + 1)) % 8 = ((i + t) % 8 + 1) % 8 := by rw [Nat.mod_add_mod, Nat.add_assoc]
+  have hx : ∀ u : Vector (BitVec w) 8, (placed (t + 1) u)[i] = u[((i + t) % 8 + 1) % 8] := by
+    intro u; simp only [placed, Vector.getElem_ofFn, hs]
+  have hy : (placed t v)[i] = v[(i + t) % 8] := by simp only [placed, Vector.getElem_ofFn]
+  rw [hx]
+  simp only [Vector.getElem_set, hy, hq, place_eq hi (place_lt t 7) (place_add t (by decide)) hq,
+    place_eq hi (place_lt t 3) (place_add t (by decide)) hq]
+  obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl := lt_eight hr <;> simp [round, BitVec.add_assoc]
+
+/-- **The array after `t` rounds** from the hash value `H`. Irreducible: a proof steps it by `inPlace_state`
+and never evaluates its rounds. -/
+@[irreducible] def state (P : Params w) (W : Nat → BitVec w) (H : Vector (BitVec w) 8) (t : Nat) : Vector (BitVec w) 8 :=
+  placed t (rounds P W H t)
+
+theorem state_zero (W : Nat → BitVec w) (H : Vector (BitVec w) 8) : state P W H 0 = H := by
+  rw [state]; exact placed_zero H
+
+theorem state_succ (W : Nat → BitVec w) (H : Vector (BitVec w) 8) (t : Nat) :
+    stepAt P W t (state P W H t) = state P W H (t + 1) := by
+  rw [state, state]; exact stepAt_placed W t _
+
+/-- **The compression function by the array of an implementation**: after a multiple of 8 rounds every
+variable is back at its place. -/
+theorem compress_eq {n : Nat} (hn : P.K.length = n) (h8 : n % 8 = 0) (H : Vector (BitVec w) 8) (M : Nat → BitVec w) :
+    compress P H M = Vector.zipWith (· + ·) (state P (schedule P M) H 0) (state P (schedule P M) H n) := by
+  have e : ∀ v : Vector (BitVec w) 8, placed n v = v := by
+    intro v; ext i hi; simp [placed, show (i + n) % 8 = i by omega]
+  rw [compress, state_zero, hn, state, e]
+
+/-- `inPlace` at the places and with the constant of round `t`, in the form of the code: `a … h` are
+numerals there. -/
+theorem inPlace_state {W : Nat → BitVec w} {H : Vector (BitVec w) 8} {t a b c d e f g h : Nat} {k : BitVec w}
+    (hk : P.K.getD t 0 = k) (ea : 7 * t % 8 = a) (eb : (7 * t + 1) % 8 = b) (ec : (7 * t + 2) % 8 = c)
+    (ed : (7 * t + 3) % 8 = d) (ee : (7 * t + 4) % 8 = e) (ef : (7 * t + 5) % 8 = f)
+    (eg : (7 * t + 6) % 8 = g) (eh : (7 * t + 7) % 8 = h) (ha hb hc hd he hf hg hh) :
+    inPlace P k (W t) (state P W H t) a b c d e f g h ha hb hc hd he hf hg hh = state P W H (t + 1) := by
+  subst hk ea eb ec ed ee ef eg eh
+  rw [← state_succ]
+  simp only [stepAt, place, Nat.zero_add, Nat.add_comm]
+
+/-- The first `n` words of `W` as an array, the schedule in memory. Irreducible: a proof reads its items
+(`words_get`) and never evaluates it. -/
+@[irreducible] def words (n : Nat) (W : Nat → BitVec w) : Vector (BitVec w) n := Vector.ofFn fun i => W i
+
+theorem words_get {n i : Nat} {W : Nat → BitVec w} (hi : i < n) : (words n W)[i] = W i := by
+  simp [words]
+
 /-- The byte `j` (from the top) of a big-endian word. -/
 theorem getLsbD_word {n : Nat} (bs : List (BitVec 8)) (hw : bs.length * 8 ≤ n) {j k : Nat}
     (hj : j < bs.length) (hk : k < 8) :

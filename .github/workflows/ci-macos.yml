@@ -266,7 +266,8 @@ jobs:
         run: lake build
 
       # A02: the aarch64 instruction model against this CPU, result and flags of every form, and
-      # whole translated blocks, with their designated mutants (docs/research/A02.md).
+      # whole translated blocks, with their designated mutants; std's compiled software SHA-2 against its
+      # translation (docs/research/A02.md).
       - name: aarch64 instruction model native differential (A02)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.zig == '0.17.1' }}
         run: |
@@ -274,6 +275,7 @@ jobs:
           lake build Air2Lean.AsmBackends
           bash tests/roadmap/asm-semantics/check-a64.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
           bash tests/roadmap/asm-a64/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
+          bash tests/roadmap/std-sha2/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
 
       # T04 weak ordering (docs/weak-ordering.md): this row's version natively on aarch64-macos.
       - name: macOS weak-ordering litmus tests (T04)

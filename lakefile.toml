@@ -25,6 +25,7 @@ globs = [
   "ZigLean.Basic",
   "ZigLean.Bit",
   "ZigLean.BitCast",
+  "ZigLean.ByteViews",
   "ZigLean.Conc.AtomicWord",
   "ZigLean.Conc.Base.Heap",
   "ZigLean.Conc.Basic",

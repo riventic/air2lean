@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# std's software SHA-2 against FIPS 180-4 (A02): the exports of sha2.zig for every Zig version, the retained
+# 0.17.1 translation, the proof that `round` of SHA-256 and SHA-512 is the compression function of
+# ZigLean/Sha2.lean, the same proof text over the 0.16.0 translation, and mutants that fail it. 0.15.2 and
+# 0.14.1 translate, and their `round` stops in the model at an undefined item of the schedule (Runner.lean).
+# Every proof is a module of the fixture's library (tests/roadmap/lakefile.toml, scripts/fixtures.py; run
+# under scripts/build-guard.py). Needs a built translator; runs no compiler. `native.sh` has the native rows.
+set -euo pipefail
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
+cd "$repo_root"
+dir=tests/roadmap/std-sha2
+translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
+[ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
+work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-std-sha2.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+python3 -B scripts/fixture-exports.py check std-sha2
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  mkdir -p "$work/$version/StdSha2"
+  "$translator" "$dir/air/linux/$version" -o "$work/$version/StdSha2/Gen.lean" --namespace StdSha2 \
+    --prefix sha2. --profile abi64-le-v1
+done
+cmp "$work/0.17.1/StdSha2/Gen.lean" "$dir/StdSha2/Gen.lean"
+python3 -B "$dir/proofs.py" --check
+python3 -B scripts/fixtures.py build StdSha2
+python3 -B scripts/fixtures.py audit StdSha2.Rules StdSha2.Proofs --declaration StdSha2.round256_spec \
+  --declaration StdSha2.round512_spec
+# The same proof text over 0.16.0.
+cp "$dir/StdSha2/Rules.lean" "$work/0.16.0/StdSha2/"
+python3 -B "$dir/proofs.py" "$work/0.16.0/StdSha2/Gen.lean" > "$work/0.16.0/StdSha2/Proofs.lean"
+python3 -B scripts/fixtures.py workspace std-sha2-0.16.0 --src "$work/0.16.0"
+python3 -B scripts/fixtures.py axioms --workspace std-sha2-0.16.0 StdSha2.Proofs
+# 0.15.2 and 0.14.1: `round` stops in the model.
+for version in 0.15.2 0.14.1; do
+  python3 -B scripts/fixtures.py workspace "std-sha2-$version" --src "$work/$version"
+  LEAN_PATH="$repo_root/tests/roadmap/.lake/workspaces/std-sha2-$version/.lake/build/lib/lean" \
+    lake env lean --run "$dir/Runner.lean" --undefined-item
+done
+python3 -B "$dir/mutations.py" --self-test
+python3 -B "$dir/mutations.py" run "$work/mutants"
+echo "std-sha2: round is the compression function"
