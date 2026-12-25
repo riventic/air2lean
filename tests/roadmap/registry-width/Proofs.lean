@@ -58,37 +58,26 @@ theorem tail_none {bs : Array Byte} {m n : Nat} {v : BitVec 8} (hm : m = bs.size
   subst hm
   rw [Array.extract_eq_self_of_le h, Nat.sub_eq_zero_of_le h]
   simp [memsetBytes]
-theorem t1 (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
-    FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
-      (fun r => ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆
-        up (regionIn buf A S K 1 (bs.extract 0 keep.toNat ++
-          memsetBytes (len.toNat - keep.toNat) (some 0#8)))) := by
-  fsym [tail_none]
-
-theorem t2 (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
-    FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
-      (fun r => ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆
-        up (regionIn buf A S K 1 (bs.extract 0 keep.toNat ++
-          memsetBytes (len.toNat - keep.toNat) (some 0#8)))) := by
-  set_option fsym.report true in fsym
-
-attribute [local fsym_arith] tail_none
-theorem t3 (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
-    FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
-      (fun r => ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆
-        up (regionIn buf A S K 1 (bs.extract 0 keep.toNat ++
-          memsetBytes (len.toNat - keep.toNat) (some 0#8)))) := by
+theorem t6 (buf : Ptr) (n k : Nat) (h : n = bs.size) (h1 : n ≤ k) :
+    FTotalTriple (up (regionIn buf A S K 1 bs)) (pure 0#32)
+      (fun _ => up (regionIn buf A S K 1 (bs.extract 0 k))) := by
   fsym
 
-/-- pure part only -/
+theorem t7 (buf : Ptr) (len keep : BitVec 32) (h1 : ge false keep len = true) :
+    FTotalTriple (up (regionIn buf A S K 1 bs)) (pure 0#32)
+      (fun r => ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆ up (regionIn buf A S K 1 bs)) := by
+  fsym
+
+attribute [local fsym_arith] tail_none
+set_option trace.fsym true in
 theorem t4 (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
     FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
-      (fun r => ∃∃ bs', ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆ up (regionIn buf A S K 1 bs')) := by
+      (fun r => FAssn.ex fun bs' : Array Byte => ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆ up (regionIn buf A S K 1 bs')) := by
   fsym
 
 theorem t5 (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
     FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
-      (fun r => ∃∃ bs', ⟪bs' = bs.extract 0 keep.toNat ++
+      (fun r => FAssn.ex fun bs' : Array Byte => ⟪bs' = bs.extract 0 keep.toNat ++
           memsetBytes (len.toNat - keep.toNat) (some 0#8)⟫ ⋆ up (regionIn buf A S K 1 bs')) := by
   fsym [tail_none]
 
