@@ -50,7 +50,7 @@ structure LockWord where
   Linux) or `1` (`Thread.Mutex`, macOS: the word is only `0` or `1`). -/
   c : Nat := 2
   /-- `c = 0` is the **lock without a word**: a program whose threads share no mutex. Then `b` and `o`
-  say nothing, and nobody holds the lock (`HasWord`, `WInv.free`). -/
+  say nothing, and nobody is in the lock's code (`HasWord`, `WInv.noCode`). -/
   c_ok : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 := by decide
   /-- The futexes at which a holder of the lock may sleep: the inner objects of a lock order
   (`lock A; lock B`: `B`'s word is in `A`'s `nest`). None by default: a holder never sleeps. A
@@ -271,8 +271,8 @@ structure WInv (P : ThreadId → LPh) (m : Mem) : Prop where
   live : ∀ u, P u ≠ .gone → u < m.threads.size ∧ joinedB m u = false
   blk : [L.HasWord] → L.BlkOk m
   word : [L.HasWord] → ∃ w, L.Val w ∧ L.Word m w ∧ (w = 0 ↔ Free P)
-  /-- Nobody holds a lock without a word. -/
-  free : ¬ L.HasWord → Free P
+  /-- Nobody is in the code of a lock without a word. -/
+  noCode : ¬ L.HasWord → ∀ u, (P u).busy = false
   one : ∀ u v, (P u).held = true → (P v).held = true → u = v
   loc : [L.HasWord] → L.LocOk m
   /-- An access to the word is atomic, or happened before every thread that has not ended. -/
@@ -609,28 +609,28 @@ theorem Step.waitersAt {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') {k : Fut
     simpa [this] using hk
   rw [key m', key m, hs.waiters]
 
-/-- A held lock has a word. -/
+/-- A lock with a thread in its code has a word. -/
 theorem WInv.hasWord {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) {u : ThreadId}
-    (hu : (P u).held = true) : L.HasWord :=
-  Decidable.byContradiction fun h => hi.free h u hu
+    (hu : (P u).busy = true) : L.HasWord :=
+  Decidable.byContradiction fun h => by rw [hi.noCode h u] at hu; cases hu
 
 /-- The same memory, but `current`, `seen`, `nextMsg` and `woken`. -/
 theorem WInv.same {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) (c : ThreadId)
     (s : Array (ThreadId × Nat × Nat)) (k : Nat) (w : Array ThreadId) :
     L.WInv P { m with current := c, seen := s, nextMsg := k, woken := w } :=
-  ⟨hi.csize, hi.live, hi.blk, hi.word, hi.free, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
+  ⟨hi.csize, hi.live, hi.blk, hi.word, hi.noCode, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
     hi.rel, hi.fq, hi.wit, hi.owner⟩
 
 /-- The same memory, but the groups and who is on the SC order. -/
 theorem WInv.groups {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) (gs : Array (Ptr × GroupEntry))
     {so : Array ThreadId} : L.WInv P { m with scOff := so, groups := gs } :=
-  ⟨hi.csize, hi.live, hi.blk, hi.word, hi.free, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
+  ⟨hi.csize, hi.live, hi.blk, hi.word, hi.noCode, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
     hi.rel, hi.fq, hi.wit, hi.owner⟩
 
 /-- The invariant does not read which threads are on the SC order, nor the compared futex words. -/
 theorem WInv.sc {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) (so : Array ThreadId)
     (cp : Array (ThreadId × BlockId × Nat)) : L.WInv P { m with scOff := so, compared := cp } :=
-  ⟨hi.csize, hi.live, hi.blk, hi.word, hi.free, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
+  ⟨hi.csize, hi.live, hi.blk, hi.word, hi.noCode, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
     hi.rel, hi.fq, hi.wit, hi.owner⟩
 
 theorem WInv.current {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) (t : ThreadId) :
@@ -650,6 +650,13 @@ theorem joinedB_congr {m m' : Mem} (h : m'.threads = m.threads) : joinedB m' = j
 theorem upd_apply {P : ThreadId → LPh} {t u : ThreadId} {p : LPh} :
     upd P t p u = if u = t then p else P u := by
   unfold upd; split <;> rfl
+
+/-- Nobody in the lock's code (`LPh.busy`), after `t` goes to a place out of it. -/
+theorem noCode_upd {P : ThreadId → LPh} (h : ∀ u, (P u).busy = false) (t : ThreadId) {p : LPh}
+    (hp : p.busy = false) (u : ThreadId) : (upd P t p u).busy = false := by
+  rw [upd_apply]; split
+  · exact hp
+  · exact h u
 
 /-- A change of place of `t` that keeps whether it holds the lock (between places that do not
 hold it, or between `holds` and `holdsAway`) keeps who holds it. -/
@@ -871,7 +878,7 @@ theorem WInv.stepIn {P : ThreadId → LPh} {m m' : Mem} {hF hR : Heap} (hi : L.W
     L.loc_fstep hs (hwF ·) fun i l hl => (hi.loc.ok i l hl).1
   obtain ⟨σ, ha⟩ := hs.atomics
   refine ⟨by rw [hs.size, hs.threads]; exact hi.csize, fun u hu => ?_,
-    (word_congrN (hcells ·) hi.blk).1, ?_, hi.free, hi.one,
+    (word_congrN (hcells ·) hi.blk).1, ?_, hi.noCode, hi.one,
     ⟨fun l hl hb h1 h2 => ?_, fun i l hl => ?_, fun i l hl => ?_⟩,
     fun e he hh => ?_, fun i l hl => ?_, by rw [hs.waiters]; exact (hi.fq.of_key L
       (hi.key_of_addrs hs.addrs) hs.addrs),
@@ -905,8 +912,8 @@ theorem WInv.stepIn {P : ThreadId → LPh} {m m' : Mem} {hF hR : Heap} (hi : L.W
   · obtain ⟨v, hv, hq, h1, h2⟩ :=
       hi.wit (Waits.of_key L (hi.key_of_addrs hs.addrs) (hs.waiters ▸ hp))
     exact ⟨v, hs.threads ▸ hv, hs.waiters ▸ hq, h1, fun hh =>
-      have := hi.hasWord hh; (hU32 _).mpr (h2 hh)⟩
-  · have := hi.hasWord hu
+      have := hi.hasWord h1; (hU32 _).mpr (h2 hh)⟩
+  · have := hi.hasWord (LPh.busy_of_held hu)
     obtain ⟨i, l, hl, hw⟩ := hi.owner u hu
     obtain ⟨j, hl'⟩ := (hloc l).mpr ⟨i, hl⟩
     exact ⟨j, l, hl', hw⟩
@@ -953,7 +960,8 @@ theorem WInv.ghostOff {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {p : LPh} 
     rw [hphu] at h; split at h
     · rename_i e; subst e; rcases hph with h' | h' <;> rw [h'] <;> decide
     · exact h
-  refine ⟨hi.csize, fun u hu => ?_, hi.blk, ?_, fun h => hfree.mpr (hi.free h),
+  refine ⟨hi.csize, fun u hu => ?_, hi.blk, ?_, fun h => noCode_upd (hi.noCode h) t
+      (by rcases hg with h | h | h <;> rw [h] <;> rfl),
     fun u v hu hv => hi.one u v ((hholds u).mp hu)
     ((hholds v).mp hv), hi.loc, hi.wfpW hgw, fun i l hl => ?_, fun w hw => ?_, fun hp => ?_,
     fun u hu => hi.owner u ((hholds u).mp hu)⟩
@@ -1041,7 +1049,7 @@ theorem WInv.fork {P : ThreadId → LPh} {m m' : Mem} {t c : ThreadId} {gt : Boo
       clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
       threads := m.threads.push { spawner := t, joined := false, gated := gt } } i l ↔ L.Loc m i l :=
     fun _ _ => Iff.rfl
-  refine ⟨⟨by simp [hcs], fun u hu => ?_, hi.blk, ?_, fun h => hfree.mpr (hi.free h),
+  refine ⟨⟨by simp [hcs], fun u hu => ?_, hi.blk, ?_, fun h => noCode_upd (hi.noCode h) _ rfl,
     fun u v hu hv => ?_, ⟨hi.loc.only, hi.loc.ok,
     hi.loc.plain⟩, fun e he hh => ?_, fun i l hl => ?_, fun w hw => ?_, fun hp => ?_,
     fun u hu => hi.owner u ((hholds u).mp hu)⟩, fun h w ho e he hw htc => ?_⟩
@@ -1119,7 +1127,7 @@ theorem WInv.join {P : ThreadId → LPh} {m m' : Mem} {t u : ThreadId} (hi : L.W
       scOff := so } c := by
     rintro so c ⟨w, hw, hle⟩; exact ⟨w, by rw [hsz]; exact hw, VClock.le_trans hle (hcl w)⟩
   have hnu : ∀ w, P w ≠ .gone → w ≠ u := fun w hw e => hw (by rw [e, huo])
-  refine ⟨⟨by simp [hcs], fun w hw => ?_, hi.blk, hi.word, hi.free, hi.one,
+  refine ⟨⟨by simp [hcs], fun w hw => ?_, hi.blk, hi.word, hi.noCode, hi.one,
     ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, fun e he hh => ?_,
     fun i l hl => ?_, hi.fq, fun hp => ?_, hi.owner⟩, fun h w ho e he hw htc => ?_⟩
   · obtain ⟨h1, h2⟩ := hi.live w hw
@@ -1162,7 +1170,8 @@ theorem WInv.make {P : ThreadId → LPh} {m : Mem}
     have := hat _ (Array.getElem_mem hi') hp.1
     omega
   exact ⟨hc, fun u hu => ((hph u).resolve_right hu).2, hblk,
-    ⟨0, .inl rfl, L.word_zero.mpr h0, ⟨fun _ => hfree, fun _ => rfl⟩⟩, fun _ => hfree,
+    ⟨0, .inl rfl, L.word_zero.mpr h0, ⟨fun _ => hfree, fun _ => rfl⟩⟩, fun _ u => by
+      rcases hph u with ⟨h | h, -⟩ | h <;> rw [h] <;> rfl,
     fun u _ hu => (hfree.not hu).elim,
     ⟨fun l hl hb h1 h2 => by have := hat l hl hb; omega, fun i l hl => absurd hl (hnoloc i l),
       fun i l hl => absurd hl (hnoloc i l)⟩, fun e he hh => .inr (hwle e he hh),
@@ -1433,7 +1442,7 @@ theorem WInv.mono {P : ThreadId → LPh} {m m' : Mem} (hi : L.WInv P m) (ht : m'
   have hloc : ∀ i l, L.Loc m' i l ↔ L.Loc m i l := fun i l => by unfold LockWord.Loc; rw [ha]
   have hsome : ∀ {c}, SomeLe m c → SomeLe m' c := fun h => someLe_mono ht (fun u _ => hcl u) h
   have hadd : m.SameAddrs m' := .of_blocks hb
-  refine ⟨by rw [hcs, ht]; exact hi.csize, fun u hu => ?_, ?_, ?_, hi.free, hi.one,
+  refine ⟨by rw [hcs, ht]; exact hi.csize, fun u hu => ?_, ?_, ?_, hi.noCode, hi.one,
     ⟨fun l hl => hi.loc.only l (ha ▸ hl), fun i l hl => ?_,
       fun i l hl => (hi.loc.plain i l ((hloc i l).mp hl)).of_fp hpl⟩,
     fun e he hh => ?_, fun i l hl => ?_, by rw [hw]; exact (hi.fq.of_key L
@@ -1717,7 +1726,7 @@ theorem WInv.locIdx {P : ThreadId → LPh} {m m₁ : Mem} {li : Nat} (hi : L.WIn
     refine ⟨nl, hnl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun i l h => absurd h (hno' i l),
       .inr ⟨nl, rfl, rfl⟩, .inr ⟨?_, fun s hs => ?_⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
     · obtain ⟨w, hw, hu, -⟩ := hi.word
-      exact ⟨hi.csize, hi.live, hi.blk, hi.word, hi.free, hi.one,
+      exact ⟨hi.csize, hi.live, hi.blk, hi.word, hi.noCode, hi.one,
         ⟨fun l hl hb h1 h2 => by
           rcases Array.mem_push.mp hl with hl | rfl
           · exact hi.loc.only l hl hb h1 h2
@@ -2417,7 +2426,7 @@ goes to `p`, not `holds`): the memory is the same but `current`, `waiters` and `
 theorem WInv.queue {P : ThreadId → LPh} {m : Mem} {t c : ThreadId} {p : LPh}
     {ws : Array (ThreadId × FutexKey)} {wk : Array ThreadId} (hi : L.WInv P m)
     (hnh : (P t).held = false) (hng : P t ≠ .gone) (hp : p.held = false) (hpg : p ≠ .gone)
-    (hfq : L.Queue (upd P t p) m ws)
+    (hpb : ¬ L.HasWord → p.busy = false) (hfq : L.Queue (upd P t p) m ws)
     (hwit : L.Waits m ws → ∃ v, v < m.threads.size ∧
       (upd P t p v = .wait → ws.any (·.1 == v) = false) ∧
       (upd P t p v).busy = true ∧ ((upd P t p v).held = true → L.Word m L.c)) :
@@ -2430,7 +2439,7 @@ theorem WInv.queue {P : ThreadId → LPh} {m : Mem} {t c : ThreadId} {p : LPh}
     rw [hphu] at h; split at h
     · rename_i e; subst e; exact hng
     · exact h
-  refine ⟨hi.csize, fun u hu => ?_, hi.blk, ?_, fun h => hfree.mpr (hi.free h),
+  refine ⟨hi.csize, fun u hu => ?_, hi.blk, ?_, fun h => noCode_upd (hi.noCode h) t (hpb h),
     fun u v hu hv => hi.one u v ((hholds u).mp hu)
     ((hholds v).mp hv), ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfpW hgw, fun i l hl => ?_,
     hfq, hwit, fun u hu => hi.owner u ((hholds u).mp hu)⟩
@@ -2491,7 +2500,7 @@ theorem WInv.sleep {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {b : Bool}
   have hspin : ∀ (mm : Mem) (wk : Array ThreadId), L.WInv P mm → mm.waiters = m.waiters →
       L.WInv (upd P t .spin) { mm with current := t, waiters := mm.waiters, woken := wk } :=
     fun mm wk hii hw =>
-    hii.queue hnh hng (by decide) (by decide)
+    hii.queue hnh hng (by decide) (by decide) (absurd ‹_›)
       (hii.fq.mono (fun w hw => hw) fun w hw' => by
         rw [hw] at hw'; rw [upd_ne _ _ (ne_of_notQ hq hw')])
       (wit_keep hii hnh (by decide) nofun fun _ => rfl)
@@ -2517,7 +2526,7 @@ theorem WInv.sleep {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {b : Bool}
     have hu0t : u0 ≠ t := fun e => by rw [e, hph] at hu0; cases hu0
     have hG : upd P t .wait = P := by rw [← hph]; exact upd_same P t
     have := hiM.queue (c := t) (ws := M.waiters.push (t, L.key M)) (wk := M.woken) (p := .wait) hnh hng
-      (by decide) (by decide) (fun w hw => ?_) (fun _ => ?_)
+      (by decide) (by decide) (absurd ‹_›) (fun w hw => ?_) (fun _ => ?_)
     · rw [hG] at this; exact this
     · rw [hG]
       rcases Array.mem_push.mp hw with hw | rfl
@@ -2573,6 +2582,7 @@ theorem WInv.spurious {P : ThreadId → LPh} {m : Mem} {t : ThreadId} (hi : L.WI
   have hng : P t ≠ .gone := by rw [hph]; decide
   exact ⟨Step.same rfl rfl rfl rfl rfl rfl rfl, rfl,
     hi.queue (wk := m.woken) hnh hng (by decide) (by decide)
+      (absurd (hi.hasWord (u := t) (by rw [hph]; rfl)))
       (hi.fq.mono (fun w hw => hw) fun w hw => by rw [upd_ne _ _ (ne_of_notQ hq hw)])
       (wit_keep hi hnh (by decide) nofun fun _ => rfl)⟩
 
@@ -2611,7 +2621,7 @@ theorem WInv.wake {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {n : Nat} {
         · rw [hwoke w.1 (Array.contains_iff_mem.mp hc)] at h2; cases h2)
       (hk := fun _ _ h => by simp only [Array.contains_append, h, Bool.true_or])
       (hq := newQ_of_sub fun _ hw => (Array.mem_filter.mp hw).1), rfl,
-    (hi.queue (c := t) (wk := m.woken ++ woke) hnh hng (by decide) (by decide)
+    (hi.queue (c := t) (wk := m.woken ++ woke) hnh hng (by decide) (by decide) (fun _ => rfl)
     ((fq_keep hi (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide)).mono
       (fun w hw => (Array.mem_filter.mp hw).1) fun _ _ => rfl) (fun hpos => ?_)).sc _ m.compared⟩
   obtain ⟨u0, hw0⟩ : ∃ u0, u0 ∈ woke := by
@@ -2655,7 +2665,7 @@ theorem WInv.requeue {P : ThreadId → LPh} {m : Mem} {c : ThreadId}
     (hwit : L.Waits m ws → ∃ v, v < m.threads.size ∧ (P v = .wait → ws.any (·.1 == v) = false) ∧
       (P v).busy = true ∧ ((P v).held = true → L.Word m L.c)) :
     L.WInv P { m with current := c, waiters := ws, woken := wk } :=
-  ⟨hi.csize, hi.live, hi.blk, hi.word, hi.free, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
+  ⟨hi.csize, hi.live, hi.blk, hi.word, hi.noCode, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
     hi.rel, hfq, hwit, hi.owner⟩
 
 /-- **A thread joins the futex queue at another key** (the sleep of another word's futex wait,
@@ -2722,7 +2732,7 @@ theorem WInv.waitOff {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {p : Ptr
   have hout : ∀ (mm : Mem) (wk : Array ThreadId), L.WInv P mm → mm.waiters = m.waiters →
       L.WInv (upd P t .out) { mm with current := t, waiters := mm.waiters, woken := wk } :=
     fun mm wk hii hw =>
-    hii.queue hnh hng (by decide) (by decide)
+    hii.queue hnh hng (by decide) (by decide) (fun _ => rfl)
       (hii.fq.mono (fun w hw => hw) fun w hw' => by
         rw [hw] at hw'; rw [upd_ne _ _ (ne_of_notQ hq hw')])
       (wit_keep hii hnh (by decide) nofun fun h => by rw [hph] at h; cases h)
@@ -2803,7 +2813,7 @@ theorem WInv.reheld {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {p : LPh} (h
       exact ⟨fun _ => LPh.ne_gone_of_held hph, fun _ => LPh.ne_gone_of_held hp⟩
     · exact Iff.rfl
   refine ⟨hi.csize, fun u hu => hi.live u ((hph' u).mp hu), hi.blk, ?_,
-    fun h => absurd (hi.hasWord hph) h,
+    fun h => absurd (hi.hasWord (LPh.busy_of_held hph)) h,
     fun u v hu hv => hi.one u v (by rw [← hh]; exact hu) (by rw [← hh]; exact hv), hi.loc,
     hi.wfpW fun u => (hph' u).mp, fun i l hl => ⟨(hi.rel i l hl).1, fun u hu =>
       (hi.rel i l hl).2 u (by rw [← hh]; exact hu)⟩, fun w hw => ?_, fun hw => ?_,
@@ -2844,7 +2854,7 @@ theorem WInv.spuriousOff {P : ThreadId → LPh} {m : Mem} {t : ThreadId} (hi : L
       L.WInv (upd P t .out) { m with current := t } := by
   have hnh : (P t).held = false := by rw [hph]; rfl
   have hng : P t ≠ .gone := by rw [hph]; decide
-  exact ⟨rfl, hi.queue (wk := m.woken) hnh hng (by decide) (by decide)
+  exact ⟨rfl, hi.queue (wk := m.woken) hnh hng (by decide) (by decide) (fun _ => rfl)
     (hi.fq.mono (fun w hw => hw) fun w hw => by rw [upd_ne _ _ (ne_of_notQ hq hw)])
     (wit_keep hi hnh (by decide) nofun fun h => by rw [hph] at h; cases h)⟩
 
@@ -2881,6 +2891,12 @@ structure States (α : Type) [Packed α 32] where
   ne01 : unl ≠ one
   ne02 : unl ≠ two
   ne12 : one ≠ two
+
+omit [L.HasWord] in
+/-- A word with three decoded states is a word: `0` and `c` decode to different states. -/
+theorem States.hasWord {α : Type} [Packed α 32] (S : States α) (hS : S.c = L.c) : L.HasWord :=
+  ⟨fun h => S.ne02 (Except.ok.inj (Option.some.inj
+    (S.dec0.symm.trans (by have := S.dec2; rwa [hS, h] at this))))⟩
 
 theorem intSize32 : intSize 32 = 4 := rfl
 
@@ -3109,7 +3125,7 @@ theorem WInv.cas {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {α : Type} [Pa
         fun p hp hpg => by
         have hnq := hi'.notQ (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide)
         have := hi'.queue (c := m'.current) (ws := m'.waiters) (wk := m'.woken) hnh hng hp hpg
-          (fq_keep hi' (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide))
+          (absurd ‹_›) (fq_keep hi' (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide))
           (wit_keep hi' hnh hp (fun _ => hnq) fun h => by rw [hph] at h; cases h)
         cases m'; exact this
       obtain ⟨v', hv', hcase⟩ := S.dec hS hw
@@ -3357,7 +3373,7 @@ omit [L.HasWord] in
 /-- The same memory, but the OS state and who is on the SC order (an interrupt's delivery, `Os.takeInterrupt`). -/
 theorem WInv.osState {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) (b : Bool) (o : OsState) :
     L.WInv P { m.leaveSc b with os := o } :=
-  ⟨hi.csize, hi.live, hi.blk, hi.word, hi.free, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
+  ⟨hi.csize, hi.live, hi.blk, hi.word, hi.noCode, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
     hi.rel, hi.fq, hi.wit, hi.owner⟩
 
 /-- A `cmpxchg` with any expected value at an integer word (`L.c ≠ 1`) does not throw: each
@@ -3520,7 +3536,7 @@ theorem WInv.unfairTry {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {r : Bool
         (m₁.weakRead .relaxed ((m₁.atomics[li]!).msgs[pos]!)) := hm'
     have hi' : L.WInv P m' := by rw [hm']; exact hi₁.observe _
     have hq := hi'.queue (c := m'.current) (ws := m'.waiters) (wk := m'.woken) (p := .wait) hnh hng
-      (by decide) (by decide) (fq_keep hi' hnw hna hnA)
+      (by decide) (by decide) (absurd ‹_›) (fq_keep hi' hnw hna hnA)
       (wit_keep hi' hnh (by decide) (fun _ => hi'.notQ hnw hna hnA) fun _ => rfl)
     refine ⟨hst₁.trans (by rw [hm']; exact Step.observe hcu₁ hl' (hi₁.loc.ok li l hl').1 _)
       (.inl hb₁), by rw [hm', ← hcu₁]; rfl, .inr ⟨rfl, ?_⟩⟩
@@ -3659,7 +3675,7 @@ theorem WInv.casWeakLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {r : Op
       rw [hm']; unfold loadM; rfl
     have hi' : L.WInv P m' := by rw [hmM]; exact hi₁.observe _
     have hq := hi'.queue (c := m'.current) (ws := m'.waiters) (wk := m'.woken) (p := .spin) hnh hng
-      (by decide) (by decide) (fq_keep hi' hnw hna hnA)
+      (by decide) (by decide) (absurd ‹_›) (fq_keep hi' hnw hna hnA)
       (wit_keep hi' hnh (by decide) (fun _ => hi'.notQ hnw hna hnA) fun _ => rfl)
     refine ⟨hst₁.trans (by rw [hmM]; exact Step.observe hcu₁ hl' (hi₁.loc.ok li l hl').1 _) (.inl hb₁),
       by rw [hmM, ← hcu₁]; rfl,

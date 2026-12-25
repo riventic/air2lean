@@ -312,7 +312,7 @@ def FLock.prod {X : Type} (b o : Nat) (R : (ThreadId → X) → FAssn) (c : Nat 
 
 /-- **The lock without a word**, for a program whose threads share no mutex: `FLock.prod` with
 `c = 0`, which owns nothing. Its invariant holds in a memory without a block for it, nobody holds it
-(`FLock.Inv.not_held`), so no rule of a lock's code applies to it. -/
+(`FLock.Inv.not_busy`), so no rule of a lock's code applies to it. -/
 def FLock.noWord (X : Type) : FLock (FLG × X) :=
   { FLock.prod (X := X) 0 0 (fun _ => FAssn.emp) with c := 0, c_ok := .inl rfl }
 
@@ -393,11 +393,11 @@ structure Inv (G : ThreadId → γ) (rX : Res) (m : Mem) : Prop where
   /-- The holder's resource (awake, or at another object's futex wait). -/
   res : ∀ u, (L.ph (G u)).held = true → L.R G (L.held (G u))
 
-/-- **Nobody holds a lock without a word**: `lock` has no rule there, since its postcondition is the
-invariant with the caller at `holds`. -/
-theorem Inv.not_held {L : FLock γ} (hL : ¬ L.toLockWord.HasWord) {G : ThreadId → γ} {rX : Res}
-    {m : Mem} (hi : L.Inv G rX m) (u : ThreadId) : (L.ph (G u)).held = false :=
-  (hi.w.free hL).held u
+/-- **Nobody is in the code of a lock without a word**: `lock` has no rule there, since its
+postcondition is the invariant with the caller at `holds`. -/
+theorem Inv.not_busy {L : FLock γ} (hL : ¬ L.toLockWord.HasWord) {G : ThreadId → γ} {rX : Res}
+    {m : Mem} (hi : L.Inv G rX m) (u : ThreadId) : (L.ph (G u)).busy = false :=
+  hi.w.noCode hL u
 
 /-- **Every acquire under `U` owns what it gathers** (`OwnsGather`; the obligation `Fits.gather`):
 the client may use the invariant before the acquire and the acquire's order (`LockWord.Acq`: what
@@ -919,7 +919,7 @@ theorem Inv.rel {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t : ThreadId} {p 
   have honly : ∀ u, (L.ph (G u)).held = true → u = t := fun u hu => hi.w.one u t hu hph₁
   -- the held resource: in `t`'s part, so without the word's bytes and apart from `rX`
   have hsplit : L.own G m t = rsum (L.part (G t)) (L.held (G t)) := own_live hjt
-  have := hi.w.hasWord (u := t) hph₁
+  have := hi.w.hasWord (u := t) (LPh.busy_of_held hph₁)
   have hoffT := Inv.wordFree ho hi.w.blk ht
   have hHoff : L.Off (L.held (G t)).heap.erase := LockWord.off_sub hoffT fun l h => by
     rw [hsplit]; simp only [FHeap.erase, rsum, FHeap.union_apply, Option.map_eq_none_iff,
