@@ -22,6 +22,11 @@ here needs; the block next to it differs only in what the rule asks for and is a
 - `"field-source-unchecked"`: a bit field that ends above its narrower source.
 - `"insert-old-unchecked"`: `bfi` into an output that holds no value on entry.
 - `"conditional-flags-unchecked"`: `ccmp` with flags that the block did not set.
+- `"checksum-data-size-unchecked"`: `crc32cx` with a `w` register for its 64 bits of data.
+- `"env-system-unchecked"`: a read of `ctr_el0` on macOS, an illegal instruction there.
+- `"env-register-unchecked"`: a read of a register that is not reviewed.
+- `"env-mixed-unchecked"`: an environment read whose output an `add` changes.
+- `"env-output-unchecked"`: an environment read into a register that is no output.
 - `"architecture-unchecked"`: a backend qualified by the other architecture's rows.
 -/
 
@@ -179,18 +184,29 @@ def between : String := "cmp %[x], #10\nccmp %[x], #20, #2, hs\ncset %[ret], ls"
 #guard uncovered "smaddl %[ret], %[x:w], %[y:w]" [ret] [x, y] "no modelled form"
 #guard uncovered "smulh %[ret:w], %[x:w], %[y:w]" [ret] [x, y] "no encoding"
 
+/-! ## Checksums: `w` registers, except the data of the 64-bit forms -/
+
+#guard accepts "crc32b %[ret:w], %[x:w], %[y:w]" [ret] [("x", "r", 32), ("y", "r", 8)]
+#guard accepts "crc32ch %[ret:w], wzr, %[y:w]" [ret] [("y", "r", 16)]
+#guard accepts "crc32cx %[ret:w], %[x:w], %[y]" [ret] [("x", "r", 32), y]
+-- `"checksum-data-size-unchecked"`
+#guard uncovered "crc32cx %[ret:w], %[x:w], %[y:w]" [ret] [x, y] "no modelled form"
+#guard uncovered "crc32w %[ret:w], %[x:w], %[y]" [ret] [x, y] "no modelled form"
+#guard uncovered "crc32b %[ret], %[x], %[y:w]" [ret] [x, y] "no modelled form"
+#guard uncovered "crc32w %[ret:w], %[x:w], #1" [ret] [x] "no modelled form"
+#guard uncovered "crc32w %[ret:w], %[x:w]" [ret] [x] "no modelled form"
+-- The data of `crc32h` is 16 bits: those above an 8-bit operand's are not the operand's.
+#guard violates "crc32h %[ret:w], %[x:w], %[y:w]" [ret] [x, ("y", "r", 8)] "reads bits of operand 2"
+
 /-! ## Outside the model -/
 
 #guard uncovered "ldr %[ret], [%[x]]" [ret] [x] "'ldr'"
 #guard uncovered "ldxr %[ret], [%[x]]" [ret] [x] "'ldxr'"
 #guard uncovered "svc #0" [ret] [x] "'svc'"
 #guard uncovered "b 1f" [ret] [x] "'b'"
--- Only a device contract can declare a read of the environment, and only of a listed register.
-#guard uncovered "mrs %[ret], cntvct_el0" [ret] [] "'mrs' reads the environment"
-#guard uncovered "mrs %[ret], cntpct_el0" [ret] [] "asmA64SysRegs"
-#guard uncovered "msr tpidr_el0, %[x]" [] [x] "'msr'"
 #guard uncovered "fmov d0, %[x]" [ret] [x] "'fmov'"
-#guard uncovered "crc32x %[ret:w], %[x:w], %[y]" [ret] [x, y] "'crc32x' is not modelled"
+#guard uncovered "aese v0.16b, v1.16b" [] [] "'aese'"
+#guard uncovered "sha256h q0, q1, v2.4s" [] [] "'sha256h'"
 #guard uncovered "mov %[ret], x0 // comment" [ret] [] "'x0 // comment'"
 #guard uncovered "nop %%%% nop" [] [] "'%%'"
 #guard uncovered "mov %[ret:s], %[x]" [ret] [x] "modifier 's'"
@@ -230,11 +246,75 @@ def hasEntry (arch source : String) (outputs inputs : List Operand) : Bool :=
 #guard hasEntry "aarch64" "rev %[ret], %[x]" [ret] [x]
 #guard !hasEntry "aarch64" "rev %[ret], %[x]\nldr %[ret], [%[x]]" [ret] [x]
 #guard !hasEntry "aarch64" "mov %[ret], sp" [ret] []
-#guard !hasEntry "aarch64" "crc32x %[ret:w], %[x:w], %[y]" [ret] [x, y]
+#guard hasEntry "aarch64" "crc32x %[ret:w], %[x:w], %[y]" [ret] [x, y]
+#guard !hasEntry "aarch64" "crc32x %[ret:w], %[x:w], %[y:w]" [ret] [x, y]
 #guard !hasEntry "aarch64" "" [] []
 #guard !hasEntry "x86_64" "movq %[x], %[ret]" [ret] [x]
 #guard !hasEntry "" "movq %[x], %[ret]" [ret] [x]
 #guard !hasEntry "aarch64_be" "rev %[ret], %[x]" [ret] [x]
+
+/-! ## Environment reads
+
+A block of `mrs` and hints is an environment read (`asmEnvEntry?`, ASM-05): its outputs are oracle values.
+A register is accepted only if it is reviewed, and only on the systems where a program can read it. -/
+
+def envEntry? (source : String) (outputs inputs : List Operand) (clobbers : List String := []) :
+    Option AsmAllowEntry :=
+  asmEnvEntry? "aarch64" source (asOperands outputs) (asOperands inputs) clobbers
+
+def reads (source : String) (outputs : List Operand) (os : List String) (clobbers : List String := []) :
+    Bool :=
+  (envEntry? source outputs [] clobbers).any fun e =>
+    e.semantics == .envRead && e.fault == .never && e.os == os
+
+/-- No entry as an environment read, with `why` in the reason, and none as a defined block. -/
+def noRead (source : String) (outputs inputs : List Operand) (why : String) (clobbers : List String := []) :
+    Bool :=
+  !hasEntry "aarch64" source outputs inputs &&
+    match asmEnvBlock "aarch64" source (asOperands outputs) (asOperands inputs) clobbers with
+    | .error e => (e.message.splitOn why).length > 1
+    | .ok _ => false
+
+#guard reads " mrs %[ret], tpidr_el0" [ret] ["linux", "macos"]
+#guard reads "mrs %[ret:x], TPIDR_EL0" [ret] ["linux", "macos"]
+#guard reads "isb\nmrs %[ret], cntvct_el0\nisb" [("ret", "={x3}", 64)] ["linux", "macos"]
+#guard reads "mrs %[ret], cntvct_el0\nmrs %[y], cntfrq_el0" [ret, ("y", "=r", 64)] ["linux", "macos"]
+#guard reads "mrs %[ret], cntvct_el0\nmrs %[y], ctr_el0" [ret, ("y", "=r", 64)] ["linux"]
+-- Every register that the feature table admits is reviewed, and the reverse.
+#guard asmA64EnvRegs.all fun r => asmA64SysRegs.contains r.name && !r.os.isEmpty
+#guard asmA64SysRegs.all fun r => asmA64EnvRegs.any (·.name == r)
+-- `"env-register-unchecked"`: traps on Linux; the flags are the program's, and not in this rule.
+#guard noRead "mrs %[ret], cntpct_el0" [ret] [] "cntpct_el0"
+#guard noRead "mrs %[ret], nzcv" [ret] [] "nzcv"
+#guard noRead "mrs %[ret], rndr" [ret] [] "rndr"
+#guard noRead "msr tpidr_el0, %[x]" [] [x] "'msr'"
+-- `"env-mixed-unchecked"`: the entry says that the outputs are the oracle's, which holds for no block that
+-- computes.
+#guard noRead "mrs %[ret], cntvct_el0\nadd %[ret], %[ret], #1" [ret] [] "'add' in a block"
+#guard noRead "mrs %[ret], cntvct_el0\nwfe" [ret] [] "'wfe'"
+#guard noRead "mrs %[ret], cntvct_el0" [ret] [x] "with an input"
+#guard noRead "mrs %[ret], cntvct_el0" [("ret", "+r", 64)] [] "with an input"
+-- `"env-output-unchecked"`: the write to `x9` is undeclared, or `y` is never written.
+#guard noRead "mrs x9, cntvct_el0" [ret] [] "writes no output"
+#guard noRead "mrs %[ret], cntvct_el0" [ret, ("y", "=r", 64)] [] "not written"
+#guard noRead "mrs %[ret:w], cntvct_el0" [ret] [] "writes no output"
+#guard noRead "mrs %[ret], cntvct_el0; isb" [ret] [] "one instruction per line"
+#guard noRead "mrs %[ret], cntvct_el0" [("ret", "={x3}", 64)] [] "or a clobber" ["x3"]
+#guard noRead "mrs %[ret], cntvct_el0" [ret] [] "memory" ["memory"]
+#guard (asmEnvEntry? "x86_64" "mrs %[ret], cntvct_el0" (asOperands [ret]) #[] []).isNone
+
+def readOn (os backend source : String) : Bool :=
+  ZigVersion.all.all fun version => (envEntry? source [ret] []).any fun e =>
+    (checkAsmEnvRead (some { version, arch := "aarch64", os, backend }) e).toBool
+
+#guard readOn "linux" "stage2_llvm" "mrs %[ret], ctr_el0"
+#guard readOn "macos" "stage2_llvm" "mrs %[ret], tpidrro_el0"
+-- `"env-system-unchecked"`: SIGILL on macOS.
+#guard !readOn "macos" "stage2_llvm" "mrs %[ret], ctr_el0"
+#guard !readOn "macos" "stage2_llvm" "mrs %[ret], MIDR_EL1"
+#guard !readOn "freebsd" "stage2_llvm" "mrs %[ret], tpidr_el0"
+#guard !readOn "linux" "stage2_aarch64" "mrs %[ret], tpidr_el0"
+#guard (envEntry? "mrs %[ret], tpidr_el0" [ret] []).any fun e => !(checkAsmEnvRead none e).toBool
 
 /-! ## The backend rule
 

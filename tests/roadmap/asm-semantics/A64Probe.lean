@@ -1,13 +1,17 @@
-import Air2Lean.AsmIsaA64
+import Air2Lean.AsmIsa
 import ZigLean.Isa.A64
 
 /-!
 # The aarch64 instruction model against the CPU (A02 phase 4, `check-a64.sh`)
 
-    lean --run A64Probe.lean emit VERSION pinned|mixed   the Zig probe: one function per instance
-    lean --run A64Probe.lean check FILE                  compare the probe's output FILE with the model
+    lean --run A64Probe.lean emit VERSION pinned|mixed base|crc
+                                          the Zig probe of one group: one function per instance
+    lean --run A64Probe.lean check FILE   compare the probes' output FILE (all groups) with the model
+    lean --run A64Probe.lean env-emit     the Zig probe of the environment reads
+    lean --run A64Probe.lean env-check OS FILE
+                                          compare its output with `asmA64EnvRegs`
 
-An instance is one instruction as a template spells it. `instances` renders every mnemonic of the
+An instance is one instruction as a template spells it. `groups` renders every mnemonic of the
 decoder at both sizes, with register, zero-register and immediate operands, shifts, extensions and
 conditions, in up to three spellings (`%[d:w]`, `w0`, and `%[d]` for a 64-bit instruction). The
 probe runs each on `inputs` (the old destination, three sources, the flags) and prints the whole
@@ -16,10 +20,19 @@ decoder (`asmIsaA64Instr`) and requires, for every instance and input, exactly t
 register and flags. So a row is evidence for the decoder, the assembler and the semantics
 together.
 
+**CPU features.** A group is the instructions that need one CPU feature (`Air2Lean/AsmFeatures.lean`),
+`base` those that need none. Each is a probe of its own, built for a CPU with that feature and no
+other, so a row is also evidence for the feature table.
+
 **Backend.** The same instances run with every operand kind that the translator accepts
 (`Operands`), compiled by each supported stock Zig with its LLVM backend; the outputs must be
 identical. That is the evidence of the aarch64 row of `asmBackendTable`
 (`Air2Lean/AsmBackends.lean`).
+
+**Environment reads.** The second probe reads every system register of `asmA64EnvRegs`, in every
+spelling and operand kind, in a process of its own. On a system of the register's list each read must
+return; on any other one each must be an illegal instruction, so the lists are exact for the two
+systems. The two reads of the counter must differ: the value is not a constant.
 
 **Coverage.** `family_complete` (kernel-checked): every encodable operation of the model is, up to
 its shift amount, in `family`; `check` fails unless an instance decodes to every member at every
@@ -43,6 +56,11 @@ native results must refute every one, else the probe could not have found that e
 - `"ccmp-unconditional"`: a conditional compare always compares.
 - `"smull-unsigned"`: `smaddl` and its kind extend their factors with zeros.
 - `"smulh-unsigned"`: `smulh` is `umulh`.
+- `"crc-polynomial-swapped"`: `crc32*` uses the polynomial of `crc32c*` and the other way round.
+- `"crc-unreflected"`: the data goes in highest bit first.
+- `"crc-inverted"`: the checksum is inverted before and after, as the CRC-32 algorithm does around the
+  whole message.
+- `"crc-data-wide"`: `crc32b` and `crc32h` take in the 32 bits of the register.
 -/
 
 open Air2Lean hiding Op
@@ -170,9 +188,21 @@ def lines (sp : Spelling) (sz : Size) : List String :=
     (["smulh", "umulh"].flatMap fun m => ["dab", "dba", "ddb", "daz"].map (s!"{m} {ops ·}")) ++
     ["nop", "yield", "sev", "sevl", "isb", "isb sy", "hint #0", "hint #1", "hint #4", "hint #5"]
 
-def instances : List String :=
-  [Size.w, .x].flatMap fun sz =>
-    ([Spelling.modifier, .literal] ++ if sz == .x then [Spelling.bare] else []).flatMap (lines · sz)
+/-- The CRC32 instructions: the checksum is a `w` register, so is data of at most 32 bits. -/
+def crcLines (sp : Spelling) : List String :=
+  ["crc32", "crc32c"].flatMap fun m =>
+    [("b", Size.w), ("h", .w), ("w", .w), ("x", .x)].flatMap fun (s, sz) =>
+      ["dab", "dba", "daz", "dzb", "zab", "ddd"].map fun rs =>
+        let r := rs.toList
+        s!"{m}{s} {reg sp .w r[0]!}, {reg sp .w r[1]!}, {reg sp sz r[2]!}"
+
+/-- The groups of instances (module comment), in the order of the native rows. -/
+def groups : List (String × List String) :=
+  [("base", [Size.w, .x].flatMap fun sz =>
+      ([Spelling.modifier, .literal] ++ if sz == .x then [Spelling.bare] else []).flatMap (lines · sz)),
+   ("crc", [Spelling.modifier, .literal, .bare].flatMap crcLines)]
+
+def instances : List String := groups.flatMap (·.2)
 
 /-! ## Inputs -/
 
@@ -208,8 +238,8 @@ def input (o : Operands) (t : String) (r : Char) (k : Nat) : String :=
   let value := if wide then s!"i[{k}]" else s!"@as(u32, @truncate(i[{k}]))"
   s!"[{r}] \"{constraint}\" ({value})"
 
-/-- The probe for Zig `version` (0.14.1 writes clobbers as strings). -/
-def emit (version : String) (o : Operands) : IO Unit := do
+/-- The probe of `instances` for Zig `version` (0.14.1 writes clobbers as strings). -/
+def emit (version : String) (o : Operands) (instances : List String) : IO Unit := do
   IO.println "// Generated by tests/roadmap/asm-semantics/A64Probe.lean; not committed."
   IO.println "const std = @import(\"std\");"
   for (t, k) in instances.toArray.zipIdx do
@@ -300,7 +330,8 @@ def family : List Op :=
     allConds.map (.sel op)) ++
   ([BfOp.ubfm, .sbfm, .bfm].flatMap fun op => [0, 1].map fun r => .bitfield op r 0) ++
   [.extr 0] ++ (bools.flatMap fun s => allConds.map (.condCmp s (.ofBits 0))) ++
-  (bools.flatMap fun s => bools.map (.mulAddLong s)) ++ bools.map .mulHigh ++ [.hint]
+  (bools.flatMap fun s => bools.map (.mulAddLong s)) ++ bools.map .mulHigh ++
+  (bools.flatMap fun c => [Width.w8, .w16, .w32, .w64].map (.crc32 c)) ++ [.hint]
 
 /-- Every encodable operation is in the family. -/
 theorem family_complete {op : Op} {sz : Size} {dst : Option (Loc Reg)} {srcs : List Src}
@@ -348,12 +379,14 @@ theorem family_complete {op : Op} {sz : Size} {dst : Option (Loc Reg)} {srcs : L
     cases s <;> cases c <;> decide
   | mulAddLong s t => cases s <;> cases t <;> decide
   | mulHigh s => cases s <;> decide
+  | crc32 c data => cases c <;> cases data <;> decide
   | hint => decide
 
 /-- Does the operation exist at the size? -/
 def atSize (op : Op) (sz : Size) : Bool :=
   match op with
   | .un .rev32 | .mulAddLong .. | .mulHigh _ | .hint => sz == .x
+  | .crc32 .. => sz == .w
   | .movWide _ k => k < sz.width.bits
   | _ => true
 
@@ -361,6 +394,16 @@ def atSize (op : Op) (sz : Size) : Bool :=
 
 def mapFlags (g : Flags → Flags) (s : State Reg) : State Reg :=
   s.set .w64 flagsLoc (g (.ofBits (s flagsLoc))).toBits
+
+/-- `crc32*` with its step changed. -/
+def mapCrc (g : {n : Nat} → (BitVec 32 → BitVec n → BitVec 32) → BitVec 32 → BitVec n → BitVec 32)
+    (i : Instr) (s : State Reg) : State Reg :=
+  match i.op, i.dst with
+  | .crc32 c data, some l =>
+    let v := i.vals s
+    s.set .w32 l (g (Zig.Crc.crc32 (if c then Zig.Crc.castagnoli else Zig.Crc.ieee)) (arg 32 v 0)
+      (arg data.bits v 1))
+  | _, _ => i.step s
 
 /-- The mutated models (module comment). -/
 def mutants : List (String × (Instr → State Reg → State Reg)) := [
@@ -414,6 +457,14 @@ def mutants : List (String × (Instr → State Reg → State Reg)) := [
     | _ => i.step s),
   ("smulh-unsigned", fun i s => match i.op with
     | .mulHigh true => { i with op := .mulHigh false : Instr }.step s
+    | _ => i.step s),
+  ("crc-polynomial-swapped", fun i s => match i.op with
+    | .crc32 c data => { i with op := .crc32 (!c) data : Instr }.step s
+    | _ => i.step s),
+  ("crc-unreflected", mapCrc fun step acc data => step acc data.reverse),
+  ("crc-inverted", mapCrc fun step acc data => ~~~(step (~~~acc) data)),
+  ("crc-data-wide", fun i s => match i.op with
+    | .crc32 c .w8 | .crc32 c .w16 => { i with op := .crc32 c .w32 : Instr }.step s
     | _ => i.step s)]
 
 /-! ## The comparison -/
@@ -464,10 +515,80 @@ def check (path : System.FilePath) : IO UInt32 := do
     | none => IO.eprintln s!"mutant {name}: not refuted"; return 1
   return 0
 
+/-! ## Environment reads -/
+
+/-- The spellings of a read: the operand with and without its modifier, the register's name in both
+cases, the compiler's and a pinned register, and a hint before it. -/
+def envSpellings (r : String) : List (String × String) :=
+  [(s!"mrs %[r], {r}", "=r"), (s!"mrs %[r:x], {r.toUpper}", "={x9}"),
+   (s!"isb\\n mrs %[r], {r}", "=r")]
+
+def envInstances : List (AsmEnvReg × String × String) :=
+  asmA64EnvRegs.flatMap fun r => (envSpellings r.name).map (r, ·)
+
+/-- Each instance runs in a child process: a trap is a line of the output, not the end of it. -/
+def envEmit : IO Unit := do
+  IO.println "// Generated by tests/roadmap/asm-semantics/A64Probe.lean; not committed.\
+    \nconst std = @import(\"std\");\
+    \npub const std_options: std.Options = .{ .enable_segfault_handler = false };\
+    \nextern \"c\" fn fork() c_int;\
+    \nextern \"c\" fn waitpid(c_int, *c_int, c_int) c_int;\
+    \nextern \"c\" fn _exit(c_int) noreturn;"
+  for ((_, t, c), k) in envInstances.zipIdx do
+    IO.println s!"fn read{k}() u64 \{\
+      \n    return asm volatile (\"{t}\"\
+      \n        : [r] \"{c}\" (-> u64),\
+      \n    );\n}"
+  IO.println "fn run(comptime f: fn () u64) void {\
+    \n    const pid = fork();\
+    \n    if (pid == 0) {\
+    \n        std.mem.doNotOptimizeAway(f());\
+    \n        _exit(0);\
+    \n    }\
+    \n    var status: c_int = 0;\
+    \n    _ = waitpid(pid, &status, 0);\
+    \n    std.debug.print(\"{d}\\n\", .{status});\
+    \n}\
+    \npub fn main() void {"
+  for k in [0:envInstances.length] do IO.println s!"    run(read{k});"
+  let some counter := envInstances.findIdx? (·.1.name == "cntvct_el0") | throw (.userError "no counter")
+  IO.println s!"    const first = read{counter}();\
+    \n    while (read{counter}() == first) \{}\
+    \n    std.debug.print(\"counter\\n\", .\{});\n}"
+
+/-- The wait status of a child that an illegal instruction killed (`SIGILL`). -/
+def sigill : String := "4"
+
+def envCheck (os : String) (path : System.FilePath) : IO UInt32 := do
+  let native ← IO.FS.lines path
+  let mut bad := 0
+  for ((r, t, _), k) in envInstances.zipIdx do
+    let want := if r.os.contains os then "0" else sigill
+    unless native[k]? == some want do
+      bad := bad + 1
+      IO.eprintln s!"'{t}' on {os}: status {native[k]?.getD "(no row)"}, not {want}"
+  unless native[envInstances.length]? == some "counter" do
+    bad := bad + 1
+    IO.eprintln "the counter did not change"
+  if bad != 0 then return 1
+  let traps := (asmA64EnvRegs.filter (!·.os.contains os)).length
+  IO.println s!"{os}: {asmA64EnvRegs.length - traps} registers can be read, {traps} trap, as the \
+    allowlist says ({envInstances.length} reads)"
+  return 0
+
 end A64Probe
 
-def main : List String → IO UInt32
-  | ["emit", version, "pinned"] => A64Probe.emit version .pinned *> pure 0
-  | ["emit", version, "mixed"] => A64Probe.emit version .mixed *> pure 0
-  | ["check", path] => A64Probe.check path
-  | _ => IO.eprintln "usage: A64Probe.lean emit VERSION pinned|mixed | check FILE" *> pure 2
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | ["emit", version, operands, group] =>
+    if let (some o, some instances) := ([("pinned", A64Probe.Operands.pinned), ("mixed", .mixed)].lookup
+        operands, A64Probe.groups.lookup group) then
+      A64Probe.emit version o instances
+      return 0
+  | ["check", path] => return ← A64Probe.check path
+  | ["env-emit"] => A64Probe.envEmit; return 0
+  | ["env-check", os, path] => return ← A64Probe.envCheck os path
+  | _ => pure ()
+  IO.eprintln "usage: A64Probe.lean emit VERSION pinned|mixed base|crc | check FILE | env-emit | \
+    env-check OS FILE"
+  return 2

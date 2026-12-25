@@ -120,6 +120,8 @@
     "ZigLean.Sha2": [],
     "ZigLean.Sha2Lemmas": [],
     "ZigLean.Sha2Vectors": [],
+    "ZigLean.Crc": [],
+    "ZigLean.CrcLemmas": [],
     "ZigLean.TagTree": ["SEM-01"],
     "ZigLean.BitCast": ["SEM-01", "SEM-02"],
     "ZigLean.Packed": ["SEM-01", "SEM-02"],
@@ -594,6 +596,7 @@
     "ASM-02": ["ASM-01"],
     "ASM-05": ["ASM-04"],
     "ASM-06": ["ASM-03"],
+    "ASM-07": ["ASM-08"], "ASM-07/x86_64": ["ASM-08"], "ASM-07/aarch64": ["ASM-08"],
     "EXT-04": ["EXT-01", "THR-01"],
     "EXT-02": ["EXT-01"], "EXT-03": ["EXT-01"], "EXT-07": ["EXT-03"],
     "SEM-02": ["SEM-01", "SEM-07"],
@@ -644,7 +647,8 @@
           "ZigLean/Isa/A64Vectors.lean",
           "tests/roadmap/asm-semantics/A64Probe.lean",
           "tests/roadmap/asm-semantics/check-a64.sh",
-          "tests/roadmap/asm-a64/native.sh"
+          "tests/roadmap/asm-a64/native.sh",
+          "tests/roadmap/asm-crc32/native.sh"
         ]
       },
       "aarch64-macos": {
@@ -652,7 +656,8 @@
           "ZigLean/Isa/A64Vectors.lean",
           "tests/roadmap/asm-semantics/A64Probe.lean",
           "tests/roadmap/asm-semantics/check-a64.sh",
-          "tests/roadmap/asm-a64/native.sh"
+          "tests/roadmap/asm-a64/native.sh",
+          "tests/roadmap/asm-crc32/native.sh"
         ]
       }
     },

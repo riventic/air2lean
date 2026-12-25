@@ -1741,7 +1741,8 @@ class RepositoryTests(unittest.TestCase):
         # A02: the asm blocks of examples/asm are defined over the instruction model, so the
         # theorem rests on the x86_64 half of ASM-07 and on no opaque or instruction hypothesis.
         involutive = self.premises_of("Proofs/Asm/Proofs.lean", "bswap32_involutive")
-        self.assertIn("ASM-07/x86_64", involutive)
+        # The assembler (ASM-08) comes with it.
+        self.assertLessEqual({"ASM-07/x86_64", "ASM-08"}, set(involutive))
         self.assertFalse({"ASM-01", "ASM-02", "TRU-04"} & set(involutive), involutive)
         # A02 phase 5: a memory-region block is a defined string block (ZigLean/Isa/X86String.lean):
         # its region contract (ASM-03, ASM-06) and the instruction model (ASM-07), no opaque.
@@ -1750,6 +1751,10 @@ class RepositoryTests(unittest.TestCase):
         # ASM-07 is stated per architecture, and no theorem relies on both halves.
         limbs = self.premises_of("tests/roadmap/asm-a64/Limbs/Proofs.lean", "Limbs.add256_spec")
         self.assertIn("ASM-07/aarch64", limbs)
+        # Of the CRC client only the accelerated side runs asm blocks; std's table code runs none.
+        crc = "tests/roadmap/asm-crc32/Crc32/Proofs.lean"
+        self.assertIn("ASM-07/aarch64", self.premises_of(crc, "Crc32.crc32cHard_spec"))
+        self.assertNotIn("ASM-07/aarch64", self.premises_of(crc, "Crc32.crc32cSoft_spec"))
         for entry in self.entries.values():
             self.assertLessEqual(len([p for p in entry["premises"] if p.startswith("ASM-07")]), 1, entry)
         self.assertFalse({"ASM-01", "ASM-02"} & set(fill), fill)

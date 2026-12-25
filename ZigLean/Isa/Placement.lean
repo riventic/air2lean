@@ -76,8 +76,9 @@ class PlacedInstrSet (I : Type) (R : outParam Type) [DecidableEq R] extends Inst
 
 /-! ## Placements -/
 
-/-- The compiler's choices for one block: the register of each register-class (`r`) operand and
-the registers that hold the address of each memory (`m`) operand (a base and an index, the stack
+/-- The compiler's choices for one block: the register of each operand under a register class
+(`r`, or the vector class: any register of the operand's file is one of these choices) and the
+registers that hold the address of each memory (`m`) operand (a base and an index, the stack
 pointer, or none for an absolute address). -/
 structure Placement (R : Type) where
   reg : Nat → R
@@ -85,7 +86,7 @@ structure Placement (R : Type) where
 
 /-- Where a location of the model is on the machine. -/
 def Placement.loc (P : Placement R) : Loc R → Loc R
-  | .vreg k => .reg (P.reg k)
+  | .vreg k | .vec k => .reg (P.reg k)
   | l => l
 
 def Block.operandLocs (b : Block I R) : List (Loc R) := b.inputLocs ++ b.outputLocs
@@ -107,7 +108,7 @@ structure Placement.Admissible (P : Placement R) (b : Block I R) : Prop where
 
 /-- The machine state `p0` holds the inputs `vals` of the block in their places, at the width of
 each operand's type. Nothing is said about any other bit of the state. -/
-def Placement.Entry (P : Placement R) (b : Block I R) (vals : List (BitVec 64)) (p0 : State R) :
+def Placement.Entry (P : Placement R) (b : Block I R) (vals : List (BitVec 128)) (p0 : State R) :
     Prop :=
   ∀ lw ∈ b.inputs, p0.get lw.2 (P.loc lw.1) = (initState b.inputs vals).get lw.2 lw.1
 
@@ -135,9 +136,9 @@ def Placement.fault [PlacedInstrSet I R] (P : Placement R) (b : Block I R) (p0 :
   faultInstrs (b.instrs.map (PlacedInstrSet.place P.loc)) p0
 
 /-- Output `k` of the block in the machine state `p`. -/
-def Placement.out (P : Placement R) (b : Block I R) (p : State R) (k : Nat) : BitVec 64 :=
+def Placement.out (P : Placement R) (b : Block I R) (p : State R) (k : Nat) : BitVec 128 :=
   match b.outputs[k]? with
-  | some (l, w) => (p.get w (P.loc l)).setWidth 64
+  | some (l, w) => (p.get w (P.loc l)).setWidth 128
   | none => 0
 
 omit [DecidableEq R] in
@@ -163,15 +164,15 @@ theorem Placement.loc_eq_of_isReg {P : Placement R} {l l' : Loc R} (h : P.loc l 
 /-! ## Agreement of the model state and the machine state -/
 
 /-- The low `n` bits are equal. -/
-def agree (n : Nat) (a b : BitVec 64) : Prop := ∀ i, i < n → a.getLsbD i = b.getLsbD i
+def agree (n : Nat) (a b : BitVec 128) : Prop := ∀ i, i < n → a.getLsbD i = b.getLsbD i
 
-theorem agree.get {n : Nat} {a b : BitVec 64} (h : agree n a b) {w : Width} (hw : w.bits ≤ n) :
+theorem agree.get {n : Nat} {a b : BitVec 128} (h : agree n a b) {w : Width} (hw : w.bits ≤ n) :
     a.setWidth w.bits = b.setWidth w.bits := by
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
   simp [hi, h i (Nat.lt_of_lt_of_le hi hw)]
 
-theorem agree_of_get {a b : BitVec 64} {w : Width} (h : a.setWidth w.bits = b.setWidth w.bits) :
+theorem agree_of_get {a b : BitVec 128} {w : Width} (h : a.setWidth w.bits = b.setWidth w.bits) :
     agree w.bits a b := by
   intro i hi
   have := congrArg (·.getLsbD i) h
@@ -188,27 +189,29 @@ theorem State.set_agree_low (s p : State R) (w : Width) (l l2 : Loc R) (v : BitV
   rcases Bool.eq_false_or_eq_true l.isMem with hl | hl <;>
     rcases Bool.eq_false_or_eq_true l2.isMem with hl2 | hl2 <;>
     cases w <;>
-    simp_all [State.set, BitVec.getLsbD_setWidth, BitVec.getLsbD_or, BitVec.getLsbD_and]
+    simp_all [State.set, Width.whole, BitVec.getLsbD_setWidth, BitVec.getLsbD_or,
+      BitVec.getLsbD_and]
 
-/-- A write to a register keeps the agreement below it: a 32- or 64-bit write defines the whole
-register, a narrower one the bits that were defined or are written. -/
+/-- A write to a register keeps the agreement below it: a write of at least 32 bits defines the
+whole register, a narrower one the bits that were defined or are written. -/
 theorem State.set_agree_reg (s p : State R) (w : Width) (l l2 : Loc R) (v : BitVec w.bits)
     {n : Nat} (hl : l.isMem = false) (hl2 : l2.isMem = false) (h : agree n (s l) (p l2)) :
-    agree (if w = .w32 || w = .w64 then 64 else Nat.max n w.bits) (s.set w l v l)
-      (p.set w l2 v l2) := by
+    agree (if w.whole then 128 else Nat.max n w.bits) (s.set w l v l) (p.set w l2 v l2) := by
   intro i hi
-  have hcase : (w = .w32 ∨ w = .w64) ∨ i < w.bits ∨ i < n := by
+  have hcase : w.whole = true ∨ i < w.bits ∨ i < n := by
     by_cases hn : i < n
     · exact .inr (.inr hn)
-    · cases w <;> simp [Nat.max_def] at hi ⊢
+    · cases w <;> simp [Nat.max_def, Width.whole] at hi ⊢
       all_goals (split at hi <;> omega)
   rcases hcase with hfull | hlow | hold
-  · rcases hfull with rfl | rfl <;> simp [State.set, hl, hl2]
+  · simp [State.set, hl, hl2, hfull]
   · cases w <;>
-      simp_all [State.set, BitVec.getLsbD_setWidth, BitVec.getLsbD_or, BitVec.getLsbD_and]
+      simp_all [State.set, Width.whole, BitVec.getLsbD_setWidth, BitVec.getLsbD_or,
+        BitVec.getLsbD_and]
   · have := h i hold
     cases w <;>
-      simp_all [State.set, BitVec.getLsbD_setWidth, BitVec.getLsbD_or, BitVec.getLsbD_and]
+      simp_all [State.set, Width.whole, BitVec.getLsbD_setWidth, BitVec.getLsbD_or,
+        BitVec.getLsbD_and]
 
 /-! ## The check's state is a simulation invariant -/
 
@@ -217,7 +220,7 @@ def Track.write (b : Block I R) (t : Track R) (l : Loc R) (w : Width) : Track R 
   { defined := fun l' =>
       if l' = l then
         if l.isMem then w.bits
-        else if w = .w32 || w = .w64 then 64
+        else if w.whole then 128
         else Nat.max (t.defined l) w.bits
       else t.defined l'
     stale :=
@@ -269,6 +272,7 @@ theorem Block.writable_cases [InstrSet I R] {b : Block I R} {l : Loc R}
   · cases l with
     | reg r => exact .inr ⟨r, rfl, by simpa using h⟩
     | vreg k => simp at h
+    | vec k => simp at h
     | mem k => simp at h
 
 omit [DecidableEq R] in
@@ -311,7 +315,7 @@ theorem Sim.write [InstrSet I R] {P : Placement R} {b : Block I R} {p0 : State R
           · exact absurd hl' hm
           · exact fun hx => hl' (Track.stale_subset_write b t l' w hx)
         have hdef : (t.write b l' w).defined l' =
-            if w = .w32 || w = .w64 then 64 else Nat.max (t.defined l') w.bits := by
+            if w.whole then 128 else Nat.max (t.defined l') w.bits := by
           simp [Track.write, hm']
         rw [hdef]
         exact State.set_agree_reg s p w l' (P.loc l') v hm'
@@ -336,6 +340,7 @@ theorem Sim.write [InstrSet I R] {P : Placement R} {b : Block I R} {p0 : State R
               | mem k => exact absurd (Placement.loc_eq_mem (P := P) (l := l) (k := k) hpl.symm).symm hll
               | reg r => simp [Loc.isMem] at hm
               | vreg k => simp [Loc.isMem] at hm
+              | vec k => simp [Loc.isMem] at hm
           have hlm : l.isMem = false := by
             rw [← P.loc_isMem, ← hpl, P.loc_isMem]; exact hl'm
           have hl's : l' ∉ (t.write b l w).stale := by
@@ -489,6 +494,7 @@ theorem Sim.step {P : Placement R} {b : Block I R} {p0 : State R} (hP : P.Admiss
     cases l with
     | reg r => rfl
     | vreg k => rfl
+    | vec k => rfl
     | mem k =>
       have hok : Loc.mem k ∈ b.operandLocs ∧ Loc.mem k ∉ t.stale := by
         rcases PlacedInstrSet.mem_locs hl with ⟨w, hrd⟩ | ⟨w, hwr⟩
@@ -563,7 +569,7 @@ admissible placement `P` and every machine state `p0` that holds the inputs in t
 placed instructions run (each memory operand is accessed while its address is intact), every
 output holds the value that the model computes, and the fault is the model's. -/
 theorem Block.check_placement {b : Block I R} (hc : b.check = none) {P : Placement R}
-    (hP : P.Admissible b) {vals : List (BitVec 64)} {p0 : State R} (h0 : P.Entry b vals p0) :
+    (hP : P.Admissible b) {vals : List (BitVec 128)} {p0 : State R} (h0 : P.Entry b vals p0) :
     ∃ p, P.exec b p0 = some p ∧ (∀ k, P.out b p k = b.out vals k) ∧
       P.fault b p0 = b.fault vals := by
   simp only [Block.check] at hc
@@ -609,7 +615,7 @@ theorem Block.check_placement {b : Block I R} (hc : b.check = none) {P : Placeme
 /-- Two admissible placements and two machine states that hold the same inputs give the same
 outputs and the same fault: the value of a checked block depends on neither. -/
 theorem Block.placement_independent {b : Block I R} (hc : b.check = none) {P Q : Placement R}
-    (hP : P.Admissible b) (hQ : Q.Admissible b) {vals : List (BitVec 64)} {p0 q0 : State R}
+    (hP : P.Admissible b) (hQ : Q.Admissible b) {vals : List (BitVec 128)} {p0 q0 : State R}
     (hp : P.Entry b vals p0) (hq : Q.Entry b vals q0) :
     ∃ p q, P.exec b p0 = some p ∧ Q.exec b q0 = some q ∧
       (∀ k, P.out b p k = Q.out b q k) ∧ P.fault b p0 = Q.fault b q0 := by

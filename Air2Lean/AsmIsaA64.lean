@@ -36,8 +36,9 @@ size of the extension.
 accepted (an alias of Armv8.2-A assemblers).
 
 **Mixed sizes.** The source of `uxtb`, `uxth`, `sxtb`, `sxth`, `sxtw` and the factors of a long multiply
-are `w` registers whatever the destination's size (Arm ARM C6.2); every other instruction has
-registers of one size.
+are `w` registers whatever the destination's size, and the data of `crc32x` and `crc32cx` is an `x`
+register though the checksum is a `w` one (Arm ARM C6.2); every other instruction has registers of
+one size.
 
 Everything else is rejected with the operand or instruction that is not covered.
 -/
@@ -58,14 +59,23 @@ def a64Gpr? (name : String) : Option (Fin 31 × Size) := do
   guard (toString n == String.ofList digits)
   if h : n < 31 then some (⟨n, h⟩, sz) else none
 
-/-- The register of a pin or clobber name. -/
-def a64Reg? (name : String) : Option Reg :=
-  if name == "nzcv" then some .nzcv else (a64Gpr? name).map (.x ·.1)
+/-- The number of a vector register name: `v0` to `v31`. -/
+def a64Vec? (name : String) : Option (Fin 32) :=
+  (List.finRange 32).find? fun n => name == s!"v{n.val}"
 
-/-- The register of the pin `name` of an operand of width `w`: a general register (`nzcv` is no
-operand) that the compiler gives to operands (`Reg.reserved`). A `w` register does not hold a
-64-bit operand. -/
+/-- The register of a clobber's name. The names of a part of a vector register (`q0`, `d0`, …) and
+of the scalable register that contains it (`z0`) clobber it. -/
+def a64Reg? (name : String) : Option Reg :=
+  if name == "nzcv" then some .nzcv
+  else (a64Gpr? name).map (.x ·.1) <|>
+    (if ["v", "q", "d", "s", "h", "b", "z"].any name.startsWith then
+      (a64Vec? ("v" ++ (name.drop 1).toString)).map .v else none)
+
+/-- The register of the pin `name` of an operand of width `w`: a vector register for a 128-bit
+operand, else a general register (`nzcv` is no operand) that the compiler gives to operands
+(`Reg.reserved`). A `w` register does not hold a 64-bit operand. -/
 def a64Pin? (name : String) (w : Width) : Option Reg := do
+  if w == .w128 then return .v (← a64Vec? name)
   let (n, sz) ← a64Gpr? name
   guard (sz == .x || w != .w64)
   guard (!(Reg.x n).reserved)
@@ -73,6 +83,7 @@ def a64Pin? (name : String) (w : Width) : Option Reg := do
 
 def a64RegName : Reg → String
   | .x n => s!"x{n.val}"
+  | .v n => s!"v{n.val}"
   | .nzcv => "the condition flags (declare the clobber 'nzcv')"
 
 def a64Cond? : String → Option Cond
@@ -122,6 +133,9 @@ def a64Arg (names : Array String) (locs : Array (Loc Reg)) (widths : Array Width
     let some l := locs[k]? | throw (.uncovered s!"operand '{text}' has no location")
     if l.isMem then
       throw (.uncovered s!"operand '{text}' is a memory operand (no load or store is modelled)")
+    unless isGpr l do
+      throw (.uncovered s!"operand '{text}' is in a vector register (no instruction on one is \
+        modelled)")
     match modifier with
     | "x" => return .reg (.loc l) .x
     | "w" => return .reg (.loc l) .w
@@ -196,7 +210,8 @@ def asmIsaA64Mnemonics : List String :=
    "sdiv", "movz", "movn", "movk", "csel", "csinc", "csinv", "csneg", "cset", "csetm", "cinc", "cinv",
    "cneg", "ubfm", "sbfm", "bfm", "ubfx", "sbfx", "bfxil", "ubfiz", "sbfiz", "bfi", "uxtb", "uxth",
    "sxtb", "sxth", "sxtw", "extr", "ccmp", "ccmn", "smaddl", "umaddl", "smsubl", "umsubl", "smull",
-   "umull", "smnegl", "umnegl", "smulh", "umulh", "nop", "yield", "sev", "sevl", "isb", "hint"]
+   "umull", "smnegl", "umnegl", "smulh", "umulh", "crc32b", "crc32h", "crc32w", "crc32x",
+   "crc32cb", "crc32ch", "crc32cw", "crc32cx", "nop", "yield", "sev", "sevl", "isb", "hint"]
 
 /-- One statement as an instruction of the model. -/
 def asmIsaA64Instr (names : Array String) (locs : Array (Loc Reg)) (widths : Array Width)
@@ -341,6 +356,13 @@ def asmIsaA64Instr (names : Array String) (locs : Array (Loc Reg)) (widths : Arr
     | [.reg d .x, .reg n .w, .reg m .w], false =>
       make (.mulAddLong signed sub) .x (← dstOf d) [n, m, .zr]
     | _, _ => bad
+  -- `op wd, wn, wm`, for 64-bit data `op wd, wn, xm`.
+  let crc (castagnoli : Bool) (data : Width) : Except AsmIsaError Instr := do
+    match args with
+    | [.reg d .w, .reg n .w, .reg m szm] =>
+      unless szm == (if data == .w64 then .x else .w) do bad
+      make (.crc32 castagnoli data) .w (← dstOf d) [n, m]
+    | _ => bad
   match stmt.mnemonic with
   | "add" => dnRest (addSub false false)
   | "adds" => dnRest (addSub false true)
@@ -445,6 +467,14 @@ def asmIsaA64Instr (names : Array String) (locs : Array (Loc Reg)) (widths : Arr
   | "umnegl" => long false true false
   | "smulh" => regs (.mulHigh true) 2
   | "umulh" => regs (.mulHigh false) 2
+  | "crc32b" => crc false .w8
+  | "crc32h" => crc false .w16
+  | "crc32w" => crc false .w32
+  | "crc32x" => crc false .w64
+  | "crc32cb" => crc true .w8
+  | "crc32ch" => crc true .w16
+  | "crc32cw" => crc true .w32
+  | "crc32cx" => crc true .w64
   | _ => throw (.uncovered s!"instruction '{stmt.mnemonic}' is not modelled")
 
 /-- How a decoded statement spells the operand `text`. -/
@@ -464,6 +494,7 @@ def asmIsaA64Kind (names : Array String) (locs : Array (Loc Reg)) (text : String
 
 def asmIsaA64RenderReg : Reg → String
   | .x n => s!"(.x {n.val})"
+  | .v n => s!"(.v {n.val})"
   | .nzcv => ".nzcv"
 
 def asmIsaA64RenderInstr (i : Instr) : String :=
@@ -510,6 +541,7 @@ def asmIsaA64RenderInstr (i : Instr) : String :=
       s!".condCmp {bool sub} ⟨{bool f.n}, {bool f.z}, {bool f.c}, {bool f.v}⟩ {cond c}"
     | .mulAddLong signed sub => s!".mulAddLong {bool signed} {bool sub}"
     | .mulHigh signed => s!".mulHigh {bool signed}"
+    | .crc32 c data => s!".crc32 {bool c} {asmIsaRenderWidth data}"
     | .hint => ".hint"
   let src : Src → String
     | .loc l => s!".loc {loc l}"
@@ -524,6 +556,8 @@ def asmIsaA64 : AsmIsaModel Instr Reg where
   reviewed := false
   pin? := a64Pin?
   clobber? := a64Reg?
+  vecClass := "w"
+  isVec | .v _ => true | .x _ | .nzcv => false
   regName := a64RegName
   covers source stmts := do
     if source.contains ';' then
@@ -531,8 +565,8 @@ def asmIsaA64 : AsmIsaModel Instr Reg where
         comment on Apple targets (write one instruction per line)")
     for stmt in stmts do
       if stmt.mnemonic == "mrs" then
-        throw (.uncovered "'mrs' reads the environment, which the instruction model does not have: \
-          only a device contract can declare the block")
+        throw (.uncovered "'mrs' reads the environment: only a block of 'mrs' and hints alone is an \
+          environment read (Air2Lean/AsmIsa.lean asmEnvBlock)")
       unless asmIsaA64Mnemonics.contains stmt.mnemonic do
         throw (.uncovered s!"instruction '{stmt.mnemonic}' is not modelled")
   decode := asmIsaA64Instr

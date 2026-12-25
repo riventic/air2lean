@@ -11,19 +11,20 @@ instruction does and its footprint (the widths it reads, whether it reads or set
 
 namespace Zig.Isa.A64
 
-/-- A register that a block can name: `x0` to `x30`, or the condition flags. -/
+/-- A register that a block can name: `x0` to `x30`, `v0` to `v31`, or the condition flags. -/
 inductive Reg where
   | x (n : Fin 31)
+  | v (n : Fin 32)
   | nzcv
   deriving DecidableEq, Repr
 
 /-- Registers that no block may write, even as a declared clobber: `x18` (the platform register:
 Apple and Windows reserve it), `x19` (LLVM's base pointer in a function with a realigned dynamic
 frame) and `x29` (the frame pointer). LLVM only warns about a clobber of a reserved register and
-does not preserve it. -/
+does not preserve it. No vector register is reserved. -/
 def Reg.reserved : Reg → Bool
   | .x n => n == 18 || n == 19 || n == 29
-  | .nzcv => false
+  | .v _ | .nzcv => false
 
 /-- The operand size: the `w` registers or the `x` registers. -/
 inductive Size where
@@ -150,6 +151,9 @@ inductive Op where
   | mulAddLong (signed sub : Bool)
   /-- `smulh`, `umulh`: sources `n`, `m`. -/
   | mulHigh (signed : Bool)
+  /-- `crc32b`, `crc32h`, `crc32w`, `crc32x` and with `castagnoli` `crc32cb`, `crc32ch`, `crc32cw`,
+  `crc32cx`: sources the 32-bit checksum `n` and the data `m`, of width `data`. -/
+  | crc32 (castagnoli : Bool) (data : Width)
   /-- `nop`, `yield`, `sev`, `sevl` and `isb`: no effect on the registers, the flags or memory. -/
   | hint
   deriving DecidableEq, Repr
@@ -246,6 +250,7 @@ def Op.encodable (sz : Size) (dst : Option (Loc Reg)) (srcs : List Src) : Op →
     | _ => false
   | .mulAddLong _ _ => sz == .x && srcs.length == 3 && srcs.all Src.isReg
   | .mulHigh _ => sz == .x && srcs.length == 2 && srcs.all Src.isReg
+  | .crc32 .. => sz == .w && srcs.length == 2 && srcs.all Src.isReg
   | .hint => sz == .x && dst.isNone && srcs.isEmpty
 
 def Instr.encodable (i : Instr) : Bool :=

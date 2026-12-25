@@ -19,9 +19,9 @@ the instance of `InstrSet`, which is semantic (`runtime_modules` in `assurance/p
 
 namespace Zig.Isa
 
-/-- An operand size. -/
+/-- An operand size: a general register's, or the 128 bits of a vector register. -/
 inductive Width where
-  | w8 | w16 | w32 | w64
+  | w8 | w16 | w32 | w64 | w128
   deriving DecidableEq, Repr, Inhabited
 
 @[reducible] def Width.bits : Width → Nat
@@ -29,13 +29,23 @@ inductive Width where
   | .w16 => 16
   | .w32 => 32
   | .w64 => 64
+  | .w128 => 128
+
+/-- Does a write of this size to a register define the whole register? (A narrower one keeps the
+bits above it.) -/
+def Width.whole : Width → Bool
+  | .w8 | .w16 => false
+  | .w32 | .w64 | .w128 => true
 
 def Width.bytes (w : Width) : Nat := w.bits / 8
 
-/-- A location of the machine state (`ZigLean/Isa/Core.lean`, module comment). -/
+/-- A location of the machine state (`ZigLean/Isa/Core.lean`, module comment). It says which register
+file an operand is in: the same mnemonic (`movq %[a], %[b]`) is another instruction on the vector
+file. -/
 inductive Loc (R : Type) where
   | reg (r : R)
   | vreg (k : Nat)
+  | vec (k : Nat)
   | mem (k : Nat)
   deriving DecidableEq, Repr
 

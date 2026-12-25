@@ -3019,8 +3019,10 @@ def emitAsmDef (d : AsmDef) : String :=
     List.replicate d.writeRegions "Array Zig.Byte"
   let ret := if results.isEmpty then "Unit" else " × ".intercalate results
   let binders := params.foldl (init := "") fun acc p => s!"{acc} {p}"
+  -- A location of the machine state has 128 bits, an operand of a string block 64.
+  let cell := if d.isa matches some (.str _) then 64 else 128
   let vals := "[" ++ ", ".intercalate ((List.range (d.inputWidths.size + d.rwWidths.size)).map
-    (s!"i{·}.setWidth 64")) ++ "]"
+    (s!"i{·}.setWidth {cell}")) ++ "]"
   let tuple (cs : List String) : String := match cs with
     | [] => "()"
     | [c] => c

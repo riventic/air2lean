@@ -19,33 +19,41 @@ A location (`Loc R`, with `R` the architecture's named registers) is a register,
 of the block:
 
 * `reg r`: the register `r`, named by a `{reg}` constraint or by the template itself;
-* `vreg k`: operand `k` (AIR order: outputs, then inputs) under a register-class constraint
-  (`r`). The compiler chooses its register, so the model gives it a location of its own; the
-  footprint check (`Block.check`) admits only blocks whose result does not depend on that choice;
+* `vreg k`: operand `k` (AIR order: outputs, then inputs) in a general register of the compiler's
+  choice (`r`). The model gives it a location of its own; the footprint check (`Block.check`)
+  admits only blocks whose result does not depend on that choice;
+* `vec k`: the same for a vector register (`x` on x86_64, `w` on aarch64). An instruction exists
+  only with operands of its own register file (`InstrSet.encodable`);
 * `mem k`: operand `k` under a memory constraint (`m`): the operand's own bytes. The generated
   wrapper loads them before the block and stores them after it (`ZigLean/Asm.lean`).
 
-Every location holds 64 bits. A 32-bit write to a register zero-extends (Intel SDM vol. 1,
-3.4.1.1; Arm ARM B1.2.1), an 8- or 16-bit write keeps the upper bits (x86; no A64 instruction
-writes a general register at those widths); a write to memory changes only its own bytes.
+The registers `R` are those of every file of the architecture: the general registers and the vector
+registers are different elements, so the files are disjoint.
+
+Every location holds 128 bits: the low 128 bits of a vector register, with lane 0 lowest, or a
+general register, whose 64 bits are the low ones. The bits of a vector register above 128 are not
+in the model, and no operand has them. A 32-bit write to a general register zero-extends (Intel SDM
+vol. 1, 3.4.1.1; Arm ARM B1.2.1), an 8- or 16-bit write keeps the upper bits (x86; no A64
+instruction writes a general register at those widths); a write to memory changes only its own
+bytes. The instructions on vector registers write all 128 bits.
 -/
 
 namespace Zig.Isa
 
 variable {I R : Type}
 
-abbrev State (R : Type) := Loc R → BitVec 64
+abbrev State (R : Type) := Loc R → BitVec 128
 
 /-- The low `w` bits of a location. -/
 def State.get (s : State R) (w : Width) (l : Loc R) : BitVec w.bits := (s l).setWidth w.bits
 
-/-- A `w`-bit write: a 64-bit write, or a 32-bit write to a register (which zero-extends),
-replaces the location; any other write keeps the bits above `w`. -/
+/-- A `w`-bit write: a write of at least 64 bits, or a 32-bit write to a register (which
+zero-extends), replaces the location; any other write keeps the bits above `w`. -/
 def State.set [DecidableEq R] (s : State R) (w : Width) (l : Loc R) (v : BitVec w.bits) :
     State R := fun l' =>
   if l' = l then
-    if w = .w64 || (w = .w32 && !l.isMem) then v.setWidth 64
-    else (s l &&& ~~~ (BitVec.allOnes w.bits).setWidth 64) ||| v.setWidth 64
+    if w.whole && !(w = .w32 && l.isMem) then v.setWidth 128
+    else (s l &&& ~~~ (BitVec.allOnes w.bits).setWidth 128) ||| v.setWidth 128
   else s l'
 
 inductive Fault where
@@ -112,25 +120,25 @@ structure Block (I R : Type) where
 
 /-- The state on entry: each input location holds its value, cut to the operand's width. Every
 other bit is 0 here and is never read by a block that passes `Block.check`. -/
-def initState [DecidableEq R] : List (Loc R × Width) → List (BitVec 64) → State R
+def initState [DecidableEq R] : List (Loc R × Width) → List (BitVec 128) → State R
   | (l, w) :: ins, v :: vs => fun l' =>
-    if l' = l then (v.setWidth w.bits).setWidth 64 else initState ins vs l'
+    if l' = l then (v.setWidth w.bits).setWidth 128 else initState ins vs l'
   | _, _ => fun _ => 0
 
 namespace Block
 
 /-- Output `k` after the block, on the input values `vals`. -/
-def out [DecidableEq R] [InstrSet I R] (b : Block I R) (vals : List (BitVec 64)) (k : Nat) :
-    BitVec 64 :=
+def out [DecidableEq R] [InstrSet I R] (b : Block I R) (vals : List (BitVec 128)) (k : Nat) :
+    BitVec 128 :=
   match b.outputs[k]? with
-  | some (l, w) => ((runInstrs b.instrs (initState b.inputs vals)).get w l).setWidth 64
+  | some (l, w) => ((runInstrs b.instrs (initState b.inputs vals)).get w l).setWidth 128
   | none => 0
 
 /-- Can an instruction of the block fault? Only then does it get a fault function and a guard. -/
 def mayFault [InstrSet I R] (b : Block I R) : Bool := b.instrs.any InstrSet.mayFault
 
 /-- The block's fault on the input values `vals`, if any. -/
-def fault [DecidableEq R] [InstrSet I R] (b : Block I R) (vals : List (BitVec 64)) :
+def fault [DecidableEq R] [InstrSet I R] (b : Block I R) (vals : List (BitVec 128)) :
     Option Fault :=
   faultInstrs b.instrs (initState b.inputs vals)
 
@@ -145,7 +153,7 @@ choose and whatever the registers held before:
 * a write goes only to an output or to a clobbered register, never to a reserved one;
 * a read sees only bits that an input or an earlier instruction of the block defined: an input
   defines the bits of its operand's type (the bits above them are whatever the caller left), a
-  32- or 64-bit register write defines the whole register;
+  register write of at least 32 bits (`Width.whole`) defines the whole register;
 * an output without `&` may get the register of an input (the compiler assumes that every input
   is read before any output is written), so after a write to such an output no other input may
   be read;
@@ -236,7 +244,7 @@ def applyWrites [InstrSet I R] (b : Block I R) (n : Nat) :
       { defined := fun l' =>
           if l' = l then
             if l.isMem then w.bits
-            else if w = .w32 || w = .w64 then 64
+            else if w.whole then 128
             else Nat.max (t.defined l) w.bits
           else t.defined l'
         stale :=
@@ -295,7 +303,8 @@ exponentially much in the instructions that read a result of the one before (a c
     faultInstrs (i :: rest) s =
       (InstrSet.fault i s).or (faultInstrs rest (InstrSet.step i s)) := by rw [faultInstrs]
 
-attribute [zig_unfold] Block.out Block.fault initState State.get State.set Width.bits Loc.isMem
+attribute [zig_unfold] Block.out Block.fault initState State.get State.set Width.bits Width.whole
+  Loc.isMem
 
 end Zig.Isa
 

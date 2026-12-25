@@ -773,7 +773,9 @@ Two more effect forms are accepted, each only through a reviewed allowlist entry
 (`Air2Lean/AsmAllowlist.lean`):
 
 - **Environment reads** (`semantics := .envRead`, premise [ASM-05](premises.md#asm-05)):
-  `rdtsc` combined into `rax` and `rdrand` (alone or with its `setc` flag). No opaque is
+  `rdtsc` combined into `rax` and `rdrand` (alone or with its `setc` flag); on aarch64 a block of
+  `mrs` of reviewed system registers (`asmA64EnvRegs`, which also names the systems that let a program
+  read each) and hints, whose entry is derived (`asmEnvEntry?`). No opaque is
   emitted: each output is `Zig.Asm.envWord w`, the next query of the oracle `Mem.arbitrary`
   cut to `w` bits, so two reads are two answers and never one repeatable value. A device
   contract that declares the same template keeps it a device event (`Zig.vasm`, L13).

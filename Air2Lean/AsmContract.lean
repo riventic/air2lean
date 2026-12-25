@@ -22,6 +22,30 @@ unless the whole block is an `asmPureRegistry` entry.
 
 namespace Air2Lean
 
+/-- The body of a register constraint. The class is part of the operand's meaning: the same
+mnemonic on a general and on a vector register is two instructions. -/
+inductive AsmRegBody where
+  /-- `r`: a general register. -/
+  | general
+  /-- `x`, `w`: the vector class of x86_64 or aarch64 (`AsmIsaModel.vecClass` says which letter the
+  target has). -/
+  | vec (letter : String)
+  /-- `{reg}`. -/
+  | pin (name : String)
+  deriving BEq, Repr
+
+def AsmRegBody.pin? : AsmRegBody → Option String
+  | .pin name => some name
+  | _ => none
+
+/-- The register constraint body `body`. -/
+def asmRegBody? (body : String) : Option AsmRegBody :=
+  if body == "r" then some .general
+  else if body == "x" || body == "w" then some (.vec body)
+  else if body.startsWith "{" && body.endsWith "}" && body.length > 2 then
+    some (.pin ((body.drop 1).dropEnd 1).toString)
+  else none
+
 /-- One parsed output constraint. -/
 structure AsmOutput where
   /-- `+`: the asm reads the old value too. -/
@@ -30,30 +54,26 @@ structure AsmOutput where
   earlyClobber : Bool
   /-- `m`: a memory operand (the pointee itself), not a register. -/
   memory : Bool
-  /-- The pinned register name of `{reg}`. -/
-  pin : Option String
+  /-- The register's class or name; none for a memory operand. -/
+  reg : Option AsmRegBody
   deriving BEq, Repr
 
-/-- Is `body` a register constraint body: the class `r` or a named register `{reg}`? Returns the
-pin. -/
-def asmRegBody? (body : String) : Option (Option String) :=
-  if body == "r" then some none
-  else if body.startsWith "{" && body.endsWith "}" && body.length > 2 then
-    some (some ((body.drop 1).dropEnd 1).toString)
-  else none
+/-- The pinned register name of `{reg}`. -/
+def AsmOutput.pin (o : AsmOutput) : Option String := o.reg.bind (·.pin?)
 
-/-- Parse an output constraint: `=r`, `=&r`, `={reg}`, `=&{reg}`, `+r`, `+{reg}`, `=m`, `+m`.
-Anything else (`=&m`, `+&r`, `rm`, an immediate class, several alternatives) is `none`. -/
+/-- Parse an output constraint: `=r`, `=&r`, `={reg}`, `=&{reg}`, `+r`, `+{reg}`, `=m`, `+m`, and
+`x` or `w` for `r`. Anything else (`=&m`, `+&r`, `rm`, an immediate class, several alternatives) is
+`none`. -/
 def parseAsmOutput (c : String) : Option AsmOutput :=
   if c.startsWith "=&" then
-    (asmRegBody? (c.drop 2).toString).map fun pin =>
-      { readWrite := false, earlyClobber := true, memory := false, pin }
+    (asmRegBody? (c.drop 2).toString).map fun reg =>
+      { readWrite := false, earlyClobber := true, memory := false, reg := some reg }
   else if c.startsWith "=" || c.startsWith "+" then
     let rw := c.startsWith "+"
     let body := (c.drop 1).toString
-    if body == "m" then some { readWrite := rw, earlyClobber := false, memory := true, pin := none }
-    else (asmRegBody? body).map fun pin =>
-      { readWrite := rw, earlyClobber := false, memory := false, pin }
+    if body == "m" then some { readWrite := rw, earlyClobber := false, memory := true, reg := none }
+    else (asmRegBody? body).map fun reg =>
+      { readWrite := rw, earlyClobber := false, memory := false, reg := some reg }
   else none
 
 /-- Is this output read-write (`+r`, `+{reg}`, `+m`)? -/

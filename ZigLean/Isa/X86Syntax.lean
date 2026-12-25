@@ -11,8 +11,18 @@ reads them. What they do, their footprint and which forms the footprint check ad
 
 namespace Zig.Isa.X86
 
-/-- The general registers by number: 0 = `rax`, 1 = `rcx`, 2 = `rdx`, 3 = `rbx`, 4 = `rsp`, … -/
-abbrev Reg := Fin 16
+/-- A register that a block can name. -/
+inductive Reg where
+  /-- The general registers by number: 0 = `rax`, 1 = `rcx`, 2 = `rdx`, 3 = `rbx`, 4 = `rsp`, … -/
+  | gpr (n : Fin 16)
+  /-- `xmm0` to `xmm15`: the low 128 bits of the vector registers. -/
+  | xmm (n : Fin 16)
+  deriving DecidableEq, Repr
+
+/-- Can a general-register instruction have the operand: a general register or memory? -/
+def isGeneral : Loc Reg → Bool
+  | .reg (.gpr _) | .vreg _ | .mem _ => true
+  | .reg (.xmm _) | .vec _ => false
 
 /-- A source operand: a location or an immediate (already sign-extended to 64 bits). -/
 inductive Src where
