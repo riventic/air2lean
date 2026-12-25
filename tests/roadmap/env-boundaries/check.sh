@@ -26,9 +26,9 @@ parallel_lean=(python3 -B scripts/par.py --mem-mib 2560 -- "${lean_cmd[@]}")
 # The proofs about std's own loops, for every translation that has them: `fs.File.writeAll`/`readAll`/`close` of Zig
 # 0.14.1 and 0.15.2 (FileClose/), and `posix.read`/`Io.Threaded.closeFd` of 0.16.0 and 0.17.1 (ReadClose/), on x86_64-
 # and aarch64-linux. <NS>/PosixSpec.lean states what `posix.write` and `posix.read` promise, and air2lean-invgen generates
-# the invariants of their loops from it (<NS>/PosixInv.lean); <NS>/StdWriteSpec.lean has the contracts of one write and of
-# the close, and `writeAll`'s invariant and measure are generated from them (<NS>/Inv.lean; P09,
-# docs/invariant-synthesis.md). The generated files are regenerated and compared byte for byte. The 0.15.2 and the 0.17.1
+# the invariants of their loops from it (<NS>/PosixInv.lean); <NS>/StdWriteSpec.lean has the contracts of one write,
+# of one read and of the close, and the invariants and measures of `writeAll` and `readAll` are generated from them
+# (<NS>/Inv.lean; P09, docs/invariant-synthesis.md). The generated files are regenerated and compared byte for byte. The 0.15.2 and the 0.17.1
 # x86_64-linux files are written, the other translations' are them with those names. All are committed with the
 # translation they import (<NS>/Gen.lean), so scripts/theorem_universe.py audits their theorems with the other fixtures'.
 for ns in EnvStd14 EnvStdA64v15 EnvStdA64v14; do

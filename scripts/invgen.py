@@ -75,6 +75,7 @@ FIRST = [
      'Search.Gen', 'Search'),
     ('tests/roadmap/loop-tactics/offer/Offer/Inv.lean', 'tests/roadmap/loop-tactics/offer',
      'Offer.Gen', 'Offer'),
+    ('tests/roadmap/loop-tactics/fill/Fill/Inv.lean', 'tests/roadmap/loop-tactics/fill', 'Fill.Gen', 'Fill'),
     ('tests/roadmap/loop-tactics/keep/Keep/Inv.lean', 'tests/roadmap/loop-tactics/keep',
      'Keep.Gen', 'Keep'),
     ('tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean', 'tests/roadmap/loop-tactics/sweep',
@@ -129,6 +130,8 @@ FIRST_CONTRACTS = {
     'Proofs/Lists/AllocInv.lean': ('Proofs.Lists.AllocNode', ['Lists.Alloc.node', 'Lists.Alloc.destroy_fields']),
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
+    'tests/roadmap/loop-tactics/fill/Fill/Inv.lean': (
+        'FillSpec', ['Fill.draw_spec', 'Fill.receive_spec', 'Fill.scribble_spec']),
     'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),
     'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
         'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec']),
@@ -140,7 +143,7 @@ FIRST_CONTRACTS = {
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
     **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':
-           (f'{ns}.StdWriteSpec', [f'{ns}.Proofs.fs_File_write_spec']) for ns in ENV_STD},
+           (f'{ns}.StdWriteSpec', [f'{ns}.Proofs.fs_File_{call}_spec' for call in ('write', 'read')]) for ns in ENV_STD},
     **{f'tests/roadmap/env-boundaries/{ns}/PosixInv.lean':
            (f'{ns}.PosixSpec', [f'{ns}.Proofs.{stmt}' for stmt in stmts])
        for names, stmts in [(ENV_STD, ('WriteStmt', 'ReadStmt')), (ENV_READ, ('ReadStmt',))] for ns in names},
@@ -169,6 +172,7 @@ VARIANTS = {
                                            ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/search': ('tests/roadmap/loop-tactics/search/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/offer': ('tests/roadmap/loop-tactics/offer/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/fill': ('tests/roadmap/loop-tactics/fill/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/keep': ('tests/roadmap/loop-tactics/keep/variants', ['0.16.0', 'permuted']),
     'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),

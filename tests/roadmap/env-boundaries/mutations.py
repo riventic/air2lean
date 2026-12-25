@@ -31,7 +31,7 @@ from lean_mutant import build_gen, edit, reject, run as run_lean  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
 CLIENT = HERE / "WriteAll.lean"
-# The translations of `std_io15.zig`, whose `writeAll` has a generated invariant.
+# The translations of `std_io15.zig`, whose `writeAll` and `readAll` have generated invariants.
 FILE = ("EnvStd14", "EnvStd15", "EnvStdA64v14", "EnvStdA64v15")
 # Those of `std_io16.zig`, whose `posix.read` has one.
 READ = ("EnvStd16", "EnvStd17", "EnvStdA64v16", "EnvStdA64v17")
@@ -39,7 +39,8 @@ GEN = {**{ns: HERE / ns / "Gen.lean" for ns in FILE + READ},
        **{ns: HERE / f"expected/{ns}.lean" for ns in ("EnvWriter16", "EnvWriter17", "EnvThr17", "EnvThrConc17")}}
 # The modules about each mutated translation, in import order (EnvWriter16's proofs are the 0.17.1 ones
 # renamed). The statements of `posix.write` and `posix.read`, their loops' generated invariants, and the proofs; a
-# file client also has the contracts of one write and of the close, and `writeAll`'s generated invariant.
+# file client also has the contracts of one write, of one read and of the close, and the generated invariants of
+# `writeAll` and `readAll`.
 PROOFS = {**{ns: (f"{ns}/PosixSpec.lean", f"{ns}/PosixInv.lean", f"{ns}/StdWriteSpec.lean", f"{ns}/Inv.lean",
                   f"FileClose/{ns}.lean") for ns in FILE},
           **{ns: (f"{ns}/PosixSpec.lean", f"{ns}/PosixInv.lean", f"ReadClose/{ns}.lean") for ns in READ},
@@ -79,7 +80,7 @@ CLIENT_MUTANTS = {
 FILE_CLOSE_SKIPPED = ([
     ("let _i8 ← Zig.callM (fs_File_close p0)", "let _i8 ← pure ()"),
     ("let _i3 ← Zig.callM (fs_File_close p0)", "let _i3 ← pure ()"),
-], ["writeAllClose_host", "readAllClose_exact"])
+], ["writeAllClose_host", "readAllClose_host"])
 # `readClose` returns without closing the handle.
 READ_CLOSE_SKIPPED = ([
     ("let _i3 ← Zig.callM (Io_Threaded_closeFd p0)", "let _i3 ← pure ()"),
@@ -115,21 +116,21 @@ STD_MUTANTS = {
     # `readAllClose` returns without closing the handle.
     "read-all-close-skipped": ("EnvStd15", [
         ("let _i3 ← Zig.callM (fs_File_close p0)", "let _i3 ← pure ()"),
-    ], ["readAllClose_exact"]),
+    ], ["readAllClose_host"]),
     # `readAll` stores every read at the buffer's start instead of at the index.
     "read-all-stores-at-start": ("EnvStd15", [
         ("let i33 ← Zig.callM (fs_File_read p0 i32)",
          "let i33 ← Zig.callM (fs_File_read p0 (⟨i15, i24⟩ : Zig.Slice))"),
-    ], ["readAllClose_exact"]),
+    ], ["fs_File_readAll_spec"]),
     # `readAll` advances by the bytes it asked for instead of the bytes it received.
     "read-all-advances-by-request": ("EnvStd15", [
         ("let i45 ← Zig.add false i44 v34", "let i45 ← Zig.add false i44 i24"),
-    ], ["readAllClose_exact"]),
+    ], ["fs_File_readAll_spec"]),
     # `readAll` reports a read error as a short read.
     "read-all-error-swallowed": ("EnvStd15", [
         ("let i36 ← pure ((.error i35) : Except Zig.ErrName (BitVec 64))",
          "let i36 ← pure ((.ok i14) : Except Zig.ErrName (BitVec 64))"),
-    ], ["readAllClose_exact"]),
+    ], ["fs_File_readAll_spec"]),
     "read-close-skipped": ("EnvStd17", *READ_CLOSE_SKIPPED),
     # `posix.read` reports EAGAIN as another error.
     "read-wouldblock-renamed": ("EnvStd17", [

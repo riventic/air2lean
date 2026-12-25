@@ -18,9 +18,10 @@ The statements are total triples of the full-state logic over the host fragment 
 (`docs/sep-full-state.md` §Environment fragments), for every installed host `H` that meets
 ENV-01's contract. `fsym` walks the generated code with the library's host rules
 (`ZigLean/Sep/Os/EnvHost.lean`: one case per answer of the host) and this program's
-`posix.errno` facts (`EnvStd14/PosixSpec.lean`). `EnvStd14/StdWriteSpec.lean` has the contracts of one write
-and of the close; the invariant and the measure of `writeAll`'s loop are generated from them
-(`EnvStd14/Inv.lean`). What a loop of requests leaves of the host is `EnvStdIo.lean`'s (`HostWrote`, `Got`).
+`posix.errno` facts (`EnvStd14/PosixSpec.lean`). `EnvStd14/StdWriteSpec.lean` has the contracts of one write,
+of one read and of the close; the invariants and the measures of the loops of `writeAll` and `readAll` are generated
+from them (`EnvStd14/Inv.lean`). What a loop of requests leaves of the host is `EnvStdIo.lean`'s (`HostWrote`,
+`HostRead`).
 -/
 
 namespace EnvStd14.Proofs
@@ -29,39 +30,6 @@ open Zig Zig.Env Zig.Env.Linux Zig.FAssn EnvStdIo
 /-- The handle that the descriptor names, as the host rules write it. -/
 theorem handle_eq {fd : BitVec 32} {h : Handle} (hfd : handle? fd = some h) : h = fd.toNat := by
   unfold handle? at hfd; split at hfd <;> simp_all
-
-/-! ## The loop of the read client
-
-P09 debt (engine-ledger row `p09-host-call-loops`): no generator family covers a loop that fills a buffer
-by a call's result (`readAll`), so its invariant, measure and exit post are written here. The host is
-asked for at most `max_count` (`0x7ffff000`) bytes per request. -/
-
-/-- The first `index` bytes were received and stored. -/
-@[fsym_inv] def _root_.EnvStd14.fs_File_readAll.loop5.inv (p0 : fs_File) (p1 : Slice)
-    (H0 : Host) (errs : List IoError) (q : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte)
-    (s : fs_File_readAllLocals) : FAssn :=
-  FAssn.ex fun H : Host => FAssn.ex fun cs : Array Byte =>
-    ⟪H.ops = H0.ops ∧ Contract H.ops errs ∧ H.ops.isOpen H.env p0.handle.toNat = true ∧
-      cs.size = bs.size ∧ s.index.toNat ≤ p1.len.toNat ∧
-      Got H0 H p0.handle.toNat bs cs s.index.toNat []⟫ ⋆
-      ((hostOwn H ⋆ up (bytesAt q A S K cs)) ⋆ plain)
-
-@[fsym_inv] def _root_.EnvStd14.fs_File_readAll.loop5.meas (p1 : Slice)
-    (s : fs_File_readAllLocals) : Nat :=
-  p1.len.toNat - s.index.toNat
-
-/-- The buffer full, the end of the input before that, or the first error before that. -/
-@[fsym_inv] def _root_.EnvStd14.fs_File_readAll.loop5.post (p0 : fs_File) (p1 : Slice)
-    (H0 : Host) (errs : List IoError) (q : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte)
-    (r : fs_File_readAllExit × fs_File_readAllLocals) : FAssn :=
-  FAssn.ex fun H : Host => FAssn.ex fun cs : Array Byte =>
-    ⟪H.ops = H0.ops ∧ H.ops.isOpen H.env p0.handle.toNat = true ∧
-      (match r.1 with
-       | .br4 => GotAll H0 H p0.handle.toNat bs cs r.2.index.toNat p1.len.toNat
-       | .ret (.error en) => ∃ e i, en = readErrName e ∧ e ∈ errs ∧ i < p1.len.toNat ∧
-           Got H0 H p0.handle.toNat bs cs i [.failed p0.handle.toNat e]
-       | _ => False)⟫ ⋆
-      ((hostOwn H ⋆ up (bytesAt q A S K cs)) ⋆ plain)
 
 /-! ## The translated client `writeAllClose` -/
 
@@ -152,6 +120,30 @@ theorem writeAllClose_spec {H : Host} {errs : List IoError} (hC : Contract H.ops
 /-! ## The translated client `readAllClose` -/
 
 set_option maxHeartbeats 4000000 in
+/-- **`fs.File.readAll`** into the bytes at `s`, by the contract of `fs.File.read`; the loop's invariant, measure and exit
+post are generated (`EnvStd14/Inv.lean`). -/
+theorem fs_File_readAll_spec {H : Host} {errs : List IoError} {f : fs_File} {s : Slice} {A S : Nat} {K : BlockKind}
+    {xs : List Byte} (hfd : handle? f.handle = some f.handle.toNat) (hs : s.len.toNat = xs.length) (hK : K ≠ .constGlobal) :
+    FTotalTriple (openHost errs f.handle.toNat H ⋆ up (bytesAt s.ptr A S K xs.toArray) ⋆ plain) (fs_File_readAll f s)
+      (fun r => FAssn.ex fun H' : Host => FAssn.ex fun ys : List Byte =>
+        ⟪HostReadAll errs f.handle.toNat H H' xs ys r⟫ ⋆
+          openHost errs f.handle.toNat H' ⋆ up (bytesAt s.ptr A S K ys.toArray) ⋆ plain) := by
+  fsym [fs_File_readAll, fs_File_read_spec (hfd := hfd) (hK := hK)]
+  -- how the loop ended: the buffer is full, or a read met the end of the input
+  obtain ⟨hi, rfl⟩ | ⟨hi, hr, he, -⟩ := ‹Refilled _ _ _ _ _ _›
+  · exact .full ‹_› ‹_› (hi.trans hs)
+  · exact .short ‹_› ‹_› (hs ▸ hi) hr he rfl
+
+/-- `readAllClose` into the bytes `xs`, all of the buffer, by the contracts of `fs.File.readAll` and `fs.File.close`. -/
+theorem readAllClose_host {H : Host} {errs : List IoError} {f : fs_File} {q : Ptr} {A S : Nat} {K : BlockKind}
+    {xs : List Byte} {len : BitVec 64} (hfd : handle? f.handle = some f.handle.toNat) (hl : len.toNat = xs.length)
+    (hK : K ≠ .constGlobal) :
+    FTotalTriple (openHost errs f.handle.toNat H ⋆ up (bytesAt q A S K xs.toArray) ⋆ plain) (readAllClose f ⟨q, len⟩)
+      (fun r => FAssn.ex fun H1 : Host => FAssn.ex fun ys : List Byte =>
+        ⟪HostReadAll errs f.handle.toNat H H1 xs ys r ∧ H1.ops.isOpen H1.env f.handle.toNat = true⟫ ⋆
+          hostOwn (H1.afterClose f.handle.toNat) ⋆ up (bytesAt q A S K ys.toArray) ⋆ plain) := by
+  fsym [fs_File_readAll_spec (hfd := hfd) (hK := hK), fs_File_close_spec (errs := errs) (hfd := hfd)]
+
 /-- **`readAllClose`, exactly**: the host `H1` after the reads and the buffer `cs` they leave (full,
 or short at the end of the input or at the first error), then the handle's close. -/
 theorem readAllClose_exact {H : Host} {errs : List IoError} (hC : Contract H.ops errs)
@@ -167,20 +159,24 @@ theorem readAllClose_exact {H : Host} {errs : List IoError} (hC : Contract H.ops
                Got H H1 h bs cs i [.failed h e])⟫ ⋆
         (hostOwn (H1.afterClose h) ⋆ up (bytesAt q A S K cs) ⋆ plain)) := by
   obtain rfl := handle_eq hfd
-  fsym [posix_read_spec fd]
-  all_goals first
-    | exact Got.refl _ _ (by simp)
-    | exact isOpen_afterRead (errs := errs) (by assumption) (by assumption)
-    | exact (size_afterRead (by assumption) (by assumption) (by omega)).trans (by assumption)
-    | exact Got.step (errs := errs) (by assumption) (by assumption) (by assumption)
-        (by assumption) (by assumption) (by bv_omega) (by omega) (by omega) (by omega)
-    | exact Got.failPost (errs := errs) (by assumption) (by assumption) (by assumption)
-        (by assumption) (by omega) (toNat_lt_of_bne (by assumption) (by assumption))
-    | exact Or.inr ⟨toNat_lt_of_bne (by assumption) (by assumption),
-        Got.eof (errs := errs) (by assumption) (by assumption) (by assumption)
-          (by assumption) (by bv_omega) (by omega)⟩
-    | exact Or.inl ⟨toNat_eq_of_not_bne (by assumption), by assumption⟩
-    | (split <;> first | assumption | exact (by assumption : False).elim)
+  obtain ⟨bs⟩ := bs
+  -- the buffer is the `len` bytes `xs` that the reads are given and the rest `zs`
+  obtain ⟨xs, zs, rfl, hx⟩ : ∃ xs zs, bs = xs ++ zs ∧ len.toNat = xs.length :=
+    ⟨bs.take len.toNat, bs.drop len.toNat, by simp, by simp at hl; simp [Nat.min_eq_left hl]⟩
+  refine ((readAllClose_host (f := ⟨fd⟩) (errs := errs) (H := H) (q := q) (A := A) (S := S) hfd hx hK).frame
+    (R := up (bytesAt (q.add xs.length) A S K zs.toArray))).conseq (fun _ hp => ?_) fun r _ hq => ?_
+  · exact sep_assoc' (sep_assoc' (sep_lift.mpr ⟨⟨hC, ho⟩, sep_mono_right (fun _ => (bytes_rest xs zs).mp) hp⟩))
+  · obtain ⟨H1, hq⟩ := sep_ex.mp hq
+    obtain ⟨ys, hq⟩ := sep_ex.mp hq
+    obtain ⟨⟨hr, ho1⟩, hq⟩ := sep_lift.mp (sep_assoc hq)
+    refine ⟨H1, (ys ++ zs).toArray, sep_lift.mpr ⟨?_, sep_mono_right (fun _ hq => ?_) (sep_assoc hq)⟩⟩
+    · obtain ⟨o, l, g⟩ | ⟨o, m, l, g⟩ := hr
+      · refine ⟨o, ho1, ?_⟩
+        obtain ⟨hi, g⟩ | ⟨hi, g⟩ := g
+        · exact .inl ⟨hi.trans hx.symm, g.frame l⟩
+        · exact .inr ⟨hx ▸ hi, g.frame l⟩
+      · exact ⟨o, ho1, _, _, rfl, m, hx ▸ l, g.frame (Nat.le_of_lt l)⟩
+    · exact (bytes_rest ys zs).mpr (hr.length ▸ hq)
 
 /-- **`readAllClose` (std `fs.File.readAll` + `fs.File.close`, translated from AIR).**
 On an open descriptor and a writable buffer of at least `len` bytes, under the ENV-01 contract of the

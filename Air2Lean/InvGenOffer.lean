@@ -20,6 +20,13 @@ contract and no relation: it reads which variable of the contract is the list of
 which one the state, and where the result stands. The relation's laws are pure lemmas of the library
 or the specification (`@[fsym]`), and `fsym` checks the step with them.
 
+The contract may return other items than it was offered, a new variable of its postcondition: the call fills the
+rest of a buffer (**the fill family**, `while (i < buf.len) { n = try f(buf[i..]); if (n == 0) break; i += n; }`). The
+invariant is the same, over the items `ys` now next to the ones `xs` at the loop's entry, with two facts of its own: the
+buffer keeps its length, which the contract must say of a call, and nothing has changed at index 0 (`Zig.Untouched`),
+where every repeating path tested the count. Such a loop may also leave after a call that returned 0. The exit post
+then has the facts before the last test and how the loop ended (`Zig.Refilled`).
+
 A fact of the contract that does not hold of a call that took nothing and changed nothing (`starts`) is no
 invariant: the loop starts there. The main one says that the call makes progress: offered some items, it takes at
 least one (`Zig.SomeOf`). Where the walk of the step finds the items left fewer after each iteration, by such a
@@ -264,6 +271,17 @@ def shape (structName : Name) (s : Expr) (rep all : Array Run) : MetaM Shape := 
   throwError "no local goes on by the result of the call `{← ppLine call.cmd.getAppFn}` (a repeating \
     iteration writes {changed})"
 
+/-- The outcome of the path's test of a count in its call's result for 0 (`true`: the call took nothing). -/
+def Run.tookNone? (r : Run) : MetaM (Option Bool) := do
+  let some c := r.call? | return none
+  for (t, o) in r.conds do
+    unless t.isAppOfArity ``BEq.beq 4 || t.isAppOfArity ``bne 4 do continue
+    let (x, z) := (t.getArg! 2, t.getArg! 3)
+    unless x.isMVar && mentions x c.res && (← inferType z).isAppOfArity ``BitVec 1 do continue
+    if ← isDefEq z (← mkAppM ``BitVec.ofNat #[(← inferType z).appArg!, mkRawNatLit 0]) then
+      return some (if t.isAppOf ``bne then !o else o)
+  return none
+
 /-- `e` on one line, as the generated file writes it: in its namespace, under its opens. -/
 def show' (ns : Name) (e : Expr) : MetaM String :=
   withTheReader Core.Context (fun c => { c with
@@ -366,7 +384,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   for (_, _, q, _) in call.stores do
     unless slots.any (·.1 == q) do throwError "a store to `{← text q}`, which the call does not read"
     unless q.isApp && q.appArg! == s do throwError "a store before the call that is not to a local's stack slot"
-  withVars ms.toList (names ++ #[`s, `s0, `r, `q, `ys, `i0]) fun vars => do
+  withVars ms.toList (names ++ #[`s, `s0, `r, `q, `ys, `zs, `i0]) fun vars => do
   let pre ← sepAtoms (← norm P)
   let dyn (e : Expr) : Bool := e.hasExprMVar || e.containsFVar s.fvarId!
   let isSlot (a : Expr) : Bool := (cell? a).any fun (_, _, q, _) => slots.any (·.1 == q)
@@ -397,14 +415,14 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   let (facts, after) := post.partition (·.isAppOfArity `Zig.FAssn.lift 1)
   let facts := facts.flatMap (conjuncts ·.appArg!)
   -- the state: each existential of the postcondition is the new value of a variable of the
-  -- precondition
+  -- precondition (the items: a call that stores items in the part of the buffer that it is given)
   let mut state : Array (Expr × Expr) := #[]
   for y in ys do
     let ty ← inferType y
     let holds (l : Expr) : Bool := after.any (mentions y ·) &&
       after.all fun a => !mentions y a || pre.contains (a.replaceFVar y l)
     let some l ← vars.findM? fun l => do
-        return l != items && !state.any (·.2 == l) && (← isDefEq (← inferType l) ty) && holds l
+        return !state.any (·.2 == l) && (← isDefEq (← inferType l) ty) && holds l
       | throwError "the contract `{call.rule}` returns `{← text y}`, which is no new value of what it takes"
     state := state.push (y, l)
   let back (a : Expr) : Expr := a.replaceFVars (state.map (·.1)) (state.map (·.2))
@@ -412,6 +430,13 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   for a in pre do
     unless after.contains a do throwError "the contract `{call.rule}` does not return `{← text a}`"
   let isState (a : Expr) : Bool := state.any fun (_, l) => mentions l a
+  let refill? := (state.find? (·.2 == items)).map (·.1)
+  if let some y := refill? then
+    let length (l : Expr) : MetaM Expr := mkAppM ``List.length #[l]
+    let (a, b) := (← length y, ← length items)
+    unless facts.any fun φ => φ.eq?.any fun (_, x, z) => (x == a && z == b) || (x == b && z == a) do
+      throwError "the contract `{call.rule}` returns other items, and does not say that there are as many of them: \
+        the fact `{← text (← mkEq a b)}`"
   let frame := owned.filter (· != data)
   for a in frame do
     if dyn a then throwError "the contract `{call.rule}` takes `{← text a}`, which changes with the iteration"
@@ -447,7 +472,8 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
     let frame ← frame.mapM fun a => text <| if isState a then
       a.replaceFVars (state.map (·.2)) (state.map (·.1)) else a
     let slots ← slots.mapM fun (q, al, n) => return s!"slotAt {← text (at_ q)} {← text al} {n}"
-    return frame ++ slots ++ #[s!"offered {family} {← text sz} {← atomText text base} {itemsN}"] ++
+    let now ← refill?.elim (pure itemsN) fun y => return (← y.fvarId!.getUserName).toString
+    return frame ++ slots ++ #[s!"offered {family} {← text sz} {← atomText text base} {now}"] ++
       if runs.any (·.tick) && !frame.contains "plain" then #["plain"] else #[]
   -- the contract's facts at a result `v`
   -- (a constructor with its type: a fact may not fix the error set)
@@ -473,49 +499,103 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
     match ← starts φ with
     | none => kept := kept.push φ
     | some why => pruned := pruned.push (Json.mkObj [("fact", Json.str (← text φ)), ("residual", Json.str why)])
+  let all := facts
+  let relation' := relation
   let relation (v : Expr) := relation v kept
-  let assn (facts : Array String) (atoms : Array String) : String :=
+  let assnOf (exs : Array String) (facts : Array String) (atoms : Array String) : String :=
     String.join exs.toList ++ s!"⟪{" ∧\n      ".intercalate facts.toList}⟫ ⋆\n    \
       {" ⋆\n    ".intercalate atoms.toList}\n"
+  let assn := assnOf exs
+  -- (a loop that ends when the call stored nothing: at index 0 no iteration has changed the state)
+  let untouched (at_ : String) (names : Array String) : MetaM (Array String) := do
+    unless refill?.isSome && (← rep.allM fun p => return (← p.tookNone?) == some false) do return #[]
+    let eqs ← (names.zip state).mapM fun (n, _, l) => return s!"{n} = {← text l}"
+    return #[s!"Untouched {at_}.{sh.index} ({" ∧ ".intercalate eqs.toList})"]
+  let stateNames ← state.mapM fun (y, _) => return (← y.fvarId!.getUserName).toString
   let inv := assn (pinned "s" ++ #[s!"s.{sh.index}.toNat ≤ {lenT}.toNat", s!"{lenT}.toNat = {itemsN}.length"] ++
-    (← relation (counted idx))) (← atoms id)
+    (← relation (counted idx)) ++ (← untouched "s" stateNames)) (← atoms id)
+  -- (an answer of the call that says that it stored nothing ends the loop)
+  let stopped ← if refill?.isSome then exits.anyM fun p => return (← p.tookNone?) == some true else pure false
   let post ← withLocalDeclD `r (← mkAppM ``Prod #[ε, σ]) fun r => do
     let s' ← mkAppM ``Prod.snd #[r]
     let now (e : Expr) : Expr := e.replaceFVar s s'
+    let ended (p : Run) : Bool := p.conds.any fun (c, o) =>
+      !o && (c.isAppOfArity `Zig.lt 4 || c.isAppOfArity ``bne 4) && c.getArg! 2 == idx && c.getArg! 3 == len
+    -- the result of the path's call, if that is an error
+    let failed? (p : Run) : Option Expr := p.call?.bind fun c =>
+      if c.res.getAppFn == call.res.getAppFn || call.res.isMVar then none else some c.res
+    let exit (p : Run) := pattern (fun e => e.isMVar && p.call?.any (mentions e ·.res)) p.res
+    let failure (v : Expr) (evs : Array (Expr × Name)) : MetaM (Array String) := do
+      -- (the parts of the result that the exit does not return: some values)
+      let parts := (v.getAppArgs.filter (·.isMVar)).map fun m =>
+        (m, (evs.find? (·.1 == m)).map (·.2))
+      withLocalDeclsDND (← parts.mapIdxM fun i (m, n?) => return (n?.getD (Name.mkSimple s!"x{i}"), ← inferType m)) fun es => do
+        let v := v.replace fun x => (parts.findIdx? (·.1 == x)).map (es[·]!)
+        let hidden ← (es.zip parts).filterMapM fun (e, _, n?) => do
+          if n?.isSome then return none
+          return some s!"∃ {← e.fvarId!.getUserName} : {← text (← inferType e)}, "
+        (← relation v).mapM fun f => return if hidden.isEmpty then f else s!"({String.join hidden.toList}{f})"
+    let cases (arms : Array (String × Array String)) : String :=
+      let arm := fun ((pat, fs) : String × Array String) =>
+        s!"      | {pat} => {if fs.isEmpty then "True" else " ∧ ".intercalate fs.toList}\n"
+      s!"(match r.1 with\n{String.join (arms.map arm).toList}      | _ => False)"
+    if let some y := refill? then
+      if stopped then
+        -- The exit says what the invariant says of the state before the last call (`y₁`, for each existential `y`),
+        -- and what the contract says of that call.
+        let names ← ys.mapM fun y => return (← y.fvarId!.getUserName).appendAfter "₁"
+        return ← withLocalDeclsD (names.mapIdx fun i n => (n, fun prev => do
+            return (← inferType ys[i]!).replaceFVars (ys.extract 0 prev.size) prev)) fun mids => do
+          let mid (e : Expr) : Expr := e.replaceFVars ys mids
+          let i ← text (now idx)
+          let last ← withLocalDeclD `zs listTy fun zs => do
+            let rest ← mkAppM ``List.drop #[← mkAppM ``BitVec.toNat #[now idx], mid y]
+            let facts := all.map (·.replaceFVars (state.map fun (z, _) => z) (state.map fun (z, _) => if z == y then zs else z))
+            let facts := facts.map (·.replaceFVars (state.map (·.2)) (state.map fun (z, _) => if z == y then rest else mid z))
+            let zero ← mkAppM ``BitVec.ofNat #[(← inferType sh.count).appArg!, mkRawNatLit 0]
+            return s!"(fun zs => {" ∧ ".intercalate (← relation' (counted zero) facts).toList})"
+          let same := (ys.zip names).filterMap fun (z, _) => if z == y then none else some z
+          let same ← same.mapM fun z => return s!"{← text z} = {← text (mid z)}"
+          let same := if same.isEmpty then "True" else " ∧ ".intercalate same.toList
+          -- each exit: whether the full buffer gives it, whether an answer 0 does, and its facts after an error
+          let mut arms : Array (String × Bool × Bool × Array String) := #[]
+          for p in exits do
+            let (pat, evs) ← exit p
+            let still := (← norm (mkApp (.const (structName ++ sh.index) []) p.locals)) == idx
+            let one ← match failed? p with
+              | some v => pure (false, false, ← failure v evs)
+              | none =>
+                if ended p then pure (true, false, #[])
+                else if (← p.tookNone?) == some true && still then pure (false, true, #[])
+                else throwError "the exit `{pat}`, which the full buffer, an error of `{callee}` and an answer 0 do not give"
+            arms := match arms.findIdx? (·.1 == pat) with
+              | some k => arms.modify k fun (_, f, n, es) => (pat, f || one.1, n || one.2.1, es ++ one.2.2)
+              | none => arms.push (pat, one)
+          let before := (← relation' (counted (now idx)) (kept.map mid)) ++ (← untouched "r.2" (names.map (·.toString)))
+          let texts ← arms.mapM fun (pat, full, stop, es) => do
+            if !full && !stop then return (pat, before ++ es)
+            unless es.isEmpty do throwError "the exit `{pat}` of an error of `{callee}` and of the loop's end"
+            return (pat, before.push s!"Refilled ({if full then same else "False"}) {if stop then last else "(fun _ => False)"} \
+              {i} {← atomText text len} {← text (mid y)} {← text y}")
+          let exs := exs ++ (← mids.mapM fun z => return s!"FAssn.ex fun {← z.fvarId!.getUserName} : {← text (← inferType z)} =>\n  ")
+          return assnOf exs (pinned "r.2" ++ #[cases texts]) (← atoms now)
     -- the exits by their pattern: the facts that hold at each path to it
     let mut arms : Array (String × Array String) := #[]
     for p in exits do
-      let known (e : Expr) : Bool := e.isMVar && p.call?.any (mentions e ·.res)
-      let (pat, evs) ← pattern known p.res
-      let ends := p.conds.any fun (c, o) => !o && c.isAppOfArity `Zig.lt 4 && c.getArg! 2 == idx && c.getArg! 3 == len
-      let failed? := p.call?.bind fun c =>
-        if c.res.getAppFn == call.res.getAppFn || call.res.isMVar then none else some c.res
-      let fs ← match failed? with
-        | none =>
-          pure <| (if ends then #[s!"r.2.{sh.index}.toNat = {lenT}.toNat"] else #[]) ++
-            (← relation (counted (now idx)))
-        | some v =>
-          -- (the parts of the result that the exit does not return: some values)
-          let parts := (v.getAppArgs.filter (·.isMVar)).map fun m =>
-            (m, (evs.find? (·.1 == m)).map (·.2))
-          withLocalDeclsDND (← parts.mapIdxM fun i (m, n?) => return (n?.getD (Name.mkSimple s!"x{i}"), ← inferType m)) fun es => do
-            let v := v.replace fun x => (parts.findIdx? (·.1 == x)).map (es[·]!)
-            let hidden ← (es.zip parts).filterMapM fun (e, _, n?) => do
-              if n?.isSome then return none
-              return some s!"∃ {← e.fvarId!.getUserName} : {← text (← inferType e)}, "
-            (← relation v).mapM fun f => return if hidden.isEmpty then f else s!"({String.join hidden.toList}{f})"
+      let (pat, evs) ← exit p
+      let fs ← match failed? p with
+        | none => pure <| (if ended p then #[s!"r.2.{sh.index}.toNat = {lenT}.toNat"] else #[]) ++ (← relation (counted (now idx)))
+        | some v => failure v evs
       arms := match arms.findIdx? (·.1 == pat) with
         | some k => arms.modify k fun (_, gs) => (pat, gs.filter fs.contains)
         | none => arms.push (pat, fs)
-    let arm := fun ((pat, fs) : String × Array String) =>
-      s!"      | {pat} => {if fs.isEmpty then "True" else " ∧ ".intercalate fs.toList}\n"
-    let cases := s!"(match r.1 with\n{String.join (arms.map arm).toList}      | _ => False)"
-    return assn (pinned "r.2" ++ #[cases]) (← atoms now)
+    return assn (pinned "r.2" ++ #[cases arms]) (← atoms now)
   let name := relName ns body
-  let out := s!"/-- The invariant of `{name}`, a loop that offers `{callee}` the items `{itemsN}` from `{sh.index}` on: what the\n\
+  let out := s!"/-- The invariant of `{name}`, a loop that {if refill?.isSome then s!"lets `{callee}` fill" else s!"offers `{callee}`"} the items `{itemsN}` from `{sh.index}` on: what the\n\
     contract says of one call on all of them, with `{sh.index}` as its result. `s0` holds the locals at loop entry. -/\n\
     @[fsym_inv] def {name}.inv {binders}(s0 s : {loc}) : FAssn :=\n  {inv}\n\
-    /-- The exits of `{name}`: the invariant's facts at the index, or the contract's at the error returned. -/\n\
+    /-- The exits of `{name}`: the invariant's facts {if stopped then "before the last test and how the loop ended" else
+      "at the index"}, or the contract's at the error returned. -/\n\
     @[fsym_inv] def {name}.post {binders}(s0 : {loc}) (r : {← text ε} × {loc}) : FAssn :=\n  {post}"
   let q (n : String) := s!"_root_.{ns}.{n}"
   -- the first goal that the walk of the step leaves in the judgment `triple`; `less`: a fact of each repetition
@@ -535,9 +615,9 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
       s!"`{call.rule}` does not prove that each iteration ends and leaves fewer items ({residualReason r})")
     catch ex => pure (some (← ex.toMessageData.toString))
   let meas := if partial?.isSome then "" else
-    s!"\n/-- The items that `{name}` has still to offer: each iteration takes one or more. -/\n\
+    s!"\n/-- The items that `{name}` has still to {if refill?.isSome then "fill" else "offer"}: each iteration takes one or more. -/\n\
       @[fsym_inv] def {name}.meas {binders}(s : {loc}) : Nat :=\n  {left "s"}\n"
-  return { family := "offer", text := out ++ meas, pruned,
+  return { family := if refill?.isSome then "fill" else "offer", text := out ++ meas, pruned,
            credits := Json.mkObj [("none", match partial? with
              | some why => s!"the invariant is of partial correctness: {why}"
              | none => "the steps of the call are not counted")],
