@@ -103,9 +103,9 @@ class FocusedLibraries(unittest.TestCase):
         def unit(name):
             return {"checks": [f"tests/roadmap/{name}/check.sh"]}
 
-        for path in ("alloc-fba", "queue-adt", "loop-tactics", "loop-tactics/nested"):
+        for path in ("alloc-fba", "queue-adt", "env-boundaries", "loop-tactics", "loop-tactics/nested"):
             self.assertTrue(fc.needs_invgen([unit("lists-fba"), unit(path)]))
-        self.assertFalse(fc.needs_invgen([unit("lists-fba"), unit("env-boundaries")]))
+        self.assertFalse(fc.needs_invgen([unit("lists-fba"), unit("volatile-effects")]))
         self.assertTrue(fc.needs_invgen([dict(unit("other"), run="scripts/invgen.py check")]))
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(fc, "shared_build") as build, \
                 mock.patch.object(fc.assumptions, "prepared_tool", offline_prepared_tool):
