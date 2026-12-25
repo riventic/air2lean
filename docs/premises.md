@@ -1033,8 +1033,13 @@ declaration that takes hypotheses from section variables is refused.
      without flags; `cmp`, `cmn`, `neg`, `negs`), `adc`/`sbc` (`ngc`), the logical instructions
      (shifted, optionally inverted register, bitmask immediate; `tst`, `mvn`, `mov`), `lsl`, `lsr`,
      `asr`, `ror`, `clz`, `cls`, `rbit`, `rev`, `rev16`, `rev32`, `madd`/`msub` (`mul`, `mneg`),
-     `udiv`/`sdiv`, `movz`/`movn`/`movk`, `csel`/`csinc`/`csinv`/`csneg` and their aliases. A
-     32-bit register write is zero-extended to 64 bits. The model was written from the Arm ARM
+     `udiv`/`sdiv`, `movz`/`movn`/`movk`, `csel`/`csinc`/`csinv`/`csneg`, `ubfm`/`sbfm`/`bfm`,
+     `extr`, `ccmp`/`ccmn`, `smaddl`/`umaddl`/`smsubl`/`umsubl`, `smulh`/`umulh` and their aliases;
+     `crc32{b,h,w,x}` and `crc32c{b,h,w,x}`, the step of the reflected CRC-32 (polynomial
+     0x04C11DB7) and CRC-32C (0x1EDC6F41) of a 32-bit checksum with 8, 16, 32 or 64 bits of data;
+     and the hints `nop`, `yield`, `sev`, `sevl` and `isb`, which change no register, no flag and
+     no memory (the wording from the bit-field moves on: approved by the maintainer, 2026-12-25).
+     A 32-bit register write is zero-extended to 64 bits. The model was written from the Arm ARM
      (DDI 0487) by hand; it is not derived from Arm's machine-readable specification.
   2. *Faults.* None of these instructions faults: a division by zero gives 0.
   3. *Decoding.* The translator's reading of the template (destination first, `%[name]`,
@@ -1063,7 +1068,8 @@ declaration that takes hypotheses from section variables is refused.
   `tests/roadmap/asm-semantics/check-a64.sh` runs every form of the model natively, in every
   spelling and operand kind and compiled by every supported Zig version, and compares results and
   flags; `ZigLean/Isa/A64Vectors.lean` kernel-checks a selection;
-  `tests/roadmap/asm-a64/native.sh` runs whole translated blocks against the native ones.
+  `tests/roadmap/asm-a64/native.sh` and `tests/roadmap/asm-crc32/native.sh` run whole translated
+  blocks against the native ones.
 - Derived from: the runtime modules `ZigLean.Isa.X86`, `ZigLean.Isa.X86String` (x86_64) and
   `ZigLean.Isa.A64` (aarch64), which give the architecture; tokens `airIsa_<n>`, `airIsaFx_<n>`
   give the plain ID, which stands for the half of the translation's target when the block has no
