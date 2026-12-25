@@ -24,6 +24,8 @@ audit=tests/roadmap/architecture-audit/models
 work=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-model-inclusion.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 cd "$repo"
+# shellcheck source=../../../scripts/rosetta.sh
+source scripts/rosetta.sh
 
 echo "== building the translator and the difftest ==" >&2
 lake build air2lean
