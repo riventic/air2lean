@@ -42,6 +42,18 @@ def readResult : Except IoError (List UInt8) → Except ErrName (BitVec 64)
   | .ok bytes => .ok (BitVec.ofNat 64 bytes.length)
   | .error e => .error (readErrName e)
 
+/-- The count of the received bytes names the answer that it counts. -/
+theorem readResult_ok {a : Except IoError (List UInt8)} {bytes : List UInt8} {n : BitVec 64}
+    (hn : n.toNat = (BitVec.ofNat 64 bytes.length).toNat) (ha : a = .ok bytes) : .ok n = readResult a := by
+  rw [ha, BitVec.eq_of_toNat_eq hn]; rfl
+
+/-- The same for a request of at most `c` bytes: the result is their number, whatever the bytes. -/
+theorem received_count {a : Except IoError (List UInt8)} {bytes : List UInt8} {n c : BitVec 64}
+    (hn : n.toNat = (BitVec.ofNat 64 bytes.length).toNat) (ha : a = .ok bytes) (hc : bytes.length ≤ c.toNat) :
+    ∃ bytes, a = .ok bytes ∧ bytes.length = n.toNat ∧ n.toNat ≤ c.toNat := by
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt hc c.isLt)] at hn
+  exact ⟨bytes, ha, hn.symm, hn ▸ hc⟩
+
 /-- Closing an open handle releases it and keeps the others. -/
 theorem afterClose_isOpen {H0 H : Host} {errs : List IoError} {h : Handle}
     (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true)

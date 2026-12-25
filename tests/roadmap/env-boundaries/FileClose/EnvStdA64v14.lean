@@ -194,8 +194,7 @@ theorem readAllClose_exact {H : Host} {errs : List IoError} (hC : Contract H.ops
   all_goals first
     | exact Got.refl _ _ (by simp)
     | exact ⟨_, by assumption, by rfl⟩
-    | exact ⟨_, by assumption, by simp only [fsym_arith] at *; omega,
-        by simp only [fsym_arith] at *; omega⟩
+    | exact received_count (by assumption) (by assumption) (by assumption)
     | exact isOpen_afterRead (errs := errs) (by assumption) (by assumption)
     | exact (size_afterRead (by assumption) (by omega)).trans (by assumption)
     | exact Got.step (errs := errs) (by assumption) (by assumption) (by assumption)

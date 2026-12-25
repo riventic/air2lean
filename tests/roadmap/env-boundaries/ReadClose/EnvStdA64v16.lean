@@ -85,9 +85,9 @@ theorem readClose_exact {H : Host} {errs : List IoError} (hC : Contract H.ops er
   fsym [FTotalTriple.errno_ok_step errno_ok, FTotalTriple.errno_err_step errno_err]
   -- the handle still open after the read, and each answer's result
   all_goals first
+    | exact congrArg _ (readResult_ok (by assumption) (by assumption))
     | (simp_all [Host.afterRead_isOpen hC ho]; done)
     | (simp_all [readResult, readErrName]; done)
-    | (simp_all [readResult]; apply BitVec.eq_of_toNat_eq; simp_all)
 
 /-- **`readClose` (std `posix.read` + `Io.Threaded.closeFd`, translated from AIR).**
 On an open descriptor and a nonempty writable buffer, under the ENV-01 contract: the generated
