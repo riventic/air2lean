@@ -20,17 +20,17 @@ open Zig.Handoff (timed)
 
 variable [Ext] (F : IoFutexImpl Tgt) (hFt : F.TimedWord Io_Timeout TEnds)
   (V : Io_Clock → Int → Prop) (R : FAssn) (io : EventReuse.Io) [TlsSite] {to : Io_Timeout}
-  (hT : ((timedCode F hFt to).P io).Gives (timedEnv F hFt io)) (hrdy : ReadyMain F V R io)
+  (hT : ((timedCode F to).P io).Gives (timedEnv F hFt io)) (hrdy : ReadyMain F V R io)
 
 include hT hrdy
 
 theorem timeout_not_set (hto : TOk V to) {rM : Res}
     (hK : timed (clock V R io) rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
-    (hi : ((timedCode F hFt to).P io).inv (upd G 0 (gO rM { ph := .w1 })) m) :
-    ((timedCode F hFt to).P io).WP 0 (Io_Event_waitTimeout EV.ptr io to)
+    (hi : ((timedCode F to).P io).inv (upd G 0 (gO rM { ph := .w1 })) m) :
+    ((timedCode F to).P io).WP 0 (Io_Event_waitTimeout EV.ptr io to)
       (fun r G' _ _ => r = .error "Timeout" → ¬ (G' 1).2.Pst) G m d := by
   refine WP.mono (fun r G' m' d' h he => ?_)
-    (wp_ewaitTimeout (taskOf := (timedCode F hFt to).taskOf io) (ioEventTimed F hFt V R) io hT rfl
+    (wp_ewaitTimeout (taskOf := (timedCode F to).taskOf io) (ioEventTimed F hFt V R) io hT rfl
       (.inl ⟨rfl, rfl⟩) hto hK (fun G₁ m₁ r h => hrdy r h G₁ m₁) hi)
   obtain ⟨-, -, _, -, h⟩ := h
   subst he
@@ -38,11 +38,11 @@ theorem timeout_not_set (hto : TOk V to) {rM : Res}
 
 theorem never_times_out (hto : TOk V to) {rM : Res}
     (hK : timed (clock V R io) rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
-    (hi : ((timedCode F hFt to).P io).inv (upd G 0 (gO rM { ph := .w1 })) m) :
-    ((timedCode F hFt to).P io).WP 0 (Io_Event_waitTimeout EV.ptr io to)
+    (hi : ((timedCode F to).P io).inv (upd G 0 (gO rM { ph := .w1 })) m) :
+    ((timedCode F to).P io).WP 0 (Io_Event_waitTimeout EV.ptr io to)
       (fun r _ _ _ => r = .ok () ∨ r = .error "Canceled") G m d := by
   simp only [timed_eq F hFt V R]
-  fsym [wp_ewaitTimeout (taskOf := (timedCode F hFt to).taskOf io) (ioEventTimed F hFt V R) io hT rfl
+  fsym [wp_ewaitTimeout (taskOf := (timedCode F to).taskOf io) (ioEventTimed F hFt V R) io hT rfl
     (.inl ⟨rfl, rfl⟩) hto (hrdy := fun G₁ m₁ r h => hrdy r h G₁ m₁)]
 
 omit [TlsSite] hT hrdy in

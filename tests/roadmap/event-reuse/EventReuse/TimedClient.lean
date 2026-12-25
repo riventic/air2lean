@@ -78,9 +78,9 @@ canceled. -/
 theorem twiceTimed_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o (twiceTimed io to) (Mem.ofGlobals σ₀ gs)).run =
       some (.ok (v, m))) : v = .ok 36 :=
-  (timedCode F hFt to).run_spec io hfit (fun _ h => h.left) (fun _ h => h.left) hE hK
+  (timedCode F to).run_spec io hfit (fun _ h => h.left) (fun _ h => h.left) hE hK
     (letI := timedSite F hFt io gs;
-      (timedCode F hFt to).waitRetry_ok io (fun _ _ hi => (gives hi).left) (ioEventTimed F hFt V R)
+      (timedCode F to).waitRetry_ok io (fun _ _ hi => (gives hi).left) (ioEventTimed F hFt V R)
         gives hto fun G m r h => hrdy r h G m) env henv h
 
 /-- **No run of `twiceTimed` gives an error**: no data race, no deadlock, no failed assertion, no
@@ -88,9 +88,9 @@ overflow. -/
 theorem twiceTimed_safe {e : Error} (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o (twiceTimed io to) (Mem.ofGlobals σ₀ gs)).run ≠
       some (.error e) :=
-  (timedCode F hFt to).run_safe io hfit (fun _ h => h.left) (fun _ h => h.left) hE hK
+  (timedCode F to).run_safe io hfit (fun _ h => h.left) (fun _ h => h.left) hE hK
     (letI := timedSite F hFt io gs;
-      (timedCode F hFt to).waitRetry_ok io (fun _ _ hi => (gives hi).left) (ioEventTimed F hFt V R)
+      (timedCode F to).waitRetry_ok io (fun _ _ hi => (gives hi).left) (ioEventTimed F hFt V R)
         gives hto fun G m r h => hrdy r h G m) env henv he
 
 end Results
