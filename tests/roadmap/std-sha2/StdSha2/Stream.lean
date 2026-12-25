@@ -1,10 +1,17 @@
 import StdSha2.Proofs
 
 /-!
-# std's software SHA-2 `update` (A02)
+# std's software SHA-2 `update` and `final` (A02)
 
-`update256_spec` and `update512_spec`: from the state after any message, `update` with any bytes gives the state after the
-message and those bytes, for every length of both. The generic part is in `Rules.lean`.
+For SHA-256 and SHA-512, and a message of any length:
+* `update256_spec`, `update512_spec`: from the state after a message, `update` with any bytes gives the state after the
+  message and those bytes;
+* `final256_spec`, `final512_spec`: `final` writes the digest of the message (FIPS 180-4 padding, one or two last blocks);
+* `digest256_spec`, `digest512_spec`: `update` and then `final`, from the state that std's `init` makes, write the digest
+  of the bytes. This is the body of std's `hash`. `hash` itself is not translated: `init` returns an undefined buffer by
+  value, and the translator rejects that.
+
+The generic part is in `Rules.lean`; the FIPS examples of `digest` are in `ZigLean/Sha2Vectors.lean`.
 -/
 
 open Zig Zig.FAssn Zig.Sha2
@@ -140,6 +147,25 @@ theorem _root_.StdSha2.final256_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk
       (isRound (κ := κ) hk).buffer (B := 64) rfl (xs := pre ++ lengthBytes 32 msg.length)
         (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, Digested.done, word_bytes]
 
+/-- **The digest of a message**, from the state that std's `init` makes: `update` with the message, then `final` (the body
+of std's `hash`). A message in more parts has one `update256_spec` for each. -/
+theorem _root_.StdSha2.digest256_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge 256 16 + stackCharge 32 4 ≤ k)
+    (p0 p2 : Ptr) (p1 : Slice) (bs : List (BitVec 8)) {b : BlockId} {A Ao So : Nat} {Ko : BlockKind} {bo : Array Byte}
+    (hb : p1.ptr.block = some b) (hl : bs.length = p1.len.toNat) (hfit : bs.length + 64 < 2 ^ 64) (ho : bo.size = 32) :
+    FTotalTriple (known b A ⋆
+        Cells (w := 32) 16 64 8 p0 (p0.add 32) (p0.add 40) (p0.add 104) (fun v total len bd =>
+          v = iv256 ∧ total = 0 ∧ len = 0 ∧ bd.size = 64) ⋆
+        up (arr p1.ptr bs) ⋆ up (regionIn p2 Ao So Ko 1 bo) ⋆ room κ k ⋆ unmetered)
+      (do update p0 p1; final p0 p2)
+      (fun _ => Cells (w := 32) 16 64 8 p0 (p0.add 32) (p0.add 40) (p0.add 104) (fun _ _ _ bd => bd.size = 64) ⋆
+        up (arr p1.ptr bs) ⋆ up (arr p2 (digest sha256 iv256 32 bs)) ⋆ room κ k ⋆ unmetered) := by
+  have u := (update256_spec (κ := κ) (A := A) hk p0 p1 iv256 [] bs hb hl hfit (by rw [List.length_nil]; omega)).frame
+    (R := up (regionIn p2 Ao So Ko 1 bo))
+  have f := (final256_spec (κ := κ) (A := Ao) (S := So) (K := Ko) hk p0 p2 iv256 bs ho).frame (R := up (arr p1.ptr bs))
+  refine ((u.pre fun _ h => ?_).bind fun _ => f.pre fun _ h => of_eq (by ac_rfl) h).post fun _ _ h => of_eq (by ac_rfl) h
+  have h := sep_mono_right (R := Hashing p0 iv256 [] ⋆ up (arr p1.ptr bs) ⋆ up (regionIn p2 Ao So Ko 1 bo) ⋆ room κ k ⋆
+    unmetered) (fun _ => sep_mono_left (HashState.init (B := 64) rfl (by decide))) h
+  exact of_eq (by ac_rfl) h
 end Sha256
 
 /-! ## SHA-512 -/
@@ -271,6 +297,25 @@ theorem _root_.StdSha2.final512_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk
       (isRound (κ := κ) hk).buffer (B := 128) rfl (xs := pre ++ lengthBytes 64 msg.length)
         (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, Digested.done, word_bytes]
 
+/-- **The digest of a message**, from the state that std's `init` makes: `update` with the message, then `final` (the body
+of std's `hash`). A message in more parts has one `update512_spec` for each. -/
+theorem _root_.StdSha2.digest512_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge 640 8 + stackCharge 64 8 ≤ k)
+    (p0 p2 : Ptr) (p1 : Slice) (bs : List (BitVec 8)) {b : BlockId} {A Ao So : Nat} {Ko : BlockKind} {bo : Array Byte}
+    (hb : p1.ptr.block = some b) (hl : bs.length = p1.len.toNat) (hfit : bs.length + 128 < 2 ^ 64) (ho : bo.size = 64) :
+    FTotalTriple (known b A ⋆
+        Cells (w := 64) 8 128 16 (p0.add 16) p0 (p0.add 80) (p0.add 208) (fun v total len bd =>
+          v = iv512 ∧ total = 0 ∧ len = 0 ∧ bd.size = 128) ⋆
+        up (arr p1.ptr bs) ⋆ up (regionIn p2 Ao So Ko 1 bo) ⋆ room κ k ⋆ unmetered)
+      (do update p0 p1; final p0 p2)
+      (fun _ => Cells (w := 64) 8 128 16 (p0.add 16) p0 (p0.add 80) (p0.add 208) (fun _ _ _ bd => bd.size = 128) ⋆
+        up (arr p1.ptr bs) ⋆ up (arr p2 (digest sha512 iv512 64 bs)) ⋆ room κ k ⋆ unmetered) := by
+  have u := (update512_spec (κ := κ) (A := A) hk p0 p1 iv512 [] bs hb hl hfit (by rw [List.length_nil]; omega)).frame
+    (R := up (regionIn p2 Ao So Ko 1 bo))
+  have f := (final512_spec (κ := κ) (A := Ao) (S := So) (K := Ko) hk p0 p2 iv512 bs ho).frame (R := up (arr p1.ptr bs))
+  refine ((u.pre fun _ h => ?_).bind fun _ => f.pre fun _ h => of_eq (by ac_rfl) h).post fun _ _ h => of_eq (by ac_rfl) h
+  have h := sep_mono_right (R := Hashing p0 iv512 [] ⋆ up (arr p1.ptr bs) ⋆ up (regionIn p2 Ao So Ko 1 bo) ⋆ room κ k ⋆
+    unmetered) (fun _ => sep_mono_left (HashState.init (B := 128) rfl (by decide))) h
+  exact of_eq (by ac_rfl) h
 end Sha512
 
 end StdSha2

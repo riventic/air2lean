@@ -4,12 +4,14 @@ import ZigLean.Sep.Fsym.AutoAll
 import ZigLean.Sep.Mem.ArrRegion
 
 /-!
-# Rules for std's software SHA-2 `round` (A02)
+# Rules for std's software SHA-2 (A02)
 
-What the walk of `crypto.hash.sha2`'s `round` needs, once for the family (word size `w`, parameters `P`):
+What the walks of `crypto.hash.sha2` need, once for the family (word size `w`, parameters `P`). For `round`:
 the last store of a round completes the array of the working variables (`round_store`), the stores of the
 schedule's words (`store_word`, `next_word`), the schedule as an array (`words_done`), and the final sums
-(`Added`). `Proofs.lean` has the invariants and the theorems.
+(`Added`); `Proofs.lean` has the invariants and the theorems. For `update` and `final` (`Stream.lean`): the
+state after a message (`HashState`), the buffer (`Buffered`), `round`'s contract (`IsRound`), and the padding,
+the length and the digest byte by byte.
 -/
 
 open Zig Zig.FAssn Zig.Sha2
@@ -242,6 +244,10 @@ structure Buffered (P : Params w) (H : Vector (BitVec w) 8) (msg : List (BitVec 
   total : total = msg.length
   parts : ∃ xs ys, msg = xs ++ ys ∧ Chain P H xs v ∧ Filled bd ys ∧ len = ys.length
 
+/-- Before any message. The buffer may be undefined. -/
+theorem Buffered.init {bd : Array Byte} (hs : bd.size = blockBytes w) (hw : 0 < blockBytes w) : Buffered P H [] H bd 0 0 :=
+  ⟨hs, hw, rfl, [], [], rfl, .nil, .nil, rfl⟩
+
 /-- The rest of `bs` is in the buffer after `ys`: the message is hashed. Either all before `bs` was hashed, or no
 block of `bs` was (`Buffered.short`). -/
 @[fsym] theorem Buffered.done {msg xs ys bs : List (BitVec 8)} {bd : Array Byte} {i j n len total B : Nat}
@@ -286,6 +292,17 @@ abbrev Cells {w : Nat} (al tw tal : Nat) (ps pt pb pl : Ptr)
 abbrev HashState (P : Params w) (al tw tal : Nat) (ps pt pb pl : Ptr) (H : Vector (BitVec w) 8) (msg : List (BitVec 8)) :
     FAssn :=
   Cells al tw tal ps pt pb pl fun v total len bd => Buffered P H msg v bd len.toNat total.toNat
+
+/-- The state that `init` makes is the one after no message. -/
+theorem HashState.init {tw tal B : Nat} {ps pt pb pl : Ptr} (hB : B = blockBytes w) (hw : 0 < B) (r : Res)
+    (h : Cells al tw tal ps pt pb pl (fun v total len bd => v = H ∧ total = 0 ∧ len = 0 ∧ bd.size = B) r) :
+    HashState P al tw tal ps pt pb pl H [] r := by
+  subst hB
+  obtain ⟨v, total, len, bd, A, S, K, h⟩ := h
+  obtain ⟨⟨e1, e2, e3, hs⟩, h⟩ := sep_lift.mp h
+  refine ⟨v, total, len, bd, A, S, K, sep_lift.mpr ⟨?_, h⟩⟩
+  subst e1 e2 e3
+  simpa using Buffered.init hs hw
 
 /-- **A triple from the state after `msg`**, from one for each hash value `v` of whole blocks `xs` and each rest `ys` in
 the buffer. The address of the state's block is known. -/

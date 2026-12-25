@@ -95,13 +95,41 @@ theorem sha512_two_blocks : blocks sha512 (pad 64 (ascii
   simp only [blocks, compress_eq_run]
   decide +kernel
 
-/-- NIST's digests, as bytes. -/
-theorem digest_abc : digest sha256 iv256 32 (ascii "abc") =
-    (List.range 32).reverse.map fun i => BitVec.ofNat 8
-      (0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad / 256 ^ i) := by
-  have e : hashValue sha256 iv256 (ascii "abc") = blocks sha256 (pad 32 (ascii "abc")) 1 iv256 := by
-    rw [hashValue, show (pad 32 (ascii "abc")).length / blockBytes 32 = 1 by decide +kernel]
-  rw [digest, e, sha256_abc]
+theorem sha256_empty : blocks sha256 (pad 32 []) 1 iv256 = #v[
+      0xe3b0c442, 0x98fc1c14, 0x9afbf4c8, 0x996fb924, 0x27ae41e4, 0x649b934c, 0xa495991b, 0x7852b855] := by
+  simp only [blocks, compress_eq_run]
   decide +kernel
+
+/-- A digest as the standard prints it: `n` bytes, the most significant first. -/
+def hexBytes (n x : Nat) : List (BitVec 8) := (List.range n).reverse.map fun i => BitVec.ofNat 8 (x / 256 ^ i)
+
+theorem digest_of_blocks {P : Params w} {H v : Vector (BitVec w) 8} {msg : List (BitVec 8)} {n N : Nat}
+    (hb : blocks P (pad w msg) n H = v) (hn : (pad w msg).length / blockBytes w = n) :
+    digest P H N msg = (v.toList.flatMap wordBytes).take N := by
+  rw [digest, hashValue, hn, hb]
+
+/-- The published digests, for no block of the message before the last one or two: the empty message, `abc`, and the
+examples whose length does not fit after the message. -/
+theorem digest256_empty : digest sha256 iv256 32 [] =
+    hexBytes 32 0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 := by
+  rw [digest_of_blocks sha256_empty (by decide +kernel)]; decide +kernel
+
+theorem digest256_abc : digest sha256 iv256 32 (ascii "abc") =
+    hexBytes 32 0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad := by
+  rw [digest_of_blocks sha256_abc (by decide +kernel)]; decide +kernel
+
+theorem digest256_two_blocks : digest sha256 iv256 32 (ascii
+      "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") =
+    hexBytes 32 0x248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1 := by
+  rw [digest_of_blocks sha256_two_blocks (by decide +kernel)]; decide +kernel
+
+theorem digest512_abc : digest sha512 iv512 64 (ascii "abc") =
+    hexBytes 64 0xddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f := by
+  rw [digest_of_blocks sha512_abc (by decide +kernel)]; decide +kernel
+
+theorem digest512_two_blocks : digest sha512 iv512 64 (ascii
+      "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu") =
+    hexBytes 64 0x8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909 := by
+  rw [digest_of_blocks sha512_two_blocks (by decide +kernel)]; decide +kernel
 
 end Zig.Sha2
