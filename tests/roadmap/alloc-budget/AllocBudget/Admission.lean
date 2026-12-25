@@ -35,7 +35,10 @@ theorem setup_spec (L : BitVec 64) (A : Nat) (q : Frac) (bs : Array Byte) (hs : 
 /-- The set-up returns from the start memory, by the kernel. -/
 theorem setup_returns : ((setup 8).run (mem0 .fresh #[])).run.any (·.isOk) = true := by decide +kernel
 
-nonvacuity_witness cAllocSpec.creation := by
+/-- A memory that the program reaches holds the precondition of the creation, with the limit 8. -/
+theorem setup_admits : ∃ (c ctx : Ptr) (A γ : Nat) (m : Mem), m.FSeq ∧ FAdmit.At m
+    ((mem (fba c (buf A) γ 0) ctx 8 0 ⋆ (((finv c (buf A) γ 0).own ⋆ (finv c (buf A) γ 0).fee Frac.one) ⋆
+      vtR ⟨some 10, 0⟩ fbaFns.toList)) ⋆ plain) := by
   obtain ⟨A, hA, r, rF, hh, hp⟩ := start .fresh #[]
   have hr := setup_returns
   generalize hrun : ((setup 8).run (mem0 .fresh #[])).run = o at hr
@@ -43,8 +46,11 @@ nonvacuity_witness cAllocSpec.creation := by
   | some (.ok (p, m)), _ =>
     obtain ⟨r', hh', ⟨γ, b₁, b₂, h⟩, hs⟩ := (setup_spec 8 A _ _ (by simp) hA).holds_of_ok hh hp
       (mem0_fseq .fresh #[]) hrun
-    exact ⟨fba p.1 (buf A) γ 0, p.2, 8, Frac.one, by decide, by decide,
-      ⟨1, 0, by decide, by decide, show 32 + 2 ^ 0 + 1 ≤ 2 ^ 64 by decide⟩,
-      FAdmit.iff_at.mpr ⟨m, hs, FAdmit.At.frame ⟨r', rF, hh', h⟩⟩⟩
+    exact ⟨p.1, p.2, A, γ, m, hs, FAdmit.At.frame ⟨r', rF, hh', h⟩⟩
+
+nonvacuity_witness cAllocSpec.creation := by
+  obtain ⟨c, ctx, A, γ, m, hs, h⟩ := setup_admits
+  exact ⟨fba c (buf A) γ 0, ctx, 8, Frac.one, by decide, by decide,
+    ⟨1, 0, by decide, by decide, show 32 + 2 ^ 0 + 1 ≤ 2 ^ 64 by decide⟩, FAdmit.iff_at.mpr ⟨m, hs, h⟩⟩
 
 end AllocBudget.Start

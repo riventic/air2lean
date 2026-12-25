@@ -90,6 +90,24 @@ allocator reads it (the refuted clients of `tutorials/memory-safety`). An alloca
 default `freed` proves the field from its old statement by `FAllocInv.free_of_emp` (or
 `sep_emp`), so no allocator statement changes.
 
+**The total contract** (engine-ledger row `conc-call-total`, [PR1485](https://github.com/riventic/air2lean/pull/1485)).
+`CAllocSpec` states the entries as `CTriple`s, which are partial: an entry that never returns meets them.
+The total contract is `CAllocSpec (vt.deadline d) ctx I`, the same structure about the entries with the
+deadline `d` (`ConcM.deadline`): each returns within `d` stops, whatever other threads do.
+
+| rule | use |
+|---|---|
+| `CAllocSpec.ofRaw_deadline` | entries that are memory functions with total thread triples: `d = 0` |
+| `CAllocSpec.dispatch_deadline` | calls through a vtable of the program |
+| `CAllocSpec.solo_total` | a sequential caller: `FAllocSpec FLogic.total (vt.solo n)` for `d ≤ n` |
+| `CAllocSpec.of_deadline` | the partial contract follows |
+| `CTriple.no_deadline` | refutes it for a call that never returns |
+
+`fsym` takes a callee's deadline off the caller's, both read as sums, so `5 * d` pays for five calls. A
+client with stack slots owns their room (`cur t ⋆ sp t S D`): without a stack budget a push can fail
+(STK-01). An entry that counts steps needs `unmetered`, not the whole plain mode.
+`tests/roadmap/alloc-budget` has a wrapper, a client and a closed program with it.
+
 Closure properties: `AllocSpec.toPartial` (an allocator in a sound logic is a partial one) and
 `AllocSpec.congr` (an allocator whose entries have the same runs from every sequential memory
 satisfies the same spec; this is how a translated allocator inherits a proof about its

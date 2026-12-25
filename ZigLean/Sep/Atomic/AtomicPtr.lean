@@ -299,11 +299,48 @@ theorem write_newest_aptsE {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size �
   exact ⟨r', hh', ⟨A, S, K, Enc.encode new, hal, hK, henc, LawfulEnc.decode_encode new,
     by rw [← hmb]; exact hab'⟩, h3⟩
 
+/-- A sequence with no outcome: its first part has none, or the rest from its result. -/
+theorem MemM.bind_none {α β : Type} {x : MemM α} {f : α → MemM β} {m : Mem}
+    (h : ((x >>= f).run m).run = none) : (x.run m).run = none ∨
+      ∃ a m', (x.run m).run = some (.ok (a, m')) ∧ ((f a).run m').run = none := by
+  simp only [StateT.run_bind, ExceptT.run_bind] at h
+  match e : (x.run m).run, h with
+  | none, _ => exact .inl rfl
+  | some (.ok (a, m')), h => exact .inr ⟨a, m', rfl, h⟩
+
+/-- `FTTriple.of_step` for a step that has an outcome: it returns. -/
+theorem FTTotalTriple.of_step {α : Type} {P : FAssn} {c : MemM α} {Q : α → FAssn}
+    (hP : ∀ m r rF, Holds m r rF → P r → P (r.fix m))
+    (h : ∀ m r rF, Holds m r rF → Exact m r → Exact m rF → P r → m.current < m.clocks.size →
+      m.OwnsRes m.current r → ShapesWF (shapes m) → m.LiveLayout →
+      (c.run m).run ≠ none ∧ (∀ e, (c.run m).run ≠ some (.error e)) ∧
+      ∀ v m', (c.run m).run = some (.ok (v, m')) → ∃ r', Holds m' r' rF ∧ Q v r' ∧
+        ShapesWF (shapes m') ∧ m'.LiveLayout ∧ FStepIn rF.owned m m' ∧ m.NoRevive m') :
+    FTTotalTriple P c Q :=
+  ⟨FTTriple.of_step hP fun m r rF h1 h2 h3 h4 h5 h6 h7 h8 => (h m r rF h1 h2 h3 h4 h5 h6 h7 h8).2,
+   fun m r rF hh hp hc ho => by
+    obtain ⟨hn, he, -⟩ := h m _ _ hh.fix hh.fix_exact hh.fix_exactF (hP m r rF hh hp) hc.1
+      (ho.sub (fun _ hl => Res.excl_fix.mp hl) fun _ hl => Res.owned_fix.mp (Res.owned_of_shared hl))
+      hc.2.1 hc.2.2
+    match e : (c.run m).run with
+    | none => exact absurd e hn
+    | some (.error er) => exact absurd e (he er)
+    | some (.ok (v, m')) => exact ⟨v, m', e⟩⟩
+
+theorem unorderedPrep_ne_none (size align : Nat) (p : Ptr) :
+    ∀ m, ((unorderedPrep size align p).run m).run ≠ none := by
+  unfold unorderedPrep
+  exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
+    M.bind_run_ne_none (M.lift_run_ne_none (Mem.access_run_ne_none _ _ _ _)) fun _ =>
+    M.bind_run_ne_none (recordAccess_run_ne_none _ _ _ _) fun _ =>
+    M.bind_run_ne_none (locIdx_run_ne_none _ _ _) fun _ =>
+    M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
+
 /-- **`unordered` atomic load** of an owned pointer-valued word in a thread (choice 0: the
-newest message, which the owner reads). -/
-theorem FTTriple.atomicLoadUnorderedEnc {α : Type} [Enc α] (p : Ptr) (v : α) :
-    FTTriple (aptsE p v) (atomicLoadUnorderedEncAt α 0 8 p) (fun w => ⟪w = v⟫ ⋆ aptsE p v) := by
-  refine FTTriple.of_step (fun _ _ _ hh hp => aptsE_fix hh hp)
+newest message, which the owner reads). It returns. -/
+theorem FTTotalTriple.atomicLoadUnorderedEnc {α : Type} [Enc α] (p : Ptr) (v : α) :
+    FTTotalTriple (aptsE p v) (atomicLoadUnorderedEncAt α 0 8 p) (fun w => ⟪w = v⟫ ⋆ aptsE p v) := by
+  refine FTTotalTriple.of_step (fun _ _ _ hh hp => aptsE_fix hh hp)
     fun m r rF hh hxr hxF hp hc ho hwf hld => ?_
   obtain ⟨A, S, K, bs, hal, hK, hsz, hv, hab⟩ := hp
   obtain ⟨_, hm⟩ := hxr.heap_split
@@ -338,7 +375,22 @@ theorem FTTriple.atomicLoadUnorderedEnc {α : Type} [Enc α] (p : Ptr) (v : α) 
       leaveScIf ((← get).weakRead .relaxed msg)
       StateT.lift (Enc.decode msg.bytes) : MemM α) := rfl
   rw [e]
-  refine ⟨fun e hrun => ?_, fun w m' hrun => ?_⟩
+  refine ⟨fun hrun => ?_, fun e hrun => ?_, fun w m' hrun => ?_⟩
+  ·
+      rcases MemM.bind_none hrun with he | ⟨⟨li, opts⟩, m₁, hp1, h1⟩
+      · exact unorderedPrep_ne_none _ _ _ _ he
+      · obtain ⟨b', blk', o', ha', hl, rfl⟩ := unorderedPrep_ok hp1
+        rw [hacc8] at ha'; simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at ha'
+        obtain ⟨rfl, rfl, rfl⟩ := ha'
+        obtain ⟨hz, hbytes, -⟩ := hpost li m₁ hl
+        (try simp only at h1); rw [hz] at h1; simp only at h1
+        rcases MemM.bind_none h1 with he | ⟨a₂, m₂, hg, h2⟩
+        · exact M.get_run_ne_none _ he
+        obtain ⟨e1, e2⟩ := MemM.get_ok hg
+        rw [e1, e2] at h2
+        refine M.bind_run_ne_none (M.get_run_ne_none) (fun _ => M.bind_run_ne_none
+          (M.modify_run_ne_none _) fun _ => M.lift_run_ne_none ?_) _ h2
+        rw [hbytes, hdec]; exact nofun
   ·
       rcases MemM.bind_err hrun with he | ⟨⟨li, opts⟩, m₁, hp1, h1⟩
       · exact unorderedPrep_noErr hacc8 hnr (locIdx_noErr_word hab hsz hc ho hpb .atomicRead) e he
@@ -390,6 +442,10 @@ theorem FTTriple.atomicLoadUnorderedEnc {α : Type} [Enc α] (p : Ptr) (v : α) 
                 (.leaveSc _),
         Mem.NoRevive.of_blocks hblocks⟩
 
+theorem FTTriple.atomicLoadUnorderedEnc {α : Type} [Enc α] (p : Ptr) (v : α) :
+    FTTriple (aptsE p v) (atomicLoadUnorderedEncAt α 0 8 p) (fun w => ⟪w = v⟫ ⋆ aptsE p v) :=
+  (FTTotalTriple.atomicLoadUnorderedEnc p v).toPartial
+
 /-- **`unordered` atomic load** of an owned pointer-valued word (sequential: choice 0). -/
 theorem FTriple.atomicLoadUnorderedEnc {α : Type} [Enc α] (p : Ptr) (v : α) :
     FTriple (aptsE p v) (atomicLoadUnorderedEncAt α 0 8 p) (fun w => ⟪w = v⟫ ⋆ aptsE p v) :=
@@ -417,13 +473,52 @@ theorem accessW_of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) (p : Ptr) (n a
     m'.accessW p n a = m.accessW p n a := by
   unfold Mem.accessW; rw [access_of_blocks h]
 
+theorem casReadPrep_ne_none (n align : Nat) (p : Ptr) :
+    ∀ m, ((casReadPrep n align p).run m).run ≠ none := by
+  unfold casReadPrep
+  exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
+    M.bind_run_ne_none (M.lift_run_ne_none (Mem.accessW_run_ne_none _ _ _ _)) fun _ =>
+    M.bind_run_ne_none (recordAccess_run_ne_none _ _ _ _) fun _ =>
+    M.bind_run_ne_none (locIdx_run_ne_none _ _ _) fun _ =>
+    M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
+
+theorem casPtrPrep_ne_none {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α]
+    (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected : α) :
+    ∀ m, ((casPtrPrep succ fail align p expected).run m).run ≠ none := by
+  unfold casPtrPrep
+  exact M.bind_run_ne_none (casReadPrep_ne_none _ _ _) fun _ =>
+    M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
+
+theorem rmwWriteOf_ne_none {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bs : Array Byte}
+    (m : Mem) : ((rmwWriteOf li pos ord rd bs).run m).run ≠ none := by
+  unfold rmwWriteOf
+  rw [MemM.leaveScIf_run]
+  cases hq : ord.isAcq <;> simp only [Bool.false_eq_true, ↓reduceIte]
+  · exact M.bind_run_ne_none M.get_run_ne_none (fun _ =>
+      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _) _
+  · exact M.bind_run_ne_none (M.modify_run_ne_none _) (fun _ =>
+      M.bind_run_ne_none M.get_run_ne_none fun _ =>
+      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _) _
+
+theorem casPtrFinish_ne_none {α : Type} [Enc α] (succ fail : AtomicOrder) (align : Nat) (p : Ptr)
+    (li pos : Nat) (rd : Msg) (old new : α) (ok : Bool) :
+    ∀ m, ((casPtrFinish succ fail align p li pos rd old new ok).run m).run ≠ none := by
+  unfold casPtrFinish casMarkWrite
+  split
+  · exact M.bind_run_ne_none (M.bind_run_ne_none M.get_run_ne_none fun _ =>
+        M.bind_run_ne_none (M.lift_run_ne_none (Mem.accessW_run_ne_none _ _ _ _)) fun _ =>
+        recordAccess_run_ne_none _ _ _ _) fun _ =>
+      M.bind_run_ne_none rmwWriteOf_ne_none fun _ => M.pure_run_ne_none _
+  · exact M.bind_run_ne_none (readMsg_run_ne_none _ _ _) fun _ => M.pure_run_ne_none _
+
 /-- **Strong pointer `cmpxchg`** of an owned pointer-valued word that holds the expected value,
 in a thread (choice 0: the newest message): it succeeds, and the word holds the new value. -/
-theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicPtrVal α]
+theorem FTTotalTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicPtrVal α]
     (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder)
     (hu : AtomicPtrVal.isUndef v = false) :
-    FTTriple (aptsE p v) (cmpxchgPtrAt 0 succ fail 8 p v new) (fun r => ⟪r = none⟫ ⋆ aptsE p new) := by
-  refine FTTriple.of_step (fun _ _ _ hh hp => aptsE_fix hh hp)
+    FTTotalTriple (aptsE p v) (cmpxchgPtrAt 0 succ fail 8 p v new)
+      (fun r => ⟪r = none⟫ ⋆ aptsE p new) := by
+  refine FTTotalTriple.of_step (fun _ _ _ hh hp => aptsE_fix hh hp)
     fun m r rF hh hxr hxF hp hc ho hwf hld => ?_
   obtain ⟨A, S, K, bs, hal, hK, hsz, hv, hab⟩ := hp
   obtain ⟨_, hm⟩ := hxr.heap_split
@@ -469,7 +564,39 @@ theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
     obtain ⟨-, -, -, -, -, ⟨a', sn, next, hm₀⟩, -⟩ := hpost li m₀ hl
     have ho₀ : m₀.Owns m₀.current r.excl := by rw [hm₀]; exact ho.1.recordAt hc
     exact ho₀.noRace hmine
-  refine ⟨fun e hrun => ?_, fun res m' hrun => ?_⟩
+  refine ⟨fun hrun => ?_, fun e hrun => ?_, fun res m' hrun => ?_⟩
+  ·
+      unfold cmpxchgPtrAt at hrun
+      rcases MemM.bind_none hrun with he | ⟨⟨li, opts⟩, m₁, hp1, h1⟩
+      · exact casPtrPrep_ne_none _ _ _ _ _ _ he
+      · unfold casPtrPrep at hp1
+        obtain ⟨⟨li', rd⟩, m₀, hp0, hq⟩ := MemM.bind_ok hp1
+        obtain ⟨b', blk', o', ha', -, hl, rfl⟩ := casReadPrep_ok hp0
+        obtain ⟨a, m₂, hg, h2⟩ := MemM.bind_ok hq
+        obtain ⟨e1, e2⟩ := MemM.get_ok hg
+        rw [e1, e2] at h2
+        obtain ⟨hpair, e3⟩ := MemM.pure_ok h2
+        simp only [Prod.mk.injEq] at hpair
+        obtain ⟨rfl, rfl⟩ := hpair
+        subst m₁
+        rw [haccW8] at ha'; simp [pure, ExceptT.pure, ExceptT.mk] at ha'
+        obtain ⟨rfl, rfl, rfl⟩ := ha'
+        obtain ⟨hz, hbytes, -⟩ := hpost li m₀ hl
+        (try simp only at h1); rw [hz] at h1; simp only at h1
+        rcases MemM.bind_none h1 with he | ⟨a₂, m₂, hg, h2⟩
+        · exact M.get_run_ne_none _ he
+        obtain ⟨e1, e2⟩ := MemM.get_ok hg
+        rw [e1, e2] at h2
+        rcases MemM.bind_none h2 with he | ⟨old, m₃, hd, h3⟩
+        · refine M.lift_run_ne_none ?_ _ he
+          rw [hbytes, hdec]; exact nofun
+        have hd2 := (MemM.lift_ok hd).1
+        rw [hbytes, hdec] at hd2; cases hd2
+        rcases MemM.bind_none h3 with he | ⟨a₄, m₄, hg, h4⟩
+        · exact M.get_run_ne_none _ he
+        refine M.bind_run_ne_none (M.lift_run_ne_none ?_) (fun _ => casPtrFinish_ne_none _ _ _ _ _ _ _ _ _ _)
+          _ h4
+        rw [ptrValEq_self _ hu]; exact Result.pure_run_ne_none _
   ·
       unfold cmpxchgPtrAt at hrun
       rcases MemM.bind_err hrun with he | ⟨⟨li, opts⟩, m₁, hp1, h1⟩
@@ -601,6 +728,12 @@ theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
             (Mem.MsgCovAt.relClock_of_mem (last_mem hpos)) 
             (.inr (acqM_clock ((hs₃.trans (.leaveSc _)).cur hc) _))
             (rmw_relClock _ _ _)
+
+theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicPtrVal α]
+    (hα : Enc.size α = 8) (p : Ptr) (v new : α) (succ fail : AtomicOrder)
+    (hu : AtomicPtrVal.isUndef v = false) :
+    FTTriple (aptsE p v) (cmpxchgPtrAt 0 succ fail 8 p v new) (fun r => ⟪r = none⟫ ⋆ aptsE p new) :=
+  (FTTotalTriple.cmpxchgPtr hα p v new succ fail hu).toPartial
 
 /-- **Strong pointer `cmpxchg`** of an owned pointer-valued word that holds the expected value
 (sequential: choice 0): it succeeds, and the word holds the new value. -/
