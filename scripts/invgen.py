@@ -61,6 +61,8 @@ FIRST = [
      'Offer.Gen', 'Offer'),
     ('tests/roadmap/loop-tactics/keep/Keep/Inv.lean', 'tests/roadmap/loop-tactics/keep',
      'Keep.Gen', 'Keep'),
+    ('tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean', 'tests/roadmap/loop-tactics/sweep',
+     'Sweep.Gen', 'Sweep'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -89,6 +91,8 @@ FIRST_CONTRACTS = {
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),
+    'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
+        'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec']),
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
@@ -114,6 +118,7 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/search': ('tests/roadmap/loop-tactics/search/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/offer': ('tests/roadmap/loop-tactics/offer/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/keep': ('tests/roadmap/loop-tactics/keep/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants', ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout']),
 }
 
