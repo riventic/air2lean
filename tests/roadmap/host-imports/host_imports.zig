@@ -31,7 +31,10 @@ export fn fail(msg: [*]const u8, len: usize) noreturn {
 /// Logs a message of at most `limit` bytes; a longer one is a panic.
 export fn logShort(msg: [*]const u8, len: usize, limit: usize) void {
     const too_long = "record too long";
-    if (len > limit) fail(too_long, too_long.len);
+    if (len > limit) {
+        boxhub_panic(too_long, too_long.len);
+        @trap();
+    }
     boxhub_log(1, msg, len);
 }
 

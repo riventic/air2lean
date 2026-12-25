@@ -9,7 +9,7 @@ the registry-bound Linux primitives of `ZigLean/Env/Linux.lean` (ENV-03), never 
 built-in call. Every environment-dependent result is a field of `Ops` over an
 arbitrary state `σ`; `σ` may hold an oracle stream, so the model fixes no host behavior.
 `Contract` is the only knowledge a client gets about those results. No correspondence to
-an operating system, CPython or browser host import is claimed; see
+an operating system or CPython is claimed, and for host imports only ENV-04's; see
 `docs/env-boundaries.md`.
 -/
 namespace Zig.Env

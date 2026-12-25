@@ -8,7 +8,8 @@ that never reach an I/O primitive are unaffected. Those data types are in
 `ZigLean/Env/Host.lean`, which the runtime imports and which carries no environment premise;
 the contract (`ZigLean/Env.lean`, ENV-01) and the bound primitives stay opt-in imports, so a
 theorem depends on ENV-01 only when it uses them. The translator emits no built-in call to it.
-Translated std I/O reaches it through five [bound Linux primitives](#bound-primitives).
+Translated std I/O reaches it through five [bound Linux primitives](#bound-primitives), and a wasm
+module through two [host imports](#host-imports-of-a-wasm-module).
 Everything above them is translated from AIR.
 
 Environment-dependent behavior is parameterized. `Zig.Env.Ops σ` gives every result as a
@@ -39,6 +40,7 @@ The checker `tests/roadmap/env-boundaries/test_env_boundaries.py` requires one r
 | `read` | `readBound`, `readError`, `readFrame` | ENV-01 |
 | `write` | `writeProgress`, `writeError`, `writeFrame` | ENV-01 |
 | `close` | `closeReleases`, `closeFrame` | ENV-01 |
+| `call` | `clockMonotone` | ENV-04 |
 
 Every contract clause covers an open handle only:
 
@@ -64,6 +66,11 @@ Every contract clause covers an open handle only:
   non-vacuous instance), so the two clock models of E03 are one. This clock is separate
   from the scheduler-facing `Zig.Time.AwakeEnvironment` (TMR-02). No bridge between them is
   proved.
+
+`call` is a call of a host import: the host says whether it returns, or ends the activation. The
+contract of handles and clocks says nothing about it but that it does not turn a monotone clock back;
+which import returns is said per import (`Boxhub.LogReturns`,
+[Host imports](#host-imports-of-a-wasm-module)).
 
 Behavior on a closed handle is unconstrained. The client wrappers `writeAll` and
 `closeOnce` instead return `Fault.closedHandle` before calling the environment. A write
@@ -143,6 +150,49 @@ the same on `x86_64-linux` and `aarch64-linux`. On libc targets (macOS), `posix.
 are `extern "c"` functions. The registry binds those as `extern:` symbols
 ([external-models](external-models.md#extern-functions)), but this fixture has no such
 binding, so no libc target is covered here.
+
+## Host imports of a wasm module
+
+A wasm module calls functions that its host binds when it instantiates the module (`extern "env" fn`).
+`ZigLean/Env/Import.lean` models the family of imports that take scalars and one byte range and return
+nothing (`importCall`): the call reads the bytes through the checked memory model, appends one `called`
+event to the host's log and asks `Ops.call` whether the host returns. If not, the host has ended the
+activation, and the run stops with `Error.trap`. The evidence is proved once, for the family.
+
+| Import | Model | Contract / evidence | Footprint | Errors | Premise |
+|---|---|---|---|---|---|
+| `boxhub_log` | `Zig.Env.Boxhub.log` | `logContract` / `logEvidence` | reads `[1]` | `illegal`, `unspecified` | ENV-04 |
+| `boxhub_panic` | `Zig.Env.Boxhub.panic` | `panicContract` / `panicEvidence` | reads `[0]` | `illegal`, `unspecified`, `trap` | ENV-04 |
+
+Both are families over `Zig.PtrWidth` ([external-models.md](external-models.md#pointer-width)), bound
+by explicit registry rows (`tests/roadmap/host-imports/fill_registry.py`). An empty range is a call
+without a memory access. A range that is no readable memory is `.illegal` and an undefined byte is
+`.unspecified`: stricter than a host, which would read what is there. A program that calls any other
+import, for example one that returns a number or writes the program's memory, is rejected with
+`CALLEE_EXTERN_UNBOUND` until that import has a premise of its own.
+
+`tests/roadmap/host-imports` proves three clients on wasm32-freestanding, by one text for Zig 0.17.1,
+0.16.0, 0.15.2 and 0.14.1 and for every host that meets the premise:
+
+- `logRecord_spec`: a sink that puts a scope before the message in a stack buffer sends exactly
+  `scope ++ msg`, or `msg` alone when both do not fit, in one call.
+- `fail_spec`: a panic handler (`boxhub_panic`, then `@trap()`) stops the module for every host: by its
+  own trap if the host returns, by the host otherwise. Which one it is depends on the host's answer to
+  exactly this message, so the theorem also says that the message reaches the host.
+- `logShort_spec`, `logShort_long`: a message within a limit is logged, and a longer one is a panic
+  with a string literal as its message.
+
+The wording of ENV-04 is the weakest that these clients need and the strongest that holds for every
+host in use:
+
+| Other wording | Why not |
+|---|---|
+| `boxhub_panic` does not return | False: the browser workers of our production client record the message and return; the module stops by its own `@trap()`. `failOpen_returns` (`Neg.lean`): a handler without the `@trap()` runs on. |
+| `boxhub_panic` returns | False: other hosts of the same client throw. `failOpen_ends`: then the call has no result. |
+| nothing about the return of `boxhub_log` | Too weak: `logShort_needs_return`, a client that logs has no total proof. |
+| nothing about writes to memory | Too weak: a client could not keep a byte that it owns. Mutant `import-changes-memory`. |
+| the `len` bytes at `ptr`, without "unsigned" | JavaScript gets an `i32` as a signed number: a pointer of 2 GiB or more is negative there, and `subarray(ptr, ptr + len)` then counts from the end of the memory. A host meets the premise if it converts (`ptr >>> 0`) or its module's memory is at most 2 GiB. |
+| also calls during the instantiation | A host cannot read the module's memory before the instantiation has returned it. |
 
 ## Translated std I/O
 
@@ -286,9 +336,11 @@ and the file paths above are rejected.
 - [ENV-02](premises.md#env-02): a clock read is an environment operation; monotone clocks
   never go back.
 - [ENV-03](premises.md#env-03) covers Linux raw `read`, `write`, `close`, `readv` and `writev`.
+- [ENV-04](premises.md#env-04) covers the wasm host imports `boxhub_log` and `boxhub_panic`.
 
 `scripts/premises.py` derives ENV-01 from the `ZigLean.Env` module mapping, ENV-01 and ENV-03
-from `ZigLean.Env.Linux`, and ENV-02 from the `Ops.clock`/`clockMonotone` tokens. The generated
+from `ZigLean.Env.Linux`, ENV-04 from `ZigLean.Env.Boxhub`, and ENV-02 from the
+`Ops.clock`/`clockMonotone` tokens. The generated
 modules add TRU-02 and their profile premise. The other operating-system calls of translated code
 have rows of their own ([os-threads.md](os-threads.md), [allocator-model.md](allocator-model.md)):
 page mapping OSM-01 and macOS `malloc` OSM-02, futex wait and wake OSF-01 and OSF-02, threads OST-01
@@ -300,17 +352,28 @@ to OST-03, clocks OSK-01, sleep OSK-02, the interrupting signal OSG-01, `os_unfa
 These targets are outside the boundary. No theorem covers them without its own explicit,
 stated contract:
 
-- **CPython.** No CPython C-API, GIL, reference-counting, buffer-protocol or exception
-  behavior is modelled. No Python/native boundary contract used by a production client is
-  shipped yet.
-- **Browser host imports.** No WASM host import, JavaScript glue, browser clock, or
-  WASI/browser I/O behavior is modelled. A program that calls a host import is rejected with
-  `CALLEE_EXTERN_UNBOUND` (`tests/roadmap/registry-width`, `host_import.zig`). The model registry
-  binds extern functions of a wasm32 program at 32-bit pointers
-  ([external-models.md](external-models.md#pointer-width)), but EXT-03 speaks of the symbol that
-  the target's linker resolves, not of an import that the host supplies when it instantiates the
-  module: no premise covers one yet. T05 ([research/T05.md](research/T05.md)) relates kernels
-  without I/O only.
+- **CPython.** A deliberate limit (maintainer decision 2026-12-25). No CPython C-API function, GIL,
+  reference-counting, buffer-protocol or exception behavior is modelled, and none is planned under
+  E03. A program that calls a C-API function is rejected with `CALLEE_EXTERN_UNBOUND`, a variadic one
+  (`PyErr_Format`) also with a registry row (`tests/roadmap/host-imports`, `python_call.zig`). A read
+  of an object that the interpreter exports (`PyExc_ValueError`) translates, with the object's value
+  as a parameter of the program (`ExternInit`, [EXT-06](premises.md#ext-06)). Why this is no part of
+  E03's acceptance: the acceptance asks that no claim covers CPython without an explicit boundary,
+  and the rejection ensures it. A useful contract would not be narrow: our production client calls
+  about 90 C-API functions, whose meaning is the interpreter's object graph, its locks and its error
+  state, so the contract would be a model of an interpreter. The Zig code below such a binding layer
+  is translated and proved without it. A project can still bind one function through the registry
+  with a contract and a premise of its own ([external-models.md](external-models.md)); no theorem
+  shipped here rests on one.
+- **Browser host imports.** Only the two of
+  [Host imports of a wasm module](#host-imports-of-a-wasm-module) have a model, and nothing is said
+  about what the host does with their bytes. No other import, JavaScript glue, browser clock, or
+  WASI/browser I/O behavior is modelled. A program that calls another host import is rejected with
+  `CALLEE_EXTERN_UNBOUND` (`tests/roadmap/registry-width`, `host_import.zig`;
+  `tests/roadmap/host-imports`, `rule_import.zig`). EXT-03 speaks of the symbol that the target's
+  linker resolves, not of an import that the host supplies when it instantiates the module, so such an
+  import needs a premise of its own. T05 ([research/T05.md](research/T05.md)) relates kernels without
+  I/O only.
 - **The operating system.** Beyond ENV-03's five Linux primitives and the `OS*` rows of
   [Premises](#premises), no correspondence is claimed. That excludes `pwritev`/`preadv`, `openat`,
   libc (macOS `std.c`), Windows, errno values

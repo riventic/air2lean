@@ -127,6 +127,7 @@ def scriptedOps : Ops Scripted where
     | .error e :: rest => (.error e, { s.tick with script := rest })
     | .ok n :: rest => (.ok (max 1 (min n buf.length)), { s.tick with script := rest })
   close s h := { s.tick with opened := fun h' => if h' = h then false else s.opened h' }
+  call s _ := (false, s.tick)
 
 def allErrors : List IoError :=
   [.wouldBlock, .brokenPipe, .noSpaceLeft, .accessDenied, .inputOutput, .connectionReset]

@@ -1,25 +1,37 @@
 {
   "air_sha256": {
+    "air/0.14.1/python-call/python_call.refuse.json": "62ad7cd8b7e0de3627232cf78467251dbbc5f56d17f4c2334710e71db323b859",
+    "air/0.14.1/python-call/python_call.release.json": "ce34f53754c4fe152e468e740cb7da469a70ddfaeedf3231ef27f74eef222299",
+    "air/0.14.1/python-call/python_call.valueError.json": "115ce8175ee522fad11c84631ff555a5444866261d3e53c9ffbc21e6f2ab315c",
     "air/0.14.1/rule-import/rule_import.decide.json": "b561975c2d6d8bcc8041005df8d9b928c96679c850c86eb1c939448f209bb675",
     "air/0.14.1/wasm32/host_imports.fail.json": "70c51b3b97ea71f092ab58d4387ea20d176a3c24a601e8c4efac002c0ae1da51",
-    "air/0.14.1/wasm32/host_imports.failOpen.json": "c573a6cf72c05f4fedce1aaf92c2e6a13e7419e1466c2ced7be0c5a049130a6f",
+    "air/0.14.1/wasm32/host_imports.failOpen.json": "e555ea982d12377040189e73cde85fd0b9c4211a585c7f03bba097a7230b3866",
     "air/0.14.1/wasm32/host_imports.logRecord.json": "94e9ddcffebeb96b43508afa7db08380a28e56356c5d39e1750873fdd7f9b341",
-    "air/0.14.1/wasm32/host_imports.logShort.json": "ac78a9cedd69cce4a3d3ea6a8a5b0eeb7c145cb237702ca4b00dc5c890e09b5c",
+    "air/0.14.1/wasm32/host_imports.logShort.json": "acf6a0a29bdf955875d418532b48443bde8e00af367af46f4cd16e69cb5d16a2",
+    "air/0.15.2/python-call/python_call.refuse.json": "a84c7bf273680d35ecebead2295841b9406a6f138dc089eb953345f8eb8eb638",
+    "air/0.15.2/python-call/python_call.release.json": "29607889c5b5ddada71b3be3a9816a90fe2d082b5d7b00bc1f5a67f04ee600a6",
+    "air/0.15.2/python-call/python_call.valueError.json": "504c0260f35e61cb7570c8f90883983d76609e5d0e553bc1a2bc39358274d89d",
     "air/0.15.2/rule-import/rule_import.decide.json": "5223f692ef8d94cd5efa40b414ca26e435ada9d1e0abdd2c7c19222570ed8648",
     "air/0.15.2/wasm32/host_imports.fail.json": "e7f1abca304b6e70bc9ab5cc9c00888f7aec95c6c480b9bb49cbc53506d560e4",
-    "air/0.15.2/wasm32/host_imports.failOpen.json": "a67d01bcaca46ba330f6d703ab7821637991f3e83f5a2c4cdf7844940abc85c5",
+    "air/0.15.2/wasm32/host_imports.failOpen.json": "a15e1910a71479f33fae7c95a72e47a2b080726876d7d7c3692b5af8014c57d0",
     "air/0.15.2/wasm32/host_imports.logRecord.json": "aa745afa41545c477a4ea6cea402c7406c30514b0b6307384d6e1c107bc88ebb",
-    "air/0.15.2/wasm32/host_imports.logShort.json": "1624242f60935468aec247aac0bc43677ced0d702b03816817b82057b2a3616f",
+    "air/0.15.2/wasm32/host_imports.logShort.json": "c4ed08fbc5fe9183bd56db628ce0f5d76685d151a9cdf565fa72d73d29c11eee",
+    "air/0.16.0/python-call/python_call.refuse.json": "95da5cbf68fb62ca43e756294c3f9e5d70e5895d743c2febd26bb5f5647534c2",
+    "air/0.16.0/python-call/python_call.release.json": "bdb6d4d5d57bf4ee2359567cd6eabc12c075b66e13606f0781ce5906234677fb",
+    "air/0.16.0/python-call/python_call.valueError.json": "6bab109891873829bcc26bce1c118a683ee26017ac48689f8da459a3c5c5d327",
     "air/0.16.0/rule-import/rule_import.decide.json": "50a1cfaafd301ad28ea04853ac951c69143a994f398a8908e71022bd5d88b933",
     "air/0.16.0/wasm32/host_imports.fail.json": "de030673fb76529644abb04b3e48d5e3f08f23aab00362d5a515d534534944e5",
-    "air/0.16.0/wasm32/host_imports.failOpen.json": "d0b187678da0d07fdb25428bf0683f77ae2cef78872f5e3809c05b0fbf5de56d",
+    "air/0.16.0/wasm32/host_imports.failOpen.json": "af676d4b11a727126a256e220c4426378a3b6bc9c385c5247b990a9f59a52d29",
     "air/0.16.0/wasm32/host_imports.logRecord.json": "8b809ba1adc715f33b15498d0ad6443c8e5469048d1862aed8e5d028a63c12e6",
-    "air/0.16.0/wasm32/host_imports.logShort.json": "c825e302e2138e2e64378d745d6936a0ef76179b8ef9f969f7ba6b4461246a39",
+    "air/0.16.0/wasm32/host_imports.logShort.json": "e03a870a5a603f2db418545cce764c328a9e63294d153ff7e74945e82c059528",
+    "air/0.17.1/python-call/python_call.refuse.json": "7c98169e372bf9869ac8909e708ce0a66f5fdb5e9da76329cd353b4e605f8105",
+    "air/0.17.1/python-call/python_call.release.json": "b28ff8d42c7c05871693ac32865377536072e814b6bedfdb1404334af2d15c1f",
+    "air/0.17.1/python-call/python_call.valueError.json": "1e35df52284783377703d057bcb86478edf58aa1eb4bf258954e8385940d81a9",
     "air/0.17.1/rule-import/rule_import.decide.json": "da639eb6f80f823b5b1cdf01ef2c1d4e222619324049ec5689c243f9d0541cca",
     "air/0.17.1/wasm32/host_imports.fail.json": "e305ee96b4e2dbb92e23e5b1d14ec7ac6b9457d6822d3f1c19bb2ea13f419771",
-    "air/0.17.1/wasm32/host_imports.failOpen.json": "4be77f64509bf418c6f1a945bb4728247d94bf199ece3101104103dff45b16a6",
+    "air/0.17.1/wasm32/host_imports.failOpen.json": "f64f46c63ff1895cff7005550ea9b266e45810c2768cfc64e76e7797e8867c11",
     "air/0.17.1/wasm32/host_imports.logRecord.json": "7997f110162fcf0eed096b5af1d02ee83e1e1f3b73234d2cfca52457c01379e8",
-    "air/0.17.1/wasm32/host_imports.logShort.json": "000b8fe1d09b071732c08f336e6eebb613e5ee5b5f093319ca61fdb41a737bb5"
+    "air/0.17.1/wasm32/host_imports.logShort.json": "bc249c9e6d5aa0f149fb21a863238e1ffdee99edcfc4e843543a628a50d72ba8"
   },
   "compilers": {
     "0.14.1": "b3c57aff4efa7d5c823fd9964ae1140132008a04a3570b89c529d6cd911cc044",
@@ -27,10 +39,11 @@
     "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
     "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
-  "manifest_sha256": "fd68922a5a191eace18130fe0af9ea701ac1e0c6a08ddd8619619f6ea685c95a",
+  "manifest_sha256": "7580adf03ae6dc9ea13edad286d2955239c30e7e53bd34d1bc5a16a546a6747e",
   "schema": 1,
   "sources_sha256": {
-    "host_imports.zig": "19fe7735d7b006f94ec9dec6fa1bd6c009d541963d348d7773a3c35e638c92b3",
+    "host_imports.zig": "610fb8c4fa3e9493bb95b81841b448b7e3412ba5d3c34dc098f6a5dd04ff0f87",
+    "python_call.zig": "5d92a84640290d992fd6df2dc57009d26ea82a3a25b6883e1f7e2d82ba83fa47",
     "rule_import.zig": "f613520e3e666a02127c26d589ed7365fa7e70d8c11b845a5fb377821ad1dead"
   }
 }

@@ -136,7 +136,7 @@ declaration that takes hypotheses from section variables is refused.
 | Thread creation and scheduling | [THR-01](#thr-01) [THR-02](#thr-02) [THR-03](#thr-03) [THR-04](#thr-04) [THR-05](#thr-05) [THR-07](#thr-07) [THR-08](#thr-08) [THR-09](#thr-09) [THR-10](#thr-10) [THR-11](#thr-11) [THR-12](#thr-12) [SCH-01](#sch-01) |
 | Memory ordering | [ORD-01](#ord-01) [ORD-02](#ord-02) [ORD-04](#ord-04) [ORD-05](#ord-05) [ORD-06](#ord-06) [ORD-07](#ord-07) [ORD-08](#ord-08) |
 | Timers and clocks | [TMR-02](#tmr-02) |
-| Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) |
+| Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) [ENV-04](#env-04) |
 | Device effects | [DEV-01](#dev-01) |
 | Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) [MTH-08](#mth-08) |
 | Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-09](#asm-09) |
@@ -719,6 +719,27 @@ declaration that takes hypotheses from section variables is refused.
 - Derived from: `ZigLean.Env.Linux` (with ENV-01 for the operations' contract).
 - Sources: [env-boundaries.md](env-boundaries.md#bound-primitives),
   `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/std_iov.zig`.
+
+<a id="env-04"></a>
+### ENV-04 — The WASM host imports boxhub_log and boxhub_panic are the bound models
+
+- Kind: environment.
+- Statement: The host that instantiates a wasm module supplies its imports
+  `env.boxhub_log(level: u32, ptr: [*]const u8, len: usize) void` and
+  `env.boxhub_panic(ptr: [*]const u8, len: usize) void`. After the instantiation, each call behaves as
+  `Zig.Env.Boxhub.log` or `Zig.Env.Boxhub.panic` over the `Zig.Env.Host` installed in `Zig.Mem`:
+  it reads at most the `len` bytes at `ptr`, both taken as unsigned numbers; it changes neither the
+  bytes nor the size of the program's memory; and it does not call back into the module.
+  `boxhub_log` returns. `boxhub_panic` either returns or ends the activation (the host throws).
+  After a return the program goes on. "Ends the activation" means that the program takes no further
+  step of that activation: the run stops with `Zig.Error.trap`, and nothing is claimed about the
+  memory after it. No premise says that `boxhub_panic` does not return, what a host does with the
+  bytes, or anything about another import.
+- Approved: Konstantin Rolf 2026-12-25 (a premise for these two imports; coordinator: this wording,
+  which assumes less than the one described there).
+- Derived from: `ZigLean.Env.Boxhub`.
+- Sources: [env-boundaries.md](env-boundaries.md#host-imports-of-a-wasm-module),
+  `ZigLean/Env/Import.lean`, `tests/roadmap/host-imports`.
 
 ## Device effects
 

@@ -133,15 +133,24 @@ theorem part_size {bs : Array Byte} {q p : Ptr} {n : Nat}
     (hk : (p.off - q.off).toNat + n ≤ bs.size) : (part bs q p n).size = n := by
   simp [part]; omega
 
-theorem part_self {bs : Array Byte} {q : Ptr} {n : Nat} (hn : n = bs.size) : part bs q q n = bs := by
-  simp [part, hn]
-
 theorem readAt_part {bs : Array Byte} {q p : Ptr} {n A S : Nat} {K : BlockKind}
     (hpb : p.block = q.block) (hpo : q.off ≤ p.off) (hk : (p.off - q.off).toNat + n ≤ bs.size)
     (hn : 0 < n) : ReadAt p 1 (part bs q p n) (up (Zig.bytesAt q A S K bs)) := by
   have h := ReadAt.bytesAt_part (p := q) (al := 1) (A := A) (S := S) (K := K)
     (o := (p.off - q.off).toNat) (Nat.mod_one _) hn hk
   rwa [add_off_sub hpb hpo] at h
+
+theorem readAt_cpart {bs : Array Byte} {q p : Ptr} {n A : Nat} (hpb : p.block = q.block)
+    (hpo : q.off ≤ p.off) (hk : (p.off - q.off).toNat + n ≤ bs.size) (hn : 0 < n) :
+    ReadAt p 1 (part bs q p n) (cbytesAt q A bs) := fun m r rF hh hp => by
+  -- The range is itself known `const` bytes, and it is not empty.
+  obtain ⟨b, blk, hpb', hblk, hl, h0, hlo, -, hx⟩ :=
+    ReadAt.cbytesAt (a := 1) (A := A) (Nat.mod_one _) (by omega : 0 < bs.size) m r rF hh hp
+  refine ⟨b, blk, hpb.trans hpb', hblk, hl, by omega, by omega, Nat.mod_one _, fun i hi => ?_⟩
+  have hi' : i < n := by simpa [part_size hk] using hi
+  have h := hx ((p.off - q.off).toNat + i) (by omega)
+  rw [show p.off.toNat + i = q.off.toNat + ((p.off - q.off).toNat + i) by omega, h]
+  simp [part]
 
 end Env.Import
 
@@ -160,10 +169,12 @@ variable {w : PtrWidth} {q : Ptr} {A S : Nat} {K : BlockKind} {level : BitVec 32
 
 /-- **`boxhub_log`** of the bytes of a `const` global. -/
 @[fsym] theorem FTotalTriple.boxhubLog_cbytesAt (hl : Boxhub.LogReturns H.ops)
-    (hc : c.toNat = bs.size) (hd : Defined bs) :
-    FTotalTriple (hostOwn H ⋆ cbytesAt p A bs) (Boxhub.log w (level, p, c))
-      (fun _ => hostOwn (after H "boxhub_log" [level.toNat] bs) ⋆ cbytesAt p A bs) :=
-  FTotalTriple.importCall_of hc.symm (fun hn => ReadAt.cbytesAt (Nat.mod_one _) (hc ▸ hn)) hd (hl _ _ _)
+    (hpb : p.block = q.block) (hpo : q.off ≤ p.off) (hk : (p.off - q.off).toNat + c.toNat ≤ bs.size)
+    (hd : Defined (part bs q p c.toNat)) :
+    FTotalTriple (hostOwn H ⋆ cbytesAt q A bs) (Boxhub.log w (level, p, c))
+      (fun _ => hostOwn (after H "boxhub_log" [level.toNat] (part bs q p c.toNat)) ⋆
+        cbytesAt q A bs) :=
+  FTotalTriple.importCall_of (part_size hk) (readAt_cpart hpb hpo hk) hd (hl _ _ _)
 
 /-- **`boxhub_panic`** of owned, defined bytes, when the host returns. -/
 @[fsym] theorem FTotalTriple.boxhubPanic_bytesAt (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
@@ -183,18 +194,20 @@ variable {w : PtrWidth} {q : Ptr} {A S : Nat} {K : BlockKind} {level : BitVec 32
   FErrTriple.importCall_ends_of (part_size hk) (readAt_part hpb hpo hk) hd (by simpa using hr) hE
 
 /-- **`boxhub_panic`** of the bytes of a `const` global (a string literal), when the host returns. -/
-@[fsym] theorem FTotalTriple.boxhubPanic_cbytesAt (hc : c.toNat = bs.size) (hd : Defined bs)
-    (hr : returns H "boxhub_panic" [] bs = true) :
-    FTotalTriple (hostOwn H ⋆ cbytesAt p A bs) (Boxhub.panic w (p, c))
-      (fun _ => hostOwn (after H "boxhub_panic" [] bs) ⋆ cbytesAt p A bs) :=
-  FTotalTriple.importCall_of hc.symm (fun hn => ReadAt.cbytesAt (Nat.mod_one _) (hc ▸ hn)) hd hr
+@[fsym] theorem FTotalTriple.boxhubPanic_cbytesAt (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hk : (p.off - q.off).toNat + c.toNat ≤ bs.size) (hd : Defined (part bs q p c.toNat))
+    (hr : returns H "boxhub_panic" [] (part bs q p c.toNat) = true) :
+    FTotalTriple (hostOwn H ⋆ cbytesAt q A bs) (Boxhub.panic w (p, c))
+      (fun _ => hostOwn (after H "boxhub_panic" [] (part bs q p c.toNat)) ⋆ cbytesAt q A bs) :=
+  FTotalTriple.importCall_of (part_size hk) (readAt_cpart hpb hpo hk) hd hr
 
 /-- **`boxhub_panic`** of the bytes of a `const` global, when the host ends the activation. -/
-@[fsym] theorem FErrTriple.boxhubPanic_cbytesAt_ends {E : Error → Prop} (hc : c.toNat = bs.size)
-    (hd : Defined bs) (hr : ¬returns H "boxhub_panic" [] bs = true) (hE : E .trap) :
-    FErrTriple E (hostOwn H ⋆ cbytesAt p A bs) (Boxhub.panic w (p, c)) (fun _ => ⟪False⟫) :=
-  FErrTriple.importCall_ends_of hc.symm (fun hn => ReadAt.cbytesAt (Nat.mod_one _) (hc ▸ hn)) hd
-    (by simpa using hr) hE
+@[fsym] theorem FErrTriple.boxhubPanic_cbytesAt_ends {E : Error → Prop} (hpb : p.block = q.block)
+    (hpo : q.off ≤ p.off) (hk : (p.off - q.off).toNat + c.toNat ≤ bs.size)
+    (hd : Defined (part bs q p c.toNat))
+    (hr : ¬returns H "boxhub_panic" [] (part bs q p c.toNat) = true) (hE : E .trap) :
+    FErrTriple E (hostOwn H ⋆ cbytesAt q A bs) (Boxhub.panic w (p, c)) (fun _ => ⟪False⟫) :=
+  FErrTriple.importCall_ends_of (part_size hk) (readAt_cpart hpb hpo hk) hd (by simpa using hr) hE
 
 end
 

@@ -40,7 +40,7 @@
  "src": {
   "file": "host_imports.zig",
   "module": "host_imports",
-  "decl_line": 40
+  "decl_line": 43
  },
  "params": [
   0,

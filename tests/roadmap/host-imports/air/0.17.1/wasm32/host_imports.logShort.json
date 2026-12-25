@@ -141,7 +141,7 @@
      ]
     },
     {
-     "id": 14,
+     "id": 15,
      "tag": "cond_br",
      "ty": 6,
      "args": [
@@ -154,18 +154,17 @@
        "id": 10,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 3,
-       "column": 26
+       "line": 4,
+       "column": 21
       },
       {
        "id": 11,
        "tag": "call",
-       "ty": 6,
+       "ty": 2,
        "callee": {
         "ty": 7,
-        "func": "host_imports.fail",
-        "module": "root",
-        "noreturn": true
+        "extern": "boxhub_panic",
+        "noreturn": false
        },
        "args": [
         {
@@ -183,13 +182,20 @@
       },
       {
        "id": 12,
-       "tag": "unreach",
+       "tag": "dbg_stmt",
+       "ty": 2,
+       "line": 5,
+       "column": 9
+      },
+      {
+       "id": 13,
+       "tag": "trap",
        "ty": 6
       }
      ],
      "else": [
       {
-       "id": 13,
+       "id": 14,
        "tag": "br",
        "ty": 6,
        "target": 6,
@@ -205,14 +211,14 @@
    ]
   },
   {
-   "id": 15,
+   "id": 16,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 4,
+   "line": 7,
    "column": 15
   },
   {
-   "id": 16,
+   "id": 17,
    "tag": "call",
    "ty": 2,
    "callee": {
@@ -234,7 +240,7 @@
    ]
   },
   {
-   "id": 17,
+   "id": 18,
    "tag": "ret_safe",
    "ty": 6,
    "args": [
@@ -246,6 +252,17 @@
   }
  ],
  "externs": [
+  {
+   "name": "boxhub_panic",
+   "library": "env",
+   "cc": "wasm_mvp",
+   "params": [
+    0,
+    1
+   ],
+   "ret": 2,
+   "varargs": false
+  },
   {
    "name": "boxhub_log",
    "library": "env",
@@ -392,7 +409,7 @@
   },
   {
    "k": "other",
-   "name": "fn ([*]const u8, usize) callconv(.c) noreturn"
+   "name": "fn ([*]const u8, usize) callconv(.c) void"
   },
   {
    "k": "other",
@@ -436,7 +453,7 @@
      "comptime": false
     }
    ],
-   "ret": 6
+   "ret": 2
   },
   {
    "ty": 8,
