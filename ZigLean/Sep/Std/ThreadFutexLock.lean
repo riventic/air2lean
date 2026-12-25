@@ -61,6 +61,7 @@ theorem FutexWaitCode.lock_wp (W : FutexWaitCode Tgt) (hP : L.Fits K P U ok)
     (hi : P.inv (upd G t g) m) {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q () G₁ m' d) :
     P.WP t (W.wait L.ptr e) Q G m n :=
+  have := hP.hasWord hi (by rw [hg]; rfl)
   W.part_wp (put := L.setPart g) (put' := L.setPart g) (D := (· < n)) hcur
     (by rwa [L.setPart_self]) (hP.wp_partStep hcost (by rw [hg]; decide)) (fun _ _ _ hi' => hP.wordAt hi')
     (fun _ _ _ _ _ hi' hk => wp_osWait hP hc1 he (by rw [L.ph_setPart, hg])
@@ -130,6 +131,7 @@ theorem LinuxWakeCode.lock_wp (W : LinuxWakeCode Tgt) (hP : L.Fits K P U ok)
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .out rnil)) m' →
       Q () G₁ m' d) :
     P.WP t (W.wake L.ptr c) Q G m n :=
+  have := hP.hasWord hi (by rw [hg]; rfl)
   W.wake_wp hcost (by rintro rfl; simp at hc) (hP.wordAt hi) fun v _ =>
     wp_osWake hP (fun k hk => by cases hk; exact Os.Linux.wakeLimit_pos v) hg hok hi
       fun k hk r G₁ m' hcu hr => by
@@ -169,6 +171,7 @@ theorem DarwinWakeCode.lock_wp (W : DarwinWakeCode Tgt) (hP : L.Fits K P U ok)
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .out rnil)) m' →
       Q () G₁ m' d) :
     P.WP t (W.wake L.ptr c) Q G m n :=
+  have := hP.hasWord hi (by rw [hg]; rfl)
   W.wake_wp hcost (by rintro rfl; simp at hc)
     (I := fun G m => m.current = t ∧ P.inv (upd G t g) m)
     (D := fun G m => m.current = t ∧ P.inv (upd G t (L.set g .out rnil)) m)

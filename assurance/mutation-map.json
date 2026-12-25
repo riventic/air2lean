@@ -2743,6 +2743,10 @@
           "anchor": "theorem never_times_out"
         },
         {
+          "path": "tests/roadmap/event-timed/EventTimed/Neg.lean",
+          "anchor": "theorem once_never_late"
+        },
+        {
           "path": "tests/roadmap/event-timed/EventTimed/Runs.lean",
           "anchor": "theorem measure_overflow_run"
         },
@@ -2979,6 +2983,16 @@
         },
         {
           "name": "timer-since-swapped",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "client-never-set",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "client-no-join",
           "path": "tests/roadmap/event-timed/mutations.py",
           "category": "invariant-transfer"
         },

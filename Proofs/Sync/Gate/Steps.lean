@@ -204,7 +204,7 @@ theorem U_hl {G : ThreadId → Gh} {rX rX' : Res} {m : Mem} {rM rL rL' : Res}
     · rw [upd_ne _ _ e] at hc
       have := hnc u; rw [upd_ne _ _ e] at this; rw [this] at hc; cases hc
   · refine .inl ?_
-    rcases hu.reg (by rw [upd_self]; rfl) j hj hr with h' | ⟨-, ⟨u, hu', hle⟩ | ⟨k, l, hl, hle⟩⟩
+    rcases hu.reg (by rw [upd_self]; rfl) j hj hr with h' | ⟨-, ⟨u, hu', hle⟩ | ⟨k, l, hl, hle, -⟩⟩
     · exact h'
     · have := one_holder hL (hhu u hu') hh; subst this; exact hle
     · exact VClock.le_trans hle ((hL.w.rel k l hl).2 0 (LPh.held_of_holds hh))

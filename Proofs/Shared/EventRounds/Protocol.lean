@@ -449,7 +449,7 @@ theorem congrX (hu : U G rX m) (hX : ∀ u, (G' u).2 = (G u).2) (hhE : EV.hist m
 end U
 
 theorem ev_notL {l : Zig.Loc} (h : EV.In l) : ¬ L.In l := fun ⟨_, _, h3⟩ => by
-  have h3' : l.2 < 4 := h3
+  have h3' : l.2 < 4 := h3.1
   have : 4 ≤ l.2 := h.2.1
   omega
 

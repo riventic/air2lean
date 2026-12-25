@@ -336,20 +336,22 @@ theorem off_disj (hh : L.Off h.erase) : FHeap.Disjoint (L.wordR m).heap h := fun
   · exact .inl (cellsAt_none hl)
 
 /-- A heap apart from the word's cells has none of the word's bytes. -/
-theorem off_of_wordDisj (hb : L.BlkOk m) (hd : FHeap.Disjoint h (L.wordR m).heap) : L.Off h.erase :=
+theorem off_of_wordDisj (hb : [L.HasWord] → L.BlkOk m)
+    (hd : FHeap.Disjoint h (L.wordR m).heap) : L.Off h.erase :=
   off_erase.mpr fun l hl => (hd l).resolve_right (wordR_some hb hl)
 
 /-- **A part of the rest beside the word owns no byte of the word**: the rest holds the word's
 bytes as cells, so no share of them (`FOwned.rest_noShare`). -/
 theorem off_owned_of_rest {own : ThreadId → Res} {rO rc : Res}
-    (ho : FOwned own (rsum (L.wordR m) rO) m) (hb : L.BlkOk m) (hO : L.Off rO.heap.erase)
-    (hsub : ∀ l, rc.owned l ≠ none → rO.owned l ≠ none) : L.Off rc.owned := fun x h1 h2 =>
+    (ho : FOwned own (rsum (L.wordR m) rO) m) (hb : [L.HasWord] → L.BlkOk m)
+    (hO : L.Off rO.heap.erase) (hsub : ∀ l, rc.owned l ≠ none → rO.owned l ≠ none) :
+    L.Off rc.owned := fun {_} x h1 h2 =>
   Classical.byContradiction fun hn => by
     rcases Res.owned_ne.mp (hsub _ hn) with hh | hp
-    · exact hh (off_erase.mp hO _ ⟨rfl, h1, h2⟩)
+    · exact hh (off_erase.mp hO _ ⟨rfl, h1, h2, ‹_›⟩)
     · refine ho.rest_noShare (l := (L.b, x)) ?_ ?_
       · simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-        exact fun h => absurd h (wordR_some hb ⟨rfl, h1, h2⟩)
+        exact fun h => absurd h (wordR_some hb ⟨rfl, h1, h2, ‹_›⟩)
       · simp only [Ghost.add_share]
         exact SCell.pos_add_iff.mpr (.inr hp)
 
@@ -481,7 +483,7 @@ theorem Inv.off_side {s r : Res} (hi : L.Inv G (rsum s r) m) : L.Off r.owned := 
       show (rLA.heap ∪ (rsum s r).heap) l = none
       rw [FHeap.union_apply, LockWord.off_erase.mp hLoff l hl,
         LockWord.off_erase.mp hi.xoff l hl]; rfl
-  exact LockWord.off_owned_of_rest ho hi.w.blk hO fun l hl =>
+  exact fun {_} => LockWord.off_owned_of_rest ho hi.w.blk hO fun l hl =>
     (Res.owned_sep rfl rfl).mpr (.inr ((Res.owned_sep rfl rfl).mpr (.inr hl)))
 
 /-- A byte a part of the protocol's rest owns is none of the lock's word's (`Inv.off_side`): a
@@ -490,7 +492,8 @@ theorem Inv.notIn_side {s r : Res} (hi : L.Inv G (rsum s r) m) (l : Loc) (hl : r
     ¬ L.In l := fun hin => by
   have e : l = (L.b, l.2) := Prod.ext hin.1 rfl
   rw [e] at hl
-  exact hl (hi.off_side l.2 hin.2.1 hin.2.2)
+  have := hin.2.2.2
+  exact hl (hi.off_side l.2 hin.2.1 hin.2.2.1)
 
 /-- **A thread's share of a byte the rest shares stays over a change of its ghost value alone**
 (`Inv.share_sum` with rests that hold the same share of the byte: a tick, a step on its own
@@ -826,11 +829,11 @@ theorem swap (hp : A.Pair B) {rLB rHB rX : Res}
     (hg : B.NoGatherHeld G m) :
     ∃ rLA rHA, B.Inv G (rsum (side A m rLA rHA) rX) m ∧ A.Keeps G m rLA rHA rX := by
   obtain ⟨rLA, ⟨hoA0, hLoffA, hLXA, -, -⟩, hfA⟩ := hi.facts
-  have hxA := hi.xoff
+  have hxA : A.Off (rsum (side B m rLB rHB) rX).heap.erase := hi.xoff
   have hoA := hoA0
   rw [FLock.own_eq] at hoA
   obtain ⟨rHA, hHA, hdHA, ho1⟩ := hoA.out hfA.heldOf_disj fun u hu => hfA.base_out hoA0 hu
-  have hbB : B.BlkOk m := hk.facts.w.blk
+  have hbB : [B.HasWord] → B.BlkOk m := hk.facts.w.blk
   -- the disjointness of the pieces
   have hdA := FHeap.disjoint_union_right.mp hdHA
   have hdA2 := FHeap.disjoint_union_right.mp hdA.2
@@ -1051,9 +1054,9 @@ theorem Keeps.otherStep (hp : A.Pair B) {rL rH rX : Res} {t : ThreadId} {m' : Me
   have hheld : B.heldOf (upd G t (A.set (G t) p h)) m' = B.heldOf G m := funext fun u => by
     unfold heldOf; rw [LockWord.joinedB_congr hs.threads, (hU u).2.2]
   obtain ⟨rLA, ⟨ho, hLoffA, -, -, -⟩, -⟩ := hi.facts
-  have hbA : A.BlkOk m := hi.w.blk
-  have hbl : A.b < m.blocks.size := by
-    obtain ⟨blk, hb, -⟩ := hbA; exact (Array.getElem?_eq_some_iff.mp hb).1
+  have hbA : [A.HasWord] → A.BlkOk m := hi.w.blk
+  have hbl : [A.HasWord] → A.b < m.blocks.size := by
+    intro _; obtain ⟨blk, hb, -⟩ := hbA; exact (Array.getElem?_eq_some_iff.mp hb).1
   have hl : m.LiveLayout := ho.conc.2.1
   -- the rest beside `A`'s word, without `A`'s word bytes
   have hO : A.Off (rsum rLA (rsum (side B m rL rH) rX)).heap.erase :=
@@ -1083,7 +1086,7 @@ theorem Keeps.otherStep (hp : A.Pair B) {rL rH rX : Res} {t : ThreadId} {m' : Me
   · rw [hs.threads] at hu; rw [hheld]
     refine (hs.rest hbA).ownsRes (hk.owns u hu) fun l hl => ?_
     obtain ⟨b, x⟩ := l
-    obtain ⟨h1, h2, h3⟩ := hl; simp only at h1 h2 h3; subst h1
+    obtain ⟨h1, h2, h3, _⟩ := hl; simp only at h1 h2 h3; subst h1
     exact hHown u hu x h2 h3
 
 /-- **A change of the ghost values that keeps `B`'s places and held resources keeps what the
@@ -1209,7 +1212,7 @@ theorem Keeps.stepIn {G' : ThreadId → γ} {rL rH rX rX' : Res} {m' : Mem} {hF 
     (hxd : FHeap.Disjoint (rsum rL rH).heap rX'.heap) (hxo : B.Off rX'.heap.erase) :
     FHeap.Sim (side B m' rL rH).heap (side B m rL rH).heap ∧ B.Keeps G' m' rL rH rX' := by
   have hf := hk.facts
-  have hbB : B.BlkOk m := hf.w.blk
+  have hbB : [B.HasWord] → B.BlkOk m := hf.w.blk
   have hsim : FHeap.Sim (side B m' rL rH).heap (side B m rL rH).heap := by
     intro l
     show (((B.wordR m').heap l).or ((rsum rL rH).heap l)).map (fun fc => (fc.cell.norm, fc.atom)) =
@@ -1220,21 +1223,21 @@ theorem Keeps.stepIn {G' : ThreadId → γ} {rL rH rX rX' : Res} {m' : Mem} {hF 
       cases e : m.heap l <;> cases e' : m'.heap l <;> simp_all [Option.map]
     · rw [cellsAt_none hl, cellsAt_none hl]
   -- `B`'s word bytes are cells of the side: in the frame, not among its read shares
-  have hwH : ∀ x, B.o ≤ x → x < B.o + 4 → (side B m rL rH).heap (B.b, x) ≠ none :=
+  have hwH : ∀ [B.HasWord] (x), B.o ≤ x → x < B.o + 4 → (side B m rL rH).heap (B.b, x) ≠ none :=
     fun x h1 h2 hn => by
-      refine LockWord.wordR_some hbB (l := (B.b, x)) ⟨rfl, h1, h2⟩ ?_
+      refine LockWord.wordR_some hbB (l := (B.b, x)) ⟨rfl, h1, h2, ‹_›⟩ ?_
       have hn' : ((B.wordR m).heap (B.b, x)).or ((rsum rL rH).heap (B.b, x)) = none := hn
       exact (Option.or_eq_none_iff.mp hn').1
-  have hwF : ∀ x, B.o ≤ x → x < B.o + 4 → hF (B.b, x) ≠ none :=
+  have hwF : ∀ [B.HasWord] (x), B.o ≤ x → x < B.o + 4 → hF (B.b, x) ≠ none :=
     fun x h1 h2 => hFo _ (Res.owned_of_heap (hwH x h1 h2))
-  have hwR : ∀ x, B.o ≤ x → x < B.o + 4 → hR (B.b, x) = none :=
+  have hwR : ∀ [B.HasWord] (x), B.o ≤ x → x < B.o + 4 → hR (B.b, x) = none :=
     fun x h1 h2 => hFx _ (Res.excl_of_heap (hwH x h1 h2))
   have hjb : joinedB m' = joinedB m := LockWord.joinedB_congr hs.threads
   have hheldOf : B.heldOf G' m' = B.heldOf G m := funext fun u => by
     unfold heldOf; rw [hjb, (hG u).2]
-  have hok : ∀ i l, B.Loc m i l → l.len = 4 := fun i l hl => (hf.w.loc.ok i l hl).1
+  have hok : ∀ [B.HasWord] (i l), B.Loc m i l → l.len = 4 := fun i l hl => (hf.w.loc.ok i l hl).1
   refine ⟨hsim, hf.relabel (fun u => (hG u).1) (fun u => (hG u).2) hRk
-      (hf.w.stepIn hs hwF hwR fun x h1 h2 => hcells _ ⟨rfl, h1, h2⟩)
+      (hf.w.stepIn hs hwF hwR fun x h1 h2 => hcells _ ⟨rfl, h1, h2, ‹_›⟩)
       (fun hfr => (hf.free hfr).2.stepIn hs (fun l hl => hFo l ((Res.owned_sep rfl rfl).mpr
           (.inr ((Res.owned_sep rfl rfl).mpr (.inl hl))))) hwF hok
         fun l hl => hFx l (Res.excl_sep rfl rfl (.inr (Res.excl_sep rfl rfl (.inl hl))))) hpd,
@@ -1267,7 +1270,7 @@ theorem Keeps.wordStep {W : Zig.Loc → Prop} {G' : ThreadId → γ} {rL rH rX r
     (hpd : ∀ u, FHeap.Disjoint (B.part (G' u)).heap (B.held (G' u)).heap)
     (hxd : FHeap.Disjoint (rsum rL rH).heap rX'.heap) (hxo : B.Off rX'.heap.erase) :
     side B m' rL rH = side B m rL rH ∧ B.Keeps G' m' rL rH rX' := by
-  have hbB : B.BlkOk m := hk.facts.w.blk
+  have hbB : [B.HasWord] → B.BlkOk m := hk.facts.w.blk
   have hBW : ∀ l, B.In l → ¬ W l := fun l hl hw => Res.owned_of_heap (fun hn => by
     have hn' : ((B.wordR m).heap l).or ((rsum rL rH).heap l) = none := hn
     exact LockWord.wordR_some hbB hl (Option.or_eq_none_iff.mp hn').1) (hW l hw)
@@ -1367,16 +1370,16 @@ theorem Keeps.cellsOf {sB rL rH rX rX' : Res} {G'' : ThreadId → γ} {m' : Mem}
     (hk : B.Keeps G m rL rH rX) (hsB : Res.Sim sB (side B m rL rH))
     (hi' : A.Inv G'' (rsum sB rX') m') :
     ∀ l, B.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := by
-  have hbB : B.BlkOk m := hk.facts.w.blk
+  have hbB : [B.HasWord] → B.BlkOk m := hk.facts.w.blk
   intro l hl
   obtain ⟨b, x⟩ := l
-  obtain ⟨h1, h2, h3⟩ := hl; simp only at h1 h2 h3; subst h1
+  obtain ⟨h1, h2, h3, _⟩ := hl; simp only at h1 h2 h3; subst h1
   cases e : m.heap (B.b, x) with
   | none => exact absurd e (hbB.cell h2 h3)
   | some c =>
     have hS : (side B m rL rH).heap (B.b, x) = some ⟨c, none⟩ := by
       show ((B.wordR m).heap (B.b, x)).or ((rsum rL rH).heap (B.b, x)) = _
-      rw [cellsAt_of (show B.In (B.b, x) from ⟨rfl, h2, h3⟩), e]; rfl
+      rw [cellsAt_of (show B.In (B.b, x) from ⟨rfl, h2, h3, ‹_›⟩), e]; rfl
     obtain ⟨fc, hfc, hn, -⟩ := hsB.heap.some hS
     have hX : (rsum sB rX').heap (B.b, x) = some fc := by
       show (sB.heap (B.b, x)).or (rX'.heap (B.b, x)) = _
@@ -1527,7 +1530,7 @@ theorem inv_swap (hp : A.Pair B)
 /-- **A thread `away` from `B`, or holding it at `holdsAway` with `A`'s word in `B`'s nest, may
 sleep in `A`'s code** (`Fits.stable`'s queue premise for `B`, `Keeps.otherStep`): `A`'s word's
 key is a key of `B`'s nest (`LockWord.BlkOk.keyAt`). -/
-theorem away_of {G : ThreadId → γ} {rX : Res} {m : Mem} {t : ThreadId} (hi : A.Inv G rX m)
+theorem away_of [A.HasWord] {G : ThreadId → γ} {rX : Res} {m : Mem} {t : ThreadId} (hi : A.Inv G rX m)
     (h : B.ph (G t) = .away ∨ (B.ph (G t) = .holdsAway ∧ B.nest A.ptr)) :
     B.ph (G t) = .away ∨ (B.ph (G t) = .holdsAway ∧ B.toLockWord.NestKey m (A.key m)) :=
   h.imp id fun ⟨h1, h2⟩ => ⟨h1, A.ptr, h2, hi.w.blk.keyAt⟩
@@ -1636,7 +1639,8 @@ theorem fitsEmpty (hp : A.Pair B) {ok : γ → Prop}
 at `B`'s word (`hnA`), `B` inner without a nest (`hnB`). A thread runs `A`'s code `away` from `B`
 (`awayA`), and `B`'s `away` from `A` or holding `A` at `holdsAway` (`awayB`). Both locks' `Fits`
 from the client's obligations at the common rest `U`: `B`'s view by `inv_swap`, `A`'s `holdLive`
-by `holdLive_inner` from `B`'s `Fits`, `B`'s by `holdLive_none`. -/
+by `holdLive_inner` from `B`'s `Fits`, `B`'s by `holdLive_none`. If `A` has a word, so has `B`
+(`hw`): a holder of `A` sleeps at it. -/
 theorem fitsOrder (hp : A.Pair B) {okA okB : γ → Prop}
     (hnA : ∀ p, A.nest p ↔ p = B.ptr) (hnB : ∀ p, ¬ B.nest p)
     (hgA : ∀ G m rL, A.Facts G m rL → A.NoGatherHeld G m)
@@ -1660,17 +1664,18 @@ theorem fitsOrder (hp : A.Pair B) {okA okB : γ → Prop}
       B.Transfer G (rsum (side A m rL rH) rX) m m' t p h → U (upd G t (B.set (G t) p h)) rX m')
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
     (stepA : StepKeeps A B U) (stepB : StepKeeps B A U)
-    (gatherA : A.Gathers (Pair.U B U)) (gatherB : B.Gathers (Pair.U A U)) :
+    (gatherA : A.Gathers (Pair.U B U)) (gatherB : B.Gathers (Pair.U A U))
+    (hw : A.HasWord → B.HasWord := by intro _; infer_instance) :
     A.Fits (FPrim.empty γ) P (Pair.U B U) okA ∧ B.Fits (FPrim.empty γ) P (Pair.U A U) okB := by
   have hB : B.Fits (FPrim.empty γ) P (Pair.U A U) okB :=
     hp.symm.fitsEmpty (hp.inv_swap hgA hgB inv) finB joinsB okB_set okB_setPart
-      (fun _ _ _ _ _ hok hi _ _ _ =>
+      (fun _ _ _ _ _ hok hi _ hs ⟨_, hw, hn⟩ => have := hs.hasWord_queued hw hn
         away_of hi ((awayB _ hok).imp id fun h => ⟨h, (hnA _).mpr rfl⟩))
       stableB atStop stepB
       gatherB fun _ _ _ _ hi _ hv => holdLive_none hnB hi hv
   exact ⟨hp.fitsEmpty inv finA joinsA okA_set okA_setPart
     (fun _ _ _ _ _ hok _ _ _ _ => .inl (awayA _ hok)) stableA atStop stepA gatherA
-    (holdLive_inner hB (fun p h => (hnA p).mp h) fun G rX m hi hU => (inv G m).mpr ⟨rX, hi, hU⟩),
+    (holdLive_inner hw hB (fun p h => (hnA p).mp h) fun G rX m hi hU => (inv G m).mpr ⟨rX, hi, hU⟩),
     hB⟩
 
 end FLock.Pair
@@ -1702,7 +1707,7 @@ def FLock.prodA {X : Type} (b o : Nat) (R : (ThreadId → X) → FAssn)
   b := b
   o := o
   c := c
-  c_ok := c_ok
+  c_ok := .inr c_ok
   nest := nest
   R G := R fun u => (G u).2
   ph g := g.1.phA
@@ -1738,7 +1743,7 @@ def FLock.prodB {X : Type} (b o : Nat) (R : (ThreadId → X) → FAssn)
   b := b
   o := o
   c := c
-  c_ok := c_ok
+  c_ok := .inr c_ok
   nest := nest
   R G := R fun u => (G u).2
   ph g := g.1.phB
@@ -1765,6 +1770,14 @@ def FLock.prodB {X : Type} (b o : Nat) (R : (ThreadId → X) → FAssn)
     show R (fun u => (upd G t ({ (G t).1 with part := r }, (G t).2) u).2) r' ↔
       R (fun u => (G u).2) r'
     rw [upd_snd_keep]
+
+instance {X : Type} {b o c : Nat} {R : (ThreadId → X) → FAssn} {n : Ptr → Prop}
+    {hc : c = 1 ∨ c = 2 ∨ c = 3} : (FLock.prodA b o R n c hc).toLockWord.HasWord :=
+  ⟨show c ≠ 0 by omega⟩
+
+instance {X : Type} {b o c : Nat} {R : (ThreadId → X) → FAssn} {n : Ptr → Prop}
+    {hc : c = 1 ∨ c = 2 ∨ c = 3} : (FLock.prodB b o R n c hc).toLockWord.HasWord :=
+  ⟨show c ≠ 0 by omega⟩
 
 /-- **`prodA` and `prodB` are a pair** when their words are apart. -/
 theorem FLock.prodPair {X : Type} {bA oA bB oB : Nat} {RA RB : (ThreadId → X) → FAssn}

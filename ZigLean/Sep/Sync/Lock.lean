@@ -54,20 +54,20 @@ variable {L : LockWord}
 /-- The word's cells, as a resource of the protocol's rest. -/
 abbrev wordR (L : LockWord) (m : Mem) : Res := cellsAt L.In m
 
-theorem wordR_some {m : Mem} (hb : L.BlkOk m) {l : Zig.Loc} (hl : L.In l) :
+theorem wordR_some {m : Mem} (hb : [L.HasWord] → L.BlkOk m) {l : Zig.Loc} (hl : L.In l) :
     (L.wordR m).heap l ≠ none := by
   obtain ⟨b, x⟩ := l
-  obtain ⟨h1, h2, h3⟩ := hl
+  obtain ⟨h1, h2, h3, _⟩ := hl
   simp only at h1 h2 h3; subst h1
-  exact cellsAt_some ⟨rfl, h2, h3⟩ (hb.cell h2 h3)
+  exact cellsAt_some ⟨rfl, h2, h3, ‹_›⟩ (hb.cell h2 h3)
 
 /-- A heap with no byte of the word, as an erased full heap. -/
 theorem off_erase {h : FHeap} : L.Off h.erase ↔ ∀ l, L.In l → h l = none := by
   constructor
-  · rintro hh ⟨b, x⟩ ⟨h1, h2, h3⟩
+  · rintro hh ⟨b, x⟩ ⟨h1, h2, h3, _⟩
     simp only at h1 h2 h3; subst h1
     have := hh x h2 h3; simpa [FHeap.erase] using this
-  · intro hh x h1 h2; simp [FHeap.erase, hh (L.b, x) ⟨rfl, h1, h2⟩]
+  · intro hh hw x h1 h2; simp [FHeap.erase, hh (L.b, x) ⟨rfl, h1, h2, hw⟩]
 
 /-- The word's block after a lock step. -/
 theorem BlkOk.step {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') (hb : L.BlkOk m) : L.BlkOk m' := by
@@ -83,19 +83,30 @@ theorem BlkOk.step {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') (hb : L.BlkO
       rw [writeBytes_size _ _ _ (by omega)]; exact hsz
 
 /-- **A lock step is a step at the word's bytes** (`RestStep`). -/
-theorem Step.rest {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') (hb : L.BlkOk m) :
-    RestStep L.In m m' := by
+theorem Step.rest {t : ThreadId} {m m' : Mem} (hs : L.Step t m m')
+    (hb : [L.HasWord] → L.BlkOk m) : RestStep L.In m m' := by
+  have hkeep : m'.blocks = m.blocks → KMono m m' ∧ KeepsExt m m' ∧
+      (m.LiveLayout → m'.LiveLayout) ∧ MemAuth.Keep m { m' with current := m.current } := fun e => by
+    refine ⟨KMono.of_blocks e, KeepsExt.of_blocks e, fun h => ?_,
+      MemAuth.Keep.of_aux (m' := { m' with current := m.current }) e hs.aux⟩
+    obtain ⟨hd, hbd⟩ := h
+    exact ⟨fun b b' x x' hne h1 h2 => hd b b' x x' hne (e ▸ h1) (e ▸ h2),
+      fun b x h1 => hbd b x (e ▸ h1)⟩
+  by_cases hW : L.HasWord
+  case neg =>
+    obtain ⟨e, ha, hf, -⟩ := hs.noWord hW
+    have es : Zig.shapes m' = Zig.shapes m := by unfold Zig.shapes; rw [ha]
+    obtain ⟨k1, k2, k3, k4⟩ := hkeep e
+    exact ⟨hs.threads, hs.csize, hs.clocks, hs.bsize, fun l hl => hs.heap hl,
+      fun l hl => absurd hl.2.2.2 hW, k1, k2, k3, fun _ _ _ => by rw [es], fun h => es ▸ h,
+      fun e he => .inl (hf e he), k4, hs.cov⟩
   have hb' := hb.step hs
   obtain ⟨blk, hblk, hl, hsz, ha, hk, hlo⟩ := hb
   have hbl : L.b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hblk).1
   have hmeta : KMono m m' ∧ KeepsExt m m' ∧ (m.LiveLayout → m'.LiveLayout) ∧
       MemAuth.Keep m { m' with current := m.current } := by
     rcases hs.blocks with e | ⟨blk', bs, h1, -, h3, h4, h5⟩
-    · refine ⟨KMono.of_blocks e, KeepsExt.of_blocks e, fun h => ?_,
-        MemAuth.Keep.of_aux (m' := { m' with current := m.current }) e hs.aux⟩
-      obtain ⟨hd, hbd⟩ := h
-      exact ⟨fun b b' x x' hne h1 h2 => hd b b' x x' hne (e ▸ h1) (e ▸ h2),
-        fun b x h1 => hbd b x (e ▸ h1)⟩
+    · exact hkeep e
     · rw [hblk] at h1; cases h1
       have hw : m'.blocks = m.blocks.set! L.b { blk with bytes := writeBytes blk.bytes L.o bs } := by
         rw [h5]; rfl
@@ -106,10 +117,10 @@ theorem Step.rest {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') (hb : L.BlkOk
     hmeta.1, hmeta.2.1, hmeta.2.2.1, fun b x hx => ?_, fun hw => ?_, fun e he => ?_, hmeta.2.2.2,
     hs.cov⟩
   · obtain ⟨b, x⟩ := l
-    obtain ⟨h1, h2, h3⟩ := hl
+    obtain ⟨h1, h2, h3, -⟩ := hl
     simp only at h1 h2 h3; subst h1
     exact hb'.cell h2 h3
-  · have hc : ¬ Covers b x L.shape := fun ⟨h1, h2, h3⟩ => hx ⟨h1.symm, h2, h3⟩
+  · have hc : ¬ Covers b x L.shape := fun ⟨h1, h2, h3⟩ => hx ⟨h1.symm, h2, h3, hW⟩
     rcases hs.shapes with e | ⟨e, -⟩
     · rw [e]
     · rw [e, tagOf_append_single, if_neg hc]; simp
@@ -123,7 +134,7 @@ theorem Step.rest {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') (hb : L.BlkOk
       · simp at hb; subst hb; exact hap a ha
   · rcases hs.fp e he with h | ⟨h1, h2, h3, -, -⟩
     · exact .inl h
-    · refine .inr ⟨fun x hx1 hx2 => ⟨h1, by omega, by omega⟩, by rw [h1]; exact hbl⟩
+    · refine .inr ⟨fun x hx1 hx2 => ⟨h1, by omega, by omega, hW⟩, by rw [h1]; exact hbl⟩
 
 end LockWord
 
@@ -266,7 +277,7 @@ def FLock.prod {X : Type} (b o : Nat) (R : (ThreadId → X) → FAssn) (c : Nat 
   b := b
   o := o
   c := c
-  c_ok := c_ok
+  c_ok := .inr c_ok
   R G := R fun u => (G u).2
   ph g := g.1.ph
   part g := g.1.part
@@ -299,7 +310,19 @@ def FLock.prod {X : Type} (b o : Nat) (R : (ThreadId → X) → FAssn) (c : Nat 
       · rfl
     simp only [this]
 
+/-- **The lock without a word**, for a program whose threads share no mutex: `FLock.prod` with
+`c = 0`, which owns nothing. Its invariant holds in a memory without a block for it, and nobody is
+in its code (`FLock.Inv.not_busy`), so no rule of a lock's code applies to it. Its place is past the
+end of every block, so a program's words are apart from it (`Word.ApartL`). -/
+def FLock.noWord (X : Type) : FLock (FLG × X) :=
+  { FLock.prod (X := X) 0 (2 ^ 64) (fun _ => FAssn.emp) with c := 0, c_ok := .inl rfl }
+
+instance {X : Type} {b o c : Nat} {R : (ThreadId → X) → FAssn} {hc : c = 1 ∨ c = 2 ∨ c = 3} :
+    (FLock.prod b o R c hc).toLockWord.HasWord := ⟨show c ≠ 0 by omega⟩
+
 namespace FLock
+
+theorem noWord_hasWord {X : Type} : ¬ (FLock.noWord X).toLockWord.HasWord := fun h => h.ne rfl
 
 /-- A step of a thread in the lock's code keeps the ghost values `X`. -/
 theorem snd_set {X : Type} {b o c : Nat} {R : (ThreadId → X) → FAssn} {hc : c = 1 ∨ c = 2 ∨ c = 3}
@@ -370,6 +393,12 @@ structure Inv (G : ThreadId → γ) (rX : Res) (m : Mem) : Prop where
   idle : ∀ u, (L.ph (G u)).held = false → L.held (G u) = rnil
   /-- The holder's resource (awake, or at another object's futex wait). -/
   res : ∀ u, (L.ph (G u)).held = true → L.R G (L.held (G u))
+
+/-- **Nobody is in the code of a lock without a word**: `lock` has no rule there, since its
+postcondition is the invariant with the caller at `holds`. -/
+theorem Inv.not_busy {L : FLock γ} (hL : ¬ L.toLockWord.HasWord) {G : ThreadId → γ} {rX : Res}
+    {m : Mem} (hi : L.Inv G rX m) (u : ThreadId) : (L.ph (G u)).busy = false :=
+  hi.w.noCode hL u
 
 /-- **Every acquire under `U` owns what it gathers** (`OwnsGather`; the obligation `Fits.gather`):
 the client may use the invariant before the acquire and the acquire's order (`LockWord.Acq`: what
@@ -671,7 +700,7 @@ theorem Inv.own_unshared {G : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv 
 
 /-- No part, no free resource and not the protocol's rest has a byte of the word. -/
 theorem Inv.wordFree {G : ThreadId → γ} {rY : Res} {m : Mem}
-    (ho : FOwned (L.own G m) (rsum (L.wordR m) rY) m) (hb : L.BlkOk m)
+    (ho : FOwned (L.own G m) (rsum (L.wordR m) rY) m) (hb : [L.HasWord] → L.BlkOk m)
     {u : ThreadId} (hu : u < m.threads.size) : L.Off (L.own G m u).heap.erase :=
   LockWord.off_erase.mpr fun l hl => ho.part_off hu (by
     simp only [FHeap.union_apply]
@@ -692,12 +721,12 @@ theorem rest_owned_off {own : ThreadId → Res} {rL rX : Res} {m : Mem}
 
 /-- The free lock's resource, off the word's cells, owns no byte of the word. -/
 theorem off_owned {own : ThreadId → Res} {rL rX : Res} {m : Mem}
-    (ho : FOwned own (rsum (L.wordR m) (rsum rL rX)) m) (hb : L.BlkOk m)
+    (ho : FOwned own (rsum (L.wordR m) (rsum rL rX)) m) (hb : [L.HasWord] → L.BlkOk m)
     (hL : L.Off rL.heap.erase) : L.Off rL.owned := fun x h1 h2 =>
   rest_owned_off ho (by
       simp only [rsum, FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-      exact fun h => absurd h (LockWord.wordR_some hb ⟨rfl, h1, h2⟩))
-    (LockWord.off_erase.mp hL _ ⟨rfl, h1, h2⟩)
+      exact fun h => absurd h (LockWord.wordR_some hb ⟨rfl, h1, h2, ‹_›⟩))
+    (LockWord.off_erase.mp hL _ ⟨rfl, h1, h2, ‹_›⟩)
 
 /-- **The gather at an acquire, from the protocol's order of the reads**: each read of a gathered
 byte happened before `t`, before every live thread, or before the lock's release. Every reader who
@@ -724,21 +753,24 @@ theorem OwnsGather.of_before {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t : 
     · exact VClock.le_trans (hw e hm (.inr (by rw [← hs.bsize]; exact hbe))) hs.mine
   · rcases htc with htc | hbe
     · exact absurd htc (hs.fpOff (fun x h1 h2 => Classical.byContradiction fun hn =>
-        (Res.shared_of_gathered hn).2 ((off_owned ho hi.w.blk hLoff).shared x h1 h2)) he hm)
+        (Res.shared_of_gathered hn).2
+          (LockWord.Off.shared (off_owned ho hi.w.blk hLoff) x h1 h2)) he hm)
     · rcases hs.fp e he with h | ⟨heb, -⟩
       · exact absurd h hm
-      · rw [heb, hs.bsize] at hbe; exact absurd hi.w.bl (Nat.not_lt.mpr hbe)
+      · have := hs.hasWord he hm
+        rw [heb, hs.bsize] at hbe; exact absurd hi.w.bl (Nat.not_lt.mpr hbe)
 
 /-! ## Steps of the lock's code -/
 
 /-- The rest's word cells and the other resources, after a lock step: the same resources. -/
 theorem rest_step {rX rL : Res} {m m' : Mem} {t : ThreadId}
     {own : ThreadId → Res}
-    (ho : FOwned own (rsum (L.wordR m) (rsum rL rX)) m) (hs : L.Step t m m') (hb : L.BlkOk m)
+    (ho : FOwned own (rsum (L.wordR m) (rsum rL rX)) m) (hs : L.Step t m m')
+    (hb : [L.HasWord] → L.BlkOk m)
     (hLoff : L.Off rL.heap.erase) (hxoff : L.Off rX.heap.erase) :
     FOwned own (rsum (L.wordR m') (rsum rL rX)) m' :=
   ho.restStep (hs.rest hb) (fun l hl => by
-      obtain ⟨b, x⟩ := l; obtain ⟨h1, h2, h3⟩ := hl; simp only at h1 h2 h3; subst h1
+      obtain ⟨b, x⟩ := l; obtain ⟨h1, h2, h3, _⟩ := hl; simp only at h1 h2 h3; subst h1
       exact hb.cell h2 h3)
     (fun l hl => by
       simp only [FHeap.union_apply, LockWord.off_erase.mp hLoff l hl, LockWord.off_erase.mp hxoff l hl]
@@ -755,12 +787,10 @@ theorem Inv.lstep {G G' : ThreadId → γ} {rX : Res} {m m' : Mem} {t : ThreadId
     (hidle : ∀ u, (L.ph (G' u)).held = false → L.held (G' u) = rnil)
     (hres : ∀ u, (L.ph (G' u)).held = true → L.R G' (L.held (G' u))) : L.Inv G' rX m' := by
   obtain ⟨rL, ho, hLoff, hLX, hF, hnF⟩ := hi.rest
-  have hbl : L.b < m.blocks.size := by
-    obtain ⟨blk, hb, -⟩ := hi.w.blk; exact (Array.getElem?_eq_some_iff.mp hb).1
   refine ⟨hw, ⟨rL, hown ▸ rest_step ho hs hi.w.blk hLoff hi.xoff, hLoff, hLX, fun hF' => ?_,
     fun hnF' => hnF (fun h => hnF' (hfree.mpr h))⟩, hi.xoff, hpd, hidle, hres⟩
   obtain ⟨h1, h2⟩ := hF (hfree.mp hF')
-  exact ⟨hR rL h1, h2.step hs (off_owned ho hi.w.blk hLoff) hbl hg⟩
+  exact ⟨hR rL h1, h2.step hs (off_owned ho hi.w.blk hLoff) hi.w.bl hg⟩
 
 /-- A step of the lock's code by `t`, not the holder, to a place `p` that does not hold the lock
 (`p.held = false`). -/
@@ -828,7 +858,6 @@ theorem Inv.acq {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t : ThreadId}
   have hjb : joinedB m' = joinedB m := LockWord.joinedB_congr hs.threads
   have hheld : L.held (G t) = rnil := hi.idle t hnh
   have ho' := rest_step ho hs hi.w.blk hLoff hi.xoff
-  have hb' := hi.w.blk.step hs
   -- the rest as `rL ⋆ (word ⋆ rX)`
   have hWL : FHeap.Disjoint (L.wordR m').heap rL.heap := fun l => by
     by_cases hl : L.In l
@@ -891,6 +920,7 @@ theorem Inv.rel {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t : ThreadId} {p 
   have honly : ∀ u, (L.ph (G u)).held = true → u = t := fun u hu => hi.w.one u t hu hph₁
   -- the held resource: in `t`'s part, so without the word's bytes and apart from `rX`
   have hsplit : L.own G m t = rsum (L.part (G t)) (L.held (G t)) := own_live hjt
+  have := hi.w.hasWord (u := t) (LPh.busy_of_held hph₁)
   have hoffT := Inv.wordFree ho hi.w.blk ht
   have hHoff : L.Off (L.held (G t)).heap.erase := LockWord.off_sub hoffT fun l h => by
     rw [hsplit]; simp only [FHeap.erase, rsum, FHeap.union_apply, Option.map_eq_none_iff,
@@ -936,7 +966,7 @@ theorem Inv.rel {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t : ThreadId} {p 
   have hHoff' : L.Off (L.held (G t)).owned := fun x h1 h2 => by
     have := ho.part_off_owned ht (l := (L.b, x)) (by
       simp only [rsum, FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-      exact fun h => absurd h (LockWord.wordR_some hi.w.blk ⟨rfl, h1, h2⟩))
+      exact fun h => absurd h (LockWord.wordR_some hi.w.blk ⟨rfl, h1, h2, ‹_›⟩))
     rw [hsplit] at this
     exact Classical.byContradiction fun hn => (Res.owned_sep rfl rfl).mpr (.inr hn) this
   have hfr : L.FreeRes (upd G t (L.set (G t) p rnil)) rX m' (L.held (G t)) :=
@@ -1276,10 +1306,10 @@ private theorem Inv.rebuildPartStep {G : ThreadId → γ} {rX rL r' : Res} {m m'
     L.Inv (upd G t g) rX m' := by
   have hjb : joinedB m' = joinedB m := LockWord.joinedB_congr hs.threads
   -- the word's cells: the same up to `Cell.norm`
-  have hcells : ∀ x, L.o ≤ x → x < L.o + 4 →
+  have hcells : ∀ [L.HasWord] (x), L.o ≤ x → x < L.o + 4 →
       (m'.heap (L.b, x)).map Cell.norm = (m.heap (L.b, x)).map Cell.norm := by
-    intro x h1 h2
-    have hin : L.In (L.b, x) := ⟨rfl, h1, h2⟩
+    intro hW x h1 h2
+    have hin : L.In (L.b, x) := ⟨rfl, h1, h2, hW⟩
     have hc0 := hi.w.blk.cell h1 h2
     cases e : m.heap (L.b, x) with
     | none => exact absurd e hc0
@@ -1287,18 +1317,18 @@ private theorem Inv.rebuildPartStep {G : ThreadId → γ} {rX rL r' : Res} {m m'
       have := ho'.rest_cell (l := (L.b, x)) (fc := ⟨c, none⟩) (by
         simp [FHeap.union_apply, cellsAt_of hin, e])
       rw [this]; rfl
-  have hwF : ∀ x, L.o ≤ x → x < L.o + 4 →
+  have hwF : ∀ [L.HasWord] (x), L.o ≤ x → x < L.o + 4 →
       (rsum (L.wordR m) (rsum rL rX)).owned (L.b, x) ≠ none := by
-    intro x h1 h2
-    have := LockWord.wordR_some hi.w.blk (l := (L.b, x)) ⟨rfl, h1, h2⟩
+    intro hW x h1 h2
+    have := LockWord.wordR_some hi.w.blk (l := (L.b, x)) ⟨rfl, h1, h2, hW⟩
     exact Res.owned_of_heap (by
       simp only [rsum, FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
       intro h; exact absurd h this)
   -- the word's bytes are the rest's cells, so no read share
-  have hwR : ∀ x, L.o ≤ x → x < L.o + 4 →
+  have hwR : ∀ [L.HasWord] (x), L.o ≤ x → x < L.o + 4 →
       (rsum (L.wordR m) (rsum rL rX)).shared (L.b, x) = none := by
-    intro x h1 h2
-    have := LockWord.wordR_some hi.w.blk (l := (L.b, x)) ⟨rfl, h1, h2⟩
+    intro hW x h1 h2
+    have := LockWord.wordR_some hi.w.blk (l := (L.b, x)) ⟨rfl, h1, h2, hW⟩
     exact Res.excl_shared_disj (Res.excl_of_heap (by
       simp only [rsum, FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
       intro h; exact absurd h this))
@@ -1316,10 +1346,10 @@ private theorem Inv.rebuildPartStep {G : ThreadId → γ} {rX rL r' : Res} {m m'
     intro l
     by_cases hl : L.In l
     · obtain ⟨b, x⟩ := l
-      obtain ⟨h1, h2, h3⟩ := hl
+      obtain ⟨h1, h2, h3, hW⟩ := hl
       simp only at h1 h2 h3; subst h1
       have := hcells x h2 h3
-      simp only [rsum, FHeap.union_apply, cellsAt_of (show L.In (L.b, x) from ⟨rfl, h2, h3⟩)]
+      simp only [rsum, FHeap.union_apply, cellsAt_of (show L.In (L.b, x) from ⟨rfl, h2, h3, hW⟩)]
       cases e : m.heap (L.b, x) <;> cases e' : m'.heap (L.b, x) <;>
         simp_all [Option.map]
     · simp [rsum, FHeap.union_apply, cellsAt_none hl]
@@ -1821,8 +1851,9 @@ theorem make_word {G : ThreadId → γ} {own : ThreadId → Res} {rX rP rL rW : 
     (hW : ∀ l, rW.heap l ≠ none ↔ L.In l)
     (hph : ∀ u, ((L.ph (G u) = .out ∨ L.ph (G u) = .away) ∧ u < m.threads.size ∧
       joinedB m u = false) ∨ L.ph (G u) = .gone)
-    (hblk : L.BlkOk m) (h0 : L.U32 m 0)
-    (hat : ∀ l ∈ m.atomics, l.block = L.b → L.o + 4 ≤ l.off ∨ (l.off < L.o ∧ l.off + l.len ≤ L.o))
+    (hblk : [L.HasWord] → L.BlkOk m) (h0 : [L.HasWord] → L.U32 m 0)
+    (hat : ∀ [L.HasWord], ∀ l ∈ m.atomics, l.block = L.b →
+      L.o + 4 ≤ l.off ∨ (l.off < L.o ∧ l.off + l.len ≤ L.o))
     (hq : ∀ w ∈ m.waiters, w.2 ≠ L.key m ∧ L.ph (G w.1) = .away)
     (hall : AllLeOn (fun u => L.ph (G u) ≠ .gone) m (m.clocks[t]!)) :
     L.Free G ∧ L.WInv (L.pl G) m ∧ L.Off rL.heap.erase ∧
@@ -1855,7 +1886,7 @@ theorem make_word {G : ThreadId → γ} {own : ThreadId → Res} {rX rP rL rW : 
   have hw : L.WInv (L.pl G) m :=
     LockWord.WInv.make (ho.csize) (fun u => hph u) hblk h0 hat hq fun e he hh =>
       hle rW.heap.erase hW' e he (.inl (LockWord.touches_word hh fun x h1 h2 => by
-        simpa [FHeap.erase] using (hW (L.b, x)).mpr ⟨rfl, h1, h2⟩))
+        simpa [FHeap.erase] using (hW (L.b, x)).mpr ⟨rfl, h1, h2, ‹_›⟩))
   have hLoff : L.Off rL.heap.erase := LockWord.off_erase.mpr fun l hl => by
     rcases hdLW l with e | e
     · exact e
@@ -1877,8 +1908,9 @@ theorem Inv.make {G : ThreadId → γ} {own : ThreadId → Res} {rX rL rW : Res}
     (hW : ∀ l, rW.heap l ≠ none ↔ L.In l) (hWk : rW.know = Know.none) (hWg : rW.gh = Ghost.unit)
     (hph : ∀ u, ((L.ph (G u) = .out ∨ L.ph (G u) = .away) ∧ u < m.threads.size ∧
       joinedB m u = false) ∨ L.ph (G u) = .gone) (hheld : ∀ u, L.held (G u) = rnil)
-    (hR : L.R G rL) (hblk : L.BlkOk m) (h0 : L.U32 m 0)
-    (hat : ∀ l ∈ m.atomics, l.block = L.b → L.o + 4 ≤ l.off ∨ (l.off < L.o ∧ l.off + l.len ≤ L.o))
+    (hR : L.R G rL) (hblk : [L.HasWord] → L.BlkOk m) (h0 : [L.HasWord] → L.U32 m 0)
+    (hat : ∀ [L.HasWord], ∀ l ∈ m.atomics, l.block = L.b →
+      L.o + 4 ≤ l.off ∨ (l.off < L.o ∧ l.off + l.len ≤ L.o))
     (hq : ∀ w ∈ m.waiters, w.2 ≠ L.key m ∧ L.ph (G w.1) = .away)
     (hall : AllLeOn (fun u => L.ph (G u) ≠ .gone) m (m.clocks[t]!)) :
     L.Inv G rX m := by
@@ -1957,7 +1989,7 @@ theorem Inv.take {G : ThreadId → γ} {rX : Res} {m : Mem} {t : ThreadId} (hi :
   -- what the free lock owns (may read), `t` owns (may read): it is above every thread
   have hlk : ∀ (h : Heap) (w : Bool), L.toLockWord.Owns (L.pl G) m h w →
       LockWord.OwnsW w m (m.clocks[t]!) h := fun h w ho' e he hw htc => by
-    rcases ho' e he hw htc with h | ⟨i, l, hl, hle⟩
+    rcases ho' e he hw htc with h | ⟨i, l, hl, hle, _⟩
     · exact VClock.le_trans (h t ht hg) (VClock.le_refl _)
     · obtain ⟨⟨v, hv, hle'⟩, -⟩ := hi.w.rel i l hl
       exact VClock.le_trans hle (VClock.le_trans hle' (hall v hv))
@@ -2023,7 +2055,8 @@ theorem Inv.recordX {G : ThreadId → γ} {rX : Res} {m : Mem} {t : ThreadId} {b
       have := hX x h1 h2
       simp only [rsum, FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
       intro _ _; exact this
-  have hnw : b ≠ L.b ∨ o + n ≤ L.o ∨ L.o + 4 ≤ o := by
+  have hnw : [L.HasWord] → b ≠ L.b ∨ o + n ≤ L.o ∨ L.o + 4 ≤ o := by
+    intro _
     by_cases hbb : b = L.b
     · subst hbb
       by_cases hlo : o + n ≤ L.o
@@ -2036,7 +2069,7 @@ theorem Inv.recordX {G : ThreadId → γ} {rX : Res} {m : Mem} {t : ThreadId} {b
               by split <;> omega, by split <;> omega⟩
           obtain ⟨x, h1, h2, h3, h4⟩ := x0
           have := hX x h1 h2
-          have h0 := LockWord.off_erase.mp hi.xoff (L.b, x) ⟨rfl, h3, h4⟩
+          have h0 := LockWord.off_erase.mp hi.xoff (L.b, x) ⟨rfl, h3, h4, ‹_›⟩
           exact this h0
     · exact .inl hbb
   exact hi.record hc ht hb (hi.w.readK hk hnw)
@@ -2078,7 +2111,7 @@ def HB (G : ThreadId → γ) (m : Mem) (c : VClock) : Prop :=
 theorem HB.le {G : ThreadId → γ} {m : Mem} {c : VClock} (hw : L.WInv (L.pl G) m)
     (h : L.HB G m c) {t : ThreadId} (ht : (L.ph (G t)).held = true) :
     VClock.le c (m.clocks[t]!) = true := by
-  rcases h with ⟨u, hu, hle⟩ | ⟨i, l, hl, hle⟩ | hlive
+  rcases h with ⟨u, hu, hle⟩ | ⟨i, l, hl, hle, _⟩ | hlive
   · obtain rfl := hw.one u t hu ht; exact hle
   · exact VClock.le_trans hle ((hw.rel i l hl).2 t ht)
   · exact hlive t (hw.live t (LPh.ne_gone_of_held ht)).1 (LPh.ne_gone_of_held ht)
@@ -2088,7 +2121,7 @@ theorem Inv.before_fstep {G : ThreadId → γ} {rX : Res} {m m' : Mem} (hL : L.I
     (hfs : FStepIn (rsum (L.wordR m) rX).heap.erase m m') :
     ∀ c, L.Before m c → L.Before m' c :=
   hL.w.before_fstep hfs fun x h1 h2 => by
-    have := LockWord.wordR_some hL.w.blk (L := L.toLockWord) (l := (L.b, x)) ⟨rfl, h1, h2⟩
+    have := LockWord.wordR_some hL.w.blk (L := L.toLockWord) (l := (L.b, x)) ⟨rfl, h1, h2, ‹_›⟩
     simp only [FHeap.erase, FHeap.union_apply, ne_eq, Option.map_eq_none_iff,
       Option.or_eq_none_iff, not_and]
     intro h; exact absurd h this
