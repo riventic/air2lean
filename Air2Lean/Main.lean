@@ -41,8 +41,8 @@ def translator : Revision.Translator := translator_revision%
 
 def usage : String :=
   "usage: air2lean <air-dir> -o <out.lean> --namespace <Ns> [--prefix <p>] " ++
-    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-platform-libm] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--name-bool-enc] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--allocator-model std|translated] [--io-model std|translated]\n" ++
-    "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--allocator-model std|translated] [--io-model std|translated]\n" ++
+    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-platform-libm] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--name-bool-enc] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--io-model std|translated]\n" ++
+    "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--io-model std|translated]\n" ++
     "       air2lean --print-op-table\n" ++
     "       air2lean --print-asm-feature-table\n" ++
     "       air2lean --print-asm-isa-table\n" ++
@@ -84,7 +84,6 @@ def help : String :=
   "  --split-group-members <n>    Reject a recursive declaration group of more than n definitions\n" ++
   "                               (default: the measured bound).\n" ++
   "  --device-contract <json>     Model volatile integer accesses as device events; see docs/volatile-effects.md.\n" ++
-  "  --allocator-model <mode>     translated (default) or std; see docs/allocator-model.md.\n" ++
   "  --io-model <mode>            std (default) or translated: std.Io as an open interface; see\n" ++
   "                               docs/interfaces.md.\n" ++
   "  --assume-no-lb               Accept relaxed load-then-store code (premise ORD-02); see docs/std-models.md.\n" ++
@@ -174,10 +173,6 @@ structure Args where
   /-- `--canon-trace-json`: each function's fired Canon rewrites (`Raw.canonicalizeTraced`) and
   the whole rewrite list, for `scripts/gen-integrity.py`'s coverage of the rewrites. -/
   canonTraceJson : Option String := none
-  /-- `--allocator-model` (default `translated`; `docs/allocator-model.md`). -/
-  allocatorModel : AllocatorModel := .default
-  /-- Whether the flag was given: the header names the mode then. -/
-  allocatorModelGiven : Bool := false
   /-- `--io-model` (default `std`; `docs/interfaces.md` §`std.Io`). -/
   ioModel : IoModel := .std
 
@@ -309,11 +304,9 @@ private partial def parseArgsGo (args : List String)
     else .error s!"unexpected argument: '{v}'\n{usage}"
 
 def parseArgs (args : List String) : Except String Args := do
-  let (allocatorModel, args) ← takeModelFlag "--allocator-model" parseAllocatorModel args
   let (ioModel, args) ← takeModelFlag "--io-model" parseIoModel args
   let a ← parseArgsGo args none none none none none none none none false
-  let a := { a with allocatorModel := allocatorModel.getD a.allocatorModel,
-                    allocatorModelGiven := allocatorModel.isSome, ioModel := ioModel.getD .std }
+  let a := { a with ioModel := ioModel.getD .std }
   if a.registryTemplate && a.modelRegistry.isSome then
     throw "--model-registry-template cannot be combined with --model-registry"
   if a.registryTemplate && a.spawnSemantics == .fallible then
@@ -370,10 +363,9 @@ def processRaw (raw : Raw.RawFunc) : Except String Func := do
   check f
   pure f
 
-/-- Parse, normalize, and check one AIR JSON file's contents into a `Func`, in the translator's
-default allocator model. -/
+/-- Parse, normalize, and check one AIR JSON file's contents into a `Func`. -/
 def processOne (contents : String) : Except String Func := do
-  processRaw (← Raw.parseFile contents .default)
+  processRaw (← Raw.parseFile contents)
 
 /-- Evaluate one pure stage between two monotonic clock reads; returns elapsed nanoseconds.
 Observation only: the value is exactly `fn ()`. -/
@@ -520,7 +512,7 @@ private def run (args : List String) : IO UInt32 := do
       for (path, contents) in jsonPaths.zip rewrittenTexts do
         if err.isNone then
           -- Same stage order as `processRaw` (normalize, check), timed separately.
-          let (parsed, parseNs) ← timed fun _ => Raw.parseFile contents a.allocatorModel a.ioModel
+          let (parsed, parseNs) ← timed fun _ => Raw.parseFile contents a.ioModel
           times := { times with parse := times.parse + parseNs }
           match parsed with
           | .error e => err := some s!"{path}: {e}"
@@ -630,9 +622,6 @@ private def run (args : List String) : IO UInt32 := do
             let admission := admission ++ match platformLibm with
               | some platform => [("platform_libm", Lean.Json.str platform)]
               | none => []
-            -- A header without the field is the default mode's (`translated`).
-            let admission := admission ++ if a.allocatorModelGiven then
-              [("allocator_model", Lean.Json.str a.allocatorModel.name)] else []
             let admission := admission ++ if a.ioModel == .translated then
               [("io_model", Lean.Json.str "translated")] else []
             let metadata := Lean.Json.mkObj ([("profile", profile.toJson),
@@ -751,7 +740,7 @@ private def run (args : List String) : IO UInt32 := do
                   | .error e => throw (IO.userError s!"{airPath}: {e}")
                 let definition := declOf.getD f.name f.name
                 let api := if a.proofApi then some (proofLemmaIndex f) else none
-                let sites ← match Raw.parseFile text a.allocatorModel a.ioModel >>= Diagnostics.siteTable with
+                let sites ← match Raw.parseFile text a.ioModel >>= Diagnostics.siteTable with
                   | .ok sites => pure sites
                   | .error e => throw (IO.userError s!"{airPath}: {e}")
                 let locals := localsStructName definition

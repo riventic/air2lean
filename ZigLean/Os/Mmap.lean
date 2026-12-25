@@ -3,10 +3,9 @@ import ZigLean.Mem.Alloc
 /-!
 # OS page mappings: `posix.mmap`, `posix.munmap`, `posix.mremap` (premise OSM-01)
 
-The trusted base of the allocator proofs (`docs/os-mmap.md`). Under `--allocator-model
-translated` (`docs/allocator-model.md`) the translator cuts the call graph at these three
-`std.posix` functions and emits a call of the matching definition below (`Air2Lean/Check.lean`'s
-`checkOsCall`, `Air2Lean/Emit.lean`'s `FCtx.osCall`). Every allocator above them
+The trusted base of the allocator proofs (`docs/os-mmap.md`). The translator
+(`docs/allocator-model.md`) cuts the call graph at these three `std.posix` functions and emits a
+call of the matching definition below (`Air2Lean/Check.lean`'s `checkOsCall`, `Air2Lean/Emit.lean`'s `FCtx.osCall`). Every allocator above them
 (`std.heap.PageAllocator`, arenas, user allocators) is translated from its Zig code. The
 signatures are Zig 0.16.0's (`lib/std/posix.zig`):
 

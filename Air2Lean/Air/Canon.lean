@@ -992,8 +992,7 @@ def decodesAsItself (f : RawFunc) : Bool :=
 the canonical tags it becomes (`scripts/coverage.py` reads this table). -/
 def errTraceTags : List (String × List String) :=
   [("err_return_trace", ["wrap_optional"]), ("set_err_return_trace", []),
-   ("save_err_return_trace_index", ["optional_payload", "struct_field_ptr", "load"]),
-   ("ret_addr", [])]
+   ("save_err_return_trace_index", ["optional_payload", "struct_field_ptr", "load"])]
 
 /-- The state of `errTraces`' walk: the next fresh instruction id, the current trace (its value
 and type), and the values that replace resolved instructions. -/
@@ -1010,28 +1009,17 @@ tracing) gets it as a last parameter; `set_err_return_trace` (only in the top-le
 the current trace for the instructions after it; `err_return_trace` is the current trace (wrapped
 when it was set from a pointer); `save_err_return_trace_index` loads its field through the trace's
 pointer (`optional_payload`, `struct_field_ptr`, `load`, as `airSaveErrReturnTraceIndex`); a call
-whose callee takes the trace passes the current one as a last argument. `ret_addr` is an unknown
-machine address: the model stores it as undefined bytes, its only admitted use (under
-`--allocator-model translated` it stays the oracle op). -/
+whose callee takes the trace passes the current one as a last argument. -/
 partial def errTraces (f : RawFunc) : Except String RawFunc := do
   let all := flatten f.body
-  -- Under `--allocator-model translated` `ret_addr` is the oracle op (`Op.retAddr`), left as is.
-  let oracleRet := f.allocatorModel == .translated
   let traceUse (i : RawInst) :=
-    !i.unsupported && (((errTraceTags.lookup i.tag).isSome && !(oracleRet && i.tag == "ret_addr")) ||
-      i.errTrace.isSome)
+    !i.unsupported && ((errTraceTags.lookup i.tag).isSome || i.errTrace.isSome)
   if f.errTrace.isNone && !all.any traceUse then return f
   let producers : Std.HashMap InstId TyId := all.foldl (init := {}) fun m i =>
     match i.ty with | some t => m.insert i.id t | none => m
   let unresolved := s!"{f.name}: the exporter could not resolve `std.builtin.StackTrace` for the \
     error return trace; re-export after a function that uses it is analysed, or without error tracing"
   for i in all do
-    if i.tag == "ret_addr" && !i.unsupported && !oracleRet then
-      let stores := all.filter fun u => u.uses.contains i.id
-      unless stores.all fun u => (u.tag == "store" || u.tag == "store_safe") &&
-          u.args[1]? == some (.inst i.id) && u.args[0]? != some (.inst i.id) do
-        throw s!"{f.name}: inst {i.id}: `@returnAddress()` is a machine address outside the memory \
-          model; it is admitted only as a stored value (undefined bytes), as in `std.builtin.returnError`"
     if let some none := i.errTrace then throw unresolved
   let isPtr (t : TyId) : Bool := match f.types[t]? with | some (.ptr "one" ..) => true | _ => false
   let mk (id : InstId) (tag : String) (ty : TyId) (args : Array Val) (index param : Option Nat := none) :
@@ -1061,10 +1049,6 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
             that neither receives one nor sets one)"
       if i.unsupported then out := out.push i; continue
       match i.tag with
-      | "ret_addr" =>
-        if oracleRet then out := out.push i; continue
-        let some ty := i.ty | throw s!"{f.name}: inst {i.id}: `ret_addr` without a type"
-        st := { st with subst := st.subst.insert i.id (.undef ty) }
       | "set_err_return_trace" =>
         unless top do
           throw s!"{f.name}: inst {i.id}: `set_err_return_trace` outside the top-level body"
@@ -1102,7 +1086,7 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
         let mut i := i
         if let some (some want) := i.errTrace then
           if let some (.func name ..) := i.callee then
-            if (allocFn? name).isSome || (threadFn? name f.ioModel).isSome ||
+            if (threadFn? name f.ioModel).isSome ||
                 (rejectedThreadFn? name f.ioModel).isSome then
               throw s!"{f.name}: inst {i.id}: a call of the std model `{name}` with error return tracing \
                 is outside the subset; export without error tracing (`-fno-error-tracing`)"

@@ -156,14 +156,8 @@ def stateTagReason? (tag : String) : Option String :=
   (runtimeTagReason? tag).orElse fun _ =>
     if (Raw.errTraceTags.lookup tag).isSome then some errTraceTagReason else none
 
-/-- An unmarked `ret_addr` that reaches `normalizeOp` is the oracle op of
-`--allocator-model translated` (`Raw.admitRetAddr`; `Canon.errTraces` leaves it there and
-resolves every other unmarked one). A marked one keeps the error-return-trace reason. -/
-def oracleRetAddr (raw : Raw.RawInst) : Bool :=
-  raw.tag == "ret_addr" && !raw.unsupported
-
 private def rejectRuntimeTag (fnName : String) (raw : Raw.RawInst) : Except String Unit := do
-  if (runtimeNavGlobal? raw).isSome || oracleRetAddr raw then return
+  if (runtimeNavGlobal? raw).isSome then return
   if let some reason := stateTagReason? raw.tag then
     throw s!"{fnName}: inst {raw.id}: tag '{raw.tag}': {reason}"
 
@@ -178,8 +172,6 @@ partial def normalizeOp (fnName : String) (raw : Raw.RawInst) : Except String Op
   if raw.unsupported then
     throw s!"{fnName}: inst {raw.id}: tag '{raw.tag}' is unsupported by the exporter{markedTagGuidance raw.tag}"
   match raw.tag with
-  -- Reached only under `--allocator-model translated` (`Raw.admitRetAddr`); std mode keeps the
-  -- exporter's `unsupported` marker and rejects above.
   | "ret_addr" => return .retAddr
   | "arg" =>
     let some p := raw.param
@@ -633,7 +625,7 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
            identities := raw.identities, externs := raw.externs, exportDecl := raw.exportDecl,
            noalias := raw.noalias, uncheckedIb := raw.uncheckedIb,
            projections := raw.projections, fnTypes := raw.fnTypes,
-           allocatorModel := raw.allocatorModel, ioModel := raw.ioModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple,
+           ioModel := raw.ioModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple,
            libmKey := raw.profile.libmKey }
 
 /-- For the region analysis only (`Air2Lean/FastMath.lean`): `raw` with each flagged tag read as its

@@ -18,12 +18,7 @@ checks that every dependency exists in the `ZigLean` environment. Adding a model
 here, one typed signature case in `checkModelSignature` and one emission case; no name test. -/
 namespace Air2Lean
 
-/-- A function of `std.mem.Allocator` that the model has (`ZigLean/Mem/Alloc.lean`). -/
-inductive AllocFn where
-  | create | destroy | alloc | alignedAlloc | allocSentinel | free | dupe | remap | realloc
-  deriving BEq, Repr
-
-/-- `std.Thread.spawn`/`.join`/`.detach`, modelled like `AllocFn` (`ZigLean/Mem/Thread.lean`). -/
+/-- `std.Thread.spawn`/`.join`/`.detach` (`ZigLean/Mem/Thread.lean`). -/
 inductive ThreadFn where
   | spawn | join
   /-- `Thread.detach` (C07): the handle is consumed and the thread runs on (`Zig.detachC`). -/
@@ -41,7 +36,7 @@ inductive ThreadFn where
   deriving BEq, Repr
 
 /-- The trusted OS primitives (`ZigLean/Os/`, `docs/os-threads.md`). The page-mapping ones of
-`--allocator-model translated` (`ZigLean/Os/Mmap.lean`, premise OSM-01) are cut at `posix.*`,
+the translated allocators (`ZigLean/Os/Mmap.lean`, premise OSM-01) are cut at `posix.*`,
 above the syscall/libc layer, on Linux and macOS alike; the others at the named OS wrapper
 (Linux: the `os.linux.*` function above `syscallN`; libc: the `extern` symbol). -/
 inductive OsFn where
@@ -110,10 +105,9 @@ def OsFn.env : OsFn → Bool
   | .clockGettime | .cClockGettime => true
   | _ => false
 
-/-- What a recognized std name selects: an allocator, thread or OS model, or an explicit
-rejection (outside the fork-join subset) with its reason. -/
+/-- What a recognized std name selects: a thread or OS model, or an explicit rejection (outside the
+fork-join subset) with its reason. -/
 inductive StdModelKind where
-  | alloc (fn : AllocFn)
   | thread (fn : ThreadFn)
   | os (fn : OsFn)
   | rejected (reason : String)
@@ -146,10 +140,6 @@ structure StdModel where
   reviewed : Array StdReview := #[]
   /-- `ZigLean` declarations the emitted term may reference (the semantic dependencies). -/
   dependencies : Array String := #[]
-  /-- The `--allocator-model` this row is active in; `none`: every mode. Allocator rows are
-  `std`-only (translated mode translates `mem.Allocator.*` from its AIR); OS rows are
-  `translated`-only. -/
-  allocatorModel : Option AllocatorModel := none
   /-- The premise (`docs/premises.md`) that a claim relying on this model lists: `OSM-01` for an
   OS primitive; `STD-<nn>` for a hand-written model of std code, which is transitional and is
   deleted with its premise once the std code is translated (`docs/std-models.md` §Retiring the
@@ -171,15 +161,9 @@ def StdModel.targetGap? (m : StdModel) (d : Dialect) : Option String := do
   | .every => none
   | .pthreads why => if d.usesPthreads then none else some why
 
-/-- Why the model is stated for 64-bit pointers only, if it is. `ZigLean/Mem/Width.lean`
-parameterizes create/alloc/alignedAlloc/destroy/free of the hand-written std model, which is not
-extended (CLAUDE.md); the translated allocators run at any width. -/
+/-- Why the model is stated for 64-bit pointers only, if it is. -/
 def StdModel.widthGap? (m : StdModel) : Option String :=
   match m.kind with
-  | .alloc fn =>
-    if fn == .create || fn == .alloc || fn == .alignedAlloc || fn == .destroy || fn == .free then none
-    else some "only create, alloc, alignedAlloc, destroy and free are width-parameterized in the \
-      std model; --allocator-model translated translates the allocator's own code"
   | .thread _ => some "thread calls, futexes and Io calls are modelled for 64-bit targets only"
   | .os _ => some "the OS primitives are modelled for 64-bit targets only"
   | .rejected _ => none
@@ -190,13 +174,6 @@ private def review (file : String) (hashes : List (ZigVersion × String)) : Arra
   (hashes.map fun (zigVersion, sha256) => { zigVersion, file, sha256 }).toArray
 /-- 0.17.1 rows: the std source (name, signature and semantics) did not change from 0.16.0 for
 the models that list 0.17.1 (`docs/std-models.md` §Zig 0.17.1 audit). -/
-private def allocatorZig (versions : List ZigVersion := ZigVersion.all) : Array StdReview :=
-  review "mem/Allocator.zig" <| [
-    (.v0_14_1, "2abc46d48236f1914c5cb9f1a8d526210c1159613bdf19bb57dda054c4f408b5"),
-    (.v0_15_2, "679b9ca1d9314e138a7c7303bce1520c7a8fd7de7cfaf3d47659e23c3ae3aa77"),
-    (.v0_16_0, "f6ad8a10185701ef1399350f127692ed5e89141773ea3c7e5ccc54a652120397"),
-    (.v0_17_1, "25099a1aaed1fe80b811e1eaedf8c3e2059a3fe7b6c29db868a68da3085b7997")].filter
-    (versions.contains ·.1)
 private def threadZig : Array StdReview := review "Thread.zig" [
   (.v0_14_1, "6cc77eb377153ac08394e7422984bbb684c1ba7b0118dee33c9be50b6184f12d"),
   (.v0_15_2, "d5c5453d21967d531575ae2809aeda8848468a9d202aad4c4d2596e746a46f8a"),
@@ -211,9 +188,9 @@ private def ioZig : Array StdReview := review "Io.zig" [
 private def mutexZig : Array StdReview := review "Thread/Mutex.zig" [
   (.v0_14_1, "6916d64495922ac3b61386b659248c7fc0002edabc489f4a4fb64f973c754bcc"),
   (.v0_15_2, "6916d64495922ac3b61386b659248c7fc0002edabc489f4a4fb64f973c754bcc")]
-/-- `posix.mmap`, `posix.munmap`, `posix.mremap` (`--allocator-model translated`, OS-01): reviewed
-per release in `docs/std-models.md`. The protection argument changes representation
-at 0.16.0 (`ZigVersion.mmapProtIsU32`). -/
+/-- `posix.mmap`, `posix.munmap`, `posix.mremap` (OSM-01): reviewed per release in
+`docs/std-models.md`. The protection argument changes representation at 0.16.0
+(`ZigVersion.mmapProtIsU32`). -/
 private def posixZig : Array StdReview := review "posix.zig" [
   (.v0_14_1, "8927fde812b3f34f5edafc5681d169ac17e30405e316c814eae710ef6fb2ee54"),
   (.v0_15_2, "668d5a0d8332d10777a1a59bb9a45a4b01dcb2a5fd9e4a25fed9ab9caef9d6c3"),
@@ -249,26 +226,15 @@ Under `--io-model translated` none is active: std's `Io` code is translated, and
 through `Io.VTable` are checked against the slot contracts (`ioSlotContracts`). -/
 def StdModel.ioRow (m : StdModel) : Bool := m.symbol.startsWith "Io."
 
-/-- The row is active under `--allocator-model mode` and `--io-model io`. -/
-def StdModel.activeIn (m : StdModel) (mode : AllocatorModel) (io : IoModel := .std) : Bool :=
-  (match m.allocatorModel with
-   | none => true
-   | some only => only == mode) && (io == .std || !m.ioRow)
+/-- The row is active under `--io-model io`. -/
+def StdModel.activeIn (m : StdModel) (io : IoModel) : Bool := io == .std || !m.ioRow
 
-private def allocModel (symbol premise : String) (fn : AllocFn) (deps : Array String)
-    (reviewed : Array StdReview := allocatorZig) : StdModel :=
-  { symbol, kind := .alloc fn, reviewed, dependencies := deps.map ("Zig.Allocator." ++ ·),
-    allocatorModel := some .std, premise }
 private def threadModel (symbol premise : String) (fn : ThreadFn) (deps : Array String)
     (reviewed : Array StdReview) : StdModel :=
   { symbol, kind := .thread fn, reviewed, dependencies := deps.map ("Zig." ++ ·), premise }
-/-- An OS primitive. The page-mapping rows are `--allocator-model translated`-only (std mode
-models the allocator above them); the others are active in every mode. -/
 private def osModel (symbol premise : String) (fn : OsFn) (deps : Array String)
-    (reviewed : Array StdReview := posixZig)
-    (allocatorModel : Option AllocatorModel := some .translated) : StdModel :=
-  { symbol, kind := .os fn, reviewed, dependencies := deps.map ("Zig.Os." ++ ·), allocatorModel,
-    premise }
+    (reviewed : Array StdReview := posixZig) : StdModel :=
+  { symbol, kind := .os fn, reviewed, dependencies := deps.map ("Zig.Os." ++ ·), premise }
 
 /-- `reviewed` restricted to the Zig versions in `versions` (a model qualified for fewer versions
 than the std file exists in). -/
@@ -296,15 +262,6 @@ private def asyncReason (symbol reason : String) : String :=
 purpose (`docs/std-models.md` §Zig 0.17.1 audit): the `Thread.Mutex.DarwinImpl`,
 `time.Timer` and `Thread.spinLoopHint` rows name std declarations that 0.17.0 no longer has. -/
 def stdModels : Array StdModel := #[
-  allocModel "mem.Allocator.create" "STD-01" .create #["create"],
-  allocModel "mem.Allocator.destroy" "STD-01" .destroy #["destroy"],
-  allocModel "mem.Allocator.alloc" "STD-01" .alloc #["alloc"],
-  allocModel "mem.Allocator.alignedAlloc" "STD-01" .alignedAlloc #["alloc"],
-  allocModel "mem.Allocator.allocSentinel" "STD-01" .allocSentinel #["allocSentinel"] (allocatorZig [.v0_16_0, .v0_17_1]),
-  allocModel "mem.Allocator.free" "STD-01" .free #["free", "freeSentinel"],
-  allocModel "mem.Allocator.dupe" "STD-01" .dupe #["dupe"],
-  allocModel "mem.Allocator.remap" "STD-01" .remap #["remap"],
-  allocModel "mem.Allocator.realloc" "STD-01" .realloc #["realloc"] (allocatorZig [.v0_16_0]),
   threadModel "Thread.spawn" "STD-02" .spawn #["spawnC", "spawnWithPolicyC"] threadZig,
   threadModel "Thread.join" "STD-02" .join #["joinC"] threadZig,
   threadModel "Thread.detach" "STD-03" .detach #["detachC"] (pthreadsOnly [.v0_14_1, .v0_15_2] detachClearTid threadZig),
@@ -354,24 +311,24 @@ def stdModels : Array StdModel := #[
   osModel "posix.munmap" "OSM-01" .munmap #["munmap", "Target.linux", "Target.macos"],
   osModel "posix.mremap" "OSM-01" .mremap #["mremap", "Target.linux"],
   -- `Thread.yield` is translated from std (`posix.errno(posix.system.sched_yield())`) down to these.
-  osModel "os.linux.sched_yield" "OSY-01" .schedYield #["Linux.sched_yield"] linuxZig none,
-  osModel "extern:sched_yield" "OSY-01" .cSchedYield #["Darwin.sched_yield"] cZig none,
-  osModel "extern:__error" "OSK-02" .cErrno #["Darwin.__error"] cZig none,
+  osModel "os.linux.sched_yield" "OSY-01" .schedYield #["Linux.sched_yield"] linuxZig,
+  osModel "extern:sched_yield" "OSY-01" .cSchedYield #["Darwin.sched_yield"] cZig,
+  osModel "extern:__error" "OSK-02" .cErrno #["Darwin.__error"] cZig,
   -- `time.Timer`/`Instant` (0.14.1, 0.15.2) are translated from std (`posix.clock_gettime`) down
   -- to these; they take the OS environment (`OsFn.env`).
-  osModel "os.linux.clock_gettime" "OSK-01" .clockGettime #["Linux.clock_gettime", "HasEnv.env"] linuxZig none,
-  osModel "extern:clock_gettime" "OSK-01" .cClockGettime #["Darwin.clock_gettime", "HasEnv.env"] cZig none,
+  osModel "os.linux.clock_gettime" "OSK-01" .clockGettime #["Linux.clock_gettime", "HasEnv.env"] linuxZig,
+  osModel "extern:clock_gettime" "OSK-01" .cClockGettime #["Darwin.clock_gettime", "HasEnv.env"] cZig,
   -- `Thread.Futex.wait` and `timedWait` (0.14.1, 0.15.2) are translated from std
   -- (`LinuxImpl.wait`, `DarwinImpl.wait`) down to these (audit S6, finding 4).
-  osModel "os.linux.futex_4arg" "OSF-01" .futex4 #["Linux.futex_4arg"] (only [.v0_15_2, .v0_16_0, .v0_17_1] linuxZig) none,
-  osModel "os.linux.futex_wait" "OSF-01" .futexWaitRaw #["Linux.futex_4arg"] (only [.v0_14_1] linuxZig) none,
-  osModel "extern:__ulock_wait2" "OSF-01" .ulockWait2 #["Darwin.__ulock_wait2"] darwinZig none,
-  osModel "extern:__ulock_wait" "OSF-01" .ulockWait #["Darwin.__ulock_wait"] darwinZig none,
+  osModel "os.linux.futex_4arg" "OSF-01" .futex4 #["Linux.futex_4arg"] (only [.v0_15_2, .v0_16_0, .v0_17_1] linuxZig),
+  osModel "os.linux.futex_wait" "OSF-01" .futexWaitRaw #["Linux.futex_4arg"] (only [.v0_14_1] linuxZig),
+  osModel "extern:__ulock_wait2" "OSF-01" .ulockWait2 #["Darwin.__ulock_wait2"] darwinZig,
+  osModel "extern:__ulock_wait" "OSF-01" .ulockWait #["Darwin.__ulock_wait"] darwinZig,
   -- The futex wake under std's translated `Thread.Futex.wake` (`LinuxImpl.wake`,
   -- `DarwinImpl.wake`; 0.14.1, 0.15.2), with the kernel's wake count (audit S6, finding 4).
-  osModel "os.linux.futex_3arg" "OSF-02" .futex3 #["Linux.futex_3arg"] (only [.v0_15_2, .v0_16_0, .v0_17_1] linuxZig) none,
-  osModel "os.linux.futex_wake" "OSF-02" .futexWakeRaw #["Linux.futex_3arg"] (only [.v0_14_1] linuxZig) none,
-  osModel "extern:__ulock_wake" "OSF-02" .ulockWake #["Darwin.__ulock_wake"] darwinZig none,
+  osModel "os.linux.futex_3arg" "OSF-02" .futex3 #["Linux.futex_3arg"] (only [.v0_15_2, .v0_16_0, .v0_17_1] linuxZig),
+  osModel "os.linux.futex_wake" "OSF-02" .futexWakeRaw #["Linux.futex_3arg"] (only [.v0_14_1] linuxZig),
+  osModel "extern:__ulock_wake" "OSF-02" .ulockWake #["Darwin.__ulock_wake"] darwinZig,
   { symbol := "Io.futexWaitTimeout",
     kind := .rejected "Io.futexWaitTimeout is outside the model: it has no clock" },
   { symbol := "Thread.spinLoopHint",
@@ -406,7 +363,7 @@ def stdModelBase (name : String) : String :=
     some (ty ++ "." ++ String.ofList (parts.getLast!))
   ((generic "Io.Future").orElse fun _ => generic "Io.Select").getD (String.ofList base)
 
-/-- The built-in std model row of `name` in any `--allocator-model`: the names that a project
+/-- The built-in std model row of `name` under any `--io-model`: the names that a project
 binding (`ModelRegistry`) can never claim, the OS boundary included. Searching the single table
 from the end preserves insertion's last-row precedence and reduces in the kernel without an
 opaque string hash. -/
@@ -415,40 +372,31 @@ def anyStdModel? (name : String) : Option StdModel :=
   stdModels.findRev? (·.symbol == symbol)
 
 /-- The built-in std model (modelled or rejected) that the function `name` is an instance of,
-among the rows active under `mode` and `io` (`StdModel.activeIn`). Selection precedes
-filtering: an inactive last row does not expose an earlier row with the same name. -/
-def stdModel? (name : String) (mode : AllocatorModel := .std) (io : IoModel := .std) :
-    Option StdModel :=
-  (anyStdModel? name).filter (·.activeIn mode io)
+among the rows active under `io` (`StdModel.activeIn`). Selection precedes filtering: an
+inactive last row does not expose an earlier row with the same name. -/
+def stdModel? (name : String) (io : IoModel := .std) : Option StdModel :=
+  (anyStdModel? name).filter (·.activeIn io)
 
-private def stdKind? (name : String) (mode : AllocatorModel := .std) (io : IoModel := .std) :
-    Option StdModelKind :=
-  (stdModel? name mode io).map (·.kind)
+private def stdKind? (name : String) (io : IoModel := .std) : Option StdModelKind :=
+  (stdModel? name io).map (·.kind)
 
-/-- The allocator function that the function `name` is an instance of
-(`mem.Allocator.<fn>__anon_<n>`). Std mode only. -/
-def allocFn? (name : String) (mode : AllocatorModel := .std) : Option AllocFn :=
-  match stdKind? name mode with
-  | some (.alloc fn) => some fn
-  | _ => none
-
-/-- The trusted OS primitive that `name` selects. `--allocator-model translated` only. -/
-def osFn? (name : String) (mode : AllocatorModel := .std) : Option OsFn :=
-  match stdKind? name mode with
+/-- The trusted OS primitive that `name` selects. -/
+def osFn? (name : String) : Option OsFn :=
+  match stdKind? name with
   | some (.os fn) => some fn
   | _ => none
 
 /-- The `Thread` function that the function `name` is an instance of
 (`Thread.spawn__anon_<n>`, `Thread.join`, `Thread.detach`), under `--io-model io`. -/
 def threadFn? (name : String) (io : IoModel := .std) : Option ThreadFn :=
-  match stdKind? name .std io with
+  match stdKind? name io with
   | some (.thread fn) => some fn
   | _ => none
 
 /-- A thread or sync primitive outside the fork-join subset (`docs/std-models.md` §Thread
 model): `Check.lean` rejects a call to one of these, with this reason. -/
 def rejectedThreadFn? (name : String) (io : IoModel := .std) : Option String :=
-  match stdKind? name .std io with
+  match stdKind? name io with
   | some (.rejected reason) => some reason
   | _ => none
 
@@ -494,10 +442,10 @@ behavior. `Io.Mutex.unlock` (0.16.0, 0.17.1) is not listed: std names no owner, 
 another thread of a held `Io.Mutex` is legal (`docs/std-models.md` §Thread model). -/
 def ownerCheckedUnlocks : Array String := #["Thread.Mutex.FutexImpl.unlock"]
 
-/-- `name` selects an allocator, thread or OS model (not a rejection) under `mode` and `io`. -/
-def modelledStdFn (name : String) (mode : AllocatorModel := .std) (io : IoModel := .std) : Bool :=
-  match stdKind? name mode io with
-  | some (.alloc _) | some (.thread _) | some (.os _) => true
+/-- `name` selects a thread or OS model (not a rejection) under `io`. -/
+def modelledStdFn (name : String) (io : IoModel := .std) : Bool :=
+  match stdKind? name io with
+  | some (.thread _) | some (.os _) => true
   | _ => false
 
 /-- The std functions a project registry may bind (W4, `docs/external-models.md`): OS primitives

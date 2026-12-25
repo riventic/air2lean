@@ -71,7 +71,7 @@ structure Slice where
   deriving DecidableEq, Repr, Inhabited
 
 /-- A value that the model keeps as a handle where the target has data it does not translate:
-`std.mem.Allocator` and `std.Io` (two pointers: the implementation's state and its `vtable`)
+`std.Io` (two pointers: the implementation's state and its `vtable`)
 and `std.Thread` (a platform handle, `pthread_t` or a pointer; the model keeps its `ThreadId`).
 Also the objects that a hand-written std model owns inside the program's memory, where the
 native implementation writes its own record and the model writes none or another one
@@ -83,7 +83,6 @@ bytes of an `os_unfair_lock` that a thread holds or waits for (`unfairLock`, `Zi
 premise OSL-01): their encoding is the C library's and opaque, so no view of them gives a value
 (`docs/architecture-audit/2026-12-08-os-unfair-lock-word.md`). -/
 inductive ModelHandle where
-  | allocator
   | io
   | thread (tid : Nat)
   | ioGroup
@@ -99,7 +98,7 @@ inductive Byte where
   | ptrFrag (p : Ptr) (i : Fin 8)
   /-- Byte `i` of the model handle `h`. The target's bytes there are data that the model does not
   have (an address, a `vtable`), so only `h`'s own decoder reads them: every other view of them
-  (`std.mem.asBytes(&allocator)`, a cast through `*anyopaque`) throws `.unspecified`, never
+  (`std.mem.asBytes(&io)`, a cast through `*anyopaque`) throws `.unspecified`, never
   bytes the model invented (`docs/architecture-audit/model-handle-bytes.md`). -/
   | handle (h : ModelHandle) (i : Fin 16)
   /-- Byte `i` of the code of the error `e`: 2 bytes by default, 1 to 4 bytes for the error
@@ -121,9 +120,9 @@ inductive Byte where
   | mask (d b : BitVec 8)
   deriving DecidableEq, Repr, Inhabited
 
-/-- The kind of a block. A `.heap` block is one of the model's `std.mem.Allocator`. Every other
+/-- The kind of a block. A `.heap` block is one of the C heap (libc's `malloc`, OSM-02). Every Zig
 allocator (`std.heap.ArenaAllocator`, `FixedBufferAllocator`, `PageAllocator`, a user's) is
-translated from its Zig code (`--allocator-model translated`, `docs/allocator-model.md`): its
+translated from its Zig code (`docs/allocator-model.md`): its
 slices lie in the blocks it gets from its child or the OS (`.mapped`, a global buffer). -/
 inductive BlockKind where
   | stack
@@ -596,7 +595,7 @@ structure Mem where
   /-- The running calls of functions with `noalias` parameters, innermost last
   (`ZigLean/Mem/Noalias.lean`). Empty in every program without one. -/
   noalias : Array NaScope := #[]
-  /-- The explicit oracle of arbitrary words (`arbitraryWord`, `--allocator-model translated`,
+  /-- The explicit oracle of arbitrary words (`arbitraryWord`,
   `docs/allocator-model.md`): query `k` (from 0, in execution order) returns `arbitrary[k]`,
   `0` past the end. `@returnAddress()` and an `undefined` pointer operand read it. Every finite
   run makes finitely many queries, so a theorem about every initial `Mem` holds for every
@@ -657,7 +656,7 @@ def tick : MemM Unit := modify fun m => { m with ticks := m.ticks + 1 }
 as `ret_addr`. -/
 def returnAddress : MemM (BitVec 64) := arbitraryWord
 
-/-- An `undefined` pointer operand (`--allocator-model translated`, e.g. the `ptr` of
+/-- An `undefined` pointer operand (e.g. the `ptr` of
 `std.heap.page_allocator`): a pointer without a block at a negative offset, which has no address
 (`addrIn`). `Ptr.isUndef` says what an operation does with it. An arbitrary but fixed address (the
 oracle word alone) would claim too much: each use of an LLVM `undef` may see another value, so a

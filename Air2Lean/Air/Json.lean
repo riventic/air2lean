@@ -145,8 +145,6 @@ structure RawFunc where
   projections : Array ConstProjection := #[]
   /-- `fn_types`: the signatures of the function types; empty in older exports. -/
   fnTypes : Array FnSig := #[]
-  /-- `--allocator-model` of this parse (`AllocatorModel`). -/
-  allocatorModel : AllocatorModel := .std
   /-- `--io-model` of this parse (`IoModel`). -/
   ioModel : IoModel := .std
   deriving BEq
@@ -201,8 +199,7 @@ def parseIntLit (fnName : String) (s : String) : Except String Int := do
     | some n => return (n : Int)
     | none => throw s!"{fnName}: not an integer literal: {s}"
 
-def parseTy (j : Json) (allocatorModel : AllocatorModel := .std) (ioModel : IoModel := .std) :
-    Except String Ty := do
+def parseTy (j : Json) (ioModel : IoModel := .std) : Except String Ty := do
   let k ← (← j.getObjVal? "k").getStr?
   match k with
   | "int" =>
@@ -233,8 +230,6 @@ def parseTy (j : Json) (allocatorModel : AllocatorModel := .std) (ioModel : IoMo
     return .optional child
   | "struct" =>
     let name ← (← j.getObjVal? "name").getStr?
-    -- `--allocator-model translated`: `mem.Allocator` is the ordinary struct `{ptr, vtable}`.
-    if name == "mem.Allocator" && allocatorModel == .std then return .allocator
     if name == "Thread" then return .thread
     -- `--io-model translated`: `Io`, `Io.Group` and `Io.Future(T)` are ordinary structs.
     if name == "Io" && ioModel == .std then return .io
@@ -691,9 +686,6 @@ partial def parseVal (fnName : String) (types : Array Ty) (j : Json) : Except St
         | .vector n _ => pure (n, #[])
         | .struct _ _ fs => pure (fs.size, fs.map (·.2))
         | .tuple fs => pure (fs.size, fs)
-        -- The hand-written allocator model has no value for the fields of a constant.
-        | .allocator => throw s!"{fnName}: a constant `std.mem.Allocator` has no value in the \
-            hand-written allocator model; use --allocator-model translated (docs/allocator-model.md)"
         | .io => throw s!"{fnName}: a constant `std.Io` has no value in the hand-written Io model; \
             use --io-model translated (docs/interfaces.md §std.Io)"
         | _ => throw s!"{fnName}: 'elems' constant of unexpected type {repr ty}"
@@ -722,7 +714,7 @@ partial def parseVal (fnName : String) (types : Array Ty) (j : Json) : Except St
       if let some k := optField ptrJ "unsupported" then
         let kind ← k.getStr?
         -- An integer address (`@ptrFromInt` at comptime): `off` is the address. `Check.lean`
-        -- rejects it exactly as `ptrOther` outside `--allocator-model translated`.
+        -- (`admitIntPtr`) rejects one that it does not admit exactly as `ptrOther`.
         if kind == "int" then
           if let some offJ := optField ptrJ "off" then
             if let .ok addr := offJ.getNat? then return .ptrInt tyId addr
@@ -943,8 +935,8 @@ def parseGlobal (fnName : String) (types : Array Ty) (j : Json) : Except String 
   return { name, ty, isConst := ← bool "const",
            threadlocal := ← bool "threadlocal", isExtern := ← bool "extern", init }
 
-/-- `--allocator-model translated` translates `ret_addr` (`Op.retAddr`): drop the exporter's
-`unsupported` marker on that one tag, recursively. Every other marker stays. -/
+/-- `ret_addr` is translated (`Op.retAddr`): drop the exporter's `unsupported` marker on that one
+tag, recursively. Every other marker stays. -/
 partial def admitRetAddr (body : Array RawInst) : Array RawInst :=
   body.map fun i =>
     { i with
@@ -1013,14 +1005,14 @@ partial def offsetPtrs (j : Json) (acc : Array (Nat × Nat) := #[]) : Array (Nat
 
 /-- Decode everything but the profile, given an already validated (or, for diagnostics, a
 placeholder) profile. -/
-def parseFuncWith (j : Json) (profile : BuildProfile) (allocatorModel : AllocatorModel := .std)
-    (ioModel : IoModel := .std) : Except String RawFunc := do
+def parseFuncWith (j : Json) (profile : BuildProfile) (ioModel : IoModel := .std) :
+    Except String RawFunc := do
   let (name, schema, zigVersion) ← parseHeader j
   -- Deny by default: every key of a current-schema file is in the schema table.
   if schema ≥ 12 then Schema.validate j |>.mapError fun e => s!"{name}: {e}"
   let j ← (ComptimeFields.erase j).mapError fun e => s!"{name}: {e}"
   let typesJ ← (← j.getObjVal? "types").getArr?
-  let types ← typesJ.mapM (parseTy · allocatorModel ioModel)
+  let types ← typesJ.mapM (parseTy · ioModel)
   let version? := ZigVersion.ofString? zigVersion
   -- Zig 0.17.0 removed the `i0` type; one in a 0.17.1 file is a malformed export.
   if let some v := version? then
@@ -1040,8 +1032,7 @@ def parseFuncWith (j : Json) (profile : BuildProfile) (allocatorModel : Allocato
       throw s!"{name}: noalias: {p} is not a parameter index in increasing order"
   let ret ← (← j.getObjVal? "ret").getNat?
   let bodyJ ← (← j.getObjVal? "body").getArr?
-  let body ← bodyJ.mapM (parseInst name types)
-  let body := if allocatorModel == .translated then admitRetAddr body else body
+  let body := admitRetAddr (← bodyJ.mapM (parseInst name types))
   let globalsJ ← match optField j "globals" with
     | some g => g.getArr?
     | none => pure #[]
@@ -1103,15 +1094,13 @@ def parseFuncWith (j : Json) (profile : BuildProfile) (allocatorModel : Allocato
     uncheckedIb
     projections
     fnTypes
-    allocatorModel
     ioModel
   }
 
-def parseFunc (j : Json) (allocatorModel : AllocatorModel := .std) (ioModel : IoModel := .std) :
-    Except String RawFunc := do
+def parseFunc (j : Json) (ioModel : IoModel := .std) : Except String RawFunc := do
   let (name, schema, zigVersion) ← parseHeader j
   let profile ← (BuildProfile.parse j schema zigVersion).mapError fun e => s!"{name}: {e}"
-  parseFuncWith j profile allocatorModel ioModel
+  parseFuncWith j profile ioModel
 
 /-- The file with every identity replaced by its module-qualified key, and its identity
 records (`Identity.rewrite`). -/
@@ -1120,15 +1109,13 @@ def identify (j : Json) : Except String (Json × Array Identity.Record) :=
     s!"{(j.getObjValAs? String "name").toOption.getD "AIR file"}: {e}"
 
 /-- `parseFunc` after every identity becomes its module-qualified key (`Identity.rewrite`). -/
-def parseIdentifiedFunc (j : Json) (allocatorModel : AllocatorModel := .std)
-    (ioModel : IoModel := .std) : Except String RawFunc := do
+def parseIdentifiedFunc (j : Json) (ioModel : IoModel := .std) : Except String RawFunc := do
   let (j, identities) ← identify j
-  return { ← parseFunc j allocatorModel ioModel with identities }
+  return { ← parseFunc j ioModel with identities }
 
 /-- Parse one `<fqn>.json` file's contents (`docs/air-json.md`). -/
-def parseFile (contents : String) (allocatorModel : AllocatorModel := .std)
-    (ioModel : IoModel := .std) : Except String RawFunc := do
-  parseIdentifiedFunc (← StrictJson.parse contents) allocatorModel ioModel
+def parseFile (contents : String) (ioModel : IoModel := .std) : Except String RawFunc := do
+  parseIdentifiedFunc (← StrictJson.parse contents) ioModel
 
 /-- The file of the compilation's error numbering beside the AIR files (`docs/air-json.md`
 §Error table, L10). -/

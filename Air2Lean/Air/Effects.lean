@@ -136,7 +136,7 @@ structure Effects where
   memoryOnly : Bool
   /-- A sync op: a concurrent function has it (`Func.syncLocally`). -/
   sync : Bool
-  /-- A step on state that other threads change and no race check covers: an allocator call or a
+  /-- A step on state that other threads change and no race check covers: a
   page mapping (`OsFn.shared`). A device access is one too, by the types of its operands
   (`Func.sharedStepAt`). A concurrent function runs it after a stop (`Zig.ConcM.shared`), and a
   function that concurrent code reaches is concurrent if it has one (`concFunctions`). -/
@@ -196,9 +196,9 @@ def switchValues (v : Val) (cases : Array SwitchCase) : Array Val :=
 def switchBodies (cases : Array SwitchCase) (elseBody : Array Inst) : Array (Array Inst) :=
   cases.map (·.body) ++ #[elseBody]
 
-/-- The classifier (module doc) under `--allocator-model mode` and `--io-model io` (which std
-calls are models). No wildcard arm: classify every new constructor here. -/
-def Op.effectsIn (mode : AllocatorModel) (op : Op) (io : IoModel := .std) : Effects :=
+/-- The classifier (module doc) under `--io-model io` (which std calls are models). No wildcard arm:
+classify every new constructor here. -/
+def Op.effectsIn (op : Op) (io : IoModel) : Effects :=
   match op with
   | .arg _ => .pure #[]
   | .arith _ _ a b | .div _ a b | .divFloat a b | .minMax _ a b | .withOverflow _ a b
@@ -250,9 +250,8 @@ def Op.effectsIn (mode : AllocatorModel) (op : Op) (io : IoModel := .std) : Effe
   | .call callee args =>
     let (memoryOnly, sync, shared, control) := match callee with
       | .func name noreturn .. =>
-        (modelledStdFn name mode io, (threadFn? name io).isSome || (osFn? name mode).any (·.sync),
-          (allocFn? name mode).isSome || (osFn? name mode).any (·.shared),
-          if noreturn then Control.exit else .next)
+        (modelledStdFn name io, (threadFn? name io).isSome || (osFn? name).any (·.sync),
+          (osFn? name).any (·.shared), if noreturn then Control.exit else .next)
       | _ => (false, false, false, .next)
     { Effects.pure (#[callee] ++ args) with cls := .call, memoryOnly, sync, shared, control }
   | .block body => .flow .control (.block body) #[]
@@ -280,14 +279,14 @@ def Op.effectsIn (mode : AllocatorModel) (op : Op) (io : IoModel := .std) : Effe
       cls := .asm, places := refs, access := refs.map (·, .asmStore)
       memoryOnly := op.isSpinHint, sync := op.isSpinHint }
 
-/-- `Op.effectsIn` of the default allocator model; every fact but `memoryOnly` of a call is the
-same in both models. -/
+/-- `Op.effectsIn` of the default Io model. The models differ only in a call's `memoryOnly` and
+`sync`. -/
 def Op.effects (op : Op) : Effects := op.effectsIn .std
 
 /-- A call's control projection is independent of unrelated memory and sync fields. -/
-theorem Op.call_control (mode : AllocatorModel) (name : String) (nr : Bool)
+theorem Op.call_control (io : IoModel) (name : String) (nr : Bool)
     (spawn : Option String) (args : Array Val) :
-    ((Op.call (.func name nr spawn) args).effectsIn mode).control =
+    ((Op.call (.func name nr spawn) args).effectsIn io).control =
       (if nr then Control.exit else Control.next) := by
   rfl
 
