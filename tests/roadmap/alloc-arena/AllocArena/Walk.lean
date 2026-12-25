@@ -18,6 +18,9 @@ open Zig Zig.FAssn
 /-- The nodes of the lists that the arena walks (`deinit`, `reset`, the search of `alloc`): whole nodes over the child allocator. -/
 abbrev listed (CI : ChildAlloc) : Ptr → ChildNode → Option Ptr → FAssn := node.WholeAt CI
 
+/-- What the lists' nodes hold together: the sum that `countListCapacity` adds up. -/
+abbrev room : List ChildNode → Nat := node.cap
+
 /-- **A node goes back to the child** by `free` of its whole block. -/
 theorem free_node {Tgt : Type} {CI : ChildAlloc} {vt : CVTable Tgt} (h : CAllocSpec vt CI.cctx CI.toFAllocInv)
     (s : Slice) (nd : ChildNode) (q : Option Ptr) (ra : BitVec 64) (hs : s.len.toNat = nd.sz) :

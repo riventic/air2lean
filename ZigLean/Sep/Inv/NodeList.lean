@@ -296,6 +296,11 @@ theorem chainC_seg {x : Option Ptr} {c : Nat} {r : Res} (h : Y.ChainC CI x c r) 
   rw [chain_seg] at h
   exact ⟨ns, h⟩
 
+/-- **The capacity of a segment to the list's end and a header fit in `2 ^ 63`** (`chain_cap_le`). -/
+@[fsym_facts] theorem facts_cap [Y.Lawful] (hh : Y.hdr ≤ 2 ^ 63) {ns : List ChildNode} {x : Option Ptr} :
+    MemFacts (listSeg (Y.WholeAt CI) x none ns) (Y.cap ns + Y.hdr ≤ 2 ^ 63) :=
+  chain_seg ▸ chain_cap_le hh
+
 variable (Y CI) in
 /-- **A list with a chosen node**: the nodes before the node `nd` at `B` (the last of them `p`), that node, open,
 and the nodes after it (the last of them `z`). -/
