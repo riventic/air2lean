@@ -19,6 +19,65 @@
       "command": "build-exe",
       "closure": ["rejected.*", "c.string.strcmp", "c.stdlib.bsearch", "c.wchar.wcschr"],
       "stop": ["debug.FullPanic((function 'defaultPanic')).*"]
+    },
+    {
+      "out": "air-order/{version}",
+      "source": "order_main.zig",
+      "filter": "order.,c.stdlib.,mem.,math.,sort.pdq.,sort.insertionContext,sort.heapContext,sort.siftDown,debug.assert",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux-musl", "-mcpu=baseline", "-lc"],
+      "command": "build-exe",
+      "closure": ["order.sort_case", "order.count_case", "order.find_case", "c.stdlib.qsort", "c.stdlib.qsort_r", "c.stdlib.bsearch"],
+      "stop": ["debug.FullPanic((function 'defaultPanic')).*"]
+    },
+    {
+      "out": "air-fnptr/{version}/x86_64-linux",
+      "source": "fnptr.zig",
+      "filter": "fnptr.,fnptr_lib.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air-fnptr/{version}/x86_64-linux",
+      "source": "fnptr.zig",
+      "filter": "fnptr.apply_case,fnptr.one,fnptr.two,fnptr.other_case,fnptr.orZero,fnptr.at_case,fnptr.aligned,fnptr.pick,fnptr.nest_case,fnptr.withHalf,fnptr.withNull,fnptr.get_case,fnptr.same_case,fnptr.plus,fnptr.minus,fnptr.ops_case,fnptr.neg,fnptr_lib.lib_apply,fnptr_lib.lib_at,fnptr_lib.lib_pick,fnptr_lib.lib_nest,fnptr_lib.half,fnptr_lib.lib_get,fnptr_lib.next,fnptr_lib.lib_same,fnptr_lib.lib_ops",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air-fnptr/{version}/aarch64-macos",
+      "source": "fnptr.zig",
+      "filter": "fnptr.,fnptr_lib.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos"]
+    },
+    {
+      "out": "air-fnptr/{version}/aarch64-macos",
+      "source": "fnptr.zig",
+      "filter": "fnptr.apply_case,fnptr.one,fnptr.two,fnptr.other_case,fnptr.orZero,fnptr.at_case,fnptr.aligned,fnptr.pick,fnptr.nest_case,fnptr.withHalf,fnptr.withNull,fnptr.get_case,fnptr.same_case,fnptr.plus,fnptr.minus,fnptr.ops_case,fnptr.neg,fnptr_lib.lib_apply,fnptr_lib.lib_at,fnptr_lib.lib_pick,fnptr_lib.lib_nest,fnptr_lib.half,fnptr_lib.lib_get,fnptr_lib.next,fnptr_lib.lib_same,fnptr_lib.lib_ops",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos"]
+    },
+    {
+      "out": "air-fnptr/{version}/wasm32-wasi",
+      "source": "fnptr.zig",
+      "filter": "fnptr.,fnptr_lib.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-wasi"]
+    },
+    {
+      "out": "air-fnptr/{version}/wasm32-wasi",
+      "source": "fnptr.zig",
+      "filter": "fnptr.apply_case,fnptr.one,fnptr.two,fnptr.other_case,fnptr.orZero,fnptr.at_case,fnptr.aligned,fnptr.pick,fnptr.nest_case,fnptr.withHalf,fnptr.withNull,fnptr.get_case,fnptr.same_case,fnptr.plus,fnptr.minus,fnptr.ops_case,fnptr.neg,fnptr_lib.lib_apply,fnptr_lib.lib_at,fnptr_lib.lib_pick,fnptr_lib.lib_nest,fnptr_lib.half,fnptr_lib.lib_get,fnptr_lib.next,fnptr_lib.lib_same,fnptr_lib.lib_ops",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-wasi"]
+    },
+    {
+      "out": "air-fnptr-reject/{version}",
+      "source": "fnptr_reject.zig",
+      "filter": "fnptr_reject.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     }
   ]
 }

@@ -5656,9 +5656,9 @@ private def externFnConversions (f : Func) (ext : ExternDecl) (definition : Func
     Array FnConversion :=
   let conversion (position : String) : Option (String × String) → Option FnConversion :=
     Option.map fun (src, dst) => { src, dst, caller := f.name, ext, position }
-  (conversion "result" (abiFnTys? definition f definition.ret ext.ret)).toArray ++
+  (conversion "its result" (abiFnTys? definition f definition.ret ext.ret)).toArray ++
     (ext.params.zip definition.params).zipIdx.filterMap fun ((x, y), k) =>
-      conversion s!"parameter {k}" (abiFnTys? f definition x y)
+      conversion s!"its parameter {k}" (abiFnTys? f definition x y)
 
 /-- The function types to which the conversions in `convs` take a pointer of the function type
 `src`, each with the first conversion of a shortest path. -/
@@ -5749,10 +5749,10 @@ private def convertCallbacks (funcs : Array Func) (convs : Array FnConversion) :
           let known := calls.getD n #[]
           if (AbiCall.of? known g (some via)).isNone then calls := calls.insert n (known.push call)
           convs := convs ++ nested.map fun (src, dst, position) =>
-            { first with src, dst, position := s!"{position} of '{g}', called as '{via}'" }
+            { first with src, dst, position := s!"the {position} of '{g}' (called as '{via}')" }
         | .error why =>
           unbound := unbound.push (first.caller, externUnbound first.caller first.ext
-            s!"converts the function pointer of its {first.position} from '{tn}' to '{via}', and \
+            s!"converts the function pointer of {first.position} from '{tn}' to '{via}', and \
               the call of that type in '{f.name}' (inst {i.id}) can reach '{g}': {why} \
               (docs/c-frontend.md §libc boundary)")
   let out := funcs.zipIdx.map fun (f, n) => match calls[n]? with
