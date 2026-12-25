@@ -1,10 +1,11 @@
 # The futex slots of `Io.Threaded`
 
 `iothreaded.zig` reaches std's own implementations of `futexWaitUncancelable`, `futexWait` and
-`futexWake`, the functions that `Io.Threaded`'s vtable holds, and has a closed client of them,
-`threadedCounter`. They translate under `--io-model translated` for 0.16.0 and 0.17.1 on
+`futexWake`, the functions that `Io.Threaded`'s vtable holds, and has two closed clients of them,
+`threadedCounter` (`Io.Mutex`) and `threadedTwice` (`Io.Event.wait`, which a cancelation request can
+end). They translate under `--io-model translated` for 0.16.0 and 0.17.1 on
 x86_64-linux and aarch64-macos, down to the OS futex (OSF-01, OSF-02). The exports stop at
-`Io.Threaded.random` and `randomSecure`, which other slots reach and no futex path does.
+functions that other slots reach and no futex path does (`exports.json`).
 
 The contract of these slots is `IoFutexImpl`
 ([interfaces.md](../../../docs/interfaces.md#stdio)). The translated functions are an instance:
@@ -14,12 +15,13 @@ The contract of these slots is `IoFutexImpl`
 | `Syscall.lean` | `Syscall.start` and `finish` are the library's registration code (`SyscallCode`) |
 | `Linux.lean`, `Macos.lean` | the target's futex functions are the library's futex code, so `futex : IoFutexImpl` |
 | `Client.lean` | `threadedCounter` gives 4 under every schedule, and no schedule gives an error other than a stack overflow |
+| `Twice.lean` | `threadedTwice` gives 36 under every schedule, and no schedule gives an error other than a stack overflow; who is ready for its cancelable waits |
 | `Cancel.lean`, `Sched.lean` | why the contract asks for what it does, and who establishes it |
 
 The six rules are proved once in the library, for every version and OS
 (`ZigLean/Sep/Std/ThreadedFutex.lean`, `ThreadedFutexCode.impl`). The files here only show that the
-translation is that code, with one text for both versions. `Client.lean`, `Cancel.lean`, `Sched.lean`
-and `Syscall.lean` are one text for all four translations: `check.sh` compiles the target's file as
+translation is that code, with one text for both versions. `Client.lean`, `Twice.lean`, `Cancel.lean`,
+`Sched.lean` and `Syscall.lean` are one text for all four translations: `check.sh` compiles the target's file as
 `IoThreaded.Futex`.
 
 ## Why the contract asks for what it does
@@ -28,7 +30,9 @@ Each is a theorem about the translated code:
 
 * `Ready` (the cancelable wait): the wait reads the `threadlocal` `Thread.current`, and is safe for no
   protocol where it is undefined (`Cancel.wait_not_safe`). The main thread and every thread of
-  `std.Thread` start with it `null` (`Cancel.main_ready`, `Cancel.thread_ready`).
+  `std.Thread` start with it `null` (`Cancel.main_ready`, `Cancel.thread_ready`). A client keeps the
+  variable in the waiting thread's part, and is then ready at every state of its protocol
+  (`Twice.wait_ok`); a part with no memory is never ready (`Twice.plain_not_ready`).
 * `FutexCompare` (the waits without a lock): the kernel's compare is an atomic load. Where another
   thread concurrently accessed a larger atomic location over the word, it is a racing mixed-size
   access (`.unspecified`; `Sched.wait_not_safe`, `Sched.no_compare`).
@@ -50,7 +54,7 @@ request: the contract does not promise that a request is delivered.
   `Thread.current` points to a shared record, and the cancelable wait changes its status word. That is
   no step on the thread's part, so the contract does not cover it (engine-ledger row
   `s6-futex-hand-rows`).
-* `threadedCounter` keeps its `Io.Threaded` in a global array of words. The translator rejects a global
+* Both clients keep their `Io.Threaded` in a global array of words. The translator rejects a global
   `Io.Threaded`: its start value has an allocator constant or undefined parts, and a pointer to it
   escapes into a global with an error value. The futex functions read no field of it.
 

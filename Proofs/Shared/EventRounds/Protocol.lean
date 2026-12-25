@@ -1,4 +1,3 @@
-import ZigLean
 import ZigLean.Sep.Sync.Mutex
 import ZigLean.Sep.Sync.Event
 import ZigLean.Sep.Thread.ThreadFacts
@@ -6,7 +5,7 @@ import ZigLean.Sep.Sync.LockTls
 import ZigLean.Conc.Share
 
 /-!
-# The protocol of `event_reuse.twice`: one event, two rounds
+# The protocol of a client `twice`: one event, two rounds
 
 `main` stores a `Box` (at `sPtr`: an `Io.Mutex` at 0, an `Io.Event` at 4, the value at 8), spawns a
 task and waits on the event; it reads the value (3), **resets the event**, checks that it is not
@@ -14,8 +13,11 @@ set, spawns a second task, waits on the same event and reads 6; then it joins bo
 adds 3 to the value under the mutex and sets the event. This file is the protocol, as a client of
 the contracts of the mutex (`MutexImpl`) and the event (`EventImpl`).
 
-- **Ghost values** (`Gh = FLG × X`): the lock's part and `X`: the thread's place (`Ph`) and its
-  place in the event's code (`e`).
+- **Ghost values** (`Gh = FLG × X`): the lock's part and `X`: the thread's place (`Ph`), its place in
+  the event's code (`e`) and its instances of the program's `threadlocal` globals (`tls`).
+- **The threads' records** (`Shape`) list these instances, and `main`'s are the program's
+  (`TlsSite.tls`), so an implementation that keeps state of a thread in one finds it at every state of
+  the protocol (`Shape.tls_main`, `Shape.tls_task`).
 - **The event** `E`: `main` may wait (`wx`), a task at `st` may set (`sx`), and `main` at `rs` may
   reset (`rx`). The word is in the protocol's rest (`st.Rest`).
 - **Rounds** (`Facts`): `main`'s place says which round it is (`Ph.two`), and so which task sets the
@@ -204,7 +206,8 @@ theorem late (h : Shape Y m) (hu : (Y 2).ph.isTask = true) : (Y 0).ph.late = tru
   · exact a
 
 theorem congr {Y' : ThreadId → X} {m' : Mem} (h : Shape Y m) (hth : m'.threads = m.threads)
-    (hp : ∀ u, (Y' u).ph = (Y u).ph) (ht : ∀ u, (Y' u).tls = (Y u).tls) (he : ∀ u, Y u = {} → Y' u = {}) : Shape Y' m' := by
+    (hp : ∀ u, (Y' u).ph = (Y u).ph) (ht : ∀ u, (Y' u).tls = (Y u).tls)
+    (he : ∀ u, Y u = {} → Y' u = {}) : Shape Y' m' := by
   obtain ⟨h0, hm, h3, hc⟩ := h
   refine ⟨by rw [hth]; exact h0, by rw [hp]; exact hm, fun u hu => he u (h3 u hu), ?_⟩
   rw [hth, hp 0, hp 1, hp 2, ht 1, ht 2]
@@ -260,7 +263,8 @@ theorem tls_main (h : Shape Y m) : m.tlsOf 0 = TlsSite.tls := by unfold Mem.tlsO
 theorem tls_task (h : Shape Y m) {t : ThreadId} (ht : (Y t).ph.isTask = true) :
     m.tlsOf t = (Y t).tls := by
   unfold Mem.tlsOf
-  rcases h.task ht with rfl | rfl <;> rcases h.2.2.2 with ⟨-, -, a, b⟩ | ⟨-, -, a, -, b⟩ | ⟨-, -, -, -, a, b⟩
+  rcases h.task ht with rfl | rfl <;>
+    rcases h.2.2.2 with ⟨-, -, a, b⟩ | ⟨-, -, a, -, b⟩ | ⟨-, -, -, -, a, b⟩
   · rw [a] at ht; cases ht
   · rw [a]; rfl
   · rw [a]; rfl

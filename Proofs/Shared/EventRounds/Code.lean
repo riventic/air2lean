@@ -4,8 +4,8 @@ import ZigLean.Sep.Fsym.AutoWP
 /-!
 # The client `twice` of an event, once for every translation and every implementation
 
-`twice` waits on an event, resets it and waits on it again (`event_reuse.zig`): `main` spawns a task that
-adds 3 to a value under a mutex and sets the event, waits and reads the value, and does both again.
+`twice` waits on an event, resets it and waits on it again (`event_reuse.zig`): `main` spawns a task
+that adds 3 to a value under a mutex and sets the event, waits and reads the value, and does both again.
 `TwiceCode` is its generated code: the names of a translation with their equations over the normal
 forms `addOf`, `nextOf` and `mainOf`, and the sync objects as their contracts (`MutexImpl`,
 `EventImpl`). `run_spec` and `run_safe` are stated once: the result is 36 under every schedule, and no
@@ -289,7 +289,8 @@ theorem task_wp {u : ThreadId} (hu : 0 < u) (G : ThreadId → Gh) (m : Mem) (d :
   intro htls
   cases tls with
   | nil =>
-    exact WP.map (WP.mono (fun _ _ _ _ h => hend hp h.2) (K.add_wp io hgv G m d (Res.plain_of hp) hi hu12 hc))
+    exact WP.map (WP.mono (fun _ _ _ _ h => hend hp h.2)
+      (K.add_wp io hgv G m d (Res.plain_of hp) hi hu12 hc))
   | cons x tls =>
     refine WP.bind (hF.wp_tlsEnter (R := plain) rfl htls (g := gO rp { ph := .lk }) (nofun) hp hc hi
       fun ids m₁ r hr hc₁ hi₁ => WP.bind (WP.map (WP.mono (fun _ G₂ m₂ _ h => ?_)
@@ -343,7 +344,8 @@ theorem next_wp {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hK : timed R
   clear hw hi hK
   have hpl := timed_plain hK'
   refine WP.mono (Q := fun r G' m' _ => r = BitVec.ofNat 32 q₁.val ∧ m'.current = 0 ∧
-    (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') (fun _ _ _ _ h => ⟨h.1, h.2.1, rM', hK', h.2.2⟩) ?_
+    (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m')
+    (fun _ _ _ _ h => ⟨h.1, h.2.1, rM', hK', h.2.2⟩) ?_
   clear hK'
   fsym [WP.liftMem_pure (projI (taskOf := K.taskOf io) _ _) rfl,
     wp_isSetT (taskOf := K.taskOf io) K.Ev rfl ha, K.asrt_true,

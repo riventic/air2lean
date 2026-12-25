@@ -276,8 +276,9 @@ implementation has it as a hypothesis on `F`. Every wait may also return without
 its translated slots prove all six rules on Linux and macOS, for 0.16.0 and 0.17.1, down to the OS futex
 (OSF-01, OSF-02). It is `Ready` for a thread that it did not start, whose `Thread.current` is `null`:
 the main thread from the program's start (`SyscallCode.ready_main`) and a thread of `std.Thread` from
-std's start code (`SyscallCode.ready_of_tlsEnter`). `tests/roadmap/io-threaded` has the instances and a
-closed client, `threadedCounter`: std's `Io.Mutex` over `Io.Threaded`'s vtable, with no `Io` left open.
+std's start code (`SyscallCode.ready_of_tlsEnter`). `tests/roadmap/io-threaded` has the instances and two
+closed clients over `Io.Threaded`'s vtable, with no `Io` left open: `threadedCounter`, with std's
+`Io.Mutex`, and `threadedTwice`, whose `main` waits with the cancelable `Io.Event.wait`.
 
 Clients are proved once for every `F : IoFutexImpl Tgt`: the code structures `IoMutexCode`,
 `IoEventCode` and `IoCondCode`, the rules `FLock.wp_waitOn`/`wp_wakeOn`, `FEvent.wp_wait`/`wp_wake`
@@ -287,11 +288,17 @@ tests show that the contract does not give more: `Cancel.completed_not_provable`
 ignores `error.Canceled`) and `Cancel.Spurious.spurious_not_provable` (a client that assumes no
 spurious return) are refuted for some implementation.
 
-Today only the hand model meets the readiness hypothesis of these clients: `ReadyTask`, and `ReadyMain`
-in `tests/roadmap/cond-cancel`, `cond-timeout` and `event-reuse`. `Io.Threaded` does not, because
-`SyscallCode.Ready` needs the thread's instance of `Thread.current` and its cell in the thread's part,
-and the protocols of these clients have threads without `threadlocal` instances
-([ledger row `s6-futex-hand-rows`](engine-ledger.md#row-s6-futex-hand-rows), OPEN IN E3 (2)).
+**A client that `Io.Threaded` can serve carries two things in its protocol**: a resource `R` of any kind
+in the part of the waiting thread, and the `threadlocal` instances that each thread's record lists.
+`Proofs/Shared/EventRounds` has both (`TwiceCode`): `R` is what the wait's implementation keeps
+(`EventTimedImpl.clock`), and `Shape` gives the instances (`Shape.tls_main`, `Shape.tls_task`), which a
+task makes and frees (`ConcM.withTls`). It names no implementation. For `Io.Threaded`, `R` is the cell of
+`Thread.current` (`idleCell`), and `SyscallCode.ready_of_main` gives `Ready` at every state.
+
+Today only the hand model meets the readiness hypothesis of `Proofs/Models/Cancel` (`ReadyTask`) and of
+`tests/roadmap/cond-cancel` and `cond-timeout` (`ReadyMain`): their protocols have threads without
+`threadlocal` instances ([ledger row `s6-futex-hand-rows`](engine-ledger.md#row-s6-futex-hand-rows),
+OPEN IN E3 (2)).
 
 **Over a vtable** (`--io-model translated`, `ZigLean/Sep/Sync/IoSlots.lean`). std's wrappers read
 the slot and call the function it holds. `F.Slots S fw fk` says that the functions `fw` and `fk` in
@@ -358,7 +365,8 @@ The client is `handoff` of `tests/roadmap/cond-timeout`.
 (`ZigLean/Sep/Sync/Event.lean`, **Rounds**). Its caller shows that no other thread may still access
 the word and that the last write happened before it (`FEvent.MayReset`); a setter of the old round
 may still be at its wake. The role `FEvent.rx` says who may reset. By default nobody may, so a
-client that never resets keeps its proof. The client is `twice` of `tests/roadmap/event-reuse`.
+client that never resets keeps its proof. The client is `TwiceCode` (`Proofs/Shared/EventRounds`), with
+the instances `twice` of `tests/roadmap/event-reuse` and `threadedTwice` of `tests/roadmap/io-threaded`.
 
 **The event wait with a timeout** (`EventTimedImpl`, `ZigLean/Sep/Sync/EventTimed.lean`) is an extension
 of `EventImpl`. `waitTimeout` returns with the waiter out of the event: with `ok` as after `wait`, or

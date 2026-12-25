@@ -3,7 +3,7 @@ import Proofs.Shared.Handoff.Ops
 import ZigLean.Sep.Sync.EventTimed
 
 /-!
-# The operations of `event_reuse.twice`, from the contracts
+# The operations of an event's two rounds, from the contracts
 
 Each lemma is one call of the program as the contract's rule at the protocol's places: the mutex
 (`MutexImpl.lock_wp`, `unlock_wp`), the holder's steps on the value (`U_hold`), and the event

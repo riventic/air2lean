@@ -79,8 +79,7 @@ for v in 0.17.1 0.16.0; do
   "$translator" "$here/air/$v" -o "$root/EventReuse/Gen.lean" --namespace EventReuse \
     --prefix event_reuse. --profile abi64-le-v1 \
     --model-registry tests/roadmap/io-open/registry-futex.json --io-model translated
-  cp "$here"/EventReuse/{Protocol,Steps,Ops}.lean "$root/EventReuse/"
-  for module in Gen Protocol Steps Ops; do build "$module"; done
+  build Gen
   proofs Spec Client
   if [ "$v" = 0.17.1 ]; then
     proofs Timed TimedClient Runs TimedRuns

@@ -6,12 +6,12 @@ import ZigLean.Sep.Sync.LockSteps
 import ZigLean.Sep.Sync.WordNewest
 
 /-!
-# The steps of `event_reuse.twice`'s protocol
+# The steps of the protocol of an event's two rounds
 
 `main`'s start (`inv_of_box`), and the client's own ghost steps: a thread moves to its next place at
 the same memory (`inv_move`), `main` spawns (`inv_spawnK`) and joins (`wp_join1`, `wp_join2`), a task
-registers its `threadlocal` instances (`inv_setTls`) and ends (`inv_fin`, `inv_end`). Each shows the places' shape and the event's rounds (`Facts`) after it. The sync
-objects' operations are in `Ops.lean`.
+registers its `threadlocal` instances (`inv_setTls`) and ends (`inv_fin`, `inv_end`). Each shows the places' shape
+and the event's rounds (`Facts`) after it. The sync objects' operations are in `Ops.lean`.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn

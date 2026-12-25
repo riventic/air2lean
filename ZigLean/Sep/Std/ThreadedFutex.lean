@@ -17,14 +17,31 @@ futex (OSF-01, OSF-02). A program shows only that its translation is the code
   (`stackPre`), a wake an unmetered part for the macOS loop (`payUnmetered`).
 * `Ready`: the calling thread is not registered with `Io.Threaded` (`SyscallCode.Ready`). Std's
   start of a thread establishes it (`SyscallCode.ready_of_tlsEnter`), and the start memory of the
-  program for the main thread (`SyscallCode.ready_main`). No cancelation request
-  reaches such a thread, so none is pending (`Pending`), and the cancelable wait returns `ok`.
+  program for the main thread (`SyscallCode.ready_main`, and `ready_of_main` in every later state).
+  No cancelation request reaches such a thread, so none is pending (`Pending`), and the cancelable wait
+  returns `ok`.
 * `ThreadedFutexCode.cancelWord`: the cancelable wait at a word next to a lock.
 -/
 
 namespace Zig
 
 open Conc Proto FAssn
+
+/-- **The main thread is unregistered** in every state where its record lists the globals themselves
+as its `threadlocal` instances (`Mem.mainTls`) and its part has a `Thread.current` that is `null`. -/
+theorem SyscallCode.ready_of_main {Tgt : Type} (S : SyscallCode Tgt) {m : Mem} {keys : Array BlockId}
+    (hm : m.tlsOf 0 = keys.map fun k => (k, k)) (hk : S.key ∈ keys) {r : Res}
+    (h : idleCell S.key r) : S.Ready 0 r m := by
+  refine ⟨S.key, ?_, h⟩
+  rw [Mem.tlsInstance_toList, hm]
+  obtain ⟨⟨k, k'⟩, hf⟩ := Option.isSome_iff_exists.mp (List.find?_isSome
+    (xs := (keys.map fun k => (k, k)).toList) (p := (·.1 == S.key)) |>.mpr
+    ⟨(S.key, S.key), by simpa using hk, beq_self_eq_true S.key⟩)
+  rw [hf]
+  have h₁ := List.find?_some hf
+  obtain ⟨x, -, hx⟩ := Array.mem_map.mp (Array.mem_toList_iff.mp (List.mem_of_find?_eq_some hf))
+  cases hx
+  exact congrArg some (eq_of_beq h₁)
 
 /-- **The main thread starts unregistered**: the program's start memory has its `Thread.current`,
 which is `null`, for `main`'s part (`FOwned.start_globals_own`), and with it in its part the thread
@@ -34,18 +51,10 @@ theorem SyscallCode.ready_main {Tgt : Type} (S : SyscallCode Tgt) {σ : Placemen
     (hj : gs[S.key]? = some (Enc.encode (none : Option Ptr), 8, .global)) {keys : Array BlockId}
     (hk : S.key ∈ keys) : (Mem.ofGlobals σ gs).Has (idleCell S.key) ∧
       ∀ r, idleCell S.key r → S.Ready 0 r ((Mem.ofGlobals σ gs).mainTls keys) := by
-  refine ⟨(Mem.Has.of_global hK0 hj (LawfulEnc.size_encode _) (LawfulEnc.decode_encode _) (by decide)
+  exact ⟨(Mem.Has.of_global hK0 hj (LawfulEnc.size_encode _) (LawfulEnc.decode_encode _) (by decide)
     (by decide)).mono fun r h => ⟨r, rnil, fun _ => .inr rfl, (rsum_rnil r).symm, h, trivial⟩,
-    fun r h => ⟨S.key, ?_, h⟩⟩
-  rw [Mem.tlsInstance_toList, Mem.mainTls, Mem.tlsOf_setTls _ _ _ _ (by simp), ite_eq_left rfl]
-  obtain ⟨⟨k, k'⟩, hf⟩ := Option.isSome_iff_exists.mp (List.find?_isSome
-    (xs := (keys.map fun k => (k, k)).toList) (p := (·.1 == S.key)) |>.mpr
-    ⟨(S.key, S.key), by simpa using hk, beq_self_eq_true S.key⟩)
-  rw [hf]
-  have h₁ := List.find?_some hf
-  obtain ⟨x, -, hx⟩ := Array.mem_map.mp (Array.mem_toList_iff.mp (List.mem_of_find?_eq_some hf))
-  cases hx
-  exact congrArg some (eq_of_beq h₁)
+    fun r h => S.ready_of_main (by rw [Mem.mainTls, Mem.tlsOf_setTls _ _ _ _ (by simp),
+      ite_eq_left rfl]) hk h⟩
 
 /-- **std's futex wake** in a program's generated code: its target's code. -/
 inductive FutexWakeCode (Tgt : Type) where
