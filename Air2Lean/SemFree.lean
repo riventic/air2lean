@@ -264,7 +264,7 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
       | rfl
       | simp only [evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, castPtr, ptrOperand,
         fieldBaseOperand,
-          sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, laneOf?,
+          sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, overflowOf, laneOf?,
           laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, operand_off h f, operandTy_off h, hf]
       | simp only [evalMem, evalPure]
 
