@@ -296,7 +296,8 @@ class NoOpMutation(unittest.TestCase):
     PAIRS = (('gen_file', 'gen_backup'), ('options_gen', 'options_backup'), ('variants_gen', 'variants_backup'),
              ('layout_gen', 'layout_backup'), ('slices_gen', 'slices_backup'), ('basic_lean', 'basic_backup'),
              ('lemmas_lean', 'lemmas_backup'), ('round_lean', 'round_backup'), ('mem_lean', 'mem_backup'),
-             ('enc_lean', 'enc_backup'), ('alloc_lean', 'alloc_backup'), ('asm_zig', 'asm_backup'),
+             ('enc_lean', 'enc_backup'), ('lists_gen', 'lists_backup'),
+             ('lists_environment', 'lists_environment_backup'), ('asm_zig', 'asm_backup'),
              ('vec_lean', 'vec_backup'), ('thread_lean', 'thread_backup'), ('sched_lean', 'sched_backup'),
              ('allowed_lean', 'allowed_backup'))
 

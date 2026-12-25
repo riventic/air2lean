@@ -149,7 +149,7 @@ if [ "${1:-}" = --example ]; then
     exit 1
   fi
   # examples/<ex>/closure, if present: keep only what these roots reach, one per line.
-  python3 -B scripts/fixture-exports.py example-closure "$air_dir" "$ex"
+  [ ! -f "examples/$ex/closure" ] || python3 -B scripts/fixture-exports.py example-closure "$air_dir" "$ex"
   if [ -n "${AIR2LEAN_OUT_DIR:-}" ]; then
     mkdir -p "$AIR2LEAN_OUT_DIR/$ex"
     cp "$air_dir"/*.json "$AIR2LEAN_OUT_DIR/$ex/"

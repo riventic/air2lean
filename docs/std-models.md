@@ -293,6 +293,8 @@ python3 -B tests/roadmap/model-inclusion/inclusion.py validate   # CI: no toolch
 
 One name prefix per line. `scripts/check.sh` writes the AIR of every function whose name starts with `<ex>.` or with one of these prefixes (`ZIG_AIR_JSON_FILTER`, a comma list). A prefix names the instance: `array_list.Aligned(u32,null).` translates the `ArrayListUnmanaged(u32)` methods, and not the instances that std's own debug code uses. `examples/<ex>/filter-<version>` adds prefixes for one Zig version only: 0.17.1's `ArrayListUnmanaged` calls `debug.SafetyLock` (its new `pointer_stability` field), which 0.16.0's std debug code also has but the 0.16.0 translation does not call.
 
+`examples/<ex>/closure`, if present, narrows that export: one root per line (a function name, or a name prefix ending in `*`), and only the functions the roots reach stay in it, without the error table, whose numbers differ by host (a program that needs it is then rejected; `keep_example_closure` in `scripts/fixture-exports.py`; `check.sh`, `run-translations.py` and the fixture exports all use it). `examples/lists/closure` names the example's own functions, so the open translation does not carry std functions that match a prefix but that no example function calls.
+
 ## Allocator model
 
 This section is the default `--allocator-model std`. Under `--allocator-model translated`
