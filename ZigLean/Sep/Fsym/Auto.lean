@@ -5757,7 +5757,9 @@ where
     let t ← instantiateMVars (← g.getType)
     let r ← Simp.mkCongr (← Simp.mkCongrArg t.appFn!.appFn! (rx?.getD { expr := x }))
       (ry?.getD { expr := y })
-    proveEqGoal (← applySimpResultToTarget g t r) depth (fuel - 1)
+    let s ← saveState
+    if ← proveEqGoal (← applySimpResultToTarget g t r) depth (fuel - 1) then return true
+    s.restore; return false
 
 def proveEq (x y : Expr) : TacticM (Option Expr) := do
   if x == y then return some (← mkEqRefl x)
@@ -7387,12 +7389,12 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
     -- atoms left over that a drop lemma forgets (`@[fsym_drop]`: knowledge, claims)
     if frames.isEmpty then
       let drops := fsymDropExt.getState (← getEnv)
+      let known ← getMVars (sepOf st.ats)
       let mut i := 0
       while i < st.ats.size do
         if used.contains i then i := i + 1; continue
         let x := st.ats[i]!
         let rest := st.ats.eraseIdx! i
-        let known ← getMVars (← instantiateMVars (sepOf st.ats))
         let mut h? := none
         for dn in drops do
           let s' ← saveState

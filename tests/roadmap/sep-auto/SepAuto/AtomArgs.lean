@@ -9,6 +9,9 @@ The stores of `counted.pairAt`'s body (`acc[0] += 1; acc[1] += 2`) leave the arr
 `∃ w₀ w₁, … ⋆ up (arr p [w₀, w₁])`. The planner matches the pattern's list constructors against
 the value's head normal form (`matchArgs`), so `?w₀ := x` and `?w₁ := y`; the match itself is
 proved (`proveEq`) and checked by the kernel.
+
+Then items of literal collections, which match by their normal forms, and the atoms next to one that
+matched up to an equation, which are dropped or framed as without it.
 -/
 
 namespace SepAuto.AtomArgs
