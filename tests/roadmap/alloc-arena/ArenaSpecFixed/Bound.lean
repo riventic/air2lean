@@ -1,0 +1,81 @@
+import ArenaSpecFixed.Retain
+import ZigLean.Conc.RunResult
+
+/-!
+# `ArenaSpecFixed`: the request that the patched `alloc` cannot take (kernel-checked)
+
+The patch makes `alloc`'s size arithmetic fail instead of panicking, but for one length per alignment:
+the guard lets `n + alignment = 2 ^ 64` pass, and the fast path computes `n + alignment - 1` from the
+left, with an overflow check. So an arena with a node panics on `alloc(2 ^ 64 - 2 ^ k, 2 ^ k)`, and no
+`FAllocSpec` of it whose `fits` takes every request holds after `init` (`not_fits_all`). The arena's
+`fits` leaves out exactly these requests (`Zig.nodeFits`, `alloc_ct`); a larger one returns `null`.
+-/
+
+namespace AllocArena.ArenaSpecFixed.Bound
+
+open Zig Zig.FAssn AllocArena.ArenaFixedLinux
+
+/-- The patched arena's four entries. -/
+def vt : CVTable Tgt where
+  alloc c n k ra := heap_ArenaAllocator_alloc c n (al k) ra
+  resize c s k n ra := heap_ArenaAllocator_resize c s (al k) n ra
+  remap c s k n ra := heap_ArenaAllocator_remap c s (al k) n ra
+  free c s k ra := heap_ArenaAllocator_free c s (al k) ra
+
+/-- A `FixedBufferAllocator` over the 256-byte global `small` and an arena over it, on the stack. -/
+def setup : MemM Ptr := do
+  let fba ← allocStack 24 8
+  let arena ← allocStack 32 8
+  store (α := heap_FixedBufferAllocator) 8 fba (← heap_FixedBufferAllocator_init ⟨⟨some 0, 0⟩, 256⟩)
+  store (α := heap_ArenaAllocator) 8 arena (← heap_ArenaAllocator_init (← heap_FixedBufferAllocator_allocator fba))
+  pure arena
+
+/-- The memory after `setup` from the program start. -/
+def mInit : Mem := match (setup.run (mem0 .fresh #[])).run with
+  | some (.ok (_, m)) => m
+  | _ => default
+
+/-- The arena that `setup` made. -/
+def arena : Ptr := match (setup.run (mem0 .fresh #[])).run with
+  | some (.ok (p, _)) => p
+  | _ => default
+
+theorem mInit_fseq : mInit.FSeq := by decide +kernel
+
+/-- `alloc` of 8 bytes (the arena gets a node), then of `n` bytes, both at alignment `1`. -/
+def client (n : BitVec 64) : ConcM Tgt (Option Ptr) := do
+  let _ ← vt.alloc arena 8 0 0
+  vt.alloc arena n 0 0
+
+set_option maxHeartbeats 1000000 in
+set_option maxRecDepth 100000 in
+/-- **The run overflows** at `n = 2 ^ 64 - 1`: the fast path's checked `n + 1`. -/
+theorem client_overflow :
+    Witness.errOf ((Sched.soloRun 1000 (client 0xFFFFFFFFFFFFFFFF)).run mInit) = some .overflow := by
+  unfold client vt
+  iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+set_option maxRecDepth 20000 in
+/-- **No specification of the patched arena takes every request**: for every invariant `I` with
+`CAllocSpec vt arena I` whose `fits` admits 8 and `2 ^ 64 - 1` bytes, `I.own` and two fees do not hold in
+the memory right after `init`, with any frame. -/
+theorem not_fits_all (I : FAllocInv) (h : CAllocSpec vt arena I) (h8 : I.fits 8 0)
+    (hmax : I.fits (2 ^ 64 - 1) 0) :
+    ¬ ∃ φ₁ φ₂ r rF, Holds mInit r rF ∧ (I.own ⋆ (I.fee φ₁ ⋆ I.fee φ₂)) r := by
+  rintro ⟨φ₁, φ₂, r, rF, hh, ho⟩
+  have hct : CTriple (I.own ⋆ (I.fee φ₁ ⋆ I.fee φ₂)) (client 0xFFFFFFFFFFFFFFFF) (fun _ _ => True) := by
+    refine CTriple.pre (CTriple.bind ((h.alloc 8 0 0 φ₁ (by decide) (by decide) h8).frame (R := I.fee φ₂))
+      (S := fun _ _ => True) fun o => ?_) fun _ h => sep_assoc' h
+    refine CTriple.pre (P := (I.own ⋆ I.fee φ₂) ⋆ fun _ => True)
+      (((h.alloc 0xFFFFFFFFFFFFFFFF 0 0 φ₂ (by decide) (by decide) hmax).frame).post fun _ _ _ => trivial) fun r hr => ?_
+    have hr' : ((I.own ⋆ fun _ => True) ⋆ I.fee φ₂) r := by
+      cases o <;> exact sep_mono_left (fun r h => sep_mono_right (fun _ _ => trivial) h) hr
+    exact of_eq (by ac_rfl) hr'
+  have ht := hct.toSolo 1000 mInit r rF hh ho mInit_fseq
+  rw [Witness.errOf_eq_some.mp client_overflow] at ht
+  cases ht
+
+end AllocArena.ArenaSpecFixed.Bound
+
+#print axioms AllocArena.ArenaSpecFixed.Bound.not_fits_all

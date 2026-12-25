@@ -116,6 +116,13 @@ MUTANTS = {
     "cos-f128-row-monotone": (REFUTE, [("f ⟨0x3f8e0000000000000000000000000001⟩ = ⟨0x3fff0000000000000000000000000001⟩) :\n    ¬ LibmMono",
                                         "f ⟨0x3f8e0000000000000000000000000001⟩ = ⟨0x3fff0000000000000000000000000000⟩) :\n    ¬ LibmMono")],
                               ["cos_f128_not_mono"]),
+    # The squares rounded up: no lower bound of the power, so an estimate would certify too much.
+    "exp-squares-rounded-up": (REFUTE, [("sqrDown P k ((x * x * 2 ^ P).floor / 2 ^ P)\n", "sqrDown P k ((x * x * 2 ^ P).ceil / 2 ^ P)\n")],
+                               ["sqrDown_le"]),
+    # The faithful result at the subnormal operand refutes nothing.
+    "log2-f64-row-faithful": (REFUTE, [("⟨0xc0902eb720810ee9⟩", "⟨0xc0902eb720c64925⟩")], ["log2_f64_subnormal"]),
+    # musl's `f80` `@exp` breaks faithful rounding by less than the bound 1 allows.
+    "exp-f80-musl-bound-one": (REFUTE, [("¬ LibmBound 0 .exp .f80 f", "¬ LibmBound 1 .exp .f80 f")], ["exp_f80_musl"]),
     # A cosine one unit off can pass 1, and then the window is negative.
     "hann-cos-not-faithful": (HANN, [("(B : LibmBound 0 .cos fmt f)", "(B : LibmBound 1 .cos fmt f)")], ["hann_post"]),
     # The stated error without the rounding of the subtraction.
