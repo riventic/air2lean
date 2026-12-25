@@ -5880,6 +5880,20 @@
         "target": "tests/roadmap/error-storage/check.sh"
       }
     },
+    "tests/roadmap/event-reuse/group_mutations.py#group-not-reset": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/event-reuse/check.sh"
+      },
+      "block_sha256": "3833aa74f02f92fbe0becca9fef7eba948d5a64701f331e973c177c9295a94ff"
+    },
+    "tests/roadmap/event-reuse/group_mutations.py#group-reset-before-finish": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/event-reuse/check.sh"
+      },
+      "block_sha256": "3833aa74f02f92fbe0becca9fef7eba948d5a64701f331e973c177c9295a94ff"
+    },
     "tests/roadmap/event-reuse/mutations.py#event-not-reset": {
       "killed_by": {
         "kind": "check",
