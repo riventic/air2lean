@@ -1155,9 +1155,9 @@ What was measured (2026-11-26):
     allocator's grant that holds a struct value, and that grant without the value's fields: the
     padding, the token, the extent. `FAllocInv.fields_of_grantedAs` and
     `EUpd.grantedAs_of_fields` lead from one to the other for every struct whose layout fits the
-    grant (`Enc.IsRecord.Fits`, decided per struct). The way back needs a byte of padding, whose
-    cell carries the block's labels: a struct without padding has no `Fits` (fail closed; ledger
-    row `struct-grant-no-padding`).
+    grant (`Enc.IsRecord.Fits`, decided per struct). The way back also needs a byte of padding
+    (`Enc.IsRecord.Gap`), whose cell carries the block's labels: the fields of a struct without
+    padding do not give its grant again (fail closed; ledger row `struct-grant-no-padding`).
   - `fsym` moves a list between the specification's node and a generated invariant's node by a
     congruence view (`listSeg_mono`, `listSegRev_mono`), whose premise it proves by its own walk,
     and between the alignments of one typed value (`EUpd.pts_align_le`, `EUpd.pts_align_of`).

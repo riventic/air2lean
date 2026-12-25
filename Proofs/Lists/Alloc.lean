@@ -32,7 +32,8 @@ list of such nodes (`Proofs/Lists/AllocNode.lean`). `reverse` and `sum`
   `I.own`, the fee of every node (`fees I φ xs.length`) and nothing of the list.
 
 The lemmas that read the walks as contracts are stated once for every translation
-(`Proofs/Lists/Grants.lean`): the grant and the node are two views of the same bytes (`push_of_grant`), and the nodes that `freeAll` passed are
+(`Proofs/Lists/Grants.lean`): the grant and the node are two views of the same bytes
+(`push_of_grant`), and the nodes that `freeAll` passed are
 every node's fee and what the allocator told of them (`freed_of_done`). `destroy`'s contract
 (`destroy_fields`) is in `Proofs/Lists/AllocNode.lean`. The generated code is walked by `fsym`;
 `freeAll`'s loop by its generated invariant (`Proofs/Lists/AllocInv.lean`, `@[fsym_inv]`), which

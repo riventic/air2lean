@@ -2800,10 +2800,10 @@
    "title": "The grant of a struct without padding is not rebuilt from its fields",
    "status": "open",
    "requester": "P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437)",
-   "progress": "`Enc.IsRecord.Fits` (ZigLean/Sep/Alloc/GrantFields.lean) requires a byte of the struct in no field (`gap`), so a struct without padding gets neither `FAllocInv.fields_of_grantedAs` nor `EUpd.grantedAs_of_fields` (fail closed). `Node` of examples/lists has four bytes of padding.",
+   "progress": "The way from a struct's fields to its grant (`EUpd.grantedAs_of_fields`, ZigLean/Sep/Alloc/GrantFields.lean) requires a byte of the struct in no field (`Enc.IsRecord.Gap`), so a struct without padding is not converted back (fail closed). The way from the grant to the fields (`FAllocInv.fields_of_grantedAs`) needs no padding. `Node` of examples/lists has four bytes of padding.",
    "request": "The allocator's token names the labels `A S K` of the grant's cells, and `pts` hides the labels of the cells it owns. `EUpd.grantedAs_of_fields` reads them off a padding cell of the block. Without one, the fields alone do not say that their labels are the token's. Failure scenario: a rest whose token was taken at another address or kind, `ptsFields p v ⋆ ∃ A S K, I.tok p n k A S K …`, in which nothing ties `A` and `K` to the cells. The rest has to keep a fact about the block that survives the split: `known b A` gives the address, the normalized kind has no such atom yet (`EUpd.relabel` changes the size label and the kind up to `norm`).",
    "workaround_sites": [],
-   "deletion_plan": "With such a fact in `FAllocInv.fieldsRest`, drop `gap` from `Enc.IsRecord.Fits`."
+   "deletion_plan": "With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`."
   },
   {
    "id": "ctriple-run-sealed",

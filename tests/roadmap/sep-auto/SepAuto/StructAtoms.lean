@@ -1,6 +1,7 @@
 import ZigLean.Sep.Core.Loop
 import ZigLean.Sep.Fsym.Auto
 import ZigLean.Sep.Inv.ListSeg
+import ZigLean.Sep.Alloc.GrantFields
 
 /-!
 # A struct's fields as a specification states them (`ptsFields`, P09)
@@ -161,8 +162,39 @@ example (p s : Ptr) (v : BitVec 32) (q : Option Ptr) : True := by
       fsym_entail; done
   trivial
 
+/-! ## Grants -/
+
+/-- A struct without padding. -/
+structure Full where
+  a : BitVec 32
+  b : BitVec 32
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Full :=
+  Zig.Enc.record 8 4 (fun (v : Full) => (v.a, v.b))
+    (fun t => ({ a := t.1, b := t.2 } : Full))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32))
+      (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 32))))
+
+/-- The grant of a struct without padding gives its fields. -/
+theorem full_fields (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Full) (r : Res)
+    (h : I.grantedAs p 2 φ v r) : (ptsFields p v ⋆ I.fieldsRest Full 2 φ p) r :=
+  FAllocInv.fields_of_grantedAs ⟨by decide, by decide⟩ h
+
+/-- The way back is not for it: no byte is outside its fields. -/
+example : ¬ Enc.IsRecord.Gap Full := by decide
+
+/-- A struct with padding has both ways. -/
+theorem auto_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Auto) :
+    EUpd (ptsFields p v ⋆ I.fieldsRest Auto 3 φ p) (I.grantedAs p 3 φ v) :=
+  EUpd.grantedAs_of_fields ⟨by decide, by decide⟩ (by decide)
+
+/-- A grant at a weaker alignment than a field's does not fit. -/
+example : ¬ Enc.IsRecord.Fits Auto 2 := fun h => absurd h.aligned (by decide)
+
 end SepAuto.StructAtoms
 
 -- Only the standard axioms: no `sorryAx`, no `native_decide` (`Lean.ofReduceBool`).
 #print axioms SepAuto.StructAtoms.load_inner
 #print axioms SepAuto.StructAtoms.list_fields_ext
+#print axioms SepAuto.StructAtoms.full_fields

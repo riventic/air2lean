@@ -16,12 +16,12 @@ structs inside it:
   that the translation gives (`ptsFields`), and the rest of the grant: the bytes of no field, the
   allocator's token, and the grant's extent share and claim.
 
-`FAllocInv.fields_of_grantedAs` and `EUpd.grantedAs_of_fields` convert between them. A field's `pts`
-hides its cells' labels (block address, size, kind), so the way back reads them off the memory from
-the grant's other bytes: the struct needs a byte that no field covers. What an instance gives is
-`Enc.IsRecord.Fits T k`, facts on its offsets that `decide` closes: the fields lie in the struct
-without overlap, each is aligned in a grant at alignment `2 ^ k`, and some byte is no field's. A
-struct without padding has no `Fits`, and is not converted (fail closed).
+`FAllocInv.fields_of_grantedAs` and `EUpd.grantedAs_of_fields` convert between them. What an instance
+gives is `Enc.IsRecord.Fits T k`, facts on its offsets that `decide` closes: the fields lie in the
+struct without overlap, and each is aligned in a grant at alignment `2 ^ k`. The way back needs one
+more, `Enc.IsRecord.Gap T`: some byte is no field's. A field's `pts` hides its cells' labels (block
+address, size, kind), and they are read off the memory from the grant's other bytes. So a struct
+without padding goes from its grant to its fields, but not back (fail closed).
 -/
 
 namespace Zig
@@ -332,8 +332,11 @@ structure Enc.IsRecord.Fits (T : Type) [Enc T] [r : Enc.IsRecord T] (k : Nat) : 
   layout : LayoutOk (Enc.size T) r.parts.ranges = true
   /-- Each field is aligned in a grant at alignment `2 ^ k`. -/
   aligned : r.parts.Aligned (2 ^ k) = true
-  /-- Some byte of the struct is in no field. -/
-  gap : ((List.range (Enc.size T)).any fun i => !inRanges r.parts.ranges i) = true
+
+/-- Some byte of the struct is in no field: what the way from its fields to the grant needs besides
+`Fits` (`EUpd.grantedAs_of_fields`). -/
+abbrev Enc.IsRecord.Gap (T : Type) [Enc T] [r : Enc.IsRecord T] : Prop :=
+  ((List.range (Enc.size T)).any fun i => !inRanges r.parts.ranges i) = true
 
 /-- The bytes of a `T` at `p` that are in no field (its padding), of any content, with the labels
 of their block: `p`'s address is a multiple of `a`. -/
@@ -400,7 +403,7 @@ end FAllocInv
 /-- **The fields of a struct and the rest of its grant are the grant again**, of the fields'
 values (an update in the memory: the fields' labels are the grant's). -/
 theorem EUpd.grantedAs_of_fields {I : FAllocInv} {T : Type} [Enc T] [r : Enc.IsRecord T] {p : Ptr}
-    {k : Nat} {φ : Frac} {v : T} (hT : Enc.IsRecord.Fits T k) :
+    {k : Nat} {φ : Frac} {v : T} (hT : Enc.IsRecord.Fits T k) (hG : Enc.IsRecord.Gap T) :
     EUpd (ptsFields p v ⋆ I.fieldsRest T k φ p) (I.grantedAs p k φ v) := by
   refine (EUpd.of_imp (P' := FAssn.ex fun A => FAssn.ex fun S => FAssn.ex fun K => FAssn.ex fun q =>
     FAssn.ex fun f : Nat → Byte => ⟪(A + p.off.toNat) % 2 ^ k = 0 ∧ K ≠ .constGlobal⟫ ⋆
@@ -413,7 +416,7 @@ theorem EUpd.grantedAs_of_fields {I : FAllocInv} {T : Type} [Enc T] [r : Enc.IsR
       sep_assoc' ⟨r₁, r₂, hd, e, h1, r₃, r₄, hd', e', ⟨hc, hk⟩, h4⟩⟩⟩
   refine EUpd.exAll fun A => EUpd.exAll fun S => EUpd.exAll fun K => EUpd.exAll fun q =>
     EUpd.exAll fun f => EUpd.lift fun ⟨ha, hK⟩ => ?_
-  obtain ⟨i, hi, hgap⟩ := List.any_eq_true.mp hT.gap
+  obtain ⟨i, hi, hgap⟩ := List.any_eq_true.mp hG
   refine (EUpd.frame (Enc.Parts.cells_of_ptsAt hK hT.layout
     ⟨i, by rw [hgap, decide_eq_true (List.mem_range.mp hi)]; rfl⟩ fun i hi => by
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at hi; exact hi.2)).trans ?_

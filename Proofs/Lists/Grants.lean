@@ -39,11 +39,11 @@ variable {T : Type} [Enc T] [Enc.IsRecord T] {I : FAllocInv} {φ : Frac} {k : Na
 
 /-- A contract of every grant of a `T` at `p` is one of the fields of a `T` at `p` and the rest of
 its grant (`EUpd.grantedAs_of_fields`): `destroy` of a node from `destroy` of a grant. -/
-theorem destroy_of_grant (hT : Enc.IsRecord.Fits T k) {Tgt α : Type} {c : ConcM Tgt α}
-    {Q : α → FAssn} {p : Ptr} {t : T} {R : FAssn}
+theorem destroy_of_grant (hT : Enc.IsRecord.Fits T k) (hG : Enc.IsRecord.Gap T) {Tgt α : Type}
+    {c : ConcM Tgt α} {Q : α → FAssn} {p : Ptr} {t : T} {R : FAssn}
     (h : ∀ bs : Array Byte, bs.size = Enc.size T → CTriple (I.own ⋆ (I.granted p k φ bs ⋆ R)) c Q) :
     CTriple (I.own ⋆ ((ptsFields p t ⋆ I.fieldsRest T k φ p) ⋆ R)) c Q := by
-  refine CTriple.eupd (EUpd.frameL (EUpd.frame (EUpd.grantedAs_of_fields hT)))
+  refine CTriple.eupd (EUpd.frameL (EUpd.frame (EUpd.grantedAs_of_fields hT hG)))
     (CTriple.pre (P := FAssn.ex fun bs : Array Byte => ⟪bs.size = Enc.size T⟫ ⋆
       (I.own ⋆ (I.granted p k φ bs ⋆ R)))
       (CTriple.ex fun bs => CTriple.lift fun hbs => h bs hbs) fun _ h => ?_)
