@@ -72,11 +72,11 @@ FLOAT, OPS, RT, LIBM, PLATFORM = 1, 2, 4, 8, 16
 MODULE_FLAGS = {OPS_MODULE: OPS, TARGET_OPS_MODULE: OPS, RT_MODULE: RT, ROUTES_MODULE: RT,
                 CONTRACT_MODULE: LIBM, PLATFORM_MODULE: PLATFORM}
 NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9!?']*(\.[A-Za-z_][A-Za-z_0-9!?']*)*")
-# Lean-generated companions of a declaration: equation, injectivity, sizeOf, sparse-case
-# and abstracted proof lemmas. They are reported, but their parent states the claim.
+# Lean-generated companions of a declaration: equation, match congruence, injectivity, sizeOf,
+# sparse-case and abstracted proof lemmas. They are reported, but their parent states the claim.
 PRIVATE = re.compile(r'^_private(?:\.[^.]+)*?\.0\.')
 GENERATED_PART = re.compile(r'_(?:proof|simp|sparseCasesOn|auxLemma)(?:_\d+)*')
-AUXILIARY = re.compile(r'(^|\.)(eq_\d+|eq_def|inj|injEq|sizeOf_spec|else_eq|ofNat_ctorIdx|ctorIdx_ofNat|brecOn(?:\.eq)?)$')
+AUXILIARY = re.compile(r'(^|\.)(eq_\d+|congr_eq_\d+|eq_def|inj|injEq|sizeOf_spec|else_eq|ofNat_ctorIdx|ctorIdx_ofNat|brecOn(?:\.eq)?)$')
 # Source-level float vocabulary (the light check only; the audit uses the checked graph).
 FLOAT_WORDS = re.compile(r'\bZig\.F(?:16|32|64|80|128)\b|\bF(?:16|32|64|80|128)\b|\bFloat\b|'
                          r'\bFloatFmt\b|\bisNaN\b|\bisInf\b|\bisFinite\b|\btoRat\?')
