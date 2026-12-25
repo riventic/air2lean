@@ -48,7 +48,7 @@
  "src": {
   "file": "iothreaded.zig",
   "module": "iothreaded",
-  "decl_line": 136
+  "decl_line": 131
  },
  "params": [
   0,
@@ -192,7 +192,7 @@
    "ty": 16,
    "callee": {
     "ty": 17,
-    "func": "Thread.spawn__anon_2747",
+    "func": "Thread.spawn__anon_2737",
     "module": "std",
     "instance_key": "9d0ac0b181fabb7198be4f3cf83106412a56cae80f4773838c0e733be45ca95f",
     "noreturn": false,
@@ -3531,7 +3531,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_2768)",
+   "name": "atomic.Value(Thread.Completion__enum_2758)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -3598,7 +3598,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_2768",
+   "name": "Thread.Completion__enum_2758",
    "module": "std",
    "tag": 267,
    "exhaustive": true,

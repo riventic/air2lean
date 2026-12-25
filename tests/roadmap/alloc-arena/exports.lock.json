@@ -3,7 +3,7 @@
     "air/0.17.1/arena-linux/arena.arena_fit.json": "57c165d1a934ea3d46f33869ff3f7ff3a30f217f50d79a8c8dc86cf6544aa692",
     "air/0.17.1/arena-linux/arena.arena_foreign_free.json": "5254b91d6c52d483e5fc34897a876f57c523f32efe7df9d65f3d667dd6654758",
     "air/0.17.1/arena-linux/arena.arena_mixed.json": "5320f7b7aa19483897284ef13aae6c9d7252ac461e6c883eff2d4f8cc3a082a0",
-    "air/0.17.1/arena-linux/arena.arena_oob_free.json": "60228f933124f8cf7146dfc3c07dd417f91f8821c12e6883d5d0dd381d8957e7",
+    "air/0.17.1/arena-linux/arena.arena_oob_free.json": "037609bc6ed4f2b3c44eb5b4bb16eb24e5534f4c79cf797bba916c2868ea1d91",
     "air/0.17.1/arena-linux/arena.arena_oom_free.json": "8c1fcf4ac05f6ce190db819a09afddc02d79f92748331599e8fc0336d87aae24",
     "air/0.17.1/arena-linux/arena.arena_page.json": "8ddc5df963551fc298e22922329e7336b011485592744b151b21af32db5f7430",
     "air/0.17.1/arena-linux/arena.arena_reset.json": "129e71ef9750b521aaf164ea84a60eea577d04cf5510d5be995581a3744be3c9",
@@ -78,7 +78,7 @@
     "air/0.17.1/arena-macos/arena.arena_fit.json": "9f3b87ceb6a0310d064f93fad2b0374de20cb7af726c58c25a48b7250efb5a3f",
     "air/0.17.1/arena-macos/arena.arena_foreign_free.json": "439c00b5b0df190e69e96581295c799a27114a08ee7da815b84f6e2345984fbe",
     "air/0.17.1/arena-macos/arena.arena_mixed.json": "05453ee16d0b7414dbebb5bba06e00855fcade4873148f1fbf45122cf356a2dc",
-    "air/0.17.1/arena-macos/arena.arena_oob_free.json": "77a4278c32a535a8a8e7502ff980a69f40fb46c1fb2dd10fe8fd8eb0d0e7a144",
+    "air/0.17.1/arena-macos/arena.arena_oob_free.json": "d322f720c9569d607d30dc20d8b68c9cd09f0a7ee8d2557cd13b70530563c127",
     "air/0.17.1/arena-macos/arena.arena_oom_free.json": "d4a8f8ffa90d773ae9baf0b5bdcc68767b3af358eca998f3cd8badc9d8faabdb",
     "air/0.17.1/arena-macos/arena.arena_page.json": "80eaf831cee0312f38d7821b3a25a5ad5e311320e1c5f671f3e957e4c11c46db",
     "air/0.17.1/arena-macos/arena.arena_reset.json": "2361fa6b3413dd7dfda0f98cc07147192dd94a67ef5591ed7c8958945968ad8b",
@@ -153,7 +153,7 @@
     "air/0.17.1/arena-macos/mem.isValidAlignGeneric__func_79.json": "ad72df4586c9693ed1fb97adcc2db97fba4beea482003905dcb28bef07b4a37d"
   },
   "compilers": {
-    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
+    "0.17.1": "d90d94701884f45a1ac685a0250c48b02483e5a23a8bf9c69acfef9edd37244c"
   },
   "manifest_sha256": "dfaacf1672f6f40a9458642bab26f7f30ef116d950a9c8ede055d92723dd01f4",
   "schema": 1,

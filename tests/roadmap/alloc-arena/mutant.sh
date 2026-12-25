@@ -53,8 +53,9 @@ assert len(hits) == 1, "expected exactly one header-size test in reset's loop66"
 m = hits[0]
 open(dst, "w").write(text[:m.start()] + "pure true" + text[m.end():])
 EOF
-cp "$here/AllocArena/Inv.lean" "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" "$retain/AllocArena/"
-cp "$here/ArenaSpec/Retain.lean" "$here/ArenaSpec/Loop66C0.lean" "$retain/ArenaSpec/"
+cp "$here/AllocArena/Inv.lean" "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" \
+  "$here/AllocArena/Walk.lean" "$retain/AllocArena/"
+for module in Tables WalkInv Walk Retain Loop66C0; do cp "$here/ArenaSpec/$module.lean" "$retain/ArenaSpec/"; done
 # (the walk's residual: the node given back holds no capacity, `24` bytes, where `ok` asks for the
 # list's share)
 name="arena-retain-node-dropped"
@@ -67,8 +68,8 @@ python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.s
 # definitions decide). The statements over each must fail:
 #   arena-inv-sizes-odd       a node's size may be odd (its lowest bit is the `resizing` flag): `retain_capacity`
 #                             keeps a capacity rounded down to even, not the whole one (AllocArena.Code);
-#   arena-inv-node-align      a node is aligned to 4 only: the child gets it back with alignment 8 (loop78);
-#   arena-inv-words-swapped   the node's index word is taken for its size (loop78);
+#   arena-inv-node-align      a node is aligned to 4 only: the child gets it back with alignment 8 (`free_node`);
+#   arena-inv-words-swapped   the node's index word is taken for its size: the walks free a wrong length (`loop19`, `loop78`);
 #   arena-inv-lists-swapped   the list heads are exchanged: `free` compares with the free list's head.
 invariant_mutant() {  # invariant_mutant NAME BEFORE AFTER MODULE
   local file=${4//.//}.lean
@@ -80,16 +81,16 @@ text = open(src).read()
 assert text.count(before) == 1, f"the mutated text is not once in Inv.lean: {before}"
 open(dst, "w").write(text.replace(before, after))
 EOF
-  cp "$here/AllocArena/ArenaLinux.lean" "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" \
-    "$invariant/$1/AllocArena/"
+  for module in ArenaLinux Core Code Walk; do cp "$here/AllocArena/$module.lean" "$invariant/$1/AllocArena/"; done
+  for module in Tables WalkInv; do cp "$here/ArenaSpec/$module.lean" "$invariant/$1/ArenaSpec/"; done
   cp "$here/$file" "$invariant/$1/$file"
   python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails "$4"
   echo "alloc-arena mutant $1: rejected ($4 fails for it)"
 }
 invariant_mutant "arena-inv-sizes-odd" "unit := 2" "unit := 1" AllocArena.Code
-invariant_mutant "arena-inv-node-align" "lg := 3" "lg := 2" ArenaSpec.Retain
+invariant_mutant "arena-inv-node-align" "lg := 3" "lg := 2" AllocArena.Walk
 invariant_mutant "arena-inv-words-swapped" "wpts N (BitVec.ofNat 64 sz) ⋆ wpts (N.add 8) i" \
-  "wpts N i ⋆ wpts (N.add 8) (BitVec.ofNat 64 sz)" ArenaSpec.Retain
+  "wpts N i ⋆ wpts (N.add 8) (BitVec.ofNat 64 sz)" ArenaSpec.Walk
 invariant_mutant "arena-inv-lists-swapped" "aptsE (ctx.add 16) u ⋆ aptsE (ctx.add 24) f" \
   "aptsE (ctx.add 24) u ⋆ aptsE (ctx.add 16) f" ArenaSpec.Entries
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-inv-sizes-odd \
@@ -115,8 +116,8 @@ assert text.count(before, start) == int(count), f"the mutated text is not {count
 open(dst, "w").write(text[:start] + text[start:].replace(before, after))
 EOF2
   cp "$here/AllocArena/ArenaLinux.lean" "$here/AllocArena/Inv.lean" "$here/AllocArena/Core.lean" \
-    "$here/AllocArena/Code.lean" "$invariant/$1/AllocArena/"
-  for module in Retain SearchSpec SearchInv AllocInv AllocFree AllocHead Alloc; do
+    "$here/AllocArena/Code.lean" "$here/AllocArena/Walk.lean" "$invariant/$1/AllocArena/"
+  for module in Tables WalkInv Walk Retain SearchSpec SearchInv AllocInv AllocFree AllocHead Alloc; do
     cp "$here/ArenaSpecFixed/$module.lean" "$invariant/$1/ArenaSpecFixed/"
   done
   python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails ArenaSpecFixed.Alloc \
@@ -139,11 +140,16 @@ python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.s
 #   arena-search-chosen-unstated  the exit post does not say that a list with a node has a best fit. The generator
 #                               states no more than this without the condition `Fits`: a request that wraps around
 #                               leaves every node unchosen.
-search_mutant() {  # search_mutant NAME FILE BEFORE AFTER COUNT
+# The invariant of `alloc`'s own loop (`loop31.inv`, generated from `AllocStmt`) says what its locals hold; its step
+# (ArenaSpecFixed.Alloc) must fail without either fact:
+#   arena-retry-first-untied    the first node's local is not the head of the used nodes;
+#   arena-retry-node-unknown    the loop may start with a new node that no part of the state owns.
+search_mutant() {  # search_mutant NAME FILE BEFORE AFTER COUNT [MODULE]
   mkdir -p "$invariant/$1/AllocArena" "$invariant/$1/ArenaSpecFixed"
   cp "$here/AllocArena/ArenaLinux.lean" "$here/AllocArena/ArenaFixedLinux.lean" "$here/AllocArena/Inv.lean" \
-    "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" "$invariant/$1/AllocArena/"
-  for module in Retain SearchSpec SearchInv AllocInv AllocFree; do
+    "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" "$here/AllocArena/Walk.lean" "$invariant/$1/AllocArena/"
+  local fails=${6:-AllocFree}
+  for module in Tables WalkInv Walk Retain SearchSpec SearchInv AllocInv AllocFree AllocHead Alloc; do
     cp "$here/ArenaSpecFixed/$module.lean" "$invariant/$1/ArenaSpecFixed/"
   done
   python3 - "$invariant/$1/$2" "$3" "$4" "$5" <<'EOF3'
@@ -153,12 +159,46 @@ text = open(file).read()
 assert text.count(before) == int(count), f"the mutated text is not {count} times in {file}: {before}"
 open(file, "w").write(text.replace(before, after))
 EOF3
-  python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails ArenaSpecFixed.AllocFree
-  echo "alloc-arena mutant $1: rejected (ArenaSpecFixed.AllocFree fails for it)"
+  python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails "ArenaSpecFixed.$fails"
+  echo "alloc-arena mutant $1: rejected (ArenaSpecFixed.$fails fails for it)"
 }
 search_mutant "arena-search-prev-stale" AllocArena/ArenaFixedLinux.lean "let i422 ← pure ((← get).it_prev)" \
   "let i422 ← pure ((← get).best_fit_prev)" 1
 search_mutant "arena-search-prev-unstated" ArenaSpecFixed/SearchInv.lean "(s.best_fit_prev = s'.it_prev ∧" "(True ∧" 1
 search_mutant "arena-search-chosen-unstated" ArenaSpecFixed/SearchInv.lean "(r.2.best_fit = none → xs.length = 0)" "True" 2
+search_mutant "arena-retry-first-untied" ArenaSpecFixed/SearchInv.lean "s.cur_first_node = u'" "True" 1 Alloc
+search_mutant "arena-retry-node-unknown" ArenaSpecFixed/SearchInv.lean "s.cur_new_node = none" "True" 1 Alloc
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-search-prev-stale \
-  arena-search-prev-unstated arena-search-chosen-unstated
+  arena-search-prev-unstated arena-search-chosen-unstated arena-retry-first-untied arena-retry-node-unknown
+
+# The walks that give a list's nodes back (`loop19` of `deinit`, `loop78` of `reset`, their invariants generated:
+# ArenaSpec/WalkInv.lean). Their contracts (ArenaSpec.Walk) must fail for a wrong walk and for a wrong generated
+# invariant:
+#   arena-walk-cursor-stays     `deinit` stays at the node that it gave back (the translation);
+#   arena-walk-last-given-back  `reset` gives the last node back too (the translation);
+#   arena-walk-kept-unstated    the exit post does not say that the node kept is the list's last;
+#   arena-walk-empty-unstated   the invariant does not say that only an empty list ends without a node.
+walk_mutant() {  # walk_mutant NAME FILE DEFINITION BEFORE AFTER
+  mkdir -p "$invariant/$1/AllocArena" "$invariant/$1/ArenaSpec"
+  for module in ArenaLinux Inv Core Code Walk; do cp "$here/AllocArena/$module.lean" "$invariant/$1/AllocArena/"; done
+  for module in Tables WalkInv Walk; do cp "$here/ArenaSpec/$module.lean" "$invariant/$1/ArenaSpec/"; done
+  python3 - "$invariant/$1/$2" "$3" "$4" "$5" <<'EOF4'
+import sys
+file, name, before, after = sys.argv[1:]
+text = open(file).read()
+start = text.index(f"def {name} ")
+end = text.index("\n\n", start)
+assert text.count(before, start, end) == 1, f"the mutated text is not once in {name}: {before}"
+open(file, "w").write(text[:start] + text[start:end].replace(before, after) + text[end:])
+EOF4
+  python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails ArenaSpec.Walk
+  echo "alloc-arena mutant $1: rejected (ArenaSpec.Walk fails for it)"
+}
+walk_mutant "arena-walk-cursor-stays" AllocArena/ArenaLinux.lean heap_ArenaAllocator_deinit.loop19 "it := i26" "it := i21"
+walk_mutant "arena-walk-last-given-back" AllocArena/ArenaLinux.lean heap_ArenaAllocator_reset.loop78 \
+  "Zig.callRC (Zig.optPtrIsNull i88)" "pure false"
+walk_mutant "arena-walk-kept-unstated" ArenaSpec/WalkInv.lean heap_ArenaAllocator_reset.loop78.post "[z] <:+ xs" "True"
+walk_mutant "arena-walk-empty-unstated" ArenaSpec/WalkInv.lean heap_ArenaAllocator_reset.loop78.inv \
+  "(s.it = none → s0.it = none)" "True"
+python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-walk-cursor-stays \
+  arena-walk-last-given-back arena-walk-kept-unstated arena-walk-empty-unstated

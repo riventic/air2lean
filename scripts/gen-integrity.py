@@ -125,9 +125,9 @@ FIXTURES = [
      ["--namespace", "ThreadTuples", "--prefix", "thread_tuples."], "body"),
     ("tests/roadmap/thread-tuples/ThreadTuples/Gen.lean", "tests/roadmap/thread-tuples/air/0.16.0",
      ["--namespace", "ThreadTuples", "--prefix", "thread_tuples."], "body"),
-    ("tests/roadmap/try-pointers/TryPointers/Gen.lean", "tests/roadmap/try-pointers/air/0.16.0",
+    ("tests/roadmap/try-pointers/TryPointers/Gen.lean", "tests/roadmap/try-pointers/air-fresh/0.16.0",
      ["--namespace", "TryPointers", "--prefix", "try_pointers."], "exact"),
-    ("tests/roadmap/try-pointers/aliases/TryAliases/Gen.lean", "tests/roadmap/try-pointers/aliases/air/0.16.0",
+    ("tests/roadmap/try-pointers/aliases/TryAliases/Gen.lean", "tests/roadmap/try-pointers/aliases/air-fresh/0.16.0",
      ["--namespace", "TryAliases", "--prefix", "try_aliases."], "exact"),
     # The only committed AIR whose functions `sinkPastChecks` and `errTraces` rewrite
     # (`canon_coverage_errors`).
@@ -256,6 +256,9 @@ FIXTURES = [
     ("tests/roadmap/event-reuse/EventReuse/Gen.lean", "tests/roadmap/event-reuse/air/0.17.1",
      ["--namespace", "EventReuse", "--prefix", "event_reuse.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/cond-late/CondLate/Gen.lean", "tests/roadmap/cond-late/air/0.17.1",
+     ["--namespace", "CondLate", "--prefix", "cond_late.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/event-timed/EventTimed/Gen.lean", "tests/roadmap/event-timed/air/0.15.2",
      ["--namespace", "EventTimed", "--prefix", "event_timed."], "exact"),
     ("tests/roadmap/cond-timed/CondTimed/Gen.lean", "tests/roadmap/cond-timed/air/0.15.2",
@@ -289,6 +292,12 @@ FIXTURES = [
      ["--namespace", "Offer", "--prefix", "offer."], "exact"),
     ("tests/roadmap/loop-tactics/keep/Keep/Gen.lean", "tests/roadmap/loop-tactics/keep/air",
      ["--namespace", "Keep", "--prefix", "keep."], "exact"),
+    ("tests/roadmap/loop-tactics/sweep/Sweep/Gen.lean", "tests/roadmap/loop-tactics/sweep/air",
+     ["--namespace", "Sweep", "--prefix", "sweep."], "exact"),
+    ("tests/roadmap/loop-tactics/retry/Retry/Gen.lean", "tests/roadmap/loop-tactics/retry/air",
+     ["--namespace", "Retry", "--prefix", "retry."], "exact"),
+    ("tests/roadmap/loop-tactics/consume/Consume/Gen.lean", "tests/roadmap/loop-tactics/consume/air",
+     ["--namespace", "Consume", "--prefix", "consume."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
@@ -299,7 +308,10 @@ FIXTURES = [
                                       ("tests/roadmap/loop-tactics/nested", "Nested", "nested."),
                                       ("tests/roadmap/loop-tactics/search", "Search", "search."),
                                       ("tests/roadmap/loop-tactics/offer", "Offer", "offer."),
-                                      ("tests/roadmap/loop-tactics/keep", "Keep", "keep.")]
+                                      ("tests/roadmap/loop-tactics/keep", "Keep", "keep."),
+                                      ("tests/roadmap/loop-tactics/sweep", "Sweep", "sweep."),
+                                      ("tests/roadmap/loop-tactics/retry", "Retry", "retry."),
+                                      ("tests/roadmap/loop-tactics/consume", "Consume", "consume.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
     # (the list's other Zig versions: the AIR of tests/roadmap/interfaces; a variant with a source
     # of its own has its export in its root)
@@ -335,6 +347,10 @@ FIXTURES = [
     # tests/roadmap/alloc-budget/check.sh: a program's own allocator over an open child.
     ("tests/roadmap/alloc-budget/AllocBudget/Gen.lean", "tests/roadmap/alloc-budget/air/0.17.1/budget-linux",
      ["--namespace", "AllocBudget.Gen", "--prefix", "budget.", "--allocator-model", "translated",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
+    # tests/roadmap/alloc-wrappers/check.sh: other wrappers of one child, for the generated state family.
+    ("tests/roadmap/alloc-wrappers/AllocWrappers/Gen.lean", "tests/roadmap/alloc-wrappers/air/0.17.1/wrappers-linux",
+     ["--namespace", "AllocWrappers.Gen", "--prefix", "wrappers.", "--allocator-model", "translated",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
 ] + [
     # tests/roadmap/libm-contract/check.sh: compiler_rt's `@exp` and `@cos` (no libc) at every version, and
@@ -673,10 +689,6 @@ FIXTURES = [
 
 # Reviewed generated-looking files that are not current translator output.
 EXCEPTIONS = {
-    "tests/roadmap/try-pointers/origin/TryPointers/Gen.lean":
-        "historical translator output retained byte-for-byte as a provenance input "
-        "(tests/roadmap/try-pointers/README.md); check-artifacts.py pins its hash and no "
-        "Lean module imports it",
     "tests/roadmap/architecture-audit/claims/AuditClaims/Gen.lean":
         "hand-written stand-in for a translation in the architecture-audit claim counterexamples "
         "(docs/architecture-audit/claims.md); only those untrusted fixtures import it",
@@ -1801,7 +1813,7 @@ ARENA_INSTANCES = {"tests/roadmap/alloc-arena": (
     {"ArenaSpecMacos": ("AllocArena/ArenaMacos.lean", ()),
      # The patched arena: its `free` and `resize` (a bounds check) and its vtable ids (`tables`).
      "ArenaSpecFixed": ("AllocArena/ArenaFixedLinux.lean", ("free", "resize", "tables"))},
-    ("", "/Entries", "/Retain", "/Loop66C0", "/Loop66C1"))}
+    ("", "/Tables", "/Walk", "/Entries", "/Retain", "/Loop66C0", "/Loop66C1"))}
 
 
 def arena_instances(read_translation):

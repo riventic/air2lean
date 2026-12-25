@@ -216,7 +216,7 @@ def cand (ns body again node : Name) (conds rules : Array Name) (xs : Array Expr
   let cur := sh.cursor
   let what := ", ".intercalate (sh.kept.map (s!"`{·.1}`")).toList
   return some ({
-    name, again := relName ns again, loc, run, triple, rules
+    name, again := relName ns again, loc, run, triple
     binders := s!"{binders}(xs : {LT}) ", tbinders := s!"{tbinders}(xs : {LT}) ", args := s!"{args}xs "
     entry := "", vargs := "", measEntry := "", measArgs := "", meas := "", facts
     owned := #[.atom s!"walked {N} {step} s0.{cur} s0 s.{cur} s ys", .atom s!"listSeg {N} s.{cur} none zs"] ++ plain
@@ -272,7 +272,7 @@ end Keep
 specification gives. -/
 def keepFamily : Family := fun ns body again contracts => do
   let given ← contracts.filterMapM fun (f, rule) => do
-    unless f == rule do return none
+    unless f == rule && !(← isStatement rule) do return none
     forallTelescope (← getConstInfo rule).type fun _ ty => return some (rule, ty.isProp)
   let nodes := given.filterMap fun (c, prop) => if prop then none else some c
   if nodes.isEmpty then return none

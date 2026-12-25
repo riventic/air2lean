@@ -66,8 +66,9 @@ python3 -B scripts/fixtures.py build AllocArena
 # `countListCapacity`, `deinit`, `reset` in each mode, which discharge the contracts; the stock
 # arena on both targets and the patched one, whose `free` and `resize` add a bounds check; the walks
 # of the other translations are `ArenaSpec*.lean`'s derived by `scripts/gen-integrity.py`); the M01
-# statement `reset_free_all_frame` (`reset(.free_all)` keeps every other resource); and `loop78_ct`
-# (`reset`'s retaining modes give back every node of a list but the last). The node family's
+# statement `reset_free_all_frame` (`reset(.free_all)` keeps every other resource); and the
+# walks that give nodes back (`free_node`, one step; `loop19_ct`, `deinit`: the whole list;
+# `loop78_ct`, `reset`'s retaining modes: every node of a list but the last). The node family's
 # theorems (`Zig.node_granted`, M01; `node_releaseC`, `node_keep`, `chain_cap_le`) are the
 # library's, audited with it.
 theorems=()
@@ -99,7 +100,8 @@ for name in Code.alloc_spec Code.cAllocSpec Code.reset_free_all_inst ArenaSpecFi
     ArenaSpecFixed.cAllocSpec.creation ArenaSpecFixed.Bound.alloc_ticks ArenaSpecFixed.Bound.no_spec_under_meter; do
   theorems+=(--declaration "AllocArena.$name")
 done
-theorems+=(--declaration AllocArena.ArenaSpec.loop78_ct --declaration AllocArena.Admission.creation_start)
+theorems+=(--declaration AllocArena.Core.free_node --declaration AllocArena.ArenaSpec.loop19_ct
+  --declaration AllocArena.ArenaSpec.loop78_ct --declaration AllocArena.Admission.creation_start)
 # Each spec is split into modules that build in parallel (ArenaSpec*.lean's module doc).
 specs=()
 for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
@@ -107,7 +109,7 @@ for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
   for part in "$here/$spec"/*.lean; do part=${part##*/}; specs+=("$spec.${part%.lean}"); done
 done
 audit() {
-  python3 -B scripts/fixtures.py audit ArenaObstruction HeaderTagCX HeaderMixCX AllocArena.Inv AllocArena.Core \
+  python3 -B scripts/fixtures.py audit ArenaObstruction HeaderTagCX HeaderMixCX AllocArena.Inv AllocArena.Core AllocArena.Walk \
     AllocArena.Code AllocArena.Admission "${specs[@]}" "${theorems[@]}"
 }
 audit

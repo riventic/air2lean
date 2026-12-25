@@ -1,4 +1,5 @@
 import Air2Lean.CanonBoolOps
+import Air2Lean.CanonDebug
 import Air2Lean.CanonDupCheck
 import Air2Lean.CanonSem
 import Air2Lean.RenumberProgram
@@ -209,9 +210,26 @@ def ubDropBound (pre post : Func) : Bool :=
     (!dead.contains i.id || Drop.isDebug i.op) &&
       (!(folds[i.id]? matches some .alone) || pre.plainPtr i.ty)
 
-/-- The strongest relation in which a fired Canon rewrite's actual decoded input `pre` and
-output `post` are natively bound (TRU-02) to a generic theorem, whichever rewrite made `post`
-(docs/air-semantics.md §Canonicalization); `none` where no binding holds:
+/-- `f` without its debug information, where `Drop.execFunc_noDebug` covers that
+(`Drop.noDebugOk`). -/
+def noDebug? (f : Func) : Option Func :=
+  let debug : Std.HashSet InstId := f.allInsts.foldl (init := {}) fun s i =>
+    if Drop.isDebug i.op then s.insert i.id else s
+  if Drop.noDebugOk debug.contains f then some (Drop.noDebug debug.contains f) else none
+
+/-- `boundRel` of the two functions as they are, debug information included. -/
+private def boundRelAsIs (pre post : Func) : Option Sem.Rel :=
+  if renumberBound pre post || boolOpsBound pre post || dupBound pre post then some .eq
+  else if zeroLeBound pre post || copyBound pre post then some .le
+  else if ubDropBound pre post || sinkBound pre post then some .ub
+  else none
+
+/-- The relation in which a fired Canon rewrite's actual decoded input `pre` and output `post` are
+natively bound (TRU-02) to a generic theorem, whichever rewrite made `post`
+(docs/air-semantics.md §Canonicalization): the strongest that binds the two functions as they are,
+else the strongest that binds them without their debug information (`Drop.execFunc_noDebug`: it
+then holds between the functions too), as where a source line stands between an item pointer and
+its `load`; `none` where no binding holds:
 
 * `.eq`, an equality: `renumberBound` (`Renumber.execFunc_rename`; the identity renaming binds a
   rewrite whose input decodes as its output, as `versionTags`' renames and `argRanks`' ranks
@@ -227,10 +245,7 @@ output `post` are natively bound (TRU-02) to a generic theorem, whichever rewrit
 Not here: `dropBound .le` and a `≼` drop of a stuck step, whose function before is stuck at
 every such step that it runs (the relation says nothing about such a run). -/
 def boundRel (pre post : Func) : Option Sem.Rel :=
-  if renumberBound pre post || boolOpsBound pre post || dupBound pre post then some .eq
-  else if zeroLeBound pre post || copyBound pre post then some .le
-  else if ubDropBound pre post || sinkBound pre post then some .ub
-  else none
+  boundRelAsIs pre post <|> do boundRelAsIs (← noDebug? pre) (← noDebug? post)
 
 /-- The pair is bound in `=` or `⊑` (`boundRel`): the rewrite is on neither report line. -/
 def bound (pre post : Func) : Bool := (boundRel pre post).any (· != .ub)

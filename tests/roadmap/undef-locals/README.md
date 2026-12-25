@@ -17,19 +17,19 @@ a field read decodes only the field, a store to memory is `Zig.storeBytes`, and 
 returns it returns `Zig.Bytes T` (a caller's call is the same kind of copy, or decodes the whole
 value if it reads it otherwise).
 
-The fixture is hand-written AIR in the exporter's schema (`air/0.16.0`) for:
+`air/0.16.0` is the patched 0.16.0 compiler's export (`exports.json`) of `undef_locals.zig`:
 
 ```zig
 const Pair = struct { a: u32, b: u32 };
 fn mk() Pair { var s: Pair = undefined; s.a = 1; return s; }
-export fn fieldA() u32 { var s: Pair = undefined; s.a = 1; return s.a; }
-export fn fieldB() u32 { var s: Pair = undefined; s.a = 1; return s.b; }
-export fn copyA() u32 { const s = mk(); return s.a; }
-export fn copyB() u32 { const s = mk(); return s.b; }
-export fn wholeRead() u32 { var x: u32 = undefined; return x +% 1; }
-export fn writtenRead() u32 { var x: u32 = undefined; x = 5; return x +% 1; }
-export fn condWrite(c: bool) u32 { var x: u32 = undefined; if (c) x = 5; return x +% 1; }
-export fn branchOut(c: bool) u32 {
+pub fn fieldA() u32 { var s: Pair = undefined; s.a = 1; return s.a; }
+pub fn fieldB() u32 { var s: Pair = undefined; s.a = 1; return s.b; }
+pub fn copyA() u32 { const s = mk(); return s.a; }
+pub fn copyB() u32 { const s = mk(); return s.b; }
+pub fn wholeRead() u32 { var x: u32 = undefined; _ = &x; return x +% 1; }
+pub fn writtenRead() u32 { var x: u32 = undefined; x = 5; return x +% 1; }
+pub fn condWrite(c: bool) u32 { var x: u32 = undefined; if (c) x = 5; return x +% 1; }
+pub fn branchOut(c: bool) u32 {
     var x: u32 = 0;
     b: { x = undefined; if (c) break :b; x = 5; }
     return x +% 1;

@@ -673,5 +673,25 @@
    "abi_size": 12,
    "abi_align": 1
   }
+ ],
+ "projections": [
+  {
+   "global": 1,
+   "off": 1,
+   "path": [],
+   "tail": 1
+  },
+  {
+   "global": 1,
+   "off": 2,
+   "path": [],
+   "tail": 2
+  },
+  {
+   "global": 1,
+   "off": 3,
+   "path": [],
+   "tail": 3
+  }
  ]
 }
