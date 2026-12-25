@@ -4435,10 +4435,23 @@ assertions that the source type lacks are checked (non-null, alignment, sentinel
 null or misaligned value or one without the sentinel is `.illegal`. Every other pair of types is
 not converted, and the declaration does not bind (fail closed): a non-pointer (an integer of
 another width or signedness), a slice, an optional C/allowzero pointer, a `volatile` or
-bit-pointer, a sentinel without an exported value (`sentinel_byte`), a function pointer (its
-signature would need a conversion at each indirect call: `qsort`'s comparator), and pointees that
-differ where one may hold error storage or has no known storage (a reinterpretation of symbolic
-error bytes, as for `@ptrCast`). -/
+bit-pointer, a sentinel without an exported value (`sentinel_byte`), a data pointer for a function
+pointer, and pointees that differ where one may hold error storage or has no known storage (a
+reinterpretation of symbolic error bytes, as for `@ptrCast`).
+
+**A function pointer** converts like any pointer, and its value stays the address of the same
+function block: only null can break the target type's assertions. Where the two function types
+differ (`qsort`'s comparator), the conversion of the values they pass is due at each call through
+the converted pointer (`convertCallbacks`). Both types must have the C calling convention and a
+fixed parameter list (`fnTyNotC?`). -/
+
+/-- The alignment that every function's address has on `arch` (the compiler's
+`minFunctionAlignment`): what a function pointer type without `align` asserts. -/
+private def minFnAlign (arch : String) : Nat :=
+  match arch with
+  | "aarch64" | "mips64" => 4
+  | "s390x" => 2
+  | _ => 1
 
 /-- One side of a C-ABI pointer conversion. -/
 private structure AbiPtrSide where
@@ -4446,6 +4459,8 @@ private structure AbiPtrSide where
   pointee : TyId
   align : Nat
   sentinel : Option Nat
+  /-- The function type of a function pointer. -/
+  fnTy : Option String
 
 /-- The pointee `t` of `f` holds no symbolic error storage: an opaque type, or what a pointer
 cast's test admits (`castErrorCapability`). -/
@@ -4465,10 +4480,12 @@ private def abiPtrSide (f : Func) (t : TyId) : Except String AbiPtrSide := do
   if l.hostSize != 0 || l.isLanePtr then throw "is a bit-pointer"
   unless l.unmodeled.isEmpty do throw s!"has the unmodelled attributes {l.unmodeled}"
   let some c := f.types[child]? | throw "has an unknown pointee"
-  if isFnTy c then
-    throw "is a function pointer (its signature is not converted at an indirect call)"
+  let fnTy := fnPtrTyName? f.types pid
   if isVectorTy f.types child then throw "points to a vector (no defined byte layout)"
-  let some align := l.ptrAlign | throw "has no exported alignment"
+  let align ← match fnTy, l.ptrAlign with
+    | some _, a => pure (Nat.max (a.getD 1) (minFnAlign f.dialect.arch))
+    | none, some a => pure a
+    | none, none => throw "has no exported alignment"
   let nullable := nullablePtrTy f.types f.layouts pid
   if optional && nullable then throw "is an optional C/allowzero pointer"
   let sentinel ← if !l.sentinel then pure none else
@@ -4476,16 +4493,26 @@ private def abiPtrSide (f : Func) (t : TyId) : Except String AbiPtrSide := do
     | some byte, .int _ 8 => pure (some byte)
     | _, _ => throw "has a sentinel without an exported byte value (`sentinel_byte`)"
   let form : AbiPtrForm := if optional then .optional else if nullable then .nullable else .plain
-  pure { form, pointee := child, align, sentinel }
+  pure { form, pointee := child, align, sentinel, fnTy }
 
 /-- The C-ABI conversion of a value of type `x` of `f` into the type `y` of `g`, or why the
 rule does not cover the pair. -/
 def abiPtrConv (f g : Func) (x y : TyId) : Except String AbiPtrConv := do
   let a ← (abiPtrSide f x).mapError (s!"the source type {·}")
   let b ← (abiPtrSide g y).mapError (s!"the target type {·}")
-  unless compatibleType f g a.pointee b.pointee ||
-      (abiErrorFree f a.pointee && abiErrorFree g b.pointee) do
-    throw "the pointees differ and one may hold symbolic error storage or has no known storage"
+  match a.fnTy, b.fnTy with
+  | none, none =>
+    unless compatibleType f g a.pointee b.pointee ||
+        (abiErrorFree f a.pointee && abiErrorFree g b.pointee) do
+      throw "the pointees differ and one may hold symbolic error storage or has no known storage"
+  | some s, some t =>
+    unless s == t do
+      if let some why := fnTyNotC? s then throw s!"the source function type '{s}' {why}"
+      if let some why := fnTyNotC? t then throw s!"the target function type '{t}' {why}"
+    if b.align > a.align then
+      throw s!"the target type asserts the function alignment {b.align} and the source type only \
+        {a.align} (the model does not fix the address of a function)"
+  | _, _ => throw "one is a function pointer and the other a data pointer"
   pure { src := a.form, dst := b.form,
          align := if b.align > a.align then b.align else 1,
          sentinel := if b.sentinel != a.sentinel then b.sentinel else none }
@@ -4508,6 +4535,16 @@ def externAbiCall (f : Func) (e : ExternDecl) (definition : Func) : Except Strin
   let params ← (e.params.zip definition.params).zipIdx.mapM fun ((x, y), k) =>
     abiValueConv s!"parameter {k} type" f definition x y
   pure { callee := definition.name, params, ret }
+
+/-- The function types that a value of type `x` of `f` has before and after its conversion into
+the type `y` of `g`, if it is a function pointer and they differ. -/
+private def abiFnTys? (f g : Func) (x y : TyId) : Option (String × String) := do
+  let name (f : Func) (t : TyId) := fnPtrTyName? f.types <| match f.types[t]? with
+    | some (.optional c) => c
+    | _ => t
+  let s ← name f x
+  let t ← name g y
+  if s == t then none else some (s, t)
 
 private def checkCallSignatureWith (f target : Func) (i : Inst) (args : Array Val)
     (index : OperandTypes) (sameType : TyId → TyId → Bool) (abi : Option AbiCall := none) :
@@ -4533,16 +4570,13 @@ private def checkCallSignatureWith (f target : Func) (i : Inst) (args : Array Va
     unless agrees do
       throw s!"{f.name}: inst {i.id}: callee '{target.name}' has an incompatible argument {k} type (expected local type {target.params[k]!})"
 
-/-- The C-ABI conversions of `f`'s direct calls of `callee` (`Func.abiCalls`), if any. -/
-def Func.abiCallOf? (f : Func) (callee : String) (direct : Bool := true) : Option AbiCall :=
-  if direct then AbiCall.of? f.abiCalls callee else none
-
-/-- Validate a direct call (or one possible indirect target) against its exported signature.
-`direct`: the call names `target`, so its C-ABI conversions (`Func.abiCalls`) apply. -/
+/-- Validate a direct call, or one possible target of a call through a pointer to the function type
+`via`, against the target's exported signature, up to the call's C-ABI conversions
+(`Func.abiCalls`). -/
 def checkCallSignature (f target : Func) (i : Inst) (args : Array Val)
-    (index : OperandTypes := f.operandTypes) (direct : Bool := false) : Except String Unit :=
+    (index : OperandTypes := f.operandTypes) (via : Option String := none) : Except String Unit :=
   checkCallSignatureWith f target i args index (compatibleType f target)
-    (f.abiCallOf? target.name direct)
+    (AbiCall.of? f.abiCalls target.name via)
 
 private abbrev SignaturePairs := Std.HashSet ((Nat × Nat) × (TyId × TyId))
 
@@ -4552,10 +4586,10 @@ entirely successful signature check publishes new pairs. Untyped bool/void liter
 not establish a local type/layout pair and therefore never add one. -/
 private def checkCallSignatureCached (f target : Func) (sourceIndex targetIndex : Nat)
     (i : Inst) (args : Array Val) (index : OperandTypes) (completed : SignaturePairs)
-    (direct : Bool := false) : Except String SignaturePairs := do
+    (via : Option String := none) : Except String SignaturePairs := do
   let key (x y : TyId) := ((sourceIndex, targetIndex), (x, y))
   let sameType (x y : TyId) := completed.contains (key x y) || compatibleType f target x y
-  let abi := f.abiCallOf? target.name direct
+  let abi := AbiCall.of? f.abiCalls target.name via
   checkCallSignatureWith f target i args index sameType abi
   -- A converted position's types are not equal: it publishes no pair.
   let mut completed := if (abi.bind (·.ret)).isSome then completed
@@ -4803,9 +4837,7 @@ def undefArgIssues (funcs : Array Func) (modelled : String → Bool) : Array Pro
   let read := readParams funcs refs translated.contains
   calls.filterMap fun (f, i, k) => do
     let .call callee _ := i.op | none
-    let converted : Bool := match callee with
-      | .func name .. => (AbiCall.of? f.abiCalls name).any (·.param? k |>.isSome)
-      | _ => false
+    let converted := (f.abiCallsAt callee).any (·.param? k |>.isSome)
     let why : String ← match f.callTargets? refs translated.contains callee with
       | none => some "of a call that can run code that is not translated"
       | some targets =>
@@ -5609,6 +5641,125 @@ def externSignatureMismatch (f : Func) (e : ExternDecl) (definition : Func) : Op
   else (e.params.zip definition.params).zipIdx.findSome? fun ((x, y), k) =>
     if compatibleType f definition x y then none else some s!"parameter {k} type"
 
+/-- A bound extern call (`ext`, in `caller`) converts a function pointer from the function type
+`src` to `dst`, both C function types (`abiPtrConv`), at `position`. -/
+private structure FnConversion where
+  src : String
+  dst : String
+  caller : String
+  ext : ExternDecl
+  position : String
+
+/-- The function-pointer conversions of the call of `ext` in `f` bound to `definition`, whose
+values `externAbiCall` converts. -/
+private def externFnConversions (f : Func) (ext : ExternDecl) (definition : Func) :
+    Array FnConversion :=
+  let conversion (position : String) : Option (String × String) → Option FnConversion :=
+    Option.map fun (src, dst) => { src, dst, caller := f.name, ext, position }
+  (conversion "result" (abiFnTys? definition f definition.ret ext.ret)).toArray ++
+    (ext.params.zip definition.params).zipIdx.filterMap fun ((x, y), k) =>
+      conversion s!"parameter {k}" (abiFnTys? f definition x y)
+
+/-- The function types to which the conversions in `convs` take a pointer of the function type
+`src`, each with the first conversion of a shortest path. -/
+private def convertedFnTys (convs : Array FnConversion) (src : String) :
+    Array (String × FnConversion) := Id.run do
+  let mut out : Array (String × FnConversion) := #[]
+  -- Each round but the last one adds the target type of a conversion.
+  for _ in [:convs.size] do
+    let next := convs.filterMap fun c =>
+      if c.dst == src || out.any (·.1 == c.dst) then none
+      else if c.src == src then some (c.dst, c)
+      else (out.find? (·.1 == c.src)).map fun (_, first) => (c.dst, first)
+    if next.isEmpty then return out
+    for (t, c) in next do
+      unless out.any (·.1 == t) do out := out.push (t, c)
+  return out
+
+/-- The C-ABI conversions of the call `i` of `f` with `args`, through a pointer to the function
+type `via`, where the pointer is `target`'s address: each argument from the call's type to
+`target`'s, the result from `target`'s type to the call's, by the rules of a bound extern call
+(`abiValueConv`). Also the function pointers among them: their function types before and after,
+and the position. -/
+private def callbackAbiCall (f target : Func) (via : String) (i : Inst) (args : Array Val)
+    (index : OperandTypes) : Except String (AbiCall × Array (String × String × String)) := do
+  unless args.size == target.params.size do
+    throw "parameter count, which the C-ABI conversion does not change"
+  let ret ← abiValueConv "result type" target f target.ret i.ty
+  let typed ← (args.zip target.params).zipIdx.mapM fun ((a, y), k) =>
+    match index.valTy? a with
+    | some x => pure (x, y, k)
+    | none => throw s!"parameter {k} type: the argument has no type in the export"
+  let params ← typed.mapM fun (x, y, k) => abiValueConv s!"parameter {k} type" f target x y
+  let nested := (abiFnTys? target f target.ret i.ty).toArray.map ("result", ·) ++
+    typed.filterMap fun (x, y, k) => (abiFnTys? f target x y).map (s!"parameter {k}", ·)
+  pure ({ callee := target.name, via := some via, params, ret }, nested.map fun (p, s, t) => (s, t, p))
+
+/-- **Calls through a converted function pointer.** The bound extern calls convert pointers between
+the function types of `convs`. Such a value stays the address of the program's function, whose own
+type is another one than the call's, so each indirect call of a type that a pointer to `g` is
+converted to gets an arm for `g` (`fnRefs`) with the C-ABI conversions of that call
+(`callbackAbiCall`, recorded in `Func.abiCalls` with `via`): the arguments from the call's type to
+`g`'s, the result back. They go directly between the call's type and `g`'s, whatever types the
+pointer had in between: natively it is one call of `g`. A conversion of a function pointer among
+those values is one more element of `convs`, up to a fixpoint.
+
+A call whose values the rules do not cover, or of a function without AIR, rejects the extern call
+that converted the pointer first. A pointer that got the type in another way (`@ptrCast`, or a load
+through a pointer to a struct or a function pointer whose pointee type a bound call converted)
+selects one of these arms or stays `.illegal`, as before. -/
+private def convertCallbacks (funcs : Array Func) (convs : Array FnConversion) :
+    Array Func × Array (String × String) := Id.run do
+  if convs.isEmpty then return (funcs, #[])
+  let byName := funcs.foldl (fun m f => m.insert f.name f) ({} : Std.HashMap String Func)
+  let taken := fnRefs funcs
+  -- Every indirect call, by its function type.
+  let mut sites : Std.HashMap String (Array (Nat × Func × OperandTypes × Inst × Array Val)) := {}
+  for (f, n) in funcs.zipIdx do
+    let index := f.operandTypes
+    for i in index.insts do
+      let .call callee args := i.op | continue
+      let some tn := index.calleeFnTy? f callee | continue
+      sites := sites.insert tn ((sites.getD tn #[]).push (n, f, index, i, args))
+  let mut convs := convs
+  -- The converted calls, by the position of their function.
+  let mut calls : Std.HashMap Nat (Array AbiCall) := {}
+  let mut unbound : Array (String × String) := #[]
+  let mut done : Std.HashSet (String × String) := {}
+  -- Each round but the last one adds a pair of an indirect call's type and an address-taken function.
+  for _ in [:sites.size * taken.size + 1] do
+    let pairs := taken.flatMap fun (tn, g) => (convertedFnTys convs tn).filterMap fun (via, first) =>
+      if sites.contains via && !done.contains (via, g) then some (tn, via, g, first) else none
+    if pairs.isEmpty then break
+    for (tn, via, g, first) in pairs do
+      if done.contains (via, g) then continue
+      done := done.insert (via, g)
+      for (n, f, index, i, args) in sites.getD via #[] do
+        let converted : Except String (AbiCall × Array (String × String × String)) := do
+          let some target := byName[g]? | throw s!"'{g}' has no AIR in the set"
+          if modelledStdFn g target.allocatorModel target.ioModel then
+            throw s!"'{g}' is a modelled std function, whose model takes no converted value"
+          let (call, nested) ← (callbackAbiCall f target via i args index).mapError
+            (s!"it differs from '{g}' in its {·}")
+          if let some other := AbiCall.of? (calls.getD n #[]) g (some via) then
+            unless other == call do throw "two calls of that type pass differently typed values"
+          pure (call, nested)
+        match converted with
+        | .ok (call, nested) =>
+          let known := calls.getD n #[]
+          if (AbiCall.of? known g (some via)).isNone then calls := calls.insert n (known.push call)
+          convs := convs ++ nested.map fun (src, dst, position) =>
+            { first with src, dst, position := s!"{position} of '{g}', called as '{via}'" }
+        | .error why =>
+          unbound := unbound.push (first.caller, externUnbound first.caller first.ext
+            s!"converts the function pointer of its {first.position} from '{tn}' to '{via}', and \
+              the call of that type in '{f.name}' (inst {i.id}) can reach '{g}': {why} \
+              (docs/c-frontend.md §libc boundary)")
+  let out := funcs.zipIdx.map fun (f, n) => match calls[n]? with
+    | some more => { f with abiCalls := f.abiCalls ++ more }
+    | none => f
+  return (out, unbound)
+
 /-- Bind each extern call (`externCallee`, `docs/air-json.md` §Extern calls) at its linker
 symbol, never at a Zig declaration name:
 (a) to a registry model whose `symbol` is the extern callee and whose `extern.library` is the
@@ -5621,6 +5772,8 @@ symbol, never at a Zig declaration name:
     value (`externAbiCall`, recorded in `Func.abiCalls`), and only for a direct call: a
     function pointer to the symbol would pass the values unconverted, and so would a direct
     call of the definition by its own name or through another declaration in the same function.
+    A function pointer among the converted values also converts the calls through it
+    (`convertCallbacks`).
 The definitions of a symbol are the `export` of each function's own file (an `export fn`) and
 the records of the compilation's export table (`table`, `docs/air-json.md` §Export table: the
 `@export` symbols too, and those of functions without AIR in the set). (b) needs exactly one,
@@ -5651,6 +5804,7 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
     | none => "a symbol that is not a function of the compilation"
   let mut unbound : Array (String × String) := #[]
   let mut out : Array Func := #[]
+  let mut fnConversions : Array FnConversion := #[]
   for f in funcs do
     -- E02: the address of an `extern fn` (`externCodeGlobal`) binds like a call, by symbol. The
     -- AIR global records no library, so a declared `externs` entry, if any, gives it.
@@ -5767,7 +5921,10 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
         unbound := unbound.push (f.name, externUnbound f.name e s!"is bound through a C-ABI \
           conversion to '{call.callee}', which this function also calls without it \
           (CALLEE_AMBIGUOUS)")
-      else abiCalls := abiCalls.push call
+      else
+        abiCalls := abiCalls.push call
+        if let some definition := defined[call.callee]? then
+          fnConversions := fnConversions ++ externFnConversions f e definition
     let rename (n : String) := renames.getD n n
     out := out.push (if renames.isEmpty then f
       else { f with abiCalls := f.abiCalls ++ abiCalls, body := f.body.map (renameCallees rename),
@@ -5776,7 +5933,8 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
                         { g with name := g.name.map rename,
                                  init := some (.func (rename callee) noreturn spawnFn) }
                       | _ => g })
-  return (out, unbound)
+  let (converted, callbacks) := convertCallbacks out fnConversions
+  return (converted, unbound ++ callbacks)
 
 /-- `resolveExternsCollect`, rejecting the program at the first unbound extern call. -/
 def resolveExterns (funcs : Array Func) (models : Array ModelBinding := #[])
@@ -5903,7 +6061,8 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
             | none => unless modelSymbols.contains callee || ioCut.contains callee do
                 issues := issues.push (issue .indirectTarget s!"{f.name}: inst {i.id}: indirect target '{callee}' has no AIR file")
             | some (targetIndex, target) =>
-              match checkCallSignatureCached f target fileIndex targetIndex i args index signatures with
+              match checkCallSignatureCached f target fileIndex targetIndex i args index signatures
+                  (via := some tn) with
               | .ok cache => signatures := cache
               | .error message => issues := issues.push (issue .callSignature message)
       if let .call (.func callee noreturn _) _ := i.op then
@@ -5914,8 +6073,7 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
           issues := issues.push (issue .modelSignature message)
         if !modelledStdFn callee f.allocatorModel f.ioModel then
           if let some (targetIndex, target) := lookupFunction callee then
-            match checkCallSignatureCached f target fileIndex targetIndex i args index signatures
-                (direct := true) with
+            match checkCallSignatureCached f target fileIndex targetIndex i args index signatures with
             | .ok cache => signatures := cache
             | .error message => issues := issues.push (issue .callSignature message)
         if let some kind := threadFn? callee f.ioModel then
@@ -6223,7 +6381,7 @@ def collectCallChecksIndexed (file : String) (f : Func) (index : OperandTypes) (
         (checkModelSignature f callee args i.ty index)
       if !modelledStdFn callee f.allocatorModel f.ioModel then
         if let some target := snapshot.unique callee then
-          log := log.record diagnostic (checkCallSignature f target i args index (direct := true))
+          log := log.record diagnostic (checkCallSignature f target i args index)
       if let some kind := threadFn? callee f.ioModel then
         if let some k := kind.spawnArgs? then
           if let some target := worker.bind snapshot.unique then
@@ -6238,7 +6396,8 @@ def collectCallChecksIndexed (file : String) (f : Func) (index : OperandTypes) (
       | some name =>
         for callee in referenceBuckets.getD name #[] do
           if let some target := snapshot.unique callee then
-            log := log.record diagnostic (checkCallSignature f target i args index)
+            log := log.record diagnostic
+              (checkCallSignature f target i args index (via := some name))
     | _ => pure ()
   return log
 

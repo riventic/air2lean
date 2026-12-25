@@ -1299,8 +1299,8 @@ structure FCtx where
   /-- `Func.openFnTys`: the program's open function types (`docs/interfaces.md`). Nonempty: the
   module declares `Ext`, and every concurrent definition takes `[Ext]`. -/
   openFnTys : Array String := #[]
-  /-- `Func.abiCalls`: the C-ABI conversions of the direct calls that extern declarations bound
-  (`FCtx.lowerCall`). -/
+  /-- `Func.abiCalls`: the C-ABI conversions of the calls that extern declarations bound, and of
+  those through a function pointer that such a call converted (`FCtx.convertedCall`). -/
   abiCalls : Array AbiCall := #[]
   /-- This function reaches an OS primitive that takes the OS environment (`envFunctions`): it
   takes `[Zig.Os.HasEnv]`. -/
@@ -3154,6 +3154,24 @@ last command of a block has no binder that could name it. -/
 def FCtx.throwAt (fc : FCtx) (id : InstId) (ctor : String) : String :=
   s!"throw (.site {fc.localsName} {id} {ctor})"
 
+/-- The call of the translated function `callee`, whose Lean name is `lean`, with the C-ABI
+conversions `abi` (`Func.abiCalls`): each converted argument before the call (`abiConvExpr`), and
+`finish` with the result's conversion after it. The number of binds nested in the arguments. -/
+def FCtx.convertedCall (fc : FCtx) (env : Array (InstId × String)) (callee lean : String)
+    (args : Array Val) (abi : Option AbiCall) : String × (String → String) × Nat :=
+  let memCallee := fc.memFuncs.contains callee
+  let xs := args.zipIdx.map fun (a, k) =>
+    let (x, nested) := fc.callArg env memCallee a
+    match abi.bind (·.param? k) with
+    | some c => (s!"(← {fc.callMName} ({abiConvExpr c x}))", nested + 1)
+    | none => (x, nested)
+  let finish (expr : String) := match abi.bind (·.ret) with
+    | some c =>
+      if fc.rawFuncs.contains callee then placeholder "a C-ABI conversion of a raw result"
+      else s!"({expr} >>= fun r => {fc.callMName} ({abiConvExpr c "r"}))"
+    | none => expr
+  (s!"{lean} {String.intercalate " " (xs.map (·.1)).toList}", finish, xs.foldl (· + ·.2) 0)
+
 /-- Select a call's actual lowering once, using the original canonical identity for model and
 panic classification. Only arms that name executable declarations contribute graph edges. Its
 weight is the call's (`Rhs.act`): one, and one per bind nested in its arguments and result. -/
@@ -3187,9 +3205,9 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
         EmittedCode.literal s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then throw .illegal else "
       else
       let lean := (fc.funcNames.find? (·.1 == name)).map (·.2) |>.getD name
-      let memCallee := fc.memFuncs.contains name
-      let (argsStr, nested) := fc.callArgs env memCallee args
-      let call := fc.callOf name s!"{lean} {argsStr}" memCallee
+      let (term, finish, nested) :=
+        fc.convertedCall env name lean args (AbiCall.of? fc.abiCalls name (some tn))
+      let call := finish (fc.callOf name term (fc.memFuncs.contains name))
       { EmittedCode.withRefs
           s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then {branch call nested} else " #[.function name] with
         weight := nested }
@@ -3202,19 +3220,8 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       (arms.foldl (· + ·.weight) nested)
   else
     let memCallee := fc.memFuncs.contains source
-    -- A bound extern call with C-ABI conversions (`Func.abiCalls`): each converted argument
-    -- before the call, the result after it (`abiConvExpr`).
-    let abi := match callee with
-      | .func name .. => AbiCall.of? fc.abiCalls name
-      | _ => none
-    let arg (k : Nat) (a : Val) : String × Nat :=
-      let (x, nested) := fc.callArg env memCallee a
-      match abi.bind (·.param? k) with
-      | some c => (s!"(← {fc.callMName} ({abiConvExpr c x}))", nested + 1)
-      | none => (x, nested)
-    let xs := args.zipIdx.map fun (a, k) => arg k a
-    let term := s!"{cexpr} {String.intercalate " " (xs.map (·.1)).toList}"
-    let nested := xs.foldl (· + ·.2) 0
+    let (term, finish, nested) := fc.convertedCall env source cexpr args
+      (if source.isEmpty then none else AbiCall.of? fc.abiCalls source)
     let expr := match callee with
       | .func name .. => fc.callOf name term memCallee
       | _ => fc.liftR term
@@ -3223,11 +3230,7 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       fc.storageExpr inst.ty s!"Zig.Bytes.get ({fc.emitTyOf inst.ty}) (← {expr}) 0"
       else expr
     let nested := nested + if raw then 1 else 0
-    let expr := match abi.bind (·.ret) with
-      | some c =>
-        if fc.rawFuncs.contains source then placeholder "a C-ABI conversion of a raw result"
-        else s!"({expr} >>= fun r => {fc.callMName} ({abiConvExpr c "r"}))"
-      | none => expr
+    let expr := finish expr
     match callee with
     | .func name .. => call (EmittedCode.withRefs expr #[.function name]) nested
     | _ => call (EmittedCode.literal expr) nested
