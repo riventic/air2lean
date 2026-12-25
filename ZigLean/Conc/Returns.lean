@@ -430,13 +430,13 @@ theorem next_ok {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
         rintro x rfl
         rw [Sched.waitsAt_succ]
         simp only [Array.set!, Array.getElem?_setIfInBounds, ↓reduceIte,
-          if_pos (Nat.lt_of_lt_of_le hlt hszk)]
+          ite_eq_left (Nat.lt_of_lt_of_le hlt hszk)]
         cases ts <;> rfl
       have hoth : ∀ j, j ≠ i → ({ s₂ with kids := s₂.kids.set! i ts } : Sched.State Tgt α).waitsAt (j + 1) =
           s₂.waitsAt (j + 1) := by
         intro j hj
         rw [Sched.waitsAt_succ, Sched.waitsAt_succ]
-        simp only [Array.set!, Array.getElem?_setIfInBounds, if_neg (Ne.symm hj)]
+        simp only [Array.set!, Array.getElem?_setIfInBounds, ite_eq_right (Ne.symm hj)]
       have hother : ∀ u < s.mem.threads.size, u ≠ i + 1 →
           ({ s₂ with kids := s₂.kids.set! i ts } : Sched.State Tgt α).waitsAt u = s.waitsAt u := by
         intro u hu hne
@@ -607,11 +607,11 @@ theorem CInv.step {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
     · exact ⟨by simp, fun _ _ h => h, Nat.le_refl _, by omega, fun _ _ => rfl⟩
     · have := (hop _ hin).2 G s.mem rfl hs.inv
       rw [hNe, ← he] at this
-      exact ⟨by rw [if_neg (by omega)]; exact this.1, this.2, by omega, Nat.le_refl _,
+      exact ⟨by rw [ite_eq_right (by omega)]; exact this.1, this.2, by omega, Nat.le_refl _,
         fun u hu => by rw [he]; exact upd_ne _ _ (Nat.ne_of_lt hu)⟩
     · have := (hop.1 _ hin).2 G s.mem rfl hs.inv
       rw [hNe, ← he] at this
-      exact ⟨by rw [if_neg (by omega)]; exact this.1, this.2, by omega, Nat.le_refl _,
+      exact ⟨by rw [ite_eq_right (by omega)]; exact this.1, this.2, by omega, Nat.le_refl _,
         fun u hu => by rw [he]; exact upd_ne _ _ (Nat.ne_of_lt hu)⟩
   obtain ⟨hcr, hkeep, hle, hle', hag⟩ := hG₂
   -- the reservations: thread `t`'s becomes `k'`, a new thread has none
