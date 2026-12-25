@@ -274,34 +274,37 @@ theorem wp_cas (hE : L.Fits (E.prim L) P U ok) {succ fail : AtomicOrder}
 end Rules
 
 /-- `Io.Event.set` by a thread out of the event's code, out of the lock's code or gone from it: a
-release `xchg(is_set)` (`wp_xchgAs`), then a wake if it read `waiting`; it is done (`sd`). The
-operations are the implementation's in every memory of the protocol (`hO`). -/
+release `xchg(is_set)` (`wp_xchgAs`), then a wake if it read `waiting`, which its part pays (`hpre`)
+and which a gone setter makes before it is joined (THR-12); it is done (`sd`). The operations are the
+implementation's in every memory of the protocol (`hO`). -/
 theorem set_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = E.W.ptr) (t : ThreadId) (g : γ) (hgx : E.ph g = .out)
-    (hgo : L.ph g = .out ∨ L.ph g = .gone) (hsx : E.sx g) (io : ι)
+    (hgo : L.ph g = .out ∨ L.ph g = .gone) (hsx : E.sx g) (hj : E.GoneUnjoined L P t g)
+    (hpre : F.wakePre t (L.part g)) (io : ι)
     (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem)
     (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (K.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       (E.OneShot → E.IsSet m') ∧ P.inv (upd G' t (E.set g .sd)) m') G m d := by
   subst hp
   rw [K.set_eq, setOf]
-  fsym [K.wp_xchg (g := g) hE, FEvent.wp_wake hO (g := E.set g .sw) hE,
+  fsym [K.wp_xchg (g := g) hE, FEvent.wp_wake hO (g := E.set g .sw) hE
+      (hpre := by rw [hE.lpart]; exact hpre)
+      (hjoin := fun h G₁ m₁ => hj (by rwa [hE.lph] at h) G₁ m₁ .sw),
     hE.lph, E.ph_set, E.set_set,
     K.kX_unset, K.kX_waiting, K.kX_isSet, K.kS_mid, K.sfin_ret]
 
-/-- The set's resource contract: `Io.Event.set` ticks nowhere (a store and a futex wake), so it
-admits every caller part and returns it exactly; it does not use the gone setter's hypothesis
-(THR-12). -/
+/-- The set's resource contract: `Io.Event.set` needs what the implementation's wake needs of its
+caller part (`F.wakePre`) and returns the part exactly. -/
 theorem set_wp_resource (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = E.W.ptr) (t : ThreadId) (g : γ) (hgx : E.ph g = .out)
     (hgo : L.ph g = .out ∨ L.ph g = .gone) (hsx : E.sx g)
-    (_ : E.GoneUnjoined L P t g) (io : ι)
+    (hj : E.GoneUnjoined L P t g) (io : ι)
     (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem)
-    (d : Nat) (_ : anyPart t (L.part g)) (hi : P.inv (upd G t g) m) :
+    (d : Nat) (hpre : F.wakePre t (L.part g)) (hi : P.inv (upd G t g) m) :
     P.WP t (K.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       (E.OneShot → E.IsSet m') ∧ ∃ r', keepPart t (L.part g) r' ∧
         P.inv (upd G' t (L.setPart (E.set g .sd) r')) m') G m d := by
-  refine WP.mono ?_ (K.set_wp hE hcost hp t g hgx hgo hsx io hO G m d hi)
+  refine WP.mono ?_ (K.set_wp hE hcost hp t g hgx hgo hsx hj hpre io hO G m d hi)
   rintro _ G' m' d' ⟨hd, hc, hs, hi'⟩
   exact ⟨hd, hc, hs, L.part g, rfl, by rw [FEvent.setPart_set_self hE]; exact hi'⟩
 
@@ -439,9 +442,9 @@ def implOf (F : IoFutexImpl Tgt) (Ev : ι → FAssn) (hEv : ∀ io, Persistent (
   wait_plain_post _ _ _ _ hr := hr
   wait_wp_resource hE hcost _ hp t g hgx hgo hwx io hgv :=
     K.wait_wp_resource hE hcost hp t g hgx hgo hwx io fun _ _ h => hO io _ (hgv h)
-  set_pre := anyPart
+  set_pre := F.wakePre
   set_post := keepPart
-  set_unmetered_pre _ _ _ := trivial
+  set_unmetered_pre := F.wakePre_unmetered
   set_unmetered_post _ _ _ _ hr := hr
   set_wp_resource hE hcost _ hp t g hgx hgo hsx hj io hgv :=
     K.set_wp_resource hE hcost hp t g hgx hgo hsx hj io fun _ _ h => hO io _ (hgv h)

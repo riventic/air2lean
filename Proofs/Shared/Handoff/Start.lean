@@ -40,7 +40,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
     (hwb : wb.size = 12) (hw0 : wb.extract 0 4 = Enc.encode (0 : BitVec 32))
     (hw1 : wb.extract 4 8 = Enc.encode (0 : BitVec 32))
     (hw2 : wb.extract 8 12 = Enc.encode (0 : BitVec 32))
-    (hA : A % Lo.align = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
+    (hA : A % Lo.align = 0) (hth : m.threads = #[{ spawner := 0, joined := true, tls := Lo.tls }])
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
     (proto Lo prodOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
   have hok := Lo.ok

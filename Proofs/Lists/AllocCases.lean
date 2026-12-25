@@ -2,6 +2,10 @@ import Proofs.Lists.AllocInv.V0_14_1.H_6c696e7578
 import Proofs.Lists.AllocInv.V0_15_2.H_6c696e7578
 import Proofs.Lists.AllocInv.V0_16_0.H_6c696e7578
 import Proofs.Lists.AllocInv.V0_17_1.H_6c696e7578
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Fields
 
 /-!
 # `push` and `freeAll` for each Open interface case with its own translation
@@ -22,7 +26,7 @@ open Zig Zig.FAssn
 namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc
 
 open Lists.Open.V0_15_2.H_6c696e7578
-open Lists.Alloc (list pushResult pushed pushRoom fees freedSeg push_of_grant plain_of_room
+open Lists.Alloc (pushedOr pushRoom fees freedSeg push_of_grant plain_of_room
   freed_of_done forget_freed)
 
 -- BEGIN case instances
@@ -30,8 +34,16 @@ variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv T
 
 /-! ## `push` -/
 
--- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
-set_option maxRecDepth 20000 in
+/-- What `push` returns: a new node in front of `next`, or `error.OutOfMemory` and the fee back. -/
+abbrev pushed (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
+    Except ErrName Ptr → FAssn :=
+  pushedOr (node I φ · v next) I φ
+
+/-- `push`'s grant, as it wrote it: its bytes hold the new node. -/
+abbrev pushResult (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
+    Except ErrName Ptr → FAssn :=
+  pushedOr (I.grantedAs · 3 φ ({ val := v, next := next } : Node)) I φ
+
 /-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
 stack mode (`Core/Room`). -/
 theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
@@ -46,7 +58,6 @@ attribute [local fsym] FTotalTriple.regionStore0
 
 -- the 0.15.2 and 0.16.0 translations of `create` take longer to walk (`Proofs/Lists/Append.lean`);
 -- budgets measured over those translations (`perf-budgets.py heartbeats record … --tree`)
-set_option maxRecDepth 20000 in
 set_option maxHeartbeats 400000 in
 theorem push_grant {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option Ptr)
     (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
@@ -69,7 +80,7 @@ theorem push_room {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) :=
-  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ κ k hk next v hfit h)
+  push_of_grant node_fits (@push_grant _ ctx vtp fns I e φ κ k hk next v hfit h)
 
 seal push in
 /-- **`push` in the plain mode** (`push_room` where no thread has a stack budget). -/
@@ -82,7 +93,6 @@ theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVe
 
 /-! ## `freeAll` -/
 
-set_option maxRecDepth 20000 in
 /-- **`freeAll` hands every node of the list to `destroy`**: what is left of the list is what
 `destroy`'s contract (`destroy_fields`) leaves of each node (the segment of them told from its
 end, `listSegRev`). The loop is walked by `fsym` from its generated invariant
@@ -117,7 +127,6 @@ theorem freeAll_spec (hd : Option Ptr) (xs : List (BitVec 32))
 
 /-! ## `freeAll` with its exact step count -/
 
-set_option maxRecDepth 20000 in
 /-- **`freeAll_done` with its exact step count**: the walk pays its steps with credits, so `fsym`
 takes the loop's generated credit-mode invariant (`freeAll.loop5.credits.inv`,
 `Proofs/Lists/AllocInv.lean`: the plain-mode one at the exact count of the body runs left) and
@@ -165,7 +174,7 @@ end Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc
 namespace Lists.OpenContracts.V0_16_0.H_6c696e7578.Alloc
 
 open Lists.Open.V0_16_0.H_6c696e7578
-open Lists.Alloc (list pushResult pushed pushRoom fees freedSeg push_of_grant plain_of_room
+open Lists.Alloc (pushedOr pushRoom fees freedSeg push_of_grant plain_of_room
   freed_of_done forget_freed)
 
 -- BEGIN case instances
@@ -173,8 +182,16 @@ variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv T
 
 /-! ## `push` -/
 
--- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
-set_option maxRecDepth 20000 in
+/-- What `push` returns: a new node in front of `next`, or `error.OutOfMemory` and the fee back. -/
+abbrev pushed (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
+    Except ErrName Ptr → FAssn :=
+  pushedOr (node I φ · v next) I φ
+
+/-- `push`'s grant, as it wrote it: its bytes hold the new node. -/
+abbrev pushResult (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
+    Except ErrName Ptr → FAssn :=
+  pushedOr (I.grantedAs · 3 φ ({ val := v, next := next } : Node)) I φ
+
 /-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
 stack mode (`Core/Room`). -/
 theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
@@ -189,7 +206,6 @@ attribute [local fsym] FTotalTriple.regionStore0
 
 -- the 0.15.2 and 0.16.0 translations of `create` take longer to walk (`Proofs/Lists/Append.lean`);
 -- budgets measured over those translations (`perf-budgets.py heartbeats record … --tree`)
-set_option maxRecDepth 20000 in
 set_option maxHeartbeats 400000 in
 theorem push_grant {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option Ptr)
     (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
@@ -212,7 +228,7 @@ theorem push_room {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) :=
-  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ κ k hk next v hfit h)
+  push_of_grant node_fits (@push_grant _ ctx vtp fns I e φ κ k hk next v hfit h)
 
 seal push in
 /-- **`push` in the plain mode** (`push_room` where no thread has a stack budget). -/
@@ -225,7 +241,6 @@ theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVe
 
 /-! ## `freeAll` -/
 
-set_option maxRecDepth 20000 in
 /-- **`freeAll` hands every node of the list to `destroy`**: what is left of the list is what
 `destroy`'s contract (`destroy_fields`) leaves of each node (the segment of them told from its
 end, `listSegRev`). The loop is walked by `fsym` from its generated invariant
@@ -260,7 +275,6 @@ theorem freeAll_spec (hd : Option Ptr) (xs : List (BitVec 32))
 
 /-! ## `freeAll` with its exact step count -/
 
-set_option maxRecDepth 20000 in
 /-- **`freeAll_done` with its exact step count**: the walk pays its steps with credits, so `fsym`
 takes the loop's generated credit-mode invariant (`freeAll.loop5.credits.inv`,
 `Proofs/Lists/AllocInv.lean`: the plain-mode one at the exact count of the body runs left) and
@@ -308,7 +322,7 @@ end Lists.OpenContracts.V0_16_0.H_6c696e7578.Alloc
 namespace Lists.OpenContracts.V0_17_1.H_6c696e7578.Alloc
 
 open Lists.Open.V0_17_1.H_6c696e7578
-open Lists.Alloc (list pushResult pushed pushRoom fees freedSeg push_of_grant plain_of_room
+open Lists.Alloc (pushedOr pushRoom fees freedSeg push_of_grant plain_of_room
   freed_of_done forget_freed)
 
 -- BEGIN case instances
@@ -316,8 +330,16 @@ variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv T
 
 /-! ## `push` -/
 
--- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
-set_option maxRecDepth 20000 in
+/-- What `push` returns: a new node in front of `next`, or `error.OutOfMemory` and the fee back. -/
+abbrev pushed (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
+    Except ErrName Ptr → FAssn :=
+  pushedOr (node I φ · v next) I φ
+
+/-- `push`'s grant, as it wrote it: its bytes hold the new node. -/
+abbrev pushResult (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
+    Except ErrName Ptr → FAssn :=
+  pushedOr (I.grantedAs · 3 φ ({ val := v, next := next } : Node)) I φ
+
 /-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
 stack mode (`Core/Room`). -/
 theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
@@ -332,7 +354,6 @@ attribute [local fsym] FTotalTriple.regionStore0
 
 -- the 0.15.2 and 0.16.0 translations of `create` take longer to walk (`Proofs/Lists/Append.lean`);
 -- budgets measured over those translations (`perf-budgets.py heartbeats record … --tree`)
-set_option maxRecDepth 20000 in
 set_option maxHeartbeats 400000 in
 theorem push_grant {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option Ptr)
     (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
@@ -355,7 +376,7 @@ theorem push_room {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) :=
-  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ κ k hk next v hfit h)
+  push_of_grant node_fits (@push_grant _ ctx vtp fns I e φ κ k hk next v hfit h)
 
 seal push in
 /-- **`push` in the plain mode** (`push_room` where no thread has a stack budget). -/
@@ -368,7 +389,6 @@ theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVe
 
 /-! ## `freeAll` -/
 
-set_option maxRecDepth 20000 in
 /-- **`freeAll` hands every node of the list to `destroy`**: what is left of the list is what
 `destroy`'s contract (`destroy_fields`) leaves of each node (the segment of them told from its
 end, `listSegRev`). The loop is walked by `fsym` from its generated invariant
@@ -403,7 +423,6 @@ theorem freeAll_spec (hd : Option Ptr) (xs : List (BitVec 32))
 
 /-! ## `freeAll` with its exact step count -/
 
-set_option maxRecDepth 20000 in
 /-- **`freeAll_done` with its exact step count**: the walk pays its steps with credits, so `fsym`
 takes the loop's generated credit-mode invariant (`freeAll.loop5.credits.inv`,
 `Proofs/Lists/AllocInv.lean`: the plain-mode one at the exact count of the body runs left) and
@@ -451,7 +470,7 @@ end Lists.OpenContracts.V0_17_1.H_6c696e7578.Alloc
 namespace Lists.OpenContracts.V0_14_1.H_6c696e7578.Alloc
 
 open Lists.Open.V0_14_1.H_6c696e7578
-open Lists.Alloc (list pushResult pushed pushRoom fees freedSeg push_of_grant plain_of_room
+open Lists.Alloc (pushedOr pushRoom fees freedSeg push_of_grant plain_of_room
   freed_of_done forget_freed)
 
 -- BEGIN case instances
@@ -459,8 +478,16 @@ variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv T
 
 /-! ## `push` -/
 
--- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
-set_option maxRecDepth 20000 in
+/-- What `push` returns: a new node in front of `next`, or `error.OutOfMemory` and the fee back. -/
+abbrev pushed (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
+    Except ErrName Ptr → FAssn :=
+  pushedOr (node I φ · v next) I φ
+
+/-- `push`'s grant, as it wrote it: its bytes hold the new node. -/
+abbrev pushResult (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
+    Except ErrName Ptr → FAssn :=
+  pushedOr (I.grantedAs · 3 φ ({ val := v, next := next } : Node)) I φ
+
 /-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
 stack mode (`Core/Room`). -/
 theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
@@ -475,7 +502,6 @@ attribute [local fsym] FTotalTriple.regionStore0
 
 -- the 0.15.2 and 0.16.0 translations of `create` take longer to walk (`Proofs/Lists/Append.lean`);
 -- budgets measured over those translations (`perf-budgets.py heartbeats record … --tree`)
-set_option maxRecDepth 20000 in
 set_option maxHeartbeats 400000 in
 theorem push_grant {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option Ptr)
     (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
@@ -498,7 +524,7 @@ theorem push_room {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) :=
-  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ κ k hk next v hfit h)
+  push_of_grant node_fits (@push_grant _ ctx vtp fns I e φ κ k hk next v hfit h)
 
 seal push in
 /-- **`push` in the plain mode** (`push_room` where no thread has a stack budget). -/
@@ -511,7 +537,6 @@ theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVe
 
 /-! ## `freeAll` -/
 
-set_option maxRecDepth 20000 in
 /-- **`freeAll` hands every node of the list to `destroy`**: what is left of the list is what
 `destroy`'s contract (`destroy_fields`) leaves of each node (the segment of them told from its
 end, `listSegRev`). The loop is walked by `fsym` from its generated invariant
@@ -546,7 +571,6 @@ theorem freeAll_spec (hd : Option Ptr) (xs : List (BitVec 32))
 
 /-! ## `freeAll` with its exact step count -/
 
-set_option maxRecDepth 20000 in
 /-- **`freeAll_done` with its exact step count**: the walk pays its steps with credits, so `fsym`
 takes the loop's generated credit-mode invariant (`freeAll.loop5.credits.inv`,
 `Proofs/Lists/AllocInv.lean`: the plain-mode one at the exact count of the body runs left) and

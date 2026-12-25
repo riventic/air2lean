@@ -9,8 +9,9 @@ uses, once for every layout and every implementation of the sync objects:
 - **No deadlock** (`live_of`): while the producer has not ended, a sleeping thread is not the
   last one. It discharges the `hlive` premises of `CondImpl.wait_wp` and `EventImpl.wait_wp`.
 - **The program places** (`U_relabel`, `inv_ev`, `inv_joins`, `inv_hl`, `inv_sg`, `inv_snap`,
-  `inv_st`, `inv_end`): a thread's step in its own code at the same memory moves its `Ph` (and
-  the producer's call snapshot); the shared words and the futex queue stay.
+  `inv_st`, `inv_fin`, `inv_end`): a thread's step in its own code at the same memory moves its `Ph`
+  (and the producer's call snapshot); the shared words and the futex queue stay. `inv_setTls`: the
+  producer registers its `threadlocal` instances.
 - **The contracts' client premises** at `main`'s condition wait (`cwait_ok`: `hroom`, `hent`;
   `cwait_live`: `hlive`) and its event wait (`ewait_ok`, `ewait_live`), and the producer's
   signal's post (`signal_sig`: `FCond.SigPost.one` with `main`'s registration).
@@ -34,14 +35,14 @@ def gH (r rL : Res) (x : X) : Gh := (⟨.holds, r, rL⟩, x)
 /-! ## No deadlock -/
 
 /-- After the spawn, the producer is at a producer's place. -/
-theorem Shape.two {Y : ThreadId → X} {m : Mem} (h : Shape Y m) (hs : m.threads.size = 2) :
+theorem Shape.two {Y : ThreadId → X} {m : Mem} (h : Shape Lo Y m) (hs : m.threads.size = 2) :
     (Y 1).ph.isProd = true := by
   obtain ⟨-, ⟨h1, -⟩ | ⟨-, -, -, -, hp, -⟩⟩ := h
   · rw [h1] at hs; cases hs
   · exact hp
 
 /-- `main` past its spawn: the producer runs. -/
-theorem Shape.size {Y : ThreadId → X} {m : Mem} (h : Shape Y m) (h0 : (Y 0).ph ≠ .pre) :
+theorem Shape.size {Y : ThreadId → X} {m : Mem} (h : Shape Lo Y m) (h0 : (Y 0).ph ≠ .pre) :
     m.threads.size = 2 := by
   obtain ⟨-, ⟨-, hy, -⟩ | ⟨hs, -⟩⟩ := h
   · rw [hy] at h0; exact absurd rfl h0
@@ -56,7 +57,7 @@ theorem live_of {G : ThreadId → Gh} {m : Mem} {t : ThreadId} (hi : (proto Lo p
   obtain ⟨rX, hL, hu⟩ := hi
   have hp : (G 1).2.ph.isProd = true := hu.shape.two hs
   rcases hall 1 (by rw [hs]; decide) with h | h | h
-  · exact hf (by rw [h.2])
+  · exact hf h.2.1
   · obtain ⟨w, hw, he⟩ := Array.any_eq_true'.mp h
     have e : w.1 = 1 := by simpa using he
     rcases hu.q w hw with hq | hq | hq
@@ -89,7 +90,7 @@ theorem U_relabel {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {w w' : Option T
     (hu : U Lo (upd G t g₀) rX m) (hc₀ : g₀.2.c = .out) (hc₁ : g₁.2.c = .out)
     (he₀ : g₀.2.e = .out ∨ g₀.2.e = .sd) (he₁ : g₁.2.e = .out)
     (hwx : (E Lo).wx g₀ → (E Lo).wx g₁)
-    (hsh : Shape (fun u => (upd G t g₁ u).2) m')
+    (hsh : Shape Lo (fun u => (upd G t g₁ u).2) m')
     (hep1 : (upd G t g₁ 1).2.ph.sigd = false → (Lo.WE.hist m).size = 1)
     (hent : ((upd G t g₁ 0).2.c).crit → (upd G t g₁ 1).2.ph = .lk)
     (hhold : (upd G t g₁ 1).2.ph = .hl ∨ (upd G t g₁ 1).2.ph = .v7 → (upd G t g₁ 1).1.ph = .holds)
@@ -168,9 +169,9 @@ theorem U_main {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {a : FLG} {x₀ x�
   · have h : (upd G 0 (a, x₀) 0).2 = { ph := .pre } := hy
     rw [upd_self] at h
     exact absurd (by rw [show x₀ = { ph := .pre } from h]) hp₀
-  dsimp only at h1; rw [upd_self] at h1
+  dsimp only at h1; rw [upd_self, upd0_1] at h1
   exact U_relabel hu hc₀ hc₁ (.inl he₀) he₁ hwx ⟨(hj.ne (by decide)).trans h00,
-    .inr ⟨hj.size.trans hs, by dsimp only; rw [upd_self]; exact hj.row h1,
+    .inr ⟨hj.size.trans hs, by dsimp only; rw [upd_self, upd0_1]; exact hj.row h1,
       by show (upd G 0 (a, x₁) 0).2.ph.isMain = true; rw [upd_self]; exact hm,
       by show (upd G 0 (a, x₁) 0).2.ph ≠ .pre; rw [upd_self]; exact hp₁,
       by show (upd G 0 (a, x₁) 1).2.ph.isProd = true; rw [upd0_1]
@@ -218,7 +219,7 @@ the event's `sd` after its `set`), given the fields of `U` that read it. -/
 theorem U_prod {G : ThreadId → Gh} {rX : Res} {m : Mem} {a₀ a₁ : FLG} {x₀ x₁ : X}
     (hu : U Lo (upd G 1 (a₀, x₀)) rX m) (hc₀ : x₀.c = .out) (hc₁ : x₁.c = .out)
     (he₀ : x₀.e = .out ∨ x₀.e = .sd) (he₁ : x₁.e = .out) (hp₀ : x₀.ph.isProd = true)
-    (hp₁ : x₁.ph.isProd = true)
+    (hp₁ : x₁.ph.isProd = true) (htl : x₁.tls = x₀.tls)
     (hep1 : x₁.ph.sigd = false → x₀.ph.sigd = false)
     (hent : ((G 0).2.c).crit → x₁.ph = .lk)
     (hhold : x₁.ph = .hl ∨ x₁.ph = .v7 → a₁.ph = .holds)
@@ -232,7 +233,7 @@ theorem U_prod {G : ThreadId → Gh} {rX : Res} {m : Mem} {a₀ a₁ : FLG} {x�
     rw [upd_self] at h
     rw [show x₀ = {} from h] at hp₀; cases hp₀
   refine U_relabel hu hc₀ hc₁ he₀ he₁ (fun h => ?_) ⟨h00, .inr ⟨hs,
-      by dsimp only at h1 ⊢; rw [upd1_0] at h1 ⊢; exact h1,
+      by simpa only [upd_self, upd1_0, htl] using h1,
       by show (upd G 1 (a₁, x₁) 0).2.ph.isMain = true; rw [upd1_0]
          have : (upd G 1 (a₀, x₀) 0).2.ph.isMain = true := hmn; rwa [upd1_0] at this,
       by show (upd G 1 (a₁, x₁) 0).2.ph ≠ .pre; rw [upd1_0]
@@ -300,7 +301,7 @@ theorem U_held {G : ThreadId → Gh} {rX rX' : Res} {m : Mem} {rp rL rL' : Res} 
     (hL : (L Lo).Inv (upd G 1 (gH rp rL' x')) rX' m) (hu : U Lo (upd G 1 (gH rp rL x₀)) rX m)
     (hc₀ : x₀.c = .out) (hc₁ : x₁.c = .out) (he₀ : x₀.e = .out) (he₁ : x₁.e = .out)
     (hp₀ : x₀.ph = .lk ∨ x₀.ph = .hl ∨ x₀.ph = .v7)
-    (hp₁ : x₁.ph = .hl ∨ x₁.ph = .v7 ∨ x₁.ph = .rdy) (hz₁ : x₁.sz = none) :
+    (hp₁ : x₁.ph = .hl ∨ x₁.ph = .v7 ∨ x₁.ph = .rdy) (hz₁ : x₁.sz = none) (htl : x₁.tls = x₀.tls) :
     U Lo (upd G 1 (gH rp rL x₁)) rX m := by
   have hh : (upd G 1 (gH rp rL' x') 1).1.ph = .holds := by rw [upd_self]; rfl
   have hnc : ((G 0).2.c).crit → False := fun h => by
@@ -308,7 +309,7 @@ theorem U_held {G : ThreadId → Gh} {rX rX' : Res} {m : Mem} {rp rL rL' : Res} 
     have h'' : (upd G 1 (gH rp rL x₀) 0).1.ph = .holds := h'
     rw [upd1_0] at h''
     exact one_holder hL (by rw [upd1_0]; exact h'') hh
-  refine U_prod hu hc₀ hc₁ (.inl he₀) he₁ ?_ ?_ ?_ (fun h => (hnc h).elim) (fun _ => rfl)
+  refine U_prod hu hc₀ hc₁ (.inl he₀) he₁ ?_ ?_ htl ?_ (fun h => (hnc h).elim) (fun _ => rfl)
     (fun j hj => U.reg_lk hL hu (by rw [upd1_0, upd1_0]) hh hj)
     (fun n h => by rw [hz₁] at h; cases h) ?_ ?_
   · rcases hp₀ with h | h | h <;> rw [h] <;> rfl
@@ -317,22 +318,24 @@ theorem U_held {G : ThreadId → Gh} {rX rX' : Res} {m : Mem} {rp rL rL' : Res} 
   · intro _ h; rcases hp₁ with h' | h' | h' <;> rcases h with h | h <;> rw [h'] at h <;> cases h
   · intro h; rcases hp₁ with h' | h' | h' <;> rw [h'] at h <;> cases h
 
+variable {i : Array (BlockId × BlockId)}
+
 /-- The producer after its `lock`: it holds the mutex. -/
 theorem inv_hl {G : ThreadId → Gh} {m : Mem} {rp rL : Res}
-    (hi : (proto Lo prodOf).inv (upd G 1 (gH rp rL { ph := .lk })) m) :
-    (proto Lo prodOf).inv (upd G 1 (gH rp rL { ph := .hl })) m :=
+    (hi : (proto Lo prodOf).inv (upd G 1 (gH rp rL { ph := .lk, tls := i })) m) :
+    (proto Lo prodOf).inv (upd G 1 (gH rp rL { ph := .hl, tls := i })) m :=
   inv_relabel hi rfl (by rw [upd_self, upd_self]; rfl) (by rw [upd_self, upd_self]; rfl)
-    fun _ hL hu => U_held hL hu rfl rfl rfl rfl (.inl rfl) (.inl rfl) rfl
+    fun _ hL hu => U_held hL hu rfl rfl rfl rfl (.inl rfl) (.inl rfl) rfl rfl
 
 /-- The producer out of the mutex: to its `signal`. -/
 theorem inv_sg {G : ThreadId → Gh} {m : Mem} {rp : Res}
-    (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .rdy })) m) :
-    (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .sg })) m :=
+    (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .rdy, tls := i })) m) :
+    (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .sg, tls := i })) m :=
   inv_relabel hi rfl (by rw [upd_self, upd_self]; rfl) (by rw [upd_self, upd_self]; rfl)
     fun _ _ hu => by
       have hent : ((G 0).2.c).crit → False := fun h => by
         have := hu.ent (by rw [upd1_0]; exact h); rw [upd_self] at this; cases this
-      exact U_prod hu rfl rfl (.inl rfl) rfl rfl rfl
+      exact U_prod hu rfl rfl (.inl rfl) rfl rfl rfl rfl
         (fun h => by cases h) (fun h => (hent h).elim) (fun h => by rcases h with h | h <;> cases h)
         (fun j hj => U.reg_out hu (by rw [upd_self]; intro h; cases h) hj) (fun _ h => by cases h)
         (fun _ h => by rcases h with h | h <;> cases h) (fun h => by cases h)
@@ -340,13 +343,14 @@ theorem inv_sg {G : ThreadId → Gh} {m : Mem} {rp : Res}
 /-- The producer at its `signal`'s call takes the snapshot of the state's writes: every
 registration is in it (`snap`). -/
 theorem inv_snap {G : ThreadId → Gh} {m : Mem} {rp : Res}
-    (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .sg })) m) :
-    (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .sg, sz := some (Lo.WS.hist m).size })) m :=
+    (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .sg, tls := i })) m) :
+    (proto Lo prodOf).inv
+      (upd G 1 (gO rp { ph := .sg, sz := some (Lo.WS.hist m).size, tls := i })) m :=
   inv_relabel hi rfl (by rw [upd_self, upd_self]; rfl) (by rw [upd_self, upd_self]; rfl)
     fun _ _ hu => by
       have hent : ((G 0).2.c).crit → False := fun h => by
         have := hu.ent (by rw [upd1_0]; exact h); rw [upd_self] at this; cases this
-      exact U_prod hu rfl rfl (.inl rfl) rfl rfl rfl
+      exact U_prod hu rfl rfl (.inl rfl) rfl rfl rfl rfl
         (fun h => by cases h) (fun h => (hent h).elim) (fun h => by rcases h with h | h <;> cases h)
         (fun j hj => U.reg_out hu (by rw [upd_self]; intro h; cases h) hj)
         (fun n h => ⟨rfl, fun j hj => by obtain rfl := Option.some.inj h; exact hj.2.1⟩)
@@ -355,44 +359,94 @@ theorem inv_snap {G : ThreadId → Gh} {m : Mem} {rp : Res}
 /-- The producer after its `signal` (with any snapshot): a registered `main` is signalled
 (`signal_sig`); to the event's `set`. -/
 theorem inv_st {G : ThreadId → Gh} {m : Mem} {rp : Res} {z : Option Nat}
-    (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .sg, sz := z })) m)
+    (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .sg, sz := z, tls := i })) m)
     (hs : ((G 0).2.c).isReg = true → (C Lo).Signalled m) :
-    (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .st })) m :=
+    (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .st, tls := i })) m :=
   inv_relabel hi rfl (by rw [upd_self, upd_self]; rfl) (by rw [upd_self, upd_self]; rfl)
     fun _ _ hu => by
       have hent : ((G 0).2.c).crit = false := by
         cases h : ((G 0).2.c).crit
         · rfl
         · have := hu.ent (by rw [upd1_0]; exact h); rw [upd_self] at this; cases this
-      exact U_prod hu rfl rfl (.inl rfl) rfl rfl rfl (fun h => by cases h)
+      exact U_prod hu rfl rfl (.inl rfl) rfl rfl rfl rfl (fun h => by cases h)
         (fun h => by rw [hent] at h; cases h) (fun h => by rcases h with h | h <;> cases h)
         (fun j hj => U.reg_out hu (by rw [upd_self]; intro h; cases h) hj) (fun _ h => by cases h)
         (fun hw _ => hs (CPh.isReg_of_waits hw hent))
         (fun h => by cases h)
 
-/-- **The producer's end**, after the event's `set` (done, `sd`): it is `gone` at `fin`, out of
-the event's code (`FEvent.Inv.toOut`). -/
-theorem inv_end {G : ThreadId → Gh} {m : Mem} {rp : Res}
-    (hi : (proto Lo prodOf).inv (upd G 1 ((E Lo).set (gO rp { ph := .st }) .sd)) m)
+/-- **The producer after the event's `set`** (done, `sd`): it is at `fin`, out of the event's code
+(`FEvent.Inv.toOut`). It still has its part, from which it frees its `threadlocal` instances. -/
+theorem inv_fin {G : ThreadId → Gh} {m : Mem} {rp : Res}
+    (hi : (proto Lo prodOf).inv (upd G 1 ((E Lo).set (gO rp { ph := .st, tls := i }) .sd)) m)
     (hset : (E Lo).IsSet m) :
-    (proto Lo prodOf).inv (upd G 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m := by
+    (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .fin, tls := i })) m :=
+  inv_relabel hi rfl (by rw [upd_self, upd_self]; rfl) (by rw [upd_self, upd_self]; rfl)
+    fun _ _ hu => U_prod hu rfl rfl (.inr rfl) rfl rfl rfl rfl (fun h => by cases h)
+      (fun h => by have := hu.ent (by rw [upd1_0]; exact h); rw [upd_self] at this; cases this)
+      (fun h => by rcases h with h | h <;> cases h)
+      (fun j hj => U.reg_out hu (by rw [upd_self]; intro h; cases h) hj) (fun _ h => by cases h)
+      (fun hw _ => hu.lvc (by rw [upd1_0]; exact hw) (by rw [upd_self]; exact .inl rfl))
+      fun _ => hset
+
+/-- **The producer's end**: it is `gone`. -/
+theorem inv_end {G : ThreadId → Gh} {m : Mem} {rp : Res}
+    (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .fin, tls := i })) m) :
+    (proto Lo prodOf).inv (upd G 1 (⟨.gone, rp, rnil⟩, { ph := .fin, tls := i })) m := by
   obtain ⟨rX, hL, hu⟩ := hi
-  have hRk : ∀ r, (L Lo).R (upd G 1 ((E Lo).set (gO rp { ph := .st }) .sd)) r →
-      (L Lo).R (upd (upd G 1 ((E Lo).set (gO rp { ph := .st }) .sd)) 1
-        (⟨.gone, rp, rnil⟩, { ph := .fin })) r :=
+  have hL' := hL.ghost (t := 1) (g := (⟨.gone, rp, rnil⟩, { ph := .fin, tls := i }))
+    (by rw [upd_self]; rfl) (.inr (.inl rfl)) (by rw [upd_self]; rfl) rfl (fun h => absurd rfl h)
     fun r hR => by
       rw [upd_upd]
-      exact R_upd (g₀ := (E Lo).set (gO rp { ph := .st }) .sd) (by rw [upd_self, upd_self]; rfl)
-        (by rw [upd_self, upd_self]; rfl) hR
-  have hL' := hL.ghost (t := 1) (g := (⟨.gone, rp, rnil⟩, { ph := .fin })) (by rw [upd_self]; rfl)
-    (.inr (.inl rfl)) (by rw [upd_self]; rfl) rfl (fun h => absurd rfl h) hRk
+      exact R_upd (by rw [upd_self, upd_self]; rfl) (by rw [upd_self, upd_self]; rfl) hR
   rw [upd_upd] at hL'
-  refine ⟨rX, hL', U_prod hu rfl rfl (.inr rfl) rfl rfl rfl (fun h => by cases h)
+  refine ⟨rX, hL', U_prod hu rfl rfl (.inl rfl) rfl rfl rfl rfl (fun h => by cases h)
     (fun h => ?_) (fun h => by rcases h with h | h <;> cases h)
     (fun j hj => U.reg_out hu (by rw [upd_self]; intro h; cases h) hj) (fun _ h => by cases h)
-    (fun hw _ => ?_) (fun _ => hset)⟩
+    (fun hw _ => ?_) (fun _ => hu.fin (by rw [upd_self]; rfl))⟩
   · have := hu.ent (by rw [upd1_0]; exact h); rw [upd_self] at this; cases this
-  · exact hu.lvc (by rw [upd1_0]; exact hw) (by rw [upd_self]; exact .inl rfl)
+  · exact hu.lvc (by rw [upd1_0]; exact hw) (by rw [upd_self]; exact .inr rfl)
+
+/-- **The producer's start of its `threadlocal` instances** `ids` (`tlsEnter`), out of the condition's
+and the event's code: its record lists them. -/
+theorem inv_setTls {G : ThreadId → Gh} {m : Mem} {rp : Res} {p : Ph} (hp : p.isProd = true)
+    (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := p })) m) (ids : Array (BlockId × BlockId)) :
+    (proto Lo prodOf).inv (upd G 1 (gO rp { ph := p, tls := ids })) (m.setTls 1 ids) := by
+  obtain ⟨rX, hL, hu⟩ := hi
+  have hts := Mem.setTls_threads_size m 1 ids
+  have hclk : ∀ u : Nat, VClock.le (m.clocks[u]!) ((m.setTls 1 ids).clocks[u]!) = true :=
+    fun _ => VClock.le_refl _
+  obtain ⟨hwS, hhS⟩ := hu.ws.fields_size (m' := m.setTls 1 ids) rfl rfl rfl hts hclk
+  obtain ⟨hwE, hhE⟩ := hu.we.fields_size (m' := m.setTls 1 ids) rfl rfl rfl hts hclk
+  obtain ⟨hwV, hhV⟩ := hu.wv.fields_size (m' := m.setTls 1 ids) rfl rfl rfl hts hclk
+  have hI := FCond.Inv.out_upd (t := 1) (g := gO rp { ph := p, tls := ids })
+    (hu.cinv.stay hhS hhE rfl rfl rfl (fun _ hw _ => hw) (fun _ _ h => h) (Nat.le_of_eq hts.symm) hclk)
+    (by rw [upd_self]; rfl) rfl
+  have hJ := FEvent.Inv.out_upd (t := 1) (g := gO rp { ph := p, tls := ids })
+    (hu.einv.frame (t := 1) (fun _ _ => rfl) rfl rfl hhV rfl hclk (Nat.le_of_eq hts.symm) id id
+      (hu.einv.fresh.of_eq rfl (Nat.le_refl _)) rfl rfl)
+    (by rw [upd_self]; rfl) rfl (fun h => by rw [upd_self] at h; exact h)
+  rw [upd_upd] at hI hJ
+  refine ⟨rX, ?_, hu.congrHist (fun u => ?_) hhS hhE ?_ (hu.io.setTls 1 ids)
+    (hu.rest.congr fun _ _ => rfl) (hu.blk.of_blocks rfl) hwS hwE hwV hI hJ (fun h => ?_)
+    (fun j hj => ?_) (fun h => hu.fin h) hu.q⟩
+  · have := hL.relabel (t := 1) (g := gO rp { ph := p, tls := ids }) (by rw [upd_self]; rfl)
+      (by rw [upd_self]; rfl) (by rw [upd_self]; rfl) fun r hR => by
+        rw [upd_upd]
+        exact R_upd (by rw [upd_self, upd_self]; rfl) (by rw [upd_self, upd_self]; rfl) hR
+    rw [upd_upd] at this
+    exact this.setTls 1 ids
+  · by_cases e : u = 1
+    · subst e; rw [upd_self, upd_self]; exact ⟨rfl, rfl, rfl⟩
+    · rw [upd_ne _ _ e, upd_ne _ _ e]; exact ⟨rfl, rfl, rfl⟩
+  · have := hu.shape
+    rw [upd_snd] at this ⊢
+    have := this.setTls (by rw [upd_self]; exact hp) ids
+    rwa [upd_self, upd_upd] at this
+  · have := hu.hold h; rw [upd_self] at this ⊢; exact this
+  · rcases hu.reg j hj with h | ⟨h, ⟨h0, hle⟩ | hb⟩
+    · exact .inl h
+    · exact .inr ⟨h, .inl ⟨by rw [upd1_0] at h0 ⊢; exact h0, hle⟩⟩
+    · exact .inr ⟨h, .inr (LockWord.before_atomics rfl hb)⟩
 
 /-! ## `main`'s spawn -/
 
@@ -470,7 +524,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
     ?_, ?_, ?_, fun h => (by rw [hX0] at h; cases h), fun _ h => (by rw [hX1] at h; cases h),
     ?_, ?_, fun w hw => hu.q w hw, fun u hu' => ?_⟩⟩
   · simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]; exact h00
-  · simp only [Array.getElem?_push, hs1, ↓reduceIte]; rfl
+  · dsimp only; rw [hX0, hX1]; simp only [Array.getElem?_push, hs1, ↓reduceIte]; rfl
   · obtain ⟨hcl, hcn, -⟩ := Conc.fork_clocks (cs := m.clocks) (t := 0) (by rw [hcs, hs1]; decide)
     exact hu.io.fork (t := 0) (by rw [hs1]; decide) (by simp)
       (fun u hu => hcl u (by rw [hcs]; exact hu)) (by rw [← hcs]; exact hcn) fun _ he _ => he
@@ -537,12 +591,12 @@ theorem U_holdStep {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem} 
   rwa [upd_upd] at this
 
 /-- The producer's stores of `v` and `ready` (the holder's step's `U`). -/
-theorem U_store {G : ThreadId → Gh} {rX : Res} {m : Mem} {rp r : Res} {x₀ x₁ : X}
-    (hp₀ : x₀ = { ph := .hl } ∨ x₀ = { ph := .v7 }) (hp₁ : x₁ = { ph := .v7 } ∨ x₁ = { ph := .rdy })
-    (hL : (L Lo).Inv (upd G 1 (gH rp r x₁)) rX m) (hu : U Lo (upd G 1 (gH rp r x₀)) rX m) :
-    U Lo (upd G 1 (gH rp r x₁)) rX m := by
-  rcases hp₀ with rfl | rfl <;> rcases hp₁ with rfl | rfl <;>
-    exact U_held hL hu rfl rfl rfl rfl (by simp) (by simp) rfl
+theorem U_store {G : ThreadId → Gh} {rX : Res} {m : Mem} {rp r : Res} {p₀ p₁ : Ph}
+    (hp₀ : p₀ = .hl ∨ p₀ = .v7) (hp₁ : p₁ = .v7 ∨ p₁ = .rdy)
+    (hL : (L Lo).Inv (upd G 1 (gH rp r { ph := p₁, tls := i })) rX m)
+    (hu : U Lo (upd G 1 (gH rp r { ph := p₀, tls := i })) rX m) :
+    U Lo (upd G 1 (gH rp r { ph := p₁, tls := i })) rX m :=
+  U_held hL hu rfl rfl rfl rfl (.inr hp₀) (.inr hp₁) rfl rfl
 
 /-! ## The contracts' premises -/
 
@@ -590,10 +644,11 @@ theorem cwait_ok {G : ThreadId → Gh} {m : Mem} {rM rL : Res}
     have hU2 := hU.ep1
     have hU3 := hU.places
     rw [upd0_1] at hU1 hU2 hU3
-    refine ⟨Shape.congr hU.shape rfl (fun u => ?_) (fun u hfr => ?_), hU.io, hU.rest, hU.blk,
-      hU.ws, hU.we, hU.wv, hI, ?_, ?_, ?_, hU.ep2, hU.epS, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hU.q,
-      fun u hu' => ?_⟩
-    · by_cases e : u = 0
+    refine ⟨Shape.congr hU.shape rfl (fun u => ?_) (fun u => ?_) (fun u hfr => ?_), hU.io, hU.rest,
+      hU.blk, hU.ws, hU.we, hU.wv, hI, ?_, ?_, ?_, hU.ep2, hU.epS, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      hU.q, fun u hu' => ?_⟩
+    iterate 2
+      by_cases e : u = 0
       · subst e; rw [h0, upd_self]; rfl
       · rw [hX u e]
     · by_cases e : u = 0

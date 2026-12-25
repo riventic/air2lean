@@ -175,24 +175,23 @@ def extern_storage(binary):
     doc["types"].append({"k": "error_set", "errors": ["Boom"], "abi_size": 2, "abi_align": 2})
     global_named(doc, "ext_counter")["ty"] = len(doc["types"]) - 1
     reject(binary, docs, ES, "its type holds error storage")
-    # A pointer-bearing extern in a program with error-bearing globals: the finite
-    # error-storage fragment tracks every pointer into those.
+    # The program may also have globals that hold errors: a typed view of an error's bytes reads
+    # that error or `.unspecified` (ZigLean/Mem/ForeignBytes.lean).
     docs = one("extern_storage", "extern_storage.slotValue.json")
     doc = docs["extern_storage.slotValue.json"]
     doc["types"].append({"k": "error_set", "errors": ["Boom"], "abi_size": 2, "abi_align": 2})
     doc["globals"].append({"name": "extern_storage.boom", "module": "root", "ty": len(doc["types"]) - 1,
                            "const": False, "extern": False, "threadlocal": False,
                            "init": {"ty": len(doc["types"]) - 1, "err": "Boom"}})
-    reject(binary, docs, ES, "the program has error-bearing globals")
+    accept(binary, docs, ES)
 
 
 TP = ["--namespace", "TlsPointers", "--prefix", "tls_pointers."]
 
 
 def tls_pointers(binary):
-    # A pointer-bearing threadlocal is accepted; its initial value may not point into an
-    # error-bearing global (the finite error-storage fragment tracks every such pointer, as for
-    # an ordinary global's initializer).
+    # A pointer-bearing threadlocal is accepted, also with an initial value that points into a
+    # global that holds errors, if its type is that of the storage there.
     docs = one("tls_pointers", "tls_pointers.currentValue.json")
     accept(binary, docs, TP)
     doc = docs["tls_pointers.currentValue.json"]
@@ -204,10 +203,15 @@ def tls_pointers(binary):
     ptr_ty = len(types) - 1
     doc["globals"].append({"name": "tls_pointers.boom", "module": "root", "ty": err_ty, "const": False,
                            "extern": False, "threadlocal": False, "init": {"ty": err_ty, "err": "Boom"}})
-    current = global_named(doc, "tls_pointers.current")
-    current["ty"] = ptr_ty
-    current["init"] = {"ty": ptr_ty, "ptr": {"global": len(doc["globals"]) - 1, "off": 0}}
-    reject(binary, docs, TP, "retains a pointer into an error-bearing global")
+    doc["globals"].append({"name": "tls_pointers.boom_ptr", "module": "root", "ty": ptr_ty,
+                           "const": False, "extern": False, "threadlocal": True,
+                           "init": {"ty": ptr_ty, "ptr": {"global": len(doc["globals"]) - 1, "off": 0}}})
+    accept(binary, docs, TP)
+    types.append({"k": "error_set", "errors": ["Other"], "abi_size": 2, "abi_align": 2})
+    types.append(dict(types[ptr_ty], child=len(types) - 1))
+    slot = global_named(doc, "tls_pointers.boom_ptr")
+    slot["ty"] = slot["init"]["ty"] = len(types) - 1
+    reject(binary, docs, TP, "no matching")
 
 
 def error_ints(binary):

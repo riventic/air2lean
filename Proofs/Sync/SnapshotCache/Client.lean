@@ -369,7 +369,8 @@ theorem update_spec (rp : Res) (hp : rp.Plain) {k : Nat} (hk : k < 2)
   unfold update
   fsym [mi.lock_wp (fits wkOf) rfl rfl hmc.symm _ (gOut rp (.wk k false)) _ _ trivial hp
       (hgv := hgv),
-    mi.unlock_wp (fits wkOf) rfl rfl hmc.symm _ _ _ _ _ hgv,
+    mi.unlock_wp (fits wkOf) rfl rfl hmc.symm _ (gH rp (.wk (k + 1) false) _) _ _
+      (mi.unlock_unmetered_pre _ _ hp.unmetered) _ hgv,
     (fits wkOf).wp_hold (g' := gH rp (.wk k false)), (fits wkOf).wp_hold (g' := gH rp (.wk k true)),
     (fits wkOf).wp_hold (g' := gH rp (.wk (k + 1) false)), U_hold, shape_mid, shape_done,
     set_out, set_hold, ph_out, ph_hold, ok_out, ok_hold, aVal, Ph.cnt, Ph.mid]
@@ -730,7 +731,9 @@ theorem main_spec (wk : Ptr → Tgt) (hwk : ∀ p, wkOf (wk p) = some p) {σ : P
       mi.lock_wp (fits wkOf) rfl rfl hmc.symm 0 (gRun w) rfl rfl trivial hw io hgv),
     snapshot_ok (wkOf := wkOf),
     (fits wkOf).wp_hold (G' := upd _ 0 (gH ?rp .run _)) (g' := gH ?rp .run), U_hold,
-    mi.unlock_wp (fits wkOf) rfl rfl hmc.symm _ _ _ _ _ hgv, wp_join (wkOf := wkOf),
+    (fun {w r : Res} (hw : w.Plain) =>
+      mi.unlock_wp (fits wkOf) rfl rfl hmc.symm 0 (gH w .run r) rfl rfl
+        (mi.unlock_unmetered_pre _ _ hw.unmetered) io hgv), wp_join (wkOf := wkOf),
     StructLo.BlkOk.freeable, allConsumed_of_threads, set_out, set_hold, ph_hold, part_gOut, gRun,
     gJoin, aVal, hwk, hb]
 

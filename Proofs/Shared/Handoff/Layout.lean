@@ -23,7 +23,8 @@ open Conc Zig
 /-- The `Box`'s layout (module doc): its size and alignment, the length of the `io` prefix (`0`
 when there is none), and the offsets of the mutex, the condition's state (its epoch follows), the
 event, `v` and `ready`; the mutex's contended value `c`; the encoding of `ready` (`eb`, the
-translation's `bool`); the block `b` and the environment `env` of the three sync objects. -/
+translation's `bool`); the block `b` and the environment `env` of the three sync objects; `main`'s
+instances `tls` of the program's `threadlocal` globals, which its record lists. -/
 structure Layout where
   b : BlockId
   env : FAssn
@@ -44,6 +45,7 @@ structure Layout where
   /-- The `Box` fits a `usize` (every Zig type does), so its words' offsets tell their futex keys
   apart (`Mem.wordKey_ne_off`). -/
   fits : size < 2 ^ 64
+  tls : Array (BlockId × BlockId) := #[]
 
 namespace Layout
 

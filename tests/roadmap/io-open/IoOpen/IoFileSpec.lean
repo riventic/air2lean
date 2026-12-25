@@ -241,7 +241,8 @@ theorem closeOne_no_close (u : Option Ptr) (R : FAssn) (Open Closed : Io_File �
       fun a => ConcM.liftMem (closeOne a.1 a.2) := fun h => by
   have t := FnSpec.fileClose h ⟨⟨some 0, 0⟩, 0⟩ []
   have : Error.unreachable = .stackOverflow :=
-    t 0 m r rF hh (sep_lift.2 ⟨rfl, sep_mono_right (fun _ h => sep_emp.2 h) (sep_emp.2 hr)⟩) hf ho
+    CTriple.Run.error_iff.mp (t 0 m r rF hh
+      (sep_lift.2 ⟨rfl, sep_mono_right (fun _ h => sep_emp.2 h) (sep_emp.2 hr)⟩) hf ho)
   cases this
 
 end IoOpen.IoFileSpec

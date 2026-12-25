@@ -181,9 +181,11 @@ theorem lost_no_slots (F : IoFutexImpl Tgt) (S : IoFutexSlots Tgt) (fw fk : Ptr)
   lost_not_impl F (by
     show IoFutexOps.mk F.wait F.wake = _
     rw [show F.wait = IoFutexImpl.hand.wait from
-        funext fun _ => funext fun p => funext fun e => (h.wait p e).symm.trans (hw p e),
+        funext fun _ => funext fun p => funext fun e => funext fun n => funext fun m =>
+          (h.wait m .emp p e n).symm.trans (congrFun (congrFun (hw p e) n) m),
       show F.wake = fun _ _ _ => pure () from
-        funext fun _ => funext fun p => funext fun c => (h.wake p c).symm.trans (hk p c)]
+        funext fun _ => funext fun p => funext fun c => funext fun n => funext fun m =>
+          (h.wake m .emp p c n).symm.trans (congrFun (congrFun (hk p c) n) m)]
     rfl)
 
 /-- The run at the null vtable: the first contended lock reads the slot. -/
@@ -208,8 +210,9 @@ theorem needs_env : letI := Ext.closed
 theorem env_block [Ext] {F : IoFutexImpl Tgt} {v : IoFutex.Io} {m : Mem}
     (h : m.Knows ((ioMutex F).env v)) :
     ∃ b blk, v.vtable.block = some b ∧ m.blocks[b]? = some blk := by
-  obtain ⟨r, ⟨fw, fk, -, h⟩, hr⟩ := h
-  have hk : m.Knows ((slots v).Known fw fk) := ⟨r, h, hr⟩
+  obtain ⟨r, ⟨fw, fk, V, -, h⟩, hr⟩ := h
+  have hk' : m.Knows (V ⋆ (slots v).Known fw fk) := ⟨r, h, hr⟩
+  have hk := hk'.right
   obtain ⟨b, blk, bs, hb, hblk, -⟩ :=
     Mem.Knows.const (p := (slots v).vt.add 104) (a := 8) (v := fw) (by decide) hk.left.right.left
   exact ⟨b, blk, hb, hblk⟩

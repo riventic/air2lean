@@ -17,6 +17,8 @@ the struct (`of_pieces`: the decoding reads no padding byte). Everything else is
 * `StructLayout.split`: a struct's `pts` is its pieces (`piecesF`): each field's `pts` and each
   gap's bytes (row #79);
 * `StructLayout.join`: the converse, the pieces' labels read from the memory (row #79);
+* `ptsFields`: a struct's fields as a specification states them, by the struct's type and its
+  fields' values (the offsets are the translation's);
 * `pts_fold_encode`, `pts_fold_write` (`@[fsym_view]`): owned bytes that are a lawful value's
   encoding (a stored struct) are that value's `pts` (row #78);
 * `pts_fold_readsBack` (`@[fsym_view]`): the same for one value that a dictionary reads back
@@ -439,6 +441,36 @@ theorem StructLayout.join {T : Type} [Enc T] (L : StructLayout T) {v : T}
         by simpa using hbc, hK⟩)
 
 end Join
+
+/-! ## A struct's fields, as a specification states them -/
+
+/-- The fields of a record's parts `ps` with the values `t`, each owned at its offset from `p` and
+its type's alignment, in declaration order. -/
+def Enc.Parts.ptsAt (p : Ptr) : {τ : Type} → Enc.Parts τ → τ → FAssn
+  | _, .last off enc, x => up (@Zig.pts _ enc (p.add off) enc.align x)
+  | _, .cons off enc ps, t => up (@Zig.pts _ enc (p.add off) enc.align t.1) ⋆ ps.ptsAt p t.2
+
+/-- A type whose encoding is a record's (`Enc.record`: every struct the translator writes), with
+its fields' types, offsets and encodings. A type of another shape (a union, a packed struct) has
+no instance. -/
+class Enc.IsRecord (T : Type) [Enc T] where
+  /-- The fields' values, as a nested pair. -/
+  τ : Type
+  /-- A value's fields. -/
+  toFields : T → τ
+  /-- The fields' places. -/
+  parts : Enc.Parts τ
+
+@[reducible] instance {σ τ : Type} {size align : Nat} {toFields : σ → τ} {ofFields : τ → σ}
+    {parts : Enc.Parts τ} : @Enc.IsRecord σ (Enc.record size align toFields ofFields parts) :=
+  @Enc.IsRecord.mk σ (_) τ toFields parts
+
+/-- **The fields of the struct `v` at `p`**, each owned: a specification names the struct's type and
+its fields' values, and the translation gives the offsets, so that a retranslation with another
+layout changes no specification. The padding is not part of it. `fsym` unfolds it into the fields'
+`pts`. -/
+def ptsFields {T : Type} [Enc T] [r : Enc.IsRecord T] (p : Ptr) (v : T) : FAssn :=
+  r.parts.ptsAt p (r.toFields v)
 
 /-! ## Folding a stored value's bytes into its `pts` (`@[fsym_view]`) -/
 

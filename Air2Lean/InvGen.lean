@@ -426,7 +426,7 @@ structure Ctx where
 
 /-- `e` on one line. -/
 def ppLine (e : Expr) : MetaM String :=
-  return (← ppExpr e).pretty (width := 1000000)
+  return (← withOptions (pp.structureInstanceTypes.set · true) (ppExpr e)).pretty (width := 1000000)
 
 /-- The precondition, the command and the postcondition of a triple of the full-state logic. -/
 def tripleParts? (concl : Expr) : Option (Expr × Expr × Expr) :=
@@ -436,11 +436,14 @@ def tripleParts? (concl : Expr) : Option (Expr × Expr × Expr) :=
     fun k => if concl.isAppOfArity k 4 then some (concl.getArg! 1, concl.getArg! 2, concl.getArg! 3)
       else none
 
-/-- The function that the rule `rule` is about: the head of its triple's command. -/
+/-- The function that the rule `rule` is about: the head of its triple's command. A definition of a
+proposition or an assertion (a node, a condition on a loop's parameters) is about no function: it stands
+for itself, for the families that take it. -/
 def contractOf (rule : Name) : MetaM Name := do
   let some info := (← getEnv).find? rule | throwError "no contract `{rule}`"
   unless info.levelParams.isEmpty do throwError "a contract `{rule}` with universe parameters"
   forallTelescope info.type fun _ concl => do
+    if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn) then return rule
     let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
     let some f := cmd.getAppFn.constName? | throwError "a contract `{rule}` whose command is not a call"
     return f
@@ -464,6 +467,27 @@ def natLit? (e : Expr) : Option Nat :=
       | .lit (.natVal n) => some n
       | _ => none
     else none
+
+/-- The cells of the atom `a`, each `(pointer's base, offset, alignment, type, value)`: a typed value
+`up (pts (q.add o) al v)`, or each field of a struct (`ptsFields q v`), at the place that the
+translation's `Enc.record` gives. None for another atom, or a cell without a literal place. -/
+partial def cellsOf (a : Expr) : MetaM (Array (Expr × Nat × Nat × Expr × Expr)) := do
+  let isAtom (e : Expr) := e.isAppOfArity `Zig.FAssn.sep 2 || e.isAppOfArity `Zig.FAssn.up 1
+  let a ← if a.isAppOf `Zig.ptsFields then whnfHeadPred a fun e => return !isAtom e else pure a
+  if a.isAppOfArity `Zig.FAssn.sep 2 then
+    let rest ← whnfHeadPred (a.getArg! 1) fun e => return !isAtom e
+    return (← cellsOf (a.getArg! 0)) ++ (← cellsOf rest)
+  unless a.isAppOfArity `Zig.FAssn.up 1 do return #[]
+  let x := a.appArg!.consumeMData
+  unless x.isAppOfArity `Zig.pts 5 do return #[]
+  let lit? (e : Expr) : MetaM (Option Nat) := do
+    if let some n := natLit? e then return some n
+    return natLit? (← whnf (if e.isAppOfArity ``Nat.cast 3 then e.appArg! else e))
+  let q := x.getArg! 2
+  let (q, o?) ← if q.isAppOfArity `Zig.Ptr.add 2 then pure (q.getArg! 0, ← lit? (q.getArg! 1))
+    else pure (q, some 0)
+  let (some o, some al) := (o?, ← lit? (x.getArg! 3)) | return #[]
+  return #[(q, o, al, x.getArg! 0, ← whnf (x.getArg! 4))]
 
 /-- The width `n` of `BitVec n`. -/
 def bitVecWidth? (ty : Expr) : Option Nat :=
@@ -625,7 +649,7 @@ def locOf? (ctx : Ctx) (st : St) (p : Expr) : MetaM (Option Loc) := do
 it does not fit. The call fixes some of the rule's variables: one is the node's pointer (an
 optional pointer's payload in the body), the others are terms over the loop's parameters, which
 the text has in their place. The node's variables are the pointer and the values of the fields
-that the precondition owns at offsets of it (`up (pts (p.add k) a y)`); the precondition's atoms
+that the precondition owns at offsets of it (`cellsOf`); the precondition's atoms
 that name one are the node, the others the frame, which the postcondition must return atom for
 atom. The call returns `()` and its postcondition does not read the result. -/
 def readContract (ctx : Ctx) (st : St) (rule : Name) (call : Expr) : MetaM Contract := do
@@ -669,18 +693,10 @@ def readContract (ctx : Ctx) (st : St) (rule : Name) (call : Expr) : MetaM Contr
     let mut fields := #[]
     let mut nodeVars := #[py]
     for a in pre do
-      unless a.isAppOfArity `Zig.FAssn.up 1 do continue
-      let x := a.appArg!.consumeMData
-      unless x.isAppOfArity `Zig.pts 5 do continue
-      let (T, q, al, v) := (x.getArg! 0, x.getArg! 2, x.getArg! 3, x.getArg! 4)
-      let off? : Option Nat :=
-        if q == py then some 0
-        else if q.isAppOfArity `Zig.Ptr.add 2 && q.getArg! 0 == py then natLit? (q.getArg! 1)
-        else none
-      let (some off, some al) := (off?, natLit? al) | continue
-      unless v.isFVar && kept.contains v && !nodeVars.contains v do continue
-      fields := fields.push (off, al, ← name v, ← ppLine T)
-      nodeVars := nodeVars.push v
+      for (q, off, al, T, v) in ← cellsOf a do
+        unless q == py && v.isFVar && kept.contains v && !nodeVars.contains v do continue
+        fields := fields.push (off, al, ← name v, ← ppLine T)
+        nodeVars := nodeVars.push v
     let names (a : Expr) : Bool := nodeVars.any fun y => a.containsFVar y.fvarId!
     let nodeAtoms := pre.filter names
     let frame := pre.filter (!names ·)
@@ -2882,7 +2898,17 @@ structure LoopOut where
   credits : Json
   imports : Array Name
 
-/-- A family of loops that is read in a module of its own (`Air2Lean/InvGenOffer.lean`): the
+/-- The output of the candidate `c`: pruned by `houdini`, walked once more with its exit post, then its
+credit-mode definitions. -/
+def finish (ns : Name) (c : Cand) : MetaM LoopOut := do
+  let (keep, pruned) ← houdini ns c
+  -- the output itself, with its exit post: a walk with no residual (else no invariant)
+  discard <| walk ns c keep (final := true)
+  -- the second invariant of the body, for the credit mode
+  let (creditText, credits) ← creditOf ns c keep
+  return { family := c.family, text := c.output keep ++ creditText, pruned, credits, imports := c.imports }
+
+/-- A family of loops that is read in a module of its own (`Air2Lean/InvGenOffer.lean`, `InvGenKeep.lean`): the
 definitions of the loop `body` with the exit test `again` in the namespace `ns`, from the given
 contracts, or `none` if the loop is not of the family's kind (the other families then read it). It
 throws why a loop of its kind has no invariant. -/
@@ -2908,13 +2934,7 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
       -- the module's file generated without contracts
       if !contracts.isEmpty && c.rules.isEmpty then
         throwError "no call by one of the given contracts (a loop of the file generated without them)"
-      let (keep, pruned) ← houdini ns c
-      -- the output itself, with its exit post: a walk with no residual (else no invariant)
-      discard <| walk ns c keep (final := true)
-      -- the second invariant of the body, for the credit mode
-      let (creditText, credits) ← creditOf ns c keep
-      return .ok { family := c.family, text := c.output keep ++ creditText, pruned, credits,
-                   imports := c.imports })
+      return .ok (← finish ns c))
     fun ex => return .error (← ex.toMessageData.toString)
 
 /-- A generated allocator state (`Air2Lean.InvGen.statesOf`): its struct (its creator where the

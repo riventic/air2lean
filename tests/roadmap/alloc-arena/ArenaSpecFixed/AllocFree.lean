@@ -1,4 +1,5 @@
 import ArenaSpecFixed.AllocInv
+import ArenaSpecFixed.SearchInv
 import ZigLean.Sep.Inv.NodeList
 import ZigLean.Sep.Atomic.AtomicBits
 
@@ -152,39 +153,6 @@ theorem ends_storeNext (F L : Ptr) (q x : Option Ptr) :
     (FTTotalTriple.ex fun m => FTTotalTriple.ex fun z => ((wholeAt_storeNext CI L z q x).frame).conseq (fun _ h => h)
       fun _ _ h => ends_last.mpr ⟨m, z, h⟩) (fun _ h => ends_last.mp h) fun _ _ h => h
 
-/-- `loop375`'s invariant: the nodes passed (`NodeLayout.Search`) and the list from the cursor. -/
-def Inv375 (x : Option Ptr) (s0 s : heap_ArenaAllocator_allocLocals) : FAssn :=
-  FAssn.ex fun ns : List ChildNode =>
-    ⟪s.cur_new_node = s0.cur_new_node ∧ s.local33 = s0.local33 ∧ s.local34 = s0.local34 ∧
-      (s.best_fit = none → s.best_fit_diff = 18446744073709551615)⟫ ⋆
-    (node.Search CI x s.it s.it_prev s.best_fit_prev s.best_fit ⋆ (listSeg (node.WholeAt CI) s.it none ns ⋆ plain))
-
-/-- `loop375`'s exit: every node passed. -/
-def Exit375 (x : Option Ptr) (s0 : heap_ArenaAllocator_allocLocals) :
-    heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals → FAssn
-  | (.br374, s) => ⟪s.cur_new_node = s0.cur_new_node ∧ s.local33 = s0.local33 ∧ s.local34 = s0.local34⟫ ⋆
-      (node.Search CI x none s.it_prev s.best_fit_prev s.best_fit ⋆ plain)
-  | _ => ⟪False⟫
-
-set_option maxHeartbeats 1000000 in
-/-- One node of the search. A request within `fits` leaves the difference of the first node below the start
-value, so a node is chosen. -/
-theorem loop375_step (len : BitVec 64) (k : Nat) (hk : k < 64) (hc : len.toNat + 2 ^ k < 2 ^ 64) (x : Option Ptr)
-    (s0 s : heap_ArenaAllocator_allocLocals) :
-    CTriple (Tgt := Tgt) (Inv375 CI x s0 s) ((heap_ArenaAllocator_alloc.loop375 len ⟨BitVec.ofNat 6 k⟩).run s)
-      (fun r => if heap_ArenaAllocator_alloc.again375 r.1 then Inv375 CI x s0 r.2 else Exit375 CI x s0 r) := by
-  unfold heap_ArenaAllocator_alloc.loop375
-  rcases hb : s.best_fit with _ | B <;>
-  fsym [alignedIndex_spec, search_choose (Y := node) (CI := CI), search_pass (Y := node) (CI := CI), hb]
-
-/-- `loop375` from the head of a nonempty list chooses a node. -/
-theorem loop375_ct (len : BitVec 64) (k : Nat) (hk : k < 64) (hc : len.toNat + 2 ^ k < 2 ^ 64) (x : Option Ptr)
-    (s : heap_ArenaAllocator_allocLocals) :
-    CTriple (Tgt := Tgt) (Inv375 CI x s s)
-      ((Zig.loop (heap_ArenaAllocator_alloc.loop375 len ⟨BitVec.ofNat 6 k⟩) heap_ArenaAllocator_alloc.again375).run s)
-      (Exit375 CI x s) :=
-  CTriple.loop (Inv375 CI x s) (Exit375 CI x s) (loop375_step CI len k hk hc x s) s
-
 /-- `loop375` from its entry: every node of the list from `F` passed, and one of them chosen, `best_fit`. The last
 node is one of the list's, so its pointer is not `undefined` (the null test of `it_prev` observes it). -/
 theorem search_ct (len : BitVec 64) (k : Nat) (hk : k < 64) (hc : len.toNat + 2 ^ k < 2 ^ 64) (F : Ptr) (ns : List ChildNode)
@@ -197,32 +165,28 @@ theorem search_ct (len : BitVec 64) (k : Nat) (hk : k < 64) (hc : len.toNat + 2 
         ⟪r.1 = .br374 ∧ r.2.cur_new_node = s.cur_new_node ∧ r.2.local33 = s.local33 ∧ r.2.local34 = s.local34 ∧
           r.2.best_fit = some nd.N ∧ r.2.best_fit_prev = p ∧ r.2.it_prev = some L ∧ z.or (some nd.N) = some L ∧ 0 ≤ L.off⟫ ⋆
         (Found CI F nd.N nd p z nxt ⋆ plain)) := by
-  refine CTriple.post (CTriple.pre (loop375_ct CI len k hk hc (some F) s) fun _ h =>
-    ⟨ns, sep_lift.mpr ⟨⟨rfl, rfl, rfl, fun _ => h5⟩, ?_⟩⟩) fun ⟨x, s'⟩ _ h => ?_
-  · rw [h1, h2, h3, h4]
-    exact sep_lift.mpr ⟨⟨rfl, rfl, rfl⟩, h⟩
-  · cases x <;> try exact h.1.elim
-    obtain ⟨⟨e1, e2, e3⟩, h⟩ := sep_lift.mp h
-    rcases hb : s'.best_fit with _ | B
-    · rw [hb] at h
-      obtain ⟨_, _, -, -, h, -⟩ := h
-      cases h.1.1
-    · rw [hb] at h
-      obtain ⟨nd, h⟩ := sep_ex.mp h
-      obtain ⟨l₁, h⟩ := sep_ex.mp h
-      obtain ⟨l₂, h⟩ := sep_ex.mp h
-      obtain ⟨nxt, h⟩ := sep_ex.mp h
-      obtain ⟨⟨hp, hi⟩, h⟩ := sep_lift.mp (sep_assoc h)
-      have hN : nd.N = B := by obtain ⟨_, _, -, -, ⟨_, _, -, -, -, ⟨_, _, -, -, h, -⟩⟩, -⟩ := h; exact wholeAt_N _ h
+  refine CTriple.post (Q := heap_ArenaAllocator_alloc.loop375.post len ⟨BitVec.ofNat 6 k⟩ CI ns s) ?_ fun ⟨x, s'⟩ _ h => ?_
+  · have hf : len.toNat + 2 ^ (BitVec.ofNat 6 k).toNat < 2 ^ 64 := by rwa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hk]
+    fsym [alignedIndex_of]
+  · obtain ⟨⟨rfl, -, h⟩, hw⟩ := sep_lift.mp h
+    obtain ⟨_, _, hd, rfl, hw, hp⟩ := hw
+    rcases walked_kept_prev (t := (·.it_prev)) (c := (·.best_fit)) (p := (·.best_fit_prev))
+      (fun h => ⟨h.1, h.2.imp And.symm And.symm⟩) hw with ⟨hc, -, -⟩ | ⟨us, nd, ws, B, nxt, -, hc, hs⟩
+    · have hn : ns = [] := List.length_eq_zero_iff.mp (by simp_all)
+      subst hn
+      rw [h1] at hw
+      cases hw.1.1
+    · have hN : nd.N = B := by obtain ⟨_, _, -, -, -, ⟨_, _, -, -, h, -⟩⟩ := hs; exact wholeAt_N _ h
       subst hN
-      obtain ⟨L, hL⟩ : ∃ L, lastN (l₁ ++ nd :: l₂) = some L :=
-        ⟨_, by rw [lastN, List.getLast?_eq_some_getLast (by simp)]; rfl⟩
-      have hz : (lastN l₂).or (some nd.N) = some L := by rw [← lastN_mid l₁, hL]
-      have h := sep_mono_left (Q := Found CI F nd.N nd (lastN l₁) (lastN l₂) nxt)
-        (fun _ h => sep_mono (fun _ => seg_before) (fun _ => sep_mono_right fun _ => seg_after) h) h
-      have h0 : 0 ≤ L.off := by
-        obtain ⟨_, _, -, -, h, -⟩ := h
-        exact (facts_ends _ (found_ends CI hz h)).2.2
-      exact ⟨nd, lastN l₁, lastN l₂, nxt, L, sep_lift.mpr ⟨⟨rfl, e1, e2, e3, rfl, hp, hi.trans hL, hz, h0⟩, h⟩⟩
+      rw [h1, h2] at hs
+      have hbp : s'.best_fit_prev = lastN us.reverse := by
+        obtain ⟨_, _, -, -, h, -⟩ := hs; simpa using lastSeg_lastN h
+      have hz : s'.it_prev = (lastN ws.reverse).or (some nd.N) := by
+        obtain ⟨_, _, -, -, -, ⟨_, _, -, -, -, h⟩⟩ := hs; exact lastSeg_lastN h
+      obtain ⟨L, hL⟩ : ∃ L, (lastN ws.reverse).or (some nd.N) = some L := by cases lastN ws.reverse <;> simp
+      have hf : Found CI F nd.N nd (lastN us.reverse) (lastN ws.reverse) nxt _ :=
+        sep_mono (fun _ h => seg_before (walked_seg.seg h)) (fun _ => sep_mono_right fun _ h => seg_after (walked_seg.seg h)) hs
+      exact ⟨nd, _, _, nxt, L, sep_lift.mpr ⟨⟨rfl, by simp_all, by simp_all, by simp_all, hc, hbp, hz.trans hL, hL,
+        (facts_ends _ (found_ends CI hL hf)).2.2⟩, _, _, hd, rfl, hf, hp⟩⟩
 
 end AllocArena.ArenaSpecFixed

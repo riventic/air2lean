@@ -88,13 +88,13 @@ theorem wp_lockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
 /-- **`main`'s `unlock`** at `opn`: out of the mutex, before its `broadcast`. -/
 theorem wp_unlockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
     (hgv : (proto Lo kidOf).Gives (mi.env io))
-    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res} (hpl : rM.Plain)
     (hi : (proto Lo kidOf).inv (upd G 0 (gH rM rL { ph := .opn })) m) (hc : m.current = 0) :
     (proto Lo kidOf).WP 0 (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = 0 ∧
       (proto Lo kidOf).inv (upd G' 0 (gO rM { ph := .out })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', hi'⟩ => ⟨hd, hc', inv_out hi'⟩)
-    (mi.unlock_wp fitsL rfl hp hLc 0 (gH rM rL { ph := .opn }) rfl ⟨rfl, nofun⟩ io
-      hgv G m d hi hc)
+    (mi.unlock_wp fitsL rfl hp hLc 0 (gH rM rL { ph := .opn }) rfl ⟨rfl, nofun⟩
+      (mi.unlock_unmetered_pre _ _ hpl.unmetered) io hgv G m d hi hc)
 
 /-- **A waiter's `lock`** at `lk`: it holds the mutex, in its loop (`wl`). -/
 theorem wp_lockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
@@ -111,12 +111,13 @@ theorem wp_lockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
 theorem wp_unlockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
     (hgv : (proto Lo kidOf).Gives (mi.env io)) {t : ThreadId}
     (ht : t = 1 ∨ t = 2) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rK rL : Res}
+    (hpl : rK.Plain)
     (hi : (proto Lo kidOf).inv (upd G t (gH rK rL { ph := .cnt })) m) (hc : m.current = t) :
     (proto Lo kidOf).WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       (proto Lo kidOf).inv (upd G' t (⟨.gone, rK, rnil⟩, { ph := .fin })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', hi'⟩ => ⟨hd, hc', inv_fin ht hi'⟩)
-    (mi.unlock_wp fitsL rfl hp hLc t (gH rK rL { ph := .cnt }) rfl ⟨rfl, nofun⟩ io
-      hgv G m d hi hc)
+    (mi.unlock_wp fitsL rfl hp hLc t (gH rK rL { ph := .cnt }) rfl ⟨rfl, nofun⟩
+      (mi.unlock_unmetered_pre _ _ hpl.unmetered) io hgv G m d hi hc)
 
 /-- **A waiter's condition wait**, holding the mutex in its loop after it read `open = false`:
 the contract's client premises are `cwait_ok` and `cwait_live`. -/

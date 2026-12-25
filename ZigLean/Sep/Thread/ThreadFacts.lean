@@ -81,9 +81,9 @@ theorem ne (h : JoinCall u w w' m m') {v : ThreadId} (hv : v ≠ u) :
   · exact claimed_ne hv
 
 /-- `u`'s record after the move. -/
-theorem row (h : JoinCall u w w' m m') {s : ThreadId} {b : Bool}
-    (hr : m.threads[u]? = some { spawner := s, joined := b, joiner := w }) :
-    m'.threads[u]? = some { spawner := s, joined := b, joiner := w' } := by
+theorem row (h : JoinCall u w w' m m') {s : ThreadId} {b : Bool} {tls : Array (BlockId × BlockId)}
+    (hr : m.threads[u]? = some { spawner := s, joined := b, joiner := w, tls := tls }) :
+    m'.threads[u]? = some { spawner := s, joined := b, joiner := w', tls := tls } := by
   rcases h with ⟨rfl, rfl⟩ | ⟨rfl, _, hr', rfl⟩
   · exact hr
   · rw [claimed_rec hr']; rw [hr] at hr'; cases hr'; rfl
@@ -100,10 +100,11 @@ end JoinCall
 /-- **`main` may wait for a thread whose handle it consumed**: nobody joins `main`, so no circle of
 joins passes it. -/
 theorem joinValid_main {m : Mem} {u : ThreadId} {r : ThreadRec} (h0 : m.threads[0]? = some r)
-    (hr : r.joined = true) {s : ThreadId}
-    (hu : m.threads[u]? = some { spawner := s, joined := false, joiner := some 0 }) :
+    (hr : r.joined = true) {rec : ThreadRec} (hu : m.threads[u]? = some rec)
+    (hn : rec.joiner = some 0 := by exact rfl) (hj : rec.joined = false := by exact rfl)
+    (hg : rec.gated = false := by exact rfl) :
     Thread.joinValid m 0 u = true :=
-  joinValid_of hu rfl rfl rfl
+  joinValid_of hu hn hj hg
     (joinCycle_of_free fun r' h => .inl (by rw [h0] at h; cases h; exact hr))
 
 /-- While `main` is the only thread, a clock below `main`'s is below every thread's. -/

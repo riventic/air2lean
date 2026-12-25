@@ -27,9 +27,6 @@ CONSTANTS = {
     "resBytePtr": (0, 71), "mixedLowPtr": (1, 5), "mixedHighPtr": (1, 7),
 }
 UNBACKED = "a pointer constant without a global (union_field) is outside the subset"
-# A typed alias of error storage must name a matching subobject, which is not reconstructed
-# through a union member (`matchingGlobalSubobject`).
-ALIAS = "outside the finite error-storage fragment"
 
 
 def fixtures(directory):
@@ -112,14 +109,16 @@ def main():
         checks += 1
 
     # The exporter fails closed for a member whose compiler payload offset is not the model's
-    # (`odd`: an explicitly aligned member), and the translator for a member with error storage.
+    # (`odd`: an explicitly aligned member). A member with error storage (`res`) is a matching
+    # subobject of its union (`matchingGlobalSubobject`).
     for version in VERSIONS:
         documents = fixtures(HERE / "air-reject" / version)
         odd = ret_value(documents["union_reject.oddPtr.json"])["ptr"]
         assert odd.get("unsupported") == "union_field" and "global" not in odd, (version, odd)
         checks += reject(binary, documents, UNBACKED, "CONSTANT_FAILURE", REJECT_ARGS)
-        checks += reject(binary, {k: v for k, v in documents.items() if "resPtr" in k}, ALIAS,
-                         "STRUCTURE_FAILURE", REJECT_ARGS)
+        text = accept(binary, {k: v for k, v in documents.items() if "resPtr" in k})
+        assert "pure (.ret (⟨some 0, 0⟩ : Zig.Ptr))" in text, version
+        checks += 1
 
     # The same reason injected into an accepted program is rejected.
     latest = exports["0.16.0"]

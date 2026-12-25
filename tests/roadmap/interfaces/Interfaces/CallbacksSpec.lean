@@ -44,7 +44,7 @@ variable [Ext]
 /-- The program's functions of the `Visitor` type (`ext_visit`'s model and `sumVisit`, at their
 addresses in `mem0`). -/
 def targets : Table Tgt (Ptr × BitVec 32) Bool :=
-  [(⟨some 1, 0⟩, fun a => ConcM.liftMem (air2lean_model_0 a.1 a.2)),
+  [(⟨some 1, 0⟩, fun a => ConcM.shared (air2lean_model_0 a.1 a.2)),
    (⟨some 3, 0⟩, fun a => ConcM.liftMem (sumVisit a.1 a.2))]
 
 /-- The environment's `Visitor` functions: `Ext.call0`. -/

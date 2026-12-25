@@ -39,7 +39,10 @@ reaches `Thread.Futex.LinuxImpl.wait`, which pushes its `timespec` on the stack 
 it needs the plain mode (`Res.Plain`: no stack token and an unmetered fragment), as every other
 blocking operation of the family (`CondImpl.wait`, `EventImpl.wait`, `SemImpl.wait`). Every
 implementation admits a Plain caller part and returns it exactly (`lock_plain_pre`,
-`lock_plain_post`), so `lock_wp` is the exact-part rule for such a caller. Counting no turns
+`lock_plain_post`), so `lock_wp` is the exact-part rule for such a caller. `unlock` does not block,
+but its wake may be a loop that ticks: the translated macOS wake of `std.Io.Threaded` repeats
+`__ulock_wake` on `EINTR`. So it needs a positive unmetered fragment (`unlock_pre`,
+`unlock_unmetered_pre`), as `CondImpl.signal` and `EventImpl.set` do. Counting no turns
 provides no resource mode, and this interface claims no numerical tick or retry bound.
 
 **The environment** (`LockRules`, "The environment of an implementation"). `env io` is what the
@@ -86,10 +89,16 @@ structure MutexImpl (Tgt : Type) (ι : Type := Io) where
     P.WP t (lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r rL, lock_post t (L.part g) r ∧
         P.inv (upd G' t (L.set (L.setPart g r) .holds rL)) m') G m d
+  /-- The caller part that admits `unlock`, which returns it exactly. -/
+  unlock_pre : ThreadId → FAssn
+  /-- A caller part with a positive unmetered fragment admits `unlock` (the minimal resource of a
+  wake loop that ticks; module doc). -/
+  unlock_unmetered_pre : ∀ (t : ThreadId) (r : Res), 0 < r.gh.ac.frag .unmetered → unlock_pre t r
   unlock_wp : ∀ {γ : Type} {L : FLock γ} {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop}
     {ok : γ → Prop} {K : FPrim γ}, L.Fits K P U ok → P.cost = none → ∀ {p : Ptr}, p = L.ptr → L.c = c →
-    ∀ (t : ThreadId) (g : γ), L.ph g = .holds → ok g → ∀ (io : ι), P.Gives (env io) →
-    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
+    ∀ (t : ThreadId) (g : γ), L.ph g = .holds → ok g → unlock_pre t (L.part g) →
+    ∀ (io : ι), P.Gives (env io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
+    P.inv (upd G t g) m → m.current = t →
     P.WP t (unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d
 
@@ -119,8 +128,9 @@ theorem unlock_wp_to (mi : MutexImpl Tgt ι) {γ : Type} {L : FLock γ} {P : Pro
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {K : FPrim γ}
     (hF : L.Fits K P U ok)
     (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr) (hLc : L.c = mi.c) (t : ThreadId) (g : γ)
-    (rh : Res) (hgo : L.ph g = .out) (hgh : L.held g = rnil) (hok : ok g) (io : ι)
-    (hgv : P.Gives (mi.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (rh : Res) (hgo : L.ph g = .out) (hgh : L.held g = rnil) (hok : ok g)
+    (hu : mi.unlock_pre t (L.part g)) (io : ι) (hgv : P.Gives (mi.env io)) (G : ThreadId → γ)
+    (m : Mem) (d : Nat)
     (hi : P.inv (upd G t (L.set g .holds rh)) m)
     (hc : m.current = t) :
     P.WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧ P.inv (upd G' t g) m')
@@ -128,8 +138,8 @@ theorem unlock_wp_to (mi : MutexImpl Tgt ι) {γ : Type} {L : FLock γ} {P : Pro
   have hg : L.set (L.set g .holds rh) .out rnil = g := by
     rw [L.set_set, ← hgo, ← hgh, L.set_self]
   refine WP.mono (fun _ G' m' d' ⟨hd, hc', hi'⟩ => ⟨hd, hc', ?_⟩)
-    (mi.unlock_wp hF hcost hp hLc t _ (L.ph_set _ _ _) ((hF.ok_set _ _ _).mpr hok) io hgv
-      G m d hi hc)
+    (mi.unlock_wp hF hcost hp hLc t _ (L.ph_set _ _ _) ((hF.ok_set _ _ _).mpr hok)
+      (by rw [L.part_set]; exact hu) io hgv G m d hi hc)
   rwa [hg] at hi'
 
 end MutexImpl

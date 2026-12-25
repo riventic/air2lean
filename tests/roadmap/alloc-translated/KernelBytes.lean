@@ -1,4 +1,5 @@
 import AllocTranslated.PageLinux
+import ZigLean.Conc.Retarget
 import Proofs.Lists.Open
 import ZigLean.Sep.Core.Conc
 import ZigLean.Sep.Core.Init
@@ -13,15 +14,15 @@ open Zig
 instance pageEnv : Lists.Open.Ext where
   call0 f c n a ra :=
     if f = (⟨some 2, 0⟩ : Ptr) then
-      ConcM.liftMem (Sched.soloRun 16 (PageLinux.heap_PageAllocator_alloc c n ⟨a.bits⟩ ra))
+      (PageLinux.heap_PageAllocator_alloc c n ⟨a.bits⟩ ra).retarget nofun
     else throw .illegal
   call1 f c s a n ra :=
     if f = (⟨some 4, 0⟩ : Ptr) then
-      ConcM.liftMem (PageLinux.heap_PageAllocator_remap c s ⟨a.bits⟩ n ra)
+      (PageLinux.heap_PageAllocator_remap c s ⟨a.bits⟩ n ra).retarget nofun
     else throw .illegal
   call2 f c s a ra :=
     if f = (⟨some 5, 0⟩ : Ptr) then
-      ConcM.liftMem (PageLinux.heap_PageAllocator_free c s ⟨a.bits⟩ ra)
+      (PageLinux.heap_PageAllocator_free c s ⟨a.bits⟩ ra).retarget nofun
     else throw .illegal
 
 def allocator : Lists.Open.mem_Allocator := ⟨Ptr.null, ⟨some 1, 0⟩⟩

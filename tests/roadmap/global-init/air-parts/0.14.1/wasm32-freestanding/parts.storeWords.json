@@ -1,0 +1,302 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "wasm32-freestanding-none",
+  "pointer_bits": 32,
+  "endian": "little",
+  "abi": "none",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "lime1",
+  "features": [
+   "bulk_memory",
+   "extended_const",
+   "multivalue",
+   "mutable_globals",
+   "nontrapping_fptoint",
+   "sign_ext"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "parts.storeWords",
+ "module": "root",
+ "src": {
+  "file": "parts.zig",
+  "module": "parts",
+  "decl_line": 333
+ },
+ "params": [],
+ "noalias": [],
+ "ret": 0,
+ "export": {
+  "name": "storeWords",
+  "cc": "wasm_mvp"
+ },
+ "body": [
+  {
+   "id": 0,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 1,
+   "tag": "bitcast",
+   "ty": 2,
+   "args": [
+    {
+     "ty": 2,
+     "val": "0"
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "tag": "bitcast",
+   "ty": 2,
+   "args": [
+    {
+     "ty": 2,
+     "val": "0"
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "tag": "dbg_var_ptr",
+   "ty": 1,
+   "args": [
+    {
+     "ty": 3,
+     "ptr": {
+      "global": 0,
+      "off": 0
+     }
+    }
+   ],
+   "name": "value"
+  },
+  {
+   "id": 12,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 3,
+   "column": 5
+  },
+  {
+   "id": 13,
+   "tag": "store_safe",
+   "ty": 1,
+   "args": [
+    {
+     "ty": 4,
+     "ptr": {
+      "global": 1,
+      "off": 0
+     }
+    },
+    {
+     "ty": 5,
+     "elems": [
+      {
+       "ty": 6,
+       "undef": true
+      },
+      {
+       "ty": 6,
+       "undef": true
+      },
+      {
+       "ty": 6,
+       "val": "34"
+      },
+      {
+       "ty": 6,
+       "undef": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 4,
+   "column": 21
+  },
+  {
+   "id": 15,
+   "tag": "call",
+   "ty": 0,
+   "callee": {
+    "ty": 7,
+    "func": "parts.wordsLane",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": []
+  },
+  {
+   "id": 16,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 17,
+   "tag": "ret_safe",
+   "ty": 8,
+   "args": [
+    {
+     "inst": 15
+    }
+   ]
+  }
+ ],
+ "globals": [
+  {
+   "ty": 5,
+   "const": true,
+   "init": {
+    "ty": 5,
+    "elems": [
+     {
+      "ty": 6,
+      "undef": true
+     },
+     {
+      "ty": 6,
+      "undef": true
+     },
+     {
+      "ty": 6,
+      "val": "34"
+     },
+     {
+      "ty": 6,
+      "undef": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "parts.words",
+   "module": "root",
+   "ty": 5,
+   "const": false,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 5,
+    "elems": [
+     {
+      "ty": 6,
+      "val": "11"
+     },
+     {
+      "ty": 6,
+      "undef": true
+     },
+     {
+      "ty": 6,
+      "val": "12"
+     },
+     {
+      "ty": 6,
+      "val": "13"
+     }
+    ]
+   }
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 5,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 5,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "vector",
+   "len": 4,
+   "child": 6,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "other",
+   "name": "fn () callconv(.c) u32"
+  },
+  {
+   "k": "noreturn"
+  }
+ ]
+}

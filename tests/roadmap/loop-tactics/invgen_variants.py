@@ -21,7 +21,11 @@ variant (default: all of the client):
   the variant's generated invariants) still elaborates and makes the proof fail inside one of the
   mutant's theorems. A mutant may name its generated file (`inv`, a path below the fixture root;
   default: the client's first) and the hand-written file that must fail (`proof`; default: the
-  client's first).
+  client's first);
+* each negative control of the client's `controls` that names the variant (`variants`) is
+  rejected: the hand-written file `proof` with `old` replaced by `new`, a specification that
+  states another layout or another field type than the variant's, fails inside every theorem of
+  the control's `in`.
 
 A variant with a source of its own (`source`: permuted struct fields) must differ from the
 client's source only in the declaration it names.
@@ -49,6 +53,7 @@ import lean_overlay  # noqa: E402
 LOOPS = 'tests/roadmap/loop-tactics'
 # root: the fixture root of the first translation (the key of scripts/invgen.py VARIANTS);
 # files: the hand-written files, relative to the repository; mutants: the seeded mutants;
+# controls: the negative controls of the specification;
 # source: the program, and the declaration in which a variant's own source may differ.
 CLIENTS = {
     'counted': {'root': f'{LOOPS}/counted', 'files': [f'{LOOPS}/counted/Proof.lean'],
@@ -59,14 +64,13 @@ CLIENTS = {
                'mutants': f'{LOOPS}/search/mutants.json'},
     'offer': {'root': f'{LOOPS}/offer', 'files': [f'{LOOPS}/offer/Proof.lean'],
               'mutants': f'{LOOPS}/offer/mutants.json'},
+    'keep': {'root': f'{LOOPS}/keep', 'files': [f'{LOOPS}/keep/Proof.lean'],
+             'mutants': f'{LOOPS}/keep/mutants.json'},
     'lists': {'root': '.', 'mutants': f'{LOOPS}/lists/mutants.json',
               'files': ['Proofs/Lists/Linked.lean', 'Proofs/Lists/Alloc.lean', 'Proofs/Lists/Bounded.lean',
                         f'{LOOPS}/Queue.lean'],
               'source': ('examples/lists/lists.zig', r'pub const Node = (?:extern )?struct \{.*?\n\};\n'),
-              # `Node` as an `extern struct`: `val` at offset 0, `next` at 8. The generator follows
-              # (scripts/invgen.py PARTIAL); `Linked.node` states `next` at 0 and `val` at 8.
-              'rejected': {'layout': {'file': 'Proofs/Lists/Linked.lean', 'in': ['reverse_thread', 'sum_total'],
-                                      'families': ['reverse.loop6', 'sum.loop6']}}},
+              'controls': f'{LOOPS}/lists/spec-controls.json'},
 }
 
 
@@ -117,31 +121,33 @@ def mutate(client, overlay, vroot, work, mutant, spans):
     return invgen_mutants.survived(result.returncode, result.stdout, Path(proof).name, mutant, spans[proof])
 
 
-def rejected(name, expected, overlay, vroot, root):
-    """The errors of a variant whose layout a hand-written file states otherwise: the generator
-    still finds an invariant for each loop of `expected['families']`, and `expected['file']` is
-    rejected inside each theorem of `expected['in']` (its specification does not hold of this
-    translation: it is not proved of it, and it is not regenerated either)."""
-    prefix = invgen.integrity()['INVGEN_PREFIX'].decode()
-    families = {}
-    for target in targets_of(vroot):
-        record = json.loads((ROOT / target).read_text().split('\n', 1)[0][len(prefix):])
-        families.update({e['loop']: e.get('family') for e in record['loops']})
-    missing = [loop for loop in expected['families'] if not families.get(loop)]
+def control(overlay, work, item):
+    """Why the specification changed by the negative control `item` was not rejected inside each of
+    its theorems, or None."""
+    proof = item['proof']
+    text, why = invgen_mutants.mutated((ROOT / proof).read_text(), item)
+    if why:
+        return f'{proof}: {why}'
+    cdir = work / f"control-{item['name']}"
+    path = cdir / 'src' / proof
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    theorems = invgen_mutants.spans(path)
+    missing = [t for t in item['in'] if t not in theorems]
     if missing:
-        return [f"{vroot}: no generated invariant for {', '.join(missing)}"]
-    file = expected['file']
+        return f"{proof} has no theorem {', '.join(missing)}"
     try:
-        result = overlay.elaborate(file, root)
-    except lean_overlay.Failed as error:
-        return [f'{vroot}: {error}:\n{error.output[-3000:]}']
-    hit = invgen_mutants.errors_in(result.stdout, Path(file).name, expected['in'], invgen_mutants.spans(ROOT / file))
-    if result.returncode == 0 or hit != expected['in']:
-        return [f"{vroot}: {file} states another layout and must be rejected in {', '.join(expected['in'])}; "
-                f"rejected only in: {', '.join(hit) or 'none of them'}"]
-    print(f"{name}/{Path(vroot).name}: invariants generated for {', '.join(expected['families'])}; "
-          f"{file}, which states the first layout, is rejected in {', '.join(expected['in'])}", flush=True)
-    return []
+        result = lean_overlay.Overlay([], cdir / 'olean', below=overlay).elaborate(path, cdir / 'src')
+    except lean_overlay.Failed as error:  # a file that the specification imports
+        return f'{error}: {error.output[-600:]}'
+    # The changed specification itself elaborates: only the proofs about it fail.
+    start = min(theorems[t][0] for t in item['in'])
+    if invgen_mutants.errors_in(result.stdout, path.name, [''], {'': (0, start)}):
+        return f'the changed specification is no statement: {result.stdout[:600]}'
+    hit = invgen_mutants.errors_in(result.stdout, path.name, item['in'], theorems)
+    if hit != item['in']:
+        return f"rejected only in {', '.join(hit) or 'none of them'}: {result.stdout[-600:]}"
+    return None
 
 
 def check(name, client, vroot, work):
@@ -161,8 +167,6 @@ def check(name, client, vroot, work):
     # Lake package).
     overlay = lean_overlay.Overlay([vroot] + ([client['root']] if client['root'] != '.' else []),
                                    work / 'olean')
-    if variant in client.get('rejected', {}):
-        return rejected(name, client['rejected'][variant], overlay, vroot, client['root'])
     try:
         for file in client['files']:
             overlay.check(file, client['root'])
@@ -176,7 +180,17 @@ def check(name, client, vroot, work):
     for mutant, why in zip(mutants, results):
         if not why:
             print(f"{name}/{variant}: mutant {mutant['name']} of the generated invariant rejected", flush=True)
-    return [f"{vroot}: mutant {m['name']}: {why}" for m, why in zip(mutants, results) if why]
+    errors = [f"{vroot}: mutant {m['name']}: {why}" for m, why in zip(mutants, results) if why]
+    controls = json.loads((ROOT / client['controls']).read_text()) if 'controls' in client else []
+    for item in controls:
+        if variant not in item['variants']:
+            continue
+        why = control(overlay, work, item)
+        if why:
+            errors.append(f"{vroot}: control {item['name']}: {why}")
+        else:
+            print(f"{name}/{variant}: specification with {item['name']} rejected", flush=True)
+    return errors
 
 
 def check_client(name, variants):

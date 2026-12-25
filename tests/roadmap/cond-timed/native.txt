@@ -1,0 +1,6 @@
+a timeout of 60000000000 ns: the hand-off gives 7, 200 times: yes
+a timeout of 0 ns: the hand-off gives 7, 200 times: yes
+a timeout of 1000 ns: the hand-off gives 7, 200 times: yes
+nobody signals: error.Timeout, and not before its time: yes
+the mutex is held after the timeout: yes
+and is free after its unlock: yes

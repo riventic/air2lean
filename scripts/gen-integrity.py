@@ -175,6 +175,9 @@ FIXTURES = [
     ("tests/roadmap/extern-abi/ExternAbi/Gen.lean", "tests/roadmap/extern-abi/air/0.17.1",
      ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "ExternAbi",
       "--prefix", "abi."], "exact"),
+    ("tests/roadmap/extern-abi/ExternAbi/Order.lean", "tests/roadmap/extern-abi/air-order/0.17.1",
+     ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "ExternAbi.Order",
+      "--prefix", "order."], "exact"),
     # X01 libc calls run on their definitions in the program's compilation (compiler_rt, zigc).
     ("tests/roadmap/c-libc/CLibc/Gen.lean", "tests/roadmap/c-libc/air/0.17.1",
      ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "CLibc",
@@ -231,6 +234,12 @@ FIXTURES = [
     ("tests/roadmap/io-open/IoOpen/IoPark.lean", "tests/roadmap/io-open/air-park/0.17.1",
      ["--namespace", "IoOpen.IoPark", "--prefix", "iopark.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/io-clock/IoClock/V0_17_1/Gen.lean", "tests/roadmap/io-clock/air/0.17.1",
+     ["--namespace", "IoClock.V0_17_1", "--prefix", "ioclock.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/io-clock/IoClock/V0_16_0/Gen.lean", "tests/roadmap/io-clock/air/0.16.0",
+     ["--namespace", "IoClock.V0_16_0", "--prefix", "ioclock.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/cond-cancel/CondCancel/Gen.lean", "tests/roadmap/cond-cancel/air/0.16.0",
      ["--namespace", "CondCancel", "--prefix", "cond_cancel."], "exact"),
     ("tests/roadmap/cond-cancel/CondCancel/Receive.lean", "tests/roadmap/cond-cancel/air-receive/0.17.1",
@@ -242,6 +251,10 @@ FIXTURES = [
     ("tests/roadmap/event-reuse/EventReuse/Gen.lean", "tests/roadmap/event-reuse/air/0.17.1",
      ["--namespace", "EventReuse", "--prefix", "event_reuse.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/event-timed/EventTimed/Gen.lean", "tests/roadmap/event-timed/air/0.15.2",
+     ["--namespace", "EventTimed", "--prefix", "event_timed."], "exact"),
+    ("tests/roadmap/cond-timed/CondTimed/Gen.lean", "tests/roadmap/cond-timed/air/0.15.2",
+     ["--namespace", "CondTimed", "--prefix", "cond_timed."], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Callbacks.lean", "tests/roadmap/callbacks/air/0.17.1",
      ["--namespace", "Interfaces.Callbacks", "--prefix", "callbacks.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-callbacks-0.17.1.json"], "exact"),
@@ -269,6 +282,8 @@ FIXTURES = [
      ["--namespace", "Search", "--prefix", "search."], "exact"),
     ("tests/roadmap/loop-tactics/offer/Offer/Gen.lean", "tests/roadmap/loop-tactics/offer/air",
      ["--namespace", "Offer", "--prefix", "offer."], "exact"),
+    ("tests/roadmap/loop-tactics/keep/Keep/Gen.lean", "tests/roadmap/loop-tactics/keep/air",
+     ["--namespace", "Keep", "--prefix", "keep."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
@@ -278,7 +293,8 @@ FIXTURES = [
       for root, namespace, prefix in [("tests/roadmap/loop-tactics/counted", "Counted", "counted."),
                                       ("tests/roadmap/loop-tactics/nested", "Nested", "nested."),
                                       ("tests/roadmap/loop-tactics/search", "Search", "search."),
-                                      ("tests/roadmap/loop-tactics/offer", "Offer", "offer.")]
+                                      ("tests/roadmap/loop-tactics/offer", "Offer", "offer."),
+                                      ("tests/roadmap/loop-tactics/keep", "Keep", "keep.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
     # (the list's other Zig versions: the AIR of tests/roadmap/interfaces; a variant with a source
     # of its own has its export in its root)
@@ -311,6 +327,10 @@ FIXTURES = [
     # tests/roadmap/alloc-fba/check.sh: the Zig 0.17.1 translation (0.16.0's is checked in a check tree).
     ("tests/roadmap/alloc-fba/AllocFba/Gen.lean", "tests/roadmap/alloc-fba/air/0.17.1/client-linux",
      ["--namespace", "AllocFba.Gen", "--prefix", "client.", "--allocator-model", "translated"], "exact"),
+    # tests/roadmap/alloc-budget/check.sh: a program's own allocator over an open child.
+    ("tests/roadmap/alloc-budget/AllocBudget/Gen.lean", "tests/roadmap/alloc-budget/air/0.17.1/budget-linux",
+     ["--namespace", "AllocBudget.Gen", "--prefix", "budget.", "--allocator-model", "translated",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
 ] + [
     # tests/roadmap/libm-contract/check.sh: compiler_rt's `@exp` and `@cos` (no libc) at every version, and
     # the platform's `@exp`, whose contract is premise MTH-08.
@@ -340,7 +360,16 @@ FIXTURES = [
      f"tests/roadmap/alloc-translated/air/0.17.1/{prog}-{target}",
      ["--namespace", f"AllocTranslated.{prog.title()}{target.title()}", "--prefix", f"{prog}.",
       "--allocator-model", "translated"], "exact")
-    for prog in ("page", "fba", "arena") for target in ("linux", "macos")
+    for prog in ("page", "seq", "fba", "arena") for target in ("linux", "macos")
+] + [
+    # tests/roadmap/address-reuse/check.sh: workers that free through a function without a sync op.
+    ("tests/roadmap/address-reuse/AddressReuse/Release.lean", "tests/roadmap/address-reuse/air/0.17.1",
+     ["--namespace", "AddressReuse.Release", "--prefix", "release.", "--allocator-model", "translated"],
+     "exact"),
+    # The same check: threads that share the host's state through registry models.
+    ("tests/roadmap/address-reuse/AddressReuse/Host.lean", "tests/roadmap/address-reuse/air-host/0.17.1",
+     ["--namespace", "AddressReuse.Host", "--prefix", "host.",
+      "--model-registry", str(ROOT / "tests/roadmap/address-reuse/registry-host.json")], "exact"),
 ] + [
     # tests/roadmap/allocation-policy/check.sh: the Zig 0.17.1 translations (0.16.0's are checked
     # in a check tree).
@@ -586,7 +615,11 @@ FIXTURES = [
         ("EnvThr16", "air-thr/0.16.0", "thr16"),
         ("EnvThr17", "air-thr/0.17.1", "thr17"),
         ("EnvThrA64v16", "air-thr-a64/0.16.0", "a64-thr16"),
-        ("EnvThrA64v17", "air-thr-a64/0.17.1", "a64-thr17"))
+        ("EnvThrA64v17", "air-thr-a64/0.17.1", "a64-thr17"),
+        ("EnvThrConc16", "air-thrconc/0.16.0", "thr16"),
+        ("EnvThrConc17", "air-thrconc/0.17.1", "thr17"),
+        ("EnvThrConcA64v16", "air-thrconc-a64/0.16.0", "a64-thr16"),
+        ("EnvThrConcA64v17", "air-thrconc-a64/0.17.1", "a64-thr17"))
 ] + [
     # The `Io.Writer` client of translate.sh, `Io.Writer.VTable` opened (EXT-05).
     (f"tests/roadmap/env-boundaries/expected/EnvWriter{v}.lean", f"tests/roadmap/env-boundaries/air-writer/{zv}",
@@ -1359,7 +1392,8 @@ def run_attest(translator, cases, paths):
 INSTANCE_NAMES = {
     "Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
     "Cond": dict(threadMutex="mutex", threadCond="cond"),
-    "Futex": dict(wakeCode="Futex.wakeCode", waitCode="Futex.waitCode", futexWait="Futex.futexWait"),
+    "Futex": dict(wakeCode="Futex.wakeCode", waitCode="Futex.waitCode", futexWait="Futex.futexWait",
+                  timedCode="Futex.timedCode", futexTimed="Futex.futexTimed"),
     "DeadlineInit": dict(dl0="Threadsync.dl0", dinit_timeout="Threadsync.dinit_timeout"),
     "Event": dict(resetEvent="event"),
     "Handoff": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", threadCond="cond", resetEvent="event",
@@ -1399,8 +1433,9 @@ RENAMED_INSTANCES = {"Sync": {
 }}
 # Modules of other families whose instances cover every golden case, by family and
 # module: the public block verbatim, and the sources a case owns (a code shape the public
-# translation lacks, e.g. Floatops' aarch64 `f80`).
-COMPLETE_FAMILY_INSTANCES = {"Floatops": {"Proofs": {"op80a64"}}}
+# translation lacks, e.g. Floatops' aarch64 `f80` and the macOS names of Threadsync's timer).
+COMPLETE_FAMILY_INSTANCES = {"Floatops": {"Proofs": {"op80a64"}},
+                             "Threadsync": {"Timer": {"darwin"}, "DeadlineTimed": set()}}
 
 
 def instance_block(text, path):

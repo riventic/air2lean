@@ -30,6 +30,10 @@ MUTANTS = {
         "claim_dropped": ("Callbacks/Async.lean", "Callbacks/AsyncProofs.lean",
             [("def air2lean_model_0 ", "Zig.External.claim p0 .write *> ", "")],
             {"model_claims"}, {"worker_spec", "worker_eq"}),
+        # The asynchronous call without its stop: no other thread runs before the callback.
+        "model_stop_dropped": ("Callbacks/Async.lean", "Callbacks/AsyncProofs.lean",
+            [("def worker", "Zig.callSharedC (air2lean_model_0 p1 p2)", "Zig.callMC (air2lean_model_0 p1 p2)")],
+            {"worker_eq"}, {"worker_spec"}),
     },
     "asm-env": {
         # rdtsc as one repeatable value: the counter read replaced by a constant.

@@ -15,7 +15,12 @@ def outcome : Result (BitVec 32) → String := fun r => match r.run with
   | none => "none"
 
 instance : Row (Result (BitVec 32)) := ⟨outcome⟩
-instance : Row (MemM (BitVec 32)) := ⟨fun x => outcome (x.run' (UndefArgs.mem0 .fresh))⟩
+/-- The oracle words that an `undefined` value may take. -/
+def words : List (BitVec 64) := [0, 4, 0xFFFFFFFFFFFFFFFF]
+
+/-- The outcome for each oracle word, once if they agree. -/
+instance : Row (MemM (BitVec 32)) := ⟨fun x =>
+  " ".intercalate (words.map fun w => outcome (x.run' (UndefArgs.mem0 .fresh #[w]))).eraseDups⟩
 
 def roots (x : BitVec 32) : List (String × String) := [
   ("argInt", Row.show_ (UndefArgs.argInt x)), ("argSigned", Row.show_ (UndefArgs.argSigned x)),
@@ -36,7 +41,7 @@ def roots (x : BitVec 32) : List (String × String) := [
 def ptrBit (word : BitVec 64) : Option (Except Zig.Error Bool) :=
   ((UndefArgs.ptrBit).run' (UndefArgs.mem0 .fresh #[word])).run
 
-#guard [0, 4, 0xFFFFFFFFFFFFFFFF].all fun w => match ptrBit w with
+#guard words.all fun w => match ptrBit w with
   | some (.error .unspecified) => true
   | _ => false
 

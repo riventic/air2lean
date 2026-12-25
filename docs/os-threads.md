@@ -86,8 +86,10 @@ The spawn policy is the run's (`Zig.Env.spawn`, `ZigLean/Conc/Basic.lean`; `avai
 run has one spawn oracle. `Env.Matches env run` states that the run's `Io.Threaded` has
 `env.cpus` CPUs.
 
-`Env.Valid` is the premise a theorem states: `cpus ≥ 1`; ids distinct and positive; the
-`awake`/`boot` clocks monotone; values fit a `timespec`. Libc's `malloc` is thread-safe (OSM-02).
+`Env.Valid` collects the premises: `cpus ≥ 1`; ids distinct and positive; the `awake`/`boot`
+clocks monotone (`Env.ClockMono`); values fit a `timespec` (`Env.ClockLt`). No environment meets
+all of them (`EnvCX.not_valid`: infinitely many threads cannot have distinct ids of 32 bits), so a
+theorem takes only the conjuncts that it uses. Libc's `malloc` is thread-safe (OSM-02).
 The model's `std.mem.Allocator` thread safety (audit finding #11) is a separate question.
 
 **In generated code.** A model that takes `env` reaches the generated code through the class

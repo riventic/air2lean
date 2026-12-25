@@ -13,7 +13,7 @@ renaming) change only a function's body. This module states once what they share
   (`execBody_prog`, `execFunc_prog`): `Sem` reads its program only through the policy;
 * the program analyses that fix the policy (`memoryFunctions`, `concFunctions`,
   `callGroups`) read each function only through its name, its globals and types, and its
-  local memory, sync and callee facts (`tickPolicy_map`);
+  local memory, sync, shared-step, task and callee facts (`tickPolicy_map`);
 * a whole-program lift (`run_map`, `runOn_map`): rewriting every function of a program by a
   rewrite that preserves each function's execution and the program's policies preserves the
   program's semantics.
@@ -154,9 +154,10 @@ theorem execFunc_prog (p q : Prog) (o : Oracle) (f : Func) (args : List Value)
 section Analyses
 variable (g : Func → Func) (funcs : Array Func)
 
-theorem fnRefs_map (hglobals : ∀ f, (g f).globals = f.globals) (htypes : ∀ f, (g f).types = f.types) :
+theorem fnRefs_map (hglobals : ∀ f, (g f).globals = f.globals) (htypes : ∀ f, (g f).types = f.types)
+    (habi : ∀ f, (g f).abiCalls = f.abiCalls) :
     fnRefs (funcs.map g) = fnRefs funcs := by
-  simp only [fnRefs, Array.foldl_map, hglobals, htypes]
+  simp only [fnRefs, Array.foldl_map, hglobals, htypes, habi]
 
 variable (hname : ∀ f, (g f).name = f.name)
   (hrefs : fnRefs (funcs.map g) = fnRefs funcs)
@@ -168,10 +169,26 @@ theorem memoryFunctions_map (hmem : ∀ f, (g f).usesMemoryLocally = f.usesMemor
   simp only [memoryFunctions, hrefs, Array.filterMap_map, Function.comp_def]
   simp only [hname, hmem, hcallees, Array.size_map]
 
-theorem concFunctions_map (hsync : ∀ f, (g f).syncLocally = f.syncLocally) :
-    concFunctions (funcs.map g) = concFunctions funcs := by
-  simp only [concFunctions, hrefs, Array.filterMap_map, Function.comp_def]
-  simp only [hname, hsync, hcallees, Array.size_map]
+theorem concFunctions_map (hsync : ∀ f, (g f).syncLocally = f.syncLocally)
+    (hopen : ∀ f, (g f).hasOpenCall = f.hasOpenCall)
+    (hshared : ∀ f, (g f).sharedLocally = f.sharedLocally) (htasks : ∀ f, (g f).tasks = f.tasks)
+    (models : Array String) :
+    concFunctions (funcs.map g) models = concFunctions funcs models := by
+  have hclosure : ∀ refs n conc reached,
+      concClosure (funcs.map g) models refs n conc reached =
+        concClosure funcs models refs n conc reached := by
+    intro refs n
+    induction n with
+    | zero => intros; rfl
+    | succ n ih =>
+      intro conc reached
+      simp only [concClosure, Array.filterMap_map, Array.flatMap_map, Function.comp_def, Func.runs,
+        ih]
+      simp only [hname, hopen, hshared, hcallees]
+      rfl
+  simp only [concFunctions, hrefs, hclosure, Array.filterMap_map, Array.flatMap_map,
+    Function.comp_def]
+  simp only [hname, hsync, htasks, Array.size_map]
 
 omit hcallees in
 theorem callGroups_map (hcalleesOf : ∀ names refs f, calleesOf names refs (g f) = calleesOf names refs f) :
@@ -190,20 +207,25 @@ theorem recursiveIn_map (g : Func → Func) (hname : ∀ f, (g f).name = f.name)
   simp only [recursiveIn, Array.any_map, Function.comp_def, hname]
 
 /-- **The tick policies of a rewritten program** are the original ones when the rewrite keeps
-every function's name, globals, types and local memory, sync and callee facts. -/
+every function's name, globals, types, C-ABI conversions and local memory, sync, shared-step, task
+and callee facts. -/
 theorem tickPolicy_map (p q : Prog) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
     (hm : q.models = p.models) (hname : ∀ f, (g f).name = f.name)
     (hglobals : ∀ f, (g f).globals = f.globals) (htypes : ∀ f, (g f).types = f.types)
+    (habi : ∀ f, (g f).abiCalls = f.abiCalls)
     (hmem : ∀ f, (g f).usesMemoryLocally = f.usesMemoryLocally)
     (hsync : ∀ f, (g f).syncLocally = f.syncLocally)
+    (hopen : ∀ f, (g f).hasOpenCall = f.hasOpenCall)
+    (hshared : ∀ f, (g f).sharedLocally = f.sharedLocally) (htasks : ∀ f, (g f).tasks = f.tasks)
     (hcallees : ∀ f refs, (g f).callees refs = f.callees refs)
     (hcalleesOf : ∀ names refs f, calleesOf names refs (g f) = calleesOf names refs f)
     (name : String) : q.tickPolicy name = p.tickPolicy name := by
-  have hrefs := fnRefs_map g p.funcs hglobals htypes
+  have hrefs := fnRefs_map g p.funcs hglobals htypes habi
   simp only [Program.tickPolicy, Program.ticked, Program.entryTicked, Program.framed, Program.recursive,
-    Program.usesMemory, Program.concurrent, Program.memFuncs, Program.concFuncs, Program.groups,
+    Program.usesMemory, Program.concurrent, Program.memFuncs, Program.concFuncs, Program.modelNames,
+    Program.groups,
     hq, hm, memoryFunctions_map g p.funcs hname hrefs hcallees hmem,
-    concFunctions_map g p.funcs hname hrefs hcallees hsync,
+    concFunctions_map g p.funcs hname hrefs hcallees hsync hopen hshared htasks,
     callGroups_map g p.funcs hname hrefs hcalleesOf, recursiveIn_map g hname]
 
 /-! ## The whole-program lift -/

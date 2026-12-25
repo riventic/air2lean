@@ -661,12 +661,12 @@ theorem wp_lockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : I
 
 theorem wp_unlockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
     (hgv : (proto Lo taskOf).Gives (mi.env io)) {t : ThreadId}
-    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp rL : Res}
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp rL : Res} (hpP : rp.Plain)
     (hi : (proto Lo taskOf).inv (upd G t (gH rp rL { ph := .un })) m) (hc : m.current = t) :
     (proto Lo taskOf).WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       (proto Lo taskOf).inv (upd G' t (gO rp { ph := .un })) m') G m d :=
-  mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := .un }) rfl ⟨rfl, nofun⟩ io hgv
-    G m d hi hc
+  mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := .un }) rfl ⟨rfl, nofun⟩
+    (mi.unlock_unmetered_pre _ _ hpP.unmetered) io hgv G m d hi hc
 
 end Sync
 

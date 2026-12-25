@@ -46,7 +46,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
 # item-move family's closed form with its updates, and the family of allocators over nodes.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
-           'ZigLean.Sep.Inv.NodeBump']
+           'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked']
 BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
@@ -59,6 +59,8 @@ FIRST = [
      'Search.Gen', 'Search'),
     ('tests/roadmap/loop-tactics/offer/Offer/Inv.lean', 'tests/roadmap/loop-tactics/offer',
      'Offer.Gen', 'Offer'),
+    ('tests/roadmap/loop-tactics/keep/Keep/Inv.lean', 'tests/roadmap/loop-tactics/keep',
+     'Keep.Gen', 'Keep'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -66,8 +68,12 @@ FIRST = [
     ('tests/roadmap/c-libc/CLibc/Inv.lean', 'tests/roadmap/c-libc', 'CLibc.Gen', 'CLibc'),
     ('tests/roadmap/alloc-fba/AllocFba/Inv.lean', 'tests/roadmap/alloc-fba', 'AllocFba.Gen',
      'AllocFba.Gen'),
+    ('tests/roadmap/alloc-budget/AllocBudget/Inv.lean', 'tests/roadmap/alloc-budget', 'AllocBudget.Gen',
+     'AllocBudget.Gen'),
     ('tests/roadmap/alloc-arena/AllocArena/Inv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
+    ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',
+     'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
 ]
@@ -80,8 +86,12 @@ FIRST_CONTRACTS = {
     'Proofs/Lists/AllocInv.lean': ('Proofs.Lists.AllocNode', ['Lists.Alloc.destroy_fields']),
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
+    'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
+    'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
+        'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.ArenaSpecFixed.listed',
+                                      'AllocArena.ArenaSpecFixed.Fits']),
 }
 
 # Retranslations (docs/invariant-synthesis.md, "Retranslation"), by the fixture root of the first
@@ -98,29 +108,18 @@ VARIANTS = {
                                            ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/search': ('tests/roadmap/loop-tactics/search/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/offer': ('tests/roadmap/loop-tactics/offer/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/keep': ('tests/roadmap/loop-tactics/keep/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants', ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout']),
-}
-
-
-# A variant that has only these targets of the first translation. The list's `layout` variant
-# (`Node` an `extern struct`, so `val` is at offset 0 and `next` at 8) has the invariants of the
-# walks that need no contract; the hand-written files state the first layout (`Linked.node`,
-# `AllocNode.nodeRest`) and are rejected for it, so the contract of `AllocInv.lean`'s loop does not
-# exist there (docs/invariant-synthesis.md, "Retranslation": a layout that a specification states
-# is not regenerated).
-PARTIAL = {
-    'tests/roadmap/loop-tactics/lists/variants/layout': ['Proofs/Lists/OpenInv.lean'],
 }
 
 
 def variants():
     """`(variant root, path of the first translation's target, the variant's target)` for each
-    target of `FIRST` and each variant of its root that has it."""
+    target of `FIRST` and each variant of its root."""
     return [(f'{directory}/{name}', path,
              (f'{directory}/{name}/{Path(path).relative_to(root).as_posix()}', f'{directory}/{name}', module, namespace))
             for path, root, module, namespace in FIRST
-            for directory, names in [VARIANTS.get(root, ('', []))] for name in names
-            if path in PARTIAL.get(f'{directory}/{name}', [path])]
+            for directory, names in [VARIANTS.get(root, ('', []))] for name in names]
 
 
 # The Open interface cases (scripts/gen-integrity.py `open_profiles`: every Zig version of

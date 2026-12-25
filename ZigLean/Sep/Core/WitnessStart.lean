@@ -176,7 +176,7 @@ theorem FAdmit.At.refute {Tgt α : Type} {m : Mem} {P : FAssn} (h : FAdmit.At m 
   | leaf d =>
     intro hr t
     rw [eq_of_isIllegal (d := d) hr] at t
-    exact absurd (show Error.illegal = .stackOverflow from t) (by simp)
+    exact absurd (CTriple.Run.error_iff.mp t) (by simp)
 
 /-- **A memory without atomic locations meets every tag constraint** (`TagSat`): a resource with
 the cells of a held one, and any constraints, is held. -/

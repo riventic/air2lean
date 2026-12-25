@@ -1,4 +1,5 @@
-import ZigLean.Sep.Core.Logic
+import ZigLean.Sep.Core.Extent
+import ZigLean.Sep.Fsym.AutoAttr
 
 /-!
 # The library list family (P09 S3, `docs/invariant-synthesis.md`)
@@ -85,5 +86,23 @@ theorem listSeg_of_listSegRev :
     obtain ⟨p, h⟩ := h
     rw [List.reverse_cons]
     exact listSeg_snoc (sep_comm (sep_mono_right (fun _ => listSeg_of_listSegRev) h))
+
+variable {N' : Ptr → V → Option Ptr → FAssn}
+
+/-- **A segment over other nodes**, if each node of `N` is one of `N'` (`@[fsym_view]`: the list
+that a specification states over its node is the one that a loop's invariant states). -/
+@[fsym_view] theorem listSeg_mono (h : ∀ p v q, EUpd (N p v q) (N' p v q)) {tl : Option Ptr} :
+    ∀ {vs : List V} {hd : Option Ptr}, EUpd (listSeg N hd tl vs) (listSeg N' hd tl vs)
+  | [], _ => EUpd.of_imp fun _ h => h
+  | _ :: _, _ => EUpd.exAll fun p => EUpd.exAll fun q => EUpd.lift fun hp =>
+    (EUpd.frame (h p _ q)).trans ((EUpd.frameL (listSeg_mono h)).trans
+      (EUpd.of_imp fun _ hr => ⟨p, q, sep_lift.mpr ⟨hp, hr⟩⟩))
+
+/-- `listSeg_mono` for a segment told from its end. -/
+@[fsym_view] theorem listSegRev_mono (h : ∀ p v q, EUpd (N p v q) (N' p v q)) {hd : Option Ptr} :
+    ∀ {vs : List V} {tl : Option Ptr}, EUpd (listSegRev N hd tl vs) (listSegRev N' hd tl vs)
+  | [], _ => EUpd.of_imp fun _ h => h
+  | _ :: _, _ => EUpd.exAll fun p => (EUpd.frame (h p _ _)).trans
+    ((EUpd.frameL (listSegRev_mono h)).trans (EUpd.of_imp fun _ hr => ⟨p, hr⟩))
 
 end Zig

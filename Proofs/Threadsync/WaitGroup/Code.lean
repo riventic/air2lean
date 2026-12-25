@@ -188,7 +188,7 @@ theorem task_wp (hM : K.P.Gives (K.M.env ⟨⟩)) (hWg : K.P.Gives K.Wg.env) {u 
   fsym [WP.liftMem_pure (projI (Lo := K.lo) (taskOf := K.taskOf) _ _) rfl,
     (fitsL (Lo := K.lo) (taskOf := K.taskOf)).wp_tick_plain,
     wp_lockT (Lo := K.lo) (taskOf := K.taskOf) K.M rfl rfl ⟨⟩ hM hp,
-    wp_unlockT (Lo := K.lo) (taskOf := K.taskOf) K.M rfl rfl ⟨⟩ hM,
+    wp_unlockT (Lo := K.lo) (taskOf := K.taskOf) K.M rfl rfl ⟨⟩ hM hp,
     (fitsL (Lo := K.lo) (taskOf := K.taskOf)).wp_hold (g' := fun r => gH rp r { ph := .hl }),
     (fitsL (Lo := K.lo) (taskOf := K.taskOf)).wp_hold (g' := fun r => gH rp r { ph := .un }),
     U_hold (Lo := K.lo), cnt1_le, cnt2_le, cnt_un_l, cnt_un_r, cnt_hl, Nat.zero_add,

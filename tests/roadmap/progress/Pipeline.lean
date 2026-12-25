@@ -38,7 +38,7 @@ def main (args : List String) : IO Unit := do
     accepted arm
     accepted yielding
     require ((memoryFunctions #[spin, arm, yielding]).size == 3) "hints must use memory"
-    require ((concFunctions #[spin, arm, yielding]).size == 3) "hints must use the scheduler"
+    require ((concFunctions #[spin, arm, yielding] #[]).size == 3) "hints must use the scheduler"
     require ((collectAsmOps #[spin, arm]).isEmpty) "audited hints must not become opaque asm"
   -- `Thread.yield` has no model: without its AIR it fails closed.
   rejected (fixture "yieldNoAir" (.call (.func "Thread.yield" false none) #[]) 2) "no AIR"

@@ -27,11 +27,26 @@ open Zig Zig.FAssn Zig.Auto
 namespace Lists.OpenContracts.V0_14_1.H_6c696e7578.Linked
 
 open Lists.Open.V0_14_1.H_6c696e7578
-open Lists.Linked (list list_nil_admit_plain)
+open Lists.Linked (list_nil_admit_plain)
 
 variable {X : Ptr → FAssn}
 
 -- BEGIN case instances
+/-! ## Nodes and lists -/
+
+/-- A node at `p`: the fields of the struct `Node` there, the item `v` and the next pointer `q`, and
+`X p`. -/
+abbrev node (X : Ptr → FAssn) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
+  ptsFields p ({ val := v, next := q } : Node) ⋆ X p
+
+/-- The segment from `hd` to `tl` holds `ys`; its last node points to `tl` (the library's list
+family, `listSeg`). -/
+abbrev lseg (X : Ptr → FAssn) (hd tl : Option Ptr) (ys : List (BitVec 32)) : FAssn :=
+  listSeg (node X) hd tl ys
+
+/-- The list from `hd` holds `xs`: the segment that ends at `null`. -/
+abbrev list (X : Ptr → FAssn) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn := lseg X hd none xs
+
 /-! ## `reverse` -/
 
 /-- **`reverse`** turns the list at `hd` into the list of the items in the other order, in the
@@ -103,11 +118,26 @@ end Lists.OpenContracts.V0_14_1.H_6c696e7578.Linked
 namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Linked
 
 open Lists.Open.V0_15_2.H_6c696e7578
-open Lists.Linked (list list_nil_admit_plain)
+open Lists.Linked (list_nil_admit_plain)
 
 variable {X : Ptr → FAssn}
 
 -- BEGIN case instances
+/-! ## Nodes and lists -/
+
+/-- A node at `p`: the fields of the struct `Node` there, the item `v` and the next pointer `q`, and
+`X p`. -/
+abbrev node (X : Ptr → FAssn) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
+  ptsFields p ({ val := v, next := q } : Node) ⋆ X p
+
+/-- The segment from `hd` to `tl` holds `ys`; its last node points to `tl` (the library's list
+family, `listSeg`). -/
+abbrev lseg (X : Ptr → FAssn) (hd tl : Option Ptr) (ys : List (BitVec 32)) : FAssn :=
+  listSeg (node X) hd tl ys
+
+/-- The list from `hd` holds `xs`: the segment that ends at `null`. -/
+abbrev list (X : Ptr → FAssn) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn := lseg X hd none xs
+
 /-! ## `reverse` -/
 
 /-- **`reverse`** turns the list at `hd` into the list of the items in the other order, in the
@@ -179,11 +209,26 @@ end Lists.OpenContracts.V0_15_2.H_6c696e7578.Linked
 namespace Lists.OpenContracts.V0_16_0.H_6c696e7578.Linked
 
 open Lists.Open.V0_16_0.H_6c696e7578
-open Lists.Linked (list list_nil_admit_plain)
+open Lists.Linked (list_nil_admit_plain)
 
 variable {X : Ptr → FAssn}
 
 -- BEGIN case instances
+/-! ## Nodes and lists -/
+
+/-- A node at `p`: the fields of the struct `Node` there, the item `v` and the next pointer `q`, and
+`X p`. -/
+abbrev node (X : Ptr → FAssn) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
+  ptsFields p ({ val := v, next := q } : Node) ⋆ X p
+
+/-- The segment from `hd` to `tl` holds `ys`; its last node points to `tl` (the library's list
+family, `listSeg`). -/
+abbrev lseg (X : Ptr → FAssn) (hd tl : Option Ptr) (ys : List (BitVec 32)) : FAssn :=
+  listSeg (node X) hd tl ys
+
+/-- The list from `hd` holds `xs`: the segment that ends at `null`. -/
+abbrev list (X : Ptr → FAssn) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn := lseg X hd none xs
+
 /-! ## `reverse` -/
 
 /-- **`reverse`** turns the list at `hd` into the list of the items in the other order, in the
@@ -255,11 +300,26 @@ end Lists.OpenContracts.V0_16_0.H_6c696e7578.Linked
 namespace Lists.OpenContracts.V0_17_1.H_6c696e7578.Linked
 
 open Lists.Open.V0_17_1.H_6c696e7578
-open Lists.Linked (list list_nil_admit_plain)
+open Lists.Linked (list_nil_admit_plain)
 
 variable {X : Ptr → FAssn}
 
 -- BEGIN case instances
+/-! ## Nodes and lists -/
+
+/-- A node at `p`: the fields of the struct `Node` there, the item `v` and the next pointer `q`, and
+`X p`. -/
+abbrev node (X : Ptr → FAssn) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
+  ptsFields p ({ val := v, next := q } : Node) ⋆ X p
+
+/-- The segment from `hd` to `tl` holds `ys`; its last node points to `tl` (the library's list
+family, `listSeg`). -/
+abbrev lseg (X : Ptr → FAssn) (hd tl : Option Ptr) (ys : List (BitVec 32)) : FAssn :=
+  listSeg (node X) hd tl ys
+
+/-- The list from `hd` holds `xs`: the segment that ends at `null`. -/
+abbrev list (X : Ptr → FAssn) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn := lseg X hd none xs
+
 /-! ## `reverse` -/
 
 /-- **`reverse`** turns the list at `hd` into the list of the items in the other order, in the

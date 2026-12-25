@@ -1296,11 +1296,14 @@ structure FCtx where
   conc : Bool := false
   /-- The names of the concurrent functions. -/
   concFuncs : Array String := #[]
+  /-- The program's registry models (`Program.modelNames`): the call of one is a step on shared
+  state (`sharedMName`). -/
+  models : Array String := #[]
   /-- `Func.openFnTys`: the program's open function types (`docs/interfaces.md`). Nonempty: the
   module declares `Ext`, and every concurrent definition takes `[Ext]`. -/
   openFnTys : Array String := #[]
-  /-- `Func.abiCalls`: the C-ABI conversions of the direct calls that extern declarations bound
-  (`FCtx.lowerCall`). -/
+  /-- `Func.abiCalls`: the C-ABI conversions of the calls that extern declarations bound, and of
+  those through a function pointer that such a call converted (`FCtx.convertedCall`). -/
   abiCalls : Array AbiCall := #[]
   /-- This function reaches an OS primitive that takes the OS environment (`envFunctions`): it
   takes `[Zig.Os.HasEnv]`. -/
@@ -1466,6 +1469,20 @@ def FCtx.nanConstBytes? (fc : FCtx) (v : Val) (enc : String) : Option String :=
   | _, parts => some <| parts.foldl (init := enc) fun acc (off, w, bits) =>
     s!"(Zig.writeBytes ({acc}) {off} {bitsBytes w bits})"
 
+/-- The bytes `bytes` of the constant `v` of type `tid` with each `undefined` part of it undefined
+(`undefParts`); `none` if a part has no known place, which `Check.lean` rejects. `bytes` has any
+filler in their places (`resolveVal`'s `undefFill`). -/
+def FCtx.undefPartBytes? (fc : FCtx) (tid : TyId) (v : Val) (bytes : String) : Option String := do
+  let parts ← undefParts fc.dialect fc.types fc.layouts tid v
+  let order := fc.dialect.orderTerm
+  return parts.foldl (init := bytes) fun acc p => match p.bits with
+    | none => s!"(Zig.writeBytes ({acc}) {p.off} (Array.replicate {p.size} .undef))"
+    | some (o, n) =>
+      -- The bits of the host integer, as a store of `undefined` through a bit-pointer
+      -- (`Zig.storeUndefBitsOf`) leaves them.
+      s!"(let bs := {acc}; Zig.writeBytes bs {p.off} (Zig.ByteOrder.arrange {order} (Zig.writeField \
+        (Zig.ByteOrder.arrange {order} (bs.extract {p.off} {p.off + p.size})) {o} (none : Option (BitVec {n})))))"
+
 def FCtx.tyBits (fc : FCtx) (tid : TyId) : Nat := match fc.tyOfId tid with | .int _ b => b | _ => 0
 def FCtx.tySigned (fc : FCtx) (tid : TyId) : Bool :=
   match fc.tyOfId tid with | .int s _ => s | _ => false
@@ -1611,8 +1628,8 @@ def FCtx.targetTy (fc : FCtx) (target : InstId) : Ty :=
 def FCtx.callMName (fc : FCtx) : String := if fc.conc then "Zig.callMC" else "Zig.callM"
 
 /-- The lift of a memory operation on state that other threads change and no race check covers (an
-allocation, a mapping, their frees, a device event). In a concurrent function a stop comes first
-(`Zig.ConcM.shared`). -/
+allocation, a mapping, their frees, a device event, the call of a registry model). In a concurrent
+function a stop comes first (`Zig.ConcM.shared`). -/
 def FCtx.sharedMName (fc : FCtx) : String := if fc.conc then "Zig.callSharedC" else "Zig.callM"
 
 /-- A device event (L13) as a statement: the device is shared with every thread (`sharedMName`). -/
@@ -1641,7 +1658,7 @@ def voidValue : String := "()"
 
 /-- The term of the operand `v`. An `undefined` operand is outside the subset
 (`checkUndefOperands`) and resolves to a `placeholder`, except under `undefFill`: the value of a
-store whose undefined bytes are written separately (`undefByteRanges`), or that no read observes
+store or global whose undefined parts are written separately (`undefParts`), or that no read observes
 (`deadUndefStores`), where `undefined` is filler (`0`, `false`, `default`), and an `undefined`
 single/many-item pointer operand under `--allocator-model translated`: a pointer without an
 address (`Zig.undefPtr`). An `undefined` call argument is `callArg`'s. -/
@@ -1998,6 +2015,7 @@ def FCtx.callRName (fc : FCtx) : String :=
 /-- The call `term` of the function `name`, lifted to this function's monad. -/
 def FCtx.callOf (fc : FCtx) (name term : String) (memCallee : Bool) : String :=
   if fc.concFuncs.contains name then s!"Zig.callC ({term})"
+  else if fc.models.contains name then s!"{fc.sharedMName} ({term})"
   else if memCallee then s!"{fc.callMName} ({term})"
   else s!"{fc.callRName} ({term})"
 
@@ -2444,8 +2462,7 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
     | "macos" => "Zig.Os.Target.macos"
     | "linux" => "Zig.Os.Target.linux"
     | os => placeholder s!"an OS model for target OS '{os}'"
-  let mem (term : String) := s!"{fc.callMName} ({term})"
-  let shared (term : String) := s!"{fc.sharedMName} ({term})"
+  let mem (term : String) := s!"{if fn.shared then fc.sharedMName else fc.callMName} ({term})"
   -- An `enum(u32)` argument (`clockid_t`) as its bits.
   let enumBits (i : Nat) : String :=
     let a := args[i]?.getD .void
@@ -2457,9 +2474,9 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
   match fn with
   | .mmap =>
     let prot := if fc.dialect.version.mmapProtIsU32 then arg 2 else bits 2
-    shared s!"Zig.Os.mmap {target} {arg 0} {arg 1} {prot} {bits 3} {arg 4} {arg 5}"
-  | .munmap => shared s!"Zig.Os.munmap {target} {arg 0}"
-  | .mremap => shared s!"Zig.Os.mremap {target} {arg 0} {arg 1} {arg 2} {bits 3} {arg 4}"
+    mem s!"Zig.Os.mmap {target} {arg 0} {arg 1} {prot} {bits 3} {arg 4} {arg 5}"
+  | .munmap => mem s!"Zig.Os.munmap {target} {arg 0}"
+  | .mremap => mem s!"Zig.Os.mremap {target} {arg 0} {arg 1} {arg 2} {bits 3} {arg 4}"
   | .schedYield => "Zig.callC Zig.Os.Linux.sched_yield"
   | .cSchedYield => "Zig.callC Zig.Os.Darwin.sched_yield"
   | .cErrno => mem "Zig.Os.Darwin.__error"
@@ -3010,7 +3027,7 @@ def collectAsmOps (funcs : Array Func) : Array AsmDef := Id.run do
   for f in funcs do
     for i in f.allInsts do
       if i.op.isSpinHint || i.op.isDeviceAsm f.dialect.arch then continue
-      if (i.op.asmAllowEntry? f.dialect.arch).any (·.semantics == .envRead) then continue
+      if i.op.isEnvReadAsm f.dialect.arch then continue
       if let .asm source _ clobbers outputs inputs := i.op then
         let inputWidths := inputs.map fun o => asmValBits f o.ref.get!
         let tyOf (v : Val) : Option TyId := match v with
@@ -3155,6 +3172,24 @@ last command of a block has no binder that could name it. -/
 def FCtx.throwAt (fc : FCtx) (id : InstId) (ctor : String) : String :=
   s!"throw (.site {fc.localsName} {id} {ctor})"
 
+/-- The call of the translated function `callee`, whose Lean name is `lean`, with the C-ABI
+conversions `abi` (`Func.abiCalls`): each converted argument before the call (`abiConvExpr`), and
+`finish` with the result's conversion after it. The number of binds nested in the arguments. -/
+def FCtx.convertedCall (fc : FCtx) (env : Array (InstId × String)) (callee lean : String)
+    (args : Array Val) (abi : Option AbiCall) : String × (String → String) × Nat :=
+  let memCallee := fc.memFuncs.contains callee
+  let xs := args.zipIdx.map fun (a, k) =>
+    let (x, nested) := fc.callArg env memCallee a
+    match abi.bind (·.param? k) with
+    | some c => (s!"(← {fc.callMName} ({abiConvExpr c x}))", nested + 1)
+    | none => (x, nested)
+  let finish (expr : String) := match abi.bind (·.ret) with
+    | some c =>
+      if fc.rawFuncs.contains callee then placeholder "a C-ABI conversion of a raw result"
+      else s!"({expr} >>= fun r => {fc.callMName} ({abiConvExpr c "r"}))"
+    | none => expr
+  (s!"{lean} {String.intercalate " " (xs.map (·.1)).toList}", finish, xs.foldl (· + ·.2) 0)
+
 /-- Select a call's actual lowering once, using the original canonical identity for model and
 panic classification. Only arms that name executable declarations contribute graph edges. Its
 weight is the call's (`Rhs.act`): one, and one per bind nested in its arguments and result. -/
@@ -3188,9 +3223,9 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
         EmittedCode.literal s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then throw .illegal else "
       else
       let lean := (fc.funcNames.find? (·.1 == name)).map (·.2) |>.getD name
-      let memCallee := fc.memFuncs.contains name
-      let (argsStr, nested) := fc.callArgs env memCallee args
-      let call := fc.callOf name s!"{lean} {argsStr}" memCallee
+      let (term, finish, nested) :=
+        fc.convertedCall env name lean args (AbiCall.of? fc.abiCalls name (some tn))
+      let call := finish (fc.callOf name term (fc.memFuncs.contains name))
       { EmittedCode.withRefs
           s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then {branch call nested} else " #[.function name] with
         weight := nested }
@@ -3203,19 +3238,8 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       (arms.foldl (· + ·.weight) nested)
   else
     let memCallee := fc.memFuncs.contains source
-    -- A bound extern call with C-ABI conversions (`Func.abiCalls`): each converted argument
-    -- before the call, the result after it (`abiConvExpr`).
-    let abi := match callee with
-      | .func name .. => AbiCall.of? fc.abiCalls name
-      | _ => none
-    let arg (k : Nat) (a : Val) : String × Nat :=
-      let (x, nested) := fc.callArg env memCallee a
-      match abi.bind (·.param? k) with
-      | some c => (s!"(← {fc.callMName} ({abiConvExpr c x}))", nested + 1)
-      | none => (x, nested)
-    let xs := args.zipIdx.map fun (a, k) => arg k a
-    let term := s!"{cexpr} {String.intercalate " " (xs.map (·.1)).toList}"
-    let nested := xs.foldl (· + ·.2) 0
+    let (term, finish, nested) := fc.convertedCall env source cexpr args
+      (if source.isEmpty then none else AbiCall.of? fc.abiCalls source)
     let expr := match callee with
       | .func name .. => fc.callOf name term memCallee
       | _ => fc.liftR term
@@ -3224,11 +3248,7 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       fc.storageExpr inst.ty s!"Zig.Bytes.get ({fc.emitTyOf inst.ty}) (← {expr}) 0"
       else expr
     let nested := nested + if raw then 1 else 0
-    let expr := match abi.bind (·.ret) with
-      | some c =>
-        if fc.rawFuncs.contains source then placeholder "a C-ABI conversion of a raw result"
-        else s!"({expr} >>= fun r => {fc.callMName} ({abiConvExpr c "r"}))"
-      | none => expr
+    let expr := finish expr
     match callee with
     | .func name .. => call (EmittedCode.withRefs expr #[.function name]) nested
     | _ => call (EmittedCode.literal expr) nested
@@ -3954,17 +3974,14 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         else
         -- `undefined`: every byte of the value becomes undefined.
         (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"Zig.storeUndef ({ty}) {align} {p}"))
-      -- Partly `undefined`: one store of the value's bytes, with the bytes of each `undefined`
-      -- item or field undefined (`undefByteRanges`; `Check.lean` rejects any other shape).
+      -- Partly `undefined`: one store of the value's bytes, with each `undefined` part undefined
+      -- (`undefPartBytes?`; `Check.lean` rejects a part without a known place).
       | v =>
         if v.hasNestedUndef then
-          let ranges := (ptrTy?.bind (ptrChild fc.types)).bind
-            (undefByteRanges fc.types fc.layouts · v)
-          match ranges with
-          | some ranges =>
-            let enc := s!"Zig.Enc.encode ({fc.resolveVal env v (undefFill := true)} : {ty})"
-            let bytes := ranges.foldl (init := (fc.nanConstBytes? v enc).getD enc) fun acc (off, len) =>
-              s!"(Zig.writeBytes ({acc}) {off} (Array.replicate {len} .undef))"
+          let enc := s!"Zig.Enc.encode ({fc.resolveVal env v (undefFill := true)} : {ty})"
+          match (ptrTy?.bind (ptrChild fc.types)).bind
+              (fc.undefPartBytes? · v ((fc.nanConstBytes? v enc).getD enc)) with
+          | some bytes =>
             (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"Zig.storeBytes {p} {align} {bytes}"))
           | none => (env, some <| .unit inst.id (placeholder "a store of a partly undefined value"))
         else
@@ -5119,9 +5136,9 @@ private def emitOneFunctionWithFallbackMap (f : Func)
     (spawnFallbacks : Array (String × EmittedCode) := #[]) (rawFuncs : Array String := #[])
     (recursive : Bool) (ticks : TickPolicy) (device : Option DeviceContract := none)
     (naCallee : Bool := false) (envFuncs : Array String := #[]) (split : SplitBound := {})
-    (returning : Array String := #[]) : FuncParts :=
+    (returning : Array String := #[]) (models : Array String := #[]) : FuncParts :=
   let fc := mkFCtxUnprepared f structNames funcNames memFuncs globalIds concFuncs rawFuncs
-  let fc := { fc with osEnv := envFuncs.contains f.name }
+  let fc := { fc with osEnv := envFuncs.contains f.name, models }
   let fc := { fc with fnBlocks := fnBlocks, spawnSemantics := spawnSemantics, spawnFallbacks := spawnFallbacks, spawnFallbackMap := some spawnFallbackMap, recursive, ticks,
                       deviceContract := device.isSome, deviceAsms := device, split,
                       returning }.prepareInstUses
@@ -5351,7 +5368,8 @@ def mem0ReservedNames (funcs : Array Func) : Array String :=
 /-- The bytes of `term : ty`. -/
 def encodeTerm (term ty : String) : String := s!"Zig.Enc.encode ({term} : {ty})"
 
-/-- The initial bytes of global `g` of `fc`'s function. `undefined` is undefined bytes. An
+/-- The initial bytes of global `g` of `fc`'s function. An `undefined` value, or part of one
+(`undefPartBytes?`), is undefined bytes. An
 `extern` global (`externField = some field`) is the encoding of `ext.field`, never a default. -/
 def FCtx.globalBytes (fc : FCtx) (g : Global) (externField : Option String := none) : String :=
   let ty := emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId g.ty)
@@ -5361,8 +5379,9 @@ def FCtx.globalBytes (fc : FCtx) (g : Global) (externField : Option String := no
   | some (.func ..) => "#[.undef]"
   | some (.undef _) | none => fc.storageExpr g.ty s!"Array.replicate (Zig.Enc.size ({ty})) .undef"
   | some init =>
-    let enc := encodeTerm (fc.resolveVal #[] init) ty
-    fc.storageExpr g.ty ((fc.nanConstBytes? init enc).getD enc)
+    let enc := encodeTerm (fc.resolveVal #[] init (undefFill := true)) ty
+    fc.storageExpr g.ty <| (fc.undefPartBytes? g.ty init ((fc.nanConstBytes? init enc).getD enc)).getD
+      (placeholder "an `undefined` part without a place")
 
 /-- The globals of the program, and the block of each global of each function (by function
 name): the program's block table (`assignGlobalBlocks`), with the bytes of each block. An
@@ -5427,7 +5446,7 @@ def readsOracle (funcs : Array Func) (device : Option DeviceContract := none) : 
     f.readsUndefPtr i.op ||
     match i.op with
     | .retAddr | .libm .. => true
-    | .asm .. => (i.op.asmAllowEntry? f.dialect.arch).any (·.semantics == .envRead) &&
+    | .asm .. => i.op.isEnvReadAsm f.dialect.arch &&
         !i.op.isDeclaredAsm device
     | _ => false  -- keep: the emission of no other op calls `Zig.arbitraryWord`
 
@@ -6158,7 +6177,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (members, recursive, members.toList.map fun f =>
       emitOneFunctionWithFallbackMap f spawnFallbackMap structNames funcNames memFuncs
         (idsOf f) fnBlocks concFuncs spawnSemantics spawnFallbacks rawFuncs recursive
-        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split returning)
+        (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split returning
+        program.modelNames)
   let sourceOwners : Std.HashMap String Nat := program.groups.zipIdx.foldl
     (fun owners ((members, _), index) =>
       members.foldl (fun owners f => owners.insert f.name index) owners) {}

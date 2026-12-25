@@ -48,7 +48,7 @@
  "src": {
   "file": "roundtrip.zig",
   "module": "roundtrip",
-  "decl_line": 88
+  "decl_line": 87
  },
  "params": [
   0

@@ -37,11 +37,13 @@ import ZigLean.Sep.Core.Witness
 import ZigLean.Sep.Core.Tick
 import ZigLean.Sep.Core.Turns
 import ZigLean.Sep.Alloc.ResetLedger
+import ZigLean.Sep.Alloc.GrantFields
 import ZigLean.Sep.Os.OsFutex
 import ZigLean.Sep.Mem.Device
 import ZigLean.Sep.Os.EnvHost
 import ZigLean.Sep.Os.EnvHostThread
 import ZigLean.Sep.Os.EnvFiles
+import ZigLean.Sep.Os.EnvClock
 import ZigLean.Sep.Inv.TSum
 import ZigLean.Sep.Inv.ListSeg
 import ZigLean.Sep.Inv.Offer
@@ -49,9 +51,11 @@ import ZigLean.Sep.Inv.Slot
 import ZigLean.Sep.Inv.Bump
 import ZigLean.Sep.Inv.NodeBump
 import ZigLean.Sep.Inv.NodeList
+import ZigLean.Sep.Inv.Tally
 import ZigLean.Sep.Iface.MapIface
 import ZigLean.Sep.Iface.WriterIface
 import ZigLean.Sep.Iface.FileIface
+import ZigLean.Sep.Iface.ClockIface
 import ZigLean.VecMem
 import ZigLean.ReprCast
 import ZigLean.Sep.Thread.WPSolo
@@ -77,10 +81,12 @@ the full-state witnesses of claims (`Witness`), the step ticks
 `futex_4arg`/`futex_3arg`, `__ulock_wait2`/`__ulock_wake`), the host requests over `hostOwn`
 (`EnvHost`: `Env.Linux.write`/`read`/`close`; in every thread of a concurrent program, with the
 claim of their footprint: `EnvHostThread`; the closes of a host shared between its files:
-`EnvFiles`), declared device accesses (`Device`), the library sum's arithmetic
-(`TSum`), the library list family (`ListSeg`), the bump-ledger family with its registered ghost
-updates (`Bump`) and its instance over the nodes of a child allocator (`NodeBump`), the lists of such nodes (`NodeList`) with the
-loads of a packed field of an owned word (`AtomicBits`), Writer calls through a vtable (`WriterIface`),
+`EnvFiles`), a read of a clock over `clockOwn` (`EnvClock`), declared device accesses (`Device`), the
+library sum's arithmetic (`TSum`), the library list family (`ListSeg`), the bump-ledger family with its
+registered ghost updates (`Bump`) and its instance over the nodes of a child allocator (`NodeBump`), the
+lists of such nodes (`NodeList`), the count of the bytes that an allocator over a child has out
+(`Tally`), with the loads of a packed field of an owned word (`AtomicBits`), Writer calls through a
+vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
 the payload of an error union or optional as a cell of its own (`TryPayload`), error unions at
 every error width (`TryWidth`) and in granted bytes (`TryRegion`), the run facts that

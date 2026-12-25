@@ -8,10 +8,10 @@ with an `undefined` part) was emitted with those parts as typed defaults, so a l
 | Operand | Translation |
 |---|---|
 | `store` of a wholly `undefined` value to memory | `Zig.storeUndef T align p` (unchanged) |
-| `store` of a constant with `undefined` items of arrays or fields of non-`packed` structs/tuples, at any depth | one `Zig.storeBytes p align` of the value's encoding with each `undefined` part's bytes undefined (`Zig.writeBytes … off (Array.replicate len .undef)`) |
+| `store` of a constant with `undefined` parts, in any kind of value and at any depth (`undefParts`) | one `Zig.storeBytes p align` of the value's encoding with each `undefined` part's bytes undefined (`Zig.writeBytes … off (Array.replicate len .undef)`), or its bits for a lane or a `packed` field (`Zig.writeField`) |
 | the same store to a local | the local becomes a stack block (`escapingAllocs`), then as above |
 | `memset` of a wholly `undefined` item | `Zig.memset … none` (unchanged) |
-| an `undefined` part under an optional, error union, union, slice, vector or packed struct; a store to a packed field; a partly `undefined` `memset` item | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
+| a store of a partly `undefined` value whose type has no layout in the export; a store to a packed field; a partly `undefined` `memset` item | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
 | `undefined` (wholly or partly) as a call argument that no function the call can reach reads (§Call arguments) | `Zig.undefArg` |
 | the same argument where a reached function may read it, or the call can run code that is not translated | rejected, `CONSTANT_FAILURE`, `unsupported_semantics`, naming the reader |
 | `undefined` (wholly or partly) as any other operand: return/block result, `aggregate_init` element, arithmetic, `select`, atomic operand, pointer operand; an `undefined` `shuffle` lane | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
@@ -82,5 +82,5 @@ bash tests/roadmap/undef-operands/check.sh
 AIR2LEAN_ZIG_NATIVE=<stock zig> bash tests/roadmap/undef-operands/check.sh --native  # Docker
 ```
 
-Scope: partly `undefined` global initializers are a separate check (L12). A wholly `undefined`
+Scope: the `undefined` parts of global initializers and the stores of every kind of value are in `tests/roadmap/global-init` (L12). A wholly `undefined`
 store to a local is `tests/roadmap/undef-locals` (byte locals, dead stores).

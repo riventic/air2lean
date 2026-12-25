@@ -118,27 +118,29 @@ def vtp : Ptr := ⟨some 1, 0⟩
 /-- The environment of the lists program: the page allocator's entries at `fns`, nothing
 elsewhere. -/
 instance ext : Ext where
-  call0 f c n a ra := if f = fns.alloc then ConcM.liftMem (Sched.soloRun 16
-    (PageLinux.heap_PageAllocator_alloc c n ⟨a.bits⟩ ra)) else throw .illegal
+  call0 f c n a ra := if f = fns.alloc then
+    (PageLinux.heap_PageAllocator_alloc c n ⟨a.bits⟩ ra).retarget PageThread.noTgt else throw .illegal
   call1 f c s a n ra := if f = fns.remap then
-    ConcM.liftMem (PageLinux.heap_PageAllocator_remap c s ⟨a.bits⟩ n ra) else throw .illegal
+    (PageLinux.heap_PageAllocator_remap c s ⟨a.bits⟩ n ra).retarget PageThread.noTgt
+    else throw .illegal
   call2 f c s a ra := if f = fns.free then
-    ConcM.liftMem (PageLinux.heap_PageAllocator_free c s ⟨a.bits⟩ ra) else throw .illegal
+    (PageLinux.heap_PageAllocator_free c s ⟨a.bits⟩ ra).retarget PageThread.noTgt else throw .illegal
 
 /-- The environment's `resize` (the program never calls it). -/
 def env0 : AllocEnv Tgt :=
   { AllocEnv.closed with
     resize := fun f a => if f = fns.resize then
-      ConcM.liftMem (PageAlloc.vt.resize a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2) else throw .illegal }
+      (PageConc.cvt.resize a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2).retarget PageThread.noTgt
+      else throw .illegal }
 
-/-- The environment's allocator at `fns` runs the translated `PageAllocator`. -/
-theorem env_runs : CVTable.env (env env0) fns = CVTable.ofRaw PageAlloc.vt := by
-  simp only [CVTable.env, CVTable.ofRaw, env, env0, al, extCall, CVTable.mk.injEq]
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> funext <;> first | rfl | simp [ext, PageAlloc.vt, PageSpec.vt]
+/-- The environment's allocator at `fns` runs the translated `PageAllocator`, with its stops. -/
+theorem env_runs : CVTable.env (env env0) fns = PageConc.cvt.retarget PageThread.noTgt := by
+  simp only [CVTable.env, CVTable.retarget, env, env0, al, extCall, CVTable.mk.injEq]
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> funext <;> first | rfl | simp [ext, PageConc.cvt]
 
 /-- **The translated `PageAllocator` meets the contract** that `Main.lean`'s theorems assume. -/
 theorem page_spec : CAllocSpec (CVTable.env (env env0) fns) ctx PageAlloc.ainv :=
-  CAllocSpec.env_ofRaw env_runs (PageThread.cAllocSpec ctx)
+  CAllocSpec.env_retarget env_runs (PageAlloc.cvt_spec ctx)
 
 theorem page_fits : PageAlloc.ainv.fits (16 : BitVec 64).toNat 3 := by
   show (16 : BitVec 64).toNat + 2 ^ 3 + PageSpec.P ≤ 2 ^ 64 ∧ 2 ^ 3 ≤ PageAlign.maxAlign
@@ -198,7 +200,7 @@ theorem pre_intro {r : Res} (h : (aptsE PageAlloc.hint (none : Option Ptr) ⋆ (
       (PageAlloc.own ⋆ ((FAssn.emp ⋆ FAssn.emp) ⋆ vtR vtp fns.toList) ⋆ plain) := rfl
   rw [e, Zig.sep_emp_eq, Zig.emp_sep_eq]
   unfold PageAlloc.own
-  exact sep_ex.mpr ⟨none, sep_mono_left (fun _ h => Zig.sep_emp.mpr h) h⟩
+  exact sep_ex.mpr ⟨none, sep_mono_left (fun _ h => Zig.sep_lift.mpr ⟨rfl, Zig.sep_emp.mpr h⟩) h⟩
 
 /-- **The precondition holds at program start**, under every placement and every oracle: the hint
 word (`null`) as the allocator's state, the fee (the page allocator charges none) and the vtable. -/
@@ -347,11 +349,12 @@ the hint word is global 0, and the fee, the vtable and the plain mode hold no by
 shares. -/
 theorem pre_avoids (o : Nat) : Avoids (pre PageAlloc.ainv Frac.one vtp fns 1) (nodeBlock, o) :=
   Avoids.sep (P := PageAlloc.own)
-    (Avoids.ex fun hv => Avoids.sep (Avoids.aptsE (by simp)) (by
-      cases hv with
-      | none => exact Avoids.of_persistent Persistent.emp _
-      | some _ => exact Avoids.of_persistent (Persistent.ex fun _ => Persistent.ex fun _ =>
-          Persistent.sep Persistent.lift Persistent.known) _))
+    (Avoids.ex fun hv => Avoids.sep (Avoids.of_persistent Persistent.lift _)
+      (Avoids.sep (Avoids.aptsE (by simp)) (by
+        cases hv with
+        | none => exact Avoids.of_persistent Persistent.emp _
+        | some _ => exact Avoids.of_persistent (Persistent.ex fun _ => Persistent.ex fun _ =>
+            Persistent.sep Persistent.lift Persistent.known) _)))
     (Avoids.sep (Avoids.of_persistent
       (Persistent.sep (Persistent.sep Persistent.emp Persistent.emp) Persistent.vtR) _) (Avoids.plain _))
 

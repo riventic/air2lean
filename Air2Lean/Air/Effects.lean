@@ -136,12 +136,17 @@ structure Effects where
   memoryOnly : Bool
   /-- A sync op: a concurrent function has it (`Func.syncLocally`). -/
   sync : Bool
+  /-- A step on state that other threads change and no race check covers: an allocator call or a
+  page mapping (`OsFn.shared`). A device access is one too, by the types of its operands
+  (`Func.sharedStepAt`). A concurrent function runs it after a stop (`Zig.ConcM.shared`), and a
+  function that concurrent code reaches is concurrent if it has one (`concFunctions`). -/
+  shared : Bool
   control : Control
 
 /-- A value computation that reads only `values`. -/
 def Effects.pure (values : Array Val) : Effects :=
   { cls := .value, values, places := #[], debug := #[], access := #[], derives := none,
-    memoryOnly := false, sync := false, control := .next }
+    memoryOnly := false, sync := false, shared := false, control := .next }
 
 /-- A pointer derived from `ptr` (a value operand) without an access. -/
 def Effects.address (ptr : Val) (values : Array Val) (memoryOnly : Bool) : Effects :=
@@ -243,12 +248,13 @@ def Op.effectsIn (mode : AllocatorModel) (op : Op) (io : IoModel := .std) : Effe
   | .memset dst v => .valueAccess .write #[(dst, .store)] #[dst, v] true
   | .memcpy _ dst src => .valueAccess .readWrite #[(dst, .store), (src, .load)] #[dst, src] true
   | .call callee args =>
-    let (memoryOnly, sync, control) := match callee with
+    let (memoryOnly, sync, shared, control) := match callee with
       | .func name noreturn .. =>
         (modelledStdFn name mode io, (threadFn? name io).isSome || (osFn? name mode).any (·.sync),
+          (allocFn? name mode).isSome || (osFn? name mode).any (·.shared),
           if noreturn then Control.exit else .next)
-      | _ => (false, false, .next)
-    { Effects.pure (#[callee] ++ args) with cls := .call, memoryOnly, sync, control }
+      | _ => (false, false, false, .next)
+    { Effects.pure (#[callee] ++ args) with cls := .call, memoryOnly, sync, shared, control }
   | .block body => .flow .control (.block body) #[]
   | .loop body => .flow .control (.loop #[body]) #[]
   | .br target v => .flow .control (.br target) #[v]
