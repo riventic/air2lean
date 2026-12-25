@@ -602,6 +602,99 @@ def unionOffsets (types : Array Ty) (layouts : Array Layout) (tag : TyId) (field
   let (to, po, _, _) := unionLayout ts ta (fs.foldl (Nat.max · ·.1) 0) (fs.foldl (Nat.max · ·.2) 1)
   pure (to, po)
 
+/-- An `undefined` part of a constant in memory: `size` bytes at byte `off`, or, with
+`bits := some (o, n)`, the `n` bits at bit `o` of the integer that these bytes hold at the
+profile's byte order. -/
+structure UndefPart where
+  off : Nat
+  size : Nat
+  bits : Option (Nat × Nat) := none
+
+/-- The `undefined` bits `(offset, count)`, from bit `base`, of the constant `v` of the packable
+type `tid` in its logical bit representation (`packedBits`, `Zig.Packed`): a packed struct's fields
+from the lowest bit up, a packed union's field at bit 0, a vector's lane 0 lowest. `none` for a
+constant of another shape. -/
+partial def packedUndefBits (types : Array Ty) (tid : TyId) (v : Val) (base : Nat := 0) :
+    Option (Array (Nat × Nat)) := do
+  if v matches .undef _ then return #[(base, ← packedBits types tid)]
+  if !v.hasNestedUndef then return #[]
+  let fields (parts : Array (TyId × Val)) : Option (Array (Nat × Nat)) := do
+    let mut out := #[]
+    let mut off := base
+    for (t, e) in parts do
+      out := out ++ (← packedUndefBits types t e off)
+      off := off + (← packedBits types t)
+    return out
+  match v, types[tid]? with
+  | .agg _ elems, some (.struct _ "packed" fs) =>
+    if elems.size != fs.size then none
+    fields ((fs.map (·.2)).zip elems)
+  | .agg _ elems, some (.vector n c) =>
+    if elems.size < n then none
+    fields ((elems.extract 0 n).map (c, ·))
+  | .unionVal _ k e, some (.union _ "packed" none fs) => packedUndefBits types (← fs[k]?).2 e base
+  | _, _ => none
+
+/-- The `undefined` parts of the constant `v` of type `tid` in memory, from byte `base`: what a
+store of `v`, or a global with the initial value `v`, leaves undefined, wherever the model's
+encoding (`modelLayout`) puts it. An item of an array and a field of a struct, tuple or `extern`
+union are at the exporter's offsets; the payload of an optional is at 0 (its flag, if it has one,
+is defined), of an error union at `Zig.errUnionOffsetsW` (its code is defined) and of a tagged
+union at `unionOffsets` (its tag is defined); a slice is its pointer and its length. A packed
+struct, a packed union and a vector with bit-packed lanes are integers, so their parts are bits of
+the bytes that hold these integers, which come first (`Zig.Packed.encodeOf`,
+`Zig.Vec.packedEncOf`). `none` for an unknown layout, for a constant of a hand-written std model's
+type, and for a packed constant that the profile stores extended at big endian
+(`Dialect.packedExt`, Zig 0.17), whose padding depends on the value: Zig 0.16 and later export a
+packed constant as its backing integer, without an `undefined` part. -/
+partial def undefParts (dialect : Dialect) (types : Array Ty) (layouts : Array Layout) (tid : TyId)
+    (v : Val) (base : Nat := 0) : Option (Array UndefPart) := do
+  let errBits := dialect.errorSetBits
+  let layout (t : TyId) : Option (Nat × Nat) := (modelLayout types layouts t errBits).toOption
+  let recur (t : TyId) (v : Val) (off : Nat) := undefParts dialect types layouts t v (base + off)
+  -- The parts at the bits `ranges` of the `n`-bit integer that starts here.
+  let inInteger (n : Nat) (ranges : Array (Nat × Nat)) : Array UndefPart :=
+    (ranges.filter (·.2 != 0)).map fun r => { off := base, size := (n + 7) / 8, bits := some r }
+  if v matches .undef _ then
+    let (size, _) ← layout tid
+    return if size == 0 then #[] else #[{ off := base, size }]
+  if !v.hasNestedUndef then return #[]
+  match v, types[tid]? with
+  | .agg _ elems, some (.vector n c) =>
+    if elems.size < n then none
+    let lanes := (elems.extract 0 n).zipIdx.filter fun (e, _) => e.isUndef
+    let (l, some ty) := (layouts[tid]?.getD {}, types[c]?) | none
+    if l.stridedLanes && !(l.vecStride? matches some (.x86 _) && ty == .bool) then
+      let (size, _) ← layout c
+      return lanes.map fun (_, k) => { off := base + k * size, size }
+    let w ← packedBits types c
+    let order := if dialect.bigEndian then .big else .little
+    return inInteger (n * w) (lanes.map fun (_, k) => (Zig.laneBitOf order n w k, w))
+  | .agg .., some (.struct _ "packed" _) | .unionVal .., some (.union _ "packed" none _) =>
+    if dialect.packedExt then none
+    return inInteger (← packedBits types tid) (← packedUndefBits types tid v)
+  | .agg _ elems, _ =>
+    let parts ← aggParts? types layouts tid elems.size
+    if parts.size != elems.size then none
+    (elems.zip parts).foldlM (init := #[]) fun acc (e, t, o) => (acc ++ ·) <$> recur t e o
+  | .optSome _ e, some (.optional c) => recur c e 0
+  | .errUnionOk _ e, some (.errorUnion _ payload) =>
+    let (size, align) ← layout payload
+    recur payload e (Zig.errUnionOffsetsW errBits size align).2
+  | .unionVal _ k e, some (.union _ kind tag? fields) =>
+    let (_, t) ← fields[k]?
+    match kind, tag? with
+    | "extern", none => recur t e 0
+    | _, some tag => recur t e (← unionOffsets types layouts tag (fields.map (·.2)) errBits).2
+    | _, none => none
+  | .sliceConst _ p n, some (.ptr "slice" ..) =>
+    let word := (layouts[tid]?.getD {}).ptrBytes
+    let item (v : Val) (off : Nat) : Option (Array UndefPart) :=
+      if v.isUndef then some #[{ off := base + off, size := word }]
+      else if v.hasNestedUndef then none else some #[]
+    return (← item p 0) ++ (← item n word)
+  | _, _ => none
+
 /-- A `@bitCast` between a packed struct or union and another packed struct or union, a float or a
 `bool` of the same bit size (every Zig version: both sides are their bits, `Zig.Packed`). An
 integer side keeps its own rules (`Zig.Packed.ofBits?`/`toBits`, `Zig.PackedU`). -/
@@ -3150,8 +3243,8 @@ def undefMessage (f : Func) (id : InstId) (what : String) : String :=
 
 /-- `undefined` in an instruction operand is never replaced by a default (`0`, `false`) that a
 later read could observe. A store writes undefined bytes: a wholly `undefined` value
-(`Zig.storeUndef`) and a partly `undefined` one, whose undefined items and fields at any depth
-(`undefByteRanges`) are undefined bytes of the one store. Its place becomes a stack block
+(`Zig.storeUndef`) and a partly `undefined` one, whose undefined parts at any depth
+(`undefParts`) are undefined bytes or bits of the one store. Its place becomes a stack block
 (`escapingAllocs`). `memset` of a wholly `undefined` item writes undefined bytes. A call argument
 is admitted where no callee reads the parameter, which the program check decides
 (`undefArgIssues`). Every other `undefined` operand (a return or block result, an
@@ -3182,20 +3275,18 @@ def checkUndefOperands (f : Func) (tyOf : Val → Option TyId) (i : Inst) : Exce
   if (f.layouts[pty]?.map (·.hostSize)).getD 0 != 0 then
     fail "a store of a partly `undefined` value to a packed struct field"
   let some child := ptrChild f.types pty | fail "a store of a partly `undefined` value"
-  if (undefByteRanges f.types f.layouts child v).isNone then
-    fail "a store of a value with an `undefined` part under an optional, error union, union, \
-      slice, vector or packed struct"
+  if (undefParts f.dialect f.types f.layouts child v).isNone then
+    fail "a store of a value with an `undefined` part whose place in memory the model does not give"
 
-/-- A shared budget proves absence of embedded pointer capabilities, including
-inactive optional payload types. Unknown types, cycles and exhausted work fail closed.
-`dataPtrs`: a pointer to data (not a function, whose value must be an address-taken function,
-M20) counts as a leaf, its bytes a `Zig.Ptr` (`extern` storage, `checkExternGlobal`). -/
-private partial def pointerFreeInitializerType (f : Func) (root fuel : Nat) (dataPtrs := false) :
-    Option Nat := do
+/-- The bytes of `extern` storage of type `root` are the encoding of one `ExternInit` value
+(`checkExternGlobal`): no function pointer (its value must be an address-taken function, M20), and
+no unknown, cyclic or otherwise unresolved type, within a budget of `fuel` types. A pointer to data
+is a leaf, its bytes a `Zig.Ptr`. -/
+private partial def externInitializerType (f : Func) (root fuel : Nat) : Option Nat := do
   if fuel == 0 then none
   let ty ← f.types[root]?
   if let .ptr _ _ child := ty then
-    return ← if dataPtrs && !(f.types[child]?.map isFnTy).getD true then some (fuel - 1) else none
+    return ← if !(f.types[child]?.map isFnTy).getD true then some (fuel - 1) else none
   let count ← match ty with
     | .int .. | .float .. | .bool | .void | .errorSet (some _) => some 0
     | .array .. | .vector .. | .optional .. | .enum .. => some 1
@@ -3209,62 +3300,8 @@ private partial def pointerFreeInitializerType (f : Func) (root fuel : Nat) (dat
   if count > remaining then none
   let children := childTys ty
   for child in children do
-    remaining ← pointerFreeInitializerType f child remaining dataPtrs
+    remaining ← externInitializerType f child remaining
   return remaining
-
-/-- Complete constructor values whose typed encoding contains no `errFrag`.
-Success error-union tags and null optional-error tags encode literal zero bytes.
-A union is its active member's value (its tag is an enum integer; the other bytes are
-padding). Undefined/unknown values, error names/arms and pointers fail closed. -/
-private partial def ordinaryInitializer (f : Func) (root : TyId) (v : Val) (fuel : Nat) :
-    Option Nat := do
-  if fuel == 0 then none
-  let ty ← f.types[root]?
-  if let some actual := v.constTy? then
-    if actual != root then none
-  let mut remaining := fuel - 1
-  let items (children : Array TyId) (values : Array Val) : Option Nat := do
-    if children.size != values.size || values.size > remaining then none
-    let mut rest := remaining
-    for (child, value) in children.zip values do
-      rest ← ordinaryInitializer f child value rest
-    return rest
-  match ty, v with
-  | .int .., .int .. | .float .., .float .. | .enum .., .enumTag ..
-  | .bool, .bool _ | .void, .void => return remaining
-  | .optional _, .optNull _ => return remaining
-  | .optional child, .optSome _ value => ordinaryInitializer f child value remaining
-  | .errorUnion set payload, .errUnionOk _ value =>
-    let .errorSet (some _) ← f.types[set]? | none
-    ordinaryInitializer f payload value remaining
-  | .array count child sentinel, .agg _ values =>
-    let count := count + if sentinel then 1 else 0
-    if values.size != count || count > remaining then none
-    for value in values do
-      remaining ← ordinaryInitializer f child value remaining
-    return remaining
-  | .vector count child, .agg _ values =>
-    if values.size != count || count > remaining then none
-    for value in values do
-      remaining ← ordinaryInitializer f child value remaining
-    return remaining
-  | .struct _ _ fields, .agg _ values =>
-    if fields.size != values.size || fields.size > remaining then none
-    items (fields.map (·.2)) values
-  | .tuple children, .agg _ values => items children values
-  | .union _ _ _ fields, .unionVal _ k value =>
-    let (_, child) ← fields[k]?
-    ordinaryInitializer f child value remaining
-  | _, _ => none
-
-/-- No mutable or unresolved backing qualifies. Both traversals consume one shared
-1024-node budget. Encoding padding may be undefined; constructor values may not be. -/
-private def immutableOrdinaryGlobal (f : Func) (g : Global) : Bool :=
-  if !g.isConst || g.isExtern || g.threadlocal then false else
-  ((do
-    let value ← g.init
-    let remaining ← pointerFreeInitializerType f g.ty 1024
-    ordinaryInitializer f g.ty value remaining : Option Nat)).isSome
 
 /-- Every member of the union `ty` that can be active, with its byte offset: a tagged (or bare,
 safety-tagged) union's at its payload offset (`unionOffsets`), an `extern` union's at 0. `none`
@@ -3287,57 +3324,6 @@ private def fieldBases (f : Func) (id : TyId) : Option (Array (TyId × Nat)) := 
   let offsets := (f.layouts[id]?.getD {}).offsets
   if offsets.size != children.size then none
   else some (children.zipIdx.map fun (child, k) => (child, offsets[k]!))
-
-/-- Clipped overlap queries use a shared work budget. `none` means that the
-layout or budget cannot establish absence of symbolic bytes, so callers fail closed. -/
-private partial def errorFreeGlobalRange (f : Func) (root off width fuel : Nat) :
-    Option (Nat × Bool) := do
-  if fuel == 0 then none
-  let mut remaining := fuel - 1
-  let (size, _) ← (modelLayout f.types f.layouts root f.errorSetBits).toOption
-  if off > size || width > size - off then return (remaining, false)
-  if width == 0 || !hasErrorStorage f.types root then return (remaining, true)
-  -- The range is error-free in each of `members` (type, offset) that it overlaps.
-  let within (members : Array (TyId × Nat)) : Option (Nat × Bool) := do
-    let mut remaining := remaining
-    if members.size > remaining then none
-    for (child, base) in members do
-      let (childSize, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
-      let lo := Nat.max off base
-      let hi := Nat.min (off + width) (base + childSize)
-      if lo < hi then
-        let (next, safe) ← errorFreeGlobalRange f child (lo - base) (hi - lo) remaining
-        remaining := next
-        if !safe then return (remaining, false)
-    return (remaining, true)
-  match ← f.types[root]? with
-  | .errorSet _ => return (remaining, false)
-  | .optional child => within #[(child, 0)]
-  | .errorUnion _ payload =>
-    let (size, align) ← (modelLayout f.types f.layouts payload f.errorSetBits).toOption
-    let (code, base) := Zig.errUnionOffsetsW f.errorSetBits size align
-    if off < code + Zig.errCodeSize f.errorSetBits && code < off + width then return (remaining, false)
-    within #[(payload, base)]
-  | .array len child sentinel =>
-    let (stride, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
-    if stride == 0 then return (remaining, true)
-    let first := off / stride
-    let last := (off + width - 1) / stride
-    if last ≥ len + (if sentinel then 1 else 0) || last - first + 1 > remaining then none
-    for k in List.range (last - first + 1) do
-      let (next, safe) ← errorFreeGlobalRange f child
-        (Nat.max off ((first + k) * stride) - (first + k) * stride)
-        (Nat.min (off + width) ((first + k + 1) * stride) - Nat.max off ((first + k) * stride)) remaining
-      remaining := next
-      if !safe then return (remaining, false)
-    return (remaining, true)
-  | .struct .. | .tuple _ => within (← fieldBases f root)
-  -- Any member of a union can be active: every member that the range overlaps must be
-  -- error-free (`unionMemberBases`). The tag is an enum integer.
-  | ty@(.union ..) => within (← unionMemberBases f ty)
-  -- Other opaque aggregate projections are not reconstructed from a folded address. An
-  -- identical typed root still works below.
-  | _ => return (remaining, false)
 
 /-- A symbolic alias must name a complete, structurally matching subobject. This
 keeps typed E/aggregate roots and numeric error-union payloads distinct from raw codes. -/
@@ -3370,6 +3356,7 @@ private partial def matchingGlobalSubobject (f : Func) (root off target fuel : N
     if stride == 0 || off / stride ≥ len + (if sentinel then 1 else 0) then return (remaining, false)
     matchingGlobalSubobject f child (off % stride) target remaining
   | .struct .. | .tuple _ => within (← fieldBases f root)
+  | ty@(.union ..) => within (← unionMemberBases f ty)
   | _ => return (remaining, false)
 
 private def globalAliasPointer? (f : Func) (id : TyId) : Option (String × TyId) :=
@@ -3380,30 +3367,10 @@ private def globalAliasPointer? (f : Func) (id : TyId) : Option (String × TyId)
     | _ => none
   | _ => none
 
-/-- Ordinary backing permits numeric views only. Symbolic decoders still require
-matching typed subobjects and cannot escape through this exception. -/
-private def immutableOrdinaryNumericAlias (f : Func) (g : Global) (pty : TyId) : Bool :=
-  match globalAliasPointer? f pty with
-  | some (_, child) => castErrorCapability f.types child == some false &&
-      (pointerFreeInitializerType f child 1024).isSome && immutableOrdinaryGlobal f g
-  | none => false
-
 private def globalAliasPointerLayout (f : Func) (id : TyId) : Layout :=
   match f.types[id]? with
   | some (.optional p) => f.layouts[p]?.getD {}
   | _ => f.layouts[id]?.getD {}
-
-/-- A multiple-item capability needs matching storage throughout its backing block,
-not just a matching first field. Scalar/aggregate roots and homogeneous arrays qualify. -/
-private def homogeneousGlobalItems (f : Func) (root target off : Nat) : Bool :=
-  if off == 0 && compatibleType f f root target then true
-  else match f.types[root]? with
-  | some (.array len child sentinel) =>
-    match (modelLayout f.types f.layouts child f.errorSetBits).toOption with
-    | some (stride, _) => stride != 0 && off % stride == 0 &&
-        off / stride < len + (if sentinel then 1 else 0) && compatibleType f f child target
-    | none => false
-  | _ => false
 
 /-- Whether a value of type `id` holds, by value, an error union whose payload has nonzero size
 and alignment below the error code's (2 for the default 16-bit error integer, `Zig.errCodeAlign`
@@ -3521,38 +3488,29 @@ private def checkGlobalAliasAt (f : Func) (pty g off : Nat) : Except String Unit
     -- Any other address in a code block (an offset, another pointee type) has no storage: a
     -- function type counts as error-free (`castCapability`), so it must not reach the scan.
     throw s!"{f.name}: global alias has unresolved or cyclic symbolic storage provenance"
-  -- Erasing a pointer to a global exposes no typed bytes. A recovered pointer is
-  -- checked at its cast. Error-bearing globals retain their separate alias restriction.
-  let backingErrors := hasErrorStorage f.types global.ty
-  if opaqueTy f.types child then
-    if backingErrors then
-      throw s!"{f.name}: an opaque pointer to global {g} would erase symbolic error storage; finalized error ordinals are outside the finite error-storage fragment"
-    return
+  -- An opaque pointer views no bytes; a recovered pointer is checked at its cast.
+  if opaqueTy f.types child then return
   -- The pointee's capability, as for a pointer cast (`castErrorCapability`: sharing, cycles
   -- and opaque or function pointer fields add nothing).
   let some capability := castErrorCapability f.types child
     | throw s!"{f.name}: global alias has unresolved or cyclic symbolic storage provenance"
-  if !backingErrors && !capability then return
+  -- A pointee without errors may view any bytes, also those of an error (the code of an error
+  -- union): it reads an error's name as `.unspecified`, never as a number, and a success code as
+  -- the 0 that native code stores (`intOfBytes_symbolic`, `ZigLean/Mem/ForeignBytes.lean`).
+  if !capability then return
   checkMemTy f.name f.types f.layouts 0 global.ty f.errorSetBits
   checkMemTy f.name f.types f.layouts 0 child f.errorSetBits
   let (size, _) ← (modelLayout f.types f.layouts child f.errorSetBits).mapError fun e => s!"{f.name}: {e}"
   let pointerLayout := globalAliasPointerLayout f pty
-  let width := if pointerLayout.hostSize == 0 then size
-    else (extHostSize? f.dialect f.layouts pty).getD pointerLayout.hostSize
   let (globalSize, _) ← (modelLayout f.types f.layouts global.ty f.errorSetBits).mapError fun e => s!"{f.name}: {e}"
-  if off > globalSize || width > globalSize - off then
+  -- A many-item, C or slice pointer one past the end of the global has no item.
+  if kind != "one" && off == globalSize then return
+  if off > globalSize || size > globalSize - off then
     throw s!"{f.name}: global alias subobject exceeds its backing storage"
-  if immutableOrdinaryNumericAlias f global pty then return
-  -- Moving either way must preserve element storage throughout the block.
-  if kind != "one" && !homogeneousGlobalItems f global.ty child off then
-    throw s!"{f.name}: a many/C/slice alias into mixed error-bearing storage is outside the finite error-storage fragment"
-  if capability && pointerLayout.hostSize != 0 then
+  if pointerLayout.hostSize != 0 then
     throw s!"{f.name}: a bit-pointer view of symbolic error storage is outside the finite error-storage fragment"
-  let allowed := if capability then
-      (matchingGlobalSubobject f global.ty off child 1024).map (·.2)
-    else (errorFreeGlobalRange f global.ty off width 1024).map (·.2)
-  unless allowed == some true do
-    throw s!"{f.name}: global pointer alias overlaps symbolic error bytes or has an unresolved subobject/layout; finalized error ordinals are outside the finite error-storage fragment"
+  unless (matchingGlobalSubobject f global.ty off child 1024).map (·.2) == some true do
+    throw s!"{f.name}: a global pointer alias with error storage has no matching or an unresolved subobject/layout; finalized error ordinals are outside the finite error-storage fragment"
 
 private partial def checkGlobalAliasConstants (f : Func) (v : Val) (fuel : Nat := 256) : Except String Unit := do
   if fuel == 0 then throw s!"{f.name}: global alias constant traversal exceeds 256 levels"
@@ -3581,43 +3539,6 @@ private def aliasValueTy? (insts : Array Inst) (v : Val) : Option TyId :=
   match v with
   | .inst id => (insts.find? (·.id == id)).map (·.ty)
   | _ => v.constTy?
-
-private def carriesPointer (f : Func) (ty : TyId) : Bool := tyHoldsPtr f.types ty
-
-/-- Bounded local expression dependencies, including block result branches and pointer
-initializers. This is not an interprocedural/general pointer provenance analysis. -/
-private partial def errorGlobalDependency (f : Func) (insts : Array Inst) (v : Val) (fuel : Nat) :
-    Option (Nat × Bool) := do
-  if fuel == 0 then none
-  let mut remaining := fuel - 1
-  let mut deps : Array Val := #[]
-  match v with
-  | .ptrConst _ g _ =>
-    let global ← f.globals[g]?
-    if hasErrorStorage f.types global.ty then return (remaining, true)
-    deps := global.init.toArray
-  | .inst id =>
-    let i ← insts.find? (·.id == id)
-    -- Scalar data can select a pointer or name string without aliasing its storage.
-    if !carriesPointer f i.ty then return (remaining, false)
-    deps := match i.op with
-      | .block _ => insts.filterMap fun j => match j.op with
-        | .br target value => if target == id then some value else none
-        | _ => none
-      | _ => valueOperands i.op ++ ptrOperands i.op
-  | .agg _ vs => deps := vs
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => deps := #[v]
-  | .sliceConst _ p n => deps := #[p, n]
-  | _ => return (remaining, false)
-  if deps.size > remaining then none
-  for dep in deps do
-    let (next, rooted) ← errorGlobalDependency f insts dep remaining
-    remaining := next
-    if rooted then return (remaining, true)
-  return (remaining, false)
-
-private def dependsOnErrorGlobal (f : Func) (insts : Array Inst) (v : Val) : Bool :=
-  ((errorGlobalDependency f insts v 1024).map (·.2)).getD true
 
 /-- Track only transparent local pointer constructors with fixed byte offsets.
 A block result is transparent only with exactly one branch targeting that block.
@@ -3687,15 +3608,6 @@ private partial def fixedGlobalOrigin? (f : Func) (insts : Array Inst) (v : Val)
       return (g, ← itemOffset p n off false)
     | _ => none
   | _ => none
-
-/-- Exempt only the final fixed numeric capability; never discard its backing
-provenance while traversing a derived pointer or a block/slice dependency. -/
-private def immutableOrdinaryNumericValue (f : Func) (insts : Array Inst) (v : Val) : Bool :=
-  ((do
-    let pty ← aliasValueTy? insts v
-    let (g, _) ← fixedGlobalOrigin? f insts v
-    let global ← f.globals[g]?
-    return immutableOrdinaryNumericAlias f global pty : Option Bool)).getD false
 
 /-- The slot of `std.Io`'s `Io.VTable` that the indirect callee `callee` is read from: a load
 through a field pointer of an `Io.VTable` (`io.vtable.<slot>` in std's wrappers), or a field of
@@ -3775,10 +3687,9 @@ private def checkFunctionValues (f : Func) (i : Inst) : Except String Unit := do
     throw s!"{f.name}: inst {i.id}: a function used as a value is outside the subset (its \
       address `&f` resolves through the callable-address table)"
 
-private def checkErrorGlobalInstruction (enabled : Bool) (f : Func) (insts : Array Inst) (i : Inst) : Except String Unit := do
-  let reject : Except String Unit := throw s!"{f.name}: inst {i.id}: an escaping, arithmetic or unresolved pointer alias into an error-bearing global is outside the finite error-storage fragment"
-  -- A numeric getter does not carry an interprocedural proof for recovering a
-  -- symbolic parent. Enforce this also in callees with no local global table.
+/-- `@fieldParentPtr` from a numeric field pointer carries no evidence that the parent's symbolic
+storage is there: the source must have the type of the field that it names. -/
+private def checkParentRecovery (f : Func) (insts : Array Inst) (i : Inst) : Except String Unit := do
   if let .fieldParentPtr p idx := i.op then
     if let some (_, parent) := globalAliasPointer? f i.ty then
       let some parentCap := castErrorCapability f.types parent
@@ -3798,33 +3709,6 @@ private def checkErrorGlobalInstruction (enabled : Bool) (f : Func) (insts : Arr
           | _ => none
         let some t := field | throw unknown
         unless sameTyUpToIds f.types f.layouts source t do throw unknown
-  if !enabled then return
-  if (globalAliasPointer? f i.ty).isSome && dependsOnErrorGlobal f insts (.inst i.id) then
-    let some (g, off) := fixedGlobalOrigin? f insts (.inst i.id) | reject
-    checkGlobalAliasAt f i.ty g off
-  match i.op with
-  | .bitcast _ p =>
-    if (globalAliasPointer? f i.ty).isNone && ((aliasValueTy? insts p).bind (globalAliasPointer? f)).isSome && dependsOnErrorGlobal f insts p then reject
-  | .ret v | .store _ v =>
-    if ((aliasValueTy? insts v).map (fun t => carriesPointer f t)).getD false && dependsOnErrorGlobal f insts v && !immutableOrdinaryNumericValue f insts v then reject
-  | .call _ args =>
-    for v in args do
-      if ((aliasValueTy? insts v).map (fun t => carriesPointer f t)).getD false && dependsOnErrorGlobal f insts v && !immutableOrdinaryNumericValue f insts v then reject
-  | .memcpy _ dst src =>
-    for v in #[dst, src] do
-      if ((aliasValueTy? insts v).map (fun t => carriesPointer f t)).getD false && dependsOnErrorGlobal f insts v && !immutableOrdinaryNumericValue f insts v then reject
-  | .memset p _ =>
-    if dependsOnErrorGlobal f insts p then reject
-  | .ptrElemVal p _ | .sliceElemVal p _ =>
-    if dependsOnErrorGlobal f insts p && !immutableOrdinaryNumericValue f insts p then
-      let some pty := aliasValueTy? insts p | reject
-      let some item := itemTy f.types pty | reject
-      let some (g, off) := fixedGlobalOrigin? f insts p | reject
-      let some global := f.globals[g]? | reject
-      unless hasErrorStorage f.types item && homogeneousGlobalItems f global.ty item off do reject
-  -- Keep: these are the pointer-value sinks. A derived pointer result is checked above, and
-  -- the other stored operands (atomics, asm) are integers (`checkOp`).
-  | _ => pure ()
 
 private def checkPointerPresence (f : Func) (v : Val) (message : String → String) :
     Except String Unit := do
@@ -3841,14 +3725,17 @@ private def checkPointerConstant (f : Func) (v : Val) (missing : String → Stri
     let ga := (f.globals[g]?.bind (f.layouts[·.ty]?)).bind (·.align) |>.getD 1
     if pa > ga then throw (alignment pa ga)
 
+/-- The initial value of `g` has an `undefined` part whose place in memory is not known
+(`undefParts`). -/
+private def undefInitUnplaced (f : Func) (g : Global) : Bool :=
+  g.init.any fun v => v.hasNestedUndef && (undefParts f.dialect f.types f.layouts g.ty v).isNone
+
 /-- An `extern` global has no initial value in the program: `mem0` takes it as an explicit
 field of `ExternInit` (`docs/generated-code.md` §Globals). A named, error-free, union-free
 type whose bytes the model encodes qualifies. It may hold data pointers (L12): their initial
 values are `Zig.Ptr`s of `ext`, which can point into the external blocks `ext.storage` that
 `mem0` adds after the program's globals, into a program global, or nowhere. A function pointer
-is rejected (an indirect call dispatches on the address-taken functions of the program, M20),
-and so is a pointer-bearing `extern` in a program with error-bearing globals: the finite
-error-storage fragment tracks every pointer into those (`dependsOnErrorGlobal`). -/
+is rejected (an indirect call dispatches on the address-taken functions of the program, M20). -/
 private def checkExternGlobal (f : Func) (g : Global) (what : String) : Except String Unit := do
   let fail (why : String) : Except String Unit :=
     throw s!"{f.name}: `extern` global {what}: {why}; external initial state is an explicit \
@@ -3856,43 +3743,33 @@ private def checkExternGlobal (f : Func) (g : Global) (what : String) : Except S
   if g.name.isNone then fail "it has no name"
   if g.init.isSome then fail "the AIR file gives it an initial value"
   if (f.types[g.ty]?.map isFnTy).getD true then fail "it is a function or has an unknown type"
-  if (pointerFreeInitializerType f g.ty 1024 (dataPtrs := true)).isNone then
+  if (externInitializerType f g.ty 1024).isNone then
     fail "its type can hold a function pointer, a union or an unresolved type"
   if hasErrorStorage f.types g.ty then fail "its type holds error storage"
-  if carriesPointer f g.ty && f.globals.any (fun g => hasErrorStorage f.types g.ty) then
-    fail "it holds a pointer, and the program has error-bearing globals"
   checkTy f.name f.types f.layouts 0 g.ty
   checkMemTy f.name f.types f.layouts 0 g.ty f.errorSetBits
 
 /-- A `threadlocal var` (`docs/generated-code.md` §Thread-local storage): one instance per
 thread, initialized from the global's initial value. A named, non-`extern` `var` with a
-resolved, wholly defined or wholly `undefined` initial value of an error-free type that the
-model encodes qualifies. Its type may hold pointers (`Io.Threaded`'s `Thread.current: ?*Thread`,
-L12): every thread's instance starts with the same initial bytes, so a pointer in the initial
+resolved initial value of a type that the model encodes qualifies; the `undefined` parts of the
+value are undefined in every instance (`undefParts`). Its type may hold pointers
+(`Io.Threaded`'s `Thread.current: ?*Thread`, L12): every thread's instance starts with the same initial bytes, so a pointer in the initial
 value must name storage that is the same in every thread, an ordinary global or a function, as
 for any global initializer (`checkGlobal`); a pointer into a `threadlocal` global is rejected
 by `checkNoThreadlocalConstant`. -/
 private def checkThreadlocalGlobal (f : Func) (g : Global) (what : String) : Except String Unit := do
   let fail (why : String) : Except String Unit :=
     throw s!"{f.name}: `threadlocal` global {what}: {why}; a thread-local instance is modelled \
-      only for a named, non-`extern` `var` with an initial value in error-free storage"
+      only for a named, non-`extern` `var` with an initial value"
   if g.name.isNone then fail "it has no name"
   if g.isExtern then fail "it is `extern` (its instances are defined outside the program)"
   if g.isConst then fail "it is `const`"
   let some init := g.init | fail "the AIR file has no initial value"
-  if init.hasNestedUndef then fail "a partly `undefined` initial value"
+  if undefInitUnplaced f g then fail "an `undefined` part of its initial value has no known place in memory"
   if (f.types[g.ty]?.map isFnTy).getD true then fail "it is a function or has an unknown type"
-  -- The finite error-storage fragment tracks error-bearing storage per global block; a
-  -- thread-local instance is a block per thread.
-  if hasErrorStorage f.types g.ty then fail "its type holds error storage"
   checkNullConstants f.name f.types f.layouts init
   checkGlobalAliasConstants f init
   checkLlvmPayloadConstants f init
-  -- As for an ordinary global (`checkGlobal`): the finite error-storage fragment tracks every
-  -- pointer into an error-bearing global (`dependsOnErrorGlobal`).
-  if f.globals.any (fun g => hasErrorStorage f.types g.ty) && carriesPointer f g.ty &&
-      dependsOnErrorGlobal f f.allInsts init then
-    fail "its initial value retains a pointer into an error-bearing global"
   checkPointerPresence f init fun k =>
     s!"{f.name}: `threadlocal` global {what}: a pointer constant without a global ({k}) is \
       outside the subset"
@@ -3938,24 +3815,22 @@ private def checkRuntimeNavPtr (f : Func) (i : Inst) (g : Nat) : Except String U
 
 /-- A global that a pointer constant points into: a `var` or `const` with its initial value, in a
 type that the model encodes, or an `extern` global (`checkExternGlobal`). An array with a
-sentinel is encoded with the sentinel. A wholly `undefined` initial value is undefined bytes; a
-partly `undefined` one is rejected, never replaced by a default. -/
+sentinel is encoded with the sentinel. An `undefined` part of the initial value, at any depth, is
+undefined bytes or bits (`undefParts`), never a default. The value may point into any global, also
+one that holds errors: every typed view of the bytes reads the errors in them as errors or as
+`.unspecified` (`ZigLean/Mem/ForeignBytes.lean`). -/
 def checkGlobal (f : Func) (g : Global) : Except String Unit := do
   let what := g.name.getD "an unnamed constant"
   if g.threadlocal then return ← checkThreadlocalGlobal f g what
   if g.isExtern then return ← checkExternGlobal f g what
   let some init := g.init
     | throw s!"{f.name}: global {what}: the AIR file has no initial value"
-  if init.hasNestedUndef then
-    throw s!"{f.name}: global {what}: a partly `undefined` initial value is outside the subset \
-      (only a wholly `undefined` global is modelled, as undefined bytes)"
+  if undefInitUnplaced f g then
+    throw s!"{f.name}: global {what}: an `undefined` part of its initial value has no known place \
+      in memory (docs/generated-code.md §Globals)"
   checkNullConstants f.name f.types f.layouts init
   checkGlobalAliasConstants f init
   checkLlvmPayloadConstants f init
-  if f.globals.any (fun g => hasErrorStorage f.types g.ty) &&
-      ((init.constTy?).map (fun t => carriesPointer f t)).getD false &&
-      dependsOnErrorGlobal f f.allInsts init then
-    throw s!"{f.name}: a global initializer cannot retain a pointer into an error-bearing global"
   checkPointerPresence f init fun k =>
     s!"{f.name}: global {what}: a pointer constant without a global ({k}) is outside the subset"
   -- A function: a function pointer points to it (a 1-byte block, `Emit.lean`).
@@ -4348,7 +4223,6 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
       error whose code is at least 2^{f.errorSetBits - 1}, and the AIR export does not bound the \
       compilation's error codes below it (no error-table.air2lean, or too many errors); use Zig \
       0.15.2 or later"
-  let errorGlobals := f.globals.any (fun g => hasErrorStorage f.types g.ty)
   let escaping := escapingAllocs f
   let localRoots := placeRoots insts
   let places := localRoots.filterMap fun (p, r) => if escaping.contains r then none else some p
@@ -4368,7 +4242,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
   let mut checkedConstTypes : Std.HashSet TyId := {}
   for i in insts do
     if let .runtimeNavPtr g := i.op then checkRuntimeNavPtr f i g
-    checkErrorGlobalInstruction errorGlobals f insts i
+    checkParentRecovery f insts i
     checkIndirectCallTarget f insts i
     checkFunctionValues f i
     checkUndefOperands f (fun v => match v with
@@ -4473,10 +4347,23 @@ assertions that the source type lacks are checked (non-null, alignment, sentinel
 null or misaligned value or one without the sentinel is `.illegal`. Every other pair of types is
 not converted, and the declaration does not bind (fail closed): a non-pointer (an integer of
 another width or signedness), a slice, an optional C/allowzero pointer, a `volatile` or
-bit-pointer, a sentinel without an exported value (`sentinel_byte`), a function pointer (its
-signature would need a conversion at each indirect call: `qsort`'s comparator), and pointees that
-differ where one may hold error storage or has no known storage (a reinterpretation of symbolic
-error bytes, as for `@ptrCast`). -/
+bit-pointer, a sentinel without an exported value (`sentinel_byte`), a data pointer for a function
+pointer, and pointees that differ where one may hold error storage or has no known storage (a
+reinterpretation of symbolic error bytes, as for `@ptrCast`).
+
+**A function pointer** converts like any pointer, and its value stays the address of the same
+function block: only null can break the target type's assertions. Where the two function types
+differ (`qsort`'s comparator), the conversion of the values they pass is due at each call through
+the converted pointer (`convertCallbacks`). Both types must have the C calling convention and a
+fixed parameter list (`fnTyNotC?`). -/
+
+/-- The alignment that every function's address has on `arch` (the compiler's
+`minFunctionAlignment`): what a function pointer type without `align` asserts. -/
+private def minFnAlign (arch : String) : Nat :=
+  match arch with
+  | "aarch64" | "mips64" => 4
+  | "s390x" => 2
+  | _ => 1
 
 /-- One side of a C-ABI pointer conversion. -/
 private structure AbiPtrSide where
@@ -4484,6 +4371,8 @@ private structure AbiPtrSide where
   pointee : TyId
   align : Nat
   sentinel : Option Nat
+  /-- The function type of a function pointer. -/
+  fnTy : Option String
 
 /-- The pointee `t` of `f` holds no symbolic error storage: an opaque type, or what a pointer
 cast's test admits (`castErrorCapability`). -/
@@ -4503,10 +4392,12 @@ private def abiPtrSide (f : Func) (t : TyId) : Except String AbiPtrSide := do
   if l.hostSize != 0 || l.isLanePtr then throw "is a bit-pointer"
   unless l.unmodeled.isEmpty do throw s!"has the unmodelled attributes {l.unmodeled}"
   let some c := f.types[child]? | throw "has an unknown pointee"
-  if isFnTy c then
-    throw "is a function pointer (its signature is not converted at an indirect call)"
+  let fnTy := fnPtrTyName? f.types pid
   if isVectorTy f.types child then throw "points to a vector (no defined byte layout)"
-  let some align := l.ptrAlign | throw "has no exported alignment"
+  let align ← match fnTy, l.ptrAlign with
+    | some _, a => pure (Nat.max (a.getD 1) (minFnAlign f.dialect.arch))
+    | none, some a => pure a
+    | none, none => throw "has no exported alignment"
   let nullable := nullablePtrTy f.types f.layouts pid
   if optional && nullable then throw "is an optional C/allowzero pointer"
   let sentinel ← if !l.sentinel then pure none else
@@ -4514,16 +4405,26 @@ private def abiPtrSide (f : Func) (t : TyId) : Except String AbiPtrSide := do
     | some byte, .int _ 8 => pure (some byte)
     | _, _ => throw "has a sentinel without an exported byte value (`sentinel_byte`)"
   let form : AbiPtrForm := if optional then .optional else if nullable then .nullable else .plain
-  pure { form, pointee := child, align, sentinel }
+  pure { form, pointee := child, align, sentinel, fnTy }
 
 /-- The C-ABI conversion of a value of type `x` of `f` into the type `y` of `g`, or why the
 rule does not cover the pair. -/
 def abiPtrConv (f g : Func) (x y : TyId) : Except String AbiPtrConv := do
   let a ← (abiPtrSide f x).mapError (s!"the source type {·}")
   let b ← (abiPtrSide g y).mapError (s!"the target type {·}")
-  unless compatibleType f g a.pointee b.pointee ||
-      (abiErrorFree f a.pointee && abiErrorFree g b.pointee) do
-    throw "the pointees differ and one may hold symbolic error storage or has no known storage"
+  match a.fnTy, b.fnTy with
+  | none, none =>
+    unless compatibleType f g a.pointee b.pointee ||
+        (abiErrorFree f a.pointee && abiErrorFree g b.pointee) do
+      throw "the pointees differ and one may hold symbolic error storage or has no known storage"
+  | some s, some t =>
+    unless s == t do
+      if let some why := fnTyNotC? s then throw s!"the source function type '{s}' {why}"
+      if let some why := fnTyNotC? t then throw s!"the target function type '{t}' {why}"
+    if b.align > a.align then
+      throw s!"the target type asserts the function alignment {b.align} and the source type only \
+        {a.align} (the model does not fix the address of a function)"
+  | _, _ => throw "one is a function pointer and the other a data pointer"
   pure { src := a.form, dst := b.form,
          align := if b.align > a.align then b.align else 1,
          sentinel := if b.sentinel != a.sentinel then b.sentinel else none }
@@ -4546,6 +4447,16 @@ def externAbiCall (f : Func) (e : ExternDecl) (definition : Func) : Except Strin
   let params ← (e.params.zip definition.params).zipIdx.mapM fun ((x, y), k) =>
     abiValueConv s!"parameter {k} type" f definition x y
   pure { callee := definition.name, params, ret }
+
+/-- The function types that a value of type `x` of `f` has before and after its conversion into
+the type `y` of `g`, if it is a function pointer and they differ. -/
+private def abiFnTys? (f g : Func) (x y : TyId) : Option (String × String) := do
+  let name (f : Func) (t : TyId) := fnPtrTyName? f.types <| match f.types[t]? with
+    | some (.optional c) => c
+    | _ => t
+  let s ← name f x
+  let t ← name g y
+  if s == t then none else some (s, t)
 
 private def checkCallSignatureWith (f target : Func) (i : Inst) (args : Array Val)
     (index : OperandTypes) (sameType : TyId → TyId → Bool) (abi : Option AbiCall := none) :
@@ -4571,16 +4482,13 @@ private def checkCallSignatureWith (f target : Func) (i : Inst) (args : Array Va
     unless agrees do
       throw s!"{f.name}: inst {i.id}: callee '{target.name}' has an incompatible argument {k} type (expected local type {target.params[k]!})"
 
-/-- The C-ABI conversions of `f`'s direct calls of `callee` (`Func.abiCalls`), if any. -/
-def Func.abiCallOf? (f : Func) (callee : String) (direct : Bool := true) : Option AbiCall :=
-  if direct then AbiCall.of? f.abiCalls callee else none
-
-/-- Validate a direct call (or one possible indirect target) against its exported signature.
-`direct`: the call names `target`, so its C-ABI conversions (`Func.abiCalls`) apply. -/
+/-- Validate a direct call, or one possible target of a call through a pointer to the function type
+`via`, against the target's exported signature, up to the call's C-ABI conversions
+(`Func.abiCalls`). -/
 def checkCallSignature (f target : Func) (i : Inst) (args : Array Val)
-    (index : OperandTypes := f.operandTypes) (direct : Bool := false) : Except String Unit :=
+    (index : OperandTypes := f.operandTypes) (via : Option String := none) : Except String Unit :=
   checkCallSignatureWith f target i args index (compatibleType f target)
-    (f.abiCallOf? target.name direct)
+    (AbiCall.of? f.abiCalls target.name via)
 
 private abbrev SignaturePairs := Std.HashSet ((Nat × Nat) × (TyId × TyId))
 
@@ -4590,10 +4498,10 @@ entirely successful signature check publishes new pairs. Untyped bool/void liter
 not establish a local type/layout pair and therefore never add one. -/
 private def checkCallSignatureCached (f target : Func) (sourceIndex targetIndex : Nat)
     (i : Inst) (args : Array Val) (index : OperandTypes) (completed : SignaturePairs)
-    (direct : Bool := false) : Except String SignaturePairs := do
+    (via : Option String := none) : Except String SignaturePairs := do
   let key (x y : TyId) := ((sourceIndex, targetIndex), (x, y))
   let sameType (x y : TyId) := completed.contains (key x y) || compatibleType f target x y
-  let abi := f.abiCallOf? target.name direct
+  let abi := AbiCall.of? f.abiCalls target.name via
   checkCallSignatureWith f target i args index sameType abi
   -- A converted position's types are not equal: it publishes no pair.
   let mut completed := if (abi.bind (·.ret)).isSome then completed
@@ -4841,9 +4749,7 @@ def undefArgIssues (funcs : Array Func) (modelled : String → Bool) : Array Pro
   let read := readParams funcs refs translated.contains
   calls.filterMap fun (f, i, k) => do
     let .call callee _ := i.op | none
-    let converted : Bool := match callee with
-      | .func name .. => (AbiCall.of? f.abiCalls name).any (·.param? k |>.isSome)
-      | _ => false
+    let converted := (f.abiCallsAt callee).any (·.param? k |>.isSome)
     let why : String ← match f.callTargets? refs translated.contains callee with
       | none => some "of a call that can run code that is not translated"
       | some targets =>
@@ -5647,6 +5553,125 @@ def externSignatureMismatch (f : Func) (e : ExternDecl) (definition : Func) : Op
   else (e.params.zip definition.params).zipIdx.findSome? fun ((x, y), k) =>
     if compatibleType f definition x y then none else some s!"parameter {k} type"
 
+/-- A bound extern call (`ext`, in `caller`) converts a function pointer from the function type
+`src` to `dst`, both C function types (`abiPtrConv`), at `position`. -/
+private structure FnConversion where
+  src : String
+  dst : String
+  caller : String
+  ext : ExternDecl
+  position : String
+
+/-- The function-pointer conversions of the call of `ext` in `f` bound to `definition`, whose
+values `externAbiCall` converts. -/
+private def externFnConversions (f : Func) (ext : ExternDecl) (definition : Func) :
+    Array FnConversion :=
+  let conversion (position : String) : Option (String × String) → Option FnConversion :=
+    Option.map fun (src, dst) => { src, dst, caller := f.name, ext, position }
+  (conversion "its result" (abiFnTys? definition f definition.ret ext.ret)).toArray ++
+    (ext.params.zip definition.params).zipIdx.filterMap fun ((x, y), k) =>
+      conversion s!"its parameter {k}" (abiFnTys? f definition x y)
+
+/-- The function types to which the conversions in `convs` take a pointer of the function type
+`src`, each with the first conversion of a shortest path. -/
+private def convertedFnTys (convs : Array FnConversion) (src : String) :
+    Array (String × FnConversion) := Id.run do
+  let mut out : Array (String × FnConversion) := #[]
+  -- Each round but the last one adds the target type of a conversion.
+  for _ in [:convs.size] do
+    let next := convs.filterMap fun c =>
+      if c.dst == src || out.any (·.1 == c.dst) then none
+      else if c.src == src then some (c.dst, c)
+      else (out.find? (·.1 == c.src)).map fun (_, first) => (c.dst, first)
+    if next.isEmpty then return out
+    for (t, c) in next do
+      unless out.any (·.1 == t) do out := out.push (t, c)
+  return out
+
+/-- The C-ABI conversions of the call `i` of `f` with `args`, through a pointer to the function
+type `via`, where the pointer is `target`'s address: each argument from the call's type to
+`target`'s, the result from `target`'s type to the call's, by the rules of a bound extern call
+(`abiValueConv`). Also the function pointers among them: their function types before and after,
+and the position. -/
+private def callbackAbiCall (f target : Func) (via : String) (i : Inst) (args : Array Val)
+    (index : OperandTypes) : Except String (AbiCall × Array (String × String × String)) := do
+  unless args.size == target.params.size do
+    throw "parameter count, which the C-ABI conversion does not change"
+  let ret ← abiValueConv "result type" target f target.ret i.ty
+  let typed ← (args.zip target.params).zipIdx.mapM fun ((a, y), k) =>
+    match index.valTy? a with
+    | some x => pure (x, y, k)
+    | none => throw s!"parameter {k} type: the argument has no type in the export"
+  let params ← typed.mapM fun (x, y, k) => abiValueConv s!"parameter {k} type" f target x y
+  let nested := (abiFnTys? target f target.ret i.ty).toArray.map ("result", ·) ++
+    typed.filterMap fun (x, y, k) => (abiFnTys? f target x y).map (s!"parameter {k}", ·)
+  pure ({ callee := target.name, via := some via, params, ret }, nested.map fun (p, s, t) => (s, t, p))
+
+/-- **Calls through a converted function pointer.** The bound extern calls convert pointers between
+the function types of `convs`. Such a value stays the address of the program's function, whose own
+type is another one than the call's, so each indirect call of a type that a pointer to `g` is
+converted to gets an arm for `g` (`fnRefs`) with the C-ABI conversions of that call
+(`callbackAbiCall`, recorded in `Func.abiCalls` with `via`): the arguments from the call's type to
+`g`'s, the result back. They go directly between the call's type and `g`'s, whatever types the
+pointer had in between: natively it is one call of `g`. A conversion of a function pointer among
+those values is one more element of `convs`, up to a fixpoint.
+
+A call whose values the rules do not cover, or of a function without AIR, rejects the extern call
+that converted the pointer first. A pointer that got the type in another way (`@ptrCast`, or a load
+through a pointer to a struct or a function pointer whose pointee type a bound call converted)
+selects one of these arms or stays `.illegal`, as before. -/
+private def convertCallbacks (funcs : Array Func) (convs : Array FnConversion) :
+    Array Func × Array (String × String) := Id.run do
+  if convs.isEmpty then return (funcs, #[])
+  let byName := funcs.foldl (fun m f => m.insert f.name f) ({} : Std.HashMap String Func)
+  let taken := fnRefs funcs
+  -- Every indirect call, by its function type.
+  let mut sites : Std.HashMap String (Array (Nat × Func × OperandTypes × Inst × Array Val)) := {}
+  for (f, n) in funcs.zipIdx do
+    let index := f.operandTypes
+    for i in index.insts do
+      let .call callee args := i.op | continue
+      let some tn := index.calleeFnTy? f callee | continue
+      sites := sites.insert tn ((sites.getD tn #[]).push (n, f, index, i, args))
+  let mut convs := convs
+  -- The converted calls, by the position of their function.
+  let mut calls : Std.HashMap Nat (Array AbiCall) := {}
+  let mut unbound : Array (String × String) := #[]
+  let mut done : Std.HashSet (String × String) := {}
+  -- Each round but the last one adds a pair of an indirect call's type and an address-taken function.
+  for _ in [:sites.size * taken.size + 1] do
+    let pairs := taken.flatMap fun (tn, g) => (convertedFnTys convs tn).filterMap fun (via, first) =>
+      if sites.contains via && !done.contains (via, g) then some (tn, via, g, first) else none
+    if pairs.isEmpty then break
+    for (tn, via, g, first) in pairs do
+      if done.contains (via, g) then continue
+      done := done.insert (via, g)
+      for (n, f, index, i, args) in sites.getD via #[] do
+        let converted : Except String (AbiCall × Array (String × String × String)) := do
+          let some target := byName[g]? | throw s!"'{g}' has no AIR in the set"
+          if modelledStdFn g target.allocatorModel target.ioModel then
+            throw s!"'{g}' is a modelled std function, whose model takes no converted value"
+          let (call, nested) ← (callbackAbiCall f target via i args index).mapError
+            (s!"it differs from '{g}' in its {·}")
+          if let some other := AbiCall.of? (calls.getD n #[]) g (some via) then
+            unless other == call do throw "two calls of that type pass differently typed values"
+          pure (call, nested)
+        match converted with
+        | .ok (call, nested) =>
+          let known := calls.getD n #[]
+          if (AbiCall.of? known g (some via)).isNone then calls := calls.insert n (known.push call)
+          convs := convs ++ nested.map fun (src, dst, position) =>
+            { first with src, dst, position := s!"the {position} of '{g}' (called as '{via}')" }
+        | .error why =>
+          unbound := unbound.push (first.caller, externUnbound first.caller first.ext
+            s!"converts the function pointer of {first.position} from '{tn}' to '{via}', and \
+              the call of that type in '{f.name}' (inst {i.id}) can reach '{g}': {why} \
+              (docs/c-frontend.md §libc boundary)")
+  let out := funcs.zipIdx.map fun (f, n) => match calls[n]? with
+    | some more => { f with abiCalls := f.abiCalls ++ more }
+    | none => f
+  return (out, unbound)
+
 /-- Bind each extern call (`externCallee`, `docs/air-json.md` §Extern calls) at its linker
 symbol, never at a Zig declaration name:
 (a) to a registry model whose `symbol` is the extern callee and whose `extern.library` is the
@@ -5659,6 +5684,8 @@ symbol, never at a Zig declaration name:
     value (`externAbiCall`, recorded in `Func.abiCalls`), and only for a direct call: a
     function pointer to the symbol would pass the values unconverted, and so would a direct
     call of the definition by its own name or through another declaration in the same function.
+    A function pointer among the converted values also converts the calls through it
+    (`convertCallbacks`).
 The definitions of a symbol are the `export` of each function's own file (an `export fn`) and
 the records of the compilation's export table (`table`, `docs/air-json.md` §Export table: the
 `@export` symbols too, and those of functions without AIR in the set). (b) needs exactly one,
@@ -5689,6 +5716,7 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
     | none => "a symbol that is not a function of the compilation"
   let mut unbound : Array (String × String) := #[]
   let mut out : Array Func := #[]
+  let mut fnConversions : Array FnConversion := #[]
   for f in funcs do
     -- E02: the address of an `extern fn` (`externCodeGlobal`) binds like a call, by symbol. The
     -- AIR global records no library, so a declared `externs` entry, if any, gives it.
@@ -5805,7 +5833,10 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
         unbound := unbound.push (f.name, externUnbound f.name e s!"is bound through a C-ABI \
           conversion to '{call.callee}', which this function also calls without it \
           (CALLEE_AMBIGUOUS)")
-      else abiCalls := abiCalls.push call
+      else
+        abiCalls := abiCalls.push call
+        if let some definition := defined[call.callee]? then
+          fnConversions := fnConversions ++ externFnConversions f e definition
     let rename (n : String) := renames.getD n n
     out := out.push (if renames.isEmpty then f
       else { f with abiCalls := f.abiCalls ++ abiCalls, body := f.body.map (renameCallees rename),
@@ -5814,7 +5845,8 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
                         { g with name := g.name.map rename,
                                  init := some (.func (rename callee) noreturn spawnFn) }
                       | _ => g })
-  return (out, unbound)
+  let (converted, callbacks) := convertCallbacks out fnConversions
+  return (converted, unbound ++ callbacks)
 
 /-- `resolveExternsCollect`, rejecting the program at the first unbound extern call. -/
 def resolveExterns (funcs : Array Func) (models : Array ModelBinding := #[])
@@ -5941,7 +5973,8 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
             | none => unless modelSymbols.contains callee || ioCut.contains callee do
                 issues := issues.push (issue .indirectTarget s!"{f.name}: inst {i.id}: indirect target '{callee}' has no AIR file")
             | some (targetIndex, target) =>
-              match checkCallSignatureCached f target fileIndex targetIndex i args index signatures with
+              match checkCallSignatureCached f target fileIndex targetIndex i args index signatures
+                  (via := some tn) with
               | .ok cache => signatures := cache
               | .error message => issues := issues.push (issue .callSignature message)
       if let .call (.func callee noreturn _) _ := i.op then
@@ -5952,8 +5985,7 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
           issues := issues.push (issue .modelSignature message)
         if !modelledStdFn callee f.allocatorModel f.ioModel then
           if let some (targetIndex, target) := lookupFunction callee then
-            match checkCallSignatureCached f target fileIndex targetIndex i args index signatures
-                (direct := true) with
+            match checkCallSignatureCached f target fileIndex targetIndex i args index signatures with
             | .ok cache => signatures := cache
             | .error message => issues := issues.push (issue .callSignature message)
         if let some kind := threadFn? callee f.ioModel then
@@ -6163,7 +6195,6 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
     category := .unsupportedSemantics } (checkNanSentinel f insts)
   log := log.record { (checkDiagnostic file f .instructionFailure) with
     category := .unsupportedSemantics } (checkUncheckedIbFacts f insts)
-  let errorGlobals := f.globals.any (fun g => hasErrorStorage f.types g.ty)
   let escaping := escapingAllocs f
   let localRoots := placeRoots insts
   let places := localRoots.filterMap fun (p, r) => if escaping.contains r then none else some p
@@ -6186,7 +6217,7 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
       log := log.record (checkDiagnostic file f .globalFailure
         { idSpace := .canonical, instruction := some i.id, globalId := some g }) (checkRuntimeNavPtr f i g)
     log := log.record (checkDiagnostic file f .constantFailure
-      { idSpace := .canonical, instruction := some i.id }) (checkErrorGlobalInstruction errorGlobals f insts i)
+      { idSpace := .canonical, instruction := some i.id }) (checkParentRecovery f insts i)
     log := log.record (checkDiagnostic file f .signatureFailure
       { idSpace := .canonical, instruction := some i.id }) (checkIndirectCallTarget f insts i)
     log := log.record (checkDiagnostic file f .constantFailure
@@ -6262,7 +6293,7 @@ def collectCallChecksIndexed (file : String) (f : Func) (index : OperandTypes) (
         (checkModelSignature f callee args i.ty index)
       if !modelledStdFn callee f.allocatorModel f.ioModel then
         if let some target := snapshot.unique callee then
-          log := log.record diagnostic (checkCallSignature f target i args index (direct := true))
+          log := log.record diagnostic (checkCallSignature f target i args index)
       if let some kind := threadFn? callee f.ioModel then
         if let some k := kind.spawnArgs? then
           if let some target := worker.bind snapshot.unique then
@@ -6277,7 +6308,8 @@ def collectCallChecksIndexed (file : String) (f : Func) (index : OperandTypes) (
       | some name =>
         for callee in referenceBuckets.getD name #[] do
           if let some target := snapshot.unique callee then
-            log := log.record diagnostic (checkCallSignature f target i args index)
+            log := log.record diagnostic
+              (checkCallSignature f target i args index (via := some name))
     | _ => pure ()
   return log
 

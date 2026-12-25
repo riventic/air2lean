@@ -689,6 +689,11 @@ partial def parseVal (fnName : String) (types : Array Ty) (j : Json) : Except St
         | .vector n _ => pure (n, #[])
         | .struct _ _ fs => pure (fs.size, fs.map (·.2))
         | .tuple fs => pure (fs.size, fs)
+        -- The hand-written allocator model has no value for the fields of a constant.
+        | .allocator => throw s!"{fnName}: a constant `std.mem.Allocator` has no value in the \
+            hand-written allocator model; use --allocator-model translated (docs/allocator-model.md)"
+        | .io => throw s!"{fnName}: a constant `std.Io` has no value in the hand-written Io model; \
+            use --io-model translated (docs/interfaces.md §std.Io)"
         | _ => throw s!"{fnName}: 'elems' constant of unexpected type {repr ty}"
       unless elemsJ.size == count do
         throw s!"{fnName}: aggregate has {elemsJ.size} elements, expected {count}"

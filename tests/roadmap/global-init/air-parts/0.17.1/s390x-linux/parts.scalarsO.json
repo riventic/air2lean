@@ -1,0 +1,360 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "target_endian": "big",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-be-v1",
+  "target_triple": "s390x-linux.5.10...7.2-musl",
+  "pointer_bits": 64,
+  "endian": "big",
+  "abi": "musl",
+  "zig_version": "0.17.1",
+  "backend": "stage2_llvm",
+  "cpu": "arch11",
+  "features": [
+   "dfp_packed_conversion",
+   "dfp_zoned_conversion",
+   "distinct_ops",
+   "enhanced_dat_2",
+   "execution_hint",
+   "fast_serialization",
+   "fp_extension",
+   "high_word",
+   "interlocked_access1",
+   "load_and_trap",
+   "load_and_zero_rightmost_byte",
+   "load_store_on_cond",
+   "load_store_on_cond_2",
+   "message_security_assist_extension3",
+   "message_security_assist_extension4",
+   "message_security_assist_extension5",
+   "miscellaneous_extensions",
+   "population_count",
+   "processor_assist",
+   "reset_reference_bits_multiple",
+   "transactional_execution",
+   "vector"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "parts.scalarsO",
+ "module": "root",
+ "src": {
+  "file": "parts.zig",
+  "module": "parts",
+  "decl_line": 230
+ },
+ "params": [],
+ "noalias": [],
+ "ret": 0,
+ "export": {
+  "name": "scalarsO",
+  "cc": "s390x_sysv"
+ },
+ "body": [
+  {
+   "id": 0,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 23
+  },
+  {
+   "id": 1,
+   "tag": "dbg_var_val",
+   "ty": 1,
+   "args": [
+    {
+     "ty": 2,
+     "ptr": {
+      "global": 0,
+      "off": 8
+     }
+    }
+   ],
+   "name": "o"
+  },
+  {
+   "id": 2,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 3,
+   "column": 5
+  },
+  {
+   "id": 3,
+   "tag": "block",
+   "ty": 0,
+   "body": [
+    {
+     "id": 4,
+     "tag": "load",
+     "ty": 3,
+     "args": [
+      {
+       "ty": 2,
+       "ptr": {
+        "global": 0,
+        "off": 8
+       }
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "tag": "is_non_null",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 4
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "tag": "cond_br",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 5
+      }
+     ],
+     "then": [
+      {
+       "id": 6,
+       "tag": "optional_payload",
+       "ty": 6,
+       "args": [
+        {
+         "inst": 4
+        }
+       ]
+      },
+      {
+       "id": 7,
+       "tag": "int_cast",
+       "ty": 0,
+       "args": [
+        {
+         "inst": 6
+        }
+       ]
+      },
+      {
+       "id": 8,
+       "tag": "br",
+       "ty": 5,
+       "target": 3,
+       "args": [
+        {
+         "inst": 7
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 9,
+       "tag": "br",
+       "ty": 5,
+       "target": 3,
+       "args": [
+        {
+         "ty": 0,
+         "val": "99"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 3,
+   "column": 5
+  },
+  {
+   "id": 12,
+   "tag": "ret_safe",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 3
+    }
+   ]
+  }
+ ],
+ "globals": [
+  {
+   "name": "parts.scalars",
+   "module": "root",
+   "ty": 7,
+   "const": false,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 7,
+    "elems": [
+     {
+      "ty": 4,
+      "undef": true
+     },
+     {
+      "ty": 8,
+      "undef": true
+     },
+     {
+      "ty": 9,
+      "undef": true
+     },
+     {
+      "ty": 10,
+      "undef": true
+     },
+     {
+      "ty": 3,
+      "some": {
+       "ty": 6,
+       "val": "17"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 3,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 6,
+   "abi_size": 2,
+   "abi_align": 1
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "parts.scalars__struct_698",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "b",
+     "ty": 4,
+     "offset": 6
+    },
+    {
+     "name": "c",
+     "ty": 8,
+     "offset": 7
+    },
+    {
+     "name": "f",
+     "ty": 9,
+     "offset": 0
+    },
+    {
+     "name": "e",
+     "ty": 10,
+     "offset": 4
+    },
+    {
+     "name": "o",
+     "ty": 3,
+     "offset": 8
+    }
+   ],
+   "abi_size": 12,
+   "abi_align": 4
+  },
+  {
+   "k": "enum",
+   "name": "parts.Color",
+   "module": "root",
+   "tag": 6,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "red",
+     "value": "0"
+    },
+    {
+     "name": "green",
+     "value": "1"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "float",
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "High",
+    "Low"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  }
+ ]
+}

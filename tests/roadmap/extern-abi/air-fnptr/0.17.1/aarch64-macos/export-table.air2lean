@@ -1,0 +1,192 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "exports": [
+  {
+   "name": "ops_case",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr.ops_case",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "lib_ops",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr_lib.lib_ops",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "_mh_execute_header",
+   "linkage": "weak",
+   "visibility": "default",
+   "function": null
+  },
+  {
+   "name": "lib_same",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr_lib.lib_same",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "lib_get",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr_lib.lib_get",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "lib_nest",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr_lib.lib_nest",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "lib_drop",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr_lib.lib_drop",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "lib_pick",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr_lib.lib_pick",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "lib_text",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr_lib.lib_text",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "lib_at",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr_lib.lib_at",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "lib_apply",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr_lib.lib_apply",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "same_case",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr.same_case",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "get_case",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr.get_case",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "nest_case",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr.nest_case",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "pick_case",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr.pick_case",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "text_case",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr.text_case",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "at_case",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr.at_case",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "other_case",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr.other_case",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "apply_case",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr.apply_case",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  }
+ ]
+}

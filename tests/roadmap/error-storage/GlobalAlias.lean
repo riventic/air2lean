@@ -91,9 +91,12 @@ def main : IO Unit := do
     | .ok _ => throw (IO.userError s!"accepted recursive alias negative {control.name}")
     | .error e => unless (e.splitOn message).length > 1 do
         throw (IO.userError s!"wrong recursive alias rejection {control.name}: {e}")
-  reject (loadAt "rawStandalone" errorGlobal 8 0) "overlaps symbolic error bytes"
-  reject (loadAt "rawField" structGlobal 8 2) "overlaps symbolic error bytes"
-  reject ({loadAt "partialByte" errorGlobal 21 1 with ret := 2, body := #[{id := 0, ty := 2, op := .load (.ptrConst 21 0 1)}, {id := 1, ty := 4, op := .ret (.inst 0)}]}) "overlaps symbolic error bytes"
+  -- A pointer into a global that holds errors is an ordinary value, and an error-free view of an
+  -- error's bytes reads `.unspecified` (ZigLean/Mem/ForeignBytes.lean). Only a pointee that holds
+  -- errors must match a typed subobject of the global.
+  accept (loadAt "rawStandalone" errorGlobal 8 0)
+  accept (loadAt "rawField" structGlobal 8 2)
+  accept ({loadAt "partialByte" errorGlobal 21 1 with ret := 2, body := #[{id := 0, ty := 2, op := .load (.ptrConst 21 0 1)}, {id := 1, ty := 4, op := .ret (.inst 0)}]})
   accept (loadAt "legalGuard" structGlobal 8 0)
   accept (loadAt "legalFixedPayload" unionGlobal 8 0)
   let payload := {base "legalPayloadProjection" unionGlobal with body := #[ {id := 0, ty := 8, op := .errPayloadPtr false (.ptrConst 10 0 0)}, {id := 1, ty := 1, op := .load (.inst 0)}, {id := 2, ty := 4, op := .ret (.inst 1)}]}
@@ -101,27 +104,26 @@ def main : IO Unit := do
   let exact := {base "typedError" errorGlobal with ret := 0, body := #[ {id := 0, ty := 0, op := .load (.ptrConst 7 0 0)}, {id := 1, ty := 4, op := .ret (.inst 0)}]}
   accept exact
   accept {base "typedField" structGlobal with ret := 0, body := #[ {id := 0, ty := 0, op := .load (.ptrConst 7 0 2)}, {id := 1, ty := 4, op := .ret (.inst 0)}]}
-  reject {base "typedErrorReturn" errorGlobal with ret := 7, body := #[{id := 0, ty := 4, op := .ret (.ptrConst 7 0 0)}]} "escaping, arithmetic"
+  accept {base "typedErrorReturn" errorGlobal with ret := 7, body := #[{id := 0, ty := 4, op := .ret (.ptrConst 7 0 0)}]}
   let arrayGlobal := global 18 (.agg 18 #[.err 0 "Alpha", .err 0 "Beta"])
   accept {base "typedErrorArray" arrayGlobal with ret := 0, body := #[ {id := 0, ty := 0, op := .load (.ptrConst 13 0 2)}, {id := 1, ty := 4, op := .ret (.inst 0)}]}
   let nested := {base "nestedConstant" errorGlobal with ret := 15, body := #[{id := 0, ty := 4, op := .ret (.agg 15 #[.ptrConst 8 0 0])}]}
-  reject nested "outside the finite error-storage fragment"
-  reject (loadAt "rawMany" structGlobal 11 0) "many/C/slice alias"
-  reject (loadAt "rawC" structGlobal 12 0) "many/C/slice alias"
+  accept nested
+  accept (loadAt "rawMany" structGlobal 11 0)
+  accept (loadAt "rawC" structGlobal 12 0)
   let converted := {base "convertedMany" structGlobal with body := #[ {id := 0, ty := 11, op := .bitcast false (.ptrConst 8 0 0)}, {id := 1, ty := 11, op := .ptrAdd false (.inst 0) (.int 17 1)}, {id := 2, ty := 1, op := .load (.inst 1)}, {id := 3, ty := 4, op := .ret (.inst 2)}]}
-  reject converted "many/C/slice alias"
+  accept converted
   let advanced := {base "advancedOne" structGlobal with body := #[ {id := 0, ty := 8, op := .ptrAdd false (.ptrConst 8 0 0) (.int 17 1)}, {id := 1, ty := 1, op := .load (.inst 0)}, {id := 2, ty := 4, op := .ret (.inst 1)}]}
-  reject advanced "overlaps symbolic error bytes"
+  accept advanced
   let dynamic := {base "dynamicAdvance" structGlobal with params := #[17], body := #[ {id := 0, ty := 17, op := .arg 0}, {id := 1, ty := 8, op := .ptrAdd false (.ptrConst 8 0 0) (.inst 0)}, {id := 2, ty := 1, op := .load (.inst 1)}, {id := 3, ty := 4, op := .ret (.inst 2)}]}
-  reject dynamic "unresolved pointer alias"
+  accept dynamic
   let afterGlobal := global 22 (.agg 22 #[.err 0 "Alpha", .int 1 67])
   accept (loadAt "legalAfterGuard" afterGlobal 8 2)
-  reject (loadAt "backwardMany" afterGlobal 11 2) "many/C/slice alias"
-  reject {base "escapeReturn" structGlobal with ret := 8, body := #[{id := 0, ty := 4, op := .ret (.ptrConst 8 0 0)}]} "escaping, arithmetic"
-  reject {base "escapeCall" structGlobal with body := #[ {id := 0, ty := 1, op := .call (.func "unresolved" false none) #[.ptrConst 8 0 0]}, {id := 1, ty := 4, op := .ret (.inst 0)}]} "escaping, arithmetic"
-  reject {base "addressLaunder" structGlobal with ret := 17, body := #[ {id := 0, ty := 17, op := .bitcast false (.ptrConst 8 0 0)}, {id := 1, ty := 4, op := .ret (.inst 0)}]} "escaping, arithmetic"
-  let holderGlobal := global 15 (.agg 15 #[.ptrConst 8 0 0])
-  reject {base "nestedInitializer" errorGlobal with globals := #[errorGlobal, holderGlobal], body := #[ {id := 0, ty := 4, op := .ret (.int 1 0)}]} "outside the finite error-storage fragment"
+  accept (loadAt "backwardMany" afterGlobal 11 2)
+  accept {base "escapeReturn" structGlobal with ret := 8, body := #[{id := 0, ty := 4, op := .ret (.ptrConst 8 0 0)}]}
+  accept {base "addressLaunder" structGlobal with ret := 17, body := #[ {id := 0, ty := 17, op := .bitcast false (.ptrConst 8 0 0)}, {id := 1, ty := 4, op := .ret (.inst 0)}]}
+  let holderGlobal := {global 15 (.agg 15 #[.ptrConst 8 0 0]) with name := some "folded_alias.holder"}
+  accept {base "nestedInitializer" errorGlobal with globals := #[errorGlobal, holderGlobal], body := #[ {id := 0, ty := 4, op := .ret (.int 1 0)}]}
   reject {loadAt "missingOffsets" structGlobal 8 0 with layouts := layouts.set! 5 (scalar 4 2)} "no field offsets"
   let big := types.size
   let bigTypes := types.push (.struct "AliasBudget" "auto" ((Array.range 1024).map fun k => (s!"e{k}", 0)))
@@ -129,11 +131,10 @@ def main : IO Unit := do
   let bigGlobal := global big (.agg big (Array.replicate 1024 (.err 0 "Alpha")))
   reject {exact with name := "folded_alias.budget", types := bigTypes, layouts := bigLayouts, globals := #[bigGlobal], body := #[{id := 0, ty := 0, op := .load (.ptrConst 7 0 2046)}, {id := 1, ty := 4, op := .ret (.inst 0)}]} "unresolved subobject/layout"
   let hostView := {loadAt "bitHostView" structGlobal 8 0 with layouts := layouts.set! 8 {size := some 8, align := some 8, ptrAlign := some 2, hostSize := 4, bitOffset := 16, vectorIndexExported := true}}
-  reject hostView "overlaps symbolic error bytes"
+  accept hostView
   accept {loadAt "bitHostGuard" structGlobal 8 0 with layouts := layouts.set! 8 {size := some 8, align := some 8, ptrAlign := some 2, hostSize := 2, bitOffset := 0, vectorIndexExported := true}}
   let mixedItems := {base "mixedSymbolicItems" afterGlobal with ret := 0, body := #[ {id := 0, ty := 0, op := .ptrElemVal (.ptrConst 13 0 0) (.int 17 1)}, {id := 1, ty := 4, op := .ret (.inst 0)}]}
-  reject mixedItems "escaping, arithmetic"
-  reject {base "aggregateCall" structGlobal with body := #[ {id := 0, ty := 1, op := .call (.func "unresolved" false none) #[.ptrConst 9 0 0]}, {id := 1, ty := 4, op := .ret (.inst 0)}]} "escaping, arithmetic"
+  accept mixedItems
   let typedSlice := {base "localTypedSlice" arrayGlobal with ret := 0, body := #[ {id := 0, ty := 20, op := .slice (.ptrConst 13 0 0) (.int 17 2)}, {id := 1, ty := 0, op := .sliceElemVal (.inst 0) (.int 17 1)}, {id := 2, ty := 4, op := .ret (.inst 1)}]}
   accept typedSlice
   let nameTy := types.size
@@ -151,13 +152,12 @@ def main : IO Unit := do
   let constUnion := {unionGlobal with isConst := true}
   accept (ptrReturn "constSuccessfulPayload" constUnion 8 0)
   accept {base "constNumericPayloadProjection" constUnion with ret := 8, body := #[{id := 0, ty := 8, op := .errPayloadPtr false (.ptrConst 10 0 0)}, {id := 1, ty := 4, op := .ret (.inst 0)}]}
-  reject (loadAt "constSymbolicPayloadView" constUnion 7 0) "overlaps symbolic error bytes"
-  -- Returning the symbolic pointer is rejected at inst0 before byte-overlap validation.
-  reject (ptrReturn "constSymbolicPayloadEscape" constUnion 7 0) "inst 0: an escaping, arithmetic or unresolved pointer alias into an error-bearing global is outside the finite error-storage fragment"
-  reject (ptrReturn "constSymbolicWholeEscape" constUnion 10 0) "escaping, arithmetic"
+  reject (loadAt "constSymbolicPayloadView" constUnion 7 0) "no matching or an unresolved subobject/layout"
+  reject (ptrReturn "constSymbolicPayloadEscape" constUnion 7 0) "no matching or an unresolved subobject/layout"
+  accept (ptrReturn "constSymbolicWholeEscape" constUnion 10 0)
   accept {base "constTypedUnionLoad" constUnion with ret := 6, body := #[{id := 0, ty := 6, op := .load (.ptrConst 10 0 0)}, {id := 1, ty := 4, op := .ret (.inst 0)}]}
-  reject {base "constMixedSymbolicMany" constUnion with ret := 0, body := #[{id := 0, ty := 0, op := .ptrElemVal (.ptrConst 13 0 0) (.int 17 1)}, {id := 1, ty := 4, op := .ret (.inst 0)}]} "escaping, arithmetic"
-  reject {base "ordinaryNumericSymbolicView" (global 1 (.int 1 53)) with ret := 0, body := #[{id := 0, ty := 0, op := .load (.ptrConst 7 0 0)}, {id := 1, ty := 4, op := .ret (.inst 0)}]} "overlaps symbolic error bytes"
+  reject {base "constMixedSymbolicMany" constUnion with ret := 0, body := #[{id := 0, ty := 0, op := .ptrElemVal (.ptrConst 13 0 0) (.int 17 1)}, {id := 1, ty := 4, op := .ret (.inst 0)}]} "no matching or an unresolved subobject/layout"
+  reject {base "ordinaryNumericSymbolicView" (global 1 (.int 1 53)) with ret := 0, body := #[{id := 0, ty := 0, op := .load (.ptrConst 7 0 0)}, {id := 1, ty := 4, op := .ret (.inst 0)}]} "no matching or an unresolved subobject/layout"
   reject {base "constNumericParentRecovery" constUnion with ret := 9, body := #[{id := 0, ty := 9, op := .fieldParentPtr (.ptrConst 8 0 0) 0}, {id := 1, ty := 4, op := .ret (.inst 0)}]} "recovering an error-bearing parent"
   let numericSlotPtr := types.size
   let symbolicSlotPtr := numericSlotPtr + 1
@@ -203,14 +203,13 @@ def main : IO Unit := do
   reject {base "calleeNumericAddressRecovery" constUnion with globals := #[], params := #[8], ret := 0, body := #[{id := 0, ty := 8, op := .arg 0}, {id := 1, ty := 17, op := .bitcast false (.inst 0)}, {id := 2, ty := 7, op := .bitcast false (.inst 1)}, {id := 3, ty := 0, op := .load (.inst 2)}, {id := 4, ty := 4, op := .ret (.inst 3)}]} "recovering a symbolic error pointer"
   reject {base "calleeNumericPointerRecovery" constUnion with globals := #[], params := #[8], ret := 0, body := #[{id := 0, ty := 8, op := .arg 0}, {id := 1, ty := 7, op := .bitcast false (.inst 0)}, {id := 2, ty := 0, op := .load (.inst 1)}, {id := 3, ty := 4, op := .ret (.inst 2)}]} "a pointer cast exposing symbolic error storage"
   reject {base "calleeNumericParentRecovery" constUnion with globals := #[], params := #[8], ret := 9, body := #[{id := 0, ty := 8, op := .arg 0}, {id := 1, ty := 9, op := .fieldParentPtr (.inst 0) 0}, {id := 2, ty := 4, op := .ret (.inst 1)}]} "recovering an error-bearing parent"
-  reject (ptrReturn "mutableSuccessfulPayload" unionGlobal 8 0) "escaping, arithmetic"
-  reject (ptrReturn "constTypedError" {errorGlobal with isConst := true} 7 0) "escaping, arithmetic"
-  reject (loadAt "constRawError" {errorGlobal with isConst := true} 8 0) "overlaps symbolic error bytes"
-  reject (ptrReturn "constErrorArm" {constUnion with init := some (.errUnionErr 6 "Alpha")} 8 0) "escaping, arithmetic"
-  reject (loadAt "constRawErrorArm" {constUnion with init := some (.errUnionErr 6 "Alpha")} 8 2) "overlaps symbolic error bytes"
-  reject (ptrReturn "constUndefined" {constUnion with init := some (.undef 6)} 8 0) "escaping, arithmetic"
-  -- A partly undefined initial value is rejected before alias analysis (L12).
-  reject (ptrReturn "constUndefinedPayload" {constUnion with init := some (.errUnionOk 6 (.undef 1))} 8 0) "a partly `undefined` initial value is outside the subset"
+  accept (ptrReturn "mutableSuccessfulPayload" unionGlobal 8 0)
+  accept (ptrReturn "constTypedError" {errorGlobal with isConst := true} 7 0)
+  accept (loadAt "constRawError" {errorGlobal with isConst := true} 8 0)
+  accept (ptrReturn "constErrorArm" {constUnion with init := some (.errUnionErr 6 "Alpha")} 8 0)
+  accept (loadAt "constRawErrorArm" {constUnion with init := some (.errUnionErr 6 "Alpha")} 8 2)
+  accept (ptrReturn "constUndefined" {constUnion with init := some (.undef 6)} 8 0)
+  accept (ptrReturn "constUndefinedPayload" {constUnion with init := some (.errUnionOk 6 (.undef 1))} 8 0)
   reject (ptrReturn "constUnknownInit" {constUnion with init := none} 8 0) "no initial value"
   reject (ptrReturn "constExtern" {constUnion with isExtern := true} 8 0) "`extern`"
   reject (ptrReturn "constThreadlocal" {constUnion with threadlocal := true} 8 0) "`threadlocal`"
@@ -219,7 +218,7 @@ def main : IO Unit := do
   let pointerHolderTypes := types.push (.struct "ImmutablePointerHolder" "auto" #[("p", 8), ("status", 6)]) |>.push (.ptr "one" true pointerHolderTy)
   let pointerHolderLayouts := layouts.push {size := some 16, align := some 8, offsets := #[0,8]} |>.push (pointer 8)
   let pointerHolder := {global pointerHolderTy (.agg pointerHolderTy #[.ptrConst 8 1 0, .errUnionOk 6 (.int 1 53)]) with isConst := true}
-  reject {ptrReturn "constPointerField" pointerHolder pointerHolderPtr 0 with types := pointerHolderTypes, layouts := pointerHolderLayouts, globals := #[pointerHolder, global 1 (.int 1 11)]} "escaping, arithmetic"
+  accept {ptrReturn "constPointerField" pointerHolder pointerHolderPtr 0 with types := pointerHolderTypes, layouts := pointerHolderLayouts, globals := #[pointerHolder, {global 1 (.int 1 11) with name := some "folded_alias.pointee"}]}
   let budgetArray := types.size
   let budgetPtr := budgetArray + 1
   let budgetCase (count : Nat) : Func :=
@@ -227,8 +226,7 @@ def main : IO Unit := do
     let ls := layouts.push (scalar (count * 4) 2) |>.push (pointer 2)
     let g := {global budgetArray (.agg budgetArray (Array.replicate count (.errUnionOk 6 (.int 1 53)))) with isConst := true}
     {ptrReturn "constCertificateBudget" g 8 0 with types := ts, layouts := ls}
-  accept (budgetCase 509)
-  reject (budgetCase 510) "escaping, arithmetic"
+  accept (budgetCase 510)
   -- Exact L06 frozen constructor tree: Failure!u8/u64/u16 successes plus ?Payload.
   -- Offsets are explicit modeled layouts, not a new native/compiler attestation.
   let u32 := types.size
@@ -258,9 +256,9 @@ def main : IO Unit := do
   accept {getter "L06.optionalSlice" byteSlice 28 with body := #[{id := 0, ty := 4, op := .ret (.sliceConst byteSlice (.ptrConst manyBytePtr 0 28) (.int 17 1))}]}
   let badInner : Val := .agg innerTy #[.optSome optionalTy (.agg payloadTy #[.int u32 0xabcdef01, .int 2 7]), .errUnionErr smallTy "Bad", .errUnionOk wideTy (.int 17 41), .errUnionOk equalTy (.int 1 23)]
   let badFrozen := {frozen with init := some (.agg outerTy #[.int 17 0x0102030405060708, badInner, .int 17 0x1112131415161718])}
-  reject {getter "L06.constErrorArmElsewhere" bytePtr 28 with globals := #[badFrozen]} "escaping, arithmetic"
-  reject {getter "L06.mutableBacking" bytePtr 28 with globals := #[{frozen with isConst := false}]} "escaping, arithmetic"
-  reject {getter "L06.incompleteConstructor" bytePtr 28 with globals := #[{frozen with init := some (.agg outerTy #[innerValue])}]} "escaping, arithmetic"
+  accept {getter "L06.constErrorArmElsewhere" bytePtr 28 with globals := #[badFrozen]}
+  accept {getter "L06.mutableBacking" bytePtr 28 with globals := #[{frozen with isConst := false}]}
+  reject {getter "L06.incompleteConstructor" bytePtr 28 with globals := #[{frozen with init := some (.agg outerTy #[innerValue])}]} "incompatible type or value form"
   -- Byte-payload offset 2 and nested single-branch blocks match writeSmall's actual AIR shape.
   let smallTy := types.size
   let smallPtr := smallTy + 1
@@ -273,18 +271,16 @@ def main : IO Unit := do
   let storeTail : Array Inst := #[{id := 5, ty := 3, op := .store (.inst 0) (.int 2 31)}, {id := 6, ty := 2, op := .load (.inst 0)}, {id := 7, ty := 4, op := .ret (.inst 6)}]
   accept {branchBase with body := #[{id := 0, ty := 21, op := .block outerPayload}] ++ storeTail}
   let joined := nestedPayload.push {id := 8, ty := 4, op := .br 1 (.inst 2)}
-  reject {branchBase with name := "folded_alias.multiBranchPayload", body := #[{id := 0, ty := 21, op := .block (#[{id := 1, ty := 21, op := .block joined}, {id := 4, ty := 4, op := .br 0 (.inst 1)}])}] ++ storeTail} "escaping, arithmetic"
-  reject {branchBase with name := "folded_alias.singleBranchOverlap", body := #[{id := 0, ty := 21, op := .block #[{id := 2, ty := 21, op := .bitcast false (.ptrConst smallPtr 0 0)}, {id := 3, ty := 4, op := .br 0 (.inst 2)}]}] ++ storeTail} "overlaps symbolic error bytes"
-  reject {branchBase with name := "folded_alias.singleBranchEscape", ret := 21, body := #[{id := 0, ty := 21, op := .block outerPayload}, {id := 5, ty := 4, op := .ret (.inst 0)}]} "escaping, arithmetic"
-  reject {branchBase with name := "folded_alias.singleBranchUnknownArithmetic", params := #[17], body := #[{id := 9, ty := 17, op := .arg 0}, {id := 0, ty := 21, op := .block #[{id := 2, ty := 21, op := .ptrAdd false (.ptrConst 21 0 2) (.inst 9)}, {id := 3, ty := 4, op := .br 0 (.inst 2)}]}] ++ storeTail} "escaping, arithmetic"
-  let shadowed : Array Inst := #[{id := 0, ty := 21, op := .block outerPayload}, {id := 0, ty := 21, op := .block #[]}]
-  reject {branchBase with name := "folded_alias.singleBranchDuplicateBlockId", body := shadowed ++ storeTail} "escaping, arithmetic"
-  -- A transparent branch chain still cannot exceed the fixed-origin recursion budget.
+  accept {branchBase with name := "folded_alias.multiBranchPayload", body := #[{id := 0, ty := 21, op := .block (#[{id := 1, ty := 21, op := .block joined}, {id := 4, ty := 4, op := .br 0 (.inst 1)}])}] ++ storeTail}
+  reject {branchBase with name := "folded_alias.singleBranchOverlap", body := #[{id := 0, ty := 21, op := .block #[{id := 2, ty := 21, op := .bitcast false (.ptrConst smallPtr 0 0)}, {id := 3, ty := 4, op := .br 0 (.inst 2)}]}] ++ storeTail} "a pointer cast exposing symbolic error storage"
+  accept {branchBase with name := "folded_alias.singleBranchEscape", ret := 21, body := #[{id := 0, ty := 21, op := .block outerPayload}, {id := 5, ty := 4, op := .ret (.inst 0)}]}
+  accept {branchBase with name := "folded_alias.singleBranchUnknownArithmetic", params := #[17], body := #[{id := 9, ty := 17, op := .arg 0}, {id := 0, ty := 21, op := .block #[{id := 2, ty := 21, op := .ptrAdd false (.ptrConst 21 0 2) (.inst 9)}, {id := 3, ty := 4, op := .br 0 (.inst 2)}]}] ++ storeTail}
+  -- The pointer's origin is not followed, so a long branch chain costs nothing.
   let mut deep : Inst := {id := 257, ty := 21, op := .errPayloadPtr false (.ptrConst smallPtr 0 0)}
   for k in (List.range 257).reverse do
     let child := deep
     deep := {id := k, ty := 21, op := .block #[child, {id := 1000 + k, ty := 4, op := .br k (.inst child.id)}]}
-  reject {branchBase with name := "folded_alias.singleBranchBudget", body := #[deep, {id := 2001, ty := 3, op := .store (.inst 0) (.int 2 31)}, {id := 2002, ty := 2, op := .load (.inst 0)}, {id := 2003, ty := 4, op := .ret (.inst 2002)}]} "escaping, arithmetic"
+  accept {branchBase with name := "folded_alias.singleBranchBudget", body := #[deep, {id := 2001, ty := 3, op := .store (.inst 0) (.int 2 31)}, {id := 2002, ty := 2, op := .load (.inst 0)}, {id := 2003, ty := 4, op := .ret (.inst 2002)}]}
   -- Code identity is not arbitrary opaque memory: exact named immutable function only.
   let codeTy := types.size
   let codePtr := codeTy + 1

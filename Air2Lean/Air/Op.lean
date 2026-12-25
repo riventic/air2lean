@@ -1124,12 +1124,15 @@ structure AbiPtrConv where
   sentinel : Option Nat
   deriving Repr, Inhabited, BEq
 
-/-- The direct call of `callee` that an extern declaration of another, ABI-compatible signature
-was bound to (`Check.resolveExternsCollect`): the conversion of each argument from its declared
-type to the definition's and of the result from the definition's type to the declared one,
-`none` where the two types are the same. -/
+/-- The calls of `callee` through another, ABI-compatible signature
+(`Check.resolveExternsCollect`): the conversion of each argument from the call's type to
+`callee`'s and of the result from `callee`'s type to the call's, `none` where the two types are
+the same. `via = none`: the direct calls that an extern declaration was bound to. `via = some tn`:
+the calls through a pointer to the function type `tn`, to which a bound extern call converted a
+pointer to `callee` (`qsort`'s comparator). -/
 structure AbiCall where
   callee : String
+  via : Option String := none
   params : Array (Option AbiPtrConv)
   ret : Option AbiPtrConv
   deriving Repr, Inhabited, BEq
@@ -1140,9 +1143,11 @@ def AbiPtrConv.nonNull (c : AbiPtrConv) : Bool := c.dst == .plain && c.src != .p
 /-- The conversion of argument `k`, if any. -/
 def AbiCall.param? (c : AbiCall) (k : Nat) : Option AbiPtrConv := c.params[k]?.join
 
-/-- The C-ABI conversions of the direct calls of `callee` among `calls`, if any. -/
-def AbiCall.of? (calls : Array AbiCall) (callee : String) : Option AbiCall :=
-  calls.find? (·.callee == callee)
+/-- The C-ABI conversions of the calls of `callee` among `calls`, if any: the direct ones, or
+those through a pointer to the function type `via`. -/
+def AbiCall.of? (calls : Array AbiCall) (callee : String) (via : Option String := none) :
+    Option AbiCall :=
+  calls.find? fun c => c.callee == callee && c.via == via
 
 /-- The linker symbol an `export fn` defines, and its calling convention. -/
 structure ExportDecl where
@@ -1225,8 +1230,9 @@ structure Func where
   `Ext`'s fields (`docs/interfaces.md`, the model registry's `interfaces`): a call through a
   pointer of one of them that no function of the program serves calls the environment. -/
   openFnTys : Array String := #[]
-  /-- The direct calls whose extern declaration was bound to a definition of an ABI-compatible
-  but different signature, with their C-ABI conversions (`AbiCall`). -/
+  /-- The calls whose extern declaration was bound to a definition of an ABI-compatible but
+  different signature, and those that call a function through a pointer which such a call
+  converted, with their C-ABI conversions (`AbiCall`). -/
   abiCalls : Array AbiCall := #[]
   /-- The program's name blocks, in the AIR semantics' initial memory only (`Sem.withGlobals`);
   the decoder gives none. -/

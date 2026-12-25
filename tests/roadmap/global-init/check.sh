@@ -1,10 +1,35 @@
 #!/usr/bin/env bash
-# L12: explicit external initial state and absent-initializer rejection. Needs a built
+# L12: explicit external initial state and absent-initializer rejection; start values with an
+# `undefined` part, thread-locals and pointers into globals that hold errors (parts.zig, tls.zig,
+# escape.zig: the model's rows, expected-*.txt) and a global `std.Io.Threaded` (threaded.zig), from
+# the committed compiler exports of every supported version (exports.lock.json). Needs a built
 # translator and `lake build ZigLean.Sep.Fsym.Auto ZigLean.Sep.Core.Init ZigLean.Sep.Core.Strength`;
-# runs no compiler.
+# runs no compiler. `check.sh --native` builds and runs only native.zig with a stock Zig
+# (AIR2LEAN_ZIG_NATIVE) for x86_64-linux-musl in Docker and compares its output with the defined
+# lines of expected-*.txt (the model gives no value for the others).
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
+here=tests/roadmap/global-init
+if [ "${1:-}" = --native ]; then
+  zig=${AIR2LEAN_ZIG_NATIVE:?set AIR2LEAN_ZIG_NATIVE to a stock Zig}
+  # shellcheck source=scripts/rosetta.sh
+  source scripts/rosetta.sh
+  work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-global-init.XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+  for stem in parts tls escape; do
+    for mode in Debug ReleaseSafe; do
+      "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} "-O$mode" -target x86_64-linux-musl \
+        -femit-bin="$work/$stem-$mode" --dep roots "-Mroot=$here/native.zig" "-Mroots=$here/$stem.zig"
+      docker run --rm --platform linux/amd64 -v "$work:/w:ro" alpine:3 "/w/$stem-$mode" 2> "$work/rows.txt"
+      # Every root that the model evaluates and native.zig runs.
+      diff <(grep -v -e ' error ' -e '^u' "$here/expected-$stem.txt") \
+        <(awk 'NR == FNR { if (/ error /) open[$1]; next } !($1 in open)' "$here/expected-$stem.txt" "$work/rows.txt")
+    done
+  done
+  echo "global-init native: Zig $("$zig" version) ok"
+  exit 0
+fi
 python3 -B scripts/lean-deps.py --build tests/roadmap/global-init
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
@@ -24,3 +49,55 @@ cmp "$work/GlobalInit/Gen.lean" tests/roadmap/global-init/GlobalInit/Gen.lean
 # The strength log of the migrated triple (tests/roadmap/strength-log).
 "${lean_cmd[@]}" tests/roadmap/strength-log/GlobalInit.lean
 PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/global-init/test_cli.py "$translator"
+# Undefined parts, thread-locals and pointers into globals that hold errors, in the model.
+python3 -B scripts/fixture-exports.py check global-init
+# generate DIR STEM AIR: the translation of the export AIR of STEM.zig and the program of its rows
+generate() {
+  local profile=abi64-le-v1
+  case $3 in */s390x-linux) profile=abi64-be-v1 ;; esac
+  mkdir -p "$1/Global"
+  "$translator" "$3" -o "$1/Global/Gen.lean" --namespace Global --prefix "$2." --profile "$profile"
+  {
+    cat "$here/Rows.lean"
+    echo 'def main : IO Unit := printRows ['
+    sed -n 's/^pub export fn \([A-Za-z]*\)() u32 {$/  .of "\1" Global.\1,/p' "$here/$2.zig" | sed '$s/,$//'
+    echo '  ] (Global.mem0 .fresh)'
+  } > "$1/Run.lean"
+}
+rows() { # rows DIR: evaluate the rows into DIR/rows.txt
+  "${lean_cmd[@]}" -R "$1" -o "$1/Global/Gen.olean" "$1/Global/Gen.lean"
+  LEAN_PATH="$1:$LEAN_PATH" "${lean_cmd[@]}" --run "$1/Run.lean" > "$1/rows.txt"
+}
+expected() { # expected STEM VERSION
+  case $2 in
+    # Zig 0.16 keeps a packed constant as its backing integer, with 0 for an `undefined` field.
+    0.16.* | 0.17.*) sed -E 's/^(uBitsB|uNestedHigh|uNestedY|uRawBits) error .*/\1 0/' "$here/expected-$1.txt" ;;
+    *) cat "$here/expected-$1.txt" ;;
+  esac
+}
+count=0
+for stem in parts tls escape; do
+  for air in "$here/air-$stem"/*/*; do
+    version=$(basename "$(dirname "$air")")
+    dir="$work/$stem-$version-$(basename "$air")"
+    generate "$dir" "$stem" "$air"
+    rows "$dir"
+    diff <(expected "$stem" "$version") "$dir/rows.txt"
+    count=$((count + 1))
+  done
+done
+python3 -B "$here/mutants.py" "$work"
+# A global `std.Io.Threaded` and `const io = threaded.io()` translate and elaborate; with the
+# hand-written allocator model its allocator constant has no value.
+for air in "$here"/air-threaded/*; do
+  "$translator" "$air" -o "$work/Threaded.lean" --namespace Threaded --prefix threaded. \
+    --profile abi64-le-v1 --io-model translated --allocator-model translated
+  "${lean_cmd[@]}" "$work/Threaded.lean"
+  if "$translator" "$air" -o "$work/Std.lean" --namespace Threaded --profile abi64-le-v1 \
+      --io-model translated > "$work/std.log" 2>&1; then
+    echo "global-init: accepted a constant std.mem.Allocator without its translation ($air)" >&2; exit 1
+  fi
+  grep -qF 'a constant `std.mem.Allocator` has no value in the hand-written allocator model' "$work/std.log" ||
+    { cat "$work/std.log" >&2; exit 1; }
+done
+echo "global-init: ok ($count row tables)"
