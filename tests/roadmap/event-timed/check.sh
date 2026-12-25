@@ -107,6 +107,7 @@ LEAN
     instances DeadlineInit; instances Event; instances DeadlineTimed
     echo 'end EventTimed.Spec'
   } > "$root/EventTimed/Base.lean"
+  python3 -B scripts/lean-deps.py --build "$root/EventTimed/Base.lean"
   build Gen; build Base
   proofs Spec Runs Client
   # Base is made here, so Spec and Client are no modules of the fixture's library: their audit (axioms,
