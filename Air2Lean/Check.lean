@@ -3752,8 +3752,8 @@ private def checkExternGlobal (f : Func) (g : Global) (what : String) : Except S
 /-- A `threadlocal var` (`docs/generated-code.md` §Thread-local storage): one instance per
 thread, initialized from the global's initial value. A named, non-`extern` `var` with a
 resolved initial value of a type that the model encodes qualifies; the `undefined` parts of the
-value are undefined in every instance (`undefParts`). Its type may hold pointers (`Io.Threaded`'s `Thread.current: ?*Thread`,
-L12): every thread's instance starts with the same initial bytes, so a pointer in the initial
+value are undefined in every instance (`undefParts`). Its type may hold pointers
+(`Io.Threaded`'s `Thread.current: ?*Thread`, L12): every thread's instance starts with the same initial bytes, so a pointer in the initial
 value must name storage that is the same in every thread, an ordinary global or a function, as
 for any global initializer (`checkGlobal`); a pointer into a `threadlocal` global is rejected
 by `checkNoThreadlocalConstant`. -/

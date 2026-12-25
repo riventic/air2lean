@@ -407,7 +407,7 @@
   },
   {
    "k": "struct",
-   "name": "parts.deep__struct_27754",
+   "name": "parts.deep__struct_27759",
    "module": "root",
    "layout": "auto",
    "fields": [
@@ -428,7 +428,7 @@
   },
   {
    "k": "struct",
-   "name": "parts.deep__struct_27754__struct_27755",
+   "name": "parts.deep__struct_27759__struct_27760",
    "module": "root",
    "layout": "auto",
    "fields": [

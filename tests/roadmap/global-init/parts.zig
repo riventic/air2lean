@@ -345,3 +345,20 @@ pub export fn storeBits() u32 {
     bits = value;
     return rd(&bits.a) + rd(&bits.c);
 }
+/// The same stores to a local.
+pub export fn localMaybe() u32 {
+    var m: ?Pair = .{ .a = 35, .b = undefined };
+    if (m) |*p| p.a += 1;
+    return if (m) |*p| p.a else 99;
+}
+pub export fn uLocalMaybe() u32 {
+    var m: ?Pair = .{ .a = 35, .b = undefined };
+    if (m) |*p| p.a += 1;
+    return if (m) |*p| p.b else 99;
+}
+pub export fn localBits() u32 {
+    var b: Bits = .{ .a = 5, .b = undefined, .c = 6 };
+    const p = &b.a;
+    p.* -= 1;
+    return rd(p) + rd(&b.c);
+}

@@ -74,3 +74,6 @@ storeChoiceBytes 32
 storeWords 34
 uStoreWords error Zig.Error.unspecified
 storeBits 11
+localMaybe 36
+uLocalMaybe error Zig.Error.unspecified
+localBits 10

@@ -273,7 +273,7 @@
        "ty": 8,
        "callee": {
         "ty": 14,
-        "func": "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_27783",
+        "func": "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_27788",
         "module": "std",
         "instance_key": "48b70bf1adeb1afcc619db243b755d88865315ab9e1f302fb83bbf9c11e58e9d",
         "noreturn": true
