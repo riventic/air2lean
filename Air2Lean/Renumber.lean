@@ -811,8 +811,8 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
     simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, ptrOperand,
-      fieldBaseOperand, sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, laneOf?, laneOperand,
-      vecOperand, List.mapM_cons, List.mapM_nil, h]
+      fieldBaseOperand, sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, overflowOf, laneOf?,
+      laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, h]
 
 /-- An atomic op reads the environment only through its operands. -/
 theorem evalAtomic_congr {Tgt : Type} (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id₁ id₂ : InstId)
@@ -1035,10 +1035,31 @@ theorem mok_nullCast (c : NullCast) (a b : Nat) (q : Option Zig.Ptr) :
     · exact mok_lift rok_stuck
     · refine mok_bind fun o => ?_
       cases o <;> exact mok_pure rfl
+    · exact mok_bind fun _ => mok_pure rfl
+    · exact mok_bind fun _ => mok_pure rfl
+    · exact mok_pure rfl
+    · exact mok_pure rfl
+    all_goals split <;> first | contradiction | exact mok_bind fun _ => mok_pure rfl
   unfold nullCast
   split
   · exact mok_bind fun _ => hconv
   · exact hconv
+
+theorem mok_optPtrOfAddr (al n : Nat) :
+    ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((optPtrOfAddr al n).run m) := by
+  unfold optPtrOfAddr
+  refine mok_bind fun _ => mok_bind fun o => ?_
+  cases o <;> exact mok_pure rfl
+
+theorem mok_sliceCast (f : Func) (t : TyId) (b : Nat) (v : Value) :
+    ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((sliceCast f t b v).run m) := by
+  unfold sliceCast
+  split
+  · refine mok_bind fun _ => ?_
+    split <;> exact mok_pure rfl
+  · exact mok_bind fun _ => mok_pure rfl
+  · exact mok_pure rfl
+  · exact mok_lift rok_stuck
 
 theorem mok_bind_lift {α β : Type} {P : β → Prop} {Q : α → Prop} {x : Result α} {k : α → MemM β}
     (hx : OkR Q x) (h : ∀ a, Q a → ∀ m, OkR (P ∘ Prod.fst) ((k a).run m)) :
@@ -1104,6 +1125,8 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     | with_reducible exact mok_errCodeAt _ _ _ _
     | with_reducible exact mok_tryPayloadAt _ _ _ _
     | with_reducible exact mok_nullCast _ _ _ _
+    | with_reducible exact mok_sliceCast _ _ _ _
+    | with_reducible exact mok_optPtrOfAddr _ _
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
     | exact mok_lift (rok_bind fun _ _ => rok_tagNameOf _ _ _ _)
     | exact mok_lift (rok_bind fun _ _ => rok_errorNameOf _ _ _)

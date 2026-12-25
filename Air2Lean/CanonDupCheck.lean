@@ -442,7 +442,7 @@ theorem packedVal_refNew {f : Func} {t : TyId} {d : PackedDict} (h : packedVal? 
       repeat' split at h
       all_goals first
         | (cases h; rfl)
-        | (obtain ⟨ds, -, rfl⟩ := Option.map_eq_some_iff.mp h; rfl)
+        | (obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp h; rfl)
         | cases h
   unfold packedVal? at h
   cases hs : packedStruct? f t with
@@ -459,8 +459,9 @@ theorem packedVal_refNew {f : Func} {t : TyId} {d : PackedDict} (h : packedVal? 
     change packedUnion? f t = some d at h
     unfold packedUnion? at h
     repeat' split at h
-    all_goals cases h
-    rfl
+    all_goals first
+      | exact hof _ _ _ _ h
+      | cases h
 
 theorem okR_run_lift {α : Type} {P : α → Prop} {x : Result α} (h : OkR P x) (m : Zig.Mem) :
     OkR (P ·.1) ((StateT.lift x : MemM α).run m) := by

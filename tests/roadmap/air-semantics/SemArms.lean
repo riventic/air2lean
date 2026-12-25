@@ -289,14 +289,16 @@ def tOvV4I8 : TyId := 143
 def tOvMixed : TyId := 144
 def tOvLen : TyId := 145
 def tPairU8 : TyId := 146
+def tU24 : TyId := 147
 
 /-- The types of the bit operations: the shift counts `u3`, the bit counts `u4`, the results of the overflow
 builtins (`{ u8, u1 }`, `{ i8, u1 }`, `{ u7, u1 }`, `{ @Vector(4, u8), @Vector(4, u1) }` and its `i8` twin),
-and three pairs that are no such result (a vector with one flag; vectors of two lengths; `{ u8, u8 }`). -/
+three pairs that are no such result (a vector with one flag; vectors of two lengths; `{ u8, u8 }`), and
+`u24`. -/
 def bitTypes : Array Ty := #[
   .int false 1, .int false 3, .int false 4, .tuple #[tU8, tU1], .tuple #[tI8, tU1], .tuple #[tU7, tU1],
   .vector 4 tU1, .vector 4 tU3, .vector 4 tU4, .tuple #[tV4U8, tV4U1], .tuple #[tV4I8, tV4U1],
-  .tuple #[tV4U8, tU1], .tuple #[tV2U8, tV4U1], .tuple #[tU8, tU8]]
+  .tuple #[tV4U8, tU1], .tuple #[tV2U8, tV4U1], .tuple #[tU8, tU8], .int false 24]
 
 def types : Array Ty :=
   baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes ++ vecTypes ++
@@ -382,7 +384,7 @@ def bitLayouts : Array Layout :=
   let two : Layout := { size := some 2, align := some 1, offsets := #[0, 1] }
   let vec : Layout := { size := some 4, align := some 4 }
   let vecs : Layout := { size := some 8, align := some 4, offsets := #[0, 4] }
-  #[byte, byte, byte, two, two, two, vec, vec, vec, vecs, vecs, vecs, vecs, two]
+  #[byte, byte, byte, two, two, two, vec, vec, vec, vecs, vecs, vecs, vecs, two, { size := some 4, align := some 4 }]
 
 def layouts : Array Layout :=
   baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts ++ vecLayouts ++
@@ -1481,8 +1483,7 @@ def addrChecks : List Check := [
 
 The packed types follow the shared table (ids from `types.size`): `Q = packed struct { a: u3,
 b: bool, c: u4 }` (one byte, `a` in the low bits), `R = packed struct { e: M, r: u6 }` with the
-exhaustive `M = enum(u2) { x, y, z }`, `F = packed struct { x: f32 }` (no `Zig.Packed` dictionary
-here: stuck), `W = packed struct { a: u4, b: u4, w: u8 }` (a whole-byte field) and the
+exhaustive `M = enum(u2) { x, y, z }`, `F = packed struct { x: f32 }`, `W = packed struct { a: u4, b: u4, w: u8 }` (a whole-byte field) and the
 bit-pointers `*align(1:4:1) u4` and `*align(1:3:1) bool` into a `Q`, and the nested
 `N1 = packed struct { r: R }`, `N2 = packed struct { n: N1 }`, the 6-bit `P6 = packed struct
 { lo: u3, hi: u3 }`, `S3 = packed struct { a: i3, b: u5 }` (a signed field),
@@ -1594,8 +1595,9 @@ def packedChecks : List Check := [
     ret 4 (.inst 3)]) [pkInt 3 5, .bool false, pkInt 4 10] (pkq 5 false 10),
   -- A constant is the value of its backing integer.
   good "packed.const" (pfn #[] #[ret 0 (.int pkQ 165)]) [] (pkq 5 false 10),
-  stuckOn "packed.const.float" (pfn #[] #[ret 0 (.int pkF 0)]) [],
-  stuckOn "packed.init.float" (pfn #[] #[⟨0, pkF, .aggregateInit #[.float pkF32 0]⟩, ret 1 (.inst 0)]) [],
+  good "packed.const.float" (pfn #[] #[ret 0 (.int pkF 0x3F800000)]) [] (.ofList [fv .f32 0x3F800000]),
+  good "packed.init.float" (pfn #[] #[⟨0, pkF, .aggregateInit #[.float pkF32 0x3F800000]⟩, ret 1 (.inst 0)]) []
+    (.ofList [fv .f32 0x3F800000]),
   good "packed.cmp.eq" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 false 10] (.bool true),
   good "packed.cmp.ne" (pbin pkQ tBool (.cmp .ne)) [pkq 5 false 10, pkq 5 true 10] (.bool true),
   good "packed.cmp.eq.differ" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 true 10] (.bool false),
@@ -2342,10 +2344,9 @@ def optPtrChecks : List Check := [
   -- `*u8` wrapped, unwrapped, and its byte read.
   onBytes "opt.ptr.payload" tPU8 .ptr #[⟨1, tOptP, .wrapOptional (.inst 0)⟩,
     ⟨2, tPU8, .optPayload (.inst 1)⟩, load 3 tU8 2, ret 4 (.inst 3)] (.val (u8 10)),
-  -- `*u8 → ?*u8` is the pointer, non-null; to `?*u32` it is a stricter alignment: outside.
+  -- `*u8 → ?*u8` is the pointer, non-null.
   onBytes "opt.ptr.cast" tPU8 .ptr #[⟨1, tOptP, .bitcast false (.inst 0)⟩,
     ⟨2, tBool, .isNonNull (.inst 1)⟩, ret 3 (.inst 2)] (.val (.bool true)),
-  onBytes "opt.ptr.cast.align" tPU8 .ptr #[⟨1, tOptP32, .bitcast false (.inst 0)⟩, ret 2 (cU8 0)] .stuck,
   -- `?*u8` in memory: null is address 0, a pointer is non-null.
   good "mem.optptr.isnull" (fn #[tOptP] (optLocal tOptP tPOptP (.inst 0)
     #[⟨5, tBool, .isNullPtr true (.inst 3)⟩, ret 6 (.inst 5)])) [.optNone] (.bool true),
@@ -2578,7 +2579,9 @@ def vecChecks : List Check := [
   good "vec.bitcast.fromArray" (un tArr tV4U8 (.bitcast false)) [vU8 [1, 2, 3, 4]] (vU8 [1, 2, 3, 4]),
   good "vec.bitcast.toArray" (un tV4U8 tArr (.bitcast false)) [vU8 [1, 2, 3, 4]] (vU8 [1, 2, 3, 4]),
   stuckOn "vec.bitcast.length" (un tArr tV2U8 (.bitcast false)) [vU8 [1, 2, 3, 4]],
-  stuckOn "vec.bitcast.int" (un tV4U8 tU32 (.bitcast false)) [vU8 [1, 2, 3, 4]],
+  -- Up to Zig 0.16 a `@bitCast` of a vector to an integer reinterprets its memory: no meaning here.
+  stuckOn "vec.bitcast.int.memory" { un tV4U8 tU32 (.bitcast false) with dialect := .ofVersion .v0_16_0 }
+    [vU8 [1, 2, 3, 4]],
   good "vec.item" (un tV4U8 tU8 (.arrayElemVal · (cIdx 2))) [vU8 [1, 2, 3, 4]] (u8 3),
   bad "vec.item.bounds" (un tV4U8 tU8 (.arrayElemVal · (cIdx 4))) [vU8 [1, 2, 3, 4]] .illegal,
   -- In memory: the lanes one after the other (`u8`), bit-packed (`u7` with the LLVM backend,
@@ -2708,6 +2711,194 @@ def intBitChecks : List Check := [
   ++ (usesOf (.inst 1)).filterMap fun (n, op) =>
     if ["shift", "overflow", "shl.overflow", "count", "permute"].contains n then
       some (inRegs s!"use.{n}" (localFn #[⟨4, tU8, op⟩]) false) else none
+
+/-! ## The bits of every packable type
+
+Packed structs, packed unions, arrays and vectors of floats, `void`, unions, vectors and enums
+(`Sem.packedOf`), and Zig 0.17's `@bitCast` through the logical bits. The ids follow the unions':
+`Fl = packed struct { a: u8, x: f16, b: u8 }` (`x` at bit 8), `Us = packed struct { u: Nib, t: u4 }`,
+`Vs = packed struct { v: @Vector(2, u3), b: u2 }`, `Uf = packed union { i: u32, x: f32 }`,
+`Pp = packed struct { p: *u8 }` (no bits: a pointer), `E16 = enum(u16) { a = 0x0201, b = 5 }`, and the
+slice `[]align(4) u8`, its optional. -/
+
+def lb (k : Nat) : TyId := types.size + pkTypes.size + unTypes.size + k
+def lbFl : TyId := lb 0
+def lbPFl : TyId := lb 1
+def lbBpX : TyId := lb 2
+def lbUs : TyId := lb 3
+def lbV2U3 : TyId := lb 4
+def lbVs : TyId := lb 5
+def lbArrU16 : TyId := lb 6
+def lbArrF16 : TyId := lb 7
+def lbUf : TyId := lb 8
+def lbPp : TyId := lb 9
+def lbE16 : TyId := lb 10
+def lbArrFl : TyId := lb 11
+def lbArrP : TyId := lb 12
+def lbSl4 : TyId := lb 13
+def lbOptSl4 : TyId := lb 14
+
+def lbTypes : Array Ty := #[
+  .struct "Fl" "packed" #[("a", tU8), ("x", tF16), ("b", tU8)], .ptr "one" false lbFl, .ptr "one" false tF16,
+  .struct "Us" "packed" #[("u", unNib), ("t", pkU4)], .vector 2 pkU3,
+  .struct "Vs" "packed" #[("v", lbV2U3), ("b", pkU2)], .array 2 unU16 false, .array 2 tF16 false,
+  .union "Uf" "packed" none #[("i", tU32), ("x", tF32)], .struct "Pp" "packed" #[("p", tPU8)],
+  .enum "E16" unU16 true #[("a", 0x0201), ("b", 5)], .array 2 lbFl false, .array 1 tPU8 false,
+  .ptr "slice" false tU8, .optional lbSl4]
+
+def lbLayouts : Array Layout := #[
+  { size := some 4, align := some 4 }, ptrLayout 4, bitPtrLayout 4 8, { size := some 1, align := some 1 },
+  { size := some 1, align := some 1 }, { size := some 1, align := some 1 }, { size := some 4, align := some 2 },
+  { size := some 4, align := some 2 }, { size := some 4, align := some 4 }, { size := some 8, align := some 8 },
+  { size := some 2, align := some 2 }, { size := some 8, align := some 4 }, { size := some 8, align := some 8 },
+  { size := some 16, align := some 8, ptrAlign := some 4 }, { size := some 16, align := some 8 }]
+
+def lfn (params : Array TyId) (body : Array Inst) : Func :=
+  { fn params body with
+    types := types ++ pkTypes ++ unTypes ++ lbTypes, layouts := layouts ++ pkLayouts ++ unLayouts ++ lbLayouts }
+
+/-- `f(a) = op a` at the result type `rt`. -/
+def lun (pt rt : TyId) (op : Val → Op := .bitcast false) : Func :=
+  lfn #[pt] #[⟨1, rt, op (.inst 0)⟩, ret 2 (.inst 1)]
+
+/-- A `f16` of the bits `n`: 1.0 is 0x3C00, a NaN 0x7E00. -/
+def f16v (n : Nat) : Value := fv .f16 n
+
+def u16v (n : Nat) : Value := .int false 16 (BitVec.ofNat 16 n)
+
+/-- A `Fl { a, x, b }`. -/
+def fl (a x b : Nat) : Value := .ofList [u8 a, f16v x, u8 b]
+
+/-- `p.* = v` for the argument `v : Fl` in a stack local, then `rest` with the local's pointer at 2. -/
+def onFl (rest : Array Inst) : Func :=
+  lfn #[lbFl] (#[⟨1, lbPFl, .alloc⟩, ⟨2, lbPFl, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0)] ++ rest)
+
+/-- `op` on two values of the type `t`. -/
+def lcmp (t : TyId) (op : CmpOp) : Func :=
+  lfn #[t, t] #[⟨2, tBool, .cmp op (.inst 0) (.inst 1)⟩, ret 3 (.inst 2)]
+
+def bitsChecks : List Check := [
+  -- A float field: its IEEE bits, `x` at bit 8 (0x3C00 is 1.0).
+  good "bits.float.to.int" (lun lbFl tU32) [fl 7 0x3C00 9] (u32 0x093C0007),
+  good "bits.float.from.int" (lun tU32 lbFl) [u32 0x093C0007] (fl 7 0x3C00 9),
+  good "bits.float.const" (lfn #[] #[ret 0 (.int lbFl 0x093C0007)]) [] (fl 7 0x3C00 9),
+  good "bits.float.field" (lun lbFl tF16 (.structFieldVal · 1)) [fl 7 0x3C00 9] (f16v 0x3C00),
+  -- A NaN's bits are not determined: no `@bitCast` and no `==` of them.
+  bad "bits.float.nan" (lun lbFl tU32) [fl 7 0x7E00 9] .unspecified,
+  bad "bits.float.eq.nan" (lcmp lbFl .eq) [fl 7 0x7E00 9, fl 7 0x7E00 9] .unspecified,
+  good "bits.float.eq" (lcmp lbFl .eq) [fl 7 0x3C00 9, fl 7 0x3C00 9] (.bool true),
+  -- The comparison is of the bits: +0 and -0 differ.
+  good "bits.float.eq.zero" (lcmp lbFl .ne) [fl 7 0 9, fl 7 0x8000 9] (.bool true),
+  stuckOn "bits.float.arg" (lfn #[lbFl] #[ret 1 (.inst 0)]) [.ofList [u8 7, u16v 0x3C00, u8 9]],
+  -- In memory: a NaN's bits are undefined bytes, the other fields' are kept.
+  good "bits.float.mem" (onFl #[load 4 lbFl 2, ret 5 (.inst 4)]) [fl 7 0x3C00 9] (fl 7 0x3C00 9),
+  bad "bits.float.mem.nan" (onFl #[load 4 lbFl 2, ret 5 (.inst 4)]) [fl 7 0x7E00 9] .unspecified,
+  good "bits.float.mem.nan.beside" (onFl #[⟨4, tMany, .bitcast false (.inst 2)⟩,
+    ⟨5, tMany, .ptrAdd false (.inst 4) (cIdx 3)⟩, load 6 tU8 5, ret 7 (.inst 6)]) [fl 7 0x7E00 9] (u8 9),
+  -- Through a bit-pointer to the float.
+  good "bits.float.ptr.load" (onFl #[⟨4, lbBpX, .fieldPtr (.inst 2) 1⟩, load 5 tF16 4, ret 6 (.inst 5)])
+    [fl 7 0x3C00 9] (f16v 0x3C00),
+  good "bits.float.ptr.store" (onFl #[⟨4, lbBpX, .fieldPtr (.inst 2) 1⟩, store 5 4 (.float tF16 0x4000),
+    load 6 lbFl 2, ret 7 (.inst 6)]) [fl 7 0x3C00 9] (fl 7 0x4000 9),
+  bad "bits.float.ptr.store.nan" (onFl #[⟨4, lbBpX, .fieldPtr (.inst 2) 1⟩, store 5 4 (.float tF16 0x7E00),
+    load 6 tF16 4, ret 7 (.inst 6)]) [fl 7 0x3C00 9] .unspecified,
+  -- The atomic messages are integer bytes: none for a value whose bits can be undetermined.
+  ⟨"bits.float.atomic", pure (.bool (atomicFor? (pfn #[] #[]) .load pkF).isNone), .val (.bool true)⟩,
+  -- A packed union in a packed struct: its bits, an undefined one not determined.
+  good "bits.union.from.int" (lun tU8 lbUs) [u8 0x35] (.ofList [.bytes #[.part 4 5], pkInt 4 3]),
+  good "bits.union.to.int" (lun lbUs tU8) [.ofList [.bytes #[.part 4 5], pkInt 4 3]] (u8 0x35),
+  bad "bits.union.undef" (lun lbUs tU8) [.ofList [.bytes #[.part 3 5], pkInt 4 3]] .unspecified,
+  -- A packed union with a float field.
+  good "bits.union.float" (lfn #[tU32] #[⟨1, lbUf, .unionInit 0 (.inst 0)⟩,
+    ⟨2, tF32, .structFieldVal (.inst 1) 1⟩, ret 3 (.inst 2)]) [u32 0x3F800000] (fv .f32 0x3F800000),
+  bad "bits.union.float.nan" (lfn #[tF32] #[⟨1, lbUf, .unionInit 1 (.inst 0)⟩,
+    ⟨2, tU32, .structFieldVal (.inst 1) 0⟩, ret 3 (.inst 2)]) [fv .f32 0x7FC00000] .unspecified,
+  -- A vector in a packed struct: lane 0 lowest.
+  good "bits.vector.from.int" (lun tU8 lbVs) [u8 0b10_110_001]
+    (.ofList [.ofList [pkInt 3 1, pkInt 3 6], pkInt 2 2]),
+  good "bits.vector.to.int" (lun lbVs tU8) [.ofList [.ofList [pkInt 3 1, pkInt 3 6], pkInt 2 2]]
+    (u8 0b10_110_001),
+  -- A pointer has no bits.
+  stuckOn "bits.pointer" (lun tU64 lbPp) [u64 8],
+  -- Zig 0.17's `@bitCast` of arrays and vectors: item 0 in the lowest bits, no padding.
+  good "bits.cast.array.to.int" (lun tArr tU32) [vU8 [1, 2, 3, 4]] (u32 0x04030201),
+  good "bits.cast.int.to.array" (lun tU32 tArr) [u32 0x04030201] (vU8 [1, 2, 3, 4]),
+  good "bits.cast.array.to.array" (lun lbArrU16 tArr) [.ofList [u16v 0x0201, u16v 0x0403]] (vU8 [1, 2, 3, 4]),
+  good "bits.cast.vector.to.int" (lun tV4U8 tU32) [vU8 [1, 2, 3, 4]] (u32 0x04030201),
+  good "bits.cast.vector.unaligned" (lun tV4U3 tU12) [.ofList [pkInt 3 1, pkInt 3 2, pkInt 3 3, pkInt 3 4]]
+    (.int false 12 2257),
+  good "bits.cast.vector.bool" (lun tV4B pkU4) [.ofList [.bool true, .bool false, .bool true, .bool true]]
+    (pkInt 4 13),
+  good "bits.cast.array.nested" (lun lbArrFl tU64) [.ofList [fl 7 0x3C00 9, fl 1 0x4000 2]]
+    (u64 0x02400001093C0007),
+  good "bits.cast.big" { lun tArr tU32 with dialect := bigEndian } [vU8 [1, 2, 3, 4]] (u32 0x04030201),
+  bad "bits.cast.float.nan" (lun lbArrF16 tU32) [.ofList [f16v 0x3C00, f16v 0x7E00]] .unspecified,
+  good "bits.cast.float" (lun lbArrF16 tU32) [.ofList [f16v 0x3C00, f16v 0x4000]] (u32 0x40003C00),
+  good "bits.cast.void" (lun tArrU0 tVoid) [.ofList [.int false 0 0, .int false 0 0]] .void,
+  stuckOn "bits.cast.width" (lun tArr tU64) [vU8 [1, 2, 3, 4]],
+  -- Bits that are no value of an item, and an enum on a side: its tag, checked with safety.
+  good "bits.cast.enum.items" (lun unU16 tArrL) [u16v 0x0201] (.ofList [u8 1, u8 2]),
+  bad "bits.cast.enum.items.unnamed" (lun unU16 tArrL) [u16v 0x0901] .illegal,
+  good "bits.cast.to.enum" (lun tArr2 lbE16) [vU8 [1, 2]] (u16v 0x0201),
+  bad "bits.cast.to.enum.unnamed" (lun tArr2 lbE16) [vU8 [9, 2]] .illegal,
+  bad "bits.cast.to.enum.unnamed.safe" (lun tArr2 lbE16 (.bitcast true)) [vU8 [9, 2]] .panic,
+  good "bits.cast.of.enum" (lun lbE16 tArr2) [u16v 0x0201] (vU8 [1, 2]),
+  -- A sentinel's bits have no single meaning, a pointer's none.
+  stuckOn "bits.cast.sentinel" (lun tArrZ tU24) [.ofList [u8 1, u8 2, u8 0]],
+  stuckOn "bits.cast.pointer" (lun lbArrP tU64) [.ofList [.ptr ⟨none, 8⟩]],
+  -- Up to Zig 0.16 the cast reinterprets memory: no meaning here.
+  stuckOn "bits.cast.memory" { lun tArr tU32 with dialect := .ofVersion .v0_16_0 } [vU8 [1, 2, 3, 4]]]
+
+/-- `f(a) = op a` for a pointer into `withBytes`'s bytes made by `arg`, compared with `want p`. -/
+def castIs (name : String) (f : Func) (arg want : Zig.Ptr → Value) : Check :=
+  ⟨name, withBytes fun p => do pure (.bool (decide ((← exec f [arg p]) = want p))), .val (.bool true)⟩
+
+def castBad (name : String) (f : Func) (arg : Zig.Ptr → Value) : Check :=
+  ⟨name, withBytes fun p => exec f [arg p], .err .illegal⟩
+
+/-- Casts between `bool` and `u1`, and of optional pointers and slices. -/
+def ptrCastChecks : List Check :=
+  let cast (s t : TyId) := un s t (.bitcast false)
+  let off (k : Nat) (p : Zig.Ptr) : Zig.Ptr := p.elem 1 (BitVec.ofNat 64 k)
+  [ good "cast.bool.to.int" (cast tBool tU1) [.bool true] (u1 1),
+    good "cast.bool.to.int.false" (cast tBool tU1) [.bool false] (u1 0),
+    good "cast.int.to.bool" (cast tU1 tBool) [u1 1] (.bool true),
+    good "cast.int.to.bool.false" (cast tU1 tBool) [u1 0] (.bool false),
+    stuckOn "cast.bool.width" (cast tBool tU8) [.bool true],
+    -- `?*u8` to `*u8` (unwrap): null is illegal behaviour; to `*u32` the address is checked first.
+    castIs "cast.opt.unwrap" (cast tOptP tPU8) (.optSome <| .ptr ·) .ptr,
+    bad "cast.opt.unwrap.null" (cast tOptP tPU8) [.optNone] .illegal,
+    castIs "cast.opt.unwrap.aligned" (cast tOptP tPU32) (.optSome <| .ptr ·) .ptr,
+    castBad "cast.opt.unwrap.misaligned" (cast tOptP tPU32) fun p => .optSome (.ptr (off 1 p)),
+    -- `?*u8` to `usize`: null is 0.
+    good "cast.opt.addr.null" (cast tOptP tU64) [.optNone] (u64 0),
+    good "cast.opt.addr" (cast tOptP tU64) [.optSome (.ptr ⟨none, 77⟩)] (u64 77),
+    good "cast.opt.addr.w32" (fn32 #[tOptP] #[⟨1, tU32, .bitcast false (.inst 0)⟩, ret 2 (.inst 1)])
+      [.optSome (.ptr ⟨none, 77⟩)] (u32 77),
+    good "cast.opt.addr.w32.null" (fn32 #[tOptP] #[⟨1, tU32, .bitcast false (.inst 0)⟩, ret 2 (.inst 1)])
+      [.optNone] (u32 0),
+    bad "cast.opt.addr.w32.wide" (fn32 #[tOptP] #[⟨1, tU32, .bitcast false (.inst 0)⟩, ret 2 (.inst 1)])
+      [.optSome (.ptr ⟨none, 4294967301⟩)] .unspecified,
+    -- `usize` to `?*T`: 0 is null, any other address is checked.
+    good "cast.addr.opt.null" (cast tU64 tOptP32) [u64 0] .optNone,
+    good "cast.addr.opt" (cast tU64 tOptP32) [u64 8] (.optSome (.ptr ⟨none, 8⟩)),
+    bad "cast.addr.opt.misaligned" (cast tU64 tOptP32) [u64 4097] .illegal,
+    stuckOn "cast.addr.opt.width" (cast tU32 tOptP32) [u32 8],
+    -- `*u8` and `?*u8` to `?*u32`, a stricter alignment: checked, not for null.
+    castIs "cast.opt.align" (cast tPU8 tOptP32) .ptr (.optSome <| .ptr ·),
+    castBad "cast.opt.align.misaligned" (cast tPU8 tOptP32) fun p => .ptr (off 2 p),
+    castIs "cast.opt.align.of.opt" (cast tOptP tOptP32) (.optSome <| .ptr ·) (.optSome <| .ptr ·),
+    castBad "cast.opt.align.of.opt.misaligned" (cast tOptP tOptP32) fun p => .optSome (.ptr (off 2 p)),
+    good "cast.opt.align.null" (cast tOptP tOptP32) [.optNone] .optNone,
+    -- Slices to a stricter alignment.
+    castIs "cast.slice.align" (lun tSlice lbSl4) whole whole,
+    castBad "cast.slice.align.misaligned" (lun tSlice lbSl4) fun p => .slice ⟨off 1 p, 3⟩,
+    castIs "cast.slice.align.opt" (lun tSlice lbOptSl4) whole (.optSome <| whole ·),
+    castBad "cast.slice.align.opt.misaligned" (lun tSlice lbOptSl4) fun p => .slice ⟨off 1 p, 3⟩,
+    castIs "cast.slice.align.of.opt" (lun tOptSl lbOptSl4) (.optSome <| whole ·) (.optSome <| whole ·),
+    castBad "cast.slice.align.of.opt.misaligned" (lun tOptSl lbOptSl4) fun p => .optSome (.slice ⟨off 1 p, 3⟩),
+    good "cast.slice.align.null" (lun tOptSl lbOptSl4) [.optNone] .optNone,
+    stuckOn "cast.slice.align.unwrap" (lun tOptSl lbSl4) [.optNone]]
 
 /-! ## Globals -/
 
@@ -3547,7 +3738,7 @@ def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ nameChecks ++ nullChecks ++ atomicChecks ++ handleChecks
+  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ nullChecks ++ atomicChecks ++ handleChecks
 
 /-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts

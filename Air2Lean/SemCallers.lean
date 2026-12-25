@@ -185,6 +185,26 @@ theorem castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : ReadCongr (Sem.cast
   · exact .pure _
   · exact (lift _).bind fun _ => alignTo ..
 
+theorem optPtrAddr : ∀ q : Option Ptr, ReadCongr (Zig.optPtrAddr q)
+  | none => .pure _
+  | some p => ptrAddr p
+
+theorem optPtrAddrOf (w : PtrWidth) : ∀ q : Option Ptr, ReadCongr (Zig.optPtrAddrOf w q)
+  | none => .pure _
+  | some p => ptrAddrOf w p
+
+theorem optPtrOfAddr (al n : Nat) : ReadCongr (Sem.optPtrOfAddr al n) :=
+  (checkAddr ..).bind fun _ => ReadCongr.bind
+    (.ite (.pure _) ((ptrFromAddr n).bind fun _ => .pure _) : ReadCongr (Zig.optPtrFromAddr n)) fun _ => .pure _
+
+theorem sliceCast (f : Func) (t : TyId) (b : Nat) (v : Value) : ReadCongr (Sem.sliceCast f t b v) := by
+  unfold Sem.sliceCast
+  split
+  · exact (checkAlign ..).bind fun _ => .pure _
+  · exact (checkAlign ..).bind fun _ => .pure _
+  · exact .pure _
+  · exact .stuck
+
 theorem nullConv (c : NullCast) (q : Option Ptr) : ReadCongr (Sem.nullConv c q) := by
   unfold Sem.nullConv
   split
@@ -192,6 +212,11 @@ theorem nullConv (c : NullCast) (q : Option Ptr) : ReadCongr (Sem.nullConv c q) 
   · exact (ptrRequireNonNull ..).bind fun _ => .pure _
   · exact (ptrToOptional ..).bind fun _ => .pure _
   · exact .stuck
+  · exact .stuck
+  · exact (lift _).bind fun _ => .pure _
+  · exact .pure _
+  · exact (optPtrAddr _).bind fun _ => .pure _
+  · exact (optPtrAddrOf ..).bind fun _ => .pure _
 
 theorem nullCast (c : NullCast) (a b : Nat) (q : Option Ptr) : ReadCongr (Sem.nullCast c a b q) := by
   refine .ite ((?_ : ReadCongr (q.forM (Zig.checkAlign b))).bind fun _ => nullConv ..) (nullConv ..)
@@ -254,6 +279,8 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact tryPayloadAt ..
       | with_reducible exact projectTo ..
       | with_reducible exact nullCast ..
+      | with_reducible exact sliceCast ..
+      | with_reducible exact optPtrOfAddr ..
       | with_reducible exact nullPtrOfAddr ..
       | with_reducible exact ptrOfAddr ..
       | with_reducible exact alignTo ..

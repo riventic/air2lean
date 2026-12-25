@@ -434,7 +434,12 @@ theorem encIn_packedEncOf {padKnown : Bool} {l : Option Layout} {d : Option Pack
   repeat' split at he
   all_goals first
     | (cases he; done)
-    | (cases he; exact fun _ _ => BytesIn.padTo (BytesIn.of_noFrag (noFrag_intBytes _)) _)
+    | (cases he
+       intro v _
+       change BytesIn R (if _ then _ else _)
+       split
+       · exact BytesIn.padTo (BytesIn.of_noFrag (noFrag_intBytes _)) _
+       · exact BytesIn.padTo (BytesIn.of_noFrag (noFrag_maskedBytes _ _)) _)
 
 theorem encIn_enum {f : Func} {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)}
     (he : intEnc f s w = some e) (exhaustive : Bool) (fields : Array (String × Int)) :
@@ -1209,7 +1214,7 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
     | none, _ => true) &&
   match i.op with
   | .alloc => regAlloc f i.id
-  | .bitcast .. => !f.ptrTy i.ty
+  | .bitcast .. => !f.ptrTy i.ty && !plainOptPtr f i.ty
   | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ => false
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
@@ -2071,7 +2076,28 @@ theorem memFree_optPtrEqAddr {m₀ : Mem} (x y : Option Zig.Ptr) :
     | exact memFree_ptrEqAddr _ _
     | exact memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => memFree_pure trivial
 
-/-- A cast with a nullable pointer on one side keeps the pointer, or makes it address zero. -/
+theorem memFree_checkAlign {m₀ : Mem} (b : Nat) (p : Zig.Ptr) :
+    MemFree m₀ (fun _ => True) (Zig.checkAlign b p) := by
+  unfold Zig.checkAlign
+  split
+  · exact memFree_pure trivial
+  refine memFree_bind (memFree_ptrAddr p) fun _ _ => ?_
+  split
+  · exact memFree_throw _
+  · exact memFree_pure trivial
+
+/-- A cast to a slice of a stricter alignment keeps the slice. -/
+theorem memFree_sliceCast {m₀ : Mem} {R : Zig.Ptr → Prop} (f : Func) (t : TyId) (b : Nat) {v : Value}
+    (hv : v.PtrsIn R) : MemFree m₀ (·.PtrsIn R) (sliceCast f t b v) := by
+  unfold sliceCast
+  split
+  · refine memFree_bind (memFree_checkAlign _ _) fun _ _ => memFree_pure ?_
+    split <;> exact hv
+  · exact memFree_bind (memFree_checkAlign _ _) fun _ _ => memFree_pure hv
+  · exact memFree_pure trivial
+  · exact memFree_lift okR_stuck
+
+/-- A cast with a nullable or optional pointer on one side keeps the pointer, or makes it address zero. -/
 theorem memFree_nullConv {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     (hq : ∀ p, q = some p → InGlobals f p) (c : NullCast) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (nullConv c q) := by
@@ -2085,6 +2111,16 @@ theorem memFree_nullConv {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     cases o with
     | none => exact memFree_pure trivial
     | some r => exact memFree_pure (ho r rfl)
+  · exact memFree_liftBind (P := fun _ => False) (fun _ h => by cases h) fun _ h => h.elim
+  · exact memFree_pure (hq _ rfl)
+  · exact memFree_pure trivial
+  · exact memFree_pure (hq _ rfl)
+  · rename_i w
+    cases w <;> exact memFree_bind (P := fun _ => True) (memFree_pure trivial) fun _ _ => memFree_pure trivial
+  · rename_i w p
+    cases w
+    · exact memFree_addrOf p .w32
+    · exact memFree_addrOf p .w64
 
 theorem memFree_nullCast {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     (hq : ∀ p, q = some p → InGlobals f p) (c : NullCast) (a b : Nat) :
@@ -2094,15 +2130,7 @@ theorem memFree_nullCast {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
   · refine memFree_bind (P := fun _ => True) ?_ fun _ _ => memFree_nullConv hq c
     cases q with
     | none => exact memFree_pure trivial
-    | some p =>
-      show MemFree _ _ (Zig.checkAlign b p)
-      unfold Zig.checkAlign
-      split
-      · exact memFree_pure trivial
-      refine memFree_bind (memFree_ptrAddr p) fun _ _ => ?_
-      split
-      · exact memFree_throw _
-      · exact memFree_pure trivial
+    | some p => exact memFree_checkAlign b p
   · exact memFree_nullConv hq c
 
 /-- The slice operand `.inst k`: the slice that `k` holds, at its type's alignment. -/
@@ -2129,7 +2157,7 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     (hop : match i.op with
       | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _ =>
         False
-      | .bitcast .. => f.ptrTy i.ty = false
+      | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
       | _ => True) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (evalMem f env i) := by
   obtain ⟨id, ty, op⟩ := i
@@ -2202,13 +2230,16 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     · next c b hc =>
       refine memFree_liftBind (optPtrOperand_in h _) fun ⟨q, a⟩ hq => ?_
       exact memFree_nullCast hq _ _ _
-    · rw [if_neg (by simp [hop])]
+    · rw [if_neg (by simp [hop.1])]
       split
       · split
         · split
           · exact memFree_liftBind (ptrOperand_in h _) fun _ _ => memFree_addrOf _ _
           · exact memFree_lift hpure
-        · exact memFree_lift hpure
+        · split
+          · exact memFree_liftBind (operand_ptrsIn h _) fun _ hv => memFree_sliceCast _ _ _ hv
+          · rw [if_neg (by simp [hop.2])]
+            exact memFree_lift hpure
       · exact memFree_lift hpure
   case ptrAdd sub p n =>
     refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
@@ -2348,7 +2379,7 @@ theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : In
     match i.op with
     | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _ =>
         False
-    | .bitcast .. => f.ptrTy i.ty = false
+    | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i
   unfold roInst at h
