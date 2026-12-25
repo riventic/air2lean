@@ -86,8 +86,8 @@ theorem timeout_run :
 
 /-- **A signal that comes before the waiter has left ends the wait as woken**, also after the timeout. -/
 theorem absorbed_run :
-    outcome (run (mainWait 5) [1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0,
-      0, 1, 1, 0, 0, 1, 0, 0, 1]) = some (.ok 7, [(0, 0), (1, 0), (1, 1), (0, 0)]) := by
+    outcome (run (mainWait 5) [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 1]) =
+      some (.ok 7, [(0, 0), (1, 0), (1, 1), (0, 0)]) := by
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
