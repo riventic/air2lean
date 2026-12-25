@@ -10513,8 +10513,8 @@ partial def casesThen (g : MVarId) (d : Expr) (next : MVarId → TacticM (List M
         unless decl.isImplementationDetail do
           if let some f ← liveFVar? g' decl.fvarId then
             g' ← destruct g' f <|> pure g'
-      if let some g' ← prunePaths g' (known.filterMap fun h => (branch.subst.get h).fvarId?) then
-        out := out ++ (← next g')
+      if let some k ← prunePaths g' (known.filterMap fun h => (branch.subst.get h).fvarId?) then
+        out := out ++ (← next k)
     finally
       ref.set previous
       restoreArith
