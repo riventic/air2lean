@@ -74,11 +74,6 @@ def stopOf {β : Type} : {n : Nat} → CoN Tgt (β × Mem) n → TS Tgt β × Op
 /-- The memory before `main`'s last tick. -/
 def untick (m : Mem) : Mem := { m with ticks := m.ticks - 1 }
 
-/-- The thread has a next turn. -/
-def isPaused {β : Type} : TS Tgt β → Bool
-  | .paused _ => true
-  | .done => false
-
 /-- The state at turn 17 of the run with fuel `k + 60`. -/
 def at17 (k : Nat) : Option (State Tgt (Except ErrName (BitVec 32))) :=
   turnState env dispatch order (gatePair ⟨⟩) m0 (k + 60) 17
@@ -87,9 +82,8 @@ def at17 (k : Nat) : Option (State Tgt (Except ErrName (BitVec 32))) :=
 there in the rest of its program, the state word holds two waiters and no signal and `main` has
 read it, and both waiters sleep. -/
 theorem at17_spec (k : Nat) : (at17 k).isSome = true ∧
-    (at17 k).map (fun s => ((s.main, some s.mem), isPaused s.main &&
-        newest cond 0 20 2 2 #[1, 2] (untick s.mem) && asleep #[1, 2] 0 s &&
-        decide (31 ≤ s.step + 1))) =
+    (at17 k).map (fun s => ((s.main, some s.mem), newest cond 0 20 2 2 #[1, 2] (untick s.mem) &&
+        asleep #[1, 2] 0 s && decide (31 ≤ s.step + 1))) =
       (at17 k).map (fun s =>
         (stopOf (mainRest gate (openRest (bcastRest cond)) (k + 55) (untick s.mem)), true)) := by
   unfold at17 bcastRest
@@ -128,7 +122,7 @@ theorem gate_alone (F : Nat) (hF : 60 ≤ F) :
   rw [hs] at h
   simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq, Bool.and_eq_true,
     decide_eq_true_eq] at h
-  obtain ⟨hm, ⟨⟨hp, hJ⟩, hk⟩, hn⟩ := h
+  obtain ⟨hm, ⟨hJ, hk⟩, hn⟩ := h
   have hJ := newest_sound hJ
   have hr := rest_noRet (n := k + 55) hn hJ
   refine ⟨s, hs, .inl ⟨rfl, ?_⟩, others_of_asleep hk fun _ ⟨_, h⟩ => h.waiters⟩

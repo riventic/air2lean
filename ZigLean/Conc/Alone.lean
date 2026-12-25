@@ -274,8 +274,9 @@ theorem others_of_asleep {J : Mem → Prop} {ws : Array ThreadId} {t : ThreadId}
   refine h.resolve_right fun h => ?_
   rw [← hw m hm, Array.any_map] at h
   cases op
-  case wait => simp only [canGo, Bool.not_eq_true'] at hc; exact absurd (h.symm.trans hc) (by decide)
-  case unfairWait => simp only [canGo, Bool.not_eq_true'] at hc; exact absurd (h.symm.trans hc) (by decide)
+  case wait | unfairWait =>
+    simp only [canGo, Bool.not_eq_true'] at hc
+    exact absurd (h.symm.trans hc) (by decide)
   all_goals cases h
 
 /-! ## One thread goes on -/
@@ -364,10 +365,8 @@ structure Alone (o : Nat → Nat) (t : ThreadId) (J : Mem → Prop) (s : State T
 theorem canGo_of_reply {s : State Tgt α} {i : Nat} {op : SyncOp Tgt} {x : op.Resp × Mem × Nat}
     (h : reply o i { s.mem with current := t } op = some x) : canGo s t op = true := by
   cases op
-  case wait => exact congrArg (!·) (waitReply_eq h).1
-  case unfairWait => exact congrArg (!·) (waitReply_eq h).1
-  case join => cases h
-  case gate => cases h
+  case wait | unfairWait => exact congrArg (!·) (waitReply_eq h).1
+  case join | gate => cases h
   all_goals rfl
 
 /-- The turn of the thread at such an op. -/
@@ -377,17 +376,8 @@ theorem turnTrace_of_reply {s : State Tgt α} {f : Nat} {p : Paused Tgt β} {r :
       (settle t { s with mem := m', step := i', trace := tr } (p.k r m'), tr) := by
   obtain ⟨d, op, k⟩ := p
   cases op
-  case yield => cases h; exact ⟨_, rfl⟩
-  case choose => cases h; exact ⟨_, rfl⟩
-  case pick => cases h; exact ⟨_, rfl⟩
-  case wait q e sh =>
-    simp only [turnTrace, State.onMem]
-    rcases (waitReply_eq h).2 with ⟨m₁, hx, hr⟩ | ⟨m₁, hx, ha, hr⟩ <;> cases hr <;> rw [hx]
-    · exact ⟨_, rfl⟩
-    · unfold answer at ha
-      simp only [State.choose, ha, ite_true]
-      exact ⟨_, rfl⟩
-  case unfairWait q =>
+  case yield | choose | pick => cases h; exact ⟨_, rfl⟩
+  case wait | unfairWait =>
     simp only [turnTrace, State.onMem]
     rcases (waitReply_eq h).2 with ⟨m₁, hx, hr⟩ | ⟨m₁, hx, ha, hr⟩ <;> cases hr <;> rw [hx]
     · exact ⟨_, rfl⟩
