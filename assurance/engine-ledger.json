@@ -2882,6 +2882,18 @@
     "Air2Lean/InvGenSwept.lean"
    ],
    "deletion_plan": "`openAll` (the generator writes `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text."
+  },
+  {
+   "id": "eq-normal-form-any-type",
+   "title": "An atom's argument of a type without arithmetic is not compared in the solver's normal form",
+   "status": "open",
+   "requester": "P09 (the sweep, claude/p09-retain)",
+   "progress": "",
+   "request": "**`proveEqGoal` (Auto.lean) proves an equation of two arguments with the simp set `fsym_arith` only for numbers, pointers, `Array` and `List`.** Values of another type (`Option Ptr`, a list's head) are equal only by evaluation or by an equation of the context, although the set has the rewrite. Reproducer, with `opaque X : Option Ptr → FAssn`, `v : Vector (Option Ptr) 3`, `hi : i.toNat < 3` and `rule : ∀ p, FTotalTriple (X p) (c p) (fun _ => emp)`: `FTotalTriple (X (itemOf v i.toNat).val) (c v[i.toNat]) (fun _ => emp)` has no rule by `fsym [rule]`, though `itemOf_val` (`@[fsym_arith]`) rewrites the one argument to the other; with `Ptr` for `Option Ptr` and `up (pts p 4 x)` for `X p` it closes. Wanted: the `simp only [fsym_arith]` step of `Array` for every type whose argument a lemma of the set is keyed on (`closedFormNorm?` has the test).",
+   "workaround_sites": [
+    "Air2Lean/InvGenSwept.lean"
+   ],
+   "deletion_plan": "`readFacts` and `withReads` of the generator, and `inBounds`, `Below` and `Found` of ZigLean/Sep/Inv/Swept.lean: an item to come needs no equation `some (itemOf v i).val = some v[i]`."
   }
  ],
  "mechanisms": [

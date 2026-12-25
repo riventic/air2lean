@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 273 rows, 48 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 274 rows, 49 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -69,9 +69,10 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields | P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437) | - | With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`. |
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
-| [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item | P09 (the sweep, claude/p09-heads) | `ZigLean/Sep/Inv/Swept.lean` | `itemOf` (a head of its own for an item, with `itemOf_eq` in `fsym_arith`) becomes `v[i]` in the generated item assertions. |
+| [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item | P09 (the sweep, claude/p09-heads) | `ZigLean/Sep/Inv/Swept.lean` | `itemOf_val` leaves `fsym_arith`. `itemOf` itself stays: it evaluates at a literal index. |
 | [drop-after-equation-match](#row-drop-after-equation-match) | An atom is not dropped after another one matched up to an equation | P09 (the sweep, claude/p09-heads) | `ZigLean/Sep/Inv/Swept.lean` | `swept`'s handled items take the bound as an argument (`(i : Nat) → i < n → FAssn`) only for this: with the fix both item assertions can name their bound with `inBounds`. |
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials | P09 (the sweep, claude/p09-retain) | `Air2Lean/InvGenSwept.lean` | `openAll` (the generator writes `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text. |
+| [eq-normal-form-any-type](#row-eq-normal-form-any-type) | An atom's argument of a type without arithmetic is not compared in the solver's normal form | P09 (the sweep, claude/p09-retain) | `Air2Lean/InvGenSwept.lean` | `readFacts` and `withReads` of the generator, and `inBounds`, `Below` and `Found` of ZigLean/Sep/Inv/Swept.lean: an item to come needs no equation `some (itemOf v i).val = some v[i]`. |
 
 ## Closed rows
 
@@ -3138,7 +3139,7 @@ Request: The program's normal form reads an item of a literal vector as the lite
 
 Workaround sites: `ZigLean/Sep/Inv/Swept.lean`
 
-Deletion plan: `itemOf` (a head of its own for an item, with `itemOf_eq` in `fsym_arith`) becomes `v[i]` in the generated item assertions.
+Deletion plan: `itemOf_val` leaves `fsym_arith`. `itemOf` itself stays: it evaluates at a literal index.
 
 <a id="row-drop-after-equation-match"></a>
 ### #drop-after-equation-match An atom is not dropped after another one matched up to an equation
@@ -3165,3 +3166,16 @@ Request: **`closeEntail` splits an assertion-level `if` of the state (Auto.lean,
 Workaround sites: `Air2Lean/InvGenSwept.lean`
 
 Deletion plan: `openAll` (the generator writes `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text.
+
+<a id="row-eq-normal-form-any-type"></a>
+### #eq-normal-form-any-type An atom's argument of a type without arithmetic is not compared in the solver's normal form
+
+Status: **open**. Requester: P09 (the sweep, claude/p09-retain).
+
+Progress: 
+
+Request: **`proveEqGoal` (Auto.lean) proves an equation of two arguments with the simp set `fsym_arith` only for numbers, pointers, `Array` and `List`.** Values of another type (`Option Ptr`, a list's head) are equal only by evaluation or by an equation of the context, although the set has the rewrite. Reproducer, with `opaque X : Option Ptr → FAssn`, `v : Vector (Option Ptr) 3`, `hi : i.toNat < 3` and `rule : ∀ p, FTotalTriple (X p) (c p) (fun _ => emp)`: `FTotalTriple (X (itemOf v i.toNat).val) (c v[i.toNat]) (fun _ => emp)` has no rule by `fsym [rule]`, though `itemOf_val` (`@[fsym_arith]`) rewrites the one argument to the other; with `Ptr` for `Option Ptr` and `up (pts p 4 x)` for `X p` it closes. Wanted: the `simp only [fsym_arith]` step of `Array` for every type whose argument a lemma of the set is keyed on (`closedFormNorm?` has the test).
+
+Workaround sites: `Air2Lean/InvGenSwept.lean`
+
+Deletion plan: `readFacts` and `withReads` of the generator, and `inBounds`, `Below` and `Found` of ZigLean/Sep/Inv/Swept.lean: an item to come needs no equation `some (itemOf v i).val = some v[i]`.
