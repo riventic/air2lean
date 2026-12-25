@@ -1951,9 +1951,6 @@ def errorTable : Array Zig.ErrName := #["ConcurrencyUnavailable", "Canceled", "I
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
-/-- The spawn targets of the program. -/
-inductive Tgt where
-
 structure os_linux_errnoLocals where
   deriving Inhabited
 
@@ -2315,35 +2312,5 @@ def closeFile (p0 : Zig.Ptr) (p1 : Io_File) : Zig.MemM (Unit) := do
   | .ret => pure ()
 
 attribute [zig_run] closeFile
-
-structure closeCountedLocals where
-  deriving Inhabited
-
-inductive closeCountedExit where
-  | ret
-  | br4 (v : BitVec 32)
-
--- air2lean-premises: {"ALC-09":[0]}
-def closeCounted (p0 : Zig.Ptr) (p1 : Io_File) (p2 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
-  let e ← ((do
-    let _i3 ← Zig.callMC (closeFile p0 p1)
-    match ← ((do
-      let i5 ← pure p2
-      let i6 ← Zig.atomicRmwC Zig.RmwOp.sub false Zig.AtomicOrder.release 4 i5 (1 : BitVec 32)
-      pure (.br4 i6)) : Zig.CM Tgt closeCountedLocals closeCountedExit) with
-    | .br4 _v4 => (do
-      pure .ret)
-    | e => pure e) : Zig.CM Tgt closeCountedLocals closeCountedExit).run' (default : closeCountedLocals)
-  match e with
-  | .ret => pure ()
-  | _ => throw .panic
-
-attribute [zig_run] closeCounted
-
-/-- Runs a spawn target (`Zig.Sched.run`). -/
-def dispatch : Tgt → Zig.ConcM Tgt Unit :=
-  fun t => nomatch t
-
-attribute [zig_run] dispatch
 
 end EnvThrA64v16
