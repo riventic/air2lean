@@ -22,7 +22,7 @@ theorem loop31_run (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI
     (fun s' => (loop31_ct CI h γ e ctx len k hl hk hc hfit φ s s').post fun ⟨x, _⟩ _ h => by
       cases x <;> first | exact h | exact h.1.elim) s
 
-/-- **`alloc`**, case by case. -/
+/-- **`alloc`**: its guard, then its loop by the generated invariant. -/
 theorem alloc_ct : AllocCt tables fun ctx len k ra => heap_ArenaAllocator_alloc ctx len ⟨BitVec.ofNat 6 k⟩ ra := by
   intro CI h γ e ctx len k ra φ hl hk hfit
   unfold heap_ArenaAllocator_alloc
