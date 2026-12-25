@@ -140,9 +140,9 @@ def sunkIds (pre post : Func) : Std.HashSet InstId :=
 
 /-- Native binding evidence for `Sink.execFunc_sink` under TRU-02: `post` is the complete `pre`
 with the instructions that come later in it moved by `Sink.sinkFunc`. The theorem has no
-obligation: `Sink.sinkFunc` moves only a pointer formation, and only past instructions that it
-may pass, so a move that the theorem does not cover fails the comparison. The moved set is only
-a guess. -/
+obligation: `Sink.sinkFunc` moves only a pointer formation or a pointer cast (`Sink.makesPtr`), and
+only past instructions that it may pass, so a move that the theorem does not cover fails the
+comparison. The moved set is only a guess. -/
 def sinkBound (pre post : Func) : Bool :=
   sameFunction (Sink.sinkFunc (sunkIds pre post).contains pre) post
 
