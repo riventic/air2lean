@@ -57,7 +57,7 @@ theorem resize_at (s : Slice) (k : Nat) (n ra : BitVec 64) (A S : Nat) (K : Bloc
         (inv ctx N m).relBytes s.ptr A S K n.toNat s.len.toNat tl)) (vt.resize ctx s k n ra)
       (fun r => ⟪r = true ↔ Fits n.toNat k⟫ ⋆
         (At ctx N m c fs).rresizePost s.ptr k s.len.toNat n.toNat A S K q q' φ tl r) := by
-  rcases Nat.lt_trichotomy n.toNat s.len.toNat with h | h | h <;> fsym
+  fsym
 
 set_option maxHeartbeats 1600000 in
 /-- **`remap`**, exactly: as `resize`, so a grant never moves. -/
@@ -66,7 +66,7 @@ theorem remap_at (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac) (bs : Arra
     FTTotalTriple ((At ctx N m c fs).own ⋆ (inv ctx N m).granted s.ptr k φ bs) (vt.remap ctx s k n ra)
       (fun r => ⟪r = if Fits n.toNat k then some s.ptr else none⟫ ⋆
         (At ctx N m c fs).remapPost s.ptr k φ bs n.toNat r) := by
-  rcases Nat.lt_trichotomy n.toNat bs.size with h | h | h <;> fsym
+  fsym
 
 /-- **`free`**, exactly: the slot is the next one to be handed out. -/
 theorem free_at (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac) (bs : Array Byte) :
