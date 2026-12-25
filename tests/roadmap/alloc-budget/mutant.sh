@@ -51,7 +51,7 @@ mutants=()
 while read -r name; do
   mutants+=("$name")
   module=Spec expect=()
-  if [ "$name" = budget-alloc-retries ]; then module=Total expect=(--expect "no rule for the command Budget_alloc"); fi
+  if [ "$name" = budget-alloc-retries ]; then module=Total expect=(--expect $'no rule for the command\n  Budget_alloc '); fi
   cp "$here/AllocBudget/Inv.lean" "$here/AllocBudget/Impl.lean" "$here/AllocBudget/$module.lean" "$work/$name/AllocBudget/"
   python3 -B scripts/fixtures.py mutant "$name" --src "$work/$name" --fails "AllocBudget.$module" ${expect[@]+"${expect[@]}"}
   echo "alloc-budget mutant $name: rejected (AllocBudget.$module fails for it)"
