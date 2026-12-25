@@ -202,9 +202,9 @@ def copyBound (pre post : Func) : Bool :=
   Copies.fwdOk gone.contains pre && sameFunction (Copies.fwdFunc gone.contains pre) post
 
 /-- Native binding evidence for `BoolOps.execFunc_boolOps` under TRU-02: `post` is the complete
-`pre` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps.boolFunc`).
-The theorem is an equality without obligation; a `bool` vector's rename is not its, so it fails
-the comparison. -/
+`pre` with every `bit_and`/`bit_or` of `bool` or `bool` vector type as `bool_and`/`bool_or`
+(`BoolOps.boolFunc`). The theorem is an equality without obligation; a rename at another type is
+not its, so it fails the comparison. -/
 def boolOpsBound (pre post : Func) : Bool := sameFunction (BoolOps.boolFunc pre) post
 
 /-- `dropBound .ub` where the drop rests on no step that `Sem` leaves stuck on every run that
