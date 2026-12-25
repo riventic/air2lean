@@ -157,6 +157,7 @@ private def plainEqual (plainWrite : Bool) : MemM (Nat × Nat × Bool) := do
   switch child
   atomicStoreAt 0 .release 4 x (1#32)
   switch 0
+  Thread.claim child
   Thread.join child
   let _ ← atomicLoadAt (n := 32) 0 .relaxed 4 x
   let before := (← get).atomics[0]!.msgs.size

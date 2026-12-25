@@ -346,7 +346,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     wp_unlockM (Lo := K.lo b) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ (K.givesM b),
     wp_ewait (Lo := K.lo b) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ (K.givesE b) _,
     wp_join (Lo := K.lo b) (prodOf := K.prodOf), StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks,
-    joinedAll_of_threads, K.hsw, K.b_init, K.zB_bytes, K.k_stop, tailOf, K.fin_ret, loopInv,
+    allConsumed_of_threads, K.hsw, K.b_init, K.zB_bytes, K.k_stop, tailOf, K.fin_ret, loopInv,
     loopPost, hb]
 
 /-! ## The results, for every instance -/

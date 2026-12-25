@@ -68,14 +68,20 @@ def cnt (Y : ThreadId → Ph) : Nat := (Y 1).count
 
 /-! ## The program's threads -/
 
+/-- The writer's joiner while `main` is there: `main` from its join call on. -/
+def Ph.joiner : Ph → Option ThreadId
+  | .joins => some 0
+  | _ => Option.none
+
 /-- The threads (module doc). -/
 def Thr (Y : ThreadId → Ph) (ts : Array ThreadRec) : Prop :=
   ts[0]? = some { spawner := 0, joined := true } ∧
   ((ts.size = 1 ∧ Y 0 = .pre ∧ ∀ u, 1 ≤ u → Y u = .none) ∨
    (ts.size = 2 ∧ (∀ u, 2 ≤ u → Y u = .none) ∧
-     ((ts[1]? = some { spawner := 0, joined := false } ∧ (Y 0 = .run ∨ Y 0 = .joins) ∧
+     ((ts[1]? = some { spawner := 0, joined := false, joiner := (Y 0).joiner } ∧
+        (Y 0 = .run ∨ Y 0 = .joins) ∧
         (Y 1 = .fin ∨ ∃ k ≤ 2, Y 1 = .wr k)) ∨
-      (ts[1]? = some { spawner := 0, joined := true } ∧ Y 0 = .done ∧ Y 1 = .fin))))
+      (ts[1]? = some { spawner := 0, joined := true, joiner := some 0 } ∧ Y 0 = .done ∧ Y 1 = .fin))))
 
 /-- At most two threads. -/
 theorem Thr.size_le {Y : ThreadId → Ph} {ts : Array ThreadRec} (h : Thr Y ts) : ts.size ≤ 2 := by
@@ -124,7 +130,7 @@ theorem Thr.step {Y Y' : ThreadId → Ph} {ts : Array ThreadRec} (h : Thr Y ts) 
   obtain ⟨ht0, ⟨-, -, hn⟩ | ⟨hs, hn, ⟨ht1, h0, -⟩ | ⟨-, -, hf⟩⟩⟩ := h
   · rw [hn 1 (by decide)] at h1; cases h1
   · exact ⟨ht0, .inr ⟨hs, fun u hu => by rw [hY u (Nat.ne_of_gt hu)]; exact hn u hu,
-      .inl ⟨ht1, by rw [hY 0 (by decide)]; exact h0, .inr ⟨k', hk, h1'⟩⟩⟩⟩
+      .inl ⟨by rw [hY 0 (by decide)]; exact ht1, by rw [hY 0 (by decide)]; exact h0, .inr ⟨k', hk, h1'⟩⟩⟩⟩
   · rw [hf] at h1; cases h1
 
 /-! ## The `Shared`, its lock and the program's facts -/
@@ -246,11 +252,11 @@ theorem gives : (proto wOf).Gives StructSite.env :=
 
 /-- `main`'s post of `rwLockRead`: `10 * first + last`, with `first` 0, 1 or 2 and `last` 2. -/
 def QRead : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => (∃ k : Nat, k ≤ 2 ∧ v = .ok (BitVec.ofNat 32 (10 * k + 2))) ∧ joinedAll 0 m
+  fun v _ m _ => (∃ k : Nat, k ≤ 2 ∧ v = .ok (BitVec.ofNat 32 (10 * k + 2))) ∧ allConsumed m
 
 /-- `main`'s post of `rwLockSnapshotPair`: both loads read one value, 0, 1 or 2. -/
 def QPair : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => (∃ k : Nat, k ≤ 2 ∧ v = .ok (BitVec.ofNat 32 (11 * k))) ∧ joinedAll 0 m
+  fun v _ m _ => (∃ k : Nat, k ≤ 2 ∧ v = .ok (BitVec.ofNat 32 (11 * k))) ∧ allConsumed m
 
 end RwRead
 end Zig

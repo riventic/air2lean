@@ -51,8 +51,9 @@ for the task's result (`Done`), and the result's property (`R`). -/
 inductive Gh (Tgt : Type) where
   | none
   /-- `main`: it owns `r`; its pending futures are the tasks `(c, tgt, A)` of `tbl` (thread `c`,
-  spawn target `tgt`, record address `A`). -/
-  | main (r : Res) (tbl : List (ThreadId × Tgt × Nat))
+  spawn target `tgt`, record address `A`); `w`: the task whose handle it consumed, for which it
+  waits. -/
+  | main (r : Res) (tbl : List (ThreadId × Tgt × Nat)) (w : Option ThreadId := none)
   /-- A task of the spawn target `tgt`, whose record is at address `A`: it owns `r`; `done`: it
   wrote its result. -/
   | task (r : Res) (tgt : Tgt) (A : Nat) (done : Bool)
@@ -61,7 +62,7 @@ variable {Tgt α : Type} [Enc α]
 
 /-- The resource that a thread owns. -/
 def Gh.res : Gh Tgt → Res
-  | .main r _ | .task r _ _ _ => r
+  | .main r _ _ | .task r _ _ _ => r
   | .none => rnil
 
 /-- The threads' parts: a joined thread owns nothing. -/
@@ -136,11 +137,14 @@ theorem TaskA.ext {tgt : Tgt} {A : Nat} {d : Bool} {r : Res}
       ⟨_, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, he⟩, hcap⟩⟩
 
 /-- The threads after `main`'s table `tbl` of pending futures: each task `(c, tgt, A)` of the
-table is a live thread of `main` with that target and record address, listed once; every other
-spawned thread has been joined. (The address is `main`'s record of it: `main` keeps the record's
-first bytes at it, the task its result cells, and the join puts the two together.) -/
-def Pending (G : ThreadId → Gh Tgt) (m : Mem) (tbl : List (ThreadId × Tgt × Nat)) : Prop :=
-  (∀ c tgt A, (c, tgt, A) ∈ tbl → 0 < c ∧ m.threads[c]? = some { spawner := 0, joined := false } ∧
+table is a live thread of `main` with that target and record address, listed once, whose handle is
+open unless `main` waits for it (`w`); every other spawned thread has been joined. (The address is
+`main`'s record of it: `main` keeps the record's first bytes at it, the task its result cells, and
+the join puts the two together.) -/
+def Pending (G : ThreadId → Gh Tgt) (m : Mem) (tbl : List (ThreadId × Tgt × Nat))
+    (w : Option ThreadId := none) : Prop :=
+  (∀ c tgt A, (c, tgt, A) ∈ tbl → 0 < c ∧ m.threads[c]? =
+      some { spawner := 0, joined := false, joiner := if w = some c then some 0 else none } ∧
     ∃ r d, G c = .task r tgt A d) ∧
   (∀ u, 0 < u → u < m.threads.size → (∀ tgt A, (u, tgt, A) ∉ tbl) → joinedB m u = true) ∧
   (tbl.map Prod.fst).Nodup
@@ -150,9 +154,8 @@ that no part frees stays visible: `Inv.freed`. -/
 structure Inv (G : ThreadId → Gh Tgt) (m : Mem) : Prop where
   own : FOwned (ownOf G m) rnil m
   t0 : m.threads[0]? = some { spawner := 0, joined := true }
-  spawner0 : ∀ r ∈ m.threads, r.spawner = 0 ∧ r.gated = false
   tasks : ∀ u r tgt A d, G u = .task r tgt A d → 0 < u ∧ TaskA slotOf Done R tgt A d r
-  main : ∃ r tk, G 0 = .main r tk ∧ Pending G m tk
+  main : ∃ r tk w, G 0 = .main r tk w ∧ Pending G m tk w
   outside : ∀ u, m.threads.size ≤ u → G u = .none
   /-- A task that has not completed is not joined (it still owns its part, `ownOf`). -/
   pend : ∀ u r tgt A, G u = .task r tgt A false → joinedB m u = false
@@ -198,8 +201,8 @@ theorem ownOf_upd {G : ThreadId → Gh Tgt} {m m' : Mem} {t : ThreadId} {g : Gh 
 
 /-- The threads' records after a step that keeps them: `Pending` stays. -/
 theorem Pending.of_threads {G : ThreadId → Gh Tgt} {m m' : Mem}
-    {tk : List (ThreadId × Tgt × Nat)} (ht : m'.threads = m.threads) (h : Pending G m tk) :
-    Pending G m' tk := by
+    {tk : List (ThreadId × Tgt × Nat)} {w : Option ThreadId} (ht : m'.threads = m.threads)
+    (h : Pending G m tk w) : Pending G m' tk w := by
   have hjb : joinedB m' = joinedB m := by funext u; unfold joinedB; rw [ht]
   obtain ⟨hl, hj, hn⟩ := h
   exact ⟨fun c tgt A hc => by rw [ht]; exact hl c tgt A hc,
@@ -208,7 +211,7 @@ theorem Pending.of_threads {G : ThreadId → Gh Tgt} {m m' : Mem}
 /-- `Pending` reads the ghost values of the tasks in the table only: a change of `main`'s
 keeps it. -/
 theorem Pending.upd_main {G : ThreadId → Gh Tgt} {m : Mem} {tk : List (ThreadId × Tgt × Nat)}
-    {g : Gh Tgt} (h : Pending G m tk) : Pending (upd G 0 g) m tk := by
+    {w : Option ThreadId} {g : Gh Tgt} (h : Pending G m tk w) : Pending (upd G 0 g) m tk w := by
   obtain ⟨hl, hj, hn⟩ := h
   refine ⟨fun c tgt A hc => ?_, hj, hn⟩
   obtain ⟨hc0, hr, r, d, hg⟩ := hl c tgt A hc
@@ -228,15 +231,15 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' : Res}
     · subst hw; simp [upd, Gh.res]
     · simp only [upd, hw, ↓reduceIte, ownOf]
   have hjb : joinedB m' = joinedB m := by funext u; unfold joinedB; rw [ht]
-  refine ⟨by rw [e]; exact ho, ht ▸ hi.t0, fun x hx => hi.spawner0 x (ht ▸ hx),
+  refine ⟨by rw [e]; exact ho, ht ▸ hi.t0,
     fun u r₁ tgt A d hu => ?_, ?_, fun u hu => ?_, fun u r₁ tgt A hu => ?_⟩
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu
       exact hi.tasks u r₁ tgt A d (by rw [upd_ne _ _ h0]; exact hu)
-  · obtain ⟨r₀, tk₀, h0, hp⟩ := hi.main
+  · obtain ⟨r₀, tk₀, _, h0, hp⟩ := hi.main
     rw [upd_self] at h0; cases h0
-    refine ⟨r', tk, upd_self _ _ _, ?_⟩
+    refine ⟨r', tk, _, upd_self _ _ _, ?_⟩
     rw [← upd_upd G 0 (.main r tk) (.main r' tk)]
     exact (hp.of_threads ht).upd_main
   · have := hi.outside u (ht ▸ hu)
@@ -257,9 +260,8 @@ theorem Inv.init {m : Mem} {r : Res} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil
     by_cases h0 : u = 0
     · subst h0; simp [ownOf, joinedB_zero, Gh.res]
     · simp only [ownOf, upd, h0, ↓reduceIte, Gh.res]; split <;> rfl
-  refine ⟨by rw [e]; exact ho, by rw [ht]; rfl, fun x hx => by
-    rw [ht] at hx; simp at hx; subst hx; exact ⟨rfl, rfl⟩, fun u r' tgt A d hu => ?_,
-    ⟨r, [], upd_self _ _ _, fun _ _ _ h => (by cases h), fun u hu hus _ => ?_, List.nodup_nil⟩,
+  refine ⟨by rw [e]; exact ho, by rw [ht]; rfl, fun u r' tgt A d hu => ?_,
+    ⟨r, [], _, upd_self _ _ _, fun _ _ _ h => (by cases h), fun u hu hus _ => ?_, List.nodup_nil⟩,
     fun u hu => ?_, fun u r' tgt A hu => ?_⟩
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
@@ -277,22 +279,17 @@ theorem Inv.resume {G₁ : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (
     (hg : G₁ 0 = .main r tk) (hi : Inv slotOf Done R G₁ m) : Inv slotOf Done R (upd G₁ 0 (.main r tk)) m := by
   rw [← hg, upd_same]; exact hi
 
-/-- Every thread record is `main`'s: a task's handles are all consumed (`QKid`'s `joinedAll`). -/
-theorem Inv.joinedAll_task {G : ThreadId → Gh Tgt} {m : Mem} {u : ThreadId} (hi : Inv slotOf Done R G m)
-    (hu : 0 < u) : joinedAll u m :=
-  fun r hr hs => absurd ((hi.spawner0 r hr).1.symm.trans hs) (Nat.ne_of_lt hu)
-
-/-- With no pending future every handle of `main` is consumed (`run_safe`'s `joinedAll 0`). -/
-theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
-    (hi : Inv slotOf Done R (upd G 0 (.main r [])) m) : joinedAll 0 m := by
-  intro rec hr _
+/-- With no pending future every handle is consumed (`run_safe`'s `allConsumed`). -/
+theorem Inv.allConsumed_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
+    (hi : Inv slotOf Done R (upd G 0 (.main r [])) m) : allConsumed m := by
+  intro rec hr
   obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
   by_cases h0 : i = 0
   · subst h0
     have := hi.t0
     rw [Array.getElem?_eq_getElem hi'] at this
     simp [Option.some.inj this]
-  · obtain ⟨r₀, tk, hm, hp⟩ := hi.main
+  · obtain ⟨r₀, tk, _, hm, hp⟩ := hi.main
     rw [upd_self] at hm; cases hm
     have := hp.2.1 i (Nat.pos_of_ne_zero h0) hi' (fun _ _ h => by cases h)
     simp [joinedB, h0, Array.getElem?_eq_getElem hi'] at this
@@ -311,7 +308,7 @@ theorem Inv.freed_of {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
   · subst h0
     simp only [ownOf, joinedB_zero, Bool.false_eq_true, ↓reduceIte, upd_self, Gh.res]
     exact he
-  · obtain ⟨r₀, tk, hm, hp⟩ := hi.main
+  · obtain ⟨r₀, tk, _, hm, hp⟩ := hi.main
     rw [upd_self] at hm; cases hm
     have hj := hp.2.1 u (Nat.pos_of_ne_zero h0) hu (fun _ _ h => by cases h)
     simp only [ownOf, hj, ↓reduceIte]
@@ -331,9 +328,9 @@ theorem Inv.keep {G : ThreadId → Gh Tgt} {m m' : Mem} (hi : Inv slotOf Done R 
   have hjb : joinedB m' = joinedB m := by funext u; unfold joinedB; rw [ht]
   have hown : ownOf G m' = ownOf G m := by funext u; unfold ownOf; rw [hjb]
   have ho := hi.own
-  obtain ⟨r, tk, h0, hp⟩ := hi.main
+  obtain ⟨r, tk, w, h0, hp⟩ := hi.main
   exact ⟨by rw [hown]; exact ho.keep hb ha ht hc hf hx, ht ▸ hi.t0,
-    fun x hx' => hi.spawner0 x (ht ▸ hx'), hi.tasks, ⟨r, tk, h0, hp.of_threads ht⟩,
+    hi.tasks, ⟨r, tk, w, h0, hp.of_threads ht⟩,
     fun u hu => hi.outside u (ht ▸ hu), fun u r' tgt A hu => by rw [hjb]; exact hi.pend u r' tgt A hu⟩
 
 /-- The thread that runs changes nothing of the invariant. -/
@@ -363,7 +360,7 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
   have hjb : joinedB m' = joinedB m := joinedB_fork hf
   have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
   have hc0 : m.threads.size ≠ 0 := Nat.ne_of_gt hsz
-  obtain ⟨r₀, tk₀, h0, hp⟩ := hi.main
+  obtain ⟨r₀, tk₀, _, h0, hp⟩ := hi.main
   rw [hg] at h0; cases h0
   obtain ⟨hl, hj, hn⟩ := hp
   have ho := hi.own
@@ -375,7 +372,7 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
   -- the table's old entries are threads below the new one
   have hlt : ∀ c' tgt' A', (c', tgt', A') ∈ tk → c' < m.threads.size := fun c' tgt' A' h =>
     (Array.getElem?_eq_some_iff.mp (hl c' tgt' A' h).2.1).1
-  refine ⟨?_, ?_, fun x hx => ?_, fun u r tgt' A' d hu => ?_, ⟨r₁, _, upd_self _ _ _, ?_⟩,
+  refine ⟨?_, ?_, fun u r tgt' A' d hu => ?_, ⟨r₁, _, _, upd_self _ _ _, ?_⟩,
     fun u hu => ?_, fun u r' tgt' A' hu => ?_⟩
   · have e : ownOf (upd (upd G m.threads.size (.task r₂ tgt A false)) 0
         (.main r₁ ((m.threads.size, tgt, A) :: tk))) m' =
@@ -390,10 +387,6 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
         · simp [upd, h0, hc]
     rw [e]; exact ho'
   · rw [hth, Array.getElem?_push, ite_eq_right (Ne.symm hc0)]; exact hi.t0
-  · rw [hth] at hx
-    rcases Array.mem_push.mp hx with hx | rfl
-    · exact hi.spawner0 x hx
-    · exact ⟨rfl, rfl⟩
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu
@@ -403,7 +396,7 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
   · refine ⟨fun c' tgt' A' hm => ?_, fun u hu hus hnt => ?_, ?_⟩
     · rcases List.mem_cons.mp hm with he | hm
       · cases he
-        refine ⟨hsz, by rw [hth, Array.getElem?_push_size], r₂, false, ?_⟩
+        refine ⟨hsz, by rw [hth, Array.getElem?_push_size]; rfl, r₂, false, ?_⟩
         rw [upd_ne _ _ hc0, upd_self]
       · obtain ⟨hc'0, hr, r', d', hg'⟩ := hl c' tgt' A' hm
         have hc' := hlt c' tgt' A' hm
@@ -430,21 +423,67 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
       · subst hc; exact hjc
       · rw [upd_ne _ _ hc] at hu; exact hi.pend u _ _ _ hu
 
+/-- **A join call of `main`** (`Thread.claim`) for the task `c` of its table: `main` waits for it. -/
+theorem Inv.claim {G : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
+    {c : ThreadId} {tgt : Tgt} {A : Nat} (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m)
+    (hc : m.current = 0) (hm : (c, tgt, A) ∈ tk) :
+    ∃ hr : m.threads[c]? = some { spawner := 0, joined := false },
+      c ≠ 0 ∧ Inv slotOf Done R (upd G 0 (.main r tk (some c)))
+        (m.claimed c { spawner := 0, joined := false }) := by
+  obtain ⟨r₀, tk₀, _, h0, hp⟩ := hi.main
+  rw [upd_self] at h0; cases h0
+  obtain ⟨hl, hjd, hn⟩ := hp
+  obtain ⟨hc0, hrec, -⟩ := hl c tgt A hm
+  have hrec : m.threads[c]? = some { spawner := 0, joined := false } := hrec
+  have hne : c ≠ 0 := Nat.ne_of_gt hc0
+  have hsz : (m.claimed c { spawner := 0, joined := false }).threads.size = m.threads.size := by simp
+  have hjb := joinedB_claimed hrec
+  have hold : ∀ {u : ThreadId}, u ≠ c →
+      (m.claimed c { spawner := 0, joined := false }).threads[u]? = m.threads[u]? := claimed_ne
+  have hst : ∀ {u : ThreadId} {g : Gh Tgt}, u ≠ 0 → upd G 0 (.main r tk (some c)) u = g →
+      upd G 0 (.main r tk) u = g := fun h hg => by rw [upd_ne _ _ h] at hg ⊢; exact hg
+  refine ⟨hrec, hne, ?_, by rw [hold (Ne.symm hne)]; exact hi.t0,
+    fun u r' tgt' A' d hu => ?_, ⟨r, tk, some c, upd_self _ _ _, fun c' tgt' A' hm' => ?_,
+      fun u hu hus hnt => by rw [hjb]; exact hjd u hu (hsz ▸ hus) hnt, hn⟩,
+    fun u hu => ?_, fun u r' tgt' A' hu => ?_⟩
+  · have e : ownOf (upd G 0 (.main r tk (some c))) (m.claimed c { spawner := 0, joined := false }) =
+        ownOf (upd G 0 (.main r tk)) m := by
+      funext u; unfold ownOf; rw [hjb]
+      by_cases h0 : u = 0
+      · subst h0; simp only [upd_self, Gh.res]
+      · rw [upd_ne _ _ h0, upd_ne _ _ h0]
+    rw [e]; exact hi.own.setThread _ _
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · exact hi.tasks u r' tgt' A' d (hst h0 hu)
+  · obtain ⟨hc'0, hr', r'', d'', hg'⟩ := hl c' tgt' A' hm'
+    refine ⟨hc'0, ?_, r'', d'', by rw [upd_ne _ _ (Nat.ne_of_gt hc'0)] at hg' ⊢; exact hg'⟩
+    by_cases hcc : c' = c
+    · subst hcc; rw [claimed_rec hrec, hc, ite_eq_left rfl]
+    · rw [hold hcc, ite_eq_right fun e => hcc (Option.some.inj e).symm]; exact hr'
+  · have h := hi.outside u (hsz ▸ hu)
+    have h0 : u ≠ 0 := fun e => by subst e; rw [upd_self] at h; cases h
+    rw [upd_ne _ _ h0] at h ⊢; exact h
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [hjb]; exact hi.pend u r' tgt' A' (hst h0 hu)
+
 /-- **A join of `main`** with the completed task `c` of its table (`Thread.join c` after the stop
-where `main`'s ghost value was `.main r tk`): `main` gets the task's part `rc` (`TaskA … true`:
+where `main`'s ghost value was `.main r tk (some c)`): `main` gets the task's part `rc` (`TaskA … true`:
 its result cells and the record's whole extent) with its own, and the entry leaves the table.
 The task's ghost value stays (a joined thread owns nothing: `ownOf`). -/
 theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List (ThreadId × Tgt × Nat)}
     {c : ThreadId} {tgt : Tgt} {A : Nat} (hi : Inv slotOf Done R G m)
-    (hg : G 0 = .main r tk) (hgc : G c = .task rc tgt A true) (hm : (c, tgt, A) ∈ tk)
+    (hg : G 0 = .main r tk (some c)) (hgc : G c = .task rc tgt A true) (hm : (c, tgt, A) ∈ tk)
     (hsh : ∀ l, r.shared l = none)
     (hj : ((Thread.join c).run { m with current := 0 }).run = some (.ok ((), m'))) :
     Inv slotOf Done R (upd G 0 (.main (rsum r rc) (tk.filter (·.1 != c)))) m' ∧
       TaskA slotOf Done R tgt A true rc := by
-  obtain ⟨r₀, tk₀, h0, hp⟩ := hi.main
+  obtain ⟨r₀, tk₀, _, h0, hp⟩ := hi.main
   rw [hg] at h0; cases h0
   obtain ⟨hl, hjd, hn⟩ := hp
   obtain ⟨hc0, hrec, -⟩ := hl c tgt A hm
+  rw [ite_eq_left rfl] at hrec
   obtain ⟨-, hth⟩ := join_threads hrec hj
   have ho := hi.own
   have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
@@ -461,8 +500,8 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
     · rw [Array.getElem?_setIfInBounds_ne (Ne.symm hu)]; simp [hu]
   have hsz' : m'.threads.size = m.threads.size := by rw [hth, Array.size_setIfInBounds]
   have hc0' : c ≠ 0 := Nat.ne_of_gt hc0
-  refine ⟨⟨?_, ?_, fun x hx => ?_, fun u r' tgt' A' d hu => ?_,
-    ⟨rsum r rc, _, upd_self _ _ _, ?_⟩, fun u hu => ?_, fun u r' tgt' A' hu => ?_⟩,
+  refine ⟨⟨?_, ?_, fun u r' tgt' A' d hu => ?_,
+    ⟨rsum r rc, _, _, upd_self _ _ _, ?_⟩, fun u hu => ?_, fun u r' tgt' A' hu => ?_⟩,
     (hi.tasks c rc tgt A true hgc).2⟩
   · have e : ownOf (upd G 0 (.main (rsum r rc) (tk.filter (·.1 != c)))) m' =
         upd (upd (ownOf G m) c rnil) 0 (rsum (ownOf G m 0) (ownOf G m c)) := by
@@ -477,15 +516,6 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
         · simp [upd, h0, hu]
     rw [e]; exact ho'
   · rw [hth, Array.getElem?_setIfInBounds_ne hc0']; exact hi.t0
-  · rw [hth] at hx
-    obtain ⟨i, hx⟩ := Array.mem_iff_getElem?.mp hx
-    by_cases hic : i = c
-    · subst hic
-      rw [Array.getElem?_setIfInBounds_self_of_lt hcs] at hx
-      cases hx
-      exact ⟨rfl, rfl⟩
-    · rw [Array.getElem?_setIfInBounds_ne (Ne.symm hic)] at hx
-      exact hi.spawner0 _ (Array.mem_of_getElem? hx)
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu; exact hi.tasks u r' tgt' A' d hu
@@ -494,6 +524,7 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
     · obtain ⟨hm', hne⟩ := List.mem_filter.mp hm'
       have hne : c' ≠ c := by simpa using hne
       obtain ⟨hc'0, hr', r'', d'', hg'⟩ := hl c' tgt' A'' hm'
+      rw [ite_eq_right fun e => hne (Option.some.inj e).symm] at hr'
       refine ⟨hc'0, by rw [hth, Array.getElem?_setIfInBounds_ne (Ne.symm hne)]; exact hr',
         r'', d'', ?_⟩
       rw [upd_ne _ _ (Nat.ne_of_gt hc'0)]; exact hg'
@@ -781,15 +812,15 @@ theorem Inv.taskStep {G : ThreadId → Gh Tgt} {m m' : Mem} {u : ThreadId} {r r'
       upd (ownOf (upd G u (.task r tgt A d)) m) u r' := by
     rw [← upd_upd G u (.task r tgt A d) (.task r' tgt A d')]
     exact ownOf_upd ht hj
-  refine ⟨by rw [e]; exact ho, ht ▸ hi.t0, fun x hx => hi.spawner0 x (ht ▸ hx),
+  refine ⟨by rw [e]; exact ho, ht ▸ hi.t0,
     fun w r₁ tgt' A' d₁ hw => ?_, ?_, fun w hw => ?_, fun w r₁ tgt' A' hw => ?_⟩
   · by_cases hwu : w = u
     · subst hwu; rw [upd_self] at hw; cases hw; exact ⟨hu, hT⟩
     · rw [upd_ne _ _ hwu] at hw
       exact hi.tasks w r₁ tgt' A' d₁ (by rw [upd_ne _ _ hwu]; exact hw)
-  · obtain ⟨r₀, tk, h0, hl, hjd, hn⟩ := hi.main
+  · obtain ⟨r₀, tk, w₀, h0, hl, hjd, hn⟩ := hi.main
     rw [upd_ne _ _ hu0] at h0
-    refine ⟨r₀, tk, by rw [upd_ne _ _ hu0]; exact h0, fun c tgt' A' hc => ?_,
+    refine ⟨r₀, tk, w₀, by rw [upd_ne _ _ hu0]; exact h0, fun c tgt' A' hc => ?_,
       fun w hw hws hnt => ?_, hn⟩
     · obtain ⟨hc0, hr, r₂, d₂, hg⟩ := hl c tgt' A' hc
       refine ⟨hc0, by rw [ht]; exact hr, ?_⟩
@@ -859,7 +890,7 @@ theorem complete_tt {slot : Ptr} {A : Nat} {b : BlockId} {v : α}
 /-- **The task's run** (strict), for every task body: a body that ends with a result `v`
 satisfying `R`, with the invariant at its stop and its part holding the record's undefined
 result cells, the record's extent and `Done tgt v`, then `Future.complete`, ends as the protocol
-requires (`QKid`: completed, with its result in the record; it consumed no handle). The
+requires (`QKid`: completed, with its result in the record). The
 hypotheses `hlaw` (the result's bytes have `α`'s size) and `hal` (the record's alignment is a
 multiple of `α`'s, `decide` for a concrete `α`) are per type. -/
 theorem task_wp {u : ThreadId} {tgt : Tgt} {slot : Ptr} {A : Nat} {body : ConcM Tgt α}
@@ -893,7 +924,7 @@ theorem task_wp {u : ThreadId} {tgt : Tgt} {slot : Ptr} {A : Nat} {body : ConcM 
     exact ⟨slot, v, sep_lift.mpr ⟨⟨hsl, hR⟩, r₅, r₆, hd₅, e₅,
       ⟨r₇, r₈, hd₇, e₇, hc₇, b, sep_lift.mpr ⟨⟨hpb, h0, hA⟩, hbk₇⟩⟩, hdn⟩⟩
   have hi'' := Inv.taskStep hi ho'' hth hT hj
-  exact ⟨.task r'' tgt A true, hi'', ⟨r'', tgt, A, rfl⟩, fun _ => hi''.joinedAll_task hu⟩
+  exact ⟨.task r'' tgt A true, hi'', ⟨r'', tgt, A, rfl⟩⟩
 
 /-! ## `await` and `cancel` -/
 
@@ -1038,7 +1069,7 @@ which satisfies `R`, and the task's end state `Done tgt v`, and the entry leaves
 private theorem wp_consume_step {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
     {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
     {M F : FAssn} {F' : α → FAssn} {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
-    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (_hc : m.current = 0)
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
     (hr : ((M ⋆ F) ⋆ headCells α slot A c) r)
     (hsh : ∀ r', ((M ⋆ F) ⋆ headCells α slot A c) r' → ∀ l, r'.shared l = none)
     (hm : (c, tgt, A) ∈ tk) (hsl : slotOf tgt = some slot)
@@ -1054,15 +1085,16 @@ private theorem wp_consume_step {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : N
       G m n := by
   unfold consumeC
   simp only [StateT.run_bind]
-  refine WP.bind (WP.joinC fun k _ => ⟨.main r tk, hi,
-    fun G₁ m₃ hg hi₃ => ?_⟩)
-  obtain ⟨r₀, tk₀, h0, hl, -, -⟩ := hi₃.main
+  obtain ⟨hr₀, hne, hiw⟩ := hi.claim hc hm
+  refine WP.bind (WP.joinC hr₀ (handleOpen_own hr₀ hc.symm rfl) (by rw [hc]; exact hne)
+    fun k _ => ⟨.main r tk (some c), hiw, fun G₁ m₃ hg hi₃ => ?_⟩)
+  obtain ⟨r₀, tk₀, _, h0, hl, -, -⟩ := hi₃.main
   rw [hg] at h0; cases h0
   obtain ⟨hc0, hrec, rc, d, hgc⟩ := hl c tgt A hm
+  rw [ite_eq_left rfl] at hrec
   refine ⟨fun _ => ⟨hc0, (Array.getElem?_eq_some_iff.mp hrec).1, trivial,
-    by simp [Thread.joinValid, Mem.isGated, hrec]⟩,
-    fun hf => ⟨fun _ => join_run (m := { m₃ with current := 0 }) hrec rfl rfl,
-      fun m₄ hj => ?_⟩⟩
+    joinValid_of hrec rfl rfl rfl (joinCycle_of_free fun r h => ?_)⟩, fun hf m₄ hj => ?_⟩
+  · rw [hi₃.t0] at h; cases h; exact .inl rfl
   obtain ⟨rc', tgt', A', hfc⟩ := hf
   rw [hgc] at hfc; cases hfc
   -- the parts before the join are disjoint
@@ -1496,7 +1528,7 @@ theorem wp_free_last_frame {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Re
     (hF : ∀ r, F r → r.owned = Heap.empty)
     (hb : p.block = some b) (h0 : p.off = 0) (hs : bs.size = S) (hp : 0 < S)
     (hQ : ∀ m' r', Inv slotOf Done R (upd G 0 (.main r' [])) m' → F r' →
-      joinedAll 0 m' → Freed m' → Q v G m' n) :
+      allConsumed m' → Freed m' → Q v G m' n) :
     (proto slotOf Cap Done R).WP 0 ((free p : ConcM Tgt Unit) >>= fun _ => pure v) Q G m n := by
   have ho := hi.own
   have hf := FTTriple.ofSeq (FTotalTriple.free (A := A) (K := .stack) hb hs h0 hp (by decide)).1
@@ -1507,7 +1539,7 @@ theorem wp_free_last_frame {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Re
     fun _ m' r' _ _ ho' he _ ht _ _ _ _ _ => WP.pure' ?_)
   have hi' := Inv.mainStep hi ho' ht
   have he' := sep_emp.mp he
-  exact hQ m' r' hi' he' hi'.joinedAll_main (hi'.freed_of (hF r' he'))
+  exact hQ m' r' hi' he' hi'.allConsumed_main (hi'.freed_of (hF r' he'))
 
 /-- `wp_free_last_frame` when the block is all that `main` owns. -/
 theorem wp_free_last {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
@@ -1516,7 +1548,7 @@ theorem wp_free_last {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
     (hi : Inv slotOf Done R (upd G 0 (.main r [])) m) (hc : m.current = 0)
     (hr : (bext b S .stack ⋆ up (bytesAt p A S .stack bs)) r)
     (hb : p.block = some b) (h0 : p.off = 0) (hs : bs.size = S) (hp : 0 < S)
-    (hQ : ∀ m', joinedAll 0 m' → Freed m' → Q v G m' n) :
+    (hQ : ∀ m', allConsumed m' → Freed m' → Q v G m' n) :
     (proto slotOf Cap Done R).WP 0 ((free p : ConcM Tgt Unit) >>= fun _ => pure v) Q G m n :=
   wp_free_last_frame (F := FAssn.emp) hi hc (sep_comm (sep_emp.mpr hr))
     (fun _ he => Res.owned_eq_empty he.1 (by rw [he.2.2]; rfl)) hb h0 hs hp
@@ -1819,7 +1851,7 @@ theorem Inv.filter_entry {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
     {xs ys : List (ThreadId × Tgt × Nat)} {c : ThreadId} {tgt : Tgt} {B : Nat}
     (hi : Inv slotOf Done R (upd G 0 (.main r (xs ++ (c, tgt, B) :: ys))) m) :
     (xs ++ (c, tgt, B) :: ys).filter (·.1 != c) = xs ++ ys := by
-  obtain ⟨_, _, h0, -, -, hn⟩ := hi.main
+  obtain ⟨_, _, _, h0, -, -, hn⟩ := hi.main
   rw [upd_self] at h0
   cases h0
   rw [List.map_append, List.map_cons] at hn

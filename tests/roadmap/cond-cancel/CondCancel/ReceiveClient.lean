@@ -232,7 +232,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     receive_wp F hFc io b rfl _, receiveU_wp F hFc io b rfl _,
     wp_ewaitRun (Lo := lo F io b) (prodOf := prodOf io) (ioEvent F) rfl io (gives_env F io b) _,
     wp_join (Lo := lo F io b) (prodOf := prodOf io), StructLo.BlkOk.freeable,
-    StructLo.BlkOk.of_blocks, joinedAll_of_threads, hsw, box_bytes, Out, hb]
+    StructLo.BlkOk.of_blocks, allConsumed_of_threads, hsw, box_bytes, Out, hb]
 
 /-! ## The results, for every `Io` -/
 
