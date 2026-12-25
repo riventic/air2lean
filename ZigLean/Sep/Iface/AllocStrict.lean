@@ -222,7 +222,8 @@ theorem FAllocInv.sink_start (σ : Placement) {bs : Array Byte} {k : Nat} (φ : 
   have h := ac_cast (sep_lift.mp (sep_assoc h)).2 (Q := ((known 1 A1 ⋆ bauth 1 bs.size .global Frac.one.half) ⋆
       (V ⋆ bclaim 0 0 32)) ⋆
     ((up (regionIn ⟨some 1, 0⟩ A1 bs.size .global (2 ^ k) bs) ⋆ (bshare 1 Frac.one.half bs.size ⋆
-      bclaim 1 0 bs.size)) ⋆ (vtR ⟨some 0, 0⟩ VTableFns.sink.toList ⋆ plain))) (by simp only [V, VTableFns.sinkBytes]; ac_rfl)
+      bclaim 1 0 bs.size)) ⋆ (vtR ⟨some 0, 0⟩ VTableFns.sink.toList ⋆ plain)))
+    (by simp only [V, VTableFns.sinkBytes]; ac_rfl)
   refine ac_cast (P := (FAllocInv.sink.strict bad).own ⋆
     ((FAllocInv.sink.strict bad).granted ⟨some 1, 0⟩ k φ bs ⋆
       ((emp ⋆ vtR ⟨some 0, 0⟩ VTableFns.sink.toList) ⋆ plain))) ?_
