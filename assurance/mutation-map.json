@@ -6803,6 +6803,31 @@
           "category": "other"
         },
         {
+          "name": "true-checks-not-composed",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "true-checks-rest-unchecked",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "true-checks-zero-unchecked",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "cast-any-type",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "bool-ops-any-vector",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "fold-other-index",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
