@@ -225,10 +225,8 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rP rK : Res} {c : BlockId}
   · rw [hm]; simp [hsz]
 
 /-- **`main`'s join call** consumes the child's handle; nobody's part changes. -/
-theorem inv_call {G : ThreadId → Gh} {m : Mem} {rP : Res} {rec : ThreadRec}
-    (hi : Inv G m) (hg : G 0 = .main true rP) (hr : m.threads[1]? = some rec) :
-    Inv (upd G 0 (.main true rP)) (m.claimed 1 rec) := by
-  rw [← hg, upd_same]
+theorem inv_call {G : ThreadId → Gh} {m : Mem} {rec : ThreadRec} (hi : Inv G m)
+    (hr : m.threads[1]? = some rec) : Inv G (m.claimed 1 rec) := by
   have he : ownOf G (m.claimed 1 rec) = ownOf G m := by
     funext u; unfold ownOf; rw [joinedB_claimed hr]
   obtain ⟨rO, ho⟩ := hi.own
@@ -246,9 +244,9 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     (h : ∀ k G₁ m' (c : BlockId) (own : ThreadId → Res) (rO r : Res), n = k + 1 →
       FOwned (upd own 0 r) rO m' → m'.current = 0 → 0 < m'.threads.size →
       (KidA (some c) ⋆ (· = rP)) r → Q ((), s) G₁ m' k) :
-    proto.WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q (upd G 0 (.main true rP)) m n := by
+    proto.WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
-    ⟨_, inv_call hi (upd_self _ _ _) hr, fun G₁ m₁ hg hi₁ => ⟨nofun, fun ⟨c, rK, hK⟩ m' hj => ?_⟩⟩
+    ⟨_, inv_call hi hr, fun G₁ m₁ hg hi₁ => ⟨nofun, fun ⟨c, rK, hK⟩ m' hj => ?_⟩⟩
   obtain ⟨c, rO, r, ho, hc, hsz, hq⟩ := inv_join hi₁ hg hK hj
   exact h k G₁ m' c _ rO r hk ho hc hsz hq
 

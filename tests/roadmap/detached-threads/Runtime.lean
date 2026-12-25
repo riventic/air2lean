@@ -127,8 +127,10 @@ def classify : Option (Except Error (Nat × Mem)) → Out
 first option afterwards. Choice 0 is `main`'s first turn, the only option. -/
 def pick (cs : List Nat) : Nat → Nat := fun i => cs.getD i 0
 
-/-- The outcome of `main` under `pick cs`, and the number of options at each choice. -/
-def trace (main : ConcM Tgt Nat) (cs : List Nat) : Out × List Nat :=
+/-- The outcome of `main` under `pick cs`, and the number of options at each choice. Irreducible for
+the elaborator only: the kernel evaluates it, and a theorem that a mutant refutes (`mutations.py`)
+reports at once instead of `decide`'s diagnosis evaluating the run again in `whnf` (above 12 GB). -/
+@[irreducible] def trace (main : ConcM Tgt Nat) (cs : List Nat) : Out × List Nat :=
   let r := Sched.runTrace ⟨.any, .available⟩ dispatch 30 (pick cs) main {}
   (classify r.1, r.2.toList)
 
