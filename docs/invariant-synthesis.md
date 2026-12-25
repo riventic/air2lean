@@ -1312,7 +1312,8 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
    inside the mutant's theorems;
 4. applies each negative control of the client's specification
    (`loop-tactics/lists/spec-controls.json`: the node by the offsets of the other layout, the item
-   of another type) and requires a failure inside every theorem that the control names.
+   of another type, the grant by the size or the alignment of the smaller node) and requires a
+   failure inside every theorem that the control names.
 
 | Client | First translation | Variants |
 |---|---|---|
@@ -1324,11 +1325,13 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 | `tests/roadmap/loop-tactics/sweep` (`SweepSpec.lean`, `Proof.lean`, 11 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/retry` (`RetrySpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/consume` (`ConsumeSpec.lean`, `Proof.lean`, 10 mutants) | Zig 0.17.1 | 0.16.0 |
-| the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout` |
+| the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `Client.lean`, `Container.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout`, `wide`; `Container.lean` not for 0.15.2 and 0.14.1, whose `append` has a file of its own |
 
 The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other
 order (`tests/roadmap/loop-tactics/lists/permuted/lists.zig`; the check requires that the two
-sources differ in nothing else). `keep`'s is made the same way (`keep/permuted/keep.zig`).
+sources differ in nothing else). `keep`'s is made the same way (`keep/permuted/keep.zig`). `wide`
+adds one field to `Node` (`lists/wide/lists.zig`; the check requires that the sources differ in that
+field alone).
 
 A fixture with a library of its own keeps one translation and its `Inv.lean`, and its `check.sh`
 translates each other export and generates the invariant again
@@ -1372,7 +1375,8 @@ What was measured (2026-11-26):
   ⋆ X p`. A node layout that owns no field at offset 0 (`reverse`'s: `next` at 8 and an abstract
   rest) states `⟪0 ≤ p.off⟫`, which the projection to `next` needs. The specifications follow it
   too: they name the struct and its fields, not offsets.
-  - `ptsFields p ({ val := v, next := q } : Node)` (`ZigLean/Sep/Mem/Struct.lean`) owns the fields
+  - `ptsFields p (nodeOf v q)` (`ZigLean/Sep/Mem/Struct.lean`), for the struct value `nodeOf v q`
+    with the item `v` and the next pointer `q`, owns the fields
     of a value of any translated struct (`Enc.record`), each at its offset and its type's
     alignment. `Linked.node` is that and the owner's rest `X p`. Padding belongs to `X`.
   - `FAllocInv.grantedAs` and `FAllocInv.fieldsRest` (`ZigLean/Sep/Alloc/GrantFields.lean`) are an
@@ -1390,6 +1394,14 @@ What was measured (2026-11-26):
   Until 2026-12 the specifications stated the first layout by offsets and were rejected here. That
   they still imply the old statements for the first layout is proved in
   `tests/roadmap/strength-log/ProofsLists.lean` (`Offsets`).
+* **Another size and alignment** (`wide`: `Node` with a field `mark: u128 = 0`, 32 bytes at alignment
+  16 where the first translation has 16 at 8). The statements about the node's grant name its size and
+  the log2 of its alignment by the type, `Enc.size Node` and `Enc.log2Align Node`
+  (`ZigLean/Sep/Alloc/GrantFields.lean`), which `fsym` evaluates. For the first translation they are
+  the earlier statements with 16 and 3 by definition (`ProofsLists.lean`). A field that the program
+  does not name holds its default in the specification (`nodeOf`). That is right for a field whose
+  Zig default is the default of its translated type (0, `false`, `null`); with another Zig default the
+  proof of `push` fails, and a program that uses the field needs a specification that names it.
 * **Names from the translation in hand-written statements.** `sum_loop_exact` (and
   `Bounded.lean`) name `sum.loop6`, `sum.again6` and `.br5`; `freeAll_done` names
   `freeAll.loop5.done`; a mutant names its definition (`down.loop5.inv`). The numbers are AIR

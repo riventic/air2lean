@@ -138,6 +138,15 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "cwd": "repo",
       "closure": ["lists.push", "lists.reverse", "lists.freeAll", "lists.sum", "lists.evens"]
+    },
+    {
+      "out": "lists/variants/wide/air",
+      "source": "lists/wide/lists.zig",
+      "filter": "lists.,mem.,math.,array_list.,debug.assert,debug.SafetyLock",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo",
+      "closure": ["lists.push", "lists.reverse", "lists.freeAll", "lists.sum", "lists.evens"]
     }
   ]
 }

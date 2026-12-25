@@ -29,8 +29,9 @@ variant (default: all of the client):
   the control's `in`.
 
 A variant with a source of its own (`source`: permuted struct fields) must differ from the
-client's source only in the field order of the declaration it names (a regular expression);
-`--same-but` checks that for a fixture that builds its variant itself.
+client's source only in the field order of the declaration it names (a regular expression) and in
+the fields that `added` lists for the variant; `--same-but` checks the order alone for a fixture
+that builds its variant itself.
 
 Needs a built translator (lake build air2lean); builds the generator and the library modules it
 needs itself; no Zig compiler. Lean runs unguarded: run it under scripts/build-guard.py.
@@ -55,8 +56,10 @@ import lean_overlay  # noqa: E402
 LOOPS = 'tests/roadmap/loop-tactics'
 # root: the fixture root of the first translation (the key of scripts/invgen.py VARIANTS);
 # files: the hand-written files, relative to the repository; mutants: the seeded mutants;
+# only: the variants of a file that is not checked against all of them;
 # controls: the negative controls of the specification;
-# source: the program, and the declaration in which a variant's own source may differ.
+# source: the program, and the declaration in which a variant's own source may differ;
+# added: by variant, the fields that its source adds to the declaration, each with a default value.
 CLIENTS = {
     'counted': {'root': f'{LOOPS}/counted', 'files': [f'{LOOPS}/counted/Proof.lean'],
                 'mutants': f'{LOOPS}/counted/mutants.json'},
@@ -77,15 +80,19 @@ CLIENTS = {
                 'mutants': f'{LOOPS}/consume/mutants.json'},
     'lists': {'root': '.', 'mutants': f'{LOOPS}/lists/mutants.json',
               'files': ['Proofs/Lists/Linked.lean', 'Proofs/Lists/Alloc.lean', 'Proofs/Lists/Bounded.lean',
-                        f'{LOOPS}/Queue.lean'],
+                        'Proofs/Lists/Client.lean', 'Proofs/Lists/Container.lean', f'{LOOPS}/Queue.lean'],
+              # `append` of the older versions has another name or another growth call, stated per
+              # version (Proofs/Lists/GrowthCases.lean, AppendCases.lean, ContainerCases.lean).
+              'only': {'Proofs/Lists/Container.lean': ['0.16.0', 'permuted', 'layout', 'wide']},
               'source': ('examples/lists/lists.zig', r'pub const Node = (?:extern )?struct \{.*?\n\};\n'),
+              'added': {'wide': ['mark: u128 = 0']},
               'controls': f'{LOOPS}/lists/spec-controls.json'},
 }
 
 
-def same_but(source, variant, declaration):
+def same_but(source, variant, declaration, added=()):
     """Why the variant's source is not `source` with only the fields of the declarations matched by
-    `declaration` in another order, or None."""
+    `declaration` in another order and the fields `added` to each, or None."""
     texts = [(ROOT / p).read_text() for p in (source, variant)]
     found = [re.findall(declaration, t, re.S) for t in texts]
     if not found[0] or len(found[0]) != len(found[1]):
@@ -98,8 +105,8 @@ def same_but(source, variant, declaration):
             return f'{variant} is {source}: its declaration {old!r} is not changed'
         fields = [sorted(re.split(r'[,\n]\s*', re.search(r'\{\s*(.*?)\s*(?:\}|$)', d, re.S).group(1)))
                   for d in (old, new)]
-        if fields[0] != fields[1]:
-            return f'{variant}: the fields of a declaration are not those of {source}'
+        if sorted([*fields[0], *added]) != fields[1]:
+            return f"{variant}: the fields of a declaration are not {' and '.join(['those of ' + source, *added])}"
     return None
 
 
@@ -171,7 +178,8 @@ def check(name, client, vroot, work):
     # A variant that is not another Zig version's translation has a source of its own.
     if not variant[0].isdigit():
         source, declaration = client['source']
-        error = same_but(source, (Path(vroot).parent.parent / variant / Path(source).name).as_posix(), declaration)
+        error = same_but(source, (Path(vroot).parent.parent / variant / Path(source).name).as_posix(), declaration,
+                         client.get('added', {}).get(variant, ()))
         if error:
             return [error]
     # The variant's modules in front of the first translation's (a fixture's own root, or the
@@ -180,6 +188,8 @@ def check(name, client, vroot, work):
                                    work / 'olean')
     try:
         for file in client['files']:
+            if variant not in client.get('only', {}).get(file, [variant]):
+                continue
             overlay.check(file, client['root'])
             print(f'{name}/{variant}: {file} checked against the retranslation, unchanged', flush=True)
     except lean_overlay.Failed as error:
