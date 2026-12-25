@@ -379,11 +379,13 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
   let slotCalls ← fns.mapM fun b =>
     return (← calls.get).foldl (init := (none : Option Indirect)) fun best c =>
       if c.arms.any (·.block == b) && best.all (·.arms.size < c.arms.size) then some c else best
+  -- (`alloc` tells every reading from the others; without its walk a counter would pass as a forwarder)
+  if slotCalls[0]!.isNone then
+    throwError "the module calls no `alloc` through its function type: no walk decides the words"
   -- the module's allocators, for the child's contract
   let ext := if env.contains (ns ++ `Ext) then "[Ext] " else ""
   let tuple (slot : Name) := match slot with
-    | `alloc => "a.1 a.2.1 ⟨BitVec.ofNat 6 a.2.2.1⟩ a.2.2.2"
-    | `free => "a.1 a.2.1 ⟨BitVec.ofNat 6 a.2.2.1⟩ a.2.2.2"
+    | `alloc | `free => "a.1 a.2.1 ⟨BitVec.ofNat 6 a.2.2.1⟩ a.2.2.2"
     | _ => "a.1 a.2.1 ⟨BitVec.ofNat 6 a.2.2.1⟩ a.2.2.2.1 a.2.2.2.2"
   let mut tables := #[]
   let mut envs := #[]
@@ -398,10 +400,11 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
     env := \{ {", ".intercalate envs.toList} }\n"
   -- the definitions of a reading
   let at' (off : Nat) := if off == 0 then "ctx" else s!"(ctx.add {off})"
-  let binder (w : Word) : MetaM String := return s!"(w{w.off} : {← ppExpr w.ty}) "
   let others (r : Roles) := words.filter fun w => r.count?.all (·.off != w.off)
   -- (the limit first, then the others by offset)
   let params (r : Roles) := (r.limit?.toArray ++ (others r).filter fun w => r.limit?.all (·.off != w.off))
+  let binders (r : Roles) : MetaM String :=
+    return String.join (← (params r).mapM fun w => return s!"(w{w.off} : {← ppExpr w.ty}) ").toList
   let args (r : Roles) := String.join ((params r).toList.map fun w => s!" w{w.off}")
   let limit (r : Roles) := (r.limit?.map fun w => s!"w{w.off}.toNat").getD "(2 ^ 64 - 1)"
   let describe (w : Word) := s!"`{w.field}` at {w.off}"
@@ -412,7 +415,7 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
       leaves := leaves.push (w.off, if r.count?.any (·.off == w.off) then "u" else s!"w{w.off}")
     for (off, v) in leaves.qsort (·.1 < ·.1) do
       cells := cells.push s!"up (pts {at' off} {Nat.gcd h.align off} {v})"
-    let ws := String.join (← (params r).mapM binder).toList
+    let ws ← binders r
     let pinned := if (params r).isEmpty then "" else
       s!" No entry changes {", ".intercalate ((params r).map fun w => s!"`w{w.off}` ({describe w})").toList}."
     let mem (u doc : String) := s!"/-- The memory of the `{n}` at `ctx` over the child `CI`{doc}.{pinned} -/\n\
@@ -437,7 +440,7 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
   -- the walk of an entry of a reading, from every count `c`; a wrapper that only forwards has the child's
   -- contract next to its own resources (`Zig.CAllocSpec.holding_of`)
   let walk (r : Roles) (what : Name) : MetaM Unit := do
-    let ws := String.join (← (params r).mapM binder).toList
+    let ws ← binders r
     let count := r.count?.isSome
     let I (P : String) := if count then s!"({n}.invAt CI ctx{args r} γ fun u => {P})" else "CI.toFAllocInv"
     let held := if count then "plain" else s!"(({n}.mem CI ctx{args r} ⋆ Zig.vtR CI.vtp CI.fns.toList) ⋆ plain)"
@@ -445,11 +448,11 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
     let vars := s!"{ext}(CI : Zig.ChildAlloc) (h : Zig.CAllocSpec (Zig.CVTable.dispatch {n}.tables CI.fns) CI.cctx \
       CI.toFAllocInv)\n    (ctx : Zig.Ptr) {ws}(γ c : Nat) "
     -- the child's contract at a request, whose `fits` a counting wrapper has for a size within its limit
-    let rule (size : String) (e : String) := if count then
-        s!"fun (h0 : {size}.toNat ≤ {limit r}) => Zig.CAllocSpec.{e.replace "hfit" "(hfit h0)"}"
-      else s!"Zig.CAllocSpec.{e}"
+    let rule (size : String) (e : String → String) := if count then
+        s!"fun (h0 : {size}.toNat ≤ {limit r}) => Zig.CAllocSpec.{e "(hfit h0)"}"
+      else s!"Zig.CAllocSpec.{e "hfit"}"
     let al := "⟨BitVec.ofNat 6 k⟩"
-    let grant := s!"(φ : Zig.Frac) (bs : Array Zig.Byte)"
+    let grant := "(φ : Zig.Frac) (bs : Array Zig.Byte)"
     let granted := s!"({c}.own ⋆ {c}.granted s.ptr k φ bs) ⋆ {held}"
     if what == `creation then
       let m := s!"{n}.mem CI ctx{args r}{if count then " 0" else ""}"
@@ -465,7 +468,7 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
           s!"ctx len {al} ra",
           s!"(fun r => match r with\n      | none => {c}.allocPost len.toNat k φ none ⋆ {held}\n      \
             | some p => {I "u = c + len.toNat"}.allocPost len.toNat k φ (some p) ⋆ {held})",
-          rule "len" "alloc h len k ra φ hl hk hfit")
+          rule "len" (s!"alloc h len k ra φ hl hk {·}"))
       | `resize => (s!"(s : Zig.Slice) (k : Nat) (n ra : BitVec 64) (A S : Nat) (K : Zig.BlockKind) (q q' φ : Zig.Frac)\n    \
             (tl : Array Zig.Byte) (hk : k < 64) (hn : 0 < n.toNat) (hfit : {c}.fits n.toNat k) (hpos : 0 < s.len.toNat)\n    \
             (hq : q'.val ≤ q.val) (hqq : n.toNat < s.len.toNat → q' = q) :\n    \
@@ -474,13 +477,13 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
           s!"ctx s {al} n ra",
           s!"(fun r => {I "u = if r then c - s.len.toNat + n.toNat else c"}.rresizePost s.ptr k s.len.toNat n.toNat\n      \
             A S K q q' φ tl r ⋆ {held})",
-          rule "n" "resize h s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq")
+          rule "n" (s!"resize h s k n ra A S K q q' φ tl hk hn {·} hpos hq hqq"))
       | `remap => (s!"(s : Zig.Slice) (k : Nat) (n ra : BitVec 64) {grant} (hk : k < 64) (hn : 0 < n.toNat)\n    \
             (hfit : {c}.fits n.toNat k) (hlen : s.len.toNat = bs.size) (hpos : 0 < bs.size) :\n    Zig.CTriple (Tgt := Tgt) ({granted})",
           s!"ctx s {al} n ra",
           s!"(fun r => match r with\n      | none => {c}.remapPost s.ptr k φ bs n.toNat none ⋆ {held}\n      \
             | some p => {I "u = c - bs.size + n.toNat"}.remapPost s.ptr k φ bs n.toNat (some p) ⋆ {held})",
-          rule "n" "remap h s k n ra φ bs hk hn hfit hlen hpos")
+          rule "n" (s!"remap h s k n ra φ bs hk hn {·} hlen hpos"))
       | _ => (s!"(s : Zig.Slice) (k : Nat) (ra : BitVec 64) {grant} (hk : k < 64) (hlen : s.len.toNat = bs.size)\n    \
             (hpos : 0 < bs.size) :\n    Zig.CTriple (Tgt := Tgt) ({granted})",
           s!"ctx s {al} ra",

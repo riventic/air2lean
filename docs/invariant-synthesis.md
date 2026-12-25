@@ -1414,7 +1414,7 @@ every reading in the record: an entry changes a second word (a peak of the count
 limit that is raised without a check (`used += len` panics once the grants' lengths pass `maxInt(usize)`,
 which the child's contract does not exclude). The entries have to be concurrent functions, so the module is
 translated with the allocator interface open. An entry whose function type no call of the module uses is not
-walked.
+walked; without a call of `alloc`, which tells the readings apart, the state gets no invariant.
 
 Clients: `tests/roadmap/alloc-budget` (`Budget`, a count within a limit) and `tests/roadmap/alloc-wrappers`
 (another layout with more words, a count without a limit, a forwarder, and a peak that gets no invariant).
