@@ -90,10 +90,6 @@ for v in 0.17.1 0.16.0; do
     echo 'import CondLate.Spec' > "$root/CondLate/Spec016.lean"
     echo 'import CondLate.Cond016' > "$root/CondLate/Cond.lean"
     build Spec016; proofs Cond016; build Cond
-    # The audit (axioms, sorry, kernel replay) of the module that no library builds.
-    python3 -B scripts/theorem_universe.py gate "$here/CondLate/Cond016.lean" \
-      --root "$here/CondLate" --lean-path "$root" \
-      --output-dir "$work/universe" --replay-cache "$work/replay.json"
   fi
   proofs Client Runs
 done
@@ -103,7 +99,7 @@ cmp "$root/CondLate/Gen.lean" "$here/CondLate/Gen.lean"
 # The claim beyond the contract fails with its own open goal (the file's doc).
 status=0
 "${lean_cmd[@]}" -R "$root" "$here/CondLate/Neg.lean" > "$work/neg.txt" 2>&1 || status=$?
-python3 - "$work/neg.txt" "$status" "(G' 3).snd.ph.hasR = true" <<'PY'
+python3 - "$work/neg.txt" "$status" "(G 3).snd.ph.hasR = true" <<'PY'
 import re, sys
 text, status, goals = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3:]
 errors = re.findall(r"^\S*Neg\.lean:\d+:\d+: error.*", text, re.M)

@@ -2763,6 +2763,14 @@
           "anchor": "theorem next_early"
         },
         {
+          "path": "tests/roadmap/cond-late/CondLate/Neg.lean",
+          "anchor": "theorem wait_once"
+        },
+        {
+          "path": "tests/roadmap/cond-late/CondLate/Runs.lean",
+          "anchor": "theorem early_run"
+        },
+        {
           "path": "tests/roadmap/event-timed/EventTimed/Neg.lean",
           "anchor": "theorem timeout_not_set"
         },
@@ -3080,6 +3088,26 @@
         {
           "name": "event-timeout-client-goes-on",
           "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "condition-box-before-join",
+          "path": "tests/roadmap/cond-late/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "condition-signal-dropped",
+          "path": "tests/roadmap/cond-late/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "condition-wait-not-looped",
+          "path": "tests/roadmap/cond-late/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "condition-event-not-set",
+          "path": "tests/roadmap/cond-late/mutations.py",
           "category": "invariant-transfer"
         }
       ]

@@ -11,11 +11,11 @@ those of the event (0 `unset`, 1 `waiting`, 2 `is_set`).
 
 * `hand_env`: the start memory has the environment that the client's results ask for, so their premise is
   satisfiable; `hand_safe` is the result for this memory.
-* `both_run`: the bystander sleeps at the event, then `main` sleeps at the condition, and the producer's
-  signal wakes `main`.
-* `first_run`: the producer ends before `main` looks at `ready`, so `main` does not wait.
-* `early_run`: a client that reads the seed before it joins the helper has a data race with it. That is a
-  `Box` made before the join that it depends on.
+* `both_run`: the bystander is a waiter of the event and `main` one of the condition. The producer's signal
+  ends `main`'s wait.
+* `first_run`: `ready` is true when `main` first looks at it, so `main` does not wait. The bystander does.
+* `early_run`: a client that reads the seed for its `Box` before it joins the helper has a data race with
+  it; after the join it reads 3 (`joined_run`).
 -/
 
 namespace CondLate.Runs
@@ -96,16 +96,49 @@ def outcome (r : Result (Except ErrName (BitVec 32) × Mem)) :
       (writes m 4).map (fun n => (n % 65536, n / 65536)), writes m 12)
   | _ => none
 
-/-- A client that reads the seed before it joins the helper. -/
-def lateEarly [Ext] : ConcM Tgt (Except ErrName (BitVec 32)) := do
+/-- The run ends in the model's error for an access that it does not allow. -/
+def isIllegal {α : Type} (r : Result α) : Bool :=
+  match r.run with
+  | some (.error .illegal) => true
+  | _ => false
+
+/-- `main` up to its read of the seed: a wrong client that reads before the join (`early`), or `late`. -/
+def seedOnly [Ext] (early : Bool) : ConcM Tgt (Except ErrName (BitVec 32)) := do
   let seed ← ConcM.liftMem (allocStack 4 4)
   ConcM.liftMem (store (α := BitVec 32) 4 seed 0)
   match ← ConcM.sync (.spawn (Tgt.helper seed)) with
   | .error e => pure (.error e)
   | .ok h =>
-    let v ← ConcM.liftMem (load (BitVec 32) 4 seed)
+    let v ← if early then ConcM.liftMem (load (BitVec 32) 4 seed) else pure 0
     let _ ← ConcM.sync (Tgt := Tgt) (.join h)
+    let v ← if early then pure v else ConcM.liftMem (load (BitVec 32) 4 seed)
     ConcM.liftMem (free seed)
     pure (.ok v)
+
+attribute [local zig_run] handCall run seedOnly
+
+/-- **The bystander and `main` both wait**. -/
+theorem both_run : letI := handExt
+    outcome (run (late io) []) = some (.ok 7, [(0, 0), (1, 0), (1, 1), (0, 0)], [0, 1, 2]) := by
+  iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+/-- **`main` does not wait**: the producer was first. -/
+theorem first_run : letI := handExt
+    outcome (run (late io) [0, 0, 0, 0, 1, 0, 2, 1, 0, 2]) = some (.ok 7, [(0, 0)], [0, 1, 2]) := by
+  iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+/-- **A read of the seed before the join is a data race**, which the model stops as `illegal`. -/
+theorem early_run : letI := handExt
+    isIllegal (run (seedOnly true) []) = true := by
+  iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+/-- After the join the same read gives the helper's value. -/
+theorem joined_run : letI := handExt
+    outcome (run (seedOnly false) []) = some (.ok 3, [], []) := by
+  iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
 
 end CondLate.Runs

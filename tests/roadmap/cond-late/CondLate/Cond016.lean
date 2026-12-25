@@ -1,4 +1,5 @@
 import CondLate.Spec016
+import ZigLean.Sep.Sync.StructRest
 
 /-!
 # std's `Io.Condition`, over every `std.Io`: Zig 0.16.0
