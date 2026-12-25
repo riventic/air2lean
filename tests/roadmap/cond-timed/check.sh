@@ -89,6 +89,8 @@ LEAN
     instances CondCases "$v"; instances EventCases "$v"; instances DeadlineTimed
     echo 'end CondTimed.Spec'
   } > "$root/CondTimed/Base.lean"
+  # Base is made here, so the build of the fixture's own files above does not see its imports.
+  python3 -B scripts/lean-deps.py --build "$root/CondTimed/Base.lean"
   build Gen; build Base
   proofs Spec Client Runs
   # Base is made here, so Spec and Client are no modules of the fixture's library: their audit (axioms,
