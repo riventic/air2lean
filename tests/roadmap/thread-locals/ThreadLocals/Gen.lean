@@ -29,8 +29,8 @@ structure Thread_SpawnConfig where
   -- 0: thread_locals.counter (threadlocal: the main thread's instance)
   (Zig.Enc.encode ((7 : BitVec 32) : BitVec 32), 4, .global)]
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. The main thread's instance of a `threadlocal` global is its block (its TLS key). The program reads arbitrary words: query `k` of a run answers `arbitrary[k]` (`Mem.arbitrary`). -/
-def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem := { (Zig.Mem.ofGlobals σ globals0).mainTls #[0] with arbitrary }
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The main thread's instance of a `threadlocal` global is its block (its TLS key). -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := (Zig.Mem.ofGlobals σ globals0).mainTls #[0]
 
 /-- The `threadlocal` globals: key, initial bytes and alignment. A spawned thread makes its own instance of each from these (`Zig.ConcM.tlsThread`). -/
 def tlsInit : List (Zig.BlockId × Array Zig.Byte × Nat) := [
