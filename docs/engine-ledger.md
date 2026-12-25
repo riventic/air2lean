@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 283 rows, 51 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 285 rows, 49 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -67,12 +67,10 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
-| [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidO`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy` and `pass`, and prove `loop31_ct` by one `fsym`. |
-| [node-grant-at-return](#row-node-grant-at-return) | the grant that `alloc` returns is not planned by the node updates | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean` | Register `node_push_alloc`, delete `Taken`, `taken_grant`, `PartT`, `partT_part`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`, and state the exits by the generated `loop31.post`. |
-| [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean` | Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`. |
+| [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
-| [match-on-pair-component](#row-match-on-pair-component) | A match of the state on a component of the returned pair is not split | P09 (review of #1465, claude/p09-items) | `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean` | In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split. |
+| [match-on-pair-component](#row-match-on-pair-component) | A match of the state on a component of the returned pair is not split | P09 (review of #1465, claude/p09-items) | `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean` | In `loop78_ct` the hand split (the `refine` and the cases `br77`, `br68`) after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` becomes `fsym [hw]` and its two facts about `node.cap` (`cap_left` for the node left, `rfl` for the empty list); checked for the three modules on a scratch merge with claude/p09-retain. |
 | [publish-pointer-word](#row-publish-pointer-word) | No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it | M01 lane G4a2 (2026-12-25) | `Proofs/Atomics/PtrPublish.lean` | Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected. |
 | [p09-host-call-loops](#row-p09-host-call-loops) | No generator family covers a loop that fills a buffer by a call's result, nor a loop that repeats a host call only at an answer that the host's model never gives | E03 WP7 (branch claude/e03-io-instances, 2026-12-25) | `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean` | Delete the hand-written `@[fsym_inv]` definitions `posix_write.loop9.*` (StdWriteSpec.lean), `posix_read.loop9.*` and `fs_File_readAll.loop5.*` (FileClose/) and `posix_read.loop13.*` (ReadClose/), generate them into each translation's `Inv.lean` (scripts/invgen.py), and re-instance the other translations' files (`scripts/fixtures.py instance`). |
 
@@ -310,8 +308,12 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out |
 | [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item |
 | [drop-after-equation-match](#row-drop-after-equation-match) | An atom is not dropped after another one matched up to an equation |
+| [node-grant-at-return](#row-node-grant-at-return) | the grant that `alloc` returns is not planned by the node updates |
+| [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group |
 | [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return |
 | [item-read-ranks-after-free-atom](#row-item-read-ranks-after-free-atom) | An item of a literal vector under an unknown bound is matched after an atom that fits every item |
+| [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
+| [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 
 ## Shared mechanisms
 
@@ -3175,39 +3177,35 @@ Deletion plan: Deleted: the bound argument of `swept`'s handled items (`firstIte
 
 Status: **open**. Requester: P09 (retry loop, claude/p09-alloc-loop).
 
-Progress: 
+Progress: Engine part done (#1489): `joinWalk` walks the rest of a program once from the common state of the paths (atoms by head and address, differing values as variables, common facts), and keeps what each path knows as one case of `Paths`, used where the common state is not enough (docs/proof-automation.md, Joins of paths). Reproducer (SepAuto/Joins.lean, FTotalTriple, FTriple, CTriple, FTTotalTriple): n = 2: 1576 heartbeats, 4: 2782, 8: 5200, 16: 10096. Open: the client. No state of ArenaSpecFixed is deleted yet: the walk from `Searched` to the end of the give-back part (without `Placed` and `Roomy`, first node and end of the list fixed by hand) still exceeds 4000000 heartbeats, because paths around the `resize` call end with atoms that have no common form (one join keeps 2 of 3 walks, the one around it 2 of 2). `Upper`, `Taken` and `Pushed` are claude/fsym-grant-return's (#1482).
 
 Request: At `x >>= f` each path of `x` carries its own copy of the continuation `f`, so `n` conditionals in sequence cost `2 ^ n` walks of what follows, also when every path reaches the join with the same state. An inferred post (P09-E2) is `∃ b : Bool, if b then Q₁ else Q₂`, which splits again at the next step. Reproducer (word `*p`, `n` times `if b i then *p = *p`, each branch ending in the same `up (pts p 8 v)`): FTotalTriple (up (pts p 8 v)) (writes p b n) (fun _ => up (pts p 8 v)), with `writes p b (n + 1) = do if b n then let v ← Zig.load (BitVec 64) 8 p; Zig.store (α := BitVec 64) 8 p v; writes p b n`, by `repeat unfold writes; fsym`. Heartbeats (`trace.fsym.total`): n = 1: 1055, 2: 2325, 4: 10413, 6: 43709, 8: 179980, a factor of 2 per conditional. Client: the body of `heap_ArenaAllocator_alloc.loop31` (ArenaSpecFixed/Alloc.lean), five parts in sequence with several paths each. Without the states between the parts, one `fsym` walk of that body does not finish in 40000000 heartbeats (about 45 minutes on p0); with them the 12 walks of Alloc.lean take 3230385 heartbeats together, the largest 549459. Wanted: where a branch or an exit `match` ends and the program goes on, compute one post from the posts of the paths: the atoms that all paths have (up to the terms that differ, which become existentials with the facts that all paths prove), checked by one entailment per path, and walk `f` once from it; when the paths have no common state beyond a disjunction, keep today's walk per path. Then no state between parts is written down.
 
 Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean`
 
-Deletion plan: Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidO`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy` and `pass`, and prove `loop31_ct` by one `fsym`.
+Deletion plan: Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone.
 
 <a id="row-node-grant-at-return"></a>
 ### #node-grant-at-return the grant that `alloc` returns is not planned by the node updates
 
-Status: **open**. Requester: P09 (retry loop, claude/p09-alloc-loop).
+Status: **closed**. Requester: P09 (retry loop, claude/p09-alloc-loop).
 
-Progress: 
+Historical note: DONE (branch claude/fsym-grant-return, PR #1482). `readReturn` (ZigLean/Sep/Fsym/Auto.lean) reads the unknowns of a registered update off all atoms of the return's postcondition, not the key's alone: an atom that fits several is tried again once another has fixed unknowns (`unifyUnique`: the grant's region, one of two, by the pointer in its token), an atom by cases on an unknown (`NodeLayout.Used`) opens when that is known, and a word is also read as a view shows it (`viewedAs`: an atomic op's `apts` as the `wpts`). A plan matches the atom that names a record whole before one that names a field of it (`wholeUnknowns`: a node that a resize rebuilt). The key of an update may be an assertion defined over atoms, met as itself or as what it unfolds to (`headsBelow`, AutoAttr.lean), and a wanted region that a state region matches up to instances (`N.add ↑24`, `N.add 24`) is planned once. `node_push_alloc` (ZigLean/Sep/Inv/NodeBump.lean) is registered. Regressions (tests/roadmap/sep-auto/SepAuto/GrantReturn.lean): `ret_head`, `ret_head_atomic`, `ret_head_grown`, `ret_new`, `ret_keep`, and rejected: a misaligned block, a block before the index, an index word that does not cover the block. Client: `loop31_part` (ArenaSpecFixed/Alloc.lean) states its returns by `FAllocInv.allocPost`; its 12 walks take 4969153 heartbeats (3230385 before, next to the deleted lemmas). `gfrag` is an `@[fsym_atom]`: the updates that take a grant are not planned in a state without one.
 
 Request: At a return of a block of the head node, the state has `bumps L t (nd :: ns) γ e i` and the node's index word already holds the new index; the wanted post is `FAllocInv.allocPost` of `nodeInv` (the state again and the grant). `fsym` tries the registered `bumps_alloc` and plans it from the wanted `bumps` alone: it takes the buffer's start for the grant's pointer `p` and stops with `undetermined ?a` (the alignment), although the wanted region `regionIn p _ _ _ (2 ^ k) _` has both. Reproducer: the first part of `loop31` (ArenaSpecFixed/Alloc.lean, `case first`) with the exit `(.ret v, _) => (inv CI γ e ctx).allocPost n k φ v ⋆ plain` in place of `PartT`: both returns stop with `postcondition_not_proved`. Wanted: an update whose variables the wanted atom of its key does not determine takes them from the other wanted atoms of its result (here the region, the claim and the share of the grant). Then `node_push_alloc` can be registered too.
 
-Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`
-
-Deletion plan: Register `node_push_alloc`, delete `Taken`, `taken_grant`, `PartT`, `partT_part`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`, and state the exits by the generated `loop31.post`.
+Deletion plan: Deleted: `Taken`, `taken_grant`, `PartT`, `partT_part`, `MidO`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`.
 
 <a id="row-loop-step-group-body"></a>
 ### #loop-step-group-body the step of a registered loop does not unfold a body that is a member of a recursive group
 
-Status: **open**. Requester: P09 (retry loop, claude/p09-alloc-loop).
+Status: **closed**. Requester: P09 (retry loop, claude/p09-alloc-loop).
 
-Progress: 
+Historical note: DONE (branch claude/fsym-grant-return, PR #1482). The step of a registered loop opens a body that is a member of a recursive group once, by its unfold equation (`groupBody?`, ZigLean/Sep/Fsym/Auto.lean: `recEntryEquation?` for the loop's body alone, also below `StateT.run`); the mark is scoped to the step's path and dropped when the body is opened, so a call of the group in it, the body included, needs a contract. Regressions (tests/roadmap/sep-auto/SepAuto/LoopInv.lean, section "A body that is a member of a recursive group"): `nest_total`, `spin_ct`, and rejected: a call of the group without a contract, a wrong exit. Client: `alloc_ct` (ArenaSpecFixed/AllocCt.lean) walks `loop31`.
 
 Request: The walk of `heap_ArenaAllocator_alloc` finds the registered invariant of `loop31` and proves its entry (18149 heartbeats), and then stops at the step with `no_rule` at `StateT.run (heap_ArenaAllocator_alloc.loop31 …) s`: the body is a `partial_fixpoint` member, which `unfoldCmd` does not unfold, and `recEntryEquation?` opens one only below a recursive-group rule. Reproducer: `alloc_ct` (ArenaSpecFixed/AllocCt.lean) without `loop31_run` in the list. Wanted: at the step of a registered loop, open the body once by its unfold equation (`eq_def`); a call of the group in it still needs a contract.
 
-Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean`
-
-Deletion plan: Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`.
+Deletion plan: Deleted: `loop31_run` and `loop31_ct`. The states between the parts of the loop's body are row `join-state-from-paths`.
 
 <a id="row-signal-client-protocol-copies"></a>
 ### #signal-client-protocol-copies Two condition clients with one signalling producer have copies of one protocol proof
@@ -3251,13 +3249,13 @@ Deletion plan: Closes when `gatePair` has an `EventuallyReturnsUnder` theorem ov
 
 Status: **open**. Requester: P09 (review of #1465, claude/p09-items).
 
-Progress: 
+Progress: The engine part is done (claude/fsym-match-split); the row closes with the last workaround site. Where the plan of an `EUpd` fails, `matchLocal?` reads off the local that a stuck `match` of the state or the postcondition waits for: a variable, or any path of components of one (`r.1`, `r.2.1`, a structure's field, a tuple of such). `splitLocal` splits that local with the hypotheses that name it and plans each case; the split is kept only if every case has a plan. In a plan with unknowns (a frame) the local is noted (`noteLocal`) and the walk splits the whole goal on it, as on an `if`'s condition. A `match` on another term, on an unknown or on a literal is not split. Regressions: tests/roadmap/sep-auto/SepAuto/MatchSplit.lean, with the rejected statements.
 
 Request: **`closeEntail` splits a `match` of the state or the postcondition only if it matches on a variable.** A loop returns a pair (its exit and its locals), so every generated exit post says `match r.1 with …`, and the walk of a caller stops at `EUpd (… ⋆ match v.fst with …) (match v.fst with …)` with `v` a variable. Reproducer, with `inductive Ex | at (n : Nat) | done | other` and `c : MemM (Ex × Nat)`: from `h : FTotalTriple emp c (fun r => (match r.1 with | .at n => ⟪n < 3⟫ | .done => ⟪True⟫ | .other => ⟪False⟫) ⋆ up (pts p 4 0))`, the triple with the postcondition `match r.1 with | .at n => ⟪n < 4⟫ ⋆ up (pts p 4 0) | .done => up (pts p 4 0) | .other => ⟪False⟫` by `fsym [h]`. With `c : MemM Ex` and `match r with …` it closes, also with an existential in a branch or a catch-all branch. Wanted: a match on a component of a variable of a structure type splits that variable into its components first (then the exit is a variable, and the split that exists applies).
 
 Workaround sites: `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean`
 
-Deletion plan: In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split.
+Deletion plan: In `loop78_ct` the hand split (the `refine` and the cases `br77`, `br68`) after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` becomes `fsym [hw]` and its two facts about `node.cap` (`cap_left` for the node left, `rfl` for the empty list); checked for the three modules on a scratch merge with claude/p09-retain.
 
 <a id="row-publish-pointer-word"></a>
 ### #publish-pointer-word No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it
@@ -3293,3 +3291,23 @@ Request: (A) A fill family next to the offer family: the call is offered the res
 Workaround sites: `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean`
 
 Deletion plan: Delete the hand-written `@[fsym_inv]` definitions `posix_write.loop9.*` (StdWriteSpec.lean), `posix_read.loop9.*` and `fs_File_readAll.loop5.*` (FileClose/) and `posix_read.loop13.*` (ReadClose/), generate them into each translation's `Inv.lean` (scripts/invgen.py), and re-instance the other translations' files (`scripts/fixtures.py instance`).
+
+<a id="row-state-if-under-ex"></a>
+### #state-if-under-ex The branch of a state's `if` keeps definitions folded under its existentials
+
+Status: **closed**. Requester: P09 (the sweep, claude/p09-retain).
+
+Historical note: DONE (claude/fsym-match-split). `closeEntail` unfolds the branch that it takes of a state's `if` with `unfoldLeavesEx`, under its existentials, as the postcondition is (`instQ`); so does the entry of `fsym_entail`. Regressions: `if_under_ex`, `if_under_two_ex`, `ex_over_def` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean, with a rejected statement.
+
+Request: **`closeEntail` splits an assertion-level `if` of the state (Auto.lean, `swap`) and unfolds the branch with `unfoldLeaves`, which stops at an existential.** An atom below it that is a definition stays folded in the state, while the postcondition's is unfolded (`instQ`), so the two do not match. Reproducer, with `someCell p := ∃ v, up (pts p 4 v)`, `flagged p := ∃ b : Bool, ⟪b = b⟫ ⋆ someCell p` and `h : n = m`: `FTotalTriple (if n < 2 then flagged p else emp) (pure ()) (fun _ => if m < 2 then flagged p else emp)` leaves `EUpd (someCell p) (if m < 2 then flagged p else emp)`; with `someCell` unfolded in `flagged` it closes, and so does `flagged p` without the `if`s. Two fixes: `unfoldLeavesEx` in `swap`; or a registered update's result head stays folded in the postcondition as a caller's does (`updHeads`, which also skips library heads), so that `swept_next` closes `swept A' B j` without a split of `j < n`.
+
+Deletion plan: The generator's `openAll` (it wrote `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text. Checked on a scratch merge with claude/p09-retain: `ArenaSpec.Loop66` builds with `(Core.retained …).before (i61[i], i64[i]) gs[i].val` under `inBounds`.
+
+<a id="row-arith-fact-foreign-unknown"></a>
+### #arith-fact-foreign-unknown `omega`'s facts can hold an unknown of another metavariable context (a panic message)
+
+Status: **closed**. Requester: P09 (the sweep, claude/p09-retain).
+
+Historical note: DONE (claude/fsym-match-split). The step was `probe`: its cache returned a proof whose locals were in scope, though a restore had dropped an unknown that it names. `cachedFits` also asks that its unknowns are declared (`unknownsDeclared`), for the caches `probe`, `disch` and `hyp`; `arith` and `atomFacts` keep only proofs without unknowns. With it the reproducer has no panic message (six before) and rejects one cached proof, `probe`'s; the mutant is still rejected. Regression: the last section of tests/roadmap/sep-auto/SepAuto/MatchSplit.lean.
+
+Request: **`omegaFactsOn` (Auto.lean) runs `mkAppM` on a split term that names an unknown which the current metavariable context does not declare**: `PANIC at Lean.MetavarContext.getDecl … unknown metavariable`, reached by `tryUpd` → `closePre` → `closeEntail'` → `arithGoals` → `omegaFactsOn` → `mkAppM`. Seen only in a walk that fails: the panic returns a default, the walk goes on and reports its open goals, and the kernel checks every proof, so it is no soundness defect; but the message hides the real one, and a proof that needs the fact would be lost. Reproducer: the mutant `arena-retain-node-dropped` of tests/roadmap/alloc-arena/mutant.sh with `--messages FILE` (six such messages in `ArenaSpec.Loop66`; the same six without the change of #item-read-ranks-after-free-atom). Not known: which step keeps the unknown (`proveClosed`, the proof cache, tests for it with `mctx.decls.contains`).

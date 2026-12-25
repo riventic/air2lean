@@ -30,73 +30,19 @@ section Alloc
 
 variable (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr)
 
-/-- **The used nodes** from the head `u` with the ledger, and the caller's fee. One atom: a part that leaves the
-used list alone carries it; `upper_fold` closes it. -/
-@[fsym_atom] def Upper (φ : Frac) (u : Option Ptr) : FAssn :=
-  FAssn.ex fun cu : Nat => node.Used CI γ e cu u ⋆ epFee γ e φ
-
-theorem upper_fold {φ : Frac} {cu : Nat} {u : Option Ptr} :
-    EUpd (node.Used CI γ e cu u ⋆ epFee γ e φ) (Upper CI γ e φ u) := EUpd.of_imp fun _ h => ⟨cu, h⟩
-
-/-- **A whole node becomes the head and `p` is granted from it** (`node_push_alloc`), over `Upper`. -/
-theorem upper_push {φ q : Frac} {u : Option Ptr} {N p : Ptr} {A Sz sz a : Nat} {K : BlockKind} {i : BitVec 64}
-    {buf : Array Byte} (h0 : 0 ≤ N.off) (hal : (A + N.off.toNat) % 2 ^ 3 = 0) (hsz : sz % 2 = 0) (hb : buf.size = sz - 24)
-    (hpb : p.block = N.block) (hlo : N.off + 24 ≤ p.off) (hhi : p.off.toNat < N.off.toNat + 24 + i.toNat)
-    (hcap : 24 + i.toNat ≤ sz) (hpa : (A + p.off.toNat) % a = 0) :
-    EUpd (Upper CI γ e φ u ⋆ (up (regionIn (N.add 16) A Sz K 8 (Enc.encode u)) ⋆ (up (regionIn (N.add (24 : Nat)) A Sz K 1 buf) ⋆
-        (pshare N q (N.off.toNat + sz) CI.tag ⋆ (pclaim N N.off.toNat (N.off.toNat + sz) CI.tag ⋆
-          ((wpts N (BitVec.ofNat 64 sz) ⋆ wpts (N.add 8) i) ⋆ CI.ntok N sz 3 A Sz K q))))))
-      (FAssn.ex fun cu : Nat => node.Used CI γ e cu (some N) ⋆ FAssn.ex fun bs : Array Byte => FAssn.ex fun q' => FAssn.ex fun j =>
-        ⟪bs.size = N.off.toNat + 24 + i.toNat - p.off.toNat⟫ ⋆ (up (regionIn p A Sz K a bs) ⋆
-          (gfrag γ e j (p, bs.size, q', A, K, φ) ⋆ (pshare p q' (p.off.toNat + bs.size) (some (γ, e)) ⋆
-            pclaim p p.off.toNat (p.off.toNat + bs.size) (some (γ, e)))))) :=
-  EUpd.ex fun cu => ((EUpd.of_ac (by simp only; ac_rfl)).trans
-    (node_push_alloc (Y := node) (c := cu) h0 hal hsz hb hpb hlo hhi hcap hpa)).trans (EUpd.of_imp fun _ h => ⟨_, h⟩)
-
-/-- **`alloc`'s state at a return of a node that it has just pushed**: the node at `N` is the arena's head and `p` is
-the next `n` bytes of its buffer from an aligned index, which end at its index `i`. -/
-def Pushed (n k : Nat) (φ : Frac) (p : Ptr) : FAssn :=
-  FAssn.ex fun N : Ptr => FAssn.ex fun A : Nat => FAssn.ex fun Sz : Nat => FAssn.ex fun K : BlockKind => FAssn.ex fun sz : Nat =>
-    FAssn.ex fun q : Frac => FAssn.ex fun i : BitVec 64 => FAssn.ex fun buf : Array Byte => FAssn.ex fun u : Option Ptr =>
-      FAssn.ex fun f : Option Ptr => FAssn.ex fun cf : Nat =>
-        ⟪0 < n ∧ 0 ≤ N.off ∧ (A + N.off.toNat) % 2 ^ 3 = 0 ∧ sz % 2 = 0 ∧ buf.size = sz - 24 ∧ p.block = N.block ∧
-          N.off + 24 ≤ p.off ∧ p.off.toNat + n = N.off.toNat + 24 + i.toNat ∧ 24 + i.toNat ≤ sz ∧
-          (A + p.off.toNat) % 2 ^ k = 0⟫ ⋆
-        ((mem CI ctx (some N) f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ (node.ChainC CI f cf ⋆ plain))) ⋆
-          (Upper CI γ e φ u ⋆ (up (regionIn (N.add 16) A Sz K 8 (Enc.encode u)) ⋆ (up (regionIn (N.add (24 : Nat)) A Sz K 1 buf) ⋆
-            (pshare N q (N.off.toNat + sz) CI.tag ⋆ (pclaim N N.off.toNat (N.off.toNat + sz) CI.tag ⋆
-              ((wpts N (BitVec.ofNat 64 sz) ⋆ wpts (N.add 8) i) ⋆ CI.ntok N sz 3 A Sz K q)))))))
-
-/-- The bytes at `p` are a grant of the arena (`upper_push`). -/
-theorem pushed_grant {n k : Nat} {φ : Frac} {p : Ptr} :
-    EUpd (Pushed CI γ e ctx n k φ p) ((inv CI γ e ctx).allocPost n k φ (some p) ⋆ plain) := by
-  refine EUpd.exAll fun N => EUpd.exAll fun A => EUpd.exAll fun Sz => EUpd.exAll fun K => EUpd.exAll fun sz => EUpd.exAll fun q =>
-    EUpd.exAll fun i => EUpd.exAll fun buf => EUpd.exAll fun u => EUpd.exAll fun f => EUpd.exAll fun cf =>
-      EUpd.lift fun ⟨hn, h0, hal, hsz, hb, hpb, hlo, hend, hcap, hpa⟩ => ?_
-  refine (EUpd.frameL (upper_push CI γ e h0 hal hsz hb hpb hlo (by omega) hcap hpa)).trans (EUpd.of_imp fun _ h => ?_)
-  have h := sep_comm h
-  obtain ⟨cu, h⟩ := sep_ex.mp h
-  have ac : ∀ G B C D E V : FAssn, ((B ⋆ G) ⋆ (D ⋆ (E ⋆ (C ⋆ V)))) = (((D ⋆ (E ⋆ (B ⋆ C))) ⋆ G) ⋆ V) := by intros; ac_rfl
-  refine sep_mono_left (fun _ h => ?_) (of_eq (ac _ _ _ _ _ _) h)
-  refine sep_mono (fun _ h => ⟨cu, cf, some N, f, h⟩) (fun _ ⟨bs, q', j, h⟩ => ?_) h
-  obtain ⟨hs, h⟩ := sep_lift.mp h
-  have hs : bs.size = n := by omega
-  refine ⟨bs, sep_lift.mpr ⟨hs, A, Sz, K, q', sep_mono_right (fun _ => sep_mono_left fun _ h => ⟨j, h⟩) h⟩⟩
-
 /-- **`tryPushNode`** of a node at `N` whose link holds the head `u`: in one thread the head is still `u`, so it
 succeeds. It reads the node's header word and the head's, which tell that they are two nodes. -/
-theorem tryPush_ct (φ : Frac) (u f : Option Ptr) (N : Ptr) (v : BitVec 64) (A S : Nat) (K : BlockKind) :
-    CTriple (Tgt := Tgt) (mem CI ctx u f ⋆ (Upper CI γ e φ u ⋆ (wpts N v ⋆
+theorem tryPush_ct (cu : Nat) (u f : Option Ptr) (N : Ptr) (v : BitVec 64) (A S : Nat) (K : BlockKind) :
+    CTriple (Tgt := Tgt) (mem CI ctx u f ⋆ (node.Used CI γ e cu u ⋆ (wpts N v ⋆
         up (regionIn (N.add 16) A S K 8 (Enc.encode u))))) (heap_ArenaAllocator_tryPushNode ctx N)
-      (fun r => ⟪r = .success⟫ ⋆ (mem CI ctx (some N) f ⋆ (Upper CI γ e φ u ⋆ (wpts N v ⋆
+      (fun r => ⟪r = .success⟫ ⋆ (mem CI ctx (some N) f ⋆ (node.Used CI γ e cu u ⋆ (wpts N v ⋆
         up (regionIn (N.add 16) A S K 8 (Enc.encode u)))))) := by
   unfold heap_ArenaAllocator_tryPushNode
-  simp only [Upper]
   rcases u with _ | H <;> fsym
 
 /-- What the walk of the free list leaves alone: the child, the used nodes, the caller's fee. -/
 def Rest (φ : Frac) (u : Option Ptr) : FAssn :=
-  (CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ (Upper CI γ e φ u ⋆ plain)
+  (CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ ((FAssn.ex fun cu : Nat => node.Used CI γ e cu u ⋆ epFee γ e φ) ⋆ plain)
 
 /-- The arena with the list heads `u` and `f`, and the caller's fee. -/
 def At (φ : Frac) (u f : Option Ptr) : FAssn :=
@@ -112,31 +58,6 @@ def Part (nx : Option heap_ArenaAllocator_allocExit) (len k : Nat) (φ : Frac) :
     heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals → FAssn
   | (.ret v, _) => (inv CI γ e ctx).allocPost len k φ v ⋆ plain
   | (x, s) => ⟪nx = some x⟫ ⋆ Mid CI γ e ctx φ s
-
-/-- A failure leaves the arena as it was, and the fee. -/
-theorem at_none {n k : Nat} {φ : Frac} {r : Res}
-    (h : (FAssn.ex fun u : Option Ptr => FAssn.ex fun f : Option Ptr => At CI γ e ctx φ u f) r) :
-    ((inv CI γ e ctx).allocPost n k φ none ⋆ plain) r := by
-  obtain ⟨u, f, cf, h⟩ := h
-  have ac : ∀ M F C U V : FAssn, (M ⋆ (F ⋆ (C ⋆ (U ⋆ V)))) = (U ⋆ (M ⋆ (F ⋆ (C ⋆ V)))) := by intros; ac_rfl
-  obtain ⟨cu, h⟩ := sep_ex.mp (of_eq (ac _ _ _ _ _) h)
-  have ac : ∀ M F C U E V : FAssn, ((U ⋆ E) ⋆ (M ⋆ (F ⋆ (C ⋆ V)))) = (((M ⋆ (C ⋆ (U ⋆ F))) ⋆ E) ⋆ V) := by intros; ac_rfl
-  exact sep_mono_left (fun _ => sep_mono_left fun _ h => ⟨cu, cf, u, f, h⟩) (of_eq (ac _ _ _ _ _ _) h)
-
-/-- `Part`, where a returned block is told by the node that `alloc` has just pushed, and a failure by the arena. -/
-def PartP (nx : Option heap_ArenaAllocator_allocExit) (len k : Nat) (φ : Frac) :
-    heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals → FAssn
-  | (.ret (some p), _) => Pushed CI γ e ctx len k φ p
-  | (.ret none, _) => FAssn.ex fun u : Option Ptr => FAssn.ex fun f : Option Ptr => At CI γ e ctx φ u f
-  | r => Part CI γ e ctx nx len k φ r
-
-theorem partP_part {nx : Option heap_ArenaAllocator_allocExit} {len k : Nat} {φ : Frac}
-    (r : heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals) :
-    EUpd (PartP CI γ e ctx nx len k φ r) (Part CI γ e ctx nx len k φ r) := by
-  obtain ⟨x, s⟩ := r
-  cases x <;> try exact EUpd.of_imp fun _ h => h
-  rename_i v
-  cases v <;> first | exact pushed_grant CI γ e ctx | exact EUpd.of_imp fun _ => at_none CI γ e ctx
 
 end Alloc
 
