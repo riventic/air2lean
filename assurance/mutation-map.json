@@ -2991,14 +2991,30 @@
         {
           "path": "tests/roadmap/alloc-arena/AllocArena/Eval.lean",
           "anchor": "#guard first (arena_oom_free 8) dispatch (mem0 .fresh #[]) = \"fail Zig.Error.illegal\""
+        },
+        {
+          "path": "tests/roadmap/alloc-arena/Session/Eval.lean",
+          "anchor": "theorem stale_illegal"
+        },
+        {
+          "path": "tests/roadmap/alloc-arena/Session/Eval.lean",
+          "anchor": "theorem cross_free_stops"
+        },
+        {
+          "path": "tests/roadmap/alloc-arena/Session/Eval.lean",
+          "anchor": "theorem unclosed_leaks"
         }
       ],
       "mutants": [
         {"name": "fba-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
         {"name": "page-shrink-tail-kept-mapped", "path": "tests/roadmap/alloc-translated/mutant.sh", "category": "other"},
-        {"name": "arena-retain-node-dropped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
+        {"name": "arena-retain-node-dropped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "session-no-reset", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "session-no-deinit", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "session-oom-as-reply", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "session-sum-skips", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
       ],
-      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails)."
+      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails). The production-style client (session.zig): a read after the reset is illegal, a block of the arena given to another allocator stops that allocator's free, and without deinit the arena's page stays mapped (runs that the kernel computes); a session that does not reset, does not deinitialize, answers a request that ran out of memory, or sums a field without its first byte has no proof (Session.Spec, Session.Copies)."
     },
     "M02": {
       "categories": [

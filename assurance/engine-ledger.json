@@ -2804,6 +2804,18 @@
    "request": "`solveSides` keeps the first candidate's leftover goal when every provider candidate of a side goal leaves an arithmetic one. When the facts refute that goal, the contract counts as refuted (`refutedSide`) and the callee is unfolded, before `moreFacts` adds the atoms' facts with which a later candidate closes. Seen in the arena's `alloc`: `alignedIndex_spec` needs `Reaches b m P` with `p.off + i ≤ m`; the candidate from `Live.wpts` of the node's size word gives `24 + i ≤ 16`, the one from `Reaches.bumps` holds only with the head's facts. The unfolded alignment term then stays in the context and each later side goal costs 20k to 180k heartbeats. Reproducer: replace `alignedIndex_head` by `alignedIndex_spec` in the `first` walk of `loop31_ct`. Wanted: try the next candidate when the leftover is refuted, and add the facts before a contract is given up.",
    "workaround_sites": [],
    "deletion_plan": "Deleted: `alignedIndex_head` (AllocInv.lean)."
+  },
+  {
+   "id": "atomic-word-from-fresh-bytes",
+   "title": "An owned atomic word from the plain bytes of a new block",
+   "status": "open",
+   "requester": "M01 (claude/m01-session, 2026-12-25)",
+   "progress": "",
+   "request": "`aptsE p v` (the arena's list heads, `mem CI ctx u f`) needs cells tagged with their own atomic location. At the program's start the tag can be set (`FAdmit.At.aptsE`, whose premise is `shapes m = []`), but no rule makes one of a stack slot's or a new block's plain bytes: the invariant of a memory (`FSeq`, `FConc`) does not exclude an atomic location in its list that names a block not allocated yet, so the retagging of such a block's cells is not sound for every memory it admits. Wanted: the invariant 'every atomic location is of an allocated block' in both, kept by every step, and from it a form of `allocStack` and `alloc` whose post gives tagged words. Then a program may initialize an arena in a local variable; until then a proved client keeps the arena in a global.",
+   "workaround_sites": [
+    "tests/roadmap/alloc-arena/session.zig"
+   ],
+   "deletion_plan": "make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`."
   }
  ],
  "mechanisms": [

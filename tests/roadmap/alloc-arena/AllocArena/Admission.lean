@@ -28,9 +28,9 @@ theorem struct0_size : struct0.size = 32 := by
 def startGlobals : List (Array Byte × Nat × BlockKind) :=
   [(VTableFns.sinkBytes, 8, .constGlobal), (struct0, 8, .global)]
 
-/-- **The creation precondition is admissible**: it holds in the program's start memory. -/
-theorem creation_start : FAdmit.Start (mem child ⟨some 1, 0⟩ none none ⋆
-    (child.cown ⋆ vtR child.vtp child.fns.toList)) := by
+/-- **The creation precondition is admissible next to the plain mode**: it holds in the program's start memory. -/
+theorem creation_start_plain : FAdmit.Start ((mem child ⟨some 1, 0⟩ none none ⋆
+    (child.cown ⋆ vtR child.vtp child.fns.toList)) ⋆ plain) := by
   have hfit : Mem.GlobalsFit startGlobals := by
     unfold Mem.GlobalsFit; simp [startGlobals, struct0_size, VTableFns.sinkBytes_size]
   refine ⟨Mem.ofGlobals .fresh startGlobals, ⟨Mem.init_fseq _ _ hfit, Mem.ofGlobals_footprint _ _⟩, ?_⟩
@@ -76,15 +76,19 @@ theorem creation_start : FAdmit.Start (mem child ⟨some 1, 0⟩ none none ⋆
     (LawfulEnc.size_encode _) (LawfulEnc.decode_encode _)
   -- the rest goes to the child, which owns anything
   refine FAdmit.At.mono h fun _ h => ?_
-  have h := ac_cast h (Q := (up (bytesAt ⟨some 1, 0⟩ A1 32 .global child.bytes) ⋆
+  have h := ac_cast h (Q := ((up (bytesAt ⟨some 1, 0⟩ A1 32 .global child.bytes) ⋆
       (aptsE ⟨some 1, 16⟩ (none : Option Ptr) ⋆ aptsE ⟨some 1, 24⟩ (none : Option Ptr))) ⋆
         ((up (bytesAt ⟨some 0, 0⟩ A0 32 .constGlobal VTableFns.sinkBytes) ⋆
           ((known 0 A0 ⋆ (bext 0 32 .constGlobal ⋆ bclaim 0 0 32)) ⋆
-            ((known 1 A1 ⋆ (bext 1 32 .global ⋆ bclaim 1 0 32)) ⋆ plain))) ⋆ vtR ⟨some 0, 0⟩ VTableFns.sink.toList))
+            (known 1 A1 ⋆ (bext 1 32 .global ⋆ bclaim 1 0 32)))) ⋆ vtR ⟨some 0, 0⟩ VTableFns.sink.toList)) ⋆ plain)
     (by simp only [R]; ac_rfl)
-  refine sep_mono_left (fun _ h => sep_mono_left (fun _ h => ?_) h)
-    (sep_mono_right (fun _ h => sep_mono_left (fun _ _ => ?_) h) h)
+  refine sep_mono_left (fun _ h => sep_mono_left (fun _ h => sep_mono_left (fun _ h => ?_) h)
+    (sep_mono_right (fun _ h => sep_mono_left (fun _ _ => ?_) h) h)) h
   · exact ⟨A1, 32, .global, ⟨by show (A1 + 0) % 8 = 0; omega, by decide, h.1⟩, h.2⟩
   · exact sep_comm (sep_mono_left (P := emp) (fun _ h => ⟨Frac.one, sep_lift.mpr ⟨by decide, h⟩⟩) (sep_comm (sep_emp.mpr trivial)))
+
+/-- **The creation precondition is admissible**: it holds in the program's start memory. -/
+theorem creation_start : FAdmit.Start (mem child ⟨some 1, 0⟩ none none ⋆
+    (child.cown ⋆ vtR child.vtp child.fns.toList)) := creation_start_plain.frame
 
 end AllocArena.Admission
