@@ -43,18 +43,18 @@ abbrev EncVal (α : Type) [Enc α] (bs : Array Byte) : Prop :=
   ∃ v : α, (Enc.decode bs : Result α).run = some (.ok v)
 
 /-- The value of a write, at `α`. -/
-def Entry.Enc (x : Entry) (v : α) : Prop := (Enc.decode x.bytes : Result α).run = some (.ok v)
+def Entry.Dec (x : Entry) (v : α) : Prop := (Enc.decode x.bytes : Result α).run = some (.ok v)
 
-theorem Entry.Enc.inj {x : Entry} {v v' : α} (h : x.Enc v) (h' : x.Enc v') : v = v' := by
-  unfold Entry.Enc at h h'; rw [h] at h'; cases h'; rfl
+theorem Entry.Dec.inj {x : Entry} {v v' : α} (h : x.Dec v) (h' : x.Dec v') : v = v' := by
+  unfold Entry.Dec at h h'; rw [h] at h'; cases h'; rfl
 
 /-- The write of a pointer store by `t` with the value `v`; `M` is the memory after it. -/
 def storePtrEnt (M : Mem) (t : ThreadId) (ord : AtomicOrder) (v : α) : Entry :=
   ⟨Enc.encode v, M.clocks[t]!, if ord.isRel then M.clocks[t]! else #[]⟩
 
 theorem storePtrEnt_enc [LawfulEnc α] {M : Mem} {t : ThreadId} {ord : AtomicOrder} {v : α} :
-    (storePtrEnt M t ord v).Enc v := by
-  unfold storePtrEnt Entry.Enc
+    (storePtrEnt M t ord v).Dec v := by
+  unfold storePtrEnt Entry.Dec
   rw [LawfulEnc.decode_encode]; rfl
 
 /-! ## The load -/
@@ -106,7 +106,7 @@ theorem Ok.loadPtr_native [LocDisc D] {DV : Array Byte → Prop} {m m' : Mem} {t
     {ord : AtomicOrder} {v : α} (hw : W.Ok m A D DV) (hc : m.current = t) (ht : t < m.threads.size)
     (hcs : m.clocks.size = m.threads.size)
     (h : ((atomicLoadPtrAt α c ord 8 W.ptr).run m).run = some (.ok (v, m'))) :
-    ∃ j, j < (W.hist m).size ∧ (W.hist m)[j]!.Enc v ∧ Floor (W.hist m) (m.clocks[t]!) j ∧
+    ∃ j, j < (W.hist m).size ∧ (W.hist m)[j]!.Dec v ∧ Floor (W.hist m) (m.clocks[t]!) j ∧
       (ord.isAcq = true → VClock.le (W.hist m)[j]!.relClock (m'.clocks[t]!) = true) ∧
       W.hist m' = W.hist m ∧ W.Ok m' A D DV := by
   obtain ⟨li, m₁, l, pos, hp, hl, -, hlt, hfl, hv, rfl⟩ := loadPtr_prep hw h
@@ -119,7 +119,7 @@ theorem Ok.loadPtr_native [LocDisc D] {DV : Array Byte → Prop} {m m' : Mem} {t
   refine ⟨pos, by rw [← hh₁, hist_size hl]; exact hlt, ?_, by rw [← hh₁]; exact hfloor,
     by rw [← hh₁]; exact hacq, by rw [hh, hh₁], hw'⟩
   rw [← hh₁, hist_get hl hlt]
-  unfold Entry.Enc ent
+  unfold Entry.Dec ent
   rw [← getElem!_pos l.msgs _ hlt]; exact hv
 
 /-- A completed pointer load keeps the resource rest. -/
