@@ -54,8 +54,8 @@ theorem wp_tryLockShared [Site] {Tgt : Type} {wOf : Tgt → Option Ptr}
        (r = false ∧ (proto wOf).inv (upd G' t (gO rp y)) m'))) G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', h⟩ => ⟨hd, hc', h.imp_left
       fun ⟨he, _, _, hq, hR, hi'⟩ => ⟨he, .of_rd hq hR hi'⟩⟩)
-    (I.tryLockShared_wp (fits (wOf := wOf)) rfl hIc.symm hIc.symm (hp.trans pW) t (gO rp y)
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl.unmetered
+    (I.tryLockShared_wp (fits (wOf := wOf)) rfl hIc.symm (hp.trans pW) t (gO rp y)
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial hpl.unmetered
       (fun _ _ hi _ => nrd_room hi) io hgv G m d hi)
 
 namespace RwTryCode

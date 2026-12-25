@@ -103,8 +103,8 @@ the strong CAS (`FRw.wp_casStrongR`); else, or when the CAS fails, the outer mut
 (`ThreadMutexCode.tryLock_wp`), and with it the reader goes in as on `lockShared`'s slow path
 (`IoRwLockCode.slowAdd_wp`). -/
 theorem tryLockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M.c = C.M.c)
-    (_hLc : L.c = C.M.c) {p : Ptr} (hp : p = W.p) (t : ThreadId) (g : γ) (hg : W.Out g)
-    (hokM : okM g) (_hokS : okS g) (hu : 0 < (M.part g).gh.ac.frag .unmetered)
+    {p : Ptr} (hp : p = W.p) (t : ThreadId) (g : γ) (hg : W.Out g)
+    (hokM : okM g) (hu : 0 < (M.part g).gh.ac.frag .unmetered)
     (hroom : ∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound)
     (io : Io) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) :
