@@ -1049,7 +1049,7 @@ theorem Of.spawn (hP : S.Of P) {c : ThreadId} {Pa A B : FAssn} (x₀ x₁ : X) (
     rw [hc]; exact Nat.ne_of_lt (hi.live (u := t) (by rw [upd_self]; exact hl)).1
   refine ⟨hc, by rw [hm], r₁, r₂, h1, h2, (hP.inv _ _).mpr ?_⟩
   have := hi.spawn x₀ x₁ hl (upd_self _ _ _) hd hf fun V h => hR _ V (by simp only [upd_self]) h
-  rwa [upd_comm _ _ _ hct.symm, upd_upd] at this
+  rwa [upd_comm _ _ _ hct.symm, upd_upd, upd_comm _ _ _ hct] at this
 
 /-- **The end of a join of `u` by `t`**, which consumed the handle and waited, from the invariant: `t`
 gets `u`'s part, with the read shares that the two parts gather (`FOwned.gather_of_held`), and goes to

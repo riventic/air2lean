@@ -84,7 +84,8 @@ theorem Res.owned_ledger (a : Res) (γ : Nat) (c : GCell) :
       (rsum a ⟨FHeap.empty, Know.none, Ghost.at γ c⟩).shared = a.shared := by
   have h : ∀ b : Res, b.heap = a.heap → b.gh.share = a.gh.share →
       b.owned = a.owned ∧ b.excl = a.excl ∧ b.shared = a.shared := fun b h1 h2 => by
-    unfold Res.owned Res.excl Res.shared; rw [h1, h2]; exact ⟨rfl, rfl, rfl⟩
+    have ho : b.owned = a.owned := by unfold Res.owned; rw [h1, h2]
+    unfold Res.excl Res.shared; rw [ho, h1, h2]; exact ⟨rfl, rfl, rfl⟩
   exact h _ (FHeap.union_empty _) (funext fun _ => SCell.add_zero _)
 
 /-! ### In the parts -/

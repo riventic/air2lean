@@ -406,7 +406,7 @@ theorem wp_spawn {tgt : Tgt} {Pa A B R : FAssn} (hC : C tgt B R)
   obtain ⟨hi', hok', hb'⟩ := forked (x₀ := .run R [] none a)
     (x₁ := .run K ((m₁.threads.size, R) :: ks) none a gv) hi₂ hok hb (upd_self _ _ _) hd hf
     (hR.spawn (by simp only [upd_self]) hpl.2)
-  rw [upd_comm _ _ _ hct.symm, upd_upd, ← hc] at hi' hok'
+  rw [upd_comm _ _ _ hct.symm, upd_upd, upd_comm _ _ _ hct, ← hc] at hi' hok'
   refine h _ _ _ _ _ hk (inv_mk hi' hok' hb') h1 (by rw [hm]) fun k hk => ?_
   have := (Array.getElem?_eq_some_iff.mp (hR.kid t K ks none a gv (by simp only [upd_self]) k.1 k.2 hk).2.1).1
   rw [hc]; exact Nat.ne_of_lt this
@@ -452,8 +452,8 @@ theorem wp_spawn_right {tgt : Tgt} {Pa A B R : FAssn} {b : JoinAt} (k : Nat) (hC
       by_cases e : i = m₁.threads.size
       · subst e; exact .inl hMc
       · exact .inr (GMap.set_ne _ _ e).symm)
-  rw [upd_comm _ _ _ hct.symm, upd_upd, ← hc] at hi' hok'
-  rw [upd_snd, upd_comm _ _ _ (by rw [← hc]; exact hct), upd_upd, ← hc] at hR'
+  rw [upd_comm _ _ _ hct.symm, upd_upd, upd_comm _ _ _ hct] at hi' hok'
+  rw [upd_snd, ← hc, upd_comm _ _ _ hct.symm, upd_upd, upd_comm _ _ _ hct] at hR'
   have hth : m'.threads = m₁.threads.push { spawner := t, joined := false } := by rw [hm]
   have ht' := live_run hi' (by rw [upd_self])
   obtain ⟨hi₃, hok₃⟩ := issued hk.1 hi' (hok' γ hk.1) ht' (u := c) (by rw [hc]; exact hMc)
