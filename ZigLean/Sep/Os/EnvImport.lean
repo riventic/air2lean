@@ -71,10 +71,10 @@ theorem FErrTriple.import_answer_ends {E : Error → Prop} (hd : Defined bs)
     FErrTriple E (hostOwn H ⋆ P) (answer name args bs) (fun _ => ⟪False⟫) := by
   intro m r rF hh hp _
   have hH : m.host = H := hh.env hp
-  have hrun : (answer name args bs).run m = throw .trap := by
+  have hrun : (answer name args bs).run m = MonadExcept.throw Error.trap := by
     show answer name args bs m = _
     simp only [answer, defined_iff.mp hd, hH]
-    exact ite_eq_right (by simpa [returns] using hr)
+    exact ite_eq_right (by simpa [returns, Env.Host.afterCall] using hr)
   rw [hrun]
   exact hE
 
