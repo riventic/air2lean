@@ -263,6 +263,26 @@ class Passes(unittest.TestCase):
         self.assertEqual(self.runs_of_unit(), 3)
         self.assertEqual(list(self.cas.iterdir()), [])  # no pass is published to the shared store
 
+    def test_a_failed_unit_ends_its_log_with_the_step_and_command(self):
+        def log():  # the unit's, not shared-build.log
+            return max((self.temp / "logs").glob("0*.log"), key=lambda p: p.stat().st_mtime_ns).read_text()
+
+        self.unit["run"] = "false\necho unreached\n"
+        status, out, err = self.run_checks()
+        self.assertEqual(status, 1, out + err)
+        self.assertTrue(log().rstrip().endswith('step "synthetic: hidden input": exit 1: false'), log())
+        self.assertIn('exit 1: false', err)
+        # Steps made one unit: the failed one and its command are named after the later ones' output.
+        steps = [{**self.unit, "job": "j", "env": {}, "name": "j: " + name, "steps": [name], "step": i,
+                  "run": run, "state": {"shared"}} for i, (name, run) in
+                 enumerate([("first", "test -e absent\n"), ("second", "echo later\n"), ("third", "exit 3\n")])]
+        [self.unit] = fc.CI_STEPS.joined(steps)
+        status, out, err = self.run_checks()
+        self.assertEqual(status, 1, out + err)
+        tail = log().split("fixture-checks: FAILED")[-1].splitlines()[1:]
+        self.assertEqual(tail, ['  step "j: first": exit 1: test -e absent', '  step "j: first": exit 1',
+                                '  step "j: third": exit 3'], log())
+
     def test_pending_only_hashes_possible_hits(self):
         (self.hidden / "input").write_text("ok\n")
         with mock.patch.object(fc, "git_state", return_value=["a"]):

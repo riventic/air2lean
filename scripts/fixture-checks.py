@@ -342,6 +342,7 @@ def _stage(unit, scratch):
     for version in unit['toolchains']['stock']:
         (temp / ('host-zig-' + version)).symlink_to(resolve('stock', version).parent)
     env = dict(os.environ, RUNNER_TEMP=str(temp), GITHUB_WORKSPACE=str(workspace))
+    env[CI_STEPS.FAILURES] = str(scratch / 'failures')
     env.setdefault('AIR2LEAN_LOCK_WAIT', '3600')  # units run at once and share the checkout's locks (translate.sh)
     path = []
     try:  # CI's "Install host zig": the row's stock Zig, first on PATH, for every unit
@@ -380,11 +381,24 @@ def _stage(unit, scratch):
     # build-guard runs a unit stopped at its charge again with the same command
     # (`retries_at_declared`), and the stopped attempt's outputs there are no input of the rerun
     # (spawn-failure's evidence directory must be empty). The staged entries are the host-zig links.
-    reset = 'find %s -mindepth 1 -maxdepth 1 ! -name "host-zig-*" -exec rm -rf -- {} +\n' % shlex.quote(str(temp))
+    reset = ': >"$%s"\n' % CI_STEPS.FAILURES
+    reset += 'find %s -mindepth 1 -maxdepth 1 ! -name "host-zig-*" -exec rm -rf -- {} +\n' % shlex.quote(str(temp))
     if tree != ROOT:  # recreated by every attempt, as the temp above
         reset += 'python3 -B %s create %s --own-repository\ncd %s\n' % (
             shlex.quote(str(ROOT / 'scripts/check-tree.py')), shlex.quote(str(tree)), shlex.quote(str(tree)))
-    return ['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', reset + place(unit['run'])], env
+    return ['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', CI_STEPS.traced(unit['name'], reset + place(unit['run']))], env
+
+
+def name_failure(name, status, log, record):
+    """End the failed unit's LOG with the steps and commands that failed (RECORD,
+    ci_steps.traced): a guard writes a unit's output as it ends, so an error can be anywhere."""
+    text = record.read_text(errors='replace') if record.is_file() else ''
+    failed = [line.splitlines()[0] for line in text.split('\0') if line.strip()]
+    with log.open('a') as out:
+        out.write('\nfixture-checks: FAILED %s (exit %d)\n' % (name, status))
+        for line in failed or ['no failing command recorded (an explicit `exit`, a refusal or a stopped run): '
+                               'see the output above']:
+            out.write('  %s\n' % line)
 
 
 def unit_trees(scratch):
@@ -1245,6 +1259,10 @@ def main(argv=None):
                     print('fixture-checks: the inputs changed during the run: no pass is recorded: %s'
                           % ', '.join(changed_inputs(snapshot, after_snapshot)))
         finally:
+            for u, status in zip(units, statuses or []):  # none: the run did not start
+                if status != 0:
+                    log = logs / (names[u['name']] + '.log')
+                    name_failure(u['name'], status, log, scratch / names[u['name']] / 'failures')
             shutil.rmtree(scratch, ignore_errors=True)
             shutil.rmtree(unit_trees(scratch), ignore_errors=True)
         for u, status in zip(units, statuses or []):  # none: the run did not start

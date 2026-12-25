@@ -999,6 +999,8 @@ run, so two runs in one checkout by hand take turns.
 
 A unit whose need cannot be met (a missing program, no exclusive admission, generated files that
 cannot be made) is refused at the start with one line naming it and the need, and the run fails.
+A failed unit's log ends with each step and command that failed: a guard writes a unit's output as
+the unit ends, so the error itself can stand anywhere in the log.
 `fixture-checks.sh` runs the units that run alone after the others (`--together`, `--alone` run
 one of the two sets); inside an enclosing shared admission it refuses them, so `full-build.sh`
 runs them after its own.
