@@ -75,7 +75,7 @@ additive `unchecked_ib`, `src` and `dbg_stmt` `column` fields.
 | `globals` | the globals that pointer constants point into (§Global). A global ID is an index into this array. Missing if the function has no pointer constant (schema 6). |
 | `types` | type table. A type ID is an index into this array. Each type is listed once. |
 | `projections` | how each constant pointer at a nonzero offset, or with a projected base, got its offset (§Projections). Additive (no schema change); missing if there is none. The translator rejects a nonzero offset without an entry; AIR golden comparison (`scripts/normalize-air.py`) ignores the table. |
-| `fn_types` | the signature of each function type in `types` (§Function types). Additive (no schema change); missing if there is none. The C-ABI conversion of a function pointer rejects a function type without an entry. |
+| `fn_types` | the signature of each function type in `types` (§Function types). Additive (no schema change); missing if there is none. The C-ABI conversion of a function pointer rejects a function type without an entry; AIR golden comparison (`scripts/normalize-air.py`) ignores the table. |
 
 The reader rejects cyclic value types (pointer recursion is allowed), out-of-range type IDs,
 SSA uses before their definition or outside their lexical body, and malformed constant
@@ -424,7 +424,7 @@ is `fn (?*const anyopaque, ?*const anyopaque) callconv(.c) c_int` on x86_64-linu
 
 A function type of Zig's own convention (`cc: "auto"`) has no `params` and `ret`: no ABI fixes how its values are passed, so no conversion applies to it. (The hundred slots of `std.Io.VTable` are such types; every function with an `std.Io` has them in `types`.)
 
-A parameter's `ty` and `ret` are `null` where the call decides the type (`anytype`, or a type that names a comptime parameter). A function type has no alignment; a pointer to it has (`ptr_align`). The types that only a signature names come last in `types`, after those of the projections: the table changes no type ID. The exporter resolves no layout for them, which would change the analysis of the program (the numbers in its `__func_N` names): a container among them is an `other` entry with its name alone, and a type over it has no layout facts.
+A parameter's `ty` and `ret` are `null` where the call decides the type (`anytype`, or a type that names a comptime parameter). A function type has no alignment; a pointer to it has (`ptr_align`). The types that only a signature names come last in `types`, after those of the projections: the table changes no type ID. The exporter resolves no layout for them, which would change the analysis of the program (the numbers in its `__func_N` names): a container among them is an `other` entry with its name alone, and the layout facts of a type over it can be missing.
 
 The C-ABI conversion of a function pointer reads the table (`Func.fnTyNotC?`, [c-frontend.md](c-frontend.md#function-pointers)), never the printed name, into which the name of any other type can put any text. The reader rejects an entry that contradicts itself or the type table: an unknown type ID, an entry for another kind of type, entries out of order, and `c: true` with a convention that is no target's C convention (`auto`, `async`, `naked`, `inline`).
 
