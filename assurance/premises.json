@@ -63,6 +63,7 @@
     "EventReuse.GroupBase": "tests/roadmap/event-reuse/check.sh translates the committed Zig 0.15.2 and 0.14.1 AIR of group.zig and puts the futex and event instances of Proofs/Threadsync over it into EventReuse/GroupBase.lean, one version after the other.",
     "IoThreaded.Slots": "tests/roadmap/io-threaded/check.sh translates the committed Zig 0.16.0 and 0.17.1 AIR of iothreaded.zig for Linux and macOS into IoThreaded/Slots.lean, one after the other.",
     "IoThreaded.Futex": "tests/roadmap/io-threaded/check.sh compiles IoThreaded/Linux.lean or IoThreaded/Macos.lean, the target's futex slots, into IoThreaded/Futex.olean, one after the other.",
+    "IoThreaded.Cond": "tests/roadmap/io-threaded/check.sh compiles IoThreaded/Cond0_16_0.lean or IoThreaded/Cond0_17_1.lean, the version's condition, into IoThreaded/Cond.olean, one after the other.",
     "StridedMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of each version into StridedMem/Gen.lean.",
     "StridedLanes.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_lanes.zig of each version into StridedLanes/Gen.lean.",
     "StridedRuntime.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_runtime.zig (Zig 0.15.2) into StridedRuntime/Gen.lean.",
