@@ -24,6 +24,10 @@ on the mutated module, must complete and fail every check the mutant names (`kil
 - `canon`: the condition of one rewrite of `Air2Lean/Air/Canon.lean` that has no preservation
   theorem (every rewrite but `renumber`). `CanonRewrites.lean` holds, per rewrite, a raw function
   on which that condition decides the result.
+- `drop`: the fold of an item pointer and its `load` in `Air2Lean/SemDrop.lean` (V02): the rewrite
+  itself (`foldOp`), or a condition of its obligation (`pairOk`, `foldOk`, `okBody`, `isDebug`)
+  dropped. The mutated module must not build: the simulation fails in the declarations the mutant
+  names (`proof`).
 - `cert`: the report line of `Air2Lean/CanonCertificate.lean` that a fired rewrite goes on
   (`boundRel`, `ubDropBound`). `CanonLines.lean` holds a raw function per line.
 - `view`: a hypothesis of the view theorem of `Air2Lean/SemView.lean` (`execFunc_view`) weakened.
@@ -57,11 +61,13 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 SELF = 'tests/roadmap/air-semantics/mutations.py'
 VIEW = 'Air2Lean/SemView.lean'
 READS = 'Air2Lean/SemReads.lean'
+LINES = 'tests/roadmap/air-semantics/CanonLines.lean'
 # group -> (the mutated source, its fixture)
 GROUPS = {
     'sem': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
     'canon': ('Air2Lean/Air/Canon.lean', 'tests/roadmap/air-semantics/CanonRewrites.lean'),
-    'cert': ('Air2Lean/CanonCertificate.lean', 'tests/roadmap/air-semantics/CanonLines.lean'),
+    'cert': ('Air2Lean/CanonCertificate.lean', LINES),
+    'drop': ('Air2Lean/SemDrop.lean', LINES),
     'view': (VIEW, 'tests/roadmap/air-semantics/ViewGlobals.lean'),
     'reads': (READS, 'tests/roadmap/air-semantics/ReadCongr.lean'),
 }
@@ -1199,6 +1205,40 @@ CERT = {
                                'lines.placeholder.trusted'),
     # A lane pointer whose formation is stuck inside the count counts as a `≼` binding.
     'ub-stuck-formation-bound': one('|| pre.plainPtr i.ty)', '|| true)', 'lines.lanePtr.bits.trusted'),
+    # The pairs are compared with their debug information only: a source line between an item pointer
+    # and its `load` keeps `itemReads` trusted.
+    'debug-between-unbound': one('  boundRelAsIs pre post <|> do boundRelAsIs (← noDebug? pre) (← noDebug? post)',
+                                 '  boundRelAsIs pre post', 'lines.itemReads.spaced.ub'),
+    # The debug information goes without the obligation of `Drop.execFunc_noDebug`.
+    'debug-drop-unchecked': one('if Drop.noDebugOk debug.contains f then some', 'if true then some',
+                                'lines.noDebug.id.trusted'),
+}
+
+# name -> the edit of SemDrop.lean that breaks the fold of an item pointer and its `load`, or drops a
+# condition of its obligation, and the declarations whose proofs it breaks.
+FOLD_OK = '    f.sliceTy t == slice && f.ptrTy tx &&\n'
+DROP = {
+    # The fold reads item 0 whatever the index is.
+    'fold-other-index': one('.ptrElemVal p idx\n  | op => op', '.ptrElemVal p (.int 0 0)\n  | op => op', '',
+                            proof=['execInst_fold']),
+    # A slice base read as a pointer's item.
+    'fold-any-base': one(FOLD_OK, '    f.ptrTy tx &&\n', '', proof=['foldOk_elim']),
+    # An item pointer that `Sem` does not load through (a bit-pointer, a `volatile` one).
+    'fold-any-pointer-type': one(FOLD_OK, '    f.sliceTy t == slice &&\n', '', proof=['foldOk_elim']),
+    # An item pointer with another alignment than the item read loads with.
+    'fold-any-alignment': one('      itemPtrAligned f.layouts[t]? f.layouts[tx]? f.layouts[tu]? &&\n', '', '',
+                              proof=['foldOk_elim']),
+    # A `load` of another size than the pointee.
+    'fold-any-size': one('| some (size, _), some (size\', _) => size == size\'', '| some _, some _ => true', '',
+                         proof=['foldOk_elim']),
+    # A `load` of another pointer than the one before it.
+    'fold-any-load': one('    y == i.id && T i.id', '    T i.id', '', proof=['pairOk_elim']),
+    # A pointer that something after the pair still reads.
+    'fold-read-later': one('pairOk T f i j slice && freeBody i.id (dropBody D F rest) &&', 'pairOk T f i j slice &&',
+                           '', proof=['okBody_fuse']),
+    # A `load` that goes as debug information: `Drop.execFunc_dropDebug` is an equality for `line` and `dbg`.
+    'drop-load-as-debug': one('  | .line _ | .dbg .. => true\n', '  | .line _ | .dbg .. | .load _ => true\n', '',
+                              proof=['execBody_drop_next']),
 }
 
 # name -> the edit of SemView.lean that weakens a hypothesis of `execFunc_view`, and the
@@ -1250,7 +1290,7 @@ READ_CONGR = {
         'e.tid = m.current → VClock.le e.clock e.clock = true\n', '', proof=['raceAt_none_of']),
 }
 
-FAMILIES = {'sem': SEM, 'canon': CANON, 'cert': CERT, 'view': VIEWS, 'reads': READ_CONGR}
+FAMILIES = {'sem': SEM, 'canon': CANON, 'cert': CERT, 'drop': DROP, 'view': VIEWS, 'reads': READ_CONGR}
 MUTANTS = {name: (group, mutant) for group, mutants in FAMILIES.items() for name, mutant in mutants.items()}
 assert len(MUTANTS) == sum(map(len, FAMILIES.values())), 'a mutant name occurs in two groups'
 

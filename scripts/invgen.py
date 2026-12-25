@@ -44,11 +44,11 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
-# item-move family's closed form with its updates, the family of allocators over nodes, and the rules of
-# the keeping and the consuming walks.
+# item-move family's closed form with its updates, the families of allocators over nodes and over one child,
+# and the rules of the keeping and the consuming walks.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
-           'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked', 'ZigLean.Sep.Inv.Swept',
-           'ZigLean.Sep.Inv.Consumed']
+           'ZigLean.Sep.Iface.AllocHolding', 'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked',
+           'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed']
 BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
@@ -78,6 +78,8 @@ FIRST = [
      'AllocFba.Gen'),
     ('tests/roadmap/alloc-budget/AllocBudget/Inv.lean', 'tests/roadmap/alloc-budget', 'AllocBudget.Gen',
      'AllocBudget.Gen'),
+    ('tests/roadmap/alloc-wrappers/AllocWrappers/Inv.lean', 'tests/roadmap/alloc-wrappers', 'AllocWrappers.Gen',
+     'AllocWrappers.Gen'),
     ('tests/roadmap/alloc-arena/AllocArena/Inv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
     ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',

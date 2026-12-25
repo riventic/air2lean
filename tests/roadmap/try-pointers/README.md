@@ -53,31 +53,26 @@ in the existing race model. The legacy statements of these theorems follow from 
 The local Zig 0.14.1, 0.15.2 and 0.16.0 `Air.zig` and `Sema.zig` sources were inspected:
 all use `ty_pl` plus `TryPtr { ptr, body_len }`; result pointer flags preserve constness,
 volatility, allowzero and address space. Cold changes only the error-branch hint. This
-inspection is distinct from compiler qualification. `provenance.json` is the historical receipt
-(its `pending` entries are not passing evidence and stay unchanged because the integration
-manifests pin its hash); the compiler export and native run are recorded in
+inspection is distinct from compiler qualification; the compiler export and native run are recorded in
 `compiler-qualification.json` (see Compiler export below).
-Schema 11 does not encode the full target/CPU, so those facts are the recorded export
-command's provenance, rather than facts independently recovered from its AIR.
 
 Only the root's serialized compiler queue should run the following commands:
 
 ```sh
 lake build Air2Lean.Check Air2Lean.Emit air2lean ZigLean.Sep.Mem.Try
-# air/0.16.0 is the retained schema-11 export; today's exporter writes schema 12 (air-fresh,
-# exports.json: scripts/fixture-exports.py verify|export try-pointers).
-.lake/build/bin/air2lean tests/roadmap/try-pointers/air/0.16.0 -o tests/roadmap/try-pointers/TryPointers/Gen.lean --namespace TryPointers --prefix try_pointers.
-python3 tests/roadmap/try-pointers/check-artifacts.py --record
+python3 -B scripts/fixture-exports.py verify try-pointers   # fresh exports equal the committed ones (export: rewrite)
 AIR2LEAN_ZIG_NATIVE=/qualified/stock/zig bash tests/roadmap/try-pointers/check.sh --native
 bash tests/roadmap/try-pointers/check.sh --check-artifacts
 ```
 
-Use a fresh empty export directory. The patched compiler must contain this branch's
-shared exporter. Export uses explicit `x86_64-linux`, baseline CPU, ReleaseSafe and
-`-fno-error-tracing`. Checked AIR/generated Lean and hashes bind the retained artifacts;
-hashes alone do not attest that export or proof checking occurred.
+The patched compiler must contain this branch's shared exporter. Export uses explicit
+`x86_64-linux`, baseline CPU, ReleaseSafe and `-fno-error-tracing` (`exports.json`).
+`exports.lock.json` pins the sources, the exporter and every file; hashes alone do not attest that
+export or proof checking occurred.
 
-The artifact gate regenerates Lean, checks byte identity, kernel-checks memory rules,
+The artifact gate checks that lock, the inventory, profile and pointer-try tags
+(`compiler-qualification.py`), regenerates Lean from `air-fresh/0.16.0`, checks byte identity,
+kernel-checks memory rules,
 runs source-generated alias/error/cleanup tests and synthetic parser/checker/emitter
 cases. The undefined-payload case checks that taking its address does not decode it. Extra
 regressions pin the full-object bounds/alignment/race checks and exact read footprints,
@@ -101,53 +96,25 @@ The finite runtime cases are differential evidence, not a universal compiler-pre
 proof. Temporary generated files/logs use `RUNNER_TEMP` when set, and are not uploaded.
 
 The non-mutation Zig 0.16.0 CI job runs one sequential gate after the runtime and
-translator build. It builds both ownership modules, runs the offline provenance/mutant
-classifier tests, checks the retained artifacts and kernel/runtime/mutation gates, runs
-the stock host compiler's native fixture, then exports fresh source AIR with the matrix's
-patched compiler. `check-artifacts.py --fresh-air DIR` requires explicit schema-12
-Linux/baseline ReleaseSafe profiles, exact inventory and both pointer-try tags. The
-separate `integration-qualification.json` binds the current combined exporter hash to
-the unchanged historical provenance and origin exporter hash. It records inputs only;
-it does not attest compiler or kernel qualification. Without that variant, the original
-exporter hash remains mandatory. Changing the combined exporter requires a separate
-reviewed variant update; this guard never rewrites historical receipts.
-CI translates fresh AIR and binds its full generated hash, input hashes and profile
-through `normalize-generated.py report`, then compares the complete generated body
-with retained `Gen.lean`. In integration mode, the retained artifact gate also binds
-the translator's full output and schema-11 AIR hashes/profile in a receipt before
-comparing the complete body with historical `Gen.lean`; it compiles the full generated
-file with its profile header. Without the integration variant it retains raw Gen
-comparison. Historical provenance and raw retained AIR/Gen hashes remain unchanged.
-Fresh AIR, generated Lean and diagnostics stay under
-`RUNNER_TEMP`; this gate adds no artifact upload. Zig 0.14/0.15 exporter API source inspection and synthetic profile
-checks were the boundary until the 0.14.1, 0.15.2 and 0.17.1 exports: `air-fresh/<version>` and
-`aliases/air-fresh/<version>` hold them, and each translates body-identically to the retained
-module (`compiler-qualification.json`, `versions`). `lifetimes/` adds a union freed by its
-cleanup and payload pointers shared by threads, and runs the native tests of all three sources on
+translator build. It builds both ownership modules, runs the offline classifier tests,
+checks the retained artifacts and kernel/runtime/mutation gates, runs the stock host
+compiler's native fixture, then re-exports the source with the matrix's patched compiler
+(`fixture-exports.py verify`). `lifetimes/` adds a union freed by its cleanup and payload
+pointers shared by threads, and runs the native tests of all three sources on
 x86_64-linux for every version (`lifetimes/README.md`).
 
-Compiler-free provenance regressions:
+Compiler-free regressions:
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/roadmap/try-pointers -v
 ```
 
-Current finite-error storage integration keeps every retained AIR file and
-`provenance.json` unchanged. The historical generated file is retained at
-`origin/TryPointers/Gen.lean`; `emitter-integration.json` binds that identity and the
-exact current generated file as inputs only. It pins the output, not the translator source
-(no `Air2Lean/Emit.lean` hash): `check.sh` re-translates the retained AIR with the current
-translator and compares the full body with current `TryPointers/Gen.lean`, and
-`scripts/gen-integrity.py` regenerates it, so any emitter change that alters the output fails
-there. The gate cannot rewrite the historical receipt in this mode. Both retained and fresh
-output comparisons compare the full body with current `TryPointers/Gen.lean`.
 Current generated pointer operations enforce the AIR domain `Bad`/`Other`.
 The generated-program ownership contracts therefore require any present error to
 belong to that domain; payload addresses, full-object/tag reads, frame ownership,
 and cleanup results retain the same guarantees. Generic tag-only helper rules
 remain unrestricted. Runtime controls retain every previous oracle and separately
-check that a foreign symbolic error fails with `unspecified`. Compilation and
-runtime qualification of this caller update remain ROOT's responsibility.
+check that a foreign symbolic error fails with `unspecified`.
 
 ## Aliasing and cleanup rules
 
@@ -161,7 +128,7 @@ conditions are explicit: `Nat.min a 2 ∣ a` and divides the tag offset, and the
 alignment divides `a` and the payload offset.
 
 `TryPointers/AliasProofs.lean` applies these rules to the actual retained generated
-definitions (compiler-exported AIR, unchanged Gen): each theorem is `fsym` on each shape of
+definitions (compiler-exported AIR): each theorem is `fsym` on each shape of
 the union.
 
 | Definition | Rule |
@@ -174,10 +141,9 @@ the union.
 The result is read before cleanup runs. Counter increments are `add_safe`, so the rules require
 room for each increment; the runtime test checks that overflow fails with `.overflow`.
 
-`aliases/` holds two further functions from `try_aliases.zig`. Their schema-11 AIR is
-**hand-written** in the 0.16.0 exporter shape (`aliases/provenance.json`); the compiler export and
-native run are in `compiler-qualification.json`, the proofs below still run on the retained
-hand-written-AIR translation. `aliases/TryAliases/Proofs.lean` proves:
+`aliases/` holds two further functions from `try_aliases.zig`, translated from their compiler
+export `aliases/air-fresh`; `compiler-qualification.json` records the native run.
+`aliases/TryAliases/Proofs.lean` proves:
 
 * `twoPaths p p y` (one union through both pointer-try operands): the same result as `writeAlias`.
 * `twoPaths a b y` (separately owned unions): only `a` is written and only `b` is read. An error
@@ -198,14 +164,9 @@ union and for spawn and join).
 
 ```sh
 lake build ZigLean.Sep.Mem.Try ZigLean.Sep.Fsym.Auto ZigLean.Sep.Core.Strength
-python3 tests/roadmap/try-pointers/aliases/check-artifacts.py
 bash tests/roadmap/try-pointers/aliases/check.sh --check-artifacts
 AIR2LEAN_ZIG_NATIVE=/qualified/stock/zig bash tests/roadmap/try-pointers/aliases/check.sh --native
-python3 tests/roadmap/try-pointers/aliases/check-artifacts.py --fresh-air tests/roadmap/try-pointers/aliases/air-fresh/0.16.0
 ```
-
-A fresh export differs from the hand-written AIR in instruction IDs, debug lines and the schema-12
-profile; its translation is the retained `Gen.lean` up to the profile header (see below).
 
 ## Compiler export
 
@@ -215,10 +176,10 @@ unmodified schema-12 exports from a patched 0.16.0 compiler (Linux x86_64, basel
 ReleaseSafe, no error tracing), one per version of `exports.json`; `exports.lock.json` pins the
 sources, the exporter and every file (`scripts/fixture-exports.py`). `compiler-qualification.py`
 checks their exact inventory, profile and pointer-try tags, and
-with `--translator` that each translates to the retained `TryPointers/Gen.lean` and
-`aliases/TryAliases/Gen.lean` up to the profile header (`normalize-generated.py report`/`compare`).
-The translated bodies are identical, so the proofs about the retained modules, including the
-hand-written `twoPaths`/`resetOnError`, are proofs about the compiler's AIR for these sources.
+with `--translator` that every version's export translates to the retained `TryPointers/Gen.lean`
+and `aliases/TryAliases/Gen.lean` up to the profile header (`normalize-generated.py report`/`compare`).
+The proofs about the retained modules are therefore proofs about the compiler's AIR for these
+sources.
 Native: stock 0.16.0 `zig test` of `try_pointers.zig` (4 of 4) and `try_aliases.zig` (8 of 8) on
 an aarch64-macos host; no x86_64 Linux run.
 

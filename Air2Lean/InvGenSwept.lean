@@ -22,7 +22,7 @@ The generator reads the two item assertions off the contracts, and it knows no r
 A body with **several ways** through an item, or with a result flag that the facts of the handled items
 depend on, has no such assertions to read: its paths differ. Then the two item assertions are a
 specification, a `Zig.ItemSpec` among the names of `--contract`, and the invariant is
-`swept (S.done f item gs) B i` at the loop's index `i` and flag `f`, `B` the specification's `before`. The specification's
+`swept n (S.done f item gs) B i` at the loop's index `i` and flag `f`, `B` the specification's `before`. The specification's
 arguments are matched with the loop's locals and parameters by type. The other names are the rules of the
 step's walk: a contract with a condition gets the condition as a hypothesis of the step, and an equation
 is used as a fact.
@@ -174,17 +174,20 @@ structure Item where
   v : Expr
   len : Nat
 
-/-- Item `i` of the vector `v` as the library names it where only its value counts, as of a ghost value. -/
-def ghostVal (v i : Expr) : MetaM Expr := do
-  mkAppM `Zig.Item.val #[← mkAppM `Zig.itemOf #[v, i]]
-
-/-- Item `i` of the vector `v`, which the program reads, `h` its bound: numbers and pointers by their value, an
-item of another type by the program's own term (`Zig.itemRead`). -/
+/-- Item `i` of the vector `v`, as the program reads it: `v[i]`, `h` its bound. -/
 def itemVal (v i h : Expr) : MetaM Expr := do
-  let g ← ghostVal v i
-  let ty ← whnfR (← inferType g)
-  if ty.isConstOf `Zig.Ptr || ty.isAppOfArity ``BitVec 1 then return g
-  mkAppM `Zig.itemRead #[v, i, h]
+  let len := (← whnfR (← inferType v)).appArg!
+  let valid ← withLocalDeclD `xs (← inferType v) fun xs =>
+    withLocalDeclD `i (.const ``Nat []) fun i => do mkLambdaFVars #[xs, i] (← mkAppM ``LT.lt #[i, len])
+  mkAppOptM ``GetElem.getElem #[none, none, none, valid, none, v, i, h]
+
+/-- The ghost value of item `i` in the vector `gs` of them. -/
+def ghostVal (gs i h : Expr) : MetaM Expr := do
+  mkAppM `Zig.ItemGhost.val #[← itemVal gs i h]
+
+/-- The type of a vector of the ghost values, of the type `ty`, of `n` items. -/
+def ghostVec (ty : Expr) (n : Nat) : MetaM Expr := do
+  mkAppM ``Vector #[← mkAppM `Zig.ItemGhost #[ty], mkNatLit n]
 
 /-- The items that the path reads at the index `idx` from vectors that the loop does not change. -/
 def itemsOf (r : Run) (idx : Expr) (fixed : Expr → Bool) : MetaM (Array Item) :=
@@ -212,7 +215,7 @@ def indexOf? (structName : Name) (s : Expr) (r : Run) : MetaM (Option (Name × E
     unless (a == i && (← bvLit? b) == some 1) || (b == i && (← bvLit? a) == some 1) do return none
     for (c, o) in r.conds do
       if o && c.isAppOfArity `Zig.lt 4 && (c.getArg! 1).isConstOf ``Bool.false && c.getArg! 2 == i then
-        if let some (n + 1) ← bvLit? (c.getArg! 3) then return some (f, i, n + 1)
+        if let some n ← bvLit? (c.getArg! 3) then return some (f, i, n)
     return none
 
 /-- What a mode of the family has read, for the text of the loop's definitions. -/
@@ -278,9 +281,9 @@ def output (ns body again : Name) (o : Parts) : MetaM LoopOut := do
   let pins (at_ : String) := pinned.map fun f => s!"{at_}.{f} = s0.{f}"
   let conj (fs : Array String) := s!"⟪{" ∧\n      ".intercalate fs.toList}⟫"
   let inv := o.hidden ++ sep (#[conj (o.given ++ #[s!"s.{index}.toNat ≤ {n}"] ++ pins "s"),
-    s!"swept {o.after "s"} {o.before} s.{index}.toNat"] ++ frameText)
+    s!"swept {n} {o.after "s"} {o.before} s.{index}.toNat"] ++ frameText)
   let post := sep (#[conj (#[s!"r.1 = {← text o.exit}", s!"r.2.{index}.toNat = {n}"] ++ pins "r.2"),
-    s!"sweptAll {o.after "r.2"}"] ++ frameText)
+    s!"sweptAll {n} {o.after "r.2"}"] ++ frameText)
   let unsaid := if changed.isEmpty then "" else
     s!"\nNothing is said of {", ".intercalate (changed.map (s!"`{·}`")).toList}, which an iteration changes."
   let out := s!"{o.items}/-- The invariant of `{name}`, a loop over {n} items: {o.says.1} of the ones below `{index}`,\n\
@@ -402,18 +405,17 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   if let some it := reads.find? (·.len < n) then throwError "`{← text it.v}` has fewer items than the loop counts"
   let w := (← whnfR (← inferType idx)).appArg!
   let vecNames ← ghosts.mapM fun v => return (← v.fvarId!.getUserName).appendAfter "s"
-  let vecTy (v : Expr) : MetaM Expr := do mkAppM ``Vector #[← inferType v, mkNatLit n]
-  -- (`names`: the item names its bound itself, `inBounds`; else the bound is its argument)
-  let itemText (as fs : Array Expr) (names : Bool) : MetaM String :=
+  -- (the item names its bound itself, `inBounds`)
+  let itemText (as fs : Array Expr) : MetaM String :=
     withLocalDeclD `i (.const ``Nat []) fun i => do
     withLocalDeclD `h (← mkAppM ``LT.lt #[i, mkNatLit n]) fun h => do
-    withLocalDeclsDND (← (ghosts.zip vecNames).mapM fun (v, n) => return (n, ← vecTy v)) fun vecs => do
+    withLocalDeclsDND (← (ghosts.zip vecNames).mapM fun (v, vn) => return (vn, ← ghostVec (← inferType v) n)) fun vecs => do
       let at_ (v : Expr) (len : Nat) : MetaM Expr := do
         let hl ← if len == n then pure h else do
           mkAppM ``Nat.lt_of_lt_of_le #[h, ← mkDecideProof (← mkAppM ``LE.le #[mkNatLit n, mkNatLit len])]
         itemVal v i hl
       let vals ← reads.mapM fun it => return (it.x, ← at_ it.v it.len)
-      let gs ← (ghosts.zip vecs).mapM fun (v, vec) => return (v, ← ghostVal vec i)
+      let gs ← (ghosts.zip vecs).mapM fun (v, vec) => return (v, ← ghostVal vec i h)
       let num := mkApp2 (.const ``BitVec.toNat []) w idx
       let put (e : Expr) : MetaM Expr := do
         let e := e.replace fun x =>
@@ -434,7 +436,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
       let facts ← fs.mapM clause
       let atoms := (if fs.isEmpty then #[] else #[s!"⟪{" ∧ ".intercalate facts.toList}⟫"]) ++ (← as.mapM text)
       let t := String.join exs.toList ++ if atoms.isEmpty then "FAssn.emp" else " ⋆ ".intercalate atoms.toList
-      return if names && used.any (mentions h ·) then s!"inBounds {n} i fun h =>\n  {t}" else t
+      return if used.any (mentions h ·) then s!"inBounds {n} i fun h =>\n  {t}" else t
   -- the text
   let name := relName ns body
   let mut binders := ""
@@ -466,17 +468,17 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
     binders := binders ++ b
     tbinders := tbinders ++ b
     args := args ++ " ".intercalate each ++ " "
-    itemBinders := itemBinders ++ s!"({vec} : Vector {paren ty} {n}) "
-    itemArgs := itemArgs ++ s!"#v[{", ".intercalate each}] "
+    itemBinders := itemBinders ++ s!"({vec} : Vector (ItemGhost {paren ty}) {n}) "
+    itemArgs := itemArgs ++ s!"#v[{", ".intercalate (each.map (s!"⟨{·}⟩"))}] "
   let frameText ← frame.mapM text
   let itemFn (f : String) := if itemArgs.isEmpty then s!"{name}.{f}" else s!"({name}.{f} {itemArgs.trimAscii})"
   let hiddenText ← hidden.mapM fun v => return s!"FAssn.ex fun {← v.fvarId!.getUserName} : {← text (← inferType v)} =>\n  "
   let given := (← eqs.mapM fun (x, v) => return s!"{← text x} = {← text v}") ++ (← facts.mapM clause)
   let handled := ", ".intercalate (p.rules.map fun (r, _) => s!"`{r.componentsRev.head!}`").toList
   let items := s!"/-- Item `i` of `{name}` before the loop handles it: what {handled} requires. -/\n\
-    def {name}.before {itemBinders}(i : Nat) : FAssn :=\n  {← itemText before inBefore true}\n\n\
+    def {name}.before {itemBinders}(i : Nat) : FAssn :=\n  {← itemText before inBefore}\n\n\
     /-- Item `i` of `{name}` once the loop has handled it: what {handled} leaves. -/\n\
-    def {name}.after {itemBinders}(i : Nat) (h : i < {n}) : FAssn :=\n  {← itemText after #[] false}\n\n"
+    def {name}.after {itemBinders}(i : Nat) : FAssn :=\n  {← itemText after #[]}\n\n"
   let isFixed (e : Expr) : Bool := !varying e && !hidden.any (mentions · e)
   let total ← pure !conc <&&> p.rules.allM fun (rule, _) => do
     forallTelescope (← getConstInfo rule).type fun _ concl => return concl.isAppOf `Zig.FTotalTriple
@@ -697,7 +699,7 @@ def defineBy (ns body again : Name) (xs : Array Expr) (code : Expr) (spec : Name
     gn := gn.appendAfter "'"
   if !unit && n > maxGhosts then throwError "a parameter for each of {n} items (at most {maxGhosts} are written out)"
   let each := (List.range n).map fun k => if unit then "()" else toString (gn.appendAfter (toString k))
-  let ghosts := s!"#v[{", ".intercalate each}]"
+  let ghosts := s!"#v[{", ".intercalate (each.map (s!"⟨{·}⟩"))}]"
   let ghostTy ← text γ
   let gBinder := if unit then "" else s!"({" ".intercalate each} : {ghostTy}) "
   -- the item to come, written out
@@ -710,9 +712,9 @@ def defineBy (ns body again : Name) (xs : Array Expr) (code : Expr) (spec : Name
         itemVal it.v i hl
       k i h (← tuple vals)
   let itemText ← atItem fun i h a => do text (← mkLambdaFVars #[i, h] a)
-  let gsTy ← mkAppM ``Vector #[γ, mkNatLit n]
+  let gsTy ← ghostVec γ n
   let (beforeText, used) ← atItem fun i h a => withLocalDeclD `gs gsTy fun gs => do
-    let g ← ghostVal gs i
+    let g ← ghostVal gs i h
     openAll (mkApp2 (mk.getArg! 3) a g).headBeta fun exs facts atoms => do
       let exText ← exs.mapM fun y => do
         return s!"FAssn.ex fun {← y.fvarId!.getUserName} : {← text (← inferType y)} =>\n  "

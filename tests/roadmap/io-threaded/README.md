@@ -3,10 +3,11 @@
 `iothreaded.zig` reaches std's own implementations of `futexWaitUncancelable`, `futexWait` and
 `futexWake`, the functions that `Io.Threaded`'s vtable holds, and has three closed clients of them,
 `threadedCounter` (`Io.Mutex`), `threadedTwice` (`Io.Event.wait`) and `threadedHandoff`
-(`Io.Condition.wait`). The last two waits are cancelable. They translate under
-`--io-model translated` for 0.16.0 and 0.17.1 on x86_64-linux and aarch64-macos, down to the OS futex
-(OSF-01, OSF-02). The exports stop at functions that other slots reach and no futex path does
-(`exports.json`).
+(`Io.Condition.wait`). The last two waits are cancelable. The clients share one global
+`var threaded: Io.Threaded = .init_single_threaded`, whose start value has undefined parts and a
+constant allocator. They translate under `--io-model translated --allocator-model translated` for
+0.16.0 and 0.17.1 on x86_64-linux and aarch64-macos, down to the OS futex (OSF-01, OSF-02).
+The exports stop at functions that other slots reach and no futex path does (`exports.json`).
 
 The contract of these slots is `IoFutexImpl`
 ([interfaces.md](../../../docs/interfaces.md#stdio)). The translated functions are an instance:
@@ -61,9 +62,8 @@ request: the contract does not promise that a request is delivered.
   `threadedHandoff` (`Pending` of `futex` is `False`). The proofs do not use it, except 0.16.0's
   condition: its canceled waiter loses wake-ups, and its wait has the contract for this reason only
   ([`cond-cancel`](../cond-cancel/README.md)).
-* The clients keep their `Io.Threaded` in a global array of words. The translator rejects a global
-  `Io.Threaded`: its start value has an allocator constant or undefined parts, and a pointer to it
-  escapes into a global with an error value. The futex functions read no field of it.
+* The proofs know the address of the program's `Io.Threaded`, not its fields: the futex functions read
+  none.
 
 `check.sh` translates the committed exports, elaborates them and audits the proofs over each
 (`scripts/theorem_universe.py gate`: standard axioms only, kernel replay). The translations are not

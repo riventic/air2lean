@@ -68,27 +68,34 @@ for version in 0.15.2 0.14.1; do
     --namespace AggregateCasts --prefix aggregate_casts.
   cmp <(tail -n +2 "$work/Gen-$version.lean") <(tail -n +2 "$here/AggregateCasts/Gen.lean")
 done
-# The earlier hand-written AIR (no safety checks) still translates, all 12 functions.
-"$translator" "$here/air-handwritten/0.16.0" --profile legacy-abi64-le -o "$work/Gen-handwritten.lean" \
+# The ReleaseFast export, without the safety checks, translates too: all 14 functions.
+"$translator" "$here/air-fast/0.16.0" --allow-unqualified-build-mode -o "$work/Gen-fast.lean" \
   --namespace AggregateCasts --prefix aggregate_casts.
-[ "$(ls "$here/air-handwritten/0.16.0" | wc -l)" -eq 12 ] &&
-  [ "$(grep -c '^attribute \[zig_run\]' "$work/Gen-handwritten.lean")" -eq 12 ] ||
-  { echo 'air-handwritten/0.16.0: not 12 translated functions' >&2; exit 1; }
-# Its two casts of `[2]u24` are rejected, each alone: the legacy profile names no backend, and
-# how a load reads a `u24`'s padding byte is the backend's (the exports above keep them, on the
-# LLVM profile, with their theorems in Proofs.lean).
+[ "$(ls "$here/air-fast/0.16.0" | wc -l)" -eq 14 ] &&
+  [ "$(grep -c '^attribute \[zig_run\]' "$work/Gen-fast.lean")" -eq 14 ] ||
+  { echo 'air-fast/0.16.0: not 14 translated functions' >&2; exit 1; }
+# The casts of `[2]u24` are rejected on a backend whose padding encoding the model does not have,
+# each alone: how a load reads a `u24`'s padding byte is the backend's. The altered input is the
+# export with only `profile.backend` changed to `stage2_c`.
 for f in u24x2ToU56 u56ToU24x2; do
   mkdir "$work/reject-$f"
-  cp "$here/air-handwritten/reject-padded/aggregate_casts.$f.json" "$work/reject-$f/"
-  if out=$("$translator" "$work/reject-$f" --profile legacy-abi64-le -o "$work/reject-$f.lean" \
+  python3 - "$here/air/0.16.0/aggregate_casts.$f.json" "$work/reject-$f" <<'PY'
+import json, sys
+from pathlib import Path
+doc = json.loads(Path(sys.argv[1]).read_text())
+doc['profile']['backend'] = 'stage2_c'
+(Path(sys.argv[2]) / Path(sys.argv[1]).name).write_text(json.dumps(doc))
+PY
+  if out=$("$translator" "$work/reject-$f" --allow-unqualified-build-mode -o "$work/reject-$f.lean" \
       --namespace Reject --prefix aggregate_casts. 2>&1); then
-    echo "the hand-written $f translated on a profile without a backend" >&2; exit 1
+    echo "$f translated on a backend without a padding encoding" >&2; exit 1
   fi
   [ ! -e "$work/reject-$f.lean" ] || { echo "the rejected $f wrote a translation" >&2; exit 1; }
-  grep -qF "aggregate_casts.$f: near line 0: a Zig ≤0.16 representation \`@bitCast\` of an integer with padding bits" <<<"$out" &&
-    grep -qF "is outside the subset for backend 'unverified'" <<<"$out" || { echo "$out" >&2; exit 1; }
+  grep -qF "aggregate_casts.$f: near line" <<<"$out" &&
+    grep -qF "a Zig ≤0.16 representation \`@bitCast\` of an integer with padding bits" <<<"$out" &&
+    grep -qF "is outside the subset for backend 'stage2_c'" <<<"$out" || { echo "$out" >&2; exit 1; }
 done
-echo 'hand-written AIR: 12 functions translate, the 2 padded casts are rejected'
+echo 'ReleaseFast export: 14 functions translate; the 2 padded casts are rejected on stage2_c'
 "${lean_cmd[@]}" -R "$work" -o "$work/AggregateCasts/Gen.olean" "$work/AggregateCasts/Gen.lean"
 "${lean_cmd[@]}" -R "$here" "$here/AggregateCasts/Proofs.lean"
 "${lean_cmd[@]}" --run "$here/Model.lean" "$here/aarch64-macos-ReleaseSafe.txt"

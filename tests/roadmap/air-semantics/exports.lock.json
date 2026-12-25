@@ -1,0 +1,15 @@
+{
+  "air_sha256": {
+    "fixtures/caller/basic.scale.json": "ce22cb6e77312661c5a9de3ed550aa422de27c8a0a2c25f4e159ce49a5d1cfbc",
+    "fixtures/caller/basic.scaleTwice.json": "6b26b3dc8d3a69817c337f414c05c7514f6ca0f5db1e576459f7ad13dca46e6d"
+  },
+  "compilers": {
+    "0.15.2": "780dc0bc3bda8e6e358d5e36b9781b4549f4e3b145dfee88fe0aadbd4528cf93"
+  },
+  "manifest_sha256": "992c515160053cc45a9bb6bedd049f48acab62b4d194542184a0ef47bc7dfcd6",
+  "schema": 1,
+  "sources_sha256": {
+    "caller/basic.zig": "d3a52d147bbd32b825493f7b7ffa67bae44354f15d73cf3eedb11799dd142e91",
+    "poison/probe.zig": "02f5a7e2385011ec5d380bfbfe90bab6dacfc1f3872fc96544b265a1cc74de8f"
+  }
+}

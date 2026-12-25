@@ -33,7 +33,7 @@ Measured on `origin/main` at `d77a7b768`. "Lemmas" counts `theorem`/`lemma` decl
 | FBA with reset ledger (`codex/fba-reset-ledger`, then unmerged; merged later in [#337](https://github.com/riventic/air2lean/pull/337)) | 782 | 15 | 20 | 0 | adds six hand ghost updates (`alloc_upd` … `reset_upd`) and `FCov` lemmas, passed as `fsym [u]` (since 2026-12-24 `Full.lean` is 53 lines, the statements over a generated invariant: "Implemented: allocator states") |
 | Arena `tests/roadmap/alloc-arena/AllocArena/Core.lean` | 2769 | 95 | 68 | 11 tactic + 1 command | invariant `own`/`OV`, ghost updates `free_last_upd` …, hand `CTriple` walks inside macros (since 2026-12-24 54 lines, no lemma: the generated `AllocArena/Inv.lean` named, and the shapes of the retaining loops: "Implemented: allocator states") |
 | Arena `AllocArena/Reset.lean` | 668 | 23 | 8 | 0 | chain split/join, coverage and release lemmas (deleted) |
-| Arena `ArenaSpec.lean`, `ArenaSpecFixed.lean`, `ArenaSpecMacos.lean` | 328 / 214 / 211 | 13 / 12 / 12 | 7 each | 0 | loop invariants `Inv9`, `Inv19`, `Lists9` by hand; `count_loop` by hand induction (since 2026-12-24 the entries and the resets are bare `fsym` or `fsym` with the contracts of their calls; the loop invariants `Inv78`, `Inv19` stay by hand; `Inv9` and `Inv66` generated since 2026-12-25) |
+| Arena `ArenaSpec.lean`, `ArenaSpecFixed.lean`, `ArenaSpecMacos.lean` | 328 / 214 / 211 | 13 / 12 / 12 | 7 each | 0 | loop invariants `Inv9`, `Inv19`, `Lists9` by hand; `count_loop` by hand induction (since 2026-12-24 the entries and the resets are bare `fsym` or `fsym` with the contracts of their calls; since 2026-12-25 the loop invariants are generated, except `count_loop`'s) |
 | Lists `Proofs/Lists/Linked.lean` | 269 | 15 | 7 | 0 | `revInv`, `sumInv` and their `*_step`/`*_loop` lemmas by hand (measured at S0; since S2d the loop invariants are generated, `Proofs/Lists/OpenInv.lean`, and since 2026-11-24 `sum_exact`'s too: the credit-mode invariant) |
 | Lists `Proofs/Lists/Alloc.lean` | 377 | 22 | 11 | 0 | `freeInv`, `freePost`, `freeAll_loop` by hand (measured at S0; since 2026-11-24 the loop invariant is generated from `destroy`'s contract, `Proofs/Lists/AllocInv.lean`, and `freeAll_exact`'s too: the credit-mode invariant) |
 
@@ -955,16 +955,13 @@ loop. Such is `std.heap.ArenaAllocator.deinit`'s loop over its two lists. The sl
 offers one call the *rest* of a slice; here the item is a value, a call may own any assertion of it,
 and several calls may handle it one after another.
 
-The invariant is `swept A B i ⋆ frame` (`ZigLean/Sep/Inv/Swept.lean`): `A` of the items below the
+The invariant is `swept n A B i ⋆ frame` (`ZigLean/Sep/Inv/Swept.lean`): `A` of the items below the
 index and `B` from it on, for any `n` and any two assertions `A` ("after") and `B` ("before") of an
 item. Two registered updates move it: `swept_next` puts the handled item with the others and takes the
-next one, and `swept_all` is the exit (`sweptAll A`). The item at the index stands behind the loop's own
+next one, and `swept_all` is the exit (`sweptAll n A`). An item names its own bound
+(`inBounds n i fun h => …`) and a vector's item as the program does (`v[i]`). The item at the index stands behind the loop's own
 test `i < n`, so no proof splits the index into its values: at the entry (index `0`) and at the exit
-`swept` and `sweptAll` evaluate to the items' assertions. An assertion names its item as
-`(itemOf v i).val`, which evaluates to the item at a literal index, also in the literal vectors of the
-loop's entry (`#v[p, q]`), and which is the program's `v[i]` at the loop's index (`itemOf_val`). An item that
-is no number or pointer (a list's head) is named `itemRead v i h`, the program's `v[i]` by definition (ledger
-`eq-normal-form-any-type`).
+`swept` and `sweptAll` evaluate to the items' assertions.
 
 The generator (`Air2Lean/InvGenSwept.lean`) reads `A` and `B` off the contracts of the commands that
 an iteration runs, given by `--contract`: a call's, or an inner loop's (a theorem about
@@ -972,7 +969,7 @@ an iteration runs, given by `--contract`: a call's, or an inner loop's (a theore
 iteration: what a command requires is what the earlier ones left, or else it is required of the item.
 What is about the item's value or a variable of its own is the item's; a resource that comes back
 unchanged and is not about the item is the frame. A contract's variable per item (the value of a
-cell, a list) is a ghost: a parameter per item, packed as a vector (`#v[v0, v1, …]`, at most 64),
+cell, a list) is a ghost: a parameter per item, packed as a vector (`#v[⟨v0⟩, ⟨v1⟩, …]`, at most 64),
 or an existential inside `B` where nothing after the item names it. If every contract is total, so is the
 loop, with the measure `n - i`.
 
@@ -990,7 +987,7 @@ then. The specification says it, as a definition of type `Zig.ItemSpec φ α γ`
 * `frame`: what the loop uses for every item and gives back.
 
 The flag fits because `swept_next` lets the handled items weaken in the step that adds the next one: its
-hypothesis `Weakens A A'` is `∀ i h, EUpd (A i h) (A' i h)`. For `S.done f` and `S.done f'` it is
+hypothesis `Weakens n A A'` is `∀ i < n, EUpd (A i) (A' i)`. For `S.done f` and `S.done f'` it is
 `S.weaker f f'` (`ItemSpec.done_weakens`) or `f' = f` (`ItemSpec.done_same`).
 
 The generator matches by types alone: each component of `α` with the one vector of that type which the body
@@ -1433,6 +1430,14 @@ layout of `S` (`--headers`) picks a library family, and the file gets the instan
   `f`, and `S.inv CI ctx γ e := nodeInv Node.layout CI (S.mem CI ctx) γ e` the invariant over every child
   `CI`. The regions of the ledger are the used nodes' buffers; `reset`'s ghost part (every node whole
   again, the kept ones the next epoch's) is the family's too.
+* **A wrapper of one child** (`ZigLean/Sep/Inv/Tally.lean`), for a struct with one child `Allocator` value
+  and words. One word may count the bytes that are out and another be the limit of that count; every
+  other field is a parameter `w<offset>` (the limit first, then by offset) that no entry changes.
+  `S.mem CI ctx w… u` is the struct's memory at the count `u`, `S.invAt CI ctx w… γ P := tallyInvAt
+  (S.mem CI ctx w…) w<limit>.toNat CI γ P` the invariant at a count that `P` says, and `S.inv` the same
+  at any count (`tallyInv`). Without a limit word the bound is what the count holds, `2 ^ 64 - 1`. A
+  wrapper that only forwards has no count: `S.inv CI ctx w…` is the child's invariant that also holds
+  the struct (`FAllocInv.holding`).
 
 The candidate is decided by walks inside the generator, as Houdini pruning is (S2f): the four
 entries of std's vtable against `FAllocSpec`'s statements, `f` against the creation post and
@@ -1440,6 +1445,20 @@ entries of std's vtable against `FAllocSpec`'s statements, `f` against the creat
 `S.free`, over each reading of the words and of the list heads until one closes: `alloc` and `reset`
 call the child, whose contract the module's proofs instantiate. If any walk leaves a goal, the state
 gets no invariant and the record's `states` entry holds the reason (fail closed).
+
+For a wrapper the walks decide what each word is. They run over every child that meets `CAllocSpec`, each
+from an exact count, on the functions of the constant vtable that `f` stores (their names do not matter);
+the module's allocators, which the child's calls dispatch to, are read off its indirect calls. `free`
+decides the count: each 64-bit word, or none. `alloc` then decides the limit: each other word, or none.
+`resize`, `remap` and `f` confirm the reading. Two cases outside the family, each with the failing walk of
+every reading in the record: an entry changes a second word (a peak of the count), and a count without a
+limit that is raised without a check (`used += len` panics once the grants' lengths pass `maxInt(usize)`,
+which the child's contract does not exclude). The entries have to be concurrent functions, so the module is
+translated with the allocator interface open. An entry whose function type no call of the module uses is not
+walked; without a call of `alloc`, which tells the readings apart, the state gets no invariant.
+
+Clients: `tests/roadmap/alloc-budget` (`Budget`, a count within a limit) and `tests/roadmap/alloc-wrappers`
+(another layout with more words, a count without a limit, a forwarder, and a peak that gets no invariant).
 
 Client: `tests/roadmap/alloc-fba`. `AllocFba/Inv.lean` is generated without hints, and
 `AllocFba/Full.lean` (53 lines) holds the statements `fits`, `fallocSpec`, `freset_spec` and

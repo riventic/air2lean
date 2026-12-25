@@ -276,9 +276,12 @@ def Color.tagName (e : Color) : Zig.Result Zig.Slice :=
 
 The globals are named: `globals0` (reducible and `simp`; `globals0 ext` with an `ExternInit`) is the list
 `mem0` places, so a proof from `mem0` states the globals it uses as a prefix
-(`mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length)` by `rfl`) and frames the others with
+(`mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length)`, by `rfl` or by evaluating both lists) and frames the others with
 `FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Core/WitnessStart.lean), however many
 there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/AllocFba/Start.lean`).
+`decide +kernel` proves `Mem.GlobalsFit globals0` by computing every byte. With a large struct or
+`undefined` parts, take `Mem.GlobalsFit.of_sizes` and the size rules of
+`ZigLean/Sep/Core/StartSize.lean` (`tests/roadmap/io-threaded/IoThreaded/Client.lean`).
 
 **The oracle.** A program with a function that reads an arbitrary word of the oracle
 `Mem.arbitrary` (`@returnAddress()` and an `undefined` pointer under `--allocator-model translated`,
@@ -849,7 +852,7 @@ A generated module holds translator output only, so a theorem about it is a theo
 
 The comparison sees a change to a Canon rewrite (`Raw.rewrites`, `renumber`) only if some case's AIR has a function that the rewrite changes. So each translation also writes its Canon trace (`--canon-trace-json`: the translator's rewrite list and, per function, the rewrites that changed it, `Raw.canonicalizeTraced`), and an unselected `check` fails on a rewrite that changes no function of any case: a new rewrite needs a committed translation whose AIR it rewrites. This is necessary, not sufficient: a rewrite whose change the emitted Lean does not reflect still passes unseen. `sinkPastChecks` and `errTraces` change functions of no other committed translation, so `tests/roadmap/null-pointers/NullableNative/Gen.lean` and `tests/roadmap/error-tracing/ErrorTracing/Gen.lean` (their fixtures' 0.17.1 exports, which their checks compare) are retained for them.
 
-A tracked generated module that no rule covers fails. `EXCEPTIONS` lists each reviewed exception with its reason: the historical `tests/roadmap/try-pointers/origin/TryPointers/Gen.lean`, which no Lean module may import, and the hand-written stand-in `tests/roadmap/architecture-audit/claims/AuditClaims/Gen.lean`, which only its untrusted counterexample fixtures import. `scripts/gen-integrity.py attest [PATH ...]` requires each file to be a fresh translation of one of its own cases (verification never swaps another version's translation into a committed file); proof receipts (`tests/roadmap/proof-receipts/check.sh`) and `scripts/theorem-inventory.py record` refuse to run unless it passes.
+A tracked generated module that no rule covers fails. `EXCEPTIONS` lists each reviewed exception with its reason: the hand-written stand-in `tests/roadmap/architecture-audit/claims/AuditClaims/Gen.lean`, which only its untrusted counterexample fixtures import. `scripts/gen-integrity.py attest [PATH ...]` requires each file to be a fresh translation of one of its own cases (verification never swaps another version's translation into a committed file); proof receipts (`tests/roadmap/proof-receipts/check.sh`) and `scripts/theorem-inventory.py record` refuse to run unless it passes.
 
 ### Case instances (Threadsync, Sync, Atomics)
 

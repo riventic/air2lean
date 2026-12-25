@@ -1,7 +1,7 @@
 //! Source of the compiler exports in `air/<version>` (L07). Each function is one representation
 //! `@bitCast` (or optional-pointer conversion) on runtime operands, so the cast is a real AIR
 //! instruction and not a comptime fold. Compare with `probe.zig`, the native probe of the same
-//! cases. Export with `export.sh`; `air-handwritten/0.16.0` keeps the earlier hand-written AIR.
+//! cases. Exports: `exports.json`.
 //! The functions are `pub` and referenced in a `comptime` block: array parameters are not
 //! allowed in `export fn`.
 pub const Pair = extern struct { a: u32, b: u32 }; // no padding

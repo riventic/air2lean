@@ -479,6 +479,13 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
   footprint entries are of threads that own a share of it, so the shares' owner reads and writes
   it after the join. Client: `tests/roadmap/try-pointers/lifetimes` (two readers of one union, two
   writers, on every schedule).
+* **A sync object made after a join** (`Conc/Phase.lean`, `Sync/ForkJoinFirst.lean`): `phased P₁ P₂` is
+  the protocol of a whole program that runs under `P₁` until `main` has joined every thread it spawned,
+  and under `P₂` from then on. `ForkJoin.first C` is such a `P₁` for helpers that share no atomic word;
+  `ForkJoin.first_rest` runs the rest of `main` under `P₂`, a lock's or a condition's protocol, whose
+  invariant `main` shows at its next stop. A helper that spawns threads is not covered, nor is a thread
+  that is still running at the switch. Client: `Proofs/Shared/Late`, with the instances of
+  `tests/roadmap/cond-late`.
 
 ### Locks, transfer, spawn/join/detach, TLS
 

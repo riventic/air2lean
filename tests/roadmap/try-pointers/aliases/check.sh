@@ -14,7 +14,8 @@ case "${1:---check-artifacts}" in
   *) echo 'usage: check.sh [--check-artifacts|--native]' >&2; exit 2 ;;
 esac
 python3 -B scripts/lean-deps.py --build tests/roadmap/try-pointers/aliases
-python3 "$case_dir/check-artifacts.py"
+python3 -B scripts/fixture-exports.py check try-pointers
+python3 -B tests/roadmap/try-pointers/compiler-qualification.py
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build translator first' >&2; exit 1; }
 lean_cmd=(lake env lean)
@@ -23,7 +24,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-try-aliases.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/TryPointers" "$work/TryAliases"
 export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
-"$translator" "$case_dir/air/0.16.0" --profile legacy-abi64-le -o "$work/TryAliases/Gen.lean" \
+"$translator" "$case_dir/air-fresh/0.16.0" -o "$work/TryAliases/Gen.lean" \
   --namespace TryAliases --prefix try_aliases.
 cmp "$work/TryAliases/Gen.lean" "$case_dir/TryAliases/Gen.lean"
 # The retained compiler-exported pointer-try module supplies writeAlias/cleanup/coldPayload.

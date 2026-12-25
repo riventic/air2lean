@@ -1,11 +1,9 @@
-import AllocBudget.Gen
-import ZigLean.Sep.Inv.Tally
+import AllocBudget.Inv
 import ZigLean.Sep.Iface.AllocHolding
 import ZigLean.Sep.Alloc.AllocBridge
-import ZigLean.Sep.Inv.Bump
 
 /-!
-# The program's own allocator: its entries, the module's allocators and its invariant
+# The program's own allocator: its entries and the module's allocators
 
 `Budget` (`budget.zig`) passes every request on to a child allocator and keeps the bytes that are out within
 `limit`. `vt` is its four translated entries and `tables` the module's candidates for a call through a
@@ -13,14 +11,15 @@ import ZigLean.Sep.Inv.Bump
 pointer, the environment's (`Ext`, `docs/interfaces.md`). So a child is any allocator of the program, another
 `Budget` included, or one from outside.
 
-The invariant is the library's counting family (`ZigLean/Sep/Inv/Tally.lean`) at the struct's memory `mem`. The
+The invariant is generated (`Inv.lean`): the struct's memory `Budget.mem` and over it the library's counting family
+(`ZigLean/Sep/Inv/Tally.lean`), `Budget.invAt` at a count that a predicate says and `Budget.inv` at any count. The
 state also holds the plain mode (`FAllocInv.holding`): an entry that may call itself through the child's vtable
 counts a step of the clock.
 -/
 
 namespace AllocBudget
 
-open Zig Zig.FAssn Gen
+open Zig Zig.FAssn Gen Gen.Budget
 
 /-- The alignment argument of the entries, from its log2. -/
 abbrev al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩
@@ -76,20 +75,6 @@ theorem selects [Ext] : Selects tables fns vt := ⟨rfl, rfl, rfl, rfl⟩
 
 /-- A call through the `FixedBufferAllocator`'s vtable runs its entries. -/
 theorem fbaSelects [Ext] : Selects tables fbaFns (CVTable.ofRaw fbaVt) := ⟨rfl, rfl, rfl, rfl⟩
-
-/-- The memory of the `Budget` at `ctx` over the child `CI` with the limit `L` when `used` is `u`. -/
-def mem (CI : ChildAlloc) (ctx : Ptr) (L u : BitVec 64) : FAssn :=
-  alignedAt ctx 8 ⋆ (up (pts ctx 8 (⟨CI.cctx, CI.vtp⟩ : mem_Allocator)) ⋆
-    (up (pts (ctx.add 16) 8 L) ⋆ up (pts (ctx.add 24) 8 u)))
-
-/-- The invariant of the `Budget` at `ctx` over the child `CI` with the limit `L` when `used` is a number that
-`P` says; `γ` names its count. -/
-abbrev invAt (CI : ChildAlloc) (ctx : Ptr) (L : BitVec 64) (γ : Nat) (P : Nat → Prop) : FAllocInv :=
-  tallyInvAt (mem CI ctx L) L.toNat CI γ P
-
-/-- The invariant of the `Budget`: any count within the limit. -/
-abbrev inv (CI : ChildAlloc) (ctx : Ptr) (L : BitVec 64) (γ : Nat) : FAllocInv :=
-  tallyInv (mem CI ctx L) L.toNat CI γ
 
 /-- The invariant as an instance of the contract: the state also holds the plain mode. -/
 abbrev specInv (CI : ChildAlloc) (ctx : Ptr) (L : BitVec 64) (γ : Nat) : FAllocInv := (inv CI ctx L γ).holding plain

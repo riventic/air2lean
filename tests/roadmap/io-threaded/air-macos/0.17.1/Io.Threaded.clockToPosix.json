@@ -383,7 +383,7 @@
   },
   {
    "k": "enum",
-   "name": "c.clockid_t__enum_585",
+   "name": "c.clockid_t__enum_583",
    "module": "std",
    "tag": 6,
    "exhaustive": false,

@@ -1,4 +1,4 @@
--- air2lean-invgen: {"contracts":["Sweep.add_spec","Sweep.halve_spec","Sweep.clear_spec","Sweep.fitted"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","fd02128789c35a4334012e94c3c96156cdaab0f441eedbd964894cb159882fd0"],["Air2Lean.InvGenConsume","6362a98c83df27c919cef2f233b0c1f3d122136decf89851d599c20b47d117ad"],["Air2Lean.InvGenKeep","9b535e52c764fb05febcdb2b3b89ae6f6486b7ba9229dff345b1c8ac056cc202"],["Air2Lean.InvGenMain","6c8f51d0d4e6c6cd7ed2eb1f152f88661fe45424c9e7ae5df6968b61e86f676c"],["Air2Lean.InvGenOffer","d9ed7862babeb42ed9c43a4a6375cff17938633f156e864f090469fef1daa2e0"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","ca33f92c7c74e56b20b52fc3edb11b9b6e475cc52445621254bdb8ddec484013"],["Air2Lean.InvGenSwept","b3045118a6aecd50fea5783d77a3f1e45434eec6a35628d8529aec0f688df5c8"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"38da910b5709349b85b767cdea6c70b900ab3a0bbe06439f4c9be45ccae398f7"},"inputs":[["tests/roadmap/loop-tactics/sweep/variants/0.16.0/Sweep/Gen.lean","379d0837f8c17f3e89d3e3e94ced2d6fbe226aee2cb30195d55cfcdb4824e9f3"],["tests/roadmap/loop-tactics/sweep/SweepSpec.lean","7391790e9f75c48e72f16e1905677adad1deba15943a7ba3a0281689b0c28ef9"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"fa14cadeba3e5fa9b5a425a9015f9c4bcd2c2abbfc6efb4b61dec051026007df","function":"addAll","loop":"addAll.loop9","pruned":[]},{"fingerprint":"406cd46bb942d4f4183fbc4065ca44b15b13bb38ded4765d5f8183a67db8439e","function":"addInto","loop":"addInto.loop8","none":"`up (pts p0 4 v)` is not about the item, and the iteration changes it"},{"fingerprint":"a439613d498c5a630621f6a720feba93a34dbade4275dd23f821bfb97c296444","function":"addUntil","loop":"addUntil.loop8","none":"an exit before the last item (`break`, `return`): the items from the index `local5` on are not handled"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"3302b8ee23fa6d229faa78a516fb1be9afbd2b3dcadc1d18f80b0c1579a1db1d","function":"averageAll","loop":"averageAll.loop8","pruned":[]},{"fingerprint":"35535ffd11b99a3c5e90e43523ce6face92b59bd6161f3d72dadeb020bc35dd4","function":"clearAll","loop":"clearAll.loop17","none":"a node store outside the reversal"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"35535ffd11b99a3c5e90e43523ce6face92b59bd6161f3d72dadeb020bc35dd4","function":"clearAll","loop":"clearAll.loop7","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"80a301c19a70dc81d1a639bc4b3ba571b9f1f5662d1a76c24f227ddac8a85d6a","function":"fitAll","loop":"fitAll.loop13","pruned":[]},{"fingerprint":"80541c65fedcfb283852fb05673c700d7726567edef36b35caaa3694298c8c9b","function":"fitLast","loop":"fitLast.loop13","none":"an iteration does not make `Sweep.fitted` of its item (each way through it must, and an iteration may change `ok` only as its `weaker` allows): `EUpd\n  (up (pts i6[s.local10.toNat] 4 i7[s.local10.toNat]) ⋆\n    plain ⋆\n      spent 1 ⋆\n        firstItems (fitted.done s.ok (fun i h => ((itemOf i6 i).val, (itemOf i7 i).val)) #v[g0, g1, g2])\n            (itemsTo (2 + 1) s.local10.toNat) ⋯ ⋆\n          nextItems (before i6 #v[g0, g1, g2]) (s.local10.toNat + 1) (itemsFrom (2 + 1) (s.local10.toNat + 1)))\n  (if\n      again13\n          (fitLastExit.r…` (postcondition_not_proved)"}],"module":"Sweep.Gen","namespace":"Sweep","output":"116806593db6104d7faaab5789977703fcfef22f3e120190dca97a37f56190ea","specs":["SweepSpec"],"version":3}
+-- air2lean-invgen: {"contracts":["Sweep.add_spec","Sweep.halve_spec","Sweep.clear_spec","Sweep.fitted"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","fd02128789c35a4334012e94c3c96156cdaab0f441eedbd964894cb159882fd0"],["Air2Lean.InvGenConsume","6362a98c83df27c919cef2f233b0c1f3d122136decf89851d599c20b47d117ad"],["Air2Lean.InvGenKeep","9b535e52c764fb05febcdb2b3b89ae6f6486b7ba9229dff345b1c8ac056cc202"],["Air2Lean.InvGenMain","6304928cf443777731d9f8e6acb626a9d4ce3dac4a15f410ea624066d54d3fc2"],["Air2Lean.InvGenOffer","d9ed7862babeb42ed9c43a4a6375cff17938633f156e864f090469fef1daa2e0"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","13e99fc793c4bb84b7f95544a2632fa14f3c0215245b0f5b601f6d03be0d15e4"],["Air2Lean.InvGenSwept","e09e9514bfb64549ba081afe009f2891d86ec5dc961b987eb58451ac747a4763"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"955aa668672e2acf062ec4d7faf2f8b1743fdf534b5a7eac304055a5783f419f"},"inputs":[["tests/roadmap/loop-tactics/sweep/variants/0.16.0/Sweep/Gen.lean","379d0837f8c17f3e89d3e3e94ced2d6fbe226aee2cb30195d55cfcdb4824e9f3"],["tests/roadmap/loop-tactics/sweep/SweepSpec.lean","7391790e9f75c48e72f16e1905677adad1deba15943a7ba3a0281689b0c28ef9"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"fa14cadeba3e5fa9b5a425a9015f9c4bcd2c2abbfc6efb4b61dec051026007df","function":"addAll","loop":"addAll.loop9","pruned":[]},{"fingerprint":"406cd46bb942d4f4183fbc4065ca44b15b13bb38ded4765d5f8183a67db8439e","function":"addInto","loop":"addInto.loop8","none":"`up (pts p0 4 v)` is not about the item, and the iteration changes it"},{"fingerprint":"a439613d498c5a630621f6a720feba93a34dbade4275dd23f821bfb97c296444","function":"addUntil","loop":"addUntil.loop8","none":"an exit before the last item (`break`, `return`): the items from the index `local5` on are not handled"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"3302b8ee23fa6d229faa78a516fb1be9afbd2b3dcadc1d18f80b0c1579a1db1d","function":"averageAll","loop":"averageAll.loop8","pruned":[]},{"fingerprint":"35535ffd11b99a3c5e90e43523ce6face92b59bd6161f3d72dadeb020bc35dd4","function":"clearAll","loop":"clearAll.loop17","none":"a node store outside the reversal"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"35535ffd11b99a3c5e90e43523ce6face92b59bd6161f3d72dadeb020bc35dd4","function":"clearAll","loop":"clearAll.loop7","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"80a301c19a70dc81d1a639bc4b3ba571b9f1f5662d1a76c24f227ddac8a85d6a","function":"fitAll","loop":"fitAll.loop13","pruned":[]},{"fingerprint":"80541c65fedcfb283852fb05673c700d7726567edef36b35caaa3694298c8c9b","function":"fitLast","loop":"fitLast.loop13","none":"an iteration does not make `Sweep.fitted` of its item (each way through it must, and an iteration may change `ok` only as its `weaker` allows): `EUpd\n  (up (pts i6[s.local10.toNat] 4 i7[s.local10.toNat]) ⋆\n    plain ⋆\n      spent 1 ⋆\n        firstItems (fitted.done s.ok (fun i h => (i6[i], i7[i])) #v[{ val := g0 }, { val := g1 }, { val := g2 }])\n            (itemsTo 3 s.local10.toNat) ⋆\n          nextItems (before i6 #v[{ val := g0 }, { val := g1 }, { val := g2 }]) (s.local10.toNat + 1)\n            (itemsFrom 3 (s.local10.toNat + 1)))\n  (i…` (postcondition_not_proved)"}],"module":"Sweep.Gen","namespace":"Sweep","output":"f24de72274b4a191ea6ec2c3c7ba4021749d8074805e1a72b2ff79267b612486","specs":["SweepSpec"],"version":3}
 import Sweep.Gen
 import SweepSpec
 import ZigLean.Sep.Inv.Swept
@@ -17,25 +17,27 @@ namespace Sweep
 open Zig Zig Zig.FAssn
 
 /-- Item `i` of `addAll.loop9` before the loop handles it: what `add_spec` requires. -/
-def addAll.loop9.before (p4 : BitVec 32) (i5 : Vector Ptr 4) (vs : Vector (BitVec 32) 4) (i : Nat) : FAssn :=
-  up (pts (itemOf i5 i).val 4 (itemOf vs i).val)
+def addAll.loop9.before (p4 : BitVec 32) (i5 : Vector Ptr 4) (vs : Vector (ItemGhost (BitVec 32)) 4) (i : Nat) : FAssn :=
+  inBounds 4 i fun h =>
+  up (pts i5[i] 4 vs[i].val)
 
 /-- Item `i` of `addAll.loop9` once the loop has handled it: what `add_spec` leaves. -/
-def addAll.loop9.after (p4 : BitVec 32) (i5 : Vector Ptr 4) (vs : Vector (BitVec 32) 4) (i : Nat) (h : i < 4) : FAssn :=
-  up (pts (itemOf i5 i).val 4 (addWrap (itemOf vs i).val p4))
+def addAll.loop9.after (p4 : BitVec 32) (i5 : Vector Ptr 4) (vs : Vector (ItemGhost (BitVec 32)) 4) (i : Nat) : FAssn :=
+  inBounds 4 i fun h =>
+  up (pts i5[i] 4 (addWrap vs[i].val p4))
 
 /-- The invariant of `addAll.loop9`, a loop over 4 items: `addAll.loop9.after` of the ones below `local6`,
 `addAll.loop9.before` of the others. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def addAll.loop9.inv (p4 : BitVec 32) (i5 : Vector Ptr 4) (v0 v1 v2 v3 : BitVec 32) (s0 s : addAllLocals) : FAssn :=
   ⟪s.local6.toNat ≤ 4⟫ ⋆
-    swept (addAll.loop9.after p4 i5 #v[v0, v1, v2, v3]) (addAll.loop9.before p4 i5 #v[v0, v1, v2, v3]) s.local6.toNat ⋆
+    swept 4 (addAll.loop9.after p4 i5 #v[⟨v0⟩, ⟨v1⟩, ⟨v2⟩, ⟨v3⟩]) (addAll.loop9.before p4 i5 #v[⟨v0⟩, ⟨v1⟩, ⟨v2⟩, ⟨v3⟩]) s.local6.toNat ⋆
     plain
 
 /-- The exit of `addAll.loop9`: every item handled. -/
 @[fsym_inv] def addAll.loop9.post (p4 : BitVec 32) (i5 : Vector Ptr 4) (v0 v1 v2 v3 : BitVec 32) (s0 : addAllLocals) (r : addAllExit × addAllLocals) : FAssn :=
   ⟪r.1 = addAllExit.br8 ∧
       r.2.local6.toNat = 4⟫ ⋆
-    sweptAll (addAll.loop9.after p4 i5 #v[v0, v1, v2, v3]) ⋆
+    sweptAll 4 (addAll.loop9.after p4 i5 #v[⟨v0⟩, ⟨v1⟩, ⟨v2⟩, ⟨v3⟩]) ⋆
     plain
 
 /-- The measure of `addAll.loop9`: the items left. -/
@@ -43,25 +45,27 @@ def addAll.loop9.after (p4 : BitVec 32) (i5 : Vector Ptr 4) (vs : Vector (BitVec
   4 - s.local6.toNat
 
 /-- Item `i` of `averageAll.loop8` before the loop handles it: what `add_spec`, `halve_spec` requires. -/
-def averageAll.loop8.before (p3 : BitVec 32) (i4 : Vector Ptr 3) (vs : Vector (BitVec 32) 3) (i : Nat) : FAssn :=
-  up (pts (itemOf i4 i).val 4 (itemOf vs i).val)
+def averageAll.loop8.before (p3 : BitVec 32) (i4 : Vector Ptr 3) (vs : Vector (ItemGhost (BitVec 32)) 3) (i : Nat) : FAssn :=
+  inBounds 3 i fun h =>
+  up (pts i4[i] 4 vs[i].val)
 
 /-- Item `i` of `averageAll.loop8` once the loop has handled it: what `add_spec`, `halve_spec` leaves. -/
-def averageAll.loop8.after (p3 : BitVec 32) (i4 : Vector Ptr 3) (vs : Vector (BitVec 32) 3) (i : Nat) (h : i < 3) : FAssn :=
-  up (pts (itemOf i4 i).val 4 (addWrap (itemOf vs i).val p3 / 2))
+def averageAll.loop8.after (p3 : BitVec 32) (i4 : Vector Ptr 3) (vs : Vector (ItemGhost (BitVec 32)) 3) (i : Nat) : FAssn :=
+  inBounds 3 i fun h =>
+  up (pts i4[i] 4 (addWrap vs[i].val p3 / 2))
 
 /-- The invariant of `averageAll.loop8`, a loop over 3 items: `averageAll.loop8.after` of the ones below `local5`,
 `averageAll.loop8.before` of the others. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def averageAll.loop8.inv (p3 : BitVec 32) (i4 : Vector Ptr 3) (v0 v1 v2 : BitVec 32) (s0 s : averageAllLocals) : FAssn :=
   ⟪s.local5.toNat ≤ 3⟫ ⋆
-    swept (averageAll.loop8.after p3 i4 #v[v0, v1, v2]) (averageAll.loop8.before p3 i4 #v[v0, v1, v2]) s.local5.toNat ⋆
+    swept 3 (averageAll.loop8.after p3 i4 #v[⟨v0⟩, ⟨v1⟩, ⟨v2⟩]) (averageAll.loop8.before p3 i4 #v[⟨v0⟩, ⟨v1⟩, ⟨v2⟩]) s.local5.toNat ⋆
     plain
 
 /-- The exit of `averageAll.loop8`: every item handled. -/
 @[fsym_inv] def averageAll.loop8.post (p3 : BitVec 32) (i4 : Vector Ptr 3) (v0 v1 v2 : BitVec 32) (s0 : averageAllLocals) (r : averageAllExit × averageAllLocals) : FAssn :=
   ⟪r.1 = averageAllExit.br7 ∧
       r.2.local5.toNat = 3⟫ ⋆
-    sweptAll (averageAll.loop8.after p3 i4 #v[v0, v1, v2]) ⋆
+    sweptAll 3 (averageAll.loop8.after p3 i4 #v[⟨v0⟩, ⟨v1⟩, ⟨v2⟩]) ⋆
     plain
 
 /-- The measure of `averageAll.loop8`: the items left. -/
@@ -69,27 +73,28 @@ def averageAll.loop8.after (p3 : BitVec 32) (i4 : Vector Ptr 3) (vs : Vector (Bi
   3 - s.local5.toNat
 
 /-- Item `i` of `clearAll.loop7` before the loop handles it: what `clear_spec` requires. -/
-def clearAll.loop7.before (i3 : Vector (Option Ptr) 3) (vss : Vector (List (BitVec 32)) 3) (i : Nat) : FAssn :=
+def clearAll.loop7.before (i3 : Vector (Option Ptr) 3) (vss : Vector (ItemGhost (List (BitVec 32))) 3) (i : Nat) : FAssn :=
   inBounds 3 i fun h =>
-  listSeg node (itemRead i3 i h) none (itemOf vss i).val
+  listSeg node i3[i] none vss[i].val
 
 /-- Item `i` of `clearAll.loop7` once the loop has handled it: what `clear_spec` leaves. -/
-def clearAll.loop7.after (i3 : Vector (Option Ptr) 3) (vss : Vector (List (BitVec 32)) 3) (i : Nat) (h : i < 3) : FAssn :=
-  listSeg node (itemRead i3 i h) none (List.map (fun x => 0) (itemOf vss i).val)
+def clearAll.loop7.after (i3 : Vector (Option Ptr) 3) (vss : Vector (ItemGhost (List (BitVec 32))) 3) (i : Nat) : FAssn :=
+  inBounds 3 i fun h =>
+  listSeg node i3[i] none (List.map (fun x => 0) vss[i].val)
 
 /-- The invariant of `clearAll.loop7`, a loop over 3 items: `clearAll.loop7.after` of the ones below `local4`,
 `clearAll.loop7.before` of the others. `s0` holds the locals at loop entry.
 Nothing is said of `it`, which an iteration changes. -/
 @[fsym_inv] def clearAll.loop7.inv (i3 : Vector (Option Ptr) 3) (vs0 vs1 vs2 : List (BitVec 32)) (s0 s : clearAllLocals) : FAssn :=
   ⟪s.local4.toNat ≤ 3⟫ ⋆
-    swept (clearAll.loop7.after i3 #v[vs0, vs1, vs2]) (clearAll.loop7.before i3 #v[vs0, vs1, vs2]) s.local4.toNat ⋆
+    swept 3 (clearAll.loop7.after i3 #v[⟨vs0⟩, ⟨vs1⟩, ⟨vs2⟩]) (clearAll.loop7.before i3 #v[⟨vs0⟩, ⟨vs1⟩, ⟨vs2⟩]) s.local4.toNat ⋆
     plain
 
 /-- The exit of `clearAll.loop7`: every item handled. -/
 @[fsym_inv] def clearAll.loop7.post (i3 : Vector (Option Ptr) 3) (vs0 vs1 vs2 : List (BitVec 32)) (s0 : clearAllLocals) (r : clearAllExit × clearAllLocals) : FAssn :=
   ⟪r.1 = clearAllExit.br6 ∧
       r.2.local4.toNat = 3⟫ ⋆
-    sweptAll (clearAll.loop7.after i3 #v[vs0, vs1, vs2]) ⋆
+    sweptAll 3 (clearAll.loop7.after i3 #v[⟨vs0⟩, ⟨vs1⟩, ⟨vs2⟩]) ⋆
     plain
 
 /-- The measure of `clearAll.loop7`: the items left. -/
@@ -97,21 +102,22 @@ Nothing is said of `it`, which an iteration changes. -/
   3 - s.local4.toNat
 
 /-- Item `i` of `fitAll.loop13` before the loop handles it: `Sweep.fitted`'s. -/
-def fitAll.loop13.before (i6 : Vector Ptr 3) (gs : Vector (BitVec 32) 3) (i : Nat) : FAssn :=
-  up (pts (itemOf i6 i).val 4 (itemOf gs i).val)
+def fitAll.loop13.before (i6 : Vector Ptr 3) (gs : Vector (ItemGhost (BitVec 32)) 3) (i : Nat) : FAssn :=
+  inBounds 3 i fun h =>
+  up (pts i6[i] 4 gs[i].val)
 
 /-- The invariant of `fitAll.loop13`, a loop over 3 items: what `Sweep.fitted` makes of the ones below `local10`,
 `fitAll.loop13.before` of the others. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def fitAll.loop13.inv (i6 : Vector Ptr 3) (i7 : Vector (BitVec 32) 3) (g0 g1 g2 : BitVec 32) (s0 s : fitAllLocals) : FAssn :=
   ⟪s.local10.toNat ≤ 3⟫ ⋆
-    swept (fitted.done s.ok (fun i h => ((itemOf i6 i).val, (itemOf i7 i).val)) #v[g0, g1, g2]) (fitAll.loop13.before i6 #v[g0, g1, g2]) s.local10.toNat ⋆
+    swept 3 (fitted.done s.ok (fun i h => (i6[i], i7[i])) #v[⟨g0⟩, ⟨g1⟩, ⟨g2⟩]) (fitAll.loop13.before i6 #v[⟨g0⟩, ⟨g1⟩, ⟨g2⟩]) s.local10.toNat ⋆
     plain
 
 /-- The exit of `fitAll.loop13`: every item handled. -/
 @[fsym_inv] def fitAll.loop13.post (i6 : Vector Ptr 3) (i7 : Vector (BitVec 32) 3) (g0 g1 g2 : BitVec 32) (s0 : fitAllLocals) (r : fitAllExit × fitAllLocals) : FAssn :=
   ⟪r.1 = fitAllExit.br12 ∧
       r.2.local10.toNat = 3⟫ ⋆
-    sweptAll (fitted.done r.2.ok (fun i h => ((itemOf i6 i).val, (itemOf i7 i).val)) #v[g0, g1, g2]) ⋆
+    sweptAll 3 (fitted.done r.2.ok (fun i h => (i6[i], i7[i])) #v[⟨g0⟩, ⟨g1⟩, ⟨g2⟩]) ⋆
     plain
 
 end Sweep

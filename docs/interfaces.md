@@ -151,18 +151,22 @@ The proof side belongs to the full-state framework (on main since the arena land
   `CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv`, so one proof covers every
   child, also one of the environment. The steps:
   1. list the entries in `AllocTables` and show that the vtable selects them (`Selects`);
-  2. state the wrapper's memory. If it counts the bytes that are out,
-     `ZigLean/Sep/Inv/Tally.lean` gives the invariant (`tallyInv`), the count of each grant and their
-     updates;
+  2. generate the wrapper's memory and invariant (`scripts/invgen.py`,
+     [invariant-synthesis.md](invariant-synthesis.md)). If it counts the bytes that are out, the
+     invariant is an instance of `ZigLean/Sep/Inv/Tally.lean` (`tallyInv`), which has the count of each
+     grant and their updates;
   3. prove each entry at an exact count (`tallyInvAt … (· = c)`), walked by `fsym` from the child's
      contract: this states the policy (what a success adds, that a refusal changes nothing, the
      limit);
   4. `CTriple.tally_any` turns the exact entries into `CAllocSpec`, and `CAllocSpec.dispatch` into the
      contract of calls through the vtable;
   5. a client is proved from `CAllocSpec` alone. A program closes it by proving its child and the
-     creation of both states from its start memory.
+     creation of both states from its start memory. `ZigLean/Sep/Iface/StartGlobals.lean` gives what
+     the globals hold there: a `const` vtable is known (`gblock_vtR`), and a buffer is a region with a
+     share of its block (`gblock_region`).
 
-  `Budget` there refuses a request above a byte limit. Its proof also shows that the whole fee, back
+  `Budget` there refuses a request above a byte limit, and one proof text holds for every supported
+  Zig version. Its proof also shows that the whole fee, back
   after the client, means a count of zero (`tallyInv_whole`).
 * Other interfaces use the same `Table`/`EnvFn`/`callOr` rules with their own `FnSpec`:
   `std.Random`'s `fillFn` is the second instance: `∀ A S K bs, FnSpec (randomFillPre ctx R A S K
