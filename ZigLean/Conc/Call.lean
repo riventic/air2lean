@@ -329,12 +329,10 @@ translated `Thread.Mutex.FutexImpl.unlock` (`Air2Lean.ownerCheckedUnlocks`): the
 offset 0 of `p`. -/
 def mutexOwnerCheck (p : Ptr) : ConcM Tgt Unit := ConcM.liftMem (Thread.mutexOwnerCheck p)
 
-/-- `Thread.Futex.wake(ptr, max_waiters)`, at `ptr`'s private key (`futexWakeAt`). -/
-def threadFutexWakeC (p : Ptr) (n : BitVec 32) : CM Tgt σ Unit := StateT.lift (futexWakeAt p n)
-
 /-! ### `os_unfair_lock` (macOS; premise OSL-01)
 
-A C function of libc, so the model is the lock's contract (premise OSL-01), built from the
+The operations of the OS rows `Os.Darwin.os_unfair_lock_*` (`ZigLean/Os/UnfairLock.lean`), C
+functions of libc, so the model is the lock's contract (premise OSL-01), built from the
 model's ops on the word's four bytes (`ZigLean/Mem/Thread.lean`, §`os_unfair_lock`): `0` while the
 lock is free (`OS_UNFAIR_LOCK_INIT`), the opaque model handle `unfairHeld` while it is in use, so
 the model promises no held value. A completed lock is an acquire, an unlock a release (the
@@ -364,30 +362,10 @@ def osUnfairLockTry (p : Ptr) : CM Tgt σ Bool := do
     osUnfairWaitC p
     pure true
 
-/-- `os_unfair_lock_lock` (`Thread.Mutex.DarwinImpl.lock`): tries until it holds the lock. -/
-def osUnfairLockC (p : Ptr) : CM Tgt σ Unit := do
-  let _ ← loop (osUnfairLockTry p) id
-  pure ()
-
--- A model that holds a loop is in the kernel-run set (`ZigLean.SimpAttr`).
-attribute [zig_run] osUnfairLockC
-
 /-- The release of `os_unfair_lock_unlock` at the word `p` (`Thread.unfairReleaseAt`). -/
 def osUnfairReleaseC (p : Ptr) : CM Tgt σ Unit := do
   let c ← pickC (rmwCount 32 .release 4 p)
   callMC (Thread.unfairReleaseAt c p)
-
-/-- `os_unfair_lock_unlock`: the owner check (`Thread.mutexOwnerCheck`: an unlock by a thread
-that does not hold the lock is `.illegal`, as the C function terminates the process), the release
-of the word to `0` (`osUnfairReleaseC`), then a wake of one waiter. -/
-def osUnfairUnlockC (p : Ptr) : CM Tgt σ Unit := do
-  callMC (Thread.mutexOwnerCheck p)
-  osUnfairReleaseC p
-  threadFutexWakeC p 1
-
-/-- `os_unfair_lock_trylock`: one acquire try (no recursion check: the C function returns `false`
-to the holder). -/
-def osUnfairTryLockC (p : Ptr) : CM Tgt σ Bool := osUnfairTryC p
 
 section Monotone
 open Lean.Order

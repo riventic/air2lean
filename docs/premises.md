@@ -1808,10 +1808,11 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   acquisition/unlock. No fairness, FIFO order, termination, time, allocation or stack bound is
   promised; starvation is permitted. Existing total and witness statements retain their
   scope or are reported as exact obstructions.
-- Implementation: the translator binds `os_unfair_lock_lock`, `_unlock` and `_trylock` (std's
-  `Thread.Mutex.DarwinImpl`, 0.14.1 and 0.15.2) to `osUnfairLockC`, `osUnfairUnlockC` and
-  `osUnfairTryLockC` (`ZigLean/Conc/Call.lean`) over the memory operations of
-  `ZigLean/Mem/Thread.lean` (§`os_unfair_lock`). The representation relation: a free word holds
+- Implementation: the translator binds libc's `os_unfair_lock_lock`, `_unlock` and `_trylock`
+  (macOS; every Zig version declares them alike in `std.c`, and `Thread.Mutex.DarwinImpl` of
+  0.14.1 and 0.15.2 is translated std code over them) to the OS rows
+  `Os.Darwin.os_unfair_lock_lock`, `_unlock` and `_trylock` (`ZigLean/Os/UnfairLock.lean`) over
+  the memory operations of `ZigLean/Mem/Thread.lean` (§`os_unfair_lock`). The representation relation: a free word holds
   the integer `0`; a word in use holds the four bytes of the model handle `.unfairLock`
   (`Zig.unfairHeld`), which no program value equals, so a program read, RMW or futex compare of
   it throws `.unspecified` (a conservative over-approximation: natively it reads the owner's
@@ -1828,7 +1829,7 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   (`Proofs/Threadsync/MutexCases.lean`). Regressions: `tests/roadmap/sep-full/UnfairWordCX.lean`
   (the held word has no value, a free word reads `0`, misuse is `.illegal`) and the `unfair`
   rows of `tests/roadmap/aarch64-abi/Futex.lean` (native results against the model's runs).
-- Derived from: tokens `osUnfair`, `unfairHeld`, `unfairTry`, `unfairRelease`, `unfairWait`,
+- Derived from: tokens `os_unfair_lock_`, `osUnfair`, `unfairHeld`, `unfairTry`, `unfairRelease`, `unfairWait`,
   `unfairRecursion`, `DarwinImpl`, `DarwinMutexCode`; implies THR-01, ORD-01, THR-05 (a lock's
   sleep and wake are the scheduler's waiter queue, as a futex's), STD-06.
 - Sources: macOS SDK `os/lock.h` (opaque bytes, initialization, owner, address and starvation
