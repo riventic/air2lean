@@ -1106,15 +1106,18 @@ def hasFVarOutside (lctx : LocalContext) (e : Expr) : Bool :=
       | .fvar f => if lctx.contains f then .done else .found
       | _ => .visit).isSome
 
-/-- A cached proof `pf` (or its proposition) can be used here: its locals are in scope, and its unknowns are
-declared. A walk's restore drops the unknowns made since, not the caches, so a proof from facts that name
-one of them outlives it, and inferring its type then asks for an unknown that is gone (ledger
-#arith-fact-foreign-unknown). -/
+/-- The unknowns of `e` are declared in the current metavariable context. -/
+def unknownsDeclared (e : Expr) : MetaM Bool := do
+  if !e.hasExprMVar then return true
+  let mctx ← getMCtx
+  return (e.collectMVars {}).result.all mctx.decls.contains
+
+/-- A cached proof `pf` can be used here: its locals are in scope and its unknowns are declared. A walk's
+restore drops the unknowns made since, not the caches, so a proof from facts that name one of them outlives
+it, and inferring its type then asks for an unknown that is gone (ledger #arith-fact-foreign-unknown). -/
 def cachedFits (pf : Expr) : MetaM Bool := do
   if hasFVarOutside (← getLCtx) pf then return false
-  if !pf.hasExprMVar then return true
-  let mctx ← getMCtx
-  return (pf.collectMVars {}).result.all mctx.decls.contains
+  unknownsDeclared pf
 
 /-- The search `x` cached per run under `key` in `cache` (`fields`, `layouts`, `lawful`): a
 cached result is returned; a failure under a limit is not cached (`limitedRun`). -/
@@ -1248,7 +1251,7 @@ where
           return if (← getPostponed).isEmpty then some pf else none
         | return none
       let mctx ← getMCtx
-      return if (!pf.hasExprMVar || (pf.collectMVars {}).result.all mctx.decls.contains) &&
+      return if (← unknownsDeclared pf) &&
         (!pf.hasLevelMVar || (collectLevelMVars {} pf).result.all mctx.lDecls.contains)
         then some pf else none
     let isClosed (t : Expr) : MetaM Bool := return !(← instantiateMVars t).hasMVar
@@ -7153,7 +7156,7 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
   let s1 ← saveState
   s0.restore
   -- (the postcondition opened, as the plan had it)
-  let x? ← do matchLocal? (mkSep P (← instQ (← reduceProjs Q)).1)
+  let x? ← matchLocal? (mkSep P (← instQ (← reduceProjs Q)).1)
   s1.restore
   let some x := x? | return left
   if t.hasExprMVar then

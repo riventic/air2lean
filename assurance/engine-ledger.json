@@ -2982,7 +2982,17 @@
    "progress": "DONE (claude/fsym-match-split). `closeEntail` unfolds the branch that it takes of a state's `if` with `unfoldLeavesEx`, under its existentials, as the postcondition is (`instQ`); so does the entry of `fsym_entail`. Regressions: `if_under_ex`, `if_under_two_ex`, `ex_over_def` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean, with a rejected statement.",
    "request": "**`closeEntail` splits an assertion-level `if` of the state (Auto.lean, `swap`) and unfolds the branch with `unfoldLeaves`, which stops at an existential.** An atom below it that is a definition stays folded in the state, while the postcondition's is unfolded (`instQ`), so the two do not match. Reproducer, with `someCell p := ∃ v, up (pts p 4 v)`, `flagged p := ∃ b : Bool, ⟪b = b⟫ ⋆ someCell p` and `h : n = m`: `FTotalTriple (if n < 2 then flagged p else emp) (pure ()) (fun _ => if m < 2 then flagged p else emp)` leaves `EUpd (someCell p) (if m < 2 then flagged p else emp)`; with `someCell` unfolded in `flagged` it closes, and so does `flagged p` without the `if`s. Two fixes: `unfoldLeavesEx` in `swap`; or a registered update's result head stays folded in the postcondition as a caller's does (`updHeads`, which also skips library heads), so that `swept_next` closes `swept A' B j` without a split of `j < n`.",
    "workaround_sites": [],
-   "deletion_plan": "`openAll` (the generator writes `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text."
+   "deletion_plan": "The generator's `openAll` (it wrote `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text. Checked on a scratch merge with claude/p09-retain: `ArenaSpec.Loop66` builds with `(Core.retained …).before (i61[i], i64[i]) gs[i].val` under `inBounds`."
+  },
+  {
+   "id": "arith-fact-foreign-unknown",
+   "title": "`omega`'s facts can hold an unknown of another metavariable context (a panic message)",
+   "status": "closed",
+   "requester": "P09 (the sweep, claude/p09-retain)",
+   "progress": "DONE (claude/fsym-match-split). The step was `probe`: its cache returned a proof whose locals were in scope, though a restore had dropped an unknown that it names. `cachedFits` also asks that its unknowns are declared (`unknownsDeclared`), for the caches `probe`, `disch` and `hyp`; `arith` and `atomFacts` keep only proofs without unknowns. With it the reproducer has no panic message (six before) and rejects one cached proof, `probe`'s; the mutant is still rejected. Regression: the last section of tests/roadmap/sep-auto/SepAuto/MatchSplit.lean.",
+   "request": "**`omegaFactsOn` (Auto.lean) runs `mkAppM` on a split term that names an unknown which the current metavariable context does not declare**: `PANIC at Lean.MetavarContext.getDecl … unknown metavariable`, reached by `tryUpd` → `closePre` → `closeEntail'` → `arithGoals` → `omegaFactsOn` → `mkAppM`. Seen only in a walk that fails: the panic returns a default, the walk goes on and reports its open goals, and the kernel checks every proof, so it is no soundness defect; but the message hides the real one, and a proof that needs the fact would be lost. Reproducer: the mutant `arena-retain-node-dropped` of tests/roadmap/alloc-arena/mutant.sh with `--messages FILE` (six such messages in `ArenaSpec.Loop66`; the same six without the change of #item-read-ranks-after-free-atom). Not known: which step keeps the unknown (`proveClosed`, the proof cache, tests for it with `mctx.decls.contains`).",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [

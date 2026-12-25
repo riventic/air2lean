@@ -16,6 +16,8 @@ A loop of generated code returns a pair, its exit and its locals, so its exit po
   is (ledger #state-if-under-ex, #state-if-claim-under-ex).
 
 The split is kept only if it gets the whole plan through: a goal that is false in one case stays open.
+
+At the end, the run's caches: a proof that names an unknown is not reused where the unknown is gone.
 -/
 
 namespace SepAuto.MatchSplit
@@ -262,6 +264,23 @@ example (p q : Ptr) (n m : Nat) (h : n = m) : True := by
     have : FTotalTriple (if n < 2 then flagged p else emp) (pure ())
         (fun _ => if m < 2 then flagged q else emp) := by
       fsym
+  trivial
+
+/-! ## A cached proof with an unknown -/
+
+/-- A probe's proof is reused while its unknown is declared, and not after a restore that drops the unknown
+(ledger #arith-fact-foreign-unknown: `omega`'s facts asked for its type). -/
+example : True := by
+  run_tac withRunCaches do
+    let key := Lean.mkConst ``True
+    let other := Lean.mkConst ``True.intro
+    let s ← Lean.Elab.Tactic.saveState
+    let first ← probe key 0 (some <$> Lean.Meta.mkFreshExprMVar key)
+    let again ← probe key 0 (return some other)
+    unless again == first do Lean.throwError "the cached proof is not reused"
+    s.restore
+    let later ← probe key 0 (return some other)
+    unless later == some other do Lean.throwError "a proof with an unknown that is gone is reused"
   trivial
 
 end SepAuto.MatchSplit
