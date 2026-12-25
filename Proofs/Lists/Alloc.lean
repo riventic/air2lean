@@ -66,7 +66,7 @@ abbrev pushed (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
 /-- `push`'s grant, as it wrote it: its bytes hold the new node. -/
 abbrev pushResult (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
     Except ErrName Ptr → FAssn :=
-  pushedOr (I.grantedAs · (Enc.log2Align Node) φ (nodeOf v next)) I φ
+  pushedOr (I.grantedAs · (Enc.log2Align Node) φ (Linked.nodeOf v next)) I φ
 
 /-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
 stack mode (`Core/Room`). -/
