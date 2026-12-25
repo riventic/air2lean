@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# The P09 folds (loops of pure functions that move a local by a term over the local itself, the
-# counter and the items at it): retranslate the retained AIR of fold.zig (Zig 0.17.1), regenerate the
-# loops' invariants and exit posts (air2lean-invgen), kernel-check Proof.lean, whose bare `fsym` walks
-# apply them, and run the seeded mutants (mutants.json): another step, a local tied to nothing,
-# the counter off by one, an index bound and a no-overflow fact that the entry does not give, an exit
-# after no iteration, a measure that stays. Each must fail the function's theorem. The four loops outside the family have no invariant: Fold/Inv.lean's
-# record, which is regenerated, states why. Needs the built translator (lake build air2lean); no Zig
-# compiler.
+# The P09 branching iterations (loops of pure functions whose iteration branches and calls: each local goes
+# up by a sum over the items, the items at which the loop goes on are a prefix, and every exit has its
+# post): retranslate the retained AIR of branch.zig (Zig 0.17.1), regenerate the loops' invariants and exit
+# posts (air2lean-invgen), kernel-check Proof.lean, whose bare `fsym` walks apply them, and run the seeded
+# mutants (mutants.json): another term, a sum tied to nothing, a term of the other branch, another
+# exit, an exit past the prefix, a no-overflow fact that the entry does not give, a measure that stays.
+# Each must fail the function's theorem. The four loops outside the family have no invariant:
+# Branch/Inv.lean's record, which is regenerated, states why. Needs the built translator (lake build
+# air2lean); no Zig compiler.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)
 cd "$repo_root"

@@ -343,10 +343,10 @@ def halves (p0 : Array (BitVec 16)) : Zig.Result (BitVec 64) := do
     | .br8 => (do
       let i34 ← pure ((← get).low)
       let i35 ← Zig.intCast false false 64 i34 (safe := false)
-      let i36 ← pure (Zig.shl i35 (32 : BitVec 6))
+      let i36 ← Zig.mul false i35 (4294967296 : BitVec 64)
       let i37 ← pure ((← get).high)
       let i38 ← Zig.intCast false false 64 i37 (safe := false)
-      let i39 ← pure (i36 ||| i38)
+      let i39 ← Zig.add false i36 i38
       pure (.ret i39))
     | e => pure e) : Zig.M halvesLocals halvesExit).run' (default : halvesLocals)
   match e with

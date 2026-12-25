@@ -44,6 +44,17 @@ theorem lenient_total (P : FAssn) (s : Array (BitVec 8)) (hs : s.size < 2 ^ 64)
       (fun r => ⟪r.toNat = tsum s.size (fun u => digitOr1 s[u]!)⟫ ⋆ P) := by
   fsym
 
+/-- `halves` sums the small items and counts the others. -/
+theorem halves_total (P : FAssn) (xs : Array (BitVec 16)) (hs : xs.size < 2 ^ 64)
+    (hlow : ∀ u (h : u < xs.size), u < xs.size → tsum u (fun u => if xs[u]!.toNat < 32768 then xs[u]!.toNat else 0) +
+      (if xs[u].toNat < 32768 then xs[u].toNat else 0) < 2 ^ 32)
+    (hhigh : ∀ u (h : u < xs.size), u < xs.size → tsum u (fun u => if xs[u]!.toNat < 32768 then 0 else 1) +
+      (if xs[u].toNat < 32768 then 0 else 1) < 2 ^ 32) :
+    FTotalTriple P (StateT.lift (halves xs) : MemM (BitVec 64))
+      (fun r => ⟪r.toNat = tsum xs.size (fun u => if xs[u]!.toNat < 32768 then xs[u]!.toNat else 0) * 2 ^ 32 +
+        tsum xs.size (fun u => if xs[u]!.toNat < 32768 then 0 else 1)⟫ ⋆ P) := by
+  fsym
+
 /-- `budget` returns the sum of the items up to the first one that finds the limit passed. -/
 theorem budget_total (P : FAssn) (xs : Array (BitVec 16)) (limit : BitVec 32) (hs : xs.size < 2 ^ 64)
     (hfit : ∀ u (h : u < xs.size), u < xs.size →
@@ -52,6 +63,27 @@ theorem budget_total (P : FAssn) (xs : Array (BitVec 16)) (limit : BitVec 32) (h
     FTotalTriple P (StateT.lift (budget xs limit) : MemM (BitVec 32))
       (fun r => ⟪r.toNat = tsum (prefixLen (fun u _ => tsum u (fun u => xs[u]!.toNat) ≤ limit.toNat) xs.toList)
         (fun u => xs[u]!.toNat)⟫ ⋆ P) := by
+  fsym
+
+/-- `invoice` charges each order and adds the number of units before it. -/
+theorem invoice_total (P : FAssn) (orders : Array Order) (fee : BitVec 16) (hs : orders.size < 2 ^ 64)
+    (hnumber : ∀ u (h : u < orders.size), u < orders.size →
+      tsum u (fun u => orders[u]!.count.toNat) + orders[u].count.toNat < 2 ^ 32)
+    (hgift : ∀ u (h : u < orders.size), orders[u].gift = true → u < orders.size →
+      fee.toNat + tsum u (fun u => orders[u]!.count.toNat) < 2 ^ 32)
+    (hprice : ∀ u (h : u < orders.size), orders[u].gift = false → u < orders.size →
+      orders[u].count.toNat * orders[u].price.toNat < 2 ^ 32)
+    (hcharge : ∀ u (h : u < orders.size), orders[u].gift = false → u < orders.size →
+      orders[u].count.toNat * orders[u].price.toNat + tsum u (fun u => orders[u]!.count.toNat) < 2 ^ 32)
+    (htotal : ∀ u (h : u < orders.size), u < orders.size →
+      tsum u (fun u => if orders[u]!.gift = true then fee.toNat + tsum u (fun u => orders[u]!.count.toNat)
+        else orders[u]!.count.toNat * orders[u]!.price.toNat + tsum u (fun u => orders[u]!.count.toNat)) +
+      (if orders[u].gift = true then fee.toNat + tsum u (fun u => orders[u]!.count.toNat)
+        else orders[u].count.toNat * orders[u].price.toNat + tsum u (fun u => orders[u]!.count.toNat)) < 2 ^ 64) :
+    FTotalTriple P (StateT.lift (invoice orders fee) : MemM (BitVec 64))
+      (fun r => ⟪r.toNat = tsum orders.size (fun u =>
+        if orders[u]!.gift = true then fee.toNat + tsum u (fun u => orders[u]!.count.toNat)
+        else orders[u]!.count.toNat * orders[u]!.price.toNat + tsum u (fun u => orders[u]!.count.toNat))⟫ ⋆ P) := by
   fsym
 
 end Branch.Proof

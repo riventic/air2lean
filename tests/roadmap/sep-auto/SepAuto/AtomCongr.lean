@@ -72,6 +72,19 @@ theorem product_of_sum_difference (t due d w k v : BitVec 32) (ht : t.toNat = k.
     w.toNat * d.toNat < 2 ^ 32 := by
   fsym_arith
 
+/-- Two names of each factor (`x₁ = c = x₂`, `y₁ = d = y₂`): both products are the same term. -/
+theorem product_of_aliases (c d x₁ x₂ y₁ y₂ p : BitVec 32) (h₁ : x₁.toNat = c.toNat) (h₂ : y₁.toNat = d.toNat)
+    (hp : p.toNat = x₁.toNat * y₁.toNat) (h₃ : x₂.toNat = c.toNat) (h₄ : y₂.toNat = d.toNat) :
+    p.toNat = c.toNat * d.toNat ∧ p.toNat = x₂.toNat * y₂.toNat := by
+  constructor <;> fsym_arith
+
+set_option linter.unusedVariables false in
+/-- … and a product with another factor is not. -/
+example (c d x₁ y₁ p : BitVec 32) (h₁ : x₁.toNat = c.toNat) (hp : p.toNat = x₁.toNat * y₁.toNat) : True := by
+  fail_if_success
+    have : p.toNat = c.toNat * d.toNat := by fsym_arith
+  trivial
+
 /-- A term `g x` that is `0` gets no difference step (its right side would normalize back to the
 left one), and the solver ends. -/
 theorem zero_term (n : Nat) (h : 1 < n) (v : Nat)

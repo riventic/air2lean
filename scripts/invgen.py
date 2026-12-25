@@ -19,8 +19,9 @@ reproduced byte for byte with the network disabled: scripts/preflight.sh, script
 
 `TARGETS` lists each `Inv.lean` with the fixture root it is elaborated under (`lean -R`), the
 translated module it is generated from and that module's namespace. For each target (all, or the
-given paths), the translated module is compiled into a scratch directory and `air2lean-invgen`
-(`lake exe`, which builds it) writes the file there. `check` fails when a committed file differs
+given paths), the translated module is compiled into a scratch directory and the generator
+(`Air2Lean/InvGenMain.lean`, by `lean --run` with the native `fsym` that a Lake build loads: its checks take the
+time and the heartbeats of a proof's build, which the executable's interpreter exceeds) writes the file there. `check` fails when a committed file differs
 from it; `write` replaces the stale ones. The translated modules must be current first
 (`scripts/gen-integrity.py`): scripts/regen.py runs this as its `invgen` step, right after `gen`,
 and a fixture check repeats the comparison for the file it proves against. Lean runs unguarded here: callers
@@ -50,13 +51,14 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
-# item-move family's closed form with its updates, the families of allocators over nodes and over one child,
-# the rules of the keeping and the consuming walks, the fold of a local, and the prefix and the sums of a branching iteration.
-LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
+# closed forms of the item-move and the item-swap family with their updates, the families of allocators over
+# nodes and over one child, the rules of the keeping and the consuming walks, the fold of a local, and the
+# prefix and the sums of a branching iteration.
+LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove', 'ZigLean.Sep.Inv.ArrFlip',
            'ZigLean.Sep.Iface.AllocHolding', 'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked',
            'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold', 'ZigLean.Sep.Inv.Prefix',
            'ZigLean.Sep.Inv.TSum']
-BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
+BUILD_COMMAND = ['lake', 'build', '-q', 'Air2Lean.InvGenMain', *LIBRARY]
 
 # The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
 # aarch64-linux): one fixture holds them side by side, each under its own namespace.
@@ -234,6 +236,7 @@ GOLDEN = {
     'Proofs/Errors/Inv.lean': ('Proofs.Errors.Gen', 'Errors', 'Proofs/Errors/Inv', []),
     'Proofs/Floats/Inv.lean': ('Proofs.Floats.Gen', 'Floats', 'Proofs/Floats/Inv', []),
     'Proofs/Options/Inv.lean': ('Proofs.Options.Gen', 'Options', 'Proofs/Options/Inv', []),
+    'Proofs/Slices/Inv.lean': ('Proofs.Slices.Gen', 'Slices', 'Proofs/Slices/Inv', ['0.15.2']),
     'Proofs/Variants/Inv.lean': ('Proofs.Variants.Gen', 'Variants', 'Proofs/Variants/Inv', ['0.14.1']),
 }
 
@@ -420,7 +423,8 @@ def prepare(root, module, namespace, work, spec, contracts, over=None, air=None)
             options += ['--contract', contract]
     overlay.link()
     return lean_overlay, overlay.lean_path(), [
-        str(ROOT / '.lake/build/bin/air2lean-invgen'), module, namespace, '--source', src, *options,
+        os.environ.get('LEAN') or 'lean', *lean_overlay.deps().native_code(LIBRARY), '--run',
+        'Air2Lean/InvGenMain.lean', module, namespace, '--source', src, *options,
         '--fingerprints', str(work / 'fingerprints.json'), '--headers', str(work / 'headers.json'),
         '-o', str(out)]
 

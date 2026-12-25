@@ -1220,6 +1220,10 @@ is a fact itself (`premiseFacts`: `omega` reads the implications between arithme
 normal form that is the target closes it before `omega` (a target that is no arithmetic,
 `x0 = none`; ledger #arith-implications).
 
+A **condition that is no arithmetic** (the `b = true` of an `if` or of a rewrite's side condition, `b` a Boolean
+term) holds in the discharger where it is a fact, up to the proofs in it: an item's two reads
+`xs[i]'h` differ in the bound's. Regression: `SepAuto/Arith.lean`, `BoolConditions`.
+
 Results of the discharger and of the probes are cached per run; a cached proof is reused only
 where its free variables are in scope. **Nothing obtained under a limit is cached as a
 failure** (`limitedRun`): a probe's failure at the heartbeat limit (its budget spent, or

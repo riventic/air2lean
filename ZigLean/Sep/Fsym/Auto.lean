@@ -1947,6 +1947,9 @@ def renormFacts (facts : Array Expr) (tgt : Expr) (cases := true) :
 `2 * x`): `omega` reads each as an atom of its own (`atomCongr`). -/
 partial def varProducts (e : Expr) (acc : Std.HashSet Expr := {}) : Std.HashSet Expr := Id.run do
   let e := e.consumeMData
+  -- (a bound under premises, as `arithAtoms`)
+  if let .forallE _ d b _ := e then
+    return if b.hasLooseBVars then acc else varProducts b (varProducts d acc)
   let .const c _ := e.getAppFn | return acc
   let some k := arithOps.get? c | return acc
   let args := e.getAppArgs
@@ -1961,10 +1964,11 @@ fact `l = r` (`l` itself an atom: a word's value, `x.toNat = i.toNat + 1`) equal
 `r` for `l`, in normal form (`tsum (i.toNat + 1) g` is `tsum i.toNat g + g i.toNat`,
 `fsym_arith`). These equations, for `omega`, which reads `tsum x.toNat g` and `tsum i.toNat g` as
 unrelated atoms (ledger #arith-atom-congruence). The atoms are those of `tgt` and of the facts
-relevant to it; only at `Nat` and `Int`. The equations are any fact's, each fact used at most
-once for an atom (one of its directions): first one whose other side is not an atom (`x = i + 1`),
-else an alias (`x₃ = x`, which a later equation of `x` may continue), so the rewrites end and
-an alias does not hide the equation behind it. In a product, whose factors `omega` does not relate to
+relevant to it; only at `Nat` and `Int`. The equations are any fact's, each used at most
+once for an atom: first one whose other side is not an atom (`x = i + 1`),
+else the aliases (`x₃ = x`), so the rewrites end. The atoms that aliases join have one representative, so
+that two names of a value give the same term (`x₁ = c`, `x₂ = c`: `x₁ * w` and `x₂ * w`), and it is one
+with an equation of its own if there is one, so that an alias does not hide that equation. In a product, whose factors `omega` does not relate to
 anything, a checked difference is an equation too: the rules state `a - y` as `x + y = a`, which gives
 `x = a - y` (`(a - y) * w` for `x * w`). An atom whose step fails is skipped. `facts`: proofs with their
 types. -/
@@ -1989,7 +1993,7 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
     if T.isConstOf ``Nat && l.isAppOfArity ``HAdd.hAdd 6 && isAtom (l.getArg! 4) then
       let (x, y) := (l.getArg! 4, l.getArg! 5)
       diffs := diffs.push (i, x, mkNatSub r y, mkApp4 (mkConst ``Nat.eq_sub_of_add_eq) r y x f)
-  eqs := eqs ++ aliases
+  eqs := eqs ++ (← representatives facts.size aliases fun a => eqs.any (·.2.1 == a))
   if eqs.isEmpty && diffs.isEmpty then return #[]
   -- (and the products of two variable terms, which `omega` reads as atoms of their own: the
   -- product of two words whose values the facts give, `i₁.toNat * i₂.toNat = w.toNat * h.toNat`)
@@ -2009,8 +2013,33 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
     | none => pure ()
   return out
 where
-  /-- `t = t'` for the atom `t`: each round the first equation that applies (at most one per
-  fact), then `fsym_arith`'s normal form; `none` if nothing changed. -/
+  /-- The equation `a = c` of each atom `a` of the equations `aliases` between atoms (in both directions)
+  with the representative `c` of its class, one with `first c` if there is one, else an item read (`omega`
+  identifies two reads of one item with different bound proofs, this rewrite does not); numbered from `n` on. -/
+  representatives (n : Nat) (aliases : Array (Nat × Expr × Expr × Expr)) (first : Expr → Bool) :
+      MetaM (Array (Nat × Expr × Expr × Expr)) := do
+    let atoms := aliases.map (·.2.1)
+    let mut seen : Std.HashSet Expr := {}
+    let mut out := #[]
+    let isRead (a : Expr) : Bool := (a.find? (·.isAppOfArity ``GetElem.getElem 8)).isSome
+    for c in atoms.filter first ++ atoms.filter isRead ++ atoms do
+      if seen.contains c then continue
+      seen := seen.insert c
+      -- (the atoms of the class found so far, each with its proof of `b = c`)
+      let mut found : Array (Expr × Option Expr) := #[(c, none)]
+      let mut k := 0
+      while h : k < found.size do
+        let (b, hb?) := found[k]
+        k := k + 1
+        for (_, a, b', ha) in aliases do
+          if b' == b && !seen.contains a then
+            seen := seen.insert a
+            let pf ← match hb? with | some hb => mkEqTrans ha hb | none => pure ha
+            found := found.push (a, some pf)
+            out := out.push (n + out.size, a, c, pf)
+    return out
+  /-- `t = t'` for the atom `t`: each round the first equation that applies (each at most
+  once), then `fsym_arith`'s normal form; `none` if nothing changed. -/
   at? (eqs : Array (Nat × Expr × Expr × Expr)) (t : Expr) (cases : Bool) : MetaM (Option Expr) := do
     let mut cur : Simp.Result := { expr := t }
     let mut used : Array Nat := #[]

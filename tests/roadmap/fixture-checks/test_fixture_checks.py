@@ -115,7 +115,7 @@ class FocusedLibraries(unittest.TestCase):
             self.assertEqual(build.call_args_list[0].args[0], ["lake", "build", "ZigLean.Sep.Iface.Queue"])
             self.assertEqual(build.call_args_list[1].args[0], [*fc.FIXTURE_BUILD, "QueueAdt"])
             self.assertEqual(build.call_args_list[2].args[0],
-                             ["lake", "build", "-q", "air2lean-invgen", *fc.invgen.LIBRARY])
+                             ["lake", "build", "-q", "Air2Lean.InvGenMain", *fc.invgen.LIBRARY])
 
     def test_standalone_checks_do_not_require_fixture_libraries(self):
         env = {"checks": ["tests/roadmap/env-boundaries/check.sh"],

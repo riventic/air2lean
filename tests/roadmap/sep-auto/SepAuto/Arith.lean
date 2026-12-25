@@ -1,4 +1,5 @@
 import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Inv.TSum
 
 /-!
 # `fsym_arith`: the arithmetic solver of `fsym` (`docs/proof-automation.md`)
@@ -662,5 +663,47 @@ example (a b : Bool) (x : Nat) (h : a = true ∧ b = true → x = 0) (ha : a = t
   trivial
 
 end PremiseFacts
+
+/-! ## A condition that is no arithmetic (`omegaDisch`)
+
+The condition of an `if`, or a rewrite's side condition, over a Boolean term: it holds where it is a fact,
+up to the proofs in it (the bound of an item's read). -/
+
+section BoolConditions
+
+structure Item where
+  used : Bool
+  size : BitVec 16
+  deriving Inhabited
+
+/-- The `if` of a fact, taken and not. -/
+theorem if_taken (o : Item) (a b x : Nat) (h : o.used = true)
+    (hfit : a + (if o.used = true then x else b) < 10) : a + x < 10 := by fsym_arith
+
+theorem if_not_taken (o : Item) (a b x y : Nat) (h : ¬ o.used = true) (hy : y = a + b) :
+    y = a + if o.used = true then x else b := by fsym_arith
+
+/-- The item's two reads have two proofs of the same bound. -/
+theorem item_test (xs : Array Item) (i i' : BitVec 64) (v w : Nat) (h : i.toNat < xs.size)
+    (hu : xs[i.toNat].used = true) (hi : i'.toNat = i.toNat + 1)
+    (hv : v = tsum i.toNat fun u => if xs[u]!.used = true then xs[u]!.size.toNat else 0)
+    (hw : w = v + xs[i.toNat].size.toNat) :
+    w = tsum i'.toNat fun u => if xs[u]!.used = true then xs[u]!.size.toNat else 0 := by
+  fsym_arith
+
+set_option linter.unusedVariables false in
+/-- Another item's test, and the test's negation, decide nothing. -/
+example (o o' : Item) (a b x : Nat) (h : o'.used = true) (hn : a + b < 10)
+    (hfit : a + (if o.used = true then x else b) < 10) : True := by
+  fail_if_success have : a + x < 10 := by fsym_arith
+  trivial
+
+set_option linter.unusedVariables false in
+example (o : Item) (a b x : Nat) (h : ¬ o.used = true)
+    (hfit : a + (if o.used = true then x else b) < 10) : True := by
+  fail_if_success have : a + x < 10 := by fsym_arith
+  trivial
+
+end BoolConditions
 
 end SepAuto.Arith
