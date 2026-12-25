@@ -225,7 +225,7 @@ arena asks for to serve one byte. -/
 theorem cAllocSpec.creation (CI : ChildAlloc) (ctx : Ptr) (hfit : CI.FitsUpTo (need 1 0) 3) :
     FTotalTriple ((mem CI ctx none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) ⋆ plain) (heap_ArenaAllocator_allocator ctx)
       (fun _ => FAssn.ex fun γ => FAssn.ex fun e => (Code.specInv CI γ e ctx).creationPost) :=
-  FTotalTriple.eupd_post (creation CI ctx).frame fun _ => EUpd.ex fun γ => EUpd.ex fun e =>
+  FTotalTriple.eupd_post (ArenaSpecFixed.creation CI ctx).frame fun _ => EUpd.ex fun γ => EUpd.ex fun e =>
     EUpd.trans (Code.creationPost_spec CI γ e ctx hfit) (EUpd.of_imp fun _ h => ⟨γ, e, h⟩)
 
 -- The precondition holds at a program's start.
