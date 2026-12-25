@@ -16,9 +16,9 @@ that returned and bit 1 for an event that is set right after the wait.
   the task run after that, so a wait that went on would see the set (`mutations.py`).
 * `late_set_run`, `late_set_zero_run`: `error.Timeout`, and the event is set. So the timeout does not mean
   that nobody set the event, with time left or without.
-* `once_overflow_run`, `measure_overflow_run`: with a clock that jumps by 2^64 ns, which is a valid
-  environment (`Timer.overflowClock_osk`), `Timer.read` panics. The hypothesis `Os.ElapsedFits` of
-  `Spec.lean` excludes this clock.
+* `once_overflow_run`, `measure_overflow_run`: with a clock that jumps by 2^64 ns, which premise
+  OSK-01 allows (`Timer.overflowClock_osk`), `Timer.read` panics. Premise OSK-03 (`Os.Env.ClockFits`)
+  excludes this clock (`Timer.overflowClock_not_fits`).
 * `measure_run`: the example clock advances by 1 ns per read.
 * `measure_clock_run`: the timer does not read the wall clock, which here advances by 2 ns per read.
 
@@ -31,7 +31,7 @@ open Zig Zig.Conc EventTimed
 
 /-- The environment of the runs of `once`: the example's with a clock that counts up to 1000 and stays
 there, so that the elapsed time fits (`Client.lean`, `hypotheses_hold`). -/
-def steady : Os.Env := { Os.Env.example with clock := fun _ i => Nat.min i 1000 }
+def steady : Os.Env := Timer.steadyClock .example
 
 /-- `once(ns)` in the environment `env` by the schedule that takes the options `l`, then always 0. -/
 def onceRun (env : Os.Env) (ns : BitVec 64) (l : List Nat) : Result (Except ErrName (BitVec 32) × Mem) :=

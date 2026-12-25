@@ -561,6 +561,7 @@
     {"premise": "OSY-01", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:Linux|Darwin)\\.sched_yield$"},
     {"premise": "OSK-01", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:readClock|(?:Linux|Darwin)\\.clock_gettime)$"},
     {"premise": "OSK-02", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:Linux\\.clock_nanosleep|Darwin\\.nanosleep|Darwin\\.__error)$"},
+    {"premise": "OSK-03", "scope": "closure", "pattern": "(?:^|\\.)ClockFits$"},
     {"premise": "OSG-01", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:interrupt|Linux\\.tgkill|Darwin\\.pthread_kill)$"},
     {"premise": "OSM-02", "scope": "closure", "pattern": "(?:^|\\.)Os\\.Darwin\\.(?:malloc|free|malloc_size)$"}
   ],

@@ -11,9 +11,8 @@ translation of `check.sh`.
 
 * `once_spec`, `once_safe`: for every timeout `ns` and every schedule, a run that completes gives 0, 2 or
   3, and no schedule gives an error. 1 never comes: it is a wait that returned with the event not set.
-* The hypotheses, which are those of the event's contract: a clock value fits a `timespec` (`ClockLt`,
-  premise OSK-01), the elapsed time fits (`ElapsedFits`, which no premise gives), and the readings of the
-  timer's clock are in its range `V`. The spawn does not fail.
+* The hypotheses: a clock value fits a `timespec` (`ClockLt`, premise OSK-01), the readings of the
+  timer's clock are at most `2^64 - 10^9` ns (`ClockFits`, premise OSK-03), and the spawn does not fail.
 * `hypotheses_hold`: the hypotheses hold together, for the environment of the runs.
 * `results_reached`: each of 0, 2 and 3 is the result of a run in that environment, so no stronger
   statement about the result holds.
@@ -62,28 +61,28 @@ omit [HasEnv] in
 theorem dispatch_setter (p : Ptr) : dispatch (.setter p) = (fun _ => ()) <$> setter p :=
   (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (setter p)
 
-variable {V : Clock → Int → Prop} (hv : HasEnv.env.ClockLt) (elapsedFits : ElapsedFits V Timer.clk)
+variable (hv : HasEnv.env.ClockLt)
 
 theorem setter_eq (p : Ptr) (io : Io) : setter p =
-    EventOnce.setOf (σ := setterLocals) (timedEvent hv elapsedFits).set .ret finS p io := by
-  rw [show (timedEvent hv elapsedFits).set = fun p _ => Thread_ResetEvent_set p from rfl]
+    EventOnce.setOf (σ := setterLocals) (timedEvent hv).set .ret finS p io := by
+  rw [show (timedEvent hv).set = fun p _ => Thread_ResetEvent_set p from rfl]
   simp only [setter, EventOnce.setOf, pure_bind]
   rfl
 
 theorem kWait_eq (p : Ptr) (t : ThreadId) : kWait p t .br12 =
-    EventOnce.readOf (timedEvent hv elapsedFits).isSet (·.r) (fun v s => { s with r := v }) brRead
+    EventOnce.readOf (timedEvent hv).isSet (·.r) (fun v s => { s with r := v }) brRead
       kRead p t := by
-  rw [show (timedEvent hv elapsedFits).isSet = Thread_ResetEvent_isSet from rfl]
+  rw [show (timedEvent hv).isSet = Thread_ResetEvent_isSet from rfl]
   rfl
 
 /-- What follows a wait that returned (`ok`) is read off the code: 0.14.1 reads the empty payload, 0.15.2
 does not. -/
 theorem once_eq (ns : BitVec 64) : ∃ ok, (∀ io, once ns =
     EventOnce.onceOf box0 (fun a => .setter a.1)
-      (fun p io => (timedEvent hv elapsedFits).waitTimeout p io ns) (fun v s => { s with r := v }) .ret
+      (fun p io => (timedEvent hv).waitTimeout p io ns) (fun v s => { s with r := v }) .ret
       ok .br12 kWait finM (fun p => { (default : onceLocals) with s := p }) (·.s) io) ∧
     ok (.ok ()) = pure .br12 := by
-  rw [show (fun p io => (timedEvent hv elapsedFits).waitTimeout p io ns) =
+  rw [show (fun p io => (timedEvent hv).waitTimeout p io ns) =
     fun p _ => Thread_ResetEvent_timedWait p ns from rfl]
   simp only [once, EventOnce.onceOf, pure_bind]
   constructor
@@ -92,9 +91,9 @@ theorem once_eq (ns : BitVec 64) : ∃ ok, (∀ io, once ns =
   · rfl
 
 /-- **`once(ns)`'s code**, over std's event with `timedWait`. -/
-def onceCode (ns : BitVec 64) : EventOnce.OnceCode Tgt Io (timedEvent hv elapsedFits) ns where
+def onceCode (ns : BitVec 64) : EventOnce.OnceCode Tgt Io (timedEvent hv) ns where
   setter p _ := setter p
-  setter_eq := ⟨setterLocals, setterExit, inferInstance, .ret, finS, setter_eq hv elapsedFits, rfl⟩
+  setter_eq := ⟨setterLocals, setterExit, inferInstance, .ret, finS, setter_eq hv, rfl⟩
   sw a := .setter a.1
   argOf
     | .setter p => some (p, ⟨⟩)
@@ -103,50 +102,46 @@ def onceCode (ns : BitVec 64) : EventOnce.OnceCode Tgt Io (timedEvent hv elapsed
   β := Box
   z := box0
   main _ := once ns
-  main_eq := let ⟨ok, h, hok⟩ := once_eq hv elapsedFits ns
+  main_eq := let ⟨ok, h, hok⟩ := once_eq hv ns
     ⟨onceLocals, onceExit, .ret, ok, .br12, brRead, kWait, kRead, finM,
       fun p => { (default : onceLocals) with s := p }, (·.s), (·.r), fun v s => { s with r := v },
-      h, hok, kWait_eq hv elapsedFits, fun _ => rfl, fun _ => rfl, fun _ => rfl,
+      h, hok, kWait_eq hv, fun _ => rfl, fun _ => rfl, fun _ => rfl,
       fun _ _ => rfl⟩
 
 end Code
 
 section Results
 
-variable [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.ClockLt)
-  (elapsedFits : ElapsedFits V Timer.clk) (inRange : ∀ i, V Timer.clk (HasEnv.env.clock Timer.clk i))
+variable [HasEnv] (hv : HasEnv.env.ClockLt) (hf : HasEnv.env.ClockFits)
   (env : Zig.Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
   (ns : BitVec 64)
 
 omit [HasEnv] in
 /-- The start memory has the clock's state. -/
-theorem start_clock {env : Os.Env} (h : ∀ i, V Timer.clk (env.clock Timer.clk i)) :
-    (Mem.ofGlobals σ []).Has (clockIn env V Timer.clk) :=
-  .clockIn (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ []).1) fun i _ => h i
+theorem start_clock {env : Os.Env} (hf : env.ClockFits) :
+    (Mem.ofGlobals σ []).Has (clockIn env FitsU64 Timer.clk) :=
+  .clockIn (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ []).1) fun i _ => hf.reading rfl i
 
-include hv elapsedFits inRange henv
+include hv hf henv
 
 /-- **`once(ns)` gives 0, 2 or 3 under every schedule** (module doc). -/
 theorem once_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o (once ns) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 0 ∨ v = .ok 2 ∨ v = .ok 3 :=
-  (onceCode hv elapsedFits ns).run_spec ⟨⟩ (gs := []) (V := emp) (by decide) (fun _ h => h)
-    (fun _ h => h) .emp (start_clock inRange) (fun _ _ _ _ _ _ _ => trivial) trivial env henv h
+  (onceCode hv ns).run_spec ⟨⟩ (gs := []) (V := emp) (by decide) (fun _ h => h)
+    (fun _ h => h) .emp (start_clock hf) (fun _ _ _ _ _ _ _ => trivial) trivial env henv h
 
 /-- **No run of `once(ns)` gives an error**: no data race, no deadlock, no use of the event after its end,
 no panic of the timer. As in every client, a stack overflow is not excluded. -/
 theorem once_safe {e : Error} (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o (once ns) (mem0 σ)).run ≠ some (.error e) :=
-  (onceCode hv elapsedFits ns).run_safe ⟨⟩ (gs := []) (V := emp) (by decide) (fun _ h => h)
-    (fun _ h => h) .emp (start_clock inRange) (fun _ _ _ _ _ _ _ => trivial) trivial env henv he
+  (onceCode hv ns).run_safe ⟨⟩ (gs := []) (V := emp) (by decide) (fun _ h => h)
+    (fun _ h => h) .emp (start_clock hf) (fun _ _ _ _ _ _ _ => trivial) trivial env henv he
 
 end Results
 
 /-- **The hypotheses of `once_spec` hold together**, for the environment of the runs. -/
-theorem hypotheses_hold : steady.ClockLt ∧ ∃ V, ElapsedFits V Timer.clk ∧
-    ∀ i, V Timer.clk (steady.clock Timer.clk i) :=
-  ⟨fun _ _ => Nat.lt_of_le_of_lt (Nat.min_le_right _ _) (by decide), fun _ v => 0 ≤ v ∧ v ≤ 1000,
-    fun _ _ h h' => by omega, fun i => ⟨by omega, Int.ofNat_le.mpr (Nat.min_le_right i 1000)⟩⟩
+theorem hypotheses_hold : steady.ClockLt ∧ steady.ClockFits := (Timer.steadyClock_osk _).2
 
 /-- **Each result of `once_spec` is reached** in that environment: what holds of the result of every run
 holds of 0, 2 and 3. -/

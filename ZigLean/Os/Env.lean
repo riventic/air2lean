@@ -24,7 +24,8 @@ parameters or premises of every concurrent theorem, never constants of the model
 and positive, monotone clocks for `awake` and `boot` (`Env.ClockMono`), and clock values that fit a
 `timespec` (`Env.ClockLt`). No environment meets all of them, since the ids of infinitely many threads
 cannot be distinct in 32 bits (`EnvCX.not_valid`). So a theorem takes only the conjuncts it uses;
-one that took `env.Valid` would say nothing. Libc's `malloc`/`free` are thread-safe (OSM-02): no allocator flag is needed for
+one that took `env.Valid` would say nothing. `Env.ClockFits` is a premise of its own (OSK-03): the
+readings of `awake` and `boot` are so small that their differences fit in a `u64`. Libc's `malloc`/`free` are thread-safe (OSM-02): no allocator flag is needed for
 them.
 -/
 
@@ -69,6 +70,13 @@ def Env.ClockMono (env : Env) : Prop :=
 its own (as `Env.ClockMono`). -/
 def Env.ClockLt (env : Env) : Prop :=
   ∀ k i, env.clock k i < timespecLimit
+
+/-- **The monotone clocks read at most `2^64 - 10^9` nanoseconds** (premise OSK-03), about 584 years
+from their start, so the time between two readings fits the `u64` in which std computes it.
+`real` is not covered: it can be set. It is no part of `Env.Valid`, and a theorem takes it only for a
+program that computes such a difference. -/
+def Env.ClockFits (env : Env) : Prop :=
+  ∀ k : Clock, k.monotone = true → ∀ i, env.clock k i ≤ 2 ^ 64 - 1000000000
 
 /-- The premise on the environment (module doc). No environment meets it as a whole
 (`EnvCX.not_valid`: `tid_inj` asks for infinitely many ids of 32 bits), so a theorem takes the

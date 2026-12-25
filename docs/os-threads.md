@@ -89,7 +89,8 @@ run has one spawn oracle. `Env.Matches env run` states that the run's `Io.Thread
 `Env.Valid` collects the premises: `cpus ≥ 1`; ids distinct and positive; the `awake`/`boot`
 clocks monotone (`Env.ClockMono`); values fit a `timespec` (`Env.ClockLt`). No environment meets
 all of them (`EnvCX.not_valid`: infinitely many threads cannot have distinct ids of 32 bits), so a
-theorem takes only the conjuncts that it uses. Libc's `malloc` is thread-safe (OSM-02).
+theorem takes only the conjuncts that it uses. `Env.ClockFits` is a premise of its own (OSK-03): the
+`awake` and `boot` clocks read at most `2^64 - 10^9` nanoseconds. Libc's `malloc` is thread-safe (OSM-02).
 The model's `std.mem.Allocator` thread safety (audit finding #11) is a separate question.
 
 **In generated code.** A model that takes `env` reaches the generated code through the class
@@ -224,7 +225,9 @@ has ended returns `0`, where POSIX leaves it undefined.
 
 `clock_gettime` is a scheduling point (`yield`), then the `i`-th read of the run
 (`OsState.clockReads`) gives `Env.clock k i`, written as a `timespec`. The scheduling point keeps
-reads of different threads in the order of the run, so monotonicity holds across threads.
+reads of different threads in the order of the run, so monotonicity holds across threads. A program that
+computes the time between two readings in a `u64` (`std.time.Timer`) also needs OSK-03, a bound on the
+readings of `awake` and `boot`.
 Linux `REALTIME`/`MONOTONIC`/`BOOTTIME` and macOS `REALTIME`/`UPTIME_RAW`/`MONOTONIC_RAW`/
 `MONOTONIC` map to `real`/`awake`/`boot` (`Io.Threaded.clockToPosix`). Linux `clock_nanosleep`
 and macOS `nanosleep` are one oracle choice: `0`, or `EINTR`, which writes the request as the time

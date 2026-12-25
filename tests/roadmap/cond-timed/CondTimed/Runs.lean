@@ -16,8 +16,8 @@ run's `outcome` has the writes of the condition's state, as pairs `(waiters, sig
 * `assume_run`: `error.Timeout` does not say that nobody signaled: a client that takes it so fails.
 * `handoff_expired`: `handoff` receives the value also when its first wait times out.
 * `overflow_run`: with a clock that jumps by 2^64 ns, which premise OSK-01 allows
-  (`Timer.overflowClock_osk`), `Timer.read` panics. The hypothesis `Os.ElapsedFits` of `Client.lean`
-  excludes this clock.
+  (`Timer.overflowClock_osk`), `Timer.read` panics. Premise OSK-03 (`Os.Env.ClockFits`)
+  excludes this clock (`Timer.overflowClock_not_fits`).
 
 The same schedules give these outcomes over every translation of `check.sh`, for Linux and macOS.
 -/

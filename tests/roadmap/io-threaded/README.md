@@ -52,7 +52,7 @@ when the wait ends with an error. The `main` of `threadedHandoffTimed` does so o
   an `i96`. Two runs show that both are needed: a deadline at the least `i96` overflows
   (`TimedRuns.overflow_run`), and a CPU clock is outside the OS model (`TimedRuns.cpu_run`).
 - Every duration up to 2^94 ns on a clock of OSK-01 is a timeout of the event's wait (`duration_ok`). No
-  bound on the elapsed time is assumed, unlike for `std.time.Timer` (`Os.ElapsedFits`), whose nanoseconds
+  bound on the elapsed time is assumed, unlike for `std.time.Timer` (premise OSK-03), whose nanoseconds
   are a `u64`.
 - The proof uses that a reading of the clock fits a `timespec` (`Os.Env.ClockLt`), and no order of two
   readings. `TimedRuns.closed_safe` is the result for clocks that OSK-01 allows, so its hypotheses hold

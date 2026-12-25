@@ -18,9 +18,9 @@ with the plain mode.
 
 **What `error.Timeout` says here**: nothing about the clock (the OS may end a timed wait at any time,
 premise OSF-01) and nothing about the event (a set may come after the last read), so `Expired` is `True`.
-The waiter is out of the event's code. **The contract is conditional** on
-`Os.ElapsedFits V k`, which no premise gives: without it `Timer.read` can panic
-(`ZigLean/Sep/Std/ThreadTimer.lean`).
+The waiter is out of the event's code. The contract is for a range `V` of the
+clock with `Os.ElapsedFits V k`, without which `Timer.read` can panic; premise OSK-03 gives the range
+`Os.FitsU64` (`ZigLean/Sep/Std/ThreadTimer.lean`).
 -/
 
 namespace Zig
@@ -339,8 +339,8 @@ theorem twait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : e
 end
 
 /-- **`Thread.ResetEvent` is an event with a wait that can time out** (`EventTimedImpl`), over the
-program's `EventImpl` `base`, for a clock that OSK-01 allows (`ClockLt`) and under the hypothesis
-`ElapsedFits` on the clock of the code's timer (module doc). -/
+program's `EventImpl` `base`, for a clock that OSK-01 allows (`ClockLt`) and a
+range `V` of the code's timer clock with `ElapsedFits` (module doc). -/
 def implOf (base : EventImpl Tgt) (hv : env.ClockLt) (hV : ElapsedFits V X.TM.clock) :
     EventTimedImpl Tgt Io (T := BitVec 64) (fun _ => True) (fun _ => True) (fun _ => True) where
   toEventImpl := base

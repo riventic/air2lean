@@ -8,8 +8,9 @@ import ZigLean.Sep.Std.ThreadEventTimed
 # std's `Thread.ResetEvent` with `timedWait`
 
 `event_timed.zig` in the translations of 0.15.2 and 0.14.1, for x86_64-linux and aarch64-macos: the
-program's `Thread.ResetEvent` with `timedWait` is an `EventTimedImpl`, under the hypothesis
-`Os.ElapsedFits` on its clock (`timedEvent`): `Timer.clk`, `BOOTTIME` on Linux and `UPTIME_RAW` on macOS.
+program's `Thread.ResetEvent` with `timedWait` is an `EventTimedImpl` (`timedEvent`), for a waiter whose
+clock state has readings in the range of premise OSK-03 (`Os.FitsU64`). The clock is `Timer.clk`,
+`BOOTTIME` on Linux and `UPTIME_RAW` on macOS.
 The file supplies the generated names only. `Base` is written by `check.sh`: the futex, timer, deadline and
 event instances of `Proofs/Threadsync` (their `case instances` sections) over this translation.
 -/
@@ -37,18 +38,16 @@ def eventTimedCode [HasEnv] : ThreadEventTimedCode Tgt HasEnv.env :=
         rfl, fun _ => by rfl⟩ }
 
 /-- **std's `Thread.ResetEvent` is an event with a wait that can time out**, for clocks whose
-readings fit a `timespec` (`ClockLt`, premise OSK-01) and a range `V` of the clock in which the elapsed time fits (`ElapsedFits`, a hypothesis that no premise
-gives). -/
-def timedEvent [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.ClockLt)
-    (elapsedFits : ElapsedFits V Timer.clk) :
+readings fit a `timespec` (`ClockLt`, premise OSK-01). A waiter's clock state is `clockIn _ FitsU64 _`,
+the one that premise OSK-03 gives. -/
+def timedEvent [HasEnv] (hv : HasEnv.env.ClockLt) :
     EventTimedImpl Tgt Io (T := BitVec 64) (fun _ => True) (fun _ => True) (fun _ => True) :=
   eventTimedCode.implOf (eventCodeS.impl fun hE hcost => Futex.wakeCode.swWake_wp hE hcost) hv
-    elapsedFits
+    (.fitsU64 Timer.clk)
 
 /-- The program calls the contract's operation. -/
-theorem timedWait_eq [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.ClockLt)
-    (elapsedFits : ElapsedFits V Timer.clk) (p : Ptr) (ns : BitVec 64) :
-    Thread_ResetEvent_timedWait p ns = (timedEvent hv elapsedFits).waitTimeout p ⟨⟩ ns :=
+theorem timedWait_eq [HasEnv] (hv : HasEnv.env.ClockLt) (p : Ptr) (ns : BitVec 64) :
+    Thread_ResetEvent_timedWait p ns = (timedEvent hv).waitTimeout p ⟨⟩ ns :=
   rfl
 
 end EventTimed.Spec

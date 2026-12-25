@@ -417,8 +417,8 @@ times out. The parts:
 The client is `CancelHandoffCode` too, with the instances `handoff` of `tests/roadmap/cond-timeout`, for
 every such `Io`, and `threadedHandoffTimed` of `tests/roadmap/io-threaded`, on std's own `Io.Threaded`.
 0.16.0's `Io.Condition` has no wait with a timeout. `ThreadCondTimedCode.implOf` proves it for std's
-`Thread.Condition.timedWait` of 0.15.2 and 0.14.1, under the hypothesis `Os.ElapsedFits` on the timer's
-clock. There `Expired` is `True`, because the OS may end a timed wait at any time. `Thread.Condition` has
+`Thread.Condition.timedWait` of 0.15.2 and 0.14.1, for a range of the timer's clock with `Os.ElapsedFits`,
+which premise OSK-03 gives. There `Expired` is `True`, because the OS may end a timed wait at any time. `Thread.Condition` has
 no cancelable wait; `CondImpl.uncanceled` gives it one in which no request is ever pending. The client
 is `handoff` of `tests/roadmap/cond-timed`.
 
