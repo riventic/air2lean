@@ -2,7 +2,7 @@
 //! closed program whose runs show that the contract's premises can be met, and in which the mutants'
 //! failing schedules are run (`Publish/`).
 const std = @import("std");
-const publishRead = @import("publish.zig").publishRead;
+const publishRead = @import("publish").publishRead;
 
 /// `publishRead` with `room` bytes of memory for the allocator: 8 hold an aligned word at any
 /// address of the buffer, 3 hold none (nothing is published).

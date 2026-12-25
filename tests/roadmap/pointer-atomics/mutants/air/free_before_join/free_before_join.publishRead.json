@@ -43,11 +43,11 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "publish.publishRead",
+ "name": "free_before_join.publishRead",
  "module": "root",
  "src": {
-  "file": "publish.zig",
-  "module": "publish_run",
+  "file": "free_before_join.zig",
+  "module": "free_before_join",
   "decl_line": 18
  },
  "params": [
@@ -195,11 +195,11 @@
      "ty": 11,
      "callee": {
       "ty": 12,
-      "func": "Thread.spawn__func_1",
+      "func": "Thread.spawn__func_0",
       "module": "std",
-      "instance_key": "0524cbe5be71ff4608628707e1f30fb46377e050acfc8b6c0f28984b9e6dd88b",
+      "instance_key": "06362a87cdb76d51f69c8cb5a5dae31ae2e104bd64d0c5c1fa11a0ae06fc2e47",
       "noreturn": false,
-      "comptime_fn": "publish.producer",
+      "comptime_fn": "free_before_join.producer",
       "comptime_fn_module": "root"
      },
      "args": [
@@ -586,62 +586,22 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 5,
-   "column": 11
-  },
-  {
-   "id": 55,
-   "tag": "load",
-   "ty": 9,
-   "args": [
-    {
-     "inst": 27
-    }
-   ]
-  },
-  {
-   "id": 56,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 5,
-   "column": 11
-  },
-  {
-   "id": 57,
-   "tag": "call",
-   "ty": 3,
-   "callee": {
-    "ty": 27,
-    "func": "Thread.join",
-    "module": "std",
-    "noreturn": false
-   },
-   "args": [
-    {
-     "inst": 55
-    }
-   ]
-  },
-  {
-   "id": 58,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 6,
    "column": 9
   },
   {
-   "id": 59,
+   "id": 55,
    "tag": "block",
    "ty": 3,
    "body": [
     {
-     "id": 60,
+     "id": 56,
      "tag": "dbg_stmt",
      "ty": 3,
-     "line": 6,
+     "line": 5,
      "column": 18
     },
     {
-     "id": 61,
+     "id": 57,
      "tag": "ptr_cast",
      "ty": 21,
      "args": [
@@ -651,14 +611,14 @@
      ]
     },
     {
-     "id": 62,
+     "id": 58,
      "tag": "dbg_stmt",
      "ty": 3,
-     "line": 6,
+     "line": 5,
      "column": 18
     },
     {
-     "id": 63,
+     "id": 59,
      "tag": "dbg_inline_block",
      "ty": 8,
      "src": {
@@ -668,18 +628,18 @@
      },
      "body": [
       {
-       "id": 64,
+       "id": 60,
        "tag": "dbg_arg_inline",
        "ty": 3,
        "args": [
         {
-         "inst": 61
+         "inst": 57
         }
        ],
        "name": "self"
       },
       {
-       "id": 65,
+       "id": 61,
        "tag": "dbg_arg_inline",
        "ty": 3,
        "args": [
@@ -691,141 +651,141 @@
        "name": "order"
       },
       {
-       "id": 66,
+       "id": 62,
        "tag": "alloc",
        "ty": 23
       },
       {
-       "id": 67,
+       "id": 63,
        "tag": "store_safe",
        "ty": 3,
        "args": [
         {
-         "inst": 66
+         "inst": 62
         },
         {
-         "inst": 61
+         "inst": 57
         }
        ]
       },
       {
-       "id": 68,
+       "id": 64,
        "tag": "ptr_cast",
        "ty": 24,
        "args": [
         {
-         "inst": 66
+         "inst": 62
         }
        ]
       },
       {
-       "id": 69,
+       "id": 65,
        "tag": "dbg_stmt",
        "ty": 3,
        "line": 2,
        "column": 40
       },
       {
-       "id": 70,
+       "id": 66,
        "tag": "load",
        "ty": 21,
        "args": [
         {
-         "inst": 68
+         "inst": 64
         }
        ]
       },
       {
-       "id": 71,
+       "id": 67,
        "tag": "struct_field_ptr_index_0",
        "ty": 25,
        "args": [
         {
-         "inst": 70
+         "inst": 66
         }
        ]
       },
       {
-       "id": 72,
+       "id": 68,
        "tag": "atomic_load",
        "ty": 8,
        "args": [
         {
-         "inst": 71
+         "inst": 67
         }
        ],
        "order": "monotonic"
       },
       {
-       "id": 73,
+       "id": 69,
        "tag": "dbg_stmt",
        "ty": 3,
        "line": 2,
        "column": 13
       },
       {
-       "id": 74,
+       "id": 70,
        "tag": "br",
        "ty": 17,
-       "target": 63,
+       "target": 59,
        "args": [
         {
-         "inst": 72
+         "inst": 68
         }
        ]
       }
      ]
     },
     {
-     "id": 75,
+     "id": 71,
      "tag": "is_non_null",
      "ty": 16,
      "args": [
       {
-       "inst": 63
+       "inst": 59
       }
      ]
     },
     {
-     "id": 86,
+     "id": 82,
      "tag": "cond_br",
      "ty": 17,
      "args": [
       {
-       "inst": 75
+       "inst": 71
       }
      ],
      "then": [
       {
-       "id": 76,
+       "id": 72,
        "tag": "optional_payload",
        "ty": 26,
        "args": [
         {
-         "inst": 63
+         "inst": 59
         }
        ]
       },
       {
-       "id": 77,
+       "id": 73,
        "tag": "dbg_var_val",
        "ty": 3,
        "args": [
         {
-         "inst": 76
+         "inst": 72
         }
        ],
        "name": "p"
       },
       {
-       "id": 78,
+       "id": 74,
        "tag": "dbg_stmt",
        "ty": 3,
-       "line": 6,
+       "line": 5,
        "column": 45
       },
       {
-       "id": 79,
+       "id": 75,
        "tag": "load",
        "ty": 0,
        "args": [
@@ -835,37 +795,37 @@
        ]
       },
       {
-       "id": 82,
+       "id": 78,
        "tag": "dbg_stmt",
        "ty": 3,
-       "line": 6,
+       "line": 5,
        "column": 45
       },
       {
-       "id": 83,
+       "id": 79,
        "tag": "call",
        "ty": 3,
        "callee": {
-        "ty": 28,
-        "func": "mem.Allocator.destroy__func_2",
+        "ty": 27,
+        "func": "mem.Allocator.destroy__func_1",
         "module": "std",
         "instance_key": "7fa4accb9a56b0e9fb9823debdb50906f7a9f0d675ce8ebd949fec04febce1df",
         "noreturn": false
        },
        "args": [
         {
-         "inst": 79
+         "inst": 75
         },
         {
-         "inst": 76
+         "inst": 72
         }
        ]
       },
       {
-       "id": 84,
+       "id": 80,
        "tag": "br",
        "ty": 17,
-       "target": 59,
+       "target": 55,
        "args": [
         {
          "ty": 3,
@@ -876,10 +836,10 @@
      ],
      "else": [
       {
-       "id": 85,
+       "id": 81,
        "tag": "br",
        "ty": 17,
-       "target": 59,
+       "target": 55,
        "args": [
         {
          "ty": 3,
@@ -888,6 +848,46 @@
        ]
       }
      ]
+    }
+   ]
+  },
+  {
+   "id": 83,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 6,
+   "column": 11
+  },
+  {
+   "id": 84,
+   "tag": "load",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 27
+    }
+   ]
+  },
+  {
+   "id": 85,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 6,
+   "column": 11
+  },
+  {
+   "id": 86,
+   "tag": "call",
+   "ty": 3,
+   "callee": {
+    "ty": 28,
+    "func": "Thread.join",
+    "module": "std",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 84
     }
    ]
   },
@@ -1238,11 +1238,11 @@
   },
   {
    "k": "other",
-   "name": "fn (Thread) void"
+   "name": "fn (mem.Allocator, *u32) void"
   },
   {
    "k": "other",
-   "name": "fn (mem.Allocator, *u32) void"
+   "name": "fn (Thread) void"
   },
   {
    "k": "ptr",
@@ -1442,7 +1442,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_3)",
+   "name": "atomic.Value(Thread.Completion__enum_2)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -1493,7 +1493,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_3",
+   "name": "Thread.Completion__enum_2",
    "module": "std",
    "tag": 50,
    "exhaustive": true,

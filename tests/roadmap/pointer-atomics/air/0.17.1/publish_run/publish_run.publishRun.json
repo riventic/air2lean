@@ -47,7 +47,7 @@
  "module": "root",
  "src": {
   "file": "publish_run.zig",
-  "module": "publish_run",
+  "module": "root",
   "decl_line": 9
  },
  "params": [
@@ -335,7 +335,7 @@
    "callee": {
     "ty": 16,
     "func": "publish.publishRead",
-    "module": "root",
+    "module": "publish",
     "noreturn": false
    },
    "args": [
