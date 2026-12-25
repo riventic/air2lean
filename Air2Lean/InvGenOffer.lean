@@ -78,6 +78,34 @@ def Run.subst (r : Run) (m v : Expr) : Run :=
   let cmds := r.cmds.map fun (x, c) => (f x, f c)
   { r with locals := f r.locals, res := f r.res, conds, ops, stores := r.stores.map st, call?, cmds }
 
+/-- The outcome of the path's test of the optional pointer `x` for null (`true`: it is null). -/
+def Run.nullTest? (r : Run) (x : Expr) : Option Bool :=
+  r.conds.findSome? fun (t, o) => (r.cmds.find? (·.1 == t)).bind fun (_, c) =>
+    if c.appArg! != x then none
+    else if c.isAppOf `Zig.optPtrIsSome then some !o
+    else if c.isAppOf `Zig.optPtrIsNull then some o else none
+
+/-- The pointers that the path takes out of the optional pointer `x`. -/
+def Run.payloads (r : Run) (x : Expr) : Array Expr :=
+  r.cmds.filterMap fun (p, c) => if c.isAppOf `Zig.optPayload && c.appArg! == x then some p else none
+
+/-- The indirect call `e`, as the translation writes it: a chain of tests of one function pointer against the
+address-taken functions, with a last arm that fails or calls the environment. The tested pointer, and each
+function's pointer with its call. -/
+partial def indirect? (e : Expr) : Option (Expr × Array (Expr × Expr)) := do
+  let rec go (e : Expr) (f? : Option Expr) (arms : Array (Expr × Expr)) : Option (Expr × Array (Expr × Expr)) := do
+    let e := e.consumeMData
+    if e.isAppOfArity ``ite 5 then
+      let (_, t, o) ← (e.getArg! 1).eq?
+      guard (o.isConstOf ``Bool.true && t.isAppOfArity ``BEq.beq 4 && (t.getArg! 0).isConstOf `Zig.Ptr)
+      let (f, p) := (t.getArg! 2, t.getArg! 3)
+      guard (p.isAppOfArity `Zig.Ptr.mk 2 && !p.hasLooseBVars && f?.all (· == f))
+      go (e.getArg! 4) f (arms.push (p, e.getArg! 3))
+    else
+      guard (e.isAppOf ``throwThe || e.isAppOf ``MonadExcept.throw || e.isAppOf `Zig.callC)
+      return (← f?, arms)
+  go e none #[]
+
 /-- `e` with its redexes reduced: applied functions, and fields of a structure's constructor. -/
 def norm (e : Expr) : MetaM Expr := do
   Core.transform (← instantiateMVars e) (post := fun e => do
@@ -133,6 +161,10 @@ partial def steps (contracts : Array (Name × Name)) (e : Expr) (r : Run) : Meta
   | ``MonadState.get, 3 => ret r.locals
   | ``modify, 4 => return #[{ r with locals := ← norm (.app args[3]! r.locals), res := unit }]
   | ``ite, 5 =>
+    -- (an indirect call is one command)
+    if r.anyCmd && (indirect? e).isSome then
+      let res ← unknown (← inferType e).appArg!
+      return #[{ r with res, cmds := r.cmds.push (res, ← norm e) }]
     let c ← norm args[1]!
     let some (_, b, o) := c.eq? | throwError "a test that is not a `Bool`: {c}"
     unless o.isConstOf ``Bool.true do throwError "a test that is not a `Bool`: {c}"

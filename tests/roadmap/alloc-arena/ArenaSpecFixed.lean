@@ -84,8 +84,8 @@ theorem deinit_ct : DeinitCt tables fun c v u f => heap_ArenaAllocator_deinit ‚ü
 
 /-! ## `reset`'s retaining modes
 
-`loop78`, `loop66`'s invariant (`Inv66`, `Exit66`) and the walks of its body per list
-(`loop66_c0`, `loop66_c1`) are in this module's parts `Retain`, `Loop66C0` and `Loop66C1` (the
+`loop78` (`Walk`), `loop66`'s invariant (`Inv66`, `Exit66`) and the walks of its body per list
+(`loop66_c0`, `loop66_c1`) are in this module's parts `Walk`, `Retain`, `Loop66C0` and `Loop66C1` (the
 doc of `Retain`'s block describes the walk). -/
 
 section Retain

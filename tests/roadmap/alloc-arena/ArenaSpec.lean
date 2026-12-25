@@ -73,11 +73,12 @@ translation owns a block only where its code differs (the patched arena's `free`
 vtable ids of its `tables`).
 
 **Modules.** The proofs are split so that the heavy walks build in parallel: `free`, `resize` and
-`remap` in `ArenaSpec/Entries.lean`; the child's `tables`, `deinit`'s inner loop (`loop19`), `loop78`
-and `loop66`'s invariant in `ArenaSpec/Retain.lean`; `loop66`'s body per list in
-`ArenaSpec/Loop66C0.lean` and `ArenaSpec/Loop66C1.lean`. The invariant of `deinit`'s outer loop
-(`loop9`) is generated from `loop19_ct`: `ArenaSpec/HeadsInv.lean`. This module imports them and holds
-the rest.
+`remap` in `ArenaSpec/Entries.lean`; the child's `tables` and the contract of a node's `free` in
+`ArenaSpec/Tables.lean`, from which `air2lean-invgen` makes the invariants of `loop19` and `loop78`
+(`ArenaSpec/WalkInv.lean`); the contracts of these two loops in `ArenaSpec/Walk.lean`, from which it makes
+the invariant of `deinit`'s outer loop, `loop9` (`ArenaSpec/HeadsInv.lean`); `loop66`'s
+invariant in `ArenaSpec/Retain.lean`; `loop66`'s body per list in `ArenaSpec/Loop66C0.lean` and
+`ArenaSpec/Loop66C1.lean`. This module imports them and holds the rest.
 -/
 
 namespace AllocArena.ArenaSpec
@@ -142,8 +143,8 @@ theorem deinit_ct : DeinitCt tables fun c v u f => heap_ArenaAllocator_deinit ‚ü
 
 /-! ## `reset`'s retaining modes
 
-`loop78`, `loop66`'s invariant (`Inv66`, `Exit66`) and the walks of its body per list
-(`loop66_c0`, `loop66_c1`) are in this module's parts `Retain`, `Loop66C0` and `Loop66C1` (the
+`loop78` (`Walk`), `loop66`'s invariant (`Inv66`, `Exit66`) and the walks of its body per list
+(`loop66_c0`, `loop66_c1`) are in this module's parts `Walk`, `Retain`, `Loop66C0` and `Loop66C1` (the
 doc of `Retain`'s block describes the walk). -/
 
 section Retain

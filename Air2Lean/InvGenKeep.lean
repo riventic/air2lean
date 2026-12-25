@@ -216,7 +216,7 @@ def cand (ns body again node : Name) (conds rules : Array Name) (xs : Array Expr
   let cur := sh.cursor
   let what := ", ".intercalate (sh.kept.map (s!"`{·.1}`")).toList
   return some ({
-    name, again := relName ns again, loc, run, triple, rules
+    name, again := relName ns again, loc, run, triple
     binders := s!"{binders}(xs : {LT}) ", tbinders := s!"{tbinders}(xs : {LT}) ", args := s!"{args}xs "
     entry := "", vargs := "", measEntry := "", measArgs := "", meas := "", facts
     owned := #[.atom s!"walked {N} {step} s0.{cur} s0 s.{cur} s ys", .atom s!"listSeg {N} s.{cur} none zs"] ++ plain

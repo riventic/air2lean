@@ -288,6 +288,8 @@ FIXTURES = [
      ["--namespace", "Sweep", "--prefix", "sweep."], "exact"),
     ("tests/roadmap/loop-tactics/retry/Retry/Gen.lean", "tests/roadmap/loop-tactics/retry/air",
      ["--namespace", "Retry", "--prefix", "retry."], "exact"),
+    ("tests/roadmap/loop-tactics/consume/Consume/Gen.lean", "tests/roadmap/loop-tactics/consume/air",
+     ["--namespace", "Consume", "--prefix", "consume."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
@@ -300,7 +302,8 @@ FIXTURES = [
                                       ("tests/roadmap/loop-tactics/offer", "Offer", "offer."),
                                       ("tests/roadmap/loop-tactics/keep", "Keep", "keep."),
                                       ("tests/roadmap/loop-tactics/sweep", "Sweep", "sweep."),
-                                      ("tests/roadmap/loop-tactics/retry", "Retry", "retry.")]
+                                      ("tests/roadmap/loop-tactics/retry", "Retry", "retry."),
+                                      ("tests/roadmap/loop-tactics/consume", "Consume", "consume.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
     # (the list's other Zig versions: the AIR of tests/roadmap/interfaces; a variant with a source
     # of its own has its export in its root)
@@ -1800,7 +1803,7 @@ ARENA_INSTANCES = {"tests/roadmap/alloc-arena": (
     {"ArenaSpecMacos": ("AllocArena/ArenaMacos.lean", ()),
      # The patched arena: its `free` and `resize` (a bounds check) and its vtable ids (`tables`).
      "ArenaSpecFixed": ("AllocArena/ArenaFixedLinux.lean", ("free", "resize", "tables"))},
-    ("", "/Entries", "/Retain", "/Loop66C0", "/Loop66C1"))}
+    ("", "/Tables", "/Walk", "/Entries", "/Retain", "/Loop66C0", "/Loop66C1"))}
 
 
 def arena_instances(read_translation):
