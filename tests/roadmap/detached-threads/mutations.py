@@ -87,11 +87,13 @@ MODEL_MUTANTS = {
                                                          "r.spawner == m.current && r.joined && !r.released")],
                              ["free_unordered_illegal"]),
     # The take of a group (`Thread.groupTake`): no access to the group's bytes, so no edge from the end of
-    # the await before it; a second awaiter (the token's test rejects one too, so the mutant drops both).
+    # the await before it; a second awaiter, which finds a group without tasks (the token's
+    # test and the write of `state` reject one too, so the mutant takes the token from the record).
     "group-take-no-edge": (THREAD, [(TOKEN, "  let t : Option ThreadId := none\n")],
                            ["reuse_unordered_illegal"]),
     "group-second-awaiter": (THREAD, [(f"{TAKE}  if (← get).groupAwaited g then throw .illegal\n{TOKEN}",
-                                        f"{TAKE}  let t ← groupToken g\n")],
+                                        f"{TAKE}  let _ ← groupToken g\n"
+                                        "  let t := ((← get).groupTasks g).back?\n")],
                              ["inside_task_awaited_illegal"]),
     # `main`'s end asks only for the threads that `main` spawned.
     "leak-by-child": (THREAD, [("m.threads.any fun r => !r.joined", "m.threads.any fun r => r.spawner == 0 && !r.joined")],
