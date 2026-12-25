@@ -78,11 +78,29 @@
       "filter": "std_thrfile.,Io.,os.linux.errno,atomic.,debug.assert",
       "versions": ["0.17.1", "0.16.0"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
-      "closure": ["std_thrfile.closeCounted"],
+      "closure": ["std_thrfile.closeFile"],
       "stop": ["os.linux.close", "debug.FullPanic(*", "debug.defaultPanic"]
     },
     {
       "out": "air-thr-a64/{version}",
+      "source": "std_thrfile.zig",
+      "filter": "std_thrfile.,Io.,os.linux.errno,atomic.,debug.assert",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu", "-mcpu=baseline"],
+      "closure": ["std_thrfile.closeFile"],
+      "stop": ["os.linux.close", "debug.FullPanic(*", "debug.defaultPanic"]
+    },
+    {
+      "out": "air-thrconc/{version}",
+      "source": "std_thrfile.zig",
+      "filter": "std_thrfile.,Io.,os.linux.errno,atomic.,debug.assert",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["std_thrfile.closeCounted"],
+      "stop": ["os.linux.close", "debug.FullPanic(*", "debug.defaultPanic"]
+    },
+    {
+      "out": "air-thrconc-a64/{version}",
       "source": "std_thrfile.zig",
       "filter": "std_thrfile.,Io.,os.linux.errno,atomic.,debug.assert",
       "versions": ["0.17.1", "0.16.0"],

@@ -216,11 +216,15 @@ structure Program where
 def Program.lookup (p : Program) (name : String) : Option Func :=
   p.funcs.find? (·.name == name)
 
+/-- The names of the program's registry models. -/
+def Program.modelNames (p : Program) : Array String :=
+  p.models.map (·.symbol)
+
 def Program.memFuncs (p : Program) : Array String :=
-  memoryFunctions p.funcs (p.models.map (·.symbol))
+  memoryFunctions p.funcs p.modelNames
 
 def Program.concFuncs (p : Program) : Array String :=
-  concFunctions p.funcs
+  concFunctions p.funcs p.modelNames
 
 def Program.groups (p : Program) : Array (Array Func × Bool) :=
   callGroups p.funcs
