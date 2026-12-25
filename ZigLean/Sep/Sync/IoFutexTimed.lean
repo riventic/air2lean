@@ -14,6 +14,9 @@ sleeper needs: its sleep in the turn of its own compare (`hsleep`), and its end 
 The slot returns `ok` for each result of the OS wait, as `Io.Threaded.futexWait` of 0.17.1 does: a
 wake, a spurious return, an interrupt, a word that changed and the timeout look the same. It delivers
 no cancelation request.
+
+`FLock.Fits.wp_wordOsWaitTimed` is the rule under it, for a caller that sees the result of the OS wait:
+`Thread.Futex.timedWait` of 0.14.1 and 0.15.2 returns `error.Timeout` for `timedOut`.
 -/
 
 namespace Zig
@@ -93,6 +96,61 @@ theorem Fits.wordTimedEnd (hP : L.Fits K P U ok) (hW : W.InRest U A) (p : K.Ph)
   rw [hg', L.set_set, ← hg, ← hheld, L.set_self] at hs
   exact (hP.inv _ _).mpr ⟨_, hP.relabelK p hs, hend _ _ _ hg' hU hiL.w hY⟩
 
+/-- **The timed OS futex wait at the word** (`Os.futexWait` with `timed`, OSF-01; the bits `e`) by
+thread `t` out of the lock's code (`g`, at `out`), the current thread: `wp_wordOsWaitTo` for a wait
+that can end by itself. It goes on at `g` with the primitive's place `p` and any result, also
+`timedOut`. The sleeper can go on at any turn, so the client owes no liveness. It shows the sleep in
+the turn of its own compare (`hsleep`, with whatever wake it has) and its end (`hend`). -/
+theorem Fits.wp_wordOsWaitTimed (hP : L.Fits K P U ok) (hW : W.InRest U A)
+    (hap : W.ApartL L.toLockWord) (p : K.Ph) {e : BitVec 32} (hg : L.ph g = .out)
+    (hc : m.current = t) (hi : P.inv (upd G t g) m)
+    (hos : ∀ G₁ m₁ (b : Bool) (o : OsState), (G₁ t = g ∨ G₁ t = K.pl.set g p) → m₁.current = t →
+      P.inv G₁ m₁ → o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁.leaveSc b with os := o })
+    (hret : ∀ G₁ m₁, G₁ t = g → m₁.current = t → P.inv G₁ m₁ →
+      P.inv (upd G₁ t (K.pl.set g p)) m₁)
+    (hrd : ∀ G₁ rY m₁ m', G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → W.hist m' = W.hist m₁ →
+      W.Ok m' (fun u => A (G₁ u)) → W.Ok m₁ (fun u => A (G₁ u)) → t < m₁.clocks.size →
+      W.Run m₁ m' →
+      (∀ hF, (∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) → FStepIn hF m₁ m') →
+      (W.Fresh m₁ → W.Fresh m' ∧ ∀ u, W.ownPos m₁ u ≤ W.ownPos m' u) →
+      L.Inv G₁ (rsum (W.cellsR m') rY) m' → P.inv G₁ m')
+    (hsleep : ∀ G₁ rY m₁, G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.waiters.any (·.1 == t) = false →
+      W.Ok m₁ (fun u => A (G₁ u)) → W.Holds m₁ e →
+      U (upd G₁ t (L.set g .away rnil)) (rsum (W.cellsR m₁) rY)
+        { m₁ with waiters := m₁.waiters.push (t, W.key m₁) })
+    (hend : ∀ G₁ rY m₁, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) →
+      U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY)
+        { m₁ with
+          current := t, waiters := m₁.waiters.filter (·.1 != t), woken := m₁.woken.erase t })
+    {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ r G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
+      Q r G₁ m' d)
+    (hcost : P.cost = none := by first | rfl | assumption)
+    (hlv : A g := by trivial) :
+    P.WP t (Os.futexWait W.ptr e true : ConcM Tgt Os.WaitResult) Q G m n := by
+  have hheld := hP.heldOut hg hi
+  refine WP.osFutexWaitTimed (fun b₀ m₀ h₀ k hk => ⟨g, ?_, fun G₁ m₁ hg₁ hi₁ ht => ?_⟩) hcost
+  · obtain ⟨b, o, rfl, hclock⟩ := Os.takeInterrupt_os h₀
+    exact hos _ m b o (.inl (upd_self _ _ _)) hc hi hclock
+  obtain ⟨herr, hnone, hcmp⟩ := hP.wordOsCompare hW hap hg₁ hi₁ ht hrd hcost hlv
+  refine ⟨herr, hnone, fun v m₂ hr => ?_⟩
+  obtain ⟨hsz, hc₂, hi₂⟩ := hcmp v m₂ hr
+  have hr₂ : P.inv (upd G₁ t (K.pl.set g p)) m₂ := by
+    have := hret _ _ (upd_self _ _ _) hc₂ hi₂; rwa [upd_upd] at this
+  have hk₂ : ∀ r : Os.WaitResult, Q r G₁ m₂ k := fun r => h k (by omega) r G₁ m₂ hc₂ hr₂
+  refine ⟨hsz, fun _ => hk₂ .mismatch, fun hv => ⟨hk₂ .interrupted, hk₂ .timedOut, ?_⟩⟩
+  -- the word holds `e` in the turn of the compare
+  obtain ⟨rY, -, -, -, hw, hcs⟩ := hP.stopW hW hi₁ ht
+  have hh := (hw.futexWord_holds (by exact ht) hcs (by show A (G₁ t); rw [hg₁]; exact hlv) hr).1
+  obtain ⟨hkey, hiS⟩ := hP.wordTimedSleep hW hap hg hc₂ hi₂ hsleep (hv ▸ hh)
+  refine ⟨_, hkey, fun k' hk' => ⟨_, hiS, fun G₂ m₃ hg₂ hi₃ _ r m₄ h₄ => ?_⟩⟩
+  obtain ⟨b, o, rfl, hclock⟩ := Os.timedResume_ok h₄
+  have hiE := hP.wordTimedEnd hW p hg hheld hend hg₂ hi₃
+  exact h k' (by omega) r G₂ _ rfl (hos _ _ _ _ (.inr (upd_self _ _ _)) rfl hiE hclock)
+
 end FLock
 
 namespace IoFutexImpl
@@ -116,33 +174,11 @@ theorem osWaitTimed_waitAt (F : IoFutexImpl Tgt) : F.CancelWaitAt True osWaitTim
     have hend := hend trivial (L.part g)
     have hlv := hlv (L.part g)
     rw [L.setPart_self] at hreq hret hrd hsleep hend hlv
-    have hheld := hP.heldOut hg hi
     -- an interrupt's delivery is a case of a request's
-    have hos : ∀ G₁ m₁ (b : Bool) (o : OsState), (G₁ t = g ∨ G₁ t = K.pl.set g p) →
-        m₁.current = t → P.inv G₁ m₁ → o.clockReads = m₁.os.clockReads →
-        P.inv G₁ { m₁.leaveSc b with os := o } := fun G₁ m₁ b o hg₁ hc₁ hi₁ ho =>
-      hreq G₁ m₁ b o m₁.cancels hg₁ hc₁ hi₁ ho
-    refine WP.map (WP.osFutexWaitTimed (fun b₀ m₀ h₀ k hk => ⟨g, ?_, fun G₁ m₁ hg₁ hi₁ ht => ?_⟩)
-      hcost)
-    · obtain ⟨b, o, rfl, hclock⟩ := Os.takeInterrupt_os h₀
-      exact hos _ m b o (.inl (upd_self _ _ _)) hc hi hclock
-    obtain ⟨herr, hnone, hcmp⟩ := hP.wordOsCompare hW hap hg₁ hi₁ ht hrd hcost hlv
-    refine ⟨herr, hnone, fun v m₂ hr => ?_⟩
-    obtain ⟨hsz, hc₂, hi₂⟩ := hcmp v m₂ hr
-    have hr₂ : P.inv (upd G₁ t (K.pl.set g p)) m₂ := by
-      have := hret _ _ (upd_self _ _ _) hc₂ hi₂; rwa [upd_upd] at this
-    have hk₂ : ∀ r : Os.WaitResult, Q (.ok ()) G₁ m₂ k := fun _ =>
-      h k (by omega) _ G₁ m₂ hc₂ hr₂ (.inl ⟨rfl, by omega⟩)
-    refine ⟨hsz, fun _ => hk₂ .mismatch, fun hv => ⟨hk₂ .interrupted, hk₂ .timedOut, ?_⟩⟩
-    -- the word holds `e` in the turn of the compare
-    obtain ⟨rY, -, -, -, hw, hcs⟩ := hP.stopW hW hi₁ ht
-    have hh := (hw.futexWord_holds (by exact ht) hcs (by show A (G₁ t); rw [hg₁]; exact hlv) hr).1
-    obtain ⟨hkey, hiS⟩ := hP.wordTimedSleep hW hap hg hc₂ hi₂ hsleep (hv ▸ hh)
-    refine ⟨_, hkey, fun k' hk' => ⟨_, hiS, fun G₂ m₃ hg₂ hi₃ _ r m₄ h₄ => ?_⟩⟩
-    obtain ⟨b, o, rfl, hclock⟩ := Os.timedResume_ok h₄
-    have hiE := hP.wordTimedEnd hW p hg hheld hend hg₂ hi₃
-    exact h k' (by omega) _ G₂ _ rfl (hos _ _ _ _ (.inr (upd_self _ _ _)) rfl hiE hclock)
-      (.inl ⟨rfl, by omega⟩)
+    exact WP.map (hP.wp_wordOsWaitTimed hW hap p hg hc hi
+      (fun G₁ m₁ b o hg₁ hc₁ hi₁ ho => hreq G₁ m₁ b o m₁.cancels hg₁ hc₁ hi₁ ho) hret hrd
+      hsleep hend (fun d hd _ G₁ m' hc' hi' => h d (by omega) _ G₁ m' hc' hi' (.inl ⟨rfl, hd⟩))
+      hcost hlv)
 
 end IoFutexImpl
 

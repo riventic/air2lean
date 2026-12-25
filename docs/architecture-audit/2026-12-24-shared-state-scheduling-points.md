@@ -89,8 +89,7 @@ have the meaning of the first audit.
 | `ptrProject`, `inBounds` | whether the block is live | none | good: no native effect; the block can only die, so the early check is one of the native orders and the access has its own check |
 | `arbitraryWord`, `returnAddress`, `undefPtr`, `envWord` | the counter of the oracle | none | good: any value is possible, and a statement holds for every oracle |
 | Tick counters (`tick`) | a sum | none | good: additions commute |
-| Registry models (EXT-04) that preserve the state (`effects: preserves`) | none | none | good |
-| Registry models (EXT-04) with `effects: tracked` | their claimed footprint: raced; `Mem.host`: no claim covers it | **is missing** | open: see the end |
+| Registry models (EXT-04), `effects: tracked` and `effects: preserves` | their claimed footprint: raced; `Mem.host`: no claim covers it | **was missing** | fixed, `callSharedC`: see "A call of a registry model" |
 | `extCall` | the environment's state | its own stops | good: its contract holds for every environment |
 | Plain loads, stores, `memcpy`, `memset` | bytes: raced | none | good |
 
@@ -152,14 +151,45 @@ framework has no total judgment for a concurrent call (engine ledger `conc-call-
 `CVTable.ofRaw` runs an entry in one step. It stays for entries without a step on shared state, such
 as the fixed-buffer allocator's.
 
+## A call of a registry model
+
+`os.linux.read`, `write` and `close` change the host (`Mem.host`, by `Mem.hostStep`). A concurrent
+program with their declared footprint is accepted, but the call was a plain step (`Zig.callMC`), and
+`Zig.External.claim` records accesses to memory only. So the schedules in which another thread uses
+the host right before the call were missing.
+
+`tests/roadmap/address-reuse/host.zig` is translated and run under every schedule on a host whose
+reads return 1, 2, 3, … (`AddressReuse/HostOutcomes.lean`). In the first two clients the worker sets a
+flag and then reads, and `main` reads once it has seen the flag. In `host_query` the threads have the
+other roles, and `main` asks instead of reading.
+
+| Client | The step | Before | Now |
+|---|---|---|---|
+| `host_direct` | a call of `os.linux.read` | 0, 2 | 0, 1, 2 |
+| `host_indirect` | the same through a function pointer | 0, 2 | 0, 1, 2 |
+| `host_twice` | the spawn target itself reads twice and has no sync op | 1 | 1, 2, 3 |
+| `host_query` | a model with `effects: preserves` that returns how often the host was read | 0 | 0, 1 |
+
+**`effects: preserves` is no exception.** The contract of such a model says that the memory after the
+call is the memory before it. It does not say that the result is independent of `Mem.host`.
+`host_query` is a model with a checked contract of that kind whose result another thread changes.
+
+**The rule.** A call of any registry model is a step on shared state, for the emitter
+(`FCtx.sharedMName`) and for `concFunctions`: directly, through a function pointer (the model's arm of
+the dispatch), and as an asynchronous callback. A model cannot be a spawn target: the translator
+rejects a target without a body. The premise EXT-04 is unchanged: the call is still one scheduler
+step, and it now has a stop before it.
+
+**Total statements.** `Io.Threaded.closeFd` and `fileClose`, `Io.File.close` and the futures task
+`readOne` are concurrent functions where concurrent code reaches them, with `CTriple`s of the same pre-
+and postconditions. The total theorems about `closeFd` and `fileClose` are about the program with one
+thread (`std_thrfile.zig` exported from `closeFile`, without `closeCounted`).
+
+**A possible refinement.** A binding could declare that the model reads no shared state, with a proof
+that its result and effect do not depend on `Mem.host`, and its call would then need no stop. It would
+only remove schedules that give the same results.
+
 ## Not covered here
 
-- **A call of a `tracked` registry model** (engine ledger `registry-model-no-stop`). `os.linux.close`,
-  `read` and `write` change the host's state (`Mem.host`, by `Mem.hostStep`). A concurrent program with
-  their declared footprint is accepted, and the call is a plain step without a stop
-  (`Zig.callMC`): `Zig.External.claim` records accesses to memory only, so no race check covers the
-  host. Example: a worker runs `x.store(1, .release); write(fd, …)` and `main` runs
-  `if (x.load(.acquire) == 1) close(fd)`. Natively the `close` can come before the `write`. The model
-  has no schedule for that, so a proof can miss the failed `write`.
 - **`Zig.Allocator.realloc`** allocates, copies and frees in one step after its stop. It goes with the
   hand-written model.

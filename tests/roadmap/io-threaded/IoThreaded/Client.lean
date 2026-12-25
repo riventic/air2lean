@@ -29,7 +29,9 @@ open Zig Zig.Conc Zig.MutexCounter IoThreaded.Slots IoThreaded.Futex
 
 /-! ## The slots -/
 
-/-- `Io.Threaded`'s `futexWaitUncancelable` and `futexWake` in the program's function table. -/
+/-- `Io.Threaded`'s `futexWait`, `futexWaitUncancelable` and `futexWake` in the program's function
+table. -/
+def fc : Ptr := ⟨some 13, 0⟩
 def fw : Ptr := ⟨some 14, 0⟩
 def fk : Ptr := ⟨some 15, 0⟩
 
@@ -185,10 +187,15 @@ noncomputable def code : IoMutexCounterCode Tgt Slots.Io where
   zM_bytes := by decide +kernel
   W := worker
   sw := Tgt.iothreaded_work
-  workOf | .iothreaded_work p => some p
+  workOf
+    | .iothreaded_work p => some p
+    | _ => none
   tls := tlsInit
   tls_ok := by decide +kernel
   dispatch := dispatch
+  dispatch_eq
+    | .iothreaded_work _, _, h => by cases h; rfl
+    | .iothreaded_add _, _, h => nomatch h
   Mn := {
     σ := iothreaded_mutexCounterLocals
     init p := { (default : iothreaded_mutexCounterLocals) with c := p }
@@ -203,33 +210,36 @@ noncomputable def code : IoMutexCounterCode Tgt Slots.Io where
       rfl }
 
 set_option maxRecDepth 4000 in
-/-- An `Io.VTable`'s bytes reach past its two futex slots, and hold them at 104 and 112. -/
+/-- An `Io.VTable`'s bytes reach past its three futex slots, and hold them at 96, 104 and 112. -/
 theorem vtable_slots (vt : Io_VTable) : 120 ≤ (Enc.encode vt).size ∧
+    Enc.decode ((Enc.encode vt).extract 96 (96 + Enc.size Ptr)) = pure vt.futexWait ∧
     Enc.decode ((Enc.encode vt).extract 104 (104 + Enc.size Ptr)) = pure vt.futexWaitUncancelable ∧
       Enc.decode ((Enc.encode vt).extract 112 (112 + Enc.size Ptr)) = pure vt.futexWake := by
   unfold instEncIo_VTable
   refine ⟨Nat.le_trans (by decide) (Nat.le_of_eq
       (@LawfulEnc.size_encode _ _ (Enc.record_lawful ?hl ?ho fun _ => rfl) vt).symm),
+    Enc.record_field (α := Ptr) (v := vt) (i := 12) (o := 96) ?hl ?ho ?h0,
     Enc.record_field (α := Ptr) (v := vt) (i := 13) (o := 104) ?hl ?ho ?h1,
     Enc.record_field (α := Ptr) (v := vt) (i := 14) (o := 112) ?hl ?ho ?h2⟩
   case ho => decide +kernel
-  case h1 | h2 => simp only [Enc.Parts.parts, List.getElem?_cons_succ, List.getElem?_cons_zero]
+  case h0 | h1 | h2 => simp only [Enc.Parts.parts, List.getElem?_cons_succ, List.getElem?_cons_zero]
   repeat first | exact (inferInstance : LawfulEnc Ptr) | refine ⟨inferInstance, ?_⟩
 
-/-- **The program is `mutexCounter` on `Io.Threaded`'s own `Io` value**: its userdata is the global
-`storage`, and its vtable a `const` global with `Io.Threaded`'s two futex functions. The numbers of
-the globals depend on the version. -/
-theorem counter_eq : ∃ (s v : Nat) (bs : Array Byte) (vt : Io_VTable),
+/-- **The programs run on `Io.Threaded`'s own `Io` value**: its userdata is the global `storage`, and
+its vtable a `const` global with `Io.Threaded`'s three futex functions. The numbers of the globals
+depend on the version. -/
+theorem programs_eq : ∃ (s v : Nat) (bs : Array Byte) (vt : Io_VTable),
     globals0[s]? = some (bs, 8, .global) ∧ globals0[v]? = some (Enc.encode vt, 8, .constGlobal) ∧
-      vt.futexWaitUncancelable = fw ∧ vt.futexWake = fk ∧
-      iothreaded_threadedCounter = iothreaded_mutexCounter ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩ := by
+      vt.futexWait = fc ∧ vt.futexWaitUncancelable = fw ∧ vt.futexWake = fk ∧
+      iothreaded_threadedCounter = iothreaded_mutexCounter ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩ ∧
+      ∀ [Os.HasEnv], iothreaded_threadedTwice = iothreaded_twice ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩ := by
   first
-  | refine ⟨107, 108, _, _, rfl, rfl, by rfl, by rfl, ?_⟩
-    simp only [iothreaded_threadedCounter, iothreaded_threadedOf, Io_Threaded_io, fsym_norm,
-      bind_pure]
-  | refine ⟨110, 111, _, _, rfl, rfl, by rfl, by rfl, ?_⟩
-    simp only [iothreaded_threadedCounter, iothreaded_threadedOf, Io_Threaded_io, fsym_norm,
-      bind_pure]
+  | refine ⟨107, 108, _, _, rfl, rfl, by rfl, by rfl, by rfl, ?_, ?_⟩ <;>
+    simp only [iothreaded_threadedCounter, iothreaded_threadedTwice, iothreaded_threadedOf,
+      Io_Threaded_io, fsym_norm, bind_pure, implies_true]
+  | refine ⟨110, 111, _, _, rfl, rfl, by rfl, by rfl, by rfl, ?_, ?_⟩ <;>
+    simp only [iothreaded_threadedCounter, iothreaded_threadedTwice, iothreaded_threadedOf,
+      Io_Threaded_io, fsym_norm, bind_pure, implies_true]
 
 /-- The program's globals fit the address space. -/
 theorem globals_fit : Mem.GlobalsFit globals0 := by decide +kernel
@@ -238,9 +248,9 @@ theorem globals_fit : Mem.GlobalsFit globals0 := by decide +kernel
 theorem env_start (σ : Placement) : ∃ io : Slots.Io,
     iothreaded_threadedCounter = iothreaded_mutexCounter io ∧
       (Mem.ofGlobals σ globals0).Knows (futex.Env slots io) := by
-  obtain ⟨s, v, bs, vt, hs, hv, hw, hk, he⟩ := counter_eq
+  obtain ⟨s, v, bs, vt, hs, hv, -, hw, hk, he, -⟩ := programs_eq
   refine ⟨_, he, ?_⟩
-  obtain ⟨hz, hdw, hdk⟩ := vtable_slots vt
+  obtain ⟨hz, -, hdw, hdk⟩ := vtable_slots vt
   rw [hw] at hdw
   rw [hk] at hdk
   generalize Enc.encode vt = bv at hv hz hdw hdk

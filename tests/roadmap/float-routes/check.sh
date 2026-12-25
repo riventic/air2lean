@@ -8,7 +8,7 @@ set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
 dir=tests/roadmap/float-routes
-python3 -B scripts/lean-deps.py --build "$dir" tests/roadmap/architecture-audit/libm-fold
+python3 -B scripts/lean-deps.py --build tests/roadmap/float-routes tests/roadmap/architecture-audit/libm-fold
 lean_cmd=(lake env lean)
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 python3 -B "$dir/probe.py" --self-test

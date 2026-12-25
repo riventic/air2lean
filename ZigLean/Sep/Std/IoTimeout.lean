@@ -1,26 +1,41 @@
 import ZigLean.Sep.Sync.IoSlots
+import ZigLean.Sep.Iface.ClockIface
 
 /-!
 # std's timeouts and the clock slot of a `std.Io`
 
+`IoClocks K` is what the clock contract of one `Io` says of its clocks: which ones it covers (`on`), and
+the range of each. An implementation need not have a model of every clock of std's `Io.Clock`
+(`Io.Threaded` over OSK-01 has none of the CPU clocks), so a caller shows `on` for the clock it reads.
+
 `IoTimeout K` is the value of an `Io.Timeout` in nanoseconds on a clock of `K`: none, a duration from
-now, or a deadline. What a wait with it needs and reports is stated over the range `V` of each clock
-(`clockReadIn`), so a client's statement names both:
-- `Ok V to`: the wait's arithmetic on `i96` does not overflow, whatever the clock returns in `V`
-  (`OkLeft` for a wait that subtracts the other way round);
+now, or a deadline. What a wait with it needs and reports is stated over the clocks `V : IoClocks K`, so
+a client's statement names both:
+- `Ok V to`: the contract covers the timeout's clock, and the wait's arithmetic on `i96` does not
+  overflow, whatever the clock returns in `V` (`OkLeft` for a wait that subtracts the other way round);
 - `Expired V to`: the clock returned values in `V` that are at or past the deadline. For a duration
   these are two reads `s` and `v` with `s + d ≤ v`. Nothing orders two reads of a clock in general, so
   this says what the clock said, not that time has passed; a `V` that is narrower says more.
 
-`IoClockSlot` is the slot `now` of one `Io` value, as `IoFutexSlots` is its futex slots. `S.State V R` is
-what a thread needs to read the clock: the slot holds a function that meets the clock contract with
-the range `V` and its own state `R`, and `R`. With it std's `Io.Clock.now` is a call by contract
-(`now_spec`), for every `Io`.
+`IoClockSlot` is the slot `now` of one `Io` value, as `IoFutexSlots` is its futex slots. `S.State V ns R`
+is what a thread needs to read the clock: the slot holds a function that meets the clock contract at
+the clocks `V` with its own state `R`, and `R` (`ns` gives a timestamp's nanoseconds). With it std's
+`Io.Clock.now` is a call by contract at every clock that `V` covers (`now_spec`), for every `Io`. A slot
+that holds a clock with order (`clockOrdPost`) has the state (`state_of_ord`).
 -/
 
 namespace Zig
 
 open FAssn
+
+/-- The clocks of `K` that a clock contract covers, and the range of each in nanoseconds (module doc). -/
+structure IoClocks (K : Type) where
+  /-- The contract covers the clock. -/
+  on : K → Prop
+  /-- The values that a read of the clock gives. -/
+  range : K → Int → Prop
+
+instance {K : Type} : CoeFun (IoClocks K) fun _ => K → Int → Prop := ⟨IoClocks.range⟩
 
 /-- An `Io.Timeout` in nanoseconds on a clock of `K` (module doc). -/
 inductive IoTimeout (K : Type) where
@@ -30,23 +45,24 @@ inductive IoTimeout (K : Type) where
 
 namespace IoTimeout
 
-variable {K : Type} (V : K → Int → Prop)
+variable {K : Type} (V : IoClocks K)
 
 /-- An `i96`. -/
 def Fits (x : Int) : Prop := -2 ^ 95 ≤ x ∧ x < 2 ^ 95
 
-/-- No overflow in the arithmetic of a wait with the timeout (module doc). -/
+/-- The timeout's clock is covered, and the arithmetic of a wait with it does not overflow (module
+doc). -/
 def Ok : IoTimeout K → Prop
   | none => True
-  | duration k d => ∀ s, V k s → Fits (s + d) ∧ ∀ v, V k v → Fits (v - (s + d))
-  | deadline k t => ∀ v, V k v → Fits (v - t)
+  | duration k d => V.on k ∧ ∀ s, V k s → Fits (s + d) ∧ ∀ v, V k v → Fits (v - (s + d))
+  | deadline k t => V.on k ∧ ∀ v, V k v → Fits (v - t)
 
 /-- `Ok` for a wait that computes the time left, `deadline - now` (`Io.Event.waitTimeout`), where
 `Ok`'s wait computes `now - deadline`. The ranges differ at one end of `i96`. -/
 def OkLeft : IoTimeout K → Prop
   | none => True
-  | duration k d => ∀ s, V k s → Fits (s + d) ∧ ∀ v, V k v → Fits (s + d - v)
-  | deadline k t => ∀ v, V k v → Fits (t - v)
+  | duration k d => V.on k ∧ ∀ s, V k s → Fits (s + d) ∧ ∀ v, V k v → Fits (s + d - v)
+  | deadline k t => V.on k ∧ ∀ v, V k v → Fits (t - v)
 
 /-- The clock was at or past the timeout's deadline (module doc). -/
 def Expired : IoTimeout K → Prop
@@ -65,13 +81,13 @@ variable {V} {to dl : IoTimeout K}
 theorem Deadline.ok (h : Deadline V to dl) (ho : Ok V to) : Ok V dl := by
   cases to with
   | none => obtain rfl : dl = none := h; exact ho
-  | duration k d => obtain ⟨s, hs, rfl⟩ := h; exact (ho s hs).2
+  | duration k d => obtain ⟨s, hs, rfl⟩ := h; exact ⟨ho.1, (ho.2 s hs).2⟩
   | deadline k t => obtain rfl : dl = deadline k t := h; exact ho
 
 theorem Deadline.okLeft (h : Deadline V to dl) (ho : OkLeft V to) : OkLeft V dl := by
   cases to with
   | none => obtain rfl : dl = none := h; exact ho
-  | duration k d => obtain ⟨s, hs, rfl⟩ := h; exact (ho s hs).2
+  | duration k d => obtain ⟨s, hs, rfl⟩ := h; exact ⟨ho.1, (ho.2 s hs).2⟩
   | deadline k t => obtain rfl : dl = deadline k t := h; exact ho
 
 /-- A clock past the deadline is past the timeout. -/
@@ -135,20 +151,35 @@ variable {Tgt K T : Type} (S : IoClockSlot Tgt K T)
 /-- std's `Io.Clock.now`. -/
 def now (k : K) : ConcM Tgt T := do S.call (← S.read S.off) (S.ud, k)
 
-/-- What a thread needs to read the clock (module doc). -/
-def State (V : K → T → Prop) (R : FAssn) : FAssn := fun r =>
-  ∃ fc, FnSpec (clockReadPre S.ud R) (clockReadIn V R) (S.call fc) ∧ (S.Slot S.off fc ⋆ R) r
+/-- What a thread needs to read the clocks of `V` (module doc). -/
+def State (V : IoClocks K) (ns : T → Int) (R : FAssn) : FAssn := fun r =>
+  ∃ fc, FnSpec (clockReadOn V.on S.ud R) (clockReadIn (fun k t => V k (ns t)) R) (S.call fc) ∧
+    (S.Slot S.off fc ⋆ R) r
 
-/-- **A clock read by contract**, for every `Io`: a timestamp in the clock's range, and the state
-again. -/
-theorem now_spec (V : K → T → Prop) (R : FAssn) (k : K) :
-    CTriple (S.State V R) (S.now k) (fun v => ⟪V k v⟫ ⋆ S.State V R) := by
+/-- When `V` covers every clock, the slot's function meets `clockReadPre`/`clockReadIn`. -/
+theorem state_every {V : IoClocks K} (hV : ∀ k, V.on k) (ns : T → Int) (R : FAssn) :
+    S.State V ns R = fun r => ∃ fc, FnSpec (clockReadPre S.ud R) (clockReadIn (fun k t => V k (ns t)) R)
+      (S.call fc) ∧ (S.Slot S.off fc ⋆ R) r := by
+  unfold State
+  rw [clockReadOn_every hV]
+
+/-- **A slot that holds a clock with order** (`clockOrdPre`/`clockOrdPost`) has the state, at the same
+clocks. -/
+theorem state_of_ord {D mono : K → Prop} {ns : T → Int} {V : K → Int → Prop} {R : (K → Int) → FAssn}
+    {f : Ptr} (h : ∀ lo, FnSpec (clockOrdPre D S.ud R lo) (clockOrdPost mono ns V R lo) (S.call f)) :
+    ∀ r, (S.Slot S.off f ⋆ FAssn.ex R) r → S.State ⟨D, V⟩ ns (FAssn.ex R) r :=
+  fun _ hr => ⟨f, clockReadOn_of_ord h, hr⟩
+
+/-- **A clock read by contract**, for every `Io` and every clock that the contract covers: a timestamp
+in the clock's range, and the state again. -/
+theorem now_spec (V : IoClocks K) (ns : T → Int) (R : FAssn) (k : K) (hk : V.on k) :
+    CTriple (S.State V ns R) (S.now k) (fun v => ⟪V k (ns v)⟫ ⋆ S.State V ns R) := by
   rintro n m r rF hh ⟨fc, hS, hr⟩ hc ho
-  have hk : m.Knows (S.Slot S.off fc) := by
+  have hf : m.Knows (S.Slot S.off fc) := by
     obtain ⟨r₁, r₂, hd, he, h₁, -⟩ := hr
     exact .of_holds hh (⟨r₁, r₂, hd, he, h₁, trivial⟩ : (_ ⋆ fun _ => True) r)
-  rw [now, S.read_run hk]
-  exact ((FnSpec.clockReadIn hS k).frameL.post fun v r h => by
+  rw [now, S.read_run hf]
+  exact ((FnSpec.clockReadOn hS k hk).frameL.post fun v r h => by
     obtain ⟨r₁, r₂, hd, he, h₁, h₂⟩ := h
     obtain ⟨hv, h₂⟩ := sep_lift.1 h₂
     exact sep_lift.2 ⟨hv, fc, hS, r₁, r₂, hd, he, h₁, h₂⟩) n m r rF hh hr hc ho

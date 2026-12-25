@@ -83,7 +83,7 @@ def callOps [Ext] (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 32) : Zig.ConcM Tgt
   let e ← ((do
     let i3 ← pure p0
     let i4 ← Zig.load (Zig.Ptr) 8 i3
-    let i5 ← (if i4 == (⟨some 1, 0⟩ : Zig.Ptr) then Zig.callMC (air2lean_model_0 p1 p2) else if i4 == (⟨some 3, 0⟩ : Zig.Ptr) then Zig.callMC (sumVisit p1 p2) else Zig.callC (Zig.extCall (Ext.call0 i4 p1 p2)))
+    let i5 ← (if i4 == (⟨some 1, 0⟩ : Zig.Ptr) then Zig.callSharedC (air2lean_model_0 p1 p2) else if i4 == (⟨some 3, 0⟩ : Zig.Ptr) then Zig.callMC (sumVisit p1 p2) else Zig.callC (Zig.extCall (Ext.call0 i4 p1 p2)))
     pure (.ret i5)) : Zig.CM Tgt callOpsLocals callOpsExit).run' (default : callOpsLocals)
   match e with
   | .ret v => pure v
@@ -98,7 +98,7 @@ inductive evaluateExit where
 
 def evaluate [Ext] (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 32) : Zig.ConcM Tgt (Bool) := do
   let e ← ((do
-    let i3 ← (if p0 == (⟨some 1, 0⟩ : Zig.Ptr) then Zig.callMC (air2lean_model_0 p1 p2) else if p0 == (⟨some 3, 0⟩ : Zig.Ptr) then Zig.callMC (sumVisit p1 p2) else Zig.callC (Zig.extCall (Ext.call0 p0 p1 p2)))
+    let i3 ← (if p0 == (⟨some 1, 0⟩ : Zig.Ptr) then Zig.callSharedC (air2lean_model_0 p1 p2) else if p0 == (⟨some 3, 0⟩ : Zig.Ptr) then Zig.callMC (sumVisit p1 p2) else Zig.callC (Zig.extCall (Ext.call0 p0 p1 p2)))
     pure (.ret i3)) : Zig.CM Tgt evaluateLocals evaluateExit).run' (default : evaluateLocals)
   match e with
   | .ret v => pure v
@@ -130,7 +130,7 @@ def forEach.loop7 [Ext] (p0 : Zig.Slice) (p1 : Zig.Ptr) (p2 : Zig.Ptr) (i5 : Bit
     if i12 then (do
       let i14 ← Zig.callMC (Zig.checkIndex p0.len i8 >>= fun _ => Zig.load (BitVec 32) 4 (p0.ptr.elem 4 i8))
       match ← ((do
-        let i16 ← (if p2 == (⟨some 1, 0⟩ : Zig.Ptr) then Zig.callMC (air2lean_model_0 p1 i14) else if p2 == (⟨some 3, 0⟩ : Zig.Ptr) then Zig.callMC (sumVisit p1 i14) else Zig.callC (Zig.extCall (Ext.call0 p2 p1 i14)))
+        let i16 ← (if p2 == (⟨some 1, 0⟩ : Zig.Ptr) then Zig.callSharedC (air2lean_model_0 p1 i14) else if p2 == (⟨some 3, 0⟩ : Zig.Ptr) then Zig.callMC (sumVisit p1 i14) else Zig.callC (Zig.extCall (Ext.call0 p2 p1 i14)))
         let i17 ← pure (!i16)
         if i17 then (do
           pure (.ret false))

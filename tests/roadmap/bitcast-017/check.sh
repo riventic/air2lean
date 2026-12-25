@@ -14,7 +14,7 @@ case "${1:---check}" in
 esac
 # air/<version>: exports.json, pinned by exports.lock.json (scripts/fixture-exports.py).
 python3 -B scripts/fixture-exports.py check bitcast-017
-python3 -B scripts/lean-deps.py --build "$dir"
+python3 -B scripts/lean-deps.py --build tests/roadmap/bitcast-017
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build translator first' >&2; exit 1; }
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-bitcast017.XXXXXX")

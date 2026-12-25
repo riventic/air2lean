@@ -227,8 +227,8 @@ theorem clock_overflow : letI := extAt (BitVec.intMax 96)
 /-- The clock's counter, global 2. -/
 def ticks : Ptr := ⟨some 2, 0⟩
 
-/-- The range of `tickCall`'s clocks. -/
-def tickV (_ : Io_Clock) (t : Int) : Prop := 0 ≤ t ∧ t ≤ 2 ^ 62
+/-- `tickCall`'s clocks: every clock, and the range of each. -/
+def tickV : IoClocks Io_Clock := ⟨fun _ => True, fun _ t => 0 ≤ t ∧ t ≤ 2 ^ 62⟩
 
 /-- The counter after a read. -/
 def next (v : BitVec 64) : BitVec 64 := if v.toNat < 2 ^ 62 then v + 1 else v
@@ -241,7 +241,7 @@ theorem next_le {v : BitVec 64} (h : v.toNat ≤ 2 ^ 62) : (next v).toNat ≤ 2 
 theorem next_mem (k : Io_Clock) {v : BitVec 64} (h : v.toNat ≤ 2 ^ 62) :
     tickV k ((next v).setWidth 96).toInt := by
   have := next_le h
-  rw [tickV, BitVec.toInt_eq_toNat_cond, BitVec.toNat_setWidth]; omega
+  simp only [tickV, BitVec.toInt_eq_toNat_cond, BitVec.toNat_setWidth]; omega
 
 /-- A clock in the program's memory: each read adds a nanosecond to its counter, up to 2^62. The
 counter is not atomic, so a second thread that read the clock would race. -/
@@ -322,7 +322,7 @@ theorem tick_clock (σ : Placement) :
         decide +kernel)).trans (LawfulEnc.decode_encode _)) (by decide) (by decide)
   refine (h.sep_known ((clockSlot io).slot_persistent _ _)
     (slot σ (clockSlot io).toIoVtable rfl 704 fn (by decide) (by decide +kernel) (by decide +kernel))).mono
-    fun r hr => ⟨fn, tick_spec _, sep_mono_right (fun r h => ⟨0, sep_lift.2 ⟨by decide, h⟩⟩) hr⟩
+    fun r hr => ⟨fn, clockReadOn_of_pre (tick_spec _), sep_mono_right (fun r h => ⟨0, sep_lift.2 ⟨by decide, h⟩⟩) hr⟩
 
 /-- **No run of `handoff` over this `Io` gives an error**, for every timeout without overflow. -/
 theorem tick_safe {env : Env} (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
@@ -334,7 +334,7 @@ theorem tick_safe {env : Env} (henv : env.spawn = .available) {σ : Placement} {
 
 /-- A nanosecond on this clock is a timeout without overflow. -/
 theorem after_ok : TOk tickV (after 1) := by
-  refine ⟨_, rfl, fun s hs => ?_⟩
+  refine ⟨_, rfl, trivial, fun s hs => ?_⟩
   simp only [tickV, IoTimeout.Fits] at *
   exact ⟨by simp; omega, fun v hv => by simp; omega⟩
 

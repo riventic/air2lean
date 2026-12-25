@@ -326,7 +326,7 @@
      "tag": "dbg_stmt",
      "ty": 5,
      "line": 7,
-     "column": 60
+     "column": 61
     },
     {
      "id": 29,
@@ -343,7 +343,7 @@
      "tag": "dbg_stmt",
      "ty": 5,
      "line": 7,
-     "column": 60
+     "column": 61
     },
     {
      "id": 31,
@@ -366,7 +366,7 @@
      "tag": "dbg_stmt",
      "ty": 5,
      "line": 7,
-     "column": 63
+     "column": 64
     },
     {
      "id": 33,
@@ -387,7 +387,7 @@
      "tag": "dbg_stmt",
      "ty": 5,
      "line": 7,
-     "column": 36
+     "column": 37
     },
     {
      "id": 35,
@@ -425,7 +425,7 @@
     },
     {
      "id": 38,
-     "tag": "cmp_gt",
+     "tag": "cmp_gte",
      "ty": 7,
      "args": [
       {
@@ -451,7 +451,7 @@
        "tag": "dbg_stmt",
        "ty": 5,
        "line": 7,
-       "column": 69
+       "column": 70
       },
       {
        "id": 40,

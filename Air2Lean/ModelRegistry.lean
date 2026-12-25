@@ -543,7 +543,7 @@ def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array 
   -- E02 (premise EXT-04): in a concurrent program a model call is one scheduler step, and the
   -- emitted call claims each declared footprint block first, so a conflicting access of another
   -- thread is a race. That needs the footprint.
-  unless (concFunctions funcs).isEmpty do
+  unless (concFunctions funcs (models.map (·.symbol))).isEmpty do
     for m in models do
       if m.footprint.isNone then
         throw s!"model '{m.symbol}': a model in a concurrent program needs a declared 'footprint' \

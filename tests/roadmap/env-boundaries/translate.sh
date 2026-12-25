@@ -31,12 +31,18 @@ namespaces=(
   "EnvIovA64v16 air-iov-a64/0.16.0 std_iov a64-iov16"
   "EnvIovA64v17 air-iov-a64/0.17.1 std_iov a64-iov17"
 )
-# The slot `fileClose` of `Io.Threaded` (std_thrfile.zig), with `std.Io` as translated code.
+# The slot `fileClose` of `Io.Threaded` (std_thrfile.zig), with `std.Io` as translated code: a
+# program with one thread (`closeFile`), and a concurrent one (`closeCounted`, `EnvThrConc*`), whose
+# functions stop before each call of `os.linux.close`.
 threaded=(
   "EnvThr16 air-thr/0.16.0 std_thrfile thr16"
   "EnvThr17 air-thr/0.17.1 std_thrfile thr17"
   "EnvThrA64v16 air-thr-a64/0.16.0 std_thrfile a64-thr16"
   "EnvThrA64v17 air-thr-a64/0.17.1 std_thrfile a64-thr17"
+  "EnvThrConc16 air-thrconc/0.16.0 std_thrfile thr16"
+  "EnvThrConc17 air-thrconc/0.17.1 std_thrfile thr17"
+  "EnvThrConcA64v16 air-thrconc-a64/0.16.0 std_thrfile a64-thr16"
+  "EnvThrConcA64v17 air-thrconc-a64/0.17.1 std_thrfile a64-thr17"
 )
 for row in "${namespaces[@]}" "${threaded[@]}"; do
   read -r ns air src reg <<<"$row"
