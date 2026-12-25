@@ -131,8 +131,8 @@ theorem inner_control (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
     wp_io (hc := K.hM) (wOf := K.wOf),
     (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ hgv,
     (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl hp _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl hp _ hgv,
     wp_loadX (hc := K.hM) (wOf := K.wOf), wp_loadY (hc := K.hM) (wOf := K.wOf),
     wp_storeX (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf), K.Fi.fin_ret]
 
@@ -148,8 +148,8 @@ example : True := by
         wp_io (hc := K.hM) (wOf := K.wOf),
         (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ hgv,
         (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl hp _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl hp _ hgv,
         wp_loadX (hc := K.hM) (wOf := K.wOf), wp_loadY (hc := K.hM) (wOf := K.wOf),
         wp_storeX (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf),
         K.Fi.fin_ret]
@@ -168,8 +168,8 @@ example : True := by
         wp_io (hc := K.hM) (wOf := K.wOf),
         (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ hgv,
         (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl hp _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl hp _ hgv,
         wp_loadX (hc := K.hM) (wOf := K.wOf), wp_loadY (hc := K.hM) (wOf := K.wOf),
         wp_storeX (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf),
         K.Fi.fin_ret]
@@ -185,8 +185,8 @@ theorem nest_control (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
     wp_io (hc := K.hM) (wOf := K.wOf),
     (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ hgv,
     (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ hgv, K.Fi.fin_ret]
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl hp _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl hp _ hgv, K.Fi.fin_ret]
 
 /-- **The inverted lock order**: `a` nested in `b`. The walk stops at the `lock` of `a`. -/
 example : True := by
@@ -200,8 +200,8 @@ example : True := by
         wp_io (hc := K.hM) (wOf := K.wOf),
         (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ hgv,
         (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ hgv, K.Fi.fin_ret]
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl hp _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl hp _ hgv, K.Fi.fin_ret]
   trivial
 
 end Walks

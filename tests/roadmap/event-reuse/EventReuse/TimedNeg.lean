@@ -20,9 +20,9 @@ open Zig.Handoff (timed)
 
 variable [Ext] (F : IoFutexImpl Tgt) (hFt : F.TimedWord Io_Timeout TEnds)
   (V : Io_Clock → Int → Prop) (R : FAssn) (io : EventReuse.Io) [StructSite]
-  (hT : (P io).Gives (timedEnv F hFt io))
+  (hT : (P io).Gives (timedEnv F hFt io)) (hrdy : ReadyMain F V R io)
 
-include hT
+include hT hrdy
 
 theorem timeout_not_set {to : Io_Timeout} (hto : TOk V to) {rM : Res}
     (hK : timed (clock V R io) rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
@@ -31,7 +31,7 @@ theorem timeout_not_set {to : Io_Timeout} (hto : TOk V to) {rM : Res}
       (fun r G' _ _ => r = .error "Timeout" → ¬ (G' 1).2.Pst) G m d := by
   refine WP.mono (fun r G' m' d' h he => ?_)
     (wp_ewaitTimeout (taskOf := taskOf io) (ioEventTimed F hFt V R) io hT rfl (.inl ⟨rfl, rfl⟩) hto
-      hK hi)
+      hK (fun G₁ m₁ r h => hrdy r h G₁ m₁) hi)
   obtain ⟨-, -, _, -, h⟩ := h
   subst he
   simp at h
@@ -42,16 +42,17 @@ theorem never_times_out {to : Io_Timeout} (hto : TOk V to) {rM : Res}
     (P io).WP 0 (Io_Event_waitTimeout EV.ptr io to)
       (fun r _ _ _ => r = .ok () ∨ r = .error "Canceled") G m d := by
   simp only [timed_eq F hFt V R]
-  fsym [wp_ewaitTimeout (taskOf := taskOf io) (ioEventTimed F hFt V R) io hT rfl (.inl ⟨rfl, rfl⟩) hto]
+  fsym [wp_ewaitTimeout (taskOf := taskOf io) (ioEventTimed F hFt V R) io hT rfl
+    (.inl ⟨rfl, rfl⟩) hto (hrdy := fun G₁ m₁ r h => hrdy r h G₁ m₁)]
 
-omit [StructSite] hT in
+omit [StructSite] hT hrdy in
 theorem every_wait_ends (I : EventTimedImpl Tgt EventReuse.Io (TOk V) TEnds (TExpired V)) :
     ∃ J : EventTimedImpl Tgt EventReuse.Io (TOk V) (fun _ => True) (TExpired V),
       J.waitTimeout = I.waitTimeout :=
   ⟨{ I with
       wait_timeout_wp_resource := fun hE hcost _ hp t g hgx hgo hwx io hgv to hto G m d rR rF hC
-          hplain hdis hpart hone hhb _ hi => by
+          hplain hdis hpart hone hhb _ hrdy hi => by
         refine I.wait_timeout_wp_resource hE hcost hp t g hgx hgo hwx io hgv to hto G m d rR rF hC
-          hplain hdis hpart hone hhb (fun _ => ?_) hi }, rfl⟩
+          hplain hdis hpart hone hhb (fun _ => ?_) hrdy hi }, rfl⟩
 
 end EventReuse.Client

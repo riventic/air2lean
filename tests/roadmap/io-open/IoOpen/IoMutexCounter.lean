@@ -133,11 +133,12 @@ the environment** to an `Io` with a pointer to it. -/
 theorem env_of_global [Ext] {F : IoFutexImpl Tgt} {σ : Placement}
     {gs : List (Array Byte × Nat × BlockKind)} {j : Nat} {vt : Io_VTable} {ud : Option Ptr}
     (hj : gs[j]? = some (Enc.encode vt, 8, .constGlobal))
-    (hF : F.Slots (slots ⟨ud, ⟨some j, 0⟩⟩) vt.futexWaitUncancelable vt.futexWake) :
+    {V : FAssn} (hF : F.Slots (slots ⟨ud, ⟨some j, 0⟩⟩) vt.futexWaitUncancelable vt.futexWake V)
+    (hv : (Mem.ofGlobals σ gs).Knows V) :
     (Mem.ofGlobals σ gs).Knows (F.Env slots ⟨ud, ⟨some j, 0⟩⟩) := by
   obtain ⟨hs, hw, hk⟩ := vtable_slots vt
   generalize Enc.encode vt = bs at hj hs hw hk
-  exact IoFutexImpl.Slots.env hF (IoFutexSlots.known_of_global (v := 0) hj (by decide)
+  exact IoFutexImpl.Slots.env hF hv (IoFutexSlots.known_of_global (v := 0) hj (by decide)
     (by decide) rfl (show (0 + 104) % 8 = 0 by decide) (show (0 + 112) % 8 = 0 by decide)
     (show 0 + 104 + 8 ≤ _ by omega) (show 0 + 112 + 8 ≤ _ by omega) hw hk)
 
@@ -170,8 +171,8 @@ theorem hand_env (σ : Placement) : letI := handExt fw fk
   have hF := hand_slots fw fk (by decide) handIo
   have hw : handBytes.extract 104 112 = Enc.encode fw := by decide +kernel
   have hk : handBytes.extract 112 120 = Enc.encode fk := by decide +kernel
-  exact ⟨env_of_global rfl hF, hF.env (IoFutexSlots.known_of_global (S := slots handIo) (v := 0) rfl
-    (by decide) (by decide) rfl (show (0 + 104) % 8 = 0 by decide)
+  exact ⟨env_of_global rfl hF .emp, hF.env .emp (IoFutexSlots.known_of_global (S := slots handIo)
+    (v := 0) rfl (by decide) (by decide) rfl (show (0 + 104) % 8 = 0 by decide)
     (show (0 + 112) % 8 = 0 by decide) (by decide +kernel) (by decide +kernel)
     ((congrArg Enc.decode hw).trans (LawfulEnc.decode_encode _))
     ((congrArg Enc.decode hk).trans (LawfulEnc.decode_encode _)))⟩

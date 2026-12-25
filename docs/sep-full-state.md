@@ -1630,6 +1630,14 @@ other one. These are the `R`, `Open` and `Closed` of the contracts of `Io`'s fil
 (`ZigLean/Sep/Iface/FileIface.lean`). No premise frames a request's results by handle, so the limit
 below holds for `hostFiles` too; a token can stay with its thread while `hostFiles` is in a lock.
 
+`ZigLean/Sep/Os/EnvClock.lean` is the clock component's own step: with `clockOwn n` the next read of the
+clock `k` gives `env.clock k n`, and `clockOwn (n + 1)` remains (`FTotalTriple.readClock`, local to
+the thread that holds the component, `ThreadLocal.readClock`). `clock_gettime` of Linux and macOS has
+no rule of its own: `fsym` walks the row (`Os.Linux.clock_gettime_eq`, `Os.Darwin.clock_gettime_eq`)
+for every clock id, and the `timespec` may be any memory that the caller can store to. An id outside
+OSK-01 has no triple. `Os.clocksFrom` is the state of an implementation of the clock contract with
+order (`ZigLean/Sep/Iface/ClockIface.lean`).
+
 **Concurrency limit (recorded, not built).** An exclusive `hostOwn` or `clockOwn` is held by one
 thread at a time. Two threads that write to two different handles without a lock, or read a clock
 each, cannot both hold it; such a program is proved today only with the fragment inside a lock's

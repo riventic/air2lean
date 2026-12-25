@@ -234,6 +234,8 @@ theorem wait_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
   have hokp : ∀ Y r, ok (L.setPart (gx Y) r) := fun Y r => (hF.ok_setPart (gx Y) r).mpr (hokx Y)
   have hu' : ∀ r, 0 < (rsum (L.part g) r).gh.ac.frag .unmetered :=
     fun _ => Res.unmetered_rsum_left hplain.unmetered
+  have hup : ∀ r, K.M.unlock_pre t (rsum (L.part g) r) :=
+    fun r => K.M.unlock_unmetered_pre _ _ (hu' r)
   obtain ⟨k, fin, hwait, hk, hfin⟩ := K.wait_eq
   rw [hwait, waitOf]
   refine WP.bind ?_
@@ -259,7 +261,7 @@ theorem wait_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
         Fits.wp_cnt hF hcost, Fits.wp_take hF hcost hcnt hpool hU hgx hxx,
         wp_csignal K.C hS hcost S.ptr_c.symm t (hgv := hgv.right),
         Fits.wp_unlockPst K.M hF hcost S.ptr_l.symm hLc t (hgv := hgv.left),
-        K.M.unlock_wp_to hF hcost S.ptr_l.symm hLc t (hgv := hgv.left), hokp, hu',
+        K.M.unlock_wp_to hF hcost S.ptr_l.symm hLc t (hgv := hgv.left), hokp, hu', hup,
         S.cph_set, S.ph_set, cph_l hF, cph_part hF, sph_l hF, sph_part hF, pv_lupd, pv_pupd,
         pv_supd, L.ph_set, L.ph_setPart, L.held_setPart, L.part_setPart, hxo, hxh, hxx, hxs]
   · -- the lock and the loop
@@ -346,6 +348,7 @@ theorem post_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
   subst hp
   have hF := hS.toFits
   have hu := hplain.unmetered
+  have hup := K.M.unlock_unmetered_pre t _ hu
   have hug : (L.part g).Plain := by rw [hsplit]; exact hplain.rsum_left _
   have hbound : ∀ {G rL m}, P.inv (upd G t (L.set g .holds rL)) m →
       (S.cnt (upd G t g)).toNat + 1 < 2 ^ 64 := fun hi => (hcnt _ _ _ hi).2
@@ -365,7 +368,7 @@ theorem post_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
         (hgv := hgv.left),
       Fits.wp_cnt hF hcost, hbound, Fits.wp_give hF hcost hcnt hpool hU hgx hgs hxx hsplit hdj,
       wp_csignal K.C hS hcost S.ptr_c.symm t (hgv := hgv.right),
-      K.M.unlock_wp_to hF hcost S.ptr_l.symm hLc t (hgv := hgv.left), hokx, hu,
+      K.M.unlock_wp_to hF hcost S.ptr_l.symm hLc t (hgv := hgv.left), hokx, hu, hup,
       S.cph_set, S.ph_set, cph_l hF, sph_l hF, L.ph_set, hxo, hxh, hxx, hxs]
 
 /-- **`Io.Semaphore.post`** (`SemImpl.post_wp_resource`): the kept part is `L.part gx`

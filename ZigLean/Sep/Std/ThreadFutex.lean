@@ -211,6 +211,33 @@ def implOf [BEq Er] (errno : BitVec 64 → Result Er) (success intr again : Er)
   else if x == again then do ConcM.liftMem (free s); pure (.ok ())
   else rest s u r x
 
+/-- `implOf` inside a syscall that a cancelation request can end (`Io.Threaded`'s `Syscall`): `start`
+registers the thread after the push of the `timespec` block, or gives an error, with which the wait
+returns; `finish` takes the registration back after the OS call. -/
+def sysOf [BEq Er] {Sc : Type} (start : ConcM Tgt (Except ErrName Sc)) (finish : Sc → ConcM Tgt Unit)
+    (errno : BitVec 64 → Result Er) (success intr again : Er)
+    (rest : Ptr → Unit → Sc → BitVec 64 → Er → ConcM Tgt (Except ErrName Unit)) (p : Ptr)
+    (e : BitVec 32) : ConcM Tgt (Except ErrName Unit) := do
+  let s ← ConcM.liftMem (allocStack 16 8)
+  let u ← ConcM.liftMem (storeBytes s 8 (Array.replicate 16 Byte.undef))
+  match ← start with
+  | .error er => do ConcM.liftMem (free s); pure (.error er)
+  | .ok c => do
+    let r ← Os.Linux.futex_4arg p (Os.Linux.FUTEX_WAIT ||| Os.Linux.FUTEX_PRIVATE) e none
+    finish c
+    let x ← ConcM.liftMem (StateT.lift (errno r))
+    if x == success then do ConcM.liftMem (free s); pure (.ok ())
+    else if x == intr then do ConcM.liftMem (free s); pure (.ok ())
+    else if x == again then do ConcM.liftMem (free s); pure (.ok ())
+    else rest s u c r x
+
+/-- The wait outside a syscall registration. -/
+theorem implOf_eq [BEq Er] {errno : BitVec 64 → Result Er} {success intr again : Er}
+    {rest : Ptr → Unit → BitVec 64 → Er → ConcM Tgt (Except ErrName Unit)} {p : Ptr} {e : BitVec 32} :
+    implOf errno success intr again rest p e = sysOf (pure (.ok ())) (fun _ => pure ()) errno success
+      intr again (fun s u _ => rest s u) p e := by
+  simp only [implOf, sysOf, pure_bind]
+
 /-- `Thread.Futex.wait(p, e)` as the contract states it: the OS's wait with no timeout (`impl`:
 `LinuxImpl.wait` here, `DarwinImpl.wait` in `DarwinWaitCode`); its result's payload is `kok`'s
 (0.15.2 returns, 0.14.1 unwraps it) and its error (`Timeout`, which no untimed wait returns)
@@ -255,21 +282,79 @@ structure LinuxWaitCode (Tgt : Type) where
 
 namespace LinuxWaitCode
 
-/-- The tail of `Thread.Futex.wait` after the OS's wait returned: its payload. -/
-theorem wp_tail {Tgt γ : Type} {P : Proto Tgt γ} {t : ThreadId}
-    {kok kerr : Except ErrName Unit → ConcM Tgt Unit} (hkok : kok (.ok ()) = pure ())
-    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} {G : ThreadId → γ} {m : Mem} {n : Nat}
-    (h : Q () G m n) :
-    P.WP t ((pure (.ok ()) : ConcM Tgt (Except ErrName Unit)) >>= fun x =>
-      if Zig.isNonErr x = true then kok x else kerr x) Q G m n := by
-  rw [pure_bind]
-  show P.WP t (kok (.ok ())) Q G m n
-  rw [hkok]
-  exact WP.pure' h
-
 attribute [instance] LinuxWaitCode.beq
 
 variable {Tgt : Type} (K : LinuxWaitCode Tgt) {γ : Type} {P : Proto Tgt γ}
+
+/-- **The untimed Linux wait inside a syscall registration** (`sysOf`), for every protocol, with the
+caller's steps as hooks: those of `wait_wp`, the `start` of the registration from `B₁ s` to `C c s`
+or with an error to `B₂` (`hstart`), and its `finish` from `C' c s` (`hfinish`). It returns `v` at
+`A' v`: `ok`, or the error of `start`. -/
+theorem sys_wp {Sc : Type} {start : ConcM Tgt (Except ErrName Sc)} {finish : Sc → ConcM Tgt Unit}
+    {rest : Ptr → Unit → Sc → BitVec 64 → K.Er → ConcM Tgt (Except ErrName Unit)}
+    {t : ThreadId} {p : Ptr} {e : BitVec 32}
+    (A : (ThreadId → γ) → Mem → Nat → Prop)
+    (A' : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop)
+    (B₁ : Ptr → (ThreadId → γ) → Mem → Nat → Prop) (C C' : Sc → Ptr → (ThreadId → γ) → Mem → Nat → Prop)
+    (B₂ : Except ErrName Unit → Ptr → (ThreadId → γ) → Mem → Nat → Prop)
+    (halloc : ∀ {G m n} {Q : Ptr → (ThreadId → γ) → Mem → Nat → Prop}, A G m n →
+      (∀ s G' m' n', B₁ s G' m' n' → Q s G' m' n') →
+      P.WP t (ConcM.liftMem (allocStack 16 8) : ConcM Tgt Ptr) Q G m n)
+    (hstore : ∀ {s G m n} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}, B₁ s G m n →
+      (∀ G' m' n', B₁ s G' m' n' → Q () G' m' n') →
+      P.WP t (ConcM.liftMem (storeBytes s 8 (Array.replicate 16 Byte.undef)) : ConcM Tgt Unit)
+        Q G m n)
+    (hstart : ∀ {s G m n} {Q : Except ErrName Sc → (ThreadId → γ) → Mem → Nat → Prop}, B₁ s G m n →
+      (∀ c G' m' n', C c s G' m' n' → Q (.ok c) G' m' n') →
+      (∀ er G' m' n', B₂ (.error er) s G' m' n' → Q (.error er) G' m' n') → P.WP t start Q G m n)
+    (hword : ∀ {c s G m n}, C c s G m n → m.wordAt p = true)
+    (hwait : ∀ {c s G m n} {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}, C c s G m n →
+      (∀ w G' m' n', w ≠ .timedOut → C' c s G' m' n' → Q w G' m' n') →
+      P.WP t (Os.futexWait p e false false : ConcM Tgt Os.WaitResult) Q G m n)
+    (hfinish : ∀ {c s G m n} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}, C' c s G m n →
+      (∀ G' m' n', B₂ (.ok ()) s G' m' n' → Q () G' m' n') → P.WP t (finish c) Q G m n)
+    (hfree : ∀ {v s G m n} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}, B₂ v s G m n →
+      (∀ G' m' n', A' v G' m' n' → Q () G' m' n') →
+      P.WP t (ConcM.liftMem (free s) : ConcM Tgt Unit) Q G m n)
+    {G : ThreadId → γ} {m : Mem} {n : Nat}
+    {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hA : A G m n) (h : ∀ v G' m' n', A' v G' m' n' → Q v G' m' n') :
+    P.WP t (sysOf start finish K.errno K.success K.intr K.again rest p e) Q G m n := by
+  unfold sysOf
+  refine WP.bind (halloc hA fun s G₁ m₁ n₁ hB₁ => ?_)
+  refine WP.bind (hstore hB₁ fun G₂ m₂ n₂ hB₂ => ?_)
+  have hfr : ∀ {v G m n}, B₂ v s G m n → P.WP t (ConcM.liftMem (free s) >>= fun _ =>
+      (pure v : ConcM Tgt (Except ErrName Unit))) Q G m n := fun hB =>
+    WP.bind (hfree hB fun G₄ m₄ n₄ hA' => WP.pure' (h _ G₄ m₄ n₄ hA'))
+  refine WP.bind (hstart hB₂ (fun c G₃ m₃ n₃ hC => ?_) fun er G₃ m₃ n₃ hB => hfr hB)
+  have hop : decide (Os.Linux.FUTEX_WAIT ||| Os.Linux.FUTEX_PRIVATE = Os.Linux.FUTEX_WAIT) =
+      false := by decide
+  refine WP.bind (WP.futex_4arg_of_aligned (.inr rfl) (hword hC)
+    (fun h => absurd h (by decide)) ?_)
+  rw [hop]
+  refine hwait hC fun w G₄ m₄ n₄ hto hC' => WP.bind (hfinish hC' fun G₅ m₅ n₅ hB₅ => ?_)
+  -- the result's errno: `SUCCESS`, `AGAIN` or `INTR`; each frees the block and returns
+  have hret : ∀ x : K.Er, (x == K.success) = true ∨ (x == K.intr) = true ∨
+      (x == K.again) = true → K.errno (Os.Linux.waitCode w) = pure x →
+      P.WP t (ConcM.liftMem (StateT.lift (K.errno (Os.Linux.waitCode w))) >>= fun x =>
+        if (x == K.success) = true then ConcM.liftMem (free s) >>= fun _ =>
+            (pure (.ok ()) : ConcM Tgt (Except ErrName Unit))
+          else if (x == K.intr) = true then ConcM.liftMem (free s) >>= fun _ => pure (.ok ())
+          else if (x == K.again) = true then ConcM.liftMem (free s) >>= fun _ => pure (.ok ())
+          else rest s () c (Os.Linux.waitCode w) x) Q G₅ m₅ n₅ := by
+    intro x hx he
+    refine WP.bind (WP.liftMem_pure (by rw [he]; rfl) rfl ?_)
+    by_cases h1 : (x == K.success) = true
+    · simp only [h1, ↓reduceIte]; exact hfr hB₅
+    by_cases h2 : (x == K.intr) = true
+    · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]; exact hfr hB₅
+    have h3 := (hx.resolve_left h1).resolve_left h2
+    simp only [h1, h2, h3, Bool.false_eq_true, ↓reduceIte]; exact hfr hB₅
+  cases w with
+  | woken => exact hret _ (.inl K.success_beq) K.errno_woken
+  | mismatch => exact hret _ (.inr (.inr K.again_beq)) K.errno_mismatch
+  | interrupted => exact hret _ (.inr (.inl K.intr_beq)) K.errno_interrupted
+  | timedOut => exact absurd rfl hto
 
 /-- **`Thread.Futex.wait(p, e)`** (Linux), for every protocol, with the caller's steps as
 hooks: the push of the `timespec` block from `A` (`halloc`) to `B₁ s`, its undefined store
@@ -300,49 +385,15 @@ theorem wait_wp {t : ThreadId} {p : Ptr} {e : BitVec 32}
     P.WP t (K.wait p e) Q G m n := by
   obtain ⟨kok, kerr, hw, hkok⟩ := K.wait_eq
   obtain ⟨rest, hi⟩ := K.impl_eq
-  rw [hw, waitOf, hi, implOf]
-  simp only [bind_assoc]
-  refine WP.bind (halloc hA fun s G₁ m₁ n₁ hB₁ => ?_)
-  refine WP.bind (hstore hB₁ fun G₂ m₂ n₂ hB₂ => ?_)
-  have hop : decide (Os.Linux.FUTEX_WAIT ||| Os.Linux.FUTEX_PRIVATE = Os.Linux.FUTEX_WAIT) =
-      false := by decide
-  refine WP.bind (WP.futex_4arg_of_aligned (.inr rfl) (hword hB₂)
-    (fun h => absurd h (by decide)) ?_)
-  rw [hop]
-  refine hwait hB₂ fun w G₃ m₃ n₃ hto hB₃ => ?_
-  -- the result's errno: `SUCCESS`, `AGAIN` or `INTR`; each frees the block and returns
-  have hret : ∀ x : K.Er, (x == K.success) = true ∨ (x == K.intr) = true ∨
-      (x == K.again) = true → K.errno (Os.Linux.waitCode w) = pure x →
-      P.WP t (ConcM.liftMem (StateT.lift (K.errno (Os.Linux.waitCode w))) >>= fun x =>
-        (if (x == K.success) = true then ConcM.liftMem (free s) >>= fun _ =>
-            (pure (.ok ()) : ConcM Tgt (Except ErrName Unit))
-          else if (x == K.intr) = true then ConcM.liftMem (free s) >>= fun _ => pure (.ok ())
-          else if (x == K.again) = true then ConcM.liftMem (free s) >>= fun _ => pure (.ok ())
-          else rest s () (Os.Linux.waitCode w) x) >>= fun x =>
-            if Zig.isNonErr x = true then kok x else kerr x)
-        Q G₃ m₃ n₃ := by
-    intro x hx he
-    refine WP.bind (WP.liftMem_pure (by rw [he]; rfl) rfl ?_)
-    have hfr : P.WP t ((ConcM.liftMem (free s) >>= fun _ =>
-        (pure (.ok ()) : ConcM Tgt (Except ErrName Unit))) >>= fun x =>
-          if Zig.isNonErr x = true then kok x else kerr x) Q G₃ m₃ n₃ := by
-      rw [bind_assoc]
-      exact WP.bind (hfree hB₃ fun G₄ m₄ n₄ hA' => wp_tail hkok (h G₄ m₄ n₄ hA'))
-    rcases hx with hx | hx | hx
-    · simp only [hx, ↓reduceIte]; exact hfr
-    · by_cases h1 : (x == K.success) = true
-      · simp only [h1, ↓reduceIte]; exact hfr
-      · simp only [h1, hx, Bool.false_eq_true, ↓reduceIte]; exact hfr
-    · by_cases h1 : (x == K.success) = true
-      · simp only [h1, ↓reduceIte]; exact hfr
-      · by_cases h2 : (x == K.intr) = true
-        · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]; exact hfr
-        · simp only [h1, h2, hx, Bool.false_eq_true, ↓reduceIte]; exact hfr
-  cases w with
-  | woken => exact hret _ (.inl K.success_beq) K.errno_woken
-  | mismatch => exact hret _ (.inr (.inr K.again_beq)) K.errno_mismatch
-  | interrupted => exact hret _ (.inr (.inl K.intr_beq)) K.errno_interrupted
-  | timedOut => exact absurd rfl hto
+  rw [hw, waitOf, hi, implOf_eq]
+  refine WP.bind (K.sys_wp A (fun v G m n => v = .ok () ∧ A' G m n) B₁ (fun _ => B₁) (fun _ => B₂)
+    (fun v s G m n => v = .ok () ∧ B₂ s G m n) halloc hstore (fun hB hk _ => WP.pure' (hk _ _ _ _ hB))
+    hword hwait (fun hB hk => WP.pure' (hk _ _ _ ⟨rfl, hB⟩))
+    (fun ⟨hv, hB⟩ hk => hfree hB fun _ _ _ hA' => hk _ _ _ ⟨hv, hA'⟩) hA ?_)
+  rintro _ G₁ m₁ n₁ ⟨rfl, hA'⟩
+  show P.WP t (kok (.ok ())) Q G₁ m₁ n₁
+  rw [hkok]
+  exact WP.pure' (h _ _ _ hA')
 
 end LinuxWaitCode
 
@@ -367,6 +418,32 @@ def implOf [BEq Er] (errOf : BitVec 32 → Result Er) (intr fault : Er)
     if x == intr then pure (.ok ())
     else if x == fault then pure (.ok ())
     else rest r c x
+
+/-- `implOf` inside a syscall that a cancelation request can end (`LinuxWaitCode.sysOf`). -/
+def sysOf [BEq Er] {Sc : Type} (start : ConcM Tgt (Except ErrName Sc)) (finish : Sc → ConcM Tgt Unit)
+    (errOf : BitVec 32 → Result Er) (intr fault : Er)
+    (rest : Sc → BitVec 32 → BitVec 32 → Er → ConcM Tgt (Except ErrName Unit)) (p : Ptr)
+    (e : BitVec 32) : ConcM Tgt (Except ErrName Unit) := do
+  match ← start with
+  | .error er => pure (.error er)
+  | .ok a => do
+    let r ← Os.Darwin.__ulock_wait2 Os.Darwin.UL_COMPARE_AND_WAIT_NO_ERRNO (some p)
+      (e.setWidth 64) 0 0
+    finish a
+    if Zig.ge true r (0 : BitVec 32) then pure (.ok ())
+    else do
+      let c ← ConcM.liftMem (StateT.lift (Zig.sub true (0 : BitVec 32) r))
+      let x ← ConcM.liftMem (StateT.lift (errOf c))
+      if x == intr then pure (.ok ())
+      else if x == fault then pure (.ok ())
+      else rest a r c x
+
+/-- The wait outside a syscall registration. -/
+theorem implOf_eq [BEq Er] {errOf : BitVec 32 → Result Er} {intr fault : Er}
+    {rest : BitVec 32 → BitVec 32 → Er → ConcM Tgt (Except ErrName Unit)} {p : Ptr} {e : BitVec 32} :
+    implOf errOf intr fault rest p e =
+      sysOf (pure (.ok ())) (fun _ => pure ()) errOf intr fault (fun _ => rest) p e := by
+  simp only [implOf, sysOf, pure_bind]
 
 end DarwinWaitCode
 
@@ -402,6 +479,78 @@ theorem ge_of_nonneg {s : BitVec 32} (h : 0 ≤ s.toInt) : Zig.ge true s (0 : Bi
 
 variable {Tgt : Type} (K : DarwinWaitCode Tgt) {γ : Type} {P : Proto Tgt γ}
 
+/-- **The untimed macOS wait inside a syscall registration** (`sysOf`), for every protocol, with the
+caller's steps as hooks: those of `wait_wp`, the `start` of the registration from `A` to `C c`, or
+with an error to `A'` (`hstart`), and its `finish` from `C' c` (`hfinish`). -/
+theorem sys_wp {Sc : Type} {start : ConcM Tgt (Except ErrName Sc)} {finish : Sc → ConcM Tgt Unit}
+    {rest : Sc → BitVec 32 → BitVec 32 → K.Er → ConcM Tgt (Except ErrName Unit)}
+    {t : ThreadId} {p : Ptr} {e : BitVec 32}
+    (A : (ThreadId → γ) → Mem → Nat → Prop)
+    (A' : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop)
+    (C C' : Sc → (ThreadId → γ) → Mem → Nat → Prop)
+    (B : Sc → Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop)
+    (hstart : ∀ {G m n} {Q : Except ErrName Sc → (ThreadId → γ) → Mem → Nat → Prop}, A G m n →
+      (∀ c G' m' n', C c G' m' n' → Q (.ok c) G' m' n') →
+      (∀ er G' m' n', A' (.error er) G' m' n' → Q (.error er) G' m' n') → P.WP t start Q G m n)
+    (hword : ∀ {c G m n}, C c G m n → m.wordAt p = true)
+    (hwait : ∀ {c G m n} {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}, C c G m n →
+      (∀ w G' m' n', w ≠ .timedOut → B c w G' m' n' → Q w G' m' n') →
+      P.WP t (Os.futexWait p e false : ConcM Tgt Os.WaitResult) Q G m n)
+    (hres : ∀ {c w G m n} {Q : BitVec 32 → (ThreadId → γ) → Mem → Nat → Prop}, B c w G m n →
+      (∀ s G' m' n', Os.Darwin.WaitCode w s → C' c G' m' n' → Q s G' m' n') →
+      P.WP t (Os.Darwin.ulockResult w : ConcM Tgt (BitVec 32)) Q G m n)
+    (hfinish : ∀ {c G m n} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}, C' c G m n →
+      (∀ G' m' n', A' (.ok ()) G' m' n' → Q () G' m' n') → P.WP t (finish c) Q G m n)
+    {G : ThreadId → γ} {m : Mem} {n : Nat}
+    {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hA : A G m n) (h : ∀ v G' m' n', A' v G' m' n' → Q v G' m' n') :
+    P.WP t (sysOf start finish K.errOf K.intr K.fault rest p e) Q G m n := by
+  unfold sysOf
+  refine WP.bind (hstart hA (fun a G₀ m₀ n₀ hC => ?_) fun er G₀ m₀ n₀ hA' =>
+    WP.pure' (h _ _ _ _ hA'))
+  have hv : (e.setWidth 64).toNat < 2 ^ 32 := by
+    rw [BitVec.toNat_setWidth]; exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) e.isLt
+  have he : (e.setWidth 64).setWidth 32 = e := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_setWidth, BitVec.toNat_setWidth, Nat.mod_mod_of_dvd _ (by decide)]
+    exact Nat.mod_eq_of_lt e.isLt
+  refine WP.bind (WP.ulock_wait2 rfl hv (hword hC) ?_)
+  rw [he]
+  refine hwait hC fun w G₁ m₁ n₁ hto hB => hres hB fun s G₂ m₂ n₂ hs hC' =>
+    WP.bind (hfinish hC' fun G₃ m₃ n₃ hA' => ?_)
+  have hok : P.WP t (pure (.ok ()) : ConcM Tgt (Except ErrName Unit)) Q G₃ m₃ n₃ :=
+    WP.pure' (h _ G₃ m₃ n₃ hA')
+  -- a negated errno `-c` with `errOf c = pure x`, where std's `switch` returns at `x`
+  have herr : ∀ (c : Nat) (x : K.Er), Zig.ge true (Os.negErrno32 c) (0 : BitVec 32) = false →
+      Zig.sub true (0 : BitVec 32) (Os.negErrno32 c) = pure (BitVec.ofNat 32 c) →
+      K.errOf (BitVec.ofNat 32 c) = pure x → ((x == K.intr) = true ∨ (x == K.fault) = true) →
+      P.WP t (if Zig.ge true (Os.negErrno32 c) (0 : BitVec 32) = true then
+          (pure (.ok ()) : ConcM Tgt (Except ErrName Unit))
+        else do
+          let c' ← ConcM.liftMem (StateT.lift (Zig.sub true (0 : BitVec 32) (Os.negErrno32 c)))
+          let x ← ConcM.liftMem (StateT.lift (K.errOf c'))
+          if (x == K.intr) = true then pure (.ok ())
+          else if (x == K.fault) = true then pure (.ok ())
+          else rest a (Os.negErrno32 c) c' x) Q G₃ m₃ n₃ := by
+    intro c x hge hsub hx hsw
+    simp only [hge, Bool.false_eq_true, ↓reduceIte]
+    refine WP.bind (WP.liftMem_pure (by rw [hsub]; rfl) rfl ?_)
+    refine WP.bind (WP.liftMem_pure (by rw [hx]; rfl) rfl ?_)
+    by_cases h1 : (x == K.intr) = true
+    · simp only [h1, ↓reduceIte]; exact hok
+    · simp only [h1, hsw.resolve_left h1, Bool.false_eq_true, ↓reduceIte]; exact hok
+  have hfault := herr Os.Darwin.E.FAULT K.fault (by decide) rfl K.err_fault
+    (.inr K.fault_beq)
+  cases w with
+  | woken | mismatch =>
+    rcases hs with rfl | hs
+    · exact hfault
+    · simp only [ge_of_nonneg hs, ↓reduceIte]; exact hok
+  | interrupted =>
+    subst hs
+    exact herr Os.Darwin.E.INTR K.intr (by decide) rfl K.err_intr (.inl K.intr_beq)
+  | timedOut => exact absurd rfl hto
+
 /-- **`Thread.Futex.wait(p, e)`** (macOS), for every protocol, with the caller's steps as hooks:
 the untimed OS wait at the live word `p` from `A` (`hword`, `hwait`: premise OSF-01, a result
 other than `timedOut`) to `B w`, and the oracle's stop for its return code (`hres`:
@@ -423,53 +572,14 @@ theorem wait_wp {t : ThreadId} {p : Ptr} {e : BitVec 32}
     P.WP t (K.wait p e) Q G m n := by
   obtain ⟨kok, kerr, hw, hkok⟩ := K.wait_eq
   obtain ⟨rest, hi⟩ := K.impl_eq
-  rw [hw, LinuxWaitCode.waitOf, hi, implOf]
-  simp only [bind_assoc]
-  have hv : (e.setWidth 64).toNat < 2 ^ 32 := by
-    rw [BitVec.toNat_setWidth]; exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) e.isLt
-  have he : (e.setWidth 64).setWidth 32 = e := by
-    apply BitVec.eq_of_toNat_eq
-    rw [BitVec.toNat_setWidth, BitVec.toNat_setWidth, Nat.mod_mod_of_dvd _ (by decide)]
-    exact Nat.mod_eq_of_lt e.isLt
-  refine WP.bind (WP.ulock_wait2 rfl hv (hword hA) ?_)
-  rw [he]
-  refine hwait hA fun w G₁ m₁ n₁ hto hB => hres hB fun s G₂ m₂ n₂ hs hA' => ?_
-  have hok : P.WP t ((pure (.ok ()) : ConcM Tgt (Except ErrName Unit)) >>= fun x =>
-      if Zig.isNonErr x = true then kok x else kerr x) Q G₂ m₂ n₂ :=
-    LinuxWaitCode.wp_tail hkok (h G₂ m₂ n₂ hA')
-  -- a negated errno `-c` with `errOf c = pure x`, where std's `switch` returns at `x`
-  have herr : ∀ (c : Nat) (x : K.Er), Zig.ge true (Os.negErrno32 c) (0 : BitVec 32) = false →
-      Zig.sub true (0 : BitVec 32) (Os.negErrno32 c) = pure (BitVec.ofNat 32 c) →
-      K.errOf (BitVec.ofNat 32 c) = pure x → ((x == K.intr) = true ∨ (x == K.fault) = true) →
-      P.WP t ((if Zig.ge true (Os.negErrno32 c) (0 : BitVec 32) = true then
-          (pure (.ok ()) : ConcM Tgt (Except ErrName Unit))
-        else do
-          let c' ← ConcM.liftMem (StateT.lift (Zig.sub true (0 : BitVec 32) (Os.negErrno32 c)))
-          let x ← ConcM.liftMem (StateT.lift (K.errOf c'))
-          if (x == K.intr) = true then pure (.ok ())
-          else if (x == K.fault) = true then pure (.ok ())
-          else rest (Os.negErrno32 c) c' x) >>= fun x =>
-            if Zig.isNonErr x = true then kok x else kerr x) Q G₂ m₂ n₂ := by
-    intro c x hge hsub hx hsw
-    simp only [hge, Bool.false_eq_true, ↓reduceIte, bind_assoc]
-    refine WP.bind (WP.liftMem_pure (by rw [hsub]; rfl) rfl ?_)
-    refine WP.bind (WP.liftMem_pure (by rw [hx]; rfl) rfl ?_)
-    rcases hsw with h1 | h2
-    · simp only [h1, ↓reduceIte]; exact hok
-    · by_cases h1 : (x == K.intr) = true
-      · simp only [h1, ↓reduceIte]; exact hok
-      · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]; exact hok
-  have hfault := herr Os.Darwin.E.FAULT K.fault (by decide) rfl K.err_fault
-    (.inr K.fault_beq)
-  cases w with
-  | woken | mismatch =>
-    rcases hs with rfl | hs
-    · exact hfault
-    · simp only [ge_of_nonneg hs, ↓reduceIte]; exact hok
-  | interrupted =>
-    subst hs
-    exact herr Os.Darwin.E.INTR K.intr (by decide) rfl K.err_intr (.inl K.intr_beq)
-  | timedOut => exact absurd rfl hto
+  rw [hw, LinuxWaitCode.waitOf, hi, implOf_eq]
+  refine WP.bind (K.sys_wp A (fun v G m n => v = .ok () ∧ A' G m n) (fun _ => A) (fun _ => A')
+    (fun _ => B) (fun hA hk _ => WP.pure' (hk _ _ _ _ hA)) hword hwait hres
+    (fun hA' hk => WP.pure' (hk _ _ _ ⟨rfl, hA'⟩)) hA ?_)
+  rintro _ G₁ m₁ n₁ ⟨rfl, hA'⟩
+  show P.WP t (kok (.ok ())) Q G₁ m₁ n₁
+  rw [hkok]
+  exact WP.pure' (h _ _ _ hA')
 
 end DarwinWaitCode
 

@@ -1,4 +1,4 @@
-import AllocTranslated.PageLinux
+import AllocTranslated.SeqLinux
 import PageTok
 import PageAlign
 import ZigLean.Sep.Fsym.AutoClaims
@@ -7,7 +7,7 @@ import ZigLean.Sep.Os.Mmap
 /-!
 # The translated `PageAllocator`'s `resize`, `remap` and `free` against `FAllocSpec` (P4b)
 
-The vtable entries of the translated `std.heap.PageAllocator` (`AllocTranslated/PageLinux.lean`,
+The vtable entries of the translated `std.heap.PageAllocator` (`AllocTranslated/SeqLinux.lean`,
 x86_64-linux, `--allocator-model translated`; Zig 0.17.1, and 0.16.0, 0.15.2 and 0.14.1 in
 `check.sh`'s check trees) that do not touch the address hint,
 proved from the generated code and the OS mapping model only (premise OSM-01,
@@ -37,7 +37,7 @@ the OS primitives with the library's full-state mapping rules (`ZigLean/Sep/Os/M
 
 namespace AllocTranslated.PageSpec
 
-open Zig Zig.FAssn AllocTranslated.PageLinux AllocTranslated.PageTok
+open Zig Zig.FAssn AllocTranslated.SeqLinux AllocTranslated.PageTok
 
 abbrev P : Nat := 4096
 

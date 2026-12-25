@@ -19,11 +19,14 @@ spawns a producer and receives its value: `receive` waits cancelably, and when i
   `futexWait` also needs the optional part `IoFutexImpl.CancelWord`, a cancelable wait at a word next to
   a lock.
 - `ReceiveClient.lean`: `handoff` gives 7 under every schedule (`handoff_spec`), and no schedule gives
-  an error (`handoff_safe`), for every such `Io` and for a producer that signals or broadcasts. The
-  proof uses the contracts only.
+  an error (`handoff_safe`), for every such `Io` that is ready for `main`'s cancelable waits
+  (`ReadyMain`) and for a producer that signals or broadcasts. The proof uses the contracts only.
+  Today the hand model meets `ReadyMain` and `Io.Threaded` does not: the protocol's threads have no
+  `threadlocal` instances
+  ([ledger row `s6-futex-hand-rows`](../../../docs/engine-ledger.md#row-s6-futex-hand-rows), OPEN IN E3 (2)).
 - `ReceiveRuns.lean`: the hand model's futex gives such an `Io` (`hand_env`). Three kernel-computed runs
-  cancel a waiter while threads signal, and complete. An `Io` whose `futexWait` returns
-  `error.Timeout` meets no contract (`timeout_no_env`).
+  cancel a waiter while threads signal, and complete. An `Io` that is ready and whose `futexWait`
+  returns `error.Timeout` meets no contract (`timeout_no_env`).
 - `ReceiveNeg.lean`: a client that ignores `error.Canceled` has no proof.
 - `mutations.py`: three changes of `deregister` (the epoch keeps its value; `signals` is not clamped
   to the waiters that are left; the canceled waiter takes a signal). Each one breaks the proof of the

@@ -233,7 +233,8 @@ theorem dafter_owed (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none) {t :
     {g' : γ} {D d k q : Nat} {sh : Array Word.Entry} {b : BitVec 32} {s : X.σd}
     {G : ThreadId → γ} {m : Mem} {io : ι}
     (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (hps : X.dprev s = Packed.ofBits b)
-    (ho : FCond.Owes b) (hd : k < D) (hi : P.inv (upd G t (C.set g' (.inc q 1 sh))) m) :
+    (ho : FCond.Owes b) (hgo : L.ph g' = .out) (hu : 0 < (L.part g').gh.ac.frag .unmetered)
+    (hd : k < D) (hi : P.inv (upd G t (C.set g' (.inc q 1 sh))) m) :
     P.WP t ((dafterOf O X.wa X.si X.dprev X.dsetPrev X.drep X.dret C.S.ptr io none).run s)
       (X.dNext P C t g' D d) G m k := by
   obtain ⟨h0, hlt⟩ := ho
@@ -250,7 +251,9 @@ theorem dafter_owed (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none) {t :
   refine WP.bind (WP.callMC_ptrProject (hC.projE hi₂) ?_)
   dsimp only
   rw [FCond.ptr_ep]
-  refine WP.bind (FCond.wp_wakeEp hO hC (c := 1) (by decide) (by decide) (C.ph_set _ _) hc₂ hi₂
+  refine WP.bind (FCond.wp_wakeEp hO hC (c := 1) (by decide) (by decide) (by decide)
+    (by rw [hC.lph, hgo]; decide) (by rw [hC.lpart]; exact F.wakePre_unmetered _ _ hu)
+    (C.ph_set _ _) hc₂ hi₂
     fun d₃ hd₃ G₃ m₃ hc₃ _ hi₃ => ?_)
   rw [C.set_set] at hi₃
   rw [StateT.run_pure]
@@ -303,7 +306,7 @@ theorem dereg_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none) (t : 
   · rw [X.s_bits] at ho
     exact X.dafter_out hps ho (by omega) hc₁ hi₁
   · rw [X.s_bits] at ho
-    exact X.dafter_owed hC hcost hO hps ho (by omega) hi₁
+    exact X.dafter_owed hC hcost hO hps ho hgo hplain.unmetered (by omega) hi₁
   · obtain rfl := X.s_eq hd
     exact X.dafter_fail hb' (by omega) (by omega) hc₁ hi₁
 
@@ -389,6 +392,8 @@ theorem outerOf_wp {expires : Prop} {w : Io → Ptr → BitVec 32 → ConcM Tgt 
     (hlive : ¬ expires → ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) →
       L.ph (G₁ t) = .away → P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 →
       (∀ v, (C.ph (G₁ v)).sig = false) → P.Live t G₁ m₁)
+    (hrdy : ∀ G₁ m₁, (C.ph (G₁ t)).isReg = true → L.part (G₁ t) = L.part g → m₁.current = t →
+      P.inv G₁ m₁ → F.Ready t (L.part g) m₁)
     {k : X.E → CM Tgt X.σ X.E} (hkdone : k X.done = pure X.done)
     (s : X.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
     {Post : X.E × X.σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -415,9 +420,12 @@ theorem outerOf_wp {expires : Prop} {w : Io → Ptr → BitVec 32 → ConcM Tgt 
   refine WP.bind (WP.callMC_ptrProject (hC.projE hi) ?_)
   dsimp only
   rw [FCond.ptr_ep]
+  have hpt : L.part (gR L C g i jr false (X.ep s)) = L.part g := by
+    simp only [gR, hC.lpart, L.part_set]
   refine WP.bind (WP.callC (FCond.wp_waitCancelEp hFc hC' (fun _ _ h n => hOc h _ _ n) gR_ph
-    (gR_lph hC) hc
-    (F.waitPre_plain t _ (by simpa only [gR, hC.lpart, L.part_set] using hplain)) hi hlive
+    (gR_lph hC) hc (F.waitPre_plain t _ (by rw [hpt]; exact hplain)) (by
+      rw [hpt]
+      exact hrdy _ _ (by rw [upd_self, gR_ph]; rfl) (by rw [upd_self]; exact hpt) hc hi) hi hlive
     fun k₁ hk₁ r G₁ m₁ hc₁ hi₁ hr => ?_))
   rw [FCond.afterWait, gR_set] at hi₁
   dsimp only
@@ -505,6 +513,8 @@ theorem outer_body (hFc : F.CancelWord) (hC' : C.Fits L P U ok) (hcost : P.cost 
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       P.Live t G₁ m₁)
+    (hrdy : ∀ G₁ m₁, (C.ph (G₁ t)).isReg = true → L.part (G₁ t) = L.part g → m₁.current = t →
+      P.inv G₁ m₁ → F.Ready t (L.part g) m₁)
     (s : X.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (h : X.outerInv P L C t g jr D s G m d) :
     P.WP t ((X.outer C.S.ptr io L.ptr).run s) (fun r G' m' d' =>
@@ -515,7 +525,7 @@ theorem outer_body (hFc : F.CancelWord) (hC' : C.Fits L P U ok) (hcost : P.cost 
   have hD := h.1
   rw [houter]
   refine X.outerOf_wp hFc hC' hcost hLc t g hgx hok hcx hsx hplain jr D io hgv hO hOc
-    (fun _ => hlive) hkdone s G m d (fun s' G' m' d' hd hinv => ?_)
+    (fun _ => hlive) hrdy hkdone s G m d (fun s' G' m' d' hd hinv => ?_)
     (fun s' G' m' d' hd hpost => ?_) (fun s' G' m' d' hd hask hc hi => ?_) h
   · rw [hkstop, StateT.run_pure]
     refine WP.pure' ?_
@@ -542,6 +552,8 @@ theorem wait_wp_plain (hFc : F.CancelWord) (hC : C.Fits L P U ok)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       P.Live t G₁ m₁)
+    (hrdy : ∀ G₁ m₁, (C.ph (G₁ t)).isReg = true → L.part (G₁ t) = L.part g → m₁.current = t →
+      P.inv G₁ m₁ → F.Ready t (L.part g) m₁)
     (hplain : (L.part g).Plain) (hi : P.inv (upd G t g) m) :
     P.WP t (X.wait p io q) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
       (r = .ok () ∨ r = .error "Canceled" ∧ Asked F P C t) ∧
@@ -556,8 +568,9 @@ theorem wait_wp_plain (hFc : F.CancelWord) (hC : C.Fits L P U ok)
   simp only [StateT.run_bind]
   refine WP.bind (WP.callC ?_)
   rw [hcore]
-  refine X.coreOf_wp hC hcost hLc t g hgx hgh hok io hgv G m d hroom hent
-    (fun _ _ _ _ _ h => h) (fun jr => X.outer_body hFc hC hcost hLc t g hgx hok hcx hsx hplain jr d io hgv hO hOc hlive)
+  refine X.coreOf_wp hC hcost hLc t g hgx hgh hok (X.M.unlock_unmetered_pre _ _ hplain.unmetered) io
+    hgv G m d hroom hent (fun _ _ _ _ _ h => h)
+    (fun jr => X.outer_body hFc hC hcost hLc t g hgx hok hcx hsx hplain jr d io hgv hO hOc hlive hrdy)
     ?_ hi
   rintro ⟨x, s'⟩ G₄ m₄ d₄ ⟨hd₄, hx, hc₄, hi₄⟩
   obtain ⟨r, hr, hf⟩ : ∃ r : Except ErrName Unit,
@@ -594,13 +607,14 @@ def implOf (F : IoFutexImpl Tgt) (hFc : F.CancelWord) (D : CondImpl Tgt ι) (hc 
   cancelEnv := Ev
   cancelEnv_persistent := hEv
   Pending := F.Pending
+  Ready := F.Ready
   wait_cancelable_wp_resource hC hcost _ _ hp hq hLc t g hgx hgh hok hcx hsx io hgv G m d hroom hent
-      hlive hu hi _ := by
+      hlive hrdy hu hi _ := by
     rw [hpre] at hu
     rw [hpost]
     refine WP.mono ?_ (X.wait_wp_plain hFc hC hcost hp hq (hLc.trans hc) t g hgx hgh hok hcx hsx io
       (fun _ _ h => hM io _ (hgv h)) (fun _ _ h => hO io _ (hgv h))
-      (fun _ _ h => hOc io _ (hgv h)) G m d hroom hent hlive hu hi)
+      (fun _ _ h => hOc io _ (hgv h)) G m d hroom hent hlive hrdy hu hi)
     rintro _ G' m' d' ⟨hd, hcur, hr, rL, hi'⟩
     exact ⟨hd, hcur, hr, _, rL, rfl, by simpa only [FLock.setPart_self] using hi'⟩
 

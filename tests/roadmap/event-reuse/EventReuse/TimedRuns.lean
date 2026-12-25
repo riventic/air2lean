@@ -58,7 +58,8 @@ theorem timed_safe (now : BitVec 96) {env : Env} (henv : env.spawn = .available)
     (he : e ≠ .stackOverflow) : letI := extAt now
     (Sched.run env dispatch fuel o (twiceTimed io to) (Mem.ofGlobals σ gs)).run ≠ some (.error e) :=
   letI := extAt now
-  twiceTimed_safe env henv (by decide +kernel) (timed_env rfl rfl σ) (const_clock now σ) hto he
+  twiceTimed_safe env henv (by decide +kernel) (timed_env rfl rfl σ) (const_clock now σ)
+    (fun _ _ _ _ _ _ _ => trivial) hto he
 
 /-- A deadline of 5 ns is a timeout without overflow for the clock at 5 ns. -/
 theorem at_ok : TOk (nowV 5) (at_ 5) :=
