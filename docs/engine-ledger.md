@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 270 rows, 45 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 271 rows, 46 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -69,6 +69,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields | P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437) | - | With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`. |
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
+| [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
 
 ## Closed rows
 
@@ -3123,3 +3124,16 @@ Request: A return whose postcondition has existential lists that a constructor f
 Workaround sites: `Air2Lean/InvGenKeep.lean`
 
 Deletion plan: Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune.
+
+<a id="row-signal-client-protocol-copies"></a>
+### #signal-client-protocol-copies Two condition clients with one signalling producer have copies of one protocol proof
+
+Status: **open**. Requester: lane c14-cond-start (2026-12-25, PR #1468).
+
+Progress: Open. `Proofs/Shared/Late/Protocol.lean` was written from `Proofs/Shared/Handoff/Protocol.lean`: 969 of its 1310 nonblank lines are also in the hand-off's `Protocol`, `Steps` or `Ops` file, and 221 of the 936 of `Late/Steps.lean`. The condition's step (`cstep`) and the event's (`estep`) are the same argument. The differences are the producer's thread (3, not 1), a thread that is joined before the protocol starts (the words are `Ok` for `Alive` threads, `U.g1`) and the read-shared `io` in the hand-off's rest. Not factored in PR #1468, because PR #1455 changes the hand-off's files at the same time. Not checked: how much of `Proofs/Sync/Gate/Protocol.lean`, which has lemmas of the same names, is the same argument.
+
+Request: State the part of the protocol that both clients share once: `main` waits at a condition in a loop, one producer changes the data under the mutex and signals once, and an event may be set at the end. Parameters: the producer's thread, the predicate of the threads for which the words are `Ok`, the client's places with their `quiet`/`hasR`/`sigd` facts, and what a client adds to the rest. The step lemmas (`U.congrHist`, `stable`, `U_frame_native`, `U_stepIn`, `U_own_native`, `cstep`, `estep`, `fitsL`, `fitsC`, `fitsE`) are then proved once, without a new judgment or contract.
+
+Workaround sites: `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean`
+
+Deletion plan: After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are.

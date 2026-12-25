@@ -2846,6 +2846,19 @@
     "Air2Lean/InvGenKeep.lean"
    ],
    "deletion_plan": "Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune."
+  },
+  {
+   "id": "signal-client-protocol-copies",
+   "title": "Two condition clients with one signalling producer have copies of one protocol proof",
+   "status": "open",
+   "requester": "lane c14-cond-start (2026-12-25, PR #1468)",
+   "progress": "Open. `Proofs/Shared/Late/Protocol.lean` was written from `Proofs/Shared/Handoff/Protocol.lean`: 969 of its 1310 nonblank lines are also in the hand-off's `Protocol`, `Steps` or `Ops` file, and 221 of the 936 of `Late/Steps.lean`. The condition's step (`cstep`) and the event's (`estep`) are the same argument. The differences are the producer's thread (3, not 1), a thread that is joined before the protocol starts (the words are `Ok` for `Alive` threads, `U.g1`) and the read-shared `io` in the hand-off's rest. Not factored in PR #1468, because PR #1455 changes the hand-off's files at the same time. Not checked: how much of `Proofs/Sync/Gate/Protocol.lean`, which has lemmas of the same names, is the same argument.",
+   "request": "State the part of the protocol that both clients share once: `main` waits at a condition in a loop, one producer changes the data under the mutex and signals once, and an event may be set at the end. Parameters: the producer's thread, the predicate of the threads for which the words are `Ok`, the client's places with their `quiet`/`hasR`/`sigd` facts, and what a client adds to the rest. The step lemmas (`U.congrHist`, `stable`, `U_frame_native`, `U_stepIn`, `U_own_native`, `cstep`, `estep`, `fitsL`, `fitsC`, `fitsE`) are then proved once, without a new judgment or contract.",
+   "workaround_sites": [
+    "Proofs/Shared/Late/Protocol.lean",
+    "Proofs/Shared/Late/Steps.lean"
+   ],
+   "deletion_plan": "After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are."
   }
  ],
  "mechanisms": [
