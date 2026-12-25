@@ -201,9 +201,28 @@ def base_id(pid: str) -> str:
 def architecture_errors(config: dict, entries, where) -> list[str]:
     """Every entry that uses a premise stated per architecture (the premise of a target-qualified
     record is `<ID>/<architecture>`) names the architecture that it relies on."""
-    stated = {base_id(p) for key in config["target_qualified"] if (p := config[key]["premise"]) != base_id(p)}
+    stated = stated_per_architecture(config)
     return [f"{where(e)} lists {pid} without the architecture that it relies on"
             for e in entries for pid in e["premises"] if pid in stated]
+
+
+def stated_per_architecture(config: dict) -> set[str]:
+    return {base_id(p) for key in config["target_qualified"] if (p := config[key]["premise"]) != base_id(p)}
+
+
+def model_without_block_errors(config: dict, name: str, via: dict) -> list[str]:
+    """A theorem over a translation rests on the model of an architecture only through a block of
+    that translation, which a closure rule names (`airIsa_<n>`). One that reaches a mapped module
+    with no such name got there by a definition or lemma that belongs in an unmapped module
+    (docs/generated-code.md, "Syntax and semantics"): it would claim a premise it does not need."""
+    errors = []
+    named = {rule["premise"] for rule in config["rules"] if rule["scope"] == "closure"}
+    for base in sorted(stated_per_architecture(config) & named):
+        reached = [r for p in sorted(via) if base_id(p) == base for r in via[p]]
+        if reached and not any(r.startswith("closure token ") for r in reached):
+            errors.append(f"{name} reaches the model of {base} ({reached[0]}) over a translation without a "
+                          "block of it")
+    return errors
 
 
 def memory_model_errors(config: dict, entries, where) -> list[str]:
@@ -1555,6 +1574,8 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
             profile, reason = profiles[module]
             for premise in [*config["generated_premises"], *profile]:
                 via.setdefault(premise, []).append(f"generated {module} ({reason})")
+        if generated:
+            errors += model_without_block_errors(config, theorem["name"], via)
         via = close(config, via, {targets[module] for module in generated})
         entry = {"name": theorem["name"], "module": theorem["module"],
                  "premises": sorted(via, key=premise_key)}

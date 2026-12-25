@@ -3057,7 +3057,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     -- A02 (premise ASM-07): the block of an `isa` allowlist entry is a defined function over the
     -- instruction model. At this op's operand widths the template must decode, and what the
     -- instructions read and write must match the declared operands and clobbers
-    -- (`Air2Lean/AsmIsa.lean`); the entry's reviewed fault must agree with the instructions.
+    -- (`Air2Lean/AsmIsaBlock.lean`); the entry's reviewed fault must agree with the instructions.
     if let some entry := op.asmAllowEntry? cx.targetArch then
       if entry.semantics == .isa then
         let bitsOf (t : Option TyId) : Nat := match t.bind (cx.types[·]?) with

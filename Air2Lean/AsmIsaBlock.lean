@@ -1,4 +1,5 @@
 import Air2Lean.AsmIsa
+import ZigLean.Isa.A64
 import ZigLean.Isa.X86String
 
 /-!
@@ -20,7 +21,7 @@ open Zig.Isa hiding Block Fault
 open Zig.Isa.X86
 
 /-- The instruction model of an architecture: its steps, faults and footprint. -/
-def AsmIsaArch.instrSet : (a : AsmIsaArch) → InstrSet a.I a.R
+@[instance_reducible] def AsmIsaArch.instrSet : (a : AsmIsaArch) → InstrSet a.I a.R
   | .x86_64 => inferInstanceAs (InstrSet X86.Instr X86.Reg)
   | .aarch64 => inferInstanceAs (InstrSet A64.Instr A64.Reg)
 
