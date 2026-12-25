@@ -51,7 +51,8 @@ theorem memset_cases {k : Nat} (p : Ptr) (n : BitVec k) (v : BitVec 8) (m : Mem)
   all_goals obtain ⟨hb, hblk, -, hpos, hle, -, ho⟩ := access_eq hacc
   · intro i hi
     have hlt : b' < m.blocks.size := (Array.getElem?_eq_some_iff.mp hblk).1
-    refine ⟨b', { blk' with bytes := writeBytes blk'.bytes o' _ }, hb, ?_, ?_⟩
+    refine ⟨b', { blk' with bytes := writeBytes blk'.bytes o' (Array.replicate n.toNat (Byte.int v)) },
+      hb, ?_, ?_⟩
     · simp only [Mem.write, Mem.recordAt, Array.set!_eq_setIfInBounds]
       exact Array.getElem?_setIfInBounds_self_of_lt hlt
     · dsimp only
