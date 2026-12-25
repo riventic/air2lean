@@ -8867,14 +8867,14 @@
         "kind": "check",
         "target": "tests/roadmap/undef-operands/check.sh"
       },
-      "block_sha256": "c437c810560f5ca8c0b9bd5f149c114f756d03ddfef69922223f26ed86dd45b3"
+      "block_sha256": "9447b9d810e5087a75eb02f0289ea19d481ae18f821351311c997889c1668037"
     },
     "tests/roadmap/undef-operands/check.sh#undef-null-test-by-constructor": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/undef-operands/check.sh"
       },
-      "block_sha256": "c437c810560f5ca8c0b9bd5f149c114f756d03ddfef69922223f26ed86dd45b3"
+      "block_sha256": "9447b9d810e5087a75eb02f0289ea19d481ae18f821351311c997889c1668037"
     },
     "tests/roadmap/union-field-write/mutations.py#decode-then-default": {
       "killed_by": {
