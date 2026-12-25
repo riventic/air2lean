@@ -79,21 +79,21 @@ error: unsolved goals
 case h
 j : Basic.Job
 start : BitVec 32
-hc✝ : start.toNat + j.duration.toNat < 2 ^ 32
-i3 : BitVec 32
-x✝² : i3.toNat = start.toNat + j.duration.toNat
-i5 : BitVec 32
-x✝¹ : i5.toNat = i3.toNat - j.due.toNat
-i7 : BitVec 32
-x✝ : i7.toNat = j.weight.toNat
-hc : ¬i5.toNat * i7.toNat < 2 ^ 32
-⊢ i5.toNat * i7.toNat < 2 ^ 32
+hc : ¬start.toNat + j.duration.toNat < 2 ^ 32
+⊢ start.toNat + j.duration.toNat < 2 ^ 32
 
 case h
 j : Basic.Job
 start : BitVec 32
-hc : ¬start.toNat + j.duration.toNat < 2 ^ 32
-⊢ start.toNat + j.duration.toNat < 2 ^ 32
+h w✝² : start.toNat + j.duration.toNat < 2 ^ 32
+w✝¹ : BitVec 32
+w✝ : w✝¹.toNat = start.toNat + j.duration.toNat
+v : BitVec 32
+x✝¹ : v.toNat = w✝¹.toNat - j.due.toNat
+i7 : BitVec 32
+x✝ : i7.toNat = j.weight.toNat
+hc : ¬v.toNat * i7.toNat < 2 ^ 32
+⊢ v.toNat * i7.toNat < 2 ^ 32
 -/
 #guard_msgs in
 example (j : Basic.Job) (start : BitVec 32) :
@@ -121,7 +121,7 @@ under its branch condition `hc`) the solver proves, as the condition decides the
 /--
 error: unsolved goals
 c : BitVec 8
-hc✝ : ¬lt false c 48#8 = true
+w✝ : ¬lt false c 48#8 = true
 hc : ¬gt false c 57#8 = true
 i11 : BitVec 8
 x✝ : i11.toNat + (48#8).toNat = c.toNat
