@@ -4513,7 +4513,7 @@
         {"name": "last-byte-kept", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
         {"name": "length-of-the-whole-buffer", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"}
       ],
-      "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (FileClose/, ReadClose/, Writer/, ThrFile/), each rejected in the theorems of the changed fact."
+      "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdWriteSpec.lean of the four file clients, FileClose/, ReadClose/, Writer/, ThrFile/), each rejected in the theorems of the changed fact."
     },
     "E04": {
       "categories": [],
