@@ -48,7 +48,7 @@
  "src": {
   "file": "fold.zig",
   "module": "fold",
-  "decl_line": 59
+  "decl_line": 66
  },
  "params": [
   0

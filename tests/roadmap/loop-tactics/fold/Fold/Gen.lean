@@ -338,6 +338,60 @@ def horner (p0 : Array (Zig.F32)) (p1 : Zig.F32) : Zig.Result (Zig.F32) := do
 
 attribute [zig_run] horner.loop8 horner
 
+structure leastLocals where
+  min : BitVec 32
+  local4 : BitVec 64
+  deriving Inhabited
+
+inductive leastExit where
+  | ret (v : BitVec 32)
+  | br10
+  | br7
+  | rep8
+
+def least.again8 : leastExit → Bool
+  | .rep8 => true
+  | _ => false
+
+def least.loop8 (p0 : Array (BitVec 8)) (p1 : BitVec 8) (i6 : BitVec 64) : Zig.M leastLocals leastExit := do
+  let i9 ← pure ((← get).local4)
+  match ← ((do
+    let i11 ← pure (i9)
+    let i12 ← pure (i6)
+    let i13 ← pure (Zig.lt false i11 i12)
+    if i13 then (do
+      let i15 ← Zig.call (Zig.index p0 i9)
+      let i16 ← pure ((← get).min)
+      let i17 ← pure (i15 ^^^ p1)
+      let i18 ← Zig.intCast false false 32 i17 (safe := false)
+      let i19 ← pure (Zig.min false i16 i18)
+      let _i20 ← modify (fun s => { s with min := i19 })
+      pure .br10)
+    else (do
+      pure .br7)) : Zig.M leastLocals leastExit) with
+  | .br10 => (do
+    let i23 ← Zig.add false i9 (1 : BitVec 64) (safe := false)
+    let _i24 ← modify (fun s => { s with local4 := i23 })
+    pure .rep8)
+  | e => pure e
+
+def least (p0 : Array (BitVec 8)) (p1 : BitVec 8) : Zig.Result (BitVec 32) := do
+  let e ← ((do
+    let _i3 ← modify (fun s => { s with min := (4294967295 : BitVec 32) })
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let i6 ← pure (Zig.len p0)
+    match ← ((do
+      Zig.loop (least.loop8 p0 p1 i6) least.again8) : Zig.M leastLocals leastExit) with
+    | .br7 => (do
+      let i26 ← pure ((← get).min)
+      pure (.ret i26))
+    | e => pure e) : Zig.M leastLocals leastExit).run' (default : leastLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] least.loop8 least
+
 structure maskedLocals where
   total : BitVec 64
   local4 : BitVec 64

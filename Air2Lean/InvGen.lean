@@ -79,7 +79,10 @@ Families (layer 2 of the design: numeric facts and measures over the variables o
   a pure callee's value at it (`summarize`: the callee at each constructor of its parameter type,
   as a `match`), with the accumulator plus the items not yet read at its entry value plus those
   from the counter's entry value on, the no-overflow fact over them and the items where the callee
-  fails excluded (entry obligations); or a value of the counter, by `tsum` as a cell's.
+  fails excluded (entry obligations); or a value of the counter or a term over the items at it, by
+  `tsum` as a cell's. In a loop that counts up, a local may also be **folded** by any other pure term
+  over itself, the counter, the items at it and values that the body does not write
+  (`Counted.folds`, `foldStep`): the library relation `Folded` (`ZigLean/Sep/Inv/Fold.lean`).
 
 * **Prefix loops** (`scanCand`, `cmpCand`): an index `x` goes up by 1 while the item at it passes a
   test `P`. The content fact is `x ≤ prefixLen P a` (`ZigLean/Sep/Inv/Prefix.lean`: the items
@@ -115,7 +118,8 @@ that is not an array item at a literal index, an increment that is not a constan
 counts down, an increment that depends on something the body writes, a bound of another width
 (`@intCast`), a `>= 0` or `<= maxInt` test (it holds until the step wraps), an inner loop that is
 not counted, whose increments are not constants or that runs a loop itself, a call without a
-contract.
+contract, a local whose new value reads another local that the body changes, a term that the reading
+does not know anywhere but in a local's new value.
 
 The body is read by a symbolic run over its monadic term (`bind`, `pure`, `get`, `modify`, `ite`,
 the lifted `Zig.load`/`Zig.store`/`Zig.add`/`Zig.sub`/`Zig.intCast`, the unsigned comparisons
@@ -729,7 +733,7 @@ inductive Change where
 def changeOf (v : Sym) (f : Name) : Option Change := match v with
   | .add (.local g) t | .add t (.local g) => if g == f && !t.mentions f then some (.sum t) else none
   | .pcall h (.local g) => if g == f then some (.step h) else none
-  | .app .. | .subWrap .. => if v.mentions f then some .fold else none
+  | .app .. | .subWrap .. | .min .. => if v.mentions f then some .fold else none
   | _ => none
 
 /-- `R` includes the bound: the counter passes it by one before the loop exits. -/
@@ -1405,13 +1409,16 @@ partial def Sym.term (leaf : Sym → MetaM Expr) (ty : Expr) : Sym → MetaM Exp
   | .val e => return e
   | .lit n => mkNumeral ty n
   | .widen a => do
-    -- (the value's own width is its leaf's)
-    let e ← leaf a
+    -- (the value's own width is its leaf's, or that of the unknown term, which does not need `ty`)
+    let e ← if a matches .app .. then a.term leaf ty else leaf a
     let Option.some m := bitVecWidth? ty | throwError "a widening to a type that is not a word"
     return mkApp3 (mkConst ``BitVec.setWidth) (← inferType e).appArg! (mkNatLit m) e
   | .subWrap a b => do
     let Option.some m := bitVecWidth? ty | throwError "a difference that is not a word"
     return mkApp3 (mkConst `Zig.subWrap) (mkNatLit m) (← a.term leaf ty) (← b.term leaf ty)
+  | .min a b => do
+    let Option.some m := bitVecWidth? ty | throwError "a minimum that is not a word"
+    return mkApp4 (mkConst `Zig.min) (mkNatLit m) (mkConst ``Bool.false) (← a.term leaf ty) (← b.term leaf ty)
   | s@(.app ..) => do
     let rec go : Sym → MetaM Expr
       | .fn e => return e
@@ -1420,8 +1427,7 @@ partial def Sym.term (leaf : Sym → MetaM Expr) (ty : Expr) : Sym → MetaM Exp
         return b.instantiate1 (← a.term leaf dom)
       | _ => throwError "a term that is not a function"
     return (← go s).headBeta
-  | s@(.add ..) | s@(.sub ..) | s@(.pcall ..) => do
-    let _ := s
+  | .add .. | .sub .. | .mul .. | .pcall .. =>
     throwError "a term of a value that a checked operation or a call computes"
   | s => leaf s
 
@@ -2769,7 +2775,7 @@ def candLoop (ns body again : Name) (module : Name := .anonymous) (pointees : Po
           -- (a term over the items at the counter among its summands: `foldStep`)
           let (g, reads) ← foldStep structName xs (moved ++ c.scratch) x a (← fieldTy a) fun term =>
             t.natText fun s => match s with
-              | .app .. | .subWrap .. | .aval .. => do
+              | .app .. | .subWrap .. | .min .. | .aval .. => do
                 return s!"{paren (← term s (mkApp (mkConst ``BitVec) (mkNatLit w)))}.toNat"
               | .local f => do
                 if f != x && (moved.contains f || c.scratch.contains f) then

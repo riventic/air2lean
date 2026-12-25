@@ -35,6 +35,13 @@ pub fn both(xs: []const u16, ys: []const u16) u16 {
     return a ^ b;
 }
 
+/// The least of the widened, masked items.
+pub fn least(xs: []const u8, m: u8) u32 {
+    var min: u32 = 0xffffffff;
+    for (xs) |x| min = @min(min, @as(u32, x ^ m));
+    return min;
+}
+
 /// A checked sum of a term over the items: it panics on overflow.
 pub fn masked(xs: []const u32, m: u32) u64 {
     var total: u64 = 0;
@@ -82,6 +89,7 @@ comptime {
     _ = &horner;
     _ = &mix;
     _ = &both;
+    _ = &least;
     _ = &masked;
     _ = &fibonacci;
     _ = &product;

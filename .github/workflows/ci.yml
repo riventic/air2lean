@@ -1545,6 +1545,8 @@ jobs:
           bash tests/roadmap/loop-tactics/retry/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Retry.log"
           # List walks that give each node away by a call, the consuming walk (P09).
           bash tests/roadmap/loop-tactics/consume/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Consume.log"
+          # Loops of pure functions that move a local by a term over it, the fold (P09).
+          bash tests/roadmap/loop-tactics/fold/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Fold.log"
 
       # P09 retranslation: the clients of the generated loop invariants, translated by the other
       # Zig versions and with permuted struct fields, need a regeneration and no hand edit.

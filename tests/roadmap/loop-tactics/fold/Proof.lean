@@ -51,6 +51,13 @@ theorem both_total (P : FAssn) (xs ys : Array (BitVec 16)) (hs : xs.size < 2 ^ 6
         foldUp (fun u y => y * xs[u]! - ys[u]!) 0 xs.size 1#16⟫ ⋆ P) := by
   fsym
 
+/-- `least` folds the minimum, with a widened term as its other operand. -/
+theorem least_total (P : FAssn) (xs : Array (BitVec 8)) (m : BitVec 8) (hs : xs.size < 2 ^ 64) :
+    FTotalTriple P (StateT.lift (least xs m) : MemM (BitVec 32))
+      (fun r => ⟪r = foldUp (fun u y => Zig.min false y ((xs[u]! ^^^ m).setWidth 32)) 0 xs.size
+        0xffffffff#32⟫ ⋆ P) := by
+  fsym
+
 /-- `masked` is the exact sum of the masked items, where it fits. -/
 theorem masked_total (P : FAssn) (xs : Array (BitVec 32)) (m : BitVec 32) (hs : xs.size < 2 ^ 64)
     (hfit : tsum xs.size (fun u => (xs[u]! &&& m).toNat) < 2 ^ 64) :
