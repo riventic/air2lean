@@ -2,8 +2,8 @@
  {
   "name": "sweep-after-unchanged",
   "def": "addAll.loop9.after",
-  "old": "addWrap (itemOf vs i h).val p4",
-  "new": "(itemOf vs i h).val",
+  "old": "addWrap (itemOf vs i).val p4",
+  "new": "(itemOf vs i).val",
   "in": [
    "addAll_total"
   ]
@@ -29,8 +29,8 @@
  {
   "name": "sweep-second-call-forgotten",
   "def": "averageAll.loop8.after",
-  "old": "addWrap (itemOf vs i h).val p3 / 2",
-  "new": "addWrap (itemOf vs i h).val p3",
+  "old": "addWrap (itemOf vs i).val p3 / 2",
+  "new": "addWrap (itemOf vs i).val p3",
   "in": [
    "averageAll_total"
   ]
@@ -38,8 +38,8 @@
  {
   "name": "sweep-other-item",
   "def": "averageAll.loop8.before",
-  "old": "itemOf i4 i h",
-  "new": "itemOf i4 0 (Nat.zero_lt_of_lt h)",
+  "old": "(itemOf i4 i).val",
+  "new": "(itemOf i4 0).val",
   "in": [
    "averageAll_total"
   ]
@@ -65,8 +65,8 @@
  {
   "name": "sweep-list-unchanged",
   "def": "clearAll.loop7.after",
-  "old": "(List.map (fun x => 0) (itemOf vss i h).val)",
-  "new": "(itemOf vss i h).val",
+  "old": "(List.map (fun x => 0) (itemOf vss i).val)",
+  "new": "(itemOf vss i).val",
   "in": [
    "clearAll_total"
   ]
@@ -122,8 +122,8 @@
  {
   "name": "sweep-other-limit",
   "def": "fitAll.loop13.inv",
-  "old": "itemOf i7 i h",
-  "new": "itemOf i7 0 (Nat.zero_lt_of_lt h)",
+  "old": "(itemOf i7 i).val",
+  "new": "(itemOf i7 0).val",
   "in": [
    "fitAll_spec"
   ]

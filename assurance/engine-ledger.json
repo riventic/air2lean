@@ -2857,7 +2857,7 @@
    "workaround_sites": [
     "ZigLean/Sep/Inv/Swept.lean"
    ],
-   "deletion_plan": "`itemOf` (a head of its own for an item, with `itemOf_eq` in `fsym_arith`) becomes `v[i]` in the generated item assertions."
+   "deletion_plan": "`itemOf_val` leaves `fsym_arith`. `itemOf` itself stays: it evaluates at a literal index."
   },
   {
    "id": "drop-after-equation-match",
