@@ -60,6 +60,9 @@ class Coverage(unittest.TestCase):
                         self.assertIsNone(unit['error'])
                         # `toolchains` provides the compilers that the text names.
                         self.assertNotRegex(unit['run'], r'(?:zig-air|host-zig)-["\']*\$')
+                        # The tree that a golden step built is read in that step's unit.
+                        if '/build-tree)' in unit['run']:
+                            self.assertIn('scripts/check.sh', unit['checks'])
         print('\nsteps that no unit runs on this kind of host, %s:' % FC.HOST)
         for job_id, step, _, host in steps:
             if (job_id, step) not in held[FC.HOST]:
@@ -97,7 +100,9 @@ class Unchecked(unittest.TestCase):
                 ('lake env lean -R "$dir" --run "tests/a/$file.lean"', 'tests/a/$file.lean'),
                 ('python3 scripts/compat.py new-mode', 'scripts/compat.py'),  # another mode
                 ('X=1 \\\n  python3 -I \\\n  scripts/new-check.py', 'scripts/new-check.py'),
-                ('python3 - <<EOF\nEOF\nbash scripts/new.sh', 'scripts/new.sh')):
+                ('cat <<EOF\npython3 scripts/a.py\nEOF\nbash scripts/new.sh', 'scripts/new.sh'),
+                ('lake env lean New.lean > log\npython3 - log <<EOF\nEOF', 'python3 -'),  # judges the log
+                ('lake build A\ncd "$tree"\nlake build Proofs 2>&1 | tee log', 'lake build Proofs')):
             with self.subTest(script=script):
                 self.assertEqual(CI.unchecked(script), [found])
 

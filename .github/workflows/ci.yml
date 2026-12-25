@@ -3592,7 +3592,9 @@ jobs:
           AIR2LEAN_ZIG_VERSION: "0.17.1"
           AIR2LEAN_DIFF: "1"
           AIR2LEAN_ZIG: ${{ runner.temp }}/host-zig-0.17.1/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-0.17.1/bin/zig
           AIR2LEAN_OUT_DIR: ${{ runner.temp }}/air-out/0.17.1
+          AIR2LEAN_CHECK_REPORT_DIR: .lake/check-reports/0.17.1
           AIR2LEAN_DIFF_REPORT: ${{ runner.temp }}/diff-summary/0.17.1/report.json
         run: scripts/check.sh
       - name: aarch64-linux proofs (0.17.1)
@@ -3610,7 +3612,9 @@ jobs:
           AIR2LEAN_ZIG_VERSION: "0.16.0"
           AIR2LEAN_DIFF: "1"
           AIR2LEAN_ZIG: ${{ runner.temp }}/host-zig-0.16.0/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-0.16.0/bin/zig
           AIR2LEAN_OUT_DIR: ${{ runner.temp }}/air-out/0.16.0
+          AIR2LEAN_CHECK_REPORT_DIR: .lake/check-reports/0.16.0
           AIR2LEAN_DIFF_REPORT: ${{ runner.temp }}/diff-summary/0.16.0/report.json
         run: scripts/check.sh
 
@@ -3630,7 +3634,9 @@ jobs:
           AIR2LEAN_ZIG_VERSION: "0.15.2"
           AIR2LEAN_DIFF: "1"
           AIR2LEAN_ZIG: ${{ runner.temp }}/host-zig-0.15.2/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-0.15.2/bin/zig
           AIR2LEAN_OUT_DIR: ${{ runner.temp }}/air-out/0.15.2
+          AIR2LEAN_CHECK_REPORT_DIR: .lake/check-reports/0.15.2
           AIR2LEAN_DIFF_REPORT: ${{ runner.temp }}/diff-summary/0.15.2/report.json
         run: scripts/check.sh
 
@@ -3650,7 +3656,9 @@ jobs:
           AIR2LEAN_ZIG_VERSION: "0.14.1"
           AIR2LEAN_DIFF: "1"
           AIR2LEAN_ZIG: ${{ runner.temp }}/host-zig-0.14.1/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-0.14.1/bin/zig
           AIR2LEAN_OUT_DIR: ${{ runner.temp }}/air-out/0.14.1
+          AIR2LEAN_CHECK_REPORT_DIR: .lake/check-reports/0.14.1
           AIR2LEAN_DIFF_REPORT: ${{ runner.temp }}/diff-summary/0.14.1/report.json
         run: scripts/check.sh
 

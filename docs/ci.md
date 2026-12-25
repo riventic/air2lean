@@ -971,8 +971,9 @@ or `tests/**/check-NAME.sh` (`volatile-effects/check-device.sh`) whose directory
 `run:` script with its `env:` (prerequisites, sibling gates and mode switches as in CI).
 Every other step with a check that preflight, the unit tests and the phases above do not run is a unit
 too, on the kind of host its job runs on (`scripts/ci_steps.py`, which reads what the gates run from
-their sources): a Lean file run with `lean --run`, a test that needs the built translator, the golden
-pipeline, the assumptions audit, the mutation shards. Such a step names its compilers under
+their sources): a Lean file run with `lean --run`, a test that needs the built translator, a build
+of another version's translations in a check tree, the golden pipeline, the assumptions audit, the mutation
+shards. Such a step names its compilers under
 `github.workspace` or `runner.temp`, and state that a later step reads there or in
 `.lake/check-reports`; the steps of a job that share state are one unit, in order.
 `tests/roadmap/fixture-checks/test_ci_steps.py` (light merge gate) fails for a step that is a unit

@@ -11,11 +11,13 @@ the other local gates run, read from those gates' sources:
 
 - scripts/preflight.sh names the same file with the same first argument, or is the file;
 - it is a test of scripts/unit-tests.py;
-- it only elaborates Lean (`lake build`, `lake env lean FILE`), which the full build does. A file
-  run with `lean --run` is elaborated there but not run, so it is not dropped.
+- it only elaborates Lean (`lake build`, `lake env lean FILE`) of the checkout, which the full build
+  does. A file run with `lean --run` is elaborated there but not run, and after a `cd` the step
+  elaborates another tree (a check tree with another version's translations): both are kept.
 
-A command that names no file of tests/ or scripts/ checks nothing of this repository's, and the
-ones in `HELPERS` give no verdict on it. A step is a unit on the kind of host its job runs on
+An inline `python3 -` program judges what the step made, so it is kept too. Any other command that
+names no file of tests/ or scripts/ checks nothing of this repository's, and the ones in `HELPERS`
+give no verdict on it. A step is a unit on the kind of host its job runs on
 (`local`); this script names each step's host, and tests/roadmap/fixture-checks/test_ci_steps.py
 fails for a step that would be a unit on no host.
 
@@ -37,7 +39,8 @@ ROOT = Path(__file__).resolve().parent.parent
 COMMAND = re.compile(
     r'python3(?: -[A-Za-z]+)* -m unittest discover -s (?P<directory>[\w/.-]+)'
     r'|lake env lean(?P<options>(?: -[Ro] \S+)*(?: --run)?) "?(?P<lean>[\w${}*/.-]+)'
-    r'|(?<![\w/.-])(?P<file>(?:tests|scripts)/[\w${}*/.-]+\.(?:py|sh))"?(?P<arguments>[^|;&<>\n]*)')
+    r'|(?P<build>lake build[^|;&<>\n]*?)(?=\s*(?:\d?[|;&<>]|$))|(?P<inline>python3(?: -[A-Za-z]+)* -(?=\s))|^\s*(?P<cd>cd) '
+    r'|(?<![\w/.-])(?P<file>(?:tests|scripts)/[\w${}*/.-]+\.(?:py|sh))"?(?P<arguments>[^|;&<>\n]*)', re.M)
 STATE = re.compile(r'(?:@RUNNER_TEMP@|\$\{?RUNNER_TEMP\}?)"?/(?!host-zig)([\w.-]+)|(\.lake/check-reports/[\w.-]+)')
 GATES = {'scripts/preflight.sh', 'scripts/full-build.sh', 'scripts/unit-tests.py'}
 
@@ -65,7 +68,8 @@ def load(name: str, path: str):
 
 
 def commands(script: str) -> list[re.Match]:
-    """The commands of a shell script that run a file of tests/ or scripts/, or Lean."""
+    """The commands of a shell script that run a file of tests/ or scripts/, Lean or an inline
+    Python program, and its `cd`s."""
     script = re.sub(r'\\\n\s*', ' ', script)
     script = re.sub(r"<<-?'?(\w+)'?\n.*?^\s*\1$", '', script, flags=re.S | re.M)  # here-documents
     script = re.sub(r'^\s*#.*$', '', script, flags=re.M)
@@ -92,9 +96,12 @@ def unit_tests() -> dict[str, bool]:
             for path in tests.discover() if tests.OUTSIDE.get(path) in (None, tests.SELF_TEST)}
 
 
-def covered(command: re.Match) -> bool:
-    if command['lean']:
-        return '--run' not in command['options']
+def covered(command: re.Match, checkout: bool = True) -> bool:
+    """Does another gate run COMMAND? CHECKOUT: it runs in the checkout, not in another tree."""
+    if command['lean'] or command['build']:
+        return checkout and '--run' not in (command['options'] or '')
+    if command['inline']:
+        return False
     files, directories = preflight()
     if directory := command['directory']:
         tests = [str(p.relative_to(ROOT)) for p in (ROOT / directory).glob('test*.py')]
@@ -105,8 +112,14 @@ def covered(command: re.Match) -> bool:
 
 
 def unchecked(script: str) -> list[str]:
-    """The files of SCRIPT's checks that no other local gate runs."""
-    return sorted({c['lean'] or c['directory'] or c['file'] for c in commands(script) if not covered(c)})
+    """SCRIPT's checks that no other local gate runs: their files, or the command of one without."""
+    found, checkout = set(), True
+    for c in commands(script):
+        if c['cd']:
+            checkout = False
+        elif not covered(c, checkout):
+            found.add(c['lean'] or c['directory'] or c['file'] or c[0].strip())
+    return sorted(found)
 
 
 def local(script: str, runner: str | None, host: str) -> list[str]:

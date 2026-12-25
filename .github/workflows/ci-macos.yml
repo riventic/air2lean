@@ -301,7 +301,9 @@ jobs:
           AIR2LEAN_ZIG_VERSION: ${{ matrix.zig }}
           AIR2LEAN_DIFF: "1"
           AIR2LEAN_ZIG: ${{ runner.temp }}/host-zig-${{ matrix.zig }}/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
           AIR2LEAN_OUT_DIR: ${{ runner.temp }}/air-out/${{ matrix.zig }}
+          AIR2LEAN_CHECK_REPORT_DIR: .lake/check-reports/${{ matrix.zig }}
           AIR2LEAN_DIFF_REPORT: ${{ runner.temp }}/diff-summary/${{ matrix.zig }}/report.json
           AIR2LEAN_DIFF_ZIG_CACHE: ${{ runner.temp }}/zig-diff-cache
         run: scripts/check.sh
