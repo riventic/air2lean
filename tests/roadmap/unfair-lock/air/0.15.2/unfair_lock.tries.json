@@ -731,5 +731,35 @@
    "k": "other",
    "name": "fn (*c.darwin.os_unfair_lock) callconv(.c) void"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 2,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 5
+  },
+  {
+   "ty": 8,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 2,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
+  }
  ]
 }

@@ -926,5 +926,19 @@
    "k": "other",
    "name": "fn (*Thread.Mutex) void"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 8,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 10,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

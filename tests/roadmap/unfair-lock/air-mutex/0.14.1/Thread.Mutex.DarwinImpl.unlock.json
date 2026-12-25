@@ -319,5 +319,21 @@
    "abi_size": 4,
    "abi_align": 4
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 5,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 4,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
+  }
  ]
 }
