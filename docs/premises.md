@@ -139,7 +139,7 @@ declaration that takes hypotheses from section variables is refused.
 | Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) |
 | Device effects | [DEV-01](#dev-01) |
 | Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) [MTH-08](#mth-08) |
-| Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-09](#asm-09) |
+| Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-08](#asm-08) [ASM-09](#asm-09) |
 | Core runtime semantics | [SEM-01](#sem-01) [SEM-02](#sem-02) [SEM-03](#sem-03) [SEM-04](#sem-04) [SEM-06](#sem-06) [SEM-07](#sem-07) |
 | External models | [EXT-01](#ext-01) [EXT-02](#ext-02) [EXT-03](#ext-03) [EXT-04](#ext-04) [EXT-05](#ext-05) [EXT-06](#ext-06) [EXT-07](#ext-07) |
 | Hand-written std models (transitional) | [STD-01](#std-01) [STD-02](#std-02) [STD-03](#std-03) [STD-05](#std-05) [STD-06](#std-06) [STD-08](#std-08) [STD-09](#std-09) [STD-10](#std-10) |
@@ -992,7 +992,7 @@ declaration that takes hypotheses from section variables is refused.
      register) is `Zig.Error.unspecified` or rejected, never a chosen value.
   3. *Decoding.* The translator's reading of the AT&T template (`Air2Lean/AsmIsa.lean`: the
      mnemonic's size suffix, source-then-destination operand order, `%[name]`, `%%reg`, `$imm`)
-     is the assembler's. The statements come from the one template scanner
+     is the assembler's (ASM-08). The statements come from the one template scanner
      (`asmTemplateStmts`), which also feeds the CPU-feature table (ASM-09). A template with
      anything else (a prefix, an address, a symbol, a modifier) is not covered; the one
      exception is an entry with memory regions, whose template is exactly `rep` and one
@@ -1052,7 +1052,7 @@ declaration that takes hypotheses from section variables is refused.
   2. *Faults.* None of these instructions faults: a division by zero gives 0.
   3. *Decoding.* The translator's reading of the template (destination first, `%[name]`,
      `%[name:w]`, `%[name:x]`, `xN`, `wN`, `xzr`, `wzr`, `#imm`, shift and extend modifiers,
-     condition names) is the assembler's. An operand without a modifier is printed as its `x`
+     condition names) is the assembler's (ASM-08). An operand without a modifier is printed as its `x`
      register whatever its type, as LLVM does. A template with `;` is not covered: it separates
      statements on ELF targets and starts a comment on Darwin.
   4. *Operand placement.* As item 4 of x86_64, with the pins `{xN}` and `{wN}` (`{wN}` for an
@@ -1093,6 +1093,30 @@ declaration that takes hypotheses from section variables is refused.
   `ZigLean/Isa/Core.lean`, `ZigLean/Isa/Placement.lean`, `ZigLean/Isa/X86.lean`,
   `ZigLean/Isa/X86Placement.lean`, `ZigLean/Isa/A64.lean`, `Air2Lean/AsmIsa.lean`,
   `Air2Lean/AsmIsaA64.lean`, `Proofs/Asm/Proofs.lean`.
+
+<a id="asm-08"></a>
+### ASM-08 — The assembler encodes a covered template as the decoded instructions
+
+- Kind: trusted.
+- Statement: For an inline asm block that the instruction model covers (ASM-07), the assembler of
+  the backend that compiles the program encodes the template, with the operands where the compiler
+  placed them, as the instruction list that the translator decoded (`airIsa_<hash>_block`): the
+  same operations, sizes, registers and immediates in the same order, and nothing else. It is
+  assumed only for a backend, Zig version, CPU mode and instruction shape (size, suffix, operand
+  spellings) of `asmBackendTable` (`Air2Lean/AsmBackends.lean`); the translator rejects a block
+  with any other (`checkAsmIsaBackend`), so each self-hosted backend is a row of its own and one
+  without a row qualifies nothing (approved by the maintainer, 2026-12-25).
+- Evidence (not proof), x86_64: `tests/roadmap/asm-semantics/check-assembler.py` compiles every
+  form of the model in every spelling with both backends of every supported version, disassembles
+  the object code and compares instruction and registers; its result is the table. It found the two
+  miscompiles of the self-hosted backend whose shapes are not in the table
+  (`tests/roadmap/asm-effects/Backends.lean`). aarch64, LLVM's assembler only:
+  `tests/roadmap/asm-semantics/check-a64.sh` runs every form in every spelling and compares results
+  and flags with those of the decoded instruction; it does not disassemble.
+- Derived from: implied by ASM-07.
+- Sources: [research/A02.md](research/A02.md), `Air2Lean/AsmBackends.lean`,
+  `tests/roadmap/asm-semantics/test_assembler.py`, `docs/upstream/x86_64-stage2-asm-pin-width.md`,
+  `docs/upstream/x86_64-stage2-asm-shared-register.md`.
 
 <a id="asm-09"></a>
 ### ASM-09 — The running CPU has the asm features that the profile lacks

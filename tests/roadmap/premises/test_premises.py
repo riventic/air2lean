@@ -1741,7 +1741,8 @@ class RepositoryTests(unittest.TestCase):
         # A02: the asm blocks of examples/asm are defined over the instruction model, so the
         # theorem rests on the x86_64 half of ASM-07 and on no opaque or instruction hypothesis.
         involutive = self.premises_of("Proofs/Asm/Proofs.lean", "bswap32_involutive")
-        self.assertIn("ASM-07/x86_64", involutive)
+        # The assembler (ASM-08) comes with it.
+        self.assertLessEqual({"ASM-07/x86_64", "ASM-08"}, set(involutive))
         self.assertFalse({"ASM-01", "ASM-02", "TRU-04"} & set(involutive), involutive)
         # A02 phase 5: a memory-region block is a defined string block (ZigLean/Isa/X86String.lean):
         # its region contract (ASM-03, ASM-06) and the instruction model (ASM-07), no opaque.
