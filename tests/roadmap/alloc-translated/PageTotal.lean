@@ -4,8 +4,8 @@ import ZigLean.Sep.Core.Deadline
 /-!
 # The translated `PageAllocator`'s entries end: the total contract (ledger row `conc-call-total`)
 
-Each entry keeps the deadline `stops` (`Zig.ConcM.deadline`): in every run, whatever the other
-threads do at its stops, it returns after at most that many. The statements are those of
+Each entry keeps a deadline (`Zig.ConcM.deadline`; five stops for `alloc`, one for the others): in
+every run, whatever the other threads do at its stops, it returns after at most that many. The statements are those of
 `PageConc.lean` and `PageAlloc.lean` about the same translated functions with a deadline, by the
 same walks. `cvt_total` is `CAllocSpec` of the table with deadlines, and `fallocSpec_total` the
 total contract of the entries in a sequential caller's thread, for `alloc` too.
