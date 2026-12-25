@@ -267,8 +267,10 @@ def load_air(project, directory, limits, zig_version, profile):
         if air.get('zig_version') != zig_version:
             raise Invalid(f'{info["name"]}: AIR zig_version {air.get("zig_version")} differs from export.zig_version')
         if profile and profile.get('name') == 'abi64-le-v1' and air.get('profile') != profile:
-            raise Invalid(f'{info["name"]}: exported AIR profile differs from the manifest profile '
-                          '(the project flags did not produce the declared target/mode)')
+            exported = air.get('profile') or {}
+            fields = sorted(k for k in {*exported, *profile} if exported.get(k) != profile.get(k))
+            raise Invalid(f'{info["name"]}: exported AIR profile differs from the manifest profile in '
+                          f'{", ".join(fields)} (the project flags did not produce the declared target/mode)')
         functions[info['name']] = info
         files[info['name']] = path
     return functions, files
