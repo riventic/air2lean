@@ -36,9 +36,11 @@ export LEAN_PATH="$work/olean:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN
 for mod in Gen Global; do
   python3 -B scripts/lean-deps.py --lean -R "$dir" -o "$work/olean/Detached/$mod.olean" "$dir/Detached/$mod.lean"
 done
+python3 -B scripts/lean-deps.py --lean -R "$dir" "$dir/Detached/Rights.lean"
 python3 -B scripts/lean-deps.py --lean -R "$dir" "$dir/Detached/Witness.lean"
 python3 -B scripts/lean-deps.py --lean -R "$dir" -o "$work/olean/Handles/Gen.olean" "$dir/Handles/Gen.lean"
 python3 -B scripts/lean-deps.py --lean -R "$dir" "$dir/Handles/Witness.lean"
+python3 -B scripts/lean-deps.py --lean -R "$dir" "$dir/Handles/Moved.lean"
 
 # The hand-written run-level witnesses and the synthetic admission/emission test.
 lake env lean "$dir/Runtime.lean"

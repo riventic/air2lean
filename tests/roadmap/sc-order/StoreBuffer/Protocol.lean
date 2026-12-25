@@ -259,14 +259,15 @@ theorem R_join {w : BitVec 32} (h0 : Y 0 = .waits v) (h1 : Y 1 = .fin w) (h : S.
 
 /-- After the join `main` joined every other thread. -/
 theorem Thr.joined (h : Thr Y T) (h0 : Y 0 = .joined v) :
-    ∀ u < T.size, u ≠ 0 → ∃ r, T[u]? = some r ∧ r.spawner = 0 ∧ r.joined = true := by
+    ∀ u < T.size, u ≠ 0 → ∃ r, T[u]? = some r ∧ r.joined = true ∧ r.released = false ∧
+      r.joiner = some 0 := by
   obtain ⟨-, ⟨hs, -, -⟩ | ⟨hs, -, ⟨⟨-, a⟩ | ⟨-, _, a⟩, -⟩ | ⟨h1, -, -⟩⟩⟩ := h
   · intro u hu h; unfold ThreadId at *; omega
   · rcases a with e | e | ⟨_, e⟩ <;> rw [h0] at e <;> cases e
   · rw [h0] at a; cases a
   · intro u hu h
     obtain rfl : u = 1 := by unfold ThreadId at *; omega
-    exact ⟨_, h1, rfl, rfl⟩
+    exact ⟨_, h1, rfl, rfl, rfl⟩
 
 theorem Thr.allConsumed {m : Mem} (h : Thr Y m.threads) (h0 : Y 0 = .joined v) :
     allConsumed m := by
@@ -274,7 +275,7 @@ theorem Thr.allConsumed {m : Mem} (h : Thr Y m.threads) (h0 : Y 0 = .joined v) :
   obtain ⟨u, hu, rfl⟩ := Array.mem_iff_getElem.mp hr
   by_cases e : u = 0
   · subst e; have := h.1; rw [Array.getElem?_eq_getElem hu] at this; rw [Option.some.inj this]
-  · obtain ⟨r, h1, -, h2⟩ := h.joined h0 u hu e
+  · obtain ⟨r, h1, h2, -⟩ := h.joined h0 u hu e
     rw [Array.getElem?_eq_getElem hu] at h1; rw [Option.some.inj h1]; exact h2
 
 end

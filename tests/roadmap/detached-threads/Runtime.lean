@@ -54,6 +54,8 @@ inductive Tgt where
   | sleep (p : Ptr)
   /-- Stores `5` at `p`. -/
   | write (p : Ptr)
+  /-- Stores the address of its own stack local at `p`. -/
+  | publish (p : Ptr)
   /-- Joins the handle `h`. -/
   | join (h : ThreadId)
   /-- Detaches the handle `h`. -/
@@ -105,6 +107,11 @@ def dispatch : Tgt → ConcM Tgt Unit
   | .idle | .drop _ => pure ()
   | .sleep p => do let _ ← ConcM.sync (Tgt := Tgt) (.wait p 0 false); pure ()
   | .write p => mem (store 4 p (5 : BitVec 32))
+  | .publish p => do
+    let x ← mem (allocStack 4 4)
+    mem (store 4 x (5 : BitVec 32))
+    mem (store 8 p x)
+    mem (free x)
   | .join h => join h
   | .detach h => detach h
   | .joinJoiner h => do join (← spawn (.join h))
@@ -194,6 +201,21 @@ theorem stack_read_after_exit : run [0, 0, 1] stackMain = .illegal := by decide 
 
 /-- `main` ends before the reader runs: the run (the process) ends. -/
 theorem stack_main_ends_first : run [0, 0, 0] stackMain = .ok 0 := by decide +kernel
+
+/-- The worker publishes the address of its own local; `main` joins it and reads there (`deref`), or
+reads only the address. -/
+def joinedStack (deref : Bool) : ConcM Tgt Nat := do
+  let p ← mem (allocStack 8 8)
+  join (← spawn (.publish p))
+  let x ← mem (load Ptr 8 p)
+  if deref then let v ← mem (load (BitVec 32) 4 x); pure v.toNat else pure 0
+
+/-- **A joined thread's stack is gone**: the join orders the thread's end before the read, so it is a
+use after free on every schedule, not a race. -/
+theorem joined_stack_illegal : every .illegal (joinedStack true) = true := by decide +kernel
+
+/-- The address alone is `main`'s to read after the join. -/
+theorem joined_stack_address_ok : every (.ok 0) (joinedStack false) = true := by decide +kernel
 
 /-! ## 2. Any holder may consume the handle -/
 

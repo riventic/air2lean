@@ -601,6 +601,32 @@ theorem use_right {γ k : Nat} (hγ : J.γ = some γ)
     show 0 < (rsum r (tokRes γ u (JoinRight.code k))).tok γ u _
     rw [Res.tok_rsum, Res.tok_tokRes]; simp) JoinRight.code_ne, hi', hok', hb, ht⟩
 
+/-- **One token for a thread**: no part holds two rights to join `u`, and none holds a right beside a
+receipt of a join or a detach. (Two parts never do: `FOwned.tok_unique`.) -/
+theorem one_token {γ : Nat} {g g' : GRegion} {F : FAssn} (hγ : J.γ = some γ)
+    (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m)
+    (hp : (F ⋆ (gfrag γ 0 u g ⋆ gfrag γ 0 u g')) r) : False := by
+  obtain ⟨M, hi, -⟩ := hi
+  have ht := live_run hi (by rw [upd_self])
+  have ho := (inv_iff.mp hi).1
+  rw [hγ] at ho
+  obtain ⟨r₁, _, -, rfl, -, r₂, r₃, -, rfl, h2, h3⟩ := hp
+  cases gfrag_iff.mp h2
+  cases gfrag_iff.mp h3
+  have hot := (ScWords.own_live (G := upd G t (rsum r₁ (rsum (tokRes γ u g) (tokRes γ u g')),
+    .run K ks none a gv)) ht).trans (congrArg Prod.fst (upd_self _ _ _))
+  have h1 := (led ho).tok_mem (v := t) (u := u) (g := g) (by
+    rw [hot]; simp only [Res.tok_rsum, Res.tok_tokRes]; simp; omega)
+  have h2 := (led ho).tok_mem (v := t) (u := u) (g := g') (by
+    rw [hot]; simp only [Res.tok_rsum, Res.tok_tokRes]; simp)
+  obtain rfl : g = g' := Option.some.inj (h1.symm.trans h2)
+  obtain ⟨rR, -, -, hh⟩ := (led ho).part ht.1
+  have hh : Holds m _ (rsum rR (rsum rnil (authRes γ M))) := hh
+  rw [← rsum_assoc, hot] at hh
+  have := (hh.tokOk u g).1
+  simp only [Res.tok_rsum, Res.tok_tokRes, ↓reduceIte] at this
+  omega
+
 /-- **A join by the holder of the right** (module doc), whoever spawned `u`: it gets what the name `k`
 stands for, and the receipt. `u`'s level is above the thread's. -/
 theorem wp_join_right {γ k : Nat} {Pa R : FAssn} {b : JoinAt}
