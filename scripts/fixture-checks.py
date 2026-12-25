@@ -301,6 +301,8 @@ def _stage(unit, scratch):
     workspace, temp = scratch / 'workspace', scratch / 'temp'
     workspace.mkdir(parents=True)
     temp.mkdir()
+    # The shared build runs after the staging and creates this in a worktree where nothing was built.
+    (ROOT / '.lake').mkdir(exist_ok=True)
     for entry in ROOT.iterdir():
         (workspace / entry.name).symlink_to(entry)
     for version in unit['toolchains']['patched']:
