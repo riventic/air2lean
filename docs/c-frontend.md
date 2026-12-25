@@ -285,7 +285,7 @@ generated headline: {"lean_ok": 30}
 | int_promotion | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_ctype | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_stdio | ok | ok | ok | ok | ok | rejected | – | CALLEE_EXTERN_UNBOUND×1, PROGRAM_FAILURE×1 | EXT-VARIADIC |
-| libc_stdlib | ok | ok | ok | runtime_error | ok | rejected | – | CALLEE_EXTERN_UNBOUND×4, PROGRAM_FAILURE×4 | NATIVE-DIVERGENCE |
+| libc_stdlib | ok | ok | ok | runtime_error | ok | rejected | – | CALLEE_EXTERN_UNBOUND×3, PROGRAM_FAILURE×3 | NATIVE-DIVERGENCE |
 | libc_string | ok | ok | ok | ok | ok | rejected | – | INSTRUCTION_FAILURE×14 | RT-VECTOR-PTRCAST |
 | linked_list | ok | ok | ok | ok | ok | checked | ok | – | – |
 | loops | ok | ok | ok | ok | ok | checked | ok | – | – |
