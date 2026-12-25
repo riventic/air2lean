@@ -273,8 +273,7 @@ theorem inv_start {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {rM : Res} {old 
   have hx : (G 0).2 = { ph := p₀ } := by rw [hg]; rfl
   have ho : old = 0 := Word.Entry.val_inj hr.2.2.1 (by
     have := hu.facts.gv
-    rw [pn_idle (by dsimp only; rw [hx]; rcases hp with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl)] at this
-    dsimp only at this
+    rw [pn_idle (by rw [hx]; rcases hp with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl)] at this
     rw [hx] at this
     rcases hp with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> exact this)
   have hv := hr.val
@@ -299,7 +298,7 @@ theorem inv_add {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {rM : Res} {old : 
   have hrun : p₀.run = true ∧ p₀.wa = false := by
     rcases hp with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> exact ⟨rfl, rfl⟩
   have hpn : pn (fun u => (G u).2) = 1 - (G p₀.cur).2.fdn := by
-    rw [pn_run (by dsimp only; rw [hx]; exact hrun.1)]; dsimp only; rw [hx]
+    rw [pn_run (by rw [hx]; exact hrun.1)]; rw [hx]
   have hbf : b = !(G p₀.cur).2.ph.fd := by
     have hb' : b = true ↔ 0 < pn (fun u => (G u).2) := hb
     rw [hpn] at hb'
@@ -313,6 +312,7 @@ theorem inv_add {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {rM : Res} {old : 
     dsimp only at this
     rw [hrun.2] at this
     exact this)
+  subst ho
   have hv := hr.val
   obtain ⟨-, hY, -, -, hh, hacq, hq⟩ := hr
   replace hh : WG.hist m' = _ := hh
@@ -329,7 +329,7 @@ theorem inv_add {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {rM : Res} {old : 
     show (if (!(G 1).2.ph.fd) = true then _ else _) = _
     cases (G 1).2.ph.fd <;> rfl
   · have : Gp.newest m' = nw (WG.hist m') := rfl
-    rw [this, hh, nw_push, ho] at hv
+    rw [this, hh, nw_push] at hv
     have hle := pn_le fun u => (G u).2
     rcases (by omega : pn (fun u => (G u).2) = 0 ∨ pn (fun u => (G u).2) = 1) with h | h <;>
       rw [h] at hv ⊢ <;> exact val_of hv (by decide)
@@ -396,7 +396,7 @@ theorem pn_task {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} (hu : 
     · rw [h]; decide
     · revert h; cases (G 0).2.ph <;> decide
   refine ⟨?_, hcr.1, hcr.2.1, hd, hcr.2.2⟩
-  rw [pn_run hcr.2.1]; dsimp only
+  rw [pn_run hcr.2.1]; 
   rw [hcr.1, X.fdn_not hnf]
 
 /-- **After a task's finish** (`sub(2)`): it left the lock for good, and has to set the event iff it
@@ -420,6 +420,7 @@ theorem inv_finish {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} 
     cases hw : (G 0).2.ph.wa <;> rw [hw] at hb
     · exact Bool.eq_false_iff.mpr fun h => absurd (hb.mp h) (by decide)
     · exact hb.mpr rfl
+  subst ho
   have hv := hr.val
   obtain ⟨-, hY, -, -, hh, hacq, hq⟩ := hr
   replace hh : WG.hist m' = _ := hh
@@ -439,7 +440,7 @@ theorem inv_finish {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} 
       | exact VClock.le_merge_left _ _
       | exact VClock.le_merge_right _ _
     · have : Gp.newest m' = nw (WG.hist m') := rfl
-      rw [this, hh, nw_push, ho] at hv
+      rw [this, hh, nw_push] at hv
       cases hw : (G 0).2.ph.wa <;> rw [hw] at hv <;> exact val_of hv (by decide)
   · -- no task finishes during the reset
     rw [upd_ne _ _ (Ne.symm ht0)] at h
@@ -699,10 +700,10 @@ theorem U_spawn {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {k : ThreadId} {rM
   simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hrun
   obtain ⟨-, hm'⟩ := hrun
   have hY : (fun u => (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) u).2) =
-      upd (upd (fun u => (G u).2) k { ph := .lk }) 0 { ph := p₁ } := by rw [upd_snd, upd_snd]
+      upd (upd (fun u => (G u).2) k { ph := .lk }) 0 { ph := p₁ } := by rw [upd_snd, upd_snd]; rfl
   have hk' : (G 0).2.ph = .sm1 ∧ ({ ph := p₁ } : X).ph = .w1 ∧ k = 1 ∨
       (G 0).2.ph = .sm2 ∧ ({ ph := p₁ } : X).ph = .w2 ∧ k = 2 := by rw [hg]; exact hk
-  obtain ⟨hsz, hGk, hsh⟩ := shape_spawn (m' := m') hu.shape hk' (by rw [← hm']; rfl)
+  obtain ⟨hsz, hGk, hsh⟩ := shape_spawn (m' := m') hu.shape hk' (by rw [← hm'])
   have hk0 : k ≠ 0 := by rcases hk with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;> decide
   have ht0 : 0 < m.threads.size := by rw [hsz]; exact Nat.pos_of_ne_zero hk0
   obtain ⟨hclk, hnew⟩ := fork_mem_clocks ht0 hcs hfork
@@ -906,7 +907,7 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     (hu.einv.out_upd (by show (G₁ 0).2.e = _; rw [hX0]) rfl
       (fun h => by have h' : (G₁ 0).2.wk = true := h; rw [hX0] at h'; exact h')
       (.inr fun _ => .inr (hu.facts.zl 0 hlm))) (fun _ => hlm) (fun _ => .inl hlm) hsh
-    (hu.facts.join (by dsimp only; rw [hX0]) rfl (by dsimp only; rw [hX0]) hclk) nofun
+    (hu.facts.join (by rw [hX0]) rfl (by rw [hX0]; rfl) hclk) nofun
     (by rw [upd_self]; nofun)
   exact h k G₁ m' (rsum rM ((L Lo).own G₁ m₁ 1)) hk (by rw [hm']) ⟨rX, hl, hU⟩
 

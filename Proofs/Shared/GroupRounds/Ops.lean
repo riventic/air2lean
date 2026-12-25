@@ -144,7 +144,6 @@ theorem live_main {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m)
       · exact hS h1
       · exact absurd (h1.symm.trans (hu.lg u (by rw [hst]; rfl))) (by decide)
     have := (hu.facts.sto u hst he).1
-    dsimp only at this
     rcases h with h | h <;> rw [h] at this <;> cases this
   · exact main0 hu (by
       have h'' : (G u).2.ph = .rs ∨ (G u).2.ph = .zr := h'
@@ -163,7 +162,7 @@ theorem mayReset {rM : Res} {w : Bool} :
   rintro G m hg ⟨rX, -, hu⟩
   have h0 : (G 0).2.ph = .rs := by rw [hg]; rfl
   exact ⟨⟨.inl h0, fun u hl => live_main hu (.inl h0) hl⟩,
-    hu.facts.nE (by dsimp only; rw [h0]; rfl)⟩
+    hu.facts.nE (by rw [h0]; rfl)⟩
 
 /-- **After the reset `main` can read only the reset's 0** from the group's state. -/
 theorem zr_newest {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m)
@@ -175,12 +174,43 @@ theorem zr_newest {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m)
   obtain rfl : j = (WG.hist m).size - 1 := by omega
   refine Word.Entry.val_inj hb ?_
   have := hu.facts.gv
-  rw [pn_idle (by dsimp only; rw [h0]; rfl)] at this
-  dsimp only at this
+  rw [pn_idle (by rw [h0]; rfl)] at this
   rw [h0] at this
   exact this
 
 /-! ## The group -/
+
+/-- A thread inside an operation keeps its place in the program. -/
+theorem moved_ph {g x : Gh} (h : E.Moved (L Lo) g x) : x.2.ph = g.2.ph := by
+  induction h with
+  | refl => rfl
+  | place _ _ ih => exact ih
+  | lock _ _ _ ih => exact ih
+  | part _ _ ih => exact ih
+
+/-- **`main`'s sleep at the event is no deadlock** while the round's finish is pending: a task that
+ended has finished, a task asleep at a futex waits at none (the mutex: `Fits.noWaits`; the event: only
+`main` waits there), and a task joins no thread. -/
+theorem ewait_live {g : Gh} (hg : g.2.ph.wa = true) : Gp.SleepLive (L Lo) (proto Lo taskOf) 0 g := by
+  intro G₁ m₁ hmv _ _ hi _ hpn _ hall
+  obtain ⟨rX, hL, hu⟩ := hi
+  have hwa : (G₁ 0).2.ph.wa = true := by rw [moved_ph hmv]; exact hg
+  obtain ⟨hsz, htk⟩ := hu.shape.cur_lt hwa
+  have hnf : (G₁ (G₁ 0).2.ph.cur).2.ph.fd = false := Bool.eq_false_iff.mpr fun hf => by
+    have hpn' : 0 < pn (fun u => (G₁ u).2) := hpn
+    rw [pn_run (Ph.wa_run hwa), X.fdn_fd hf] at hpn'
+    exact absurd hpn' (by decide)
+  generalize (G₁ 0).2.ph.cur = c at hsz htk hnf
+  rcases hall c hsz with h | h | h
+  · rw [h.2.1] at hnf; cases hnf
+  · obtain ⟨w, hw, he⟩ := Array.any_eq_true'.mp h
+    have e : w.1 = c := by simpa using he
+    rcases hu.q w hw with hk | hk
+    · exact (fitsL (taskOf := taskOf)).noWaits hL hu hall
+        (Array.any_eq_true'.mpr ⟨w, hw, by simp [hk]⟩)
+    · have hm := (hu.facts.wk w.1 (hu.einv.wx w.1 (.inr (hu.einv.q w hw hk).1))).1
+      rw [e] at hm; exact hu.shape.ne0 htk hm
+  · rcases h.2.1 with h | h <;> rw [h] at htk <;> cases htk
 
 section Group
 
@@ -230,7 +260,8 @@ theorem wp_startMany {p₀ p₁ : Ph} (hp : p₀ = .pre ∧ p₁ = .sm1 ∨ p₀
       (proto Lo taskOf).inv (upd G' 0 (gO rM { ph := p₁ })) m') G m d :=
   wi.startMany_wp fitsG rfl rfl 0 (gO rM { ph := p₀ }) (gO rM { ph := p₁ }) 1
     (by rcases hp with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl)
-    (fun G m _ => Nat.lt_of_le_of_lt (Nat.add_le_add_right (pn_le _) _) (by decide))
+    (fun G m _ => Nat.lt_of_le_of_lt (m := 1 + 1)
+      (Nat.add_le_add_right (pn_le fun u => (upd G 0 (gO rM { ph := p₀ }) u).2) 1) (by decide))
     (fun _ _ _ _ _ hg hu hr => inv_start hp hg hu hr) hgv G m d hi
 
 /-- **A task's `finish`** at `un`: to `fin`, after its `set` if it had to set the event. -/
@@ -247,43 +278,10 @@ theorem wp_finish {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp :
     · exact ⟨hd, hc, c, h⟩
     · exact ⟨hd, hc, c, inv_end h⟩
   · have hst : (G₁ t).2.ph = .st := by rw [hG]; rfl
-    exact (unjoined hu.shape (by dsimp only; rw [hst]; nofun) (by dsimp only; rw [hst]; nofun)).2
+    exact (unjoined hu.shape (by rw [hst]; nofun) (by rw [hst]; nofun)).2
   · have := (pn_task hu (t := t) (by rw [upd_self]; rfl)).1
-    show 0 < pn _
+    show 0 < pn fun u => (upd G₁ t (gO rp { ph := .un }) u).2
     rw [this]; decide
-
-/-- A thread inside an operation keeps its place in the program. -/
-theorem moved_ph {g x : Gh} (h : E.Moved (L Lo) g x) : x.2.ph = g.2.ph := by
-  induction h with
-  | refl => rfl
-  | place _ _ ih => exact ih
-  | lock _ _ _ ih => exact ih
-  | part _ _ ih => exact ih
-
-/-- **`main`'s sleep at the event is no deadlock** while the round's finish is pending: a task that
-ended has finished, a task asleep at a futex waits at none (the mutex: `Fits.noWaits`; the event: only
-`main` waits there), and a task joins no thread. -/
-theorem ewait_live {g : Gh} (hg : g.2.ph.wa = true) : Gp.SleepLive (L Lo) (proto Lo taskOf) 0 g := by
-  intro G₁ m₁ hmv _ _ hi _ hpn _ hall
-  obtain ⟨rX, hL, hu⟩ := hi
-  have hwa : (G₁ 0).2.ph.wa = true := by rw [moved_ph hmv]; exact hg
-  obtain ⟨hsz, htk⟩ := hu.shape.cur_lt hwa
-  have hnf : (G₁ (G₁ 0).2.ph.cur).2.ph.fd = false := Bool.eq_false_iff.mpr fun hf => by
-    have hpn' : 0 < pn (fun u => (G₁ u).2) := hpn
-    rw [pn_run (Ph.wa_run hwa), X.fdn_fd hf] at hpn'
-    exact absurd hpn' (by decide)
-  dsimp only at hsz htk
-  generalize (G₁ 0).2.ph.cur = c at hsz htk hnf
-  rcases hall c hsz with h | h | h
-  · rw [h.2.1] at hnf; cases hnf
-  · obtain ⟨w, hw, he⟩ := Array.any_eq_true'.mp h
-    have e : w.1 = c := by simpa using he
-    rcases hu.q w hw with hk | hk
-    · exact (fitsL (taskOf := taskOf)).noWaits hL hu hall
-        (Array.any_eq_true'.mpr ⟨w, hw, by simp [hk]⟩)
-    · have hm := (hu.facts.wk w.1 (hu.einv.wx w.1 (.inr (hu.einv.q w hw hk).1))).1
-      rw [e] at hm; exact hu.shape.ne0 htk hm
-  · rcases h.2.1 with h | h <;> rw [h] at htk <;> cases htk
 
 /-- **`main`'s first wait**: the first task finished before `main`'s next step. -/
 theorem wp_wait1 {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.Plain)
@@ -293,8 +291,9 @@ theorem wp_wait1 {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.
   WP.mono (fun _ _ _ _ ⟨hd, hc, b, hdn, h⟩ => ⟨hd, hc, b, inv_waited h hdn⟩)
     (wi.wait_wp fitsG rfl rfl 0 (gO rM { ph := .w1 })
       (fun b => gO rM { ph := if b then .e1 else .s1, wk := b }) rfl (fun _ => rfl) rfl rfl rfl nofun
-      (fun _ h => by cases h.1) (fun _ _ _ => by show (upd _ 0 _ 0).2.ph.wa = false; rw [upd_self]; rfl)
-      (fun _ _ _ _ _ _ hg hu hr hb => inv_add (.inl ⟨rfl, rfl⟩) hg hu hr hb) (ewait_live wi hgv rfl)
+      (fun _ h => by cases h.1) (fun G₁ _ _ => by
+        show (upd G₁ 0 (gO rM { ph := .w1 }) 0).2.ph.wa = false; rw [upd_self]; rfl)
+      (fun _ _ _ _ _ _ hg hu hr hb => inv_add (.inl ⟨rfl, rfl⟩) hg hu hr hb) (ewait_live rfl)
       hgv G m d hpl hi nofun)
 
 /-- **`main`'s second wait**, on the group it has reset. -/
@@ -305,8 +304,9 @@ theorem wp_wait2 {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.
   WP.mono (fun _ _ _ _ ⟨hd, hc, b, _, h⟩ => ⟨hd, hc, b, h⟩)
     (wi.wait_wp fitsG rfl rfl 0 (gO rM { ph := .w2 }) (fun b => gO rM { ph := .e2, wk := b }) rfl
       (fun _ => rfl) rfl rfl rfl nofun
-      (fun _ h => by cases h.1) (fun _ _ _ => by show (upd _ 0 _ 0).2.ph.wa = false; rw [upd_self]; rfl)
-      (fun _ _ _ _ _ _ hg hu hr hb => inv_add (.inr ⟨rfl, rfl⟩) hg hu hr hb) (ewait_live wi hgv rfl)
+      (fun _ h => by cases h.1) (fun G₁ _ _ => by
+        show (upd G₁ 0 (gO rM { ph := .w2 }) 0).2.ph.wa = false; rw [upd_self]; rfl)
+      (fun _ _ _ _ _ _ hg hu hr hb => inv_add (.inr ⟨rfl, rfl⟩) hg hu hr hb) (ewait_live rfl)
       hgv G m d hpl hi nofun)
 
 end Group
@@ -325,6 +325,6 @@ theorem wp_isSet {ι : Type} (ei : EventImpl Tgt ι) {p : Ptr} (hp : p = EV.ptr)
   | true =>
     exfalso
     obtain ⟨rX, -, hu⟩ := hi'
-    exact absurd (FEvent.val_eq (ht rfl).1 (hu.facts.zu (by dsimp only; rw [upd_self]; rfl))) (by decide)
+    exact absurd (FEvent.val_eq (ht rfl).1 (hu.facts.zu (by rw [upd_self]; rfl))) (by decide)
 
 end Zig.GroupRounds
