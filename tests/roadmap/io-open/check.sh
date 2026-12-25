@@ -32,9 +32,11 @@ translate() {
 }
 # proofs VERSION MODULE: the proofs over the last translations, with only the standard axioms in
 # every theorem and definition (an instance of a contract is a definition). VX_Y_Z/MODULE.lean
-# replaces MODULE.lean for a version whose code differs.
+# replaces MODULE.lean for a version whose code differs, and a file that was generated again from
+# the version's translation the retained one.
 proofs() {
   local out="$work/$2-$1.txt" source="$here/IoOpen/V${1//./_}/$2.lean" names
+  [ -f "$source" ] || source="$work/retranslated-$1/IoOpen/$2.lean"
   [ -f "$source" ] || source="$here/IoOpen/$2.lean"
   names=$(sed -nE 's/^(theorem|def) ([^ :({[]+).*/\2/p' "$source")
   { cat "$source"; echo
@@ -52,6 +54,9 @@ assert used <= {"propext", "Classical.choice", "Quot.sound"}, text
 PY
   echo "io-open: $2 holds over the $1 translation"
 }
+# The invariant of `writeStreamingAll`'s loop, generated again from the 0.16.0 translation.
+AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py retranslate "$here/IoOpen/IoFileInv.lean" \
+  "$here/air-file/0.16.0" "$work/retranslated-0.16.0"
 # The 0.17.1 round last: its sources stay for the retained comparison and the negatives.
 for version in 0.16.0 0.17.1; do
   translate "$version" air IoSlot ioslot. registry.json
@@ -66,8 +71,8 @@ done
 for module in IoSlot IoFile IoFutex IoPark; do
   cmp "$work/IoOpenRoot/IoOpen/$module.lean" "$here/IoOpen/$module.lean"
 done
-# The invariant of `writeStreamingAll`'s loop is the generator's, byte for byte, without a network
-# (scripts/invgen.py). It is generated from the 0.17.1 translation, and the 0.16.0 round above used it too.
+# The retained invariant is the generator's for the 0.17.1 translation, byte for byte, without a
+# network (scripts/invgen.py).
 AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/IoOpen/IoFileInv.lean"
 # The four primitives with a broken waking operation, and std's stream wrappers with a wrong read-back.
 python3 -B "$here/mutations.py" run "$work/IoOpenRoot"

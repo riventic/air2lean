@@ -8,8 +8,9 @@
 # (tests/roadmap/lakefile.toml), built by Lake with what it imports (scripts/fixtures.py; run it
 # under scripts/build-guard.py). Needs a built translator; runs no compiler. The AIR is
 # exports.json's export, pinned by exports.lock.json (scripts/fixture-exports.py), of Zig 0.14.1,
-# 0.15.2, 0.16.0 and 0.17.1. The retained translation is 0.17.1's; over each other version's, in a
-# check tree, the whole library is built and audited again (README, "Every Zig version"). With
+# 0.15.2, 0.16.0 and 0.17.1, and of a FixedBufferAllocator with permuted fields. The retained
+# translation is 0.17.1's; over each other one, in a check tree, the invariant is generated again and
+# the whole library is built and audited (README, "Every Zig version"). With
 # AIR2LEAN_NATIVE_ZIG (a stock Zig of a supported version), also builds and runs native.zig and
 # compares it with expected.txt.
 set -euo pipefail
@@ -77,8 +78,10 @@ modules=(AllocFba.Client AllocFba.Wrappers AllocFba.Full AllocFba.Threads AllocF
 python3 -B scripts/fixtures.py build AllocFba
 python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
   --declaration AllocFba.Client.client_start
-# The same proof text over the Zig 0.16.0, 0.15.2 and 0.14.1 translations, each in a check tree
-# with it in place of the retained one (scripts/check-tree.py: the tree clones the root build).
+# The same proof text over the Zig 0.16.0, 0.15.2 and 0.14.1 translations, and over the 0.17.1 one of
+# an allocator with permuted fields (permuted/: `buffer` at offset 0, `end_index` at 16), each in a
+# check tree with it and the invariant generated from it in place of the retained ones
+# (scripts/invgen.py retranslate; scripts/check-tree.py: the tree clones the root build).
 # The allocator's entries (`heap_FixedBufferAllocator_*`) translate to the same code in every
 # version; the wrappers before 0.17.1 push no result slot and frame the stack token (Wrappers.lean,
 # "Stack room"). 0.14.1's AIR is of client-0.14.1/client.zig (its `alignedAlloc` API).
@@ -92,22 +95,20 @@ python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}
 # time (`{ bits := 0#6 }`), which `fsym` compares with the rules' `mem_Alignment.«1»` by value.
 proofs=()
 for f in "$here"/AllocFba/*.lean; do
-  if [ "$(basename "$f")" != Gen.lean ]; then proofs+=("$f"); fi
+  case $(basename "$f") in Gen.lean | Inv.lean) ;; *) proofs+=("$f") ;; esac
 done
-for v in 0.16.0 0.15.2 0.14.1; do
+for v in 0.16.0 0.15.2 0.14.1 permuted; do
   tree=$repo_root/.lake/check-tree/alloc-fba-$v
-  translate "$v" "$work/Gen-$v.lean"
-  python3 -B scripts/fixtures.py version-names "$here/AllocFba/Gen.lean" "$work/Gen-$v.lean" \
+  AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py retranslate "$here/AllocFba/Inv.lean" \
+    "$here/air/$v/client-linux" "$work/$v"
+  python3 -B scripts/fixtures.py version-names "$here/AllocFba/Gen.lean" "$work/$v/AllocFba/Gen.lean" \
     "$work/names-$v" "${proofs[@]}"
-  replace=(--replace "$here/AllocFba/Gen.lean=$work/Gen-$v.lean")
+  replace=(--replace "$here/AllocFba/Gen.lean=$work/$v/AllocFba/Gen.lean"
+           --replace "$here/AllocFba/Inv.lean=$work/$v/AllocFba/Inv.lean")
   for f in "$work/names-$v"/*.lean; do
     if [ -e "$f" ]; then replace+=(--replace "$here/AllocFba/$(basename "$f")=$f"); fi
   done
   python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
-  # The invariant is generated again from this version's translation (its record keeps the
-  # retained case's AIR fingerprint), and the unchanged proofs are checked over it.
-  (cd "$tree" && AIR2LEAN_TRANSLATOR=$translator \
-    python3 -B scripts/invgen.py write "$here/AllocFba/Inv.lean")
   # These roots import or are all the audited modules. Literal targets let the shared
   # build select AllocFba without building unrelated fixture libraries.
   (cd "$tree" && 
@@ -116,7 +117,14 @@ for v in 0.16.0 0.15.2 0.14.1; do
       --declaration AllocFba.Client.client_start)
 done
 bash "$here/mutant.sh"
+# Wrong entries get no checking invariant: the generator, run on each mutant, finds none.
+AIR2LEAN_TRANSLATOR=$translator python3 -B tests/roadmap/loop-tactics/invgen_program_mutants.py \
+  "$here/program-mutants.json" "$here/check.sh"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
+  # permuted/ is this Zig's allocator with only its fields permuted.
+  if [ "$("$AIR2LEAN_NATIVE_ZIG" version)" = 0.17.1 ]; then
+    python3 -B "$here/permuted/same.py" "$AIR2LEAN_NATIVE_ZIG"
+  fi
   # Zig 0.14.1 runs native.zig over the client it exports (client-0.14.1/client.zig).
   native=$here/native.zig
   case $("$AIR2LEAN_NATIVE_ZIG" version) in

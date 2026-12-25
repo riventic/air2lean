@@ -5195,9 +5195,26 @@
         {"name": "wrapper-word-forgotten", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
         {"name": "wrapper-give-keeps-count", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
         {"name": "wrapper-counter-unchecked", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
-        {"name": "wrapper-forward-writes", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"}
+        {"name": "wrapper-forward-writes", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "fba-gen-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "fba-gen-alloc-end-unchecked", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "fba-gen-resize-failure-moves-end-index", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "fba-gen-resize-grow-keeps-end-index", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "fba-gen-remap-failure-returns-pointer", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "fba-gen-free-of-any-grant-rewinds", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "fba-gen-reset-past-the-start", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "queue-gen-pop-no-move", "path": "tests/roadmap/queue-adt/program-mutants.json", "category": "other"},
+        {"name": "queue-gen-pop-moves-from-the-third", "path": "tests/roadmap/queue-adt/program-mutants.json", "category": "other"},
+        {"name": "queue-gen-pop-length-kept", "path": "tests/roadmap/queue-adt/program-mutants.json", "category": "other"},
+        {"name": "list-gen-reverse-link-kept", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
+        {"name": "list-gen-reverse-prev-skipped", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
+        {"name": "list-gen-reverse-starts-at-the-head", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
+        {"name": "list-gen-sum-starts-at-one", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
+        {"name": "list-gen-sum-counts-nodes", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
+        {"name": "list-gen-free-node-kept", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
+        {"name": "list-gen-free-before-next", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"}
       ],
-      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc). Each wrong instance of the wrapper family in AllocWrappers/Inv.lean (the limit or the count another word, a limit that the program does not keep, a word forgotten) and each wrong wrapper (a free that does not count off, a count raised unchecked, a word changed) makes AllocWrappers.Spec fail (tests/roadmap/alloc-wrappers/mutant.sh)."
+      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc). Each wrong instance of the wrapper family in AllocWrappers/Inv.lean (the limit or the count another word, a limit that the program does not keep, a word forgotten) and each wrong wrapper (a free that does not count off, a count raised unchecked, a word changed) makes AllocWrappers.Spec fail (tests/roadmap/alloc-wrappers/mutant.sh). Each wrong program (program-mutants.json: the entries of the FixedBufferAllocator, the list functions, the queue's pop) gets no checking invariant when the invariants are generated again from it: the generator writes none, or the unchanged proof fails over what it writes (invgen_program_mutants.py)."
     },
     "I01": {
       "categories": [
