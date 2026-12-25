@@ -1,3 +1,4 @@
+import ZigLean.Bit
 import ZigLean.Mem
 import ZigLean.Endian
 import ZigLean.PackedRepr
@@ -1794,10 +1795,10 @@ def Value.withCount {α : Type} (k : {m : Nat} → BitVec m → Result α) : Val
 `@shlWithOverflow`. -/
 def overflowVal (op : Option ArithOp) (s : Bool) (w : Nat) (a b : Value) : Result (Value × Value) := do
   let x ← a.asInt w
-  let (r, o) ← match op with
+  let p ← match op with
     | some op => do pure (overflowFn op s x (← b.asInt w))
     | none => b.withCount (Zig.shlWithOverflow s x)
-  pure (.int s w r, .int false 1 o)
+  pure (.int s w p.1, .int false 1 p.2)
 
 /-- The panic of a call to a safety-panic handler: Zig's default panic handler and the
 non-generic members of `debug.FullPanic(defaultPanic)`, by exact name. The same classification
@@ -2365,8 +2366,8 @@ def overflowTy? (f : Func) (t : TyId) : Option (Option Nat × Bool × Nat) :=
 def overflowOf (f : Func) (env : Env) (t : TyId) (op : Option ArithOp) (a b : Val) : Result Value :=
   match overflowTy? f t with
   | some (none, s, w) => do
-    let (r, o) ← overflowVal op s w (← operand f env a) (← operand f env b)
-    pure (.ofList [r, o])
+    let p ← overflowVal op s w (← operand f env a) (← operand f env b)
+    pure (.ofList [p.1, p.2])
   | some (some n, s, w) => do
     let xs ← (← operand f env a).lanes n
     let ys ← (← operand f env b).lanes n
@@ -6003,6 +6004,28 @@ theorem checkAddr_one (n : Nat) : Zig.checkAddr 1 false n = pure () := by
 
 theorem ptrOfOptional_some (p : Zig.Ptr) : Zig.ptrOfOptional (some p) = p := rfl
 
+/-! A shift whose count cannot reach the width checks nothing, as the generated `Zig.shl` and
+`Zig.shr`: every `Log2Int` count of a width that is a power of two, and a constant below the width. -/
+
+theorem shiftCountOk_log2 {n m : Nat} (b : BitVec m) (h : 2 ^ m ≤ n) : Zig.shiftCountOk n b = true := by
+  simp [Zig.shiftCountOk, Nat.lt_of_lt_of_le b.isLt h]
+
+theorem shlChk_log2 {n m : Nat} (a : BitVec n) (b : BitVec m) (h : 2 ^ m ≤ n) :
+    Zig.shlChk a b = pure (Zig.shl a b) := by
+  simp [Zig.shlChk, shiftCountOk_log2 b h]
+
+theorem shrChk_log2 {n m : Nat} (s : Bool) (a : BitVec n) (b : BitVec m) (h : 2 ^ m ≤ n) :
+    Zig.shrChk s a b = pure (Zig.shr s a b) := by
+  simp [Zig.shrChk, shiftCountOk_log2 b h]
+
+theorem shlChk_const {n m : Nat} (a : BitVec n) (k : Nat) (h : k % 2 ^ m < n) :
+    Zig.shlChk a (BitVec.ofNat m k) = pure (Zig.shl a (BitVec.ofNat m k)) := by
+  simp [Zig.shlChk, Zig.shiftCountOk, h]
+
+theorem shrChk_const {n m : Nat} (s : Bool) (a : BitVec n) (k : Nat) (h : k % 2 ^ m < n) :
+    Zig.shrChk s a (BitVec.ofNat m k) = pure (Zig.shr s a (BitVec.ofNat m k)) := by
+  simp [Zig.shrChk, Zig.shiftCountOk, h]
+
 /-! `execInst` binds what a `store` did (`Env.hold`) and then runs the rest of the body under that
 binder. `simp` normalizes such a rest once with the bound value unknown and again when it is known,
 so a body with `n` stores costs `2 ^ n`. `execInst_store` states the same step with the rest under no
@@ -6057,7 +6080,9 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Value.errGetErr_ok Value.errGetErr_err Value.errWrap_name Env.set Value.asInt Value.asBool ofOpt_some ofOpt_none ofExcept_ok
   ofExcept_error optIsSome_ofOpt optIsSome_ofOptPtr optIsSome_ofOptSlice optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept Zig.isNonErr
   isErr_ok isErr_error unwrapPayload_ok unwrapPayload_error unwrapErr_ok unwrapErr_error optPayload_some
-  optPayload_none arithFn divFn cmpFn bitFn countFn permuteFn overflowFn overflowVal overflowOf overflowTy? liftR litBV Exit.again
+  optPayload_none arithFn divFn cmpFn bitFn countFn permuteFn shiftFn Value.withCount
+  overflowFn overflowVal overflowOf overflowTy? shlChk_log2 shrChk_log2 shlChk_const shrChk_const
+  liftR litBV Exit.again
   bind_ite map_ite run_ite' throw_bind map_throw run_throw run_throwMM run_throwMem Zig.call liftMem free_nil
   Array.toList List.mapM_cons List.mapM_nil List.getElem?_toArray Option.getD_some
   List.getElem_cons_zero StateT.run'_eq StateT.run_bind StateT.run_pure StateT.run_map

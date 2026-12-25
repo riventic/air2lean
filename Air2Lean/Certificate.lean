@@ -97,6 +97,10 @@ def divOp : DivOp → String
   | .divTrunc => ".divTrunc" | .divFloor => ".divFloor" | .divExact => ".divExact"
   | .rem => ".rem" | .mod => ".mod" | .divCeil => ".divCeil"
 def bitOp : BitOp → String | .and => ".and" | .or => ".or" | .xor => ".xor"
+def shiftOp : ShiftOp → String
+  | .shl => ".shl" | .shr => ".shr" | .shlSat => ".shlSat" | .shlExact => ".shlExact" | .shrExact => ".shrExact"
+def countOp : BitCountOp → String | .clz => ".clz" | .ctz => ".ctz" | .popcount => ".popcount"
+def permuteOp : BitPermuteOp → String | .byteSwap => ".byteSwap" | .bitReverse => ".bitReverse"
 def cmpOp : CmpOp → String
   | .lt => ".lt" | .le => ".le" | .eq => ".eq" | .ne => ".ne" | .ge => ".ge" | .gt => ".gt"
 
@@ -116,6 +120,12 @@ partial def printOp : Op → Option String
   | .div o a b => some s!"(.div {divOp o} {printVal a} {printVal b})"
   | .minMax mx a b => some s!"(.minMax {bool mx} {printVal a} {printVal b})"
   | .bit o a b => some s!"(.bit {bitOp o} {printVal a} {printVal b})"
+  | .shift o a b => some s!"(.shift {shiftOp o} {printVal a} {printVal b})"
+  | .countBits o a => some s!"(.countBits {countOp o} {printVal a})"
+  | .permuteBits o a => some s!"(.permuteBits {permuteOp o} {printVal a})"
+  | .abs a => some s!"(.abs {printVal a})"
+  | .withOverflow o a b => some s!"(.withOverflow {arithOp o} {printVal a} {printVal b})"
+  | .shlWithOverflow a b => some s!"(.shlWithOverflow {printVal a} {printVal b})"
   | .not a => some s!"(.not {printVal a})"
   | .cmp o a b => some s!"(.cmp {cmpOp o} {printVal a} {printVal b})"
   | .boolAnd a b => some s!"(.boolAnd {printVal a} {printVal b})"
@@ -592,6 +602,25 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
   match i.op with
   | .arg _ | .line _ | .dbg .. | .unreach | .trap | .block _ => pure ()
   | .arith _ _ a b | .div _ a b | .minMax _ a b | .bit _ a b => do intRes; vals [a, b]
+  | .shift op a b => do
+    intRes
+    vals [a, b]
+    -- Without a count check on either side (`Sem.shlChk_log2`, `Sem.shlChk_const`): the emitted code
+    -- of any other shift checks its count or not by a path condition (`FCtx.shiftCountGuarded`).
+    if op matches .shl | .shr then
+      let some (.int _ w) := f.types[i.ty]? | intRes
+      let inRange := match b with
+        | .int _ k => 0 ≤ k && k < w
+        | _ => w != 0 && w &&& (w - 1) == 0
+      unless inRange do throw s!"inst {i.id}: a shift whose count can reach the width"
+  | .countBits _ a | .permuteBits _ a | .abs a => do
+    intRes
+    vals [a]
+    unless typed (isIntTy f) a do throw s!"inst {i.id}: a bit operation on a value that is no integer"
+  | .withOverflow _ a b | .shlWithOverflow a b => do
+    vals [a, b]
+    unless (Sem.overflowTy? f i.ty).any (·.1.isNone) do
+      throw s!"inst {i.id}: an overflow builtin on vectors"
   | .cmp _ a b => do
     unless (!(a matches .bool _) && typed (isIntTy f) a) || ((ptrOf a).isSome && (ptrOf b).isSome) do
       throw s!"inst {i.id}: a comparison of non-integers"
@@ -668,7 +697,9 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
   -- Structs as values (`Value.aggCons`): a field, and a struct of its fields.
   | .structFieldVal a _ => do
     vals [a]
-    unless typed (isStruct f) a do throw s!"inst {i.id}: a field of a value that is no struct of the fragment"
+    -- A struct, or the pair of an overflow builtin.
+    unless typed (fun t => isStruct f t || (Sem.overflowTy? f t).any (·.1.isNone)) a do
+      throw s!"inst {i.id}: a field of a value that is no struct of the fragment"
   | .aggregateInit elems => do
     vals elems.toList
     unless isStruct f i.ty do captured i.ty
