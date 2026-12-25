@@ -557,7 +557,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   against the state's value evaluated to its head constructor within a budget (two stores'
   `([a, b].set 0 x).set (1#64).toNat y`: `?w₀ := x`, `?w₁ := y`; not a number, which is the
   solver's), and the match is proved (`matchArgs`, `proveEq`; regression
-  `tests/roadmap/sep-auto/SepAuto/AtomArgs.lean`). An atom of `Q` stuck on an unknown of a
+  `tests/roadmap/sep-auto/SepAuto/AtomArgs.lean`). The items `#v[a, b][i]` and `[a, b][i]` (a
+  literal vector's or array's, which the program's normal form reads as the list's) have one head at two
+  types; a value whose arguments do not match and whose head an equation of `fsym_arith` rewrites is
+  compared in that set's normal form (`headNorm?`; same regression, which also has the atoms next to
+  one matched up to an equation: dropped or framed though a bound of the match is still unknown). An atom of `Q` stuck on an unknown of a
   recursive type that the state's atoms do not assign (`lseg X (some p) none ?ys`: the list a
   repetition folds a node into, or the empty prefix at a loop's entry) is tried at each
   constructor (`?ys := []`, `?ys := ?z :: ?ys'`), each with the whole plan, the first that closes
