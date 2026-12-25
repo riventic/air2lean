@@ -1,9 +1,7 @@
 import ZigLean.Sep.Std.ThreadEvent
-import ZigLean.Sep.Std.ThreadDeadline
+import ZigLean.Sep.Std.ThreadDeadlinePart
 import ZigLean.Sep.Sync.EventTimed
 import ZigLean.Sep.Sync.IoFutexTimed
-import ZigLean.Sep.Sync.LockSteps
-import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # `Thread.ResetEvent.timedWait` (`EventTimedImpl`), once for every program
@@ -89,7 +87,7 @@ structure ThreadEventTimedCode (Tgt : Type) (env : Os.Env) extends ThreadEventCo
 
 namespace ThreadEventTimedCode
 
-open ThreadEventCode ThreadDeadline
+open ThreadEventCode ThreadDeadline ThreadDeadlineCode
 
 variable {Tgt : Type} {env : Os.Env} (X : ThreadEventTimedCode Tgt env) {V : Clock → Int → Prop}
 
@@ -98,131 +96,26 @@ variable {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {t : ThreadId} {g : γ} {rF : Res}
   {ns : BitVec 64} {s : Nat} {q : Ptr}
 
-/-- The state of the clock of the code's timer. -/
-abbrev Clk (V : Clock → Int → Prop) : FAssn := clockIn env V X.TM.clock
-
-/-- The waiter's part `r` while it waits: the deadline block `q` with a timer that started at `s`, the
-clock's state, and the rest `rF`. -/
-def Dl (V : Clock → Int → Prop) (rF : Res) (ns : BitVec 64) (s : Nat) (q : Ptr) (r : Res) : Prop :=
-  ∃ p, Reading V X.TM.clock p ∧ s ≤ p ∧
-    TPart (X.Clk V) rF q (bytes ns (Timer.bytes s p)) r
-
-theorem clk_plain {K : FAssn} (hF : rF.Plain) {r : Res} (h : (K ⋆ (· = rF)) r) : r.Plain := by
-  obtain ⟨r₁, r₂, -, rfl, -, rfl⟩ := h
-  exact hF.rsum_right _
-
-theorem Dl.plain (hF : rF.Plain) {r : Res} (h : X.Dl V rF ns s q r) : r.Plain :=
-  let ⟨_, _, _, h⟩ := h
-  SPart.plain (fun _ _ => clk_plain hF) h
-
-/-- `Deadline.init(ns)` by the waiter, next to its block. -/
-theorem init_part (hv : env.Valid) (hF : rF.Plain) {bs : Array Byte} :
-    CTriple (TPart (X.Clk V) rF q bs) (X.dinit (some ns)) (fun b r => ∃ s,
-      Reading V X.TM.clock s ∧ b = bytes ns (Timer.bytes s s) ∧ TPart (X.Clk V) rF q bs r) := by
-  obtain ⟨k, hk, hkok⟩ := X.dinit_some
-  rw [hk]
-  refine (X.TM.start_part hv hF).bind fun x => ?_
-  refine CTriple.pre (P := FAssn.ex fun t => FAssn.ex fun s => ⟪x = .ok t ∧ Reading V X.TM.clock s ∧
-    Enc.encode t = Timer.bytes s s⟫ ⋆ TPart (X.Clk V) rF q bs) ?_
-    fun r ⟨t, s, h1, h2, h3, h4⟩ => ⟨t, s, sep_lift.mpr ⟨⟨h1, h2, h3⟩, h4⟩⟩
-  refine CTriple.ex fun t => CTriple.ex fun s => CTriple.lift fun ⟨hx, hs, ht⟩ => ?_
-  subst hx
-  rw [hkok, ht, bytes_eq (by simp) (Timer.bytes_size _ _)]
-  exact .ret' _ fun r h => ⟨s, hs, rfl, h⟩
-
-/-- `Thread.Futex.timedWait(word, waiting, ns)` by a waiter at `w1` whose part `r` admits the `timespec`
-block: it goes on at `w1` with `error.Timeout` or nothing. -/
-theorem futexTimedWait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
-    (hgo : L.ph g = .out) {r : Res} (hpre : stackPre 24 t r) {G : ThreadId → γ} {m : Mem} {n : Nat}
-    (hc : m.current = t) (hi : P.inv (upd G t (gD L E g .w1 r)) m)
-    {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, k < n → ∀ x G₁ m', x = .ok () ∨ x = .error "Timeout" → m'.current = t →
-      P.inv (upd G₁ t (gD L E g .w1 r)) m' → Q x G₁ m' k) :
-    P.WP t (X.TF.timedWait E.W.ptr 1 ns) Q G m n := by
-  have hgo' : ∀ r', L.ph (gD L E g .w1 r') = .out := fun _ => by rw [gD_lph hE]; exact hgo
-  refine X.TF.timedWait_wp hE hcost (g₁ := gD L E g .w1 r) (g₂ := gD L E g .w1 r)
-    (by rw [hgo']; decide) (by rw [hgo']; decide) hpre (fun hi => hE.wordWordAt (hE.wRest rfl) hi)
-    (fun {G m n r Q} hc hi h => ?_) (fun {σ s G m n r Q} hc hi h => ?_) hc (by rwa [gD_setPart])
-    (fun k hk x G₁ m' hx hc' hi' => h k hk x G₁ m' hx hc' (by rwa [gD_setPart] at hi'))
-  · rw [gD_setPart] at hi
-    exact FEvent.wp_osWaitTimed hE rfl (gD_ph hE) (hgo' _) hc hi
-      (fun d hd w G₁ m' hc' hi' => h d hd w G₁ m' hc' (by rwa [gD_setPart])) hcost
-  · rw [gD_setPart] at hi
-    exact FEvent.wp_loadStay hE (gD_ph hE) (hgo' _) hi
-      (fun d hd w G₁ m' hc' hi' => h d hd w G₁ m' hc' (by rwa [gD_setPart])) hcost
-
-/-- **`Deadline.wait` with a timeout** by a waiter at `w1` with its deadline block: the read of the timer
-on the waiter's own part, then `Thread.Futex.timedWait` with whatever is left. It goes on at `w1` with
-`error.Timeout` or nothing. -/
+/-- **`Deadline.wait` with a timeout** by a waiter at `w1` with its deadline block
+(`ThreadDeadlineCode.dwait_wp`): it goes on at `w1` with `error.Timeout` or nothing. -/
 theorem dwait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
     (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) (hgo : L.ph g = .out)
     (hs : Reading V X.TM.clock s) (r : Res) (G : ThreadId → γ) (m : Mem) (n : Nat)
     (hdl : X.Dl V rF ns s q r) (hc : m.current = t) (hi : P.inv (upd G t (gD L E g .w1 r)) m) :
     P.WP t (X.dwait q E.W.ptr 1) (fun x G' m' d' => (x = .ok () ∨ x = .error "Timeout") ∧ d' < n ∧
       m'.current = t ∧ ∃ r', X.Dl V rF ns s q r' ∧ P.inv (upd G' t (gD L E g .w1 r')) m') G m n := by
-  obtain ⟨p, hp, hsp, hpart⟩ := hdl
-  obtain ⟨kN, k, fin, hdw, hk, hfin⟩ := X.dwait_some
   have hgo' : ∀ r', L.ph (gD L E g .w1 r') = .out := fun _ => by rw [gD_lph hE]; exact hgo
-  obtain ⟨left, hk'⟩ : ∃ left : Ptr → BitVec 32 → BitVec 64 → BitVec 64 → BitVec 64,
-      ∀ p e d v, k p e d v = callC (X.TF.timedWait p e (left p e d v)) >>= fun z => pure (X.dret z) :=
-    ⟨fun p e d v => (hk p e d v).choose, fun p e d v => (hk p e d v).choose_spec⟩
-  -- the read of the timer
-  have hread : ∀ {G : ThreadId → γ} {m : Mem} {d : Nat} {r : Res}
-      {Q : BitVec 64 → (ThreadId → γ) → Mem → Nat → Prop},
-      TPart (X.Clk V) rF q (bytes ns (Timer.bytes s p)) r → m.current = t →
-      P.inv (upd G t (gD L E g .w1 r)) m →
-      (∀ a G₁ m₁ r₁ d₁, d₁ ≤ d → X.Dl V rF ns s q r₁ → m₁.current = t →
-        P.inv (upd G₁ t (gD L E g .w1 r₁)) m₁ → Q a G₁ m₁ d₁) →
-      P.WP t (X.TM.read (q.add 16)) Q G m d := fun hr hc hi h =>
-    hE.wp_callPart hcost (X.TM.read_part hv hV hF hs hp hsp) hi hc (by rw [hgo']; decide)
-      (by rw [gD_part]; exact hr) fun a G₁ m₁ r₁ d₁ hd ⟨v, hv, hsv, hr₁⟩ hc₁ hi₁ =>
-        h a G₁ m₁ r₁ d₁ hd ⟨v, hv, hsv, hr₁⟩ hc₁ (by rwa [gD_setPart] at hi₁)
-  -- the wait with what is left; the `timespec`'s block is admitted by the part's plain mode
-  have hwait : ∀ {G : ThreadId → γ} {m : Mem} {d : Nat} {r : Res} {ns' : BitVec 64}
-      {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop},
-      X.Dl V rF ns s q r → m.current = t → P.inv (upd G t (gD L E g .w1 r)) m →
-      (∀ k, k < d → ∀ x G₁ m', x = .ok () ∨ x = .error "Timeout" → m'.current = t →
-        P.inv (upd G₁ t (gD L E g .w1 r)) m' → Q x G₁ m' k) →
-      P.WP t (X.TF.timedWait E.W.ptr 1 ns') Q G m d := fun hr hc hi h =>
-    X.futexTimedWait_wp hE hcost hgo (.inl (Dl.plain X hF hr)) hc hi h
-  rw [hdw]
-  fsym [FEvent.wp_liftPart hE (g := gD L E g .w1 r) (t := t) (hgo := hgo' r) (hi := hi) (hc := hc)
-      (htt := load_timeout (d := ns) (Timer.bytes_size s p))
-      (hp := by simpa only [gD_part] using hpart) (hret := .inl (.inr hcost)),
-    FEvent.wp_liftPart hE (g := gD L E g .w1 _) (t := t) (hgo := hgo' _)
-      (htt := SPart.project (P := fun _ => X.Clk V ⋆ (· = rF)) (q := q) (k := 16)
-        (bs := bytes ns (Timer.bytes s p)) (by rw [bytes_size (Timer.bytes_size _ _)]; decide)
-        (by rw [bytes_size (Timer.bytes_size _ _)]; decide)) (hret := .inl (.inr hcost)),
-    hread, hk', hwait, gD_ph hE, gD_lph hE, gD_part, gD_setPart, hfin]
-
-/-! ## The deadline block's steps on the waiter's part -/
-
-/-- The block's `allocStack`: the part is the clock's state `rR` next to `rF`. -/
-theorem alloc_part (hF : rF.Plain) {rR : Res} (hK : X.Clk V rR) (hd : FHeap.Disjoint rR.heap rF.heap) :
-    FTTriple (· = rsum rR rF) (allocStack 48 8)
-      (fun q => TPart (X.Clk V) rF q (Array.replicate 48 .undef)) :=
-  (SPart.alloc (rsum rR rF) (hF.rsum_right _) (by decide) (by decide)).post fun q r h => by
-    obtain ⟨A, b, hq, h0, hA, r₁, r₂, hd', rfl, hb, rfl⟩ := h.get
-    exact SPart.of hq h0 hA ⟨r₁, _, hd', rfl, hb, rR, rF, hd, rfl, hK, rfl⟩
-
-/-- The deadline block `q` with any bytes, next to the clock's state and `rF`: what `waitUntilSet` frees. -/
-def Bl (V : Clock → Int → Prop) (rF : Res) (q : Ptr) (r : Res) : Prop :=
-  ∃ bs : Array Byte, bs.size = 48 ∧ TPart (X.Clk V) rF q bs r
-
-theorem Dl.bl {r : Res} (h : X.Dl V rF ns s q r) : X.Bl V rF q r :=
-  let ⟨_, _, _, h⟩ := h
-  ⟨_, bytes_size (Timer.bytes_size _ _), h⟩
-
-/-- The block's `free`: the clock's state next to `rF` again. -/
-theorem free_part : FTTriple (X.Bl V rF q) (free q) (fun _ => X.Clk V ⋆ (· = rF)) :=
-  fun m r rF' hh ⟨_, hbs, hp⟩ hc ho => by
-    obtain ⟨b, r₀, h₀, hp⟩ := fix hp
-    exact ((SPart.free (by decide) hbs).post fun _ r h => by rw [h]; exact h₀) m r rF' hh hp hc ho
-
-/-- The block right after `Deadline.init`: both readings of the timer are `s`. -/
-theorem Dl.init {r : Res} (hs : Reading V X.TM.clock s)
-    (h : TPart (X.Clk V) rF q (bytes ns (Timer.bytes s s)) r) : X.Dl V rF ns s q r :=
-  ⟨s, hs, Nat.le_refl s, h⟩
+  have hl : L.ph (gD L E g .w1 r) ≠ .gone := by rw [hgo']; decide
+  have h := X.toThreadDeadlineCode.dwait_wp (g₁ := gD L E g .w1 r) (g₂ := gD L E g .w1 r) (e := 1) hE
+    hcost hv hV hF hl hl hs (fun hi => hE.wordWordAt (hE.wRest rfl) hi) (fun {G m n r Q} hc hi h => ?_)
+    (fun {σ s G m n r Q} hc hi h => ?_) r G m n hdl hc (by rwa [gD_setPart])
+  · simpa only [gD_setPart] using h
+  · rw [gD_setPart] at hi
+    exact FEvent.wp_osWaitTimed hE rfl (gD_ph hE) (hgo' _) hc hi
+      (fun d hd w G₁ m' hc' hi' => h d hd w G₁ m' hc' (by rwa [gD_setPart])) hcost
+  · rw [gD_setPart] at hi
+    exact FEvent.wp_loadStay hE (gD_ph hE) (hgo' _) hi
+      (fun d hd w G₁ m' hc' hi' => h d hd w G₁ m' hc' (by rwa [gD_setPart])) hcost
 
 /-- `Deadline.init(ns)` by a waiter with its deadline block. -/
 theorem dinit_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
@@ -267,7 +160,7 @@ theorem twus_body (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : 
         (d' < d ∨ d' = d ∧ (fun _ => 0) x.2 < (fun (_ : X.σ) => 0) z)
       else X.twusPost V rF ns s P L E t g q D x G' m' d') G m d := by
   obtain ⟨kd, hb, hkd, hke⟩ := X.body_eq
-  have hu : ∀ {r}, X.Dl V rF ns s q r → 0 < r.gh.ac.frag .unmetered := fun h => (Dl.plain X hF h).2
+  have hu : ∀ {r}, X.Dl V rF ns s q r → 0 < r.gh.ac.frag .unmetered := fun h => (Dl.plain hF h).2
   rw [hb, wusBodyOf]
   fsym [hE.wp_tick_unmetered (g := gD L E g .w1 _) (t := t), hu,
     X.dwait_wp hE hcost hv hV hF hgo hs,
@@ -286,12 +179,6 @@ theorem leave_part (hE : L.Fits (E.prim L) P U ok) (hgo : L.ph g = .out) {G : Th
     {r : Res} (h : P.inv (upd G t (gD L E g .w1 r)) m) : P.inv (upd G t (gD L E g .out r)) m := by
   have := hE.leaveWait (gD_ph hE) (by rw [gD_lph hE]; exact hgo) h
   rwa [gD_set hE] at this
-
-/-- The store of `Deadline.init`'s bytes in the fresh block. -/
-theorem store_part : FTTriple (TPart (X.Clk V) rF q (Array.replicate 48 .undef))
-    (storeBytes q 8 (bytes ns (Timer.bytes s s)))
-    (fun _ => TPart (X.Clk V) rF q (bytes ns (Timer.bytes s s))) :=
-  SPart.storeBytes_all (by decide) (by simp) (bytes_size (Timer.bytes_size _ _)) (Nat.dvd_refl 8)
 
 /-- `waitUntilSet` after its `cmpxchg` by a waiter that is out already (it read `is_set`). -/
 theorem twusTail_out {kl : X.E → CM Tgt X.σ X.E} {z : X.σ}
@@ -361,7 +248,7 @@ theorem twusTail_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv 
   · exact X.twusTail_out hz
       (h _ _ _ _ _ _ (Nat.le_refl d) (.inl ⟨rfl, hset, hsy⟩) ⟨_, by simp, hr⟩ hc hi)
   · exact X.twusTail_wait hE hcost hv hV hF hgo hkl hkr hz hq hr hc hi
-      fun x z' G₁ m₁ s r₁ d₁ hd hx hr₁ hc₁ hi₁ => h x z' G₁ m₁ r₁ d₁ hd hx (Dl.bl X hr₁) hc₁ hi₁
+      fun x z' G₁ m₁ s r₁ d₁ hd hx hr₁ hc₁ hi₁ => h x z' G₁ m₁ r₁ d₁ hd hx (Dl.bl hr₁) hc₁ hi₁
 
 /-- The `free` of the deadline block by a waiter that is out: what the wait returns stays true. -/
 theorem twusFree_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hgx : E.ph g = .out)
