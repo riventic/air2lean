@@ -22,15 +22,24 @@ variable {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Array Byte}
   fsym
 
 /-- `filler.fill` writes the bytes of the slice. -/
-@[fsym] theorem fillSlice_region {w : PtrWidth} {s : SliceAt w} {v : BitVec 8}
+theorem fillSlice_region {w : PtrWidth} {s : SliceAt w} {v : BitVec 8}
     (hn : s.len.toNat = bs.size) :
     FTotalTriple (up (regionIn s.ptr A S K a bs)) (FillModel.fillSlice w (s, v))
       (fun _ => up (regionIn s.ptr A S K a (memsetBytes s.len.toNat (some v)))) := by
   unfold FillModel.fillSlice
   fsym
 
--- A slice of generated code is a `Slice32` or a `Slice`: its pointer and length are the fields.
-attribute [local fsym_norm, local fsym_arith] SliceAt.ptr SliceAt.len
+/-- `fillSlice_region` at the slice type of a 32-bit target. -/
+@[fsym] theorem fillSlice_w32 {s : Slice32} {v : BitVec 8} (hn : s.len.toNat = bs.size) :
+    FTotalTriple (up (regionIn s.ptr A S K a bs)) (FillModel.fillSlice .w32 (s, v))
+      (fun _ => up (regionIn s.ptr A S K a (memsetBytes s.len.toNat (some v)))) :=
+  fillSlice_region (w := .w32) hn
+
+/-- `fillSlice_region` at the slice type of a 64-bit target. -/
+@[fsym] theorem fillSlice_w64 {s : Slice} {v : BitVec 8} (hn : s.len.toNat = bs.size) :
+    FTotalTriple (up (regionIn s.ptr A S K a bs)) (FillModel.fillSlice .w64 (s, v))
+      (fun _ => up (regionIn s.ptr A S K a (memsetBytes s.len.toNat (some v)))) :=
+  fillSlice_region (w := .w64) hn
 
 /-- `clearTail` keeps the first `keep` bytes, clears the others and returns how many it cleared. -/
 theorem clearTail_spec (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
