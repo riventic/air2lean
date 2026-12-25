@@ -459,7 +459,7 @@ structure Bk where
   L : Expr
   thr : Bool := false
   err : Bool := false
-  deriving Inhabited
+  deriving Inhabited, BEq
 
 /-- Partial correctness: partial (`FTriple`, `FTTriple`) rules apply too. -/
 def Bk.part (B : Bk) : Bool :=
@@ -780,6 +780,7 @@ structure JoinPath where
   fuel : Nat
   substs : Std.HashMap FVarId Expr
   boundary : Option RecBoundary
+  deriving Inhabited
 
 /-- The join in progress `id`, with the paths that reached its end. -/
 structure JoinFrame where
@@ -9957,6 +9958,7 @@ structure PathView where
   ats : Array Expr
   c : Expr
   Q : Expr
+  deriving Inhabited
 
 /-- A term of the path in the outer language. -/
 def PathView.conv (v : PathView) (e : Expr) : Expr := e.replaceFVars v.from' v.to
@@ -10304,12 +10306,11 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
 where
   /-- The case `i` of the `k + 1` cases of a disjunction nested to the right. -/
   proveCase (φ : Expr) (i k : Nat) (ws : List Expr) : MetaM Expr := do
+    let (a, b) := (φ.appFn!.appArg!, φ.appArg!)
     match i, k with
     | _, 0 => provePathCase φ ws
-    | 0, _ => return mkApp3 (mkConst ``Or.inl) (φ.appFn!.appArg!) φ.appArg!
-        (← provePathCase φ.appFn!.appArg! ws)
-    | i + 1, k + 1 => return mkApp3 (mkConst ``Or.inr) (φ.appFn!.appArg!) φ.appArg!
-        (← proveCase φ.appArg! i k ws)
+    | 0, _ => mkApp3 (mkConst ``Or.inl) a b <$> provePathCase a ws
+    | i + 1, k + 1 => mkApp3 (mkConst ``Or.inr) a b <$> proveCase b i k ws
 
 /-- The paths in groups that may join: the same program and post up to values, atoms that match
 (`matchAtoms`), the same place in a recursive group. The paths of one group are in their order. -/
@@ -10336,7 +10337,7 @@ def joinGroups (outer : LocalContext) (xs : Array Expr) (vs : Array PathView) : 
 
 /-- The goal `g` in each case of what joined paths know, the hypothesis `h : Paths …`, split into the
 facts; the cases that the context refutes are closed. -/
-def openPaths (g : MVarId) (h : FVarId) : TacticM (List MVarId) := do
+partial def openPaths (g : MVarId) (h : FVarId) : TacticM (List MVarId) := do
   let #[s] ← g.cases h | throwError "fsym: Paths"
   let rec go (g : MVarId) (h : FVarId) : TacticM (List MVarId) := g.withContext do
     if (← instantiateMVars (← h.getType)).isAppOfArity ``Or 2 then
@@ -10508,7 +10509,7 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   let mut todo : Array (MVarId × JoinPath) := #[]
   let mut stmts : Array (Expr × MVarId) := #[]
   let mut joined : Array (JoinGoal × Nat) := #[]
-  let vs ← if paths.size < 2 then pure #[] else paths.filterMapM (pathView? Φ.mvarId! outer xs)
+  let vs ← if paths.size < 2 then pure #[] else paths.filterMapM fun p => do pathView? Φ.mvarId! outer xs p
   let groups ← if vs.size == paths.size then joinGroups outer xs vs else pure #[]
   for group in groups do
     if group.size ≥ 2 then
@@ -10520,7 +10521,7 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
           joined := joined.push (J, stmts.size)
           stmts := stmts.push (J.stmt, k.mvarId!)
           let p := group[0]!.path
-          todo := todo.push (k', { p with substs, fuel := group.foldl (fun n v => min n v.path.fuel) p.fuel })
+          todo := todo.push (k', { p with substs, fuel := group.foldl (init := p.fuel) fun n v => Nat.min n v.path.fuel })
           continue
         trace[fsym] "join {id}: {group.size} paths have no common state"
     for v in group do todo := todo.push (v.path.goal, v.path)
