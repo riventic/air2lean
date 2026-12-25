@@ -1,0 +1,51 @@
+[
+  {
+    "name": "fold-other-step",
+    "def": "fnv.loop7.inv",
+    "old": "y ^^^ BitVec",
+    "new": "y &&& BitVec",
+    "in": ["fnv_total"]
+  },
+  {
+    "name": "fold-index-bound-strict",
+    "def": "fnv.loop7.inv",
+    "old": "i5.toNat ≤ p0.size",
+    "new": "i5.toNat < p0.size",
+    "in": ["fnv_total"]
+  },
+  {
+    "name": "fold-untied",
+    "def": "horner.loop8.inv",
+    "old": "s.local4.toNat s.y",
+    "new": "s.local4.toNat (Zig.Float.ofBits 0#32)",
+    "in": ["horner_total"]
+  },
+  {
+    "name": "fold-counter-off",
+    "def": "mix.loop7.inv",
+    "old": "BitVec.ofNat (64 : Nat) u",
+    "new": "BitVec.ofNat (64 : Nat) (u + 1)",
+    "in": ["mix_total"]
+  },
+  {
+    "name": "fold-exit-no-iteration",
+    "def": "both.loop17.post",
+    "old": "i8.toNat r.2.b",
+    "new": "s0.local6.toNat r.2.b",
+    "in": ["both_total"]
+  },
+  {
+    "name": "fold-measure-stays",
+    "def": "both.loop17.meas",
+    "old": "i8.toNat - s.local6.toNat",
+    "new": "i8.toNat",
+    "in": ["both_total"]
+  },
+  {
+    "name": "fold-sum-narrow",
+    "def": "masked.loop8.inv",
+    "old": "< 2 ^ 64",
+    "new": "< 2 ^ 32",
+    "in": ["masked_total"]
+  }
+]

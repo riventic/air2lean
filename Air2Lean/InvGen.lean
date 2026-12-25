@@ -1538,6 +1538,13 @@ structure Fact where
   var : String := "v"
   deriving Inhabited
 
+/-- The fact is over the current locals `s`. One that is not is stated without them in the pruning
+check (`Cand.check`): the kernel compares a definition's arguments before it unfolds it, so an
+ignored `s` would be compared with the locals after the iteration, whose new values it evaluates
+(`h * 16777619` against `h`: a unary multiplication by the literal). -/
+def Fact.onLocals (f : Fact) : Bool :=
+  (f.text.splitToList fun ch => !(ch.isAlphanum || ch == '_')).contains "s"
+
 /-- A resource of the invariant, in order. -/
 inductive Owned where
   /-- A cell the loop only reads, owned at its entry value. -/
@@ -1733,12 +1740,16 @@ def Cand.check (ns : Name) (c : Cand) (keep : Array Bool) (final := false) : Str
   for h : i in [0:c.facts.size] do
     if !keep[i]! then continue
     let v := match c.facts[i].cell? with | some (_, ty) => s!"({c.facts[i].var} : {ty}) " | none => ""
-    defs := defs ++ s!"def {c.name}.cand{i} {c.binders}(s0 : {c.loc}) {c.entry}(s : {c.loc}) {exB}{v}: Prop :=\n  \
+    let sB := if c.facts[i].onLocals then s!"(s : {c.loc}) " else ""
+    defs := defs ++ s!"def {c.name}.cand{i} {c.binders}(s0 : {c.loc}) {c.entry}{sB}{exB}{v}: Prop :=\n  \
       {c.facts[i].text}\n\n"
   -- The uses are qualified from the root: under the parameters' binders, a parameter named like
   -- the body's first component (`p0.loop5 (p0 : …)`) would capture a relative name.
   let q (n : String) := s!"_root_.{ns}.{n}"
-  let use (i : Nat) := s!"{q c.name}.cand{i} {c.args}s0 {c.vargs}s{exA}" ++ if c.facts[i]!.cell?.isSome then s!" {c.facts[i]!.var}" else ""
+  let use (i : Nat) :=
+    let f := c.facts[i]!
+    s!"{q c.name}.cand{i} {c.args}s0 {(c.vargs ++ if f.onLocals then "s" else "").trimAsciiEnd}{exA}" ++
+      if f.cell?.isSome then s!" {f.var}" else ""
   let inv (s : String) := s!"{q c.name}.inv {c.args}s0 {c.vargs}{s}"
   let meas (s : String) := s!"{q c.name}.meas {c.args}{c.measArgs}{s}"
   -- A list walk (ghost measure): the step of `loop_ghost_ex`, which ends in the exit post at an
@@ -2784,7 +2795,8 @@ def candLoop (ns body again : Name) (module : Name := .anonymous) (pointees : Po
           return s!"(fun u (y : {← ppLine T}) => {← term v T})"
         for j in reads do withinItems := withinItems.push j
         facts := facts.push { text := s!"Folded {g} {X0} s0.{a} {X} s.{a}" }
-        postExtra := postExtra.push s!"Folded {g} {X0} s0.{a} ({boundAt "r.2"}{one}) r.2.{a}"
+        let last := boundAt "r.2" ++ one
+        postExtra := postExtra.push s!"Folded {g} {X0} s0.{a} {if one.isEmpty then last else paren last} r.2.{a}"
         doc := doc.push s!"\n`{a}` is folded: `{g} {x} {a}` is its next value."
       -- (the index checks of the items that these terms read)
       for j in withinItems do
