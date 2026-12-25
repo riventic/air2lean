@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 287 rows, 48 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 288 rows, 48 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -316,6 +316,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [item-read-ranks-after-free-atom](#row-item-read-ranks-after-free-atom) | An item of a literal vector under an unknown bound is matched after an atom that fits every item |
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
+| [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
 
 ## Shared mechanisms
 
@@ -3155,7 +3156,7 @@ Deletion plan: Delete `mem`, `invAt` and `inv` in AllocSlots/Impl.lean; `scripts
 
 Status: **closed**. Requester: lane m01-slot-pool (M01, 2026-12-25).
 
-Historical note: Closed on claude/fsym-post-if. Two causes, one rule (`caseSplit` in `walkCore`'s return). (1) `resize_at`: each update is planned against the whole postcondition, both cases of its undecided `if`, and one update serves one case. (2) `remap_at` has no `if` in its postcondition: the undecided condition is `slot_grow`'s hypothesis `len ≤ n`. Where nothing else closes a return, it is split on an undecided `if` or `match` of the postcondition, else on the hypotheses of a registered update that closes the case in which they hold, and the updates are tried again in each case; the split is kept only if it closes the return. Not covered: a condition that only the plan of an update's precondition meets (a range carve at an undecided bound), and the hypotheses of a caller's update, which stay the caller's goals. Regression tests/roadmap/sep-auto/SepAuto/PostSplit.lean.
+Historical note: Closed on claude/fsym-post-if. Two causes, one rule (`caseSplit` in `walkCore`'s return). (1) `resize_at`: each update is planned against the whole postcondition, both cases of its undecided `if`, and one update serves one case. (2) `remap_at` has no `if` in its postcondition: the undecided condition is `slot_grow`'s hypothesis `len ≤ n`. Where nothing else closes a return, it is split on an undecided `if` of the postcondition, else on the hypotheses of a registered update that closes the case in which they hold, and the updates are tried again in each case; the split is kept only if it closes the return. Not covered: a condition that only the plan of an update's precondition meets (a range carve at an undecided bound), and the hypotheses of a caller's update, which stay the caller's goals. Regression tests/roadmap/sep-auto/SepAuto/PostSplit.lean.
 
 Request: `resize` of a slot pool returns true whenever the new length fits, so `n < len`, `n = len` and `len < n` are open at the return, and the contract's `rresizePost` has `newBytes` with an `if len < n`. The first two cases need the shrink update or none, the last the growth update. `return-bool-split` splits the returned Bool only; within a branch each update is planned against the whole postcondition, and `slot_grow` ends with "postcondition not reached". Stating the update's result with the same `if` does not help: the state's `if` is split, but the branches do not close (`bshare b q' (p.off + n)` is not found). Reproducer: `resize_at` in tests/roadmap/alloc-slots/AllocSlots/Spec.lean without its first tactic. Wanted: where no update closes a return and the postcondition has an undecided `if`, split on its condition and try the updates again in each branch.
 
@@ -3333,3 +3334,12 @@ Status: **closed**. Requester: P09 (the sweep, claude/p09-retain).
 Historical note: DONE (claude/fsym-match-split). The step was `probe`: its cache returned a proof whose locals were in scope, though a restore had dropped an unknown that it names. `cachedFits` also asks that its unknowns are declared (`unknownsDeclared`), for the caches `probe`, `disch` and `hyp`; `arith` and `atomFacts` keep only proofs without unknowns. With it the reproducer has no panic message (six before) and rejects one cached proof, `probe`'s; the mutant is still rejected. Regression: the last section of tests/roadmap/sep-auto/SepAuto/MatchSplit.lean.
 
 Request: **`omegaFactsOn` (Auto.lean) runs `mkAppM` on a split term that names an unknown which the current metavariable context does not declare**: `PANIC at Lean.MetavarContext.getDecl … unknown metavariable`, reached by `tryUpd` → `closePre` → `closeEntail'` → `arithGoals` → `omegaFactsOn` → `mkAppM`. Seen only in a walk that fails: the panic returns a default, the walk goes on and reports its open goals, and the kernel checks every proof, so it is no soundness defect; but the message hides the real one, and a proof that needs the fact would be lost. Reproducer: the mutant `arena-retain-node-dropped` of tests/roadmap/alloc-arena/mutant.sh with `--messages FILE` (six such messages in `ArenaSpec.Loop66`; the same six without the change of #item-read-ranks-after-free-atom). Not known: which step keeps the unknown (`proveClosed`, the proof cache, tests for it with `mctx.decls.contains`).
+
+<a id="row-joined-return-test"></a>
+### #joined-return-test A joined path's fact on a returned error union's tag is not read
+
+Status: **closed**. Requester: batch 31 (claude/fsym-join-state with the loops of tests/roadmap/loop-tactics/offer).
+
+Historical note: DONE (coord/batch-1225i). `boolTest?` reads a test with its literal on the left and turns it around; `onlyCase` takes the one constructor that passes a test `(match r with …) = b`, with all facts about `r`; a fact whose `match` names a substituted local inside a constructor, or that tests a substituted Boolean, is split again. A return tries its facts and views before it splits on a `match`'s local (`deferMatch`). Regressions: `tag_of_path`, `tag_of_path_error` and `no_tag` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean.
+
+Request: After a join of paths the result of a call that returns an error union is a variable. The branch on `!match r with | .error _ => true | .ok _ => false` splits on that variable, and its path leaves the facts `true = !match w with …` and `match Exit.ret w with | .ret (.error e) => … | .br4 => … | _ => False`, with `w` not split: `spendAll_spec` and `spendAllVec_spec` of tests/roadmap/loop-tactics/offer/Proof.lean stop at `SpentAll l l' bytes true`. Without the join the branch splits on `w` itself.

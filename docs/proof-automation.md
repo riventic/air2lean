@@ -613,8 +613,13 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (`splitLocal`). The split is kept only if every case has a plan; facts left over are goals of
   their case. In a plan with unknowns (a rule's or an update's frame) one value cannot serve all
   cases, so the local is noted (`noteLocal`) and the walk splits the whole goal on it: at a command
-  that no rule applies to, or at a return if that closes it. A `match` on another term, on an
-  unknown or on a literal (`| 0#8 => …`, a test) is not split here. The branch taken of a state's
+  that no rule applies to, with the views of what the rules wanted tried first (the `match` may be of an
+  atom that no rule wants, and the split walks the rest once per case), or at a return if that closes
+  it. The first plan of a return only notes the local too: a fact or a view that completes the plan
+  costs no case. A `match` on another term, on an unknown or on a literal (`| 0#8 => …`, a test) is
+  not split here. A fact that tests a local by a `match` (the tag of a returned error union,
+  `true = !match r with | .error _ => true | .ok _ => false`) names the one constructor that passes
+  (`onlyCase`, ledger #joined-return-test). The branch taken of a state's
   `if` is unfolded under its existentials, as the postcondition is (`unfoldLeavesEx`). Regression
   `tests/roadmap/sep-auto/SepAuto/MatchSplit.lean`; ledger #match-on-pair-component,
   #state-if-under-ex.
@@ -695,18 +700,18 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean` and `SepAuto/GrantReturn.lean` (the grants of
   an allocator over nodes, from its head node and from a new one).
 * **A return that an update closes only in some cases.** An update is planned against the whole
-  postcondition, with its hypotheses to prove. One update may serve a single case of an undecided `if` or
-  `match` of the postcondition (the slot pool's `resize`: `slot_grow` where `len < n`), or only the case in
-  which its hypotheses hold (its `remap`: `slot_grow` where `len ≤ n`, `slot_shrink` where not). So where
-  updates were there to try and nothing else closes the return (updates, the split of the returned value, more facts,
-  views), `fsym` splits it and tries the updates again in each case (`caseSplit` in `walkCore`; ledger
-  #update-before-post-if): first on an undecided `if` of the opened postcondition, then on the local that a
-  `match` of it waits for, else on the undecided hypotheses, taken together, of a registered update that closes the
-  case in which they hold. The other case is a return of its own, so nested conditions are split one after the
-  other. The split is kept only if every case closes; otherwise the goals left are those of the unsplit return (the
-  planner's own cases, or a caller's update with its hypotheses, which stay the caller's goals). A condition that
-  only the plan of an update's precondition meets (a range carved at an undecided bound) is not split.
-  Regression `tests/roadmap/sep-auto/SepAuto/PostSplit.lean`.
+  postcondition, with its hypotheses to prove. One update may serve a single case of an undecided `if` of
+  the postcondition (the slot pool's `resize`: `slot_grow` where `len < n`), or only the case in which its
+  hypotheses hold (its `remap`: `slot_grow` where `len ≤ n`, `slot_shrink` where not). So where updates were
+  there to try and nothing else closes the return (updates, the split of the returned value, more facts, views),
+  `fsym` splits it and tries the updates again in each case (`caseSplit` in `walkCore`; ledger
+  #update-before-post-if): on an undecided `if` of the opened postcondition, else on the undecided hypotheses,
+  taken together, of a registered update that closes the case in which they hold. A `match` on a local is split as
+  above (Assertions by cases), with the updates tried in each case too. Each case is a return of its own, so nested
+  conditions are split one after the other. The split is kept only if every case closes; otherwise the goals left
+  are those of the unsplit return (the planner's own cases, or a caller's update with its hypotheses, which stay the
+  caller's goals). A condition that only the plan of an update's precondition meets (a range carved at an undecided
+  bound) is not split. Regression `tests/roadmap/sep-auto/SepAuto/PostSplit.lean`.
 
 ## Joins of paths
 
