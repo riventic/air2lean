@@ -242,12 +242,14 @@ them yet, engine-ledger rows `p09-host-call-loops` and `env-host-resource`).
   clocks of OSK-01: a read of `awake` or `boot` is not below an earlier one, and `real` has no order.
   `elapsedThreaded_spec`: a duration that std's `untilNow` measures on `awake` or `boot`, over the
   vtable of `Io.Threaded.io`, is not negative (both partial: a stack push, STK-01). A slot that
-  answers with the wall clock meets no such contract (`wall_no_clock`). `threaded_state`: the slot is
+  answers with the wall clock meets no such contract (`wall_no_clock`). `nowShared_slot`: the slot meets the
+  contract in every thread of a program whose threads read it with no lock (`clockAtLeast`), and
+  `lapsThreaded_every` is such a program, over every schedule. `threaded_state`: the slot is
   also the clock slot that std's waits with a timeout ask for (`IoClockSlot`,
   [interfaces.md](interfaces.md)). Limits: the CPU clocks
   `cpu_process` and `cpu_thread` are outside OSK-01, so no contract with them holds
   (`cpu_no_clock`); no premise says what `clock_getres` returns, so a call through
-  `clockResolution` stays rejected; one thread at a time reads the clocks (`clockOwn`).
+  `clockResolution` stays rejected.
 - `FuturesEnv17.Proofs.awaitRead_result` and `awaitRead_safe` (`tests/roadmap/futures`, also for
   0.16.0): a `read` in the task of an `Io.async` future, for every host and schedule
   ([futures.md](futures.md)).
@@ -324,5 +326,5 @@ stated contract:
   (`Io.Threaded.operate`, EXT-04). Unknown calls fail translation.
 - **Concurrency.** `Zig.Env` is sequential: a request is one step of the thread that holds the
   host (`hostOwn`, or `hostFiles` when it is shared between files). Two threads that make requests
-  or read a clock (`clockOwn`) at the same time without a lock, cancellation and reentrancy are not
-  covered.
+  at the same time without a lock, cancellation and reentrancy are not covered. Threads that read a
+  clock at the same time are (`clockAtLeast`).

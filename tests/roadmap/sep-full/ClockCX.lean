@@ -12,6 +12,10 @@ import ZigLean.Sep.Core.Init
    count. So the precondition of every rule for a clock read excludes `clockOwn` in the frame. A lower bound
    `n ≤ m.os.clockReads` alone does not (engine-ledger row `env-host-resource`).
 3. `readClock_no_triple`: the instance at `emp`, from the start memory.
+4. `shared_excludes_own`: `clockAtLeast`, which has a rule (`FTotalTriple.readClock_shared`), is such a
+   precondition: no frame holds `clockOwn` beside it.
+5. `readClock_not_newest`: **no triple gives a thread that shares the clock the next reading**, on a clock that
+   gave two values: another thread may have read since the thread's own last reading.
 
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound`.
 -/
@@ -47,8 +51,35 @@ theorem readClock_no_triple {env : Os.Env} {k : Clock} {Q : Nat → FAssn} :
   exact readClock_breaks_frame (h.swap.addEnv .clock fun _ => rfl).swap ⟨rfl, rfl, rfl⟩
     (envOwn_sep_intro (R := emp) ⟨rfl, rfl, rfl⟩) (Mem.init_fseq _ [] (by decide))
 
+/-- **No frame holds the clock exclusively beside a shared fragment.** -/
+theorem shared_excludes_own {m : Mem} {r rF : Res} {P R : FAssn} {n n' : Nat} (hh : Holds m r rF)
+    (hp : (clockAtLeast n ⋆ P) r) : ¬ (clockOwn n' ⋆ R) rF := fun hF => by
+  obtain ⟨r₂, -, rfl⟩ := envFrag_sep_elim hp
+  obtain ⟨r₃, -, rfl⟩ := envOwn_sep_elim hF
+  have := hh.swap.envOwn_only.2 (.seen n)
+  simp only [Ghost.add_env, Ghost.envAt_env, EnvCell.one_self] at this
+  omega
+
+/-- **A thread that shares the clock does not know the next reading**: at least `0` reads ran, and the next
+one need not be the `0`-th. -/
+theorem readClock_not_newest {env : Os.Env} {k : Clock} (hne : env.clock k 1 ≠ env.clock k 0) :
+    ¬ FTriple (clockAtLeast 0) (Os.readClock env k) (fun v => ⟪v = env.clock k 0⟫ ⋆ fun _ => True) :=
+  fun ht => by
+    have h : Holds (m0.putEnv .clock 1) ⟨FHeap.empty, Know.none, Ghost.unit⟩
+        ⟨FHeap.empty, Know.none, Ghost.unit⟩ :=
+      holds_any_count (initRes_holds Placement.fresh [] (by simp)).1 (fun _ => rfl) 1
+    have hs : (m0.putEnv .clock 1).FSeq := (Mem.init_fseq _ [] (by decide)).putEnv .clock 1
+    obtain ⟨r, hh, hp⟩ := (EUpd.clock_share.trans (EUpd.envSeen_mono (k := .clock) (Nat.zero_le 1))) _ _ _
+      (h.addEnv .clock fun _ => rfl) (sep_emp.mp (envOwn_sep_intro (R := emp) ⟨rfl, rfl, rfl⟩)) hs
+    have h := ht _ r _ hh hp hs
+    rw [Os.readClock_run] at h
+    obtain ⟨_, -, hq, -⟩ := h
+    exact hne (sep_lift.mp hq).1
+
 end Zig.ClockCX
 
 #print axioms Zig.ClockCX.holds_any_count
 #print axioms Zig.ClockCX.readClock_breaks_frame
 #print axioms Zig.ClockCX.readClock_no_triple
+#print axioms Zig.ClockCX.shared_excludes_own
+#print axioms Zig.ClockCX.readClock_not_newest

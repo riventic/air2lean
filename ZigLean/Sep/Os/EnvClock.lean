@@ -153,9 +153,10 @@ def clocksShared (env : Env) (kind : K → Option Clock) (lo : K → Int) : FAss
 /-- The clock `c` of the implementation is a monotone OS clock. -/
 def KindMono (kind : K → Option Clock) (c : K) : Prop := ∃ k, kind c = some k ∧ k.monotone = true
 
-/-- A program that holds the clock component has the state, at a bound below every reading. -/
-theorem clocksFrom_intro {env : Env} {kind : K → Option Clock} {n : Nat} :
-    ∀ r, clockOwn n r → clocksFrom env kind (fun _ => 0) r := fun _ h =>
+/-- A program that holds the clock component, by either kind of fragment, has the state, at a bound below
+every reading. -/
+theorem clocksOver_intro {C : Nat → FAssn} {env : Env} {kind : K → Option Clock} {n : Nat} :
+    ∀ r, C n r → clocksOver C env kind (fun _ => 0) r := fun _ h =>
   ⟨n, sep_lift.2 ⟨fun _ _ _ _ _ _ => Int.natCast_nonneg _, h⟩⟩
 
 variable {env : Env} {kind : K → Option Clock} {lo lo' : K → Int}
