@@ -15,8 +15,8 @@ fold and the one after it on one memory:
   decodes every item (`.unspecified`); after it the function returns item 0, as natively.
 * `aligned_item`: an item pointer of alignment 4 and its `load`, at an address that is not aligned to
   4. Before the fold the load is `.illegal`; the item read loads with the item's own alignment and
-  returns. The rewrite still folds this pair (an open finding of the audit; the certificate leaves the
-  rewrite on its `trusted-Canon` line there, `Drop.foldOk`).
+  returns. The rewrite folded this pair too; `main` checks that it now leaves it alone
+  (`itemPtrAligned`, the condition of the certificate's `Drop.foldOk`).
 -/
 
 namespace CanonItemReads
@@ -172,5 +172,7 @@ def main : IO Unit := do
   expect "the local array" localBefore rawLocal
   expect "the local array after the rewrite" localAfter (Raw.itemReads rawLocal)
   expect "the aligned item" alignedBefore rawAligned
-  expect "the aligned item after the rewrite" alignedAfter (Raw.itemReads rawAligned)
+  unless Raw.itemReads rawAligned == rawAligned do
+    throw (IO.userError "canon item reads: an item pointer that is more aligned than the item read is folded")
   IO.println "canon-item-reads: a whole-array load stays where another thread can write the array"
+  IO.println "canon-item-reads: an item pointer more aligned than the item read stays"

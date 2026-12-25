@@ -10,7 +10,7 @@ repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
 dir=tests/roadmap/vector-layouts
 versions=(0.17.1 0.16.0 0.15.2)
-usage='usage: lanes.sh [--check|--native|--export DIR [VERSION]]'
+usage='usage: check-lanes.sh [--check|--native|--export DIR [VERSION]]'
 case "${1:---check}" in
   --native)
     [ "$#" -eq 1 ] || { echo "$usage" >&2; exit 2; }
@@ -22,8 +22,8 @@ case "${1:---check}" in
     : "${AIR2LEAN_ZIG_AIR:?set the patched Zig of the exported version}"
     exporter=$("$AIR2LEAN_ZIG_AIR" version)
     version=${3:-$exporter}
-    [ "$version" = "$exporter" ] || { echo "lanes.sh: AIR2LEAN_ZIG_AIR is $exporter, not $version" >&2; exit 2; }
-    [ -d "$dir/air/$version" ] || { echo "lanes.sh: no committed air/$version" >&2; exit 2; }
+    [ "$version" = "$exporter" ] || { echo "check-lanes.sh: AIR2LEAN_ZIG_AIR is $exporter, not $version" >&2; exit 2; }
+    [ -d "$dir/air/$version" ] || { echo "check-lanes.sh: no committed air/$version" >&2; exit 2; }
     mkdir -p "$2/air"
     [ -z "$(find "$2/air" -mindepth 1 -print -quit)" ] || { echo 'AIR output must be empty' >&2; exit 1; }
     ZIG_AIR_JSON_DIR="$(cd -- "$2/air" && pwd)" ZIG_AIR_JSON_FILTER=lanes. \
