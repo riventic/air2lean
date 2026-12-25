@@ -235,10 +235,13 @@
     "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
     "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
-  "manifest_sha256": "95ebf43b5118e6fd4467b81ac0b01995d72287ca7c75c0aa2c9c41118a18777f",
+  "manifest_sha256": "4debc71aad1665b95c97bfdcc05e0fc34b7fd0291b6c02b293abc443b31bbc2e",
   "schema": 1,
   "sources_sha256": {
     "../../../examples/lists/lists.zig": "1c40c4e067c79781fd2bbb85d02b05b8a57c1d816e185a230dc19c2c31552de5",
+    "../../diff/lists/environment.zig": "4486c6fecdc7b7803f8b18d72437b5a3007bb9368ca0a347fdd57818d1f80a54",
+    "../../diff/lists/harness.zig": "084ac6d21705bab12b255c758d3c6de77fd9180e090890f53cfffefc7e708820",
+    "../../diff/lists/test_allocator.zig": "d199c0d91690b9fd957551ef700a006bc8c86db0f2818f07969ee41d8c1bc0e9",
     "fixture.zig": "0a73b1f1d95f5defd93905131412cc3532e7a5407187189a796ed32f13be5392",
     "lists_cases.zig": "ea37e9255969ffd0235e017e7a3bfd521737eb8d52c1d97eeab4059962dba9ff",
     "lp.zig": "f4bc7edf700d25a37392e10db234bfdc90879b1ab9b58291edc7ab9c7a44d198",
