@@ -34,7 +34,7 @@ lake env lean -Dlinter.unusedVariables=false --run "$work/Runtime.lean" > "$work
 "$work/native" 2> "$work/alloc-native.txt"
 echo "--- allocators, model"; cat "$work/alloc-model.txt"
 echo "--- allocators, native"; cat "$work/alloc-native.txt"
-# The values that the deleted hand model excluded: 42 (D-ALLOC-ALIAS) and both 1 (D-ALLOC-REMAP).
+# The hand-written model excluded 42 (D-ALLOC-ALIAS) and both 1 (D-ALLOC-REMAP).
 diff -u - "$work/alloc-native.txt" <<'LINES'
 aliasFixedBuffer=42
 aliasPage=0

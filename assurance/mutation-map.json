@@ -64,6 +64,10 @@
           "anchor": "A `long long` loaded with the i386 System V alignment (4) is rejected"
         },
         {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "(\"reject.copyOf.json\", \"has no AIR file and no model\")"
+        },
+        {
           "path": "tests/roadmap/alloc-fba/check.sh",
           "anchor": "a 64-bit @returnAddress on wasm32 was accepted"
         },
