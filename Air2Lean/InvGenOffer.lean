@@ -18,8 +18,13 @@ what the contract says of **one call on the whole with the index as its result**
 At an exit on the call's error the contract's facts hold of that error. The generator knows no
 contract and no relation: it reads which variable of the contract is the list of the offered items,
 which one the state, and where the result stands. The relation's laws are pure lemmas of the library
-or the specification (`@[fsym]`), and `fsym` checks the step with them. The invariant is of partial
-correctness: a contract may allow a call that takes nothing, so there is no measure.
+or the specification (`@[fsym]`), and `fsym` checks the step with them.
+
+A fact of the contract that does not hold of a call that took nothing and changed nothing (`starts`) is no
+invariant: the loop starts there. The main one says that the call makes progress: offered some items, it takes at
+least one (`Zig.SomeOf`). Where the walk of the step finds the items left fewer after each iteration, by such a
+fact or by a test in the body (`if (n == 0) break`), their number is the loop's measure, and the definitions serve
+a proof of termination. Otherwise the invariant is of partial correctness, and the record says what was missing.
 
 The body is run on symbolic values as expressions (`steps`): a result that only a fact describes
 (a difference, the call's result) is an opaque unknown, and a `match` on one is run for each
@@ -219,6 +224,12 @@ partial def steps (contracts : Array (Name × Name)) (e : Expr) (r : Run) : Meta
     let some x := discrs.find? (·.isMVar) | throwError "a `match` that no case decides: {discrs}"
     split e x
 
+/-- The conjuncts of the proposition `φ`. -/
+partial def conjuncts (φ : Expr) : Array Expr :=
+  match φ.and? with
+  | some (a, b) => conjuncts a ++ conjuncts b
+  | none => #[φ]
+
 /-- `x` is a part of `e`. -/
 def mentions (x e : Expr) : Bool := (e.find? (· == x)).isSome
 
@@ -355,7 +366,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   for (_, _, q, _) in call.stores do
     unless slots.any (·.1 == q) do throwError "a store to `{← text q}`, which the call does not read"
     unless q.isApp && q.appArg! == s do throwError "a store before the call that is not to a local's stack slot"
-  withVars ms.toList (names ++ #[`s, `s0, `r, `q, `ys]) fun vars => do
+  withVars ms.toList (names ++ #[`s, `s0, `r, `q, `ys, `i0]) fun vars => do
   let pre ← sepAtoms (← norm P)
   let dyn (e : Expr) : Bool := e.hasExprMVar || e.containsFVar s.fvarId!
   let isSlot (a : Expr) : Bool := (cell? a).any fun (_, _, q, _) => slots.any (·.1 == q)
@@ -384,7 +395,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   withLocalDeclD resName resTy fun res => do
   openEx (← sepAtoms (← norm (.app Q res))) fun post ys => do
   let (facts, after) := post.partition (·.isAppOfArity `Zig.FAssn.lift 1)
-  let facts := facts.map (·.appArg!)
+  let facts := facts.flatMap (conjuncts ·.appArg!)
   -- the state: each existential of the postcondition is the new value of a variable of the
   -- precondition
   let mut state : Array (Expr × Expr) := #[]
@@ -440,17 +451,32 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
       if runs.any (·.tick) && !frame.contains "plain" then #["plain"] else #[]
   -- the contract's facts at a result `v`
   -- (a constructor with its type: a fact may not fix the error set)
-  let relation (v : Expr) : MetaM (Array String) := do
+  let relation (v : Expr) (facts : Array Expr) : MetaM (Array String) := do
     if v.isMVar || v.isFVar || (← isConstructorApp? v).isNone then
       return ← facts.mapM fun φ => do text (← norm (φ.replaceFVar res v))
     let typed := s!"({← text v} : {← text resTy})"
     facts.mapM fun φ => return (← text φ).replace resName.toString typed
   let counted (i : Expr) : Expr := call.res.replace fun x => if x == sh.count then some i else none
+  let pinned (at_ : String) := sh.pinned.map fun f => s!"{at_}.{f} = s0.{f}"
+  let lenT ← atomText text len
+  -- the facts that hold where the loop starts: of a call that took nothing and left the state as it was
+  let starts (φ : Expr) : MetaM (Option String) := do
+    withLocalDeclD `i0 (← inferType idx) fun i => do
+      let residuals ← stepResiduals ns s!"set_option fsym.report true in\n\
+        theorem {relName ns body}.start {tbinders}{hyps}(i0 : {← text (← inferType idx)}) (_ : i0.toNat = 0)\n    \
+          (_ : {lenT}.toNat = {itemsN}.length) :\n    \
+          FTotalTriple emp (pure ()) (fun _ => ⟪{(← relation (counted i) #[back φ])[0]!}⟫) := by\n  fsym\n"
+      return residuals[0]?.map residualText
+  let mut pruned := #[]
+  let mut kept := #[]
+  for φ in facts do
+    match ← starts φ with
+    | none => kept := kept.push φ
+    | some why => pruned := pruned.push (Json.mkObj [("fact", Json.str (← text φ)), ("residual", Json.str why)])
+  let relation (v : Expr) := relation v kept
   let assn (facts : Array String) (atoms : Array String) : String :=
     String.join exs.toList ++ s!"⟪{" ∧\n      ".intercalate facts.toList}⟫ ⋆\n    \
       {" ⋆\n    ".intercalate atoms.toList}\n"
-  let pinned (at_ : String) := sh.pinned.map fun f => s!"{at_}.{f} = s0.{f}"
-  let lenT ← atomText text len
   let inv := assn (pinned "s" ++ #[s!"s.{sh.index}.toNat ≤ {lenT}.toNat", s!"{lenT}.toNat = {itemsN}.length"] ++
     (← relation (counted idx))) (← atoms id)
   let post ← withLocalDeclD `r (← mkAppM ``Prod #[ε, σ]) fun r => do
@@ -492,20 +518,35 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
     /-- The exits of `{name}`: the invariant's facts at the index, or the contract's at the error returned. -/\n\
     @[fsym_inv] def {name}.post {binders}(s0 : {loc}) (r : {← text ε} × {loc}) : FAssn :=\n  {post}"
   let q (n : String) := s!"_root_.{ns}.{n}"
-  let residuals ← stepResiduals ns s!"{out}\n\
-    set_option fsym.report true in\n\
-    theorem {name}.step {tbinders}{hyps}(s0 s : {loc}) :\n    \
-      {triple} ({q name}.inv {args}s0 s) (({run}).run s)\n      \
-      (fun r => if {q (relName ns again)} r.1 then {q name}.inv {args}s0 r.2 else {q name}.post {args}s0 r) := by\n  \
-      unfold {q name} {q name}.inv {q name}.post\n  fsym [{use}]\n"
-  if let some r := residuals[0]? then
-    let part (k f : String) := ((r.getObjValD k).getObjValAs? String f).toOption.getD ""
-    throwError "the contract `{call.rule}` does not make its facts invariant: `{part "goal" "text"}` \
-      ({part "origin" "reason"})"
-  return { family := "offer", text := out, pruned := #[],
-           credits := Json.mkObj [("none", "the invariant is of partial correctness: the contract may allow a call that takes nothing")],
+  -- the first goal that the walk of the step leaves in the judgment `triple`; `less`: a fact of each repetition
+  let step? (triple defs less : String) : MetaM (Option Json) := do
+    let residuals ← stepResiduals ns s!"{defs}\n\
+      set_option fsym.report true in\n\
+      theorem {name}.step {tbinders}{hyps}(s0 s : {loc}) :\n    \
+        {triple} ({q name}.inv {args}s0 s) (({run}).run s)\n      \
+        (fun r => if {q (relName ns again)} r.1 then {less}{q name}.inv {args}s0 r.2 else {q name}.post {args}s0 r) := by\n  \
+        unfold {q name} {q name}.inv {q name}.post\n  fsym [{use}]\n"
+    return residuals[0]?
+  if let some why ← step? triple out "" then
+    throwError "the contract `{call.rule}` does not make its facts invariant: {residualText why}"
+  let left (at_ : String) := s!"{lenT}.toNat - {at_}.{sh.index}.toNat"
+  let partial? ← if triple == "CTriple" then pure (some "a concurrent loop's rule takes no measure") else
+    try pure ((← step? "FTotalTriple" out s!"⟪{left "r.2"} < {left "s"}⟫ ⋆ ").map fun r =>
+      s!"`{call.rule}` does not prove that each iteration ends and leaves fewer items ({residualReason r})")
+    catch ex => pure (some (← ex.toMessageData.toString))
+  let meas := if partial?.isSome then "" else
+    s!"\n/-- The items that `{name}` has still to offer: each iteration takes one or more. -/\n\
+      @[fsym_inv] def {name}.meas {binders}(s : {loc}) : Nat :=\n  {left "s"}\n"
+  return { family := "offer", text := out ++ meas, pruned,
+           credits := Json.mkObj [("none", match partial? with
+             | some why => s!"the invariant is of partial correctness: {why}"
+             | none => "the steps of the call are not counted")],
            imports := #[`ZigLean.Sep.Inv.Offer] ++ if slots.isEmpty then #[] else #[`ZigLean.Sep.Inv.Slot] }
 where
+  /-- What a report's residual says: its goal, and why it is left. -/
+  residualText (r : Json) : String := s!"`{residualPart r "goal" "text"}` ({residualReason r})"
+  residualReason (r : Json) : String := residualPart r "origin" "reason"
+  residualPart (r : Json) (k f : String) : String := ((r.getObjValD k).getObjValAs? String f).toOption.getD ""
   /-- The parts of a typed cell `up (pts q al v)`. -/
   cell? (a : Expr) : Option (Expr × Expr × Expr × Expr × Expr) := do
     guard (a.isAppOfArity `Zig.FAssn.up 1 && a.appArg!.isAppOfArity `Zig.pts 5)

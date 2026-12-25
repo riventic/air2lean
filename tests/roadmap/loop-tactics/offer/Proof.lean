@@ -14,7 +14,9 @@ invariant is written here, and each theorem is its specification, proved by `fsy
 * `spendAll`: bytes, a call that returns an error union, whose error ends the loop;
 * `spendAllVec`: the same with the rest's slice in a local that the call reads.
 
-The theorems are of partial correctness: a contract allows a call that takes nothing.
+`sumSome`, `spendAll` and `spendAllVec` end: the loop leaves when the call took nothing, or the contract says that
+a call on some items takes one (`SomeOf`). `sumAll` is of partial correctness: the contract of `feed` allows a call
+that takes nothing.
 -/
 
 namespace Offer.Proof
@@ -31,14 +33,14 @@ theorem sumAll_spec (p q : Ptr) (n : BitVec 64) (v : BitVec 32) (xs : List (BitV
 /-- `sumSome` adds the first `r` items, with `r` its result. -/
 theorem sumSome_spec (p q : Ptr) (n : BitVec 64) (v : BitVec 32) (xs : List (BitVec 32))
     (hn : n.toNat = xs.length) :
-    FTriple (up (pts p 4 v) ⋆ up (arr q xs) ⋆ plain) (sumSome p q n)
+    FTotalTriple (up (pts p 4 v) ⋆ up (arr q xs) ⋆ plain) (sumSome p q n)
       (fun r => FAssn.ex fun v' : BitVec 32 => ⟪Fed v v' xs r⟫ ⋆ up (pts p 4 v') ⋆ up (arr q xs) ⋆ plain) := by
   fsym [sumSome, feed_spec]
 
 /-- `spendAll` takes one unit of the quota per byte, or all of it when the bytes do not fit. -/
 theorem spendAll_spec (p q : Ptr) (n l : BitVec 64) (A S : Nat) (K : BlockKind) (bytes : List UInt8)
     (hn : n.toNat = bytes.length) :
-    FTriple (up (pts p 8 l) ⋆ up (bytesAt q A S K (bytes.map wbyte).toArray) ⋆ plain) (spendAll p q n)
+    FTotalTriple (up (pts p 8 l) ⋆ up (bytesAt q A S K (bytes.map wbyte).toArray) ⋆ plain) (spendAll p q n)
       (fun r => FAssn.ex fun l' : BitVec 64 =>
         ⟪SpentAll l l' bytes r⟫ ⋆ up (pts p 8 l') ⋆ up (bytesAt q A S K (bytes.map wbyte).toArray) ⋆ plain) := by
   fsym [spendAll, spendAllE, spend_spec]
@@ -46,7 +48,7 @@ theorem spendAll_spec (p q : Ptr) (n l : BitVec 64) (A S : Nat) (K : BlockKind) 
 /-- `spendAllVec` does the same through a list of buffers. -/
 theorem spendAllVec_spec (p q : Ptr) (n l : BitVec 64) (A S : Nat) (K : BlockKind) (bytes : List UInt8)
     (hn : n.toNat = bytes.length) :
-    FTriple (up (pts p 8 l) ⋆ up (bytesAt q A S K (bytes.map wbyte).toArray) ⋆ plain) (spendAllVec p q n)
+    FTotalTriple (up (pts p 8 l) ⋆ up (bytesAt q A S K (bytes.map wbyte).toArray) ⋆ plain) (spendAllVec p q n)
       (fun r => FAssn.ex fun l' : BitVec 64 =>
         ⟪SpentAll l l' bytes r⟫ ⋆ up (pts p 8 l') ⋆ up (bytesAt q A S K (bytes.map wbyte).toArray) ⋆ plain) := by
   fsym [spendAllVec, spendAllVecE, spendVec_spec]

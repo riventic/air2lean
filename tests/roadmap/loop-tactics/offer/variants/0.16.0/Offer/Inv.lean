@@ -1,4 +1,4 @@
--- air2lean-invgen: {"contracts":["Offer.feed_spec","Offer.guess_spec","Offer.spend_spec","Offer.spendVec_spec"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","51060727918ed77be52780b581cc8a0b8fba6af651196b4a26fe3fecdb431da2"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","71a0e61fde14afa0b627b6233a0edda9d76f2fa2c1af8ab638b48c9e0c660abb"],["Air2Lean.InvGenMain","f6df8ae3ae470caa8c846fdc233e49b36b9e357588afbcda59af13e074180d12"],["Air2Lean.InvGenOffer","d9ed7862babeb42ed9c43a4a6375cff17938633f156e864f090469fef1daa2e0"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","13e99fc793c4bb84b7f95544a2632fa14f3c0215245b0f5b601f6d03be0d15e4"],["Air2Lean.InvGenSwept","5fea6018fabdb72682f170bd4849d4d659d7888cdc867278dbcde24a0ce90f28"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"5bb6121cf86b602196a275624afe59c7c74963ecb739227207a2ff5e03510219"},"inputs":[["tests/roadmap/loop-tactics/offer/variants/0.16.0/Offer/Gen.lean","f75572ddb4f0f726e1139e0d904e2c9a894649be9576e3f9c59b1b59e9bda675"],["tests/roadmap/loop-tactics/offer/OfferSpec.lean","806aa7f9efc32835b5bd7d9f44ff92cf2a129615a2351071b64b4b7096e1506f"]],"loops":[{"fingerprint":"4eaceab4ea204f64f4cb5d65ea0b65f6ed4c63e0dad55390586590c9af17bbc5","function":"offersAll","loop":"offersAll.loop9","none":"`feed` is not offered the items from the index `i` on"},{"fingerprint":"cd588c2782c925606c12e41a680f201e5c953347b8994c1b985a8cc91ef2b405","function":"skipsOne","loop":"skipsOne.loop9","none":"`feed` is not offered the items from the index `i` on"},{"credits":{"none":"the invariant is of partial correctness: the contract may allow a call that takes nothing"},"family":"offer","fingerprint":"db47823d8911110f4c8a0dfaff699e068d42b232177ba6b3fa2a2b2b43e61c06","function":"spendAllE","loop":"spendAllE.loop5","pruned":[]},{"credits":{"none":"the invariant is of partial correctness: the contract may allow a call that takes nothing"},"family":"offer","fingerprint":"a296fbf3a1ab8fe708672e2a3888fd2f4d6c4dd3cb500101cd20fc186121c54d","function":"spendAllVecE","loop":"spendAllVecE.loop5","pruned":[]},{"fingerprint":"cdf5e88883ccf7f91c6b133dea4d2561744deb96a9111d6faf896642e050ec3d","function":"stepsByOne","loop":"stepsByOne.loop9","none":"no local goes on by the result of the call `Offer.feed` (a repeating iteration writes [i])"},{"credits":{"none":"the invariant is of partial correctness: the contract may allow a call that takes nothing"},"family":"offer","fingerprint":"802da37f4002287d959c143fc4c4be647b849e70b3a18b104e46ac761cf46a4c","function":"sumAll","loop":"sumAll.loop9","pruned":[]},{"credits":{"none":"the invariant is of partial correctness: the contract may allow a call that takes nothing"},"family":"offer","fingerprint":"016cdd42f04681e597720783c89fbc1784b0843ac2ff4299eb823d636aafb765","function":"sumSome","loop":"sumSome.loop9","pruned":[]},{"fingerprint":"9a026d78459ec542b49ceca26f7cfcf802c8720973e3bbf855456e6cb5f39aca","function":"trusts","loop":"trusts.loop9","none":"the contract `Offer.guess_spec` does not make its facts invariant: `EUpd\n  (up (pts p0 4 v') ⋆\n    up (arr (i5.ptr.elem 4 s.i) (List.drop s.i.toNat xs)) ⋆ up (arr i5.ptr (List.take s.i.toNat xs)) ⋆ plain ⋆ spent 1)\n  (if again9 (trustsExit.rep9, { i := i38 }).fst = true then\n    ex fun v' =>\n      ⟪(trustsExit.rep9, { i := i38 }).snd.i.toNat ≤ i5.len.toNat ∧\n            i5.len.toNat = xs.length ∧ (trustsExit.rep9, { i := i38 }).snd.i.toNat = v.toNat⟫ ⋆\n        up (pts p0 4 v') ⋆ offered (fun q ys => up (arr q ys)) 4 i5.ptr xs ⋆ plain\n  else\n    ex fun v' =>\n      ⟪match (trustsExit.rep9, { i := i38 }).fst with\n          | trustsExit.br8 =>\n            (trustsExit.rep9, { i := i38 }).snd.i.toNat = i5.len.toNat ∧\n              (trustsExit.rep9, { i := i38 }).snd.i.toNat = v.toNat\n          | x => False⟫ ⋆\n        up (pts p0 4 v') ⋆ offered (fun q ys => up (arr q ys)) 4 i5.ptr xs ⋆ plain)` (postcondition_not_proved)"}],"module":"Offer.Gen","namespace":"Offer","output":"55b15b3a15a2674a2b774d59a8472b899fdeadec2f1b1ee6dee35b117a23a8c7","specs":["OfferSpec"],"version":3}
+-- air2lean-invgen: {"contracts":["Offer.feed_spec","Offer.guess_spec","Offer.spend_spec","Offer.spendVec_spec"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","278b02bf327b3dbcab19c90939a01a8362815569eabcb8ca637d2f92653506bb"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","71a0e61fde14afa0b627b6233a0edda9d76f2fa2c1af8ab638b48c9e0c660abb"],["Air2Lean.InvGenMain","50a594935d71c8f725c74f1c8c6f5c9a99f9292442bc3be9acb2914e85c7d481"],["Air2Lean.InvGenOffer","532505d4155dd2001613fc2c1a8519b3fc90f573df7b88ff9be50690793ee167"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","323c148c2a1dfc960bc88ad8499fe6992ad8b81ef63f523c57720861541188c0"],["Air2Lean.InvGenSwept","7919c2f2a99ca068b7e4f1feb3eba312d63dbb0838868506dd61b10a65384275"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"b3914bfa69d9f036a9365a2f1bd237774ad57aa884756b235e3078694d51ce49"},"inputs":[["tests/roadmap/loop-tactics/offer/variants/0.16.0/Offer/Gen.lean","f75572ddb4f0f726e1139e0d904e2c9a894649be9576e3f9c59b1b59e9bda675"],["tests/roadmap/loop-tactics/offer/OfferSpec.lean","d1ed0d81c005a72f2037bb59cb8afc5d08f61622325a476f2e4f5a1ebed680d5"]],"loops":[{"fingerprint":"4eaceab4ea204f64f4cb5d65ea0b65f6ed4c63e0dad55390586590c9af17bbc5","function":"offersAll","loop":"offersAll.loop9","none":"`feed` is not offered the items from the index `i` on"},{"fingerprint":"cd588c2782c925606c12e41a680f201e5c953347b8994c1b985a8cc91ef2b405","function":"skipsOne","loop":"skipsOne.loop9","none":"`feed` is not offered the items from the index `i` on"},{"credits":{"none":"the steps of the call are not counted"},"family":"offer","fingerprint":"db47823d8911110f4c8a0dfaff699e068d42b232177ba6b3fa2a2b2b43e61c06","function":"spendAllE","loop":"spendAllE.loop5","pruned":[{"fact":"SomeOf res_of_call bytes.length","residual":"`SomeOf (Except.ok i0) bytes.length` (postcondition_not_proved)"}]},{"credits":{"none":"the steps of the call are not counted"},"family":"offer","fingerprint":"a296fbf3a1ab8fe708672e2a3888fd2f4d6c4dd3cb500101cd20fc186121c54d","function":"spendAllVecE","loop":"spendAllVecE.loop5","pruned":[{"fact":"SomeOf res_of_call bytes.length","residual":"`SomeOf (Except.ok i0) bytes.length` (postcondition_not_proved)"}]},{"fingerprint":"cdf5e88883ccf7f91c6b133dea4d2561744deb96a9111d6faf896642e050ec3d","function":"stepsByOne","loop":"stepsByOne.loop9","none":"no local goes on by the result of the call `Offer.feed` (a repeating iteration writes [i])"},{"credits":{"none":"the invariant is of partial correctness: `Offer.feed_spec` does not prove that each iteration ends and leaves fewer items (postcondition_not_proved)"},"family":"offer","fingerprint":"802da37f4002287d959c143fc4c4be647b849e70b3a18b104e46ac761cf46a4c","function":"sumAll","loop":"sumAll.loop9","pruned":[]},{"credits":{"none":"the steps of the call are not counted"},"family":"offer","fingerprint":"016cdd42f04681e597720783c89fbc1784b0843ac2ff4299eb823d636aafb765","function":"sumSome","loop":"sumSome.loop9","pruned":[]},{"fingerprint":"9a026d78459ec542b49ceca26f7cfcf802c8720973e3bbf855456e6cb5f39aca","function":"trusts","loop":"trusts.loop9","none":"the contract `Offer.guess_spec` does not make its facts invariant: `EUpd\n  (up (pts p0 4 v') ⋆\n    up (arr (i5.ptr.elem 4 s.i) (List.drop s.i.toNat xs)) ⋆ up (arr i5.ptr (List.take s.i.toNat xs)) ⋆ plain ⋆ spent 1)\n  (if again9 (trustsExit.rep9, { i := i38 }).fst = true then\n    ex fun v' =>\n      ⟪(trustsExit.rep9, { i := i38 }).snd.i.toNat ≤ i5.len.toNat ∧ i5.len.toNat = xs.length⟫ ⋆\n        up (pts p0 4 v') ⋆ offered (fun q ys => up (arr q ys)) 4 i5.ptr xs ⋆ plain\n  else\n    ex fun v' =>\n      ⟪match (trustsExit.rep9, { i := i38 }).fst with\n          | trustsExit.br8 => (trustsExit.rep9, { i := i38 }).snd.i.toNat = i5.len.toNat\n          | x => False⟫ ⋆\n        up (pts p0 4 v') ⋆ offered (fun q ys => up (arr q ys)) 4 i5.ptr xs ⋆ plain)` (postcondition_not_proved)"}],"module":"Offer.Gen","namespace":"Offer","output":"063fbb015fb93aec9c7e287c72db5bfff422dead7532b25895771c44c1aead75","specs":["OfferSpec"],"version":3}
 import Offer.Gen
 import OfferSpec
 import ZigLean.Sep.Inv.Offer
@@ -23,7 +23,8 @@ contract says of one call on all of them, with `i` as its result. `s0` holds the
   FAssn.ex fun l' : BitVec 64 =>
   ⟪s.i.toNat ≤ p1.len.toNat ∧
       p1.len.toNat = bytes.length ∧
-      Spent l l' bytes (Except.ok s.i : Except ErrName (BitVec 64)) ∧ AtMost (Except.ok s.i : Except ErrName (BitVec 64)) bytes.length⟫ ⋆
+      Spent l l' bytes (Except.ok s.i : Except ErrName (BitVec 64)) ∧
+      AtMost (Except.ok s.i : Except ErrName (BitVec 64)) bytes.length⟫ ⋆
     up (pts p0 8 l') ⋆
     offered (fun (q : Ptr) (ys : List UInt8) => up (bytesAt q A S K (List.map wbyte ys).toArray)) 1 p1.ptr bytes ⋆
     plain
@@ -39,6 +40,10 @@ contract says of one call on all of them, with `i` as its result. `s0` holds the
     offered (fun (q : Ptr) (ys : List UInt8) => up (bytesAt q A S K (List.map wbyte ys).toArray)) 1 p1.ptr bytes ⋆
     plain
 
+/-- The items that `spendAllE.loop5` has still to offer: each iteration takes one or more. -/
+@[fsym_inv] def spendAllE.loop5.meas (p0 : Ptr) (p1 : Slice) (l : BitVec 64) (A : Nat) (S : Nat) (K : BlockKind) (bytes : List UInt8) (s : spendAllELocals) : Nat :=
+  p1.len.toNat - s.i.toNat
+
 /-- The invariant of `spendAllVecE.loop5`, a loop that offers `spendVec` the items `bytes` from `i` on: what the
 contract says of one call on all of them, with `i` as its result. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def spendAllVecE.loop5.inv (p0 : Ptr) (p1 : Slice) (l : BitVec 64) (A : Nat) (S : Nat) (K : BlockKind) (bytes : List UInt8) (s0 s : spendAllVecELocals) : FAssn :=
@@ -46,7 +51,8 @@ contract says of one call on all of them, with `i` as its result. `s0` holds the
   ⟪s.local33 = s0.local33 ∧
       s.i.toNat ≤ p1.len.toNat ∧
       p1.len.toNat = bytes.length ∧
-      Spent l l' bytes (Except.ok s.i : Except ErrName (BitVec 64)) ∧ AtMost (Except.ok s.i : Except ErrName (BitVec 64)) bytes.length⟫ ⋆
+      Spent l l' bytes (Except.ok s.i : Except ErrName (BitVec 64)) ∧
+      AtMost (Except.ok s.i : Except ErrName (BitVec 64)) bytes.length⟫ ⋆
     up (pts p0 8 l') ⋆
     slotAt s.local33 8 16 ⋆
     offered (fun (q : Ptr) (ys : List UInt8) => up (bytesAt q A S K (List.map wbyte ys).toArray)) 1 p1.ptr bytes ⋆
@@ -65,13 +71,18 @@ contract says of one call on all of them, with `i` as its result. `s0` holds the
     offered (fun (q : Ptr) (ys : List UInt8) => up (bytesAt q A S K (List.map wbyte ys).toArray)) 1 p1.ptr bytes ⋆
     plain
 
+/-- The items that `spendAllVecE.loop5` has still to offer: each iteration takes one or more. -/
+@[fsym_inv] def spendAllVecE.loop5.meas (p0 : Ptr) (p1 : Slice) (l : BitVec 64) (A : Nat) (S : Nat) (K : BlockKind) (bytes : List UInt8) (s : spendAllVecELocals) : Nat :=
+  p1.len.toNat - s.i.toNat
+
 /-- The invariant of `sumAll.loop9`, a loop that offers `feed` the items `xs` from `i` on: what the
 contract says of one call on all of them, with `i` as its result. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def sumAll.loop9.inv (p0 : Ptr) (i5 : Slice) (v : BitVec 32) (xs : List (BitVec 32)) (s0 s : sumAllLocals) : FAssn :=
   FAssn.ex fun v' : BitVec 32 =>
   ⟪s.i.toNat ≤ i5.len.toNat ∧
       i5.len.toNat = xs.length ∧
-      Fed v v' xs s.i ∧ s.i.toNat ≤ xs.length⟫ ⋆
+      Fed v v' xs s.i ∧
+      s.i.toNat ≤ xs.length⟫ ⋆
     up (pts p0 4 v') ⋆
     offered (fun (q : Ptr) (ys : List (BitVec 32)) => up (arr q ys)) 4 i5.ptr xs ⋆
     plain
@@ -92,7 +103,8 @@ contract says of one call on all of them, with `i` as its result. `s0` holds the
   FAssn.ex fun v' : BitVec 32 =>
   ⟪s.i.toNat ≤ i5.len.toNat ∧
       i5.len.toNat = xs.length ∧
-      Fed v v' xs s.i ∧ s.i.toNat ≤ xs.length⟫ ⋆
+      Fed v v' xs s.i ∧
+      s.i.toNat ≤ xs.length⟫ ⋆
     up (pts p0 4 v') ⋆
     offered (fun (q : Ptr) (ys : List (BitVec 32)) => up (arr q ys)) 4 i5.ptr xs ⋆
     plain
@@ -106,5 +118,9 @@ contract says of one call on all of them, with `i` as its result. `s0` holds the
     up (pts p0 4 v') ⋆
     offered (fun (q : Ptr) (ys : List (BitVec 32)) => up (arr q ys)) 4 i5.ptr xs ⋆
     plain
+
+/-- The items that `sumSome.loop9` has still to offer: each iteration takes one or more. -/
+@[fsym_inv] def sumSome.loop9.meas (p0 : Ptr) (i5 : Slice) (v : BitVec 32) (xs : List (BitVec 32)) (s : sumSomeLocals) : Nat :=
+  i5.len.toNat - s.i.toNat
 
 end Offer

@@ -62,4 +62,4 @@
    "spendAllVec_spec"
   ]
  }
-]
+,{"name":"offer-measure-constant","def":"sumSome.loop9.meas","old":"i5.len.toNat - s.i.toNat","new":"i5.len.toNat","in":["sumSome_spec"]},{"name":"offer-measure-of-taken","def":"spendAllE.loop5.meas","old":"p1.len.toNat - s.i.toNat","new":"s.i.toNat","in":["spendAll_spec"]}]
