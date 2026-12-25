@@ -92,7 +92,6 @@ a resource there (`joinRight`), which goes to the joiner with the spawn argument
 `shared`. The rules have no walk of a second join (`double_join_rejected`, `second_join_rejected`) or of a
 read of `slot` before the join (`early_read_rejected`).
 
-
 Zig 0.16.0, 0.15.2 and 0.14.1 admit `handles.zig` too (`check.sh` translates each). Native:
 `native_handles.zig` prints `5` for each export (stock Zig 0.17.1 and 0.16.0 on aarch64-macos; 0.17.1,
 0.16.0, 0.15.2 and 0.14.1 on x86_64-linux-musl).
