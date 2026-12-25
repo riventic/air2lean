@@ -78,22 +78,30 @@ theorem freeOnError_error :
 theorem readDangling_illegal : isIllegal (run (readDangling ⟨ctx, vtp⟩ 5)) = true := by
   decide +kernel
 
+/-- A run of a client `c` over the page allocator that throws `.illegal` refutes every triple of
+`c` over all allocators that meet the contract: the page allocator and the program's memory at start
+meet the premises. `c` is a variable, so that the elaborator does not compute the run of a
+concrete client (only the kernel does, in `hrun`). -/
+theorem not_every {α : Type} {c : ∀ [Ext], mem_Allocator → ConcM Tgt α}
+    (hrun : isIllegal (run (c ⟨ctx, vtp⟩)) = true) :
+    ¬ ∀ [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
+      I.fits (4 : BitVec 64).toNat 1 → CAllocSpec (CVTable.env (env e) fns) ctx I →
+      CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (c ⟨ctx, vtp⟩)
+        (fun _ _ => True) := fun h => by
+  obtain ⟨r, rF, hh, hp⟩ := start .fresh #[]
+  refine ((@h ext ctx vtp fns _ env0 Frac.one ?_ page_spec).toSolo 100).not_illegal hh ?_
+    (fseq .fresh #[]) (eq_of_isIllegal hrun)
+  · show (4 : BitVec 64).toNat + 2 ^ 1 + PageSpec.P ≤ 2 ^ 64 ∧ 2 ^ 1 ≤ PageAlign.maxAlign
+    decide
+  · simpa [Lists.Client.pre, Lists.Alloc.fees, sepN, Zig.sep_emp_eq] using hp
+
 /-- **No triple of `readDangling` holds for every allocator that meets the contract**, not even one
-that claims nothing about the result. The page allocator and the program's memory at start meet
-the premises, and the run there is `.illegal`. -/
+that claims nothing about the result: its run over the page allocator is `.illegal`. -/
 theorem readDangling_unsafe : ¬ ∀ [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv)
     (e : AllocEnv Tgt) (φ : Frac), I.fits (4 : BitVec 64).toNat 1 →
     CAllocSpec (CVTable.env (env e) fns) ctx I →
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (readDangling ⟨ctx, vtp⟩ 5)
-      (fun _ _ => True) := fun h => by
-  obtain ⟨r, rF, hh, hp⟩ := start .fresh #[]
-  have hf : PageAlloc.ainv.fits (4 : BitVec 64).toNat 1 := by
-    show (4 : BitVec 64).toNat + 2 ^ 1 + PageSpec.P ≤ 2 ^ 64 ∧ 2 ^ 1 ≤ PageAlign.maxAlign
-    decide
-  have ht := (@h ext ctx vtp fns PageAlloc.ainv env0 Frac.one hf page_spec).toSolo 100
-  have hr := eq_of_isIllegal readDangling_illegal
-  unfold run at hr
-  refine ht.not_illegal hh ?_ (fseq .fresh #[]) hr
-  simpa [Lists.Client.pre, Lists.Alloc.fees, sepN, Zig.sep_emp_eq] using hp
+      (fun _ _ => True) :=
+  not_every (c := fun a => readDangling a 5) readDangling_illegal
 
 end TryLifetimes.V0_16_0.HeapPage
