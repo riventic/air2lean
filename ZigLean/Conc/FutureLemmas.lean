@@ -494,8 +494,7 @@ theorem task_wp {u : ThreadId} {slot : Ptr} {body : ConcM Tgt α} {G : ThreadId 
   refine Proto.WP.bind (Proto.WP.mono (fun r G' m' d ⟨hr, hgu, hi⟩ => ?_) hbody)
   refine Proto.WP.liftMem (Proto.ErrOk.of_run rfl Proto.store_native) fun _ m'' hc => ?_
   obtain ⟨hs, hd⟩ := hlaw r hr
-  refine ⟨by rw [Future.complete_blocks_threads hc], .task slot true, ⟨?_, ?_⟩, ⟨slot, rfl⟩,
-    fun h => by cases h⟩
+  refine ⟨by rw [Future.complete_blocks_threads hc], .task slot true, ⟨?_, ?_⟩, ⟨slot, rfl⟩⟩
   · obtain ⟨b, blk, o, -, -, rfl⟩ := Conc.Proto.store_ok hc
     simp only [Mem.write, Mem.recordAt, Array.size_set!]
     exact hi.1
@@ -740,10 +739,9 @@ theorem await_wp {io : Io} {p slot : Ptr} {child : ThreadId} {s : σ} {G : Threa
     fun tid m₂ ht => ⟨by rw [load_threads ht], ?_⟩)
   dsimp only
   refine Proto.WP.bind ?_
-  refine Proto.WP.joinC ?_
-  intro k _
+  refine Proto.WP.joinC_run (Proto.ErrOk.of_run rfl Proto.claim_native) fun rec _ _ _ k _ => ?_
   refine ⟨.main slot child, ⟨?_, ?_⟩, fun G₁ m₃ hg hi₃ =>
-    ⟨not_strict, fun hf => ⟨not_strict, fun m₄ hj => ?_⟩⟩⟩
+    ⟨not_strict, fun hf m₄ hj => ?_⟩⟩
   · rw [load_blocks ht, load_blocks hl]; exact hfl
   · intro u sl d hu
     by_cases hu0 : u = 0
@@ -802,12 +800,11 @@ theorem cancel_wp {io : Io} {p slot : Ptr} {child : ThreadId} {s : σ} {G : Thre
   have hi₄ := inv_of_blocks hi₃ hb₄
   dsimp only
   refine Proto.WP.bind (Proto.WP.bind ?_)
-  refine Proto.WP.joinC ?_
-  intro k' _
+  refine Proto.WP.joinC_run (Proto.ErrOk.of_run rfl Proto.claim_native) fun rec _ _ _ k' _ => ?_
   refine ⟨.main slot child, ?_,
-    fun G₂ m₅ hg₂ hi₅ => ⟨not_strict, fun hf => ⟨not_strict, fun m₆ hj => ?_⟩⟩⟩
+    fun G₂ m₅ hg₂ hi₅ => ⟨not_strict, fun hf m₆ hj => ?_⟩⟩
   · rw [show upd G₁ 0 (.main slot child) = G₁ by rw [← hg]; exact Proto.upd_same _ _]
-    exact hi₄
+    exact inv_of_blocks hi₄ rfl
   obtain ⟨-, r, hr, hh⟩ := joined_holds hi₅ hg₂ hf
   have hh₆ : Future.Holds slot r m₆ := by
     obtain ⟨_, -, -, rfl⟩ := Proto.join_eq hj

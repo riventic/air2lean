@@ -1,4 +1,5 @@
 import Futures.Gen
+import ZigLean.Conc.Detach
 import ZigLean.Conc.FutureLemmas
 import ZigLean.Sep.Fsym.AutoWP
 
@@ -610,30 +611,29 @@ def doubleAwait : ConcM H (BitVec 32) := (do
 def outcome {α : Type} (r : Option (Except Error (α × Mem))) : Option (Except Error Unit) :=
   r.map (·.map fun _ => ())
 
-/-- **Leak.** A future that is never awaited or canceled is reported: its task is an unjoined
-thread of the spawner (`.illegal`). -/
+/-- **Leak.** A future that is never awaited or canceled is reported when `main` ends: its task is an
+unjoined thread (`.illegal`). -/
 theorem leak_illegal :
     outcome (Sched.run ⟨.any, .available⟩ hDispatch 10 (fun _ => 0) leak {}).run = some (.error .illegal) := by
   decide +kernel
 
-/-- **Foreign consumer.** Only the spawner may consume a future (`.illegal`). -/
-theorem foreignAwait_illegal :
-    outcome (Sched.run ⟨.any, .available⟩ hDispatch 20 (fun _ => 0) foreignAwait {}).run = some (.error .illegal) := by
+/-- **Another consumer.** A thread that `Io.async` happened before may consume the future (THR-11). -/
+theorem foreignAwait_ok :
+    outcome (Sched.run ⟨.any, .available⟩ hDispatch 20 (fun _ => 0) foreignAwait {}).run = some (.ok ()) := by
   decide +kernel
 
 /-- **Concurrent double await.** `await` is not threadsafe: two consumers race on the future
-value or join a task that is not theirs (`.illegal`), on both orders of the two awaits. -/
+value or consume its task twice (`.illegal`), on both orders of the two awaits. -/
 theorem doubleAwait_illegal :
     outcome (Sched.run ⟨.any, .available⟩ hDispatch 20 (fun _ => 0) doubleAwait {}).run = some (.error .illegal) ∧
       outcome (Sched.run ⟨.any, .available⟩ hDispatch 20 (fun _ => 1) doubleAwait {}).run = some (.error .illegal) := by
   decide +kernel
 
-/-- The model rule behind both: a join by a thread other than the spawner throws. -/
+/-- The model rule behind both: a join throws for a thread that the spawn did not happen before. -/
 theorem join_foreign_illegal (m : Mem) (tid : ThreadId) (rec : ThreadRec)
-    (hr : m.threads[tid]? = some rec) (hs : rec.spawner ≠ m.current) :
-    ((Thread.join tid).run m).run = some (.error .illegal) := by
-  simp [Thread.join, hr, hs, StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get,
-    StateT.get, ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure,
-    throw, throwThe, MonadExceptOf.throw, StateT.lift]
+    (hr : m.threads[tid]? = some rec) (hs : rec.spawner ≠ m.current) {b : VClock}
+    (hb : m.born[tid]? = some b) (hle : VClock.le b (m.clocks[m.current]!) = false) :
+    ((Thread.claim tid).run m).run = some (.error .illegal) :=
+  (Conc.Detach.claim_unordered hr hs hb hle).1
 
 end Futures.Proofs

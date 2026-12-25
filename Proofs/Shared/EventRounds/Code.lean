@@ -350,7 +350,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     K.next_wp io hM hw (.inl ⟨rfl, rfl⟩), K.next_wp io hM hw (.inr ⟨rfl, rfl⟩), Ph.val,
     wp_reset (taskOf := K.taskOf io) K.Ev rfl, wp_isSetF (taskOf := K.taskOf io) K.Ev rfl,
     K.asrt_true, wp_join1 (taskOf := K.taskOf io), wp_join2 (taskOf := K.taskOf io),
-    StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), joinedAll_of_threads,
+    StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), allConsumed_of_threads,
     timed_plain, plain_intro, hsw, hb, hk, tailOf, hfin, hbo]
 
 end Walks

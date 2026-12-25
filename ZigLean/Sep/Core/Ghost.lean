@@ -288,17 +288,18 @@ theorem ExtTrue.congr {m : Mem} {G G' : Ghost} (hx : G'.extent = G.extent)
     (hls : G'.ls = G.ls) (h : ExtTrue m G) : ExtTrue m G' := fun b => by
   rw [hx, hls]; exact h b
 
-/-- **A local update** at one name: if every cell that `c` composes validly with also composes
-validly with `c'`, with the same statuses, replacing `c` by `c'` keeps every frame valid and every
-extent claim true. -/
+/-- **A local update** at one name: if the frame's cell, which `c` composes validly with, also
+composes validly with `c'`, with the same statuses, replacing `c` by `c'` keeps the frame valid and
+every extent claim true. -/
 theorem Ghost.Ok.update {γ : Nat} {c c' : GCell} {g : Ghost}
-    (h : ∀ d, (c.add d).Valid → (c'.add d).Valid ∧
-      ∀ e p, (∃ M, 0 < (c'.add d).auth (e, M, p)) ↔ (∃ M, 0 < (c.add d).auth (e, M, p)))
+    (h : (c.add (g.led γ)).Valid → (c'.add (g.led γ)).Valid ∧
+      ∀ e p, (∃ M, 0 < (c'.add (g.led γ)).auth (e, M, p)) ↔
+        (∃ M, 0 < (c.add (g.led γ)).auth (e, M, p)))
     (hok : Ghost.Ok (Ghost.at γ c) g) :
     Ghost.Ok (Ghost.at γ c') g ∧
       ∀ m, ExtTrue m ((Ghost.at γ c).add g) → ExtTrue m ((Ghost.at γ c').add g) := by
   obtain ⟨hv, N, hN⟩ := hok
-  have hc := h (g.led γ) (by simpa [Ghost.add, Ghost.at] using hv.1 γ)
+  have hc := h (by simpa [Ghost.add, Ghost.at] using hv.1 γ)
   have hx : ((Ghost.at γ c').add g).extent = ((Ghost.at γ c).add g).extent := by
     funext b; simp [Ghost.add, Ghost.at]
   have hcl : ((Ghost.at γ c').add g).cl = ((Ghost.at γ c).add g).cl := by
@@ -537,7 +538,7 @@ theorem single {γ : Nat} {c c' : GCell} {P P' : FAssn}
     Upd P P' := fun r hr g hg => by
   have e := hp r hr
   subst e
-  obtain ⟨h1, h2⟩ := Ghost.Ok.update h hg
+  obtain ⟨h1, h2⟩ := Ghost.Ok.update (h _) hg
   exact ⟨_, hp', rfl, rfl, rfl, rfl, rfl, rfl, rfl, h1, h2⟩
 
 /-- **A new ledger** with parent tag `p`, at a name no frame uses (no ledger, no tag, no parent

@@ -22,7 +22,7 @@ def poll : (n : Nat) → Mem → CoN Unit (Unit × Mem) n
     match ((atomicLoadAt (n := 32) c .acquire 4 w).run m').run with
     | none => .leaf none
     | some (.error e) => .leaf (some (.error e))
-    | some (.ok (v, m'')) => if v = 1 then ConcM.sync (.join 1) n m'' else poll n m''
+    | some (.ok (v, m'')) => if v = 1 then ConcM.join 1 n m'' else poll n m''
 
 /-- Spawn the thread that stores, then poll. -/
 def main : (n : Nat) → Mem → CoN Unit (Unit × Mem) n
@@ -44,12 +44,10 @@ deriving instance DecidableEq for ALoc
 
 /-- The load that returns the older message. -/
 def ld : MemM (BitVec 32) := atomicLoadAt 1 .acquire 4 w
-/-- After the spawned thread's store. -/
+/-- After the spawned thread's store, its last step (`P1`: after the spawn). -/
 def MS : Mem := after (atomicStoreAt 0 .release 4 w (1 : BitVec 32)) (cur P1 1)
-/-- After the spawned thread's store and end (`P1`: after the spawn). -/
-def M2 : Mem := after (Thread.checkJoinedByChild 1) MS
 /-- After the first load. -/
-def B : Mem := after ld (cur M2 0)
+def B : Mem := after ld (cur MS 0)
 
 /-- `B` after more loads: only `main`'s clock and the race record change. -/
 def St (n : Nat) (fp : Array FootprintEntry) : Mem := { B with clocks := #[#[n], #[1, 1]], footprint := fp }
@@ -196,7 +194,7 @@ def cont (d : Nat) (c : Nat) (m' : Mem) : CoN Unit (Unit × Mem) d :=
   match ((atomicLoadAt (n := 32) c .acquire 4 w).run m').run with
   | none => .leaf none
   | some (.error e) => .leaf (some (.error e))
-  | some (.ok (v, m'')) => if v = 1 then ConcM.sync (.join 1) d m'' else poll d m''
+  | some (.ok (v, m'')) => if v = 1 then ConcM.join 1 d m'' else poll d m''
 
 /-- `main` polls, the spawned thread has ended. -/
 def staleAt (d n : Nat) (fp : Array FootprintEntry) (st : Nat) (tr : Array Nat) : State Unit Unit :=
@@ -257,11 +255,9 @@ theorem f_fork : (Thread.fork.run { m0 with current := 0 }).run = some (.ok (1, 
 theorem f_count : storeCount 32 .release 4 w (cur P1 1) = 1 := by decide +kernel
 theorem f_store : ((atomicStoreAt 0 .release 4 w (1 : BitVec 32)).run (cur P1 1)).run =
     some (.ok ((), MS)) := run_unit (by decide +kernel)
-theorem f_end : ((Thread.checkJoinedByChild 1).run MS).run = some (.ok ((), M2)) :=
-  run_unit (by decide +kernel)
-theorem f_load : loadCount 32 .acquire 4 w (cur M2 0) = 2 := by decide +kernel
-theorem f_old : (ld.run (cur M2 0)).run = some (.ok (0, B)) := by
-  obtain ⟨a, ha, he⟩ := run_after (x := ld) (m := cur M2 0) (f := fun a => a == 0) (by decide +kernel)
+theorem f_load : loadCount 32 .acquire 4 w (cur MS 0) = 2 := by decide +kernel
+theorem f_old : (ld.run (cur MS 0)).run = some (.ok (0, B)) := by
+  obtain ⟨a, ha, he⟩ := run_after (x := ld) (m := cur MS 0) (f := fun a => a == 0) (by decide +kernel)
   rw [ha, eq_of_beq he]; rfl
 
 /-- The state before turn `j < 4`. -/
@@ -277,7 +273,7 @@ def s2 (n : Nat) (st : Nat) (tr : Array Nat) : State Unit Unit :=
       .leaf ((atomicStoreAt c .release 4 w (1 : BitVec 32)).run m').run⟩],
     mem := cur P1 1, step := st, trace := tr }
 def s3 (n : Nat) (st : Nat) (tr : Array Nat) : State Unit Unit :=
-  { main := .paused ⟨n, .pick (loadCount 32 .acquire 4 w), cont n⟩, kids := #[.done], mem := M2,
+  { main := .paused ⟨n, .pick (loadCount 32 .acquire 4 w), cont n⟩, kids := #[.done], mem := MS,
     step := st, trace := tr }
 
 theorem start_eq (n : Nat) : start main m0 (n + 1) = some (s0 n) := rfl
@@ -292,15 +288,14 @@ theorem n1 (g n st tr) : ∃ st' tr', next env dispatch ones g (s1 n st tr) = .i
 theorem n2 (g n st tr) : ∃ st' tr', next env dispatch ones g (s2 n st tr) = .inl (1, s3 n st' tr') := by
   have h1 := f_count
   have h2 := f_store
-  have h3 := f_end
   simp at h1 h2
-  simp [next, nextWith, s2, s3, State.ready, State.choose, canGo, turnTrace, settle, ones, h1, h2, h3]
+  simp [next, nextWith, s2, s3, State.ready, State.choose, canGo, turnTrace, settle, ones, h1, h2]
 
 theorem B_St : B = St 2 B.footprint := by
   unfold St; rw [← B_clocks]
 
-theorem cont_first (n : Nat) : cont n 1 (cur M2 0) = poll n (St 2 B.footprint) := by
-  have h : ((atomicLoadAt (n := 32) 1 .acquire 4 w).run (cur M2 0)).run = _ := f_old
+theorem cont_first (n : Nat) : cont n 1 (cur MS 0) = poll n (St 2 B.footprint) := by
+  have h : ((atomicLoadAt (n := 32) 1 .acquire 4 w).run (cur MS 0)).run = _ := f_old
   unfold cont
   rw [h, ← B_St]
   simp

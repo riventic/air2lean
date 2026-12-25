@@ -40,6 +40,15 @@ theorem Keeps.ghost {t : ThreadId} {g : γ} (hk : B.Keeps G m rL rH rX) (hph : B
   exact ⟨hk.facts.ghost hph hg hheld hRk, by rw [he]; exact hk.held, by rw [he]; exact hk.owns,
     hk.hoff, hk.xdisj, hk.xoff⟩
 
+/-- **A join call** (`Thread.claim`) keeps what the product keeps of `B`, at the same ghost values. -/
+theorem Keeps.claim {u : ThreadId} {rec : ThreadRec} (hk : B.Keeps G m rL rH rX)
+    (hr : m.threads[u]? = some rec) : B.Keeps G (m.claimed u rec) rL rH rX := by
+  have hsz : (m.claimed u rec).threads.size = m.threads.size := by simp
+  have he : B.heldOf G (m.claimed u rec) = B.heldOf G m := by
+    funext v; unfold heldOf; rw [joinedB_claimed hr]
+  exact ⟨hk.facts.claim hr, by rw [he, hsz]; exact hk.held,
+    fun v hv => by rw [he]; exact hk.owns v (hsz ▸ hv), hk.hoff, hk.xdisj, hk.xoff⟩
+
 /-- **A join of `u` by `t`, both out of `B`'s code, keeps what the product keeps of `B`**
 (`Facts.join`), at the same side: neither holds a resource of `B`, every other thread's clock
 still owns what it holds (`Mem.OwnsRes.join_other`), and the blocks stay. -/
@@ -129,6 +138,25 @@ theorem inv_ghost {t : ThreadId} {g : γ} (hi : A.Inv G rXA m) (hU : Pair.U B U 
     A.Inv (upd G t g) rXA m ∧ Pair.U B U (upd G t g) rXA m :=
   ⟨hi.ghost hA hgA hpart hhA (fun _ => hi.ht (by rw [hA]; decide)) hRA,
     U_ghost hU hB hgB hhB hRB hcl⟩
+
+/-- **The product over a join call by thread `t`** (`Thread.claim`), which is out of both locks' code
+and goes to the ghost value `g` at which it waits (`inv_ghost`, then `FLock.Inv.claim` and
+`Keeps.claim`): the protocol's own `U` follows for the consumed handle (`hcl`). -/
+theorem inv_claim {t u : ThreadId} {rec : ThreadRec} {g : γ} (hi : A.Inv G rXA m)
+    (hU : Pair.U B U G rXA m) (hr : m.threads[u]? = some rec)
+    (hA : A.ph (G t) = .out) (hgA : A.ph g = .out ∨ A.ph g = .gone ∨ A.ph g = .away)
+    (hpart : A.part g = A.part (G t)) (hhA : A.held g = rnil)
+    (hRA : ∀ r, A.R G r → A.R (upd G t g) r)
+    (hB : B.ph (G t) = .out) (hgB : B.ph g = .out ∨ B.ph g = .gone ∨ B.ph g = .away)
+    (hhB : B.held g = rnil) (hRB : ∀ r, B.R G r → B.R (upd G t g) r)
+    (hcl : ∀ sB rL rH rX, rXA = rsum sB rX → Res.Sim sB (side B m rL rH) →
+      B.Keeps G m rL rH rX → B.Keeps (upd G t g) m rL rH rX → U G rX m →
+      U (upd G t g) rX (m.claimed u rec)) :
+    A.Inv (upd G t g) rXA (m.claimed u rec) ∧ Pair.U B U (upd G t g) rXA (m.claimed u rec) := by
+  obtain ⟨sB, rL, rH, rX, rfl, hs, hk, hu⟩ := hU
+  have hk' := hk.ghost hB hgB hhB hRB
+  exact ⟨(hi.ghost hA hgA hpart hhA (fun _ => hi.ht (by rw [hA]; decide)) hRA).claim hr,
+    sB, rL, rH, rX, rfl, hs, hk'.claim hr, hcl sB rL rH rX rfl hs hk hk' hu⟩
 
 /-- **The product over a join of `u` by `t`**, both out of both locks' code (`FLock.Inv.join` at
 `A`, `U_join`): the joiner takes the ended thread's part and owns what it gathers (`hgat`), both

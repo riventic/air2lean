@@ -253,7 +253,7 @@ theorem read_wp (hgv : (proto K.wOf).Gives (K.Lk.env ⟨⟩)) {σ₀ : Placement
   have hzL := K.zL_size
   rw [K.R.main_eq, Counted.mainOf]
   fsym [FTriple.allocStack', inv_start (wOf := K.wOf) (hrG := hrG), inv_spawn (wOf := K.wOf),
-    K.readShared_run hgv, inv_joins (wOf := K.wOf), wp_join (wOf := K.wOf), WP.liftMem_mul,
+    K.readShared_run hgv, wp_join (wOf := K.wOf), WP.liftMem_mul,
     K.readShared_done hgv, freeable_done (wOf := K.wOf), joined_free (wOf := K.wOf), QRead.of_toNat,
     K.hsw, K.R.c_init, K.zL_bytes, K.R.fin_ret, readTailOf, hb]
 
@@ -275,7 +275,7 @@ theorem pair_wp (hgv : (proto K.wOf).Gives (K.Lk.env ⟨⟩)) {σ₀ : Placement
     wp_lockShared (wOf := K.wOf) K.Lk K.hLk hgv rfl,
     wp_loadShare (wOf := K.wOf),
     wp_unlockShared (wOf := K.wOf) K.Lk K.hLk hgv rfl,
-    inv_joins (wOf := K.wOf), wp_join (wOf := K.wOf), WP.liftMem_mul,
+    wp_join (wOf := K.wOf), WP.liftMem_mul,
     freeable_done (wOf := K.wOf), joined_free (wOf := K.wOf), QPair.of_toNat, Thr.cnt_le,
     K.hsw, K.P.c_init, K.zL_bytes, K.P.fin_ret, pairTailOf, hb]
 
