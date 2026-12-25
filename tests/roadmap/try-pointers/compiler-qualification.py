@@ -4,8 +4,7 @@
 `air-fresh/<version>` and `aliases/air-fresh/<version>` are unmodified schema-12 exports of
 `try_pointers.zig` and `try_aliases.zig`, one per version of their `exports.json` entry; the
 sources, the exporter and every file are pinned by `exports.lock.json`
-(scripts/fixture-exports.py). The retained schema-11 `air/` files and their `Gen.lean` stay as
-they are (their hashes are pinned by `provenance.json` and the integration manifests). This gate
+(scripts/fixture-exports.py). The retained `Gen.lean` modules are the 0.16.0 translations. This gate
 checks each fresh export's function inventory, Linux/baseline ReleaseSafe profile and
 pointer-try tags, and, with `--translator`, that translating it gives the retained generated
 module up to the profile header (the CI comparison).

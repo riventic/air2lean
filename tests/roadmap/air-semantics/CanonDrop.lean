@@ -43,19 +43,21 @@ open Air2Lean Air2Lean.Sem
 def types : Array Ty := #[
   .void, .noreturn, .int false 8, .ptr "one" false 2, .int false 64, .bool, .vector 4 5,
   .ptr "one" false 6, .ptr "one" false 5, .array 4 2 false, .ptr "one" false 9,
-  .ptr "slice" false 2, .ptr "one" false 5]
+  .ptr "slice" false 2, .ptr "one" false 5, .ptr "c" false 2, .ptr "one" false 2]
 
 def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
 
 /-- Type 8 is the runtime lane pointer as Zig 0.14.1/0.15.2 export it (`host_size` is the vector
-length); type 12 is the same entry without a `host_size`. -/
+length); type 12 is the same entry without a `host_size`; 13 is `[*c]u8` and 14 its item pointer,
+`*allowzero u8`. -/
 def layouts : Array Layout := #[
   { size := some 0, align := some 1 }, {}, { size := some 1, align := some 1 }, ptrLayout,
   { size := some 8, align := some 8 }, { size := some 1, align := some 1 },
   { size := some 1, align := some 1 }, ptrLayout,
   { ptrLayout with runtimeLane := true, hostSize := 4 },
   { size := some 4, align := some 1 }, ptrLayout,
-  { size := some 16, align := some 8, ptrAlign := some 1 }, { ptrLayout with runtimeLane := true }]
+  { size := some 16, align := some 8, ptrAlign := some 1 }, { ptrLayout with runtimeLane := true },
+  { ptrLayout with allowzero := true }, { ptrLayout with allowzero := true }]
 
 /-- The raw functions' profile (`rawFn`); the decoder records its libm key in every function. -/
 def profile : BuildProfile :=
@@ -403,6 +405,71 @@ theorem slice_ub (prog : Prog) (o : Oracle) (args : List Value) :
     UbM (execFunc prog o sliceBefore args) (execFunc prog o sliceAfter args) :=
   slice_fold ▸ Drop.execFunc_drop_ub prog o sliceBefore args slice_ok
 
+/-- `%2 = ptr_elem_ptr(%0, %1)` of a `[*c]u8`, a `*allowzero u8`, then `%3 = load(%2)`. -/
+def cptrBefore : Func :=
+  fn #[13, 4] #[⟨0, 13, .arg 0⟩, ⟨1, 4, .arg 1⟩, ⟨2, 14, .elemPtr (.inst 0) (.inst 1)⟩,
+    ⟨3, 2, .load (.inst 2)⟩, ⟨4, 1, .ret (.inst 3)⟩]
+
+/-- `cptrBefore` after `Raw.itemReads` (`main` checks that it is). -/
+def cptrAfter : Func :=
+  fn #[13, 4] #[⟨0, 13, .arg 0⟩, ⟨1, 4, .arg 1⟩, ⟨3, 2, .ptrElemVal (.inst 0) (.inst 1)⟩,
+    ⟨4, 1, .ret (.inst 3)⟩]
+
+def cptrTy : InstId → Option TyId := fun id => #[13, 4, 14, 2, 1][id]?
+
+theorem cptr_fold : Drop.dropFunc keepAll adjFold cptrBefore = cptrAfter := by
+  simp only [Drop.dropFunc, Func.withBody, Drop.dropBody, Drop.dropInst, Drop.fused, Drop.foldOp,
+    cptrBefore, cptrAfter, fn, keepAll, adjFold]
+  rfl
+
+theorem cptr_ok : Drop.dropOk .ub keepAll adjFold cptrTy cptrBefore = true := by
+  simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.pairOk, Drop.foldOk, Drop.fused, Drop.dropFunc,
+    Func.withBody, Drop.dropBody, Drop.dropInst, Drop.foldOp, freeBody, freeInst, freeOp, opVals,
+    freeVal, cptrBefore, fn, keepAll, adjFold, cptrTy, valTy, Func.sliceTy, Func.plainSlice,
+    Func.nullSlice, Func.ptrTy, Func.plainPtr, plainPtrOf, Func.nullPtr,
+    itemPtrAligned, pointee?, layoutOf, tyOf, types, layouts, ptrLayout]
+
+/-- An item of a C pointer: `cptrBefore` is below `cptrAfter` in `≼`, for every program, oracle,
+argument list and memory. -/
+theorem cptr_ub (prog : Prog) (o : Oracle) (args : List Value) :
+    UbM (execFunc prog o cptrBefore args) (execFunc prog o cptrAfter args) :=
+  cptr_fold ▸ Drop.execFunc_drop_ub prog o cptrBefore args cptr_ok
+
+/-! ## Debug information between the pointer and its `load` (`Drop.execFunc_noDebug`) -/
+
+/-- `adjBefore` with the pointer's name and a source line between `%2` and its `load`. -/
+def spacedBefore : Func :=
+  fn #[10, 4] #[⟨0, 10, .arg 0⟩, ⟨1, 4, .arg 1⟩, ⟨2, 3, .elemPtr (.inst 0) (.inst 1)⟩,
+    ⟨5, 0, .dbg (some "p") (some (.inst 2))⟩, ⟨6, 0, .line 7⟩, ⟨3, 2, .load (.inst 2)⟩,
+    ⟨4, 1, .ret (.inst 3)⟩]
+
+/-- `spacedBefore` after `Raw.itemReads` (`main` checks that it is): the name goes with the pointer,
+the line stays. -/
+def spacedAfter : Func :=
+  fn #[10, 4] #[⟨0, 10, .arg 0⟩, ⟨1, 4, .arg 1⟩, ⟨6, 0, .line 7⟩,
+    ⟨3, 2, .ptrElemVal (.inst 0) (.inst 1)⟩, ⟨4, 1, .ret (.inst 3)⟩]
+
+def spacedDebug : InstId → Bool := fun id => id == 5 || id == 6
+
+theorem spaced_noDebug : Drop.noDebug spacedDebug spacedBefore = adjBefore ∧
+    Drop.noDebug spacedDebug spacedAfter = adjAfter := by
+  constructor <;>
+    simp only [Func.withBody, Drop.dropBody, Drop.dropInst, Drop.fused, spacedBefore, spacedAfter,
+      adjBefore, adjAfter, fn, spacedDebug] <;> rfl
+
+theorem spaced_ok : Drop.noDebugOk spacedDebug spacedBefore = true ∧
+    Drop.noDebugOk spacedDebug spacedAfter = true := by
+  constructor <;>
+    simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.fused, Drop.isDebug, spacedBefore, spacedAfter,
+      fn, spacedDebug]
+
+/-- `spacedBefore` is below `spacedAfter` in `≼`, for every program, oracle, argument list and
+memory. -/
+theorem spaced_ub (prog : Prog) (o : Oracle) (args : List Value) :
+    UbM (execFunc prog o spacedBefore args) (execFunc prog o spacedAfter args) :=
+  Drop.execFunc_noDebug (r := .ub) prog o _ _ args args spaced_ok.1 spaced_ok.2
+    (spaced_noDebug.1 ▸ spaced_noDebug.2 ▸ adj_ub prog o args)
+
 /-! ## The native binding -/
 
 open Air2Lean.Raw
@@ -450,6 +517,18 @@ def rawItem : RawFunc :=
 def rawAdj : RawFunc :=
   rawFn #[10, 4] #[{ inst 0 "arg" 10 with param := some 0 }, { inst 1 "arg" 4 with param := some 1 },
     inst 2 "ptr_elem_ptr" 3 #[.inst 0, .inst 1], inst 3 "load" 2 #[.inst 2], inst 4 "ret" 1 #[.inst 3]]
+
+/-- `cptrBefore` as raw AIR. -/
+def rawCptr : RawFunc :=
+  { rawAdj with params := #[13, 4], body := #[{ inst 0 "arg" 13 with param := some 0 },
+    { inst 1 "arg" 4 with param := some 1 }, inst 2 "ptr_elem_ptr" 14 #[.inst 0, .inst 1],
+    inst 3 "load" 2 #[.inst 2], inst 4 "ret" 1 #[.inst 3]] }
+
+/-- `spacedBefore` as raw AIR. -/
+def rawSpaced : RawFunc :=
+  { rawAdj with body := rawAdj.body.extract 0 3 ++
+    #[{ inst 5 "dbg_var_val" 0 #[.inst 2] with name := some "p" },
+      { inst 6 "dbg_stmt" 0 with line := some 7 }] ++ rawAdj.body.extract 3 5 }
 
 /-- `sliceBefore` as raw AIR. -/
 def rawSlice : RawFunc :=
@@ -573,13 +652,31 @@ def main : IO Unit := do
   let (preW, postW) ← IO.ofExcept (decoded Raw.itemReads wide)
   expect "load of another size than the pointee rejected" false
     (CanonCertificate.dropBound .ub preW postW)
-  -- `Raw.itemReads` skips debug instructions between the pointer and its `load`; the binding
-  -- folds only neighbours and rejects that pair (not covered by the theorem yet).
-  let stmt : Raw.RawInst := { inst 5 "dbg_stmt" 0 with line := some 7 }
-  let spaced : Raw.RawFunc := { rawAdj with body := rawAdj.body.insertIdx! 3 stmt }
-  let (preS, postS) ← IO.ofExcept (decoded Raw.itemReads spaced)
-  expect "pair with a debug line between stays unbound" false
+  let (preC, postC) ← IO.ofExcept (decoded Raw.itemReads rawCptr)
+  expect "itemReads pair of a C pointer is the kernel-checked instance" true
+    (CanonCertificate.sameFunction preC cptrBefore && CanonCertificate.sameFunction postC cptrAfter)
+  expect "itemReads pair of a C pointer bound to ≼" true (CanonCertificate.boundRel preC postC == some .ub)
+  -- `Raw.itemReads` skips debug instructions between the pointer and its `load`: the pair binds
+  -- without them (`Drop.execFunc_noDebug`), and only without them.
+  let (preS, postS) ← IO.ofExcept (decoded Raw.itemReads rawSpaced)
+  expect "itemReads pair with debug information between is the kernel-checked instance" true
+    (CanonCertificate.sameFunction preS spacedBefore && CanonCertificate.sameFunction postS spacedAfter)
+  expect "pair with debug information between not bound as it is" false
     (CanonCertificate.dropBound .ub preS postS)
+  expect "pair with debug information between bound to ≼" true
+    (CanonCertificate.boundRel preS postS == some .ub)
+  -- What stands between is no debug information: the fold moves the pointer's index check past it.
+  let between (f : Func) (at_ : Nat) (i : Inst) : Func := { f with body := f.body.insertIdx! at_ i }
+  for (label, i) in [("store", (⟨7, 0, .store (.inst 0) (.undef 2)⟩ : Inst)), ("load", ⟨7, 2, .load (.inst 0)⟩)] do
+    expect s!"fold past a {label} rejected" true
+      (CanonCertificate.boundRel (between preS 3 i) (between postS 2 i)).isNone
+  -- An instruction that only the function before has is no debug information that went.
+  expect "live instruction lost beside debug information rejected" true
+    (CanonCertificate.boundRel (between preS 5 ⟨7, 0, .store (.inst 0) (.undef 2)⟩) postS).isNone
+  -- An ID that a debug and a live instruction share names no debug information.
+  let shared := between preS 5 ⟨6, 0, .store (.inst 0) (.undef 2)⟩
+  expect "live instruction with a debug instruction's ID is not dropped" true
+    (CanonCertificate.noDebug? shared).isNone
   -- A later reader of the folded pointer (not `Raw.itemReads`' output) is rejected.
   let again : Inst := ⟨5, 2, .load (.inst 2)⟩
   expect "later reader of the folded pointer rejected" false

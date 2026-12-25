@@ -57,6 +57,9 @@ theorem holding_remapPost {p : Ptr} {k n : Nat} {φ : Frac} {bs : Array Byte} (r
     (I.holding M).remapPost p k φ bs n r = (I.remapPost p k φ bs n r ⋆ M) := by
   cases r <;> exact sep_right_comm_eq _ _ _
 
+theorem holding_holding (N : FAssn) : (I.holding M).holding N = I.holding (M ⋆ N) := by
+  simp only [holding, sep_assoc_eq]
+
 /-- **Creation**: the state of `I` next to `M`. -/
 theorem creationPost_holding : EUpd (I.creationPost ⋆ M) (I.holding M).creationPost :=
   EUpd.ex fun φ => EUpd.of_imp fun _ h => by

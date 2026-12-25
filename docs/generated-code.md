@@ -276,7 +276,7 @@ def Color.tagName (e : Color) : Zig.Result Zig.Slice :=
 
 The globals are named: `globals0` (reducible and `simp`; `globals0 ext` with an `ExternInit`) is the list
 `mem0` places, so a proof from `mem0` states the globals it uses as a prefix
-(`mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length)` by `rfl`) and frames the others with
+(`mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length)`, by `rfl` or by evaluating both lists) and frames the others with
 `FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Core/WitnessStart.lean), however many
 there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/AllocFba/Start.lean`).
 `decide +kernel` proves `Mem.GlobalsFit globals0` by computing every byte. With a large struct or

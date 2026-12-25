@@ -1462,9 +1462,9 @@
   {
    "id": "golden-schema-12",
    "title": "the committed schema-11 goldens migrate to schema 12, so their residual goals and counterexample sites get Zig source spans",
-   "status": "open",
+   "status": "closed",
    "requester": "P08 lane p08-diag (2026-12-17; coordinator: not part of P08, sequenced separately)",
-   "progress": "The goldens are migrated: all 1587 AIR files under `tests/golden` are schema 12 with `src` (2026-12-23). Open: 49 schema-11 fixture files under `tests/roadmap` (aggregate-casts 14, undef-locals 9, air-semantics 8, try-pointers 7, undef-operands 5, global-init 4, packed-casts 1, profiles 1; most are hand-written AIR for a Zig source that the README quotes, so an `exports.json` can replace them) and the schema-11 path (`legacy-abi64-le`, its comparison receipts), which stays while a committed input needs it.",
+   "progress": "The goldens are migrated: all AIR files under `tests/golden` are schema 12 with `src` (2026-12-23). DONE (PR #1470): the 49 schema-11 files under `tests/roadmap` are gone. 42 were replaced by patched-compiler exports (`exports.json`, `exports.lock.json`) or removed in favour of exports that existed or a small edit of one made in the check script; the `air-semantics` `clique` and `panic` fixtures stay hand-written, now schema 12, because their panic handler calls back into the program, which no compiler emits. The only committed schema-11 AIR file left is `tests/roadmap/profiles/legacy.json`, which tests the legacy profile. The `legacy-abi64-le` path and its comparison receipts stay: besides that file, the test suites build schema-11 AIR in memory (`Pipeline.lean`/`Cases.lean` generators and the Python CLI tests under `tests/roadmap`, `scripts/project.py` for a legacy manifest profile).",
    "request": "Re-export every golden example with the newest patched compiler of its version at schema 12 (with `src`), regenerate the translations and certificates by `scripts/regen.sh`, and retire the schema-11 receipt path where no committed input needs it.",
    "workaround_sites": [],
    "deletion_plan": ""
@@ -2850,14 +2850,12 @@
   {
    "id": "invgen-counting-wrapper",
    "title": "air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out",
-   "status": "open",
+   "status": "closed",
    "requester": "lane m01-custom-alloc (M01, 2026-12-25)",
-   "progress": "Open. The proof side is the library family `tallyInvAt`/`tallyInv` (`ZigLean/Sep/Inv/Tally.lean`): the count, its updates and `CTriple.tally_any` are generic in the wrapper's memory. Only the memory of `Budget` (which field is the child, which word is the limit, which word is the count) is written by hand.",
+   "progress": "DONE (branch claude/invgen-wrapper). `wrapperOf` (Air2Lean/InvGenState.lean) is the third state family: one child `Allocator` and words. It emits `S.mem`, `S.invAt` (`tallyInvAt`) and `S.inv` (`tallyInv`), or for a wrapper that only forwards the child's invariant that also holds the struct (`FAllocInv.holding`). The walks of the vtable's entries over every child decide which word is the count and which the limit; every other word is a parameter. Clients: `tests/roadmap/alloc-budget` and `tests/roadmap/alloc-wrappers` (another layout, further words, no limit, a forwarder, and `Peak`, which moves a second word and gets none, with the failing walks in the record).",
    "request": "The generator knows two allocator state families, the bump buffer and the arena's node lists (one child, two list heads). For `Budget{child, limit, used}` it records \"the state has 1 child allocators and 0 list heads, not one and two: outside the node family\" (`tests/roadmap/alloc-budget/AllocBudget/Inv.lean`). Wanted: a third family for a struct with one child `Allocator` and words, which emits the struct's memory and the instance of `tallyInvAt`/`tallyInv`, with the roles of the words (count, limit) as candidates that the walks of the entries decide.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-budget/AllocBudget/Impl.lean"
-   ],
-   "deletion_plan": "Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: `mem`, `invAt` and `inv` (tests/roadmap/alloc-budget/AllocBudget/Impl.lean)."
   },
   {
    "id": "literal-vector-item-atoms",
@@ -2934,6 +2932,16 @@
     "Proofs/Shared/Late/Steps.lean"
    ],
    "deletion_plan": "After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are."
+  },
+  {
+   "id": "state-if-claim-under-ex",
+   "title": "a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return",
+   "status": "open",
+   "requester": "P09 (counting wrapper, claude/invgen-wrapper)",
+   "progress": "",
+   "request": "`closeEntail` (ZigLean/Sep/Fsym/Auto.lean, \"an assertion-level `if` of the state\") unfolds the leaves of the branch it takes with `unfoldLeaves`, which stops at an existential. The branch `ex fun t => ⟪…⟫ ⋆ up (regionIn …) ⋆ pclaim p lo hi c` of `FAllocInv.rresizePost … true` (growth) therefore keeps `pclaim p lo hi c`, while the postcondition's is `bclaim b lo hi c` for the block `b` of `p`: \"the state has no atom for bclaim b …\". Reproducer, `CI : ChildAlloc` and `M : FAssn` variables: `FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ()) (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by fsym`. An entry that branches on the child's answer closes, because the walk unfolds the state again. Wanted: the taken branch unfolded under its existentials (`unfoldLeavesEx`; not tried).",
+   "workaround_sites": [],
+   "deletion_plan": "None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom."
   }
  ],
  "mechanisms": [

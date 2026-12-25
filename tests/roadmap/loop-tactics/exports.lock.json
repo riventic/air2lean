@@ -227,7 +227,7 @@
     "0.16.0": "285fb121e5203bc2c8de26efa5f4bb960781df0c0b726af7d6593c0e071d7241",
     "0.17.1": "d90d94701884f45a1ac685a0250c48b02483e5a23a8bf9c69acfef9edd37244c"
   },
-  "manifest_sha256": "dad55a1d7bd02a9f54ce271c42230deecf8dfb704a9d4df7235cbd2fe70a0d3d",
+  "manifest_sha256": "31ee6a1ede997d8d77451c53098501c9812af67c4cbd626560ca4bc48f1bbf50",
   "schema": 1,
   "sources_sha256": {
     "consume/consume.zig": "cef418d89a981fa1242fafa12941d025f06fa5a1db9dc27b7b773db9be4813bd",

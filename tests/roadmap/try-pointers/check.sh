@@ -23,7 +23,10 @@ case "${1:---check-artifacts}" in
   *) echo 'usage: check.sh [--check-artifacts|--check-qualification|--native]' >&2; exit 2 ;;
 esac
 python3 -B scripts/lean-deps.py --build tests/roadmap/try-pointers
-python3 tests/roadmap/try-pointers/check-artifacts.py
+# The committed exports are the recorded compiler outputs (no compiler runs here), with the
+# inventory, profile and pointer-try tags of compiler-qualification.json.
+python3 -B scripts/fixture-exports.py check try-pointers
+python3 -B tests/roadmap/try-pointers/compiler-qualification.py
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build translator first' >&2; exit 1; }
 lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym
@@ -32,16 +35,10 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-try-pointers.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/TryPointers"
 export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
-"$translator" tests/roadmap/try-pointers/air/0.16.0 --profile legacy-abi64-le -o "$work/TryPointers/Gen.lean" \
+# The retained translation is the fresh 0.16.0 one, byte for byte.
+"$translator" tests/roadmap/try-pointers/air-fresh/0.16.0 -o "$work/TryPointers/Gen.lean" \
   --namespace TryPointers --prefix try_pointers.
-if [ -f tests/roadmap/try-pointers/integration-qualification.json ]; then
-  python3 scripts/normalize-generated.py report "$work/TryPointers/Gen.lean" \
-    tests/roadmap/try-pointers/air/0.16.0 "$work/generated-report.json"
-  python3 scripts/normalize-generated.py compare tests/roadmap/try-pointers/TryPointers/Gen.lean \
-    "$work/TryPointers/Gen.lean" "$work/generated-report.json"
-else
-  cmp "$work/TryPointers/Gen.lean" tests/roadmap/try-pointers/TryPointers/Gen.lean
-fi
+cmp "$work/TryPointers/Gen.lean" tests/roadmap/try-pointers/TryPointers/Gen.lean
 "${lean_cmd[@]}" -R "$work" -o "$work/TryPointers/Gen.olean" "$work/TryPointers/Gen.lean"
 "${lean_cmd[@]}" -R tests/roadmap/try-pointers tests/roadmap/try-pointers/TryPointers/Proofs.lean
 "${lean_cmd[@]}" -R tests/roadmap/try-pointers --run tests/roadmap/try-pointers/TryPointers/Runtime.lean

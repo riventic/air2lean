@@ -12,8 +12,9 @@ illegal behaviour before (`UbM`, `SemUb`). It is not an equality: the pair forms
 (`tests/roadmap/air-semantics/CanonDrop.lean`, `itemReads_adjacent_not_preserved`).
 
 The hypotheses are the step's side conditions, all static facts of the function's types: the
-base is a pointer (not a slice), the item pointer's type is a plain pointer whose pointee has the
-size of the loaded type, and its alignment is the item's behind the base (`Sem.itemLayout`).
+base is a pointer (not a slice), the item pointer's type is a plain or nullable pointer
+(`Func.ptrTy`: a C pointer's item pointer is `allowzero`) whose pointee has the size of the loaded
+type, and its alignment is the item's behind the base (`Sem.itemLayout`).
 `Raw.itemReads` checks only the alignment (`itemPtrAligned`), so the binding of the rewrite checks
 all of them (`Drop.foldOk`).
 
@@ -233,16 +234,25 @@ theorem itemLayout_eq (f : Func) {t : TyId} {size al : Nat} (a : Nat)
   simp only [itemLayout, h]
   rfl
 
+/-- A plain or nullable pointer is no bit-pointer. -/
+theorem bitAccess?_ptrTy {f : Func} {t : TyId} (hp : f.ptrTy t = true) : bitAccess? f t = none := by
+  rcases Bool.or_eq_true_iff.1 hp with hp | hp
+  · exact bitAccess?_plain hp
+  · have h : bitPtr? f t = none := by
+      unfold bitPtr?
+      unfold Func.nullPtr at hp
+      split at hp <;> simp_all
+    simp only [bitAccess?, h]
+
 /-- The `load` of an item pointer that the environment binds at its own type. -/
 theorem load_set (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.Ptr) {a : Nat}
-    (hp : f.plainPtr tx = true) (hax : ptrAlignOf f tx = some a) :
+    (hp : f.ptrTy tx = true) (hax : ptrAlignOf f tx = some a) :
     evalMem f (env.set x tx (.ptr q)) ⟨u, tu, .load (.inst x)⟩ = loadAs f tu q a := by
   have hop : ptrOperand f (env.set x tx (.ptr q)) (.inst x) = pure (q, a) := by
-    simp only [ptrOperand, operandTy, Env.set, ↓reduceIte, Option.map_some, Func.ptrTy, hp,
-      Bool.true_or, hax, operand]
+    simp only [ptrOperand, operandTy, Env.set, ↓reduceIte, Option.map_some, hp, hax, operand]
     rfl
   have hb : (operandTy (env.set x tx (.ptr q)) (.inst x)).bind (bitAccess? f) = none := by
-    simp only [operandTy, Env.set, ↓reduceIte, Option.map_some, Option.bind_some, bitAccess?_plain hp]
+    simp only [operandTy, Env.set, ↓reduceIte, Option.map_some, Option.bind_some, bitAccess?_ptrTy hp]
   simp only [evalMem, hb, hop]
   rfl
 
@@ -286,7 +296,7 @@ theorem loadAs_undef (f : Func) (t : TyId) {q : Zig.Ptr} (a : Nat) (hu : q.isUnd
 /-- Forming the item pointer from `q` and loading through it, against the load from the item's
 address: the tail of both patterns. -/
 theorem itemLoad_ub (f : Func) (env : Env) (x u : InstId) (t tx tu : TyId) (q : Zig.Ptr)
-    (g : Zig.Ptr → Zig.Ptr) {a : Nat} (hp : f.plainPtr tx = true) (hax : ptrAlignOf f tx = some a) :
+    (g : Zig.Ptr → Zig.Ptr) {a : Nat} (hp : f.ptrTy tx = true) (hax : ptrAlignOf f tx = some a) :
     UbM (projectTo f t tx q g >>= fun q' =>
           evalMem f (env.set x tx (.ptr q')) ⟨u, tu, .load (.inst x)⟩)
       (loadAs f tu (g q) a) := by
@@ -300,14 +310,13 @@ theorem itemLoad_ub (f : Func) (env : Env) (x u : InstId) (t tx tu : TyId) (q : 
 base: the pair is stuck, illegal, or the item read. -/
 theorem itemRead_ptr_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId) (p idx : Val)
     {size a al₁ al₂ : Nat} (ht : operandTy env p = some t) (hslice : f.sliceTy t = false)
-    (ha : ptrAlignOf f t = some a) (hp : f.plainPtr tx = true)
+    (ha : ptrAlignOf f t = some a) (hp : f.ptrTy tx = true)
     (hsz : (pointee? f tx).bind (layoutOf f) = some (size, al₁))
     (hlay : layoutOf f tu = some (size, al₂)) (hax : ptrAlignOf f tx = some (Nat.min a al₂)) :
     UbM (evalMem f env ⟨x, tx, .elemPtr p idx⟩ >>= fun v =>
           evalMem f (env.set x tx v) ⟨u, tu, .load (.inst x)⟩)
       (evalMem f env ⟨u, tu, .ptrElemVal p idx⟩) := by
-  have hp' : f.ptrTy tx = true := by simp [Func.ptrTy, hp]
-  simp only [evalMem, itemBase, ht, hslice, hsz, hp', Bool.false_eq_true, ↓reduceIte,
+  simp only [evalMem, itemBase, ht, hslice, hsz, hp, Bool.false_eq_true, ↓reduceIte,
     Option.getD_some, bind_assoc, pure_bind]
   rcases result_cases (indexOperand_run f env idx) with hk | ⟨k, hk⟩
   · rw [hk]
@@ -357,14 +366,13 @@ theorem itemPtr_slice {f : Func} {t : TyId} (h : f.sliceTy t = true) (size : Nat
 stuck, illegal, or the item read. -/
 theorem itemRead_slice_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId) (s idx : Val)
     {size a al₁ al₂ : Nat} (ht : operandTy env s = some t) (hslice : f.sliceTy t = true)
-    (ha : ptrAlignOf f t = some a) (hp : f.plainPtr tx = true)
+    (ha : ptrAlignOf f t = some a) (hp : f.ptrTy tx = true)
     (hsz : (pointee? f tx).bind (layoutOf f) = some (size, al₁))
     (hlay : layoutOf f tu = some (size, al₂)) (hax : ptrAlignOf f tx = some (Nat.min a al₂)) :
     UbM (evalMem f env ⟨x, tx, .elemPtr s idx⟩ >>= fun v =>
           evalMem f (env.set x tx v) ⟨u, tu, .load (.inst x)⟩)
       (evalMem f env ⟨u, tu, .sliceElemVal s idx⟩) := by
-  have hp' : f.ptrTy tx = true := by simp [Func.ptrTy, hp]
-  simp only [evalMem, itemBase, ht, hslice, itemPtr_slice hslice, hsz, hp', Option.getD_some, ↓reduceIte, bind_assoc, pure_bind]
+  simp only [evalMem, itemBase, ht, hslice, itemPtr_slice hslice, hsz, hp, Option.getD_some, ↓reduceIte, bind_assoc, pure_bind]
   rcases result_cases (indexOperand_run f env idx) with hk | ⟨k, hk⟩
   · rw [hk]
     exact UbM.absorb (fun _ => .inl rfl) _ _

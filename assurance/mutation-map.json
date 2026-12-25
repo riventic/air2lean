@@ -732,8 +732,8 @@
           "anchor": "def test_missing_or_ambiguous_mutation_site_fails"
         },
         {
-          "path": "tests/roadmap/try-pointers/test_artifacts.py",
-          "anchor": "def test_fresh_air_missing_inventory_or_record_request_fails"
+          "path": "tests/roadmap/try-pointers/test_compiler_qualification.py",
+          "anchor": "def test_missing_function_changes_the_inventory"
         }
       ],
       "mutants": [
@@ -5150,9 +5150,16 @@
         {"name": "arena-search-prev-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-search-chosen-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-retry-first-untied", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-retry-node-unknown", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
+        {"name": "arena-retry-node-unknown", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "wrapper-limit-other-word", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "wrapper-count-other-word", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "wrapper-invented-limit", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "wrapper-word-forgotten", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "wrapper-give-keeps-count", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "wrapper-counter-unchecked", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "wrapper-forward-writes", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"}
       ],
-      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc)."
+      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc). Each wrong instance of the wrapper family in AllocWrappers/Inv.lean (the limit or the count another word, a limit that the program does not keep, a word forgotten) and each wrong wrapper (a free that does not count off, a count raised unchecked, a word changed) makes AllocWrappers.Spec fail (tests/roadmap/alloc-wrappers/mutant.sh)."
     },
     "I01": {
       "categories": [
@@ -6825,9 +6832,59 @@
           "name": "ub-stuck-formation-bound",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "debug-between-unbound",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "debug-drop-unchecked",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "fold-other-index",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "fold-any-base",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "fold-any-pointer-type",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "fold-any-alignment",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "fold-any-size",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "fold-any-load",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "fold-read-later",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "drop-load-as-debug",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
         }
       ],
-      "note": "The preservation that exists is mutated: a certificate with a wrong view key or a guessed motive order of a recursive clique must fail (test_lean.py), the composition theorem without the test that a call's slot names the slice parameter it passes must not prove (mutations.py `view-call-slot-unchecked`: SemView.lean's `ViewCall.fits_args`; ViewGlobals.lean's `view.call.slot.*` hold the counterexample), the congruence of a run up to its thread's reads without one of the four conditions of `Mem.ReadsWf` must not prove (mutations.py `reads-wf-*`: SemReads.lean's `raceAt_none_of`, `freeRaces_of` and `ReadsWf.recorded`; ReadCongr.lean's `running_needed`, `entries_needed`, `threads_needed` and `own_needed` hold the counterexamples), andCanonBinding.lean's wrong canonical functions (a changed ID, body, layout, metadata, offset or initializer for the debug-ID rewrite; a collapsed ID, operand or metadata for `renumber`) must not bind, which test_lean.py checks line by line. The ten Canon rewrites (`laneElemPtrs`, `boolOps` on a `bool` vector, `argRanks`, `errTraces`, `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs`, `forwardReadOnlyCopies`, `itemReads`, `dropTrueChecks`, `sinkPastChecks`) have controls in CanonRewrites.lean. Per rewrite, mutations.py drops the condition that makes it meaning-preserving in Air2Lean/Air/Canon.lean, and CanonRewrites.lean must then fail on the raw function on which that condition decides the result. These checks pin each rewrite's condition on one function; they do not replace general preservation theorems. `argRanks` is decoding (the decoder ranks through `Raw.decodeRaw`, so a fired `argRanks` binds by the identity renaming): a `decodeRaw` that does not rank, and a canonical-function check (`Raw.decodesAsItself`) that accepts an unranked function, must fail CanonRewrites.lean too. The report line of a fired rewrite (Air2Lean/CanonCertificate.lean `boundRel`, `ubDropBound`) is mutated too: a binding only up to `≼` reported as an equality, and a `≼` drop that rests on a step `Sem` leaves stuck (a placeholder, a bit-pointer lane pointer) counted as bound, must each fail CanonLines.lean. The emitter itself is mutated by scripts/mutate.sh (ai)-(ap): one change of Air2Lean/Emit.lean in a check tree (operand order of integer division, checked arithmetic, @memcpy and pointer >=; struct field offsets, a tagged union's payload offset, a packed struct's field offsets; the payload of wrap_optional), whose translation of the unmodified example the differential test rejects. (ar)-(aw) add a store that keeps the place's old value (basic's loops never end: difftest's per-case CPU budget reports it as a mismatch), a `try` error path that skips its cleanup calls (lists' errdefer deinit), a tagged union's payload encoded at its tag's offset (layout copyShape), a pointer to a tagged union's field at the union's address (layout bumpTagged) and a packed field pointer that drops its bit-pointer base's offset (layout bumpInner). (aw) changes the translation only on 0.14.1 and 0.15.2, whose AIR makes that field a byte pointer: mutate.sh's `version_mutations` skips it on other versions, so its kill is recorded from a 0.15.2 run and the 0.16.0 CI shards do not re-verify it."
+      "note": "The preservation that exists is mutated: a certificate with a wrong view key or a guessed motive order of a recursive clique must fail (test_lean.py), the composition theorem without the test that a call's slot names the slice parameter it passes must not prove (mutations.py `view-call-slot-unchecked`: SemView.lean's `ViewCall.fits_args`; ViewGlobals.lean's `view.call.slot.*` hold the counterexample), the congruence of a run up to its thread's reads without one of the four conditions of `Mem.ReadsWf` must not prove (mutations.py `reads-wf-*`: SemReads.lean's `raceAt_none_of`, `freeRaces_of` and `ReadsWf.recorded`; ReadCongr.lean's `running_needed`, `entries_needed`, `threads_needed` and `own_needed` hold the counterexamples), andCanonBinding.lean's wrong canonical functions (a changed ID, body, layout, metadata, offset or initializer for the debug-ID rewrite; a collapsed ID, operand or metadata for `renumber`) must not bind, which test_lean.py checks line by line. The ten Canon rewrites (`laneElemPtrs`, `boolOps` on a `bool` vector, `argRanks`, `errTraces`, `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs`, `forwardReadOnlyCopies`, `itemReads`, `dropTrueChecks`, `sinkPastChecks`) have controls in CanonRewrites.lean. Per rewrite, mutations.py drops the condition that makes it meaning-preserving in Air2Lean/Air/Canon.lean, and CanonRewrites.lean must then fail on the raw function on which that condition decides the result. These checks pin each rewrite's condition on one function; they do not replace general preservation theorems. `argRanks` is decoding (the decoder ranks through `Raw.decodeRaw`, so a fired `argRanks` binds by the identity renaming): a `decodeRaw` that does not rank, and a canonical-function check (`Raw.decodesAsItself`) that accepts an unranked function, must fail CanonRewrites.lean too. The report line of a fired rewrite (Air2Lean/CanonCertificate.lean `boundRel`, `ubDropBound`) is mutated too: a binding only up to `≼` reported as an equality, and a `≼` drop that rests on a step `Sem` leaves stuck (a placeholder, a bit-pointer lane pointer) counted as bound, must each fail CanonLines.lean. So must a binding that ignores that debug information may stand between the instructions of a pair, and one that drops debug information without the obligation of `Drop.execFunc_noDebug`. The fold of an item pointer and its `load` (Air2Lean/SemDrop.lean) with another index, or without one condition of its obligation (the kind of base, the pointer type, the alignment, the size, the pair itself, no later reader), and a `load` dropped as debug information, must not prove (mutations.py `fold-*`, `drop-load-as-debug`). The emitter itself is mutated by scripts/mutate.sh (ai)-(ap): one change of Air2Lean/Emit.lean in a check tree (operand order of integer division, checked arithmetic, @memcpy and pointer >=; struct field offsets, a tagged union's payload offset, a packed struct's field offsets; the payload of wrap_optional), whose translation of the unmodified example the differential test rejects. (ar)-(aw) add a store that keeps the place's old value (basic's loops never end: difftest's per-case CPU budget reports it as a mismatch), a `try` error path that skips its cleanup calls (lists' errdefer deinit), a tagged union's payload encoded at its tag's offset (layout copyShape), a pointer to a tagged union's field at the union's address (layout bumpTagged) and a packed field pointer that drops its bit-pointer base's offset (layout bumpInner). (aw) changes the translation only on 0.14.1 and 0.15.2, whose AIR makes that field a byte pointer: mutate.sh's `version_mutations` skips it on other versions, so its kill is recorded from a 0.15.2 run and the 0.16.0 CI shards do not re-verify it."
     },
     "V03": {
       "categories": [],
