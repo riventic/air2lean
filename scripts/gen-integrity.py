@@ -512,9 +512,10 @@ FIXTURES = [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): three sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",
      f"tests/roadmap/enc-exactness/air/{v}/{src}",
-     ["--namespace", f"EncExactness.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}."], "exact")
-    for src, out, ns in (("enc_exactness", "Gen", ""), ("opaque_bytes", "Opaque", ".Opaque"),
-                         ("union_padding", "UnionPadding", ".UnionPadding"))
+     ["--namespace", f"EncExactness.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}.", *flags], "exact")
+    for src, out, ns, flags in (("enc_exactness", "Gen", "", ()),
+                                ("opaque_bytes", "Opaque", ".Opaque", ("--allocator-model", "translated")),
+                                ("union_padding", "UnionPadding", ".UnionPadding", ()))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     # enc-exactness opt_error.zig (BUG-3): translated up to 0.16.0, rejected for 0.17.1 (check.sh).
@@ -530,7 +531,7 @@ FIXTURES = [
      ["--namespace", f"TryLifetimes.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}.", *flags],
      "exact")
     for src, out, air, ns, flags in (
-        ("try_lifetimes", "Gen", "air/{}", "", ()),
+        ("try_lifetimes", "Gen", "air/{}", "", ("--allocator-model", "translated")),
         ("try_lifetimes", "HeapGen", "air-heap/{}", ".Heap",
          ("--profile", "abi64-le-v1", "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
           "--allocator-model", "translated")),

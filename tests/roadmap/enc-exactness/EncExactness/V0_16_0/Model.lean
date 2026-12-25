@@ -50,13 +50,13 @@ version: native ReleaseSafe code of 0.14.1 to 0.16.0 reads the byte `0xaa` as th
 theorem boolOfBitStore_unspecified : result (boolOfBitStore false) = some (.error .unspecified) := by
   decide +kernel
 
-/-- An allocator's `vtable` word read as a `u64` is no value at every version: the model has no
-address there (`Byte.handle`, `docs/architecture-audit/model-handle-bytes.md`). Before the fix it
-read 0, where native code reads the address. -/
-theorem allocatorWord_unspecified :
-    ((Opaque.allocatorWord {}).run (Opaque.mem0 .fresh)).run.map (·.map Prod.fst) =
+/-- The `vtable` word of an allocator, whichever one, read as a `u64` is no value at every version:
+the bytes are a pointer's, and the model does not fix its address
+(`docs/architecture-audit/model-handle-bytes.md`). Native code reads the address. -/
+theorem allocatorWord_unspecified (a : Opaque.mem_Allocator) :
+    ((Opaque.allocatorWord a).run (Opaque.mem0 .fresh)).run.map (·.map Prod.fst) =
       some (.error .unspecified) := by
-  decide +kernel
+  rfl
 
 /-- A case of `union_padding.zig`: a function with a memory effect, or a pure one where the
 version keeps the union in a local. -/
@@ -115,7 +115,7 @@ def main : IO Unit := do
   line "boolOfBitStore" (result (boolOfBitStore false))
   -- Native prints whether the word is 0 (an address otherwise varies with the build); the model
   -- once printed 0x1 here.
-  let w := ((Opaque.allocatorWord {}).run (Opaque.mem0 .fresh)).run.map (·.map Prod.fst)
+  let w := ((Opaque.allocatorWord default).run (Opaque.mem0 .fresh)).run.map (·.map Prod.fst)
   line "allocatorWordIsZero" (w.map (·.map fun v => (if v = 0 then 1 else 0 : BitVec 8)))
   line "signedThenUnsigned7" (RunUnion.go (UnionPadding.signedThenUnsigned7 (-1)))
   line "signedThenUnsigned8" (RunUnion.go (UnionPadding.signedThenUnsigned8 (-1)))
