@@ -38,6 +38,7 @@ theorem fixed_init_len (ctx p : Ptr) (n : BitVec 64) (A Sz : Nat) (K : BlockKind
   simp only [Fixed.hdr, AllocArena.ArenaLinux.heap_FixedBufferAllocator.hdr, BitVec.ofNat_toNat, BitVec.setWidth_eq] at h
   exact h
 
+/-- `allocator()` of a live fixed buffer changes nothing. -/
 theorem fixed_allocator (ctx : Ptr) (N : BumpBuf) (γ : Nat) :
     FTTotalTriple (Fixed.finv ctx N γ 0).own (heap_FixedBufferAllocator_allocator ctx)
       (fun a => ⟪a = (⟨ctx, ⟨some 25, 0⟩⟩ : mem_Allocator)⟫ ⋆ (Fixed.finv ctx N γ 0).own) := by
@@ -45,6 +46,7 @@ theorem fixed_allocator (ctx : Ptr) (N : BumpBuf) (γ : Nat) :
 
 variable (CI : ChildAlloc)
 
+/-- `arenaScope`'s value. -/
 theorem arenaScope_val (ctx : Ptr) (P : FAssn) :
     FTTotalTriple P (session_arenaScope ctx)
       (fun s => ⟪s = (⟨⟨ctx, ⟨some 26, 0⟩⟩, ⟨some 17, 0⟩, ⟨some 18, 0⟩⟩ : session_Scope)⟫ ⋆ P) := by
@@ -69,6 +71,7 @@ theorem arena_store {p : Ptr} {b : BlockId} {u f : Option Ptr} (_hb : p.block = 
     writeBytes_all (bs := CI.bytes) rfl
   fsym [e]
 
+/-- `ArenaAllocator.init`'s value. -/
 theorem arena_init_val (a : mem_Allocator) (P : FAssn) :
     FTTotalTriple P (heap_ArenaAllocator_init a) (fun s => ⟪s = (⟨a, ⟨none, none⟩⟩ : heap_ArenaAllocator)⟫ ⋆ P) := by
   fsym
@@ -86,6 +89,7 @@ abbrev fixedChild (A c γ : Nat) : ChildAlloc :=
 /-- `session_arena`, its child `session_fixed.allocator()` and both lists empty. -/
 def arenaAt : FAssn := mem (fixedChild 0 0 0) ⟨some 22, 0⟩ none none
 
+/-- The store of an initialized arena into `session_arena`. -/
 theorem arenaAt_store :
     FTTotalTriple arenaAt (Zig.store (α := heap_ArenaAllocator) 8 ⟨some 22, 0⟩ ⟨⟨⟨some 21, 0⟩, ⟨some 25, 0⟩⟩, ⟨none, none⟩⟩)
       (fun _ => arenaAt) := arena_store (fixedChild 0 0 0) rfl rfl
@@ -94,6 +98,7 @@ theorem arenaAt_store :
 @[fsym_atom] def arenaReady (A c : Nat) : FAssn := FAssn.ex fun γ => FAssn.ex fun γ' =>
   (Code.specInv (fixedChild A c γ) γ' 0 ⟨some 22, 0⟩).own ⋆ epTok γ' 0 Frac.one
 
+/-- The arena after the session's `deinit`: its child has every block back. -/
 @[fsym_atom] def arenaDone (A c e : Nat) : FAssn := FAssn.ex fun γ => FAssn.ex fun γ' => arenaClosed (fixedChild A c γ) γ' ⟨some 22, 0⟩ e
 
 theorem arenaAt_init (A c γ : Nat) :
@@ -115,6 +120,7 @@ theorem arenaAt_init (A c γ : Nat) :
     (sep_mono_left (fun _ h => sep_mono_right (fun _ h =>
       ⟨Frac.one, sep_lift.mpr ⟨by decide, sep_comm (sep_lift.mpr ⟨by decide, h⟩)⟩⟩) h) h)
 
+/-- The arena takes every request of the session. -/
 theorem child_fits (A c γ γ' e : Nat) (hc : c ≤ 1024) :
     (Code.specInv (fixedChild A c γ) γ' e ⟨some 22, 0⟩).fits (24 : BitVec 64).toNat 3 ∧
       (Code.specInv (fixedChild A c γ) γ' e ⟨some 22, 0⟩).fits 1 0 := by
@@ -176,6 +182,7 @@ theorem nodes_init {n : BitVec 64} {A C : Nat} {q : Frac} {bs : Array Byte} (hs 
   FTTotalTriple.conseq (fixed_init_global hs hn hA) (fun _ h => sep_mono_left (fun _ h => sep_mono_left (fun _ h =>
     ⟨21, C, sep_lift.mpr ⟨⟨rfl, hC⟩, h⟩⟩) h) h) fun _ _ h => h
 
+/-- `@min(cap, session_buffer.len)`. -/
 theorem capped (cap : BitVec 64) : (BitVec.ofInt 11 (val false (Zig.min false 1024#64 cap))).toNat = Nat.min 1024 cap.toNat := by
   have h : (Zig.min false 1024#64 cap).toNat = Nat.min 1024 cap.toNat := by
     simp only [Zig.min, Bool.false_eq_true, ↓reduceIte, BitVec.ule, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod,
@@ -187,6 +194,7 @@ theorem capped (cap : BitVec 64) : (BitVec.ofInt 11 (val false (Zig.min false 10
   simp only [val, Bool.false_eq_true, ↓reduceIte, h, BitVec.toNat_ofInt]
   omega
 
+/-- The high word of the result is the log's byte. -/
 theorem kept_word {v : BitVec 8} {i j : BitVec 64} (h : i.toNat = v.toNat) (hj : j = i) : shl j 32#6 = (v.setWidth 64) <<< 32 := by
   subst hj
   rw [show j = v.setWidth 64 from BitVec.eq_of_toNat_eq (by rw [h, BitVec.toNat_setWidth]; have := v.isLt; omega)]

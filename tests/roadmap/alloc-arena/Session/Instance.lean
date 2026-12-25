@@ -72,8 +72,8 @@ def fixedScope (ctx : Ptr) (N : BumpBuf) (γ : Nat) :
     ResetScope (CVTable.dispatch tables Fixed.fns) ctx (callbacks.call ⟨some 23, 0⟩) (callbacks.call ⟨some 24, 0⟩) γ
       (fun e => Fixed.finv ctx N γ e) (fun e => (Fixed.finv ctx N γ e).own ⋆ epTok γ e Frac.one) where
   alloc e := Fixed.cAllocSpec_dispatch ctx N γ e
-  ledger e := bumpInv.ledger
+  ledger _ := bumpInv.ledger
   reset e := CTriple.liftMem (Fixed.reset_ct ctx N γ e).toPartial
-  deinit e := CTriple.liftMem (Fixed.deinit_ct ctx).toPartial
+  deinit _ := CTriple.liftMem (Fixed.deinit_ct ctx).toPartial
 
 end Session

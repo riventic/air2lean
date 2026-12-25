@@ -579,8 +579,9 @@ The hand-written arena model (`.owned a` blocks in `ZigLean/Mem/Owned.lean`, ALC
 (`ZigLean/Sep/Owned.lean`, `ZigLean/Sep/ArenaClient.lean`) was retired before, and M01's statements are made
 over the translated arena ([alloc-spec.md](alloc-spec.md), "Retired claims"): a slice the arena
 takes back lies in one of its nodes (`node_granted`), and `reset(.free_all)` keeps every
-other resource (`Code.reset_free_all_frame`). The session client
-of M01 is over the patched arena, whose `alloc` is proved. In the arena's specification a use after a retaining reset is a permission
+other resource (`Code.reset_free_all_frame`). The session client of M01 is proved over the patched
+arena, whose `alloc` is proved. In the arena's specification a use after a retaining reset is a
+permission
 violation twice over: `reset` takes back every byte of every node (`Covers`, as for the
 `FixedBufferAllocator`'s `reset_spec`), and its epoch bump makes every kept token stale. A `free`
 on an arena without a node is a permission violation: there is no token of the current epoch for
