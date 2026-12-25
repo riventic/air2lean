@@ -1593,9 +1593,9 @@ def packedChecks : List Check := [
     ret 4 (.inst 3)]) [pkInt 3 5, .bool false, pkInt 4 10] (pkq 5 false 10),
   -- A constant is the value of its backing integer.
   good "packed.const" (pfn #[] #[ret 0 (.int pkQ 165)]) [] (pkq 5 false 10),
-  good "packed.const.float" (pfn #[] #[ret 0 (.int pkF 0x3F800000)]) [] (.ofList [fv .f32 0x3F800000]),
+  good "packed.const.float" (pfn #[] #[ret 0 (.int pkF 0x3F800000)]) [] (.ofList [.float .f32 ⟨0x3F800000#32⟩]),
   good "packed.init.float" (pfn #[] #[⟨0, pkF, .aggregateInit #[.float pkF32 0x3F800000]⟩, ret 1 (.inst 0)]) []
-    (.ofList [fv .f32 0x3F800000]),
+    (.ofList [.float .f32 ⟨0x3F800000#32⟩]),
   good "packed.cmp.eq" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 false 10] (.bool true),
   good "packed.cmp.ne" (pbin pkQ tBool (.cmp .ne)) [pkq 5 false 10, pkq 5 true 10] (.bool true),
   good "packed.cmp.eq.differ" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 true 10] (.bool false),
