@@ -589,6 +589,21 @@ check: a conservative over-approximation. -/
 def sinkPassable (i : RawInst) : Bool :=
   isDbgTag i.tag || (checkCond? i).isSome || sinkPassTags.contains i.tag
 
+/-- The number of the stretch of `pass` instructions that each instruction is in, nested bodies
+included. Two instructions have one number only if they are in one body and everything from the first
+up to the second is `pass`. -/
+def stretches (pass : RawInst → Bool) (body : Array RawInst) : Std.HashMap InstId Nat := Id.run do
+  let bodies := #[body] ++ (flatten body).flatMap fun i =>
+    #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
+  let mut n : Nat := 0
+  let mut stretch : Std.HashMap InstId Nat := {}
+  for b in bodies do
+    for i in b do
+      stretch := stretch.insert i.id n
+      unless pass i do n := n + 1
+    n := n + 1
+  return stretch
+
 /-- `dropTrueChecks` (module doc). -/
 partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
   let all := flatten f.body
@@ -606,17 +621,12 @@ partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
     | .int t _ => isInt (some t)
     | .inst y => isInt ((byId[y]?).bind (·.ty))
     | _ => false
+  -- A pointer comparison repeats an earlier one only in the same stretch (module doc).
+  let epochs := stretches sinkPassable f.body
   let mut gone : Std.HashSet InstId := {}
   let bodies := #[f.body] ++ all.flatMap fun i =>
     #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
   for b in bodies do
-    -- The number of instructions that are not `sinkPassable` before each instruction of `b`: a
-    -- pointer comparison repeats an earlier one only at the same count (module doc).
-    let mut epoch : Nat := 0
-    let mut epochs : Std.HashMap InstId Nat := {}
-    for i in b do
-      epochs := epochs.insert i.id epoch
-      unless sinkPassable i do epoch := epoch + 1
     let mut known : Array ((String × Array Val) × Option Nat) := #[]
     for i in b do
       let some c := checkCond? i | continue
@@ -734,21 +744,6 @@ partial def readPassable (f : RawFunc) (tyOf : Val → Option TyId) (i : RawInst
   let nested := #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
   sinkPassable i || valueTags.contains i.tag || plainRead ||
     (controlTags.contains i.tag && nested.all (·.all (readPassable f tyOf)))
-
-/-- The number of the stretch of `pass` instructions that each instruction is in, nested bodies
-included. Two instructions have one number only if they are in one body and everything from the first
-up to the second is `pass`. -/
-def stretches (pass : RawInst → Bool) (body : Array RawInst) : Std.HashMap InstId Nat := Id.run do
-  let bodies := #[body] ++ (flatten body).flatMap fun i =>
-    #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
-  let mut n : Nat := 0
-  let mut stretch : Std.HashMap InstId Nat := {}
-  for b in bodies do
-    for i in b do
-      stretch := stretch.insert i.id n
-      unless pass i do n := n + 1
-    n := n + 1
-  return stretch
 
 /-- `itemReads` (module doc). -/
 def itemReads (f : RawFunc) : RawFunc := Id.run do
