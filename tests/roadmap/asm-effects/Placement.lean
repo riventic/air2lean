@@ -230,8 +230,8 @@ theorem lzcnt_shared_one : machine shared lzcnt (only 0 1) 0 = some 63 := by rfl
 
 /-! ## An input tied to an early-clobber output
 
-`mov $0, %[ret]` first, or a read of the tied input first: the input is the output's own register,
-so the block may read it until it writes the output. -/
+An early-clobber output shares no register with an untied input. A tied input is the output's own
+register: the block may read it until it writes the output. -/
 
 /-- `addq %[y], %[ret]` with `[ret] "=&r"`, `[_] "0"` and `[y] "r"`. -/
 def tiedEarly : Block where
