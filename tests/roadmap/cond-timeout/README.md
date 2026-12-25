@@ -23,11 +23,12 @@ waiter needs it. So the caller looks at its predicate after each outcome.
 ## Files
 
 - `Spec.lean`: std's `Io.Condition` meets the contract over every `Io` whose three futex slots meet
-  `IoFutexImpl` and whose clock slot returns values of a range `V` (`ioCond`). The slot `futexWait`
-  also needs `CancelWord` (no timeout) and `TimedWord` (any timeout). `TOk V to` says that std's `i96`
-  arithmetic with `to` does not overflow, and `TExpired V to` what `error.Timeout` says.
+  `IoFutexImpl` and whose clock slot answers the clocks that `V` covers, each with values of its range
+  (`ioCond`). The slot `futexWait` also needs `CancelWord` (no timeout) and `TimedWord` (any timeout).
+  `TOk V to` says that `V` covers the clock of `to` and that std's `i96` arithmetic with `to` does not
+  overflow, and `TExpired V to` what `error.Timeout` says.
 - `Client.lean`: `handoff` gives 7 under every schedule (`handoff_spec`), and no schedule gives an
-  error (`handoff_safe`), for every such `Io`, every range, every clock state and every timeout with
+  error (`handoff_safe`), for every such `Io`, every `V`, every clock state and every timeout with
   `TOk`. The proof uses the contracts only.
 - `Runs.lean`: kernel-computed runs for each outcome, and an `Io` that meets every hypothesis of the
   client. Its clock counts in the program's memory, so the clock's state is not empty (`tick_env`,
@@ -42,8 +43,8 @@ waiter needs it. So the caller looks at its predicate after each outcome.
 - **Only the thread that holds the clock's state can wait with a timeout**, unless that state is empty
   or shared knowledge. The wait reads the clock on its caller's own part.
 - **The clock needs a range.** With a clock at the greatest `i96`, a timeout of 1 ns overflows in std
-  (`clock_overflow`). `V` is a parameter of the contract, not a premise. That std's own `now` stays in
-  a range is not proved here.
+  (`clock_overflow`). `V` is a parameter of the contract, not a premise. std's own `now` has the
+  range of a `timespec` at the clocks of OSK-01 (`threaded_state`, `tests/roadmap/io-clock`).
 - The contract does not say when a timeout comes, or that one comes.
 - The default mode has no model of the clock that `waitTimeout` reads and rejects the wait.
 

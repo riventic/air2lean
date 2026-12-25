@@ -208,8 +208,8 @@ def Val.hasUndefExcept (admit : TyId → Bool) (v : Val) : Bool :=
 termination_by sizeOf v
 decreasing_by all_goals simp_wf; decreasing_trivial
 
-/-- An `undefined` strictly below the root of a constant. Emission would read it as a typed
-default (`0`, `false`), so a partly undefined global initializer fails closed. -/
+/-- An `undefined` strictly below the root of a constant: in memory its bytes or bits are
+undefined (`Check.lean`'s `undefParts`), never a typed default (`0`, `false`). -/
 def Val.hasNestedUndef (v : Val) : Bool :=
   match v with
   | .undef _ => false
@@ -232,26 +232,6 @@ def aggParts? (types : Array Ty) (layouts : Array Layout) (tid : TyId) (n : Nat)
     let offsets := ((layouts[tid]?).map (·.offsets)).getD #[]
     if offsets.size != fields.size then none else some (fields.zip offsets)
   | _ => none
-
-/-- The byte ranges `(offset, length)`, from `base`, of the `undefined` parts of the constant
-`v` of type `tid` in memory: the bytes that a store of `v` leaves undefined. Only an `undefined`
-item of an array, or field of a non-`packed` struct or tuple, at any depth, has a range (from
-the exporter's sizes and field offsets, which `Check.lean` compares with the model's encoding).
-`none` for an `undefined` part under an optional, error union, union, slice, vector or packed
-struct, or an unknown layout: such a store is outside the subset. -/
-partial def undefByteRanges (types : Array Ty) (layouts : Array Layout) (tid : TyId) (v : Val)
-    (base : Nat := 0) : Option (Array (Nat × Nat)) := do
-  match v with
-  | .undef _ =>
-    let size ← (layouts[tid]?).bind (·.size)
-    pure (if size == 0 then #[] else #[(base, size)])
-  | .agg _ elems =>
-    if !v.hasNestedUndef then return #[]
-    let parts ← aggParts? types layouts tid elems.size
-    if parts.size != elems.size then none
-    (elems.zip parts).foldlM (init := #[]) fun acc (e, t, o) =>
-      (acc ++ ·) <$> undefByteRanges types layouts t e (base + o)
-  | v => if v.hasNestedUndef then none else pure #[]
 
 /-- The float format of `float(w)`. -/
 def floatFmtOfWidth? : Nat → Option Zig.FloatFmt
@@ -294,7 +274,7 @@ partial def nanConstParts (types : Array Ty) (layouts : Array Layout) (v : Val) 
 
 /-- The `alloc`s of `f` that escape by their uses. A store of a partly `undefined` constant to a
 place makes its `alloc` escape: memory holds the undefined parts as undefined bytes
-(`undefByteRanges`). So does a store of `undefined` through a bit-pointer: memory holds the
+(`Check.lean`'s `undefParts`). So does a store of `undefined` through a bit-pointer: memory holds the
 field's undefined bits (`Zig.storeUndefBits`), a `Locals` field has none. So does the place of
 an atomic access (`atomicPlaces`; Q01: `@atomicRmw(u32, &x, …)` on a local `x` reached the
 emitter's `unbound inst` placeholder). So does a place inside a field of an `extern` or `packed`
@@ -621,6 +601,11 @@ ASM-05) or a memory-region contract (`Zig.Asm.readRegion`/`writeRegion`, ASM-06)
 def Op.isMemAsm (arch : String) (op : Op) : Bool :=
   (op.asmAllowEntry? arch).any fun e => e.semantics == .envRead || !e.regions.isEmpty
 
+/-- An allowlisted asm op that reads the environment (`Zig.Asm.envWord`, ASM-05). Declared to the
+translator it is a device event (`Op.isDeclaredAsm`). -/
+def Op.isEnvReadAsm (arch : String) (op : Op) : Bool :=
+  (op.asmAllowEntry? arch).any (·.semantics == .envRead)
+
 /-- An op that only a function that uses memory has (`Effects.memoryOnly`). A call's std model
 depends on `--allocator-model` (`modelledStdFn`). -/
 def memoryOp (op : Op) (mode : AllocatorModel := .std) (io : IoModel := .std) : Bool :=
@@ -723,14 +708,36 @@ partial def valueUsed (allInsts : Array Inst) (id : InstId) : Bool :=
 behind a pointer (M20). -/
 def isFnTy (t : Ty) : Bool := match t with | .other n => n.startsWith "fn (" | _ => false
 
-/-- The functions whose address the program takes, as `(function type name, function name)`:
-the globals whose initial value is a function. An indirect call through a pointer to that type
-can call only these (M20). -/
+/-- Why the C-ABI conversion does not cover a pointer to the function type with the printed name
+`fn (P, …) callconv(C) R` (the compiler's `Type.print`), if it does not: a call through the
+converted pointer passes the values by the C calling convention and the declared parameters only.
+The name writes the convention, a variadic list and a `noalias` parameter; the test is on the whole
+name, the function types of its parameters and result included, so no text in it hides one: a
+function type without `callconv` among them (Zig's own convention) fails it too. -/
+def fnTyNotC? (name : String) : Option String :=
+  match (name.splitOn "callconv(").drop 1 with
+  | [] => some "names no calling convention"
+  | conventions =>
+    if (name.splitOn "fn (").length - 1 > conventions.length then
+      some "names a function type without a calling convention"
+    else if conventions.any (!·.startsWith ".c)") then some "names a calling convention other than C's"
+    else if (name.splitOn "...").length > 1 then some "names a variadic parameter list"
+    else if (name.splitOn "noalias ").length > 1 then some "names a `noalias` parameter"
+    else none
+
+/-- The functions that an indirect call can call (M20), as `(function type name, function name)`:
+the functions whose address the program takes, under their own type (the globals whose initial
+value is a function), and under each type to which a bound extern call converts a pointer to them
+(`Func.abiCalls`' `via`). -/
 def fnRefs (funcs : Array Func) : Array (String × String) :=
-  funcs.foldl (init := #[]) fun acc f => f.globals.foldl (init := acc) fun acc g =>
+  let taken := funcs.foldl (init := #[]) fun acc f => f.globals.foldl (init := acc) fun acc g =>
     match g.init, f.types[g.ty]? with
     | some (.func nm ..), some (.other tn) => if acc.contains (tn, nm) then acc else acc.push (tn, nm)
     | _, _ => acc
+  funcs.foldl (init := taken) fun acc f => f.abiCalls.foldl (init := acc) fun acc c =>
+    match c.via with
+    | some tn => if acc.contains (tn, c.callee) then acc else acc.push (tn, c.callee)
+    | none => acc
 
 /-- `--io-model translated`: the functions that an `Io.VTable` literal of the program holds in a
 slot without a contract (`ioSlotContracts`). The export's closure does not follow them (the cut
@@ -798,6 +805,15 @@ def Func.calleeValFnTy? (f : Func) (callee : Val) : Option String :=
   | .ptrConst ty .. => fnPtrTyName? f.types ty
   | _ => none
 
+/-- The C-ABI conversions that a call of `callee` in `f` can apply: a direct call's own, and
+through a pointer those of every function with one. -/
+def Func.abiCallsAt (f : Func) (callee : Val) : Array AbiCall :=
+  match callee with
+  | .func name .. => (AbiCall.of? f.abiCalls name).toArray
+  | _ => match f.calleeValFnTy? callee with
+    | some tn => f.abiCalls.filter (·.via == some tn)
+    | none => #[]
+
 /-- The functions that an indirect call in `f` can call (`fnRefs`). -/
 def Func.indirectCallees (f : Func) (refs : Array (String × String)) : Array String :=
   f.allInsts.flatMap fun i => match i.op with
@@ -846,16 +862,16 @@ def readParams (funcs : Array Func) (refs : Array (String × String))
         | .call callee args => (#[callee], args, f.callTargets? refs translated callee)
         | op => (valueOperands op ++ ptrOperands op, #[], none)
       let abi := match i.op with
-        | .call (.func name ..) _ => AbiCall.of? f.abiCalls name
-        | _ => none
+        | .call callee _ => f.abiCallsAt callee
+        | _ => #[]
       for v in uses do
         for a in v.insts do
           if let some p := params[a]? then read := read.insert (f.name, p)
       for (v, k) in args.zipIdx do
         for a in v.insts do
           if let some p := params[a]? then
-            match v, targets, abi.bind (·.param? k) with
-            | .inst _, some targets, none => passed := passed.push ((f.name, p), targets, k)
+            match v, targets, abi.any (·.param? k |>.isSome) with
+            | .inst _, some targets, false => passed := passed.push ((f.name, p), targets, k)
             | _, _, _ => read := read.insert (f.name, p)
   -- Each round that changes `read` adds the parameter of an entry of `passed`.
   for _ in [:passed.size] do
@@ -892,19 +908,81 @@ the environment (`Func.hasOpenCall`: it can run any code, sync ops included). -/
 def Func.syncLocally (f : Func) : Bool :=
   f.allInsts.any (fun i => (i.op.effectsIn .std f.ioModel).sync) || f.hasOpenCall
 
-/-- The names of the concurrent functions in `funcs` (`Zig.ConcM`): the ones with a sync op,
-then every caller of such a function, up to a fixpoint. A concurrent function also uses memory
-(`memoryOp`). -/
-def concFunctions (funcs : Array Func) : Array String := Id.run do
-  let refs := fnRefs funcs
-  let mut conc := funcs.filterMap fun f => if f.syncLocally then some f.name else none
-  -- The same finite caller closure as `memoryFunctions`, retaining its original order.
-  for _ in [:funcs.size] do
-    let next := funcs.filterMap fun f =>
-      if !conc.contains f.name && (f.callees refs).any conc.contains then some f.name else none
-    if next.isEmpty then return conc
-    conc := conc ++ next
-  return conc
+/-- The type of the operand `v` in `f`. -/
+def Func.operandTy? (f : Func) (v : Val) : Option TyId :=
+  match v with
+  | .inst id => (f.allInsts.find? (·.id == id)).map (·.ty)
+  | v => v.constTy?
+
+/-- The instruction `i` of `f` is a step on state that other threads change and no race check
+covers: an allocator call or a page mapping (`Effects.shared`), or a device event, which is an
+access through a volatile pointer or a declared `asm`. The emitter puts a stop before each one in a
+concurrent function (`FCtx.sharedMName`). An environment read counts whether it is declared or not:
+the declaration is an option of the emission, and the class of a function must not depend on it. -/
+def Func.sharedStepAt (f : Func) (i : Inst) : Bool :=
+  let e := i.op.effectsIn f.allocatorModel f.ioModel
+  e.shared || i.op.isDeviceAsm f.dialect.arch || i.op.isEnvReadAsm f.dialect.arch ||
+  e.access.any fun (v, _) => (f.operandTy? v).any (volatilePtrTy f.types f.layouts)
+
+/-- `f` has a step on shared state itself (`Func.sharedStepAt`). The call of a registry model is
+one more (`concClosure`). -/
+def Func.sharedLocally (f : Func) : Bool :=
+  f.allInsts.any f.sharedStepAt
+
+/-- The functions that the calls of `f` start as tasks: `Thread.spawn`, `Io.async`,
+`Io.Group.async`. -/
+def Func.tasks (f : Func) : Array String :=
+  f.allInsts.filterMap fun i => match i.op with
+    | .call (.func _ _ (some task)) _ => some task
+    | _ => none
+
+/-- The functions of the program that a call in `f` can run: its callees, and for a call into the
+environment every function whose address the program takes, since the environment can hold the
+address of any of them. -/
+def Func.runs (f : Func) (refs : Array (String × String)) : Array String :=
+  f.callees refs ++ if f.hasOpenCall then refs.map (·.2) else #[]
+
+/-- The closure of `concFunctions`: `conc` are the concurrent functions found so far, `reached`
+the other ones that concurrent code can reach. A round that is not the last one adds a source
+function to one of the two, so `2 * funcs.size` rounds are enough. `models` are the registry
+models: a call that can run one is a step on shared state. -/
+def concClosure (funcs : Array Func) (models : Array String) (refs : Array (String × String)) :
+    Nat → Array String → Array String → Array String
+  | 0, conc, _ => conc
+  | n + 1, conc, reached =>
+    let run := funcs.flatMap fun f =>
+      if conc.contains f.name || reached.contains f.name then f.runs refs else #[]
+    let nextReached := funcs.filterMap fun f =>
+      if !reached.contains f.name && run.contains f.name then some f.name else none
+    let nextConc := funcs.filterMap fun f =>
+      if !conc.contains f.name && ((f.callees refs).any conc.contains ||
+          ((reached.contains f.name || nextReached.contains f.name) &&
+            (f.sharedLocally || (f.callees refs).any models.contains)))
+      then some f.name else none
+    if nextReached.isEmpty && nextConc.isEmpty then conc
+    else concClosure funcs models refs n (conc ++ nextConc) (reached ++ nextReached)
+
+/-- The names of the concurrent functions in `funcs` (`Zig.ConcM`). The least set with
+
+* every function with a sync op of its own (`Func.syncLocally`);
+* every function with a step on shared state (`Func.sharedLocally`, or a call that can run one of
+  the registry models `models`) that concurrent code can reach: a task (`Func.tasks`), a
+  concurrent function, or a function that one of these can run (`Func.runs`, an indirect call
+  through its type included). Without a stop before that step, the schedules in which another
+  thread moves first are missing;
+* every caller of a concurrent function.
+
+A registry model counts whatever its declared `effects` are. It can read or change state that no
+race check covers (the host, `Mem.host`), and `preserves` only says that it changes nothing: the
+other threads change what it reads.
+
+So a program without a sync op and without a task has none, and its allocations stay plain
+`Zig.MemM` steps. A concurrent function also uses memory (`memoryOp`). -/
+def concFunctions (funcs : Array Func) (models : Array String) : Array String :=
+  let conc := funcs.filterMap fun f => if f.syncLocally then some f.name else none
+  let tasks := funcs.flatMap fun f => f.tasks
+  if conc.isEmpty && tasks.isEmpty then #[]
+  else concClosure funcs models (fnRefs funcs) (2 * funcs.size) conc tasks
 
 /-- The names of the functions in `funcs` that reach an OS primitive whose model takes the OS
 environment (`OsFn.env`): the callers of such a primitive, then every caller of such a function
@@ -912,10 +990,7 @@ or spawner of such a task (`Thread.spawn`'s eager fallback runs the task in the 
 a fixpoint. Each takes `[Zig.Os.HasEnv]` (`FCtx.extBinder`). -/
 partial def envFunctions (funcs : Array Func) : Array String :=
   let refs := fnRefs funcs
-  let reaches (f : Func) : Array String := f.callees refs ++ f.allInsts.filterMap fun i =>
-    match i.op with
-    | .call (.func _ _ (some task)) _ => some task
-    | _ => none
+  let reaches (f : Func) : Array String := f.callees refs ++ f.tasks
   let rec go (env : Array String) : Array String :=
     let next := funcs.filterMap fun f =>
       if !env.contains f.name && (reaches f).any env.contains then some f.name else none
@@ -946,19 +1021,28 @@ def Func.tupleFields? (f : Func) (v : Option Val) : Option (Array TyId) :=
       | some (.tuple fs) => some fs
       | _ => none
 
-/-- The spawn targets of `funcs`: each function that a `Thread.spawn` or an `Io.Group.async` runs,
+/-- The targets of `funcs` that the calls of `kinds` spawn: each function that such a call runs,
 with all captured argument types in source order, in first-use order. -/
-def spawnTargets (funcs : Array Func) : Array (String × Func × Array TyId) :=
+def callTargets (kinds : List ThreadFn) (funcs : Array Func) :
+    Array (String × Func × Array TyId) :=
   funcs.foldl (init := #[]) fun acc f => f.allInsts.foldl (init := acc) fun acc i =>
     match i.op with
     | .call (.func name _ (some sf)) args =>
-      if let some k := (threadFn? name f.ioModel).bind (·.spawnArgs?) then
+      if let some k := ((threadFn? name f.ioModel).filter kinds.contains).bind (·.spawnArgs?) then
         if acc.any (·.1 == sf) then acc else
         match f.tupleFields? (args[k]?) with
         | some fields => acc.push (sf, f, fields)
         | none => acc
       else acc
     | _ => acc
+
+/-- The spawn targets of `funcs`: each function that a `Thread.spawn` runs (`callTargets`). -/
+def spawnTargets : Array Func → Array (String × Func × Array TyId) := callTargets [.spawn]
+
+/-- The group targets of `funcs`: each function that a task of an `Io.Group` runs (`callTargets`).
+They are separate from `spawnTargets`: the task also leaves its group. -/
+def groupTargets : Array Func → Array (String × Func × Array TyId) :=
+  callTargets [.groupAsync, .groupConcurrent]
 
 /-- The future targets of `funcs`: each function that an `Io.async` runs, with its captured
 argument types in source order and the call's `Io.Future` result type, in first-use order

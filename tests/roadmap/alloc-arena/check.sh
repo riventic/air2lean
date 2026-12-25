@@ -7,8 +7,8 @@
 # the stock arena's O-E run is illegal where native code has undefined behaviour); obstructions
 # O-A and O-E are kernel-checked (ArenaObstruction.lean); `free`, `resize` and `remap` are proved
 # against FAllocSpec for each module (ArenaSpec*.lean, by fsym over the invariant of AllocArena/Core.lean);
-# an alloc that reserves nothing, a retaining reset that keeps no node and wrong invariants are rejected
-# (mutant.sh);
+# an alloc that reserves nothing, a retaining reset that keeps no node, wrong invariants and wrong steps of the
+# patched arena's alloc are rejected (mutant.sh);
 # the admissions fail closed (test_cli.py).
 # Every Lean file is a module of the fixture's library AllocArena (tests/roadmap/lakefile.toml),
 # built by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py).
@@ -91,6 +91,14 @@ for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
     theorems+=(--declaration "AllocArena.$spec.$name")
   done
 done
+# `alloc` of the patched arena against FAllocSpec's field, for every child; the patched arena as an instance of
+# the whole contract, with its creation; no instance has its state next to a full step meter
+# (ArenaSpecFixed/Bound.lean).
+for name in Code.alloc_spec Code.cAllocSpec Code.reset_free_all_inst ArenaSpecFixed.alloc_ct \
+    ArenaSpecFixed.cAllocSpec ArenaSpecFixed.cAllocSpec_dispatch ArenaSpecFixed.fallocSpec \
+    ArenaSpecFixed.cAllocSpec.creation ArenaSpecFixed.Bound.alloc_ticks ArenaSpecFixed.Bound.no_spec_under_meter; do
+  theorems+=(--declaration "AllocArena.$name")
+done
 theorems+=(--declaration AllocArena.ArenaSpec.loop78_ct --declaration AllocArena.Admission.creation_start)
 # Each spec is split into modules that build in parallel (ArenaSpec*.lean's module doc).
 specs=()
@@ -133,6 +141,10 @@ if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe "$work/fixed/native.zig" \
     --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native-fixed"
   "$work/native-fixed" 2> "$work/native-fixed.txt"
+  # The requests of ArenaSpecFixed/Bound.lean, natively.
+  "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe "$work/fixed/native_edge.zig" \
+    --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native-edge"
+  "$work/native-edge" 2>> "$work/native-fixed.txt"
   diff "$here/expected-fixed.txt" "$work/native-fixed.txt"
 fi
 echo "alloc-arena: ok"

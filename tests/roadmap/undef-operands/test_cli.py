@@ -100,23 +100,33 @@ def main():
     assert "Zig.storeUndef (Pair) 4 p0" in accept(binary, only(store, whole))
     checks += 1
 
-    # A partly `undefined` value under an optional, error union or union has no byte range.
+    # The payload of an optional has its place (global-init/parts.zig has every kind of value).
     def optional(d):
         opt = add_type(d, dict(k="optional", child=0, abi_size=8, abi_align=4))
         ptr = add_type(d, dict(d["types"][3], child=opt))
         d["body"][0]["ty"] = ptr
         d["params"] = [ptr]
         d["body"][2]["args"][1] = dict(ty=opt, some=dict(ty=0, undef=True))
-    checks += reject(binary, only(store, optional), "under an optional")
+    text = accept(binary, only(store, optional))
+    assert "Zig.storeBytes p0 4 (Zig.writeBytes (Zig.Enc.encode ((some (0#32)) : Option (BitVec 32))) " \
+        "0 (Array.replicate 4 .undef))" in text, text
+    checks += 1
 
-    # A vector lane has no byte offset of its own here (bool vectors are bits).
+    # A vector lane is bits of the vector's integer.
     def vector(d):
         vec = add_type(d, dict(k="vector", len=2, child=0, abi_size=8, abi_align=8))
         ptr = add_type(d, dict(d["types"][3], child=vec, ptr_align=8))
         d["body"][0]["ty"] = ptr
         d["params"] = [ptr]
         d["body"][2]["args"][1] = dict(ty=vec, elems=[dict(ty=0, val="1"), dict(ty=0, undef=True)])
-    checks += reject(binary, only(store, vector), "under an optional")
+    assert "(bs.extract 0 8)) 32 (none : Option (BitVec 32))" in accept(binary, only(store, vector))
+    checks += 1
+
+    # A struct whose field offsets are unknown gives no place: rejected.
+    def unplaced(d):
+        for field in d["types"][2]["fields"]:
+            del field["offset"]
+    checks += reject(binary, only(store, unplaced), "whose place in memory the model does not give")
 
     # A value result: a return of a partly or wholly `undefined` value.
     def ret_partial(d):

@@ -316,24 +316,24 @@ theorem Of.lockB_wp (hP : T.Of P) (mi : MutexImpl Tgt ι) (hc : T.c = mi.c) (hp 
 
 /-- **The inner lock's release** by its holder. -/
 theorem Of.unlockB_wp (hP : T.Of P) (mi : MutexImpl Tgt ι) (hc : T.c = mi.c) (hp : p = T.B.ptr)
-    (io : ι) (hgv : P.Gives (mi.env io)) {a : LPh}
+    (hpl : rp.Plain) (io : ι) (hgv : P.Gives (mi.env io)) {a : LPh}
     (ha : a = .holds ∨ (a = .out ∧ rA = rnil)) (hi : P.inv (upd G t (gv a rA .holds rB rp x)) m)
     (hcur : m.current = t) :
     P.WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (gv a rA .out rnil rp x)) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', h⟩ => ⟨hd, hc', hP.unnapA ha (.inl rfl) h⟩)
     (mi.unlock_wp hP.fits.2 hP.cost hp hc t (gv (napOf a) rA .holds rB rp x) rfl (okB_napOf ha)
-      io hgv G m d (hP.napA ha hi) hcur)
+      (mi.unlock_unmetered_pre _ _ hpl.unmetered) io hgv G m d (hP.napA ha hi) hcur)
 
 /-- **The outer lock's release** by its holder, which released the inner one. -/
 theorem Of.unlockA_wp (hP : T.Of P) (mi : MutexImpl Tgt ι) (hc : T.c = mi.c) (hp : p = T.A.ptr)
-    (io : ι) (hgv : P.Gives (mi.env io))
+    (hpl : rp.Plain) (io : ι) (hgv : P.Gives (mi.env io))
     (hi : P.inv (upd G t (gv .holds rA .out rnil rp x)) m) (hcur : m.current = t) :
     P.WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (gv .out rnil .out rnil rp x)) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', h⟩ => ⟨hd, hc', hP.unawayB (.inl rfl) h⟩)
-    (mi.unlock_wp hP.fits.1 hP.cost hp hc t (gv .holds rA .away rnil rp x) rfl rfl io hgv G m d
-      (hP.awayB hi) hcur)
+    (mi.unlock_wp hP.fits.1 hP.cost hp hc t (gv .holds rA .away rnil rp x) rfl rfl
+      (mi.unlock_unmetered_pre _ _ hpl.unmetered) io hgv G m d (hP.awayB hi) hcur)
 
 /-! ## A holder's step on its lock's resource -/
 

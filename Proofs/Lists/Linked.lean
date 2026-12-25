@@ -8,13 +8,14 @@ import ZigLean.Sep.Fsym.Auto
 /-!
 # The linked list of `examples/lists/lists.zig` in the full-state logic
 
-A node (`node X p v q`) owns its two fields, `next` at offset 0 and `val` at offset 8 (`pts`), and
-`X p`: whatever else its owner keeps with it. The functions here never touch the rest of a node's
+A node (`node X p v q`) owns the fields of the struct `Node` at `p` (`ptsFields`: the translation
+gives their offsets, so another field order or layout changes nothing here), and `X p`: whatever
+else its owner keeps with it. The functions here never touch the rest of a node's
 allocation, so they are proved for every `X`. A list that an allocator built carries the rest of
 each node's grant in `X` (its padding bytes and the allocator's token), and `X := fun _ => emp` is
 a list of bare fields. `lseg X hd tl ys` is the segment from `hd` to `tl` holding `ys`, and
 `list X hd xs` the whole list (the segment that ends at `null`): the library list family
-`listSeg` (`ZigLean/Sep/Inv/ListSeg.lean`) at this node layout (`Proofs/Lists/Nodes.lean`).
+`listSeg` (`ZigLean/Sep/Inv/ListSeg.lean`) over this node.
 
 * `reverse_thread`: `reverse` turns the list into the list of the items in the other order, and
   returns, as a step of the thread that owns the list (`FTTotalTriple`, the loop by
@@ -29,8 +30,8 @@ The loops are walked by `fsym` from their generated invariants (`Proofs/Lists/Op
 measure: `loop_ghost_ex`): the cursor's test splits the ghost list of the nodes left, and a
 repetition folds the node it passed back into the invariant's lists. Each generated invariant is
 stated over its own node layout (`reverse.loop6.node`: `next` and an abstract rest, so `reverse`
-holds for every node with a `next` field; `sum.loop6.node`: `next`, the item and `X`), which `node`
-instantiates.
+holds for every node with a `next` field; `sum.loop6.node`: `next`, the item and `X`); a `node` is
+one of each (`listSeg_mono`, a view of `fsym`).
 `sum_exact` counts the steps: its walk pays them with credits, so `fsym` takes the loop's
 generated credit-mode invariant (`sum.loop6.credits.inv`, at the exact count of the body runs
 left) and the counted loop rule `FTotalTriple.loop_exact`. The program is `Proofs/Lists/Open.lean`, the translation in which the `Allocator`
@@ -50,6 +51,21 @@ open Zig Zig.FAssn Zig.Auto Lists.Open
 variable {X : Ptr → FAssn}
 
 -- BEGIN case instances
+/-! ## Nodes and lists -/
+
+/-- A node at `p`: the fields of the struct `Node` there, the item `v` and the next pointer `q`, and
+`X p`. -/
+abbrev node (X : Ptr → FAssn) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
+  ptsFields p ({ val := v, next := q } : Node) ⋆ X p
+
+/-- The segment from `hd` to `tl` holds `ys`; its last node points to `tl` (the library's list
+family, `listSeg`). -/
+abbrev lseg (X : Ptr → FAssn) (hd tl : Option Ptr) (ys : List (BitVec 32)) : FAssn :=
+  listSeg (node X) hd tl ys
+
+/-- The list from `hd` holds `xs`: the segment that ends at `null`. -/
+abbrev list (X : Ptr → FAssn) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn := lseg X hd none xs
+
 /-! ## `reverse` -/
 
 /-- **`reverse`** turns the list at `hd` into the list of the items in the other order, in the

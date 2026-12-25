@@ -895,6 +895,33 @@ theorem cover (ho : FOwned own rO m) {l : Loc} {c : Cell} (hl : m.heap l = some 
     exact .inl ⟨j, hj, by rw [← hf]; exact hr⟩
   · exact .inr e
 
+/-- **A run of a `MemM` step of thread `t`** with a thread triple on its part: it ends in no error
+but the model's stack limit; after it `t`'s part is the triple's post, the other parts and `rO`
+are unchanged, and the step is one of `t`'s that touches no cell of `rO`. -/
+theorem run {α : Type} {x : MemM α} {Pa : FAssn} {Qa : α → FAssn} (ho : FOwned own rO m)
+    (h : FTTriple Pa x Qa) (hc : m.current = t) (ht : t < m.threads.size) (hp : Pa (own t)) :
+    match (x.run m).run with
+    | none => True
+    | some (.error e) => e = .stackOverflow
+    | some (.ok (a, m')) => ∃ r' hF, FOwned (upd own t r') rO m' ∧ Qa a r' ∧
+        FStepIn (rO.heap.erase ∪ hF) m m' := by
+  obtain ⟨rR, hR, hRO, hh⟩ := ho.part ht
+  have hcs : m.FConc := ⟨by rw [hc, ho.csize]; exact ht, ho.conc.1, ho.conc.2.1⟩
+  -- the step runs with the running thread's token in its frame, so its post holds none
+  have hx := h m (own t) _ (hh.addCurF (ho.part_noCur hR)) hp hcs (hc ▸ ho.owns t ht)
+  match hr : (x.run m).run with
+  | none => trivial
+  | some (.error e) => rw [hr] at hx; exact hx
+  | some (.ok (a, m')) =>
+    rw [hr] at hx
+    obtain ⟨r', hh', hq, hc', ho', hs⟩ := hx
+    obtain ⟨hnc, hh'⟩ := hh'.dropCurF
+    rw [Res.owned_addGh, Res.shared_addGh] at hs
+    exact ⟨r', _, ho.step hc ht hR hRO hh' hc' ho' hs.interL hnc, hq,
+      hs.unreadCells fun l hl => by
+        simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
+        exact fun _ e => hl (by simp [FHeap.erase, e])⟩
+
 /-- No part and not the rest owns a byte or a share: no byte is live. -/
 theorem heap_empty (ho : FOwned own rO m) (h0 : ∀ u < m.threads.size, (own u).owned = Heap.empty)
     (hO : rO.owned = Heap.empty) : m.heap = Heap.empty := by
@@ -951,21 +978,15 @@ theorem WP.liftMem_fownedS {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
         | exact .inl (.inr (by assumption))
         | exact .inl (.inl (by assumption))) :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n := by
-  obtain ⟨rR, hR, hRO, hh⟩ := ho.part htl
-  have hcs : m.FConc := ⟨by rw [hc, ho.csize]; exact htl, ho.conc.1, ho.conc.2.1⟩
-  -- the step runs with the running thread's token in its frame, so its post holds none
-  have hx := ht m (own t) _ (hh.addCurF (ho.part_noCur hR)) hp hcs (hc ▸ ho.owns t htl)
+  have hx := ho.run ht hc htl hp
   refine WP.liftMem' (fun e he => ?_) (fun a m' hr => ?_) fun hn => hret.resolve_right fun hr => ?_
   · rw [he] at hx; exact .inr hx
   · rw [hr] at hx
-    obtain ⟨r', hh', hq, hc', ho', hs⟩ := hx
-    obtain ⟨hnc, hh'⟩ := hh'.dropCurF
-    rw [Res.owned_addGh, Res.shared_addGh] at hs
-    exact ⟨by rw [hs.threads], h a m' r' _ hr (ho.step hc htl hR hRO hh' hc' ho' hs.interL hnc) hq
-      (hs.unreadCells fun l hl => by
-        simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-        exact fun _ e => hl (by simp [FHeap.erase, e]))⟩
-  · obtain ⟨v, m', e⟩ := hr m (own t) _ hh hp hcs (hc ▸ ho.owns t htl)
+    obtain ⟨r', hF, ho', hq, hs⟩ := hx
+    exact ⟨by rw [hs.threads], h a m' r' hF hr ho' hq hs⟩
+  · obtain ⟨rR, hR, hRO, hh⟩ := ho.part htl
+    have hcs : m.FConc := ⟨by rw [hc, ho.csize]; exact htl, ho.conc.1, ho.conc.2.1⟩
+    obtain ⟨v, m', e⟩ := hr m (own t) _ hh hp hcs (hc ▸ ho.owns t htl)
     rw [e] at hn; simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at hn
 
 /-- A resource with `cur t` added. -/

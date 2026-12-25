@@ -20,7 +20,7 @@ base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(base)
 base.AIR = HERE / "air"
 CYCLIC = "a pointer cast has unresolved or cyclic symbolic storage provenance"
-STD_ALLOCATOR = "constant of unexpected type Air2Lean.Ty.allocator"
+STD_ALLOCATOR = "a constant `std.mem.Allocator` has no value in the hand-written allocator model"
 
 
 def edit(documents, name):

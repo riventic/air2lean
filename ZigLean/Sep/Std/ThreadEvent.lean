@@ -208,17 +208,19 @@ structure ThreadEventCode (Tgt : Type) extends ThreadFutexCode Tgt where
   again : E → Bool
   again_rep : again rep = true := by rfl
   again_stop : again stop = false := by rfl
-  /-- The loop's body. -/
+  again_ret : ∀ v, again (ret v) = false := by intro; rfl
+  /-- The loop's body; an error of `Deadline.wait` (a timeout) is the function's return. -/
   body : Ptr → Ptr → CM Tgt σ E
   body_eq : ∃ kd : Except ErrName Unit → CM Tgt σ E,
     (∀ p q, body p q = ThreadEventCode.wusBodyOf dwait st setSt stop kd p q) ∧
-      kd (.ok ()) = pure rep
+      kd (.ok ()) = pure rep ∧ ∀ e, kd (.error e) = pure (ret (.error e))
   /-- `waitUntilSet`. -/
   wus : Ptr → Option (BitVec 64) → ConcM Tgt (Except ErrName Unit)
   wus_eq : ∃ (kl : E → CM Tgt σ E) (fin : E → ConcM Tgt (Except ErrName Unit)),
     (∀ p o, wus p o =
       ThreadEventCode.wusOf st fd setSt setFd dassert dinit body again kl ret fin p o) ∧
-    kl stop = ThreadEventCode.wusFinOf st dassert ret ∧ ∀ v, fin (ret v) = pure v
+    kl stop = ThreadEventCode.wusFinOf st dassert ret ∧ (∀ v, kl (ret v) = pure (ret v)) ∧
+      ∀ v, fin (ret v) = pure v
   /-- `FutexImpl.wait`: its locals and exits, its return. -/
   σf : Type
   [inhf : Inhabited σf]

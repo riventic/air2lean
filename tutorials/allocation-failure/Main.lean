@@ -35,7 +35,7 @@ theorem push_failure_keeps_state (q : Option Ptr) (v : BitVec 32) (n : Nat) (m m
   have t := (push_spec ctx vtp fns I e φ q v hfit h).toSolo n m r rF hh hr hs
   rw [run] at t
   obtain ⟨r', hh', hq, -⟩ := t
-  simp only [pushed] at hq
+  simp only [pushedOr] at hq
   obtain ⟨oom, hq⟩ := Zig.sep_lift.mp (ac_cast hq (by ac_rfl) :
     (⟪err = "OutOfMemory"⟫ ⋆ (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain)) r')
   exact ⟨oom, r', hh', hq⟩

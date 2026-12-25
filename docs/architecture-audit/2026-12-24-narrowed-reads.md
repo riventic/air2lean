@@ -1,7 +1,7 @@
 # Reads and writes that the translator narrows, drops, merges or moves
 
 Class: SOUNDNESS of a trusted Canon rewrite (V02). Found by lane V02 (PR #1410) while proving the
-relation of `itemReads` for concurrent functions. Status: finding 1 fixed; finding 2 open.
+relation of `itemReads` for concurrent functions. Status: findings 1 and 2 fixed.
 
 ## 1. A whole-array load became the read of one item (fixed)
 
@@ -49,7 +49,7 @@ code does not: `var buf: [64]u8 = undefined; const n = fill(&buf); return buf[0]
 needs all 64 items defined. This is an over-approximation (it never accepts more). Zig 0.16.0 and later
 emit an item pointer and a `load`, and are not affected.
 
-## 2. An item read forgets the item pointer's own alignment (open)
+## 2. An item read forgot the item pointer's own alignment (fixed)
 
 ```
 %0 = arg(*align(4) [4]u8)
@@ -58,18 +58,26 @@ emit an item pointer and a `load`, and are not affected.
 ret(%2)
 ```
 
-`Raw.itemReads` folds `%1` and `%2` into `ptr_elem_val(%0, 0)`, which loads at the smaller of the base's
+`Raw.itemReads` folded `%1` and `%2` into `ptr_elem_val(%0, 0)`, which loads at the smaller of the base's
 alignment and the item type's, here 1. At an address that is not aligned to 4 the function before is
 `.illegal` and the one after returns (`aligned_item`, kernel-checked). Such an address reaches the pair
 only as a parameter or a loaded pointer, because every cast in the function checks the alignment. A
-theorem about the generated function can therefore miss that its caller must pass an aligned pointer.
+theorem about the generated function could therefore miss that its caller must pass an aligned pointer.
+In the tracked AIR four functions have such a pair: `layout.lowByte`, `big_endian.unionHalf`,
+`vectors.boolFlip` and `spoof.mapped`, on 0.16.0 or 0.17.1.
 
-The certificate already refuses this pair (`Drop.foldOk`), so the rewrite stays on the function's
-`trusted-Canon` line (`layout.lowByte`). In the tracked AIR four functions have it: `layout.lowByte`,
-`big_endian.unionHalf`, `vectors.boolFlip` and `spoof.mapped`, on 0.16.0 or 0.17.1.
-Recommended fix, not made here because it is another condition than finding 1's: fold a pointer pair
-only where the item pointer's alignment is at most the one the item read uses, the condition of
-`Drop.foldOk`. The same condition holds for `slice_elem_ptr`.
+**Fix.** An item pointer is folded only if its alignment is the one the item read loads with
+(`itemPtrAligned`, `Air2Lean/Air/Op.lean`). The certificate had this condition already
+(`Drop.foldOk`), and both now use the one definition. It asks for equality: at a smaller alignment of
+the item pointer the item read would check more than the AIR. The condition is on three folds:
+
+* `itemReads`, `ptr_elem_ptr` then `load`;
+* `itemReads`, `slice_elem_ptr` then `load`;
+* `forwardReadOnlyCopies`, a `slice_elem_ptr` chain. This rewrite runs first and folds most slice
+  reads, so a condition in `itemReads` alone would miss them. A field pointer in the chain has an
+  alignment that follows from its item pointer's.
+
+Such a pair stays an item pointer and a `load`, with the item pointer's alignment.
 
 ## Every rewrite that touches a read or write
 
@@ -79,9 +87,9 @@ decoding are the four things a narrower read can lose.
 | Step | What it does | Lost | Sound because, or counterexample |
 |---|---|---|---|
 | `itemReads`, whole array | `load` of an array, then `array_elem_val`, is one item read | race record, bounds, alignment and decoding of the other items | only for a whole object in a local that no other thread can reach: finding 1 |
-| `itemReads`, item pointer | `ptr_elem_ptr` or `slice_elem_ptr`, then `load`, is one item read | nothing of the read: same bytes. The item pointer's own checks: base inside its block, alignment | the first is known ([canon-drop-rewrites.md](canon-drop-rewrites.md), 4: a base outside its block); the second is finding 2. The index check stays, in place |
+| `itemReads`, item pointer | `ptr_elem_ptr` or `slice_elem_ptr`, then `load`, is one item read | nothing of the read: same bytes, same alignment (finding 2). The item pointer's own check that the base is inside its block | known ([canon-drop-rewrites.md](canon-drop-rewrites.md), 4). The index check stays, in place |
 | `forwardReadOnlyCopies`, the copy | drops the `alloc`, its one store and the loads of a read-only copy | a write and reads of a block that only this function has | every use of the address is a load, a constant projection or debug information, so no other thread has it. The value is an SSA value. A stricter cast is refused ([canon-copy-cast](2026-12-24-canon-copy-cast.md)) |
-| `forwardReadOnlyCopies`, `slice_elem_ptr` chain | `&s[i]`, field pointers, `load` is `slice_elem_val`, then `struct_field_val` | nothing: it reads the whole item where the AIR reads a field | widening. The model can stop at a race or an undefined byte in another field where the AIR does not: an over-approximation. The chain is adjacent, so no write or call is passed |
+| `forwardReadOnlyCopies`, `slice_elem_ptr` chain | `&s[i]`, field pointers, `load` is `slice_elem_val`, then `struct_field_val` | nothing: it reads the whole item where the AIR reads a field | widening. The model can stop at a race or an undefined byte in another field where the AIR does not: an over-approximation. The chain is adjacent, so no write or call is passed. The item pointer's alignment is the item read's (finding 2) |
 | `dropTrueChecks` | drops a comparison and its check | no memory access: a pointer comparison reads block addresses, which are not in the race record | both comparisons read one memory ([canon-true-checks.md](canon-true-checks.md)) |
 | `sinkPastChecks` | moves a pointer formation past safety checks | no access moves: a formation reads and writes nothing, and a `load` is no formation | a formation that is `.illegal` comes after a check that panics ([canon-sink-rewrite.md](canon-sink-rewrite.md)) |
 | `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs` | drop pointer formations that nothing reads | no access. The lane pointer's index check | known ([canon-drop-rewrites.md](canon-drop-rewrites.md), 1 and 2) |
@@ -104,4 +112,6 @@ named in the row or in the linked report.
 `CanonRewrites.lean` has a raw function on each side of every condition (`itemReads.local*`,
 `itemReads.other.*`, `itemReads.escape.*`, `itemReads.cast.base`, `itemReads.bit.pointer`,
 `itemReads.volatile`), and
-`mutations.py` a mutant that removes each condition (`item-read-*`).
+`mutations.py` a mutant that removes each condition (`item-read-*`). For finding 2 the rows are
+`*.item.align` and `*.stricter.align`, and the mutants `item-read-ptr-stricter-align`,
+`item-read-slice-stricter-align` and `copy-slice-stricter-align`.

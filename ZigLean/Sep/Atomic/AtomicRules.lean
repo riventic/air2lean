@@ -1608,7 +1608,7 @@ theorem weakCasPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] [AtomicP
         | some x => ⟪x = v⟫ ⋆ aptsE p v) := by
   intro n m r rF hh hp hc ho
   cases n with
-  | zero => trivial
+  | zero => exact Run.out
   | succ n =>
     show Run _ m r rF (.sync (.pick (weakCasPtrCount succ fail 8 p v)) m fun ρ m' =>
       (ConcM.liftMem (cmpxchgWeakPtrAt ρ succ fail 8 p v new) : ConcM Tgt (Option α)) n m')

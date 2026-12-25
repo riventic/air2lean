@@ -2,9 +2,10 @@
   "source_sha256": {
     "arena.zig": "6514747a6feed5d01aae45ee8ff3fe080b7ca4caf098cd59afee0aaaefb4ca8b",
     "native.zig": "b0f6ca28d24e3ea6b091925ec51160031d2c5044740f7b1963e42ff99930b0bd",
-    "provenance.py": "c4867610c626ce71537d9b45577ce2e604ca219fa140678eee9c67724551951c",
+    "native_edge.zig": "4c7c1b05573cc0fa6961e051ad9129bbd5dbe377ff03972e9ccac0c719a113d5",
+    "provenance.py": "7cac482385e943e0dba0b7dad4337a806f6aa169dacfd1729873e7b9c97d6cab",
     "upstream/oob_gep.zig": "1a6bbe005218809fe4723cfe707d9d229506744eb86f97144909c88f559bf733",
-    "upstream/arena-fix.patch": "bc64a21e7900b69652f149c6dda6d2616ee2dc6b8640cb9ab952af5eac3ea734"
+    "upstream/arena-fix.patch": "53e9670237ef9d762d8dbe61d59c5da06a3eefb065f57c5071d126c21aa63bc9"
   },
   "air": {
     "zig_version": "0.16.0",
@@ -21,13 +22,13 @@
     "patched": "arena-fixed-linux: run provenance.py --prepare-fixed <lib> <dir>, then run the same command there with ,heap_ArenaAllocator. appended to the filter"
   },
   "patched_compiler": "Zig 0.16.0 with the repository zig-patch AIR exporter (schema 12)",
-  "patched_compiler_sha256": "46113fc5b300532237d41829cd2f924a02a8560fe94447192253207fd906cbe1",
+  "patched_compiler_sha256": "2dd7cc8e0c729ca3a7967e415b5ac353654e6d66ca88526baf47b8652e4a723f",
   "stock_compiler_sha256": "e6cd688d25664983833aae272f501d4bceeae304875b8f1741209d15fd13a4ec",
   "air_sha256": {
     "0.16.0/arena-fixed-linux/arena.arena_fit.json": "b03c4ecfe5fc4e86e67f05c70f09abe8cab0deca4fdcf4bf2c66a0f3eb643dd6",
     "0.16.0/arena-fixed-linux/arena.arena_foreign_free.json": "cf590ce96d216f3eb45cff4d1d2b6d4ad819dbb306c1e071ca963e999c890ea8",
     "0.16.0/arena-fixed-linux/arena.arena_mixed.json": "6c45add218111f828d4ada9ad8955c82e44776d9f9eea911aa5b2d28ae7c32cb",
-    "0.16.0/arena-fixed-linux/arena.arena_oob_free.json": "2214f881d102cb5e558172dc1eb5c2e7bc4ef53f4a79cd8bdc6cf49a849ee097",
+    "0.16.0/arena-fixed-linux/arena.arena_oob_free.json": "40274b377025c68536b0d8865b56566be08f584494101ac0410ab92df3c12880",
     "0.16.0/arena-fixed-linux/arena.arena_oom_free.json": "3151a9d77341076cb78a8235aa9c436c41f3dd8b9adacc824f19c76798250a3a",
     "0.16.0/arena-fixed-linux/arena.arena_page.json": "cd953280d50babab2af32c05c7383310e176784b90b59a49e603306e4aced7ec",
     "0.16.0/arena-fixed-linux/arena.arena_reset.json": "23d8ccc9d69cee1e4014ac8326d36cc1ac2f25e5fd50bac5913a1407bac6d844",
@@ -59,7 +60,7 @@
     "0.16.0/arena-fixed-linux/heap_ArenaAllocator.Node.loadBuf.json": "4e8f51b919faa77cf37c54f3a44728dfb973f39b3116dbb38b7a440c8af21a22",
     "0.16.0/arena-fixed-linux/heap_ArenaAllocator.State.promote.json": "5d21480c692e3594493a58f857b0a3dbcd2320ac415d688ac707cd97f277b228",
     "0.16.0/arena-fixed-linux/heap_ArenaAllocator.alignedIndex.json": "54f035136b881cf9c74099250b7282c4b579968e5b3da3e87a2c5d95998fa556",
-    "0.16.0/arena-fixed-linux/heap_ArenaAllocator.alloc.json": "84f1b6b1ae4e04f62391265d79c1561f03c015da787f8f6c9e75f2c377155e78",
+    "0.16.0/arena-fixed-linux/heap_ArenaAllocator.alloc.json": "1cb1125daeb45e80554824fe348c67842f9b27a72a9119dd311bf76c1fb62633",
     "0.16.0/arena-fixed-linux/heap_ArenaAllocator.allocator.json": "3b49ea3093ac69b9f5d22bfcdba968b570fd2486d0c1bc8d0f547c5603798a72",
     "0.16.0/arena-fixed-linux/heap_ArenaAllocator.countListCapacity.json": "7b8cd5f32e5a4165531c262b87d923409731c5338e7a067cea277947a5c9a888",
     "0.16.0/arena-fixed-linux/heap_ArenaAllocator.deinit.json": "68b50342508487214f9de9c78682ba06dea3b585716da0b7bec7c14d9449f813",
@@ -103,7 +104,7 @@
     "0.16.0/arena-linux/arena.arena_fit.json": "918ac64be18b901185e1ab5ebc62ade7a62076f8598bb210382046e7c9b4885b",
     "0.16.0/arena-linux/arena.arena_foreign_free.json": "ddd2845ac9f4e62ea0f9ebeb40ed218d4c4a4c97f89b824944c509929aa8469f",
     "0.16.0/arena-linux/arena.arena_mixed.json": "2e8aff94dc54fd6e0b91e2bf4f80c53bd1b660585d4787313392cacb2eb0d18a",
-    "0.16.0/arena-linux/arena.arena_oob_free.json": "bc11a61c6b92697e7fa106cfda9eb775e84b5910fc530b0d2cf6da271f507bbb",
+    "0.16.0/arena-linux/arena.arena_oob_free.json": "683c233c7af3e7bbaff67fb27f0f52d19b618df95b8821aa58234be58f765465",
     "0.16.0/arena-linux/arena.arena_oom_free.json": "ed7bca4584fb036fe86257cabcb1e52530171e3138d24625358154bb3cf757d4",
     "0.16.0/arena-linux/arena.arena_page.json": "458067e587c996a34224f9880fb9d4a68c633fecb3c81ea559c5942e3fb245f7",
     "0.16.0/arena-linux/arena.arena_reset.json": "38be667e3144e1d57b496bc9e20a3b40f6f1baa5cac7282f0c72c74eb86b7a7e",
@@ -177,7 +178,7 @@
     "0.16.0/arena-macos/arena.arena_fit.json": "23e695a53c3f17d2caa6c32883d3afd88e86f4eb821e57a86a1b306a9a75fc39",
     "0.16.0/arena-macos/arena.arena_foreign_free.json": "9df0666b72ecf09e6c2fa88a373ebfab2442d4998372102f3479493c5eef1f22",
     "0.16.0/arena-macos/arena.arena_mixed.json": "283629e44307bd021111cd35fe9c238e13929e1412b2cf6cc1c21a04fdc27710",
-    "0.16.0/arena-macos/arena.arena_oob_free.json": "a797d797f171e149273ed18c007fbbac5a0daa40bced3b8c2d53354278dd6d6a",
+    "0.16.0/arena-macos/arena.arena_oob_free.json": "672e84387a08a0dcbcd34e79d7a0413d3181ce238d2516843e82142e56e6fd41",
     "0.16.0/arena-macos/arena.arena_oom_free.json": "91d790b539eea620fb6e91c5a133fd2486a7786babc04744191a8e8b7ae4ba35",
     "0.16.0/arena-macos/arena.arena_page.json": "6bc6b5441bf96c20901113c36b842136f4ff392d7a79748af67d5f609bf700df",
     "0.16.0/arena-macos/arena.arena_reset.json": "069ff5505433774ca701b1a76eb71ee0e6881e25396d687faf2295f2decea1d1",

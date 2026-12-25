@@ -1,7 +1,7 @@
 {
   "air_sha256": {
     "air/0.14.1/client-linux/client.fba_aligned.json": "250f45ff57b0316ae1cfb2b9f28ddd81ba122e135f3a5bfb60817958a492769c",
-    "air/0.14.1/client-linux/client.fba_client.json": "6190b55fcea9c0579d81cf8b7f647424ae336b82161189ce5543db5ed968c8dc",
+    "air/0.14.1/client-linux/client.fba_client.json": "a1703bc8f801585ee6d959c7b0f2766bc5edebe505f23a7622660ca89e90293a",
     "air/0.14.1/client-linux/client.fba_create.json": "50d00955a7cf0f551ce1c52e403a8c7b33d6bd170e652592fe34a563f015f7c3",
     "air/0.14.1/client-linux/client.fba_dupe.json": "282149d517ad30d28fdac5700286f10e5959f6e067c88e9a1f16900df1f07de1",
     "air/0.14.1/client-linux/client.fba_realloc_move.json": "6b88f667e54391d2ff703cd79c676caf1cffbe0a8d2edee178701ea68a508d96",
@@ -45,7 +45,7 @@
     "air/0.14.1/client-linux/mem.sliceAsBytes__anon_17964.json": "afaf1ca19688cb83bc0b288c00f71223e2de046c3e3a1c8218a24363692d6aa8",
     "air/0.14.1/client-linux/mem.sliceAsBytes__anon_757.json": "00660dd488c526bda8159e712438c483dedde075a9c88689655134059cd91470",
     "air/0.15.2/client-linux/client.fba_aligned.json": "eda231b1188761d5b36d5c071f6d5b0e5c5551d1f913194c61c0a0a8e9a9daff",
-    "air/0.15.2/client-linux/client.fba_client.json": "68ded9fff88a17219b0d4101f1faa2f7a9a95de70501ca8dffa9cf9b1db838ff",
+    "air/0.15.2/client-linux/client.fba_client.json": "a2041bc108aa05a004a1086a129dcfa19ba78c281d67c6a24620e6b54dd09a92",
     "air/0.15.2/client-linux/client.fba_create.json": "2b6eca5c9e9317e21ffe020ab22af8e75b0b4ae740053805ec48f64034d17ebf",
     "air/0.15.2/client-linux/client.fba_dupe.json": "96b088146080e8f5d700fb2f8f90cbfcc2b9ca3903366a89efdadc6eec7d23f7",
     "air/0.15.2/client-linux/client.fba_realloc_move.json": "6901b8843414b0f9dad6ec83dd9b35b7664dc41f52cd771ba09146f93ae36b73",
@@ -89,7 +89,7 @@
     "air/0.15.2/client-linux/mem.sliceAsBytes__anon_17579.json": "e66c8a83c3df9d28025289244f5c8fd244830a0b0d90d177afc1f63f42c72217",
     "air/0.15.2/client-linux/mem.sliceAsBytes__anon_818.json": "8e65604748ffde7e732cdef8f19546701c7e733fa581b46a0d8eb580b8bac8d2",
     "air/0.16.0/client-linux/client.fba_aligned.json": "b69812f5eadfe4dd8d620e02978228eef59cc454c06332eed8da19cd1b6bc883",
-    "air/0.16.0/client-linux/client.fba_client.json": "1d8423cd7c154002fa581c203ef262e8520cd957db6f2e15ca7f94b2d6b64d6f",
+    "air/0.16.0/client-linux/client.fba_client.json": "e151f5643fff914ab26b42bb6b68725ddab8abe001a42b92c4c0e7b404e1b8b8",
     "air/0.16.0/client-linux/client.fba_create.json": "d7f093eaa2c98875d614239f1fbd5b76ef46b36348b479579285e2091f643658",
     "air/0.16.0/client-linux/client.fba_dupe.json": "10892f150144689311241d474ff21f5523febeab21a73bb25a4ef7ffb5853444",
     "air/0.16.0/client-linux/client.fba_realloc_move.json": "8a28e1cf388738f33e2f570329959f7b0143f494f54fd67a25f977022eeb4e7f",
@@ -133,7 +133,7 @@
     "air/0.16.0/client-linux/mem.isValidAlign.json": "44a0f7ff234f396f81a329801de0993d5d6572971d7e061cf8b320059e65bb57",
     "air/0.16.0/client-linux/mem.isValidAlignGeneric__anon_7103.json": "3220a952ee4dbf69a8f162c41b45eabc41decaa9328c67d8fc412508473e5730",
     "air/0.16.0/client-wasm32/client.fba_aligned.json": "7ddb5f6554bfa33556ee5cc21ff11a55bd921ad769da0b36a32363d9c99a1dee",
-    "air/0.16.0/client-wasm32/client.fba_client.json": "119c6a6a8681e5dcc2527b8c7c3021bf342ab4c5c307bfdb304ee135de60fff6",
+    "air/0.16.0/client-wasm32/client.fba_client.json": "30104cee25c6a9a2ec6d9abac9ea36f5f43f56cfe48152218be5ad83e485138e",
     "air/0.16.0/client-wasm32/client.fba_create.json": "7e33f825ce6f45b6053474441239620ac3f013ca079a3391a72e0f3c30a177d4",
     "air/0.16.0/client-wasm32/client.fba_dupe.json": "c7bc9fe5834c2fcdb91ff43c53410325af5eabb6f38967332f3b7f34bb1e1ecf",
     "air/0.16.0/client-wasm32/client.fba_realloc_move.json": "4967d04610b92b1b355348c9da7e3cb19145a7a5e58cc4e8b51ede48787b6755",
@@ -176,7 +176,7 @@
     "air/0.16.0/client-wasm32/mem.isValidAlign.json": "3a1aeab859dadf9581cdc81f7076c4e04b6c5dcf5a1eeabce33733727db43bb7",
     "air/0.16.0/client-wasm32/mem.isValidAlignGeneric__anon_4149.json": "92dc56d20083fc42fe6f42dc9d92b090b6e54763c0386077917e57ca7d05df8c",
     "air/0.17.1/client-linux/client.fba_aligned.json": "da6412ee8c12d9b63a2b36e3cd74db8a4b2e587af514c4c18e15cf326d0b039a",
-    "air/0.17.1/client-linux/client.fba_client.json": "1ef3062a1866c321df6e4eb734d01417baea30f7b29bf1641b8b360704b664cb",
+    "air/0.17.1/client-linux/client.fba_client.json": "a0b4b76393c95d0ddad3af9baf666f18e7c301c1417d184351f121c71e17cf38",
     "air/0.17.1/client-linux/client.fba_create.json": "2edf1877d70271b099f58248cf157dc545da38f41ea1950daed6146ad99cc4ed",
     "air/0.17.1/client-linux/client.fba_dupe.json": "8a1aefe3afc119cde9297c692544b15da24a7e9f734e8cff425e6580157ec0fe",
     "air/0.17.1/client-linux/client.fba_realloc_move.json": "c65d779c1d8917e2aa51e3041be2ac88c21a781c5880fabec3ee91443d7a93a1",
@@ -220,7 +220,7 @@
     "air/0.17.1/client-linux/mem.isValidAlign.json": "5f5b2420606162dd7b2385ef7cff18c015958c5a11eddcf0caf1f2b4c3981929",
     "air/0.17.1/client-linux/mem.isValidAlignGeneric__func_74.json": "9c879b3a6270944a3d185364879d51e3a51d252ad9172acf4937a94fa0ea8b5f",
     "air/0.17.1/client-wasm32/client.fba_aligned.json": "6157731d85efdea09aa09569d2e2bc4196d2ec70ed1741b300fb9ff1c5713e6f",
-    "air/0.17.1/client-wasm32/client.fba_client.json": "81873039f4c62ce424369d8c872fb6123445e4b2ae1f1e216919be04da9efbb5",
+    "air/0.17.1/client-wasm32/client.fba_client.json": "cd98bb8ca3829c2048e0143ac74ebbb2c7789361b4875f38c95b0456a9516511",
     "air/0.17.1/client-wasm32/client.fba_create.json": "3f3a7f501587d04bfac9c38864a8c9f7d453ba9930a1f55551b1e2a9f8e42e73",
     "air/0.17.1/client-wasm32/client.fba_dupe.json": "c29af6bbf68a984998c1d2bf28c91cb95b857fb7f69bb39b2417098692d5d8b3",
     "air/0.17.1/client-wasm32/client.fba_realloc_move.json": "4e1f56746fee111b88e1ebc0a8683d32c92c79815554b19816b5ff109e8f40f9",
@@ -265,10 +265,10 @@
     "air/0.17.1/client-wasm32/mem.isValidAlignGeneric__func_33.json": "c87b003aeff288fb3a46af709328387e129397261e45cf6c96933826438c60d0"
   },
   "compilers": {
-    "0.14.1": "45472c27dd847ef9ee1b24ebd7ac1a801af8ca2ff7e21403254848f75f24029b",
-    "0.15.2": "cf1fc1e07bba3d97508404c4d69a81260df0b556a78f6dfb09b085b6eb02f7d0",
-    "0.16.0": "1e4f4c2155e144b16a946a17349d7c9b511bdb238d4797ecf26ee53067f1ae54",
-    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
+    "0.14.1": "4a02443ede19c625388b9eb6dd6caa84ac6939b226e70ff438b1f6afb5a44442",
+    "0.15.2": "780dc0bc3bda8e6e358d5e36b9781b4549f4e3b145dfee88fe0aadbd4528cf93",
+    "0.16.0": "285fb121e5203bc2c8de26efa5f4bb960781df0c0b726af7d6593c0e071d7241",
+    "0.17.1": "d90d94701884f45a1ac685a0250c48b02483e5a23a8bf9c69acfef9edd37244c"
   },
   "manifest_sha256": "d08766808b37f231c3adc6bce0e5ef9ddc24fcce6d8633a5f0b4e5a8dbdea4ec",
   "schema": 1,

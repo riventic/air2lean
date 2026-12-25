@@ -15,7 +15,8 @@ the 0.16.0 translation is the same text with that version's names (`scripts/fixt
 The host is any one that meets ENV-01's contract. The parent owns the host fragment `hostOwn H`
 and its buffer, hands both to the task at the spawn (`Cap`) and gets them back at the join
 (`Done`), so the walk of the task's body is the sequential host rules
-(`ZigLean/Sep/Os/EnvHost.lean`) in a thread (`EnvHostThread.lean`). The strict future protocol
+(`ZigLean/Sep/Os/EnvHost.lean`) in a thread (`EnvHostThread.lean`), with a stop before the request:
+the host is shared, so another thread can run first. The strict future protocol
 (`FutureS.proto`) then gives the result of every schedule:
 
 * `awaitRead_result`: what `awaitRead` returns is the host's answer to one read of one byte
@@ -82,14 +83,14 @@ byte is in the buffer. -/
 theorem readOne_spec {H : Host} {errs : List IoError} (hC : Contract H.ops errs)
     {fd : BitVec 32} {h : Handle} (hfd : handle? fd = some h)
     (ho : H.ops.isOpen H.env h = true) (p : Ptr) :
-    FTTriple (hostOwn H ⋆ buffer p (Enc.encode (0 : BitVec 8))) (readOne fd p)
+    CTriple (Tgt := Tgt) (hostOwn H ⋆ buffer p (Enc.encode (0 : BitVec 8))) (readOne fd p)
       (fun v => ⟪v = taskResult (H.afterRead h 1).1⟫ ⋆
         (hostOwn (H.afterRead h 1).2 ⋆ buffer p (filled H h))) := by
-  refine FTTriple.pre (P := FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+  refine CTriple.pre (P := FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
     ⟪p.block = some b ∧ p.off = 0⟫ ⋆ (hostOwn H ⋆
       (up (bytesAt p A 1 .stack (Enc.encode (0 : BitVec 8))) ⋆ bext b 1 .stack))) ?_ fun r hr => ?_
-  · refine FTTriple.ex fun A => FTTriple.ex fun b => FTTriple.lift fun ⟨hb, h0⟩ => ?_
-    have ht : FTTriple (hostOwn H ⋆
+  · refine CTriple.ex fun A => CTriple.ex fun b => CTriple.lift fun ⟨hb, h0⟩ => ?_
+    have ht : CTriple (Tgt := Tgt) (hostOwn H ⋆
         (up (bytesAt p A 1 .stack (Enc.encode (0 : BitVec 8))) ⋆ bext b 1 .stack)) (readOne fd p)
         (fun v => ⟪v = taskResult (H.afterRead h 1).1⟫ ⋆
           (hostOwn (H.afterRead h 1).2 ⋆
@@ -198,7 +199,7 @@ theorem read_task {errs : List IoError} (hC : Contract H.ops errs) {fd : BitVec 
     simp only [readSlot] at hsl
     split at hsl
     · cases hsl; subst fd'
-      exact task_wp_memory hi' hp (by simp [readSlot]) (readOne_spec hC hfd ho p)
+      exact task_wp_call hi' hp (by simp [readSlot]) (readOne_spec hC hfd ho p)
         (fun v _ => read_size v) (by decide)
     · cases hsl
 
@@ -269,12 +270,10 @@ theorem awaitRead_main {errs : List IoError} (hC : Contract H.ops errs) {fd : Bi
     (fun v hv => FutureProto.decode_consumed_def (read_size v) (hdec v hv) undef_read)
     (fun hz => absurd hz (by decide)) ?_
   · intro G m k hi₀ hc
-    have ho' := hi₀.own
-    refine WP.liftMem_fowned (readOne_spec hC hfd ho p).frameL ho' hc
-      (Array.getElem?_eq_some_iff.mp hi₀.t0).1 (by rw [ownOf_main]; exact hr)
-      fun v m' r' _ _ ho' hpost hc' ht' _ _ _ _ _ => ?_
+    refine WP.mono (fun v G' m' _ ⟨hc', r', hi', hpost⟩ => ?_)
+      (wp_main_call (tk := []) (readOne_spec hC hfd ho p) (by rwa [upd_upd]) hc hr)
     obtain ⟨hv, hpost⟩ := sep_lift_right hpost
-    exact ⟨hv, hc', r', by rw [upd_upd]; exact Inv.mainStep hi₀ ho' ht', of_eq (by ac_rfl) hpost⟩
+    exact ⟨hv, hc', r', hi', of_eq (by ac_rfl) hpost⟩
   · intro v G m k r hv hi₄ hc₄ hpost
     subst hv
     have ht₄ := (Array.getElem?_eq_some_iff.mp hi₄.t0).1
@@ -386,12 +385,13 @@ example {errs : List IoError} (hC : Contract H.ops errs) {fd : BitVec 32}
     (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true) {p : Ptr} {A : Nat}
     {b : BlockId} (hb : p.block = some b) (h0 : p.off = 0) : True := by
   fail_if_success
-    have : FTTriple (up (bytesAt p A 1 .stack (Enc.encode (0 : BitVec 8))) ⋆ bext b 1 .stack)
+    have : CTriple (Tgt := Tgt)
+        (up (bytesAt p A 1 .stack (Enc.encode (0 : BitVec 8))) ⋆ bext b 1 .stack)
         (readOne fd p) (fun _ => up (bytesAt p A 1 .stack (filled H h)) ⋆ bext b 1 .stack) := by
       unfold readOne filled
       fsym [FTotalTriple.errno_ok_step errno_ok, FTotalTriple.errno_err_step errno_err]
   fail_if_success
-    have : FTTriple (hostOwn H) (readOne fd p) (fun _ => hostOwn (H.afterRead h 1).2) := by
+    have : CTriple (Tgt := Tgt) (hostOwn H) (readOne fd p) (fun _ => hostOwn (H.afterRead h 1).2) := by
       unfold readOne
       fsym [FTotalTriple.errno_ok_step errno_ok, FTotalTriple.errno_err_step errno_err]
   trivial

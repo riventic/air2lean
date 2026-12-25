@@ -1,44 +1,70 @@
 # The futex slots of `Io.Threaded`
 
 `iothreaded.zig` reaches std's own implementations of `futexWaitUncancelable`, `futexWait` and
-`futexWake`, the functions that `Io.Threaded`'s vtable holds. They translate under
-`--io-model translated` for 0.16.0 and 0.17.1 on x86_64-linux and aarch64-macos, down to the OS
-futex (OSF-01, OSF-02). The exports stop at `Io.Threaded.random` and `randomSecure`, which other
-slots reach and no futex path does.
+`futexWake`, the functions that `Io.Threaded`'s vtable holds, and has three closed clients of them,
+`threadedCounter` (`Io.Mutex`), `threadedTwice` (`Io.Event.wait`) and `threadedHandoff`
+(`Io.Condition.wait`). The last two waits are cancelable. They translate under
+`--io-model translated` for 0.16.0 and 0.17.1 on x86_64-linux and aarch64-macos, down to the OS futex
+(OSF-01, OSF-02). The exports stop at functions that other slots reach and no futex path does
+(`exports.json`).
 
 The contract of these slots is `IoFutexImpl`
-([interfaces.md](../../../docs/interfaces.md#stdio)). They are not an instance yet. What the
-translated functions prove of its rules, and which facts each proof needs beyond the rule:
+([interfaces.md](../../../docs/interfaces.md#stdio)). The translated functions are an instance:
 
-| rule | Linux | macOS |
-|---|---|---|
-| `waitLock_wp` | `Linux.waitLock_wp` | `Macos.waitLock_wp` |
-| `wakeLock_wp` | `Linux.wakeLock_wp` | `Macos.wakeLock_wp`: the caller's part pays the loop's ticks |
-| `waitWord_wp` | `Linux.waitWord_wp`: the client's facts at every part of the thread | `Macos.waitWord_wp`: as the contract states it |
-| `wakeWord_wp` | `Linux.wakeWord_wp`: `1 ≤ c`, and the count is clamped to `maxInt(i32)` | `Macos.wakeWord_wp`: also the ticks, and a thread at `gone` exists and is not joined |
-| `waitSched_wp` | refuted for the `Admin`s below (`Sched.no_impl`, `Linux.no_impl`) | refuted for the `Admin`s below (`Sched.no_impl`); `Macos.waitSched_wp`: with the client's facts of the kernel's compare (`FutexCompare`) |
-| `waitCancelableSched_wp` | refuted (`Cancel.no_impl`) | refuted (`Cancel.no_impl`) |
+| file | what it shows |
+|---|---|
+| `Syscall.lean` | `Syscall.start` and `finish` are the library's registration code (`SyscallCode`) |
+| `Linux.lean`, `Macos.lean` | the target's futex functions are the library's futex code, so `futex : IoFutexImpl` |
+| `Client.lean` | `threadedCounter` gives 4 under every schedule, and no schedule gives an error other than a stack overflow |
+| `Twice.lean` | `threadedTwice` gives 36 under every schedule, and no schedule gives an error other than a stack overflow; who is ready for its cancelable waits |
+| `Cond0_16_0.lean`, `Cond0_17_1.lean` | the version's `Io.Condition` with its cancelable wait meets `CondCancelImpl` over `futex` |
+| `Handoff.lean` | `threadedHandoff` gives 7 under every schedule, and no schedule gives an error other than a stack overflow |
+| `Runs.lean` | finished runs of `threadedTwice` and `threadedHandoff`, evaluated by the compiler; without its producer `handoff` deadlocks |
+| `Cancel.lean`, `Sched.lean` | why the contract asks for what it does, and who establishes it |
 
-The refutations:
+The six rules are proved once in the library, for every version and OS
+(`ZigLean/Sep/Std/ThreadedFutex.lean`, `ThreadedFutexCode.impl`). The files here only show that the
+translation is that code. Every file is one text for all four translations, except the target's and the
+version's: `check.sh` compiles the target's file as `IoThreaded.Futex` and the version's condition as
+`IoThreaded.Cond`.
 
-* `Cancel.no_impl`: the cancelable wait reads the `threadlocal` `Thread.current`, which the
-  contract does not require to be defined.
-* `Sched.no_impl`: the kernel's compare is an atomic load. Where another thread concurrently
-  accessed a larger atomic location over the word, it is a racing mixed-size access
-  (`.unspecified`), and the contract asks the client only for the word's bytes. The theorem
-  excludes every `Admin` that keeps those bytes.
-* `Linux.no_impl`: the Linux wait frees its `timespec` block after the sleep. The contract gives a
-  client without a lock no way to tell that block from its own. The theorem excludes every `Admin`
-  that keeps the word's bytes and a memory without dead blocks.
-* `Sched.slot_ne`: a slot function first checks its `userdata`, so it is not equal to the wait in
-  every memory, as `IoFutexImpl.Slots` asks.
+## Why the contract asks for what it does
+
+Each is a theorem about the translated code:
+
+* `Ready` (the cancelable wait): the wait reads the `threadlocal` `Thread.current`, and is safe for no
+  protocol where it is undefined (`Cancel.wait_not_safe`). The main thread and every thread of
+  `std.Thread` start with it `null` (`Cancel.main_ready`, `Cancel.thread_ready`). A client keeps the
+  variable in the waiting thread's part, and is then ready at every state of its protocol
+  (`Twice.main_ready`); a part with no memory is never ready (`Twice.plain_not_ready`).
+* `FutexCompare` (the waits without a lock): the kernel's compare is an atomic load. Where another
+  thread concurrently accessed a larger atomic location over the word, it is a racing mixed-size
+  access (`.unspecified`; `Sched.wait_not_safe`, `Sched.no_compare`).
+* The client's facts at every part of the thread: the Linux wait sleeps with its `timespec` block on
+  the thread's part (`Futex.sleeps_with_its_block`) and frees it after the sleep, so an invariant that
+  only survives the scheduler's steps is not enough (`Futex.liveP_refutes`).
+* The clamp of a wake's count to `maxInt(i32)`: std's Linux code (`Futex.wake_clamps`).
+* `wakePre`: the macOS wake is a loop, whose ticks the caller's part pays
+  (`Futex.empty_part_does_not_pay`).
+* `Slots` in the memories that know the userdata's address: a slot function first checks its
+  `userdata`, so it is not the wait in every memory (`Sched.slot_ne`).
 
 `Cancel.deaf` is an instance of the contract whose cancelable wait ignores every cancelation
 request: the contract does not promise that a request is delivered.
 
-The walks are the library's (`ZigLean/Sep/Std/ThreadFutexLock.lean`, `ThreadFutexSched.lean`), which `Thread.Mutex` of the
-older versions uses too. The files here show that the translation is that code, with one text for
-both versions.
+## Limits
+
+* `Ready` holds for a thread that `Io.Threaded` did not start. In a task of `Io.Threaded` itself,
+  `Thread.current` points to a shared record, and the cancelable wait changes its status word. That is
+  no step on the thread's part, so the contract does not cover it (engine-ledger row
+  `s6-futex-hand-rows`). So no request is ever pending at the `main` of `threadedTwice` and
+  `threadedHandoff` (`Pending` of `futex` is `False`). The proofs do not use it, except 0.16.0's
+  condition: its canceled waiter loses wake-ups, and its wait has the contract for this reason only
+  ([`cond-cancel`](../cond-cancel/README.md)).
+* The clients keep their `Io.Threaded` in a global array of words. The translator rejects a global
+  `Io.Threaded`: its start value has an allocator constant or undefined parts, and a pointer to it
+  escapes into a global with an error value. The futex functions read no field of it.
 
 `check.sh` translates the committed exports, elaborates them and audits the proofs over each
-(`scripts/theorem_universe.py gate`: standard axioms only, kernel replay). The translations are not retained.
+(`scripts/theorem_universe.py gate`: standard axioms only, kernel replay). The translations are not
+retained.

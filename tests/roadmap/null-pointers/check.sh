@@ -46,7 +46,7 @@ case "${1:-}" in
     echo "nullable pointer native: Zig $version, $(wc -l < "$work/transcript.txt") lines match"
     exit 0 ;;
 esac
-python3 -B scripts/lean-deps.py --build "$here"
+python3 -B scripts/lean-deps.py --build tests/roadmap/null-pointers
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 lake build ZigLean air2lean ZigLean.Mem.NullLemmas
 # Imported theorem definitions are kernel checked with the runtime build above; the

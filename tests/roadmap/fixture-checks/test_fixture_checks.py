@@ -356,6 +356,19 @@ class Passes(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.temp / "scratch" / "temp").iterdir()),
                          ["host-zig-9.9.9", "out"])
 
+    def test_a_unit_staged_before_the_first_build_sees_its_outputs(self):
+        # The shared build runs after the units are staged; in a fresh worktree it creates `.lake`.
+        root = self.temp / "fresh"
+        root.mkdir()
+        unit = dict(self.unit, toolchains={"patched": [], "stock": []},
+                    run='[ "$(cat "$GITHUB_WORKSPACE/.lake/build/bin/tool")" = built ]\n')
+        with mock.patch.object(fc, "ROOT", root), mock.patch.object(fc, "resolve", no_toolchain):
+            argv, env = fc.stage(unit, self.temp / "scratch")
+        (root / ".lake/build/bin").mkdir(parents=True)
+        (root / ".lake/build/bin/tool").write_text("built\n")
+        run = subprocess.run(argv, env=env, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_the_schedule_orders_and_sizes_but_never_decides(self):
         (self.hidden / "input").write_text("ok\n")
         self.assertEqual(self.run_checks()[0], 0)

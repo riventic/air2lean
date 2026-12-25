@@ -16,7 +16,9 @@
 # parts own (Parts) and thread steps by the sequential rules with the locality of their command
 # (Threads; EnvHostThread: host requests with the claim of their buffer, and the closes of the host's files) and views of atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
 # as their fields (Structs: a derived layout's `LawfulEnc`, split and join, padding, fail-closed
-# cases) and a stored value at another element type (ByteViews: sub-words of integers, array items,
+# cases) and a struct's fields as a specification names them (StructAtoms: `ptsFields` at two layouts
+# of one struct, lists over such nodes, alignments, grants with and without padding; another layout, another field type and a missing
+# part rejected) and a stored value at another element type (ByteViews: sub-words of integers, array items,
 # floats, both byte orders, the payload of an error union or optional as a cell of its own;
 # oversized, misaligned, padded, `bool` and pointer accesses rejected) and a packed value's bits
 # read back (Packed: derived `LawfulPacked` of packed structs of bool, integer, enum, float and
@@ -59,6 +61,9 @@
 # and stored values whose encoding is lawful for some values only (StoredUnion: error unions of a
 # struct or a tagged union that hold an error of a declared set, every error width, optionals; an
 # error outside the set, another arm's read and another value rejected).
+# and slices offered in parts (Offer: the whole array of an `offered` slice before a cut of it, an unknown
+# family next to a frame, an entry state that only a relation names; another object and a relation
+# that no lemma proves rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
 # failure (none now).
 # Its large user is

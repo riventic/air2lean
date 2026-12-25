@@ -1,6 +1,6 @@
-//! Boundary cases for opaque pointers. Returning, converting or comparing a constant
-//! handle over an error-bearing global is rejected, as are an opaque extern and
-//! recovery from an integer. The other cases exercise the opaque round trip.
+//! Boundary cases of opaque pointers. An opaque extern and the recovery from an integer are
+//! rejected. The other cases exercise the opaque round trip, also of a constant handle over a
+//! global that holds an error value.
 pub const Handle = opaque {};
 
 // Rejected. A variable of an opaque type exists only as an `extern`: its storage is unknown.
@@ -49,9 +49,8 @@ comptime {
     _ = &errorEq;
 }
 
-// Returning an opaque pointer to an error-bearing global or taking its address as an
-// integer fails the escape check. Equality with another handle does neither, so the
-// constant itself reaches checkGlobalAliasAt.
+// A constant handle over a global that holds an error value: it views nothing, so it is returned,
+// compared and converted like any other pointer.
 var failing: anyerror!u32 = 5;
 const failing_handle: *Handle = @ptrCast(&failing);
 pub noinline fn errorHandle() *Handle {

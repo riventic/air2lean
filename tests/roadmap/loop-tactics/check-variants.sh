@@ -7,7 +7,9 @@
 # For every variant, invgen_variants.py checks that the translation and the invariants are what
 # the translator and the generator give for the committed AIR, elaborates the client's one set of
 # hand-written specifications and proofs against the variant, unchanged, and checks that the
-# client's seeded mutants of the generated invariants still fail there.
+# client's seeded mutants of the generated invariants still fail there. One variant of the list
+# changes the node's layout (`extern struct`); specifications that state another layout or another
+# field type than the variant's are rejected (lists/spec-controls.json).
 # Needs a built translator (lake build air2lean); no Zig compiler.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -16,4 +18,4 @@ cd "$repo_root"
 # of tests/roadmap/interfaces.
 python3 -B scripts/fixture-exports.py check loop-tactics interfaces
 python3 -B tests/roadmap/loop-tactics/invgen_variants.py --all
-echo 'retranslated loop-invariant clients: regeneration only, seeded mutants rejected'
+echo 'retranslated loop-invariant clients: regeneration only, seeded mutants and wrong layouts rejected'

@@ -105,7 +105,10 @@ hint for null gives `fsym` no case split on it). -/
 
 /-- The allocator state for page size `P`: the hint word with its atomic layout (`aptsE`, O3),
 and the knowledge of its target (`known`, O1: the hinted mapping may be unmapped).
-`docs/alloc-page.md`. -/
-def hown (P : Nat) : FAssn := FAssn.ex fun h : Option Ptr => aptsE hint h ⋆ HintKn P h
+`docs/alloc-page.md`. The first part follows from `HintKn` (a hint is null or has a block). It is
+stated for the `cmpxchg` on the hint, whose expected pointer must not be `undefined`: the `map` of
+Zig 0.14.1 and 0.15.2 never tests the hint for null, so no case split gives the fact there. -/
+def hown (P : Nat) : FAssn := FAssn.ex fun h : Option Ptr =>
+  ⟪AtomicPtrVal.isUndef h = false⟫ ⋆ aptsE hint h ⋆ HintKn P h
 
 end AllocTranslated.PageTok

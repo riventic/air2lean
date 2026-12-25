@@ -18,11 +18,10 @@ waits again. The first task can still be inside `set` when the second round star
 
 - `Spec.lean`: std's `Io.Mutex` and `Io.Event` meet their contracts over every `Io` whose two futex
   slots meet `IoFutexImpl`.
-- `Protocol.lean`, `Steps.lean`, `Ops.lean`: the client's protocol, for every implementation of the
-  mutex and event contracts.
 - `Client.lean`: `twice` gives 36 under every schedule (`twice_spec`), and no schedule gives an error
-  other than a stack overflow (`twice_safe`), for every such `Io`, when spawns succeed. The proof
-  uses the contracts only.
+  other than a stack overflow (`twice_safe`), for every such `Io`, when spawns succeed. The proof is
+  `TwiceCode`'s (`Proofs/Shared/EventRounds`: the client's protocol and walks, for every implementation
+  of the mutex and event contracts), which `tests/roadmap/io-threaded` uses too.
 - `Runs.lean`: the hand model's futex gives such an `Io` (`hand_env`). Two kernel-computed runs
   complete.
 - `Neg.lean`: a first wait that also sees the second task's store has no proof.
@@ -37,8 +36,8 @@ waits again. The first task can still be inside `set` when the second round star
 is not set.
 
 - `Timed.lean` (0.17.1), `Timed016.lean` (0.16.0): std's `Io.Event` meets the contract over every
-  `Io` whose futex slots meet `IoFutexImpl` with `TimedWord`. For 0.17.1 also every clock with a range `V`
-  and a state `R`. 0.17.1 loops to a deadline; 0.16.0 makes one futex wait and reads no clock.
+  `Io` whose futex slots meet `IoFutexImpl` with `TimedWord`. For 0.17.1 also every clock slot, with
+  the clocks and ranges `V` that it answers and a state `R`. 0.17.1 loops to a deadline; 0.16.0 makes one futex wait and reads no clock.
 - `TimedClient.lean`: `twiceTimed` gives 36 under every schedule (`twiceTimed_spec`), and no schedule
   gives an error other than a stack overflow (`twiceTimed_safe`), for every timeout without overflow.
 - `TimedRuns.lean`, `TimedRuns016.lean`: the start memory has all that these results ask for

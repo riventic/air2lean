@@ -94,6 +94,27 @@ This is export and translation evidence. The native offsets are checked by `chec
 --native`, which passed with stock 0.14.1, 0.15.2, 0.16.0 and 0.17.1 on x86_64-linux-musl
 (linux/amd64 container).
 
+## Slice fields and projected offsets
+
+A field of a slice is a projection too: `ptr` is at 0 and `len` one target pointer later, so at 4 on
+wasm32. Until 2026-12-25 the exporter wrote 8 on every target
+([audit](../../../docs/architecture-audit/2026-12-25-constant-slice-offsets.md)).
+`slice_fields.zig` has a root for each place that a slice can have (struct, array, nested struct,
+tuple, slice of slices, optional, union) and each use of `ptr` and `len` (read, written, address
+taken). `air-slices/<version>/<target>` are its exports for wasm32-wasi and x86_64-linux.
+
+* `expected-slices-32.txt` and `expected-slices-64.txt` are the native rows. `check.sh` runs every
+  export in the model (`SliceRows.lean`) and compares. `check.sh --native-slices` compiles the source
+  with a stock Zig in Debug, ReleaseSafe and ReleaseFast for wasm32-wasi (run by Node) and for the
+  host, and compares the same rows.
+* The export lists the projections of every constant (`projections`,
+  [air-json.md](../../../docs/air-json.md#projections)), and the translator recomputes the offset from
+  the model's layouts (`Check.checkProjections`). `test_cli.py` has the rejections: an offset that the
+  projections do not give, a field or a type without an offset, and an offset without an entry.
+* `slice_mutants.py` puts `len` at 8 again in the wasm32 exports: with the table and without it the
+  translator rejects them, and with a table that hides the field the rows differ from the native ones.
+  It also moves every projected constant of `const_bases.zig` and `union_bases.zig` by one byte.
+
 ## The LLVM constant `eu_payload` offset
 
 `tests/roadmap/global-payload-pointers` recorded a small (`Failure!u8`) error-payload

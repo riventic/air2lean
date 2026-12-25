@@ -54,10 +54,10 @@ structure workerLocals where
 inductive workerExit where
   | ret
 
-def worker (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 32) : Zig.MemM (Unit) := do
+def worker (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 32) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
-    let _i3 ← (if p0 == (⟨some 0, 0⟩ : Zig.Ptr) then Zig.callM (air2lean_model_0 p1 p2) else throw .illegal)
-    pure .ret) : Zig.MM workerLocals workerExit).run' (default : workerLocals)
+    let _i3 ← (if p0 == (⟨some 0, 0⟩ : Zig.Ptr) then Zig.callSharedC (air2lean_model_0 p1 p2) else throw .illegal)
+    pure .ret) : Zig.CM Tgt workerLocals workerExit).run' (default : workerLocals)
   match e with
   | .ret => pure ()
 
@@ -80,7 +80,7 @@ def runBoth (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Ptr) (p3 : BitVec 32) : Zig.
       let i9 ← pure ((.error i8) : Except Zig.ErrName (Unit))
       pure (.ret i9))
     | .ok v6 => (do
-      let _i11 ← Zig.callMC (worker p0 p2 p3)
+      let _i11 ← Zig.callC (worker p0 p2 p3)
       let _i12 ← Zig.joinC v6
       pure (.ret (.ok () : Except Zig.ErrName (Unit))))) : Zig.CM Tgt runBothLocals runBothExit).run' (default : runBothLocals)
   match e with
@@ -114,7 +114,7 @@ attribute [zig_run] runExternal
 def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .worker a =>
     let (capture0, capture1, capture2) := a
-    discard (Zig.ConcM.liftMem (worker capture0 capture1 capture2))
+    discard (worker capture0 capture1 capture2)
 
 attribute [zig_run] dispatch
 

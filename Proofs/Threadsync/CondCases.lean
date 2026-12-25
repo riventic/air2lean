@@ -82,25 +82,45 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   setSt s v := { s with state := v }
   setFd s v := { s with futex_deadline := v }
   done := .ret (.ok ())
+  tdone := .ret (.error "Timeout")
   istop := .br107
   irep := .rep108
   orep := .rep29
+  tstop := .br45
+  tirep := .rep46
+  trep := .rep43
   iagain := Thread_Condition_FutexImpl_wait.again108
   oagain := Thread_Condition_FutexImpl_wait.again29
+  tiagain := Thread_Condition_FutexImpl_wait.again46
+  tagain := Thread_Condition_FutexImpl_wait.again43
   inner := Thread_Condition_FutexImpl_wait.loop108
   inner_eq _ _ := by
     simp only [Thread_Condition_FutexImpl_wait.loop108, ThreadCondCode.innerOf, bind_assoc,
       pure_bind, Norm.ite_bind] <;> rfl
   pay x := callRC (unwrapPayload x)
   pay_ok := rfl
+  tinner := Thread_Condition_FutexImpl_wait.loop46
+  tinner_eq _ _ := by
+    simp only [Thread_Condition_FutexImpl_wait.loop46, ThreadCondCode.innerOf, bind_assoc,
+      pure_bind, Norm.ite_bind] <;> rfl
+  tbody p q := Thread_Condition_FutexImpl_wait.loop43 p q "Timeout"
+  tbody_eq := ⟨_, fun _ _ => by
+    simp only [Thread_Condition_FutexImpl_wait.loop43, ThreadCondCode.tbodyOf, bind_assoc,
+      pure_bind, Norm.ite_bind] <;> rfl, fun _ _ => by
+    simp only [ThreadCondCode.leaveOf, bind_assoc, pure_bind, Norm.ite_bind] <;> rfl,
+    fun _ _ => by rfl⟩
   outer := Thread_Condition_FutexImpl_wait.loop29
-  outer_eq := ⟨_, _, fun _ _ _ => by
+  outer_eq := ⟨_, _, _, fun _ _ _ => by
     simp only [Thread_Condition_FutexImpl_wait.loop29, ThreadCondCode.outerOf, bind_assoc,
-      pure_bind, Norm.ite_bind] <;> rfl, by rfl, by rfl⟩
+      pure_bind, Norm.ite_bind] <;> rfl, by rfl, by rfl, fun _ _ _ => by
+    have h {σ : Type} (e) : (callRC (unwrapErr (.error e : Except ErrName Unit)) : CM Tgt σ _) =
+      pure e := rfl
+    simp only [h, pure_bind, beq_self_eq_true, ↓reduceIte] <;> rfl,
+    fun _ _ => by rfl, fun _ _ => by rfl⟩
   fwait := Thread_Condition_FutexImpl_wait
   fwait_eq := ⟨_, fun _ _ _ => by
     simp only [Thread_Condition_FutexImpl_wait, ThreadCondCode.fwaitOf, bind_assoc,
-      pure_bind] <;> rfl, by rfl⟩
+      pure_bind] <;> rfl, by rfl, by rfl⟩
   σw := Thread_Condition_waitLocals
   Ew := Thread_Condition_waitExit
   wret := .ret
@@ -177,25 +197,45 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   setSt s v := { s with state := v }
   setFd s v := { s with futex_deadline := v }
   done := .ret (.ok ())
+  tdone := .ret (.error "Timeout")
   istop := .br107
   irep := .rep108
   orep := .rep29
+  tstop := .br45
+  tirep := .rep46
+  trep := .rep43
   iagain := Thread_Condition_FutexImpl_wait.again108
   oagain := Thread_Condition_FutexImpl_wait.again29
+  tiagain := Thread_Condition_FutexImpl_wait.again46
+  tagain := Thread_Condition_FutexImpl_wait.again43
   inner := Thread_Condition_FutexImpl_wait.loop108
   inner_eq _ _ := by
     simp only [Thread_Condition_FutexImpl_wait.loop108, ThreadCondCode.innerOf, bind_assoc,
       pure_bind, Norm.ite_bind] <;> rfl
   pay x := callRC (unwrapPayload x)
   pay_ok := rfl
+  tinner := Thread_Condition_FutexImpl_wait.loop46
+  tinner_eq _ _ := by
+    simp only [Thread_Condition_FutexImpl_wait.loop46, ThreadCondCode.innerOf, bind_assoc,
+      pure_bind, Norm.ite_bind] <;> rfl
+  tbody p q := Thread_Condition_FutexImpl_wait.loop43 p q "Timeout"
+  tbody_eq := ⟨_, fun _ _ => by
+    simp only [Thread_Condition_FutexImpl_wait.loop43, ThreadCondCode.tbodyOf, bind_assoc,
+      pure_bind, Norm.ite_bind] <;> rfl, fun _ _ => by
+    simp only [ThreadCondCode.leaveOf, bind_assoc, pure_bind, Norm.ite_bind] <;> rfl,
+    fun _ _ => by rfl⟩
   outer := Thread_Condition_FutexImpl_wait.loop29
-  outer_eq := ⟨_, _, fun _ _ _ => by
+  outer_eq := ⟨_, _, _, fun _ _ _ => by
     simp only [Thread_Condition_FutexImpl_wait.loop29, ThreadCondCode.outerOf, bind_assoc,
-      pure_bind, Norm.ite_bind] <;> rfl, by rfl, by rfl⟩
+      pure_bind, Norm.ite_bind] <;> rfl, by rfl, by rfl, fun _ _ _ => by
+    have h {σ : Type} (e) : (callRC (unwrapErr (.error e : Except ErrName Unit)) : CM Tgt σ _) =
+      pure e := rfl
+    simp only [h, pure_bind, beq_self_eq_true, ↓reduceIte] <;> rfl,
+    fun _ _ => by rfl, fun _ _ => by rfl⟩
   fwait := Thread_Condition_FutexImpl_wait
   fwait_eq := ⟨_, fun _ _ _ => by
     simp only [Thread_Condition_FutexImpl_wait, ThreadCondCode.fwaitOf, bind_assoc,
-      pure_bind] <;> rfl, by rfl⟩
+      pure_bind] <;> rfl, by rfl, by rfl⟩
   σw := Thread_Condition_waitLocals
   Ew := Thread_Condition_waitExit
   wret := .ret
@@ -272,25 +312,45 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   setSt s v := { s with state := v }
   setFd s v := { s with futex_deadline := v }
   done := .ret (.ok ())
+  tdone := .ret (.error "Timeout")
   istop := .br106
   irep := .rep107
   orep := .rep29
+  tstop := .br44
+  tirep := .rep45
+  trep := .rep42
   iagain := Thread_Condition_FutexImpl_wait.again107
   oagain := Thread_Condition_FutexImpl_wait.again29
+  tiagain := Thread_Condition_FutexImpl_wait.again45
+  tagain := Thread_Condition_FutexImpl_wait.again42
   inner := Thread_Condition_FutexImpl_wait.loop107
   inner_eq _ _ := by
     simp only [Thread_Condition_FutexImpl_wait.loop107, ThreadCondCode.innerOf, bind_assoc,
       pure_bind, Norm.ite_bind] <;> rfl
   pay _ := pure ()
   pay_ok := rfl
+  tinner := Thread_Condition_FutexImpl_wait.loop45
+  tinner_eq _ _ := by
+    simp only [Thread_Condition_FutexImpl_wait.loop45, ThreadCondCode.innerOf, bind_assoc,
+      pure_bind, Norm.ite_bind] <;> rfl
+  tbody p q := Thread_Condition_FutexImpl_wait.loop42 p q "Timeout"
+  tbody_eq := ⟨_, fun _ _ => by
+    simp only [Thread_Condition_FutexImpl_wait.loop42, ThreadCondCode.tbodyOf, bind_assoc,
+      pure_bind, Norm.ite_bind] <;> rfl, fun _ _ => by
+    simp only [ThreadCondCode.leaveOf, bind_assoc, pure_bind, Norm.ite_bind] <;> rfl,
+    fun _ _ => by rfl⟩
   outer := Thread_Condition_FutexImpl_wait.loop29
-  outer_eq := ⟨_, _, fun _ _ _ => by
+  outer_eq := ⟨_, _, _, fun _ _ _ => by
     simp only [Thread_Condition_FutexImpl_wait.loop29, ThreadCondCode.outerOf, bind_assoc,
-      pure_bind, Norm.ite_bind] <;> rfl, by rfl, by rfl⟩
+      pure_bind, Norm.ite_bind] <;> rfl, by rfl, by rfl, fun _ _ _ => by
+    have h {σ : Type} (e) : (callRC (unwrapErr (.error e : Except ErrName Unit)) : CM Tgt σ _) =
+      pure e := rfl
+    simp only [h, pure_bind, beq_self_eq_true, ↓reduceIte] <;> rfl,
+    fun _ _ => by rfl, fun _ _ => by rfl⟩
   fwait := Thread_Condition_FutexImpl_wait
   fwait_eq := ⟨_, fun _ _ _ => by
     simp only [Thread_Condition_FutexImpl_wait, ThreadCondCode.fwaitOf, bind_assoc,
-      pure_bind] <;> rfl, by rfl⟩
+      pure_bind] <;> rfl, by rfl, by rfl⟩
   σw := Thread_Condition_waitLocals
   Ew := Thread_Condition_waitExit
   wret := .ret
@@ -367,25 +427,45 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   setSt s v := { s with state := v }
   setFd s v := { s with futex_deadline := v }
   done := .ret (.ok ())
+  tdone := .ret (.error "Timeout")
   istop := .br106
   irep := .rep107
   orep := .rep29
+  tstop := .br44
+  tirep := .rep45
+  trep := .rep42
   iagain := Thread_Condition_FutexImpl_wait.again107
   oagain := Thread_Condition_FutexImpl_wait.again29
+  tiagain := Thread_Condition_FutexImpl_wait.again45
+  tagain := Thread_Condition_FutexImpl_wait.again42
   inner := Thread_Condition_FutexImpl_wait.loop107
   inner_eq _ _ := by
     simp only [Thread_Condition_FutexImpl_wait.loop107, ThreadCondCode.innerOf, bind_assoc,
       pure_bind, Norm.ite_bind] <;> rfl
   pay _ := pure ()
   pay_ok := rfl
+  tinner := Thread_Condition_FutexImpl_wait.loop45
+  tinner_eq _ _ := by
+    simp only [Thread_Condition_FutexImpl_wait.loop45, ThreadCondCode.innerOf, bind_assoc,
+      pure_bind, Norm.ite_bind] <;> rfl
+  tbody p q := Thread_Condition_FutexImpl_wait.loop42 p q "Timeout"
+  tbody_eq := ⟨_, fun _ _ => by
+    simp only [Thread_Condition_FutexImpl_wait.loop42, ThreadCondCode.tbodyOf, bind_assoc,
+      pure_bind, Norm.ite_bind] <;> rfl, fun _ _ => by
+    simp only [ThreadCondCode.leaveOf, bind_assoc, pure_bind, Norm.ite_bind] <;> rfl,
+    fun _ _ => by rfl⟩
   outer := Thread_Condition_FutexImpl_wait.loop29
-  outer_eq := ⟨_, _, fun _ _ _ => by
+  outer_eq := ⟨_, _, _, fun _ _ _ => by
     simp only [Thread_Condition_FutexImpl_wait.loop29, ThreadCondCode.outerOf, bind_assoc,
-      pure_bind, Norm.ite_bind] <;> rfl, by rfl, by rfl⟩
+      pure_bind, Norm.ite_bind] <;> rfl, by rfl, by rfl, fun _ _ _ => by
+    have h {σ : Type} (e) : (callRC (unwrapErr (.error e : Except ErrName Unit)) : CM Tgt σ _) =
+      pure e := rfl
+    simp only [h, pure_bind, beq_self_eq_true, ↓reduceIte] <;> rfl,
+    fun _ _ => by rfl, fun _ _ => by rfl⟩
   fwait := Thread_Condition_FutexImpl_wait
   fwait_eq := ⟨_, fun _ _ _ => by
     simp only [Thread_Condition_FutexImpl_wait, ThreadCondCode.fwaitOf, bind_assoc,
-      pure_bind] <;> rfl, by rfl⟩
+      pure_bind] <;> rfl, by rfl, by rfl⟩
   σw := Thread_Condition_waitLocals
   Ew := Thread_Condition_waitExit
   wret := .ret
@@ -462,25 +542,45 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   setSt s v := { s with state := v }
   setFd s v := { s with futex_deadline := v }
   done := .ret (.ok ())
+  tdone := .ret (.error "Timeout")
   istop := .br106
   irep := .rep107
   orep := .rep29
+  tstop := .br44
+  tirep := .rep45
+  trep := .rep42
   iagain := Thread_Condition_FutexImpl_wait.again107
   oagain := Thread_Condition_FutexImpl_wait.again29
+  tiagain := Thread_Condition_FutexImpl_wait.again45
+  tagain := Thread_Condition_FutexImpl_wait.again42
   inner := Thread_Condition_FutexImpl_wait.loop107
   inner_eq _ _ := by
     simp only [Thread_Condition_FutexImpl_wait.loop107, ThreadCondCode.innerOf, bind_assoc,
       pure_bind, Norm.ite_bind] <;> rfl
   pay _ := pure ()
   pay_ok := rfl
+  tinner := Thread_Condition_FutexImpl_wait.loop45
+  tinner_eq _ _ := by
+    simp only [Thread_Condition_FutexImpl_wait.loop45, ThreadCondCode.innerOf, bind_assoc,
+      pure_bind, Norm.ite_bind] <;> rfl
+  tbody p q := Thread_Condition_FutexImpl_wait.loop42 p q "Timeout"
+  tbody_eq := ⟨_, fun _ _ => by
+    simp only [Thread_Condition_FutexImpl_wait.loop42, ThreadCondCode.tbodyOf, bind_assoc,
+      pure_bind, Norm.ite_bind] <;> rfl, fun _ _ => by
+    simp only [ThreadCondCode.leaveOf, bind_assoc, pure_bind, Norm.ite_bind] <;> rfl,
+    fun _ _ => by rfl⟩
   outer := Thread_Condition_FutexImpl_wait.loop29
-  outer_eq := ⟨_, _, fun _ _ _ => by
+  outer_eq := ⟨_, _, _, fun _ _ _ => by
     simp only [Thread_Condition_FutexImpl_wait.loop29, ThreadCondCode.outerOf, bind_assoc,
-      pure_bind, Norm.ite_bind] <;> rfl, by rfl, by rfl⟩
+      pure_bind, Norm.ite_bind] <;> rfl, by rfl, by rfl, fun _ _ _ => by
+    have h {σ : Type} (e) : (callRC (unwrapErr (.error e : Except ErrName Unit)) : CM Tgt σ _) =
+      pure e := rfl
+    simp only [h, pure_bind, beq_self_eq_true, ↓reduceIte] <;> rfl,
+    fun _ _ => by rfl, fun _ _ => by rfl⟩
   fwait := Thread_Condition_FutexImpl_wait
   fwait_eq := ⟨_, fun _ _ _ => by
     simp only [Thread_Condition_FutexImpl_wait, ThreadCondCode.fwaitOf, bind_assoc,
-      pure_bind] <;> rfl, by rfl⟩
+      pure_bind] <;> rfl, by rfl, by rfl⟩
   σw := Thread_Condition_waitLocals
   Ew := Thread_Condition_waitExit
   wret := .ret

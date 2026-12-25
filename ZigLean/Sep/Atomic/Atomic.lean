@@ -774,10 +774,11 @@ word's tag constraint: the thread owns the word's bytes (`locIdx_noErr_owned`), 
 access retires the locations over them, sequentially or concurrently
 (`tests/roadmap/sep-full/MixedSizeCX.lean`). -/
 theorem locIdx_noErr_word {m : Mem} {r : Res} {p : Ptr} {A S : Nat} {K : BlockKind}
-    {bs : Array Byte} {tg : Option (Nat × Nat)} (hab : abytesAt p A S K bs tg r) (hsz : bs.size = 8)
+    {bs : Array Byte} {tg : Option (Nat × Nat)} (hab : abytesAt p A S K bs tg r) {len : Nat}
+    (hsz : bs.size = len)
     (hc : m.current < m.clocks.size) (ho : m.OwnsRes m.current r) {b : BlockId}
     (hpb : p.block = some b) (k : AccessKind) (e : Error) :
-    ((locIdx b p.off.toNat 8).run (m.recordAt b p.off.toNat 8 k)).run ≠ some (.error e) :=
+    ((locIdx b p.off.toNat len).run (m.recordAt b p.off.toNat len k)).run ≠ some (.error e) :=
   locIdx_noErr_owned (ho.1.recordAt hc)
     (fun x h1 h2 => abytesAt_excl hab hpb x h1 (by omega)) e
 
@@ -838,9 +839,10 @@ access to its bytes, which are not the frame's. -/
 theorem fstep_record {m : Mem} {r rF : Res} (hd : Heap.Disjoint r.heap.erase rF.owned)
     (hc : m.current < m.clocks.size)
     {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {tg : Option (Nat × Nat)}
-    (hab : abytesAt p A S K bs tg r) (hsz : bs.size = 8) {b : BlockId} (hpb : p.block = some b)
+    (hab : abytesAt p A S K bs tg r) {len : Nat} (hsz : bs.size = len) {b : BlockId}
+    (hpb : p.block = some b)
     {blk : Block} (hblk : m.blocks[b]? = some blk) (hKb : blk.kind = K) (hK : K ≠ .constGlobal)
-    (k : AccessKind) : FStepIn rF.owned m (m.recordAt b p.off.toNat 8 k) :=
+    (k : AccessKind) : FStepIn rF.owned m (m.recordAt b p.off.toNat len k) :=
   FStepIn.recordAt hc hd
     (fun x h1 h2 => abytesAt_mine hab hpb x h1 (by rw [hsz]; exact h2))
     (Array.getElem?_eq_some_iff.mp hblk).1 fun _ ⟨blk', e1, e2⟩ => by
@@ -850,17 +852,19 @@ theorem fstep_record {m : Mem} {r rF : Res} (hd : Heap.Disjoint r.heap.erase rF.
 /-- An owned word lies in its block (`FStepIn.locIdx`), in every memory with the same blocks. -/
 theorem word_inBlock {m : Mem} {r rF : Res} (hh : Holds m r rF) {p : Ptr} {A S : Nat}
     {K : BlockKind} {bs : Array Byte} {tg : Option (Nat × Nat)} (hab : abytesAt p A S K bs tg r)
-    (hsz : bs.size = 8) {b : BlockId} (hpb : p.block = some b) (m' : Mem)
-    (hbl : m'.blocks = m.blocks) : ∃ blk, m'.blocks[b]? = some blk ∧ p.off.toNat + 8 ≤ blk.bytes.size := by
+    {len : Nat} (hsz : bs.size = len) {b : BlockId} (hpb : p.block = some b) (m' : Mem)
+    (hbl : m'.blocks = m.blocks) (h0 : 0 < len := by decide) :
+    ∃ blk, m'.blocks[b]? = some blk ∧ p.off.toNat + len ≤ blk.bytes.size := by
   obtain ⟨blk, hb, -, hx, -⟩ :=
-    hh.block (abytesAt_cell hab hpb (l := (b, p.off.toNat + 7)) ⟨rfl, by omega, by omega⟩)
+    hh.block (abytesAt_cell hab hpb (l := (b, p.off.toNat + (len - 1)))
+      ⟨rfl, Nat.le_add_right _ _, by show p.off.toNat + (len - 1) < _; omega⟩)
   exact ⟨blk, hbl ▸ hb, by omega⟩
 
 /-- The bytes of an owned word are not the frame's (`FStepIn.locIdx`). -/
 theorem frame_off {m : Mem} {r rF : Res} (hh : Holds m r rF) {p : Ptr} {A S : Nat}
     {K : BlockKind} {bs : Array Byte} {tg : Option (Nat × Nat)} (hab : abytesAt p A S K bs tg r)
-    (hsz : bs.size = 8) {b : BlockId} (hpb : p.block = some b) :
-    ∀ x, p.off.toNat ≤ x → x < p.off.toNat + 8 → rF.owned (b, x) = none :=
+    {len : Nat} (hsz : bs.size = len) {b : BlockId} (hpb : p.block = some b) :
+    ∀ x, p.off.toNat ≤ x → x < p.off.toNat + len → rF.owned (b, x) = none :=
   fun x h1 h2 => abytesAt_frame hh hab hpb x h1 (by rw [hsz]; exact h2)
 
 /-- **An owned word offers only its newest message** (`Mem.MsgCov`): after an atomic op's record
@@ -871,34 +875,36 @@ newest message happened before the thread, so the floor of its read is that mess
 theorem newest_before {m m₁ : Mem} {r rF : Res} (hh : Holds m r rF) (hc : m.current < m.clocks.size)
     (ho : m.OwnsRes m.current r) (hmc : m.MsgCov) (hw : ShapesWF (shapes m))
     {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {tg : Option (Nat × Nat)}
-    (hab : abytesAt p A S K bs tg r) (hsz : bs.size = 8) {b : BlockId} (hpb : p.block = some b)
-    {k : AccessKind} {li : Nat}
-    (hl : ((locIdx b p.off.toNat 8).run (m.recordAt b p.off.toNat 8 k)).run = some (.ok (li, m₁))) :
+    (hab : abytesAt p A S K bs tg r) {len : Nat} (hsz : bs.size = len) {b : BlockId}
+    (hpb : p.block = some b) {k : AccessKind} {li : Nat}
+    (hl : ((locIdx b p.off.toNat len).run (m.recordAt b p.off.toNat len k)).run =
+      some (.ok (li, m₁)))
+    (h0 : 0 < len := by decide) :
     0 < (m₁.atomics[li]!).msgs.size ∧
       VClock.le ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!).clock
         (m₁.clocks[m₁.current]!) = true := by
-  obtain ⟨blk, hblk, hbsz⟩ := word_inBlock hh hab hsz hpb (m.recordAt b p.off.toNat 8 k) rfl
-  have hcur : (curBytes (m.recordAt b p.off.toNat 8 k) b p.off.toNat 8).size = 8 := by
+  obtain ⟨blk, hblk, hbsz⟩ := word_inBlock hh hab hsz hpb (m.recordAt b p.off.toNat len k) rfl h0
+  have hcur : (curBytes (m.recordAt b p.off.toNat len k) b p.off.toNat len).size = len := by
     simp only [curBytes, hblk, Option.map_some, Option.getD_some, Array.size_extract]; omega
-  have hw' : ShapesWF (shapes (m.recordAt b p.off.toNat 8 k)) := hw
+  have hw' : ShapesWF (shapes (m.recordAt b p.off.toNat len k)) := hw
   obtain ⟨⟨a, sn, next, hm₁⟩, hli, hlb, hlo, hpos, -, hwf₁, htag⟩ :=
-    locIdx_post hw' (by decide) hcur hl
-  -- the location is the word's 8 bytes
-  have hlen : (m₁.atomics[li]!).len = 8 := by
+    locIdx_post hw' h0 hcur hl
+  -- the location is the word's bytes
+  have hlen : (m₁.atomics[li]!).len = len := by
     have hmem : ALoc.shape (m₁.atomics[li]!) ∈ shapes m₁ := by
       rw [getElem!_pos m₁.atomics li hli]; exact shape_mem hli
-    have h0 := hwf₁.1 _ hmem
-    simp only [ALoc.shape] at h0
+    have h0' := hwf₁.1 _ hmem
+    simp only [ALoc.shape] at h0'
     have h1 := tagOf_of_mem hwf₁ hmem (b := b) (x := p.off.toNat)
       ⟨hlb, by simp only [ALoc.shape, hlo]; exact Nat.le_refl _, by simp only [ALoc.shape, hlo]; omega⟩
     have h2 := htag b p.off.toNat
-    rw [if_pos ⟨rfl, Nat.le_refl _, show p.off.toNat < p.off.toNat + 8 by omega⟩, h1] at h2
+    rw [if_pos ⟨rfl, Nat.le_refl _, show p.off.toNat < p.off.toNat + len by omega⟩, h1] at h2
     simp only [ALoc.shape, Option.some.injEq, Prod.mk.injEq] at h2
     exact h2.2
-  have hmc₁ : m₁.MsgCov := (FStepIn.locIdx (hF := fun _ => none) (hR := Heap.empty) (by decide) (fun _ _ _ => rfl)
+  have hmc₁ : m₁.MsgCov := (FStepIn.locIdx (hF := fun _ => none) (hR := Heap.empty) h0 (fun _ _ _ => rfl)
     ⟨blk, hblk, hbsz⟩ hl).msgCov hmc.recordAt
-  have hcl₁ : m₁.clocks = (m.recordAt b p.off.toNat 8 k).clocks := by rw [hm₁]
-  have hfp₁ : m₁.footprint = (m.recordAt b p.off.toNat 8 k).footprint := by rw [hm₁]
+  have hcl₁ : m₁.clocks = (m.recordAt b p.off.toNat len k).clocks := by rw [hm₁]
+  have hfp₁ : m₁.footprint = (m.recordAt b p.off.toNat len k).footprint := by rw [hm₁]
   have hcu₁ : m₁.current = m.current := by rw [hm₁]; rfl
   -- every recorded access to the location's bytes happened before the thread
   have hover : (m₁.atomics[li]!).over m₁ (m₁.clocks[m₁.current]!) = true := by
@@ -909,7 +915,7 @@ theorem newest_before {m m₁ : Mem} {r rF : Res} (hh : Holds m r rF) (hc : m.cu
     rcases he with he | rfl
     · rw [hlb] at h1; rw [hlo] at h3 h4; rw [hlen] at h4
       obtain ⟨x, hx1, hx2, hx3, hx4⟩ : ∃ x, e.off ≤ x ∧ x < e.off + e.len ∧ p.off.toNat ≤ x ∧
-          x < p.off.toNat + 8 := by
+          x < p.off.toNat + len := by
         rcases Nat.le_total e.off p.off.toNat with h | h
         · exact ⟨p.off.toNat, h, by omega, Nat.le_refl _, by omega⟩
         · exact ⟨e.off, Nat.le_refl _, by omega, h, by omega⟩
@@ -926,11 +932,13 @@ theorem newest_before {m m₁ : Mem} {r rF : Res} (hh : Holds m r rF) (hc : m.cu
 theorem floor_newest {m m₁ : Mem} {r rF : Res} (hh : Holds m r rF) (hc : m.current < m.clocks.size)
     (ho : m.OwnsRes m.current r) (hmc : m.MsgCov) (hw : ShapesWF (shapes m))
     {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {tg : Option (Nat × Nat)}
-    (hab : abytesAt p A S K bs tg r) (hsz : bs.size = 8) {b : BlockId} (hpb : p.block = some b)
-    {k : AccessKind} {li : Nat}
-    (hl : ((locIdx b p.off.toNat 8).run (m.recordAt b p.off.toNat 8 k)).run = some (.ok (li, m₁))) :
+    (hab : abytesAt p A S K bs tg r) {len : Nat} (hsz : bs.size = len) {b : BlockId}
+    (hpb : p.block = some b) {k : AccessKind} {li : Nat}
+    (hl : ((locIdx b p.off.toNat len).run (m.recordAt b p.off.toNat len k)).run =
+      some (.ok (li, m₁)))
+    (h0 : 0 < len := by decide) :
     floorPos m₁ li = (m₁.atomics[li]!).msgs.size - 1 := by
-  obtain ⟨hpos, hle⟩ := newest_before hh hc ho hmc hw hab hsz hpb hl
+  obtain ⟨hpos, hle⟩ := newest_before hh hc ho hmc hw hab hsz hpb hl h0
   rw [getElem!_pos (m₁.atomics[li]!).msgs _ (Nat.sub_lt hpos Nat.one_pos)] at hle
   have := le_floorPos (m := m₁) (li := li) (Nat.sub_lt hpos Nat.one_pos) hle
   have := floorPos_lt hpos
@@ -966,8 +974,9 @@ theorem optCount_snd_le {α : Type} {x : MemM (Nat × Array α)} {m : Mem} {k : 
 /-- The block's kind is the owned word's (its cells name it). -/
 theorem abytesAt_kind {m : Mem} {r : Res} (hxr : Exact m r) {p : Ptr} {A S : Nat}
     {K : BlockKind} {bs : Array Byte} {tg : Option (Nat × Nat)} (hab : abytesAt p A S K bs tg r)
-    (hsz : bs.size = 8) {b : BlockId} (hpb : p.block = some b) {blk : Block}
-    (hblk : m.blocks[b]? = some blk) : blk.kind = K ∧ blk.kind.mappedLo ≤ p.off.toNat := by
+    {len : Nat} (hsz : bs.size = len) {b : BlockId} (hpb : p.block = some b) {blk : Block}
+    (hblk : m.blocks[b]? = some blk) (h0 : 0 < len := by decide) :
+    blk.kind = K ∧ blk.kind.mappedLo ≤ p.off.toNat := by
   obtain ⟨-, -, b0, hb0, -, hl0⟩ := id hab
   rw [hpb] at hb0; cases hb0
   have hr := hl0 (b, p.off.toNat)

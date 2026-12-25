@@ -881,6 +881,10 @@ def source_0 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "linux"
@@ -1950,6 +1954,10 @@ def source_1 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "linux"
@@ -2783,6 +2791,10 @@ def source_2 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "linux"
@@ -3616,6 +3628,10 @@ def source_3 : _root_.Air2Lean.Func :=
 "slice_nonnull"
 (@_root_.List.nil
 @_root_.String)))))))
+(@_root_.List.toArray
+@_root_.Air2Lean.ConstProjection
+(@_root_.List.nil
+@_root_.Air2Lean.ConstProjection))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "linux"

@@ -180,15 +180,18 @@ would unfold both at default transparency. Regression:
 `tests/roadmap/sep-auto/SepAuto/Threads.lean` §Providers by the command's head.
 
 The candidates are tried in order, with backtracking over the rule's later side goals; the goals a
-candidate leaves must all be proved. So a node pointer reaches its node's end through a share
-tagged with the arena's epoch while the tail region may be empty, and pointer `==` of two
-pointers into blocks that may differ (`ptrEqAddr_live`, a thread rule read sequentially too: both
-at live bytes in bounds, or both past a live byte; one past a full node is past its header and
-within its share) gives `decide (b = b' ∧ p.off = q.off)`; an invariant may provide the liveness
+candidate leaves must all be proved. If each candidate leaves one of the rule's own arithmetic goals
+open, the first candidate whose goals the facts do not refute counts (a share that ends before the
+bytes asked for gives way to a longer one). A rule with a refuted side goal is tried again with the
+facts of the state's atoms before the walk unfolds its command. So a node pointer reaches its node's
+end through a share tagged with the arena's epoch while the tail region may be empty, and pointer
+`==` of two pointers into blocks that may differ (`ptrEqAddr_live`, a thread rule read sequentially
+too: both at live bytes in bounds, or both past a live byte; one past a full node is past its header
+and within its share) gives `decide (b = b' ∧ p.off = q.off)`; an invariant may provide the liveness
 of a block it owns no bytes of in the precondition (the arena's `grant_live`: a grant lies past an
-owned word of its block). The Boolean test becomes facts
-(`b = b'` substitutes the block). `fsym_entail` closes a goal `Within X P` the same way, through
-definitions of `P`. Regression: `tests/roadmap/sep-auto/SepAuto/Providers.lean`.
+owned word of its block). The Boolean test becomes facts (`b = b'` substitutes the block).
+`fsym_entail` closes a goal `Within X P` the same way, through definitions of `P`. Regression:
+`tests/roadmap/sep-auto/SepAuto/Providers.lean`.
 
 ### Fields
 
@@ -317,7 +320,10 @@ union `.ok x` or optional `some x` as its payload's cell and the rest (`errPaylo
 `optPayload_split`, `TryPayload.lean`; `PartOf` states both once), for a wanted typed atom of another
 type inside it. A view of several atoms, `EUpd (X₁ ⋆ X₂) Y`, is a **join**: a wanted typed atom `Y` is
 made of the state's atoms `X₁` and `X₂` (`errPayload_join`, `optPayload_join`; `joinLemma?`), as a
-struct is joined from its fields. The planner notes
+struct is joined from its fields. A view with an atom that unifies with the wanted one goes before one
+that only has its head (`offered_arr` before `offered_arr_split`; regression
+`tests/roadmap/sep-auto/SepAuto/Offer.lean`). The views also go before a rule of which a side goal is
+refuted (the zero-size store's rule, for a value with bytes). The planner notes
 each atom it did not find in the state (a rule's precondition, a return's postcondition); when
 the step is stuck (no rule applies with more facts either; a return that neither the planner nor
 the caller's updates close), `fsym` views every state atom of that atom's block whose view
@@ -456,7 +462,9 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   premises hold (`pureLemma`). A premise with an unknown that the conclusion does not fix
   (`ItemsOk ?bs xs`) takes the hypotheses equal to it up to arithmetic, with backtracking; the
   others go to the solver: hypotheses, arithmetic, pure lemmas again, at most `maxPureLemmas` (3)
-  one inside another. A goal with unknowns takes no lemma. The attribute rejects a lemma that
+  one inside another. A goal with unknowns takes no lemma, except at the end of a plan: a fact that
+  alone names an unknown (the state at a loop's entry, `StreamWrote E ?l l xs (.ok 0)`) is proved by the
+  lemma that fixes it (`StreamWrote.start`). The attribute rejects a lemma that
   concludes an equation, an order or a connective: a rewrite is `@[fsym_arith]`. Regression
   `tests/roadmap/sep-auto/SepAuto/PureLemmas.lean`; users: the items of a list's buffer
   (`ItemsOk`, `Proofs/Lists/AppendCode.lean`).

@@ -30,8 +30,8 @@ def nowCall (now : BitVec 96) (f : Ptr) (_ : Option Ptr) (_ : Io_Clock) : ConcM 
 
 @[reducible] def extAt (now : BitVec 96) : Ext := ⟨waitCall, handCall, nowCall now⟩
 
-/-- The range of `nowCall now`'s clocks. -/
-def nowV (now : BitVec 96) (_ : Io_Clock) (t : Int) : Prop := t = now.toInt
+/-- `nowCall now`'s clocks: every clock, and the range of each. -/
+def nowV (now : BitVec 96) : IoClocks Io_Clock := ⟨fun _ => True, fun _ t => t = now.toInt⟩
 
 theorem now_spec (now : BitVec 96) (ud : Option Ptr) : letI := extAt now
     FnSpec (clockReadPre ud emp)
@@ -50,7 +50,7 @@ theorem const_clock (now : BitVec 96) (σ : Placement) : letI := extAt now
   exact ((Mem.Has.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ gs).1)).sep_known
     ((clockSlot io).slot_persistent _ _)
     (slot σ (clockSlot io).toIoVtable rfl 704 fn (by decide) (by decide +kernel)
-      (by decide +kernel))).mono fun r hr => ⟨fn, now_spec now _, hr⟩
+      (by decide +kernel))).mono fun r hr => ⟨fn, clockReadOn_of_pre (now_spec now _), hr⟩
 
 /-- **No run of `twiceTimed` over this `Io` gives an error**, for every timeout without overflow. -/
 theorem timed_safe (now : BitVec 96) {env : Env} (henv : env.spawn = .available) {σ : Placement}
@@ -58,11 +58,12 @@ theorem timed_safe (now : BitVec 96) {env : Env} (henv : env.spawn = .available)
     (he : e ≠ .stackOverflow) : letI := extAt now
     (Sched.run env dispatch fuel o (twiceTimed io to) (Mem.ofGlobals σ gs)).run ≠ some (.error e) :=
   letI := extAt now
-  twiceTimed_safe env henv (by decide +kernel) (timed_env rfl rfl σ) (const_clock now σ) hto he
+  twiceTimed_safe env henv (by decide +kernel) (timed_env rfl rfl σ) (const_clock now σ)
+    (fun _ _ _ _ _ _ _ => trivial) hto he
 
 /-- A deadline of 5 ns is a timeout without overflow for the clock at 5 ns. -/
 theorem at_ok : TOk (nowV 5) (at_ 5) :=
-  ⟨_, rfl, fun v hv => by subst hv; unfold IoTimeout.Fits; decide⟩
+  ⟨_, rfl, trivial, fun v hv => by subst hv; unfold IoTimeout.Fits; decide⟩
 
 /-- `d` nanoseconds of the clock `awake`. -/
 def after (d : BitVec 96) : Io_Timeout := .duration ⟨⟨d⟩, .awake⟩

@@ -13,7 +13,7 @@ repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
 here=tests/roadmap/io-open
 [ "$#" -eq 0 ] || { echo 'usage: check.sh' >&2; exit 2; }
-python3 -B scripts/lean-deps.py --build "$here"
+python3 -B scripts/lean-deps.py --build tests/roadmap/io-open
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
 lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym
@@ -36,7 +36,7 @@ translate() {
 proofs() {
   local out="$work/$2-$1.txt" source="$here/IoOpen/V${1//./_}/$2.lean" names
   [ -f "$source" ] || source="$here/IoOpen/$2.lean"
-  names=$(grep -oE '^(theorem|def) [^ :({[]+' "$source" | cut -d' ' -f2)
+  names=$(sed -nE 's/^(theorem|def) ([^ :({[]+).*/\2/p' "$source")
   { cat "$source"; echo
     for name in $names; do echo "#print axioms IoOpen.$2.$name"; done
   } > "$work/IoOpenRoot/IoOpen/$2.lean"
@@ -58,7 +58,7 @@ for version in 0.16.0 0.17.1; do
   translate "$version" air-file IoFile iofile. registry.json
   translate "$version" air-futex IoFutex sync. registry-futex.json
   translate "$version" air-park IoPark iopark. registry-futex.json
-  for module in IoSlotSpec IoFileSpec IoFutexSpec IoEventSpec IoCondSpec IoSemSpec IoRwLockSpec IoFutexCx \
+  for module in IoSlotSpec IoFileSpec IoFileInv IoFileAll IoFutexSpec IoEventSpec IoCondSpec IoSemSpec IoRwLockSpec IoFutexCx \
       IoMutexCounter IoPrimRuns IoParkSpec; do
     proofs "$version" "$module"
   done
@@ -66,6 +66,9 @@ done
 for module in IoSlot IoFile IoFutex IoPark; do
   cmp "$work/IoOpenRoot/IoOpen/$module.lean" "$here/IoOpen/$module.lean"
 done
+# The invariant of `writeStreamingAll`'s loop is the generator's, byte for byte, without a network
+# (scripts/invgen.py). It is generated from the 0.17.1 translation, and the 0.16.0 round above used it too.
+AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/IoOpen/IoFileInv.lean"
 # The four primitives with a broken waking operation, and std's stream wrappers with a wrong read-back.
 python3 -B "$here/mutations.py" run "$work/IoOpenRoot"
 # A client outside its slot's contract: every theorem of IoSlotNeg.lean and IoFileNeg.lean fails,

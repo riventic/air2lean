@@ -28,6 +28,8 @@ inductive Tgt where
   | zeroWorker (a : Unit)
   | ZeroWorker_u8_run (a : Unit)
   | mixedWorker (a : (BitVec 32) × (Zig.Ptr) × (BitVec 32) × (Zig.Ptr))
+  | zeroWorker_task (taskGroup : Zig.Ptr) (a : Unit)
+  | mixedWorker_task (taskGroup : Zig.Ptr) (a : (BitVec 32) × (Zig.Ptr) × (BitVec 32) × (Zig.Ptr))
 
 /-- The child protocol obligation for the complete captured tuple. Pointer
 identities are copied; a proof must explicitly justify ownership transfer or sharing. -/
@@ -43,6 +45,8 @@ def Tgt.captures : Tgt → List Zig.Conc.Capture
   | .zeroWorker _ => []
   | .ZeroWorker_u8_run _ => []
   | .mixedWorker (_, capture1, _, capture3) => [.value, .ptr capture1, .value, .ptr capture3]
+  | .zeroWorker_task _ _ => []
+  | .mixedWorker_task _ (_, capture1, _, capture3) => [.value, .ptr capture1, .value, .ptr capture3]
 
 structure atomic_Value_u32_initLocals where
   local1 : atomic_Value_u32
@@ -323,10 +327,10 @@ def groupMixed (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (
     let _i6 ← Zig.store (α := BitVec 32) 4 i5 (0 : BitVec 32)
     let i7 ← pure (← get).group
     let _i8 ← Zig.store (α := Zig.IoGroup) 8 i7 Zig.IoGroup.init
-    let _i9 ← Zig.groupAsyncWithPolicyC .available i7 p0 (Tgt.zeroWorker ()) ((fun a => (do discard (Zig.ConcM.liftMem (StateT.lift (zeroWorker))) : Zig.ConcM Tgt Unit)) ())
+    let _i9 ← Zig.groupAsyncWithPolicyC .available i7 p0 (Tgt.zeroWorker_task i7 ()) ((fun a => (do discard (Zig.ConcM.liftMem (StateT.lift (zeroWorker))) : Zig.ConcM Tgt Unit)) ())
     let i10 ← pure (p1, i3, p2, i5)
-    let _i11 ← Zig.groupAsyncWithPolicyC .available i7 p0 (Tgt.mixedWorker i10) ((fun a => (do let (capture0, capture1, capture2, capture3) := a; discard (Zig.ConcM.liftMem (mixedWorker capture0 capture1 capture2 capture3)) : Zig.ConcM Tgt Unit)) i10)
-    let i12 ← Zig.groupConcurrentC i7 p0 (Tgt.zeroWorker ())
+    let _i11 ← Zig.groupAsyncWithPolicyC .available i7 p0 (Tgt.mixedWorker_task i7 i10) ((fun a => (do let (capture0, capture1, capture2, capture3) := a; discard (Zig.ConcM.liftMem (mixedWorker capture0 capture1 capture2 capture3)) : Zig.ConcM Tgt Unit)) i10)
+    let i12 ← Zig.groupConcurrentC i7 p0 (Tgt.zeroWorker_task i7 ())
     match i12 with
     | .error _ => (do
       let i14 ← Zig.callRC (Zig.unwrapErr i12)
@@ -411,6 +415,10 @@ def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .mixedWorker a =>
     let (capture0, capture1, capture2, capture3) := a
     discard (Zig.ConcM.liftMem (mixedWorker capture0 capture1 capture2 capture3))
+  | .zeroWorker_task taskGroup a => Zig.ConcM.groupTask taskGroup (discard (Zig.ConcM.liftMem (StateT.lift (zeroWorker))))
+  | .mixedWorker_task taskGroup a =>
+    let (capture0, capture1, capture2, capture3) := a
+    Zig.ConcM.groupTask taskGroup (discard (Zig.ConcM.liftMem (mixedWorker capture0 capture1 capture2 capture3)))
 
 attribute [zig_run] dispatch
 

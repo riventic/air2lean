@@ -14,7 +14,8 @@ illegal behaviour before (`UbM`, `SemUb`). It is not an equality: the pair forms
 The hypotheses are the step's side conditions, all static facts of the function's types: the
 base is a pointer (not a slice), the item pointer's type is a plain pointer whose pointee has the
 size of the loaded type, and its alignment is the item's behind the base (`Sem.itemLayout`).
-`Raw.itemReads` checks none of them, so the binding of the rewrite does (`Drop.foldOk`).
+`Raw.itemReads` checks only the alignment (`itemPtrAligned`), so the binding of the rewrite checks
+all of them (`Drop.foldOk`).
 
 The module also states once that a pointer formation alone (an item pointer, a field pointer,
 pointer arithmetic) is a silent step (`evalMem_silent`): what a rewrite that drops an unread one

@@ -136,7 +136,8 @@ theorem awakeOnly_no_clock (u : Option Ptr) (R : FAssn) {m : Mem} {r rF : Res} (
     (hr : R r) (hf : m.FConc) (ho : m.OwnsRes m.current r) :
     ¬ FnSpec (Tgt := Tgt) (clockReadPre u R) (clockReadPost R)
       fun a => ConcM.liftMem (awakeOnly a.1 a.2) := fun h => by
-  have : Error.unreachable = .stackOverflow := (FnSpec.clockRead h .real) 0 m r rF hh hr hf ho
+  have : Error.unreachable = .stackOverflow :=
+    CTriple.Run.error_iff.mp ((FnSpec.clockRead h .real) 0 m r rF hh hr hf ho)
   cases this
 
 end IoOpen.IoSlotSpec

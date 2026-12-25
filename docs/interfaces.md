@@ -51,7 +51,8 @@ be stated, let alone proved.
   instead of `throw .illegal`. `Zig.extCall` is the identity on `Zig.ConcM`: a marker for the
   proof rules and the premise token of EXT-05. An open call can run any code of the
   environment (sync operations included), so every function that reaches one is concurrent
-  (`concFunctions`).
+  (`concFunctions`). The environment can also call back every function whose address the program
+  takes, so each of them that has a step on shared state is concurrent too.
 * **Fail closed.** `--proof-api` rejects a program with open interfaces (its generated lemmas do
   not carry `[Ext]` yet; `--air-certificate` already excludes every model registry). The
   `std` allocator model has no vtable calls, so an `std.mem.Allocator` entry there is unused and
@@ -127,8 +128,16 @@ The proof side belongs to the full-state framework (on main since the arena land
   implementation proves that its blocks fit, the client provides the room, and one proof of
   either serves both stack modes. `QueueImpl` and `SeqImpl` are stated so; an operation that
   pushes no block declares 0 and names no stack resource.
-* **A proved allocator behind the open interface** (`ZigLean/Sep/Alloc/AllocBridge.lean`): a
-  translated allocator's entries as thread triples (`FTTriple`, `FAllocSpec`'s pre- and
+* **An allocator whose entries need a fact about the program** (`ZigLean/Sep/Iface/AllocHolding.lean`): the contract
+  names no resource of the caller but the state and the fee, so the state holds the fact (`FAllocInv.holding`). An
+  allocator with a loop holds the plain mode, since a step needs a credit or a program without a meter
+  (`tests/roadmap/alloc-arena`, `no_spec_under_meter`).
+* **A proved allocator behind the open interface** (`ZigLean/Sep/Alloc/AllocBridge.lean`). An
+  allocator whose entries are concurrent functions (the page allocator) is a `CVTable` with a
+  `CAllocSpec`. `CVTable.retarget` moves the entries to the client's spawn-target type and keeps
+  every stop, and `CAllocSpec.env_retarget` discharges EXT-05 for an environment that runs them. An
+  allocator whose entries are memory functions without a step on shared state (the fixed buffer) runs
+  each of them in one step: its entries as thread triples (`FTTriple`, `FAllocSpec`'s pre- and
   postconditions; `fsym` proves them as it proves the sequential ones, each primitive local to
   the thread by its providers) give `CAllocSpec (CVTable.ofRaw vt)` (`CAllocSpec.ofRaw`), so an
   environment whose functions at `fns` run that code (`CVTable.env e fns = CVTable.ofRaw vt`)
@@ -136,6 +145,25 @@ The proof side belongs to the full-state framework (on main since the arena land
   environment, for every allocator.
   `tests/roadmap/lists-fba` uses it to meet the premises of `append_spec`, `push_spec` and `freeAll_spec` with the
   translated `FixedBufferAllocator` at program start (their non-vacuity witnesses).
+* **An allocator that the program defines** (`tests/roadmap/alloc-budget`, M01). It is proved like one
+  of std's, from its translated entries. A wrapper over a child allocator takes the child as a
+  variable: `CI : ChildAlloc` (its context, vtable, functions and invariant) with
+  `CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv`, so one proof covers every
+  child, also one of the environment. The steps:
+  1. list the entries in `AllocTables` and show that the vtable selects them (`Selects`);
+  2. state the wrapper's memory. If it counts the bytes that are out,
+     `ZigLean/Sep/Inv/Tally.lean` gives the invariant (`tallyInv`), the count of each grant and their
+     updates;
+  3. prove each entry at an exact count (`tallyInvAt … (· = c)`), walked by `fsym` from the child's
+     contract: this states the policy (what a success adds, that a refusal changes nothing, the
+     limit);
+  4. `CTriple.tally_any` turns the exact entries into `CAllocSpec`, and `CAllocSpec.dispatch` into the
+     contract of calls through the vtable;
+  5. a client is proved from `CAllocSpec` alone. A program closes it by proving its child and the
+     creation of both states from its start memory.
+
+  `Budget` there refuses a request above a byte limit. Its proof also shows that the whole fee, back
+  after the client, means a count of zero (`tallyInv_whole`).
 * Other interfaces use the same `Table`/`EnvFn`/`callOr` rules with their own `FnSpec`:
   `std.Random`'s `fillFn` is the second instance: `∀ A S K bs, FnSpec (randomFillPre ctx R A S K
   bs) (randomFillPost R A S K) fill` (with the generator's state `R`, it fills the slice with
@@ -182,7 +210,8 @@ The proof side belongs to the full-state framework (on main since the arena land
   `random`, with the fill contract of `std.Random`'s `fillFn` (`randomFillPre`/`randomFillPost`,
   stated for every context type: `Option Ptr` here, for the `?*anyopaque` userdata), `now`, with
   the clock contract `clockReadPre`/`clockReadPost` (for every clock, some timestamp; only the
-  implementation's own state changes, and nothing is said of the value), `operate`, with the
+  implementation's own state changes, and nothing is said of the value; its form with order is
+  below), `operate`, with the
   streaming write and read contracts `fileWritePre`/`fileWritePost` and
   `fileReadPre`/`fileReadPost`, `fileClose`, with `fileClosePre`/`fileClosePost`
   (`ZigLean/Sep/Iface/FileIface.lean`: partial progress, the enumerated errors, a handle that is
@@ -198,6 +227,15 @@ The proof side belongs to the full-state framework (on main since the arena land
   without a contract (`ioUncontractedSlotTys`, `programIssues`). The rejection is conservative:
   a callback of the program with that type is rejected as well. A slot gets a contract by adding the library
   contract and its row there.
+* **A clock with order.** `clockOrdPre`/`clockOrdPost` (`ZigLean/Sep/Iface/ClockIface.lean`) is the
+  contract of `now` for a caller that compares or subtracts timestamps. The implementation's state
+  `R lo` says that no later read of a monotone clock `k` is below `lo k`. A read of `k` gives at least
+  `lo k` and raises it to at least that value. A clock that is not `mono` has no order, so no caller
+  can use one. The contract is about a set `D` of clocks, because an implementation need not have a
+  model of each. It implies the contract without order at the same clocks (`clockReadOn`, `clockReadIn`;
+  `clockReadOn_of_ord`), which is `clockReadPre`'s when `D` is every clock. A function that reads an OS
+  clock once meets it (`Os.clockOrd_of_read`), and so std's `Io.Threaded.now` does (`now_slot`,
+  `tests/roadmap/io-clock`).
 * **The vtable literal is cut at the boundary.** An implementation's vtable (`Io.Threaded.io(t)`,
   `Io.failing`, a vtable copied from it) holds a function in every slot. The functions in the
   slots without a contract are not exported (`io_vtable_cut`, `scripts/fixture-exports.py`, which
@@ -238,26 +276,55 @@ functions with `Proto.WP` rules that mirror the OS rules of the same families.
   `FLock.wp_osWait`) and `wakeLock_wp` (from `wake` to `out`, as `FLock.wp_osWake`).
 * A word next to a lock (`Word.InRest`: `Io.Event`'s state, `Io.Condition`'s epoch):
   `waitWord_wp` (as `FLock.wp_wordOsWaitTo`: a mismatch, a wake or a spurious return) and
-  `wakeWord_wp` (as `FLock.wp_wordOsWake`: at least `min c k` of the `k` waiters at the key).
-* Any protocol whose invariant survives the scheduler's futex bookkeeping (`Mem.SchedOnly`) and
-  the implementation's own steps (`Admin`): `waitSched_wp` and `waitCancelableSched_wp`.
+  `wakeWord_wp` (as `FLock.wp_wordOsWake`: at least `min c k` of the `k` waiters at the key, for a
+  request `c ≥ 1` clamped to `maxInt(i32)`).
+* Any protocol whose invariant survives the scheduler's futex bookkeeping (`Mem.SchedOnly`), the
+  thread's own steps on its part and the kernel's compare of the word (`FutexCompare`):
+  `waitSched_wp` and `waitCancelableSched_wp`.
 * Optional, `IoFutexImpl.CancelWord`: the cancelable wait at a word next to a lock, as `waitWord_wp`
-  with the exit `error.Canceled`. `Io.Condition`'s cancelable wait needs it. The hand model has it
-  (`hand_cancelWord`).
+  with the exit `error.Canceled`. `Io.Condition`'s cancelable wait needs it. The hand model and
+  `Io.Threaded` have it (`hand_cancelWord`, `ThreadedFutexCode.cancelWord`).
+
+An implementation may take steps of its own on the calling thread's part and sleep with a block of its
+own there, so a client's facts of a wait hold at every part of the thread. A wait's caller part is
+`waitPre` (the implementation's stack), which every Plain part admits. A wake's is `wakePre` (the ticks
+of a loop that repeats it), which every part with a positive unmetered fragment admits.
 
 Cancelation is stated over the implementation's abstract `Pending t m`, not over the scheduler's
 `Mem.cancels`: the cancelable wait returns `ok` or `error.Canceled`, the latter only after a state
-of the protocol's invariant at which `Pending` held, so `Io.Threaded` can prove it from its own
-cancel state (`Thread.status`). Every wait may also return without a wake. A wait's caller part is
-`waitPre` (the implementation's stack), which every Plain part admits.
+of the protocol's invariant at which `Pending` held. The wait finds the thread's requests in state of
+its own, so its caller shows that this state is as the wait needs it (`Ready`): a client over every
+implementation has it as a hypothesis on `F`. Every wait may also return without a wake.
+
+**`Io.Threaded` is an implementation** (`ThreadedFutexCode.impl`, `ZigLean/Sep/Std/ThreadedFutex.lean`):
+its translated slots prove all six rules on Linux and macOS, for 0.16.0 and 0.17.1, down to the OS futex
+(OSF-01, OSF-02). It is `Ready` for a thread that it did not start, whose `Thread.current` is `null`:
+the main thread from the program's start (`SyscallCode.ready_main`) and a thread of `std.Thread` from
+std's start code (`SyscallCode.ready_of_tlsEnter`). `tests/roadmap/io-threaded` has the instances and
+closed clients over `Io.Threaded`'s vtable, with no `Io` left open: `threadedCounter`, with std's
+`Io.Mutex`, and `threadedTwice` and `threadedHandoff`, whose `main` waits with the cancelable
+`Io.Event.wait` and `Io.Condition.wait`.
 
 Clients are proved once for every `F : IoFutexImpl Tgt`: the code structures `IoMutexCode`,
 `IoEventCode` and `IoCondCode`, the rules `FLock.wp_waitOn`/`wp_wakeOn`, `FEvent.wp_wait`/`wp_wake`
 and `FCond.wp_waitEp`/`wp_wakeEp`, and `Proofs/Models/Cancel`, which states the
-cancelation client over any `F` (with the client's admission premise `AdminKeeps F`). Two negative
+cancelation client over any `F` that is ready for its task (`ReadyTask F`). Two negative
 tests show that the contract does not give more: `Cancel.completed_not_provable` (a client that
 ignores `error.Canceled`) and `Cancel.Spurious.spurious_not_provable` (a client that assumes no
 spurious return) are refuted for some implementation.
+
+**A client that `Io.Threaded` can serve carries two things in its protocol**: a resource `R` of any kind
+in the part of the waiting thread, and the `threadlocal` instances that each thread's record lists.
+`Proofs/Shared/EventRounds` (`TwiceCode`) and `Proofs/Shared/Handoff` (`CancelHandoffCode`) have both:
+`main`'s part is `timed R`, and `Shape` gives the instances (`Shape.tls_main`), which a spawned thread
+makes and frees (`ConcM.withTls`, with one rule for every lock, `FLock.Fits.wp_withTls`). They name no
+implementation. For `Io.Threaded`, `R` is the cell of `Thread.current` (`idleCell`), and
+`SyscallCode.ready_of_main` gives `Ready` at every state.
+
+Today only the hand model meets the readiness hypothesis of `Proofs/Models/Cancel` (`ReadyTask`) and of
+`tests/roadmap/cond-timeout` (`ReadyMain`): their protocols have threads without `threadlocal` instances,
+and `Io.Threaded`'s wait with a timeout has no proof yet
+([ledger row `s6-futex-hand-rows`](engine-ledger.md#row-s6-futex-hand-rows), OPEN IN E3 (2)).
 
 **Over a vtable** (`--io-model translated`, `ZigLean/Sep/Sync/IoSlots.lean`). std's wrappers read
 the slot and call the function it holds. `F.Slots S fw fk` says that the functions `fw` and `fk` in
@@ -294,9 +361,12 @@ held and the waiter out of the condition: with `ok` as after `wait`, or with `er
 request of the waiter was pending while it was registered. `IoCondCancelCode.implOf` proves it for
 std's `Io.Condition.wait` of 0.17.1 (`waitTimeout(…, .none)` with `deregister`) over every `Io` whose
 three futex slots meet the contract, `futexWait` with `CancelWord`
-(`F.Env slots ⋆ F.CancelEnv cslot`). 0.16.0's cancelable wait loses wake-ups and has no such
-contract. The client is `handoff` of `tests/roadmap/cond-cancel`: the value is 7 and no schedule
-gives an error, whether or not the receiver's wait is canceled.
+(`F.Env slots ⋆ F.CancelEnv cslot`). 0.16.0's cancelable wait loses wake-ups when a request is
+pending, so it has the contract only over an implementation where none ever is
+(`IoCondLateCancelCode.implOf`, `¬ F.Pending t m`), as `Io.Threaded` for a thread that it did not start.
+The client is `CancelHandoffCode` (`Proofs/Shared/Handoff/CancelCode.lean`), with the instances `handoff`
+of `tests/roadmap/cond-cancel` and `threadedHandoff` of `tests/roadmap/io-threaded`: the value is 7 and no
+schedule gives an error, whether or not the receiver's wait is canceled.
 
 **The condition wait with a timeout** (`CondTimedImpl`, `ZigLean/Sep/Sync/Cond.lean`) is an extension
 of `CondCancelImpl`. `waitTimeout` returns with the mutex held and the waiter out of the condition, with
@@ -308,23 +378,30 @@ times out. The parts:
   type has no timeout outcome, so an expiry is an early return, which may come at any time. The client
   owes the liveness argument only for a timeout that never expires. The hand model's futex with the OS
   model's timed wait has it (`osWaitTimed_waitAt`).
-* `clockReadIn` (`ZigLean/Sep/Iface/Dispatch.lean`) and `IoClockSlot` (`ZigLean/Sep/Std/IoTimeout.lean`):
-  the slot `now` returns a value of a range `V` and keeps the clock's state `R`, which its caller holds.
-  So only the thread that has that state can wait with a timeout, unless the state is empty or shared
-  knowledge.
-* `IoTimeout.Ok V` and `IoTimeout.Expired V`: std's `i96` arithmetic with the timeout does not overflow
-  on the range, and the clock returned values of the range at or past the deadline. Both stand in a
-  client's statement. Without a range a timeout of 1 ns overflows (`clock_overflow`).
+* `IoClockSlot` (`ZigLean/Sep/Std/IoTimeout.lean`): the slot `now` answers the clocks that
+  `V : IoClocks` covers (`V.on`) with a value in the clock's range, and keeps the clock's state `R`,
+  which its caller holds. So only the thread that has that state can wait with a timeout, unless the
+  state is empty or shared knowledge. std's `Io.Threaded.now` is such a slot at the clocks of OSK-01
+  (`threaded_state`, `tests/roadmap/io-clock`), and at no CPU clock (`cpu_no_slot`).
+* `IoTimeout.Ok V` and `IoTimeout.Expired V`: `V` covers the timeout's clock and std's `i96` arithmetic
+  with the timeout does not overflow on its range, and the clock returned values of the range at or past
+  the deadline. Both stand in a client's statement. Without a range a timeout of 1 ns overflows
+  (`clock_overflow`). Over `Io.Threaded` every duration up to 2^94 ns is `Ok` (`duration_ok`).
 
 `IoCondTimedCode.implOf` proves it for std's `Io.Condition.waitTimeout` of 0.17.1 over every such `Io`.
-The client is `handoff` of `tests/roadmap/cond-timeout`.
+The client is `handoff` of `tests/roadmap/cond-timeout`. `ThreadCondTimedCode.implOf` proves it for std's
+`Thread.Condition.timedWait` of 0.15.2 and 0.14.1, under the hypothesis `Os.ElapsedFits` on the timer's
+clock. There `Expired` is `True`, because the OS may end a timed wait at any time. `Thread.Condition` has
+no cancelable wait; `CondImpl.uncanceled` gives it one in which no request is ever pending. The client
+is `handoff` of `tests/roadmap/cond-timed`.
 
 **A second use of an event or a wait group.** `EventImpl` has `reset` and `isSet`, and
 `WaitGroupImpl` has `reset` and `isDone`. A reset starts a new round of the event
 (`ZigLean/Sep/Sync/Event.lean`, **Rounds**). Its caller shows that no other thread may still access
 the word and that the last write happened before it (`FEvent.MayReset`); a setter of the old round
 may still be at its wake. The role `FEvent.rx` says who may reset. By default nobody may, so a
-client that never resets keeps its proof. The client is `twice` of `tests/roadmap/event-reuse`.
+client that never resets keeps its proof. The client is `TwiceCode` (`Proofs/Shared/EventRounds`), with
+the instances `twice` of `tests/roadmap/event-reuse` and `threadedTwice` of `tests/roadmap/io-threaded`.
 
 **The event wait with a timeout** (`EventTimedImpl`, `ZigLean/Sep/Sync/EventTimed.lean`) is an extension
 of `EventImpl`. `waitTimeout` returns with the waiter out of the event: with `ok` as after `wait`, or
@@ -379,7 +456,8 @@ The list proofs are one text (`Proofs/Lists`) over the retained 0.17.1 translati
 `Proofs/Lists/Open.lean`, with case theorems over each version's own Open translation.
 `Linked` and `Bounded` have case theorems over each version's own
 Open translation (`Proofs/Lists/Open/V…/H_6c696e7578/Gen.lean`, 0.14.1 to 0.17.1):
-the nodes and lists are translation-free (`Proofs/Lists/Nodes.lean`), and the theorems between
+the lists are the library's (`listSeg`) over a node that names the struct `Node` of its own
+translation (`ptsFields`), and the definitions and theorems between
 the `case instances` markers of `Linked.lean` and `Bounded.lean` are copied into one namespace per
 case (`Lists.OpenContracts.V…/H_6c696e7578.Linked`, in `Proofs/Lists/LinkedCases.lean` and
 `BoundedCases.lean`) by `scripts/gen-integrity.py write-instances` and required for every case by

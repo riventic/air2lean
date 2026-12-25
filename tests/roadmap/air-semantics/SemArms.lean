@@ -3512,7 +3512,7 @@ def tCap : TyId := at' 17
 def boundTypes : Array Ty := #[.thread, .io, .ioGroup, .ptr "one" false tGroup, .errorUnion tSet tTh,
   .tuple #[tPU32, tU32, tIo]]
 def boundLayouts : Array Layout := #[{ size := some 8, align := some 8 }, { size := some 16, align := some 8 },
-  { size := some 8, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
+  { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
   { size := some 32, align := some 8 }]
 
 def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
@@ -3521,8 +3521,7 @@ def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect :
   { f with name, types := f.types ++ boundTypes, layouts := f.layouts ++ boundLayouts, ioModel := io }
 
 /-- A run of `c.main(p, g, io)` with the child's body `cb` under the schedule `o`, and its option
-counts. `p` is a `u32` 0 and `g` the two zero words of a new `Io.Group`. A call of any other function
-gives the byte 9. -/
+counts. `p` is a `u32` 0 and `g` an `Io.Group.init`. A call of any other function gives the byte 9. -/
 def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io : IoModel)
     (cb mb : Array Inst) (o : Nat → Nat) : Outcome × Array Nat :=
   letI : SpawnTargets ST := childTargets policy
@@ -3538,8 +3537,7 @@ def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io :
     let p ← Zig.allocStack 4 4
     Zig.store 4 p (0 : BitVec 32)
     let g ← Zig.allocStack 16 8
-    Zig.store 8 g (0 : BitVec 64)
-    Zig.store 8 (g.add 8) (0 : BitVec 64)
+    Zig.store 8 g Zig.IoGroup.init
     pure (p, g)
   match (start.run {}).run with
   | some (.ok ((p, g), m)) =>

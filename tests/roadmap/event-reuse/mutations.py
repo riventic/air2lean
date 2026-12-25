@@ -30,13 +30,13 @@ STORE = "Zig.atomicStoreAsC Zig.AtomicOrder.relaxed 4 p0 Io_Event.unset"
 # name -> (edits, (module, declaration) of the proof that must fail, the run that must fail)
 MUTANTS = {
     # The second wait returns at once, before the second task's store.
-    "event-not-reset": ([(RESET, ""), UNCHECKED], ("Client", "twice_wp"), "overlap_run"),
+    "event-not-reset": ([(RESET, ""), UNCHECKED], ("Client", "twiceCode"), "overlap_run"),
     # The second task can set the event before the reset, which then removes its set.
     "event-reset-after-spawn": (
         [(RESET, ""), UNCHECKED, (SECOND, SECOND + RESET.replace("      ", "        ", 1))],
-        ("Client", "twice_wp"), "early_run"),
+        ("Client", "twiceCode"), "early_run"),
     # A task sets the event before it stores.
-    "event-set-before-store": ([(SET, ""), (LOCK, SET + LOCK)], ("Client", "add_wp"), "early_run"),
+    "event-set-before-store": ([(SET, ""), (LOCK, SET + LOCK)], ("Client", "twiceCode"), "early_run"),
     # std's reset leaves the event set.
     "event-reset-stores-set": (
         [(STORE, STORE.replace("unset", "is_set"))], ("Spec", "ioEventCode"), "overlap_run"),
@@ -63,7 +63,7 @@ TIMED = {
         ("Timed", "ioEventTimedCode"), "woken_run"),
     # The client takes an error of the wait for its end, and goes on without a second wait.
     "event-timeout-client-goes-on": (
-        "nextTimed", (AGAIN, "let _i11 ← pure ()"), ("TimedClient", "nextTimed_wp"), "twice_expired"),
+        "nextTimed", (AGAIN, "let _i11 ← pure ()"), ("TimedClient", "timedCode"), "twice_expired"),
 }
 
 SELF = "tests/roadmap/event-reuse/mutations.py"
