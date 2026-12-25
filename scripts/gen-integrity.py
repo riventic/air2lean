@@ -400,6 +400,11 @@ FIXTURES = [
       "--allocator-model", "translated"], "exact")
     for prog, module in (("policy", "PolicyLinux"), ("lp", "LpLinux"))
 ] + [
+    # The same check: the lists differential's TestAllocator (tests/diff/lists/environment.zig).
+    ("tests/diff/ListsEnvironment.lean", "tests/roadmap/allocation-policy/air/0.17.1/environment-linux",
+     ["--namespace", "DiffTest.ListsEnvironment", "--prefix", "environment.",
+      "--allocator-model", "translated"], "exact"),
+] + [
     # tests/roadmap/detached-threads/check.sh: Thread.detach (STD-03), Zig 0.17.1.
     ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.17.1",
      ["--namespace", "Detached", "--prefix", "detached."], "exact"),

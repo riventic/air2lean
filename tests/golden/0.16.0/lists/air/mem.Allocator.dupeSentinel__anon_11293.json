@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.15.2",
+ "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,98 +11,28 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...6.16-gnu.2.31",
+  "target_triple": "x86_64-linux.5.10...6.19-gnu.2.31",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "gnu",
-  "zig_version": "0.15.2",
+  "zig_version": "0.16.0",
   "backend": "stage2_llvm",
-  "cpu": "znver4",
+  "cpu": "x86_64",
   "features": [
    "64bit",
-   "adx",
-   "aes",
-   "allow_light_256_bit",
-   "avx",
-   "avx2",
-   "avx512bf16",
-   "avx512bitalg",
-   "avx512bw",
-   "avx512cd",
-   "avx512dq",
-   "avx512f",
-   "avx512ifma",
-   "avx512vbmi",
-   "avx512vbmi2",
-   "avx512vl",
-   "avx512vnni",
-   "avx512vpopcntdq",
-   "bmi",
-   "bmi2",
-   "branchfusion",
-   "clflushopt",
-   "clwb",
-   "clzero",
    "cmov",
-   "crc32",
-   "cx16",
    "cx8",
-   "evex512",
-   "f16c",
-   "fast_15bytenop",
-   "fast_bextr",
-   "fast_dpwssd",
-   "fast_imm16",
-   "fast_lzcnt",
-   "fast_movbe",
-   "fast_scalar_fsqrt",
-   "fast_scalar_shift_masks",
-   "fast_variable_perlane_shuffle",
-   "fast_vector_fsqrt",
-   "fma",
-   "fsgsbase",
-   "fsrm",
    "fxsr",
-   "gfni",
    "idivq_to_divl",
-   "invpcid",
-   "lzcnt",
    "macrofusion",
    "mmx",
-   "movbe",
-   "mwaitx",
    "nopl",
-   "pclmul",
-   "pku",
-   "popcnt",
-   "prfchw",
-   "rdpid",
-   "rdpru",
-   "rdrnd",
-   "rdseed",
-   "sahf",
-   "sbb_dep_breaking",
-   "sha",
-   "shstk",
-   "slow_shld",
-   "smap",
-   "smep",
+   "slow_3ops_lea",
+   "slow_incdec",
    "sse",
    "sse2",
-   "sse3",
-   "sse4_1",
-   "sse4_2",
-   "sse4a",
-   "ssse3",
-   "vaes",
-   "vpclmulqdq",
    "vzeroupper",
-   "wbnoinvd",
-   "x87",
-   "xsave",
-   "xsavec",
-   "xsaveopt",
-   "xsaves"
+   "x87"
   ],
   "build_mode": "ReleaseSafe",
   "float_mode": "per-instruction",
@@ -113,14 +43,14 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "mem.Allocator.dupeZ__anon_764",
+ "name": "mem.Allocator.dupeSentinel__anon_11293",
  "module": "std",
  "src": {
   "file": "mem/Allocator.zig",
   "module": "std",
-  "decl_line": 442
+  "decl_line": 466
  },
- "instance_key": "ad013b83a6438d6899b7b3f0810c84369882f5df90246d68508992e0ce1c9349",
+ "instance_key": "294b7c9823bd7a920bd4318aabd9bece440acf1ac48a33be7063bcd50f025fa4",
  "params": [
   0,
   1
@@ -170,13 +100,41 @@
   },
   {
    "id": 5,
-   "tag": "dbg_stmt",
-   "ty": 4,
-   "line": 2,
-   "column": 40
+   "tag": "alloc",
+   "ty": 6
   },
   {
    "id": 6,
+   "tag": "store_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 5
+    },
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "tag": "bitcast",
+   "ty": 7,
+   "args": [
+    {
+     "inst": 5
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 7,
+   "column": 40
+  },
+  {
+   "id": 9,
    "tag": "load",
    "ty": 0,
    "args": [
@@ -186,461 +144,267 @@
    ]
   },
   {
-   "id": 8,
+   "id": 11,
    "tag": "dbg_stmt",
    "ty": 4,
-   "line": 2,
+   "line": 7,
    "column": 45
   },
   {
-   "id": 9,
-   "tag": "slice_len",
-   "ty": 6,
+   "id": 12,
+   "tag": "ptr_slice_len_ptr",
+   "ty": 8,
    "args": [
     {
-     "inst": 1
-    }
-   ]
-  },
-  {
-   "id": 10,
-   "tag": "dbg_stmt",
-   "ty": 4,
-   "line": 2,
-   "column": 50
-  },
-  {
-   "id": 11,
-   "tag": "add_safe",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 9
-    },
-    {
-     "ty": 6,
-     "val": "1"
+     "inst": 7
     }
    ]
   },
   {
    "id": 13,
-   "tag": "dbg_stmt",
-   "ty": 4,
-   "line": 2,
-   "column": 40
+   "tag": "load",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 12
+    }
+   ]
   },
   {
    "id": 14,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 7,
+   "column": 50
+  },
+  {
+   "id": 15,
+   "tag": "add_safe",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 13
+    },
+    {
+     "ty": 9,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 7,
+   "column": 40
+  },
+  {
+   "id": 18,
    "tag": "call",
-   "ty": 7,
+   "ty": 10,
    "callee": {
-    "ty": 8,
-    "func": "mem.Allocator.alloc__anon_941",
+    "ty": 11,
+    "func": "mem.Allocator.alloc__anon_8772",
     "module": "std",
     "instance_key": "a8254a5f2b749e22bbc44ca8daa206651a3f086e055d9230d91eb7654d2a8876",
     "noreturn": false
    },
    "args": [
     {
-     "inst": 6
+     "inst": 9
     },
     {
-     "inst": 11
-    }
-   ]
-  },
-  {
-   "id": 19,
-   "tag": "try",
-   "ty": 9,
-   "args": [
-    {
-     "inst": 14
-    }
-   ],
-   "body": [
-    {
-     "id": 15,
-     "tag": "unwrap_errunion_err",
-     "ty": 10,
-     "args": [
-      {
-       "inst": 14
-      }
-     ]
-    },
-    {
-     "id": 16,
-     "tag": "dbg_stmt",
-     "ty": 4,
-     "line": 2,
-     "column": 21
-    },
-    {
-     "id": 17,
-     "tag": "wrap_errunion_err",
-     "ty": 2,
-     "args": [
-      {
-       "inst": 15
-      }
-     ]
-    },
-    {
-     "id": 18,
-     "tag": "ret_safe",
-     "ty": 11,
-     "args": [
-      {
-       "inst": 17
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": 20,
-   "tag": "alloc",
-   "ty": 12
-  },
-  {
-   "id": 21,
-   "tag": "store_safe",
-   "ty": 4,
-   "args": [
-    {
-     "inst": 20
-    },
-    {
-     "inst": 19
-    }
-   ]
-  },
-  {
-   "id": 22,
-   "tag": "bitcast",
-   "ty": 13,
-   "args": [
-    {
-     "inst": 20
+     "inst": 15
     }
    ]
   },
   {
    "id": 23,
-   "tag": "dbg_var_val",
-   "ty": 4,
+   "tag": "try",
+   "ty": 12,
    "args": [
     {
-     "inst": 19
+     "inst": 18
     }
    ],
-   "name": "new_buf"
+   "body": [
+    {
+     "id": 19,
+     "tag": "unwrap_errunion_err",
+     "ty": 13,
+     "args": [
+      {
+       "inst": 18
+      }
+     ]
+    },
+    {
+     "id": 20,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 7,
+     "column": 21
+    },
+    {
+     "id": 21,
+     "tag": "wrap_errunion_err",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 19
+      }
+     ]
+    },
+    {
+     "id": 22,
+     "tag": "ret_safe",
+     "ty": 14,
+     "args": [
+      {
+       "inst": 21
+      }
+     ]
+    }
+   ]
   },
   {
    "id": 24,
-   "tag": "dbg_stmt",
-   "ty": 4,
-   "line": 3,
-   "column": 25
+   "tag": "alloc",
+   "ty": 15
   },
   {
    "id": 25,
-   "tag": "slice_len",
-   "ty": 6,
+   "tag": "store_safe",
+   "ty": 4,
    "args": [
     {
-     "inst": 1
+     "inst": 24
+    },
+    {
+     "inst": 23
     }
    ]
   },
   {
    "id": 26,
-   "tag": "dbg_stmt",
-   "ty": 4,
-   "line": 3,
-   "column": 20
+   "tag": "bitcast",
+   "ty": 16,
+   "args": [
+    {
+     "inst": 24
+    }
+   ]
   },
   {
    "id": 27,
-   "tag": "load",
-   "ty": 9,
+   "tag": "dbg_var_val",
+   "ty": 4,
    "args": [
     {
-     "inst": 22
+     "inst": 23
     }
-   ]
+   ],
+   "name": "new_buf"
   },
   {
    "id": 28,
-   "tag": "slice_ptr",
-   "ty": 14,
-   "args": [
-    {
-     "inst": 27
-    }
-   ]
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 8,
+   "column": 25
   },
   {
    "id": 29,
-   "tag": "ptr_add",
-   "ty": 14,
+   "tag": "ptr_slice_len_ptr",
+   "ty": 8,
    "args": [
     {
-     "inst": 28
-    },
-    {
-     "ty": 6,
-     "val": "0"
+     "inst": 7
     }
    ]
   },
   {
    "id": 30,
-   "tag": "cmp_lte",
-   "ty": 15,
+   "tag": "load",
+   "ty": 9,
    "args": [
     {
-     "ty": 6,
-     "val": "0"
-    },
+     "inst": 29
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 8,
+   "column": 20
+  },
+  {
+   "id": 32,
+   "tag": "load",
+   "ty": 12,
+   "args": [
     {
-     "inst": 25
+     "inst": 26
     }
    ]
   },
   {
    "id": 33,
-   "tag": "block",
-   "ty": 4,
-   "body": [
+   "tag": "slice_ptr",
+   "ty": 17,
+   "args": [
     {
-     "id": 34,
-     "tag": "cond_br",
-     "ty": 11,
-     "args": [
-      {
-       "inst": 30
-      }
-     ],
-     "then": [
-      {
-       "id": 35,
-       "tag": "br",
-       "ty": 11,
-       "target": 33,
-       "args": [
-        {
-         "ty": 4,
-         "val": "{}"
-        }
-       ]
-      }
-     ],
-     "else": [
-      {
-       "id": 31,
-       "tag": "call",
-       "ty": 11,
-       "callee": {
-        "ty": 16,
-        "func": "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd",
-        "module": "std",
-        "noreturn": true
-       },
-       "args": [
-        {
-         "ty": 6,
-         "val": "0"
-        },
-        {
-         "inst": 25
-        }
-       ]
-      },
-      {
-       "id": 32,
-       "tag": "unreach",
-       "ty": 11
-      }
-     ]
+     "inst": 32
+    }
+   ]
+  },
+  {
+   "id": 34,
+   "tag": "ptr_add",
+   "ty": 17,
+   "args": [
+    {
+     "inst": 33
+    },
+    {
+     "ty": 9,
+     "val": "0"
+    }
+   ]
+  },
+  {
+   "id": 35,
+   "tag": "sub",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 30
+    },
+    {
+     "ty": 9,
+     "val": "0"
     }
    ]
   },
   {
    "id": 36,
-   "tag": "sub",
-   "ty": 6,
+   "tag": "slice_len",
+   "ty": 9,
    "args": [
     {
-     "inst": 25
-    },
-    {
-     "ty": 6,
-     "val": "0"
+     "inst": 32
     }
    ]
   },
   {
    "id": 37,
-   "tag": "slice_len",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 27
-    }
-   ]
-  },
-  {
-   "id": 38,
    "tag": "cmp_lte",
-   "ty": 15,
+   "ty": 18,
    "args": [
     {
-     "inst": 25
-    },
-    {
-     "inst": 37
-    }
-   ]
-  },
-  {
-   "id": 41,
-   "tag": "block",
-   "ty": 4,
-   "body": [
-    {
-     "id": 42,
-     "tag": "cond_br",
-     "ty": 11,
-     "args": [
-      {
-       "inst": 38
-      }
-     ],
-     "then": [
-      {
-       "id": 43,
-       "tag": "br",
-       "ty": 11,
-       "target": 41,
-       "args": [
-        {
-         "ty": 4,
-         "val": "{}"
-        }
-       ]
-      }
-     ],
-     "else": [
-      {
-       "id": 39,
-       "tag": "call",
-       "ty": 11,
-       "callee": {
-        "ty": 16,
-        "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
-        "module": "std",
-        "noreturn": true
-       },
-       "args": [
-        {
-         "inst": 25
-        },
-        {
-         "inst": 37
-        }
-       ]
-      },
-      {
-       "id": 40,
-       "tag": "unreach",
-       "ty": 11
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": 44,
-   "tag": "cmp_lte",
-   "ty": 15,
-   "args": [
-    {
-     "ty": 6,
-     "val": "0"
-    },
-    {
-     "inst": 25
-    }
-   ]
-  },
-  {
-   "id": 47,
-   "tag": "block",
-   "ty": 4,
-   "body": [
-    {
-     "id": 48,
-     "tag": "cond_br",
-     "ty": 11,
-     "args": [
-      {
-       "inst": 44
-      }
-     ],
-     "then": [
-      {
-       "id": 49,
-       "tag": "br",
-       "ty": 11,
-       "target": 47,
-       "args": [
-        {
-         "ty": 4,
-         "val": "{}"
-        }
-       ]
-      }
-     ],
-     "else": [
-      {
-       "id": 45,
-       "tag": "call",
-       "ty": 11,
-       "callee": {
-        "ty": 16,
-        "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
-        "module": "std",
-        "noreturn": true
-       },
-       "args": [
-        {
-         "ty": 6,
-         "val": "0"
-        },
-        {
-         "inst": 25
-        }
-       ]
-      },
-      {
-       "id": 46,
-       "tag": "unreach",
-       "ty": 11
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": 50,
-   "tag": "slice",
-   "ty": 9,
-   "args": [
-    {
-     "inst": 29
+     "inst": 30
     },
     {
      "inst": 36
@@ -648,19 +412,162 @@
    ]
   },
   {
-   "id": 51,
-   "tag": "slice_len",
-   "ty": 6,
+   "id": 40,
+   "tag": "block",
+   "ty": 4,
+   "body": [
+    {
+     "id": 41,
+     "tag": "cond_br",
+     "ty": 14,
+     "args": [
+      {
+       "inst": 37
+      }
+     ],
+     "then": [
+      {
+       "id": 42,
+       "tag": "br",
+       "ty": 14,
+       "target": 40,
+       "args": [
+        {
+         "ty": 4,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 38,
+       "tag": "call",
+       "ty": 14,
+       "callee": {
+        "ty": 19,
+        "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": [
+        {
+         "inst": 30
+        },
+        {
+         "inst": 36
+        }
+       ]
+      },
+      {
+       "id": 39,
+       "tag": "unreach",
+       "ty": 14
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 43,
+   "tag": "slice",
+   "ty": 12,
    "args": [
     {
-     "inst": 50
+     "inst": 34
+    },
+    {
+     "inst": 35
+    }
+   ]
+  },
+  {
+   "id": 44,
+   "tag": "slice_len",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 43
+    }
+   ]
+  },
+  {
+   "id": 45,
+   "tag": "slice_len",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 46,
+   "tag": "cmp_eq",
+   "ty": 18,
+   "args": [
+    {
+     "inst": 44
+    },
+    {
+     "inst": 45
+    }
+   ]
+  },
+  {
+   "id": 49,
+   "tag": "block",
+   "ty": 4,
+   "body": [
+    {
+     "id": 50,
+     "tag": "cond_br",
+     "ty": 14,
+     "args": [
+      {
+       "inst": 46
+      }
+     ],
+     "then": [
+      {
+       "id": 51,
+       "tag": "br",
+       "ty": 14,
+       "target": 49,
+       "args": [
+        {
+         "ty": 4,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 47,
+       "tag": "call",
+       "ty": 14,
+       "callee": {
+        "ty": 20,
+        "func": "debug.FullPanic((function 'defaultPanic')).copyLenMismatch",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": []
+      },
+      {
+       "id": 48,
+       "tag": "unreach",
+       "ty": 14
+      }
+     ]
     }
    ]
   },
   {
    "id": 52,
-   "tag": "slice_len",
-   "ty": 6,
+   "tag": "slice_ptr",
+   "ty": 21,
    "args": [
     {
      "inst": 1
@@ -669,172 +576,99 @@
   },
   {
    "id": 53,
-   "tag": "cmp_eq",
-   "ty": 15,
+   "tag": "slice_ptr",
+   "ty": 17,
    "args": [
     {
-     "inst": 51
-    },
+     "inst": 43
+    }
+   ]
+  },
+  {
+   "id": 54,
+   "tag": "ptr_add",
+   "ty": 21,
+   "args": [
     {
      "inst": 52
+    },
+    {
+     "inst": 44
+    }
+   ]
+  },
+  {
+   "id": 55,
+   "tag": "ptr_add",
+   "ty": 17,
+   "args": [
+    {
+     "inst": 53
+    },
+    {
+     "inst": 44
     }
    ]
   },
   {
    "id": 56,
-   "tag": "block",
-   "ty": 4,
-   "body": [
-    {
-     "id": 57,
-     "tag": "cond_br",
-     "ty": 11,
-     "args": [
-      {
-       "inst": 53
-      }
-     ],
-     "then": [
-      {
-       "id": 58,
-       "tag": "br",
-       "ty": 11,
-       "target": 56,
-       "args": [
-        {
-         "ty": 4,
-         "val": "{}"
-        }
-       ]
-      }
-     ],
-     "else": [
-      {
-       "id": 54,
-       "tag": "call",
-       "ty": 11,
-       "callee": {
-        "ty": 17,
-        "func": "debug.FullPanic((function 'defaultPanic')).copyLenMismatch",
-        "module": "std",
-        "noreturn": true
-       },
-       "args": []
-      },
-      {
-       "id": 55,
-       "tag": "unreach",
-       "ty": 11
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": 59,
-   "tag": "slice_ptr",
+   "tag": "cmp_gte",
    "ty": 18,
    "args": [
     {
-     "inst": 1
+     "inst": 53
+    },
+    {
+     "inst": 54
     }
    ]
   },
   {
-   "id": 60,
-   "tag": "slice_ptr",
-   "ty": 14,
+   "id": 57,
+   "tag": "cmp_gte",
+   "ty": 18,
    "args": [
     {
-     "inst": 50
+     "inst": 52
+    },
+    {
+     "inst": 55
+    }
+   ]
+  },
+  {
+   "id": 58,
+   "tag": "bool_or",
+   "ty": 18,
+   "args": [
+    {
+     "inst": 56
+    },
+    {
+     "inst": 57
     }
    ]
   },
   {
    "id": 61,
-   "tag": "ptr_add",
-   "ty": 18,
-   "args": [
-    {
-     "inst": 59
-    },
-    {
-     "inst": 51
-    }
-   ]
-  },
-  {
-   "id": 62,
-   "tag": "ptr_add",
-   "ty": 14,
-   "args": [
-    {
-     "inst": 60
-    },
-    {
-     "inst": 51
-    }
-   ]
-  },
-  {
-   "id": 63,
-   "tag": "cmp_gte",
-   "ty": 15,
-   "args": [
-    {
-     "inst": 60
-    },
-    {
-     "inst": 61
-    }
-   ]
-  },
-  {
-   "id": 64,
-   "tag": "cmp_gte",
-   "ty": 15,
-   "args": [
-    {
-     "inst": 59
-    },
-    {
-     "inst": 62
-    }
-   ]
-  },
-  {
-   "id": 65,
-   "tag": "bool_or",
-   "ty": 15,
-   "args": [
-    {
-     "inst": 63
-    },
-    {
-     "inst": 64
-    }
-   ]
-  },
-  {
-   "id": 68,
    "tag": "block",
    "ty": 4,
    "body": [
     {
-     "id": 69,
+     "id": 62,
      "tag": "cond_br",
-     "ty": 11,
+     "ty": 14,
      "args": [
       {
-       "inst": 65
+       "inst": 58
       }
      ],
      "then": [
       {
-       "id": 70,
+       "id": 63,
        "tag": "br",
-       "ty": 11,
-       "target": 68,
+       "ty": 14,
+       "target": 61,
        "args": [
         {
          "ty": 4,
@@ -845,11 +679,11 @@
      ],
      "else": [
       {
-       "id": 66,
+       "id": 59,
        "tag": "call",
-       "ty": 11,
+       "ty": 14,
        "callee": {
-        "ty": 17,
+        "ty": 20,
         "func": "debug.FullPanic((function 'defaultPanic')).memcpyAlias",
         "module": "std",
         "noreturn": true
@@ -857,369 +691,317 @@
        "args": []
       },
       {
-       "id": 67,
+       "id": 60,
        "tag": "unreach",
-       "ty": 11
+       "ty": 14
       }
      ]
+    }
+   ]
+  },
+  {
+   "id": 64,
+   "tag": "memcpy",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 43
+    },
+    {
+     "inst": 52
+    }
+   ]
+  },
+  {
+   "id": 65,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 9,
+   "column": 14
+  },
+  {
+   "id": 66,
+   "tag": "ptr_slice_len_ptr",
+   "ty": 8,
+   "args": [
+    {
+     "inst": 7
+    }
+   ]
+  },
+  {
+   "id": 67,
+   "tag": "load",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 66
+    }
+   ]
+  },
+  {
+   "id": 68,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 9,
+   "column": 12
+  },
+  {
+   "id": 69,
+   "tag": "load",
+   "ty": 12,
+   "args": [
+    {
+     "inst": 26
+    }
+   ]
+  },
+  {
+   "id": 70,
+   "tag": "slice_len",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 69
     }
    ]
   },
   {
    "id": 71,
-   "tag": "memcpy",
-   "ty": 4,
+   "tag": "cmp_lt",
+   "ty": 18,
    "args": [
     {
-     "inst": 50
+     "inst": 67
     },
     {
-     "inst": 59
-    }
-   ]
-  },
-  {
-   "id": 72,
-   "tag": "dbg_stmt",
-   "ty": 4,
-   "line": 4,
-   "column": 14
-  },
-  {
-   "id": 73,
-   "tag": "slice_len",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 1
+     "inst": 70
     }
    ]
   },
   {
    "id": 74,
-   "tag": "dbg_stmt",
+   "tag": "block",
    "ty": 4,
-   "line": 4,
-   "column": 12
-  },
-  {
-   "id": 75,
-   "tag": "load",
-   "ty": 9,
-   "args": [
+   "body": [
     {
-     "inst": 22
-    }
-   ]
-  },
-  {
-   "id": 76,
-   "tag": "slice_len",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 75
+     "id": 75,
+     "tag": "cond_br",
+     "ty": 14,
+     "args": [
+      {
+       "inst": 71
+      }
+     ],
+     "then": [
+      {
+       "id": 76,
+       "tag": "br",
+       "ty": 14,
+       "target": 74,
+       "args": [
+        {
+         "ty": 4,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 72,
+       "tag": "call",
+       "ty": 14,
+       "callee": {
+        "ty": 19,
+        "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": [
+        {
+         "inst": 67
+        },
+        {
+         "inst": 70
+        }
+       ]
+      },
+      {
+       "id": 73,
+       "tag": "unreach",
+       "ty": 14
+      }
+     ]
     }
    ]
   },
   {
    "id": 77,
-   "tag": "cmp_lt",
-   "ty": 15,
+   "tag": "slice_elem_ptr",
+   "ty": 22,
    "args": [
     {
-     "inst": 73
+     "inst": 69
     },
     {
-     "inst": 76
+     "inst": 67
     }
    ]
+  },
+  {
+   "id": 78,
+   "tag": "store_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 77
+    },
+    {
+     "ty": 23,
+     "val": "0"
+    }
+   ]
+  },
+  {
+   "id": 79,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 10,
+   "column": 24
   },
   {
    "id": 80,
-   "tag": "block",
-   "ty": 4,
-   "body": [
+   "tag": "ptr_slice_len_ptr",
+   "ty": 8,
+   "args": [
     {
-     "id": 81,
-     "tag": "cond_br",
-     "ty": 11,
-     "args": [
-      {
-       "inst": 77
-      }
-     ],
-     "then": [
-      {
-       "id": 82,
-       "tag": "br",
-       "ty": 11,
-       "target": 80,
-       "args": [
-        {
-         "ty": 4,
-         "val": "{}"
-        }
-       ]
-      }
-     ],
-     "else": [
-      {
-       "id": 78,
-       "tag": "call",
-       "ty": 11,
-       "callee": {
-        "ty": 16,
-        "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
-        "module": "std",
-        "noreturn": true
-       },
-       "args": [
-        {
-         "inst": 73
-        },
-        {
-         "inst": 76
-        }
-       ]
-      },
-      {
-       "id": 79,
-       "tag": "unreach",
-       "ty": 11
-      }
-     ]
+     "inst": 7
     }
    ]
   },
   {
-   "id": 83,
-   "tag": "slice_elem_ptr",
-   "ty": 19,
+   "id": 81,
+   "tag": "load",
+   "ty": 9,
    "args": [
     {
-     "inst": 75
-    },
+     "inst": 80
+    }
+   ]
+  },
+  {
+   "id": 82,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 10,
+   "column": 19
+  },
+  {
+   "id": 83,
+   "tag": "load",
+   "ty": 12,
+   "args": [
     {
-     "inst": 73
+     "inst": 26
     }
    ]
   },
   {
    "id": 84,
-   "tag": "store_safe",
-   "ty": 4,
+   "tag": "slice_ptr",
+   "ty": 17,
    "args": [
     {
      "inst": 83
-    },
-    {
-     "ty": 20,
-     "val": "0"
     }
    ]
   },
   {
    "id": 85,
-   "tag": "dbg_stmt",
-   "ty": 4,
-   "line": 5,
-   "column": 24
+   "tag": "ptr_add",
+   "ty": 17,
+   "args": [
+    {
+     "inst": 84
+    },
+    {
+     "ty": 9,
+     "val": "0"
+    }
+   ]
   },
   {
    "id": 86,
-   "tag": "slice_len",
-   "ty": 6,
+   "tag": "sub",
+   "ty": 9,
    "args": [
     {
-     "inst": 1
+     "inst": 81
+    },
+    {
+     "ty": 9,
+     "val": "0"
     }
    ]
   },
   {
    "id": 87,
-   "tag": "dbg_stmt",
-   "ty": 4,
-   "line": 5,
-   "column": 19
-  },
-  {
-   "id": 88,
-   "tag": "load",
+   "tag": "slice_len",
    "ty": 9,
    "args": [
     {
-     "inst": 22
+     "inst": 83
     }
    ]
   },
   {
-   "id": 89,
-   "tag": "slice_ptr",
-   "ty": 14,
-   "args": [
-    {
-     "inst": 88
-    }
-   ]
-  },
-  {
-   "id": 90,
-   "tag": "ptr_add",
-   "ty": 14,
-   "args": [
-    {
-     "inst": 89
-    },
-    {
-     "ty": 6,
-     "val": "0"
-    }
-   ]
-  },
-  {
-   "id": 91,
-   "tag": "cmp_lte",
-   "ty": 15,
-   "args": [
-    {
-     "ty": 6,
-     "val": "0"
-    },
-    {
-     "inst": 86
-    }
-   ]
-  },
-  {
-   "id": 94,
-   "tag": "block",
-   "ty": 4,
-   "body": [
-    {
-     "id": 95,
-     "tag": "cond_br",
-     "ty": 11,
-     "args": [
-      {
-       "inst": 91
-      }
-     ],
-     "then": [
-      {
-       "id": 96,
-       "tag": "br",
-       "ty": 11,
-       "target": 94,
-       "args": [
-        {
-         "ty": 4,
-         "val": "{}"
-        }
-       ]
-      }
-     ],
-     "else": [
-      {
-       "id": 92,
-       "tag": "call",
-       "ty": 11,
-       "callee": {
-        "ty": 16,
-        "func": "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd",
-        "module": "std",
-        "noreturn": true
-       },
-       "args": [
-        {
-         "ty": 6,
-         "val": "0"
-        },
-        {
-         "inst": 86
-        }
-       ]
-      },
-      {
-       "id": 93,
-       "tag": "unreach",
-       "ty": 11
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": 97,
-   "tag": "sub",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 86
-    },
-    {
-     "ty": 6,
-     "val": "0"
-    }
-   ]
-  },
-  {
-   "id": 98,
-   "tag": "slice_len",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 88
-    }
-   ]
-  },
-  {
-   "id": 99,
+   "id": 88,
    "tag": "add_safe",
-   "ty": 6,
+   "ty": 9,
    "args": [
     {
-     "inst": 86
+     "inst": 81
     },
     {
-     "ty": 6,
+     "ty": 9,
      "val": "1"
     }
    ]
   },
   {
-   "id": 100,
+   "id": 89,
    "tag": "cmp_lte",
-   "ty": 15,
+   "ty": 18,
    "args": [
     {
-     "inst": 99
+     "inst": 88
     },
     {
-     "inst": 98
+     "inst": 87
     }
    ]
   },
   {
-   "id": 103,
+   "id": 92,
    "tag": "block",
    "ty": 4,
    "body": [
     {
-     "id": 104,
+     "id": 93,
      "tag": "cond_br",
-     "ty": 11,
+     "ty": 14,
      "args": [
       {
-       "inst": 100
+       "inst": 89
       }
      ],
      "then": [
       {
-       "id": 105,
+       "id": 94,
        "tag": "br",
-       "ty": 11,
-       "target": 103,
+       "ty": 14,
+       "target": 92,
        "args": [
         {
          "ty": 4,
@@ -1230,41 +1012,40 @@
      ],
      "else": [
       {
-       "id": 101,
+       "id": 90,
        "tag": "call",
-       "ty": 11,
+       "ty": 14,
        "callee": {
-        "ty": 16,
+        "ty": 19,
         "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
         "module": "std",
         "noreturn": true
        },
        "args": [
         {
-         "inst": 99
+         "inst": 88
         },
         {
-         "inst": 98
+         "inst": 87
         }
        ]
       },
       {
-       "id": 102,
+       "id": 91,
        "tag": "unreach",
-       "ty": 11
+       "ty": 14
       }
      ]
     }
    ]
   },
   {
-   "id": 106,
-   "tag": "cmp_lte",
-   "ty": 15,
+   "id": 95,
+   "tag": "slice",
+   "ty": 24,
    "args": [
     {
-     "ty": 6,
-     "val": "0"
+     "inst": 85
     },
     {
      "inst": 86
@@ -1272,123 +1053,52 @@
    ]
   },
   {
-   "id": 109,
-   "tag": "block",
-   "ty": 4,
-   "body": [
-    {
-     "id": 110,
-     "tag": "cond_br",
-     "ty": 11,
-     "args": [
-      {
-       "inst": 106
-      }
-     ],
-     "then": [
-      {
-       "id": 111,
-       "tag": "br",
-       "ty": 11,
-       "target": 109,
-       "args": [
-        {
-         "ty": 4,
-         "val": "{}"
-        }
-       ]
-      }
-     ],
-     "else": [
-      {
-       "id": 107,
-       "tag": "call",
-       "ty": 11,
-       "callee": {
-        "ty": 16,
-        "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
-        "module": "std",
-        "noreturn": true
-       },
-       "args": [
-        {
-         "ty": 6,
-         "val": "0"
-        },
-        {
-         "inst": 86
-        }
-       ]
-      },
-      {
-       "id": 108,
-       "tag": "unreach",
-       "ty": 11
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": 112,
-   "tag": "slice",
-   "ty": 21,
-   "args": [
-    {
-     "inst": 90
-    },
-    {
-     "inst": 97
-    }
-   ]
-  },
-  {
-   "id": 113,
+   "id": 96,
    "tag": "slice_elem_val",
-   "ty": 20,
+   "ty": 23,
    "args": [
     {
-     "inst": 112
+     "inst": 95
     },
     {
-     "inst": 97
+     "inst": 86
     }
    ]
   },
   {
-   "id": 114,
+   "id": 97,
    "tag": "cmp_eq",
-   "ty": 15,
+   "ty": 18,
    "args": [
     {
-     "ty": 20,
+     "ty": 23,
      "val": "0"
     },
     {
-     "inst": 113
+     "inst": 96
     }
    ]
   },
   {
-   "id": 119,
+   "id": 102,
    "tag": "block",
    "ty": 4,
    "body": [
     {
-     "id": 120,
+     "id": 103,
      "tag": "cond_br",
-     "ty": 11,
+     "ty": 14,
      "args": [
       {
-       "inst": 114
+       "inst": 97
       }
      ],
      "then": [
       {
-       "id": 121,
+       "id": 104,
        "tag": "br",
-       "ty": 11,
-       "target": 119,
+       "ty": 14,
+       "target": 102,
        "args": [
         {
          "ty": 4,
@@ -1399,59 +1109,59 @@
      ],
      "else": [
       {
-       "id": 117,
+       "id": 100,
        "tag": "call",
-       "ty": 11,
+       "ty": 14,
        "callee": {
-        "ty": 22,
-        "func": "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_947",
+        "ty": 25,
+        "func": "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_9244",
         "module": "std",
         "instance_key": "1459dd027f9da3b39ee94bd2218d5a090eaba2b99f58f03696bdd91af2d96a1e",
         "noreturn": true
        },
        "args": [
         {
-         "ty": 20,
+         "ty": 23,
          "val": "0"
         },
         {
-         "inst": 113
+         "inst": 96
         }
        ]
       },
       {
-       "id": 118,
+       "id": 101,
        "tag": "unreach",
-       "ty": 11
+       "ty": 14
       }
      ]
     }
    ]
   },
   {
-   "id": 122,
+   "id": 105,
    "tag": "dbg_stmt",
    "ty": 4,
-   "line": 5,
+   "line": 10,
    "column": 5
   },
   {
-   "id": 123,
+   "id": 106,
    "tag": "wrap_errunion_payload",
    "ty": 2,
    "args": [
     {
-     "inst": 112
+     "inst": 95
     }
    ]
   },
   {
-   "id": 124,
+   "id": 107,
    "tag": "ret_safe",
-   "ty": 11,
+   "ty": 14,
    "args": [
     {
-     "inst": 123
+     "inst": 106
     }
    ]
   }
@@ -1465,12 +1175,12 @@
    "fields": [
     {
      "name": "ptr",
-     "ty": 23,
+     "ty": 26,
      "offset": 0
     },
     {
      "name": "vtable",
-     "ty": 24,
+     "ty": 27,
      "offset": 8
     }
    ],
@@ -1481,7 +1191,7 @@
    "k": "ptr",
    "size": "slice",
    "const": true,
-   "child": 20,
+   "child": 23,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -1493,8 +1203,8 @@
   },
   {
    "k": "error_union",
-   "error": 10,
-   "payload": 21,
+   "error": 13,
+   "payload": 24,
    "abi_size": 24,
    "abi_align": 8
   },
@@ -1532,53 +1242,24 @@
    "abi_align": 8
   },
   {
-   "k": "int",
-   "signed": false,
-   "bits": 64,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "error_union",
-   "error": 10,
-   "payload": 9,
-   "abi_size": 24,
-   "abi_align": 8
-  },
-  {
-   "k": "other",
-   "name": "fn (mem.Allocator, usize) error{OutOfMemory}![]u8"
-  },
-  {
    "k": "ptr",
-   "size": "slice",
+   "size": "one",
    "const": false,
-   "child": 20,
-   "ptr_align": 1,
+   "child": 1,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
-   "abi_size": 16,
+   "abi_size": 8,
    "abi_align": 8
-  },
-  {
-   "k": "error_set",
-   "errors": [
-    "OutOfMemory"
-   ],
-   "abi_size": 2,
-   "abi_align": 2
-  },
-  {
-   "k": "noreturn"
   },
   {
    "k": "ptr",
    "size": "one",
-   "const": false,
-   "child": 9,
+   "const": true,
+   "child": 1,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
@@ -1603,10 +1284,81 @@
    "abi_align": 8
   },
   {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "error_union",
+   "error": 13,
+   "payload": 12,
+   "abi_size": 24,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (mem.Allocator, usize) error{OutOfMemory}![]u8"
+  },
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": false,
+   "child": 23,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "OutOfMemory"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 12,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 12,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
    "k": "ptr",
    "size": "many",
    "const": false,
-   "child": 20,
+   "child": 23,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -1633,7 +1385,7 @@
    "k": "ptr",
    "size": "many",
    "const": true,
-   "child": 20,
+   "child": 23,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -1647,7 +1399,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 20,
+   "child": 23,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -1668,12 +1420,13 @@
    "k": "ptr",
    "size": "slice",
    "const": false,
-   "child": 20,
+   "child": 23,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
    "sentinel": true,
+   "sentinel_byte": "0",
    "host_size": 0,
    "abi_size": 16,
    "abi_align": 8
@@ -1686,7 +1439,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 25,
+   "child": 28,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -1700,7 +1453,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 26,
+   "child": 29,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
@@ -1722,22 +1475,22 @@
    "fields": [
     {
      "name": "alloc",
-     "ty": 27,
+     "ty": 30,
      "offset": 0
     },
     {
      "name": "resize",
-     "ty": 28,
+     "ty": 31,
      "offset": 8
     },
     {
      "name": "remap",
-     "ty": 29,
+     "ty": 32,
      "offset": 16
     },
     {
      "name": "free",
-     "ty": 30,
+     "ty": 33,
      "offset": 24
     }
    ],
@@ -1748,46 +1501,46 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 31,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 32,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 33,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
    "child": 34,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 35,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 36,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 37,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",

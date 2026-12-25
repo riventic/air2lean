@@ -1,8 +1,10 @@
 import Concurrent
+import ListsEnvironment
 import Outcome
 import ScheduleSearch
 import Lean.Data.Json
 import Air2Lean.Air.Json
+import ZigLean.Conc.Retarget
 import Proofs.Basic.Gen
 import Proofs.Recursion.Gen
 import Proofs.Options.Gen
@@ -758,8 +760,7 @@ def runVariants : IO Unit := do
 The memory at the start is the example's `mem0 .fresh` (the harness's concrete placement): its `g` globals are blocks `0 … g-1`. Input
 buffer `i` is block `g + i`. -/
 
-/-- One 16-byte aligned block per input buffer, after the globals of `m0`. The allocator did not
-make it (`.stack`, not `.heap`): a free of it throws `.illegal`, as `TestAllocator` panics. -/
+/-- One 16-byte aligned block per input buffer, after the globals of `m0`. -/
 def memOf (m0 : Zig.Mem) (bufs : Array (Array (BitVec 8))) : IO Zig.Mem := do
   let act : Zig.MemM Unit := bufs.forM fun bytes => do
     let p ← Zig.alloc .stack bytes.size 16
@@ -812,13 +813,13 @@ def byteStr (b : Zig.Byte) : String :=
 
 /-- A pointer result, the same as common.zig writes it: `{"buf":i,"off":o}` (with `"len":n` for
 a slice) into the input buffers, else `{"bytes":"<hex>"}`, the `size` bytes at the pointer (a
-global, or a heap block of the allocator). -/
+global, or memory of the allocator). -/
 def ptrStr (g : Nat) (m : Zig.Mem) (p : Zig.Ptr) (size : Nat) (len : Option Nat := none) :
     String :=
   let lenStr := match len with | some n => s!",\"len\":{n}" | none => ""
   match p.block with
   | some b =>
-    if g ≤ b && (m.blocks[b]?.map (·.kind != .heap)).getD true then
+    if g ≤ b && (m.blocks[b]?.map (·.kind == .stack)).getD true then
       s!"\{\"buf\":{b - g},\"off\":{p.off}{lenStr}}"
     else
       let bytes := (m.blocks[b]?.map (·.bytes)).getD #[]
@@ -832,34 +833,33 @@ def sliceStr (g : Nat) (m : Zig.Mem) (size : Nat) (s : Zig.Slice) : String :=
   ptrStr g m s.ptr (size * s.len.toNat) (some s.len.toNat)
 
 /-- `renderOk` for a function that uses memory: the result, then the bytes of the `n` input
-buffers after the call (blocks `g` to `g + n - 1`). `heap`: then the number of live blocks of the
-allocator, `,"live":<n>`. -/
+buffers after the call (blocks `g` to `g + n - 1`). `live`: then the number of live allocations of
+the allocator in block `g + n`, `,"live":<n>`. -/
 def renderMem {α : Type} [ReturnedError α] (g n : Nat) (r : Zig.Result (α × Zig.Mem)) (payload : Zig.Mem → α → String)
-    (heap : Bool := false) : Observation :=
+    (live : Option (Nat → Zig.Mem → String) := none) : Observation :=
   match r.run with
   | none => DiffOutcome.noResult
   | some (.error e) => DiffOutcome.failure e
   | some (.ok (v, m)) =>
     let bufs := (m.blocks.extract g (g + n)).toList.map fun blk =>
       "\"" ++ String.join (blk.bytes.toList.map byteStr) ++ "\""
-    let live := if heap then s!",\"live\":{(m.blocks.filter fun b => b.kind == .heap && b.live).size}"
-      else ""
+    let live := match live with | some count => s!",\"live\":{count (g + n) m}" | none => ""
     {
       line := "{\"ok\":" ++ payload m v ++ ",\"bufs\":[" ++ ",".intercalate bufs ++ "]" ++ live ++ "}"
       kind := DiffOutcome.valueKind v }
 
 /-- Run `call` on each line of `tests/diff/<ex>/inputs/<name>.jsonl` of a function that uses
-memory, from the memory `m0` of the example. `call` gets the number of globals. `heap`: the
+memory, from the memory `m0` of the example. `call` gets the number of globals. `live`: the
 function takes an allocator (`renderMem`). -/
 def processMem {α : Type} [ReturnedError α] (ex : String) (m0 : Zig.Mem) (name : String)
     (call : Nat → Array Json → IO (Zig.MemM α)) (payload : Zig.Mem → α → String)
-    (heap : Bool := false) : IO Unit :=
+    (live : Option (Nat → Zig.Mem → String) := none) : IO Unit :=
   processFile ex name fun j => do
     let bufsJ ← getArr (← orFail (j.getObjVal? "bufs") "bufs")
     let bufs ← bufsJ.mapM fun b => do (← getArr b).mapM fun x => return bv 8 (← getInt x)
     let args ← getArr (← orFail (j.getObjVal? "args") "args")
     let g := m0.blocks.size
-    pure (renderMem g bufs.size ((← call g args).run (← memOf m0 bufs)) payload heap)
+    pure (renderMem g bufs.size ((← call g args).run (← memOf m0 bufs)) payload live)
 
 def unitStr (_ : Zig.Mem) (_ : Unit) : String := "null"
 
@@ -1079,73 +1079,96 @@ def allocationPolicyFields (j : Json) (allowed nullable : List String) (skip : L
 
 /-- One rule of a failure oracle over (attempt index, request bytes), as
 `TestAllocator.OracleRule` (`tests/diff/common.zig`): it matches when every bound holds. -/
-def allocationOracleRule (j : Json) : IO (Nat → Nat → Bool) := do
+def allocationOracleRule (j : Json) : IO ListsEnvironment.test_allocator_TestAllocator_OracleRule := do
   let f ← allocationPolicyFields j
     ["attempt_min", "attempt_max", "attempt_mod", "attempt_rem", "bytes_min", "bytes_max"] []
-  let modulus := (f "attempt_mod").getD 1
-  if modulus = 0 then throw (IO.userError "invalid allocator policy: attempt_mod 0")
-  let within (lo hi : String) (x : Nat) : Bool :=
-    decide ((f lo).getD 0 ≤ x) && (match f hi with | none => true | some h => decide (x ≤ h))
-  return fun i n => within "attempt_min" "attempt_max" i &&
-    i % modulus == (f "attempt_rem").getD 0 && within "bytes_min" "bytes_max" n
+  if f "attempt_mod" = some 0 then throw (IO.userError "invalid allocator policy: attempt_mod 0")
+  let field (k : String) (default : BitVec 64) := ((f k).map (BitVec.ofNat 64)).getD default
+  return {
+    attempt_min := field "attempt_min" 0
+    attempt_max := field "attempt_max" (BitVec.allOnes 64)
+    attempt_mod := field "attempt_mod" 1
+    attempt_rem := field "attempt_rem" 0
+    bytes_min := field "bytes_min" 0
+    bytes_max := field "bytes_max" (BitVec.allOnes 64) }
 
-/-- A function that takes an allocator: legacy null/index or an explicit object with
-`fail_at`, `failures`, `max_bytes`, `oracle` (a list of rules: `AllocPolicy.fails` holds when
-one matches) and `budget` (`AllocPolicy.budget`). This is the test-model policy, not native
-malloc. The harness keeps its 1 MiB request cap (`AllocPolicy.harness`,
-`TestAllocator.max_alloc_bytes`) explicitly; the model default has no fixed cap, and
-`"max_bytes": null` selects it (`unboundedAllocBytes`; natively `maxInt(usize)`). -/
-def withFailAt {α : Type} (fa : Json) (r : Zig.MemM α) : IO (Zig.MemM α) := do
-  let (f, policy) ← match fa with
-    | .null => pure (none, Zig.AllocPolicy.harness)
-    | .num _ => do
-      let n ← allocationPolicyNat fa
-      pure (some n, Zig.AllocPolicy.harness)
+/-- The turns of one run (`Zig.Sched.run`'s `fuel`). -/
+def scheduleFuel : Nat := 100000
+
+/-- The environment of the open lists translation: the entries of a vtable of the translated
+`TestAllocator` (tests/diff/lists/environment.zig). -/
+instance : Lists.Ext where
+  call0 f ctx len a ra := (ListsEnvironment.alloc f ctx len ⟨a.bits⟩ ra).retarget nofun
+  call1 f ctx s a len ra := (ListsEnvironment.remap f ctx s ⟨a.bits⟩ len ra).retarget nofun
+  call2 f ctx s a ra := (ListsEnvironment.free f ctx s ⟨a.bits⟩ ra).retarget nofun
+
+-- The two programs share the memory at start, the environment's, and each numbers its own
+-- globals from block 0. That is right only while no byte of a global of the lists is read.
+#guard Lists.globals0.all fun (bytes, _, _) => bytes.isEmpty
+
+/-- A new block that holds `vs`. -/
+def itemsOf {α : Type} [Zig.Enc α] (vs : Array α) : Zig.MemM Zig.Slice := do
+  let size := Zig.Enc.size α
+  let p ← Zig.alloc .stack (size * vs.size) 8
+  for h : i in [0:vs.size] do Zig.store 8 (p.add (size * i)) vs[i]
+  pure ⟨p, BitVec.ofNat 64 vs.size⟩
+
+/-- Runs `call` with the allocator that `TestAllocator.fromJson` makes of the policy `j`: legacy
+null/index or an explicit object with `fail_at`, `failures`, `max_bytes` (`null`: no cap; missing:
+the harness cap), `oracle` (a list of rules) and `budget`. The first block after the input buffers
+holds the `TestAllocator`. -/
+def withAllocator {α : Type} (j : Json) (call : Lists.mem_Allocator → Zig.ConcM Lists.Tgt α) :
+    IO (Zig.MemM α) := do
+  let harnessCap := 1 <<< 20
+  let (failAt, failures, cap, oracle, budget) ← match j with
+    | .null => pure (none, #[], harnessCap, #[], none)
+    | .num _ => pure (some (← allocationPolicyNat j), #[], harnessCap, #[], none)
     | .obj _ => do
-      let nat ← allocationPolicyFields fa ["fail_at", "max_bytes", "budget"]
+      let nat ← allocationPolicyFields j ["fail_at", "max_bytes", "budget"]
         ["fail_at", "max_bytes", "budget"] (skip := ["failures", "oracle"])
-      -- `"max_bytes": null` is the model default, no cap; a missing field is the harness cap.
-      let uncapped := match fa.getObjVal? "max_bytes" with | .ok .null => true | _ => false
-      let failures ← match fa.getObjVal? "failures" with
-        | .ok j => do
-          let items ← getArr j
-          (items.toList.mapM allocationPolicyNat)
-        | .error _ => pure []
-      let rules ← match fa.getObjVal? "oracle" with
-        | .ok j => do (← getArr j).toList.mapM allocationOracleRule
-        | .error _ => pure []
-      let policy : Zig.AllocPolicy :=
-        { maxBytes := if uncapped then Zig.unboundedAllocBytes else (nat "max_bytes").getD Zig.maxAllocBytes
-          failures := failures
-          fails := fun i n => rules.any fun rule => rule i n
-          budget := nat "budget" }
-      pure (nat "fail_at", policy)
+      let uncapped := match j.getObjVal? "max_bytes" with | .ok .null => true | _ => false
+      let failures ← match j.getObjVal? "failures" with
+        | .ok items => do (← getArr items).mapM allocationPolicyNat
+        | .error _ => pure #[]
+      let oracle ← match j.getObjVal? "oracle" with
+        | .ok rules => do (← getArr rules).mapM allocationOracleRule
+        | .error _ => pure #[]
+      pure (nat "fail_at", failures, if uncapped then 2 ^ 64 - 1 else (nat "max_bytes").getD harnessCap,
+        oracle, nat "budget")
     | _ => throw (IO.userError "invalid allocator policy")
-  return (do modify fun m => { m with failAt := f, allocPolicy := policy }; r)
+  return do
+    let state ← Zig.alloc .stack (Zig.Enc.size ListsEnvironment.test_allocator_TestAllocator) 8
+    let a ← ListsEnvironment.init state (failAt.map (BitVec.ofNat 64))
+      (← itemsOf (failures.map (BitVec.ofNat 64))) (BitVec.ofNat 64 cap) (← itemsOf oracle)
+      (budget.map (BitVec.ofNat 64))
+    Zig.Sched.run ⟨.any, .available⟩ Lists.dispatch scheduleFuel (fun _ => 0) (call ⟨a.ptr, a.vtable⟩)
+
+/-- The number of live allocations of the `TestAllocator` that `withAllocator` made in block `b`. -/
+def liveAllocations (b : Nat) (m : Zig.Mem) : String :=
+  match ((ListsEnvironment.live ⟨some b, 0⟩).run m).run with
+  | some (.ok (n, _)) => toString n.toNat
+  | _ => "\"unreadable\""
 
 def runLists : IO Unit := do
   let ex := "lists"
-  let m0 := (Lists.mem0 .fresh)
-  let a : Zig.Allocator := {}
+  let m0 := ListsEnvironment.mem0 .fresh #[]
   let wide (_ : Zig.Mem) (v : Except Zig.ErrName (BitVec 64)) := errStr v true
   let items (size : Nat) (m : Zig.Mem) : Except Zig.ErrName Zig.Slice → String
     | .error e => "{\"err\":\"" ++ e ++ "\"}"
     | .ok s => sliceStr m0.blocks.size m size s
-  processMem ex m0 "sumRange"
-    (fun _ x => do withFailAt x[0]! (Lists.sumRange a (bv 64 (← getInt x[1]!)))) wide (heap := true)
-  processMem ex m0 "dupe" (fun g x => do withFailAt x[0]! (Lists.dupe a (← sliceOf g x[1]!)))
-    (items 1) (heap := true)
-  processMem ex m0 "dupeZLen" (fun g x => do withFailAt x[0]! (Lists.dupeZLen a (← sliceOf g x[1]!)))
-    wide (heap := true)
-  processMem ex m0 "evens" (fun g x => do withFailAt x[0]! (Lists.evens a (← sliceOf g x[1]!)))
-    (items 4) (heap := true)
-  processMem ex m0 "listSum" (fun g x => do withFailAt x[0]! (Lists.listSum a (← sliceOf g x[1]!)))
-    wide (heap := true)
-  processMem ex m0 "allocatorWord" (fun _ x => do withFailAt x[0]! (Lists.allocatorWord a))
-    (fun _ v => natStr v true) (heap := true)
-
-/-- The turns of one run (`Zig.Sched.run`'s `fuel`). -/
-def scheduleFuel : Nat := 100000
+  let live := some liveAllocations
+  processMem ex m0 "sumRange" (live := live) (payload := wide)
+    fun _ x => do let n := bv 64 (← getInt x[1]!); withAllocator x[0]! (Lists.sumRange · n)
+  processMem ex m0 "dupe" (live := live) (payload := items 1)
+    fun g x => do let s ← sliceOf g x[1]!; withAllocator x[0]! (Lists.dupe · s)
+  processMem ex m0 "dupeZLen" (live := live) (payload := wide)
+    fun g x => do let s ← sliceOf g x[1]!; withAllocator x[0]! (Lists.dupeZLen · s)
+  processMem ex m0 "evens" (live := live) (payload := items 4)
+    fun g x => do let s ← sliceOf g x[1]!; withAllocator x[0]! (Lists.evens · s)
+  processMem ex m0 "listSum" (live := live) (payload := wide)
+    fun g x => do let s ← sliceOf g x[1]!; withAllocator x[0]! (Lists.listSum · s)
+  processMem ex m0 "allocatorWord" (live := live) (payload := fun _ v => natStr v true)
+    fun _ x => withAllocator x[0]! fun a => Zig.ConcM.liftMem (Lists.allocatorWord a)
 
 /-- `processFile` for a concurrent function: each input line with Zig's line for it
 (`tests/diff/out/zig/<ex>/<name>.jsonl`, written before the Lean side runs). -/
