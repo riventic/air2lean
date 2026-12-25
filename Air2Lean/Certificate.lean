@@ -787,6 +787,10 @@ def valueTypes (f : Func) : Array TyId :=
 /-- The struct types of `f`'s values. -/
 def structTys (f : Func) : Array TyId := structsIn f (valueTypes f)
 
+/-- Has `f` an aggregate value: a struct, or the pair of an overflow builtin? Its rules are `SemStruct`'s. -/
+def hasAggregates (f : Func) : Bool :=
+  !(structTys f).isEmpty || (valueTypes f).any fun t => (Sem.overflowTy? f t).isSome
+
 /-- The types of the fields of the struct type `t`, below optionals and error unions. -/
 partial def fieldTys (f : Func) (t : TyId) : Array TyId :=
   let rec payload (c : TyId) : TyId := match f.types[c]? with
@@ -3501,7 +3505,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
-      (if frag.all (structTys · |>.isEmpty) then "" else "\nimport Air2Lean.SemStruct"),
+      (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else ""),
     s!"import {genModule}", "",
     -- One simp set serves every function: an argument a function does not need is expected.
     "set_option linter.unusedSimpArgs false", ""] ++
