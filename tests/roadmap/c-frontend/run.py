@@ -79,7 +79,7 @@ EXPORT_TABLE = "export-table.air2lean"
 # The libc definitions are weak (`lib/c.zig` `symbol`): the translator binds them under premise
 # EXT-07 (the image links no other definition of the symbol), which the header records.
 LINK_PREMISES = ["--assume-weak-exports"]
-# The translator runs in the allocator model the project is moving to (docs/allocator-model.md):
+# The translator runs in the default allocator model (docs/allocator-model.md):
 # translated C has no `std.mem.Allocator`, and only this mode admits the recovery of a typed
 # pointer from `void *` (`?*anyopaque`), which it checks to be free of error storage.
 ALLOCATOR_MODEL = ["--allocator-model", "translated"]

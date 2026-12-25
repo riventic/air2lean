@@ -256,6 +256,24 @@ instance : Zig.Packed os_linux_E__enum_1 16 where
   toBits := os_linux_E__enum_1.toBits
   ofBits b := ⟨b⟩
 
+structure mem_Allocator_VTable where
+  alloc : Zig.Ptr
+  resize : Zig.Ptr
+  remap : Zig.Ptr
+  free : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc mem_Allocator_VTable :=
+  Zig.Enc.record 32 8 (fun (v : mem_Allocator_VTable) => (v.alloc, v.resize, v.remap, v.free)) (fun t => ({ alloc := t.1, resize := t.2.1, remap := t.2.2.1, free := t.2.2.2 } : mem_Allocator_VTable)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Zig.Ptr))))))
+
+structure mem_Allocator where
+  ptr : Zig.Ptr
+  vtable : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc mem_Allocator :=
+  Zig.Enc.record 16 8 (fun (v : mem_Allocator) => (v.ptr, v.vtable)) (fun t => ({ ptr := t.1, vtable := t.2 } : mem_Allocator)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
+
 structure atomic_Value_usize where
   raw : BitVec 64
   deriving Repr, Inhabited, DecidableEq
@@ -1443,7 +1461,7 @@ instance : Zig.Enc Io_Terminal_Mode :=
   Zig.Enc.tagged 1 1 0 (inferInstance : Zig.Enc Io_Terminal_ModeTag) Io_Terminal_Mode.tag (Io_Terminal_Mode.encArms)
 
 structure Io_Threaded where
-  allocator : Zig.Allocator
+  allocator : mem_Allocator
   mutex : Io_Mutex
   cond : Io_Condition
   run_queue : SinglyLinkedList
@@ -1482,7 +1500,7 @@ structure Io_Threaded where
   deriving Repr, Inhabited, DecidableEq
 
 instance : Zig.Enc Io_Threaded :=
-  Zig.Enc.record 864 8 (fun (v : Io_Threaded) => (v.allocator, v.mutex, v.cond, v.run_queue, v.join_requested, v.stack_size, v.wait_group, v.async_limit, v.concurrent_limit, v.cpu_count_error, v.busy_count, v.worker_threads, v.pid, v.have_signal_handler, v.old_sig_io, v.old_sig_pipe, v.use_sendfile, v.use_copy_file_range, v.use_fcopyfile, v.use_fchmodat2, v.disable_memory_mapping, v.stderr_writer, v.stderr_mode, v.stderr_writer_initialized, v.stderr_mutex, v.stderr_mutex_locker, v.stderr_mutex_lock_count, v.argv0, v.environ_initialized, v.environ, v.dl, v.null_file, v.random_file, v.pipe_file, v.csprng, v.system_basic_information)) (fun t => ({ allocator := t.1, mutex := t.2.1, cond := t.2.2.1, run_queue := t.2.2.2.1, join_requested := t.2.2.2.2.1, stack_size := t.2.2.2.2.2.1, wait_group := t.2.2.2.2.2.2.1, async_limit := t.2.2.2.2.2.2.2.1, concurrent_limit := t.2.2.2.2.2.2.2.2.1, cpu_count_error := t.2.2.2.2.2.2.2.2.2.1, busy_count := t.2.2.2.2.2.2.2.2.2.2.1, worker_threads := t.2.2.2.2.2.2.2.2.2.2.2.1, pid := t.2.2.2.2.2.2.2.2.2.2.2.2.1, have_signal_handler := t.2.2.2.2.2.2.2.2.2.2.2.2.2.1, old_sig_io := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, old_sig_pipe := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, use_sendfile := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, use_copy_file_range := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, use_fcopyfile := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, use_fchmodat2 := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, disable_memory_mapping := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, stderr_writer := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, stderr_mode := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, stderr_writer_initialized := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, stderr_mutex := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, stderr_mutex_locker := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, stderr_mutex_lock_count := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, argv0 := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, environ_initialized := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, environ := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, dl := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, null_file := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, random_file := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, pipe_file := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, csprng := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, system_basic_information := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 } : Io_Threaded)) (Zig.Enc.Parts.cons 808 (inferInstance : Zig.Enc (Zig.Allocator)) (Zig.Enc.Parts.cons 824 (inferInstance : Zig.Enc (Io_Mutex)) (Zig.Enc.Parts.cons 828 (inferInstance : Zig.Enc (Io_Condition)) (Zig.Enc.Parts.cons 72 (inferInstance : Zig.Enc (SinglyLinkedList)) (Zig.Enc.Parts.cons 862 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 600 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.cons 608 (inferInstance : Zig.Enc (Io_Threaded_WaitGroup)) (Zig.Enc.Parts.cons 624 (inferInstance : Zig.Enc (Io_Limit)) (Zig.Enc.Parts.cons 632 (inferInstance : Zig.Enc (Io_Limit)) (Zig.Enc.Parts.cons 852 (Zig.optionalErrorEnc (⟨#["PermissionDenied", "SystemResources", "Unexpected", "Unsupported"], by decide, by decide⟩ : Zig.ErrorDomain)) (Zig.Enc.Parts.cons 640 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.cons 648 (inferInstance : Zig.Enc (atomic_Value___Io_Threaded_Thread)) (Zig.Enc.Parts.cons 836 (inferInstance : Zig.Enc (Io_Threaded_Pid__enum_1)) (Zig.Enc.Parts.cons 861 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 656 (inferInstance : Zig.Enc (os_linux_Sigaction)) (Zig.Enc.Parts.cons 680 (inferInstance : Zig.Enc (os_linux_Sigaction)) (Zig.Enc.Parts.cons 860 (inferInstance : Zig.Enc (Io_Threaded_UseSendfile__enum_1)) (Zig.Enc.Parts.cons 858 (inferInstance : Zig.Enc (Io_Threaded_UseCopyFileRange__enum_1)) (Zig.Enc.Parts.cons 854 (inferInstance : Zig.Enc (Io_Threaded_UseFcopyfile__enum_1)) (Zig.Enc.Parts.cons 857 (inferInstance : Zig.Enc (Io_Threaded_UseFchmodat2__enum_1)) (Zig.Enc.Parts.cons 856 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Io_File_Writer)) (Zig.Enc.Parts.cons 854 (inferInstance : Zig.Enc (Io_Terminal_Mode)) (Zig.Enc.Parts.cons 855 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 848 (inferInstance : Zig.Enc (Io_Mutex)) (Zig.Enc.Parts.cons 844 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 800 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.cons 859 (inferInstance : Zig.Enc (Io_Threaded_Argv0__struct_1)) (Zig.Enc.Parts.cons 859 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 704 (inferInstance : Zig.Enc (Io_Threaded_Environ)) (Zig.Enc.Parts.cons 861 (inferInstance : Zig.Enc (Io_Threaded_Dl__struct_1)) (Zig.Enc.Parts.cons 840 (inferInstance : Zig.Enc (Io_Threaded_NullFile__struct_1)) (Zig.Enc.Parts.cons 862 (inferInstance : Zig.Enc (Io_Threaded_RandomFile__struct_1)) (Zig.Enc.Parts.cons 862 (inferInstance : Zig.Enc (Io_Threaded_PipeFile__struct_1)) (Zig.Enc.Parts.cons 80 (inferInstance : Zig.Enc (Io_Threaded_Csprng)) (Zig.Enc.Parts.last 863 (inferInstance : Zig.Enc (Io_Threaded_SystemBasicInformation__struct_1))))))))))))))))))))))))))))))))))))))
+  Zig.Enc.record 864 8 (fun (v : Io_Threaded) => (v.allocator, v.mutex, v.cond, v.run_queue, v.join_requested, v.stack_size, v.wait_group, v.async_limit, v.concurrent_limit, v.cpu_count_error, v.busy_count, v.worker_threads, v.pid, v.have_signal_handler, v.old_sig_io, v.old_sig_pipe, v.use_sendfile, v.use_copy_file_range, v.use_fcopyfile, v.use_fchmodat2, v.disable_memory_mapping, v.stderr_writer, v.stderr_mode, v.stderr_writer_initialized, v.stderr_mutex, v.stderr_mutex_locker, v.stderr_mutex_lock_count, v.argv0, v.environ_initialized, v.environ, v.dl, v.null_file, v.random_file, v.pipe_file, v.csprng, v.system_basic_information)) (fun t => ({ allocator := t.1, mutex := t.2.1, cond := t.2.2.1, run_queue := t.2.2.2.1, join_requested := t.2.2.2.2.1, stack_size := t.2.2.2.2.2.1, wait_group := t.2.2.2.2.2.2.1, async_limit := t.2.2.2.2.2.2.2.1, concurrent_limit := t.2.2.2.2.2.2.2.2.1, cpu_count_error := t.2.2.2.2.2.2.2.2.2.1, busy_count := t.2.2.2.2.2.2.2.2.2.2.1, worker_threads := t.2.2.2.2.2.2.2.2.2.2.2.1, pid := t.2.2.2.2.2.2.2.2.2.2.2.2.1, have_signal_handler := t.2.2.2.2.2.2.2.2.2.2.2.2.2.1, old_sig_io := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, old_sig_pipe := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, use_sendfile := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, use_copy_file_range := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, use_fcopyfile := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, use_fchmodat2 := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, disable_memory_mapping := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, stderr_writer := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, stderr_mode := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, stderr_writer_initialized := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, stderr_mutex := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, stderr_mutex_locker := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, stderr_mutex_lock_count := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, argv0 := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, environ_initialized := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, environ := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, dl := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, null_file := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, random_file := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, pipe_file := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, csprng := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, system_basic_information := t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 } : Io_Threaded)) (Zig.Enc.Parts.cons 808 (inferInstance : Zig.Enc (mem_Allocator)) (Zig.Enc.Parts.cons 824 (inferInstance : Zig.Enc (Io_Mutex)) (Zig.Enc.Parts.cons 828 (inferInstance : Zig.Enc (Io_Condition)) (Zig.Enc.Parts.cons 72 (inferInstance : Zig.Enc (SinglyLinkedList)) (Zig.Enc.Parts.cons 862 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 600 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.cons 608 (inferInstance : Zig.Enc (Io_Threaded_WaitGroup)) (Zig.Enc.Parts.cons 624 (inferInstance : Zig.Enc (Io_Limit)) (Zig.Enc.Parts.cons 632 (inferInstance : Zig.Enc (Io_Limit)) (Zig.Enc.Parts.cons 852 (Zig.optionalErrorEnc (⟨#["PermissionDenied", "SystemResources", "Unexpected", "Unsupported"], by decide, by decide⟩ : Zig.ErrorDomain)) (Zig.Enc.Parts.cons 640 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.cons 648 (inferInstance : Zig.Enc (atomic_Value___Io_Threaded_Thread)) (Zig.Enc.Parts.cons 836 (inferInstance : Zig.Enc (Io_Threaded_Pid__enum_1)) (Zig.Enc.Parts.cons 861 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 656 (inferInstance : Zig.Enc (os_linux_Sigaction)) (Zig.Enc.Parts.cons 680 (inferInstance : Zig.Enc (os_linux_Sigaction)) (Zig.Enc.Parts.cons 860 (inferInstance : Zig.Enc (Io_Threaded_UseSendfile__enum_1)) (Zig.Enc.Parts.cons 858 (inferInstance : Zig.Enc (Io_Threaded_UseCopyFileRange__enum_1)) (Zig.Enc.Parts.cons 854 (inferInstance : Zig.Enc (Io_Threaded_UseFcopyfile__enum_1)) (Zig.Enc.Parts.cons 857 (inferInstance : Zig.Enc (Io_Threaded_UseFchmodat2__enum_1)) (Zig.Enc.Parts.cons 856 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Io_File_Writer)) (Zig.Enc.Parts.cons 854 (inferInstance : Zig.Enc (Io_Terminal_Mode)) (Zig.Enc.Parts.cons 855 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 848 (inferInstance : Zig.Enc (Io_Mutex)) (Zig.Enc.Parts.cons 844 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 800 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.cons 859 (inferInstance : Zig.Enc (Io_Threaded_Argv0__struct_1)) (Zig.Enc.Parts.cons 859 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 704 (inferInstance : Zig.Enc (Io_Threaded_Environ)) (Zig.Enc.Parts.cons 861 (inferInstance : Zig.Enc (Io_Threaded_Dl__struct_1)) (Zig.Enc.Parts.cons 840 (inferInstance : Zig.Enc (Io_Threaded_NullFile__struct_1)) (Zig.Enc.Parts.cons 862 (inferInstance : Zig.Enc (Io_Threaded_RandomFile__struct_1)) (Zig.Enc.Parts.cons 862 (inferInstance : Zig.Enc (Io_Threaded_PipeFile__struct_1)) (Zig.Enc.Parts.cons 80 (inferInstance : Zig.Enc (Io_Threaded_Csprng)) (Zig.Enc.Parts.last 863 (inferInstance : Zig.Enc (Io_Threaded_SystemBasicInformation__struct_1))))))))))))))))))))))))))))))))))))))
 
 inductive Io_OperationTag where
   | file_read_streaming
@@ -2545,7 +2563,6 @@ structure Io_Threaded_ioLocals where
 inductive Io_Threaded_ioExit where
   | ret (v : Io)
 
--- air2lean-premises: {"ALC-09":[0]}
 def Io_Threaded_io (p0 : Zig.Ptr) : Zig.MemM (Io) := do
   let e ← ((do
     let i3 ← pure (p0)
@@ -2750,7 +2767,6 @@ structure elapsedThreadedLocals where
 inductive elapsedThreadedExit where
   | ret (v : Io_Clock_Duration)
 
--- air2lean-premises: {"ALC-09":[0]}
 def elapsedThreaded [Ext] [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : Io_Clock) : Zig.ConcM Tgt (Io_Clock_Duration) := do
   let e ← ((do
     let i2 ← Zig.callMC (Io_Threaded_io p0)
@@ -2767,7 +2783,6 @@ structure elapsedWallLocals where
 inductive elapsedWallExit where
   | ret (v : Io_Clock_Duration)
 
--- air2lean-premises: {"ALC-09":[0]}
 def elapsedWall [Ext] [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : Io_Clock) : Zig.ConcM Tgt (Io_Clock_Duration) := do
   let e ← ((do
     let i2 ← pure (p0)

@@ -32,13 +32,13 @@ TARGET = function("target", [VOID, integer(), NORETURN], [1], 1, [
     inst(0, "arg", 1, param=0), inst(1, "ret", 2, [dict(inst=0)])])
 
 
-def invoke(binary, air, output, error=None, timeout=10, legacy=True):
+def invoke(binary, air, output, error=None, timeout=10, legacy=True, flags=()):
     output.write_text("sentinel\n")
     # The hand-written fixtures here are schema-11 AIR: translating them needs the explicit legacy
     # profile. Compiler exports (the layout goldens) carry their own schema-12 profile.
     profile = ["--profile", "legacy-abi64-le"] if legacy else []
     result = subprocess.run([str(binary), str(air), "-o", str(output), "--namespace", "Validation",
-                             *profile],
+                             *profile, *flags],
                             text=True, capture_output=True, check=False, timeout=timeout)
     if error is not None:
         assert result.returncode == 1, (error, result.returncode, result.stderr)
@@ -50,7 +50,7 @@ def invoke(binary, air, output, error=None, timeout=10, legacy=True):
     return 1
 
 
-def run(binary, documents, error=None):
+def run(binary, documents, error=None, flags=()):
     with tempfile.TemporaryDirectory(prefix="air2lean-input-validation-") as directory:
         directory = Path(directory)
         air = directory / "air"
@@ -59,7 +59,7 @@ def run(binary, documents, error=None):
             text = document if isinstance(document, str) else json.dumps(document, ensure_ascii=False)
             (air / f"{k}.json").write_text(text)
         legacy = not any(isinstance(document, dict) and "profile" in document for document in documents)
-        return invoke(binary, air, directory / "Gen.lean", error, legacy=legacy)
+        return invoke(binary, air, directory / "Gen.lean", error, legacy=legacy, flags=flags)
 
 
 def run_sparse(binary, size=1 << 40):
@@ -285,6 +285,8 @@ def main():
     for document in (sink, pointer_caller):
         document["types"][1] = dict(fn_pointer, child=0)
     checks += run(binary, [pointer_caller, sink])
+    # The calls that the hand-written allocator model lowers (docs/allocator-model.md).
+    std = ("--allocator-model", "std")
     allocator = function("allocation", [dict(k="struct", name="mem.Allocator"), integer(),
         dict(pointer, child=1, ptr_align=4),
         dict(k="error_union", error=4, payload=2, abi_size=16, abi_align=8),
@@ -292,20 +294,20 @@ def main():
             inst(0, "arg", 0, param=0), inst(1, "call", 3, [dict(inst=0)],
                 callee=dict(func="mem.Allocator.create__anon_1", noreturn=False)),
             inst(2, "ret", 6, [dict(inst=1)])])
-    checks += run(binary, [allocator])
+    checks += run(binary, [allocator], flags=std)
     mutate = copy.deepcopy(allocator)
     mutate["body"][1]["args"].append(dict(ty=1, val="0"))
-    checks += run(binary, [mutate], "argument count")
+    checks += run(binary, [mutate], "argument count", std)
     mutate = copy.deepcopy(allocator)
     mutate["body"][1]["args"] = [dict(ty=1, val="0")]
-    checks += run(binary, [mutate], "allocator argument")
+    checks += run(binary, [mutate], "allocator argument", std)
     for errors in ([], ["Unrelated"]):
         mutate = copy.deepcopy(allocator)
         mutate["types"][4]["errors"] = errors
-        checks += run(binary, [mutate], "error set admitting OutOfMemory")
+        checks += run(binary, [mutate], "error set admitting OutOfMemory", std)
     open_allocator = copy.deepcopy(allocator)
     open_allocator["types"][4]["any"] = True
-    checks += run(binary, [open_allocator])
+    checks += run(binary, [open_allocator], flags=std)
     for model in ("alloc", "alignedAlloc", "dupe"):
         allocation = copy.deepcopy(allocator)
         allocation["name"] = "allocation_" + model
@@ -318,9 +320,9 @@ def main():
             inst(2, "call", 3, [dict(inst=0), dict(inst=1)],
                  callee=dict(func=f"mem.Allocator.{model}__anon_1", noreturn=False)),
             inst(3, "ret", 6, [dict(inst=2)])]
-        checks += run(binary, [allocation])
+        checks += run(binary, [allocation], flags=std)
         allocation["types"][4]["errors"] = ["Unrelated"]
-        checks += run(binary, [allocation], "error set admitting OutOfMemory")
+        checks += run(binary, [allocation], "error set admitting OutOfMemory", std)
     # The existing qualified ret_ptr/ret_load example stays valid, while changing only
     # its declared return to u32 must fail before producing an ill-typed Gen.lean.
     golden = Path(__file__).resolve().parents[3] / "tests/golden/0.16.0/layout/air/layout.wordOf.json"
@@ -452,7 +454,7 @@ def main():
     checks += run(binary, [mutate], "duplicate type field name")
     mutate = copy.deepcopy(allocator)
     mutate["types"][3]["error"] = 1
-    checks += run(binary, [mutate], "not an error set")
+    checks += run(binary, [mutate], "not an error set", std)
     chain = copy.deepcopy(TARGET)
     chain["params"] = []
     chain["types"] = [dict(k="optional", child=n + 1) for n in range(257)] + [integer(), NORETURN]

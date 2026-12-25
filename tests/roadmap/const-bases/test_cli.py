@@ -54,7 +54,7 @@ def definition(text, name):
     return text[start:] if end < 0 else text[start:end]
 
 
-def translate(binary, documents, directory):
+def translate(binary, documents, directory, flags=()):
     air = directory / "air"
     air.mkdir()
     for name, document in documents.items():
@@ -63,7 +63,7 @@ def translate(binary, documents, directory):
     out.write_text("sentinel\n")
     # A legacy schema 1-11 file needs the explicit opt-in to its assumed profile.
     profile = ["--profile", "legacy-abi64-le"] if any(d.get("schema", 12) < 12 for d in documents.values()) else []
-    result = subprocess.run([str(binary), str(air), "-o", str(out), *profile, *ARGS], text=True,
+    result = subprocess.run([str(binary), str(air), "-o", str(out), *profile, *ARGS, *flags], text=True,
                             capture_output=True, check=False, timeout=60)
     return result, out
 
@@ -75,22 +75,28 @@ def accept(binary, documents):
         return out.read_text()
 
 
-def reject(binary, documents, marker, code="CONSTANT_FAILURE", cli=True):
+def reject(binary, documents, marker, code="CONSTANT_FAILURE", cli=True, flags=()):
     """CLI rejection (with `marker` unless `cli` is false: an earlier check may fail first);
     `--diagnostics-json` reports `marker` under `code`."""
     with tempfile.TemporaryDirectory(prefix="air2lean-const-bases-") as d:
-        result, out = translate(binary, documents, Path(d))
+        result, out = translate(binary, documents, Path(d), flags)
         assert result.returncode == 1, (marker, result.returncode, result.stderr)
         assert not cli or marker in result.stderr, (marker, result.stderr)
         assert out.read_text() == "sentinel\n", "a rejected input replaced the output"
         diagnostics = subprocess.run([str(binary), "--diagnostics-json", str(Path(d) / "air"),
-                                      "--allow-unqualified-build-mode"],
+                                      "--allow-unqualified-build-mode", *flags],
                                      text=True, capture_output=True, check=False, timeout=60)
         assert diagnostics.returncode == 1, diagnostics.stderr
         report = json.loads(diagnostics.stdout)
         hits = [e for e in report["diagnostics"] if marker in e["message"]]
         assert hits and all(e["code"] == code for e in hits), (marker, code, hits)
     return 1
+
+
+def integer_pointer(binary, documents, marker, code="CONSTANT_FAILURE"):
+    """`@ptrFromInt(0x1000)`: a pointer without a block, rejected under `--allocator-model std`."""
+    assert "(⟨none, 4096⟩ : Zig.Ptr)" in accept(binary, documents), marker
+    return 1 + reject(binary, documents, marker, code, flags=("--allocator-model", "std"))
 
 
 def program(edit=None, name=None):
@@ -143,15 +149,15 @@ def main():
         and "-- 1:" not in text, "a block was invented"
     checks += 1
 
-    # Unbacked: `@ptrFromInt(0x1000)` as a direct pointer, nested in a constant slice, and as
+    # `@ptrFromInt(0x1000)` as a direct pointer, nested in a constant slice, and as
     # the initial value of a global that a constant points into.
     def fixed(d):
         ret_value(d)["ptr"] = {"unsupported": "int", "off": 4096}
-    checks += reject(binary, program(fixed, "const_bases.resElemPtr.json"), UNBACKED.format("int"))
+    checks += integer_pointer(binary, program(fixed, "const_bases.resElemPtr.json"), UNBACKED.format("int"))
 
     def fixed_slice(d):
         ret_value(d)["slice_ptr"]["ptr"] = {"unsupported": "int", "off": 4096}
-    checks += reject(binary, program(fixed_slice, "const_bases.maybeSlice.json"), UNBACKED.format("int"))
+    checks += integer_pointer(binary, program(fixed_slice, "const_bases.maybeSlice.json"), UNBACKED.format("int"))
 
     def fixed_global(d):
         holder = len(d["types"])
@@ -161,8 +167,8 @@ def main():
                              "init": {"ty": 11, "ptr": {"unsupported": "int", "off": 4096}}})
         d["ret"] = holder
         d["body"][-1]["args"] = [{"ty": holder, "ptr": {"global": 1, "off": 0}}]
-    checks += reject(binary, program(fixed_global, "const_bases.resCodePtr.json"),
-                     "global const_bases.fixed: " + UNBACKED.format("int"), "GLOBAL_FAILURE")
+    checks += integer_pointer(binary, program(fixed_global, "const_bases.resCodePtr.json"),
+                              "global const_bases.fixed: " + UNBACKED.format("int"), "GLOBAL_FAILURE")
 
     # Comptime-only and exporter-unbacked bases stay explicit errors with their reason.
     for reason in ["comptime_alloc", "comptime_field", "arr_elem", "payload_unbacked"]:

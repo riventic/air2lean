@@ -187,7 +187,7 @@ STD-05, STD-08 and STD-09). `--io-model translated` turns every `Io.*` row off: 
 struct, an open interface with per-slot contracts ([interfaces.md](interfaces.md#stdio); the
 deletion plan of the rows is engine-ledger row `io-open-interface`).
 
-A handle type itself (`mem.Allocator` in the default allocator model, `Thread`, `Io`,
+A handle type itself (`mem.Allocator` under `--allocator-model std`, `Thread`, `Io`,
 `Io.Group`, `Io.Future(T)`) is one whole value in the model, without the native fields. A field
 of such a value (`a.ptr`, `io.vtable`, `g.state` of a copy, `f.result`, a literal
 `Allocator{ … }`) has no translation, so the
@@ -297,9 +297,10 @@ One name prefix per line. `scripts/check.sh` writes the AIR of every function wh
 
 ## Allocator model
 
-This section is the default `--allocator-model std`. Under `--allocator-model translated`
-the allocator rows below are inactive: `mem.Allocator` and the allocators are translated from
-their AIR down to `posix.mmap`/`munmap`/`mremap` ([allocator-model.md](allocator-model.md)).
+This section is `--allocator-model std`, which has to be asked for and will be deleted. In the
+default, `translated`, the allocator rows below are inactive: `mem.Allocator` and the allocators are
+translated from their AIR down to `posix.mmap`/`munmap`/`mremap`
+([allocator-model.md](allocator-model.md)).
 
 `std.mem.Allocator` is `Zig.Allocator` (a structure without fields; 16 bytes in memory). The model is one allocator, with its state in `Zig.Mem`. Its state has no race footprint: in concurrent code the allocator is assumed thread-safe (premise [ALC-10](premises.md#alc-10), carried by every concurrent theorem); a non-thread-safe allocator shared by unordered threads is outside the model.
 

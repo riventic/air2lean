@@ -22,8 +22,9 @@ Options:
                             (a std prefix in --filter also matches instances that only the
                             compiler's own panic and debug code uses)
   --float-semantics MODE    ieee (default) or compiler-rt; forwarded to air2lean
-  --allocator-model MODEL   std (default) or translated (docs/allocator-model.md; add the
-                            allocator's code to --filter); forwarded to air2lean
+  --allocator-model MODEL   translated (default; add the code of an allocator that the source
+                            calls to --filter) or std (docs/allocator-model.md); forwarded to
+                            air2lean if given
   --assume-no-lb            Accept relaxed load-then-store code (premise ORD-02); forwarded
   --overwrite               Replace an existing OUTPUT after a successful check (default)
   --no-clobber              Refuse to replace an existing OUTPUT, even one created concurrently
@@ -45,9 +46,9 @@ HELP
 }
 zig_version=${AIR2LEAN_ZIG_VERSION:-$(air2lean_default_zig_version "$repo_root")}
 zig_air=${AIR2LEAN_ZIG_AIR:-}
-input='' output='' namespace='' prefix='' filter='' float_semantics=ieee allocator_model=std closure=''
+input='' output='' namespace='' prefix='' filter='' float_semantics=ieee closure=''
 overwrite=--overwrite workflow_stage_timeout=${AIR2LEAN_STAGE_TIMEOUT:-3600}
-prefix_set=0 filter_set=0 positional_only=0 assume_no_lb=()
+prefix_set=0 filter_set=0 positional_only=0 assume_no_lb=() allocator_model=()
 while [ "$#" -gt 0 ]; do
   if [ "$positional_only" = 1 ]; then
     [ -z "$input" ] || { workflow_error "unexpected argument: $1"; exit 2; }
@@ -64,7 +65,7 @@ while [ "$#" -gt 0 ]; do
         -o) output=$2 ;; --namespace) namespace=$2 ;; --zig-version) zig_version=$2 ;;
         --zig-air) zig_air=$2 ;; --prefix) prefix=$2; prefix_set=1 ;;
         --filter) filter=$2; filter_set=1 ;; --float-semantics) float_semantics=$2 ;;
-        --allocator-model) allocator_model=$2 ;; --closure) closure=$2 ;;
+        --allocator-model) allocator_model=("$1" "$2") ;; --closure) closure=$2 ;;
         --timeout) workflow_stage_timeout=$2 ;;
       esac
       shift 2 ;;
@@ -79,9 +80,9 @@ case "$float_semantics" in
   ieee | compiler-rt) ;;
   *) workflow_error "invalid --float-semantics '$float_semantics'; choose ieee or compiler-rt"; exit 2 ;;
 esac
-case "$allocator_model" in
+case "${allocator_model[1]-translated}" in
   std | translated) ;;
-  *) workflow_error "invalid --allocator-model '$allocator_model'; choose std or translated"; exit 2 ;;
+  *) workflow_error "invalid --allocator-model '${allocator_model[1]}'; choose std or translated"; exit 2 ;;
 esac
 case "$workflow_stage_timeout" in
   '' | *[!0-9]*) workflow_error "invalid --timeout '$workflow_stage_timeout'; give whole seconds (0 disables)"; exit 2 ;;
@@ -172,7 +173,7 @@ fi
 printf '3/4 Translating AIR to Lean\n' >&2
 if ! workflow_run_stage "$repo_root/.lake/build/bin/air2lean" "$work/air" -o "$stage/Gen.lean" \
     --namespace "$namespace" --prefix "$prefix" --float-semantics "$float_semantics" \
-    --allocator-model "$allocator_model" ${assume_no_lb[@]+"${assume_no_lb[@]}"}; then
+    ${allocator_model[@]+"${allocator_model[@]}"} ${assume_no_lb[@]+"${assume_no_lb[@]}"}; then
   workflow_error 'translation failed; check the reported subset/model limitation; output was not changed'; exit 1
 fi
 [ -f "$stage/Gen.lean" ] || { workflow_error 'translator did not write fresh Lean output'; exit 1; }

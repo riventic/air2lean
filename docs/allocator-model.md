@@ -2,9 +2,11 @@
 
 `air2lean --allocator-model std|translated` (also `--allocator-model=…`, and in
 `--diagnostics-json` mode) selects how `std.mem.Allocator` is translated. The default is
-`std`: its output is byte-identical to a run without the flag.
+`translated`. `std`, the hand-written model, has to be asked for; it is deleted when its last user
+is gone ([below](#users-of-l4)). In the default mode a program that calls an allocator function whose
+AIR is not in the export is rejected (`has no AIR file and no model`).
 
-| | `std` (default) | `translated` |
+| | `std` | `translated` (default) |
 |---|---|---|
 | `std.mem.Allocator` | the model's `Zig.Allocator` (`Ty.allocator`, no fields) | the ordinary struct `{ptr: *anyopaque, vtable: *const VTable}` |
 | `mem.Allocator.alloc`/`free`/`create`/… | built-in `StdModels` rows ([std-models.md](std-models.md)) | translated from their AIR, like user code |
@@ -44,16 +46,16 @@ as a conflict with the built-in row. The definitions are the page-mapping model 
 ## What translated mode admits
 
 Each admission below is limited to `--allocator-model translated`; std mode keeps the
-original rejection.
+original rejection. The `-- air2lean-profile:` header of a module records `"allocator_model"` as
+`"translated"` or `"std"` when the flag was given. A header without the field is the default,
+`translated`: its trust base is OSM-01, not the allocator model.
 
 - **`@returnAddress()`** (`ret_addr`, marked unsupported by the exporter) is
   `Zig.returnAddress`: the next value of the explicit oracle `Mem.arbitrary` (query `k` gives
   `arbitrary[k]`, `0` past the end). A theorem over every initial memory therefore covers every
   sequence of return addresses. Allocators only pass the value along. The result must be a
   `usize`. The generated program-start memory of a program that reads the oracle takes its words as
-  a parameter ([generated-code.md](generated-code.md#globals)), and the
-  `-- air2lean-profile:` header of a translated module records `"allocator_model":"translated"`
-  (its trust base is OSM-01, not the allocator model).
+  a parameter ([generated-code.md](generated-code.md#globals)).
 - **Integer pointer constants** (`@ptrFromInt(c)` at comptime, the exporter's
   `{"unsupported": "int", "off": c}`): a pointer without a block, `⟨none, c⟩`, so every access
   through it is `.illegal`. This is the zero-length allocation sentinel of
@@ -166,9 +168,9 @@ Steps, one PR each, in this order:
    ALC-09, "the caller's allocator behaves as the std model"); `FAllocSpec.toLegacy`, which gave
    the legacy-logic wrappers, left with the legacy layer (`ZigLean/Sep/Alloc/AllocSpec.lean`,
    "No embedding of the legacy logic"). Re-prove the std-mode allocation corpora (`Proofs/Lists`,
-   `Proofs/Slices`, sentinel and realloc fixtures) in translated mode against it, and make
-   `--allocator-model translated` the default for every Zig version whose `posix.zig` is
-   reviewed (0.16.0 and 0.17.1).
+   `Proofs/Slices`, sentinel and realloc fixtures) in translated mode against it.
+   `--allocator-model translated` is the default for every Zig version: `posix.zig` is reviewed
+   for all four (done with G2).
 4. **Remap and realloc behaviour from code** (L3). With step 3, `resize`/`remap`/`realloc`
    behaviour comes from the translated allocator (`PageAllocator`'s `mremap`, the fixed buffer's
    last-allocation growth), so delete `AllocPolicy.byteRemap`, `ByteRemapMode`, the byte remap
@@ -205,18 +207,15 @@ file that names an L4 definition. A group leaves L4 as one PR.
 | Group | Users | Translated replacement |
 |---|---|---|
 | G1 claims about code that calls the std allocator | `tests/roadmap/try-pointers/lifetimes`: `freeOnError`, `readDangling`. `tests/roadmap/enc-exactness`: `allocatorWord`. `tests/roadmap/pointer-width`: `zeros` | done, for the four versions. `HeapUnion.lean` (every allocator) and `HeapPage.lean` (the translated `PageAllocator`; no triple of `readDangling` holds for every allocator). `Model.lean`. `Proofs.lean` (`zeros_overflow_*` for every allocator, wasm32 and x86_64; the open vtable is translated at 32 bits) |
-| G2 programs with the type only (`Thread.SpawnConfig.allocator`, `Io.Threaded.allocator`): no allocator call | `Proofs/{Atomics,Threads,Threadsync,Sync}` with their goldens and other versions, `Proofs/Errtrace`. `tests/roadmap`: `address-reuse` (Host), `callbacks` (Async), `cond-cancel`, `cond-timed`, `cond-timeout`, `detached-threads`, `event-reuse`, `event-timed`, `io-clock`, `io-open` (IoFutex), `lang-long-tail` (TlsPointers), `sc-order` (StoreBuffer), `two-locks`, and `spawn-failure`, `thread-locals`, `thread-tuples` | translation only: the bodies are the same in both modes, one structure field changes its type. `Clock.elapsedThreaded_spec` of `io-clock` (0.16.0, 0.17.1) lists ALC-09 for that field alone: these are the last two theorems that list it. The 0.16.0 exports of the last three lack the vtable's type (export them again) |
+| G2 programs with the type only (`Thread.SpawnConfig.allocator`, `Io.Threaded.allocator`): no allocator call | `Proofs/{Atomics,Threads,Threadsync,Sync}` with their goldens and other versions, and the certificates of nine example programs. `tests/roadmap`: `address-reuse` (Host), `callbacks` (Async), `cond-cancel`, `cond-late`, `cond-timed`, `cond-timeout`, `detached-threads`, `env-boundaries` (`EnvThr*`), `error-tracing`, `event-reuse`, `event-timed`, `io-clock`, `io-open` (IoFutex), `lang-long-tail` (TlsPointers), `sc-order` (StoreBuffer), `spawn-failure`, `thread-locals`, `thread-tuples`, `two-locks` | done: `translated` is the default mode. The bodies are the same in both modes and one structure field changes its type; in `error-tracing` the return address comes from the oracle instead of being undefined bytes. No theorem lists ALC-09 any more |
 | G3 the lists example in std mode | `Proofs/Lists/Gen.lean`, `Proofs/Lists/Gen/`, `tests/golden/*/lists`, `tests/diff/Diff.lean`, `allocation-policy/Oracle.lean` | done, for the three versions of the example. `Proofs/Lists/Gen` is the open translation of every function of the example, and the lists differential runs it over the translated `TestAllocator` ([allocation-policy.md](allocation-policy.md#native-differential)) |
 | G4a programs over the std allocator | the hand-written client `Proofs/Atomics/PtrPublish.lean` with `pointer-atomics/Mutants.lean` | done for `byte-sentinel` and `sentinel-realloc`: `sentinel-realloc/source.zig` is proved for every allocator (`Interfaces.SentinelSpec`), and the native observations of both run over the translated `TestAllocator` (`tests/diff/TestAllocator.lean`), for the four versions. Done for `big-endian`'s `heapWord` (`heap_word.zig`, the four versions, s390x, mips64 and x86_64): the open translation is proved for every allocator on x86_64 (`BigEndian.HeapWord.<V>.heapWord_spec`), and on all three targets the program over the translated `FixedBufferAllocator` (`heap_word_run.zig`) gives the native lines. No theorem is stated over the two big-endian translations, because ORD-06 covers no memory model of theirs. Missing: `PtrPublish` over the allocator contract. `scripts/mutate.sh` and `scripts/review-checks.sh` have no allocator case of the model left |
 | G4b tests of the model itself | `byte-sentinel/{Check,Pipeline}.lean` and its `mutations.py`, `sentinel-realloc/{Check,Pipeline}.lean`, the fresh 0.16.0 export of both programs in their `check.sh` (the rows that `Emit.lean` picks), `opaque-pointers` (`handle_fields.zig` in std mode), `pointer-width/reject.zig` (`copyOf`: `Allocator.dupe` at 32 bits), `enc-exactness/EncExactness/Rows.lean` (the four allocator rows), `models/StdModels.lean`, `architecture-audit/models/Runner.lean`, `address-reuse/Check.lean` (`stdReuse`) and `Schedules.lean` (`heap`), `tests/review/Memory.lean` | none: they go with the model in G5 |
 | G5 the definitions | `ZigLean/Mem/{Alloc,AllocLemmas,Width,WidthLemmas}.lean`, `Emit.lean`'s allocator calls, the `mem.Allocator.*` rows, `--allocator-model std` and the certificates' mode argument, ALC-01, ALC-02, ALC-04, ALC-09 | deleted last |
 
-`std` stays the default mode until G2 to G4 are done. The mode is part of what a module records
-(`"allocator_model":"translated"` in its header), and at base 825900795 the 633 checked modules
-that name no mode behave as follows under `--allocator-model translated`: 513 keep their body, 71
-change the allocator's type in a structure, and the rest are rejected, 25 of them because of the
-mode: a `mem.Allocator` function without its AIR (G1, G3) or the vtable's type missing in an old
-export (G2). A default per version (0.16.0 and 0.17.1) would reject or change G2 to G4 at once.
+Only the tests of the model and of its rejections ask for `std` (G4b, and the `test_cli.py` of
+the rules that differ between the modes). They go with their group. The certificates
+(`AirCert.lean`) are stated for the mode of their program, now `AllocatorModel.translated`.
 
 Each step regenerates the premise index, coverage and the theorem inventory, and records the
 removed CI steps and the translated replacements in the register.

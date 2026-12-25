@@ -5856,6 +5856,14 @@ def parseAllocatorModel (value : String) : Except String AllocatorModel :=
   | "translated" => .ok .translated
   | _ => .error "invalid --allocator-model (expected std or translated)"
 
+/-- The mode without `--allocator-model`. -/
+def AllocatorModel.default : AllocatorModel := .translated
+
+/-- The spelling that `parseAllocatorModel` reads. -/
+def AllocatorModel.name : AllocatorModel → String
+  | .std => "std"
+  | .translated => "translated"
+
 /-- `--allocator-model=V` is the same flag as `--allocator-model V`, and `--io-model=V` the
 same as `--io-model V`. -/
 def splitModelFlags (args : List String) : List String :=

@@ -5392,10 +5392,13 @@ def nameBytes (s : String) : String :=
 /-- A function of the program reads the oracle of arbitrary words (`Mem.arbitrary`), so its `mem0`
 takes them as a parameter (`emitMem0`): `@returnAddress()` (`Zig.returnAddress`), an environment
 read of inline assembly (`Zig.Asm.envWord`, ASM-05) that is not a device event, or an `undefined`
-pointer operand (`Zig.undefPtr`). -/
+pointer operand (`Zig.undefPtr`). A store of a value that is wholly `undefined` reads no word: it
+writes undefined bytes (`Zig.storeUndef`), or a filler that no read observes. -/
 def readsOracle (funcs : Array Func) (device : Option DeviceContract := none) : Bool :=
   funcs.any fun f => f.allInsts.any fun i =>
-    f.readsUndefPtr i.op ||
+    (match i.op with
+      | .store ptr (.undef _) => ptr.hasUndefExcept (!f.admitsUndefPtr ·)
+      | op => f.readsUndefPtr op) ||
     match i.op with
     | .retAddr | .libm .. => true
     | .asm .. => i.op.isEnvReadAsm f.dialect.arch &&

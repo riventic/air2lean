@@ -61,9 +61,9 @@ ownership to the eager path.
 
 ## Checked proofs over translated clients
 
-`tests/roadmap/spawn-failure/air/0.16.0` retains the fresh Zig 0.16.0 AIR of
-`spawn_failure.zig` from a passed `--full` qualification; `air/provenance.json` binds it to the
-source and file hashes. `SpawnFailure/Gen.lean` is its `--spawn-policy fallible` translation. The
+`tests/roadmap/spawn-failure/air/0.16.0` retains fresh Zig 0.16.0 AIR of
+`spawn_failure.zig`; `air/provenance.json` binds it to the source and file hashes.
+`SpawnFailure/Gen.lean` is its `--spawn-policy fallible` translation. The
 synthetic gate retranslates the AIR, requires the checked body, and kernel-checks the proofs; the
 0.16.0 `--full` gate also requires fresh AIR to translate to the same body.
 

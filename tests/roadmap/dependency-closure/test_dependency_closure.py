@@ -82,15 +82,22 @@ class ClassTests(unittest.TestCase):
 
     def test_model_boundaries(self):
         extern = {'name': 'proj.device', 'ty': U32, 'const': False, 'threadlocal': False, 'extern': True}
-        result = run([air('proj.root', [call(1, 'mem.Allocator.create__anon_3'), call(2, 'ext.hash'),
+        result = run([air('proj.root', [call(1, 'Thread.spawn__anon_3'), call(2, 'ext.hash'),
                                         call(3, "debug.FullPanic((function 'defaultPanic')).outOfBounds", True),
                                         {'id': 4, 'tag': 'load', 'ty': U32, 'args': [{'ty': FN_PTR, 'ptr': {'global': 0, 'off': 0}}]}],
                           [extern])], ['proj.root'], registry=['ext.hash'])
         self.assertEqual(result['status'], 'closed')
         self.assertEqual(sorted((b['name'], b['kind']) for b in result['model_boundaries']), [
+            ('Thread.spawn__anon_3', 'std_model'),
             ("debug.FullPanic((function 'defaultPanic')).outOfBounds", 'panic_handler'),
-            ('ext.hash', 'registry_binding'), ('mem.Allocator.create__anon_3', 'std_model'),
-            ('proj.device', 'extern_initial_state')])
+            ('ext.hash', 'registry_binding'), ('proj.device', 'extern_initial_state')])
+
+    def test_allocator_calls_need_their_code(self):
+        # The translator's default allocator mode: `mem.Allocator.*` is code, the mapping syscalls are rows.
+        result = run([air('proj.root', [call(1, 'mem.Allocator.create__anon_3'), call(2, 'posix.mmap')])], ['proj.root'])
+        self.assertEqual(result['status'], 'incomplete')
+        self.assertEqual(node(result, 'mem.Allocator.create__anon_3')['class'], 'missing')
+        self.assertEqual([(b['name'], b['kind']) for b in result['model_boundaries']], [('posix.mmap', 'std_model')])
 
     def test_qualified_indirect_targets(self):
         indirect = {'id': 5, 'tag': 'call', 'ty': U32, 'callee': {'inst': 0}, 'args': []}
@@ -137,7 +144,7 @@ class ClassTests(unittest.TestCase):
         local = {'name': 'proj.local', 'ty': U32, 'const': False, 'threadlocal': True, 'extern': False,
                  'init': {'ty': U32, 'val': '0'}}
         body = [{'id': 7, 'tag': 'add', 'ty': U32, 'args': [{'inst': 0}, {'inst': 0}]}, indirect, not_fn,
-                call(1, 'Io.futexWaitTimeout'), call(2, 'process.exit', True), call(3, 'mem.Allocator.allocSentinel__anon_4'),
+                call(1, 'Io.futexWaitTimeout'), call(2, 'process.exit', True), call(3, 'Io.Group.async__anon_4'),
                 {'id': 8, 'tag': 'load', 'ty': U32, 'args': [{'ty': FN_PTR, 'ptr': {'global': 0, 'off': 0}}]},
                 {'id': 9, 'tag': 'load', 'ty': U32, 'args': [{'ty': FN_PTR, 'ptr': {'global': 1, 'off': 0}}]}]
         result = run([air('proj.root', body, [tls, local], '0.15.2')], ['proj.root'], '0.15.2')
@@ -145,7 +152,7 @@ class ClassTests(unittest.TestCase):
         self.assertEqual(kinds, [('non_function_pointer_callee', None, 6),
             ('rejected_std_model', 'Io.futexWaitTimeout', None),
             ('runtime_function_pointer', 'fn (u32) u32', 5),
-            ('std_model_not_qualified', 'mem.Allocator.allocSentinel__anon_4', None),
+            ('std_model_not_qualified', 'Io.Group.async__anon_4', None),
             ('threadlocal_global', 'proj.tls', None),
             ('unmodelled_noreturn_callee', 'process.exit', 2)])
         # C02: defined thread-local storage is embedded like any other global.
@@ -154,9 +161,9 @@ class ClassTests(unittest.TestCase):
         self.assertEqual(result['status'], 'incomplete')
 
     def test_absent_root_and_model_conflict_and_collisions(self):
-        result = run([air('mem.Allocator.create__anon_1', [])], ['proj.root', 'mem.Allocator.create__anon_1'])
+        result = run([air('Thread.spawn__anon_1', [])], ['proj.root', 'Thread.spawn__anon_1'])
         self.assertEqual(node(result, 'proj.root')['class'], 'missing')
-        self.assertEqual(node(result, 'mem.Allocator.create__anon_1')['kind'], 'std_model_air_conflict')
+        self.assertEqual(node(result, 'Thread.spawn__anon_1')['kind'], 'std_model_air_conflict')
         prefixes, collisions = closure.filter_prefixes(['proj.a'], ['mem.'], closure.std_models())
         self.assertEqual(prefixes, ['mem.', 'proj.a'])
         self.assertIn('mem.', collisions)

@@ -284,7 +284,7 @@ there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/A
 `ZigLean/Sep/Core/StartSize.lean` (`tests/roadmap/io-threaded/IoThreaded/Client.lean`).
 
 **The oracle.** A program with a function that reads an arbitrary word of the oracle
-`Mem.arbitrary` (`@returnAddress()` and an `undefined` pointer under `--allocator-model translated`,
+`Mem.arbitrary` (`@returnAddress()` and an `undefined` pointer, except under `--allocator-model std`,
 an environment read of inline assembly, ASM-05, and a transcendental call,
 [floats.md](floats.md#transcendental-functions)) gets the words as `mem0`'s last parameter:
 `def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem`. The parameter has no

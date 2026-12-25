@@ -127,6 +127,21 @@ structure Box where
 instance : Zig.Enc Box :=
   Zig.Enc.record 24 4 (fun (v : Box) => (v.m, v.c, v.ready, v.done, v.v)) (fun t => ({ m := t.1, c := t.2.1, ready := t.2.2.1, done := t.2.2.2.1, v := t.2.2.2.2 } : Box)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Thread_Mutex)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (Thread_Condition)) (Zig.Enc.Parts.cons 20 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 12 (inferInstance : Zig.Enc (Thread_ResetEvent)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (BitVec 32)))))))
 
+structure mem_Allocator_VTable where
+  alloc : Zig.Ptr
+  resize : Zig.Ptr
+  remap : Zig.Ptr
+  free : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc mem_Allocator_VTable :=
+  Zig.Enc.record 32 8 (fun (v : mem_Allocator_VTable) => (v.alloc, v.resize, v.remap, v.free)) (fun t => ({ alloc := t.1, resize := t.2.1, remap := t.2.2.1, free := t.2.2.2 } : mem_Allocator_VTable)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Zig.Ptr))))))
+
+structure mem_Allocator where
+  ptr : Zig.Ptr
+  vtable : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
 inductive math_Order where
   | gt
   | lt
@@ -371,7 +386,7 @@ instance : Zig.Packed c_clockid_t__enum_1 32 where
 
 structure Thread_SpawnConfig where
   stack_size : BitVec 64
-  allocator : Option (Zig.Allocator)
+  allocator : Option (mem_Allocator)
   deriving Repr, Inhabited, DecidableEq
 
 structure Thread_Futex_Deadline where
