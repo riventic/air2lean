@@ -93,13 +93,14 @@ pub const Counter = struct {
 };
 
 /// Only forwards: it refuses a request above `largest`, and none of its words ever changes.
+/// The translator renames its field `id`, a name of the runtime.
 pub const Forward = struct {
     largest: usize,
     child: Allocator,
-    owner: u32,
+    id: u32,
 
     pub fn init(child: Allocator, largest: usize) Forward {
-        return .{ .largest = largest, .child = child, .owner = 5 };
+        return .{ .largest = largest, .child = child, .id = 5 };
     }
 
     pub fn allocator(self: *Forward) Allocator {
@@ -161,6 +162,33 @@ pub const Peak = struct {
         self.used -= memory.len;
     }
 };
+
+/// The translator renames `id` to the name that `Shadow`'s field has, so the generator cannot tell the two
+/// structs apart by their fields and gives `Twin` no state.
+pub const Twin = struct {
+    child: Allocator,
+    id: u32,
+
+    pub fn allocator(self: *Twin) Allocator {
+        return self.child;
+    }
+};
+
+pub const Shadow = struct {
+    child: Allocator,
+    id_air2lean1: u32,
+
+    fn sameChild(self: *const Shadow, twin: *Twin) bool {
+        return self.child.ptr == twin.allocator().ptr and self.id_air2lean1 == twin.id;
+    }
+};
+
+pub export fn wrappers_twins(id: u32) bool {
+    var fba = FixedBufferAllocator.init(&buffer);
+    var twin: Twin = .{ .child = fba.allocator(), .id = id };
+    const shadow: Shadow = .{ .child = fba.allocator(), .id_air2lean1 = id };
+    return shadow.sameChild(&twin);
+}
 
 /// Four bytes, grown to eight in place or by a new block, and everything given back on every path.
 fn client(a: Allocator, v: u8) Allocator.Error!u32 {

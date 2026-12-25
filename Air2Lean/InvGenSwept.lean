@@ -29,7 +29,7 @@ namespace Air2Lean.InvGen
 
 namespace Swept
 
-open Offer (Run norm show' mentions)
+open Offer (Run norm show' mentions conjuncts)
 
 /-- The largest number of paths of an iteration that the family reads. -/
 def maxPaths : Nat := 64
@@ -49,12 +49,6 @@ partial def unfoldTop (e : Expr) : MetaM Expr := do
     let some e' ← unfoldDefinition? e' | return none
     go e' (fuel - 1)
   return (← go e 8).getD e
-
-/-- The conjuncts of the proposition `φ`. -/
-partial def conjuncts (φ : Expr) : Array Expr :=
-  match φ.and? with
-  | some (a, b) => conjuncts a ++ conjuncts b
-  | none => #[φ]
 
 /-- `a = b` cannot hold: two constructors differ. -/
 partial def clash (a b : Expr) : MetaM Bool := do

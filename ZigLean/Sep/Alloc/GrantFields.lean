@@ -350,6 +350,28 @@ end Enc.Parts
 
 /-! ## The grant of a struct -/
 
+/-- The log2 of a type's alignment: the `k` of a grant for one `T` (`create(T)`), as the allocator's
+contracts state an alignment (`2 ^ k`). A statement about the memory of a `T` names `Enc.size T` and
+`Enc.log2Align T`, so that a retranslation with another layout changes no specification; `fsym`
+evaluates both (`reduceEncSize`, `reduceEncLog2Align`). -/
+def Enc.log2Align (T : Type) [Enc T] : Nat := (Enc.align T).log2
+
+open Lean Meta Simp in
+/-- `Enc.log2Align T` of a closed type, as a literal (as `reduceEncSize` for its size). -/
+dsimproc [fsym_arith] reduceEncLog2Align (Enc.log2Align _) := fun e => do
+  unless e.isAppOfArity ``Enc.log2Align 2 && !e.hasFVar && !e.hasMVar do return .continue
+  let a ← whnfD (mkApp2 (mkConst ``Enc.align) (e.getArg! 0) (e.getArg! 1))
+  let some a := a.nat? <|> a.rawNatLit? | return .continue
+  return .done (mkNatLit a.log2)
+
+/-! The default of a field that a specification does not name (a struct value `{ rest with … }` at
+`rest := default`), as the constant that a program writes there. A field of a struct or enum type
+reduces to these by its derived `Inhabited` instance. -/
+
+@[fsym_arith] theorem default_bitVec {w : Nat} : (default : BitVec w) = 0#w := rfl
+
+attribute [fsym_arith] Bool.default_bool Option.default_eq_none
+
 /-- What a struct type gives for its grants at alignment `2 ^ k` to be its fields and the rest
 (`FAllocInv.fieldsRest`): facts on the offsets that the translation wrote. -/
 structure Enc.IsRecord.Fits (T : Type) [Enc T] [r : Enc.IsRecord T] (k : Nat) : Prop where

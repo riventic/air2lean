@@ -1,12 +1,14 @@
+import ZigLean.Env.Linux
+import ZigLean.Sep.Fsym.AutoAll
 import ZigLean.Sep.Core.Init
-import ZigLean.Sep.Os.EnvHost
-import ZigLean.Sep.Mem.Parts
 
 /-!
 # E03: the requests of a read or a write loop
 
 What the proofs about translated std I/O say of the host after a loop of requests on one handle,
-stated once for every Zig version and target: `Wrote`/`Failed` for a loop of writes, `Got` for a loop
+stated once for every Zig version and target: `HostWrote` (by `Wrote` and `Failed`) for writes, whose
+laws are the `@[fsym]` rules that the contracts and the generated invariants of `writeAll` need
+(`EnvStd15/StdWriteSpec.lean`, `docs/invariant-synthesis.md`, the offer family), and `Got` for a loop
 of reads, with one lemma per answer of the host. The proofs of each translation (`FileClose/`,
 `ReadClose/`) import this module; `check.sh` compiles it.
 -/
@@ -19,7 +21,7 @@ open Zig Zig.Env Zig.Env.Linux Zig.FAssn
 The Zig error of each modelled error in the switch of `posix.write` and of `posix.read` (an error
 that the switch does not list is `error.Unexpected`): the same in every supported version. -/
 
-def writeErrName : IoError → ErrName
+@[fsym_arith] def writeErrName : IoError → ErrName
   | .wouldBlock => "WouldBlock"
   | .brokenPipe => "BrokenPipe"
   | .noSpaceLeft => "NoSpaceLeft"
@@ -84,52 +86,98 @@ structure Failed (H0 H : Host) (h : Handle) (out : List UInt8) (e : IoError) : P
   isOpen : ∀ h', H.ops.isOpen H.env h' = H0.ops.isOpen H0.env h'
   log : ∃ pre, H.log = H0.log ++ (pre ++ [.failed h e]) ∧ OnlyWrites h pre ∧ written pre = out
 
-theorem Wrote.refl (H : Host) (h : Handle) {out : List UInt8} (hout : out = []) :
-    Wrote H H h out :=
-  ⟨fun _ => rfl, [], by simp, fun _ hev => by simp at hev, by simp [hout, written]⟩
+theorem Wrote.none (H : Host) (h : Handle) : Wrote H H h [] :=
+  ⟨fun _ => rfl, [], by simp, fun _ hev => by simp at hev, rfl⟩
 
-/-- A write that accepted `n` bytes from `p` on: the index moves to `j = i + n`. -/
-theorem Wrote.step {H0 H : Host} {errs : List IoError} {h : Handle} {buf : List UInt8}
-    {p q : Ptr} {i j c n : Nat} (hw : Wrote H0 H h (buf.take i)) (hc : Contract H.ops errs)
-    (ho : H.ops.isOpen H.env h = true) (hr : (H.ops.write H.env h (offered buf q p c)).1 = .ok n)
-    (hp : (p.off - q.off).toNat = i) (hn : n ≤ c) (hj : j = i + n) :
-    Wrote H0 (H.afterWrite h (offered buf q p c)).2 h (buf.take j) := by
-  obtain ⟨hopen, evs, hlog, honly, hwr⟩ := hw
-  refine ⟨fun h' => ?_, evs ++ [.wrote h ((offered buf q p c).take n)], ?_, honly.append ?_, ?_⟩
-  · simp only [Host.afterWrite_ops]
-    rw [Host.afterWrite_isOpen hc ho, hopen]
-  · rw [Host.afterWrite_log_ok hr, hlog, List.append_assoc]
-  · intro ev hev
-    simp only [List.mem_singleton] at hev
-    exact ⟨_, hev⟩
-  · rw [written_append, hwr, hj, List.take_add]
-    simp [written, Env.offered, hp, List.take_take, Nat.min_eq_left hn]
+theorem Wrote.append {H0 H1 H2 : Host} {h : Handle} {a b : List UInt8} (h1 : Wrote H0 H1 h a)
+    (h2 : Wrote H1 H2 h b) : Wrote H0 H2 h (a ++ b) := by
+  obtain ⟨hopen, evs, hlog, honly, hwr⟩ := h1
+  obtain ⟨hopen', evs', hlog', honly', hwr'⟩ := h2
+  exact ⟨fun h' => (hopen' h').trans (hopen h'), evs ++ evs', by rw [hlog', hlog, List.append_assoc],
+    honly.append honly', by rw [written_append, hwr, hwr']⟩
 
-/-- A write that failed with `e`. -/
-theorem Wrote.fail {H0 H : Host} {errs : List IoError} {h : Handle} {out b : List UInt8}
-    {e : IoError} (hw : Wrote H0 H h out) (hc : Contract H.ops errs)
-    (ho : H.ops.isOpen H.env h = true) (hr : (H.ops.write H.env h b).1 = .error e) :
-    e ∈ errs ∧ Failed H0 (H.afterWrite h b).2 h out e := by
-  obtain ⟨hopen, evs, hlog, honly, hwr⟩ := hw
-  refine ⟨hc.writeError H.env h b e _ ho (by rw [← hr]), fun h' => ?_, evs, ?_, honly, hwr⟩
-  · simp only [Host.afterWrite_ops]
-    rw [Host.afterWrite_isOpen hc ho, hopen]
-  · rw [Host.afterWrite_log_err hr, hlog, List.append_assoc]
+theorem Wrote.failed {H0 H1 H2 : Host} {h : Handle} {a b : List UInt8} {e : IoError} (h1 : Wrote H0 H1 h a)
+    (h2 : Failed H1 H2 h b e) : Failed H0 H2 h (a ++ b) e := by
+  obtain ⟨hopen, evs, hlog, honly, hwr⟩ := h1
+  obtain ⟨hopen', evs', hlog', honly', hwr'⟩ := h2
+  exact ⟨fun h' => (hopen' h').trans (hopen h'), evs ++ evs', by simp [hlog', hlog],
+    honly.append honly', by rw [written_append, hwr, hwr']⟩
 
-/-- The first error after `i < buf.length` accepted bytes, in `writeAll`'s exit form. -/
-theorem Wrote.failPost {H0 H : Host} {errs : List IoError} {h : Handle} {buf b : List UInt8}
-    {i : Nat} {e : IoError} (hw : Wrote H0 H h (buf.take i)) (hc : Contract H.ops errs)
-    (ho : H.ops.isOpen H.env h = true) (hr : (H.ops.write H.env h b).1 = .error e)
-    (hi : i < buf.length) :
-    ∃ e' i', writeErrName e = writeErrName e' ∧ e' ∈ errs ∧ i' < buf.length ∧
-      Failed H0 (H.afterWrite h b).2 h (buf.take i') e' :=
-  have hf := hw.fail hc ho hr
-  ⟨e, i, rfl, hf.1, hi, hf.2⟩
+/-- What writes that were offered the bytes `xs` made of the host `H`: with the result `n`, the first `n` bytes
+are accepted; with an error of `errs`, a proper prefix, then the write that failed. The relation composes:
+writes that took `i` bytes, then one that is offered the rest. -/
+inductive HostWrote (errs : List IoError) (h : Handle) (H H' : Host) (xs : List UInt8) :
+    Except ErrName (BitVec 64) → Prop
+  | ok {n : BitVec 64} (ops : H'.ops = H.ops) (le : n.toNat ≤ xs.length) (wrote : Wrote H H' h (xs.take n.toNat)) :
+      HostWrote errs h H H' xs (.ok n)
+  | error {e : IoError} {i : Nat} (ops : H'.ops = H.ops) (mem : e ∈ errs) (lt : i < xs.length)
+      (failed : Failed H H' h (xs.take i) e) : HostWrote errs h H H' xs (.error (writeErrName e))
 
-theorem Wrote.of_take {H0 H : Host} {h : Handle} {buf : List UInt8} {i : Nat}
-    (hw : Wrote H0 H h (buf.take i)) (hi : buf.length ≤ i) : Wrote H0 H h buf := by
-  rwa [List.take_of_length_le hi] at hw
+/-- The host `H` meets ENV-01's contract, and the handle `h` is open. -/
+@[fsym_atom] def openHost (errs : List IoError) (h : Handle) (H : Host) : FAssn :=
+  ⟪Contract H.ops errs ∧ H.ops.isOpen H.env h = true⟫ ⋆ hostOwn H
 
+namespace HostWrote
+
+variable {errs : List IoError} {h : Handle} {H H₁ H₂ : Host} {xs : List UInt8} {i j n : BitVec 64} {en : ErrName}
+
+@[fsym] theorem start (hj : j.toNat = 0) : HostWrote errs h H H xs (.ok j) :=
+  .ok rfl (by omega) (by simpa [hj] using Wrote.none H h)
+
+@[fsym] theorem next (h₁ : HostWrote errs h H H₁ xs (.ok i)) (h₂ : HostWrote errs h H₁ H₂ (xs.drop i.toNat) (.ok n))
+    (hj : j.toNat = i.toNat + n.toNat) : HostWrote errs h H H₂ xs (.ok j) := by
+  obtain ⟨o₁, l₁, w₁⟩ := h₁
+  obtain ⟨o₂, l₂, w₂⟩ := h₂
+  simp at l₂
+  exact .ok (o₂.trans o₁) (by omega) (by rw [hj, List.take_add]; exact w₁.append w₂)
+
+@[fsym] theorem fails (h₁ : HostWrote errs h H H₁ xs (.ok i))
+    (h₂ : HostWrote errs h H₁ H₂ (xs.drop i.toNat) (.error en)) : HostWrote errs h H H₂ xs (.error en) := by
+  obtain ⟨o₁, l₁, w₁⟩ := h₁
+  obtain _ | @⟨_, k, o₂, m, l₂, f⟩ := h₂
+  simp at l₂
+  exact .error (o₂.trans o₁) m (i := i.toNat + k) (by omega) (by rw [List.take_add]; exact w₁.failed f)
+
+/-- One write of the host that accepted `n` of the `c` offered bytes. -/
+@[fsym] theorem one {q : Ptr} {c : Nat} (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true)
+    (hr : (H.ops.write H.env h (offered xs q q c)).1 = .ok n.toNat) (hn : n.toNat ≤ c) (hl : c ≤ xs.length) :
+    HostWrote errs h H (H.afterWrite h (offered xs q q c)).2 xs (.ok n) := by
+  refine .ok (by simp) (by omega) ⟨fun h' => ?_, [.wrote h ((offered xs q q c).take n.toNat)],
+    Host.afterWrite_log_ok hr, fun ev hev => ⟨_, List.mem_singleton.mp hev⟩, ?_⟩
+  · rw [Host.afterWrite_ops, Host.afterWrite_isOpen hc ho]
+  · simp [written, Env.offered, List.take_take, Nat.min_eq_left hn]
+
+/-- One write of the host that failed. -/
+@[fsym] theorem oneFails {q : Ptr} {c : Nat} {e : IoError} (hc : Contract H.ops errs)
+    (ho : H.ops.isOpen H.env h = true) (hr : (H.ops.write H.env h (offered xs q q c)).1 = .error e)
+    (hl : 0 < xs.length) (hen : writeErrName e = en) :
+    HostWrote errs h H (H.afterWrite h (offered xs q q c)).2 xs (.error en) :=
+  hen ▸ .error (by simp) (hc.writeError H.env h _ e _ ho (by rw [← hr])) hl
+    ⟨fun h' => by rw [Host.afterWrite_ops, Host.afterWrite_isOpen hc ho], [], by rw [Host.afterWrite_log_err hr]; simp,
+      fun _ hev => by simp at hev, by simp [written]⟩
+
+end HostWrote
+
+/-- What `writeAll` made of the host: every byte accepted, or the first error after a proper prefix. -/
+inductive HostWroteAll (errs : List IoError) (h : Handle) (H H' : Host) (xs : List UInt8) : Except ErrName Unit → Prop
+  | ok (ops : H'.ops = H.ops) (wrote : Wrote H H' h xs) : HostWroteAll errs h H H' xs (.ok ())
+  | error {e : IoError} {i : Nat} (ops : H'.ops = H.ops) (mem : e ∈ errs) (lt : i < xs.length)
+      (failed : Failed H H' h (xs.take i) e) : HostWroteAll errs h H H' xs (.error (writeErrName e))
+
+@[fsym] theorem HostWroteAll.whole {errs : List IoError} {h : Handle} {H H' : Host} {xs : List UInt8} {n : BitVec 64}
+    (hw : HostWrote errs h H H' xs (.ok n)) (hn : n.toNat = xs.length) : HostWroteAll errs h H H' xs (.ok ()) := by
+  obtain ⟨o, _, w⟩ := hw
+  exact .ok o (by rwa [hn, List.take_length] at w)
+
+@[fsym] theorem HostWroteAll.fails {errs : List IoError} {h : Handle} {H H' : Host} {xs : List UInt8} {en : ErrName}
+    (hw : HostWrote errs h H H' xs (.error en)) : HostWroteAll errs h H H' xs (.error en) := by
+  obtain _ | ⟨o, m, l, f⟩ := hw
+  exact .error o m l f
+
+@[fsym] theorem contract_afterWrite {H : Host} {errs : List IoError} {h : Handle} {b : List UInt8}
+    (hc : Contract H.ops errs) : Contract (H.afterWrite h b).2.ops errs := by rwa [Host.afterWrite_ops]
+
+/-- A write keeps the open handle. -/
 theorem isOpen_afterWrite {H : Host} {errs : List IoError} {h : Handle} {b : List UInt8}
     (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true) :
     (H.afterWrite h b).2.ops.isOpen (H.afterWrite h b).2.env h = true := by

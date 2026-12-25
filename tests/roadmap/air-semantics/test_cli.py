@@ -311,7 +311,7 @@ def check_bound_rewrites(binary, work):
         stem = f'{ex}-{version}'
         out, cert, trace = work / f'{stem}.lean', work / f'{stem}.cert.lean', work / f'{stem}.json'
         result = subprocess.run([str(binary), str(ROOT / 'tests/golden' / version / ex / 'air'), '-o', str(out),
-                                 '--namespace', 'X', '--air-certificate', str(cert),
+                                 '--allocator-model', 'translated', '--namespace', 'X', '--air-certificate', str(cert),
                                  '--air-certificate-import', 'X', '--canon-trace-json', str(trace)],
                                 capture_output=True, text=True, timeout=300)
         assert result.returncode == 0, result.stderr

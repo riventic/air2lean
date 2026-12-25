@@ -1,7 +1,5 @@
-import ZigLean.Env.Linux
-import ZigLean.Sep.Fsym.AutoAll
-import EnvStdIo
-import EnvStdA64v14.Gen
+import EnvStdA64v14.StdWriteSpec
+import EnvStdA64v14.Inv
 
 /-!
 # E03: proofs about translated std I/O over the ENV-03 primitives
@@ -20,93 +18,24 @@ The statements are total triples of the full-state logic over the host fragment 
 (`docs/sep-full-state.md` §Environment fragments), for every installed host `H` that meets
 ENV-01's contract. `fsym` walks the generated code with the library's host rules
 (`ZigLean/Sep/Os/EnvHost.lean`: one case per answer of the host) and this program's
-`posix.errno` facts (`errno_ok`, `errno_err`). What a loop of requests leaves of the host is
-`EnvStdIo.lean`'s (`Wrote`, `Failed`, `Got`).
+`posix.errno` facts (`errno_ok`, `errno_err`). `EnvStdA64v14/StdWriteSpec.lean` has the contracts of one write
+and of the close; the invariant and the measure of `writeAll`'s loop are generated from them
+(`EnvStdA64v14/Inv.lean`). What a loop of requests leaves of the host is `EnvStdIo.lean`'s (`HostWrote`, `Got`).
 -/
 
 namespace EnvStdA64v14.Proofs
 open Zig Zig.Env Zig.Env.Linux Zig.FAssn EnvStdIo
 
-theorem errno_err (e : IoError) :
-    posix_errno__anon_c57b4435c781 (errReturn e) = pure ⟨BitVec.ofNat 16 (errno e)⟩ := by
-  cases e <;> rfl
-
-theorem errno_ok (n : Nat) (h1 : n < 2 ^ 63) :
-    posix_errno__anon_c57b4435c781 (BitVec.ofNat 64 n) = pure os_linux_E__enum_1.SUCCESS := by
-  have hti : (BitVec.ofNat 64 n).toInt = n := by
-    rw [BitVec.toInt_eq_toNat_of_lt] <;> simp <;> omega
-  have hgt : Zig.gt true (BitVec.ofNat 64 n) 18446744073709547520#64 = true := by
-    have hm : (18446744073709547520#64).toInt = -4096 := by decide
-    simp only [Zig.gt, Zig.lt, ite_true, BitVec.slt, hm, hti, decide_eq_true_eq]
-    omega
-  have hlt : Zig.lt true (BitVec.ofNat 64 n) 0#64 = false := by
-    simp [Zig.lt, BitVec.slt, hti]
-  simp [posix_errno__anon_c57b4435c781, zig_unfold, hgt, hlt, Zig.enumOf, os_linux_E__enum_1.ofInt?,
-    Zig.val]
-  rfl
-
 /-- The handle that the descriptor names, as the host rules write it. -/
 theorem handle_eq {fd : BitVec 32} {h : Handle} (hfd : handle? fd = some h) : h = fd.toNat := by
   unfold handle? at hfd; split at hfd <;> simp_all
 
-/-! ## The loops
+/-! ## The loops of the read client
 
-P09 debt: no generator family covers a retry loop (`posix.write` and `posix.read` repeat only at
-`EINTR`, which no modelled answer is), and the offer family, which covers a loop whose index moves by
-a call's result (`writeAll`), has no measure, while the proofs here are of termination too; a loop
-that fills a buffer by a call's result (`readAll`) is in no family. So their invariants, measures and
-exit posts are written here. The host is asked for at most `max_count` (`0x7ffff000`) bytes per
-request. -/
-
-set_option linter.unusedVariables false in
-@[fsym_inv] def _root_.EnvStdA64v14.posix_write.loop9.inv (p0 : BitVec 32) (p1 : Slice) (H : Host)
-    (q : Ptr) (A S : Nat) (K : BlockKind) (buf : List UInt8) (s : posix_writeLocals) : FAssn :=
-  (hostOwn H ⋆ up (bytesAt q A S K (received buf))) ⋆ plain
-
-set_option linter.unusedVariables false in
-@[fsym_inv] def _root_.EnvStdA64v14.posix_write.loop9.meas (s : posix_writeLocals) : Nat := 0
-
-/-- One write of the `c` offered bytes; the result is the answer's (`v`, by its case). -/
-@[fsym_inv] def _root_.EnvStdA64v14.posix_write.loop9.post (p0 : BitVec 32) (p1 : Slice) (H : Host)
-    (q : Ptr) (A S : Nat) (K : BlockKind) (buf : List UInt8)
-    (r : posix_writeExit × posix_writeLocals) : FAssn :=
-  FAssn.ex fun c : Nat => FAssn.ex fun v : Except ErrName (BitVec 64) =>
-    ⟪c = min 0x7ffff000 p1.len.toNat ∧ r.1 = .ret v ∧
-      (match v with
-       | .ok x => (H.ops.write H.env p0.toNat (offered buf q p1.ptr c)).1 = .ok x.toNat ∧
-           0 < x.toNat ∧ x.toNat ≤ c
-       | .error en => ∃ e, (H.ops.write H.env p0.toNat (offered buf q p1.ptr c)).1 = .error e ∧
-           en = writeErrName e)⟫ ⋆
-      ((hostOwn (H.afterWrite p0.toNat (offered buf q p1.ptr c)).2 ⋆
-        up (bytesAt q A S K (received buf))) ⋆ plain)
-
-/-- The first `index` bytes were accepted. -/
-@[fsym_inv] def _root_.EnvStdA64v14.fs_File_writeAll.loop5.inv (p0 : fs_File) (p1 : Slice)
-    (H0 : Host) (errs : List IoError) (q : Ptr) (A S : Nat) (K : BlockKind) (buf : List UInt8)
-    (s : fs_File_writeAllLocals) : FAssn :=
-  FAssn.ex fun H : Host =>
-    ⟪H.ops = H0.ops ∧ Contract H.ops errs ∧ H.ops.isOpen H.env p0.handle.toNat = true ∧
-      p1.len.toNat = buf.length ∧ s.index.toNat ≤ buf.length ∧
-      Wrote H0 H p0.handle.toNat (buf.take s.index.toNat)⟫ ⋆
-      ((hostOwn H ⋆ up (bytesAt q A S K (received buf))) ⋆ plain)
-
-@[fsym_inv] def _root_.EnvStdA64v14.fs_File_writeAll.loop5.meas (p1 : Slice)
-    (s : fs_File_writeAllLocals) : Nat :=
-  p1.len.toNat - s.index.toNat
-
-set_option linter.unusedVariables false in
-/-- Every byte accepted, or the first error after a proper prefix. -/
-@[fsym_inv] def _root_.EnvStdA64v14.fs_File_writeAll.loop5.post (p0 : fs_File) (p1 : Slice)
-    (H0 : Host) (errs : List IoError) (q : Ptr) (A S : Nat) (K : BlockKind) (buf : List UInt8)
-    (r : fs_File_writeAllExit × fs_File_writeAllLocals) : FAssn :=
-  FAssn.ex fun H : Host =>
-    ⟪H.ops = H0.ops ∧ H.ops.isOpen H.env p0.handle.toNat = true ∧
-      (match r.1 with
-       | .br4 => Wrote H0 H p0.handle.toNat buf
-       | .ret (.error en) => ∃ e i, en = writeErrName e ∧ e ∈ errs ∧ i < buf.length ∧
-           Failed H0 H p0.handle.toNat (buf.take i) e
-       | _ => False)⟫ ⋆
-      ((hostOwn H ⋆ up (bytesAt q A S K (received buf))) ⋆ plain)
+P09 debt (engine-ledger row `p09-host-call-loops`): no generator family covers a loop that fills a buffer
+by a call's result (`readAll`), nor one that repeats a host call only at an answer that the model never
+gives (`posix.read` at `EINTR`). So their invariants, measures and exit posts are written here. The host is
+asked for at most `max_count` (`0x7ffff000`) bytes per request. -/
 
 set_option linter.unusedVariables false in
 @[fsym_inv] def _root_.EnvStdA64v14.posix_read.loop9.inv (p0 : BitVec 32) (p1 : Slice) (H : Host)
@@ -159,7 +88,17 @@ set_option linter.unusedVariables false in
 
 /-! ## The translated client `writeAllClose` -/
 
-set_option maxHeartbeats 4000000 in
+/-- `writeAllClose` by the contracts of `fs.File.write` and `fs.File.close`; the loop's invariant and measure are
+generated (`EnvStdA64v14/Inv.lean`). -/
+theorem writeAllClose_host {H : Host} {errs : List IoError} {f : fs_File} {q : Ptr} {A S : Nat} {K : BlockKind}
+    {buf : List UInt8} {len : BitVec 64} (hfd : handle? f.handle = some f.handle.toNat) (hl : len.toNat = buf.length) :
+    FTotalTriple (openHost errs f.handle.toNat H ⋆ up (bytesAt q A S K (buf.map wbyte).toArray) ⋆ plain)
+      (writeAllClose f ⟨q, len⟩)
+      (fun r => FAssn.ex fun H1 : Host =>
+        ⟪HostWroteAll errs f.handle.toNat H H1 buf r ∧ H1.ops.isOpen H1.env f.handle.toNat = true⟫ ⋆
+          (hostOwn (H1.afterClose f.handle.toNat) ⋆ up (bytesAt q A S K (buf.map wbyte).toArray) ⋆ plain)) := by
+  fsym [fs_File_write_spec (hfd := hfd), fs_File_close_spec (errs := errs) (hfd := hfd)]
+
 /-- **`writeAllClose`, exactly**: the host `H1` after the writes (every byte accepted, or the
 first error after a proper prefix), then the handle's close. -/
 theorem writeAllClose_exact {H : Host} {errs : List IoError} (hC : Contract H.ops errs)
@@ -176,18 +115,16 @@ theorem writeAllClose_exact {H : Host} {errs : List IoError} (hC : Contract H.op
                Failed H H1 h (buf.take i) e)⟫ ⋆
         (hostOwn (H1.afterClose h) ⋆ up (bytesAt q A S K (received buf)) ⋆ plain)) := by
   obtain rfl := handle_eq hfd
-  fsym [FTotalTriple.errno_ok_step errno_ok, FTotalTriple.errno_err_step errno_err]
-  all_goals first
-    | exact Wrote.refl _ _ (by simp)
-    | exact ⟨_, by assumption, by rfl⟩
-    | exact isOpen_afterWrite (errs := errs) (by assumption) (by assumption)
-    | exact Wrote.step (errs := errs) (by assumption) (by assumption) (by assumption)
-        (by assumption) (by simp only [Ptr.elem, Ptr.add_off]; omega) (by assumption)
-        (by assumption)
-    | exact Wrote.failPost (errs := errs) (by assumption) (by assumption) (by assumption)
-        (by assumption) (by simp only [fsym_arith] at *; omega)
-    | exact Wrote.of_take (by assumption) (by simp only [fsym_arith] at *; omega)
-    | exact ⟨_, _, rfl, by assumption, by assumption, by assumption⟩
+  have hb : received buf = (buf.map wbyte).toArray := received_eq buf
+  rw [hb]
+  refine ((writeAllClose_host (f := ⟨fd⟩) (errs := errs) (H := H) (q := q) (A := A) (S := S) (K := K) hfd hl).pre fun _ hp => ?_).post fun r _ hq => ?_
+  · exact sep_assoc' (sep_lift.mpr ⟨⟨hC, ho⟩, hp⟩)
+  · obtain ⟨H1, hq⟩ := hq
+    obtain ⟨⟨hw, ho1⟩, hq⟩ := sep_lift.mp hq
+    refine ⟨H1, sep_lift.mpr ⟨?_, hq⟩⟩
+    rcases hw with ⟨o, w⟩ | ⟨o, m, l, f⟩
+    · exact ⟨o, ho1, w⟩
+    · exact ⟨o, ho1, _, _, rfl, m, l, f⟩
 
 /-- **`writeAllClose` (std `fs.File.writeAll` + `fs.File.close`, translated from AIR).**
 On an open descriptor whose buffer bytes are owned, under the ENV-01 contract of the installed

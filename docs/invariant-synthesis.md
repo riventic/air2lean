@@ -879,8 +879,14 @@ Its views cut out the part that the call takes, and the parts join again. `slotA
 local's stack slot with any contents, for a call that takes the rest's slice from memory
 (`&.{xs[i..]}`); a value stored over all of it is a `pts` (`pts_fold_readsBack_region`).
 
-The invariant is of **partial correctness**: a contract may allow a call that takes nothing, so there is
-no measure and no credit mode, and the client is an `FTriple` or a `CTriple`.
+**The measure** is the number of items left, `F.loopN.meas = len - i`. A contract may allow a call that takes
+nothing, so the generator emits it only if the step's walk under total correctness proves that each repetition
+leaves fewer: the loop leaves when the call took nothing, or the contract states progress (`SomeOf r xs.length`:
+a call that was offered items took one or more, or failed). Progress is said of a call and does not hold of the
+index 0, so it is no fact of the invariant: a fact of the contract that the walk does not prove at the loop's
+entry (`F.loopN.start`) is left out and recorded (`pruned`). Without a measure the invariant is of partial
+correctness, and the record says why (`credits`). A concurrent loop's rule takes none (`CTriple`). There is no
+credit mode: the steps of the call are not counted.
 
 Outside the family, each rejected with its reason: an index that goes on by something else than the
 result, a call that is not offered the items from the index on, a call whose contract's facts are not
@@ -890,7 +896,10 @@ does not return what it takes, and any statement that the family does not know.
 
 Clients: `tests/roadmap/loop-tactics/offer` (`offer.zig`: 32-bit items with a plain count, with and
 without an early end; bytes with an error union, offered directly and through a slot; four loops
-outside the family; seven mutants) and std's `Io.File.writeStreamingAll` of Zig 0.17.1 and 0.16.0
+outside the family; nine mutants), std's `fs.File.writeAll` of Zig 0.15.2 and 0.14.1, for
+x86_64- and aarch64-linux, with its measure (`tests/roadmap/env-boundaries/EnvStd15/Inv.lean` and the other
+three translations' `Inv.lean`; `FileClose/`: `writeAllClose_exact`, total, for every host that
+meets ENV-01's contract), and std's `Io.File.writeStreamingAll` of Zig 0.17.1 and 0.16.0
 (`tests/roadmap/io-open/IoOpen/IoFileInv.lean`, `IoFileAll.lean`: `writeStreamingAll_spec`, for every
 `Io` whose `operate` slot meets the write contract). A specification module may be a module of the
 fixture (`spec_root` in `scripts/invgen.py`).
@@ -1304,23 +1313,26 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
    inside the mutant's theorems;
 4. applies each negative control of the client's specification
    (`loop-tactics/lists/spec-controls.json`: the node by the offsets of the other layout, the item
-   of another type) and requires a failure inside every theorem that the control names.
+   of another type, the grant by the size or the alignment of the smaller node) and requires a
+   failure inside every theorem that the control names.
 
 | Client | First translation | Variants |
 |---|---|---|
 | `tests/roadmap/loop-tactics/counted` (`Proof.lean`, 24 mutants) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 |
 | `tests/roadmap/loop-tactics/nested` (`Proof.lean`) | Zig 0.16.0 | 0.17.1, 0.15.2, 0.14.1 |
 | `tests/roadmap/loop-tactics/search` (`Proof.lean`, 13 mutants) | Zig 0.17.1 | 0.16.0 |
-| `tests/roadmap/loop-tactics/offer` (`OfferSpec.lean`, `Proof.lean`, 7 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/offer` (`OfferSpec.lean`, `Proof.lean`, 9 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/keep` (`KeepSpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0, `permuted` |
 | `tests/roadmap/loop-tactics/sweep` (`SweepSpec.lean`, `Proof.lean`, 11 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/retry` (`RetrySpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/consume` (`ConsumeSpec.lean`, `Proof.lean`, 10 mutants) | Zig 0.17.1 | 0.16.0 |
-| the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout` |
+| the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `Client.lean`, `Container.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout`, `wide`; `Container.lean` not for 0.15.2 and 0.14.1, whose `append` has a file of its own |
 
 The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other
 order (`tests/roadmap/loop-tactics/lists/permuted/lists.zig`; the check requires that the two
-sources differ in nothing else). `keep`'s is made the same way (`keep/permuted/keep.zig`).
+sources differ in nothing else). `keep`'s is made the same way (`keep/permuted/keep.zig`). `wide`
+adds one field to `Node` (`lists/wide/lists.zig`; the check requires that the sources differ in that
+field alone).
 
 A fixture with a library of its own keeps one translation and its `Inv.lean`, and its `check.sh`
 translates each other export and generates the invariant again
@@ -1364,7 +1376,8 @@ What was measured (2026-11-26):
   ⋆ X p`. A node layout that owns no field at offset 0 (`reverse`'s: `next` at 8 and an abstract
   rest) states `⟪0 ≤ p.off⟫`, which the projection to `next` needs. The specifications follow it
   too: they name the struct and its fields, not offsets.
-  - `ptsFields p ({ val := v, next := q } : Node)` (`ZigLean/Sep/Mem/Struct.lean`) owns the fields
+  - `ptsFields p (nodeOf v q)` (`ZigLean/Sep/Mem/Struct.lean`), for the struct value `nodeOf v q`
+    with the item `v` and the next pointer `q`, owns the fields
     of a value of any translated struct (`Enc.record`), each at its offset and its type's
     alignment. `Linked.node` is that and the owner's rest `X p`. Padding belongs to `X`.
   - `FAllocInv.grantedAs` and `FAllocInv.fieldsRest` (`ZigLean/Sep/Alloc/GrantFields.lean`) are an
@@ -1382,6 +1395,14 @@ What was measured (2026-11-26):
   Until 2026-12 the specifications stated the first layout by offsets and were rejected here. That
   they still imply the old statements for the first layout is proved in
   `tests/roadmap/strength-log/ProofsLists.lean` (`Offsets`).
+* **Another size and alignment** (`wide`: `Node` with a field `mark: u128 = 0`, 32 bytes at alignment
+  16 where the first translation has 16 at 8). The statements about the node's grant name its size and
+  the log2 of its alignment by the type, `Enc.size Node` and `Enc.log2Align Node`
+  (`ZigLean/Sep/Alloc/GrantFields.lean`), which `fsym` evaluates. For the first translation they are
+  the earlier statements with 16 and 3 by definition (`ProofsLists.lean`). A field that the program
+  does not name holds its default in the specification (`nodeOf`). That is right for a field whose
+  Zig default is the default of its translated type (0, `false`, `null`); with another Zig default the
+  proof of `push` fails, and a program that uses the field needs a specification that names it.
 * **Names from the translation in hand-written statements.** `sum_loop_exact` (and
   `Bounded.lean`) name `sum.loop6`, `sum.again6` and `.br5`; `freeAll_done` names
   `freeAll.loop5.done`; a mutant names its definition (`down.loop5.inv`). The numbers are AIR
@@ -1410,7 +1431,11 @@ prerequisite of S4, not a parallel invariant.
 An allocator's invariant belongs to no loop: it is the state its entries share. `air2lean-invgen`
 finds the states of a module (`Air2Lean/InvGenState.lean`, `creatorsOf`): the structs that a
 function `f(self: *S) Allocator` (std's `allocator`) makes an `Allocator` of. The compiler's
-layout of `S` (`--headers`) picks a library family, and the file gets the instance:
+layout of `S` (`--headers`) picks a library family, and the file gets the instance.
+The structure of `S` in the translation is found by the names of the struct's fields, where a name may carry the
+translator's suffix (`id_air2lean1`; `Air2Lean/Names.lean`, `Spells`). If two structures match, or the one that
+matches can be another struct of the program as well, `S` gets no state. The entries `S.alloc`, `S.free` and
+`S.reset` are found by their names in the source. The families:
 
 * **Bump region** (`ZigLean/Sep/Inv/Bump.lean`), for a struct of one unsigned word (the index) and
   one slice (the region). `S.hdr ctx N i` is the struct's memory when the word holds `i` and the
@@ -1496,13 +1521,11 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
 | `tests/roadmap/env-boundaries` `posix_write` (4 translations), `posix_read` (8) | 12 | none | retry loops: they repeat only at `EINTR`, an answer that the host model never gives |
 | `tests/roadmap/env-boundaries` `fileClose`, 8 translations | 8 | none | a counted loop that hands each item of a slice to a call that takes a resource (engine-ledger row `env-host-resource`); the counted family has no calls |
-| `tests/roadmap/env-boundaries` `fs_File_readAll`, 4 translations | 4 | none | the index moves by a call's result, as in the offer family, but the call fills the buffer: the invariant says what the owned bytes became, and the exit has a third case (end of file) |
-| `tests/roadmap/env-boundaries` `fs_File_writeAll`, 4 translations | 4 | offer, partial correctness only | the proof is total, and the family has no measure: a generated invariant would weaken the statement |
+| `tests/roadmap/env-boundaries` `fs_File_readAll`, 4 translations | 4 | none | the index moves by a call's result, as in the offer family, but the call fills the buffer: the invariant says what the owned bytes became, and the exit has a third case (end of file) (engine-ledger row `p09-host-call-loops`) |
 
-So 92 loops keep a hand-written invariant: 18 concurrent and 74 sequential, 60 of these in the
+So 88 loops keep a hand-written invariant: 18 concurrent and 70 sequential, 56 of these in the
 translations of `des_queue_drain`, `fileClose` and the std file clients (each written once; the
-other translations have the same text). The last row needs the smallest step: a measure `len - i` in the offer family for a
-contract that says a call on a nonempty rest takes at least one item.
+other translations have the same text).
 
 ### Engine ledger rows
 

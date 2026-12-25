@@ -12,9 +12,10 @@
 #                             and the BigEndian.<V>.Proofs), compare the
 #                             model's lines with the retained native observations
 #                             (observed/<version>-<arch>-linux-musl-ReleaseSafe.txt) and, for a
-#                             fixture with a `<source>_native.zig` (f80.zig), its Diff module's
-#                             lines with observed/<source>-<version>-<arch>-linux.txt, and check
-#                             the big-endian rejections of every version (test_cli.py)
+#                             fixture with a `<source>_native.zig` (f80.zig,
+#                             heap_word_run.zig), its Diff module's lines with
+#                             observed/<source>-<version>-<arch>-linux.txt, and check the
+#                             big-endian rejections of every version (test_cli.py)
 #   check.sh --native VERSION build native.zig and the endian-aware test of each fixture that
 #                             VERSION exports with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE) for
 #                             s390x-linux-musl, mips64-linux-muslabi64 and x86_64-linux-musl, run
@@ -49,9 +50,23 @@ versions_of() { awk -v s="$1.zig" '$1 == s { print $2 }' <<<"$exports_table"; }
 read -ra versions <<<"$(versions_of big_endian | tr '\n' ' ')"
 [ "${#versions[@]}" -gt 0 ] || { echo 'exports.json exports big_endian.zig for no version' >&2; exit 1; }
 pairs=(S390x:s390x-linux:s390x Mips64:mips64-linux:mips64 X64:x86_64-linux:x86_64)
-# The fixtures with their own translations, proofs and endian-aware native test: library:source.
+# The fixtures with their own translations, proofs or Diff module, and endian-aware native test:
+# library:source.
 fixtures=(Names:names PackedBits:packed_bits PaddedPacked:padded_packed VectorLanes:vector_lanes
-  WideAlign:wide_align AggBytes:agg_bytes F80:f80)
+  WideAlign:wide_align AggBytes:agg_bytes F80:f80 HeapWord:heap_word HeapWordRun:heap_word_run)
+# translate LIBRARY ARG...: the translator with the library's allocator mode. HeapWord calls an
+# open `std.mem.Allocator` (its vtable's entries are the environment's); HeapWordRun is translated
+# down to std's FixedBufferAllocator.
+translate() {
+  local options=()
+  case "$1" in
+    HeapWord) options=(--allocator-model translated
+      --model-registry tests/roadmap/interfaces/registry-alloc.json) ;;
+    HeapWordRun) options=(--allocator-model translated) ;;
+  esac
+  shift
+  "$translator" "$@" ${options[@]+"${options[@]}"}
+}
 case "${1:---check}" in
   --native)
     [ "$#" -eq 2 ] || { echo 'usage: check.sh --native VERSION' >&2; exit 2; }
@@ -98,7 +113,8 @@ case "${1:---check}" in
       # bytes), packed_bits.zig (packed unions, packed structs with a float field),
       # padded_packed.zig (packed types with padding bytes), vector_lanes.zig (vectors in memory,
       # lane pointers), wide_align.zig (alignment caps), agg_bytes.zig (the bytes of an optional, a
-      # tagged union and an auto struct) and f80.zig (`f80` in memory).
+      # tagged union and an auto struct), f80.zig (`f80` in memory), and heap_word.zig and
+      # heap_word_run.zig (an atomic word from an allocator).
       for test in "${tests[@]}"; do
         "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target "$arch-linux-$abi" --test-no-exec \
           -femit-bin="$work/$test-$arch" "$case_dir/$test.zig"
@@ -177,9 +193,11 @@ done
 # names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed structs with a
 # float field), padded_packed.zig (packed types with padding bytes), vector_lanes.zig (vectors in
 # memory), wide_align.zig (alignment caps),
-# agg_bytes.zig (aggregates' bytes) and f80.zig (`f80` in memory), each at the versions
+# agg_bytes.zig (aggregates' bytes), f80.zig (`f80` in memory), heap_word.zig (an atomic word from
+# any allocator) and heap_word_run.zig (from std's FixedBufferAllocator), each at the versions
 # exports.json exports it for: the retained translations are the fresh ones, and the version's
-# proofs (BigEndian.<Lib>.<V>.Proofs, built with the library) are the written 0.17.1 ones renamed.
+# proofs (BigEndian.<Lib>.<V>.Proofs, built with the library; heap_word_run.zig has a Diff module
+# alone) are the written 0.17.1 ones renamed.
 for fixture in "${fixtures[@]}"; do
   lib=${fixture%%:*} src=${fixture#*:}
   for v in $(versions_of "$src"); do
@@ -187,12 +205,14 @@ for fixture in "${fixtures[@]}"; do
     for pair in "${pairs[@]}"; do
       ns=$(cut -d: -f1 <<<"$pair")
       t=$(cut -d: -f2 <<<"$pair")
-      "$translator" "$case_dir/air/$v/$src/$t" -o "$work/$src-$V-$ns.lean" \
+      translate "$lib" "$case_dir/air/$v/$src/$t" -o "$work/$src-$V-$ns.lean" \
         --namespace "BigEndian.$lib.$V.$ns" --prefix "$src."
       cmp "$work/$src-$V-$ns.lean" "$case_dir/BigEndian/$lib/$V/$ns/Gen.lean"
     done
-    [ "$V" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
-      "$case_dir/BigEndian/$lib/V0_17_1/Proofs.lean" --subst "V0_17_1=$V"
+    if [ "$V" != V0_17_1 ] && [ -f "$case_dir/BigEndian/$lib/V0_17_1/Proofs.lean" ]; then
+      python3 -B scripts/fixtures.py instance \
+        "$case_dir/BigEndian/$lib/V0_17_1/Proofs.lean" --subst "V0_17_1=$V"
+    fi
     # A fixture with a `<source>_native.zig`: its Diff module (the written 0.17.1 one renamed)
     # prints the model's lines per target (a `main` named after the architecture).
     [ -f "$case_dir/${src}_native.zig" ] || continue

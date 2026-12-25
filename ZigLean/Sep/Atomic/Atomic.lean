@@ -1117,26 +1117,27 @@ theorem shapes_insertM_last {m : Mem} {li : Nat} {msg : Msg} {blk : Block}
 
 /-- **A write of the newest message of an owned word** (a store, an RMW, a successful `cmpxchg`
 after its location step `m₀`, and for an RMW an acquire: `M₂`), then a step `hsn` on the thread
-views alone (`FStepIn.observe`; none for an `unordered` store): the memory holds the word with the
-message's bytes, under its own location, and the frame as it was; the step is one of the thread
+views alone (`FStepIn.observe`; none for an `unordered` store): the memory holds the word (of any
+width `len`) with the message's bytes, under its own location, and the frame as it was; the step is one of the thread
 outside the frame and revives no byte. -/
 theorem write_newest {m m₀ M₂ : Mem} {r rF : Res} (hh : Holds m r rF) {p : Ptr} {A S : Nat}
     {K : BlockKind} {bs : Array Byte} {tg : Option (Nat × Nat)} (hab : abytesAt p A S K bs tg r)
-    (hsz : bs.size = 8) (hK : K ≠ .constGlobal) {b : BlockId} {blk : Block}
+    {len : Nat} (hsz : bs.size = len) (hK : K ≠ .constGlobal) {b : BlockId} {blk : Block}
     (hpb : p.block = some b) (hblk : m.blocks[b]? = some blk) (hlive : blk.live = true)
-    (hlo : blk.kind.mappedLo ≤ p.off.toNat) (hfit : p.off.toNat + 8 ≤ blk.bytes.size)
+    (hlo : blk.kind.mappedLo ≤ p.off.toNat) (hfit : p.off.toNat + len ≤ blk.bytes.size)
     (hA : blk.addr = A) (hS : blk.bytes.size = S) (hKb : blk.kind = K)
     {li : Nat} (hli : li < m₀.atomics.size) (hb : (m₀.atomics[li]!).block = b)
     (ho : (m₀.atomics[li]!).off = p.off.toNat) (hwf : ShapesWF (shapes m₀))
-    (htag : ∀ b' x, if Covers b' x (b, p.off.toNat, 8) then tagOf (shapes m₀) b' x = some (p.off.toNat, 8)
+    (htag : ∀ b' x, if Covers b' x (b, p.off.toNat, len) then tagOf (shapes m₀) b' x = some (p.off.toNat, len)
       else tagOf (shapes m₀) b' x = none ∨ tagOf (shapes m₀) b' x = tagOf (shapes m) b' x)
     (hld : m.LiveLayout) (hat : M₂.atomics = m₀.atomics) (hbl : M₂.blocks = m.blocks)
-    (hax : m.Aux M₂) (hs₂ : FStepIn rF.owned m M₂) (msg : Msg) (hmb : msg.bytes.size = 8)
+    (hax : m.Aux M₂) (hs₂ : FStepIn rF.owned m M₂) (msg : Msg) (hmb : msg.bytes.size = len)
     (hmc : M₂.MsgCovAt li msg) {M' : Mem} {sn : Array (ThreadId × Nat × Nat)}
     (hsn : ¬ ((insertM M₂ li (M₂.atomics[li]!).msgs.size msg).atomics[li]!).In rF.owned →
       FStepIn rF.owned (insertM M₂ li (M₂.atomics[li]!).msgs.size msg) M')
-    (hM' : M' = { insertM M₂ li (M₂.atomics[li]!).msgs.size msg with seen := sn }) :
-    ∃ r', Holds M' r' rF ∧ abytesAt p A S K msg.bytes (some (p.off.toNat, 8)) r' ∧
+    (hM' : M' = { insertM M₂ li (M₂.atomics[li]!).msgs.size msg with seen := sn })
+    (h0 : 0 < len := by decide) :
+    ∃ r', Holds M' r' rF ∧ abytesAt p A S K msg.bytes (some (p.off.toNat, len)) r' ∧
       ShapesWF (shapes M') ∧ M'.LiveLayout ∧ FStepIn rF.owned m M' ∧ m.NoRevive M' := by
   have hb₂ : M₂.blocks[(M₂.atomics[li]!).block]? = some blk := by rw [hat, hb, hbl]; exact hblk
   have hins := insertM_last (li := li) (msg := msg) hb₂
@@ -1204,10 +1205,65 @@ theorem write_newest_apts {m m₀ : Mem}
   exact ⟨r', hh', apts_of hal hK henc (LawfulEnc.decode_encode new)
     (by rw [henc, ← hmb]; exact hab'), h3⟩
 
-/-- **The run of an atomic store** to an owned word (choice 0: the write goes at the end);
-afterwards the word is an `apts` of the new value. -/
+/-- **The run of an atomic store** of any width to owned bytes of its size, whatever their tag
+constraint (choice 0: the write goes at the end). -/
+theorem atomicStore_own_run {n : Nat} [LawfulEnc (BitVec n)] {al : Nat} {p : Ptr} {A S : Nat} {K : BlockKind}
+    {bs : Array Byte} {tg : Option (Nat × Nat)} (w : BitVec n) (ord : AtomicOrder)
+    (hsz : bs.size = intSize n) (h0 : 0 < intSize n) (hal : (A + p.off.toNat) % al = 0)
+    (hK : K ≠ .constGlobal) {m : Mem} {r rF : Res}
+    (hh : Holds m r rF) (hxr : Exact m r) (hab : abytesAt p A S K bs tg r)
+    (hc : m.current < m.clocks.size) (ho : m.OwnsRes m.current r)
+    (hwf : ShapesWF (shapes m)) (hld : m.LiveLayout) :
+    (∀ e, ((Zig.atomicStoreAt 0 ord al p w).run m).run ≠ some (.error e)) ∧
+    ∀ u m', ((Zig.atomicStoreAt 0 ord al p w).run m).run = some (.ok (u, m')) →
+      ∃ r', Holds m' r' rF ∧
+        abytesAt p A S K (Enc.encode w) (some (p.off.toNat, intSize n)) r' ∧
+        ShapesWF (shapes m') ∧ m'.LiveLayout ∧ FStepIn rF.owned m m' ∧ m.NoRevive m' := by
+  obtain ⟨_, hm⟩ := hxr.heap_split
+  obtain ⟨b, blk, hacc, hblk, hA, hS, -⟩ := bytesAt_access (q := p) (k := 0) (n := intSize n) (a := al)
+    (abytesAt_bytesAt hab) hm (by simp [Ptr.add]) h0 (by omega) (by simpa using hal)
+  obtain ⟨hpb, -, hlive, hp0, hfit, -, -⟩ := access_eq hacc
+  obtain ⟨hKb, hlo⟩ := abytesAt_kind hxr hab hsz hpb hblk h0
+  have haccW : m.accessW p (intSize n) al = pure (b, blk, p.off.toNat) := by
+    unfold Mem.accessW; rw [hacc]
+    simp [hKb, hK, pure_bind]
+  have hcur : (curBytes (m.recordAt b p.off.toNat (intSize n) .atomicWrite) b p.off.toNat
+      (intSize n)).size = intSize n := by
+    simp only [curBytes, Mem.recordAt, hblk, Option.map_some, Option.getD_some, Array.size_extract]
+    omega
+  have hlocok := locIdx_noErr_word hab hsz hc ho hpb .atomicWrite
+  have hnr : NoRace m b p.off.toNat (intSize n) .atomicWrite := ho.1.noRace fun x h1 h2 =>
+    abytesAt_excl hab hpb x h1 (by rw [hsz]; exact h2)
+  refine ⟨fun e hrun => ?_, fun u m' hrun => ?_⟩
+  · refine atomicStoreAt_noErr (fun e' => ?_) (fun li slots m₁ hp => ?_) e hrun
+    · exact storePrep_noErr haccW hnr (fun e'' => hlocok e'') e'
+    · obtain ⟨b', blk', o', ha', -, hl, rfl⟩ := storePrep_ok hp
+      obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW.symm.trans ha')
+      obtain ⟨-, -, -, -, hpos, -⟩ := locIdx_post
+        (m := m.recordAt b p.off.toNat (intSize n) .atomicWrite) hwf h0 hcur hl
+      exact (Array.getElem?_eq_some_iff.mp (storeSlots_end hpos)).1
+  · obtain ⟨b', blk', o', li, m₁, slot, ha', -, hl, hslot, hm'⟩ := atomicStoreAt_ok hrun
+    obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW.symm.trans ha')
+    obtain ⟨⟨a, sn, next, hm₁⟩, hli, hb, hof, hpos, -, hwf₁, htag⟩ := locIdx_post
+      (m := m.recordAt b p.off.toNat (intSize n) .atomicWrite) hwf h0 hcur hl
+    rw [storeSlots_end hpos] at hslot; cases hslot
+    subst hm'
+    have hs0 := fstep_record hh.erase_disj_owned hc hab hsz hpb hblk hKb hK .atomicWrite
+    have hs1 := FStepIn.locIdx (m := m.recordAt b p.off.toNat (intSize n) .atomicWrite)
+      (hR := Heap.empty) h0 (frame_off hh hab hsz hpb) ⟨blk, hblk, by omega⟩ hl
+    have hmc : m₁.MsgCovAt li (storeMsg m₁ ord w) :=
+      msgCovAt_recordAt (X := #[]) (n := intSize n) hc h0 (fun e he => by rw [hm₁]; exact he) hb hof
+        (fun _ _ _ => ALoc.CovBy.empty) (.inl (by rw [hm₁]; rfl))
+        (store_relClock _ _ _)
+    exact write_newest (M₂ := m₁) hh hab hsz hK hpb hblk
+      hlive hlo (by omega) hA hS hKb hli hb hof hwf₁ htag hld rfl (by rw [hm₁]; rfl)
+      (by rw [hm₁]; exact ⟨rfl, rfl, rfl, rfl⟩) (hs0.trans hs1)
+      (storeMsg m₁ ord w) (LawfulEnc.size_encode w) hmc (FStepIn.observe m₁.nextMsg) rfl h0
+
+/-- **The run of an atomic store** to an owned 64-bit word (`atomicStore_own_run`); afterwards the
+word is an `apts` of the new value. -/
 theorem atomicStore_run (p : Ptr) (v w : BitVec 64) (ord : AtomicOrder) {m : Mem} {r rF : Res}
-    (hh : Holds m r rF) (hxr : Exact m r) (hxF : Exact m rF) (hp : wpts p v r)
+    (hh : Holds m r rF) (hxr : Exact m r) (hp : wpts p v r)
     (hc : m.current < m.clocks.size) (ho : m.OwnsRes m.current r)
     (hwf : ShapesWF (shapes m)) (hld : m.LiveLayout) :
     (∀ e, ((Zig.atomicStoreAt 0 ord 8 p w).run m).run ≠ some (.error e)) ∧
@@ -1215,69 +1271,19 @@ theorem atomicStore_run (p : Ptr) (v w : BitVec 64) (ord : AtomicOrder) {m : Mem
       ∃ r', Holds m' r' rF ∧ apts p w r' ∧
         ShapesWF (shapes m') ∧ m'.LiveLayout ∧ FStepIn rF.owned m m' ∧ m.NoRevive m' := by
   obtain ⟨A, S, K, bs, tg, hal, hK, hsz, -, hab⟩ := hp
-  obtain ⟨_, hm⟩ := hxr.heap_split
-  obtain ⟨b, blk, hacc, hblk, hA, hS, -⟩ := bytesAt_access (q := p) (k := 0) (n := 8) (a := 8)
-    (abytesAt_bytesAt hab) hm (by simp [Ptr.add]) (by decide) (by omega) (by simpa using hal)
-  obtain ⟨hpb, -, hlive, h0, hfit, -, -⟩ := access_eq hacc
-  obtain ⟨hKb, hlo⟩ := abytesAt_kind hxr hab hsz hpb hblk
-  have haccW8 : m.accessW p (intSize 64) 8 = pure (b, blk, p.off.toNat) := by
-    rw [intSize_64]; unfold Mem.accessW; rw [hacc]
-    simp [hKb, hK, pure_bind]
-  have hcur : (curBytes (m.recordAt b p.off.toNat 8 .atomicWrite) b p.off.toNat 8).size = 8 := by
-    simp only [curBytes, Mem.recordAt, hblk, Option.map_some, Option.getD_some, Array.size_extract]
-    omega
-  have hlocok := locIdx_noErr_word hab hsz hc ho hpb .atomicWrite
-  have hnr : NoRace m b p.off.toNat (intSize 64) .atomicWrite := ho.1.noRace fun x h1 h2 =>
-    abytesAt_excl hab hpb x h1 (by rw [hsz]; rw [intSize_64] at h2; exact h2)
-  have hpost : ∀ li m₁, ((locIdx b p.off.toNat (intSize 64)).run
-      (m.recordAt b p.off.toNat (intSize 64) .atomicWrite)).run = some (.ok (li, m₁)) →
-      (storeSlots m₁ li ord)[0]? = some (m₁.atomics[li]!).msgs.size ∧
-      li < m₁.atomics.size ∧ (m₁.atomics[li]!).block = b ∧ (m₁.atomics[li]!).off = p.off.toNat ∧
-      (∃ a sn next, m₁ = { m.recordAt b p.off.toNat 8 .atomicWrite with atomics := a, seen := sn, nextMsg := next }) ∧
-      ShapesWF (shapes m₁) ∧
-      ∀ b' x, if Covers b' x (b, p.off.toNat, 8) then tagOf (shapes m₁) b' x = some (p.off.toNat, 8)
-        else tagOf (shapes m₁) b' x = none ∨ tagOf (shapes m₁) b' x = tagOf (shapes m) b' x := by
-    intro li m₁ hl
-    rw [intSize_64] at hl
-    obtain ⟨hupd, hli, hb, ho, hpos, -, hwf, htag⟩ :=
-      locIdx_post (m := m.recordAt b p.off.toNat 8 .atomicWrite) hwf (by decide) hcur hl
-    exact ⟨storeSlots_end hpos, hli, hb, ho, hupd, hwf, htag⟩
-  refine ⟨fun e hrun => ?_, fun u m' hrun => ?_⟩
-  · refine atomicStoreAt_noErr (fun e' => ?_) (fun li slots m₁ hp => ?_) e hrun
-    · exact storePrep_noErr haccW8 hnr (fun e'' => by rw [intSize_64]; exact hlocok e'') e'
-    · obtain ⟨b', blk', o', ha', -, hl, rfl⟩ := storePrep_ok hp
-      obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW8.symm.trans ha')
-      obtain ⟨hz, -⟩ := hpost li m₁ hl
-      exact (Array.getElem?_eq_some_iff.mp hz).1
-  ·
-      obtain ⟨b', blk', o', li, m₁, slot, ha', -, hl, hslot, hm'⟩ := atomicStoreAt_ok hrun
-      obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW8.symm.trans ha')
-      obtain ⟨hz, hli, hb, ho, ⟨a, sn, next, hm₁⟩, hwf, htag⟩ := hpost li m₁ hl
-      rw [hz] at hslot; cases hslot
-      have hb₁ : m₁.blocks[(m₁.atomics[li]!).block]? = some blk := by
-        rw [hb, hm₁]; exact hblk
-      subst hm'
-      have hs0 := fstep_record hh.erase_disj_owned hc hab hsz hpb hblk hKb hK .atomicWrite
-      have hs1 := FStepIn.locIdx (m := m.recordAt b p.off.toNat 8 .atomicWrite) (hR := Heap.empty)
-        (by decide)
-        (frame_off hh hab hsz hpb) ⟨blk, hblk, by omega⟩ (by rw [intSize_64] at hl; exact hl)
-      have hmc : m₁.MsgCovAt li (storeMsg m₁ ord w) :=
-        msgCovAt_recordAt (X := #[]) (n := 8) hc (by decide) (fun e he => by rw [hm₁]; exact he) hb ho
-          (fun _ _ _ => ALoc.CovBy.empty) (.inl (by rw [hm₁]; rfl))
-          (store_relClock _ _ _)
-      obtain ⟨r', hh', hab', hw', hl', hst, hnv⟩ := write_newest (M₂ := m₁) hh hab hsz hK hpb hblk
-        hlive hlo (by omega) hA hS hKb hli hb ho hwf htag hld rfl (by rw [hm₁]; rfl)
-        (by rw [hm₁]; exact ⟨rfl, rfl, rfl, rfl⟩) (hs0.trans hs1)
-        (storeMsg m₁ ord w) (LawfulEnc.size_encode w) hmc (FStepIn.observe m₁.nextMsg) rfl
-      exact ⟨r', hh', apts_of hal hK (LawfulEnc.size_encode w) (LawfulEnc.decode_encode w)
-        (by rw [LawfulEnc.size_encode w]; exact hab'), hw', hl', hst, hnv⟩
+  obtain ⟨hne, hok⟩ := atomicStore_own_run w ord (by rw [hsz, intSize_64]) (by decide) hal hK hh
+    hxr hab hc ho hwf hld
+  refine ⟨hne, fun u m' e => ?_⟩
+  obtain ⟨r', hh', hab', h⟩ := hok u m' e
+  exact ⟨r', hh', apts_of hal hK (LawfulEnc.size_encode w) (LawfulEnc.decode_encode w)
+    (by rw [LawfulEnc.size_encode w]; exact hab'), h⟩
 
 /-- **Atomic store** to an owned word, whatever its layout, in a thread (choice 0: the write goes
 at the end). -/
 theorem FTTriple.atomicStoreW (p : Ptr) (v w : BitVec 64) (ord : AtomicOrder) :
     FTTriple (wpts p v) (Zig.atomicStoreAt 0 ord 8 p w) (fun _ => apts p w) :=
-  FTTriple.of_step (fun _ _ _ hh hp => wpts_fix hh hp) fun _ _ _ hh hxr hxF hp hc ho hw hl =>
-    atomicStore_run p v w ord hh hxr hxF hp hc ho hw hl
+  FTTriple.of_step (fun _ _ _ hh hp => wpts_fix hh hp) fun _ _ _ hh hxr _ hp hc ho hw hl =>
+    atomicStore_run p v w ord hh hxr hp hc ho hw hl
 
 /-- **Atomic store** to an owned word, whatever its layout (sequential). -/
 theorem FTriple.atomicStoreW (p : Ptr) (v w : BitVec 64) (ord : AtomicOrder) :

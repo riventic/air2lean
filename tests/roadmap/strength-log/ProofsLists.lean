@@ -199,6 +199,28 @@ theorem node_of_offsets (v : BitVec 32) (q : Option Ptr) :
   rwa [show bytesFrom (fun i => pad[i - 12]!) 12 4 = pad from
     Array.ext (by simp [hpad]) fun i h1 h2 => by simp [bytesFrom, h2]]
 
+/-! The size and the alignment of the node's grant, which the statements took from numerals before
+they named the type (P09, `Enc.size Node` and `Enc.log2Align Node`): for this translation's `Node`
+each statement is the one with the numerals, by definition. -/
+
+/-- The request for a node that the allocator must be able to meet: the premise of `create`, `push`
+and their clients. -/
+example : I.fits (Enc.size Node) (Enc.log2Align Node) ↔ I.fits (16 : BitVec 64).toNat 3 := Iff.rfl
+
+/-- The rest of a node's grant. -/
+example : nodeRest I φ p = I.fieldsRest Node 3 φ p := rfl
+
+/-- The grant that `push` wrote, with the node's value by its two fields. -/
+example (next : Option Ptr) (v : BitVec 32) : pushResult I φ next v =
+    pushedOr (I.grantedAs · 3 φ ({ val := v, next := next } : Node)) I φ := rfl
+
+/-- The result of `create`. -/
+example : I.allocResult (Enc.log2Align Node) (Enc.size Node) φ = I.allocResult 3 16 φ := rfl
+
+/-- The grant that `destroy` takes. -/
+example (bs : Array Byte) : (bs.size = Enc.size Node ↔ bs.size = 16) ∧
+    I.granted p (Enc.log2Align Node) φ bs = I.granted p 3 φ bs := ⟨Iff.rfl, rfl⟩
+
 variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (e : AllocEnv Tgt)
 
 /-- `Lists.Alloc.push_spec`, by offsets. -/

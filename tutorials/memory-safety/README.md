@@ -87,8 +87,8 @@ fn buildThenFree(a: Allocator, xs: []const u32) !void {
 
 Each theorem holds for every `ctx`, vtable `vtp` with entries `fns`, invariant `I`, fee `φ` and
 environment `e` such that `CAllocSpec (CVTable.env (env e) fns) ctx I` (the allocator meets the
-contract) and `I.fits 16 3` (it can serve a 16-byte request). `F` stands for
-`fees I φ xs.length`, one fee per item. `push` keeps the result of `a.create` in a stack local,
+contract) and `I.fits (Enc.size Node) (Enc.log2Align Node)` (it can serve a request for one `Node`,
+16 bytes here). `F` stands for `fees I φ xs.length`, one fee per item. `push` keeps the result of `a.create` in a stack local,
 so the client runs in the plain mode `plain` (no step meter, no stack budget;
 [docs/sep-full-state.md](../../docs/sep-full-state.md), "Plain mode").
 `Proofs/Lists/Client.lean` proves the two specifications and states the two memory-safety

@@ -2932,12 +2932,12 @@
   {
    "id": "state-if-claim-under-ex",
    "title": "a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return",
-   "status": "open",
+   "status": "closed",
    "requester": "P09 (counting wrapper, claude/invgen-wrapper)",
-   "progress": "",
+   "progress": "Closed (claude/p09-gaps): `closeEntail` unfolds the branch it takes also under its existentials (`unfoldLeavesEx`). Second defect found with it: a request that the planner noted in one branch of a split could name a local of that branch, and the views at the return stopped on it (`unknown free variable`) instead of leaving the branch's goal; `viewAtoms` skips such a request. Regression `tests/roadmap/sep-auto/SepAuto/StateIf.lean` (the row's reproducer: `resize_holding`).",
    "request": "`closeEntail` (ZigLean/Sep/Fsym/Auto.lean, \"an assertion-level `if` of the state\") unfolds the leaves of the branch it takes with `unfoldLeaves`, which stops at an existential. The branch `ex fun t => ⟪…⟫ ⋆ up (regionIn …) ⋆ pclaim p lo hi c` of `FAllocInv.rresizePost … true` (growth) therefore keeps `pclaim p lo hi c`, while the postcondition's is `bclaim b lo hi c` for the block `b` of `p`: \"the state has no atom for bclaim b …\". Reproducer, `CI : ChildAlloc` and `M : FAssn` variables: `FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ()) (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by fsym`. An entry that branches on the child's answer closes, because the walk unfolds the state again. Wanted: the taken branch unfolded under its existentials (`unfoldLeavesEx`; not tried).",
    "workaround_sites": [],
-   "deletion_plan": "None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom."
+   "deletion_plan": "Nothing to delete: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom."
   },
   {
    "id": "sync-contract-turns",
@@ -2963,6 +2963,28 @@
     "tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean"
    ],
    "deletion_plan": "In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split."
+  },
+  {
+   "id": "publish-pointer-word",
+   "title": "No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it",
+   "status": "open",
+   "requester": "M01 lane G4a2 (2026-12-25)",
+   "progress": "Open. The reproducer below is kernel-checked; the design is in the request. `heapWord` of tests/roadmap/big-endian, the other program of group G4a, no longer needs the std model.",
+   "request": "`Conc.Word.Ok` (ZigLean/Conc/Base/Word.lean) asks that the word's bytes and each of its messages decode as an integer, but a pointer's bytes are provenance bytes and no integer. Reproducer: `theorem ptr_not_word (W : Conc.Word 64 8) (h : curBytes m W.b W.o 8 = Enc.encode (some p : Option Ptr)) : ¬ W.Ok m A`, from `(intOfBytes 64 (Enc.encode (some p : Option Ptr))).run ≠ some (.ok v)` (`simp [Enc.encode, intOfBytes, byteBits]` with `Array.finRange 8` as a literal). So `atomicStorePtrC`/`atomicLoadPtrC` at a shared word have no rule, and `ScWords` covers `seq_cst` integer ops only and moves no resource. Wanted, as library lemmas and `@[fsym]` rules in the existing judgments: (1) the value clause of `Word.Ok` as a parameter `V : Array Byte → Prop` with today's integer decoder as the default, so that words of `Ptr` and `Option Ptr` share the native lemmas of ZigLean/Sep/Sync/Word.lean; (2) a `LocDisc` instance for stores ordered by happens-before; (3) the load and store lemmas over `atomicLoadPtrAt_ok`/`atomicStorePtrAt_ok` (ZigLean/Conc/PtrAtomicLemmas.lean); (4) a protocol component for words with writes of any order: each thread has a view (the writes known to happen before it), a store gives a resource `Q v` to the rest, an acquire load of a release store raises the view, and a thread whose view covers the write takes `Q v`, for every `Q`. A relaxed store must not let the load take it. The parts, spawn and join steps should be shared with `ScWords`, not copied.",
+   "workaround_sites": [
+    "Proofs/Atomics/PtrPublish.lean"
+   ],
+   "deletion_plan": "Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected."
+  },
+  {
+   "id": "item-read-ranks-after-free-atom",
+   "title": "An item of a literal vector under an unknown bound is matched after an atom that fits every item",
+   "status": "closed",
+   "requester": "P09 (the sweep, claude/p09-retain)",
+   "progress": "DONE (claude/fsym-literal-items). The normal form of the projections (`reduceProjs`, `reduceProjsEq`) has one more step, `literalItem?`: an item of a literal collection at a literal index is the item, by `rfl`, whatever proves its bound, also inside a larger term. The postcondition has it before the planner ranks its atoms, and `closeEntail'` puts the state's atoms in it, too. `headNorm?` is not the place: it compares two atoms, after the ranking. Regressions: section LiteralItems of tests/roadmap/sep-auto/SepAuto/AtomArgs.lean, with the rejected statements.",
+   "request": "**`preassign` (the final match of `closeEntail`, Auto.lean) matches the ranked atoms with `unifyAtom`, which rejects `#v[a, b][0]` against `a`**; `matchArgs` accepts it, but runs in a second loop, after an atom of unknowns alone has taken the first state atom of its head. Reproducer, with `C : List Nat → Option Ptr → FAssn`, `P : Ptr → Option Ptr → FAssn` and `one a := inBounds 2 0 fun h => ∃ x ns, P a[0] x ⋆ C ns x`: `FTotalTriple (C m y ⋆ P b y ⋆ C n x ⋆ P a x) (pure ()) (fun _ => one #v[a, b] ⋆ C m y ⋆ P b y)` by `unfold one; fsym` fails: `C ?ns ?x` takes `C m y`, and then the state has no atom for `P #v[a, b][0] y`. As the precondition of a contract it closes with the state `P a x ⋆ C n x ⋆ P b y ⋆ C m y`, and in either order without `inBounds`.",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [

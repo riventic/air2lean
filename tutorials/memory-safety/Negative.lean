@@ -17,7 +17,8 @@ def forgetFree (a : mem_Allocator) (v : BitVec 32) : ConcM Tgt Unit :=
   push a none v >>= fun _ => pure ()
 
 theorem forgetFree_no_leak (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt)
-    (φ : Frac) (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (env e) fns) ctx I)
+    (φ : Frac) (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
+    (h : CAllocSpec (CVTable.env (env e) fns) ctx I)
     (v : BitVec 32) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (forgetFree ⟨ctx, vtp⟩ v)
       (fun _ => I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) :=

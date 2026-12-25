@@ -53,8 +53,8 @@ theorem counter (owner : BitVec 32) (γ : Nat) : CAllocSpec counterVt ctx ((Coun
 
 set_option maxHeartbeats 1000000 in
 /-- **`Forward`**: the child's state and grants, next to the struct's words. -/
-theorem forward (largest : BitVec 64) (owner : BitVec 32) :
-    CAllocSpec forwardVt ctx ((Forward.inv CI ctx largest owner).holding plain) := by
+theorem forward (largest : BitVec 64) (id : BitVec 32) :
+    CAllocSpec forwardVt ctx ((Forward.inv CI ctx largest id).holding plain) := by
   rw [FAllocInv.holding_holding]
   exact .holding_of
     (fun len k ra φ hl hk hfit => by
@@ -75,8 +75,8 @@ end Entries
 /-! ## On top of each other -/
 
 /-- `Forward` as a child: its vtable is global 22. -/
-abbrev forwardOver (CI : ChildAlloc) (ctx : Ptr) (largest : BitVec 64) (owner : BitVec 32) : ChildAlloc :=
-  { (Forward.inv CI ctx largest owner).holding plain with cctx := ctx, vtp := ⟨some 22, 0⟩, fns := forwardFns }
+abbrev forwardOver (CI : ChildAlloc) (ctx : Ptr) (largest : BitVec 64) (id : BitVec 32) : ChildAlloc :=
+  { (Forward.inv CI ctx largest id).holding plain with cctx := ctx, vtp := ⟨some 22, 0⟩, fns := forwardFns }
 
 /-- `Counter` as a child: its vtable is global 21. -/
 abbrev counterOver (CI : ChildAlloc) (ctx : Ptr) (owner : BitVec 32) (γ : Nat) : ChildAlloc :=

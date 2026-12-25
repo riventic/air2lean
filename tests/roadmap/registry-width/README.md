@@ -12,7 +12,7 @@ functions without AIR:
 `FillModel.lean` has the two models, each proved once for every width. `check.sh` translates the
 committed AIR for wasm32-freestanding and x86_64-linux of Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1 with
 these models and proves the clients `clearTail` and `clearAll` over each of the eight translations by
-one text (`Proofs.lean`, `fsym`).
+one text (`WidthProofs.lean`, `fsym`).
 
 What must fail:
 

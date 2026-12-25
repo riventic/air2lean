@@ -209,6 +209,16 @@ theorem EncField.bitVec {n m o : Nat} (h8 : 8 ∣ n) (hm : 8 * intSize m = m) (h
       (fun x y => putBits x (8 * o) y) :=
   EncField.bits (T := BitVec n) (U := BitVec m) rfl rfl h8 hm ho
 
+/-- **A sub-word of a stored integer** (`EncField.bitVec`), as a read of its bytes gives it (the
+arithmetic normalization of reads, `ZigLean/Sep/Alloc/Region.lean`). -/
+@[fsym_arith] theorem decode_extract_encode_bitVec {n m lo hi : Nat} [LawfulEnc (BitVec n)]
+    (x : BitVec n) (h8 : 8 ∣ n) (hm : 8 * Enc.size (BitVec m) = m)
+    (hhi : hi = lo + Enc.size (BitVec m)) (hfit : 8 * lo + m ≤ n) :
+    (Enc.decode ((Enc.encode x).extract lo hi) : Result (BitVec m)) =
+      pure (x.extractLsb' (8 * lo) m) := by
+  subst hhi
+  exact (EncField.bitVec h8 hm hfit).get_dec (LawfulEnc.size_encode x) (LawfulEnc.decode_encode x)
+
 /-- `EncField.bitVec` on a big-endian target: the sub-word at byte `o` ends `8 * o` bits below the
 integer's top. -/
 theorem EncField.bitVec_big {n m o : Nat} (h8 : 8 ∣ n) (hm : 8 * intSize m = m)
