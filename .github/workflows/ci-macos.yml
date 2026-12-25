@@ -319,15 +319,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: macOS proofs
-        if: ${{ !env.AIR2LEAN_REUSED }}
-        env:
-          AIR2LEAN_ZIG_VERSION: ${{ matrix.zig }}
-        run: |
-          tree=$(cat .lake/check-reports/${{ matrix.zig }}/build-tree)
-          cd "$tree"
-          lake build Proofs
-
       # E04 (W3): each native result with a real std allocator or `std.Io` is a model outcome, except
       # the known divergences (docs/std-models.md#caller-supplied-allocator-and-io).
       - name: Model inclusion of real std allocators and Io
@@ -337,6 +328,15 @@ jobs:
           AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
           AIR2LEAN_INCLUSION_EVIDENCE: ${{ runner.temp }}/model-inclusion.json
         run: bash tests/roadmap/model-inclusion/check.sh
+
+      - name: macOS proofs
+        if: ${{ !env.AIR2LEAN_REUSED }}
+        env:
+          AIR2LEAN_ZIG_VERSION: ${{ matrix.zig }}
+        run: |
+          tree=$(cat .lake/check-reports/${{ matrix.zig }}/build-tree)
+          cd "$tree"
+          lake build Proofs
 
       # As in the test job: no step may modify, delete or add a tracked or unignored file.
       - name: Checkout unchanged by verification (macOS)
