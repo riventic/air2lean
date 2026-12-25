@@ -778,6 +778,8 @@ structure ExitNote where
 rest of the program, and the walk's state there. -/
 structure JoinPath where
   goal : MVarId
+  /-- The goal's type when the path came to wait (`JoinPath.live`). -/
+  type : Expr
   fuel : Nat
   substs : Std.HashMap FVarId Expr
   boundary : Option RecBoundary
@@ -9995,6 +9997,17 @@ def unmarkGoal (g : MVarId) : MetaM MVarId := g.withContext do
       if d.type.isAppOfArity ``JoinRest 1 then g ← g.tryClear d.fvarId
   return g
 
+/-- The paths that still wait. One of an attempt that was undone is gone with it; the walk after that
+attempt gives its goal's name to another goal (the names are part of the restored state), which has
+another type or came to wait itself. -/
+def JoinPath.live (paths : Array JoinPath) : MetaM (Array JoinPath) := do
+  let mut out : Array JoinPath := #[]
+  for p in paths.reverse do
+    if out.any (·.goal == p.goal) then continue
+    let some d := (← getMCtx).findDecl? p.goal | continue
+    if d.type == p.type && !(← p.goal.isAssigned) then out := out.push p
+  return out.reverse
+
 /-- One path of a join in the language of the context where the paths begin. -/
 structure PathView where
   path : JoinPath
@@ -10105,6 +10118,9 @@ partial def joinTerm (vs : Array PathView) (outer : LocalContext) (ts : Array Ex
   if ts.all (· == t) then
     unless ← outerFact t do return t
   if let some y := (← get).memo.get? ts then return y
+  -- (one value written in two ways: `1` and `1#64`)
+  if ts.all (fun u => !u.hasFVar && !u.hasLooseBVars) then
+    if ← withNewMCtxDepth (withReducibleAndInstances (ts.allM (isDefEq t))) then return t
   if ts.all (!·.hasLooseBVars) then
     let ty ← typeIn vs[0]! t
     if ← withLCtx vs[0]!.lctx vs[0]!.insts (isProp ty) then return ← joinVar vs outer ts true new
@@ -10283,17 +10299,25 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
     let own (v : PathView) (e : Expr) : Expr := e.replaceFVars xs v.vals
     let yvals := vs.mapIdx fun i v => st.vars.map fun y => own v y.vals[i]!
     let atPath (i : Nat) (e : Expr) : Expr := own vs[i]! (e.replaceFVars ys (st.vars.map (·.vals[i]!)))
-    -- the facts of one path that hold in all: by a hypothesis of the same statement, or by arithmetic
+    -- the facts of one path that hold in all: its own, and those of the context about a value that became
+    -- a variable; by a hypothesis of the same statement, or by arithmetic
     let mut facts : Array (Expr × Array Expr) := #[]
-    let mut probes := 0
+    let mut tried : Array Expr := #[]
+    let probes ← IO.mkRef 0
     for (v, i) in vs.zipIdx do
       let sub := st.vars.filterMap fun y => if y.isProof then none else some (y.vals[i]!, y.decl.toExpr)
+      let about (e : Expr) (sub : Array (Expr × Expr)) := e.replace fun e => (sub.find? (·.1 == e)).map (·.2)
+      let mut cands := #[]
       for d in v.locals do
-        unless ← withLCtx v.lctx v.insts (isProp d.type) do continue
         if isJoinHyp d.type then continue
-        let ψ := d.type.replace fun e => (sub.find? (·.1 == e)).map (·.2)
-        if hasFVarOutside st.lctx ψ || facts.any (·.1 == ψ) then continue
-        if outer.any fun o => o.type == ψ then continue
+        if ← withLCtx v.lctx v.insts (isProp d.type) then cands := cands.push (about d.type sub)
+      let locals := sub.filter (·.1.isFVar)
+      for d in outer do
+        if d.isImplementationDetail || isJoinHyp d.type || !locals.any (d.type.containsFVar ·.1.fvarId!) then continue
+        if ← withLCtx outer insts (isProp d.type) then cands := cands.push (about d.type locals)
+      for ψ in cands do
+        if hasFVarOutside st.lctx ψ || tried.contains ψ || outer.any (·.type == ψ) then continue
+        tried := tried.push ψ
         let mut pfs := #[]
         for (w, j) in vs.zipIdx do
           let ψj := atPath j ψ
@@ -10301,12 +10325,12 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
               if let some h := (← getLCtx).findDecl? fun h => if h.type == ψj then some h.toExpr else none then
                 return some h
               unless ← isArithProp ψj do return none
-              if probes ≥ maxJoinProbes then return none
+              if (← probes.get) ≥ maxJoinProbes then return none
+              probes.modify (· + 1)
               let m ← mkFreshExprMVar ψj
               if ← arith m.mvarId! (quick := true) then return some (← instantiateMVars m) else return none
             | break
           pfs := pfs.push pf
-        probes := probes + 1
         if pfs.size == vs.size then facts := facts.push (ψ, pfs)
     -- what each path knows
     let mut cases := #[]
@@ -10581,10 +10605,7 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       let left ← split g
       pure (left, ((← cs.joins.get)[before.size]?.map (·.paths)).getD #[])
     finally cs.joins.set before
-  -- (a path of an attempt that was undone is gone with it)
-  let paths ← paths.filterM fun p => do
-    if ((← getMCtx).findDecl? p.goal).isNone then return false
-    return !(← p.goal.isAssigned)
+  let paths ← JoinPath.live paths
   let left ← left.mapM fun g => do unmarkGoal g
   -- the joined goals, each a conjunct of what `JoinRest` holds
   let mut todo : Array (MVarId × JoinPath) := #[]
@@ -10686,7 +10707,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let (g, _, _, _, r, _) ← view g
     if r.isAppOfArity ``Pure.pure 4 || isThrow r || (headMark? r).isSome then
       return ← walk g user extra (fuel - 1)
-    let path := { goal := g, fuel, substs := ← cs.substs.get, boundary := ← cs.recBoundary.get }
+    let path := { goal := g, type := ← g.getType, fuel, substs := ← cs.substs.get, boundary := ← cs.recBoundary.get }
     cs.joins.modify (·.modify i fun F => { F with paths := F.paths.push path })
     return []
   -- the branch is unreachable: the goal by `of_false`, whose `False` `close` proves
