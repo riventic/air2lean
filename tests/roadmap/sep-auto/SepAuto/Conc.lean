@@ -245,4 +245,44 @@ theorem chk_spec {T : Type} [Enc T] {q : Ptr} {a : Nat} {v : T} (srcLen start le
   unfold chk
   fsym
 
+/-! ## A deadline (`ConcM.deadline`, `Core/Deadline.lean`): the total statement of a call -/
+
+/-- The load's pick and the `cmpxchg`'s: two stops. -/
+theorem publish_total (w q : Ptr) :
+    CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publish w q).deadline 2)
+      (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
+  unfold publish
+  fsym
+
+/-- One stop is not enough. -/
+example (w q : Ptr) (h : CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr))
+      ((publish w q).deadline 1) (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q))) :
+    CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publish w q).deadline 1)
+      (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
+  fail_if_success
+    unfold publish
+    fsym
+  exact h
+
+/-- Publish, then let the others run. -/
+def publishYield (w q : Ptr) : ConcM Tgt (Option Ptr) :=
+  (do let r ← callC (publish w q); callC ConcM.yield; pure r : CM Tgt Unit (Option Ptr)).run' ()
+
+/-- A callee's contract takes its own deadline of the caller's. -/
+theorem publishYield_total (w q : Ptr) :
+    CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publishYield w q).deadline 3)
+      (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
+  unfold publishYield
+  fsym [publish_total]
+
+/-- A callee's partial contract does not say that it returns. -/
+example (w q : Ptr) (h : CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr))
+      ((publishYield w q).deadline 3) (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q))) :
+    CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publishYield w q).deadline 3)
+      (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
+  fail_if_success
+    unfold publishYield
+    fsym [publish_spec]
+  exact h
+
 end SepAuto.Conc
