@@ -182,7 +182,8 @@ The proof side belongs to the full-state framework (on main since the arena land
   `random`, with the fill contract of `std.Random`'s `fillFn` (`randomFillPre`/`randomFillPost`,
   stated for every context type: `Option Ptr` here, for the `?*anyopaque` userdata), `now`, with
   the clock contract `clockReadPre`/`clockReadPost` (for every clock, some timestamp; only the
-  implementation's own state changes, and nothing is said of the value), `operate`, with the
+  implementation's own state changes, and nothing is said of the value; its form with order is
+  below), `operate`, with the
   streaming write and read contracts `fileWritePre`/`fileWritePost` and
   `fileReadPre`/`fileReadPost`, `fileClose`, with `fileClosePre`/`fileClosePost`
   (`ZigLean/Sep/Iface/FileIface.lean`: partial progress, the enumerated errors, a handle that is
@@ -198,6 +199,14 @@ The proof side belongs to the full-state framework (on main since the arena land
   without a contract (`ioUncontractedSlotTys`, `programIssues`). The rejection is conservative:
   a callback of the program with that type is rejected as well. A slot gets a contract by adding the library
   contract and its row there.
+* **A clock with order.** `clockOrdPre`/`clockOrdPost` (`ZigLean/Sep/Iface/ClockIface.lean`) is the
+  contract of `now` for a caller that compares or subtracts timestamps. The implementation's state
+  `R lo` says that no later read of a monotone clock `k` is below `lo k`. A read of `k` gives at least
+  `lo k` and raises it to at least that value. A clock that is not `mono` has no order, so no caller
+  can use one. The contract is about a set `D` of clocks, because an implementation need not have a
+  model of each. For every clock it implies `clockReadIn` (`clockReadIn_of_ord`). A function that reads an OS
+  clock once meets it (`Os.clockOrd_of_read`), and so std's `Io.Threaded.now` does (`now_slot`,
+  `tests/roadmap/io-clock`).
 * **The vtable literal is cut at the boundary.** An implementation's vtable (`Io.Threaded.io(t)`,
   `Io.failing`, a vtable copied from it) holds a function in every slot. The functions in the
   slots without a contract are not exported (`io_vtable_cut`, `scripts/fixture-exports.py`, which

@@ -173,6 +173,10 @@ short transfers, zero requests, oversized counts and lengths, and an oversized h
   `Io.Threaded.io` puts in its vtable, called by std's `File.close` through an `Io` that holds it,
   and the same in a concurrent program (`closeCounted`), which needs the declared, empty
   footprint of `os.linux.close` (EXT-04). `EnvThr16`, `EnvThr17`, `EnvThrA64v16`, `EnvThrA64v17`.
+- **The slot `now` of `Io.Threaded`, Zig 0.16.0 and 0.17.1, x86_64-linux**
+  (`tests/roadmap/io-clock`, a fixture of its own; `--io-model translated`): the vtable that
+  `Io.Threaded.io` returns, its function `now` down to `os.linux.clock_gettime` (OSK-01's row, no
+  registry entry), and std's `Io.Clock.now`, `Io.Clock.Timestamp.now` and both `untilNow`.
 - **aarch64-linux**: the first three sources exported for `aarch64-linux` (`air-a64/`,
   `air-iov-a64/`; `EnvStdA64v15`…`EnvIovA64v17`) translate with the same five bindings under the
   target's own profile. `check.sh` elaborates every translation with its bindings' evidence; the
@@ -206,6 +210,15 @@ proof files (hand-written: no generator family covers them yet, engine-ledger ro
   files, in every thread and for every host that meets ENV-01: it closes every file, and each
   keeps the log it had (`ClosedWith`). A file is a token over the host (`hostFiles`, `openFile`, `closedFile`,
   `ZigLean/Sep/Os/EnvFiles.lean`). `closeFile_spec`: std's `File.close` through the vtable entry (partial: its stack push, STK-01).
+- `now_slot` (`tests/roadmap/io-clock`): the translated slot `now` of `Io.Threaded` meets the clock
+  contract with order (`clockOrdPre`/`clockOrdPost`, `ZigLean/Sep/Iface/ClockIface.lean`) at the
+  clocks of OSK-01: a read of `awake` or `boot` is not below an earlier one, and `real` has no order.
+  `elapsedThreaded_spec`: a duration that std's `untilNow` measures on `awake` or `boot`, over the
+  vtable of `Io.Threaded.io`, is not negative (both partial: a stack push, STK-01). A slot that
+  answers with the wall clock meets no such contract (`wall_no_clock`). Limits: the CPU clocks
+  `cpu_process` and `cpu_thread` are outside OSK-01, so no contract with them holds
+  (`cpu_no_clock`); no premise says what `clock_getres` returns, so a call through
+  `clockResolution` stays rejected; one thread at a time reads the clocks (`clockOwn`).
 - `FuturesEnv17.Proofs.awaitRead_result` and `awaitRead_safe` (`tests/roadmap/futures`, also for
   0.16.0): a `read` in the task of an `Io.async` future, for every host and schedule
   ([futures.md](futures.md)).
@@ -276,8 +289,8 @@ stated contract:
 - **The operating system.** Beyond ENV-03's five Linux primitives, no correspondence is
   claimed. That excludes `pwritev`/`preadv`, `openat`, libc (macOS `std.c`), Windows, errno values
   outside the six modelled ones, signals/`EINTR`, blocking or non-blocking modes, descriptor
-  reuse after close, durability, and OS clocks (`CLOCK_MONOTONIC`, `CLOCK_REALTIME`, suspend
-  behavior). ENV-03 itself is assumed, not verified against a kernel.
+  reuse after close, durability, and what OS clocks do beyond OSK-01 (suspend behavior, resolution,
+  the CPU clocks, the wall clock's epoch). ENV-03 itself is assumed, not verified against a kernel.
 - **Translated Zig I/O.** Only the paths listed in [Translated std I/O](#translated-std-io)
   are translated and proved. Zig 0.16.0 `std.Io` (vtable dispatch, `Threaded` cancellation,
   buffered `Io.Writer`/`Io.Reader`, `Dir`) is rejected as listed above. Other unknown calls

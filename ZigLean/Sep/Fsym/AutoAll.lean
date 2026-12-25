@@ -41,8 +41,8 @@ import ZigLean.Sep.Os.OsFutex
 import ZigLean.Sep.Mem.Device
 import ZigLean.Sep.Os.EnvHost
 import ZigLean.Sep.Os.EnvHostThread
-import ZigLean.Sep.Os.EnvClock
 import ZigLean.Sep.Os.EnvFiles
+import ZigLean.Sep.Os.EnvClock
 import ZigLean.Sep.Inv.TSum
 import ZigLean.Sep.Inv.ListSeg
 import ZigLean.Sep.Inv.Offer
@@ -53,6 +53,7 @@ import ZigLean.Sep.Inv.NodeList
 import ZigLean.Sep.Iface.MapIface
 import ZigLean.Sep.Iface.WriterIface
 import ZigLean.Sep.Iface.FileIface
+import ZigLean.Sep.Iface.ClockIface
 import ZigLean.VecMem
 import ZigLean.ReprCast
 import ZigLean.Sep.Thread.WPSolo

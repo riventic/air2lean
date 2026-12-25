@@ -1,4 +1,5 @@
 import ZigLean.Sep.Os.EnvClock
+import ZigLean.Sep.Os.OsFutexTimed
 import ZigLean.Sep.Core.Room
 import ZigLean.Sep.Fsym.AutoRules
 

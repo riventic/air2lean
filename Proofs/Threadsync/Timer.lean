@@ -95,16 +95,18 @@ theorem errno_zero {P : FAssn} :
       (fun r => ⟪r = os_linux_E__enum_1.SUCCESS⟫ ⋆ P) :=
   Auto.result_step (post := (· = _)) (fun _ => ⟨_, rfl, rfl⟩) trivial
 
-theorem boot_clock : Os.Linux.clockOf os_linux_clockid_t.BOOTTIME.toBits = some .boot := by decide
-
 section
 variable {q : Ptr} {b : BlockId} {A : Nat} {x y : BitVec 64}
 
-/-- The load of a `timespec` from its block. -/
-theorem load_ts (hq : q.block = some b) (h0 : q.off = 0) (hA : A % 8 = 0) :
-    FTTotalTriple (up (bytesAt q A 16 .stack (timespecBytes x y)) ⋆ bext b 16 .stack)
+/-- The load of a `timespec` from its block, after the stores of its two fields. -/
+theorem load_ts {bs : Array Byte} (hs : bs.size = 16) (hq : q.block = some b) (h0 : q.off = 0)
+    (hA : A % 8 = 0) :
+    FTTotalTriple (up (bytesAt q A 16 .stack
+        (writeBytes (writeBytes bs 0 (Enc.encode x)) 8 (Enc.encode y))) ⋆ bext b 16 .stack)
       (load os_linux_timespec__struct_1 8 q)
-      (fun v => ⟪v = ⟨x, y⟩⟫ ⋆ (up (bytesAt q A 16 .stack (timespecBytes x y)) ⋆ bext b 16 .stack)) := by
+      (fun v => ⟪v = ⟨x, y⟩⟫ ⋆ (up (bytesAt q A 16 .stack
+        (writeBytes (writeBytes bs 0 (Enc.encode x)) 8 (Enc.encode y))) ⋆ bext b 16 .stack)) := by
+  rw [timespecBytes_all hs]
   have hs : Enc.size os_linux_timespec__struct_1 ≤ (timespecBytes x y).size := by
     rw [timespecBytes_size]; decide
   exact .ofSeq (FTotalTriple.loadBlock hq (by decide) hs (by
@@ -247,7 +249,7 @@ theorem gettime_ct :
       (fun r => ⟪r = .ok (inst (Zig.Os.HasEnv.env.clock .boot n)).timestamp⟫ ⋆
         (clockOwn (n + 1) ⋆ plain)) := by
   unfold posix_clock_gettime
-  fsym [CTriple.linux_clock_gettime boot_clock, errno_zero, load_ts, timespecBytes_size, inst]
+  fsym [errno_zero, load_ts, inst]
 
 /-- **`Instant.now()`**: the next read of the clock. -/
 theorem now_ct :
