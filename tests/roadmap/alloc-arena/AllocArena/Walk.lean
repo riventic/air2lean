@@ -19,7 +19,7 @@ open Zig Zig.FAssn
 abbrev listed (CI : ChildAlloc) : Ptr → ChildNode → Option Ptr → FAssn := node.WholeAt CI
 
 /-- What the lists' nodes hold together: the sum that `countListCapacity` adds up. -/
-abbrev room : List ChildNode → Nat := node.cap
+abbrev capacity : List ChildNode → Nat := node.cap
 
 /-- **A node goes back to the child** by `free` of its whole block. -/
 theorem free_node {Tgt : Type} {CI : ChildAlloc} {vt : CVTable Tgt} (h : CAllocSpec vt CI.cctx CI.toFAllocInv)

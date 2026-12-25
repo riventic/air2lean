@@ -458,8 +458,8 @@ The proof of `reset`:
   (`Code.RetainPost`). Every node size is even (`nodeOwnC_unit`), so `retain_capacity` keeps the
   exact capacity. When the child has no room for a list's new node, the result is `false` and
   the old node is kept at its size, at most the list's capacity (`KeptAt`). Their
-  `countListCapacity` (`count_spec`: the sum `cap` of a list's buffer sizes; its loop by
-  induction on the list, `count_loop`) is overflow-checked, and a list owns every byte of its
+  `countListCapacity` (`count_spec`: the sum `cap` of a list's buffer sizes; its loop's
+  invariant is [generated](invariant-synthesis.md#implemented-the-keeping-walk-list-walks-whose-locals-keep-nodes) from that sum, `Core.capacity`) is overflow-checked, and a list owns every byte of its
   nodes, so the sizes sum to at most `2 ^ 63` (`chain_sizes_le`, from the library's
   `Holds.owned_length_le`: owned bytes have different addresses below `2 ^ 63`, from
   `Mem.LiveDisjoint` and `Mem.LiveBounded`; no premise), and with a header to at most `2 ^ 63`

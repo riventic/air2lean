@@ -143,7 +143,7 @@ FIRST_CONTRACTS = {
                            'Zig.FTotalTriple.region_store_wpts', 'Zig.FTotalTriple.region_storeAll'])
        for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
     **{f'tests/roadmap/alloc-arena/{spec}/WalkInv.lean': (
-        f'{spec}.Tables', ['AllocArena.Core.listed', 'AllocArena.Core.room', f'AllocArena.{spec}.give_back'])
+        f'{spec}.Tables', ['AllocArena.Core.listed', 'AllocArena.Core.capacity', f'AllocArena.{spec}.give_back'])
        for spec in ('ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed')},
 }
 
