@@ -23,8 +23,8 @@ struct, also one whose fields overlap or have no lawful encoding, where `fields_
 
 namespace Zig
 
-/-- The size of `n` bytes after a store of `k` bytes at `o`. As a function of numbers it names `n`
-once, so that nested stores stay small terms. -/
+/-- The size of `n` bytes after a store of `k` bytes at `o`. A function, so that a term for nested
+stores has each size once. -/
 def spliceSize (n o k : Nat) : Nat := if o + k ≤ n then n else Nat.min o n + k
 
 theorem size_splice (a : Array Byte) (o : Nat) (bs : Array Byte) :
