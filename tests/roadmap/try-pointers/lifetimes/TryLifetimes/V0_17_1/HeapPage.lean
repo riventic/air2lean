@@ -87,10 +87,13 @@ theorem readDangling_unsafe : ¬ ∀ [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I 
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (readDangling ⟨ctx, vtp⟩ 5)
       (fun _ _ => True) := fun h => by
   obtain ⟨r, rF, hh, hp⟩ := start .fresh #[]
-  refine ((@h ext ctx vtp fns _ env0 Frac.one ?_ page_spec).toSolo 100).not_illegal hh ?_
-    (fseq .fresh #[]) (eq_of_isIllegal readDangling_illegal)
-  · show (4 : BitVec 64).toNat + 2 ^ 1 + PageSpec.P ≤ 2 ^ 64 ∧ 2 ^ 1 ≤ PageAlign.maxAlign
+  have hf : PageAlloc.ainv.fits (4 : BitVec 64).toNat 1 := by
+    show (4 : BitVec 64).toNat + 2 ^ 1 + PageSpec.P ≤ 2 ^ 64 ∧ 2 ^ 1 ≤ PageAlign.maxAlign
     decide
-  · simpa [Lists.Client.pre, Lists.Alloc.fees, sepN, Zig.sep_emp_eq] using hp
+  have ht := (@h ext ctx vtp fns PageAlloc.ainv env0 Frac.one hf page_spec).toSolo 100
+  have hr := eq_of_isIllegal readDangling_illegal
+  unfold run at hr
+  refine ht.not_illegal hh ?_ (fseq .fresh #[]) hr
+  simpa [Lists.Client.pre, Lists.Alloc.fees, sepN, Zig.sep_emp_eq] using hp
 
 end TryLifetimes.V0_17_1.HeapPage
