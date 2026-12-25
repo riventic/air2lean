@@ -748,7 +748,7 @@ theorem Ok.futexWait_run {m : Mem} {e : BitVec 32} {sh : Bool} (hw : W.Ok m A D)
   by_cases hwk : m.woken.contains m.current = true
   · exact ⟨_, _, futexWait_run_woken hwk⟩
   · obtain ⟨blk, hb, -, -, ha, -⟩ := hw.access
-    obtain ⟨v, hv⟩ := hw.val
+    obtain ⟨v, hv⟩ : ∃ v, W.Holds m v := hw.val
     rw [holds_bytes hb] at hv
     exact ⟨_, _, futexWait_run_go (by simpa using hwk) ha (hw.noRace rfl ht hA) hv⟩
 
