@@ -18,7 +18,6 @@ theorem alloc_at (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac) (hl : 
       (fun r => match r with
         | none => (invAt CI ctx L γ (· = c)).allocPost len.toNat k φ none ⋆ plain
         | some p => (invAt CI ctx L γ (· = c + len.toNat)).allocPost len.toNat k φ (some p) ⋆ plain) := by
-  have hd := child_decode CI
   simp only [vt]
   rw [Budget_alloc.eq_def]
   fsym [fun (h3 : len.toNat ≤ L.toNat) => CAllocSpec.alloc h len k ra φ hl hk (hfit h3)]
@@ -33,7 +32,6 @@ theorem resize_at (s : Slice) (k : Nat) (n ra : BitVec 64) (A S : Nat) (K : Bloc
       (vt.resize ctx s k n ra)
       (fun r => (invAt CI ctx L γ (· = if r then c - s.len.toNat + n.toNat else c)).rresizePost s.ptr k s.len.toNat
         n.toNat A S K q q' φ tl r ⋆ plain) := by
-  have hd := child_decode CI
   simp only [vt]
   rw [Budget_resize.eq_def]
   fsym [fun (h3 : n.toNat ≤ L.toNat) => CAllocSpec.resize h s k n ra A S K q q' φ tl hk hn (hfit h3) hpos hq hqq]
@@ -47,7 +45,6 @@ theorem remap_at (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac) (bs : Arra
         | none => (invAt CI ctx L γ (· = c)).remapPost s.ptr k φ bs n.toNat none ⋆ plain
         | some p => (invAt CI ctx L γ (· = c - bs.size + n.toNat)).remapPost s.ptr k φ bs n.toNat (some p) ⋆
             plain) := by
-  have hd := child_decode CI
   simp only [vt]
   rw [Budget_remap.eq_def]
   fsym [fun (h3 : n.toNat ≤ L.toNat) => CAllocSpec.remap h s k n ra φ bs hk hn (hfit h3) hlen hpos]
@@ -58,7 +55,6 @@ theorem free_at (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac) (bs : Array B
     CTriple (((invAt CI ctx L γ (· = c)).own ⋆ (inv CI ctx L γ).granted s.ptr k φ bs) ⋆ plain) (vt.free ctx s k ra)
       (fun _ => (((invAt CI ctx L γ fun u => u + bs.size = c).own ⋆ (inv CI ctx L γ).fee φ) ⋆
         (inv CI ctx L γ).freed s.ptr) ⋆ plain) := by
-  have hd := child_decode CI
   simp only [vt]
   rw [Budget_free.eq_def]
   fsym [CAllocSpec.free h]
@@ -97,10 +93,10 @@ abbrev vtp : Ptr := ⟨some 9, 0⟩
 /-- **`allocator()` of an initialized struct** (`used = 0`) over a child with its state and a fee: the `Allocator`
 over this struct and the generated vtable, the invariant at a new count, and the count's whole fee. -/
 theorem allocator_init (CI : ChildAlloc) (ctx : Ptr) (L : BitVec 64) (φ : Frac) :
-    FTotalTriple (mem CI ctx L 0 ⋆ ((CI.own ⋆ CI.fee φ) ⋆ vtR CI.vtp CI.fns.toList)) (Budget_allocator ctx)
+    FTTotalTriple (mem CI ctx L 0 ⋆ ((CI.own ⋆ CI.fee φ) ⋆ vtR CI.vtp CI.fns.toList)) (Budget_allocator ctx)
       (fun a => FAssn.ex fun γ => ⟪a = (⟨ctx, vtp⟩ : mem_Allocator)⟫ ⋆
         ((inv CI ctx L γ).own ⋆ (CI.fee φ ⋆ epTok γ 0 Frac.one))) := by
-  refine FTotalTriple.eupd_post (Q := fun a => ⟪a = (⟨ctx, vtp⟩ : mem_Allocator)⟫ ⋆
+  refine FTTotalTriple.eupd_post (Q := fun a => ⟪a = (⟨ctx, vtp⟩ : mem_Allocator)⟫ ⋆
     (mem CI ctx L 0 ⋆ ((CI.own ⋆ CI.fee φ) ⋆ vtR CI.vtp CI.fns.toList))) (by fsym) fun _ => ?_
   exact EUpd.lift fun ha => EUpd.trans (tallyInv_start (limit := L.toNat))
     (EUpd.of_imp fun _ ⟨γ, h⟩ => ⟨γ, sep_lift.mpr ⟨ha, h⟩⟩)

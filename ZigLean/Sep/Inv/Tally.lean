@@ -165,6 +165,12 @@ theorem tally_start {P : FAssn} : EUpd P (FAssn.ex fun γ => (tally γ 0 ⋆ epT
 
 attribute [fsym_upd] tally_issue tally_return tally_move
 
+/-- **An abandoned count is dropped**: it owns no bytes. -/
+@[fsym_drop] theorem EUpd.tally_drop {R : FAssn} : EUpd (tally γ u ⋆ R) R :=
+  EUpd.trans (EUpd.of_imp fun _ => sep_ex.mp) (EUpd.exAll fun _ => EUpd.trans (EUpd.of_imp fun _ => sep_ex.mp)
+    (EUpd.exAll fun _ => EUpd.trans (EUpd.of_imp fun _ h => sep_assoc h) (EUpd.lift fun _ =>
+      EUpd.trans (EUpd.of_imp fun _ h => sep_assoc h) (EUpd.trans EUpd.gauthP_drop EUpd.epTok_drop))))
+
 /-! ## What `fsym` reads from the atoms -/
 
 /-- **A grant in the count is at most the count.** -/
@@ -232,6 +238,16 @@ theorem CTriple.tally_any {Tgt α : Type} {x : ConcM Tgt α} {R M : FAssn} {Q' :
   obtain ⟨u, hp⟩ := sep_ex.mp (sep_mono_left (fun _ => sep_ex.mp) hp)
   exact ⟨u.toNat, sep_mono_left (fun _ => sep_mono_left
     fun _ x => ⟨u, sep_mono_left (fun _ y => ⟨⟨rfl, y.1.2⟩, y.2⟩) x⟩) hp⟩
+
+/-- **The whole fee back shows that the count is zero**: every grant has come back. -/
+theorem tallyInv_whole : EUpd ((tallyInv hdr limit CI γ).own ⋆ epTok γ 0 Frac.one)
+    ((tallyInvAt hdr limit CI γ (· = 0)).own ⋆ epTok γ 0 Frac.one) := by
+  refine EUpd.trans (EUpd.of_imp fun _ h => sep_ex.mp h) (EUpd.exAll fun u => ?_)
+  refine EUpd.trans (EUpd.of_imp fun _ h => sep_assoc h) (EUpd.lift fun ⟨_, hu⟩ => ?_)
+  have e : (tallyAt hdr CI γ u ⋆ epTok γ 0 Frac.one) = ((tally γ u.toNat ⋆ epTok γ 0 Frac.one) ⋆
+      (hdr u ⋆ (CI.own ⋆ vtR CI.vtp CI.fns.toList))) := by unfold tallyAt; ac_rfl
+  exact EUpd.withFact (fun m r rF hh h hs => MemFacts.tally_whole.sepL m r rF hh (of_eq e h) hs) fun h0 =>
+    EUpd.of_imp fun _ => sep_mono_left fun _ x => ⟨u, sep_lift.mpr ⟨⟨h0, hu⟩, x⟩⟩
 
 end Exact
 

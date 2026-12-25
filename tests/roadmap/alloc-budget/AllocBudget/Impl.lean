@@ -2,6 +2,7 @@ import AllocBudget.Gen
 import ZigLean.Sep.Inv.Tally
 import ZigLean.Sep.Iface.AllocHolding
 import ZigLean.Sep.Alloc.AllocBridge
+import ZigLean.Sep.Inv.Bump
 
 /-!
 # The program's own allocator: its entries, the module's allocators and its invariant
@@ -78,8 +79,8 @@ theorem fbaSelects [Ext] : Selects tables fbaFns (CVTable.ofRaw fbaVt) := ⟨rfl
 
 /-- The memory of the `Budget` at `ctx` over the child `CI` with the limit `L` when `used` is `u`. -/
 def mem (CI : ChildAlloc) (ctx : Ptr) (L u : BitVec 64) : FAssn :=
-  (FAssn.ex fun A : Nat => FAssn.ex fun S : Nat => FAssn.ex fun K : BlockKind => up (regionIn ctx A S K 8 CI.bytes)) ⋆
-    (up (pts (ctx.add 16) 8 L) ⋆ up (pts (ctx.add 24) 8 u))
+  alignedAt ctx 8 ⋆ (up (pts ctx 8 (⟨CI.cctx, CI.vtp⟩ : mem_Allocator)) ⋆
+    (up (pts (ctx.add 16) 8 L) ⋆ up (pts (ctx.add 24) 8 u)))
 
 /-- The invariant of the `Budget` at `ctx` over the child `CI` with the limit `L` when `used` is a number that
 `P` says; `γ` names its count. -/
@@ -92,9 +93,5 @@ abbrev inv (CI : ChildAlloc) (ctx : Ptr) (L : BitVec 64) (γ : Nat) : FAllocInv 
 
 /-- The invariant as an instance of the contract: the state also holds the plain mode. -/
 abbrev specInv (CI : ChildAlloc) (ctx : Ptr) (L : BitVec 64) (γ : Nat) : FAllocInv := (inv CI ctx L γ).holding plain
-
-/-- The child allocator read back from its bytes in the struct. -/
-theorem child_decode (CI : ChildAlloc) : Enc.decode CI.bytes = pure (⟨CI.cctx, CI.vtp⟩ : mem_Allocator) := by
-  simp only [Enc.decode, Enc.Parts.decode, ChildAlloc.decodeAt0, ChildAlloc.decodeAt8]; rfl
 
 end AllocBudget
