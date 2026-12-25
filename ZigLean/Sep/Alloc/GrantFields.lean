@@ -370,9 +370,7 @@ reduces to these by its derived `Inhabited` instance. -/
 
 @[fsym_arith] theorem default_bitVec {w : Nat} : (default : BitVec w) = 0#w := rfl
 
-@[fsym_arith] theorem default_bool : (default : Bool) = false := rfl
-
-@[fsym_arith] theorem default_option {α : Type} : (default : Option α) = none := rfl
+attribute [fsym_arith] Bool.default_bool Option.default_eq_none
 
 /-- What a struct type gives for its grants at alignment `2 ^ k` to be its fields and the rest
 (`FAllocInv.fieldsRest`): facts on the offsets that the translation wrote. -/
