@@ -46,8 +46,11 @@ for target in linux:Linux macos:Macos; do
       > "$work/$module.txt" 2>&1 || { cat "$work/$module.txt" >&2; exit 1; }
   done
   for module in Clock "$event" TwiceTimed TimedBase TimedRuns ${cond[@]+"${cond[@]}"}; do
-    # The audit elaborates the file over this translation: axioms, sorry, kernel replay.
-    python3 -B scripts/theorem_universe.py gate "$here/IoThreaded/$module.lean" \
+    # The audit elaborates the file over this translation: axioms, sorry, kernel replay. The replay of
+    # kernel-computed runs takes more than the memory one replay is planned at, so nothing else is
+    # replayed next to it.
+    alone=(); case $module in *Runs) alone=(AIR2LEAN_REPLAY_JOBS=1);; esac
+    env ${alone[@]+"${alone[@]}"} python3 -B scripts/theorem_universe.py gate "$here/IoThreaded/$module.lean" \
       --root "$here/IoThreaded" --lean-path "$root" \
       --output-dir "$work/universe/${target%%:*}/$module" --replay-cache "$work/replay.json"
     echo "io-threaded: $module holds over the $version ${target%%:*} translation"

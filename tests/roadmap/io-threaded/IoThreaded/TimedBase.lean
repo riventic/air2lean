@@ -7,7 +7,7 @@ import ZigLean.Mem.GlobalScan
 
 The clocks, the start memory and the outcome of the runs of `TimedRuns.lean` (the event's wait) and
 `HandoffTimedRuns.lean` (the condition's). Neither imports the other, so an audit of one does not replay the
-other's kernel-computed runs next to its own, which takes twice the memory.
+other's kernel-computed runs too.
 -/
 
 namespace IoThreaded.TimedBase
