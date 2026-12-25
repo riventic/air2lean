@@ -175,6 +175,9 @@ FIXTURES = [
     ("tests/roadmap/extern-abi/ExternAbi/Gen.lean", "tests/roadmap/extern-abi/air/0.17.1",
      ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "ExternAbi",
       "--prefix", "abi."], "exact"),
+    ("tests/roadmap/extern-abi/ExternAbi/Order.lean", "tests/roadmap/extern-abi/air-order/0.17.1",
+     ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "ExternAbi.Order",
+      "--prefix", "order."], "exact"),
     # X01 libc calls run on their definitions in the program's compilation (compiler_rt, zigc).
     ("tests/roadmap/c-libc/CLibc/Gen.lean", "tests/roadmap/c-libc/air/0.17.1",
      ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "CLibc",

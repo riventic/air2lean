@@ -1,0 +1,883 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...7.2-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.17.1",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": true,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "sort.pdq.sort3__func_784",
+ "module": "std",
+ "src": {
+  "file": "sort/pdq.zig",
+  "module": "std",
+  "decl_line": 416
+ },
+ "instance_key": "f3372cc792f6294386508bf135a2d92c20dc816e744cf8f5e0cd265a916413e6",
+ "params": [
+  0,
+  0,
+  0,
+  1,
+  2
+ ],
+ "noalias": [],
+ "ret": 3,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 0,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "arg",
+   "ty": 0,
+   "param": 2
+  },
+  {
+   "id": 3,
+   "tag": "arg",
+   "ty": 1,
+   "param": 3
+  },
+  {
+   "id": 4,
+   "tag": "arg",
+   "ty": 2,
+   "param": 4
+  },
+  {
+   "id": 5,
+   "tag": "alloc",
+   "ty": 4
+  },
+  {
+   "id": 6,
+   "tag": "store_safe",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 5
+    },
+    {
+     "inst": 4
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "tag": "ptr_cast",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 5
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 2,
+   "column": 9
+  },
+  {
+   "id": 9,
+   "tag": "block",
+   "ty": 3,
+   "body": [
+    {
+     "id": 10,
+     "tag": "dbg_stmt",
+     "ty": 3,
+     "line": 2,
+     "column": 25
+    },
+    {
+     "id": 11,
+     "tag": "load",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 7
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "tag": "dbg_stmt",
+     "ty": 3,
+     "line": 2,
+     "column": 25
+    },
+    {
+     "id": 13,
+     "tag": "call",
+     "ty": 6,
+     "callee": {
+      "ty": 7,
+      "func": "c.stdlib.qsort_r.Context.lessThan",
+      "module": "zigc",
+      "noreturn": false
+     },
+     "args": [
+      {
+       "inst": 11
+      },
+      {
+       "inst": 1
+      },
+      {
+       "inst": 0
+      }
+     ]
+    },
+    {
+     "id": 25,
+     "tag": "cond_br",
+     "ty": 8,
+     "args": [
+      {
+       "inst": 13
+      }
+     ],
+     "then": [
+      {
+       "id": 14,
+       "tag": "dbg_stmt",
+       "ty": 3,
+       "line": 3,
+       "column": 9
+      },
+      {
+       "id": 15,
+       "tag": "load",
+       "ty": 0,
+       "args": [
+        {
+         "inst": 3
+        }
+       ]
+      },
+      {
+       "id": 16,
+       "tag": "dbg_stmt",
+       "ty": 3,
+       "line": 3,
+       "column": 17
+      },
+      {
+       "id": 17,
+       "tag": "add_safe",
+       "ty": 0,
+       "args": [
+        {
+         "inst": 15
+        },
+        {
+         "ty": 0,
+         "val": "1"
+        }
+       ]
+      },
+      {
+       "id": 18,
+       "tag": "store_safe",
+       "ty": 3,
+       "args": [
+        {
+         "inst": 3
+        },
+        {
+         "inst": 17
+        }
+       ]
+      },
+      {
+       "id": 19,
+       "tag": "dbg_stmt",
+       "ty": 3,
+       "line": 4,
+       "column": 21
+      },
+      {
+       "id": 20,
+       "tag": "load",
+       "ty": 2,
+       "args": [
+        {
+         "inst": 7
+        }
+       ]
+      },
+      {
+       "id": 21,
+       "tag": "dbg_stmt",
+       "ty": 3,
+       "line": 4,
+       "column": 21
+      },
+      {
+       "id": 22,
+       "tag": "call",
+       "ty": 3,
+       "callee": {
+        "ty": 9,
+        "func": "c.stdlib.qsort_r.Context.swap",
+        "module": "zigc",
+        "noreturn": false
+       },
+       "args": [
+        {
+         "inst": 20
+        },
+        {
+         "inst": 1
+        },
+        {
+         "inst": 0
+        }
+       ]
+      },
+      {
+       "id": 23,
+       "tag": "br",
+       "ty": 8,
+       "target": 9,
+       "args": [
+        {
+         "ty": 3,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 24,
+       "tag": "br",
+       "ty": 8,
+       "target": 9,
+       "args": [
+        {
+         "ty": 3,
+         "val": "{}"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 7,
+   "column": 9
+  },
+  {
+   "id": 27,
+   "tag": "block",
+   "ty": 3,
+   "body": [
+    {
+     "id": 28,
+     "tag": "dbg_stmt",
+     "ty": 3,
+     "line": 7,
+     "column": 25
+    },
+    {
+     "id": 29,
+     "tag": "load",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 7
+      }
+     ]
+    },
+    {
+     "id": 30,
+     "tag": "dbg_stmt",
+     "ty": 3,
+     "line": 7,
+     "column": 25
+    },
+    {
+     "id": 31,
+     "tag": "call",
+     "ty": 6,
+     "callee": {
+      "ty": 7,
+      "func": "c.stdlib.qsort_r.Context.lessThan",
+      "module": "zigc",
+      "noreturn": false
+     },
+     "args": [
+      {
+       "inst": 29
+      },
+      {
+       "inst": 2
+      },
+      {
+       "inst": 1
+      }
+     ]
+    },
+    {
+     "id": 43,
+     "tag": "cond_br",
+     "ty": 8,
+     "args": [
+      {
+       "inst": 31
+      }
+     ],
+     "then": [
+      {
+       "id": 32,
+       "tag": "dbg_stmt",
+       "ty": 3,
+       "line": 8,
+       "column": 9
+      },
+      {
+       "id": 33,
+       "tag": "load",
+       "ty": 0,
+       "args": [
+        {
+         "inst": 3
+        }
+       ]
+      },
+      {
+       "id": 34,
+       "tag": "dbg_stmt",
+       "ty": 3,
+       "line": 8,
+       "column": 17
+      },
+      {
+       "id": 35,
+       "tag": "add_safe",
+       "ty": 0,
+       "args": [
+        {
+         "inst": 33
+        },
+        {
+         "ty": 0,
+         "val": "1"
+        }
+       ]
+      },
+      {
+       "id": 36,
+       "tag": "store_safe",
+       "ty": 3,
+       "args": [
+        {
+         "inst": 3
+        },
+        {
+         "inst": 35
+        }
+       ]
+      },
+      {
+       "id": 37,
+       "tag": "dbg_stmt",
+       "ty": 3,
+       "line": 9,
+       "column": 21
+      },
+      {
+       "id": 38,
+       "tag": "load",
+       "ty": 2,
+       "args": [
+        {
+         "inst": 7
+        }
+       ]
+      },
+      {
+       "id": 39,
+       "tag": "dbg_stmt",
+       "ty": 3,
+       "line": 9,
+       "column": 21
+      },
+      {
+       "id": 40,
+       "tag": "call",
+       "ty": 3,
+       "callee": {
+        "ty": 9,
+        "func": "c.stdlib.qsort_r.Context.swap",
+        "module": "zigc",
+        "noreturn": false
+       },
+       "args": [
+        {
+         "inst": 38
+        },
+        {
+         "inst": 2
+        },
+        {
+         "inst": 1
+        }
+       ]
+      },
+      {
+       "id": 41,
+       "tag": "br",
+       "ty": 8,
+       "target": 27,
+       "args": [
+        {
+         "ty": 3,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 42,
+       "tag": "br",
+       "ty": 8,
+       "target": 27,
+       "args": [
+        {
+         "ty": 3,
+         "val": "{}"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 44,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 12,
+   "column": 9
+  },
+  {
+   "id": 45,
+   "tag": "block",
+   "ty": 3,
+   "body": [
+    {
+     "id": 46,
+     "tag": "dbg_stmt",
+     "ty": 3,
+     "line": 12,
+     "column": 25
+    },
+    {
+     "id": 47,
+     "tag": "load",
+     "ty": 2,
+     "args": [
+      {
+       "inst": 7
+      }
+     ]
+    },
+    {
+     "id": 48,
+     "tag": "dbg_stmt",
+     "ty": 3,
+     "line": 12,
+     "column": 25
+    },
+    {
+     "id": 49,
+     "tag": "call",
+     "ty": 6,
+     "callee": {
+      "ty": 7,
+      "func": "c.stdlib.qsort_r.Context.lessThan",
+      "module": "zigc",
+      "noreturn": false
+     },
+     "args": [
+      {
+       "inst": 47
+      },
+      {
+       "inst": 1
+      },
+      {
+       "inst": 0
+      }
+     ]
+    },
+    {
+     "id": 61,
+     "tag": "cond_br",
+     "ty": 8,
+     "args": [
+      {
+       "inst": 49
+      }
+     ],
+     "then": [
+      {
+       "id": 50,
+       "tag": "dbg_stmt",
+       "ty": 3,
+       "line": 13,
+       "column": 9
+      },
+      {
+       "id": 51,
+       "tag": "load",
+       "ty": 0,
+       "args": [
+        {
+         "inst": 3
+        }
+       ]
+      },
+      {
+       "id": 52,
+       "tag": "dbg_stmt",
+       "ty": 3,
+       "line": 13,
+       "column": 17
+      },
+      {
+       "id": 53,
+       "tag": "add_safe",
+       "ty": 0,
+       "args": [
+        {
+         "inst": 51
+        },
+        {
+         "ty": 0,
+         "val": "1"
+        }
+       ]
+      },
+      {
+       "id": 54,
+       "tag": "store_safe",
+       "ty": 3,
+       "args": [
+        {
+         "inst": 3
+        },
+        {
+         "inst": 53
+        }
+       ]
+      },
+      {
+       "id": 55,
+       "tag": "dbg_stmt",
+       "ty": 3,
+       "line": 14,
+       "column": 21
+      },
+      {
+       "id": 56,
+       "tag": "load",
+       "ty": 2,
+       "args": [
+        {
+         "inst": 7
+        }
+       ]
+      },
+      {
+       "id": 57,
+       "tag": "dbg_stmt",
+       "ty": 3,
+       "line": 14,
+       "column": 21
+      },
+      {
+       "id": 58,
+       "tag": "call",
+       "ty": 3,
+       "callee": {
+        "ty": 9,
+        "func": "c.stdlib.qsort_r.Context.swap",
+        "module": "zigc",
+        "noreturn": false
+       },
+       "args": [
+        {
+         "inst": 56
+        },
+        {
+         "inst": 1
+        },
+        {
+         "inst": 0
+        }
+       ]
+      },
+      {
+       "id": 59,
+       "tag": "br",
+       "ty": 8,
+       "target": 45,
+       "args": [
+        {
+         "ty": 3,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 60,
+       "tag": "br",
+       "ty": 8,
+       "target": 45,
+       "args": [
+        {
+         "ty": 3,
+         "val": "{}"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 62,
+   "tag": "ret_safe",
+   "ty": 8,
+   "args": [
+    {
+     "ty": 3,
+     "val": "{}"
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "c.stdlib.qsort_r.Context",
+   "module": "zigc",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "base",
+     "ty": 10,
+     "offset": 0
+    },
+    {
+     "name": "size",
+     "ty": 0,
+     "offset": 8
+    },
+    {
+     "name": "compare",
+     "ty": 11,
+     "offset": 16
+    },
+    {
+     "name": "arg",
+     "ty": 12,
+     "offset": 24
+    }
+   ],
+   "abi_size": 32,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 2,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 2,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn (c.stdlib.qsort_r.Context, usize, usize) bool"
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "other",
+   "name": "fn (c.stdlib.qsort_r.Context, usize, usize) void"
+  },
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": false,
+   "child": 13,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 14,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 15,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn (*const anyopaque, *const anyopaque, ?*anyopaque) callconv(.c) c_int"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 16,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "anyopaque"
+  }
+ ]
+}

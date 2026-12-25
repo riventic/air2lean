@@ -245,7 +245,7 @@ x86_64-linux build host.
   (G8, the comparator idiom in `sort_callback` and `libc_stdlib`), and `libc_string`, whose
   `memcpy` is `compiler_rt`'s illegal vector cast (`RT-VECTOR-PTRCAST`).
 * **1 file is open:** `malloc_vec` (G1b: `lib/c/malloc.zig` calls musl's `__errno_location` and
-  `sched_getaffinity`, reason 3 of §libc boundary).
+  `sched_getaffinity`, reason 2 of §libc boundary).
 * Every C program ran cleanly under UBSan; translate-c's Zig agreed with C natively in 32
   files. The 9 others: 6 do not compile (the demotions), `libc_stdlib`/`sort_callback` panic
   in ReleaseSafe on the comparator idiom (G8), and `setjmp_longjmp` returns 1000 where C
@@ -285,7 +285,7 @@ generated headline: {"lean_ok": 30}
 | int_promotion | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_ctype | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_stdio | ok | ok | ok | ok | ok | rejected | – | CALLEE_EXTERN_UNBOUND×1, PROGRAM_FAILURE×1 | EXT-VARIADIC |
-| libc_stdlib | ok | ok | ok | runtime_error | ok | rejected | – | CALLEE_EXTERN_UNBOUND×4, PROGRAM_FAILURE×4 | NATIVE-DIVERGENCE |
+| libc_stdlib | ok | ok | ok | runtime_error | ok | rejected | – | CALLEE_EXTERN_UNBOUND×3, PROGRAM_FAILURE×3 | NATIVE-DIVERGENCE |
 | libc_string | ok | ok | ok | ok | ok | rejected | – | INSTRUCTION_FAILURE×14 | RT-VECTOR-PTRCAST |
 | linked_list | ok | ok | ok | ok | ok | checked | ok | – | – |
 | loops | ok | ok | ok | ok | ok | checked | ok | – | – |
@@ -391,7 +391,7 @@ blocked (alone or with other gaps). G1, G3–G6 and G9 of the 0.16.0 baseline ar
 
 | # | gap | translate-c Zig shape | rejected by | files | size | depends on |
 |---|---|---|---|---|---|---|
-| G1b | **libc symbols whose Zig definition does not translate** | `strcmp`, `strchr`, `malloc`, `free`, … bind through the C-ABI conversion (closed below) | (b) `memcpy`: `compiler_rt`'s definition is illegal behaviour by the langref (gate `RT-VECTOR-PTRCAST`; `memset`, `memcmp`, `strlen` bind since `compiler_rt` is exported in the program's compilation); (c) `lib/c/malloc.zig` calls two musl C functions without a premise (§libc boundary); (d) `qsort`'s comparator is a function pointer, which the C-ABI conversion does not convert (its definition passes the checker); `strchr` (`std.mem.findScalarPos`, Zig 0.17.1 `array_to_vector`) translates | 3 (`libc_string`, `malloc_vec`, `libc_stdlib`) | (b) upstream (a `compiler_rt` or langref fix); (c) L; (d) S | libc boundary; Q07, M01–M03, L09 |
+| G1b | **libc symbols whose Zig definition does not translate** | `strcmp`, `strchr`, `malloc`, `free`, … bind through the C-ABI conversion (closed below) | (b) `memcpy`: `compiler_rt`'s definition is illegal behaviour by the langref (gate `RT-VECTOR-PTRCAST`; `memset`, `memcmp`, `strlen` bind since `compiler_rt` is exported in the program's compilation); (c) `lib/c/malloc.zig` calls two musl C functions without a premise (§libc boundary); `strchr` (`std.mem.findScalarPos`, Zig 0.17.1 `array_to_vector`) translates | 3 (`libc_string`, `malloc_vec`, `libc_stdlib`) | (b) upstream (a `compiler_rt` or langref fix); (c) L | libc boundary; Q07, M01–M03, L09 |
 | G7 | **translate-c refusals** | `goto`/labels; bitfields; variadic definitions; case labels inside nested statements | gates `TC-GOTO`, `TC-BITFIELD`, `TC-VARIADIC-DEF`, `TC-COMPLEX-SWITCH` | 6 | goto: forward-only Aro patch M, general L (§goto); bitfields M–L (C ABI storage units as packed host integers); variadic definitions L; Duff M | upstream Aro translate-c or a pinned patch (joins the trusted base); L03, L08, L14 |
 | G8 | **translate-c semantic divergences** | `(a > b) - (a < b)` → `@intFromBool(a > b) - @intFromBool(a < b)` (`u1` arithmetic); `setjmp`/`longjmp` as plain calls | gates `NATIVE-DIVERGENCE`, `LIBC-SETJMP` | 3 | S: upstream promotion fix | upstream translate-c |
 
@@ -407,6 +407,9 @@ Closed since the 0.16.0 baseline:
   conversion at the binding (§libc boundary, maintainer decision 2026-11-25): `strcmp`,
   `strchr`, `malloc`, `calloc`, `free` and `realloc` bind (`tests/roadmap/extern-abi`). What
   still keeps `libc_string`, `malloc_vec` and `libc_stdlib` out is G1b above.
+* **G1b (d), a function pointer parameter.** The C-ABI conversion converts a function pointer and
+  the calls through it (§Function pointers): `qsort`, `qsort_r` and `bsearch` bind with the
+  program's comparators.
 * **G2 (Zig 0.17.1 casts of an optional pointer).** Both allocator models admit
   `?*anyopaque` ↔ `[*c]T` for every pointee (`memcpy_loops`; the opaque round trip,
   [audit](architecture-audit/2026-12-17-error-storage-cast-rules.md)); the self-referential struct
@@ -494,14 +497,13 @@ The sentinel test is a conservative over-approximation. A `strcmp` of two unterm
 that differ before their end does not fail natively, but the model says `.illegal`. A pointer
 into an object that does not exist is `.illegal`, as its address is (`ptrAddr`).
 
-Only pointers are converted, and only when the pointees are compatible (or both free of error
-storage, `abiErrorFree` in `Air2Lean/Check.lean`). Everything else
+Only pointers are converted: a data pointer when the pointees are compatible (or both free of
+error storage, `abiErrorFree` in `Air2Lean/Check.lean`), a function pointer as the next section
+says. Everything else
 stays rejected with `CALLEE_EXTERN_UNBOUND`, naming the symbol, the definition, the position
 and the reason:
 
 * a type that is not a pointer, or a differing integer, struct or other value;
-* a function pointer: a call through it would need a conversion of its own (`bsearch`'s
-  comparator);
 * a sentinel the export does not record as a value. The exporter writes `sentinel_byte` for an
   8-bit item only, so `wcschr`'s `[*:0]const wchar_t` is rejected;
 * a volatile, bit-offset or vector-element pointer, and a vector pointee;
@@ -511,26 +513,64 @@ and the reason:
 * a function that also calls the definition directly (`CALLEE_AMBIGUOUS`).
 
 A function with a converted call is outside the certificate fragment and the timed subset.
-`tests/roadmap/extern-abi` evaluates the conversion on translate-c output against Zig 0.17.1's
-libc (`strcmp`, `strrchr`, `memrchr`, `malloc_usable_size`). It covers each `.illegal` case and
-the rejected pairs (`test_cli.py`).
 
-The remaining corpus symbols stay rejected for three reasons. Each is a translator or model rule,
+#### Function pointers
+
+translate-c types `qsort`'s comparator `?*const fn (?*const anyopaque, ?*const anyopaque)
+callconv(.c) c_int`; Zig's definition takes `*const fn (*const anyopaque, *const anyopaque)
+callconv(.c) c_int`. The two function types are one C function type, so natively the definition's
+call runs the program's function. The model does the same in two steps:
+
+* **The value.** A function pointer converts as any pointer: its value stays the address of the
+  program's function, so pointer equality is unchanged, and null into a non-optional pointer is
+  `.illegal`.
+* **The calls.** Each indirect call through a function type that a bound call converts to also
+  reaches every function of the program whose address is taken and whose type converts to it
+  (`convertCallbacks`, `Air2Lean/Check.lean`). That arm of the call converts each argument from the
+  call's type to the function's parameter type and the result back, by the rules above. So a value
+  that the function's own type does not admit is `.illegal` at the call: null into a comparator that
+  takes `*const anyopaque`, a misaligned pointer into an `align(4)` parameter, a pointer without the
+  asserted sentinel, a null result where the definition takes `*const u8`. A function that no
+  conversion reaches gets no arm, and a call of it stays `.illegal`.
+
+A conversion between two function types at such a call (a function pointer passed to a callback)
+counts like one at a bound call, up to a fixpoint. The arms belong to the function type, as all
+targets of an indirect call do ([generated-code.md](generated-code.md#casts-layout-and-function-pointers)):
+one conversion serves every call through that type.
+
+These stay rejected with `CALLEE_EXTERN_UNBOUND` (`tests/roadmap/extern-abi`: `fnptr_reject.zig`
+and `test_cli.py`):
+
+* two different function types of which one names a variadic parameter list, a calling convention
+  other than C's (`.c`) or a `noalias` parameter, also inside a parameter's function type. The
+  export records no structured signature, so the checker reads the three from the printed type;
+* a call whose parameter count, or a parameter or result that is not a pointer, differs: an integer
+  of another width, a struct of another declaration, a result against `void`;
+* a definition that asserts a stricter function alignment than the declaration: the model does not
+  fix a function's address;
+* a function pointer against a data pointer;
+* a function without AIR, or a modelled std function, that such a call can reach.
+
+Two cases are `.illegal` in the model where the native call may succeed (conservative): a call
+through a function pointer that sits in a struct behind a converted pointer (`ops_case`: only the
+pointer to the struct crosses the call, and no conversion of the field is recorded), and one whose
+type changed by `@ptrCast`.
+
+`compare_up` and `compare_down` (`tests/roadmap/extern-abi/ExternAbi/OrderProofs.lean`) prove
+`qsort`'s call of the program's comparator with `fsym`, from the comparator's own specification.
+
+#### Tests
+
+`tests/roadmap/extern-abi` evaluates the conversion on translate-c output against Zig 0.17.1's
+libc (`strcmp`, `strrchr`, `memrchr`, `malloc_usable_size`; `qsort`, `qsort_r` and `bsearch` with
+the program's comparators). `fnptr.zig` has every converted kind of function pointer, on each Zig
+version for x86_64-linux, aarch64-macos and wasm32-wasi. The defined cases have the native results;
+each `.illegal` case and the rejected pairs (`test_cli.py`) are checked too.
+
+The remaining corpus symbols stay rejected for two reasons. Each is a translator or model rule,
 not harness work:
 
-1. **A function pointer parameter.** `qsort`'s comparator is typed differently by translate-c's
-   declaration and Zig's definition, and the C-ABI conversion does not convert a function
-   pointer (its signature would have to be converted at the indirect call), so the call stays
-   `CALLEE_EXTERN_UNBOUND`. `qsort`'s definition itself passes the checker: it passes
-   `(struct { fn wrap … }).wrap` to `qsort_r`, a pointer whose global is named as that function
-   (`c.stdlib.qsort__struct_<n>.wrap`), and the translator renumbers a global's name with the
-   function's (`Anon.identityTable`; before, the two names differed after renumbering and the
-   definition was rejected as "global function initializer must be its named constant function
-   block"; `tests/roadmap/instance-identity` has the shape for every Zig version). (`strchr`
-   translates: its `std.mem.findScalarPos` loads 16-byte blocks as arrays and coerces them to
-   vectors, Zig 0.17.1's `array_to_vector`, which the translator models lane-wise for every lane
-   type, `tests/roadmap/zig017/tovec`. `libc_string` is now rejected only for reason 2.)
-2. **`compiler_rt`'s `memcpy` is illegal behaviour.** `memcpy`, `memset`, `memcmp` and
+1. **`compiler_rt`'s `memcpy` is illegal behaviour.** `memcpy`, `memset`, `memcmp` and
    `strlen` are `compiler_rt`'s. For an executable the compiler builds `compiler_rt` separately,
    in ReleaseFast (`Compilation.compilerRtOptMode`; not a qualified mode,
    [build-modes.md](build-modes.md)). For an object, `-fcompiler-rt` makes it a module of the
@@ -540,7 +580,7 @@ not harness work:
    `@ptrCast`s byte pointers to `@Vector(16, u8)`, which the langref calls illegal behaviour,
    so `libc_string` is rejected by the gate `RT-VECTOR-PTRCAST`
    ([upstream draft](upstream/compiler-rt-memcpy-vector-ptrcast.md)).
-3. **`lib/c/malloc.zig` calls two C functions that no premise covers.** With libc linked,
+2. **`lib/c/malloc.zig` calls two C functions that no premise covers.** With libc linked,
    `malloc` is `std.heap.SmpAllocator` behind a size header. The `undefined` return address that
    it passes on (`no_ra: usize = undefined`) is admitted: no function that the calls reach reads
    it ([generated-code.md](generated-code.md)). The page mapping is cut at
@@ -559,9 +599,9 @@ not harness work:
 | `strcmp` | `libc_string` | **bound** (EXT-07, C-ABI conversion) | `lib/c/string.zig` | the file is rejected for the other symbols; `strings_loops` passes with equivalent hand-written C loops |
 | `strchr` | `libc_string` | **bound** (EXT-07, C-ABI conversion) | `lib/c/string.zig` | The separate `tests/roadmap/c-libc` fixture exercises all five translated string functions without `memcpy`. |
 | `memset`, `memcmp`, `strlen` | `libc_string` | **bound** (EXT-07, C-ABI conversion; `compiler_rt` in the program's compilation) | `lib/compiler_rt.zig` | |
-| `memcpy` | `libc_string` | bound; its definition is illegal behaviour: gate `RT-VECTOR-PTRCAST` (2) | `lib/compiler_rt/memcpy.zig` (`memcpyFast`) | |
-| `qsort` | `libc_stdlib` | rejected: `CALLEE_EXTERN_UNBOUND` (1) | `lib/c/stdlib.zig` | the comparator is a function pointer, which the C-ABI conversion does not convert; G8 in the caller |
-| `malloc`, `calloc`, `realloc`, `free` | `libc_stdlib`, `malloc_vec` | bound (EXT-07, C-ABI conversion); their definitions are rejected (3) | `lib/c/malloc.zig` | |
+| `memcpy` | `libc_string` | bound; its definition is illegal behaviour: gate `RT-VECTOR-PTRCAST` (1) | `lib/compiler_rt/memcpy.zig` (`memcpyFast`) | |
+| `qsort` | `libc_stdlib` | **bound** (EXT-07, C-ABI conversion of the comparator) | `lib/c/stdlib.zig` | the file is gated for its own comparator (G8) and calls the malloc family (2) |
+| `malloc`, `calloc`, `realloc`, `free` | `libc_stdlib`, `malloc_vec` | bound (EXT-07, C-ABI conversion); their definitions are rejected (2) | `lib/c/malloc.zig` | |
 | `snprintf` | `libc_stdio` | gate `EXT-VARIADIC` | musl C (`src/stdio/snprintf.c`, `vfprintf.c`) | variadic, large, locale-dependent: a trusted base contract over a byte buffer first; translating it waits for variadic definitions (G7) |
 | `setjmp`, `longjmp` | `setjmp_longjmp` | gate `LIBC-SETJMP` | musl assembly (`src/setjmp/x86_64/`) | not supported: no `returns_twice` in Zig; measured divergence |
 

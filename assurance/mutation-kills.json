@@ -5803,6 +5803,55 @@
       },
       "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
     },
+    "tests/roadmap/extern-abi/mutations.py#callback-alignment-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/extern-abi/check.sh"
+      },
+      "block_sha256": "d7872c019649ed32d09113e36fde8f66f5c66be11afdb2bf60233ee7cd4f4b2a"
+    },
+    "tests/roadmap/extern-abi/mutations.py#callback-null-admitted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/extern-abi/check.sh"
+      },
+      "block_sha256": "d7872c019649ed32d09113e36fde8f66f5c66be11afdb2bf60233ee7cd4f4b2a"
+    },
+    "tests/roadmap/extern-abi/mutations.py#callback-null-result-admitted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/extern-abi/check.sh"
+      },
+      "block_sha256": "d7872c019649ed32d09113e36fde8f66f5c66be11afdb2bf60233ee7cd4f4b2a"
+    },
+    "tests/roadmap/extern-abi/mutations.py#callback-sentinel-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/extern-abi/check.sh"
+      },
+      "block_sha256": "d7872c019649ed32d09113e36fde8f66f5c66be11afdb2bf60233ee7cd4f4b2a"
+    },
+    "tests/roadmap/extern-abi/mutations.py#comparator-arm-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/extern-abi/check.sh"
+      },
+      "block_sha256": "d7872c019649ed32d09113e36fde8f66f5c66be11afdb2bf60233ee7cd4f4b2a"
+    },
+    "tests/roadmap/extern-abi/mutations.py#comparator-arms-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/extern-abi/check.sh"
+      },
+      "block_sha256": "d7872c019649ed32d09113e36fde8f66f5c66be11afdb2bf60233ee7cd4f4b2a"
+    },
+    "tests/roadmap/extern-abi/mutations.py#comparator-null-admitted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/extern-abi/check.sh"
+      },
+      "block_sha256": "d7872c019649ed32d09113e36fde8f66f5c66be11afdb2bf60233ee7cd4f4b2a"
+    },
     "tests/roadmap/fair-progress/mutations.py#authority-key-restored": {
       "killed_by": {
         "kind": "check",

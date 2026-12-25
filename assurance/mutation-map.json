@@ -7434,7 +7434,10 @@
         {"path": "tests/roadmap/opaque-pointers/check.sh", "anchor": "'fromInt|recovering a symbolic error pointer from an integer value'"},
         {"path": "tests/roadmap/c-ptr-arith/Eval.lean", "anchor": "#guard leaves read8 7"},
         {"path": "tests/roadmap/sep-auto/SepAuto/ItemPtr.lean", "anchor": "Rejected: the item before the first one."},
-        {"path": "tests/roadmap/undef-operands/Observe.lean", "anchor": "theorem exchange_not_dropped"}
+        {"path": "tests/roadmap/undef-operands/Observe.lean", "anchor": "theorem exchange_not_dropped"},
+        {"path": "tests/roadmap/extern-abi/ExternAbi/OrderEval.lean", "anchor": "#guard illegal (sort_case 2#32 0#32)"},
+        {"path": "tests/roadmap/extern-abi/Fnptr/Eval.lean", "anchor": "#guard illegal (Fnptr.apply_case 5#32)"},
+        {"path": "tests/roadmap/extern-abi/test_cli.py", "anchor": "names a variadic parameter list"}
       ],
       "mutants": [
         {"name": "c-demoted-file-counted-translated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
@@ -7442,9 +7445,16 @@
         {"name": "c-native-mismatch-ungated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "c-ptr-index-unsigned", "path": "tests/roadmap/c-ptr-arith/check.sh", "category": "other"},
         {"name": "undef-null-test-by-constructor", "path": "tests/roadmap/undef-operands/check.sh", "category": "other"},
-        {"name": "undef-exchange-by-identity", "path": "tests/roadmap/undef-operands/check.sh", "category": "other"}
+        {"name": "undef-exchange-by-identity", "path": "tests/roadmap/undef-operands/check.sh", "category": "other"},
+        {"name": "comparator-null-admitted", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"},
+        {"name": "comparator-arm-dropped", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"},
+        {"name": "comparator-arms-swapped", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"},
+        {"name": "callback-null-admitted", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"},
+        {"name": "callback-alignment-dropped", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"},
+        {"name": "callback-sentinel-dropped", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"},
+        {"name": "callback-null-result-admitted", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"}
       ],
-      "note": "The C front-end record (run.py): a file with a demoted function or a deferred Lean run is never lean_ok, and a translated program whose results differ from C's is gated. An address from an integer is no provenance of a handle. The item index of a C pointer is signed (c-ptr-arith): read as unsigned, the items before the pointer are `.illegal`. A null test or a compare-exchange of an `undefined` pointer is `.unspecified` (undef-operands), never an answer from the constructor or the identity."
+      "note": "The C front-end record (run.py): a file with a demoted function or a deferred Lean run is never lean_ok, and a translated program whose results differ from C's is gated. An address from an integer is no provenance of a handle. The item index of a C pointer is signed (c-ptr-arith): read as unsigned, the items before the pointer are `.illegal`. A null test or a compare-exchange of an `undefined` pointer is `.unspecified` (undef-operands), never an answer from the constructor or the identity. A call through a function pointer that a bound extern call converted (extern-abi) checks each value against the function's own type and runs the function of that address."
     }
   }
 }
