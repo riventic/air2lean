@@ -274,8 +274,9 @@ class RealCompilerTest(unittest.TestCase):
             base = Path(temp)
             for name in ('patch', 'runtime', 'toolchain', 'src.zig'):
                 (base / name).write_text('x')
-            (base / 'profile.json').write_bytes(
-                (REPO / 'case-studies/profile-x86_64-linux-musl-releasesafe.json').read_bytes())
+            # The case studies' exports are older than the profile's two linkage fields.
+            profile = json.loads((REPO / 'case-studies/profile-x86_64-linux-musl-releasesafe.json').read_text())
+            (base / 'profile.json').write_text(json.dumps(profile | {'link_libc': False, 'link_mode': 'static'}))
             manifest = {'schema': 1, 'profile': 'profile.json', 'float_semantics': 'ieee', 'source_closure': ['src.zig'],
                         'components': {'compiler_patch': ['patch'], 'runtime': ['runtime'], 'toolchain': ['toolchain']},
                         'allowed_assumptions': [],
