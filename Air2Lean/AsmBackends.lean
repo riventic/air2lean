@@ -89,15 +89,19 @@ def isaStem : Instr → String
     | .lzcnt => "lzcnt" | .tzcnt => "tzcnt" | .popcnt => "popcnt" | .bsr => "bsr" | .bsf => "bsf"
   | .xchg .. => "xchg"
   | .div .. => "div"
+  | .vec op vex .. => (if vex then "v" else "") ++ x86VecStem op
 
-/-- The operands the template spells, in AT&T order (source first). `div`'s `rax`/`rdx` are
-implicit. -/
+/-- The operands the template spells, in AT&T order (source first). `div`'s `rax`/`rdx` and
+`sha256rnds2`'s `xmm0` are implicit. -/
 def isaExplicit : Instr → List Src
   | .bin _ _ src dst => [src, .loc dst]
   | .un _ _ dst => [.loc dst]
   | .cnt _ _ src dst => [.loc src, .loc dst]
   | .xchg _ a b => [.loc a, .loc b]
   | .div _ src => [.loc src]
+  | .vec op vex src2 src1 dst =>
+    ((x86VecImm? op).toList.map fun n => .imm (n.setWidth 64)) ++ [.loc src2] ++
+      (if vex then [.loc src1] else []) ++ [.loc dst]
 
 /-- The instruction with each location and immediate replaced. -/
 def isaMap (f : Loc Reg → Loc Reg) (g : BitVec 64 → BitVec 64) : Instr → Instr
@@ -107,6 +111,11 @@ def isaMap (f : Loc Reg → Loc Reg) (g : BitVec 64 → BitVec 64) : Instr → I
   | .cnt op w src dst => .cnt op w (f src) (f dst)
   | .xchg w a b => .xchg w (f a) (f b)
   | .div w src => .div w (f src)
+  | .vec op vex src2 src1 dst =>
+    let op := match op with
+      | .palignr n => .palignr ((g (n.setWidth 64)).setWidth 8)
+      | op => op
+    .vec op vex (f src2) (f src1) (f dst)
 
 /-- An instruction as the template spells it, independent of the registers and values: what
 the table qualifies. -/
@@ -143,8 +152,9 @@ def asmIsaShapesOf (a : AsmIsaArch) (source : String) (outputs inputs : Array As
     pure { stem := s.stem, width := a.model.width i, suffix := s.mnemonic != s.stem,
            kinds := ← s.operands.mapM (a.model.kind names locs) }
 
-/-- Every form of the model: operand slot `j` of kind register is `.vreg j`, of kind memory
-`.mem j`, an immediate `.imm 0`; only the forms that exist (`Instr.encodable`). -/
+/-- Every form of the model: operand slot `j` of kind register is `.vreg j` (`.vec j` in a vector
+instruction), of kind memory `.mem j`, an immediate `0`; only the forms that exist
+(`Instr.encodable`). -/
 def asmIsaForms : List Instr :=
   let locs (j : Nat) : List (Loc Reg) := [.vreg j, .mem j]
   let srcs : List Src := (locs 0).map .loc ++ [.imm 0]
@@ -154,7 +164,10 @@ def asmIsaForms : List Instr :=
     (asmIsaCntOps.flatMap fun op =>
       (locs 0).flatMap fun s => (locs 1).map (Instr.cnt op w s)) ++
     ((locs 0).flatMap fun a => (locs 1).map (Instr.xchg w a)) ++
-    ((locs 0).map (Instr.div w))).filter Instr.encodable
+    ((locs 0).map (Instr.div w)) ++
+    ((x86VecOps 0).flatMap fun op => [Loc.vec 0, .mem 0].flatMap fun s =>
+      [Instr.vec op false s (.vec 1) (.vec 1), .vec op true s (.vec 1) (.vec 2)])).eraseDups.filter
+        Instr.encodable
 
 /-! ## Instances -/
 
@@ -177,6 +190,23 @@ def x86RegNameAt : Reg → Width → String
 /-- The registers a general-register operand may get: all but `rsp`. -/
 def asmIsaProbeRegs : List Reg := ((List.finRange 16).filter (·.val != 4)).map .gpr
 
+/-- The registers a vector operand of `form` may get: all, but for `sha256rnds2` not `xmm0`, which is an
+operand of its own there. -/
+def asmIsaProbeVecRegs : Instr → List Reg
+  | .vec .sha256rnds2 .. => ((List.finRange 16).filter (·.val != 0)).map .xmm
+  | _ => (List.finRange 16).map .xmm
+
+/-- The registers of a form's operands: a vector instruction has no general one. -/
+def asmIsaFormRegs (form : Instr) : List Reg :=
+  match form with
+  | .vec .. => asmIsaProbeVecRegs form
+  | _ => asmIsaProbeRegs
+
+/-- The width of a form's immediate: the operand size, but 8 bits in a vector instruction. -/
+def isaImmWidth : Instr → Width
+  | .vec .. => .w8
+  | form => isaInstrWidth form
+
 /-- The immediates probed at width `w`: the ends of what `asmIsaImmFits` admits, and around 0. -/
 def asmIsaProbeImms : Width → List Int
   | .w8 => [-128, -1, 0, 1, 127, 255]
@@ -187,8 +217,8 @@ def asmIsaProbeImms : Width → List Int
 
 /-- How one instance spells its form. -/
 structure AsmIsaVariant where
-  /-- A pinned or named register slot `j` gets `asmIsaProbeRegs[(rot + 5 j) % 15]` (distinct
-  for the two slots), a pin is spelt at width `asmIsaWidths[rot % 4]` (`{rdi}`, `{edi}`, …);
+  /-- A pinned or named register slot `j` gets the register `(rot + 5 j) % n` of the `n` of
+  `asmIsaFormRegs` (distinct for the slots), a general pin is spelt at width `asmIsaWidths[rot % 4]` (`{rdi}`, `{edi}`, …);
   immediates rotate too. -/
   rot : Nat
   /-- The spelling of register slot `j` (`.reg`, `.pin`, `.lit` or `.clob`), by slot number. -/
@@ -196,13 +226,13 @@ structure AsmIsaVariant where
   /-- The AT&T size suffix (always present where no register slot gives the width). -/
   suffix : Bool
 
-/-- The register slots of a form (`.vreg j` operands). -/
+/-- The register slots of a form (`.vreg j` and `.vec j` operands). -/
 def asmIsaRegSlots (form : Instr) : List Nat :=
-  (isaExplicit form).filterMap fun | .loc (.vreg j) => some j | _ => none
+  (isaExplicit form).filterMap fun | .loc (.vreg j) | .loc (.vec j) => some j | _ => none
 
-/-- The spellings of a form: each register slot `r`, pinned, named operand or named clobber,
-with and without the suffix; a spelling with a pinned or named slot at every rotation (each slot gets every register
-of `asmIsaProbeRegs`), one with an immediate at every probed value. -/
+/-- The spellings of a form: each register slot of its class (`r`, `x`), pinned, named operand or named clobber,
+with and without the suffix (a vector instruction has none); a spelling with a pinned or named slot at every
+rotation (each slot gets every register of `asmIsaFormRegs`), one with an immediate at every probed value. -/
 def asmIsaVariants (form : Instr) : List AsmIsaVariant :=
   let slots := asmIsaRegSlots form
   let spellings : List (List AsmIsaKind) :=
@@ -211,9 +241,11 @@ def asmIsaVariants (form : Instr) : List AsmIsaVariant :=
   let hasImm := (isaExplicit form).any fun | .imm _ => true | _ => false
   spellings.flatMap fun spelling =>
     let spell (j : Nat) : AsmIsaKind := (spelling[slots.idxOf j]?).getD .reg
-    let rots := if spelling.any (· != .reg) then asmIsaProbeRegs.length
-      else if hasImm then (asmIsaProbeImms (isaInstrWidth form)).length else 1
-    (if slots.isEmpty then [true] else [false, true]).flatMap fun suffix =>
+    let rots := if spelling.any (· != .reg) then (asmIsaFormRegs form).length
+      else if hasImm then (asmIsaProbeImms (isaImmWidth form)).length else 1
+    let suffixes := if isaInstrWidth form == .w128 then [false] else
+      if slots.isEmpty then [true] else [false, true]
+    suffixes.flatMap fun suffix =>
       (List.range rots).map fun rot => { rot, spell, suffix }
 
 /-- One operand of an instance. -/
@@ -231,8 +263,8 @@ inductive AsmIsaExpectArg where
   operand. -/
   | vreg (k : Nat) (bits : Nat)
   | mem (k : Nat)
-  /-- The immediate as an unsigned value of the width. -/
-  | imm (v : Nat)
+  /-- The immediate as an unsigned value of `bits` bits. -/
+  | imm (v bits : Nat)
 
 structure AsmIsaInstance where
   shape : AsmIsaShape
@@ -252,17 +284,18 @@ structure AsmIsaInstance where
 /-- The instance of `form` (from `asmIsaForms`) in spelling `v`, decoded back by `asmIsaBlock`:
 an error when the decoder does not give the instruction the instance was rendered from. -/
 def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInstance := do
-  let regs := asmIsaProbeRegs
+  let regs := asmIsaFormRegs form
   let regAt (j : Nat) : Reg := (regs[(v.rot + 5 * j) % regs.length]?).getD (.gpr 0)
   let w := isaInstrWidth form
   let stem := isaStem form
-  let imms := asmIsaProbeImms w
+  let imms := asmIsaProbeImms (isaImmWidth form)
   let immValue : Int := (imms[v.rot % imms.length]?).getD 0
   let imm : BitVec 64 := BitVec.ofInt 64 immValue
-  -- Stand-ins: register slot `j` is its register when pinned or named, else `.vreg j` (an `r`
-  -- operand); memory slot `j` is `.mem (100 + j)`.
+  -- Stand-ins: register slot `j` is its register when pinned or named, else `.vreg j` or `.vec j` (an
+  -- operand of the register class); memory slot `j` is `.mem (100 + j)`.
   let stand := isaMap (fun
     | .vreg j => if v.spell j == .reg then .vreg j else .reg (regAt j)
+    | .vec j => if v.spell j == .reg then .vec j else .reg (regAt j)
     | .mem j => .mem (100 + j)
     | l => l) (fun _ => imm) form
   let explicit := isaExplicit stand
@@ -270,11 +303,12 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
   let named (r : Reg) : Bool :=
     (asmIsaRegSlots form).any fun j => (v.spell j == .lit || v.spell j == .clob) && regAt j == r
   -- A clobbered slot's register is no operand; one the instruction reads is zeroed first
-  -- (`xorl %%ecx, %%ecx`), the only way a block defines a register that is not an input.
+  -- (`xorl %%ecx, %%ecx`), the only way a block defines a register that is not an input. The model has
+  -- no such instruction for a vector register: a block that reads a clobbered one is not declarable.
   let clobbered := ((asmIsaRegSlots form).filterMap fun j =>
     if v.spell j == .clob then some (regAt j) else none).eraseDups
   let foot := stand.reads ++ stand.writes
-  let zeroed := clobbered.filter fun r => stand.reads.any (·.1 == .reg r)
+  let zeroed := clobbered.filter fun r => isGeneral (.reg r) && stand.reads.any (·.1 == .reg r)
   let pre : List Instr := zeroed.map fun r => .bin .xor .w32 (.loc (.reg r)) (.reg r)
   let pinWidth := asmIsaWidths[v.rot % 4]!
   -- The operands: one per location but the clobbered registers, outputs (written) first, in
@@ -337,7 +371,7 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
   unless block.instrs == pre ++ [expected] do
     throw s!"'{template}' decodes to {repr block.instrs}, not {repr (pre ++ [expected])}"
   let expectArg : Src → AsmIsaExpectArg
-    | .imm x => .imm (x.setWidth w.bits).toNat
+    | .imm x => let bits := (isaImmWidth form).bits; .imm (x.setWidth bits).toNat bits
     | .loc (.reg r) => .reg (x86RegNameAt r w)
     | .loc (.vreg k) | .loc (.vec k) => .vreg k w.bits
     | .loc (.mem k) => .mem k
@@ -350,7 +384,9 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
     | .error e => throw s!"'{template}': {e}"
   pure { shape, template, outputs, inputs, clobbers,
          zeroed := zeroed.map (x86RegNameAt · .w32), mnemonic,
-         expect := (isaExplicit expected).map expectArg, commutative := stem == "xchg" }
+         -- The disassembler spells the implicit `xmm0` of `sha256rnds2` as the first operand.
+         expect := (if stem == "sha256rnds2" then [.reg "xmm0"] else []) ++
+           (isaExplicit expected).map expectArg, commutative := stem == "xchg" }
 
 /-- Repeated string instructions use implicit operands and a mandatory size suffix. -/
 def asmStrShape (op : StrOp) (w : Width) : AsmIsaShape :=

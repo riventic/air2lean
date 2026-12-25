@@ -131,10 +131,35 @@ def asmIsaImmFits (w : Width) (v : Int) : Bool :=
   | .w64 => -2147483648 ≤ v && v < 2147483648
   | .w128 => false
 
-/-- The mnemonics (without size suffix) of the modelled instructions (`Zig.Isa.X86.Instr`). -/
+/-- The mnemonics (without size suffix) of the modelled general-register instructions
+(`Zig.Isa.X86.Instr`). -/
 def asmIsaStems : List String :=
   ["mov", "add", "sub", "and", "or", "xor", "inc", "dec", "neg", "not", "bswap", "lzcnt", "tzcnt",
    "popcnt", "bsr", "bsf", "xchg", "div"]
+
+/-- The mnemonic of a vector operation in its legacy form; the VEX form has a `v` before it. -/
+def x86VecStem : VecOp → String
+  | .paddd => "paddd"
+  | .palignr _ => "palignr"
+  | .sha256msg1 => "sha256msg1"
+  | .sha256msg2 => "sha256msg2"
+  | .sha256rnds2 => "sha256rnds2"
+
+/-- Does the operation have an immediate, the first operand in AT&T order? -/
+def x86VecImm? : VecOp → Option (BitVec 8)
+  | .palignr n => some n
+  | _ => none
+
+/-- Every vector operation, with the immediate `n` where it has one. -/
+def x86VecOps (n : BitVec 8) : List VecOp :=
+  [.paddd, .palignr n, .sha256msg1, .sha256msg2, .sha256rnds2]
+
+theorem x86VecOps_complete (op : VecOp) : op ∈ x86VecOps ((x86VecImm? op).getD 0) := by
+  cases op <;> simp [x86VecOps, x86VecImm?]
+
+/-- The vector mnemonics: each operation in the forms it has. -/
+def x86VecMnemonics : List String :=
+  (x86VecOps 0).flatMap fun op => x86VecStem op :: if op.hasVex then ["v" ++ x86VecStem op] else []
 
 /-- The operand size that a mnemonic's AT&T suffix (`b`, `w`, `l`, `q`) after its stem names;
 `none` for no suffix. -/
@@ -166,10 +191,39 @@ def asmIsaStrStmt (stmts : List AsmStmt) : Except AsmIsaError (StrOp × Width) :
     throw (.uncovered s!"'{s.mnemonic}' with explicit operands (only the implicit form)")
   return (op, w)
 
+/-- A vector instruction (`x86VecMnemonics`): the immediate if the operation has one, then the registers,
+`src2, dst` in the legacy form and `src2, src1, dst` in the VEX form. `xmm0` of `sha256rnds2` is implicit. -/
+def asmIsaVecInstr (stmt : AsmStmt) (args : List AsmIsaArg) : Except AsmIsaError Instr := do
+  let spelt := s!"'{stmt.mnemonic} {", ".intercalate stmt.operands}'"
+  let (imm, regs) ← match args with
+    | .imm v :: rest =>
+      if asmIsaImmFits .w8 v then pure (some (BitVec.ofInt 8 v), rest)
+      else throw (.uncovered s!"{spelt}: the immediate {v} has no encoding at 8 bits")
+    | _ => pure (none, args)
+  let some (op, vex) := (x86VecOps (imm.getD 0)).findSome? fun op =>
+      if x86VecStem op == stmt.stem then some (op, false)
+      else if op.hasVex && "v" ++ x86VecStem op == stmt.stem then some (op, true) else none
+    | throw (.uncovered s!"instruction '{stmt.mnemonic}' is not modelled")
+  let locs ← regs.mapM fun
+    | .loc l .w128 _ => pure l
+    | .loc _ w _ => throw (.violation s!"{spelt}: an operand has {w.bits} bits, the instruction 128")
+    | .imm _ => throw (.uncovered s!"{spelt}: an immediate among the registers")
+  unless x86VecImm? op == imm do
+    throw (.uncovered s!"{spelt}: an immediate that the instruction does not have, or none")
+  match vex, locs with
+  | false, [src, dst] =>
+    if src.isMem then
+      throw (.uncovered s!"{spelt}: the legacy SSE form faults (#GP) on a memory operand whose address \
+        is no multiple of 16, and the model has no addresses")
+    return .vec op false src dst dst
+  | true, [src2, src1, dst] => return .vec op true src2 src1 dst
+  | _, _ => throw (.uncovered s!"{spelt}: not the operands of the instruction")
+
 /-- One statement as an instruction of the model. -/
 def asmIsaInstr (names : Array String) (locs : Array (Loc Reg)) (widths : Array Width)
     (stmt : AsmStmt) : Except AsmIsaError Instr := do
   let args ← stmt.operands.mapM (asmIsaArg names locs widths)
+  if x86VecMnemonics.contains stmt.stem then return ← asmIsaVecInstr stmt args
   -- `movq`, `movd` and the rest of the vector file's instructions are not the general ones.
   if args.any fun | .loc l _ _ => !isGeneral l | .imm _ => false then
     throw (.uncovered s!"'{stmt.mnemonic} {", ".intercalate stmt.operands}' has an operand in a \
@@ -260,12 +314,18 @@ def asmIsaX86RenderInstr : Instr → String
     s!".cnt {o} {asmIsaRenderWidth w} {loc src} {loc dst}"
   | .xchg w a b => s!".xchg {asmIsaRenderWidth w} {loc a} {loc b}"
   | .div w src => s!".div {asmIsaRenderWidth w} {loc src}"
+  | .vec op vex src2 src1 dst =>
+    let o := match x86VecImm? op with
+      | some n => s!"(.{x86VecStem op} {n.toNat}#8)"
+      | none => s!".{x86VecStem op}"
+    s!".vec {o} {vex} {loc src2} {loc src1} {loc dst}"
 where
   loc : Loc Reg → String := asmIsaRenderLoc asmIsaX86RenderReg
 
 /-- The operand size of an instruction. -/
 def isaInstrWidth : Instr → Width
   | .bin _ w .. | .un _ w _ | .cnt _ w .. | .xchg w .. | .div w _ => w
+  | .vec .. => .w128
 
 /-- How a decoded statement spells the operand `text`. -/
 def asmIsaX86Kind (names : Array String) (locs : Array (Loc Reg)) (text : String) :
@@ -295,7 +355,7 @@ def asmIsaX86 : AsmIsaModel Instr Reg where
     for stmt in stmts do
       if stmt.isPrefix then
         throw (.uncovered s!"the prefix '{stmt.mnemonic}' is not modelled")
-      unless asmIsaStems.contains stmt.stem do
+      unless asmIsaStems.contains stmt.stem || x86VecMnemonics.contains stmt.stem do
         throw (.uncovered s!"instruction '{stmt.mnemonic}' is not modelled")
   decode := asmIsaInstr
   width := isaInstrWidth
