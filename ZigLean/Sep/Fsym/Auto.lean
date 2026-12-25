@@ -10849,6 +10849,18 @@ partial def casesWalk (g : MVarId) (d : Expr) (user : Array Expr := #[]) (extra 
   let (g, _, _, _, _, Q) ← g.withContext (view g)
   casesThen g d (walk · user extra (fuel - 1)) (join := some Q)
 
+/-- `casesWalk` for a split that is kept only where it closes the goal: after the first case that leaves
+goals the other cases are not walked. -/
+partial def closingCases (g : MVarId) (d : Expr) (user : Array Expr) (extra : Array Syntax) (fuel : Nat) :
+    TacticM (List MVarId) := do
+  let (g, _, _, _, _, Q) ← g.withContext (view g)
+  let closing ← IO.mkRef true
+  casesThen g d (join := some Q) fun g => do
+    unless ← closing.get do return [g]
+    let left ← walk g user extra (fuel - 1)
+    closing.set left.isEmpty
+    return left
+
 /-- Split on a variable of an inductive type, re-split the facts about it, and go on with
 `next` in each case (`join`: the post of a walk, joined over the cases if it infers it,
 `joinPosts`). -/
@@ -11205,10 +11217,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       return none
     if ← hasExitPost (mkApp Q v).headBeta then return none
     trace[fsym] "return: split the value {v}"
-    if v.isFVar then return some (← casesWalk g v user extra fuel)
+    if v.isFVar then return some (← closingCases g v user extra fuel)
     let some (xs, g') ← observing? (g.generalize #[{ expr := v, xName? := `r, hName? := `hr }])
       | return none
-    return some (← casesWalk g' (.fvar xs[0]!) user extra fuel)
+    return some (← closingCases g' (.fvar xs[0]!) user extra fuel)
   -- return
   if c.isAppOfArity ``Pure.pure 4 then
     let v := c.appArg!
@@ -11332,7 +11344,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       s.restore
     -- a `match` of the state that an update's plan met waits for a local: each case with its own atoms
     if let some x ← notedLocal? (← (← caches).splits.get) then
-      let r ← casesWalk g x user extra fuel
+      let r ← closingCases g x user extra fuel
       if r.isEmpty then return r
       s.restore
     -- more facts (of the atoms) may close it, or views of its atoms
