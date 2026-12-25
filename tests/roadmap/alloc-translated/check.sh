@@ -67,21 +67,22 @@ page_theorems=()
 for name in ListsPage.controls \
     ListsPage.reuse_happens ListsPage.pushThenFree_returns PageThread.fthread_alloc \
     PageThread.fthread_free PageThread.fthread_resize PageThread.fthread_remap \
-    PageThread.cAllocSpec PageConc.free_ct PageConc.resize_ct PageConc.remap_ct \
+    PageThread.cAllocSpec PageThread.cAllocSpec_total PageConc.free_total PageConc.resize_total \
+    PageConc.remap_total \
     PageAlloc.fallocSpec PageAlloc.fallocSpec.creation PageAlloc.fallocSpec.creation_input_at \
     PageAlloc.fallocSpec.creation_admission PageThread.cAllocSpec.creation \
-    PageAlloc.alloc_ct PageAlloc.cvt_spec PageAlloc.alloc_run PageSpec.free_spec PageSpec.resize_spec PageSpec.remap_spec; do
+    PageAlloc.alloc_total PageAlloc.cvt_total PageAlloc.alloc_run PageSpec.free_spec PageSpec.resize_spec PageSpec.remap_spec; do
   page_theorems+=(--declaration "AllocTranslated.$name")
 done
 theorems=("${page_theorems[@]}")
 for name in KernelBytes.start_admissible KernelBytes.push_succeeds \
     PageSpecMacos.free_spec PageSpecMacos.free_dead_spec PageSpecMacos.resize_spec \
-    PageSpecMacos.remap_spec PageConcMacos.free_ct PageConcMacos.resize_ct \
-    PageConcMacos.remap_ct PageAllocMacos.alloc_ct PageAllocMacos.fallocSpec \
+    PageSpecMacos.remap_spec PageConcMacos.free_total PageConcMacos.resize_total \
+    PageConcMacos.remap_total PageAllocMacos.alloc_total PageAllocMacos.cvt_total PageAllocMacos.fallocSpec \
     PageAllocMacos.fallocSpec.creation PageAllocMacos.fallocSpec.creation_input_at \
     PageAllocMacos.fallocSpec.creation_admission PageThreadMacos.fthread_alloc \
     PageThreadMacos.fthread_free PageThreadMacos.fthread_resize PageThreadMacos.fthread_remap \
-    PageThreadMacos.cAllocSpec PageThreadMacos.cAllocSpec.creation PageTok.hintAligned_iff \
+    PageThreadMacos.cAllocSpec PageThreadMacos.cAllocSpec_total PageThreadMacos.cAllocSpec.creation PageTok.hintAligned_iff \
     PageTok.HintKn_linux_eq; do
   theorems+=(--declaration "AllocTranslated.$name")
 done

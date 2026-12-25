@@ -12,7 +12,8 @@ EXT-05): four `CTriple`s, the concurrent form of `FAllocSpec`. A translated allo
 
 * `CVTable.retarget f vt`: the concurrent entries of a module in a program with other spawn
   targets, with every stop. `CAllocSpec.retarget` keeps the contract, and
-  `CAllocSpec.env_retarget` gives it to the environment that runs these entries.
+  `CAllocSpec.env_retarget` gives it to the environment that runs these entries;
+  `CAllocSpec.retarget_deadline` keeps the total contract.
 * `CVTable.ofRaw vt`: the entries of `vt` as concurrent functions (each runs its `MemM` code in one
   step, `ConcM.liftMem`). This is the native behaviour only of entries without a step on shared
   state (`Func.sharedStepAt`: a mapping, an allocator call): between two such steps another thread
@@ -44,6 +45,25 @@ def CVTable.retarget {Tgt' : Type} (f : Tgt → Tgt') (vt : CVTable Tgt) : CVTab
   remap c s k n ra := (vt.remap c s k n ra).retarget f
   free c s k ra := (vt.free c s k ra).retarget f
 
+/-- A deadline counts the stops, whatever the spawn targets are. -/
+theorem CoN.deadline_retarget {Tgt' α : Type} (f : Tgt → Tgt') {n : Nat} (t : CoN Tgt α n) (d : Nat) :
+    (t.retarget f).deadline d = (t.deadline d).retarget f := by
+  induction t generalizing d with
+  | leaf r =>
+    rcases r with _ | e | a <;> simp only [CoN.retarget, CoN.deadline]
+    split <;> simp only [CoN.retarget]
+  | sync op m k ih =>
+    cases op <;> cases d <;> simp only [CoN.retarget, CoN.deadline] <;> congr <;> funext r m' <;>
+      exact ih r m' _
+
+theorem ConcM.deadline_retarget {Tgt' α : Type} (f : Tgt → Tgt') (x : ConcM Tgt α) (d : Nat) :
+    (x.retarget f).deadline d = (x.deadline d).retarget f :=
+  funext fun n => funext fun m => CoN.deadline_retarget f (x n m) d
+
+theorem CVTable.deadline_retarget {Tgt' : Type} (f : Tgt → Tgt') (vt : CVTable Tgt) (d : Nat) :
+    (vt.retarget f).deadline d = (vt.deadline d).retarget f := by
+  simp only [CVTable.retarget, CVTable.deadline, ConcM.deadline_retarget]
+
 /-- **An allocator meets the contract in every program that runs its entries.** -/
 theorem CAllocSpec.retarget {Tgt' : Type} (f : Tgt → Tgt') {vt : CVTable Tgt} {ctx : Ptr}
     {I : FAllocInv} (h : CAllocSpec vt ctx I) : CAllocSpec (vt.retarget f) ctx I :=
@@ -53,6 +73,12 @@ theorem CAllocSpec.retarget {Tgt' : Type} (f : Tgt → Tgt') {vt : CVTable Tgt} 
       (h.resize s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6).retarget f)
     (fun s k n ra φ bs h1 h2 h3 h4 h5 => (h.remap s k n ra φ bs h1 h2 h3 h4 h5).retarget f)
     (fun s k ra φ bs h1 h2 h3 => (h.free s k ra φ bs h1 h2 h3).retarget f)
+
+/-- **The total contract in every program that runs the entries.** -/
+theorem CAllocSpec.retarget_deadline {Tgt' : Type} (f : Tgt → Tgt') {vt : CVTable Tgt} {ctx : Ptr}
+    {I : FAllocInv} {d : Nat} (h : CAllocSpec (vt.deadline d) ctx I) :
+    CAllocSpec ((vt.retarget f).deadline d) ctx I :=
+  CVTable.deadline_retarget f vt d ▸ h.retarget f
 
 /-- **The environment's allocator at `fns` meets the contract** when its functions there run the
 concurrent entries of an allocator that meets it (premise EXT-05 discharged for that
