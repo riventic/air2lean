@@ -18,6 +18,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -101,13 +102,13 @@ class FocusedLibraries(unittest.TestCase):
                     mock.patch.object(fc.DEPS, "all_targets", return_value=["Proofs", "air2lean"]), \
                     mock.patch.object(fc.assumptions, "prepared_tool", offline_prepared_tool):
                 fc.prepare_shared(Path(tmp) / "build.log", 1, None, [unit])
-            self.assertEqual(build.call_args_list[:1] == [mock.call(["lake", "build", "Proofs", "air2lean"], 1, mock.ANY)],
-                             expected)
+            built = build.call_args_list[0].args[0] if build.call_args_list else []
+            self.assertEqual({"Proofs", "air2lean"} <= set(built), expected)
 
     def test_prepare_translator_and_imports_of_sentinel_checks(self):
         unit = {"checks": ["tests/roadmap/byte-sentinel/check.sh"]}
-        self.assertEqual(fc.root_build_targets([unit]),
-                         ["Air2Lean", "Air2Lean.Check", "Air2Lean.Emit", "ZigLean", "air2lean"])
+        self.assertLessEqual({"Air2Lean", "Air2Lean.Check", "Air2Lean.Emit", "ZigLean", "air2lean"},
+                             set(fc.root_build_targets([unit])))
         self.assertIn("ZigLean.Mem.Null",
                       fc.root_build_targets([{"checks": ["tests/roadmap/address-reuse/check.sh"]}]))
         dynamic = {"checks": [], "run": 'lake build -q ZigLean "$other" Proofs.Unknown'}
@@ -126,7 +127,7 @@ class FocusedLibraries(unittest.TestCase):
             build.side_effect = [0, 0, 1]
             error = fc.prepare_shared(Path(tmp) / "build.log", 4, ("QueueAdt",), [unit("queue-adt")])
             self.assertIn("invariant generator", error)
-            self.assertEqual(build.call_args_list[0].args[0], ["lake", "build", "ZigLean.Sep.Iface.Queue"])
+            self.assertIn("ZigLean.Sep.Iface.Queue", build.call_args_list[0].args[0])
             self.assertEqual(build.call_args_list[1].args[0], [*fc.FIXTURE_BUILD, "QueueAdt"])
             self.assertEqual(build.call_args_list[2].args[0],
                              ["lake", "build", "-q", "air2lean-invgen", *fc.invgen.LIBRARY])
@@ -196,6 +197,50 @@ class FocusedLibraries(unittest.TestCase):
                             {"checks": ["tests/external/check.sh"]},
                             {"checks": []}, dict(parent, error="unknown")):
                 self.assertEqual(fc.focused_libraries([parent, unknown], package), ())
+
+
+class RootModules(unittest.TestCase):
+    """The shared build makes every root module a unit names, so that no unit's `lake build` adds
+    one while another unit's kernel replay reads the package."""
+
+    def tree(self, files):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name).resolve()
+        lakefile = '[[lean_lib]]\nname = "ZigLean"\n[[lean_lib]]\nname = "Proofs"\n'
+        for name, text in {"lakefile.toml": lakefile, **files}.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text)
+        for patch in (mock.patch.object(fc, "ROOT", root), mock.patch.object(fc.DEPS, "ROOT", root)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_every_named_root_module_of_a_mock_tree(self):
+        modules = ("Imported", "Generated", "Listed", "Helper", "Shared", "Step", "Comment", "Other", "Extracted")
+        self.tree({**{"Proofs/%s.lean" % m: "" for m in modules},
+                   "tests/roadmap/x/check.sh":
+                       "# Proofs.Comment is only described here\n"
+                       "python3 -B tests/roadmap/y/gen.py\n"
+                       "cat <<'LEAN'\nimport Proofs.Generated\nLEAN\n"
+                       "sed -n p Proofs/Extracted/$1.lean  # a path, no module name\n"
+                       'translator=".lake/build/bin/air2lean"\n',
+                   "tests/roadmap/x/X/Spec.lean": "/-! Proofs.Comment -/\nimport Proofs.Imported\n"
+                                                  "import X.Gen\n",
+                   "tests/roadmap/x/mutants.py": 'targets = ["Proofs.Listed", "Proofs.Absent"]\n',
+                   "tests/roadmap/y/gen.py": 'print("import Proofs.Helper")\n',
+                   "tests/roadmap/z/check.sh": "lake build Proofs.Other\n",
+                   "scripts/gate.sh": "lake env lean Proofs.Shared\n"})
+        unit = {"checks": ["tests/roadmap/x/check.sh"], "run": "bash tests/roadmap/x/check.sh\n"}
+        self.assertEqual(fc.root_build_targets([unit]),
+                         ["Proofs.Generated", "Proofs.Helper", "Proofs.Imported", "Proofs.Listed", "air2lean"])
+        gate = {"checks": ["scripts/gate.sh"], "run": "lake build Proofs.Step && scripts/gate.sh\n"}
+        self.assertEqual(fc.root_build_targets([gate]), ["Proofs.Shared", "Proofs.Step"])
+
+    def test_the_modules_that_raced_in_batch_31_are_built_first(self):
+        with mock.patch.object(fc, "HOST", "x86_64-linux"):
+            targets = fc.root_build_targets(fc.discover(fc.Tree()))
+        for module in ("Proofs.Threadsync.EventCode", "Proofs.Threadsync.CondCode", "ZigLean.Sep.Mem.TryBlock"):
+            self.assertIn(module, targets)
 
 
 class Passes(unittest.TestCase):
@@ -512,11 +557,32 @@ class Passes(unittest.TestCase):
         status, out, err = self.run_checks()
         self.assertEqual(status, 1, out + err)
         self.assertIn("refused: synthetic: hidden input: needs no-such-tool-air2lean, which is not installed", err)
+        self.assertIn("NOT RUN synthetic: hidden input", err)
+        self.assertIn("0 units (0 checks) run, 0 failed, 0 with a recorded pass of the same inputs, 1 refused", out)
         self.assertEqual(self.runs_of_unit(), 0)
+        self.assertEqual(self.run_checks("--pending")[0], 1)
+        listed = self.run_checks("--list")[1]
+        self.assertIn("needs: sh, no-such-tool-air2lean", listed)
+        self.assertIn("refused on this host: needs no-such-tool-air2lean", listed)
         self.unit["tools"] = ["sh"]
         self.assertEqual(self.run_checks()[0], 0)
-        self.unit.update(tools=["no-such-tool-air2lean"], skipped=["x.sh --native"])  # native runs left out here
+        self.unit.update(tools=["no-such-tool-air2lean"], skipped=["x.sh --native"])  # native runs left out
         self.assertEqual(self.run_checks()[0], 0)
+
+    def test_a_refused_unit_keeps_the_others_running_and_recorded_and_starts_nothing_itself(self):
+        (self.hidden / "input").write_text("ok\n")
+        other = dict(self.unit, name="synthetic: needs a tool", tools=["no-such-tool-air2lean"], generated=True,
+                     run="exit 0\n")
+        with mock.patch.object(fc, "discover", lambda tree: [dict(self.unit), dict(other)]), \
+                mock.patch.object(fc, "GENERATE", ["false"]):
+            status, out, err = self.run_checks()
+            self.assertEqual(status, 1, out + err)
+            self.assertIn("1 units (1 checks) run, 0 failed", out)
+            self.assertEqual(self.runs_of_unit(), 1)
+            status, out, err = self.run_checks()  # the other unit's pass was recorded
+            self.assertEqual(status, 1, out + err)
+            self.assertIn("1 with a recorded pass of the same inputs, 1 refused", out)
+            self.assertEqual(self.runs_of_unit(), 1)
 
     def test_a_unit_that_runs_alone_is_refused_without_an_exclusive_admission(self):
         (self.hidden / "input").write_text("ok\n")
@@ -643,6 +709,21 @@ class Passes(unittest.TestCase):
         self.assertEqual(status, 1, out + err)
         self.assertIn("build outputs changed while the units ran", err)
         self.assertIn("M/A.olean", err)
+        self.assertIn("M.A (written while these ran: synthetic: hidden input)", err)
+
+    def test_a_unit_that_adds_a_root_module_is_named_with_the_module(self):
+        shared = self.temp / "build"
+        shared.mkdir()
+        (self.hidden / "input").write_text("ok\n")
+        self.unit["env"]["SHARED"] = str(shared)
+        self.unit["run"] = ('echo "✔ [1/2] Built Proofs.New (1.5s)"\nmkdir -p "$SHARED/Proofs"\n'
+                            'echo x > "$SHARED/Proofs/New.olean"\n')
+        other = dict(self.unit, name="synthetic: bystander", run='echo "Built Proofs.NewOther"\n')
+        with mock.patch.object(fc, "SHARED", (shared,)), \
+                mock.patch.object(fc, "discover", lambda tree: [dict(other), dict(self.unit)]):
+            status, out, err = self.run_checks()
+        self.assertEqual(status, 1, out + err)
+        self.assertIn("Proofs.New (built by synthetic: hidden input)\n", err)
 
     def test_the_extractor_is_prepared_before_the_units(self):
         # The race of 2026-11-04: a unit's audit rebuilt tools/Assurance.olean under the others.
@@ -832,6 +913,20 @@ class Workflow(unittest.TestCase):
         for job_id, job in fc.CR.load_workflow(fc.ROOT)["jobs"].items():
             self.assertNotIn("matrix.", json.dumps(job.get("env") or {}),
                              "%s: set it on the steps that read it" % job_id)
+
+    def test_a_step_that_reaches_node_declares_it(self):
+        """A host without Node.js refuses the unit at the start, not after its proofs (exit 127)."""
+        node = re.compile(r"^\s*node\s|run=\(node\s", re.M)
+        scripts = {str(p.relative_to(fc.ROOT)) for p in (fc.ROOT / "tests/roadmap").glob("*/*.sh")
+                   if node.search(p.read_text())}
+        self.assertIn("tests/roadmap/const-bases/check.sh", scripts)
+        for job_id, job in fc.CR.load_workflow(fc.ROOT)["jobs"].items():
+            for step in job.get("steps") or []:
+                run = str(step.get("run", ""))
+                if any(re.search(re.escape(script) + r"[ \t]+--native", run) for script in scripts) \
+                        or re.search(r"wasm-correspondence\.py record[^\n]*--target wasm32", run):
+                    self.assertIn("node", str((step.get("env") or {}).get("AIR2LEAN_TOOLS", "")),
+                                  "%s: %s: AIR2LEAN_TOOLS" % (job_id, step.get("name")))
 
     def test_what_ci_gives_a_step_is_derived_for_the_units(self):
         with mock.patch.object(fc, "HOST", "x86_64-linux"):

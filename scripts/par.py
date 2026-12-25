@@ -463,6 +463,7 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
                 reserved -= entry.job.mem_mib or 0
                 if stats is not None:
                     stats[index] = {'status': entry.status, 'elapsed_s': round(time.monotonic() - entry.started, 1),
+                                    'ended': round(time.time(), 1),
                                     **(sampler.remove(entry.process.pid) if sampler else {})}
         return statuses
     finally:
