@@ -25,9 +25,6 @@ variable [Ext] (F : IoFutexImpl Tgt)
 def twiceCode : TwiceCode Tgt EventReuse.Io where
   M := ioMutex F
   Ev := ioEvent F
-  env := F.Env slots
-  env_M _ _ h := h
-  env_Ev _ _ h := h
   asrt := debug_assert
   wait := waitPlain (ioEvent F)
   add := add
@@ -69,15 +66,15 @@ store, the second after both. -/
 theorem twice_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o (twice io) (Mem.ofGlobals σ₀ gs)).run =
       some (.ok (v, m))) : v = .ok 36 :=
-  (twiceCode F).run_spec io hfit hE (.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ₀ gs).1))
-    (letI := (twiceCode F).site io gs; (twiceCode F).waitPlain_ok io gives _) env henv h
+  (twiceCode F).run_spec io hfit (fun _ h => h) (fun _ h => h) hE (.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ₀ gs).1))
+    (letI := (twiceCode F).site gs (F.Env slots io); (twiceCode F).waitPlain_ok io gives _) env henv h
 
 /-- **No run of `twice` gives an error**: no data race, no deadlock, no failed assertion on
 `isSet`, no panic. -/
 theorem twice_safe {e : Error} (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o (twice io) (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
-  (twiceCode F).run_safe io hfit hE (.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ₀ gs).1))
-    (letI := (twiceCode F).site io gs; (twiceCode F).waitPlain_ok io gives _) env henv he
+  (twiceCode F).run_safe io hfit (fun _ h => h) (fun _ h => h) hE (.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ₀ gs).1))
+    (letI := (twiceCode F).site gs (F.Env slots io); (twiceCode F).waitPlain_ok io gives _) env henv he
 
 end Results
 

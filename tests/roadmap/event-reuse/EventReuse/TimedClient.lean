@@ -35,9 +35,6 @@ theorem timed_eq : Io_Event_waitTimeout = (ioEventTimed F hFt V R).waitTimeout :
 /-- `twiceTimed`'s generated code (`TwiceCode`) for the timeout `to`: `twice` with the wait with that
 timeout first in each round. -/
 def timedCode (to : Io_Timeout) : TwiceCode Tgt EventReuse.Io := { twiceCode F with
-  env := timedEnv F hFt
-  env_M := fun _ _ h => h.left
-  env_Ev := fun _ _ h => h.left
   wait := waitRetry (ioEvent F) fun p io => Io_Event_waitTimeout p io to
   next := fun p io => nextTimed p io to
   next_eq := ⟨nextTimedLocals, nextTimedExit, inferInstance, .ret, _, fun _ _ => by
@@ -64,16 +61,6 @@ as `main`'s part, at every state of the protocol (`IoFutexImpl.Ready`). -/
 def ReadyMain [TlsSite] : Prop :=
   ∀ r, timed (clock V R io) r → F.ReadyAt L ((twiceCode F).P io) 0 r
 
-variable {F hFt V R io} in
-/-- The wait of a round, for an implementation that is ready. -/
-theorem wait_ok {gs : List (Array Byte × Nat × BlockKind)}
-    (hrdy : letI := timedSite F hFt io gs; ReadyMain F V R io) {to : Io_Timeout} (hto : TOk V to) :
-    letI := timedSite F hFt io gs
-    (timedCode F hFt to).WaitOk io (timedCode F hFt to).wait (clock V R io) :=
-  letI := timedSite F hFt io gs
-  (timedCode F hFt to).waitRetry_ok io gives (ioEventTimed F hFt V R) gives hto
-    fun G m r h => hrdy r h G m
-
 /-! ## The results, for every `Io` and every clock -/
 
 section Results
@@ -91,14 +78,20 @@ canceled. -/
 theorem twiceTimed_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o (twiceTimed io to) (Mem.ofGlobals σ₀ gs)).run =
       some (.ok (v, m))) : v = .ok 36 :=
-  (timedCode F hFt to).run_spec io hfit hE hK (wait_ok hrdy hto) env henv h
+  (timedCode F hFt to).run_spec io hfit (fun _ h => h.left) (fun _ h => h.left) hE hK
+    (letI := timedSite F hFt io gs;
+      (timedCode F hFt to).waitRetry_ok io (fun _ _ hi => (gives hi).left) (ioEventTimed F hFt V R)
+        gives hto fun G m r h => hrdy r h G m) env henv h
 
 /-- **No run of `twiceTimed` gives an error**: no data race, no deadlock, no failed assertion, no
 overflow. -/
 theorem twiceTimed_safe {e : Error} (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o (twiceTimed io to) (Mem.ofGlobals σ₀ gs)).run ≠
       some (.error e) :=
-  (timedCode F hFt to).run_safe io hfit hE hK (wait_ok hrdy hto) env henv he
+  (timedCode F hFt to).run_safe io hfit (fun _ h => h.left) (fun _ h => h.left) hE hK
+    (letI := timedSite F hFt io gs;
+      (timedCode F hFt to).waitRetry_ok io (fun _ _ hi => (gives hi).left) (ioEventTimed F hFt V R)
+        gives hto fun G m r h => hrdy r h G m) env henv he
 
 end Results
 

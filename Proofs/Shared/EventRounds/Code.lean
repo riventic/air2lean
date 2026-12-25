@@ -11,7 +11,7 @@ forms `addOf`, `nextOf` and `mainOf`, and the sync objects as their contracts (`
 `EventImpl`). `run_spec` and `run_safe` are stated once: the result is 36 under every schedule, and no
 schedule gives an error.
 
-**The wait of a round** is a parameter (`TwiceCode.wait`) with one obligation (`WaitOk`): when it
+**The wait of a round** is a parameter (`TwiceCode.wait`) with one obligation (`hw`): when it
 returns, the round's task has set the event. `waitPlain` is the event's own wait (`waitPlain_ok`), and
 `waitRetry` a wait that can also end with an error, after which `main` waits again without one
 (`waitRetry_ok`, for every `EventTimedImpl`).
@@ -117,13 +117,10 @@ end Forms
 
 /-- `twice` in a program's generated code (module doc). -/
 structure TwiceCode (Tgt ι : Type) where
-  /-- The mutex and the event the code calls, and the memory that both need. -/
+  /-- The mutex and the event the code calls. -/
   M : MutexImpl Tgt ι
   hM : M.c = 2 := by rfl
   Ev : EventImpl Tgt ι
-  env : ι → FAssn
-  env_M : ∀ io (m : Mem), m.Knows (env io) → m.Knows (M.env io)
-  env_Ev : ∀ io (m : Mem), m.Knows (env io) → m.Knows (Ev.env io)
   asrt : Bool → Result Unit
   asrt_true : asrt true = pure () := by rfl
   /-- The wait of a round. -/
@@ -180,26 +177,6 @@ noncomputable def taskOf (tgt : Tgt) : Option Ptr :=
 /-- The instance's protocol. -/
 noncomputable abbrev P [TlsSite] : Proto Tgt Gh := proto (K.taskOf io)
 
-/-- **The obligation of a round's wait**: `main`, whose part has `R`, comes back with `R`, and the
-round's task has set the event. Irreducible: a walk takes it as a rule only where it is given one. -/
-@[irreducible] def WaitOk [TlsSite] (w : ∀ {σ : Type}, Ptr → ι → CM Tgt σ Unit) (R : FAssn) :
-    Prop :=
-  ∀ {σ : Type} {q₀ q₁ : Ph}, Waits q₀ q₁ → ∀ {rM : Res}, timed R rM →
-    ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} (s : σ),
-    (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m →
-    (K.P io).WP 0 ((w sPtr io).run s) (fun r G' m' _ => r = ((), s) ∧ m'.current = 0 ∧
-      ∃ rM', timed R rM' ∧ (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') G m d
-
-variable {K io} in
-theorem WaitOk.wp [TlsSite] {w : ∀ {σ : Type}, Ptr → ι → CM Tgt σ Unit} {R : FAssn}
-    (h : K.WaitOk io w R) {σ : Type} {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hK : timed R rM)
-    {G : ThreadId → Gh} {m : Mem} {d : Nat} (s : σ)
-    (hi : (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m) :
-    (K.P io).WP 0 ((w sPtr io).run s) (fun r G' m' _ => r = ((), s) ∧ m'.current = 0 ∧
-      ∃ rM', timed R rM' ∧ (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') G m d := by
-  unfold WaitOk at h
-  exact h hq hK s hi
-
 /-! ## The waits -/
 
 /-- The event's own wait. -/
@@ -220,17 +197,15 @@ def waitRetry (Ev : EventImpl Tgt ι) (w : Ptr → ι → ConcM Tgt (Except ErrN
 
 section Walks
 
-variable [TlsSite] (hgv : (K.P io).Gives (K.env io))
+variable [TlsSite] (hM : (K.P io).Gives (K.M.env io)) (hE : (K.P io).Gives (K.Ev.env io))
 
-include hgv
+include hE
 
-theorem gives_M : (K.P io).Gives (K.M.env io) := fun _ _ hi => K.env_M io _ (hgv hi)
-
-theorem gives_Ev : (K.P io).Gives (K.Ev.env io) := fun _ _ hi => K.env_Ev io _ (hgv hi)
-
-theorem waitPlain_ok (R : FAssn) : K.WaitOk io (waitPlain K.Ev) R := by
-  unfold WaitOk; intro σ q₀ q₁ hq rM hK G m d s hi
-  have hE := K.gives_Ev io hgv
+theorem waitPlain_ok (R : FAssn) {σ : Type} {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res}
+    (hK : timed R rM) {G : ThreadId → Gh} {m : Mem} {d : Nat} (s : σ)
+    (hi : (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m) :
+    (K.P io).WP 0 ((waitPlain K.Ev sPtr io).run s) (fun r G' m' _ => r = ((), s) ∧ m'.current = 0 ∧
+      ∃ rM', timed R rM' ∧ (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') G m d := by
   have hpl := timed_plain hK
   unfold waitPlain
   fsym [WP.liftMem_pure (projI (taskOf := K.taskOf io) _ _) rfl,
@@ -242,16 +217,22 @@ theorem waitRetry_ok {T : Type} {Ok Ends Expired : T → Prop}
     (eti : EventTimedImpl Tgt ι Ok Ends Expired) (hT : (K.P io).Gives (eti.timedEnv io)) {to : T}
     (hto : Ok to)
     (hrdy : ∀ G m r, timed (eti.clock io) r → L.part (G 0) = r → m.current = 0 →
-      (K.P io).inv G m → eti.Ready 0 r m) :
-    K.WaitOk io (waitRetry K.Ev fun p io => eti.waitTimeout p io to) (eti.clock io) := by
-  unfold WaitOk; intro σ q₀ q₁ hq rM hK G m d s hi
-  have hE := K.gives_Ev io hgv
+      (K.P io).inv G m → eti.Ready 0 r m)
+    {σ : Type} {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hK : timed (eti.clock io) rM)
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} (s : σ)
+    (hi : (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m) :
+    (K.P io).WP 0 ((waitRetry K.Ev (fun p io => eti.waitTimeout p io to) sPtr io).run s)
+      (fun r G' m' _ => r = ((), s) ∧ m'.current = 0 ∧
+        ∃ rM', timed (eti.clock io) rM' ∧ (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m')
+      G m d := by
   unfold waitRetry
   fsym [WP.liftMem_pure (projI (taskOf := K.taskOf io) _ _) rfl,
     wp_ewaitTimeout (taskOf := K.taskOf io) eti io hT rfl hq hto (hrdy := hrdy),
     wp_ewait (taskOf := K.taskOf io) K.Ev io hE rfl hq, timed_plain]
 
 /-! ## The tasks -/
+
+include hM
 
 set_option maxHeartbeats 800000 in
 /-- **A task** (thread 1 or 2) with the instances `i`, from `lk` to the end of its `set`. -/
@@ -261,8 +242,6 @@ theorem add_wp {u : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Re
     (_ : m.current = u) : (K.P io).WP u (K.add sPtr io) (fun _ G' m' _ => m'.current = u ∧
       (K.P io).inv (upd G' u (gO rp { ph := .fin, tls := i })) m') G m d := by
   obtain ⟨σ, E, _, ret, fin, he, hfin⟩ := K.add_eq
-  have hM := K.gives_M io hgv
-  have hE := K.gives_Ev io hgv
   rw [he, addOf]
   fsym [WP.liftMem_pure (projI (taskOf := K.taskOf io) _ _) rfl,
     wp_lockT (taskOf := K.taskOf io) K.M K.hM.symm rfl io hM hp,
@@ -290,11 +269,11 @@ theorem task_wp {u : ThreadId} (hu : 0 < u) (G : ThreadId → Gh) (m : Mem) (d :
   cases tls with
   | nil =>
     exact WP.map (WP.mono (fun _ _ _ _ h => hend hp h.2)
-      (K.add_wp io hgv G m d (Res.plain_of hp) hi hu12 hc))
+      (K.add_wp io hM hE G m d (Res.plain_of hp) hi hu12 hc))
   | cons x tls =>
     refine WP.bind (hF.wp_tlsEnter (R := plain) rfl htls (g := gO rp { ph := .lk }) (nofun) hp hc hi
       fun ids m₁ r hr hc₁ hi₁ => WP.bind (WP.map (WP.mono (fun _ G₂ m₂ _ h => ?_)
-        (K.add_wp io hgv G _ d ?_ (inv_setTls rfl hi₁ ids) hu12 hc₁))))
+        (K.add_wp io hM hE G _ d ?_ (inv_setTls rfl hi₁ ids) hu12 hc₁))))
     · obtain ⟨hc₂, hi₂⟩ := h
       have hids : m₂.tlsOf u = ids := by
         obtain ⟨_, -, hU⟩ := id hi₂
@@ -318,14 +297,22 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (K.P io).init tgt g) (u : ThreadI
     · exact ⟨‹_›, Option.some.inj hp⟩
     · cases hp
   rw [K.dispatch_eq tgt _ ha]
-  exact K.task_wp v hgv hu G _ d hpP
+  exact K.task_wp v hM hE hu G _ d hpP
     (by rw [show gO rp { ph := .lk } = G u from hgu.symm, upd_same]
         exact fitsL.inv_cur u hi (by rw [hgu]; nofun)) rfl
 
 /-! ## `main` -/
 
-variable {R : FAssn} (hw : K.WaitOk io K.wait R)
+variable {R : FAssn}
+  -- the obligation of a round's wait: `main`, whose part has `R`, comes back with `R`, and the
+  -- round's task has set the event
+  (hw : ∀ {σ : Type} {q₀ q₁ : Ph}, Waits q₀ q₁ → ∀ {rM : Res}, timed R rM →
+    ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} (s : σ),
+    (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m →
+    (K.P io).WP 0 ((K.wait sPtr io).run s) (fun r G' m' _ => r = ((), s) ∧ m'.current = 0 ∧
+      ∃ rM', timed R rM' ∧ (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') G m d)
 
+omit hE
 include hw
 
 /-- **A round of `main`**: it waits for the round's task and reads the value. -/
@@ -334,12 +321,11 @@ theorem next_wp {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hK : timed R
     (K.P io).WP 0 (K.next sPtr io) (fun r G' m' _ => r = BitVec.ofNat 32 q₁.val ∧ m'.current = 0 ∧
       ∃ rM', timed R rM' ∧ (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') G m d := by
   obtain ⟨σ, E, _, ret, fin, he, hfin⟩ := K.next_eq
-  have hM := K.gives_M io hgv
   have ha : AfterWait q₁ := hq.imp (·.2) (·.2)
   have hl : q₁ ≠ .hl := by rcases ha with rfl | rfl <;> decide
   rw [he, nextOf, StateT.run'_eq, StateT.run_bind, map_bind, bind_assoc]
   clear he
-  refine WP.bind (WP.mono (fun x G₁ m₁ d₁ h => ?_) (hw.wp hq hK default hi))
+  refine WP.bind (WP.mono (fun x G₁ m₁ d₁ h => ?_) (hw hq hK default hi))
   obtain ⟨rfl, hc, rM', hK', hi'⟩ := h
   clear hw hi hK
   have hpl := timed_plain hK'
@@ -358,26 +344,26 @@ set_option maxHeartbeats 1600000 in
 of the sync objects and `R`. -/
 theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     (hfit : Mem.GlobalsFit gs) (hgs : gs.length = StructSite.b)
-    (htl : Mem.mainIds K.tls = TlsSite.tls) (hE : (Mem.ofGlobals σ₀ gs).Knows StructSite.env)
+    (htl : Mem.mainIds K.tls = TlsSite.tls) (hV : (Mem.ofGlobals σ₀ gs).Knows StructSite.env)
     (hR : (Mem.ofGlobals σ₀ gs).Has R) {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobalsTls σ₀ gs K.tls)
     (d : Nat) : (K.P io).WP 0 (K.main io) QM G0 { m₀ with current := 0 } d := by
-  obtain ⟨rK, rG, hrK, hG, ho, hth, hat, hq, hb⟩ := FOwned.start_globals_ownTls hfit hE hR hm₀
+  obtain ⟨rK, rG, hrK, hG, ho, hth, hat, hq, hb⟩ := FOwned.start_globals_ownTls hfit hV hR hm₀
   have hpl : (R ⋆ plain) (upd (fun _ => rnil) 0 ⟨rK.heap, rK.know, rK.gh.add Ghost.plain⟩ 0) := by
     rw [upd_self]; exact sep_plain_intro hrK
   rw [hgs] at hb
   rw [htl] at hth
   have hts : 0 < m₀.threads.size := by rw [hth]; exact Nat.one_pos
-  clear hm₀ hE hR
-  obtain ⟨hzB, hs, hM, hE, hN⟩ := K.z_bytes
+  clear hm₀ hV hR
+  obtain ⟨hzB, hs, hz0, hz1, hz2⟩ := K.z_bytes
   obtain ⟨σ, E, ret, br, k, fin, init, bOf, he, hk, hfin, hbo⟩ := K.main_eq
   have hsw : K.taskOf io (K.sw (sPtr, io)) = some sPtr := by
     simp only [taskOf, K.hsw, Option.bind_some, ↓reduceIte]
   rw [he, mainOf]
-  fsym [FTriple.allocStack', inv_of_box_timed (taskOf := K.taskOf io) (K := R) hG (hs := hs) (hM := hM)
-      (hE := hE) (hN := hN),
+  fsym [FTriple.allocStack', inv_of_box_timed (taskOf := K.taskOf io) (K := R) hG (hs := hs)
+      (hM := hz0) (hE := hz1) (hN := hz2),
     inv_spawn1 (taskOf := K.taskOf io), inv_spawn2 (taskOf := K.taskOf io),
     WP.liftMem_pure (projI (taskOf := K.taskOf io) _ _) rfl,
-    K.next_wp io hgv hw (.inl ⟨rfl, rfl⟩), K.next_wp io hgv hw (.inr ⟨rfl, rfl⟩), Ph.val,
+    K.next_wp io hM hw (.inl ⟨rfl, rfl⟩), K.next_wp io hM hw (.inr ⟨rfl, rfl⟩), Ph.val,
     wp_reset (taskOf := K.taskOf io) K.Ev rfl, wp_isSetF (taskOf := K.taskOf io) K.Ev rfl,
     K.asrt_true, wp_join1 (taskOf := K.taskOf io), wp_join2 (taskOf := K.taskOf io),
     StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), joinedAll_of_threads,
@@ -387,17 +373,26 @@ end Walks
 
 /-! ## The results, for every instance -/
 
-/-- The site of a run from the globals `gs`. -/
-abbrev site (gs : List (Array Byte × Nat × BlockKind)) : TlsSite :=
-  { b := gs.length, env := K.env io, tls := Mem.mainIds K.tls }
+/-- The site of a run from the globals `gs`, with the environment `V` of the sync objects. -/
+abbrev site (gs : List (Array Byte × Nat × BlockKind)) (V : FAssn) : TlsSite :=
+  { b := gs.length, env := V, tls := Mem.mainIds K.tls }
 
 section Results
 
 variable {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs) {σ₀ : Placement}
-  (hE : (Mem.ofGlobals σ₀ gs).Knows (K.env io)) {R : FAssn} (hR : (Mem.ofGlobals σ₀ gs).Has R)
-  (hw : letI := K.site io gs; K.WaitOk io K.wait R)
+  -- the environment of the sync objects
+  {V : FAssn} (hM : ∀ m : Mem, m.Knows V → m.Knows (K.M.env io))
+  (hE : ∀ m : Mem, m.Knows V → m.Knows (K.Ev.env io)) (hV : (Mem.ofGlobals σ₀ gs).Knows V)
+  {R : FAssn} (hR : (Mem.ofGlobals σ₀ gs).Has R)
+  -- the obligation of a round's wait (as in the walks)
+  (hw : letI := K.site gs V
+    ∀ {σ : Type} {q₀ q₁ : Ph}, Waits q₀ q₁ → ∀ {rM : Res}, timed R rM →
+    ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} (s : σ),
+    (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m →
+    (K.P io).WP 0 ((K.wait sPtr io).run s) (fun r G' m' _ => r = ((), s) ∧ m'.current = 0 ∧
+      ∃ rM', timed R rM' ∧ (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') G m d)
 
-include hfit hE hR hw
+include hfit hM hE hV hR hw
 
 variable (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat}
 
@@ -408,20 +403,20 @@ the second after both. -/
 theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env K.dispatch fuel o (K.main io) (Mem.ofGlobalsTls σ₀ gs K.tls)).run =
       some (.ok (v, m))) : v = .ok 36 := by
-  letI := K.site io gs
+  letI := K.site gs V
   obtain ⟨_, _, hv, -⟩ := (K.P io).run_sound env (Proto.of_available henv)
-    K.dispatch G0 (K.dispatch_wp io gives) (fun _ _ _ _ _ hq => hq.2)
-    (Mem.ofGlobalsTls_size ..) (K.main_wp io gives hw hfit rfl rfl hE hR rfl) h
+    K.dispatch G0 (K.dispatch_wp io (fun _ _ hi => hM _ (gives hi)) fun _ _ hi => hE _ (gives hi)) (fun _ _ _ _ _ hq => hq.2)
+    (Mem.ofGlobalsTls_size ..) (K.main_wp io (fun _ _ hi => hM _ (gives hi)) hw hfit rfl rfl hV hR rfl) h
   exact hv
 
 /-- **No run of `twice` gives an error**: no data race, no deadlock, no failed assertion, no panic. -/
 theorem run_safe {e : Error} (he : e ≠ .stackOverflow) :
     (Sched.run env K.dispatch fuel o (K.main io) (Mem.ofGlobalsTls σ₀ gs K.tls)).run ≠
       some (.error e) :=
-  letI := K.site io gs
+  letI := K.site gs V
   (K.P io).run_safe env (Proto.of_available henv) K.dispatch G0 rfl
-    (K.dispatch_wp io gives) (fun _ _ _ _ hq => hq.2) (Mem.ofGlobalsTls_size ..)
-    (K.main_wp io gives hw hfit rfl rfl hE hR rfl) he
+    (K.dispatch_wp io (fun _ _ hi => hM _ (gives hi)) fun _ _ hi => hE _ (gives hi)) (fun _ _ _ _ hq => hq.2) (Mem.ofGlobalsTls_size ..)
+    (K.main_wp io (fun _ _ hi => hM _ (gives hi)) hw hfit rfl rfl hV hR rfl) he
 
 end Results
 

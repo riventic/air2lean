@@ -226,13 +226,13 @@ theorem loop_eq (p : Ptr) (v : Slots.Io) :
   cases x <;> rfl
 
 /-- What the vtable of `v` holds: the three futex slots' functions. -/
-def env (v : Slots.Io) : FAssn := futex.Env slots v ⋆ futex.CancelEnv cancelSlot v
+def slotsEnv (v : Slots.Io) : FAssn := futex.Env slots v ⋆ futex.CancelEnv cancelSlot v
 
 /-- **std's translated `Io.Event.wait` over `Io.Threaded`'s `futexWait`** (`EventTimedImpl`), with a
 resource `R` in the part of the waiting thread. -/
 noncomputable def ioEventWait (R : FAssn) :
     EventTimedImpl Tgt Slots.Io (fun _ : Unit => True) (fun _ => False) (fun _ => False) :=
-  ioEventWaitCode.implOf futex ioEvent env
+  ioEventWaitCode.implOf futex ioEvent slotsEnv
     (fun v => (futex.env_persistent slots v).sep (futex.cancelEnv_persistent cancelSlot v))
     (fun _ => R) <|
     ioEventWaitCode.noTimeout_ok Futex.code.cancelWord (fun _ _ h => IoFutexImpl.cancelEnv_wait h.right)
@@ -250,9 +250,6 @@ noncomputable def ioEventWait (R : FAssn) :
 noncomputable def twiceCode : TwiceCode Tgt Slots.Io where
   M := ioMutex
   Ev := ioEvent
-  env := env
-  env_M _ _ h := h.left
-  env_Ev _ _ h := h.left
   asrt := debug_assert
   wait := waitRetry ioEvent Io_Event_wait
   add := iothreaded_add
@@ -291,7 +288,7 @@ noncomputable def twiceCode : TwiceCode Tgt Slots.Io where
 
 /-- The program's globals and the environment of its `Io` value, in the start memory. -/
 theorem env_start (σ : Placement) : ∃ io : Slots.Io, iothreaded_threadedTwice = iothreaded_twice io ∧
-    (Mem.ofGlobals σ globals0).Knows (env io) := by
+    (Mem.ofGlobals σ globals0).Knows (slotsEnv io) := by
   obtain ⟨s, v, bs, vt, hs, hv, hc, hw, hk, -, he⟩ := programs_eq
   refine ⟨_, he, ?_⟩
   obtain ⟨hz, hdc, hdw, hdk⟩ := vtable_slots vt
@@ -308,14 +305,12 @@ theorem env_start (σ : Placement) : ∃ io : Slots.Io, iothreaded_threadedTwice
       (IoVtable.slot_of_global (v := 0) hv (by decide) (by decide) rfl
         (show (0 + 96) % 8 = 0 by decide) (show 0 + 96 + 8 ≤ _ by omega) hdc))
 
-/-- The wait of a round meets the client's obligation, with `Thread.current` in `main`'s part. -/
-theorem wait_ok (io : Slots.Io) :
-    letI := twiceCode.site io globals0; twiceCode.WaitOk io twiceCode.wait (idleCell 0) :=
-  letI := twiceCode.site io globals0
-  twiceCode.waitRetry_ok io gives (ioEventWait (idleCell 0)) gives (to := ()) trivial
-    fun G m r hr _ _ hi => by
-      obtain ⟨_, -, hU⟩ := hi
-      exact ready hU.shape.tls_main hr
+/-- **`main` is ready at every state of the protocol**, with its `Thread.current` in its part. -/
+theorem main_ready (io : Slots.Io) : letI := twiceCode.site globals0 (slotsEnv io)
+    ∀ G m r, timed (idleCell 0) r → L.part (G 0) = r → m.current = 0 →
+      (twiceCode.P io).inv G m → futex.Ready 0 r m :=
+  letI := twiceCode.site globals0 (slotsEnv io)
+  fun _ _ _ hr _ _ ⟨_, _, hU⟩ => ready hU.shape.tls_main hr
 
 section Results
 
@@ -330,7 +325,10 @@ theorem threadedTwice_spec {v : Except ErrName (BitVec 32)} {m : Mem}
       some (.ok (v, m))) : v = .ok 36 := by
   obtain ⟨io, he, hE⟩ := env_start σ
   rw [he] at h
-  exact twiceCode.run_spec io globals_fit hE (current_start σ) (wait_ok io) env henv h
+  exact twiceCode.run_spec io globals_fit (fun _ h => h.left) (fun _ h => h.left) hE (current_start σ)
+    (letI := twiceCode.site globals0 (slotsEnv io);
+      twiceCode.waitRetry_ok io (fun _ _ hi => (gives hi).left) (ioEventWait (idleCell 0)) gives
+        (to := ()) trivial (main_ready io)) env henv h
 
 /-- **No run of `threadedTwice` gives an error** other than a stack overflow: no data race, no
 deadlock at the kernel's futex, no illegal call through the vtable, no read of an undefined
@@ -339,7 +337,10 @@ theorem threadedTwice_safe {e : Error} (hne : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o iothreaded_threadedTwice (mem0 σ)).run ≠ some (.error e) := by
   obtain ⟨io, he, hE⟩ := env_start σ
   rw [he]
-  exact twiceCode.run_safe io globals_fit hE (current_start σ) (wait_ok io) env henv hne
+  exact twiceCode.run_safe io globals_fit (fun _ h => h.left) (fun _ h => h.left) hE (current_start σ)
+    (letI := twiceCode.site globals0 (slotsEnv io);
+      twiceCode.waitRetry_ok io (fun _ _ hi => (gives hi).left) (ioEventWait (idleCell 0)) gives
+        (to := ()) trivial (main_ready io)) env henv hne
 
 end Results
 

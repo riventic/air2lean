@@ -32,7 +32,7 @@ Each is a theorem about the translated code:
   protocol where it is undefined (`Cancel.wait_not_safe`). The main thread and every thread of
   `std.Thread` start with it `null` (`Cancel.main_ready`, `Cancel.thread_ready`). A client keeps the
   variable in the waiting thread's part, and is then ready at every state of its protocol
-  (`Twice.wait_ok`); a part with no memory is never ready (`Twice.plain_not_ready`).
+  (`Twice.main_ready`); a part with no memory is never ready (`Twice.plain_not_ready`).
 * `FutexCompare` (the waits without a lock): the kernel's compare is an atomic load. Where another
   thread concurrently accessed a larger atomic location over the word, it is a racing mixed-size
   access (`.unspecified`; `Sched.wait_not_safe`, `Sched.no_compare`).
