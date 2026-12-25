@@ -88,4 +88,31 @@ theorem fallocSpec (fuel : Nat) : FAllocSpec FLogic.partial (vt.solo fuel) ctx (
   (cAllocSpec CI h ctx L γ).solo fuel
 
 end Entries
+
+/-! ## Creation -/
+
+/-- `Budget`'s vtable: global 9. -/
+abbrev vtp : Ptr := ⟨some 9, 0⟩
+
+/-- **`allocator()` of an initialized struct** (`used = 0`) over a child with its state and a fee: the `Allocator`
+over this struct and the generated vtable, the invariant at a new count, and the count's whole fee. -/
+theorem allocator_init (CI : ChildAlloc) (ctx : Ptr) (L : BitVec 64) (φ : Frac) :
+    FTotalTriple (mem CI ctx L 0 ⋆ ((CI.own ⋆ CI.fee φ) ⋆ vtR CI.vtp CI.fns.toList)) (Budget_allocator ctx)
+      (fun a => FAssn.ex fun γ => ⟪a = (⟨ctx, vtp⟩ : mem_Allocator)⟫ ⋆
+        ((inv CI ctx L γ).own ⋆ (CI.fee φ ⋆ epTok γ 0 Frac.one))) := by
+  refine FTotalTriple.eupd_post (Q := fun a => ⟪a = (⟨ctx, vtp⟩ : mem_Allocator)⟫ ⋆
+    (mem CI ctx L 0 ⋆ ((CI.own ⋆ CI.fee φ) ⋆ vtR CI.vtp CI.fns.toList))) (by fsym) fun _ => ?_
+  exact EUpd.lift fun ha => EUpd.trans (tallyInv_start (limit := L.toNat))
+    (EUpd.of_imp fun _ ⟨γ, h⟩ => ⟨γ, sep_lift.mpr ⟨ha, h⟩⟩)
+
+/-- **Creation** (`FAllocInv.creationPost`) over a child that accepts a request, next to the plain mode. -/
+theorem cAllocSpec.creation (CI : ChildAlloc) (ctx : Ptr) (L : BitVec 64) (φ : Frac) (h0 : 0 < φ.val)
+    (h1 : φ.val ≤ 1) (hf : ∃ len : BitVec 64, ∃ k, 0 < len.toNat ∧ k < 64 ∧ CI.fits len.toNat k) :
+    FTotalTriple ((mem CI ctx L 0 ⋆ ((CI.own ⋆ CI.fee φ) ⋆ vtR CI.vtp CI.fns.toList)) ⋆ plain) (Budget_allocator ctx)
+      (fun _ => FAssn.ex fun γ => (specInv CI ctx L γ).creationPost) := by
+  refine FTotalTriple.eupd_post (FTotalTriple.frame (Q := fun _ =>
+    mem CI ctx L 0 ⋆ ((CI.own ⋆ CI.fee φ) ⋆ vtR CI.vtp CI.fns.toList)) (by fsym)) fun _ => ?_
+  exact EUpd.trans (EUpd.frame (tallyInv_create (limit := L.toNat) h0 h1 hf)) (EUpd.ex fun γ =>
+    EUpd.trans FAllocInv.creationPost_holding (EUpd.of_imp fun _ h => ⟨γ, h⟩))
+
 end AllocBudget
