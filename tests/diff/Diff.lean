@@ -1078,7 +1078,7 @@ def allocationPolicyFields (j : Json) (allowed nullable : List String) (skip : L
   return fun k => found.lookup k
 
 /-- One rule of a failure oracle over (attempt index, request bytes), as
-`TestAllocator.OracleRule` (`tests/diff/common.zig`): it matches when every bound holds. -/
+`TestAllocator.OracleRule` (`tests/diff/lists/test_allocator.zig`): it matches when every bound holds. -/
 def allocationOracleRule (j : Json) : IO ListsEnvironment.test_allocator_TestAllocator_OracleRule := do
   let f ← allocationPolicyFields j
     ["attempt_min", "attempt_max", "attempt_mod", "attempt_rem", "bytes_min", "bytes_max"] []
@@ -1167,8 +1167,11 @@ def runLists : IO Unit := do
     fun g x => do let s ← sliceOf g x[1]!; withAllocator x[0]! (Lists.evens · s)
   processMem ex m0 "listSum" (live := live) (payload := wide)
     fun g x => do let s ← sliceOf g x[1]!; withAllocator x[0]! (Lists.listSum · s)
-  processMem ex m0 "allocatorWord" (live := live) (payload := fun _ v => natStr v true)
-    fun _ x => withAllocator x[0]! fun a => Zig.ConcM.liftMem (Lists.allocatorWord a)
+  -- The word is an address: compared with the vtable's on each side, not between the sides.
+  processMem ex m0 "allocatorWord" (live := live) (payload := fun _ v => natStr v false)
+    fun _ x => withAllocator x[0]! fun a => Zig.ConcM.liftMem do
+      let word ← Lists.allocatorWord a
+      return BitVec.ofBool ((word.toNat : Int) == (← Zig.ptrAddr a.vtable))
 
 /-- `processFile` for a concurrent function: each input line with Zig's line for it
 (`tests/diff/out/zig/<ex>/<name>.jsonl`, written before the Lean side runs). -/

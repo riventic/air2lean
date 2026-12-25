@@ -102,11 +102,13 @@ functions and the target and profile (`Floatops.Code`); `Proofs/Floatops/Proofs.
 `Code` for the public translation and `Proofs/Floatops/ProofsCases.lean` for each case, with its
 own target, `f128` profile and `@mulAdd` profile.
 
-Lists is enrolled with its three Linux cases (0.17.1, 0.16.0 and 0.15.2; complete x86_64-linux
-exports in `tests/golden/<version>/lists/air`). The 0.15.2 and 0.17.1 case modules differ from
-the public module `Proofs/Lists/Gen.lean` (the 0.16.0 translation over the `std` heap model),
-and no proof is stated over it: the Lists proofs are over the open-allocator translation
-`Proofs/Lists/Open.lean`, which is not a golden case. `append` and the `append` loop are stated
+Lists is enrolled with its three Linux cases (0.17.1, 0.16.0 and 0.15.2; x86_64-linux exports in
+`tests/golden/<version>/lists/air`, cut to what the example reaches: `examples/lists/closure`).
+The 0.15.2 and 0.17.1 case modules differ from the public module `Proofs/Lists/Gen.lean` (the
+0.16.0 translation). All are open translations (`examples/lists/translate.args`): the allocator
+is the class `Lists.Ext`. The Lists proofs are over `Proofs/Lists/Open.lean`, the open translation
+of the functions they need; `tests/roadmap/gen-integrity` requires each of its definitions to be
+the golden's of the same version, so the lists differential runs the code of the proofs. `append` and the `append` loop are stated
 once over the code structure `ArrayListCode` (`Proofs/Lists/AppendCode.lean`) with instances for
 the public translation and the 0.15.2, 0.16.0 and 0.17.1 Linux Open cases
 (`Proofs/Lists/{Append,Policy}Cases.lean`); the other Lists proofs (Linked, Bounded, AllocNode,
@@ -338,12 +340,12 @@ retired with the legacy logic; their replacements quantify over every allocator 
 [The policy report](allocation-policy-report.json) records the selected local profile and
 remaining qualification/review gates.
 
-The diff test runs each function with `TestAllocator` (`tests/diff/common.zig`), which has the same rules (a mirror of the model, not a std allocator; see [Caller-supplied allocator and Io](#caller-supplied-allocator-and-io) for the real-allocator check). Its first argument is the allocation that fails (legacy null/index), or
+The diff test runs each function with `TestAllocator` (`tests/diff/lists/test_allocator.zig`) on both sides: natively compiled, in the model translated ([allocation-policy.md](allocation-policy.md#native-differential)), so not over this model. It is not a std allocator; see [Caller-supplied allocator and Io](#caller-supplied-allocator-and-io) for the real-allocator check. Its first argument is the allocation that fails (legacy null/index), or
 `{"fail_at": null, "failures": [0, 2], "max_bytes": 2097152}`, with an optional failure
 oracle over (attempt, bytes) and a live-byte budget (`oracle`, `budget`;
 [allocation-policy.md](allocation-policy.md#native-differential)). Missing object fields
 use legacy defaults. Policy integers in the test transport are nonnegative signed-64-bit
-JSON integers; semantic policy indices/caps are Lean naturals. The exact input policy is
+JSON integers. The exact input policy is
 part of the differential evidence; each result line has the number of live allocations after the call (`docs/generated-code.md` §Protocol).
 
 The model has no successful `remap`, `resize` or in-place `realloc`. Growth in place, a moved

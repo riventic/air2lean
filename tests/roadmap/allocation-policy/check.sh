@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compiler execution must be scheduled by the coordinator's global resource guard.
-# README.md: (1) the `std` model's Lean-only checks and the lists differential's TestAllocator;
-# (2) the OS-level decision over the translated PageAllocator and lists clients (AllocPolicy/)
+# README.md: (1) the lists differential's TestAllocator and its translation; (2) the OS-level
+# decision over the translated PageAllocator and lists clients (AllocPolicy/)
 # against expected-linux.txt, natively with AIR2LEAN_NATIVE_ZIG on Linux, and its designated
 # mutant (mutant.sh).
 set -euo pipefail
@@ -12,9 +12,6 @@ python3 -B scripts/lean-deps.py --build tests/roadmap/allocation-policy
 work=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-allocation-policy.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 zig_bin=${AIR2LEAN_ZIG:-zig}
-# Lean-only general-policy checks of the `std` model (embedding, uncapped default, large fixture,
-# append loop).
-lake env lean --run tests/roadmap/allocation-policy/Oracle.lean
 # The lists differential's TestAllocator against the twenty cases' expected outcomes.
 "$zig_bin" build-exe -OReleaseSafe -mcpu=baseline -femit-bin="$work/fixture" \
   --dep common -Mroot=tests/roadmap/allocation-policy/fixture.zig -Mcommon=tests/diff/common.zig
@@ -32,6 +29,10 @@ translator=${AIR2LEAN_TRANSLATOR:-"$repo/.lake/build/bin/air2lean"}
 python3 -B scripts/fixture-exports.py check allocation-policy
 # The generated lists cases (AllocPolicy/ListsCases.lean, lists_cases.zig) are gen_cases.py's.
 python3 -B "$here/gen_cases.py" check
+# The allocator that the lists differential links to the model's side (tests/diff/Diff.lean).
+"$translator" "$here/air/0.17.1/environment-linux" -o "$work/ListsEnvironment.lean" \
+  --namespace DiffTest.ListsEnvironment --prefix environment. --allocator-model translated
+cmp "$work/ListsEnvironment.lean" tests/diff/ListsEnvironment.lean
 translate() {  # translate VERSION PROG MODULE OUT
   "$translator" "$here/air/$1/$2-linux" -o "$4" --namespace "AllocPolicy.$3" \
     --prefix "$2." --allocator-model translated

@@ -240,7 +240,7 @@
   "sources_sha256": {
     "../../../examples/lists/lists.zig": "1c40c4e067c79781fd2bbb85d02b05b8a57c1d816e185a230dc19c2c31552de5",
     "../../diff/lists/environment.zig": "4486c6fecdc7b7803f8b18d72437b5a3007bb9368ca0a347fdd57818d1f80a54",
-    "../../diff/lists/harness.zig": "a4eb4ee3c0fe174c46933b8e0431c6fb54da02355e68915a2e29ded7de9496dc",
+    "../../diff/lists/harness.zig": "084ac6d21705bab12b255c758d3c6de77fd9180e090890f53cfffefc7e708820",
     "../../diff/lists/test_allocator.zig": "d199c0d91690b9fd957551ef700a006bc8c86db0f2818f07969ee41d8c1bc0e9",
     "fixture.zig": "0a73b1f1d95f5defd93905131412cc3532e7a5407187189a796ed32f13be5392",
     "lists_cases.zig": "ea37e9255969ffd0235e017e7a3bfd521737eb8d52c1d97eeab4059962dba9ff",

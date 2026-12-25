@@ -148,16 +148,8 @@ if [ "${1:-}" = --example ]; then
     echo "error: the AIR dump of $ex wrote no files (ZIG_AIR_JSON_FILTER=$filter)" >&2
     exit 1
   fi
-  # examples/<ex>/closure, if present: keep only what these roots reach, one per line
-  # (scripts/fixture-exports.py `closure`): a std prefix in the filter also matches instances that
-  # only the compiler's own panic and debug code uses. Their error conversions export the error
-  # numbering, which differs by host: without it the translator rejects a program that needs it.
-  if [ -f "examples/$ex/closure" ]; then
-    closure=()
-    while IFS= read -r root || [ -n "$root" ]; do closure+=("$root"); done < "examples/$ex/closure"
-    python3 -B scripts/fixture-exports.py closure "$air_dir" "${closure[@]}"
-    rm -f -- "$air_dir/error-table.air2lean"
-  fi
+  # examples/<ex>/closure, if present: keep only what these roots reach, one per line.
+  python3 -B scripts/fixture-exports.py example-closure "$air_dir" "$ex"
   if [ -n "${AIR2LEAN_OUT_DIR:-}" ]; then
     mkdir -p "$AIR2LEAN_OUT_DIR/$ex"
     cp "$air_dir"/*.json "$AIR2LEAN_OUT_DIR/$ex/"

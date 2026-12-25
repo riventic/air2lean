@@ -119,6 +119,7 @@ def translate(ex, args, zig_air, tmp):
                     f'examples/{ex}/{ex}.zig'], env=env)
     if exported.returncode or not any(air.glob('*.json')):
         raise RuntimeError(f'{ex}: the {build} AIR export failed:\n{exported.stderr[-2000:]}')
+    load_script('fixture-exports.py').keep_example_closure(air, ex)
     extra = example_args(ROOT, ex, host=TARGETS[args.target][0].lower())
     gen = args.out / 'gen' / ex / 'Gen.lean'
     gen.parent.mkdir(parents=True, exist_ok=True)
