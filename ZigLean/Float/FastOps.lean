@@ -26,8 +26,8 @@ even every evaluation, stays finite. A flagged compare of two possible zeros is 
 (`Float.fastCmp`).
 
 **Open premise.** That a native fast-math operation returns one of these picks is not a theorem and is
-not covered by MTH-01 (strict IEEE arithmetic). It is the proposed premise MTH-09, which the maintainer
-has not accepted (docs/research/F03.md). Until then the theorems about this module concern the
+not covered by MTH-01 (strict IEEE arithmetic). It is the proposed premise MTH-09, whose corrected text (E7 of
+the audit) the maintainer has not accepted yet (docs/research/F03.md). Until then the theorems about this module concern the
 model only, and the translator rejects every `*_optimized` tag, so no translated code reaches it.
 -/
 
