@@ -24,7 +24,8 @@ and each word of 32 or 64 bits.
   `Of.loadAs_wp`, … at a packed value's type): the op reads and writes the word's current value. The
   client proves one step of `R`: from the value the word has to the value it gets, with the thread's
   next state.
-- **A thread's own code** (`Of.step_wp`): a thread triple on its part. `R` stays. The step's run keeps
+- **A thread's own code** (`Of.step_wp`; `Of.call_wp` for a call of a concurrent function, in a program
+  without a word): a triple on its part. `R` stays. The step's run keeps
   every thread on the SC order; the run facts of `ZigLean/Sep/Thread/AllOnSc.lean` show it. `Of.eupd`
   is a view shift on the part, without a step.
 - **The threads**: `Of.spawn` (the parent splits its part), `Of.move` (a change of the state alone),
@@ -839,6 +840,39 @@ theorem Of.step_wp (hP : S.Of P) {e : MemM α} {Pa : FAssn} {Qa : α → FAssn} 
       ((hP.inv _ _).mpr (hi'.partStep hc ht hY hoff ho' (hh.step ho hc ht.1 ho' ⟨_, hR, hs⟩) hs
         fun i => hsc i a m' hr (hi'.on i))))
     (.inl (.inr hP.cost))
+
+/-- **A call of a concurrent function on `t`'s own part** (`WP.call_steps` with `Of.step_wp`), in a
+protocol without a word (`hι`: the call's steps need not keep the threads on the SC order; a clock read or
+a futex wait leaves it). The call may stop, and other threads run then: the caller's postcondition is for
+every ghost value and memory of the invariant in which `t` has the part of the call's post. -/
+theorem Of.call_wp (hP : S.Of P) (hι : ι → False) {e : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
+    (hx : CTriple Pa e Qa) (hl : S.live x) (hi : P.inv (upd G t (r, x)) m) (hc : m.current = t)
+    (hpa : Pa r) {Q : α → (ThreadId → Res × X) → Mem → Nat → Prop}
+    (h : ∀ a G₁ m' r' k, k ≤ n → Qa a r' → m'.current = t → P.inv (upd G₁ t (r', x)) m' → Q a G₁ m' k) :
+    P.WP t e Q G m n := by
+  refine WP.of_upd (g := (r, x)) hP.cost (WP.mono (fun a G₁ m₁ d₁ ⟨hd, r', hq, hc₁, hi₁⟩ g' =>
+      h a _ m₁ r' d₁ hd hq hc₁ (by rwa [upd_upd]))
+    (WP.depth (WP.call_steps (S := fun g' r => g' = (r, x)) (D := fun _ _ _ _ => True)
+      (Q := fun a G₁ m₁ _ => ∃ r', Qa a r' ∧ m₁.current = t ∧ P.inv (upd G₁ t (r', x)) m₁)
+      hx hP.cost ?_ ?_ ?_ hi hc (r := r) (by rw [upd_self]) hpa)))
+  · intro G m r hi hs
+    have hi' := ((hP.inv _ _).mp hi).stop t
+    have ht := hi'.live (u := t) (by rw [hs]; exact hl)
+    obtain ⟨rY, -, -, ho, -⟩ := hi'.parts
+    have hot : own G { m with current := t } t = r := by rw [own_live ht, hs]
+    obtain ⟨rR, -, -, hh⟩ := ho.part ht.1
+    have how := ho.owns t ht.1
+    rw [hot] at hh how
+    exact ⟨⟨_, hh⟩, ⟨ho.csize ▸ ht.1, ho.conc.1, ho.conc.2.1⟩, how, ho.conc.2.2⟩
+  · intro β y Pb Qb htt G m m' r v hi hs hp hr
+    have hi' : P.inv (upd G t (r, x)) { m with current := t } := by
+      rw [← hs, upd_same]; exact (hP.inv _ _).mpr (((hP.inv _ _).mp hi).stop t)
+    obtain ⟨hsz, r', hq, hc', hi''⟩ := (hP.step_wp (G := G) (n := 0) (Q := fun v _ m' _ =>
+      ∃ r', Qb v r' ∧ m'.current = t ∧ P.inv (upd G t (r', x)) m') hl hi' rfl htt hp
+      (fun i => (hι i).elim) fun a m' r' _ hq hc' _ hi'' => ⟨r', hq, hc', hi''⟩).liftMem_ok hr
+    exact ⟨_, r', hq, rfl, hsz, hc', hi'', trivial⟩
+  · rintro G m m' _ r' v d - - hi' hc' rfl hq
+    exact ⟨r', hq, hc', hi'⟩
 
 /-! ## The threads -/
 

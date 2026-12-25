@@ -259,9 +259,9 @@ theorem FTotalTriple.ticks_eq {α : Type} {P : FAssn} {c : MemM α} {Q : α → 
   exact ⟨v, m', hr, ht⟩
 
 /-- A credit-free start stays credit-free with an environment fragment added (`Holds.addEnv`). -/
-theorem CreditFree.addEnv {r rF : Res} (hc : CreditFree r rF) (k : EnvKey) (D : k.Val) :
-    CreditFree ⟨r.heap, r.know, (Ghost.envAt k D).add r.gh⟩ rF := by
-  have e : (((Ghost.envAt k D).add r.gh).add rF.gh).ac = (r.gh.add rF.gh).ac := by
+theorem CreditFree.addEnv {r rF : Res} (hc : CreditFree r rF) (k : EnvKey) (p : EnvPart k.Val) :
+    CreditFree ⟨r.heap, r.know, (Ghost.envAt k p).add r.gh⟩ rF := by
+  have e : (((Ghost.envAt k p).add r.gh).add rF.gh).ac = (r.gh.add rF.gh).ac := by
     rw [Ghost.add_assoc, Ghost.envAt_add_eq]
   have h1 := hc.cred
   have h2 := hc.auth
@@ -280,7 +280,7 @@ theorem FTotalTriple.run_dev_ticks {α : Type} {P : FAssn} {c : MemM α} {Q : α
     (hh : Holds m r rF) (hp : P r) (hs : m.FSeq) (hc : CreditFree r rF)
     (h0 : ∀ X, (r.gh.add rF.gh).env ⟨.dev, X⟩ = 0) :
     ∃ v m', c.run m = pure (v, m') ∧ m'.dev = D' ∧ m'.ticks = m.ticks + N := by
-  have hc' := hc.addEnv .dev m.dev
+  have hc' := hc.addEnv .dev (.own m.dev)
   obtain ⟨v, m', r', hr, hh', hq, -⟩ :=
     ht.runs (Holds.addCredits N (hh.addEnv .dev h0) hc'.cred hc'.auth hc'.unmetered)
       (sep_credits_intro (envOwn_sep_intro (k := .dev) hp) N) hs

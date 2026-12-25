@@ -187,8 +187,8 @@ theorem of_run {f c : MemM α} (hf : ∀ m : Mem, m.host = H → f.run m = c.run
 theorem host_rest {P : FAssn} (hw : Within (hostOwn H) P) :
     ∃ R : FAssn, (∀ r, P r → (hostOwn H ⋆ R) r) ∧ (∀ q n, OwnsPtr P q n → OwnsPtr R q n) ∧
       ∀ q n, ReadsPtr P q n → ReadsPtr R q n := by
-  refine ⟨fun r => P ⟨r.heap, r.know, (Ghost.envAt .host H).add r.gh⟩, fun r hp => ?_,
-    fun q n ho b hb r hp => ho b hb ⟨r.heap, r.know, (Ghost.envAt .host H).add r.gh⟩ hp,
+  refine ⟨fun r => P ⟨r.heap, r.know, (Ghost.envAt .host (.own H)).add r.gh⟩, fun r hp => ?_,
+    fun q n ho b hb r hp => ho b hb ⟨r.heap, r.know, (Ghost.envAt .host (.own H)).add r.gh⟩ hp,
     fun q n ho b hb r hp x h1 h2 => ?_⟩
   · obtain ⟨F, hr⟩ := hw r hp
     obtain ⟨r₂, -, rfl⟩ := envOwn_sep_elim hr
@@ -309,21 +309,21 @@ variable {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId} {k : EnvKe
 and not the rest holds a fragment of `k`, the memory with `k` set to `v` keeps the parts, and
 thread `t` holds `envOwn k v` too. -/
 theorem addEnv (ho : FOwned own rO m) (ht : t < m.threads.size) (v : k.Val)
-    (h0 : ∀ u w, (own u).gh.env ⟨k, w⟩ = 0) (hO : ∀ w, rO.gh.env ⟨k, w⟩ = 0) :
-    FOwned (upd own t ⟨(own t).heap, (own t).know, (Ghost.envAt k v).add (own t).gh⟩) rO
+    (h0 : ∀ u p, (own u).gh.env ⟨k, p⟩ = 0) (hO : ∀ p, rO.gh.env ⟨k, p⟩ = 0) :
+    FOwned (upd own t ⟨(own t).heap, (own t).know, (Ghost.envAt k (.own v)).add (own t).gh⟩) rO
       (m.putEnv k v) := by
   have hth : (m.putEnv k v).threads = m.threads := by cases k <;> rfl
   refine ⟨?_, fun u hu => ?_, fun u hu => ?_, ?_, ?_, fun u w => ?_, ho.noCur.2⟩
   · obtain ⟨rT, hs, hh⟩ := ho.holds
     obtain ⟨rR, hR, hd, rfl⟩ := parts_pick ht hs
     rw [hth]
-    refine ⟨_, parts_put (r := ⟨(own t).heap, (own t).know, (Ghost.envAt k v).add (own t).gh⟩)
+    refine ⟨_, parts_put (r := ⟨(own t).heap, (own t).know, (Ghost.envAt k (.own v)).add (own t).gh⟩)
       ht hR hd, ?_⟩
     have h := (hh.addEnv k fun w => by
       rw [Ghost.add_env, sepN_noEnv (fun j r h => by rw [h]; exact h0 j w) hs, hO w]).putEnv v
     rwa [← Ghost.add_assoc] at h
   · have hown : m.OwnsRes u (upd own t
-        ⟨(own t).heap, (own t).know, (Ghost.envAt k v).add (own t).gh⟩ u) := by
+        ⟨(own t).heap, (own t).know, (Ghost.envAt k (.own v)).add (own t).gh⟩ u) := by
       by_cases e : u = t
       · subst e; rw [upd_self, Ghost.add_comm]
         exact (Mem.OwnsRes.addGh_iff).mpr (ho.owns u (hth ▸ hu))

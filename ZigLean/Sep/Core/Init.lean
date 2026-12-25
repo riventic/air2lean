@@ -437,16 +437,16 @@ postcondition's `devOwn`. -/
 
 /-- The globals hold no environment fragment. -/
 @[simp] theorem initRes_env (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
-    (k : EnvKey) (v : k.Val) : (initRes σ gs).gh.env ⟨k, v⟩ = 0 := by
+    (k : EnvKey) (p : EnvPart k.Val) : (initRes σ gs).gh.env ⟨k, p⟩ = 0 := by
   rw [initRes, initR_gh]; rfl
 
 /-- **The memory at program start with the device state `D` holds every global and `devOwn D`.** -/
 theorem initRes_holds_dev (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
     (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (D : DevState) :
     Holds { Mem.ofGlobals σ gs with dev := D } ⟨(initRes σ gs).heap, (initRes σ gs).know,
-        (Ghost.envAt .dev D).add (initRes σ gs).gh⟩ ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧
+        (Ghost.envAt .dev (.own D)).add (initRes σ gs).gh⟩ ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧
       (devOwn D ⋆ globals gs) ⟨(initRes σ gs).heap, (initRes σ gs).know,
-        (Ghost.envAt .dev D).add (initRes σ gs).gh⟩ := by
+        (Ghost.envAt .dev (.own D)).add (initRes σ gs).gh⟩ := by
   obtain ⟨hh, hg⟩ := initRes_holds σ gs hK
   exact ⟨(hh.addEnv .dev fun X => by rw [Ghost.add_unit]; exact initRes_env σ gs .dev X).putEnv (k := .dev) D,
     envOwn_sep_intro (k := .dev) hg⟩
@@ -485,10 +485,10 @@ the device, the clock reads) holds `envOwn k v`, every global and the plain mode
 theorem initRes_holds_env_plain (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
     (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (k : EnvKey) (v : k.Val) :
     Holds ((Mem.ofGlobals σ gs).putEnv k v) ⟨(initRes σ gs).heap, (initRes σ gs).know,
-        (Ghost.envAt k v).add ((initRes σ gs).gh.add Ghost.plain)⟩
+        (Ghost.envAt k (.own v)).add ((initRes σ gs).gh.add Ghost.plain)⟩
         ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧
       (envOwn k v ⋆ globals gs ⋆ plain) ⟨(initRes σ gs).heap, (initRes σ gs).know,
-        (Ghost.envAt k v).add ((initRes σ gs).gh.add Ghost.plain)⟩ := by
+        (Ghost.envAt k (.own v)).add ((initRes σ gs).gh.add Ghost.plain)⟩ := by
   obtain ⟨hh, hg⟩ := initRes_holds_plain σ gs hK
   exact ⟨(hh.addEnv k fun X => by
     rw [Ghost.add_unit, Ghost.add_env, initRes_env]; rfl).putEnv (k := k) v, envOwn_sep_intro hg⟩

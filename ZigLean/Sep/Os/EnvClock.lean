@@ -7,11 +7,17 @@ import ZigLean.Os.Clock
 /-!
 # Reading a clock (premise OSK-01)
 
-`Os.readClock env k` in the full-state logic, over the clock component of the environment
-(`clockOwn n`: `n` clock reads have run; `ZigLean/Sep/Core/Ghost.lean`, `docs/sep-full-state.md`
-§Environment fragments): the next read gives `env.clock k n`, and `clockOwn n` becomes
-`clockOwn (n + 1)`. It is the clock component's own step (`Holds.putEnv` with `k := .clock`), as a host
-request is the host's (`ZigLean/Sep/Os/EnvHost.lean`), and local to the thread that holds the component.
+`Os.readClock env k` in the full-state logic, over the clock component of the environment (the count of
+clock reads; `ZigLean/Sep/Core/Ghost.lean`, `docs/sep-full-state.md` §Environment fragments). It is the
+component's own step, as a host request is the host's (`ZigLean/Sep/Os/EnvHost.lean`), and it has one rule
+per kind of fragment:
+
+* **`clockOwn n`**, one thread at a time: the next read gives `env.clock k n`, and `clockOwn (n + 1)`
+  remains.
+* **`clockAtLeast n`**, any number of threads: a read gives `env.clock k i` for some `i ≥ n` (other
+  threads may have read in between), and `clockAtLeast (i + 1)` remains. On a clock that OSK-01 calls
+  monotone the value is therefore not below any earlier one that the thread knows of; nothing says that
+  its own last reading is still the newest.
 
 `clock_gettime` of Linux and macOS needs no rule of its own: `fsym` walks the row (`clock_gettime_eq`:
 the clock that the id names, a stop, the read, the stores of the seconds and the nanoseconds), so
@@ -53,17 +59,34 @@ theorem Os.readClock_run (env : Os.Env) (k : Clock) (m : Mem) :
       (hh.putEnv (k := .clock) (n + 1)).leaveSc true,
       sep_lift.mpr ⟨rfl, sep_emp.mp (envOwn_sep_intro hb₂)⟩, (hs.putEnv .clock (n + 1)).leaveSc true⟩
 
-/-- **A clock read is local** to the thread that holds the clock component: no other thread's resource
-names the count. -/
-@[fsym_provider] theorem ThreadLocal.readClock {P : FAssn} {env : Os.Env} {k : Clock} {n : Nat}
-    (hw : Within (clockOwn n) P) : ThreadLocal P (Os.readClock env k) := by
-  intro m r rF hh hp hc ho
-  obtain ⟨R, hr⟩ := hw r hp
-  have hn : m.os.clockReads = n := hh.env (k := .clock) hr
+/-- **A read of a clock that several threads share**: `env.clock k i` for some `i ≥ n`. -/
+@[fsym] theorem FTotalTriple.readClock_shared {env : Os.Env} {k : Clock} {n : Nat} :
+    FTotalTriple (clockAtLeast n) (Os.readClock env k)
+      (fun v => FAssn.ex fun i : Nat => ⟪n ≤ i ∧ v = env.clock k i⟫ ⋆ clockAtLeast (i + 1)) :=
+  .of_run fun m r rF hh hp hs => by
+    have hn : n ≤ m.os.clockReads := hh.env_le (k := .clock) (sep_emp.mpr hp)
+    obtain ⟨r₂, hb₂, rfl⟩ := envFrag_sep_elim (sep_emp.mpr hp)
+    exact ⟨_, _, _, Os.readClock_run .., (hh.putEnvSeen (k := .clock) (m.os.clockReads + 1)
+        (Nat.le_succ m.os.clockReads)).leaveSc true,
+      ⟨_, sep_lift.mpr ⟨⟨hn, rfl⟩, sep_emp.mp (envFrag_sep_intro hb₂)⟩⟩,
+      (hs.putEnv .clock _).leaveSc true⟩
+
+/-- **A clock read is local** to its thread: it touches no byte. What the other threads' resources say of
+the count is the rules' part: each of them is true beside every frame. -/
+@[fsym_provider] theorem ThreadLocal.readClock {P : FAssn} {env : Os.Env} {k : Clock} :
+    ThreadLocal P (Os.readClock env k) := by
+  intro m r rF _ _ _ _
   refine ⟨rfl, fun v m' e => ?_⟩
   rw [Os.readClock_run] at e
   cases e
   exact ⟨.of_same (fun _ h => h) (hsc := fun u hu => Mem.onSc_scOffIf rfl u hu), fun _ _ _ hl hn => absurd hn hl⟩
+
+/-- **The owner of the clock shares it**, for good. -/
+theorem EUpd.clock_share {n : Nat} : EUpd (clockOwn n) (clockAtLeast n) := envOwn_share
+
+/-- **A bound on the count is duplicable.** -/
+theorem EUpd.clockAtLeast_dup {n : Nat} : EUpd (clockAtLeast n) (clockAtLeast n ⋆ clockAtLeast n) :=
+  envSeen_dup
 
 /-- A clock read into a `timespec` as the steps that `fsym` walks. -/
 theorem Os.clockRead_eq {Tgt : Type} (env : Os.Env) (k : Clock) (tp : Ptr) :
@@ -115,10 +138,17 @@ namespace Os
 variable {Tgt C K T : Type}
 
 /-- The state of an implementation whose clock `c : K` is the OS clock `kind c`: no later read of a
-monotone one gives less than `lo c`. -/
-def clocksFrom (env : Env) (kind : K → Option Clock) (lo : K → Int) : FAssn :=
-  FAssn.ex fun n => ⟪∀ c k, kind c = some k → k.monotone = true → ∀ i, n ≤ i → lo c ≤ env.clock k i⟫ ⋆
-    clockOwn n
+monotone one gives less than `lo c`. `C` holds the count of reads: `clockOwn` or `clockAtLeast`. -/
+def clocksOver (C : Nat → FAssn) (env : Env) (kind : K → Option Clock) (lo : K → Int) : FAssn :=
+  FAssn.ex fun n => ⟪∀ c k, kind c = some k → k.monotone = true → ∀ i, n ≤ i → lo c ≤ env.clock k i⟫ ⋆ C n
+
+/-- The clocks' state where one thread at a time reads them. -/
+def clocksFrom (env : Env) (kind : K → Option Clock) (lo : K → Int) : FAssn := clocksOver clockOwn env kind lo
+
+/-- **The clocks' state that any number of threads hold at once** (`clocksShared_dup`), each with what it
+knows of the clocks. -/
+def clocksShared (env : Env) (kind : K → Option Clock) (lo : K → Int) : FAssn :=
+  clocksOver clockAtLeast env kind lo
 
 /-- The clock `c` of the implementation is a monotone OS clock. -/
 def KindMono (kind : K → Option Clock) (c : K) : Prop := ∃ k, kind c = some k ∧ k.monotone = true
@@ -128,44 +158,93 @@ theorem clocksFrom_intro {env : Env} {kind : K → Option Clock} {n : Nat} :
     ∀ r, clockOwn n r → clocksFrom env kind (fun _ => 0) r := fun _ h =>
   ⟨n, sep_lift.2 ⟨fun _ _ _ _ _ _ => Int.natCast_nonneg _, h⟩⟩
 
+variable {env : Env} {kind : K → Option Clock} {lo lo' : K → Int}
+
+/-- **The one thread that holds the clocks shares them**, for good, and keeps what it knows. -/
+theorem clocksShared_of_from : EUpd (clocksFrom env kind lo) (clocksShared env kind lo) :=
+  .exAll fun n => .trans (.frameL .clock_share) (.of_imp fun _ h => ⟨n, h⟩)
+
+/-- **The shared state is duplicable.** -/
+theorem clocksShared_dup :
+    EUpd (clocksShared env kind lo) (clocksShared env kind lo ⋆ clocksShared env kind lo) :=
+  .exAll fun n => .trans (.frameL .clockAtLeast_dup) (.of_imp fun r h => by
+    obtain ⟨hn, r₁, r₂, hd, rfl, h1, h2⟩ := sep_lift.1 h
+    exact ⟨r₁, r₂, hd, rfl, ⟨n, sep_lift.2 ⟨hn, h1⟩⟩, ⟨n, sep_lift.2 ⟨hn, h2⟩⟩⟩)
+
+/-- **What two threads know of the clocks adds up**: the shared state at the larger bound of each clock.
+A thread that joined another one, or took a lock, knows the order after the other's readings. -/
+theorem clocksShared_join : EUpd (clocksShared env kind lo ⋆ clocksShared env kind lo')
+    (clocksShared env kind fun c => max (lo c) (lo' c)) :=
+  .ex fun n => .trans (.of_imp fun _ h => sep_comm h) <| .ex fun n' => by
+    -- the count is at least both bounds, so the larger one is one of the two that are held
+    rcases Nat.le_total n n' with hle | hle
+    · refine .trans (.of_imp fun r h => ?_) (.trans (.envSeen_drop (k := .clock) (v := n) (R :=
+        clocksShared env kind fun c => max (lo c) (lo' c))) (.of_imp fun _ h => h))
+      obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := sep_comm h
+      obtain ⟨hn, h1⟩ := sep_lift.1 h1
+      obtain ⟨hn', h2⟩ := sep_lift.1 h2
+      exact ⟨r₁, r₂, hd, rfl, h1, n', sep_lift.2 ⟨fun c k hk hm i hi =>
+        Int.max_le.2 ⟨hn c k hk hm i (Nat.le_trans hle hi), hn' c k hk hm i hi⟩, h2⟩⟩
+    · refine .trans (.of_imp fun r h => ?_) (.trans (.envSeen_drop (k := .clock) (v := n') (R :=
+        clocksShared env kind fun c => max (lo c) (lo' c))) (.of_imp fun _ h => h))
+      obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := h
+      obtain ⟨hn', h1⟩ := sep_lift.1 h1
+      obtain ⟨hn, h2⟩ := sep_lift.1 h2
+      exact ⟨r₁, r₂, hd, rfl, h1, n, sep_lift.2 ⟨fun c k hk hm i hi =>
+        Int.max_le.2 ⟨hn c k hk hm i hi, hn' c k hk hm i (Nat.le_trans hle hi)⟩, h2⟩⟩
+
 /-- **A function that reads the OS clock `kind c` once is a clock with order** (`clockOrdPost`), when
-OSK-01's monotone clocks do not go back (`Env.ClockMono`): from its exact contract, that the call at the
-`n`-th read gives `env.clock k n` nanoseconds. `F` is what the function has besides the clock. -/
-theorem clockOrd_of_read {env : Env} (hmono : env.ClockMono) (hlt : ∀ k i, env.clock k i < timespecLimit)
-    {kind : K → Option Clock} {ns : T → Int} {ctx : C} {F : FAssn} {now : C × K → ConcM Tgt T}
-    (h : ∀ c k n, kind c = some k → CTriple (clockOwn n ⋆ F) (now (ctx, c))
-      (fun v => ⟪ns v = env.clock k n⟫ ⋆ clockOwn (n + 1) ⋆ F)) (lo : K → Int) :
-    FnSpec (clockOrdPre (fun c => (kind c).isSome) ctx (fun lo => clocksFrom env kind lo ⋆ F) lo)
+OSK-01's monotone clocks do not go back (`Env.ClockMono`), over either kind of clock fragment `C`: from its
+contract, that a call after `n` reads gives `env.clock k i` nanoseconds for some `i ≥ n`. `F` is what the
+function has besides the clock. -/
+theorem clockOrd_of_reads (hmono : env.ClockMono) (hlt : ∀ k i, env.clock k i < timespecLimit)
+    {C' : Nat → FAssn} {ns : T → Int} {ctx : C} {F : FAssn} {now : C × K → ConcM Tgt T}
+    (h : ∀ c k n, kind c = some k → CTriple (C' n ⋆ F) (now (ctx, c))
+      (fun v => FAssn.ex fun i : Nat => ⟪n ≤ i ∧ ns v = env.clock k i⟫ ⋆ C' (i + 1) ⋆ F)) (lo : K → Int) :
+    FnSpec (clockOrdPre (fun c => (kind c).isSome) ctx (fun lo => clocksOver C' env kind lo ⋆ F) lo)
       (clockOrdPost (KindMono kind) ns (fun _ v => 0 ≤ v ∧ v < timespecLimit)
-        (fun lo => clocksFrom env kind lo ⋆ F) lo) now := by
+        (fun lo => clocksOver C' env kind lo ⋆ F) lo) now := by
   rintro ⟨x, c⟩
   refine CTriple.lift fun ⟨hx, hc⟩ => ?_
   cases hx
   obtain ⟨k, hk⟩ := Option.isSome_iff_exists.mp hc
   refine CTriple.pre (P := FAssn.ex fun n => ⟪∀ c k, kind c = some k → k.monotone = true → ∀ i, n ≤ i →
-      lo c ≤ env.clock k i⟫ ⋆ (clockOwn n ⋆ F)) (CTriple.ex fun n => CTriple.lift fun hn =>
+      lo c ≤ env.clock k i⟫ ⋆ (C' n ⋆ F)) (CTriple.ex fun n => CTriple.lift fun hn =>
         (h c k n hk).post fun v r hr => ?_) fun r hr => ?_
-  · obtain ⟨hv, r₁, r₂, hd, rfl, ho, hF⟩ := sep_lift.1 hr
+  · obtain ⟨j, hr⟩ := hr
+    obtain ⟨⟨hj, hv⟩, r₁, r₂, hd, rfl, ho, hF⟩ := sep_lift.1 hr
     refine ⟨fun c' => match kind c' with
-      | some k' => env.clock k' n
-      | none => lo c', sep_lift.2 ⟨⟨?_, ?_, ?_⟩, r₁, r₂, hd, rfl, ⟨n + 1, sep_lift.2 ⟨?_, ho⟩⟩, hF⟩⟩
-    · have := hlt k n
+      | some k' => env.clock k' j
+      | none => lo c', sep_lift.2 ⟨⟨?_, ?_, ?_⟩, r₁, r₂, hd, rfl, ⟨j + 1, sep_lift.2 ⟨?_, ho⟩⟩, hF⟩⟩
+    · have := hlt k j
       show 0 ≤ ns v ∧ ns v < _
       omega
     · rintro ⟨k', hk', hm⟩
       cases hk.symm.trans hk'
-      have := hn c k hk hm n (Nat.le_refl n)
+      have := hn c k hk hm j hj
       simp only [hk]
       exact ⟨by omega, by omega⟩
     · rintro c' ⟨k', hk', hm⟩
       simp only [hk']
-      exact hn c' k' hk' hm n (Nat.le_refl n)
+      exact hn c' k' hk' hm j hj
     · intro c' k' hk' hm i hi
       simp only [hk']
-      exact_mod_cast hmono k' hm n i (by omega)
+      exact_mod_cast hmono k' hm j i (by omega)
   · obtain ⟨r₁, r₂, hd, rfl, ⟨n, hc⟩, hF⟩ := hr
     obtain ⟨hn, hc⟩ := sep_lift.1 hc
     exact ⟨n, sep_lift.2 ⟨hn, r₁, r₂, hd, rfl, hc, hF⟩⟩
+
+/-- `clockOrd_of_reads` for one thread that holds the clocks: from the function's exact contract, that the
+call at the `n`-th read gives `env.clock k n` nanoseconds. -/
+theorem clockOrd_of_read (hmono : env.ClockMono) (hlt : ∀ k i, env.clock k i < timespecLimit)
+    {ns : T → Int} {ctx : C} {F : FAssn} {now : C × K → ConcM Tgt T}
+    (h : ∀ c k n, kind c = some k → CTriple (clockOwn n ⋆ F) (now (ctx, c))
+      (fun v => ⟪ns v = env.clock k n⟫ ⋆ clockOwn (n + 1) ⋆ F)) (lo : K → Int) :
+    FnSpec (clockOrdPre (fun c => (kind c).isSome) ctx (fun lo => clocksFrom env kind lo ⋆ F) lo)
+      (clockOrdPost (KindMono kind) ns (fun _ v => 0 ≤ v ∧ v < timespecLimit)
+        (fun lo => clocksFrom env kind lo ⋆ F) lo) now :=
+  clockOrd_of_reads hmono hlt (C' := clockOwn) (fun c k n hk => (h c k n hk).post fun _ _ hr =>
+    ⟨n, let ⟨hv, hr⟩ := sep_lift.1 hr; sep_lift.2 ⟨⟨Nat.le_refl n, hv⟩, hr⟩⟩) lo
 
 end Os
 

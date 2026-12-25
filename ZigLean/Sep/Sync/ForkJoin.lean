@@ -16,7 +16,7 @@ apart (`FOwned`), and read shares may be split among threads at a spawn and gath
 - **A thread's state** (`FJ`): it runs, with the promise `K` it ends with and its children that it did
   not join, each with its promise; or it has ended. `FJ.Rel` relates the states to the thread table.
 - **The rules**, for every contract `C`: `wp_step` (a thread's own code: a thread triple on its part;
-  `wp_free` for a free), `wp_spawn` (it splits its part, `EUpd`, and gives the child's half), `wp_join`
+  `wp_free` for a free), `wp_call` (a call of a concurrent function by its contract), `wp_spawn` (it splits its part, `EUpd`, and gives the child's half), `wp_join`
   (it gets the child's promise), and `wp_spawn_upd`/`wp_join_upd`, which also turn a part into read
   shares before a spawn or back after a join (`EUpd.pts_halves`, `EUpd.halves_pts`). The caller passes
   them to `fsym` with the contract of each spawn; the planner finds the parts.
@@ -376,6 +376,15 @@ theorem wp_free {p : Ptr} {Pa : FAssn} {Qa : Unit → FAssn}
     (proto C).WP t (ConcM.liftMem (free p) : ConcM Tgt Unit) Q G m n :=
   wp_step ht hi hc hp fun _ => h
 
+/-- **A call of a concurrent function** by its contract on the thread's part (`ScWords.Of.call_wp`): the
+other threads may run at each of the call's stops. -/
+theorem wp_call {x : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
+    {Q : α → (ThreadId → Res × FJ) → Mem → Nat → Prop} (hx : CTriple Pa x Qa)
+    (hi : (proto C).inv (upd G t (r, .run K ks)) m) (hc : m.current = t) (hp : Pa r)
+    (h : ∀ a k G₁ m' r', k ≤ n → (proto C).inv (upd G₁ t (r', .run K ks)) m' → Qa a r' →
+      m'.current = t → Q a G₁ m' k) : (proto C).WP t x Q G m n :=
+  isP.call_wp nofun hx ⟨_, _, rfl⟩ hi hc hp fun a G₁ m' r' k hk hq hc' hi' => h a k G₁ m' r' hk hi' hq hc'
+
 /-- **A spawn** of `tgt` with the contract `B`, `R`: the thread splits its part into the child's `B`
 and what it keeps, `A` (`hu`: what the planner of `fsym` leaves, with the read share that it keeps);
 the child is in its list, with its promise. -/
@@ -479,6 +488,13 @@ theorem kid_of_triple {x : MemM α} {B : FAssn} (ht : FTTriple B x (fun _ => K))
     (proto C).WP t (discard (ConcM.liftMem x) : ConcM Tgt Unit)
       (fun _ G' m' _ => ∃ r', K r' ∧ (proto C).inv (upd G' t (r', .run K [])) m') G m n :=
   WP.map (wp_step ht hi hc hb fun _ _ r' _ hi' hq _ => ⟨r', hq, hi'⟩)
+
+/-- A child whose body calls concurrent functions: its contract is a triple of the body. -/
+theorem kid_of_call {x : ConcM Tgt α} {B : FAssn} (hx : CTriple B x (fun _ => K)) (hc : m.current = t)
+    (hb : B r) (hi : (proto C).inv (upd G t (r, .run K [])) m) :
+    (proto C).WP t (discard x : ConcM Tgt Unit)
+      (fun _ G' m' _ => ∃ r', K r' ∧ (proto C).inv (upd G' t (r', .run K [])) m') G m n :=
+  WP.map (wp_call hx hi hc hb fun _ _ _ _ r' _ hi' hq _ => ⟨r', hq, hi'⟩)
 
 include henv hk in
 /-- **Every schedule**: from the targets' runs (`kid_wp`) and `main`'s walk, a run that returns gives a

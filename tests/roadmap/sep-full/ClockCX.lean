@@ -22,7 +22,7 @@ open Zig Zig.FAssn Zig.Os
 
 /-- **Without a clock fragment `Holds` does not read the count.** -/
 theorem holds_any_count {m : Mem} {r rF : Res} (hh : Holds m r rF)
-    (h0 : ∀ n : Nat, (r.gh.add rF.gh).env ⟨.clock, n⟩ = 0) (v : Nat) : Holds (m.putEnv .clock v) r rF :=
+    (h0 : ∀ p, (r.gh.add rF.gh).env ⟨.clock, p⟩ = 0) (v : Nat) : Holds (m.putEnv .clock v) r rF :=
   hh.envChange (g' := r.gh) .clock v rfl (hh.ghost.2.2.2.putEnv_free .clock v h0)
 
 /-- **No triple of a clock read beside a frame that holds the clock.** -/
