@@ -432,16 +432,23 @@ theorem wp_holdRun {α : Type} {x : MemM α} {G G' : ThreadId → Gh} {Pa : FAss
     fun a m' r hc' _ hq hi' => h a m' r hc' hq (by rwa [upd_upd] at hi')
 
 /-- **The producer's stores of `v` and `ready`**, holding the mutex, keep `U` (the obligation of
-`FLock.Fits.wp_hold` from `p₀` to `p₁`). -/
+`FLock.Fits.wp_hold` from `x₀` to `x₁`). -/
 theorem U_storeHeld {G : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem} {rp rL r : Res}
-    {p₀ p₁ : Ph} {i : Array (BlockId × BlockId)}
-    (hu : U Lo (upd G 1 (gH rp rL { ph := p₀, tls := i })) rX m)
-    (hiL : (L Lo).Inv (upd G 1 (gH rp rL { ph := p₀, tls := i })) rX m)
+    {x₀ x₁ : X}
+    (hu : U Lo (upd G 1 (gH rp rL x₀)) rX m) (hiL : (L Lo).Inv (upd G 1 (gH rp rL x₀)) rX m)
     (hs : FStepIn (rsum ((L Lo).wordR m) rX).owned m m' ((rsum ((L Lo).wordR m) rX).shared.inter hO))
-    (hL : (L Lo).Inv (upd G 1 (gH rp r { ph := p₁, tls := i })) rX m')
-    (hp₀ : p₀ = .hl ∨ p₀ = .v7) (hp₁ : p₁ = .v7 ∨ p₁ = .rdy) :
-    U Lo (upd G 1 (gH rp r { ph := p₁, tls := i })) rX m' :=
-  U_store hp₀ hp₁ hL (U_holdStep hiL hu hs hL)
+    (hL : (L Lo).Inv (upd G 1 (gH rp r x₁)) rX m')
+    (hp₀ : x₀ = { ph := .hl, tls := x₁.tls } ∨ x₀ = { ph := .v7, tls := x₁.tls })
+    (hp₁ : x₁ = { ph := .v7, tls := x₀.tls } ∨ x₁ = { ph := .rdy, tls := x₀.tls }) :
+    U Lo (upd G 1 (gH rp r x₁)) rX m' := by
+  obtain ⟨p₀, h₀, rfl⟩ : ∃ p, (p = .hl ∨ p = .v7) ∧ x₀ = { ph := p, tls := x₁.tls } := by
+    rcases hp₀ with h | h <;> exact ⟨_, by simp, h⟩
+  obtain ⟨p₁, h₁, h⟩ : ∃ p, (p = .v7 ∨ p = .rdy) ∧ x₁ = { ph := p, tls := x₁.tls } := by
+    rcases hp₁ with h | h <;> exact ⟨_, by simp, h⟩
+  clear hp₀ hp₁
+  generalize x₁.tls = i at h hu hiL
+  subst h
+  exact U_store h₀ h₁ hL (U_holdStep hiL hu hs hL)
 
 /-- `v` is 7 once the producer stored `ready`. -/
 theorem vOf_ready {x : X} (hr : x.ph.hasR = true) : vOf x = 7 := by
