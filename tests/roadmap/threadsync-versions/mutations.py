@@ -99,7 +99,9 @@ MUTANTS = {
     "wait-wrong-op": ("Thread_Futex_LinuxImpl_wait",
                       r"^ *let i\d+ ← Zig\.callC \(Zig\.Os\.Linux\.futex_4arg i\d+ \(128 : BitVec 32\) i\d+ v\d+\)\n",
                       lambda line: line.replace("(128 : BitVec 32)", "(129 : BitVec 32)"),
-                      "Proofs.Threadsync.Futex", [], ["waitCode"]),
+                      "Proofs.Threadsync.Futex", [],
+                      # the untimed wait and the wait with a timeout are the same function
+                      ["waitCode", "timed_eq"]),
     "lock-drops-recheck": ("Thread_Mutex_FutexImpl_lockSlow.loop16",
                            r"^ *pure \.br17\)\n",
                            lambda line: line.replace(".br17", ".br15"),
