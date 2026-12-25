@@ -548,6 +548,21 @@ FIXTURES = [
                          ("acquire_load", "AcquireLoad"), ("release_store", "ReleaseStore"),
                          ("early_read", "EarlyRead"))
 ] + [
+    # pointer-atomics/check-publish.sh (C09, M01): publish.zig over an open allocator, its closed run
+    # and the run of each mutant.
+    (f"tests/roadmap/pointer-atomics/Publish/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/pointer-atomics/air/{v}/publish",
+     ["--namespace", f"Publish.V{v.replace('.', '_')}", "--prefix", "publish.", "--allocator-model", "translated",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    (f"tests/roadmap/pointer-atomics/Publish/{module}/Gen.lean", f"tests/roadmap/pointer-atomics/{air}",
+     ["--namespace", f"Publish.{module.replace('/', '.')}", "--prefix", "publish_run.",
+      "--allocator-model", "translated"], "exact")
+    for air, module in (("air/0.17.1/publish_run", "Run"),
+                        ("mutants/air/relaxed_publish_run", "Mutant/RelaxedPublish"),
+                        ("mutants/air/free_before_join_run", "Mutant/FreeBeforeJoin"))
+] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): three sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",
      f"tests/roadmap/enc-exactness/air/{v}/{src}",

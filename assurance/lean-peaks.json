@@ -196,10 +196,6 @@
    "peak_mib": 1037,
    "sha256": "81bff9fe28426231ba9ea8cd40a17aade817abd14789ef8d0983f110ac0718a2"
   },
-  "Proofs/Atomics/PtrPublish.lean": {
-   "peak_mib": 844,
-   "sha256": "46a963f7c312e07900630c6e6638637d912dfac8c4619703d8bc5ca3eaa5534d"
-  },
   "Proofs/Atomics/Relaxed.lean": {
    "peak_mib": 910,
    "sha256": "de50c783d4139c104c07f52b912773c4231fcb3b42eab549afebe2857c2b9de4"
@@ -2671,10 +2667,6 @@
   "tests/roadmap/pointer-atomics/Generate.lean": {
    "peak_mib": 1638,
    "sha256": "c5c22de7ef35a4a3b19db88e3059a8638d27b5d6a6149ec0c4af3d2c7bc8164a"
-  },
-  "tests/roadmap/pointer-atomics/Mutants.lean": {
-   "peak_mib": 678,
-   "sha256": "0715d5f3fa74172e6e6a4de4c1b034bf12242b1881419a8aed2c8de0c904079d"
   },
   "tests/roadmap/pointer-width/PointerWidth/Wasi/Gen.lean": {
    "peak_mib": 823,

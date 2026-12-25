@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 280 rows, 52 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 280 rows, 51 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -75,7 +75,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
 | [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return | P09 (counting wrapper, claude/invgen-wrapper) | - | None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
-| [publish-pointer-word](#row-publish-pointer-word) | No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it | M01 lane G4a2 (2026-12-25) | `Proofs/Atomics/PtrPublish.lean` | Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected. |
 
 ## Closed rows
 
@@ -309,6 +308,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [ctriple-run-sealed](#row-ctriple-run-sealed) | Elaborating a `CTriple` proof evaluates the generated program |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound |
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out |
+| [publish-pointer-word](#row-publish-pointer-word) | No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it |
 
 ## Shared mechanisms
 
@@ -480,7 +480,7 @@ Historical note: Done (lane wp-library, 2026-12-08). ZigLean/Sep/Thread/WPSolo.l
 
 Request: `Start (bs : List (Nat × Nat)) fs m` beside `Solo` in ZigLean/Conc/Lemmas.lean (the blocks' sizes and alignments as data; `Start.alloc` appends the block of the `allocStack`; `InBlk bs p` reads the size from `bs`), and the rules for `allocStack`, a field pointer and a store of a solo `main` once, for every protocol (`@[fsym]`, ZigLean/Sep/Fsym/AutoWP.lean), so that a client gives only the step from `Start` to its invariant (`start_inv`).
 
-Deletion plan: Add the library `Start` and its rules, delete `Start`, `Start.init`, `Start.alloc`, `InBlk`, `wp_salloc`, `wp_sproj` and `wp_sstore` from Proofs/Atomics/StackInv.lean (the walk `StackCode.main_wp` then names no rule for them), and state `Pre` of MessagePassing and PtrPublish as its instances when their walks move to `fsym`.
+Deletion plan: Add the library `Start` and its rules, delete `Start`, `Start.init`, `Start.alloc`, `InBlk`, `wp_salloc`, `wp_sproj` and `wp_sstore` from Proofs/Atomics/StackInv.lean (the walk `StackCode.main_wp` then names no rule for them), and state `Pre` of MessagePassing as its instance when their walks move to `fsym`.
 
 <a id="row-wp-module-step-rules"></a>
 ### #wp-module-step-rules WP walk: steps that depend on no protocol (`vindex`, the free of a block at `main`'s end, the pick of an atomic load) have no library rule
@@ -3250,12 +3250,10 @@ Deletion plan: Closes when `gatePair` has an `EventuallyReturnsUnder` theorem ov
 <a id="row-publish-pointer-word"></a>
 ### #publish-pointer-word No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it
 
-Status: **open**. Requester: M01 lane G4a2 (2026-12-25).
+Status: **closed**. Requester: M01 lane G4a2 (2026-12-25).
 
-Progress: Open. The reproducer below is kernel-checked; the design is in the request. `heapWord` of tests/roadmap/big-endian, the other program of group G4a, no longer needs the std model.
+Historical note: Done (2026-12-25). `Word.Ok` (ZigLean/Conc/Base/Word.lean) has the value clause as a parameter `V`, the integer decoder by default. ZigLean/Sep/Sync/Words.lean has the parts, spawn and join steps shared with `ScWords`. ZigLean/Sep/Sync/WordPtr.lean has the native lemmas of words of `Ptr` and `Option Ptr`. ZigLean/Sep/Sync/ViewWords.lean is the protocol component: each thread has a view, a release store gives a resource to the rest, and `ViewWords.take` gives it to a thread whose view covers the write, after an acquire load or a join. The invariant says which resource a write holds (parameter `Q` of `ViewWords.Inv`). Client: `publishRead_spec` and `publishRead_safe` of tests/roadmap/pointer-atomics/Publish, for every allocator of `CAllocSpec` and the four versions. The mutants `relaxed_publish` and `free_before_join` are rejected (check-publish.sh).
 
 Request: `Conc.Word.Ok` (ZigLean/Conc/Base/Word.lean) asks that the word's bytes and each of its messages decode as an integer, but a pointer's bytes are provenance bytes and no integer. Reproducer: `theorem ptr_not_word (W : Conc.Word 64 8) (h : curBytes m W.b W.o 8 = Enc.encode (some p : Option Ptr)) : ¬ W.Ok m A`, from `(intOfBytes 64 (Enc.encode (some p : Option Ptr))).run ≠ some (.ok v)` (`simp [Enc.encode, intOfBytes, byteBits]` with `Array.finRange 8` as a literal). So `atomicStorePtrC`/`atomicLoadPtrC` at a shared word have no rule, and `ScWords` covers `seq_cst` integer ops only and moves no resource. Wanted, as library lemmas and `@[fsym]` rules in the existing judgments: (1) the value clause of `Word.Ok` as a parameter `V : Array Byte → Prop` with today's integer decoder as the default, so that words of `Ptr` and `Option Ptr` share the native lemmas of ZigLean/Sep/Sync/Word.lean; (2) a `LocDisc` instance for stores ordered by happens-before; (3) the load and store lemmas over `atomicLoadPtrAt_ok`/`atomicStorePtrAt_ok` (ZigLean/Conc/PtrAtomicLemmas.lean); (4) a protocol component for words with writes of any order: each thread has a view (the writes known to happen before it), a store gives a resource `Q v` to the rest, an acquire load of a release store raises the view, and a thread whose view covers the write takes `Q v`, for every `Q`. A relaxed store must not let the load take it. The parts, spawn and join steps should be shared with `ScWords`, not copied.
 
-Workaround sites: `Proofs/Atomics/PtrPublish.lean`
-
-Deletion plan: Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected.
+Deletion plan: Deleted: Proofs/Atomics/PtrPublish.lean with its protocol and its use of the std allocator model, and tests/roadmap/pointer-atomics/Mutants.lean.
