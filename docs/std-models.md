@@ -272,13 +272,16 @@ examples, `tests/roadmap/model-inclusion` runs the same functions natively with
 `std.heap.page_allocator`, `FixedBufferAllocator`, `ArenaAllocator` and `DebugAllocator`,
 and the `Io` examples with `Io.Threaded` (multi- and single-threaded), and requires each native
 result to be one of the model's outcomes over the allocation policies (or schedules; a native
-hang must be a model deadlock). One known divergence of the
-[models audit](architecture-audit/models.md#divergences-native-vs-model) is left, D-IO-CONCURRENT,
-which this gate found: `global_single_threaded` makes `Group.concurrent` return
-`error.ConcurrencyUnavailable`, which the model gives only in a `fallible` environment
-(`Env.spawn`), and the gate runs it in an `available` one. It is listed in `expected.json` as an
-expected failure with reason and link; any other native result outside the model fails the gate,
-and so does a known divergence that no longer diverges. The model outcomes are a subset of the
+hang must be a model deadlock). No known divergence of the
+[models audit](architecture-audit/models.md#divergences-native-vs-model) is left; `expected.json`
+would list one with reason and link. Any other native result outside the model fails the gate, and
+so does a known divergence that no longer diverges. The model runs in the environment (`Zig.Env`)
+that describes the implementation: `Io.Threaded` with `spawn = available`, the single-threaded one
+with `fallible` (`difftest --spawn`). `global_single_threaded` has no concurrency, so its
+`Group.concurrent` returns `error.ConcurrencyUnavailable` (D-IO-CONCURRENT), which no `available`
+environment gives: a theorem with the hypothesis `env.spawn = .available` does not hold for that
+`Io`. `expected.json` lists the rows that need `fallible` for this reason, and the gate checks that
+they are exactly those that fail under `available`. The model outcomes are a subset of the
 policies (no failure, with and without the harness's 1 MiB request cap, and each of the first
 four attempts failing) and schedules, so an inclusion is real. `evidence.json` records each row
 (example, implementation, function): runs, included, the native results, and its status.

@@ -1,9 +1,10 @@
 {
-  "schema": "air2lean-model-inclusion-expected/1",
-  "known_divergences": {
+  "schema": "air2lean-model-inclusion-expected/2",
+  "known_divergences": {},
+  "needs_fallible": {
     "iogroup/single_threaded/groupConcurrent": {
       "divergence": "D-IO-CONCURRENT",
-      "reason": "Io.Threaded.global_single_threaded has no concurrency, so Group.concurrent returns error.ConcurrencyUnavailable. The difftest runs the model in the environment with Env.spawn = available, a hypothesis under which every thread assignment succeeds, so no schedule gives the error. An environment with Env.spawn = fallible includes it; only theorems that cover fallible environments (THR-03) hold for this Io.",
+      "reason": "Io.Threaded.global_single_threaded has no concurrency, so Group.concurrent returns error.ConcurrencyUnavailable. The model gives it where a thread assignment can fail (Env.spawn = fallible) and not where every assignment succeeds (available): a theorem with the hypothesis env.spawn = .available does not hold for this Io (THR-02, THR-03).",
       "link": "docs/architecture-audit/models.md#divergences-native-vs-model"
     }
   }

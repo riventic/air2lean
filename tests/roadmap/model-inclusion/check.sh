@@ -59,7 +59,12 @@ python3 -B "$here/inclusion.py" policy-inputs tests/diff/lists/inputs \
 echo "== std.Io: Threaded and global_single_threaded, model by schedule search ==" >&2
 for kind in threaded single_threaded; do
   python3 -B "$here/inclusion.py" io-native "$work/io_native" "$kind" "$work/io-$kind" "$runs" 10
-  (cd "$work/io-$kind" && AIR2LEAN_EXAMPLES="sync iogroup" "$difftest")
+  # In both environments: inclusion.py (IOS) takes the implementation's own, and the other shows
+  # which rows need it.
+  for spawn in available fallible; do
+    (cd "$work/io-$kind" && AIR2LEAN_EXAMPLES="sync iogroup" "$difftest" --spawn "$spawn" &&
+      mv tests/diff/out/lean "lean-$spawn")
+  done
 done
 
 echo "== architecture-audit std.Io probes ==" >&2

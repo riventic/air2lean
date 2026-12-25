@@ -14,7 +14,11 @@ and requires outcome-set inclusion (native result in the model's outcomes), not 
   to add.
 * `sync` and `iogroup` with `Io.Threaded` and `Io.Threaded.global_single_threaded`; the
   model's outcomes are found by the differential schedule search, with a native hang
-  searched as the model's `Zig.Error.deadlock` (every thread blocked).
+  searched as the model's `Zig.Error.deadlock` (every thread blocked). The model runs in the
+  environment of the implementation (`IOS`): a theorem that assumes a narrower one
+  (`env.spawn = .available`) does not cover the rows that need theirs, and `expected.json`
+  names exactly those rows (`needs_fallible`), so the gate also checks that they fail in the
+  `available` environment.
 * The `std.Io` probes of the architecture audit (`tests/roadmap/architecture-audit/models`),
   whose model outcomes come from the audit's runner. (The audit's own check compares its
   allocator probes: there the model is the translated allocator, so equality is required.)
@@ -44,7 +48,9 @@ EXPECTED = HERE / 'expected.json'
 EVIDENCE = HERE / 'evidence.json'
 AUDIT = 'docs/architecture-audit/models.md#divergences-native-vs-model'
 ALLOCATORS = ('page', 'fixed_buffer', 'arena', 'debug')
-IOS = ('threaded', 'single_threaded')
+# The `std.Io` implementations and the thread assignment (`Zig.Env.spawn`, `difftest --spawn`) of
+# the environment that describes each: without concurrency, an assignment always fails.
+IOS = {'threaded': 'available', 'single_threaded': 'fallible'}
 LISTS = ('sumRange', 'dupe', 'dupeZLen', 'evens', 'listSum')
 # The functions that the difftest runs of an example are those with an input file.
 IO_FUNCTIONS = {ex: tuple(sorted(p.stem for p in (ROOT / f'tests/diff/{ex}/inputs').glob('*.jsonl')))
@@ -166,23 +172,27 @@ def lists_rows(work: Path) -> list[dict]:
     return rows
 
 
+def io_row(row_id: str, native: list[str], model_path: Path) -> dict:
+    model = lines(model_path)
+    # The schedule search reports the native line when a schedule gives it; a data
+    # race makes the program undefined (any result); a capped search is no evidence.
+    targets = [DEADLOCK if n == HANG else n for n in native]
+    included = [m == t or (m == ILLEGAL and t != DEADLOCK) for m, t in zip(model, targets)]
+    if len(model) != len(native):
+        raise ValueError(f'{row_id}: {len(model)} model lines for {len(native)} runs')
+    return row(row_id, native, included, 'capped schedule search' if CAPPED in model else '')
+
+
 def io_rows(work: Path) -> list[dict]:
     rows = []
-    for kind in IOS:
+    for kind, spawn in IOS.items():
         base = work / f'io-{kind}'
         raw = json.loads((base / 'native.json').read_text())
         for ex, names in IO_FUNCTIONS.items():
             for name in names:
-                native = raw[f'{ex}.{name}']
-                model = lines(base / f'tests/diff/out/lean/{ex}/{name}.jsonl')
-                # The schedule search reports the native line when a schedule gives it; a data
-                # race makes the program undefined (any result); a capped search is no evidence.
-                targets = [DEADLOCK if n == HANG else n for n in native]
-                included = [m == t or (m == ILLEGAL and t != DEADLOCK) for m, t in zip(model, targets)]
-                if len(model) != len(native):
-                    raise ValueError(f'{ex}.{name} ({kind}): {len(model)} model lines for {len(native)} runs')
-                note = 'capped schedule search' if CAPPED in model else ''
-                rows.append(row(f'{ex}/{kind}/{name}', native, included, note))
+                r, narrow = (io_row(f'{ex}/{kind}/{name}', raw[f'{ex}.{name}'],
+                                    base / f'lean-{env}/{ex}/{name}.jsonl') for env in (spawn, 'available'))
+                rows.append({**r, 'spawn': spawn, 'needs_fallible': r['status'] == 'pass' and narrow['status'] == 'fail'})
     return rows
 
 
@@ -208,17 +218,29 @@ def probe_rows(work: Path) -> list[dict]:
     return rows
 
 
-def load_expected(path: Path = EXPECTED) -> dict[str, dict]:
+def load_expected(path: Path = EXPECTED) -> tuple[dict[str, dict], dict[str, dict]]:
+    """The known divergences, and the rows that need a `fallible` environment, by row ID."""
     data = json.loads(path.read_text())
-    if data.get('schema') != 'air2lean-model-inclusion-expected/1' or not isinstance(data.get('known_divergences'), dict):
+    sections = [data.get('known_divergences'), data.get('needs_fallible')]
+    if data.get('schema') != 'air2lean-model-inclusion-expected/2' or not all(isinstance(s, dict) for s in sections):
         raise ValueError('invalid expected.json')
-    for row_id, entry in data['known_divergences'].items():
+    for row_id, entry in [item for section in sections for item in section.items()]:
         if set(entry) != {'divergence', 'reason', 'link'} or not all(isinstance(v, str) and v for v in entry.values()):
-            raise ValueError(f'{row_id}: a known divergence needs divergence, reason and link')
+            raise ValueError(f'{row_id}: an entry needs divergence, reason and link')
         link = entry['link'].split('#')[0]
         if not (ROOT / link).is_file():
             raise ValueError(f'{row_id}: link {entry["link"]} names no file')
-    return data['known_divergences']
+    return sections[0], sections[1]
+
+
+def judge_environment(rows: list[dict], needs_fallible: dict[str, dict]) -> list[str]:
+    """The rows outside the model's outcomes in the `available` environment, but not in their own,
+    are exactly the listed ones."""
+    found = {r['id'] for r in rows if r.get('needs_fallible')}
+    return ([f'{row_id}: outside the `available` environment; list it under needs_fallible'
+             for row_id in sorted(found - set(needs_fallible))] +
+            [f'{row_id}: does not need a `fallible` environment; update expected.json and docs'
+             for row_id in sorted(set(needs_fallible) - found)])
 
 
 def judge(rows: list[dict], expected: dict[str, dict]) -> list[str]:
@@ -241,7 +263,8 @@ def judge(rows: list[dict], expected: dict[str, dict]) -> list[str]:
 
 def check(work: Path, evidence: Path | None) -> int:
     rows = lists_rows(work) + io_rows(work) + probe_rows(work)
-    problems = judge(rows, load_expected())
+    known, needs_fallible = load_expected()
+    problems = judge(rows, known) + judge_environment(rows, needs_fallible)
     summary = collections.Counter(r['status'] for r in rows)
     report = {'schema': 'air2lean-model-inclusion-evidence/1', 'status': 'fail' if problems else 'pass',
               'summary': dict(sorted(summary.items())), 'failures': problems, 'rows': rows,
@@ -264,7 +287,7 @@ def row_ids() -> set[str]:
 
 
 def validate() -> int:
-    expected = load_expected()
+    expected, needs_fallible = load_expected()
     report = json.loads(EVIDENCE.read_text())
     problems = []
     if report.get('schema') != 'air2lean-model-inclusion-evidence/1' or report.get('status') != 'pass':
@@ -280,6 +303,7 @@ def validate() -> int:
     for row_id, r in rows.items():
         if r.get('status') not in ('pass', 'xfail') or (r['status'] == 'xfail') != (row_id in expected):
             problems.append(f'{row_id}: evidence status {r.get("status")} disagrees with expected.json')
+    problems += judge_environment(report.get('rows', []), needs_fallible)
     for problem in problems:
         print(f'  {problem}', file=sys.stderr)
     return 1 if problems else 0
