@@ -1,10 +1,10 @@
 import Proofs.Threadsync.Cases
 import ZigLean.Sep.Std.ThreadFutexTimed
 
-/-! Each translated wake and wait satisfies the equations of its OS implementation; the wait with a
-timeout on Linux only.
-The Linux instance bodies come from the checked public block of `Futex.lean`; the macOS
-instance (`DarwinWakeCode`) is its own source here, over the 0.15.2 macOS translation. -/
+/-! Each translated wake and wait, also the wait with a timeout, satisfies the equations of its OS
+implementation. The Linux instance bodies come from the checked public block of `Futex.lean`; the macOS
+instances (`DarwinWakeCode`, `DarwinTimedCode`) are their own source here, over the 0.15.2 macOS
+translation. -/
 
 open Zig Zig.Conc Zig.Conc.Proto
 
@@ -326,6 +326,39 @@ def Futex.waitCode : DarwinWaitCode Tgt where
 
 /-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
 def Futex.futexWait : FutexWaitCode Tgt := .darwin Futex.waitCode
+
+/-- `DarwinImpl.wait` with a timeout in normal form. The errnos past `TIMEDOUT` are std's `unreachable`
+(`rest`). std's `timeout_overflowed` stays `false`: with `__ulock_wait2` the nanoseconds go to the OS as
+they are. -/
+theorem Futex.timed_eq : ∃ rest, ∀ p e ns, Thread_Futex_DarwinImpl_wait p e (some ns) =
+    DarwinWaitCode.timedOf (fun x => Zig.enumOf (c_darwin_E.ofInt? (Zig.val true x))) c_darwin_E.INTR
+      c_darwin_E.FAULT c_darwin_E.TIMEDOUT debug_assert rest p e ns :=
+  ⟨fun _ _ _ => throw .unreachable, fun _ _ _ => by
+    unfold Thread_Futex_DarwinImpl_wait DarwinWaitCode.timedOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
+      StateT.run_get, StateT.run_pure, StateT.run_modify, Option.isSome_some, Zig.optPayload,
+      Bool.not_false, ↓reduceIte, Zig.intCast_unsigned_widen _ 64 (by decide : 32 ≤ 64),
+      CNorm.liftMem_lift_pure]
+    rfl⟩
+
+/-- `DarwinImpl.wait` with a timeout in this program (`DarwinTimedCode`). -/
+def Futex.timedCode : DarwinTimedCode Tgt where
+  toDarwinWaitCode := Futex.waitCode
+  timedOut := c_darwin_E.TIMEDOUT
+  err_timedOut := rfl
+  dassert := debug_assert
+  timed_eq := Futex.timed_eq
+
+/-- `Thread.Futex.timedWait`'s code in this program (`FutexTimedCode`). -/
+def Futex.futexTimed : FutexTimedCode Tgt where
+  os := .darwin Futex.timedCode
+  σ := Thread_Futex_timedWaitLocals
+  E := Thread_Futex_timedWaitExit
+  ret := .ret
+  timedWait := Thread_Futex_timedWait
+  timedWait_eq := ⟨_, fun _ _ _ => by
+    simp only [Thread_Futex_timedWait, LinuxWaitCode.timedWaitOf, bind_assoc, pure_bind,
+      Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
 
 -- END case instances
 

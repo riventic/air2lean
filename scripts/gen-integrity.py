@@ -1413,8 +1413,9 @@ RENAMED_INSTANCES = {"Sync": {
 }}
 # Modules of other families whose instances cover every golden case, by family and
 # module: the public block verbatim, and the sources a case owns (a code shape the public
-# translation lacks, e.g. Floatops' aarch64 `f80`).
-COMPLETE_FAMILY_INSTANCES = {"Floatops": {"Proofs": {"op80a64"}}}
+# translation lacks, e.g. Floatops' aarch64 `f80` and the macOS names of Threadsync's timer).
+COMPLETE_FAMILY_INSTANCES = {"Floatops": {"Proofs": {"op80a64"}},
+                             "Threadsync": {"Timer": {"darwin"}, "DeadlineTimed": set()}}
 
 
 def instance_block(text, path):

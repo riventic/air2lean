@@ -20,20 +20,37 @@ namespace Threadsync
 namespace Timer
 
 -- BEGIN case instances source linux
+/-- `posix.timespec` of the target. -/
+abbrev Ts := os_linux_timespec__struct_1
+
+/-- The clock that `Instant.now` reads on the target: `CLOCK.BOOTTIME`. -/
+abbrev clk : Clock := .boot
+
+/-- Its id. -/
+abbrev clkId := os_linux_clockid_t.BOOTTIME
+
+/-- The errno of the result `0` is `SUCCESS`, as a step. -/
+theorem errno_zero {P : FAssn} :
+    FTotalTriple P (StateT.lift (posix_errno__anon_c57b4435c781 0) : MemM os_linux_E__enum_1)
+      (fun r => ⟪r = os_linux_E__enum_1.SUCCESS⟫ ⋆ P) :=
+  Auto.result_step (post := (· = _)) (fun _ => ⟨_, rfl, rfl⟩) trivial
+-- END case instances
+
+-- BEGIN case instances source common
 /-- The `Instant` at `v` nanoseconds. -/
 def inst (v : Nat) : time_Instant :=
   ⟨⟨secOf v, nsecOf v⟩⟩
 
-instance : LawfulEnc os_linux_timespec__struct_1 :=
+instance : LawfulEnc Ts :=
   Enc.record_lawful (by exact ⟨inferInstance, (inferInstance : LawfulEnc (BitVec 64))⟩) (by decide)
     fun _ => rfl
 
 instance : LawfulEnc time_Instant :=
-  Enc.record_lawful (inferInstance : LawfulEnc os_linux_timespec__struct_1) (by decide) fun _ => rfl
+  Enc.record_lawful (inferInstance : LawfulEnc Ts) (by decide) fun _ => rfl
 
 /-- The bytes of a `timespec`. -/
 theorem ts_encode (x y : BitVec 64) :
-    Enc.encode (⟨x, y⟩ : os_linux_timespec__struct_1) = timespecBytes x y := by
+    Enc.encode (⟨x, y⟩ : Ts) = timespecBytes x y := by
   rw [Enc.record_encode]
   simp only [Enc.Parts.parts, fields_eq, List.foldl, writePart]
   exact timespecBytes_all (by simp) x y
@@ -89,12 +106,6 @@ theorem since_eq (a b : Nat) : time_Instant_since (inst a) (inst b) = Zig.Timer.
   simp -implicitDefEqProofs only [StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
     monadLift_self, pure_bind, bind_assoc, map_bind, map_pure, bind_pure]
 
-/-- The errno of the result `0` is `SUCCESS`, as a step. -/
-theorem errno_zero {P : FAssn} :
-    FTotalTriple P (StateT.lift (posix_errno__anon_c57b4435c781 0) : MemM os_linux_E__enum_1)
-      (fun r => ⟪r = os_linux_E__enum_1.SUCCESS⟫ ⋆ P) :=
-  Auto.result_step (post := (· = _)) (fun _ => ⟨_, rfl, rfl⟩) trivial
-
 section
 variable {q : Ptr} {b : BlockId} {A : Nat} {x y : BitVec 64}
 
@@ -103,11 +114,11 @@ theorem load_ts {bs : Array Byte} (hs : bs.size = 16) (hq : q.block = some b) (h
     (hA : A % 8 = 0) :
     FTTotalTriple (up (bytesAt q A 16 .stack
         (writeBytes (writeBytes bs 0 (Enc.encode x)) 8 (Enc.encode y))) ⋆ bext b 16 .stack)
-      (load os_linux_timespec__struct_1 8 q)
+      (load Ts 8 q)
       (fun v => ⟪v = ⟨x, y⟩⟫ ⋆ (up (bytesAt q A 16 .stack
         (writeBytes (writeBytes bs 0 (Enc.encode x)) 8 (Enc.encode y))) ⋆ bext b 16 .stack)) := by
   rw [timespecBytes_all hs]
-  have hs : Enc.size os_linux_timespec__struct_1 ≤ (timespecBytes x y).size := by
+  have hs : Enc.size Ts ≤ (timespecBytes x y).size := by
     rw [timespecBytes_size]; decide
   exact .ofSeq (FTotalTriple.loadBlock hq (by decide) hs (by
     show Enc.decode ((timespecBytes x y).extract 0 16) = _
@@ -133,13 +144,13 @@ theorem now_setOk (hq : q.block = some b) (h0 : q.off = 0) (hA : A % 8 = 0) :
 
 /-- The store of the reading in `Instant.now`'s result local. -/
 theorem now_store {bs : Array Byte} (hs : bs.size = 24) (h0 : q.off = 0) (hA : A % 8 = 0) :
-    FTTotalTriple (up (bytesAt q A 24 .stack bs)) (store 8 q (⟨x, y⟩ : os_linux_timespec__struct_1))
+    FTTotalTriple (up (bytesAt q A 24 .stack bs)) (store 8 q (⟨x, y⟩ : Ts))
       (fun _ => up (bytesAt q A 24 .stack
-        (writeBytes bs 0 (Enc.encode (⟨x, y⟩ : os_linux_timespec__struct_1))))) := by
-  have he : (Enc.encode (⟨x, y⟩ : os_linux_timespec__struct_1)).size = 16 := by
+        (writeBytes bs 0 (Enc.encode (⟨x, y⟩ : Ts))))) := by
+  have he : (Enc.encode (⟨x, y⟩ : Ts)).size = 16 := by
     rw [ts_encode, timespecBytes_size]
   have h := FTTotalTriple.ofSeq (FTotalTriple.storeBytesAt (p := q) (A := A) (S := 24) (K := .stack)
-    (al := 8) (bs := bs) (k := 0) (⟨x, y⟩ : os_linux_timespec__struct_1) (by decide) (by rw [he]; decide)
+    (al := 8) (bs := bs) (k := 0) (⟨x, y⟩ : Ts) (by decide) (by rw [he]; decide)
     (by rw [he, hs]; decide) (by simp [h0, hA]) (by decide))
     (.store_lawful (.bytesAt_add (k := 0) (by rw [hs]; decide)))
   simpa only [Ptr.add_zero, Int.toNat_zero] using h
@@ -147,16 +158,16 @@ theorem now_store {bs : Array Byte} (hs : bs.size = 24) (h0 : q.off = 0) (hA : A
 /-- `Instant.now`'s result local with the reading. -/
 theorem now_load {d : ErrorDomain} (hq : q.block = some b) (h0 : q.off = 0) (hA : A % 8 = 0) :
     FTTotalTriple (up (bytesAt q A 24 .stack (writeBytes (writeBytes (Array.replicate 24 Byte.undef) 16
-        (errBytes none)) 0 (Enc.encode (⟨x, y⟩ : os_linux_timespec__struct_1)))) ⋆ bext b 24 .stack)
+        (errBytes none)) 0 (Enc.encode (⟨x, y⟩ : Ts)))) ⋆ bext b 24 .stack)
       (@load (Except ErrName time_Instant) (errorUnionEnc d inferInstance) 8 q)
       (fun v => ⟪v = .ok ⟨⟨x, y⟩⟩⟫ ⋆ (up (bytesAt q A 24 .stack (writeBytes (writeBytes
         (Array.replicate 24 Byte.undef) 16 (errBytes none)) 0
-        (Enc.encode (⟨x, y⟩ : os_linux_timespec__struct_1)))) ⋆ bext b 24 .stack)) := by
+        (Enc.encode (⟨x, y⟩ : Ts)))) ⋆ bext b 24 .stack)) := by
   have h := FTotalTriple.loadBlock_setOk (α := time_Instant) (d := d) (y := ⟨⟨x, y⟩⟩) (al := 8) (A := A)
     (S := 24) (K := .stack) (bs := Array.replicate 24 Byte.undef) hq (by decide) (by simp [h0, hA])
   simp only [union_offsets, inst_encode_ts, ← ts_encode] at h
   refine .ofSeq h (@ThreadLocal.load_block0 _ _ _ _ _ _ _ _ (errorUnionEnc d inferInstance) ?_)
-  have he : (Enc.encode (⟨x, y⟩ : os_linux_timespec__struct_1)).size = 16 := by
+  have he : (Enc.encode (⟨x, y⟩ : Ts)).size = 16 := by
     rw [ts_encode, timespecBytes_size]
   have h1 := writeBytes_size (Array.replicate 24 Byte.undef) 16 (errBytes none) (by decide)
   rw [writeBytes_size _ _ _ (by rw [he, h1]; decide), h1]
@@ -243,10 +254,10 @@ theorem since_step {P : FAssn} {x y : Nat} (hyx : y ≤ x) (hx : x < timespecLim
 
 variable [Zig.Os.HasEnv] {n : Nat}
 
-/-- **`posix.clock_gettime(BOOTTIME)`**: the next read of the clock. -/
+/-- **`posix.clock_gettime(clkId)`**: the next read of the clock. -/
 theorem gettime_ct :
-    CTriple (clockOwn n ⋆ plain) (posix_clock_gettime os_linux_clockid_t.BOOTTIME)
-      (fun r => ⟪r = .ok (inst (Zig.Os.HasEnv.env.clock .boot n)).timestamp⟫ ⋆
+    CTriple (clockOwn n ⋆ plain) (posix_clock_gettime clkId)
+      (fun r => ⟪r = .ok (inst (Zig.Os.HasEnv.env.clock clk n)).timestamp⟫ ⋆
         (clockOwn (n + 1) ⋆ plain)) := by
   unfold posix_clock_gettime
   fsym [errno_zero, load_ts, inst]
@@ -254,14 +265,14 @@ theorem gettime_ct :
 /-- **`Instant.now()`**: the next read of the clock. -/
 theorem now_ct :
     CTriple (clockOwn n ⋆ plain) time_Instant_now
-      (fun r => ⟪r = .ok (inst (Zig.Os.HasEnv.env.clock .boot n))⟫ ⋆ (clockOwn (n + 1) ⋆ plain)) := by
+      (fun r => ⟪r = .ok (inst (Zig.Os.HasEnv.env.clock clk n))⟫ ⋆ (clockOwn (n + 1) ⋆ plain)) := by
   unfold time_Instant_now
   fsym [gettime_ct, now_setOk, now_store, now_load, inst]
 
 /-- **`Timer.start()`**: both fields are the next read of the clock. -/
 theorem start_ct :
     CTriple (clockOwn n ⋆ plain) time_Timer_start
-      (fun r => ⟪r = .ok ⟨inst (Zig.Os.HasEnv.env.clock .boot n), inst (Zig.Os.HasEnv.env.clock .boot n)⟩⟫ ⋆
+      (fun r => ⟪r = .ok ⟨inst (Zig.Os.HasEnv.env.clock clk n), inst (Zig.Os.HasEnv.env.clock clk n)⟩⟫ ⋆
         (clockOwn (n + 1) ⋆ plain)) := by
   unfold time_Timer_start
   fsym [now_ct]
@@ -269,12 +280,12 @@ theorem start_ct :
 /-- **`Timer.sample(tp)`**: the later of the next read of the clock and `previous`, which is `previous`
 after it. -/
 theorem sample_ct (hb : tp.block = some b) (hal : (A + tp.off.toNat) % 8 = 0) (hp : p < timespecLimit)
-    (hv : Zig.Os.HasEnv.env.clock .boot n < timespecLimit) :
+    (hv : Zig.Os.HasEnv.env.clock clk n < timespecLimit) :
     CTriple ((clockOwn n ⋆ up (bytesAt tp A S .stack (Zig.Timer.bytes s p))) ⋆ plain) (time_Timer_sample tp)
-      (fun r => ⟪r = inst (max p (Zig.Os.HasEnv.env.clock .boot n))⟫ ⋆ ((clockOwn (n + 1) ⋆
-        up (bytesAt tp A S .stack (Zig.Timer.bytes s (max p (Zig.Os.HasEnv.env.clock .boot n))))) ⋆ plain)) := by
+      (fun r => ⟪r = inst (max p (Zig.Os.HasEnv.env.clock clk n))⟫ ⋆ ((clockOwn (n + 1) ⋆
+        up (bytesAt tp A S .stack (Zig.Timer.bytes s (max p (Zig.Os.HasEnv.env.clock clk n))))) ⋆ plain)) := by
   unfold time_Timer_sample
-  rcases Nat.lt_or_ge p (Zig.Os.HasEnv.env.clock .boot n) with h | h
+  rcases Nat.lt_or_ge p (Zig.Os.HasEnv.env.clock clk n) with h | h
   · rw [Nat.max_eq_right (Nat.le_of_lt h)]
     fsym [now_ct, project_previous hb, load_previous hal, store_previous hal, order_later hv hp h]
   · rw [Nat.max_eq_left h]
@@ -283,41 +294,41 @@ theorem sample_ct (hb : tp.block = some b) (hal : (A + tp.off.toNat) % 8 = 0) (h
 /-- **`Timer.read(tp)`**: the nanoseconds from `started` to the later of the next read of the clock and
 `previous`. -/
 theorem read_ct (hb : tp.block = some b) (hal : (A + tp.off.toNat) % 8 = 0) (hp : p < timespecLimit)
-    (hv : Zig.Os.HasEnv.env.clock .boot n < timespecLimit) (hsp : s ≤ p)
-    (hd : max p (Zig.Os.HasEnv.env.clock .boot n) - s ≤ 2 ^ 64 - 1000000000) :
+    (hv : Zig.Os.HasEnv.env.clock clk n < timespecLimit) (hsp : s ≤ p)
+    (hd : max p (Zig.Os.HasEnv.env.clock clk n) - s ≤ 2 ^ 64 - 1000000000) :
     CTriple ((clockOwn n ⋆ up (bytesAt tp A S .stack (Zig.Timer.bytes s p))) ⋆ plain) (time_Timer_read tp)
-      (fun r => ⟪r = BitVec.ofNat 64 (max p (Zig.Os.HasEnv.env.clock .boot n) - s)⟫ ⋆ ((clockOwn (n + 1) ⋆
-        up (bytesAt tp A S .stack (Zig.Timer.bytes s (max p (Zig.Os.HasEnv.env.clock .boot n))))) ⋆ plain)) := by
+      (fun r => ⟪r = BitVec.ofNat 64 (max p (Zig.Os.HasEnv.env.clock clk n) - s)⟫ ⋆ ((clockOwn (n + 1) ⋆
+        up (bytesAt tp A S .stack (Zig.Timer.bytes s (max p (Zig.Os.HasEnv.env.clock clk n))))) ⋆ plain)) := by
   unfold time_Timer_read
   fsym [sample_ct hb hal hp hv, load_started hal,
     since_step (Nat.le_trans hsp (Nat.le_max_left _ _)) (Nat.max_lt.mpr ⟨hp, hv⟩) hd]
 
 /-- `std.time.Timer` in this program (`TimerCode`). -/
 def timerCode : TimerCode Tgt Zig.Os.HasEnv.env where
-  clock := .boot
+  clock := clk
   T := time_Timer
   start := time_Timer_start
   read := time_Timer_read
   start_ct V hv := by
-    refine CTriple.pre (P := FAssn.ex fun n => ⟪∀ i, n ≤ i → V .boot (Zig.Os.HasEnv.env.clock .boot i)⟫ ⋆
+    refine CTriple.pre (P := FAssn.ex fun n => ⟪∀ i, n ≤ i → V clk (Zig.Os.HasEnv.env.clock clk i)⟫ ⋆
       (clockOwn n ⋆ plain)) ?_ fun r h => ?_
     · refine CTriple.ex fun n => CTriple.lift fun hn => (start_ct (n := n)).post fun x r h => ?_
       obtain ⟨rfl, r₁, r₂, hd, rfl, hc, hpl⟩ := sep_lift.mp h
-      refine ⟨r₁, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨⟨hn n (Nat.le_refl n), hv.clock_lt .boot n⟩, _, rfl,
+      refine ⟨r₁, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨⟨hn n (Nat.le_refl n), hv.clock_lt clk n⟩, _, rfl,
         timer_encode _ _⟩, n + 1, sep_lift.mpr ⟨fun i hi => hn i (by omega), hc⟩⟩⟩, hpl⟩
     · obtain ⟨r₁, r₂, hd, rfl, ⟨n, hc⟩, hpl⟩ := h
       obtain ⟨hn, hc⟩ := sep_lift.mp hc
       exact ⟨n, sep_lift.mpr ⟨hn, r₁, r₂, hd, rfl, hc, hpl⟩⟩
   read_ct V hv hV := by
     intro tp b A S s p hb hal hs hp hsp
-    refine CTriple.pre (P := FAssn.ex fun n => ⟪∀ i, n ≤ i → V .boot (Zig.Os.HasEnv.env.clock .boot i)⟫ ⋆
+    refine CTriple.pre (P := FAssn.ex fun n => ⟪∀ i, n ≤ i → V clk (Zig.Os.HasEnv.env.clock clk i)⟫ ⋆
       ((clockOwn n ⋆ up (bytesAt tp A S .stack (Zig.Timer.bytes s p))) ⋆ plain)) ?_ fun r h => ?_
     · refine CTriple.ex fun n => CTriple.lift fun hn => ?_
-      have hr : Reading V .boot (max p (Zig.Os.HasEnv.env.clock .boot n)) := by
-        rcases Nat.le_total p (Zig.Os.HasEnv.env.clock .boot n) with h | h
-        · rw [Nat.max_eq_right h]; exact ⟨hn n (Nat.le_refl n), hv.clock_lt .boot n⟩
+      have hr : Reading V clk (max p (Zig.Os.HasEnv.env.clock clk n)) := by
+        rcases Nat.le_total p (Zig.Os.HasEnv.env.clock clk n) with h | h
+        · rw [Nat.max_eq_right h]; exact ⟨hn n (Nat.le_refl n), hv.clock_lt clk n⟩
         · rw [Nat.max_eq_left h]; exact hp
-      refine (read_ct hb hal hp.2 (hv.clock_lt .boot n) hsp (by
+      refine (read_ct hb hal hp.2 (hv.clock_lt clk n) hsp (by
         have := hV _ _ hs.1 hr.1; omega)).post fun x r h => ?_
       obtain ⟨rfl, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, hB⟩, hpl⟩ := sep_lift.mp h
       exact ⟨_, r₂, hd, rfl, ⟨_, sep_lift.mpr ⟨⟨hr, Nat.le_max_left _ _, rfl⟩, r₃, r₄, hd', rfl,
