@@ -2920,7 +2920,7 @@
     "tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean",
     "tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean"
    ],
-   "deletion_plan": "In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split)."
+   "deletion_plan": "In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split."
   },
   {
    "id": "join-state-from-paths",
