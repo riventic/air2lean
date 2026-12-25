@@ -55,9 +55,6 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import assurance_report  # noqa: E402
-
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = 'assurance/generated.json'
 SCHEMA = 'air2lean-generated/1'
@@ -201,13 +198,21 @@ def drop(value, dotted: str):
     return value
 
 
+def read_json(path: Path):
+    """The JSON value of a generated file; of an audit report, the report (scripts/assurance_report.py)."""
+    # Lazy: ci-reuse.py loads this file in checkouts that hold no other script.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import assurance_report
+    return assurance_report.plain(json.loads(path.read_text()))
+
+
 def comparable(data: dict, rel: str, path: Path) -> bytes:
     """The bytes the determinism check compares: the file, without the fields that bind one
     particular run (a receipt's guard report and log digests, and what chains them)."""
     fields = next((g.get('run_bound', {}).get(rel) for g in data['groups'] if rel in g['paths']), None)
     if not fields:
         return path.read_bytes()
-    value = assurance_report.plain(json.loads(path.read_text()))
+    value = read_json(path)
     for field in fields:
         value = drop(value, field)
     return json.dumps(value, sort_keys=True).encode()
@@ -225,7 +230,7 @@ def differences(a: Path, b: Path) -> list[str]:
         else:
             yield prefix, value
     try:
-        left, right = (dict(flat(assurance_report.plain(json.loads(p.read_text())))) for p in (a, b))
+        left, right = (dict(flat(read_json(p))) for p in (a, b))
     except ValueError:
         return ['bytes']
     return ['%s: %.60r | %.60r' % (k, left.get(k), right.get(k)) for k in sorted(set(left) | set(right))
