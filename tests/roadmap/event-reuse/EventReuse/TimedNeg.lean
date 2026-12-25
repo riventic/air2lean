@@ -18,36 +18,36 @@ namespace EventReuse.Client
 open Zig Zig.Conc Zig.Conc.Proto Zig.EventRounds EventReuse.Spec
 open Zig.Handoff (timed)
 
-variable [Ext] (F : IoFutexImpl Tgt) (hFt : F.TimedWord Io_Timeout TEnds)
-  (V : IoClocks Io_Clock) (R : FAssn) (io : EventReuse.Io) [TlsSite] {to : Io_Timeout}
-  (hT : ((timedCode F to).P io).Gives (timedEnv F hFt io)) (hrdy : ReadyMain F V R io)
+variable [Ext] (F : IoFutexImpl Tgt) {T : Timing}
+  (hFt : ∀ v, F.TimedWord Io_Timeout TEnds T.Ok (T.clock v)) (io : EventReuse.Io) [TlsSite] {to : Io_Timeout}
+  (hT : ((timedCode F to).P io).Gives (timedEnv F hFt io)) (hrdy : ReadyMain F io T)
 
 include hT hrdy
 
-theorem timeout_not_set (hto : TOk V to) {rM : Res}
-    (hK : timed (clock V R io) rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
+theorem timeout_not_set (hto : T.Ok to) {rM : Res}
+    (hK : timed (T.clock io) rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
     (hi : ((timedCode F to).P io).inv (upd G 0 (gO rM { ph := .w1 })) m) :
     ((timedCode F to).P io).WP 0 (Io_Event_waitTimeout EV.ptr io to)
       (fun r G' _ _ => r = .error "Timeout" → ¬ (G' 1).2.Pst) G m d := by
   refine WP.mono (fun r G' m' d' h he => ?_)
-    (wp_ewaitTimeout (taskOf := (timedCode F to).taskOf io) (ioEventTimed F hFt V R) io hT rfl
+    (wp_ewaitTimeout (taskOf := (timedCode F to).taskOf io) (ioEventTimed F hFt) io hT rfl
       (.inl ⟨rfl, rfl⟩) hto hK (fun G₁ m₁ r h => hrdy r h G₁ m₁) hi)
   obtain ⟨-, -, _, -, h⟩ := h
   subst he
   simp at h
 
-theorem never_times_out (hto : TOk V to) {rM : Res}
-    (hK : timed (clock V R io) rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
+theorem never_times_out (hto : T.Ok to) {rM : Res}
+    (hK : timed (T.clock io) rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
     (hi : ((timedCode F to).P io).inv (upd G 0 (gO rM { ph := .w1 })) m) :
     ((timedCode F to).P io).WP 0 (Io_Event_waitTimeout EV.ptr io to)
       (fun r _ _ _ => r = .ok () ∨ r = .error "Canceled") G m d := by
-  simp only [timed_eq F hFt V R]
-  fsym [wp_ewaitTimeout (taskOf := (timedCode F to).taskOf io) (ioEventTimed F hFt V R) io hT rfl
+  simp only [timed_eq F hFt]
+  fsym [wp_ewaitTimeout (taskOf := (timedCode F to).taskOf io) (ioEventTimed F hFt) io hT rfl
     (.inl ⟨rfl, rfl⟩) hto (hrdy := fun G₁ m₁ r h => hrdy r h G₁ m₁)]
 
 omit [TlsSite] hT hrdy in
-theorem every_wait_ends (I : EventTimedImpl Tgt EventReuse.Io (TOk V) TEnds (TExpired V)) :
-    ∃ J : EventTimedImpl Tgt EventReuse.Io (TOk V) (fun _ => True) (TExpired V),
+theorem every_wait_ends (I : EventTimedImpl Tgt EventReuse.Io T.Ok TEnds T.Expired) :
+    ∃ J : EventTimedImpl Tgt EventReuse.Io T.Ok (fun _ => True) T.Expired,
       J.waitTimeout = I.waitTimeout :=
   ⟨{ I with
       wait_timeout_wp_resource := fun hE hcost _ hp t g hgx hgo hwx io hgv to hto G m d rR rF hC

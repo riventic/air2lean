@@ -334,7 +334,9 @@ theorem hand_cancelWord : (hand : IoFutexImpl Tgt).CancelWord where
   wait_wp := @fun γ L K P U ok A W e t G m n g rR rF Q io p hP hW hap hcost hg hc hC hdis hpart _ _
       hi hreq hret _ hUa hlive hUs hUo _ _ _ hlva h => by
     -- the wait has no block of its own: the thread stays at its part
-    have h := fun d hd a G₁ m' hc' hi' ha => h d hd a rR G₁ m' hC hdis hc' hi'
+    have h := fun d hd a G₁ m' hc' hi' (ha : a = .ok () ∧ d < n ∨ a = .error "Canceled" ∧
+        ∃ g₀ G₀ m₀, (g₀ = L.setPart g (L.part g) ∨ g₀ = K.pl.set (L.setPart g (L.part g)) p) ∧
+          P.inv (upd G₀ t g₀) m₀ ∧ hand.Pending t m₀) => h d hd a rR G₁ m' hC hdis hc' hi'
       (ha.imp_right fun ⟨he, g₀, G₀, m₀, hg₀, hp⟩ => ⟨he, L.part g, g₀, G₀, m₀, hg₀, hp⟩)
     simp only [← hpart, L.setPart_self] at h
     have hreq := hreq (L.part g)
