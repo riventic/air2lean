@@ -6412,26 +6412,40 @@
       },
       "block_sha256": "7cb638ddb430058b36972d18dfb9413fc5aa8c8ed5cfba4a7a4a7d9db254a8e1"
     },
+    "tests/roadmap/io-threaded/timed_mutations.py#threaded-cond-timeout-keeps-registration": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/io-threaded/check-timed.sh"
+      },
+      "block_sha256": "a286c6f2aa1fc8e1cee1b17c1e2efec0f2d5e38408213271e8df3f9970e3fd68"
+    },
+    "tests/roadmap/io-threaded/timed_mutations.py#threaded-cond-timeout-without-mutex": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/io-threaded/check-timed.sh"
+      },
+      "block_sha256": "a286c6f2aa1fc8e1cee1b17c1e2efec0f2d5e38408213271e8df3f9970e3fd68"
+    },
     "tests/roadmap/io-threaded/timed_mutations.py#threaded-time-left-reversed": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-threaded/check-timed.sh"
       },
-      "block_sha256": "76b785f2d05e0f6b910ab0d52a25792f8adf683a810fabefcda5a1d012b6766a"
+      "block_sha256": "a286c6f2aa1fc8e1cee1b17c1e2efec0f2d5e38408213271e8df3f9970e3fd68"
     },
     "tests/roadmap/io-threaded/timed_mutations.py#threaded-timeout-unreachable": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-threaded/check-timed.sh"
       },
-      "block_sha256": "76b785f2d05e0f6b910ab0d52a25792f8adf683a810fabefcda5a1d012b6766a"
+      "block_sha256": "a286c6f2aa1fc8e1cee1b17c1e2efec0f2d5e38408213271e8df3f9970e3fd68"
     },
     "tests/roadmap/io-threaded/timed_mutations.py#threaded-wait-drops-timeout": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-threaded/check-timed.sh"
       },
-      "block_sha256": "76b785f2d05e0f6b910ab0d52a25792f8adf683a810fabefcda5a1d012b6766a"
+      "block_sha256": "a286c6f2aa1fc8e1cee1b17c1e2efec0f2d5e38408213271e8df3f9970e3fd68"
     },
     "tests/roadmap/lang-long-tail/mutants.py#bool_cast_bits_reversed": {
       "block_sha256": "9b8e68bb64d12e6ecb1b89ca9dd34d1e001e4c80ba797cd98cce155d99b5b46f",
