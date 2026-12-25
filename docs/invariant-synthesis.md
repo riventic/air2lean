@@ -1358,6 +1358,33 @@ the translated `allocator`, for every child, and `AllocArena/Admission.lean` its
 `free`, `resize` and `remap` fields. Still by hand: the loop invariants of `ArenaSpec/Retain.lean` and
 `count_loop`, whose loops the generator does not read (each with its reason in `Inv.lean`'s record).
 
+### Hand-written loop invariants that remain
+
+Counted on 2026-12-25 over `Proofs/` and `tests/roadmap`, without the arena fixture, without generated
+files and without the engine's own regressions (`tests/roadmap/sep-auto`, `one-logic`,
+`loop-tactics/PureLoops.lean`), whose loops or invariants are test inputs. No existing family covers
+one of them. "Asked" gives the generator's own reason for the loop.
+
+| Loops | Count | Family | Why |
+|---|---|---|---|
+| `WP.loop` over a protocol: `Proofs/Atomics`, `Iogroup`, `Shared` (5), `Sync/Gate`, `Threads` (4), `Threadsync` (2); `tests/roadmap/cond-timed` (2), `cond-timeout` (2) | 18 | none | the invariant is about the protocol's shared state (a lock, a futex word, ghost tokens); every family is sequential |
+| `Proofs/Basic` `totalWeightedTardiness` | 1 | none | asked: a call with two arguments, not one |
+| `Proofs/Errors` `sumDigits` | 1 | none | asked: a match on an unknown value (the error exit of a call) |
+| `Proofs/Floats` `dot`, `fitness` | 2 | none | asked: unsupported terms (`Zig.Float.mul`, `Zig.Float.sub`) |
+| `Proofs/Slices` `reverse` | 1 | none | asked: a pointer projection that is not of a node (items swapped by two indices) |
+| `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
+| `tests/roadmap/callbacks` `forEach` | 1 | none | asked: an unsupported term (the comparison of a function pointer) |
+| `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
+| `tests/roadmap/wasm-correspondence` `des_queue_drain`, 4 loops in 8 translations | 32 | none | asked (0.17.1 x86_64): `Zig.mul`, `Zig.divTrunc`, and two loops around those (heap order) |
+| `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
+| `tests/roadmap/env-boundaries` `posix_write`, `posix_read` (2) | 3 | none | retry loops: they repeat only at `EINTR`, an answer that the host model never gives |
+| `tests/roadmap/env-boundaries` `fileClose`, 8 translations | 8 | none | a counted loop that hands each item of a slice to a call that takes a resource (engine-ledger row `env-host-resource`); the counted family has no calls |
+| `tests/roadmap/env-boundaries` `fs_File_writeAll` | 1 | offer, partial correctness only | the proof is total, and the family has no measure: a generated invariant would weaken the statement |
+
+So 76 loops keep a hand-written invariant: 18 concurrent and 58 sequential, 40 of these two programs in
+eight translations each. The last row needs the smallest step: a measure `len - i` in the offer family for a
+contract that says a call on a nonempty rest takes at least one item.
+
 ### Engine ledger rows
 
 New rows. Numbers are assigned when the fsym lane records them in its ledger.

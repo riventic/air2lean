@@ -68,7 +68,7 @@ python3 -B scripts/fixtures.py audit --library QueueAdt "${named[@]}"
 bash "$here/mutants.sh"
 # A wrong `pop` gets no checking invariant when the invariant is generated again from it.
 AIR2LEAN_TRANSLATOR=$translator python3 -B tests/roadmap/loop-tactics/invgen_program_mutants.py \
-  "$here/program-mutants.json"
+  "$here/program-mutants.json" "$here/check.sh"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   "$AIR2LEAN_NATIVE_ZIG" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe "$here/native.zig" \
     --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native"

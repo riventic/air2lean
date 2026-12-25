@@ -20,5 +20,6 @@ cd "$repo_root"
 python3 -B scripts/fixture-exports.py check loop-tactics interfaces
 python3 -B tests/roadmap/loop-tactics/invgen_variants.py --all
 # Wrong list functions get no checking invariant when the invariants are generated again from them.
-python3 -B tests/roadmap/loop-tactics/invgen_program_mutants.py tests/roadmap/loop-tactics/lists/program-mutants.json
+python3 -B tests/roadmap/loop-tactics/invgen_program_mutants.py \
+  tests/roadmap/loop-tactics/lists/program-mutants.json tests/roadmap/loop-tactics/check-variants.sh
 echo 'retranslated loop-invariant clients: regeneration only, seeded mutants and wrong layouts rejected'

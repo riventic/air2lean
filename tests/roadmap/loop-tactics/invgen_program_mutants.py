@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A wrong program gets no checking invariant (P09, docs/invariant-synthesis.md, "Acceptance").
 
-    python3 -B tests/roadmap/loop-tactics/invgen_program_mutants.py MUTANTS_JSON [NAME...]
+    python3 -B tests/roadmap/loop-tactics/invgen_program_mutants.py MUTANTS_JSON CHECK [NAME...]
 
 invgen_mutants.py changes the generated invariants. Here the program changes and the invariants are
 generated again from it, as a regeneration after an edit of the source would. Each mutant of
@@ -19,7 +19,8 @@ error. Every target is first generated from the unchanged program, by the same w
 be the committed file up to the record, so a rejection is the mutation's.
 
 Needs a built translator (lake build air2lean); builds the generator and the library modules it
-needs itself; no Zig compiler. Lean runs unguarded: run it under scripts/build-guard.py.
+needs itself; no Zig compiler. CHECK is the check script that runs this one: the kills are logged as
+its (scripts/mutation_kill_log.py). Lean runs unguarded: run it under scripts/build-guard.py.
 AIR2LEAN_MUTANT_JOBS mutants run at a time (default 1).
 """
 import json
@@ -97,18 +98,18 @@ def run(mutant, work):
 
 
 def main(argv):
-    if not argv:
+    if len(argv) < 2:
         sys.exit(__doc__)
-    file = Path(argv[0]).resolve()
+    file, check, chosen = Path(argv[0]).resolve(), Path(argv[1]).resolve(), argv[2:]
     mutants = json.loads(file.read_text())
     names = [m['name'] for m in mutants]
-    unknown = [name for name in argv[1:] if name not in names]
+    unknown = [name for name in chosen if name not in names]
     if not mutants or len(set(names)) != len(names) or unknown:
         sys.exit(f"{file}: no mutants, two with one name, or none named {', '.join(unknown)}")
     for m in mutants:
         if m['inv'] not in TARGETS or ('none' in m) == ('proof' in m):
             sys.exit(f"{file}: {m['name']} needs a target of scripts/invgen.py and `none` or `proof`")
-    mutants = [m for m in mutants if m['name'] in (argv[1:] or names)]
+    mutants = [m for m in mutants if m['name'] in (chosen or names)]
     subprocess.run(invgen.BUILD_COMMAND, cwd=ROOT, check=True)
 
     def reject(mutant):
@@ -126,8 +127,8 @@ def main(argv):
         rejected.append(mutant['name'])
         how = 'no invariant is generated' if 'none' in mutant else f"{Path(mutant['proof']).name} fails over the invariant generated for it"
         print(f"mutant {mutant['name']} of the program rejected: {how}", flush=True)
-    rel = file.relative_to(ROOT).as_posix()
-    log_kill(rel, rejected, rel)
+    # Q02: each rejected mutant is a kill by the check that runs this (assurance/mutation-map.json, P09).
+    log_kill(file.relative_to(ROOT).as_posix(), rejected, check.relative_to(ROOT).as_posix())
     if failed:
         sys.exit('\n'.join(failed))
 

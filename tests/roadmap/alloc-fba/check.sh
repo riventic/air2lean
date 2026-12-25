@@ -119,7 +119,7 @@ done
 bash "$here/mutant.sh"
 # Wrong entries get no checking invariant: the generator, run on each mutant, finds none.
 AIR2LEAN_TRANSLATOR=$translator python3 -B tests/roadmap/loop-tactics/invgen_program_mutants.py \
-  "$here/program-mutants.json"
+  "$here/program-mutants.json" "$here/check.sh"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   # permuted/ is this Zig's allocator with only its fields permuted.
   if [ "$("$AIR2LEAN_NATIVE_ZIG" version)" = 0.17.1 ]; then
