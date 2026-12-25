@@ -10,6 +10,8 @@ Nothing lists them. `unchecked(run)` reads the commands of a step's script and d
 the other local gates run, read from those gates' sources:
 
 - scripts/preflight.sh names the same file with the same first argument, or is the file;
+- scripts/regen.py (main health's `scripts/regen.sh`) runs it so: the checks of the whole-tree
+  generated files, which are stale in a checkout until that run makes them;
 - it is a test of scripts/unit-tests.py;
 - it only elaborates Lean (`lake build`, `lake env lean FILE`) of the checkout, which the full build
   does. A file run with `lean --run` is elaborated there but not run, and after a `cd` the step
@@ -41,6 +43,7 @@ COMMAND = re.compile(
     r'|lake env lean(?P<options>(?: -[Ro] \S+)*(?: --run)?) "?(?P<lean>[\w${}*/.-]+)'
     r'|(?P<build>lake build[^|;&<>\n]*?)(?=\s*(?:\d?[|;&<>]|$))|(?P<inline>python3(?: -[A-Za-z]+)* -(?=\s))|^\s*(?P<cd>cd) '
     r'|(?<![\w/.-])(?P<file>(?:tests|scripts)/[\w${}*/.-]+\.(?:py|sh))"?(?P<arguments>[^|;&<>\n]*)', re.M)
+REGEN = re.compile(r"\[PY, (?:'-B', )?'(scripts/[\w/.-]+)'(?:, '([^']*)')?")
 STATE = re.compile(r'(?:@RUNNER_TEMP@|\$\{?RUNNER_TEMP\}?)"?/(?!host-zig)([\w.-]+)|(\.lake/check-reports/[\w.-]+)')
 GATES = {'scripts/preflight.sh', 'scripts/full-build.sh', 'scripts/unit-tests.py'}
 
@@ -49,7 +52,7 @@ HELPERS = {
     'scripts/check-tree.py': 'makes a check tree',
     'scripts/ci-cache.py': 'cache keys of a CI job',
     'scripts/ci-reuse.py': "a CI job's restricted checkout and recorded result",
-    'scripts/generated.py': 'makes or installs the whole-tree generated files',
+    'scripts/generated.py': 'makes or installs the whole-tree generated files (their checks: `regen`)',
     'scripts/lean-deps.py': 'builds the imports of the Lean file that runs next',
     'scripts/local-ci-steps.py': 'prunes the Lake cache of a CI job',
     'scripts/mutation_kill_log.py': 'records the kills of the run before it',
@@ -89,6 +92,12 @@ def preflight() -> tuple[set[tuple[str, str]], set[str]]:
 
 
 @functools.cache
+def regen() -> set[tuple[str, str]]:
+    """The `key`s of the commands of scripts/regen.py."""
+    return set(REGEN.findall((ROOT / 'scripts/regen.py').read_text(encoding='utf-8')))
+
+
+@functools.cache
 def unit_tests() -> dict[str, bool]:
     """The tests of scripts/unit-tests.py: does the whole test run there (or only its --self-test)?"""
     tests = load('air2lean_unit_tests', 'scripts/unit-tests.py')
@@ -108,7 +117,7 @@ def covered(command: re.Match, checkout: bool = True) -> bool:
         return directory in directories or bool(tests) and all(unit_tests().get(test) for test in tests)
     file, first = key(command)
     return file in HELPERS or file in GATES or unit_tests().get(file) is True or \
-        (file, first) in files or file in unit_tests() and first == '--self-test'
+        (file, first) in files | regen() or file in unit_tests() and first == '--self-test'
 
 
 def unchecked(script: str) -> list[str]:

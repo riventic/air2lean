@@ -969,8 +969,8 @@ derived from `.github/workflows/ci.yml`, not listed: every step that runs a `tes
 or `tests/**/check-NAME.sh` (`volatile-effects/check-device.sh`) whose directory holds tracked `.lean` files, for every job row its `if:` may run for
 (`ci-reuse.py`'s `may_run`), rendered for that row and run once per distinct rendering, the whole
 `run:` script with its `env:` (prerequisites, sibling gates and mode switches as in CI).
-Every other step with a check that preflight, the unit tests and the phases above do not run is a unit
-too, on the kind of host its job runs on (`scripts/ci_steps.py`, which reads what the gates run from
+Every other step with a check that preflight, `scripts/regen.sh`, the unit tests and the phases above do not run
+is a unit too, on the kind of host its job runs on (`scripts/ci_steps.py`, which reads what the gates run from
 their sources): a Lean file run with `lean --run`, a test that needs the built translator, a build
 of another version's translations in a check tree, the golden pipeline, the assumptions audit, the mutation
 shards. Such a step names its compilers under

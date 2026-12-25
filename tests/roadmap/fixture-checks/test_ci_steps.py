@@ -3,8 +3,8 @@
 
 CI does not gate merges (CLAUDE.md, Workflow), so a check that only a workflow step runs can stay
 red on main unnoticed: tests/roadmap/error-storage/Qualifier.lean did from 2026-12-24 (#1421).
-Here each step of the workflow with a check that scripts/preflight.sh, scripts/unit-tests.py and
-the full build do not run must be a unit of scripts/fixture-checks.py on the kind of host its job
+Here each step of the workflow with a check that scripts/preflight.sh, scripts/regen.sh,
+scripts/unit-tests.py and the full build do not run must be a unit of scripts/fixture-checks.py on the kind of host its job
 runs on; a step for which that fails is named. There is no list of exceptions. The steps that are
 units only on another kind of host than this one are printed with that host.
 Offline: no toolchain, no Lean.
@@ -87,6 +87,7 @@ class Unchecked(unittest.TestCase):
     def test_what_the_other_gates_run_is_no_unit(self):
         for script in ('lake build Proofs', 'lake env lean tests/roadmap/build-modes/FloatMod.lean',
                        'scripts/preflight.sh --no-translator', 'python3 scripts/compat.py check',
+                       'python3 scripts/provenance-evidence.py --fixture all check --strict',  # regen.sh
                        'python3 -B tests/roadmap/fixture-checks/test_ci_steps.py -v',
                        '# python3 scripts/new-check.py', 'echo done',
                        'python3 scripts/check-tree.py create .lake/check-tree/new'):
