@@ -532,18 +532,20 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
 
 /-! ## Slot pools -/
 
+/-- Whether `ty` is a slice of any pointer width. -/
+def isSlice (ty : Expr) : Bool := ty.isConstOf `Zig.Slice || ty.isConstOf `Zig.Slice32 || ty.isAppOf `Zig.SliceOf
+
 /-- Whether the struct with the header `h` has a slice and an optional pointer and no child `Allocator`: the slot
 pool family's candidates. -/
 def isPool (h : Header) : MetaM Bool := do
   let env ← getEnv
   let leaves ← h.fields.foldlM (init := #[]) fun out (off, _, ty) => return out ++ (← leavesOf off ty)
-  return leaves.any (·.2.isConstOf `Zig.Slice) && leaves.any (isLink ·.2) && !leaves.any (isAllocator env ·.2)
+  return leaves.any (isSlice ·.2) && leaves.any (isLink ·.2) && !leaves.any (isAllocator env ·.2)
 
 /-- **The slot pool family** for the state `S` with the header `h` and the creator `f`: its definitions. The shape
 is the compiler's: one slice, one 64-bit word and one optional pointer, to an item of the slice whose link is its
 first word. The item gives the size of a slot, and the slice the alignment that every slot has. What the word
-counts is a candidate (`readings`), decided by the walks of the entries that a call of the module names and of
-`f`. -/
+counts is a candidate, decided by the walks of the entries that a call of the module names and of `f`. -/
 def poolOf (module ns S f : Name) (h : Header) : MetaM String := do
   let n := relName ns S
   -- the three fields, by offset
@@ -551,7 +553,9 @@ def poolOf (module ns S f : Name) (h : Header) : MetaM String := do
     match h.fields.filter (p ·.2.2) with
     | #[(off, field, _)] => return (off, field)
     | fs => throwError "the state has {fs.size} fields that are {what}, not one: outside the slot pool family"
-  let (slice, sliceField) ← field "a slice" (·.isConstOf `Zig.Slice)
+  let (slice, sliceField) ← field "a slice" isSlice
+  unless h.fields.any (·.2.2.isConstOf `Zig.Slice) do throwError "the target's pointers are not 64 bits wide: the \
+    allocator contract (`FAllocSpec`) has 64-bit lengths, so the slot pool family has no walk for them"
   let (word, wordField) ← field "a 64-bit word" (bitVecWidth? · == some 64)
   let (link, linkField) ← field "an optional pointer" isLink
   unless h.fields.size == 3 do throwError "the state has other fields than a slice, a 64-bit word and an optional \

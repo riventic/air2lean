@@ -88,6 +88,8 @@ FIRST = [
      'AllocWrappers.Gen'),
     ('tests/roadmap/alloc-slots/AllocSlots/Inv.lean', 'tests/roadmap/alloc-slots', 'AllocSlots.Gen',
      'AllocSlots.Gen'),
+    ('tests/roadmap/alloc-pools/AllocPools/Inv.lean', 'tests/roadmap/alloc-pools', 'AllocPools.Gen',
+     'AllocPools.Gen'),
     ('tests/roadmap/alloc-arena/AllocArena/Inv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
     ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',

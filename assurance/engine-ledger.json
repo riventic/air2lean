@@ -2847,14 +2847,12 @@
   {
    "id": "invgen-slot-pool",
    "title": "air2lean-invgen has no state family for an allocator that cuts its own buffer into slots",
-   "status": "open",
+   "status": "closed",
    "requester": "lane m01-slot-pool (M01, 2026-12-25)",
-   "progress": "",
+   "progress": "DONE (branch claude/p09-slot-pool, PR #1523). `poolOf` (Air2Lean/InvGenState.lean) is the fourth state family: one slice, one 64-bit word and one optional pointer to an item of the slice whose link is its first word, in any order. It emits `S.mem`, `S.invAt` (`slotInvAt`) and `S.inv` (`slotInv`). The item gives the size of a slot and the slice the alignment that every slot has; the walks of the vtable's entries, from every exact state, decide whether the word counts the slots that were cut or those that were not. Clients: `tests/roadmap/alloc-slots` and `tests/roadmap/alloc-pools` (other sizes, alignments, field orders and readings, and four pools that get none, each with its reason in the record).",
    "request": "The generator knows the bump buffer, the arena's node lists and the wrapper of one child. For `Pool{slots, cut, free_list}` (tests/roadmap/alloc-slots) the struct's memory and the instance of `slotInvAt`/`slotInv` (ZigLean/Sep/Inv/SlotPool.lean) are written by hand. Wanted: a fourth family for a struct with one slice, a word and an optional pointer to a node of the slice's item type, which emits the struct's memory and the instance (slot size and alignment from the item type), with the role of the word (the slots that were cut) as a candidate that the walks of the entries decide.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-slots/AllocSlots/Impl.lean"
-   ],
-   "deletion_plan": "Delete `mem`, `invAt` and `inv` in AllocSlots/Impl.lean; `scripts/invgen.py` writes AllocSlots/Inv.lean."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: `mem`, `invAt` and `inv` (tests/roadmap/alloc-slots/AllocSlots/Impl.lean)."
   },
   {
    "id": "update-before-post-if",

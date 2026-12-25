@@ -1970,6 +1970,10 @@ jobs:
       - name: A program's own slot pool against the allocator contract
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-slots/check.sh
+      # P09: the generated state of other slot pools, and four pools that get none; mutants.
+      - name: Generated states of slot pools
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-pools/check.sh
       # P09: the generated state of other wrappers of one child, and one that gets none; mutants.
       - name: Generated states of allocators that wrap one child
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}

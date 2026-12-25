@@ -360,6 +360,10 @@ FIXTURES = [
     ("tests/roadmap/alloc-slots/AllocSlots/Gen.lean", "tests/roadmap/alloc-slots/air/0.17.1/slots-linux",
      ["--namespace", "AllocSlots.Gen", "--prefix", "slots.", "--allocator-model", "translated",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
+    # tests/roadmap/alloc-pools/check.sh: other slot pools, for the generated state family.
+    ("tests/roadmap/alloc-pools/AllocPools/Gen.lean", "tests/roadmap/alloc-pools/air/0.17.1/pools-linux",
+     ["--namespace", "AllocPools.Gen", "--prefix", "pools.", "--allocator-model", "translated",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     # tests/roadmap/alloc-wrappers/check.sh: other wrappers of one child, for the generated state family.
     ("tests/roadmap/alloc-wrappers/AllocWrappers/Gen.lean", "tests/roadmap/alloc-wrappers/air/0.17.1/wrappers-linux",
      ["--namespace", "AllocWrappers.Gen", "--prefix", "wrappers.", "--allocator-model", "translated",
