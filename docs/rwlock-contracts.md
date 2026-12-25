@@ -174,8 +174,7 @@ correctness plus strict safety); what the reader/writer contract `RwLockImpl` co
 arbitrary readers and resources; an event with several waiters at a time (`EventImpl`, proved
 by `Sync.ioEvent` and `Threadsync.resetEvent`, is the event contract for one waiter at a time);
 WaitGroup (Zig 0.16.0's `examples/sync` has no translated `WaitGroup`; the 0.14.1 and 0.15.2
-ones meet `WaitGroupImpl`, [thread-specs.md](thread-specs.md)); a broadcast client of `Io.Condition`
-(the contract has `CondImpl.broadcast_wp`, and 0.15.2's `threadsync.handoffAll` is proved
-through it: `tests/roadmap/cond-broadcast`), a client with several condition waiters, timeouts
-and cancellation. The two clients are Lean model clients: no Zig
+ones meet `WaitGroupImpl`, [thread-specs.md](thread-specs.md)). The waits with a timeout or a
+cancelation have contracts and clients of their own ([interfaces.md](interfaces.md)), and so have a
+broadcast and a condition with two waiters (`gatePair`, `Proofs/Sync/Gate.lean`). The two clients are Lean model clients: no Zig
 source, AIR golden or native/model differential exists for them.
