@@ -515,7 +515,7 @@ STRUCT_GEN_MUTATIONS = {
 }
 
 
-def reject_generated(name, gen, cert, old, new, theorem, tmp):
+def reject_generated_first(name, gen, cert, old, new, theorem, tmp):
     """The generated module `gen` with `old` replaced by `new` has no certificate: `cert` fails, first at `theorem`."""
     source = gen.read_text()
     assert source.count(old) == 1, (name, old)
@@ -554,7 +554,7 @@ def check_struct_values(binary, tmp):
     for name, mutation in STRUCT_MUTATIONS.items():
         reject_mutant(name, text, *mutation, here)
     for name, mutation in STRUCT_GEN_MUTATIONS.items():
-        reject_generated(name, gen, cert, *mutation, here)
+        reject_generated_first(name, gen, cert, *mutation, here)
 
 
 # Not certified: an atomic op on a packed struct, an enum or an optional pointer, whose values in memory
