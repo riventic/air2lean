@@ -27,7 +27,7 @@ namespace IoThreaded.HandoffTimed
 
 open Zig Zig.Conc Zig.FAssn Zig.Handoff IoThreaded.Slots IoThreaded.Futex IoThreaded.Client
 open IoThreaded.Twice IoThreaded.Cond IoThreaded.Clock IoThreaded.CondTimed
-open IoThreaded.TimedEvent (timedEnv threadedIo)
+open IoThreaded.TimedEvent (timedEnv)
 open IoThreaded.TwiceTimed (millisecond start)
 open Zig.Handoff.CancelHandoffCode (loopOf readOf receiveOf tailOf mainOf)
 
@@ -92,7 +92,7 @@ noncomputable def code (to : Io_Timeout) : CancelHandoffCode Tgt Slots.Io := { H
 theorem program_eq (all : Bool) :
     iothreaded_threadedHandoffTimed all = iothreaded_handoffTimed threadedIo all millisecond := by
   simp only [iothreaded_threadedHandoffTimed, Io_Threaded_io, millisecond,
-    threadedIo, fsym_norm, bind_pure]
+    threadedIo, programIo, fsym_norm, bind_pure]
 
 /-- The closed program's timeout is one of those of the wait. -/
 theorem millisecond_ok : Ok millisecond := duration_ok rfl (by decide) (by decide)

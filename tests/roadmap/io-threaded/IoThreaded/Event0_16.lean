@@ -75,10 +75,6 @@ noncomputable def ioEventTimed : EventTimedImpl Tgt Slots.Io Ok TEnds Expired :=
       (fun v _ h to p e n => IoFutexImpl.timedEnv_wait (W := timedWord v) h.right to p e n)
       ⟨fun _ _ _ => rfl, fun _ _ => rfl⟩ fun _ => trivial
 
-/-- `Io.Threaded`'s own `Io` value in this version's programs, which every closed one makes: its userdata
-is the global `threaded`, and its vtable a `const` global. -/
-def threadedIo : Slots.Io := ⟨some ⟨some 110, 0⟩, ⟨some 111, 0⟩⟩
-
 /-! ## Two schedules
 
 The first choices of the scheduler in this version, for `TimedRuns.lean`. -/

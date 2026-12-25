@@ -39,6 +39,27 @@ theorem ofGlobals_scan (σ : Placement) (gs : List (Array Byte × Nat × BlockKi
     Mem.ofGlobals σ gs = (gs.foldl scanGlobal ({ place := σ }, 4096)).1 :=
   scanGlobals_eq gs { place := σ } rfl
 
+/-- `n` bytes, each one computed when it is read. -/
+def lazyBytes (n : Nat) (bs : Array Byte) : Array Byte :=
+  ((List.range n).map fun i => bs.getD i .undef).toArray
+
+theorem lazyBytes_eq {n : Nat} {bs : Array Byte} (h : bs.size = n) : lazyBytes n bs = bs := by
+  subst h
+  apply Array.ext <;> simp +contextual [lazyBytes]
+
+/-- **The start memory with the globals' sizes `ns`.** Its placement, and that of every later block, needs
+the sizes alone, so the kernel computes the bytes of the globals that a run reads and of no other
+(`Zig.size_splice` and the rules next to it give the sizes). -/
+theorem ofGlobals_lazy (σ : Placement) {gs : List (Array Byte × Nat × BlockKind)} {ns : List Nat}
+    (h : gs.map (·.1.size) = ns) : Mem.ofGlobals σ gs =
+      ((gs.zipWith (fun g n => (lazyBytes n g.1, g.2)) ns).foldl scanGlobal ({ place := σ }, 4096)).1 := by
+  have hz : gs.zipWith (fun g n => (lazyBytes n g.1, g.2)) ns = gs := by
+    subst h
+    induction gs with
+    | nil => rfl
+    | cons g gs ih => rw [List.map_cons, List.zipWith_cons_cons, ih, lazyBytes_eq rfl]
+  rw [hz, ofGlobals_scan]
+
 end Zig.Mem
 
 /-! ## A struct's bytes

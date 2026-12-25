@@ -12,7 +12,7 @@ other's kernel-computed runs too.
 
 namespace IoThreaded.TimedBase
 
-open Zig Zig.Conc IoThreaded.Slots
+open Zig Zig.Conc IoThreaded.Slots IoThreaded.Client
 
 /-- The OS whose clocks read `f i` at the `i`-th read of the run. -/
 @[reducible] def osAt (f : Nat → Nat) : Os.HasEnv := ⟨{ Os.Env.example with clock := fun _ => f }⟩
@@ -25,8 +25,8 @@ theorem ticking_osk : ticking.env.ClockMono ∧ ticking.env.ClockLt :=
   ⟨fun _ _ i j _ => by show min i 10 * 1000000 ≤ min j 10 * 1000000; omega,
     fun _ i => by show min i 10 * 1000000 < _; unfold Os.timespecLimit; omega⟩
 
-/-- The program's `Io.Threaded`: the one `var` besides `Thread.current`. -/
-def threaded : Ptr := ⟨some (globals0.findIdx fun g => g.2.2 == .global && 8 < g.1.size), 0⟩
+/-- The address of the program's `Io.Threaded`. -/
+def threaded : Ptr := threadedIo.userdata.getD ⟨none, 0⟩
 
 /-- A `Box` in a global of its own, at its start values, which are zeros. Its event is at 4. In
 `HandoffTimedRuns.lean` a condition is at 4 and its mutex at 16. -/
@@ -57,11 +57,15 @@ def outcome {α : Type} (r : Result (α × Mem)) : Option (α × List (Array Byt
 /-- `d` nanoseconds of the clock `awake`. -/
 def after (d : BitVec 96) : Io_Timeout := .duration ⟨⟨d⟩, .awake⟩
 
-/-- The start memory as the kernel evaluates it: one scan of the globals, and one of `Io.Threaded`'s vtable. -/
+/-- The start memory as the kernel evaluates it: one scan of the globals by their sizes, and one of
+`Io.Threaded`'s vtable, which the runs read. -/
 noncomputable def scanned : { m // boxMem = m } := by
   refine ⟨?m, ?h⟩
   case h =>
-    simp only [boxMem, boxGlobals, globals0, Mem.ofGlobals_scan, Enc.record_encode, Enc.fields_scan]
+    refine (congrArg (·.mainTls #[0]) (Mem.ofGlobals_lazy .fresh (ns := globalSizes.1 ++ [24]) ?_)).trans ?_
+    · rw [boxGlobals, List.map_append]
+      exact congrArg (· ++ [24]) globalSizes.2
+    simp only [boxGlobals, globals0, Enc.record_encode, Enc.fields_scan]
     exact rfl
 
 end IoThreaded.TimedBase
