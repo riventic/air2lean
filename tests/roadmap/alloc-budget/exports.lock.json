@@ -1,0 +1,46 @@
+{
+  "air_sha256": {
+    "air/0.17.1/budget-linux/budget.Budget.admits.json": "35b437692f639a21ad5e7dea2efead57224fe0a60b43096f9b6b1582222a2f74",
+    "air/0.17.1/budget-linux/budget.Budget.alloc.json": "031196f486b81035524201126ab6a0bae8892a7fae1e462b4262d296216b6c2b",
+    "air/0.17.1/budget-linux/budget.Budget.allocator.json": "79b846791d0623af19826819e17dcde395691c4af5255e1e2fe8c9e88ab9b731",
+    "air/0.17.1/budget-linux/budget.Budget.free.json": "c29502e6ca711f7bc1d7482f780039f5b08728ab51d39c687826eb6371376a12",
+    "air/0.17.1/budget-linux/budget.Budget.init.json": "9b9dc2a97707c05785017c1a5eed49d8fd7373387b12b735e7fb7a5b58bf21b2",
+    "air/0.17.1/budget-linux/budget.Budget.remap.json": "0202ab31b498a673ff396ce44c50fd7f7c414bbe2fcc1c5e6452399934485d2b",
+    "air/0.17.1/budget-linux/budget.Budget.resize.json": "2c410222285036e8c0d231208ab21ac6b91fdb028edbd81fc69af52de391df7f",
+    "air/0.17.1/budget-linux/budget.budget_client.json": "a2f7526bd2b088cb82fa50e976d37433e0a372e863b149e7a1911401399b546b",
+    "air/0.17.1/budget-linux/budget.client.json": "edd469e88c7848f44f14674f1f7c76e5ffa9f31d56052ec4f605087103cff76a",
+    "air/0.17.1/budget-linux/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "air/0.17.1/budget-linux/error-table.air2lean": "9c8c3388be4da0737c29d5d9ba90c91ed70932da1249c3bfcdc081fafa21b783",
+    "air/0.17.1/budget-linux/heap.FixedBufferAllocator.alloc.json": "dda320f80c8ad0d39ee9176199cbde98123c98f99dd258fed165a4ec6e3d2246",
+    "air/0.17.1/budget-linux/heap.FixedBufferAllocator.allocator.json": "78f41671d8db875f7e9eac227bc60c3cc9d17249caa17382f11c647f0f3e48cb",
+    "air/0.17.1/budget-linux/heap.FixedBufferAllocator.free.json": "38e6a3b831de51da7abbee4efb4a1a9caa0d4e58f413e8d78c4b1b074ebeef6a",
+    "air/0.17.1/budget-linux/heap.FixedBufferAllocator.init.json": "bfebd63fda6150b30717271d6857f18b9d12bcad7885c5d1c9b78b91d4256363",
+    "air/0.17.1/budget-linux/heap.FixedBufferAllocator.isLastAllocation.json": "bb598c0445c7864f2ea39bd1f7f079e45533ddf1766597a67b2fdfad5bd3fc10",
+    "air/0.17.1/budget-linux/heap.FixedBufferAllocator.ownsSlice.json": "00401de2990aec122d787a4be90ad0675c7b2a972908a8047bcd54d898558117",
+    "air/0.17.1/budget-linux/heap.FixedBufferAllocator.remap.json": "1cf23d3c9d646b32b49ecf3efe0f090daac6563e2893507080de4f46bff3b078",
+    "air/0.17.1/budget-linux/heap.FixedBufferAllocator.resize.json": "b2d090350db55c495cbbba188e2a45c9b9062f6480b36fea00857e19c819a00e",
+    "air/0.17.1/budget-linux/heap.FixedBufferAllocator.sliceContainsSlice.json": "42fcc95c9219e681e265a25f497883366a01b071ae65465c45e8d0f7264be982",
+    "air/0.17.1/budget-linux/math.isPowerOfTwo__func_68.json": "d4f77b1d472a4aed22a40c46cbb1fa3b4ed16202dcec4255f6163b6b14c80626",
+    "air/0.17.1/budget-linux/math.mul__func_79.json": "66e6fce3ff1e89f9d883e7de35caa2d20d66ab5688db14ec8e2271d7e30ab0af",
+    "air/0.17.1/budget-linux/mem.Alignment.fromByteUnits.json": "398813e47360e5d12e733a82b658543eab78426bc6194eef9310866881fb66fa",
+    "air/0.17.1/budget-linux/mem.Alignment.toByteUnits.json": "0dfe0b55a5f82de808fb5bdbbb597c2b6349dd3670be1f009144a4196f9052c4",
+    "air/0.17.1/budget-linux/mem.Allocator.allocBytesAligned__func_667.json": "0ea80a4bf51571f26ff563ce1518132936298548edc620c770f2081783f7abd8",
+    "air/0.17.1/budget-linux/mem.Allocator.allocWithSizeAndAlignment__func_666.json": "736ec5c608dab7b46bfc7f4d43721d1948c4df179ea6d7f26df741bed753ef67",
+    "air/0.17.1/budget-linux/mem.Allocator.alloc__func_0.json": "2d175189bf0168b9b1d9e70550359381936d8a179e04775add4a724a4fb3b232",
+    "air/0.17.1/budget-linux/mem.Allocator.free__func_2.json": "88d6e622329cda969950785621092a29e0cb927241f145ee1085ba210015b98c",
+    "air/0.17.1/budget-linux/mem.Allocator.reallocAdvanced__func_665.json": "a5cb1b8f685f16b76bdfc222b1f3bc9cb09eb378a78ebc0c8210c60efbe52394",
+    "air/0.17.1/budget-linux/mem.Allocator.realloc__func_1.json": "f5bdf85d0b8e220a10e0e0c00b001edf3a9521d8318dc0b9a9594c3cc84bac38",
+    "air/0.17.1/budget-linux/mem.absorbSentinel__func_663.json": "d927a01c99b66de05dc004a41d93d7208107e9be262dfbc5c6598e39ce03b713",
+    "air/0.17.1/budget-linux/mem.alignPointerOffset__func_401.json": "5c86dd78bebd80da299eaa117b268568203dc053fdb1e95728b69981e92d1382",
+    "air/0.17.1/budget-linux/mem.isValidAlign.json": "39d3981d5d93c0ea90f14e98ebb16f8939b51d9edb36ab986bda4df46b24b3f3",
+    "air/0.17.1/budget-linux/mem.isValidAlignGeneric__func_69.json": "da54e866668c3b46ee3ddcedd97c84da1a8e0df30dc2dd9b3e22854f9c47d343"
+  },
+  "compilers": {
+    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
+  },
+  "manifest_sha256": "61cb0833f42d3a0a5c39f9d2cb85b69be375f0d6ab2267e36d468e4fb4ee3b8b",
+  "schema": 1,
+  "sources_sha256": {
+    "budget.zig": "0bf4a6349aaf215b3e23cdd99efa061a23f6f035bead4f4531059c193bc80e05"
+  }
+}
