@@ -85,6 +85,7 @@ GATES = {
     "tests/roadmap/io-threaded/IoThreaded/Sched.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/Syscall.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/Twice.lean": "tests/roadmap/io-threaded/check.sh",
+    "tests/roadmap/registry-width/Proofs.lean": "tests/roadmap/registry-width/check.sh",
     "tests/roadmap/vector-layouts/StridedChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
     "tests/roadmap/vector-layouts/StridedLanesChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
     "tests/roadmap/vector-layouts/StridedRuntimeChecks.lean": "tests/roadmap/vector-layouts/strided.sh",

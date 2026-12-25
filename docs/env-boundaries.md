@@ -238,41 +238,30 @@ proof files (hand-written: no generator family covers them yet, engine-ledger ro
   first, five bytes are accepted two at a time. In the second, a `brokenPipe` after the first
   write stops the loop, and the handle is still closed once.
 
-## Zig 0.16.0 `std.Io`: what is rejected
+## `std.Io` (Zig 0.16.0 and 0.17.1): what is covered and what is rejected
 
-The 0.16.0 high-level path is `Io.File.writeStreamingAll` → `Io.operate` (an `Io` vtable call)
-→ `Io.Threaded.operate` → `fileWriteStreaming` / `fileReadStreamingPosix` → `Syscall.start` /
-`finish` / `checkCancel` → `posix.system.writev` / `readv`. Buffered `Io.Writer` / `Io.Reader`
-go through `File.Writer.drain` and `File.Reader.stream`, and `Io.File.close` goes through
-`io.vtable.fileClose`. With an export of that path (probe: `writeStreamingAll`, a buffered
-writer, a buffered reader, stdout through `Io.Threaded.global_single_threaded`, and
-`Dir.createFile` / `openFile`), the translator reports these rejections:
+With `--io-model translated`, `std.Io` is an open interface and its contracts are per slot
+([interfaces.md](interfaces.md#stdio)). For every `Io` that meets the slot contracts, std's
+`Io.operate` at a streaming write and read, `Io.File.writeStreaming`, `readStreaming`,
+`writeStreamingAll` and `close` are proved (`tests/roadmap/io-open`). `Io.Writer.flush` is
+proved for every writer of the drain/flush contract (`Writer/EnvWriter17.lean`, `flush_spec`);
+`Io.Writer.writeAll` translates without a theorem. Of std's own implementation, `Io.Threaded`:
 
-- `Io.Threaded.Syscall.start`: `runtime_nav_ptr` to the `threadlocal` `Thread.current`
-  (EXPORTER_UNSUPPORTED: TLS identity and lifetime are outside the model).
-- `Syscall.finish` / `checkCancel`: a `noreturn` value in memory (the unreachable switch arms).
-- `fileWriteStreaming`: `SinglyLinkedList.Node` is exported without fields (exporter gap, the
-  same gap as the allocator P0 work). `Syscall.fail__anon_*`: AIR arguments do not match the
-  non-OPV parameters.
-- `Io.operate`, `Io.File.writeStreaming`, `Io.File.readStreaming`: the `Io.Operation` union
-  (`Io.net.IncomingMessage` is unsupported), a `tuple` value in memory, and an opaque bitcast
-  of error-union storage. The shared type `Io.Operation` is also inconsistent between
-  functions.
-- `Io.Writer.writeAll` and `Io.Reader.*`: the `Io.Writer.VTable` / `Io.Reader.VTable` types are
-  unsupported. `File.Writer.drain`, `sendFile`, `File.Reader.stream`, `readVec` and `discard`
-  have unresolved pointer-cast provenance (`@fieldParentPtr` from the interface).
-  `File.Writer.initInterface` and `File.Reader.initInterface` have an unresolved global alias.
-  `Io.Writer` / `Io.Reader` are also inconsistent shared types.
-- `Threaded.io()` places every vtable function in a global initializer, so stdout through
-  `global_single_threaded` pulls in about 640 functions. Diagnostics inspect every input file
-  (the 256-file cap was removed; the 64 MiB byte budget is the one bound).
-- `os.linux.x86_64.syscall1` / `syscall3`: the asm `memory` clobber (M21). This is the
-  intended boundary.
+- **Proved to meet its slot's contract:** `fileClose` and `now`
+  ([Translated std I/O](#translated-std-io)), and the futex slots, with `Syscall.start` and `finish`
+  on the `threadlocal` thread record, for a thread that `Io.Threaded` did not start
+  (`ZigLean/Sep/Std/ThreadedSyscall.lean`, `tests/roadmap/io-threaded`).
+- **Not proved: `operate`.** So the write and read theorems of 0.16.0 and 0.17.1 hold for an `Io`
+  that is assumed to meet the file contracts (EXT-05), and no write of these versions is proved
+  down to the operating system. Its system calls are `os.linux.writev` and `readv`. The cancelation
+  protocol makes the program concurrent, and there a bound primitive needs a parameter footprint
+  (EXT-04), which these two do not have: the iovecs in memory name their bytes. The translator
+  rejects the program for that reason.
+- **Rejected: every other slot** (`batchAwaitAsync`, `clockResolution`, …). A call
+  through a slot without a contract fails closed with `no contract for std.Io.<slot>`.
 
-The raw `writev` and `readv` calls are bound. The higher-level path through `Io.Threaded`
-still needs `Syscall.*` and a footprint for them in a concurrent program (EXT-04). `posix.read`,
-`closeFd` and the slot `fileClose` call the bound `read` / `close` directly; std's `fileClose` has no
-cancelation point (no `Syscall.start`).
+Without `--io-model translated`, `std.Io` is the hand-written handle of IOM-01, which has no fields,
+and the file paths above are rejected.
 
 ## Premises
 
@@ -283,9 +272,11 @@ cancelation point (no `Syscall.start`).
 
 `scripts/premises.py` derives ENV-01 from the `ZigLean.Env` module mapping, ENV-01 and ENV-03
 from `ZigLean.Env.Linux`, and ENV-02 from the `Ops.clock`/`clockMonotone` tokens. The generated
-modules add TRU-02 and their profile premise. Translated clocks and timed waits are the OS
-rows OSK-01 and OSF-01 ([os-threads.md](os-threads.md)); the opt-in timed scheduler is TMR-02
-([deadline-runtime.md](deadline-runtime.md)).
+modules add TRU-02 and their profile premise. The other operating-system calls of translated code
+have rows of their own ([os-threads.md](os-threads.md), [allocator-model.md](allocator-model.md)):
+page mapping OSM-01 and macOS `malloc` OSM-02, futex wait and wake OSF-01 and OSF-02, threads OST-01
+to OST-03, clocks OSK-01, sleep OSK-02, the interrupting signal OSG-01, `os_unfair_lock` OSL-01 and
+`sched_yield` OSY-01. The opt-in timed scheduler is TMR-02 ([deadline-runtime.md](deadline-runtime.md)).
 
 ## Not claimed
 
@@ -296,17 +287,25 @@ stated contract:
   behavior is modelled. No Python/native boundary contract used by a production client is
   shipped yet.
 - **Browser host imports.** No WASM host import, JavaScript glue, browser clock, or
-  WASI/browser I/O behavior is modelled. T05 ([research/T05.md](research/T05.md)) relates kernels
+  WASI/browser I/O behavior is modelled. A program that calls a host import is rejected with
+  `CALLEE_EXTERN_UNBOUND` (`tests/roadmap/registry-width`, `host_import.zig`). The model registry
+  binds extern functions of a wasm32 program at 32-bit pointers
+  ([external-models.md](external-models.md#pointer-width)), but EXT-03 speaks of the symbol that
+  the target's linker resolves, not of an import that the host supplies when it instantiates the
+  module: no premise covers one yet. T05 ([research/T05.md](research/T05.md)) relates kernels
   without I/O only.
-- **The operating system.** Beyond ENV-03's five Linux primitives, no correspondence is
-  claimed. That excludes `pwritev`/`preadv`, `openat`, libc (macOS `std.c`), Windows, errno values
+- **The operating system.** Beyond ENV-03's five Linux primitives and the `OS*` rows of
+  [Premises](#premises), no correspondence is claimed. That excludes `pwritev`/`preadv`, `openat`,
+  libc (macOS `std.c`), Windows, errno values
   outside the six modelled ones, signals/`EINTR`, blocking or non-blocking modes, descriptor
   reuse after close, durability, and what OS clocks do beyond OSK-01 (suspend behavior, resolution,
-  the CPU clocks, the wall clock's epoch). ENV-03 itself is assumed, not verified against a kernel.
+  the CPU clocks, the wall clock's epoch). These premises are assumed, not verified against a kernel.
 - **Translated Zig I/O.** Only the paths listed in [Translated std I/O](#translated-std-io)
-  are translated and proved. Zig 0.16.0 `std.Io` (vtable dispatch, `Threaded` cancellation,
-  buffered `Io.Writer`/`Io.Reader`, `Dir`) is rejected as listed above. Other unknown calls
-  still fail translation.
+  and [`std.Io`](#stdio-zig-0160-and-0171-what-is-covered-and-what-is-rejected) are translated and
+  proved. No theorem covers file I/O of Zig 0.14.1, file I/O on macOS, a read or write client on
+  aarch64-linux (those translate, with their bindings' evidence), or `readAllClose` of 0.15.2 (it
+  translates). Unknown calls fail translation.
 - **Concurrency.** `Zig.Env` is sequential: a request is one step of the thread that holds the
   host (`hostOwn`, or `hostFiles` when it is shared between files). Two threads that make requests
-  at the same time without a lock, cancellation and reentrancy are not covered.
+  or read a clock (`clockOwn`) at the same time without a lock, cancellation and reentrancy are not
+  covered.

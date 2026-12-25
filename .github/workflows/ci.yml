@@ -2141,6 +2141,15 @@ jobs:
           lake build ZigLean ZigLean.Env ZigLean.Env.Linux air2lean
           bash tests/roadmap/env-boundaries/check.sh
 
+      # E01/E03: registry models stated for every pointer width, on wasm32 and x86_64-linux and every
+      # Zig version; a host import of a wasm32 module without a contract is rejected. Committed AIR only.
+      - name: Registry models at the target's pointer width
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && !matrix.mutate && matrix.zig == '0.16.0' }}
+        run: |
+          set -euo pipefail
+          lake build ZigLean air2lean
+          bash tests/roadmap/registry-width/check.sh
+
       # This checks committed Flow artifacts only: no production checkout, Zig export,
       # native reproduction, or claim about compiler preservation is part of this CI gate.
       - name: Flow timestamp artifact-only proofs and provenance guards
