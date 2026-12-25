@@ -11,9 +11,9 @@ timeout. `handoff_spec`: the result is 7 under every schedule. `handoff_safe`: n
 error (no race, no deadlock, no panic, no overflow in `std.time.Timer`).
 
 They hold for every timeout and every environment whose clocks premises OSK-01 (`Os.Env.ClockLt`) and
-OSK-03 (`Os.Env.ClockFits`: at most `2^64 - 10^9` nanoseconds) allow; `overflow_run` of `Runs.lean` is a
-run that panics without OSK-03. There are such environments (`clocks_exist`). `main` owns the clock's state from
-its start to its end, so only `main` can wait with a timeout.
+OSK-03 (`Os.Env.ClockFits`: at most `2^64 - 10^9` nanoseconds) allow; `overflow_run` of `Runs.lean`
+is a run that panics without OSK-03. There are such environments (`clocks_exist`). `main` owns the
+clock's state from its start to its end, so only `main` can wait with a timeout.
 
 The proof uses the contracts of the sync objects only: `CondTimedImpl` for `timedWait`, `CondImpl`,
 `MutexImpl` and `EventImpl` for the others (`Base.lean`, `Spec.lean`). The protocol and its steps are the
