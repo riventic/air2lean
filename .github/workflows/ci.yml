@@ -1520,6 +1520,8 @@ jobs:
           bash tests/roadmap/loop-tactics/keep/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Keep.log"
           # Loops that count over items and handle each by calls and inner loops, the sweep (P09).
           bash tests/roadmap/loop-tactics/sweep/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Sweep.log"
+          # Loops that try a compare-exchange until it succeeds, the retry loop (P09).
+          bash tests/roadmap/loop-tactics/retry/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Retry.log"
 
       # P09 retranslation: the clients of the generated loop invariants, translated by the other
       # Zig versions and with permuted struct fields, need a regeneration and no hand edit.

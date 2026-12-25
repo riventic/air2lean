@@ -2882,6 +2882,45 @@
     "ZigLean/Sep/Inv/Swept.lean"
    ],
    "deletion_plan": "`swept`'s handled items take the bound as an argument (`(i : Nat) → i < n → FAssn`) only for this: with the fix both item assertions can name their bound with `inBounds`."
+  },
+  {
+   "id": "join-state-from-paths",
+   "title": "a join of a program has no state of its own: every path walks the rest again",
+   "status": "open",
+   "requester": "P09 (retry loop, claude/p09-alloc-loop)",
+   "progress": "",
+   "request": "At `x >>= f` each path of `x` carries its own copy of the continuation `f`, so `n` conditionals in sequence cost `2 ^ n` walks of what follows, also when every path reaches the join with the same state. An inferred post (P09-E2) is `∃ b : Bool, if b then Q₁ else Q₂`, which splits again at the next step. Reproducer (word `*p`, `n` times `if b i then *p = *p`, each branch ending in the same `up (pts p 8 v)`): FTotalTriple (up (pts p 8 v)) (writes p b n) (fun _ => up (pts p 8 v)), with `writes p b (n + 1) = do if b n then let v ← Zig.load (BitVec 64) 8 p; Zig.store (α := BitVec 64) 8 p v; writes p b n`, by `repeat unfold writes; fsym`. Heartbeats (`trace.fsym.total`): n = 1: 1055, 2: 2325, 4: 10413, 6: 43709, 8: 179980, a factor of 2 per conditional. Client: the body of `heap_ArenaAllocator_alloc.loop31` (ArenaSpecFixed/Alloc.lean), five parts in sequence with several paths each. Without the states between the parts, one `fsym` walk of that body does not finish in 40000000 heartbeats (about 45 minutes on p0); with them the 12 walks of Alloc.lean take 3230385 heartbeats together, the largest 549459. Wanted: where a branch or an exit `match` ends and the program goes on, compute one post from the posts of the paths: the atoms that all paths have (up to the terms that differ, which become existentials with the facts that all paths prove), checked by one entailment per path, and walk `f` once from it; when the paths have no common state beyond a disjunction, keep today's walk per path. Then no state between parts is written down.",
+   "workaround_sites": [
+    "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean",
+    "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean",
+    "tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean"
+   ],
+   "deletion_plan": "Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidO`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy` and `pass`, and prove `loop31_ct` by one `fsym`."
+  },
+  {
+   "id": "node-grant-at-return",
+   "title": "the grant that `alloc` returns is not planned by the node updates",
+   "status": "open",
+   "requester": "P09 (retry loop, claude/p09-alloc-loop)",
+   "progress": "",
+   "request": "At a return of a block of the head node, the state has `bumps L t (nd :: ns) γ e i` and the node's index word already holds the new index; the wanted post is `FAllocInv.allocPost` of `nodeInv` (the state again and the grant). `fsym` tries the registered `bumps_alloc` and plans it from the wanted `bumps` alone: it takes the buffer's start for the grant's pointer `p` and stops with `undetermined ?a` (the alignment), although the wanted region `regionIn p _ _ _ (2 ^ k) _` has both. Reproducer: the first part of `loop31` (ArenaSpecFixed/Alloc.lean, `case first`) with the exit `(.ret v, _) => (inv CI γ e ctx).allocPost n k φ v ⋆ plain` in place of `PartT`: both returns stop with `postcondition_not_proved`. Wanted: an update whose variables the wanted atom of its key does not determine takes them from the other wanted atoms of its result (here the region, the claim and the share of the grant). Then `node_push_alloc` can be registered too.",
+   "workaround_sites": [
+    "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean",
+    "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean"
+   ],
+   "deletion_plan": "Register `node_push_alloc`, delete `Taken`, `taken_grant`, `PartT`, `partT_part`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`, and state the exits by the generated `loop31.post`."
+  },
+  {
+   "id": "loop-step-group-body",
+   "title": "the step of a registered loop does not unfold a body that is a member of a recursive group",
+   "status": "open",
+   "requester": "P09 (retry loop, claude/p09-alloc-loop)",
+   "progress": "",
+   "request": "The walk of `heap_ArenaAllocator_alloc` finds the registered invariant of `loop31` and proves its entry (18149 heartbeats), and then stops at the step with `no_rule` at `StateT.run (heap_ArenaAllocator_alloc.loop31 …) s`: the body is a `partial_fixpoint` member, which `unfoldCmd` does not unfold, and `recEntryEquation?` opens one only below a recursive-group rule. Reproducer: `alloc_ct` (ArenaSpecFixed/AllocCt.lean) without `loop31_run` in the list. Wanted: at the step of a registered loop, open the body once by its unfold equation (`eq_def`); a call of the group in it still needs a contract.",
+   "workaround_sites": [
+    "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean"
+   ],
+   "deletion_plan": "Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`."
   }
  ],
  "mechanisms": [

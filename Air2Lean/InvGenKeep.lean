@@ -272,7 +272,7 @@ end Keep
 specification gives. -/
 def keepFamily : Family := fun ns body again contracts => do
   let given ← contracts.filterMapM fun (f, rule) => do
-    unless f == rule do return none
+    unless f == rule && !(← isStatement rule) do return none
     forallTelescope (← getConstInfo rule).type fun _ ty => return some (rule, ty.isProp)
   let nodes := given.filterMap fun (c, prop) => if prop then none else some c
   if nodes.isEmpty then return none

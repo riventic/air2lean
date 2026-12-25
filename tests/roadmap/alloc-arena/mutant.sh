@@ -139,11 +139,16 @@ python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.s
 #   arena-search-chosen-unstated  the exit post does not say that a list with a node has a best fit. The generator
 #                               states no more than this without the condition `Fits`: a request that wraps around
 #                               leaves every node unchosen.
-search_mutant() {  # search_mutant NAME FILE BEFORE AFTER COUNT
+# The invariant of `alloc`'s own loop (`loop31.inv`, generated from `AllocStmt`) says what its locals hold; its step
+# (ArenaSpecFixed.Alloc) must fail without either fact:
+#   arena-retry-first-untied    the first node's local is not the head of the used nodes;
+#   arena-retry-node-unknown    the loop may start with a new node that no part of the state owns.
+search_mutant() {  # search_mutant NAME FILE BEFORE AFTER COUNT [MODULE]
   mkdir -p "$invariant/$1/AllocArena" "$invariant/$1/ArenaSpecFixed"
   cp "$here/AllocArena/ArenaLinux.lean" "$here/AllocArena/ArenaFixedLinux.lean" "$here/AllocArena/Inv.lean" \
     "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" "$invariant/$1/AllocArena/"
-  for module in Retain SearchSpec SearchInv AllocInv AllocFree; do
+  local fails=${6:-AllocFree}
+  for module in Retain SearchSpec SearchInv AllocInv AllocFree AllocHead Alloc; do
     cp "$here/ArenaSpecFixed/$module.lean" "$invariant/$1/ArenaSpecFixed/"
   done
   python3 - "$invariant/$1/$2" "$3" "$4" "$5" <<'EOF3'
@@ -153,12 +158,14 @@ text = open(file).read()
 assert text.count(before) == int(count), f"the mutated text is not {count} times in {file}: {before}"
 open(file, "w").write(text.replace(before, after))
 EOF3
-  python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails ArenaSpecFixed.AllocFree
-  echo "alloc-arena mutant $1: rejected (ArenaSpecFixed.AllocFree fails for it)"
+  python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails "ArenaSpecFixed.$fails"
+  echo "alloc-arena mutant $1: rejected (ArenaSpecFixed.$fails fails for it)"
 }
 search_mutant "arena-search-prev-stale" AllocArena/ArenaFixedLinux.lean "let i422 ← pure ((← get).it_prev)" \
   "let i422 ← pure ((← get).best_fit_prev)" 1
 search_mutant "arena-search-prev-unstated" ArenaSpecFixed/SearchInv.lean "(s.best_fit_prev = s'.it_prev ∧" "(True ∧" 1
 search_mutant "arena-search-chosen-unstated" ArenaSpecFixed/SearchInv.lean "(r.2.best_fit = none → xs.length = 0)" "True" 2
+search_mutant "arena-retry-first-untied" ArenaSpecFixed/SearchInv.lean "s.cur_first_node = u'" "True" 1 Alloc
+search_mutant "arena-retry-node-unknown" ArenaSpecFixed/SearchInv.lean "s.cur_new_node = none" "True" 1 Alloc
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-search-prev-stale \
-  arena-search-prev-unstated arena-search-chosen-unstated
+  arena-search-prev-unstated arena-search-chosen-unstated arena-retry-first-untied arena-retry-node-unknown

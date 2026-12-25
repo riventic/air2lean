@@ -452,6 +452,20 @@ def contractOf (rule : Name) : MetaM Name := do
     let some f := cmd.getAppFn.constName? | throwError "a contract `{rule}` whose command is not a call"
     return f
 
+/-- `rule` read as a **statement**, a definition `params → Prop` that says a triple: `k params vars triple`, or
+`none` if it is none. It is no proof of the triple, so the families that call by a contract do not use it
+(`Air2Lean/InvGenRetry.lean` does). -/
+def withStatement {α : Type} (rule : Name) (k : Array Expr → Array Expr → Expr → MetaM α) : MetaM (Option α) := do
+  let some (.defnInfo d) := (← getEnv).find? rule | return none
+  lambdaTelescope d.value fun ps v => do
+    unless (← inferType v).isProp do return none
+    let mode ← getTransparency
+    withReducible <| forallTelescopeReducing v fun qs concl => withTransparency mode do
+      if (tripleParts? concl).isSome then some <$> k ps qs concl else return none
+
+/-- `rule` is a statement (`withStatement`). -/
+def isStatement (rule : Name) : MetaM Bool := return (← withStatement rule fun _ _ _ => pure ()).isSome
+
 /-- The atoms of the assertion `e`: the operands of its separating conjunctions, with the
 reducible definitions on the way unfolded (a node written as its layout's name). -/
 partial def sepAtoms (e : Expr) : MetaM (Array Expr) := do
@@ -2454,17 +2468,28 @@ def strideCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Ar
     doc := s!"/-- The invariant of `{name}`, a stride loop: `{x}` goes {how}.\n`s0` holds the locals \
       at loop entry, `vₖ` a cell's value there. -/\n" }
 
+/-- The recursive group of the definition `n` (a function whose calls through a vtable can reach itself, and the
+bodies of its loops: `partial_fixpoint`), with the code of `n` by the group's equations. -/
+def groupOf? (n : Name) : MetaM (Option Lean.Elab.PartialFixpoint.EqnInfo) :=
+  return Lean.Elab.PartialFixpoint.eqnInfoExt.find? (← getEnv) n
+
+/-- The code of the definition `n` as the translator writes it: a definition's value, and for a member of a
+recursive group its equation's right side, which names the members (its value runs them through the group's
+fixed point). `none` for any other constant. -/
+def codeOf? (n : Name) : MetaM (Option Expr) := do
+  if let some g ← groupOf? n then return some g.value
+  let some (.defnInfo d) := (← getEnv).find? n | return none
+  return some d.value
+
 /-- The loops that `e` runs: each `Zig.loop (body …) again` as the body's definition and the
-exit test, read off the term (no naming convention). A loop inside a recursive group (a function whose
-calls through a vtable can reach itself) runs its body through the group's recursion, not as an applied
-definition: it is named by its exit test alone, `(again, again)`, and gets no invariant (`generate`). A loop
-whose test is not a constant is an error. -/
+exit test, read off the term (no naming convention). A loop whose test is not a constant is an error, and
+so is one whose body is not an applied definition. -/
 def loopApps (e : Expr) : MetaM (Array (Name × Name)) := do
   let out ← IO.mkRef #[]
   e.forEachWhere (·.isAppOfArity `Zig.loop 7) fun l =>
     match l.getArg! 5 |>.getAppFn.constName?, l.getArg! 6 |>.constName? with
     | some b, some a => out.modify (·.push (b, a))
-    | none, some a => out.modify (·.push (a, a))
+    | none, some a => throwError "a `Zig.loop` whose body is not an applied definition (its exit test: {a})"
     | _, none => throwError "a `Zig.loop` whose exit test is not a definition: {l}"
   out.get
 
@@ -2474,15 +2499,26 @@ name without the namespace), each parameter that is a single-item pointer to a s
 pointer's alignment and the struct's fields as `(offset, name)` in declaration order. -/
 abbrev Pointees := Array (String × Array (Nat × Nat × Array (Nat × String)))
 
+/-- The definitions of `module` with their code (`codeOf?`). Left out are the compiler's copy of a recursive
+definition (`f._unsafe_rec`) and a recursive group's fixed point, which runs the members' bodies unnamed: they
+are read off the members. -/
+def codesOf (module : Name) : MetaM (Array (Name × Expr)) := do
+  let env ← getEnv
+  let some idx := env.getModuleIdx? module | throwError "module {module} is not imported"
+  let names := env.header.moduleData[idx.toNat]!.constNames
+  let fixed ← names.filterMapM fun n => return (← groupOf? n).map (·.declNameNonRec)
+  names.filterMapM fun n => do
+    if let .str _ "_unsafe_rec" := n then return none
+    if fixed.contains n then return none
+    return (← codeOf? n).map (n, ·)
+
 /-- The definition of `module` that runs the loop `body` (`Zig.loop (body xs) again`), with the
 index of its parameter that each argument `xs` is (`none`: an argument that is not a parameter). -/
 def applierOf (module body : Name) : MetaM (Option (Name × Array (Option Nat))) := do
-  let env ← getEnv
-  let some idx := env.getModuleIdx? module | return none
-  for n in env.header.moduleData[idx.toNat]!.constNames do
-    let some (.defnInfo d) := env.find? n | continue
-    unless (← loopApps d.value).any (·.1 == body) do continue
-    return ← lambdaTelescope (nameInsts 0 d.value) fun ys v => do
+  if ((← getEnv).getModuleIdx? module).isNone then return none
+  for (n, code) in ← codesOf module do
+    unless (← loopApps code).any (·.1 == body) do continue
+    return ← lambdaTelescope (nameInsts 0 code) fun ys v => do
       let out ← IO.mkRef (none : Option (Array (Option Nat)))
       v.forEachWhere (·.isAppOfArity `Zig.loop 7) fun l => do
         let b := l.getArg! 5
@@ -2901,6 +2937,8 @@ structure LoopOut where
   pruned : Array Json
   credits : Json
   imports : Array Name
+  /-- Why the walk of the loop's step is left to the module's proofs (`none`: the generator walked it). -/
+  unwalked? : Option String := none
 
 /-- The output of the candidate `c`: pruned by `houdini`, walked once more with its exit post, then its
 credit-mode definitions. -/
@@ -2933,6 +2971,9 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
     (do
       for family in families do
         if let some out ← family ns body again contracts then return .ok out
+      if (← groupOf? body).isSome then
+        throwError "its body is run through the recursion of a group of functions: only a statement of the \
+          function that runs it gives it an invariant"
       let c := { ← candLoop ns body again contracts module pointees with deps }
       -- a file generated with contracts holds the loops that call by them; the others are in
       -- the module's file generated without contracts
@@ -2951,15 +2992,10 @@ structure StateOut where
 
 /-- The loops of `module`, all with their bodies in the namespace `ns`, sorted. -/
 def loopsOf (module ns : Name) : MetaM (Array (Name × Name)) := do
-  let env ← getEnv
-  let some idx := env.getModuleIdx? module | throwError "module {module} is not imported"
   let mut out : Array (Name × Name) := #[]
-  for n in env.header.moduleData[idx.toNat]!.constNames do
-    -- (`f._unsafe_rec` is the compiler's copy of a recursive definition; a name can end in a number)
-    if let .str _ "_unsafe_rec" := n then continue
-    if let some (.defnInfo d) := env.find? n then
-      for l in ← loopApps d.value do
-        if !out.contains l then out := out.push l
+  for (_, code) in ← codesOf module do
+    for l in ← loopApps code do
+      if !out.contains l then out := out.push l
   if let some (b, _) := out.find? (!ns.isPrefixOf ·.1) then
     throwError "the loop body {b} is outside the namespace {ns}"
   return out.qsort (fun a b => a.1.toString < b.1.toString)
@@ -2989,8 +3025,8 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
   -- apply their generated definitions (`Cand.deps`), or a given contract about the inner loop;
   -- without either it gets none.
   let inner ← all.mapM fun (b, _) => do
-    let some (.defnInfo d) := (← getEnv).find? b | return #[]
-    return ((← loopApps d.value).map (·.1)).filter fun ib => !rules.any (·.1 == ib)
+    let some code ← codeOf? b | return #[]
+    return ((← loopApps code).map (·.1)).filter fun ib => !rules.any (·.1 == ib)
   let mut results : Std.HashMap Name (Except String LoopOut) := {}
   let mut pending := (List.range all.size).toArray
   while !pending.isEmpty do
@@ -3001,9 +3037,7 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
       let deps := inner[i]!.filterMap fun ib => match (results[ib]? : Option (Except String LoopOut)) with
         | some (Except.ok o) => some o.text
         | _ => none
-      let r ← if b == a then
-          pure (.error "its body is run through the recursion of a group of functions, not as an applied definition")
-        else if deps.size < inner[i]!.size then
+      let r ← if deps.size < inner[i]!.size then
           pure (.error s!"a nested loop without generated definitions: \
             {(inner[i]!.filter fun ib => !(results[ib]?.any (· matches .ok _))).map (relName ns ·)}")
         else genLoop ns b a rules (String.join deps.toList) module pointees families
@@ -3028,7 +3062,8 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
     match results[b]! with
     | .ok o =>
       loops := loops.push (Json.mkObj (head ++ [("family", Json.str o.family),
-        ("pruned", Json.arr o.pruned), ("credits", o.credits)]))
+        ("pruned", Json.arr o.pruned), ("credits", o.credits)] ++
+        (o.unwalked?.map fun why => ("unwalked", Json.str why)).toList))
       defs := defs.push o.text
       for m in o.imports do
         unless libs.contains m do libs := libs.push m

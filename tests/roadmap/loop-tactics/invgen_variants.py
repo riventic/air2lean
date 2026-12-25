@@ -68,6 +68,8 @@ CLIENTS = {
              'mutants': f'{LOOPS}/keep/mutants.json'},
     'sweep': {'root': f'{LOOPS}/sweep', 'files': [f'{LOOPS}/sweep/Proof.lean'],
               'mutants': f'{LOOPS}/sweep/mutants.json'},
+    'retry': {'root': f'{LOOPS}/retry', 'files': [f'{LOOPS}/retry/Proof.lean'],
+              'mutants': f'{LOOPS}/retry/mutants.json'},
     'lists': {'root': '.', 'mutants': f'{LOOPS}/lists/mutants.json',
               'files': ['Proofs/Lists/Linked.lean', 'Proofs/Lists/Alloc.lean', 'Proofs/Lists/Bounded.lean',
                         f'{LOOPS}/Queue.lean'],
