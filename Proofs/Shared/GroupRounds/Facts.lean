@@ -185,6 +185,14 @@ theorem X.fdn_not {x : X} (h : x.ph.fd = false) : x.fdn = 0 := ite_eq_right (by 
 /-- The pending finishes. -/
 def pn (Y : ThreadId → X) : Nat := if (Y 0).ph.run then 1 - (Y (Y 0).ph.cur).fdn else 0
 
+theorem pn_run {Y : ThreadId → X} (h : (Y 0).ph.run = true) : pn Y = 1 - (Y (Y 0).ph.cur).fdn :=
+  ite_eq_left h
+
+theorem pn_idle {Y : ThreadId → X} (h : (Y 0).ph.run = false) : pn Y = 0 :=
+  ite_eq_right (by rw [h]; decide)
+
+theorem pn_le (Y : ThreadId → X) : pn Y ≤ 1 := by unfold pn; split <;> omega
+
 /-! ## The threads -/
 
 /-- The threads: `main`, and the tasks that it has spawned; it joins the first one at `j1`, after
@@ -863,7 +871,7 @@ theorem startMany {m : Mem} {x : X} {ent : Word.Entry} (f : Facts Y hW hE c) (hs
     · have := (f.isw _ (by omega) FEvent.Cur.last h).1
       rw [hwr] at this; cases this
     · have : hE = #[] := Array.eq_empty_of_size_eq_zero (by omega)
-      subst this; exact nw_empty h
+      subst this; exact (nw_empty h).elim
 
 /-- **The `add(1)` of `main`'s wait** (acquire): it takes the waiter's role iff the round's finish is
 pending; otherwise the wait is over. -/
@@ -978,7 +986,7 @@ theorem join {x : X} (f : Facts Y hW hE c) (h0 : (Y 0).ph = .e2) (hx : x.ph = .j
     by_cases hp : 0 < hE.size
     · exact ⟨rfl, (f.isw _ (by omega) FEvent.Cur.last h).2.1⟩
     · have : hE = #[] := Array.eq_empty_of_size_eq_zero (by omega)
-      subst this; exact nw_empty h
+      subst this; exact (nw_empty h).elim
 
 end Facts
 

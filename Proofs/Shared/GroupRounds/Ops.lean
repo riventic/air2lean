@@ -175,7 +175,7 @@ theorem zr_newest {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m)
   obtain rfl : j = (WG.hist m).size - 1 := by omega
   refine Word.Entry.val_inj hb ?_
   have := hu.facts.gv
-  unfold pn at this
+  rw [pn_idle (by dsimp only; rw [h0]; rfl)] at this
   dsimp only at this
   rw [h0] at this
   exact this
@@ -270,10 +270,8 @@ theorem ewait_live {g : Gh} (hg : g.2.ph.wa = true) : Gp.SleepLive (L Lo) (proto
   obtain ⟨hsz, htk⟩ := hu.shape.cur_lt hwa
   have hnf : (G₁ (G₁ 0).2.ph.cur).2.ph.fd = false := Bool.eq_false_iff.mpr fun hf => by
     have hpn' : 0 < pn (fun u => (G₁ u).2) := hpn
-    unfold pn at hpn'
-    dsimp only at hpn'
-    rw [X.fdn_fd hf] at hpn'
-    revert hpn'; split <;> decide
+    rw [pn_run (Ph.wa_run hwa), X.fdn_fd hf] at hpn'
+    exact absurd hpn' (by decide)
   dsimp only at hsz htk
   generalize (G₁ 0).2.ph.cur = c at hsz htk hnf
   rcases hall c hsz with h | h | h

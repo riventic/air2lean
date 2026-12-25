@@ -297,7 +297,7 @@ theorem returns_part {G G' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : Threa
     (L Lo).Returns 0 m' cntV := by
   obtain ⟨-, -, hi, _, hF, hf, hst, -⟩ := hs
   have hfr : (L Lo).Free G := fun u hh => by
-    have : ((L Lo).ph (G u)) = .gone := hu.gone_rs h u
+    have : (L Lo).pl G u = .gone := hu.gone_rs h u
     rw [this] at hh; cases hh
   have hc : ∀ l, (L Lo).In l ∨ cntV l ≠ none → hF.owned l ≠ none ∧
       (hF.shared.inter (rsum ((L Lo).part (G t)) ((L Lo).held (G t))).shared) l = none := fun l hl =>
@@ -334,7 +334,7 @@ theorem next_set {g : Gh} {t : ThreadId} {p : EPh} {m m' : Mem} (hN : E.Next t g
 /-- `main`'s places are thread 0's. -/
 theorem main0 {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {t : ThreadId}
     (h : (G t).2.ph.isMain = true) : t = 0 := Classical.byContradiction fun e => by
-  rcases hu.shape.lt (u := t) (fun e' => by dsimp only at e'; rw [e'] at h; cases h) with h' | h' | h'
+  rcases hu.shape.lt (u := t) (fun e' => by rw [e'] at h; cases h) with h' | h' | h'
   · exact e h'
   all_goals
     subst h'
@@ -353,10 +353,9 @@ theorem facts_estep {G G' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : Thread
     (hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) :
     Facts (fun u => (G' u).2) (WG.hist m) (EV.hist m') m'.clocks := by
   have hm : Facts.Moves (fun u => (G u).2) (fun u => (G' u).2) t p := by
-    refine ⟨fun u => ?_, fun u => ?_, fun u => ?_, fun u hu => by dsimp only; rw [hG u hu],
-      by dsimp only; rw [hGt]⟩ <;>
-    · dsimp only
-      by_cases e : u = t
+    refine ⟨fun u => ?_, fun u => ?_, fun u => ?_, fun u hu => by rw [hG u hu],
+      by rw [hGt]⟩ <;>
+    · by_cases e : u = t
       · subst e; rw [hGt]
       · rw [hG u e]
   have hpos := FEvent.hist_pos hu.ev
@@ -458,7 +457,6 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     · exact hu.q w h'
     · exact .inr rfl
   · -- a thread without a place stays out of the event's code
-    dsimp only at hu0 ⊢
     by_cases e : u = t
     · subst e
       have hp : p = .out := by
@@ -544,8 +542,6 @@ def Gp : FGroup E where
   fc g c := g.2.ph.fd = true ∧ c = g.2.fc
   rs g := g.2.ph = .rs
 
-theorem pn_le (Y : ThreadId → X) : pn Y ≤ 1 := by unfold pn; split <;> omega
-
 /-- The rounds give the group's invariant. -/
 theorem ginv {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) :
     Gp.Inv (L Lo) G m := by
@@ -558,14 +554,12 @@ theorem ginv {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) :
     omega
   · obtain ⟨h, rfl⟩ := h; exact hf.gw u h
   · obtain ⟨rfl, hr⟩ := hf.wk u h
-    dsimp only at hr
     cases hw : (G 0).2.ph.wa
     · have hrs := Ph.wr_rs hr hw
       exact .inr ⟨⟨0, hrs⟩, hu.gone_out (hu.gone_rs hrs 0) (by rw [hrs]; decide)⟩
     · exact .inl hw
   · rw [(hf.wk u h1).1, (hf.wk v h2).1]
   · obtain ⟨hr, hfd, hle⟩ := hf.isw j hj hc h2
-    dsimp only at hr hfd
     refine ⟨?_, ?_, fun u c h => ?_⟩
     · show pn (fun u => (G u).2) = 0
       unfold pn; rw [X.fdn_fd hfd]; split <;> rfl
@@ -586,7 +580,7 @@ theorem ginv {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) :
       · rfl
     rcases hf.last h1 hw hfd with h | ⟨h, -⟩
     · exact .inl h
-    · exact .inr ⟨_, (hu.shape.cur_lt hw).1, h, .inr (hu.lg _ (by dsimp only at h; rw [h]; rfl))⟩
+    · exact .inr ⟨_, (hu.shape.cur_lt hw).1, h, .inr (hu.lg _ (by rw [h]; rfl))⟩
 
 /-- **The protocol has the group** next to the event and the mutex. -/
 theorem fitsG : Gp.Fits (L Lo) (proto Lo taskOf) (U Lo) ok := { fitsE with
