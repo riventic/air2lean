@@ -65,6 +65,9 @@
 # and slices offered in parts (Offer: the whole array of an `offered` slice before a cut of it, an unknown
 # family next to a frame, an entry state that only a relation names; another object and a relation
 # that no lemma proves rejected).
+# and assertions by cases (MatchSplit: a `match` on a component of a returned pair, of a structure or of
+# nested ones, in the state, the postcondition, a fact or before a load; the branch of a state's `if`
+# with a definition under its existential; a case whose bound, word or part is another one rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
 # failure (none now).
 # Its large user is

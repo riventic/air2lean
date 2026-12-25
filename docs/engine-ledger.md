@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 281 rows, 50 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 282 rows, 49 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -71,9 +71,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [node-grant-at-return](#row-node-grant-at-return) | the grant that `alloc` returns is not planned by the node updates | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean` | Register `node_push_alloc`, delete `Taken`, `taken_grant`, `PartT`, `partT_part`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`, and state the exits by the generated `loop31.post`. |
 | [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean` | Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
-| [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return | P09 (counting wrapper, claude/invgen-wrapper) | - | None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
-| [match-on-pair-component](#row-match-on-pair-component) | A match of the state on a component of the returned pair is not split | P09 (review of #1465, claude/p09-items) | `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean` | In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split. |
+| [match-on-pair-component](#row-match-on-pair-component) | A match of the state on a component of the returned pair is not split | P09 (review of #1465, claude/p09-items) | `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean` | In `loop78_ct` the hand split (the `refine` and the cases `br77`, `br68`) after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` becomes `fsym [hw]` and its two facts about `node.cap` (`cap_left` for the node left, `rfl` for the empty list); checked for ArenaSpec on a scratch merge with claude/p09-retain. |
 
 ## Closed rows
 
@@ -309,7 +308,9 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out |
 | [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item |
 | [drop-after-equation-match](#row-drop-after-equation-match) | An atom is not dropped after another one matched up to an equation |
+| [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return |
 | [item-read-ranks-after-free-atom](#row-item-read-ranks-after-free-atom) | An item of a literal vector under an unknown bound is matched after an atom that fits every item |
+| [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 
 ## Shared mechanisms
 
@@ -3223,9 +3224,9 @@ Deletion plan: After PR #1455 landed: move the shared invariant and its step lem
 <a id="row-state-if-claim-under-ex"></a>
 ### #state-if-claim-under-ex a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return
 
-Status: **open**. Requester: P09 (counting wrapper, claude/invgen-wrapper).
+Status: **closed**. Requester: P09 (counting wrapper, claude/invgen-wrapper).
 
-Progress: 
+Historical note: DONE (claude/fsym-match-split), by the fix of #state-if-under-ex: the branch is unfolded under its existentials. Regression: `resize_holding` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean, with a rejected statement.
 
 Request: `closeEntail` (ZigLean/Sep/Fsym/Auto.lean, "an assertion-level `if` of the state") unfolds the leaves of the branch it takes with `unfoldLeaves`, which stops at an existential. The branch `ex fun t => ⟪…⟫ ⋆ up (regionIn …) ⋆ pclaim p lo hi c` of `FAllocInv.rresizePost … true` (growth) therefore keeps `pclaim p lo hi c`, while the postcondition's is `bclaim b lo hi c` for the block `b` of `p`: "the state has no atom for bclaim b …". Reproducer, `CI : ChildAlloc` and `M : FAssn` variables: `FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ()) (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by fsym`. An entry that branches on the child's answer closes, because the walk unfolds the state again. Wanted: the taken branch unfolded under its existentials (`unfoldLeavesEx`; not tried).
 
@@ -3249,13 +3250,13 @@ Deletion plan: Closes when `gatePair` has an `EventuallyReturnsUnder` theorem ov
 
 Status: **open**. Requester: P09 (review of #1465, claude/p09-items).
 
-Progress: 
+Progress: The engine part is done (claude/fsym-match-split); the row closes with the last workaround site. Where the plan of an `EUpd` fails, `matchLocal?` reads off the local that a stuck `match` of the state or the postcondition waits for: a variable, or any path of components of one (`r.1`, `r.2.1`, a structure's field, a tuple of such). `splitLocal` splits that local with the hypotheses that name it and plans each case; the split is kept only if every case has a plan. In a plan with unknowns (a frame) the local is noted (`noteLocal`) and the walk splits the whole goal on it, as on an `if`'s condition. A `match` on another term, on an unknown or on a literal is not split. Regressions: tests/roadmap/sep-auto/SepAuto/MatchSplit.lean, with the rejected statements.
 
 Request: **`closeEntail` splits a `match` of the state or the postcondition only if it matches on a variable.** A loop returns a pair (its exit and its locals), so every generated exit post says `match r.1 with …`, and the walk of a caller stops at `EUpd (… ⋆ match v.fst with …) (match v.fst with …)` with `v` a variable. Reproducer, with `inductive Ex | at (n : Nat) | done | other` and `c : MemM (Ex × Nat)`: from `h : FTotalTriple emp c (fun r => (match r.1 with | .at n => ⟪n < 3⟫ | .done => ⟪True⟫ | .other => ⟪False⟫) ⋆ up (pts p 4 0))`, the triple with the postcondition `match r.1 with | .at n => ⟪n < 4⟫ ⋆ up (pts p 4 0) | .done => up (pts p 4 0) | .other => ⟪False⟫` by `fsym [h]`. With `c : MemM Ex` and `match r with …` it closes, also with an existential in a branch or a catch-all branch. Wanted: a match on a component of a variable of a structure type splits that variable into its components first (then the exit is a variable, and the split that exists applies).
 
 Workaround sites: `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean`
 
-Deletion plan: In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split.
+Deletion plan: In `loop78_ct` the hand split (the `refine` and the cases `br77`, `br68`) after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` becomes `fsym [hw]` and its two facts about `node.cap` (`cap_left` for the node left, `rfl` for the empty list); checked for ArenaSpec on a scratch merge with claude/p09-retain.
 
 <a id="row-item-read-ranks-after-free-atom"></a>
 ### #item-read-ranks-after-free-atom An item of a literal vector under an unknown bound is matched after an atom that fits every item
@@ -3265,3 +3266,14 @@ Status: **closed**. Requester: P09 (the sweep, claude/p09-retain).
 Historical note: DONE (claude/fsym-literal-items). The normal form of the projections (`reduceProjs`, `reduceProjsEq`) has one more step, `literalItem?`: an item of a literal collection at a literal index is the item, by `rfl`, whatever proves its bound, also inside a larger term. The postcondition has it before the planner ranks its atoms, and `closeEntail'` puts the state's atoms in it, too. `headNorm?` is not the place: it compares two atoms, after the ranking. Regressions: section LiteralItems of tests/roadmap/sep-auto/SepAuto/AtomArgs.lean, with the rejected statements.
 
 Request: **`preassign` (the final match of `closeEntail`, Auto.lean) matches the ranked atoms with `unifyAtom`, which rejects `#v[a, b][0]` against `a`**; `matchArgs` accepts it, but runs in a second loop, after an atom of unknowns alone has taken the first state atom of its head. Reproducer, with `C : List Nat → Option Ptr → FAssn`, `P : Ptr → Option Ptr → FAssn` and `one a := inBounds 2 0 fun h => ∃ x ns, P a[0] x ⋆ C ns x`: `FTotalTriple (C m y ⋆ P b y ⋆ C n x ⋆ P a x) (pure ()) (fun _ => one #v[a, b] ⋆ C m y ⋆ P b y)` by `unfold one; fsym` fails: `C ?ns ?x` takes `C m y`, and then the state has no atom for `P #v[a, b][0] y`. As the precondition of a contract it closes with the state `P a x ⋆ C n x ⋆ P b y ⋆ C m y`, and in either order without `inBounds`.
+
+<a id="row-state-if-under-ex"></a>
+### #state-if-under-ex The branch of a state's `if` keeps definitions folded under its existentials
+
+Status: **closed**. Requester: P09 (the sweep, claude/p09-retain).
+
+Historical note: DONE (claude/fsym-match-split). `closeEntail` unfolds the branch that it takes of a state's `if` with `unfoldLeavesEx`, under its existentials, as the postcondition is (`instQ`); so does the entry of `fsym_entail`. Regressions: `if_under_ex`, `if_under_two_ex`, `ex_over_def` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean, with a rejected statement.
+
+Request: **`closeEntail` splits an assertion-level `if` of the state (Auto.lean, `swap`) and unfolds the branch with `unfoldLeaves`, which stops at an existential.** An atom below it that is a definition stays folded in the state, while the postcondition's is unfolded (`instQ`), so the two do not match. Reproducer, with `someCell p := ∃ v, up (pts p 4 v)`, `flagged p := ∃ b : Bool, ⟪b = b⟫ ⋆ someCell p` and `h : n = m`: `FTotalTriple (if n < 2 then flagged p else emp) (pure ()) (fun _ => if m < 2 then flagged p else emp)` leaves `EUpd (someCell p) (if m < 2 then flagged p else emp)`; with `someCell` unfolded in `flagged` it closes, and so does `flagged p` without the `if`s. Two fixes: `unfoldLeavesEx` in `swap`; or a registered update's result head stays folded in the postcondition as a caller's does (`updHeads`, which also skips library heads), so that `swept_next` closes `swept A' B j` without a split of `j < n`.
+
+Deletion plan: `openAll` (the generator writes `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text.

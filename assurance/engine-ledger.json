@@ -2932,9 +2932,9 @@
   {
    "id": "state-if-claim-under-ex",
    "title": "a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return",
-   "status": "open",
+   "status": "closed",
    "requester": "P09 (counting wrapper, claude/invgen-wrapper)",
-   "progress": "",
+   "progress": "DONE (claude/fsym-match-split), by the fix of #state-if-under-ex: the branch is unfolded under its existentials. Regression: `resize_holding` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean, with a rejected statement.",
    "request": "`closeEntail` (ZigLean/Sep/Fsym/Auto.lean, \"an assertion-level `if` of the state\") unfolds the leaves of the branch it takes with `unfoldLeaves`, which stops at an existential. The branch `ex fun t => ⟪…⟫ ⋆ up (regionIn …) ⋆ pclaim p lo hi c` of `FAllocInv.rresizePost … true` (growth) therefore keeps `pclaim p lo hi c`, while the postcondition's is `bclaim b lo hi c` for the block `b` of `p`: \"the state has no atom for bclaim b …\". Reproducer, `CI : ChildAlloc` and `M : FAssn` variables: `FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ()) (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by fsym`. An entry that branches on the child's answer closes, because the walk unfolds the state again. Wanted: the taken branch unfolded under its existentials (`unfoldLeavesEx`; not tried).",
    "workaround_sites": [],
    "deletion_plan": "None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom."
@@ -2955,14 +2955,14 @@
    "title": "A match of the state on a component of the returned pair is not split",
    "status": "open",
    "requester": "P09 (review of #1465, claude/p09-items)",
-   "progress": "",
+   "progress": "The engine part is done (claude/fsym-match-split); the row closes with the last workaround site. Where the plan of an `EUpd` fails, `matchLocal?` reads off the local that a stuck `match` of the state or the postcondition waits for: a variable, or any path of components of one (`r.1`, `r.2.1`, a structure's field, a tuple of such). `splitLocal` splits that local with the hypotheses that name it and plans each case; the split is kept only if every case has a plan. In a plan with unknowns (a frame) the local is noted (`noteLocal`) and the walk splits the whole goal on it, as on an `if`'s condition. A `match` on another term, on an unknown or on a literal is not split. Regressions: tests/roadmap/sep-auto/SepAuto/MatchSplit.lean, with the rejected statements.",
    "request": "**`closeEntail` splits a `match` of the state or the postcondition only if it matches on a variable.** A loop returns a pair (its exit and its locals), so every generated exit post says `match r.1 with …`, and the walk of a caller stops at `EUpd (… ⋆ match v.fst with …) (match v.fst with …)` with `v` a variable. Reproducer, with `inductive Ex | at (n : Nat) | done | other` and `c : MemM (Ex × Nat)`: from `h : FTotalTriple emp c (fun r => (match r.1 with | .at n => ⟪n < 3⟫ | .done => ⟪True⟫ | .other => ⟪False⟫) ⋆ up (pts p 4 0))`, the triple with the postcondition `match r.1 with | .at n => ⟪n < 4⟫ ⋆ up (pts p 4 0) | .done => up (pts p 4 0) | .other => ⟪False⟫` by `fsym [h]`. With `c : MemM Ex` and `match r with …` it closes, also with an existential in a branch or a catch-all branch. Wanted: a match on a component of a variable of a structure type splits that variable into its components first (then the exit is a variable, and the split that exists applies).",
    "workaround_sites": [
     "tests/roadmap/alloc-arena/ArenaSpec/Walk.lean",
     "tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean",
     "tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean"
    ],
-   "deletion_plan": "In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split."
+   "deletion_plan": "In `loop78_ct` the hand split (the `refine` and the cases `br77`, `br68`) after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` becomes `fsym [hw]` and its two facts about `node.cap` (`cap_left` for the node left, `rfl` for the empty list); checked for ArenaSpec on a scratch merge with claude/p09-retain."
   },
   {
    "id": "item-read-ranks-after-free-atom",
@@ -2973,6 +2973,16 @@
    "request": "**`preassign` (the final match of `closeEntail`, Auto.lean) matches the ranked atoms with `unifyAtom`, which rejects `#v[a, b][0]` against `a`**; `matchArgs` accepts it, but runs in a second loop, after an atom of unknowns alone has taken the first state atom of its head. Reproducer, with `C : List Nat → Option Ptr → FAssn`, `P : Ptr → Option Ptr → FAssn` and `one a := inBounds 2 0 fun h => ∃ x ns, P a[0] x ⋆ C ns x`: `FTotalTriple (C m y ⋆ P b y ⋆ C n x ⋆ P a x) (pure ()) (fun _ => one #v[a, b] ⋆ C m y ⋆ P b y)` by `unfold one; fsym` fails: `C ?ns ?x` takes `C m y`, and then the state has no atom for `P #v[a, b][0] y`. As the precondition of a contract it closes with the state `P a x ⋆ C n x ⋆ P b y ⋆ C m y`, and in either order without `inBounds`.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "state-if-under-ex",
+   "title": "The branch of a state's `if` keeps definitions folded under its existentials",
+   "status": "closed",
+   "requester": "P09 (the sweep, claude/p09-retain)",
+   "progress": "DONE (claude/fsym-match-split). `closeEntail` unfolds the branch that it takes of a state's `if` with `unfoldLeavesEx`, under its existentials, as the postcondition is (`instQ`); so does the entry of `fsym_entail`. Regressions: `if_under_ex`, `if_under_two_ex`, `ex_over_def` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean, with a rejected statement.",
+   "request": "**`closeEntail` splits an assertion-level `if` of the state (Auto.lean, `swap`) and unfolds the branch with `unfoldLeaves`, which stops at an existential.** An atom below it that is a definition stays folded in the state, while the postcondition's is unfolded (`instQ`), so the two do not match. Reproducer, with `someCell p := ∃ v, up (pts p 4 v)`, `flagged p := ∃ b : Bool, ⟪b = b⟫ ⋆ someCell p` and `h : n = m`: `FTotalTriple (if n < 2 then flagged p else emp) (pure ()) (fun _ => if m < 2 then flagged p else emp)` leaves `EUpd (someCell p) (if m < 2 then flagged p else emp)`; with `someCell` unfolded in `flagged` it closes, and so does `flagged p` without the `if`s. Two fixes: `unfoldLeavesEx` in `swap`; or a registered update's result head stays folded in the postcondition as a caller's does (`updHeads`, which also skips library heads), so that `swept_next` closes `swept A' B j` without a split of `j < n`.",
+   "workaround_sites": [],
+   "deletion_plan": "`openAll` (the generator writes `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text."
   }
  ],
  "mechanisms": [

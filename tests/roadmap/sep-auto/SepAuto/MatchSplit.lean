@@ -1,7 +1,9 @@
 import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Iface.AllocHolding
+import ZigLean.Sep.Inv.NodeBump
 
 /-!
-# `fsym`: assertions by cases (`docs/proof-automation.md` §Assertions by cases)
+# `fsym`: assertions by cases (`docs/proof-automation.md`, "Assertions by cases")
 
 A loop of generated code returns a pair, its exit and its locals, so its exit post says
 `match r.1 with | .at n => … | .done => …`:
@@ -11,7 +13,7 @@ A loop of generated code returns a pair, its exit and its locals, so its exit po
   cases that the `match` waits for, in the state, the postcondition and the hypotheses (ledger
   #match-on-pair-component);
 * **the branch of a state's `if`** is unfolded under its existentials too, as the postcondition's
-  is (ledger #state-if-under-ex).
+  is (ledger #state-if-under-ex, #state-if-claim-under-ex).
 
 The split is kept only if it gets the whole plan through: a goal that is false in one case stays open.
 -/
@@ -236,6 +238,23 @@ theorem if_under_two_ex (p q : Ptr) (n m : Nat) (h : n = m) :
 /-- The same without an `if`: a state's existential over a definition. -/
 theorem ex_over_def (p : Ptr) : EUpd (flagged p) (flagged p ⋆ emp) := by
   fsym_entail
+
+/-- An allocator's contract: the grown bytes' claim is below the existential of the `if` on the growth. The
+allocator that holds `M` answers as its child does. -/
+theorem resize_holding (CI : ChildAlloc) (M : FAssn) (p : Ptr) (k len n A S : Nat) (K : BlockKind)
+    (q q' φ : Frac) (tl : Array Byte) :
+    FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ())
+      (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by
+  fsym
+
+/-- Rejected: it holds another part. -/
+example (CI : ChildAlloc) (M M' : FAssn) (p : Ptr) (k len n A S : Nat) (K : BlockKind) (q q' φ : Frac)
+    (tl : Array Byte) : True := by
+  fail_if_success
+    have : FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ())
+        (fun _ => (CI.holding M').rresizePost p k len n A S K q q' φ tl true) := by
+      fsym
+  trivial
 
 /-- Rejected: the other pointer's cell. -/
 example (p q : Ptr) (n m : Nat) (h : n = m) : True := by

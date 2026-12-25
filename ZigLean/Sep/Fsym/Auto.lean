@@ -7138,7 +7138,12 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
   let h0 ← IO.getNumHeartbeats
   let cs ← caches
   let restoreArith ← cs.saveArith
-  let wanted₀ ← cs.wanted.get
+  -- (the atoms and rules that a plan missed)
+  let saveMissed : TacticM (TacticM Unit) := do
+    let wanted ← cs.wanted.get
+    let notes ← cs.planNotes.get
+    return do cs.wanted.set wanted; cs.planNotes.set notes
+  let missed0 ← saveMissed
   let left ← closeEntail' g sizes false
   trace[fsym.prof] "entail {((← IO.getNumHeartbeats) - h0) / 1000}"
   if left.isEmpty then return []
@@ -7156,8 +7161,7 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
     return left
   let unplanned ← left.anyM isUnplanned
   let restore1 ← cs.saveWalk
-  let wanted ← cs.wanted.get
-  let notes ← cs.planNotes.get
+  let missed1 ← saveMissed
   s0.restore; restoreArith
   let split? ← try some <$> splitLocal g x catch ex =>
     trace[fsym] "split on {mkFVar x}: {ex.toMessageData}"
@@ -7166,12 +7170,10 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
   -- goal had no plan)
   if let some left' := split? then
     if left'.isEmpty || unplanned then
-      -- (no atom is missed: those of the failed plans, which may name a case's locals, are dropped)
-      cs.wanted.set wanted₀
+      -- (what the failed plans missed is dropped: it may name a case's locals)
+      missed0
       return left'
-  s1.restore; restore1
-  cs.wanted.set wanted
-  cs.planNotes.set notes
+  s1.restore; restore1; missed1
   return left
 where
   isUnplanned (m : MVarId) : TacticM Bool := return (← instantiateMVars (← m.getType)).isAppOfArity ``EUpd 2
