@@ -1,0 +1,8 @@
+heapWordRun 168496141 8 -> 218103818
+heapWordRun 168496141 3 -> error.OutOfMemory
+heapWordRun 0 8 -> 0
+heapWordRun 0 3 -> error.OutOfMemory
+heapWordRun 4294967295 8 -> 4278190335
+heapWordRun 4294967295 3 -> error.OutOfMemory
+heapWordRun 4261412865 8 -> 16777470
+heapWordRun 4261412865 3 -> error.OutOfMemory
