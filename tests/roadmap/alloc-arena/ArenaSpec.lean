@@ -1,191 +1,41 @@
-import ArenaSpec.Entries
 import ArenaSpec.HeadsInv
 import ArenaSpec.Loop66
-import AllocArena.Admission
+import ArenaSpec.Entries
 
-/-!
-# The translated `ArenaAllocator`'s `free`, `resize` and `remap` against `FAllocSpec`
-
-`free_spec`, `resize_spec`, `remap_spec`: the entries of the translated `std.heap.ArenaAllocator`
-(Zig 0.16.0, x86_64-linux, `AllocArena/ArenaLinux.lean`) meet `FAllocSpec`'s contracts for the
-arena invariant `inv CI γ e ctx` below, read in the caller's thread (`CTriple`, `Sched.soloRun`),
-from the generated code only. No model of the arena is used. `alloc` is not here: the stock arena
-does not meet `FAllocSpec`'s `alloc` field for any child (O-E, O-B in `docs/alloc-arena.md`).
-
-**The invariant** `inv CI γ e ctx` is the library's family of a bump allocator over the nodes of a
-child allocator (`ZigLean/Sep/Inv/NodeBump.lean`, `nodeInv`) at the arena's node and struct
-(`AllocArena/Core.lean`): the struct's words, the grants' ledger over the used nodes
-(`ZigLean/Sep/Inv/BumpList.lean`, `bumps`), the headers and the child's tokens of both lists, and
-the child's state. Every byte of a used node's buffer is in the junk, in a grant, or in the first
-node's unused tail, which `reset` needs to give each node back whole. A token names its region, so
-a token of the current epoch shows a first node: **O-A is excluded by ghost state**, not by a
-premise, and a `free` of a slice that this arena did not grant has no token. A token of an older
-epoch (after `reset`) is stale: it belongs to `inv … e'` for `e' < e`, whose `own` needs the
-authority of epoch `e'`, which no longer exists.
-
-**The proofs** of the entries are `fsym` alone: it walks each entry's generated code from `own` and
-closes each return with the family's ghost updates, which are registered (`@[fsym_upd]`:
-`bumps_free_last`, `bumps_free_other`, `bumps_shrink_last`, `bumps_shrink_other`,
-`bumps_grow_last`). The family supplies the facts about a grant that its token does not carry
-(`MemFacts.bumps_gfrag`, `Live.bumps_grant`). `free` and `resize` compare `buf + end_index` with the
-slice's end by address (`ptrEqAddr`); the comparison is decided by the blocks and offsets (O-F, the
-library rule `ptrEqAddr_live`): both blocks are live below the pointers, and two live blocks share
-no byte address (`Mem.LiveDisjoint.addr_ne`). **`remap`** is `resize` (the whole-region form,
-`FAllocInv.resize_granted_of`) and returns `memory.ptr`.
-
-**The fee** (`FAllocInv.fee`, `docs/sep-full-state.md` §The fee of a grant) is `epFee γ e φ`, a
-nonzero part `φ` of the epoch token `epTok γ e`. So a client that holds the whole token next to
-`own` has no outstanding grant (`ResetLedger.own_epTok_empty`, `ResetLedger.granted_epTok_false`):
-what a `reset` that gives the nodes back to the child needs (`ArenaObstruction.not_reset_own`: a
-`reset` from `own` alone is unsound).
-
-**`reset`'s ghost part** (`node_releaseC`): from `own` and the whole epoch token, the ledger at epoch
-`e + 1` with that epoch's whole token and both lists as lists of whole nodes (`Code.ReleasedC`),
-which the code gives back to the child or keeps.
-
-**`reset`'s retaining modes** (`Code.reset_retain_capacity_spec`,
-`Code.reset_retain_with_limit_spec`) end at the next epoch with no grant, as `free_all` does, and
-state the capacity they keep: from `ReleasedC` (each list with its capacity, `cu` and `cf`), each
-list gives every node back to the child but its last one, which it keeps, resized to
-its share of the limit in place, replaced by a new node from the child, or as it is
-(`loop78_ct`, `loop66_ct`); the kept nodes, whole and empty, are the arena at epoch `e + 1` with
-their buffer sizes as its capacities (`node_keep`, `ownC`): each list's share rounded down to even
-when the result is `true`, at most its capacity always (`Code.RetainPost`). The child takes every
-request up to `2 ^ 63` bytes (`FAllocInv.FitsUpTo`).
-
-**O-E** (`ArenaObstruction.oob_free_illegal`): the invariant keeps `end_index` within the first
-node's buffer (`BumpBuf.Ok`, `BumpFacts`). A failed `alloc` leaves it past the buffer, so the reachable
-states this specification covers end at the first failed `alloc`.
-
-**One statement, one walk per translation.** The statements are `AllocArena/Code.lean`'s, once for
-every translation: the contract of each walk (`FreeCt`, `ResizeCt`, `RemapCt`, `CountCt`,
-`DeinitCt`, `ResetFreeAllCt`, `ResetRetainCt`, `ResetLimitCt`) and the theorems that follow from
-the contracts for every translation (`Code.free_spec`, `Code.resize_spec`, `Code.remap_spec`,
-`Code.reset_free_all_spec`, `Code.reset_free_all_frame`, `Code.reset_retain_capacity_spec`,
-`Code.reset_retain_with_limit_spec`). This translation proves each contract by `fsym` over its own
-code (`free_ct`, `resize_ct`, `remap_ct`, `count_spec`, `deinit_ct`, `reset_free_all_ct`,
-`reset_retain_capacity_ct`, `reset_retain_with_limit_ct`); `Code`'s theorems applied to them are its
-specification (`Code.free_spec free_ct`, …). The blocks between the `case instances` markers of this module and its parts are the
-public walks: `scripts/gen-integrity.py write-instances` derives them onto the other translations
-(`ArenaSpecMacos*.lean`, `ArenaSpecFixed*.lean`), and its `instances` check keeps them equal; a
-translation owns a block only where its code differs (the patched arena's `free` and `resize`, the
-vtable ids of its `tables`).
-
-**Modules.** The proofs are split so that the heavy walks build in parallel: `free`, `resize` and
-`remap` in `ArenaSpec/Entries.lean`; the child's `tables` and the contract of a node's `free` in
-`ArenaSpec/Tables.lean`; the walks that give a list's nodes back (`loop19`, `loop78`) in
-`ArenaSpec/Walk.lean`; `loop66` in `ArenaSpec/Loop66.lean`. `air2lean-invgen` makes the loops'
-invariants: those of the two walks from the contract of a node's `free` (`ArenaSpec/WalkInv.lean`),
-`deinit`'s outer loop's (`loop9`) from `loop19_ct` (`ArenaSpec/HeadsInv.lean`), `loop66`'s from what
-becomes of a list (`Core.retained`, `ArenaSpec/RetainInv.lean`). This module imports them and holds the rest.
--/
+/-! The `ArenaAllocator` of Zig 0.16.0 on x86_64-linux: `countListCapacity`, `deinit` and `reset` meet the contracts of
+`AllocArena/Code.lean`, whose theorems are then its specification (docs/alloc-arena.md, "What is proved and checked"). -/
 
 namespace AllocArena.ArenaSpec
 
-open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaLinux
+open Zig AllocArena.Core AllocArena.ArenaLinux
 
 -- BEGIN case instances source reset
-/-! ## Creation -/
+/-- `countListCapacity`. -/
+theorem count_spec : CountCt heap_ArenaAllocator_countListCapacity := fun CI ns x => by
+  simp only [NodeLayout.chain_seg]
+  fsym [heap_ArenaAllocator_countListCapacity]
 
-/-- **Creation**: `allocator` of an initialized struct (`init`: the child and two empty lists) over a child
-whose state and a part of whose fee the arena takes: the invariant of a fresh ledger with a positive fee
-and an accepted request (`FAllocInv.creationPost`). -/
-theorem creation (CI : ChildAlloc) (ctx : Ptr) :
-    FTotalTriple (mem CI ctx none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (heap_ArenaAllocator_allocator ctx)
-      (fun _ => FAssn.ex fun γ => FAssn.ex fun e => (inv CI γ e ctx).creationPost) := by fsym
+/-- `deinit`. -/
+theorem deinit_ct : DeinitCt tables fun c v u f => heap_ArenaAllocator_deinit ⟨⟨c, v⟩, ⟨u, f⟩⟩ :=
+  fun CI h _ _ _ _ => by fsym [heap_ArenaAllocator_deinit, loop19_ct CI h]
 
--- The precondition holds at a program's start.
-nonvacuity_witness creation := ⟨Admission.child, ⟨some 1, 0⟩, Admission.creation_start.toFAdmit⟩
+/-- `reset(.free_all)`. -/
+theorem reset_free_all_ct : ResetFreeAllCt tables fun ctx => heap_ArenaAllocator_reset ctx .free_all :=
+  fun CI h _ _ _ _ _ => by
+    have hd := child_decode CI
+    fsym [heap_ArenaAllocator_reset, deinit_ct CI h, bumps_restart (L := node.lay CI)]
 
-/-! ## `deinit` and `reset`
+/-- `reset(.retain_capacity)`. -/
+theorem reset_retain_capacity_ct : ResetRetainCt tables fun ctx => heap_ArenaAllocator_reset ctx .retain_capacity :=
+  fun CI h hfit _ _ ctx _ _ => by
+    have hd := child_decode CI
+    fsym [heap_ArenaAllocator_reset, count_spec CI, loop66_ct CI h ctx]
 
-The child enters through `CAllocSpec` of the allocator that the arena's vtable selects among the
-module's allocators (`tables`, `CVTable.dispatch`). Each loop is `CTriple.loop` with its invariant;
-the bodies and the entries are walked by `fsym`. -/
-
-/-- `countListCapacity`'s loop over a list from `it`, by induction on the list (the loop unfolded
-once, `Zig.loop_run`), in the caller's thread (`reset` runs it). -/
-theorem count_loop (CI : ChildAlloc) :
-    ∀ (ns : List ChildNode) (it : Option Ptr) (c : BitVec 64),
-      FTTotalTriple (⟪c.toNat + node.cap ns < 2 ^ 64⟫ ⋆ (node.Chain CI ns it ⋆ plain))
-        ((Zig.loop heap_ArenaAllocator_countListCapacity.loop6
-          heap_ArenaAllocator_countListCapacity.again6).run ⟨c, it⟩)
-        (fun r => FAssn.ex fun c' : BitVec 64 =>
-          ⟪r = (.br5, ⟨c', none⟩) ∧ c'.toNat = c.toNat + node.cap ns⟫ ⋆ (node.Chain CI ns it ⋆ plain))
-  | [], none, c => by
-    rw [Zig.loop_run]
-    conv in StateT.run heap_ArenaAllocator_countListCapacity.loop6 _ =>
-      rw [heap_ArenaAllocator_countListCapacity.loop6]
-    fsym [heap_ArenaAllocator_countListCapacity.again6.eq_def]
-  | nd :: ns, some N, c => by
-    rw [Zig.loop_run]
-    conv in StateT.run heap_ArenaAllocator_countListCapacity.loop6 _ =>
-      rw [heap_ArenaAllocator_countListCapacity.loop6]
-    fsym [heap_ArenaAllocator_countListCapacity.again6.eq_def, count_loop CI]
-  | [], some _, _ | _ :: _, none, _ => by
-    rw [Zig.loop_run]
-    conv in StateT.run heap_ArenaAllocator_countListCapacity.loop6 _ =>
-      rw [heap_ArenaAllocator_countListCapacity.loop6]
-    fsym
-
-/-- `countListCapacity` (`CountCt`). -/
-theorem count_spec : CountCt heap_ArenaAllocator_countListCapacity := fun CI ns x =>
-  FTTotalTriple.eupd (chain_cap_le (Y := node) (by decide)).sepL.eupd <| FTTotalTriple.lift fun _ => by
-    unfold heap_ArenaAllocator_countListCapacity
-    fsym [count_loop CI]
-
-/-- `deinit` (`DeinitCt`): both lists, by `loop9`. -/
-theorem deinit_ct : DeinitCt tables fun c v u f => heap_ArenaAllocator_deinit ⟨⟨c, v⟩, ⟨u, f⟩⟩ := by
-  intro CI h used fl cu cf
-  unfold heap_ArenaAllocator_deinit
-  fsym [loop19_ct CI h]
-
-/-! ## `reset` -/
-
-/-- `reset(.free_all)` (`ResetFreeAllCt`): `deinit` gives both lists back to the child, the list
-heads become empty, and the arena has no node at epoch `e + 1` (`bumps_restart`). -/
-theorem reset_free_all_ct : ResetFreeAllCt tables fun ctx => heap_ArenaAllocator_reset ctx .free_all := by
-  intro CI h γ e ctx cu cf
-  have hd := child_decode CI
-  unfold heap_ArenaAllocator_reset
-  fsym [deinit_ct CI h, bumps_restart (L := node.lay CI)]
-
-/-- `reset(.retain_capacity)` (`ResetRetainCt`): each list's capacity (`count_spec`), then
-`loop66_ct` gives every node back to the child except at most one per list, and what is kept is
-the arena at epoch `e + 1` with the kept nodes' capacities (`node_keep`). -/
-theorem reset_retain_capacity_ct :
-    ResetRetainCt tables fun ctx => heap_ArenaAllocator_reset ctx .retain_capacity := by
-  intro CI h hfit γ e ctx cu cf
-  have hd := child_decode CI
-  unfold heap_ArenaAllocator_reset RetainPost
-  fsym [count_spec CI, loop66_ct CI h ctx]
-
-/-- `reset(.retain_with_limit l)` (`ResetLimitCt`): as `retain_capacity` with the limit `l` (a
-limit of `0` is `free_all`'s path: `deinit`, `bumps_restart`). -/
-theorem reset_retain_with_limit_ct :
-    ResetLimitCt tables fun ctx l => heap_ArenaAllocator_reset ctx (.retain_with_limit l) := by
-  intro CI h hfit γ e ctx cu cf l
-  have hd := child_decode CI
-  unfold heap_ArenaAllocator_reset RetainPost
-  fsym [count_spec CI, loop66_ct CI h ctx, deinit_ct CI h, bumps_restart (L := node.lay CI)]
+/-- `reset(.retain_with_limit l)`; a limit of `0` is `free_all`'s path. -/
+theorem reset_retain_with_limit_ct : ResetLimitCt tables fun ctx l => heap_ArenaAllocator_reset ctx (.retain_with_limit l) :=
+  fun CI h hfit _ _ ctx _ _ l => by
+    have hd := child_decode CI
+    fsym [heap_ArenaAllocator_reset, count_spec CI, loop66_ct CI h ctx, deinit_ct CI h, bumps_restart (L := node.lay CI)]
 -- END case instances
 
 end AllocArena.ArenaSpec
-
-#print axioms AllocArena.ArenaSpec.creation
-#print axioms AllocArena.ArenaSpec.free_ct
-#print axioms AllocArena.ArenaSpec.resize_ct
-#print axioms AllocArena.ArenaSpec.remap_ct
-#print axioms AllocArena.ArenaSpec.count_spec
-#print axioms AllocArena.ArenaSpec.deinit_ct
-#print axioms AllocArena.ArenaSpec.reset_free_all_ct
-#print axioms AllocArena.ArenaSpec.reset_retain_capacity_ct
-#print axioms AllocArena.ArenaSpec.reset_retain_with_limit_ct
-#print axioms AllocArena.Code.free_spec
-#print axioms AllocArena.Code.resize_spec
-#print axioms AllocArena.Code.remap_spec
-#print axioms AllocArena.Code.reset_free_all_spec
-#print axioms AllocArena.Code.reset_free_all_frame
-#print axioms AllocArena.Code.reset_retain_capacity_spec
-#print axioms AllocArena.Code.reset_retain_with_limit_spec
-#print axioms AllocArena.ArenaSpec.loop78_ct

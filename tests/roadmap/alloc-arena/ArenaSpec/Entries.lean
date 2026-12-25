@@ -1,4 +1,5 @@
 import AllocArena.ArenaLinux
+import AllocArena.Admission
 import AllocArena.Code
 import ZigLean.Sep.Fsym.AutoAll
 
@@ -16,6 +17,18 @@ other translations (`ArenaSpecMacos/Entries.lean`, `ArenaSpecFixed/Entries.lean`
 namespace AllocArena.ArenaSpec
 
 open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaLinux
+
+-- BEGIN case instances source creation
+/-- **Creation**: `allocator` of an initialized struct (`init`: the child and two empty lists) over a child
+whose state and a part of whose fee the arena takes: the invariant of a fresh ledger with a positive fee
+and an accepted request (`FAllocInv.creationPost`). -/
+theorem creation (CI : ChildAlloc) (ctx : Ptr) :
+    FTotalTriple (mem CI ctx none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (heap_ArenaAllocator_allocator ctx)
+      (fun _ => FAssn.ex fun γ => FAssn.ex fun e => (inv CI γ e ctx).creationPost) := by fsym
+
+-- The precondition holds at a program's start.
+nonvacuity_witness creation := ⟨Admission.child, ⟨some 1, 0⟩, Admission.creation_start.toFAdmit⟩
+-- END case instances
 
 -- BEGIN case instances source free
 set_option maxHeartbeats 400000 in
