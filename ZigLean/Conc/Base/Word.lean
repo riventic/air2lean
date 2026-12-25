@@ -338,22 +338,27 @@ theorem holds_bytes {m : Mem} {blk : Block} {v : BitVec n} (hb : m.blocks[W.b]? 
     W.Holds m v ↔ (intOfBytes n (blk.bytes.extract W.o (W.o + nb))).run = some (.ok v) := by
   unfold Word.Holds curBytes; rw [hb]; rfl
 
-/-- The word holds the value of its newest write. -/
-theorem Ok.holds_last {m : Mem} (hw : W.Ok m A D) {v : BitVec n} :
-    W.Holds m v ↔ (W.hist m)[(W.hist m).size - 1]!.Val v := by
+/-- The word has the bytes of its newest write. -/
+theorem Ok.last_bytes {m : Mem} (hw : W.Ok m A D DV) :
+    (W.hist m)[(W.hist m).size - 1]!.bytes = curBytes m W.b W.o nb := by
   unfold hist
   cases hf : m.atomics.findIdx? (fun l => l.block == W.b && l.off == W.o) with
-  | none => simp [Entry.Val, Word.Holds]
+  | none => simp
   | some i =>
     have hl := loc_of_find hf
     obtain ⟨-, h0, -, hlast, -⟩ := hw.loc i _ hl
     simp only
     rw [getElem!_pos _ _ (by simp; omega), Array.getElem_mapIdx]
-    unfold Entry.Val ent Word.Holds
+    unfold ent
     rw [← hlast]
     unfold ALoc.lastBytes
     rw [Array.back?_eq_getElem?, Array.getElem?_eq_getElem (by omega)]
     simp only [Array.size_mapIdx, Option.map_some, Option.getD_some]
+
+/-- The word holds the value of its newest write. -/
+theorem Ok.holds_last {m : Mem} (hw : W.Ok m A D) {v : BitVec n} :
+    W.Holds m v ↔ (W.hist m)[(W.hist m).size - 1]!.Val v := by
+  unfold Entry.Val Word.Holds; rw [hw.last_bytes]
 
 /-- A narrowing of an access that hits the word is one that hits it. -/
 theorem hits_narrows {e e₀ : FootprintEntry} (hn : e.Narrows e₀) (h : W.Hits e) : W.Hits e₀ := by

@@ -2250,27 +2250,40 @@ theorem Ok.storeEnd [LocDisc D] {m : Mem} {ord : AtomicOrder} (hw : W.Ok m A D D
     change slot = ((mr.atomics.push (firstLoc mr W.b W.o nb))[mr.atomics.size]!).msgs.size
     omega
 
-/-- **A completed store by the word's one live thread**, that the newest write happened before,
-makes its value the word's value and is the word's newest write: it starts a round. -/
-theorem Ok.store_native {m m' : Mem} {t c : Nat} {ord : AtomicOrder} {v : BitVec n} {x : Unit}
-    (hw : W.Ok m A) (hc : m.current = t) (ht : t < m.threads.size) (hA : A t)
-    (hcs : m.clocks.size = m.threads.size) (hs : ∀ u, A u → u = t) (hn : W.Last m)
+/-- **A completed store by a thread that the newest write happened before** makes its value the word's
+value and is the word's newest write, for any discipline that admits the write (`hD`) and any value
+clause that its bytes satisfy (`hv`). -/
+theorem Ok.storeD_native [LocDisc D] {m m' : Mem} {t c : Nat} {ord : AtomicOrder} {v : BitVec n}
+    {x : Unit} (hw : W.Ok m A D DV) (hc : m.current = t) (ht : t < m.threads.size) (hA : A t)
+    (hcs : m.clocks.size = m.threads.size) (hn : W.Last m)
+    (hD : ∀ (m₁ : Mem) (l : ALoc), m₁.current = t → D (AllLeOn A m₁) l →
+      D (AllLeOn A m₁) { l with msgs := l.msgs.push (storeMsg m₁ ord v) })
+    (hv : DV (padTo (intSize n) (intBytes v)))
     (h : ((atomicStoreAt c ord nb W.ptr v).run m).run = some (.ok (x, m'))) :
-    W.Holds m' v ∧ W.Ok m' A ∧ W.hist m' = (W.hist m).push (storeEnt m' t ord v) := by
+    W.Holds m' v ∧ W.Ok m' A D DV ∧ W.hist m' = (W.hist m).push (storeEnt m' t ord v) := by
   subst hc
   obtain ⟨li, m₁, l, hp, hl, -, -, -, hm'⟩ :=
     atomicStoreD_prep hw (by rw [hcs]; exact ht) (hw.storeEnd hn) h
   obtain ⟨l', hl', hw₁, hh₁, -⟩ := hw.prep_native rfl ht hcs rfl hp
   obtain ⟨-, rfl⟩ := loc_unique hl hl'
   have hst := prepare_fstep (hF := fun _ => none) hw (by rw [hcs]; exact ht) (fun _ _ _ => rfl) hp
-  obtain ⟨hw', hh, hist, hcl⟩ := hw₁.pushAt_native (m₂ := m₁) (M := m')
-    (msg := storeMsg m₁ ord v) (new := v) hl (by rw [hst.threads]; exact ht) hA rfl rfl rfl rfl
-    (fun _ => VClock.le_refl _) rfl (by rw [← hst.current]; rfl)
-    ((hw₁.loc li l hl).2.2.1.push (.inr fun u _ hu => by
-      rw [hs u hu, ← hst.current]; exact VClock.le_refl _)) hm'
-  refine ⟨hh, hw', ?_⟩
+  obtain ⟨hw', hh, hist, hcl⟩ := hw₁.pushBytes_native (m₂ := m₁) (M := m')
+    (msg := storeMsg m₁ ord v) hl (by rw [hst.threads]; exact ht) hA rfl rfl rfl rfl
+    (fun _ => VClock.le_refl _) (W.enc_size v) hv (by rw [← hst.current]; rfl)
+    (hD m₁ l hst.current (hw₁.loc li l hl).2.2.1) hm'
+  refine ⟨by unfold Holds; rw [hh]; exact W.enc_val v, hw', ?_⟩
   rw [hist, hh₁]
   simp only [storeMsg, storeEnt, hcl, hst.current]
+
+/-- **A completed store by the word's one live thread**, that the newest write happened before: it
+starts a round (`Ok.storeD_native`). -/
+theorem Ok.store_native {m m' : Mem} {t c : Nat} {ord : AtomicOrder} {v : BitVec n} {x : Unit}
+    (hw : W.Ok m A) (hc : m.current = t) (ht : t < m.threads.size) (hA : A t)
+    (hcs : m.clocks.size = m.threads.size) (hs : ∀ u, A u → u = t) (hn : W.Last m)
+    (h : ((atomicStoreAt c ord nb W.ptr v).run m).run = some (.ok (x, m'))) :
+    W.Holds m' v ∧ W.Ok m' A ∧ W.hist m' = (W.hist m).push (storeEnt m' t ord v) :=
+  hw.storeD_native hc ht hA hcs hn (fun m₁ l hc₁ hl => hl.push (.inr fun u _ hu => by
+    rw [hs u hu, ← hc₁]; exact VClock.le_refl _)) ⟨v, W.enc_val v⟩ h
 
 /-- A CAS that read the newest message records its actual write and performs a native
 newest-message RMW. The non-constant block is supplied by the valid source word, not a client

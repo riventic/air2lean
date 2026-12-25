@@ -371,11 +371,30 @@ theorem cellIn (hr : S.Rest D DV rY pn ow m) {l : Loc} (hl : S.In l) : m.heap l 
   let ⟨i, hi'⟩ := hl
   (hr.ok i).cellIn hi'
 
+/-- The pending resources in another order. -/
+theorem perm {q : Res × VClock} {L₁ L₂ : List (Res × VClock)}
+    (hr : S.Rest D DV rY (L₁ ++ q :: L₂) ow m) : S.Rest D DV rY (q :: (L₁ ++ L₂)) ow m := by
+  obtain ⟨rP, hp, hd, hoff, ho, hh⟩ := hr.parts
+  have hm : ∀ q', q' ∈ L₁ ++ q :: L₂ ↔ q' ∈ q :: (L₁ ++ L₂) := fun q' => by simp [or_left_comm]
+  refine ⟨⟨rP, psep_pick hp, hd, hoff, ho, fun e he x h1 h2 hx hv => ?_, fun q' hq' =>
+    hh.writes q' ((hm q').mpr hq')⟩, hr.ok, hr.joined⟩
+  exact (hh.holder e he x h1 h2 hx (hv.imp_right fun ⟨q', hq', h⟩ => ⟨q', (hm q').mpr hq', h⟩)).imp_right
+    fun ⟨q', hq', h⟩ => ⟨q', (hm q').mp hq', h⟩
+
 /-- Two threads' parts are apart. -/
 theorem disj (hr : S.Rest D DV rY pn ow m) {u v : ThreadId} (hu : u < m.threads.size)
     (hv : v < m.threads.size) (huv : u ≠ v) : FHeap.Disjoint (ow u).heap (ow v).heap := by
   obtain ⟨_, -, -, -, ho, -⟩ := hr.parts
   exact ho.disj hu hv huv
+
+/-- The current thread owns its part, in a memory whose messages are covered: what a call on the part
+starts and goes on with (`WP.call_steps`). -/
+theorem part (hr : S.Rest D DV rY pn ow m) (hc : m.current = t) (ht : t < m.threads.size) :
+    (∃ rF, Holds m (ow t) rF) ∧ m.FConc ∧ m.OwnsRes t (ow t) ∧ m.MsgCov := by
+  obtain ⟨_, -, -, -, ho, -⟩ := hr.parts
+  obtain ⟨_, -, -, hh⟩ := ho.part ht
+  exact ⟨⟨_, hh⟩, ⟨by rw [hc, ho.csize]; exact ht, ho.conc.1, ho.conc.2.1⟩, ho.owns t ht,
+    ho.conc.2.2⟩
 
 variable [Conc.Word.LocDisc D]
 
