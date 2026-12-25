@@ -326,6 +326,7 @@
     "ZigLean.Sep.Core.Init": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01", "STK-01", "STK-02"],
     "ZigLean.Sep.Core.WitnessStart": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
     "ZigLean.Sep.Iface.AllocHolding": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
+    "ZigLean.Sep.Iface.StartGlobals": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
     "ZigLean.Sep.Iface.AllocStrict": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
     "ZigLean.Sep.Core.Retarget": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Core.Strength": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],

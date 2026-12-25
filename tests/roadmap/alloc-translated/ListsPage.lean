@@ -1,6 +1,6 @@
 import PageThread
 import Proofs.Lists.Client
-import ZigLean.Sep.Core.WitnessStart
+import ZigLean.Sep.Iface.StartGlobals
 
 /-!
 # Refuted clients of the memory-safety tutorial, over the translated `PageAllocator`
@@ -150,13 +150,10 @@ theorem page_fits : PageAlloc.ainv.fits (16 : BitVec 64).toNat 3 := by
 
 /-- The page allocator's hint word (`addr_hint = null`). -/
 def bs0 : Array Byte := Enc.encode (none : Option Ptr)
-/-- The page allocator's vtable. -/
-def bs1 : Array Byte :=
-  Enc.encode (⟨fns.alloc, fns.resize, fns.remap, fns.free⟩ : PageLinux.mem_Allocator_VTable)
-
 /-- The globals the precondition uses: the hint word and the vtable, blocks 0 and 1 in every Zig
 version. -/
-def gs : List (Array Byte × Nat × BlockKind) := [(bs0, 8, .global), (bs1, 8, .constGlobal)]
+def gs : List (Array Byte × Nat × BlockKind) :=
+  [(bs0, 8, .global), (vtableBytes fns.toList, 8, .constGlobal)]
 
 /-- The program's globals (`PageLinux.globals0`): `gs`, then the others, whose number depends on
 the Zig version. -/
@@ -165,32 +162,19 @@ def prog : List (Array Byte × Nat × BlockKind) := gs ++ PageLinux.globals0.dro
 /-- The memory at program start under the placement `σ`, with the oracle's words. -/
 abbrev mem0 (σ : Placement) (arbitrary : Array (BitVec 64)) : Mem := PageLinux.mem0 σ arbitrary
 
+theorem globals0_eq : PageLinux.globals0 = prog := by decide +kernel
+
 theorem mem0_eq (σ : Placement) (arbitrary : Array (BitVec 64)) :
     mem0 σ arbitrary = { Mem.ofGlobals σ prog with arbitrary } := by
-  unfold mem0 PageLinux.mem0; rfl
+  rw [← globals0_eq]; rfl
 
 theorem bs0_size : bs0.size = 8 := by decide +kernel
-theorem bs1_size : bs1.size = 32 := by decide +kernel
 
 theorem bs0_decode : Enc.decode bs0 = pure (none : Option Ptr) := result_eq _ (by decide +kernel)
-
-theorem bs1_decode : ∀ i (hi : i < fns.toList.length),
-    Enc.decode (bs1.extract (8 * i) (8 * i + 8)) = pure fns.toList[i] := by
-  intro i hi
-  simp only [VTableFns.toList, List.length_cons, List.length_nil] at hi
-  match i, hi with
-  | 0, _ | 1, _ | 2, _ | 3, _ =>
-    -- `fns.toList[i]` carries the bound proof; simp drops it so `decide` sees a closed goal.
-    simp only [VTableFns.toList, List.getElem_cons_succ, List.getElem_cons_zero]
-    exact result_eq _ (by decide +kernel)
 
 theorem fit : Mem.GlobalsFit prog := by decide +kernel
 
 theorem lo : ∀ g ∈ prog, g.2.2.mappedLo = 0 := by decide +kernel
-
-/-- The globals' resources besides the precondition (they join the frame). -/
-def rest (A0 A1 : Nat) : FAssn :=
-  (known 1 A1 ⋆ bext 1 32 .constGlobal) ⋆ ((known 0 A0 ⋆ bext 0 8 .global) ⋆ emp)
 
 /-- The precondition from the hint word (`null`: no knowledge), the vtable and the plain mode;
 the page allocator's fee is `emp`. -/
@@ -206,38 +190,26 @@ theorem pre_intro {r : Res} (h : (aptsE PageAlloc.hint (none : Option Ptr) ⋆ (
 word (`null`) as the allocator's state, the fee (the page allocator charges none) and the vtable. -/
 theorem start (σ : Placement) (arbitrary : Array (BitVec 64)) :
     FAdmit.At (mem0 σ arbitrary) (pre PageAlloc.ainv Frac.one vtp fns 1) := by
-  rw [mem0_eq]
-  suffices h : FAdmit.At (Mem.ofGlobals σ prog) (pre PageAlloc.ainv Frac.one vtp fns 1) by
-    obtain ⟨r, rF, hh, hp⟩ := h
-    exact ⟨r, rF, hh.withOracle arbitrary, hp⟩
-  have hs : (Mem.ofGlobals σ prog).FSeq := Mem.init_fseq σ prog fit
-  have h : FAdmit.At (Mem.ofGlobals σ prog) (globals prog ⋆ plain) := by
-    obtain ⟨hh, hg⟩ := initRes_holds_plain σ prog lo
-    exact ⟨_, _, hh, hg⟩
-  -- the program's other globals join the frame
-  rw [prog, globals_append, Zig.sep_assoc_eq] at h
-  have h := h.dropL
-  simp only [globals, gs, List.length_cons, List.length_nil, sepN, gblock, gext,
-    List.getElem?_cons_succ, List.getElem?_cons_zero, Nat.reduceAdd, bs0_size, bs1_size,
-    Nat.reduceLT, ↓reduceIte, true_implies, sep_ex_eq, sep_ex_eq_right] at h
-  obtain ⟨A0, h⟩ := h.ex
-  obtain ⟨A1, h⟩ := h.ex
-  -- the addresses' alignment
-  have h := h.mono fun _ h => ac_cast h (Q := ⟪0 < A1 ∧ A1 % 8 = 0⟫ ⋆ (⟪0 < A0 ∧ A0 % 8 = 0⟫ ⋆
-    (up (bytesAt ⟨some 1, 0⟩ A1 32 .constGlobal bs1) ⋆ (up (bytesAt ⟨some 0, 0⟩ A0 8 .global bs0) ⋆
-      (plain ⋆ rest A0 A1))))) (by simp only [rest]; ac_rfl)
-  obtain ⟨⟨-, h1⟩, h⟩ := h.lift
-  obtain ⟨⟨-, h0⟩, h⟩ := h.lift
+  have h := FAdmit.At.init_claims_prefix σ gs _ lo
+  simp only [globals, gclaims, gs, List.length_cons, List.length_nil, sepN, List.getElem?_cons_succ,
+    List.getElem?_cons_zero, Nat.reduceAdd, bs0_size, vtableBytes_size, VTableFns.toList, Nat.reduceMul,
+    Zig.sep_emp_eq] at h
   -- the vtable: a `const` global
-  have h := h.eupd hs (EUpd.frame (vtR_intro (vtp := vtp) (fns := fns.toList)
-    (by simpa [vtp] using h1) (by rw [bs1_size]; rfl) (by decide) bs1_decode))
-  have h := h.mono fun _ h => ac_cast h (Q := up (bytesAt ⟨some 0, 0⟩ A0 8 .global bs0) ⋆
-    (vtR vtp fns.toList ⋆ (plain ⋆ (up (bytesAt vtp A1 32 .constGlobal bs1) ⋆ rest A0 A1))))
-    (by ac_rfl)
-  -- the hint word: an atomic
-  have h := h.aptsE (v := (none : Option Ptr)) rfl (by simpa using h0) (by decide) bs0_size bs0_decode
-  exact (h.mono fun _ h => sep_mono_left (fun _ h => pre_intro (Zig.sep_assoc h))
-    (Zig.sep_assoc' (Zig.sep_assoc' h))).frame
+  let V := gblock 1 (vtableBytes fns.toList) 8 .constGlobal
+  have h := (h.mono fun _ h => ac_cast h (Q := V ⋆ (gblock 0 bs0 8 .global ⋆ (plain ⋆
+    (bclaim 0 0 8 ⋆ bclaim 1 0 32)))) (by simp only [V, VTableFns.toList]; ac_rfl)).eupd
+    (Mem.init_fseq σ prog fit) (EUpd.frame (gblock_vtR (by decide) (by decide) (by simp [VTableFns.toList])))
+  -- the hint word: an atomic at its aligned address `A0`
+  have h := h.mono fun _ h => ac_cast h (Q := gblock 0 bs0 8 .global ⋆ (vtR vtp fns.toList ⋆ (plain ⋆
+    (V ⋆ (bclaim 0 0 8 ⋆ bclaim 1 0 32))))) (by simp only [V, vtp]; ac_rfl)
+  rw [gblock, sep_ex_eq] at h
+  obtain ⟨A0, h⟩ := h.ex
+  obtain ⟨⟨-, h0⟩, h⟩ := (h.mono fun _ h => sep_assoc h).lift
+  have h := (h.mono fun _ h => sep_assoc h).aptsE (v := (none : Option Ptr)) rfl (by simpa using h0) (by decide)
+    bs0_size bs0_decode
+  refine mem0_eq σ arbitrary ▸ FAdmit.At.withOracle (FAdmit.At.frame (R := (known 0 A0 ⋆ gext 0 bs0.size .global) ⋆
+    (V ⋆ (bclaim 0 0 8 ⋆ bclaim 1 0 32))) (h.mono fun _ h => ?_)) arbitrary
+  exact sep_mono_left (fun _ => pre_intro) (ac_cast h (by ac_rfl))
 
 /-! ## The runs, by the kernel -/
 

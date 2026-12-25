@@ -1,5 +1,4 @@
-import ZigLean.Sep.Iface.Dispatch
-import ZigLean.Sep.Core.WitnessStart
+import ZigLean.Sep.Iface.StartGlobals
 
 /-!
 # Allocators that refuse a malformed call: the contract's preconditions are necessary
@@ -183,24 +182,17 @@ theorem FAllocInv.sink_granted {p : Ptr} {k A S : Nat} {K : BlockKind} {q φ : F
 def VTableFns.sink : VTableFns := ⟨⟨none, 4096⟩, ⟨none, 4112⟩, ⟨none, 4128⟩, ⟨none, 4144⟩⟩
 
 /-- The bytes of that vtable. -/
-def VTableFns.sinkBytes : Array Byte :=
-  Enc.encode VTableFns.sink.alloc ++ Enc.encode VTableFns.sink.resize ++
-    Enc.encode VTableFns.sink.remap ++ Enc.encode VTableFns.sink.free
+def VTableFns.sinkBytes : Array Byte := vtableBytes VTableFns.sink.toList
 
 /-- A program with two globals: the sink's vtable (block 0) and a buffer `bs` (block 1). -/
 def sinkGlobals (bs : Array Byte) : List (Array Byte × Nat × BlockKind) :=
   [(VTableFns.sinkBytes, 8, .constGlobal), (bs, 8, .global)]
 
-theorem VTableFns.sinkBytes_size : VTableFns.sinkBytes.size = 32 := by decide +kernel
+theorem VTableFns.sinkBytes_size : VTableFns.sinkBytes.size = 32 := vtableBytes_size _
 
 theorem VTableFns.sinkBytes_decode : ∀ i (hi : i < VTableFns.sink.toList.length),
-    Enc.decode (VTableFns.sinkBytes.extract (8 * i) (8 * i + 8)) = pure VTableFns.sink.toList[i] := by
-  intro i hi
-  simp only [VTableFns.toList, List.length_cons, List.length_nil] at hi
-  match i, hi with
-  | 0, _ | 1, _ | 2, _ | 3, _ =>
-    simp only [VTableFns.toList, List.getElem_cons_succ, List.getElem_cons_zero]
-    exact Witness.result_eq _ (by decide +kernel)
+    Enc.decode (VTableFns.sinkBytes.extract (8 * i) (8 * i + 8)) = pure VTableFns.sink.toList[i] :=
+  vtableBytes_decode _
 
 theorem sinkGlobals_fit {bs : Array Byte} (hs : bs.size ≤ 2 ^ 32) :
     Mem.GlobalsFit (sinkGlobals bs) := by
@@ -215,32 +207,22 @@ theorem FAllocInv.sink_start (σ : Placement) {bs : Array Byte} {k : Nat} (φ : 
         ((FAllocInv.sink.strict bad).fee φ ⋆ vtR ⟨some 0, 0⟩ VTableFns.sink.toList)) ⋆ plain) := by
   have h := Witness.FAdmit.At.init_claims σ (sinkGlobals bs)
     (by simp [sinkGlobals, BlockKind.mappedLo])
-  simp only [globals, Witness.gclaims, sinkGlobals, List.length_cons, List.length_nil, sepN, gblock, gext,
-    List.getElem?_cons_succ, List.getElem?_cons_zero, Nat.reduceAdd, VTableFns.sinkBytes_size, hpos,
-    sep_ex_eq, sep_ex_eq_right] at h
-  simp only [Nat.reduceLT, ↓reduceIte, true_implies, sep_emp_eq] at h
-  obtain ⟨A0, h⟩ := h.ex
+  simp only [globals, Witness.gclaims, sinkGlobals, List.length_cons, List.length_nil, sepN,
+    List.getElem?_cons_succ, List.getElem?_cons_zero, Nat.reduceAdd, VTableFns.sinkBytes_size, sep_emp_eq] at h
+  -- half of the buffer's extent is the grant's share; the vtable is a `const`'s
+  let V := gblock 0 VTableFns.sinkBytes 8 .constGlobal
+  have h := h.eupd (Mem.init_fseq _ _ (sinkGlobals_fit hs)) (EUpd.trans (EUpd.of_imp fun r h => ac_cast h
+    (Q := gblock 1 bs 8 .global ⋆ (V ⋆ (bclaim 1 0 bs.size ⋆ (plain ⋆ bclaim 0 0 32)))) (by simp only [V]; ac_rfl))
+    (EUpd.trans (EUpd.frame (gblock_region (a' := 2 ^ k) (n := bs.size) (by decide) (by decide)
+      (Nat.pow_dvd_pow 2 hk) hpos (Nat.le_refl _))) (EUpd.frameL (EUpd.frame
+        (gblock_vtR (by decide) (by decide) (by decide))))))
+  rw [sep_ex_eq] at h
   obtain ⟨A1, h⟩ := h.ex
-  refine (h.eupd (Mem.init_fseq _ _ (sinkGlobals_fit hs)) (EUpd.trans (EUpd.of_imp fun r h => ac_cast h
-    (Q := ⟪A1 % 8 = 0 ∧ 0 < A1⟫ ⋆ (⟪A0 % 8 = 0 ∧ 0 < A0⟫ ⋆ (bext 1 bs.size .global ⋆
-      (up (bytesAt ⟨some 0, 0⟩ A0 32 .constGlobal VTableFns.sinkBytes) ⋆
-        (up (bytesAt ⟨some 1, 0⟩ A1 bs.size .global bs) ⋆ (bclaim 1 0 bs.size ⋆ (plain ⋆
-          (known 1 A1 ⋆ (known 0 A0 ⋆ (bext 0 32 .constGlobal ⋆ bclaim 0 0 32))))))))))
-    (by ac_rfl)) ?_))
-  refine EUpd.lift fun ⟨h1, _⟩ => EUpd.lift fun ⟨h0, _⟩ => ?_
-  -- half of the buffer's extent is the grant's share; the vtable's bytes are a `const`'s
-  have half : 0 < Frac.one.half.val := Frac.half_pos (show (0 : Rat) < 1 by decide)
-  rw [show bext 1 bs.size .global = bauth 1 bs.size .global (Frac.one.half.add Frac.one.half) by
-    rw [Frac.half_add_half]; rfl]
-  refine EUpd.trans (EUpd.frame (EUpd.lend (Nat.le_refl bs.size) half)) ?_
-  refine EUpd.trans (EUpd.frameL (EUpd.frame (vtR_intro (fns := VTableFns.sink.toList)
-    (by simpa using h0) VTableFns.sinkBytes_size (by decide) VTableFns.sinkBytes_decode))) ?_
-  refine EUpd.of_imp fun r h => ?_
-  have h := ac_cast h (Q := (bauth 1 bs.size .global Frac.one.half ⋆
-      (up (bytesAt ⟨some 0, 0⟩ A0 32 .constGlobal VTableFns.sinkBytes) ⋆ (known 1 A1 ⋆ (known 0 A0 ⋆
-        (bext 0 32 .constGlobal ⋆ bclaim 0 0 32))))) ⋆
-    ((up (bytesAt ⟨some 1, 0⟩ A1 bs.size .global bs) ⋆ (bshare 1 Frac.one.half bs.size ⋆
-      bclaim 1 0 bs.size)) ⋆ (vtR ⟨some 0, 0⟩ VTableFns.sink.toList ⋆ plain))) (by ac_rfl)
+  refine h.mono fun r h => ?_
+  have h := ac_cast (sep_lift.mp (sep_assoc h)).2 (Q := ((known 1 A1 ⋆ bauth 1 bs.size .global Frac.one.half) ⋆
+      (V ⋆ bclaim 0 0 32)) ⋆
+    ((up (regionIn ⟨some 1, 0⟩ A1 bs.size .global (2 ^ k) bs) ⋆ (bshare 1 Frac.one.half bs.size ⋆
+      bclaim 1 0 bs.size)) ⋆ (vtR ⟨some 0, 0⟩ VTableFns.sink.toList ⋆ plain))) (by simp only [V, VTableFns.sinkBytes]; ac_rfl)
   refine ac_cast (P := (FAllocInv.sink.strict bad).own ⋆
     ((FAllocInv.sink.strict bad).granted ⟨some 1, 0⟩ k φ bs ⋆
       ((emp ⋆ vtR ⟨some 0, 0⟩ VTableFns.sink.toList) ⋆ plain))) ?_
@@ -251,13 +233,10 @@ theorem FAllocInv.sink_start (σ : Placement) {bs : Array Byte} {k : Nat} (φ : 
   rw [FAllocInv.strict_granted]
   refine sep_lift.mpr ⟨hbad, FAllocInv.sink_granted (A := A1) (S := bs.size) (K := .global)
     (q := Frac.one.half) ?_⟩
-  refine sep_mono_left (fun _ h => up_imp (fun _ hb => ⟨?_, by simp, hb⟩) h)
-    (sep_mono_right (fun _ h => ?_) h)
-  · simpa using Nat.mod_eq_zero_of_dvd
-      (Nat.dvd_trans (Nat.pow_dvd_pow 2 hk) (Nat.dvd_of_mod_eq_zero h1))
-  · rw [pclaim_eq (b := 1) rfl]
-    exact sep_mono_left (fun _ h => (pshare_iff rfl).mpr (by simpa using h))
-      (sep_mono_right (fun _ h => by simpa using h) h)
+  refine sep_mono_right (fun _ h => ?_) h
+  rw [pclaim_eq (b := 1) rfl]
+  exact sep_mono_left (fun _ h => (pshare_iff rfl).mpr (by simpa using h))
+    (sep_mono_right (fun _ h => by simpa using h) h)
 
 /-- **A client whose run at program start is `.illegal` in the strict sink has no specification
 from the contract**: `P` is what the client takes of the start's resources (the rest, `R`, is its
