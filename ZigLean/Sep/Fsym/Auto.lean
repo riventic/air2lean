@@ -10060,7 +10060,7 @@ def pathView? (Φ : MVarId) (outer : LocalContext) (xs : Array Expr) (p : JoinPa
     let ty := (← instantiateMVars d.type).replaceFVars from' to
     let d := LocalDecl.cdecl d.index d.fvarId d.userName ty d.binderInfo d.kind
     locals := locals.push d
-    lctx := lctx.addDecl d
+    lctx := lctx.mkLocalDecl d.fvarId d.userName ty d.binderInfo d.kind
   let conv (e : Expr) : MetaM Expr := return (← instantiateMVars e).replaceFVars from' to
   return some { path := p, vals, rest, locals, lctx, insts := ← getLocalInstances, from', to,
                 B, α, P, ats := atoms (← conv P), c := ← conv c, Q := ← conv Q }
@@ -10147,7 +10147,7 @@ partial def joinVar (vs : Array PathView) (outer : LocalContext) (ts : Array Exp
     | _ => if isProof then `h else `a
   let fvarId ← mkFreshFVarId
   let decl := LocalDecl.cdecl 0 fvarId name ty .default .default
-  modify fun s => { lctx := s.lctx.addDecl decl, vars := s.vars.push { decl, vals := ts, isProof },
+  modify fun s => { lctx := s.lctx.mkLocalDecl fvarId name ty, vars := s.vars.push { decl, vals := ts, isProof },
                     memo := s.memo.insert ts (mkFVar fvarId) }
   return mkFVar fvarId
 
@@ -10339,7 +10339,7 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
     let mut trivial := true
     let mut void := false
     for (v, i) in vs.zipIdx do
-      let lctx := st.vars.foldl (fun l y => l.addDecl y.decl) v.lctx
+      let lctx := st.vars.foldl (fun l y => l.mkLocalDecl y.decl.fvarId y.decl.userName y.decl.type) v.lctx
       let (D, ws, n, eqs) ← withLCtx lctx v.insts do
         let mut eqs := #[]
         for y in st.vars do unless y.isProof do eqs := eqs.push (← mkEq y.decl.toExpr y.vals[i]!)
