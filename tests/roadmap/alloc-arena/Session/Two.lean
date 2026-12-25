@@ -16,68 +16,70 @@ open Zig Zig.FAssn AllocArena.ArenaFixedLinux AllocArena.ArenaSpecFixed
 -- (the array `text`)
 attribute [local instance] lawfulEnc_vector
 
-/-- Bytes that are an encoding are the value. -/
-theorem pts_of_encode {T : Type} [Enc T] [LawfulEnc T] {p : Ptr} {A Sz a : Nat} {bs : Array Byte} {v : T} {r : Res}
-    (he : bs = Enc.encode v) (ha : (A + p.off.toNat) % a = 0)
-    (h : up (bytesAt p A Sz .stack bs) r) : up (pts p a v) r := by
-  subst he
-  exact up_pts_of_region (LawfulEnc.size_encode v) (LawfulEnc.decode_encode v) ⟨⟨A, Sz, .stack, ha, by decide, h.1⟩, h.2⟩
+/-! The stack slots as the fields that the list nodes of `requests` and `fields` name: the slot's bytes cut at the
+fields' offsets (`up_bytesAt_cuts0`). By hand until `fsym` does it (ledger `struct-slot-as-fields`). -/
 
-/-- A write in front of the byte `n` is a write into the first `n` bytes. -/
-theorem writeBytes_extract (bs cs : Array Byte) {o n : Nat} (h : o + cs.size ≤ n) (hn : n ≤ bs.size) :
-    (writeBytes bs o cs).extract 0 n = writeBytes (bs.extract 0 n) o cs := by
-  have h1 : (writeBytes bs o cs).size = bs.size := writeBytes_size _ _ _ (by omega)
-  have h2 : (writeBytes (bs.extract 0 n) o cs).size = n := by
-    rw [writeBytes_size _ _ _ (by simp; omega)]; simp; omega
-  apply Array.ext
-  · simp only [Array.size_extract]; omega
-  · intro i hi hi'
-    simp only [writeBytes_eq, Array.getElem_extract, Array.getElem_append, Array.size_append, Array.size_extract] at *
-    split <;> split <;> first | rfl | omega | skip
-    all_goals (try split) <;> (try split) <;> first | rfl | omega | (congr 1; omega) | skip
-
-/-- **The last field of a struct's bytes**: the bytes in front of it and its value. -/
-theorem last_field {T : Type} [Enc T] [LawfulEnc T] {p : Ptr} {A Sz a o : Nat} {bs : Array Byte} {v : T} {r : Res}
-    (h0 : 0 ≤ p.off) (hs : bs.size = o + Enc.size T) (ha : (A + p.off.toNat + o) % a = 0)
-    (h : up (bytesAt p A Sz .stack (writeBytes bs o (Enc.encode v))) r) :
-    (up (bytesAt p A Sz .stack (bs.extract 0 o)) ⋆ up (pts (p.add o) a v)) r := by
-  have hv := LawfulEnc.size_encode v
-  have h1 : (writeBytes bs o (Enc.encode v)).size = bs.size := writeBytes_size _ _ _ (by omega)
-  have h := up_sep ⟨bytesAt_split h.1 (k := o) (by omega), h.2⟩
-  refine sep_mono (fun r h => ?_) (fun r h => ?_) h
-  · have e := extract_writeBytes_disjoint bs o (Enc.encode v) 0 o (by omega) (by omega) (by omega)
-    rw [Nat.zero_add] at e
-    exact e ▸ h
-  · have e := extract_writeBytes bs o (Enc.encode v) (by omega)
-    rw [hv, ← hs, ← h1] at e
-    exact pts_of_encode e (by simp only [Ptr.add]; rw [← ha]; congr 1; omega) h
-
+/-- A `Field`'s slot is its two fields. -/
 theorem field_in {s : Ptr} {A : Nat} {q : Option Ptr} {t : Slice} (h0 : s.off = 0) (hA : A % 8 = 0) {r : Res}
     (h : (up (bytesAt s A 24 .stack (writeBytes (writeBytes (Array.replicate 24 .undef) 0 (Enc.encode q)) (Int.toNat 8) (Enc.encode t)))) r) :
       (up (pts s 8 q) ⋆ up (pts (s.add 8) 8 t)) r := by
   have hq : (Enc.encode q).size = 8 := LawfulEnc.size_encode q
-  refine sep_mono_left (fun r h => ?_) (last_field (o := 8) (by omega)
-    (by rw [writeBytes_size _ _ _ (by simp; omega)]; simp; rfl) (by omega) h)
-  rw [writeBytes_extract _ _ (by omega) (by simp)] at h
-  exact pts_of_encode (by simp [writeBytes_eq, hq]) (by omega) h
+  have ht : (Enc.encode t).size = 16 := LawfulEnc.size_encode t
+  have e8 : Int.toNat 8 = 8 := rfl
+  have z0 : (Array.replicate 24 Byte.undef).size = 24 := Array.size_replicate ..
+  have z1 := writeBytes_size (Array.replicate 24 .undef) 0 (Enc.encode q) (by omega)
+  have z2 := writeBytes_size (writeBytes (Array.replicate 24 .undef) 0 (Enc.encode q)) (Int.toNat 8) (Enc.encode t) (by omega)
+  have x0 := extract_writeBytes_disjoint _ (Int.toNat 8) (Enc.encode t) 0 (Enc.encode q).size (by omega) (by omega) (by omega)
+    |>.trans (extract_writeBytes (Array.replicate 24 .undef) 0 (Enc.encode q) (by omega))
+  have x1 := extract_writeBytes (writeBytes (Array.replicate 24 .undef) 0 (Enc.encode q)) (Int.toNat 8) (Enc.encode t) (by omega)
+  have h := up_bytesAt_cuts0 (l := [8]) h (by simp only [Cuts]; omega)
+  rw [z2, z1, z0] at h
+  rw [hq, Nat.zero_add] at x0
+  have e0 : s.add ((0 : Nat) : Int) = s := by simp [Ptr.add]
+  rw [ht, e8] at x1
+  refine sep_mono (fun r h => ?_) (fun r h => ?_) h
+  · exact up_pts_of_region hq (LawfulEnc.decode_encode q)
+      ⟨⟨A, 24, .stack, by omega, by decide, x0 ▸ e0 ▸ h.1⟩, h.2⟩
+  · exact up_pts_of_region ht (LawfulEnc.decode_encode t)
+      ⟨⟨A, 24, .stack, by simp only [Ptr.add]; omega, by decide, x1 ▸ h.1⟩, h.2⟩
 
+/-- A `Request`'s slot is its three fields. -/
 theorem req_in {s : Ptr} {A : Nat} {q hd : Option Ptr} {v : Option (BitVec 64)} (h0 : s.off = 0) (hA : A % 8 = 0) {r : Res}
     (h : (up (bytesAt s A 32 .stack (writeBytes (writeBytes (writeBytes (Array.replicate 32 .undef) 0 (Enc.encode q)) (Int.toNat 8) (Enc.encode hd))
     (Int.toNat 16) (Enc.encode v)))) r) :
       (up (pts s 8 q) ⋆ (up (pts (s.add 8) 8 hd) ⋆ up (pts (s.add 16) 8 v))) r := by
   have hq : (Enc.encode q).size = 8 := LawfulEnc.size_encode q
-  have hd' : (Enc.encode hd).size = 8 := LawfulEnc.size_encode hd
+  have hh : (Enc.encode hd).size = 8 := LawfulEnc.size_encode hd
+  have hv : (Enc.encode v).size = 16 := LawfulEnc.size_encode v
   have e8 : Int.toNat 8 = 8 := rfl
-  have e1 : (writeBytes (Array.replicate 32 .undef) 0 (Enc.encode q)).size = 32 := by
-    rw [writeBytes_size _ _ _ (by simp; omega)]; simp
-  refine sep_assoc (sep_mono_left (fun r h => ?_) (last_field (o := 16) (by omega)
-    (by rw [writeBytes_size _ _ _ (by omega), e1]; rfl) (by omega) h))
-  rw [writeBytes_extract _ _ (by omega) (by omega), writeBytes_extract _ _ (by omega) (by simp)] at h
-  refine sep_mono_left (fun r h => ?_) (last_field (o := 8) (by omega)
-    (by rw [writeBytes_size _ _ _ (by simp; omega)]; simp; rfl) (by omega) h)
-  rw [writeBytes_extract _ _ (by omega) (by simp)] at h
-  exact pts_of_encode (by simp [writeBytes_eq, hq]) (by omega) h
+  have e16 : Int.toNat 16 = 16 := rfl
+  have z0 : (Array.replicate 32 Byte.undef).size = 32 := Array.size_replicate ..
+  have z1 := writeBytes_size (Array.replicate 32 .undef) 0 (Enc.encode q) (by omega)
+  have z2 := writeBytes_size (writeBytes (Array.replicate 32 .undef) 0 (Enc.encode q)) (Int.toNat 8) (Enc.encode hd) (by omega)
+  have z3 := writeBytes_size (writeBytes (writeBytes (Array.replicate 32 .undef) 0 (Enc.encode q)) (Int.toNat 8) (Enc.encode hd))
+    (Int.toNat 16) (Enc.encode v) (by omega)
+  have x0 := extract_writeBytes_disjoint _ (Int.toNat 16) (Enc.encode v) 0 (Enc.encode q).size (by omega) (by omega) (by omega)
+    |>.trans (extract_writeBytes_disjoint _ (Int.toNat 8) (Enc.encode hd) 0 (Enc.encode q).size (by omega) (by omega) (by omega))
+    |>.trans (extract_writeBytes (Array.replicate 32 .undef) 0 (Enc.encode q) (by omega))
+  have x1 := extract_writeBytes_disjoint _ (Int.toNat 16) (Enc.encode v) (Int.toNat 8) (Enc.encode hd).size (by omega) (by omega) (by omega)
+    |>.trans (extract_writeBytes (writeBytes (Array.replicate 32 .undef) 0 (Enc.encode q)) (Int.toNat 8) (Enc.encode hd) (by omega))
+  have x2 := extract_writeBytes (writeBytes (writeBytes (Array.replicate 32 .undef) 0 (Enc.encode q)) (Int.toNat 8) (Enc.encode hd))
+    (Int.toNat 16) (Enc.encode v) (by omega)
+  have h := up_bytesAt_cuts0 (l := [8, 16]) h (by simp only [Cuts]; omega)
+  rw [z3, z2, z1, z0] at h
+  rw [hq, Nat.zero_add] at x0
+  have e0 : s.add ((0 : Nat) : Int) = s := by simp [Ptr.add]
+  rw [hh, e8] at x1
+  rw [hv, e16] at x2
+  refine sep_mono (fun r h => ?_) (fun _ => sep_mono (fun r h => ?_) (fun r h => ?_)) h
+  · exact up_pts_of_region hq (LawfulEnc.decode_encode q)
+      ⟨⟨A, 32, .stack, by omega, by decide, x0 ▸ e0 ▸ h.1⟩, h.2⟩
+  · exact up_pts_of_region hh (LawfulEnc.decode_encode hd)
+      ⟨⟨A, 32, .stack, by simp only [Ptr.add]; omega, by decide, x1 ▸ h.1⟩, h.2⟩
+  · exact up_pts_of_region hv (LawfulEnc.decode_encode v)
+      ⟨⟨A, 32, .stack, by simp only [Ptr.add]; omega, by decide, x2 ▸ h.1⟩, h.2⟩
 
+/-- The text's slot is the three fields' bytes. -/
 theorem text_in {s : Ptr} {A : Nat} {v1 v2 v3 : BitVec 8} {r : Res}
     (h : (up (bytesAt s A 3 .stack (writeBytes (Array.replicate 3 .undef) 0 (Enc.encode #v[v1, v2, v3])))) r) :
       (up (regionIn s A 3 .stack 1 (itemsBytes #[v1])) ⋆ (up (regionIn (s.elem 1 1#64) A 3 .stack 1 (itemsBytes #[v2])) ⋆

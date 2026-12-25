@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 267 rows, 45 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 268 rows, 46 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -69,6 +69,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [registry-model-no-stop](#row-registry-model-no-stop) | A call of a registry model that changes the host's state takes no stop in a concurrent function | Coordinator's review of PR #1438 (2026-12-24, soundness) | - | No workaround was built. |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [atomic-word-from-fresh-bytes](#row-atomic-word-from-fresh-bytes) | An owned atomic word from the plain bytes of a new block | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/session.zig` | make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`. |
+| [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
 
 ## Closed rows
 
@@ -3091,3 +3092,16 @@ Request: `aptsE p v` (the arena's list heads, `mem CI ctx u f`) needs cells tagg
 Workaround sites: `tests/roadmap/alloc-arena/session.zig`
 
 Deletion plan: make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`.
+
+<a id="row-struct-slot-as-fields"></a>
+### #struct-slot-as-fields A stack slot's struct bytes handed to a callee that takes the struct's fields
+
+Status: **open**. Requester: M01 (claude/m01-session, 2026-12-25).
+
+Progress: 
+
+Request: A function builds a linked list in its stack slots: each node is a struct written field by field, so the walk holds `bytesAt s A n .stack (writeBytes (writeBytes … (encode a)) 8 (encode b))`. The callee's precondition is a list (`listSeg`) whose node is the fields: `pts s 8 a ⋆ pts (s.add 8) 8 b`. `fsym` has the views of one stored value (`Structs`, `Fields`), but at the call it does not cut a slot's written bytes at the offsets that the callee's `pts` atoms name, and does not fold the nodes into the list from the outermost pointer. Wanted: when a planned precondition asks for `pts (s.add o) a v` and the state has a run of bytes at `s` that covers it, cut the run there (`up_bytesAt_cuts0`) and read the piece's value from the writes; then fold the constructor of a registered list family whose head pointer is known.
+
+Workaround sites: `tests/roadmap/alloc-arena/Session/Two.lean`
+
+Deletion plan: Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`.

@@ -2816,6 +2816,18 @@
     "tests/roadmap/alloc-arena/session.zig"
    ],
    "deletion_plan": "make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`."
+  },
+  {
+   "id": "struct-slot-as-fields",
+   "title": "A stack slot's struct bytes handed to a callee that takes the struct's fields",
+   "status": "open",
+   "requester": "M01 (claude/m01-session, 2026-12-25)",
+   "progress": "",
+   "request": "A function builds a linked list in its stack slots: each node is a struct written field by field, so the walk holds `bytesAt s A n .stack (writeBytes (writeBytes … (encode a)) 8 (encode b))`. The callee's precondition is a list (`listSeg`) whose node is the fields: `pts s 8 a ⋆ pts (s.add 8) 8 b`. `fsym` has the views of one stored value (`Structs`, `Fields`), but at the call it does not cut a slot's written bytes at the offsets that the callee's `pts` atoms name, and does not fold the nodes into the list from the outermost pointer. Wanted: when a planned precondition asks for `pts (s.add o) a v` and the state has a run of bytes at `s` that covers it, cut the run there (`up_bytesAt_cuts0`) and read the piece's value from the writes; then fold the constructor of a registered list family whose head pointer is known.",
+   "workaround_sites": [
+    "tests/roadmap/alloc-arena/Session/Two.lean"
+   ],
+   "deletion_plan": "Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`."
   }
  ],
  "mechanisms": [
