@@ -23,32 +23,43 @@ parallel_lean=(python3 -B scripts/par.py --mem-mib 2560 -- "${lean_cmd[@]}")
 "${parallel_lean[@]}" -R "$work" -o "{}/Gen.olean" "{}/Gen.lean" ::: "$work"/Env*/
 # The lemmas shared by the proofs of every version.
 "${lean_cmd[@]}" -R "$here" -o "$work/EnvStdIo.olean" "$here/EnvStdIo.lean"
-# `fs.File.writeAll`/`readAll`/`close` of Zig 0.14.1 and 0.15.2 on x86_64- and aarch64-linux: the contracts
-# of one write and of the close (<NS>/StdWriteSpec.lean), the invariant and the measure of `writeAll` that
-# air2lean-invgen generates from them (<NS>/Inv.lean, P09, docs/invariant-synthesis.md), regenerated and
-# compared byte for byte, and the proofs (FileClose/). The 0.15.2 x86_64-linux contracts and proofs are
-# written, the other three translations' are them with those names. These modules are committed with the
-# translation they import (<NS>/Gen.lean), so scripts/theorem_universe.py audits their theorems with the
-# other fixtures'.
+# The proofs about std's own loops, for every translation that has them: `fs.File.writeAll`/`readAll`/`close` of Zig
+# 0.14.1 and 0.15.2 (FileClose/), and `posix.read`/`Io.Threaded.closeFd` of 0.16.0 and 0.17.1 (ReadClose/), on x86_64-
+# and aarch64-linux. <NS>/PosixSpec.lean states what `posix.write` and `posix.read` promise, and air2lean-invgen generates
+# the invariants of their loops from it (<NS>/PosixInv.lean); <NS>/StdWriteSpec.lean has the contracts of one write and of
+# the close, and `writeAll`'s invariant and measure are generated from them (<NS>/Inv.lean; P09,
+# docs/invariant-synthesis.md). The generated files are regenerated and compared byte for byte. The 0.15.2 and the 0.17.1
+# x86_64-linux files are written, the other translations' are them with those names. All are committed with the
+# translation they import (<NS>/Gen.lean), so scripts/theorem_universe.py audits their theorems with the other fixtures'.
 for ns in EnvStd14 EnvStdA64v15 EnvStdA64v14; do
-  for written in EnvStd15/StdWriteSpec FileClose/EnvStd15; do
+  for written in EnvStd15/PosixSpec EnvStd15/StdWriteSpec FileClose/EnvStd15; do
     python3 -B scripts/fixtures.py instance "$here/$written.lean" --subst "EnvStd15=$ns"
   done
 done
-AIR2LEAN_TRANSLATOR=${AIR2LEAN_TRANSLATOR:-"$repo/.lake/build/bin/air2lean"} \
-  python3 -B scripts/invgen.py check --offline "$here"/EnvStd{14,15,A64v14,A64v15}/Inv.lean
-mkdir -p "$work/FileClose"
-for module in {}/StdWriteSpec {}/Inv FileClose/{}; do
-  "${parallel_lean[@]}" -R "$here" -o "$work/$module.olean" "$here/$module.lean" \
-    ::: EnvStd14 EnvStd15 EnvStdA64v14 EnvStdA64v15
-done
-# `posix.read`/`Io.Threaded.closeFd` (ReadClose/): the 0.17.1 x86_64-linux proofs are written, the
-# other version's and target's are them with those names.
 for ns in EnvStd16 EnvStdA64v16; do
-  python3 -B scripts/fixtures.py instance "$here/ReadClose/EnvStd17.lean" --subst "EnvStd17=$ns" \
+  python3 -B scripts/fixtures.py instance "$here/EnvStd17/PosixSpec.lean" --subst "EnvStd17=$ns" \
     --rename os_linux_errno__anon_e364564323c2=os_linux_errno
 done
-python3 -B scripts/fixtures.py instance "$here/ReadClose/EnvStd17.lean" --subst EnvStd17=EnvStdA64v17
+python3 -B scripts/fixtures.py instance "$here/EnvStd17/PosixSpec.lean" --subst EnvStd17=EnvStdA64v17
+for ns in EnvStd16 EnvStdA64v16 EnvStdA64v17; do
+  python3 -B scripts/fixtures.py instance "$here/ReadClose/EnvStd17.lean" --subst "EnvStd17=$ns"
+done
+file=(EnvStd14 EnvStd15 EnvStdA64v14 EnvStdA64v15)
+read=(EnvStd16 EnvStd17 EnvStdA64v16 EnvStdA64v17)
+AIR2LEAN_TRANSLATOR=${AIR2LEAN_TRANSLATOR:-"$repo/.lake/build/bin/air2lean"} \
+  python3 -B scripts/invgen.py check --offline "$here"/EnvStd*/PosixInv.lean "$here"/EnvStd*/Inv.lean
+mkdir -p "$work/FileClose" "$work/ReadClose"
+build() {  # MODULE... ::: NAMESPACE...: the modules in turn, each for every namespace at once
+  local modules=()
+  while [ "$1" != ::: ]; do modules+=("$1"); shift; done
+  shift
+  for module in "${modules[@]}"; do
+    "${parallel_lean[@]}" -R "$here" -o "$work/$module.olean" "$here/$module.lean" ::: "$@"
+  done
+}
+build {}/PosixSpec {}/PosixInv ::: "${file[@]}" "${read[@]}"
+build {}/StdWriteSpec {}/Inv FileClose/{} ::: "${file[@]}"
+build ReadClose/{} ::: "${read[@]}"
 # The `Io.Writer` client for every writer of the drain/flush contract: the same way.
 python3 -B scripts/fixtures.py instance "$here/Writer/EnvWriter17.lean" --subst EnvWriter17=EnvWriter16
 # The slot `fileClose` of `Io.Threaded`, in a program with one thread (EnvThr*) and in a concurrent
@@ -64,7 +75,7 @@ for thr in "EnvThr16 --rename os_linux_errno__anon_e364564323c2=os_linux_errno" 
     --subst "EnvThrConc17=${ns/Thr/ThrConc}" $rename
 done
 # Compiled and audited (axioms, sorry, kernel replay), not only elaborated: they are indexed (F2).
-for proofs in ReadClose/EnvStd{17,16,A64v17,A64v16} Writer/EnvWriter{17,16} \
+for proofs in Writer/EnvWriter{17,16} \
     ThrFile/EnvThr{17,16,A64v17,A64v16} ThrFile/EnvThrConc{17,16,A64v17,A64v16}; do
   python3 -B scripts/theorem_universe.py gate "$here/$proofs.lean" --root "$here" \
     --lean-path "$work" --output-dir "$work/universe/$proofs"

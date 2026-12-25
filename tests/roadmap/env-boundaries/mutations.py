@@ -33,15 +33,16 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 CLIENT = HERE / "WriteAll.lean"
 # The translations of `std_io15.zig`, whose `writeAll` has a generated invariant.
 FILE = ("EnvStd14", "EnvStd15", "EnvStdA64v14", "EnvStdA64v15")
-GEN = {**{ns: HERE / ns / "Gen.lean" for ns in FILE},
-       **{ns: HERE / f"expected/{ns}.lean"
-          for ns in ("EnvStd16", "EnvStd17", "EnvStdA64v16", "EnvStdA64v17", "EnvWriter16",
-                     "EnvWriter17", "EnvThr17", "EnvThrConc17")}}
-# The modules about each mutated translation, in import order (EnvStd16's and EnvWriter16's proofs are
-# the 0.17.1 ones renamed). A file client has the contracts of one write and of the close, the generated
-# invariant and the proofs.
-PROOFS = {**{ns: (f"{ns}/StdWriteSpec.lean", f"{ns}/Inv.lean", f"FileClose/{ns}.lean") for ns in FILE},
-          **{ns: (f"ReadClose/{ns}.lean",) for ns in ("EnvStd17", "EnvStdA64v16", "EnvStdA64v17")},
+# Those of `std_io16.zig`, whose `posix.read` has one.
+READ = ("EnvStd16", "EnvStd17", "EnvStdA64v16", "EnvStdA64v17")
+GEN = {**{ns: HERE / ns / "Gen.lean" for ns in FILE + READ},
+       **{ns: HERE / f"expected/{ns}.lean" for ns in ("EnvWriter16", "EnvWriter17", "EnvThr17", "EnvThrConc17")}}
+# The modules about each mutated translation, in import order (EnvWriter16's proofs are the 0.17.1 ones
+# renamed). The statements of `posix.write` and `posix.read`, their loops' generated invariants, and the proofs; a
+# file client also has the contracts of one write and of the close, and `writeAll`'s generated invariant.
+PROOFS = {**{ns: (f"{ns}/PosixSpec.lean", f"{ns}/PosixInv.lean", f"{ns}/StdWriteSpec.lean", f"{ns}/Inv.lean",
+                  f"FileClose/{ns}.lean") for ns in FILE},
+          **{ns: (f"{ns}/PosixSpec.lean", f"{ns}/PosixInv.lean", f"ReadClose/{ns}.lean") for ns in READ},
           "EnvWriter17": ("Writer/EnvWriter17.lean",),
           "EnvThr17": ("ThrFile/EnvThr17.lean",),
           "EnvThrConc17": ("ThrFile/EnvThrConc17.lean",)}
@@ -97,7 +98,7 @@ STD_MUTANTS = {
     "write-nospace-renamed-014": ("EnvStd14", [
         ("pure (.ret (.error \"NoSpaceLeft\" : Except Zig.ErrName (BitVec 64)))",
          "pure (.ret (.error \"DiskQuota\" : Except Zig.ErrName (BitVec 64)))"),
-    ], ["fs_File_write_spec"]),
+    ], ["posix_write_spec"]),
     # `writeAll` advances by one byte instead of the bytes the write reported.
     "write-all-advances-one-byte": ("EnvStd15", [
         ("let i38 ← Zig.add false i13 v34", "let i38 ← Zig.add false i13 (1 : BitVec 64)"),
@@ -134,7 +135,7 @@ STD_MUTANTS = {
     "read-wouldblock-renamed": ("EnvStd17", [
         ("pure (.ret (.error \"WouldBlock\" : Except Zig.ErrName (BitVec 64)))",
          "pure (.ret (.error \"Unexpected\" : Except Zig.ErrName (BitVec 64)))"),
-    ], ["readClose_exact"]),
+    ], ["posix_read_spec"]),
     # `Io.Writer.flush` calls the vtable's `drain` entry (offset 0) instead of `flush` (16).
     "writer-flush-wrong-entry": ("EnvWriter17", [
         ("let i3 ← Zig.callMC (Zig.ptrProject i2 (·.add 16))",

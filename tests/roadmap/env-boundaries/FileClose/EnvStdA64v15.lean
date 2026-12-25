@@ -37,28 +37,6 @@ by a call's result (`readAll`), nor one that repeats a host call only at an answ
 gives (`posix.read` at `EINTR`). So their invariants, measures and exit posts are written here. The host is
 asked for at most `max_count` (`0x7ffff000`) bytes per request. -/
 
-set_option linter.unusedVariables false in
-@[fsym_inv] def _root_.EnvStdA64v15.posix_read.loop9.inv (p0 : BitVec 32) (p1 : Slice) (H : Host)
-    (q : Ptr) (A S : Nat) (K : BlockKind) (cs : Array Byte) (s : posix_readLocals) : FAssn :=
-  (hostOwn H ⋆ up (bytesAt q A S K cs)) ⋆ plain
-
-set_option linter.unusedVariables false in
-@[fsym_inv] def _root_.EnvStdA64v15.posix_read.loop9.meas (s : posix_readLocals) : Nat := 0
-
-/-- One read of at most `c` bytes; the result is the answer's (`v`, by its case). -/
-@[fsym_inv] def _root_.EnvStdA64v15.posix_read.loop9.post (p0 : BitVec 32) (p1 : Slice) (H : Host)
-    (q : Ptr) (A S : Nat) (K : BlockKind) (cs : Array Byte)
-    (r : posix_readExit × posix_readLocals) : FAssn :=
-  FAssn.ex fun c : Nat => FAssn.ex fun v : Except ErrName (BitVec 64) =>
-    ⟪c = min 0x7ffff000 p1.len.toNat ∧ r.1 = .ret v ∧
-      (match v with
-       | .ok x => ∃ bytes, (H.afterRead p0.toNat c).1 = .ok bytes ∧ bytes.length = x.toNat ∧
-           x.toNat ≤ c
-       | .error en => ∃ e, (H.afterRead p0.toNat c).1 = .error e ∧ en = readErrName e)⟫ ⋆
-      ((hostOwn (H.afterRead p0.toNat c).2 ⋆ up (bytesAt q A S K
-        (writeBytes cs (p1.ptr.off - q.off).toNat
-          (received (readGot (H.afterRead p0.toNat c).1))))) ⋆ plain)
-
 /-- The first `index` bytes were received and stored. -/
 @[fsym_inv] def _root_.EnvStdA64v15.fs_File_readAll.loop5.inv (p0 : fs_File) (p1 : Slice)
     (H0 : Host) (errs : List IoError) (q : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte)
@@ -190,15 +168,13 @@ theorem readAllClose_exact {H : Host} {errs : List IoError} (hC : Contract H.ops
                Got H H1 h bs cs i [.failed h e])⟫ ⋆
         (hostOwn (H1.afterClose h) ⋆ up (bytesAt q A S K cs) ⋆ plain)) := by
   obtain rfl := handle_eq hfd
-  fsym [FTotalTriple.errno_ok_step errno_ok, FTotalTriple.errno_err_step errno_err]
+  fsym [posix_read_spec fd]
   all_goals first
     | exact Got.refl _ _ (by simp)
-    | exact ⟨_, by assumption, by rfl⟩
-    | exact received_count (by assumption) (by assumption) (by assumption)
     | exact isOpen_afterRead (errs := errs) (by assumption) (by assumption)
-    | exact (size_afterRead (by assumption) (by omega)).trans (by assumption)
+    | exact (size_afterRead (by assumption) (by assumption) (by omega)).trans (by assumption)
     | exact Got.step (errs := errs) (by assumption) (by assumption) (by assumption)
-        (by assumption) (by bv_omega) (by omega) (by omega) (by omega)
+        (by assumption) (by assumption) (by bv_omega) (by omega) (by omega) (by omega)
     | exact Got.failPost (errs := errs) (by assumption) (by assumption) (by assumption)
         (by assumption) (by omega) (toNat_lt_of_bne (by assumption) (by assumption))
     | exact Or.inr ⟨toNat_lt_of_bne (by assumption) (by assumption),

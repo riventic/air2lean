@@ -3004,17 +3004,29 @@
   },
   {
    "id": "p09-host-call-loops",
-   "title": "No generator family covers a loop that fills a buffer by a call's result, nor a loop that repeats a host call only at an answer that the host's model never gives",
+   "title": "No generator family covers a loop that fills a buffer by a call's result",
    "status": "open",
    "requester": "E03 WP7 (branch claude/e03-io-instances, 2026-12-25)",
-   "progress": "Open. `air2lean-invgen` was asked over `EnvStd15.Gen` (tests/roadmap/env-boundaries, `std_io15.zig` of Zig 0.15.2) with these specifications. (A) `fs_File_readAll.loop5` (`while (index != buffer.len) { amt = read(buffer[index..]); if (amt == 0) break; index += amt; }`), with the contract `FTotalTriple (openHost errs f.handle.toNat H ⋆ up (bytesAt s.ptr A S K (bytes.map wbyte).toArray) ⋆ plain) (fs_File_read f s) (fun r => plain ⋆ ex fun H' => ex fun got => ⟪got.length = bytes.length ∧ AtMost r bytes.length⟫ ⋆ openHost errs f.handle.toNat H' ⋆ up (bytesAt s.ptr A S K (got.map wbyte).toArray))`: \"the contract returns `got`, which is no new value of what it takes\"; with the bytes as one array `bs`, returned as `cs`: \"the contract does not state the offered items as one list\". The offer family wants the offered items back unchanged. (B) `posix_write.loop9` (`while (true)` around the system call and a switch on its error, which goes round again only at `EINTR`), with the function's statement as the contract (the retry family): \"the statement is of total correctness: a loop that tries again has no measure\". `posix_read.loop9` with a statement of partial correctness, for a nonempty buffer: the family takes the statement's precondition as the invariant, and its walk stops after the call of `Env.Linux.read`, at the switch on `posix.errno` (the proofs give `fsym` the module's rules `errno_ok` and `errno_err` there; the generator has no way to take them).",
-   "request": "(A) A fill family next to the offer family: the call is offered the rest of an owned buffer and returns it with the first `r` items replaced. The invariant is the contract's postcondition at the index: the items before the index are the received ones, the rest is the buffer at the loop's entry, and the facts of the calls compose (`Got.step` of EnvStdIo.lean is that step for one read). The measure is `len - index`. The exits are the full buffer, a call that returned 0 before that (end of file), and the call's error. (B) The retry family for a statement of total correctness, when the walk shows that no path of an iteration repeats: measure 0, invariant the precondition, exit post the postcondition at the value returned; and rules of the specification module that the generator's walk uses (such as `errno_ok`, `errno_err`).",
+   "progress": "Open: (A). (B) is DONE (claude/p09-host-loops): the retry family takes a statement of total correctness, with the measure `0`, when its walk shows that no iteration repeats; its walks use the `@[fsym]` rules of the specification module (`errno_ok_step`, `errno_err_step` in `<NS>/PosixSpec.lean`). The loops of `posix.write` and `posix.read` are generated in all eight translations (`<NS>/PosixInv.lean`). For (A), `air2lean-invgen` was asked over `EnvStd15.Gen` (tests/roadmap/env-boundaries, `std_io15.zig` of Zig 0.15.2) with these specifications. (A) `fs_File_readAll.loop5` (`while (index != buffer.len) { amt = read(buffer[index..]); if (amt == 0) break; index += amt; }`), with the contract `FTotalTriple (openHost errs f.handle.toNat H ⋆ up (bytesAt s.ptr A S K (bytes.map wbyte).toArray) ⋆ plain) (fs_File_read f s) (fun r => plain ⋆ ex fun H' => ex fun got => ⟪got.length = bytes.length ∧ AtMost r bytes.length⟫ ⋆ openHost errs f.handle.toNat H' ⋆ up (bytesAt s.ptr A S K (got.map wbyte).toArray))`: \"the contract returns `got`, which is no new value of what it takes\"; with the bytes as one array `bs`, returned as `cs`: \"the contract does not state the offered items as one list\". The offer family wants the offered items back unchanged.",
+   "request": "A fill family next to the offer family: the call is offered the rest of an owned buffer and returns it with the first `r` items replaced. The invariant is the contract's postcondition at the index: the items before the index are the received ones, the rest is the buffer at the loop's entry, and the facts of the calls compose (`Got.step` of EnvStdIo.lean is that step for one read). The measure is `len - index`. The exits are the full buffer, a call that returned 0 before that (end of file), and the call's error.",
+   "workaround_sites": [
+    "tests/roadmap/env-boundaries/FileClose/EnvStd15.lean"
+   ],
+   "deletion_plan": "Delete the hand-written `@[fsym_inv]` definitions `fs_File_readAll.loop5.*` (FileClose/), generate them into each translation's `Inv.lean` (scripts/invgen.py), and re-instance the other translations' files (`scripts/fixtures.py instance`)."
+  },
+  {
+   "id": "hint-folded-statement",
+   "title": "A rule given to `fsym` whose type is a folded statement is not read",
+   "status": "open",
+   "requester": "P09 (claude/p09-host-loops, 2026-12-25)",
+   "progress": "Open. Checked with `ReadStmt` as a `def` and as an `abbrev`; the rule as `fun fd => posix_read_spec fd`, or with one argument given, is used.",
+   "request": "**`fsym [r]` does not use `r : Stmt` where `Stmt : Prop` is a definition of `∀ xs, … → FTotalTriple P c Q`** (the statements that `air2lean-invgen` reads, `--contract`): the call of `c`'s function is walked through its body instead, without a message that `r` was not read. `@[fsym]` reads such a type (`isStepConcl` unfolds the conclusion). Reproducer: `theorem posix_read_spec : ReadStmt` (tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean) and `fsym [posix_read_spec]` in `readClose_exact`. Either the hint's type is unfolded to its binders, or a hint that states no rule is an error.",
    "workaround_sites": [
     "tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean",
     "tests/roadmap/env-boundaries/FileClose/EnvStd15.lean",
     "tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean"
    ],
-   "deletion_plan": "Delete the hand-written `@[fsym_inv]` definitions `posix_write.loop9.*` (StdWriteSpec.lean), `posix_read.loop9.*` and `fs_File_readAll.loop5.*` (FileClose/) and `posix_read.loop13.*` (ReadClose/), generate them into each translation's `Inv.lean` (scripts/invgen.py), and re-instance the other translations' files (`scripts/fixtures.py instance`)."
+   "deletion_plan": "`fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]` become `fsym [posix_read_spec]` and `fsym [posix_write_spec]`."
   },
   {
    "id": "state-if-under-ex",
