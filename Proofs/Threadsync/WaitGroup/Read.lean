@@ -96,9 +96,9 @@ theorem tally_val {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.siz
     (hu : U Lo G rX m) (h6 : 6 ≤ (G 0).2.ph.rank) (hm : (G 0).1.ph = .out) {blk : Block}
     (hb : m.blocks[StructSite.b]? = some blk) :
     ∃ v : μT, Enc.decode (blk.bytes.extract 0 (0 + Enc.size μT)) = pure v ∧ nOf v = 2 := by
-  obtain ⟨a, ha⟩ := hu.wg.val
+  obtain ⟨a, ha⟩ : ∃ v, WG.Holds m v := hu.wg.val
   rw [Word.holds_bytes (W := WG) hb] at ha
-  obtain ⟨b, hb'⟩ := hu.ev.val
+  obtain ⟨b, hb'⟩ : ∃ v, EV.Holds m v := hu.ev.val
   rw [Word.holds_bytes (W := EV) hb] at hb'
   obtain ⟨w, -, hw, hz⟩ := hL.w.word
   -- the lock is free, so its word is the integer `0`
