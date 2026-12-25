@@ -10572,7 +10572,9 @@ def atomKey? (v : PathView) (a : Expr) : MetaM (Option Expr) :=
 /-- The atoms of `w` in the order of `v`'s, each with the one it is joined with: of the same head and
 address, with the most equal arguments. `none` if an atom of either has no partner. -/
 def matchAtoms (outer : LocalContext) (v w : PathView) : MetaM (Option (Array Expr)) := do
-  unless v.ats.size == w.ats.size do return none
+  unless v.ats.size == w.ats.size do
+    noPartner (v.ats.filter (!w.ats.contains ·)) (w.ats.filter (!v.ats.contains ·))
+    return none
   let mut left := w.ats
   let mut out := #[]
   for a in v.ats do
@@ -10597,10 +10599,19 @@ def matchAtoms (outer : LocalContext) (v w : PathView) : MetaM (Option (Array Ex
       unless ok do continue
       let eqs := (ca.getAppArgs.zip cb.getAppArgs).foldl (fun n (x, y) => if x == y then n + 1 else n) 0
       if best.all (·.2 < eqs) then best := some (j, eqs)
-    let some (j, _) := best | return none
+    let some (j, _) := best |
+      noPartner #[a] left
+      return none
     out := out.set! i left[j]!
     left := left.eraseIdx! j
   return some out
+where
+  /-- The trace of atoms `as` of `v` and `bs` of `w` that keep the paths apart. -/
+  noPartner (as bs : Array Expr) : MetaM Unit := do
+    unless ← isTracingEnabledFor `fsym.join do return
+    let as ← withLCtx v.lctx v.insts <| addMessageContext m!"{as}"
+    let bs ← withLCtx w.lctx w.insts <| addMessageContext m!"{bs}"
+    trace[fsym.join] "join: atoms without a partner:{indentD as}\nand:{indentD bs}"
 
 /-- `∃ x, body` over the local `d` of the context. -/
 def mkExistsLocal (d : LocalDecl) (body : Expr) : MetaM Expr := do
