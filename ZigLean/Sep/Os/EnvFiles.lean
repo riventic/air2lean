@@ -35,7 +35,7 @@ def fileStep (h : Handle) (l : FileLog) : Event → FileLog
   | .wrote h' b => if h' = h then { l with wrote := l.wrote ++ b } else l
   | .received h' b => if h' = h then { l with read := l.read ++ b } else l
   | .closed h' => if h' = h then {} else l
-  | .failed _ _ => l
+  | .failed _ _ | .called _ => l
 
 /-- What the events `evs` record for the handle `h` since it was last closed. -/
 def fileLog (h : Handle) (evs : List Event) : FileLog := evs.foldl (fileStep h) {}

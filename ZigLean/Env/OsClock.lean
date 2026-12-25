@@ -33,6 +33,7 @@ def Ops.withOsClock {σ : Type} (ops : Ops σ) (env : Os.Env) : Ops (σ × Nat) 
   read s h max := ((ops.read s.1 h max).1, ((ops.read s.1 h max).2, s.2))
   write s h buf := ((ops.write s.1 h buf).1, ((ops.write s.1 h buf).2, s.2))
   close s h := (ops.close s.1 h, s.2)
+  call s c := ((ops.call s.1 c).1, ((ops.call s.1 c).2, s.2))
 
 /-- **OSK-01's read is ENV-02's clock read** of `withOsClock` at the memory's read count: the
 same value, and the count the read leaves is the next state's. -/

@@ -24,6 +24,14 @@ inductive IoError where
   | connectionReset
   deriving DecidableEq, Repr
 
+/-- One call of a function that the host supplies when it instantiates the program (a host import of
+a wasm module): its name, its scalar arguments and the bytes that it reads. -/
+structure ImportCall where
+  name : String
+  args : List Nat := []
+  bytes : List UInt8 := []
+  deriving DecidableEq, Repr
+
 /-- Environment operations. Results depend only on the supplied state, which is arbitrary.
 `clock s k` reads the clock `k` (nanoseconds; OSK-01's clocks) and is an operation like the
 others: it returns the next state, so two adjacent reads may differ (premise ENV-02). -/
@@ -35,6 +43,9 @@ structure Ops (σ : Type) where
   /-- `.ok n` reports that the first `n` bytes were accepted. -/
   write : σ → Handle → List UInt8 → Except IoError Nat × σ
   close : σ → Handle → σ
+  /-- `true`: the host import returns. `false`: the host ends the activation, so the program that
+  called it takes no further step (a JavaScript host that throws). -/
+  call : σ → ImportCall → Bool × σ
 
 /-- Observable boundary events, in order. -/
 inductive Event where
@@ -43,6 +54,8 @@ inductive Event where
   | closed (h : Handle)
   /-- A read of `h` that returned `bytes` (`[]`: end of input). -/
   | received (h : Handle) (bytes : List UInt8)
+  /-- A call of a host import. -/
+  | called (c : ImportCall)
   deriving DecidableEq, Repr
 
 /-- One environment request, as the replay records it. -/
@@ -52,18 +65,21 @@ inductive Req where
   | close (h : Handle)
   /-- A read of the clock `k`. -/
   | clock (k : Zig.Os.Clock)
+  /-- A call of a host import. -/
+  | call (c : ImportCall)
   deriving DecidableEq, Repr
 
 abbrev Hist := List Req
 
-/-- No handle is open; reads and writes fail with `inputOutput`; every clock reads 0. The
-default host. -/
+/-- No handle is open; reads and writes fail with `inputOutput`; every clock reads 0; a call of a
+host import ends the activation. The default host. -/
 def Ops.closedAll : Ops Hist where
   clock hist _ := (0, hist)
   isOpen _ _ := false
   read hist _ _ := (.error .inputOutput, hist)
   write hist _ _ := (.error .inputOutput, hist)
   close hist _ := hist
+  call hist _ := (false, hist)
 
 /-- The environment installed in `Zig.Mem`: operations, current state, event log. -/
 structure Host where

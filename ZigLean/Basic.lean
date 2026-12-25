@@ -44,7 +44,8 @@ inductive Error where
   /-- A CPU fault of an allowlisted inline-asm instruction (`Air2Lean/AsmAllowlist.lean`'s
   `AsmFault`), e.g. `divl` with a zero divisor (#DE): the process is killed by a signal
   (`SIGFPE`), it is not a Zig panic. A proof of "never throws" shows that the code never runs
-  the instruction on such an input (`Zig.asmTrap`). -/
+  the instruction on such an input (`Zig.asmTrap`). Also the end of a wasm activation by its host:
+  a host import that throws (`ZigLean/Env/Import.lean`), after which the program takes no step. -/
   | trap
   /-- The call stack is exhausted: a frame or a stack block does not fit in the thread's stack
   budget that the environment selected (`Mem.withStack`, `Zig.enterFrame`, `Zig.alloc .stack`,

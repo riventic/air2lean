@@ -20,6 +20,7 @@ namespace Zig.Env
   | .write h bytes => (ops.write s h bytes).2
   | .close h => ops.close s h
   | .clock k => (ops.clock s k).2
+  | .call c => (ops.call s c).2
 
 /-- No monotone clock reads less at `s'` than at `s`. -/
 def Ops.ClockLe {σ : Type} (ops : Ops σ) (s s' : σ) : Prop :=
@@ -119,6 +120,7 @@ def Ops.replay {σ : Type} (ops : Ops σ) (s0 : σ) : Ops Hist where
   read hist h max := ((ops.read (ops.stateAfter s0 hist) h max).1, hist ++ [.read h max])
   write hist h bytes := ((ops.write (ops.stateAfter s0 hist) h bytes).1, hist ++ [.write h bytes])
   close hist h := hist ++ [.close h]
+  call hist c := ((ops.call (ops.stateAfter s0 hist) c).1, hist ++ [.call c])
 
 @[simp] theorem Ops.stateAfter_append {σ : Type} (ops : Ops σ) (s0 : σ) (hist : Hist) (r : Req) :
     ops.stateAfter s0 (hist ++ [r]) = ops.next (ops.stateAfter s0 hist) r := by
