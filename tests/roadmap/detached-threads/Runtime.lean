@@ -60,8 +60,8 @@ inductive Tgt where
   | detach (h : ThreadId)
   /-- Takes the handle `h` and ends. -/
   | drop (h : ThreadId)
-  /-- Yields, then joins `h`. -/
-  | later (h : ThreadId)
+  /-- Spawns a thread that joins `h`, and joins that thread. -/
+  | joinJoiner (h : ThreadId)
   /-- Reads a handle at `p` with the order `o`, and joins it if there is one. -/
   | take (o : AtomicOrder) (p : Ptr)
   /-- Spawns a thread and ends without consuming the handle. -/
@@ -99,7 +99,7 @@ def dispatch : Tgt → ConcM Tgt Unit
   | .write p => mem (store 4 p (5 : BitVec 32))
   | .join h => join h
   | .detach h => detach h
-  | .later h => do yield; join h
+  | .joinJoiner h => do join (← spawn (.join h))
   | .take o p => do
     let v : BitVec 64 ← mem (atomicLoadAt 0 o 8 p)
     if v = 0 then pure () else join v.toNat
@@ -148,6 +148,11 @@ where
   next (go : List Nat → List Out) (cs : List Nat) : List Nat → List Out
     | [] => []
     | k :: ks => (List.range (k - 1)).flatMap (fun c => go (cs ++ [c + 1])) ++ next go (cs ++ [0]) ks
+
+/-- The outcomes of the schedules of `main` are exactly `rs`. -/
+def exactly (rs : List Out) (main : ConcM Tgt Nat) : Bool :=
+  let l := explore main 12 []
+  l.all rs.contains && rs.all l.contains
 
 /-- Each schedule of `main` has the outcome `r`. -/
 def every (r : Out) (main : ConcM Tgt Nat) : Bool := (explore main 12 []).all (· == r)
@@ -270,6 +275,22 @@ def joinAndDetach : ConcM Tgt Nat := do
 
 theorem join_and_detach_illegal : every .illegal joinAndDetach = true := by decide +kernel
 
+/-- `main` detaches the thread that the detached thread `B` waits to join. -/
+def detachWhileJoined : ConcM Tgt Nat := do
+  let p ← mem (allocStack 4 4)
+  mem (store 4 p (0 : BitVec 32))
+  let a ← spawn (.sleep p)
+  let b ← spawn (.join a)
+  detach b
+  yield
+  detach a
+  pure 0
+
+/-- The join call consumed the handle, so the detach is refused while `B` waits. (`main` ends right after
+it, so nothing else would report it.) -/
+theorem detach_while_joined_illegal :
+    run [0, 0, 1, 2] detachWhileJoined = .illegal := by decide +kernel
+
 /-- A thread joins itself (its handle reaches it by its number, as from a global): `EDEADLK`. -/
 def selfJoin : ConcM Tgt Nat := do
   let a ← spawn (.join 1)
@@ -279,19 +300,19 @@ def selfJoin : ConcM Tgt Nat := do
 
 theorem self_join_illegal : run [0, 1] selfJoin = .illegal := by decide +kernel
 
-/-- `B` joins the thread that joins `B`: `EDEADLK`. The handle of `C` (thread 2) reaches `B`
-(thread 1) by its number, as from a global. -/
+/-- `B` joins the thread `C` that joins `B`: `EDEADLK`. `B` spawns `C` with its own handle (1), which
+reaches it by its number, as from a global. Both handles are open: the spawns happened before. `main`
+sleeps, so without the check for a circle the run is a deadlock; `main` fails if its wait returns
+spuriously. -/
 def circle : ConcM Tgt Nat := do
-  let b ← spawn (.later 2)
-  let _ ← spawn (.later b)
-  yield; yield; yield; yield
-  pure 0
+  let p ← mem (allocStack 4 4)
+  mem (store 4 p (0 : BitVec 32))
+  let _ ← spawn (.joinJoiner 1)
+  let _ ← ConcM.sync (Tgt := Tgt) (.wait p 0 false)
+  throw .unspecified
 
-/-- The threads 1 and 2 wait for each other while `main` still runs: the next turn of either is
-`.illegal`, not a deadlock. (Every schedule is `.illegal`; the kernel checks two.) -/
-theorem circle_illegal :
-    run [0, 0, 1, 1, 1, 1] circle = .illegal ∧ run [0, 0, 2, 2, 2, 2] circle = .illegal := by
-  decide +kernel
+/-- The threads 1 and 2 wait for each other: the next turn of either is `.illegal`, not a deadlock. -/
+theorem circle_illegal : exactly [.illegal, .other] circle = true := by decide +kernel
 
 /-! ## 4. The spawn happens before the consumer -/
 
@@ -419,11 +440,6 @@ def handGroup (mine u : Use) (st ld : AtomicOrder) : ConcM Tgt Nat := do
   let v : BitVec 64 ← mem (load (BitVec 64) 8 r)
   if v = 0 then use .await g
   pure v.toNat
-
-/-- The outcomes of the schedules of `main` are exactly `rs`. -/
-def exactly (rs : List Out) (main : ConcM Tgt Nat) : Bool :=
-  let l := explore main 12 []
-  l.all rs.contains && rs.all l.contains
 
 /-- Without an edge from the spawn, each schedule in which `B` finds the task is `.illegal`: no schedule
 gives 1. -/

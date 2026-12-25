@@ -27,7 +27,7 @@ after it says `every` or `exactly`:
 |---|---|
 | A thread that the spawn happened before may join or detach | `moved_ok`, `movedDetach_ok`, `hand_over_acq_rel_ok` |
 | A handle passed on without an edge (`monotonic`) is not usable | `hand_over_relaxed_illegal` |
-| A handle is consumed once | `join_twice_illegal`, `join_after_detach_illegal`, `detach_after_join_illegal`, `detach_twice_illegal`, `both_join_illegal`, `both_join_sleeper_illegal`, `join_and_detach_illegal` |
+| A handle is consumed once | `join_twice_illegal`, `join_after_detach_illegal`, `detach_after_join_illegal`, `detach_twice_illegal`, `both_join_illegal`, `both_join_sleeper_illegal`, `join_and_detach_illegal`, `detach_while_joined_illegal` |
 | No thread joins itself, and no circle of threads joins | `self_join_illegal`, `circle_illegal` |
 | `main` may not end with a handle that nobody consumed, whoever spawned the thread, unless a detached thread still runs | `unjoined_illegal`, `child_leak_illegal`, `lost_illegal`; `detached_ok`, `held_by_detached_ok` |
 | A free needs an edge from the joiner of the thread that used the block | `free_unordered_illegal` |

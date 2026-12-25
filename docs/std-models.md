@@ -561,7 +561,7 @@ every schedule that reaches it (`tests/roadmap/detached-threads/Runtime.lean`, Â
 
 | Case | Rejected by |
 |---|---|
-| The spawn of a task did not happen before the await or cancel | The join of that task (`Thread.claim`) |
+| The spawn of a task did not happen before the await or cancel | The join of that task (`Thread.claim`); without that check, the race of the awaiter's plain write of `token` with the spawner's count |
 | A second await or cancel, or a new task, while another thread awaits or cancels | The group's awaiter (`Thread.groupTake`, `groupAdd`), or the race with that thread's plain write of `token` |
 | A use after a whole await or cancel, without an edge from its end | The same race: no handle is left to check |
 

@@ -69,15 +69,16 @@ TAKE = "def groupTake (g : Ptr) : MemM (Array ThreadId) := do\n"
 # name -> (module, edits, theorems of Runtime.lean that must fail).
 MODEL_MUTANTS = {
     # Who may consume a handle (`Thread.handleOpen`): only the spawner, as before C07; anyone; again
-    # after a detach; again while a join waits.
+    # after a detach; again while a join waits. (Without the edge check `await_unordered_illegal` holds:
+    # the plain write at the end of the await races with the spawner's count of the task.)
     "handle-spawner-only": (THREAD, [(f"({OWN} || {COVERED})", f"({OWN})")],
                             ["moved_ok", "movedDetach_ok", "hand_over_acq_rel_ok"]),
     "handle-no-edge": (THREAD, [(f"({OWN} || {COVERED})", f"({OWN} || true)")],
-                       ["hand_over_relaxed_illegal", "await_unordered_illegal"]),
+                       ["hand_over_relaxed_illegal"]),
     "handle-after-detach": (THREAD, [("!rec.joined && rec.joiner.isNone && !m", "rec.joiner.isNone && !m")],
                             ["detach_twice_illegal"]),
     "handle-while-joined": (THREAD, [("!rec.joined && rec.joiner.isNone && !m", "!rec.joined && !m")],
-                            ["both_join_sleeper_illegal"]),
+                            ["detach_while_joined_illegal"]),
     # A circle of joins is not looked for: a deadlock.
     "join-circle": (THREAD, [(" && !joinCycle m caller", "")], ["circle_illegal"]),
     # The end of a block spares the accesses of a thread that the current one spawned and another joined.
