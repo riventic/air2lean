@@ -18,10 +18,13 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 TARGETS = ("wasm32-freestanding", "wasm32-wasi", "x86_64-linux")
-# The AIR directories of pointer_width.zig and reject.zig per exported Zig version (0.16.0 by
-# check.sh --export, the others by exports.json).
+# The AIR directories of pointer_width.zig and reject.zig per exported Zig version
+# (exports.json).
 POINTER_WIDTH = {"0.16.0": "{target}",
                  **{v: "pointer_width/{target}" for v in ("0.17.1", "0.15.2", "0.14.1")}}
+# pointer_width.zig's allocator is an open interface (docs/interfaces.md), as in check.sh.
+OPEN_ALLOCATOR = ("--allocator-model", "translated",
+                  "--model-registry", str(HERE.parent / "interfaces/registry-alloc.json"))
 REJECT = {"0.16.0": "wasm32-reject", "0.17.1": "reject/wasm32-freestanding"}
 
 
@@ -62,24 +65,28 @@ def main():
         wasm = target.startswith("wasm32")
         bits = 32 if wasm else 64
         assert all(d["profile"]["pointer_bits"] == bits for d in docs.values()), (version, target)
-        text = run(binary, docs)
+        text = run(binary, docs, extra=OPEN_ALLOCATOR)
         header = json.loads(text.splitlines()[0].removeprefix("-- air2lean-profile: "))
         assert header["profile"]["zig_version"] == version, (version, target)
         assert header["profile"]["pointer_bits"] == bits
         assert header["profile"]["target_triple"].startswith(target.replace("-linux", "-linux."))
+        # The hand-written allocator is not used: the vtable's entries are the environment's.
+        assert "Zig.Allocator" not in text and "Zig.extCall (Ext.call" in text, (version, target)
         if wasm:
             assert "open scoped Zig.Wasm32" in text
-            for term in ("Zig.Slice32", "Zig.Allocator.allocOf .w32", "Zig.Allocator.freeOf",
+            # The words of `mem0`'s oracle have 64 bits on every profile.
+            text = text.replace("(arbitrary : Array (BitVec 64))", "")
+            for term in ("Zig.Slice32", "(Zig.Slice32) → (mem_Alignment) → (BitVec 32) → Zig.ConcM Tgt",
                          "Zig.ptrAddrOf .w32", "Zig.memsetOf", "Zig.memcpyOf", ".elemOf",
                          "Zig.indexOf", "(4 : BitVec 32)"):
                 assert term in text, (target, term)
-            for term in ("Zig.Slice ", "Zig.Slice)", "BitVec 64", "Zig.Allocator.alloc ", ".elem "):
+            for term in ("Zig.Slice ", "Zig.Slice)", "BitVec 64", ".elem "):
                 assert term not in text, (target, term)
         else:
-            for term in ("Zig.Wasm32", "Zig.Slice32", "allocOf", "freeOf", "elemOf", "indexOf",
+            for term in ("Zig.Wasm32", "Zig.Slice32", "elemOf", "indexOf",
                          "lenOf", "memsetOf", "memmoveOf", "ptrAddrOf"):
                 assert term not in text, (target, term)
-            assert "Zig.Allocator.alloc " in text and "BitVec 64" in text
+            assert "BitVec 64" in text
         checks += 1
 
         # The model's pointer size comes from the profile, not from the exporter: an

@@ -30,7 +30,9 @@ that meets `CAllocSpec`: `create` and `destroy` view the union as its bytes
 (`ZigLean/Sep/Alloc/TryRegion.lean`: a union stored in a region of bytes has its code there, and a
 payload write through one pointer is read through another).
 These casts need the compilation's error numbering (`error-table.air2lean`), and `check.sh`
-requires the translator to reject the same export without it.
+requires the translator to reject the same export without it. `HeapPage.lean` runs `freeOnError` and
+`readDangling` over one allocator that meets the contract, the translated page allocator. The run of
+`readDangling` there is `.illegal`, so no triple of it holds for every allocator.
 
 `try_payloads.zig` repeats the alias and cleanup functions of `../try_pointers.zig` and
 `../try_aliases.zig` for every payload shape, because those are one-byte only (`u8`):
@@ -67,9 +69,10 @@ byte (each rejected by the kernel-checked values). The `errdefer` of `freeOnErro
 | `air/<version>/`, `air-heap/<version>/`, `air-payloads/<version>/`, `air-width/<version>/bits{10,17}/` | Patched-compiler exports of `try_lifetimes.zig` (`air-heap`: the heap functions with the allocator's), `try_payloads.zig` and `try_widths.zig` for 0.14.1, 0.15.2, 0.16.0 and 0.17.1 (x86_64-linux, baseline, ReleaseSafe), declared in `../exports.json` and pinned by `../exports.lock.json` (`scripts/fixture-exports.py`) |
 | `TryLifetimes/<version>/PayloadsGen.lean` | The retained translations of `air-payloads/<version>/`. They are identical apart from the profile header and the namespace |
 | `TryLifetimes/<version>/Payloads.lean` | Written for 0.17.1 and renamed for the older versions, as `Lifetimes.lean`. Total full-state triples (`FTotalTriple`) for every function and payload shape, for both outcomes of the union. Its `main` runs the same functions on concrete memories and compares them with the values that the native tests assert |
-| `TryLifetimes/<version>/Gen.lean` | Their retained translations (`<version>` as a name: `V0_17_1`). They are identical apart from the profile header and the namespace, except that 0.14.1 has one extra `unwrapPayload` read in `danglingPayload` |
-| `TryLifetimes/<version>/Lifetimes.lean` | Written for 0.17.1; the older versions' modules are that one with the version renamed (`scripts/fixtures.py instance ... --write` after an edit). Kernel-checked results of `freeOnError` and `readDangling` (the memory ends with every heap block freed). The thread steps by `fsym`: `readPayload` on a read share and `writePayload` on an owned union, the spawn targets `reader` and `writer`, and a result location (`errunion_payload_ptr_set`, then the payload write) by a thread that owns the union. The every-schedule theorems of the concurrent functions. Then 32 scheduler oracles for each concurrent case: the native results, and `.illegal` for the race |
+| `TryLifetimes/<version>/Gen.lean` | Their retained translations (`<version>` as a name: `V0_17_1`). They are identical apart from the profile header and the namespace, except that 0.14.1 has one extra `unwrapPayload` read in `writer` |
+| `TryLifetimes/<version>/Lifetimes.lean` | Written for 0.17.1; the older versions' modules are that one with the version renamed (`scripts/fixtures.py instance ... --write` after an edit). The thread steps by `fsym`: `readPayload` on a read share and `writePayload` on an owned union, the spawn targets `reader` and `writer`, and a result location (`errunion_payload_ptr_set`, then the payload write) by a thread that owns the union. The every-schedule theorems of the concurrent functions. Then 32 scheduler oracles for each concurrent case: the native results, and `.illegal` for the race |
 | `TryLifetimes/<version>/HeapGen.lean`, `HeapUnion.lean` | The translation of `air-heap/<version>/` and its proofs over every allocator |
+| `TryLifetimes/<version>/HeapPage.lean` | `freeOnError` and `readDangling` run over the translated `std.heap.PageAllocator` (`../../alloc-translated/ListsPage.lean`): the results, with no mapping left live, and `readDangling_unsafe` |
 | `TryLifetimes/<version>/Bits{10,17}Gen.lean`, `Bits{10,17}.lean` | The translations of `air-width/<version>/` and their proofs |
 
 `check.sh --native VERSION` runs the tests of `try_pointers.zig`, `try_aliases.zig` (the alias

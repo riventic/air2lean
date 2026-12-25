@@ -5767,8 +5767,9 @@ def emitExt (structNames : Array (String × String)) (funcs : Array Func) (openT
     let some (f, args, ret) := site | return [placeholder s!"an open function type without a call: {tn}"]
     let some ids := (ModelRegistry.argumentTypeIds (ModelRegistry.valueTypeIndex f.types f.allInsts)
       args).toOption | return [placeholder s!"untyped arguments of an open call: {tn}"]
-    let tys := ids.map fun id => s!"({emitTy structNames f.types f.types[id]!}) → "
-    fields := fields.push s!"  /-- `{tn}` -/\n  call{i} : Zig.Ptr → {String.join tys.toList}Zig.ConcM Tgt ({emitTy structNames f.types f.types[ret]!})"
+    let ty (id : TyId) := emitTy structNames f.types f.types[id]! (ptrBits := 8 * ptrBytesOf f.layouts)
+    let tys := ids.map fun id => s!"({ty id}) → "
+    fields := fields.push s!"  /-- `{tn}` -/\n  call{i} : Zig.Ptr → {String.join tys.toList}Zig.ConcM Tgt ({ty ret})"
     closed := closed.push s!"  call{i} {String.join (List.replicate (ids.size + 1) "_ ")}:= throw .illegal"
   return [String.intercalate "\n" (["/-- The environment's implementations of the open interfaces (`docs/interfaces.md`,",
       "premise EXT-05): `call<i> f args` runs the environment's function at `f`, a pointer that is no",

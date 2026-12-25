@@ -54,8 +54,9 @@ MUTANTS = {
     ], ["at_w32"]),
     # The allocation is requested with one-byte items: the 32-bit size check never fires at 2^30.
     "wasm32-alloc-item-size-one": ("Wasm32", [
-        ("Zig.Allocator.allocOf .w32 p0 4 4 p1", "Zig.Allocator.allocOf .w32 p0 1 4 p1"),
-    ], ["zeros_overflow_w32"]),
+        ("Zig.callRC (math_mul__anon_44faaf286c79 (4 : BitVec 32) p1)",
+         "Zig.callRC (math_mul__anon_44faaf286c79 (1 : BitVec 32) p1)"),
+    ], ["zeros_overflow_w32", "zeros_overflow_returns_w32"]),
     # c_ints.zig (`PointerWidth/CInts/V0_17_1/Proofs.lean`).
     # `c_long` incremented as unsigned: the signed 32-bit overflow point moves.
     "wasm32-c-long-add-unsigned": ("CInts/V0_17_1/Wasm32", [
