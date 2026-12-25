@@ -935,14 +935,14 @@ The specification gives its inputs by `--contract`, told apart by their type: **
 (a definition `params → Ptr → V → Option Ptr → FAssn`), the contracts of the functions that the body calls,
 and **conditions** on the loop's parameters (a definition `params → Prop` whose parameters have the names
 and types of the loop's; the invariant states it, so the client proves it at the loop's entry). Three kinds of
-facts are tried, and stated if the walk of the step proves them:
+facts are candidates, which Houdini pruning drops where the walk of the step does not keep them:
 
 * `Known s.c` for each pointer local: it is null or not `undefined`, so a null test may read it;
 * `s.c = none → s.k = e` for a local `k` that changes only when `c` is set to the node, with `e` the one
   constant that the function assigns to `k` outside of the loop (else the value at the loop's entry);
 * `s.c = none → ys.length = 0`, so at the exit `c` is null only for the empty list.
 
-A fact that does not hold is left out and named in the record (`pruned`). In the arena the last one needs
+A fact that does not hold is left out and named in the record (`pruned`), also from the exit post (`Fact.post?`). In the arena the last one needs
 the condition `Fits` (a request that wraps around would leave the first node unchosen).
 
 Outside the family, each with its reason: an exit at a node (`break`, `return`), an exit that changes a

@@ -243,6 +243,63 @@ example (ys : List (BitVec 32)) (pr : Option Ptr) (p : Ptr) : True := by
     if gs.isEmpty then throwError "the update without a node was closed"
   trivial
 
+/-- A fact about a list that the arithmetic does not decide. -/
+def Good (_ : List (BitVec 32)) : Prop := False
+
+/-- The goals that `tac` leaves of `ty` are `want`. -/
+def leaves (ty : Term) (tac : TSyntax `tactic) (want : Array Term) : TacticM Unit := withMainContext do
+  let g ← mkFreshExprSyntheticOpaqueMVar (← elabTerm ty none)
+  let gs ← evalTacticAt tac g.mvarId!
+  let want ← want.mapM fun t => elabTerm t none
+  unless gs.length == want.size && (← (gs.toArray.zip want).allM fun (m, t) => do
+      withNewMCtxDepth <| withReducible <| isDefEq (← m.getType) t) do
+    throwError "the goals left are {gs}"
+
+set_option linter.unusedVariables false in
+/-- **A fact that fails next to a constructor fold** (ledger #fold-hides-refuted-fact): only `?z :: ?l'` has a
+plan, so the facts that fail are left, about the list that the fold chose, and not the update. -/
+example (ys : List (BitVec 32)) (z : BitVec 32) (pr : Option Ptr) (p : Ptr) : True := by
+  run_tac do
+    leaves (← `(EUpd (up (pts p 8 pr) ⋆ up (pts (p.add 8) 4 z) ⋆ lseg pr none ys)
+        (FAssn.ex fun l => ⟪l.length = ys.length + 1 ∧ Good l⟫ ⋆ lseg (some p) none l)))
+      (← `(tactic| fsym_entail)) #[← `(Good (z :: ys))]
+  trivial
+
+set_option linter.unusedVariables false in
+/-- The same at a return, next to a fact that fails and does not name the list. -/
+example (ys : List (BitVec 32)) (z : BitVec 32) (pr : Option Ptr) (p : Ptr) : True := by
+  run_tac do
+    leaves (← `(FTotalTriple (up (pts p 8 pr) ⋆ up (pts (p.add 8) 4 z) ⋆ lseg pr none ys) (pure (some p) : MemM (Option Ptr))
+        (fun r => FAssn.ex fun l => ⟪Good l ∧ Good ys⟫ ⋆ lseg r none l)))
+      (← `(tactic| fsym)) #[← `(Good (z :: ys)), ← `(Good ys)]
+  trivial
+
+set_option linter.unusedVariables false in
+/-- No node at `p`: `[]` needs `some p = none`, which is no fact to prove about a list, so the update is
+left. -/
+example (p : Ptr) : True := by
+  run_tac do
+    let upd ← `(EUpd FAssn.emp (FAssn.ex fun l => ⟪Good l⟫ ⋆ lseg (some p) none l))
+    leaves upd (← `(tactic| fsym_entail)) #[upd]
+  trivial
+
+/-- A recursive type, and an assertion that owns nothing at two of its constructors. -/
+inductive Tree
+  | a | b | n (t : Tree)
+
+def Tree.at : Tree → FAssn
+  | .a | .b => FAssn.emp
+  | .n _ => ⟪False⟫
+
+def Tree.Good (_ : Tree) : Prop := False
+
+/-- Two constructors have a plan: neither is the list of the fact that fails, so the update is left. -/
+example : True := by
+  run_tac do
+    let upd ← `(EUpd FAssn.emp (FAssn.ex fun t => ⟪Tree.Good t⟫ ⋆ Tree.at t))
+    leaves upd (← `(tactic| fsym_entail)) #[upd]
+  trivial
+
 set_option linter.unusedVariables false in
 /-- The cursor's test without the list: nothing gives the pointer an address (`undefined` is
 `some undefPtr`), so the walk leaves that condition. -/
