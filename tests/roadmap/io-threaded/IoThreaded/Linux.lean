@@ -56,24 +56,46 @@ def waitCode : LinuxWaitCode Tgt where
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
     rfl, rfl⟩
 
-theorem cancel_eq : ∃ rest, ∀ p e, Io_Threaded_Thread_futexWait p e none =
-    LinuxWaitCode.sysOf Io_Threaded_Syscall_start Io_Threaded_Syscall_finish errno
-      os_linux_E__enum_1.SUCCESS os_linux_E__enum_1.INTR os_linux_E__enum_1.AGAIN rest p e :=
-  ⟨_, fun _ _ => by
+/-- The `timespec` of a timeout: `timestampToPosix` of its nanoseconds as an `i96`. -/
+theorem posix_eq (d : BitVec 64) :
+    Io_Threaded_timestampToPosix (d.setWidth 96) =
+      pure ⟨d.udiv 1000000000#64, d.umod 1000000000#64⟩ := by
+  obtain ⟨-, h₁, h₂, h₃, h₄⟩ := timespec_i96 d
+  simp only [Io_Threaded_timestampToPosix, h₁, h₂, h₃, h₄, StateT.run'_eq, StateT.run_bind,
+    StateT.run_modify, StateT.run_get, StateT.run_pure, fsym_norm, pure_bind, bind_assoc, map_pure]
+
+/-- Its bytes. -/
+theorem posix_bytes (s n : BitVec 64) :
+    Enc.encode (⟨s, n⟩ : os_linux_timespec__struct_1) = timespecBytes s n :=
+  timespecBytes_all Array.size_replicate s n
+
+/-- `Io.Threaded`'s cancelable wait, for every timeout. -/
+theorem cancel_eq (ns : Option (BitVec 64)) : ∃ rest,
+    LinuxWaitCode.TimedOutOk errno os_linux_E__enum_1.SUCCESS os_linux_E__enum_1.INTR
+      os_linux_E__enum_1.AGAIN rest ∧
+    ∀ p e, Io_Threaded_Thread_futexWait p e ns =
+      LinuxWaitCode.sysOf Io_Threaded_Syscall_start Io_Threaded_Syscall_finish errno
+        os_linux_E__enum_1.SUCCESS os_linux_E__enum_1.INTR os_linux_E__enum_1.AGAIN rest ns p e := by
+  cases ns <;> exact ⟨_, And.symm ⟨fun _ _ => by
     unfold Io_Threaded_Thread_futexWait Io_Threaded_Thread_futexWaitInner LinuxWaitCode.sysOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
-      StateT.run_get, StateT.run_pure, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-    refine bind_congr fun _ => bind_congr fun _ => bind_congr fun x => ?_
+      StateT.run_get, StateT.run_pure, Option.isSome_none, Option.isSome_some, Bool.false_eq_true,
+      ↓reduceIte, LinuxWaitCode.setTime, (timespec_i96 _).1, posix_eq, store, posix_bytes]
+    refine bind_congr fun _ => bind_congr fun _ => ?_
+    -- the store of the `timespec`, with a timeout
+    try refine bind_congr fun (_ : Unit) => ?_
+    refine bind_congr fun x => ?_
     cases x with
     | error => simp only [fsym_norm, pure_bind, StateT.run_bind, StateT.run_pure, unwrapErr]
     | ok =>
       simp only [fsym_norm, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind, StateT.run_get,
         StateT.run_pure, StateT.run_modify]
-      rfl⟩
+      rfl,
+    by exact ⟨os_linux_E__enum_1.TIMEDOUT, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩⟩⟩
 
 /-- `Io.Threaded`'s cancelable wait is the same code inside a syscall registration. -/
 def cancelCode : FutexCancelCode Syscall.code :=
-  .linux waitCode (fun p e => Io_Threaded_Thread_futexWait p e none) cancel_eq
+  .linux waitCode (fun ns p e => Io_Threaded_Thread_futexWait p e ns) cancel_eq
 
 /-- `Io.Threaded`'s wake (which asserts `c ≠ 0`; `Io.futexWake` returns at once for `0`) is the
 Linux wake code. -/

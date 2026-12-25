@@ -24,7 +24,8 @@ waiter needs it. So the caller looks at its predicate after each outcome.
 
 - `Spec.lean`: std's `Io.Condition` meets the contract over every `Io` whose three futex slots meet
   `IoFutexImpl` and whose clock slot answers the clocks that `V` covers, each with values of its range
-  (`ioCond`). The slot `futexWait` also needs `CancelWord` (no timeout) and `TimedWord` (any timeout).
+  (`ioCond`). The slot `futexWait` also needs `CancelWord` (no timeout) and `TimedWord` (any
+  timeout whose time left until its deadline does not overflow, with the clock's state).
   `TOk V to` says that `V` covers the clock of `to` and that std's `i96` arithmetic with `to` does not
   overflow, and `TExpired V to` what `error.Timeout` says.
 - `Client.lean`: `handoff` gives 7 under every schedule (`handoff_spec`), and no schedule gives an

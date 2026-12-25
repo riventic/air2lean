@@ -1411,7 +1411,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.Thread.Status__enum_2732",
+   "name": "Io.Threaded.Thread.Status__enum_2738",
    "module": "std",
    "tag": 29,
    "exhaustive": true,
@@ -1624,7 +1624,7 @@
   },
   {
    "k": "opaque",
-   "name": "c.pthread_t__opaque_2721",
+   "name": "c.pthread_t__opaque_2727",
    "module": "std"
   },
   {

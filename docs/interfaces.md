@@ -265,6 +265,9 @@ functions with `Proto.WP` rules that mirror the OS rules of the same families.
 * Optional, `IoFutexImpl.CancelWord`: the cancelable wait at a word next to a lock, as `waitWord_wp`
   with the exit `error.Canceled`. `Io.Condition`'s cancelable wait needs it. The hand model and
   `Io.Threaded` have it (`hand_cancelWord`, `ThreadedFutexCode.cancelWord`).
+* Optional, `IoFutexImpl.TimedWord`: the same wait with any timeout (below, "The condition wait with a
+  timeout"). The hand model and `Io.Threaded` have it (`osWaitTimed_waitAt`,
+  `ThreadedFutexCode.timedWord`).
 
 An implementation may take steps of its own on the calling thread's part and sleep with a block of its
 own there, so a client's facts of a wait hold at every part of the thread. A wait's caller part is
@@ -281,10 +284,18 @@ implementation has it as a hypothesis on `F`. Every wait may also return without
 its translated slots prove all six rules on Linux and macOS, for 0.16.0 and 0.17.1, down to the OS futex
 (OSF-01, OSF-02). It is `Ready` for a thread that it did not start, whose `Thread.current` is `null`:
 the main thread from the program's start (`SyscallCode.ready_main`) and a thread of `std.Thread` from
-std's start code (`SyscallCode.ready_of_tlsEnter`). `tests/roadmap/io-threaded` has the instances and
+std's start code (`SyscallCode.ready_of_tlsEnter`). `tests/roadmap/io-threaded` has the instances and four
 closed clients over `Io.Threaded`'s vtable, with no `Io` left open: `threadedCounter`, with std's
-`Io.Mutex`, and `threadedTwice` and `threadedHandoff`, whose `main` waits with the cancelable
-`Io.Event.wait` and `Io.Condition.wait`.
+`Io.Mutex`, `threadedTwice` and `threadedHandoff`, whose `main` waits with the cancelable
+`Io.Event.wait` and `Io.Condition.wait`, and `threadedTwiceTimed`, whose `main` waits with
+`Io.Event.waitTimeout`.
+
+The wait with a timeout (`ThreadedFutexCode.timedWord`) is proved for every timeout with
+`IoTimeout.OkFutex`: none, a duration, or a deadline on a clock of OSK-01 whose distance to every reading
+is an `i96`. For the others the translated slot stops with an error (`overflow_run`, `cpu_run`). It reads
+the clock for a deadline, so its caller holds the clock's state (`IoClockSlot.State`), and `main` has that
+state in the start memory (`Mem.Has.sep_clock`). Of OSK-01 it uses only that a reading fits a `timespec`
+(`Os.Env.ClockLt`), not that a clock does not go back.
 
 Clients are proved once for every `F : IoFutexImpl Tgt`: the code structures `IoMutexCode`,
 `IoEventCode` and `IoCondCode`, the rules `FLock.wp_waitOn`/`wp_wakeOn`, `FEvent.wp_wait`/`wp_wake`
@@ -303,8 +314,7 @@ implementation. For `Io.Threaded`, `R` is the cell of `Thread.current` (`idleCel
 `SyscallCode.ready_of_main` gives `Ready` at every state.
 
 Today only the hand model meets the readiness hypothesis of `Proofs/Models/Cancel` (`ReadyTask`) and of
-`tests/roadmap/cond-timeout` (`ReadyMain`): their protocols have threads without `threadlocal` instances,
-and `Io.Threaded`'s wait with a timeout has no proof yet
+`tests/roadmap/cond-timeout` (`ReadyMain`): their protocols have threads without `threadlocal` instances
 ([ledger row `s6-futex-hand-rows`](engine-ledger.md#row-s6-futex-hand-rows), OPEN IN E3 (2)).
 
 **Over a vtable** (`--io-model translated`, `ZigLean/Sep/Sync/IoSlots.lean`). std's wrappers read
@@ -357,8 +367,10 @@ times out. The parts:
 
 * `IoFutexImpl.TimedWord`: the slot `futexWait` with any timeout, at a word next to a lock. The slot's
   type has no timeout outcome, so an expiry is an early return, which may come at any time. The client
-  owes the liveness argument only for a timeout that never expires. The hand model's futex with the OS
-  model's timed wait has it (`osWaitTimed_waitAt`).
+  owes the liveness argument only for a timeout that never expires. The structure has two parameters: `Ok`,
+  the timeouts that the wait is for, and `C`, a state that it uses and gives back, although not the same
+  (a clock read counts). By default every timeout is `Ok` and `C` is empty. The hand model's futex with
+  the OS model's timed wait has it (`osWaitTimed_waitAt`), and so has `Io.Threaded`.
 * `IoClockSlot` (`ZigLean/Sep/Std/IoTimeout.lean`): the slot `now` answers the clocks that
   `V : IoClocks` covers (`V.on`) with a value in the clock's range, and keeps the clock's state `R`,
   which its caller holds. So only the thread that has that state can wait with a timeout, unless the
@@ -382,7 +394,8 @@ is `handoff` of `tests/roadmap/cond-timed`.
 the word and that the last write happened before it (`FEvent.MayReset`); a setter of the old round
 may still be at its wake. The role `FEvent.rx` says who may reset. By default nobody may, so a
 client that never resets keeps its proof. The client is `TwiceCode` (`Proofs/Shared/EventRounds`), with
-the instances `twice` of `tests/roadmap/event-reuse` and `threadedTwice` of `tests/roadmap/io-threaded`.
+the instances `twice` of `tests/roadmap/event-reuse` and `threadedTwice` of `tests/roadmap/io-threaded`,
+each also with a timeout.
 
 **The event wait with a timeout** (`EventTimedImpl`, `ZigLean/Sep/Sync/EventTimed.lean`) is an extension
 of `EventImpl`. `waitTimeout` returns with the waiter out of the event: with `ok` as after `wait`, or
@@ -401,7 +414,8 @@ come between the wait's last look and its return (`late_set_run`). The caller ma
 
 `IoEventTimedCode.implOf` proves it for std's `Io.Event.waitTimeout` of 0.17.1 (a loop to a deadline) and
 0.16.0 (one futex wait), over every `Io` with the futex slots and the clock of the condition's wait
-above. The client is `twiceTimed` of `tests/roadmap/event-reuse`.
+above. The client is `twiceTimed` of `tests/roadmap/event-reuse`, and `threadedTwiceTimed` of
+`tests/roadmap/io-threaded` is that program on std's own `Io.Threaded`.
 
 A client gives the environment from its start memory: its protocol keeps the program's globals in
 its rest and knows the environment there. The library has the pieces
