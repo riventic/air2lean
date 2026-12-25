@@ -55,7 +55,6 @@ GATES = {
         "tests/roadmap/global-payload-pointers/check-generated.sh",
     "tests/roadmap/indirect-calls/Bridge.lean": "tests/roadmap/indirect-calls/check.sh",
     "tests/roadmap/dispatch-templates/TokenizerProof.lean": "tests/roadmap/dispatch-templates/check.sh",
-    "tests/roadmap/env-boundaries/StdIo.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ReadClose/EnvStd16.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ThrFile/EnvThr16.lean": "tests/roadmap/env-boundaries/check.sh",

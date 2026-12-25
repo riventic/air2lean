@@ -102,6 +102,7 @@ FIRST = [
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
+    ('tests/roadmap/env-boundaries/EnvStd15/Inv.lean', 'tests/roadmap/env-boundaries', 'EnvStd15.Gen', 'EnvStd15'),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -121,6 +122,7 @@ FIRST_CONTRACTS = {
         'ConsumeSpec', ['Consume.node', 'Consume.put_spec', 'Consume.clear_spec']),
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
+    'tests/roadmap/env-boundaries/EnvStd15/Inv.lean': ('StdWriteSpec', ['EnvStd15.Proofs.fs_File_write_spec']),
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),

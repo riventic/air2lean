@@ -2252,7 +2252,7 @@
    "peak_mib": 523,
    "sha256": "0a72a41033fb0a2ca5e80aa7066ad7c8fa9d3a152338a6b0ebff3a94cdcccf1d"
   },
-  "tests/roadmap/env-boundaries/expected/EnvStd15.lean": {
+  "tests/roadmap/env-boundaries/EnvStd15/Gen.lean": {
    "peak_mib": 849,
    "sha256": "fe5d3e72f344acf5e85be93bc6444ab8299e77445a015afa5018b2cf26a54641"
   },

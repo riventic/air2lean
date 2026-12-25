@@ -153,7 +153,7 @@ cut (`stop`) at the bound primitives, so the `syscallN` wrappers below them are 
 kept, and at the panic handlers, which the translator normalizes.
 `scripts/fixture-exports.py verify env-boundaries` re-exports the AIR with the patched
 compilers and compares it with the committed AIR (`export` rewrites it). `translate.sh` translates the closures with the filled registry and
-compares the output with `expected/` and `registry/`. `check.sh` then elaborates the output
+compares the output with the committed translations (`expected/`, `EnvStd15/Gen.lean`) and `registry/`. `check.sh` then elaborates the output
 and checks `StdIo.lean`, `ReadClose/` and `Writer/`. The `Iovec.lean` execution checks cover
 short transfers, zero requests, oversized counts and lengths, and an oversized host response.
 
@@ -192,8 +192,9 @@ same file for 0.16.0, `scripts/fixtures.py instance`) prove these theorems on th
 code, from ENV-01 and the ENV-03 models only. No std function has a hand-written model. Each
 is a total triple of the full-state logic over the host fragment `hostOwn H` and the buffer's
 bytes (`docs/sep-full-state.md` §Environment fragments), walked by `fsym` with the host rules of
-`ZigLean/Sep/Os/EnvHost.lean`; the loops' invariants are `@[fsym_inv]` definitions in the
-proof files (hand-written: no generator family covers them yet, engine-ledger row
+`ZigLean/Sep/Os/EnvHost.lean`; the invariant and the measure of `writeAll`'s loop are generated from
+the contract of one write (`StdWriteSpec.lean`, `EnvStd15/Inv.lean`), and the other loops' invariants are
+hand-written `@[fsym_inv]` definitions (no generator family covers them yet, engine-ledger row
 `env-host-resource`).
 
 - `EnvStd15.Proofs.writeAllClose_spec`: on an open descriptor whose buffer bytes are owned,
