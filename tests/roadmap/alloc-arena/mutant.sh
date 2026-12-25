@@ -69,7 +69,7 @@ python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.s
 #   arena-inv-sizes-odd       a node's size may be odd (its lowest bit is the `resizing` flag): `retain_capacity`
 #                             keeps a capacity rounded down to even, not the whole one (AllocArena.Code);
 #   arena-inv-node-align      a node is aligned to 4 only: the child gets it back with alignment 8 (`free_node`);
-#   arena-inv-words-swapped   the node's index word is taken for its size (`free_node`);
+#   arena-inv-words-swapped   the node's index word is taken for its size: the walks free a wrong length (`loop19`, `loop78`);
 #   arena-inv-lists-swapped   the list heads are exchanged: `free` compares with the free list's head.
 invariant_mutant() {  # invariant_mutant NAME BEFORE AFTER MODULE
   local file=${4//.//}.lean
@@ -81,8 +81,8 @@ text = open(src).read()
 assert text.count(before) == 1, f"the mutated text is not once in Inv.lean: {before}"
 open(dst, "w").write(text.replace(before, after))
 EOF
-  cp "$here/AllocArena/ArenaLinux.lean" "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" \
-    "$invariant/$1/AllocArena/"
+  for module in ArenaLinux Core Code Walk; do cp "$here/AllocArena/$module.lean" "$invariant/$1/AllocArena/"; done
+  for module in Tables WalkInv; do cp "$here/ArenaSpec/$module.lean" "$invariant/$1/ArenaSpec/"; done
   cp "$here/$file" "$invariant/$1/$file"
   python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails "$4"
   echo "alloc-arena mutant $1: rejected ($4 fails for it)"
@@ -90,7 +90,7 @@ EOF
 invariant_mutant "arena-inv-sizes-odd" "unit := 2" "unit := 1" AllocArena.Code
 invariant_mutant "arena-inv-node-align" "lg := 3" "lg := 2" AllocArena.Walk
 invariant_mutant "arena-inv-words-swapped" "wpts N (BitVec.ofNat 64 sz) ⋆ wpts (N.add 8) i" \
-  "wpts N i ⋆ wpts (N.add 8) (BitVec.ofNat 64 sz)" AllocArena.Walk
+  "wpts N i ⋆ wpts (N.add 8) (BitVec.ofNat 64 sz)" ArenaSpec.Walk
 invariant_mutant "arena-inv-lists-swapped" "aptsE (ctx.add 16) u ⋆ aptsE (ctx.add 24) f" \
   "aptsE (ctx.add 24) u ⋆ aptsE (ctx.add 16) f" ArenaSpec.Entries
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-inv-sizes-odd \
