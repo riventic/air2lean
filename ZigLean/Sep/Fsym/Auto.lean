@@ -11368,16 +11368,19 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if r.isEmpty then return r
       trace[fsym] "return: the value's split leaves goals; not split"
       s.restore
-    -- a `match` of the state that an update's plan met waits for a local: each case with its own atoms
-    if let some x ← notedLocal? (← (← caches).splits.get) then
-      let r ← closingCases g x user extra fuel
-      if r.isEmpty then return r
-      s.restore
+    let noted? ← notedLocal? (← (← caches).splits.get)
     -- more facts (of the atoms) may close it, or views of its atoms
     if let some r ← moreFacts then return r
     if let some r ← perPath then return r
     if part?.isNone then
       if let some r ← viewed wanted then return r
+    -- a `match` of the state that an update's plan met waits for a local: each case with its own atoms
+    -- (after the facts and views: the `match` may be of an atom that they need not split, and each case
+    -- repeats them)
+    if let some x := noted? then
+      let r ← closingCases g x user extra fuel
+      if r.isEmpty then return r
+      s.restore
     if let some r ← fixedCase then return r
     if let some (s2, left) := part? then s2.restore; return left
     -- no update applies here: the caller's atoms unfolded as any other
