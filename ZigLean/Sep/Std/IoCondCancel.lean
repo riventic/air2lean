@@ -313,8 +313,8 @@ def cancelImpl (F : IoFutexImpl Tgt) (D : CondImpl Tgt ι) (hc : D.c = B.M.c)
     subst hp hq
     rw [hpre] at hu
     rw [hpost]
-    refine WP.mono ?_ (hw _ _ _ _ _ _ hC hcost (hLc.trans hc) t g hgx hgh hok hcx hsx io hgv G m d hroom hent
-      hlive hrdy hu hi)
+    refine WP.mono ?_ (hw _ _ _ _ _ _ hC hcost (hLc.trans hc) t g hgx hgh hok hcx hsx io hgv G m d
+      hroom hent hlive hrdy hu hi)
     rintro _ G' m' d' ⟨hd, hcur, hr, rL, hi'⟩
     exact ⟨hd, hcur, hr, _, rL, rfl, by simpa only [FLock.setPart_self] using hi'⟩
 
