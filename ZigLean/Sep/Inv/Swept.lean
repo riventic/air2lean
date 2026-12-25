@@ -60,6 +60,10 @@ def Found {p : Prop} (_ : PLift p) : Prop := True
 /-- A test that evaluates is found by its evaluation. -/
 @[fsym] theorem Found.rfl {α : Type} {a : α} : Found (⟨Eq.refl a⟩ : PLift (a = a)) := trivial
 
+/-- At the loop's own index the test is its hypothesis, also where no atom mentions the bound. -/
+@[fsym] theorem Found.of_lt {i n : Nat} (h : i < n) :
+    Found (⟨Nat.ble_eq_true_of_le h⟩ : PLift (Nat.ble (i + 1) n = true)) := trivial
+
 /-- `P` of item `i`, one of `n`: `P` takes the bound, so that it can name the item `itemRead v i h`. -/
 def inBounds (n i : Nat) (P : i < n → FAssn) : FAssn :=
   FAssn.ex fun h : Below i n => ⟪Found h⟫ ⋆ P h.lt
