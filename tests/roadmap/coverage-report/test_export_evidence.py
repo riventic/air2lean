@@ -26,6 +26,15 @@ project = load('project', ROOT / 'scripts/project.py')
 fixtures = load('manifest_fixtures', ROOT / 'tests/roadmap/artifact-manifest/test_manifest.py')
 
 
+class CommittedManifests(unittest.TestCase):
+    def test_every_committed_manifest_declares_the_profile_of_its_air(self):
+        # CI's project and receipt steps run these manifests; the light merge gate runs this.
+        for name in ('example-project.json', 'provenance-project.json'):
+            with self.subTest(manifest=name):
+                result = project.coverage(ROOT / name)
+                self.assertEqual(result['diagnostics'], [])
+
+
 class ExportEvidenceTests(unittest.TestCase):
     def setUp(self):
         # Reuse the fixture repository builder; only its setUp/record/write helpers are used.
