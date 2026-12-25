@@ -1482,7 +1482,10 @@ model's search recorded for the input. The bounded run of `threads` and `atomics
 Integer bit operations, the casts of `bool`, optional pointers and slices, and the logical bits of every
 packable type add `atomics.sbRelaxed` and `vectors.vAbs`, `vOverflow` and `vShift`, and at Zig 0.16.0
 `layout.maskStore`: 151 of 191 functions at Zig 0.17.1, 153 of 191 at Zig 0.16.0, and 186 of the 200
-decoded tags have an arm. @@RUN@@
+decoded tags have an arm. The bounded run on aarch64-macos (`--examples "vectors atomics"`, at 0.16.0 with
+`layout`) compares 31 functions and 7900 cases at 0.17.1 (7262 equal values, 632 panics, 6 excluded as
+illegal) and 71 functions and 19825 cases at 0.16.0 (18295 equal values, 1084 panics, 446 excluded as
+illegal or unspecified), with no disagreement and no stuck run.
 
 The corpus is small, so the order of the next arms comes from a census of the same classifier over every
 committed AIR export (`conformance.py --census`, no compiler needed): 9399 of the 15815 functions of
