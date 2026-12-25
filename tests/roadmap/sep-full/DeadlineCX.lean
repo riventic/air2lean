@@ -55,7 +55,7 @@ theorem spin_partial : CTriple emp spin (fun _ => ⟪False⟫) := by
 theorem spin_unfold : spin = (ConcM.sync .yield : ConcM T Unit) >>= fun _ => spin := by
   show Prod.fst <$> StateT.run (Zig.loop (StateT.lift ConcM.yield : CM T Unit Unit) fun _ => true) () = _
   rw [Zig.loop, StateT.run_bind, StateT.run_lift, bind_assoc, map_bind]
-  congr 1; funext u; rw [pure_bind]; rfl
+  congr 1; funext u; rw [pure_bind]
 
 /-- It uses up every deadline. -/
 theorem spin_total (Q : Unit → FAssn) (d : Nat) : ¬ CTriple emp (spin.deadline d) Q := by
@@ -80,17 +80,18 @@ theorem spin_total (Q : Unit → FAssn) (d : Nat) : ¬ CTriple emp (spin.deadlin
 
 /-! ## 2. A retry loop -/
 
-/-- One attempt: the oracle's answer among two (`0`: it succeeded). -/
-def attempt : CM T Unit Nat := StateT.lift (ConcM.sync (.pick fun _ => 2) : ConcM T Nat)
+/-- One attempt's outcome: the oracle's answer among two (`0`: it succeeded). -/
+def choice : ConcM T Nat := ConcM.sync (.pick fun _ => 2)
+
+def attempt : CM T Unit Nat := StateT.lift choice
 
 def retry : ConcM T Nat := (Zig.loop attempt fun c => c != 0).run' ()
 
 theorem retry_unfold : retry =
-    (ConcM.sync (.pick fun _ => 2) : ConcM T Nat) >>= fun c : Nat =>
-      if c != 0 then retry else pure c := by
+    choice >>= fun c => if c != 0 then retry else pure c := by
   show Prod.fst <$> StateT.run (Zig.loop attempt fun c => c != 0) () = _
   rw [Zig.loop, StateT.run_bind, attempt, StateT.run_lift, bind_assoc, map_bind]
-  congr 1; funext (c : Nat); rw [pure_bind]
+  congr 1; funext c; rw [pure_bind]
   cases h : c != 0 <;> simp only [h, Bool.false_eq_true, ↓reduceIte] <;> rfl
 
 /-- The run that always answers `1` never ends, at any depth. -/
@@ -119,8 +120,9 @@ theorem retry_total (Q : Nat → FAssn) : ∀ d, ¬ CTriple emp (retry.deadline 
 
 /-- **Alone it is total**: nobody interrupts, so the first attempt succeeds. -/
 theorem retry_alone : CTriple emp (retry.alone.deadline 1) (fun _ => emp) := by
-  rw [retry_unfold, ConcM.alone_bind, ConcM.alone_pick]
-  refine CTriple.deadline_stop (d := 0) (Q := fun _ => emp) ?_ fun _ => ?_
+  have e : choice.alone = choice >>= fun _ => pure 0 := ConcM.alone_pick _
+  rw [retry_unfold, ConcM.alone_bind, e, bind_assoc]
+  refine CTriple.deadline_stop (op := .pick fun _ => 2) (d := 0) (Q := fun _ => emp) ?_ fun _ => ?_
   · have h := CTriple.pick_bind (Tgt := T) (P := emp) (Q := fun _ => emp) (count := fun _ => 2)
       (f := pure) fun c => CTriple.ret c
     simpa only [bind_pure] using h
