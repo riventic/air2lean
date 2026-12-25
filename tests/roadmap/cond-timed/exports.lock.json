@@ -165,8 +165,8 @@
     "air/0.15.2/time.Timer.start.json": "03be2f71d136efdcd6f1a3e2a752e50dfbafd25c35d45a8dec71bb47a0dbc28d"
   },
   "compilers": {
-    "0.14.1": "45472c27dd847ef9ee1b24ebd7ac1a801af8ca2ff7e21403254848f75f24029b",
-    "0.15.2": "cf1fc1e07bba3d97508404c4d69a81260df0b556a78f6dfb09b085b6eb02f7d0"
+    "0.14.1": "4a02443ede19c625388b9eb6dd6caa84ac6939b226e70ff438b1f6afb5a44442",
+    "0.15.2": "780dc0bc3bda8e6e358d5e36b9781b4549f4e3b145dfee88fe0aadbd4528cf93"
   },
   "manifest_sha256": "cbb2d68b2d78196db3243267ccd0594a09ddc879e4d6d0984f0acb4d041be38a",
   "schema": 1,
