@@ -2962,7 +2962,7 @@
     "tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean",
     "tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean"
    ],
-   "deletion_plan": "In `loop78_ct` the hand split (the `refine` and the cases `br77`, `br68`) after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` becomes `fsym [hw]` and its two facts about `node.cap` (`cap_left` for the node left, `rfl` for the empty list); checked for ArenaSpec on a scratch merge with claude/p09-retain."
+   "deletion_plan": "In `loop78_ct` the hand split (the `refine` and the cases `br77`, `br68`) after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` becomes `fsym [hw]` and its two facts about `node.cap` (`cap_left` for the node left, `rfl` for the empty list); checked for the three modules on a scratch merge with claude/p09-retain."
   },
   {
    "id": "item-read-ranks-after-free-atom",
