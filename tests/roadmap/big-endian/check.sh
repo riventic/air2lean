@@ -12,9 +12,10 @@
 #                             and the BigEndian.<V>.Proofs), compare the
 #                             model's lines with the retained native observations
 #                             (observed/<version>-<arch>-linux-musl-ReleaseSafe.txt) and, for a
-#                             fixture with a `<source>_native.zig` (f80.zig, heap_word_run.zig), its Diff module's
-#                             lines with observed/<source>-<version>-<arch>-linux.txt, and check
-#                             the big-endian rejections of every version (test_cli.py)
+#                             fixture with a `<source>_native.zig` (f80.zig,
+#                             heap_word_run.zig), its Diff module's lines with
+#                             observed/<source>-<version>-<arch>-linux.txt, and check the
+#                             big-endian rejections of every version (test_cli.py)
 #   check.sh --native VERSION build native.zig and the endian-aware test of each fixture that
 #                             VERSION exports with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE) for
 #                             s390x-linux-musl, mips64-linux-muslabi64 and x86_64-linux-musl, run

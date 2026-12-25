@@ -19,11 +19,11 @@ def lines (run : BitVec 32 → BitVec 8 → String) : List String :=
     s!"heapWordRun {bv x} {bv room} -> {run x room}"
 
 def runS390x (x : BitVec 32) (room : BitVec 8) : String :=
-  runAll S390x.dispatch (S390x.mem0 .fresh) ebv (S390x.heapWordRun x room)
+  runAll S390x.dispatch (S390x.mem0 .fresh #[]) ebv (S390x.heapWordRun x room)
 def runMips64 (x : BitVec 32) (room : BitVec 8) : String :=
-  runAll Mips64.dispatch (Mips64.mem0 .fresh) ebv (Mips64.heapWordRun x room)
+  runAll Mips64.dispatch (Mips64.mem0 .fresh #[]) ebv (Mips64.heapWordRun x room)
 def runX64 (x : BitVec 32) (room : BitVec 8) : String :=
-  runAll X64.dispatch (X64.mem0 .fresh) ebv (X64.heapWordRun x room)
+  runAll X64.dispatch (X64.mem0 .fresh #[]) ebv (X64.heapWordRun x room)
 
 #guard runS390x 0x0A0B0C0D 8 = bv (0x0A00000D : BitVec 32)
 #guard runMips64 0x0A0B0C0D 8 = bv (0x0A00000D : BitVec 32)

@@ -76,5 +76,12 @@ theorem heapWord_spec (x : BitVec 32) (hfit : I.fits (4 : BitVec 64).toNat 2)
       (fun r => ⟪r = .error "OutOfMemory" ∨ r = .ok (outerBytes x)⟫ ⋆
         (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain)) := by
   fsym [create_spec ctx vtp fns I e φ hfit h, destroy_spec ctx vtp fns I e φ (h := h)]
+  -- the two bytes read are the stored word's
+  have e11 : i11 = (x.extractLsb' 0 8).setWidth 32 :=
+    BitVec.eq_of_toNat_eq (by rw [‹i11.toNat = _›, BitVec.toNat_setWidth]; omega)
+  have e14 : i14 = (x.extractLsb' 24 8).setWidth 32 :=
+    BitVec.eq_of_toNat_eq (by rw [‹i14.toNat = _›, BitVec.toNat_setWidth]; omega)
+  subst e11 e14
+  exact .inr rfl
 
 end BigEndian.HeapWord.V0_15_2.X64
