@@ -296,6 +296,11 @@ structure Ctx (M : Type → Type := MemM) where
 
 def tyOf (f : Func) (t : TyId) : Ty := f.types[t]?.getD .void
 
+def isBool (f : Func) (t : TyId) : Bool :=
+  match tyOf f t with
+  | .bool => true
+  | _ => false
+
 /-- A constant of an integer type as the bit vector the generated code writes:
 `n` for `n ≥ 0`, `-(|n|)` otherwise (both equal `BitVec.ofInt w n`, `litBV_eq_ofInt`). -/
 def litBV (w : Nat) (n : Int) : BitVec w :=
@@ -2346,7 +2351,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       | none, none => match floatTy? f i.ty with
         | some fmt => do pure (.float fmt (Zig.Float.ofBits (← (← operand f env a).asInt fmt.width)))
         | none =>
-          if tyOf f i.ty == .bool then do pure (.bool ((← (← operand f env a).asInt 1) == 1#1))
+          if isBool f i.ty then do pure (.bool ((← (← operand f env a).asInt 1) == 1#1))
           else if a.constTy?.isNone then do
             let v ← operand f env a
             if ptrOpt f i.ty || f.plainSlice i.ty then optCast f i.ty ((operandTy env a).getD 0) v
@@ -4833,7 +4838,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
       operand a (fun t => (isTag t && isTag i.ty) || (isFloat t && isInt i.ty) || (isInt t && isFloat i.ty) ||
           (packedCast? f t i.ty).isSome || (errCast? f t i.ty).isSome ||
           (nullCast? f t i.ty).isSome || (sliceCast? f t i.ty).isSome ||
-          (Sem.tyOf f t == .bool && isInt i.ty) || (isInt t && Sem.tyOf f i.ty == .bool) ||
+          (isBool f t && isInt i.ty) || (isInt t && isBool f i.ty) ||
           ((f.ptrTy t || usize t) && f.ptrTy i.ty) || (f.ptrTy t && usize i.ty) ||
           (a matches .inst _ && usize t && plainOptPtr f i.ty && (optAlignOf f i.ty).isSome) ||
           (a matches .inst _ && optCastOk f i.ty t) ||
@@ -6253,7 +6258,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Option.isSome_some
   evalLanes evalVec laneOf? vecTy? vecLane byteLanes checkBound
   Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr
-  optPtrTy plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
+  optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
   checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
   errCast? errCast errSubset widensErrUnion errInt? Zig.errorIn List.all_toArray'
   tagNameOf errorNameOf nameTy enumTag? optCast optCastOk castOf? List.find?_toArray List.find?_cons List.isEmpty_toArray List.isEmpty_cons Option.isNone_none Option.isNone_some

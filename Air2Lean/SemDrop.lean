@@ -172,7 +172,7 @@ The relation of a rewrite to the function before it is a parameter (`Sem.Rel`, `
 def stuckIn (D : InstId → Bool) (f : Func) (ty : TyId) : Op → Bool
   | .bitcast _ (.int t _) =>
     (intTy? f ty).isNone && (enumTag? f ty).isNone && (floatTy? f ty).isNone && (packedCast? f t ty).isNone &&
-      (errCast? f t ty).isNone && tyOf f ty != .bool
+      (errCast? f t ty).isNone && !isBool f ty
   | .bitcast _ (.inst p) | .fieldPtr (.inst p) _ | .elemPtr (.inst p) _
   | .ptrAdd _ (.inst p) _ | .sliceFieldPtr _ (.inst p) => D p
   | _ => false
@@ -489,7 +489,7 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
       simp only [stuckIn, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
       obtain ⟨⟨⟨⟨⟨hi, he⟩, hf⟩, hp⟩, hx⟩, hb⟩ := h
       have hty : operandTy env (.int t n) = some t := rfl
-      have hb : (tyOf f ty == .bool) = false := by simpa only [bne, Bool.not_eq_true'] using hb
+      have hb : isBool f ty = false := by simpa only [Bool.not_eq_true'] using hb
       simp only [evalMem, castPtr_int, optPtrOperand_int, evalPure, hty, Option.bind_some, Option.getD_some, hx, hp,
         hi, he, hf, hb, usizeOf?]
       -- A slice cast reads its operand first, which no integer constant is.
