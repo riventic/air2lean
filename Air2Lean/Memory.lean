@@ -941,7 +941,8 @@ def Func.sharedStepAt (f : Func) (i : Inst) : Bool :=
   e.shared || i.op.isDeviceAsm f.dialect.arch || i.op.isEnvReadAsm f.dialect.arch ||
   e.access.any fun (v, _) => (f.operandTy? v).any (volatilePtrTy f.types f.layouts)
 
-/-- `f` has a step on shared state itself (`Func.sharedStepAt`). -/
+/-- `f` has a step on shared state itself (`Func.sharedStepAt`). The call of a registry model is
+one more (`concClosure`). -/
 def Func.sharedLocally (f : Func) : Bool :=
   f.allInsts.any f.sharedStepAt
 
@@ -960,8 +961,9 @@ def Func.runs (f : Func) (refs : Array (String × String)) : Array String :=
 
 /-- The closure of `concFunctions`: `conc` are the concurrent functions found so far, `reached`
 the other ones that concurrent code can reach. A round that is not the last one adds a source
-function to one of the two, so `2 * funcs.size` rounds are enough. -/
-def concClosure (funcs : Array Func) (refs : Array (String × String)) :
+function to one of the two, so `2 * funcs.size` rounds are enough. `models` are the registry
+models: a call that can run one is a step on shared state. -/
+def concClosure (funcs : Array Func) (models : Array String) (refs : Array (String × String)) :
     Nat → Array String → Array String → Array String
   | 0, conc, _ => conc
   | n + 1, conc, reached =>
@@ -971,27 +973,33 @@ def concClosure (funcs : Array Func) (refs : Array (String × String)) :
       if !reached.contains f.name && run.contains f.name then some f.name else none
     let nextConc := funcs.filterMap fun f =>
       if !conc.contains f.name && ((f.callees refs).any conc.contains ||
-          ((reached.contains f.name || nextReached.contains f.name) && f.sharedLocally))
+          ((reached.contains f.name || nextReached.contains f.name) &&
+            (f.sharedLocally || (f.callees refs).any models.contains)))
       then some f.name else none
     if nextReached.isEmpty && nextConc.isEmpty then conc
-    else concClosure funcs refs n (conc ++ nextConc) (reached ++ nextReached)
+    else concClosure funcs models refs n (conc ++ nextConc) (reached ++ nextReached)
 
 /-- The names of the concurrent functions in `funcs` (`Zig.ConcM`). The least set with
 
 * every function with a sync op of its own (`Func.syncLocally`);
-* every function with a step on shared state (`Func.sharedLocally`) that concurrent code can
-  reach: a task (`Func.tasks`), a concurrent function, or a function that one of these can run
-  (`Func.runs`, an indirect call through its type included). Without a stop before that step, the
-  schedules in which another thread moves first are missing;
+* every function with a step on shared state (`Func.sharedLocally`, or a call that can run one of
+  the registry models `models`) that concurrent code can reach: a task (`Func.tasks`), a
+  concurrent function, or a function that one of these can run (`Func.runs`, an indirect call
+  through its type included). Without a stop before that step, the schedules in which another
+  thread moves first are missing;
 * every caller of a concurrent function.
+
+A registry model counts whatever its declared `effects` are. It can read or change state that no
+race check covers (the host, `Mem.host`), and `preserves` only says that it changes nothing: the
+other threads change what it reads.
 
 So a program without a sync op and without a task has none, and its allocations stay plain
 `Zig.MemM` steps. A concurrent function also uses memory (`memoryOp`). -/
-def concFunctions (funcs : Array Func) : Array String :=
+def concFunctions (funcs : Array Func) (models : Array String) : Array String :=
   let conc := funcs.filterMap fun f => if f.syncLocally then some f.name else none
   let tasks := funcs.flatMap fun f => f.tasks
   if conc.isEmpty && tasks.isEmpty then #[]
-  else concClosure funcs (fnRefs funcs) (2 * funcs.size) conc tasks
+  else concClosure funcs models (fnRefs funcs) (2 * funcs.size) conc tasks
 
 /-- The names of the functions in `funcs` that reach an OS primitive whose model takes the OS
 environment (`OsFn.env`): the callers of such a primitive, then every caller of such a function

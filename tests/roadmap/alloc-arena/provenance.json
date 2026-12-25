@@ -2,9 +2,10 @@
   "source_sha256": {
     "arena.zig": "6514747a6feed5d01aae45ee8ff3fe080b7ca4caf098cd59afee0aaaefb4ca8b",
     "native.zig": "b0f6ca28d24e3ea6b091925ec51160031d2c5044740f7b1963e42ff99930b0bd",
-    "provenance.py": "c4867610c626ce71537d9b45577ce2e604ca219fa140678eee9c67724551951c",
+    "native_edge.zig": "4c7c1b05573cc0fa6961e051ad9129bbd5dbe377ff03972e9ccac0c719a113d5",
+    "provenance.py": "7cac482385e943e0dba0b7dad4337a806f6aa169dacfd1729873e7b9c97d6cab",
     "upstream/oob_gep.zig": "1a6bbe005218809fe4723cfe707d9d229506744eb86f97144909c88f559bf733",
-    "upstream/arena-fix.patch": "bc64a21e7900b69652f149c6dda6d2616ee2dc6b8640cb9ab952af5eac3ea734"
+    "upstream/arena-fix.patch": "53e9670237ef9d762d8dbe61d59c5da06a3eefb065f57c5071d126c21aa63bc9"
   },
   "air": {
     "zig_version": "0.16.0",
@@ -59,7 +60,7 @@
     "0.16.0/arena-fixed-linux/heap_ArenaAllocator.Node.loadBuf.json": "4e8f51b919faa77cf37c54f3a44728dfb973f39b3116dbb38b7a440c8af21a22",
     "0.16.0/arena-fixed-linux/heap_ArenaAllocator.State.promote.json": "5d21480c692e3594493a58f857b0a3dbcd2320ac415d688ac707cd97f277b228",
     "0.16.0/arena-fixed-linux/heap_ArenaAllocator.alignedIndex.json": "54f035136b881cf9c74099250b7282c4b579968e5b3da3e87a2c5d95998fa556",
-    "0.16.0/arena-fixed-linux/heap_ArenaAllocator.alloc.json": "84f1b6b1ae4e04f62391265d79c1561f03c015da787f8f6c9e75f2c377155e78",
+    "0.16.0/arena-fixed-linux/heap_ArenaAllocator.alloc.json": "1cb1125daeb45e80554824fe348c67842f9b27a72a9119dd311bf76c1fb62633",
     "0.16.0/arena-fixed-linux/heap_ArenaAllocator.allocator.json": "3b49ea3093ac69b9f5d22bfcdba968b570fd2486d0c1bc8d0f547c5603798a72",
     "0.16.0/arena-fixed-linux/heap_ArenaAllocator.countListCapacity.json": "7b8cd5f32e5a4165531c262b87d923409731c5338e7a067cea277947a5c9a888",
     "0.16.0/arena-fixed-linux/heap_ArenaAllocator.deinit.json": "68b50342508487214f9de9c78682ba06dea3b585716da0b7bec7c14d9449f813",

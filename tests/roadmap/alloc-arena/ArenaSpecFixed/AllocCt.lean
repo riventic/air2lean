@@ -24,7 +24,7 @@ theorem loop31_run (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI
 
 /-- `alloc`'s run, case by case. -/
 theorem alloc_ct : AllocCt tables fun ctx len k ra => heap_ArenaAllocator_alloc ctx len ⟨BitVec.ofNat 6 k⟩ ra := by
-  intro CI h γ e ctx len k ra φ hl hk hf hfit
+  intro CI h γ e ctx len k ra φ hl hk hfit
   refine CTriple.pre (P := FAssn.ex fun u : Option Ptr => FAssn.ex fun f : Option Ptr => At CI γ e ctx φ u f) ?_ fun _ x => ?_
   · unfold heap_ArenaAllocator_alloc
     by_cases hc : len.toNat + 2 ^ k < 2 ^ 64

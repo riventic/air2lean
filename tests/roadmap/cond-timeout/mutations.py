@@ -9,13 +9,12 @@ sources and the built modules (`ROOT/CondTimeout`).
 `--self-test` checks every anchor.
 """
 from pathlib import Path
-import re
 import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from lean_mutant import build_gen, edit, reject, run, shadow  # noqa: E402
+from lean_mutant import build_gen, edit, other_outcome, reject, run, shadow  # noqa: E402
 from mutation_kill_log import killed  # noqa: E402
 
 SIGNALS = "let i17 ← pure (Zig.min false i13 i16)"
@@ -59,20 +58,6 @@ def mutants():
         yield name, text[:start] + body + text[end:], code, broken
 
 
-def negated_run(target, name):
-    """A copy of Runs.lean whose one theorem is the negation of the run NAME. (A check that the run
-    fails would say less, and a failed kernel evaluation takes three times the memory.)"""
-    blocks = (HERE / "CondTimeout/Runs.lean").read_text(encoding="utf-8").split("\n\n")
-    theorem = re.compile(r"^theorem (\w+)", re.M)
-    text = "\n\n".join(b for b in blocks if set(theorem.findall(b)) <= {name})
-    head = f"theorem {name} : letI := extAt 5\n    "
-    start = text.index(head) + len(head)
-    end = text.index(" := by\n", start)
-    source = target / "Runs.lean"
-    source.write_text(f"{text[:start]}¬ ({text[start:end]}){text[end:]}", encoding="utf-8")
-    return source
-
-
 def main(argv):
     if argv[1:] == ["--self-test"]:
         print(f"cond-timeout mutant self-test: {len(list(mutants()))}")
@@ -84,11 +69,7 @@ def main(argv):
             build_gen(name, target, GEN, text, target)
             source = lib / "CondTimeout/Spec.lean"
             reject(name, *run([source], target), source, [code])
-            rc, out = run([negated_run(target, broken)], target)
-            if rc != 0:
-                sys.stderr.write(out[-4000:])
-                raise SystemExit(f"{name}: SURVIVED: no proof that {broken} has another outcome")
-            print(f"{name}: {broken} has another outcome")
+            other_outcome(name, HERE / "CondTimeout/Runs.lean", broken, target, "letI := extAt 5")
             killed(SELF, name, CHECK)
     else:
         raise SystemExit("usage: mutations.py --self-test | run ROOT")

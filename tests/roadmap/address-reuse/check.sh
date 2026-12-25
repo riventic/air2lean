@@ -34,8 +34,29 @@ python3 -B scripts/fixture-exports.py check address-reuse
 "$translator" "$here/air/0.17.1" -o "$work/Release.lean" --namespace AddressReuse.Release \
   --prefix release. --allocator-model translated
 cmp "$work/Release.lean" "$here/AddressReuse/Release.lean"
+# Two threads that share the host's state through registry models (host.zig): the same.
+"$translator" "$here/air-host/0.17.1" -o "$work/Host.lean" --namespace AddressReuse.Host \
+  --prefix host. --model-registry "$here/registry-host.json"
+cmp "$work/Host.lean" "$here/AddressReuse/Host.lean"
 python3 -B scripts/fixtures.py build AddressReuse
-python3 -B scripts/fixtures.py run "$work/lines" AddressReuse.Outcomes:AddressReuse.Outcomes.run
-cat "$work/lines/AddressReuse.Outcomes.run.txt"
+python3 -B scripts/fixtures.py run "$work/lines" AddressReuse.Outcomes:AddressReuse.Outcomes.run \
+  AddressReuse.HostOutcomes:AddressReuse.HostOutcomes.run
+cat "$work/lines"/AddressReuse.*.run.txt
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/AddressReuse/Outcomes.lean" \
   release-in-one-step
+# The mutant model-call-no-stop: the same translation without the stop before a model's call. Each
+# client of host.zig loses a result.
+mutant="$work/model-call-no-stop"
+mkdir -p "$mutant/AddressReuse"
+cp "$here/AddressReuse/HostModel.lean" "$here/AddressReuse/HostOutcomes.lean" "$mutant/AddressReuse"
+sed 's/Zig\.callSharedC (air2lean_model_/Zig.callMC (air2lean_model_/g' \
+  "$here/AddressReuse/Host.lean" > "$mutant/AddressReuse/Host.lean"
+if cmp -s "$mutant/AddressReuse/Host.lean" "$here/AddressReuse/Host.lean"; then
+  echo 'address reuse: model-call-no-stop changes nothing' >&2; exit 1
+fi
+python3 -B scripts/fixtures.py workspace address-reuse-model-call-no-stop --src "$mutant"
+python3 -B scripts/fixtures.py run --workspace address-reuse-model-call-no-stop "$work/lines" \
+  AddressReuse.HostOutcomes:AddressReuse.HostOutcomes.runNoStop
+cat "$work/lines/AddressReuse.HostOutcomes.runNoStop.txt"
+python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/AddressReuse/HostOutcomes.lean" \
+  model-call-no-stop

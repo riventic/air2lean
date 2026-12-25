@@ -13,10 +13,12 @@ std's futex wrappers and `Io.Clock`, which call the `Io`'s vtable. Here they are
 `EventImpl` and a `CondTimedImpl` (`ioCond`: `waitTimeout`, with `deregister`, `signal` and
 `broadcast`) for **every `Io`** whose futex slots meet the contract `IoFutexImpl`, with the wait with
 every timeout next to a lock (`IoFutexImpl.TimedWord`), and whose slot `now` meets the clock contract
-with a range `V` of nanoseconds for each clock and any state `R` of its own (`IoClockSlot.State`).
+with `V`, the clocks it covers and a range of nanoseconds for each (`IoClocks`), and any state `R` of its
+own (`IoClockSlot.State`).
 
-For a timeout `to`, `TOk V to` says that std's `i96` arithmetic does not overflow when the clock stays
-in `V`, and `TExpired V to` that the clock returned values of `V` at or past the deadline.
+For a timeout `to`, `TOk V to` says that `V` covers its clock and that std's `i96` arithmetic does not
+overflow when the clock stays in `V`, and `TExpired V to` that the clock returned values of `V` at or
+past the deadline.
 -/
 
 namespace CondTimeout.Spec
@@ -306,9 +308,10 @@ def dec : Io_Timeout → Option (IoTimeout Io_Clock)
 
 section Clock
 
-variable (V : Io_Clock → Int → Prop) (R : FAssn)
+variable (V : IoClocks Io_Clock) (R : FAssn)
 
-/-- std's arithmetic for a wait with the timeout does not overflow while the clock is in `V`. -/
+/-- `V` covers the timeout's clock, and std's arithmetic for a wait with the timeout does not overflow
+while the clock is in `V`. -/
 def TOk (to : Io_Timeout) : Prop := ∃ t, dec to = some t ∧ t.Ok V
 
 /-- The clock returned values of `V` at or past the timeout's deadline. -/
@@ -318,17 +321,17 @@ def TExpired (to : Io_Timeout) : Prop := ∃ t, dec to = some t ∧ t.Expired V
 def TDeadline (to dl : Io_Timeout) : Prop :=
   ∃ t d, dec to = some t ∧ dec dl = some d ∧ t.Ok V ∧ IoTimeout.Deadline V t d
 
-/-- What a thread needs to read the clock of `v`: its slot meets the clock contract with the range `V`
-and the state `R`, and `R`. -/
+/-- What a thread needs to read the clock of `v`: its slot meets the clock contract at the clocks
+`V` with the state `R`, and `R`. -/
 def clock (v : CondTimeout.Io) : FAssn :=
-  (clockSlot v).State (fun k t => V k t.nanoseconds.toInt) R
+  (clockSlot v).State V (fun t => t.nanoseconds.toInt) R
 
 variable {V R}
 
-theorem now_spec (v : CondTimeout.Io) (k : Io_Clock) :
+theorem now_spec (v : CondTimeout.Io) (k : Io_Clock) (hk : V.on k) :
     CTriple (clock V R v) ((clockSlot v).now k)
       (fun t => ⟪V k t.nanoseconds.toInt⟫ ⋆ clock V R v) :=
-  (clockSlot v).now_spec _ R k
+  (clockSlot v).now_spec V _ R k hk
 
 /-- The check of `waitTimeout` after a wake-up that left no signal: is the clock at or past the
 deadline? -/
@@ -355,10 +358,11 @@ theorem toDeadline_spec (v : CondTimeout.Io) (to : Io_Timeout) (h : TOk V to) :
     simp only [Io_Timeout_toDeadline, Io_Timeout.tag, Io_Clock_Timestamp_fromNow, now_eq]
   · fsym
     exact ⟨_, _, rfl, rfl, hok, rfl⟩
-  · fsym [now_spec]
-    · obtain ⟨-, e⟩ := (hok _ ‹_›).1.add
+  · obtain ⟨hon, hr⟩ := id hok
+    fsym [now_spec v _ hon]
+    · obtain ⟨-, e⟩ := (hr _ ‹_›).1.add
       exact ⟨_, _, rfl, rfl, hok, _, ‹_›, by rw [← e]⟩
-    all_goals exact absurd (hok _ ‹_›).1.add.1 ‹_›
+    all_goals exact absurd (hr _ ‹_›).1.add.1 ‹_›
   · fsym
     exact ⟨_, _, rfl, rfl, hok, rfl⟩
 
@@ -372,8 +376,8 @@ theorem past_spec (v : CondTimeout.Io) (to dl : Io_Timeout) (h : TDeadline V to 
   · fsym
   · cases t <;> simp [IoTimeout.Deadline] at hD
   · rename_i dl
-    have hf := hD.ok hok
-    fsym [now_spec]
+    obtain ⟨hon, hf⟩ := hD.ok hok
+    fsym [now_spec v _ hon]
     · exact fun h => ⟨t, ht, hD.expired ⟨_, ‹_›, (hf _ ‹_›).past h⟩⟩
     all_goals exact absurd (hf _ ‹_›).sub.1 ‹_›
 
@@ -482,7 +486,7 @@ def timedEnv (v : CondTimeout.Io) : FAssn := F.Env slots v ⋆ IoFutexImpl.Timed
 /-- **std's translated `Io.Condition` is a condition with a wait with a timeout** (`CondTimedImpl`),
 over every implementation `F` of the futex contract behind the vtable that has a wait with every timeout at
 a word next to a lock, and every clock (`clock`). Its cancelable wait is `waitTimeout` at `.none`. -/
-def ioCond (V : Io_Clock → Int → Prop) (R : FAssn) :
+def ioCond (V : IoClocks Io_Clock) (R : FAssn) :
     CondTimedImpl Tgt CondTimeout.Io (TOk V) (TExpired V) :=
   (ioCondTimedCode F).implOf (TDeadline V) F hFt (ioCondCancel F hFc) rfl rfl rfl
     (timedEnv F hFt)

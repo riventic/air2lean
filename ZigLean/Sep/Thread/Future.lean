@@ -1,6 +1,7 @@
 import ZigLean.Conc.FutureLemmas
 import ZigLean.Sep.Thread.ThreadOwned
 import ZigLean.Sep.Fsym.AutoThread
+import ZigLean.Sep.Thread.ThreadCall
 import ZigLean.Sep.Mem.Arr
 import ZigLean.Conc.Base.Lock
 
@@ -1555,8 +1556,97 @@ theorem task_wp_value {body : Result α} {v : α} {slot : Ptr} {tgt : Tgt} {A : 
       ((proto slotOf Cap (fun _ _ => emp) (fun w => w = v)).QKid u) G { m with current := u } n :=
   task_wp_value_of hi hp hslot hbody rfl (fun w hw => by rw [hw]; exact hs) hal
 
-/-- A task with an owned capture can run any memory operation proved on that capture.
-The result bytes and extent stay framed until completion. -/
+/-- **A call of a concurrent function by a thread of the protocol**: the call's `CTriple` on a
+portion of the thread's part, next to the portion `F` that it keeps. `mk r` is the thread's ghost
+value with the part `r`. The call can stop, and other threads run then. The protocol owes that the
+thread is live (`hlive`) and that a step on its part which leaves `F` keeps the invariant
+(`hstep`). -/
+theorem wp_call {β : Type} {t : ThreadId} {mk : Res → Gh Tgt} {F Pa : FAssn} {x : ConcM Tgt β}
+    {Qa : β → FAssn} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} (hx : CTriple Pa x Qa)
+    (hmk : ∀ r, (mk r).res = r)
+    (hlive : ∀ {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}, Inv slotOf Done R (upd G t (mk r)) m →
+      t < m.threads.size ∧ joinedB m t = false)
+    (hstep : ∀ {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' : Res},
+      Inv slotOf Done R (upd G t (mk r)) m →
+      FOwned (upd (ownOf (upd G t (mk r)) m) t r') rnil m' → m'.threads = m.threads →
+      (F ⋆ fun _ => True) r' → Inv slotOf Done R (upd G t (mk r')) m')
+    (hi : Inv slotOf Done R (upd G t (mk r)) m) (hc : m.current = t) (hp : (F ⋆ Pa) r) :
+    (proto slotOf Cap Done R).WP t x (fun v G' m' _ => m'.current = t ∧
+      ∃ r', Inv slotOf Done R (upd G' t (mk r')) m' ∧ (F ⋆ Qa v) r') G m n := by
+  obtain ⟨rF, ra, hd, rfl, hF, ha⟩ := hp
+  have hown : ∀ {G : ThreadId → Gh Tgt} {m : Mem} {r : Res},
+      Inv slotOf Done R (upd G t (mk r)) m → ownOf (upd G t (mk r)) m t = r := fun hi => by
+    simp only [ownOf, (hlive hi).2, Bool.false_eq_true, ↓reduceIte, upd_self, hmk]
+  refine WP.of_upd (g := mk _) rfl (WP.mono (fun v G' m' _ h g' => ?_)
+    (WP.call_steps (S := fun g r => ∃ rb, g = mk rb ∧ ((· = r) ⋆ F) rb) (D := fun _ _ _ _ => True)
+      (Q := fun v G' m' _ => m'.current = t ∧
+        ∃ r', Inv slotOf Done R (upd G' t (mk r')) m' ∧ (F ⋆ Qa v) r')
+      hx rfl ?_ ?_ ?_ hi hc ⟨_, upd_self _ _ _, sep_comm ⟨rF, ra, hd, rfl, hF, rfl⟩⟩ ha))
+  · obtain ⟨hc', r', hi', hq⟩ := h
+    exact ⟨hc', r', by rwa [upd_upd], hq⟩
+  · rintro G m r hi ⟨rb, hg, r₁, r₂, hd, rfl, rfl, -⟩
+    replace hi : Inv slotOf Done R G m := hi
+    rw [← upd_same G t, hg] at hi
+    have ho := (hi.current t).own
+    have htl := (hlive hi).1
+    obtain ⟨rR, -, -, hh⟩ := ho.part htl
+    have how := ho.owns t htl
+    rw [hown (hi.current t)] at hh how
+    exact ⟨⟨_, hh.split hd⟩, ⟨ho.csize ▸ htl, ho.conc.1, ho.conc.2.1⟩, how.sepL rfl rfl,
+      ho.conc.2.2⟩
+  · rintro β y Pb Qb htt G m m' r v hi ⟨rb, hg, hrb⟩ hp hr
+    replace hi : Inv slotOf Done R G m := hi
+    rw [← upd_same G t, hg] at hi
+    have hrb' : (Pb ⋆ F) rb := sep_mono_left (fun _ e => by rw [show _ = r from e]; exact hp) hrb
+    obtain ⟨hsz, r', ⟨r₁, r₂, hd, e, hq, hF⟩, hc', hi'⟩ := (WP.liftMem_fowned
+      (P := proto slotOf Cap Done R) (G := G) (n := 0)
+      (Q := fun v _ m' _ => ∃ r', (Qb v ⋆ F) r' ∧ m'.current = t ∧
+        Inv slotOf Done R (upd G t (mk r')) m')
+      (htt.frame (R := F)) (hi.current t).own rfl (hlive hi).1
+      (by rw [hown (hi.current t)]; exact hrb')
+      fun v m' r' _ _ ho' hq hc' ht _ _ _ _ _ => ⟨r', hq, hc',
+        hstep (hi.current t) ho' ht (sep_mono_right (fun _ _ => trivial) (sep_comm hq))⟩).liftMem_ok hr
+    subst e
+    exact ⟨_, r₁, hq, ⟨_, rfl, r₁, r₂, hd, rfl, rfl, hF⟩, hsz, hc', hi', trivial⟩
+  · rintro G m m' g' r' v d - - hi' hc' ⟨rb, rfl, hrb⟩ hq
+    exact ⟨hc', rb, hi', sep_comm (sep_mono_left (fun _ e => by rw [show _ = r' from e]; exact hq) hrb)⟩
+
+/-- **A call of a concurrent function by `main`** (`wp_call`), which keeps `F`. -/
+theorem wp_main_call {β : Type} {F Pa : FAssn} {x : ConcM Tgt β} {Qa : β → FAssn}
+    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
+    (hx : CTriple Pa x Qa) (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hp : (F ⋆ Pa) r) :
+    (proto slotOf Cap Done R).WP 0 x (fun v G' m' _ => m'.current = 0 ∧
+      ∃ r', Inv slotOf Done R (upd G' 0 (.main r' tk)) m' ∧ (F ⋆ Qa v) r') G m n :=
+  wp_call (mk := (.main · tk)) hx (fun _ => rfl)
+    (fun hi => ⟨(Array.getElem?_eq_some_iff.mp hi.t0).1, joinedB_zero _⟩)
+    (fun hi ho ht _ => Inv.mainStep hi ho ht) hi hc hp
+
+/-- **A task with an owned capture can run any function proved on that capture**: a concurrent one,
+whose stops other threads use (`wp_call`). The result bytes and extent stay framed until
+completion. -/
+theorem task_wp_call {body : ConcM Tgt α} {slot : Ptr} {tgt : Tgt} {A : Nat}
+    {u : ThreadId} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
+    (hi : Inv slotOf Done R (upd G u (.task r tgt A false)) m)
+    (hp : ((resCells α slot A (resPending α) ⋆ recExt α slot A) ⋆ Cap tgt) r)
+    (hslot : slotOf tgt = some slot)
+    (hbody : CTriple (Cap tgt) body (fun v => ⟪R v⟫ ⋆ Done tgt v))
+    (hs : ∀ v, R v → (Enc.encode v).size = Enc.size α)
+    (hal : Future.align α % Enc.align α = 0) :
+    (proto slotOf Cap Done R).WP u (body >>= fun v => ConcM.liftMem (Future.complete slot v))
+      ((proto slotOf Cap Done R).QKid u) G { m with current := u } n := by
+  refine task_wp (tgt := tgt) (A := A) hs hal
+    (WP.mono (fun v G' m' _ ⟨hc, r', hi', hpost⟩ => ?_)
+      (wp_call (mk := (.task · tgt A false)) hbody (fun _ => rfl) (fun hi => ?_)
+        (fun hi ho ht hF => Inv.taskStep hi ho ht ⟨slot, sep_lift.mpr ⟨hslot, hF⟩⟩
+          (hi.pend u _ tgt A (upd_self _ _ _))) (hi.current u) rfl hp))
+  · refine ⟨Nat.lt_of_not_le fun h => ?_, hi.pend u _ tgt A (upd_self _ _ _)⟩
+    have := hi.outside u h
+    rw [upd_self] at this; cases this
+  · obtain ⟨hv, hdone⟩ := sep_lift_right hpost
+    exact ⟨hv, hc, r', hi', sep_lift.mpr ⟨hslot, hdone⟩⟩
+
+/-- `task_wp_call` for a body that is a memory operation. -/
 theorem task_wp_memory {body : MemM α} {slot : Ptr} {tgt : Tgt} {A : Nat}
     {u : ThreadId} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
     (hi : Inv slotOf Done R (upd G u (.task r tgt A false)) m)
@@ -1567,22 +1657,8 @@ theorem task_wp_memory {body : MemM α} {slot : Ptr} {tgt : Tgt} {A : Nat}
     (hal : Future.align α % Enc.align α = 0) :
     (proto slotOf Cap Done R).WP u
       (ConcM.liftMem body >>= fun v => ConcM.liftMem (Future.complete slot v))
-      ((proto slotOf Cap Done R).QKid u) G { m with current := u } n := by
-  refine task_wp (tgt := tgt) (A := A) hs hal ?_
-  have hi₀ := hi.current u
-  have hj := hi₀.pend u r tgt A (upd_self _ _ _)
-  have htl : u < m.threads.size := by
-    refine Nat.lt_of_not_le fun h => ?_
-    have := hi.outside u h
-    rw [upd_self] at this; cases this
-  have ho := hi₀.own
-  refine WP.liftMem_fowned (hbody.frameL (R := resCells α slot A (resPending α) ⋆ recExt α slot A))
-    ho rfl htl (by simp only [ownOf, hj, Bool.false_eq_true, ↓reduceIte, upd_self, Gh.res]; exact hp)
-    fun v m' r' _ _ ho' hpost hc ht _ _ _ _ _ => ?_
-  obtain ⟨hv, hdone⟩ := sep_lift_right hpost
-  have htask : TaskA slotOf Done R tgt A false r' :=
-    ⟨slot, sep_lift.mpr ⟨hslot, sep_mono_right (fun _ _ => trivial) hdone⟩⟩
-  exact ⟨hv, hc, r', Inv.taskStep hi₀ ho' ht htask hj, sep_lift.mpr ⟨hslot, hdone⟩⟩
+      ((proto slotOf Cap Done R).QKid u) G { m with current := u } n :=
+  task_wp_call hi hp hslot (CTriple.liftMem hbody) hs hal
 
 /-- An async call with an owned capture, stored in owned bytes, then awaited or canceled. The scheduling
 choice is internal. Both branches return the specified value and the consumed future's

@@ -2735,6 +2735,18 @@
           "anchor": "theorem next_early"
         },
         {
+          "path": "tests/roadmap/event-timed/EventTimed/Neg.lean",
+          "anchor": "theorem timeout_not_set"
+        },
+        {
+          "path": "tests/roadmap/event-timed/EventTimed/Neg.lean",
+          "anchor": "theorem never_times_out"
+        },
+        {
+          "path": "tests/roadmap/event-timed/EventTimed/Runs.lean",
+          "anchor": "theorem measure_overflow_run"
+        },
+        {
           "path": "tests/roadmap/event-reuse/EventReuse/TimedNeg.lean",
           "anchor": "theorem timeout_not_set"
         },
@@ -2953,6 +2965,36 @@
         {
           "name": "event-reset-stores-set",
           "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-timeout-without-recheck",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "futex-no-time-left-returns",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "timer-since-swapped",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-timeout-not-passed",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-timed-out-returns",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-timer-wall-clock",
+          "path": "tests/roadmap/event-timed/mutations.py",
           "category": "invariant-transfer"
         },
         {
@@ -3379,6 +3421,12 @@
           "category": "other",
           "anchor": "def inOneStep"
         },
+        {
+          "name": "model-call-no-stop",
+          "path": "tests/roadmap/address-reuse/AddressReuse/HostOutcomes.lean",
+          "category": "other",
+          "anchor": "def runNoStop"
+        },
         {"name": "bd", "path": "scripts/mutate.sh", "category": "other"},
         {
           "name": "integer-bytes-decode-as-pointer",
@@ -3393,7 +3441,7 @@
           "anchor": "\"zero-bytes-decode-as-non-nullable-pointer\""
         }
       ],
-      "note": "Check.lean (address-reuse/check.sh) runs the strict-provenance and reuse expectations under a mutated mode/policy and requires that they fail. Schedules.lean (same script) drops the stop before each step on shared state: each mutant loses a result of its client over every schedule. pointer-bytes/check.sh (MM-11): a pointer decode that reads nonzero integer bytes as a pointer, or zero bytes as a non-nullable pointer, fails the kernel theorems (`probe_nonzero_illegal`, `probe_null_illegal`)."
+      "note": "Check.lean (address-reuse/check.sh) runs the strict-provenance and reuse expectations under a mutated mode/policy and requires that they fail. Schedules.lean (same script) drops the stop before each step on shared state: each mutant loses a result of its client over every schedule. HostOutcomes.lean (same script) runs the translation without the stop before a registry model's call: each client loses a result. pointer-bytes/check.sh (MM-11): a pointer decode that reads nonzero integer bytes as a pointer, or zero bytes as a non-nullable pointer, fails the kernel theorems (`probe_nonzero_illegal`, `probe_null_illegal`)."
     },
     "M06": {
       "categories": [
@@ -4150,6 +4198,11 @@
           "name": "claim_dropped",
           "path": "tests/roadmap/callbacks/mutants.py",
           "category": "other"
+        },
+        {
+          "name": "model_stop_dropped",
+          "path": "tests/roadmap/callbacks/mutants.py",
+          "category": "other"
         }
       ]
     },
@@ -4183,6 +4236,10 @@
         {
           "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Limits.lean",
           "anchor": "theorem cpu_no_clock"
+        },
+        {
+          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Limits.lean",
+          "anchor": "theorem cpu_no_slot"
         }
       ],
       "mutants": [
@@ -4190,6 +4247,7 @@
         {"name": "write-all-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "read-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "threaded-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "concurrent-threaded-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "threaded-close-first-only", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "file-close-wrong-entry", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "other"},
         {"name": "write-reports-zero-progress", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "invariant-transfer"},

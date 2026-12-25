@@ -87,7 +87,8 @@ second and the third fix and, since the same proof obligation needs it, makes `a
   child leaves `end_index` within the buffer;
 * `n + alignment - 1`, the sizes of the in-place growth and of a free-list node
   (`nodeSizeFor`), and the size of a new node are computed with overflow checks that fail the
-  request (or skip that path) instead of panicking.
+  request (or skip that path) instead of panicking. The guard at the entry is `n >= maxInt(usize) - (alignment - 1)`,
+  not `>`: at equality `n + alignment` already overflows, before the `- 1` (`native_edge.zig` runs these requests).
 
 Consequences visible in the fixture: `arena_oom_free` (an allocation the child cannot serve
 after one it could, then the `free` of the first) frees the first slice; the in-place growth of
@@ -105,11 +106,10 @@ holds a reservation past the buffer.
 
 **Evidence.** The patched arena is translated from its real AIR (`arena-fixed-linux`,
 `AllocArena/ArenaFixedLinux.lean`) and equals its native run on every fixture client
-(`Eval.lean`). Its proof against `FAllocSpec` is in progress ([alloc-arena.md](../alloc-arena.md)
-§What is proved): `free`, `resize` and `remap` are proved for the stock and for the patched
-module (with its bounds check) over an invariant with `end_index <= buf.len`. That the
-patched `alloc` keeps this invariant (with the child's `FAllocSpec`), and `reset`, are not proved
-yet, so the patch is not yet proved correct.
+(`Eval.lean`). The patched arena meets the whole allocator contract for
+every child that meets it (`ArenaSpecFixed.cAllocSpec`, [alloc-arena.md](../alloc-arena.md) §What is proved), over an
+invariant with `end_index <= buf.len`, and `reset` in every mode is proved over the same invariant. The proof is of
+one thread's calls: that concurrent `alloc`s keep the invariant is not proved.
 
 ## In the model
 

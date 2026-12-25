@@ -254,11 +254,11 @@ inductive readOneExit where
   | ret (v : Except Zig.ErrName (BitVec 64))
   | br5 (v : Except Zig.ErrName (BitVec 64))
 
-def readOne (p0 : BitVec 32) (p1 : Zig.Ptr) : Zig.MemM (Except Zig.ErrName (BitVec 64)) := do
+def readOne (p0 : BitVec 32) (p1 : Zig.Ptr) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 64)) := do
   let e ← ((do
     let i2 ← pure (p1)
-    let i3 ← Zig.callM (air2lean_model_0 p0 i2 (1 : BitVec 64))
-    let i4 ← Zig.callR (os_linux_errno__anon_e364564323c2 i3)
+    let i3 ← Zig.callSharedC (air2lean_model_0 p0 i2 (1 : BitVec 64))
+    let i4 ← Zig.callRC (os_linux_errno__anon_e364564323c2 i3)
     match ← ((do
       if i4 == os_linux_E__enum_1.SUCCESS then (do
         let i8 ← pure ((.ok i3) : Except Zig.ErrName (BitVec 64))
@@ -270,10 +270,10 @@ def readOne (p0 : BitVec 32) (p1 : Zig.Ptr) : Zig.MemM (Except Zig.ErrName (BitV
           if i4 == os_linux_E__enum_1.IO then (do
             pure (.br5 (.error "InputOutput" : Except Zig.ErrName (BitVec 64))))
           else (do
-            pure (.br5 (.error "Unexpected" : Except Zig.ErrName (BitVec 64))))))) : Zig.MM readOneLocals readOneExit) with
+            pure (.br5 (.error "Unexpected" : Except Zig.ErrName (BitVec 64))))))) : Zig.CM Tgt readOneLocals readOneExit) with
     | .br5 v5 => (do
       pure (.ret v5))
-    | e => pure e) : Zig.MM readOneLocals readOneExit).run' (default : readOneLocals)
+    | e => pure e) : Zig.CM Tgt readOneLocals readOneExit).run' (default : readOneLocals)
   match e with
   | .ret v => pure v
   | _ => throw .panic
@@ -298,7 +298,7 @@ def awaitRead (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName
     let _i3 ← Zig.store (α := Vector (BitVec 8) 1) 1 i2 (#v[(0 : BitVec 8)] : Vector (BitVec 8) 1)
     let i4 ← pure (← get).f
     let i5 ← pure (p1, i2)
-    let i6 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 64)) := Zig.errorUnionEnc (⟨#["InputOutput", "Unexpected", "WouldBlock"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64))); Zig.asyncWithPolicyC (α := Except Zig.ErrName (BitVec 64)) .available (fun futureSlot => Tgt.readOne_future futureSlot i5) ((fun a => (do let (capture0, capture1) := a; Zig.ConcM.liftMem (readOne capture0 capture1))) i5))
+    let i6 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 64)) := Zig.errorUnionEnc (⟨#["InputOutput", "Unexpected", "WouldBlock"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64))); Zig.asyncWithPolicyC (α := Except Zig.ErrName (BitVec 64)) .available (fun futureSlot => Tgt.readOne_future futureSlot i5) ((fun a => (do let (capture0, capture1) := a; readOne capture0 capture1)) i5))
     let _i7 ← (letI : Zig.Enc (Zig.Future (Except Zig.ErrName (BitVec 64))) := @Zig.Future.instEnc (Except Zig.ErrName (BitVec 64)) (Zig.errorUnionEnc (⟨#["InputOutput", "Unexpected", "WouldBlock"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64)))); Zig.store (α := Zig.Future (Except Zig.ErrName (BitVec 64))) 8 i4 i6)
     let i8 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 64)) := Zig.errorUnionEnc (⟨#["InputOutput", "Unexpected", "WouldBlock"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64))); Zig.awaitC (α := Except Zig.ErrName (BitVec 64)) p0 i4)
     match i8 with
@@ -333,7 +333,7 @@ def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .readOne_future futureSlot a =>
     let (capture0, capture1) := a
     do
-      let futureResult ← Zig.ConcM.liftMem (readOne capture0 capture1)
+      let futureResult ← readOne capture0 capture1
       Zig.ConcM.liftMem ((letI : Zig.Enc (Except Zig.ErrName (BitVec 64)) := Zig.errorUnionEnc (⟨#["InputOutput", "Unexpected", "WouldBlock"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64))); Zig.Future.complete futureSlot futureResult))
 
 attribute [zig_run] dispatch
