@@ -208,8 +208,8 @@ def Val.hasUndefExcept (admit : TyId → Bool) (v : Val) : Bool :=
 termination_by sizeOf v
 decreasing_by all_goals simp_wf; decreasing_trivial
 
-/-- An `undefined` strictly below the root of a constant. Emission would read it as a typed
-default (`0`, `false`), so a partly undefined global initializer fails closed. -/
+/-- An `undefined` strictly below the root of a constant: in memory its bytes or bits are
+undefined (`Check.lean`'s `undefParts`), never a typed default (`0`, `false`). -/
 def Val.hasNestedUndef (v : Val) : Bool :=
   match v with
   | .undef _ => false
@@ -232,26 +232,6 @@ def aggParts? (types : Array Ty) (layouts : Array Layout) (tid : TyId) (n : Nat)
     let offsets := ((layouts[tid]?).map (·.offsets)).getD #[]
     if offsets.size != fields.size then none else some (fields.zip offsets)
   | _ => none
-
-/-- The byte ranges `(offset, length)`, from `base`, of the `undefined` parts of the constant
-`v` of type `tid` in memory: the bytes that a store of `v` leaves undefined. Only an `undefined`
-item of an array, or field of a non-`packed` struct or tuple, at any depth, has a range (from
-the exporter's sizes and field offsets, which `Check.lean` compares with the model's encoding).
-`none` for an `undefined` part under an optional, error union, union, slice, vector or packed
-struct, or an unknown layout: such a store is outside the subset. -/
-partial def undefByteRanges (types : Array Ty) (layouts : Array Layout) (tid : TyId) (v : Val)
-    (base : Nat := 0) : Option (Array (Nat × Nat)) := do
-  match v with
-  | .undef _ =>
-    let size ← (layouts[tid]?).bind (·.size)
-    pure (if size == 0 then #[] else #[(base, size)])
-  | .agg _ elems =>
-    if !v.hasNestedUndef then return #[]
-    let parts ← aggParts? types layouts tid elems.size
-    if parts.size != elems.size then none
-    (elems.zip parts).foldlM (init := #[]) fun acc (e, t, o) =>
-      (acc ++ ·) <$> undefByteRanges types layouts t e (base + o)
-  | v => if v.hasNestedUndef then none else pure #[]
 
 /-- The float format of `float(w)`. -/
 def floatFmtOfWidth? : Nat → Option Zig.FloatFmt
@@ -294,7 +274,7 @@ partial def nanConstParts (types : Array Ty) (layouts : Array Layout) (v : Val) 
 
 /-- The `alloc`s of `f` that escape by their uses. A store of a partly `undefined` constant to a
 place makes its `alloc` escape: memory holds the undefined parts as undefined bytes
-(`undefByteRanges`). So does a store of `undefined` through a bit-pointer: memory holds the
+(`Check.lean`'s `undefParts`). So does a store of `undefined` through a bit-pointer: memory holds the
 field's undefined bits (`Zig.storeUndefBits`), a `Locals` field has none. So does the place of
 an atomic access (`atomicPlaces`; Q01: `@atomicRmw(u32, &x, …)` on a local `x` reached the
 emitter's `unbound inst` placeholder). So does a place inside a field of an `extern` or `packed`
