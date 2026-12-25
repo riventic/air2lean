@@ -2722,6 +2722,14 @@
           "anchor": "theorem lone_never"
         },
         {
+          "path": "tests/roadmap/fair-progress/FairProgress/Unprovable.lean",
+          "anchor": "theorem lone_unprovable"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Unprovable.lean",
+          "anchor": "theorem spin_unprovable"
+        },
+        {
           "path": "tests/roadmap/fair-progress/FairProgress/Turns.lean",
           "anchor": "theorem no_turn_from_nothing"
         },
@@ -2782,6 +2790,16 @@
           "category": "other"
         },
         {
+          "name": "duty-ends-at-publish",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "end-unpaid",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "newest-load",
           "path": "tests/roadmap/fair-progress/mutations.py",
           "category": "other"
@@ -2822,7 +2840,7 @@
           "category": "other"
         }
       ],
-      "note": "`Sched.progress` (ZigLean/Conc/Fair.lean) is the scheduler half of the adequacy theorem. tests/roadmap/fair-progress refutes it without fairness, without ready due threads and without each clause of `Sched.Falls`; the five `*-restored` mutants put the dropped condition back, and the counterexample must fail. `no-spurious-return` and `newest-load` change the oracle and the load that the futex and stale-load counterexamples rest on. The negative facts of ZigLean.Conc.Total (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns) are the tests of tests/roadmap/progress. The keys `turn` and `duty` (ZigLean/Sep/Core/Turns.lean): FairProgress/Turns.lean refutes a turn made from nothing or in the plain mode, and the library's rules without each of their conditions; the `turn-held`, `plain-mode-credit` and remaining `*-restored` mutants put the condition back. The change of `Proto`, the rules of the sync operations and a client do not exist yet (docs/research/C13.md). Their mutant (a waiting iteration without a due thread) is due with them."
+      "note": "`Sched.progress` (ZigLean/Conc/Fair.lean) is the scheduler half of the adequacy theorem. tests/roadmap/fair-progress refutes it without fairness, without ready due threads and without each clause of `Sched.Falls`; the five `*-restored` mutants put the dropped condition back, and the counterexample must fail. `no-spurious-return` and `newest-load` change the oracle and the load that the futex and stale-load counterexamples rest on. The negative facts of ZigLean.Conc.Total (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns) are the tests of tests/roadmap/progress. The keys `turn` and `duty` (ZigLean/Sep/Core/Turns.lean): FairProgress/Turns.lean refutes a turn made from nothing or in the plain mode, and the library's rules without each of their conditions; the `turn-held`, `plain-mode-credit` and remaining `*-restored` mutants put the condition back. `Proto.returnsFair` (ZigLean/Conc/Returns.lean) is the adequacy theorem: FairProgress/Unprovable.lean shows that no protocol proves two programs that wait forever. `duty-ends-at-publish` lets the client's thread sleep while nobody is due, and `end-unpaid` lets its last turn pay nothing. The rules of the sync operations and a translated client do not exist yet (docs/research/C13.md)."
     },
     "C14": {
       "categories": [
