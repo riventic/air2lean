@@ -2985,6 +2985,16 @@
     "Air2Lean/InvGenSwept.lean"
    ],
    "deletion_plan": "`openAll` (the generator writes `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text."
+  },
+  {
+   "id": "arith-fact-foreign-unknown",
+   "title": "`omega`'s facts can hold an unknown of another metavariable context (a panic message)",
+   "status": "open",
+   "requester": "P09 (the sweep, claude/p09-retain)",
+   "progress": "",
+   "request": "**`omegaFactsOn` (Auto.lean) runs `mkAppM` on a split term that names an unknown which the current metavariable context does not declare**: `PANIC at Lean.MetavarContext.getDecl … unknown metavariable`, reached by `tryUpd` → `closePre` → `closeEntail'` → `arithGoals` → `omegaFactsOn` → `mkAppM`. Seen only in a walk that fails: the panic returns a default, the walk goes on and reports its open goals, and the kernel checks every proof, so it is no soundness defect; but the message hides the real one, and a proof that needs the fact would be lost. Reproducer: the mutant `arena-retain-node-dropped` of tests/roadmap/alloc-arena/mutant.sh with `--messages FILE` (six such messages in `ArenaSpec.Loop66`; the same six without the change of #item-read-ranks-after-free-atom). Not known: which step keeps the unknown (`proveClosed`, the proof cache, tests for it with `mctx.decls.contains`).",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [

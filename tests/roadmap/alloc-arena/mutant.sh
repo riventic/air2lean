@@ -56,11 +56,11 @@ EOF
 cp "$here/AllocArena/Inv.lean" "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" \
   "$here/AllocArena/Walk.lean" "$retain/AllocArena/"
 for module in Tables WalkInv Walk RetainInv Loop66; do cp "$here/ArenaSpec/$module.lean" "$retain/ArenaSpec/"; done
-# (the walk's residual: the node given back holds no capacity, `24` bytes, where `ok` asks for the
-# list's share)
+# (the walk's residual: the list is empty, its last node given back, where `ok` asks for a node that
+# keeps the list's share)
 name="arena-retain-node-dropped"
 python3 -B scripts/fixtures.py mutant "$name" --src "$retain" --fails ArenaSpec.Loop66 \
-  --expect "= true → 24 = 24 + "
+  --expect "aptsE i61[s.local55.toNat] none"
 echo "alloc-arena mutant $name: rejected (ArenaSpec.Loop66 fails for it)"
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" "$name"
 

@@ -19,7 +19,7 @@ the last one, which the arena keeps (`Last`, `AllocArena/Core.lean`), resized to
 of the limit (`std.mem.alignBackward(24 + limit, 2)` bytes): given back if that is just the header,
 kept as it is if it has that size, else shrunk or grown in place by the child
 (`CAllocSpec.resize_upTo`, the walk splitting on its released bytes' `if`), else replaced by a new node of that size
-(`CAllocSpec.alloc_upTo`, the old one given back; the new node's header words are stored over the
+(`CAllocSpec.alloc_cown`, the old one given back; the new node's header words are stored over the
 granted bytes: `region_storePacked_wpts`, `region_store_wpts`, `region_storeAll`), else kept as
 it is (the result `ok` false). Each kept node is a whole node with `end_index` `0` and no next node
 (`Kept`); the walk folds it from the node's parts, whatever path made it. The child takes every
@@ -34,7 +34,7 @@ variable (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.c
   (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind)
 
 include h in
-set_option maxHeartbeats 8000000 in
+set_option maxHeartbeats 5400000 in
 /-- **`loop66`** handles the lists in turn (`CTriple.loop`): each list's nodes go back to the child but the one
 it keeps, asked to keep the capacity in `i64` (`Core.retained`). The walk is one for every list: its invariant
 (generated) never looks at the index, nor at how many lists there are. -/
