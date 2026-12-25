@@ -296,15 +296,22 @@ contract) and never learns which one a call gets. `LibmOp.Accepts x r` relates o
 |---|---|
 | Special values | a NaN gives a NaN; the C Annex F results at `±inf` and `±0` |
 | Domain | a logarithm of a negative number is a NaN; inside the domain the result is a number |
-| Classification | `@sin`, `@cos`, `@tan` and the logarithms are finite at finite operands of the domain, except the pole at zero |
+| Classification | an operation overflows only where no certificate puts the exact value inside the format, and with the sign of the exact value |
 | Error | the exponentials and logarithms are faithfully rounded: the result does not pass a float that a certificate puts on one side of the exact value |
 
 The certificates (`ZigLean/Float/Enclosure.lean`) are rational: `(1 + q/n)^n ≤ e^q ≤ (1 − q/n)^(−n)` for
 `n > |q|`, and integer powers of 2 and 10. `LibmOp.Ge.consistent` proves that no two contradict
 each other, and `LibmContract.exists` that every contract has an implementation, so the hypothesis is
-satisfiable. The contract has no error bound for `@sin`, `@cos` and `@tan`, and it never says that a
-function is monotone or that two calls agree. `tests/roadmap/libm-contract` proves a stable logistic
-function against it, for `f32` and `f64` at every version.
+satisfiable. The contract bounds no finite result of `@sin`, `@cos` and `@tan` (that is a contract of its own,
+§Error bounds), and it never says that a function is monotone (§Monotonicity) or that two calls agree.
+`tests/roadmap/libm-contract` proves a stable logistic function against it, for `f32` and `f64` at every version.
+
+**Where a result is finite.** `LibmOp.Accepts.finite`: at every operand whose exact value is certified between
+two finite floats (`LibmOp.FiniteAt`). The library proves that for `@sin` and `@cos` at every finite operand, for
+the logarithms at every positive one, for `@exp` at `q ≤ 0` and for `@tan` on `[-1, 1]`, in every format. A tangent
+outside `[-1, 1]` needs a certificate at its operand, because `tan 177.5 = -66350.7…` is past the least `f16`,
+-65504. There every version returns `-inf`, which the contract accepts (`LibmClient.tan_f16_overflow`). It
+refutes a `+inf` there and any overflow at 1 (`tan_f16_overflow_sign`, `tan_one_overflow`).
 
 **Which routine a program calls.** compiler_rt exports the names of all eight operations in every
 format, and Zig links it into every executable. Without libc its routine serves every call. With
@@ -353,6 +360,127 @@ records that.
 
 `tests/roadmap/libm-contract/native.py` checks the rows of `native.zig` against the contract with its
 own multi-precision reference and a declared bound per operation (one unit; `@tan` three).
+
+### Error bounds
+
+Faithful rounding fails for some native tangents, so the error is a contract with a strength:
+`LibmBound k op fmt f` (`ZigLean/Float/LibmBound.lean`), for any of the eight operations. A float that a
+certificate puts at least `k` units (`FloatFmt.slack`; one unit is `2^(1-p) * |c|` plus the
+least subnormal: one to two units in the last place of a normal value) past the exact value is not passed by
+the result. `k = 0` is faithful rounding, which `LibmContract` already has for the exponentials and
+logarithms (`LibmContract.bound`), and a greater `k` is weaker (`LibmBound.mono`).
+
+The certificates of `sin`, `cos` and `tan` (`ZigLean/Float/TrigEnclosure.lean`) are rational too: `(sin q, cos q)`
+lies in the box between two successive Taylor sums from the term on at which they alternate with
+decreasing size. A certificate is a box with the claimed property at each of its points. Two boxes at one
+operand always share a point (`TrigCert.common`), so no two certificates contradict each other.
+
+| Theorem | Content |
+|---|---|
+| `LibmBound.exists` | some routine has `LibmContract op fmt` and `LibmBound 0 op fmt` together, for every operation and format (from `LibmMono.exists`) |
+| `LibmOp.Near.error` | the bound as a distance: at most `(k + 1) * 2(u * A + η)` from each certified value, `A` a bound of the magnitudes |
+| `LibmBound.sin_range`, `LibmBound.cos_range` | a faithful sine or cosine is in `[-1, 1]` |
+
+A client takes `libmImpl.Every .sin (LibmBound 0 .sin .f64)` as a hypothesis beside `LibmMeets`. No premise gives it:
+MTH-08 states no error of these three functions.
+
+**A client.** `tests/roadmap/libm-contract/hann.zig` computes the factor of a Hann window, `0.5 * (1 - @cos(2π * (i / n)))`
+for `u32` operands. `LibmClient/Hann.lean` proves for every faithful `@cos` and `n ≠ 0` that the result is in `[0, 1]`,
+so the window never amplifies a sample, and that it is within `3 (u + η)` of `(1 - cos q) / 2` for the computed angle
+`q`. For `i ≤ n` with `n` exact in the format, `q` is within `16 (u + η)` of `τ i / n`, `τ` the float nearest to `2π`.
+`fsym` proves `hann32` and `hann64` from it at 0.14.1 to 0.17.1, if every `@cos` that the build uses has
+`LibmBound 0`. That is a hypothesis of the theorems. The native rows below support it.
+
+**What the native routines meet.** `bounds.py` runs `bounds.zig` and gives the least `k` that no row refutes
+(`bounds.json`). `f16` and `f32` are run at every operand. `f64`, `f80` and `f128` are run at a sample with the
+operands nearest to a multiple of `π/2` and huge ones, which can refute a bound and prove none. `–`
+means that no `k` up to 8 holds: do not assume a bound there. A row holds for Debug and ReleaseSafe unless it
+names one.
+
+| Bounds of `@sin` `@cos` `@tan` | `f16` | `f32` | `f64` | `f80` | `f128` |
+|---|---|---|---|---|---|
+| 0.17.1, 0.16.0: aarch64-linux with gnu, aarch64-linux with musl, aarch64-linux without libc (ReleaseSafe), aarch64-macos, x86_64-linux with gnu, x86_64-linux with musl, x86_64-linux without libc (ReleaseSafe); 0.15.2, 0.14.1: aarch64-linux with gnu, aarch64-linux without libc (ReleaseSafe), x86_64-linux with gnu, x86_64-linux without libc (ReleaseSafe) | 0 0 0 | 0 0 0 | 0 0 0 | – – – | – – – |
+| 0.15.2, 0.14.1: aarch64-linux with musl | 0 0 0 | 0 0 0 | 0 0 0 | – – – | 1 1 – |
+| 0.15.2, 0.14.1: aarch64-macos | 0 0 0 | 0 0 0 | 0 0 2 | – – – | – – – |
+| 0.15.2, 0.14.1: x86_64-linux with musl | 0 0 0 | 0 0 0 | 0 0 0 | 0 0 – | – – – |
+
+- **Joined routine.** LLVM can compute a `@sin` beside a `@cos` by one call (`__sincosf_stret`,
+  `__sincos_stret` on macOS). The rows run both forms. The joined results differ from the separate
+  ones in optimized aarch64-macos builds of every version, and meet the same bounds.
+- **libSystem's `f64` `tan`** (macOS at 0.14.1 and 0.15.2) is up to 3.15 units in the last place off:
+  `LibmBound 2`, not 1 (`LibmClient.tan_f64_libSystem`).
+- **`f80` and `f128`.** 0.14.1 and 0.15.2 compute in `f64`: a NaN past its range, and inside it a result with 53
+  correct bits (`LibmClient.sin_f128_via_f64`). 0.16.0 and 0.17.1 have code for the format, but reduce large operands in `f64`
+  ([upstream draft](upstream/compiler-rt-extended-trig-reduction.md)). Only musl's `sinl` and
+  `cosl`, linked at 0.14.1 and 0.15.2, meet a bound: 0 for the `f80` of x86_64-linux, 1 for the `f128` of
+  aarch64-linux.
+- **`f16` `@tan` overflows** at two operands, `±177.5`, with the sign of the exact value, which
+  `LibmContract` accepts. All builds give the same result at every finite operand (one digest), and on aarch64-macos
+  the results at all 65536 encodings meet the contract's conditions (`native.judge`, all four versions).
+- Not run: wasm32, Windows, and an optimized build with other CPU features than the baseline.
+
+`tests/roadmap/libm-contract/LibmClient/Refute.lean` proves the refutations by the kernel from the one recorded
+result, so a false contract stays refutable: `@exp` on `f128` computed in `f64` breaks `LibmContract` and
+every bound up to `2^100`.
+
+### Monotonicity
+
+`LibmMono op fmt f` (`ZigLean/Float/LibmMono.lean`) says that `f` keeps the order of two finite operands `p ≤ q`
+where the exact function is monotone on `[p, q]`: `f` gives results in the same order where it rises
+(`LibmOp.Rises`) and in the reverse order where it falls (`LibmOp.Falls`).
+
+- `@exp` and `@exp2` rise everywhere, the logarithms from 0 on.
+- `@sin` and `@cos` are monotone where the sign of the derivative is certified at each rational of `[p, q]`.
+- `@tan` rises where the cosine is certified to have one sign on all of `[p, q]`. "Not zero at each operand" is not
+  enough: `π/2` is not rational, so that holds across a pole too, where no routine is monotone.
+
+It is a third contract. A routine can have `LibmContract` and `LibmBound 0` without it
+(`LibmClient.faithful_not_mono`): between two neighbouring floats a faithful routine may take either.
+
+| Theorem | Content |
+|---|---|
+| `LibmBound.le_of_separated` | two faithful routines, the same or not, already order the results at two operands if a float is certified between the exact values (`LibmOp.Separated`) |
+| `LibmBound.mono_iff` | so under `LibmBound 0` the contract is the claim about the pairs without such a float |
+| `LibmMono.exists` | some routine has `LibmContract`, `LibmBound 0` and `LibmMono` together, for every operation and format |
+| `LibmMono.le_of_le` | with `LibmContract`, a monotone exponential or logarithm orders the results at all operands, infinities included |
+| `LibmOp.Rises.sin`, `LibmOp.Rises.tan` | both rise on `[-3/2, 3/2]` |
+| `LibmOp.Rises.cos`, `LibmOp.Falls.cos` | the cosine rises on `[-3, 0]` and falls on `[0, 3]` |
+
+The proofs use no real numbers: `ZigLean/Float/TrigMono.lean` compares the limits of the partial sums. `LibmMono.exists`
+takes the greatest float at most the exact value.
+
+**What a client can take from it.** The contract orders the results of one routine. Two calls of a program can use
+two routines (premise MTH-02), so a client that compares two results takes `LibmBound 0` and
+`LibmBound.le_of_separated`, not `LibmMono`. No premise gives `LibmMono`, and none is proposed: a premise about
+each routine would not order two calls, and one about each pair of routines would say, at equal operands, that the
+routines agree. On aarch64-macos libSystem's `sinf` and its joined `__sincosf_stret` do not (§Error bounds).
+
+**What the native routines meet.** `mono.py` runs `mono.zig`, which compares the results at neighbouring floats
+(`mono.json`). For `f16` and `f32` these are all pairs of neighbours on an interval where the operation is
+monotone (above `2^25` two `f32` are more than `π` apart, so there is none), and the order is transitive, so no
+violation means that the routine of the build has the contract (at an operand in no such pair it asks only for a
+number, which `bounds.json` has). For `f64`, `f80` and `f128` they are windows of consecutive floats at the hardest
+reductions, the turning points, the steps of a routine's table and at random: a sample, which can refute the
+contract and prove none. A row holds for Debug and ReleaseSafe unless it names one.
+
+| Operations with a violation | `f16` | `f32` | `f64` | `f80` | `f128` |
+|---|---|---|---|---|---|
+| 0.17.1, 0.16.0: aarch64-linux with gnu, aarch64-linux with musl, aarch64-linux without libc (ReleaseSafe), aarch64-macos, x86_64-linux with gnu, x86_64-linux without libc (ReleaseSafe) | none | none | none | `cos` | `cos` |
+| 0.17.1, 0.16.0: x86_64-linux with musl | none | none | none | `cos`, `exp` | `cos` |
+| 0.15.2, 0.14.1: aarch64-linux with gnu, aarch64-linux with musl, aarch64-linux without libc (ReleaseSafe), aarch64-macos, x86_64-linux with gnu, x86_64-linux without libc (ReleaseSafe) | none | none | none | `sin`, `cos`, `tan` | none |
+| 0.15.2, 0.14.1: x86_64-linux with musl | none | none | none | `tan`, `exp` | none |
+
+- **`f16` and `f32`**: every routine of every build run is monotone, the joined ones included.
+- **`f128` `@cos`** of compiler_rt (0.16.0, 0.17.1) is `1 + 2^-112` between `2^-113` and `2^-112`, so it is neither
+  monotone nor faithful (`LibmClient.cos_f128_not_mono`, `LibmClient.cos_f128_above_one`;
+  [upstream draft](upstream/compiler-rt-cos-f128-above-one.md)).
+- **`f80` `@cos`** of the same versions gives 1 at `-2^-64` and the float below 1 at the next operand. Both are
+  neighbours of the exact value, so no bound refutes them (`LibmClient.cos_f80_not_mono`).
+- **`f80` `@exp`** of musl on x86_64 falls between neighbours, at 150 pairs of the sample
+  (`LibmClient.exp_f80_musl_not_mono`).
+- **`f80` at 0.14.1 and 0.15.2** is computed in `f64`: `@sin`, `@cos` and `@tan` see an operand rounded across a turning point
+  or a pole. The `f128` ones compute in `f64` too, but the sample has no violation.
+- Not run: wasm32, Windows, and an optimized build with other CPU features than the baseline.
 
 ## Numerical bounds
 

@@ -28,7 +28,8 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 RECORDS = HERE / 'native.json'
 # format: (significand bits with the leading one, exponent bits)
-FORMATS = {'f32': (24, 8), 'f64': (53, 11), 'f128': (113, 15)}
+FORMATS = {'f16': (11, 5), 'f32': (24, 8), 'f64': (53, 11), 'f80': (64, 15), 'f128': (113, 15)}
+ROWS = ('f32', 'f64', 'f128')  # the formats of native.zig
 TRIG = ('sin', 'cos', 'tan')
 OPS = TRIG + ('exp', 'exp2', 'log', 'log2', 'log10')
 # Declared error bounds in units in the last place of the exact value. The contract bounds the
@@ -47,6 +48,7 @@ LN2, LN10 = TWO.ln(), Decimal(10).ln()
 
 
 class Format:
+    """The encodings of a format in IEEE form: an `f80` without its explicit integer bit (`pack`)."""
     def __init__(self, name):
         self.precision, exponent = FORMATS[name]
         self.width = self.precision + exponent
@@ -102,13 +104,15 @@ def pi(digits):
             k += 2
             total += term // k
         return total
-    return Decimal(4 * (4 * arctan(5) - arctan(239))).scaleb(-(digits + 10))
+    with decimal.localcontext() as context:
+        context.prec = digits + 20  # not the caller's: the result is cached
+        return Decimal(4 * (4 * arctan(5) - arctan(239))).scaleb(-(digits + 10))
 
 
 def trig(op, x):
     with decimal.localcontext() as context:
         context.prec = digits = DIGITS + 10 + max(0, x.adjusted())
-        right = pi(digits) / 2
+        right = pi(-(-digits // 500) * 500) / 2  # few distinct values: each is computed once
         turns = int((x / right).to_integral_value(decimal.ROUND_HALF_EVEN))
         y = x - turns * right
         context.prec = DIGITS
@@ -157,9 +161,9 @@ def judge(op, fmt, x, r):
             return (None if r == x else 'expected the zero operand'), None
         if op.startswith('log'):
             return (None if r == fmt.sign | fmt.infinity else 'expected -inf'), None
-    if fmt.infinite(r) and op not in ('exp', 'exp2'):
-        return 'infinite result', None
     real = exact(op, value, fmt)
+    if fmt.infinite(r) and (real >= -fmt.maximum if r & fmt.sign else real <= fmt.maximum):
+        return 'infinite result', None
     at = fmt.ordinal(r)
     below, here, above = fmt.at(at - 1), fmt.at(at), fmt.at(at + 1)
     for neighbour in (below, here, above):
@@ -176,8 +180,8 @@ def judge(op, fmt, x, r):
 
 def measure(rows):
     """(greatest error per format and op, the violating rows per `format op`)."""
-    formats = {name: Format(name) for name in FORMATS}
-    worst = {name: {op: Decimal(0) for op in OPS} for name in FORMATS}
+    formats = {name: Format(name) for name in ROWS}
+    worst = {name: {op: Decimal(0) for op in OPS} for name in ROWS}
     violations, seen = collections.defaultdict(list), set()
     for op, name, x, r in rows:
         seen.add((name, op))
@@ -185,7 +189,7 @@ def measure(rows):
         worst[name][op] = max(worst[name][op], error or 0)
         if wrong:
             violations[f'{name} {op}'].append(f'{x} -> {r}: {wrong}')
-    if len(seen) != len(FORMATS) * len(OPS):
+    if len(seen) != len(ROWS) * len(OPS):
         raise SystemExit('native: the rows miss an operation or a format')
     return worst, violations
 

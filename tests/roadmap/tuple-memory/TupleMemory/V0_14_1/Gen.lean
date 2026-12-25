@@ -276,13 +276,15 @@ def inArray (p0 : BitVec 16) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
     let _i9 ← Zig.store (α := BitVec 16) 2 (⟨some 2, 32⟩ : Zig.Ptr) i8
     let i10 ← pure (Zig.addWrap p1 (2 : BitVec 64))
     let _i11 ← Zig.store (α := BitVec 64) 8 (⟨some 2, 40⟩ : Zig.Ptr) i10
-    let i12 ← Zig.callM ((letI : Zig.Enc (BitVec 16 × BitVec 64) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))); Zig.load (BitVec 16 × BitVec 64) 8 ((⟨some 2, 0⟩ : Zig.Ptr).elem 16 (2 : BitVec 64))))
-    let i13 ← pure ((i12).1)
-    let i14 ← Zig.callM ((letI : Zig.Enc (BitVec 16 × BitVec 64) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))); Zig.load (BitVec 16 × BitVec 64) 8 ((⟨some 2, 0⟩ : Zig.Ptr).elem 16 (1 : BitVec 64))))
-    let i15 ← pure ((i14).2)
-    let i16 ← Zig.intCast false false 64 i13 (safe := false)
-    let i17 ← Zig.add false i16 i15
-    pure (.ret i17)) : Zig.MM inArrayLocals inArrayExit).run' (default : inArrayLocals)
+    let i12 ← (letI : Zig.Enc (Vector (BitVec 16 × BitVec 64) 3) := Zig.Enc.vectorWith 3 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64)))); Zig.load (Vector (BitVec 16 × BitVec 64) 3) 8 (⟨some 2, 0⟩ : Zig.Ptr))
+    let i13 ← Zig.callR (Zig.vindex i12 (2 : BitVec 64))
+    let i14 ← pure ((i13).1)
+    let i15 ← (letI : Zig.Enc (Vector (BitVec 16 × BitVec 64) 3) := Zig.Enc.vectorWith 3 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64)))); Zig.load (Vector (BitVec 16 × BitVec 64) 3) 8 (⟨some 2, 0⟩ : Zig.Ptr))
+    let i16 ← Zig.callR (Zig.vindex i15 (1 : BitVec 64))
+    let i17 ← pure ((i16).2)
+    let i18 ← Zig.intCast false false 64 i14 (safe := false)
+    let i19 ← Zig.add false i18 i17
+    pure (.ret i19)) : Zig.MM inArrayLocals inArrayExit).run' (default : inArrayLocals)
   match e with
   | .ret v => pure v
 

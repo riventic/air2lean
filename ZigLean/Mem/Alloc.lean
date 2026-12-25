@@ -33,7 +33,8 @@ The model is one allocator, with its state in `Mem`:
 The allocator's state (`nextAddr`, `allocs`, the policy) has no race footprint: in concurrent
 code (`Zig.Sched.run`) the program's allocator is assumed thread-safe (premise ALC-10,
 `docs/premises.md`), so a non-thread-safe allocator shared by unordered threads is outside the
-model.
+model. Which call comes first still changes the results (addresses, failures), so a concurrent
+function runs each call through `ConcM.shared` (`Zig.callSharedC`): a stop, then the step.
 -/
 
 namespace Zig

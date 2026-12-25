@@ -55,16 +55,16 @@
       "approved": "Coordinator, 2026-12-24 (#1373): a contract structure over the existing P.WP: CondImpl with the cancelable wait of std's Io.Condition (0.17.1); no statement of CondImpl changes"
     },
     {
-      "name": "CondTimedImpl",
-      "module": "ZigLean.Sep.Sync.Cond",
-      "status": "target",
-      "approved": "approved: coordinator 2026-12-24, C14 timeout: a contract structure over the existing P.WP: CondCancelImpl with std's Io.Condition.waitTimeout (0.17.1); the room and entry premises hold in every later memory of the invariant, because the clock slot is called before the registration and may stop"
-    },
-    {
       "name": "CondImpl",
       "module": "ZigLean.Sep.Sync.Cond",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate, sync)"
+    },
+    {
+      "name": "CondTimedImpl",
+      "module": "ZigLean.Sep.Sync.Cond",
+      "status": "target",
+      "approved": "approved: coordinator 2026-12-24, C14 timeout: a contract structure over the existing P.WP: CondCancelImpl with std's Io.Condition.waitTimeout (0.17.1); the room and entry premises hold in every later memory of the invariant, because the clock slot is called before the registration and may stop"
     },
     {
       "name": "Contract",
@@ -335,6 +335,12 @@
       "module": "Proofs.Sync.Gate.Protocol",
       "status": "target",
       "approved": "Coordinator, 2026-12-23 (#1364): a data record with the environment field of the program's sync objects (FClient, StructLo and the two Layouts existed without it; StructSite names the block and the environment as an instance); it states no program property of its own"
+    },
+    {
+      "name": "Mem.Records",
+      "module": "ZigLean.Conc.Group",
+      "status": "target",
+      "approved": "coordinator, 2026-12-24, #1429: a relation between two memories (which accesses were recorded), like FStepIn; it takes no program"
     },
     {
       "name": "Mem.SameThreads",

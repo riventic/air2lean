@@ -11,6 +11,9 @@ match total only.
 `check` verifies a published table: every row partitions its cases, totals are column sums, the
 headline equals the exact-match total, and the table equals one regenerated from its summaries.
 
+`qualified` checks the scopes (`example.function`) of a summary that evaluated proof applicability:
+each must be qualified by its own evidence, and this tree must have every theorem it names.
+
 `claims` checks the README support claims (supported versions, full/restricted CI rows, example
 lists, the restricted-row sentence and the headline report arithmetic) against the CI matrix
 and against the selection actually recorded in the given summaries.
@@ -18,6 +21,7 @@ and against the selection actually recorded in the given summaries.
 Exit 1 on a problem, 2 on an unreadable input. Starts no compiler, Lake or Lean process.
 """
 import argparse
+import functools
 import hashlib
 import importlib.util
 import json
@@ -38,6 +42,7 @@ def load(name, rel):
 
 REPORT = load('air2lean_diff_report', 'diff-report.py')
 MATRIX = load('air2lean_support_matrix', 'support-matrix.py')
+INVENTORY = functools.cache(lambda: load('air2lean_theorem_inventory', 'theorem-inventory.py'))
 S = REPORT.Status
 # Each comparison status lands in exactly one column; `skipped` rows are selections, not cases.
 COLUMN = {status: 'exact_matches' for status in REPORT.MATCHES} | {
@@ -56,7 +61,7 @@ HEADLINE = 'successful_comparisons'
 DEFINITION = ('exact matches only (value_match, error_return_match, panic_match); host '
               'differences, illegal/unspecified/unsupported-timer exclusions, capped searches, bounded no-result '
               'runs, mismatches, setup failures, skipped functions and proof exclusions are excluded')
-PROOF_UNEVALUATED = 'not_evaluated_by_differential_runner'
+PROOF_UNEVALUATED = REPORT.PROOF_UNEVALUATED
 
 
 class Problem(Exception):
@@ -69,7 +74,45 @@ def count(value, what):
     return value
 
 
-def summary_row(path):
+def scope_problems(root, scope, runs):
+    """Problems of one scope of a summary that evaluated proof applicability: its verdict is not the
+    one its own evidence gives, or this tree does not have a theorem it names. `runs`: the recorded
+    builds of its example's theorems."""
+    proofs = scope['proofs']
+    blockers = set(scope['blockers'])
+    # The conditions of scripts/diff-report.py `Exploration.summary` that the scope itself records.
+    required = {'search_cap': scope['observed']['capped'], 'enumeration_truncated': scope['enumeration']['truncated'],
+                'bounded_no_result': scope['observed']['bounded'] or scope['enumeration']['saw_no_result'],
+                'non_matching_cases': not scope['cases'] or scope['exact_matches'] != scope['cases'],
+                'no_all_schedules_theorem': not proofs['theorems'],
+                'theorem_not_applicable': bool(proofs['problems'])
+                or any((runs.get(t.get('run')) or {}).get('outcome') != 'success' for t in proofs['theorems'])}
+    problems = [f'blocker {name} is {"missing" if holds else "recorded without its evidence"}'
+                for name, holds in required.items() if bool(holds) != (name in blockers)]
+    if unknown := blockers - set(required):
+        problems.append(f'unknown blockers {sorted(unknown)}')
+    if scope['qualified'] is not (not blockers):
+        problems.append(f'qualified is {scope["qualified"]} with blockers {sorted(blockers)}')
+    problems += INVENTORY().named_theorem_problems(root, scope['example'], scope['function'], proofs['theorems'])
+    return [f'{scope["example"]}.{scope["function"]}: {p}' for p in problems]
+
+
+def evaluated_examples(data, where, root):
+    """The selected examples of a summary that evaluated proof applicability, once its scopes hold."""
+    scopes, selected = data['schedule_exploration']['scopes'], data.get('selected')
+    problems = [p for scope in scopes
+                for p in scope_problems(root, scope, data['proof_runs'].get(scope['example'], {}))]
+    if data.get('proof_exclusions') != REPORT.proof_exclusions(scopes):
+        problems.append('proof_exclusions are not the ones its scopes give')
+    if (not isinstance(selected, list) or not selected or len(set(selected)) != len(selected)
+            or {s['example'] for s in scopes} - set(selected)):
+        problems.append('selected must name each selected example once')
+    if problems:
+        raise Problem(f'{where}: ' + '; '.join(problems))
+    return selected
+
+
+def summary_row(path, root=ROOT):
     """One validated accounting row from a complete diff-report summary."""
     raw = Path(path).read_bytes()
     try:
@@ -112,24 +155,46 @@ def summary_row(path):
         raise Problem(f'{where}: setup_failures disagrees with its status counts')
     row['skipped_examples'] = count(data.get('skipped_examples'), f'{where}: skipped_examples')
     row['skipped_functions'] = count(data.get('skipped_functions'), f'{where}: skipped_functions')
-    if data.get('proof_applicability') != PROOF_UNEVALUATED:
-        raise Problem(f'{where}: unsupported proof_applicability {data.get("proof_applicability")!r}')
-    exclusions = data.get('proof_exclusions')
-    if not isinstance(exclusions, list) or not all(
-            isinstance(e, dict) and isinstance(e.get('example'), str)
-            and e.get('reason') == 'proof_applicability_not_evaluated' for e in exclusions):
-        raise Problem(f'{where}: malformed proof_exclusions')
-    selected = [e['example'] for e in exclusions]
-    if not selected or len(set(selected)) != len(selected):
-        raise Problem(f'{where}: proof_exclusions must name each selected example once')
-    row['proof_exclusions'] = len(selected)
+    applicability, exclusions = data.get('proof_applicability'), data.get('proof_exclusions')
+    if applicability == REPORT.PROOF_EVALUATED:
+        selected = evaluated_examples(data, where, root)
+    elif applicability == PROOF_UNEVALUATED:
+        if not isinstance(exclusions, list) or not all(
+                isinstance(e, dict) and isinstance(e.get('example'), str)
+                and e.get('reason') == 'proof_applicability_not_evaluated' for e in exclusions):
+            raise Problem(f'{where}: malformed proof_exclusions')
+        selected = [e['example'] for e in exclusions]
+        if not selected or len(set(selected)) != len(selected):
+            raise Problem(f'{where}: proof_exclusions must name each selected example once')
+    else:
+        raise Problem(f'{where}: unsupported proof_applicability {applicability!r}')
+    row['proof_exclusions'] = len(exclusions)
     row['selected_examples'] = sorted(selected)
-    row['proof_applicability'] = PROOF_UNEVALUATED
+    row['proof_applicability'] = applicability
     return row
 
 
-def publish(paths):
-    rows = sorted((summary_row(p) for p in paths), key=lambda r: (r['version'], r['target']))
+def qualified_problems(root, paths, wanted):
+    """The `wanted` scopes (`example.function`) that some summary does not qualify."""
+    problems = []
+    for path in paths:
+        row = summary_row(path, root)
+        label = f'{path}: Zig {row["version"]} on {row["target"]}'
+        if row['proof_applicability'] != REPORT.PROOF_EVALUATED:
+            problems.append(f'{label}: proof applicability was not evaluated')
+            continue
+        scopes = {f'{s["example"]}.{s["function"]}': s
+                  for s in json.loads(Path(path).read_bytes())['schedule_exploration']['scopes']}
+        for name in wanted:
+            if name not in scopes:
+                problems.append(f'{label}: no scope {name}')
+            elif scopes[name]['blockers']:
+                problems.append(f'{label}: {name} is not qualified: {", ".join(scopes[name]["blockers"])}')
+    return problems
+
+
+def publish(paths, root=ROOT):
+    rows = sorted((summary_row(p, root) for p in paths), key=lambda r: (r['version'], r['target']))
     if not rows:
         raise Problem('no summaries given')
     for a, b in zip(rows, rows[1:]):
@@ -273,10 +338,12 @@ def write(path, text):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('mode', choices=['publish', 'check', 'claims'])
+    parser.add_argument('mode', choices=['publish', 'check', 'qualified', 'claims'])
     parser.add_argument('--summary', action='append', default=[], type=Path,
                         help='a diff-report summary; repeat once per version/target')
     parser.add_argument('--json', type=Path, help='publish: output; check: published table')
+    parser.add_argument('--scope', action='append', default=[], metavar='EXAMPLE.FUNCTION',
+                        help='qualified: a scope that every summary must qualify; repeat')
     parser.add_argument('--markdown', type=Path, help='publish: also write a markdown table')
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--require-full-versions', action='store_true',
@@ -286,7 +353,7 @@ def main(argv=None):
     try:
         if args.mode == 'publish':
             if not args.json: parser.error('publish needs --json')
-            table = publish(args.summary)
+            table = publish(args.summary, root)
             problems = invariants(table)
             if not problems:
                 write(args.json, json.dumps(table, indent=2, sort_keys=True) + '\n')
@@ -296,12 +363,15 @@ def main(argv=None):
             if not args.json: parser.error('check needs --json')
             published = json.loads(args.json.read_text(encoding='utf-8'))
             problems = invariants(published)
-            if args.summary and publish(args.summary) != published:
+            if args.summary and publish(args.summary, root) != published:
                 problems.append(f'{args.json} differs from the table regenerated from its summaries')
             if not args.summary:
                 problems.append('check needs the --summary files the table was published from')
+        elif args.mode == 'qualified':
+            if not args.summary or not args.scope: parser.error('qualified needs --summary and --scope')
+            problems = qualified_problems(root, args.summary, args.scope)
         else:
-            table = publish(args.summary) if args.summary else None
+            table = publish(args.summary, root) if args.summary else None
             problems, full_claims = claims(root, table)
             if args.require_full_versions:
                 have = {r['version'] for r in (table or {}).get('rows', [])}

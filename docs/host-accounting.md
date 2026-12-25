@@ -30,8 +30,9 @@ add up to its `cases`:
 | `setup_failures` | `input_failure`, `native_harness_failure` |
 
 `skipped_examples`, `skipped_functions` and `proof_exclusions` are listed beside the partition.
-They are not cases. `proof_exclusions` counts the selected examples whose proof applicability the
-differential runner did not evaluate, which today is every selected example. The headline
+They are not cases. `proof_exclusions` counts the selected examples with a function to which no
+theorem applies, or whose proof applicability was not evaluated (every example of an older
+summary). The headline
 `successful_comparisons` is the `exact_matches` total and nothing else. The table always records
 `qualified: false`.
 
@@ -42,7 +43,9 @@ differential runner did not evaluate, which today is every selected example. The
 - a summary is incomplete, records `qualified` other than false, has an unknown status,
   has counts that do not sum to `case_count`, or has an `exact_matches` value that differs
   from its exact-match status total (so it would count excluded cases as successes);
-- a summary claims evaluated proof applicability, or has missing or duplicate proof exclusions;
+- a summary has missing or duplicate proof exclusions, or its functions' verdicts are not the ones
+  that its own evidence gives, or it names a theorem that this tree does not have
+  ([below](#qualified-functions));
 - two summaries share the same version/target;
 - (`check` only) a row does not partition its cases, a total is not the sum of its rows, the
   headline is not the exact-match total, or the published table differs from the table
@@ -65,6 +68,25 @@ differential runner did not evaluate, which today is every selected example. The
 - with `--require-full-versions`, a full-diff version has no summary.
 
 A focused `AIR2LEAN_EXAMPLES` run therefore cannot serve as evidence for a version claim.
+
+## Qualified functions
+
+```sh
+python3 scripts/accounting.py qualified --summary FILE --scope sync.rwLockSnapshotPair
+```
+
+exits 0 when the summary qualifies each named function
+([what that means](schedule-caps.md#does-a-theorem-apply-to-what-ran)). It does not trust the
+recorded `qualified`: it derives the verdict again from the recorded cases, blockers and builds. It
+also compares each theorem that the summary names with the present tree. A deleted module, a
+theorem that is gone or no longer listed, a changed statement and a theorem about another function
+each fail, so a summary cannot
+name a proof that no longer exists. The remedy is a new run, not an edit.
+
+`assurance/accounting/clients/EXAMPLE.FUNCTION/` has the summaries that qualify one function, for a
+register entry to cite. `tests/roadmap/host-accounting/test_accounting.py` checks each of them this
+way for the function that its directory names. A changed translation does not fail here: the summary records the
+hash of the translation that ran, and the theorem's build is checked where theorems are built.
 
 ## CI
 

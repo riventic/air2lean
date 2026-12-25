@@ -998,9 +998,9 @@ partial def exec (ctx : Ctx) (st : St) (e : Expr) : MetaM (Array Path) := do
     let r := (args.back?.getD default).consumeMData
     unless r.isAppOfArity `Zig.optPtrIsSome 1 do throwError "an unsupported command {n}"
     return #[{ st, res := .isSome (← evalPure ctx st r.appArg!) }]
-  | some n@`Zig.callM | some n@`Zig.callMC | some n@`Zig.callC =>
-    -- (`callM r : MM σ α` and `callMC r : CM Tgt σ α` lift the memory command `r`, `callC r` the
-    -- concurrent function `r`)
+  | some n@`Zig.callM | some n@`Zig.callMC | some n@`Zig.callSharedC | some n@`Zig.callC =>
+    -- (`callM r : MM σ α`, `callMC r` and `callSharedC r : CM Tgt σ α` lift the memory command `r`,
+    -- `callC r` the concurrent function `r`)
     let callee := (args.back?.getD default).consumeMData
     unless args.size == (if n == `Zig.callM then 3 else 4) do throwError "a partial lift: {e}"
     -- the guard of an index check `Zig.checkIndex len i`: the index below the length

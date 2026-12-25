@@ -13,10 +13,31 @@
 
 - A case whose search status is `capped` cannot be a match. If the model value or panic would otherwise agree, the typed status becomes `search_cap` and the legacy bucket becomes `capped`. The case is therefore excluded from `exact_matches` and checked against `capped.txt` pins. Every capped case is listed in `capped_cases`, with its runs, cap and fuel.
 - A `capped` search must have consumed its whole run cap (`runs == cap`). Other cap metadata is rejected as a setup failure.
-- `scopes` has one entry per example/function. A scope is `capped` if any of its observed searches was capped or any of its enumeration receipts was truncated. `counts_as_correspondence` is true only when the scope has no blockers: every case is an exact match, no search is capped, no enumeration is truncated and no no-result branch was seen. If a scope is both `capped` and counted as correspondence, the report fails. `qualified` is always `false`, and every scope lists `proof_applicability_not_evaluated`.
-- The headline reports `correspondence_scopes` and `capped_scopes` separately.
+- `scopes` has one entry per example/function. A scope is `capped` if any of its observed searches was capped or any of its enumeration receipts was truncated. `counts_as_correspondence` is true only when the scope has no blockers: every case is an exact match, no search is capped, no enumeration is truncated and no no-result branch was seen. If a scope is both `capped` and counted as correspondence, the report fails. `counts_as_correspondence` says nothing about a proof; `qualified` does (next section).
+- The headline reports `correspondence_scopes`, `capped_scopes` and `qualified_scopes` separately.
 
 All exploration is fuel-bounded. `exhausted` and `exploration_complete` refer only to the fuel-bounded oracle tree. They establish neither all-schedule nor fuel-independent correspondence.
+
+## Does a theorem apply to what ran?
+
+A scope is `qualified` when its cases all match and a present all-schedules theorem is about the program that ran. `scripts/theorem-inventory.py` (`applicability`) finds the theorems and `scripts/diff-report.py` puts them in the scope's `proofs`: `theorems` (name, module, hash of the statement, translation and its hash, and the build that elaborated it) and `problems`. A theorem of the committed list applies when all of these hold:
+
+- its statement is about `Sched.run` of this function from the start memory `mem0`;
+- its translation is of the Zig version and target that ran, and its body is the body that ran (a proof about a case translation `Gen/V…/H_…/Gen.lean` counts when the two files differ only in their namespace and profile line);
+- each hypothesis is one that a run meets: data that the theorem quantifies over, the spawn policy `available`, the outcome in question, and an error other than `.stackOverflow`. Any other hypothesis is a problem;
+- the generated theorem inventory records a successful build of it for this source.
+
+A scope that lacks this has a blocker, and is not qualified:
+
+| Blocker | Meaning |
+| --- | --- |
+| `proof_applicability_not_evaluated` | The tree has no list of theorems, so nothing was evaluated. |
+| `no_all_schedules_theorem` | No listed theorem is about this function under every schedule. |
+| `theorem_not_applicable` | There is one, but a condition above fails. `proofs.problems` says which, such as a theorem without a current result. |
+
+A run needs the generated inventory of its own tree: `python3 scripts/regen.py --only inventory` builds the listed theorems and records it. A fetched copy (`scripts/generated.py fetch --group theorem-inventory`) counts only when it was made from the same theorem list and sources. Without a current one each scope with a theorem says `theorem_not_applicable`, as in CI's differential job. The summary's own `qualified` stays `false`: qualified functions are not a proof of the translator or of the native code.
+
+`python3 scripts/accounting.py qualified --summary FILE --scope EXAMPLE.FUNCTION` checks a committed summary against the present tree ([host accounting](host-accounting.md#qualified-functions)).
 
 ## Reduction
 
