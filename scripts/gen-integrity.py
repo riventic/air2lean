@@ -650,8 +650,7 @@ FIXTURES = [
         ("EnvIovA64v16", "air-iov-a64/0.16.0", "std_iov", "a64-iov16"),
         ("EnvIovA64v17", "air-iov-a64/0.17.1", "std_iov", "a64-iov17"))
     # (a program with generated invariants is a module of its own: scripts/invgen.py)
-    for path in [f"{ns}/Gen.lean" if ns in ("EnvStd14", "EnvStd15", "EnvStdA64v14", "EnvStdA64v15")
-                 else f"expected/{ns}.lean"]
+    for path in [f"{ns}/Gen.lean" if src == "std_io15" else f"expected/{ns}.lean"]
 ] + [
     # The slot `fileClose` of `Io.Threaded` (translate.sh's `threaded` table).
     (f"tests/roadmap/env-boundaries/expected/{ns}.lean", f"tests/roadmap/env-boundaries/{air}",
