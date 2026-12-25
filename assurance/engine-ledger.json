@@ -2919,6 +2919,16 @@
     "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean"
    ],
    "deletion_plan": "Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`."
+  },
+  {
+   "id": "state-if-claim-under-ex",
+   "title": "a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return",
+   "status": "open",
+   "requester": "P09 (counting wrapper, claude/invgen-wrapper)",
+   "progress": "",
+   "request": "`closeEntail` (ZigLean/Sep/Fsym/Auto.lean, \"an assertion-level `if` of the state\") unfolds the leaves of the branch it takes with `unfoldLeaves`, which stops at an existential. The branch `ex fun t => ⟪…⟫ ⋆ up (regionIn …) ⋆ pclaim p lo hi c` of `FAllocInv.rresizePost … true` (growth) therefore keeps `pclaim p lo hi c`, while the postcondition's is `bclaim b lo hi c` for the block `b` of `p`: \"the state has no atom for bclaim b …\". Reproducer, `CI : ChildAlloc` and `M : FAssn` variables: `FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ()) (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by fsym`. An entry that branches on the child's answer closes, because the walk unfolds the state again. Wanted: the taken branch unfolded under its existentials (`unfoldLeavesEx`; not tried).",
+   "workaround_sites": [],
+   "deletion_plan": "None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom."
   }
  ],
  "mechanisms": [

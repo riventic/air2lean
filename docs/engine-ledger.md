@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 276 rows, 50 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 277 rows, 51 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -74,6 +74,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidO`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy` and `pass`, and prove `loop31_ct` by one `fsym`. |
 | [node-grant-at-return](#row-node-grant-at-return) | the grant that `alloc` returns is not planned by the node updates | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean` | Register `node_push_alloc`, delete `Taken`, `taken_grant`, `PartT`, `partT_part`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`, and state the exits by the generated `loop31.post`. |
 | [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean` | Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`. |
+| [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return | P09 (counting wrapper, claude/invgen-wrapper) | - | None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom. |
 
 ## Closed rows
 
@@ -3205,3 +3206,14 @@ Request: The walk of `heap_ArenaAllocator_alloc` finds the registered invariant 
 Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean`
 
 Deletion plan: Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`.
+
+<a id="row-state-if-claim-under-ex"></a>
+### #state-if-claim-under-ex a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return
+
+Status: **open**. Requester: P09 (counting wrapper, claude/invgen-wrapper).
+
+Progress: 
+
+Request: `closeEntail` (ZigLean/Sep/Fsym/Auto.lean, "an assertion-level `if` of the state") unfolds the leaves of the branch it takes with `unfoldLeaves`, which stops at an existential. The branch `ex fun t => ⟪…⟫ ⋆ up (regionIn …) ⋆ pclaim p lo hi c` of `FAllocInv.rresizePost … true` (growth) therefore keeps `pclaim p lo hi c`, while the postcondition's is `bclaim b lo hi c` for the block `b` of `p`: "the state has no atom for bclaim b …". Reproducer, `CI : ChildAlloc` and `M : FAssn` variables: `FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ()) (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by fsym`. An entry that branches on the child's answer closes, because the walk unfolds the state again. Wanted: the taken branch unfolded under its existentials (`unfoldLeavesEx`; not tried).
+
+Deletion plan: None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom.

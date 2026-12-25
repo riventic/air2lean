@@ -434,11 +434,13 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
         /-- The invariant of the `{n}`: any count (`Zig.tallyInv`). -/\n\
         abbrev {n}.inv (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) {ws}(γ : Nat) : Zig.FAllocInv :=\n  \
         tallyInv ({n}.mem CI ctx{args r}) {limit r} CI γ\n"
-  -- the walk of an entry of a reading, from every count `c`
+  -- the walk of an entry of a reading, from every count `c`; a wrapper that only forwards has the child's
+  -- contract next to its own resources (`Zig.CAllocSpec.holding_of`)
   let walk (r : Roles) (what : Name) : MetaM Unit := do
     let ws := String.join (← (params r).mapM binder).toList
     let count := r.count?.isSome
-    let I (P : String) := if count then s!"({n}.invAt CI ctx{args r} γ fun u => {P})" else s!"({n}.inv CI ctx{args r})"
+    let I (P : String) := if count then s!"({n}.invAt CI ctx{args r} γ fun u => {P})" else "CI.toFAllocInv"
+    let held := if count then "plain" else s!"(({n}.mem CI ctx{args r} ⋆ Zig.vtR CI.vtp CI.fns.toList) ⋆ plain)"
     let c := I "u = c"
     let vars := s!"{ext}(CI : Zig.ChildAlloc) (h : Zig.CAllocSpec (Zig.CVTable.dispatch {n}.tables CI.fns) CI.cctx \
       CI.toFAllocInv)\n    (ctx : Zig.Ptr) {ws}(γ c : Nat) "
@@ -448,7 +450,7 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
       else s!"Zig.CAllocSpec.{e}"
     let al := "⟨BitVec.ofNat 6 k⟩"
     let grant := s!"(φ : Zig.Frac) (bs : Array Zig.Byte)"
-    let granted := s!"({c}.own ⋆ {c}.granted s.ptr k φ bs) ⋆ plain"
+    let granted := s!"({c}.own ⋆ {c}.granted s.ptr k φ bs) ⋆ {held}"
     if what == `creation then
       let m := s!"{n}.mem CI ctx{args r}{if count then " 0" else ""}"
       return ← closesWalk ns S 1000000 (← text r) "creation"
@@ -459,57 +461,58 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
     let some arm := call.arms.find? (·.block == fns[i]!) | return
     let (stmt, args, post, rules) := match what with
       | `alloc => (s!"(len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Zig.Frac) (hl : 0 < len.toNat) (hk : k < 64)\n    \
-            (hfit : {c}.fits len.toNat k) :\n    Zig.CTriple (({c}.own ⋆ {c}.fee φ) ⋆ plain)",
+            (hfit : {c}.fits len.toNat k) :\n    Zig.CTriple (Tgt := Tgt) (({c}.own ⋆ {c}.fee φ) ⋆ {held})",
           s!"ctx len {al} ra",
-          s!"(fun r => match r with\n      | none => {c}.allocPost len.toNat k φ none ⋆ plain\n      \
-            | some p => {I "u = c + len.toNat"}.allocPost len.toNat k φ (some p) ⋆ plain)",
+          s!"(fun r => match r with\n      | none => {c}.allocPost len.toNat k φ none ⋆ {held}\n      \
+            | some p => {I "u = c + len.toNat"}.allocPost len.toNat k φ (some p) ⋆ {held})",
           rule "len" "alloc h len k ra φ hl hk hfit")
       | `resize => (s!"(s : Zig.Slice) (k : Nat) (n ra : BitVec 64) (A S : Nat) (K : Zig.BlockKind) (q q' φ : Zig.Frac)\n    \
             (tl : Array Zig.Byte) (hk : k < 64) (hn : 0 < n.toNat) (hfit : {c}.fits n.toNat k) (hpos : 0 < s.len.toNat)\n    \
             (hq : q'.val ≤ q.val) (hqq : n.toNat < s.len.toNat → q' = q) :\n    \
-            Zig.CTriple (({c}.own ⋆ ({c}.held s.ptr s.len.toNat k A S K q q' φ ⋆\n      \
-            {c}.relBytes s.ptr A S K n.toNat s.len.toNat tl)) ⋆ plain)",
+            Zig.CTriple (Tgt := Tgt) (({c}.own ⋆ ({c}.held s.ptr s.len.toNat k A S K q q' φ ⋆\n      \
+            {c}.relBytes s.ptr A S K n.toNat s.len.toNat tl)) ⋆ {held})",
           s!"ctx s {al} n ra",
           s!"(fun r => {I "u = if r then c - s.len.toNat + n.toNat else c"}.rresizePost s.ptr k s.len.toNat n.toNat\n      \
-            A S K q q' φ tl r ⋆ plain)",
+            A S K q q' φ tl r ⋆ {held})",
           rule "n" "resize h s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq")
       | `remap => (s!"(s : Zig.Slice) (k : Nat) (n ra : BitVec 64) {grant} (hk : k < 64) (hn : 0 < n.toNat)\n    \
-            (hfit : {c}.fits n.toNat k) (hlen : s.len.toNat = bs.size) (hpos : 0 < bs.size) :\n    Zig.CTriple ({granted})",
+            (hfit : {c}.fits n.toNat k) (hlen : s.len.toNat = bs.size) (hpos : 0 < bs.size) :\n    Zig.CTriple (Tgt := Tgt) ({granted})",
           s!"ctx s {al} n ra",
-          s!"(fun r => match r with\n      | none => {c}.remapPost s.ptr k φ bs n.toNat none ⋆ plain\n      \
-            | some p => {I "u = c - bs.size + n.toNat"}.remapPost s.ptr k φ bs n.toNat (some p) ⋆ plain)",
+          s!"(fun r => match r with\n      | none => {c}.remapPost s.ptr k φ bs n.toNat none ⋆ {held}\n      \
+            | some p => {I "u = c - bs.size + n.toNat"}.remapPost s.ptr k φ bs n.toNat (some p) ⋆ {held})",
           rule "n" "remap h s k n ra φ bs hk hn hfit hlen hpos")
       | _ => (s!"(s : Zig.Slice) (k : Nat) (ra : BitVec 64) {grant} (hk : k < 64) (hlen : s.len.toNat = bs.size)\n    \
-            (hpos : 0 < bs.size) :\n    Zig.CTriple ({granted})",
+            (hpos : 0 < bs.size) :\n    Zig.CTriple (Tgt := Tgt) ({granted})",
           s!"ctx s {al} ra",
-          s!"(fun _ => (({I "u + bs.size = c"}.own ⋆ {c}.fee φ) ⋆ {c}.freed s.ptr) ⋆ plain)",
+          s!"(fun _ => (({I "u + bs.size = c"}.own ⋆ {c}.fee φ) ⋆ {c}.freed s.ptr) ⋆ {held})",
           "Zig.CAllocSpec.free h")
     closesWalk ns S 1000000 (prelude ++ "\n" ++ (← text r)) what.toString
       s!"{vars}{stmt}\n      ({← arm.call ns args})\n      {post}" s!"rw [{relName ns arm.fn}.eq_def]\n  fsym [{rules}]"
   -- the readings
   let mut why := #[]
-  let try' (r : Roles) (whats : Array Name) : MetaM (Option (Name × Exception)) := do
+  -- (the message's first line: an open goal, a limit, or a definition that does not elaborate)
+  let failure? (r : Roles) (whats : Array Name) : MetaM (Option String) := do
     for what in whats do
       try withCurrHeartbeats (walk r what)
-      catch ex => return some (what, ex)
+      catch ex => return some ((← ex.toMessageData.toString).takeWhile (· != '\n')).toString
     return none
   let word64 := words.filter fun w => bitVecWidth? w.ty == some 64
   for count? in #[none] ++ word64.map some do
     let as := (count?.map fun w => s!"count {describe w}").getD "no count"
-    if let some (what, ex) ← try' { count?, limit? := none } #[`free] then
-      why := why.push s!"{as}: {← ex.toMessageData.toString}"
+    if let some failure ← failure? { count?, limit? := none } #[`free] then
+      why := why.push s!"{as}: {failure}"
       continue
     let limits := if count?.isNone then #[none] else
       (words.filter fun w => count?.all (·.off != w.off) && (bitVecWidth? w.ty).isSome).map some ++ #[none]
     for limit? in limits do
       let r := { count?, limit? : Roles }
-      match ← try' r #[`alloc, `resize, `remap, `creation] with
+      match ← failure? r #[`alloc, `resize, `remap, `creation] with
       | none => return (← text r, if count?.isSome then `ZigLean.Sep.Inv.Tally else `ZigLean.Sep.Iface.AllocHolding)
-      | some (what, ex) =>
+      | some failure =>
         let lim := (limit?.map fun w => s!", limit {describe w}").getD (if count?.isSome then ", no limit" else "")
-        why := why.push s!"{as}{lim}: {← ex.toMessageData.toString}"
-  throwError "the state is no counting wrapper of its child and none that only forwards; the first walk that does \
-    not close, by reading of the words: {"; ".intercalate why.toList}"
+        why := why.push s!"{as}{lim}: {failure}"
+  throwError "the state is no counting wrapper of its child and none that only forwards; by reading of the words, \
+    the first walk that fails: {"; ".intercalate why.toList}"
 
 /-- The allocator states of `module` (`creatorsOf`), each with its family's definitions if `fsym`
 closes every walk of `bumpChecks`, `nodeChecks` or `wrapperOf` over them, else the reason. A struct has one invariant, its first

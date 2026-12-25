@@ -1,5 +1,6 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","cd4feba7a0b58319dc4b53770962225bb7fde2bd388c22450b36d58455c6c828"],["Air2Lean.InvGenKeep","c5b74d0d69c3b3e11b4d4305600f81676bf4c84bcb98d34c49422f2de906cdc8"],["Air2Lean.InvGenMain","33b88fa8dc687b354526925d5fd50d381c5275402e8c403ad89fe3e3d5c07751"],["Air2Lean.InvGenOffer","e9c0a502d22bdc8e71a435a3439e5c802c89e51b40b360f5364ffcdda3bc8643"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","6df455c93a0d8d566d4091197a39741771b794b8e5a4a375c41d14a996502a63"],["Air2Lean.InvGenSwept","5fea6018fabdb72682f170bd4849d4d659d7888cdc867278dbcde24a0ce90f28"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"2efdbd2ef3dc5afbc5f6c69e58347565b9afe58fcc41a4a6c16bc46bbee3a935"},"inputs":[["tests/roadmap/alloc-wrappers/AllocWrappers/Gen.lean","fea50c96c8d37ca4f336dea1a064088f094b3bf30dbce8a09548151985ae0678"]],"loops":[],"module":"AllocWrappers.Gen","namespace":"AllocWrappers.Gen","output":"ddda31cf6d4cca898fe1c01e0b2528d63c257a7f6ea9c40a32c4b24f5b5eef46","states":[{"fingerprint":"26d204741123bbf2e1f2a04da8c68838daca212a186f638395e6d14c3a8fcbef","function":"Counter_allocator","none":"the struct that parameter 0 of `Counter_allocator` points to (fields [child,\n live,\n id]) is 0 translated structures, not one","state":"Counter_allocator"},{"fingerprint":"9761f7b22a4656584d5b37a564f8a6440db0f880620fd1834e9d43eef034d2d4","function":"Forward_allocator","none":"the struct that parameter 0 of `Forward_allocator` points to (fields [largest,\n child,\n id]) is 0 translated structures, not one","state":"Forward_allocator"},{"fingerprint":"7b020b794c64479635a3835932f93949b41abef3b9386c1717e3a2bf82dc32b8","function":"Peak_allocator","none":"the state is no counting wrapper of its child and none that only forwards; the first walk that does not close, by reading of the words: no count: `free`; count `limit` at 16: `free`; count `used` at 24, limit `limit` at 16: `alloc`; count `used` at 24, limit `peak` at 32: `alloc`; count `used` at 24, no limit: `alloc`; count `peak` at 32: `free`","state":"Peak"},{"family":"wrapper","fingerprint":"84779e671b1acb7c90bfb435fddd537ae036f363d0c84a69abd64c1f748ae8f1","function":"Quota_allocator","state":"Quota"},{"family":"bump","fingerprint":"3fdc50c65dca4fd663444338e8ebe0d554253a5a32bd1ab3d6d512be07c36e27","function":"heap_FixedBufferAllocator_allocator","state":"heap_FixedBufferAllocator"}],"version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","cd4feba7a0b58319dc4b53770962225bb7fde2bd388c22450b36d58455c6c828"],["Air2Lean.InvGenKeep","c5b74d0d69c3b3e11b4d4305600f81676bf4c84bcb98d34c49422f2de906cdc8"],["Air2Lean.InvGenMain","c652c4472b7dfb5b4bce9ca6c74a755023fce545779620b23ec49e41044788f4"],["Air2Lean.InvGenOffer","e9c0a502d22bdc8e71a435a3439e5c802c89e51b40b360f5364ffcdda3bc8643"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","1df0a471e931d4f991270dd9e3b345aebeb07c01023d42450a1b88781d3a9146"],["Air2Lean.InvGenSwept","5fea6018fabdb72682f170bd4849d4d659d7888cdc867278dbcde24a0ce90f28"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"2091815935a4637bafe1eeef83f2bbea01ba11d3e8f4cb70e757c605340f1898"},"inputs":[["tests/roadmap/alloc-wrappers/AllocWrappers/Gen.lean","6e07f8c18c35677045a133f26f1d6dd344a1981a9b92f862de03c4694e028184"]],"loops":[],"module":"AllocWrappers.Gen","namespace":"AllocWrappers.Gen","output":"7941772c0fa011f67b3001176c8fa6555874cc3923cec55d1458a86318a8dcf3","states":[{"family":"wrapper","fingerprint":"edb04ccf9d11a5a61f8c6fa47ac729fe2ea3676ddb445ef43db894a2146469b4","function":"Counter_allocator","state":"Counter"},{"family":"wrapper","fingerprint":"870eee013f9343e71659d286336202bac0c236a6a4390bbc77f5623b73acf343","function":"Forward_allocator","state":"Forward"},{"fingerprint":"7b020b794c64479635a3835932f93949b41abef3b9386c1717e3a2bf82dc32b8","function":"Peak_allocator","none":"the state is no counting wrapper of its child and none that only forwards; by reading of the words, the first walk that fails: no count: the walk of `free` does not close: unsolved goals; count `limit` at 16: the walk of `free` does not close: unsolved goals; count `used` at 24, limit `limit` at 16: the walk of `alloc` does not close: unsolved goals; count `used` at 24, limit `peak` at 32: the walk of `alloc` does not close: unsolved goals; count `used` at 24, no limit: the walk of `alloc` does not close: unsolved goals; count `peak` at 32: the walk of `free` does not close: unsolved goals","state":"Peak"},{"family":"wrapper","fingerprint":"84779e671b1acb7c90bfb435fddd537ae036f363d0c84a69abd64c1f748ae8f1","function":"Quota_allocator","state":"Quota"},{"family":"bump","fingerprint":"3fdc50c65dca4fd663444338e8ebe0d554253a5a32bd1ab3d6d512be07c36e27","function":"heap_FixedBufferAllocator_allocator","state":"heap_FixedBufferAllocator"}],"version":3}
 import AllocWrappers.Gen
+import ZigLean.Sep.Iface.AllocHolding
 import ZigLean.Sep.Inv.Bump
 import ZigLean.Sep.Inv.Tally
 import ZigLean.Sep.Core.Ghost
@@ -16,17 +17,37 @@ set_option linter.unusedVariables false
 namespace AllocWrappers.Gen
 open Zig Zig Zig.FAssn
 
-/-- The memory of the `Quota` at `ctx` over the child `CI` when its count (`out` at 0) holds `u`. No entry changes `w24` (`cap` at 24), `w40` (`tag` at 40), `w32` (`seed` at 32). -/
-def Quota.mem (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w24 : BitVec 64) (w40 : BitVec 32) (w32 : BitVec 64) (u : BitVec 64) : FAssn :=
+/-- The memory of the `Counter` at `ctx` over the child `CI` when its count (`live` at 16) holds `u`. No entry changes `w24` (`owner` at 24). -/
+def Counter.mem (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w24 : BitVec 32) (u : BitVec 64) : FAssn :=
+  alignedAt ctx 8 ⋆ (up (pts ctx 8 (⟨CI.cctx, CI.vtp⟩ : mem_Allocator)) ⋆ up (pts (ctx.add 16) 8 u) ⋆ up (pts (ctx.add 24) 8 w24))
+
+/-- The invariant of the `Counter` at `ctx`, which counts the bytes of the child `CI` that are out, without a limit but the word's, at a count that `P` says; `γ` names the count (`Zig.tallyInvAt`). -/
+abbrev Counter.invAt (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w24 : BitVec 32) (γ : Nat) (P : Nat → Prop) : Zig.FAllocInv :=
+  tallyInvAt (Counter.mem CI ctx w24) (2 ^ 64 - 1) CI γ P
+
+/-- The invariant of the `Counter`: any count (`Zig.tallyInv`). -/
+abbrev Counter.inv (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w24 : BitVec 32) (γ : Nat) : Zig.FAllocInv :=
+  tallyInv (Counter.mem CI ctx w24) (2 ^ 64 - 1) CI γ
+
+/-- The memory of the `Forward` at `ctx` over the child `CI`. No entry changes `w0` (`largest` at 0), `w24` (`owner` at 24). -/
+def Forward.mem (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w0 : BitVec 64) (w24 : BitVec 32) : FAssn :=
+  alignedAt ctx 8 ⋆ (up (pts ctx 8 w0) ⋆ up (pts (ctx.add 8) 8 (⟨CI.cctx, CI.vtp⟩ : mem_Allocator)) ⋆ up (pts (ctx.add 24) 8 w24))
+
+/-- The invariant of the `Forward` at `ctx`, which passes every request on to the child `CI`: the child's, and the struct's memory (`Zig.FAllocInv.holding`). -/
+abbrev Forward.inv (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w0 : BitVec 64) (w24 : BitVec 32) : Zig.FAllocInv :=
+  CI.toFAllocInv.holding (Forward.mem CI ctx w0 w24 ⋆ vtR CI.vtp CI.fns.toList)
+
+/-- The memory of the `Quota` at `ctx` over the child `CI` when its count (`out` at 0) holds `u`. No entry changes `w24` (`cap` at 24), `w32` (`seed` at 32), `w40` (`tag` at 40). -/
+def Quota.mem (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w24 : BitVec 64) (w32 : BitVec 64) (w40 : BitVec 32) (u : BitVec 64) : FAssn :=
   alignedAt ctx 8 ⋆ (up (pts ctx 8 u) ⋆ up (pts (ctx.add 8) 8 (⟨CI.cctx, CI.vtp⟩ : mem_Allocator)) ⋆ up (pts (ctx.add 24) 8 w24) ⋆ up (pts (ctx.add 32) 8 w32) ⋆ up (pts (ctx.add 40) 8 w40))
 
 /-- The invariant of the `Quota` at `ctx`, which counts the bytes of the child `CI` that are out, within `w24`, at a count that `P` says; `γ` names the count (`Zig.tallyInvAt`). -/
-abbrev Quota.invAt (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w24 : BitVec 64) (w40 : BitVec 32) (w32 : BitVec 64) (γ : Nat) (P : Nat → Prop) : Zig.FAllocInv :=
-  tallyInvAt (Quota.mem CI ctx w24 w40 w32) w24.toNat CI γ P
+abbrev Quota.invAt (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w24 : BitVec 64) (w32 : BitVec 64) (w40 : BitVec 32) (γ : Nat) (P : Nat → Prop) : Zig.FAllocInv :=
+  tallyInvAt (Quota.mem CI ctx w24 w32 w40) w24.toNat CI γ P
 
 /-- The invariant of the `Quota`: any count (`Zig.tallyInv`). -/
-abbrev Quota.inv (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w24 : BitVec 64) (w40 : BitVec 32) (w32 : BitVec 64) (γ : Nat) : Zig.FAllocInv :=
-  tallyInv (Quota.mem CI ctx w24 w40 w32) w24.toNat CI γ
+abbrev Quota.inv (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (w24 : BitVec 64) (w32 : BitVec 64) (w40 : BitVec 32) (γ : Nat) : Zig.FAllocInv :=
+  tallyInv (Quota.mem CI ctx w24 w32 w40) w24.toNat CI γ
 
 /-- The memory of the `heap_FixedBufferAllocator` at `ctx` when its index word holds `i` and its slice is the region `N`. -/
 def heap_FixedBufferAllocator.hdr (ctx : Zig.Ptr) (N : Zig.BumpBuf) (i : BitVec 64) : FAssn :=

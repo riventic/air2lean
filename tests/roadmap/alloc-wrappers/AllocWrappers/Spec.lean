@@ -54,7 +54,7 @@ theorem counter (owner : BitVec 32) (γ : Nat) : CAllocSpec counterVt ctx ((Coun
 /-- **`Forward`**: the child's state and grants, next to the struct's words. -/
 theorem forward (largest : BitVec 64) (owner : BitVec 32) :
     CAllocSpec forwardVt ctx ((Forward.inv CI ctx largest owner).holding plain) :=
-  .holding_of
+  FAllocInv.holding_holding _ ▸ .holding_of
     (fun len k ra φ hl hk hfit => by
       simp only [forwardVt]; rw [Forward_alloc.eq_def]
       fsym [CAllocSpec.alloc h len k ra φ hl hk hfit])
