@@ -8,5 +8,6 @@ attribute [zig_unfold] StateT.run' StateT.run bind pure StateT.bind StateT.pure 
   MonadState.modifyGet MonadStateOf.modifyGet StateT.modifyGet Zig.call Zig.asmTrap
 
 -- A kernel-run witness unfolds every loop by its defining equation (`ZigLean.SimpAttr`). A model
--- that holds a loop is tagged where it is defined (`Zig.osUnfairLockC`, `ZigLean.Conc.Call`).
+-- that holds a loop is tagged where it is defined (`Zig.Os.Darwin.os_unfair_lock_lock`,
+-- `ZigLean.Os.UnfairLock`).
 attribute [zig_run] Zig.loop

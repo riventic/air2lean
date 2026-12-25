@@ -22,10 +22,9 @@ target type and every protocol that has the lock (`FLock.Fits`), from the rules 
 (`ZigLean/Sep/Sync/LockRules.lean`); each function is walked by `fsym` from the field equations.
 A program instantiates it with its names and `rfl`/`simp` proofs of the equations
 (`Proofs/Threadsync/ThreadMutex.lean`, `Proofs/Threadsync/MutexCases.lean`). macOS's
-`DarwinImpl` (`os_unfair_lock`, premise OSL-01: in-use state `1`, whose bytes are opaque) is the
-second code structure of this file,
-`DarwinMutexCode`, with its own representation and resource proof; both give a `MutexImpl`, the
-one contract clients use.
+`DarwinImpl` (over the OS rows `os_unfair_lock_*`, premise OSL-01: in-use state `1`, whose bytes
+are opaque) is the second code structure of this file, `DarwinMutexCode`, with its own
+representation and resource proof; both give a `MutexImpl`, the one contract clients use.
 -/
 
 namespace Zig
@@ -404,36 +403,85 @@ end ThreadMutexCode
 
 /-! ## `Thread.Mutex` (`DarwinImpl`): `os_unfair_lock`
 
-On macOS `Thread.Mutex` is `DarwinImpl`: `lock` and `unlock` are one call each of the C functions
-`os_unfair_lock_lock`/`os_unfair_lock_unlock`, whose contract is the premise OSL-01
-(`osUnfairLockC`, `osUnfairUnlockC`: an acquire try from `0`, else the recursion check and a sleep
+On macOS `Thread.Mutex` is `DarwinImpl`: `Thread.Mutex.lock` and `unlock` call
+`DarwinImpl.lock` and `unlock`, which are one call each of the C functions
+`os_unfair_lock_lock`/`os_unfair_lock_unlock`, OS rows whose contract is the premise OSL-01
+(`ZigLean/Os/UnfairLock.lean`: an acquire try from `0`, else the recursion check and a sleep
 while the lock is in use; the owner check, a release to `0` and a wake of one waiter). The word is
 `0` while the lock is free; in use it holds the lock's handle bytes (`unfairHeld`), so no literal
 held value is promised: the one in-use state is `c = 1` (`LockWord.Bytes`). The native lock ticks
-nowhere: it needs no caller resource (`anyPart`) and keeps the caller's part. `DarwinMutexCode Tgt`
-is that code passed as parameters: the program's `Thread.Mutex` value with the integer word `w`
-(`mutexOf`, over `oul._os_unfair_lock_opaque`; a program builds it free, `mutexOf 0`) and the two
-wrappers with their unfolding equations; `DarwinMutexCode.impl` proves the mutex contract once
-from the rules of a lock's code. -/
+nowhere: it needs no caller resource (`anyPart`) and keeps the caller's part.
+
+`FLock.wp_osUnfairLock` and `FLock.wp_osUnfairUnlock` are the rules of the two rows at the word of
+any lock, from the rules of their operations. `DarwinMutexCode Tgt` is std's code passed as
+parameters: the program's `Thread.Mutex` value with the integer word `w` (`mutexOf`, over
+`oul._os_unfair_lock_opaque`; a program builds it free, `mutexOf 0`) and the four wrappers with
+their unfolding equations (`ThreadMutexCode.wrapOf`); `DarwinMutexCode.impl` proves the mutex
+contract once. -/
 
 namespace DarwinMutexCode
-
-variable {Tgt σ E : Type}
 
 /-- The one in-use state of `os_unfair_lock`'s word (`LockWord.Bytes`: its bytes are the lock's
 handle bytes, not the integer `1`). -/
 abbrev c : Nat := 1
 
-/-- `Thread.Mutex.lock`/`unlock` (`DarwinImpl`) in normal form: one call of the C function
-`inner` (`osUnfairLockC`, `osUnfairUnlockC`). -/
-def callOf [Inhabited σ] (inner : Ptr → CM Tgt σ Unit) (ret : E) (fin : E → ConcM Tgt Unit)
-    (p : Ptr) : ConcM Tgt Unit := do
-  let e ← StateT.run' ((do
-      let _ ← inner p
-      pure ret) : CM Tgt σ E) default
-  fin e
-
 end DarwinMutexCode
+
+namespace FLock
+
+variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
+  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
+
+/-- The loop invariant of `os_unfair_lock_lock`: thread `t` is at `out` (`g`, the first try) or at
+`spin` (after a sleep). -/
+def unfairInv {σ : Type} (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)
+    (_ : σ) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
+  d ≤ D ∧ ∃ g₀, (g₀ = g ∨ g₀ = L.set g .spin rnil) ∧ P.inv (upd G t g₀) m
+
+/-- The loop ends when thread `t` holds the lock. -/
+def unfairPost {σ : Type} (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)
+    (r : Bool × σ) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
+  r.1 = false ∧ d < D ∧ m.current = t ∧ ∃ rL, P.inv (upd G t (L.set g .holds rL)) m
+
+/-- One repeat of the loop: the acquire try; the thread holds the lock, or it passes the
+recursion check and sleeps while the lock is in use (a stop, so the depth gets smaller). -/
+theorem unfair_body {σ : Type} (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc1 : L.c = 1)
+    (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g)) (D : Nat)
+    (s : σ) (G : ThreadId → γ) (m : Mem) (d : Nat) (h : unfairInv P L t g D s G m d) :
+    P.WP t ((osUnfairLockTry L.ptr : CM Tgt σ Bool).run s) (fun r G' m' d' =>
+      if id r.1 then unfairInv P L t g D r.2 G' m' d' ∧
+        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : σ) => 0) s)
+      else unfairPost P L t g D r G' m' d') G m d := by
+  unfold osUnfairLockTry
+  fsym [wp_unfairTry hP hc1, wp_recursionCheck hP, wp_unfairWait hP hc1, L.ph_set, L.set_set,
+    hP.ok_set, unfairInv, unfairPost]
+
+/-- **`os_unfair_lock_lock`** (premise OSL-01) at the lock's word, by thread `t` at `out` (`g`), at
+an entry place of the primitive: it holds the lock. -/
+theorem wp_osUnfairLock (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc1 : L.c = 1)
+    {t : ThreadId} {g : γ} (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g))
+    {G : ThreadId → γ} {m : Mem} {d : Nat} (hi : P.inv (upd G t g) m) :
+    P.WP t (Os.Darwin.os_unfair_lock_lock L.ptr) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
+      ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
+  unfold Os.Darwin.os_unfair_lock_lock
+  fsym [WP.loop _ _ (unfairInv P L t g d) (fun _ => 0) (unfairPost P L t g d)
+    (unfair_body hP hcost hc1 t g hg hok hen d), unfairInv, unfairPost]
+
+/-- **`os_unfair_lock_unlock`** (premise OSL-01) at the lock's word, by the holder `t` (`g`), the
+current thread: the owner check passes, and it goes to `out`. -/
+theorem wp_osUnfairUnlock (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc1 : L.c = 1)
+    {t : ThreadId} {g : γ} (hg : L.ph g = .holds) (hok : ok g)
+    {G : ThreadId → γ} {m : Mem} {d : Nat} (hi : P.inv (upd G t g) m) (hcur : m.current = t) :
+    P.WP t (Os.Darwin.os_unfair_lock_unlock L.ptr) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
+      P.inv (upd G' t (L.set g .out rnil)) m') G m d := by
+  obtain ⟨rX, hiL, -⟩ := (hP.inv _ _).mp hi
+  have hrun := hiL.w.ownerCheck (t := t)
+    (by show L.ph (upd G t g t) = _; rw [upd_self]; exact hg) hcur
+  unfold Os.Darwin.os_unfair_lock_unlock mutexOwnerCheck
+  fsym [WP.liftMem_pure (x := Thread.mutexOwnerCheck L.ptr) hrun rfl,
+    wp_unfairRelease hP hc1, wp_unfairWake hP, L.ph_set, L.set_set, hP.ok_set]
+
+end FLock
 
 /-- `Thread.Mutex`'s (`DarwinImpl`) code in a program's generated code (section doc). -/
 structure DarwinMutexCode (Tgt : Type) where
@@ -442,45 +490,31 @@ structure DarwinMutexCode (Tgt : Type) where
   [encM : Enc M]
   mutexOf : BitVec 32 → M
   mutexOf_bytes : ∀ w, Enc.encode (mutexOf w) = Enc.encode w
-  /-- `Thread.Mutex.lock`. -/
+  /-- `DarwinImpl.lock` and `Thread.Mutex.lock`. -/
+  F : UnitFrame Tgt
+  darwinLock : Ptr → ConcM Tgt Unit
+  darwinLock_eq : ∀ p, darwinLock p =
+    ThreadMutexCode.wrapOf (σ := F.σ) Os.Darwin.os_unfair_lock_lock F.ret F.fin p
   FL : UnitFrame Tgt
   lock : Ptr → ConcM Tgt Unit
-  lock_eq : ∀ p, lock p = DarwinMutexCode.callOf (σ := FL.σ) osUnfairLockC FL.ret FL.fin p
-  /-- `Thread.Mutex.unlock`. -/
+  lock_eq : ∀ p, lock p = ThreadMutexCode.wrapOf (σ := FL.σ) darwinLock FL.ret FL.fin p
+  /-- `DarwinImpl.unlock` and `Thread.Mutex.unlock`. -/
+  FU : UnitFrame Tgt
+  darwinUnlock : Ptr → ConcM Tgt Unit
+  darwinUnlock_eq : ∀ p, darwinUnlock p =
+    ThreadMutexCode.wrapOf (σ := FU.σ) Os.Darwin.os_unfair_lock_unlock FU.ret FU.fin p
   FV : UnitFrame Tgt
   unlock : Ptr → ConcM Tgt Unit
-  unlock_eq : ∀ p, unlock p = DarwinMutexCode.callOf (σ := FV.σ) osUnfairUnlockC FV.ret FV.fin p
+  unlock_eq : ∀ p, unlock p = ThreadMutexCode.wrapOf (σ := FV.σ) darwinUnlock FV.ret FV.fin p
 
 namespace DarwinMutexCode
+
+open ThreadMutexCode (wrapOf)
 
 attribute [instance] DarwinMutexCode.encM
 
 variable {Tgt : Type} (C : DarwinMutexCode Tgt) {γ : Type} {L : FLock γ} {K : FPrim γ}
   {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
-
-/-- The loop invariant of `os_unfair_lock_lock`: thread `t` is at `out` (`g`, the first try) or at
-`spin` (after a sleep). -/
-def lockInv {σ : Type} (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)
-    (_ : σ) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
-  d ≤ D ∧ ∃ g₀, (g₀ = g ∨ g₀ = L.set g .spin rnil) ∧ P.inv (upd G t g₀) m
-
-/-- The loop ends when thread `t` holds the mutex. -/
-def lockPost {σ : Type} (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)
-    (r : Bool × σ) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
-  r.1 = false ∧ d < D ∧ m.current = t ∧ ∃ rL, P.inv (upd G t (L.set g .holds rL)) m
-
-/-- One repeat of the loop: the acquire try; the thread holds the mutex, or it passes the
-recursion check and sleeps while the lock is in use (a stop, so the depth gets smaller). -/
-theorem loop_body {σ : Type} (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc1 : L.c = 1)
-    (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g)) (D : Nat)
-    (s : σ) (G : ThreadId → γ) (m : Mem) (d : Nat) (h : lockInv P L t g D s G m d) :
-    P.WP t ((osUnfairLockTry L.ptr : CM Tgt σ Bool).run s) (fun r G' m' d' =>
-      if id r.1 then lockInv P L t g D r.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : σ) => 0) s)
-      else lockPost P L t g D r G' m' d') G m d := by
-  unfold osUnfairLockTry
-  fsym [wp_unfairTry hP hc1, wp_recursionCheck hP, wp_unfairWait hP hc1, L.ph_set, L.set_set,
-    hP.ok_set, lockInv, lockPost]
 
 /-- The unticked native lock preserves every caller-part assertion `A` as a spatial frame beside
 its returned protected resource. No mode or payment admission is needed. -/
@@ -494,10 +528,8 @@ theorem lock_wp_part (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (h
   subst hp
   refine hP.wp_preservePart (p := .holds) (A := A)
     (B := fun _ _ m' d' => d' < d ∧ m'.current = t) (by decide) hA ?_
-  rw [C.lock_eq, callOf]
-  unfold osUnfairLockC
-  fsym [WP.loop _ _ (lockInv P L t g d) (fun _ => 0) (lockPost P L t g d)
-    (loop_body hP hcost hc t g hg hok hen d), lockInv, lockPost, C.FL.fin_ret]
+  rw [C.lock_eq, wrapOf, C.darwinLock_eq, wrapOf]
+  fsym [wp_osUnfairLock hP hcost hc hg hok hen, C.F.fin_ret, C.FL.fin_ret]
 
 /-- `lock` by thread `t` at `out` (`g`): it holds the mutex, with a resource `rL`, and keeps the
 caller's part exactly; any caller part admits it (`anyPart`). -/
@@ -521,14 +553,8 @@ theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
     P.WP t (C.unlock p) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d := by
   subst hp
-  obtain ⟨rX, hiL, -⟩ := (hP.inv _ _).mp hi
-  have hrun := hiL.w.ownerCheck (t := t)
-    (by show L.ph (upd G t g t) = _; rw [upd_self]; exact hg) hcur
-  rw [C.unlock_eq, callOf]
-  unfold osUnfairUnlockC
-  fsym [WP.liftMem_pure (x := Thread.mutexOwnerCheck L.ptr) hrun rfl,
-    wp_unfairRelease hP hc, wp_threadWakeOn hP,
-    L.ph_set, L.set_set, hP.ok_set, C.FV.fin_ret]
+  rw [C.unlock_eq, wrapOf, C.darwinUnlock_eq, wrapOf]
+  fsym [wp_osUnfairUnlock hP hcost hc hg hok, C.FU.fin_ret, C.FV.fin_ret]
 
 /-- **`Thread.Mutex` (`DarwinImpl`) is a mutex** (`MutexImpl`), in every program whose code it
 is: `lock` needs no caller resource and keeps the caller's part. -/
