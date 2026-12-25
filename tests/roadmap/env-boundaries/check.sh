@@ -23,10 +23,16 @@ parallel_lean=(python3 -B scripts/par.py --mem-mib 2560 -- "${lean_cmd[@]}")
 "${parallel_lean[@]}" -R "$work" -o "{}/Gen.olean" "{}/Gen.lean" ::: "$work"/Env*/
 # The lemmas shared by the proofs of every version.
 "${lean_cmd[@]}" -R "$here" -o "$work/EnvStdIo.olean" "$here/EnvStdIo.lean"
-# `posix.read`/`Io.Threaded.closeFd`: the 0.17.1 proofs are written, the 0.16.0 ones are them
-# with that version's names.
-python3 -B scripts/fixtures.py instance "$here/ReadClose/EnvStd17.lean" --subst EnvStd17=EnvStd16 \
-  --rename os_linux_errno__anon_e364564323c2=os_linux_errno
+# `fs.File.writeAll`/`readAll`/`close` (FileClose/): the 0.15.2 x86_64-linux proofs are written, the
+# other target's are them with its names.
+python3 -B scripts/fixtures.py instance "$here/FileClose/EnvStd15.lean" --subst EnvStd15=EnvStdA64v15
+# `posix.read`/`Io.Threaded.closeFd` (ReadClose/): the 0.17.1 x86_64-linux proofs are written, the
+# other version's and target's are them with those names.
+for ns in EnvStd16 EnvStdA64v16; do
+  python3 -B scripts/fixtures.py instance "$here/ReadClose/EnvStd17.lean" --subst "EnvStd17=$ns" \
+    --rename os_linux_errno__anon_e364564323c2=os_linux_errno
+done
+python3 -B scripts/fixtures.py instance "$here/ReadClose/EnvStd17.lean" --subst EnvStd17=EnvStdA64v17
 # The `Io.Writer` client for every writer of the drain/flush contract: the same way.
 python3 -B scripts/fixtures.py instance "$here/Writer/EnvWriter17.lean" --subst EnvWriter17=EnvWriter16
 # The slot `fileClose` of `Io.Threaded`, in a program with one thread (EnvThr*) and in a concurrent
@@ -42,8 +48,8 @@ for thr in "EnvThr16 --rename os_linux_errno__anon_e364564323c2=os_linux_errno" 
     --subst "EnvThrConc17=${ns/Thr/ThrConc}" $rename
 done
 # Compiled and audited (axioms, sorry, kernel replay), not only elaborated: they are indexed (F2).
-for proofs in FileClose/EnvStd15 ReadClose/EnvStd17 ReadClose/EnvStd16 Writer/EnvWriter17 Writer/EnvWriter16 \
-    ThrFile/EnvThr{17,16,A64v17,A64v16} ThrFile/EnvThrConc{17,16,A64v17,A64v16}; do
+for proofs in FileClose/EnvStd{15,A64v15} ReadClose/EnvStd{17,16,A64v17,A64v16} \
+    Writer/EnvWriter{17,16} ThrFile/EnvThr{17,16,A64v17,A64v16} ThrFile/EnvThrConc{17,16,A64v17,A64v16}; do
   python3 -B scripts/theorem_universe.py gate "$here/$proofs.lean" --root "$here" \
     --lean-path "$work" --output-dir "$work/universe/$proofs"
 done
