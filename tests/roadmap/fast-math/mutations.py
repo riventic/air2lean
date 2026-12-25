@@ -57,8 +57,9 @@ def check(name):
         build_gen(name, target, MODULE, text, target)
         test_regions.command = ['lake', 'env', 'sh', '-c', 'LEAN_PATH="$0:$LEAN_PATH" exec lean --run "$@"',
                                 target, ROOT / 'Air2Lean/Main.lean']
-        wrong = test_regions.differences(VERSION)
-    missing = MUTANTS[name][2] - set(wrong)
+        expected = MUTANTS[name][2]
+        wrong = test_regions.differences(VERSION, sorted({function.split('.')[0] for function in expected}))
+    missing = expected - set(wrong)
     if missing:
         raise SystemExit(f'{name}: SURVIVED: the regions of {sorted(missing)} did not change')
     print(f'{name}: other regions in {sorted(wrong)}', flush=True)

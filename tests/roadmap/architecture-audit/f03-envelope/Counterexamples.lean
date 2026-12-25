@@ -298,7 +298,7 @@ def pz : Float .f64 := f64 0
 def nz : Float .f64 := f64 0x8000000000000000
 
 /-- `if (x < y) x else y` for `x = -0.0`, `y = +0.0`: every use of the operands compares as not less, so the
-program selects `+0.0`. Native code (`minsd`, `fminnm`) returns `-0.0`. -/
+program selects `+0.0`. Native code on aarch64 (a minimum instruction) returns `-0.0`. -/
 theorem select_other_zero {s t : Float .f64} (hs : (FExpr.leaf nz).Permitted s) (ht : (FExpr.leaf pz).Permitted t) :
     s.lt t = false ∧ nz ≠ pz := by
   refine ⟨?_, by decide +kernel⟩

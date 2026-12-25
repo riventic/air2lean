@@ -71,11 +71,11 @@ def regions(items):
     return found
 
 
-def differences(version):
+def differences(version, programs=EXPECT):
     """The functions, as `program.function`, whose regions are not the expected ones, with what was found."""
     wrong = {}
-    for name, functions in EXPECT.items():
-        functions = {**functions, **EXCEPTIONS.get((name, version), {})}
+    for name in programs:
+        functions = {**EXPECT[name], **EXCEPTIONS.get((name, version), {})}
         found = regions(diagnostics(HERE / 'air' / name / version))
         for function in {*functions, *found}:
             messages, fragments = found.get(function, []), functions.get(function, [])
