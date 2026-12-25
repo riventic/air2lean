@@ -330,4 +330,49 @@ abbrev slotInv [Enc (Option Ptr)] (hdr : Nat → Option Ptr → FAssn) (N : Bump
     (hact : ∀ c hd r, hdr c hd r → Act r.gh.ls t := by intro _ _ _ _; exact Act.root) : FAllocInv :=
   slotInvAt hdr N Z la (fun _ _ => True) t hact
 
+section Exact
+
+variable [Enc (Option Ptr)] {hdr : Nat → Option Ptr → FAssn} {N : BumpBuf} {Z la : Nat} {t : STag}
+  {hact : ∀ c hd r, hdr c hd r → Act r.gh.ls t}
+
+/-- The states `P` are states of the pool. -/
+theorem slotInvAt.any {P : Nat → List Ptr → Prop} {r : Res} (h : (slotInvAt hdr N Z la P t hact).own r) :
+    (slotInv hdr N Z la t hact).own r :=
+  have ⟨c, hd, fs, h⟩ := h
+  ⟨c, hd, fs, sep_mono_left (fun _ x => ⟨trivial, x.2⟩) h⟩
+
+/-- **An entry's triple at every state is its triple over the invariant**, when each state it leaves is one. -/
+theorem FTTotalTriple.slot_any {α : Type} {x : MemM α} {R : FAssn} {Q' : Nat → List Ptr → α → FAssn} {Q : α → FAssn}
+    (h : ∀ c fs, FTTotalTriple ((slotInvAt hdr N Z la (fun d gs => d = c ∧ gs = fs) t hact).own ⋆ R) x (Q' c fs))
+    (hQ : ∀ c fs a r, Q' c fs a r → Q a r) : FTTotalTriple ((slotInv hdr N Z la t hact).own ⋆ R) x Q := by
+  refine FTTotalTriple.conseq (P := FAssn.ex fun c => FAssn.ex fun fs =>
+    (slotInvAt hdr N Z la (fun d gs => d = c ∧ gs = fs) t hact).own ⋆ R)
+    (FTTotalTriple.ex fun c => FTTotalTriple.ex fun fs => (h c fs).conseq (fun _ h => h) (hQ c fs))
+    (fun _ ⟨r₁, r₂, hc, e, ⟨c, hd, fs, h1⟩, h2⟩ => ?_) fun _ _ h => h
+  exact ⟨c, fs, r₁, r₂, hc, e, ⟨c, hd, fs, sep_mono_left (fun _ x => ⟨⟨rfl, rfl⟩, x.2⟩) h1⟩, h2⟩
+
+/-- **A grant that comes back is a whole slot** (`slot_back` over the contract's `granted`): the start of the walk
+of a `free`. -/
+theorem slotInv.granted_back {P : Nat → List Ptr → Prop} {p : Ptr} {k : Nat} {φ : Frac} {bs : Array Byte} :
+    EUpd ((slotInvAt hdr N Z la P t hact).granted p k φ bs) (FAssn.ex fun bs : Array Byte => FAssn.ex fun q : Frac =>
+      ⟪bs.size = Z ∧ N.IsSlot Z p⟫ ⋆ slotBytes N Z la t p bs q) :=
+  EUpd.exAll fun _ => EUpd.exAll fun _ => EUpd.exAll fun _ => EUpd.exAll fun _ =>
+    EUpd.trans (EUpd.of_ac (by simp only [slotInvAt]; ac_rfl)) slot_back
+
+/-- **A new pool**, exactly: its memory over a free region of a held block, no slot cut and none free. -/
+theorem slotInv_start {b : BlockId} {q : Frac} {a : Nat} {bs : Array Byte} (hN : N.Slots Z la)
+    (hb : N.ptr.block = some b) (hs : bs.size = N.cap) :
+    EUpd (hdr 0 none ⋆ (known b N.A ⋆ (pshare N.ptr q N.fin t ⋆ (up (regionIn N.ptr N.A N.S N.K a bs) ⋆
+        pclaim N.ptr N.ptr.off.toNat N.fin t))))
+      (slotInvAt hdr N Z la (fun c fs => c = 0 ∧ fs = []) t hact).own :=
+  EUpd.trans (EUpd.frameL (slot_start hN hb hs)) (EUpd.of_imp fun _ h => ⟨0, none, [], sep_lift.mpr ⟨⟨rfl, rfl⟩,
+    sep_mono_right (fun _ x => sep_lift.mpr ⟨rfl, x⟩) h⟩⟩)
+
+/-- **Creation** (`FAllocInv.creationPost`): the state of a pool is all that a request needs. -/
+theorem slotInv_create : EUpd (slotInv hdr N Z la t hact).own (slotInv hdr N Z la t hact).creationPost :=
+  EUpd.trans (EUpd.of_imp fun _ => Zig.sep_emp.mpr)
+    (FAllocInv.creationPost_intro _ Frac.one (by decide) ⟨1, 0, by decide, by decide, trivial⟩)
+
+end Exact
+
 end Zig

@@ -1,0 +1,132 @@
+import AllocSlots.Spec
+import AllocSlots.Client
+import ZigLean.Sep.Iface.StartGlobals
+import ZigLean.Sep.Std.ThreadDeadline
+
+/-!
+# The program from its start: the client over a `Pool` over the program's own slots
+
+`slots_client v n` makes a `Pool` over the first `n` slots of the program's buffer (at most all four) and runs the
+client over it.
+
+* `slots_client_spec`: the program over the memory of its buffer and its vtable.
+* `start`: the start memory `mem0` holds exactly that. The proof names the globals that the program uses (`gs`) and
+  frames the others, so one text holds for every Zig version.
+* `client_start`: both together. No allocator is a hypothesis.
+-/
+
+namespace AllocSlots.Start
+
+open Zig Zig.Witness Zig.FAssn Gen AllocSlots
+
+/-- The program's buffer of four slots: global 4. -/
+abbrev bufp : Ptr := ⟨some 4, 0⟩
+
+/-- The region of the slots that the pool gets. -/
+abbrev buf (A : Nat) (n : BitVec 64) : BumpBuf := ⟨bufp, 16 * min 4 n.toNat, A, 64, .global⟩
+
+/-- What the program returns: out of memory, or the client's sum. -/
+def Res (v : BitVec 8) (r : BitVec 32) : Prop := r = 1000 ∨ r = Client.expected v
+
+/-- **The client over the pool.** Its fees are empty (`FAllocInv.fee`). -/
+theorem client_pool [Ext] (ctx : Ptr) (N : BumpBuf) (m : BitVec 64) (v : BitVec 8) :
+    CTriple ((inv ctx N m).own ⋆ (vtR vtp fns.toList ⋆ plain)) (budget_budget_client ⟨ctx, vtp⟩ v)
+      (fun r => ⟪Client.Out v r⟫ ⋆ ((inv ctx N m).own ⋆ (vtR vtp fns.toList ⋆ plain))) := by
+  have e : ((inv ctx N m).own ⋆ ((inv ctx N m).fee Frac.one ⋆ ((inv ctx N m).fee Frac.one ⋆ vtR vtp fns.toList)) ⋆
+      plain) = ((inv ctx N m).own ⋆ (vtR vtp fns.toList ⋆ plain)) := by
+    show (_ ⋆ (FAssn.emp ⋆ (FAssn.emp ⋆ _)) ⋆ _) = _
+    simp only [Zig.emp_sep_eq]
+  exact e ▸ Client.client_spec ctx vtp fns (inv ctx N m) Frac.one v trivial trivial (cAllocSpec_dispatch ctx N m)
+
+/-- The pool's slots out of the buffer: the rest of the buffer stays with the program. -/
+theorem split {A : Nat} {n : BitVec 64} {q : Frac} {bs : Array Byte} (hs : bs.size = 64) :
+    EUpd (up (regionIn bufp A 64 .global 8 bs) ⋆ (bshare 4 q 64 ⋆ bclaim 4 0 64 none))
+      ((pshare bufp q (buf A n).fin none ⋆ (up (regionIn bufp A 64 .global 8 (bs.extract 0 (buf A n).cap)) ⋆
+        pclaim bufp 0 (buf A n).fin none)) ⋆
+          (up (regionIn (bufp.add (buf A n).cap) A 64 .global 1 (bs.extract (buf A n).cap bs.size)) ⋆
+            bclaim 4 (buf A n).fin 64 none)) := by
+  have hc : (buf A n).cap ≤ 64 := by simp only [buf]; omega
+  have hf : (buf A n).fin = (buf A n).cap := by simp [BumpBuf.fin]
+  rw [pclaim_eq rfl, ← bclaim_split (Nat.zero_le (buf A n).fin) (hf ▸ hc)]
+  refine EUpd.trans (EUpd.frame (Auto.up_region_split (k := (buf A n).cap) (a' := 1) (by omega) (Nat.mod_one _)))
+    (EUpd.trans (EUpd.frameL (EUpd.frame (EUpd.trans (EUpd.weaken (hf ▸ hc)) (EUpd.of_imp fun _ =>
+      (pshare_iff (p := bufp) rfl).mpr)))) (EUpd.of_ac (by ac_rfl)))
+
+set_option maxHeartbeats 4000000 in
+/-- **The program** over the memory of its buffer and its vtable: the client's sum or `1000`. The stack struct and
+the pool are given up at the end (`Junk`). -/
+theorem slots_client_spec [Ext] (v : BitVec 8) (n : BitVec 64) (A : Nat) (q : Frac) (bs : Array Byte)
+    (hs : bs.size = 64) (hA : A + 64 ≤ 2 ^ 63) (h8 : A % 8 = 0) :
+    CTriple ((up (regionIn bufp A 64 .global 8 bs) ⋆ (bshare 4 q 64 ⋆ bclaim 4 0 64 none)) ⋆
+        (known 4 A ⋆ (vtR vtp fns.toList ⋆ plain))) (slots_client v n)
+      (fun r => ⟪Res v r⟫ ⋆ (Junk ⋆ plain)) := by
+  have hN : (buf A n).Slots 16 3 := ⟨by decide, rfl, by decide, by simp only [buf]; omega, by simpa using h8, by decide⟩
+  refine CTriple.eupd (EUpd.frame (split (n := n) hs)) ?_
+  fsym [fun ctx m => allocator_init ctx (buf A n) m 4 q 8 (bs.extract 0 (buf A n).cap) hN rfl
+    (by simp only [Array.size_extract, buf]; omega), fun ctx m => client_pool ctx (buf A n) m v]
+
+/-! ## The start memory holds the precondition -/
+
+/-- The globals the program uses, blocks 0 to 5 in every Zig version: the functions of the vtable, the buffer (4) and
+the vtable (5). -/
+def gs : List (Array Byte × Nat × BlockKind) :=
+  let f := (#[.undef], 1, .constGlobal)
+  [f, f, f, f, (Array.replicate 64 .undef, 8, .global), (vtableBytes fns.toList, 8, .constGlobal)]
+
+theorem globals0_eq : globals0 = gs ++ globals0.drop gs.length := by decide +kernel
+
+/-- The start memory: these globals, then the program's others, with the oracle's words set apart. -/
+theorem mem0_eq (σ : Placement) (arbitrary : Array (BitVec 64)) :
+    mem0 σ arbitrary = { Mem.ofGlobals σ (gs ++ globals0.drop gs.length) with arbitrary } := by
+  rw [← globals0_eq]; rfl
+
+theorem fit : Mem.GlobalsFit (gs ++ globals0.drop gs.length) := by decide +kernel
+
+theorem lo : ∀ g ∈ gs ++ globals0.drop gs.length, g.2.2.mappedLo = 0 := by decide +kernel
+
+theorem mem0_fseq (σ : Placement) (arbitrary : Array (BitVec 64)) : (mem0 σ arbitrary).FSeq :=
+  mem0_eq σ arbitrary ▸ (Mem.init_fseq σ _ fit).withOracle arbitrary
+
+/-- **The program's precondition holds at its start**, under every placement and oracle. -/
+theorem start (σ : Placement) (arbitrary : Array (BitVec 64)) : ∃ A, A + 64 ≤ 2 ^ 63 ∧ A % 8 = 0 ∧
+    FAdmit.At (mem0 σ arbitrary) ((up (regionIn bufp A 64 .global 8 (Array.replicate 64 .undef)) ⋆
+      (bshare 4 Frac.one.half 64 ⋆ bclaim 4 0 64 none)) ⋆ (known 4 A ⋆ (vtR vtp fns.toList ⋆ plain))) := by
+  have h := FAdmit.At.init_claims_prefix σ gs _ lo
+  simp only [globals, gclaims, gs, List.length_cons, List.length_nil, sepN, List.getElem?_cons_succ,
+    List.getElem?_cons_zero, Nat.reduceAdd, Array.size_replicate, List.size_toArray, vtableBytes_size,
+    VTableFns.toList, Nat.reduceMul, Zig.sep_emp_eq] at h
+  -- the buffer and the vtable; the functions' globals and the vtable's claim join the frame
+  let b := gblock 4 (Array.replicate 64 .undef) 8 .global
+  let v := gblock 5 (vtableBytes fns.toList) 8 .constGlobal
+  let f (j : BlockId) := gblock j #[.undef] 1 .constGlobal
+  have h := (h.mono fun _ x => ac_cast x (Q := (b ⋆ (v ⋆ (bclaim 4 0 64 ⋆ plain))) ⋆ ((f 0 ⋆ f 1 ⋆ f 2 ⋆ f 3) ⋆
+      (bclaim 0 0 1 ⋆ bclaim 1 0 1 ⋆ bclaim 2 0 1 ⋆ bclaim 3 0 1 ⋆ bclaim 5 0 32))) (by
+      simp only [b, v, f, VTableFns.toList]; ac_rfl)).frame
+  have h := h.eupd (Mem.init_fseq σ _ fit) (EUpd.trans (EUpd.frame (gblock_region (n := 64) (by decide) (by decide)
+    (Nat.dvd_refl 8) (by simp) (by simp))) (EUpd.frameL (EUpd.frame
+      (gblock_vtR (by decide) (by decide) (by simp [VTableFns.toList])))))
+  rw [sep_ex_eq] at h
+  obtain ⟨A, h⟩ := h.ex
+  obtain ⟨⟨-, h8, hA⟩, h⟩ := (h.mono fun _ x => sep_assoc x).lift
+  simp only [Array.size_replicate] at hA h
+  refine ⟨A, hA, h8, mem0_eq σ arbitrary ▸ ((h.mono fun _ x => ac_cast x ?_).frame
+    (R := bauth 4 64 .global Frac.one.half ⋆ v)).withOracle arbitrary⟩
+  ac_rfl
+
+/-- **The program from its start.** From `mem0`, under every placement and every sequence of the oracle's words, in
+every environment and for every number of slots: each run that ends returns the client's sum or `1000`; it is never
+`.illegal` or a panic. No allocator is assumed. -/
+theorem client_start [Ext] (σ : Placement) (arbitrary : Array (BitVec 64)) (v : BitVec 8) (slots : BitVec 64) (n : Nat) :
+    match ((Sched.soloRun n (slots_client v slots)).run (mem0 σ arbitrary)).run with
+    | none => True
+    | some (.error e) => e = .stackOverflow
+    | some (.ok (r, _)) => Res v r := by
+  obtain ⟨A, hA, h8, r, rF, hh, hp⟩ := start σ arbitrary
+  have h := (slots_client_spec v slots A _ _ (by simp) hA h8).toSolo n _ r rF hh hp (mem0_fseq σ arbitrary)
+  split at h <;> rename_i he <;> rw [he]
+  · trivial
+  · exact h
+  · have ⟨_, _, h, _⟩ := h
+    exact (sep_lift.mp h).1
+
+end AllocSlots.Start
