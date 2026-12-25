@@ -10341,17 +10341,21 @@ structure PathView where
 /-- A term of the path in the outer language. -/
 def PathView.conv (v : PathView) (e : Expr) : Expr := e.replaceFVars v.from' v.to
 
+/-- The hypothesis `JoinRest` of the join `Φ` in the goal's context, with the values it gives the outer
+data locals. -/
+def joinRest? (Φ : MVarId) : MetaM (Option (FVarId × Array Expr)) := do
+  for d in ← getLCtx do
+    if d.type.isAppOfArity ``JoinRest 1 then
+      let φ ← instantiateMVars d.type.appArg!
+      if φ.getAppFn == mkMVar Φ then return some (d.fvarId, φ.getAppArgs)
+  return none
+
 /-- The path as a view, `none` if a local of its own is a definition (`let`). -/
 def pathView? (Φ : MVarId) (outer : LocalContext) (xs : Array Expr) (p : JoinPath) :
     MetaM (Option PathView) := p.goal.withContext do
   let (goal, B, α, P, c, Q) ← view p.goal
   let p := { p with goal }
-  let mut rest? : Option (FVarId × Array Expr) := none
-  for d in ← getLCtx do
-    if d.type.isAppOfArity ``JoinRest 1 then
-      let φ ← instantiateMVars d.type.appArg!
-      if φ.getAppFn == mkMVar Φ then rest? := some (d.fvarId, φ.getAppArgs)
-  let some (rest, vals) := rest? | return none
+  let some (rest, vals) ← joinRest? Φ | return none
   let mut from' := #[]
   let mut to := #[]
   for (x, v) in xs.zip vals do
@@ -10936,6 +10940,10 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
   let mut joined : Array (JoinGoal × Nat) := #[]
   let vs ← if paths.size < 2 then pure #[] else paths.filterMapM fun p => do pathView? Φ.mvarId! outer xs p
   let groups ← if vs.size == paths.size then joinGroups outer xs vs else pure #[]
+  -- a path that goes on alone: this join states nothing for it
+  let alone (p : JoinPath) : TacticM (MVarId × JoinPath) := p.goal.withContext do
+    let some (rest, _) ← joinRest? Φ.mvarId! | return (p.goal, p)
+    return (← p.goal.tryClear rest, p)
   for group in groups do
     if group.size ≥ 2 then
       if splitsWalk (← getEnv) group[0]!.c == some true then
@@ -10949,8 +10957,8 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
           todo := todo.push (k', { p with substs, fuel := group.foldl (init := p.fuel) fun n v => Nat.min n v.path.fuel })
           continue
         trace[fsym.join] "join {id}: {group.size} paths have no common state"
-    for v in group do todo := todo.push (v.path.goal, v.path)
-  if groups.isEmpty then todo := paths.map fun p => (p.goal, p)
+    for v in group do todo := todo.push (← alone v.path)
+  if groups.isEmpty then todo ← paths.mapM alone
   if paths.size ≥ 2 then
     trace[fsym.join] "join {id}: {paths.size} paths, walks: {todo.size}"
   -- `Φ xs := S₁ ∧ … ∧ True`, and its proof
