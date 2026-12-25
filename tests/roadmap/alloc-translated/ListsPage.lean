@@ -207,9 +207,9 @@ theorem start (σ : Placement) (arbitrary : Array (BitVec 64)) :
   obtain ⟨⟨-, h0⟩, h⟩ := (h.mono fun _ h => sep_assoc h).lift
   have h := (h.mono fun _ h => sep_assoc h).aptsE (v := (none : Option Ptr)) rfl (by simpa using h0) (by decide)
     bs0_size bs0_decode
-  refine mem0_eq σ arbitrary ▸ FAdmit.At.withOracle (FAdmit.At.frame (R := (known 0 A0 ⋆ gext 0 bs0.size .global) ⋆
-    (V ⋆ (bclaim 0 0 8 ⋆ bclaim 1 0 32))) (h.mono fun _ h => ?_)) arbitrary
-  exact sep_mono_left (fun _ => pre_intro) (ac_cast h (by ac_rfl))
+  have h := (h.mono fun _ h => ac_cast h (Q := (aptsE ⟨some 0, 0⟩ (none : Option Ptr) ⋆ (vtR vtp fns.toList ⋆ plain)) ⋆
+    ((known 0 A0 ⋆ gext 0 bs0.size .global) ⋆ (V ⋆ (bclaim 0 0 8 ⋆ bclaim 1 0 32)))) (by ac_rfl)).frame
+  exact mem0_eq σ arbitrary ▸ (h.mono fun _ h => pre_intro h).withOracle arbitrary
 
 /-! ## The runs, by the kernel -/
 
