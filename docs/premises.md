@@ -213,8 +213,8 @@ declaration that takes hypotheses from section variables is refused.
 ([allocator-model.md](allocator-model.md)), a function that takes one is proved for every allocator
 that satisfies `FAllocSpec` ([alloc-spec.md](alloc-spec.md)), and the implementations rest on the
 page mapping ([OSM-01](#osm-01)) or the C heap ([OSM-02](#osm-02)). The premises of the hand-written
-allocator model (ALC-01, ALC-03, ALC-04, ALC-05, ALC-09 and STD-01) are deleted with it; their
-numbers are not used again.
+allocator model are deleted with it ([list](allocator-model.md#the-removed-hand-written-models));
+their numbers are not used again.
 
 <a id="alc-02"></a>
 ### ALC-02 — Allocation failure and request-cap policy
