@@ -1,6 +1,8 @@
-"""`scripts/invgen.py --offline`: the generated invariants are checked with the network disabled
+"""`scripts/invgen.py`: the order of generation, the invariants that `write` must not lose, and
+`--offline`: the generated invariants are checked with the network disabled
 (P09, docs/invariant-synthesis.md "Determinism"). Needs no Lean build: the sandbox is tested with
 the probe itself, which sends no packet (a UDP `connect` only picks a route)."""
+import json
 import os
 import subprocess
 import sys
@@ -146,6 +148,87 @@ class GenerationTest(unittest.TestCase):
             self.assertEqual(self.overlay.Overlay.call_args.args[0], [out, 'variant'])
             argv = self.overlay.in_front.call_args.args[1]
             self.assertEqual(argv[argv.index('--source') + 1], str(out / 'Client/Gen.lean'))
+
+    def test_a_specification_waits_for_the_generated_file_it_imports(self):
+        # `Second.lean` is generated from a specification that imports `First.lean`, which is not written yet
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'One.lean').write_text('import Client.Gen\n')
+            (root / 'Two.lean').write_text('import First\n')
+            second, first = ('Second.lean', '.', 'Client.Gen', 'C'), ('First.lean', '.', 'Client.Gen', 'C')
+            specs = {'Second.lean': ('Two', ['b']), 'First.lean': ('One', ['a'])}
+            with mock.patch.object(invgen, 'ROOT', root), mock.patch.object(invgen, 'CONTRACTS', specs), \
+                    mock.patch.object(invgen, 'TARGETS', [second, first]):
+                self.assertEqual(list(invgen.waves([second, self.plain, first])), [[self.plain], [first], [second]])
+                (root / 'One.lean').write_text('import Second\n')
+                with self.assertRaisesRegex(SystemExit, 'import each other'):
+                    list(invgen.waves([second, first]))
+
+
+class LostInvariantTest(unittest.TestCase):
+    """`write` keeps a file whose loop would lose its invariant (docs/invariant-synthesis.md, "Fail closed")."""
+    LIMIT = 'a limit of the walk, no reason against the loop: (deterministic) timeout at `whnf`'
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.head = {}
+        for patch in (mock.patch.object(invgen, 'ROOT', self.root),
+                      mock.patch.object(invgen, 'TARGETS', [('A.lean', '.', 'A.Gen', 'A'), ('B.lean', '.', 'B.Gen', 'B')]),
+                      mock.patch.object(invgen.subprocess, 'run', self.command)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def command(self, argv, **_):
+        text = self.head.get(argv[-1]) if argv[0] == 'git' else b''
+        return subprocess.CompletedProcess(argv, 1 if text is None else 0, text or b'')
+
+    @staticmethod
+    def file(**loops):
+        """A generated file: the family of each loop, or why it has none (`none: ...`)."""
+        entries = [{'loop': f'f.{loop}', 'function': 'f', 'fingerprint': '0',
+                    **({'none': text[6:]} if text.startswith('none: ') else {'family': text})}
+                   for loop, text in loops.items()]
+        return b'-- air2lean-invgen: ' + json.dumps({'loops': entries}).encode() + b'\ntext\n'
+
+    def write(self, fresh, *options):
+        with mock.patch.object(invgen, 'generated', return_value=list(fresh.items())):
+            invgen.main(['write', *options])
+
+    def test_a_lost_invariant_fails_and_keeps_its_file(self):
+        old, other = self.file(loop1='retry', loop2='offer'), self.file(loop1='counted')
+        (self.root / 'A.lean').write_bytes(old)
+        fresh = {'A.lean': self.file(loop1=f'none: {self.LIMIT}\nmore', loop2='none: a call'), 'B.lean': other}
+        with self.assertRaises(SystemExit) as error:
+            self.write(fresh)
+        self.assertIn(f'A.lean: f.loop1: {self.LIMIT}\n', str(error.exception))
+        self.assertIn('A.lean: f.loop2: a call', str(error.exception))
+        self.assertNotIn('more', str(error.exception))
+        self.assertEqual((self.root / 'A.lean').read_bytes(), old)
+        # the other files are written
+        self.assertEqual((self.root / 'B.lean').read_bytes(), other)
+
+    def test_an_intended_loss_is_named(self):
+        (self.root / 'A.lean').write_bytes(self.file(loop1='retry', loop2='offer'))
+        fresh = {'A.lean': self.file(loop1='none: a call', loop2='none: a call')}
+        with self.assertRaisesRegex(SystemExit, 'f.loop2'):
+            self.write(fresh, '--allow-lost', 'f.loop1')
+        self.write(fresh, '--allow-lost', 'f.loop1', '--allow-lost', 'f.loop2')
+        self.assertEqual((self.root / 'A.lean').read_bytes(), fresh['A.lean'])
+
+    def test_what_is_no_loss(self):
+        # a refusal that stays one, a new invariant, and a loop that the program no longer has
+        (self.root / 'A.lean').write_bytes(self.file(loop1='none: a call', loop2='none: a call', loop3='offer'))
+        fresh = {'A.lean': self.file(loop1='none: a match', loop2='retry')}
+        self.write(fresh)
+        self.assertEqual((self.root / 'A.lean').read_bytes(), fresh['A.lean'])
+
+    def test_an_unreadable_record_is_compared_with_the_last_commit(self):
+        (self.root / 'A.lean').write_bytes(b'<<<<<<< HEAD\n')
+        self.head['HEAD:A.lean'] = self.file(loop1='retry')
+        with self.assertRaisesRegex(SystemExit, 'f.loop1'):
+            self.write({'A.lean': self.file(loop1='none: a call')})
 
 
 if __name__ == '__main__':

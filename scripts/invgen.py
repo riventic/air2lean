@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The generated loop invariants (P09, docs/invariant-synthesis.md): every committed `Inv.lean`.
 
-    python3 -B scripts/invgen.py check|write [--offline] [INV_LEAN...]
+    python3 -B scripts/invgen.py check|write [--offline] [--allow-lost LOOP]... [INV_LEAN...]
     python3 -B scripts/invgen.py retranslate INV_LEAN AIR OUT_DIR
 
 `retranslate` regenerates a target from another export of its program (another Zig version,
@@ -21,7 +21,9 @@ reproduced byte for byte with the network disabled: scripts/preflight.sh, script
 translated module it is generated from and that module's namespace. For each target (all, or the
 given paths), the translated module is compiled into a scratch directory and `air2lean-invgen`
 (`lake exe`, which builds it) writes the file there. `check` fails when a committed file differs
-from it; `write` replaces the stale ones. The translated modules must be current first
+from it; `write` replaces the stale ones, but it keeps a file and fails when a loop that has an
+invariant there would get a refusal instead (`--allow-lost LOOP`: an intended loss). The translated
+modules must be current first
 (`scripts/gen-integrity.py`): scripts/regen.py runs this as its `invgen` step, right after `gen`,
 and a fixture check repeats the comparison for the file it proves against. Lean runs unguarded here: callers
 run it under scripts/build-guard.py. `scripts/gen-integrity.py invgen` checks the files' records
@@ -60,6 +62,8 @@ BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 # The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
 # aarch64-linux): one fixture holds them side by side, each under its own namespace.
 ENV_STD = ('EnvStd14', 'EnvStd15', 'EnvStdA64v14', 'EnvStdA64v15')
+# Those of std_io16.zig (0.16.0 and 0.17.1).
+ENV_READ = ('EnvStd16', 'EnvStd17', 'EnvStdA64v16', 'EnvStdA64v17')
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
@@ -111,8 +115,10 @@ FIRST = [
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
-    *((f'tests/roadmap/env-boundaries/{ns}/Inv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
-      for ns in ENV_STD),
+    *((f'tests/roadmap/env-boundaries/{ns}/{inv}.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
+      for ns in ENV_STD for inv in ('PosixInv', 'Inv')),
+    *((f'tests/roadmap/env-boundaries/{ns}/PosixInv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
+      for ns in ENV_READ),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -127,13 +133,17 @@ FIRST_CONTRACTS = {
     'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
         'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec']),
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
-        'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt']),
+        'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt', 'Retry.TakeStmt', 'Retry.TakeAnyStmt',
+                      'Retry.EmptyStmt']),
     'tests/roadmap/loop-tactics/consume/Consume/Inv.lean': (
         'ConsumeSpec', ['Consume.node', 'Consume.put_spec', 'Consume.clear_spec']),
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
     **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':
            (f'{ns}.StdWriteSpec', [f'{ns}.Proofs.fs_File_write_spec']) for ns in ENV_STD},
+    **{f'tests/roadmap/env-boundaries/{ns}/PosixInv.lean':
+           (f'{ns}.PosixSpec', [f'{ns}.Proofs.{stmt}' for stmt in stmts])
+       for names, stmts in [(ENV_STD, ('WriteStmt', 'ReadStmt')), (ENV_READ, ('ReadStmt',))] for ns in names},
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
@@ -381,18 +391,48 @@ def fingerprints(doc):
     return sorted([e['definition'], e['fingerprint']] for e in semantic['fingerprints'](unversioned).values())
 
 
+def record_entries(text):
+    """The entries of the record of the generated file `text`: its loops and allocator states.
+    `ValueError`: it has no readable record."""
+    prefix = integrity()['INVGEN_PREFIX']
+    first = text.split(b'\n', 1)[0]
+    if not first.startswith(prefix):
+        raise ValueError('no record')
+    record = json.loads(first[len(prefix):])
+    if not isinstance(record, dict) or 'loops' not in record:
+        raise ValueError('a record without loops')
+    return record['loops'] + record.get('states', [])
+
+
+def previous(path):
+    """The generated file that `write` replaces: the one in the checkout or, if its record cannot be
+    read (a merge conflict), the last commit's; None if there is neither."""
+    file = ROOT / path
+    texts = [file.read_bytes()] if file.is_file() else []
+    head = subprocess.run(['git', 'show', f'HEAD:{path}'], cwd=ROOT, capture_output=True)
+    for text in texts + ([head.stdout] if head.returncode == 0 else []):
+        try:
+            record_entries(text)
+            return text
+        except ValueError:
+            continue
+    return None
+
+
+def lost_loops(old, fresh):
+    """The loops and states that have an invariant in the generated file `old` and a refusal in
+    `fresh`, as `(name, reason)`. One that `fresh` does not name is no refusal: the program changed."""
+    had = {e.get('loop') or e['state'] for e in record_entries(old) if 'family' in e}
+    return [(name, e['none']) for e in record_entries(fresh)
+            if 'none' in e and (name := e.get('loop') or e['state']) in had]
+
+
 def changed_functions(committed, fresh):
     """The functions whose fingerprints differ between the records of two generated files (each
     loop's and allocator state's `function` and `fingerprint`), with their loops and states; a
     function only one record has counts as changed."""
     def loops(text):
-        prefix = integrity()['INVGEN_PREFIX']
-        first = text.split(b'\n', 1)[0]
-        if not first.startswith(prefix):
-            raise ValueError('no record')
-        record = json.loads(first[len(prefix):])
-        return [(e.get('loop') or e['state'], e['function'], e['fingerprint'])
-                for e in record['loops'] + record.get('states', [])]
+        return [(e.get('loop') or e['state'], e['function'], e['fingerprint']) for e in record_entries(text)]
     try:
         old, new = loops(committed), loops(fresh)
     except (ValueError, KeyError, TypeError):
@@ -480,15 +520,49 @@ def retranslate(target, air, out):
     inv.write_bytes(text)
 
 
+def spec_sources(root, spec):
+    """The sources that the specification module `spec` of a target of the fixture at `root` imports,
+    transitively (its own among them), relative to the repository."""
+    imports = integrity()['sibling']('lean-deps.py')['imports']
+    roots, found, todo = (root, spec_root(root, spec), '.'), set(), [spec]
+    written = {t[0] for t in TARGETS}
+    while todo:
+        name = todo.pop()
+        # (a target that is not written yet counts too)
+        path = next((p for r in roots if (ROOT / (p := source(r, name))).is_file() or p in written), None)
+        if path and path not in found:
+            found.add(path)
+            todo += imports(ROOT / path) if (ROOT / path).is_file() else ()
+    return found
+
+
+def waves(targets):
+    """`targets` in the order of generation: first those without contracts, then each target when the
+    generated files that its specification module imports are there (a specification can be proved by
+    invariants generated from another one: `EnvStd15/StdWriteSpec.lean` by `EnvStd15/PosixInv.lean`)."""
+    plain = [t for t in targets if t[0] not in CONTRACTS]
+    if plain:
+        yield plain
+    left = [t for t in targets if t[0] in CONTRACTS]
+    chained = {t[0] for t in left} if len(left) > 1 else set()
+    needs = {t[0]: chained & spec_sources(t[1], CONTRACTS[t[0]][0]) - {t[0]} if chained else set() for t in left}
+    while left:
+        waiting = {t[0] for t in left}
+        ready = [t for t in left if not needs[t[0]] & waiting]
+        if not ready:
+            sys.exit('specifications that import each other\'s generated invariants: ' + ', '.join(sorted(waiting)))
+        yield ready
+        left = [t for t in left if t not in ready]
+
+
 def generated(targets, workers):
     # Specifications can import generated invariants (AllocNode → Linked → OpenInv).
-    # Publish every ordinary result before compiling any specification. The caller
-    # alone writes files, in input order within each phase.
+    # Publish every result of a wave before compiling a specification that imports it. The caller
+    # alone writes files, in input order within each wave.
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for contracts in (False, True):
-            phase = [t for t in targets if (t[0] in CONTRACTS) == contracts]
-            # Finish reads before the caller replaces any source in this phase.
-            results = list(pool.map(generate_target, phase))
+        for wave in waves(targets):
+            # Finish reads before the caller replaces any source in this wave.
+            results = list(pool.map(generate_target, wave))
             yield from results
 
 
@@ -570,11 +644,14 @@ def main(argv=None):
                         help='run with the network disabled (fails where there is no sandbox)')
     parser.add_argument('paths', nargs='*',
                         help='Inv.lean files of TARGETS (default: all); retranslate: INV_LEAN AIR OUT_DIR')
+    parser.add_argument('--allow-lost', action='append', default=[], metavar='LOOP',
+                        help='write: LOOP may lose the invariant that its file has now (repeatable)')
     # (intermixed: before Python 3.12, `check --offline PATH` leaves `PATH` unparsed otherwise)
     args = parser.parse_intermixed_args(argv)
     # (where the network is off already, as in a container without one, no sandbox is needed)
     if args.offline and not os.environ.get(OFFLINE_ENV) and not network_disabled():
-        inner = [sys.executable, '-B', str(Path(__file__).resolve()), args.mode, *args.paths]
+        inner = [sys.executable, '-B', str(Path(__file__).resolve()), args.mode, *args.paths,
+                 *(option for loop in args.allow_lost for option in ('--allow-lost', loop))]
         wrapped = offline_argv(inner)
         if wrapped is None:
             sys.exit(f'--offline: no network sandbox on {sys.platform}')
@@ -592,7 +669,7 @@ def main(argv=None):
         subprocess.run(BUILD_COMMAND, cwd=ROOT, check=True)
         return retranslate(target, *map(Path, args.paths[1:]))
     chosen = [known_target(parser, p) for p in dict.fromkeys(args.paths)]
-    stale = []
+    stale, refused = [], []
     # The generator, and the library it imports for its pruning walks (Air2Lean/InvGenMain.lean).
     subprocess.run(BUILD_COMMAND, cwd=ROOT, check=True)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -610,11 +687,20 @@ def main(argv=None):
             changed = changed_functions(committed.read_bytes(), fresh) if committed.is_file() else 'new file'
             stale.append(f'{path} (functions changed: {changed})')
         else:
+            old = previous(path)
+            lost = [(loop, why) for loop, why in (lost_loops(old, fresh) if old else [])
+                    if loop not in args.allow_lost]
+            if lost:
+                refused += [f'{path}: {loop}: {(why.splitlines() or [""])[0]}' for loop, why in lost]
+                continue
             committed.parent.mkdir(parents=True, exist_ok=True)
             committed.write_bytes(fresh)
             print('wrote ' + path)
     if stale:
         sys.exit('stale generated invariants (regenerate with scripts/invgen.py write): ' + ', '.join(stale))
+    if refused:
+        sys.exit('these loops have a generated invariant and would lose it; their files are kept (an intended '
+                 'loss: scripts/invgen.py write --allow-lost LOOP PATH):\n  ' + '\n  '.join(refused))
 
 
 if __name__ == '__main__':

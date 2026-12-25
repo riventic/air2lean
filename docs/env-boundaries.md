@@ -199,8 +199,10 @@ is a total triple of the full-state logic over the host fragment `hostOwn H` and
 bytes (`docs/sep-full-state.md` §Environment fragments), walked by `fsym` with the host rules of
 `ZigLean/Sep/Os/EnvHost.lean`; the invariant and the measure of `writeAll`'s loop are generated from
 the contract of one write, for each of the four translations (`<NS>/StdWriteSpec.lean`, `<NS>/Inv.lean`), and
-the other loops' invariants are hand-written `@[fsym_inv]` definitions (no generator family covers
-them yet, engine-ledger rows `p09-host-call-loops` and `env-host-resource`).
+those of the loops of `posix.write` and `posix.read` from the two functions' statements, for each of the eight
+(`<NS>/PosixSpec.lean`, `<NS>/PosixInv.lean`). The invariants of the loops of `readAll` and `fileClose` are hand-written
+`@[fsym_inv]` definitions (no generator family covers them yet, engine-ledger rows `p09-host-call-loops` and
+`env-host-resource`).
 
 - `writeAllClose_spec` (`FileClose/`, four translations): on an open descriptor whose buffer bytes are owned,
   the generated code never faults and terminates, and the buffer is unchanged. It either

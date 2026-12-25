@@ -22,8 +22,16 @@ The generator names no function, allocator or local. Its check is the walk of th
 statement with the generated definitions: the entry, the step in the loop's context and the return. A body
 that is a member of a recursive group (an allocator whose child can be another one like it) calls functions
 by contracts that only the module's proofs have, so there the walk checks the loop's entry and the return, the
-step is the module's proof, and the record says so (`unwalked`). The invariant is of partial correctness: a
-weak compare-exchange may fail every time.
+step is the module's proof, and the record says so (`unwalked`).
+
+A statement of partial correctness leaves open whether the loop ends: a weak compare-exchange may fail every
+time. For a statement of **total correctness** the family takes the loops whose iterations never repeat: a call
+that is repeated only at an answer that its contract excludes (a system call at `EINTR`). Their measure is `0`, so
+the walk proves each path that goes round again contradictory, and a loop with a path that can repeat gets no
+invariant.
+
+The walks use the rules (`@[fsym]`) of the specification modules, as the proofs do: what a pure function says of a
+call's answer (an `errno`) is stated there.
 -/
 
 open Lean Meta
@@ -99,8 +107,8 @@ def withFresh {α : Type} (vs : Array Expr) (k : MetaM α) : MetaM α := do
 
 /-- What a local holds when the function reaches the loop. -/
 inductive Start where
-  /-- The loop does not assign it. -/
-  | pinned
+  /-- The loop does not assign it; its value at the loop, if the parameters determine it. -/
+  | pinned (v? : Option Expr)
   /-- A value that the parameters determine. -/
   | value (v : Expr)
   /-- What a command gave. -/
@@ -135,11 +143,12 @@ def entry (body : Name) (code : Expr) (fields assigned : Array Name) (structName
   if stops.any (·.1 != args) || args.any (·.hasExprMVar) then
     throwError "a loop that is reached with arguments that the function's parameters do not determine"
   let starts ← fields.mapM fun f => do
-    unless assigned.contains f do return (f, Start.pinned)
     let vs ← stops.mapM fun (_, l) => norm (mkApp (.const (structName ++ f) []) l)
-    if vs.any (Offer.mentions init ·) then return (f, .unknown)
-    if vs.any (·.isMVar) then return (f, .read)
-    return (f, if vs.all (· == vs[0]!) && !vs[0]!.hasExprMVar then .value vs[0]! else .unknown)
+    let fresh := vs.any (Offer.mentions init ·)
+    let v? := if !fresh && vs.all (· == vs[0]!) && !vs[0]!.hasExprMVar then some vs[0]! else none
+    unless assigned.contains f do return (f, Start.pinned v?)
+    if !fresh && vs.any (·.isMVar) then return (f, .read)
+    return (f, match v? with | some v => .value v | none => .unknown)
   return (args, starts)
 
 /-- All ways to take one element of each list, the first elements first, at most `n`. -/
@@ -159,8 +168,11 @@ def define (ns body again rule : Name) (rules : Array Name) :
   withStatement rule fun ps qs concl => do
   let some (P, cmd, Q) := tripleParts? concl | throwError "a statement `{rule}` that is not a triple"
   let triple := concl.getAppFn.constName!
-  if triple == `Zig.FTotalTriple || triple == `Zig.FTTotalTriple then
-    throwError "the statement `{rule}` is of total correctness: a loop that tries again has no measure"
+  let total := triple == `Zig.FTotalTriple || triple == `Zig.FTTotalTriple
+  -- (the walk of the step is what shows that no iteration repeats)
+  if total && grouped then
+    throwError "the statement `{rule}` is of total correctness, and the loop's body is run through the recursion of \
+      a group of functions: no walk here shows that an iteration never repeats"
   let (P, cmd, Q) := (← norm P, ← norm cmd, ← norm Q)
   let some F := cmd.getAppFn.constName? | throwError "a statement `{rule}` whose command is not a call"
   let some code ← codeOf? F | throwError "a function `{F}` without code"
@@ -202,6 +214,14 @@ def define (ns body again rule : Name) (rules : Array Name) :
   for v in vars.reverse do
     for g in ghosts do
       if mentions v (← inferType g) && rest.contains v && !ghosts.contains v then ghosts := ghosts.push v
+  -- A variable that only the postcondition names (what the function was called with, which its precondition owns
+  -- nothing of) is fixed by the local that holds it: without one, nothing tells the loop's rule its value.
+  let held := starts.filterMap fun | (_, .value v) | (_, .pinned (some v)) => some v | _ => none
+  let loose := ghosts.filter fun v => !mentions v P && !(given.map (·.2)).any (mentions v)
+  for v in loose do
+    unless held.any (mentions v) || (← ghosts.anyM fun g => return mentions v (← inferType g)) do
+      throwError "the variable `{← v.fvarId!.getUserName}` of the statement `{rule}`: only the postcondition names it, \
+        and neither an argument of the loop nor a local holds it"
   let hidden := rest.filter fun v => mentions v P && !ghosts.contains v
   ghosts := rest.filter ghosts.contains
   for v in ghosts ++ hidden do
@@ -233,7 +253,11 @@ def define (ns body again rule : Name) (rules : Array Name) :
     pure s!"match r.1 with\n  | {pat} => {paren q}\n  | _ => ⟪False⟫"
   let fact (e : Expr) : MetaM String := text (inBody e)
   let givenFacts ← given.mapM fun (x, a) => return s!"{← x.fvarId!.getUserName} = {← fact a}"
-  let pinned := starts.filterMap fun | (f, .pinned) => some s!"s.{f} = s0.{f}" | _ => none
+  let pinned ← starts.filterMapM fun
+    | (f, .pinned (some v)) => do
+      if loose.any (mentions · v) then return some s!"s.{f} = {← fact v}" else return some s!"s.{f} = s0.{f}"
+    | (f, .pinned none) => return some s!"s.{f} = s0.{f}"
+    | _ => return none
   let consts ← starts.filterMapM fun
     | (f, .value v) => return some s!"s.{f} = {← fact v}"
     | _ => return none
@@ -248,7 +272,9 @@ def define (ns body again rule : Name) (rules : Array Name) :
       {" ⋆\n    ".intercalate atoms.toList}\n\n\
       /-- The exits of `{name}`: the function's returns,\n\
       by the postcondition of `{relName ns rule}`. -/\n\
-      @[fsym_inv] def {name}.post {binders}(s0 : {loc}) (r : {exitT} × {loc}) : FAssn :=\n  {postText}\n"
+      @[fsym_inv] def {name}.post {binders}(s0 : {loc}) (r : {exitT} × {loc}) : FAssn :=\n  {postText}\n\
+      {if total then s!"\n/-- An iteration of `{name}` that starts from the invariant never repeats: no count goes down. -/\n\
+        @[fsym_inv] def {name}.meas {binders}(s : {loc}) : Nat := 0\n" else ""}"
   let (Pt, cmdT, Qt) := (← text P, ← text cmd, ← text Q)
   let ruleArgs := rules.map (s!"@{·}")
   let check (out : String) : String :=
@@ -261,6 +287,8 @@ def define (ns body again rule : Name) (rules : Array Name) :
   -- The candidates: the state one definition further open each time, each local that was read tied to a
   -- variable of its type, and the values at the entry, without the ones that change.
   let why ← IO.mkRef "no local that the function reads before the loop holds a part of the state"
+  -- (a candidate whose walk ended at a limit is not refused, whatever the other ones give)
+  let limit ← IO.mkRef (none : Option String)
   let rec go (n : Nat) (facts atoms vs : Array Expr) : MetaM (Option LoopOut) := do
     let ties ← read.mapM fun f => do
       let fty ← inferType (mkApp (.const (structName ++ f) []) (← mkFreshExprMVar σ))
@@ -279,28 +307,35 @@ def define (ns body again rule : Name) (rules : Array Name) :
         let out := define hiddenT fs atomsT
         let r : Except String (Array Json) ← withCurrHeartbeats <|
           tryCatchRuntimeEx (return .ok (← stepResiduals ns (check out))) fun ex =>
-            return .error (← ex.toMessageData.toString)
+            return .error (← reasonOf ex)
         match r with
         | .ok #[] =>
           let dropped := consts.filter fun c => !cand.contains (some c)
           return some {
             family := "retry", text := out, imports := #[]
             pruned := dropped.map fun c => Json.mkObj [("fact", Json.str c)]
-            credits := Json.mkObj [("none", "the invariant is of partial correctness: a loop that tries again may never succeed")]
+            credits := Json.mkObj [("none", if total then "an iteration never repeats: there are no steps to count" else
+              "the invariant is of partial correctness: a loop that tries again may never succeed")]
             unwalked? := if grouped then some "the step is the module's proof: the body calls through a recursive group, \
               by contracts that only the proof has" else none }
         | .ok rs =>
           let part (k f : String) := ((rs[0]!.getObjValD k).getObjValAs? String f).toOption.getD ""
-          why.set s!"the walk of `{relName ns F}` with the state of `{rule}` at the loop leaves \
+          let left (r : Json) := ((r.getObjValD "goal").getObjValAs? String "text").toOption.getD ""
+          -- (the goal of a path that goes round again names the measure)
+          let repeats := total && rs.any fun r => ((left r).splitOn "meas ").length > 1
+          why.set s!"{if repeats then s!"the statement `{rule}` is of total correctness, and nothing shows that no iteration repeats: "
+            else ""}the walk of `{relName ns F}` with the state of `{rule}` at the loop leaves \
             `{part "goal" "text"}` ({part "origin" "reason"})"
-        | .error e => why.set s!"the walk of `{relName ns F}` with the state of `{rule}` at the loop: {e}"
+        | .error e =>
+          let e := s!"the walk of `{relName ns F}` with the state of `{rule}` at the loop: {e}"
+          if isLimit e then limit.set (some e) else why.set e
     match n with
     | 0 => return none
     | n + 1 =>
       openAll names true atoms.toList facts #[] vs fun facts atoms vs any => do
         if any then go n facts atoms vs else return none
   let some out ← openAll names false [P] #[] #[] hidden fun facts atoms vs _ => go maxOpens facts atoms vs
-    | throwError ← why.get
+    | throwError (← limit.get).getD (← why.get)
   return out
 
 end Retry

@@ -1,5 +1,6 @@
 import ZigLean.Env.Linux
 import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Inv.Offer
 import ZigLean.Sep.Core.Init
 
 /-!
@@ -29,7 +30,7 @@ that the switch does not list is `error.Unexpected`): the same in every supporte
   | .inputOutput => "InputOutput"
   | .connectionReset => "ConnectionResetByPeer"
 
-def readErrName : IoError → ErrName
+@[fsym_arith] def readErrName : IoError → ErrName
   | .wouldBlock => "WouldBlock"
   | .brokenPipe => "Unexpected"
   | .noSpaceLeft => "Unexpected"
@@ -42,17 +43,28 @@ def readResult : Except IoError (List UInt8) → Except ErrName (BitVec 64)
   | .ok bytes => .ok (BitVec.ofNat 64 bytes.length)
   | .error e => .error (readErrName e)
 
-/-- The count of the received bytes names the answer that it counts. -/
-theorem readResult_ok {a : Except IoError (List UInt8)} {bytes : List UInt8} {n : BitVec 64}
-    (hn : n.toNat = (BitVec.ofNat 64 bytes.length).toNat) (ha : a = .ok bytes) : .ok n = readResult a := by
-  rw [ha, BitVec.eq_of_toNat_eq hn]; rfl
+/-- **What one read says**, whose answer is `a`: the number of the received bytes, or the answer's error under its Zig
+name. The statement of `posix.read` names it (`EnvStd15/PosixSpec.lean`), and its two rules close it. -/
+inductive ReadAnswer (a : Except IoError (List UInt8)) : Except ErrName (BitVec 64) → Prop
+  | ok {bytes : List UInt8} {n : BitVec 64} (received : a = .ok bytes) (count : bytes.length = n.toNat) :
+      ReadAnswer a (.ok n)
+  | error {e : IoError} (failed : a = .error e) : ReadAnswer a (.error (readErrName e))
 
-/-- The same for a request of at most `c` bytes: the result is their number, whatever the bytes. -/
-theorem received_count {a : Except IoError (List UInt8)} {bytes : List UInt8} {n c : BitVec 64}
-    (hn : n.toNat = (BitVec.ofNat 64 bytes.length).toNat) (ha : a = .ok bytes) (hc : bytes.length ≤ c.toNat) :
-    ∃ bytes, a = .ok bytes ∧ bytes.length = n.toNat ∧ n.toNat ≤ c.toNat := by
-  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt hc c.isLt)] at hn
-  exact ⟨bytes, ha, hn.symm, hn ▸ hc⟩
+namespace ReadAnswer
+
+variable {a : Except IoError (List UInt8)} {bytes : List UInt8} {n : BitVec 64} {e : IoError}
+  {en : ErrName} {r : Except ErrName (BitVec 64)}
+
+@[fsym] theorem received (ha : a = .ok bytes) (hn : n.toNat = bytes.length) : ReadAnswer a (.ok n) := .ok ha hn.symm
+
+@[fsym] theorem fails (ha : a = .error e) (hen : readErrName e = en) : ReadAnswer a (.error en) := hen ▸ .error ha
+
+theorem result (h : ReadAnswer a r) : r = readResult a := by
+  obtain ⟨rfl, hn⟩ | rfl := h
+  · simp [readResult, hn]
+  · rfl
+
+end ReadAnswer
 
 /-- Closing an open handle releases it and keeps the others. -/
 theorem afterClose_isOpen {H0 H : Host} {errs : List IoError} {h : Handle}
@@ -150,6 +162,18 @@ variable {errs : List IoError} {h : Handle} {H H₁ H₂ : Host} {xs : List UInt
   simp at l₂
   exact .error (o₂.trans o₁) m (i := i.toNat + k) (by omega) (by rw [List.take_add]; exact w₁.failed f)
 
+/-- The writes keep the operations, so the host's contract. -/
+@[fsym] theorem contract {r : Except ErrName (BitVec 64)} (hw : HostWrote errs h H H₁ xs r)
+    (hc : Contract H.ops errs) : Contract H₁.ops errs := by
+  obtain ⟨o, _, _⟩ | ⟨o, _, _, _⟩ := hw <;> rwa [o]
+
+/-- They keep the open handle. -/
+theorem isOpen {r : Except ErrName (BitVec 64)} (hw : HostWrote errs h H H₁ xs r)
+    (ho : H.ops.isOpen H.env h = true) : H₁.ops.isOpen H₁.env h = true := by
+  obtain ⟨_, _, w⟩ | ⟨_, _, _, f⟩ := hw
+  · rw [w.isOpen, ho]
+  · rw [f.isOpen, ho]
+
 /-- One write of the host that accepted `n` of the `c` offered bytes. -/
 @[fsym] theorem one {q : Ptr} {c : Nat} (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true)
     (hr : (H.ops.write H.env h (offered xs q q c)).1 = .ok n.toNat) (hn : n.toNat ≤ c) (hl : c ≤ xs.length) :
@@ -185,15 +209,6 @@ inductive HostWroteAll (errs : List IoError) (h : Handle) (H H' : Host) (xs : Li
     (hw : HostWrote errs h H H' xs (.error en)) : HostWroteAll errs h H H' xs (.error en) := by
   obtain _ | ⟨o, m, l, f⟩ := hw
   exact .error o m l f
-
-@[fsym] theorem contract_afterWrite {H : Host} {errs : List IoError} {h : Handle} {b : List UInt8}
-    (hc : Contract H.ops errs) : Contract (H.afterWrite h b).2.ops errs := by rwa [Host.afterWrite_ops]
-
-/-- A write keeps the open handle. -/
-theorem isOpen_afterWrite {H : Host} {errs : List IoError} {h : Handle} {b : List UInt8}
-    (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true) :
-    (H.afterWrite h b).2.ops.isOpen (H.afterWrite h b).2.env h = true := by
-  rw [Host.afterWrite_ops, Host.afterWrite_isOpen hc ho, ho]
 
 /-! ## A loop of reads -/
 
@@ -243,14 +258,17 @@ theorem Got.refl (H : Host) (h : Handle) {bs : Array Byte} {i : Nat} (hi : i = 0
 
 variable {H0 H : Host} {errs : List IoError} {h : Handle} {bs cs : Array Byte} {i c : Nat}
 
-/-- A read stored at the index that received `bytes`: the index moves to `j`. -/
-theorem Got.step {k j : Nat} {bytes : List UInt8} (hg : Got H0 H h bs cs i [])
+/-- A read stored at the index that received `n` bytes: the index moves to `j`. -/
+theorem Got.step {k j : Nat} {n : BitVec 64} (hg : Got H0 H h bs cs i [])
     (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true)
-    (hr : (H.afterRead h c).1 = .ok bytes) (hne : bytes.length ≠ 0) (hk : k = i)
-    (hle : i + bytes.length ≤ bs.size) (hj : j = i + bytes.length) :
+    (hr : ReadAnswer (H.afterRead h c).1 (.ok n)) (hm : AtMost (.ok n : Except ErrName (BitVec 64)) c)
+    (hne : n.toNat ≠ 0) (hk : k = i) (hle : i + c ≤ bs.size) (hj : j = i + n.toNat) :
     Got H0 (H.afterRead h c).2 h bs
       (writeBytes cs k (received (readGot (H.afterRead h c).1))) j [] := by
   obtain ⟨hopen, evs, hlog, honly, hlen, rfl⟩ := hg
+  obtain @⟨bytes, _, hr, hn⟩ := hr
+  have hle : i + n.toNat ≤ bs.size := Nat.le_trans (Nat.add_le_add_left hm i) hle
+  rw [← hn] at hne hle hj
   refine ⟨fun h' => ?_, evs ++ [.received h bytes], ?_, ?_, ?_, ?_⟩
   · rw [Host.afterRead_ops, Host.afterRead_isOpen hc ho, hopen]
   · rw [Host.afterRead_log_ok hr, hlog]; simp
@@ -267,19 +285,21 @@ theorem Got.step {k j : Nat} {bytes : List UInt8} (hg : Got H0 H h bs cs i [])
     rfl
 
 /-- Storing what a read received keeps the buffer's size. -/
-theorem size_afterRead {k : Nat} {bytes : List UInt8} (hr : (H.afterRead h c).1 = .ok bytes)
-    (hle : k + bytes.length ≤ cs.size) :
-    (writeBytes cs k (received (readGot (H.afterRead h c).1))).size = cs.size :=
-  writeBytes_size _ _ _ (by rw [hr, received_size]; exact hle)
+theorem size_afterRead {k : Nat} {n : BitVec 64} (hr : ReadAnswer (H.afterRead h c).1 (.ok n))
+    (hm : AtMost (.ok n : Except ErrName (BitVec 64)) c) (hle : k + c ≤ cs.size) :
+    (writeBytes cs k (received (readGot (H.afterRead h c).1))).size = cs.size := by
+  obtain ⟨hr, hn⟩ := hr
+  exact writeBytes_size _ _ _ (by rw [hr, received_size, readGot, hn]; exact Nat.le_trans (Nat.add_le_add_left hm k) hle)
 
 /-- A read that received no byte (end of input). -/
-theorem Got.eof {k : Nat} {bytes : List UInt8} (hg : Got H0 H h bs cs i [])
+theorem Got.eof {k : Nat} {n : BitVec 64} (hg : Got H0 H h bs cs i [])
     (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true)
-    (hr : (H.afterRead h c).1 = .ok bytes) (he : bytes.length = 0) (hk : k ≤ cs.size) :
+    (hr : ReadAnswer (H.afterRead h c).1 (.ok n)) (he : n.toNat = 0) (hk : k ≤ cs.size) :
     Got H0 (H.afterRead h c).2 h bs
       (writeBytes cs k (received (readGot (H.afterRead h c).1))) i [.received h []] := by
   obtain ⟨hopen, evs, hlog, honly, hlen, hcs⟩ := hg
-  obtain rfl : bytes = [] := List.length_eq_zero_iff.mp he
+  obtain @⟨bytes, _, hr, hn⟩ := hr
+  obtain rfl : bytes = [] := List.length_eq_zero_iff.mp (hn.trans he)
   refine ⟨fun h' => ?_, evs, ?_, honly, hlen, ?_⟩
   · rw [Host.afterRead_ops, Host.afterRead_isOpen hc ho, hopen]
   · rw [Host.afterRead_log_ok hr, hlog]; simp
@@ -298,14 +318,15 @@ theorem Got.fail {k : Nat} {e : IoError} (hg : Got H0 H h bs cs i [])
   · rw [hr, ← hcs]; simp [readGot, received, writeBytes_empty hk]
 
 /-- The first error after `i < len` received bytes, in `readAll`'s exit form. -/
-theorem Got.failPost {k len : Nat} {e : IoError} (hg : Got H0 H h bs cs i [])
+theorem Got.failPost {k len : Nat} {en : ErrName} (hg : Got H0 H h bs cs i [])
     (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true)
-    (hr : (H.afterRead h c).1 = .error e) (hk : k ≤ cs.size) (hi : i < len) :
-    ∃ e' i', readErrName e = readErrName e' ∧ e' ∈ errs ∧ i' < len ∧
+    (hr : ReadAnswer (H.afterRead h c).1 (.error en)) (hk : k ≤ cs.size) (hi : i < len) :
+    ∃ e' i', en = readErrName e' ∧ e' ∈ errs ∧ i' < len ∧
       Got H0 (H.afterRead h c).2 h bs
-        (writeBytes cs k (received (readGot (H.afterRead h c).1))) i' [.failed h e'] :=
+        (writeBytes cs k (received (readGot (H.afterRead h c).1))) i' [.failed h e'] := by
+  obtain _ | hr := hr
   have hf := hg.fail hc ho hr hk
-  ⟨e, i, rfl, hf.1, hi, hf.2⟩
+  exact ⟨_, i, rfl, hf.1, hi, hf.2⟩
 
 /-- Since `H0`, the host took the reads of `readAll` that received `i` of `len` asked bytes: all of
 them, or fewer and then the end of the input. -/

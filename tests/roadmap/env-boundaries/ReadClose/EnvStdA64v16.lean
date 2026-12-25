@@ -1,7 +1,4 @@
-import ZigLean.Env.Linux
-import ZigLean.Sep.Fsym.AutoAll
-import EnvStdIo
-import EnvStdA64v16.Gen
+import EnvStdA64v16.PosixInv
 
 /-!
 # E03: `posix.read` and `Io.Threaded.closeFd`, translated from AIR
@@ -17,53 +14,18 @@ The statements are total triples of the full-state logic over the host fragment 
 (`docs/sep-full-state.md` §Environment fragments), for every installed host `H` that meets
 ENV-01's contract. `fsym` walks the generated code with the library's host rules
 (`ZigLean/Sep/Os/EnvHost.lean`: one case per answer of the host) and this program's
-`os.linux.errno` facts (`errno_ok`, `errno_err`).
+`os.linux.errno` facts (`EnvStdA64v16/PosixSpec.lean`); the invariant of `posix.read`'s loop is generated from the
+function's statement there (`EnvStdA64v16/PosixInv.lean`).
 -/
 
 namespace EnvStdA64v16.Proofs
 open Zig Zig.Env Zig.Env.Linux Zig.FAssn EnvStdIo
 
-theorem errno_err (e : IoError) :
-    os_linux_errno (errReturn e) = pure ⟨BitVec.ofNat 16 (errno e)⟩ := by
-  cases e <;> rfl
-
-theorem errno_ok (n : Nat) (h1 : n < 2 ^ 63) :
-    os_linux_errno (BitVec.ofNat 64 n) = pure os_linux_E__enum_1.SUCCESS := by
-  have hti : (BitVec.ofNat 64 n).toInt = n := by
-    rw [BitVec.toInt_eq_toNat_of_lt] <;> simp <;> omega
-  have hgt : Zig.gt true (BitVec.ofNat 64 n) 18446744073709547520#64 = true := by
-    have hm : (18446744073709547520#64).toInt = -4096 := by decide
-    simp only [Zig.gt, Zig.lt, ite_true, BitVec.slt, hm, hti, decide_eq_true_eq]
-    omega
-  have hlt : Zig.lt true (BitVec.ofNat 64 n) 0#64 = false := by
-    simp [Zig.lt, BitVec.slt, hti]
-  simp [os_linux_errno, zig_unfold, hgt, hlt, Zig.enumOf, os_linux_E__enum_1.ofInt?,
-    Zig.val]
-  rfl
-
-/-! ## `posix.read`'s retry loop
-
-The loop repeats only at `EINTR`, which no modelled answer is (P09 debt: no generator family
-covers a retry loop yet, so its invariant, measure and exit post are written here). The host is
-asked for at most `max_count` (`0x7ffff000`) bytes. -/
-
-set_option linter.unusedVariables false in
-@[fsym_inv] def _root_.EnvStdA64v16.posix_read.loop13.inv (p0 : BitVec 32) (H : Host) (q : Ptr)
-    (A S : Nat) (K : BlockKind) (bs : Array Byte) (len : BitVec 64) (s : posix_readLocals) :
-    FAssn :=
-  ⟪s.local2.ptr = q ∧ s.local2.len = len⟫ ⋆
-    ((hostOwn H ⋆ up (bytesAt q A S K bs)) ⋆ plain)
-
-set_option linter.unusedVariables false in
-@[fsym_inv] def _root_.EnvStdA64v16.posix_read.loop13.meas (s : posix_readLocals) : Nat := 0
-
-@[fsym_inv] def _root_.EnvStdA64v16.posix_read.loop13.post (p0 : BitVec 32) (H : Host) (q : Ptr)
-    (A S : Nat) (K : BlockKind) (bs : Array Byte) (len : BitVec 64)
-    (r : posix_readExit × posix_readLocals) : FAssn :=
-  FAssn.ex fun n : Nat =>
-    ⟪n = min 0x7ffff000 len.toNat ∧ r.1 = .ret (readResult (H.afterRead p0.toNat n).1)⟫ ⋆
-      ((hostOwn (H.afterRead p0.toNat n).2 ⋆ up (bytesAt q A S K
-        (writeBytes bs 0 (received (readGot (H.afterRead p0.toNat n).1))))) ⋆ plain)
+set_option maxHeartbeats 2000000 in
+/-- `posix.read`: its loop never repeats, by the generated invariant (`EnvStdA64v16/PosixInv.lean`). -/
+theorem posix_read_spec : ReadStmt := by
+  intro fd s H errs q A S K cs hfd hC ho hb hq h0 hl hK
+  fsym [posix_read]
 
 /-! ## `readClose` -/
 
@@ -82,12 +44,10 @@ theorem readClose_exact {H : Host} {errs : List IoError} (hC : Contract H.ops er
             plain)) := by
   obtain rfl : h = fd.toNat := by
     unfold handle? at hfd; split at hfd <;> simp_all
-  fsym [FTotalTriple.errno_ok_step errno_ok, FTotalTriple.errno_err_step errno_err]
-  -- the handle still open after the read, and each answer's result
-  all_goals first
-    | exact congrArg _ (readResult_ok (by assumption) (by assumption))
-    | (simp_all [Host.afterRead_isOpen hC ho]; done)
-    | (simp_all [readResult, readErrName]; done)
+  fsym [posix_read_spec fd]
+  -- the handle still open after the read, and the answer's result
+  · exact isOpen_afterRead hC ho
+  · exact ReadAnswer.result ‹_›
 
 /-- **`readClose` (std `posix.read` + `Io.Threaded.closeFd`, translated from AIR).**
 On an open descriptor and a nonempty writable buffer, under the ENV-01 contract: the generated
@@ -154,7 +114,7 @@ example {H : Host} {errs : List IoError} (hC : Contract H.ops errs) {fd : BitVec
             (hostOwn ((H.afterRead h n).2.afterClose h) ⋆
               up (bytesAt q A S K (writeBytes bs 0 (received (readGot (H.afterRead h n).1)))) ⋆
               plain)) := by
-      fsym [FTotalTriple.errno_ok_step errno_ok, FTotalTriple.errno_err_step errno_err]
+      fsym [posix_read_spec fd]
   trivial
 
 /-- With the open handle, a write of `c` buffer bytes walks, one case per answer of the host

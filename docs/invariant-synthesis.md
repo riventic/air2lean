@@ -448,6 +448,11 @@ candidate's residual goals. The proof file then does not build: no `sorry`, no a
 vacuous, because of the creation triple. It can only make an entry unprovable, and that is
 reported.
 
+A generated file never loses an invariant silently: `scripts/invgen.py write` (so `scripts/regen.sh`) keeps a file
+and fails, with the loop and the new reason, when a loop that has an invariant there would become a refusal
+(`--allow-lost LOOP` for an intended loss). A walk that ends at the heartbeat or recursion limit is reported as a limit,
+not as a reason against the loop.
+
 ## (c) Acceptance
 
 Measured as in the table above. "Hand-written" means lines in files that are neither generated
@@ -1015,7 +1020,18 @@ its proof). The family (`Air2Lean/InvGenRetry.lean`) names no function, allocato
   the entry;
 * a variable of the statement that only the precondition names, such as the old link of a node that every
   attempt writes, is an existential;
-* the exit post is the statement's postcondition at the value returned.
+* the exit post is the statement's postcondition at the value returned;
+* a variable that only the postcondition names is tied to the local that holds it (`s.local2 = s'`: a function that
+  copies its argument into a local before the loop). Without one it is refused, since nothing tells the loop's rule its
+  value.
+
+A statement of **total correctness** has a measure too, `0`: the walk must prove every path that goes round again
+contradictory, so the family takes exactly the loops whose iterations never repeat. That is a call that is asked again
+only at an answer that its contract excludes, such as a system call at `EINTR`, which no answer of the host model is. A
+loop with a path that can repeat gets no invariant ("nothing shows that no iteration repeats").
+
+The walks use the rules (`@[fsym]`) of the specification module: a fact of a pure function that the body calls on the
+answer (`posix.errno` of a count is `SUCCESS`) is stated there, and the proofs use the same rule.
 
 The check is the walk of the whole function against the statement. For a member of a recursive group (the arena's
 `alloc`, whose child can be another arena) the generator does not have the contracts that the calls in the body
@@ -1023,12 +1039,16 @@ need. It then walks the entry and the return with the loop's triple as a hypothe
 (`unwalked`): the step is proved in the module, and an invariant that is not inductive fails there.
 
 Outside the family, each with its reason: a function whose loop does not start from the statement's state,
-a loop whose iterations change what the postcondition names, a statement of total correctness (a loop that
-tries again has no measure), a loop reached with arguments that the parameters do not determine.
+a loop whose iterations change what the postcondition names, a statement of total correctness whose loop can repeat
+(or whose body belongs to a recursive group, where the generator does not walk the step), a loop reached with arguments that
+the parameters do not determine.
 
 Clients: the arena's `alloc` (`ArenaSpecFixed/SearchInv.lean`, statement `AllocStmt` in `SearchSpec.lean`), where
-`Inv31` is deleted; and `tests/roadmap/loop-tactics/retry` (`retry.zig`: a counter with a limit, a push whose weak
-exchange may fail every time, a loop outside the family; mutants of the invariants).
+`Inv31` is deleted; the loops of std's `posix.write` and `posix.read` around the system call, of total correctness, in
+the eight translations of `tests/roadmap/env-boundaries` (12 loops; statements in `<NS>/PosixSpec.lean`, invariants in
+`<NS>/PosixInv.lean`); and `tests/roadmap/loop-tactics/retry` (`retry.zig`: a counter with a limit, a push whose weak
+exchange may fail every time, a request of total correctness, and three loops outside the family: one that counts what
+it did, one that can repeat forever, one that terminates but changes its state; mutants of the invariants and of the program).
 
 ### Implemented: the credit mode (a second invariant per loop body)
 
@@ -1353,7 +1373,7 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 | `tests/roadmap/loop-tactics/offer` (`OfferSpec.lean`, `Proof.lean`, 9 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/keep` (`KeepSpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0, `permuted` |
 | `tests/roadmap/loop-tactics/sweep` (`SweepSpec.lean`, `Proof.lean`, 11 mutants) | Zig 0.17.1 | 0.16.0 |
-| `tests/roadmap/loop-tactics/retry` (`RetrySpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/retry` (`RetrySpec.lean`, `Proof.lean`, 9 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/consume` (`ConsumeSpec.lean`, `Proof.lean`, 10 mutants) | Zig 0.17.1 | 0.16.0 |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `Client.lean`, `Container.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout`, `wide`; `Container.lean` not for 0.15.2 and 0.14.1, whose `append` has a file of its own |
 
@@ -1568,11 +1588,10 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
 | `tests/roadmap/wasm-correspondence` `des_queue_drain`, 4 loops in 8 translations | 32 | none | asked (0.17.1 x86_64): `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, a cell that is a struct; all four invariants also carry the heap order (`Rising`, `Sinking`, `Filled`, `Draining`), which no numeric fact gives |
 | `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
-| `tests/roadmap/env-boundaries` `posix_write` (4 translations), `posix_read` (8) | 12 | none | retry loops: they repeat only at `EINTR`, an answer that the host model never gives; asked: the retry family takes no statement of total correctness (engine-ledger row `p09-host-call-loops`) |
 | `tests/roadmap/env-boundaries` `fileClose`, 8 translations | 8 | none | a counted loop that hands each item of a slice to a call that takes a resource (engine-ledger row `env-host-resource`); the counted family has no calls |
 | `tests/roadmap/env-boundaries` `fs_File_readAll`, 4 translations | 4 | none | the index moves by a call's result, as in the offer family, but the call fills the buffer: the invariant says what the owned bytes became, and the exit has a third case (end of file) (engine-ledger row `p09-host-call-loops`) |
 
-So 86 loops keep a hand-written invariant: 18 concurrent and 68 sequential, 56 of these in the
+So 74 loops keep a hand-written invariant: 18 concurrent and 56 sequential, 44 of these in the
 translations of `des_queue_drain`, `fileClose` and the std file clients (each written once; the
 other translations have the same text).
 

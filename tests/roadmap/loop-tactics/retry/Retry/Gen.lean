@@ -12,6 +12,29 @@ structure Node where
 instance : Zig.Enc Node :=
   Zig.Enc.record 16 8 (fun (v : Node) => (v.next, v.val)) (fun t => ({ next := t.1, val := t.2 } : Node)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Option (Zig.Ptr))) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 32))))
 
+inductive Answer where
+  | done
+  | again
+  | full
+  deriving Repr, Inhabited, DecidableEq
+
+def Answer.toBits : Answer → BitVec 8
+  | .done => (0 : BitVec 8)
+  | .again => (1 : BitVec 8)
+  | .full => (2 : BitVec 8)
+
+def Answer.tags : Zig.TagTree Answer :=
+  (.node (.node .nil 0 .done .nil) 1 .again (.node .nil 2 .full .nil))
+
+def Answer.ofInt? (v : Int) : Option Answer := Zig.TagTree.find? Answer.tags v
+
+def Answer.isNamed (_ : Answer) : Bool := true
+
+instance : Zig.Packed Answer 8 where
+  toBits := Answer.toBits
+  ofBits b := (Answer.ofInt? (Zig.val false b)).getD default
+  valid b := (Answer.ofInt? (Zig.val false b)).isSome
+
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
 
@@ -154,6 +177,81 @@ def drain (p0 : Zig.Ptr) : Zig.ConcM Tgt (BitVec 64) := do
 
 attribute [zig_run] drain.loop7 drain
 
+structure emptyLocals where
+  deriving Inhabited
+
+inductive emptyExit where
+  | ret
+  | br2
+  | rep1
+
+def empty.again1 : emptyExit → Bool
+  | .rep1 => true
+  | _ => false
+
+def empty.loop1 (p0 : Zig.Ptr) : Zig.MM emptyLocals emptyExit := do
+  Zig.callM Zig.tick
+  match ← ((do
+    let i3 ← Zig.load (BitVec 64) 8 p0
+    let i4 ← pure (i3 == (0 : BitVec 64))
+    if i4 then (do
+      pure .ret)
+    else (do
+      pure .br2)) : Zig.MM emptyLocals emptyExit) with
+  | .br2 => (do
+    let i8 ← Zig.load (BitVec 64) 8 p0
+    let i9 ← Zig.sub false i8 (1 : BitVec 64)
+    let _i10 ← Zig.store (α := BitVec 64) 8 p0 i9
+    pure .rep1)
+  | e => pure e
+
+def empty (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
+  let e ← ((do
+    Zig.loop (empty.loop1 p0) empty.again1) : Zig.MM emptyLocals emptyExit).run' (default : emptyLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] empty.loop1 empty
+
+structure pollLocals where
+  deriving Inhabited
+
+inductive pollExit where
+  | ret (v : Answer)
+  | br3
+  | br8
+
+def poll (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (Answer) := do
+  let e ← ((do
+    match ← ((do
+      let i4 ← pure (p1 == (0 : BitVec 64))
+      if i4 then (do
+        pure (.ret Answer.again))
+      else (do
+        pure .br3)) : Zig.MM pollLocals pollExit) with
+    | .br3 => (do
+      match ← ((do
+        let i9 ← Zig.load (BitVec 64) 8 p0
+        let i10 ← Zig.sub false p2 i9
+        let i11 ← pure (Zig.lt false i10 p1)
+        if i11 then (do
+          pure (.ret Answer.full))
+        else (do
+          pure .br8)) : Zig.MM pollLocals pollExit) with
+      | .br8 => (do
+        let i15 ← Zig.load (BitVec 64) 8 p0
+        let i16 ← Zig.add false i15 p1
+        let _i17 ← Zig.store (α := BitVec 64) 8 p0 i16
+        pure (.ret Answer.done))
+      | e => pure e)
+    | e => pure e) : Zig.MM pollLocals pollExit).run' (default : pollLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] poll
+
 structure pushLocals where
   top : Option (Zig.Ptr)
   deriving Inhabited
@@ -198,6 +296,78 @@ def push (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
   | _ => throw .panic
 
 attribute [zig_run] push.loop6 push
+
+structure takeLocals where
+  deriving Inhabited
+
+inductive takeExit where
+  | ret (v : Bool)
+  | br5
+  | rep3
+
+def take.again3 : takeExit → Bool
+  | .rep3 => true
+  | _ => false
+
+def take.loop3 (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MM takeLocals takeExit := do
+  Zig.callM Zig.tick
+  let i4 ← Zig.callM (poll p0 p1 p2)
+  match ← ((do
+    match i4 with
+    | .done => (do
+      pure (.ret true))
+    | .full => (do
+      pure (.ret false))
+    | .again => (do
+      pure .br5)) : Zig.MM takeLocals takeExit) with
+  | .br5 => (do
+    pure .rep3)
+  | e => pure e
+
+def take (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (Bool) := do
+  let e ← ((do
+    Zig.loop (take.loop3 p0 p1 p2) take.again3) : Zig.MM takeLocals takeExit).run' (default : takeLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] take.loop3 take
+
+structure takeAnyLocals where
+  deriving Inhabited
+
+inductive takeAnyExit where
+  | ret (v : Bool)
+  | br5
+  | rep3
+
+def takeAny.again3 : takeAnyExit → Bool
+  | .rep3 => true
+  | _ => false
+
+def takeAny.loop3 (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MM takeAnyLocals takeAnyExit := do
+  Zig.callM Zig.tick
+  let i4 ← Zig.callM (poll p0 p1 p2)
+  match ← ((do
+    match i4 with
+    | .done => (do
+      pure (.ret true))
+    | .full => (do
+      pure (.ret false))
+    | .again => (do
+      pure .br5)) : Zig.MM takeAnyLocals takeAnyExit) with
+  | .br5 => (do
+    pure .rep3)
+  | e => pure e
+
+def takeAny (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (Bool) := do
+  let e ← ((do
+    Zig.loop (takeAny.loop3 p0 p1 p2) takeAny.again3) : Zig.MM takeAnyLocals takeAnyExit).run' (default : takeAnyLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] takeAny.loop3 takeAny
 
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit :=
