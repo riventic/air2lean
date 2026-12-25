@@ -10,7 +10,8 @@ std's cancelable `Io.Condition.wait` and returns `error.Canceled` when that wait
 schedule. `handoff_safe`: no schedule gives an error (no race, no deadlock, no illegal call, no
 panic). Both hold for **every implementation `F` of the futex contract** with a cancelable wait next
 to a lock (`IoFutexImpl.CancelWord`) that is ready for such a wait of `main` (`ReadyMain`), every
-`Io` whose vtable meets it, and a producer that signals or broadcasts.
+`Io` whose vtable meets it, and a producer that signals or broadcasts. Which implementations are
+ready today: `docs/interfaces.md`.
 
 The proof uses the contracts of the sync objects only (`ReceiveSpec.lean`). The protocol and its steps
 are the hand-off's (`Proofs/Shared/Handoff/`): `main` stays at `run` from its spawn to its last

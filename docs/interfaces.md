@@ -273,6 +273,12 @@ tests show that the contract does not give more: `Cancel.completed_not_provable`
 ignores `error.Canceled`) and `Cancel.Spurious.spurious_not_provable` (a client that assumes no
 spurious return) are refuted for some implementation.
 
+Today only the hand model meets the readiness hypothesis of these clients: `ReadyTask`, and `ReadyMain`
+in `tests/roadmap/cond-cancel`, `cond-timeout` and `event-reuse`. `Io.Threaded` does not, because
+`SyscallCode.Ready` needs the thread's instance of `Thread.current` and its cell in the thread's part,
+and the protocols of these clients have threads without `threadlocal` instances
+([ledger row `s6-futex-hand-rows`](engine-ledger.md#row-s6-futex-hand-rows), OPEN IN E3 (2)).
+
 **Over a vtable** (`--io-model translated`, `ZigLean/Sep/Sync/IoSlots.lean`). std's wrappers read
 the slot and call the function it holds. `F.Slots S fw fk` says that the functions `fw` and `fk` in
 the slots `futexWaitUncancelable` and `futexWake` meet the contract `F`, and `F.CancelSlot S fc`

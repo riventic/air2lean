@@ -21,6 +21,7 @@ steps, and `status = 2` when a cancelation point returned `error.Canceled`.
 
 **Results** (every oracle, every fuel, every implementation `F` of `std.Io`'s futex slots that is
 ready for a cancelable wait at the task's cancelation points, `ReadyTask`; `cancelClient_spec`).
+Which implementations are ready today: `docs/interfaces.md`.
 The task's cancelation point is proved from the contract alone (`OwnedWait.waitCancelable_wp`, the
 contract's wait on a word of the thread's own part): the client handles both of its results, and the
 hand instance (`hand_readyTask`) is the one the program runs today:

@@ -21,6 +21,9 @@ spawns a producer and receives its value: `receive` waits cancelably, and when i
 - `ReceiveClient.lean`: `handoff` gives 7 under every schedule (`handoff_spec`), and no schedule gives
   an error (`handoff_safe`), for every such `Io` that is ready for `main`'s cancelable waits
   (`ReadyMain`) and for a producer that signals or broadcasts. The proof uses the contracts only.
+  Today the hand model meets `ReadyMain` and `Io.Threaded` does not: the protocol's threads have no
+  `threadlocal` instances
+  ([ledger row `s6-futex-hand-rows`](../../../docs/engine-ledger.md#row-s6-futex-hand-rows), OPEN IN E3 (2)).
 - `ReceiveRuns.lean`: the hand model's futex gives such an `Io` (`hand_env`). Three kernel-computed runs
   cancel a waiter while threads signal, and complete. An `Io` that is ready and whose `futexWait`
   returns `error.Timeout` meets no contract (`timeout_no_env`).

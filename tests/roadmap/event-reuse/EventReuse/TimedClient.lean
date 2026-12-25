@@ -14,8 +14,8 @@ They hold for **every implementation `F` of the futex contract** with the wait w
 to a lock (`IoFutexImpl.TimedWord`) that is ready for `main`'s waits (`ReadyMain`), **every clock**
 with a range `V` and a state `R` of its own, every `Io` whose vtable meets both, and every timeout
 with `TOk V`. The clock's state is a resource of the program's globals (`Mem.Has`), and `main` owns
-it. The names of `Timed.lean` are those of the version that the file is checked over (`check.sh`:
-0.17.1 and 0.16.0).
+it. Which implementations are ready today: `docs/interfaces.md`. The names of `Timed.lean` are those
+of the version that the file is checked over (`check.sh`: 0.17.1 and 0.16.0).
 
 The proof uses the contracts of the sync objects only. The protocol, the tasks and the steps are
 `Client.lean`'s.
