@@ -325,6 +325,12 @@
       "approved": "approved: coordinator 2026-12-24, C14 timeout: the futexWait slot for every value of the timeout, each a CancelWaitAt; asked for only by a client of a wait with a timeout"
     },
     {
+      "name": "ItemSpec",
+      "module": "ZigLean.Sep.Inv.Swept",
+      "status": "target",
+      "approved": "Maintainer, 2026-12-25 (#1510): a data record (what a loop makes of one item: its assertions before and after, the changes of a flag that the handled items stand, the loop's frame); names no program and states no triple"
+    },
+    {
       "name": "Layout",
       "module": "Proofs.Shared.Handoff.Layout",
       "status": "target",
