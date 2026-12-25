@@ -458,6 +458,10 @@ STEPS = [
     ('provenance-air', 'pr', ['assurance/provenance/air', 'assurance/provenance-gap/air'],
      simple([PY, '-B', 'scripts/provenance-evidence.py', '--fixture', 'all', 'export', '--check'],
             [PY, '-B', 'scripts/provenance-evidence.py', '--fixture', 'all', 'export'])),
+    # Before `gen` and `pins`: they translate and hash the AIR that this step renews.
+    ('exports', 'pr', ['tests/roadmap/<fixture>/exports.lock.json and the AIR of every fixture with an '
+                       'exports.json (scripts/fixture-exports.py)'],
+     step_exports),
     ('gen', 'pr', ['Gen.lean modules (scripts/gen-integrity.py list)'], step_gen),
     ('instances', 'pr', ['Threadsync case code instances'],
      simple([PY, '-B', 'scripts/gen-integrity.py', 'instances'],
@@ -473,9 +477,6 @@ STEPS = [
     ('coverage', 'tree', ['coverage/<version>.json'], step_coverage),
     ('pins', 'pr', ['tests/roadmap/try-pointers/emitter-integration.json',
                       'tests/roadmap/try-pointers/integration-qualification.json'], step_pins),
-    ('exports', 'pr', ['tests/roadmap/<fixture>/exports.lock.json and the AIR of every fixture with an '
-                       'exports.json (scripts/fixture-exports.py)'],
-     step_exports),
     ('premises', 'tree', ['docs/premise-index.md'],
      simple([PY, '-B', 'scripts/premises.py', 'check'], [PY, '-B', 'scripts/premises.py', 'write'])),
     ('register', 'pr', ['ROADMAP.md and remaining-acceptance.md (marked regions)'],

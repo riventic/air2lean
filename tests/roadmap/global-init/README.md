@@ -7,7 +7,8 @@ initial value explicitly or rejects it with a stable diagnostic:
 |---|---|
 | `var`/`const` with a resolved value | its encoding in `mem0` (unchanged) |
 | wholly `undefined` (`var x: T = undefined`) | `Zig.Enc.size T` undefined bytes; a load before the first store throws `.unspecified` |
-| partly `undefined` (aggregate, optional, error-union or union payload) | rejected, `GLOBAL_FAILURE`: "a partly `undefined` initial value" |
+| with `undefined` parts, in any kind of value and at any depth | its encoding with undefined bytes (or bits, for a lane or a `packed` field) at those parts; a part whose place the export does not give is rejected, `GLOBAL_FAILURE`: "an `undefined` part of its initial value has no known place in memory" |
+| holding a pointer into a global that holds errors | the pointer, like any other |
 | no `init`, not `extern` (Sema had not resolved it) | rejected: "the AIR file has no initial value" (`STRUCTURE_FAILURE` in `--diagnostics-json`) |
 | `extern`, pointer-free and error-free | a field of `ExternInit`; `mem0 (ext : ExternInit)` encodes `ext.<field>` |
 | `extern` holding a pointer, union, function or error storage; `extern` with an `init`; unnamed `extern` | rejected, `GLOBAL_FAILURE` |
@@ -50,5 +51,29 @@ bash tests/roadmap/global-init/check.sh
 Scope: the model's contract is that external storage holds a valid encoding of the field type
 before the program starts. External writes during the run, symbol interposition, dynamic linking,
 TLS and the source/native correspondence of `extern` storage are not modelled; the fixture is
-not compiler-exported. A partly `undefined` constant operand of an instruction (not a global
-initializer) is outside this check.
+not compiler-exported.
+
+## Undefined parts, and pointers into globals that hold errors
+
+`parts.zig` has globals of every kind of value with an `undefined` part, and stores of such
+constants; `tls.zig` has thread-local ones (Zig 0.15.2 and later: 0.14.1 exports the address of a
+thread-local as a constant, which is rejected); `escape.zig` stores, passes, returns, erases and
+recovers pointers into globals that hold errors. `air-<stem>/<version>/<target>` are their
+compiler exports, for x86_64-linux and, for `parts.zig`, also s390x-linux (big endian) and
+wasm32-freestanding (32-bit pointers).
+
+`Rows.lean` evaluates each root from `mem0` and `expected-<stem>.txt` has the results. A root with
+the prefix `u` reads an `undefined` part or the number of an error: `.unspecified`, except that Zig
+0.16 and later export a `packed` constant as its backing integer, with 0 for an `undefined` field.
+Every other root has a native result, which `check.sh --native` compares. The model refuses some of
+those (`.unspecified`), as for memory that is not a global: the AIR loads the whole value around the
+part (a switch on a tagged union, `if` on an error union), or a lane shares its byte with an
+`undefined` one. The `*Bytes` roots read such a part alone.
+
+`mutants.py` changes the start bytes: an `undefined` part that is 0, one at a wrong place, a wrong
+byte order of the undefined bits, an error's code as a number.
+
+`threaded.zig` is an ordinary program with a global `std.Io.Threaded` and `const io = threaded.io()`
+(0.16.0 and 0.17.1). It translates and elaborates with `--io-model translated --allocator-model
+translated`. The hand-written allocator model has no value for the allocator constant in it, so the
+translator rejects the program there and names the option.

@@ -2,10 +2,9 @@
 //! interface `{ userdata: ?*anyopaque, vtable: *const VTable }` over a `State` with an error field
 //! and an opaque field, as `std.Io` over `Io.Threaded` and `std.mem.Allocator` over its
 //! implementations. `*State` is erased to `?*anyopaque` when the interface is built and recovered
-//! with `@ptrCast(@alignCast(ud))` in each vtable function; the state is a local. (A state in a
-//! global lets a pointer into an error-bearing global escape, which `checkErrorGlobalInstruction`
-//! still rejects.) `peekCode` recovers the context as another type (`*u16` over the error
-//! field): natively the error's number, in the model `.unspecified` (RunnerRoundtrip.lean).
+//! with `@ptrCast(@alignCast(ud))` in each vtable function; the state is a local (one in a global:
+//! tests/roadmap/global-init/escape.zig). `peekCode` recovers the context as another type (`*u16`
+//! over the error field): natively the error's number, in the model `.unspecified` (RunnerRoundtrip.lean).
 const std = @import("std");
 
 pub const E = error{ Busy, Gone };

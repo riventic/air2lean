@@ -12,8 +12,6 @@
 #   check.sh                 the gate above (needs a built translator and `lake`; no compiler)
 #   check.sh --export [V..]  scripts/fixture-exports.py verify: a fresh export with the patched
 #                            compilers of versions V (default all) equals the committed one
-#   check.sh --mutant        the designated mutant `opaque-alias-admits-all`
-#                            (mutant-opaque-alias.sh; rebuilds the translator in a check tree)
 #   check.sh --native ZIG    compare all three transcripts with a stock Zig on this host
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -27,8 +25,6 @@ case "${1:-}" in
     versions=()
     for version in "$@"; do versions+=(--version "$version"); done
     exec python3 -B scripts/fixture-exports.py verify opaque-pointers ${versions[@]+"${versions[@]}"} ;;
-  --mutant)
-    exec bash "$here/mutant-opaque-alias.sh" ;;
   --native)
     zig=${2:?usage: check.sh --native ZIG}
     # shellcheck source=scripts/rosetta.sh
@@ -94,10 +90,10 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   # The designated mutants of the kernel-decided read.
   [ "$version" != 0.17.1 ] ||
     python3 -B "$here/mutations.py" "$work/Roundtrip-0.17.1-std.lean" "$work/mutants"
-  # A handle constant over an error-free global, a global that holds a handle, and the erasure of
-  # error storage translate, and Lean accepts the translation.
+  # A handle constant over a global (also one that holds an error), a global that holds a handle,
+  # and the erasure of error storage translate, and Lean accepts the translation.
   mkdir -p "$work/admitted-$version"
-  for name in globalHandle setGlobal getGlobal eraseError; do
+  for name in globalHandle setGlobal getGlobal eraseError errorHandle errorAddr errorEq; do
     cp "$here/air-reject/$version/reject.$name.json" "$work/admitted-$version/"
   done
   for model in std translated; do
@@ -106,10 +102,7 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     "${lean_cmd[@]}" "$work/Admitted-$version-$model.lean"
   done
   for spec in 'externHandle|`extern` global global_handle: its type can hold' \
-      'fromInt|recovering a symbolic error pointer from an integer value' \
-      'errorHandle|an escaping, arithmetic or unresolved pointer alias into an error-bearing global' \
-      'errorAddr|an escaping, arithmetic or unresolved pointer alias into an error-bearing global' \
-      'errorEq|would erase symbolic error storage'; do
+      'fromInt|recovering a symbolic error pointer from an integer value'; do
     name=${spec%%|*} expected=${spec#*|}
     mkdir -p "$work/reject-$version-$name"
     cp "$here/air-reject/$version/reject.$name.json" "$work/reject-$version-$name/"
@@ -231,4 +224,4 @@ for version in 0.17.1 0.16.0; do
   done
 done
 python3 -B "$here/negatives.py" "$translator"
-echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt) in both allocator models, literal and round-trip pointers in both allocator models, 10 compiler rejections and 2 compiled admissions per version, the std handles of 0.17.1 and 0.16.0 (both allocator models: 2 unreadable rows and 2 values per version), the C handles of std (4 versions, Linux and macOS, both allocator models: 5 value rows, 2 unreadable and 1 rejection each), the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 4 rejections, 20 unreadable rows and 8 controls per version) and Io.Future (0.17.1 and 0.16.0, both allocator models: 8 unreadable rows and 4 controls per version), and the negatives per version"
+echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt) in both allocator models, literal and round-trip pointers in both allocator models, 4 compiler rejections and 2 compiled admissions per version, the std handles of 0.17.1 and 0.16.0 (both allocator models: 2 unreadable rows and 2 values per version), the C handles of std (4 versions, Linux and macOS, both allocator models: 5 value rows, 2 unreadable and 1 rejection each), the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 4 rejections, 20 unreadable rows and 8 controls per version) and Io.Future (0.17.1 and 0.16.0, both allocator models: 8 unreadable rows and 4 controls per version), and the negatives per version"

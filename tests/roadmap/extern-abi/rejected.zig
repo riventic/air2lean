@@ -1,99 +1,6 @@
 const __root = @This();
 pub const __builtin = @import("std").zig.c_translation.builtins;
 pub const __helpers = @import("std").zig.c_translation.helpers;
-pub const wchar_t = c_int;
-pub extern fn atoi([*c]const u8) c_int;
-pub extern fn atol([*c]const u8) c_long;
-pub extern fn atoll([*c]const u8) c_longlong;
-pub extern fn atof([*c]const u8) f64;
-pub extern fn strtof(noalias [*c]const u8, noalias [*c][*c]u8) f32;
-pub extern fn strtod(noalias [*c]const u8, noalias [*c][*c]u8) f64;
-pub extern fn strtold(noalias [*c]const u8, noalias [*c][*c]u8) c_longdouble;
-pub extern fn strtol(noalias [*c]const u8, noalias [*c][*c]u8, c_int) c_long;
-pub extern fn strtoul(noalias [*c]const u8, noalias [*c][*c]u8, c_int) c_ulong;
-pub extern fn strtoll(noalias [*c]const u8, noalias [*c][*c]u8, c_int) c_longlong;
-pub extern fn strtoull(noalias [*c]const u8, noalias [*c][*c]u8, c_int) c_ulonglong;
-pub extern fn rand() c_int;
-pub extern fn srand(c_uint) void;
-pub extern fn malloc(usize) ?*anyopaque;
-pub extern fn calloc(usize, usize) ?*anyopaque;
-pub extern fn realloc(?*anyopaque, usize) ?*anyopaque;
-pub extern fn free(?*anyopaque) void;
-pub extern fn aligned_alloc(usize, usize) ?*anyopaque;
-pub extern fn abort() noreturn;
-pub extern fn atexit(?*const fn () callconv(.c) void) c_int;
-pub extern fn exit(c_int) noreturn;
-pub extern fn _Exit(c_int) noreturn;
-pub extern fn at_quick_exit(?*const fn () callconv(.c) void) c_int;
-pub extern fn quick_exit(c_int) noreturn;
-pub extern fn getenv([*c]const u8) [*c]u8;
-pub extern fn system([*c]const u8) c_int;
-pub extern fn bsearch(?*const anyopaque, ?*const anyopaque, usize, usize, ?*const fn (?*const anyopaque, ?*const anyopaque) callconv(.c) c_int) ?*anyopaque;
-pub extern fn qsort(?*anyopaque, usize, usize, ?*const fn (?*const anyopaque, ?*const anyopaque) callconv(.c) c_int) void;
-pub extern fn abs(c_int) c_int;
-pub extern fn labs(c_long) c_long;
-pub extern fn llabs(c_longlong) c_longlong;
-pub const div_t = extern struct {
-    quot: c_int = 0,
-    rem: c_int = 0,
-};
-pub const ldiv_t = extern struct {
-    quot: c_long = 0,
-    rem: c_long = 0,
-};
-pub const lldiv_t = extern struct {
-    quot: c_longlong = 0,
-    rem: c_longlong = 0,
-};
-pub extern fn div(c_int, c_int) div_t;
-pub extern fn ldiv(c_long, c_long) ldiv_t;
-pub extern fn lldiv(c_longlong, c_longlong) lldiv_t;
-pub extern fn mblen([*c]const u8, usize) c_int;
-pub extern fn mbtowc(noalias [*c]wchar_t, noalias [*c]const u8, usize) c_int;
-pub extern fn wctomb([*c]u8, wchar_t) c_int;
-pub extern fn mbstowcs(noalias [*c]wchar_t, noalias [*c]const u8, usize) usize;
-pub extern fn wcstombs(noalias [*c]u8, noalias [*c]const wchar_t, usize) usize;
-pub extern fn __ctype_get_mb_cur_max() usize;
-pub extern fn posix_memalign([*c]?*anyopaque, usize, usize) c_int;
-pub extern fn setenv([*c]const u8, [*c]const u8, c_int) c_int;
-pub extern fn unsetenv([*c]const u8) c_int;
-pub extern fn mkstemp([*c]u8) c_int;
-pub extern fn mkostemp([*c]u8, c_int) c_int;
-pub extern fn mkdtemp([*c]u8) [*c]u8;
-pub extern fn getsubopt([*c][*c]u8, [*c]const [*c]u8, [*c][*c]u8) c_int;
-pub extern fn rand_r([*c]c_uint) c_int;
-pub extern fn realpath(noalias [*c]const u8, noalias [*c]u8) [*c]u8;
-pub extern fn random() c_long;
-pub extern fn srandom(c_uint) void;
-pub extern fn initstate(c_uint, [*c]u8, usize) [*c]u8;
-pub extern fn setstate([*c]u8) [*c]u8;
-pub extern fn putenv([*c]u8) c_int;
-pub extern fn posix_openpt(c_int) c_int;
-pub extern fn grantpt(c_int) c_int;
-pub extern fn unlockpt(c_int) c_int;
-pub extern fn ptsname(c_int) [*c]u8;
-pub extern fn l64a(c_long) [*c]u8;
-pub extern fn a64l([*c]const u8) c_long;
-pub extern fn setkey([*c]const u8) void;
-pub extern fn drand48() f64;
-pub extern fn erand48([*c]c_ushort) f64;
-pub extern fn lrand48() c_long;
-pub extern fn nrand48([*c]c_ushort) c_long;
-pub extern fn mrand48() c_long;
-pub extern fn jrand48([*c]c_ushort) c_long;
-pub extern fn srand48(c_long) void;
-pub extern fn seed48([*c]c_ushort) [*c]c_ushort;
-pub extern fn lcong48([*c]c_ushort) void;
-pub extern fn alloca(usize) ?*anyopaque;
-pub extern fn mktemp([*c]u8) [*c]u8;
-pub extern fn mkstemps([*c]u8, c_int) c_int;
-pub extern fn mkostemps([*c]u8, c_int, c_int) c_int;
-pub extern fn valloc(usize) ?*anyopaque;
-pub extern fn memalign(usize, usize) ?*anyopaque;
-pub extern fn getloadavg([*c]f64, c_int) c_int;
-pub extern fn clearenv() c_int;
-pub extern fn reallocarray(?*anyopaque, usize, usize) ?*anyopaque;
-pub extern fn qsort_r(?*anyopaque, usize, usize, ?*const fn (?*const anyopaque, ?*const anyopaque, ?*anyopaque) callconv(.c) c_int, ?*anyopaque) void;
 pub const struct___locale_struct = opaque {};
 pub const locale_t = ?*struct___locale_struct;
 pub extern fn memcpy(noalias ?*anyopaque, noalias ?*const anyopaque, usize) ?*anyopaque;
@@ -147,6 +54,7 @@ pub extern fn strsep([*c][*c]u8, [*c]const u8) [*c]u8;
 pub extern fn strlcat([*c]u8, [*c]const u8, usize) usize;
 pub extern fn strlcpy([*c]u8, [*c]const u8, usize) usize;
 pub extern fn explicit_bzero(?*anyopaque, usize) void;
+pub const wchar_t = c_int;
 pub const wint_t = c_uint;
 pub const wctype_t = c_ulong;
 pub const struct__IO_FILE = opaque {
@@ -267,24 +175,6 @@ pub extern fn iswctype(wint_t, wctype_t) c_int;
 pub extern fn towlower(wint_t) wint_t;
 pub extern fn towupper(wint_t) wint_t;
 pub extern fn wctype([*c]const u8) wctype_t;
-pub fn by_value(arg_a: ?*const anyopaque, arg_b: ?*const anyopaque) callconv(.c) c_int {
-    var a = arg_a;
-    _ = &a;
-    var b = arg_b;
-    _ = &b;
-    return @as([*c]const c_int, @ptrCast(@alignCast(a))).* - @as([*c]const c_int, @ptrCast(@alignCast(b))).*;
-}
-pub export fn search(arg_key: c_int) c_int {
-    var key = arg_key;
-    _ = &key;
-    var v: [3]c_int = [3]c_int{
-        1,
-        2,
-        3,
-    };
-    _ = &v;
-    return @intFromBool(bsearch(@ptrCast(@alignCast(&key)), @ptrCast(@alignCast(@as([*c]c_int, @ptrCast(@alignCast(&v))))), 3, @sizeOf(@TypeOf(v[@as(c_int, 0)])), by_value) != @as(?*anyopaque, @ptrFromInt(@as(usize, @intCast(@as(c_int, 0))))));
-}
 pub export fn has_wide(arg_s: [*c]const wchar_t, arg_c: wchar_t) c_int {
     var s = arg_s;
     _ = &s;
@@ -656,7 +546,7 @@ pub const __LDBL_MIN__ = @as(c_longdouble, 3.36210314311209350626e-4932);
 pub const __FLT_EVAL_METHOD__ = @as(c_int, 0);
 pub const __FLT_RADIX__ = @as(c_int, 2);
 pub const __DECIMAL_DIG__ = __LDBL_DECIMAL_DIG__;
-pub const _STDLIB_H = "";
+pub const _STRING_H = "";
 pub const _FEATURES_H = "";
 pub const _BSD_SOURCE = @as(c_int, 1);
 pub const _XOPEN_SOURCE = @as(c_int, 700);
@@ -668,64 +558,24 @@ pub const __REDIR = @compileError("unable to translate C expr: unexpected token 
 // $ZIG_LIB_DIR/libc/include/generic-musl/features.h:38:9
 pub const NULL = __helpers.cast(?*anyopaque, @as(c_int, 0));
 pub const __NEED_size_t = "";
-pub const __NEED_wchar_t = "";
+pub const __NEED_locale_t = "";
 pub const __BYTE_ORDER = @as(c_int, 1234);
 pub const __LONG_MAX = __helpers.promoteIntLiteral(c_long, 0x7fffffffffffffff, .hex);
-pub const __DEFINED_wchar_t = "";
 pub const __LITTLE_ENDIAN = @as(c_int, 1234);
 pub const __BIG_ENDIAN = @as(c_int, 4321);
 pub const __USE_TIME_BITS64 = @as(c_int, 1);
 pub const __DEFINED_size_t = "";
-pub const EXIT_FAILURE = @as(c_int, 1);
-pub const EXIT_SUCCESS = @as(c_int, 0);
-pub const MB_CUR_MAX = __ctype_get_mb_cur_max();
-pub const RAND_MAX = __helpers.promoteIntLiteral(c_int, 0x7fffffff, .hex);
-pub const WNOHANG = @as(c_int, 1);
-pub const WUNTRACED = @as(c_int, 2);
-pub inline fn WEXITSTATUS(s: anytype) @TypeOf((s & __helpers.promoteIntLiteral(c_int, 0xff00, .hex)) >> @as(c_int, 8)) {
-    _ = &s;
-    return (s & __helpers.promoteIntLiteral(c_int, 0xff00, .hex)) >> @as(c_int, 8);
-}
-pub inline fn WTERMSIG(s: anytype) @TypeOf(s & @as(c_int, 0x7f)) {
-    _ = &s;
-    return s & @as(c_int, 0x7f);
-}
-pub inline fn WSTOPSIG(s: anytype) @TypeOf(WEXITSTATUS(s)) {
-    _ = &s;
-    return WEXITSTATUS(s);
-}
-pub inline fn WIFEXITED(s: anytype) @TypeOf(!(WTERMSIG(s) != 0)) {
-    _ = &s;
-    return !(WTERMSIG(s) != 0);
-}
-pub inline fn WIFSTOPPED(s: anytype) @TypeOf(__helpers.cast(c_short, ((s & __helpers.promoteIntLiteral(c_int, 0xffff, .hex)) * __helpers.promoteIntLiteral(c_uint, 0x10001, .hex)) >> @as(c_int, 8)) > @as(c_int, 0x7f00)) {
-    _ = &s;
-    return __helpers.cast(c_short, ((s & __helpers.promoteIntLiteral(c_int, 0xffff, .hex)) * __helpers.promoteIntLiteral(c_uint, 0x10001, .hex)) >> @as(c_int, 8)) > @as(c_int, 0x7f00);
-}
-pub inline fn WIFSIGNALED(s: anytype) @TypeOf(((s & __helpers.promoteIntLiteral(c_int, 0xffff, .hex)) - @as(c_uint, 1)) < @as(c_uint, 0xff)) {
-    _ = &s;
-    return ((s & __helpers.promoteIntLiteral(c_int, 0xffff, .hex)) - @as(c_uint, 1)) < @as(c_uint, 0xff);
-}
-pub const _ALLOCA_H = "";
-pub inline fn WCOREDUMP(s: anytype) @TypeOf(s & @as(c_int, 0x80)) {
-    _ = &s;
-    return s & @as(c_int, 0x80);
-}
-pub inline fn WIFCONTINUED(s: anytype) @TypeOf(s == __helpers.promoteIntLiteral(c_int, 0xffff, .hex)) {
-    _ = &s;
-    return s == __helpers.promoteIntLiteral(c_int, 0xffff, .hex);
-}
-pub const _STRING_H = "";
-pub const __NEED_locale_t = "";
 pub const __DEFINED_locale_t = "";
 pub const _STRINGS_H = "";
 pub const _WCHAR_H = "";
 pub const __NEED_FILE = "";
 pub const __NEED___isoc_va_list = "";
+pub const __NEED_wchar_t = "";
 pub const __NEED_wint_t = "";
 pub const __NEED_mbstate_t = "";
 pub const __NEED_va_list = "";
 pub const __NEED_wctype_t = "";
+pub const __DEFINED_wchar_t = "";
 pub const __DEFINED_wint_t = "";
 pub const __DEFINED_wctype_t = "";
 pub const __DEFINED_FILE = "";

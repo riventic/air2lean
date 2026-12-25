@@ -68,20 +68,7 @@ Families (layer 2 of the design: numeric facts and measures over the variables o
   obligation) and the other locals at their entry values. The exit post holds the whole list
   (reversed for a reversal) and the accumulators over `xs`.
 
-  **With a call** (`readContract`): a visit may hand the cursor's node to one call
-  (`a.destroy(n)`, a callback), after its own accesses to the node, if the generator was given a
-  contract of the called function (`--contract RULE`, a theorem `∀ ys, T P (f as) fun _ => Q` of a
-  specification module, `--spec`). The contract's precondition is read as the node (the atoms that
-  name the node's pointer or the values of its fields: `name.node`, which must own the `next`
-  field the body reads) and a frame (the other atoms), which the postcondition returns; what
-  the postcondition holds besides is what the call leaves of a node (`name.done`). The invariant
-  has the nodes passed as the segment at that layout told from its end (`listSegRev name.done
-  s0.cur s.cur ys`, `xs = ys.reverse ++ zs`: a node joins it by the constructor, also when what
-  the call leaves names neither the node's item nor its next pointer), the nodes left at the
-  node's (`listSeg name.node s.cur none zs`), and the frame; its parameters are the loop's and
-  the contract's variables that these name, and the contract's other variables (its hypotheses)
-  are binders of the step's check only, which walks the call by the contract. A freeing walk is
-  the instance whose contract leaves no field of the node.
+  A walk that hands each node to a call is the consuming walk's (`Air2Lean/InvGenConsume.lean`).
 
 * **Pure functions' loops** (ledger #pure-loop-invgen). A counted loop may have, besides its
   counter, accumulators (`a := a + t`) and locals stepped by a pure function (`a := f a`), each a
@@ -323,36 +310,6 @@ def Sym.nodeLoc? : Sym → Option (Sym × Nat)
 /-- `()`, the result of a step that returns nothing. -/
 def unitV : Sym := .val (.const ``Unit.unit [])
 
-/-- The contract of a call that a list walk makes on the cursor's node, read off a rule
-`∀ ys, T P (f as) (fun _ => Q)` of the contracts given to the generator (`--contract`): the
-call takes the node's fields, the rest of the node and a frame, and returns the frame and what is
-left of the node. All text is over the loop's parameters and the rule's variables. -/
-structure Contract where
-  /-- The rule. -/
-  rule : Name
-  /-- The call's argument that is the node's pointer, and the rule's variable for it. -/
-  node : Sym
-  ptr : String
-  /-- The node's fields that the rule's precondition owns as `up (pts (p.add off) al y)`: the
-  offset, the alignment, the variable `y` and its type. -/
-  fields : Array (Nat × Nat × String × String)
-  /-- The rule's variables that the call does not fix and that are not the node's, in order:
-  the name, the type and whether it is a hypothesis (a proof). -/
-  vars : Array (String × String × Bool)
-  /-- The atoms of the precondition that name the node (its fields first to last, the rest of the
-  node), those that do not (the frame), and the atoms of the postcondition besides the frame. -/
-  nodeAtoms : Array String
-  frame : Array String
-  after : Array String
-  /-- The loop's parameters and the rule's variables that each of the three names. -/
-  nodeUses : Array String
-  frameUses : Array String
-  afterUses : Array String
-  /-- The rule at the call's arguments as a function of the node's variables (the `fsym` rule of
-  the step's check). -/
-  use : String
-  deriving Inhabited
-
 /-- The state of one path through the body. -/
 structure St where
   /-- The current value of each local, in field order. -/
@@ -372,8 +329,6 @@ structure St where
   cond2 : Option (Sym × Bool) := none
   /-- The accesses through node pointers, in order (the list-walk family). -/
   nodeOps : Array NodeOp := #[]
-  /-- The calls with a contract, in order, each with the number of node accesses before it. -/
-  calls : Array (Contract × Nat) := #[]
   /-- Whether the path ran an inner loop that takes steps (`execInner`). -/
   innerSteps : Bool := false
   /-- The accesses to items of a header's slice, in order (the item-move family). -/
@@ -412,8 +367,6 @@ structure Ctx where
   fields : Array Name
   params : Array FVarId
   env : Std.HashMap FVarId Sym := {}
-  /-- The contracts given to the generator: the function a rule is about, and the rule. -/
-  contracts : Array (Name × Name) := #[]
   /-- The loop parameters that the body indexes as arrays (`Zig.ptrProject p (·.elem size k)`),
   with their item size: every access through one is an item (`p` itself is item `0`). -/
   arrays : Array (Nat × Nat) := #[]
@@ -453,6 +406,20 @@ def contractOf (rule : Name) : MetaM Name := do
     let some f := cmd.getAppFn.constName? | throwError "a contract `{rule}` whose command is not a call"
     return f
 
+/-- `rule` read as a **statement**, a definition `params → Prop` that says a triple: `k params vars triple`, or
+`none` if it is none. It is no proof of the triple, so the families that call by a contract do not use it
+(`Air2Lean/InvGenRetry.lean` does). -/
+def withStatement {α : Type} (rule : Name) (k : Array Expr → Array Expr → Expr → MetaM α) : MetaM (Option α) := do
+  let some (.defnInfo d) := (← getEnv).find? rule | return none
+  lambdaTelescope d.value fun ps v => do
+    unless (← inferType v).isProp do return none
+    let mode ← getTransparency
+    withReducible <| forallTelescopeReducing v fun qs concl => withTransparency mode do
+      if (tripleParts? concl).isSome then some <$> k ps qs concl else return none
+
+/-- `rule` is a statement (`withStatement`). -/
+def isStatement (rule : Name) : MetaM Bool := return (← withStatement rule fun _ _ _ => pure ()).isSome
+
 /-- The atoms of the assertion `e`: the operands of its separating conjunctions, with the
 reducible definitions on the way unfolded (a node written as its layout's name). -/
 partial def sepAtoms (e : Expr) : MetaM (Array Expr) := do
@@ -472,27 +439,6 @@ def natLit? (e : Expr) : Option Nat :=
       | .lit (.natVal n) => some n
       | _ => none
     else none
-
-/-- The cells of the atom `a`, each `(pointer's base, offset, alignment, type, value)`: a typed value
-`up (pts (q.add o) al v)`, or each field of a struct (`ptsFields q v`), at the place that the
-translation's `Enc.record` gives. None for another atom, or a cell without a literal place. -/
-partial def cellsOf (a : Expr) : MetaM (Array (Expr × Nat × Nat × Expr × Expr)) := do
-  let isAtom (e : Expr) := e.isAppOfArity `Zig.FAssn.sep 2 || e.isAppOfArity `Zig.FAssn.up 1
-  let a ← if a.isAppOf `Zig.ptsFields then whnfHeadPred a fun e => return !isAtom e else pure a
-  if a.isAppOfArity `Zig.FAssn.sep 2 then
-    let rest ← whnfHeadPred (a.getArg! 1) fun e => return !isAtom e
-    return (← cellsOf (a.getArg! 0)) ++ (← cellsOf rest)
-  unless a.isAppOfArity `Zig.FAssn.up 1 do return #[]
-  let x := a.appArg!.consumeMData
-  unless x.isAppOfArity `Zig.pts 5 do return #[]
-  let lit? (e : Expr) : MetaM (Option Nat) := do
-    if let some n := natLit? e then return some n
-    return natLit? (← whnf (if e.isAppOfArity ``Nat.cast 3 then e.appArg! else e))
-  let q := x.getArg! 2
-  let (q, o?) ← if q.isAppOfArity `Zig.Ptr.add 2 then pure (q.getArg! 0, ← lit? (q.getArg! 1))
-    else pure (q, some 0)
-  let (some o, some al) := (o?, ← lit? (x.getArg! 3)) | return #[]
-  return #[(q, o, al, x.getArg! 0, ← whnf (x.getArg! 4))]
 
 /-- The width `n` of `BitVec n`. -/
 def bitVecWidth? (ty : Expr) : Option Nat :=
@@ -649,92 +595,6 @@ def locOf? (ctx : Ctx) (st : St) (p : Expr) : MetaM (Option Loc) := do
   match ← (try some <$> evalPure ctx st p catch _ => pure none) with
   | some (.item i k) => return some { param := i, item := some k }
   | _ => return none
-
-/-- The contract `rule` at the call `call` (its function applied to the call's arguments), or why
-it does not fit. The call fixes some of the rule's variables: one is the node's pointer (an
-optional pointer's payload in the body), the others are terms over the loop's parameters, which
-the text has in their place. The node's variables are the pointer and the values of the fields
-that the precondition owns at offsets of it (`cellsOf`); the precondition's atoms
-that name one are the node, the others the frame, which the postcondition must return atom for
-atom. The call returns `()` and its postcondition does not read the result. -/
-def readContract (ctx : Ctx) (st : St) (rule : Name) (call : Expr) : MetaM Contract := do
-  let some info := (← getEnv).find? rule | throwError "no contract `{rule}`"
-  let (ms, _, concl) ← forallMetaTelescope info.type
-  let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
-  unless ← isDefEq cmd call do throwError "the contract `{rule}` is not about the call {call}"
-  let vals ← ms.mapM (instantiateMVars ·)
-  forallTelescope info.type fun ys concl => do
-    let name (y : Expr) : MetaM String := do
-      let n := (← y.fvarId!.getDecl).userName
-      if n.hasMacroScopes then throwError "a variable of the contract `{rule}` without a name"
-      return n.toString
-    -- the variables that the call fixes: the node's pointer, or a term over the loop's parameters
-    let mut fixed : Array (Expr × Expr) := #[]
-    let mut node? : Option (Expr × Sym) := none
-    for h : i in [0:ys.size] do
-      let v := vals[i]!
-      if v.isMVar then continue
-      if v.hasExprMVar then throwError "a call that fixes a variable of the contract `{rule}` only in part"
-      let local? := match v with | .fvar id => ctx.env[id]? | _ => none
-      if let some sym := local? then
-        let some (_, 0) := sym.nodeLoc? | throwError "a call argument that is not the loop's or the node's pointer"
-        if node?.isSome then throwError "a call that takes two nodes"
-        node? := some (ys[i], sym)
-      else
-        let outside := (collectFVars {} v).fvarIds.any (!ctx.params.contains ·)
-        if outside then throwError "a call argument that is not over the loop's parameters"
-        fixed := fixed.push (ys[i], v)
-    let some (py, node) := node? | throwError "a call that does not take a node"
-    let inst (e : Expr) : Expr := e.replaceFVars (fixed.map (·.1)) (fixed.map (·.2))
-    let some (P, _, Q) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
-    let Q ← match (inst Q).consumeMData with
-      | .lam _ _ b _ =>
-        if b.hasLooseBVars then throwError "a contract `{rule}` whose postcondition reads the result"
-        pure b
-      | _ => throwError "a contract `{rule}` whose postcondition is not a function"
-    let pre ← sepAtoms (inst P)
-    let kept := ys.filter fun y => !fixed.any (·.1 == y)
-    -- the node's fields and variables
-    let mut fields := #[]
-    let mut nodeVars := #[py]
-    for a in pre do
-      for (q, off, al, T, v) in ← cellsOf a do
-        unless q == py && v.isFVar && kept.contains v && !nodeVars.contains v do continue
-        fields := fields.push (off, al, ← name v, ← ppLine T)
-        nodeVars := nodeVars.push v
-    let names (a : Expr) : Bool := nodeVars.any fun y => a.containsFVar y.fvarId!
-    let nodeAtoms := pre.filter names
-    let frame := pre.filter (!names ·)
-    let mut after ← sepAtoms Q
-    for f in frame do
-      let some i := after.idxOf? f
-        | throwError "the contract `{rule}` does not return its frame `{← ppLine f}`"
-      after := after.extract 0 i ++ after.extract (i + 1) after.size
-    -- the other variables
-    let mut vars := #[]
-    for y in kept do
-      if nodeVars.contains y then continue
-      let ty := inst (← inferType y)
-      vars := vars.push (← name y, ← ppLine ty, ← isProp ty)
-    let uses (atoms : Array Expr) : MetaM (Array String) := do
-      let mut out := #[]
-      for id in ctx.params ++ (kept.filter (!nodeVars.contains ·)).map (·.fvarId!) do
-        if atoms.any (·.containsFVar id) then out := out.push (← id.getDecl).userName.toString
-      return out
-    let mut binders := ""
-    let mut args := ""
-    for h : i in [0:ys.size] do
-      let y := ys[i]
-      match fixed.find? (·.1 == y) with
-      | some (_, v) => args := args ++ s!" ({← ppLine v})"
-      | none =>
-        args := args ++ s!" {← name y}"
-        if nodeVars.contains y then binders := binders ++ s!"({← name y} : {← ppLine (inst (← inferType y))}) "
-    return {
-      rule, node, ptr := ← name py, fields, vars,
-      nodeAtoms := ← nodeAtoms.mapM ppLine, frame := ← frame.mapM ppLine, after := ← after.mapM ppLine,
-      nodeUses := ← uses nodeAtoms, frameUses := ← uses frame, afterUses := ← uses after,
-      use := s!"(fun {binders}=> @{rule}{args})" }
 
 /-- The relation `x R b` under which a counted loop repeats, `x` the counter. -/
 inductive Rel where
@@ -1044,20 +904,6 @@ partial def exec (ctx : Ctx) (st : St) (e : Expr) : MetaM (Array Path) := do
     -- a load of a header's field or of an item of its slice, as a memory command
     if n == `Zig.callM && callee.isAppOfArity `Zig.load 4 then
       return #[← execLift ctx st callee]
-    -- a call with a contract (`--contract`): the first rule about the function that fits
-    let rules : Array (Name × Name) := match callee.getAppFn.constName? with
-      | some f => ctx.contracts.filter (·.1 == f)
-      | none => #[]
-    if !rules.isEmpty then
-      unless (← inferType callee).getAppArgs.back?.any (·.isConstOf ``Unit) do
-        throwError "a call with a contract that returns a value"
-      let mut why := #[]
-      for (_, rule) in rules do
-        try
-          let k ← readContract ctx st rule callee
-          return #[{ st := { st with calls := st.calls.push (k, st.nodeOps.size) }, res := unitV }]
-        catch ex => why := why.push (← ex.toMessageData.toString)
-      throwError "a call that no given contract fits: {"; ".intercalate why.toList}"
     if callee.isAppOfArity `Zig.ptrProject 2 then
       let base ← evalPure ctx st (callee.getArg! 0)
       -- a field of a header (`(·.add k)`), an item of a header's slice (`(·.elem size i)`)
@@ -1354,6 +1200,14 @@ end
 inductive Acc where
   | item
   | count (k : Nat)
+  deriving BEq, Inhabited
+
+/-- What the accumulator goes up by over the items `l`. -/
+def Acc.over (a : Acc) (l : String) : String :=
+  match a with
+  | .item => s!"({l}.map BitVec.toNat).sum"
+  | .count 1 => s!"{l}.length"
+  | .count k => s!"{k} * {l}.length"
 
 /-- A recognized list walk (the list-walk family over the library list family `listSeg`). -/
 structure Walk where
@@ -1372,9 +1226,6 @@ structure Walk where
   pinned : Array Name
   exits : Option (Array Name)
   plain : Bool
-  /-- The call that the body hands each node to, by its contract (a consuming walk): the nodes
-  passed are then what the contract leaves of them. -/
-  call? : Option Contract := none
 
 /-- An optional pointer (`?*T`). -/
 def isOptPtr (ty : Expr) : Bool :=
@@ -1394,9 +1245,9 @@ def listWalk (ctx : Ctx) (again : Expr → MetaM Bool) (fieldTy : Name → MetaM
   unless isOptPtr (← fieldTy cur) do throwError "a cursor `{cur}` that is not an optional pointer"
   for p in exits do
     unless p.st.cond == some (.isSome (.local cur), false) do throwError "an exit guarded by another test"
-    unless p.st.checked.isEmpty && p.st.cells.isEmpty && p.st.nodeOps.isEmpty && p.st.calls.isEmpty &&
+    unless p.st.checked.isEmpty && p.st.cells.isEmpty && p.st.nodeOps.isEmpty &&
         p.st.scans.isEmpty && (p.st.locals.zip ctx.fields).all (fun (v, f) => v == .local f) do
-      throwError "an exit that adds, accesses memory, calls or changes a local"
+      throwError "an exit that adds, accesses memory or changes a local"
   unless c.st.cells.isEmpty && c.st.itemOps.isEmpty && c.st.scans.isEmpty do
     throwError "a list walk that accesses a cell or an item of a parameter"
   let ops := c.st.nodeOps
@@ -1452,25 +1303,8 @@ def listWalk (ctx : Ctx) (again : Expr → MetaM Bool) (fieldTy : Name → MetaM
     unless changed.any (fun (v, f) => v == a && accs.any (·.1 == f)) do
       throwError "an add or subtraction outside the accumulators"
   let pinned := ctx.fields.filter fun f => f != cur && rev? != some f && !accs.any (·.1 == f)
-  -- a call with a contract takes the cursor's node, after the body's accesses to it: the
-  -- contract owns the `next` field and the item's (and at most that one value besides `next`)
-  let call? ← match c.st.calls with
-    | #[] => pure none
-    | #[(k, before)] =>
-      unless k.node == .payload (.local cur) do throwError "a call on a node other than the cursor's"
-      unless before == ops.size do throwError "an access to a node after the call that takes it"
-      unless stores.isEmpty do throwError "a store to a node that a call takes"
-      unless k.fields.any (fun (off, al, _, _) => off == nextOff && al == nextOp.align) do
-        throwError "the contract `{k.rule}` does not own the node's next field"
-      if let some (off, _, al) := item? then
-        unless k.fields.any (fun (off', al', _, _) => off' == off && al' == al) do
-          throwError "the contract `{k.rule}` does not own the node's item field"
-      if k.fields.size > 2 then
-        throwError "the contract `{k.rule}` owns {k.fields.size - 1} values of a node besides `next`, not at most one"
-      pure (some k)
-    | _ => throwError "a list walk with two calls"
   return { cursor := cur, next := (nextOff, nextOp.align), item?, rev?, accs, pinned,
-           exits := exitLabels exits, plain := paths.any (·.st.tick), call? }
+           exits := exitLabels exits, plain := paths.any (·.st.tick) }
 
 /-- `n` without the namespace `ns`. -/
 def relName (ns n : Name) : String :=
@@ -1655,8 +1489,6 @@ structure Cand where
   tbinders : String
   /-- The judgment of the step's check: `FTotalTriple` (a body of `MM`), `CTriple` (of `CM`). -/
   triple : String := "FTotalTriple"
-  /-- The contracts that the candidate uses. -/
-  rules : Array Name := #[]
   /-- The generated definitions of the inner loops that the body runs, which the walks of its step
   apply (not part of the output: they are the inner loops' own). -/
   deps : String := ""
@@ -1932,116 +1764,49 @@ value plus the sum of the visited items (or `k` per node), with the no-overflow 
 `xs` (an entry obligation, as in the counted family); the other locals keep their entry values.
 These facts are Houdini's candidates; the walk of the step with the exit post decides. -/
 def listCand (ns : Name) (name again binders tbinders args run triple loc exit : String)
-    (params : Array (String × String)) (w : Walk) : MetaM Cand := do
+    (w : Walk) : MetaM Cand := do
   let ptr (k : Nat) := if k == 0 then "p" else s!"(p.add {k})"
   let (nextOff, nextAl) := w.next
   let cur := w.cursor
-  -- The node layout and the item type. Without a call they are read off the body's accesses;
-  -- with one, off its contract: the node is the contract's precondition without its frame, and a
-  -- node passed is the contract's postcondition without it (`name.done`). `layout`: the
-  -- parameters of the definitions for them, `hyps`: those of the check besides.
-  let (T, layout, layoutArgs, hyps, N, M, frame, pre) ← match w.call? with
-    | none => do
-      let (T, layout, layoutArgs, rest) ← match w.item? with
-        | some (k, ty, al) => do
-          let t := toString (← ppExpr ty)
-          pure (t, "(X : Zig.Ptr → FAssn) ", "X", s!"up (pts {ptr k} {al} v) ⋆ X p")
-        | none => pure ("V", "(V : Type) (D : Zig.Ptr → V → FAssn) ", "V D", "D p v")
-      -- (qualified: a parameter named like the body's first component would capture it)
-      let N := s!"({ns}.{name}.node {layoutArgs})"
-      -- A field at offset 0 says that the node's pointer is at or after its block's start. A
-      -- layout that owns no such field (`next` further on and no item there: an `extern struct`,
-      -- permuted fields) states it, for the body's projections to the fields it does own.
-      let based := nextOff == 0 || w.item?.any (·.1 == 0)
-      let base := if based then "" else "⟪0 ≤ p.off⟫ ⋆ "
-      let pre := s!"/-- The node layout of `{name}`: `next` at offset {nextOff}{if w.item?.isSome then ", the item" else ""}, \
-        the rest. -/\nabbrev {name}.node {layout}(p : Zig.Ptr) (v : {T}) (q : Option Zig.Ptr) : FAssn :=\n  \
-        {base}up (pts {ptr nextOff} {nextAl} q) ⋆ {rest}\n\n"
-      pure (T, layout, layoutArgs, "", N, N, (#[] : Array String), pre)
-    | some k => do
-      -- the node's variables: the pointer, `next`'s value and the item (the other value field)
-      let some (_, _, q, qT) := k.fields.find? (·.1 == nextOff) | throwError "no next field"
-      let (v, T) := match k.fields.find? (·.1 != nextOff) with
-        | some (_, _, v, T) => (v, T)
-        | none => ("v", "Unit")
-      let bound := ["s", "s0", "r", "n", "xs", "ys", "zs", "plain", "listSeg", "listSegRev", "FAssn", "Zig"]
-      let taken := params.map (·.1) ++ k.vars.map (·.1)
-      for x in #[k.ptr, q, v] ++ k.vars.map (·.1) do
-        if bound.contains x then throwError "a variable of the contract `{k.rule}` named {x}"
-      for x in #[k.ptr, q, v] do
-        if taken.contains x then throwError "the contract `{k.rule}` names a variable and the node's {x}"
-      if k.ptr == q || k.ptr == v || q == v then throwError "the contract `{k.rule}` names two of the node's variables {v}"
-      if let some (x, _, _) := k.vars.find? fun (x, _, _) => params.any (·.1 == x) then
-        throwError "the contract `{k.rule}` and the loop both name {x}"
-      -- a definition's parameters: the loop's parameters and the contract's variables it names
-      let all := params ++ k.vars.filterMap fun (x, ty, hyp) => if hyp then none else some (x, ty)
-      let pick (uses : Array String) : String × String :=
-        let ps := all.filter (uses.contains ·.1)
-        (String.join (ps.toList.map fun (x, ty) => s!"({x} : {ty}) "), " ".intercalate (ps.toList.map (·.1)))
-      let join (atoms : Array String) := if atoms.isEmpty then "FAssn.emp" else " ⋆ ".intercalate atoms.toList
-      let nodeB := s!"({k.ptr} : Zig.Ptr) ({v} : {T}) ({q} : {qT}) : FAssn"
-      let (nb, na) := pick k.nodeUses
-      let (db, da) := pick k.afterUses
-      let app (f a : String) := if a.isEmpty then s!"{ns}.{name}.{f}" else s!"({ns}.{name}.{f} {a})"
-      let pre := s!"/-- The node layout of `{name}`: a node as the contract `{k.rule}` of the call that takes \
-        it owns it. -/\nabbrev {name}.node {nb}{nodeB} :=\n  {join k.nodeAtoms}\n\n\
-        /-- A node that `{name}` has passed: what the contract `{k.rule}` leaves of it. -/\n\
-        abbrev {name}.done {db}{nodeB} :=\n  {join k.after}\n\n"
-      -- the invariant's parameters: every variable that the node, the frame or a node passed
-      -- names; one that only a node passed names is not determined at the loop's entry
-      let known := params.map (·.1) ++ k.nodeUses ++ k.frameUses
-      if let some x := k.afterUses.find? (!known.contains ·) then
-        throwError "the contract `{k.rule}` leaves `{x}` in a node, which its precondition does not name"
-      let used := k.vars.filter fun (x, _, hyp) => !hyp && known.contains x
-      let rest := k.vars.filter fun (x, _, hyp) => hyp || !known.contains x
-      let bindersOf (vs : Array (String × String × Bool)) :=
-        String.join (vs.toList.map fun (x, ty, _) => s!"({x} : {ty}) ")
-      let frame := k.frame.map paren
-      pure (T, bindersOf used, " ".intercalate (used.toList.map (·.1)), bindersOf rest, app "node" na,
-        app "done" da, frame, pre)
+  -- The node layout and the item type, read off the body's accesses.
+  let (T, layout, layoutArgs, rest) ← match w.item? with
+    | some (k, ty, al) => do
+      let t := toString (← ppExpr ty)
+      pure (t, "(X : Zig.Ptr → FAssn) ", "X", s!"up (pts {ptr k} {al} v) ⋆ X p")
+    | none => pure ("V", "(V : Type) (D : Zig.Ptr → V → FAssn) ", "V D", "D p v")
+  -- (qualified: a parameter named like the body's first component would capture it)
+  let N := s!"({ns}.{name}.node {layoutArgs})"
+  -- A field at offset 0 says that the node's pointer is at or after its block's start. A
+  -- layout that owns no such field (`next` further on and no item there: an `extern struct`,
+  -- permuted fields) states it, for the body's projections to the fields it does own.
+  let based := nextOff == 0 || w.item?.any (·.1 == 0)
+  let base := if based then "" else "⟪0 ≤ p.off⟫ ⋆ "
+  let pre := s!"/-- The node layout of `{name}`: `next` at offset {nextOff}{if w.item?.isSome then ", the item" else ""}, \
+    the rest. -/\nabbrev {name}.node {layout}(p : Zig.Ptr) (v : {T}) (q : Option Zig.Ptr) : FAssn :=\n  \
+    {base}up (pts {ptr nextOff} {nextAl} q) ⋆ {rest}\n\n"
   let LT := s!"List {paren T}"
   -- The nodes passed. A visit's are a segment to the cursor, which a node joins at its end (the
   -- update `listSeg_snoc_upd`: the node's atoms give the update the item and the next pointer).
-  -- What a call leaves of a node need not name either, so the nodes that a call has taken are
-  -- the segment told from its end (`listSegRev`, the last node passed first): a node joins it
-  -- by the constructor, as a reversal's prefix, and the list's equation gives its item.
-  let (rel, prefixAt, postList) := match w.rev?, w.call? with
-    | some r, _ => ("ys.reverse ++ zs", s!"listSeg {N} s.{r} none ys", s!"listSeg {N} r.2.{r} none xs.reverse")
-    | none, some _ => ("ys.reverse ++ zs", s!"listSegRev {M} s0.{cur} s.{cur} ys",
-        s!"listSegRev {M} s0.{cur} none xs.reverse")
-    | none, none => ("ys ++ zs", s!"listSeg {N} s0.{cur} s.{cur} ys", s!"listSeg {N} s0.{cur} none xs")
-  -- an accumulator's increment over the items `l`
-  let inc (a : Acc) (l : String) := match a with
-    | .item => s!"({l}.map BitVec.toNat).sum"
-    | .count 1 => s!"{l}.length"
-    | .count k => s!"{k} * {l}.length"
+  let (rel, prefixAt, postList) := match w.rev? with
+    | some r => ("ys.reverse ++ zs", s!"listSeg {N} s.{r} none ys", s!"listSeg {N} r.2.{r} none xs.reverse")
+    | none => ("ys ++ zs", s!"listSeg {N} s0.{cur} s.{cur} ys", s!"listSeg {N} s0.{cur} none xs")
   let mut facts : Array Fact := #[{ text := s!"xs = {rel}" }, { text := "zs.length = n" }]
   facts := facts ++ w.pinned.map fun f => { text := s!"s.{f} = s0.{f}" }
   let mut post := #[exitLabelFact ns again w.exits] ++ w.pinned.map fun f => s!"r.2.{f} = s0.{f}"
   for (a, width, acc) in w.accs do
-    facts := facts ++ #[{ text := s!"s.{a}.toNat = s0.{a}.toNat + {inc acc "ys"}" },
-      { text := s!"s0.{a}.toNat + {inc acc "xs"} < 2 ^ {width}" }]
-    post := post.push s!"r.2.{a}.toNat = s0.{a}.toNat + {inc acc "xs"}"
-  -- (the frame of a call's contract stays with the loop, after the lists)
-  let rest := frame.map Owned.atom ++ if w.plain then #[Owned.plain] else #[]
-  let kind := match w.rev?, w.call? with
-    | some _, _ => "reverses the list"
-    | _, some k => s!"hands to the call of `{k.rule}` each node of the list"
-    | _, _ => "visits the list"
-  let rules := match w.call? with
-    | some k => #[k.use]
-    | none => #[]
-  let upds := (if w.rev?.isSome || w.call?.isSome then #[] else #["Zig.listSeg_snoc_upd"]) ++ rules
+    facts := facts ++ #[{ text := s!"s.{a}.toNat = s0.{a}.toNat + {acc.over "ys"}" },
+      { text := s!"s0.{a}.toNat + {acc.over "xs"} < 2 ^ {width}" }]
+    post := post.push s!"r.2.{a}.toNat = s0.{a}.toNat + {acc.over "xs"}"
+  let rest := if w.plain then #[Owned.plain] else #[]
   return {
     name, again, binders := binders ++ layout ++ s!"(xs : {LT}) ",
-    tbinders := tbinders ++ layout ++ hyps ++ s!"(xs : {LT}) ", args := args ++ layoutArgs ++ " xs ",
-    run, triple, rules := w.call?.toArray.map (·.rule),
-    loc, entry := "", vargs := "", measEntry := "", measArgs := "", facts,
+    tbinders := tbinders ++ layout ++ s!"(xs : {LT}) ", args := args ++ layoutArgs ++ " xs ",
+    run, triple, loc, entry := "", vargs := "", measEntry := "", measArgs := "", facts,
     owned := #[.atom prefixAt, .atom s!"listSeg {N} s.{cur} none zs"] ++ rest,
     meas := "", exit, postFacts := post, postCells := #[], ghost := true,
     exs := #[("ys", LT), ("zs", LT)], postOwned? := some (#[.atom postList] ++ rest), pre,
-    fsymArgs := if upds.isEmpty then "" else s!" [{", ".intercalate upds.toList}]",
-    doc := s!"/-- The invariant of `{name}`, a list walk that {kind} `xs` at `{cur}` \
+    fsymArgs := if w.rev?.isSome then "" else " [Zig.listSeg_snoc_upd]",
+    doc := s!"/-- The invariant of `{name}`, a list walk that {if w.rev?.isSome then "reverses" else "visits"} the list `xs` at `{cur}` \
       (`{name}.node`): `zs` are the `n` nodes left.\n`s0` holds the locals at loop entry. -/\n" }
 
 /-- The local that the repeating path `c` of an iteration writes, if it is the only one, with its
@@ -2090,7 +1855,7 @@ def scanCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Arra
   unless [1, 2, 4, 8, 16].contains op.size && op.align == op.size do
     throwError "an item loaded at an alignment other than its size's ({toString op.align}, size {toString op.size})"
   for p in paths do
-    unless p.st.cells.isEmpty && p.st.nodeOps.isEmpty && p.st.itemOps.isEmpty && p.st.calls.isEmpty &&
+    unless p.st.cells.isEmpty && p.st.nodeOps.isEmpty && p.st.itemOps.isEmpty &&
         p.st.guards.isEmpty && !p.st.innerSteps && p.st.hdrs.isEmpty do
       throwError "a search that accesses other memory, checks an index or calls"
   unless c.st.checked.all (· == v) do throwError "an add besides the index's step"
@@ -2199,7 +1964,7 @@ def cmpCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array
     throwError "an exit guarded by another test, or that adds or changes a local"
   unless c.st.checked.all (· == v) do throwError "an add besides the index's step"
   for p in paths do
-    unless p.st.cells.isEmpty && p.st.nodeOps.isEmpty && p.st.itemOps.isEmpty && p.st.calls.isEmpty &&
+    unless p.st.cells.isEmpty && p.st.nodeOps.isEmpty && p.st.itemOps.isEmpty &&
         !p.st.innerSteps && p.st.hdrs.isEmpty do
       throwError "a comparison that accesses other memory or calls"
   let pname := paramName xs
@@ -2353,7 +2118,7 @@ def strideCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Ar
     unless p.st.cond == some (cnd, !o) && p.idle ctx.fields && p.st.cells.all (!·.stored) do
       throwError "an exit guarded by another test, or that adds, writes or changes a local"
   for p in paths do
-    unless p.st.nodeOps.isEmpty && p.st.itemOps.isEmpty && p.st.calls.isEmpty && p.st.scans.isEmpty &&
+    unless p.st.nodeOps.isEmpty && p.st.itemOps.isEmpty && p.st.scans.isEmpty &&
         !p.st.innerSteps && p.st.hdrs.isEmpty && p.st.guards.isEmpty do
       throwError "a stride loop that accesses items or nodes, checks an index or calls"
     unless p.st.cells.all fun cell => cell.loc.item.isNone && c.st.cells.any (·.loc == cell.loc) do
@@ -2455,17 +2220,28 @@ def strideCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Ar
     doc := s!"/-- The invariant of `{name}`, a stride loop: `{x}` goes {how}.\n`s0` holds the locals \
       at loop entry, `vₖ` a cell's value there. -/\n" }
 
+/-- The recursive group of the definition `n` (a function whose calls through a vtable can reach itself, and the
+bodies of its loops: `partial_fixpoint`), with the code of `n` by the group's equations. -/
+def groupOf? (n : Name) : MetaM (Option Lean.Elab.PartialFixpoint.EqnInfo) :=
+  return Lean.Elab.PartialFixpoint.eqnInfoExt.find? (← getEnv) n
+
+/-- The code of the definition `n` as the translator writes it: a definition's value, and for a member of a
+recursive group its equation's right side, which names the members (its value runs them through the group's
+fixed point). `none` for any other constant. -/
+def codeOf? (n : Name) : MetaM (Option Expr) := do
+  if let some g ← groupOf? n then return some g.value
+  let some (.defnInfo d) := (← getEnv).find? n | return none
+  return some d.value
+
 /-- The loops that `e` runs: each `Zig.loop (body …) again` as the body's definition and the
-exit test, read off the term (no naming convention). A loop inside a recursive group (a function whose
-calls through a vtable can reach itself) runs its body through the group's recursion, not as an applied
-definition: it is named by its exit test alone, `(again, again)`, and gets no invariant (`generate`). A loop
-whose test is not a constant is an error. -/
+exit test, read off the term (no naming convention). A loop whose test is not a constant is an error, and
+so is one whose body is not an applied definition. -/
 def loopApps (e : Expr) : MetaM (Array (Name × Name)) := do
   let out ← IO.mkRef #[]
   e.forEachWhere (·.isAppOfArity `Zig.loop 7) fun l =>
     match l.getArg! 5 |>.getAppFn.constName?, l.getArg! 6 |>.constName? with
     | some b, some a => out.modify (·.push (b, a))
-    | none, some a => out.modify (·.push (a, a))
+    | none, some a => throwError "a `Zig.loop` whose body is not an applied definition (its exit test: {a})"
     | _, none => throwError "a `Zig.loop` whose exit test is not a definition: {l}"
   out.get
 
@@ -2475,15 +2251,26 @@ name without the namespace), each parameter that is a single-item pointer to a s
 pointer's alignment and the struct's fields as `(offset, name)` in declaration order. -/
 abbrev Pointees := Array (String × Array (Nat × Nat × Array (Nat × String)))
 
+/-- The definitions of `module` with their code (`codeOf?`). Left out are the compiler's copy of a recursive
+definition (`f._unsafe_rec`) and a recursive group's fixed point, which runs the members' bodies unnamed: they
+are read off the members. -/
+def codesOf (module : Name) : MetaM (Array (Name × Expr)) := do
+  let env ← getEnv
+  let some idx := env.getModuleIdx? module | throwError "module {module} is not imported"
+  let names := env.header.moduleData[idx.toNat]!.constNames
+  let fixed ← names.filterMapM fun n => return (← groupOf? n).map (·.declNameNonRec)
+  names.filterMapM fun n => do
+    if let .str _ "_unsafe_rec" := n then return none
+    if fixed.contains n then return none
+    return (← codeOf? n).map (n, ·)
+
 /-- The definition of `module` that runs the loop `body` (`Zig.loop (body xs) again`), with the
 index of its parameter that each argument `xs` is (`none`: an argument that is not a parameter). -/
 def applierOf (module body : Name) : MetaM (Option (Name × Array (Option Nat))) := do
-  let env ← getEnv
-  let some idx := env.getModuleIdx? module | return none
-  for n in env.header.moduleData[idx.toNat]!.constNames do
-    let some (.defnInfo d) := env.find? n | continue
-    unless (← loopApps d.value).any (·.1 == body) do continue
-    return ← lambdaTelescope (nameInsts 0 d.value) fun ys v => do
+  if ((← getEnv).getModuleIdx? module).isNone then return none
+  for (n, code) in ← codesOf module do
+    unless (← loopApps code).any (·.1 == body) do continue
+    return ← lambdaTelescope (nameInsts 0 code) fun ys v => do
       let out ← IO.mkRef (none : Option (Array (Option Nat)))
       v.forEachWhere (·.isAppOfArity `Zig.loop 7) fun l => do
         let b := l.getArg! 5
@@ -2518,10 +2305,8 @@ partial def headerOf (ns module : Name) (pointees : Pointees) (D : Name) (j : Na
     headerOf ns module pointees A j'
 
 /-- The candidate invariant, measure and exit post of the loop `body` (the definition run by
-`Zig.loop`) with exit test `again`, with the contracts `contracts` (the function, the rule) for
-its calls; throws why there are none. -/
-def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (module : Name := .anonymous)
-    (pointees : Pointees := #[]) : MetaM Cand := do
+`Zig.loop`) with exit test `again`; throws why there are none. -/
+def candLoop (ns body again : Name) (module : Name := .anonymous) (pointees : Pointees := #[]) : MetaM Cand := do
     let some (.defnInfo d) := (← getEnv).find? body | throwError "not a definition"
     lambdaTelescope (nameInsts 0 d.value) fun xs code => do
       let ty ← inferType code
@@ -2548,7 +2333,7 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
       for h : j in [0:xs.size] do
         if (← inferType xs[j]).isConstOf `Zig.Ptr then
           if let some hd ← headerOf ns module pointees body j then headers := headers.push (j, hd)
-      let ctx : Ctx := { structName, fields, params := xs.map (·.fvarId!), contracts,
+      let ctx : Ctx := { structName, fields, params := xs.map (·.fvarId!),
                          arrays := ← arraysOf xs code, headers }
       let st : St := { locals := fields.map .local }
       let paths ← exec ctx st code
@@ -2560,7 +2345,6 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
       let mut binders := ""
       let mut tbinders := ""
       let mut args := ""
-      let mut params := #[]
       for x in xs do
         let decl ← x.fvarId!.getDecl
         let ty ← ppLine decl.type
@@ -2568,7 +2352,6 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
         tbinders := tbinders ++ (if decl.binderInfo.isInstImplicit then s!"[{decl.userName} : {ty}] "
           else s!"({decl.userName} : {ty}) ")
         args := args ++ s!"{decl.userName} "
-        params := params.push (decl.userName.toString, ty)
       -- (qualified from the root, as in `Cand.check`; all of the parameters given)
       let run := s!"@_root_.{body} {args}"
       let loc := relName ns structName
@@ -2578,7 +2361,7 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
       if paths.any (·.st.cond.any (· matches (.isSome _, _))) then
         let w ← listWalk ctx isAgain fieldTy paths
         return { ← listCand ns (relName ns body) (relName ns again) binders tbinders args run triple loc
-          exit params w with lift }
+          exit w with lift }
       -- a loop with a second test is a comparison (the prefix family with a bound)
       if paths.any (·.st.cond2.isSome) then
         return { ← cmpCand ns ctx isAgain paths xs (relName ns body) (relName ns again) binders tbinders
@@ -2902,6 +2685,8 @@ structure LoopOut where
   pruned : Array Json
   credits : Json
   imports : Array Name
+  /-- Why the walk of the loop's step is left to the module's proofs (`none`: the generator walked it). -/
+  unwalked? : Option String := none
 
 /-- The output of the candidate `c`: pruned by `houdini`, walked once more with its exit post, then its
 credit-mode definitions. -/
@@ -2913,10 +2698,10 @@ def finish (ns : Name) (c : Cand) : MetaM LoopOut := do
   let (creditText, credits) ← creditOf ns c keep
   return { family := c.family, text := c.output keep ++ creditText, pruned, credits, imports := c.imports }
 
-/-- A family of loops that is read in a module of its own (`Air2Lean/InvGenOffer.lean`, `InvGenKeep.lean`): the
-definitions of the loop `body` with the exit test `again` in the namespace `ns`, from the given
-contracts, or `none` if the loop is not of the family's kind. It throws why a loop of its kind has no
-invariant; the other families read that loop too (`genLoop`). -/
+/-- A family of loops that is read in a module of its own (`Air2Lean/InvGenOffer.lean`, `InvGenKeep.lean`,
+`InvGenConsume.lean`): the definitions of the loop `body` with the exit test `again` in the namespace
+`ns`, from the given contracts, or `none` if the loop is not of the family's kind. It throws why a loop
+of its kind has no invariant; the other families read that loop too (`genLoop`). -/
 abbrev Family := (ns body again : Name) → (contracts : Array (Name × Name)) → MetaM (Option LoopOut)
 
 /-- The invariant `body.inv`, measure `body.meas` and exit post `body.post` of the loop `body`
@@ -2942,10 +2727,13 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
           s.restore
           why := why <|> some ex
       try
-        let c := { ← candLoop ns body again contracts module pointees with deps }
+        if (← groupOf? body).isSome then
+          throwError "its body is run through the recursion of a group of functions: only a statement of the \
+            function that runs it gives it an invariant"
+        let c := { ← candLoop ns body again module pointees with deps }
         -- a file generated with contracts holds the loops that call by them; the others are in
         -- the module's file generated without contracts
-        if !contracts.isEmpty && c.rules.isEmpty then
+        if !contracts.isEmpty then
           throwError "no call by one of the given contracts (a loop of the file generated without them)"
         return .ok (← finish ns c)
       catch ex => throw (why.getD ex))
@@ -2961,15 +2749,10 @@ structure StateOut where
 
 /-- The loops of `module`, all with their bodies in the namespace `ns`, sorted. -/
 def loopsOf (module ns : Name) : MetaM (Array (Name × Name)) := do
-  let env ← getEnv
-  let some idx := env.getModuleIdx? module | throwError "module {module} is not imported"
   let mut out : Array (Name × Name) := #[]
-  for n in env.header.moduleData[idx.toNat]!.constNames do
-    -- (`f._unsafe_rec` is the compiler's copy of a recursive definition; a name can end in a number)
-    if let .str _ "_unsafe_rec" := n then continue
-    if let some (.defnInfo d) := env.find? n then
-      for l in ← loopApps d.value do
-        if !out.contains l then out := out.push l
+  for (_, code) in ← codesOf module do
+    for l in ← loopApps code do
+      if !out.contains l then out := out.push l
   if let some (b, _) := out.find? (!ns.isPrefixOf ·.1) then
     throwError "the loop body {b} is outside the namespace {ns}"
   return out.qsort (fun a b => a.1.toString < b.1.toString)
@@ -2999,8 +2782,8 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
   -- apply their generated definitions (`Cand.deps`), or a given contract about the inner loop;
   -- without either it gets none.
   let inner ← all.mapM fun (b, _) => do
-    let some (.defnInfo d) := (← getEnv).find? b | return #[]
-    return ((← loopApps d.value).map (·.1)).filter fun ib => !rules.any (·.1 == ib)
+    let some code ← codeOf? b | return #[]
+    return ((← loopApps code).map (·.1)).filter fun ib => !rules.any (·.1 == ib)
   let mut results : Std.HashMap Name (Except String LoopOut) := {}
   let mut pending := (List.range all.size).toArray
   while !pending.isEmpty do
@@ -3011,9 +2794,7 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
       let deps := inner[i]!.filterMap fun ib => match (results[ib]? : Option (Except String LoopOut)) with
         | some (Except.ok o) => some o.text
         | _ => none
-      let r ← if b == a then
-          pure (.error "its body is run through the recursion of a group of functions, not as an applied definition")
-        else if deps.size < inner[i]!.size then
+      let r ← if deps.size < inner[i]!.size then
           pure (.error s!"a nested loop without generated definitions: \
             {(inner[i]!.filter fun ib => !(results[ib]?.any (· matches .ok _))).map (relName ns ·)}")
         else genLoop ns b a rules (String.join deps.toList) module pointees families
@@ -3038,7 +2819,8 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
     match results[b]! with
     | .ok o =>
       loops := loops.push (Json.mkObj (head ++ [("family", Json.str o.family),
-        ("pruned", Json.arr o.pruned), ("credits", o.credits)]))
+        ("pruned", Json.arr o.pruned), ("credits", o.credits)] ++
+        (o.unwalked?.map fun why => ("unwalked", Json.str why)).toList))
       defs := defs.push o.text
       for m in o.imports do
         unless libs.contains m do libs := libs.push m

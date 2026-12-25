@@ -803,6 +803,10 @@
           "anchor": "checks += reject(binary, {misplaced: documents[misplaced]}, marker, cli=True)"
         },
         {
+          "path": "tests/roadmap/const-bases/test_cli.py",
+          "anchor": "checks += reject(binary, program(shifted, name),"
+        },
+        {
           "path": "tests/roadmap/global-payload-pointers/test_profiles.py",
           "anchor": "def test_type_indices_rejected"
         },
@@ -812,6 +816,26 @@
         }
       ],
       "mutants": [
+        {
+          "name": "slice-len-at-8",
+          "path": "tests/roadmap/const-bases/slice_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "slice-len-at-8-unlisted",
+          "path": "tests/roadmap/const-bases/slice_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "slice-len-at-8-hidden",
+          "path": "tests/roadmap/const-bases/slice_mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "projection-offset-shifted",
+          "path": "tests/roadmap/const-bases/slice_mutants.py",
+          "category": "layout"
+        },
         {
           "name": "forget-parent",
           "path": "tests/roadmap/global-payload-pointers/mutations.py",
@@ -1715,6 +1739,14 @@
         {
           "path": "tests/roadmap/global-init/test_cli.py",
           "anchor": "def fn_pointer"
+        },
+        {
+          "path": "tests/roadmap/global-init/test_cli.py",
+          "anchor": "def unplaced"
+        },
+        {
+          "path": "tests/roadmap/global-init/expected-parts.txt",
+          "anchor": "uPairB error Zig.Error.unspecified"
         }
       ],
       "mutants": [
@@ -1731,6 +1763,26 @@
         {
           "name": "extern_storage_dropped",
           "path": "tests/roadmap/lang-long-tail/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "undef-part-as-zero",
+          "path": "tests/roadmap/global-init/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "undef-part-misplaced",
+          "path": "tests/roadmap/global-init/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "undef-bits-host-order",
+          "path": "tests/roadmap/global-init/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "error-code-as-number",
+          "path": "tests/roadmap/global-init/mutants.py",
           "category": "other"
         }
       ]
@@ -2747,6 +2799,18 @@
           "anchor": "theorem measure_overflow_run"
         },
         {
+          "path": "tests/roadmap/cond-timed/CondTimed/Neg.lean",
+          "anchor": "theorem timeout_unsignaled"
+        },
+        {
+          "path": "tests/roadmap/cond-timed/CondTimed/Neg.lean",
+          "anchor": "theorem never_times_out"
+        },
+        {
+          "path": "tests/roadmap/cond-timed/CondTimed/Runs.lean",
+          "anchor": "theorem assume_run"
+        },
+        {
           "path": "tests/roadmap/event-reuse/EventReuse/TimedNeg.lean",
           "anchor": "theorem timeout_not_set"
         },
@@ -2983,6 +3047,31 @@
           "category": "invariant-transfer"
         },
         {
+          "name": "timeout-keeps-registration",
+          "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "timeout-without-mutex",
+          "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "timeout-leaves-signal",
+          "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-wait-without-timeout",
+          "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-unlock-keeps-lock",
+          "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
           "name": "darwin-timeout-not-passed",
           "path": "tests/roadmap/event-timed/mutations.py",
           "category": "invariant-transfer"
@@ -3033,14 +3122,26 @@
         {
           "path": "tests/roadmap/alloc-arena/AllocArena/Eval.lean",
           "anchor": "#guard first (arena_oom_free 8) dispatch (mem0 .fresh #[]) = \"fail Zig.Error.illegal\""
+        },
+        {
+          "path": "tests/roadmap/alloc-budget/AllocBudget/Neg.lean",
+          "anchor": "theorem toBudget_run"
+        },
+        {
+          "path": "tests/roadmap/alloc-budget/AllocBudget/Neg.lean",
+          "anchor": "theorem useAfterFree_run"
         }
       ],
       "mutants": [
         {"name": "fba-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
         {"name": "page-shrink-tail-kept-mapped", "path": "tests/roadmap/alloc-translated/mutant.sh", "category": "other"},
-        {"name": "arena-retain-node-dropped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
+        {"name": "arena-retain-node-dropped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "budget-free-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
+        {"name": "budget-limit-off-by-one", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
+        {"name": "budget-no-rollback", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "failure-cleanup"},
+        {"name": "budget-resize-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"}
       ],
-      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails)."
+      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails). Over a program's own allocator (alloc-budget): a block of the child given to the wrapper overflows its count and a use after free stops, in the kernel; the entries' proof (AllocBudget.Spec) rejects a free that does not count off, a limit check off by one, a charge that is kept when the child fails and a resize that does not move the count."
     },
     "M02": {
       "categories": [
@@ -4943,6 +5044,22 @@
         {"name": "sweep-other-limit", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-program-flag-kept", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-program-over-limit", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "retry-count-untied", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-exit-count", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-top-untied", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-other-tie", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-undefined-top", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-exit-stack", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "consume-left-forgotten", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
+        {"name": "consume-kept-unstated", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
+        {"name": "consume-emptiness-dropped", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
+        {"name": "consume-pool-dropped", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
+        {"name": "consume-sum-off", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
+        {"name": "consume-count-unstated", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
+        {"name": "consume-order-lost", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
+        {"name": "consume-cursor-stays", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
+        {"name": "consume-last-given-away", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
+        {"name": "consume-node-kept", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
         {"name": "relation", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-sum", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
@@ -4956,6 +5073,10 @@
         {"name": "arena-inv-node-align", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-inv-words-swapped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-inv-lists-swapped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-walk-cursor-stays", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-walk-last-given-back", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-walk-kept-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-walk-empty-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-alloc-tail-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-alloc-grow-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-alloc-node-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
@@ -4963,7 +5084,9 @@
         {"name": "arena-alloc-free-node-short", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-search-prev-stale", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-search-prev-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-search-chosen-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
+        {"name": "arena-search-chosen-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-retry-first-untied", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-retry-node-unknown", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
       ],
       "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc)."
     },
@@ -7382,21 +7505,30 @@
           "anchor": "a loop counter is assigned"
         },
         {"path": "tests/roadmap/c-frontend/test_run.py", "anchor": "def test_a_demoted_file_is_never_lean_ok"},
-        {"path": "tests/roadmap/opaque-pointers/check.sh", "anchor": "'errorEq|would erase symbolic error storage'"},
+        {"path": "tests/roadmap/opaque-pointers/check.sh", "anchor": "'fromInt|recovering a symbolic error pointer from an integer value'"},
         {"path": "tests/roadmap/c-ptr-arith/Eval.lean", "anchor": "#guard leaves read8 7"},
         {"path": "tests/roadmap/sep-auto/SepAuto/ItemPtr.lean", "anchor": "Rejected: the item before the first one."},
-        {"path": "tests/roadmap/undef-operands/Observe.lean", "anchor": "theorem exchange_not_dropped"}
+        {"path": "tests/roadmap/undef-operands/Observe.lean", "anchor": "theorem exchange_not_dropped"},
+        {"path": "tests/roadmap/extern-abi/ExternAbi/OrderEval.lean", "anchor": "#guard illegal (sort_case 2#32 0#32)"},
+        {"path": "tests/roadmap/extern-abi/Fnptr/Eval.lean", "anchor": "#guard illegal (Fnptr.apply_case 5#32)"},
+        {"path": "tests/roadmap/extern-abi/test_cli.py", "anchor": "names a variadic parameter list"}
       ],
       "mutants": [
         {"name": "c-demoted-file-counted-translated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "c-deferred-lean-ok", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "c-native-mismatch-ungated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
-        {"name": "opaque-alias-admits-all", "path": "tests/roadmap/opaque-pointers/mutant-opaque-alias.sh", "category": "other"},
         {"name": "c-ptr-index-unsigned", "path": "tests/roadmap/c-ptr-arith/check.sh", "category": "other"},
         {"name": "undef-null-test-by-constructor", "path": "tests/roadmap/undef-operands/check.sh", "category": "other"},
-        {"name": "undef-exchange-by-identity", "path": "tests/roadmap/undef-operands/check.sh", "category": "other"}
+        {"name": "undef-exchange-by-identity", "path": "tests/roadmap/undef-operands/check.sh", "category": "other"},
+        {"name": "comparator-null-admitted", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"},
+        {"name": "comparator-arm-dropped", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"},
+        {"name": "comparator-arms-swapped", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"},
+        {"name": "callback-null-admitted", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"},
+        {"name": "callback-alignment-dropped", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"},
+        {"name": "callback-sentinel-dropped", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"},
+        {"name": "callback-null-result-admitted", "path": "tests/roadmap/extern-abi/mutations.py", "category": "other"}
       ],
-      "note": "The C front-end record (run.py): a file with a demoted function or a deferred Lean run is never lean_ok, and a translated program whose results differ from C's is gated. A constant opaque pointer to a global (a literal passed to a C `void *`) is admitted only when the global's storage carries no symbolic error. The item index of a C pointer is signed (c-ptr-arith): read as unsigned, the items before the pointer are `.illegal`. A null test or a compare-exchange of an `undefined` pointer is `.unspecified` (undef-operands), never an answer from the constructor or the identity."
+      "note": "The C front-end record (run.py): a file with a demoted function or a deferred Lean run is never lean_ok, and a translated program whose results differ from C's is gated. An address from an integer is no provenance of a handle. The item index of a C pointer is signed (c-ptr-arith): read as unsigned, the items before the pointer are `.illegal`. A null test or a compare-exchange of an `undefined` pointer is `.unspecified` (undef-operands), never an answer from the constructor or the identity. A call through a function pointer that a bound extern call converted (extern-abi) checks each value against the function's own type and runs the function of that address."
     }
   }
 }

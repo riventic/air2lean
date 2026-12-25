@@ -402,8 +402,11 @@ for every child allocator `CI` that meets `CAllocSpec` through the module's vtab
   by a loop with a generated invariant (`SearchInv.lean`, from `SearchSpec.lean`; [the keeping
   walk](invariant-synthesis.md#implemented-the-keeping-walk-list-walks-whose-locals-keep-nodes)) and unlinked as lists told by
   their two ends (`NodeLayout.Ends`, `ZigLean/Sep/Inv/NodeList.lean`); a new node (`CAllocSpec.alloc_cown`). In one
-  thread no compare-exchange fails, so the body of `alloc`'s own loop never runs twice. That loop's invariant (`Inv31`) and
-  the states between its parts are written by hand (P09, part 3: the generator replaces them).
+  thread no compare-exchange fails, so the body of `alloc`'s own loop never runs twice. That loop's invariant and
+  exits are generated from `alloc`'s statement (`AllocStmt`; [the retry
+  loop](invariant-synthesis.md#implemented-the-retry-loop-loops-that-try-until-a-compare-exchange-succeeds)). The states
+  between the parts of its body are written by hand: `fsym` has no state at a join (engine-ledger row
+  `join-state-from-paths`).
 
 **The patched arena is an instance of the whole contract** (`ArenaSpecFixed/Spec.lean`): `cAllocSpec : CAllocSpec vt
 ctx (Code.specInv CI γ e ctx)` for every child `CI` that meets `CAllocSpec`; `cAllocSpec_dispatch` through the arena's
@@ -464,7 +467,8 @@ The proof of `reset`:
   invariant is [generated](invariant-synthesis.md#items-by-a-specification-several-ways-and-a-result-flag) from
   what becomes of a list, `Core.retained`: a list before its turn is its nodes of capacity `cu` or `cf`, after it `KeptAt` with the list's
   share `v` and that capacity, the kept size tied to the result `ok`): `loop78` gives every node
-  but the last back to the child (`loop78_ct`, `Inv78`: the nodes left hold at most the list's
+  but the last back to the child (`loop78_ct`, over a generated invariant, "the consuming walk" in
+  docs/invariant-synthesis.md: the nodes left are a suffix of the list, so they hold at most its
   capacity, and an empty walk had an empty list, of capacity `0`; the last node, `Last`, holds at
   most the capacity and a header), and the last is kept: given back if the list's share of
   the limit is just a header, kept as it is if it has that size, shrunk or grown in place by the

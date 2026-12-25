@@ -1,6 +1,6 @@
 import ArenaSpecFixed.AllocCt
 import ArenaSpecFixed.Entries
-import ArenaSpecFixed.Retain
+import ArenaSpecFixed.Walk
 
 /-!
 # `ArenaSpecFixed`: the patched arena is an instance of the allocator contract

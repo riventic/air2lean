@@ -70,6 +70,10 @@ def normalize(value, root=True, table=None, checked_profile=None, actual=False, 
         # the same AIR as a golden that predates the field.
         if root and key == "export":
             continue
+        # The terms of each constant pointer's offset (docs/air-json.md §Projections). The offset
+        # itself stays observable, and translating the actual export recomputes it from the terms.
+        if root and key == "projections":
+            continue
         # No `noalias` parameter (`"noalias": []`) is the same AIR as a golden that predates the
         # field; a nonempty list stays observable.
         if root and key == "noalias" and item == []:

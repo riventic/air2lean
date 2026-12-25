@@ -131,7 +131,7 @@ def main():
         if why:
             failed.append(f"mutant {m['name']}: {why}")
         else:
-            print(f"mutant {m['name']} of {m.get('inv', 'the generated invariant')} rejected")
+            print(f"mutant {m['name']} of the generated {'translation' if 'inv' in m else 'invariant'} rejected")
     rejected = [m['name'] for m, why in zip(mutants, results) if not why]
     # Q02: each rejected mutant is a kill by the fixture's CI check (assurance/mutation-map.json, P09).
     rel = fixture.resolve().relative_to(ROOT).as_posix()

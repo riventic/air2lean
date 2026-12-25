@@ -30,8 +30,8 @@ abbrev ownC (CI : ChildAlloc) (γ e : Nat) (ctx : Ptr) (cu cf : Nat) : FAssn := 
 
 /-! ## `reset`'s retaining modes: what the loops keep
 
-The shapes of the invariants of `loop66` and `loop78` (`ArenaSpec/Retain.lean`), one per translation's
-locals. -/
+The shapes of `loop66`'s invariant (`ArenaSpec/RetainInv.lean`) and of `loop78`'s contract
+(`ArenaSpec/Walk.lean`), one per translation's locals. -/
 
 /-- A list's last node, a whole node of at most `c` buffer bytes. -/
 def Last (CI : ChildAlloc) (N : Ptr) (c : Nat) : FAssn :=

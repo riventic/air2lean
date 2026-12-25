@@ -1,4 +1,4 @@
-import ArenaSpecFixed.Retain
+import ArenaSpecFixed.Walk
 import ArenaSpecFixed.SearchSpec
 import ZigLean.Sep.Atomic.AtomicBits
 
@@ -101,10 +101,6 @@ def Rest (φ : Frac) (u : Option Ptr) : FAssn :=
 /-- The arena with the list heads `u` and `f`, and the caller's fee. -/
 def At (φ : Frac) (u f : Option Ptr) : FAssn :=
   FAssn.ex fun cf : Nat => mem CI ctx u f ⋆ (node.ChainC CI f cf ⋆ Rest CI γ e φ u)
-
-/-- The state at the top of `loop31`: no new node yet. -/
-def Inv31 (φ : Frac) (s : heap_ArenaAllocator_allocLocals) : FAssn :=
-  FAssn.ex fun f : Option Ptr => ⟪s.cur_new_node = none⟫ ⋆ At CI γ e ctx φ s.cur_first_node f
 
 /-- The state between the parts of the body: the first node is in the locals with its capacity. -/
 def Mid (φ : Frac) (s : heap_ArenaAllocator_allocLocals) : FAssn :=

@@ -756,51 +756,63 @@ Each fails inside `down_total`, whose walk applies `down`'s registered invariant
 whose proof needs a fact that is not a candidate gets an invariant that is too weak, and its
 proof fails.
 
-### Implemented: a list walk with a call, by the call's contract (S2d, layer 3 for one call)
+### Implemented: the consuming walk (list walks that give each node away by a call)
 
-A walk may hand each node to a call: `while (p) |n| { p = n.next; a.destroy(n); }`
-(`freeAll.loop5` of `Proofs/Lists/Open.lean`, a `CM` body). Its invariant needs what the call
-takes and leaves, which only the call's contract says. So the generator takes contracts:
+`while (p) |n| { p = n.next; a.destroy(n); }`: a cursor walks a singly linked list, and each iteration
+gives its node away. Such are `freeAll` (`Proofs/Lists/Open.lean`), and the walks of
+`std.heap.ArenaAllocator` that return an arena's nodes to its child: `deinit.loop19`, and `reset.loop78`,
+which stops at the last node and keeps it. What the call takes and leaves only its contract says, so the
+generator takes contracts:
 
-    air2lean-invgen MODULE NAMESPACE --source FILE --spec SPEC SPECFILE --contract RULE -o FILE
+    air2lean-invgen MODULE NAMESPACE --source FILE --spec SPEC SPECFILE --contract RULE... -o FILE
 
-`SPEC` is a hand-written specification module (it is imported, and its source is an input of the
-record), and `RULE` a theorem of it about the function that the loop calls,
-`∀ ys, T P (f as) (fun _ => Q)`. This is the first piece of the design's **spec header**: the
-contract is specification, the invariant between the contracts is generated. `scripts/invgen.py`
-lists such a target's module and rules in `CONTRACTS`; `scripts/gen-integrity.py invgen` checks
-them and the specification's hash in the record. A file generated with contracts holds the loops
-that call by one of them; the module's other loops stay in its file without contracts.
+`SPEC` is a hand-written specification module (it is imported, and its source is an input of the record).
+The contracts are specification, the invariant between them is generated. `scripts/invgen.py` lists such a
+target's module and rules in `CONTRACTS`, and `scripts/gen-integrity.py invgen` checks them and the
+specification's hash in the record. A file generated with contracts holds the loops that call by one of
+them; the module's other loops stay in its file without contracts.
 
-The generator reads the body as before (now also a body of `CM Tgt σ ε`, checked as a `CTriple`
-step; an instance parameter `[Ext]` of the body is an explicit parameter `inst0` of the
-definitions, as `@[fsym_inv]` wants them). At a call `callC (f as)`, `callM` or `callMC` of a
-function with a given contract it reads the contract (`readContract`, in order, the first that
-fits):
+The family (`Air2Lean/InvGenConsume.lean`) takes two rules, told apart by their type:
 
-* The call fixes the rule's variables: one is the node's pointer (the cursor's payload), the
-  others are terms over the loop's parameters (`ctx := p0.ptr`, `vtp := p0.vtable` for the rule's
-  `⟨ctx, vtp⟩` at the loop's `p0`), found by unifying the rule's command with the call.
-* The precondition's atoms (through reducible definitions, so a node may be written by its
-  layout's name) that name the node's pointer or the value of one of its fields
-  (`up (pts (p.add k) a y)`) are **the node** (`F.loopN.node`); the others are **the frame**.
-* The postcondition must return the frame atom for atom. What it holds besides is **what the
-  call leaves of a node** (`F.loopN.done`): the fee and `I.freed p` for `destroy`, the node
-  itself for a call that only reads it.
+* **the node's assertion** `N`, a definition `params → Ptr → V → Option Ptr → FAssn`;
+* **the call's contract**, a triple of the call `f as` whose precondition is one such node next to other
+  assertions, **the frame**, and whose postcondition returns the frame and holds besides what the call
+  **leaves of the node** (`F.loopN.done`; nothing for a `free`, the fee and `I.freed p` for `destroy`).
 
-The invariant of the walk `w` with the contract is then, with `xs` the list's items:
+It knows no predicate, function or field by name. The frame is read off the contract (in the arena the
+child's state and its vtable), and so are the parts of the loop's parameters that the contract names. The
+two calls are compared argument by argument (`equate`): where the loop passes `p0.child_allocator` and the
+contract `⟨CI.cctx, CI.vtp⟩`, the invariant says that the parameter is the structure with these fields, and
+its other fields are parameters of the invariant. If the loop loads the value from a parameter's memory
+(`reset` has a pointer to its arena), the invariant owns these bytes with their labels, and says what they
+decode to. The call may be a function of the module or an indirect call; the contract of an indirect call is
+about the call through the module's table (`CVTable.dispatch`), and its frame owns the vtable. Hypotheses
+of the contract (`h : CAllocSpec …`) are binders of the step's check only; a client's walk passes the
+contract itself, as for any call.
 
-    ∃ ys zs, ⟪xs = ys.reverse ++ zs ∧ zs.length = n ∧ …⟫ ⋆
-      listSegRev (F.loopN.done …) s0.cur s.cur ys ⋆ listSeg (F.loopN.node …) s.cur none zs ⋆
-      frame ⋆ plain
+The invariant owns the nodes left. If the contract leaves nothing of a node, it says only that they are a
+suffix of the list:
 
-and the exit post `listSegRev (F.loopN.done …) s0.cur none xs.reverse ⋆ frame ⋆ plain`. Its
-parameters are the loop's, then the contract's variables that the node, the frame or a node
-passed names (`fns`, `I`, `φ`), which the plan at the loop's entry determines; a variable that only
-a node passed names is rejected (nothing at the entry determines it). The contract's other
-variables (its hypotheses, here `h : CAllocSpec …` and the `e` it names) are binders of the step's
-check only, and the check walks the call by the contract (`fsym [fun p v q => @RULE … p v q h]`).
-A client's walk passes the contract itself, as for any call.
+    F.loopN.inv … xs s0 s n = ∃ zs, ⟪zs <:+ xs ∧ zs.length = n ∧ unchanged locals ∧ facts⟫ ⋆
+      listSeg N s.it none zs ⋆ frame ⋆ plain
+
+There is no list of the nodes passed, since nothing in memory says what it was. Any bound on a sum over the
+nodes left follows from the suffix, for every measure of the item (`left_sum`,
+`ZigLean/Sep/Inv/Consumed.lean`; `NodeLayout.cap_left` is the instance for the arena's capacity), so the
+generator states no such bound and asks for none. If the contract leaves something, the nodes passed stand
+next to the others, `xs = ys.reverse ++ zs` with `listSegRev (F.loopN.done …) s0.it s.it ys`.
+
+Two properties are read off the loop:
+
+* **Exits at a node.** A path may leave the loop at a node, before the call (the node is kept) or after it.
+  The exit post is then a `match` on the exit, and the exit at a node has the node and those after it:
+  `.br77 e => ∃ z, ⟪[z] <:+ xs ∧ …⟫ ⋆ N e z none` where the path has seen that the next pointer is null,
+  `∃ z zs q, … ⋆ N e z q ⋆ listSeg N q none zs` where it has not. If every iteration that goes on has seen that the next
+  pointer is not null, a null cursor means that the list was empty; the invariant says so
+  (`s.it = none → s0.it = none`, and the same for the lengths).
+* **Accumulators.** A local that goes up by the item (widened or not) or by a constant is a fold over the
+  nodes left: `s.k.toNat + inc zs = s0.k.toNat + inc xs`. The client proves at the entry that the whole sum
+  fits (`s0.k.toNat + inc xs < 2^w`). A walk that adds to a local and also exits after the call is rejected.
 
 **Why `listSegRev`.** The nodes passed are the segment at the `done` layout *told from its end*
 (`ZigLean/Sep/Inv/ListSeg.lean`: `listSegRev N hd tl (v :: vs) = ∃ p, N p v tl ⋆ listSegRev N hd
@@ -808,27 +820,32 @@ A client's walk passes the contract itself, as for any call.
 call joins a node to `listSeg` at its end by the update `listSeg_snoc_upd`, whose arguments (the
 item `v`, the next pointer `q`) `fsym` reads from the node's atoms. What `destroy` leaves of a
 node names neither, and the update is then rejected (`tryUpd`: an argument that its precondition
-does not determine; kernel-checked in experiments on `freeAll`, 2026-11-24: with the nodes passed
-as `listSeg done s0.p s.p ys` the walk reaches the repetition and stops there, also with the item
-given). Told from its end, the node joins by the *constructor*, as the prefix of a reversal does:
-the planner's constructor fold takes the next pointer from the goal's own index and the item from
-the list's equation. So this needs neither a fold over an unknown `Nat` (the count of fees, the
-obstruction recorded for the hand-written attempt of 2026-11-07) nor the updates registry
+does not determine). Told from its end, the node joins by the *constructor*, as the prefix of a reversal
+does. So this needs neither a fold over an unknown `Nat` (the count of fees) nor the updates registry
 (P09-E5).
 
-Outside this slice, each recorded with its reason (fail closed): two calls in one iteration, a
-call before the body's last access to the node or with a store to the node, a call on another
-node or that takes a value of the body, a contract that does not return its frame, that owns
-more than one value of the node besides `next`, whose postcondition reads the result or that
-returns a value (such a call is read by the offer family, below).
+Outside the family, each recorded with its reason (fail closed): an iteration that goes on without the call
+(it keeps its node), two calls in one iteration, a call that is not at the cursor's node or that takes a
+value which neither the contract nor the parameters fix, a cursor that goes on to something else than a
+pointer loaded from its node, a store, an inner loop, a local that changes in another way than an
+accumulator, an exit that changes a local, two exits with one label that leave the list differently, and
+more than 64 paths; and of the contract: one that is not about every node, that takes something next to
+the node which changes with it, that does not return its frame, or whose postcondition reads the call's result
+(such a call is read by the offer family, below).
 
-Client: `Proofs/Lists/AllocInv.lean` (target of `scripts/invgen.py`; specification
-`Proofs/Lists/AllocNode.lean`, contract `Lists.Alloc.destroy_fields`, for every allocator that
-meets `CAllocSpec`). `Proofs/Lists/Alloc.lean`'s `freeAll_done` is a bare
-`fsym [destroy_fields …]` over the generated invariant; `freeInv`, `freeAll_step_nil`,
-`freeAll_step_cons`, `freeAll_step` and `freeAll_loop` are deleted, and `freeAll_freed` and
-`freeAll_spec` are unchanged statements (the nodes passed are the fees and `freedSeg`,
-`fees_freed_of_done`).
+Clients:
+
+* the arena's walks in all three translations (`tests/roadmap/alloc-arena/ArenaSpec{,Macos,Fixed}/WalkInv.lean`).
+  The node's assertion and the contract are proved once for every child (`AllocArena/Walk.lean`,
+  `free_node`); `ArenaSpec*/Walk.lean` states the walks' contracts, `loop19_ct` and `loop78_ct`. `Inv19`,
+  `Exit19`, `loop19_step`, `Inv78`, `Exit78` and `loop78_step` are deleted. The client reads the capacity and
+  the size of the kept node off the exit post (`NodeLayout.whole_left`);
+* `freeAll` (`Proofs/Lists/AllocInv.lean`, specification `Proofs/Lists/AllocNode.lean`, contract
+  `Lists.Alloc.destroy_fields`, for every allocator that meets `CAllocSpec`): `freeAll_done` in
+  `Proofs/Lists/Alloc.lean` is a bare `fsym [destroy_fields …]`;
+* `tests/roadmap/loop-tactics/consume` (`consume.zig`: another node and callee; a whole list, all but the
+  last node, up to a key, with a sum, and a call that clears the node and leaves it; two loops outside
+  the family; mutants of the invariants and of the translation).
 
 ### Implemented: the offer family (loops that offer the rest of a slice to a call)
 
@@ -997,6 +1014,37 @@ where `Inv66`, `Exit66`, `Lst` and the walks of its body per index (`Loop66C0`, 
 `tests/roadmap/loop-tactics/sweep` (`sweep.zig`: four cells with one call
 each, three cells with two calls each, three lists with an inner loop each, three cells with limits handled in
 three ways with a result that falls; three loops outside the family; mutants of the invariants and of the translation).
+
+### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
+
+A loop of the family is `while (true)` around an attempt that returns when it succeeds and goes round
+again when it does not. Each iteration starts from the state that the function starts from, and each exit
+is the function's return. So the invariant and the exit post come from **the function's statement**: a
+definition `params → Prop` that says a triple about the function (`--contract`; the generator does not need
+its proof). The family (`Air2Lean/InvGenRetry.lean`) names no function, allocator or local:
+
+* the invariant is the statement's precondition. The generator opens it one definition at a time, by `fsym`'s own
+  step (`Zig.Auto.unfold1`, so an `@[fsym_atom]` stays closed), until every local that the function loads before the
+  loop equals an existential of its type. Which one is tried, not guessed from a name;
+* a local that the loop assigns and that starts with a constant or a parameter keeps that value if the walk
+  proves it (else the fact is left out and named in `pruned`), and one that the loop does not assign keeps its value from
+  the entry;
+* a variable of the statement that only the precondition names, such as the old link of a node that every
+  attempt writes, is an existential;
+* the exit post is the statement's postcondition at the value returned.
+
+The check is the walk of the whole function against the statement. For a member of a recursive group (the arena's
+`alloc`, whose child can be another arena) the generator does not have the contracts that the calls in the body
+need. It then walks the entry and the return with the loop's triple as a hypothesis, and the record says so
+(`unwalked`): the step is proved in the module, and an invariant that is not inductive fails there.
+
+Outside the family, each with its reason: a function whose loop does not start from the statement's state,
+a loop whose iterations change what the postcondition names, a statement of total correctness (a loop that
+tries again has no measure), a loop reached with arguments that the parameters do not determine.
+
+Clients: the arena's `alloc` (`ArenaSpecFixed/SearchInv.lean`, statement `AllocStmt` in `SearchSpec.lean`), where
+`Inv31` is deleted; and `tests/roadmap/loop-tactics/retry` (`retry.zig`: a counter with a limit, a push whose weak
+exchange may fail every time, a loop outside the family; mutants of the invariants).
 
 ### Implemented: the credit mode (a second invariant per loop body)
 
@@ -1291,6 +1339,8 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 | `tests/roadmap/loop-tactics/offer` (`OfferSpec.lean`, `Proof.lean`, 7 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/keep` (`KeepSpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/sweep` (`SweepSpec.lean`, `Proof.lean`, 16 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/retry` (`RetrySpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/consume` (`ConsumeSpec.lean`, `Proof.lean`, 10 mutants) | Zig 0.17.1 | 0.16.0 |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout` |
 
 The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other
@@ -1351,7 +1401,7 @@ What the slices do not have yet (next slices, sizes S < M < L):
 |---|---|---|
 | S2b | **Done** (2026-11-25): each loop's entry in the record names its function and that function's semantic fingerprint, and `scripts/invgen.py check` names the functions that changed (above) | S |
 | S2c′ | **Done** (2026-11-25): array items, counter-dependent sums and inner counted loops ("Implemented: array items, counter-dependent sums, inner loops"). Still outside: a counter-dependent increment in a loop that counts down, an inner loop whose increments are not constants, loops nested three deep | M |
-| S2d | the list-walk family on the library list family (layer 1, measure the ghost list's length): `revInv`, `sumInv` (`Proofs/Lists/Linked.lean`), `freeInv` (`Proofs/Lists/Alloc.lean`), `loop-tactics/Queue.lean` unchanged on top. Not covered yet (checked 2026-11-06 by running `air2lean-invgen Proofs.Lists.Gen Lists`): `reverse.loop6` and `sum.loop6` give "an unsupported term: i8.isSome", and `freeAll.loop5` gives "an unsupported term: i7.isSome". The loop test is on an optional node pointer (`?*Node`), not on a counter. The engine side is done (ledger #list-walk-step, `docs/proof-automation.md`): `fsym` splits the ghost list at the cursor's test, folds the node back constructor by constructor at a repetition (a node at a segment's end by the caller's update `lseg_snoc_upd`), and applies an `@[fsym_inv]` invariant with a ghost measure (`B.inv … s n`, the nodes left, which the locals do not determine; `loop_ghost_ex`). `Proofs/Lists/Linked.lean`'s `reverse` and `sum` are bare `fsym` walks; their step and loop lemmas are deleted. **Generator done (PR #725)**: `air2lean-invgen` reads `Option.isSome`/`some`/`Zig.optPayload` on an optional-pointer cursor and the loads and stores of a node's fields (`Zig.ptrProject` offsets), recognizes a list walk (a visit, or a reversal that points each node back to a prefix local; accumulators that add the item or a constant), and emits the invariant, with a ghost measure, over the library list family `listSeg` (`ZigLean/Sep/Inv/ListSeg.lean`, the S3 list family) at the node layout read off the body (`F.loopN.node`: `next`, the item field if read, the rest as a parameter); the facts are Houdini candidates, the step's walk with the exit post decides. `Proofs/Lists/OpenInv.lean` (target of `scripts/invgen.py`) replaces the hand invariants of `Linked.lean`, whose `node`/`lseg`/`list` are the family's instance; `reverse` is proved for every node with a `next` field. **`freeAll.loop5` done** (2026-11-24, "a list walk with a call" above): the generator reads `CM` bodies and the contract of the call (`--spec`/`--contract`), and states the nodes passed over `listSegRev` at what the contract leaves of a node, so no fold over an unknown `Nat` is needed; `Proofs/Lists/AllocInv.lean` replaces `freeInv` and the hand step and loop lemmas of `Proofs/Lists/Alloc.lean`. **Exact step counts done** (2026-11-24, "the credit mode" above): `sum_exact` and `freeAll_exact` walk their loops from generated credit-mode invariants, the second registration of the body | L |
+| S2d | the list-walk family on the library list family (layer 1, measure the ghost list's length): `revInv`, `sumInv` (`Proofs/Lists/Linked.lean`), `freeInv` (`Proofs/Lists/Alloc.lean`), `loop-tactics/Queue.lean` unchanged on top. Not covered yet (checked 2026-11-06 by running `air2lean-invgen Proofs.Lists.Gen Lists`): `reverse.loop6` and `sum.loop6` give "an unsupported term: i8.isSome", and `freeAll.loop5` gives "an unsupported term: i7.isSome". The loop test is on an optional node pointer (`?*Node`), not on a counter. The engine side is done (ledger #list-walk-step, `docs/proof-automation.md`): `fsym` splits the ghost list at the cursor's test, folds the node back constructor by constructor at a repetition (a node at a segment's end by the caller's update `lseg_snoc_upd`), and applies an `@[fsym_inv]` invariant with a ghost measure (`B.inv … s n`, the nodes left, which the locals do not determine; `loop_ghost_ex`). `Proofs/Lists/Linked.lean`'s `reverse` and `sum` are bare `fsym` walks; their step and loop lemmas are deleted. **Generator done (PR #725)**: `air2lean-invgen` reads `Option.isSome`/`some`/`Zig.optPayload` on an optional-pointer cursor and the loads and stores of a node's fields (`Zig.ptrProject` offsets), recognizes a list walk (a visit, or a reversal that points each node back to a prefix local; accumulators that add the item or a constant), and emits the invariant, with a ghost measure, over the library list family `listSeg` (`ZigLean/Sep/Inv/ListSeg.lean`, the S3 list family) at the node layout read off the body (`F.loopN.node`: `next`, the item field if read, the rest as a parameter); the facts are Houdini candidates, the step's walk with the exit post decides. `Proofs/Lists/OpenInv.lean` (target of `scripts/invgen.py`) replaces the hand invariants of `Linked.lean`, whose `node`/`lseg`/`list` are the family's instance; `reverse` is proved for every node with a `next` field. **`freeAll.loop5` done** (2026-11-24; "the consuming walk" above): the generator reads `CM` bodies and the contract of the call (`--spec`/`--contract`), and states the nodes passed over `listSegRev` at what the contract leaves of a node, so no fold over an unknown `Nat` is needed; `Proofs/Lists/AllocInv.lean` replaces `freeInv` and the hand step and loop lemmas of `Proofs/Lists/Alloc.lean`. **Exact step counts done** (2026-11-24, "the credit mode" above): `sum_exact` and `freeAll_exact` walk their loops from generated credit-mode invariants, the second registration of the body | L |
 | S2e | loops over array contents. First increment (`claude/p09-invgen`): the **item-move family**, a counted loop that copies item `x` of one array to item `x - d` (constant `d`), over the library closed form `Zig.arrMove` (ZigLean/Sep/Inv/ArrMove.lean, with its step and exit updates `arrMove_upd`/`arrMove_exit_upd`), the array reached through a slice field of a read-only header struct (the first struct atom of S3 in the generator: the header owned as one `pts q a (h : T)` at the translated type, its fields read off the AIR sidecar's canonical types, `air2lean-invgen --headers`), and index-check paths that the invariant's bound facts close. Built: library and generator; the generated invariant's step and exit walk close. Blocked: the client's walk does not plan the invariant at the loop's entry (engine-ledger row `p09-closed-form-entry`), so `Shift_pop.loop22` of `tests/roadmap/queue-adt` keeps its hand loop until that row closes (then `popInv`, `popPost`, `pop_step`, `pop_loop_exact`, `moved_upd`, `moved_exit_upd` are deleted). Later: `Proofs/Slices/Reverse.lean`'s `Slices.Reverse.inv` (quantified item facts from a permutation template) | L |
 
 S3 to S6 follow the staging table above.
@@ -1405,8 +1455,8 @@ same layout. `AllocArena/Code.lean` holds the contracts once; `free`, `resize`, 
 the translated `allocator`, for every child, and `AllocArena/Admission.lean` its `FAdmit` companion.
 `FAllocSpec` as one record is false for the stock arena whatever its invariant
 (`ArenaObstruction.not_fallocSpec_arena`: `free` after a failed `alloc`), so the statements are its
-`free`, `resize` and `remap` fields. Still by hand: the loop invariants of `ArenaSpec/Retain.lean` and
-`count_loop`, whose loops the generator does not read (each with its reason in `Inv.lean`'s record).
+`free`, `resize` and `remap` fields. Still by hand: the loop invariant of
+`count_loop`, whose loop the generator does not read (its reason is in `Inv.lean`'s record).
 
 ### Engine ledger rows
 

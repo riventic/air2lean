@@ -72,9 +72,11 @@ translation owns a block only where its code differs (the patched arena's `free`
 vtable ids of its `tables`).
 
 **Modules.** The proofs are split so that the heavy walks build in parallel: `free`, `resize` and
-`remap` in `ArenaSpec/Entries.lean`; the child's `tables`, `deinit`'s inner loop (`loop19`), `loop78`
-in `ArenaSpec/Retain.lean`; `loop66` in `ArenaSpec/Loop66.lean`. The invariants of the two outer loops are
-generated: `deinit`'s (`loop9`) from `loop19_ct` (`ArenaSpec/HeadsInv.lean`), `reset`'s (`loop66`) from what
+`remap` in `ArenaSpec/Entries.lean`; the child's `tables` and the contract of a node's `free` in
+`ArenaSpec/Tables.lean`; the walks that give a list's nodes back (`loop19`, `loop78`) in
+`ArenaSpec/Walk.lean`; `loop66` in `ArenaSpec/Loop66.lean`. `air2lean-invgen` makes the loops'
+invariants: those of the two walks from the contract of a node's `free` (`ArenaSpec/WalkInv.lean`),
+`deinit`'s outer loop's (`loop9`) from `loop19_ct` (`ArenaSpec/HeadsInv.lean`), `loop66`'s from what
 becomes of a list (`Core.retained`, `ArenaSpec/RetainInv.lean`). This module imports them and holds the rest.
 -/
 

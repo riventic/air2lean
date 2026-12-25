@@ -96,7 +96,7 @@ theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVe
 /-- **`freeAll` hands every node of the list to `destroy`**: what is left of the list is what
 `destroy`'s contract (`destroy_fields`) leaves of each node (the segment of them told from its
 end, `listSegRev`). The loop is walked by `fsym` from its generated invariant
-(`Proofs/Lists/AllocInv.lean`, `air2lean-invgen`'s list walk with a call, read off that
+(`Proofs/Lists/AllocInv.lean`, `air2lean-invgen`'s consuming walk, read off that
 contract): no step or loop lemma. -/
 theorem freeAll_done (hd : Option Ptr) (xs : List (BitVec 32))
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
@@ -244,7 +244,7 @@ theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVe
 /-- **`freeAll` hands every node of the list to `destroy`**: what is left of the list is what
 `destroy`'s contract (`destroy_fields`) leaves of each node (the segment of them told from its
 end, `listSegRev`). The loop is walked by `fsym` from its generated invariant
-(`Proofs/Lists/AllocInv.lean`, `air2lean-invgen`'s list walk with a call, read off that
+(`Proofs/Lists/AllocInv.lean`, `air2lean-invgen`'s consuming walk, read off that
 contract): no step or loop lemma. -/
 theorem freeAll_done (hd : Option Ptr) (xs : List (BitVec 32))
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
@@ -392,7 +392,7 @@ theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVe
 /-- **`freeAll` hands every node of the list to `destroy`**: what is left of the list is what
 `destroy`'s contract (`destroy_fields`) leaves of each node (the segment of them told from its
 end, `listSegRev`). The loop is walked by `fsym` from its generated invariant
-(`Proofs/Lists/AllocInv.lean`, `air2lean-invgen`'s list walk with a call, read off that
+(`Proofs/Lists/AllocInv.lean`, `air2lean-invgen`'s consuming walk, read off that
 contract): no step or loop lemma. -/
 theorem freeAll_done (hd : Option Ptr) (xs : List (BitVec 32))
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
@@ -540,7 +540,7 @@ theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVe
 /-- **`freeAll` hands every node of the list to `destroy`**: what is left of the list is what
 `destroy`'s contract (`destroy_fields`) leaves of each node (the segment of them told from its
 end, `listSegRev`). The loop is walked by `fsym` from its generated invariant
-(`Proofs/Lists/AllocInv.lean`, `air2lean-invgen`'s list walk with a call, read off that
+(`Proofs/Lists/AllocInv.lean`, `air2lean-invgen`'s consuming walk, read off that
 contract): no step or loop lemma. -/
 theorem freeAll_done (hd : Option Ptr) (xs : List (BitVec 32))
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
