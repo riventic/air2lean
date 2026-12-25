@@ -1134,16 +1134,15 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
     if regs.contains a == sh.escaping.contains a then
       throw s!"inst {a}: a local that the translator and the semantics place differently"
   let top := f.body
-  let escTop := top.filterMap fun i => if sh.escaping.contains i.id then some i.id else none
-  unless escTop == sh.escaping do
-    throw "an escaping local inside a nested body or out of the translator's order"
-  -- The translator allocates every escaping local at entry: nothing before the last one may
-  -- touch memory.
-  if let some j := escTop.back? >>= fun e => top.findIdx? (·.id == e) then
-    unless (top.extract 0 j).all (fun i => i.op matches .arg _ | .line _ | .dbg .. | .alloc) do
-      throw "an escaping local allocated after an instruction with effects"
+  unless (Sem.slotsOf f).map (·.1) == sh.escaping.toList do
+    throw "escaping locals out of the translator's order"
   -- The first top-level instruction that contains a loop.
   let firstLoop := top.findIdx? fun i => (allInsts #[i]).any (·.op matches .loop _)
+  -- A loop's lemmas read the escaping locals' addresses from the environment of the loop, and a state
+  -- after a loop does not name them: their `alloc`s come before it.
+  if let some l := firstLoop then
+    let before := (top.extract 0 l).map (·.id)
+    unless sh.escaping.all before.contains do throw "an escaping local allocated in or after a loop"
   -- A register starts undefined; the translator's field starts at its default.
   for a in regs do
     let some j := top.findIdx? (·.id == a) | throw s!"inst {a}: a register local inside a nested body"
@@ -1720,7 +1719,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     else if rm.conc.isSome then "(fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) " else "(fun _ _ => StateT.lift stuck) "
   let exitBinder := if rm.viewCalls then callBinder else ""
   let exitArg := if rm.viewCalls then callArg else ""
-  let ctx := s!"⟨program, {air}, args, {oracle}, {rm.view}⟩"
+  let ctx := s!"⟨program, {air}, args, {oracle}, {rm.view}, slots⟩"
   -- The view items `a<i>` of every viewed parameter, and the slice `p<i>` with its size `h<i>` (and
   -- its read `r<i>`) of those a loop captures (a loop's lemmas are stated for these names).
   let viewsOf (caps : Array (InstId × String)) := rm.views.filter fun v => caps.any (·.1 == v.arg)
@@ -1740,7 +1739,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let cellScalar := loopCellScalar f tys blank
   -- The frame of a generated state `t`: `st` with every register's cell, written in increasing
   -- id order (`Frame.setCell_comm`'s normal form). The escaping locals' pointers are in the
-  -- environment, and a loop does not change the frame's blocks.
+  -- environment (`localsReason`).
   let frameOf := loopFrame sh regs cellScalar
   -- The generated state of a frame and an environment.
   let stateOf := loopState sh regs cellScalar L
@@ -1813,17 +1812,17 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       else if rm.mem then s!"((fun r => ({enc} r.1, {F "st" "r.2"})) <$> ({app xs}).run s).run m"
       else s!"(fun r => (({enc} r.1, {F "st" "r.2"}), m)) <$> ({app xs}).run s"
     out := out ++ #[
-      s!"theorem {d}_loop{n}_body {callBinder}{vb}(args : List Value) (env : Env) (st : Frame) {xBinders}",
+      s!"theorem {d}_loop{n}_body {callBinder}{vb}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) {xBinders}",
       s!"    {hyps (s!"x{·}")} (s : {L}){if rm.conc.isSome then "" else " (m : Zig.Mem)"} :",
       (let run := s!"(execIteration {ctx} (Array.toList {B}) env).run {F "st" "s"}"
        if rm.conc.isSome then s!"    {run} =" else s!"    ({run}).run m ="),
       s!"      {bodyRhs} := by",
       s!"  conv => rhs; rw [{gen}.loop{n}]",
       s!"  simp{stepOpt f rm.simpOpt} only [{", ".intercalate bodySet}]"] ++ close inner.toList bodySet ++ #[""]
-    let bodyArgs := s!"{callArg}{va}args env st {" ".intercalate ownXs.toList} {hNames}"
+    let bodyArgs := s!"{callArg}{va}args slots env st {" ".intercalate ownXs.toList} {hNames}"
     if rm.mem then
       out := out ++ #[
-        s!"theorem {d}_loop{n}_comm {callBinder}{vb}(args : List Value) (env : Env) (st : Frame) {xBinders}",
+        s!"theorem {d}_loop{n}_comm {callBinder}{vb}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) {xBinders}",
         s!"    {hyps (s!"x{·}")} (s : {L}) :",
         s!"    (execLoop {ctx} {n} {B} env).run {F "st" "s"} =",
         s!"      mapRes {enc} (fun s : {L} => {F "st" "s"}) <$> (Zig.loop ({app xs}) {again}).run s := by",
@@ -1834,7 +1833,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         "    (by intro e; cases e <;> rfl) s", ""]
     else
       out := out ++ #[
-        s!"theorem {d}_loop{n}_comm {callBinder}{vb}(args : List Value) (env : Env) (st : Frame) {xBinders}",
+        s!"theorem {d}_loop{n}_comm {callBinder}{vb}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) {xBinders}",
         s!"    {hyps (s!"x{·}")} (s : {L}) (m : Zig.Mem) :",
         s!"    ((execLoop {ctx} {n} {B} env).run {F "st" "s"}).run m =",
         s!"      (fun r => (mapRes {enc} (fun s : {L} => {F "st" "s"}) r, m)) <$> (Zig.loop ({app xs}) {again}).run s := by",
@@ -1847,7 +1846,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let envTerm := canon.foldl (init := "(fun _ => none)") fun acc (k, v) =>
       s!"(Env.set {acc} {k} {tys[k]?.getD 0} {v})"
     let byEnv := " ".intercalate (List.replicate (caps.size + cells.size) "(by simp [env, Env.set])")
-    let commArgs := s!"{stuckArg}{va}[] env " ++ "{} " ++ s!"{" ".intercalate ownXs.toList} {byEnv} s"
+    let commArgs := s!"{stuckArg}{va}[] [] env " ++ "{} " ++ s!"{" ".intercalate ownXs.toList} {byEnv} s"
     let hrTy := if rm.mem then s!"(r : ({E} × {L}) × Zig.Mem)\n    (hr : (((Zig.loop ({app xs}) {again}).run s).run m).run = some (.ok r))"
       else s!"(r : {E} × {L})\n    (hr : ((Zig.loop ({app xs}) {again}).run s).run = some (.ok r))"
     let rr := if rm.mem then "r.1.1" else "r.1"
@@ -1893,13 +1892,13 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let hst := regs.toList.map fun a =>
         s!"(hc{a} : st.cells {a} = some {(cellScalar a).enc ((cellScalar a).decT s!"(st.cell {a})")})"
     let eqs := regs.toList.map fun a => s!"Frame.setCell_eq _ _ _ hc{a}"
-    let useArgs := s!"{callArg}{useViewArgs}args env st {" ".intercalate ownDecs.toList} {hNames} {stateOf "st"}"
+    let useArgs := s!"{callArg}{useViewArgs}args slots env st {" ".intercalate ownDecs.toList} {hNames} {stateOf "st"}"
     let rhs := if rm.mem then
         s!"      mapRes {enc} (fun s : {L} => {F "st" "s"}) <$>\n        (Zig.loop ({app decs}) {again}).run {stateOf "st"} := by"
       else
         s!"      StateT.lift (mapRes {enc} (fun s : {L} => {F "st" "s"}) <$>\n        (Zig.loop ({app decs}) {again}).run {stateOf "st"}) := by"
     out := out ++ #[
-      s!"theorem {d}_loop{n} {callBinder}{useBinders}(args : List Value) (env : Env) (st : Frame) (B : Array Inst)",
+      s!"theorem {d}_loop{n} {callBinder}{useBinders}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)",
       s!"    (hB : B = {B})",
       s!"    {useHyps}{sizeHyps}",
       s!"    {" ".intercalate hst} :",
@@ -2022,7 +2021,7 @@ private def CompleteDecl.view (decl : CompleteDecl) (d : String) : String :=
 private def CompleteDecl.memory (decl : CompleteDecl) : String := if decl.mode.viewed then "m₀" else "m"
 
 private def CompleteDecl.context (decl : CompleteDecl) (air d : String) : String :=
-  s!"⟨program, {air}, args, {decl.mode.oracle}, {decl.view d}⟩"
+  s!"⟨program, {air}, args, {decl.mode.oracle}, {decl.view d}, slots⟩"
 
 /-- The value of the loop's captured instruction `id`, the parameter `i`. -/
 private def CompleteDecl.captureValue (decl : CompleteDecl) (i : Nat) (id : InstId) : String :=
@@ -2084,13 +2083,13 @@ private def CompleteDecl.extraBinders (decl : CompleteDecl) (ns : String) : Stri
   " ".intercalate <| (decl.viewBinders.toList.map fun (name, type) => s!"({name} : {type})") ++
     (match decl.loop with
       | none => []
-      | some _ => [s!"(args : List Value) (env : Env) (st : Frame) {decl.loopHyps} " ++
+      | some _ => [s!"(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) {decl.loopHyps} " ++
           s!"(s : {ns}.{decl.shape.localsName})"]) ++
     if decl.mode.viewed then [] else ["(m : Zig.Mem)"]
 
 private def CompleteDecl.extraNameArray (decl : CompleteDecl) : Array String :=
   decl.viewBinders.map (·.1) ++
-    (if decl.loop.isSome then #["args", "env", "st"] ++ decl.loopHypNameArray ++ #["s"] else #[]) ++
+    (if decl.loop.isSome then #["args", "slots", "env", "st"] ++ decl.loopHypNameArray ++ #["s"] else #[]) ++
     if decl.mode.viewed then #[] else #["m"]
 
 private def CompleteDecl.extraNames (decl : CompleteDecl) : String :=
@@ -2274,7 +2273,7 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
   let use := s!"lu_{decl.stem}"
   let runtimeArgs := " ".intercalate decl.values.toList
   let viewArgs := String.join (decl.viewBinders.toList.map fun (name, _) => name ++ " ")
-  let iterationArgs := s!"{runtimeArgs} {viewArgs}args env st {decl.loopHypNames} s{memArg}"
+  let iterationArgs := s!"{runtimeArgs} {viewArgs}args slots env st {decl.loopHypNames} s{memArg}"
   let mut lines := #[
     s!"    have {comm} : ∀ {decl.binders} {decl.extraBinders ns}, Lean.Order.PartialOrder.rel ({loopLeft}) {loopRight} := by",
     s!"      intro {decl.intros}",
@@ -2304,7 +2303,7 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
     s!"        Exit.again {n} ({enc} {result}) = false ∧ exitOk {bs} {ls} ({enc} {result}) = true := by",
     s!"      let env : Env := {envTerm}",
     s!"      exact {if mem then "ok_transfer_le" else "ok_transfer_pure_le"} (F := fun s : {L} => {frame "({} : Frame)" "s"})",
-    s!"        ({comm} {runtimeArgs} {canonViews}[] env " ++ "{} " ++
+    s!"        ({comm} {runtimeArgs} {canonViews}[] [] env " ++ "{} " ++
       s!"{byEnv} s{if mem then " m" else if decl.mode.viewed then "" else " default"})",
     s!"        (execLoop_ok _ {n} _ env {bs} {ls} (by simp [wfBody, wfInst, wfCases])) r hr"]
   -- A captured slice is `p<k>` with its items, any other value is read from the environment.
@@ -2322,7 +2321,7 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
   let native := s!"Zig.loop ({head} {" ".intercalate decoded.toList}) {again}"
   let left := decl.encodeResult s!"({native}).run {state "st"}" d
   lines := lines ++ #[
-    s!"    have {use} {itemBinders}{allViews}(args : List Value) (env : Env) (st : Frame) (B : Array Inst) (hB : B = {B})",
+    s!"    have {use} {itemBinders}{allViews}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = {B})",
     s!"        {" ".intercalate (captureHyps ++ cellHyps)}{memBinder} :",
     s!"        Lean.Order.PartialOrder.rel ({left}) (((execLoop {ctx} {n} B env).run st).run {memory}) := by",
     "      subst hB",
@@ -2330,7 +2329,7 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
     "        dsimp only"] ++
       (if eqs.isEmpty then #["        rfl"] else #[s!"        rw [{", ".intercalate eqs}]"]) ++ #[
     "      conv => rhs; rw [← e]",
-    s!"      exact {comm} {" ".intercalate decoded.toList} {viewArgs}args env st {decl.loopHypNames} {state "st"}{memArg}"]
+    s!"      exact {comm} {" ".intercalate decoded.toList} {viewArgs}args slots env st {decl.loopHypNames} {state "st"}{memArg}"]
   pure lines
 
 /-- What the completeness proofs of a certificate share. -/
@@ -2419,7 +2418,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
       let views := String.join ((helper.captured.toList.map fun _ => "_ ") ++ [slices] ++
         helper.uncaptured.toList.map fun _ => "_ ")
       out := out.push <|
-        bindPrefix s!"(lu_{helper.stem} {views}_ _ _ _ rfl {proofs}{memArg})" "_"
+        bindPrefix s!"(lu_{helper.stem} {views}_ _ _ _ _ rfl {proofs}{memArg})" "_"
           s!"(fun r hr => lx_{helper.stem} {args} {slices}_{if mem then " _" else ""} r hr)" ++
         s!"         rintro {if mem then "⟨⟨e, s⟩, m⟩" else "⟨e, s⟩"} ⟨ha, hk⟩\n" ++
         s!"         cases e <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, Exit.again, exitOk] at ha hk ⊢)"

@@ -1201,7 +1201,10 @@ declaration that takes hypotheses from section variables is refused.
   `alloc`'s alignment, or debug information; every use of such a cast the pointer of a
   `load`, or debug information) is that value, not a memory block (`Value.ref`). This is faithful
   because such a local's address is unobservable, and theorems hold for every placement `σ`
-  (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. An AIR certificate (`Proofs/<Ex>/AirCert.lean`)
+  (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. Every other
+  `alloc` has one stack block for the whole call: the function allocates its blocks at entry, in the
+  order of the `alloc`s in the body (nested bodies included; `Sem.slotsOf`), and frees them at its
+  `ret`, as native code reserves a frame in one step. An AIR certificate (`Proofs/<Ex>/AirCert.lean`)
   relates the generated definition to this meaning, so `Check.lean` and `Emit.lean` are not
   trusted for a certified function; it does not relate the meaning to Zig, the exporter or
   canonicalization (TRU-02). The plan to shrink this premise (raw-AIR certificates, executable
