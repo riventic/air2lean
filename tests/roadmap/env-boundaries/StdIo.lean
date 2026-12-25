@@ -83,7 +83,7 @@ theorem Wrote.step {H0 H : Host} {errs : List IoError} {h : Handle} {buf : List 
     simp only [List.mem_singleton] at hev
     exact ⟨_, hev⟩
   · rw [written_append, hwr, hj, List.take_add]
-    simp [written, offered, hp, List.take_take, Nat.min_eq_left hn]
+    simp [written, Env.offered, hp, List.take_take, Nat.min_eq_left hn]
 
 /-- A write that failed with `e`. -/
 theorem Wrote.fail {H0 H : Host} {errs : List IoError} {h : Handle} {out b : List UInt8}
