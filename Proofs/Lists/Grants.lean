@@ -39,11 +39,11 @@ variable {T : Type} [Enc T] [Enc.IsRecord T] {I : FAllocInv} {φ : Frac} {k : Na
 
 /-- A contract of every grant of a `T` at `p` is one of the fields of a `T` at `p` and the rest of
 its grant (`EUpd.grantedAs_of_fields`): `destroy` of a node from `destroy` of a grant. -/
-theorem destroy_of_grant (hT : Enc.IsRecord.Fits T k) (hG : Enc.IsRecord.Gap T) {Tgt α : Type}
+theorem destroy_of_grant (hT : Enc.IsRecord.Fits T k) {Tgt α : Type}
     {c : ConcM Tgt α} {Q : α → FAssn} {p : Ptr} {t : T} {R : FAssn}
     (h : ∀ bs : Array Byte, bs.size = Enc.size T → CTriple (I.own ⋆ (I.granted p k φ bs ⋆ R)) c Q) :
     CTriple (I.own ⋆ ((ptsFields p t ⋆ I.fieldsRest T k φ p) ⋆ R)) c Q := by
-  refine CTriple.eupd (EUpd.frameL (EUpd.frame (EUpd.grantedAs_of_fields hT hG)))
+  refine CTriple.eupd (EUpd.frameL (EUpd.frame (EUpd.grantedAs_of_fields hT)))
     (CTriple.pre (P := FAssn.ex fun bs : Array Byte => ⟪bs.size = Enc.size T⟫ ⋆
       (I.own ⋆ (I.granted p k φ bs ⋆ R)))
       (CTriple.ex fun bs => CTriple.lift fun hbs => h bs hbs) fun _ h => ?_)
@@ -77,17 +77,16 @@ def pushedOr (N : Ptr → FAssn) (I : FAllocInv) (φ : Frac) : Except ErrName Pt
 abbrev pushRoom : Nat := stackCharge 32 8
 
 /-- A program that returns the grant of a struct value returns its fields and the rest of the grant
-(`FAllocInv.fields_of_grantedAs`): `push_room` from `push_grant`. -/
+(`EUpd.fields_of_grantedAs`): `push_room` from `push_grant`. -/
 theorem push_of_grant {T : Type} [Enc T] [Enc.IsRecord T] {k : Nat} (hT : Enc.IsRecord.Fits T k)
     {Tgt : Type} {c : ConcM Tgt (Except ErrName Ptr)} {P S : FAssn} {I : FAllocInv} {φ : Frac} {t : T}
     {R : FAssn} (h : CTriple P c (fun r => I.own ⋆ (pushedOr (I.grantedAs · k φ t) I φ r ⋆ R) ⋆ S)) :
     CTriple P c (fun r => I.own ⋆
       (pushedOr (fun p => ptsFields p t ⋆ I.fieldsRest T k φ p) I φ r ⋆ R) ⋆ S) :=
-  h.post fun r _ hr => by
+  h.eupd_post fun r => by
     cases r with
-    | ok p => exact sep_mono_right (fun _ h => sep_mono_left (fun _ h =>
-        sep_mono_left (fun _ h => FAllocInv.fields_of_grantedAs hT h) h) h) hr
-    | error _ => exact hr
+    | ok p => exact EUpd.frameL (EUpd.frame (EUpd.frame (EUpd.fields_of_grantedAs hT)))
+    | error _ => exact EUpd.of_imp fun _ h => h
 
 /-- A statement of the shape of `push`'s with room is the plain mode's. -/
 theorem plain_of_room {Tgt α : Type} {c : ConcM Tgt α} {I P : FAssn} {Q : α → FAssn} {k : Nat}

@@ -79,7 +79,7 @@ theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
     CTriple (I.own ⋆ (node I φ p v q ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_of_grant node_fits (by decide) fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
+  destroy_of_grant node_fits fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
 -- END case instances
 
 end Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc
@@ -143,7 +143,7 @@ theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
     CTriple (I.own ⋆ (node I φ p v q ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_of_grant node_fits (by decide) fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
+  destroy_of_grant node_fits fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
 -- END case instances
 
 end Lists.OpenContracts.V0_16_0.H_6c696e7578.Alloc
@@ -207,7 +207,7 @@ theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
     CTriple (I.own ⋆ (node I φ p v q ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_of_grant node_fits (by decide) fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
+  destroy_of_grant node_fits fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
 -- END case instances
 
 end Lists.OpenContracts.V0_17_1.H_6c696e7578.Alloc
@@ -271,7 +271,7 @@ theorem destroy_fields (p : Ptr) (v : BitVec 32) (q : Option Ptr)
     CTriple (I.own ⋆ (node I φ p v q ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
-  destroy_of_grant node_fits (by decide) fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
+  destroy_of_grant node_fits fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
 -- END case instances
 
 end Lists.OpenContracts.V0_14_1.H_6c696e7578.Alloc

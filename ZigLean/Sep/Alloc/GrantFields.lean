@@ -13,15 +13,18 @@ structs inside it:
 
 * `FAllocInv.grantedAs I p k φ v`: a grant whose bytes hold the fields of the value `v : T`;
 * `ptsFields p v ⋆ I.fieldsRest T k φ p`: the same grant as the struct's fields, each at the offset
-  that the translation gives (`ptsFields`), and the rest of the grant: the bytes of no field, the
-  allocator's token, and the grant's extent share and claim.
+  that the translation gives (`ptsFields`), and the rest of the grant: what is known of its block,
+  the bytes of no field, the allocator's token, and the grant's extent share and claim.
 
-`FAllocInv.fields_of_grantedAs` and `EUpd.grantedAs_of_fields` convert between them. What an instance
+`EUpd.fields_of_grantedAs` and `EUpd.grantedAs_of_fields` convert between them. What an instance
 gives is `Enc.IsRecord.Fits T k`, facts on its offsets that `decide` closes: the fields lie in the
-struct without overlap, and each is aligned in a grant at alignment `2 ^ k`. The way back needs one
-more, `Enc.IsRecord.Gap T`: some byte is no field's. A field's `pts` hides its cells' labels (block
-address, size, kind), and they are read off the memory from the grant's other bytes. So a struct
-without padding goes from its grant to its fields, but not back (fail closed).
+struct without overlap, and each is aligned in a grant at alignment `2 ^ k`.
+
+A field's `pts` hides its cells' labels (block address, size, kind), which the token names. The rest
+keeps them as knowledge of the block (`blockLabels`: `known` and `knownKind`; the size is a label
+that `EUpd.relabel` changes), so the way back holds for every layout, without padding too. Without
+that knowledge it does not (`tests/roadmap/sep-full/GrantLabelsCX.lean`). The knowledge is a step in
+the memory, so both ways are updates (`EUpd`).
 -/
 
 namespace Zig
@@ -122,82 +125,108 @@ theorem bytesOn_split (hP : ∀ i, P i = (Q i || R i)) (hd : ∀ i, Q i = true �
     · have h2 (x : Prop) : ¬ (l.1 = b ∧ p.off.toNat ≤ l.2 ∧ x) := fun h => h1 ⟨h.1, h.2.1⟩
       rw [ite_eq_right (h2 _), ite_eq_right (h2 _), ite_eq_right (h2 _)]; rfl
 
-theorem bytesOn_join (hP : ∀ i, P i = (Q i || R i))
-    (hc : (bytesOn p A S K f Q ∗ bytesOn p A S K f R) h) : bytesOn p A S K f P h := by
+/-- Two sets of cells with the same labels are one, with the bytes of each. -/
+theorem bytesOn_join (hc : (bytesOn p A S K f Q ∗ bytesOn p A S K g R) h) :
+    bytesOn p A S K (fun i => if Q i then f i else g i) (fun i => Q i || R i) h := by
   obtain ⟨h₁, h₂, -, rfl, ⟨b, hb, h0, hl⟩, ⟨b', hb', -, hl'⟩⟩ := hc
   rw [hb] at hb'; cases hb'
   refine ⟨b, hb, h0, fun l => ?_⟩
   show Option.or _ _ = _
-  rw [hl, hl', hP]
+  rw [hl, hl']
   by_cases h1 : l.1 = b ∧ p.off.toNat ≤ l.2
-  · generalize Q (l.2 - p.off.toNat) = x, R (l.2 - p.off.toNat) = y
-    cases x <;> cases y <;> simp [h1]
+  · cases hq : Q (l.2 - p.off.toNat) <;> cases hr : R (l.2 - p.off.toNat) <;> simp [h1, hq, hr]
   · have h2 (x : Prop) : ¬ (l.1 = b ∧ p.off.toNat ≤ l.2 ∧ x) := fun h => h1 ⟨h.1, h.2.1⟩
     rw [ite_eq_right (h2 _), ite_eq_right (h2 _), ite_eq_right (h2 _)]; rfl
 
-/-- A cell of `bytesOn` is owned, with its labels (`Owns.region`). -/
-theorem Owns.bytesOn {b : BlockId} (hb : p.block = some b) {i : Nat} (hi : P i = true) :
-    Owns b (p.off.toNat + i) A K (up (Zig.bytesOn p A S K f P)) := by
-  rintro r ⟨⟨b', hb', -, hl⟩, -⟩
-  rw [hb] at hb'; cases hb'
-  have := hl (b, p.off.toNat + i)
-  simp only [FHeap.erase] at this
-  rw [ite_eq_left (by simpa using hi)] at this
-  cases e : r.heap (b, p.off.toNat + i) with
-  | none => rw [e] at this; cases this
-  | some fc =>
-    rw [e] at this
-    simp only [Option.map_some, Option.some.injEq] at this
-    exact ⟨fc, rfl, by rw [this], by rw [this]⟩
-
-/-- **A typed value joins cells of its block**: its labels are the block's, read off the memory
-from one of the cells, and are relabelled (`EUpd.relabel`). -/
-theorem EUpd.pts_bytesOn_join {T : Type} [Enc T] {o a : Nat} {v : T}
-    (hne : ∃ i, P i = true) (hd : ∀ i, P i = true → inRanges [(o, Enc.size T)] i = false)
-    (hQ : ∀ i, Q i = (inRanges [(o, Enc.size T)] i || P i)) :
-    EUpd (up (pts (p.add o) a v) ⋆ up (bytesOn p A S K f P)) (FAssn.ex fun g : Nat → Byte =>
-      ⟪(∀ i, P i = true → g i = f i) ∧ Enc.decode (bytesFrom g o (Enc.size T)) = pure v⟫ ⋆
-        up (bytesOn p A S K g Q)) := by
-  intro m r rF hh hr hs
-  obtain ⟨r₁, r₂, hd', rfl, ⟨⟨A', S', K', bs, ha, hsz, hv, hbs, hK'⟩, hk⟩, h2⟩ := hr
-  obtain ⟨b, hb, h0, -⟩ := id h2.1
-  -- the value's bytes and the cells' own, as one function
-  let g : Nat → Byte := fun i => if inRanges [(o, Enc.size T)] i then bs[i - o]! else f i
-  have hgb : bytesFrom g o (Enc.size T) = bs := by
-    refine (bytesFrom_congr (g := fun i => bs[i - o]!) fun i h1 h2 => ?_).trans ?_
-    · exact ite_eq_left (by simp [inRanges, h1, h2])
-    · apply Array.ext
-      · simp [hsz]
-      · intro i h1 h2; simp [bytesFrom, h2]
-  have hgf : ∀ i, P i = true → g i = f i := fun i hi => ite_eq_right (by rw [hd i hi]; decide)
-  have hpb : (p.add o).block = some b := hb
-  suffices h : ∃ r₁', Holds m r₁' rF ∧ (up (bytesAt (p.add o) A S K bs) ⋆ up (bytesOn p A S K f P)) r₁' by
-    obtain ⟨r', hh', hr'⟩ := h
-    refine ⟨r', hh', g, sep_lift.mpr ⟨⟨hgf, by rw [hgb]; exact hv⟩, ?_⟩⟩
-    obtain ⟨hj, hk'⟩ := sep_up hr'
-    refine ⟨bytesOn_join hQ ?_, hk'⟩
-    obtain ⟨h₁, h₂, hd, e, hb1, hc2⟩ := hj
-    exact ⟨h₁, h₂, hd, e, (bytesAt_iff_bytesOn h0).mp (by rwa [hgb]),
-      bytesOn_congr (fun i hi => (hgf i hi).symm) (fun _ => rfl) hc2⟩
-  by_cases hz : bs.size = 0
-  · refine ⟨_, hh, r₁, r₂, hd', rfl, ⟨?_, hk⟩, h2⟩
-    obtain ⟨b', hb', h0', hl⟩ := hbs
-    refine ⟨b', hb', h0', fun l => ?_⟩
-    rw [hl, ite_eq_right (by omega), ite_eq_right (by omega)]
-  · obtain ⟨i, hi⟩ := hne
-    have hr : (up (regionIn (p.add o) A' S' K' a bs) ⋆ up (bytesOn p A S K f P)) _ :=
-      ⟨r₁, r₂, hd', rfl, ⟨⟨ha, hK', hbs⟩, hk⟩, h2⟩
-    obtain ⟨b1, e1, -, -, -, a1, k1⟩ :=
-      (Owns.within (Owns.region (i := 0) hpb (by omega)) (Within.sepL (Within.refl _))).block hh hr
-    obtain ⟨b2, e2, -, -, -, a2, k2⟩ :=
-      (Owns.within (Owns.bytesOn hb hi) (Within.sepR (Within.refl _))).block hh hr
-    rw [e1] at e2; cases e2
-    obtain rfl : A' = A := a1.symm.trans a2
-    obtain ⟨r', hh', hr'⟩ :=
-      EUpd.frame (EUpd.relabel (S' := S) (K' := K) (k2.symm.trans k1)) m _ rF hh hr hs
-    exact ⟨r', hh', sep_mono_left (fun _ h => ⟨h.1.2.2, h.2⟩) hr'⟩
-
 end Cells
+
+/-! ## The labels of a block, kept as knowledge
+
+A cell records its block's address and kind (its labels), and a typed points-to hides them. What
+names the labels of bytes that are split into typed parts (an allocator's token) keeps them as
+knowledge of the block, which owns nothing: it is duplicable, so every grant of the block has it,
+and it is true as long as the block's id is used. -/
+
+/-- The block of the `n` bytes at `p` has the address `A` and the kind `K` (up to its normal form).
+Without a byte it says nothing: no cell carries a label then. -/
+def blockLabels (p : Ptr) (n A : Nat) (K : BlockKind) : FAssn :=
+  if n = 0 then emp else FAssn.ex fun b => ⟪p.block = some b⟫ ⋆ (known b A ⋆ knownKind b K)
+
+theorem Persistent.blockLabels {p : Ptr} {n A : Nat} {K : BlockKind} :
+    Persistent (Zig.blockLabels p n A K) := by
+  unfold Zig.blockLabels
+  split
+  · exact .emp
+  · exact .ex fun _ => .sep .lift (.sep .known .knownKind)
+
+section Labels
+
+variable {p : Ptr} {n A S : Nat} {K : BlockKind}
+
+/-- What the labels say of the memory. -/
+theorem Holds.blockLabels {m : Mem} {r rF : Res} {R : FAssn} {b : BlockId} (hh : Holds m r rF)
+    (h : (Zig.blockLabels p n A K ⋆ R) r) (hn : 0 < n) (hb : p.block = some b) :
+    ∃ blk, m.blocks[b]? = some blk ∧ blk.addr = A ∧ blk.kind.norm = K.norm := by
+  rw [Zig.blockLabels, if_neg (by omega)] at h
+  obtain ⟨b', h⟩ := sep_ex.mp h
+  obtain ⟨hb', h⟩ := sep_lift.mp (sep_assoc h)
+  rw [hb] at hb'; cases hb'
+  obtain ⟨_, _, -, rfl, ⟨_, _, -, rfl, h1, h2⟩, -⟩ := h
+  obtain ⟨blk, e, ha⟩ := hh.know (.addr b A) (.inl (.inl (by rw [h1.2.1]; rfl)))
+  obtain ⟨blk', e', hk⟩ := hh.know (.kind b K.norm) (.inl (.inr (by rw [h2.2.1]; rfl)))
+  rw [e] at e'; cases e'
+  exact ⟨blk, e, ha, hk⟩
+
+/-- Owned bytes give their block's labels. -/
+theorem EUpd.blockLabels_intro {a : Nat} {bs : Array Byte} :
+    EUpd (up (regionIn p A S K a bs))
+      (Zig.blockLabels p bs.size A K ⋆ up (regionIn p A S K a bs)) := by
+  unfold Zig.blockLabels
+  split
+  · exact of_imp fun _ h => sep_comm (sep_emp.mpr h)
+  · intro m r rF hh h hs
+    obtain ⟨⟨ha, hK, hb⟩, hk⟩ := h
+    obtain ⟨b, hpb, -, -⟩ := id hb
+    obtain ⟨r', hh', h'⟩ := ((known_of_bytesAt hpb (by omega)).trans
+      (EUpd.frame (knownKind_of_bytesAt hpb (by omega)))) m r rF hh ⟨hb, hk⟩ hs
+    refine ⟨r', hh', sep_ex.mpr ⟨b, sep_assoc' (sep_lift.mpr ⟨hpb, ?_⟩)⟩⟩
+    have h' := sep_comm (sep_assoc h')
+    exact sep_mono (fun _ h => sep_comm h) (fun _ h => ⟨⟨ha, hK, h.1⟩, h.2⟩) h'
+
+/-- **A typed value of a block whose labels are known is cells with these labels**
+(`EUpd.relabel`). -/
+theorem EUpd.cells_of_pts {T : Type} [Enc T] {o a : Nat} {v : T} (h0 : 0 ≤ p.off)
+    (hn : o + Enc.size T ≤ n) :
+    EUpd (Zig.blockLabels p n A K ⋆ up (pts (p.add o) a v)) (Zig.blockLabels p n A K ⋆
+      FAssn.ex fun g : Nat → Byte => ⟪Enc.decode (bytesFrom g o (Enc.size T)) = pure v⟫ ⋆
+        up (bytesOn p A S K g (inRanges [(o, Enc.size T)]))) := by
+  intro m r rF hh hr hs
+  have hl := fun hn b hb => Holds.blockLabels (b := b) hh hr hn hb
+  obtain ⟨r₁, r₂, hd, rfl, hL, ⟨⟨A', S', K', bs, ha, hsz, hv, hbs, hK'⟩, hk⟩⟩ := hr
+  -- the value's bytes, by their offsets from `p`
+  have hgb : bytesFrom (fun i => bs[i - o]!) o (Enc.size T) = bs :=
+    Array.ext (by simp [hsz]) fun i h1 h2 => by simp [bytesFrom, h2]
+  suffices h : ∃ r', Holds m r' rF ∧
+      (Zig.blockLabels p n A K ⋆ up (bytesAt (p.add o) A S K bs)) r' by
+    obtain ⟨r', hh', hr'⟩ := h
+    exact ⟨r', hh', sep_mono_right (fun _ h => ⟨_, sep_lift.mpr ⟨by rw [hgb]; exact hv,
+      (bytesAt_iff_bytesOn h0).mp (by rw [hgb]; exact h.1), h.2⟩⟩) hr'⟩
+  obtain ⟨b, hb, h0', hc⟩ := id hbs
+  by_cases hz : bs.size = 0
+  · refine ⟨_, hh, r₁, r₂, hd, rfl, hL, ⟨b, hb, h0', fun l => ?_⟩, hk⟩
+    rw [hc, ite_eq_right (by omega), ite_eq_right (by omega)]
+  · have hr : (Zig.blockLabels p n A K ⋆ up (regionIn (p.add o) A' S' K' a bs)) _ :=
+      ⟨r₁, r₂, hd, rfl, hL, ⟨ha, hK', hbs⟩, hk⟩
+    obtain ⟨b1, e1, a1, k1⟩ := hl (by omega) b hb
+    obtain ⟨b2, e2, -, -, -, a2, k2⟩ :=
+      (Owns.within (Owns.region (i := 0) hb (by omega)) (Within.sepR (Within.refl _))).block hh hr
+    rw [e1] at e2; cases e2
+    obtain rfl : A' = A := a2.symm.trans a1
+    obtain ⟨r', hh', hr'⟩ :=
+      EUpd.frameL (EUpd.relabel (S' := S) (K' := K) (k1.symm.trans k2)) m _ rF hh hr hs
+    exact ⟨r', hh', sep_mono_right (fun _ h => ⟨h.1.2.2, h.2⟩) hr'⟩
+
+end Labels
 
 /-! ## The fields of a record in its bytes -/
 
@@ -293,33 +322,28 @@ theorem ptsAt_of_cells {f : Nat → Byte} (hK : K ≠ .constGlobal) (ha : (A + p
       (sep_assoc' h2)
     rw [ranges, inRanges_cons (off, _) ps.ranges, Bool.not_or, Bool.and_assoc]
 
-/-- **The fields back into the cells of a record** (`EUpd.pts_bytesOn_join`, field by field). -/
-theorem cells_of_ptsAt (hK : K ≠ .constGlobal) :
-    ∀ {τ : Type} {ps : Enc.Parts τ} {t : τ} {f : Nat → Byte} {P : Nat → Bool},
-      LayoutOk N ps.ranges = true → (∃ i, P i = true) →
-      (∀ i, P i = true → inRanges ps.ranges i = false) →
-      EUpd (ps.ptsAt p t ⋆ up (bytesOn p A S K f P)) (FAssn.ex fun g : Nat → Byte =>
-        ⟪ps.Gets g t⟫ ⋆ up (bytesOn p A S K g fun i => inRanges ps.ranges i || P i))
-  | _, .last off enc, t, f, P, _, hne, hd =>
-    (@EUpd.pts_bytesOn_join _ _ _ _ _ _ _ _ enc _ _ _ hne hd fun _ => rfl).trans
-      (EUpd.exAll fun g => EUpd.lift fun hg => EUpd.of_imp fun _ h => ⟨g, sep_lift.mpr ⟨hg.2, h⟩⟩)
-  | _, .cons off enc ps, t, f, P, hok, hne, hd => by
-    have hd' (i : Nat) (hi : P i = true) := hd i hi
-    simp only [ranges, inRanges_cons _ ps.ranges, Bool.or_eq_false_iff] at hd'
-    refine (EUpd.of_imp fun _ h => sep_assoc h).trans ((EUpd.frameL (cells_of_ptsAt hK
-      (layoutOk_cons hok).2.2 hne fun i hi => (hd' i hi).2)).trans ?_)
-    refine (EUpd.of_imp fun _ h => sep_ex.mpr (sep_ex.mp (sep_comm h))).trans (EUpd.ex fun g => ?_)
-    refine (EUpd.of_imp fun _ h => sep_assoc h).trans (EUpd.lift fun hg => ?_)
-    refine (EUpd.of_imp fun _ h => sep_comm h).trans ((@EUpd.pts_bytesOn_join _ _ _ _ _ _
-      (fun i => inRanges (ranges (.cons off enc ps)) i || P i) _ enc _ _ _ ?_ ?_ ?_).trans ?_)
-    · obtain ⟨i, hi⟩ := hne; exact ⟨i, by rw [hi, Bool.or_true]⟩
-    · intro i hi
-      cases hr : inRanges ps.ranges i with
-      | true => exact disjoint_ranges hok i hr
-      | false => rw [hr, Bool.false_or] at hi; exact (hd' i hi).1
-    · intro i; rw [ranges, inRanges_cons, Bool.or_assoc]
-    · refine EUpd.exAll fun g' => EUpd.lift fun hg' => EUpd.of_imp fun _ h =>
-        ⟨g', sep_lift.mpr ⟨⟨hg'.2, hg.congr fun i hi => hg'.1 i (by rw [hi]; rfl)⟩, h⟩⟩
+/-- **The fields back into the cells of a record** of a block whose labels are known
+(`EUpd.cells_of_pts`, field by field). -/
+theorem cells_of_ptsAt (h0 : 0 ≤ p.off) :
+    ∀ {τ : Type} {ps : Enc.Parts τ} {t : τ}, LayoutOk N ps.ranges = true →
+      EUpd (blockLabels p N A K ⋆ ps.ptsAt p t) (blockLabels p N A K ⋆
+        FAssn.ex fun g : Nat → Byte => ⟪ps.Gets g t⟫ ⋆ up (bytesOn p A S K g (inRanges ps.ranges)))
+  | _, .last off enc, t, hok => @EUpd.cells_of_pts _ _ _ _ _ _ enc _ _ _ h0 (layoutOk_cons hok).1
+  | _, .cons off enc ps, t, hok => by
+    refine (EUpd.of_imp fun _ h => sep_assoc' h).trans ((EUpd.frame
+      (@EUpd.cells_of_pts _ _ _ S _ _ enc _ _ _ h0 (layoutOk_cons hok).1)).trans ?_)
+    refine (EUpd.of_imp fun _ h => ac_cast h (by ac_rfl)).trans ((EUpd.frame
+      (cells_of_ptsAt h0 (layoutOk_cons hok).2.2)).trans (EUpd.of_imp fun _ h => ?_))
+    refine sep_mono_right (fun _ h => ?_) (sep_assoc h)
+    obtain ⟨g₂, h⟩ := sep_ex.mp h
+    obtain ⟨hg₂, h⟩ := sep_lift.mp (sep_assoc h)
+    obtain ⟨g₁, h⟩ := sep_ex.mp (sep_comm h)
+    obtain ⟨hg₁, h⟩ := sep_lift.mp (sep_assoc h)
+    obtain ⟨hc, hk⟩ := sep_up h
+    refine ⟨_, sep_lift.mpr ⟨⟨?_, hg₂.congr fun i hi => ?_⟩, bytesOn_congr (fun _ _ => rfl)
+      (fun i => (inRanges_cons (off, enc.size) ps.ranges i).symm) (bytesOn_join hc), hk⟩⟩
+    · rw [bytesFrom_congr fun i h1 h2 => ite_eq_left (by simp [inRanges, h1, h2])]; exact hg₁
+    · exact ite_eq_right (by rw [disjoint_ranges hok i hi]; decide)
 
 end Enc.Parts
 
@@ -333,10 +357,13 @@ structure Enc.IsRecord.Fits (T : Type) [Enc T] [r : Enc.IsRecord T] (k : Nat) : 
   /-- Each field is aligned in a grant at alignment `2 ^ k`. -/
   aligned : r.parts.Aligned (2 ^ k) = true
 
-/-- Some byte of the struct is in no field: what the way from its fields to the grant needs besides
-`Fits` (`EUpd.grantedAs_of_fields`). -/
-abbrev Enc.IsRecord.Gap (T : Type) [Enc T] [r : Enc.IsRecord T] : Prop :=
-  ((List.range (Enc.size T)).any fun i => !inRanges r.parts.ranges i) = true
+theorem Enc.IsRecord.Fits.lt {T : Type} [Enc T] [r : Enc.IsRecord T] {k : Nat}
+    (hT : Enc.IsRecord.Fits T k) {i : Nat} (hi : inRanges r.parts.ranges i = true) :
+    i < Enc.size T := by
+  obtain ⟨y, hy, hi⟩ := List.any_eq_true.mp hi
+  have := layoutOk_fit hT.layout hy
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hi
+  omega
 
 /-- The bytes of a `T` at `p` that are in no field (its padding), of any content, with the labels
 of their block: `p`'s address is a multiple of `a`. -/
@@ -353,11 +380,12 @@ def grantedAs {T : Type} [Enc T] [r : Enc.IsRecord T] (p : Ptr) (k : Nat) (φ : 
   FAssn.ex fun bs : Array Byte =>
     ⟪bs.size = Enc.size T⟫ ⋆ r.parts.decoded bs (r.toFields v) ⋆ I.granted p k φ bs
 
-/-- The rest of the grant of a struct `T` besides its fields (`ptsFields`): the bytes of no field,
-the allocator's token, and the grant's extent share and claim. -/
+/-- The rest of the grant of a struct `T` besides its fields (`ptsFields`): the labels of the grant's
+block, which the token names and the fields hide (`blockLabels`), the bytes of no field, the
+allocator's token, and the grant's extent share and claim. -/
 def fieldsRest (T : Type) [Enc T] [Enc.IsRecord T] (k : Nat) (φ : Frac) (p : Ptr) : FAssn :=
   FAssn.ex fun A => FAssn.ex fun S => FAssn.ex fun K => FAssn.ex fun q =>
-    up (gapsIn T p A S K (2 ^ k)) ⋆ (I.tok p (Enc.size T) k A S K q φ ⋆
+    blockLabels p (Enc.size T) A K ⋆ up (gapsIn T p A S K (2 ^ k)) ⋆ (I.tok p (Enc.size T) k A S K q φ ⋆
       (pshare p q (p.off.toNat + Enc.size T) I.tag ⋆
         pclaim p p.off.toNat (p.off.toNat + Enc.size T) I.tag))
 
@@ -374,9 +402,17 @@ theorem granted_of_grantedAs (hT : Enc.IsRecord.Fits T k) {s : Res} (h : I.grant
   rw [show bs = bytesFrom (bs[·]!) 0 (Enc.size T) by rw [← hsz, bytesFrom_getElem!]] at h
   exact ⟨_, bytesFrom_size, ((Enc.Parts.decoded_iff hT.layout).mp h).2⟩
 
-/-- **The grant of a struct value is its fields and the rest.** -/
-theorem fields_of_grantedAs (hT : Enc.IsRecord.Fits T k) {s : Res} (h : I.grantedAs p k φ v s) :
-    (ptsFields p v ⋆ I.fieldsRest T k φ p) s := by
+end FAllocInv
+
+namespace EUpd
+
+variable {I : FAllocInv} {T : Type} [Enc T] [r : Enc.IsRecord T] {p : Ptr} {k : Nat} {φ : Frac} {v : T}
+
+/-- **The grant of a struct value is its fields and the rest** (an update in the memory: the rest
+keeps the labels of the block, `blockLabels`, which the fields hide). -/
+theorem fields_of_grantedAs (hT : Enc.IsRecord.Fits T k) :
+    EUpd (I.grantedAs p k φ v) (ptsFields p v ⋆ I.fieldsRest T k φ p) := by
+  intro m s rF hh h hs
   obtain ⟨bs, h⟩ := h
   obtain ⟨hsz, h⟩ := sep_lift.mp h
   have hbs : bs = bytesFrom (bs[·]!) 0 (Enc.size T) := by rw [← hsz, bytesFrom_getElem!]
@@ -384,57 +420,63 @@ theorem fields_of_grantedAs (hT : Enc.IsRecord.Fits T k) {s : Res} (h : I.grante
   obtain ⟨hg, h⟩ := (Enc.Parts.decoded_iff hT.layout).mp h
   rw [← hbs] at h
   obtain ⟨A, S, K, q, hr⟩ := h
-  rw [hsz] at hr
-  obtain ⟨_, _, -, -, ⟨⟨ha, hK, hb⟩, -⟩, -⟩ := id hr
-  have h1 := sep_mono_left (fun s (h : up (regionIn p A S K (2 ^ k) bs) s) =>
-    Enc.Parts.ptsAt_of_cells (f := (bs[·]!)) (P := inRanges [(0, Enc.size T)]) hK ha hT.layout hT.aligned
-      (fun i hi => by
-        obtain ⟨y, hy, hi⟩ := List.any_eq_true.mp hi
-        have := layoutOk_fit hT.layout hy
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hi
-        simp [inRanges]; omega) hg
-      ⟨(bytesAt_iff_bytesOn (Region.bytesAt_pos_off hb)).mp (by
-        rw [← hbs, show p.add ((0 : Nat) : Int) = p from Ptr.add_zero p]; exact h.1.2.2), h.2⟩) hr
-  exact sep_mono_right (fun s h => ⟨A, S, K, q, sep_mono_left (fun s h => ⟨⟨ha, hK, _,
-    bytesOn_congr (fun _ _ => rfl) (fun i => by simp [inRanges]) h.1⟩, h.2⟩) h⟩) (sep_assoc h1)
-
-end FAllocInv
+  obtain ⟨s', hh', h⟩ := EUpd.frame blockLabels_intro m _ rF hh hr hs
+  refine ⟨s', hh', ?_⟩
+  rw [hsz] at h
+  have h := sep_assoc h
+  obtain ⟨_, _, -, -, -, _, _, -, -, ⟨⟨ha, hK, hb⟩, -⟩, -⟩ := id h
+  have h1 := sep_mono_right (fun _ h => sep_assoc (sep_mono_left
+    (fun s (h : up (regionIn p A S K (2 ^ k) bs) s) =>
+      Enc.Parts.ptsAt_of_cells (f := (bs[·]!)) (P := inRanges [(0, Enc.size T)]) hK ha hT.layout hT.aligned
+        (fun i hi => by have := hT.lt hi; simp [inRanges, this]) hg
+        ⟨(bytesAt_iff_bytesOn (Region.bytesAt_pos_off hb)).mp (by
+          rw [← hbs, show p.add ((0 : Nat) : Int) = p from Ptr.add_zero p]; exact h.1.2.2), h.2⟩) h)) h
+  refine sep_mono_right (fun s h => ⟨A, S, K, q, h⟩) (ac_cast (sep_mono_right (fun _ h =>
+    sep_mono_right (fun _ h => sep_mono_left (fun s h => (⟨⟨ha, hK, _,
+      bytesOn_congr (fun _ _ => rfl) (fun i => by simp [inRanges]) h.1⟩, h.2⟩ :
+        up (gapsIn T p A S K (2 ^ k)) s)) h) h) h1) (by ac_rfl))
 
 /-- **The fields of a struct and the rest of its grant are the grant again**, of the fields'
-values (an update in the memory: the fields' labels are the grant's). -/
-theorem EUpd.grantedAs_of_fields {I : FAllocInv} {T : Type} [Enc T] [r : Enc.IsRecord T] {p : Ptr}
-    {k : Nat} {φ : Frac} {v : T} (hT : Enc.IsRecord.Fits T k) (hG : Enc.IsRecord.Gap T) :
+values, for every layout (an update in the memory: the fields' labels are the grant's, which the
+rest keeps). -/
+theorem grantedAs_of_fields (hT : Enc.IsRecord.Fits T k) :
     EUpd (ptsFields p v ⋆ I.fieldsRest T k φ p) (I.grantedAs p k φ v) := by
   refine (EUpd.of_imp (P' := FAssn.ex fun A => FAssn.ex fun S => FAssn.ex fun K => FAssn.ex fun q =>
-    FAssn.ex fun f : Nat → Byte => ⟪(A + p.off.toNat) % 2 ^ k = 0 ∧ K ≠ .constGlobal⟫ ⋆
-      ((r.parts.ptsAt p (r.toFields v) ⋆ up (bytesOn p A S K f fun i =>
-        decide (i < Enc.size T) && !inRanges r.parts.ranges i)) ⋆
+    FAssn.ex fun f : Nat → Byte => ⟪(A + p.off.toNat) % 2 ^ k = 0 ∧ K ≠ .constGlobal ∧ 0 ≤ p.off⟫ ⋆
+      ((blockLabels p (Enc.size T) A K ⋆ r.parts.ptsAt p (r.toFields v)) ⋆
+        (up (bytesOn p A S K f fun i => decide (i < Enc.size T) && !inRanges r.parts.ranges i) ⋆
         (I.tok p (Enc.size T) k A S K q φ ⋆ (pshare p q (p.off.toNat + Enc.size T) I.tag ⋆
-          pclaim p p.off.toNat (p.off.toNat + Enc.size T) I.tag))) ) fun s h => ?_).trans ?_
-  · obtain ⟨r₁, r₂, hd, e, h1, A, S, K, q, r₃, r₄, hd', e', ⟨⟨ha, hK, f, hc⟩, hk⟩, h4⟩ := h
-    exact ⟨A, S, K, q, f, sep_lift.mpr ⟨⟨ha, hK⟩,
-      sep_assoc' ⟨r₁, r₂, hd, e, h1, r₃, r₄, hd', e', ⟨hc, hk⟩, h4⟩⟩⟩
+          pclaim p p.off.toNat (p.off.toNat + Enc.size T) I.tag)))) ) fun s h => ?_).trans ?_
+  · obtain ⟨A, h⟩ := sep_ex.mp (sep_comm h)
+    obtain ⟨S, h⟩ := sep_ex.mp h
+    obtain ⟨K, h⟩ := sep_ex.mp h
+    obtain ⟨q, h⟩ := sep_ex.mp h
+    have h := sep_assoc h
+    obtain ⟨r₁, _, hd, rfl, hL, r₂, r₃, hd', rfl, ⟨r₄, r₅, hd'', rfl, ⟨⟨ha, hK, f, hc⟩, hk⟩, ht⟩, hp⟩ :=
+      sep_mono_right (fun _ h => h) h
+    exact ⟨A, S, K, q, f, sep_lift.mpr ⟨⟨ha, hK, hc.choose_spec.2.1⟩, ac_cast
+      (P := blockLabels p (Enc.size T) A K ⋆ ((up (bytesOn p A S K f _) ⋆ _) ⋆ ptsFields p v))
+      ⟨r₁, _, hd, rfl, hL, r₂, r₃, hd', rfl, ⟨r₄, r₅, hd'', rfl, ⟨hc, hk⟩, ht⟩, hp⟩
+      (by unfold ptsFields; ac_rfl)⟩⟩
   refine EUpd.exAll fun A => EUpd.exAll fun S => EUpd.exAll fun K => EUpd.exAll fun q =>
-    EUpd.exAll fun f => EUpd.lift fun ⟨ha, hK⟩ => ?_
-  obtain ⟨i, hi, hgap⟩ := List.any_eq_true.mp hG
-  refine (EUpd.frame (Enc.Parts.cells_of_ptsAt hK hT.layout
-    ⟨i, by rw [hgap, decide_eq_true (List.mem_range.mp hi)]; rfl⟩ fun i hi => by
-      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hi; exact hi.2)).trans ?_
-  refine EUpd.ex fun g => (EUpd.of_imp fun _ h => sep_assoc h).trans (EUpd.lift fun hg => ?_)
-  refine EUpd.of_imp fun s h => ?_
-  refine ⟨bytesFrom g 0 (Enc.size T), sep_lift.mpr ⟨bytesFrom_size, (Enc.Parts.decoded_iff hT.layout).mpr
-    ⟨hg, A, S, K, q, ?_⟩⟩⟩
-  · rw [bytesFrom_size]
-    refine sep_mono_left (fun s h => ⟨⟨ha, hK, ?_⟩, h.2⟩) h
-    obtain ⟨-, -, h0, -⟩ := id h.1
-    rw [← show p.add ((0 : Nat) : Int) = p from Ptr.add_zero p]
-    refine (bytesAt_iff_bytesOn h0).mpr (bytesOn_congr (fun _ _ => rfl) (fun i => ?_) h.1)
-    cases hi : inRanges r.parts.ranges i with
-    | false => simp [inRanges]
-    | true =>
-      obtain ⟨y, hy, hi⟩ := List.any_eq_true.mp hi
-      have := layoutOk_fit hT.layout hy
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hi
-      simp [inRanges]; omega
+    EUpd.exAll fun f => EUpd.lift fun ⟨ha, hK, h0⟩ => ?_
+  refine (EUpd.frame (Enc.Parts.cells_of_ptsAt (S := S) h0 hT.layout)).trans
+    ((EUpd.of_imp fun _ h => sep_assoc h).trans (Persistent.blockLabels.drop.trans
+      (EUpd.of_imp fun s h => ?_)))
+  obtain ⟨g, h⟩ := sep_ex.mp h
+  obtain ⟨hg, h⟩ := sep_lift.mp (sep_assoc h)
+  have h := sep_mono_left (fun _ h => (sep_up h : up (_ ∗ _) _)) (sep_assoc' h)
+  refine ⟨bytesFrom (fun i => if inRanges r.parts.ranges i then g i else f i) 0 (Enc.size T),
+    sep_lift.mpr ⟨bytesFrom_size, (Enc.Parts.decoded_iff hT.layout).mpr
+      ⟨hg.congr fun i hi => ite_eq_left hi, A, S, K, q, ?_⟩⟩⟩
+  rw [bytesFrom_size]
+  refine sep_mono_left (fun s h => ⟨⟨ha, hK, ?_⟩, h.2⟩) h
+  rw [← show p.add ((0 : Nat) : Int) = p from Ptr.add_zero p]
+  refine (bytesAt_iff_bytesOn h0).mpr (bytesOn_congr (fun _ _ => rfl) (fun i => ?_) (bytesOn_join h.1))
+  cases hi : inRanges r.parts.ranges i with
+  | false => simp [inRanges]
+  | true => simp [inRanges, hT.lt hi]
+
+end EUpd
 
 end Zig

@@ -562,11 +562,14 @@ theorem ext1 {b : BlockId} {c c' : ECell}
 
 end EUpd
 
-/-- Owning a nonempty byte range records its actual block address. This knowledge can be
-retained when a later typed view hides the bytes' metadata. -/
-theorem known_of_bytesAt {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
-    {b : BlockId} (hpb : p.block = some b) (hpos : 0 < bs.size) :
-    EUpd (up (bytesAt p A S K bs)) (up (bytesAt p A S K bs) ⋆ known b A) := by
+/-- Owning a nonempty byte range records a fact about its block that follows from the bytes'
+labels. This knowledge can be retained when a later typed view hides the bytes' metadata. -/
+theorem know_of_bytesAt {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    {b : BlockId} {f : KFact} (hpb : p.block = some b) (hpos : 0 < bs.size)
+    (hf : ∀ (m : Mem) (blk : Block), m.blocks[b]? = some blk → blk.addr = A →
+      blk.kind.norm = K.norm → m.kn f) :
+    EUpd (up (bytesAt p A S K bs)) (up (bytesAt p A S K bs) ⋆ fun r =>
+      r.heap = FHeap.empty ∧ r.know = Know.single f ∧ r.gh = Ghost.unit) := by
   intro m r rF hh hp _
   obtain ⟨hr, hk, hg⟩ := id hp
   obtain ⟨b', hb', -, hl⟩ := id hr
@@ -575,13 +578,25 @@ theorem known_of_bytesAt {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
   rw [if_pos ⟨rfl, Nat.le_refl _, by omega⟩] at e
   simp only [FHeap.erase, Option.map_eq_some_iff] at e
   obtain ⟨fc, hfc, hfe⟩ := e
-  have hkn : m.kn (.addr b A) := by
-    obtain ⟨blk, hblk, -, -, -, ha, -⟩ := hh.block hfc
-    exact ⟨blk, hblk, by rw [← ha, hfe]⟩
-  exact ⟨⟨r.heap, r.know.union (Know.single (.addr b A)), r.gh⟩,
+  have hkn : m.kn f := by
+    obtain ⟨blk, hblk, -, -, -, ha, hk⟩ := hh.block hfc
+    exact hf m blk hblk (by rw [← ha, hfe]) (by rw [← hk, hfe])
+  exact ⟨⟨r.heap, r.know.union (Know.single f), r.gh⟩,
     Holds.addKnow (Know.sub_single hkn) hh,
-    ⟨r, ⟨FHeap.empty, Know.single (.addr b A), Ghost.unit⟩, FHeap.disjoint_empty _,
+    ⟨r, ⟨FHeap.empty, Know.single f, Ghost.unit⟩, FHeap.disjoint_empty _,
       by rw [FHeap.union_empty, Ghost.add_unit], hp, rfl, rfl, rfl⟩⟩
+
+/-- The block's address (`know_of_bytesAt`). -/
+theorem known_of_bytesAt {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    {b : BlockId} (hpb : p.block = some b) (hpos : 0 < bs.size) :
+    EUpd (up (bytesAt p A S K bs)) (up (bytesAt p A S K bs) ⋆ known b A) :=
+  know_of_bytesAt hpb hpos fun _ blk hb ha _ => ⟨blk, hb, ha⟩
+
+/-- The block's kind up to its normal form (`know_of_bytesAt`). -/
+theorem knownKind_of_bytesAt {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    {b : BlockId} (hpb : p.block = some b) (hpos : 0 < bs.size) :
+    EUpd (up (bytesAt p A S K bs)) (up (bytesAt p A S K bs) ⋆ knownKind b K) :=
+  know_of_bytesAt hpb hpos fun _ blk hb _ hk => ⟨blk, hb, hk⟩
 
 section Rules
 

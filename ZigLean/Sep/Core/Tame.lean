@@ -191,7 +191,8 @@ theorem munmap_mono (os : Os.Target) (s : Slice) {m m' : Mem} {v : Unit}
   have := Proto.MemM.set_ok h6
   subst this
   refine ⟨KMono.set (blk' := Os.Unmap.apply blk u) hb (by cases u <;> rfl)
-    (by rw [hkm]; nofun) rfl (fun hdead => by cases u <;> first | rfl | exact hdead),
+    (by rw [hkm]; nofun) rfl (fun hdead => by cases u <;> first | rfl | exact hdead)
+    (by cases u <;> first | rfl | simp only [Os.Unmap.apply, hkm, BlockKind.norm]),
     LDMono.set (nb := Os.Unmap.apply blk u) hb ?_ (by cases u <;> rfl) ?_ rfl ?_⟩
   · cases u <;> simp [Os.Unmap.apply]
   · cases u <;> simp [Os.Unmap.apply]; omega
@@ -203,8 +204,9 @@ theorem munmap_mono (os : Os.Target) (s : Slice) {m m' : Mem} {v : Unit}
 theorem _root_.Zig.KMono.set_push {m m' : Mem} {b : BlockId} {blk nb x : Block}
     (hb : m.blocks[b]? = some blk) (ha : nb.addr = blk.addr) (hc : blk.kind ≠ .constGlobal)
     (h : m'.blocks = (m.blocks.set! b nb).push x)
-    (hd : blk.live = false → nb.live = false := by intro hd; simp_all) : KMono m m' :=
-  KMono.trans (m₂ := { m with blocks := m.blocks.set! b nb }) (KMono.set hb ha hc rfl hd)
+    (hd : blk.live = false → nb.live = false := by intro hd; simp_all)
+    (hn : nb.kind.norm = blk.kind.norm := by first | rfl | assumption) : KMono m m' :=
+  KMono.trans (m₂ := { m with blocks := m.blocks.set! b nb }) (KMono.set hb ha hc rfl hd hn)
     (KMono.push h)
 
 /-- `addrFree` survives a block's death. -/
@@ -250,8 +252,8 @@ theorem mremapLive_ok {os : Os.Target} {p : Ptr} {b : BlockId} {blk : Block} {lo
   unfold Os.mremapLive at h
   simp only at h
   have hset : ∀ {m₁ : Mem} {nb : Block}, m₁.blocks = m.blocks.set! b nb →
-      nb.addr = blk.addr → KMono m m₁ := fun h3 h2 =>
-    KMono.set hb h2 hk h3 fun h => by rw [hl] at h; cases h
+      nb.addr = blk.addr → nb.kind.norm = blk.kind.norm → KMono m m₁ := fun h3 h2 hn =>
+    KMono.set hb h2 hk h3 (fun h => by rw [hl] at h; cases h) hn
   split at h
   · exact (throw_bind_ok h).elim
   split at h
@@ -261,7 +263,7 @@ theorem mremapLive_ok {os : Os.Target} {p : Ptr} {b : BlockId} {blk : Block} {lo
     obtain ⟨-, rfl⟩ := Proto.MemM.pure_ok h6
     have e := Proto.modify_ok h5
     subst e
-    refine ⟨hset rfl rfl,
+    refine ⟨hset rfl rfl rfl,
       LDMono.set (nb := { blk with bytes := blk.bytes.extract 0 (lo + alignUp newLen.toNat os.pageSize) }) hb id rfl ?_ rfl⟩
     simp only [Array.size_extract]; omega
   · obtain ⟨_, m₂, h3, h4⟩ := Proto.MemM.bind_ok h
@@ -303,7 +305,7 @@ theorem mremapLive_ok {os : Os.Target} {p : Ptr} {b : BlockId} {blk : Block} {lo
       obtain ⟨-, rfl⟩ := Proto.MemM.pure_ok h8
       have e := Proto.modify_ok h7
       subst e
-      refine ⟨hset rfl rfl, LDMono.grow (lo := lo) (len := alignUp newLen.toNat os.pageSize)
+      refine ⟨hset rfl rfl rfl, LDMono.grow (lo := lo) (len := alignUp newLen.toNat os.pageSize)
         (nb := { blk with
           bytes := blk.bytes ++ mremapFill os.pageSize (blk.bytes.size - lo)
             (alignUp newLen.toNat os.pageSize) })
