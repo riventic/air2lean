@@ -29,6 +29,16 @@ variable {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Array Byte}
   unfold FillModel.fillSlice
   fsym
 
+-- A slice of generated code is a `Slice32` or a `Slice`: its pointer and length are the fields.
+attribute [local fsym_norm, local fsym_arith] SliceAt.ptr SliceAt.len
+
+-- Where nothing is left to clear, the bytes are the old ones.
+attribute [local fsym_arith] Array.extract_eq_self_of_le Array.append_empty
+
+@[local fsym_arith] theorem replicate_sub_of_le {α : Type} {x : α} {m n : Nat} (h : m ≤ n) :
+    Array.replicate (m - n) x = #[] := by
+  rw [Nat.sub_eq_zero_of_le h, Array.replicate_zero]
+
 /-- `clearTail` keeps the first `keep` bytes, clears the others and returns how many it cleared. -/
 theorem clearTail_spec (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
     FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
