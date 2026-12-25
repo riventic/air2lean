@@ -175,7 +175,7 @@ structure Args where
   the whole rewrite list, for `scripts/gen-integrity.py`'s coverage of the rewrites. -/
   canonTraceJson : Option String := none
   /-- `--allocator-model` (default `translated`; `docs/allocator-model.md`). -/
-  allocatorModel : AllocatorModel := .translated
+  allocatorModel : AllocatorModel := .default
   /-- Whether the flag was given: the header names the mode then. -/
   allocatorModelGiven : Bool := false
   /-- `--io-model` (default `std`; `docs/interfaces.md` §`std.Io`). -/
@@ -370,9 +370,10 @@ def processRaw (raw : Raw.RawFunc) : Except String Func := do
   check f
   pure f
 
-/-- Parse, normalize, and check one AIR JSON file's contents into a `Func`. -/
+/-- Parse, normalize, and check one AIR JSON file's contents into a `Func`, in the translator's
+default allocator model. -/
 def processOne (contents : String) : Except String Func := do
-  processRaw (← Raw.parseFile contents)
+  processRaw (← Raw.parseFile contents .default)
 
 /-- Evaluate one pure stage between two monotonic clock reads; returns elapsed nanoseconds.
 Observation only: the value is exactly `fn ()`. -/
