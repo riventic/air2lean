@@ -186,6 +186,9 @@ theorem ok_of (hi : (forkJoin J.γ J.prom M).Inv G m)
 theorem live_run (hi : (forkJoin J.γ J.prom M).Inv G m) (hy : (G t).2 = .run K ks none a gv) :
     t < m.threads.size ∧ m.goneB t = false := hi.live ⟨_, _, _, _, _, hy⟩
 
+theorem live_of {w : Option (ThreadId × FAssn)} :
+    (forkJoin J.γ J.prom M).live (.run K ks w a gv) := ⟨_, _, _, _, _, rfl⟩
+
 /-- **The invariant after a step of `t`'s own**, which keeps the threads. -/
 theorem kept {r' : Res} (hi : (forkJoin J.γ J.prom M).Inv (upd G t (r, x)) m)
     (hc : ∀ γ, J.γ = some γ → RightsCov γ M (ScWords.own (upd G t (r, x)) m) m)
@@ -241,7 +244,7 @@ theorem wp_step {e : MemM α} {Pa : FAssn} {Qa : α → FAssn}
       (proto C J).inv (upd G t (r', .run K ks none a gv)) m' → Qa v r' → m'.current = t → Q v G m' n) :
     (proto C J).WP t (ConcM.liftMem e : ConcM Tgt α) Q G m n := by
   obtain ⟨_, hi, hcov, hbs⟩ := hi
-  exact hi.step_wp rfl ⟨_, _, _, _, _, rfl⟩ hc ht hp nofun fun v m' r' hr hq hc' hth hb hg hi' =>
+  exact hi.step_wp rfl live_of hc ht hp nofun fun v m' r' hr hq hc' hth hb hg hi' =>
     h v m' r' hr (kept hi hcov hbs (live_run hi (by rw [upd_self])) hi' hth hb hg) hq hc'
 
 /-- `wp_step` of a `free`: the caller's rule for this command, which `fsym` tries before the raw
@@ -260,7 +263,7 @@ theorem eupd {Pa Qa : FAssn} (hi : (proto C J).inv (upd G t (r, .run K ks none a
     (hc : m.current = t) (hp : Pa r) (hu : EUpd Pa Qa) :
     ∃ r', Qa r' ∧ (proto C J).inv (upd G t (r', .run K ks none a gv)) m := by
   obtain ⟨_, hi, hcov, hbs⟩ := hi
-  obtain ⟨r', hq, hi'⟩ := hi.eupd ⟨_, _, _, _, _, rfl⟩ hc hp hu
+  obtain ⟨r', hq, hi'⟩ := hi.eupd live_of hc hp hu
   exact ⟨r', hq, kept hi hcov hbs (live_run hi (by rw [upd_self])) hi' rfl rfl fun _ => VClock.le_refl _⟩
 
 /-! ### The tokens -/
@@ -456,7 +459,7 @@ theorem wp_spawn_right {tgt : Tgt} {Pa A B R : FAssn} {b : JoinAt} (k : Nat) (hC
       by_cases e : i = m₁.threads.size
       · subst e; exact .inl hMc
       · exact .inr (GMap.set_ne _ _ e).symm)
-  rw [upd_comm _ _ _ hct.symm, upd_upd, upd_comm _ _ _ hct] at hi' hok'
+  rw [upd_comm _ _ _ hct.symm, upd_upd, upd_comm _ _ _ hct, ← hc] at hi' hok'
   rw [upd_snd, ← hc, upd_comm _ _ _ hct.symm, upd_upd, upd_comm _ _ _ hct] at hR'
   have hth : m'.threads = m₁.threads.push { spawner := t, joined := false } := by rw [hm]
   have ht' := live_run hi' (by rw [upd_self])
@@ -498,7 +501,7 @@ theorem wp_wait {Pa : FAssn} {s₀ : ThreadId} (hut : u ≠ t)
     simp only [hf, FJ.sig_fin, Option.some.injEq, Prod.mk.injEq] at hsig; exact hsig.1
   have hTj : m'.threads = m₁.threads.set! u { spawner := s₁, joined := true, joiner := some t } := by
     rw [(join_threads (m := { m₁ with current := t }) hr₁ hjn).2, Array.set!_eq_setIfInBounds]
-  obtain ⟨hdj, hc', hi'⟩ := hi₁.join (.run K ks none a gv) ⟨_, _, _, _, _, by rw [hg]⟩ hut hu0 hr₁
+  obtain ⟨hdj, hc', hi'⟩ := hi₁.join (FJ.run K ks none a gv) ⟨_, _, _, _, _, by rw [hg]⟩ hut hu0 hr₁
     rfl rfl rfl hjn fun _ h => FJ.Rel.join h hy ⟨_, _, hf⟩ (fun _ => .inl rfl) hr₁
   have hbn : m'.born = m₁.born := by obtain ⟨_, -, -, rfl⟩ := join_eq hjn; rfl
   have hsz : m'.threads.size = m₁.threads.size := by rw [hTj]; simp
@@ -682,7 +685,7 @@ theorem wp_detach {γ k : Nat} {Pa : FAssn} {Q : Unit × σ → (ThreadId → Re
     · subst e; exact .inl (GMap.set_same ..)
     · exact .inr (by rw [GMap.set_ne _ _ e, GMap.set_ne _ _ e])
   have hgo := Mem.goneB_set (rec' := { spawner := s₀, joined := true, released := true }) hr rfl
-  have hi₁ := hi'.setRec (x' := .run K ks none a gv) hr
+  have hi₁ := hi'.setRec (x' := FJ.run K ks none a gv) hr
     (rec' := { spawner := s₀, joined := true, released := true }) (by rfl) (.inr rfl)
     fun _ _ => hd.mono hsub
   have ht' : t < (m.threads.set! u { spawner := s₀, joined := true, released := true }).size ∧
