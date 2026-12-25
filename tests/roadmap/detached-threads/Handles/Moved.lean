@@ -104,7 +104,10 @@ theorem start {r : Res} (h : (globals globals0 ⋆ plain) r) :
 theorem store_shared {A : Nat} (hA : A % 8 = 0) (h : ThreadId) :
     FTTriple (Raw A) (store (α := ThreadId) 8 shared h)
       (fun _ => up (pts shared 8 h) ⋆ bext 1 8 .global) := by
-  refine (by unfold Raw; fsym : FTTriple (Raw A) _ _).post fun _ r hq => sep_mono_left (fun _ hb => ?_) hq
+  have hs : FTTriple (up (bytesAt shared A 8 .global (Array.replicate 8 .undef)))
+      (store (α := ThreadId) 8 shared h) (fun _ => up (bytesAt shared A 8 .global
+        (writeBytes (Array.replicate 8 .undef) 0 (Enc.encode h)))) := by fsym
+  refine (hs.post fun _ r hb => ?_).frame
   rw [writeBytes_all (by rw [LawfulEnc.size_encode]; rfl)] at hb
   exact ⟨⟨A, 8, .global, _, by simpa using hA, LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hb.1,
     by decide⟩, hb.2⟩
@@ -126,7 +129,7 @@ theorem every (v : BitVec 32) (main : ConcM Tgt (BitVec 32))
       ∀ e, e ≠ .stackOverflow →
         (Sched.run env dispatch fuel o main (mem0 σ)).run ≠ some (.error e) :=
   ForkJoin.results_start_rights (C := fun γ => Contract γ v) (J := fun γ => rights γ v) (a := {})
-    (fun _ => rfl) (by simp [Mem.GlobalsFit, globals0, LawfulEnc.size_encode_u32])
+    (fun _ => rfl) (by decide +kernel)
     (by intro g hg; simp at hg; rcases hg with rfl | rfl <;> rfl) henv
     (fun γ tgt B K a => contract_wp γ v tgt B K a) fun γ m r n hc hg hi =>
       let ⟨A, F, hA, h⟩ := start hg
