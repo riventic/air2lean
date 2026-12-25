@@ -1610,6 +1610,13 @@ theorem Permitted.ne_zero {e : FExpr fmt} {r : Float fmt} {q : Rat} (h : e.Permi
   have := abs_le (v := e.real) (S := e.err) ⟨by grind, by grind⟩
   grind
 
+/-- Two expressions with disjoint envelopes are not both zero. -/
+theorem nonzero_of_gap {a b : FExpr fmt} (h : b.real + b.err < a.real - a.err) :
+    a.err < a.real.abs ∨ b.err < b.real.abs := by
+  have ha := abs_bounds a.real
+  have hb := abs_bounds b.real
+  grind
+
 end FExpr
 
 end Zig

@@ -11,9 +11,10 @@ must be one that some oracle gives (`ZigLean/Float/FastOps.lean`), unless the mo
     lake env lean --run tests/roadmap/fast-math/Membership.lean OPERANDS RECORD...
 
 A result outside is a counterexample to the proposed premise MTH-09: a soundness finding, not a test to
-adapt. The `strict_*` shapes are not regions of the model (E4 of
-`docs/architecture-audit/2026-12-08-f03-envelope.md`): the check requires that the records still show a
-result of each outside the envelope over the strict result, which is why the translator rejects them.
+adapt. The other way round, some shapes have a weaker statement that the project refuses (`refused`): a strict
+operand as a leaf (`strict_*`, E4 of `docs/architecture-audit/2026-12-08-f03-envelope.md`) and a select by a
+flagged compare of two zeros (`select_*`, E6). The records must still refute each of them. Every optimized
+record must refute `strict_mul`: otherwise its region code was not flagged, and its results say nothing.
 -/
 
 open Lean Zig
@@ -62,6 +63,20 @@ def toInt (e : FExpr fmt) : Verdict := do
   let hi := ns.foldl max (ns.headD 0)
   some fun ws => ws.toList.any fun w => let n := (BitVec.ofNat 32 w).toInt; lo ≤ n && n ≤ hi
 
+/-- The value that a strict program selects in a `select_*` shape. The compare is exact on leaves. -/
+def selected (shape : String) (x : Array (Zig.Float fmt)) : Verdict := do
+  let a := x.getD 0 default
+  let b := x.getD 1 default
+  let zero := Zig.Float.zero (fmt := fmt)
+  let value ← match shape with
+    | "select_min" => some (if a.lt b then a else b)
+    | "select_max" => some (if a.gt b then a else b)
+    | "select_ne" => some (if a.eq b then b else a)
+    | "select_pos" => some (if a.gt (zero false) then a else zero true)
+    | "select_zero" => some (if a.eq (zero false) then zero true else a)
+    | _ => none
+  some (one (·.bits == value.bits))
+
 /-- The model of a shape of `probe.zig` on the operands `x`. -/
 def verdict (shape : String) (x : Array (Zig.Float fmt)) : Verdict := do
   let v (i : Nat) : FExpr fmt := .leaf (x.getD i default)
@@ -70,17 +85,14 @@ def verdict (shape : String) (x : Array (Zig.Float fmt)) : Verdict := do
   let second := x.getD 1 default
   let lanes := (List.range 7).map (v <| · + 1)
   let rem (e : FExpr fmt) : Verdict := useOf e (·.rem second)
-  let strict (t : Zig.Float fmt) : FExpr fmt := .leaf t
-  let tenth := Zig.Float.roundRat fmt false (1 / 10)
-  let seven := const fmt (7 / 10)
   match shape with
   | "madd" => use (.add (.mul a b) c)
   | "horner" => use (.add (.mul (.add (.mul a b) c) b) d)
   | "factor" => use (.add (.mul a b) (.mul a c))
   | "cancel" => use (.sub (.add a b) a)
   | "neg_sub_mul" => use (.mul (.neg (.sub a b)) c)
-  | "add_consts" => use (.add (.add a (.leaf tenth)) seven)
-  | "mul_consts" => use (.mul (.mul a (.leaf tenth)) seven)
+  | "add_consts" => use (.add (.add a (const fmt (1 / 10))) (const fmt (7 / 10)))
+  | "mul_consts" => use (.mul (.mul a (const fmt (1 / 10))) (const fmt (7 / 10)))
   | "dot" => use ((List.range 8).foldl (fun s i => .add s (.mul (v i) (v (i + 8)))) (const fmt 0))
   | "div" => use (.div a b)
   | "div_const" => use (.div a (const fmt 3))
@@ -115,18 +127,32 @@ def verdict (shape : String) (x : Array (Zig.Float fmt)) : Verdict := do
     guard (e.Fits && d.Fits)
     let y := x.getD 3 default
     some fun ws => ws.toList.any fun w => (ends e).any fun q => q.lt y == (w == 1)
-  | "strict_add" => use (.add (strict (first.add tenth)) seven)
-  | "strict_mul" => use (.mul (strict (first.mul tenth)) seven)
-  | "strict_div" => use (.div (strict (first.div second)) c)
-  | "strict_sqrt" => use (.mul (strict first.sqrt) (strict first.sqrt))
+  | "select_min" | "select_max" | "select_ne" =>
+    guard (a.Fits && b.Fits && !decide (a.BothZero b))
+    selected shape x
+  | "select_pos" | "select_zero" =>
+    guard (a.Fits && !decide (a.BothZero (const fmt 0)))
+    selected shape x
   | _ => none
 
-def verdictOf (shape type : String) (words : Array Word) : Except String Verdict :=
-  match type with
-  | "f16" => .ok (verdict shape (words.map (float .f16)))
-  | "f32" => .ok (verdict shape (words.map (float .f32)))
-  | "f64" => .ok (verdict shape (words.map (float .f64)))
-  | "f80" => .ok (verdict shape (words.map (float .f80)))
+/-- A statement about the shape that the project refuses: the records must show a result outside. -/
+def refused (shape : String) (x : Array (Zig.Float fmt)) : Verdict :=
+  let first := x.getD 0 default
+  let second := x.getD 1 default
+  let tenth := Zig.Float.roundRat fmt false (1 / 10)
+  let seven := const fmt (7 / 10)
+  match shape with
+  | "strict_add" => use (.add (.leaf (first.add tenth)) seven)
+  | "strict_mul" => use (.mul (.leaf (first.mul tenth)) seven)
+  | "strict_div" => use (.div (.leaf (first.div second)) (.leaf (x.getD 2 default)))
+  | "strict_sqrt" => use (.mul (.leaf first.sqrt) (.leaf first.sqrt))
+  | _ => selected shape x
+
+def format : String → Except String FloatFmt
+  | "f16" => .ok .f16
+  | "f32" => .ok .f32
+  | "f64" => .ok .f64
+  | "f80" => .ok .f80
   | t => .error s!"unknown format {t}"
 
 def hex (s : String) : Except String Word :=
@@ -144,12 +170,11 @@ def rows (j : Json) : Except String (List (String × Array String)) := do
 structure Case where
   shape : String
   verdicts : Array Verdict
+  refused : Array Verdict
   operands : Array String
 
 def load (path : String) : IO Json := do
   IO.ofExcept (Json.parse (← IO.FS.readFile path))
-
-def isStrict (shape : String) : Bool := shape.startsWith "strict_"
 
 def main (args : List String) : IO UInt32 := do
   let operands :: records := args | throw (IO.userError "usage: Membership.lean OPERANDS RECORD...")
@@ -157,38 +182,51 @@ def main (args : List String) : IO UInt32 := do
   let mut few : List String := []
   for (name, vectors) in ← IO.ofExcept (rows (← load operands)) do
     let [shape, type] := name.splitOn "." | throw (IO.userError s!"bad case {name}")
-    let verdicts ← IO.ofExcept <| vectors.mapM fun s => do verdictOf shape type (← words s)
-    if 2 * (verdicts.filter (·.isSome)).size < verdicts.size then few := name :: few
-    table := table.insert name { shape, verdicts, operands := vectors }
+    let fmt ← IO.ofExcept (format type)
+    let inputs ← IO.ofExcept <| vectors.mapM fun s => return (← words s).map (float fmt)
+    let verdicts := inputs.map (verdict shape)
+    let refused := inputs.map (refused shape)
+    unless refused.any (·.isSome) || (verdicts.filter (·.isSome)).size * 2 ≥ verdicts.size do few := name :: few
+    table := table.insert name { shape, verdicts, refused, operands := vectors }
   let mut (checked, skipped, errors) := (0, 0, few.length)
   for name in few do IO.eprintln s!"{name}: the model is illegal on most operands"
-  let mut outside : Std.HashMap String Nat := {}
+  let mut refuted : Std.HashMap String Nat := {}
+  -- Most records agree: each result is evaluated once.
+  let mut permitted : Std.HashSet (String × Nat × String) := {}
   for path in records do
     let modes ← IO.ofExcept ((← load path).getObjVal? "regions" >>= (·.getObj?))
     for (mode, results) in modes.toList do
+      let mut flagged := mode == "Debug"
       for (name, got) in ← IO.ofExcept (rows results) do
         let some c := table[name]? | throw (IO.userError s!"{path}: no operands of {name}")
         unless got.size == c.verdicts.size do
           throw (IO.userError s!"{path}: {name} has {got.size} results for {c.verdicts.size} operands")
         for h : i in [0:got.size] do
+          if let some claim := c.refused[i]?.join then
+            unless (words got[i]).toOption.any claim do
+              refuted := refuted.alter c.shape (some <| ·.getD 0 + 1)
+              if c.shape == "strict_mul" then flagged := true
           let some accept := c.verdicts[i]?.join
             | skipped := skipped + 1
               continue
           checked := checked + 1
-          let ok := (words got[i]).toOption.any accept
-          if ok then continue
-          if isStrict c.shape then outside := outside.insert c.shape (outside.getD c.shape 0 + 1)
-          else
-            errors := errors + 1
-            if errors ≤ 40 then
-              IO.eprintln s!"OUTSIDE {path}: {mode} {name}({c.operands[i]?.getD ""}) = {got[i]}"
+          if permitted.contains (name, i, got[i]) then continue
+          if (words got[i]).toOption.any accept then
+            permitted := permitted.insert (name, i, got[i])
+            continue
+          errors := errors + 1
+          if errors ≤ 40 then
+            IO.eprintln s!"OUTSIDE {path}: {mode} {name}({c.operands[i]?.getD ""}) = {got[i]}"
+      unless flagged do
+        errors := errors + 1
+        IO.eprintln s!"{path}: {mode} shows no effect of the flags"
   for (_, c) in table do
-    if isStrict c.shape && !outside.contains c.shape then
-      outside := outside.insert c.shape 0
+    if c.refused.any (·.isSome) && !refuted.contains c.shape then
+      refuted := refuted.insert c.shape 0
       errors := errors + 1
-      IO.eprintln s!"{c.shape}: no record shows a result outside the envelope of the strict operand (E4)"
+      IO.eprintln s!"{c.shape}: no record refutes the refused statement"
   IO.println s!"{checked} results checked, {skipped} where the model is illegal, {errors} errors; \
-    outside with a strict operand (E4): {outside.toList}"
+    refutations: {refuted.toList}"
   return if errors == 0 then 0 else 1
 
 end F03Membership

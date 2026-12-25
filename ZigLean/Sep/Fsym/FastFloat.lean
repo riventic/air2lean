@@ -82,12 +82,14 @@ private theorem fit {β : Type} {e : FExpr fmt} {f : FExpr fmt → MemM β} {Q :
   rw [Float.fastFit_ok h]
   exact hf
 
-/-- **A flagged comparison** compares some permitted results of its operands. -/
-@[fsym] theorem fastCmp {op : Float fmt → Float fmt → Bool} {a b : FExpr fmt} (ha : a.Fits) (hb : b.Fits) :
+/-- **A flagged comparison** compares some permitted results of its operands, which cannot both be zero. -/
+@[fsym] theorem fastCmp {op : Float fmt → Float fmt → Bool} {a b : FExpr fmt} (ha : a.Fits) (hb : b.Fits)
+    (h0 : a.err < a.real.abs ∨ b.err < b.real.abs) :
     FTotalTriple P (Float.fastCmp op a b)
-      (fun r => ⟪∃ x y, a.Permitted x ∧ b.Permitted y ∧ r = op x y⟫ ⋆ P) :=
-  fit ha <| fit hb <| andThen (fastObserve ha) fun x hx => andThen (fastObserve hb) fun y hy =>
-    done ⟨x, y, hx, hy, rfl⟩
+      (fun r => ⟪∃ x y, a.Permitted x ∧ b.Permitted y ∧ r = op x y⟫ ⋆ P) := by
+  refine fit ha <| fit hb ?_
+  rw [ite_eq_right (show ¬a.BothZero b from fun h => h0.elim (Rat.not_lt.mpr h.1) (Rat.not_lt.mpr h.2))]
+  exact andThen (fastObserve ha) fun x hx => andThen (fastObserve hb) fun y hy => done ⟨x, y, hx, hy, rfl⟩
 
 /-! ### Rounded quotients -/
 
@@ -285,7 +287,7 @@ private theorem use {β : Type} {e : FExpr fmt} {f : Float fmt → MemM β} (hf 
 
 /-- **A flagged comparison** is local. -/
 theorem fastCmp {op : Float fmt → Float fmt → Bool} {a b : FExpr fmt} : ThreadLocal P (Float.fastCmp op a b) :=
-  liftR_bind fun _ => liftR_bind fun _ => use fun _ => use fun _ => pure _
+  liftR_bind fun _ => liftR_bind fun _ => ite (fun _ => throw _) fun _ => use fun _ => use fun _ => pure _
 
 private theorem fastDivRound {f : Float fmt → Float fmt} {a b : FExpr fmt} :
     ThreadLocal P (Float.fastDivRound f a b) := liftR_bind fun _ => use fun _ => pure _

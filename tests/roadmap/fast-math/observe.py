@@ -35,6 +35,7 @@ SHAPES = {
     'div_vec': 16, 'div_trunc': 2, 'div_floor': 2, 'div_exact': 2, 'rem': 2, 'mod': 2, 'reduce_add': 8,
     'reduce_mul': 8, 'reduce_min': 8, 'reduce_max': 8, 'to_int': 3, 'div_to_int': 2, 'less': 4,
     'strict_add': 1, 'strict_mul': 1, 'strict_div': 3, 'strict_sqrt': 1,
+    'select_min': 2, 'select_max': 2, 'select_ne': 2, 'select_pos': 1, 'select_zero': 1,
 }
 
 
@@ -64,6 +65,9 @@ def vector(rng: random.Random, shape: str, fmt: str, index: int) -> list[int]:
     if shape == 'div_exact':
         divisor = rng.randrange(1, 32)
         return [integer(fmt, rng.random() < 0.5, divisor * rng.randrange(1, 32)), integer(fmt, False, divisor)]
+    if shape.startswith('select_') and index % 2 == 0:  # zeros of each sign (E6)
+        sign = {'f16': 15, 'f32': 31, 'f64': 63, 'f80': 79}[fmt]
+        return [(index >> i + 1 & 1) << sign for i in range(SHAPES[shape])]
     integers = index % 4 == 0
     narrow = integers or index % 4 != 3 or shape in ('to_int', 'div_to_int', 'rem', 'mod')
     span = 2 if narrow else max(3, bias // 8)

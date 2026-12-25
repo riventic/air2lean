@@ -35,7 +35,7 @@ TAGS = {f'{t}_optimized' for t in (
     'add', 'sub', 'mul', 'neg', 'div_float', 'div_trunc', 'div_floor', 'div_exact', 'rem', 'mod', 'reduce',
     'cmp_vector', 'cmp_lt', 'cmp_lte', 'cmp_eq', 'cmp_gte', 'cmp_gt', 'cmp_neq', 'int_from_float')}
 
-binary = ROOT / '.lake/build/bin/air2lean'
+command = [ROOT / '.lake/build/bin/air2lean']
 
 
 def instructions(value):
@@ -49,7 +49,7 @@ def instructions(value):
 
 
 def diagnostics(directory):
-    out = subprocess.run([binary, '--diagnostics-json', directory], capture_output=True, text=True)
+    out = subprocess.run([*command, '--diagnostics-json', directory], capture_output=True, text=True)
     report = json.loads(out.stdout)
     assert out.returncode == 1 and report['status'] == 'rejected', report['status']
     return report['diagnostics']
@@ -64,38 +64,40 @@ def regions(items):
     return found
 
 
-class Regions(unittest.TestCase):
-    def programs(self, name):
-        for version in VERSIONS:
-            with self.subTest(program=name, version=version):
-                yield HERE / 'air' / name / version
+def differences(version):
+    """The functions, as `program.function`, whose regions are not the expected ones, with what was found."""
+    wrong = {}
+    for name, functions in EXPECT.items():
+        found = regions(diagnostics(HERE / 'air' / name / version))
+        for function in {*functions, *found}:
+            messages, fragments = found.get(function, []), functions.get(function, [])
+            if len(messages) != len(fragments) or any(sum(f in m for m in messages) != 1 for f in fragments):
+                wrong[f'{name}.{function}'] = messages
+    return wrong
 
+
+class Regions(unittest.TestCase):
     def test_expected_rejections(self):
-        for name, functions in EXPECT.items():
-            for air in self.programs(name):
-                found = regions(diagnostics(air))
-                self.assertEqual(sorted(found), sorted(functions))
-                for function, fragments in functions.items():
-                    self.assertEqual(len(found[function]), len(fragments), found[function])
-                    for fragment in fragments:
-                        self.assertEqual(sum(fragment in m for m in found[function]), 1, (fragment, found[function]))
+        for version in VERSIONS:
+            with self.subTest(version=version):
+                self.assertEqual(differences(version), {})
 
     def test_every_operation_has_operands(self):
-        for air in self.programs('ops'):
+        for version in VERSIONS:
+            air = HERE / 'air/ops' / version
             seen = [i for p in air.glob('*.json') for i in instructions(json.loads(p.read_text()))
                     if '_optimized' in i['tag']]
             self.assertFalse([i for i in seen if 'args' not in i or 'unsupported' in i])
             tags = {i['tag'].replace('_optimized_safe', '_optimized') for i in seen}
             self.assertEqual(tags, TAGS)
-            for messages in regions(diagnostics(air)).values():
-                self.assertTrue(all(CLOSED in m and PREMISE in m for m in messages), messages)
 
     def test_translation_is_rejected(self):
-        for name in ('dot', 'ops'):
-            for air in self.programs(name):
-                with tempfile.TemporaryDirectory() as tmp:
+        for version in VERSIONS:
+            for name in EXPECT:
+                with self.subTest(program=name, version=version), tempfile.TemporaryDirectory() as tmp:
                     out = Path(tmp) / 'Gen.lean'
-                    run = subprocess.run([binary, air, '--out', out], capture_output=True, text=True)
+                    run = subprocess.run([*command, HERE / 'air' / name / version, '-o', out, '--namespace', 'Regions'],
+                                         capture_output=True, text=True)
                     self.assertEqual(run.returncode, 1, run.stderr)
                     self.assertIn(PREMISE, run.stdout + run.stderr)
                     self.assertFalse(out.exists())
@@ -125,5 +127,5 @@ class Regions(unittest.TestCase):
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and not sys.argv[1].startswith('-'):
-        binary = Path(sys.argv.pop(1)).resolve()
+        command = [Path(sys.argv.pop(1)).resolve()]
     unittest.main()

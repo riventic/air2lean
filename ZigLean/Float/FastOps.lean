@@ -22,7 +22,8 @@ the pick is the strict result (`Float.fastObserve_strict`).
 compiler may choose. An operation is `.illegal` unless its expression `Fits`, which excludes both
 for all of them (docs/research/F03.md §What the flags permit). This is conservative: a
 region whose `abs1` reaches the overflow threshold is rejected although the strict evaluation, or
-even every evaluation, stays finite.
+even every evaluation, stays finite. A flagged compare of two possible zeros is `.illegal` too
+(`Float.fastCmp`).
 
 **Open premise.** That a native fast-math operation returns one of these picks is not a theorem and is
 not covered by MTH-01 (strict IEEE arithmetic). It is the proposed premise MTH-09, which the maintainer
@@ -201,13 +202,22 @@ def Float.fastToIntSafe (s : Bool) (n : Nat) (e : FExpr fmt) : MemM (BitVec n) :
     let y ← Float.fastObserve e
     if x.truncated < intLo s n ∨ y.truncated > intHi s n then throw .overflow else Float.fastToInt s n e
 
-/-- `cmp_*_optimized` with the strict comparison `op`: a use of both operands. -/
+/-- Both values can be a zero, of either sign: `0` is in both envelopes. -/
+def FExpr.BothZero (a b : FExpr fmt) : Prop := a.real.abs ≤ a.err ∧ b.real.abs ≤ b.err
+
+instance (a b : FExpr fmt) : Decidable (a.BothZero b) := inferInstanceAs (Decidable (_ ∧ _))
+
+/-- `cmp_*_optimized` with the strict comparison `op`: a use of both operands. `.illegal` if both can be zero
+(E6 of the audit): LLVM takes the compare's flags for a select that it decides, so the program may go on with
+the other one of two values that are equal as reals, whatever computed them. Two equal floats that are not
+zeros are the same float. This also rejects a flagged `x == 0` at zero, whose result nothing may select. -/
 def Float.fastCmp (op : Float fmt → Float fmt → Bool) (a b : FExpr fmt) : MemM Bool := do
   let a ← Float.fastFit a
   let b ← Float.fastFit b
-  let x ← Float.fastObserve a
-  let y ← Float.fastObserve b
-  pure (op x y)
+  if a.BothZero b then throw .illegal else
+    let x ← Float.fastObserve a
+    let y ← Float.fastObserve b
+    pure (op x y)
 
 private theorem foldl_least {op : Float fmt → Float fmt → Float fmt} {R : Rat → Rat → Prop}
     (hop : ∀ {x y : Float fmt} {a b : Rat}, x.toRat? = some a → y.toRat? = some b →

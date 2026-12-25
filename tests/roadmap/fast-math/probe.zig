@@ -265,6 +265,12 @@ const Shape = enum {
     strict_mul,
     strict_div,
     strict_sqrt,
+    // A flagged compare selects between values of no flagged operation (E6 there).
+    select_min,
+    select_max,
+    select_ne,
+    select_pos,
+    select_zero,
 };
 
 const lanes = 8;
@@ -290,55 +296,88 @@ fn region(comptime shape: Shape, comptime T: type, in: [*]const Word, out: [*]Wo
     const y = getVec(lanes, T, in, lanes);
     // Inlined, so the strict step and the flagged operation are in one LLVM function.
     const t = @call(.always_inline, strictStep, .{ shape, T, a, b });
-    const r: T = switch (shape) {
-        .madd => a * b + c,
-        .horner => (a * b + c) * b + d,
-        .factor => a * b + a * c,
-        .cancel => (a + b) - a,
-        .neg_sub_mul => -(a - b) * c,
-        .add_consts => (a + 0.1) + 0.7,
-        .mul_consts => (a * 0.1) * 0.7,
-        .dot => blk: {
-            const xs: [lanes]T = x;
-            const ys: [lanes]T = y;
-            var s: T = 0;
-            for (xs, ys) |u, v| s += u * v;
-            break :blk s;
-        },
-        .div => a / b,
-        .div_const => a / 3.0,
-        .div_chain => a / b / c,
-        .div_mul => a / b * c,
-        .div_sum => a / c + b / c,
-        .div_div => a / (b / c),
-        .div_vec => {
-            const q: [lanes]T = x / y;
-            for (q, 0..) |v, i| put(T, out, i, v);
-            return;
-        },
-        .div_trunc => @divTrunc(a, b),
-        .div_floor => @divFloor(a, b),
-        .div_exact => @divExact(a, b),
-        .rem => @rem(a, b),
-        .mod => @mod(a, b),
-        .reduce_add => @reduce(.Add, x),
-        .reduce_mul => @reduce(.Mul, x),
-        .reduce_min => @reduce(.Min, x),
-        .reduce_max => @reduce(.Max, x),
-        .to_int, .div_to_int => {
-            const n: i32 = @intFromFloat(if (shape == .to_int) a * b + c else a / b);
-            out[0] = @as(u32, @bitCast(n));
-            return;
-        },
-        .less => {
-            out[0] = @intFromBool(a * b + c < d);
-            return;
-        },
-        .strict_add => t + 0.7,
-        .strict_mul => t * 0.7,
-        .strict_div => t / c,
-        .strict_sqrt => t * t,
-    };
+    // No `switch`: Zig 0.14.1 and 0.15.2 compile an arm of it in strict mode.
+    const r: T = if (shape == .madd)
+        a * b + c
+    else if (shape == .horner)
+        (a * b + c) * b + d
+    else if (shape == .factor)
+        a * b + a * c
+    else if (shape == .cancel)
+        (a + b) - a
+    else if (shape == .neg_sub_mul)
+        -(a - b) * c
+    else if (shape == .add_consts)
+        (a + 0.1) + 0.7
+    else if (shape == .mul_consts)
+        (a * 0.1) * 0.7
+    else if (shape == .dot) blk: {
+        const xs: [lanes]T = x;
+        const ys: [lanes]T = y;
+        var s: T = 0;
+        for (xs, ys) |u, v| s += u * v;
+        break :blk s;
+    } else if (shape == .div)
+        a / b
+    else if (shape == .div_const)
+        a / 3.0
+    else if (shape == .div_chain)
+        a / b / c
+    else if (shape == .div_mul)
+        a / b * c
+    else if (shape == .div_sum)
+        a / c + b / c
+    else if (shape == .div_div)
+        a / (b / c)
+    else if (shape == .div_vec) {
+        const q: [lanes]T = x / y;
+        for (q, 0..) |v, i| put(T, out, i, v);
+        return;
+    } else if (shape == .div_trunc)
+        @divTrunc(a, b)
+    else if (shape == .div_floor)
+        @divFloor(a, b)
+    else if (shape == .div_exact)
+        @divExact(a, b)
+    else if (shape == .rem)
+        @rem(a, b)
+    else if (shape == .mod)
+        @mod(a, b)
+    else if (shape == .reduce_add)
+        @reduce(.Add, x)
+    else if (shape == .reduce_mul)
+        @reduce(.Mul, x)
+    else if (shape == .reduce_min)
+        @reduce(.Min, x)
+    else if (shape == .reduce_max)
+        @reduce(.Max, x)
+    else if (shape == .to_int or shape == .div_to_int) {
+        const n: i32 = @intFromFloat(if (shape == .to_int) a * b + c else a / b);
+        out[0] = @as(u32, @bitCast(n));
+        return;
+    } else if (shape == .less) {
+        out[0] = @intFromBool(a * b + c < d);
+        return;
+    } else if (shape == .strict_add)
+        t + 0.7
+    else if (shape == .strict_mul)
+        t * 0.7
+    else if (shape == .strict_div)
+        t / c
+    else if (shape == .strict_sqrt)
+        t * t
+    else if (shape == .select_min)
+        (if (a < b) a else b)
+    else if (shape == .select_max)
+        (if (a > b) a else b)
+    else if (shape == .select_ne)
+        (if (a != b) a else b)
+    else if (shape == .select_pos)
+        (if (a > 0) a else -0.0)
+    else if (shape == .select_zero)
+        (if (a == 0) -0.0 else a)
+    else
+        comptime unreachable;
     put(T, out, 0, r);
 }
 

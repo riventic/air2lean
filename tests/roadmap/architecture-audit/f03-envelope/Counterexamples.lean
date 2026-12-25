@@ -34,6 +34,9 @@ rejects every `*_optimized` tag today. Untrusted by design, like every file unde
   safe and are false: one rounding per quotient (`quotient_estimate`), a finite strict result as premise
   (`quotient_range`, `quotient_merge`, `quotient_cancels`), the integer of an exact quotient
   (`quotient_trunc`, `to_int_either`), the order of the lanes (`reduce_order`).
+* **E6 (a flagged compare chooses between equal values).** LLVM takes `nsz` from the compare for a select, so
+  the program may go on with the zero of the other sign (`select_other_zero`), also when both compared zeros
+  have the same sign (`select_same_sign`). The model is `.illegal` for a compare of two possible zeros.
 -/
 
 namespace Zig.F03Audit
@@ -288,5 +291,35 @@ theorem reduce_order :
     let r := (big.add one).add (one.add one)
     e.Fits ∧ e.eval = big ∧ e.Permitted big ∧ r ≠ big ∧ e.Permitted r := by
   decide +kernel
+
+/-! ## E6 -/
+
+def pz : Float .f64 := f64 0
+def nz : Float .f64 := f64 0x8000000000000000
+
+/-- `if (x < y) x else y` for `x = -0.0`, `y = +0.0`: every use of the operands compares as not less, so the
+program selects `+0.0`. Native code (`minsd`, `fminnm`) returns `-0.0`. -/
+theorem select_other_zero {s t : Float .f64} (hs : (FExpr.leaf nz).Permitted s) (ht : (FExpr.leaf pz).Permitted t) :
+    s.lt t = false ∧ nz ≠ pz := by
+  refine ⟨?_, by decide +kernel⟩
+  have h1 := hs.of_leaf (q := 0) (by decide +kernel)
+  have h2 := ht.of_leaf (q := 0) (by decide +kernel)
+  rw [lt_of_toRat h1 h2]
+  decide
+
+/-- `if (x > 0) x else -0.0` for `x = +0.0` compares two zeros of one sign, and Zig 0.14.1 and 0.15.2 return
+`+0.0` for the selected `-0.0`. So a guard against zeros of different sign is not enough. -/
+theorem select_same_sign : pz.gt pz = false ∧ nz ≠ pz := by decide +kernel
+
+/-- Answered: a compare of two zeros is `.illegal`, whatever their signs and the oracle. -/
+theorem select_illegal (op : Float .f64 → Float .f64 → Bool) (m : Mem) :
+    ∀ x ∈ [pz, nz], ∀ y ∈ [pz, nz], (Float.fastCmp op (.leaf x) (.leaf y)).run m = throw .illegal := by
+  have h : ∀ x ∈ [pz, nz], (FExpr.leaf x).Fits ∧ (FExpr.leaf x).real.abs ≤ (FExpr.leaf x).err := by
+    decide +kernel
+  intro x hx y hy
+  unfold Float.fastCmp
+  rw [Float.fastFit_ok (h x hx).1, Float.fastFit_ok (h y hy).1]
+  simp only [FExpr.BothZero, (h x hx).2, (h y hy).2, and_self, if_true]
+  rfl
 
 end Zig.F03Audit

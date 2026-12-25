@@ -229,6 +229,7 @@ theorem clear_of_gap (R : FAssn) (x y z : Float fmt) {w : Rat} (hz : z.toRat? = 
     rintro s t ⟨p, hp, -, h1⟩ ⟨q, hq, h2, -⟩
     rw [hreal] at h2
     exact lt_of_error hp hq h1 (by grind)
+  have nonzero := FExpr.nonzero_of_gap (a := .add (.leaf x) (.leaf y)) (b := .leaf z) (by grind)
   unfold clear
   fsym
   exact absurd (decided _ _ ‹_› ‹_›) ‹_›

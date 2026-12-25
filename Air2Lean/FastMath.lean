@@ -21,6 +21,9 @@ computed float taints every load from memory. A local that the translation keeps
 memory, so an accumulator of a loop stays inside its region. Every other leaf is a constant, an
 argument of an entry point or a load of memory that the program stores no computed float to.
 
+Sema also flags the integer operations of an optimized scope (a loop's counter). The backend drops the flag
+there (`FuncGen.airAdd`, `cmp`), so such an operation is its strict twin and belongs to no region.
+
 The translator rejects every flagged tag (`normalizeOp`), whatever this analysis finds. It reads the
 strict twin of a function (`flaggedTwin`), which is never checked or emitted.
 -/
@@ -116,15 +119,22 @@ private def holdsFloat (types : Array Ty) (id : TyId) : Bool :=
   | some (.vector _ c) => !(types[c]? matches some .bool)
   | _ => true
 
+private def tyOf (byId : Std.HashMap InstId Inst) (v : Val) : Option TyId :=
+  match v with
+  | .inst id => (byId[id]?).map (·.ty)
+  | v => v.constTy?
+
 /-- `i` is a strict operation whose float result, or float operand's integer, is rounded: native
 code may merge it into a flagged operation. `neg` and a widening cast are exact, so they pass
 their operand's origins on; `min` and `max` count as computed, which only rejects more. -/
-private def computes (f : Func) (tyOf : Val → Option TyId) (i : Inst) : Bool :=
+private def computes (f : Func) (byId : Std.HashMap InstId Inst) (i : Inst) : Bool :=
   let bits (t : TyId) : Nat := (floatLaneBits f.types t).getD 0
   match i.op with
   | .arith .. | .div .. | .divFloat .. | .minMax .. | .reduce .. => floatLanes f.types i.ty
   | .sqrt _ | .libm .. | .mulAdd .. | .floatRound .. | .floatFromInt _ | .intFromFloat .. => true
-  | .floatConv a => ((tyOf a).map bits).getD 0 == 0 || bits i.ty < ((tyOf a).map bits).getD 0
+  | .floatConv a =>
+    let operand := ((tyOf byId a).map bits).getD 0
+    operand == 0 || bits i.ty < operand
   | _ => false  -- keep: any other op passes the origins of its operands on
 
 /-- `i` changes the representation of its operand: no region's expression has a node for it. -/
@@ -147,7 +157,9 @@ private def State.origins (s : State) (v : Val) : Origins :=
 
 /-- What does not change while a function is analysed. -/
 private structure Ctx where
-  member : Member
+  func : Func
+  /-- The flagged operations on floats. -/
+  flagged : Std.HashSet InstId
   insts : Array Inst
   byId : Std.HashMap InstId Inst
   /-- The local (`alloc`) of each place that the translation keeps as a value. -/
@@ -156,14 +168,19 @@ private structure Ctx where
   arity : Std.HashMap String Nat
 
 private def Ctx.of (arity : Std.HashMap String Nat) (member : Member) : Ctx :=
-  let insts := member.func.allInsts
-  let escaping := escapingAllocs member.func
-  { member, insts, arity
-    byId := insts.foldl (fun m i => m.insert i.id i) {}
+  let func := member.func
+  let insts := func.allInsts
+  let byId : Std.HashMap InstId Inst := insts.foldl (fun m i => m.insert i.id i) {}
+  let onFloats (i : Inst) : Bool := floatLanes func.types i.ty ||
+    i.op.effects.values.any fun v => (tyOf byId v).any (floatLanes func.types)
+  let escaping := escapingAllocs func
+  { func, insts, arity, byId
+    flagged := .ofArray (insts.filterMap fun i =>
+      if member.flagged.contains i.id && onFloats i then some i.id else none)
     locals := (placeRoots insts).foldl (init := {}) fun m (p, r) =>
       if escaping.contains r then m else m.insert p r }
 
-private def Ctx.name (c : Ctx) : String := c.member.func.name
+private def Ctx.name (c : Ctx) : String := c.func.name
 
 private def Ctx.localOf (c : Ctx) (v : Val) : Option InstId :=
   match v with
@@ -185,11 +202,8 @@ private def Ctx.callee? (c : Ctx) (callee : Val) (args : Array Val) : Option Str
 /-- The origins of the result of `i`. -/
 private def Ctx.result (c : Ctx) (s : State) (i : Inst) : Origins := Id.run do
   let union (vs : Array Val) : Origins := vs.foldl (fun acc v => acc.union (s.origins v)) {}
-  if c.member.flagged.contains i.id then return ({ region := #[i.id] } : Origins)
-  if computes c.member.func (fun v => match v with
-      | .inst id => (c.byId[id]?).map (·.ty)
-      | v => v.constTy?) i then
-    return .crossing (some (.strict i.id))
+  if c.flagged.contains i.id then return ({ region := #[i.id] } : Origins)
+  if computes c.func c.byId i then return .crossing (some (.strict i.id))
   match i.op with
   | .arg n => .crossing ((s.facts.params[(c.name, n)]? <|> s.facts.anyParam).map .argument)
   | .load p | .atomicLoad p _ | .atomicRmw _ _ p _ | .cmpxchg _ p _ _ _ _ | .ptrElemVal p _
@@ -207,7 +221,7 @@ private def Ctx.result (c : Ctx) (s : State) (i : Inst) : Origins := Id.run do
 
 /-- One instruction: the origins of its result, and what it stores, passes or returns. -/
 private def Ctx.step (c : Ctx) (s : State) (i : Inst) : State := Id.run do
-  let f := c.member.func
+  let f := c.func
   let grow (m : Std.HashMap InstId Origins) (id : InstId) (o : Origins) :=
     if o == {} then m else m.insert id ((m.getD id {}).union o)
   let setVal (s : State) (id : InstId) (ty : TyId) (o : Origins) : State :=
@@ -285,7 +299,7 @@ structure Region where
 
 private def Ctx.regions (c : Ctx) (facts : Facts) : Array Region :=
   let s := c.run { facts }
-  let flagged := c.insts.filter (c.member.flagged.contains ·.id)
+  let flagged := c.insts.filter (c.flagged.contains ·.id)
   let operands (i : Inst) : Array Origins := i.op.effects.values.map s.origins
   let groups := flagged.foldl (init := #[]) fun gs i =>
     merge gs ((operands i).foldl (fun acc o => o.region.foldl addId acc) #[i.id])
@@ -299,7 +313,7 @@ def regions (members : Array Member) : Array Region :=
   let arity := members.foldl (fun m x => m.insert x.func.name x.func.params.size) {}
   let ctxs := members.map (Ctx.of arity)
   let facts := solve ctxs {}
-  (ctxs.filter (!·.member.flagged.isEmpty)).flatMap (·.regions facts)
+  (ctxs.filter (!·.flagged.isEmpty)).flatMap (·.regions facts)
 
 /-- The operations of a region in a message. -/
 private def Region.describe (r : Region) : String :=
