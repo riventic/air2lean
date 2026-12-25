@@ -16,17 +16,25 @@ libc's `clock_gettime` on macOS, whose meaning is premise OSK-01. std reads othe
   `Io.Threaded.io`. `threaded_state`: a slot that holds `Io.Threaded.now` is a clock slot as std's waits
   with a timeout ask for one (`IoClockSlot`, `ZigLean/Sep/Std/IoTimeout.lean`), at the clocks of OSK-01.
   `duration_ok`: those waits accept every duration up to 2^94 ns on such a clock.
+- `Threads.lean`: threads that read the clock with no lock. The slot meets the same contract over a state
+  that any number of threads hold at once (`nowShared_slot`, the shared clock fragment `clockAtLeast`).
+  `laps` starts two threads that time themselves with std's `untilNow` and joins them. For every `Io` whose
+  state can be copied for another thread and put together again (`Shares`), neither duration is negative or
+  longer than `main`'s (`laps_wp`). `lapsThreaded_every`: over the vtable of `Io.Threaded.io` on every
+  schedule, with no data race and no other error. `globalsT_ok`: a program whose globals meet its
+  hypotheses.
 - `Runs.lean`: kernel-computed runs in an OS whose wall clock is set back.
 - `Limits.lean`: the start memory of the runs has the slot's state (`start`). `wallNow`, a slot that
   answers with the wall clock, meets no contract with order (`wall_no_clock`), and the client then
   gives a negative duration (`Runs.lean`, `elapsed_wall`). `Io.Threaded.now` meets no contract that
   includes a CPU clock (`cpu_no_clock`, `cpu_no_slot`).
-- `Neg.lean`: two claims beyond the contract, which have no proof.
+- `Neg.lean`: four claims beyond the contract, which have no proof. Two are about threads: that a thread's
+  own last reading is still the newest, and that the first thread's reading is not after the second's.
 - `Expected.lean`: the addresses of one version's translation, the same on every target.
-- `mutations.py`: six changes of the translated code, each with another outcome of a run, and one change of
-  the clock rule, which breaks its proofs.
+- `mutations.py`: eight changes of the translated code, each with another outcome of a run, and two changes
+  of the clock rules, which break their proofs.
 
-`Clock.lean`, `Runs.lean` and `Limits.lean` are written for 0.17.1. The 0.16.0 files are them renamed
+`Clock.lean`, `Runs.lean`, `Threads.lean` and `Limits.lean` are written for 0.17.1. The 0.16.0 files are them renamed
 (`scripts/fixtures.py instance ... --subst V0_17_1=V0_16_0 --write` after an edit). No file names a
 target: `check.sh` compiles each version's files over the translation of each target in turn.
 
@@ -34,7 +42,9 @@ target: `check.sh` compiles each version's files over the translation of each ta
 
 - The premises on the OS are arguments of the theorems: the monotone clocks do not go back
   (`Env.ClockMono`), and every reading fits a `timespec`.
-- One thread at a time holds the clocks' state (`clockOwn`).
+- Threads that share the clocks share them for good: no rule gives the exclusive state (`clockOwn`) back.
+- Nothing orders the readings of two threads that did not synchronize.
+- `lapsThreaded_every` assumes that a spawn succeeds (`env.spawn = .available`).
 - The clients' triples are partial: they push stack blocks (STK-01).
 - `cpu_process` and `cpu_thread` are outside OSK-01. `clockResolution` has no contract, and a call
   through it is rejected.

@@ -249,11 +249,7 @@ end Threaded
 
 /-! ## A program -/
 
-/-- The program's globals and one `Io.Threaded` (its bytes are never read). -/
-abbrev globalsT : List (Array Byte × Nat × BlockKind) := globals0 ++ [(Array.replicate 8 .undef, 8, .global)]
-
-/-- The `Io.Threaded`. -/
-abbrev tObj : Ptr := ⟨some globals0.length, 0⟩
+open IoClock.V0_17_1.Runs
 
 omit [Ext] in
 /-- The start memory has what `lapsThreaded_every` asks of the globals, under every placement. -/
@@ -272,19 +268,5 @@ theorem globalsT_ok (σ : Placement) : Mem.GlobalsFit globalsT ∧
     obtain ⟨⟨h1, h2, h3, h4⟩, h⟩ := sep_lift.1 h
     simp only [Int.add_zero] at h2 h3 h4
     exact ⟨b, A, sep_lift.2 ⟨⟨h1, Int.le_refl 0, by simpa using h2, by simp; omega, by simp; omega⟩, h⟩⟩
-
-section
-open IoClock.V0_17_1.Runs
-attribute [local instance] Ext.closed
-
-/-- One schedule completes in the environment of `Runs.lean`, whose `awake` ticks once per read: `main`'s
-reads are the first and the last, so `lapsThreaded_every` is not empty. -/
-theorem laps_complete : ((Sched.run ⟨.any, .available⟩ dispatch 500 (fun _ => 0) (lapsThreaded tObj .awake)
-    (Mem.ofGlobals .fresh globalsT)).run.map (·.map fun p => p.1.map fun l =>
-      (l.a.nanoseconds.toInt, l.b.nanoseconds.toInt, l.total.nanoseconds.toInt))) =
-        some (.ok (.ok (1, 2, 3))) := by
-  decide +kernel
-
-end
 
 end IoClock.V0_17_1.Threads
