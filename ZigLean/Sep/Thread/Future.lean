@@ -280,7 +280,7 @@ theorem Inv.resume {G₁ : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (
     (hg : G₁ 0 = .main r tk) (hi : Inv slotOf Done R G₁ m) : Inv slotOf Done R (upd G₁ 0 (.main r tk)) m := by
   rw [← hg, upd_same]; exact hi
 
-/-- With no pending future every handle is consumed (`run_safe`'s `allConsumed`). -/
+/-- With no pending future every thread is joined (`run_safe`'s `allConsumed`). -/
 theorem Inv.allConsumed_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
     (hi : Inv slotOf Done R (upd G 0 (.main r [])) m) : allConsumed m := by
   intro rec hr

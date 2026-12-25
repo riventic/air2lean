@@ -206,9 +206,10 @@ theorem first_set_address_ne {xs : Array ALoc} {j i : Nat} {old new saved : ALoc
 
 /-! ## Threads: joined, forked -/
 
-/-- Thread `u` was joined (`main` never is). -/
+/-- Thread `u` was joined (`main` never is). A detached thread is not: it may still run, and nobody
+has its join edge. -/
 def joinedB (m : Mem) (u : ThreadId) : Bool :=
-  u != 0 && ((m.threads[u]?).map (·.joined)).getD false
+  u != 0 && ((m.threads[u]?).map fun r => r.joined && !r.released).getD false
 
 /-! ## Joins that wait: records and circles (C07) -/
 
@@ -298,8 +299,9 @@ theorem joinCycle_of_rank {m : Mem} (rk : ThreadId → Nat)
 /-- A thread that consumed a handle may wait for its thread (`Thread.joinValid`). -/
 theorem joinValid_of {m : Mem} {t u : ThreadId} {rec : ThreadRec} (hr : m.threads[u]? = some rec)
     (hn : rec.joiner = some t) (hj : rec.joined = false) (hg : rec.gated = false)
-    (hc : Thread.joinCycle m t = false) : Thread.joinValid m t u = true := by
-  simp [Thread.joinValid, Mem.isGated, hr, hn, hj, hg, hc]
+    (hc : Thread.joinCycle m t = false) (hrl : rec.released = false := by rfl) :
+    Thread.joinValid m t u = true := by
+  simp [Thread.joinValid, Mem.isGated, hr, hn, hj, hg, hc, hrl]
 
 theorem joinedB_fork {m m' : Mem} {t c : ThreadId} {gt : Bool}
     (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
@@ -388,11 +390,12 @@ theorem joinedB_join {m m' : Mem} {t u : ThreadId} (hu0 : u ≠ 0)
     (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
     (w : ThreadId) : joinedB m' w = if w = u then true else joinedB m w := by
   obtain ⟨rec, hr, -, rfl⟩ := Proto.join_eq hj
+  have hrl := Proto.join_released hj hr
   have hul : u < m.threads.size := (Array.getElem?_eq_some_iff.mp hr).1
   unfold joinedB
   simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
   by_cases hw : w = u
-  · subst hw; simp [hu0, hul]
+  · subst hw; simp [hu0, hul, hrl]
   · simp [hw, Ne.symm hw]
 
 /-- **The memory after a join by `t`**: the current thread is `t`, the clocks grew, and there are

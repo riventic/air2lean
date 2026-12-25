@@ -674,11 +674,12 @@ def joinCycle (m : Mem) (t : ThreadId) : Bool :=
   joinReaches m.threads t m.threads.size (joinTarget m.threads t)
 
 /-- `caller` may wait for `tid`: its `join` call consumed the handle (`claim`), the join is not
-done, and the joins do not wait for each other in a circle. The scheduler uses the same check, so
+done, nobody detached the thread, and the joins do not wait for each other in a circle. The scheduler uses the same check, so
 an invalid join is reported at once. -/
 def joinValid (m : Mem) (caller tid : ThreadId) : Bool :=
   match m.threads[tid]? with
-  | some rec => rec.joiner == some caller && !rec.joined && !m.isGated tid && !joinCycle m caller
+  | some rec => rec.joiner == some caller && !rec.joined && !rec.released && !m.isGated tid &&
+    !joinCycle m caller
   | none => false
 
 /-- The end of a `join` that `claim` started: thread `tid` ended. Merges the joined thread's clock

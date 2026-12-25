@@ -327,7 +327,7 @@ theorem go_some {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
         cases e with
         | none => exact absurd rfl hnn
         | some e => simp [Sched.outOf]
-      · simp
+      · exact mainEnds_ne_none ..
       · rename_i ts s₂ ht
         obtain ⟨G₂, hagree, hmain, hsize, hkids, hr⟩ := turn_ok env henv dispatch fuel o hdisp
           hS₁.inv hS₁.size hok (hS₁.lt_size (Nat.succ_pos _)) hgo hS₁.done ht

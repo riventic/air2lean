@@ -33,11 +33,14 @@ on, the scheduler does that thread's op, and the thread runs to its next stop.
   The queue is in `Mem` (`Thread.futexWait`, `Thread.futexWake`). `unfairWait p`, the sleep of
   `os_unfair_lock_lock` (OSL-01), is the same wait at `p`'s private key with the lock's own
   compare: the thread sleeps while the word holds the lock's handle bytes (`Thread.unfairWait`).
-- **Ends.** An error in any thread is the result of the run. `main` ends the run. Then a
+- **Ends.** An error in any thread is the result of the run. At `main`'s end a
   thread that is neither joined nor detached is `.illegal` (`State.leaks`), whoever spawned it, unless
   a detached thread still runs, which may hold the handle. A joined thread has
-  ended; a detached one may still run, and `main`'s end ends it, as the process exit does. If no
-  thread can go on and one has not ended, the run is `.deadlock`.
+  ended; a detached one may still run. The process exits some time after `main`'s end, so while a
+  detached thread runs, the threads that are left take any number of turns (`tail`): an error in one
+  of them, as an access to a local of `main` after its frame died, is the result of the run (C07).
+  Without one, the result is `main`'s value and the memory at its end. If no
+  thread can go on before `main`'s end and one has not ended, the run is `.deadlock`.
 - **Catch scope.** `ConcM.tryCatch` handles errors produced by the thread before or after a
   sync op. Errors raised by the scheduler's execution of spawn/join/wait/wake or its end check
   terminate the entire run; sync responses carry only successful results, so such errors do
@@ -252,6 +255,37 @@ def turn {β : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (fuel : Nat
     Except (Option Error) (TS Tgt β × Option β × State Tgt α) :=
   (turnTrace env dispatch fuel o t s p).1
 
+/-- The turns after `main`'s end, with the result `r`, until the process exits: before each turn the
+oracle ends the process (option 0) or picks a thread that can go on. An error in such a turn is
+the run's result. When no thread can go on, a turn has no result or the fuel is out, the process
+exits. -/
+def tail (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (r : α × Mem) :
+    Nat → State Tgt α → Out α × Array Nat
+  | 0, s => (some (.ok r), s.trace)
+  | fuel + 1, s =>
+    let ready := s.ready
+    if ready.isEmpty then (some (.ok r), s.trace)
+    else
+    let (i, s) := s.choose o (ready.size + 1)
+    if i = 0 then (some (.ok r), s.trace)
+    else
+    let t := ready[i - 1]!
+    match s.kids[t - 1]? with
+    | some (.paused p) =>
+      let result := turnTrace env dispatch fuel o t s p
+      match result.1 with
+      | .error none => (some (.ok r), result.2)
+      | .error (some e) => (some (.error e), result.2)
+      | .ok (ts, _, s) => tail env dispatch o r fuel { s with kids := s.kids.set! (t - 1) ts }
+    | _ => (some (.ok r), s.trace)
+
+/-- `main` ended with the value `v` in the state `s`: that value and the memory are the run's
+result. While a detached thread runs, the threads that are left may take turns first (`tail`). -/
+def mainEnds (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (fuel : Nat) (v : α)
+    (s : State Tgt α) : Out α × Array Nat :=
+  if s.detachedRuns s.mem then tail env dispatch o (v, s.mem) fuel { s with main := .done }
+  else (some (.ok (v, s.mem)), s.trace)
+
 /-- Pick one ready thread and run its turn. The runner continues with the new state,
 while the fairness trace records both the thread and the state. -/
 @[inline] def nextWith {β : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat)
@@ -271,7 +305,7 @@ while the fairness trace records both the thread and the state. -/
       let result := turnTrace env dispatch fuel o 0 s p
       match result.1 with
       | .error e => finish (outOf e, result.2)
-      | .ok (_, some v, s) => finish (some (.ok (v, s.mem)), s.trace)
+      | .ok (_, some v, s) => finish (mainEnds env dispatch o fuel v s)
       | .ok (ts, none, s) => resumeAt 0 { s with main := ts }
   else
     match s.kids[t - 1]? with

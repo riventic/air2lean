@@ -165,7 +165,8 @@ theorem go_countdown (env : Env) (n : Nat) :
     | succ fuel =>
       simp only [Sched.go, Sched.nextWith, pending_ready]
       simp [pending, Sched.State.choose, Sched.turnTrace, Sched.settle,
-        countdown_zero_eval, singleton_choice, Sched.State.leaks, joined_empty]
+        countdown_zero_eval, singleton_choice, Sched.State.leaks, joined_empty, Sched.mainEnds,
+        Sched.State.detachedRuns]
   | succ n ih =>
     intro depth fuel step trace o hd hf
     cases depth with

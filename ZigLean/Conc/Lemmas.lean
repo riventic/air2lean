@@ -2660,7 +2660,15 @@ theorem join_eq {m m' : Mem} {tid : ThreadId}
     simp only [hv, ↓reduceIte, Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at h
     refine ⟨rec, rfl, ?_, h.2.symm⟩
     simp only [Thread.joinValid, hr, Bool.and_eq_true, Bool.not_eq_true'] at hv
-    exact hv.1.1.2
+    exact hv.1.1.1.2
+
+/-- Nobody detached the joined thread. -/
+theorem join_released {m m' : Mem} {tid : ThreadId} {rec : ThreadRec}
+    (h : ((Thread.join tid).run m).run = some (.ok ((), m'))) (hr : m.threads[tid]? = some rec) :
+    rec.released = false := by
+  have hv := join_valid h
+  simp only [Thread.joinValid, hr, Bool.and_eq_true, Bool.not_eq_true'] at hv
+  exact hv.1.1.2
 
 /-- An allocation gives no error but `.stackOverflow`: no room in the address space or the
 stack budget (STK-01). -/

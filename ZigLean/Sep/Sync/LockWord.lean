@@ -1032,6 +1032,7 @@ theorem WInv.join {P : ThreadId → LPh} {m m' : Mem} {t u : ThreadId} (hi : L.W
   have hcs := hi.csize
   obtain ⟨ht, hjt⟩ := hi.live t (by rw [hout]; decide)
   obtain ⟨rec, hr, -, rfl⟩ := Proto.join_eq hj
+  have hrl : rec.released = false := Proto.join_released hj hr
   have hul : u < m.threads.size := (Array.getElem?_eq_some_iff.mp hr).1
   have hjb : ∀ so w, joinedB { m with
       current := t
@@ -1043,7 +1044,7 @@ theorem WInv.join {P : ThreadId → LPh} {m m' : Mem} {t u : ThreadId} (hi : L.W
     unfold joinedB
     simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
     by_cases hw : w = u
-    · subst hw; simp [hu0, hul]
+    · subst hw; simp [hu0, hul, hrl]
     · simp [hw, Ne.symm hw]
   have hcl : ∀ w : Nat, VClock.le (m.clocks[w]!) ((m.clocks.set! t (VClock.merge
       (VClock.bump (m.clocks[t]!) t) (m.clocks[u]!)))[w]!) = true := by

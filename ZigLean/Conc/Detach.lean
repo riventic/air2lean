@@ -25,10 +25,10 @@ The model rules of `Thread.claim` (the join call), `Thread.join` (its end) and `
   the spawn. So `Thread.handleOpen` asks exactly that the clock of the consumer covers the spawn
   (`handleOpen_iff`); its disjunct for the spawner changes no answer.
 - **Detach.** A detached thread runs independently of its creator: the scheduler keeps running it, and
-  `main` may end first (`Sched.State.leaks`, `allConsumed` counts it consumed). There is no
-  happens-before edge from the detached thread to anyone (`detach_clocks`). `main`'s end ends the run,
-  as the process exit does (premise THR-10): a detached thread takes no turn after `main`'s end, so an
-  access it would make only after that point is not explored by the scheduler.
+  `main` may end first (`Sched.State.leaks`, `consumed_detach`). There is no happens-before edge from
+  the detached thread to anyone (`detach_clocks`). After `main`'s end the detached threads take any
+  number of turns before the process exits (`Sched.tail`, premise THR-10), so an access that one makes
+  only after that point is explored too: `main` ends with the protocol's invariant (`Proto.MainEnd`).
 - **Stack data.** A detached thread can outlive the frame of the function that spawned it. The
   frame's stack blocks die at the frame's exit (`free`), and every access to a dead block, by any
   thread, throws `.illegal` (`access_dead_any`, `load_dead`, `store_dead`, `frame_exit_kills`): no
@@ -123,7 +123,7 @@ theorem join_run_ok (h : ((Thread.join tid).run m).run = some (.ok ((), m'))) :
   obtain ⟨rec, hr, hj, rfl⟩ := join_eq h
   have hv := join_valid h
   simp only [Thread.joinValid, hr, Bool.and_eq_true, beq_iff_eq] at hv
-  exact ⟨rec, hr, hv.1.1.1, hj, rfl⟩
+  exact ⟨rec, hr, hv.1.1.1.1, hj, rfl⟩
 
 theorem join_invalid (hv : Thread.joinValid m m.current tid = false) :
     ((Thread.join tid).run m).run = some (.error .illegal) := by
@@ -488,10 +488,10 @@ theorem detach_clocks (h : ((Thread.detach tid).run m).run = some (.ok ((), m'))
   simp [Array.set!_eq_setIfInBounds]
 
 /-- After a detach, nobody owes a join of the detached thread: if every other handle is consumed,
-`main` may end while the detached thread still runs. -/
-theorem allConsumed_detach (h : ((Thread.detach tid).run m).run = some (.ok ((), m')))
+no handle is left, and `main` may end while the detached thread still runs (`Proto.MainEnd`). -/
+theorem consumed_detach (h : ((Thread.detach tid).run m).run = some (.ok ((), m')))
     (hall : ∀ (u : ThreadId) (r : ThreadRec), u ≠ tid → m.threads[u]? = some r → r.joined = true) :
-    allConsumed m' := by
+    ∀ r ∈ m'.threads, r.joined = true := by
   obtain ⟨rec, hr, -, -, -, rfl⟩ := detach_run_ok h
   intro r hm
   obtain ⟨u, hu, rfl⟩ := Array.getElem_of_mem hm

@@ -1259,7 +1259,7 @@ theorem allConsumed_post {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (h0 : (G
   rw [(thr_of hi.thr (.inr (.inr (.inl h0)))).1] at hi'
   rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
   · exact ⟨_, hi.thr.1, rfl⟩
-  · exact ⟨_, hr₁, h0⟩
+  · exact ⟨_, hr₁, by simp [h0]⟩
 
 /-- `main`'s load of the slot after the join: the newest message (the join put A's store before
 `main`): `null` if A published nothing, else the node, live. -/

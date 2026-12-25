@@ -1449,7 +1449,7 @@ theorem inv_final {G : ThreadId → Gh} {m₀ : Mem} {rM : Res} {k : Nat} (hc : 
       unfold joinedB at hjt
       rw [hr'] at hjt
       simp only [Option.map_some, Option.getD_some, Bool.and_eq_true] at hjt
-      exact ⟨_, hr', hjt.2⟩
+      exact ⟨_, hr', by simpa using hjt.2⟩
   refine ⟨m, hrun, congrArg Array.size hth, by rw [← hm]; exact hrec'.current.trans hc, _, _, _, ho,
     sep_mono_right (fun _ h => sep_mono_left (fun r (h : r = rL) => by subst h; exact hR3) h) hsep,
     (congrArg Array.size hth).trans hsz, allConsumed_of_threads hcons hth, blk0 hiL hrest, blk1 hiL hrest,
