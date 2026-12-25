@@ -91,9 +91,12 @@ for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
     theorems+=(--declaration "AllocArena.$spec.$name")
   done
 done
-# `alloc` of the patched arena against FAllocSpec's field, for every child; the request that no
-# specification of it can take (ArenaSpecFixed/Bound.lean).
-for name in Code.alloc_spec ArenaSpecFixed.alloc_ct ArenaSpecFixed.Bound.client_overflow ArenaSpecFixed.Bound.not_fits_all; do
+# `alloc` of the patched arena against FAllocSpec's field, for every child; the patched arena as an instance of
+# the whole contract, with its creation; no instance has its state next to a full step meter
+# (ArenaSpecFixed/Bound.lean).
+for name in Code.alloc_spec Code.cAllocSpec Code.reset_free_all_inst ArenaSpecFixed.alloc_ct \
+    ArenaSpecFixed.cAllocSpec ArenaSpecFixed.cAllocSpec_dispatch ArenaSpecFixed.fallocSpec \
+    ArenaSpecFixed.cAllocSpec.creation ArenaSpecFixed.Bound.alloc_ticks ArenaSpecFixed.Bound.no_spec_under_meter; do
   theorems+=(--declaration "AllocArena.$name")
 done
 theorems+=(--declaration AllocArena.ArenaSpec.loop78_ct --declaration AllocArena.Admission.creation_start)
@@ -138,6 +141,10 @@ if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe "$work/fixed/native.zig" \
     --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native-fixed"
   "$work/native-fixed" 2> "$work/native-fixed.txt"
+  # The requests of ArenaSpecFixed/Bound.lean, natively.
+  "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe "$work/fixed/native_edge.zig" \
+    --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native-edge"
+  "$work/native-edge" 2>> "$work/native-fixed.txt"
   diff "$here/expected-fixed.txt" "$work/native-fixed.txt"
 fi
 echo "alloc-arena: ok"

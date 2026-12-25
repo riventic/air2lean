@@ -18,8 +18,8 @@
      _ = ret_addr;
  
      assert(n > 0);
-+    // A request whose reservation overflows `usize` cannot be served: fail, do not panic.
-+    if (n > std.math.maxInt(usize) - (alignment.toByteUnits() - 1)) return null;
++    // A request for which `n + alignment` overflows `usize` cannot be served: fail, do not panic.
++    if (n >= std.math.maxInt(usize) - (alignment.toByteUnits() - 1)) return null;
  
      var cur_first_node = arena.loadFirstNode();
  

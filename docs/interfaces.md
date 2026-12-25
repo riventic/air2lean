@@ -128,6 +128,10 @@ The proof side belongs to the full-state framework (on main since the arena land
   implementation proves that its blocks fit, the client provides the room, and one proof of
   either serves both stack modes. `QueueImpl` and `SeqImpl` are stated so; an operation that
   pushes no block declares 0 and names no stack resource.
+* **An allocator whose entries need a fact about the program** (`ZigLean/Sep/Iface/AllocHolding.lean`): the contract
+  names no resource of the caller but the state and the fee, so the state holds the fact (`FAllocInv.holding`). An
+  allocator with a loop holds the plain mode, since a step needs a credit or a program without a meter
+  (`tests/roadmap/alloc-arena`, `no_spec_under_meter`).
 * **A proved allocator behind the open interface** (`ZigLean/Sep/Alloc/AllocBridge.lean`). An
   allocator whose entries are concurrent functions (the page allocator) is a `CVTable` with a
   `CAllocSpec`. `CVTable.retarget` moves the entries to the client's spawn-target type and keeps
