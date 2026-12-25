@@ -536,14 +536,18 @@ code is the **one weakest precondition `Proto.WP`** with an opt-in turn cost. Th
 * **Why a field and not an invariant.** `Safe`'s stop lets the thread pick any new ghost value
   that keeps the invariant, and a yield or a pick changes no memory, so no invariant can force a
   turn to cost anything. The charge must be part of the stop itself.
-* **`Proto.cost : Option (γ → Nat)`** (default `none`) reads the credits `cr g` of a ghost
-  value. With `some cr`, each stop pays for its turn (`Proto.Charged`, `Proto.ChargeOk`): the
-  thread resumed with `old` credits, stops with `new`, `1 ≤ new` (it keeps one for the turn that
-  resumes it, which may end the thread) and `new + 1 ≤ old`; at a **spawn** it also reserves the
-  new thread's credits, `new + k + 1 ≤ old`, where every start value of the target (`init`) has
-  between `1` and `k` credits. A **futex wait, a gate and a deferred spawn have no charge**
-  (`ChargeOk = False`): their turns depend on another thread's progress, so a cost proof fails
-  closed there (`wait_fails_closed`); fairness-dependent clients stay unproved (C13, SCH-01).
+* **`Proto.cost : Option (Nat → (ThreadId → γ) → Nat)`** (default `none`) is one number for the whole
+  program: how many paid turns are left, from the number of threads and all their ghost values. With
+  `some cr`, each stop pays for its turn (`Proto.Charged`): the number falls by at least one, and at
+  least one is left for the turn that resumes the thread, which may end it. A **spawn** also reserves
+  what the new thread adds (`Proto.Reserves`). A thread's end pays too (`Proto.EndCharged`,
+  `Proto.QEnd`). One thread can pay for another, as an unlock does for the thread that it wakes.
+* **`Proto.due : (ThreadId → γ) → ThreadId → Prop`** (default: nobody) names the threads that must
+  act. A turn may leave the number as it is only if it is `Proto.Excused`: the thread was not due,
+  some thread is due, and every due thread stays due. A **due thread can always go on**
+  (`Proto.StopOk`): it waits at a join only of an ended thread, not at a gate, and it does not sleep.
+  While a thread sleeps at a futex, some thread is due. So a waiter may try again any number of times
+  while somebody has to act, and a wait while nobody is due has no proof (`free_needs_due`).
 * **No result.** `Safe`'s `leaf none` case is `Partial ∨ depth = 0` (`Partial := strict = false
   ∨ cost = none`): a strict protocol with a cost needs every `MemM` step to return. The FOwned
   step rules take `hret : Partial ∨ FTTReturns Pa x` (the second half of an `FTTotalTriple`).
@@ -568,20 +572,28 @@ code is the **one weakest precondition `Proto.WP`** with an opt-in turn cost. Th
   lock rules, …) take `(hcost : P.cost = none := by first | rfl | assumption)`, which a concrete
   protocol discharges by `rfl`; `WP.syncC` is the charged form. The reusable Sync contracts
   quantify over protocols with `P.cost = none`, which is what they meant before the field.
-* **The theorem** (`Proto.returnsWithin`): a strict protocol proof with `cost = some cr` where
-  `main` starts with `B = cr (G0 0) ≥ 1` credits returns under **every oracle** within `B` turns,
-  with `main`'s value (or a stack overflow, STK-01). The potential is the sum of the waiting
-  threads' budgets (credits, plus a spawn's reservation; `PB`, `BInv`); every turn makes it
-  smaller by at least one, and a waiting thread has as much depth as credits, so the run never
-  runs out of depth. `stop_needs_credits`: a thread with at most one credit has no proof of any
-  stop (kernel-checked).
-* **Credits as a resource.** `cr` is any function of the ghost value; a protocol over `FOwned`
-  reads it from the thread's part (`credits n`, `Core/Ghost.lean`), which no update mints.
-* **Re-expressed #178 theorems** (next): `Proofs/Threads/Disjoint` (`disjoint`) and
-  `Proofs/Atomics/PtrPublish` (`publishRead`). They need the thread-total primitive rules
-  (`FTTotalTriple` of `alloc`/`store`/`load`/`free`, stage S2 of T-ctriple) for `hret`. Bound for
-  `disjoint`: `main` starts with 7 credits (5 at its first spawn after reserving 1 for kid 1, …);
-  the worst schedule takes 6 turns.
+* **The theorems** (`ZigLean/Conc/Returns.lean`), for a strict protocol proof with `cost = some cr`:
+
+  | Theorem | Oracles | Turns |
+  |---|---|---|
+  | `Proto.returnsFair` | the weakly fair ones (SCH-01) | a bound that depends on the oracle |
+  | `Proto.returnsWithin` (nobody is ever due) | all | `cr 1 G0` |
+
+  The result is `main`'s value or a stack overflow (STK-01). `eventuallyReturnsUnder` and
+  `returnsWithin_total` conclude `EventuallyReturnsUnder` and `ReturnsWithin` (`Conc/Total`) if no run
+  overflows the stack; `NoStack` does not give that (`returnsWithin_noStack_false`), and `cr 1 G0 - 1`
+  turns do not suffice (`returnsWithin_sharp_false`).
+* **The proof.** `Proto.CInv` ties a state of the scheduler to the ghost values: the cost plus what
+  the waiting spawns reserved. A due thread is ready (`CInv.ready`), and a turn makes the number
+  smaller or is excused (`CInv.step`); `Sched.progress` turns this and the fairness into a result.
+* **Clients.** `tests/roadmap/fair-progress`: a futex client returns whatever waits end without a wake
+  (`futex_returns`), and no protocol proves a waiter that nobody wakes (`lone_unprovable`) or two
+  threads that wait for each other (`spin_unprovable`). No translated client yet: the rules of the
+  sync operations and the contracts take `P.cost = none` ([C13](research/C13.md)).
+* **Turns as a resource.** A protocol over `FOwned` reads the cost from the threads' parts (`turns n`,
+  `duty ℓ`, `Core/Turns.lean`), which no update mints. The rules do not read them yet.
+* **#178 theorems to state again**: `Proofs/Threads/Disjoint` (`disjoint`) and
+  `Proofs/Atomics/PtrPublish` (`publishRead`).
 
 ## No bridge from legacy thread triples
 

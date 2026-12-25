@@ -229,7 +229,7 @@
     "ZigLean.Conc.Alone": ["THR-01"],
     "ZigLean.Conc.Outcomes": ["THR-01"],
     "ZigLean.Conc.Retarget": ["THR-01"],
-    "ZigLean.Conc.Returns": ["THR-08", "SEM-04"],
+    "ZigLean.Conc.Returns": ["THR-08", "SEM-04", "SCH-01"],
     "ZigLean.Conc.RunInv": ["THR-08"],
     "ZigLean.Conc.TimedSched": ["TMR-02", "THR-05"],
     "ZigLean.Conc.TimedBody": ["TMR-02"],

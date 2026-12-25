@@ -1162,9 +1162,10 @@ declaration that takes hypotheses from section variables is refused.
   (`FTotalTriple.ticks_le`, `ZigLean/Sep/Core/Cost.lean`); `ReturnsWithin B` bounds the scheduler
   budget uniformly in the oracle. `EventuallyReturnsUnder Fair` covers only the oracles that
   satisfy its stated premise and is not an unconditional total result. `Proto.returnsWithin`
-  (a protocol that counts turns, `Proto.cost`) bounds every schedule's turns by `main`'s
-  starting credits, uniformly in the oracle and without a fairness premise; its result is
-  `main`'s value or a stack overflow (STK-01).
+  (a protocol that counts turns, `Proto.cost`, and in which no thread is due) bounds every schedule's
+  turns by the turn cost at the start, uniformly in the oracle and without a fairness premise.
+  `Proto.returnsFair` covers the weakly fair oracles only (SCH-01), with a bound that depends on the
+  oracle. The result of both is `main`'s value or a stack overflow (STK-01).
 - Derived from: `ZigLean.Sep.Core.Logic`, `ZigLean.Sep.Core.Loop`, `ZigLean.Sep.Core.Cost`, `ZigLean.Conc.Total`, `ZigLean.Conc.Returns`.
 - Sources: `ZigLean/Sep/Core/Logic.lean`, [progress-hints.md](progress-hints.md).
 
