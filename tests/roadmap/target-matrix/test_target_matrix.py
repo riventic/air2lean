@@ -252,8 +252,8 @@ class Evidence(Scratch):
                          "'macOS ABI target probe (0.15.2)': its `if` is false for this row")
 
     def test_probe_step_must_run_the_probe(self):
-        self.edit_text(TM['WORKFLOW'], 'python3 scripts/abi-probe.py observe --zig "$PWD/host-zig/zig"',
-                       'python3 scripts/abi-probe.py --help --zig "$PWD/host-zig/zig"')
+        self.edit_text(TM['WORKFLOW'], 'python3 scripts/abi-probe.py observe --zig "${{ github.workspace }}/host-zig/zig"',
+                       'python3 scripts/abi-probe.py --help --zig "${{ github.workspace }}/host-zig/zig"')
         self.check_fails("'ABI target probe (0.14.1)': its commands do not perform target_probe")
 
     def test_evidence_of_another_version_does_not_count(self):
