@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# T02 pointer-width fixtures. `--export DIR` writes fresh AIR of pointer_width.zig and
-# reject.zig (Zig 0.16.0) for every profile with a patched compiler; names.zig, c_ints.zig,
-# atomics.zig, vectors.zig, vectors_f80.zig, cptrs.zig and c_char.zig (0.17.1 to 0.14.1),
-# vectors_runtime.zig (0.15.2, 0.14.1), the 0.17.1, 0.15.2 and 0.14.1 exports of
-# pointer_width.zig and the 0.17.1 export of reject.zig are declared in exports.json and pinned
-# by exports.lock.json
+# T02 pointer-width fixtures. The AIR is declared in exports.json and pinned by exports.lock.json
 # (scripts/fixture-exports.py verify|export pointer-width).
 # `--native` runs the sources' layout/boundary/name tests on the host, under wasm32-wasi (Node
 # WASI) and on x86_64-linux (Docker off such a host), and atomics_native.zig under Node's WASI and on x86_64-linux (Docker off such a
@@ -21,26 +16,6 @@ case_dir=tests/roadmap/pointer-width
 src=$case_dir/pointer_width.zig
 targets=(wasm32-freestanding wasm32-wasi x86_64-linux)
 case "${1:---check}" in
-  --export)
-    [ "$#" -eq 2 ] || { echo 'usage: check.sh --export OUTPUT_DIR' >&2; exit 2; }
-    : "${AIR2LEAN_ZIG_AIR:?set a patched Zig 0.16.0 with the repository exporter}"
-    for t in "${targets[@]}"; do
-      out="$2/$t"
-      mkdir -p "$out"
-      [ -z "$(find "$out" -mindepth 1 -maxdepth 1 -print -quit)" ] || { echo "$out must be empty" >&2; exit 1; }
-      cpu=()
-      [ "$t" = x86_64-linux ] && cpu=(-mcpu=baseline)
-      ZIG_AIR_JSON_DIR="$(cd -- "$out" && pwd)" ZIG_AIR_JSON_FILTER=pointer_width. \
-        "$AIR2LEAN_ZIG_AIR" build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing \
-        -target "$t" "${cpu[@]}" "$src"
-    done
-    out="$2/wasm32-reject"
-    mkdir -p "$out"
-    [ -z "$(find "$out" -mindepth 1 -maxdepth 1 -print -quit)" ] || { echo "$out must be empty" >&2; exit 1; }
-    ZIG_AIR_JSON_DIR="$(cd -- "$out" && pwd)" ZIG_AIR_JSON_FILTER=reject. \
-      "$AIR2LEAN_ZIG_AIR" build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing \
-      -target wasm32-freestanding "$case_dir/reject.zig"
-    exit ;;
   --native)
     [ "$#" -eq 1 ] || { echo 'usage: check.sh --native' >&2; exit 2; }
     # A stock Zig of a supported version (0.14.1 to 0.17.1). On macOS the host tests of 0.15.2
@@ -183,7 +158,7 @@ case "${1:---check}" in
     echo "vector-layouts probe ($zig_version): wasm32-wasi prints $record"
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check]' >&2; exit 2; } ;;
-  *) echo 'usage: check.sh [--check|--native|--export OUTPUT_DIR]' >&2; exit 2 ;;
+  *) echo 'usage: check.sh [--check|--native]' >&2; exit 2 ;;
 esac
 python3 -B scripts/lean-deps.py --build tests/roadmap/pointer-width
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
@@ -195,15 +170,20 @@ trap 'rm -rf "$work"' EXIT
 # The sources of the workspace `pointer-width`: the fresh translations and the proofs.
 modules=$work/modules
 gens=()
-translate() {  # translate AIR NAMESPACE PREFIX: the fresh translation is the retained one
+# pointer_width.zig's allocator is an open interface (docs/interfaces.md): the vtable's entries are
+# the environment's.
+open_allocator=(--allocator-model translated
+  --model-registry tests/roadmap/interfaces/registry-alloc.json)
+translate() {  # translate AIR NAMESPACE PREFIX [ARG...]: the fresh translation is the retained one
   local gen=${2//.//}/Gen.lean
   mkdir -p "$(dirname "$modules/$gen")"
-  "$translator" "$1" -o "$modules/$gen" --namespace "$2" --prefix "$3"
+  "$translator" "$1" -o "$modules/$gen" --namespace "$2" --prefix "$3" "${@:4}"
   cmp "$modules/$gen" "$case_dir/$gen"
   gens+=("$gen")
 }
+python3 -B scripts/fixture-exports.py check pointer-width
 for pair in Wasm32:wasm32-freestanding Wasi:wasm32-wasi X64:x86_64-linux; do
-  translate "$case_dir/air/0.16.0/${pair#*:}" "PointerWidth.${pair%%:*}" pointer_width.
+  translate "$case_dir/air/0.16.0/${pair#*:}" "PointerWidth.${pair%%:*}" pointer_width. "${open_allocator[@]}"
 done
 # Rules.lean: the width-generic fsym rules, `copy4` proved by `fsym` over the three translations (the
 # wasm32 theorems carry ORD-06 under memory_model's wasm32 condition, test_memory_model.py).
@@ -211,11 +191,11 @@ cp "$case_dir/PointerWidth/Proofs.lean" "$case_dir/PointerWidth/Rules.lean" "$mo
 # pointer_width.zig exported by Zig 0.17.1, 0.15.2 and 0.14.1 (exports.json): the same proofs,
 # instantiated from the 0.16.0 file (which the T05 wasm-correspondence claims name) one namespace
 # deeper.
-python3 -B scripts/fixture-exports.py check pointer-width
 for v in 0.17.1 0.15.2 0.14.1; do
   V="V${v//./_}"
   for pair in Wasm32:wasm32-freestanding Wasi:wasm32-wasi X64:x86_64-linux; do
-    translate "$case_dir/air/$v/pointer_width/${pair#*:}" "PointerWidth.$V.${pair%%:*}" pointer_width.
+    translate "$case_dir/air/$v/pointer_width/${pair#*:}" "PointerWidth.$V.${pair%%:*}" pointer_width. \
+      "${open_allocator[@]}"
   done
   python3 -B scripts/fixtures.py instance "$case_dir/PointerWidth/Proofs.lean" \
     --subst "PointerWidth=PointerWidth.$V"

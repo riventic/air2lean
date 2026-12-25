@@ -91,6 +91,11 @@ from example_args import translation_args  # noqa: E402
 import premise_markers  # noqa: E402
 import canon_certification  # noqa: E402
 
+# `std.mem.Allocator` as an open interface (docs/interfaces.md): its vtable's entries are the
+# environment's.
+OPEN_ALLOCATOR = ["--allocator-model", "translated",
+                  "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"]
+
 # Direct fixtures: (generated file, committed AIR dir, translator arguments, comparison), with
 # the arguments of the fixture's own check script.
 FIXTURES = [
@@ -541,13 +546,14 @@ FIXTURES = [
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     (f"tests/roadmap/pointer-width/PointerWidth/{ns}/Gen.lean", f"tests/roadmap/pointer-width/air/0.16.0/{target}",
-     ["--namespace", f"PointerWidth.{ns}", "--prefix", "pointer_width."], "exact")
+     ["--namespace", f"PointerWidth.{ns}", "--prefix", "pointer_width.", *OPEN_ALLOCATOR], "exact")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
     # T02 check.sh: pointer_width.zig exported by Zig 0.17.1, 0.15.2 and 0.14.1.
     (f"tests/roadmap/pointer-width/PointerWidth/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/pointer-width/air/{v}/pointer_width/{target}",
-     ["--namespace", f"PointerWidth.V{v.replace('.', '_')}.{ns}", "--prefix", "pointer_width."], "exact")
+     ["--namespace", f"PointerWidth.V{v.replace('.', '_')}.{ns}", "--prefix", "pointer_width.", *OPEN_ALLOCATOR],
+     "exact")
     for v in ("0.14.1", "0.15.2", "0.17.1")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
