@@ -1002,7 +1002,10 @@ declaration that takes hypotheses from section variables is refused.
      register; no operand and no register of a memory operand's address is a clobbered
      register; every output has a register of its own, except that an input which is not an
      output too may share the register of an output that is not early-clobber (`=&`), and the
-     address of a memory operand may be held in such an output's register. On entry each
+     address of a memory operand may be held in such an output's register. A 128-bit vector
+     operand (`x`, `{xmmN}`) is in a vector register, every other register operand in a general
+     one, and the two files are disjoint; the vector's lane 0 is the lowest bits of its register
+     (approved by the maintainer, 2026-12-25). On entry each
      input's place holds the input at the width of its type (`Placement.Entry`). Nothing else
      is assumed: `Block.check_placement` proves, once for all blocks, that a block which
      passes the footprint check `Block.check` (kernel-checked for every emitted block,
@@ -1056,8 +1059,8 @@ declaration that takes hypotheses from section variables is refused.
      register whatever its type, as LLVM does. A template with `;` is not covered: it separates
      statements on ELF targets and starts a comment on Darwin.
   4. *Operand placement.* As item 4 of x86_64, with the pins `{xN}` and `{wN}` (`{wN}` for an
-     operand of at most 32 bits) and without memory operands. `x18`, `x19`, `x29` and `sp` cannot
-     be named.
+     operand of at most 32 bits), with `w` and `{vN}` for a 128-bit vector operand, and without
+     memory operands. `x18`, `x19`, `x29` and `sp` cannot be named.
   5. *Flags.* The flags are state (`nzcv`). The compiler declares no flag clobber for an aarch64
      asm block, so a block that sets the flags must clobber `nzcv`, and one that reads them must
      set them first; the footprint check rejects any other.
