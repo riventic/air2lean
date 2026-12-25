@@ -189,13 +189,13 @@ variable {H v : Vector (BitVec w) 8} {R : FAssn}
 
 /-- **`round` as its callers use it**, for any code `c` of it: the block is an array, and `R` is what else it needs. -/
 abbrev IsRound (P : Params w) (al : Nat) (d : Ptr → Ptr) (R : FAssn) (c : Ptr → Ptr → MemM Unit) : Prop :=
-  ∀ (p0 p : Ptr) (H : Vector (BitVec w) 8) (bs : List (BitVec 8)), bs.length = blockBytes w →
-    FTotalTriple (up (pts (d p0) al H) ⋆ up (arr p bs) ⋆ R) (c p0 p)
+  ∀ (p0 p : Ptr) (H : Vector (BitVec w) 8) (bs : List (BitVec 8)), 0 ≤ p0.off →
+    bs.length = blockBytes w → FTotalTriple (up (pts (d p0) al H) ⋆ up (arr p bs) ⋆ R) (c p0 p)
       (fun _ => up (pts (d p0) al (compress P H (blockWord w bs))) ⋆ up (arr p bs) ⋆ R)
 
 /-- `round` on a block inside an array. -/
 theorem IsRound.slice {d : Ptr → Ptr} {c : Ptr → Ptr → MemM Unit} (hc : IsRound P al d R c) {B : Nat} (hB : B = blockBytes w)
-    {p0 p q : Ptr} {vs : List (BitVec 8)} (hqb : q.block = p.block) (h0 : p.off ≤ q.off)
+    {p0 p q : Ptr} {vs : List (BitVec 8)} (hp0 : 0 ≤ p0.off) (hqb : q.block = p.block) (h0 : p.off ≤ q.off)
     (h : (q.off - p.off).toNat + B ≤ vs.length) :
     FTotalTriple (up (pts (d p0) al H) ⋆ up (arr p vs) ⋆ R) (c p0 q)
       (fun _ => up (pts (d p0) al (compress P H (blockWord w ((vs.drop (q.off - p.off).toNat).take B)))) ⋆
@@ -205,30 +205,28 @@ theorem IsRound.slice {d : Ptr → Ptr} {c : Ptr → Ptr → MemM Unit} (hc : Is
   rw [Nat.div_one] at e
   generalize (q.off - p.off).toNat = j at h e ⊢
   subst e
-  have perm : ∀ {A B C : FAssn} r, (A ⋆ B ⋆ C) r → ((A ⋆ C) ⋆ B) r :=
-    fun _ h => sep_assoc' (sep_mono_right (fun _ h => sep_comm h) h)
-  have back : ∀ {A B C : FAssn} r, ((A ⋆ C) ⋆ B) r → (A ⋆ B ⋆ C) r :=
-    fun _ h => sep_mono_right (fun _ h => sep_comm h) (sep_assoc h)
+  have perm : ∀ {A B C : FAssn} r, (A ⋆ B ⋆ C) r → ((A ⋆ C) ⋆ B) r := fun _ h => of_eq (by ac_rfl) h
+  have back : ∀ {A B C : FAssn} r, ((A ⋆ C) ⋆ B) r → (A ⋆ B ⋆ C) r := fun _ h => of_eq (by ac_rfl) h
   exact (FTotalTriple.arr_slice (T := BitVec 8) (k := j) (n := blockBytes w) (by decide) (by decide) h
-    (((hc p0 _ H ((vs.drop j).take (blockBytes w)) (by rw [List.length_take, List.length_drop]; omega)).pre back).post
+    (((hc p0 _ H ((vs.drop j).take (blockBytes w)) hp0 (by rw [List.length_take, List.length_drop]; omega)).pre back).post
       fun _ => perm)).pre perm |>.post fun _ => back
 
 /-- `round` on a buffer that is full, in a block `b` whose address the caller knows. The caller writes the buffer before
 it reads it again, so what it holds is not kept: nothing is written (`Filled bt []`). -/
 theorem IsRound.buffer {d : Ptr → Ptr} {c : Ptr → Ptr → MemM Unit} (hc : IsRound P al d R c) {B : Nat} (hB : B = blockBytes w)
-    {p0 p : Ptr} {A S a : Nat} {K : BlockKind} {b : BlockId} {bd : Array Byte} {xs : List (BitVec 8)} (hp : p.block = some b)
-    (hf : Filled bd xs) (hx : xs.length = B) (hs : bd.size = B) (hpos : 0 < B) :
+    {p0 p : Ptr} {A S a : Nat} {K : BlockKind} {b : BlockId} {bd : Array Byte} {xs : List (BitVec 8)} (hp0 : 0 ≤ p0.off)
+    (hp : p.block = some b)    (hf : Filled bd xs) (hx : xs.length = B) (hs : bd.size = B) (hpos : 0 < B) :
     FTotalTriple (known b A ⋆ up (regionIn p A S K a bd) ⋆ up (pts (d p0) al H) ⋆ R) (c p0 p)
       (fun _ => (known b A ⋆ FAssn.ex fun S' : Nat => FAssn.ex fun K' : BlockKind => FAssn.ex fun bt : Array Byte =>
         ⟪bt.size = B ∧ Filled bt ([] : List (BitVec 8))⟫ ⋆ up (regionIn p A S' K' 1 bt)) ⋆
           up (pts (d p0) al (compress P H (blockWord w xs))) ⋆ R) := by
   subst hB
-  refine ((((hc p0 p H xs hx).eupd (EUpd.frameL (EUpd.frame
+  refine ((((hc p0 p H xs hp0 hx).eupd (EUpd.frameL (EUpd.frame
     (EUpd.region_items (A := A) (S := S) (K := K) ⟨by rw [hs, hx]; exact (Nat.one_mul _).symm, hf.item⟩ (Nat.one_dvd a))))).frame
       (R := known b A)).pre fun _ h => ?_).eupd_post fun _ => ?_
-  · exact sep_comm (sep_mono_right (fun _ h => sep_assoc (sep_mono_left (fun _ h => sep_comm h) (sep_assoc' h))) h)
+  · exact of_eq (by ac_rfl) h
   · refine (EUpd.of_imp fun _ h => ?_).trans (EUpd.frame (P := known b A ⋆ up (arr p xs)) ?_)
-    · exact sep_assoc' (sep_mono_right (fun _ h => sep_assoc (sep_mono_left (fun _ h => sep_comm h) (sep_assoc' h))) (sep_comm h))
+    · exact of_eq (by ac_rfl) h
     · rintro m _ rF hh ⟨r₁, r₂, hd, rfl, h1, h2⟩ hs
       obtain ⟨A', S', K', bt, hi, h2⟩ := arr_region h2
       have hz : bt.size = blockBytes w := by rw [hi.size, hx]; exact Nat.one_mul _
@@ -275,6 +273,49 @@ block of `bs` was (`Buffered.short`). -/
   · rw [List.drop_zero, List.take_of_length_le (by omega), hm, List.append_assoc]
   · simpa using h.chain
   · rw [hlen, List.length_append, List.length_take, List.length_drop]; omega
+
+/-- **The state in memory after the message `msg`**: the hash value at `ps`, the message's length at `pt`, the buffer at
+`pb` and its length at `pl`. The bytes of the buffer after its length are not known. -/
+abbrev HashState (P : Params w) (al tw tal : Nat) (ps pt pb pl : Ptr) (H : Vector (BitVec w) 8) (msg : List (BitVec 8)) :
+    FAssn :=
+  FAssn.ex fun v : Vector (BitVec w) 8 => FAssn.ex fun total : BitVec tw => FAssn.ex fun len : BitVec 8 =>
+  FAssn.ex fun bd : Array Byte => FAssn.ex fun A : Nat => FAssn.ex fun S : Nat => FAssn.ex fun K : BlockKind =>
+    ⟪Buffered P H msg v bd len.toNat total.toNat⟫ ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆
+    up (regionIn pb A S K 1 bd) ⋆ up (pts pl 1 len)
+
+/-- A triple from the state after `msg` and the bytes `bs`, from one for each hash value `v` of whole blocks `xs` and
+each rest `ys` in the buffer: the addresses of both are known, and the bytes lie apart from the buffer. -/
+theorem HashState.elim {α : Type} {c : MemM α} {Q : α → FAssn} {tw tal : Nat} {ps pt pb pl p : Ptr} {msg bs : List (BitVec 8)}
+    {b : BlockId} {A B : Nat} (hB : B = blockBytes w) (hw : 0 < B) (hb : p.block = some b)
+    (key : ∀ (xs ys : List (BitVec 8)) (v : Vector (BitVec w) 8) (total : BitVec tw) (len : BitVec 8) (bd : Array Byte)
+      (A' S : Nat) (K : BlockKind) (b' : BlockId), msg = xs ++ ys → Chain P H xs v → Filled bd ys →
+      bd.size = B → ys.length < B → len.toNat = ys.length → total.toNat = msg.length →
+      pb.block = some b' → (bs.length = 0 ∨ (A : Int) + p.off + bs.length ≤ (A' : Int) + pb.off ∨
+        (A' : Int) + pb.off + B ≤ (A : Int) + p.off) →
+      FTotalTriple (known b' A' ⋆ known b A ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (regionIn pb A' S K 1 bd) ⋆
+        up (pts pl 1 len) ⋆ up (arr p bs) ⋆ R) c Q) :
+    FTotalTriple (known b A ⋆ HashState P al tw tal ps pt pb pl H msg ⋆ up (arr p bs) ⋆ R) c Q := by
+  subst hB
+  refine .of_cases fun r h => ?_
+  obtain ⟨r₁, r₂, hd, rfl, hk, r₃, r₄, hd', rfl, ⟨v, total, len, bd, A', S, K, h3⟩, h4⟩ := h
+  obtain ⟨⟨hs, hfit, ht, xs, ys, hm, hc, hf, hlen⟩, h3⟩ := sep_lift.mp h3
+  have hb' : ∃ b', pb.block = some b' := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, h5, _⟩ := h3
+    exact h5.1.2.2.imp fun _ h => h.1
+  obtain ⟨b', hb'⟩ := hb'
+  have t : FTotalTriple ((⟪Enc.size (BitVec 8) * bs.length = 0 ∨
+      (A : Int) + p.off + (Enc.size (BitVec 8) * bs.length : Nat) ≤ (A' : Int) + pb.off ∨
+      (A' : Int) + pb.off + bd.size ≤ (A : Int) + p.off⟫ ⋆ known b' A' ⋆ known b A ⋆ up (arr p bs) ⋆
+      up (regionIn pb A' S K 1 bd)) ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (pts pl 1 len) ⋆ R) c Q := by
+    refine .of_cases fun r h => ?_
+    obtain ⟨hap, h⟩ := sep_lift.mp (sep_assoc h)
+    refine ⟨_, Q, key xs ys v total len bd A' S K b' hm hc hf hs (hlen ▸ hfit) hlen ht hb' ?_, ?_, fun _ _ h => h⟩
+    · rwa [hs, show Enc.size (BitVec 8) * bs.length = bs.length from Nat.one_mul _] at hap
+    · exact of_eq (by ac_rfl) h
+  refine ⟨_, Q, t.eupd (EUpd.frame (EUpd.arr_apart hb hb' (hs ▸ hw))), ?_, fun _ _ h => h⟩
+  have h : (known b A ⋆ (up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (regionIn pb A' S K 1 bd) ⋆ up (pts pl 1 len)) ⋆
+    up (arr p bs) ⋆ R) _ := ⟨r₁, _, hd, rfl, hk, r₃, r₄, hd', rfl, h3, h4⟩
+  exact of_eq (by ac_rfl) h
 
 end Stream
 

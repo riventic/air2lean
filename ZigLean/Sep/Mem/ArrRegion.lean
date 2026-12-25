@@ -76,6 +76,34 @@ theorem EUpd.known_region {p : Ptr} {A' : Nat} {b : BlockId} {bs : Array Byte} (
   obtain rfl : A = A' := e1.symm.trans e2
   exact ⟨r, hh, h⟩
 
+/-- **An array in a block of known address lies apart from a region**: the facts that decide a comparison of their
+addresses (the overlap check of `@memcpy`), also for an array of no items, which owns no bytes. -/
+theorem EUpd.arr_apart {q : Ptr} {A' : Nat} {b b' : BlockId} {bd : Array Byte} {vs : List T} (hp : p.block = some b)
+    (hq : q.block = some b') (hpos : 0 < bd.size) :
+    EUpd (known b A ⋆ up (arr p vs) ⋆ up (regionIn q A' S K a bd))
+      (⟪Enc.size T * vs.length = 0 ∨ (A : Int) + p.off + (Enc.size T * vs.length : Nat) ≤ (A' : Int) + q.off ∨
+          (A' : Int) + q.off + bd.size ≤ (A : Int) + p.off⟫ ⋆
+        known b' A' ⋆ known b A ⋆ up (arr p vs) ⋆ up (regionIn q A' S K a bd)) := by
+  intro m r rF hh h hs
+  have apart : Enc.size T * vs.length = 0 ∨ (A : Int) + p.off + (Enc.size T * vs.length : Nat) ≤ (A' : Int) + q.off ∨
+      (A' : Int) + q.off + bd.size ≤ (A : Int) + p.off := by
+    by_cases h0 : Enc.size T * vs.length = 0
+    · exact .inl h0
+    obtain ⟨blk, h1, e1⟩ := AddrOf.known.sepL m r rF hh h
+    have h' := sep_mono_right (fun _ h => sep_mono_left (fun _ h => arr_region h) h) h
+    obtain ⟨r₁, r₂, hd, rfl, hk, r₃, r₄, hd', rfl, ⟨A₁, S₁, K₁, bs, hi, h3⟩, h4⟩ := h'
+    have hz : 0 < bs.size := by rw [hi.size]; omega
+    have h2 := sep_comm (Q := up _ ⋆ up _) ⟨r₁, _, hd, rfl, hk, r₃, r₄, hd', rfl, h3, h4⟩
+    obtain ⟨blk', h5, e2⟩ := (Auto.AddrOf.region hp hz).sepL.sepL m _ rF hh h2
+    obtain rfl : blk = blk' := Option.some.inj (h1.symm.trans h5)
+    obtain rfl : A = A₁ := e1.symm.trans e2
+    have := MemFacts.regions_apart.sepL m _ rF hh h2 hs
+    rw [hi.size] at this
+    omega
+  obtain ⟨r', hh', h'⟩ := (EUpd.frameL (EUpd.frameL (Auto.known_of_region hq hpos))) m r rF hh h hs
+  refine ⟨r', hh', sep_lift.mpr ⟨apart, ?_⟩⟩
+  exact sep_comm (sep_assoc' (sep_mono_right (fun _ h => sep_assoc' h) h'))
+
 /-- A pointer given by its block and its offset from `d`. -/
 theorem Ptr.eq_add {d q : Ptr} {n : Int} (hb : q.block = d.block) (ho : q.off = d.off + n) : q = d.add n := by
   cases q; cases d; cases hb; cases ho; rfl
