@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 276 rows, 51 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 276 rows, 49 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -70,8 +70,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields | P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437) | - | With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`. |
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out | lane m01-custom-alloc (M01, 2026-12-25) | `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` | Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`. |
-| [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item | P09 (the sweep, claude/p09-heads) | `ZigLean/Sep/Inv/Swept.lean` | `itemOf` (a head of its own for an item, with `itemOf_eq` in `fsym_arith`) becomes `v[i]` in the generated item assertions. |
-| [drop-after-equation-match](#row-drop-after-equation-match) | An atom is not dropped after another one matched up to an equation | P09 (the sweep, claude/p09-heads) | `ZigLean/Sep/Inv/Swept.lean` | `swept`'s handled items take the bound as an argument (`(i : Nat) → i < n → FAssn`) only for this: with the fix both item assertions can name their bound with `inBounds`. |
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidO`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy` and `pass`, and prove `loop31_ct` by one `fsym`. |
 | [node-grant-at-return](#row-node-grant-at-return) | the grant that `alloc` returns is not planned by the node updates | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean` | Register `node_push_alloc`, delete `Taken`, `taken_grant`, `PartT`, `partT_part`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`, and state the exits by the generated `loop31.post`. |
 | [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean` | Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`. |
@@ -305,6 +303,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [list-node-congruence](#row-list-node-congruence) | A list over the specification's node is not one over the generated invariant's node |
 | [ctriple-run-sealed](#row-ctriple-run-sealed) | Elaborating a `CTriple` proof evaluates the generated program |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound |
+| [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item |
+| [drop-after-equation-match](#row-drop-after-equation-match) | An atom is not dropped after another one matched up to an equation |
 
 ## Shared mechanisms
 
@@ -3146,28 +3146,24 @@ Deletion plan: Once the generator emits the family, delete `mem`, `invAt` and `i
 <a id="row-literal-vector-item-atoms"></a>
 ### #literal-vector-item-atoms An atom about an item of a literal vector does not match the program's normal form of the item
 
-Status: **open**. Requester: P09 (the sweep, claude/p09-heads).
+Status: **closed**. Requester: P09 (the sweep, claude/p09-heads).
 
-Progress: 
+Historical note: DONE (claude/fsym-item-atoms). The solver's normal form of a value whose head an equation of `fsym_arith` rewrites is one function with its proof (`headNorm?`, ZigLean/Sep/Fsym/Auto.lean; `closedFormNorm?` is its use at a pattern with unknowns). `matchArgs` no longer gives up when the arguments of two applications of such a head do not match: a closed argument is left to `proveEq`, one with unknowns (a bound, an item) is matched in the normal forms of the two sides. `proveEq` compares two values by their normal forms where neither congruence nor unfolding decides, so an item of any type matches, not only a pointer's or a number's. Regressions: `item_ptr`, `item_ptr'`, `item_types`, `item_inside`, `item_index`, `item_literal`, `item_bound` and the rejected cases (tests/roadmap/sep-auto/SepAuto/AtomArgs.lean).
 
 Request: The program's normal form reads an item of a literal vector as the literal list's (`#v[a, b][i]` becomes `[a, b][i]`, by the `fsym_norm`/`fsym_arith` lemmas `Vector.getElem_mk` and `List.getElem_toArray`), the state and the postcondition are not normalized, and `matchArgs` (ZigLean/Sep/Fsym/Auto.lean) descends into the two `GetElem.getElem` terms, whose collection types differ, and gives up instead of leaving the closed argument to `proveEq`, which proves it. Reproducer (fails, the goal is left whole): `theorem lit (a b : Ptr) (i : Nat) (h : i < 2) (v : BitVec 32) : FTotalTriple (up (pts ([a, b][i]) 4 v) ⋆ plain) (pure ()) (fun _ => up (pts (#v[a, b][i]) 4 v) ⋆ plain) := by fsym`. Wanted: when the descent into two applications of one head fails and the pattern has no unknowns, the argument counts as determined and the caller proves the equation.
 
-Workaround sites: `ZigLean/Sep/Inv/Swept.lean`
-
-Deletion plan: `itemOf` (a head of its own for an item, with `itemOf_eq` in `fsym_arith`) becomes `v[i]` in the generated item assertions.
+Deletion plan: Deleted: `itemOf` and `itemOf_eq` (ZigLean/Sep/Inv/Swept.lean); the generated item assertions name `v[i]`.
 
 <a id="row-drop-after-equation-match"></a>
 ### #drop-after-equation-match An atom is not dropped after another one matched up to an equation
 
-Status: **open**. Requester: P09 (the sweep, claude/p09-heads).
+Status: **closed**. Requester: P09 (the sweep, claude/p09-heads).
 
-Progress: 
+Historical note: DONE (claude/fsym-item-atoms). A drop lemma applies when its own unknowns are found; an unknown of the state's atoms (a bound that a fact of the postcondition finds after the match) stays and is found by that fact, and the update's proof is checked to have none at the end. Regressions: `drop_after_eq`, `drop_after_eqs`, `frame_after_eq` and a rejected case (tests/roadmap/sep-auto/SepAuto/AtomArgs.lean).
 
 Request: `closeEntail'` (ZigLean/Sep/Fsym/Auto.lean) replaces a state atom that matches a pattern up to a provable equation by the pattern's instance. If the pattern has an existential that occurs in a proof only (a bound `h : i < n` of an item), which a later fact finds, the instance still has the unknown; the drop lemma of a left-over atom (`@[fsym_drop]`, `spent n`) then has it in its frame, `h.hasExprMVar` rejects it, and the atom is reported as left over. Reproducer, with `structure Box where val : BitVec 32`, `def same {n : Nat} (_ : 0 < n) (p : Ptr) : Ptr := p` and `def At (p : Ptr) (w : BitVec 32) : FAssn := FAssn.ex fun h : Below 0 2 => ⟪Found h⟫ ⋆ up (pts (same h.lt p) 4 w)`: `theorem dropEq (p : Ptr) (b : Box) (v : BitVec 32) (e : b.val = v) : FTotalTriple (spent 1 ⋆ up (pts (same (n := 2) (by decide) p) 4 b.val)) (pure ()) (fun _ => At p v) := by unfold At; fsym` fails; without `spent 1`, or with `v` for `b.val`, it closes. Wanted: the state atom is restated only up to the equation (the proof arguments of the state's atom kept), or the drop comes before the match.
 
-Workaround sites: `ZigLean/Sep/Inv/Swept.lean`
-
-Deletion plan: `swept`'s handled items take the bound as an argument (`(i : Nat) → i < n → FAssn`) only for this: with the fix both item assertions can name their bound with `inBounds`.
+Deletion plan: Deleted: the bound argument of `swept`'s handled items (`firstItems`, `sweptAll`, `Weakens`, `swept_next`, `swept_all`), with `itemsTo_le` and `firstItems_congr`; `F.loopN.after` names its bound with `inBounds`, as `F.loopN.before`.
 
 <a id="row-join-state-from-paths"></a>
 ### #join-state-from-paths a join of a program has no state of its own: every path walks the rest again

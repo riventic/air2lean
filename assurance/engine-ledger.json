@@ -2862,26 +2862,22 @@
   {
    "id": "literal-vector-item-atoms",
    "title": "An atom about an item of a literal vector does not match the program's normal form of the item",
-   "status": "open",
+   "status": "closed",
    "requester": "P09 (the sweep, claude/p09-heads)",
-   "progress": "",
+   "progress": "DONE (claude/fsym-item-atoms). The solver's normal form of a value whose head an equation of `fsym_arith` rewrites is one function with its proof (`headNorm?`, ZigLean/Sep/Fsym/Auto.lean; `closedFormNorm?` is its use at a pattern with unknowns). `matchArgs` no longer gives up when the arguments of two applications of such a head do not match: a closed argument is left to `proveEq`, one with unknowns (a bound, an item) is matched in the normal forms of the two sides. `proveEq` compares two values by their normal forms where neither congruence nor unfolding decides, so an item of any type matches, not only a pointer's or a number's. Regressions: `item_ptr`, `item_ptr'`, `item_types`, `item_inside`, `item_index`, `item_literal`, `item_bound` and the rejected cases (tests/roadmap/sep-auto/SepAuto/AtomArgs.lean).",
    "request": "The program's normal form reads an item of a literal vector as the literal list's (`#v[a, b][i]` becomes `[a, b][i]`, by the `fsym_norm`/`fsym_arith` lemmas `Vector.getElem_mk` and `List.getElem_toArray`), the state and the postcondition are not normalized, and `matchArgs` (ZigLean/Sep/Fsym/Auto.lean) descends into the two `GetElem.getElem` terms, whose collection types differ, and gives up instead of leaving the closed argument to `proveEq`, which proves it. Reproducer (fails, the goal is left whole): `theorem lit (a b : Ptr) (i : Nat) (h : i < 2) (v : BitVec 32) : FTotalTriple (up (pts ([a, b][i]) 4 v) ⋆ plain) (pure ()) (fun _ => up (pts (#v[a, b][i]) 4 v) ⋆ plain) := by fsym`. Wanted: when the descent into two applications of one head fails and the pattern has no unknowns, the argument counts as determined and the caller proves the equation.",
-   "workaround_sites": [
-    "ZigLean/Sep/Inv/Swept.lean"
-   ],
-   "deletion_plan": "`itemOf` (a head of its own for an item, with `itemOf_eq` in `fsym_arith`) becomes `v[i]` in the generated item assertions."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: `itemOf` and `itemOf_eq` (ZigLean/Sep/Inv/Swept.lean); the generated item assertions name `v[i]`."
   },
   {
    "id": "drop-after-equation-match",
    "title": "An atom is not dropped after another one matched up to an equation",
-   "status": "open",
+   "status": "closed",
    "requester": "P09 (the sweep, claude/p09-heads)",
-   "progress": "",
+   "progress": "DONE (claude/fsym-item-atoms). A drop lemma applies when its own unknowns are found; an unknown of the state's atoms (a bound that a fact of the postcondition finds after the match) stays and is found by that fact, and the update's proof is checked to have none at the end. Regressions: `drop_after_eq`, `drop_after_eqs`, `frame_after_eq` and a rejected case (tests/roadmap/sep-auto/SepAuto/AtomArgs.lean).",
    "request": "`closeEntail'` (ZigLean/Sep/Fsym/Auto.lean) replaces a state atom that matches a pattern up to a provable equation by the pattern's instance. If the pattern has an existential that occurs in a proof only (a bound `h : i < n` of an item), which a later fact finds, the instance still has the unknown; the drop lemma of a left-over atom (`@[fsym_drop]`, `spent n`) then has it in its frame, `h.hasExprMVar` rejects it, and the atom is reported as left over. Reproducer, with `structure Box where val : BitVec 32`, `def same {n : Nat} (_ : 0 < n) (p : Ptr) : Ptr := p` and `def At (p : Ptr) (w : BitVec 32) : FAssn := FAssn.ex fun h : Below 0 2 => ⟪Found h⟫ ⋆ up (pts (same h.lt p) 4 w)`: `theorem dropEq (p : Ptr) (b : Box) (v : BitVec 32) (e : b.val = v) : FTotalTriple (spent 1 ⋆ up (pts (same (n := 2) (by decide) p) 4 b.val)) (pure ()) (fun _ => At p v) := by unfold At; fsym` fails; without `spent 1`, or with `v` for `b.val`, it closes. Wanted: the state atom is restated only up to the equation (the proof arguments of the state's atom kept), or the drop comes before the match.",
-   "workaround_sites": [
-    "ZigLean/Sep/Inv/Swept.lean"
-   ],
-   "deletion_plan": "`swept`'s handled items take the bound as an argument (`(i : Nat) → i < n → FAssn`) only for this: with the fix both item assertions can name their bound with `inBounds`."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: the bound argument of `swept`'s handled items (`firstItems`, `sweptAll`, `Weakens`, `swept_next`, `swept_all`), with `itemsTo_le` and `firstItems_congr`; `F.loopN.after` names its bound with `inBounds`, as `F.loopN.before`."
   },
   {
    "id": "join-state-from-paths",

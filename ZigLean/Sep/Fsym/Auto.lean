@@ -7392,7 +7392,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
         if used.contains i then i := i + 1; continue
         let x := st.ats[i]!
         let rest := st.ats.eraseIdx! i
-        let known := ((← st.ats.mapM instantiateMVars).foldl (init := {}) fun s a => a.collectMVars s).result
+        let known ← getMVars (← instantiateMVars (sepOf st.ats))
         let mut h? := none
         for dn in drops do
           let s' ← saveState

@@ -101,7 +101,7 @@ with it (a result flag that goes from true to false), and the next item comes ap
   have e : (firstItems A' (itemsTo n i) ⋆ A' i) = firstItems A' (itemsTo n (i + 1)) := by
     rw [show itemsTo n (i + 1) = itemsTo n i + 1 by show n - (n - (i + 1)) = n - (n - i) + 1; omega,
       firstItems, show itemsTo n i = i by show n - (n - i) = i; omega]
-  refine EUpd.trans (firstItems_mono hw _ (Nat.sub_le ..)).frame ?_
+  refine EUpd.trans (firstItems_mono hw (itemsTo n i) (Nat.sub_le ..)).frame ?_
   rw [← sep_assoc_eq, e]
   exact (nextItems_from (i + 1)).frameL
 
