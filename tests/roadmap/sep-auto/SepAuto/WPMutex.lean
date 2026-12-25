@@ -90,7 +90,7 @@ theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
     P.WP t (Io_Mutex_unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d := by
   have hS : mutexS.c = L.c := hS.symm
-  fsym [wp_xchgUnlockOn hP mutexS hS, wp_wakeOn IoFutexImpl.hand hP,
+  fsym [wp_xchgUnlockOn hP mutexS hS, wp_wakeOn IoFutexImpl.hand hP (hpre := trivial),
     IoFutexImpl.futexWakeC_hand, L.ph_set, L.set_set, hP.ok_set, mutexS]
 
 end SepAuto.WPMutex

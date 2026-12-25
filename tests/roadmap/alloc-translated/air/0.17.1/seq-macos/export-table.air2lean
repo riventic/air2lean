@@ -1,0 +1,42 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "exports": [
+  {
+   "name": "seq_remap",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "seq.seq_remap",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "seq_resize",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "seq.seq_resize",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "_mh_execute_header",
+   "linkage": "weak",
+   "visibility": "default",
+   "function": null
+  },
+  {
+   "name": "seq_free",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "seq.seq_free",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  }
+ ]
+}

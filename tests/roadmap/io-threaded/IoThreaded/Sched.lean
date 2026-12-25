@@ -1,19 +1,21 @@
 import IoThreaded.Slots
+import ZigLean.Conc.RunResult
 import ZigLean.Sep.Sync.IoFutex
 
 /-!
-# What `IoFutexImpl` does not say about the kernel's compare and about `userdata`
+# Why the contract asks for the kernel's compare, and for `userdata` in each memory
 
-`IoFutexImpl.waitSched_wp` tells the implementation that the word's four bytes hold a `u32`, and
-that the client's invariant survives the kernel's recorded read of them. std's `Io.Threaded` waits
-in the kernel, whose compare is an atomic load (`Os.futexWord`). In a memory with a larger atomic
-location over the word that another thread accessed concurrently, that load is a racing mixed-size
-access: `.unspecified`, which no judgment allows. The protocol `wordP` asks only for the word's
-bytes, so it admits such a memory (`mixed`), and `no_impl` refutes the rule for every instance
-with the translated wait. The contract needs the client's word for the compare itself.
+std's `Io.Threaded` waits in the kernel, whose compare is an atomic load (`Os.futexWord`). In a
+memory with a larger atomic location over the word that another thread accessed concurrently, that
+load is a racing mixed-size access: `.unspecified`, which no judgment allows. The protocol `wordP`
+asks only for the word's bytes, so it admits such a memory (`mixed`). It keeps the scheduler's steps
+and the recorded read of the word (`wordP_keeps`), which is all that `IoFutexImpl.waitSched_wp`
+asks of the word without `FutexCompare`, and the translated wait is not safe for it
+(`wait_not_safe`). `FutexCompare` is what it lacks (`no_compare`).
 
-`slot_ne` is the gap of `IoFutexImpl.Slots`: a slot function of `Io.Threaded` first checks its
-`userdata`, so it equals the wait only in a memory where that pointer is valid, not in all.
+`slot_ne` is why `IoFutexImpl.Slots` compares the functions in each memory that knows what they need:
+a slot function of `Io.Threaded` first checks its `userdata`, so it equals the wait only where that
+pointer is valid, not in all memories (`Client.slot_meets` is the equality where it is).
 
 The file holds over all four translations (0.16.0 and 0.17.1, Linux and macOS).
 -/
@@ -83,26 +85,29 @@ theorem not_safe {α : Type} {Q : α → (ThreadId → Unit) → Mem → Nat →
       · cases hu
     | _ => cases hu
 
-/-- **No instance of `IoFutexImpl` has the translated `futexWaitUncancelable` as its wait**, for
-any `waitPre` and any `Admin` whose steps keep the word's bytes. -/
-theorem no_impl (F : IoFutexImpl Tgt)
-    (hF : ∀ io p e, F.wait io p e = Io_Threaded_Thread_futexWaitUncancelable p e none)
-    (hA : ∀ t m₁ m₂, F.Admin t m₁ m₂ → curBytes m₂ 0 0 4 = curBytes m₁ 0 0 4) : False := by
-  have h := F.waitSched_wp (P := wordP) (p := word) (e := 0) (t := 0)
-    (G := fun _ => ()) (m := mixed) (n := 1) (g := ()) (Q := fun _ _ _ _ => True) ⟨⟩
-    rfl rfl (by decide +kernel) mixed_word
-    (fun _ m₁ m₂ _ hi hs => by
+/-- **The translated wait is not safe for `wordP`**, whatever it is asked to end in. -/
+theorem wait_not_safe (Q : Unit → (ThreadId → Unit) → Mem → Nat → Prop) :
+    ¬ wordP.WP 0 (Io_Threaded_Thread_futexWaitUncancelable word 0 none) Q (fun _ => ()) mixed 1 := by
+  unfold Proto.WP
+  exact not_safe _ wait_unspecified
+
+/-- `wordP` keeps the scheduler's steps and the recorded read of the word. -/
+theorem wordP_keeps : (∀ G m₁ m₂, wordP.inv G m₁ → m₁.SchedOnly m₂ → wordP.inv G m₂) ∧
+    ∀ G m₁ m₂ bid o, wordP.inv G m₁ →
+      ((recordAccess bid o 4 .atomicRead).run m₁).run = some (.ok ((), m₂)) → wordP.inv G m₂ :=
+  ⟨fun _ m₁ m₂ hi hs => by
       show curBytes m₂ 0 0 4 = _
-      unfold curBytes; rw [hs.1]; exact hi)
-    (fun _ m₁ m₂ _ hi ha => (hA 0 m₁ m₂ ha).trans hi)
-    (fun _ m₁ _ hi => ⟨0, fun b hb => by cases hb; exact hi⟩)
-    (fun _ m₁ m₂ bid blk o _ hi _ _ hr => by
+      unfold curBytes; rw [hs.1]; exact hi,
+    fun _ m₁ m₂ _ _ hi hr => by
       show curBytes m₂ 0 0 4 = _
-      unfold curBytes; rw [External.recordAccess_blocks hr]; exact hi)
-    (fun _ _ _ _ _ _ => trivial)
-  rw [hF] at h
-  unfold Proto.WP at h
-  exact not_safe _ wait_unspecified h
+      unfold curBytes; rw [External.recordAccess_blocks hr]; exact hi⟩
+
+/-- **`wordP` does not know the kernel's compare**: at `mixed` it is unspecified. -/
+theorem no_compare : ¬ FutexCompare wordP 0 () word := fun h => by
+  have hu : ((Os.futexWord word).run mixed).run = some (.error .unspecified) :=
+    Witness.errOf_eq_some.mp (by decide +kernel)
+  exact absurd (h.err (fun _ => ()) mixed .unspecified rfl mixed_word (by decide +kernel) hu)
+    (by simp [Error.nativeStops])
 
 /-- The run has a first stop. -/
 def stops {α : Type} : {n : Nat} → CoN Tgt α n → Bool

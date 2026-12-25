@@ -342,7 +342,7 @@ theorem unlock_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M
     (hwr : W.ph g = .wr) (hmh : M.ph g = .holds) (hlo : L.ph g = .out) (hlh : L.held g = rnil)
     (hco : Cn.ph g = .out) (hso : S.ph g = .out) (hpart : M.part g = rsum r₀ r)
     (hd : FHeap.Disjoint r₀.heap r.heap) (hokM : okM g) (_hokS : okS g)
-    (_hu : 0 < r₀.gh.ac.frag .unmetered) (hR : ∀ G, W.R (W.xs (upd G t g)) r)
+    (hu : 0 < r₀.gh.ac.frag .unmetered) (hR : ∀ G, W.R (W.xs (upd G t g)) r)
     (io : ι) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) (_hc : m.current = t) :
     P.WP t (C.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
@@ -367,6 +367,7 @@ theorem unlock_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M
       (L.set (W.set (M.setPart g r₀) .out) .away rnil) (by rw [W.pair.ph_ba, hmx])
       (hW.okM_awaySet ((hW.okM_part _ _ hsc).mpr hokM) (.inl rfl)
         (by rw [hW.splace_part]; exact hsc))
+      (by rw [W.pair.part_ba, hW.mpart, M.part_setPart]; exact C.M.unlock_unmetered_pre _ _ hu)
       io hgv.left G₁ m₁ k₁ (hW.lAway hlx (.inr hmx) hi₁) hc₁)))
   obtain ⟨hk₂, hc₂, hi₂⟩ := h₂
   replace hi₂ :=
@@ -533,6 +534,9 @@ theorem lockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc
           rw [hyd]
           exact hW.okM_awaySet ((hW.okM_part _ _ hsc).mpr hokM) (.inr (.inr rfl))
             (by rw [hW.splace_part]; exact hsc)))
+        (by
+          rw [M.part_set, W.pair.part_ba, hyd, hW.mpart, M.part_setPart]
+          exact C.M.unlock_unmetered_pre _ _ (Res.unmetered_rsum_left hu.unmetered))
         io hgv.left G₄ m₄ k₄ hi₄ hc₄)))
     obtain ⟨hk₅, hc₅, hi₅⟩ := h₅
     rw [M.set_set] at hi₅

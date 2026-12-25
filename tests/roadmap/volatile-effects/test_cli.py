@@ -287,21 +287,39 @@ def concurrent(document):
     return document
 
 
+def caller(document):
+    """A function that only calls the function of `document`, on its own parameters."""
+    args = [i for i in document["body"] if i["tag"] == "arg"]
+    noreturn = next(k for k, ty in enumerate(document["types"]) if ty["k"] == "noreturn")
+    void = document["types"][document["ret"]]["k"] == "void"
+    # A new export names the callee's module and type.
+    module = {"module": document["module"], "ty": len(document["types"])} if "module" in document else {}
+    types = document["types"] + ([dict(k="other", name=f"fn {document['name']}")] if module else [])
+    call = inst(50, "call", document["ret"], [ref(i["id"]) for i in args],
+                callee=dict(func=document["name"], noreturn=False, **module))
+    value = dict(ty=document["ret"], val="{}") if void else ref(50)
+    return {**copy.deepcopy(document), "name": document["name"] + "_caller", "types": copy.deepcopy(types),
+            "body": copy.deepcopy(args) + [call, returning(51, value, noreturn)]}
+
+
 def check_concurrent_device(binary, tmp, air):
-    """A concurrent function has a stop before each device event; a sequential one has none."""
+    """A concurrent function has a stop before each device event, also in a function without a sync op
+    that it calls; a sequential one has none."""
     out = tmp / "Gen.lean"
     documents = [(name, document, DEVICE_CONTRACT) for name, (document, _) in fixtures().items()
                  if DEVICE_EXPECTED[name] is None and name.endswith("_volatile") and name != "keep_volatile"]
     asm = json.loads((DEVICE_CONTRACT.parent / "air-asm/0.16.0/device_asm.elapsed.json").read_text())
     documents.append(("elapsed", asm, DEVICE_CONTRACT.parent / "tsc.json"))
     for name, document, contract in documents:
-        for stops, doc in ((False, document), (True, concurrent(document))):
-            write(air, {name: doc})
+        call = caller(document)
+        for stops, docs in ((False, [document]), (True, [concurrent(document)]),
+                            (False, [document, call]), (True, [document, concurrent(call)])):
+            write(air, {doc["name"]: doc for doc in docs})
             result = invoke(binary, air, "-o", out, "--namespace", "Volatile", "--device-contract", contract)
-            assert result.returncode == 0, (name, stops, result.stderr)
+            assert result.returncode == 0, (name, stops, len(docs), result.stderr)
             events = [line for line in out.read_text().splitlines()
                       if re.search(r"Zig\.(vload|vstore|vasm|vasmEffect) air2lean_device", line)]
-            assert events and all(("Zig.callSharedC (" in line) == stops for line in events), (name, events)
+            assert events and all(("Zig.callSharedC (" in line) == stops for line in events), (name, len(docs), events)
     return len(documents)
 
 

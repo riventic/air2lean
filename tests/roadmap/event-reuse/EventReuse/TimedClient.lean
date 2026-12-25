@@ -11,10 +11,11 @@ under every schedule. `twiceTimed_safe`: no schedule gives an error (no race, no
 assertion, no panic, no overflow in std's clock arithmetic).
 
 They hold for **every implementation `F` of the futex contract** with the wait with every timeout next
-to a lock (`IoFutexImpl.TimedWord`), **every clock** with a range `V` and a state `R` of its own, every
-`Io` whose vtable meets both, and every timeout with `TOk V`. The clock's state is a resource of the
-program's globals (`Mem.Has`), and `main` owns it. The names of `Timed.lean` are those of the version
-that the file is checked over (`check.sh`: 0.17.1 and 0.16.0).
+to a lock (`IoFutexImpl.TimedWord`) that is ready for `main`'s waits (`ReadyMain`), **every clock**
+with a range `V` and a state `R` of its own, every `Io` whose vtable meets both, and every timeout
+with `TOk V`. The clock's state is a resource of the program's globals (`Mem.Has`), and `main` owns
+it. Which implementations are ready today: `docs/interfaces.md`. The names of `Timed.lean` are those
+of the version that the file is checked over (`check.sh`: 0.17.1 and 0.16.0).
 
 The proof uses the contracts of the sync objects only. The protocol, the tasks and the steps are
 `Client.lean`'s.
@@ -46,11 +47,15 @@ theorem inv_of_box_timed [StructSite] {taskOf : Tgt → Option Ptr} {K : FAssn} 
   let ⟨rM, hp, hi⟩ := inv_of_box_part hEv ho hF hs hM hE hN hA hth hat hq
   ⟨rM, sep_mono_right (fun _ h => Res.plain_of h) hp, hi⟩
 
+/-- `F` is ready for a wait of `main` that a request can end, with the clock's state and the plain mode
+as `main`'s part, at every state of the protocol (`IoFutexImpl.Ready`). -/
+def ReadyMain [StructSite] : Prop := ∀ r, timed (clock V R io) r → F.ReadyAt L (P io) 0 r
+
 section Walks
 
-variable [StructSite] (hT : (P io).Gives (timedEnv F hFt io))
+variable [StructSite] (hT : (P io).Gives (timedEnv F hFt io)) (hrdy : ReadyMain F V R io)
 
-include hT
+include hT hrdy
 
 /-- **`nextTimed`** in a round: `main` waits for the round's task, with the timeout and, if that wait
 ends with an error, again without one, and reads the value. -/
@@ -66,7 +71,8 @@ theorem nextTimed_wp {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {to : Io_Timeout} (
   unfold nextTimed debug_assert
   simp only [ops_eq F, timed_eq F hFt V R]
   fsym [WP.liftMem_pure (projI (taskOf := taskOf io) _ _) rfl,
-    wp_ewaitTimeout (taskOf := taskOf io) (ioEventTimed F hFt V R) io hT rfl hq hto,
+    wp_ewaitTimeout (taskOf := taskOf io) (ioEventTimed F hFt V R) io hT rfl hq hto
+      (hrdy := fun G₁ m₁ r h => hrdy r h G₁ m₁),
     wp_ewait (taskOf := taskOf io) (ioEvent F) io hF rfl hq,
     wp_isSetT (taskOf := taskOf io) (ioEvent F) rfl ha,
     wp_lockM (taskOf := taskOf io) (ioMutex F) rfl rfl io hF ha,
@@ -99,8 +105,8 @@ theorem twiceTimed_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × Block
       (hE := hE) (hN := hN),
     inv_spawn1 (taskOf := taskOf io), inv_spawn2 (taskOf := taskOf io),
     WP.liftMem_pure (projI (taskOf := taskOf io) _ _) rfl,
-    nextTimed_wp F hFt V R io hT (.inl ⟨rfl, rfl⟩) hto,
-    nextTimed_wp F hFt V R io hT (.inr ⟨rfl, rfl⟩) hto, Ph.val,
+    nextTimed_wp F hFt V R io hT hrdy (.inl ⟨rfl, rfl⟩) hto,
+    nextTimed_wp F hFt V R io hT hrdy (.inr ⟨rfl, rfl⟩) hto, Ph.val,
     wp_reset (taskOf := taskOf io) (ioEvent F) rfl, wp_isSetF (taskOf := taskOf io) (ioEvent F) rfl,
     wp_join1 (taskOf := taskOf io), wp_join2 (taskOf := taskOf io),
     StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), joinedAll_of_threads,
@@ -115,9 +121,11 @@ section Results
 variable {F hFt V R} (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
   {o : Nat → Nat} {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
   {io} (hE : (Mem.ofGlobals σ₀ gs).Knows (timedEnv F hFt io))
-  (hK : (Mem.ofGlobals σ₀ gs).Has (clock V R io)) {to : Io_Timeout} (hto : TOk V to)
+  (hK : (Mem.ofGlobals σ₀ gs).Has (clock V R io))
+  (hrdy : letI : StructSite := ⟨gs.length, timedEnv F hFt io⟩; ReadyMain F V R io)
+  {to : Io_Timeout} (hto : TOk V to)
 
-include henv hfit hE hK hto
+include henv hfit hE hK hrdy hto
 
 /-- **`twiceTimed` gives 36 under every schedule**, whether or not its waits time out or are
 canceled. -/
@@ -128,7 +136,7 @@ theorem twiceTimed_spec {v : Except ErrName (BitVec 32)} {m : Mem}
   obtain ⟨_, _, hv, -⟩ := (P io).run_sound env (Proto.of_available henv)
     dispatch G0 (dispatch_wp F io gives.left) (fun _ _ _ _ _ hq => hq.2)
     (by rw [Mem.ofGlobals_threads]; rfl)
-    (twiceTimed_wp F hFt V R io gives hfit rfl hE hK rfl hto) h
+    (twiceTimed_wp F hFt V R io gives hrdy hfit rfl hE hK rfl hto) h
   exact hv
 
 /-- **No run of `twiceTimed` gives an error**: no data race, no deadlock, no failed assertion, no
@@ -139,7 +147,7 @@ theorem twiceTimed_safe {e : Error} (he : e ≠ .stackOverflow) :
   letI : StructSite := ⟨gs.length, timedEnv F hFt io⟩
   (P io).run_safe env (Proto.of_available henv) dispatch G0 rfl
     (dispatch_wp F io gives.left) (fun _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
-    (twiceTimed_wp F hFt V R io gives hfit rfl hE hK rfl hto) he
+    (twiceTimed_wp F hFt V R io gives hrdy hfit rfl hE hK rfl hto) he
 
 end Results
 

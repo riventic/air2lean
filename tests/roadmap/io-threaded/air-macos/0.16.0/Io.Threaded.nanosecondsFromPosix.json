@@ -399,7 +399,7 @@
   },
   {
    "k": "struct",
-   "name": "c.timespec__struct_16288",
+   "name": "c.timespec__struct_16366",
    "module": "std",
    "layout": "extern",
    "fields": [

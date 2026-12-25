@@ -54,6 +54,9 @@ supported version, so one translation (and the proofs over it) serves all versio
    has no other use and is not a lane pointer (`vector_index`), which stays a bit-pointer; a load of
    a vector whose lanes are not power-of-two bytes (`bool`, `u3`, `u24`, `f80`) is not folded either.
    A `slice_elem_ptr`/`load` pair similarly becomes `slice_elem_val` at the load's position.
+   An item pointer is folded only at the alignment that the item read loads with
+   (`itemPtrAligned`): item 0 of an `align(4)` array of bytes has an `align(4)` pointer, and its
+   `load` stays. `forwardReadOnlyCopies` has the same condition for a slice's item pointer.
    In every pair, the second instruction must come directly after the first in its body (debug
    instructions aside): no write comes between a `load` and its `array_elem_val`, and an item
    pointer's bounds check is not moved past anything that could end the run first.
@@ -406,6 +409,19 @@ def runsAfter (pos : Std.HashMap InstId (Array (Nat × Nat))) (s u : InstId) : B
   | some (b, k) => (pos.getD u #[]).any fun (b', k') => b' == b && k' > k
   | none => false
 
+/-- The type of an operand of `f`. -/
+def operandTypes (f : RawFunc) : Val → Option TyId :=
+  let tys : Std.HashMap InstId TyId := (flatten f.body).foldl (init := {}) fun m i =>
+    match i.ty with | some t => m.insert i.id t | none => m
+  fun v => match v with | .inst id => tys[id]? | v => v.constTy?
+
+/-- The item pointer `i` (`ptr_elem_ptr`, `slice_elem_ptr`) has the alignment that the item read in
+its place loads with (`itemPtrAligned`). `tyOf`: the type of an operand. -/
+def itemAligned (f : RawFunc) (tyOf : Val → Option TyId) (i : RawInst) : Bool :=
+  let item := match i.ty.bind (f.types[·]?) with | some (.ptr _ _ c) => some c | _ => none
+  itemPtrAligned (((i.args[0]?).bind tyOf).bind (f.layouts[·]?)) (i.ty.bind (f.layouts[·]?))
+    (item.bind (f.layouts[·]?))
+
 /-- `forwardReadOnlyCopies` (module doc). A copy is forwarded only if every use of every pointer
 derived from it is a `load`, another such projection, or a debug instruction; otherwise the
 function keeps its pointers, and `Check.lean` decides. -/
@@ -464,12 +480,14 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
           copyVal := copyVal.insert a.id v
   -- Read-only pointers into the copy itself. Slice elements live in separate, mutable memory;
   -- their loads must stay at the load's position even if the slice value is immutable.
+  -- A field pointer's alignment follows from its item pointer's, so the item pointer's decides.
+  let tyOf := operandTypes f
   let mut ptrs : Std.HashSet InstId := {}
   for i in all do
     match i.tag, (i.args[0]? : Option Val) with
     | "bitcast", some (.inst a) => if copyVal.contains a then ptrs := ptrs.insert i.id
     | "slice_elem_ptr", _ =>
-      if !isVolatilePtr i.ty && adjacentRead i.id all.size then
+      if !isVolatilePtr i.ty && itemAligned f tyOf i && adjacentRead i.id all.size then
         ptrs := ptrs.insert i.id
     | _, some (.inst p) =>
       if i.tag != "slice_elem_ptr" && (projection? i).isSome && ptrs.contains p then
@@ -693,6 +711,7 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
   -- The non-debug instruction after each one in the same body.
   let next := nextNonDebug f.body
   let places := localPlaces f
+  let tyOf := operandTypes f
   -- The item read that replaces each instruction, and the instructions that go.
   let mut repl : Std.HashMap InstId (String × Val × Val) := {}
   let mut gone : Std.HashSet InstId := {}
@@ -701,12 +720,13 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
     | "slice_elem_ptr", some s, some idx, some u =>
       -- The `load` comes directly after its item pointer: the pointer's bounds check
       -- (`Sem.itemBase`) stays where it was, with nothing between that could end the run first.
-      if u.tag == "load" && u.args[0]? == some (.inst x.id) && next[x.id]? == some u.id then
+      if itemAligned f tyOf x && u.tag == "load" && u.args[0]? == some (.inst x.id) && next[x.id]? == some u.id then
         repl := repl.insert u.id ("slice_elem_val", s, idx); gone := gone.insert x.id
     | "ptr_elem_ptr", some p, some i, some u =>
       -- A lane pointer (`&v[i]` of a bit-packed vector) is a bit-pointer, not an item.
       let lane := ((x.ty.bind (f.layouts[·]?)).map (·.isLanePtr)).getD false
-      if !lane && u.tag == "load" && u.args[0]? == some (.inst x.id) && next[x.id]? == some u.id then
+      if !lane && itemAligned f tyOf x && u.tag == "load" && u.args[0]? == some (.inst x.id) &&
+          next[x.id]? == some u.id then
         repl := repl.insert u.id ("ptr_elem_val", p, i); gone := gone.insert x.id
     | "load", some p, _, some u =>
       -- A lane of a bit-packed vector (`bool`, `u3`, `u24`, `f80`) is not an item at a byte
@@ -1100,10 +1120,7 @@ partial def sinkBody (movable : RawInst → Bool) (body : Array RawInst) : Array
 
 /-- `sinkPastChecks` (module doc). -/
 def sinkPastChecks (f : RawFunc) : RawFunc :=
-  let tys : Std.HashMap InstId TyId := (flatten f.body).foldl (init := {}) fun m i =>
-    match i.ty with | some t => m.insert i.id t | none => m
-  let tyOf (v : Val) : Option TyId := match v with | .inst id => tys[id]? | v => v.constTy?
-  { f with body := sinkBody (nullableFormation f tyOf) f.body }
+  { f with body := sinkBody (nullableFormation f (operandTypes f)) f.body }
 
 /-- `canonicalize`'s run on one function: the final debug step's snapshots, and the rewrites
 that fired. The certificate report names them as trusted (`trusted-Canon`, docs/air-semantics.md

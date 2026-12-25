@@ -2444,8 +2444,7 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
     | "macos" => "Zig.Os.Target.macos"
     | "linux" => "Zig.Os.Target.linux"
     | os => placeholder s!"an OS model for target OS '{os}'"
-  let mem (term : String) := s!"{fc.callMName} ({term})"
-  let shared (term : String) := s!"{fc.sharedMName} ({term})"
+  let mem (term : String) := s!"{if fn.shared then fc.sharedMName else fc.callMName} ({term})"
   -- An `enum(u32)` argument (`clockid_t`) as its bits.
   let enumBits (i : Nat) : String :=
     let a := args[i]?.getD .void
@@ -2457,9 +2456,9 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
   match fn with
   | .mmap =>
     let prot := if fc.dialect.version.mmapProtIsU32 then arg 2 else bits 2
-    shared s!"Zig.Os.mmap {target} {arg 0} {arg 1} {prot} {bits 3} {arg 4} {arg 5}"
-  | .munmap => shared s!"Zig.Os.munmap {target} {arg 0}"
-  | .mremap => shared s!"Zig.Os.mremap {target} {arg 0} {arg 1} {arg 2} {bits 3} {arg 4}"
+    mem s!"Zig.Os.mmap {target} {arg 0} {arg 1} {prot} {bits 3} {arg 4} {arg 5}"
+  | .munmap => mem s!"Zig.Os.munmap {target} {arg 0}"
+  | .mremap => mem s!"Zig.Os.mremap {target} {arg 0} {arg 1} {arg 2} {bits 3} {arg 4}"
   | .schedYield => "Zig.callC Zig.Os.Linux.sched_yield"
   | .cSchedYield => "Zig.callC Zig.Os.Darwin.sched_yield"
   | .cErrno => mem "Zig.Os.Darwin.__error"
@@ -3010,7 +3009,7 @@ def collectAsmOps (funcs : Array Func) : Array AsmDef := Id.run do
   for f in funcs do
     for i in f.allInsts do
       if i.op.isSpinHint || i.op.isDeviceAsm f.dialect.arch then continue
-      if (i.op.asmAllowEntry? f.dialect.arch).any (·.semantics == .envRead) then continue
+      if i.op.isEnvReadAsm f.dialect.arch then continue
       if let .asm source _ clobbers outputs inputs := i.op then
         let inputWidths := inputs.map fun o => asmValBits f o.ref.get!
         let tyOf (v : Val) : Option TyId := match v with
@@ -5427,7 +5426,7 @@ def readsOracle (funcs : Array Func) (device : Option DeviceContract := none) : 
     f.readsUndefPtr i.op ||
     match i.op with
     | .retAddr | .libm .. => true
-    | .asm .. => (i.op.asmAllowEntry? f.dialect.arch).any (·.semantics == .envRead) &&
+    | .asm .. => i.op.isEnvReadAsm f.dialect.arch &&
         !i.op.isDeclaredAsm device
     | _ => false  -- keep: the emission of no other op calls `Zig.arbitraryWord`
 

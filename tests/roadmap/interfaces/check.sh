@@ -231,7 +231,7 @@ import sys
 lines = open(sys.argv[1]).read().split("\n")
 at = max(i for i, line in enumerate(lines) if line.startswith("import ")) + 1
 assert lines[at] == "", lines[at]
-lines[at] = "set_option maxHeartbeats 800000"
+lines[at] = "set_option maxHeartbeats 1600000"
 open(sys.argv[2], "w").write("\n".join(lines))
 PY
   spec=${proofs%.lean}

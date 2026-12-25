@@ -37,13 +37,14 @@ theorem waitRequest (hE : L.Fits (E.prim L) P U ok) (hgo : L.ph g = .out) (G₁ 
 `futexWait`, `IoFutexImpl.CancelWaitAt`), at `w1`, as `wp_wait`: it goes on at `w1` with `ok`, or with
 `error.Canceled` when a cancelation request of `t` was pending while it was a waiter. Where the wait
 can end by itself (`expires`: a timeout), `ok` does not say why it ended, and the client owes no
-liveness. The operation `cw` is `w` in every memory of the protocol. -/
+liveness. The memory at the call is ready for the wait (`F.Ready`). The operation `cw` is `w` in
+every memory of the protocol. -/
 theorem wp_waitCancel {F : IoFutexImpl Tgt} {expires : Prop}
     {w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)} (hF : F.CancelWaitAt expires w)
     {cw : ConcM Tgt (Except ErrName Unit)} (hE : L.Fits (E.prim L) P U ok) {e : BitVec 32}
     (he : e = 1) (hO : ∀ ⦃G m⦄, P.inv G m → ∀ n, cw n m = w ⟨⟩ E.W.ptr e n m)
     (hg : E.ph g = .w1) (hgo : L.ph g = .out) (hc : m.current = t)
-    (hpre : F.waitPre t (L.part g)) (hi : P.inv (upd G t g) m)
+    (hpre : F.waitPre t (L.part g)) (hrdy : F.Ready t (L.part g) m) (hi : P.inv (upd G t g) m)
     (hlive : ¬ expires → E.SleepLive L P t g)
     {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d ≤ n → ∀ r G₁ m', m'.current = t → P.inv (upd G₁ t g) m' →
@@ -51,16 +52,27 @@ theorem wp_waitCancel {F : IoFutexImpl Tgt} {expires : Prop}
         F.Pending t m₀) → Q r G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t cw Q G m n := by
-  have hlv := hE.liveWaiter hi (.inr hg)
-  have hh := hE.heldOut hgo hi
+  -- the facts hold at every part of the thread, where it stands at the same places
+  have hgr : ∀ r, E.ph (L.setPart g r) = .w1 := fun r => (hE.ph_part _ _).trans hg
+  have hgor : ∀ r, L.ph (L.setPart g r) = .out := fun r => (L.ph_setPart _ _).trans hgo
+  have hlv : ∀ r, E.Live (L.setPart g r) := fun r =>
+    hE.live_part.mpr (hE.liveWaiter hi (.inr hg))
+  have hh : ∀ r, L.held (L.setPart g r) = rnil := fun r =>
+    (L.held_setPart _ _).trans (hE.heldOut hgo hi)
   have hs : (E.prim L).pl.set g ((E.prim L).pl.ph g) = g := (E.prim L).pl.set_self g
-  have := hF.wait_wp ⟨⟩ ((E.prim L).pl.ph g) hE (hE.wRest rfl) (hE.wAp rfl) hcost hgo hc hpre hi
-    (fun G₁ m₁ b o cs hg₁ => waitRequest hE hgo G₁ m₁ b o cs (by rwa [hs, or_self] at hg₁))
-    (fun G₁ m₁ hg₁ _ hi₁ => by rw [hs, ← hg₁, upd_same]; exact hi₁)
-    (waitRead hE hg hgo hi) (waitAway hE hg hgo) (fun he => waitLive hE hg (hlive he))
-    (waitSleep hE he hg) (by rw [hs]; exact waitBack hE hg hgo hh)
-    (fun _ => waitSleepTimed hE he hg hgo) (fun _ => by rw [hs]; exact waitEndTimed hE hg hgo hh)
-    hlv (hE.live_l.mpr hlv) (Q := Q) (n := n)
+  have hsr : ∀ r, (E.prim L).pl.set (L.setPart g r) ((E.prim L).pl.ph g) = L.setPart g r :=
+    fun r => by rw [← hE.ph_part g r, (E.prim L).pl.set_self]
+  have := hF.wait_wp ⟨⟩ ((E.prim L).pl.ph g) hE (hE.wRest rfl) (hE.wAp rfl) hcost hgo hc hpre hrdy hi
+    (fun r G₁ m₁ b o cs hg₁ => waitRequest hE (hgor r) G₁ m₁ b o cs
+      (by rwa [hsr, or_self] at hg₁))
+    (fun r G₁ m₁ hg₁ _ hi₁ => by rw [hsr, ← hg₁, upd_same]; exact hi₁)
+    (fun r => waitRead hE (hgr r) (hgor r) (hlv r)) (fun r => waitAway hE (hgr r) (hgor r))
+    (fun he r => waitLive hE (hgr r) ((hlive he).moved (.part r .refl)))
+    (fun r => waitSleep hE he (hgr r))
+    (fun r => by rw [hsr]; exact waitBack hE (hgr r) (hgor r) (hh r))
+    (fun _ r => waitSleepTimed hE he (hgr r) (hgor r))
+    (fun _ r => by rw [hsr]; exact waitEndTimed hE (hgr r) (hgor r) (hh r))
+    hlv (fun r => hE.live_l.mpr (hlv r)) (Q := Q) (n := n)
     fun d hd r G₁ m' hc' hi' hr => h d hd r G₁ m' hc' (by rwa [hs] at hi') <| hr.imp And.left
       fun ⟨he, g₀, G₀, m₀, hg₀, hi₀, hp⟩ => ⟨he, _, m₀, hi₀, by
         rw [hs, or_self] at hg₀
@@ -90,13 +102,18 @@ timeout comes.
   the clock's state can wait with a timeout, unless that state is empty or shared knowledge.
 - The sleep is no deadlock when the timeout can end it (`Ends to`), so the client owes the liveness
   argument only for a timeout that never does. `Ends` is not `Expired`: 0.16.0 reports a timeout
-  after every wake-up that finds the event not set, also with no timeout at all. -/
+  after every wake-up that finds the event not set, also with no timeout at all.
+- The implementation may read state of its own to find the requests. The client shows that this state is
+  as the wait needs it (`Ready`, `IoFutexImpl.Ready`) while it is a waiter with a part of the wait. -/
 structure EventTimedImpl (Tgt : Type) (ι : Type := Io) {T : Type} (Ok Ends Expired : T → Prop)
     extends EventImpl Tgt ι where
   waitTimeout : Ptr → ι → T → ConcM Tgt (Except ErrName Unit)
   /-- A cancelation request of the thread is pending; `False` for a wait that is no cancelation
   point. -/
   Pending : ThreadId → Mem → Prop
+  /-- The implementation's state for a cancelable futex wait of the thread `t` with the part `r` is as
+  the wait needs it. -/
+  Ready : ThreadId → Res → Mem → Prop
   /-- What the memory must hold for `waitTimeout` to run with an `Io` value. -/
   timedEnv : ι → FAssn := fun _ => FAssn.emp
   timedEnv_persistent : ∀ io, Persistent (timedEnv io) := by intro _; exact Persistent.emp
@@ -111,7 +128,10 @@ structure EventTimedImpl (Tgt : Type) (ι : Type := Io) {T : Type} (Ok Ends Expi
     (∀ u, u ≠ t → ¬ (E.ph (G u)).Waiting) →
     (∀ j < (E.W.hist m).size, FEvent.Cur (E.W.hist m) j →
       (E.W.hist m)[j]!.Val (1 : BitVec 32) → VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true) →
-    (¬ Ends to → E.SleepLive L P t g) → P.inv (upd G t g) m →
+    (¬ Ends to → E.SleepLive L P t g) →
+    (∀ G₁ m₁ rR', clock io rR' → FHeap.Disjoint rR'.heap rF.heap → E.ph (G₁ t) = .w1 →
+      L.part (G₁ t) = rsum rR' rF → m₁.current = t → P.inv G₁ m₁ → Ready t (rsum rR' rF) m₁) →
+    P.inv (upd G t g) m →
     P.WP t (waitTimeout p io to) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
       ((r = .ok () ∧ E.IsSet m' ∧ E.Synced t m') ∨
         (r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv G₀ m₀ ∧ E.ph (G₀ t) = .w1 ∧ Pending t m₀) ∨

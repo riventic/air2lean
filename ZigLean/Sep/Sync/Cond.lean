@@ -1507,11 +1507,13 @@ theorem _root_.Zig.FLock.Fits.afterWakeEp (hC : L.Fits (C.prim L) P U ok)
       (hI.wake (by rw [hg₁]; exact hg) (C.ph_set _ _) hc hw)⟩
 
 /-- The signaller's wake of `c ≥ nw` waiters at the epoch (`std.Io`'s `futexWake`, at least one
-waiter, `IoFutexImpl.wakeWord_wp`: at least `min c k` of the `k` queued) at `wk nw q h`. The
-operations `O` are `F`'s in every memory of the protocol. -/
+waiter, `IoFutexImpl.wakeWord_wp`: at least `min c k` of the `k` queued, for `nw` below the clamp of
+the request to `maxInt(i32)`) at `wk nw q h`, by a signaller that has not left the lock and whose
+part pays the wake. The operations `O` are `F`'s in every memory of the protocol. -/
 theorem wp_wakeEp {ι : Type} {O : IoFutexOps Tgt ι} {F : IoFutexImpl Tgt} {io : ι}
     (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (hC : L.Fits (C.prim L) P U ok)
     {c : BitVec 32} {q nw : Nat} {sh : Array Word.Entry} (hc : nw ≤ c.toNat) (h1 : 1 ≤ c.toNat)
+    (hnw : nw < 2 ^ 31) (hng : L.ph g ≠ .gone) (hpre : F.wakePre t (L.part g))
     (hg : C.ph g = .wk nw q sh) (hcur : m.current = t) (hi : P.inv (upd G t g) m)
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → C.S.Prefix sh m' →
@@ -1519,7 +1521,7 @@ theorem wp_wakeEp {ι : Type} {O : IoFutexOps Tgt ι} {F : IoFutexImpl Tgt} {io 
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((O.wakeC io C.Ep.ptr c : CM Tgt σ Unit).run s) Q G m n :=
   (hO hi).wp_wakeC (WP.callC (F.wakeWord_wp ⟨⟩ hC (hC.wRest (.inr rfl)) (hC.wAp (.inr rfl)) hcost
-    hcur hi fun d hd G₁ _ _ _ _ m' hg₁ hU hwL hj hw hL =>
+    h1 hpre (fun h => absurd h hng) hcur hi fun d hd G₁ _ _ _ _ m' hg₁ hU hwL hj hw hL =>
       let ⟨h1, h2, h3⟩ := hC.afterWakeEp hg₁ hg (by omega) hU hwL hw hL
       h d hd G₁ m' h1 h2 h3)) h1
 
@@ -1831,12 +1833,18 @@ theorem wp_waitEp {ι : Type} {O : IoFutexOps Tgt ι} {F : IoFutexImpl Tgt} {io 
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((O.waitC io C.Ep.ptr e' : CM Tgt σ Unit).run s) Q G m n := by
   have hF := hC.toFits
-  obtain ⟨ha, hl, hs, hb⟩ := waitEpFacts hC (live := True) hg hgo (hF.heldOut hgo hi) fun _ => hlive
+  -- the facts hold at every part of the thread, where it stands at the same places
+  have hgr : ∀ r, C.ph (L.setPart g r) = .reg i jr false e := fun r => (hF.ph_part _ _).trans hg
+  have hgor : ∀ r, L.ph (L.setPart g r) = .out := fun r => (L.ph_setPart _ _).trans hgo
+  have hfa := fun r => waitEpFacts hC (live := True) (hgr r) (hgor r)
+    ((L.held_setPart _ _).trans (hF.heldOut hgo hi)) fun _ => hlive
   subst he
   exact (hO hi).wp_waitC (WP.callC (F.waitWord_wp ⟨⟩ (afterWait i jr _) hF (hF.wRest (.inr rfl))
-    (hF.wAp (.inr rfl)) hcost hgo hc hpre hi (waitEpOs hC hgo _)
-    (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁) (waitEpRead hC hg) ha (hl trivial) hs hb
-    (live_of hg) (live_of ((hF.ph_l _ _ _).trans hg)) h))
+    (hF.wAp (.inr rfl)) hcost hgo hc hpre hi (fun r => waitEpOs hC (hgor r) _)
+    (fun r G₁ m₁ hg₁ _ hi₁ => hF.retEp (hgr r) (hgor r) hg₁ hi₁) (fun r => waitEpRead hC (hgr r))
+    (fun r => (hfa r).1) (fun r => (hfa r).2.1 trivial) (fun r => (hfa r).2.2.1)
+    (fun r => (hfa r).2.2.2) (fun r => live_of (hgr r))
+    (fun r => live_of ((hF.ph_l _ _ _).trans (hgr r))) h))
 
 /-- **On its way to its futex wait a waiter is within the window**, whatever wake it has: a wake left
 over from an earlier futex wait says nothing of this one. `Fits.win` at the memory where `t` took
@@ -1944,14 +1952,15 @@ theorem waitEpTimedFacts (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
 `IoFutexImpl.CancelWaitAt`), as `wp_waitEp`: it goes on at `afterWait` with `ok`, or with
 `error.Canceled` when a cancelation request of `t` was pending while it was registered. Where the
 wait can end by itself (`expires`: a timeout), `ok` does not say why it ended, and the client owes no
-liveness. The operation `cw` is `w` in every memory of the protocol. -/
+liveness. The memory at the call is ready for the wait (`F.Ready`). The operation `cw` is `w` in every
+memory of the protocol. -/
 theorem wp_waitCancelEp {F : IoFutexImpl Tgt} {expires : Prop}
     {w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)} (hF' : F.CancelWaitAt expires w)
     {cw : ConcM Tgt (Except ErrName Unit)} (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
     (hO : ∀ ⦃G m⦄, P.inv G m → ∀ n, cw n m = w ⟨⟩ C.Ep.ptr e n m)
     (hg : C.ph g = .reg i jr false e)
     (hgo : L.ph g = .out) (hc : m.current = t) (hpre : F.waitPre t (L.part g))
-    (hi : P.inv (upd G t g) m)
+    (hrdy : F.Ready t (L.part g) m) (hi : P.inv (upd G t g) m)
     (hlive : ¬ expires → ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) →
       L.ph (G₁ t) = .away → P.inv G₁ m₁ → sOf (C.lastS m₁) = 0 →
       (∀ v, (C.ph (G₁ v)).sig = false) → P.Live t G₁ m₁)
@@ -1963,14 +1972,18 @@ theorem wp_waitCancelEp {F : IoFutexImpl Tgt} {expires : Prop}
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t cw Q G m n := by
   have hF := hC.toFits
-  have hh := hF.heldOut hgo hi
-  obtain ⟨ha, hl, hs, hb⟩ := waitEpFacts hC hg hgo hh hlive
-  obtain ⟨hsl, hend⟩ := waitEpTimedFacts hC hg hgo hh
+  have hgr : ∀ r, C.ph (L.setPart g r) = .reg i jr false e := fun r => (hF.ph_part _ _).trans hg
+  have hgor : ∀ r, L.ph (L.setPart g r) = .out := fun r => (L.ph_setPart _ _).trans hgo
+  have hh : ∀ r, L.held (L.setPart g r) = rnil := fun r =>
+    (L.held_setPart _ _).trans (hF.heldOut hgo hi)
+  have hfa := fun r => waitEpFacts hC (hgr r) (hgor r) (hh r) hlive
+  have hft := fun r => waitEpTimedFacts (t := t) hC (hgr r) (hgor r) (hh r)
   have := hF'.wait_wp ⟨⟩ (afterWait i jr e) hF (hF.wRest (.inr rfl))
-    (hF.wAp (.inr rfl)) hcost hgo hc hpre hi (waitEpRequest hC hgo _)
-    (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁) (waitEpRead hC hg) ha hl hs hb
-    (fun _ => hsl) (fun _ => hend)
-    (live_of hg) (live_of ((hF.ph_l _ _ _).trans hg)) (Q := Q) (n := n)
+    (hF.wAp (.inr rfl)) hcost hgo hc hpre hrdy hi (fun r => waitEpRequest hC (hgor r) _)
+    (fun r G₁ m₁ hg₁ _ hi₁ => hF.retEp (hgr r) (hgor r) hg₁ hi₁) (fun r => waitEpRead hC (hgr r))
+    (fun r => (hfa r).1) (fun hx r => (hfa r).2.1 hx) (fun r => (hfa r).2.2.1)
+    (fun r => (hfa r).2.2.2) (fun _ r => (hft r).1) (fun _ r => (hft r).2)
+    (fun r => live_of (hgr r)) (fun r => live_of ((hF.ph_l _ _ _).trans (hgr r))) (Q := Q) (n := n)
     fun d hd r G₁ m' hc' hi' hr => h d hd r G₁ m' hc' hi' <| hr.imp And.left
       fun ⟨he, g₀, G₀, m₀, hg₀, hi₀, hp⟩ => ⟨he, _, m₀, hi₀, by
         rw [upd_self]
@@ -2511,7 +2524,11 @@ out of the condition's code in both cases:
   goes on to another waiter: the waiter signals for it, so it may signal (`sx`), or it is the only
   waiter in every state that the client's rest allows.
 
-It says nothing about when a request is delivered. -/
+It says nothing about when a request is delivered.
+
+The implementation may read state of its own to find the requests. The client shows that this state is
+as the wait needs it (`Ready`, as `IoFutexImpl.Ready`) while the waiter is registered with the part
+that it called with. -/
 structure CondCancelImpl (Tgt : Type) (ι : Type := Io) extends CondImpl Tgt ι where
   waitCancelable : Ptr → ι → Ptr → ConcM Tgt (Except ErrName Unit)
   /-- What the memory must hold for `waitCancelable` to run with an `Io` value. -/
@@ -2519,6 +2536,9 @@ structure CondCancelImpl (Tgt : Type) (ι : Type := Io) extends CondImpl Tgt ι 
   cancelEnv_persistent : ∀ io, Persistent (cancelEnv io) := by intro _; exact Persistent.emp
   /-- Thread `t` has a pending cancelation request in `m`. -/
   Pending : ThreadId → Mem → Prop
+  /-- The implementation's state for a cancelable futex wait of thread `t` with the part `r` is as the
+  wait needs it. -/
+  Ready : ThreadId → Res → Mem → Prop
   wait_cancelable_wp_resource : ∀ {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, C.Fits L P U ok →
     P.cost = none → ∀ {p q : Ptr}, p = C.S.ptr → q = L.ptr → L.c = c →
@@ -2532,6 +2552,8 @@ structure CondCancelImpl (Tgt : Type) (ι : Type := Io) extends CondImpl Tgt ι 
     (∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       P.Live t G₁ m₁) →
+    (∀ G₁ m₁, (C.ph (G₁ t)).isReg = true → L.part (G₁ t) = L.part g → m₁.current = t →
+      P.inv G₁ m₁ → Ready t (L.part g) m₁) →
     wait_pre t (L.part g) → P.inv (upd G t g) m → m.current = t →
     P.WP t (waitCancelable p io q) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
       (r = .ok () ∨ r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv G₀ m₀ ∧
@@ -2555,13 +2577,15 @@ theorem CondCancelImpl.wait_cancelable_wp (I : CondCancelImpl Tgt ι) {γ : Type
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       P.Live t G₁ m₁)
+    (hrdy : ∀ G₁ m₁, (C.ph (G₁ t)).isReg = true → L.part (G₁ t) = L.part g → m₁.current = t →
+      P.inv G₁ m₁ → I.Ready t (L.part g) m₁)
     (hplain : (L.part g).Plain) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
     P.WP t (I.waitCancelable p io q) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
       (r = .ok () ∨ r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv G₀ m₀ ∧
         (C.ph (G₀ t)).isReg = true ∧ I.Pending t m₀) ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   refine WP.mono ?_ (I.wait_cancelable_wp_resource hC hcost hp hq hmc t g hg hgo hok hcx hsx io hgv
-    G m d hroom hent hlive (I.wait_plain_pre t (L.part g) hplain) hi hc)
+    G m d hroom hent hlive hrdy (I.wait_plain_pre t (L.part g) hplain) hi hc)
   rintro r G' m' d' ⟨hd, hc', hr, r', rL, hr', hi'⟩
   have he := I.wait_plain_post t (L.part g) r' hplain hr'
   subst r'
@@ -2621,6 +2645,9 @@ structure CondTimedImpl (Tgt : Type) (ι : Type := Io) {T : Type} (Ok Expired : 
     (¬ Expired to → ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) →
       L.ph (G₁ t) = .away → P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 →
       (∀ v, (C.ph (G₁ v)).sig = false) → P.Live t G₁ m₁) →
+    (∀ G₁ m₁ rR', clock io rR' → FHeap.Disjoint rR'.heap rF.heap →
+      (C.ph (G₁ t)).isReg = true → L.part (G₁ t) = rsum rR' rF → m₁.current = t →
+      P.inv G₁ m₁ → Ready t (rsum rR' rF) m₁) →
     P.inv (upd G t g) m → m.current = t →
     P.WP t (waitTimeout p io q to) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
       (r = .ok () ∨ (r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv G₀ m₀ ∧

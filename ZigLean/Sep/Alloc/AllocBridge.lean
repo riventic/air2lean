@@ -1,3 +1,4 @@
+import ZigLean.Sep.Core.Retarget
 import ZigLean.Sep.Iface.Dispatch
 
 /-!
@@ -6,11 +7,17 @@ import ZigLean.Sep.Iface.Dispatch
 A client over an open `std.mem.Allocator` (`docs/interfaces.md`) assumes the contract
 `CAllocSpec (CVTable.env e fns) ctx I` of the environment's allocator at the vtable `fns` (premise
 EXT-05): four `CTriple`s, the concurrent form of `FAllocSpec`. A translated allocator (the
-`FixedBufferAllocator`, an arena, the page allocator) has four entries `vt : RawVTable` (`MemM`
-code). This module connects the two, once for every allocator:
+`FixedBufferAllocator`, an arena, the page allocator) has four entries, concurrent functions
+(`CVTable`) or `MemM` code (`RawVTable`). This module connects the two, once for every allocator:
 
-* `CVTable.ofRaw vt`: the entries of `vt` as concurrent functions (each runs its `MemM` code,
-  `ConcM.liftMem`);
+* `CVTable.retarget f vt`: the concurrent entries of a module in a program with other spawn
+  targets, with every stop. `CAllocSpec.retarget` keeps the contract, and
+  `CAllocSpec.env_retarget` gives it to the environment that runs these entries.
+* `CVTable.ofRaw vt`: the entries of `vt` as concurrent functions (each runs its `MemM` code in one
+  step, `ConcM.liftMem`). This is the native behaviour only of entries without a step on shared
+  state (`Func.sharedStepAt`: a mapping, an allocator call): between two such steps another thread
+  can move. The translator makes an entry with one concurrent where concurrent code can reach it
+  (`concFunctions`), so its vtable is a `CVTable`;
 * `CAllocSpec.ofRaw`: the entries' **thread triples** (`FTTriple`, with `FAllocSpec`'s pre- and
   postconditions) give `CAllocSpec (CVTable.ofRaw vt)`. A sequential `FAllocSpec` alone is not
   enough: a thread runs an entry while other threads run, so each step of the code must also be
@@ -30,8 +37,34 @@ namespace Zig
 
 variable {Tgt : Type}
 
+/-- The entries of `vt` in a program with other spawn targets (`ConcM.retarget`). -/
+def CVTable.retarget {Tgt' : Type} (f : Tgt → Tgt') (vt : CVTable Tgt) : CVTable Tgt' where
+  alloc c n k ra := (vt.alloc c n k ra).retarget f
+  resize c s k n ra := (vt.resize c s k n ra).retarget f
+  remap c s k n ra := (vt.remap c s k n ra).retarget f
+  free c s k ra := (vt.free c s k ra).retarget f
+
+/-- **An allocator meets the contract in every program that runs its entries.** -/
+theorem CAllocSpec.retarget {Tgt' : Type} (f : Tgt → Tgt') {vt : CVTable Tgt} {ctx : Ptr}
+    {I : FAllocInv} (h : CAllocSpec vt ctx I) : CAllocSpec (vt.retarget f) ctx I :=
+  CAllocSpec.of_ctriples
+    (fun len k ra φ h1 h2 h3 => (h.alloc len k ra φ h1 h2 h3).retarget f)
+    (fun s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6 =>
+      (h.resize s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6).retarget f)
+    (fun s k n ra φ bs h1 h2 h3 h4 h5 => (h.remap s k n ra φ bs h1 h2 h3 h4 h5).retarget f)
+    (fun s k ra φ bs h1 h2 h3 => (h.free s k ra φ bs h1 h2 h3).retarget f)
+
+/-- **The environment's allocator at `fns` meets the contract** when its functions there run the
+concurrent entries of an allocator that meets it (premise EXT-05 discharged for that
+environment). -/
+theorem CAllocSpec.env_retarget {Tgt' : Type} {f : Tgt → Tgt'} {vt : CVTable Tgt}
+    {e : AllocEnv Tgt'} {fns : VTableFns} {ctx : Ptr} {I : FAllocInv}
+    (he : CVTable.env e fns = vt.retarget f) (h : CAllocSpec vt ctx I) :
+    CAllocSpec (CVTable.env e fns) ctx I :=
+  he ▸ h.retarget f
+
 /-- The four entries of a sequential allocator as concurrent functions: each entry runs its
-`MemM` code in one step. -/
+`MemM` code in one step. Only for entries without a step on shared state (module doc). -/
 def CVTable.ofRaw (vt : RawVTable) : CVTable Tgt where
   alloc c n k ra := ConcM.liftMem (vt.alloc c n k ra)
   resize c s k n ra := ConcM.liftMem (vt.resize c s k n ra)

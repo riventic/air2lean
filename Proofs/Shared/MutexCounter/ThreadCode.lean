@@ -192,12 +192,12 @@ abbrev P : Proto Tgt Gh := proto (K.lo b) K.workOf
 
 /-- `work`'s loop invariant: thread `t` did `get1` increments and is out of the lock's code. -/
 def workInv (rp : Res) (t : ThreadId) (s : K.σw) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  m.current = t ∧ ∃ k, (K.get1 s).toNat = k ∧ k ≤ 2 ∧ (K.P b).inv (upd G t (gOut rp k)) m
+  m.current = t ∧ ∃ k, (K.get1 s).toNat = k ∧ k ≤ 2 ∧ (K.P b).inv (upd G t (gOut #[] rp k)) m
 
 /-- `work`'s loop ends after 2 increments. -/
 def workPost (rp : Res) (t : ThreadId) (r : K.Ew × K.σw) (G : ThreadId → Gh) (m : Mem) (_ : Nat) :
     Prop :=
-  r.1 = K.stop ∧ m.current = t ∧ ∃ k, k = 2 ∧ (K.P b).inv (upd G t (gOut rp k)) m
+  r.1 = K.stop ∧ m.current = t ∧ ∃ k, k = 2 ∧ (K.P b).inv (upd G t (gOut #[] rp k)) m
 
 /-- One run of `work`'s loop: `lock`, the increment of the counter, `unlock`. Walked by `fsym` in
 its `WP` mode, with the protocol's steps and the mutex contract's rules. -/
@@ -211,20 +211,21 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.σw)
   rw [K.body_eq, bodyOf]
   fsym [(fits (Lo := K.lo b) (workOf := K.workOf)).wp_tick_plain,
     WP.liftMem_pure (projI (Lo := K.lo b) (workOf := K.workOf) _ _) rfl,
-    K.M.lock_wp (fits (Lo := K.lo b) (workOf := K.workOf)) rfl rfl rfl _ (gOut rp k) _ _ trivial
+    K.M.lock_wp (fits (Lo := K.lo b) (workOf := K.workOf)) rfl rfl rfl _ (gOut #[] rp k) _ _ trivial
       hp ⟨⟩ (gives (Lo := K.lo b)),
-    K.M.unlock_wp (fits (Lo := K.lo b) (workOf := K.workOf)) rfl rfl rfl _ _ _ _ ⟨⟩
+    K.M.unlock_wp (fits (Lo := K.lo b) (workOf := K.workOf)) rfl rfl rfl _
+      (gHold #[] rp (k + 1) _) _ _ (K.M.unlock_unmetered_pre _ _ hp.unmetered) ⟨⟩
       (gives (Lo := K.lo b)),
-    (fits (Lo := K.lo b) (workOf := K.workOf)).wp_hold (g' := gHold rp k),
-    (fits (Lo := K.lo b) (workOf := K.workOf)).wp_hold (g' := gHold rp (k + 1)),
+    (fits (Lo := K.lo b) (workOf := K.workOf)).wp_hold (g' := gHold #[] rp k),
+    (fits (Lo := K.lo b) (workOf := K.workOf)).wp_hold (g' := gHold #[] rp (k + 1)),
     U_hold (Lo := K.lo b), shape_next, sum_le4, sum_next,
     set_out, set_hold, ph_out, ph_hold, K.get_set, K.again_rep, K.again_stop, workInv, workPost]
 
 /-- **`work`**: two runs of its loop. -/
 theorem work_wp (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    (hi : (K.P b).inv (upd G t (gOut rp 0)) m) (hc : m.current = t) :
+    (hi : (K.P b).inv (upd G t (gOut #[] rp 0)) m) (hc : m.current = t) :
     (K.P b).WP t (K.work (K.lo b).st.ptr) (fun _ G' m' _ => m'.current = t ∧
-      (K.P b).inv (upd G' t (gOut rp 2)) m')
+      (K.P b).inv (upd G' t (gOut #[] rp 2)) m')
       G m d := by
   rw [K.work_eq, workFn]
   fsym [WP.loop _ _ (K.workInv b rp t) (fun _ => 0) (K.workPost b rp t) (K.loop_body b rp hp t),
@@ -243,7 +244,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (K.P b).init tgt g) (u : ThreadId
   subst hu1
   rw [K.dispatch_eq tgt _ hp]
   refine WP.map (WP.mono ?_ (K.work_wp b rp (Res.plain_of hplain) 1 G _ d
-    (by rw [show gOut rp 0 = G 1 from hgu.symm, upd_same]
+    (by rw [show gOut #[] rp 0 = G 1 from hgu.symm, upd_same]
         exact fits.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
   rintro _ G' m' _ ⟨-, hi'⟩
   exact qkid (FAssn.Unshared.plain rp hplain) hi'
