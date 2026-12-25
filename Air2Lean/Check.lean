@@ -5130,17 +5130,13 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
     if let some why := model.targetGap? f.dialect then
       throw s!"{f.name}: model callee '{callee}' is not qualified for this target with Zig \
         {f.dialect.version}: {why}"
+    -- An OS primitive's row rejects the target by its OS (`checkOsCall`).
+    if usizeBits != 64 && (osFn? callee f.allocatorModel).isNone then
+      if let some why := model.widthGap? then
+        throw s!"{f.name}: model callee '{callee}' is outside the {usizeBits}-bit pointer model ({why})"
   if let some fn := osFn? callee f.allocatorModel then
     checkOsCall f callee fn args ret index
   else if let some fn := allocFn? callee f.allocatorModel then
-    -- `ZigLean/Mem/Width.lean` parameterizes create/alloc/alignedAlloc/destroy/free of the
-    -- hand-written std model, which is not extended (CLAUDE.md); the translated allocators run
-    -- at any width.
-    if usizeBits != 64 && !(fn == .create || fn == .alloc || fn == .alignedAlloc ||
-        fn == .destroy || fn == .free) then
-      throw s!"{f.name}: model callee '{callee}' is outside the {usizeBits}-bit pointer model \
-        (only create, alloc, alignedAlloc, destroy and free are width-parameterized in the std \
-        model; --allocator-model translated translates the allocator's own code)"
     count (if fn == .create then 1 else if fn == .remap || fn == .realloc then 3 else 2)
     require (argTy 0 == some .allocator) "allocator argument"
     if fn == .create || fn == .alloc || fn == .alignedAlloc || fn == .allocSentinel || fn == .dupe ||
@@ -5195,9 +5191,6 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
         require (l.hostSize == 0 && l.bitOffset == 0) "ordinary byte slice without packed metadata"
     checkAllocCall f fn args ret index
   else if let some fn := threadFn? callee f.ioModel then
-    if usizeBits != 64 then
-      throw s!"{f.name}: model callee '{callee}' is outside the {usizeBits}-bit pointer model \
-        (thread calls, futexes and Io calls are modelled for 64-bit targets only)"
     match fn with
     | .spawn =>
       count 2

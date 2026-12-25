@@ -44,6 +44,9 @@ structure ModelBinding where
   footprint : Option ModelFootprint := none
   /-- `some`: `symbol` is an extern callee (`externCallee`), bound at its linker identity. -/
   externBinding : Option ExternBinding := none
+  /-- `pointer_width: "target"`: `implementation`, `contract` and `proof` are families over
+  `Zig.PtrWidth`, taken at the profile's width. Otherwise they are stated for 64-bit pointers. -/
+  widthFamily : Bool := false
 
 /-- An open interface (`docs/interfaces.md`): the function types whose calls through a pointer
 that no function of the program serves go to the environment, under `contract` (premise
@@ -300,7 +303,8 @@ def parse (contents : String) : Except String (Array ModelBinding) := do
   unless (← (← field j "schema").getNat?) == 1 do throw "unsupported model registry schema"
   (← (← field j "models").getArr?).mapM fun m => do
     keys m ["symbol", "profile", "signature", "import", "implementation", "contract", "trust",
-      "proof", "termination", "errors", "effects", "dependencies", "footprint", "extern"]
+      "proof", "termination", "errors", "effects", "dependencies", "footprint", "extern",
+      "pointer_width"]
     let symbol ← str m "symbol"
     -- An extern function is bound by its linker identity, never by a Zig declaration name;
     -- that trust cut must name its premise.
@@ -374,6 +378,16 @@ def parse (contents : String) : Except String (Array ModelBinding) := do
         if effects == "preserves" && !(reads.isEmpty && writes.isEmpty) then
           throw "model registry: preserves binding cannot declare footprint accesses"
         pure (some {reads, writes : ModelFootprint})
+    -- The pointer width that the Lean declarations are stated for. A row without the field is of
+    -- the 64-bit model; at another width only a family over `Zig.PtrWidth` is accepted (`check`),
+    -- so Lean itself refuses a 64-bit declaration there, also one whose type names no `usize`.
+    let widthFamily ← match (m.getObjVal? "pointer_width").toOption with
+      | none => pure false
+      | some w =>
+        if w == .str "target" then pure true
+        else if w == Lean.toJson (64 : Nat) then pure false
+        else throw s!"model registry: '{symbol}': unsupported pointer_width {w.compress}: 64 \
+          (declarations of the 64-bit model) or \"target\" (families over Zig.PtrWidth)"
     pure {
       symbol := symbol
       profile := profile
@@ -389,6 +403,7 @@ def parse (contents : String) : Except String (Array ModelBinding) := do
       dependencies := dependencies
       footprint := footprint
       externBinding := externBinding
+      widthFamily := widthFamily
     }
 
 /-- The registry's open interfaces (`docs/interfaces.md`); none without an `interfaces` array. -/
@@ -468,6 +483,10 @@ def checkDependencies (models : Array ModelBinding) : Except String Unit := do
           throw s!"model '{m.symbol}': semantic dependency '{d}' is not qualified for Zig {m.profile.zigVersion}"
         if let some why := m.profile.version?.bind (std.targetGap? <| Dialect.ofProfile · m.profile) then
           throw s!"model '{m.symbol}': semantic dependency '{d}' is not qualified for this target: {why}"
+        if m.profile.pointerBits != 64 then
+          if let some why := std.widthGap? then
+            throw s!"model '{m.symbol}': semantic dependency '{d}' is outside the \
+              {m.profile.pointerBits}-bit pointer model ({why})"
       | none =>
         unless identifier d do
           throw s!"model '{m.symbol}': semantic dependency '{d}' is not a binding, built-in std model or Lean identifier"
@@ -488,13 +507,25 @@ a legacy export without module identity. -/
 def calleeModule (funcs : Array Func) (key : String) : Option String :=
   funcs.findSome? fun f => (f.identities.find? (·.key == key)).bind (·.module)
 
+/-- Where the program's signature (`params`, `ret`) and the row's first differ: the position, with
+the type and size of each (a `usize` that the row states for another pointer width). -/
+private def signatureDifference (params : Array Json) (ret : Json) (m : ModelBinding) : String :=
+  let describe (shape : Json) : String :=
+    let type := match shape.getObjVal? "type" with | .ok (.str t) => t | _ => "no type"
+    s!"{type} of size {((shape.getObjValD "layout").getObjValD "size").compress}"
+  if params.size != m.params.size then
+    s!": {params.size} parameters in the program, {m.params.size} in the row"
+  else
+    let sides := (params.zip m.params).mapIdx fun i (p, q) => (s!"parameter {i}", p, q)
+    match (sides.push ("the result", ret, m.ret)).find? fun (_, p, q) => p != q with
+    | some (what, p, q) => s!": {what} is {describe p} in the program, {describe q} in the row"
+    | none => ""
+
 /-- All registry entries must bind an actual direct call and cannot override AIR/built-ins.
 Function pointers and concurrent clients remain outside this selected extension fragment. -/
 def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array Func) :
     Except String Unit := do
   if models.isEmpty then return
-  unless profile.pointerBits == 64 do
-    throw "model registry: external models are qualified for the 64-bit pointer model only"
   unless funcs.all (some ·.dialect.version == profile.version?) do
     throw "model registry: function Zig version differs from checked profile"
   let mut shapes : Std.HashMap Nat ShapeState := {}
@@ -504,11 +535,22 @@ def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array 
   for m in models do
     if seen.contains m.symbol then throw s!"duplicate model symbol '{m.symbol}'"
     seen := seen.insert m.symbol
-    unless m.profile == profile do throw s!"model '{m.symbol}': exact profile/version mismatch"
+    unless m.profile == profile do
+      let width := if m.profile.pointerBits == profile.pointerBits then "" else
+        s!": the row is for {m.profile.pointerBits}-bit pointers, the program has \
+          {profile.pointerBits}-bit pointers"
+      throw s!"model '{m.symbol}': exact profile/version mismatch{width}"
+    unless m.widthFamily || profile.pointerBits == 64 do
+      throw s!"model '{m.symbol}': its declarations are stated for 64-bit pointers, but the target \
+        has {profile.pointerBits}-bit pointers: state them over Zig.PtrWidth and set \
+        \"pointer_width\": \"target\" (docs/external-models.md §Pointer width)"
     -- Any mode's row: a project binding never shadows a built-in model, the OS boundary included.
     if functionNames.contains m.symbol || (anyStdModel? m.symbol).isSome then
       throw s!"model '{m.symbol}' conflicts with translated AIR or a built-in model"
-    if let some reason := projectStdBinding? m.symbol (calleeModule funcs m.symbol) then throw reason
+    let module := calleeModule funcs m.symbol
+    if let some reason := projectStdBinding? m.symbol module then throw reason
+    if profile.pointerBits != 64 && Identity.stdDeclared module (stdModelBase m.symbol) then
+      throw s!"model '{m.symbol}': the OS primitives are modelled for 64-bit targets only"
     -- E02: an address-taken binding is also checked at every call through a pointer of its
     -- type (`modelCallIndex`): that call may dispatch to the model.
     let sites := calls.getD m.symbol #[]
@@ -520,7 +562,8 @@ def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array 
       let ((params, ret), state) ← site.signature m.symbol (shapes.getD site.functionIndex {})
       shapes := shapes.insert site.functionIndex state
       unless params == m.params && ret == m.ret do
-        throw s!"{site.function.name}: model '{m.symbol}' has incompatible signature/layout"
+        throw s!"{site.function.name}: model '{m.symbol}' has incompatible signature/layout\
+          {signatureDifference params ret m}"
       let ids ← argumentTypeIds site.values site.args
       let types := site.function.types
       let layouts := site.function.layouts
@@ -554,6 +597,8 @@ this invalid as a registry until the project supplies and reviews its own declar
 def template (profile : BuildProfile) (funcs : Array Func) : Except String Json := do
   let mut names : Array String := #[]
   let mut entries : Array Json := #[]
+  -- The only form that `check` accepts at another width than 64 bits.
+  let width := if profile.pointerBits == 64 then [] else [("pointer_width", Json.str "target")]
   for f in funcs do
     let insts := f.allInsts
     let values := valueTypeIndex f.types insts
@@ -571,7 +616,8 @@ def template (profile : BuildProfile) (funcs : Array Func) : Except String Json 
               ((f.externs.find? (·.name == symbol)).bind (·.library)))])
           entries := entries.push <| Json.mkObj ([("symbol", .str name),
             ("profile", profile.exactJson),
-            ("signature", Json.mkObj [("params", .arr params), ("return", ret)])] ++ library.toList)
+            ("signature", Json.mkObj [("params", .arr params), ("return", ret)])] ++
+            library.toList ++ width)
   -- E02: an address-taken symbol without AIR (`&ext_visit`), typed by its first call through a
   -- pointer of its type.
   let sites := modelCallIndex funcs
@@ -584,7 +630,8 @@ def template (profile : BuildProfile) (funcs : Array Func) : Except String Json 
         ("extern", Json.mkObj [("library", .null)])
       entries := entries.push <| Json.mkObj ([("symbol", .str name),
         ("profile", profile.exactJson),
-        ("signature", Json.mkObj [("params", .arr params), ("return", ret)])] ++ library.toList)
+        ("signature", Json.mkObj [("params", .arr params), ("return", ret)])] ++
+        library.toList ++ width)
   pure <| Json.mkObj [("schema", Lean.toJson (1 : Nat)), ("models", .arr entries)]
 
 /-- Report trust separately from the qualified runtime semantics. No proved label is evidence
@@ -605,7 +652,9 @@ def report (models : Array ModelBinding) : Json :=
         | none => .null)] ++
       -- Only an extern binding has the field: other reports are unchanged.
       (m.externBinding.map fun e => ("extern", Json.mkObj [("library", Lean.toJson e.library),
-        ("premise", .str e.premise)])).toList),
+        ("premise", .str e.premise)])).toList ++
+      -- Likewise only a width family.
+      (if m.widthFamily then [("pointer_width", Json.str "target")] else [])),
     ("assumptions", Lean.toJson <| (models.filter (·.proof.isNone)).map (·.symbol))]
 end ModelRegistry
 end Air2Lean

@@ -1,0 +1,25 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}/wasm32",
+      "source": "registry_width.zig",
+      "filter": "registry_width.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "air/{version}/x86_64",
+      "source": "registry_width.zig",
+      "filter": "registry_width.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air/{version}/host-import",
+      "source": "host_import.zig",
+      "filter": "host_import.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    }
+  ]
+}

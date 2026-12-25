@@ -1,4 +1,4 @@
-import ZigLean.Mem.Basic
+import ZigLean.Mem.Width
 
 /-! Typed contracts for selected sequential external models. Safety errors, returned Zig
 errors, and divergence are distinct. StateT erases memory on failure, so failure predicates
@@ -12,6 +12,28 @@ inductive Termination where
 inductive Effects where
   | preserves | tracked
   deriving BEq, Repr
+
+/-! ## Pointer width
+
+A registry row with `"pointer_width": "target"` gives its implementation, contract and evidence as
+families over `PtrWidth`; the generated obligation takes them at the profile's width
+(`docs/external-models.md` §Pointer width). In a family a `usize` is `BitVec w.bits`, a pointer in
+memory is encoded by `ptrEnc w`, and a slice parameter is a `SliceAt w`. -/
+
+/-- The slice type of generated code at pointer width `w` (`Slice` is no `SliceOf 64`). -/
+abbrev SliceAt : PtrWidth → Type
+  | .w32 => Slice32
+  | .w64 => Slice
+
+/-- The pointer of a slice of either width. -/
+def SliceAt.ptr : {w : PtrWidth} → SliceAt w → Ptr
+  | .w32, s => Zig.SliceOf.ptr s
+  | .w64, s => Zig.Slice.ptr s
+
+/-- The item count of a slice of either width. -/
+def SliceAt.len : {w : PtrWidth} → SliceAt w → BitVec w.bits
+  | .w32, s => Zig.SliceOf.len s
+  | .w64, s => Zig.Slice.len s
 
 structure Contract (Args Result : Type) where
   pre : Args → Mem → Prop
@@ -103,6 +125,7 @@ class Region (α : Type) where
 
 instance : Region Ptr := ⟨Ptr.block⟩
 instance : Region Slice := ⟨fun s => s.ptr.block⟩
+instance {n : Nat} : Region (SliceOf n) := ⟨fun s => s.ptr.block⟩
 
 structure Footprint (Args : Type) where
   reads : Args → List (Option BlockId)

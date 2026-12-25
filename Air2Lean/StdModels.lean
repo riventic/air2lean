@@ -171,6 +171,19 @@ def StdModel.targetGap? (m : StdModel) (d : Dialect) : Option String := do
   | .every => none
   | .pthreads why => if d.usesPthreads then none else some why
 
+/-- Why the model is stated for 64-bit pointers only, if it is. `ZigLean/Mem/Width.lean`
+parameterizes create/alloc/alignedAlloc/destroy/free of the hand-written std model, which is not
+extended (CLAUDE.md); the translated allocators run at any width. -/
+def StdModel.widthGap? (m : StdModel) : Option String :=
+  match m.kind with
+  | .alloc fn =>
+    if fn == .create || fn == .alloc || fn == .alignedAlloc || fn == .destroy || fn == .free then none
+    else some "only create, alloc, alignedAlloc, destroy and free are width-parameterized in the \
+      std model; --allocator-model translated translates the allocator's own code"
+  | .thread _ => some "thread calls, futexes and Io calls are modelled for 64-bit targets only"
+  | .os _ => some "the OS primitives are modelled for 64-bit targets only"
+  | .rejected _ => none
+
 /-- Reviewed std file hashes (`sha256` of `lib/std/<file>` in the release tarball). Each row
 below cites the files whose definition of its symbol was compared with the model. -/
 private def review (file : String) (hashes : List (ZigVersion × String)) : Array StdReview :=
