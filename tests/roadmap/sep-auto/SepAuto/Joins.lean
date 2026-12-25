@@ -12,8 +12,6 @@ namespace SepAuto.Joins
 
 open Zig Zig.FAssn Zig.Auto
 
-set_option trace.fsym.total true
-
 /-! ## The cost: linear in the number of conditionals -/
 
 /-- `n` conditionals in sequence, each branch ending in the same state. -/
@@ -134,6 +132,7 @@ theorem elsewhere (p q : Ptr) (b c : Bool) (x y : MemM Unit) (C : FAssn)
 
 /-! ## Wrong programs -/
 
+set_option linter.unusedVariables false in
 /-- Rejected: one branch of the first conditional leaves another value. -/
 example (p : Ptr) (v : BitVec 64) (b c : Bool) : True := by
   fail_if_success
@@ -145,6 +144,7 @@ example (p : Ptr) (v : BitVec 64) (b c : Bool) : True := by
       done
   trivial
 
+set_option linter.unusedVariables false in
 /-- Rejected: the joined value does not pass the test. -/
 example (p : Ptr) (v w : BitVec 64) (b c : Bool) : True := by
   fail_if_success
@@ -157,5 +157,20 @@ example (p : Ptr) (v w : BitVec 64) (b c : Bool) : True := by
       fsym
       done
   trivial
+
+/-- What the walk leaves after a join is a goal at the program's own step, with no mark of the join in
+it: the rule that was missing closes it. -/
+theorem left (p : Ptr) (v : BitVec 64) (b c : Bool) (z : MemM Unit)
+    (hz : FTotalTriple (up (pts p 8 (3 : BitVec 64))) z (fun _ => up (pts p 8 (3 : BitVec 64)))) :
+    FTotalTriple (up (pts p 8 v))
+      (do if b then Zig.store (α := BitVec 64) 8 p 1 else Zig.store (α := BitVec 64) 8 p 2
+          Zig.store (α := BitVec 64) 8 p 3
+          z
+          if c then pure () else pure ())
+      (fun _ => up (pts p 8 (3 : BitVec 64))) := by
+  fsym
+  guard_target =~ FTotalTriple _ (z >>= _) _
+  refine FTotalTriple.bind hz fun _ => ?_
+  fsym
 
 end SepAuto.Joins

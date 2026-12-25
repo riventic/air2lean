@@ -670,6 +670,8 @@ program: the statement it makes is a goal of the same judgment.
 * **The paths end at a mark.** The walk of `x` runs with `f` as `atJoin n f` (the identity). A path
   whose program is `atJoin n f v` normalizes `f v` and waits. A path whose rest only returns, or panics,
   or ends a path of the join around it, goes on at once.
+  A join point that the program names itself (`have k := f`, which `do` makes where both branches go on
+  to `f`) becomes the mark `atJoin 0 f` in each branch instead of a copy of `f`; the split opens it.
 * **What agrees** (`joinGroups`, `joinGoal?`). Paths are joined when their remaining programs and posts
   are equal up to values and each atom has a partner of the same head **at the same address**. Values
   that differ become variables `ys`: constructors part by part (`{ s with i := r }`), other data as a
