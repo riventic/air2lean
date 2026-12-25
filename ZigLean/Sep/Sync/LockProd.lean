@@ -1665,7 +1665,7 @@ theorem fitsOrder (hp : A.Pair B) {okA okB : γ → Prop}
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
     (stepA : StepKeeps A B U) (stepB : StepKeeps B A U)
     (gatherA : A.Gathers (Pair.U B U)) (gatherB : B.Gathers (Pair.U A U))
-    (hw : A.HasWord → B.HasWord := fun _ => inferInstance) :
+    (hw : A.HasWord → B.HasWord := by intro _; infer_instance) :
     A.Fits (FPrim.empty γ) P (Pair.U B U) okA ∧ B.Fits (FPrim.empty γ) P (Pair.U A U) okB := by
   have hB : B.Fits (FPrim.empty γ) P (Pair.U A U) okB :=
     hp.symm.fitsEmpty (hp.inv_swap hgA hgB inv) finB joinsB okB_set okB_setPart
