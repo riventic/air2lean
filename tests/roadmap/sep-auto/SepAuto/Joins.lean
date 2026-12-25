@@ -92,9 +92,9 @@ theorem nested (A B C : FAssn) (x y z w : MemM Unit) (b c d : Bool)
         match ← ((do
           match ← ((if b then (do x; pure (some false)) else if c then (do y; pure none) else pure (some true)) :
               MemM (Option Bool)) with
-          | some e => (do if e then x else pure (); pure (some ()))
+          | some e => (do (if e then x else pure ()); pure (some ()))
           | none => (do z; pure (some ()))) : MemM (Option Unit)) with
-        | some _ => (do if d then x else pure (); w)
+        | some _ => (do (if d then x else pure ()); w)
         | none => throw .illegal)
       (fun _ => C) := by
   fsym [hx, hy, hz, hw]

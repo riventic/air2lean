@@ -10294,7 +10294,7 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
       return (ats, c, Q)
     let ((ats, c, Q), st) ← body.run { lctx := outer, memo }
     let target := mkT v0.B v0.α (sepOf ats) c Q
-    if hasFVarOutside st.lctx target then return none
+    if hasFVarOutside st.lctx target then throwError "a local of one path is left in{indentExpr target}"
     let ys := st.vars.map (·.decl.toExpr)
     -- the values of the variables in each path, in the path's own language
     let own (v : PathView) (e : Expr) : Expr := e.replaceFVars xs v.vals
@@ -10355,7 +10355,7 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
           b ← mkExistsLocal d b
           ws := d.toExpr :: ws
         return (b, ws, n, eqs.size)
-      if hasFVarOutside st.lctx D then return none
+      if hasFVarOutside st.lctx D then throwError "a local of one path is left in{indentExpr D}"
       if n + eqs == 0 then void := true
       if n > 1 || eqs > 0 then trivial := false
       cases := cases.push D
@@ -10381,15 +10381,15 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
           let want ← instantiateMVars (← v.path.goal.getType)
           unless ← withReducibleAndInstances (withNewMCtxDepth (isDefEq ty
               (mkAppN want.getAppFn (want.getAppArgs.set! 2 P')))) do
-            trace[fsym.join] "join: the goal of path {i} is not an instance of{indentExpr stmt}"
-            return none
+            throwError "the goal of path {i} is not an instance of{indentExpr stmt}"
           return some (v, args, P', ← acEq v.P P')
-        | s.restore; return none
+        | throwError "the statement has no premise for what the paths know"
       paths := paths.push r
     return some { stmt, paths, binders := ys.size + facts.size + (if known?.isSome then 1 else 0) }
   catch ex =>
+    s.restore
     trace[fsym.join] "join: {ex.toMessageData}"
-    s.restore; return none
+    return none
 where
   /-- The case `i` of the `k + 1` cases of a disjunction nested to the right. -/
   proveCase (φ : Expr) (i k : Nat) (ws : List Expr) : MetaM Expr := do
@@ -10607,9 +10607,7 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
       pure (left, ((← cs.joins.get)[depth]?.map (·.paths)).getD #[])
     -- (only this frame: a path may have come to wait at a join around this one)
     finally cs.joins.modify (·.extract 0 depth)
-  trace[fsym.join] "join {id} ends with {left.length} goals and the paths {paths.map (·.goal.name)}"
   let paths ← JoinPath.live paths
-  trace[fsym.join] "join {id}: live {paths.map (·.goal.name)}"
   let left ← left.mapM fun g => do unmarkGoal g
   -- the joined goals, each a conjunct of what `JoinRest` holds
   let mut todo : Array (MVarId × JoinPath) := #[]
@@ -10713,7 +10711,6 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       return ← walk g user extra (fuel - 1)
     let path := { goal := g, type := ← g.getType, fuel, substs := ← cs.substs.get, boundary := ← cs.recBoundary.get }
     cs.joins.modify (·.modify i fun F => { F with paths := F.paths.push path })
-    trace[fsym.join] "a path waits at join {id}: {g.name}"
     return []
   -- the branch is unreachable: the goal by `of_false`, whose `False` `close` proves
   let ofFalse (close : MVarId → TacticM Bool) : TacticM Bool := do
@@ -13053,7 +13050,6 @@ def run (g : MVarId) (user : Array Expr := #[]) (extra : Array Syntax := #[])
     let us ← (← getMVars (mkMVar g)).filterM fun u =>
       return !gs.contains u && !named.contains u && !(← u.isDelayedAssigned)
     unless us.isEmpty do
-      trace[fsym.join] "unknowns {us.map (·.name)}"
       logError m!"fsym: the proof has unknowns {← us.mapM fun u => do instantiateMVars (← u.getType)}"
     return gs
 
