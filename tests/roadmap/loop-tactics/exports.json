@@ -108,6 +108,13 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "branch/air",
+      "source": "branch/branch.zig",
+      "filter": "branch.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "consume/air",
       "source": "consume/consume.zig",
       "filter": "consume.",

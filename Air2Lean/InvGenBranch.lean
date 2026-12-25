@@ -220,6 +220,13 @@ partial def Shape.added? (sh : Shape) (f : Name) (v : Expr) : Option (Array Expr
   let (_, `Zig.add, a, b) ← sh.unknowns.ops.find? (·.1 == v) | none
   (sh.added? f a).map (·.push b) <|> (sh.added? f b).map (·.push a)
 
+/-- The sums on the way to the new value `v` of the local `f` (`Shape.added?`), `v` last. -/
+partial def Shape.sumsTo (sh : Shape) (f : Name) (v : Expr) : Array Expr :=
+  match sh.unknowns.ops.find? (·.1 == v) with
+  | some (_, `Zig.add, a, b) =>
+    (sh.sumsTo f (if (sh.added? f a).isSome then a else b)).push v
+  | _ => #[]
+
 def mkLt (a b : Expr) : MetaM Expr := mkAppM ``LT.lt #[a, b]
 def mkLe (a b : Expr) : MetaM Expr := mkAppM ``LE.le #[a, b]
 def toNat (e : Expr) : MetaM Expr := mkAppM ``BitVec.toNat #[e]
@@ -228,6 +235,11 @@ def pow2 (w : Nat) : MetaM Expr := mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit w]
 /-- The sum `a + b` without a zero summand. -/
 def addNat (a b : Expr) : Expr :=
   if natLit? a == some 0 then b else if natLit? b == some 0 then a else mkNatAdd a b
+
+/-- The product `a * b`, without a factor 1 and as 0 with a factor 0. -/
+def mulNat (a b : Expr) : Expr :=
+  if natLit? a == some 0 || natLit? b == some 1 then a else if natLit? b == some 0 || natLit? a == some 1 then b
+  else mkNatMul a b
 
 mutual
 
@@ -244,7 +256,7 @@ partial def Shape.nat (sh : Shape) (at_ : At) (open_ : List Name) (e : Expr) : M
     match op with
     | `Zig.add => return mkNatAdd a' (← sh.nat at_ open_ b)
     | `Zig.sub => return mkNatSub a' (← sh.nat at_ open_ b)
-    | `Zig.mul => return mkNatMul a' (← sh.nat at_ open_ b)
+    | `Zig.mul => return mulNat a' (← sh.nat at_ open_ b)
     | _ => return a'
   if let some f := sh.local? e then
     if f == sh.counter then return at_.u
@@ -253,24 +265,23 @@ partial def Shape.nat (sh : Shape) (at_ : At) (open_ : List Name) (e : Expr) : M
 
 /-- The local `f` that goes up, at the counter's value `at_.u`: its entry value and what was added since. -/
 partial def Shape.sum (sh : Shape) (at_ : At) (open_ : List Name) (f : Name) : MetaM Expr := do
-  let g ← sh.adds open_ f
+  let g ← withLocalDeclD `u (.const ``Nat []) fun u => do
+    mkLambdaFVars #[u] (← sh.adds { u, base := sh.s0, item := itemAt u } open_ f)
   let x0 ← toNat (sh.field sh.s0 sh.counter)
   return mkNatAdd (← toNat (sh.field sh.s0 f)) (mkApp3 (mkConst `Zig.tsumFrom) x0 at_.u g)
 
-/-- What an iteration adds to the local `f`, as a function of the counter's value. -/
-partial def Shape.adds (sh : Shape) (open_ : List Name) (f : Name) : MetaM Expr := do
+/-- What an iteration adds to the local `f`. -/
+partial def Shape.adds (sh : Shape) (at_ : At) (open_ : List Name) (f : Name) : MetaM Expr := do
   if open_.contains f then throwError "a local `{f}` that goes up by a value of itself"
-  withLocalDeclD `u (.const ``Nat []) fun u => do
-    let at_ : At := { u, base := sh.s0, item := itemAt u }
-    let value (r : Run) : MetaM (Option Expr) := do
-      unless !r.fails && (← sh.again r) do return none
-      let v ← Offer.norm (sh.field r.locals f)
-      let some as := sh.added? f v | throwError "a local `{f}` whose new value is not itself and a sum"
-      return some ((← as.mapM (sh.nat at_ (f :: open_))).foldl addNat (mkNatLit 0))
-    let some g ← sh.tree.join value fun c a b => do
-        mkAppOptM ``ite #[none, ← sh.prop at_ (f :: open_) c true, none, a, b]
-      | throwError "no path repeats"
-    mkLambdaFVars #[u] g
+  let value (r : Run) : MetaM (Option Expr) := do
+    unless !r.fails && (← sh.again r) do return none
+    let some as := sh.added? f (← Offer.norm (sh.field r.locals f))
+      | throwError "a local `{f}` whose new value is not itself and a sum"
+    return some ((← as.mapM (sh.nat at_ (f :: open_))).foldl addNat (mkNatLit 0))
+  let some g ← sh.tree.join value fun c a b => do
+      mkAppOptM ``ite #[none, ← sh.prop at_ (f :: open_) c true, none, a, b]
+    | throwError "no path repeats"
+  return g
 
 /-- The value `e` as a term. -/
 partial def Shape.term (sh : Shape) (at_ : At) (open_ : List Name) (e : Expr) : MetaM Expr := do
@@ -445,10 +456,40 @@ def cand (ns body again : Name) (declTy : Expr) (xs : Array Expr) (tree : Tree) 
       mkLambdaFVars #[u, y] φ
     let l ← mkAppM ``Array.toList #[p]
     some <$> mkAppOptM `Zig.prefixLen #[α, P, none, l]
-  -- The obligations: what the operations ask on each path, at each counter value `u` of the passing prefix. A
-  -- failing leaf asks that its last test goes the other way.
-  let nat := Expr.const ``Nat []
+  -- The obligations. Each statement `φ` is at a counter value `u` below the bound, over the item `u`,
+  -- from the hypotheses `hs`.
+  let forItem (hs : At → MetaM (Array Expr)) (φ : At → MetaM Expr) : MetaM Expr := do
+    let some p := first? | throwError "an operation that may fail, in an iteration that reads no item at `{x}`"
+    let size ← mkAppM ``Array.size #[p]
+    withLocalDeclD `u (.const ``Nat []) fun u => do withLocalDeclD `h (← mkLt u size) fun h => do
+      let at_ : At := { u, base := s0, item := fun q => if q == p then itemOf u p h else itemAt u q }
+      let below ← mkLt u b
+      let hs := #[← mkLe X0 u] ++ (if b == size then #[] else #[below]) ++ (← hs at_)
+      -- (what the solver does not read, a Boolean's value, first: it is decided before the rest)
+      let isOrder (h : Expr) : Bool := [``LT.lt, ``LE.le, ``Eq, ``Not].any h.isAppOf &&
+        !(h.isAppOf ``Eq && !(h.getArg! 0).isConstOf ``Nat)
+      let hs := hs.filter (!isOrder ·) ++ hs.filter isOrder
+      mkForallFVars #[u, h] (← hs.foldrM (fun h g => mkArrow h g) (← φ at_))
+  -- The sums: on the passing prefix, each one with what the iteration adds fits (`total`), which covers the sums on
+  -- the way to it. A path that leaves the loop or fails has its own obligations.
+  let outside := (← runs.filterM fun r => return r.fails || !(← isAgain r)).flatMap (·.needs)
+  let mut covered : Array (Nat × Need) := #[]
   let mut obligations : Array Expr := #[]
+  for f in sums do
+    let some w := bitVecWidth? (← inferType (sh.field s0 f)) | throwError "a local `{f}` that goes up and is no word"
+    let mut own := #[]
+    for r in rep do
+      let v ← field r.locals f
+      let parts := sh.sumsTo f v
+      own := own ++ r.needs.filter fun (_, n) => match n with | .fits e _ => parts.contains e | _ => false
+    covered := covered ++ own
+    if own.any (!outside.contains ·) then
+      obligations := obligations.push <| ← forItem (fun at_ => pl?.toArray.mapM fun pl => mkLt at_.u pl) fun at_ => do
+        mkLt (mkNatAdd (← sh.sum { at_ with item := itemAt at_.u } [] f) (← sh.adds at_ [] f)) (← pow2 w)
+  -- What the other operations ask on each path, at each counter value of the passing prefix and at its end. A
+  -- failing leaf asks that its last test goes the other way.
+  -- (a length read in the loop is the array's only if that fits the word: a fact)
+  let word ← if bound.isAppOfArity `Zig.len 2 then pure #[← mkLt b (← pow2 64)] else pure #[]
   let mut withins : Array Expr := #[]
   let firstOutcome := on
   for r in runs do
@@ -468,25 +509,18 @@ def cand (ns body again : Name) (declTy : Expr) (xs : Array Expr) (tree : Tree) 
           let size ← mkAppM ``Array.size #[p]
           unless size == b || withins.contains size do withins := withins.push size
           continue
-      let φ? ← withLocalDeclD `u nat fun u => do
-        let state (at_ : At) : MetaM (Array Expr × Expr) := do
-          let hs ← (r.conds.extract 1 k).mapM fun (c, o) => sh.prop at_ [] c o
-          return (hs, ← match ask with | .inl n => sh.need at_ n | .inr (c, o) => sh.prop at_ [] c o)
-        let below ← mkLt u b
-        let total ← state { u, base := s0, item := itemAt u }
+      if let .inl n := ask then if covered.contains (k, n) && !outside.contains (k, n) then continue
+      let tests (at_ : At) := (r.conds.extract 1 k).mapM fun (c, o) => sh.prop at_ [] c o
+      let goal (at_ : At) : MetaM Expr := match ask with
+        | .inl n => sh.need at_ n
+        | .inr (c, o) => sh.prop at_ [] c o
+      let trivial ← withLocalDeclD `u (.const ``Nat []) fun u => do
+        let at_ : At := { u, base := s0, item := itemAt u }
         let sizes ← arrays.mapM fun p => do mkLt u (← mkAppM ``Array.size #[p])
-        if ← linear (sizes ++ #[below] ++ total.1) total.2 then return none
-        let some p := first?
-          | throwError "an operation that may fail, in an iteration that reads no item at `{x}`: `{← text total.2}`"
-        let size ← mkAppM ``Array.size #[p]
-        withLocalDeclD `h (← mkLt u size) fun h => do
-          let at_ : At := { u, base := s0, item := fun q => if q == p then itemOf u p h else itemAt u q }
-          let (hs, φ) ← state at_
-          let hs := #[← mkLe X0 u] ++ (if b == size then #[] else #[below]) ++
-            (← pl?.toArray.mapM fun pl => mkLe u pl) ++ hs
-          let φ ← hs.foldrM (fun h g => mkArrow h g) φ
-          return some (← mkForallFVars #[u, h] φ)
-      if let some φ := φ? then unless obligations.contains φ do obligations := obligations.push φ
+        linear (sizes ++ #[← mkLt u b] ++ word ++ (← tests at_)) (← goal at_)
+      if trivial then continue
+      let φ ← forItem (fun at_ => return (← pl?.toArray.mapM fun pl => mkLe at_.u pl) ++ (← tests at_)) goal
+      unless obligations.contains φ do obligations := obligations.push φ
   -- The text.
   let mut binders := ""
   let mut args := ""
@@ -506,8 +540,7 @@ def cand (ns body again : Name) (declTy : Expr) (xs : Array Expr) (tree : Tree) 
   if let some pl := pl? then facts := facts.push (← text (← mkLe XE pl))
   facts := facts ++ (← sumsAt s) ++ (← obligations.mapM (text ·))
   for size in withins do facts := facts.push (← text (← mkLe b size))
-  -- (a length read in the loop is the array's only if that fits the word)
-  if bound.isAppOfArity `Zig.len 2 then facts := facts.push (← text (← mkLt b (← pow2 64)))
+  for φ in word do facts := facts.push (← text φ)
   let post ← withLocalDeclD `r (← mkAppM ``Prod #[ε, σ]) fun r => do
     let s' ← mkAppM ``Prod.snd #[r]
     let XR ← toNat (sh.field s' x)
@@ -557,34 +590,34 @@ def cand (ns body again : Name) (declTy : Expr) (xs : Array Expr) (tree : Tree) 
       (if sums.isEmpty then #[] else #[`ZigLean.Sep.Inv.TSum]) ++
       -- (the items by a total index)
       (if arrays.isEmpty then #[] else #[`ZigLean.Sep.Inv.Fold]),
-    fam? := some "branch", lift := true, doc }
+    fam? := some "branch", lift := true, heartbeats? := some 1000000, doc }
 where
   noBound (test : Expr) : MetaM Expr := do throwError "a first test `{← ppLine test}` that is no upper bound"
 
-end Branch
-
-/-- The branch family (`Air2Lean/InvGenBranch.lean`): a pure function's loop whose iteration branches or calls,
-unless the counted loop's reading takes it (`candLoop`). A loop that runs no call and is none of the family keeps
-the reason of the other families. -/
-def branchFamily : Family := fun ns body again contracts => do
-  unless contracts.isEmpty && (← groupOf? body).isNone do return none
+/-- The candidate of the loop `body` with the exit test `again`, or `none` for a loop that the counted loop's
+reading takes (`candLoop`), or that runs no call and is none of the family: it keeps the reason of the other
+families. -/
+def read (ns body again : Name) : MetaM (Option Cand) := do
   let some (.defnInfo d) := (← getEnv).find? body | return none
   lambdaTelescope (nameInsts 0 d.value) fun xs code => do
     let declTy ← instantiateForall d.type xs
     unless declTy.isAppOfArity `Zig.M 2 do return none
     let s ← saveState
-    let read ← try discard <| candLoop ns body again; pure true catch _ => pure false
+    let counted ← try discard <| candLoop ns body again; pure true catch _ => pure false
     s.restore
-    if read then return none
-    let calls ← IO.mkRef #[]
-    let c? ← withLocalDeclD `s (declTy.getArg! 0) fun s => do
-      let state ← IO.mkRef ({} : Branch.Unknowns)
+    if counted then return none
+    withLocalDeclD `s (declTy.getArg! 0) fun s => do
+      let unknowns ← IO.mkRef ({} : Unknowns)
       try
-        let runs ← Branch.steps 8 code { locals := s } state
-        calls.set (← state.get).calls
-        return some (← Branch.cand ns body again declTy xs (← Branch.treeOf runs) runs (← state.get) s)
-      catch ex =>
-        if ((← state.get).calls.any (!(`Zig).isPrefixOf ·)) then throw ex else return none
-    c?.mapM (finish ns)
+        let runs ← steps 8 code { locals := s } unknowns
+        some <$> cand ns body again declTy xs (← treeOf runs) runs (← unknowns.get) s
+      catch ex => if (← unknowns.get).calls.any (!(`Zig).isPrefixOf ·) then throw ex else return none
+
+end Branch
+
+/-- The branch family (`Air2Lean/InvGenBranch.lean`): a pure function's loop whose iteration branches or calls. -/
+def branchFamily : Family := fun ns body again contracts => do
+  unless contracts.isEmpty && (← groupOf? body).isNone do return none
+  (← Branch.read ns body again).mapM (finish ns)
 
 end Air2Lean.InvGen

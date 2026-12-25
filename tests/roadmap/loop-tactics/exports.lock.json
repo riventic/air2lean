@@ -1,5 +1,17 @@
 {
   "air_sha256": {
+    "branch/air/branch.budget.json": "3b4f23a77de9bee6fe9b1882dc8c771e0c882813f4794c4e94a09058863663d1",
+    "branch/air/branch.charge.json": "c778a66a2e73e49e07ad67ab34fe67a2201705d8de06b725c9139465c3cbd56b",
+    "branch/air/branch.digit.json": "0d0b7626d48631c21f3da824bb1228dd1641230cc2ba39d046620b597a00a418",
+    "branch/air/branch.digits.json": "81c83d8e97c4eaec96737e2b401b761a39d0e45a6aed415e1a0e3c1b04f0ed77",
+    "branch/air/branch.doubling.json": "aea857bc1f66125bad55d3cf3e7fc476aed6c4efa28bfef5ac59fdf5bb9a4962",
+    "branch/air/branch.halves.json": "7c64016d48dd6ab27b01d4e68124c26138ce8dd4e905b3f8546cecc2397c44fe",
+    "branch/air/branch.invoice.json": "da55319f8ba73a03f76e70009dc99f809a8a99f80e0d7b9c7a1db0635a9b92f4",
+    "branch/air/branch.last.json": "c2823228941c2dcf4781709395a1c08913bc8853227c6f669db85c1d510f102d",
+    "branch/air/branch.lenient.json": "e3613410635c39e8047884d9811de65307996046818d3ce6ac2a94f20e83f404",
+    "branch/air/branch.ones.json": "3a11b5d948fbbfa65e94c87bae2c45f4c02aa14d5063602fbc8cc48b79a3b5c2",
+    "branch/air/branch.over.json": "81db6e53778fdad901c20993c09a0bcdc870f93a97e508efda6f0d88a15d9e87",
+    "branch/air/branch.unary.json": "645b8498a7312a995789c017c4150d72ec39f4fa2ed60edad063a542724b33cc",
     "consume/air/consume.clear.json": "67719e1e8476c769ac142066b63446f2a35d50639b7407b34a5a7aa318fa5ffa",
     "consume/air/consume.clearAll.json": "7546ed3d2b58b2b6db1165a0f5a1ce18a010fae23e43e01f88c468a41c345976",
     "consume/air/consume.drain.json": "88427283ade8be6c5152854dd4a19d6e5a9ef2c19884fb6eb87ccbe641ea152b",
@@ -273,9 +285,10 @@
     "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
     "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
-  "manifest_sha256": "dc8193babf40c21d9a9b3190dbf3d0151ce92432acb1dd1416447a101bc80fc8",
+  "manifest_sha256": "dac3bda98c2fe49c2680defaffe9c96a65fc68bd5a5fba1922e8f6c66cb75082",
   "schema": 1,
   "sources_sha256": {
+    "branch/branch.zig": "f9a7c13381603f8066381f424ba19531c6e41241d11354fd7cc7a30dddd9e151",
     "consume/consume.zig": "cef418d89a981fa1242fafa12941d025f06fa5a1db9dc27b7b773db9be4813bd",
     "counted/counted.zig": "9413bb4e8214daedf1ddca7698ee385a3b268fc03509c299e5baae3cd92fbfea",
     "fold/fold.zig": "79977c6fb904728c5201e2cbac931c31037c5d90118e4f77df567a6b29e79079",

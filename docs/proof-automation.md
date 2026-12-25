@@ -522,8 +522,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   a list (`∀ x ∈ xs.toList, p x`, `∀ x ∈ xs`, a list's `∀ x ∈ l, p x`, or
   `∀ i (h : i < xs.size), p xs[i]`) is instantiated at each read `xs[i]'h` of the current command
   (a split's discriminant, or the command when the walk needs more facts), with the read's own
-  bound `h`: `p xs[i]`. Only the reads of the command, so the facts grow with the reads the walk
-  meets. A hypothesis about another collection, a part of one (`xs.toList.drop 1`) or under
+  bound `h`: `p xs[i]`. A step that neither these facts nor those of the state's atoms close is walked
+  again with the instances at the reads that the context's facts are about: it may be about an item that
+  it does not name (`total + y` for `y` the widened item, a sum under a test of the item). The facts grow
+  with the reads the walk meets. A hypothesis about another collection, a part of one (`xs.toList.drop 1`) or under
   another bound (`i < k`) is not instantiated. A split read item's equation `xs[i] = C …` is
   substituted in the facts (`substCtor`) and is a rewrite of the arithmetic (`itemEqCtx`), which
   reaches the item that only a fact's normal form exposes: the items not yet read,
@@ -1172,7 +1174,9 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    the atom with `r` for `l`, in normal form (`tsum (i.toNat + 1) g` is
    `tsum i.toNat g + g i.toNat`). Each fact rewrites an atom at most once, an equation to a
    non-atom first, an alias (`y.toNat = x.toNat`) only else, so the rewrites end; at `Nat` and
-   `Int`; not in a probe. The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
+   `Int`; not in a probe. In a product, a checked difference (`d.toNat + b.toNat = a.toNat`) is an
+   equation for its result too: `d.toNat * w` is `(a.toNat - b.toNat) * w`, which `omega` cannot
+   relate itself (elsewhere the fact is linear, and `omega` reads it as it is). The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
    non-recursive normal forms for a counter-dependent invariant (`tsumSubLt` where the term is not
    `0`, `tsum_sub_of_le`; a bound `n + 1` by `tsumSucc`, a numeral bound kept). Regression: `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean`
    (the side goals of `counted.tri`'s step; ledger #arith-atom-congruence).

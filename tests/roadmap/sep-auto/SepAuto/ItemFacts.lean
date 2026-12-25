@@ -65,6 +65,32 @@ theorem get_list (P : FAssn) (l : List Item) (i : Nat) (h : i < l.length)
     FTotalTriple P (StateT.lift (value l[i]) : MemM (BitVec 8)) (fun _ => P) := by
   fsym
 
+/-! ## A step about an item that it does not name
+
+The command `k + y` reads no item: the context's fact `y.toNat = xs[i].toNat` does (or the test of the
+item), and the hypothesis is instantiated there. -/
+
+/-- `k` plus the widened item. -/
+def addItem (xs : Array (BitVec 8)) (i : usize) (k : BitVec 32) : MemM (BitVec 32) := do
+  let x ← (StateT.lift (Zig.index xs i) : MemM (BitVec 8))
+  let y ← (StateT.lift (Zig.intCast false false 32 x) : MemM (BitVec 32))
+  StateT.lift (Zig.add false k y)
+
+theorem addItem_total (P : FAssn) (xs : Array (BitVec 8)) (i : usize) (k : BitVec 32) (h : i.toNat < xs.size)
+    (hfit : ∀ j (hj : j < xs.size), k.toNat + xs[j].toNat < 2 ^ 32) :
+    FTotalTriple P (addItem xs i k) (fun r => ⟪r.toNat = k.toNat + xs[i.toNat].toNat⟫ ⋆ P) := by
+  fsym
+
+/-- `k + 1` where the item is 0. -/
+def addAtZero (xs : Array (BitVec 8)) (i : usize) (k : BitVec 32) : MemM (BitVec 32) := do
+  let x ← (StateT.lift (Zig.index xs i) : MemM (BitVec 8))
+  if Zig.lt false x 1#8 then StateT.lift (Zig.add false k 1#32) else pure k
+
+theorem addAtZero_total (P : FAssn) (xs : Array (BitVec 8)) (i : usize) (k : BitVec 32) (h : i.toNat < xs.size)
+    (hfit : ∀ j (hj : j < xs.size), xs[j].toNat < 1 → k.toNat + 1 < 2 ^ 32) :
+    FTotalTriple P (addAtZero xs i k) (fun _ => P) := by
+  fsym
+
 /-! ## A loop over the items
 
 `count` reads every item, takes its value (`value`) and counts it: a pure function's loop under
@@ -173,6 +199,12 @@ condition left. -/
 example (P : FAssn) (xs : Array Item) (i : usize) (h : i.toNat ≤ xs.size)
     (hd : ∀ x ∈ xs.toList, x.Defined) : True := by
   run_tac panicLeft (← `(FTotalTriple P (getAt xs i) (fun _ => P))) "side_condition_not_proved"
+  trivial
+
+/-- A sum with the widened item, and a precondition about another array: the sum may overflow. -/
+example (P : FAssn) (xs ys : Array (BitVec 8)) (i : usize) (k : BitVec 32) (h : i.toNat < xs.size)
+    (hfit : ∀ j (hj : j < ys.size), k.toNat + ys[j].toNat < 2 ^ 32) : True := by
+  run_tac panicLeft (← `(FTotalTriple P (addItem xs i k) (fun _ => P))) "side_condition_not_proved"
   trivial
 
 /-- The loop with a precondition about another array: its step leaves the panic. -/

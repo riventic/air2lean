@@ -60,6 +60,18 @@ theorem alias_step (i x y : BitVec 32) (hy : y.toNat = x.toNat) (hx : x.toNat = 
     tsum y.toNat (fun u => u) = tsum i.toNat (fun u => u) + i.toNat := by
   fsym_arith
 
+/-- A factor that a checked difference gave (`d + due = t`, the form of the rules): in a product it is `t - due`. -/
+theorem product_of_difference (t due d w x y : BitVec 32) (hd : d.toNat + due.toNat = t.toNat)
+    (hx : x.toNat = w.toNat) (hfit : (t.toNat - due.toNat) * w.toNat < 2 ^ 32)
+    (hy : y.toNat = d.toNat * x.toNat) : y.toNat = (t.toNat - due.toNat) * w.toNat ∧ d.toNat * x.toNat < 2 ^ 32 := by
+  constructor <;> fsym_arith
+
+/-- The difference is of a sum, whose summands stay as they are (`t = k + v` gives no equation for `v`). -/
+theorem product_of_sum_difference (t due d w k v : BitVec 32) (ht : t.toNat = k.toNat + v.toNat)
+    (hd : d.toNat + due.toNat = t.toNat) (hfit : w.toNat * (k.toNat + v.toNat - due.toNat) < 2 ^ 32) :
+    w.toNat * d.toNat < 2 ^ 32 := by
+  fsym_arith
+
 /-- A term `g x` that is `0` gets no difference step (its right side would normalize back to the
 left one), and the solver ends. -/
 theorem zero_term (n : Nat) (h : 1 < n) (v : Nat)
@@ -75,6 +87,14 @@ set_option linter.unusedVariables false in
 example (i x : BitVec 32) (hx : x.toNat = i.toNat + 2) : True := by
   fail_if_success
     have : tsum x.toNat (fun u => u) = tsum i.toNat (fun u => u) + i.toNat := by fsym_arith
+  trivial
+
+set_option linter.unusedVariables false in
+/-- A bound on a sum is no difference: nothing is proved of the product. -/
+example (t due d w : BitVec 32) (hd : d.toNat + due.toNat ≤ t.toNat + 1)
+    (hfit : (t.toNat - due.toNat) * w.toNat < 2 ^ 32) : True := by
+  fail_if_success
+    have : d.toNat * w.toNat < 2 ^ 32 := by fsym_arith
   trivial
 
 set_option linter.unusedVariables false in

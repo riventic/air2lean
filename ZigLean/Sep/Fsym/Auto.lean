@@ -1842,6 +1842,18 @@ def omegaDisch (cases := true) : Simp.Discharge := fun e => do
           match r.proof? with
           | some eq => pure (some (← mkOfEqTrue eq))
           | none => pure (some (mkConst ``True.intro))
+        -- a condition that `omega` does not read (`b = true` of a Boolean term, an `if`'s): a fact, up to
+        -- the proofs in it (`c[i]'h`)
+        else if !(← isArithProp r.expr) && !r.expr.isFalse then
+          let isFact (f : Expr) : MetaM Bool := do
+            let ty ← instantiateMVars (← inferType f)
+            if ty == r.expr then return true
+            unless ty.getAppFn == r.expr.getAppFn do return false
+            withNewMCtxDepth <| withReducible <| isDefEq ty r.expr
+          let some pf ← facts.findM? isFact | pure none
+          match r.proof? with
+          | some eq => pure (some (← mkEqMPR eq pf))
+          | none => pure (some pf)
         else
           let extra ← extraFacts facts r.expr cases
           -- (a rewrite's side condition, a bound: a probe, ledger #probe-case-budget)
@@ -1949,14 +1961,17 @@ unrelated atoms (ledger #arith-atom-congruence). The atoms are those of `tgt` an
 relevant to it; only at `Nat` and `Int`. The equations are any fact's, each fact used at most
 once for an atom (one of its directions): first one whose other side is not an atom (`x = i + 1`),
 else an alias (`x₃ = x`, which a later equation of `x` may continue), so the rewrites end and
-an alias does not hide the equation behind it. An atom whose step fails is skipped. `facts`:
-proofs with their types. -/
+an alias does not hide the equation behind it. In a product, whose factors `omega` does not relate to
+anything, a checked difference is an equation too: the rules state `a - y` as `x + y = a`, which gives
+`x = a - y` (`(a - y) * w` for `x * w`). An atom whose step fails is skipped. `facts`: proofs with their
+types. -/
 def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : MetaM (Array Expr) := do
   -- the equations `l = r` whose side `l` is an atom, as `(fact, l, r, proof of l = r)`, those
   -- whose `r` is no atom first
   let isAtom (e : Expr) : Bool := let s := arithAtoms e; s.size == 1 && s.contains e
   let mut eqs : Array (Nat × Expr × Expr × Expr) := #[]
   let mut aliases : Array (Nat × Expr × Expr × Expr) := #[]
+  let mut diffs : Array (Nat × Expr × Expr × Expr) := #[]
   for i in [0:facts.size] do
     let (f, ty) := facts[i]!
     if ty.hasExprMVar then continue
@@ -1967,8 +1982,12 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
     | true, false => eqs := eqs.push (i, l, r, f)
     | false, true => eqs := eqs.push (i, r, l, ← mkEqSymm f)
     | false, false => pure ()
+    -- (the rules' form of a difference only: a sum is `z = x + y`, and neither summand is rewritten)
+    if T.isConstOf ``Nat && l.isAppOfArity ``HAdd.hAdd 6 && isAtom (l.getArg! 4) then
+      let (x, y) := (l.getArg! 4, l.getArg! 5)
+      diffs := diffs.push (i, x, mkNatSub r y, mkApp4 (mkConst ``Nat.eq_sub_of_add_eq) r y x f)
   eqs := eqs ++ aliases
-  if eqs.isEmpty then return #[]
+  if eqs.isEmpty && diffs.isEmpty then return #[]
   -- (and the products of two variable terms, which `omega` reads as atoms of their own: the
   -- product of two words whose values the facts give, `i₁.toNat * i₂.toNat = w.toNat * h.toNat`)
   let ats := (relevantFacts facts tgt).foldl (fun s (_, ty) => varProducts ty (arithAtoms ty s))
@@ -1981,7 +2000,8 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
     let T ← whnfR (← inferType t)
     unless T.isConstOf ``Nat || T.isConstOf ``Int do continue
     let s ← saveState
-    match ← (try at? eqs t cases catch _ => do s.restore; pure none) with
+    let isProduct := t.isAppOf ``HMul.hMul || t.isAppOf ``Nat.mul
+    match ← (try at? (if isProduct then eqs ++ diffs else eqs) t cases catch _ => do s.restore; pure none) with
     | some e => out := out.push e
     | none => pure ()
   return out
@@ -7970,9 +7990,11 @@ def stateFacts (P : Expr) : TacticM (Option (Expr × Expr)) := do
 
 A hypothesis about every item of an array or a list, `∀ x ∈ c, p x` (`c` an `Array`, its
 `toList` or a `List`) or `∀ i (h : i < c.size), p c[i]` (`List`: `c.length`), is instantiated
-at each read `c[i]'h` of the current command, with the read's own bound `h`: `p c[i]`. Only the
-reads of the command, so the facts grow with the reads the walk meets, not with the
-hypotheses' instances. A hypothesis over another collection, over a part of `c` (`c.take k`)
+at each read `c[i]'h` of the current command, with the read's own bound `h`: `p c[i]`. Where
+neither those nor the atoms' facts give the step what it needs, at the reads that the context's facts are
+about: the step may be about an item without naming it (`total + x` for `x` the widened item, a sum under a
+test of the item). Only reads that the walk met, so the facts grow with them, not with the hypotheses'
+instances. A hypothesis over another collection, over a part of `c` (`c.take k`)
 or with another bound (`i < k`) is not instantiated. Regression:
 `tests/roadmap/sep-auto/SepAuto/ItemFacts.lean`. -/
 
@@ -8005,13 +8027,14 @@ def itemInstance (hq ty r : Expr) (mems : Array Expr) : MetaM (Option Expr) := d
   return none
 
 /-- Add the facts of the items that `e` reads (`itemReads`) from the per-item hypotheses of the
-context (`itemInstance`) that the context lacks; `none` if there is none to add. Each stays as
+context (`itemInstance`) that the context lacks; `none` if there is none to add. Without `e`, at the
+reads of the context's facts. Each stays as
 stated, not split (`destruct` would unfold a user predicate, `p xs[i]` to its `match`, which
 `knownFact` does not recognize: the walk would add it again at every retry); a split of the
 item reintroduces it, and `destruct` then reduces it at the case's constructor. -/
-def itemFacts (g : MVarId) (e : Expr) : TacticM (Option MVarId) := g.withContext do
-  let reads ← itemReads (← instantiateMVars e)
-  if reads.isEmpty then return none
+def itemFacts (g : MVarId) (e? : Option Expr) : TacticM (Option MVarId) := g.withContext do
+  let mut reads ← (e?.toArray).flatMapM fun e => do itemReads (← instantiateMVars e)
+  if reads.isEmpty && e?.isSome then return none
   let mut hyps := #[]
   for d in ← getLCtx do
     if d.isImplementationDetail then continue
@@ -8020,6 +8043,11 @@ def itemFacts (g : MVarId) (e : Expr) : TacticM (Option MVarId) := g.withContext
     unless B.isAppOfArity ``Membership.mem 5 || B.isAppOfArity ``LT.lt 4 do continue
     if ← isProp ty then hyps := hyps.push (d.toExpr, ty)
   if hyps.isEmpty then return none
+  if e?.isNone then
+    for d in ← getLCtx do
+      if d.isImplementationDetail then continue
+      let ty ← instantiateMVars d.type
+      if ← isProp ty then for r in ← itemReads ty do unless reads.contains r do reads := reads.push r
   let mut facts := #[]
   for r in reads do
     let h := r.getArg! 7
@@ -11114,7 +11142,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let cmd := if c.isAppOfArity ``Bind.bind 6 then c.getArg! 4
       else if c.isAppOfArity ``ite 5 then c.getArg! 1 else c
     if let some g' ← itemFacts g cmd then return some (← walk g' user extra (fuel - 1))
-    (← addFacts g).mapM (walk · user extra (fuel - 1))
+    if let some g' ← addFacts g then return some (← walk g' user extra (fuel - 1))
+    (← itemFacts g none).mapM (walk · user extra (fuel - 1))
   -- the step again with the case of a ghost list that the state fixes (`forcedSplit?`): when
   -- neither facts nor views of the folded atoms give the step what it needs
   let fixedCase : TacticM (Option (List MVarId)) := do

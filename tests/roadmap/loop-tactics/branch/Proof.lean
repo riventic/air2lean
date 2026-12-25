@@ -1,0 +1,57 @@
+import Branch.Inv
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Core.Witness
+import ZigLean.Sep.Inv.TSum
+import ZigLean.Sep.Inv.Prefix
+
+/-!
+# Translated branching iterations with generated invariants, in the full-state logic
+
+`Branch/Gen.lean` is the committed translation of `branch.zig` (retained AIR in `air/`, checked byte for
+byte by `check.sh`). An iteration of these loops branches and calls. `air2lean-invgen` states what it adds to
+each local as a sum over the items (`tsumFrom`), the items at which the loop goes on as a prefix (`prefixLen`)
+and what each exit returns (`Branch/Inv.lean`); each function is a bare `fsym` walk. Only the specifications
+are written by hand: a hypothesis `hfit` says that a sum fits where the loop adds to it.
+-/
+
+namespace Branch.Proof
+
+open Zig Zig.FAssn Zig.Auto
+
+/-- The items that `digit` takes: `0` to `9`. -/
+abbrev passed (s : Array (BitVec 8)) : Nat :=
+  prefixLen (fun _ y => ¬ y.toNat = 95 ∧ 48 ≤ y.toNat ∧ y.toNat ≤ 57) s.toList
+
+/-- `digits` is the sum of the digits, or `digit`'s error at the first item that is none. -/
+theorem digits_total (P : FAssn) (s : Array (BitVec 8)) (hs : s.size < 2 ^ 64)
+    (hfit : ∀ u (h : u < s.size), u < s.size → u < passed s →
+      tsum u (fun u => s[u]!.toNat - 48) + (s[u].toNat - 48) < 2 ^ 32) :
+    FTotalTriple P (StateT.lift (digits s) : MemM (Except ErrName (BitVec 32)))
+      (fun r => ⟪match r with
+        | .ok v => passed s = s.size ∧ v.toNat = tsum s.size (fun u => s[u]!.toNat - 48)
+        | .error e => passed s < s.size ∧
+          e = if s[passed s]!.toNat = 95 then "Separator" else "NotDigit"⟫ ⋆ P) := by
+  fsym
+
+/-- What `lenient` adds for the item `c`. -/
+@[fsym_arith] def digitOr1 (c : BitVec 8) : Nat :=
+  if c.toNat = 95 then 1 else if c.toNat < 48 then 1 else if 57 < c.toNat then 1 else c.toNat - 48
+
+/-- `lenient` counts each item that is no digit as 1. -/
+theorem lenient_total (P : FAssn) (s : Array (BitVec 8)) (hs : s.size < 2 ^ 64)
+    (hfit : ∀ u (h : u < s.size), u < s.size → tsum u (fun u => digitOr1 s[u]!) + digitOr1 s[u] < 2 ^ 32) :
+    FTotalTriple P (StateT.lift (lenient s) : MemM (BitVec 32))
+      (fun r => ⟪r.toNat = tsum s.size (fun u => digitOr1 s[u]!)⟫ ⋆ P) := by
+  fsym
+
+/-- `budget` returns the sum of the items up to the first one that finds the limit passed. -/
+theorem budget_total (P : FAssn) (xs : Array (BitVec 16)) (limit : BitVec 32) (hs : xs.size < 2 ^ 64)
+    (hfit : ∀ u (h : u < xs.size), u < xs.size →
+      u < prefixLen (fun u _ => tsum u (fun u => xs[u]!.toNat) ≤ limit.toNat) xs.toList →
+      tsum u (fun u => xs[u]!.toNat) + xs[u].toNat < 2 ^ 32) :
+    FTotalTriple P (StateT.lift (budget xs limit) : MemM (BitVec 32))
+      (fun r => ⟪r.toNat = tsum (prefixLen (fun u _ => tsum u (fun u => xs[u]!.toNat) ≤ limit.toNat) xs.toList)
+        (fun u => xs[u]!.toNat)⟫ ⋆ P) := by
+  fsym
+
+end Branch.Proof
