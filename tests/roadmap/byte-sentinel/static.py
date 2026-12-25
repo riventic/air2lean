@@ -30,9 +30,18 @@ class Static(unittest.TestCase):
     def test_source_gate_requires_fresh_metadata(self):
         source = (HERE / 'check.sh').read_text()
         self.assertIn("p.get('sentinel_byte') == sentinel", source)
-        self.assertIn('diff -u "$work/native.txt" "$work/lean.txt"', source)
+        self.assertIn('lake env lean "$work/Gen.lean"', source)
         self.assertIn('lake build air2lean ZigLean', source)
-        self.assertIn('overflow-before-allocation', source)
+    def test_observations_run_over_the_translated_allocator(self):
+        # The lines of every Zig version's open translation, and the native ones, equal expected.txt.
+        gate = (HERE / 'check.sh').read_text()
+        self.assertIn('test_allocator_lines', gate)
+        self.assertIn('diff -u tests/roadmap/byte-sentinel/expected.txt '
+                      '<(cat "$work/native.txt" "$work/overflow.txt")', gate)
+        lines = (HERE / 'expected.txt').read_text().splitlines()
+        self.assertEqual((len(lines), lines[-1]), (14, 'overflow-before-allocation'))
+        for name in ('Gen', 'Observations'):
+            self.assertNotIn('Zig.Allocator', (HERE / 'ByteSentinel' / (name + '.lean')).read_text())
     def test_classifier_rejects_mixed_false_and_heartbeat(self):
         false = "mutant.lean:37:45: error: Tactic `decide` proved that the proposition\n  good = true\nis false\n"
         heartbeat = "mutant.lean:99:1: error: (deterministic) timeout at `whnf`, maximum number of heartbeats reached\n"

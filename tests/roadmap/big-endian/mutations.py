@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""T03 byte-order mutants of the retained 0.17.1 s390x translations and of the 0.15.2 futex rows.
+"""T03 mutants: byte order in the retained 0.17.1 s390x translations and the 0.15.2 futex rows, and
+the heap word's cleanup and bytes.
 
 `generate OUT` copies the Lake library BigEndian to `OUT/<name>/BigEndian` with one mutation
-applied and prints `<name> <module>`: the module of byte-order theorems that must fail on it.
-Each mutant is well-typed Lean that changes only a layout (a byte order, an offset, an alignment
-cap, a padding encoding):
+applied and prints `<name> <module>`: the module of theorems or guards that must fail on it.
+Each mutant is well-typed Lean. Those of `heapWord` over any allocator drop its cleanup or read
+another byte; the others change only a layout (a byte order, an offset, an alignment cap, a
+padding encoding):
 
 * `BigEndian/V0_17_1/S390x/Gen.lean` (`big_endian.zig`): a bit-pointer access with the
   little-endian order, or the big-endian instances not opened (every memory encoding
@@ -37,7 +39,12 @@ cap, a padding encoding):
   (OSF-01) given the little-endian ABI on s390x, so the kernel's compare reads the word and the
   `timespec` at the wrong byte order, or the generic errno numbering on mips64 (`ETIMEDOUT` 110,
   not 145). `BigEndian.Conc.V0_15_2.S390x.Futex` / `…Mips64.Futex` (the `#guard`s on
-  `futexNoSleep` and `futexTimedOut`) fails.
+  `futexNoSleep` and `futexTimedOut`) fails;
+* `BigEndian/HeapWord/V0_17_1/X64/Gen.lean` (`heap_word.zig` over any allocator): the word is not
+  given back, or another of its bytes is read. `BigEndian.HeapWord.V0_17_1.Proofs`
+  (`heapWord_spec`) fails;
+* `BigEndian/HeapWordRun/V0_17_1/S390x/Gen.lean` (`heap_word_run.zig`): the atomic store at the
+  little-endian order. `BigEndian.HeapWordRun.V0_17_1.Diff` (its `#guard`s) fails.
 
 check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`:
 the translation builds and the module fails on it. Only then it reports the kill (`kill NAME`).
@@ -61,12 +68,16 @@ F80 = "BigEndian/F80/V0_17_1/S390x/Gen.lean"
 FUTEX_S390X = "BigEndian/Conc/V0_15_2/S390x/Gen.lean"
 FUTEX_MIPS = "BigEndian/Conc/V0_15_2/Mips64/Gen.lean"
 PADDED = "BigEndian/PaddedPacked/V0_17_1/S390x/Gen.lean"
+HEAP = "BigEndian/HeapWord/V0_17_1/X64/Gen.lean"
+HEAP_RUN = "BigEndian/HeapWordRun/V0_17_1/S390x/Gen.lean"
 PROOFS = {GEN: "BigEndian.V0_17_1.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
           PADDED: "BigEndian.PaddedPacked.V0_17_1.Proofs",
           LANES: "BigEndian.VectorLanes.V0_17_1.Proofs", WIDE: "BigEndian.WideAlign.V0_17_1.Proofs",
           AGG: "BigEndian.AggBytes.V0_17_1.Proofs", F80: "BigEndian.F80.V0_17_1.Proofs",
           FUTEX_S390X: "BigEndian.Conc.V0_15_2.S390x.Futex",
-          FUTEX_MIPS: "BigEndian.Conc.V0_15_2.Mips64.Futex"}
+          FUTEX_MIPS: "BigEndian.Conc.V0_15_2.Mips64.Futex",
+          HEAP: "BigEndian.HeapWord.V0_17_1.Proofs",
+          HEAP_RUN: "BigEndian.HeapWordRun.V0_17_1.Diff"}
 
 # name -> (file, old, new): each `old` occurs exactly once in the retained translation `file`.
 MUTANTS = {
@@ -150,6 +161,10 @@ MUTANTS = {
     "futex-mips-generic-errno": (
         FUTEX_MIPS, "(abi := { order := .big, errnos := .mips, kernelHigh := true })",
         "(abi := { order := .big, errnos := .generic, kernelHigh := true })"),
+    "heap-word-not-freed": (
+        HEAP, "      let _i16 ← Zig.callC (mem_Allocator_destroy__anon_7fa4accb9a56 p0 v3)\n", ""),
+    "heap-word-other-byte": (HEAP, "(i9.elem 1 (3 : BitVec 64))", "(i9.elem 1 (2 : BitVec 64))"),
+    "heap-word-store-little-order": (HEAP_RUN, "Zig.atomicStoreCOf .big", "Zig.atomicStoreCOf .little"),
 }
 
 

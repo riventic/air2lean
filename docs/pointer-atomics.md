@@ -46,15 +46,20 @@ pointer pointees (their address-zero encoding is not qualified in memory).
 
 ## Evidence
 
-- `Proofs/Atomics/PtrPublish.lean`: a publish/read example over all schedules. Thread A
-  allocates a node, writes 42 and release-stores its pointer to an atomic `?*u32`; `main`
-  acquire-loads it and reads the node through it, joins A, loads the slot again and destroys the
-  node. `publishRead_spec`: every completed run returns 0 or 42 (visibility). `publishRead_safe`:
-  no run gives an error — no race, no access to a dead block, no invalid or double free, no
-  undecodable pointer (lifetime under join-before-free: after the join, `main` owns the node,
-  and the load after the join reads A's message because the join orders it before `main`). The
-  program is written in the shape of generated code with the pointer ops; it is a model-level
-  example, not an exported AIR file.
+- `tests/roadmap/pointer-atomics/publish.zig`, exported by the patched compiler of each version and
+  proved for every allocator that meets `CAllocSpec` (`Publish/`, `check-publish.sh`). A thread
+  creates a node, writes 42 and release-stores its pointer to an atomic `?*u32`; `main` acquire-loads
+  it and reads the node through it, joins the thread, loads the slot again and destroys the node.
+  `publishRead_spec`: every run that returns gives 0 or 42 (visibility), and `main` has the allocator
+  with all its memory back. `publishRead_safe`: no run gives an error other than a stack overflow: no
+  race, no access to a freed node, no invalid or double free, no deadlock (lifetime under
+  join-before-free: the join orders the store before `main`'s second load). Both hold for every
+  schedule, on x86_64-linux (ORD-06). `spawn` is assumed to succeed (`Env.spawn`).
+- `publish_run.zig` runs it over std's translated `FixedBufferAllocator` (0.17.1):
+  `Publish/Run/Runs.lean` has kernel-checked schedules that give 42 and 0, and one without memory.
+- `mutants/relaxed_publish.zig` stores the pointer with `.monotonic`, `mutants/free_before_join.zig`
+  destroys the node before the join. The proofs reject both, and a kernel-checked schedule of each
+  gives `.illegal` (`Publish/Mutant/`).
 - `tests/roadmap/pointer-atomics/Generate.lean`: offline AIR fixtures for load, store, `.Xchg`,
   strong and weak `cmpxchg` on `*u32` and `?*u32`, checked and emitted by the translator; the
   generated file's `native_decide` runs show that a load keeps the block, that a CAS with the same
@@ -66,14 +71,14 @@ Run (serialized build lane):
 
 ```sh
 lake build ZigLean ZigLean.Conc.PtrAtomicLemmas air2lean
-lake env lean Proofs/Atomics/PtrPublish.lean
 lake env lean --run tests/roadmap/pointer-atomics/Generate.lean "$out"
 lake env lean "$out/PtrAtomics.lean"
+bash tests/roadmap/pointer-atomics/check-publish.sh
 ```
 
 ## Limits
 
-No compiler export of a Zig pointer-atomic program is qualified here (no patched-compiler run);
-the native behavior of the same-address case is the hardware compare, which the model leaves
-`.unspecified`. Pointer atomics share every RC11 limit of ORD-01, ORD-02, ORD-04 and ORD-07
+The exported program loads and stores pointers. No export of a pointer `cmpxchg` or `.Xchg` is
+qualified here (`Generate.lean` writes that AIR by hand). The native behavior of the same-address
+case is the hardware compare, which the model leaves `.unspecified`. Pointer atomics share every RC11 limit of ORD-01, ORD-02, ORD-04 and ORD-07
 (no read-view transfer, weak CAS safety only, an SC order only for the threads on it).

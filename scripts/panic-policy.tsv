@@ -7,7 +7,7 @@ integerPartOutOfBounds	overflow
 outOfBounds	outOfBounds
 startGreaterThanEnd	outOfBounds
 divideByZero	divByZero
-doubleFree	illegal
+doubleFree	panic
 reachedUnreachable	unreachable
 exactDivisionRemainder	panic
 unwrapNull	panic

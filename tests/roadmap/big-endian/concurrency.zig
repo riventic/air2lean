@@ -1,6 +1,6 @@
-//! T03: atomics, futexes, threads and the allocator model on a big-endian target. Every function
-//! observes byte order: atomic values are read back through their bytes, and bytes written
-//! plainly are read atomically. `concurrency_native.zig` prints each case; `BigEndian/Conc/*/*/Diff.lean` prints
+//! T03: atomics, futexes and threads on a big-endian target. Every function observes byte order:
+//! atomic values are read back through their bytes, and bytes written plainly are read
+//! atomically. `concurrency_native.zig` prints each case; `BigEndian/Conc/*/*/Diff.lean` prints
 //! the model's lines.
 const std = @import("std");
 
@@ -87,15 +87,6 @@ pub fn futexTimedOut() u32 {
         Futex.timedWait(&word, 0x0102_0304, 1) catch return word.load(.monotonic);
     }
     return 0;
-}
-
-/// The allocator model: a heap word, written atomically, read through its bytes.
-pub fn heapWord(a: std.mem.Allocator, x: u32) !u32 {
-    const p = try a.create(u32);
-    defer a.destroy(p);
-    @atomicStore(u32, p, x, .seq_cst);
-    const b: *const [4]u8 = @ptrCast(p);
-    return @as(u32, b[0]) << 24 | @as(u32, b[3]);
 }
 
 // `unordered` loads and stores of every kind of value (C10).
@@ -205,5 +196,4 @@ comptime {
     _ = &threadsAdd;
     if (has_futex) _ = &futexNoSleep;
     if (has_futex) _ = &futexTimedOut;
-    _ = &heapWord;
 }

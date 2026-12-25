@@ -52,6 +52,9 @@
 # that example (e.g. `--float-semantics compiler-rt`; docs/generated-code.md). Opt-in per
 # example, since most examples never need a non-default flag.
 #
+# examples/<ex>/closure, if present: the functions whose closure is translated, one name or name
+# prefix ending in `*` per line (default: every exported function).
+#
 # Generated Gen.lean files and check reports are staged, fsynced and atomically renamed
 # into place (docs/safe-output.md): an interrupted, failed or timed-out run leaves each
 # previous file intact, never a prefix of a new one.
@@ -145,6 +148,8 @@ if [ "${1:-}" = --example ]; then
     echo "error: the AIR dump of $ex wrote no files (ZIG_AIR_JSON_FILTER=$filter)" >&2
     exit 1
   fi
+  # examples/<ex>/closure, if present: keep only what these roots reach, one per line.
+  [ ! -f "examples/$ex/closure" ] || python3 -B scripts/fixture-exports.py example-closure "$air_dir" "$ex"
   if [ -n "${AIR2LEAN_OUT_DIR:-}" ]; then
     mkdir -p "$AIR2LEAN_OUT_DIR/$ex"
     cp "$air_dir"/*.json "$AIR2LEAN_OUT_DIR/$ex/"

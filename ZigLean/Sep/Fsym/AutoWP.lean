@@ -152,6 +152,13 @@ theorem WP.liftMem_checkIndex {w : Nat} {len i : BitVec w}
     P.WP t (ConcM.liftMem (checkIndex len i) : ConcM Tgt Unit) Q G m n :=
   WP.liftMem_pure (by rw [checkIndex_of_lt hlt]; rfl) rfl h
 
+/-- **A pointer that is not `undefined` is observed** (a null test): no stop, no error, the memory as it
+is. Not registered: a proof passes it, `fsym [WP.liftMem_ptrObserve]`. -/
+theorem WP.liftMem_ptrObserve {p : Ptr} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hu : p.isUndef = false) (h : Q () G m n) :
+    P.WP t (ConcM.liftMem (StateT.lift (ptrObserve p)) : ConcM Tgt Unit) Q G m n :=
+  WP.liftMem_pure (by simp [ptrObserve, hu]) rfl h
+
 /-! ## The facts of a step's run (`@[fsym_run]`)
 
 A segment's rule gives the continuation the step's run (`(x.run m).run = some (.ok (a, m'))`);

@@ -10,6 +10,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from mutation_kill_log import killed as log_kill  # noqa: E402
+HARNESS = ROOT / 'tests/diff'
+ALLOCATOR = 'lists/test_allocator.zig'
 MUTANTS = {
     'ignore-failure-trace': (' or std.mem.indexOfScalar(usize, self.failures, k) != null', ''),
     'ignore-request-cap': (' or len > self.request_cap', ''),
@@ -28,15 +30,17 @@ def mutated(source, name):
 
 
 def main():
-    source = (ROOT / 'tests/diff/common.zig').read_text()
+    source = (HARNESS / ALLOCATOR).read_text()
     zig = os.environ.get('AIR2LEAN_ZIG', 'zig')
     # A compiler/build failure is not mutation detection. Only the fixture's explicit
     # outcome/ownership assertion errors qualify. Time/resource kills also fail the test.
     for name in MUTANTS:
         with tempfile.TemporaryDirectory(prefix='allocation-policy-mutant-') as temp:
             work = Path(temp)
-            (work / 'common.zig').write_text(mutated(source, name))
-            shutil.copyfile(ROOT / 'tests/diff/compat.zig', work / 'compat.zig')
+            for file in ('common.zig', 'compat.zig'):
+                shutil.copyfile(HARNESS / file, work / file)
+            (work / 'lists').mkdir()
+            (work / ALLOCATOR).write_text(mutated(source, name))
             binary = work / 'fixture'
             subprocess.run([zig, 'build-exe', '-OReleaseSafe', '-mcpu=baseline',
                 f'-femit-bin={binary}', '--dep', 'common',

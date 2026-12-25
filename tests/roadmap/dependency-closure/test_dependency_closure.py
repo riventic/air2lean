@@ -115,6 +115,21 @@ class ClassTests(unittest.TestCase):
         self.assertEqual([(b['kind'], b['instruction']) for b in result['unresolvable']],
                          [('runtime_function_pointer', 6)])
 
+    def test_open_interface_is_a_model_boundary(self):
+        """docs/interfaces.md: a call through a slot of an open interface's struct goes to the
+        environment, even when the program has a function of that type."""
+        indirect = {'id': 5, 'tag': 'call', 'ty': U32, 'callee': {'inst': 0}, 'args': []}
+        root = air('proj.root', [indirect], [fn_global('proj.double')])
+        root['types'] = TYPES + [{'k': 'struct', 'name': 'proj.VTable', 'fields': [{'name': 'f', 'ty': FN_PTR},
+                                                                                  {'name': 'n', 'ty': U32}]}]
+        for interfaces, expected in (([{'struct': 'proj.VTable'}], 'modelled'), ([{'function': 'fn (u32) u32'}], 'modelled'),
+                                     ([{'struct': 'proj.Other'}], 'qualified')):
+            index = {f['name']: closure.scan(f) for f in (root, air('proj.double', []))}
+            c = closure.Closure(index, '0.16.0', None, interfaces=interfaces).run(['proj.root'])
+            self.assertEqual([site['class'] for site in c.indirect], [expected], interfaces)
+            boundaries = closure.report(c, ['proj.root'], ['proj.'])['model_boundaries']
+            self.assertEqual({'name': 'fn (u32) u32', 'kind': 'open_interface'} in boundaries, expected == 'modelled')
+
     def test_unresolvable_boundaries(self):
         indirect = {'id': 5, 'tag': 'call', 'ty': U32, 'callee': {'inst': 0}, 'args': []}
         not_fn = {'id': 6, 'tag': 'call', 'ty': U32, 'callee': {'inst': 7}, 'args': []}
@@ -177,6 +192,11 @@ class ClassTests(unittest.TestCase):
         self.assertEqual(models['Io.futexWaitTimeout'][0], 'rejected')
         self.assertEqual(models['Io.concurrent'][0], 'rejected')
         self.assertIn('is not a qualified async API', models['Io.concurrent'][2])
+        # `StdModel.activeIn`: the hand-written allocator and the mapping syscalls exclude each other.
+        std, translated = (closure.std_models(allocator_model=mode) for mode in ('std', 'translated'))
+        self.assertEqual(set(models), set(std) | set(translated))
+        self.assertEqual(set(std) - set(translated), {n for n in models if n.startswith('mem.Allocator.')})
+        self.assertEqual(set(translated) - set(std), {'posix.mmap', 'posix.munmap', 'posix.mremap'})
         with self.assertRaises(ValueError):
             closure.std_models('def stdModels : Array StdModel := #[\n  allocModel weird,\n  allocModel "a.b" .x #[]]')
 

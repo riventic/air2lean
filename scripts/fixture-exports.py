@@ -10,7 +10,8 @@ A fixture whose AIR is a patched-compiler export declares how it is made in
                                    (`filter` may be omitted when SOURCE is an example,
                                    `examples/x/x.zig`: the filter is then the example's, as
                                    scripts/check.sh builds it for each version: `x.` and the lines
-                                   of examples/x/filter and examples/x/filter-VERSION)
+                                   of examples/x/filter and examples/x/filter-VERSION; so is the
+                                   closure of examples/x/closure, if present)
                                    "cwd": "fixture" | "repo", "command": "build-obj" | "build-exe",
                                    "closure": ["x.*"], "stop": ["os.linux.read"],
                                    "modules": {"dep": "../other/dep.zig"}}]}
@@ -52,6 +53,8 @@ A fixture whose AIR is a patched-compiler export declares how it is made in
   fixture-exports.py export [FIXTURE...]          export, replace each OUT, write the lock
   fixture-exports.py closure DIR ROOT...          keep only the closure of ROOTs in the export
                                                   directory DIR (scripts/translate.sh --closure)
+  fixture-exports.py example-closure DIR EXAMPLE  the same for the roots of examples/EXAMPLE/closure,
+                                                  if present (scripts/check.sh)
 
 FIXTURE is a directory name under tests/roadmap (default: every fixture with a manifest). The
 patched compilers come from scripts/cas.py zig-air (the shared cache with AIR2LEAN_CAS_DIR set,
@@ -145,6 +148,21 @@ def example_filter(example, version):
     for path in filter_files(example, version):
         out += [line.strip() for line in path.read_text().splitlines() if line.strip()]
     return ','.join(out)
+
+
+def closure_file(example):
+    return ROOT / 'examples' / example / 'closure'
+
+
+def keep_example_closure(directory, example):
+    """examples/<x>/closure, if present: keep only what its roots (one per line) reach in the
+    export DIRECTORY of the example. A std prefix in the filter also matches instances that only
+    the compiler's own panic and debug code uses. Their error conversions export the error
+    numbering, which differs by host: without that table the translator rejects a program that
+    needs it."""
+    if closure_file(example).is_file():
+        keep_closure(directory, closure_file(example).read_text().split())
+        (directory / 'error-table.air2lean').unlink(missing_ok=True)
 
 
 def manifest(fixture):
@@ -246,6 +264,8 @@ def sources(fixture, data):
             for version in entry['versions']:
                 for path in filter_files(example, version):
                     found[os.path.relpath(path, here)] = sha256(path)
+            if closure_file(example).is_file():
+                found[os.path.relpath(closure_file(example), here)] = sha256(closure_file(example))
         for path in (entry['source'], *(module_path(v) for v in entry.get('modules', {}).values())):
             if path.startswith(ZIG_LIB + '/'):
                 continue  # the compiler's own library: part of the compiler identity
@@ -517,6 +537,8 @@ def run_exports(fixture, data, scratch, only=(), compilers=None):
         if done.returncode:
             raise Error('%s %s (%s): export failed (exit %d)\n%s' % (fixture, out, version, done.returncode,
                                                                      done.stderr[-4000:]))
+        if 'filter' not in entry:
+            keep_example_closure(target, example_of(fixture, entry))
         if 'closure' in entry:
             keep_closure(target, entry['closure'], entry.get('stop', ()))
         if not any(target.glob('*.json')):
@@ -576,7 +598,7 @@ def export(fixture, compilers=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('action', choices=('list', 'check', 'verify', 'export', 'closure'))
+    parser.add_argument('action', choices=('list', 'check', 'verify', 'export', 'closure', 'example-closure'))
     parser.add_argument('fixtures', nargs='*')
     parser.add_argument('--version', action='append', default=[],
                         help='verify: only the exports of this Zig version (repeatable)')
@@ -588,6 +610,11 @@ def main():
             if len(args.fixtures) < 2:
                 parser.error('closure DIR ROOT...')
             keep_closure(Path(args.fixtures[0]), args.fixtures[1:])
+            return 0
+        if args.action == 'example-closure':
+            if len(args.fixtures) != 2:
+                parser.error('example-closure DIR EXAMPLE')
+            keep_example_closure(Path(args.fixtures[0]), args.fixtures[1])
             return 0
         names = fixtures(args.fixtures)
         if args.action == 'list':

@@ -2285,6 +2285,12 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/sc-order/check-store-buffer.sh
 
+      # C09, M01: a pointer published with a release store and read after an acquire load, from Zig
+      # source, for every allocator and schedule (ZigLean/Sep/Sync/ViewWords.lean), and its mutants.
+      - name: Pointer publication client (C09)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/pointer-atomics/check-publish.sh
+
       # C14: the `Thread.*` contracts hold for `threadsync`'s 0.14.1 translation (built in the
       # golden row of 0.14.1); its mutants (a wrong futex op, a wrong clamp, a dropped wake), each in
       # a check tree, must fail in the proof module of their code. Version-independent: one row.
@@ -3021,10 +3027,6 @@ jobs:
               tests/roadmap/shared-reclamation/Runtime.lean heap-free-before-readers-joined stack-free-before-readers-joined
             lake env lean --run tests/roadmap/pointer-atomics/Generate.lean "$RUNNER_TEMP/pointer-atomics"
             lake env lean "$RUNNER_TEMP/pointer-atomics/PtrAtomics.lean"
-            # C09: semantic mutants of the pointer-publication client must be rejected.
-            lake env lean --run tests/roadmap/pointer-atomics/Mutants.lean
-            python3 -B scripts/mutation_kill_log.py --check tests/roadmap/pointer-atomics/Mutants.lean \
-              tests/roadmap/pointer-atomics/Mutants.lean relaxed-pointer-publish free-before-join
           fi
           # C05: sampled spurious-wake and cancelation schedules (no translation involved).
           lake env lean --run tests/roadmap/cancellation/Runtime.lean

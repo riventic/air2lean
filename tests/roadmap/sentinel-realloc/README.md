@@ -33,8 +33,8 @@ fields of `FAllocSpec`, proved for each translated allocator; a raw call through
 for every allocator in `Interfaces.RawSpec`, and refuted without one of its preconditions
 (`Interfaces/RawNeg.lean`). The hand-written model's proof
 layer (`ZigLean/Sep/{SentinelRealloc,RawAlloc}.lean`) is retired
-([alloc-spec.md](../../../docs/alloc-spec.md#retired-claims)); `Check.lean` and the native
-comparison below keep testing the `std` model that `--allocator-model std` still emits.
+([alloc-spec.md](../../../docs/alloc-spec.md#retired-claims)); `Check.lean`, `Pipeline.lean` and the
+fresh export in `check.sh` keep testing the `std` model that `--allocator-model std` still emits.
 
 ## Checks
 
@@ -44,12 +44,14 @@ Local results on aarch64-macos (this branch):
 |---|---|
 | `lake env lean --run tests/roadmap/sentinel-realloc/Check.lean` | grow, failed grow, payload-only realloc |
 | `lake env lean --run tests/roadmap/sentinel-realloc/Pipeline.lean` | 1 emission, 6 rejections |
-| generated translation (`Scenarios.lean` + `Runner.lean`) vs shipping Zig 0.16.0 `native.zig` ReleaseSafe | 9/9 identical rows |
+| `native.zig` ReleaseSafe on aarch64-macos, stock Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1, vs `expected.txt` | 9/9 identical rows each |
+| the open translation (`Interfaces/Sentinel.lean` and those of the older versions) over the translated `TestAllocator` (`SentinelRealloc/Observations.lean`), the same four versions, vs `expected.txt` | 9/9 identical rows each |
 | direct `realloc` of `[:0]u8` under shipping Zig 0.16.0 | compile error, as expected |
 | origin/main vs branch translator on 95 retained AIR inputs | byte-identical |
 
-`check.sh` is the ROOT/CI gate. It needs the patched Zig 0.16.0 exporter for the fresh source
-export, whose translation it compares with native:
+`check.sh` is the ROOT/CI gate. It runs the shipping Zig 0.16.0 natively and the four versions'
+translations, and needs the patched Zig 0.16.0 exporter for the fresh source export that tests the
+`std` model's rows:
 
 ```sh
 AIR2LEAN_SENTINEL_ZIG_AIR=/abs/patched-0.16.0/zig \
@@ -57,10 +59,11 @@ AIR2LEAN_SENTINEL_ZIG_NATIVE=/abs/shipping-0.16.0/zig \
 bash tests/roadmap/sentinel-realloc/check.sh
 ```
 
-`TestAllocator` remap always fails, as the model's does,
-so the native comparison covers the allocate/copy/free path, and `Check.lean` checks the memory
-after it (the grown byte is undefined, the old block is dead, a failed allocation changes
+Both sides of the comparison run the same allocator, the harness's `TestAllocator`: natively
+compiled, and translated down to `mmap` (`tests/diff/TestAllocator.lean`). Its `remap` always fails,
+so the comparison covers the allocate/copy/free path. `Check.lean` checks the `std` model's memory
+after that path (the grown byte is undefined, the old block is dead, a failed allocation changes
 nothing); in-place and moved growth are proved for every allocator (`Interfaces.SentinelSpec`,
 above). Sampled native agreement is correspondence evidence,
-not a preservation theorem. No other target, Zig version or element type is qualified; general
+not a preservation theorem. No other target or element type is qualified; general
 (non-byte) realloc, `resize` recognition, allocator identity and address reuse remain out of scope.

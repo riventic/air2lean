@@ -36,7 +36,8 @@ for name, sentinel in [('makeZero','0'), ('makeByte','42')]:
     assert any(i.get('callee', {}).get('func','').startswith('mem.Allocator.allocSentinel__anon_') for i in f['body'])
 PY
 "$translator" "$work/air" -o "$work/Gen.lean" --namespace ByteSentinel --prefix 'source.'
-# Source qualification must lower both allocation and whole-block sentinel free.
+# The `std` model's rows on fresh source (the model's own test, with Pipeline.lean and mutations.py):
+# they must lower both allocation and whole-block sentinel free.
 python3 - "$work/Gen.lean" <<'PY'
 from pathlib import Path
 import sys
@@ -44,19 +45,20 @@ s = Path(sys.argv[1]).read_text()
 assert 'Zig.Allocator.allocSentinel' in s and '(42#8)' in s and '(0#8)' in s
 assert 'Zig.Allocator.freeSentinel' in s
 PY
-cat tests/roadmap/byte-sentinel/Runner.lean >> "$work/Gen.lean"
-lake env lean --run "$work/Gen.lean" > "$work/lean.txt"
-"$zig_native" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -mcpu=baseline -femit-bin="$work/native" --dep common \
-  -Mroot="$work/native.zig" -Mcommon=tests/diff/common.zig --cache-dir "$work/native-cache"
-"$work/native" > "$work/native.stdout" 2> "$work/native.txt"
-[ ! -s "$work/native.stdout" ]
-[ "$(wc -l < "$work/lean.txt" | tr -d ' ')" = 13 ]
-diff -u "$work/native.txt" "$work/lean.txt"
-"$zig_native" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -mcpu=baseline -femit-bin="$work/overflow" --dep common \
-  -Mroot="$work/overflow.zig" -Mcommon=tests/diff/common.zig --cache-dir "$work/native-cache"
-"$work/overflow" > "$work/overflow.stdout" 2> "$work/overflow.txt"
-[ ! -s "$work/overflow.stdout" ]
-printf 'overflow-before-allocation\n' > "$work/overflow.expected"
-diff -u "$work/overflow.expected" "$work/overflow.txt"
+lake env lean "$work/Gen.lean"
+# The observations: the open translation (every allocator is an environment), over the translated
+# TestAllocator, for every Zig version, and the native run of this one.
+python3 -B scripts/fixture-exports.py check byte-sentinel
+source tests/diff/observations.sh
+AIR2LEAN_TRANSLATOR=$translator test_allocator_lines "$work" tests/roadmap/byte-sentinel/ByteSentinel/Gen.lean \
+  ByteSentinel.Gen source. 'tests/roadmap/byte-sentinel/air/{v}' \
+  tests/roadmap/byte-sentinel/ByteSentinel/Observations.lean tests/roadmap/byte-sentinel/expected.txt
+for program in native overflow; do
+  "$zig_native" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -mcpu=baseline -femit-bin="$work/$program" --dep common \
+    -Mroot="$work/$program.zig" -Mcommon=tests/diff/common.zig --cache-dir "$work/native-cache"
+  "$work/$program" > "$work/$program.stdout" 2> "$work/$program.txt"
+  [ ! -s "$work/$program.stdout" ]
+done
+diff -u tests/roadmap/byte-sentinel/expected.txt <(cat "$work/native.txt" "$work/overflow.txt")
 python3 tests/roadmap/byte-sentinel/mutations.py
-echo 'byte sentinel gate: Zig 0.16.0 native64 ReleaseSafe; 13 exact policy/ownership observations; overflow panic; 10 parsed rejections; 3 normalized rejections; 2 kernel mutants'
+echo 'byte sentinel gate: Zig 0.16.0 native64 ReleaseSafe; 13 exact policy/ownership observations and the overflow panic, native and over the translated allocator (four versions); 10 parsed rejections; 3 normalized rejections; 2 kernel mutants'

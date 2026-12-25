@@ -190,6 +190,10 @@ FIXTURES = [
     # X01 the signed item offsets of C pointers (translate-c's Zig; its proofs are CPtrArith.Proofs).
     ("tests/roadmap/c-ptr-arith/CPtrArith/Gen.lean", "tests/roadmap/c-ptr-arith/air/0.17.1/cursor",
      ["--allocator-model", "translated", "--namespace", "CPtrArith", "--prefix", "cursor."], "exact"),
+    # tests/roadmap/byte-sentinel/check.sh: the open translation behind its observations.
+    ("tests/roadmap/byte-sentinel/ByteSentinel/Gen.lean", "tests/roadmap/byte-sentinel/air/0.17.1",
+     ["--namespace", "ByteSentinel.Gen", "--prefix", "source.", "--profile", "abi64-le-v1",
+      *OPEN_ALLOCATOR], "exact"),
     # Open interfaces (docs/interfaces.md): fresh 0.17.1 translations. The lists one is the
     # program of the full-state list proofs (Proofs/Lists), for every allocator.
     ("Proofs/Lists/Open.lean", "tests/roadmap/interfaces/air/0.17.1/lists",
@@ -404,6 +408,11 @@ FIXTURES = [
       "--allocator-model", "translated"], "exact")
     for prog, module in (("policy", "PolicyLinux"), ("lp", "LpLinux"))
 ] + [
+    # The same check: the lists differential's TestAllocator (tests/diff/lists/environment.zig).
+    ("tests/diff/ListsEnvironment.lean", "tests/roadmap/allocation-policy/air/0.17.1/environment-linux",
+     ["--namespace", "DiffTest.ListsEnvironment", "--prefix", "environment.",
+      "--allocator-model", "translated"], "exact"),
+] + [
     # tests/roadmap/detached-threads/check.sh: Thread.detach (STD-03), Zig 0.17.1.
     ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.17.1",
      ["--namespace", "Detached", "--prefix", "detached."], "exact"),
@@ -443,14 +452,19 @@ FIXTURES = [
     # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
     # structs with a float field), padded_packed.zig (packed types with padding bytes),
     # vector_lanes.zig (vectors in memory), wide_align.zig (the targets' alignment caps),
-    # agg_bytes.zig (the bytes of aggregates) and f80.zig (`f80` in memory) per Zig version and
-    # target.
+    # agg_bytes.zig (the bytes of aggregates), f80.zig (`f80` in memory), heap_word.zig (an atomic
+    # word from any allocator) and heap_word_run.zig (from the translated FixedBufferAllocator)
+    # per Zig version and target.
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
-     ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
-    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"),
-                     ("PaddedPacked", "padded_packed"), ("VectorLanes", "vector_lanes"),
-                     ("WideAlign", "wide_align"), ("AggBytes", "agg_bytes"), ("F80", "f80"))
+     ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}.", *mode],
+     "exact")
+    for lib, src, mode in (("Names", "names", []), ("PackedBits", "packed_bits", []),
+                           ("PaddedPacked", "padded_packed", []),
+                           ("VectorLanes", "vector_lanes", []), ("WideAlign", "wide_align", []),
+                           ("AggBytes", "agg_bytes", []), ("F80", "f80", []),
+                           ("HeapWord", "heap_word", OPEN_ALLOCATOR),
+                           ("HeapWordRun", "heap_word_run", ["--allocator-model", "translated"]))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
@@ -533,6 +547,21 @@ FIXTURES = [
     for name, module in (("monotonic", "Monotonic"), ("release_acquire", "ReleaseAcquire"),
                          ("acquire_load", "AcquireLoad"), ("release_store", "ReleaseStore"),
                          ("early_read", "EarlyRead"))
+] + [
+    # pointer-atomics/check-publish.sh (C09, M01): publish.zig over an open allocator, its closed run
+    # and the run of each mutant.
+    (f"tests/roadmap/pointer-atomics/Publish/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/pointer-atomics/air/{v}/publish",
+     ["--namespace", f"Publish.V{v.replace('.', '_')}", "--prefix", "publish.", "--allocator-model", "translated",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    (f"tests/roadmap/pointer-atomics/Publish/{module}/Gen.lean", f"tests/roadmap/pointer-atomics/{air}",
+     ["--namespace", f"Publish.{module.replace('/', '.')}", "--prefix", "publish_run.",
+      "--allocator-model", "translated"], "exact")
+    for air, module in (("air/0.17.1/publish_run", "Run"),
+                        ("mutants/air/relaxed_publish_run", "Mutant/RelaxedPublish"),
+                        ("mutants/air/free_before_join_run", "Mutant/FreeBeforeJoin"))
 ] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): three sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",
