@@ -236,5 +236,5 @@ option 1 in effect, through the general model-handle mechanism instead of a per-
 ## Not checked
 
 - `unfair ulock_wait_contended` / `ulock_wake_contended` (`-EDOM`) are the known gap of a
-  `COMPARE_AND_WAIT` ulock at a `Thread.Mutex` word (STD-06,
+  `COMPARE_AND_WAIT` ulock at a `Thread.Mutex` word (
   [soundness-2026-10-14.md](soundness-2026-10-14.md), S6 finding 4).

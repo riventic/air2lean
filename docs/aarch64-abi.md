@@ -308,8 +308,8 @@ the `usize` address) does not carry; modelling it needs file mappings in OSM-01 
 std's `Thread.Mutex.DarwinImpl` (0.14.1 and 0.15.2, also inside `DebugImpl`) calls
 `c.os_unfair_lock_trylock`, `_lock` and `_unlock` on `oul: c.os_unfair_lock`; 0.16.0 and 0.17.1
 only declare these functions (their `Io` mutexes use the futex rows). The translator binds the
-three calls to premise OSL-01's contract (`osUnfairLockC`, `osUnfairUnlockC`, `osUnfairTryLockC`
-in `ZigLean/Conc/Call.lean`). The `unfair` rows are the same for the four versions; `Futex.lean`
+three calls, in every version, to the OS rows of premise OSL-01 (`Os.Darwin.os_unfair_lock_lock`,
+`_unlock`, `_trylock`, `ZigLean/Os/UnfairLock.lean`). The `unfair` rows are the same for the four versions; `Futex.lean`
 requires each one, well formed, and runs the model's calls for each (`Unfair`, every schedule):
 the model's answer for the native value must be the run's only outcome. `port` is the owner's
 Mach port name (`pthread_mach_thread_np`):
@@ -332,7 +332,7 @@ value there, and the native port name is not contradicted. The earlier contract 
 ([audit note](architecture-audit/2026-12-08-os-unfair-lock-word.md), closed). A misuse (a
 recursive lock, an unlock by another thread or of a free lock) is `.illegal` where the C library
 kills the process. The `-EDOM` rows are the known gap of a `COMPARE_AND_WAIT` ulock at a
-`Thread.Mutex` word (STD-06, [audit S6 finding 4](architecture-audit/soundness-2026-10-14.md)):
+`Thread.Mutex` word ([audit S6 finding 4](architecture-audit/soundness-2026-10-14.md)):
 the model's `__ulock_wake` there wakes a thread asleep in the lock.
 
 Every row is the same on every run, so the rows are part of the expected file. A threaded case

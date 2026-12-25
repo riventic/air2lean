@@ -265,10 +265,10 @@ These facts are used more than once:
 | `transferHandleC` | the handle's owner | none | good: a proof step with no native counterpart; the translator does not emit it |
 | `checkJoinedByChild` at a thread's end | the thread's handles: own | none | good: a joiner may run later than the end |
 | `futexWaitC`, `osUnfairWaitC`, `SyncOp.wait`, `SyncOp.unfairWait` | the word, the queue | is a stop | good: the kernel's compare and sleep are one step |
-| `futexWakeC`, `threadFutexWakeC`, `SyncOp.wake` | the queue | is a stop | good |
+| `futexWakeC`, `SyncOp.wake` | the queue | is a stop | good |
 | `osUnfairTryC`, `osUnfairReleaseC` | the lock's word | `pickC`, first | good |
 | `unfairRecursionCheck` after a failed try | the lock's holder | the try's | good: only the holder itself starts or ends "held by the current thread" |
-| `mutexOwnerCheck` (`osUnfairUnlockC`, translated `FutexImpl.unlock`) | the lock's holder | none | good: as above; if another thread overwrites the word of a held lock, the release after it finds the wrong bytes |
+| `mutexOwnerCheck` (`Os.Darwin.os_unfair_lock_unlock`, translated `FutexImpl.unlock`) | the lock's holder | none | good: as above; if another thread overwrites the word of a held lock, the release after it finds the wrong bytes |
 | `Future.asyncC`: record, id | the record: fresh, then raced | the spawn's | good |
 | `Future.complete`, `Future.take`, the loads and stores of a `Future` | the record, the future's storage: raced | none | good |
 | `Future.cancelC`: `requestCancel` | the task's request | `.yield`, first | good: one task, one request |
