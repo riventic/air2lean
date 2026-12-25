@@ -4460,18 +4460,18 @@
       "block_sha256": "11c175cafc45210eceea28640bf524e0c87800bb77270f04e3d61db107cb214d"
     },
     "tests/roadmap/asm-semantics/A64Decode.lean#architecture-unchecked": {
-      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998"
     },
     "tests/roadmap/asm-semantics/A64Decode.lean#bare-narrow-unchecked": {
-      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998"
     },
     "tests/roadmap/asm-semantics/A64Decode.lean#conditional-flags-unchecked": {
       "killed_by": {
@@ -4488,18 +4488,18 @@
       "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998"
     },
     "tests/roadmap/asm-semantics/A64Decode.lean#flags-undeclared-unchecked": {
-      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998"
     },
     "tests/roadmap/asm-semantics/A64Decode.lean#flags-undefined-unchecked": {
-      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998"
     },
     "tests/roadmap/asm-semantics/A64Decode.lean#insert-old-unchecked": {
       "killed_by": {
@@ -4509,130 +4509,130 @@
       "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998"
     },
     "tests/roadmap/asm-semantics/A64Decode.lean#reserved-unchecked": {
-      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998"
     },
     "tests/roadmap/asm-semantics/A64Decode.lean#semicolon-unchecked": {
-      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998"
     },
     "tests/roadmap/asm-semantics/A64Decode.lean#stack-pointer-unchecked": {
-      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "474dba772954161ec7a8a5bca8093aadb1f46d177aa9c1789e681d559b85c998"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#bfm-clears": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
       },
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861"
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#ccmp-flags-kept": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
       },
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861"
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#ccmp-unconditional": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
       },
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861"
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#condition-inverted": {
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#div-zero-ones": {
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#extr-swapped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
       },
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861"
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#logic-flags-kept": {
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#rev32-whole": {
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#sbfm-unsigned": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
       },
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861"
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#shift-not-reduced": {
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#smulh-unsigned": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
       },
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861"
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#smull-unsigned": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
       },
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861"
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#sub-borrow": {
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#sxtw-unsigned": {
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-semantics/A64Probe.lean#w-upper-kept": {
-      "block_sha256": "8323d192743b927f6728223fcffb96e656c29adb51563b2579d5583ab5902861",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/asm-semantics/check-a64.sh"
-      }
+      },
+      "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
     "tests/roadmap/asm-wrappers/harness.py#operand_order": {
       "block_sha256": "d8284f97476d427ea394b13190b62a97bdf8ccb44072860a0e7f3748a93af209",

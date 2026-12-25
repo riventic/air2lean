@@ -676,7 +676,7 @@ A generic member (`inactiveUnionField`) is an instance named `<member>__anon_<n>
 
 M21 (register operands, x86_64): one pure function per distinct (source template, ordered constraint list, operand widths) tuple. Two occurrences with the same source, constraints and widths share one function; its name carries a hash of that tuple (`Air2Lean/Emit.lean`'s `asmDefName` — not Lean's own `hash`, just stable within one generation run). Every operand is a register or a declared memory location, so the function is `BitVec` in, `BitVec` out (`Unit` for no output). An input may also carry a matching constraint (`0`) tying it to the sole output register — the standard idiom for a register-modify-in-place instruction (`bswap32`'s `bswap`).
 
-**Defined blocks (A02, premise [ASM-07](premises.md#asm-07)).** When the template's statements are all instructions of the target's instruction model (`ZigLean/Isa/X86.lean`, `ZigLean/Isa/A64.lean`; `air2lean --print-asm-isa-table`) and, on x86_64, the reviewed allowlist entry is `semantics := .isa`, the translator decodes the template at this op's operand widths (`Air2Lean/AsmIsa.lean`, `Air2Lean/AsmIsaA64.lean`) into a `Zig.Isa.X86.Block` (`Zig.Isa.A64.Block`) with its declared inputs, outputs, early-clobber outputs and clobbers, and emits:
+**Defined blocks (A02, premise [ASM-07](premises.md#asm-07)).** When the template's statements are all instructions of the target's instruction model (`ZigLean/Isa/X86.lean`, `ZigLean/Isa/A64.lean`; `air2lean --print-asm-isa-table`) and, on x86_64, the reviewed allowlist entry is `semantics := .isa`, the translator decodes the template at this op's operand widths (`Air2Lean/AsmIsa.lean`, `Air2Lean/AsmIsaA64.lean`, `Air2Lean/AsmIsaBlock.lean`) into a `Zig.Isa.X86.Block` (`Zig.Isa.A64.Block`) with its declared inputs, outputs, early-clobber outputs and clobbers, and emits:
 
 - `airIsa_<hash>_block`, the decoded block;
 - `airIsa_<hash>_wf : airIsa_<hash>_block.check = none := by decide`, the kernel-checked footprint check (no read of undefined bits, no write outside the outputs and clobbers, no read of an input, and no access to a memory operand (its address is in a register), after a write to an output that may share that register, every output written at its width). `Block.check_placement` (`ZigLean/Isa/Placement.lean`, for every architecture's model) proves once for all blocks that a block which passes it has the same outputs and fault under every admissible operand placement, whatever the registers held besides the inputs;
@@ -684,6 +684,15 @@ M21 (register operands, x86_64): one pure function per distinct (source template
 - `airIsa_<hash>_fault` when an instruction can fault (`div`'s #DE); the wrapper then guards the call with `Zig.Asm.isaFault`, the instructions' own condition, not the allowlist entry's.
 
 A proof unfolds the definition (`@[zig_unfold]`); no instruction fact is a hypothesis. A template the model does not decode, or a block whose instructions do not match the declared operands at these widths (for example `incl` on a 64-bit memory operand), is rejected with the instruction and the location; an `isa` entry never falls back to an opaque. An entry whose `fault` disagrees with the model on whether the block can fault is rejected too.
+
+**Syntax and semantics.** The model is in two layers of modules, and only the second one carries ASM-07 (`runtime_modules` of [assurance/premises.json](../assurance/premises.json)):
+
+| Layer | Modules | Definitions |
+|---|---|---|
+| Syntax: no premise | `ZigLean/Isa/Syntax.lean`, `X86Syntax.lean`, `A64Syntax.lean` | operand sizes and locations (`Width`, `Loc`), `Reg`, `Reg.reserved`, `Src`, the operation and instruction types (`Op`, `Instr`, `StrOp`, …), the flag and condition codes (`Flags`, `Cond`, `Cond.invert`), aarch64 `Instr.encodable` |
+| Semantics: ASM-07 | `ZigLean/Isa/Core.lean`, `X86.lean`, `X86String.lean`, `A64.lean`, `Placement.lean`, `X86Placement.lean`, the `*Vectors.lean` | `State`, `step`, `eval`, `fault`, `Cond.holds`; the footprint `reads`, `writes`, `mayFault` (`Op.srcWidths`, `Op.setsFlags`, `Op.readsFlags`), x86_64 `Instr.encodable` (it also excludes undefined results); `InstrSet` and its instances, `Block`, `Block.check`, `StrBlock` |
+
+The decoder and the question whether the model covers a block (`Air2Lean/AsmIsaCore.lean`, `AsmIsa.lean`, `AsmIsaA64.lean`; `asmIsaEntry?`) need the syntax alone, the checked block (`Air2Lean/AsmIsaBlock.lean`) both. The memory analysis imports only the first group, so a certificate or a theorem about a function without inline asm does not rest on an instruction model; every theorem about a block does, because its value, fault and `_wf` theorem are defined over the instance of `InstrSet`. `ZigLean/Isa/X86Arith.lean` has the `BitVec` facts of the x86_64 simp set and no instruction, so it carries no premise either. `tests/roadmap/premises/test_premises.py` checks the imports.
 
 ```lean
 def airIsa_3500345798_block : Zig.Isa.X86.Block where
@@ -785,7 +794,7 @@ Two more effect forms are accepted, each only through a reviewed allowlist entry
   stos{b,w,l,q}` or `rep movs{b,w,l,q}` block is a `Zig.Isa.X86.StrBlock`
   (`ZigLean/Isa/X86String.lean`: the SDM loop in both directions of the direction flag, the
   generated instance at the entry flag, clear) whose regions the decoder requires to be exactly
-  what the instruction accesses (`Air2Lean/AsmIsa.lean` `asmIsaStrBlock`); the translator
+  what the instruction accesses (`Air2Lean/AsmIsaBlock.lean` `asmIsaStrBlock`); the translator
   rejects any asm that leaves the direction flag set:
 
 ```lean

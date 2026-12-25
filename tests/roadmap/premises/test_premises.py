@@ -1120,6 +1120,30 @@ class CompiledTests(unittest.TestCase):
             self.assertIn("ORD-06", result["theorems"][0]["premises"])
             self.assertEqual(result["errors"], [problem] if problem else [])
 
+    def test_compiled_model_needs_a_block(self):
+        """A theorem over a translation reaches an instruction model only through a block of it:
+        the instructions' syntax carries no premise, and a certificate without inline asm that
+        reaches the model all the same is an error."""
+        self.config["runtime_modules"].update({"ZigLean.Syntax": [], "ZigLean.X86": ["ASM-07/x86_64"]})
+        self.config["target_qualified"].append("model_x86_64")
+        self.config["model_x86_64"] = {"premise": "ASM-07/x86_64", "unqualified": {}, "targets": {},
+                                       "unrecorded": "fixture: the reference target"}
+        self.config["rules"].append({"premise": "ASM-07", "scope": "closure",
+                                     "regex": re.compile(r"(?:^|\.)airIsa_[0-9]+$")})
+        for reached, carries, problems in (
+                ("Zig.Instr", False, []),
+                ("Zig.step", True, ["wrap_spec reaches the model of ASM-07 (runtime module ZigLean.X86) over a "
+                                    "translation without a block of it"]),
+                ("Asm.airIsa_1", True, [])):
+            with self.subTest(reached=reached):
+                report = self.report(reached)
+                report["nodes"] += [self.node("Zig.Instr", "ZigLean.Syntax"),
+                                    self.node("Zig.step", "ZigLean.X86", deps=["Zig.Instr"]),
+                                    self.node("Asm.airIsa_1", "Proofs.Asm.Gen", deps=["Zig.step"])]
+                result = premises.compiled(report, self.fixture.root, self.config, None)
+                self.assertEqual("ASM-07/x86_64" in result["theorems"][0]["premises"], carries)
+                self.assertEqual(result["errors"], problems)
+
     def test_compiled_unmapped_module_and_axiom(self):
         result = premises.compiled(self.report("Zig.now", ["Fixture.extra"]), self.fixture.root, self.config, None)
         self.assertEqual(result["status"], "fail")
@@ -1757,6 +1781,22 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn("EXT-01", self.premises_of("tests/roadmap/models/Model.lean", "RegistryExample.evidence"))
         self.assertIn("TMR-02", {p for (f, _), e in self.entries.items()
                                  if f == "tests/roadmap/deadline-futex/Kernel.lean" for p in e["premises"]})
+
+    def test_certificates_see_an_instruction_model_only_through_their_translation(self):
+        """ASM-07 is the premise of a theorem about an asm block. The AIR semantics and the memory
+        analysis ask only whether an op is one, which is the instructions' syntax."""
+        def model(rels):
+            modules = {self.repo.files[r].module for rel in rels for r in self.repo.visible(self.repo.files[rel])}
+            return {m for m in modules for p in self.repo.config["runtime_modules"].get(m, ())
+                    if premises.base_id(p) == "ASM-07"}
+        certificates = [f for rel, f in self.repo.files.items() if rel.endswith("/AirCert.lean")]
+        self.assertTrue(certificates)
+        semantics = {d.rel for f in certificates for d in f.resolved_imports if not d.generated}
+        self.assertIn("Air2Lean/SemView.lean", semantics)
+        self.assertEqual(model(semantics), set())
+        # Positive control: the checked block is over the models of both architectures.
+        self.assertLessEqual({"ZigLean.Isa.Core", "ZigLean.Isa.X86", "ZigLean.Isa.X86String", "ZigLean.Isa.A64"},
+                             model({"Air2Lean/AsmIsaBlock.lean"}))
 
     def test_kernel_reviewed_gaps_are_indexed(self):
         """Premises that the compiled graph showed and the source index once missed."""

@@ -2915,7 +2915,7 @@ def asmOpName (clobbers : Array String) (outputs : Array AsmOperand) (key : Stri
   let stem := if isa then "airIsa" else "airAsm"
   if asmIsEffect clobbers outputs then s!"{stem}Fx_{asmHash key}" else s!"{stem}_{asmHash key}"
 
-/-- The decoded block of an asm op under an `isa` allowlist entry (`Air2Lean/AsmIsa.lean`);
+/-- The decoded block of an asm op under an `isa` allowlist entry (`Air2Lean/AsmIsaBlock.lean`);
 `none` for any other op, and for an `isa` op that does not decode or fails the footprint check
 (the checker rejects that program, `checkOp`). -/
 def asmIsaOf (arch : String) (entry? : Option AsmAllowEntry) (source : String)

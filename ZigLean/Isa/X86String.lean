@@ -40,11 +40,6 @@ Flags: `rep stos`/`rep movs` read only DF and write no flag. The `rep` prefix wi
 
 namespace Zig.Isa.X86
 
-inductive StrOp where
-  | stos | movs
-  deriving DecidableEq, Repr
-
-
 /-- A `rep` string block with its declared operands. The pointer operands (`rdi`, `rsi`) are
 the regions' bases: the generated function sees only their offsets, never an address. -/
 structure StrBlock where
