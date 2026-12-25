@@ -69,6 +69,7 @@ example : True := by
     exhausted (← elabTerm (← `(FTotalTriple emp (calls (stepBudget + 50)) (fun _ => emp))) none)
   trivial
 
+set_option linter.unusedVariables false in
 /-- A rule of a protocol's run that only restates its command. -/
 example {Tgt γ : Type} (P : Zig.Conc.Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ) (m : Mem) (n : Nat)
     (c : ConcM Tgt Unit)
