@@ -8,11 +8,11 @@ import ZigLean.Sep.Std.IoTimeout
 
 The program's `Io.Event` with its wait with a timeout is an `EventTimedImpl` for **every `Io`** whose
 futex slots meet the contract `IoFutexImpl`, with the wait with every timeout next to a lock
-(`IoFutexImpl.TimedWord`), and whose slot `now` meets the clock contract with a range `V` of
-nanoseconds for each clock and any state `R` of its own (`IoClockSlot.State`).
+(`IoFutexImpl.TimedWord`), and whose slot `now` meets the clock contract with `V`, the clocks it
+covers and a range of nanoseconds for each (`IoClocks`), and any state `R` of its own (`IoClockSlot.State`).
 
-For a timeout `to`, `TOk V to` says that std's `i96` arithmetic does not overflow when the clock stays
-in `V`, `TEnds to` that there is a timeout at all, and `TExpired V to` that the clock returned values of
+For a timeout `to`, `TOk V to` says that `V` covers its clock and that std's `i96` arithmetic does not
+overflow when the clock stays in `V`, `TEnds to` that there is a timeout at all, and `TExpired V to` that the clock returned values of
 `V` at or past the deadline. `Timed016.lean` has the same names for 0.16.0.
 -/
 
@@ -61,9 +61,10 @@ def dec : Io_Timeout → Option (IoTimeout Io_Clock)
 
 section Clock
 
-variable (V : Io_Clock → Int → Prop) (R : FAssn)
+variable (V : IoClocks Io_Clock) (R : FAssn)
 
-/-- std's arithmetic for a wait with the timeout does not overflow while the clock is in `V`. -/
+/-- `V` covers the timeout's clock, and std's arithmetic for a wait with the timeout does not overflow
+while the clock is in `V`. -/
 def TOk (to : Io_Timeout) : Prop := ∃ t, dec to = some t ∧ t.OkLeft V
 
 /-- The timeout can end the wait. -/
@@ -76,17 +77,17 @@ def TExpired (to : Io_Timeout) : Prop := ∃ t, dec to = some t ∧ t.Expired V
 def TDeadline (to dl : Io_Timeout) : Prop :=
   ∃ t d, dec to = some t ∧ dec dl = some d ∧ t.OkLeft V ∧ IoTimeout.Deadline V t d
 
-/-- What a thread needs to read the clock of `v`: its slot meets the clock contract with the range `V`
-and the state `R`, and `R`. -/
+/-- What a thread needs to read the clock of `v`: its slot meets the clock contract at the clocks
+`V` with the state `R`, and `R`. -/
 def clock (v : EventReuse.Io) : FAssn :=
-  (clockSlot v).State (fun k t => V k t.nanoseconds.toInt) R
+  (clockSlot v).State V (fun t => t.nanoseconds.toInt) R
 
 variable {V R}
 
-theorem now_spec (v : EventReuse.Io) (k : Io_Clock) :
+theorem now_spec (v : EventReuse.Io) (k : Io_Clock) (hk : V.on k) :
     CTriple (clock V R v) ((clockSlot v).now k)
       (fun t => ⟪V k t.nanoseconds.toInt⟫ ⋆ clock V R v) :=
-  (clockSlot v).now_spec _ R k
+  (clockSlot v).now_spec V _ R k hk
 
 /-- The decision of `waitTimeout` after a wake-up that found the event not set: is no time left until
 the deadline? -/
@@ -103,10 +104,11 @@ theorem toDeadline_spec (v : EventReuse.Io) (to : Io_Timeout) (h : TOk V to) :
     simp only [Io_Timeout_toDeadline, Io_Timeout.tag, Io_Clock_Timestamp_fromNow, now_eq]
   · fsym
     exact ⟨_, _, rfl, rfl, hok, rfl⟩
-  · fsym [now_spec]
-    · obtain ⟨-, e⟩ := (hok _ ‹_›).1.add
+  · obtain ⟨hon, hr⟩ := id hok
+    fsym [now_spec v _ hon]
+    · obtain ⟨-, e⟩ := (hr _ ‹_›).1.add
       exact ⟨_, _, rfl, rfl, hok, _, ‹_›, by rw [← e]⟩
-    all_goals exact absurd (hok _ ‹_›).1.add.1 ‹_›
+    all_goals exact absurd (hr _ ‹_›).1.add.1 ‹_›
   · fsym
     exact ⟨_, _, rfl, rfl, hok, rfl⟩
 
@@ -119,8 +121,8 @@ theorem past_spec (v : EventReuse.Io) (to dl : Io_Timeout) (h : TDeadline V to d
       Io_Clock_Timestamp_durationFromNow, now_eq, Io_Timestamp_durationTo]
   · fsym
   · cases t <;> simp [IoTimeout.Deadline] at hD
-  · have hf := hD.okLeft hok
-    fsym [now_spec]
+  · obtain ⟨hon, hf⟩ := hD.okLeft hok
+    fsym [now_spec v _ hon]
     · exact fun h => ⟨t, ht, hD.expired ⟨_, ‹_›, (hf _ ‹_›).due h⟩⟩
     all_goals exact absurd (hf _ ‹_›).sub.1 ‹_›
 
@@ -189,7 +191,7 @@ def timedEnv (v : EventReuse.Io) : FAssn := F.Env slots v ⋆ IoFutexImpl.TimedE
 /-- **std's translated `Io.Event` is an event with a wait that can time out** (`EventTimedImpl`),
 over every implementation `F` of the futex contract behind the vtable that has a wait with every
 timeout at a word next to a lock, and every clock (`clock`). -/
-def ioEventTimed (V : Io_Clock → Int → Prop) (R : FAssn) :
+def ioEventTimed (V : IoClocks Io_Clock) (R : FAssn) :
     EventTimedImpl Tgt EventReuse.Io (TOk V) TEnds (TExpired V) :=
   ioEventTimedCode.implOf F (ioEvent F) (timedEnv F hFt)
     (fun v => (F.env_persistent slots v).sep (IoFutexImpl.timedEnv_persistent hFt tslot v))

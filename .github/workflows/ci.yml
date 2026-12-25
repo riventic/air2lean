@@ -2199,8 +2199,8 @@ jobs:
         run: bash tests/roadmap/cond-timeout/check.sh
 
       # E03: std's own `Io.Threaded.now` over `clock_gettime` (OSK-01) meets the clock contract with
-      # order (0.17.1, 0.16.0); clients of every such `Io`, runs, two claims beyond the contract and
-      # seven mutants.
+      # order (0.17.1, 0.16.0; x86_64-linux, aarch64-linux, aarch64-macos); clients of every such `Io`,
+      # runs, two claims beyond the contract and seven mutants.
       - name: Clock slot of Io.Threaded (E03)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/io-clock/check.sh

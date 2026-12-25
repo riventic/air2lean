@@ -16,7 +16,8 @@ more, for a caller that compares or subtracts timestamps:
   CPU clocks of `Io.Threaded`, OSK-01) leaves it out, and a caller proves `D k` for the clock it reads.
 
 `K` (the clocks), `T` (the timestamps), `ns : T → Int` (their nanoseconds), `mono` and the ranges `V`
-are parameters. A contract with order is one without (`clockReadIn_of_ord`).
+are parameters. A contract with order is one without at the same clocks (`clockReadOn_of_ord`):
+`clockReadOn` is `clockReadPre` for the clocks in `D`, and `clockReadPre` when `D` is every clock.
 -/
 
 namespace Zig
@@ -60,16 +61,51 @@ theorem FnSpec.clockOrd_any (h : ∀ lo, FnSpec (clockOrdPre D ctx R lo) (clockO
     let ⟨⟨hV, _⟩, hr⟩ := sep_lift.1 hr
     ⟨lo', sep_lift.2 ⟨hV, hr⟩⟩
 
-/-- **A clock with order is a clock of `clockReadIn`**, when the contract is about every clock. -/
-theorem clockReadIn_of_ord
-    (h : ∀ lo, FnSpec (clockOrdPre D ctx R lo) (clockOrdPost mono ns V R lo) now) (hD : ∀ k, D k) :
-    FnSpec (clockReadPre ctx (FAssn.ex R)) (clockReadIn (fun k v => V k (ns v)) (FAssn.ex R)) now := by
+end
+
+/-! ## No order, at the clocks of `D` -/
+
+/-- The precondition of a clock read without order (`clockReadPre`) of a clock of `D`. -/
+def clockReadOn (D : K → Prop) (ctx : C) (R : FAssn) (a : C × K) : FAssn := ⟪a.1 = ctx ∧ D a.2⟫ ⋆ R
+
+section
+
+variable {D : K → Prop} {ctx : C} {R : FAssn} {W : K → T → Prop} {now : C × K → ConcM Tgt T}
+
+/-- The step of the contract at a clock of `D`: a timestamp in the clock's range. -/
+theorem FnSpec.clockReadOn (h : FnSpec (clockReadOn D ctx R) (Zig.clockReadIn W R) now) (k : K)
+    (hD : D k) : CTriple R (now (ctx, k)) (fun v => ⟪W k v⟫ ⋆ R) :=
+  (h.call (ctx, k)).pre fun _ hr => sep_lift.2 ⟨⟨rfl, hD⟩, hr⟩
+
+/-- At every clock the contract is the one of `clockReadPre`. -/
+theorem clockReadOn_every (hD : ∀ k, D k) :
+    (clockReadOn D ctx R : C × K → FAssn) = clockReadPre ctx R := by
+  funext a
+  simp only [clockReadOn, clockReadPre, hD, and_true]
+
+/-- A function that answers every clock answers those of `D`. -/
+theorem clockReadOn_of_pre {Q : C × K → T → FAssn} (h : FnSpec (clockReadPre ctx R) Q now) :
+    FnSpec (clockReadOn D ctx R) Q now := fun a =>
+  (h a).pre fun _ hr => let ⟨⟨hc, _⟩, hr⟩ := sep_lift.1 hr; sep_lift.2 ⟨hc, hr⟩
+
+variable {mono : K → Prop} {ns : T → Int} {V : K → Int → Prop} {R : (K → Int) → FAssn}
+
+/-- **A clock with order is a clock without**, at the same clocks. -/
+theorem clockReadOn_of_ord
+    (h : ∀ lo, FnSpec (clockOrdPre D ctx R lo) (clockOrdPost mono ns V R lo) now) :
+    FnSpec (clockReadOn D ctx (FAssn.ex R)) (clockReadIn (fun k v => V k (ns v)) (FAssn.ex R)) now := by
   rintro ⟨c, k⟩
-  refine CTriple.lift fun hc => CTriple.ex fun lo => ?_
+  refine CTriple.lift fun ⟨hc, hD⟩ => CTriple.ex fun lo => ?_
   cases hc
-  exact (FnSpec.clockOrd_any h k (hD k) lo).post fun _ _ ⟨lo', hr⟩ =>
+  exact (FnSpec.clockOrd_any h k hD lo).post fun _ _ ⟨lo', hr⟩ =>
     let ⟨hV, hr⟩ := sep_lift.1 hr
     sep_lift.2 ⟨hV, lo', hr⟩
+
+/-- A clock with order at every clock is a clock of `clockReadPre`. -/
+theorem clockReadIn_of_ord
+    (h : ∀ lo, FnSpec (clockOrdPre D ctx R lo) (clockOrdPost mono ns V R lo) now) (hD : ∀ k, D k) :
+    FnSpec (clockReadPre ctx (FAssn.ex R)) (clockReadIn (fun k v => V k (ns v)) (FAssn.ex R)) now :=
+  clockReadOn_every hD ▸ clockReadOn_of_ord h
 
 end
 
