@@ -5908,6 +5908,27 @@
       },
       "block_sha256": "d7872c019649ed32d09113e36fde8f66f5c66be11afdb2bf60233ee7cd4f4b2a"
     },
+    "tests/roadmap/fair-gate/mutations.py#broadcast-restored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fair-gate/check.sh"
+      },
+      "block_sha256": "c15b2e58b4399c5d349ee62fc81d4322771314922724102a65877a084d3ea378"
+    },
+    "tests/roadmap/fair-gate/mutations.py#cas-succeeds": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fair-gate/check.sh"
+      },
+      "block_sha256": "c15b2e58b4399c5d349ee62fc81d4322771314922724102a65877a084d3ea378"
+    },
+    "tests/roadmap/fair-gate/mutations.py#lock-returns": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fair-gate/check.sh"
+      },
+      "block_sha256": "c15b2e58b4399c5d349ee62fc81d4322771314922724102a65877a084d3ea378"
+    },
     "tests/roadmap/fair-progress/mutations.py#authority-key-restored": {
       "killed_by": {
         "kind": "check",

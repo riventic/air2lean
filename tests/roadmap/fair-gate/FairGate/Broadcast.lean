@@ -200,33 +200,22 @@ def Newest (p : Ptr) (b o i : Nat) (e : BitVec 32) (ws : Array ThreadId) (m : Me
   ∃ x, Held p b o i x e ws m
 
 /-- **`broadcast`'s loop never ends** when its first read shows a waiter without a signal and each
-weak CAS takes option 1: for the code of every translation. With fuel left it stops at the weak
-CAS, from every memory. -/
-theorem loop_stops (K : IoCondCode Tgt O) (io : ι) {v : K.S} (hv : Packed.toBits v = e)
+weak CAS takes option 1: for the code of every translation. -/
+theorem loop_noRet (K : IoCondCode Tgt O) (io : ι) {v : K.S} (hv : Packed.toBits v = e)
     (hd : (Packed.ofBits? (α := K.S) e).run = some (.ok v)) (hg : gt false (K.wa v) (K.si v) = true) :
-    ∀ (n : Nat) (st : K.σb) (m : Mem), K.bprev st = v →
-      Stops (Newest p b o i e ws) { m with ticks := m.ticks + 1 }
-        (((loop (K.bbody p io) K.bagain).run st : ConcM Tgt _) (n + 1) m)
-  | n, st, m, hst => by
-    have rest : ∀ m, Newest p b o i e ws m → NoRet (Newest p b o i e ws)
-        (((loop (K.bbody p io) K.bagain).run (K.bsetPrev st v) : ConcM Tgt _) n m) := by
-      intro m h
-      cases n with
-      | zero =>
-        rw [loop.eq_1]
-        show NoRet _ (CoN.bind ((K.bbody p io).run _ 0 m) _)
-        rw [(body_run K io hg 0 m (K.bprev_set _ _)).1]
-        exact .out
-      | succ n =>
-        obtain ⟨x, h⟩ := h
-        exact (loop_stops K io hv hd hg n _ m (K.bprev_set _ _)).noRet ⟨x, h.tick _⟩
+    ∀ (n : Nat) (st : K.σb) (m : Mem), K.bprev st = v → Newest p b o i e ws m →
+      NoRet (Newest p b o i e ws) (((loop (K.bbody p io) K.bagain).run st : ConcM Tgt _) n m)
+  | 0, st, m, hst, _ => by
     rw [loop.eq_1]
-    show Stops _ _ (CoN.bind ((K.bbody p io).run st (n + 1) m) _)
+    show NoRet _ (CoN.bind ((K.bbody p io).run st 0 m) _)
+    rw [(body_run K io hg 0 m hst).1]
+    exact .out
+  | n + 1, st, m, hst, ⟨x, h⟩ => by
+    rw [loop.eq_1]
+    show NoRet _ (CoN.bind ((K.bbody p io).run st (n + 1) m) _)
     obtain ⟨-, k, hk, hc⟩ := body_run K io hg n m hst
     rw [hk]
-    refine ⟨rfl, fun m' h' => ?_⟩
-    obtain ⟨x, h'⟩ := h'
-    show NoRet _ (CoN.bind (k (one (weakCasCount 32 .release .relaxed 4 p (Packed.toBits v) m')) m') _)
+    refine .pick ⟨x, h.tick _⟩ fun m' ⟨x, h'⟩ => ?_
     have hc := hc (one (weakCasCount 32 .release .relaxed 4 p (Packed.toBits v) m')) m'
     split at hc
     · rw [hc]; exact .out
@@ -238,7 +227,7 @@ theorem loop_stops (K : IoCondCode Tgt O) (io : ι) {v : K.S} (hv : Packed.toBit
       show NoRet _ ((if K.bagain K.brep = true then loop (K.bbody p io) K.bagain else pure K.brep).run
         (K.bsetPrev st v) n m'')
       rw [K.bagain_rep, ite_eq_left rfl]
-      exact rest m'' ⟨x, h''⟩
+      exact loop_noRet K io hv hd hg n _ m'' (K.bprev_set _ _) ⟨x, h''⟩
     · rename_i hr
       obtain ⟨hw, -⟩ := cas_held hv hd h' rfl hr
       cases hw

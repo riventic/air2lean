@@ -15,9 +15,9 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-fair-gate.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixtures.py build FairGate
 python3 -B scripts/fixtures.py audit --library FairGate \
-  --declaration Zig.FairGate.Reaches.weakFair --declaration Zig.FairGate.Reaches.not_returns \
-  --declaration Zig.FairGate.Ends.weakFair --declaration Zig.FairGate.loop_stops \
-  --declaration Zig.FairGate.gate_reaches --declaration Zig.FairGate.gatePair_not_returns \
+  --declaration Zig.FairGate.alone_weakFair --declaration Zig.FairGate.alone_not_returns \
+  --declaration Zig.FairGate.Ends.weakFair --declaration Zig.FairGate.loop_noRet \
+  --declaration Zig.FairGate.gate_alone --declaration Zig.FairGate.gatePair_not_returns \
   --declaration Zig.FairGate.noLock --declaration Zig.FairGate.stuck_not_returns \
   --declaration Zig.FairGate.one_ends --declaration Zig.FairGate.one_not_returns
 python3 -B "$dir/mutations.py" "$work"

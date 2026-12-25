@@ -5,9 +5,9 @@ import ZigLean.Conc.Total
 # A thread that runs alone and never returns
 
 `main` stops only at picks, whatever it reads, while every other thread sleeps at a futex or has
-ended (`Alone`). Then every oracle that takes option 1 from there on is weakly fair (`weakFair`):
+ended (`Alone`). Then every oracle that takes option 1 from there on is weakly fair (`alone_weakFair`):
 `main` is the only thread that is ready, and it is picked at every turn. No fuel gives a value
-(`never`). So no completion theorem under SCH-01 holds of such a program (`not_returns`).
+(`alone_never`). So no completion theorem under SCH-01 holds of such a program (`alone_not_returns`).
 `Ends.weakFair` is the other way to a weakly fair oracle: the run ends.
 -/
 
@@ -33,30 +33,6 @@ theorem NoRet.bind {J : Mem → Prop} {n : Nat} {x : CoN Tgt β n} (h : NoRet J 
   | out => exact .out
   | err e => exact .err e
   | pick hm _ ih => exact .pick hm ih
-
-/-- The run stops at a pick with memory `m₁`, and never gives a value from there. -/
-def Stops (J : Mem → Prop) {n : Nat} (m₁ : Mem) (x : CoN Tgt β n) : Prop :=
-  match x with
-  | .leaf _ => False
-  | .sync op m k => m = m₁ ∧ match op, k with
-    | .pick count, k => ∀ m, J m → NoRet J (k (one (count m)) m)
-    | _, _ => False
-
-theorem Stops.noRet {J : Mem → Prop} {n : Nat} {m₁ : Mem} {x : CoN Tgt β n} (h : Stops J m₁ x)
-    (hm : J m₁) : NoRet J x := by
-  cases x with
-  | leaf => exact h.elim
-  | sync op m k =>
-    obtain ⟨rfl, h⟩ := h
-    cases op <;> first | exact .pick hm h | exact h.elim
-
-theorem Stops.bind {J : Mem → Prop} {n : Nat} {m₁ : Mem} {x : CoN Tgt β n} (h : Stops J m₁ x)
-    (f : β → (k : Nat) → CoN Tgt γ k) : Stops J m₁ (x.bind f) := by
-  cases x with
-  | leaf => exact h.elim
-  | sync op m k =>
-    obtain ⟨rfl, h⟩ := h
-    cases op <;> first | exact ⟨rfl, fun m hm => (h m hm).bind f⟩ | exact h.elim
 
 /-- The threads other than `main` sleep at a futex (those of `ws` wait) or have ended. -/
 def asleep (ws : Array ThreadId) (kids : Array (TS Tgt Unit)) : Bool :=
@@ -178,20 +154,16 @@ theorem turnState_pred {F j : Nat} {s₂ : State Tgt α}
       exact ⟨f + 1, t, s₁, by rw [h1], hn⟩
     · cases h
 
-/-- What the run needs: for every fuel from `B` on, turn `j` starts in the loop. -/
-def Reaches (J : Mem → Prop) (ws : Array ThreadId) (N : Nat) (env : Env)
-    (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (main : ConcM Tgt α) (m0 : Mem) (j B : Nat) :
-    Prop :=
-  ∀ F, B ≤ F → ∃ s, turnState env dispatch o main m0 F j = some s ∧ Alone J ws N s
-
 section
 
 variable (hw : ∀ m, J m → m.waiters.map (·.1) = ws) (hc : ∀ m, J m → m.current = 0)
-  (ho : ∀ i, N ≤ i → o i = 1) {j B : Nat} (h : Reaches J ws N env dispatch o main m0 j B)
+  (ho : ∀ i, N ≤ i → o i = 1) {j B : Nat}
+  -- for every fuel from `B` on, turn `j` starts in the loop
+  (h : ∀ F, B ≤ F → ∃ s, turnState env dispatch o main m0 F j = some s ∧ Alone J ws N s)
 
 include hw hc ho h
 
-theorem Reaches.from {F : Nat} (hF : B ≤ F) : ∀ {i : Nat} {s : State Tgt α},
+theorem alone_from {F : Nat} (hF : B ≤ F) : ∀ {i : Nat} {s : State Tgt α},
     turnState env dispatch o main m0 F (j + i) = some s → Alone J ws N s
   | 0, s, hs => by
     obtain ⟨s', hs', ha⟩ := h F hF
@@ -199,25 +171,25 @@ theorem Reaches.from {F : Nat} (hF : B ≤ F) : ∀ {i : Nat} {s : State Tgt α}
     cases hs; exact ha
   | i + 1, s, hs => by
     obtain ⟨f, t, s₁, h1, hn⟩ := turnState_pred hs
-    rcases (Reaches.from hF h1).next (env := env) (dispatch := dispatch) hw hc ho f with
+    rcases (alone_from hF h1).next (env := env) (dispatch := dispatch) hw hc ho f with
       ⟨s', hn', ha⟩ | ⟨r, hn', -⟩
     · rw [hn'] at hn; cases hn; exact ha
     · rw [hn'] at hn; cases hn
 
 /-- **The oracle is weakly fair**: from turn `j` on only `main` is ready. -/
-theorem Reaches.weakFair : WeakFair env dispatch main m0 o := by
+theorem alone_weakFair : WeakFair env dispatch main m0 o := by
   intro t i
   refine ⟨j + (i + B), fun F hr => ?_⟩
   obtain ⟨s, hs, ht⟩ := hr (j + (i + B)) (by omega) (Nat.le_refl _)
   have hF := turnState_lt hs
-  have ha := (h.from hw hc ho (by omega) hs).ready hw
+  have ha := (alone_from hw hc ho h (by omega) hs).ready hw
   refine ⟨_, by omega, Nat.le_refl _, s, hs, ?_⟩
   rw [ha] at ht
   obtain rfl : t = 0 := by simpa using ht
   simp [State.pick, ha, Nat.mod_one]
 
 /-- **No fuel gives a value.** -/
-theorem Reaches.never (F : Nat) (hF : B ≤ F) (v : α × Mem) :
+theorem alone_never (F : Nat) (hF : B ≤ F) (v : α × Mem) :
     (run env dispatch F o main m0).run ≠ some (.ok v) := by
   obtain ⟨s, hs, ha⟩ := h F hF
   show (runTrace env dispatch F o main m0).1 ≠ _
@@ -235,12 +207,12 @@ theorem Reaches.never (F : Nat) (hF : B ≤ F) (v : α × Mem) :
     · cases hs
 
 /-- **No completion under SCH-01.** -/
-theorem Reaches.not_returns (Q : α → Mem → Prop) :
+theorem alone_not_returns (Q : α → Mem → Prop) :
     ¬ Zig.Conc.Total.EventuallyReturnsUnder (WeakFair env dispatch main m0) env dispatch main m0 Q := by
   intro hr
-  obtain ⟨b, hb⟩ := hr o (h.weakFair hw hc ho)
+  obtain ⟨b, hb⟩ := hr o (alone_weakFair hw hc ho h)
   obtain ⟨v, m', hv, -⟩ := hb (b + B) (Nat.le_add_right _ _)
-  exact h.never hw hc ho _ (Nat.le_add_left _ _) _ hv
+  exact alone_never hw hc ho h _ (Nat.le_add_left _ _) _ hv
 
 end
 
