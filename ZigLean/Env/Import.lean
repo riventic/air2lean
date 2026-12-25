@@ -119,7 +119,7 @@ theorem evidence {α : Type} (name : String) (args : α → List Nat)
       (fun a => importCall name (args a) (p a) (n a)) := by
   intro a before _
   dsimp only [importCall]
-  rw [memM_bind_apply]
+  rw [External.memM_bind_apply]
   rcases readBytes_cases (p a) (n a) before with h | ⟨bytes, m1, h, hbl, hh, delta, hd, he⟩
   · have h' : readBytes (p a) (n a) before = some (.error .illegal) := h
     rw [h']; exact ⟨by simp, .inl ⟨rfl, h⟩⟩

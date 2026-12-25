@@ -43,7 +43,30 @@ theorem logShort_spec (hl : Boxhub.LogResumes H.ops) {msg : List UInt8} {p : Ptr
     {n limit : BitVec 32} (hn : n.toNat = msg.length) (hle : n.toNat ≤ limit.toNat) :
     FTotalTriple (hostOwn H ⋆ up (bytesAt p A S K (received msg))) (logShort p n limit)
       (fun _ => hostOwn (logged H 1 msg) ⋆ up (bytesAt p A S K (received msg))) := by
+  fsym [hl.returns]
+
+/-- The message of the panic of `logShort`, a string literal. -/
+def tooLong : List UInt8 := "record too long".toUTF8.toList
+
+theorem logShort_long {msg : List UInt8} {p : Ptr} {n limit : BitVec 32}
+    (hlt : limit.toNat < n.toNat) :
+    FErrTriple (stopped H tooLong)
+      (hostOwn H ⋆ cbytesAt ⟨some 0, 0⟩ A (globals0[0]'(by decide)).1 ⋆
+        up (bytesAt p A S K (received msg)))
+      (logShort p n limit) (fun _ => ⟪False⟫) := by
   fsym
+
+theorem logRecord_spec (hl : Boxhub.LogResumes H.ops) (L : FLogic) (κ : StackPos) [L.Pushes κ]
+    {k : Nat} (hk : 64 ≤ k) {level : BitVec 32} {scope msg : List UInt8} {ps pm : Ptr}
+    {ns nm : BitVec 32} (hs : ns.toNat = scope.length) (hm : nm.toNat = msg.length)
+    {A' S' : Nat} {K' : BlockKind} :
+    L.T (hostOwn H ⋆ up (bytesAt ps A S K (received scope)) ⋆
+        up (bytesAt pm A' S' K' (received msg)) ⋆ room κ k)
+      (logRecord level ps ns pm nm)
+      (fun _ => hostOwn (logged H level (record scope msg)) ⋆
+        up (bytesAt ps A S K (received scope)) ⋆ up (bytesAt pm A' S' K' (received msg)) ⋆
+        room κ k) := by
+  fsym [hl.returns]
 
 end
 
