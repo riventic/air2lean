@@ -82,6 +82,24 @@ case "$#:${1:-}" in
 esac
 cd "$repo_root"
 
+# One differential run per checkout: the native side, the model side and the comparison meet in
+# tests/diff/out, so a second run at the same time would be compared with this one's results.
+# It waits. The kernel drops the lock when the holder ends, however it ends.
+if [ -z "$build_only" ] && [ "${AIR2LEAN_DIFF_LOCKED:-}" != "$repo_root" ]; then
+  mkdir -p tests/diff/out
+  export AIR2LEAN_DIFF_LOCKED=$repo_root
+  exec python3 -c '
+import fcntl, os, sys
+lock = os.open("tests/diff/out/.run.lock", os.O_RDWR | os.O_CREAT, 0o644)
+try:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    print("diff.sh: waiting for the other differential run in", os.getcwd(), file=sys.stderr, flush=True)
+    fcntl.flock(lock, fcntl.LOCK_EX)
+os.set_inheritable(lock, True)  # held until this process and its children end
+os.execvp(sys.argv[1], sys.argv[1:])' "$BASH" "$repo_root/scripts/diff.sh"
+fi
+
 # Invalidate old completed evidence before compiler/version/selection setup.
 export AIR2LEAN_DIFF_REPORT=${AIR2LEAN_DIFF_REPORT:-tests/diff/out/report.json}
 examples=""
