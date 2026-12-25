@@ -1090,5 +1090,66 @@
    "k": "other",
    "name": "anyopaque"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 17,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 13,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 13,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 15,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 15,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 18,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 16
+  },
+  {
+   "ty": 20,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 21,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 13,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 13,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 0
+  }
  ]
 }

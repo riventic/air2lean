@@ -145,5 +145,21 @@
    "k": "other",
    "name": "fn (c_short) callconv(builtin.CallingConvention{ .x86_64_win = builtin.CallingConvention.CommonOptions{ .incoming_stack_alignment = null } }) c_int"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 5,
+   "cc": "x86_64_win",
+   "c": false,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 3,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
+  }
  ]
 }

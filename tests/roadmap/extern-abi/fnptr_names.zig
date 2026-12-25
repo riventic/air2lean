@@ -45,8 +45,8 @@ fn read(p: *const Wrap(fn (u8) void)) callconv(.c) c_int {
     return p.x;
 }
 
-/// C functions of a pointer to a struct: converted. The struct's name holds a function type
-/// without a calling convention.
+/// C functions of a pointer to a struct: converted, as for every other struct behind a pointer (its
+/// fields are not looked at). The struct's name holds a function type without a calling convention.
 pub export fn wrapped(p: *const Wrap(fn (u8) void)) c_int {
     return names_wrapped(&read, p);
 }

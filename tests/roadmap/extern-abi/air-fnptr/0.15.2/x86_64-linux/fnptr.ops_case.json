@@ -358,6 +358,47 @@
   {
    "k": "other",
    "name": "fn (?*const i16) callconv(.c) i16"
+  },
+  {
+   "k": "optional",
+   "child": 7,
+   "abi_size": 8,
+   "abi_align": 8
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 5,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 7,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 0
+  },
+  {
+   "ty": 12,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 13,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 0
   }
  ]
 }
