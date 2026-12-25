@@ -19,7 +19,7 @@ name = "AllocArena"
 srcDir = "alloc-arena"
 globs = ["AllocArena.+", "ArenaObstruction", "ArenaSpec", "ArenaSpec.+", "ArenaSpecFixed", "ArenaSpecFixed.+",
          "ArenaSpecMacos", "ArenaSpecMacos.+",
-         "HeaderMixCX", "HeaderTagCX"]
+         "HeaderMixCX", "HeaderTagCX", "Session.+"]
 
 [[lean_lib]]
 name = "AllocFba"
