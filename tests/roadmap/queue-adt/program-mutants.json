@@ -1,0 +1,26 @@
+[
+ {
+  "name": "queue-gen-pop-no-move",
+  "inv": "tests/roadmap/queue-adt/QueueAdt/Inv.lean",
+  "item": "Shift_pop.loop22",
+  "def": "Shift_pop.loop22",
+  "old": "          let _i54 ← Zig.store (α := BitVec 16) 2 i42 i53\n",
+  "new": "",
+  "proof": "tests/roadmap/queue-adt/QueueAdt/Shift.lean",
+  "in": [
+   "pop_spec"
+  ]
+ },
+ {
+  "name": "queue-gen-pop-skips-a-cell",
+  "inv": "tests/roadmap/queue-adt/QueueAdt/Inv.lean",
+  "item": "Shift_pop.loop22",
+  "def": "Shift_pop.loop22",
+  "old": "let i56 ← Zig.add false i55 (1 : BitVec 64)",
+  "new": "let i56 ← Zig.add false i55 (2 : BitVec 64)",
+  "proof": "tests/roadmap/queue-adt/QueueAdt/Shift.lean",
+  "in": [
+   "pop_spec"
+  ]
+ }
+]

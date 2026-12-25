@@ -1,0 +1,65 @@
+[
+ {
+  "name": "fba-gen-alloc-end-index-kept",
+  "inv": "tests/roadmap/alloc-fba/AllocFba/Inv.lean",
+  "item": "heap_FixedBufferAllocator",
+  "def": "heap_FixedBufferAllocator_alloc",
+  "old": "          let _i42 ← Zig.store (α := BitVec 64) 8 i41 i30\n",
+  "new": "",
+  "none": "TODO"
+ },
+ {
+  "name": "fba-gen-alloc-end-unchecked",
+  "inv": "tests/roadmap/alloc-fba/AllocFba/Inv.lean",
+  "item": "heap_FixedBufferAllocator",
+  "def": "heap_FixedBufferAllocator_alloc",
+  "old": "let i35 ← pure (i30)",
+  "new": "let i35 ← pure (i29)",
+  "none": "TODO"
+ },
+ {
+  "name": "fba-gen-resize-failure-moves-end-index",
+  "inv": "tests/roadmap/alloc-fba/AllocFba/Inv.lean",
+  "item": "heap_FixedBufferAllocator",
+  "def": "heap_FixedBufferAllocator_resize",
+  "old": "            if i55 then (do\n              pure (.ret false))",
+  "new": "            if i55 then (do\n              let _ ← Zig.store (α := BitVec 64) 8 i47 i49\n              pure (.ret false))",
+  "none": "TODO"
+ },
+ {
+  "name": "fba-gen-resize-grow-keeps-end-index",
+  "inv": "tests/roadmap/alloc-fba/AllocFba/Inv.lean",
+  "item": "heap_FixedBufferAllocator",
+  "def": "heap_FixedBufferAllocator_resize",
+  "old": "            let _i62 ← Zig.store (α := BitVec 64) 8 i59 i61\n",
+  "new": "",
+  "none": "TODO"
+ },
+ {
+  "name": "fba-gen-remap-failure-returns-pointer",
+  "inv": "tests/roadmap/alloc-fba/AllocFba/Inv.lean",
+  "item": "heap_FixedBufferAllocator",
+  "def": "heap_FixedBufferAllocator_remap",
+  "old": "pure (.br8 none)",
+  "new": "pure (.br8 (some ((← get).local5).ptr))",
+  "none": "TODO"
+ },
+ {
+  "name": "fba-gen-free-of-any-grant-rewinds",
+  "inv": "tests/roadmap/alloc-fba/AllocFba/Inv.lean",
+  "item": "heap_FixedBufferAllocator",
+  "def": "heap_FixedBufferAllocator_free",
+  "old": "if i16 then (do",
+  "new": "if true then (do",
+  "none": "TODO"
+ },
+ {
+  "name": "fba-gen-reset-past-the-start",
+  "inv": "tests/roadmap/alloc-fba/AllocFba/Inv.lean",
+  "item": "heap_FixedBufferAllocator",
+  "def": "heap_FixedBufferAllocator_reset",
+  "old": "8 i1 (0 : BitVec 64)",
+  "new": "8 i1 (1 : BitVec 64)",
+  "none": "TODO"
+ }
+]

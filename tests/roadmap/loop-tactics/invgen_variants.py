@@ -4,6 +4,7 @@ program needs a regeneration of its invariants and no hand edit.
 
     python3 -B tests/roadmap/loop-tactics/invgen_variants.py CLIENT [VARIANT...]
     python3 -B tests/roadmap/loop-tactics/invgen_variants.py --all
+    python3 -B tests/roadmap/loop-tactics/invgen_variants.py --same-but SOURCE VARIANT DECLARATION
 
 A client (`CLIENTS`) is a program with generated loop invariants and the hand-written files that
 are proved over them: specifications and proofs, which exist once. Each of its variants
@@ -28,7 +29,8 @@ variant (default: all of the client):
   the control's `in`.
 
 A variant with a source of its own (`source`: permuted struct fields) must differ from the
-client's source only in the declaration it names.
+client's source only in the field order of the declaration it names (a regular expression);
+`--same-but` checks that for a fixture that builds its variant itself.
 
 Needs a built translator (lake build air2lean); builds the generator and the library modules it
 needs itself; no Zig compiler. Lean runs unguarded: run it under scripts/build-guard.py.
@@ -65,7 +67,8 @@ CLIENTS = {
     'offer': {'root': f'{LOOPS}/offer', 'files': [f'{LOOPS}/offer/Proof.lean'],
               'mutants': f'{LOOPS}/offer/mutants.json'},
     'keep': {'root': f'{LOOPS}/keep', 'files': [f'{LOOPS}/keep/Proof.lean'],
-             'mutants': f'{LOOPS}/keep/mutants.json'},
+             'mutants': f'{LOOPS}/keep/mutants.json',
+             'source': (f'{LOOPS}/keep/keep.zig', r'const Node = struct \{[^}]*\};\n')},
     'lists': {'root': '.', 'mutants': f'{LOOPS}/lists/mutants.json',
               'files': ['Proofs/Lists/Linked.lean', 'Proofs/Lists/Alloc.lean', 'Proofs/Lists/Bounded.lean',
                         f'{LOOPS}/Queue.lean'],
@@ -75,20 +78,22 @@ CLIENTS = {
 
 
 def same_but(source, variant, declaration):
-    """Why the variant's source is not `source` with only the declaration matched by
-    `declaration` changed (to one with the same fields), or None."""
+    """Why the variant's source is not `source` with only the fields of the declarations matched by
+    `declaration` in another order, or None."""
     texts = [(ROOT / p).read_text() for p in (source, variant)]
-    found = [re.search(declaration, t, re.S) for t in texts]
-    if not all(found):
-        return f'{variant}: no declaration {declaration!r} in it or in {source}'
-    rest = [t[:m.start()] + t[m.end():] for t, m in zip(texts, found)]
+    found = [re.findall(declaration, t, re.S) for t in texts]
+    if not found[0] or len(found[0]) != len(found[1]):
+        return f'{variant}: {len(found[1])} declarations {declaration!r}, {len(found[0])} in {source}'
+    rest = [re.sub(declaration, '', t, flags=re.S) for t in texts]
     if rest[0] != rest[1]:
-        return f'{variant} differs from {source} outside the declaration {declaration!r}'
-    if found[0].group(0) == found[1].group(0):
-        return f'{variant} is {source}: its declaration {declaration!r} is not changed'
-    fields = [sorted(line.strip() for line in m.group(0).splitlines()[1:-1]) for m in found]
-    if fields[0] != fields[1]:
-        return f'{variant}: the fields of the declaration are not those of {source}'
+        return f'{variant} differs from {source} outside the declarations {declaration!r}'
+    for old, new in zip(*found):
+        if old == new:
+            return f'{variant} is {source}: its declaration {old!r} is not changed'
+        fields = [sorted(re.split(r'[,\n]\s*', re.search(r'\{\s*(.*?)\s*(?:\}|$)', d, re.S).group(1)))
+                  for d in (old, new)]
+        if fields[0] != fields[1]:
+            return f'{variant}: the fields of a declaration are not those of {source}'
     return None
 
 
@@ -215,6 +220,10 @@ def main(argv):
             sys.exit('invgen_variants.py CLIENTS must cover scripts/invgen.py VARIANTS')
         for name in CLIENTS:
             check_client(name, [])
+    elif len(argv) == 4 and argv[0] == '--same-but':
+        error = same_but(*argv[1:])
+        if error:
+            sys.exit(error)
     elif argv and argv[0] in CLIENTS:
         check_client(argv[0], argv[1:])
     else:
