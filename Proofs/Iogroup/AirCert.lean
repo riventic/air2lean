@@ -12,13 +12,13 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `Io.Mutex.lock`: a concurrent function (`Zig.ConcM`)
-* `Io.Mutex.lockUncancelable`: a concurrent function (`Zig.ConcM`)
-* `Io.Mutex.tryLock`: a concurrent function (`Zig.ConcM`)
-* `Io.Mutex.unlock`: a concurrent function (`Zig.ConcM`)
-* `iogroup.add`: a concurrent function (`Zig.ConcM`)
-* `iogroup.groupConcurrent`: a concurrent function (`Zig.ConcM`)
-* `iogroup.groupCounter`: a concurrent function (`Zig.ConcM`)
+* `Io.Mutex.lock`: calls `Io.futexWait__anon_3b6f741ff2d1`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)
+* `Io.Mutex.lockUncancelable`: calls `Io.futexWaitUncancelable__anon_66142888cd0b`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)
+* `Io.Mutex.tryLock`: inst 4: an atomic op on a type outside the fragment
+* `Io.Mutex.unlock`: calls `Io.futexWake__anon_abb0e28be9a9`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)
+* `iogroup.add`: inst 3: a load of a type outside the fragment
+* `iogroup.groupConcurrent`: calls `Io.Group.concurrent__anon_b9fb58a31be9`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)
+* `iogroup.groupCounter`: calls `Io.Group.async__anon_505b5abe572d`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).

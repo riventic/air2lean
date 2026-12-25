@@ -19,14 +19,15 @@ The relation that holds for them is stated here once: `x ≼ y` when, on every f
 A run before the rewrite that is free of illegal behaviour and is not stuck is the run after
 it. It is the usual refinement of undefined behaviour; `⊑` and `=` both imply it.
 
-The module has the relation at the three levels of `Sem` (`UbR` for `Zig.Result`, `UbM` for
-`Zig.MemM`, `Ub` for `Sem.SM`) and the rules a body simulation needs: reflexivity,
-transitivity, `bind`, `if`, the lifts, a step that is stuck or illegal (`UbM.absorb`), a silent
-step that the rewrite drops (`Silent`, `Ub.silent`), and the loop rule (`Ub.loop`), which is not
-an instance of the monotonicity of `Zig.loop` because `.illegal` is not the bottom of the order.
+The module has the relation at the three levels of `Sem` (`UbR` for `Zig.Result`, `UbM` for the
+body monad, `Zig.MemM` or `Zig.ConcM`, and `Ub` for a body with its frame) and the rules a body
+simulation needs: reflexivity, transitivity, `bind`, `if`, the lifts, a step that is stuck or illegal
+(`UbM.absorb`), a silent step that the rewrite drops (`Silent`, `Ub.silent`), and the loop rule
+(`Ub.loop`), which is not an instance of the monotonicity of `Zig.loop` because `.illegal` is not the
+bottom of the order.
 
 A rewrite's theorem is in one of three relations: `=`, `⊑` or `≼`. `Rel` names them, and `RlM`
-and `Rl` are the relation at `Zig.MemM` and `Sem.SM` with the rules that all three share, so
+and `Rl` are the relation at the body monad and at a body with the rules that all three share, so
 that a simulation over the body structure is proved once for the three (`Drop`, `Walk`).
 
 These are statements about `Sem`, not program judgments or premises. A rewrite bound only up to
@@ -45,11 +46,131 @@ def UbOut {α : Type} (r r' : Option (Except Zig.Error α)) : Prop :=
 /-- `x ≼ y` for results. -/
 def UbR {α : Type} (x y : Result α) : Prop := UbOut x.run y.run
 
-/-- `x ≼ y` for computations over the memory: on every memory. -/
-def UbM {α : Type} (x y : MemM α) : Prop := ∀ m, UbR (x.run m) (y.run m)
+section Relation
+variable {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, CCPO (M α)] [MonoBind M]
+  [MonadExceptOf Zig.Error M] [BodyMonad M Tgt]
 
-/-- `x ≼ y` for bodies: on every frame and memory. -/
-def Ub {α : Type} (x y : SM α) : Prop := ∀ fr, UbM (x.run fr) (y.run fr)
+/-- `x` with illegal behaviour taken as `Sem.stuck`, the bottom of the order. In `Zig.ConcM` this
+holds at every leaf of the tree; its sync ops stay. -/
+def noIllegal {α : Type} (x : M α) : M α :=
+  tryCatchThe Zig.Error x fun e => BodyMonad.mem (StateT.lift (if e = .illegal then stuck else throw e))
+
+/-- `x ≼ y` for the runs of a body monad: wherever `x` is neither stuck nor illegal, `y` does the
+same. In `Zig.MemM` this is `UbR` on every memory (`ubM_memM`); in `Zig.ConcM` the two trees also stop
+at the same sync ops with the same memories, for every answer and every memory in between. -/
+def UbM {α : Type} (x y : M α) : Prop := noIllegal x ⊑ y
+
+/-- `x ≼ y` for bodies: on every frame. -/
+def Ub {α : Type} (x y : StateT Frame M α) : Prop := ∀ fr, UbM (x.run fr) (y.run fr)
+
+end Relation
+
+/-- What the theorems about rewrites need of a body monad (`Sem.BodyMonad`): `mem` is a monad map
+that keeps the order, `Sem.stuck` and a panic end a run, a sync step has results that can be mapped,
+and `noIllegal` commutes with sequencing and suprema. `Zig.MemM` has it below, `Zig.ConcM` in
+`Air2Lean/SemTree.lean`. -/
+class LawfulBody (M : Type → Type) {Tgt : outParam Type} [Monad M] [∀ α, CCPO (M α)] [MonoBind M]
+    [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] : Prop where
+  mem_pure {α : Type} (a : α) : BodyMonad.mem (pure a : MemM α) = (pure a : M α)
+  mem_bind {α β : Type} (x : MemM α) (k : α → MemM β) :
+    (BodyMonad.mem (x >>= k) : M β) = BodyMonad.mem x >>= fun a => BodyMonad.mem (k a)
+  mem_mono {α : Type} {x y : MemM α} (h : x ⊑ y) : (BodyMonad.mem x : M α) ⊑ BodyMonad.mem y
+  stuck_le {α : Type} (x : M α) : BodyMonad.mem (StateT.lift stuck) ⊑ x
+  stuck_bind {α β : Type} (k : α → M β) :
+    BodyMonad.mem (StateT.lift stuck) >>= k = BodyMonad.mem (StateT.lift stuck)
+  throw_bind {α β : Type} (e : Zig.Error) (k : α → M β) :
+    BodyMonad.mem (StateT.lift (throw e)) >>= k = BodyMonad.mem (StateT.lift (throw e))
+  conc_map {α β : Type} (f : α → β) (x : ConcM Tgt α) :
+    (BodyMonad.conc (f <$> x) : M β) = f <$> BodyMonad.conc x
+  noIllegal_le {α : Type} (x : M α) : noIllegal x ⊑ x
+  noIllegal_mono {α : Type} {x y : M α} (h : x ⊑ y) : noIllegal x ⊑ noIllegal y
+  noIllegal_idem {α : Type} (x : M α) : noIllegal (noIllegal x) = noIllegal x
+  noIllegal_bind {α β : Type} (x : M α) (k : α → M β) :
+    noIllegal (x >>= k) = noIllegal x >>= fun a => noIllegal (k a)
+  noIllegal_mem {α : Type} (x : MemM α) : noIllegal (BodyMonad.mem x : M α) = BodyMonad.mem (noIllegal x)
+  noIllegal_adm {α : Type} (y : M α) : admissible fun x : M α => noIllegal x ⊑ y
+
+theorem run_noIllegal {α : Type} (x : MemM α) (m : Zig.Mem) :
+    ((noIllegal x).run m).run = match (x.run m).run with
+      | some (.error .illegal) => none
+      | r => r := by
+  show (ExceptT.tryCatch (x.run m) _).run = _
+  unfold ExceptT.tryCatch
+  rcases hx : (x.run m).run with _ | e | a <;> simp_all only [ExceptT.run, ExceptT.mk]
+  · rfl
+  · by_cases he : e = .illegal
+    · subst he; rfl
+    · cases e <;> first | exact absurd rfl he | rfl
+  · rfl
+
+/-- In `Zig.MemM` the relation is `UbR` on every memory. -/
+theorem ubM_memM {α : Type} {x y : MemM α} : UbM x y ↔ ∀ m, UbR (x.run m) (y.run m) := by
+  have key : ∀ m, FlatOrder.rel (b := (none : Option (Except Zig.Error (α × Zig.Mem))))
+      ((noIllegal x).run m).run (y.run m).run ↔ UbR (x.run m) (y.run m) := by
+    intro m
+    rw [run_noIllegal]
+    unfold UbR UbOut
+    constructor
+    · intro h
+      split at h
+      · next hx => exact .inr (.inl hx)
+      · generalize (x.run m).run = r at h
+        cases h
+        · exact .inl rfl
+        · exact .inr (.inr rfl)
+    · rintro (h | h | h)
+      · rw [h]; exact .bot
+      · rw [h]; exact .bot
+      · rw [h]
+        split
+        · exact .bot
+        · exact .refl
+  exact ⟨fun h m => (key m).mp (h m), fun h m => (key m).mpr (h m)⟩
+
+instance : LawfulBody MemM where
+  mem_pure _ := rfl
+  mem_bind _ _ := rfl
+  mem_mono h := h
+  stuck_le _ _ := FlatOrder.rel.bot
+  stuck_bind _ := rfl
+  throw_bind _ _ := rfl
+  conc_map _ _ := rfl
+  noIllegal_le x m := by
+    show FlatOrder.rel (b := none) ((noIllegal x).run m).run (x.run m).run
+    rw [run_noIllegal]
+    split
+    · exact .bot
+    · exact .refl
+  noIllegal_mono {α x y} h m := by
+    show FlatOrder.rel (b := none) ((noIllegal x).run m).run ((noIllegal y).run m).run
+    have h : FlatOrder.rel (b := none) (x.run m).run (y.run m).run := h m
+    rw [run_noIllegal, run_noIllegal]
+    generalize (x.run m).run = r at h
+    cases h
+    · exact .bot
+    · exact .refl
+  noIllegal_idem x := by
+    apply StateT.ext; intro m; apply ExceptT.ext
+    rw [run_noIllegal, run_noIllegal]
+    rcases (x.run m).run with _ | e | a
+    · rfl
+    · cases e <;> rfl
+    · rfl
+  noIllegal_bind x k := by
+    apply StateT.ext; intro m; apply ExceptT.ext
+    rw [run_noIllegal, StateT.run_bind, StateT.run_bind, ExceptT.run_bind, ExceptT.run_bind, run_noIllegal]
+    rcases (x.run m).run with _ | e | a
+    · rfl
+    · cases e <;> rfl
+    · exact (run_noIllegal (k a.1) a.2).symm
+  noIllegal_mem _ := rfl
+  noIllegal_adm {α} y := by
+    have e : (fun x : MemM α => noIllegal x ⊑ y) = fun x => ∀ m, UbR (x m) (y.run m) :=
+      funext fun x => propext ubM_memM
+    rw [e]
+    refine admissible_pi_apply (fun m (r : Result (α × Zig.Mem)) => UbR r (y.run m)) fun m => ?_
+    apply admissible_flatOrder (b := (none : Option (Except Zig.Error (α × Zig.Mem))))
+    exact .inl rfl
 
 /-! ## Results that never panic -/
 
@@ -64,17 +185,6 @@ theorem stuck_bind {α β : Type} (k : α → Result β) : (stuck : Result α) >
 
 theorem lift_pure_bind {α β : Type} (a : α) (K : α → MemM β) :
     (StateT.lift (pure a : Result α) : MemM α) >>= K = K a := rfl
-
-theorem liftMem_bind {α β : Type} (x : MemM α) (k : α → MemM β) :
-    liftMem (x >>= k) = liftMem x >>= fun a => liftMem (k a) := by
-  apply StateT.ext; intro fr
-  simp only [liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
-
-theorem liftMem_pure {α : Type} (a : α) : liftMem (pure a : MemM α) = pure a := by
-  apply StateT.ext; intro fr
-  simp only [liftMem, StateT.run_lift, StateT.run_pure, pure_bind]
-
-theorem liftR_pure_bind {α β : Type} (a : α) (K : α → SM β) : liftR (pure a : Result α) >>= K = K a := rfl
 
 /-- A result is stuck, a panic, or a value. -/
 theorem result_trichotomy {α : Type} (x : Result α) :
@@ -206,44 +316,131 @@ theorem bind_pair {α β γ : Type} {e : Result α} {l : α → Result β} {p : 
 
 end UbR
 
+-- Every rule below is stated under the whole interface of a body monad, whether it uses each part or
+-- not, so that a client needs one list of instances.
+set_option linter.unusedSectionVars false
+
+section Rules
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
+  [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+
+/-! ### A run from one memory
+
+`startAt m x` is `x` run from the memory `m`. A run is what it is from every memory (`ext_startAt`),
+and a memory step at the head of one is its outcome there (`startAt_mem`), so an argument about one
+memory holds in every body monad. -/
+
+/-- `x` from the memory `m`. -/
+def startAt (m : Zig.Mem) {α : Type} (x : M α) : M α := BodyMonad.mem (set m : MemM PUnit) >>= fun _ => x
+
+/-- The rest `k` of a run after the outcome `r` of a memory step. -/
+def after {α β : Type} (k : α → M β) : Option (Except Zig.Error (α × Zig.Mem)) → M β
+  | none => BodyMonad.mem (StateT.lift stuck)
+  | some (.error e) => BodyMonad.mem (StateT.lift (throw e))
+  | some (.ok (a, m)) => startAt m (k a)
+
+theorem startAt_mem {α β : Type} (m : Zig.Mem) (x : MemM α) (k : α → M β) :
+    startAt m (BodyMonad.mem x >>= k) = after k (x.run m).run := by
+  unfold startAt
+  rw [← bind_assoc, ← LawfulBody.mem_bind]
+  have h : ((set m : MemM PUnit) >>= fun _ => x) = (match (x.run m).run with
+      | none => StateT.lift stuck
+      | some (.error e) => StateT.lift (throw e)
+      | some (.ok (a, m')) => (set m' : MemM PUnit) >>= fun _ => pure a : MemM α) := by
+    apply StateT.ext; intro m₀; apply ExceptT.ext
+    show (x.run m).run = _
+    rcases (x.run m).run with _ | e | a <;> rfl
+  rw [h]
+  rcases (x.run m).run with _ | e | ⟨a, m'⟩
+  · exact LawfulBody.stuck_bind _
+  · exact LawfulBody.throw_bind _ _
+  · show BodyMonad.mem ((set m' : MemM PUnit) >>= fun _ => pure a) >>= k = startAt m' (k a)
+    rw [LawfulBody.mem_bind, bind_assoc]
+    exact bind_congr fun _ => by rw [LawfulBody.mem_pure, pure_bind]
+
+/-- A run starts from the memory that it finds. -/
+theorem eq_startAt {α : Type} (x : M α) :
+    x = BodyMonad.mem (get : MemM Zig.Mem) >>= fun m => startAt m x := by
+  unfold startAt
+  rw [← bind_assoc, ← LawfulBody.mem_bind]
+  rw [show ((get : MemM Zig.Mem) >>= fun m => (set m : MemM PUnit)) = pure ⟨⟩ from rfl,
+    LawfulBody.mem_pure, pure_bind]
+
+/-- Two runs that agree from every memory are equal. -/
+theorem ext_startAt {α : Type} {x y : M α} (h : ∀ m, startAt m x = startAt m y) : x = y := by
+  rw [eq_startAt x, eq_startAt y]
+  exact bind_congr h
+
+theorem le_startAt {α : Type} {x y : M α} (h : ∀ m, startAt m x ⊑ startAt m y) : x ⊑ y := by
+  rw [eq_startAt x, eq_startAt y]
+  exact MonoBind.bind_mono_right h
+
 namespace UbM
 
-theorem refl {α : Type} (x : MemM α) : UbM x x := fun _ => UbR.refl _
+theorem refl {α : Type} (x : M α) : UbM x x := LawfulBody.noIllegal_le x
 
-theorem trans {α : Type} {x y z : MemM α} (h₁ : UbM x y) (h₂ : UbM y z) : UbM x z :=
-  fun m => UbR.trans (h₁ m) (h₂ m)
+theorem trans {α : Type} {x y z : M α} (h₁ : UbM x y) (h₂ : UbM y z) : UbM x z := by
+  have h := LawfulBody.noIllegal_mono h₁
+  rw [LawfulBody.noIllegal_idem] at h
+  exact PartialOrder.rel_trans h h₂
 
-theorem of_le {α : Type} {x y : MemM α} (h : x ⊑ y) : UbM x y := fun m => UbR.of_le (h m)
+theorem of_le {α : Type} {x y : M α} (h : x ⊑ y) : UbM x y :=
+  PartialOrder.rel_trans (LawfulBody.noIllegal_le x) h
 
-theorem bind {α β : Type} {x y : MemM α} {k₁ k₂ : α → MemM β} (hx : UbM x y)
+theorem bind {α β : Type} {x y : M α} {k₁ k₂ : α → M β} (hx : UbM x y)
     (hk : ∀ a, UbM (k₁ a) (k₂ a)) : UbM (x >>= k₁) (y >>= k₂) := by
-  intro m
-  rw [StateT.run_bind, StateT.run_bind]
-  exact UbR.bind (hx m) fun am => hk am.1 am.2
+  unfold UbM
+  rw [LawfulBody.noIllegal_bind]
+  exact PartialOrder.rel_trans (MonoBind.bind_mono_left hx) (MonoBind.bind_mono_right hk)
 
-theorem bind_right {α β : Type} {x : MemM α} {k₁ k₂ : α → MemM β} (hk : ∀ a, UbM (k₁ a) (k₂ a)) :
+theorem bind_right {α β : Type} {x : M α} {k₁ k₂ : α → M β} (hk : ∀ a, UbM (k₁ a) (k₂ a)) :
     UbM (x >>= k₁) (x >>= k₂) :=
   bind (refl x) hk
 
+/-- Related memory steps are related in every body monad. -/
+theorem mem {α : Type} {x y : MemM α} (h : UbM x y) : UbM (BodyMonad.mem x : M α) (BodyMonad.mem y) := by
+  unfold UbM
+  rw [LawfulBody.noIllegal_mem]
+  exact LawfulBody.mem_mono h
+
 theorem lift {α : Type} {x y : Result α} (h : UbR x y) :
     UbM (StateT.lift x : MemM α) (StateT.lift y) := by
+  rw [ubM_memM]
   intro m
   rw [StateT.run_lift, StateT.run_lift]
   exact UbR.bind h fun _ => UbR.refl _
 
+theorem stuck {α : Type} (y : M α) : UbM (BodyMonad.mem (StateT.lift Sem.stuck)) y :=
+  of_le (LawfulBody.stuck_le y)
+
+theorem illegal {α : Type} (y : M α) : UbM (BodyMonad.mem (StateT.lift (throw .illegal))) y := by
+  unfold UbM
+  rw [LawfulBody.noIllegal_mem, show noIllegal (StateT.lift (throw .illegal) : MemM α) =
+    StateT.lift Sem.stuck from rfl]
+  exact LawfulBody.stuck_le y
+
+/-- Runs that are related from every memory are related. -/
+theorem ext_startAt {α : Type} {x y : M α} (h : ∀ m, UbM (startAt m x) (startAt m y)) : UbM x y := by
+  rw [eq_startAt x, eq_startAt y]
+  exact bind_right h
+
+theorem startAt {α : Type} {x y : M α} (h : UbM x y) (m : Zig.Mem) : UbM (Sem.startAt m x) (Sem.startAt m y) :=
+  bind_right fun _ => h
+
 /-- A step that is stuck or illegal on every memory is below every computation, whatever
 follows it: the instruction that a rewrite drops or moves. -/
 theorem absorb {α β : Type} {x : MemM α}
-    (hx : ∀ m, (x.run m).run = none ∨ (x.run m).run = some (.error .illegal)) (k : α → MemM β)
-    (y : MemM β) : UbM (x >>= k) y := by
-  intro m
-  show UbOut ((x >>= k).run m).run (y.run m).run
-  rw [StateT.run_bind, ExceptT.run_bind]
-  rcases hx m with h | h
-  · left; rw [h]; rfl
-  · right; left; rw [h]; rfl
+    (hx : ∀ m, (x.run m).run = none ∨ (x.run m).run = some (.error .illegal)) (k : α → M β)
+    (y : M β) : UbM (BodyMonad.mem x >>= k) y := by
+  refine ext_startAt fun m => ?_
+  rw [startAt_mem]
+  rcases hx m with h | h <;> rw [h]
+  · exact stuck _
+  · exact illegal _
 
 end UbM
+
+end Rules
 
 /-- A step whose only behaviour is illegal behaviour: on every memory it is stuck, illegal, or a
 value with the memory unchanged. Forming a pointer is one (`Zig.ptrProject`,
@@ -279,110 +476,151 @@ theorem bind {α β : Type} {x : MemM α} {k : α → MemM β} (hx : Silent x) (
 
 end Silent
 
+section BodyRules
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
+  [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+
+/-- A memory step in a body, on one frame. -/
+theorem liftMem_bind_run {α β : Type} (x : MemM α) (k : α → StateT Frame M β) (fr : Frame) :
+    (liftMem x >>= k).run fr = BodyMonad.mem x >>= fun a => (k a).run fr := by
+  simp only [liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+
+theorem liftMem_bind {α β : Type} (x : MemM α) (k : α → MemM β) :
+    (liftMem (x >>= k) : StateT Frame M β) = liftMem x >>= fun a => liftMem (k a) := by
+  apply StateT.ext; intro fr
+  rw [liftMem_bind_run]
+  simp only [liftMem, StateT.run_lift, LawfulBody.mem_bind, bind_assoc]
+
+theorem liftMem_pure {α : Type} (a : α) : (liftMem (pure a : MemM α) : StateT Frame M α) = pure a := by
+  apply StateT.ext; intro fr
+  simp only [liftMem, StateT.run_lift, LawfulBody.mem_pure, StateT.run_pure, pure_bind]
+
+theorem liftR_pure_bind {α β : Type} (a : α) (K : α → StateT Frame M β) :
+    liftR (pure a : Result α) >>= K = K a := by
+  show liftMem (pure a) >>= K = K a
+  rw [liftMem_pure, pure_bind]
+
+/-- A result that is stuck, or that panics, ends the body. -/
+theorem liftR_stuck_bind {α β : Type} (K : α → StateT Frame M β) :
+    liftR (stuck : Result α) >>= K = liftR stuck := by
+  apply StateT.ext; intro fr
+  rw [liftR, liftMem_bind_run, LawfulBody.stuck_bind]
+  simp only [liftR, liftMem, StateT.run_lift, LawfulBody.stuck_bind]
+
+theorem liftR_throw_bind {α β : Type} (e : Zig.Error) (K : α → StateT Frame M β) :
+    liftR (throw e : Result α) >>= K = liftR (throw e) := by
+  apply StateT.ext; intro fr
+  rw [liftR, liftMem_bind_run, LawfulBody.throw_bind]
+  simp only [liftR, liftMem, StateT.run_lift, LawfulBody.throw_bind]
+
 namespace UbM
 
 /-- A silent step before, and none after: if every continuation of the step is below `y`, the
 step and its continuation are. The rule of a rewrite that drops an instruction nobody reads. -/
-theorem silent {α β : Type} {x : MemM α} (hx : Silent x) {k : α → MemM β} {y : MemM β}
-    (hk : ∀ a, UbM (k a) y) : UbM (x >>= k) y := by
-  intro m
-  show UbOut ((x >>= k).run m).run (y.run m).run
-  rw [StateT.run_bind, ExceptT.run_bind]
-  rcases hx m with h | h | ⟨a, h⟩
-  · left; rw [h]; rfl
-  · right; left; rw [h]; rfl
-  · rw [h]; exact hk a m
+theorem silent {α β : Type} {x : MemM α} (hx : Silent x) {k : α → M β} {y : M β}
+    (hk : ∀ a, UbM (k a) y) : UbM (BodyMonad.mem x >>= k) y := by
+  refine ext_startAt fun m => ?_
+  rw [startAt_mem]
+  rcases hx m with h | h | ⟨a, h⟩ <;> rw [h]
+  · exact stuck _
+  · exact illegal _
+  · exact (hk a).startAt m
 
 /-- Two memory steps before against one after (`UbR.bind_pair`). -/
 theorem bind_pair {α β γ : Type} {E : MemM α} {L : α → MemM β} {P : MemM β}
-    {Kb : α → β → MemM γ} {Ka : β → MemM γ} (h : UbM (E >>= L) P)
-    (hK : ∀ v w, UbM (Kb v w) (Ka w)) : UbM (E >>= fun v => L v >>= Kb v) (P >>= Ka) := by
-  intro m
-  have hm := h m
-  rw [StateT.run_bind] at hm
-  simp only [StateT.run_bind]
-  exact UbR.bind_pair (e := E.run m) (l := fun am => (L am.1).run am.2)
-    (kb := fun am bm => (Kb am.1 bm.1).run bm.2) (ka := fun bm => (Ka bm.1).run bm.2) hm
-    fun am bm => hK am.1 bm.1 bm.2
+    {Kb : α → β → M γ} {Ka : β → M γ} (h : UbM (E >>= L) P)
+    (hK : ∀ v w, UbM (Kb v w) (Ka w)) :
+    UbM (BodyMonad.mem E >>= fun v => BodyMonad.mem (L v) >>= Kb v) (BodyMonad.mem P >>= Ka) := by
+  refine ext_startAt fun m => ?_
+  have hm := ubM_memM.mp h m
+  unfold UbR at hm
+  rw [StateT.run_bind, ExceptT.run_bind] at hm
+  rw [startAt_mem, startAt_mem]
+  rcases hE : (E.run m).run with _ | e | ⟨v, m₁⟩ <;> rw [hE] at hm
+  · exact stuck _
+  · rcases hm with hm | hm | hm
+    · cases hm
+    · cases hm; exact illegal _
+    · rw [← hm]; exact refl _
+  · show UbM (Sem.startAt m₁ (BodyMonad.mem (L v) >>= Kb v)) _
+    replace hm : UbOut ((L v).run m₁).run (P.run m).run := hm
+    rw [startAt_mem]
+    rcases hm with hm | hm | hm
+    · rw [hm]; exact stuck _
+    · rw [hm]; exact illegal _
+    · rw [hm]
+      rcases (P.run m).run with _ | e | ⟨w, m₂⟩
+      · exact refl _
+      · exact refl _
+      · exact (hK v w).startAt m₂
 
 end UbM
 
 namespace Ub
 
-theorem refl {α : Type} (x : SM α) : Ub x x := fun _ => UbM.refl _
+theorem refl {α : Type} (x : StateT Frame M α) : Ub x x := fun _ => UbM.refl _
 
-theorem trans {α : Type} {x y z : SM α} (h₁ : Ub x y) (h₂ : Ub y z) : Ub x z :=
+theorem trans {α : Type} {x y z : StateT Frame M α} (h₁ : Ub x y) (h₂ : Ub y z) : Ub x z :=
   fun fr => UbM.trans (h₁ fr) (h₂ fr)
 
-theorem of_eq {α : Type} {x y : SM α} (h : x = y) : Ub x y := h ▸ refl x
+theorem of_eq {α : Type} {x y : StateT Frame M α} (h : x = y) : Ub x y := h ▸ refl x
 
-theorem of_le {α : Type} {x y : SM α} (h : x ⊑ y) : Ub x y := fun fr => UbM.of_le (h fr)
+theorem of_le {α : Type} {x y : StateT Frame M α} (h : x ⊑ y) : Ub x y := fun fr => UbM.of_le (h fr)
 
-theorem bind {α β : Type} {x y : SM α} {k₁ k₂ : α → SM β} (hx : Ub x y)
+theorem bind {α β : Type} {x y : StateT Frame M α} {k₁ k₂ : α → StateT Frame M β} (hx : Ub x y)
     (hk : ∀ a, Ub (k₁ a) (k₂ a)) : Ub (x >>= k₁) (y >>= k₂) := by
   intro fr
   rw [StateT.run_bind, StateT.run_bind]
   exact UbM.bind (hx fr) fun afr => hk afr.1 afr.2
 
-theorem bind_right {α β : Type} {x : SM α} {k₁ k₂ : α → SM β} (hk : ∀ a, Ub (k₁ a) (k₂ a)) :
-    Ub (x >>= k₁) (x >>= k₂) :=
+theorem bind_right {α β : Type} {x : StateT Frame M α} {k₁ k₂ : α → StateT Frame M β}
+    (hk : ∀ a, Ub (k₁ a) (k₂ a)) : Ub (x >>= k₁) (x >>= k₂) :=
   bind (refl x) hk
 
-theorem ite {α : Type} {c : Prop} [Decidable c] {x₁ x₂ y₁ y₂ : SM α} (h₁ : Ub x₁ y₁)
+theorem ite {α : Type} {c : Prop} [Decidable c] {x₁ x₂ y₁ y₂ : StateT Frame M α} (h₁ : Ub x₁ y₁)
     (h₂ : Ub x₂ y₂) : Ub (if c then x₁ else x₂) (if c then y₁ else y₂) := by
   by_cases hc : c
   · simp only [hc, ↓reduceIte]; exact h₁
   · simp only [hc, ↓reduceIte]; exact h₂
 
-theorem liftMem {α : Type} {x y : MemM α} (h : UbM x y) : Ub (liftMem x) (liftMem y) := by
+theorem liftMem {α : Type} {x y : MemM α} (h : UbM x y) :
+    Ub (liftMem x : StateT Frame M α) (liftMem y) := by
   intro fr
-  show UbM ((StateT.lift x : SM α).run fr) ((StateT.lift y : SM α).run fr)
-  rw [StateT.run_lift, StateT.run_lift]
-  exact UbM.bind h fun _ => UbM.refl _
+  simp only [Sem.liftMem, StateT.run_lift]
+  exact UbM.bind h.mem fun _ => UbM.refl _
 
 /-- A memory step that is stuck or illegal on every memory, in a body (`UbM.absorb`). -/
 theorem absorb {α β : Type} {x : MemM α}
-    (hx : ∀ m, (x.run m).run = none ∨ (x.run m).run = some (.error .illegal)) (k : α → SM β)
-    (y : SM β) : Ub (Sem.liftMem x >>= k) y := by
+    (hx : ∀ m, (x.run m).run = none ∨ (x.run m).run = some (.error .illegal))
+    (k : α → StateT Frame M β) (y : StateT Frame M β) : Ub (Sem.liftMem x >>= k) y := by
   intro fr
-  show UbM (((StateT.lift x : SM α) >>= k).run fr) (y.run fr)
-  rw [StateT.run_bind, StateT.run_lift, bind_assoc]
+  rw [liftMem_bind_run]
   exact UbM.absorb hx _ _
 
 /-- A silent memory step before and none after, in a body (`UbM.silent`). -/
-theorem silent {α β : Type} {x : MemM α} (hx : Silent x) {k : α → SM β} {y : SM β}
-    (hk : ∀ a, Ub (k a) y) : Ub (Sem.liftMem x >>= k) y := by
+theorem silent {α β : Type} {x : MemM α} (hx : Silent x) {k : α → StateT Frame M β}
+    {y : StateT Frame M β} (hk : ∀ a, Ub (k a) y) : Ub (Sem.liftMem x >>= k) y := by
   intro fr
-  show UbM (((StateT.lift x : SM α) >>= k).run fr) (y.run fr)
-  rw [StateT.run_bind, StateT.run_lift, bind_assoc]
-  refine UbM.silent hx fun a => ?_
-  rw [pure_bind]
-  exact hk a fr
+  rw [liftMem_bind_run]
+  exact UbM.silent hx fun a => hk a fr
 
 /-- Two memory steps before against one after, in a body (`UbM.bind_pair`). -/
 theorem bind_pair {α β γ : Type} {E : MemM α} {L : α → MemM β} {P : MemM β}
-    {Kb : α → β → SM γ} {Ka : β → SM γ} (h : UbM (E >>= L) P) (hK : ∀ v w, Ub (Kb v w) (Ka w)) :
+    {Kb : α → β → StateT Frame M γ} {Ka : β → StateT Frame M γ} (h : UbM (E >>= L) P)
+    (hK : ∀ v w, Ub (Kb v w) (Ka w)) :
     Ub (Sem.liftMem E >>= fun v => Sem.liftMem (L v) >>= Kb v) (Sem.liftMem P >>= Ka) := by
   intro fr
-  have e₁ : (Sem.liftMem E >>= fun v => Sem.liftMem (L v) >>= Kb v).run fr =
-      (E >>= fun v => L v >>= fun w => (Kb v w).run fr) := by
-    simp only [Sem.liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
-  have e₂ : (Sem.liftMem P >>= Ka).run fr = (P >>= fun w => (Ka w).run fr) := by
-    simp only [Sem.liftMem, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
-  rw [e₁, e₂]
+  simp only [liftMem_bind_run]
   exact UbM.bind_pair h fun v w => hK v w fr
 
 /-- The relation is admissible in its left argument: the motive of `Ub.loop`. -/
-theorem admissible_left {α : Type} (y : SM α) : admissible (fun x : SM α => Ub x y) := by
-  apply admissible_pi; intro fr
-  apply admissible_apply (fun fr (v : MemM (α × Frame)) => UbM v (y.run fr)) fr
-  apply admissible_pi; intro m
-  apply admissible_apply (fun m (r : Result ((α × Frame) × Mem)) => UbR r ((y.run fr).run m)) m
-  apply admissible_flatOrder (b := (none : Option (Except Zig.Error ((α × Frame) × Mem))))
-  exact .inl rfl
+theorem admissible_left {α : Type} (y : StateT Frame M α) :
+    admissible (fun x : StateT Frame M α => Ub x y) :=
+  admissible_pi_apply (fun fr (v : M (α × Frame)) => UbM v (y.run fr))
+    fun fr => LawfulBody.noIllegal_adm (y.run fr)
 
 /-- Loops of related bodies are related. -/
-theorem loop {ε : Type} {x y : SM ε} (again : ε → Bool) (h : Ub x y) :
+theorem loop {ε : Type} {x y : StateT Frame M ε} (again : ε → Bool) (h : Ub x y) :
     Ub (Zig.loop x again) (Zig.loop y again) := by
   apply Zig.loop.fixpoint_induct x again (motive := fun v => Ub v (Zig.loop y again))
   · exact admissible_left _
@@ -391,6 +629,8 @@ theorem loop {ε : Type} {x y : SM ε} (again : ε → Bool) (h : Ub x y) :
     exact bind h fun e => ite hl (refl _)
 
 end Ub
+
+end BodyRules
 
 /-! ## The three relations of a rewrite -/
 
@@ -403,30 +643,36 @@ inductive Rel where
   | ub
   deriving DecidableEq, Repr
 
-/-- The relation `r` on computations over the memory. -/
-def RlM (r : Rel) {α : Type} (x y : MemM α) : Prop :=
+section RelRules
+variable {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, CCPO (M α)] [MonoBind M]
+  [MonadExceptOf Zig.Error M] [BodyMonad M Tgt]
+
+/-- The relation `r` on the runs of a body monad. -/
+def RlM (r : Rel) {α : Type} (x y : M α) : Prop :=
   match r with
   | .eq => x = y
   | .le => x ⊑ y
   | .ub => UbM x y
 
 /-- The relation `r` on bodies. -/
-def Rl (r : Rel) {α : Type} (x y : SM α) : Prop :=
+def Rl (r : Rel) {α : Type} (x y : StateT Frame M α) : Prop :=
   match r with
   | .eq => x = y
   | .le => x ⊑ y
   | .ub => Ub x y
 
+variable [LawfulMonad M] [LawfulBody M]
+
 namespace RlM
 variable {r : Rel}
 
-theorem refl {α : Type} (x : MemM α) : RlM r x x := by
+theorem refl {α : Type} (x : M α) : RlM r x x := by
   cases r
   · exact rfl
   · exact PartialOrder.rel_refl
   · exact UbM.refl x
 
-theorem bind {α β : Type} {x y : MemM α} {k₁ k₂ : α → MemM β} (hx : RlM r x y)
+theorem bind {α β : Type} {x y : M α} {k₁ k₂ : α → M β} (hx : RlM r x y)
     (hk : ∀ a, RlM r (k₁ a) (k₂ a)) : RlM r (x >>= k₁) (y >>= k₂) := by
   cases r
   · have hx : x = y := hx
@@ -436,7 +682,7 @@ theorem bind {α β : Type} {x y : MemM α} {k₁ k₂ : α → MemM β} (hx : R
   · exact PartialOrder.rel_trans (MonoBind.bind_mono_left hx) (MonoBind.bind_mono_right hk)
   · exact UbM.bind hx hk
 
-theorem bind_right {α β : Type} {x : MemM α} {k₁ k₂ : α → MemM β} (hk : ∀ a, RlM r (k₁ a) (k₂ a)) :
+theorem bind_right {α β : Type} {x : M α} {k₁ k₂ : α → M β} (hk : ∀ a, RlM r (k₁ a) (k₂ a)) :
     RlM r (x >>= k₁) (x >>= k₂) :=
   bind (refl x) hk
 
@@ -445,26 +691,26 @@ end RlM
 namespace Rl
 variable {r : Rel}
 
-theorem refl {α : Type} (x : SM α) : Rl r x x := by
+theorem refl {α : Type} (x : StateT Frame M α) : Rl r x x := by
   cases r
   · exact rfl
   · exact PartialOrder.rel_refl
   · exact Ub.refl x
 
-theorem trans {α : Type} {x y z : SM α} (h₁ : Rl r x y) (h₂ : Rl r y z) : Rl r x z := by
+theorem trans {α : Type} {x y z : StateT Frame M α} (h₁ : Rl r x y) (h₂ : Rl r y z) : Rl r x z := by
   cases r
   · exact Eq.trans h₁ h₂
   · exact PartialOrder.rel_trans h₁ h₂
   · exact Ub.trans h₁ h₂
 
 /-- A refinement in `⊑` is in every relation but the equality. -/
-theorem of_le (hr : r ≠ .eq) {α : Type} {x y : SM α} (h : x ⊑ y) : Rl r x y := by
+theorem of_le (hr : r ≠ .eq) {α : Type} {x y : StateT Frame M α} (h : x ⊑ y) : Rl r x y := by
   cases r
   · exact absurd rfl hr
   · exact h
   · exact Ub.of_le h
 
-theorem bind {α β : Type} {x y : SM α} {k₁ k₂ : α → SM β} (hx : Rl r x y)
+theorem bind {α β : Type} {x y : StateT Frame M α} {k₁ k₂ : α → StateT Frame M β} (hx : Rl r x y)
     (hk : ∀ a, Rl r (k₁ a) (k₂ a)) : Rl r (x >>= k₁) (y >>= k₂) := by
   cases r
   · have hx : x = y := hx
@@ -474,29 +720,29 @@ theorem bind {α β : Type} {x y : SM α} {k₁ k₂ : α → SM β} (hx : Rl r 
   · exact PartialOrder.rel_trans (MonoBind.bind_mono_left hx) (MonoBind.bind_mono_right hk)
   · exact Ub.bind hx hk
 
-theorem bind_right {α β : Type} {x : SM α} {k₁ k₂ : α → SM β} (hk : ∀ a, Rl r (k₁ a) (k₂ a)) :
+theorem bind_right {α β : Type} {x : StateT Frame M α} {k₁ k₂ : α → StateT Frame M β} (hk : ∀ a, Rl r (k₁ a) (k₂ a)) :
     Rl r (x >>= k₁) (x >>= k₂) :=
   bind (refl x) hk
 
-theorem ite {α : Type} {c : Prop} [Decidable c] {x₁ x₂ y₁ y₂ : SM α} (h₁ : Rl r x₁ y₁)
+theorem ite {α : Type} {c : Prop} [Decidable c] {x₁ x₂ y₁ y₂ : StateT Frame M α} (h₁ : Rl r x₁ y₁)
     (h₂ : Rl r x₂ y₂) : Rl r (if c then x₁ else x₂) (if c then y₁ else y₂) := by
   by_cases hc : c
   · simp only [hc, ↓reduceIte]; exact h₁
   · simp only [hc, ↓reduceIte]; exact h₂
 
-theorem loop {ε : Type} {x y : SM ε} (again : ε → Bool) (h : Rl r x y) :
+theorem loop {ε : Type} {x y : StateT Frame M ε} (again : ε → Bool) (h : Rl r x y) :
     Rl r (Zig.loop x again) (Zig.loop y again) := by
   cases r
   · have h : x = y := h
     rw [h]
     exact rfl
-  · exact Zig.monotone_loopMM (fun x => x) again (fun _ _ h => h) x y h
+  · exact monotone_loopOf (M := StateT Frame M) (fun x => x) again (fun _ _ h => h) x y h
   · exact Ub.loop again h
 
 /-- One loop iteration of related bodies, in two contexts with one program and one function
 name: the tick policy reads nothing else of a context. -/
-theorem iteration (c c' : Ctx) (hp : c'.prog = c.prog) (hn : c'.func.name = c.func.name)
-    {α : Type} {x y : SM α} (h : Rl r x y) : Rl r (Sem.iteration c x) (Sem.iteration c' y) := by
+theorem iteration (c c' : Ctx M) (hp : c'.prog = c.prog) (hn : c'.func.name = c.func.name)
+    {α : Type} {x y : StateT Frame M α} (h : Rl r x y) : Rl r (Sem.iteration c x) (Sem.iteration c' y) := by
   by_cases ht : c.prog.ticked c.func.name = true
   · simp only [Sem.iteration, hp, hn, ht, ↓reduceIte]
     exact bind_right fun _ => h
@@ -504,7 +750,7 @@ theorem iteration (c c' : Ctx) (hp : c'.prog = c.prog) (hn : c'.func.name = c.fu
     exact h
 
 /-- A frame's run of related bodies. -/
-theorem run {α : Type} {x y : SM α} (h : Rl r x y) (fr : Frame) : RlM r (x.run fr) (y.run fr) := by
+theorem run {α : Type} {x y : StateT Frame M α} (h : Rl r x y) (fr : Frame) : RlM r (x.run fr) (y.run fr) := by
   cases r
   · have h : x = y := h
     rw [h]
@@ -515,13 +761,22 @@ theorem run {α : Type} {x y : SM α} (h : Rl r x y) (fr : Frame) : RlM r (x.run
 end Rl
 
 /-- A stuck step is below every computation. -/
-theorem stuck_le {α β : Type} (k : α → SM β) (y : SM β) :
-    liftMem (StateT.lift (stuck : Result α)) >>= k ⊑ y :=
-  fun _ _ => FlatOrder.rel.bot
+theorem stuck_le {α β : Type} (k : α → StateT Frame M β) (y : StateT Frame M β) :
+    liftMem (StateT.lift (stuck : Result α)) >>= k ⊑ y := by
+  intro fr
+  show (liftMem (StateT.lift (stuck : Result α)) >>= k).run fr ⊑ y.run fr
+  rw [liftMem_bind_run, LawfulBody.stuck_bind]
+  exact LawfulBody.stuck_le _
+
+/-- A stuck body is related to every body by a refinement. -/
+theorem Rl.bot {r : Rel} (hr : r ≠ .eq) {β : Type} (y : StateT Frame M β) : Rl r (liftR (stuck : Result β)) y :=
+  Rl.of_le hr (liftR_stuck_bind (M := M) (fun _ : β => y) ▸ stuck_le (α := β) _ y)
 
 /-- A stuck step is related to every computation by a refinement. -/
-theorem Rl.stuck {r : Rel} (hr : r ≠ .eq) {α β : Type} (k : α → SM β) (y : SM β) :
+theorem Rl.stuck {r : Rel} (hr : r ≠ .eq) {α β : Type} (k : α → StateT Frame M β) (y : StateT Frame M β) :
     Rl r (liftMem (StateT.lift (stuck : Result α)) >>= k) y :=
   Rl.of_le hr (stuck_le k y)
+
+end RelRules
 
 end Air2Lean.Sem

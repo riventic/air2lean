@@ -90,7 +90,7 @@ theorem placeholder_before (prog : Prog) (hf : prog.framed "canon.f" = false) (o
     Drop.evalMem_stuck (D := dropZero) (fun _ _ => rfl) 0 rfl
   cases ht : prog.entryTicked "canon.f" <;>
     simp only [execFunc, placeholder, fn, argsOk, ht, hf, execBody, execInst] <;>
-    simp only [placeholder, fn] at hst <;> simp only [hst] <;> rfl
+    simp only [placeholder, fn] at hst <;> simp only [evalStep_memM, hst] <;> rfl
 
 theorem placeholder_after (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
     (m : Zig.Mem) :

@@ -26,8 +26,11 @@ abbrev noDebugOk (D : InstId → Bool) (f : Func) : Bool :=
 
 /-- **A relation between two functions without their debug information holds between the
 functions**: in each of the three relations, for every two functions, program, oracle and argument
-lists and the full memory. -/
-theorem execFunc_noDebug {r : Rel} {D D' : InstId → Bool} (prog : Prog) (o : Oracle) (f f' : Func)
+lists and the full memory, in every body monad. -/
+theorem execFunc_noDebug {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M]
+    [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt]
+    [LawfulBody M]
+    {r : Rel} {D D' : InstId → Bool} (prog : Prog) (o : Oracle M) (f f' : Func)
     (args args' : List Value) (hok : noDebugOk D f = true) (hok' : noDebugOk D' f' = true)
     (h : RlM r (execFunc prog o (noDebug D f) args) (execFunc prog o (noDebug D' f') args')) :
     RlM r (execFunc prog o f args) (execFunc prog o f' args') := by

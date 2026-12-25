@@ -78,7 +78,9 @@ registry entry. Its theorems state runs of the interpreter, so both modes, on pr
 that the module records, and their names (`sum_loop7`) change with the program. The gate reads the
 label from the module: `ieee+compiler-rt` at those Zig versions and targets only, by the same
 helper-port rule as a family default. A certificate whose dialect cannot be read has no label, so its
-theorems fail the audit.
+theorems fail the audit. A check's theorem over a certificate that a gate compiles
+(`tests/roadmap/air-semantics/WholeProgram.lean`) has an entry with the combined label at that program's
+Zig version only.
 
 `non_numerical` lists reviewed exemptions (`module::name` → reason). A theorem may be
 exempt only if its closure does not reach the float model. `checks` lists Lean test files

@@ -12,35 +12,35 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `vectors.addTo`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.andLanes`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.checkedAdd`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.fDot`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.fMax`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.fMin`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.interleave`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.maxLane`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.minLane`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.orLanes`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.pick`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.reverse`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.satAdd`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.splatAdd`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.twiceInMem`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.uDotWrap`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.uMinLane`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.vAbs`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.vBits`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.vDiv`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.vLess`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.vMinMax`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.vMod`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.vNarrow`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.vNeg`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.vOverflow`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.vShift`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.vToFloat`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `vectors.xorLanes`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.addTo`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.andLanes`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.checkedAdd`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.fDot`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.fMax`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.fMin`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.interleave`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.maxLane`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.minLane`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.orLanes`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.pick`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.reverse`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.satAdd`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.splatAdd`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.twiceInMem`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.uDotWrap`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.uMinLane`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.vAbs`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.vBits`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.vDiv`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.vLess`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.vMinMax`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.vMod`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.vNarrow`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.vNeg`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.vOverflow`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.vShift`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.vToFloat`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.xorLanes`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).

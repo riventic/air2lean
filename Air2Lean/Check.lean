@@ -1357,6 +1357,25 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
       ({size}), is outside the subset: {why}; use an integer whose \
       width is a power-of-two number of bytes (u8, u16, u32, u64, u128) or a type backed by one"
 
+/-- An RMW `.Max`/`.Min` on a packed struct. LLVM compares its bits unsigned whatever the signedness
+of the backing integer (`Type.isSignedInt` is false for a struct), as the model does
+(`Zig.atomicRmwAs`). The self-hosted x86_64 backend compares by the backing integer
+(`Type.intInfo`), so a `packed struct(i8)` compares signed there; the export does not give the
+signedness, so every packed struct is rejected where the backend is not LLVM
+(docs/architecture-audit/2026-12-24-stage2-packed-rmw-minmax.md). -/
+def CheckCtx.checkPackedMinMax (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let (ptr, what) ← match op with
+    | .atomicRmw .max _ p _ => pure (p, "@atomicRmw .Max")
+    | .atomicRmw .min _ p _ => pure (p, "@atomicRmw .Min")
+    | _ => return
+  let some d := cx.dialect.filter (!·.llvmLowered) | return
+  let some c := (cx.valTy? ptr).bind (ptrChild cx.types) | return
+  if cx.types[c]? matches some (.struct _ "packed" _) then
+    cx.fail line s!"{what} on type {c}, a packed struct, is outside the subset with backend \
+      {d.backend} at Zig {d.version}: the order can be that of a signed backing integer, which the \
+      export does not give; the LLVM backend is not affected (it compares the bits unsigned, as the \
+      model does)"
+
 /-- The pointee of an atomic op's pointer when its integer representation is 16 bytes (`u128`,
 `i128`, an `enum(u128)`, a packed struct backed by `u128`, a padded width up to 128 bits). -/
 def CheckCtx.atomicCell16? (cx : CheckCtx) (ptr : Val) : Option TyId := do
@@ -2337,6 +2356,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   cx.checkVolatile line ty op
   cx.checkPackedLayout line ty op
   cx.checkPaddedAtomic line op
+  cx.checkPackedMinMax line op
   cx.checkOutlineAtomic line op
   cx.checkSeqCstLowering line op
   cx.checkStage2Backend line op

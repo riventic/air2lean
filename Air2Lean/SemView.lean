@@ -167,7 +167,7 @@ theorem Value.PtrsIn.of_noPtr {R : Zig.Ptr → Prop} : ∀ {v : Value}, v.noPtr 
   | .aggCons v t, h => by
     simp only [Value.noPtr, Bool.and_eq_true] at h
     exact ⟨Value.PtrsIn.of_noPtr h.1, Value.PtrsIn.of_noPtr h.2⟩
-  | .int .., _ | .float .., _ | .bool _, _ | .void, _ | .optNone, _ | .aggNil, _ | .slice _, _
+  | .int .., _ | .float .., _ | .bool _, _ | .void, _ | .optNone, _ | .aggNil, _ | .slice _, _ | .handle _, _
   | .cell _, _ | .refNew, _ | .errName _, _ | .errErr _, _ => trivial
 
 /-! ### Pointer fragments in raw unions
@@ -286,7 +286,8 @@ theorem items_ptrsIn : ∀ {w : Value} {vs : List Value}, w.PtrsIn R → w.items
     · exact items_ptrsIn hw.2 hb v hv
   | .int .., _, _, h | .float .., _, _, h | .bool _, _, _, h | .void, _, _, h | .ptr _, _, _, h
   | .slice _, _, _, h | .optNone, _, _, h | .optSome _, _, _, h | .errOk _, _, _, h
-  | .errErr _, _, _, h | .errName _, _, _, h | .bytes _, _, _, h | .cell _, _, _, h => by cases h
+  | .errErr _, _, _, h | .errName _, _, _, h | .bytes _, _, _, h | .cell _, _, _, h
+  | .handle _, _, _, h => by cases h
 
 /-- Encoding preserves membership of pointers, including individual pointer fragments. -/
 def EncIn (R : Zig.Ptr → Prop) (e : Zig.Enc Value) : Prop := ∀ v, v.PtrsIn R → BytesIn R (e.encode v)
@@ -433,7 +434,12 @@ theorem encIn_packedEncOf {padKnown : Bool} {l : Option Layout} {d : Option Pack
   repeat' split at he
   all_goals first
     | (cases he; done)
-    | (cases he; exact fun _ _ => BytesIn.padTo (BytesIn.of_noFrag (noFrag_intBytes _)) _)
+    | (cases he
+       intro v _
+       change BytesIn R (if _ then _ else _)
+       split
+       · exact BytesIn.padTo (BytesIn.of_noFrag (noFrag_intBytes _)) _
+       · exact BytesIn.padTo (BytesIn.of_noFrag (noFrag_maskedBytes _ _)) _)
 
 theorem encIn_enum {f : Func} {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)}
     (he : intEnc f s w = some e) (exhaustive : Bool) (fields : Array (String × Int)) :
@@ -735,7 +741,7 @@ theorem sim_liftR {le : Bool} {α : Type} {m₀ : Mem} {R : Zig.Ptr → Prop} {P
     (h : ∀ a, x.run = some (.ok a) → P a) : Sim le m₀ R P (liftR x) (liftR x) := by
   intro fr m hfr hm
   refine .inr ?_
-  simp only [liftR, StateT.run_lift, StateT.run_bind, StateT.run_pure]
+  simp only [liftR_memM, StateT.run_lift, StateT.run_bind, StateT.run_pure]
   unfold RelR
   rw [Result.run_bind', Result.run_bind']
   rcases hx : x.run with _ | (e | a)
@@ -1003,6 +1009,37 @@ theorem shuffleLane_ok {f : Func} {env : Env} {xs ys : List Value} (l : ShuffleL
   | undef => exact okR_stuck
   | value v => exact hl v (by simp [laneVals])
 
+theorem overflowVal_ok {op : Option ArithOp} {s : Bool} {w : Nat} {a b : Value} {r : Value × Value}
+    (h : (overflowVal op s w a b).run = some (.ok r)) : P r.1 ∧ P r.2 := by
+  unfold overflowVal at h
+  obtain ⟨_, _, h⟩ := Result.bind_ok h
+  obtain ⟨_, _, h⟩ := Result.bind_ok h
+  cases h
+  exact ⟨hP.int _ _ _, hP.int _ _ _⟩
+
+/-- The value of an overflow builtin is made of integers. -/
+theorem overflowOf_ok {f : Func} {env : Env} {t : TyId} {op : Option ArithOp} {a b : Val} :
+    OkR P (overflowOf f env t op a b) := by
+  unfold overflowOf
+  split
+  · refine okR_bind fun _ => okR_bind fun _ => okR_bind' (Q := fun r => P r.1 ∧ P r.2)
+      (fun _ h => hP.overflowVal_ok h) fun r hr => okR_pure ((hP.ofList _).2 fun x hx => ?_)
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl
+    · exact hr.1
+    · exact hr.2
+  · refine okR_bind fun _ => okR_bind fun _ => okR_bind fun _ => okR_bind fun _ =>
+      okR_bind' (Q := fun rs => ∀ r ∈ rs, P r.1 ∧ P r.2)
+        (fun rs h => Result.mapM_ok (P := fun r : Value × Value => P r.1 ∧ P r.2) _ _ rs h
+          fun _ _ _ h => hP.overflowVal_ok h)
+        fun rs hrs => okR_pure ((hP.ofList _).2 fun x hx => ?_)
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl <;> refine (hP.ofList _).2 fun y hy => ?_ <;>
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hy
+    · exact (hrs r hr).1
+    · exact (hrs r hr).2
+  · exact okR_stuck
+
 /-- The value of an `evalLanes` arm has `P` when its operands' have it (`hops`), `evalPure` keeps
 `P` in every environment whose values have it (`hpure`; a lane's environment, `laneEnv`), and
 `evalPure`'s value at `i` itself has `P` (`hself`). -/
@@ -1050,6 +1087,8 @@ theorem evalLanes_ok {f : Func} {E : Env} {i : Inst}
   · unfold evalVec
     dsimp only
     split
+    · exact hP.overflowOf_ok
+    · exact hP.overflowOf_ok
     · exact okR_bind' (hops _ (by simp [opVals])) fun w hw => hP.splatOf_ok hw
     · split
       · exact okR_bind fun _ => okR_bind' (hops _ (by simp [opVals])) fun _ ha =>
@@ -1175,7 +1214,7 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
     | none, _ => true) &&
   match i.op with
   | .alloc => regAlloc f i.id
-  | .bitcast .. => !f.ptrTy i.ty
+  | .bitcast .. => !f.ptrTy i.ty && !plainOptPtr f i.ty
   | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ => false
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
@@ -1412,7 +1451,7 @@ theorem sim_call {le : Bool} {m₀ : Mem} {R : Zig.Ptr → Prop} {x y : MemM Val
       p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀) (x.run m) (y.run m₀)) :
     Sim le m₀ R (·.PtrsIn R) (liftMem x) (liftMem y) := by
   intro fr m hfr hm
-  simp only [liftMem, StateT.run_lift]
+  simp only [liftMem_memM, StateT.run_lift]
   refine relLe_bind (h m hm) ?_
   rintro ⟨v, m'⟩ ⟨w, m''⟩ ⟨rfl, hv, hm', rfl⟩
   exact relLe_pure ⟨rfl, .of_noPtr hv, hfr, hm', rfl⟩
@@ -1422,7 +1461,7 @@ theorem sim_liftMem {le : Bool} {α : Type} {m₀ : Mem} {R : Zig.Ptr → Prop} 
   obtain ⟨r, hr, hx⟩ := h
   intro fr m hfr hm
   refine .inr ?_
-  simp only [liftMem, StateT.run_lift, StateT.run_bind, StateT.run_pure, hx m hm.blocks,
+  simp only [liftMem_memM, StateT.run_lift, StateT.run_bind, StateT.run_pure, hx m hm.blocks,
     hx m₀ rfl, bind_map_left]
   exact relR_bind (relR_self hr) fun a b ⟨hab, hP⟩ => by subst hab; exact relR_pure ⟨rfl, hP, hfr, hm, rfl⟩
 
@@ -2037,7 +2076,28 @@ theorem memFree_optPtrEqAddr {m₀ : Mem} (x y : Option Zig.Ptr) :
     | exact memFree_ptrEqAddr _ _
     | exact memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => memFree_pure trivial
 
-/-- A cast with a nullable pointer on one side keeps the pointer, or makes it address zero. -/
+theorem memFree_checkAlign {m₀ : Mem} (b : Nat) (p : Zig.Ptr) :
+    MemFree m₀ (fun _ => True) (Zig.checkAlign b p) := by
+  unfold Zig.checkAlign
+  split
+  · exact memFree_pure trivial
+  refine memFree_bind (memFree_ptrAddr p) fun _ _ => ?_
+  split
+  · exact memFree_throw _
+  · exact memFree_pure trivial
+
+/-- A cast to a slice of a stricter alignment keeps the slice. -/
+theorem memFree_sliceCast {m₀ : Mem} {R : Zig.Ptr → Prop} (f : Func) (t : TyId) (b : Nat) {v : Value}
+    (hv : v.PtrsIn R) : MemFree m₀ (·.PtrsIn R) (sliceCast f t b v) := by
+  unfold sliceCast
+  split
+  · refine memFree_bind (memFree_checkAlign _ _) fun _ _ => memFree_pure ?_
+    split <;> exact hv
+  · exact memFree_bind (memFree_checkAlign _ _) fun _ _ => memFree_pure hv
+  · exact memFree_pure trivial
+  · exact memFree_lift okR_stuck
+
+/-- A cast with a nullable or optional pointer on one side keeps the pointer, or makes it address zero. -/
 theorem memFree_nullConv {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     (hq : ∀ p, q = some p → InGlobals f p) (c : NullCast) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (nullConv c q) := by
@@ -2051,6 +2111,16 @@ theorem memFree_nullConv {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     cases o with
     | none => exact memFree_pure trivial
     | some r => exact memFree_pure (ho r rfl)
+  · exact memFree_liftBind (P := fun _ => False) (fun _ h => by cases h) fun _ h => h.elim
+  · exact memFree_pure (hq _ rfl)
+  · exact memFree_pure trivial
+  · exact memFree_pure (hq _ rfl)
+  · rename_i w
+    cases w <;> exact memFree_bind (P := fun _ => True) (memFree_pure trivial) fun _ _ => memFree_pure trivial
+  · rename_i w p
+    cases w
+    · exact memFree_addrOf p .w32
+    · exact memFree_addrOf p .w64
 
 theorem memFree_nullCast {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     (hq : ∀ p, q = some p → InGlobals f p) (c : NullCast) (a b : Nat) :
@@ -2060,15 +2130,7 @@ theorem memFree_nullCast {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
   · refine memFree_bind (P := fun _ => True) ?_ fun _ _ => memFree_nullConv hq c
     cases q with
     | none => exact memFree_pure trivial
-    | some p =>
-      show MemFree _ _ (Zig.checkAlign b p)
-      unfold Zig.checkAlign
-      split
-      · exact memFree_pure trivial
-      refine memFree_bind (memFree_ptrAddr p) fun _ _ => ?_
-      split
-      · exact memFree_throw _
-      · exact memFree_pure trivial
+    | some p => exact memFree_checkAlign b p
   · exact memFree_nullConv hq c
 
 /-- The slice operand `.inst k`: the slice that `k` holds, at its type's alignment. -/
@@ -2095,7 +2157,7 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     (hop : match i.op with
       | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _ =>
         False
-      | .bitcast .. => f.ptrTy i.ty = false
+      | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
       | _ => True) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (evalMem f env i) := by
   obtain ⟨id, ty, op⟩ := i
@@ -2168,13 +2230,16 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     · next c b hc =>
       refine memFree_liftBind (optPtrOperand_in h _) fun ⟨q, a⟩ hq => ?_
       exact memFree_nullCast hq _ _ _
-    · rw [if_neg (by simp [hop])]
+    · rw [if_neg (by simp [hop.1])]
       split
       · split
         · split
           · exact memFree_liftBind (ptrOperand_in h _) fun _ _ => memFree_addrOf _ _
           · exact memFree_lift hpure
-        · exact memFree_lift hpure
+        · split
+          · exact memFree_liftBind (operand_ptrsIn h _) fun _ hv => memFree_sliceCast _ _ _ hv
+          · rw [if_neg (by simp [hop.2])]
+            exact memFree_lift hpure
       · exact memFree_lift hpure
   case ptrAdd sub p n =>
     refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
@@ -2266,8 +2331,8 @@ theorem sim_stuck {le : Bool} {α : Type} {m₀ : Mem} {R : Zig.Ptr → Prop} {P
   unfold RelR; rw [hx, hy]; trivial
 
 theorem liftMem_lift_bind {α β : Type} (x : Result α) (g : α → MemM β) :
-    liftMem (StateT.lift x >>= g) = liftR x >>= fun a => liftMem (g a) := by
-  simp only [liftMem, liftR]
+    (liftMem (StateT.lift x >>= g) : SM β) = liftR x >>= fun a => liftMem (g a) := by
+  simp only [liftMem_memM, liftR_memM]
   apply StateT.ext; intro fr
   simp only [StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
 
@@ -2277,7 +2342,7 @@ theorem sim_read {le : Bool} {m₀ : Mem} {R : Zig.Ptr → Prop} {x : MemM Value
     (hy : OkR (·.PtrsIn R) y) : Sim le m₀ R (·.PtrsIn R) (liftMem x) (liftR y) := by
   intro fr m hfr hm
   refine .inr ?_
-  simp only [liftMem, liftR, StateT.run_lift, StateT.run_bind, StateT.run_pure]
+  simp only [liftMem_memM, liftR_memM, StateT.run_lift, StateT.run_bind, StateT.run_pure]
   have hxy := h m hm
   unfold RelR at hxy ⊢
   rw [Result.run_bind', Result.run_bind', Result.run_bind']
@@ -2314,7 +2379,7 @@ theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : In
     match i.op with
     | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _ =>
         False
-    | .bitcast .. => f.ptrTy i.ty = false
+    | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i
   unfold roInst at h
@@ -2618,7 +2683,11 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     obtain ⟨-, c, hc, hfit⟩ := hri
     obtain rfl : c.name = name := by
       simp only [ViewCall.fits, Bool.and_eq_true, beq_iff_eq] at hfit; exact hfit.1
-    simp only [execInst, he]
+    simp only [execInst, he, callValue_memM]
+    by_cases hb : (boundFn? f c.name).isSome = true
+    · simp only [hb, ite_true]
+      exact sim_bind (P := fun _ => False) (sim_liftR _ fun _ h => by cases h) fun _ h => h.elim
+    simp only [if_neg hb, bind_assoc]
     refine sim_bind (sim_liftR _ fun vs hvs => ViewCall.fits_args henv hfit hvs) fun vs hvs => ?_
     exact sim_bind (sim_call fun m hm => hcall c hc vs m hvs hm) fun v hv =>
       ih v hrest (henv.set _ _ _ hv hid)
@@ -2740,7 +2809,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       | (exfalso; apply h18; rfl)
       | (exfalso; apply h19; rfl)
       | (exfalso; apply h20; rfl)
-      | (simp only [execInst]
+      | (simp only [execInst, evalStep_memM]
          exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ hop)) fun v hv =>
            ih v hrest (henv.set _ _ _ hv hid))
 
@@ -2869,8 +2938,8 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hi := Walk.everyInst_self hc
     simp only [callsIn, he, Option.isSome_none, Bool.false_or, List.contains_iff_mem] at hi
-    simp only [execInst, he, h name hi]
-    exact bind_congr fun vs => bind_congr fun v => ih v hrest
+    simp only [execInst, he, callValue_memM, h name hi]
+    exact bind_congr fun v => ih v hrest
   all_goals
     intro i; obtain ⟨id, ty, op⟩ := i; intro rest env; intros
     simp only at *

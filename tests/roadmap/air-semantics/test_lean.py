@@ -12,7 +12,8 @@ caller of a certified function (a path the committed
     certificate is that of Zig 0.17.1) certify the expected functions, and the fresh certificate
     checks.
 (e) PlacementCounterexample.lean: an extra block changes a later allocation's address, so a
-    memory extension cannot relate a promoted local to a block.
+    memory extension cannot relate a promoted local to a block; and a local allocated at its AIR
+    `alloc` or at function entry gives different runs.
 (f) Fresh recursive certificates use the compiled clique's actual motive order; replacing it
     with rendered declaration order fails. A present modeled-panic handler can break executable
     recursion without changing the complete original program's recursive cost classification.
@@ -23,6 +24,21 @@ their panic handler calls back into the program with an argument, which no compi
     their fresh certificates check, and not over a mutated generated module.
 (h) tests/roadmap/null-pointers: the functions on C and `allowzero` pointers certify, the fresh
     certificate checks, and its mutants do not.
+(i) tests/roadmap/atomic-arms: the functions with one atomic op of each kind certify at every Zig
+    version, and the fresh certificates at a little-endian and a big-endian target check.
+(j) tests/roadmap/spawn-arms: the functions that spawn threads (two workers at once, one that spawns
+    itself, one with several captured values, a detached thread) certify at every Zig version, one
+    with a captured struct is rejected with its reason, and the fresh certificates of both spawn
+    policies check. `SPAWN_MUTANTS`: a certificate does not check
+    against generated code that spawns another function, passes another argument or has another
+    dispatcher, nor does one whose targets never answer or are over the other policy.
+    WholeProgram.lean: whole runs of `both` and `relay`, children included, are those of the generated
+    program.
+(k) tests/roadmap/struct-values: the functions on struct values certify, the fresh certificate
+    checks, and its mutants (another field, swapped fields, a wrong field value) do not.
+(l) Integer bit operations, overflow builtins and casts of `bool` (`BIT_FUNCTIONS`, of three fixtures):
+    the functions certify at every exported Zig version, the fresh certificates check, and none of
+    `BIT_MUTANTS` does.
 """
 import argparse
 import json
@@ -62,7 +78,8 @@ MUTATIONS = {
     # A pure function with a slice parameter (a view): its loop's sum, and the view's wiring.
     'sum-add-as-sub': ('Basic', '(.arith .add .checked (.inst 15) (.inst 16))', '(.arith .sub .checked (.inst 15) (.inst 16))',
                        'sum_loop7_body', 'all'),
-    'sum-view-key': ('Basic', 'if k = 0 then some', 'if k = 1 then some', 'sum_loop7_body', 'once'),
+    'sum-view-key': ('Basic', 'if k = 0 then some (a0.map (fun x => (Value.int ', 'if k = 1 then some (a0.map (fun x => (Value.int ',
+                     'sum_loop7_body', 'once'),
     # Error unions: the test, and the error a function returns.
     'digitorzero-nonerr-as-err': ('Errors', '(.isNonErr (.inst 2))', '(.isErr (.inst 2))', 'digitOrZero_step', 'def'),
     'parsedigit-wrong-error': ('Errors', '(.errUnionErr 1 "NotDigit")', '(.errUnionErr 1 "Other")', 'parseDigit_step', 'def'),
@@ -104,7 +121,8 @@ BINDING_MUTANTS = {
 # `explicit` renders a short-form mutation text in the embedded term's syntax: every argument of
 # an application on a line of its own (`Reify.term`; one long line made the `.ilean` writer slow).
 CTOR_TYPES = {
-    'Op': ('arith', 'cmp', 'div', 'ret', 'fieldPtr', 'store', 'isNonErr', 'isErr', 'isNull', 'isNonNull'),
+    'Op': ('arith', 'cmp', 'div', 'ret', 'fieldPtr', 'structFieldVal', 'store', 'isNonErr', 'isErr', 'isNull',
+           'isNonNull'),
     'ArithOp': ('mul', 'add', 'sub'), 'Mode': ('checked', 'wrap', 'sat'),
     'CmpOp': ('gt', 'lt', 'eq', 'ne'), 'DivOp': ('rem', 'divTrunc'),
     'Val': ('inst', 'bool', 'int', 'errUnionErr'),
@@ -159,9 +177,10 @@ def lean(path):
                           text=True, timeout=1800)
 
 
-def run_certificate(cert, tmp):
-    return subprocess.run(['lake', 'env', 'sh', '-c', 'LEAN_PATH="$1:$LEAN_PATH" exec lean "$2"', 'sh',
-                           str(tmp), str(cert)], cwd=ROOT, capture_output=True, text=True, timeout=1800)
+def run_certificate(cert, tmp, *flags):
+    """`lean` on `cert`, which may import the modules compiled into `tmp`."""
+    return subprocess.run(['lake', 'env', 'sh', '-c', 'LEAN_PATH="$1:$LEAN_PATH"; shift; exec lean "$@"', 'sh',
+                           str(tmp), *flags, str(cert)], cwd=ROOT, capture_output=True, text=True, timeout=1800)
 
 
 def check_certificate(cert, tmp):
@@ -170,16 +189,15 @@ def check_certificate(cert, tmp):
     return check
 
 
-def compile_module(gen, tmp):
-    olean = subprocess.run(['lake', 'env', 'lean', f'--root={tmp}', '-o', str(gen.with_suffix('.olean')), str(gen)],
-                           cwd=ROOT, capture_output=True, text=True, timeout=1800)
-    assert olean.returncode == 0, olean.stdout + olean.stderr
-
-
 def check_module(gen, cert, tmp):
     """Compile the generated module `gen` into `tmp`, then kernel-check the certificate `cert`."""
     compile_module(gen, tmp)
     check_certificate(cert, tmp)
+
+
+def compile_module(module, tmp):
+    olean = run_certificate(module, tmp, f'--root={tmp}', '-o', str(module.with_suffix('.olean')))
+    assert olean.returncode == 0, olean.stdout + olean.stderr
 
 
 def check_native_binding():
@@ -218,11 +236,24 @@ def reject_mutant(name, source, old, new, theorem, scope, tmp):
         block = source[start_def:end_def]
         assert block.count(explicit(old)) == 1, (name, fn, old)
         mutated = source[:start_def] + block.replace(explicit(old), explicit(new)) + source[end_def:]
+        # A function with structs restates its body in `air_<fn>_body` (`rfl`), which the step rewrites by:
+        # mutate that copy too, or the two copies disagree before the step is reached.
+        fact = mutated.find(f'theorem air_{fn}_body ')
+        if scope == 'def' and fact >= 0:
+            end_fact = mutated.index(' := rfl', fact)
+            body = mutated[fact:end_fact]
+            assert body.count(old) == 1, (name, fn, old)
+            mutated = mutated[:fact] + body.replace(old, new) + mutated[end_fact:]
         if scope == 'all':
             # A function with loops restates its AIR in its body and loop lemmas: mutate
             # every copy too, so only the generated code disagrees with the AIR.
             assert mutated.count(old) >= 2, (name, theorem, old)
             mutated = mutated.replace(old, new)
+    reject_first(name, mutated, theorem, tmp)
+
+
+def reject_first(name, mutated, theorem, tmp):
+    """The certificate `mutated` fails against the generated module in `tmp`, first at `theorem`."""
     mutant = tmp / f'Mutant-{name}.lean'
     mutant.write_text(mutated)
     result = run_certificate(mutant, tmp)
@@ -238,11 +269,11 @@ def reject_mutant(name, source, old, new, theorem, scope, tmp):
     print(f'mutant {name}: {theorem} rejected')
 
 
-def certify(binary, air, tmp, namespace, prefix):
+def certify(binary, air, tmp, namespace, prefix, *flags):
     """The generated module and the certificate of the AIR in `air`, and the certified functions."""
     gen, cert = tmp / f'{namespace}Gen.lean', tmp / f'{namespace}Cert.lean'
     result = subprocess.run([str(binary), str(air), '-o', str(gen), '--namespace', namespace, '--prefix', prefix,
-                             '--air-certificate', str(cert), '--air-certificate-import', gen.stem],
+                             '--air-certificate', str(cert), '--air-certificate-import', gen.stem, *flags],
                             capture_output=True, text=True, timeout=300)
     assert result.returncode == 0, result.stdout + result.stderr
     return gen, cert, re.findall(r'`([^`]+)`', re.search(r'^/-! Certified: (.*)$', cert.read_text(), re.M)[1])
@@ -436,17 +467,226 @@ def reject_generated(binary, name, fn, old, new, lemmas, tmp, namespace):
     assert text.count(old) == 1, (name, old, text)
     gen.write_text(text.replace(old, new))
     compile_module(gen, tmp)
-    result = run_certificate(cert, tmp)
-    output = result.stdout + result.stderr
-    assert result.returncode != 0, f'generated mutant {name} still checks'
+    failed = failed_theorems(cert, run_certificate(cert, tmp))
+    assert set(lemmas) <= failed, (name, failed)
+    log_kill(SELF, name, SELF)
+    print(f'generated mutant {name}: {", ".join(lemmas)} rejected')
+
+
+def failed_theorems(cert, result):
+    """The theorems of the certificate `cert` in which its run `result` has an error."""
     lines, failed = cert.read_text().splitlines(), set()
-    for line in output.splitlines():
+    for line in (result.stdout + result.stderr).splitlines():
         if line.startswith(f'{cert}:') and ': error' in line:
             at = int(line.split(':')[1])
             failed.add(next(m[1] for l in reversed(lines[:at]) if (m := re.match(r'(?:private )?theorem (\S+)', l))))
-    assert set(lemmas) <= failed, (name, failed, output[:2000])
+    return failed
+
+
+# The functions of tests/roadmap/struct-values without a certificate, and why: a word of the reason.
+STRUCT_EXCLUDED = {
+    'pathId': 'nested deeper', 'low': 'packed', 'where': 'error of a declared set',
+    'swapped': 'an instruction outside',
+}
+# Since 0.16.0 the comparison is over copies in locals.
+STRUCT_NEW_EXCLUDED = STRUCT_EXCLUDED | {'greater': 'place differently'}
+# A big-endian target has no dictionary for a struct in memory.
+STRUCT_BIG_EXCLUDED = STRUCT_EXCLUDED | dict.fromkeys(
+    ['greater', 'put', 'reset', 'copy', 'copyExtern', 'widthAt', 'find', 'total', 'totalTwice'], 'Sem.hasDicts')
+# Each export: what it leaves out, and whether its certificate is elaborated here. Before 0.16.0 the
+# padding of a `bool` and of an odd-width integer is not checked, so 0.14.1 has other dictionaries.
+STRUCT_EXPORTS = {
+    'air/0.14.1': (STRUCT_EXCLUDED, True), 'air/0.15.2': (STRUCT_EXCLUDED, False),
+    'air/0.16.0': (STRUCT_NEW_EXCLUDED, False), 'air-s390x': (STRUCT_BIG_EXCLUDED, True),
+    'air/0.17.1': (STRUCT_NEW_EXCLUDED, True),
+}
+
+# Mutants of that certificate, as in `MUTATIONS`: another field read, a wrong field value, and
+# another field of a struct in memory.
+STRUCT_MUTATIONS = {
+    'struct-wrong-field': ('(.structFieldVal (.inst 0) 1)', '(.structFieldVal (.inst 0) 0)', 'width_step', 'def'),
+    'struct-put-other-field': ('(.fieldPtr (.inst 0) 0)', '(.fieldPtr (.inst 0) 1)', 'put_step', 'def'),
+}
+
+# Mutants of the generated code that the certificate is about: name -> (old, new, the first theorem
+# that must break). A struct made of its values in the wrong order, one made of a wrong value, a
+# struct of another type passed on, and the two fields' offsets exchanged in the memory dictionary.
+STRUCT_GEN_MUTATIONS = {
+    'struct-swapped-fields': ('{ lo := i1, hi := i2 : Range }', '{ lo := i2, hi := i1 : Range }', 'between_step'),
+    'struct-wrong-value': ('hi := (9 : BitVec 32) }', 'hi := (8 : BitVec 32) }', 'origin_step'),
+    'struct-field-of-other': ('let i7 ← pure ((i6).x)', 'let i7 ← pure ((i6).y)', 'reach_step'),
+    'struct-swapped-offsets': (
+        '({ lo := t.1, hi := t.2 } : Range)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 ',
+        '({ lo := t.1, hi := t.2 } : Range)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 0 ',
+        'air_reset_stored2'),
+}
+
+
+def reject_generated_first(name, gen, cert, old, new, theorem, tmp):
+    """The generated module `gen` with `old` replaced by `new` has no certificate: `cert` fails, first at `theorem`."""
+    source = gen.read_text()
+    assert source.count(old) == 1, (name, old)
+    here = tmp / f'gen-{name}'
+    here.mkdir()
+    mutant = here / gen.name
+    mutant.write_text(source.replace(old, new))
+    compile_module(mutant, here)
+    result = run_certificate(cert, here)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, f'mutant {name} ({theorem}) still checks'
+    lines = cert.read_text().splitlines()
+    start = next(i for i, l in enumerate(lines) if l.startswith(f'theorem {theorem} '))
+    end = next(i for i in range(start + 1, len(lines)) if lines[i] == '')
+    errors = [int(l.split(':')[1]) for l in output.splitlines() if l.startswith(str(cert)) and ': error' in l]
+    assert errors and start < errors[0] <= end + 1, (theorem, errors, output[:2000])
     log_kill(SELF, name, SELF)
-    print(f'generated mutant {name}: {", ".join(lemmas)} rejected')
+    print(f'mutant {name}: {theorem} rejected')
+
+
+def check_struct_values(binary, tmp):
+    for export, (excluded, elaborate) in STRUCT_EXPORTS.items():
+        air = ROOT / 'tests/roadmap/struct-values' / export
+        here = tmp / export.replace('/', '-')
+        here.mkdir()
+        gen, cert, certified = certify(binary, air, here, 'StructValues', 'struct_values.')
+        names = {path.stem.removeprefix('struct_values.') for path in air.glob('*.json')}
+        text = cert.read_text()
+        assert set(certified) == {f'struct_values.{n}' for n in names - set(excluded)}, (export, certified)
+        for name, reason in excluded.items():
+            assert re.search(rf'^\* `struct_values\.{name}`: .*{reason}', text, re.M), (export, name, reason)
+        if elaborate:
+            check_module(gen, cert, here)
+        print(f'struct values {export}: {len(certified)} functions {"check" if elaborate else "have a certificate"}')
+    # The mutants are of the last export's certificate.
+    for name, mutation in STRUCT_MUTATIONS.items():
+        reject_mutant(name, text, *mutation, here)
+    for name, mutation in STRUCT_GEN_MUTATIONS.items():
+        reject_generated_first(name, gen, cert, *mutation, here)
+
+
+# The functions with an integer bit operation, an overflow builtin or a cast of a `bool` that certify: the
+# fixture, its exports, the name prefix, and the functions. The last export's certificate is elaborated.
+BIT_FUNCTIONS = [
+    ('runtime-tags', ['air/0.14.1', 'air/0.15.2', 'air/0.16.0', 'air/0.17.1'], 'runtime_tags',
+     ['addOverflow', 'leading', 'mulOverflow', 'population', 'reverseBits', 'shlExact', 'shlOverflow', 'shlPlain',
+      'shlSat', 'shrExact', 'subOverflow', 'swapBytes', 'trailing']),
+    ('bitops', ['qualified/0.16.0/air'], 'bitops',
+     ['cardinality', 'counts8', 'countsNarrow', 'countsOne', 'countsSigned8', 'firstSet', 'shiftNarrow',
+      'shiftSigned8', 'shiftSignedNarrow', 'shiftUnsigned8']),
+    ('pointer-width', ['air/0.17.1/c_char/wasm32-wasi', 'air/0.17.1/c_char/x86_64-linux'], 'c_char', ['cmpFirst']),
+]
+
+# Mutants of those generated modules: name -> (function, text, mutated text). Every function is changed at
+# once, and the certificate fails at exactly the theorems of the changed ones.
+BIT_MUTANTS = {
+    'bits-clz-as-ctz': ('leading', 'Zig.clz 6 p0', 'Zig.ctz 6 p0'),
+    'bits-byteswap-as-reverse': ('swapBytes', 'Zig.byteSwap p0', 'Zig.bitReverse p0'),
+    'bits-shl-saturates': ('shlPlain', 'Zig.shl p0 i2', 'Zig.shlSat false p0 i2'),
+    'bits-shl-sat-signed': ('shlSat', 'Zig.shlSat false p0 i2', 'Zig.shlSat true p0 i2'),
+    'bits-shl-exact-signed': ('shlExact', 'Zig.shlExact false p0 i2', 'Zig.shlExact true p0 i2'),
+    'bits-shr-exact-signed': ('shrExact', 'Zig.shrExact false p0 i2', 'Zig.shrExact true p0 i2'),
+    'bits-add-overflow-signed': ('addOverflow', 'Zig.addWithOverflow false p0 p1', 'Zig.addWithOverflow true p0 p1'),
+    'bits-sub-overflow-swapped': ('subOverflow', 'Zig.subWithOverflow false p0 p1', 'Zig.subWithOverflow false p1 p0'),
+    'bits-shl-overflow-signed': ('shlOverflow', 'Zig.shlWithOverflow false p0 i2', 'Zig.shlWithOverflow true p0 i2'),
+    'bits-count-other-operand': ('firstSet', 'Zig.ctz 7 p0', 'Zig.clz 7 p0'),
+    'bits-bool-cast-inverted': ('cmpFirst', 'if i9 then 1 else 0 : BitVec 1', 'if i9 then 0 else 1 : BitVec 1'),
+}
+
+
+def check_bit_operations(binary, tmp):
+    for fixture, exports, module, functions in BIT_FUNCTIONS:
+        for export in exports:
+            here = tmp / f'{fixture}-{export.replace("/", "-")}'
+            (here / 'air').mkdir(parents=True)
+            for name in functions:
+                shutil.copy(ROOT / 'tests/roadmap' / fixture / export / f'{module}.{name}.json', here / 'air')
+            gen, cert, certified = certify(binary, here / 'air', here, module.title().replace('_', ''), f'{module}.')
+            assert certified == [f'{module}.{name}' for name in functions], (fixture, export, certified)
+        check_module(gen, cert, here)
+        print(f'{fixture}: the certificates of {len(certified)} functions with bit operations check')
+        mutants = {name: m for name, m in BIT_MUTANTS.items() if m[0] in functions}
+        text = gen.read_text()
+        for name, (_, old, _) in mutants.items():
+            assert text.count(old) == 1, (name, old)
+        changed = {old: new for _, old, new in mutants.values()}
+        gen.write_text(re.sub('|'.join(map(re.escape, changed)), lambda m: changed[m[0]], text))
+        compile_module(gen, here)
+        failed = failed_theorems(cert, run_certificate(cert, here))
+        assert failed == {f'{fn}_step' for fn, _, _ in mutants.values()}, (fixture, failed)
+        for name, (fn, _, _) in mutants.items():
+            log_kill(SELF, name, SELF)
+            print(f'generated mutant {name}: {fn}_step rejected')
+
+
+# Not certified: an atomic op on a packed struct, an enum or an optional pointer, whose values in memory
+# are outside the fragment, and a null test of an optional pointer (`Certificate.instReason`).
+ATOMIC_EXCLUDED = ['addPacked', 'casPtr', 'swapTag', 'takeOpt']
+
+
+def check_atomic_arms(binary, tmp):
+    fixture = ROOT / 'tests/roadmap/atomic-arms'
+    for air in sorted(fixture.glob('air/*')) + [fixture / 'air-s390x']:
+        namespace = 'Atomic' + re.sub(r'[^a-z0-9]', '', air.name)
+        gen, cert, certified = certify(binary, air, tmp, namespace, 'atomic_arms.')
+        names = {path.stem.removeprefix('atomic_arms.') for path in air.glob('*.json')}
+        assert set(certified) == {f'atomic_arms.{n}' for n in names - set(ATOMIC_EXCLUDED)}, (air, certified)
+        if air.name in ('0.17.1', 'air-s390x'):
+            check_module(gen, cert, tmp)
+            print(f'atomic arms {air.name}: {len(certified)} certified functions check')
+
+
+# Mutants of the generated module of `tests/roadmap/spawn-arms`: name -> (the definition that it changes, text,
+# mutated text, the theorem of the certificate that must break).
+SPAWN_MUTANTS = {
+    'spawn-other-worker': ('both', 'Zig.spawnC (Tgt.raise i2)', 'Zig.spawnC (Tgt.publish i2)', 'both_step'),
+    'spawn-other-argument': ('both', 'let i2 ← pure (p0, p1)', 'let i2 ← pure (p0, p1 + 1)', 'both_step'),
+    'spawn-other-dispatch': ('dispatch', 'discard (raise capture0 capture1)', 'discard (publish capture0 capture1)',
+                             'dispatch_raise'),
+    'spawn-self-dispatch': ('dispatch', 'discard (relay a)', 'discard (publish a 0)', 'dispatch_relay'),
+}
+
+
+def check_spawns(binary, tmp):
+    fixture = ROOT / 'tests/roadmap/spawn-arms'
+    for air in sorted(fixture.glob('air/*')):
+        names = {path.stem for path in air.glob('*.json')}
+        for policy in ('available', 'fallible'):
+            namespace = 'Spawn' + policy.capitalize() + air.name.replace('.', '')
+            gen, cert, certified = certify(binary, air, tmp, namespace, 'spawn_arms.', '--spawn-policy', policy)
+            assert set(certified) == names - {'spawn_arms.giveIn'}, (air, certified)
+            assert 'spawns `spawn_arms.give` with a captured struct' in cert.read_text(), cert
+            assert f'Spawn policy: `.{policy}`' in cert.read_text(), cert
+            if air.name == '0.17.1':
+                compile_module(gen, tmp)
+                compile_module(cert, tmp)
+                print(f'spawn arms {air.name}, {policy}: {len(certified)} certified functions check')
+    gen, cert = tmp / 'SpawnAvailable0171Gen.lean', tmp / 'SpawnAvailable0171Cert.lean'
+    generated, source = gen.read_text(), cert.read_text()
+    for name, (definition, old, new, theorem) in SPAWN_MUTANTS.items():
+        start = re.search(rf'^def {definition} ', generated, re.M).start()
+        end = generated.index('\n\n', start)
+        assert generated[start:end].count(old) == 1, (name, old)
+        work = tmp / name
+        work.mkdir()
+        (work / gen.name).write_text(generated[:start] + generated[start:end].replace(old, new) + generated[end:])
+        compile_module(work / gen.name, work)
+        reject_first(name, source, theorem, work)
+    # The targets of the certificate itself: none that answers, and those of the other policy.
+    never, count = re.subn(r'^(    \| "spawn_arms\.raise", args =>) some .*$', r'\1 none', source, flags=re.M)
+    assert count == 1, source
+    reject_first('spawn-target-never', never, 'target_raise', tmp)
+    law = 'SpawnTargets.policy SpawnAvailable0171.Tgt = .available'
+    assert source.count('.ofTask .available') == source.count(law) == 1
+    other = source.replace('.ofTask .available', '.ofTask .fallible').replace(law, law.replace('available', 'fallible'))
+    reject_first('spawn-other-policy', other, 'both_step', tmp)
+    # Its theorems are in the premise index: compiled and audited (axioms, sorry, kernel replay) by
+    # `theorem_universe.py gate`.
+    whole = fixture.parent / 'air-semantics/WholeProgram.lean'
+    audit = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/theorem_universe.py'), 'gate', str(whole),
+                            '--root', str(whole.parent), '--lean-path', str(tmp), '--output-dir', str(tmp / 'universe')],
+                           cwd=ROOT, capture_output=True, text=True, timeout=1800)
+    assert audit.returncode == 0, audit.stdout + audit.stderr
+    print('whole programs: the runs of spawn_arms.both and relay under the semantics are the generated ones')
 
 
 def check_modeled_panic_cycle(binary, tmp):
@@ -459,8 +699,7 @@ def check_modeled_panic_cycle(binary, tmp):
     assert 'PanicCycle.f.fixpoint_induct' not in source, source
     # Check the actual certificate plus independent kernel-computed facts about its complete
     # original Program. The executable graph is acyclic; native recursion and D5 stay original.
-    # This pure case does not cover a positive MM/CM entry charge: source-recursive memory
-    # and concurrent functions remain outside the certificate fragment.
+    # This pure case does not cover a positive MM/CM entry charge.
     handler = "debug.FullPanic((function 'defaultPanic')).integerOverflow"
     checks = tmp / 'PanicCyclePolicy.lean'
     program = 'PanicCycle.AirCert.program'
@@ -507,6 +746,10 @@ def main():
         check_clique_order(args.binary, Path(tmp))
         check_view_calls(args.binary, Path(tmp))
         check_null_pointers(args.binary, Path(tmp))
+        check_struct_values(args.binary, Path(tmp))
+        check_bit_operations(args.binary, Path(tmp))
+        check_atomic_arms(args.binary, Path(tmp))
+        check_spawns(args.binary, Path(tmp))
         check_modeled_panic_cycle(args.binary, Path(tmp))
     print('AIR semantics Lean checks passed')
 

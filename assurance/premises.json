@@ -28,6 +28,7 @@
     "countdown": "tests/roadmap/dispatch/check.sh compiles the fresh Emitter.lean translation into countdown.olean at gate time.",
     "Calls": "tests/roadmap/indirect-calls/check.sh compiles the fresh Pipeline.lean translation into Calls.olean at gate time.",
     "DispatchTokenizer": "tests/roadmap/dispatch-templates/check.sh translates a fresh export of source.zig into DispatchTokenizer.olean at gate time.",
+    "SpawnAvailable0171Cert": "tests/roadmap/air-semantics/test_lean.py translates the committed Zig 0.17.1 AIR of tests/roadmap/spawn-arms and compiles its certificate into SpawnAvailable0171Cert.olean at gate time.",
     "Gen": "tests/roadmap/global-payload-pointers/check.sh writes Gen.lean at gate time from a fresh export.",
     "DeadlineActual.Gen": "tests/roadmap/deadline-futex/root-selected.sh translates the selected fresh export into DeadlineActual/Gen.lean.",
     "ErrorWidth16.Gen": "tests/roadmap/error-width/check.sh translates the hand-written 16-bit fixtures into ErrorWidth16/Gen.lean.",

@@ -217,6 +217,7 @@ theorem projectTo_ub {β : Type} (f : Func) (t rt : TyId) (q : Zig.Ptr) (g : Zig
     (K : Zig.Ptr → MemM β)
     (hK : q.isUndef = true → ∀ m, ((K q).run m).run = none ∨
       ((K q).run m).run = some (.error .illegal)) : UbM (projectTo f t rt q g >>= K) (K (g q)) := by
+  rw [ubM_memM]
   intro m
   show UbOut ((projectTo f t rt q g >>= K).run m).run ((K (g q)).run m).run
   rw [StateT.run_bind]
@@ -459,7 +460,23 @@ theorem ptrToOptional_silent (q : Zig.Ptr) : Silent (Zig.ptrToOptional q) := by
     refine Silent.bind (ptrIsNull_silent h) fun z => ?_
     cases z <;> exact Silent.pure _
 
-theorem nullCast_silent (c : NullCast) (a b : Nat) (q : Option Zig.Ptr) : Silent (nullCast c a b q) := by
+theorem optPtrUnwrap_run (q : Option Zig.Ptr) : Silent (StateT.lift (Zig.optPtrUnwrap q)) := by
+  cases q
+  · exact Silent.illegal
+  · exact Silent.pure _
+
+/-- A cast to a pointer type is none to `usize`. -/
+theorem nullCast?_ptrTy {f : Func} {s t : TyId} {c : NullCast} {b : Nat} (ht : f.ptrTy t = true)
+    (h : nullCast? f s t = some (c, b)) (w : PtrWidth) : c ≠ .addr w := by
+  rintro rfl
+  simp only [Func.ptrTy, Bool.or_eq_true] at ht
+  unfold nullCast? at h
+  grind
+
+/-- A cast with a nullable or an optional pointer on one side is silent, but `@intFromPtr` of a
+`?*T`, whose address may be unspecified. -/
+theorem nullCast_silent (c : NullCast) (a b : Nat) (q : Option Zig.Ptr) (hw : ∀ w, c ≠ .addr w) :
+    Silent (nullCast c a b q) := by
   have hc : Silent (nullConv c q) := by
     unfold nullConv
     split
@@ -467,6 +484,11 @@ theorem nullCast_silent (c : NullCast) (a b : Nat) (q : Option Zig.Ptr) : Silent
     · exact Silent.bind (ptrRequireNonNull_silent _) fun _ => Silent.pure _
     · exact Silent.bind (ptrToOptional_silent _) fun _ => Silent.pure _
     · exact Silent.lift (.inl rfl)
+    · exact Silent.lift (.inl rfl)
+    · exact Silent.bind (optPtrUnwrap_run _) fun _ => Silent.pure _
+    · exact Silent.pure _
+    · exact absurd rfl (hw _)
+    · exact absurd rfl (hw _)
   unfold nullCast
   split
   · refine Silent.bind ?_ fun _ => hc
@@ -516,7 +538,10 @@ theorem evalMem_ptrCast_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) 
     simp only [ptrCast] at h
     simp only [evalMem, h, ↓reduceIte]
     split
-    · exact Silent.bind (Silent.lift (optPtrOperand_run f env a)) fun _ => nullCast_silent _ _ _ _
+    · rename_i hc
+      obtain ⟨s, _, hs⟩ := Option.bind_eq_some_iff.mp hc
+      exact Silent.bind (Silent.lift (optPtrOperand_run f env a)) fun _ =>
+        nullCast_silent _ _ _ _ (nullCast?_ptrTy h hs)
     · split
       · exact Silent.lift (.inl rfl)
       · split

@@ -1,4 +1,5 @@
 import Air2Lean.Sem
+import ZigLean.Conc.Sched
 
 /-!
 The interpreter's arms on concrete inputs (V01; the killing check of the `sem` mutants of
@@ -13,7 +14,9 @@ operations, comparisons of integers, booleans and pointers, casts, optionals and
 constants, memory (blocks, register locals, read-only copies, fields, items of pointers and slices), control flow
 and calls (the oracle, the panic handlers, the argument check, the frame's end), globals (the
 memory at program start of a one-function program, `withGlobals`), and names, slices with a sentinel
-and casts of errors.
+and casts of errors, atomic operations (`atomicChecks`: a run of a concurrent body
+with a fixed answer at each choice, on one and on two threads), and the calls bound to the thread model
+(`boundChecks`: whole programs under the scheduler, over every schedule).
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
 any check failed. `mutations.py` requires each designated mutant of `Air2Lean/Sem.lean` to fail
@@ -272,9 +275,32 @@ def nullTypes : Array Ty := #[
   .ptr "one" false tS, .ptr "one" false tArr, .ptr "slice" false tU8, .ptr "one" false tOpt,
   .ptr "one" false tAzSl]
 
+def tU1 : TyId := 133
+def tU3 : TyId := 134
+def tU4 : TyId := 135
+def tOvU8 : TyId := 136
+def tOvI8 : TyId := 137
+def tOvU7 : TyId := 138
+def tV4U1 : TyId := 139
+def tV4U3 : TyId := 140
+def tV4U4 : TyId := 141
+def tOvV4U8 : TyId := 142
+def tOvV4I8 : TyId := 143
+def tOvMixed : TyId := 144
+def tOvLen : TyId := 145
+def tPairU8 : TyId := 146
+
+/-- The types of the bit operations: the shift counts `u3`, the bit counts `u4`, the results of the overflow
+builtins (`{ u8, u1 }`, `{ i8, u1 }`, `{ u7, u1 }`, `{ @Vector(4, u8), @Vector(4, u1) }` and its `i8` twin),
+and three pairs that are no such result (a vector with one flag; vectors of two lengths; `{ u8, u8 }`). -/
+def bitTypes : Array Ty := #[
+  .int false 1, .int false 3, .int false 4, .tuple #[tU8, tU1], .tuple #[tI8, tU1], .tuple #[tU7, tU1],
+  .vector 4 tU1, .vector 4 tU3, .vector 4 tU4, .tuple #[tV4U8, tV4U1], .tuple #[tV4I8, tV4U1],
+  .tuple #[tV4U8, tU1], .tuple #[tV2U8, tV4U1], .tuple #[tU8, tU8]]
+
 def types : Array Ty :=
   baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes ++ vecTypes ++
-    errTypes ++ unitTypes ++ nameTypes ++ orderTypes ++ nullTypes
+    errTypes ++ unitTypes ++ nameTypes ++ orderTypes ++ nullTypes ++ bitTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -351,9 +377,16 @@ def nullLayouts : Array Layout := #[
   nullLayout 1, ptrLayout 8, { size := some 16, align := some 8 }, nullLayout 4, nullLayout 1,
   nullLayout 4, nullLayout 1, { nullLayout 1 with size := some 16 }, nullLayout 1, ptrLayout 8]
 
+def bitLayouts : Array Layout :=
+  let byte : Layout := { size := some 1, align := some 1 }
+  let two : Layout := { size := some 2, align := some 1, offsets := #[0, 1] }
+  let vec : Layout := { size := some 4, align := some 4 }
+  let vecs : Layout := { size := some 8, align := some 4, offsets := #[0, 4] }
+  #[byte, byte, byte, two, two, two, vec, vec, vec, vecs, vecs, vecs, vecs, two]
+
 def layouts : Array Layout :=
   baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts ++ vecLayouts ++
-    errLayouts ++ unitLayouts ++ nameLayouts ++ orderLayouts ++ nullLayouts
+    errLayouts ++ unitLayouts ++ nameLayouts ++ orderLayouts ++ nullLayouts ++ bitLayouts
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -616,6 +649,10 @@ def onWords (name : String) (pt : TyId) (body : Array Inst) (want : Outcome) : C
 def escaping : Func :=
   fn #[] #[⟨0, tPU8, .alloc⟩, ⟨1, tPU8, .bitcast false (.inst 0)⟩, store 2 1 (cU8 7), ret 3 (.inst 1)]
 
+/-- A `u8` local that a `bool` is stored in, `op` beside it (of type `t`), and the local's load. -/
+def beside (op : Op) (t : TyId) : Func :=
+  fn #[tP] #[⟨1, tPU8, .alloc⟩, store 2 1 (.bool true), ⟨3, t, op⟩, load 4 tU8 1, ret 5 (.inst 4)]
+
 def memChecks : List Check := [
   good "mem.block" (blockLocal #[store 3 2 (.inst 0), load 4 tU8 2, ret 5 (.inst 4)]) [u8 7] (u8 7),
   bad "mem.block.undefined" (blockLocal #[load 3 tU8 2, ret 4 (.inst 3)]) [u8 7] .unspecified,
@@ -776,8 +813,8 @@ def usesOf (p : Val) : List (String × Op) := [
   ("arith", .arith .add .wrap p p), ("overflow", .withOverflow .add (cU8 1) p),
   ("shl.overflow", .shlWithOverflow (cU8 1) p), ("div", .div .divExact (cU8 1) p),
   ("divFloat", .divFloat (cU8 1) p), ("minMax", .minMax true (cU8 1) p), ("bit", .bit .and (cU8 1) p),
-  ("shift", .shift .shl (cU8 1) p), ("not", .not p), ("compare", .cmp .eq (cU8 1) p),
-  ("boolAnd", .boolAnd (.bool true) p), ("boolOr", .boolOr (.bool true) p),
+  ("shift", .shift .shl (cU8 1) p), ("count", .countBits .clz p), ("permute", .permuteBits .bitReverse p),
+  ("not", .not p), ("compare", .cmp .eq (cU8 1) p), ("boolAnd", .boolAnd (.bool true) p), ("boolOr", .boolOr (.bool true) p),
   ("intCast", .intCast false p), ("trunc", .trunc p), ("cast", .bitcast false p),
   ("splat", .splat p), ("select", .select (.bool true) (cU8 1) p), ("shuffle", .shuffle (cU8 1) (some p) #[]),
   ("shuffle.mask", .shuffle (cU8 1) none #[.value p]), ("vectorStore", .vectorStoreElem (cU8 1) (cU8 1) p),
@@ -1045,6 +1082,12 @@ def aggChecks : List Check := [
     [pair 7 9] (pair 7 9),
   stuckOn "mem.agg.cell.type" (fn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.bool true), load 3 tP 1,
     ret 4 (.inst 3)]) [pair 7 9],
+  -- A field read, an aggregate of values and an aggregate constant leave a local in its cell, where
+  -- a `bool` is no `u8`; an aggregate that holds the local's address puts it in a block.
+  stuckOn "mem.cell.field.read" (beside (.structFieldVal (.inst 0) 0) tU8) [pair 7 9],
+  stuckOn "mem.cell.agg.init" (beside (.aggregateInit #[cU8 1, .int tU32 2]) tP) [pair 7 9],
+  stuckOn "mem.cell.agg.const" (beside (.structFieldVal (cPair 7 9) 0) tU8) [pair 7 9],
+  bad "mem.cell.agg.address" (beside (.aggregateInit #[cU8 1, .inst 1]) tP) [pair 7 9] .unspecified,
   -- A value that is not of its instruction's type (`{ u8, u8 }` at `P`) has no bytes.
   stuckOn "mem.agg.store.type" (aggLocal tU8 tPP #[⟨3, tP, .aggregateInit #[.inst 0, .inst 0]⟩,
     store 4 2 (.inst 3), ret 5 (cU8 0)]) [u8 7],
@@ -1438,8 +1481,7 @@ def addrChecks : List Check := [
 
 The packed types follow the shared table (ids from `types.size`): `Q = packed struct { a: u3,
 b: bool, c: u4 }` (one byte, `a` in the low bits), `R = packed struct { e: M, r: u6 }` with the
-exhaustive `M = enum(u2) { x, y, z }`, `F = packed struct { x: f32 }` (no `Zig.Packed` dictionary
-here: stuck), `W = packed struct { a: u4, b: u4, w: u8 }` (a whole-byte field) and the
+exhaustive `M = enum(u2) { x, y, z }`, `F = packed struct { x: f32 }`, `W = packed struct { a: u4, b: u4, w: u8 }` (a whole-byte field) and the
 bit-pointers `*align(1:4:1) u4` and `*align(1:3:1) bool` into a `Q`, and the nested
 `N1 = packed struct { r: R }`, `N2 = packed struct { n: N1 }`, the 6-bit `P6 = packed struct
 { lo: u3, hi: u3 }`, `S3 = packed struct { a: i3, b: u5 }` (a signed field),
@@ -1551,8 +1593,9 @@ def packedChecks : List Check := [
     ret 4 (.inst 3)]) [pkInt 3 5, .bool false, pkInt 4 10] (pkq 5 false 10),
   -- A constant is the value of its backing integer.
   good "packed.const" (pfn #[] #[ret 0 (.int pkQ 165)]) [] (pkq 5 false 10),
-  stuckOn "packed.const.float" (pfn #[] #[ret 0 (.int pkF 0)]) [],
-  stuckOn "packed.init.float" (pfn #[] #[⟨0, pkF, .aggregateInit #[.float pkF32 0]⟩, ret 1 (.inst 0)]) [],
+  good "packed.const.float" (pfn #[] #[ret 0 (.int pkF 0x3F800000)]) [] (.ofList [.float .f32 ⟨0x3F800000#32⟩]),
+  good "packed.init.float" (pfn #[] #[⟨0, pkF, .aggregateInit #[.float pkF32 0x3F800000]⟩, ret 1 (.inst 0)]) []
+    (.ofList [.float .f32 ⟨0x3F800000#32⟩]),
   good "packed.cmp.eq" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 false 10] (.bool true),
   good "packed.cmp.ne" (pbin pkQ tBool (.cmp .ne)) [pkq 5 false 10, pkq 5 true 10] (.bool true),
   good "packed.cmp.eq.differ" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 true 10] (.bool false),
@@ -2299,10 +2342,9 @@ def optPtrChecks : List Check := [
   -- `*u8` wrapped, unwrapped, and its byte read.
   onBytes "opt.ptr.payload" tPU8 .ptr #[⟨1, tOptP, .wrapOptional (.inst 0)⟩,
     ⟨2, tPU8, .optPayload (.inst 1)⟩, load 3 tU8 2, ret 4 (.inst 3)] (.val (u8 10)),
-  -- `*u8 → ?*u8` is the pointer, non-null; to `?*u32` it is a stricter alignment: outside.
+  -- `*u8 → ?*u8` is the pointer, non-null.
   onBytes "opt.ptr.cast" tPU8 .ptr #[⟨1, tOptP, .bitcast false (.inst 0)⟩,
     ⟨2, tBool, .isNonNull (.inst 1)⟩, ret 3 (.inst 2)] (.val (.bool true)),
-  onBytes "opt.ptr.cast.align" tPU8 .ptr #[⟨1, tOptP32, .bitcast false (.inst 0)⟩, ret 2 (cU8 0)] .stuck,
   -- `?*u8` in memory: null is address 0, a pointer is non-null.
   good "mem.optptr.isnull" (fn #[tOptP] (optLocal tOptP tPOptP (.inst 0)
     #[⟨5, tBool, .isNullPtr true (.inst 3)⟩, ret 6 (.inst 5)])) [.optNone] (.bool true),
@@ -2535,7 +2577,9 @@ def vecChecks : List Check := [
   good "vec.bitcast.fromArray" (un tArr tV4U8 (.bitcast false)) [vU8 [1, 2, 3, 4]] (vU8 [1, 2, 3, 4]),
   good "vec.bitcast.toArray" (un tV4U8 tArr (.bitcast false)) [vU8 [1, 2, 3, 4]] (vU8 [1, 2, 3, 4]),
   stuckOn "vec.bitcast.length" (un tArr tV2U8 (.bitcast false)) [vU8 [1, 2, 3, 4]],
-  stuckOn "vec.bitcast.int" (un tV4U8 tU32 (.bitcast false)) [vU8 [1, 2, 3, 4]],
+  -- Up to Zig 0.16 a `@bitCast` of a vector to an integer reinterprets its memory: no meaning here.
+  stuckOn "vec.bitcast.int.memory" { un tV4U8 tU32 (.bitcast false) with dialect := .ofVersion .v0_16_0 }
+    [vU8 [1, 2, 3, 4]],
   good "vec.item" (un tV4U8 tU8 (.arrayElemVal · (cIdx 2))) [vU8 [1, 2, 3, 4]] (u8 3),
   bad "vec.item.bounds" (un tV4U8 tU8 (.arrayElemVal · (cIdx 4))) [vU8 [1, 2, 3, 4]] .illegal,
   -- In memory: the lanes one after the other (`u8`), bit-packed (`u7` with the LLVM backend,
@@ -2561,6 +2605,299 @@ def vecChecks : List Check := [
     ret 2 (.inst 1)]) [.ptr p], .stuck⟩,
   ⟨"vec.item.ptr.bits.bounds", withBytes fun p => exec (fn #[tPV4U7] #[⟨1, tU7,
     .ptrElemVal (.inst 0) (cIdx 4)⟩, ret 2 (.inst 1)]) [.ptr p], .err .illegal⟩]
+
+/-! ## Shifts, bit counts, bit permutations, integer `@abs` and the overflow builtins -/
+
+/-- `f(a, b) = op a b` at the result type `rt`, for operands of two types. -/
+def bin2 (s t rt : TyId) (op : Val → Val → Op) : Func :=
+  fn #[s, t] #[⟨2, rt, op (.inst 0) (.inst 1)⟩, ret 3 (.inst 2)]
+
+def u1 (n : Nat) : Value := .int false 1 (BitVec.ofNat 1 n)
+def u3 (n : Nat) : Value := .int false 3 (BitVec.ofNat 3 n)
+def u4 (n : Nat) : Value := .int false 4 (BitVec.ofNat 4 n)
+def u16 (n : Nat) : Value := .int false 16 (BitVec.ofNat 16 n)
+
+/-- A shift of a `t` by a `u3`, the count type of `u8` and of `u7`. -/
+def shift (op : ShiftOp) (t : TyId := tU8) : Func := bin2 t tU3 t (.shift op)
+
+def intBitChecks : List Check := [
+  good "shift.shl" (shift .shl) [u8 3, u3 2] (u8 12),
+  good "shift.shl.truncates" (shift .shl) [u8 200, u3 1] (u8 144),
+  -- The count of a width that is no power of two can reach the width: illegal, not zero.
+  good "shift.shl.last" (shift .shl tU7) [u7 1, u3 6] (u7 64),
+  bad "shift.shl.count" (shift .shl tU7) [u7 1, u3 7] .illegal,
+  good "shift.shr" (shift .shr) [u8 200, u3 3] (u8 25),
+  good "shift.shr.signed" (shift .shr tI8) [i8 (-101), u3 2] (i8 (-26)),
+  bad "shift.shr.count" (shift .shr tU7) [u7 64, u3 7] .illegal,
+  good "shift.shlSat" (shift .shlSat) [u8 3, u3 2] (u8 12),
+  good "shift.shlSat.clamp" (shift .shlSat) [u8 200, u3 1] (u8 255),
+  good "shift.shlSat.signed" (shift .shlSat tI8) [i8 (-100), u3 1] (i8 (-128)),
+  -- `<<|` takes any count: past the width a nonzero operand saturates.
+  good "shift.shlSat.count" (bin tU8 tU8 (.shift .shlSat)) [u8 1, u8 200] (u8 255),
+  good "shift.shlSat.count.zero" (bin tU8 tU8 (.shift .shlSat)) [u8 0, u8 200] (u8 0),
+  good "shift.shlExact" (shift .shlExact) [u8 3, u3 2] (u8 12),
+  bad "shift.shlExact.lost" (shift .shlExact) [u8 200, u3 1] .illegal,
+  bad "shift.shlExact.sign" (shift .shlExact tI8) [i8 100, u3 1] .illegal,
+  good "shift.shlExact.signed" (shift .shlExact tI8) [i8 (-3), u3 2] (i8 (-12)),
+  good "shift.shrExact" (shift .shrExact) [u8 12, u3 2] (u8 3),
+  bad "shift.shrExact.lost" (shift .shrExact) [u8 13, u3 2] .illegal,
+  good "shift.shrExact.signed" (shift .shrExact tI8) [i8 (-12), u3 2] (i8 (-3)),
+  -- A count is a natural number: a signed constant that is negative has no meaning.
+  good "shift.count.signed" (un tU8 tU8 (.shift .shl · (.int tI8 2))) [u8 3] (u8 12),
+  stuckOn "shift.count.negative" (un tU8 tU8 (.shift .shlSat · (.int tI8 (-1)))) [u8 1],
+  stuckOn "shift.width" (bin2 tU32 tU3 tU8 (.shift .shl)) [u32 1, u3 1],
+  -- The result of a bit count is as wide as its instruction's type, here `u4`.
+  good "count.clz" (un tU8 tU4 (.countBits .clz)) [u8 1] (u4 7),
+  good "count.clz.zero" (un tU8 tU4 (.countBits .clz)) [u8 0] (u4 8),
+  good "count.clz.odd" (un tU7 tU3 (.countBits .clz)) [u7 1] (u3 6),
+  good "count.ctz" (un tU8 tU4 (.countBits .ctz)) [u8 8] (u4 3),
+  good "count.ctz.zero" (un tU8 tU4 (.countBits .ctz)) [u8 0] (u4 8),
+  good "count.pop" (un tU8 tU4 (.countBits .popcount)) [u8 7] (u4 3),
+  good "count.pop.signed" (un tI8 tU4 (.countBits .popcount)) [i8 (-1)] (u4 8),
+  good "permute.byteSwap" (un tU32 tU32 (.permuteBits .byteSwap)) [u32 0x01020304] (u32 0x04030201),
+  good "permute.byteSwap.16" (un tU16 tU16 (.permuteBits .byteSwap)) [u16 0x0102] (u16 0x0201),
+  stuckOn "permute.byteSwap.bits" (un tU7 tU7 (.permuteBits .byteSwap)) [u7 1],
+  good "permute.bitReverse" (un tU8 tU8 (.permuteBits .bitReverse)) [u8 6] (u8 96),
+  good "permute.bitReverse.signed" (un tI8 tI8 (.permuteBits .bitReverse)) [i8 1] (i8 (-128)),
+  -- `@abs` is unsigned, so that of `minInt` fits; an unsigned operand is its own.
+  good "abs.int" (un tI8 tU8 .abs) [i8 (-5)] (u8 5),
+  good "abs.int.positive" (un tI8 tU8 .abs) [i8 5] (u8 5),
+  good "abs.int.min" (un tI8 tU8 .abs) [i8 (-128)] (u8 128),
+  good "abs.int.unsigned" (un tU8 tU8 .abs) [u8 200] (u8 200),
+  good "overflow.add" (bin tU8 tOvU8 (.withOverflow .add)) [u8 3, u8 4] (.ofList [u8 7, u1 0]),
+  good "overflow.add.wraps" (bin tU8 tOvU8 (.withOverflow .add)) [u8 200, u8 100] (.ofList [u8 44, u1 1]),
+  good "overflow.sub" (bin tU8 tOvU8 (.withOverflow .sub)) [u8 5, u8 3] (.ofList [u8 2, u1 0]),
+  good "overflow.sub.wraps" (bin tU8 tOvU8 (.withOverflow .sub)) [u8 3, u8 5] (.ofList [u8 254, u1 1]),
+  good "overflow.mul" (bin tU8 tOvU8 (.withOverflow .mul)) [u8 3, u8 5] (.ofList [u8 15, u1 0]),
+  good "overflow.mul.wraps" (bin tU8 tOvU8 (.withOverflow .mul)) [u8 20, u8 20] (.ofList [u8 144, u1 1]),
+  -- The signedness of the flag is the result type's.
+  good "overflow.add.signed" (bin tI8 tOvI8 (.withOverflow .add)) [i8 100, i8 100] (.ofList [i8 (-56), u1 1]),
+  good "overflow.add.signed.fits" (bin tI8 tOvI8 (.withOverflow .add)) [i8 (-1), i8 1] (.ofList [i8 0, u1 0]),
+  good "overflow.sub.signed" (bin tI8 tOvI8 (.withOverflow .sub)) [i8 (-100), i8 100] (.ofList [i8 56, u1 1]),
+  good "overflow.flag" (fn #[tU8, tU8] #[⟨2, tOvU8, .withOverflow .add (.inst 0) (.inst 1)⟩,
+    ⟨3, tU1, .structFieldVal (.inst 2) 1⟩, ret 4 (.inst 3)]) [u8 200, u8 100] (u1 1),
+  good "overflow.shl" (bin2 tU8 tU3 tOvU8 .shlWithOverflow) [u8 3, u3 2] (.ofList [u8 12, u1 0]),
+  good "overflow.shl.lost" (bin2 tU8 tU3 tOvU8 .shlWithOverflow) [u8 200, u3 1] (.ofList [u8 144, u1 1]),
+  good "overflow.shl.sign" (bin2 tI8 tU3 tOvI8 .shlWithOverflow) [i8 64, u3 1] (.ofList [i8 (-128), u1 1]),
+  bad "overflow.shl.count" (bin2 tU7 tU3 tOvU7 .shlWithOverflow) [u7 1, u3 7] .illegal,
+  -- A result that is no pair of the operands' type and a `u1`, or of vectors of one length.
+  stuckOn "overflow.type.int" (bin tU8 tU8 (.withOverflow .add)) [u8 1, u8 2],
+  stuckOn "overflow.type.flag" (bin tU8 tTup (.withOverflow .add)) [u8 1, u8 2],
+  stuckOn "overflow.type.flag.width" (bin tU8 tPairU8 (.withOverflow .add)) [u8 1, u8 2],
+  stuckOn "overflow.type.mixed" (bin tV4U8 tOvMixed (.withOverflow .add)) [vU8 [1, 2, 3, 4], vU8 [1, 2, 3, 4]],
+  stuckOn "overflow.type.length" (bin tV2U8 tOvLen (.withOverflow .add)) [vU8 [1, 2], vU8 [1, 2]],
+  -- On vectors, lane by lane; the overflow builtins give a vector of results and one of flags.
+  good "vec.shift.shl" (bin2 tV4U8 tV4U3 tV4U8 (.shift .shl)) [vU8 [1, 3, 200, 255], .ofList [u3 0, u3 2, u3 1, u3 7]]
+    (vU8 [1, 12, 144, 128]),
+  bad "vec.shift.count" (bin2 tV4U7 tV4U3 tV4U7 (.shift .shr))
+    [.ofList [u7 1, u7 2, u7 3, u7 4], .ofList [u3 0, u3 1, u3 7, u3 0]] .illegal,
+  good "vec.count.clz" (un tV4U8 tV4U4 (.countBits .clz)) [vU8 [0, 1, 128, 16]] (.ofList [u4 8, u4 7, u4 0, u4 3]),
+  good "vec.permute.bitReverse" (un tV4U8 tV4U8 (.permuteBits .bitReverse)) [vU8 [1, 2, 6, 255]]
+    (vU8 [128, 64, 96, 255]),
+  good "vec.abs" (un tV4I8 tV4U8 .abs) [vI8 [-1, 5, -128, 0]] (vU8 [1, 5, 128, 0]),
+  good "vec.overflow.add" (bin tV4U8 tOvV4U8 (.withOverflow .add)) [vU8 [200, 1, 255, 0], vU8 [100, 1, 1, 0]]
+    (.ofList [vU8 [44, 2, 0, 0], .ofList [u1 1, u1 0, u1 1, u1 0]]),
+  good "vec.overflow.mul.signed" (bin tV4I8 tOvV4I8 (.withOverflow .mul)) [vI8 [-128, 2, 16, -1], vI8 [-1, 3, 8, 1]]
+    (.ofList [vI8 [-128, 6, -128, -1], .ofList [u1 1, u1 0, u1 1, u1 0]]),
+  good "vec.overflow.shl" (bin2 tV4U8 tV4U3 tOvV4U8 .shlWithOverflow)
+    [vU8 [1, 200, 3, 255], .ofList [u3 7, u3 1, u3 2, u3 0]]
+    (.ofList [vU8 [128, 144, 12, 255], .ofList [u1 0, u1 1, u1 0, u1 0]]),
+  -- A register local beside such an operation stays one.
+  inRegs "beside.shift" (localFn #[⟨4, tU8, .shift .shl (.inst 3) (.inst 0)⟩,
+    ⟨5, tOvU8, .withOverflow .add (.inst 3) (.inst 0)⟩, ⟨6, tOvU8, .shlWithOverflow (.inst 3) (.inst 0)⟩,
+    ⟨7, tU4, .countBits .clz (.inst 3)⟩, ⟨8, tU8, .permuteBits .bitReverse (.inst 3)⟩]) true]
+  ++ (usesOf (.inst 1)).filterMap fun (n, op) =>
+    if ["shift", "overflow", "shl.overflow", "count", "permute"].contains n then
+      some (inRegs s!"use.{n}" (localFn #[⟨4, tU8, op⟩]) false) else none
+
+/-! ## The bits of every packable type
+
+Packed structs, packed unions, arrays and vectors of floats, `void`, unions, vectors and enums
+(`Sem.packedOf`), and Zig 0.17's `@bitCast` through the logical bits. The ids follow the unions':
+`Fl = packed struct { a: u8, x: f16, b: u8 }` (`x` at bit 8), `Us = packed struct { u: Nib, t: u4 }`,
+`Vs = packed struct { v: @Vector(2, u3), b: u2 }`, `Uf = packed union { i: u32, x: f32 }`,
+`Pp = packed struct { p: *u8 }` (no bits: a pointer), `E16 = enum(u16) { a = 0x0201, b = 5 }`, and the
+slice `[]align(4) u8`, its optional. -/
+
+def lb (k : Nat) : TyId := types.size + pkTypes.size + unTypes.size + k
+def lbFl : TyId := lb 0
+def lbPFl : TyId := lb 1
+def lbBpX : TyId := lb 2
+def lbUs : TyId := lb 3
+def lbV2U3 : TyId := lb 4
+def lbVs : TyId := lb 5
+def lbArrU16 : TyId := lb 6
+def lbArrF16 : TyId := lb 7
+def lbUf : TyId := lb 8
+def lbPp : TyId := lb 9
+def lbE16 : TyId := lb 10
+def lbArrFl : TyId := lb 11
+def lbArrP : TyId := lb 12
+def lbSl4 : TyId := lb 13
+def lbOptSl4 : TyId := lb 14
+
+def lbTypes : Array Ty := #[
+  .struct "Fl" "packed" #[("a", tU8), ("x", tF16), ("b", tU8)], .ptr "one" false lbFl, .ptr "one" false tF16,
+  .struct "Us" "packed" #[("u", unNib), ("t", pkU4)], .vector 2 pkU3,
+  .struct "Vs" "packed" #[("v", lbV2U3), ("b", pkU2)], .array 2 unU16 false, .array 2 tF16 false,
+  .union "Uf" "packed" none #[("i", tU32), ("x", tF32)], .struct "Pp" "packed" #[("p", tPU8)],
+  .enum "E16" unU16 true #[("a", 0x0201), ("b", 5)], .array 2 lbFl false, .array 1 tPU8 false,
+  .ptr "slice" false tU8, .optional lbSl4]
+
+def lbLayouts : Array Layout := #[
+  { size := some 4, align := some 4 }, ptrLayout 4, bitPtrLayout 4 8, { size := some 1, align := some 1 },
+  { size := some 1, align := some 1 }, { size := some 1, align := some 1 }, { size := some 4, align := some 2 },
+  { size := some 4, align := some 2 }, { size := some 4, align := some 4 }, { size := some 8, align := some 8 },
+  { size := some 2, align := some 2 }, { size := some 8, align := some 4 }, { size := some 8, align := some 8 },
+  { size := some 16, align := some 8, ptrAlign := some 4 }, { size := some 16, align := some 8 }]
+
+def lfn (params : Array TyId) (body : Array Inst) : Func :=
+  { fn params body with
+    types := types ++ pkTypes ++ unTypes ++ lbTypes, layouts := layouts ++ pkLayouts ++ unLayouts ++ lbLayouts }
+
+/-- `f(a) = op a` at the result type `rt`. -/
+def lun (pt rt : TyId) (op : Val → Op := .bitcast false) : Func :=
+  lfn #[pt] #[⟨1, rt, op (.inst 0)⟩, ret 2 (.inst 1)]
+
+/-- A `f16` of the bits `n`: 1.0 is 0x3C00, a NaN 0x7E00. -/
+def f16v (n : Nat) : Value := fv .f16 n
+
+def u16v (n : Nat) : Value := .int false 16 (BitVec.ofNat 16 n)
+
+/-- A `Fl { a, x, b }`. -/
+def fl (a x b : Nat) : Value := .ofList [u8 a, f16v x, u8 b]
+
+/-- `p.* = v` for the argument `v : Fl` in a stack local, then `rest` with the local's pointer at 2. -/
+def onFl (rest : Array Inst) : Func :=
+  lfn #[lbFl] (#[⟨1, lbPFl, .alloc⟩, ⟨2, lbPFl, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0)] ++ rest)
+
+/-- `op` on two values of the type `t`. -/
+def lcmp (t : TyId) (op : CmpOp) : Func :=
+  lfn #[t, t] #[⟨2, tBool, .cmp op (.inst 0) (.inst 1)⟩, ret 3 (.inst 2)]
+
+def bitsChecks : List Check := [
+  -- A float field: its IEEE bits, `x` at bit 8 (0x3C00 is 1.0).
+  good "bits.float.to.int" (lun lbFl tU32) [fl 7 0x3C00 9] (u32 0x093C0007),
+  good "bits.float.from.int" (lun tU32 lbFl) [u32 0x093C0007] (fl 7 0x3C00 9),
+  good "bits.float.const" (lfn #[] #[ret 0 (.int lbFl 0x093C0007)]) [] (fl 7 0x3C00 9),
+  good "bits.float.field" (lun lbFl tF16 (.structFieldVal · 1)) [fl 7 0x3C00 9] (f16v 0x3C00),
+  -- A NaN's bits are not determined: no `@bitCast` and no `==` of them.
+  bad "bits.float.nan" (lun lbFl tU32) [fl 7 0x7E00 9] .unspecified,
+  bad "bits.float.eq.nan" (lcmp lbFl .eq) [fl 7 0x7E00 9, fl 7 0x7E00 9] .unspecified,
+  good "bits.float.eq" (lcmp lbFl .eq) [fl 7 0x3C00 9, fl 7 0x3C00 9] (.bool true),
+  -- The comparison is of the bits: +0 and -0 differ.
+  good "bits.float.eq.zero" (lcmp lbFl .ne) [fl 7 0 9, fl 7 0x8000 9] (.bool true),
+  stuckOn "bits.float.arg" (lfn #[lbFl] #[ret 1 (.inst 0)]) [.ofList [u8 7, u16v 0x3C00, u8 9]],
+  -- In memory: a NaN's bits are undefined bytes, the other fields' are kept.
+  good "bits.float.mem" (onFl #[load 4 lbFl 2, ret 5 (.inst 4)]) [fl 7 0x3C00 9] (fl 7 0x3C00 9),
+  bad "bits.float.mem.nan" (onFl #[load 4 lbFl 2, ret 5 (.inst 4)]) [fl 7 0x7E00 9] .unspecified,
+  good "bits.float.mem.nan.beside" (onFl #[⟨4, tMany, .bitcast false (.inst 2)⟩,
+    ⟨5, tMany, .ptrAdd false (.inst 4) (cIdx 3)⟩, load 6 tU8 5, ret 7 (.inst 6)]) [fl 7 0x7E00 9] (u8 9),
+  -- Through a bit-pointer to the float.
+  good "bits.float.ptr.load" (onFl #[⟨4, lbBpX, .fieldPtr (.inst 2) 1⟩, load 5 tF16 4, ret 6 (.inst 5)])
+    [fl 7 0x3C00 9] (f16v 0x3C00),
+  good "bits.float.ptr.store" (onFl #[⟨4, lbBpX, .fieldPtr (.inst 2) 1⟩, store 5 4 (.float tF16 0x4000),
+    load 6 lbFl 2, ret 7 (.inst 6)]) [fl 7 0x3C00 9] (fl 7 0x4000 9),
+  bad "bits.float.ptr.store.nan" (onFl #[⟨4, lbBpX, .fieldPtr (.inst 2) 1⟩, store 5 4 (.float tF16 0x7E00),
+    load 6 tF16 4, ret 7 (.inst 6)]) [fl 7 0x3C00 9] .unspecified,
+  -- The atomic messages are integer bytes: none for a value whose bits can be undetermined.
+  ⟨"bits.float.atomic", pure (.bool (atomicFor? (pfn #[] #[]) .load pkF).isNone), .val (.bool true)⟩,
+  -- A packed union in a packed struct: its bits, an undefined one not determined.
+  good "bits.union.from.int" (lun tU8 lbUs) [u8 0x35] (.ofList [.bytes #[.part 4 5], pkInt 4 3]),
+  good "bits.union.to.int" (lun lbUs tU8) [.ofList [.bytes #[.part 4 5], pkInt 4 3]] (u8 0x35),
+  bad "bits.union.undef" (lun lbUs tU8) [.ofList [.bytes #[.part 3 5], pkInt 4 3]] .unspecified,
+  -- A packed union with a float field.
+  good "bits.union.float" (lfn #[tU32] #[⟨1, lbUf, .unionInit 0 (.inst 0)⟩,
+    ⟨2, tF32, .structFieldVal (.inst 1) 1⟩, ret 3 (.inst 2)]) [u32 0x3F800000] (fv .f32 0x3F800000),
+  bad "bits.union.float.nan" (lfn #[tF32] #[⟨1, lbUf, .unionInit 1 (.inst 0)⟩,
+    ⟨2, tU32, .structFieldVal (.inst 1) 0⟩, ret 3 (.inst 2)]) [fv .f32 0x7FC00000] .unspecified,
+  -- A vector in a packed struct: lane 0 lowest.
+  good "bits.vector.from.int" (lun tU8 lbVs) [u8 0b10_110_001]
+    (.ofList [.ofList [pkInt 3 1, pkInt 3 6], pkInt 2 2]),
+  good "bits.vector.to.int" (lun lbVs tU8) [.ofList [.ofList [pkInt 3 1, pkInt 3 6], pkInt 2 2]]
+    (u8 0b10_110_001),
+  -- A pointer has no bits.
+  stuckOn "bits.pointer" (lun tU64 lbPp) [u64 8],
+  -- Zig 0.17's `@bitCast` of arrays and vectors: item 0 in the lowest bits, no padding.
+  good "bits.cast.array.to.int" (lun tArr tU32) [vU8 [1, 2, 3, 4]] (u32 0x04030201),
+  good "bits.cast.int.to.array" (lun tU32 tArr) [u32 0x04030201] (vU8 [1, 2, 3, 4]),
+  good "bits.cast.array.to.array" (lun lbArrU16 tArr) [.ofList [u16v 0x0201, u16v 0x0403]] (vU8 [1, 2, 3, 4]),
+  good "bits.cast.vector.to.int" (lun tV4U8 tU32) [vU8 [1, 2, 3, 4]] (u32 0x04030201),
+  good "bits.cast.vector.unaligned" (lun tV4U3 tU12) [.ofList [pkInt 3 1, pkInt 3 2, pkInt 3 3, pkInt 3 4]]
+    (.int false 12 2257),
+  good "bits.cast.vector.bool" (lun tV4B pkU4) [.ofList [.bool true, .bool false, .bool true, .bool true]]
+    (pkInt 4 13),
+  good "bits.cast.array.nested" (lun lbArrFl tU64) [.ofList [fl 7 0x3C00 9, fl 1 0x4000 2]]
+    (u64 0x02400001093C0007),
+  good "bits.cast.big" { lun tArr tU32 with dialect := bigEndian } [vU8 [1, 2, 3, 4]] (u32 0x04030201),
+  bad "bits.cast.float.nan" (lun lbArrF16 tU32) [.ofList [f16v 0x3C00, f16v 0x7E00]] .unspecified,
+  good "bits.cast.float" (lun lbArrF16 tU32) [.ofList [f16v 0x3C00, f16v 0x4000]] (u32 0x40003C00),
+  good "bits.cast.void" (lun tArrU0 tVoid) [.ofList [.int false 0 0, .int false 0 0]] .void,
+  stuckOn "bits.cast.width" (lun tArr tU64) [vU8 [1, 2, 3, 4]],
+  -- Bits that are no value of an item, and an enum on a side: its tag, checked with safety.
+  good "bits.cast.enum.items" (lun unU16 tArrL) [u16v 0x0201] (.ofList [u8 1, u8 2]),
+  bad "bits.cast.enum.items.unnamed" (lun unU16 tArrL) [u16v 0x0901] .illegal,
+  good "bits.cast.to.enum" (lun tArr2 lbE16) [vU8 [1, 2]] (u16v 0x0201),
+  bad "bits.cast.to.enum.unnamed" (lun tArr2 lbE16) [vU8 [9, 2]] .illegal,
+  bad "bits.cast.to.enum.unnamed.safe" (lun tArr2 lbE16 (.bitcast true)) [vU8 [9, 2]] .panic,
+  stuckOn "bits.cast.to.enum.width" (lun tArr lbE16) [vU8 [1, 2, 0, 0]],
+  good "bits.cast.of.enum" (lun lbE16 tArr2) [u16v 0x0201] (vU8 [1, 2]),
+  -- A sentinel's bits have no single meaning, a pointer's none.
+  stuckOn "bits.cast.sentinel" (lun unU16 tArrZ) [u16v 0x0201],
+  stuckOn "bits.cast.pointer" (lun lbArrP tU64) [.ofList [.ptr ⟨none, 8⟩]],
+  -- Up to Zig 0.16 the cast reinterprets memory: no meaning here.
+  stuckOn "bits.cast.memory" { lun tArr tU32 with dialect := .ofVersion .v0_16_0 } [vU8 [1, 2, 3, 4]]]
+
+/-- `f(a) = op a` for a pointer into `withBytes`'s bytes made by `arg`, compared with `want p`. -/
+def castIs (name : String) (f : Func) (arg want : Zig.Ptr → Value) : Check :=
+  ⟨name, withBytes fun p => do pure (.bool (decide ((← exec f [arg p]) = want p))), .val (.bool true)⟩
+
+def castBad (name : String) (f : Func) (arg : Zig.Ptr → Value) : Check :=
+  ⟨name, withBytes fun p => exec f [arg p], .err .illegal⟩
+
+/-- Casts between `bool` and `u1`, and of optional pointers and slices. -/
+def ptrCastChecks : List Check :=
+  let cast (s t : TyId) := un s t (.bitcast false)
+  let off (k : Nat) (p : Zig.Ptr) : Zig.Ptr := p.elem 1 (BitVec.ofNat 64 k)
+  [ good "cast.bool.to.int" (cast tBool tU1) [.bool true] (u1 1),
+    good "cast.bool.to.int.false" (cast tBool tU1) [.bool false] (u1 0),
+    good "cast.int.to.bool" (cast tU1 tBool) [u1 1] (.bool true),
+    good "cast.int.to.bool.false" (cast tU1 tBool) [u1 0] (.bool false),
+    stuckOn "cast.bool.width" (cast tBool tU8) [.bool true],
+    -- `?*u8` to `*u8` (unwrap): null is illegal behaviour; to `*u32` the address is checked first.
+    castIs "cast.opt.unwrap" (cast tOptP tPU8) (.optSome <| .ptr ·) .ptr,
+    bad "cast.opt.unwrap.null" (cast tOptP tPU8) [.optNone] .illegal,
+    castIs "cast.opt.unwrap.aligned" (cast tOptP tPU32) (.optSome <| .ptr ·) .ptr,
+    castBad "cast.opt.unwrap.misaligned" (cast tOptP tPU32) fun p => .optSome (.ptr (off 1 p)),
+    -- `?*u8` to `usize`: null is 0.
+    good "cast.opt.addr.null" (cast tOptP tU64) [.optNone] (u64 0),
+    good "cast.opt.addr" (cast tOptP tU64) [.optSome (.ptr ⟨none, 77⟩)] (u64 77),
+    good "cast.opt.addr.w32" (fn32 #[tOptP] #[⟨1, tU32, .bitcast false (.inst 0)⟩, ret 2 (.inst 1)])
+      [.optSome (.ptr ⟨none, 77⟩)] (u32 77),
+    good "cast.opt.addr.w32.null" (fn32 #[tOptP] #[⟨1, tU32, .bitcast false (.inst 0)⟩, ret 2 (.inst 1)])
+      [.optNone] (u32 0),
+    bad "cast.opt.addr.w32.wide" (fn32 #[tOptP] #[⟨1, tU32, .bitcast false (.inst 0)⟩, ret 2 (.inst 1)])
+      [.optSome (.ptr ⟨none, 4294967301⟩)] .unspecified,
+    -- `usize` to `?*T`: 0 is null, any other address is checked.
+    good "cast.addr.opt.null" (cast tU64 tOptP32) [u64 0] .optNone,
+    good "cast.addr.opt" (cast tU64 tOptP32) [u64 8] (.optSome (.ptr ⟨none, 8⟩)),
+    bad "cast.addr.opt.misaligned" (cast tU64 tOptP32) [u64 4097] .illegal,
+    stuckOn "cast.addr.opt.width" (cast tU32 tOptP32) [u32 8],
+    -- `*u8` and `?*u8` to `?*u32`, a stricter alignment: checked, not for null.
+    castIs "cast.opt.align" (cast tPU8 tOptP32) .ptr (.optSome <| .ptr ·),
+    castBad "cast.opt.align.misaligned" (cast tPU8 tOptP32) fun p => .ptr (off 2 p),
+    castIs "cast.opt.align.of.opt" (cast tOptP tOptP32) (.optSome <| .ptr ·) (.optSome <| .ptr ·),
+    castBad "cast.opt.align.of.opt.misaligned" (cast tOptP tOptP32) fun p => .optSome (.ptr (off 2 p)),
+    good "cast.opt.align.null" (cast tOptP tOptP32) [.optNone] .optNone,
+    -- Slices to a stricter alignment.
+    castIs "cast.slice.align" (lun tSlice lbSl4) whole whole,
+    castBad "cast.slice.align.misaligned" (lun tSlice lbSl4) fun p => .slice ⟨off 1 p, 3⟩,
+    castIs "cast.slice.align.opt" (lun tSlice lbOptSl4) whole (.optSome <| whole ·),
+    castBad "cast.slice.align.opt.misaligned" (lun tSlice lbOptSl4) fun p => .slice ⟨off 1 p, 3⟩,
+    castIs "cast.slice.align.of.opt" (lun tOptSl lbOptSl4) (.optSome <| whole ·) (.optSome <| whole ·),
+    castBad "cast.slice.align.of.opt.misaligned" (lun tOptSl lbOptSl4) fun p => .optSome (.slice ⟨off 1 p, 3⟩),
+    good "cast.slice.align.null" (lun tOptSl lbOptSl4) [.optNone] .optNone,
+    stuckOn "cast.slice.align.unwrap" (lun tOptSl lbSl4) [.optNone]]
 
 /-! ## Globals -/
 
@@ -2867,11 +3204,541 @@ def nullChecks : List Check := [
     ⟨3, tPU64, .bitcast false (.inst 2)⟩, store 4 3 (cIdx 0), ⟨5, tPU64, .sliceFieldPtr true (.inst 2)⟩,
     store 6 5 (cIdx 3), load 7 tAzSl 2, ⟨8, tU64, .sliceLen (.inst 7)⟩, ret 9 (.inst 8)]) [] (u64 3)]
 
+/-! ## Atomic operations (`evalAtomic`, a body over `Zig.ConcM`)
+
+The run of a concurrent body is a tree that stops where the scheduler answers. `pickRun c` answers
+every choice of an atomic op with `c`: for a read `0` is the newest message and `1` the one before
+it; the last option of a weak `cmpxchg` is the failure although the value matches. -/
+
+abbrev AM := Zig.ConcM Empty
+
+def pickTree {β : Type} (c : Nat) : {n : Nat} → Zig.CoN Empty β n → Option (Except Zig.Error β)
+  | _, .leaf r => r
+  | _, .sync (.pick _) m k => pickTree c (k c m)
+  | _, .sync _ _ _ => none
+
+def pickRun (c : Nat) (x : AM Value) : Zig.MemM Value := fun m => ExceptT.mk (pickTree c (x 8 m))
+
+def execA (c : Nat) (f : Func) (args : List Value) : Zig.MemM Value :=
+  pickRun c (execFunc (M := AM) { funcs := #[] } (fun _ _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)) f args)
+
+def at' (n : Nat) : TyId := types.size + n
+def tPK : TyId := at' 0
+def tOptK : TyId := at' 1
+def tOptB : TyId := at' 2
+def tOptOptP : TyId := at' 3
+def tI12 : TyId := at' 4
+def tPI12 : TyId := at' 5
+def tOptU7 : TyId := at' 6
+def atPI8 : TyId := at' 7
+def tOptU32 : TyId := at' 8
+def tH : TyId := at' 9
+def tPH : TyId := at' 10
+def tOptH : TyId := at' 11
+
+/-- `*K` (`K = packed struct { a: u8 }`), `?K`, `?bool`, `??*u8`, `i12`, `*i12`, `?u7`, `*i8`, `?u32`,
+`H = packed struct { a: u8, b: u8 }`, `*H` and `?H`. -/
+def atTypes : Array Ty := #[
+  .ptr "one" false tK, .optional tK, .optional tBool, .optional tOptP, .int true 12,
+  .ptr "one" false tI12, .optional tU7, .ptr "one" false tI8, .optional tU32,
+  .struct "H" "packed" #[("a", tU8), ("b", tU8)], .ptr "one" false tH, .optional tH]
+
+def atLayouts : Array Layout := #[
+  ptrLayout 1, { size := some 2, align := some 1 }, { size := some 2, align := some 1 },
+  { size := some 16, align := some 8 }, { size := some 2, align := some 2 }, ptrLayout 2,
+  { size := some 2, align := some 1 }, ptrLayout 1, { size := some 8, align := some 4 },
+  { size := some 2, align := some 2 }, ptrLayout 2, { size := some 4, align := some 2 }]
+
+def afn (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1) : Func :=
+  { fn params body with types := types ++ atTypes, layouts := layouts ++ atLayouts, dialect := d }
+
+/-- A big-endian target. -/
+def beD : Dialect := { llvm .v0_17_1 with endian := .big }
+
+def x86D : Dialect := { Dialect.ofVersion .v0_17_1 with arch := "x86_64", backend := "stage2_x86_64" }
+
+/-- `f(p)` with `p` of the type `pt`, the pointer to a block that starts with `bytes`. -/
+def onCell (name : String) (pt : TyId) (bytes : List Nat) (body : Array Inst) (want : Outcome)
+    (pick : Nat := 0) (d : Dialect := llvm .v0_17_1) : Check :=
+  ⟨name, do
+    let p ← Zig.allocStack 8 8
+    for (b, i) in bytes.zipIdx do Zig.store 1 (p.elem 1 (BitVec.ofNat 64 i)) (BitVec.ofNat 8 b)
+    execA pick (afn #[pt] body d) [.ptr p], want⟩
+
+/-- The value of `op` at the type `t`. -/
+def valueOf (t : TyId) (op : Op) : Array Inst := #[⟨1, t, op⟩, ret 2 (.inst 1)]
+
+/-- Byte `k` of the cell after `op`. -/
+def byteAfter (t : TyId) (op : Op) (k : Nat) : Array Inst :=
+  #[⟨1, t, op⟩, ⟨2, tMany, .bitcast false (.inst 0)⟩, ⟨3, tU8, .ptrElemVal (.inst 2) (cIdx k)⟩,
+    ret 4 (.inst 3)]
+
+def aLoad (o : AtomicOrder := .seqCst) : Op := .atomicLoad (.inst 0) o
+def aStore (v : Val) (o : AtomicOrder := .seqCst) : Op := .atomicStore (.inst 0) v o
+def aRmw (op : RmwOp) (v : Val) (o : AtomicOrder := .seqCst) : Op := .atomicRmw op o (.inst 0) v
+def aCas (weak : Bool) (x y : Val) (s : AtomicOrder := .seqCst) (l : AtomicOrder := .seqCst) : Op :=
+  .cmpxchg weak (.inst 0) x y s l
+
+/-- `H{ .a = 3, .b = 4 }`. -/
+def hh : Val := .agg tH #[cU8 3, cU8 4]
+
+/-- An `atomic_rmw` on a byte `a` with the operand `b`: the old value is the result, `want` is in
+the cell. -/
+def rmwRow (label : String) (op : RmwOp) (pt t : TyId) (a b : Int) (old : Value) (want : Nat) : List Check := [
+  onCell s!"atomic.rmw.{label}.old" pt [(a % 256).toNat] (valueOf t (aRmw op (.int t b))) (.val old),
+  onCell s!"atomic.rmw.{label}" pt [(a % 256).toNat] (byteAfter t (aRmw op (.int t b)) 0) (.val (u8 want))]
+
+/-- A pointer cell of the type `ct` and a byte 10 with a pointer `q` to it; `body` has the cell as `%0`
+and `q` as `%1`. The cell starts as `init q`. -/
+def onPtrCell (name : String) (ct : TyId) (init : Zig.Ptr → Option Zig.Ptr) (body : Array Inst)
+    (want : Outcome) (pick : Nat := 0) (d : Dialect := llvm .v0_17_1) : Check :=
+  ⟨name, withBytes fun q => do
+    let p ← Zig.allocStack 8 8
+    Zig.store 8 p (init q)
+    execA pick (afn #[ct, tPU8] body d) [.ptr p, .ptr q], want⟩
+
+/-- The byte at the pointer that `op` gives (type `t`), after `op`. -/
+def thenByte (t : TyId) (op : Op) : Array Inst := #[⟨2, t, op⟩, load 3 tU8 2, ret 4 (.inst 3)]
+
+/-- As `thenByte` for `?*u8`. -/
+def thenOptByte (op : Op) : Array Inst :=
+  #[⟨2, tOptP, op⟩, ⟨3, tPU8, .optPayload (.inst 2)⟩, load 4 tU8 3, ret 5 (.inst 4)]
+
+/-- The null test of the value of `op` at the optional type `t`. -/
+def thenNull (t : TyId) (op : Op) : Array Inst :=
+  #[⟨2, t, op⟩, ⟨3, tBool, .isNull (.inst 2)⟩, ret 4 (.inst 3)]
+
+/-- `f(data, flag)` on two threads: the child runs `w` and then this thread `r`, on two `u32` zeros. -/
+def twoThreads (name : String) (w r : Array Inst) (want : Outcome) (pick : Nat := 0) : Check :=
+  ⟨name, do
+    let p ← Zig.allocStack 8 8
+    Zig.store 4 p (0 : BitVec 32)
+    Zig.store 4 (p.elem 4 1) (0 : BitVec 32)
+    let args := [.ptr p, .ptr (p.elem 4 1)]
+    let me := (← get).current
+    let child ← Zig.Thread.fork
+    modify fun m => { m with current := child }
+    discard <| execA 0 (afn #[tPU32, tPU32] w) args
+    modify fun m => { m with current := me }
+    execA pick (afn #[tPU32, tPU32] r) args, want⟩
+
+def cU32 (n : Int) : Val := .int tU32 n
+
+/-- `data.* = 1`, then the op on `flag`. -/
+def publish (t : TyId) (op : Op) : Array Inst := #[store 2 0 (cU32 1), ⟨3, t, op⟩, ret 4 (cU8 0)]
+
+/-- The op on `flag`, then `data.*`. -/
+def consume (t : TyId) (op : Op) : Array Inst := #[⟨2, t, op⟩, load 3 tU32 0, ret 4 (.inst 3)]
+
+def flagLoad (o : AtomicOrder) : Op := .atomicLoad (.inst 1) o
+def flagStore (o : AtomicOrder) : Op := .atomicStore (.inst 1) (cU32 1) o
+def flagSwap (o : AtomicOrder) : Op := .atomicRmw .xchg o (.inst 1) (cU32 1)
+/-- A successful exchange of 0 by 1, and a failing one of 5 by 6. -/
+def flagCas (o : AtomicOrder) : Op := .cmpxchg false (.inst 1) (cU32 0) (cU32 1) o .monotonic
+def flagMiss (o : AtomicOrder) : Op := .cmpxchg false (.inst 1) (cU32 5) (cU32 6) .monotonic o
+
+def atomicChecks : List Check := [
+  -- Load and store: the value, in the byte order of the target.
+  onCell "atomic.load" tPU32 [1, 2, 3, 4] (valueOf tU32 (aLoad)) (.val (u32 0x04030201)),
+  onCell "atomic.load.big" tPU32 [1, 2, 3, 4] (valueOf tU32 (aLoad)) (.val (u32 0x01020304)) 0 beD,
+  onCell "atomic.load.unordered" tPU32 [1, 2, 3, 4] (valueOf tU32 (aLoad .unordered)) (.val (u32 0x04030201)),
+  onCell "atomic.load.signed" tPI7 [0x7f] (valueOf tI7 (aLoad)) (.val (.int true 7 (BitVec.ofInt 7 (-1)))),
+  onCell "atomic.store" tPU32 [0, 0, 0, 0] (byteAfter tVoid (aStore (cU32 0x04030201)) 0) (.val (u8 1)),
+  onCell "atomic.store.big" tPU32 [0, 0, 0, 0] (byteAfter tVoid (aStore (cU32 0x04030201)) 0) (.val (u8 4)) 0 beD,
+  onCell "atomic.store.unordered" tPU32 [0, 0, 0, 0] (byteAfter tVoid (aStore (cU32 0x04030201) .unordered) 1)
+    (.val (u8 2)),
+  onCell "atomic.store.width" tPU32 [0, 0, 0, 0] (valueOf tVoid (aStore (cU8 1))) .stuck,
+  -- An integer with padding bits at a big-endian target: the low bits of its ABI integer.
+  onCell "atomic.load.padded.big" tPU12 [0x01, 0x23] (valueOf tU12 (aLoad)) (.val (.int false 12 0x123)) 0 beD,
+  onCell "atomic.store.padded.big" tPU12 [0, 0] (byteAfter tVoid (aStore (.int tU12 0x123)) 0) (.val (u8 1)) 0 beD,
+  onCell "atomic.store.padded.big.signed" tPI12 [0, 0] (byteAfter tVoid (aStore (.int tI12 (-1))) 0)
+    (.val (u8 255)) 0 beD,
+  onCell "atomic.rmw.padded.big" tPU12 [0x01, 0x23] (valueOf tU12 (aRmw .add (.int tU12 1))) .stuck 0 beD,
+  -- A `cmpxchg`, `.Max` and `.Min` compare the whole cell; a backend that does not mask returns it.
+  onCell "atomic.padded.rmw" tPU7 [5] (valueOf tU7 (aRmw .add (.int tU7 1))) (.val (.int false 7 5)),
+  onCell "atomic.padded.max" tPU7 [5] (valueOf tU7 (aRmw .max (.int tU7 1))) .stuck,
+  onCell "atomic.padded.cas" tPU7 [5] (valueOf tOptU7 (aCas false (.int tU7 5) (.int tU7 1))) .stuck,
+  onCell "atomic.padded.load.stage2" tPU7 [5] (valueOf tU7 (aLoad)) .stuck 0 x86D,
+  onCell "atomic.padded.rmw.stage2" tPU7 [5] (valueOf tU7 (aRmw .add (.int tU7 1))) .stuck 0 x86D,
+  -- `bool`, enum and packed struct: the value of the bits; an enum tag without a name is illegal.
+  onCell "atomic.load.bool" tPBool [1] (valueOf tBool (aLoad)) (.val (.bool true)),
+  onCell "atomic.store.bool" tPBool [0] #[⟨1, tVoid, aStore (.bool true)⟩, ⟨2, tBool, aLoad⟩, ret 3 (.inst 2)]
+    (.val (.bool true)),
+  -- A conservative edge of the model: the store defines one bit, and a plain load of a `bool` reads
+  -- the whole byte. Native code gives `true`.
+  onCell "atomic.store.bool.plain.load" tPBool [0] #[⟨1, tVoid, aStore (.bool true)⟩, load 2 tBool 0,
+    ret 3 (.inst 2)] (.err .unspecified),
+  onCell "atomic.xchg.bool" tPBool [1] (valueOf tBool (aRmw .xchg (.bool false))) (.val (.bool true)),
+  onCell "atomic.or.bool" tPBool [1] (valueOf tBool (aRmw .or (.bool false))) .stuck,
+  onCell "atomic.cas.bool" tPBool [1] (valueOf tOptB (aCas false (.bool false) (.bool true)))
+    (.val (.optSome (.bool true))),
+  onCell "atomic.load.enum" tPL [2] (valueOf tL (aLoad)) (.val (u8 2)),
+  onCell "atomic.load.enum.unnamed" tPL [7] (valueOf tL (aLoad)) (.err .illegal),
+  onCell "atomic.xchg.enum" tPL [2] (byteAfter tL (aRmw .xchg (.enumTag tL 1)) 0) (.val (u8 1)),
+  onCell "atomic.add.enum" tPL [0] (valueOf tL (aRmw .add (.enumTag tL 1))) .stuck,
+  onCell "atomic.load.packed" tPK [7] (valueOf tK (aLoad)) (.val (.ofList [u8 7])),
+  onCell "atomic.load.packed.unordered" tPK [7] (valueOf tK (aLoad .unordered)) (.val (.ofList [u8 7])),
+  onCell "atomic.store.packed" tPH [0, 0] (byteAfter tVoid (aStore hh) 0) (.val (u8 3)),
+  onCell "atomic.store.packed.unordered" tPH [0, 0] (byteAfter tVoid (aStore hh .unordered) 0) (.val (u8 3)),
+  -- The first field is the low byte: the second one in memory at a big-endian target.
+  onCell "atomic.load.packed.big" tPH [1, 2] (valueOf tH (aLoad)) (.val (.ofList [u8 2, u8 1])) 0 beD,
+  onCell "atomic.load.packed.unordered.big" tPH [1, 2] (valueOf tH (aLoad .unordered))
+    (.val (.ofList [u8 2, u8 1])) 0 beD,
+  onCell "atomic.store.packed.big" tPH [0, 0] (byteAfter tVoid (aStore hh) 0) (.val (u8 4)) 0 beD,
+  onCell "atomic.store.packed.unordered.big" tPH [0, 0] (byteAfter tVoid (aStore hh .unordered) 0)
+    (.val (u8 4)) 0 beD,
+  onCell "atomic.add.packed.big" tPH [1, 2] (byteAfter tH (aRmw .add hh) 0) (.val (u8 5)) 0 beD,
+  onCell "atomic.cas.packed.big" tPH [4, 3] (byteAfter tOptH (aCas false hh (.agg tH #[cU8 9, cU8 8])) 0)
+    (.val (u8 8)) 0 beD,
+  onCell "atomic.cas.weak.packed.big" tPH [4, 3] (valueOf tOptH (aCas true hh hh))
+    (.val (.optSome (.ofList [u8 3, u8 4]))) 1 beD,
+  onCell "atomic.add.packed" tPK [7] (byteAfter tK (aRmw .add (.agg tK #[cU8 3])) 0) (.val (u8 10)),
+  -- `.Max` on a packed struct is that of its bits without a sign; not on the self-hosted backend.
+  onCell "atomic.max.packed" tPK [200] (byteAfter tK (aRmw .max (.agg tK #[cU8 3])) 0) (.val (u8 200)),
+  onCell "atomic.max.packed.stage2" tPK [200] (valueOf tK (aRmw .max (.agg tK #[cU8 3]))) .stuck 0 x86D,
+  -- `cmpxchg`: `null` on success, else the value read.
+  onCell "atomic.cas.hit" tPU8 [5] (valueOf tOpt (aCas false (cU8 5) (cU8 9))) (.val .optNone),
+  onCell "atomic.cas.hit.cell" tPU8 [5] (byteAfter tOpt (aCas false (cU8 5) (cU8 9)) 0) (.val (u8 9)),
+  onCell "atomic.cas.miss" tPU8 [6] (valueOf tOpt (aCas false (cU8 5) (cU8 9))) (.val (.optSome (u8 6))),
+  onCell "atomic.cas.miss.cell" tPU8 [6] (byteAfter tOpt (aCas false (cU8 5) (cU8 9)) 0) (.val (u8 6)),
+  -- The second option exists for the weak one only: it fails with the expected value.
+  onCell "atomic.cas.weak.hit" tPU8 [5] (valueOf tOpt (aCas true (cU8 5) (cU8 9))) (.val .optNone),
+  onCell "atomic.cas.weak.spurious" tPU8 [5] (valueOf tOpt (aCas true (cU8 5) (cU8 9))) (.val (.optSome (u8 5))) 1,
+  onCell "atomic.cas.strong.spurious" tPU8 [5] (valueOf tOpt (aCas false (cU8 5) (cU8 9))) (.err .illegal) 1,
+  onCell "atomic.cas.weak.packed.spurious" tPK [5] (valueOf tOptK (aCas true (.agg tK #[cU8 5]) (.agg tK #[cU8 9])))
+    (.val (.optSome (.ofList [u8 5]))) 1,
+  onCell "atomic.cas.strong.packed" tPK [5]
+    (valueOf tOptK (aCas false (.agg tK #[cU8 5]) (.agg tK #[cU8 9]))) (.err .illegal) 1,
+  -- Pointers: the message is the pointer; `null` of `?*T` is one.
+  onPtrCell "atomic.ptr.load" tPPU8 some (thenByte tPU8 (aLoad)) (.val (u8 10)),
+  onPtrCell "atomic.ptr.load.unordered" tPPU8 some (thenByte tPU8 (aLoad .unordered)) (.val (u8 10)),
+  onPtrCell "atomic.ptr.store" tPPU8 (fun q => some (q.elem 1 1))
+    (#[⟨2, tVoid, aStore (.inst 1)⟩, load 3 tPU8 0, load 4 tU8 3, ret 5 (.inst 4)]) (.val (u8 10)),
+  onPtrCell "atomic.ptr.xchg" tPPU8 (fun q => some (q.elem 1 1)) (thenByte tPU8 (aRmw .xchg (.inst 1))) (.val (u8 20)),
+  onPtrCell "atomic.ptr.add" tPPU8 some (thenByte tPU8 (aRmw .add (.inst 1))) .stuck,
+  onPtrCell "atomic.ptr.cas.hit" tPPU8 some (thenNull tOptP (aCas false (.inst 1) (.inst 1))) (.val (.bool true)),
+  onPtrCell "atomic.ptr.cas.miss" tPPU8 (fun q => some (q.elem 1 1)) (thenOptByte (aCas false (.inst 1) (.inst 1)))
+    (.val (u8 20)),
+  onPtrCell "atomic.ptr.cas.spurious" tPPU8 some (thenNull tOptP (aCas true (.inst 1) (.inst 1))) (.val (.bool false)) 1,
+  onPtrCell "atomic.optptr.load" tPOptP some (thenOptByte (aLoad)) (.val (u8 10)),
+  onPtrCell "atomic.optptr.load.null" tPOptP (fun _ => none) (thenNull tOptP (aLoad)) (.val (.bool true)),
+  onPtrCell "atomic.optptr.store.null" tPOptP some
+    (#[⟨2, tVoid, aStore (.optNull tOptP)⟩, load 3 tOptP 0, ⟨4, tBool, .isNull (.inst 3)⟩, ret 5 (.inst 4)])
+    (.val (.bool true)),
+  onPtrCell "atomic.optptr.xchg" tPOptP some (thenOptByte (aRmw .xchg (.optNull tOptP))) (.val (u8 10)),
+  onPtrCell "atomic.optptr.cas.miss" tPOptP some (thenNull tOptOptP (aCas false (.optNull tOptP) (.optNull tOptP)))
+    (.val (.bool false)),
+  onPtrCell "atomic.optptr.cas.hit" tPOptP (fun _ => none)
+    (thenNull tOptOptP (aCas false (.optNull tOptP) (.optNull tOptP))) (.val (.bool true)),
+  onPtrCell "atomic.ptr.32bit" tPPU8 some (thenByte tPU8 (aLoad)) .stuck 0 { llvm .v0_17_1 with ptrBytes := 4 },
+  -- No op: a float, a C pointer, a result of another type, an order that Sema rejects.
+  onCell "atomic.float" tPF64 [0, 0, 0, 0, 0, 0, 0, 0] (valueOf tF64 (aLoad)) .stuck,
+  onPtrCell "atomic.cptr" tPCP some (thenByte tCP (aLoad)) .stuck,
+  onCell "atomic.load.type" tPU8 [1] (valueOf tI8 (aLoad)) .stuck,
+  onCell "atomic.rmw.type" tPU8 [1] (valueOf tI8 (aRmw .add (cU8 1))) .stuck,
+  onCell "atomic.cas.type" tPU8 [1] (valueOf tU8 (aCas false (cU8 1) (cU8 2))) .stuck,
+  onCell "atomic.load.release" tPU8 [1] (valueOf tU8 (aLoad .release)) .stuck,
+  onCell "atomic.store.acquire" tPU8 [1] (valueOf tVoid (aStore (cU8 1) .acquire)) .stuck,
+  onCell "atomic.rmw.unordered" tPU8 [1] (valueOf tU8 (aRmw .add (cU8 1) .unordered)) .stuck,
+  onCell "atomic.cas.fail.release" tPU8 [1] (valueOf tOpt (aCas false (cU8 1) (cU8 2) .seqCst .release)) .stuck,
+  -- The orders. A release store that an acquire load reads orders the plain accesses to `data`;
+  -- without either the read of `data` is a data race.
+  twoThreads "atomic.order.pass" (publish tVoid (flagStore .release)) (consume tU32 (flagLoad .acquire))
+    (.val (u32 1)),
+  twoThreads "atomic.order.store.relaxed" (publish tVoid (flagStore .monotonic))
+    (consume tU32 (flagLoad .acquire)) (.err .illegal),
+  twoThreads "atomic.order.load.relaxed" (publish tVoid (flagStore .release))
+    (consume tU32 (flagLoad .monotonic)) (.err .illegal),
+  twoThreads "atomic.order.stale" (publish tVoid (flagStore .release)) (consume tU32 (flagLoad .acquire))
+    (.err .illegal) 1,
+  twoThreads "atomic.order.rmw" (publish tU32 (flagSwap .release)) (consume tU32 (flagSwap .acquire))
+    (.val (u32 1)),
+  twoThreads "atomic.order.rmw.both" (publish tU32 (flagSwap .acqRel)) (consume tU32 (flagSwap .acqRel))
+    (.val (u32 1)),
+  twoThreads "atomic.order.rmw.release.relaxed" (publish tU32 (flagSwap .acquire))
+    (consume tU32 (flagSwap .acquire)) (.err .illegal),
+  twoThreads "atomic.order.rmw.acquire.relaxed" (publish tU32 (flagSwap .release))
+    (consume tU32 (flagSwap .release)) (.err .illegal),
+  twoThreads "atomic.order.cas.success" (publish tOptU32 (flagCas .release)) (consume tU32 (flagLoad .acquire))
+    (.val (u32 1)),
+  twoThreads "atomic.order.cas.failure" (publish tOptU32 (flagCas .release))
+    (consume tOptU32 (flagMiss .acquire)) (.val (u32 1)),
+  twoThreads "atomic.order.cas.failure.relaxed" (publish tOptU32 (flagCas .release))
+    (consume tOptU32 (flagMiss .monotonic)) (.err .illegal),
+  -- A `seq_cst` load does not read a message older than the newest `seq_cst` one; an acquire load can.
+  twoThreads "atomic.order.sc" #[⟨2, tVoid, flagStore .seqCst⟩, ret 3 (cU8 0)]
+    #[⟨2, tU32, flagLoad .seqCst⟩, ret 3 (.inst 2)] (.err .illegal) 1,
+  twoThreads "atomic.order.sc.acquire" #[⟨2, tVoid, flagStore .seqCst⟩, ret 3 (cU8 0)]
+    #[⟨2, tU32, flagLoad .acquire⟩, ret 3 (.inst 2)] (.val (u32 0)) 1,
+  -- A body over memory only has no atomic op.
+  onBytes "atomic.sequential" tPU8 .ptr (valueOf tU8 (aLoad)) .stuck] ++
+  -- `atomic_rmw`: the old value, and the new one in the cell.
+  rmwRow "xchg" .xchg tPU8 tU8 12 10 (u8 12) 10 ++ rmwRow "add" .add tPU8 tU8 250 10 (u8 250) 4 ++
+  rmwRow "sub" .sub tPU8 tU8 12 13 (u8 12) 255 ++ rmwRow "and" .and tPU8 tU8 12 10 (u8 12) 8 ++
+  rmwRow "nand" .nand tPU8 tU8 12 10 (u8 12) 247 ++ rmwRow "or" .or tPU8 tU8 12 10 (u8 12) 14 ++
+  rmwRow "xor" .xor tPU8 tU8 12 10 (u8 12) 6 ++ rmwRow "max" .max tPU8 tU8 200 3 (u8 200) 200 ++
+  rmwRow "min" .min tPU8 tU8 200 3 (u8 200) 3 ++
+  rmwRow "max.signed" .max atPI8 tI8 (-56) 3 (i8 (-56)) 3 ++
+  rmwRow "min.signed" .min atPI8 tI8 (-56) 3 (i8 (-56)) 200
+
+/-! ## Bound concurrent calls (`callValue`, `evalBound`)
+
+Whole runs under the scheduler: `c.main` spawns `c.child`, both hand-written AIR, and the child is run
+by the interpreter too (`SpawnTargets.task`). A check states the set of the outcomes over every
+schedule and every choice of the environment, enumerated from the option counts of the runs. -/
+
+/-- The spawn targets: `c.child` on its captured arguments, and one that is no function here. -/
+inductive ST where
+  | child (p : Zig.Ptr) (x : BitVec 32)
+  | other
+  deriving DecidableEq
+
+@[instance_reducible] def childTargets (policy : Zig.SpawnPolicy) : SpawnTargets ST := .ofTask policy
+  (fun
+    | .child p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
+    | .other => none)
+  (fun
+    | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child p (x.setWidth 32))
+    | _, _ => some .other)
+
+def tTh : TyId := at' 12
+def tIo : TyId := at' 13
+def tGroup : TyId := at' 14
+def tPGroup : TyId := at' 15
+def tEUTh : TyId := at' 16
+def tCap : TyId := at' 17
+
+/-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread` and the captured tuple `{ *u32, u32, Io }`. -/
+def boundTypes : Array Ty := #[.thread, .io, .ioGroup, .ptr "one" false tGroup, .errorUnion tSet tTh,
+  .tuple #[tPU32, tU32, tIo]]
+def boundLayouts : Array Layout := #[{ size := some 8, align := some 8 }, { size := some 16, align := some 8 },
+  { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
+  { size := some 32, align := some 8 }]
+
+def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
+    (io : IoModel := .std) : Func :=
+  let f := afn params body d
+  { f with name, types := f.types ++ boundTypes, layouts := f.layouts ++ boundLayouts, ioModel := io }
+
+/-- A run of `c.main(p, g, io)` with the child's body `cb` under the schedule `o`, and its option
+counts. `p` is a `u32` 0 and `g` an `Io.Group.init`. A call of any other function gives the byte 9. -/
+def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io : IoModel)
+    (cb mb : Array Inst) (o : Nat → Nat) : Outcome × Array Nat :=
+  letI : SpawnTargets ST := childTargets policy
+  let none' : Oracle (Zig.ConcM ST) := fun _ _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
+  let G : Oracle (Zig.ConcM ST) := fun name args =>
+    if name == "c.child" then
+      execFunc (M := Zig.ConcM ST) { funcs := #[] } none' (bfn "c.child" #[tPU32, tU32, tIo] cb d) args
+    else pure (u8 9)
+  let dispatch : ST → Zig.ConcM ST Unit := fun t => match SpawnTargets.task t with
+    | some (name, args) => discard (G name args)
+    | none => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
+  let start : Zig.MemM (Zig.Ptr × Zig.Ptr) := do
+    let p ← Zig.allocStack 4 4
+    Zig.store 4 p (0 : BitVec 32)
+    let g ← Zig.allocStack 16 8
+    Zig.store 8 g Zig.IoGroup.init
+    pure (p, g)
+  match (start.run {}).run with
+  | some (.ok ((p, g), m)) =>
+    let main := execFunc (M := Zig.ConcM ST) { funcs := #[] } G (bfn "c.main" #[tPU32, tPGroup, tIo] mb d io)
+      [.ptr p, .ptr g, .handle .io]
+    let (r, counts) := Zig.Sched.runTrace ⟨env, .available⟩ dispatch 40 o main m
+    (match r with
+      | some (.ok (v, _)) => .val v
+      | some (.error e) => .err e
+      | none => .stuck, counts)
+  | _ => (.stuck, #[])
+
+/-- The outcomes of `run` over every sequence of choices, depth first. -/
+partial def sweep (run : (Nat → Nat) → Outcome × Array Nat) (choices : Array Nat := #[])
+    (seen : List Outcome := []) : List Outcome :=
+  let (r, counts) := run fun i => choices.getD i 0
+  let seen := if seen.contains r then seen else r :: seen
+  match (List.range counts.size).reverse.find? fun i => choices.getD i 0 + 1 < counts.getD i 0 with
+  | some i => sweep run ((Array.range i).map (choices.getD · 0) |>.push (choices.getD i 0 + 1)) seen
+  | none => seen
+
+structure Whole where
+  name : String
+  main : Array Inst
+  want : List Outcome
+  child : Array Inst := #[]
+  policy : Zig.SpawnPolicy := .available
+  env : Zig.AsyncEnv := .any
+  d : Dialect := llvm .v0_17_1
+  io : IoModel := .std
+
+def Whole.passes (c : Whole) : Bool :=
+  let got := sweep (wholeRun c.policy c.env c.d c.io c.child c.main)
+  got.all c.want.contains && c.want.all got.contains
+
+def bcall (id : InstId) (t : TyId) (name : String) (args : Array Val) (worker : Option String := none) : Inst :=
+  ⟨id, t, .call (.func name false worker) args⟩
+
+/-- The captured arguments: `p`, 7 and `io`. -/
+def capture (x : Val := cU32 7) : Inst := ⟨9, tCap, .aggregateInit #[.inst 0, x, .inst 2]⟩
+
+/-- `%10 = Thread.spawn(config, c.child, .{ p, 7, io })`, `%11` its handle. The configuration is not
+read: it is undefined here. -/
+def spawn1 (cap : Inst := capture) (worker : Option String := some "c.child") : Array Inst := #[cap,
+  bcall 10 tEUTh "Thread.spawn__anon_1" #[.undef tU8, .inst 9] worker]
+def spawnI (cap : Inst := capture) (worker : Option String := some "c.child") : Array Inst :=
+  spawn1 cap worker ++ #[⟨11, tTh, .errPayload (.inst 10)⟩]
+def joinI (id : InstId) : Inst := bcall id tVoid "Thread.join" #[.inst 11]
+/-- `return p.*` -/
+def retCell : Array Inst := #[load 90 tU32 0, ret 91 (.inst 90)]
+/-- `return` whether `%k` is an error. -/
+def retIsErr (k : InstId) : Array Inst := #[⟨90, tBool, .isErr (.inst k)⟩, ret 91 (.inst 90)]
+/-- The child's `p.* = x` with a release store. -/
+def childStore : Array Inst := #[⟨10, tVoid, .atomicStore (.inst 0) (.inst 1) .release⟩]
+def childRet : Array Inst := #[ret 99 (cU8 0)]
+/-- `if (r is an error) p.* = x`. -/
+def childIfErr (k : InstId) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
+  ⟨31, tNoret, .condBr (.inst 30) (#[store 32 0 (.inst 1)] ++ childRet) childRet⟩]
+
+def groupCall (id : InstId) (t : TyId) (name : String) : Inst := bcall id t name #[.inst 1, .inst 2]
+def groupTask (t : TyId) (name : String) (worker : String := "c.child") : Array Inst :=
+  #[capture, bcall 10 t name #[.inst 1, .inst 2, .inst 9] (some worker)]
+def waitI (id : InstId) (t : TyId) (name : String) (v : Val) : Inst := bcall id t name #[.inst 2, .inst 0, v]
+def wakeI (id : InstId) : Inst := bcall id tVoid "Io.futexWake__anon_4" #[.inst 2, .inst 0, cU32 1]
+def lockI (id : InstId) (t : TyId) (op : String) : Inst := bcall id t ("Thread.Mutex.DarwinImpl." ++ op) #[.inst 0]
+def ok3 : Array Inst := #[ret 91 (cU8 3)]
+/-- `if (r is an error) return true; <rest>; return false`. -/
+def isErrOr (k : InstId) (rest : Array Inst) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
+  ⟨31, tNoret, .condBr (.inst 30) #[ret 32 (.bool true)] (rest ++ #[ret 33 (.bool false)])⟩]
+
+def boundChecks : List Whole := [
+  -- The child runs its function on the captured arguments; the join waits for it.
+  { name := "bound.spawn.join", main := spawnI ++ #[joinI 12] ++ retCell, child := childStore ++ childRet,
+    want := [.val (u32 7)] },
+  -- Before the join this thread is ahead of the child or behind it, or races with it.
+  { name := "bound.spawn.order", child := childStore ++ childRet, want := [.val (u32 0), .val (u32 7)],
+    main := spawnI ++ #[⟨12, tU32, .atomicLoad (.inst 0) .acquire⟩, joinI 13, ret 14 (.inst 12)] },
+  { name := "bound.spawn.race", child := childStore ++ childRet, want := [.err .illegal],
+    main := spawnI ++ #[load 12 tU32 0, joinI 13, ret 14 (.inst 12)] },
+  -- A thread without a join or a detach at the end.
+  { name := "bound.spawn.unjoined", main := spawnI ++ ok3, child := childRet, want := [.err .illegal] },
+  -- The policy of the program: an assignment that can fail.
+  { name := "bound.spawn.available", main := spawn1 ++ isErrOr 10 #[⟨11, tTh, .errPayload (.inst 10)⟩, joinI 12],
+    child := childRet, want := [.val (.bool false)] },
+  { name := "bound.spawn.fallible", main := spawn1 ++ isErrOr 10 #[⟨11, tTh, .errPayload (.inst 10)⟩, joinI 12],
+    child := childRet, policy := .fallible, want := [.val (.bool false), .val (.bool true)] },
+  -- No target: no worker, a function that is none of the targets, captured values of another type.
+  { name := "bound.spawn.worker.none", main := spawnI (worker := none) ++ ok3, child := childRet, want := [.stuck] },
+  { name := "bound.spawn.worker.other", main := spawnI (worker := some "c.other") ++ ok3, child := childRet, want := [.stuck] },
+  { name := "bound.spawn.capture.type", main := spawnI (capture (cU8 7)) ++ ok3, child := childRet,
+    want := [.stuck] },
+  -- A stuck or panicking child has no better outcome than that.
+  { name := "bound.spawn.child.panic", main := spawnI ++ #[joinI 12] ++ ok3, child := #[⟨10, tNoret, .trap⟩],
+    want := [.err .panic] },
+  { name := "bound.join.twice", main := spawnI ++ #[joinI 12, joinI 13] ++ ok3, child := childRet,
+    want := [.err .illegal] },
+  { name := "bound.detach", main := spawnI ++ #[bcall 12 tVoid "Thread.detach" #[.inst 11]] ++ ok3, child := childRet,
+    want := [.val (u8 3)] },
+  { name := "bound.detach.join", main := spawnI ++ #[bcall 12 tVoid "Thread.detach" #[.inst 11], joinI 13] ++ ok3,
+    child := childRet, want := [.err .illegal] },
+  -- A futex wait: at another value it goes on; at the value it sleeps or returns spuriously.
+  { name := "bound.futexWaitU.miss", main := #[waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 5)] ++ ok3,
+    want := [.val (u8 3)] },
+  { name := "bound.futexWaitU.hit", main := #[waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0)] ++ ok3,
+    want := [.val (u8 3), .err .deadlock] },
+  -- A value whose bits can be undetermined (a NaN's) is no futex word.
+  { name := "bound.futexWaitU.float", want := [.stuck],
+    main := #[waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (.float tF32 0)] ++ ok3 },
+  { name := "bound.futexWait.miss", main := #[waitI 10 tEUV "Io.futexWait__anon_2" (cU32 5)] ++ retIsErr 10,
+    want := [.val (.bool false)] },
+  { name := "bound.futexWait.hit", main := #[waitI 10 tEUV "Io.futexWait__anon_2" (cU32 0)] ++ retIsErr 10,
+    want := [.val (.bool false), .err .deadlock] },
+  { name := "bound.futexWaitU.big", d := beD, want := [.val (u8 3), .err .deadlock],
+    main := #[store 9 0 (cU32 1), waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 1)] ++ ok3 },
+  { name := "bound.futexWait.big", d := beD, want := [.val (.bool false), .err .deadlock],
+    main := #[store 9 0 (cU32 1), waitI 10 tEUV "Io.futexWait__anon_2" (cU32 1)] ++ retIsErr 10 },
+  { name := "bound.futexWaitU.width", main := #[waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (cU8 0)] ++ ok3,
+    want := [.stuck] },
+  -- The wake ends the wait; a store alone does not.
+  { name := "bound.futexWake", child := childStore ++ #[wakeI 11] ++ childRet, want := [.val (u32 7)],
+    main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
+  { name := "bound.futexWake.none", child := childStore ++ childRet, want := [.val (u32 7), .err .deadlock],
+    main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
+  -- `os_unfair_lock`.
+  { name := "bound.osLock.held", main := #[lockI 10 tVoid "lock", lockI 11 tBool "tryLock", ret 12 (.inst 11)],
+    want := [.val (.bool false)] },
+  { name := "bound.osLock.free", want := [.val (.bool true)],
+    main := #[lockI 9 tVoid "lock", lockI 10 tVoid "unlock", lockI 11 tBool "tryLock", ret 12 (.inst 11)] },
+  { name := "bound.osLock.twice", main := #[lockI 10 tVoid "lock", lockI 11 tVoid "lock"] ++ ok3, want := [.err .illegal] },
+  { name := "bound.osUnlock.free", main := #[lockI 10 tVoid "unlock"] ++ ok3, want := [.err .illegal] },
+  -- `Io.Group.async`: a thread, this thread, or deferred to the await, which waits for each.
+  { name := "bound.groupAsync.await", child := childStore ++ childRet, want := [.val (u32 7)],
+    main := groupTask tVoid "Io.Group.async__anon_5" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  -- Without an await: complete where this thread ran the task, a thread without a join otherwise.
+  { name := "bound.groupAsync.eager", child := childStore ++ childRet, want := [.val (u32 7), .err .illegal],
+    main := groupTask tVoid "Io.Group.async__anon_5" ++ retCell },
+  { name := "bound.groupAsync.thread", child := childStore ++ childRet, want := [.err .illegal], env := .threaded 8,
+    main := groupTask tVoid "Io.Group.async__anon_5" ++ retCell },
+  { name := "bound.groupAsync.worker", child := childRet, want := [.stuck],
+    main := groupTask tVoid "Io.Group.async__anon_5" "c.other" ++ ok3 },
+  { name := "bound.groupConcurrent", child := childStore ++ childRet, want := [.val (u32 7)],
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  { name := "bound.groupConcurrent.available",
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ isErrOr 10 #[groupCall 11 tEUV "Io.Group.await"],
+    child := childRet, want := [.val (.bool false)] },
+  { name := "bound.groupConcurrent.fallible",
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ isErrOr 10 #[groupCall 11 tEUV "Io.Group.await"],
+    child := childRet, want := [.val (.bool false), .val (.bool true)], policy := .fallible },
+  { name := "bound.groupAwait.value", main := #[groupCall 10 tEUV "Io.Group.await"] ++ retIsErr 10,
+    want := [.val (.bool false)] },
+  -- `cancel` requests and then joins: the child sees the request at `checkCancel` (7), or has ended
+  -- before it (0: the request is a scheduling point).
+  { name := "bound.groupCancel", want := [.val (u32 0), .val (u32 7)],
+    child := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ childIfErr 10,
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tVoid "Io.Group.cancel"] ++ retCell },
+  { name := "bound.groupAwait.no.cancel", want := [.val (u32 0)],
+    child := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ childIfErr 10,
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  { name := "bound.checkCancel.main", main := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ retIsErr 10,
+    want := [.val (.bool false)] },
+  -- Under `--io-model translated` the futex rows are not bound: an ordinary call.
+  { name := "bound.translated", io := .translated, want := [.val (u8 9)],
+    main := #[waitI 10 tU8 "Io.futexWaitUncancelable__anon_3" (cU32 0), ret 11 (.inst 10)] },
+  -- `Io.async` has no arm; a call with another number of arguments neither.
+  { name := "bound.future", main := #[capture, bcall 10 tU8 "Io.async__anon_7" #[.inst 2, .inst 9] (some "c.child"), ret 11 (.inst 10)],
+    child := childRet, want := [.stuck] },
+  { name := "bound.join.args", main := spawnI ++ #[bcall 12 tVoid "Thread.join" #[]] ++ ok3, child := childRet,
+    want := [.stuck] }]
+
+/-- A body over memory has no bound call; a parameter of a handle type takes its own handle only. -/
+def handleChecks : List Check := [
+  ⟨"bound.arg.io", exec (bfn "arms.f" #[tIo] ok3) [.handle .io], .val (u8 3)⟩,
+  ⟨"bound.arg.io.wrong", exec (bfn "arms.f" #[tIo] ok3) [.handle (.thread 0)], .stuck⟩,
+  ⟨"bound.arg.thread", exec (bfn "arms.f" #[tTh] ok3) [.handle (.thread 0)], .val (u8 3)⟩,
+  ⟨"bound.arg.thread.wrong", exec (bfn "arms.f" #[tTh] ok3) [.handle .io], .stuck⟩,
+  onBytes "bound.sequential" tPU8 .ptr (#[bcall 1 tVoid "Thread.join" #[.inst 0], ret 2 (cU8 0)]) .stuck]
+
+/-- The value as `atomics.zig` prints it. -/
+def nativeText : Value → Option String
+  | .int s _ x => some (if s then toString x.toInt else toString x.toNat)
+  | .bool b => some (if b then "1" else "0")
+  | .optNone => some "null"
+  | .optSome v => (nativeText v).map ("some " ++ ·)
+  | .aggCons v .aggNil => nativeText v
+  | _ => none
+
+/-- The atomic checks that a native run on one thread shows, with their values
+(test_native_atomics.py): not the ones at a big-endian target, of the order of two threads, or of a
+choice that native code does not make on demand. -/
+def nativeRows : List String :=
+  atomicChecks.filterMap fun c =>
+    if [".big", ".spurious", ".order."].any fun s => (c.name.splitOn s).length > 1 then none else
+    match c.want with
+    | .val v => (nativeText v).map (s!"{c.name} {·}")
+    | _ => none
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
-  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ nameChecks ++ nullChecks
+  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
+  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ nullChecks ++ atomicChecks ++ handleChecks
 
 /-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
@@ -2891,10 +3758,14 @@ def panicTablesAgree : Bool := ["integerOverflow", "integerOutOfBounds", "intege
 
 end SemArms
 
-def main : IO Unit := do
+def main (args : List String) : IO Unit := do
+  if args == ["--native"] then
+    SemArms.nativeRows.forM (IO.println ·)
+    return
   let results := SemArms.checks.map fun check =>
     (check.name, decide (SemArms.outcome check.run = check.want))
-  let results := results ++ [("panic.tables.agree", SemArms.panicTablesAgree)]
+  let results := results ++ SemArms.boundChecks.map (fun check => (check.name, check.passes)) ++
+    [("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
   for (name, passed) in results do
     if passed then IO.println s!"check ok {name}"
