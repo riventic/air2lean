@@ -295,7 +295,7 @@ def run_export(project, manifest_path, zig, translator, out, module_overrides=()
     values = apply_defines(spec, defines)
     zig = Path(zig).resolve(strict=True)
     translator = Path(translator).resolve(strict=True)
-    models = closure.std_models() if models is None else models
+    models = closure.std_models(allocator_model=closure.ALLOCATOR_MODEL) if models is None else models
     timeout = spec.get('timeout_seconds', 3600)
     run_limits = dict(limits, timeout_seconds=timeout)
     version = project._run_bounded([str(zig), 'version'], base, dict(limits, timeout_seconds=60), merged=False)

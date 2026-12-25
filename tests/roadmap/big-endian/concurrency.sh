@@ -74,8 +74,9 @@ for v in "${versions[@]}"; do
   for t in "${targets[@]}"; do
     T=$(ns "$t")
     # The retained translation is the fresh one, byte for byte (Lake builds the retained file).
+    # `heapWord` allocates through the hand-written model (docs/allocator-model.md, G4a).
     "$translator" "$dir/air/$v/concurrency/$t" -o "$work/$V-$T.lean" --namespace "BigEndian.Conc.$V.$T" \
-      --prefix concurrency.
+      --prefix concurrency. --allocator-model std
     cmp "$work/$V-$T.lean" "$conc/$V/$T/Gen.lean"
     # One model for every version and target: the written one, the version and target renamed.
     if [ "$V/$T" != V0_17_1/X64 ]; then

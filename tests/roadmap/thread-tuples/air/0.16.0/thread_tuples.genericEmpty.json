@@ -3,7 +3,11 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "thread_tuples.genericEmpty",
@@ -573,7 +579,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_1879)",
+   "name": "atomic.Value(Thread.Completion__enum_433)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -640,7 +646,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_1879",
+   "name": "Thread.Completion__enum_433",
    "module": "std",
    "tag": 36,
    "exhaustive": true,
@@ -667,6 +673,44 @@
    "bits": 8,
    "abi_size": 1,
    "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 3,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 14,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 31,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 32,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 33,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 34,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
   }
  ]
 }

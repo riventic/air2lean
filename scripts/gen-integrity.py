@@ -442,10 +442,12 @@ FIXTURES = [
     for ns, target in (("X64", "x86_64-linux"), ("A64", "aarch64-macos"), ("Wasm32", "wasm32-freestanding"),
                        ("Wasi", "wasm32-wasi"))
 ] + [
-    # T03 concurrency.sh: concurrency.zig per Zig version and target.
+    # T03 concurrency.sh: concurrency.zig per Zig version and target. The last program over the
+    # hand-written allocator model (docs/allocator-model.md, G4a).
     (f"tests/roadmap/big-endian/BigEndian/Conc/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/concurrency/{target}",
-     ["--namespace", f"BigEndian.Conc.V{v.replace('.', '_')}.{ns}", "--prefix", "concurrency."], "exact")
+     ["--namespace", f"BigEndian.Conc.V{v.replace('.', '_')}.{ns}", "--prefix", "concurrency.",
+      "--allocator-model", "std"], "exact")
     for v in ("0.14.1", "0.15.2", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [

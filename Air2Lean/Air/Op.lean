@@ -20,10 +20,11 @@ abbrev TyId := Nat
 abbrev InstId := Nat
 
 /-- How `std.mem.Allocator` is translated (`--allocator-model`, `docs/allocator-model.md`).
-`std` (the default): the type is the model's `Zig.Allocator` and calls of `mem.Allocator.*`
-select the built-in `StdModels` rows. `translated`: `mem.Allocator` is an ordinary struct
-`{ptr, vtable}`, its functions are translated from their AIR, vtable calls are ordinary
-indirect calls, and only `posix.mmap`/`munmap`/`mremap` are bound to a trusted model. -/
+`translated` (the translator's default): `mem.Allocator` is an ordinary struct `{ptr, vtable}`,
+its functions are translated from their AIR, vtable calls are ordinary indirect calls, and only
+`posix.mmap`/`munmap`/`mremap` are bound to a trusted model. `std`: the type is the model's
+`Zig.Allocator` and calls of `mem.Allocator.*` select the built-in `StdModels` rows. The
+parameters of this type below the command line still default to `std`; they go with that mode. -/
 inductive AllocatorModel where
   | std
   | translated

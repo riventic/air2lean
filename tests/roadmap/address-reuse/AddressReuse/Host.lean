@@ -9,6 +9,21 @@ import ZigLean.Env.Linux
 
 namespace AddressReuse.Host
 
+structure mem_Allocator_VTable where
+  alloc : Zig.Ptr
+  resize : Zig.Ptr
+  remap : Zig.Ptr
+  free : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc mem_Allocator_VTable :=
+  Zig.Enc.record 32 8 (fun (v : mem_Allocator_VTable) => (v.alloc, v.resize, v.remap, v.free)) (fun t => ({ alloc := t.1, resize := t.2.1, remap := t.2.2.1, free := t.2.2.2 } : mem_Allocator_VTable)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Zig.Ptr))))))
+
+structure mem_Allocator where
+  ptr : Zig.Ptr
+  vtable : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
 structure atomic_Value_u32 where
   raw : BitVec 32
   deriving Repr, Inhabited, DecidableEq
@@ -18,7 +33,7 @@ instance : Zig.Enc atomic_Value_u32 :=
 
 structure Thread_SpawnConfig where
   stack_size : BitVec 64
-  allocator : Option (Zig.Allocator)
+  allocator : Option (mem_Allocator)
   deriving Repr, Inhabited, DecidableEq
 
 def air2lean_model_0_contract : Zig.External.Contract ((BitVec 32)) (BitVec 32) := _root_.AddressReuse.HostModel.contract

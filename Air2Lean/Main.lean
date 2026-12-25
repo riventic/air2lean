@@ -84,7 +84,7 @@ def help : String :=
   "  --split-group-members <n>    Reject a recursive declaration group of more than n definitions\n" ++
   "                               (default: the measured bound).\n" ++
   "  --device-contract <json>     Model volatile integer accesses as device events; see docs/volatile-effects.md.\n" ++
-  "  --allocator-model <mode>     std (default) or translated; see docs/allocator-model.md.\n" ++
+  "  --allocator-model <mode>     translated (default) or std; see docs/allocator-model.md.\n" ++
   "  --io-model <mode>            std (default) or translated: std.Io as an open interface; see\n" ++
   "                               docs/interfaces.md.\n" ++
   "  --assume-no-lb               Accept relaxed load-then-store code (premise ORD-02); see docs/std-models.md.\n" ++
@@ -174,8 +174,10 @@ structure Args where
   /-- `--canon-trace-json`: each function's fired Canon rewrites (`Raw.canonicalizeTraced`) and
   the whole rewrite list, for `scripts/gen-integrity.py`'s coverage of the rewrites. -/
   canonTraceJson : Option String := none
-  /-- `--allocator-model` (default `std`; `docs/allocator-model.md`). -/
-  allocatorModel : AllocatorModel := .std
+  /-- `--allocator-model` (default `translated`; `docs/allocator-model.md`). -/
+  allocatorModel : AllocatorModel := .translated
+  /-- Whether the flag was given: the header names the mode then. -/
+  allocatorModelGiven : Bool := false
   /-- `--io-model` (default `std`; `docs/interfaces.md` §`std.Io`). -/
   ioModel : IoModel := .std
 
@@ -310,7 +312,8 @@ def parseArgs (args : List String) : Except String Args := do
   let (allocatorModel, args) ← takeModelFlag "--allocator-model" parseAllocatorModel args
   let (ioModel, args) ← takeModelFlag "--io-model" parseIoModel args
   let a ← parseArgsGo args none none none none none none none none false
-  let a := { a with allocatorModel := allocatorModel.getD .std, ioModel := ioModel.getD .std }
+  let a := { a with allocatorModel := allocatorModel.getD a.allocatorModel,
+                    allocatorModelGiven := allocatorModel.isSome, ioModel := ioModel.getD .std }
   if a.registryTemplate && a.modelRegistry.isSome then
     throw "--model-registry-template cannot be combined with --model-registry"
   if a.registryTemplate && a.spawnSemantics == .fallible then
@@ -626,8 +629,9 @@ private def run (args : List String) : IO UInt32 := do
             let admission := admission ++ match platformLibm with
               | some platform => [("platform_libm", Lean.Json.str platform)]
               | none => []
-            let admission := admission ++ if a.allocatorModel == .translated then
-              [("allocator_model", Lean.Json.str "translated")] else []
+            -- A header without the field is the default mode's (`translated`).
+            let admission := admission ++ if a.allocatorModelGiven then
+              [("allocator_model", Lean.Json.str a.allocatorModel.name)] else []
             let admission := admission ++ if a.ioModel == .translated then
               [("io_model", Lean.Json.str "translated")] else []
             let metadata := Lean.Json.mkObj ([("profile", profile.toJson),

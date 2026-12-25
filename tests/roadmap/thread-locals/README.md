@@ -35,9 +35,9 @@ bash tests/roadmap/thread-locals/check.sh
 ## Export
 
 The AIR in `air/0.16.0` and `air/0.15.2` was exported with the patched compilers built from this
-revision's `zig-patch/air-json/json.zig` (which writes `runtime_nav_ptr`'s `global`). The
-0.16.0 export equals, byte for byte, the earlier exporter's output with that field added; the
-0.15.2 translation differs from `ThreadLocals/Gen.lean` only in its profile header.
+revision's `zig-patch/air-json/json.zig` (which writes `runtime_nav_ptr`'s `global` and the
+fields of `mem.Allocator.VTable`). The 0.15.2 translation differs from `ThreadLocals/Gen.lean`
+only in its profile header.
 
 ```sh
 zig-patch/build.sh 0.16.0 "$PWD/zig-air-0.16.0" && zig-patch/lock.sh "$PWD/zig-air-0.16.0"
