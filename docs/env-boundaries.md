@@ -173,15 +173,16 @@ short transfers, zero requests, oversized counts and lengths, and an oversized h
   `Io.Threaded.io` puts in its vtable, called by std's `File.close` through an `Io` that holds it,
   and the same in a concurrent program (`closeCounted`), which needs the declared, empty
   footprint of `os.linux.close` (EXT-04). `EnvThr16`, `EnvThr17`, `EnvThrA64v16`, `EnvThrA64v17`.
-- **The slot `now` of `Io.Threaded`, Zig 0.16.0 and 0.17.1, x86_64-linux**
-  (`tests/roadmap/io-clock`, a fixture of its own; `--io-model translated`): the vtable that
-  `Io.Threaded.io` returns, its function `now` down to `os.linux.clock_gettime` (OSK-01's row, no
-  registry entry), and std's `Io.Clock.now`, `Io.Clock.Timestamp.now` and both `untilNow`.
+- **The slot `now` of `Io.Threaded`, Zig 0.16.0 and 0.17.1, x86_64-linux, aarch64-linux and
+  aarch64-macos** (`tests/roadmap/io-clock`, a fixture of its own; `--io-model translated`): the vtable
+  that `Io.Threaded.io` returns, its function `now` down to `os.linux.clock_gettime` or macOS's
+  `clock_gettime` (OSK-01's rows, no registry entry), and std's `Io.Clock.now`, `Io.Clock.Timestamp.now`
+  and both `untilNow`. The proofs hold for every target.
 - **aarch64-linux**: the first three sources exported for `aarch64-linux` (`air-a64/`,
   `air-iov-a64/`; `EnvStdA64v15`…`EnvIovA64v17`) translate with the same five bindings under the
   target's own profile. `check.sh` elaborates every translation with its bindings' evidence; the
-  proofs below are about the x86_64-linux translations, except those of the slot `fileClose`,
-  which hold for both targets.
+  proofs below are about the x86_64-linux translations, except those of the slots
+  `fileClose` and `now`, which hold for every target listed.
 
 `StdIo.lean` (0.15.2) and `ReadClose/EnvStd17.lean` (0.17.1; `ReadClose/EnvStd16.lean` is the
 same file for 0.16.0, `scripts/fixtures.py instance`) prove these theorems on the generated

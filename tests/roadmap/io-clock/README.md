@@ -1,9 +1,11 @@
 # E03: std's clock slot over the OS
 
 `Io.Threaded.now` is std's own implementation of the slot `now` of `std.Io`. `ioclock.zig` takes it from
-the vtable that `Io.Threaded.io` returns and is translated with `--io-model translated`
-(`IoClock/<version>/Gen.lean`, retained; Zig 0.17.1 and 0.16.0, x86_64-linux). The call goes through
-`nowPosix` to `os.linux.clock_gettime`, whose meaning is premise OSK-01.
+the vtable that `Io.Threaded.io` returns and is translated with `--io-model translated` for Zig 0.17.1
+and 0.16.0 on x86_64-linux (`air/`; `IoClock/<version>/Gen.lean`, retained), aarch64-linux (`air-a64/`)
+and aarch64-macos (`air-macos/`). The call goes through `nowPosix` to `os.linux.clock_gettime`, or to
+libc's `clock_gettime` on macOS, whose meaning is premise OSK-01. std reads other clock ids on macOS
+(`UPTIME_RAW` for `awake`, `MONOTONIC_RAW` for `boot`).
 
 ## Files
 
@@ -18,12 +20,13 @@ the vtable that `Io.Threaded.io` returns and is translated with `--io-model tran
   gives a negative duration (`Runs.lean`, `elapsed_wall`). `Io.Threaded.now` meets no contract that
   includes a CPU clock (`cpu_no_clock`).
 - `Neg.lean`: two claims beyond the contract, which have no proof.
-- `Expected.lean`: the addresses of one version's translation.
+- `Expected.lean`: the addresses of one version's translation, the same on every target.
 - `mutations.py`: six changes of the translated code, each with another outcome of a run, and one change of
   the clock rule, which breaks its proofs.
 
 `Clock.lean`, `Runs.lean` and `Limits.lean` are written for 0.17.1. The 0.16.0 files are them renamed
-(`scripts/fixtures.py instance ... --subst V0_17_1=V0_16_0 --write` after an edit).
+(`scripts/fixtures.py instance ... --subst V0_17_1=V0_16_0 --write` after an edit). No file names a
+target: `check.sh` compiles each version's files over the translation of each target in turn.
 
 ## Limits
 
@@ -33,7 +36,7 @@ the vtable that `Io.Threaded.io` returns and is translated with `--io-model tran
 - The clients' triples are partial: they push stack blocks (STK-01).
 - `cpu_process` and `cpu_thread` are outside OSK-01. `clockResolution` has no contract, and a call
   through it is rejected.
-- Only x86_64-linux is translated here.
+- `Neg.lean` and the mutants are over the 0.17.1 x86_64-linux translation only.
 
 ```sh
 lake build air2lean
