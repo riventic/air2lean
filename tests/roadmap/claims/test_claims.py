@@ -908,9 +908,9 @@ class ManifestTests(unittest.TestCase):
                                          *((name, 'safety', 'ret') for name in SPOOFS)]
         results = self.check_all([{'goals': [(name, strength)], 'function': function}
                                   for name, strength, function in cases])
-        for (name, strength, _), (code, result, _) in zip(cases, results):
+        for (name, strength, _), (code, result, err) in zip(cases, results):
             with self.subTest(name=name, strength=strength):
-                self.assertEqual(code, 1)
+                self.assertEqual(code, 1, err)
                 self.assertEqual(result['roots'][0]['goals'][0]['status'], 'rejected')
 
     def test_one_overstated_goal_fails_the_manifest(self):
@@ -954,7 +954,7 @@ class ManifestTests(unittest.TestCase):
             with self.subTest(reason=reason):
                 self.assertEqual(code, 2)
                 self.assertIn(reason, err)
-        self.report.write_text(json.dumps(self.fixture))
+        assumptions.write_audit(self.report, self.fixture)
         self.olean.write_bytes(b'recompiled fixture')
         code, _, err = self.check(goal)
         self.assertEqual(code, 2)
