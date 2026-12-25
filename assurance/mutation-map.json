@@ -2798,6 +2798,10 @@
           "anchor": "theorem assume_run"
         },
         {
+          "path": "tests/roadmap/io-threaded/IoThreaded/HandoffTimedRuns.lean",
+          "anchor": "theorem timeout_not_unsignaled"
+        },
+        {
           "path": "tests/roadmap/event-reuse/EventReuse/Neg.lean",
           "anchor": "theorem next_early"
         },
@@ -3061,6 +3065,16 @@
         {
           "name": "group-reset-before-finish",
           "path": "tests/roadmap/event-reuse/group_mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "threaded-cond-timeout-keeps-registration",
+          "path": "tests/roadmap/io-threaded/timed_mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "threaded-cond-timeout-without-mutex",
+          "path": "tests/roadmap/io-threaded/timed_mutations.py",
           "category": "invariant-transfer"
         },
         {

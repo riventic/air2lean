@@ -34,7 +34,7 @@ variable [Os.HasEnv]
 
 /-- `receive`'s generated code. -/
 noncomputable def receiver : ReceiverCode ioMutex eb ioCond.waitCancelable (fun x => !isNonErr x)
-    ReceiverCode.canceled .ok where
+    ReceiverCode.failed .ok where
   σ := iothreaded_receiveLocals
   E := iothreaded_receiveExit
   stop := .br4
@@ -96,8 +96,9 @@ noncomputable def receiverU : ReceiverCode ioMutex eb ioCond.wait (fun _ => fals
 `Io.Threaded.Thread.current`. -/
 noncomputable def code : CancelHandoffCode Tgt Slots.Io where
   M := ioMutex
-  C := ioCond
+  C := ioCond.toCondImpl
   Ev := ioEvent
+  wait := ioCond.waitCancelable
   eb := eb
   producer := iothreaded_producer
   producer_eq := ⟨iothreaded_producerLocals, iothreaded_producerExit, inferInstance, .ret, _,
@@ -159,8 +160,9 @@ theorem threadedHandoff_spec {v : Except ErrName (BitVec 32)} {m : Mem}
       some (.ok (v, m))) : v = .ok 7 := by
   obtain ⟨io, -, he, hE⟩ := Twice.env_start σ
   rw [he] at h
-  exact code.run_spec io globals_fit (fun _ h => h.left) (fun _ h => h.left) (fun _ h => h)
-    (fun _ h => h.left) hE (current_start σ) (main_ready io) all env henv h
+  exact code.run_spec io globals_fit (fun _ h => h.left) (fun _ h => h.left) (fun _ h => h.left) hE
+    (current_start σ)
+    (code.waitCancel_ok io ioCond rfl (fun _ h => h) (fun _ => timed_plain) (main_ready io)) all env henv h
 
 /-- **No run of `threadedHandoff` gives an error** other than a stack overflow: no data race, no
 deadlock at the kernel's futex, no illegal call through the vtable, no read of an undefined
@@ -170,8 +172,9 @@ theorem threadedHandoff_safe {e : Error} (hne : e ≠ .stackOverflow) :
       some (.error e) := by
   obtain ⟨io, -, he, hE⟩ := Twice.env_start σ
   rw [he]
-  exact code.run_safe io globals_fit (fun _ h => h.left) (fun _ h => h.left) (fun _ h => h)
-    (fun _ h => h.left) hE (current_start σ) (main_ready io) all env henv hne
+  exact code.run_safe io globals_fit (fun _ h => h.left) (fun _ h => h.left) (fun _ h => h.left) hE
+    (current_start σ)
+    (code.waitCancel_ok io ioCond rfl (fun _ h => h) (fun _ => timed_plain) (main_ready io)) all env henv hne
 
 end Results
 

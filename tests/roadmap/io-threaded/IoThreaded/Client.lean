@@ -254,16 +254,27 @@ theorem programs_eq : ∃ (s v : Nat) (bs : Array Byte) (vt : Io_VTable),
   case twice => simp only [iothreaded_threadedTwice, Io_Threaded_io, fsym_norm, bind_pure]
   case handoff => simp only [iothreaded_threadedHandoff, Io_Threaded_io, fsym_norm, bind_pure]
 
+/-- The `Io` value of the closed programs, from the code of one of them. -/
+def programIo : { io : Slots.Io // iothreaded_threadedCounter = iothreaded_mutexCounter io } := by
+  refine ⟨?io, ?h⟩
+  case h => simp only [iothreaded_threadedCounter, Io_Threaded_io, fsym_norm, bind_pure]; rfl
+
+/-- **`Io.Threaded`'s own `Io` value**: its userdata is the global `threaded`, and its vtable a `const`
+global. -/
+def threadedIo : Slots.Io := programIo.1
+
 set_option maxRecDepth 8000 in
-/-- The program's globals fit the address space, by their sizes (`ZigLean/Sep/Core/StartSize.lean`). -/
-theorem globals_fit : Mem.GlobalsFit globals0 := by
-  refine .of_sizes (ns := ?_) ?sizes ?fit
+/-- The sizes of the program's globals, without their bytes (`ZigLean/Sep/Core/StartSize.lean`). -/
+def globalSizes : { ns : List Nat // globals0.map (fun g => g.1.size) = ns } := by
+  refine ⟨?ns, ?sizes⟩
   case sizes =>
     simp only [globals0, List.map_cons, List.map_nil, size_splice, Enc.size_record,
       Enc.partSizes_cons, Enc.partSizes_last, Enc.size_vector, LawfulEnc.size_encode,
       Array.size_replicate]
     rfl
-  case fit => decide +kernel
+
+/-- The program's globals fit the address space. -/
+theorem globals_fit : Mem.GlobalsFit globals0 := .of_sizes globalSizes.2 (by decide +kernel)
 
 /-- **The start memory has the environment** of the mutex for the program's `Io`. -/
 theorem env_start (σ : Placement) : ∃ io : Slots.Io,

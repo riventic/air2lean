@@ -155,14 +155,18 @@ def tslot (v : Slots.Io) : IoTimedSlot Tgt Io_Timeout where
   offWait := 96
   call f a := if f == fc then Io_Threaded_futexWait a.1 a.2.1 a.2.2.1 a.2.2.2 else throw .illegal
 
-/-- std's translated `Io.futexWaitTimeout` is the slot's wait with that timeout. -/
-theorem twait_eq (v : Slots.Io) (p : Ptr) (e : Io_Event) (to : Io_Timeout) :
-    Io_futexWaitTimeout__anon_789ef504e0d5 v p e to =
-      (tslot v).wait to p (IoFutexImpl.bits32 e) := by
-  simp only [Io_futexWaitTimeout__anon_789ef504e0d5, tslot, fc, IoTimedSlot.wait, IoVtable.read,
-    fsym_norm, StateT.run'_eq, StateT.run_bind, StateT.run_pure, CNorm.run_callMC, CNorm.run_callC,
-    CNorm.run_ite, Norm.ite_bind, bind_assoc, pure_bind, map_bind, bind_pure]
-  rfl
+/-- std's translated `Io.futexWaitTimeout` is the slot's wait with that timeout, on an event's word and
+on a `u32`, as a condition's epoch. -/
+theorem twait_eq (v : Slots.Io) (p : Ptr) (to : Io_Timeout) :
+    (∀ e : Io_Event, Io_futexWaitTimeout__anon_789ef504e0d5 v p e to =
+      (tslot v).wait to p (IoFutexImpl.bits32 e)) ∧
+    ∀ e : BitVec 32, Io_futexWaitTimeout__anon_e7b2900e549d v p e to = (tslot v).wait to p e := by
+  refine ⟨fun e => ?_, fun e => ?_⟩ <;>
+  · simp only [Io_futexWaitTimeout__anon_789ef504e0d5, Io_futexWaitTimeout__anon_e7b2900e549d, tslot, fc,
+      IoTimedSlot.wait, IoVtable.read, fsym_norm, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
+      CNorm.run_callMC, CNorm.run_callC, CNorm.run_ite, Norm.ite_bind, bind_assoc, pure_bind, map_bind,
+      bind_pure]
+    rfl
 
 /-- **`Io.Threaded`'s `futexWait` meets the contract** where its userdata is an aligned address and its
 `Io` value is the one that the program waits with. -/

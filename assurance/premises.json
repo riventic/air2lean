@@ -73,7 +73,7 @@
     "EventTimed.Base": "tests/roadmap/event-timed/check.sh translates the committed Zig 0.15.2 and 0.14.1 AIR of event_timed.zig for x86_64-linux and aarch64-macos and puts the futex, timer, deadline and event instances of Proofs/Threadsync over it into EventTimed/Base.lean, one translation after the other.",
     "IoThreaded.Slots": "tests/roadmap/io-threaded/check.sh and check-timed.sh translate the committed Zig 0.16.0 and 0.17.1 AIR of iothreaded.zig for Linux and macOS into IoThreaded/Slots.lean, one after the other.",
     "IoThreaded.Futex": "tests/roadmap/io-threaded/check.sh and check-timed.sh compile IoThreaded/Linux.lean or IoThreaded/Macos.lean, the target's futex slots, into IoThreaded/Futex.olean, one after the other.",
-    "IoThreaded.Cond": "tests/roadmap/io-threaded/check.sh compiles IoThreaded/Cond0_16_0.lean or IoThreaded/Cond0_17_1.lean, the version's condition, into IoThreaded/Cond.olean, one after the other.",
+    "IoThreaded.Cond": "tests/roadmap/io-threaded/check.sh and check-timed.sh compile IoThreaded/Cond0_16_0.lean or IoThreaded/Cond0_17_1.lean, the version's condition, into IoThreaded/Cond.olean, one after the other.",
     "IoThreaded.TimedEvent": "tests/roadmap/io-threaded/check-timed.sh compiles IoThreaded/Event0_16.lean or IoThreaded/Event0_17.lean, the version's event with a timeout, into IoThreaded/TimedEvent.olean.",
     "StridedMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of each version into StridedMem/Gen.lean.",
     "StridedLanes.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_lanes.zig of each version into StridedLanes/Gen.lean.",
