@@ -32,6 +32,7 @@ def asmIsaViolation {R : Type} (regName : R → String) (stmts : List AsmStmt) (
   let asmIsaLocName : Loc R → String
     | .reg r => regName r
     | .vreg k => s!"operand {k} (a register)"
+    | .vec k => s!"operand {k} (a vector register)"
     | .mem k => s!"operand {k} (memory)"
   let at_ (i : Nat) : String := match stmts[i]? with
     | some s => s!"instruction {i} ('{s.mnemonic} {", ".intercalate s.operands}')"
@@ -59,7 +60,8 @@ def asmIsaOperandWidths (operands : Array AsmOperand) (bits : Array Nat) :
   let mut widths : Array Width := #[]
   for (o, bits) in operands.zip bits do
     let some w := isaWidth? bits
-      | throw (.uncovered s!"operand '{o.name}' is {bits} bits wide, not 8, 16, 32 or 64")
+      | throw (.uncovered s!"operand '{o.name}' is {bits} bits wide, not 8, 16, 32, 64 or \
+          128")
     widths := widths.push w
   unless widths.size == operands.size do
     throw (.uncovered "an operand has no known width")
@@ -72,7 +74,8 @@ def asmIsaRegsBlock {I R : Type} [InstrSet I R] (m : AsmIsaModel I R) (stmts : L
   have := m.decEq
   if clobbers.contains "memory" && !stmts.isEmpty then
     throw (.uncovered "a \"memory\" clobber on instructions without a declared memory region")
-  let locs ← asmIsaLocsOf m.pin? outputs inputs widths
+  let locs ← asmIsaLocsOf m outputs inputs widths
+  asmIsaFileWidths m (outputs ++ inputs) locs widths
   let instrs ← stmts.mapM (m.decode ((outputs ++ inputs).map (·.name)) locs widths)
   let at_ (k : Nat) : Loc R × Width := (locs[k]?.getD (.vreg k), widths[k]?.getD .w64)
   let outs := (List.range outputs.size).map at_
@@ -113,8 +116,9 @@ def asmIsaStrBlock (stmts : List AsmStmt) (outputs inputs : Array AsmOperand) (i
   let locs ← asmIsaLocs outputs inputs
   let mut regs : Array (Fin 16) := #[]
   for (l, k) in locs.zipIdx do
-    let .reg r := l
-      | throw (.uncovered s!"operand {k} of a string instruction is not pinned to a register")
+    let .reg (.gpr r) := l
+      | throw (.uncovered s!"operand {k} of a string instruction is not pinned to a general \
+          register")
     regs := regs.push r
   let idx (r : Fin 16) : Option Nat := regs.findIdx? (· == r)
   let some d := idx StrBlock.rdi

@@ -59,14 +59,23 @@ def a64Gpr? (name : String) : Option (Fin 31 × Size) := do
   guard (toString n == String.ofList digits)
   if h : n < 31 then some (⟨n, h⟩, sz) else none
 
-/-- The register of a pin or clobber name. -/
-def a64Reg? (name : String) : Option Reg :=
-  if name == "nzcv" then some .nzcv else (a64Gpr? name).map (.x ·.1)
+/-- The number of a vector register name: `v0` to `v31`. -/
+def a64Vec? (name : String) : Option (Fin 32) :=
+  (List.finRange 32).find? fun n => name == s!"v{n.val}"
 
-/-- The register of the pin `name` of an operand of width `w`: a general register (`nzcv` is no
-operand) that the compiler gives to operands (`Reg.reserved`). A `w` register does not hold a
-64-bit operand. -/
+/-- The register of a clobber's name. The names of a part of a vector register (`q0`, `d0`, …) and
+of the scalable register that contains it (`z0`) clobber it. -/
+def a64Reg? (name : String) : Option Reg :=
+  if name == "nzcv" then some .nzcv
+  else (a64Gpr? name).map (.x ·.1) <|>
+    (if ["v", "q", "d", "s", "h", "b", "z"].any name.startsWith then
+      (a64Vec? ("v" ++ (name.drop 1).toString)).map .v else none)
+
+/-- The register of the pin `name` of an operand of width `w`: a vector register for a 128-bit
+operand, else a general register (`nzcv` is no operand) that the compiler gives to operands
+(`Reg.reserved`). A `w` register does not hold a 64-bit operand. -/
 def a64Pin? (name : String) (w : Width) : Option Reg := do
+  if w == .w128 then return .v (← a64Vec? name)
   let (n, sz) ← a64Gpr? name
   guard (sz == .x || w != .w64)
   guard (!(Reg.x n).reserved)
@@ -74,6 +83,7 @@ def a64Pin? (name : String) (w : Width) : Option Reg := do
 
 def a64RegName : Reg → String
   | .x n => s!"x{n.val}"
+  | .v n => s!"v{n.val}"
   | .nzcv => "the condition flags (declare the clobber 'nzcv')"
 
 def a64Cond? : String → Option Cond
@@ -123,6 +133,9 @@ def a64Arg (names : Array String) (locs : Array (Loc Reg)) (widths : Array Width
     let some l := locs[k]? | throw (.uncovered s!"operand '{text}' has no location")
     if l.isMem then
       throw (.uncovered s!"operand '{text}' is a memory operand (no load or store is modelled)")
+    unless isGpr l do
+      throw (.uncovered s!"operand '{text}' is in a vector register (no instruction on one is \
+        modelled)")
     match modifier with
     | "x" => return .reg (.loc l) .x
     | "w" => return .reg (.loc l) .w
@@ -481,6 +494,7 @@ def asmIsaA64Kind (names : Array String) (locs : Array (Loc Reg)) (text : String
 
 def asmIsaA64RenderReg : Reg → String
   | .x n => s!"(.x {n.val})"
+  | .v n => s!"(.v {n.val})"
   | .nzcv => ".nzcv"
 
 def asmIsaA64RenderInstr (i : Instr) : String :=
@@ -542,6 +556,8 @@ def asmIsaA64 : AsmIsaModel Instr Reg where
   reviewed := false
   pin? := a64Pin?
   clobber? := a64Reg?
+  vecClass := "w"
+  isVec | .v _ => true | .x _ | .nzcv => false
   regName := a64RegName
   covers source stmts := do
     if source.contains ';' then

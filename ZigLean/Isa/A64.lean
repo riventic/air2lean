@@ -238,7 +238,7 @@ def Instr.vals (i : Instr) (s : State Reg) : List (BitVec 64) :=
   i.operands.map fun a => a.1.val s a.2
 
 def Instr.result (i : Instr) (s : State Reg) : BitVec i.sz.width.bits × Flags :=
-  i.op.eval i.sz.width.bits (i.vals s) (Flags.ofBits (s flagsLoc))
+  i.op.eval i.sz.width.bits (i.vals s) (Flags.ofBits (s.get .w64 flagsLoc))
 
 /-- The writes: the destination, then the flags. -/
 def Instr.effect (i : Instr) (s : State Reg) : List (Write Reg) :=
@@ -327,9 +327,9 @@ theorem Instr.result_place {f : Loc Reg → Loc Reg} (hf : ∀ r, f (.reg r) = .
   cases hr : i.op.readsFlags with
   | false => exact Op.eval_flags hr _ _ _ _
   | true =>
-    have hp : p flagsLoc = s flagsLoc := by
+    have hp : p.get .w64 flagsLoc = s.get .w64 flagsLoc := by
       have := h (flagsLoc, .w64) (by simp [Instr.reads, hr])
-      simpa [State.get, flagsLoc, hf] using this
+      simpa only [flagsLoc, hf] using this
     rw [hp]
     exact ⟨rfl, fun _ => rfl⟩
 

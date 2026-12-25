@@ -98,8 +98,9 @@ example : umin.check = none := by decide
 -- Without the clobber the flag write is undeclared.
 example : { umin with clobbers := [] }.check = some (.undeclaredWrite 0 (.reg .nzcv)) := by decide
 
-example (x : BitVec 64) : (un .rev).out [x] 0 = Zig.byteSwap x := by simp [un, zig_unfold]
+example (x : BitVec 64) : (un .rev).out [x.setWidth 128] 0 = (Zig.byteSwap x).setWidth 128 := by simp [un, zig_unfold]
 
-example (x y : BitVec 64) : udiv.out [x, y] 0 = x / y := by simp [udiv, zig_unfold]
+example (x y : BitVec 64) :
+    udiv.out [x.setWidth 128, y.setWidth 128] 0 = (x / y).setWidth 128 := by simp [udiv, zig_unfold]
 
 end Zig.Isa.A64.Vectors

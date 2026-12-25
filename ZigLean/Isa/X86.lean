@@ -35,8 +35,8 @@ leave the destination undefined (Intel) or unchanged (AMD): the model chooses ne
 
 namespace Zig.Isa.X86
 
-def rax : Loc Reg := .reg 0
-def rdx : Loc Reg := .reg 2
+def rax : Loc Reg := .reg (.gpr 0)
+def rdx : Loc Reg := .reg (.gpr 2)
 
 abbrev Fault := Zig.Isa.Fault
 
@@ -109,15 +109,16 @@ def Instr.mayFault : Instr → Bool
   | .cnt .bsf _ _ _ => true
   | _ => false
 
-/-- Does the instruction exist in this form? -/
+/-- Does the instruction exist in this form? None of these instructions has a 128-bit operand or an
+operand in a vector register: `mov` with one is another instruction. -/
 def Instr.encodable : Instr → Bool
-  | .bin _ _ (.loc l) dst => !(l.isMem && dst.isMem)
-  | .bin _ _ (.imm _) _ => true
-  | .un .bswap w dst => (w = .w32 || w = .w64) && !dst.isMem
-  | .un _ _ _ => true
-  | .cnt _ w _ dst => w != .w8 && !dst.isMem
-  | .xchg _ a b => !(a.isMem && b.isMem)
-  | .div _ _ => true
+  | .bin _ w (.loc l) dst => w != .w128 && isGeneral l && isGeneral dst && !(l.isMem && dst.isMem)
+  | .bin _ w (.imm _) dst => w != .w128 && isGeneral dst
+  | .un .bswap w dst => (w = .w32 || w = .w64) && isGeneral dst && !dst.isMem
+  | .un _ w dst => w != .w128 && isGeneral dst
+  | .cnt _ w src dst => w != .w8 && w != .w128 && isGeneral src && isGeneral dst && !dst.isMem
+  | .xchg w a b => w != .w128 && isGeneral a && isGeneral b && !(a.isMem && b.isMem)
+  | .div w src => w != .w128 && isGeneral src
 
 def Src.reads (w : Width) : Src → List (Loc Reg × Width)
   | .loc l => [(l, w)]
@@ -160,7 +161,7 @@ instance : InstrSet Instr Reg where
   encodable := Instr.encodable
   reads := Instr.reads
   writes := Instr.writes
-  reserved r := r == 4 -- `rsp`
+  reserved r := r == .gpr 4 -- `rsp`
   fault_eq_none := Instr.fault_eq_none
 
 /-- One decoded x86_64 asm block. -/
