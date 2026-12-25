@@ -26,7 +26,7 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn EventReuse.Spec EventReuse.Reuse
 open Zig.Handoff (timed timed_plain)
 
 variable [Ext] (F : IoFutexImpl Tgt) (hFt : F.TimedWord Io_Timeout TEnds)
-  (V : Io_Clock → Int → Prop) (R : FAssn) (io : EventReuse.Io)
+  (V : IoClocks Io_Clock) (R : FAssn) (io : EventReuse.Io)
 
 /-- The wait with a timeout is its contract's operation. -/
 theorem timed_eq : Io_Event_waitTimeout = (ioEventTimed F hFt V R).waitTimeout := rfl

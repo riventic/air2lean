@@ -1,4 +1,5 @@
 import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Std.IoTimeout
 import IoClock.V0_17_1.Gen
 import IoClock.V0_17_1.Expected
 
@@ -12,6 +13,9 @@ import IoClock.V0_17_1.Expected
   contract. They read the clock through std's `Io.Clock.Timestamp.now`/`untilNow` and
   `Io.Clock.now`/`Io.Timestamp.untilNow`.
 * `elapsedThreaded_spec`: the client over the vtable that `Io.Threaded.io` returns.
+* `threaded_state`: a slot that holds `Io.Threaded.now` is a clock slot as std's waits with a timeout ask
+  for one (`IoClockSlot.State`, `ZigLean/Sep/Std/IoTimeout.lean`), at the clocks of OSK-01.
+  `nowThreaded_spec`: std's `Io.Clock.now` over it. `duration_ok`: the durations that those waits accept.
 
 `Runs.lean` has the runs, and `Limits.lean` the implementations that meet no such contract.
 -/
@@ -145,6 +149,62 @@ theorem elapsedThreaded_spec {t : Ptr} {c : Io_Clock} {k : Clock} (hk : osClock 
     (threaded_dispatch hmono hlt t) (c := c) (by simp [hk]) ⟨k, hk, hm⟩]
 
 end
+
+/-! ## `Io.Threaded` as a clock slot (`IoClockSlot`) -/
+
+section
+variable [HasEnv]
+
+/-- The slot `now` (at 704) of the `Io` value `v`, called as the program calls it. -/
+def clockSlot (v : V0_17_1.Io) : IoClockSlot Tgt Io_Clock Io_Timestamp where
+  toIoVtable := ⟨v.userdata, v.vtable⟩
+  off := 704
+  call := tbl.callOr env
+
+/-- std's translated `Io.Clock.now` is the slot's clock read. -/
+theorem now_eq (v : V0_17_1.Io) (c : Io_Clock) : Io_Clock_now c v = (clockSlot v).now c := by
+  have h (f : Ptr) : tbl.callOr env f (v.userdata, c) =
+      if f == threadedNow then Io_Threaded_now v.userdata c
+      else if f == wallFn then wallNow v.userdata c else extCall (Ext.call0 f v.userdata c) := by
+    simp only [Table.callOr, callIndirect, tbl, List.map_cons, List.map_nil]
+    cases f == threadedNow <;> cases f == wallFn <;> rfl
+  simp only [Io_Clock_now, clockSlot, IoClockSlot.now, IoVtable.read, h, StateT.run'_eq,
+    StateT.run_bind, StateT.run_pure, CNorm.run_callMC, CNorm.run_liftM, bind_assoc, pure_bind,
+    map_bind, map_pure]
+  refine congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun f => ?_))
+  split
+  · simp [CNorm.run_callC]
+  · split <;> simp [CNorm.run_callC]
+
+/-- The clocks that `Io.Threaded` answers: those of OSK-01, each in the range of a `timespec`. -/
+def threadedClocks : IoClocks Io_Clock := ⟨fun c => (osClock c).isSome, Range⟩
+
+/-- **A slot that holds `Io.Threaded.now` is a clock slot**, at the clocks of OSK-01: with the state of
+the threaded clock it has what std's waits with a timeout ask of the `Io`'s clock. -/
+theorem threaded_state (hmono : HasEnv.env.ClockMono) (hlt : ∀ k i, HasEnv.env.clock k i < timespecLimit)
+    {t vt : Ptr} (hvt : 0 ≤ vt.off) :
+    ∀ r, (vtR (vt.add 704) [threadedNow] ⋆ FAssn.ex (Clocks t)) r →
+      (clockSlot ⟨some t, vt⟩).State threadedClocks nanos (FAssn.ex (Clocks t)) r := fun r hr =>
+  (clockSlot ⟨some t, vt⟩).state_of_ord (threaded_dispatch hmono hlt t) r
+    (sep_mono_left (fun _ h => sep_lift.2 ⟨hvt, h⟩) hr)
+
+/-- **std's `Io.Clock.now` over `Io.Threaded`**, by the slot's contract, at each clock of OSK-01. -/
+theorem nowThreaded_spec {t vt : Ptr} {c : Io_Clock} (hc : (osClock c).isSome) :
+    CTriple ((clockSlot ⟨some t, vt⟩).State threadedClocks nanos (FAssn.ex (Clocks t)))
+      (Io_Clock_now c ⟨some t, vt⟩)
+      (fun v => ⟪Range c (nanos v)⟫ ⋆
+        (clockSlot ⟨some t, vt⟩).State threadedClocks nanos (FAssn.ex (Clocks t))) :=
+  now_eq ⟨some t, vt⟩ c ▸ (clockSlot ⟨some t, vt⟩).now_spec threadedClocks nanos _ c hc
+
+end
+
+omit [Ext] in
+/-- **The timeouts that std's waits accept over `Io.Threaded`**: every duration up to `2^94` ns on a clock
+of OSK-01. Neither wait's arithmetic overflows. -/
+theorem duration_ok {c : Io_Clock} (hc : (osClock c).isSome) {d : Int} (h₀ : 0 ≤ d) (hd : d ≤ 2 ^ 94) :
+    IoTimeout.Ok threadedClocks (.duration c d) ∧ IoTimeout.OkLeft threadedClocks (.duration c d) := by
+  refine ⟨⟨hc, fun s hs => ⟨?_, fun v hv => ?_⟩⟩, hc, fun s hs => ⟨?_, fun v hv => ?_⟩⟩ <;>
+    simp only [threadedClocks, Range, timespecLimit, IoTimeout.Fits] at * <;> omega
 
 /-! ## A wrong clock -/
 

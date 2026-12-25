@@ -19,7 +19,7 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn EventReuse.Spec EventReuse.Reuse
 open Zig.Handoff (timed)
 
 variable [Ext] (F : IoFutexImpl Tgt) (hFt : F.TimedWord Io_Timeout TEnds)
-  (V : Io_Clock → Int → Prop) (R : FAssn) (io : EventReuse.Io) [StructSite]
+  (V : IoClocks Io_Clock) (R : FAssn) (io : EventReuse.Io) [StructSite]
   (hT : (P io).Gives (timedEnv F hFt io))
 
 include hT
