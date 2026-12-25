@@ -18,6 +18,7 @@ import json
 import os
 import platform
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -88,6 +89,11 @@ def generate(count: int) -> dict[str, list[str]]:
     for name, witness in WITNESS.items():
         operands[name].append(witness)
     return operands
+
+
+def show(data: dict) -> None:
+    """Print DATA as JSON with one line for each list."""
+    print(re.sub(r'\[[^\[\]]*\]', lambda m: ' '.join(m[0].split()), json.dumps(data, indent=1, sort_keys=True)))
 
 
 def host_target() -> str:
@@ -174,8 +180,7 @@ def main() -> None:
     parser.add_argument('--optimize', nargs='+', default=['Debug', 'ReleaseSafe', 'ReleaseFast'])
     args = parser.parse_args()
     if args.generate:
-        json.dump(generate(args.generate), sys.stdout, indent=1)
-        print()
+        show(generate(args.generate))
         return
     if not args.zig:
         parser.error('ZIG is required')
@@ -199,9 +204,8 @@ def main() -> None:
             names = [lib.fm_region_name(i).decode() for i in range(lib.fm_region_count())]
             regions[optimize] = {name: run_region(lib, i, operands[name]) for i, name in enumerate(names)}
             results[optimize] = {lib.fm_name(i).decode(): run_case(lib, i) for i in range(lib.fm_count())}
-    json.dump({'zig': version, 'target': host_target(), 'mcpu': args.mcpu or 'baseline',
-               'results': results, 'regions': regions}, sys.stdout, indent=1, sort_keys=True)
-    print()
+    show({'zig': version, 'target': host_target(), 'mcpu': args.mcpu or 'baseline',
+          'results': results, 'regions': regions})
 
 
 if __name__ == '__main__':

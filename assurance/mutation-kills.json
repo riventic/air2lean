@@ -6006,6 +6006,62 @@
       },
       "block_sha256": "e862bd98efbf6806ae6126874158277ee384751f64841fbb980e5e788982ecf2"
     },
+    "tests/roadmap/fast-math/mutations.py#regions-argument-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fast-math/check.sh"
+      },
+      "block_sha256": "4374c2b7a21f15a997cdafc6e330e400bd82ad5ca05ded06dc8bd8ab0a74bae9"
+    },
+    "tests/roadmap/fast-math/mutations.py#regions-block-forgets": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fast-math/check.sh"
+      },
+      "block_sha256": "4374c2b7a21f15a997cdafc6e330e400bd82ad5ca05ded06dc8bd8ab0a74bae9"
+    },
+    "tests/roadmap/fast-math/mutations.py#regions-changed-value-kept": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fast-math/check.sh"
+      },
+      "block_sha256": "4374c2b7a21f15a997cdafc6e330e400bd82ad5ca05ded06dc8bd8ab0a74bae9"
+    },
+    "tests/roadmap/fast-math/mutations.py#regions-local-forgets": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fast-math/check.sh"
+      },
+      "block_sha256": "4374c2b7a21f15a997cdafc6e330e400bd82ad5ca05ded06dc8bd8ab0a74bae9"
+    },
+    "tests/roadmap/fast-math/mutations.py#regions-result-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fast-math/check.sh"
+      },
+      "block_sha256": "4374c2b7a21f15a997cdafc6e330e400bd82ad5ca05ded06dc8bd8ab0a74bae9"
+    },
+    "tests/roadmap/fast-math/mutations.py#regions-store-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fast-math/check.sh"
+      },
+      "block_sha256": "4374c2b7a21f15a997cdafc6e330e400bd82ad5ca05ded06dc8bd8ab0a74bae9"
+    },
+    "tests/roadmap/fast-math/mutations.py#regions-strict-result-is-leaf": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fast-math/check.sh"
+      },
+      "block_sha256": "4374c2b7a21f15a997cdafc6e330e400bd82ad5ca05ded06dc8bd8ab0a74bae9"
+    },
+    "tests/roadmap/fast-math/mutations.py#regions-unknown-callee-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fast-math/check.sh"
+      },
+      "block_sha256": "4374c2b7a21f15a997cdafc6e330e400bd82ad5ca05ded06dc8bd8ab0a74bae9"
+    },
     "tests/roadmap/float-routes/mutations.py#routes-any-backend": {
       "killed_by": {
         "kind": "check",
