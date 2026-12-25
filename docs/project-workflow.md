@@ -43,7 +43,8 @@ separately. Git HEAD alone does not identify dirty input contents; the input has
 ## Manifest schema 1
 
 [The example](../example-project.json) uses the committed 0.15.2 AIR of
-`examples/basic` with its exported profile (`tests/roadmap/project/basic-profile.json`) and a declared source closure. All paths resolve relative to the manifest directory,
+`examples/basic` with its exported profile (`tests/roadmap/project/basic-profile.json`) and a
+declared source closure. All paths resolve relative to the manifest directory,
 remain inside that directory after symlink resolution, and name existing regular files.
 To place a manifest at a repository root, adjust its paths to that root; parent traversal
 and absolute input paths are rejected. Unknown keys, duplicate keys, duplicate list entries,

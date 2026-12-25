@@ -360,10 +360,10 @@ def _stage(unit, scratch):
     if unit.get('uncached'):  # the enclosing `cas.py run` exported them
         for name in CAS.LAKE_CACHE_VARIABLES:
             env.pop(name, None)
-    for tool in unit.get('tools', ()) if unit.get('runner') == HOST else ():
-        if not shutil.which(tool, path=env['PATH']):
-            raise Unavailable('needs %s, which is not installed' % tool)
     if unit['runner'] == HOST:  # its native runs execute here, each through its row's runner
+        for tool in unit.get('tools', ()):
+            if not shutil.which(tool, path=env['PATH']):
+                raise Unavailable('needs %s, which is not installed' % tool)
         for name in sorted(n for n in unit['env'] if RUNNER.fullmatch(n) and env[n].strip()):
             if not shutil.which(env[name].split()[0], path=env['PATH']):
                 raise Unavailable('missing prerequisite: %s=%s is not installed '
@@ -735,9 +735,10 @@ def materialize(units):
 
 def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
     """Build what the units share before any of them starts, so no unit builds it under the
-    others: the root modules they name, or all of them where a unit's CI job is handed the built
-    root package (`package`), the requested libraries of the proof-fixture package (a unit's own `fixtures.py build` is then
-    an up-to-date check), and the compiled assurance extractor (assumptions.py `prepared_tool`).
+    others: the root modules they name (all of them where a unit's CI job is handed the built root
+    package), the requested libraries of the proof-fixture package (a unit's own `fixtures.py
+    build` is then an up-to-date check), and the compiled assurance extractor (assumptions.py
+    `prepared_tool`).
     In an elastic admission Lake runs up to `build_threads` Lean processes of the package at once
     (--build-lean-threads; default the units' LEAN_NUM_THREADS): each is a sub-admission on one
     Lean thread, so the slots they hold bound their memory, as in the full build's root phase.

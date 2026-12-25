@@ -130,17 +130,9 @@ for phase in "${phases[@]}"; do
     report fixtures "$code"
     continue
   fi
-  alone=$(python3 -B scripts/fixture-checks.py --list-alone --alone ${args[@]+"${args[@]}"})
+  alone=$(python3 -B scripts/fixture-checks.py --list-alone ${args[@]+"${args[@]}"})
   [ -n "$alone" ] || continue
   pending alone && continue
-  case ${AIR2LEAN_GUARD_ADMISSION:-} in
-    ''|*'"exclusive": true'*) ;;
-    *) while IFS= read -r unit; do
-         echo "fixture-checks: refused: $unit: runs alone, which no guard inside an enclosing shared admission can do" >&2
-       done <<< "$alone"
-       status=1
-       continue ;;
-  esac
   # 12288 MiB, one Lean thread: as docs/perf-budgets.md records.
   code=0
   python3 -B scripts/cas.py run -- python3 -B scripts/build-guard.py --cwd "$PWD" --exclusive \
@@ -148,6 +140,11 @@ for phase in "${phases[@]}"; do
     --timeout 28800 --lock-wait "${AIR2LEAN_LOCK_WAIT:-3600}" -- \
     python3 -B scripts/fixture-checks.py --alone --logs "$logs/alone-units" --report "$logs/alone-units.json" \
     ${args[@]+"${args[@]}"} || code=$?
+  if grep -qs '"inheritance_refused"' "$logs/alone.json"; then  # inside a shared admission
+    while IFS= read -r unit; do
+      echo "fixture-checks: refused: $unit: runs alone, which the enclosing build-guard admission excludes" >&2
+    done <<< "$alone"
+  fi
   report alone "$code"
 done
 echo "fixture-checks: $((SECONDS - start)) s"
