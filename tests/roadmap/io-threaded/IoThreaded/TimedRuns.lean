@@ -151,7 +151,8 @@ def slotWait [Os.HasEnv] (to : Io_Timeout) : ConcM Tgt (Except ErrName Unit) :=
 
 /-- **A deadline too far from the clock overflows** in the slot. -/
 theorem overflow_run : letI := osAt fun _ => 5
-    Witness.errOf (run (slotWait (.deadline ⟨⟨BitVec.intMin 96⟩, .awake⟩)) [] boxMem) = some .overflow := by
+    Witness.errOf (run (slotWait (.deadline ⟨⟨BitVec.intMin 96⟩, .awake⟩)) [] boxMem) =
+      some .overflow := by
   rw [scanned.2]; decide +kernel
 
 /-- **A deadline of a CPU clock is outside the model** of the OS. -/

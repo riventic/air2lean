@@ -14,9 +14,9 @@ panic, no overflow in std's clock arithmetic).
 They hold for **every implementation `F` of the futex contract** with the wait with a timeout
 next to a lock (`IoFutexImpl.TimedWord`, at the deadlines of `WaitOk`) that is ready for `main`'s
 waits (`ReadyMain`), **every clock** with a range `V` and a state `R` of its own, every `Io` whose
-vtable meets both, and every timeout with `TOk V`. The clock's state is a resource of the program's globals (`Mem.Has`); `main`
-owns it from its start to its end, also while it is registered at the condition, so only `main` can
-wait with a timeout. Which implementations are ready today: `docs/interfaces.md`.
+vtable meets both, and every timeout with `TOk V`. The clock's state is a resource of the program's
+globals (`Mem.Has`); `main` owns it from its start to its end, also while it is registered at the
+condition, so only `main` can wait with a timeout. Which implementations are ready today: `docs/interfaces.md`.
 
 The proof uses the contracts of the sync objects only (`Spec.lean`). The protocol and its steps are the
 hand-off's (`Proofs/Shared/Handoff/`): `main` stays at `run` from its spawn to its last unlock,

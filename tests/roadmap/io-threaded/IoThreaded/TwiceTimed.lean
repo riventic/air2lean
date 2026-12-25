@@ -133,8 +133,9 @@ theorem start (σ : Placement) : ∃ io : Slots.Io,
     .of_global (by decide +kernel) rfl (LawfulEnc.size_encode _) (LawfulEnc.decode_encode _) (by decide)
       (by decide)
   refine ((hcur.sep_clock hns (ptrAligned_persistent ⟨some s, 0⟩ 8) hp
-    fun r h _ => by rw [h.2.2]; rfl).sep_known ((clockSlot ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩).slot_persistent
-      704 fnow) (IoVtable.slot_of_global (v := 0) hv (by decide) (by decide) rfl
+    fun r h _ => by rw [h.2.2]; rfl).sep_known
+      ((clockSlot ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩).slot_persistent 704 fnow)
+      (IoVtable.slot_of_global (v := 0) hv (by decide) (by decide) rfl
         (show (0 + 704) % 8 = 0 by omega) (show 0 + 704 + 8 ≤ _ by omega) hdn)).mono
     fun r h => clock_of_slot hlt ?_
   rw [sep_left_comm_eq] at h

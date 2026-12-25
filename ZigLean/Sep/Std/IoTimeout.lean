@@ -12,7 +12,8 @@ the range of each. An implementation need not have a model of every clock of std
 now, or a deadline. What a wait with it needs and reports is stated over the clocks `V : IoClocks K`, so
 a client's statement names both:
 - `Ok V to`: the contract covers the timeout's clock, and the wait's arithmetic on `i96` does not
-  overflow, whatever the clock returns in `V` (`OkLeft` for a wait that subtracts the other way round);
+  overflow, whatever the clock returns in `V` (`OkLeft` for a wait that subtracts the other way round,
+  `OkFutex` for one futex wait, which only computes the time left until a deadline);
 - `Expired V to`: the clock returned values in `V` that are at or past the deadline. For a duration
   these are two reads `s` and `v` with `s + d ≤ v`. Nothing orders two reads of a clock in general, so
   this says what the clock said, not that time has passed; a `V` that is narrower says more.
