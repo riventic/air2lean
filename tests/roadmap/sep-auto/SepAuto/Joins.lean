@@ -84,6 +84,20 @@ theorem labels_12 {Tgt : Type} (p : Ptr) (b : Nat → Bool) (s : BitVec 64) (hs 
   repeat unfold labels
   fsym
 
+/-- A block in a block: a path of the inner conditional leaves both, and waits at the outer end. -/
+theorem nested (A B C : FAssn) (x y z w : MemM Unit) (b c d : Bool)
+    (hx : FTotalTriple A x (fun _ => A)) (hy : FTotalTriple A y (fun _ => B)) (hz : FTotalTriple B z (fun _ => A))
+    (hw : FTotalTriple A w (fun _ => C)) :
+    FTotalTriple A (do
+        match ← (do
+          match ← (if b then (do x; pure (some false)) else if c then (do y; pure none) else pure (some true)) with
+          | some e => (do if e then x else pure (); pure (some ()))
+          | none => (do z; pure (some ()))) with
+        | some _ => (do if d then x else pure (); w)
+        | none => throw .illegal)
+      (fun _ => C) := by
+  fsym [hx, hy, hz, hw]
+
 /-! ## Values that differ -/
 
 /-- Each conditional writes a value of its own in each branch. -/

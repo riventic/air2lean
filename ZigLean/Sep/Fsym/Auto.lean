@@ -10599,13 +10599,14 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
   let insts ← getLocalInstances
   let common ← mkFreshExprSyntheticOpaqueMVar (mkApp (mkConst ``JoinRest) (mkAppN (.mvar Φ.mvarId!) xs))
   let (_, g) ← (← g.assert `hrest (← common.mvarId!.getType) common).intro1P
-  let before ← cs.joins.get
+  let depth := (← cs.joins.get).size
   let substs ← cs.substs.get
-  cs.joins.set (before.push { id })
+  cs.joins.modify (·.push { id })
   let (left, paths) ← try
       let left ← split g
-      pure (left, ((← cs.joins.get)[before.size]?.map (·.paths)).getD #[])
-    finally cs.joins.set before
+      pure (left, ((← cs.joins.get)[depth]?.map (·.paths)).getD #[])
+    -- (only this frame: a path may have come to wait at a join around this one)
+    finally cs.joins.modify (·.extract 0 depth)
   let paths ← JoinPath.live paths
   let left ← left.mapM fun g => do unmarkGoal g
   -- the joined goals, each a conjunct of what `JoinRest` holds
