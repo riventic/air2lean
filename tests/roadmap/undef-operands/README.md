@@ -58,6 +58,11 @@ pointer (the control). `EvalObserve.lean` evaluates both for three oracle words 
 null test of a `?*T` is a test of the `Option`. `Observe.lean` proves that no protocol of a concurrent
 proof drops such a run. Two mutants give the former answers and are rejected. `check.sh --native` compares the defined lines.
 
+The last two pairs read an item of a local array with undefined items: `undefArrayItem` an undefined
+one, `realArrayItem` a defined one, and `*ItemOfItem` with an index that is such an item. Zig 0.14.1 and
+0.15.2 load the whole array before the index is checked; the translation reads only the item
+(`itemReads`, [audit](../../../docs/architecture-audit/2026-12-24-narrowed-reads.md)).
+
 Where the native results of an `undef*` root differ (Debug / ReleaseSafe, 2026-12-24):
 
 | Root | x86_64-linux-musl | aarch64-macos (0.16.0, 0.17.1) |

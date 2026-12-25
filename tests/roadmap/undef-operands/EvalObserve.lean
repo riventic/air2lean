@@ -3,8 +3,8 @@ import ZigLean.Sep.Core.Conc
 
 /-! The roots of `observe.zig` in the model: the `real*` roots and `undefCarry` as
 `observe_native.zig` prints them (`expected-observe.txt`), and every other `undef*` root
-`.unspecified` for every oracle word: its result depends on the address of an `undefined` pointer or
-on whether it is null (`Zig.Ptr.isUndef`). -/
+`.unspecified` for every oracle word: its result depends on the address of an `undefined` pointer, on
+whether it is null (`Zig.Ptr.isUndef`), or on an undefined item of a local array. -/
 
 open Zig
 
@@ -30,7 +30,9 @@ def pairs : List (String × (Mem → Option (Except Error Bool)) × (Mem → Opt
   ("FieldBit", Root.run UndefObserve.undefFieldBit, Root.run UndefObserve.realFieldBit),
   ("ItemSet", Root.run UndefObserve.undefItemSet, Root.run UndefObserve.realItemSet),
   ("Exchange", Root.run UndefObserve.undefExchange, Root.run UndefObserve.realExchange),
-  ("Carry", Root.run UndefObserve.undefCarry, Root.run UndefObserve.realCarry)]
+  ("Carry", Root.run UndefObserve.undefCarry, Root.run UndefObserve.realCarry),
+  ("ArrayItem", Root.run UndefObserve.undefArrayItem, Root.run UndefObserve.realArrayItem),
+  ("ItemOfItem", Root.run UndefObserve.undefItemOfItem, Root.run UndefObserve.realItemOfItem)]
 
 def outcome : Option (Except Error Bool) → String
   | some (.ok v) => toString v

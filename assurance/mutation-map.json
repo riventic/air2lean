@@ -6860,6 +6860,26 @@
           "category": "other"
         },
         {
+          "name": "item-read-past-device-read",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-past-any-branch",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-in-other-body",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-second-use",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "item-read-any-pointer",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
