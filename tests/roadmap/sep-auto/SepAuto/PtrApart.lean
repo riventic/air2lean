@@ -50,6 +50,12 @@ theorem same_if {c : Bool} (hc : c = true) (hq : q = if c then p else r) :
       (fun v => ⟪v = x⟫ ⋆ (up (pts p 4 x) ⋆ up (pts r 4 y))) := by
   fsym
 
+/-- Pointers that are no locals: the fields of a slice, next to a local's object. -/
+theorem slice_pointers (s t : Slice) (h : t.ptr = s.ptr) :
+    FTotalTriple (up (pts p 4 y) ⋆ up (pts s.ptr 4 x)) (Zig.load (BitVec 32) 4 t.ptr)
+      (fun v => ⟪v = x⟫ ⋆ (up (pts p 4 y) ⋆ up (pts s.ptr 4 x))) := by
+  fsym
+
 set_option linter.unusedVariables false in
 /-- Rejected: the same offset, and no fact about the blocks. -/
 example (h : q.off = p.off) : True := by

@@ -5065,7 +5065,9 @@ partial def ptrLitOff (p : Expr) : Expr × Int :=
 and the other pointers that the facts put in the block `b` are open in the same way. Then no fact proves
 `p.block = q.block`. -/
 def openBlock (p q : Expr) : MetaM Bool := do
-  let isVar (e : Expr) := do return e.isFVar && !(← e.fvarId!.isLetVar)
+  let isVar (e : Expr) : MetaM Bool := do
+    let .fvar x := e | return false
+    return !(← x.isLetVar)
   unless ← isVar p do return false
   -- the types of the context without the offsets of pointers
   let mut facts := #[]
@@ -5889,7 +5891,8 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) (norm
   if ← withReducibleAndInstances (isDefEq x y) then
     g.assign (← mkEqRefl x); return true
   -- (most pointers of a state: told apart by their terms, before the facts are searched)
-  if (← whnfR ty).isConstOf ``Zig.Ptr && (← ptrsApart x y) then return false
+  if (← whnfR ty).isConstOf ``Zig.Ptr then
+    if ← ptrsApart x y then return false
   -- an equation of the context, either way round
   for d in ← getLCtx do
     if d.isImplementationDetail then continue
