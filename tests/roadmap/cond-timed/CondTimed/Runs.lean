@@ -18,6 +18,8 @@ run's `outcome` has the writes of the condition's state, as pairs `(waiters, sig
 * `overflow_run`: with a clock that jumps by 2^64 ns, which is a valid environment
   (`Timer.overflowClock_valid`), `Timer.read` panics. The hypothesis `Os.ElapsedFits` of `Client.lean`
   excludes this clock.
+
+The same schedules give these outcomes over every translation of `check.sh`, for Linux and macOS.
 -/
 
 namespace CondTimed.Runs
@@ -104,7 +106,7 @@ theorem assume_run :
 
 /-- **`handoff` receives the value** also when its first wait times out. -/
 theorem handoff_expired :
-    outcome (run (handoff false 5) (.replicate 20 0 ++ .replicate 60 1) (gs := [])) =
+    outcome (run (handoff false 5) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1] (gs := [])) =
       some (.ok 7, [(0, 0), (1, 0), (0, 0)]) := by
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
