@@ -4448,6 +4448,14 @@
         {
           "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Limits.lean",
           "anchor": "theorem cpu_no_slot"
+        },
+        {
+          "path": "tests/roadmap/registry-width/test_cli.py",
+          "anchor": "def width_cases"
+        },
+        {
+          "path": "tests/roadmap/registry-width/test_cli.py",
+          "anchor": "def host_import_cases"
         }
       ],
       "mutants": [
@@ -4473,7 +4481,12 @@
         {"name": "duration-reversed", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
         {"name": "until-now-reads-wall-clock", "path": "tests/roadmap/io-clock/mutations.py", "category": "forwarding"},
         {"name": "now-wrong-entry", "path": "tests/roadmap/io-clock/mutations.py", "category": "other"},
-        {"name": "timespec-not-normalized", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"}
+        {"name": "timespec-not-normalized", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
+        {"name": "contract-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
+        {"name": "implementation-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
+        {"name": "evidence-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
+        {"name": "last-byte-kept", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
+        {"name": "length-of-the-whole-buffer", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"}
       ],
       "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdIo.lean), each rejected in the theorems of the changed fact."
     },

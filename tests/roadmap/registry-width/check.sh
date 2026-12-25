@@ -23,7 +23,7 @@ mkdir -p "$work/models/tests/roadmap/models"
 "${lean_cmd[@]}" -o "$work/models/tests/roadmap/models/Fill.olean" tests/roadmap/models/Fill.lean
 "${lean_cmd[@]}" -R "$here" -o "$work/models/FillModel.olean" "$here/FillModel.lean"
 units=()
-for version in 0.14.1 0.15.2 0.16.0 0.17.1; do
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   for target in wasm32 x86_64; do
     unit="$version-$target"; units+=("$unit")
     mkdir -p "$work/$unit/RegistryWidth"
@@ -38,7 +38,8 @@ for version in 0.14.1 0.15.2 0.16.0 0.17.1; do
     "${lean_cmd[@]}" -R "$work/$unit" -o "$work/$unit/RegistryWidth/Gen.olean" \
       "$work/$unit/RegistryWidth/Gen.lean"
     python3 -B scripts/theorem_universe.py gate "$here/Proofs.lean" --root "$here" \
-      --lean-path "$work/$unit" --output-dir "$work/universe/$unit" ||
+      --lean-path "$work/$unit" --output-dir "$work/universe/$unit" \
+      --replay-cache "$work/replay.json" ||
       { cat "$work/universe/$unit/compile.log" >&2; exit 1; }
   done
 done
