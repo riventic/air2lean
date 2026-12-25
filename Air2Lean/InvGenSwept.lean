@@ -196,6 +196,10 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   let some structName := σ.constName?
     | if claims then throwError "locals that are not a structure" else return none
   let text := show' ns
+  -- a fact as a part of a conjunction
+  let clause (φ : Expr) : MetaM String := do
+    let t ← text φ
+    return if φ.isForall || [``Or, ``Iff, ``Exists].any φ.isAppOf then s!"({t})" else t
   withLocalDeclD `s σ fun s => do
   let runs ← try Offer.steps #[] code { locals := s, anyCmd := true, loops := true }
     catch e => if claims then throw e else return none
@@ -276,7 +280,8 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   let w := (← whnfR (← inferType idx)).appArg!
   let vecNames ← ghosts.mapM fun v => return (← v.fvarId!.getUserName).appendAfter "s"
   let vecTy (v : Expr) : MetaM Expr := do mkAppM ``Vector #[← mkAppM `Zig.ItemGhost #[← inferType v], mkNatLit n]
-  let itemText (as fs : Array Expr) (open_ : Bool) : MetaM String :=
+  -- (`names`: the item names its bound itself, `inBounds`; else the bound is its argument)
+  let itemText (as fs : Array Expr) (names : Bool) : MetaM String :=
     withLocalDeclD `i (.const ``Nat []) fun i => do
     withLocalDeclD `h (← mkAppM ``LT.lt #[i, mkNatLit n]) fun h => do
     withLocalDeclsDND (← (ghosts.zip vecNames).mapM fun (v, n) => return (n, ← vecTy v)) fun vecs => do
@@ -303,10 +308,10 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
       let exs ← (p.exs ++ rest).filterMapM fun y => do
         unless within used y do return none
         return some s!"FAssn.ex fun {← y.fvarId!.getUserName} : {← text (← put (← inferType y))} =>\n  "
-      let facts ← fs.mapM text
+      let facts ← fs.mapM clause
       let atoms := (if fs.isEmpty then #[] else #[s!"⟪{" ∧ ".intercalate facts.toList}⟫"]) ++ (← as.mapM text)
       let t := String.join exs.toList ++ if atoms.isEmpty then "FAssn.emp" else " ⋆ ".intercalate atoms.toList
-      return if open_ && used.any (mentions h ·) then s!"inBounds {n} i fun h =>\n  {t}" else t
+      return if names && used.any (mentions h ·) then s!"inBounds {n} i fun h =>\n  {t}" else t
   -- the text
   let mut binders := ""
   let mut tbinders := ""
@@ -357,7 +362,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   let itemFn (f : String) := if itemArgs.isEmpty then s!"{name}.{f}" else s!"({name}.{f} {itemArgs.trimAscii})"
   let sep (as : Array String) := " ⋆\n    ".intercalate as.toList
   let hiddenText ← hidden.mapM fun v => return s!"FAssn.ex fun {← v.fvarId!.getUserName} : {← text (← inferType v)} =>\n  "
-  let given := (← eqs.mapM fun (x, v) => return s!"{← text x} = {← text v}") ++ (← facts.mapM text)
+  let given := (← eqs.mapM fun (x, v) => return s!"{← text x} = {← text v}") ++ (← facts.mapM clause)
   let pins (at_ : String) := pinned.map fun f => s!"{at_}.{f} = s0.{f}"
   let conj (fs : Array String) := s!"⟪{" ∧\n      ".intercalate fs.toList}⟫"
   let inv := String.join hiddenText.toList ++ sep (#[conj (given ++ #[s!"s.{index}.toNat ≤ {n}"] ++ pins "s"),

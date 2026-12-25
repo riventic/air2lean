@@ -20,8 +20,8 @@ variant (default: all of the client):
 * each seeded mutant of the client's `mutants.json` (invgen_mutants.py: `old` replaced by `new` in
   the variant's generated invariants) still elaborates and makes the proof fail inside one of the
   mutant's theorems. A mutant may name its generated file (`inv`, a path below the fixture root, the
-  invariants or the translation; default: the client's first) and the hand-written file that must fail (`proof`; default: the
-  client's first);
+  invariants or the translation; default: the client's first) and the hand-written file that must
+  fail (`proof`; default: the client's first);
 * each negative control of the client's `controls` that names the variant (`variants`) is
   rejected: the hand-written file `proof` with `old` replaced by `new`, a specification that
   states another layout or another field type than the variant's, fails inside every theorem of
@@ -181,7 +181,8 @@ def check(name, client, vroot, work):
         results = list(pool.map(lambda m: mutate(client, overlay, vroot, work, m, spans), mutants))
     for mutant, why in zip(mutants, results):
         if not why:
-            print(f"{name}/{variant}: mutant {mutant['name']} of {mutant.get('inv', 'the generated invariant')} rejected", flush=True)
+            what = mutant.get('inv', 'the generated invariant')
+            print(f"{name}/{variant}: mutant {mutant['name']} of {what} rejected", flush=True)
     errors = [f"{vroot}: mutant {m['name']}: {why}" for m, why in zip(mutants, results) if why]
     controls = json.loads((ROOT / client['controls']).read_text()) if 'controls' in client else []
     for item in controls:

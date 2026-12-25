@@ -6,13 +6,14 @@
 The generator is untrusted: only the kernel check of the proof accepts its output. Each seeded
 mutant in FIXTURE/mutants.json (`old` replaced by `new` in the committed NAMESPACE/Inv.lean, where
 `old` occurs exactly once; with `def`, exactly once in that definition, and the mutant changes
-only it: a loop's plain-mode and credit-mode invariants repeat their facts) must still elaborate, and FIXTURE/Proof.lean must then fail with an
-error inside one of the theorems listed in `in` (from its `theorem` line to the next declaration),
-so that an import error or a failure elsewhere does not count. With `inv`, the mutant changes that
+only it: a loop's plain-mode and credit-mode invariants repeat their facts) must still elaborate,
+and FIXTURE/Proof.lean must then fail with an error inside one of the theorems listed in `in` (from
+its `theorem` line to the next declaration), so that an import error or a failure elsewhere does not
+count. With `inv`, the mutant changes that
 generated file instead: NAMESPACE/Gen.lean, a wrong program, over which the specifications SPEC and
-the committed Inv.lean are compiled again. WORK/olean holds the compiled
-NAMESPACE/Gen.olean and LEAN_PATH reaches the library. AIR2LEAN_MUTANT_JOBS mutants run at a
-time (default 1: each one elaborates the whole proof).
+the committed Inv.lean are compiled again. WORK/olean holds the compiled NAMESPACE/Gen.olean and
+LEAN_PATH reaches the library. AIR2LEAN_MUTANT_JOBS mutants run at a time (default 1: each one
+elaborates the whole proof).
 """
 import json
 import os
