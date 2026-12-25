@@ -57,6 +57,21 @@ export fn clearAll(head: ?*Node) void {
     }
 }
 
+/// Every node goes to the pool; the number of nodes and the sum of their values, which the caller bounds.
+export fn drainSum(pool: *?*Node, head: ?*Node, count: *u32) u64 {
+    var sum: u64 = 0;
+    var k: u32 = 0;
+    var it = head;
+    while (it) |n| {
+        it = n.next;
+        sum += n.val;
+        k += 1;
+        put(pool, n);
+    }
+    count.* = k;
+    return sum;
+}
+
 /// Outside the family: an iteration may keep its node.
 export fn drainOther(pool: *?*Node, head: ?*Node, key: u32) void {
     var it = head;
@@ -66,14 +81,14 @@ export fn drainOther(pool: *?*Node, head: ?*Node, key: u32) void {
     }
 }
 
-/// Outside the family: a local besides the cursor changes.
-export fn drainCount(pool: *?*Node, head: ?*Node) u32 {
-    var k: u32 = 0;
+/// Outside the family: a local that is no sum over the nodes.
+export fn drainLast(pool: *?*Node, head: ?*Node) u32 {
+    var val: u32 = 0;
     var it = head;
     while (it) |n| {
         it = n.next;
+        val = n.val;
         put(pool, n);
-        k +%= 1;
     }
-    return k;
+    return val;
 }

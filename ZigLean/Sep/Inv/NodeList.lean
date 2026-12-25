@@ -1,3 +1,4 @@
+import ZigLean.Sep.Inv.Consumed
 import ZigLean.Sep.Inv.NodeBump
 import ZigLean.Sep.Inv.Walked
 import ZigLean.Sep.Atomic.AtomicBits
@@ -76,9 +77,7 @@ theorem chain_seg : ∀ {ns : List ChildNode} {x : Option Ptr}, Y.Chain CI ns x 
       exact ⟨i, nxt, buf, sep_lift.mpr ⟨hf, of_eq (by ac_rfl) h⟩⟩
 
 /-- **The capacity of the nodes left** (`left_tail`) is at most the whole list's. -/
-theorem cap_left {ns ms : List ChildNode} (h : ns <:+ ms) : Y.cap ns ≤ Y.cap ms := by
-  obtain ⟨ks, rfl⟩ := h
-  simp only [cap, List.map_append, List.sum_append]; omega
+theorem cap_left {ns ms : List ChildNode} (h : ns <:+ ms) : Y.cap ns ≤ Y.cap ms := left_sum _ h
 
 /-- The one node that a walk leaves of a list is a whole node (`Whole`) of at most the list's capacity. -/
 theorem whole_left {N : Ptr} {nd : ChildNode} {ns : List ChildNode} {nxt : Option Ptr} {r : Res} (h : [nd] <:+ ns)

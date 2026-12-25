@@ -1,6 +1,7 @@
--- air2lean-invgen: {"contracts":["Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc.destroy_fields"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","ccf98f57b1a343f6bfcf093ddc2bfce52d95742a3a083fca540dc632e6a9ec37"],["Air2Lean.InvGenMain","c3b0b537d5322c3dc75eb6e8f45f368959d0fd6328832334b0b454b7da23d175"],["Air2Lean.InvGenOffer","05d2512a3fa1ceb7b5e1487d7dcc7d0bf313d388a3b68276e2fde04c39a5257f"],["Air2Lean.InvGenState","ca33f92c7c74e56b20b52fc3edb11b9b6e475cc52445621254bdb8ddec484013"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"2dcdd875e043468e353ca8801f1fdef4382b32338db5c820fcc991d5b1c9310c"},"inputs":[["Proofs/Lists/Open/V0_15_2/H_6c696e7578/Gen.lean","1e1a3f0904eb49b3d6192b4ae5574292f3bdaf2b232169d786cf3079e4a814ba"],["Proofs/Lists/AllocNodeCases.lean","66133a4beaf5697728dd9d416060d3a777e9d79417145cc6625e22d01ea6db60"]],"loops":[{"fingerprint":"b968616684d3428f3a4a24c1413c2141a69bfb7ba07ae7ab4dad78aa76da553d","function":"array_list_Aligned_u32_null_growCapacity","loop":"array_list_Aligned_u32_null_growCapacity.loop4","none":"an unsupported lifted step: @Zig.divTrunc"},{"fingerprint":"2544b16b94c7a9fbee927a8dfa4a8d233da3ad042eb77808b9a69c14bff3606f","function":"evens","loop":"evens.loop8","none":"a call: Zig.callMC (Zig.load (BitVec 32) 4 (p1.ptr.elem 4 i9))"},{"credits":{"count":"zs.length"},"family":"list-walk","fingerprint":"250c5100c3cb6e6a3dfb6a7dddf8b8698458f89839ea8621960a93481a636aa4","function":"freeAll","loop":"freeAll.loop5","pruned":[]},{"fingerprint":"9680d7b93745f2ae74ad7aa36cd275e7f03b5cc250a70406a3d656d8947920f4","function":"reverse","loop":"reverse.loop6","none":"no call by one of the given contracts (a loop of the file generated without them)"},{"fingerprint":"233f868f65d0402755cf44db94ebc536c7bbc7508a8c9d4e2fbcdf8b91fc9f86","function":"sum","loop":"sum.loop6","none":"no call by one of the given contracts (a loop of the file generated without them)"}],"module":"Proofs.Lists.Open.V0_15_2.H_6c696e7578.Gen","namespace":"Lists.Open.V0_15_2.H_6c696e7578","output":"3554c79ea76596c4fcd31d77bc8d7c87228c0bbcbeebc4f437793ee38321aa05","specs":["Proofs.Lists.AllocNodeCases"],"version":3}
+-- air2lean-invgen: {"contracts":["Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc.node","Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc.destroy_fields"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","7ce937ae8b25428e02ee1bd4b35a631a09dd7d9b93a783134380effe06042233"],["Air2Lean.InvGenConsume","ead0eab20af4213919dada412b6c6e525c0286e6b480f09eac5a20dec1251f32"],["Air2Lean.InvGenKeep","46910f4abda968eb42d0d93a03583d7c473ddaca6d8317e46a676349be5d1cd8"],["Air2Lean.InvGenMain","6e1aaa9b6a6a63cc58e4394516bce36d09fb7fc9b50bbecbbdfc42b47b5d4f9b"],["Air2Lean.InvGenOffer","1461b6e7ee70a1cc290de99a6a91e8bd816389f4240530fa0711779156f5fa7c"],["Air2Lean.InvGenState","ca33f92c7c74e56b20b52fc3edb11b9b6e475cc52445621254bdb8ddec484013"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"09fcf040488faa09cd7760ec3c596ada7971e4dac2eadfd8ab8d04e2bbc8e142"},"inputs":[["Proofs/Lists/Open/V0_15_2/H_6c696e7578/Gen.lean","1e1a3f0904eb49b3d6192b4ae5574292f3bdaf2b232169d786cf3079e4a814ba"],["Proofs/Lists/AllocNodeCases.lean","66133a4beaf5697728dd9d416060d3a777e9d79417145cc6625e22d01ea6db60"]],"loops":[{"fingerprint":"b968616684d3428f3a4a24c1413c2141a69bfb7ba07ae7ab4dad78aa76da553d","function":"array_list_Aligned_u32_null_growCapacity","loop":"array_list_Aligned_u32_null_growCapacity.loop4","none":"an unsupported lifted step: @Zig.divTrunc"},{"fingerprint":"2544b16b94c7a9fbee927a8dfa4a8d233da3ad042eb77808b9a69c14bff3606f","function":"evens","loop":"evens.loop8","none":"a call: Zig.callMC (Zig.load (BitVec 32) 4 (p1.ptr.elem 4 i9))"},{"credits":{"count":"zs.length"},"family":"consuming-walk","fingerprint":"250c5100c3cb6e6a3dfb6a7dddf8b8698458f89839ea8621960a93481a636aa4","function":"freeAll","loop":"freeAll.loop5","pruned":[]},{"fingerprint":"9680d7b93745f2ae74ad7aa36cd275e7f03b5cc250a70406a3d656d8947920f4","function":"reverse","loop":"reverse.loop6","none":"the step check failed: `Lists.Open.V0_15_2.H_6c696e7578.reverse.loop6.inv` has already been declared"},{"fingerprint":"233f868f65d0402755cf44db94ebc536c7bbc7508a8c9d4e2fbcdf8b91fc9f86","function":"sum","loop":"sum.loop6","none":"no call by one of the given contracts (a loop of the file generated without them)"}],"module":"Proofs.Lists.Open.V0_15_2.H_6c696e7578.Gen","namespace":"Lists.Open.V0_15_2.H_6c696e7578","output":"a6ceda640636cf6d622e9d05fdb1d74cda2611da5701a782686d47676753df88","specs":["Proofs.Lists.AllocNodeCases"],"version":3}
 import Proofs.Lists.Open.V0_15_2.H_6c696e7578.Gen
 import Proofs.Lists.AllocNodeCases
+import ZigLean.Sep.Inv.Consumed
 import ZigLean.Sep.Core.Ghost
 import ZigLean.Sep.Fsym.AutoAttr
 import ZigLean.Sep.Inv.ListSeg
@@ -15,50 +16,44 @@ set_option linter.unusedVariables false
 namespace Lists.Open.V0_15_2.H_6c696e7578
 open Zig Zig Zig.FAssn
 
-/-- The node layout of `freeAll.loop5`: a node as the contract `Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc.destroy_fields` of the call that takes it owns it. -/
-abbrev freeAll.loop5.node (I : Zig.FAllocInv) (φ : Zig.Frac) (p : Zig.Ptr) (v : BitVec 32) (q : Option Zig.Ptr) : FAssn :=
-  Zig.ptsFields p { val := v, next := q : Lists.Open.V0_15_2.H_6c696e7578.Node } ⋆ Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc.nodeRest I φ p
-
 /-- A node that `freeAll.loop5` has passed: what the contract `Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc.destroy_fields` leaves of it. -/
-abbrev freeAll.loop5.done (I : Zig.FAllocInv) (φ : Zig.Frac) (p : Zig.Ptr) (v : BitVec 32) (q : Option Zig.Ptr) : FAssn :=
-  I.fee φ ⋆ I.freed p
+abbrev freeAll.loop5.done (I : FAllocInv) (φ : Frac) (p : Zig.Ptr) (v : BitVec 32) (q : Option Zig.Ptr) : FAssn :=
+  (I.fee φ) ⋆ (I.freed p)
 
-/-- The invariant of `freeAll.loop5`, a list walk that hands to the call of `Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc.destroy_fields` each node of the list `xs` at `p` (`freeAll.loop5.node`): `zs` are the `n` nodes left.
-`s0` holds the locals at loop entry. -/
-@[fsym_inv] def freeAll.loop5.inv (inst0 : Lists.Open.V0_15_2.H_6c696e7578.Ext) (p0 : Lists.Open.V0_15_2.H_6c696e7578.mem_Allocator) (fns : Zig.VTableFns) (I : Zig.FAllocInv) (φ : Zig.Frac) (xs : List (BitVec 32)) (s0 : freeAllLocals) (s : freeAllLocals) (n : Nat) : FAssn :=
+/-- The invariant of `freeAll.loop5`, a walk of the list `xs` at `p` that gives each node away by the contract `Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc.destroy_fields`: `zs` are
+the `n` nodes left and `ys` the nodes passed, last first (`freeAll.loop5.done`). `s0` holds the locals at loop entry. -/
+@[fsym_inv] def freeAll.loop5.inv (inst0 : Ext) (p0 : mem_Allocator) (fns : VTableFns) (I : FAllocInv) (φ : Frac) (xs : List (BitVec 32)) (s0 : freeAllLocals) (s : freeAllLocals) (n : Nat) : FAssn :=
   FAssn.ex fun ys : List (BitVec 32) => FAssn.ex fun zs : List (BitVec 32) =>
     ⟪xs = ys.reverse ++ zs ∧
       zs.length = n⟫ ⋆
     listSegRev (Lists.Open.V0_15_2.H_6c696e7578.freeAll.loop5.done I φ) s0.p s.p ys ⋆
-    listSeg (Lists.Open.V0_15_2.H_6c696e7578.freeAll.loop5.node I φ) s.p none zs ⋆
+    listSeg (OpenContracts.V0_15_2.H_6c696e7578.Alloc.node I φ) s.p none zs ⋆
     I.own ⋆
-    (Zig.vtR p0.vtable fns.toList) ⋆
+    (vtR p0.vtable fns.toList) ⋆
     plain
 
 /-- The exit post of `freeAll.loop5`: the loop exits with `r`, after all iterations. -/
-@[fsym_inv] def freeAll.loop5.post (inst0 : Lists.Open.V0_15_2.H_6c696e7578.Ext) (p0 : Lists.Open.V0_15_2.H_6c696e7578.mem_Allocator) (fns : Zig.VTableFns) (I : Zig.FAllocInv) (φ : Zig.Frac) (xs : List (BitVec 32)) (s0 : freeAllLocals) (r : freeAllExit × freeAllLocals) : FAssn :=
-  ⟪r.1 = freeAllExit.br4⟫ ⋆
-    listSegRev (Lists.Open.V0_15_2.H_6c696e7578.freeAll.loop5.done I φ) s0.p none xs.reverse ⋆
+@[fsym_inv] def freeAll.loop5.post (inst0 : Ext) (p0 : mem_Allocator) (fns : VTableFns) (I : FAllocInv) (φ : Frac) (xs : List (BitVec 32)) (s0 : freeAllLocals) (r : freeAllExit × freeAllLocals) : FAssn :=
+  ⟪r.1 = .br4⟫ ⋆ ⟪r.2.p = none⟫ ⋆ listSegRev (Lists.Open.V0_15_2.H_6c696e7578.freeAll.loop5.done I φ) s0.p none xs.reverse ⋆
     I.own ⋆
-    (Zig.vtR p0.vtable fns.toList) ⋆
+    (vtR p0.vtable fns.toList) ⋆
     plain
 
 /-- The credit-mode invariant of `freeAll.loop5` (a walk that counts its steps, `loop_exact`): `freeAll.loop5.inv` without the plain mode, at the exact count `n` of the body runs left before the last one.
 `s0` holds the locals at loop entry. -/
-@[fsym_inv] def freeAll.loop5.credits.inv (inst0 : Lists.Open.V0_15_2.H_6c696e7578.Ext) (p0 : Lists.Open.V0_15_2.H_6c696e7578.mem_Allocator) (fns : Zig.VTableFns) (I : Zig.FAllocInv) (φ : Zig.Frac) (xs : List (BitVec 32)) (s0 : freeAllLocals) (s : freeAllLocals) (n : Nat) : FAssn :=
+@[fsym_inv] def freeAll.loop5.credits.inv (inst0 : Ext) (p0 : mem_Allocator) (fns : VTableFns) (I : FAllocInv) (φ : Frac) (xs : List (BitVec 32)) (s0 : freeAllLocals) (s : freeAllLocals) (n : Nat) : FAssn :=
   FAssn.ex fun ys : List (BitVec 32) => FAssn.ex fun zs : List (BitVec 32) =>
     ⟪xs = ys.reverse ++ zs ∧
       zs.length = n⟫ ⋆
     listSegRev (Lists.Open.V0_15_2.H_6c696e7578.freeAll.loop5.done I φ) s0.p s.p ys ⋆
-    listSeg (Lists.Open.V0_15_2.H_6c696e7578.freeAll.loop5.node I φ) s.p none zs ⋆
+    listSeg (OpenContracts.V0_15_2.H_6c696e7578.Alloc.node I φ) s.p none zs ⋆
     I.own ⋆
-    (Zig.vtR p0.vtable fns.toList)
+    (vtR p0.vtable fns.toList)
 
 /-- The exit post of `freeAll.loop5.credits`: the loop exits with `r`, after all iterations. -/
-@[fsym_inv] def freeAll.loop5.credits.post (inst0 : Lists.Open.V0_15_2.H_6c696e7578.Ext) (p0 : Lists.Open.V0_15_2.H_6c696e7578.mem_Allocator) (fns : Zig.VTableFns) (I : Zig.FAllocInv) (φ : Zig.Frac) (xs : List (BitVec 32)) (s0 : freeAllLocals) (r : freeAllExit × freeAllLocals) : FAssn :=
-  ⟪r.1 = freeAllExit.br4⟫ ⋆
-    listSegRev (Lists.Open.V0_15_2.H_6c696e7578.freeAll.loop5.done I φ) s0.p none xs.reverse ⋆
+@[fsym_inv] def freeAll.loop5.credits.post (inst0 : Ext) (p0 : mem_Allocator) (fns : VTableFns) (I : FAllocInv) (φ : Frac) (xs : List (BitVec 32)) (s0 : freeAllLocals) (r : freeAllExit × freeAllLocals) : FAssn :=
+  ⟪r.1 = .br4⟫ ⋆ ⟪r.2.p = none⟫ ⋆ listSegRev (Lists.Open.V0_15_2.H_6c696e7578.freeAll.loop5.done I φ) s0.p none xs.reverse ⋆
     I.own ⋆
-    (Zig.vtR p0.vtable fns.toList)
+    (vtR p0.vtable fns.toList)
 
 end Lists.Open.V0_15_2.H_6c696e7578

@@ -202,22 +202,22 @@ def drainButLast (p0 : Zig.Ptr) (p1 : Option (Zig.Ptr)) : Zig.MemM (Option (Zig.
 
 attribute [zig_run] drainButLast.loop5 drainButLast
 
-structure drainCountLocals where
-  k : BitVec 32
+structure drainLastLocals where
+  val : BitVec 32
   it : Option (Zig.Ptr)
   deriving Inhabited
 
-inductive drainCountExit where
+inductive drainLastExit where
   | ret (v : BitVec 32)
   | br8
   | br6
   | rep7
 
-def drainCount.again7 : drainCountExit → Bool
+def drainLast.again7 : drainLastExit → Bool
   | .rep7 => true
   | _ => false
 
-def drainCount.loop7 (p0 : Zig.Ptr) : Zig.MM drainCountLocals drainCountExit := do
+def drainLast.loop7 (p0 : Zig.Ptr) : Zig.MM drainLastLocals drainLastExit := do
   Zig.callM Zig.tick
   match ← ((do
     let i9 ← pure ((← get).it)
@@ -227,32 +227,32 @@ def drainCount.loop7 (p0 : Zig.Ptr) : Zig.MM drainCountLocals drainCountExit := 
       let i13 ← pure i12
       let i14 ← Zig.load (Option (Zig.Ptr)) 8 i13
       let _i15 ← modify (fun s => { s with it := i14 })
-      let _i16 ← Zig.callM (put p0 i12)
-      let i17 ← pure ((← get).k)
-      let i18 ← pure (Zig.addWrap i17 (1 : BitVec 32))
-      let _i19 ← modify (fun s => { s with k := i18 })
+      let i16 ← Zig.callM (Zig.ptrProject i12 (·.add 8))
+      let i17 ← Zig.load (BitVec 32) 4 i16
+      let _i18 ← modify (fun s => { s with val := i17 })
+      let _i19 ← Zig.callM (put p0 i12)
       pure .br8)
     else (do
-      pure .br6)) : Zig.MM drainCountLocals drainCountExit) with
+      pure .br6)) : Zig.MM drainLastLocals drainLastExit) with
   | .br8 => (do
     pure .rep7)
   | e => pure e
 
-def drainCount (p0 : Zig.Ptr) (p1 : Option (Zig.Ptr)) : Zig.MemM (BitVec 32) := do
+def drainLast (p0 : Zig.Ptr) (p1 : Option (Zig.Ptr)) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    let _i3 ← modify (fun s => { s with k := (0 : BitVec 32) })
+    let _i3 ← modify (fun s => { s with val := (0 : BitVec 32) })
     let _i5 ← modify (fun s => { s with it := p1 })
     match ← ((do
-      Zig.loop (drainCount.loop7 p0) drainCount.again7) : Zig.MM drainCountLocals drainCountExit) with
+      Zig.loop (drainLast.loop7 p0) drainLast.again7) : Zig.MM drainLastLocals drainLastExit) with
     | .br6 => (do
-      let i23 ← pure ((← get).k)
+      let i23 ← pure ((← get).val)
       pure (.ret i23))
-    | e => pure e) : Zig.MM drainCountLocals drainCountExit).run' (default : drainCountLocals)
+    | e => pure e) : Zig.MM drainLastLocals drainLastExit).run' (default : drainLastLocals)
   match e with
   | .ret v => pure v
   | _ => throw .panic
 
-attribute [zig_run] drainCount.loop7 drainCount
+attribute [zig_run] drainLast.loop7 drainLast
 
 structure drainOtherLocals where
   it : Option (Zig.Ptr)
@@ -310,6 +310,68 @@ def drainOther (p0 : Zig.Ptr) (p1 : Option (Zig.Ptr)) (p2 : BitVec 32) : Zig.Mem
   | _ => throw .panic
 
 attribute [zig_run] drainOther.loop6 drainOther
+
+structure drainSumLocals where
+  sum : BitVec 64
+  k : BitVec 32
+  it : Option (Zig.Ptr)
+  deriving Inhabited
+
+inductive drainSumExit where
+  | ret (v : BitVec 64)
+  | br11
+  | br9
+  | rep10
+
+def drainSum.again10 : drainSumExit → Bool
+  | .rep10 => true
+  | _ => false
+
+def drainSum.loop10 (p0 : Zig.Ptr) : Zig.MM drainSumLocals drainSumExit := do
+  Zig.callM Zig.tick
+  match ← ((do
+    let i12 ← pure ((← get).it)
+    let i13 ← Zig.callR (Zig.optPtrIsSome i12)
+    if i13 then (do
+      let i15 ← Zig.optPayload i12
+      let i16 ← pure i15
+      let i17 ← Zig.load (Option (Zig.Ptr)) 8 i16
+      let _i18 ← modify (fun s => { s with it := i17 })
+      let i19 ← pure ((← get).sum)
+      let i20 ← Zig.callM (Zig.ptrProject i15 (·.add 8))
+      let i21 ← Zig.load (BitVec 32) 4 i20
+      let i22 ← Zig.intCast false false 64 i21 (safe := false)
+      let i23 ← Zig.add false i19 i22
+      let _i24 ← modify (fun s => { s with sum := i23 })
+      let i25 ← pure ((← get).k)
+      let i26 ← Zig.add false i25 (1 : BitVec 32)
+      let _i27 ← modify (fun s => { s with k := i26 })
+      let _i28 ← Zig.callM (put p0 i15)
+      pure .br11)
+    else (do
+      pure .br9)) : Zig.MM drainSumLocals drainSumExit) with
+  | .br11 => (do
+    pure .rep10)
+  | e => pure e
+
+def drainSum (p0 : Zig.Ptr) (p1 : Option (Zig.Ptr)) (p2 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
+  let e ← ((do
+    let _i4 ← modify (fun s => { s with sum := (0 : BitVec 64) })
+    let _i6 ← modify (fun s => { s with k := (0 : BitVec 32) })
+    let _i8 ← modify (fun s => { s with it := p1 })
+    match ← ((do
+      Zig.loop (drainSum.loop10 p0) drainSum.again10) : Zig.MM drainSumLocals drainSumExit) with
+    | .br9 => (do
+      let i32 ← pure ((← get).k)
+      let _i33 ← Zig.store (α := BitVec 32) 4 p2 i32
+      let i34 ← pure ((← get).sum)
+      pure (.ret i34))
+    | e => pure e) : Zig.MM drainSumLocals drainSumExit).run' (default : drainSumLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] drainSum.loop10 drainSum
 
 structure drainUntilLocals where
   it : Option (Zig.Ptr)

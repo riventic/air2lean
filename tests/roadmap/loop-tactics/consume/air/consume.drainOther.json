@@ -48,7 +48,7 @@
  "src": {
   "file": "consume.zig",
   "module": "consume",
-  "decl_line": 61
+  "decl_line": 76
  },
  "params": [
   0,

@@ -250,6 +250,21 @@ def wayOf (R : Rule) (cur : Expr) (r : Run) : MetaM Way := do
   let next? := nexts.find? fun x => (r.nullTest? x).isSome || Offer.mentions x r.locals
   return { run := r, node? := some node, next?, isNull? := next?.bind r.nullTest?, call? := calls[0]? }
 
+/-- What the repetition `w` adds to a word local: `new` is its value after the iteration and `old` before,
+`V` the type of the list's items. -/
+def incOf (V : Expr) (w : Way) (f : Name) (old new : Expr) : MetaM Acc := do
+  let outside {α : Type} : MetaM α := throwError "a local `{f}` that does not go up by the item or a constant"
+  let some (_, `Zig.add, a, b) := w.run.ops.find? (·.1 == new) | outside
+  let t ← if a == old then pure b else if b == old then pure a else outside
+  if let some k := natLit? t then
+    if k == 0 then outside else return .count k
+  let cmd? (t : Expr) := (w.run.cmds.find? (·.1 == t)).map (·.2)
+  -- (the item, widened to the local)
+  let wide? := (cmd? t).filter fun c => c.isAppOfArity `Zig.intCast 6 && c.getArg! 1 == mkConst ``false && c.getArg! 2 == mkConst ``false
+  let some c := cmd? ((wide?.map (·.getArg! 4)).getD t) | outside
+  unless c.isAppOf `Zig.load && c.getArg! 0 == V && (bitVecWidth? V).isSome do outside
+  return .item
+
 /-- The candidate of the loop `body` (its parameters `xs`, its code `code`) with the exit test `again` over
 the node assertion `node` and the contract `R` of the call that takes a node. -/
 def cand (ns body again : Name) (R : Rule) (xs : Array Expr) (code : Expr) : MetaM (Option Cand) := do
@@ -284,9 +299,20 @@ def cand (ns body again : Name) (R : Rule) (xs : Array Expr) (code : Expr) : Met
       throwError "the cursor `{cursor}` does not go on to a pointer loaded from the node"
   for w in ways do
     unless w.run.stores.isEmpty do throwError "a store: the family only gives nodes away"
-    for f in fields do
-      if f != cursor && (← field w.run.locals f) != (← field s f) then throwError "a local `{f}` besides the cursor `{cursor}` changes"
-  let pinned := fields.filter (· != cursor)
+  -- the accumulators: the other locals that the repetitions change
+  let mut accs : Array (Name × Nat × Acc) := #[]
+  for f in fields do
+    if f == cursor then continue
+    let old ← field s f
+    for w in exits do
+      if (← field w.run.locals f) != old then throwError "an exit that changes the local `{f}`"
+    let news ← rep.mapM fun w => field w.run.locals f
+    if news.all (· == old) then continue
+    let some width := bitVecWidth? (← inferType old) | throwError "a local `{f}` that is not a word changes"
+    let incs ← (rep.zip news).mapM fun (w, new) => do incOf (← inferType R.item) w f old new
+    unless incs.all (· == incs[0]!) do throwError "a local `{f}` that goes up differently on two paths"
+    accs := accs.push (f, width, incs[0]!)
+  let pinned := fields.filter fun f => f != cursor && !accs.any (·.1 == f)
   -- the contract's variables: those that the invariant names, and those of one call
   let own := varsOf R.vars #[R.ptr, R.item, R.next]
   let shared := (varsOf R.vars (R.frame.push R.node)).filter (!own.contains ·)
@@ -414,15 +440,19 @@ def cand (ns body again : Name) (R : Rule) (xs : Array Expr) (code : Expr) : Met
   let rest := memory ++ (← R.frame.mapM fun a => return Owned.atom (paren (← see a))) ++
     if runs.any (·.tick) then #[Owned.plain] else #[]
   let facts := #[if gone then "zs <:+ xs" else "xs = ys.reverse ++ zs", "zs.length = n"] ++
-    pinned.map (fun f => s!"s.{f} = s0.{f}") ++ known ++ if stops then
+    pinned.map (fun f => s!"s.{f} = s0.{f}") ++
+    accs.flatMap (fun (f, width, a) => #[s!"s.{f}.toNat + {a.over "zs"} = s0.{f}.toNat + {a.over "xs"}",
+      s!"s0.{f}.toNat + {a.over "xs"} < 2 ^ {width}"]) ++ known ++ if stops then
       #[s!"(s.{cursor} = none → s0.{cursor} = none)", s!"(s.{cursor} = none → zs.length = xs.length)"] else #[]
   let passed (tl ys : String) : Array String := if gone then #[] else #[s!"listSegRev {done} s0.{cursor} {tl} {ys}"]
   -- an exit: its pattern, its existentials, its facts and its resources
   let exitOf (w : Way) : MetaM (String × Bool × String) := do
     let (pat, vs) ← Offer.pattern (fun e => w.node? == some e) w.run.res
-    let keeps := pinned.map fun f => s!"r.2.{f} = s0.{f}"
+    -- (the locals, with the nodes `l` left: an exit changes none)
+    let keeps (l? : Option String) := (pinned.map fun f => s!"r.2.{f} = s0.{f}") ++ accs.map fun (f, _, a) =>
+      s!"r.2.{f}.toNat{(l?.map (s!" + {a.over ·}")).getD ""} = s0.{f}.toNat + {a.over "xs"}"
     let some node := w.node? | do
-      let fs := #[s!"r.2.{cursor} = none"] ++ (if stops then #["xs.length = 0", s!"s0.{cursor} = none"] else #[]) ++ keeps
+      let fs := #[s!"r.2.{cursor} = none"] ++ (if stops then #["xs.length = 0", s!"s0.{cursor} = none"] else #[]) ++ keeps none
       return (pat, !vs.isEmpty, assn #[] fs (passed "none" "xs.reverse"))
     let c ← field w.run.locals cursor
     let moved := c != cur
@@ -436,8 +466,10 @@ def cand (ns body again : Name) (R : Rule) (xs : Array Expr) (code : Expr) : Met
     let at_ := s!"r.2.{cursor} = {if moved then q else s!"some {C}"}"
     let zs := if last then "[]" else "zs"
     if w.call?.isSome then
+      unless accs.isEmpty do throwError "an exit after the call in a walk that adds to `{accs[0]!.1}`"
       let rel := if !gone then s!"xs = ys.reverse ++ {zs}" else s!"{zs} <:+ xs"
-      return (pat, !vs.isEmpty, assn exs (#[rel, at_] ++ keeps) (passed q "ys" ++ tail))
+      return (pat, !vs.isEmpty, assn exs (#[rel, at_] ++ keeps none) (passed q "ys" ++ tail))
+    let keeps := keeps (some (if last then "[z]" else "(z :: zs)"))
     let zs := if last then "[z]" else "z :: zs"
     let rel := if gone then s!"{zs} <:+ xs" else s!"xs = ys.reverse ++ {zs}"
     return (pat, !vs.isEmpty, assn (exs.push ("z", V)) (#[rel, at_] ++ keeps) (passed s!"(some {C})" "ys" ++ #[s!"{N} {C} z {q}"] ++ tail))
@@ -452,7 +484,7 @@ def cand (ns body again : Name) (R : Rule) (xs : Array Expr) (code : Expr) : Met
     | _ => s!"(match r.1 with\n{String.join (arms.map fun (p, _, t) => s!"    | {p} => {t}\n").toList}    | _ => ⟪False⟫)"
   let run := s!"@_root_.{body} {String.join (← xs.toList.mapM fun x => return s!"{← x.fvarId!.getUserName} ")}"
   return some {
-    name, again := relName ns again, loc := ← text σ, run, triple, rules := #[R.name], pre
+    name, again := relName ns again, loc := ← text σ, run, triple, pre
     binders := s!"{binders}(xs : {LT}) ", tbinders := s!"{tbinders}(xs : {LT}) ", args := s!"{args}xs "
     entry := "", vargs := "", measEntry := "", measArgs := "", meas := "", facts := facts.map fun t => { text := t }
     owned := (passed s!"s.{cursor}" "ys").map Owned.atom ++ #[.atom s!"listSeg {N} s.{cursor} none zs"] ++ rest

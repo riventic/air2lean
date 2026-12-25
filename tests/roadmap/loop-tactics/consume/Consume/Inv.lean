@@ -1,4 +1,4 @@
--- air2lean-invgen: {"contracts":["Consume.node","Consume.put_spec","Consume.clear_spec"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","264e6791317e746bb29a976857adbb0dc1cf7b72ee7e12c1e72feba494ae5bf5"],["Air2Lean.InvGenConsume","a97f3e1c340d853e92b52ca82d8c2bbb60f85542cfad4f000e3e55bfc70fc9e8"],["Air2Lean.InvGenKeep","bb3088b0de53d4eee9943f3757858232c83c4dfce60f11b2c67ab4c2dfe6448b"],["Air2Lean.InvGenMain","6e1aaa9b6a6a63cc58e4394516bce36d09fb7fc9b50bbecbbdfc42b47b5d4f9b"],["Air2Lean.InvGenOffer","1461b6e7ee70a1cc290de99a6a91e8bd816389f4240530fa0711779156f5fa7c"],["Air2Lean.InvGenState","ca33f92c7c74e56b20b52fc3edb11b9b6e475cc52445621254bdb8ddec484013"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"1eb3ffeb21700e73d42a1926705db3ae891cd31350e36fbe68a0b009d76fd922"},"inputs":[["tests/roadmap/loop-tactics/consume/Consume/Gen.lean","573418c7fa69a776af998ed5fc5740ace1ef568c91422c603941e85b6c2689e5"],["tests/roadmap/loop-tactics/consume/ConsumeSpec.lean","c1599dc87d1b1ac4fbf599fd8687edb1d7abeb7ad788735e2f46a939c13c4804"]],"loops":[{"credits":{"count":"zs.length"},"family":"consuming-walk","fingerprint":"d9ba5f1b429b7150eb30b47a70f7e3b5a49e7dc0dbea964977e179ac1379df01","function":"clearAll","loop":"clearAll.loop4","pruned":[]},{"credits":{"count":"zs.length"},"family":"consuming-walk","fingerprint":"8ae901cba37bf0ec2ba9cceb2b96ce0a8f725803b31a68f2165085f6d676380a","function":"drain","loop":"drain.loop5","pruned":[]},{"credits":{"none":"the step does not keep the count (each body run one step, the measure lowered by exactly one, zero at the exit): `[head✝].length = 0` (postcondition_not_proved)"},"family":"consuming-walk","fingerprint":"81b0f77a28af89e095ae0e5fe90a15b3fe18c3e9c4270fd97bd5b78315c802dd","function":"drainButLast","loop":"drainButLast.loop5","pruned":[]},{"fingerprint":"e03aed2ee40bf450bfa8661f394316263252e10e94a0535ad67f8f9048f26048","function":"drainCount","loop":"drainCount.loop7","none":"a local `k` besides the cursor `it` changes"},{"fingerprint":"8744a7fdcdd4462498a13f14c14f316b507e74c005fb8a429d45011f47176c7c","function":"drainOther","loop":"drainOther.loop6","none":"an iteration that goes on without the call by the contract `Consume.put_spec`: it keeps its node"},{"credits":{"none":"the step does not keep the count (each body run one step, the measure lowered by exactly one, zero at the exit): `(i14 :: tail✝).length = 0` (postcondition_not_proved)"},"family":"consuming-walk","fingerprint":"fa8ddcc37bec1be891698ceaabecca486f06c325e5e3a32d4d1e65ced632b825","function":"drainUntil","loop":"drainUntil.loop6","pruned":[]}],"module":"Consume.Gen","namespace":"Consume","output":"243bd1ad279e5ee2ca72e85bfe0e2d66b41a19b3940f2e4852f8e8dc0cadccb8","specs":["ConsumeSpec"],"version":3}
+-- air2lean-invgen: {"contracts":["Consume.node","Consume.put_spec","Consume.clear_spec"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","affc307c2b68eb4add2e908637d421e8747b5d4234ed6944449e22a47d4626f2"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","46910f4abda968eb42d0d93a03583d7c473ddaca6d8317e46a676349be5d1cd8"],["Air2Lean.InvGenMain","6e1aaa9b6a6a63cc58e4394516bce36d09fb7fc9b50bbecbbdfc42b47b5d4f9b"],["Air2Lean.InvGenOffer","1461b6e7ee70a1cc290de99a6a91e8bd816389f4240530fa0711779156f5fa7c"],["Air2Lean.InvGenState","ca33f92c7c74e56b20b52fc3edb11b9b6e475cc52445621254bdb8ddec484013"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"f69d71519e247402bb0883ec707320989397b9f1020b59852fd471cc0e0f5c2e"},"inputs":[["tests/roadmap/loop-tactics/consume/Consume/Gen.lean","13e9778c441f7e4968623353d32f41295180fc833a5ede28ec3e70d147e06a92"],["tests/roadmap/loop-tactics/consume/ConsumeSpec.lean","c1599dc87d1b1ac4fbf599fd8687edb1d7abeb7ad788735e2f46a939c13c4804"]],"loops":[{"credits":{"count":"zs.length"},"family":"consuming-walk","fingerprint":"d9ba5f1b429b7150eb30b47a70f7e3b5a49e7dc0dbea964977e179ac1379df01","function":"clearAll","loop":"clearAll.loop4","pruned":[]},{"credits":{"count":"zs.length"},"family":"consuming-walk","fingerprint":"8ae901cba37bf0ec2ba9cceb2b96ce0a8f725803b31a68f2165085f6d676380a","function":"drain","loop":"drain.loop5","pruned":[]},{"credits":{"none":"the step does not keep the count (each body run one step, the measure lowered by exactly one, zero at the exit): `[head✝].length = 0` (postcondition_not_proved)"},"family":"consuming-walk","fingerprint":"81b0f77a28af89e095ae0e5fe90a15b3fe18c3e9c4270fd97bd5b78315c802dd","function":"drainButLast","loop":"drainButLast.loop5","pruned":[]},{"fingerprint":"936ee5fb09b54e633a4108dad65560516664c2e9fc9745eea0ed82262b05f8e2","function":"drainLast","loop":"drainLast.loop7","none":"a local `val` that does not go up by the item or a constant"},{"fingerprint":"8744a7fdcdd4462498a13f14c14f316b507e74c005fb8a429d45011f47176c7c","function":"drainOther","loop":"drainOther.loop6","none":"an iteration that goes on without the call by the contract `Consume.put_spec`: it keeps its node"},{"credits":{"count":"zs.length"},"family":"consuming-walk","fingerprint":"3f8318a88971d122b7930dd64b219391c8f650bbfb867eece4105c6c42a22bdb","function":"drainSum","loop":"drainSum.loop10","pruned":[]},{"credits":{"none":"the step does not keep the count (each body run one step, the measure lowered by exactly one, zero at the exit): `(i14 :: tail✝).length = 0` (postcondition_not_proved)"},"family":"consuming-walk","fingerprint":"fa8ddcc37bec1be891698ceaabecca486f06c325e5e3a32d4d1e65ced632b825","function":"drainUntil","loop":"drainUntil.loop6","pruned":[]}],"module":"Consume.Gen","namespace":"Consume","output":"5901b1b35f6ccfb4afc262dbe849d1d07822d1b1d4124e97a69fc7cac67ee4b4","specs":["ConsumeSpec"],"version":3}
 import Consume.Gen
 import ConsumeSpec
 import ZigLean.Sep.Inv.Consumed
@@ -98,6 +98,44 @@ the `n` nodes left. `s0` holds the locals at loop entry. -/
     | _ => ⟪False⟫) ⋆
     (Pool p0) ⋆
     plain
+
+/-- The invariant of `drainSum.loop10`, a walk of the list `xs` at `it` that gives each node away by the contract `Consume.put_spec`: `zs` are
+the `n` nodes left. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def drainSum.loop10.inv (p0 : Ptr) (xs : List (BitVec 32)) (s0 : drainSumLocals) (s : drainSumLocals) (n : Nat) : FAssn :=
+  FAssn.ex fun zs : List (BitVec 32) =>
+    ⟪zs <:+ xs ∧
+      zs.length = n ∧
+      s.sum.toNat + (zs.map BitVec.toNat).sum = s0.sum.toNat + (xs.map BitVec.toNat).sum ∧
+      s0.sum.toNat + (xs.map BitVec.toNat).sum < 2 ^ 64 ∧
+      s.k.toNat + zs.length = s0.k.toNat + xs.length ∧
+      s0.k.toNat + xs.length < 2 ^ 32⟫ ⋆
+    listSeg node s.it none zs ⋆
+    (Pool p0) ⋆
+    plain
+
+/-- The exit post of `drainSum.loop10`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def drainSum.loop10.post (p0 : Ptr) (xs : List (BitVec 32)) (s0 : drainSumLocals) (r : drainSumExit × drainSumLocals) : FAssn :=
+  ⟪r.1 = .br9⟫ ⋆ ⟪r.2.it = none ∧ r.2.sum.toNat = s0.sum.toNat + (xs.map BitVec.toNat).sum ∧ r.2.k.toNat = s0.k.toNat + xs.length⟫ ⋆
+    (Pool p0) ⋆
+    plain
+
+/-- The credit-mode invariant of `drainSum.loop10` (a walk that counts its steps, `loop_exact`): `drainSum.loop10.inv` without the plain mode, at the exact count `n` of the body runs left before the last one.
+`s0` holds the locals at loop entry. -/
+@[fsym_inv] def drainSum.loop10.credits.inv (p0 : Ptr) (xs : List (BitVec 32)) (s0 : drainSumLocals) (s : drainSumLocals) (n : Nat) : FAssn :=
+  FAssn.ex fun zs : List (BitVec 32) =>
+    ⟪zs <:+ xs ∧
+      zs.length = n ∧
+      s.sum.toNat + (zs.map BitVec.toNat).sum = s0.sum.toNat + (xs.map BitVec.toNat).sum ∧
+      s0.sum.toNat + (xs.map BitVec.toNat).sum < 2 ^ 64 ∧
+      s.k.toNat + zs.length = s0.k.toNat + xs.length ∧
+      s0.k.toNat + xs.length < 2 ^ 32⟫ ⋆
+    listSeg node s.it none zs ⋆
+    (Pool p0)
+
+/-- The exit post of `drainSum.loop10.credits`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def drainSum.loop10.credits.post (p0 : Ptr) (xs : List (BitVec 32)) (s0 : drainSumLocals) (r : drainSumExit × drainSumLocals) : FAssn :=
+  ⟪r.1 = .br9⟫ ⋆ ⟪r.2.it = none ∧ r.2.sum.toNat = s0.sum.toNat + (xs.map BitVec.toNat).sum ∧ r.2.k.toNat = s0.k.toNat + xs.length⟫ ⋆
+    (Pool p0)
 
 /-- The invariant of `drainUntil.loop6`, a walk of the list `xs` at `it` that gives each node away by the contract `Consume.put_spec`: `zs` are
 the `n` nodes left. `s0` holds the locals at loop entry. -/
