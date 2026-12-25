@@ -81,11 +81,125 @@ def Float.fastMul (a b : FExpr fmt) : Result (FExpr fmt) := Float.fastFit (.mul 
 /-- `neg_optimized`. -/
 def Float.fastNeg (a : FExpr fmt) : Result (FExpr fmt) := Float.fastFit (.neg a)
 
+/-- `div_float_optimized`. -/
+def Float.fastDiv (a b : FExpr fmt) : Result (FExpr fmt) := Float.fastFit (.div a b)
+
 /-- One use of the value `e` outside its region. Two words cover the widest format. -/
 def Float.fastObserve (e : FExpr fmt) : MemM (Float fmt) := do
   let lo ← arbitraryWord
   let hi ← arbitraryWord
   pure (e.pick ((hi ++ lo).setWidth fmt.width))
+
+/-! ## Operations that are no rewriting step
+
+LLVM rewrites a flagged rounding to an integer, remainder, minimum or maximum only by its value. Such an
+operation is a use of its operands, and its result is a new leaf: **one** float for all its uses. A
+compiler that computed the operation twice from differently rounded operands would break that, so the
+translator step must admit such a result only with one use (docs/research/F03.md §Recommendation). -/
+
+/-- A flagged quotient, rounded to an integer by `f`. -/
+def Float.fastDivRound (f : Float fmt → Float fmt) (a b : FExpr fmt) : MemM (FExpr fmt) := do
+  let e ← Float.fastDiv a b
+  let q ← Float.fastObserve e
+  pure (.leaf (f q))
+
+/-- `div_trunc_optimized`. -/
+def Float.fastDivTrunc (a b : FExpr fmt) : MemM (FExpr fmt) := Float.fastDivRound Float.trunc a b
+
+/-- `div_floor_optimized`. -/
+def Float.fastDivFloor (a b : FExpr fmt) : MemM (FExpr fmt) := Float.fastDivRound Float.floor a b
+
+/-- `div_ceil_optimized` (Zig 0.17.1). -/
+def Float.fastDivCeil (a b : FExpr fmt) : MemM (FExpr fmt) := Float.fastDivRound Float.ceil a b
+
+/-- `div_exact_optimized` is the flagged quotient itself (LLVM backend). `.illegal` unless the quotient of
+the operands is exact, as for the strict `Float.divExactChk`. -/
+def Float.fastDivExact (a b : FExpr fmt) : MemM (FExpr fmt) := do
+  let e ← Float.fastDiv a b
+  let x ← Float.fastObserve a
+  let y ← Float.fastObserve b
+  if Float.exactQuotient x y (x.div y) then pure e else throw .illegal
+
+/-- The remainder of one use of each operand; `.illegal` for a zero divisor, whose remainder is NaN. -/
+def Float.fastRemPick (a b : FExpr fmt) : MemM (Float fmt) := do
+  let x ← Float.fastObserve a
+  let y ← Float.fastObserve b
+  if y.eq (Float.zero false) then throw .illegal else pure (x.rem y)
+
+/-- `rem_optimized`. -/
+def Float.fastRem (a b : FExpr fmt) : MemM (FExpr fmt) := do
+  let a ← Float.fastFit a
+  let b ← Float.fastFit b
+  pure (.leaf (← Float.fastRemPick a b))
+
+/-- `mod_optimized` on the LLVM backend: `a < 0 ? rem(rem(a, b) + b, b) : rem(a, b)`, all flagged. Each
+operand is used again at each place. The self-hosted x86_64 backend computes another function
+(`Float.modAddOnce`), which this one does not cover. -/
+def Float.fastMod (a b : FExpr fmt) : MemM (FExpr fmt) := do
+  let a ← Float.fastFit a
+  let b ← Float.fastFit b
+  let r ← Float.fastRemPick a b
+  if (← Float.fastObserve a).lt (Float.zero false) then
+    let s ← Float.fastAdd (.leaf r) b
+    pure (.leaf (← Float.fastRemPick s b))
+  else pure (.leaf r)
+
+/-- One step of `reduce_optimized` with `.Min`. -/
+def Float.fastMin (a b : FExpr fmt) : MemM (FExpr fmt) := do
+  let a ← Float.fastFit a
+  let b ← Float.fastFit b
+  let x ← Float.fastObserve a
+  let y ← Float.fastObserve b
+  pure (.leaf (x.min y))
+
+/-- One step of `reduce_optimized` with `.Max`. -/
+def Float.fastMax (a b : FExpr fmt) : MemM (FExpr fmt) := do
+  let a ← Float.fastFit a
+  let b ← Float.fastFit b
+  let x ← Float.fastObserve a
+  let y ← Float.fastObserve b
+  pure (.leaf (x.max y))
+
+/-- `reduce_optimized` with `.Add` over the lanes `e :: es`: the sum's expression, so every order. -/
+def Float.fastReduceAdd (e : FExpr fmt) (es : List (FExpr fmt)) : Result (FExpr fmt) :=
+  Float.fastFit (es.foldl .add e)
+
+/-- `reduce_optimized` with `.Mul` over the lanes `e :: es`. -/
+def Float.fastReduceMul (e : FExpr fmt) (es : List (FExpr fmt)) : Result (FExpr fmt) :=
+  Float.fastFit (es.foldl .mul e)
+
+/-- `reduce_optimized` with `.Min` over the lanes `e :: es`. A minimum of non-NaN floats has the same value
+in every order. -/
+def Float.fastReduceMin (e : FExpr fmt) (es : List (FExpr fmt)) : MemM (FExpr fmt) :=
+  es.foldlM Float.fastMin e
+
+/-- `reduce_optimized` with `.Max` over the lanes `e :: es`. -/
+def Float.fastReduceMax (e : FExpr fmt) (es : List (FExpr fmt)) : MemM (FExpr fmt) :=
+  es.foldlM Float.fastMax e
+
+/-! ## `@intFromFloat` -/
+
+/-- `int_from_float_optimized` to an `n`-bit integer, signed per `s`: a use of the operand. Out of range
+is `.illegal` (`fptosi` has no flag and gives poison). -/
+def Float.fastToInt (s : Bool) (n : Nat) (e : FExpr fmt) : MemM (BitVec n) := do
+  let e ← Float.fastFit e
+  let r ← Float.fastObserve e
+  r.toInt s n false
+
+/-- The value of a finite float, truncated toward zero. -/
+def Float.truncated (x : Float fmt) : Int := truncRat (FExpr.leafVal x)
+
+/-- `int_from_float_optimized_safe`: two flagged compares with the limits, then the conversion
+(`Air/Legalize.zig`, `safeIntFromFloatBlockPayload`). The three uses may see different floats, so the
+conversion can be `.illegal` after the checks passed. A limit that the format rounds to infinity (`2^31` in
+`f16`) makes its compare poison: `.illegal`. -/
+def Float.fastToIntSafe (s : Bool) (n : Nat) (e : FExpr fmt) : MemM (BitVec n) := do
+  let e ← Float.fastFit e
+  if (n : Int) - (if s then 1 else 0) > fmt.emax then throw .illegal
+  let x ← Float.fastObserve e
+  let y ← Float.fastObserve e
+  if x.truncated < intLo s n ∨ y.truncated > intHi s n then throw .overflow
+  Float.fastToInt s n e
 
 /-- `cmp_*_optimized` with the strict comparison `op`: a use of both operands. -/
 def Float.fastCmp (op : Float fmt → Float fmt → Bool) (a b : FExpr fmt) : MemM Bool := do
