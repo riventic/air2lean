@@ -73,7 +73,7 @@ its thread handles back through `LawfulEnc ThreadId` (no `< 2^64` premise any mo
 
 - `tests/review/Memory.lean` (`handleTests`, `scripts/review.sh`): each handle reads back; its
   bytes read as a `u64` are `.unspecified`; zero or integer bytes read as a handle are
-  `.unspecified`; an `Allocator`'s bytes read as an `Io` are `.unspecified`.
+  `.unspecified`; an `Io`'s bytes read as an `Io.Group` are `.unspecified`, and the converse.
 - Native differential (`scripts/diff.sh`, example `lists`): `allocatorWord` runs natively and in
   the model with the harness's allocator. The lists example is translated with
   `--allocator-model translated`, where an `Allocator` is its two real pointers and no handle, so

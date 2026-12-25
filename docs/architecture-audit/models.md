@@ -153,16 +153,18 @@ X06 and the unmerged-branch items are excluded; X08 is evidence, not a pipeline 
 
 ## Divergences (native vs model)
 
-The current check still reproduces both allocator divergences. The historical IO
-divergences below are fixed in the probe: `groupCancelC` requests cancellation before
+Both allocator divergences are gone in the default mode, which translates the allocator that the
+caller passes: over the translated `FixedBufferAllocator`, `PageAllocator` and `ArenaAllocator`
+the probes give the native values, and the current check requires that. They remain facts about
+`--allocator-model std` until it is deleted ([allocator-model.md](../allocator-model.md)). The
+historical IO divergences below are fixed in the probe: `groupCancelC` requests cancellation before
 joining, so `cancelProbe` can return 1, return 2 after a spurious wake or deadlock when
 the waiter runs inline. The hand-off can now also deadlock inline.
 
 Run `bash tests/roadmap/architecture-audit/models/check.sh`. It needs the patched 0.16.0
-exporter and stock 0.16.0, and exits 0 while the divergences are present. It runs on macOS
-for native execution and exports AIR for `x86_64-linux`. Observed on 2026-10-08 (the model then
-had the byte-remap modes `inPlace` and `move`, which are deleted; the runner now prints the
-`default` and `fail0` lines):
+exporter and stock 0.16.0. It runs on macOS
+for native execution and exports AIR for `x86_64-linux`. Observed on 2026-10-08, with the probes
+over the hand-written models (which then had the byte-remap modes `inPlace` and `move`):
 
 ```
 --- model                                  --- native
@@ -176,8 +178,8 @@ handoffProbe=5 (or out of fuel)            handoffProbe(single_threaded)=hang (t
 
 | ID | Root | Model statement that is provable but false natively | Fixture |
 |---|---|---|---|
-| D-ALLOC-ALIAS | T01 + Z01: fresh disjoint block for every allocator | "`create` leaves every existing block unchanged" (frame and separation). False for FixedBufferAllocator, an arena over a buffer, or any user allocator over visible memory. | `alloc_probe.zig` `aliasProbe` |
-| D-ALLOC-REMAP | S08: `Allocator.remap` returns `none` for every nonzero item size, under every policy (since the byte-remap modes are deleted, for byte slices too) | "`remap` of a nonempty slice never succeeds". False for `page_allocator`, `c_allocator` and `smp_allocator` shrinks. | `remapProbe` |
+| D-ALLOC-ALIAS | T01 + Z01: fresh disjoint block for every allocator | "`create` leaves every existing block unchanged" (frame and separation). False for FixedBufferAllocator, an arena over a buffer, or any user allocator over visible memory. Resolved by the translated allocators (default mode). | `alloc_probe.zig` `aliasFixedBuffer` |
+| D-ALLOC-REMAP | S08: `Allocator.remap` returns `none` for every nonzero item size, under every policy (since the byte-remap modes are deleted, for byte slices too) | "`remap` of a nonempty slice never succeeds". False for `page_allocator`, `c_allocator` and `smp_allocator` shrinks. Resolved by the translated allocators (default mode). | `remapPage`, `remapArena` |
 | D-IO-CANCEL | S15, S29: never cancels; `cancel = await` | "the task's `futexWait` never fails", "`cancelProbe` never returns 1" | `io_probe.zig` `cancelProbe` |
 | D-IO-INLINE | T03 + THR-02 default `available` | "the hand-off never deadlocks" (`run_safe`). False for an Io whose `async` runs inline (`global_single_threaded`, a saturated `async_limit`). `--spawn-policy fallible` includes the inline fallback, but it is opt-in. | `handoffProbe` |
 | D-IO-CONCURRENT | T03 + THR-02 default `available` | "`Group.concurrent` never fails". `global_single_threaded` returns `error.ConcurrencyUnavailable` (`examples/iogroup` `groupConcurrent`). Found by the step 0c gate; `--spawn-policy fallible` includes it. | `tests/roadmap/model-inclusion` |
@@ -227,8 +229,9 @@ handoffProbe=5 (or out of fuel)            handoffProbe(single_threaded)=hang (t
 - 0c: `tests/roadmap/model-inclusion` runs `lists`, `sync`, `iogroup` and the probes above
   natively with `page_allocator`, `FixedBufferAllocator`, `ArenaAllocator`,
   `DebugAllocator`, `Io.Threaded` and `global_single_threaded`, and requires outcome-set
-  inclusion. D-ALLOC-ALIAS, D-ALLOC-REMAP (page and arena), D-IO-CANCEL, D-IO-INLINE and
-  D-IO-CONCURRENT are its expected failures; any other divergence fails it.
+  inclusion. D-IO-CANCEL, D-IO-INLINE and D-IO-CONCURRENT are its expected failures; any other
+  divergence fails it. (The allocator probes left it with the hand-written model: the audit's
+  own check requires their exact native results of the translated allocators.)
 - 0d: a project registry binding in a std namespace is rejected unless it is an OS
   primitive (`osPrimitiveBindings`); matched by name until B1 lands.
 

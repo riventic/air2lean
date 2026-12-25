@@ -36,7 +36,7 @@ private instance : Enc RejectedEmpty where
   decode _ := throw .unspecified
 
 private def zeroTests : IO Unit := do
-  let p := zeroAllocPtr 1
+  let p : Ptr := ⟨none, 2 ^ 64 - 1⟩
   check "zero-sized memset with positive count"
     (value (memset (α := Unit) 1 p 5 (some ()))) (some (.ok ()))
   check "zero-sized undefined memset"
@@ -148,7 +148,9 @@ private def casTests : IO Unit := do
     atomicLoadAt (n := 8) 0 .relaxed 1 p
   check "successful CAS writes the desired value" (value changed) (some (.ok 7#8))
 
-private def childReadFree (joined sentinel destroy : Bool) : MemM (Bool × AccessKind × Nat) := do
+/-- A child reads a heap block (with `sentinel`, its second byte); `main` then ends the block, with
+`rawFree` or with the poisoning write first, as libc's `free` (`ZigLean/Os/Malloc.lean`). -/
+private def childReadFree (joined sentinel raw : Bool) : MemM (Bool × AccessKind × Nat) := do
   let p ← alloc .heap (if sentinel then 2 else 1) 1
   store 1 p (42#8)
   if sentinel then store 1 (p.add 1) (42#8)
@@ -157,9 +159,7 @@ private def childReadFree (joined sentinel destroy : Bool) : MemM (Bool × Acces
   let _ ← load (BitVec 8) 1 (if sentinel then p.add 1 else p)
   modify fun m => { m with current := 0 }
   if joined then Thread.join child
-  if destroy then Allocator.destroy {} 1 p
-  else if sentinel then Allocator.freeSentinel {} 1 ⟨p, 1⟩
-  else Allocator.free {} 1 ⟨p, 1⟩
+  if raw then rawFree p 1 else poisonFree p (if sentinel then 2 else 1)
   let m ← get
   let some blk := m.blocks[0]? | throw .illegal
   pure (blk.live, m.footprint.back!.kind, m.footprint.back!.len)
@@ -177,36 +177,31 @@ private def freeTests : IO Unit := do
     (match value (childReadFree true true false) with
       | some (.ok (false, .write, 2)) => true
       | _ => false) true
-  check "destroy retains rawFree semantics without a poison write"
+  check "rawFree ends the block without a poison write"
     (match value (childReadFree true false true) with
       | some (.ok (false, .read, 1)) => true
       | _ => false) true
-  check "destroy races with an unjoined child read (the end of a block is a write, audit #3)"
+  check "rawFree races with an unjoined child read (the end of a block is a write, audit #3)"
     (value (childReadFree false false true *> pure ())) (some (.error .illegal))
-  check "zero byte free accepts the allocator's zero pointer"
-    (value (Allocator.free {} 0 ⟨zeroAllocPtr 1, 5⟩)) (some (.ok ()))
   let bad : MemM Unit := do
     let p ← alloc .heap 2 1
-    Allocator.free {} 1 ⟨p, 1⟩
+    poisonFree p 1
   check "poison free still requires the whole heap block" (value bad) (some (.error .illegal))
 
 /-- The bytes of a model handle (`Byte.handle`, docs/architecture-audit/model-handle-bytes.md):
-only the handle's own type reads them. Counterexample of BUG-2: `std.mem.asBytes(&allocator)`
-read as two `u64`s gave 0 in the model, where native code reads the `vtable` address. -/
+only the handle's own type reads them. Counterexample of BUG-2: the bytes of an `Io` read as two
+`u64`s gave 0 in the model, where native code reads the `vtable` address. -/
 private def handleTests : IO Unit := do
   let stored {α β : Type} [Enc α] [Enc β] (v : α) (o : Int) : MemM β := do
     let p ← alloc .stack 16 8
     store 8 p v
     load β 8 (p.add o)
-  check "an allocator reads back" (value (stored (β := Allocator) ({} : Allocator) 0)) (some (.ok {}))
-  check "an allocator's vtable word is no integer"
-    (value (stored (β := BitVec 64) ({} : Allocator) 8)) (some (.error .unspecified))
-  check "an allocator's first word is no integer"
-    (value (stored (β := BitVec 64) ({} : Allocator) 0)) (some (.error .unspecified))
-  check "an allocator is no Io" (value (stored (β := Io) ({} : Allocator) 0)) (some (.error .unspecified))
   check "an Io reads back" (value (stored (β := Io) ({} : Io) 0)) (some (.ok {}))
-  check "an Io's bytes are no integer"
+  check "an Io's vtable word is no integer"
     (value (stored (β := BitVec 64) ({} : Io) 8)) (some (.error .unspecified))
+  check "an Io's first word is no integer"
+    (value (stored (β := BitVec 64) ({} : Io) 0)) (some (.error .unspecified))
+  check "an Io is no Io.Group" (value (stored (β := IoGroup) ({} : Io) 0)) (some (.error .unspecified))
   check "a thread reads back" (value (stored (β := ThreadId) (5 : ThreadId) 0)) (some (.ok 5))
   check "a thread's handle is no integer"
     (value (stored (β := BitVec 64) (5 : ThreadId) 0)) (some (.error .unspecified))
@@ -239,8 +234,8 @@ private def handleTests : IO Unit := do
   check "a null pointer's bytes are no future"
     ((value (stored (β := Future (BitVec 32)) (none : Option Ptr) 0)).map (·.map (·.task)))
     (some (.error .unspecified))
-  check "zero bytes are no allocator"
-    (value (stored (β := Allocator) (0 : BitVec 128) 0)) (some (.error .unspecified))
+  check "zero bytes are no Io"
+    (value (stored (β := Io) (0 : BitVec 128) 0)) (some (.error .unspecified))
   check "integer bytes are no thread"
     (value (stored (β := ThreadId) (5 : BitVec 64) 0)) (some (.error .unspecified))
 

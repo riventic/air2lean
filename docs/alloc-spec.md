@@ -256,13 +256,8 @@ Sentinel, SentinelRealloc, OsMalloc, ArenaClient, AddrReuse, Cost}.lean`, the le
 with `Wrap`, `Wrappers`, `Dispatch`, `Toy`) is retired (CLAUDE.md, "Trusted base"; Plan A, D2).
 Every claim it makes is either **replaced** by a statement over translated allocators and
 `FAllocSpec` in the full-state logic, or **retired** with the reason below. Retired claims are
-about the hand-written model itself. The executable checks of the `std` allocator model
-(`tests/roadmap/{byte-sentinel, sentinel-realloc}/{Check,Pipeline}.lean`: kernel runs
-of `Zig.Allocator`) test the semantics that `--allocator-model std` still emits; the checks of
-the arena model and of the byte-remap policies (`tests/roadmap/resize-remap`) went with their
-models. They are **legacy std allocator model checks**: they
-stay, importing `ZigLean/Mem/*` only, and retire with `--allocator-model std`
-([allocator-model.md](allocator-model.md), step 3 onwards). No new evidence is built on them.
+about the hand-written model itself. Its executable checks are gone too, or run over translated
+allocators ([allocator-model.md](allocator-model.md#users-of-l4), G4b).
 
 **The wrapper contracts are stated on the generated wrapper code** (decision of the D2 lane). The
 translated `std.mem.Allocator` wrappers dispatch through the vtable, so a contract on the

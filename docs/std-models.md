@@ -273,7 +273,7 @@ examples, `tests/roadmap/model-inclusion` runs the same functions natively with
 and the `Io` examples with `Io.Threaded` (multi- and single-threaded), and requires each native
 result to be one of the model's outcomes over the allocation policies (or schedules; a native
 hang must be a model deadlock). The known divergences of the
-[models audit](architecture-audit/models.md) (D-ALLOC-ALIAS, D-ALLOC-REMAP, D-IO-INLINE,
+[models audit](architecture-audit/models.md) (D-IO-INLINE,
 D-IO-CANCEL, and D-IO-CONCURRENT, which this gate found: `global_single_threaded` makes
 `Group.concurrent` return `error.ConcurrencyUnavailable`, outside the default `available`
 policy) are listed in its `expected.json` as expected failures with reason and link; any other
@@ -798,7 +798,7 @@ A row covers exactly the Zig versions of its reviewed std hashes (`StdModel.qual
 | `mem.Allocator.destroy`, `.alloc`, `.alignedAlloc`, `.dupe` | qualified | Unchanged (`allocBytesWithAlignment` is renamed `allocBytesAligned`, an internal callee). |
 | `mem.Allocator.free` | qualified | Unchanged for slices. A new `*[N]T` argument form is rejected by the slice signature check. |
 | `mem.Allocator.remap` | qualified | Unchanged for slices without a sentinel; the result type is now `?Slice(AbsorbSentinel(T))`, which differs only for a sentinel slice (already rejected) or the new `*[N]T` argument (rejected by the signature check). |
-| `mem.Allocator.allocSentinel` | qualified | Unchanged (`allocWithOptionsRetAddr` overflow and sentinel store); the 0.17.1 exporter writes `sentinel_byte` (`Compat.v16` holds). The model's rows are tested on fresh source on 0.16.0 only (`tests/roadmap/byte-sentinel`); the gate's native observations run over the translated `TestAllocator` on every version. |
+| `mem.Allocator.allocSentinel` | qualified | Unchanged (`allocWithOptionsRetAddr` overflow and sentinel store); the 0.17.1 exporter writes `sentinel_byte` (`Compat.v16` holds). The row's tests are retired; `tests/roadmap/byte-sentinel` runs the translated `allocSentinel` over the translated `TestAllocator` on every version. |
 | `Thread.spawn`, `.join`, `.yield` | qualified | Unchanged (0.17.1's `Thread.zig` changes are other targets, `setName`/`getName` and `@enumFromInt` → `@fromBackingInt` on Windows). |
 | `Io.futexWait`, `.futexWaitUncancelable`, `.futexWake` | qualified | `@intFromEnum` → `@backingInt` for an enum value: the same bits. |
 | `Io.Group.async`, `.concurrent`, `.await`, `.cancel` | qualified | Documentation only: a task may run as late as `await`/`cancel`, which the thread model already allows. |
