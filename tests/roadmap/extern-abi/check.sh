@@ -17,7 +17,7 @@
 # air-fnptr-reject: fnptr_reject.zig). exports.lock.json pins the AIR (scripts/fixture-exports.py).
 # `--native` runs native.zig, order_native.zig and fnptr_native.zig with a stock Zig 0.17.1
 # (AIR2LEAN_ZIG_NATIVE) on x86_64-linux, `--native-fnptr` only fnptr_native.zig (any Zig version) on
-# the host and on wasm32-wasi under Node.
+# an aarch64-macos host and on wasm32-wasi under Node.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -39,7 +39,7 @@ case ${1:-} in
       diff "$here/$expected" "$work/$source.txt"
     done <<< $'native expected.txt\norder_native expected-order.txt\nfnptr_native expected-fnptr.txt'
   else
-    "$zig" build-exe "${flags[@]}" "$here/fnptr_native.zig" -femit-bin="$work/host"
+    "$zig" build-exe "${flags[@]}" -target aarch64-macos "$here/fnptr_native.zig" -femit-bin="$work/host"
     "$work/host" 2> "$work/host.txt"
     diff "$here/expected-fnptr.txt" "$work/host.txt"
     "$zig" build-exe "${flags[@]}" -target wasm32-wasi "$here/fnptr_native.zig" -femit-bin="$work/fnptr.wasm"

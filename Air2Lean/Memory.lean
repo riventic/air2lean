@@ -728,30 +728,18 @@ partial def valueUsed (allInsts : Array Inst) (id : InstId) : Bool :=
 behind a pointer (M20). -/
 def isFnTy (t : Ty) : Bool := match t with | .other n => n.startsWith "fn (" | _ => false
 
-/-- The parameter list of a function type's printed name `fn (P, …) callconv(C) R` (the
-compiler's `Type.print`) and the text after the list. -/
-def fnTyParts? (name : String) : Option (String × String) := do
-  unless name.startsWith "fn (" do none
-  let rec go (depth : Nat) (params : List Char) : List Char → Option (String × String)
-    | [] => none
-    | ')' :: rest =>
-      if depth == 0 then some (String.ofList params.reverse, String.ofList rest)
-      else go (depth - 1) (')' :: params) rest
-    | '(' :: rest => go (depth + 1) ('(' :: params) rest
-    | c :: rest => go depth (c :: params) rest
-  go 0 [] (name.toList.drop 4)
-
-/-- Why the C-ABI conversion does not cover a pointer to the function type named `name`, if it
-does not: a call through the converted pointer passes the values by the C calling convention and
-the declared parameters only. The name writes any other convention, a variadic list and a
-`noalias` parameter. -/
+/-- Why the C-ABI conversion does not cover a pointer to the function type with the printed name
+`fn (P, …) callconv(C) R` (the compiler's `Type.print`), if it does not: a call through the
+converted pointer passes the values by the C calling convention and the declared parameters only.
+The name writes the convention, a variadic list and a `noalias` parameter; the test is on the whole
+name, the function types of its parameters and result included, so no text in it hides one. -/
 def fnTyNotC? (name : String) : Option String :=
-  match fnTyParts? name with
-  | none => some "has no parameter list in its name"
-  | some (params, rest) =>
-    if !rest.startsWith " callconv(.c) " then some "does not have the C calling convention"
-    else if params.endsWith "..." then some "is variadic"
-    else if (params.splitOn "noalias ").length > 1 then some "has a `noalias` parameter"
+  match (name.splitOn "callconv(").drop 1 with
+  | [] => some "names no calling convention"
+  | conventions =>
+    if conventions.any (!·.startsWith ".c)") then some "names a calling convention other than C's"
+    else if (name.splitOn "...").length > 1 then some "names a variadic parameter list"
+    else if (name.splitOn "noalias ").length > 1 then some "names a `noalias` parameter"
     else none
 
 /-- The functions that an indirect call can call (M20), as `(function type name, function name)`:

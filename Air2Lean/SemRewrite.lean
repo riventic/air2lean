@@ -205,8 +205,8 @@ theorem recursiveIn_map (g : Func → Func) (hname : ∀ f, (g f).name = f.name)
   simp only [recursiveIn, Array.any_map, Function.comp_def, hname]
 
 /-- **The tick policies of a rewritten program** are the original ones when the rewrite keeps
-every function's name, globals, types, C-ABI conversions and local memory, sync, shared-step, task and callee
-facts. -/
+every function's name, globals, types, C-ABI conversions and local memory, sync, shared-step, task
+and callee facts. -/
 theorem tickPolicy_map (p q : Prog) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
     (hm : q.models = p.models) (hname : ∀ f, (g f).name = f.name)
     (hglobals : ∀ f, (g f).globals = f.globals) (htypes : ∀ f, (g f).types = f.types)
