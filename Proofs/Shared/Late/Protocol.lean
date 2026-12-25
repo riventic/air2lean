@@ -274,7 +274,8 @@ def proto (kidOf : Tgt → Option (Bool × Ptr)) : Proto Tgt Gh where
   inv G m := ∃ rX, (L Lo).Inv G rX m ∧ U Lo G rX m
   init tgt g := ∃ b, kidOf tgt = some (b, Lo.st.ptr) ∧
     ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := if b then .lk else .bw })
-  fin g := g.1.ph = .gone ∧ (g.2.ph = .jnd ∨ g.2.ph = .bf ∨ g.2.ph = .fin) ∧ g.2.c = .out ∧ g.2.e = .out
+  fin g := g.1.ph = .gone ∧ (g.2.ph = .jnd ∨ g.2.ph = .bf ∨ g.2.ph = .fin) ∧ g.2.c = .out ∧
+    g.2.e = .out ∧ ∀ l, g.1.part.shared l = none
   strict := true
   joins g := g.1.ph = .out ∧ g.2.ph.after = true ∧ g.2.c = .out ∧ g.2.e = .out
 
@@ -1353,7 +1354,7 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where
 
 /-- **The protocol has the event** (the lock's laws as for `fitsL`). -/
 theorem fitsE : (L Lo).Fits ((E Lo).prim (L Lo)) (proto Lo kidOf) (U Lo) ok := { fitsL with
-  kfin _ h := h.2.2.2
+  kfin _ h := h.2.2.2.1
   kjoins g h := h.2.2.2
   sub _ _ _ hu := ⟨hu.einv, fun _ hW => hW ▸ ⟨hu.wv.anti fun _ => hu.alive_e, StructLo.Rest.split (S := Lo.st) (fun _ => Lo.wv_box) hu.rest⟩⟩
   apart _ hW := hW ▸ apV

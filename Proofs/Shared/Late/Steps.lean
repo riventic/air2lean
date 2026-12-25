@@ -784,5 +784,220 @@ theorem ewait_live (G₁ : ThreadId → Gh) (m₁ : Mem) (_ : (E Lo).ph (G₁ 2)
     (proto Lo kidOf).Live 2 G₁ m₁ :=
   live_unset hi hs
 
+/-! ## The joins -/
+
+/-- **`main`'s join of the bystander** at `jn`: it takes the bystander's part, and thread 2 is joined at
+`j2`. -/
+theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM : Res}
+    (hi : (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .jn })) m)
+    {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h : ∀ k G₁ m' r', n = k + 1 → m'.current = 0 → FHeap.Disjoint rM.heap r'.heap →
+      (proto Lo kidOf).inv (upd G₁ 0 (gO (rsum rM r') { ph := .j2 })) m' → Q ((), s) G₁ m' k) :
+    (proto Lo kidOf).WP 0 ((joinC 2 : CM Tgt σ Unit).run s) Q G m n := by
+  refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
+  obtain ⟨rX, hL, hu⟩ := hi₁
+  have hX0 : (G₁ 0).2 = { ph := .jn } := by rw [hg]; rfl
+  obtain ⟨hs4, hr2, hb2, hr3, hp3⟩ := hu.shape.run (by show (G₁ 0).2.ph.isRun = true; rw [hX0]; rfl)
+  have hr2' : m₁.threads[2]? = some { spawner := 0, joined := false } := by
+    rw [hr2]; simp only [hX0]; rfl
+  refine ⟨fun _ => ⟨by show (0 : Nat) < 2; decide, by rw [hs4]; decide, ⟨rfl, rfl, rfl, rfl⟩,
+    by simp [Thread.joinValid, Mem.isGated, hr2']⟩, fun hfin => ⟨fun _ =>
+    join_run (m := { m₁ with current := 0 }) hr2' rfl rfl, fun m' hj => ?_⟩⟩
+  have h20 : (2 : ThreadId) ≠ 0 := by decide
+  have hl := hL.join (t := 0) (u := 2) (g := gO (rsum rM ((L Lo).own G₁ m₁ 2)) { ph := .j2 })
+    h20 h20 (by rw [hg]; rfl) hfin.1 hj (by show _ = rsum (G₁ 0).1.part _; rw [hg]; rfl) rfl rfl
+    (fun r hR => by
+      have hR' : R Lo (fun u => (G₁ u).2) r := hR
+      show R Lo (fun u => (upd G₁ 0 (gO _ { ph := .j2 }) u).2) r
+      rwa [R_eq (Y := fun u => (G₁ u).2) (by rw [upd0_3]) (by rw [upd0_3])])
+    (.none fun l => .inr (hL.own_unshared
+      (by rw [show (L Lo).ph (G₁ 2) = .gone from hfin.1]; rfl) hfin.2.2.2.2 l))
+  obtain ⟨rec, hrec, -, hm'⟩ := join_eq hj
+  obtain rfl : rec = _ := Option.some.inj (hrec.symm.trans hr2')
+  have hth : m'.threads = m₁.threads.set! 2 { spawner := 0, joined := true } := by rw [hm']
+  have hts : m'.threads.size = m₁.threads.size := by rw [hth, Array.size_set!]
+  have hclk : ∀ u : ThreadId, VClock.le (m₁.clocks[u]!) (m'.clocks[u]!) = true := fun u => by
+    rw [hm']; show VClock.le _ ((m₁.clocks.set! 0 _)[u]!) = true
+    rw [Proto.getElem!_set!_ite]
+    split
+    · rename_i hu0; obtain ⟨rfl, -⟩ := hu0
+      exact VClock.le_trans (VClock.le_bump _ _) (VClock.le_merge_left _ _)
+    · exact VClock.le_refl _
+  have hbl : m'.blocks = m₁.blocks := by rw [hm']
+  have hat : m'.atomics = m₁.atomics := by rw [hm']
+  have hfp : m'.footprint = m₁.footprint := by rw [hm']
+  have hwt : m'.waiters = m₁.waiters := by rw [hm']
+  have hwk : m'.woken = m₁.woken := by rw [hm']
+  have hkey : ∀ W : Word 32 4, W.key m' = W.key m₁ := fun W => by rw [hm']; rfl
+  have hkL : (L Lo).key m' = (L Lo).key m₁ := by rw [hm']; rfl
+  obtain ⟨hwS, hhS⟩ := hu.ws.fields_size hbl hat hfp hts hclk
+  obtain ⟨hwE, hhE⟩ := hu.we.fields_size hbl hat hfp hts hclk
+  obtain ⟨hwV, hhV⟩ := hu.wv.fields_size hbl hat hfp hts hclk
+  have hcm : m'.current = 0 := by rw [hm']
+  refine h k G₁ m' ((L Lo).own G₁ m₁ 2) hk hcm ?_ ⟨rX, hl, ?_⟩
+  · obtain ⟨rL, ho, -⟩ := hL.rest
+    have := ho.disj (u := 0) (v := 2) (by rw [hs4]; decide) (by rw [hs4]; decide) (by decide)
+    rw [FLock.own_live (t := 0) (by simp [joinedB]), hg] at this
+    exact (FHeap.disjoint_union_left.mp this).1
+  generalize hgn : gO (rsum rM ((L Lo).own G₁ m₁ 2)) { ph := .j2 } = gn
+  have hn2 : gn.2 = { ph := .j2 } := by rw [← hgn]; rfl
+  have h0' : (upd G₁ 0 gn 0).2 = { ph := .j2 } := by rw [upd_self]; exact hn2
+  have hX : ∀ u : ThreadId, u ≠ 0 → upd G₁ 0 gn u = G₁ u := fun u hu => upd_ne _ _ hu
+  have h3 : upd G₁ 0 gn 3 = G₁ 3 := hX 3 (by decide)
+  have hI : (C Lo).Inv (L Lo) (upd G₁ 0 gn) m₁ :=
+    FCond.Inv.out_upd hu.cinv (by show (G₁ 0).2.c = _; rw [hX0]) (by show gn.2.c = _; rw [hn2])
+  have hJ : (E Lo).Inv (L Lo) (upd G₁ 0 gn) m₁ :=
+    FEvent.Inv.out_upd hu.einv (by show (G₁ 0).2.e = _; rw [hX0]) (by show gn.2.e = _; rw [hn2])
+      (fun h => by
+        have h : (G₁ 0).2.ph.isBy = true := h
+        rw [hX0] at h; cases h)
+  refine ⟨?_, by rw [hX 1 (by decide)]; exact hu.g1, hu.rest.congr fun l _ => by rw [hm']; rfl,
+    hu.blk.of_blocks hbl, hwS, hwE, hwV,
+    hI.stay hhS hhE (hkey _) hkL (by rw [hwt])
+      (fun _ hw _ => by rwa [hwt] at hw) (fun _ _ h => by rwa [hwk]) (Nat.le_of_eq hts.symm) hclk,
+    hJ.frame (t := 0) (fun _ _ => rfl) rfl rfl hhV hwt hclk (Nat.le_of_eq hts.symm) id id
+      (hu.einv.fresh.of_eq hat (Nat.le_of_eq (by rw [hm']))) (hkey _) hkL,
+    by rw [h3]; exact hu.places, by rw [h3, hhE]; exact hu.ep1, by rw [hhE]; exact hu.ep2,
+    fun h => (FCond.Sated.congr (C := C Lo) hhS).mpr (hu.epS (by rw [← hhE]; exact h)),
+    fun q n h hq => ?_, fun h => (by rw [h0'] at h; cases h), by rw [h3]; exact hu.hold,
+    fun j hj => ?_, fun h => (by rw [h0'] at h; cases h), fun n h => ?_,
+    fun h => (by rw [h0'] at h; cases h), fun _ => ?_, fun w hw => ?_, fun u hu' => ?_⟩
+  · obtain ⟨h00, h01, hj1, -⟩ := hu.shape
+    have hget : ∀ i, i ≠ 2 → m'.threads[i]? = m₁.threads[i]? := fun i hi => by
+      rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_ne (Ne.symm hi)]
+    obtain ⟨-, -, -, ⟨h, -⟩ | ⟨h, -⟩ | ⟨-, -, -, -, -, -, hn⟩⟩ := hu.shape
+    · rw [hs4] at h; cases h
+    · rw [hs4] at h; cases h
+    refine ⟨(hget 0 (by decide)).trans h00, (hget 1 (by decide)).trans h01,
+      by dsimp only; rw [hX 1 (by decide)]; exact hj1, .inr (.inr ⟨hts.trans hs4, by
+        dsimp only; rw [h0']; rfl, ?_, by dsimp only; rw [hX 2 (by decide)]; exact hb2,
+        (hget 3 (by decide)).trans hr3, by dsimp only; rw [h3]; exact hp3, fun u hu4 => ?_⟩)⟩
+    · have hd : decide ((upd G₁ 0 gn 0).2.ph = .j2) = true := decide_eq_true (by rw [h0'])
+      dsimp only
+      rw [hd, hth, Array.set!_eq_setIfInBounds,
+        Array.getElem?_setIfInBounds_self_of_lt (by rw [hs4]; decide)]
+    · dsimp only; rw [hX u (by unfold ThreadId at *; omega)]; exact hn u hu4
+  · rw [h3] at hq; rw [hhE]
+    exact ⟨(hu.incE q n h hq).1, (FCond.Sated.congr (C := C Lo) hhS).mpr (hu.incE q n h hq).2⟩
+  · have hS : (C Lo).S.hist m' = (C Lo).S.hist m₁ := hhS
+    rw [FCond.RegW.congr hS] at hj; rw [hS, h3]
+    rcases hu.reg j hj with h' | ⟨hlk, ⟨h', -⟩ | hb⟩
+    · exact .inl (VClock.le_trans h' (hclk 3))
+    · rw [hg] at h'; cases h'
+    · exact .inr ⟨hlk, .inr (LockWord.before_atomics hat hb)⟩
+  · rw [h3] at h ⊢
+    exact ⟨(hu.snap n h).1, fun j hj => (hu.snap n h).2 j ((FCond.RegW.congr hhS).mp hj)⟩
+  · exact (E Lo).IsSet_of_hist_eq hhV (hu.est (by rw [hX0]; rfl))
+  · rw [hwt] at hw; rw [hkey, hkey, hkL]; exact hu.q w hw
+  · by_cases e : u = 0
+    · subst e; rw [h0'] at hu'; exact absurd rfl hu'
+    · rw [hX u e] at hu' ⊢; exact hu.xc u hu'
+
+/-- **`main` at its end**: its blocks `bs` are live on the stack, no access races with a block's end, and
+every thread is joined. -/
+structure Done (bs : List BlockId) (m : Mem) : Prop where
+  live : ∀ b ∈ bs, ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧ blk.kind = .stack
+  races : ∀ b k, m.freeRaces b k = false
+  joined : joinedAll 0 m
+
+/-- `main` may free a block of its own. -/
+theorem Done.freeable {b : BlockId} {bs : List BlockId} {m : Mem} (h : Done (b :: bs) m) :
+    m.Freeable b :=
+  let ⟨_, h1, h2, h3⟩ := h.live b (List.mem_cons_self ..)
+  Mem.Freeable.intro h1 h2 (by rw [h3]; nofun) (h.races _ _)
+
+/-- After a free `main` has the other blocks. -/
+theorem Done.free {b : BlockId} {bs : List BlockId} {m m' : Mem} {x : Unit}
+    (hr : ((Zig.free ⟨some b, 0⟩).run m).run = some (.ok (x, m'))) (h : Done (b :: bs) m)
+    (hb : b ∉ bs) : Done bs m' := by
+  obtain ⟨b', blk', hb', -, rfl⟩ := free_ok hr
+  cases hb'
+  refine ⟨fun c hc => ?_, h.races, h.joined⟩
+  obtain ⟨blk, h1, h2, h3⟩ := h.live c (List.mem_cons_of_mem _ hc)
+  exact ⟨blk, by
+    simp only [Array.set!_eq_setIfInBounds]
+    rw [Array.getElem?_setIfInBounds_ne (fun e => hb (by rw [e]; exact hc))]; exact h1, h2, h3⟩
+
+/-- **`main`'s join of the producer** at `j2`: `main` is at its end, with the `Box` and a block `b` of
+its part. -/
+theorem wp_join3 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM : Res}
+    {b : BlockId} {Sz : Nat} (hb : (bext b Sz .stack ⋆ fun _ => True) rM)
+    (hi : (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .j2 })) m)
+    {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h : ∀ k G₁ m', n = k + 1 → Done [Lo.b, b] m' → Q ((), s) G₁ m' k) :
+    (proto Lo kidOf).WP 0 ((joinC 3 : CM Tgt σ Unit).run s) Q G m n := by
+  refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
+  obtain ⟨rX, hL, hu⟩ := hi₁
+  have hX0 : (G₁ 0).2 = { ph := .j2 } := by rw [hg]; rfl
+  obtain ⟨hs4, hr2, -, hr3, -⟩ := hu.shape.run (by show (G₁ 0).2.ph.isRun = true; rw [hX0]; rfl)
+  have hr2' : m₁.threads[2]? = some { spawner := 0, joined := true } := by
+    rw [hr2]; simp only [hX0]; rfl
+  refine ⟨fun _ => ⟨by show (0 : Nat) < 3; decide, by rw [hs4]; decide, ⟨rfl, rfl, rfl, rfl⟩,
+    by simp [Thread.joinValid, Mem.isGated, hr3]⟩, fun _ => ⟨fun _ =>
+    join_run (m := { m₁ with current := 0 }) hr3 rfl rfl, fun m' hj => ?_⟩⟩
+  obtain ⟨rec, hrec, -, hm'⟩ := join_eq hj
+  obtain rfl : rec = _ := Option.some.inj (hrec.symm.trans hr3)
+  have hcur : m'.current = 0 := by rw [hm']
+  have hbl : m'.blocks = m₁.blocks := by rw [hm']
+  have hth : m'.threads = m₁.threads.set! 3 { spawner := 0, joined := true } := by rw [hm']
+  have hsz : m'.threads.size = 4 := by rw [hth, Array.size_set!, hs4]
+  have hall : ∀ i (_ : i < m'.threads.size),
+      m'.threads[i]? = some { spawner := 0, joined := true } := fun i hi => by
+    rw [hsz] at hi
+    rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
+    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl
+    · rw [ite_eq_right (by decide)]; exact hu.shape.1
+    · rw [ite_eq_right (by decide)]; exact hu.shape.2.1
+    · rw [ite_eq_right (by decide)]; exact hr2'
+    · rw [ite_eq_left rfl, ite_eq_left (by rw [hs4]; decide)]
+  obtain ⟨rL, ho, -⟩ := hL.rest
+  have hown : (bext b Sz .stack ⋆ fun _ => True) ((L Lo).own G₁ m₁ 0) := by
+    rw [FLock.own_live (by simp [joinedB]), hg]
+    show (bext b Sz .stack ⋆ fun _ => True) (rsum rM rnil)
+    rw [rsum_rnil]; exact hb
+  obtain ⟨blk, h1, h2, -, h4⟩ := ho.blkOf (by rw [hs4]; decide) hown
+  refine h k G₁ m' hk ⟨fun c hc => ?_, fun b k' => freeRaces_of_joined ?_
+    fun u hu' => .inr ⟨_, hall u hu', hcur.symm, rfl, rfl⟩, fun r hr _ => ?_⟩
+  · rw [hbl]
+    rcases List.mem_cons.mp hc with rfl | hc
+    · obtain ⟨blk, h1, h2, -, h4⟩ := hu.blk; exact ⟨blk, h1, h2, h4⟩
+    · obtain rfl := List.mem_singleton.mp hc; exact ⟨blk, h1, h2, h4⟩
+  · rw [hm']; show (m₁.clocks.set! 0 _).size = (m₁.threads.set! 3 _).size
+    rw [Array.size_set!, Array.size_set!, hL.w.csize]
+  · obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
+    rw [Option.some.inj ((Array.getElem?_eq_getElem hi').symm.trans (hall i hi'))]
+
+/-! ## The threads' ends -/
+
+/-- `main` spawned every thread. -/
+theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 := by
+  intro r hr
+  obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hr
+  have key : ∀ {q : ThreadRec}, m.threads[i]? = some q → q.spawner = 0 → m.threads[i].spawner = 0 :=
+    fun h1 h2 => by rw [Option.some.inj ((Array.getElem?_eq_getElem hi).symm.trans h1)]; exact h2
+  obtain ⟨h0, h1, -, ⟨hs, -⟩ | ⟨hs, -, h2, -⟩ | ⟨hs, -, h2, -, h3, -⟩⟩ := h
+  · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
+    · exact key h0 rfl
+    · exact key h1 rfl
+  · rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl
+    · exact key h0 rfl
+    · exact key h1 rfl
+    · exact key h2 rfl
+  · rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl
+    · exact key h0 rfl
+    · exact key h1 rfl
+    · exact key h2 rfl
+    · exact key h3 rfl
+
+/-- **A child's end** (`QKid`): it is `gone` at its last place, with a plain part, and spawned no
+thread. -/
+theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {u : ThreadId} (hu : 0 < u) {rp : Res} {p : Ph}
+    (hp : p = .bf ∨ p = .fin) (hr : plain rp)
+    (hi : (proto Lo kidOf).inv (upd G u (⟨.gone, rp, rnil⟩, { ph := p })) m) :
+    (proto Lo kidOf).QKid u () G m d := by
+  refine ⟨_, hi, ⟨rfl, .inr hp, rfl, rfl, FAssn.Unshared.plain _ hr⟩, fun _ => ?_⟩
+  obtain ⟨rX, -, hU⟩ := hi
+  exact joinedAll_of_main (spawners hU.shape) hu
+
 end Late
 end Zig
