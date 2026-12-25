@@ -1,4 +1,4 @@
-//! std's `Io.Threaded` behind the futex slots of `std.Io` (check.sh), and two closed programs over it.
+//! std's `Io.Threaded` behind the futex slots of `std.Io` (check.sh), and three closed programs over it.
 //! The slots: the implementations that its vtable holds in `futexWaitUncancelable`, `futexWait` and
 //! `futexWake`, reached through std's own wrappers.
 const std = @import("std");
@@ -98,10 +98,45 @@ pub fn threadedTwice() !u32 {
     return twice(threadedOf(&storage).io());
 }
 
+/// `next`, whose first wait can also time out.
+fn nextTimed(b: *Box, io: Io, timeout: Io.Timeout) u32 {
+    b.ev.waitTimeout(io, timeout) catch b.ev.waitUncancelable(io);
+    std.debug.assert(b.ev.isSet());
+    b.m.lockUncancelable(io);
+    defer b.m.unlock(io);
+    return b.v;
+}
+
+/// `twiceTimed` of `tests/roadmap/event-reuse`: `twice` with waits that have a timeout.
+pub fn twiceTimed(io: Io, timeout: Io.Timeout) !u32 {
+    var b: Box = .{};
+    const t = try std.Thread.spawn(.{}, add, .{ &b, io });
+    const x = nextTimed(&b, io, timeout);
+    b.ev.reset();
+    std.debug.assert(!b.ev.isSet());
+    const u = std.Thread.spawn(.{}, add, .{ &b, io }) catch |e| {
+        t.join();
+        return e;
+    };
+    const y = nextTimed(&b, io, timeout);
+    t.join();
+    u.join();
+    return 10 * x + y;
+}
+
+/// A millisecond of the clock that does not go back.
+const millisecond: Io.Timeout = .{ .duration = .{ .raw = .fromMilliseconds(1), .clock = .awake } };
+
+/// The same program on std's own `Io.Threaded`, its futex and its clock.
+pub fn threadedTwiceTimed() !u32 {
+    return twiceTimed(threadedOf(&storage).io(), millisecond);
+}
+
 comptime {
     _ = &wait;
     _ = &waitCancelable;
     _ = &wake;
     _ = &threadedCounter;
     _ = &threadedTwice;
+    _ = &threadedTwiceTimed;
 }
