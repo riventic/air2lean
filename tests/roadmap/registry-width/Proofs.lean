@@ -32,19 +32,17 @@ variable {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Array Byte}
 -- A slice of generated code is a `Slice32` or a `Slice`: its pointer and length are the fields.
 attribute [local fsym_norm, local fsym_arith] SliceAt.ptr SliceAt.len
 
--- Where nothing is left to clear, the bytes are the old ones.
-attribute [local fsym_arith] Array.extract_eq_self_of_le Array.append_empty
-
-@[local fsym_arith] theorem replicate_sub_of_le {α : Type} {x : α} {m n : Nat} (h : m ≤ n) :
-    Array.replicate (m - n) x = #[] := by
-  rw [Nat.sub_eq_zero_of_le h, Array.replicate_zero]
-
 /-- `clearTail` keeps the first `keep` bytes, clears the others and returns how many it cleared. -/
 theorem clearTail_spec (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
     FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
       (fun r => ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆
         up (regionIn buf A S K 1 (bs.extract 0 keep.toNat ++
           memsetBytes (len.toNat - keep.toNat) (some 0#8)))) := by
+  -- Where nothing is left to clear, the bytes are the old ones.
+  have none_left (h : len.toNat ≤ keep.toNat) : bs = bs.extract 0 keep.toNat ++
+      memsetBytes (len.toNat - keep.toNat) (some 0#8) := by
+    rw [Array.extract_eq_self_of_le (hlen ▸ h), Nat.sub_eq_zero_of_le h, memsetBytes_byte,
+      Array.replicate_zero, Array.append_empty]
   fsym
 
 /-- `clearAll` clears the whole buffer. -/
@@ -52,33 +50,5 @@ theorem clearAll_spec (buf : Ptr) (len : BitVec _) (hlen : len.toNat = bs.size) 
     FTotalTriple (up (regionIn buf A S K 1 bs)) (clearAll buf len)
       (fun _ => up (regionIn buf A S K 1 (memsetBytes len.toNat (some 0#8)))) := by
   fsym
-
-theorem tail_none {bs : Array Byte} {m n : Nat} {v : BitVec 8} (hm : m = bs.size) (h : m ≤ n) :
-    bs.extract 0 n ++ memsetBytes (m - n) (some v) = bs := by
-  subst hm
-  rw [Array.extract_eq_self_of_le h, Nat.sub_eq_zero_of_le h]
-  simp [memsetBytes]
-theorem t6 (buf : Ptr) (n k : Nat) (h : n = bs.size) (h1 : n ≤ k) :
-    FTotalTriple (up (regionIn buf A S K 1 bs)) (pure 0#32)
-      (fun _ => up (regionIn buf A S K 1 (bs.extract 0 k))) := by
-  fsym
-
-theorem t7 (buf : Ptr) (len keep : BitVec 32) (h1 : ge false keep len = true) :
-    FTotalTriple (up (regionIn buf A S K 1 bs)) (pure 0#32)
-      (fun r => ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆ up (regionIn buf A S K 1 bs)) := by
-  fsym
-
-attribute [local fsym_arith] tail_none
-set_option trace.fsym true in
-theorem t4 (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
-    FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
-      (fun r => FAssn.ex fun bs' : Array Byte => ⟪r.toNat = len.toNat - keep.toNat⟫ ⋆ up (regionIn buf A S K 1 bs')) := by
-  fsym
-
-theorem t5 (buf : Ptr) (len keep : BitVec _) (hlen : len.toNat = bs.size) :
-    FTotalTriple (up (regionIn buf A S K 1 bs)) (clearTail buf len keep)
-      (fun r => FAssn.ex fun bs' : Array Byte => ⟪bs' = bs.extract 0 keep.toNat ++
-          memsetBytes (len.toNat - keep.toNat) (some 0#8)⟫ ⋆ up (regionIn buf A S K 1 bs')) := by
-  fsym [tail_none]
 
 end RegistryWidth.Proofs
