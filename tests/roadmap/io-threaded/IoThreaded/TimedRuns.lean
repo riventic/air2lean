@@ -1,6 +1,5 @@
 import IoThreaded.TwiceTimed
-import ZigLean.Conc.RunResult
-import ZigLean.Mem.GlobalScan
+import IoThreaded.TimedBase
 
 /-!
 # Runs of `Io.Event.waitTimeout` over `Io.Threaded`
@@ -25,20 +24,9 @@ One text for every version and OS. The schedules depend on the version (`TimedEv
 
 namespace IoThreaded.TimedRuns
 
-open Zig Zig.Conc IoThreaded.Slots IoThreaded.Clock
+open Zig Zig.Conc IoThreaded.Slots IoThreaded.Clock IoThreaded.TimedBase
 
-/-- The OS whose clocks read `f i` at the `i`-th read of the run. -/
-@[reducible] def osAt (f : Nat → Nat) : Os.HasEnv := ⟨{ Os.Env.example with clock := fun _ => f }⟩
-
-/-- Clocks that go on by a millisecond at each of the first ten reads. -/
-@[reducible] def ticking : Os.HasEnv := osAt fun i => min i 10 * 1000000
-
-/-- OSK-01 allows these clocks: they do not go back, and every reading fits a `timespec`. -/
-theorem ticking_osk : ticking.env.ClockMono ∧ ticking.env.ClockLt :=
-  ⟨fun _ _ i j _ => by show min i 10 * 1000000 ≤ min j 10 * 1000000; omega,
-    fun _ i => by show min i 10 * 1000000 < _; unfold Os.timespecLimit; omega⟩
-
-/-- **The closed program's hypotheses hold together**: over these clocks, with threads that start, no run
+/-- **The closed program's hypotheses hold together**: over the clocks `ticking`, with threads that start, no run
 gives an error other than a stack overflow. The `#guard` is such a run, to its end: the program gives 36, and
 both its waits time out. -/
 theorem closed_safe {fuel : Nat} {o : Nat → Nat} {e : Error} (he : e ≠ .stackOverflow) :
@@ -50,24 +38,6 @@ theorem closed_safe {fuel : Nat} {o : Nat → Nat} {e : Error} (he : e ≠ .stac
 #guard letI := ticking
   Witness.okVal (Sched.run ⟨.any, .available⟩ dispatch 1000 (fun _ => 0) iothreaded_threadedTwiceTimed
     (mem0 .fresh)) = some 36
-
-/-- The program's `storage` of its `Io.Threaded`: the one `var` besides `Thread.current`. -/
-def storage : Ptr := ⟨some (globals0.findIdx fun g => g.2.2 == .global && 8 < g.1.size), 0⟩
-
-/-- A `Box` in a global of its own, at its start values, which are zeros. Its event is at 4. The global has
-room for a `Parcel` too (`HandoffTimedRuns.lean`), whose condition is at 4. -/
-def box (off : Int := 0) : Ptr := ⟨some globals0.length, off⟩
-
-/-- The program's globals and the one of `box`. -/
-def boxGlobals : List (Array Byte × Nat × BlockKind) :=
-  globals0 ++ [(Array.replicate 24 (.int 0), 4, .global)]
-
-def boxMem : Mem := (Mem.ofGlobals .fresh boxGlobals).mainTls #[0]
-
-/-- A run of `main` from `m` whose schedule's first choices are `l` (then option 0). -/
-def run [Os.HasEnv] {α : Type} (main : ConcM Tgt α) (l : List Nat) (m : Mem) :
-    Result (α × Mem) :=
-  Sched.run ⟨.any, .available⟩ dispatch 1000 (fun n => l.getD n 0) main m
 
 /-- What the wait with the timeout `to` returned, with a task that sets the event, and whether the event is
 set right after it. -/
@@ -81,27 +51,12 @@ def mainWait [Os.HasEnv] (to : Io_Timeout) : ConcM Tgt (Except ErrName Unit × B
     let _ ← ConcM.sync (Tgt := Tgt) (.join a)
     pure (r, s)
 
-/-- The value of a run, and the writes of the word at 4 of `box`: the event's are 0 `unset`, 1 `waiting`,
-2 `is_set`. -/
-def outcome {α : Type} (r : Result (α × Mem)) : Option (α × List (Array Byte)) :=
-  match r.run with
-  | some (.ok (v, m)) => some (v,
-      match m.atomics.find? fun l => l.block == globals0.length && l.off == 4 with
-      | some l => l.msgs.toList.map (·.bytes)
-      | none => [])
-  | _ => none
-
 /-- The bytes that the event's writes have. -/
 def writes (l : List Io_Event) : List (Array Byte) := l.map Enc.encode
-
-/-- `d` nanoseconds of the clock `awake`. -/
-def after (d : BitVec 96) : Io_Timeout := .duration ⟨⟨d⟩, .awake⟩
 
 /-! The kernel evaluates each run from an equal term: the start memory comes from one scan of the globals,
 and one repeat of each loop that a run enters is unfolded, since the kernel does not unfold `Zig.loop`.
 These are the wait's (0.17.1) and the wake's (macOS). -/
-
-def scanned : { m // boxMem = m } := ⟨_, congrArg (·.mainTls #[0]) (Mem.ofGlobals_scan .fresh boxGlobals)⟩
 
 def waitOnce [Os.HasEnv] (to : Io_Timeout) : { x // mainWait to = x } := by
   refine ⟨?x, ?h⟩

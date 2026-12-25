@@ -1,5 +1,5 @@
 import IoThreaded.HandoffTimed
-import IoThreaded.TimedRuns
+import IoThreaded.TimedBase
 
 /-!
 # Runs of `Io.Condition.waitTimeout` over `Io.Threaded`: Zig 0.17.1
@@ -21,7 +21,7 @@ One text for both OSes. `timed_mutations.py` changes the translated code, and a 
 
 namespace IoThreaded.HandoffTimedRuns
 
-open Zig Zig.Conc IoThreaded.Slots IoThreaded.TimedRuns
+open Zig Zig.Conc IoThreaded.Slots IoThreaded.TimedBase
 
 /-- **The closed program's hypotheses hold together**: over the clocks `ticking`, with threads that start,
 no run gives an error other than a stack overflow. The `#guard` is such a run, to its end: the program gives

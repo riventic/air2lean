@@ -25,6 +25,7 @@ The contract of these slots is `IoFutexImpl`
 | `Clock.lean` | the slot `now` is a clock slot at the clocks of OSK-01, and `futexWait` with a timeout is the contract's wait (`TimedWord`) |
 | `Event0_16.lean`, `Event0_17.lean` | the version's `Io.Event.waitTimeout` over these slots is an `EventTimedImpl` |
 | `TwiceTimed.lean` | `threadedTwiceTimed` gives 36 under every schedule, and no schedule gives an error other than a stack overflow |
+| `TimedBase.lean` | the clocks, the start memory and the outcome that the runs with a timeout share |
 | `TimedRuns.lean` | runs of the wait: a timeout, a set just after it, a wake; the closed client's hypotheses hold together |
 | `CondTimed.lean` (0.17.1) | `Io.Condition.waitTimeout` over these slots is a `CondTimedImpl` |
 | `HandoffTimed.lean` (0.17.1) | `threadedHandoffTimed` gives 7 under every schedule, and no schedule gives an error other than a stack overflow |

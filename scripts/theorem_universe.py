@@ -89,6 +89,7 @@ GATES = {
     "tests/roadmap/io-threaded/IoThreaded/Macos.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/Sched.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/Syscall.lean": "tests/roadmap/io-threaded/check.sh",
+    "tests/roadmap/io-threaded/IoThreaded/TimedBase.lean": "tests/roadmap/io-threaded/check-timed.sh",
     "tests/roadmap/io-threaded/IoThreaded/TimedRuns.lean": "tests/roadmap/io-threaded/check-timed.sh",
     "tests/roadmap/io-threaded/IoThreaded/Twice.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/TwiceTimed.lean": "tests/roadmap/io-threaded/check-timed.sh",

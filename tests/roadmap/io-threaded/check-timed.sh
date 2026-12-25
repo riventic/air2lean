@@ -36,16 +36,16 @@ for target in linux:Linux macos:Macos; do
   cp "$here/IoThreaded/${target##*:}.lean" "$root/IoThreaded/Futex.lean"
   cp "$here/IoThreaded/$event.lean" "$root/IoThreaded/TimedEvent.lean"
   cp "$here/IoThreaded/Cond${version//./_}.lean" "$root/IoThreaded/Cond.lean"
-  for module in Syscall Client Twice Clock TwiceTimed TimedRuns Handoff ${cond[@]+"${cond[@]}"}; do
+  for module in Syscall Client Twice Clock TwiceTimed TimedBase Handoff ${cond[@]+"${cond[@]}"}; do
     cp "$here/IoThreaded/$module.lean" "$root/IoThreaded/$module.lean"
   done
-  modules=(Slots Syscall Futex Client Twice Clock TimedEvent TwiceTimed)
-  if [ "${#cond[@]}" -gt 0 ]; then modules+=(TimedRuns Cond Handoff CondTimed HandoffTimed); fi
+  modules=(Slots Syscall Futex Client Twice Clock TimedEvent TwiceTimed TimedBase)
+  if [ "${#cond[@]}" -gt 0 ]; then modules+=(Cond Handoff CondTimed HandoffTimed); fi
   for module in "${modules[@]}"; do
     "${lean_cmd[@]}" -R "$root" -o "$root/IoThreaded/$module.olean" "$root/IoThreaded/$module.lean" \
       > "$work/$module.txt" 2>&1 || { cat "$work/$module.txt" >&2; exit 1; }
   done
-  for module in Clock "$event" TwiceTimed TimedRuns ${cond[@]+"${cond[@]}"}; do
+  for module in Clock "$event" TwiceTimed TimedBase TimedRuns ${cond[@]+"${cond[@]}"}; do
     # The audit elaborates the file over this translation: axioms, sorry, kernel replay.
     python3 -B scripts/theorem_universe.py gate "$here/IoThreaded/$module.lean" \
       --root "$here/IoThreaded" --lean-path "$root" \
