@@ -40,10 +40,12 @@ SHAPES = {
     'select_min': 2, 'select_max': 2, 'select_ne': 2, 'select_pos': 1, 'select_zero': 1,
 }
 
-# Operands that refute a statement about the flags: a result outside the envelope of the strict quotient
-# (E4; one of the first 1000 does), and a remainder by 8 that is 8 (E7; the dividend is 51).
-WITNESS = {'strict_div.f64': '400658c3bf6fadf2 c002313c7baab09d bfdd3dbce1dc16f2',
-           'rem_two.f64': '4049800000000000', 'mod_two.f64': '4049800000000000'}
+# Operands with a purpose. They refute a statement about the flags: a result outside the envelope of the strict
+# quotient (E4; one of the first 1000 does), and a remainder by 8 that is 8 (E7; the dividend is 51 / 3 - 1).
+# The dividend 3 / 3 - 1 is a zero, which the compare of `@mod` ties with.
+WITNESS = {'strict_div.f64': ['400658c3bf6fadf2 c002313c7baab09d bfdd3dbce1dc16f2'],
+           'rem_two.f64': ['4049800000000000', '4008000000000000'],
+           'mod_two.f64': ['4049800000000000', '4008000000000000']}
 
 
 def encode(fmt: str, negative: bool, exponent: int, fraction: int) -> int:
@@ -90,8 +92,8 @@ def vector(rng: random.Random, shape: str, fmt: str, index: int) -> list[int]:
 def generate(count: int) -> dict[str, list[str]]:
     operands = {f'{shape}.{fmt}': [' '.join(f'{w:x}' for w in vector(rng, shape, fmt, i)) for i in range(count)]
                 for shape in SHAPES for fmt in FORMATS for rng in [random.Random(f'{shape}.{fmt}')]}
-    for name, witness in WITNESS.items():
-        operands[name].append(witness)
+    for name, witnesses in WITNESS.items():
+        operands[name] += witnesses
     return operands
 
 

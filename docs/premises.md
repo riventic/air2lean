@@ -787,8 +787,11 @@ declaration that takes hypotheses from section variables is refused.
 - Kind: environment.
 - Statement: The selected operations follow the ported compiler_rt functions. Where LLVM can compute
   the operation another way (exactly by folding, or by another helper), the model has a value only
-  where every route gives the same one, and `.unspecified` elsewhere (`Zig.Float.agree`).
-- Derived from: `ZigLean.Float.CompilerRt`, `ZigLean.Float.Routes`; tokens `Rt016`, `mulRt`, `RtChk`, `…Xf3`, `fmaRtFused`, `mulRoutes`, `divRoutes`, `divExactRoutes`, `remRoutes`, `modRoutes`, `modAddOnceRoutes`, `convRoutes`; header `float_semantics: compiler-rt`.
+  where every route gives the same one, and `.unspecified` elsewhere (`Zig.Float.agree`). In `ieee`
+  mode the same holds for the operations that a build computes in a wider format: `@mulAdd` on `f80`
+  (through `f128`) and on `f16` (through `f32` or `f64`), and `@sqrt` on `f128`, and on soft-float
+  `f80`, before 0.16.0 (through `f64`).
+- Derived from: `ZigLean.Float.CompilerRt`, `ZigLean.Float.Routes`; tokens `Rt016`, `mulRt`, `RtChk`, `…Xf3`, `fmaRtFused`, `mulRoutes`, `divRoutes`, `divExactRoutes`, `remRoutes`, `modRoutes`, `modAddOnceRoutes`, `convRoutes`, `Float.agree` (in either mode); header `float_semantics: compiler-rt`.
 - Sources: [floats.md](floats.md#--float-semantics-ieee--compiler-rt), [routes](floats.md#routes).
 
 <a id="mth-04"></a>

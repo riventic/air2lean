@@ -528,7 +528,7 @@
     {"premise": "ENV-02", "scope": "closure", "pattern": "(?:^|\\.)(?:[A-Za-z]*[oO]ps\\.clock|Req\\.clock|ClockLe|clockMonotone|withOsClock)$"},
     {"premise": "MTH-02", "scope": "closure", "pattern": "(?:^|\\.)libm(?:\\.|$)"},
     {"premise": "MTH-08", "scope": "closure", "pattern": "(?:^|\\.)PlatformLibm(?:\\.|$)"},
-    {"premise": "MTH-03", "scope": "closure", "pattern": "Rt016|(?:^|\\.)mulRt$|RtChk|Xf3$|fmaRtFused|(?:mul|div|divExact|rem|mod|modAddOnce|conv)Routes$"},
+    {"premise": "MTH-03", "scope": "closure", "pattern": "Rt016|(?:^|\\.)mulRt$|RtChk|Xf3$|fmaRtFused|(?:mul|div|divExact|rem|mod|modAddOnce|conv)Routes$|(?:^|\\.)Float\\.agree$"},
     {"premise": "MTH-04", "scope": "closure", "pattern": "softF80Chk|Xf3$|fmaFused|fmaRtFused|sqrtF80ViaF64"},
     {"premise": "TRU-07", "scope": "closure", "pattern": "(?:^|\\.)boolEncLoose(?:_|$)"},
     {"premise": "ASM-01", "scope": "closure", "pattern": "(?:^|\\.)airAsm(?:Fx)?_[0-9]+$"},
