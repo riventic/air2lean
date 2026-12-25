@@ -3045,6 +3045,16 @@
    "request": "**`omegaFactsOn` (Auto.lean) runs `mkAppM` on a split term that names an unknown which the current metavariable context does not declare**: `PANIC at Lean.MetavarContext.getDecl … unknown metavariable`, reached by `tryUpd` → `closePre` → `closeEntail'` → `arithGoals` → `omegaFactsOn` → `mkAppM`. Seen only in a walk that fails: the panic returns a default, the walk goes on and reports its open goals, and the kernel checks every proof, so it is no soundness defect; but the message hides the real one, and a proof that needs the fact would be lost. Reproducer: the mutant `arena-retain-node-dropped` of tests/roadmap/alloc-arena/mutant.sh with `--messages FILE` (six such messages in `ArenaSpec.Loop66`; the same six without the change of #item-read-ranks-after-free-atom). Not known: which step keeps the unknown (`proveClosed`, the proof cache, tests for it with `mctx.decls.contains`).",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "joined-return-test",
+   "title": "A joined path's fact on a returned error union's tag is not read",
+   "status": "closed",
+   "requester": "batch 31 (claude/fsym-join-state with the loops of tests/roadmap/loop-tactics/offer)",
+   "progress": "DONE (coord/batch-1225i). `boolTest?` reads a test with its literal on the left and turns it around; `onlyCase` takes the one constructor that passes a test `(match r with …) = b`, with all facts about `r`; a fact whose `match` names a substituted local inside a constructor, or that tests a substituted Boolean, is split again. A return tries its facts and views before it splits on a `match`'s local (`deferMatch`). Regressions: `tag_of_path`, `tag_of_path_error` and `no_tag` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean.",
+   "request": "After a join of paths the result of a call that returns an error union is a variable. The branch on `!match r with | .error _ => true | .ok _ => false` splits on that variable, and its path leaves the facts `true = !match w with …` and `match Exit.ret w with | .ret (.error e) => … | .br4 => … | _ => False`, with `w` not split: `spendAll_spec` and `spendAllVec_spec` of tests/roadmap/loop-tactics/offer/Proof.lean stop at `SpentAll l l' bytes true`. Without the join the branch splits on `w` itself.",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [
