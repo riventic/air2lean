@@ -1,6 +1,19 @@
 import AllocBudget.Impl
 import ZigLean.Sep.Fsym.AutoAll
 
+/-!
+# `Budget` against the allocator contract, over every child
+
+The child is a variable: `CI : ChildAlloc` with `CAllocSpec` for the calls through its vtable.
+
+* **The policy.** `alloc_at`, `resize_at`, `remap_at` and `free_at` start from an exact count `c` of the bytes
+  that are out. A success moves the count by the lengths, a refusal (by the limit or by the child) leaves it at
+  `c`, and the invariant bounds every count by the limit.
+* **The contract.** `cAllocSpec` forgets the count (`CTriple.tally_any`); `cAllocSpec_dispatch` is the contract of
+  the calls through `Budget`'s own vtable, and `fallocSpec` its one-thread reading.
+* **Creation.** `cAllocSpec.creation`: `init` and `allocator` make the state with the count at zero.
+-/
+
 namespace AllocBudget
 
 open Zig Zig.FAssn Gen

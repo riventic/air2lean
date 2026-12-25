@@ -6,6 +6,15 @@ import ZigLean.Sep.Std.ThreadDeadline
 
 /-!
 # The program from its start: the client over a `Budget` over a `FixedBufferAllocator`
+
+`budget_client v limit` makes the `FixedBufferAllocator` over the program's buffer, a `Budget` over it, runs the
+client and tests that the budget is whole again.
+
+* `client_whole`: the client over a `Budget` over any child ends with the count at zero, because it gives the whole
+  fee back (`tallyInv_whole`). So the program never returns `2000`.
+* `budget_client_spec`: the program over the memory of its buffer and its two vtables.
+* `start`: the start memory `mem0` holds exactly that.
+* `client_start`: both together. No allocator is a hypothesis.
 -/
 
 namespace AllocBudget.Start
@@ -59,6 +68,8 @@ theorem client_whole [Ext] (CI : ChildAlloc)
       (EUpd.of_imp fun _ x => sep_lift.mpr ⟨hr, of_eq (by simp only [V]; ac_rfl) x⟩))))
 
 set_option maxHeartbeats 4000000 in
+/-- **The program** over the memory of its buffer and its two vtables: the sum or `1000`, never `2000`. The stack
+structs and the two counts are given up at the end (`Junk`). -/
 theorem budget_client_spec [Ext] (v : BitVec 8) (L : BitVec 64) (A : Nat) (q : Frac) (bs : Array Byte)
     (hs : bs.size = 32) (hA : A + 32 ≤ 2 ^ 63) :
     CTriple ((up (regionIn bufp A 32 .global 1 bs) ⋆ (bshare 4 q 32 ⋆ bclaim 4 0 32 none)) ⋆

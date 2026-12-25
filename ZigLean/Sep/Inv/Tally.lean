@@ -29,7 +29,9 @@ The updates are registered (`@[fsym_upd]`), so a walk of a wrapper's entries nam
 
 `tallyInv hdr limit CI γ` is the allocator invariant of the family: the wrapper's own memory `hdr u` when
 its word holds `u`, a count of at most `limit`, and the child's state. The wrapper's fee is the child's next
-to a part of the count's, so that a client which holds the whole fee again knows that the word is zero.
+to a part of the count's, so that a client which holds the whole fee again knows that the word is zero
+(`tallyInv_whole`). `tallyInvAt … P` is the same state with a count that `P` says. An entry is proved at each
+exact count (`(· = c)`), which states the policy, and `CTriple.tally_any` gives its contract over `tallyInv`.
 
 Proof-only: not reachable from `ZigLean.lean`.
 -/

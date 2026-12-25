@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 270 rows, 45 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 271 rows, 46 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -69,6 +69,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields | P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437) | - | With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`. |
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
+| [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out | lane m01-custom-alloc (M01, 2026-12-25) | `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` | Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`. |
 
 ## Closed rows
 
@@ -3123,3 +3124,16 @@ Request: A return whose postcondition has existential lists that a constructor f
 Workaround sites: `Air2Lean/InvGenKeep.lean`
 
 Deletion plan: Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune.
+
+<a id="row-invgen-counting-wrapper"></a>
+### #invgen-counting-wrapper air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out
+
+Status: **open**. Requester: lane m01-custom-alloc (M01, 2026-12-25).
+
+Progress: Open. The proof side is the library family `tallyInvAt`/`tallyInv` (`ZigLean/Sep/Inv/Tally.lean`): the count, its updates and `CTriple.tally_any` are generic in the wrapper's memory. Only the memory of `Budget` (which field is the child, which word is the limit, which word is the count) is written by hand.
+
+Request: The generator knows two allocator state families, the bump buffer and the arena's node lists (one child, two list heads). For `Budget{child, limit, used}` it records "the state has 1 child allocators and 0 list heads, not one and two: outside the node family" (`tests/roadmap/alloc-budget/AllocBudget/Inv.lean`). Wanted: a third family for a struct with one child `Allocator` and words, which emits the struct's memory and the instance of `tallyInvAt`/`tallyInv`, with the roles of the words (count, limit) as candidates that the walks of the entries decide.
+
+Workaround sites: `tests/roadmap/alloc-budget/AllocBudget/Impl.lean`
+
+Deletion plan: Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`.

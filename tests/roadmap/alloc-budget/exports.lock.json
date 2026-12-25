@@ -41,6 +41,7 @@
   "manifest_sha256": "61cb0833f42d3a0a5c39f9d2cb85b69be375f0d6ab2267e36d468e4fb4ee3b8b",
   "schema": 1,
   "sources_sha256": {
-    "budget.zig": "0bf4a6349aaf215b3e23cdd99efa061a23f6f035bead4f4531059c193bc80e05"
+    "budget.zig": "0bf4a6349aaf215b3e23cdd99efa061a23f6f035bead4f4531059c193bc80e05",
+    "native.zig": "b78d08074a7d772d3c284b792fc31a7cd724e6ae38bb56d209211dd36e1e7d6f"
   }
 }
