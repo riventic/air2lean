@@ -718,7 +718,7 @@ declaration that takes hypotheses from section variables is refused.
   functions in std is translated from AIR, not assumed.
 - Derived from: `ZigLean.Env.Linux` (with ENV-01 for the operations' contract).
 - Sources: [env-boundaries.md](env-boundaries.md#bound-primitives),
-  `tests/roadmap/env-boundaries/StdIo.lean`, `tests/roadmap/env-boundaries/std_iov.zig`.
+  `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/std_iov.zig`.
 
 ## Device effects
 

@@ -896,8 +896,9 @@ does not return what it takes, and any statement that the family does not know.
 
 Clients: `tests/roadmap/loop-tactics/offer` (`offer.zig`: 32-bit items with a plain count, with and
 without an early end; bytes with an error union, offered directly and through a slot; four loops
-outside the family; nine mutants), std's `fs.File.writeAll` of Zig 0.15.2, with its measure
-(`tests/roadmap/env-boundaries/EnvStd15/Inv.lean`, `StdIo.lean`: `writeAllClose_exact`, total, for every host that
+outside the family; nine mutants), std's `fs.File.writeAll` of Zig 0.15.2 and 0.14.1, for
+x86_64- and aarch64-linux, with its measure (`tests/roadmap/env-boundaries/EnvStd15/Inv.lean` and the other
+three translations' `Inv.lean`; `FileClose/`: `writeAllClose_exact`, total, for every host that
 meets ENV-01's contract), and std's `Io.File.writeStreamingAll` of Zig 0.17.1 and 0.16.0
 (`tests/roadmap/io-open/IoOpen/IoFileInv.lean`, `IoFileAll.lean`: `writeStreamingAll_spec`, for every
 `Io` whose `operate` slot meets the write contract). A specification module may be a module of the
@@ -1518,11 +1519,13 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
 | `tests/roadmap/wasm-correspondence` `des_queue_drain`, 4 loops in 8 translations | 32 | none | asked (0.17.1 x86_64): `Zig.mul`, `Zig.divTrunc`, and two loops around those (heap order) |
 | `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
-| `tests/roadmap/env-boundaries` `posix_write`, `posix_read` (2) | 3 | none | retry loops: they repeat only at `EINTR`, an answer that the host model never gives |
+| `tests/roadmap/env-boundaries` `posix_write` (4 translations), `posix_read` (8) | 12 | none | retry loops: they repeat only at `EINTR`, an answer that the host model never gives; asked: the retry family takes no statement of total correctness (engine-ledger row `p09-host-call-loops`) |
 | `tests/roadmap/env-boundaries` `fileClose`, 8 translations | 8 | none | a counted loop that hands each item of a slice to a call that takes a resource (engine-ledger row `env-host-resource`); the counted family has no calls |
+| `tests/roadmap/env-boundaries` `fs_File_readAll`, 4 translations | 4 | none | the index moves by a call's result, as in the offer family, but the call fills the buffer: the invariant says what the owned bytes became, and the exit has a third case (end of file) (engine-ledger row `p09-host-call-loops`) |
 
-So 75 loops keep a hand-written invariant: 18 concurrent and 57 sequential, 40 of these two programs in
-eight translations each.
+So 88 loops keep a hand-written invariant: 18 concurrent and 70 sequential, 56 of these in the
+translations of `des_queue_drain`, `fileClose` and the std file clients (each written once; the
+other translations have the same text).
 
 ### Engine ledger rows
 

@@ -57,6 +57,10 @@ LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv
            'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed']
 BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
+# The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
+# aarch64-linux): one fixture holds them side by side, each under its own namespace.
+ENV_STD = ('EnvStd14', 'EnvStd15', 'EnvStdA64v14', 'EnvStdA64v15')
+
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
     ('tests/roadmap/loop-tactics/nested/Nested/Inv.lean', 'tests/roadmap/loop-tactics/nested',
@@ -102,7 +106,8 @@ FIRST = [
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
-    ('tests/roadmap/env-boundaries/EnvStd15/Inv.lean', 'tests/roadmap/env-boundaries', 'EnvStd15.Gen', 'EnvStd15'),
+    *((f'tests/roadmap/env-boundaries/{ns}/Inv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
+      for ns in ENV_STD),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -122,7 +127,8 @@ FIRST_CONTRACTS = {
         'ConsumeSpec', ['Consume.node', 'Consume.put_spec', 'Consume.clear_spec']),
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
-    'tests/roadmap/env-boundaries/EnvStd15/Inv.lean': ('StdWriteSpec', ['EnvStd15.Proofs.fs_File_write_spec']),
+    **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':
+           (f'{ns}.StdWriteSpec', [f'{ns}.Proofs.fs_File_write_spec']) for ns in ENV_STD},
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),

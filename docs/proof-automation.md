@@ -516,7 +516,7 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `match` run from the locals at the head of the program: a loop's continuation after a
   registered exit post that names several exits (`StateT.run (match x.fst with …) x.snd`;
   regression `SepAuto/LoopInv.lean`, `find_total`; std `fs.File.writeAll` in
-  `tests/roadmap/env-boundaries/StdIo.lean`). A `match` on a user
+  `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`). A `match` on a user
   function of a read item (a union's `tag xs[i]`) splits the item instead, whose cases decide it.
 * **Facts of items at their reads** (`itemFacts`): a hypothesis about every item of an array or
   a list (`∀ x ∈ xs.toList, p x`, `∀ x ∈ xs`, a list's `∀ x ∈ l, p x`, or

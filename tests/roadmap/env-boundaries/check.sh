@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E03 environment boundary gate: documentation checks, the hand-written Env client, the ENV-03
-# registry translation of real std I/O (Zig 0.15.2 through 0.17.1) and the proofs about it.
+# registry translation of real std I/O (Zig 0.14.1 through 0.17.1) and the proofs about it.
 # Run under scripts/build-guard.py. Build first: lake build ZigLean air2lean ZigLean.Env.Linux
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -23,19 +23,32 @@ parallel_lean=(python3 -B scripts/par.py --mem-mib 2560 -- "${lean_cmd[@]}")
 "${parallel_lean[@]}" -R "$work" -o "{}/Gen.olean" "{}/Gen.lean" ::: "$work"/Env*/
 # The lemmas shared by the proofs of every version.
 "${lean_cmd[@]}" -R "$here" -o "$work/EnvStdIo.olean" "$here/EnvStdIo.lean"
-# Zig 0.15.2's `writeAll`: the contracts of one write and of the close, the invariant and the measure
-# that air2lean-invgen generates from them (P09, docs/invariant-synthesis.md), regenerated and compared
-# byte for byte, and the proofs. These modules are committed with the translation they import
-# (EnvStd15/Gen.lean), so scripts/theorem_universe.py audits their theorems with the other fixtures'.
-AIR2LEAN_TRANSLATOR=${AIR2LEAN_TRANSLATOR:-"$repo/.lake/build/bin/air2lean"} \
-  python3 -B scripts/invgen.py check --offline "$here/EnvStd15/Inv.lean"
-for module in StdWriteSpec EnvStd15/Inv StdIo; do
-  "${lean_cmd[@]}" -R "$here" -o "$work/$module.olean" "$here/$module.lean"
+# `fs.File.writeAll`/`readAll`/`close` of Zig 0.14.1 and 0.15.2 on x86_64- and aarch64-linux: the contracts
+# of one write and of the close (<NS>/StdWriteSpec.lean), the invariant and the measure of `writeAll` that
+# air2lean-invgen generates from them (<NS>/Inv.lean, P09, docs/invariant-synthesis.md), regenerated and
+# compared byte for byte, and the proofs (FileClose/). The 0.15.2 x86_64-linux contracts and proofs are
+# written, the other three translations' are them with those names. These modules are committed with the
+# translation they import (<NS>/Gen.lean), so scripts/theorem_universe.py audits their theorems with the
+# other fixtures'.
+for ns in EnvStd14 EnvStdA64v15 EnvStdA64v14; do
+  for written in EnvStd15/StdWriteSpec FileClose/EnvStd15; do
+    python3 -B scripts/fixtures.py instance "$here/$written.lean" --subst "EnvStd15=$ns"
+  done
 done
-# `posix.read`/`Io.Threaded.closeFd`: the 0.17.1 proofs are written, the 0.16.0 ones are them
-# with that version's names.
-python3 -B scripts/fixtures.py instance "$here/ReadClose/EnvStd17.lean" --subst EnvStd17=EnvStd16 \
-  --rename os_linux_errno__anon_e364564323c2=os_linux_errno
+AIR2LEAN_TRANSLATOR=${AIR2LEAN_TRANSLATOR:-"$repo/.lake/build/bin/air2lean"} \
+  python3 -B scripts/invgen.py check --offline "$here"/EnvStd{14,15,A64v14,A64v15}/Inv.lean
+mkdir -p "$work/FileClose"
+for module in {}/StdWriteSpec {}/Inv FileClose/{}; do
+  "${parallel_lean[@]}" -R "$here" -o "$work/$module.olean" "$here/$module.lean" \
+    ::: EnvStd14 EnvStd15 EnvStdA64v14 EnvStdA64v15
+done
+# `posix.read`/`Io.Threaded.closeFd` (ReadClose/): the 0.17.1 x86_64-linux proofs are written, the
+# other version's and target's are them with those names.
+for ns in EnvStd16 EnvStdA64v16; do
+  python3 -B scripts/fixtures.py instance "$here/ReadClose/EnvStd17.lean" --subst "EnvStd17=$ns" \
+    --rename os_linux_errno__anon_e364564323c2=os_linux_errno
+done
+python3 -B scripts/fixtures.py instance "$here/ReadClose/EnvStd17.lean" --subst EnvStd17=EnvStdA64v17
 # The `Io.Writer` client for every writer of the drain/flush contract: the same way.
 python3 -B scripts/fixtures.py instance "$here/Writer/EnvWriter17.lean" --subst EnvWriter17=EnvWriter16
 # The slot `fileClose` of `Io.Threaded`, in a program with one thread (EnvThr*) and in a concurrent
@@ -51,13 +64,13 @@ for thr in "EnvThr16 --rename os_linux_errno__anon_e364564323c2=os_linux_errno" 
     --subst "EnvThrConc17=${ns/Thr/ThrConc}" $rename
 done
 # Compiled and audited (axioms, sorry, kernel replay), not only elaborated: they are indexed (F2).
-for proofs in ReadClose/EnvStd17 ReadClose/EnvStd16 Writer/EnvWriter17 Writer/EnvWriter16 \
+for proofs in ReadClose/EnvStd{17,16,A64v17,A64v16} Writer/EnvWriter{17,16} \
     ThrFile/EnvThr{17,16,A64v17,A64v16} ThrFile/EnvThrConc{17,16,A64v17,A64v16}; do
   python3 -B scripts/theorem_universe.py gate "$here/$proofs.lean" --root "$here" \
     --lean-path "$work" --output-dir "$work/universe/$proofs"
 done
 # Mutants (mutations.py): contract-violating instances of the scripted client and changed
-# translations of std I/O; WriteAll.lean and StdIo.lean fail in the theorems of the changed fact.
+# translations of std I/O; WriteAll.lean and the proofs fail in the theorems of the changed fact.
 python3 -B "$here/mutations.py" --self-test
 python3 -B "$here/mutations.py" run "$work"
 echo "env-boundaries passed: contract client, ENV-03 bindings, translated std I/O and its proofs"

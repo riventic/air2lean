@@ -4488,6 +4488,18 @@
       "mutants": [
         {"name": "close-keeps-handle-open", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "write-all-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "read-all-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "read-all-error-swallowed", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "forwarding"},
+        {"name": "read-all-stores-at-start", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "other"},
+        {"name": "read-all-advances-by-request", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "other"},
+        {"name": "start-descriptor-closed", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "invariant-transfer"},
+        {"name": "start-slice-too-long", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "invariant-transfer"},
+        {"name": "file-close-skipped-014", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "file-close-skipped-a64-014", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "file-close-skipped-a64-015", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "read-close-skipped-a64-016", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "read-close-skipped-a64-017", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "write-nospace-renamed-014", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "forwarding"},
         {"name": "read-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "threaded-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "concurrent-threaded-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
@@ -4515,7 +4527,7 @@
         {"name": "last-byte-kept", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
         {"name": "length-of-the-whole-buffer", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"}
       ],
-      "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdIo.lean), each rejected in the theorems of the changed fact."
+      "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdWriteSpec.lean of the four file clients, FileClose/, ReadClose/, Writer/, ThrFile/), each rejected in the theorems of the changed fact."
     },
     "E04": {
       "categories": [],

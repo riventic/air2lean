@@ -58,6 +58,8 @@ GATES = {
     "tests/roadmap/dispatch-templates/TokenizerProof.lean": "tests/roadmap/dispatch-templates/check.sh",
     "tests/roadmap/env-boundaries/ReadClose/EnvStd16.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/env-boundaries/ReadClose/EnvStdA64v16.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/env-boundaries/ReadClose/EnvStdA64v17.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ThrFile/EnvThr16.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ThrFile/EnvThr17.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ThrFile/EnvThrA64v16.lean": "tests/roadmap/env-boundaries/check.sh",

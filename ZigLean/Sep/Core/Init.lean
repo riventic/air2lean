@@ -435,9 +435,9 @@ quantifies over them). `main` holds `devOwn D` (`Holds.addEnv`, `Holds.putEnv`),
 rules (`Mem/Device`) apply to its accesses, and `Holds.env` reads the final device state off the
 postcondition's `devOwn`. -/
 
-/-- The globals hold no device fragment. -/
-@[simp] theorem initRes_dev (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
-    (X : DevState) : (initRes σ gs).gh.env ⟨.dev, X⟩ = 0 := by
+/-- The globals hold no environment fragment. -/
+@[simp] theorem initRes_env (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
+    (k : EnvKey) (v : k.Val) : (initRes σ gs).gh.env ⟨k, v⟩ = 0 := by
   rw [initRes, initR_gh]; rfl
 
 /-- **The memory at program start with the device state `D` holds every global and `devOwn D`.** -/
@@ -448,7 +448,7 @@ theorem initRes_holds_dev (σ : Placement) (gs : List (Array Byte × Nat × Bloc
       (devOwn D ⋆ globals gs) ⟨(initRes σ gs).heap, (initRes σ gs).know,
         (Ghost.envAt .dev D).add (initRes σ gs).gh⟩ := by
   obtain ⟨hh, hg⟩ := initRes_holds σ gs hK
-  exact ⟨(hh.addEnv .dev fun X => by rw [Ghost.add_unit]; exact initRes_dev σ gs X).putEnv (k := .dev) D,
+  exact ⟨(hh.addEnv .dev fun X => by rw [Ghost.add_unit]; exact initRes_env σ gs .dev X).putEnv (k := .dev) D,
     envOwn_sep_intro (k := .dev) hg⟩
 
 /-- The start memory with a device state is a `Mem.FSeq` memory. -/
@@ -479,6 +479,31 @@ theorem FTotalTriple.run_init_dev {α : Type} {c : MemM α} {Q : α → FAssn} (
       Holds m' r' ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧ Q v r' ∧ m'.FSeq :=
   have hi := initRes_holds_dev σ gs hK D
   ht.runs hi.1 hi.2 (Mem.init_fseq_dev σ gs h D)
+
+/-- **The memory at program start with the environment component `k` at `v`** (the installed host,
+the device, the clock reads) holds `envOwn k v`, every global and the plain mode. -/
+theorem initRes_holds_env_plain (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
+    (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (k : EnvKey) (v : k.Val) :
+    Holds ((Mem.ofGlobals σ gs).putEnv k v) ⟨(initRes σ gs).heap, (initRes σ gs).know,
+        (Ghost.envAt k v).add ((initRes σ gs).gh.add Ghost.plain)⟩
+        ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧
+      (envOwn k v ⋆ globals gs ⋆ plain) ⟨(initRes σ gs).heap, (initRes σ gs).know,
+        (Ghost.envAt k v).add ((initRes σ gs).gh.add Ghost.plain)⟩ := by
+  obtain ⟨hh, hg⟩ := initRes_holds_plain σ gs hK
+  exact ⟨(hh.addEnv k fun X => by
+    rw [Ghost.add_unit, Ghost.add_env, initRes_env]; rfl).putEnv (k := k) v, envOwn_sep_intro hg⟩
+
+/-- **Adequacy at program start with an environment component, total, plain mode**: a triple that
+takes `envOwn k v` (`hostOwn H` for the installed host `H`) runs from the start memory with that
+component. -/
+theorem FTotalTriple.run_init_env_plain {α : Type} {c : MemM α} {Q : α → FAssn} (σ : Placement)
+    (gs : List (Array Byte × Nat × BlockKind)) (h : Mem.GlobalsFit gs)
+    (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (k : EnvKey) (v : k.Val)
+    (ht : FTotalTriple (envOwn k v ⋆ globals gs ⋆ plain) c Q) :
+    ∃ x m' r', c.run ((Mem.ofGlobals σ gs).putEnv k v) = pure (x, m') ∧
+      Holds m' r' ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧ Q x r' ∧ m'.FSeq :=
+  have hi := initRes_holds_env_plain σ gs hK k v
+  ht.runs hi.1 hi.2 ((Mem.init_fseq σ gs h).putEnv k v)
 
 /-! ## Adequacy with a stack budget (`docs/sep-full-state.md` §Stack depth)
 

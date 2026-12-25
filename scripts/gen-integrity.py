@@ -639,9 +639,11 @@ FIXTURES = [
      ["--namespace", ns, "--prefix", f"{src}.",
       "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/{reg}.json")], "exact")
     for ns, air, src, reg in (
+        ("EnvStd14", "air/0.14.1", "std_io15", "std14"),
         ("EnvStd15", "air/0.15.2", "std_io15", "std15"),
         ("EnvStd16", "air/0.16.0", "std_io16", "std16"),
         ("EnvStd17", "air/0.17.1", "std_io16", "std17"),
+        ("EnvStdA64v14", "air-a64/0.14.1", "std_io15", "a64-std14"),
         ("EnvStdA64v15", "air-a64/0.15.2", "std_io15", "a64-std15"),
         ("EnvStdA64v16", "air-a64/0.16.0", "std_io16", "a64-std16"),
         ("EnvStdA64v17", "air-a64/0.17.1", "std_io16", "a64-std17"),
@@ -652,7 +654,7 @@ FIXTURES = [
         ("EnvIovA64v16", "air-iov-a64/0.16.0", "std_iov", "a64-iov16"),
         ("EnvIovA64v17", "air-iov-a64/0.17.1", "std_iov", "a64-iov17"))
     # (a program with generated invariants is a module of its own: scripts/invgen.py)
-    for path in ["EnvStd15/Gen.lean" if ns == "EnvStd15" else f"expected/{ns}.lean"]
+    for path in [f"{ns}/Gen.lean" if src == "std_io15" else f"expected/{ns}.lean"]
 ] + [
     # The slot `fileClose` of `Io.Threaded` (translate.sh's `threaded` table).
     (f"tests/roadmap/env-boundaries/expected/{ns}.lean", f"tests/roadmap/env-boundaries/{air}",

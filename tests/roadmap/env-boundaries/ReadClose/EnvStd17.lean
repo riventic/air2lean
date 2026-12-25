@@ -1,5 +1,6 @@
 import ZigLean.Env.Linux
 import ZigLean.Sep.Fsym.AutoAll
+import EnvStdIo
 import EnvStd17.Gen
 
 /-!
@@ -8,9 +9,9 @@ import EnvStd17.Gen
 `EnvStd17.Gen` is `std_io16.zig`'s `readClose` with std's `posix.read` and
 `Io.Threaded.closeFd`, translated by `translate.sh` with only `os.linux.{read,close}` bound
 (`registry/std<NN>.json`, ZigLean/Env/Linux.lean). No std function is modelled by hand. The file
-of the Zig 0.17.1 translation is written; the file of the 0.16.0 translation is the same text
-with that version's names (`scripts/fixtures.py instance`, `check.sh`): the statements and
-proofs are the same for both versions.
+of the Zig 0.17.1 translation for x86_64-linux is written; the files of the 0.16.0 and the
+aarch64-linux translations are the same text with their names (`scripts/fixtures.py instance`,
+`check.sh`): the statements and proofs are the same for both versions and targets.
 
 The statements are total triples of the full-state logic over the host fragment `hostOwn H`
 (`docs/sep-full-state.md` §Environment fragments), for every installed host `H` that meets
@@ -20,7 +21,7 @@ ENV-01's contract. `fsym` walks the generated code with the library's host rules
 -/
 
 namespace EnvStd17.Proofs
-open Zig Zig.Env Zig.Env.Linux Zig.FAssn
+open Zig Zig.Env Zig.Env.Linux Zig.FAssn EnvStdIo
 
 theorem errno_err (e : IoError) :
     os_linux_errno__anon_e364564323c2 (errReturn e) = pure ⟨BitVec.ofNat 16 (errno e)⟩ := by
@@ -39,21 +40,6 @@ theorem errno_ok (n : Nat) (h1 : n < 2 ^ 63) :
   simp [os_linux_errno__anon_e364564323c2, zig_unfold, hgt, hlt, Zig.enumOf, os_linux_E__enum_1.ofInt?,
     Zig.val]
   rfl
-
-/-- The error name of each modelled error in `posix.read`'s switch (errors it does not list are
-`error.Unexpected`). -/
-def readErrName : IoError → ErrName
-  | .wouldBlock => "WouldBlock"
-  | .brokenPipe => "Unexpected"
-  | .noSpaceLeft => "Unexpected"
-  | .accessDenied => "Unexpected"
-  | .inputOutput => "InputOutput"
-  | .connectionReset => "ConnectionResetByPeer"
-
-/-- What `posix.read` returns for an `Ops.read` result. -/
-def readResult : Except IoError (List UInt8) → Except ErrName (BitVec 64)
-  | .ok bytes => .ok (BitVec.ofNat 64 bytes.length)
-  | .error e => .error (readErrName e)
 
 /-! ## `posix.read`'s retry loop
 
@@ -99,9 +85,9 @@ theorem readClose_exact {H : Host} {errs : List IoError} (hC : Contract H.ops er
   fsym [FTotalTriple.errno_ok_step errno_ok, FTotalTriple.errno_err_step errno_err]
   -- the handle still open after the read, and each answer's result
   all_goals first
+    | exact congrArg _ (readResult_ok (by assumption) (by assumption))
     | (simp_all [Host.afterRead_isOpen hC ho]; done)
     | (simp_all [readResult, readErrName]; done)
-    | (simp_all [readResult]; apply BitVec.eq_of_toNat_eq; simp_all)
 
 /-- **`readClose` (std `posix.read` + `Io.Threaded.closeFd`, translated from AIR).**
 On an open descriptor and a nonempty writable buffer, under the ENV-01 contract: the generated

@@ -10,9 +10,12 @@
   `close`, a write that makes no progress or reports more than it was given, a monotonic clock that
   runs backwards, an error outside the allowed list). `WriteAll.lean` must then fail in the
   declarations that state the violated field, not elsewhere.
-- `std` mutants change the retained translation of real std I/O (`EnvStd15/Gen.lean`,
-  `expected/EnvStd17.lean`, `expected/EnvWriter17.lean`, `expected/EnvThr17.lean`,
-  `expected/EnvThrConc17.lean`): the proofs about that generated code (`PROOFS`) must fail in the theorems that walk the changed function.
+- `std` mutants change the retained translation of real std I/O (`GEN`): the modules about that generated
+  code (`PROOFS`) are compiled again over it, and the first of them that fails must fail in the
+  theorems that walk the changed function.
+- `shared` mutants change the concrete start state of `EnvStdIo.lean` so that a hypothesis of the
+  client theorems is false there: `FileClose/EnvStd15.lean` must fail in the theorems that run the
+  clients from it.
 
 A mutant that fails to build, or fails outside the named declarations, aborts the run; a survivor is
 a finding. Only a rejected mutant reports its kill (`kill`). `--self-test` checks every anchor.
@@ -28,18 +31,20 @@ from lean_mutant import build_gen, edit, reject, run as run_lean  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
 CLIENT = HERE / "WriteAll.lean"
-GEN = {"EnvStd15": HERE / "EnvStd15/Gen.lean",
+# The translations of `std_io15.zig`, whose `writeAll` has a generated invariant.
+FILE = ("EnvStd14", "EnvStd15", "EnvStdA64v14", "EnvStdA64v15")
+GEN = {**{ns: HERE / ns / "Gen.lean" for ns in FILE},
        **{ns: HERE / f"expected/{ns}.lean"
-          for ns in ("EnvStd16", "EnvStd17", "EnvWriter16", "EnvWriter17", "EnvThr17", "EnvThrConc17")}}
-# The modules between a mutated translation and its proofs, compiled again over it: the contracts and the
-# generated invariants.
-BETWEEN = {"EnvStd15": ("StdWriteSpec.lean", "EnvStd15/Inv.lean")}
-# The proofs about each mutated translation (EnvStd16's and EnvWriter16's proofs are the 0.17.1
-# ones renamed).
-PROOFS = {"EnvStd15": HERE / "StdIo.lean", "EnvStd17": HERE / "ReadClose/EnvStd17.lean",
-          "EnvWriter17": HERE / "Writer/EnvWriter17.lean",
-          "EnvThr17": HERE / "ThrFile/EnvThr17.lean",
-          "EnvThrConc17": HERE / "ThrFile/EnvThrConc17.lean"}
+          for ns in ("EnvStd16", "EnvStd17", "EnvStdA64v16", "EnvStdA64v17", "EnvWriter16",
+                     "EnvWriter17", "EnvThr17", "EnvThrConc17")}}
+# The modules about each mutated translation, in import order (EnvStd16's and EnvWriter16's proofs are
+# the 0.17.1 ones renamed). A file client has the contracts of one write and of the close, the generated
+# invariant and the proofs.
+PROOFS = {**{ns: (f"{ns}/StdWriteSpec.lean", f"{ns}/Inv.lean", f"FileClose/{ns}.lean") for ns in FILE},
+          **{ns: (f"ReadClose/{ns}.lean",) for ns in ("EnvStd17", "EnvStdA64v16", "EnvStdA64v17")},
+          "EnvWriter17": ("Writer/EnvWriter17.lean",),
+          "EnvThr17": ("ThrFile/EnvThr17.lean",),
+          "EnvThrConc17": ("ThrFile/EnvThrConc17.lean",)}
 
 # client: name -> (edits of WriteAll.lean, declarations that must fail). Each `old` occurs once.
 CLIENT_MUTANTS = {
@@ -69,8 +74,30 @@ CLIENT_MUTANTS = {
     ], ["mem_allErrors"]),
 }
 
-# std: name -> (translation, edits, theorems of its `PROOFS` file that must fail). Each `old` occurs once.
+# Both clients of `std_io15.zig` return without closing the handle.
+FILE_CLOSE_SKIPPED = ([
+    ("let _i8 ← Zig.callM (fs_File_close p0)", "let _i8 ← pure ()"),
+    ("let _i3 ← Zig.callM (fs_File_close p0)", "let _i3 ← pure ()"),
+], ["writeAllClose_host", "readAllClose_exact"])
+# `readClose` returns without closing the handle.
+READ_CLOSE_SKIPPED = ([
+    ("let _i3 ← Zig.callM (Io_Threaded_closeFd p0)", "let _i3 ← pure ()"),
+], ["readClose_exact"])
+
+# std: name -> (translation, edits, theorems that must fail, all in one of its `PROOFS` modules). Each
+# `old` occurs once.
 STD_MUTANTS = {
+    # The other version's and target's translations: their proofs are about their own code.
+    "file-close-skipped-014": ("EnvStd14", *FILE_CLOSE_SKIPPED),
+    "file-close-skipped-a64-014": ("EnvStdA64v14", *FILE_CLOSE_SKIPPED),
+    "file-close-skipped-a64-015": ("EnvStdA64v15", *FILE_CLOSE_SKIPPED),
+    "read-close-skipped-a64-016": ("EnvStdA64v16", *READ_CLOSE_SKIPPED),
+    "read-close-skipped-a64-017": ("EnvStdA64v17", *READ_CLOSE_SKIPPED),
+    # 0.14.1's `posix.write`, whose switch differs, reports ENOSPC as another error.
+    "write-nospace-renamed-014": ("EnvStd14", [
+        ("pure (.ret (.error \"NoSpaceLeft\" : Except Zig.ErrName (BitVec 64)))",
+         "pure (.ret (.error \"DiskQuota\" : Except Zig.ErrName (BitVec 64)))"),
+    ], ["fs_File_write_spec"]),
     # `writeAll` advances by one byte instead of the bytes the write reported.
     "write-all-advances-one-byte": ("EnvStd15", [
         ("let i38 ← Zig.add false i13 v34", "let i38 ← Zig.add false i13 (1 : BitVec 64)"),
@@ -84,10 +111,25 @@ STD_MUTANTS = {
         ("let i36 ← pure ((.error i35) : Except Zig.ErrName (Unit))",
          "let i36 ← pure ((.ok ()) : Except Zig.ErrName (Unit))"),
     ], ["writeAllClose_host"]),
-    # `readClose` returns without closing the handle.
-    "read-close-skipped": ("EnvStd17", [
-        ("let _i3 ← Zig.callM (Io_Threaded_closeFd p0)", "let _i3 ← pure ()"),
-    ], ["readClose_exact"]),
+    # `readAllClose` returns without closing the handle.
+    "read-all-close-skipped": ("EnvStd15", [
+        ("let _i3 ← Zig.callM (fs_File_close p0)", "let _i3 ← pure ()"),
+    ], ["readAllClose_exact"]),
+    # `readAll` stores every read at the buffer's start instead of at the index.
+    "read-all-stores-at-start": ("EnvStd15", [
+        ("let i33 ← Zig.callM (fs_File_read p0 i32)",
+         "let i33 ← Zig.callM (fs_File_read p0 (⟨i15, i24⟩ : Zig.Slice))"),
+    ], ["readAllClose_exact"]),
+    # `readAll` advances by the bytes it asked for instead of the bytes it received.
+    "read-all-advances-by-request": ("EnvStd15", [
+        ("let i45 ← Zig.add false i44 v34", "let i45 ← Zig.add false i44 i24"),
+    ], ["readAllClose_exact"]),
+    # `readAll` reports a read error as a short read.
+    "read-all-error-swallowed": ("EnvStd15", [
+        ("let i36 ← pure ((.error i35) : Except Zig.ErrName (BitVec 64))",
+         "let i36 ← pure ((.ok i14) : Except Zig.ErrName (BitVec 64))"),
+    ], ["readAllClose_exact"]),
+    "read-close-skipped": ("EnvStd17", *READ_CLOSE_SKIPPED),
     # `posix.read` reports EAGAIN as another error.
     "read-wouldblock-renamed": ("EnvStd17", [
         ("pure (.ret (.error \"WouldBlock\" : Except Zig.ErrName (BitVec 64)))",
@@ -121,6 +163,20 @@ STD_MUTANTS = {
     ], ["closeFile_spec"]),
 }
 
+# shared: name -> (edits of EnvStdIo.lean, theorems of FileClose/EnvStd15.lean that must fail).
+SHARED = HERE / "EnvStdIo.lean"
+SHARED_MUTANTS = {
+    # The start state's descriptor 3 is closed: the hypotheses of the client theorems do not hold there.
+    "start-descriptor-closed": ([
+        ("def demoHost (n : Nat) : Host := { ops := scripted n }",
+         "def demoHost (n : Nat) : Host := { ops := scripted n, env := [.close 3] }"),
+    ], ["writeAllClose_start", "readAllClose_start"]),
+    # The start state's slice is longer than the buffer that it owns.
+    "start-slice-too-long": ([
+        ("def demoSlice : Slice := ⟨⟨some 0, 0⟩, 5⟩", "def demoSlice : Slice := ⟨⟨some 0, 0⟩, 6⟩"),
+    ], ["writeAllClose_start", "readAllClose_start"]),
+}
+
 
 def run_client(name, work):
     edits, broken = CLIENT_MUTANTS[name]
@@ -131,23 +187,32 @@ def run_client(name, work):
     reject(name, rc, out, target, broken)
 
 
-def run_std(name, work):
-    namespace, edits, broken = STD_MUTANTS[name]
+def run_proofs(name, work, namespace, source, gen, edits, broken):
+    """Build SOURCE with EDITS as the module file GEN, and the modules about NAMESPACE over it: the
+    first that fails must fail in the theorems BROKEN."""
     target = Path(work) / "mutants" / name
     # Lean resolves a module by the first search-path entry that holds its root directory, so the
     # copy holds the other translations' oleans too.
     for other in GEN:
         shutil.copytree(Path(work) / other, target / other)
-    build_gen(name, target, f"{namespace}/Gen.lean",
-              edit(GEN[namespace].read_text(encoding="utf-8"), edits, name), work)
-    for module in BETWEEN.get(namespace, ()):
+    build_gen(name, target, gen, edit(source.read_text(encoding="utf-8"), edits, name), work)
+    for module in PROOFS[namespace]:
         output = (target / module).with_suffix(".olean")
+        output.parent.mkdir(parents=True, exist_ok=True)
         rc, out = run_lean(["-R", HERE, "-o", output, HERE / module], target, work)
         if rc != 0:
-            raise SystemExit(f"{name}: {module} does not build over the mutated translation\n{out[-4000:]}")
-    proofs = PROOFS[namespace]
-    rc, out = run_lean(["-R", HERE, proofs], target, work)
-    reject(name, rc, out, proofs, broken)
+            break
+    reject(name, rc, out, HERE / module, broken)
+
+
+def run_std(name, work):
+    namespace, edits, broken = STD_MUTANTS[name]
+    run_proofs(name, work, namespace, GEN[namespace], f"{namespace}/Gen.lean", edits, broken)
+
+
+def run_shared(name, work):
+    edits, broken = SHARED_MUTANTS[name]
+    run_proofs(name, work, "EnvStd15", SHARED, SHARED.name, edits, broken)
 
 
 def run(work):
@@ -155,8 +220,10 @@ def run(work):
         run_client(name, work)
     for name in STD_MUTANTS:
         run_std(name, work)
-    log_kill("tests/roadmap/env-boundaries/mutations.py", [*CLIENT_MUTANTS, *STD_MUTANTS],
-             "tests/roadmap/env-boundaries/check.sh")
+    for name in SHARED_MUTANTS:
+        run_shared(name, work)
+    log_kill("tests/roadmap/env-boundaries/mutations.py",
+             [*CLIENT_MUTANTS, *STD_MUTANTS, *SHARED_MUTANTS], "tests/roadmap/env-boundaries/check.sh")
 
 
 def main(argv):
@@ -167,7 +234,11 @@ def main(argv):
         for name, (namespace, edits, _) in STD_MUTANTS.items():
             text = GEN[namespace].read_text(encoding="utf-8")
             assert edit(text, edits, name) != text, name
-        print(f"env-boundaries mutant self-test: {len(CLIENT_MUTANTS) + len(STD_MUTANTS)}")
+        shared = SHARED.read_text(encoding="utf-8")
+        for name, (edits, _) in SHARED_MUTANTS.items():
+            assert edit(shared, edits, name) != shared, name
+        total = len(CLIENT_MUTANTS) + len(STD_MUTANTS) + len(SHARED_MUTANTS)
+        print(f"env-boundaries mutant self-test: {total}")
     elif len(argv) == 3 and argv[1] == "run":
         run(argv[2])
     else:
