@@ -841,6 +841,9 @@ structure RunCaches where
   The previous path is restored by `walk.viewed`, never cached as a negative result. -/
   viewProg : IO.Ref (Option (Expr × Array ViewRetryState))
   recBoundary : IO.Ref (Option RecBoundary)
+  /-- The body of the registered loop whose step this path has entered and not yet opened
+  (`groupBody?`). Scoped to a path by `walk`, as `recBoundary` is. -/
+  loopBody : IO.Ref (Option Name)
   /-- The context the caller's terms (`fsym [t]`) were elaborated in (`refreshUser`). -/
   userCtx : IO.Ref LocalContext
   /-- The `WP` backend's simp contexts: concurrent bodies, and hypotheses after a stop. -/
@@ -911,7 +914,7 @@ def RunCaches.new : IO RunCaches :=
            wanted := ← IO.mkRef #[], splits := ← IO.mkRef #[], planNotes := ← IO.mkRef none, plans := ← IO.mkRef #[],
            inferPosts := ← IO.mkRef #[], wpWitnesses := ← IO.mkRef {},
            exits := ← IO.mkRef #[], viewProg := ← IO.mkRef none,
-           recBoundary := ← IO.mkRef none, userCtx := ← IO.mkRef {},
+           recBoundary := ← IO.mkRef none, loopBody := ← IO.mkRef none, userCtx := ← IO.mkRef {},
            wpProg := ← IO.mkRef none, wpHyp := ← IO.mkRef none, substs := ← IO.mkRef {},
            branchSubsts := ← IO.mkRef {},
            updHeads := ← IO.mkRef #[], updUnfold := ← IO.mkRef false, atomFacts := ← IO.mkRef {},
@@ -5400,6 +5403,12 @@ partial def recEntryEquation? (x : Expr) (members : Array Name) :
   let found ← if head.isAppOfArity ``StateT.lift 5 || head.isAppOfArity ``ConcM.liftMem 3 then do
       let some (y, e) ← recEntryEquation? head.appArg! members | return none
       pure (some (mkApp head.appFn! y, ← mkCongrArg head.appFn! e))
+    else if head.isAppOfArity ``StateT.run 5 then do
+      let p := head.getArg! 3
+      let some (y, e) ← recEntryEquation? p members | return none
+      let r ← congrAt (fun z => mkAppN head.getAppFn (head.getAppArgs.set! 3 z)) p
+        { expr := y, proof? := some e }
+      pure (some (r.expr, ← r.getProof' head))
     else do
       let .const n _ := head.getAppFn | return none
       unless members.contains n do return none
@@ -5414,6 +5423,16 @@ partial def recEntryEquation? (x : Expr) (members : Array Name) :
       pure (some (rhs, pf))
   let some (body, eq) := found | return none
   return some (body, ← mkEqTrans (← r.getProof' x) eq)
+
+/-- **The step of a registered loop whose body is a member of a recursive group** (a
+`partial_fixpoint`, which `unfoldCmd` leaves): the body `(B xs).run s`, once, by its unfold
+equation. Only the body whose step this path has entered (`loopBody`): a call of the group in it,
+`B` again included, needs a contract. -/
+def groupBody? (x : Expr) : TacticM (Option Simp.Result) := do
+  let some B ← (← caches).loopBody.get | return none
+  if (← recMember? (mkConst B)).isNone then return none
+  let some (y, e) ← recEntryEquation? x #[B] | return none
+  return some { expr := y, proof? := some e }
 
 def isThrow (c : Expr) : Bool :=
   c.isAppOf ``MonadExcept.throw || c.isAppOf ``MonadExceptOf.throw || c.isAppOf ``throwThe
@@ -9925,10 +9944,13 @@ partial def walk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel :
     TacticM (List MVarId) := do
   let ref := (← caches).recBoundary
   let previous ← ref.get
+  let bodyRef := (← caches).loopBody
+  let previousBody ← bodyRef.get
   let restoreArith ← (← caches).saveArith previous.isSome
   try walkCore g user extra fuel
   finally
     ref.set previous
+    bodyRef.set previousBody
     restoreArith
 
 /-- One step inside the current traversal path. The wrapper above restores the entry position
@@ -10465,7 +10487,9 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   let splits ← (← caches).splits.get
   let partialRule := partial?.isSome
   -- (a refuted rule only for a command that cannot be inlined either)
-  let unfold? ← if partial?.isNone then unfoldCmd x else pure none
+  -- (the step of a loop whose body is a member of a recursive group: opened once, `groupBody?`)
+  let group? ← if partial?.isNone then groupBody? x else pure none
+  let unfold? ← if partial?.isSome then pure none else if group?.isSome then pure group? else unfoldCmd x
   if partial?.isNone && unfold?.isNone then partial? := refuted?
   let wanted ← (← caches).wanted.get
   -- more facts (of the atoms) for the rules' side goals
@@ -10506,10 +10530,15 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       -- stopped, or a join that does not fit, leaves it unknown and stops the continuation. A
       -- step whose every path closed without an exit (the loop never exits): `⟪False⟫`.
       let stepLeft ← IO.mkRef ([] : List MVarId)
+      let walkStep (h : MVarId) : TacticM (List MVarId) := do
+        let ref := (← caches).loopBody
+        let previous ← ref.get
+        ref.set (some R.body)
+        try walk h user extra (fuel - 1) finally ref.set previous
       return left ++ (← eachBranch [step, k] id fun h => do
-        let some E := exit? | walk h user extra (fuel - 1)
+        let some E := exit? | if h == step then walkStep h else walk h user extra (fuel - 1)
         if h == step then
-          let gs ← walk h user extra (fuel - 1)
+          let gs ← walkStep h
           stepLeft.set gs
           return gs
         let stopped := !(← stepLeft.get).isEmpty
@@ -10590,6 +10619,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   if L.conc && x.isAppOfArity ``Zig.callIndirect 5 then
     return ← indirectWalk g L α P c Q x user extra fuel
   if let some r := unfolded? then
+    if group?.isSome then (← caches).loopBody.set none
     return ← walk (← rewriteCmd g L α P Q c x r) user extra (fuel - 1)
   if let some r ← fixedCase then return r
   return ← stop "no_rule" "program" (some x) (← (← caches).plans.get)
