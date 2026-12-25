@@ -191,8 +191,8 @@ theorem BlkOk.otherStep [L.HasWord] {t : ThreadId} {m m' : Mem} (hs : K.Step t m
 /-- `K`'s step keeps a clock that happened before `L`'s newest message. -/
 theorem Before.otherStep {t : ThreadId} {m m' : Mem} {c : VClock} (hs : K.Step t m m')
     (hap : L.ApartL K) (h : L.Before m c) : L.Before m' c := by
-  obtain ⟨hw, i, l, hl, hle⟩ := h
-  exact ⟨hw, i, l, (hs.otherLoc hap i l).mpr hl, hle⟩
+  obtain ⟨i, l, hl, hle⟩ := h
+  exact ⟨i, l, (hs.otherLoc hap i l).mpr hl, hle⟩
 
 /-- **`K`'s step keeps `L`'s invariant** with the same places, at any place of `t`; a step that
 queues `t` (`K`'s futex wait) needs `t` at `away`, or at `holdsAway` with `K`'s futex key a key of

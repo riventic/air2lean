@@ -268,7 +268,7 @@ theorem gives : (proto taskOf).Gives StructSite.env :=
   fun _ _ ⟨_, hi, hu⟩ => hu.rest.knows hi
 
 /-- The event's word is apart from the lock without a word. -/
-theorem apE : EV.ApartL L.toLockWord := .inr (.inr (by simp [EV, L, FLock.noWord]))
+theorem apE : EV.ApartL L.toLockWord := .inr (.inr (show 0 + 4 ≤ 2 ^ 64 by decide))
 
 namespace U
 
@@ -514,7 +514,7 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
       hh hs.waiters hs.clock (Nat.le_of_eq (by rw [hs.threads]))
       (fun h => by rw [upd_self]; exact h) (fun h => by rw [upd_self]; exact h)
       (hu.einv.fresh.fstep hs (fun x h1 h2 => hcov _ ⟨rfl, h1, h2⟩)
-        (fun i l hl => (hu.ev.loc i l hl).1)) hkE rfl)
+        (fun i l hl => (hu.ev.loc i l hl).1)) hkE (L.key_noWord FLock.noWord_hasWord m m'))
     (fun w hw => by rw [hs.waiters] at hw; rw [hkE]; exact hu.q w hw)
 
 /-- **A step on the caller's part keeps `U`** (`FLock.PartStep`, `Fits.pstep`). -/

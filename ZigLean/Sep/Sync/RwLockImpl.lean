@@ -2501,8 +2501,8 @@ theorem Fits.mpart (hW : W.Fits P UM US okM okS) (g : γ) (a : RwPh) :
 /-- **The rwlock's field pointers** (`&rw.semaphore` at `+ 8`, `&rw.mutex` at `+ 32`, and any
 offset up to the outer mutex): the outer mutex's block is live and holds them (`LockWord.BlkOk`),
 and the state word's offset is a byte offset of that block. -/
-theorem Fits.projW (hW : W.Fits P UM US okM okS) {G : ThreadId → γ} {m : Mem} (hi : P.inv G m)
-    {k : Int} (h0 : 0 ≤ k) (hk : k ≤ 32) :
+theorem Fits.projW [M.HasWord] (hW : W.Fits P UM US okM okS) {G : ThreadId → γ} {m : Mem}
+    (hi : P.inv G m) {k : Int} (h0 : 0 ≤ k) (hk : k ≤ 32) :
     (ptrProject W.st.ptr (·.add k)).run m = pure (W.st.ptr.add k, m) := by
   obtain ⟨rX, hM, -⟩ := (hW.m.inv G m).mp hi
   obtain ⟨blk, hblk, -, hsz, -⟩ := hM.w.blk

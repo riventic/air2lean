@@ -84,19 +84,31 @@ def NestKey (m : Mem) (k : FutexKey) : Prop := ∃ p, L.nest p ∧ m.keyAt p fal
 /-- The key of a lock with a word is its word's. -/
 theorem key_eq [h : L.HasWord] (m : Mem) : L.key m = m.wordKey L.b L.o := if_neg h.ne
 
+/-- The key of a lock without a word reads no memory. -/
+theorem key_noWord (h : ¬ L.HasWord) (m m' : Mem) : L.key m' = L.key m := by
+  unfold key; simp only [Decidable.byContradiction fun hc => h ⟨hc⟩, if_true]
+
+/-- No address has the key of a lock without a word. -/
+theorem addr_ne_key (h : ¬ L.HasWord) (m : Mem) (s : Bool) (a : Int) :
+    (⟨s, futexAddr a⟩ : FutexKey) ≠ L.key m := fun e => by
+  have hc : L.c = 0 := Decidable.byContradiction fun hc => h ⟨hc⟩
+  have ha : futexAddr a = 2 ^ 64 := by simpa [key, hc] using congrArg FutexKey.addr e
+  unfold futexAddr at ha; omega
+
 /-- No pointer has the key of a lock without a word. -/
 theorem keyAt_ne_key (h : ¬ L.HasWord) (m : Mem) {m' : Mem} {p : Ptr} {s : Bool} {k : FutexKey}
     (hk : m'.keyAt p s = some k) : k ≠ L.key m := by
-  have hc : L.c = 0 := Decidable.byContradiction fun hc => h ⟨hc⟩
   obtain ⟨a, -, rfl⟩ := Option.map_eq_some_iff.mp hk
-  intro e
-  have ha : futexAddr a = 2 ^ 64 := by simpa [key, hc] using congrArg FutexKey.addr e
-  unfold futexAddr at ha; omega
+  exact L.addr_ne_key h m s a
 
 /-- The word's key stays while its block does, at its address (`FStepIn.addrs`). -/
 theorem key_of_addrs {m m' : Mem} (h : m.SameAddrs m') {blk : Block}
     (hb : m.blocks[L.b]? = some blk) : L.key m' = L.key m := by
   unfold key; rw [h.wordKey hb L.o false]
+
+/-- The word's key stays while the blocks do (`Mem.wordKey_of_blocks`). -/
+theorem key_of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) : L.key m' = L.key m := by
+  unfold key; rw [Mem.wordKey_of_blocks h L.b L.o false]
 
 theorem NestKey.of_addrs {m m' : Mem} {k : FutexKey} (h : m.SameAddrs m') (hk : L.NestKey m k) :
     L.NestKey m' k := by
@@ -184,7 +196,7 @@ abbrev LiveLe (P : ThreadId → LPh) (m : Mem) (c : VClock) : Prop :=
 
 /-- The clock `c` happened before the release clock of the newest message of the word. -/
 def Before (m : Mem) (c : VClock) : Prop :=
-  L.HasWord ∧ ∃ i l, L.Loc m i l ∧ VClock.le c (l.msgs.back!).relClock = true
+  ∃ i l, L.Loc m i l ∧ VClock.le c (l.msgs.back!).relClock = true ∧ L.HasWord
 
 /-- The free lock owns `h` at the places `P`: each access to it (or to a block that does not
 exist yet) happened before every thread that has not ended, or before the release clock of the
@@ -297,7 +309,7 @@ theorem WInv.key_of_addrs {L : LockWord} {P : ThreadId → LPh} {m m' : Mem} (h 
     (ha : m.SameAddrs m') : L.key m' = L.key m := by
   by_cases hw : L.HasWord
   · exact h.blk.key_of_addrs ha
-  · unfold LockWord.key; simp only [Decidable.byContradiction fun hc => hw ⟨hc⟩, if_true]
+  · exact L.key_noWord hw m m'
 
 /-- The atomic layout after a step at the word: the same, or one new location at the word, apart
 from every other one. -/
@@ -370,7 +382,7 @@ theorem Step.addrs {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') : m.SameAddr
 /-- A lock step keeps the word's futex key. -/
 theorem Step.key {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') : L.key m' = L.key m := by
   rcases hs.blocks with h | ⟨blk, bs, hb, -, -, -, -⟩
-  · unfold LockWord.key; rw [Mem.wordKey_of_blocks h L.b L.o false]
+  · exact L.key_of_blocks h
   · exact L.key_of_addrs hs.addrs hb
 
 /-- A lock step keeps the queue's keys. -/
@@ -577,7 +589,7 @@ theorem Step.same {t : ThreadId} {m m' : Mem} (ht : m'.threads = m.threads)
       by first | exact fun _ _ h => h | exact absurd inferInstance) : L.Step t m m' :=
   ⟨ht, fun e he => .inl (hf ▸ he), hg, by rw [hc], fun _ _ => by rw [hc],
     by rw [hc]; exact VClock.le_refl _, by rw [hb], .inl hb, hw, hk,
-    fun _ ⟨hw, i, l, hl, hle⟩ => ⟨hw, i, l, by unfold LockWord.Loc; rw [ha]; exact hl, hle⟩, .inl ha,
+    fun _ ⟨i, l, hl, hle⟩ => ⟨i, l, by unfold LockWord.Loc; rw [ha]; exact hl, hle⟩, .inl ha,
     fun e he => .inl (hf ▸ he), .of_atomics ha, hx,
     (fun h => h.keep (fun _ hl _ => ha ▸ hl) (fun _ _ _ hin => hin.of_blocks hb) fun _ he => hf ▸ he),
     hn, fun _ _ => ⟨some, AMap.of_eq ha hs⟩, hq,
@@ -848,9 +860,9 @@ theorem WInv.before_fstep {P : ThreadId → LPh} {m m' : Mem} {hF hR : Heap} (hi
     (hs : FStepIn hF m m' hR)
     (hwF : ∀ [L.HasWord] (x), L.o ≤ x → x < L.o + 4 → hF (L.b, x) ≠ none) :
     ∀ c, L.Before m c → L.Before m' c := by
-  rintro c ⟨hw, i, l, hl, hle⟩
+  rintro c ⟨i, l, hl, hle, hw⟩
   obtain ⟨i', hl'⟩ := (L.loc_fstep hs (hwF ·) (fun i l hl => (hi.loc.ok i l hl).1) l).mpr ⟨i, hl⟩
-  exact ⟨hw, i', l, hl', hle⟩
+  exact ⟨i', l, hl', hle, hw⟩
 
 /-- A new access that may read the frame's shares `hR` (`FootprintEntry.ReadsIn`) does not hit the
 word, which is in the frame and not a share of it. -/
@@ -935,10 +947,10 @@ theorem Owns.stepIn {P : ThreadId → LPh} {m m' : Mem} {hF hR h : Heap} {w : Bo
   rcases hs.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, hb, -⟩
   · have htc₀ : e₀.Touches h ∨ m.blocks.size ≤ e₀.block :=
       htc.imp hn.touches fun h => hn.2.1 ▸ Nat.le_trans hs.blocks h
-    rcases ho e₀ he₀ (fun h => by rw [← hn.2.2.1]; exact hw h) htc₀ with h | ⟨hw, i, l, hl, hle⟩
+    rcases ho e₀ he₀ (fun h => by rw [← hn.2.2.1]; exact hw h) htc₀ with h | ⟨i, l, hl, hle, hw⟩
     · exact .inl (LiveLe.mono hs.threads (fun u _ => hs.clock u) (h.le hn.clock))
     · obtain ⟨j, hl'⟩ := (L.loc_fstep hs (hwF ·) (hok · ·) l).mpr ⟨i, hl⟩
-      exact .inr ⟨hw, j, l, hl', VClock.le_trans hn.clock hle⟩
+      exact .inr ⟨j, l, hl', VClock.le_trans hn.clock hle, hw⟩
   · rcases htc with ⟨x, h1, h2, h3⟩ | hb'
     · obtain ⟨hk, hr⟩ := hnt x h1 h2 (hsub _ h3)
       cases w with
@@ -1191,7 +1203,7 @@ theorem WInv.make {P : ThreadId → LPh} {m : Mem}
 /-- A clock below one that happened before the newest message of the word. -/
 theorem before_le {m : Mem} {c c' : VClock} (h : L.Before m c') (hle : VClock.le c c' = true) :
     L.Before m c := by
-  obtain ⟨hw, i, l, hl, h'⟩ := h; exact ⟨hw, i, l, hl, VClock.le_trans hle h'⟩
+  obtain ⟨i, l, hl, h', hw⟩ := h; exact ⟨i, l, hl, VClock.le_trans hle h', hw⟩
 
 theorem Step.clocks {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') (u : Nat) :
     VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true := by
@@ -1482,9 +1494,9 @@ theorem Owns.mono {P : ThreadId → LPh} {m m' : Mem} {h : Heap} {w : Bool} (ho 
       (¬ e.Touches h ∧ e.block < m.blocks.size) ∨ LiveLe P m' e.clock) : L.Owns P m' h w := by
   intro e he hw htc
   rcases hfp e he with h' | ⟨hnt, hbl⟩ | hle
-  · rcases ho e h' hw (by rw [← hb]; exact htc) with h | ⟨hw, i, l, hl, hle⟩
+  · rcases ho e h' hw (by rw [← hb]; exact htc) with h | ⟨i, l, hl, hle⟩
     · exact .inl (LiveLe.mono ht (fun u _ => hcl u) h)
-    · exact .inr ⟨hw, i, l, by unfold LockWord.Loc; rw [ha]; exact hl, hle⟩
+    · exact .inr ⟨i, l, by unfold LockWord.Loc; rw [ha]; exact hl, hle⟩
   · rcases htc with htc | hb'
     · exact absurd htc hnt
     · rw [hb] at hb'; exact absurd hbl (Nat.not_lt.mpr hb')
@@ -2085,7 +2097,7 @@ theorem WInv.rmwStep {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
     fun u hu => by rw [hcl, hs2 u hu], by rw [hcl]; exact hs3, by rw [hbl]; simp [Mem.write],
     .inr ⟨blk, _, hb, hlv, hbs, hsz, hbl⟩, by rw [hwq],
     fun _ _ h => (htransport (fun _ => none) (fun _ _ _ => rfl)).woken ▸ h,
-    fun c ⟨_, i, l₀, hl₀, hle⟩ => ?_, .inr ⟨next, by
+    fun c ⟨i, l₀, hl₀, hle, _⟩ => ?_, .inr ⟨next, by
       obtain ⟨hlb, hlo⟩ := loc_at hl
       simp only [next, ALoc.shape, LockWord.shape, hlb, hlo, (hi.loc.ok li l hl).1],
       by rw [hl.1]; exact hat⟩,
@@ -2096,7 +2108,7 @@ theorem WInv.rmwStep {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
     newQ_of_sub fun _ h => hwq ▸ h, fun h => absurd ‹L.HasWord› h⟩,
     hcur.trans hc, hwq, hcl, hbl, hat⟩
   obtain ⟨rfl, rfl⟩ := loc_unique hl hl₀
-  refine ⟨‹_›, _, _, loc_set hl hat rfl rfl, ?_⟩
+  refine ⟨_, _, loc_set hl hat rfl rfl, ?_, ‹_›⟩
   have hbk : l.msgs.back! = l.msgs[l.msgs.size - 1]! := rfl
   simp only [back_push, rmwMsgB]
   rw [hbk] at hle
@@ -2238,7 +2250,7 @@ theorem WInv.acquire {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
     · rename_i h; subst h; exact .inl ⟨hF, by simp [rmwMsgB, acqM, hc]⟩
     · exact (hF.not hu).elim
   · -- the acquire adopts the release clock of the newest message
-    rcases hbf with h | ⟨-, i, l₀, hl₀, hle⟩
+    rcases hbf with h | ⟨i, l₀, hl₀, hle, -⟩
     · exact VClock.le_trans (h t ht hpt) (hst.clocks t)
     · obtain ⟨rfl, rfl⟩ := loc_unique hl₀ hl
       rw [hct]
@@ -2391,8 +2403,8 @@ theorem WInv.release {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
   have hrt : VClock.le (l.msgs[l.msgs.size - 1]!).relClock (m₁.clocks[t]!) = true :=
     (hi.rel li l hl).2 t hph₁
   have hl' := loc_set hl haM rfl rfl
-  have hbf : L.Before M (m₁.clocks[t]!) := ⟨‹_›, li, _, hl', by
-      rw [back_push, hrelM]; exact VClock.le_merge_right _ _⟩
+  have hbf : L.Before M (m₁.clocks[t]!) := ⟨li, _, hl', by
+      rw [back_push, hrelM]; exact VClock.le_merge_right _ _, ‹_›⟩
   refine ⟨hst, hcM, hbf,
     hi.rmw hl hb hst hbM haM rfl (bs4 _) L.val0 (L.bytes_zero.mpr (intOfBytes_rmw _))
     hg ⟨fun _ => hnh', fun _ => rfl⟩ (fun u v hu _ => (hnh' u hu).elim) ?_
@@ -2417,7 +2429,7 @@ theorem WInv.release {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
   · -- the free lock owns what `t`'s clock owned: the release clock of the new message
     intro e he hw htc
     by_cases hm : e ∈ m₁.footprint
-    · refine .inr ⟨‹_›, li, _, hl', ?_⟩
+    · refine .inr ⟨li, _, hl', ?_, ‹_›⟩
       rw [back_push, hrelM]
       exact VClock.le_trans (ho e hm hw (htc.imp id fun h => by rw [← hst.bsize]; exact h))
         (VClock.le_merge_right _ _)
@@ -2933,7 +2945,7 @@ theorem WInv.prepK {P : ThreadId → LPh} {m m₁ : Mem} {t li : Nat} {k : Acces
     by rw [hc₁]; simp [Mem.recordAt], fun u hu => ?_, ?_, by rw [hb₁]; rfl, .inl (by rw [hb₁]; rfl),
     by rw [hw₁]; rfl,
     fun _ _ h => (htransport (fun _ => none) (fun _ _ _ => rfl)).woken ▸ h,
-    fun _ ⟨hw, i, l₀, h₀, hle⟩ => ⟨hw, i, l₀, hlk i l₀ h₀, hle⟩,
+    fun _ ⟨i, l₀, h₀, hle⟩ => ⟨i, l₀, hlk i l₀ h₀, hle⟩,
     (by simpa only [Mem.recordAt] using hks), fun e he => ?_,
     (ShapesStep.of_atomics (m := m) (m' := m.recordAt L.b L.o 4 k) rfl).trans hsh,
     (Mem.Aux.refl m).trans hax, hcov,

@@ -832,7 +832,7 @@ theorem stepM (hpl : ∀ g r, W.place.ph (M.setPart g r) = W.place.ph g) :
       (fun l => hM.held_share (mR_share W l) m.current)
       fun l h => by rw [hcur]; exact (Heap.inter_ne.mp h).2)
     (fun _ _ hb hc hr => hu.pinCell hsBn hM hM' rfl hb hc hr rfl)
-    (hk.facts.w.before_fstep hfs hwL) (hk.facts.w.blk.key_of_addrs hfs.addrs)
+    (hk.facts.w.before_fstep hfs hwL) (hk.facts.w.key_of_addrs hfs.addrs)
     (fun l h => hM'.rest_live ((Res.owned_sep rfl rfl).mpr (.inr h)))
     (hu.shares.keep hM hM' (fun _ => rfl)
       (fun u q H l c hq hl => SCell.pos_add' _ (hu.winv.rest_share hq hl)) hfs.threads ht
@@ -873,7 +873,7 @@ theorem stepL (hpl : ∀ g r, W.place.ph (M.setPart g r) = W.place.ph g) :
       (fun l => hL.held_share (lR_share W l) m.current)
       fun l h => by rw [hcur, W.pair.part]; exact (Heap.inter_ne.mp h).2)
     (fun _ _ hb hc hr => hu.pinCell hsBn hL hL' rfl hb hc hr rfl)
-    (hL.before_fstep hfs.cells) (hL.w.blk.key_of_addrs hfs.addrs)
+    (hL.before_fstep hfs.cells) (hL.w.key_of_addrs hfs.addrs)
     (fun l h => hL'.rest_live ((Res.owned_sep rfl rfl).mpr (.inr h)))
     (hu.shares.keep hMi hMi'
       (fun l => by

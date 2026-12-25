@@ -478,10 +478,10 @@ theorem frame_io {γ : Type} {L : FLock γ} {rX : Res} {m : Mem} (hr : S.Rest rX
   subst hb
   exact frame_rest (by simpa [FHeap.erase] using rest_io hr hx)
 
-theorem frame_word {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX : Res} {m : Mem}
+theorem frame_word {γ : Type} {L : FLock γ} [L.HasWord] {G : ThreadId → γ} {rX : Res} {m : Mem}
     (hi : L.Inv G rX m) {x : Nat} (h1 : L.o ≤ x) (h2 : x < L.o + 4) :
     (rsum (L.wordR m) rX).heap.erase (L.b, x) ≠ none := by
-  have := LockWord.wordR_some hi.w.blk (l := (L.b, x)) ⟨rfl, h1, h2⟩
+  have := LockWord.wordR_some hi.w.blk (l := (L.b, x)) ⟨rfl, h1, h2, ‹_›⟩
   simp only [rsum, FHeap.erase, FHeap.union_apply, ne_eq, Option.map_eq_none_iff,
     Option.or_eq_none_iff, not_and]
   intro h; exact absurd h this

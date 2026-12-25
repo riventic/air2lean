@@ -540,6 +540,9 @@ theorem ep_key_ne (W : FRw γ X Y M L C S) (m : Mem) : C.Ep.key m ≠ M.key m :=
   have h2 : S.p.off = W.p.off + 8 := congrArg Ptr.off W.ptr_s
   have h3 : (M.o : Int) = W.p.off + 32 := congrArg Ptr.off W.ptr_m
   have h5 := C.ep_o
+  by_cases hw : M.HasWord
+  case neg => exact M.addr_ne_key hw m _ _
+  rw [M.key_eq]
   show m.wordKey C.Ep.b C.Ep.o ≠ m.wordKey M.b M.o
   rw [hb]
   exact Mem.wordKey_ne_off (by omega) (by omega) (by omega) _ _
@@ -737,7 +740,8 @@ theorem fitsS (W : FRw γ X Y M L C S) {okS : γ → Prop}
     fin joins
     (fun g p h => by rw [okS_l, W.pair.ph_ba])
     (fun g r => by rw [okS_lpart, ← W.pair.setPart, M.ph_setPart])
-    (fun _ _ _ _ _ hok hi _ _ _ => FLock.Pair.away_of hi (hok.2.imp id fun h => ⟨h, hnM⟩))
+    (fun _ _ _ _ _ hok hi _ hs ⟨_, hw, hn⟩ => have := hs.hasWord_queued hw hn
+      FLock.Pair.away_of hi (hok.2.imp id fun h => ⟨h, hnM⟩))
     (fun G rL rH rX m m' t p h hok hn _ hi hk hu hs hb htr =>
       stable G rL rH rX m m' t p h hok.1 hok.2 hn hi hk hu hs hb htr)
     atStop step

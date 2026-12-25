@@ -1989,7 +1989,7 @@ theorem Inv.take {G : ThreadId → γ} {rX : Res} {m : Mem} {t : ThreadId} (hi :
   -- what the free lock owns (may read), `t` owns (may read): it is above every thread
   have hlk : ∀ (h : Heap) (w : Bool), L.toLockWord.Owns (L.pl G) m h w →
       LockWord.OwnsW w m (m.clocks[t]!) h := fun h w ho' e he hw htc => by
-    rcases ho' e he hw htc with h | ⟨_, i, l, hl, hle⟩
+    rcases ho' e he hw htc with h | ⟨i, l, hl, hle, _⟩
     · exact VClock.le_trans (h t ht hg) (VClock.le_refl _)
     · obtain ⟨⟨v, hv, hle'⟩, -⟩ := hi.w.rel i l hl
       exact VClock.le_trans hle (VClock.le_trans hle' (hall v hv))
@@ -2111,7 +2111,7 @@ def HB (G : ThreadId → γ) (m : Mem) (c : VClock) : Prop :=
 theorem HB.le {G : ThreadId → γ} {m : Mem} {c : VClock} (hw : L.WInv (L.pl G) m)
     (h : L.HB G m c) {t : ThreadId} (ht : (L.ph (G t)).held = true) :
     VClock.le c (m.clocks[t]!) = true := by
-  rcases h with ⟨u, hu, hle⟩ | ⟨_, i, l, hl, hle⟩ | hlive
+  rcases h with ⟨u, hu, hle⟩ | ⟨i, l, hl, hle, _⟩ | hlive
   · obtain rfl := hw.one u t hu ht; exact hle
   · exact VClock.le_trans hle ((hw.rel i l hl).2 t ht)
   · exact hlive t (hw.live t (LPh.ne_gone_of_held ht)).1 (LPh.ne_gone_of_held ht)
