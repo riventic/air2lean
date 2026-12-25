@@ -36,7 +36,7 @@ private instance : Enc RejectedEmpty where
   decode _ := throw .unspecified
 
 private def zeroTests : IO Unit := do
-  let p := zeroAllocPtr 1
+  let p : Ptr := ⟨none, 2 ^ 64 - 1⟩
   check "zero-sized memset with positive count"
     (value (memset (α := Unit) 1 p 5 (some ()))) (some (.ok ()))
   check "zero-sized undefined memset"
