@@ -19,17 +19,24 @@ ROOT = HERE.parents[2]
 VERSIONS = ('0.14.1', '0.15.2', '0.16.0', '0.17.1')
 CLOSED = 'no computed float enters it from outside'
 PREMISE = 'needs the premise MTH-09'
-# Program: function: a fragment of each rejection, sorted.
+STRICT = 'is computed by the strict float operation inst'
+# Program: function: a fragment of each rejection.
 EXPECT = {
     'dot': {'run': [CLOSED]},
-    'axpy': {'run': ['is loaded from memory, and regions.axpy.run inst']},
+    # One function for each tag. `@divExact` with safety compares a strict quotient's floor and truncation.
+    'ops': {'arith': [CLOSED] * 2, 'compares': [CLOSED] * 6, 'lanes': [CLOSED] * 3, 'unchecked': [CLOSED],
+            'exact': [CLOSED, STRICT], 'toInt': [CLOSED],
+            **{name: [CLOSED] * 2 for name in ('rounded', 'floored', 'remainder', 'modulus')}},
+    'axpy': {'run': ['is loaded from memory, and regions.axpy.run inst'] * 2},
     'elsewhere': {'read': ['is loaded from memory, and regions.elsewhere.write inst']},
     'result': {'total': [CLOSED], 'run': ['returns a computed float at regions.result.total inst']},
     'argument': {'run': [CLOSED], 'scale': ['is a parameter, and regions.argument.run inst']},
     'indirect': {'scale': ['is a parameter, and regions.indirect.run inst']},
-    'strict': {name: ['is computed by the strict float operation inst'] for name in ('product', 'root', 'local')},
+    'strict': {name: [STRICT] for name in ('product', 'root', 'local')},
     'changed': {'run': ['a region\'s expression has no node for', CLOSED]},
 }
+# Zig 0.14.1 checks the range of `@intFromFloat` in Sema: the operand less the integer, converted back strictly.
+EXCEPTIONS = {('ops', '0.14.1'): {'toInt': [CLOSED, STRICT]}}
 # Every flagged tag that the source language reaches in these versions, but `div_ceil_optimized`.
 TAGS = {f'{t}_optimized' for t in (
     'add', 'sub', 'mul', 'neg', 'div_float', 'div_trunc', 'div_floor', 'div_exact', 'rem', 'mod', 'reduce',
@@ -68,10 +75,12 @@ def differences(version):
     """The functions, as `program.function`, whose regions are not the expected ones, with what was found."""
     wrong = {}
     for name, functions in EXPECT.items():
+        functions = {**functions, **EXCEPTIONS.get((name, version), {})}
         found = regions(diagnostics(HERE / 'air' / name / version))
         for function in {*functions, *found}:
             messages, fragments = found.get(function, []), functions.get(function, [])
-            if len(messages) != len(fragments) or any(sum(f in m for m in messages) != 1 for f in fragments):
+            if len(messages) != len(fragments) or \
+                    any(sum(f in m for m in messages) != fragments.count(f) for f in fragments):
                 wrong[f'{name}.{function}'] = messages
     return wrong
 

@@ -171,8 +171,9 @@ private def Ctx.of (arity : Std.HashMap String Nat) (member : Member) : Ctx :=
   let func := member.func
   let insts := func.allInsts
   let byId : Std.HashMap InstId Inst := insts.foldl (fun m i => m.insert i.id i) {}
+  -- An operand without a known type may be a float.
   let onFloats (i : Inst) : Bool := floatLanes func.types i.ty ||
-    i.op.effects.values.any fun v => (tyOf byId v).any (floatLanes func.types)
+    i.op.effects.values.any fun v => (tyOf byId v).all (floatLanes func.types)
   let escaping := escapingAllocs func
   { func, insts, arity, byId
     flagged := .ofArray (insts.filterMap fun i =>

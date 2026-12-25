@@ -38,6 +38,9 @@ SHAPES = {
     'select_min': 2, 'select_max': 2, 'select_ne': 2, 'select_pos': 1, 'select_zero': 1,
 }
 
+# Operands whose result leaves the envelope of the strict quotient (E4): one of the first 1000 does.
+WITNESS = {'strict_div.f64': '400658c3bf6fadf2 c002313c7baab09d bfdd3dbce1dc16f2'}
+
 
 def encode(fmt: str, negative: bool, exponent: int, fraction: int) -> int:
     """The word of the normal float +-(1 + fraction / 2^bits) * 2^exponent."""
@@ -80,8 +83,11 @@ def vector(rng: random.Random, shape: str, fmt: str, index: int) -> list[int]:
 
 
 def generate(count: int) -> dict[str, list[str]]:
-    return {f'{shape}.{fmt}': [' '.join(f'{w:x}' for w in vector(rng, shape, fmt, i)) for i in range(count)]
-            for shape in SHAPES for fmt in FORMATS for rng in [random.Random(f'{shape}.{fmt}')]}
+    operands = {f'{shape}.{fmt}': [' '.join(f'{w:x}' for w in vector(rng, shape, fmt, i)) for i in range(count)]
+                for shape in SHAPES for fmt in FORMATS for rng in [random.Random(f'{shape}.{fmt}')]}
+    for name, witness in WITNESS.items():
+        operands[name].append(witness)
+    return operands
 
 
 def host_target() -> str:

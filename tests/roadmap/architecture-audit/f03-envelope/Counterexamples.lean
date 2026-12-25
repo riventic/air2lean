@@ -319,7 +319,6 @@ theorem select_illegal (op : Float .f64 → Float .f64 → Bool) (m : Mem) :
   intro x hx y hy
   unfold Float.fastCmp
   rw [Float.fastFit_ok (h x hx).1, Float.fastFit_ok (h y hy).1]
-  simp only [FExpr.BothZero, (h x hx).2, (h y hy).2, and_self, if_true]
-  rfl
+  exact congrArg (StateT.run · m) (ite_eq_left (⟨(h x hx).2, (h y hy).2⟩ : (FExpr.leaf x).BothZero (.leaf y)))
 
 end Zig.F03Audit

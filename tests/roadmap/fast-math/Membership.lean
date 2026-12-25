@@ -192,7 +192,7 @@ def main (args : List String) : IO UInt32 := do
   for name in few do IO.eprintln s!"{name}: the model is illegal on most operands"
   let mut refuted : Std.HashMap String Nat := {}
   -- Most records agree: each result is evaluated once.
-  let mut permitted : Std.HashSet (String × Nat × String) := {}
+  let mut seen : Std.HashMap (String × Nat × String) (Option Bool × Bool) := {}
   for path in records do
     let modes ← IO.ofExcept ((← load path).getObjVal? "regions" >>= (·.getObj?))
     for (mode, results) in modes.toList do
@@ -202,21 +202,23 @@ def main (args : List String) : IO UInt32 := do
         unless got.size == c.verdicts.size do
           throw (IO.userError s!"{path}: {name} has {got.size} results for {c.verdicts.size} operands")
         for h : i in [0:got.size] do
-          if let some claim := c.refused[i]?.join then
-            unless (words got[i]).toOption.any claim do
-              refuted := refuted.alter c.shape (some <| ·.getD 0 + 1)
-              if c.shape == "strict_mul" then flagged := true
-          let some accept := c.verdicts[i]?.join
-            | skipped := skipped + 1
-              continue
-          checked := checked + 1
-          if permitted.contains (name, i, got[i]) then continue
-          if (words got[i]).toOption.any accept then
-            permitted := permitted.insert (name, i, got[i])
-            continue
-          errors := errors + 1
-          if errors ≤ 40 then
-            IO.eprintln s!"OUTSIDE {path}: {mode} {name}({c.operands[i]?.getD ""}) = {got[i]}"
+          let key := (name, i, got[i])
+          let holds (v : Option Verdict) : Option Bool := v.join.map (words got[i]).toOption.any
+          let (permitted, refutes) := match seen[key]? with
+            | some known => known
+            | none => (holds c.verdicts[i]?, holds c.refused[i]? == some false)
+          seen := seen.insert key (permitted, refutes)
+          if refutes then
+            refuted := refuted.alter c.shape (some <| ·.getD 0 + 1)
+            if c.shape == "strict_mul" then flagged := true
+          match permitted with
+          | none => skipped := skipped + 1
+          | some true => checked := checked + 1
+          | some false =>
+            checked := checked + 1
+            errors := errors + 1
+            if errors ≤ 40 then
+              IO.eprintln s!"OUTSIDE {path}: {mode} {name}({c.operands[i]?.getD ""}) = {got[i]}"
       unless flagged do
         errors := errors + 1
         IO.eprintln s!"{path}: {mode} shows no effect of the flags"

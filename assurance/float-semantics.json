@@ -5770,6 +5770,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Error::Zig.floor_le_ceil": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.ErrorRt::Zig.fmaRt_error_f32": {
       "semantics": "compiler-rt",
       "targets": [
@@ -5964,6 +5965,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Error::Zig.rat_abs_mul": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Error::Zig.roundMant_half": {
       "semantics": "abstract-spec",
       "targets": [
@@ -6009,6 +6011,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Error::Zig.roundToInt_toRat": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Error::Zig.sq_lt_sq": {
       "semantics": "abstract-spec",
       "targets": [
@@ -6117,6 +6120,10 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Error::Zig.toRat?_ceil": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Error::Zig.toRat?_floor": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Error::Zig.toRat?_max": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Error::Zig.toRat?_min": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Error::Zig.toRat?_neg": {
       "semantics": "ieee",
       "targets": [
@@ -6126,6 +6133,10 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Error::Zig.toRat?_rem": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Error::Zig.toRat?_trunc": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Error::Zig.truncRat_bounds": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Error::Zig.truncRat_mono": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Error::Zig.two_pow_toNat": {
       "semantics": "abstract-spec",
       "targets": [
@@ -8710,6 +8721,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.Conditioned.mono": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Evaluates.add_zero": {
       "semantics": "ieee",
       "targets": [
@@ -8746,6 +8758,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.Fits.div": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Fits.mul": {
       "semantics": "abstract-spec",
       "targets": [
@@ -8791,6 +8804,8 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.Permitted.ne_zero": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.Permitted.of_leaf": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Rearranged.permitted": {
       "semantics": "ieee",
       "targets": [
@@ -8818,16 +8833,9 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.Reciprocal.rewrites": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.Reciprocal.work_le": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Rewrites.abs": {
-      "semantics": "abstract-spec",
-      "targets": [
-        "aarch64-linux",
-        "aarch64-macos",
-        "x86_64-linux"
-      ],
-      "correspondence": "model"
-    },
-    "ZigLean.Float.Fast::Zig.FExpr.Rewrites.abs1": {
       "semantics": "abstract-spec",
       "targets": [
         "aarch64-linux",
@@ -8854,6 +8862,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.Rewrites.div": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Rewrites.factor": {
       "semantics": "abstract-spec",
       "targets": [
@@ -8926,6 +8935,13 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.Simplified.rewrites": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.Simplified.size_le": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.Smaller.add": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.Smaller.div": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.Smaller.mul": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.Smaller.sub": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.Smaller.trans": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.abs1_bounds": {
       "semantics": "abstract-spec",
       "targets": [
@@ -8953,6 +8969,9 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.abs_le": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.abs_mul_le": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.abs_mul_recip": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.abs_nonneg": {
       "semantics": "abstract-spec",
       "targets": [
@@ -8962,6 +8981,11 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.cond_bounds": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.cond_nonneg": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.cube_nonneg": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.divisor_bounds": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.divisor_ge": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.err_eq": {
       "semantics": "abstract-spec",
       "targets": [
@@ -8980,6 +9004,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.err_leaf": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.evaluates_eval": {
       "semantics": "ieee",
       "targets": [
@@ -8989,6 +9014,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.fits_leaf": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.fmaExact_error": {
       "semantics": "ieee",
       "targets": [
@@ -9052,6 +9078,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.grow_rounds": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.grow_sub_mono": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9061,6 +9088,10 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.grow_twice": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.inv_bounds": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.inv_eq": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.inv_perturbed": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.le_grow": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9070,15 +9101,9 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Float.Fast::Zig.FExpr.le_mul_abs1": {
-      "semantics": "abstract-spec",
-      "targets": [
-        "aarch64-linux",
-        "aarch64-macos",
-        "x86_64-linux"
-      ],
-      "correspondence": "model"
-    },
+    "ZigLean.Float.Fast::Zig.FExpr.le_mul_of_one_le": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.le_mul_right": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.le_of_eq": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.lt_of_le_of_lt": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9088,6 +9113,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.max_mul": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.mul_exact_bounds": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9106,6 +9132,8 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.newton_quotient": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.nonzero_of_gap": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.one_add_pow_le": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9115,6 +9143,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.one_le_mul": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.one_le_pow": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9124,6 +9153,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.one_sums": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.permitted_eval": {
       "semantics": "ieee",
       "targets": [
@@ -9142,6 +9172,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.permitted_of_flags": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.pow_le_pow": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9151,6 +9182,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.quotient_bounds": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.real_bounds": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9160,6 +9192,10 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.recip_inv": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.recip_mul": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.recip_neg": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.recip_pos": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.round_step": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9169,6 +9205,8 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.rounds_step": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.sq_nonneg": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.two_steps": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9196,6 +9234,8 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.work_le_size": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FloatFmt.quotRoundings_pos": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.FastOps::Zig.FExpr.exists_pick": {
       "semantics": "ieee",
       "targets": [
@@ -9268,6 +9308,9 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.FastOps::Zig.Float.foldl_max_greatest": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.FastOps::Zig.Float.foldl_min_least": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.FastOps::Zig.foldl_least": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastAdd": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9286,6 +9329,12 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastDiv": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastDivCeil": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastDivExact": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastDivFloor": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastDivRound": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastDivTrunc": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastFit_step": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9295,6 +9344,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastMod": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastMul": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9322,6 +9372,14 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastObserveAll": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastReduceAdd": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastReduceMax": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastReduceMin": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastReduceMul": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastReducePick": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastRem": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastRemPick": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastSub": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9331,6 +9389,12 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastToInt": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastToIntSafe": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.finite_of_zip": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fit": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.truncated_eq": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.truncated_range": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastCmp": {
       "semantics": "ieee",
       "targets": [
@@ -9340,6 +9404,12 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastDivCeil": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastDivExact": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastDivFloor": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastDivRound": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastDivTrunc": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastMod": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastObserve": {
       "semantics": "ieee",
       "targets": [
@@ -9348,7 +9418,16 @@
         "x86_64-linux"
       ],
       "correspondence": "model"
-    }
+    },
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastObserveAll": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastReduceMax": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastReduceMin": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastReducePick": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastRem": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastRemPick": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastToInt": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastToIntSafe": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.use": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"}
   },
   "module_defaults": {
     "Air2Lean.Canon": {
