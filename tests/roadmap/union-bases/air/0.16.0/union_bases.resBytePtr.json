@@ -677,5 +677,24 @@
    "abi_size": 2,
    "abi_align": 2
   }
+ ],
+ "projections": [
+  {
+   "global": 0,
+   "off": 71,
+   "path": [
+    {
+     "off": 0,
+     "ty": 3,
+     "field": 7
+    },
+    {
+     "off": 0,
+     "ty": 22,
+     "payload": true
+    }
+   ],
+   "tail": 3
+  }
  ]
 }
