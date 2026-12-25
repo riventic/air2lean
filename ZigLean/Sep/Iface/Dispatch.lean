@@ -1,5 +1,6 @@
 import ZigLean.Sep.Core.Conc
 import ZigLean.Sep.Core.Const
+import ZigLean.Sep.Core.Deadline
 import ZigLean.Sep.Alloc.AllocSpec
 import ZigLean.Sep.Base.Ops
 import ZigLean.External
@@ -662,6 +663,33 @@ theorem CAllocSpec.solo (fuel : Nat) : FAllocSpec FLogic.partial (vt.solo fuel) 
   free s k ra φ bs h1 h2 h3 := (h.free s k ra φ bs h1 h2 h3).toSolo fuel
 
 end CAllocSpec
+
+/-- The entries, each with the deadline `d` (`ConcM.deadline`). -/
+def CVTable.deadline (vt : CVTable Tgt) (d : Nat) : CVTable Tgt where
+  alloc c n k ra := (vt.alloc c n k ra).deadline d
+  resize c s k n ra := (vt.resize c s k n ra).deadline d
+  remap c s k n ra := (vt.remap c s k n ra).deadline d
+  free c s k ra := (vt.free c s k ra).deadline d
+
+/-- **The total contract for a sequential caller**: `CAllocSpec` of the entries with a deadline is
+`FAllocSpec` in the total logic, at every depth that reaches it. -/
+theorem CAllocSpec.solo_total {vt : CVTable Tgt} {ctx : Ptr} {I : FAllocInv} {d fuel : Nat}
+    (h : CAllocSpec (vt.deadline d) ctx I) (hd : d ≤ fuel) :
+    FAllocSpec FLogic.total (vt.solo fuel) ctx I where
+  alloc len k ra φ h1 h2 h3 := (h.alloc len k ra φ h1 h2 h3).deadline_solo hd
+  resize s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6 :=
+    (h.resize s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6).deadline_solo hd
+  remap s k n ra φ bs h1 h2 h3 h4 h5 := (h.remap s k n ra φ bs h1 h2 h3 h4 h5).deadline_solo hd
+  free s k ra φ bs h1 h2 h3 := (h.free s k ra φ bs h1 h2 h3).deadline_solo hd
+
+/-- The total contract gives the partial one. -/
+theorem CAllocSpec.of_deadline {vt : CVTable Tgt} {ctx : Ptr} {I : FAllocInv} {d : Nat}
+    (h : CAllocSpec (vt.deadline d) ctx I) : CAllocSpec vt ctx I where
+  alloc len k ra φ h1 h2 h3 := (h.alloc len k ra φ h1 h2 h3).of_deadline
+  resize s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6 :=
+    (h.resize s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6).of_deadline
+  remap s k n ra φ bs h1 h2 h3 h4 h5 := (h.remap s k n ra φ bs h1 h2 h3 h4 h5).of_deadline
+  free s k ra φ bs h1 h2 h3 := (h.free s k ra φ bs h1 h2 h3).of_deadline
 
 /-- The environment's implementations of the four entries' function types of
 `std.mem.Allocator.VTable` (the generated `Ext`, premise EXT-05). -/

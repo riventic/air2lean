@@ -321,6 +321,7 @@
     "ZigLean.Sep.Thread.WPSolo": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
     "ZigLean.Sep.Core.Seq": ["THR-01", "SEM-03"],
     "ZigLean.Sep.Core.Conc": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
+    "ZigLean.Sep.Core.Deadline": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Core.Const": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Core.ErrTriple": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Iface.Dispatch": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],

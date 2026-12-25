@@ -245,4 +245,44 @@ theorem chk_spec {T : Type} [Enc T] {q : Ptr} {a : Nat} {v : T} (srcLen start le
   unfold chk
   fsym
 
+/-! ## A deadline (`ConcM.deadline`, `Core/Deadline.lean`): the total statement of a call -/
+
+/-- The load's pick and the `cmpxchg`'s: two stops. -/
+theorem publish_total (w q : Ptr) :
+    CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publish w q).deadline 2)
+      (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
+  unfold publish
+  fsym
+
+set_option linter.unusedVariables false in
+/-- Rejected: one stop is not enough. -/
+example (w q : Ptr) : True := by
+  fail_if_success
+    have : CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publish w q).deadline 1)
+        (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
+      unfold publish
+      fsym
+  trivial
+
+/-- Two calls of one callee. -/
+def twice (k : ConcM Tgt Unit) : ConcM Tgt Unit :=
+  (do callC k; callC k : CM Tgt Unit Unit).run' ()
+
+/-- A callee's contract takes its own deadline of the caller's. -/
+theorem twice_total (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64)
+    (h : CTriple (apts w u) (k.deadline 2) (fun _ => apts w u)) :
+    CTriple (apts w u) ((twice k).deadline 4) (fun _ => apts w u) := by
+  unfold twice
+  fsym [h]
+
+set_option linter.unusedVariables false in
+/-- Rejected: a callee's partial contract does not say that it returns. -/
+example (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64)
+    (h : CTriple (apts w u) k (fun _ => apts w u)) : True := by
+  fail_if_success
+    have : CTriple (apts w u) ((twice k).deadline 4) (fun _ => apts w u) := by
+      unfold twice
+      fsym [h]
+  trivial
+
 end SepAuto.Conc

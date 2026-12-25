@@ -48,7 +48,7 @@ name = "AllocTranslated"
 srcDir = "alloc-translated"
 globs = ["AllocTranslated.+", "KernelBytes", "ListsPage", "PageAlign", "PageAlloc", "PageAllocMacos",
          "PageConc", "PageConcMacos", "PageCreation", "PageEdge", "PageObstruction", "PageSpec",
-         "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok"]
+         "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok", "PageTotal"]
 
 # P09: wrappers of one child whose state the generator writes (alloc-wrappers/README.md).
 [[lean_lib]]
