@@ -27,6 +27,9 @@ rejects every `*_optimized` tag today. Untrusted by design, like every file unde
   A sum of eight ones, stored, loaded and added to `2^53`: adding the ones to `2^53` one by one gives
   `2^53` natively, which no pick of the stored value explains (`split_region`), although it is permitted
   for the whole region (`whole_region`).
+* **E4 (nor at a strict operation).** LLVM folds a flagged operation with an unflagged operand if only
+  the root has the flag, so the result of a strict operation is no leaf that native code respects
+  (`strict_operand`, `strict_sqrt_operand`).
 -/
 
 namespace Zig.F03Audit
@@ -187,5 +190,26 @@ theorem split_region (r : Float .f64) (h : (ones (.leaf one) 7).Permitted r) :
   have k3 : 0 ≤ η * (q + B) := Rat.mul_nonneg (by grind) (by grind)
   have k4 := Rat.mul_le_mul_of_nonneg_right hu' k3
   grind
+
+/-! ## E4 -/
+
+/-- `(x * 0.1) * 0.7` with a **strict** first product and a flagged second one. The strict result
+enters the region as a leaf; natively the two are one product `x * 0.06999999999999999`
+(`tests/roadmap/fast-math`, case `strict_mul`), and its result is outside the envelope of the leaf. -/
+theorem strict_operand :
+    let x := f64 0x3fd804e45d4fb8c5
+    let t := Float.mul x (f64 0x3fb999999999999a)
+    let e : FExpr .f64 := .mul (.leaf t) (.leaf (f64 0x3fe6666666666666))
+    e.Fits ∧ Float.mul x (f64 0x3fb1eb851eb851eb) = f64 0x3f9ae6c254075e4c ∧
+      ¬ e.Permitted (f64 0x3f9ae6c254075e4c) := by
+  decide +kernel
+
+/-- `s * s` for the strict `s = @sqrt(x)` is natively `x` (case `strict_sqrt`), two units off the
+square of the rounded root. -/
+theorem strict_sqrt_operand :
+    let x := f64 0x3ff0000000000001
+    let e : FExpr .f64 := .mul (.leaf (Float.sqrt x)) (.leaf (Float.sqrt x))
+    e.Fits ∧ e.eval = one ∧ ¬ e.Permitted x := by
+  decide +kernel
 
 end Zig.F03Audit
