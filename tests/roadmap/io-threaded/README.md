@@ -3,9 +3,10 @@
 `iothreaded.zig` reaches std's own implementations of `futexWaitUncancelable`, `futexWait` and
 `futexWake`, the functions that `Io.Threaded`'s vtable holds, and has three closed clients of them,
 `threadedCounter` (`Io.Mutex`), `threadedTwice` (`Io.Event.wait`) and `threadedHandoff`
-(`Io.Condition.wait`). The last two waits are cancelable. They translate under `--io-model translated` for 0.16.0 and 0.17.1 on
-x86_64-linux and aarch64-macos, down to the OS futex (OSF-01, OSF-02). The exports stop at
-functions that other slots reach and no futex path does (`exports.json`).
+(`Io.Condition.wait`). The last two waits are cancelable. They translate under
+`--io-model translated` for 0.16.0 and 0.17.1 on x86_64-linux and aarch64-macos, down to the OS futex
+(OSF-01, OSF-02). The exports stop at functions that other slots reach and no futex path does
+(`exports.json`).
 
 The contract of these slots is `IoFutexImpl`
 ([interfaces.md](../../../docs/interfaces.md#stdio)). The translated functions are an instance:

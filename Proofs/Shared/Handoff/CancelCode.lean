@@ -35,8 +35,9 @@ variable {Tgt ι σ E β ω R : Type}
 
 /-- The producer: under the mutex `v = 7` and `ready = true`; then the condition's `broadcast` when
 `all`, else its `signal`, and the event's `set`. -/
-def producerOf [Inhabited σ] (eb : BoolEnc) (lock unlock signal broadcast set : Ptr → ι → ConcM Tgt Unit)
-    (ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) (all : Bool) : ConcM Tgt Unit := do
+def producerOf [Inhabited σ] (eb : BoolEnc)
+    (lock unlock signal broadcast set : Ptr → ι → ConcM Tgt Unit) (ret : E)
+    (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) (all : Bool) : ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       callC (lock p io)
       let q ← callMC (ptrProject p (·.add 16))
@@ -435,15 +436,15 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
   have gE : (K.P b V io).Gives (K.Ev.env io) := fun _ _ h => hE _ (gives h)
   rw [he, mainOf]
   fsym [FTriple.allocStack', inv_of_box_timed (Lo := K.lo b V) (prodOf := argProd K.argOf io)
-      (K := R) hG (hs := hs) (hc := ⟨rfl, rfl, rfl, rfl⟩) (hW := hW) (hC := hz) (hV' := hV') (hV := hv) (hR := hr)
-      (hIo := fun h => absurd h (by show ¬ (0 = 16); decide)),
+      (K := R) hG (hs := hs) (hc := ⟨rfl, rfl, rfl, rfl⟩) (hW := hW) (hC := hz) (hV' := hV')
+      (hV := hv) (hR := hr) (hIo := fun h => absurd h (by show ¬ (0 = 16); decide)),
     inv_spawn (Lo := K.lo b V) (prodOf := argProd K.argOf io),
     WP.liftMem_pure (projI (Lo := K.lo b V) (prodOf := argProd K.argOf io) _ _) rfl,
     K.receive_wp io hM hCc hrdy, K.receiveU_wp (b := b) io hM hC,
     wp_ewaitRun (Lo := K.lo b V) (prodOf := argProd K.argOf io) K.Ev rfl io gE _,
     wp_join (Lo := K.lo b V) (prodOf := argProd K.argOf io), StructLo.BlkOk.freeable,
-    StructLo.BlkOk.of_blocks, joinedAll_of_threads, timed_plain, plain_intro, hsw, K.z_bytes, hb, hk, tailOf,
-    hfin, hbo]
+    StructLo.BlkOk.of_blocks, joinedAll_of_threads, timed_plain, plain_intro, hsw, K.z_bytes, hb, hk,
+    tailOf, hfin, hbo]
 
 end Walks
 
