@@ -65,6 +65,14 @@ package (tests/roadmap/lakefile.toml, `scripts/fixtures.py build`) and the compi
 extractor (assumptions.py `prepared_tool`) are built (`prepare_shared`): no unit builds a module
 of the root or the fixture package, and a run in which one changed fails. Nothing outlives the run.
 
+What CI's job gives a step, the runner gives its unit before the units start (docs/ci.md#full-build,
+`discover`). A step with a check of its own (no fixture's `check.sh`) of a job that installs the
+whole-tree generated files gets them made (`materialize`), and of a job that needs job `lake` gets
+the whole root package built. A step declares the rest in its `env:`: AIR2LEAN_GUARD_MODE:
+exclusive (it runs alone: `--alone`, in a build-guard --exclusive admission; `--together` is the
+others), AIR2LEAN_CAS_DIR: "" (without the shared Lake cache) and AIR2LEAN_TOOLS (programs on
+PATH). A unit whose need cannot be met is refused at the start with one line naming it.
+
 `--prepare` resolves the toolchains of the units that will run (a patched-compiler miss builds it
 under its own scripts/build-guard.py); scripts/full-build.sh calls it before its guarded run.
 Exit status: 0 when every unit passed, else 1 with each failure's log tail.
@@ -197,6 +205,9 @@ def discover(tree):
         host = TM.runner_host(str(job.get('runs-on', '')))
         runner_os = host and TM.RUNNER_OS[host.split('-', 1)[1]]
         rows = CR.job_rows(job)
+        needs = job.get('needs') or []
+        needs = [needs] if isinstance(needs, str) else needs
+        installs = any('scripts/generated.py install' in str(s.get('run', '')) for s in job.get('steps') or [])
         # A step that renders the same for several rows runs once, for the default version's row.
         rows = sorted(rows, key=lambda r: (r or {}).get('zig') != default)
         for row in rows:
@@ -241,6 +252,14 @@ def discover(tree):
                                 'zig': (row or {}).get('zig') or default, 'checks': checks,
                                 'run': run, 'env': env, 'runner': host, 'skipped': skipped,
                                 'error': error, 'step': job['steps'].index(step), 'steps': [step.get('name')],
+                                # What CI's job and the step's `env:` give it (`materialize`,
+                                # `prepare_shared`, `_stage`). A fixture's check names what it
+                                # builds (`root_build_targets`).
+                                'generated': not fixtures and installs,
+                                'package': not fixtures and 'lake' in needs,
+                                'alone': env.get('AIR2LEAN_GUARD_MODE') == 'exclusive',
+                                'uncached': env.get('AIR2LEAN_CAS_DIR') == '',
+                                'tools': sorted(env.get('AIR2LEAN_TOOLS', '').split()),
                                 'state': set() if fixtures else CI_STEPS.state(run, env)}
     out = CI_STEPS.joined(list(units.values()))
     shared = {u['name'] for u in out if sum(v['name'] == u['name'] for v in out) > 1}
@@ -301,6 +320,9 @@ def stage(unit, scratch):
 
 
 def _stage(unit, scratch):
+    if unit.get('alone') and not (GUARD.read_grant() or {}).get('exclusive'):
+        raise Unavailable('runs alone (AIR2LEAN_GUARD_MODE: exclusive), but not in a build-guard --exclusive '
+                          'admission (scripts/fixture-checks.sh runs it in one)')
     workspace, temp = scratch / 'workspace', scratch / 'temp'
     workspace.mkdir(parents=True)
     temp.mkdir()
@@ -335,6 +357,12 @@ def _stage(unit, scratch):
         return text.replace(WS, str(workspace)).replace(TMP, str(temp))
 
     env.update({name: place(value) for name, value in unit['env'].items()})
+    if unit.get('uncached'):  # the enclosing `cas.py run` exported them
+        for name in CAS.LAKE_CACHE_VARIABLES:
+            env.pop(name, None)
+    for tool in unit.get('tools', ()) if unit.get('runner') == HOST else ():
+        if not shutil.which(tool, path=env['PATH']):
+            raise Unavailable('needs %s, which is not installed' % tool)
     if unit['runner'] == HOST:  # its native runs execute here, each through its row's runner
         for name in sorted(n for n in unit['env'] if RUNNER.fullmatch(n) and env[n].strip()):
             if not shutil.which(env[name].split()[0], path=env['PATH']):
@@ -687,9 +715,28 @@ def audit_closures(units):
     return sorted(closures - {()})
 
 
+# What CI's job `generated` makes and the jobs that need it install: the cheap groups.
+GENERATE = [sys.executable, '-B', str(ROOT / 'scripts/generated.py'), 'regen']
+
+
+def materialize(units):
+    """Make the whole-tree generated files (not committed, so absent or stale in a checkout) for
+    the units whose CI job installs them; where that fails, those units fail, naming the reason."""
+    need = [u for u in units if u.get('generated')]
+    if not need:
+        return
+    result = subprocess.run(GENERATE, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if result.returncode:
+        reason = (result.stdout.strip().splitlines() or ['exit %d' % result.returncode])[-1]
+        for unit in need:
+            unit['error'] = unit['error'] or 'needs the generated files, which scripts/generated.py ' \
+                'regen could not make: ' + reason
+
+
 def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
     """Build what the units share before any of them starts, so no unit builds it under the
-    others: the requested libraries of the proof-fixture package (a unit's own `fixtures.py build` is then
+    others: the root modules they name, or all of them where a unit's CI job is handed the built
+    root package (`package`), the requested libraries of the proof-fixture package (a unit's own `fixtures.py build` is then
     an up-to-date check), and the compiled assurance extractor (assumptions.py `prepared_tool`).
     In an elastic admission Lake runs up to `build_threads` Lean processes of the package at once
     (--build-lean-threads; default the units' LEAN_NUM_THREADS): each is a sub-admission on one
@@ -703,6 +750,8 @@ def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
     try:
         with open(log, 'wb') as out:
             roots = root_build_targets(units)
+            if any(u.get('package') for u in units):  # what CI's job `lake` hands to such a step
+                roots = sorted({*roots, *DEPS.all_targets()})
             if roots and shared_build(['lake', 'build', *roots], build_threads, out):
                 return 'root dependencies: build failed (log %s)%s' % (log, log_tail(log))
             # Standalone checks still need the extractor and the shared output checks.
@@ -995,6 +1044,10 @@ def main(argv=None):
     parser.add_argument('--build-only', nargs='+', metavar='MODULE', help='build named modules without checking units')
     parser.add_argument('--prepare', action='store_true', help='resolve the units\' toolchains only')
     parser.add_argument('--only', action='append', default=[], help='units whose name or checks contain TEXT')
+    phase = parser.add_mutually_exclusive_group()
+    phase.add_argument('--alone', action='store_true', help='only the units that run alone')
+    phase.add_argument('--together', action='store_true', help='only the units that run beside others')
+    parser.add_argument('--list-alone', action='store_true', help='print the names of the units that run alone')
     parser.add_argument('--jobs', type=int)
     parser.add_argument('--adaptive-jobs', action='store_true', help='sample available CPUs after the package build')
     parser.add_argument('--build-lean-threads', type=lambda v: v if v == 'auto' else int(v), metavar='N',
@@ -1018,11 +1071,26 @@ def main(argv=None):
     tree = Tree()
     units = [u for u in discover(tree)
              if not a.only or any(t in u['name'] or any(t in c for c in u['checks']) for t in a.only)]
+    if a.alone or a.together:
+        units = [u for u in units if u.get('alone', False) == a.alone]
+    if a.list_alone:
+        for u in units:
+            if u.get('alone'):
+                print(u['name'])
+        return 0
     if a.list:
         for u in units:
             print('%s\n    checks: %s\n    toolchains: %s' % (
                 u['name'], ' '.join(u['checks']),
                 ', '.join('%s %s' % (k, v) for k, vs in u['toolchains'].items() for v in vs) or 'none'))
+            needs = [name for name, key in (('the generated files', 'generated'), ('the root package', 'package'))
+                     if u.get(key)] + list(u.get('tools', ()))
+            if needs:
+                print('    needs: %s' % ', '.join(needs))
+            if u.get('alone'):
+                print('    runs alone')
+            if u.get('uncached'):
+                print('    runs without the shared Lake cache')
             if u['error']:
                 print('    fails: %s' % u['error'])
             for s in u['skipped']:
@@ -1036,6 +1104,8 @@ def main(argv=None):
             except Unavailable as error:  # the units that need it fail in the run, naming it
                 print('fixture-checks: %s' % error, file=sys.stderr)
         return 0
+    if not a.pending:  # before the inputs are read: the generated files are some of them
+        materialize(units)
     failed, keys, inputs = [], {}, None
     selected = units  # the run's inputs are those of every selected unit, also a reused one
     if units and not IN_CI:
@@ -1070,6 +1140,8 @@ def main(argv=None):
             jobs = []
             for u in units:
                 command, env = stage(u, scratch / names[u['name']])
+                if env is None:  # said now, not only when the run ends
+                    print('fixture-checks: refused: %s: %s' % (u['name'], command[-1]), file=sys.stderr, flush=True)
                 if env is not None:  # one build: the units' audits share their kernel replays
                     env['AIR2LEAN_FIXTURE_REPLAY_CACHE'] = str(scratch / 'kernel-replay.json')
                 jobs.append(par.Job(names[u['name']], command, cwd=str(ROOT), env=env))
@@ -1079,7 +1151,7 @@ def main(argv=None):
             if grant:
                 for job, request in zip(jobs, requests):
                     job.argv = admitted(job.argv, request, grant)
-            workers = par.workers(a.jobs, None, len(jobs))
+            workers = 1 if a.alone else par.workers(a.jobs, None, len(jobs))
             stats, statuses, before = [], None, None
             try:
                 # The units' audits share one toolchain-runtime digest, hashed again when they end

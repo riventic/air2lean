@@ -92,6 +92,17 @@ class FocusedLibraries(unittest.TestCase):
                              ["lake", "build", "Air2Lean.Check", "ZigLean", "ZigLean.Sep.Core.Cost",
                               "ZigLean.Sep.Fsym.AutoAll", "air2lean"])
 
+    def test_prepare_the_whole_root_package_for_a_step_its_job_hands_it_to(self):
+        for package, expected in ((True, True), (False, False)):
+            unit = {"checks": ["scripts/weak-cas.sh"], "run": "scripts/weak-cas.sh full\n", "package": package}
+            with tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(fc, "shared_build", return_value=1) as build, \
+                    mock.patch.object(fc.DEPS, "all_targets", return_value=["Proofs", "air2lean"]), \
+                    mock.patch.object(fc.assumptions, "prepared_tool", offline_prepared_tool):
+                fc.prepare_shared(Path(tmp) / "build.log", 1, None, [unit])
+            self.assertEqual(build.call_args_list[:1] == [mock.call(["lake", "build", "Proofs", "air2lean"], 1, mock.ANY)],
+                             expected)
+
     def test_prepare_translator_and_imports_of_sentinel_checks(self):
         unit = {"checks": ["tests/roadmap/sentinel-realloc/check.sh"]}
         self.assertEqual(fc.root_build_targets([unit]),
@@ -472,6 +483,69 @@ class Passes(unittest.TestCase):
         self.unit["runner"] = "s390x-linux"  # a unit for another host runs no native step here
         self.assertEqual(self.run_checks()[0], 0)
 
+    def test_a_missing_declared_tool_is_refused_at_the_start_naming_it_and_the_unit(self):
+        (self.hidden / "input").write_text("ok\n")
+        self.unit["tools"] = ["sh", "no-such-tool-air2lean"]
+        status, out, err = self.run_checks()
+        self.assertEqual(status, 1, out + err)
+        self.assertIn("refused: synthetic: hidden input: needs no-such-tool-air2lean, which is not installed", err)
+        self.assertEqual(self.runs_of_unit(), 0)
+        self.unit["tools"] = ["sh"]
+        self.assertEqual(self.run_checks()[0], 0)
+        self.unit.update(tools=["no-such-tool-air2lean"], runner="s390x-linux")  # native steps left out here
+        self.assertEqual(self.run_checks()[0], 0)
+
+    def test_a_unit_that_runs_alone_is_refused_without_an_exclusive_admission(self):
+        (self.hidden / "input").write_text("ok\n")
+        self.unit["alone"] = True
+        for grant in (None, {"exclusive": False}):
+            with mock.patch.object(fc.GUARD, "read_grant", return_value=grant):
+                status, out, err = self.run_checks()
+            self.assertEqual(status, 1, out + err)
+            self.assertIn("refused: synthetic: hidden input: runs alone", err)
+        self.assertEqual(self.runs_of_unit(), 0)
+        with mock.patch.object(fc.GUARD, "read_grant", return_value={"exclusive": True}):
+            self.assertEqual(self.run_checks("--alone")[0], 0)
+        self.assertEqual(self.runs_of_unit(), 1)
+
+    def test_alone_and_together_split_the_units(self):
+        (self.hidden / "input").write_text("ok\n")
+        self.assertIn("0 units (0 checks) run", self.run_checks("--alone")[1])
+        self.assertEqual(self.run_checks("--list-alone")[1], "")
+        self.unit["alone"] = True
+        self.assertIn("0 units (0 checks) run", self.run_checks("--together")[1])
+        self.assertEqual(self.run_checks("--list-alone")[1], "synthetic: hidden input\n")
+        self.assertEqual(self.runs_of_unit(), 0)
+
+    def test_a_unit_that_declares_no_cache_gets_no_lake_cache_variables(self):
+        (self.hidden / "input").write_text("ok\n")
+        cache = {name: "x" for name in fc.CAS.LAKE_CACHE_VARIABLES}
+        self.unit["run"] = 'echo run >> "$RUNS"\n[ -z "${LAKE_ARTIFACT_CACHE:-}${LAKE_CACHE_DIR:-}${LAKE_RESTORE_ARTIFACTS:-}" ]\n'
+        with mock.patch.dict(os.environ, cache):
+            self.assertEqual(self.run_checks()[0], 1)
+            self.unit["uncached"] = True
+            self.assertEqual(self.run_checks()[0], 0)
+        with mock.patch.dict(os.environ, {"AIR2LEAN_CAS_DIR": str(self.cas)}):
+            self.assertEqual(sorted(fc.CAS.lake_env()), sorted(fc.CAS.LAKE_CACHE_VARIABLES))
+
+    def test_generated_files_are_made_before_the_units_that_need_them(self):
+        (self.hidden / "input").write_text("ok\n")
+        made = self.temp / "made"
+        self.unit.update(generated=True, run='[ -f "$MADE" ]\n', env=dict(self.unit["env"], MADE=str(made)))
+        with mock.patch.object(fc, "GENERATE", ["touch", str(made)]):
+            self.assertEqual(self.run_checks("--pending")[0], 1)
+            self.assertFalse(made.exists())
+            status, out, err = self.run_checks()
+        self.assertEqual(status, 0, out + err)
+        made.unlink()
+        with mock.patch.object(fc, "GENERATE", ["sh", "-c", "echo no network; exit 1"]):
+            status, out, err = self.run_checks("--rerun")
+        self.assertEqual(status, 1, out + err)
+        self.assertIn("could not make: no network", err)
+        self.unit.update(generated=False, run="true\n")
+        with mock.patch.object(fc, "GENERATE", ["false"]):
+            self.assertEqual(self.run_checks()[0], 0)
+
     def test_a_unit_that_rebuilds_a_root_module_fails_the_run(self):
         # The race of 2026-10-20: a unit rebuilt root modules in place while others imported them.
         shared = self.temp / "build"
@@ -678,6 +752,22 @@ class Workflow(unittest.TestCase):
         for job_id, job in fc.CR.load_workflow(fc.ROOT)["jobs"].items():
             self.assertNotIn("matrix.", json.dumps(job.get("env") or {}),
                              "%s: set it on the steps that read it" % job_id)
+
+    def test_what_ci_gives_a_step_is_derived_for_the_units(self):
+        with mock.patch.object(fc, "HOST", "x86_64-linux"):
+            units = fc.discover(fc.Tree())
+
+        def unit(text):
+            return next(u for u in units if text in u["name"])
+        self.assertTrue(unit("Weak CAS")["package"] and unit("Weak CAS")["generated"])
+        self.assertTrue(unit("Tutorials")["generated"])
+        self.assertTrue(unit("Performance budget regression gate (portable)")["alone"])
+        self.assertTrue(unit("(normalized proofs)")["alone"])
+        self.assertFalse(unit("Weak CAS")["alone"] or unit("Weak CAS")["uncached"])
+        self.assertTrue(unit("theorem audit receipt")["uncached"])
+        self.assertEqual(unit("WASM correspondence records")["tools"], ["node"])
+        fixture = unit("Callback contracts")
+        self.assertFalse(fixture["package"] or fixture["generated"] or fixture["alone"])
 
 
 class RunInputs(unittest.TestCase):

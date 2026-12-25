@@ -978,6 +978,25 @@ shards. Such a step names its compilers under
 `.lake/check-reports`; the steps of a job that share state are one unit, in order.
 `tests/roadmap/fixture-checks/test_ci_steps.py` (light merge gate) fails for a step that is a unit
 nowhere, and names the ones that need another kind of host (`aarch64-linux` has no regular local run).
+What CI's job gives such a step before it runs, the runner gives its unit before the units start,
+so that a fresh checkout on a build host gives CI's verdict. A job that installs the whole-tree
+generated files (`scripts/generated.py install`): the runner makes them (`generated.py regen`).
+A job that needs job `lake`, which hands over the built root package: the shared build builds the
+whole root package (`lean-deps.py --all`), so no unit builds it inside its own timeouts. Both hold
+for steps with a check of their own; a fixture's `check.sh` names what it builds. What else a unit
+needs, its step declares in `env:`:
+
+| Declaration | The unit |
+|---|---|
+| `AIR2LEAN_GUARD_MODE: exclusive` | runs alone (the timing gates): after the others, one at a time, in a `build-guard.py --exclusive` admission, which waits until no other guard runs and holds back new ones |
+| `AIR2LEAN_CAS_DIR: ""` | runs without the shared Lake cache's `LAKE_*` variables (the proof receipt refuses them) |
+| `AIR2LEAN_TOOLS: node` | needs these programs on `PATH` |
+
+A unit whose need cannot be met (a missing program, no exclusive admission, generated files that
+cannot be made) is refused at the start with one line naming it and the need, and the run fails.
+`fixture-checks.sh` runs the units that run alone after the others (`--together`, `--alone` run
+one of the two sets); inside an enclosing shared admission it refuses them, so `full-build.sh`
+runs them after its own.
 `--list` prints the units, their checks and the toolchains they name. The CI layout comes from
 the shared cache: `github.workspace` is a directory of links to the checkout plus
 `zig-air-VERSION` (`scripts/zig-air.sh`, built on a miss before the guarded run) and `host-zig`

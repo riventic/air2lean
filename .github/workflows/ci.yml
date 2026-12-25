@@ -1075,6 +1075,9 @@ jobs:
       # generous multiples of the recorded baseline so runner noise does not trip them.
       - name: Performance budget regression gate (portable)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
+        env:
+          # Timing: alone on the machine (docs/ci.md#full-build).
+          AIR2LEAN_GUARD_MODE: exclusive
         run: |
           set -euo pipefail
           export LEAN_NUM_THREADS=1
@@ -1086,6 +1089,9 @@ jobs:
       # measured in the same job (docs/perf-budgets.md#proof-time-on-any-machine).
       - name: Performance budget regression gate (normalized proofs)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
+        env:
+          # Timing: alone on the machine (docs/ci.md#full-build).
+          AIR2LEAN_GUARD_MODE: exclusive
         run: |
           set -euo pipefail
           export LEAN_NUM_THREADS=1
@@ -2080,6 +2086,7 @@ jobs:
       - name: Packed casts, pointer try and big-endian concurrency, natively
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
         env:
+          AIR2LEAN_TOOLS: ${{ matrix.zig == '0.17.1' && 'node' || '' }}
           AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_X86_64_RUN: ""
           AIR2LEAN_AARCH64_RUN: qemu-aarch64-static
@@ -2137,6 +2144,7 @@ jobs:
       - name: Flow timestamp artifact-only proofs and provenance guards
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' }}
         env:
+          AIR2LEAN_TOOLS: rg
           TMPDIR: ${{ runner.temp }}
           FLOW_TIME_SOURCE: ${{ runner.temp }}/absent-flow-checkout/time.zig
         run: |
@@ -2790,6 +2798,7 @@ jobs:
       - name: Pointer-width profiles (wasm32, x86_64)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
+          AIR2LEAN_TOOLS: node
           AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
           # c_char_native.zig's aarch64-linux run (check.sh --native), as the packed-casts step.
@@ -2807,6 +2816,7 @@ jobs:
       - name: Native/WASM correspondence records (x86_64-linux, wasm32)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
+          AIR2LEAN_TOOLS: node
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           set -euo pipefail
@@ -3368,6 +3378,9 @@ jobs:
       # This owns its sole guard; evidence stays outside cached .lake, with no upload.
       - name: Revision-bound theorem audit receipt
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'receipt' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate && runner.os == 'Linux' }}
+        env:
+          # proof-receipt.py refuses a Lake environment overlay (docs/ci.md#full-build).
+          AIR2LEAN_CAS_DIR: ""
         run: |
           set -euo pipefail
           repo_root=$(python3 -c 'from pathlib import Path; print(Path.cwd().resolve())')
