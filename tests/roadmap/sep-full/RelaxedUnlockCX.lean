@@ -264,7 +264,8 @@ theorem start_inv : ∃ rP, rP.Plain ∧ P.inv (G0 rP) mF := by
   refine ⟨rP, hpl, rnil, FLock.Inv.make (L := L) (m := mF) (G := G0 rP) (own := own) (rX := rnil) (rL := rL)
     (rW := rW) (t := 0) ho hj0 (by rw [hts]; decide) (fun u hu => ?_) ?_
     (FHeap.disjoint_union_right.mpr ⟨hd'.2.symm, hd'.1.symm⟩) hdo.symm
-    (fun l => (pts_cells hw l).trans (by simp [LockWord.In, FLock.prod]; intro _; exact Iff.rfl)) hw.2.1 hw.2.2
+    (fun l => (pts_cells hw l).trans (by
+      refine .trans ?_ L.in_iff.symm; simp [FLock.prod]; intro _; exact Iff.rfl)) hw.2.1 hw.2.2
     (fun u => ?_) (fun u => ?_) ⟨0, hq⟩ ?_ ?_ (fun l hl => by rw [hat] at hl; simp at hl)
     (LockWord.waiters_empty hwt) (fun u hu _ => ?_), trivial⟩
   · rw [hown u hu]
