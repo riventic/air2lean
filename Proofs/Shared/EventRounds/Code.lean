@@ -327,7 +327,6 @@ variable {R : FAssn} (hw : K.WaitOk io K.wait R)
 
 include hw
 
-set_option maxHeartbeats 800000 in
 /-- **A round of `main`**: it waits for the round's task and reads the value. -/
 theorem next_wp {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hK : timed R rM) {G : ThreadId → Gh}
     {m : Mem} {d : Nat} (hi : (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m) :
@@ -337,13 +336,20 @@ theorem next_wp {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hK : timed R
   have hM := K.gives_M io hgv
   have ha : AfterWait q₁ := hq.imp (·.2) (·.2)
   have hl : q₁ ≠ .hl := by rcases ha with rfl | rfl <;> decide
-  rw [he, nextOf]
-  fsym [WP.liftMem_pure (projI (taskOf := K.taskOf io) _ _) rfl, hw.wp hq hK,
+  rw [he, nextOf, StateT.run'_eq, StateT.run_bind, map_bind, bind_assoc]
+  clear he
+  refine WP.bind (WP.mono (fun x G₁ m₁ d₁ h => ?_) (hw.wp hq hK default hi))
+  obtain ⟨rfl, hc, rM', hK', hi'⟩ := h
+  clear hw hi hK
+  have hpl := timed_plain hK'
+  refine WP.mono (Q := fun r G' m' _ => r = BitVec.ofNat 32 q₁.val ∧ m'.current = 0 ∧
+    (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') (fun _ _ _ _ h => ⟨h.1, h.2.1, rM', hK', h.2.2⟩) ?_
+  clear hK'
+  fsym [WP.liftMem_pure (projI (taskOf := K.taskOf io) _ _) rfl,
     wp_isSetT (taskOf := K.taskOf io) K.Ev rfl ha, K.asrt_true,
-    wp_lockM (taskOf := K.taskOf io) K.M K.hM.symm rfl io hM ha,
-    wp_unlock (taskOf := K.taskOf io) K.M K.hM.symm rfl io hM hl,
-    (fitsL (taskOf := K.taskOf io)).wp_hold (g' := (fun rM r => gH rM r { ph := q₁ }) _), U_hold,
-    timed_plain, hfin]
+    wp_lockM (taskOf := K.taskOf io) K.M K.hM.symm rfl io hM ha hpl,
+    wp_unlock (taskOf := K.taskOf io) K.M K.hM.symm rfl io hM hl hpl,
+    (fitsL (taskOf := K.taskOf io)).wp_hold (g' := fun r => gH rM' r { ph := q₁ }), U_hold, hfin]
 
 set_option maxHeartbeats 1600000 in
 /-- **`main`**, from the start memory of a program with the globals `gs`, which hold the environment
