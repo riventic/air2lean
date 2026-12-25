@@ -89,10 +89,11 @@ theorem nested (A B C : FAssn) (x y z w : MemM Unit) (b c d : Bool)
     (hx : FTotalTriple A x (fun _ => A)) (hy : FTotalTriple A y (fun _ => B)) (hz : FTotalTriple B z (fun _ => A))
     (hw : FTotalTriple A w (fun _ => C)) :
     FTotalTriple A (do
-        match ← (do
-          match ← (if b then (do x; pure (some false)) else if c then (do y; pure none) else pure (some true)) with
+        match ← ((do
+          match ← ((if b then (do x; pure (some false)) else if c then (do y; pure none) else pure (some true)) :
+              MemM (Option Bool)) with
           | some e => (do if e then x else pure (); pure (some ()))
-          | none => (do z; pure (some ()))) with
+          | none => (do z; pure (some ()))) : MemM (Option Unit)) with
         | some _ => (do if d then x else pure (); w)
         | none => throw .illegal)
       (fun _ => C) := by

@@ -10607,7 +10607,9 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
       pure (left, ((← cs.joins.get)[depth]?.map (·.paths)).getD #[])
     -- (only this frame: a path may have come to wait at a join around this one)
     finally cs.joins.modify (·.extract 0 depth)
+  trace[fsym.join] "join {id} ends with {left.length} goals and the paths {paths.map (·.goal.name)}"
   let paths ← JoinPath.live paths
+  trace[fsym.join] "join {id}: live {paths.map (·.goal.name)}"
   let left ← left.mapM fun g => do unmarkGoal g
   -- the joined goals, each a conjunct of what `JoinRest` holds
   let mut todo : Array (MVarId × JoinPath) := #[]
@@ -10711,6 +10713,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       return ← walk g user extra (fuel - 1)
     let path := { goal := g, type := ← g.getType, fuel, substs := ← cs.substs.get, boundary := ← cs.recBoundary.get }
     cs.joins.modify (·.modify i fun F => { F with paths := F.paths.push path })
+    trace[fsym.join] "a path waits at join {id}: {g.name}"
     return []
   -- the branch is unreachable: the goal by `of_false`, whose `False` `close` proves
   let ofFalse (close : MVarId → TacticM Bool) : TacticM Bool := do
@@ -13050,6 +13053,7 @@ def run (g : MVarId) (user : Array Expr := #[]) (extra : Array Syntax := #[])
     let us ← (← getMVars (mkMVar g)).filterM fun u =>
       return !gs.contains u && !named.contains u && !(← u.isDelayedAssigned)
     unless us.isEmpty do
+      trace[fsym.join] "unknowns {us.map (·.name)}"
       logError m!"fsym: the proof has unknowns {← us.mapM fun u => do instantiateMVars (← u.getType)}"
     return gs
 
