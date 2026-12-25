@@ -5355,6 +5355,27 @@
         "target": "tests/roadmap/cond-start/check.sh"
       }
     },
+    "tests/roadmap/cond-timed/mutations.py#timeout-keeps-registration": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-timed/check.sh"
+      },
+      "block_sha256": "342cdae068f43bd1f789415bb6cec51dd9a167fb80ac53b97c572928119b6828"
+    },
+    "tests/roadmap/cond-timed/mutations.py#timeout-leaves-signal": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-timed/check.sh"
+      },
+      "block_sha256": "342cdae068f43bd1f789415bb6cec51dd9a167fb80ac53b97c572928119b6828"
+    },
+    "tests/roadmap/cond-timed/mutations.py#timeout-without-mutex": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-timed/check.sh"
+      },
+      "block_sha256": "342cdae068f43bd1f789415bb6cec51dd9a167fb80ac53b97c572928119b6828"
+    },
     "tests/roadmap/cond-timeout/mutations.py#timeout-keeps-registration": {
       "killed_by": {
         "kind": "check",
