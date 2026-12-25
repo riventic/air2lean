@@ -1701,7 +1701,7 @@ jobs:
           bash tests/roadmap/io-open/check.sh
 
       # std's `Io.Threaded` proves the futex contract of `std.Io` (docs/interfaces.md, "std.Io"):
-      # its translated slots and a closed client, for every version and OS.
+      # its translated slots and three closed clients, for every version and OS.
       - name: std.Io.Threaded futex slots
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
@@ -2221,6 +2221,16 @@ jobs:
       - name: Clock slot of Io.Threaded (E03)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/io-clock/check.sh
+
+      # E03, C14: `Io.Event.waitTimeout` and, for 0.17.1, `Io.Condition.waitTimeout` over std's own
+      # `Io.Threaded`, down to the OS futex and clock (OSF-01, OSF-02, OSK-01; Linux and macOS): a closed
+      # program of each for every schedule, runs and, for 0.17.1, five mutants.
+      - name: Closed client of Io.Threaded with a timeout, 0.17.1 (E03)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/io-threaded/check-timed.sh 0.17.1
+      - name: Closed client of Io.Threaded with a timeout, 0.16.0 (E03)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/io-threaded/check-timed.sh 0.16.0
 
       # C14: `reset` and a second use. std's `Io.Event` over every `Io` (0.17.1, 0.16.0) with a
       # client over every schedule and its mutants; `Thread.WaitGroup` (0.15.2, 0.14.1) with

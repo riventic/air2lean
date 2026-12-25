@@ -2783,6 +2783,10 @@
           "anchor": "theorem assume_run"
         },
         {
+          "path": "tests/roadmap/io-threaded/IoThreaded/HandoffTimedRuns.lean",
+          "anchor": "theorem timeout_not_unsignaled"
+        },
+        {
           "path": "tests/roadmap/event-reuse/EventReuse/Neg.lean",
           "anchor": "theorem next_early"
         },
@@ -3017,6 +3021,16 @@
         {
           "name": "timeout-takes-signal",
           "path": "tests/roadmap/cond-timeout/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "threaded-cond-timeout-keeps-registration",
+          "path": "tests/roadmap/io-threaded/timed_mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "threaded-cond-timeout-without-mutex",
+          "path": "tests/roadmap/io-threaded/timed_mutations.py",
           "category": "invariant-transfer"
         },
         {
@@ -4369,6 +4383,18 @@
         {
           "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Limits.lean",
           "anchor": "theorem cpu_no_slot"
+        },
+        {
+          "path": "tests/roadmap/io-threaded/IoThreaded/TimedRuns.lean",
+          "anchor": "theorem timeout_not_unset"
+        },
+        {
+          "path": "tests/roadmap/io-threaded/IoThreaded/TimedRuns.lean",
+          "anchor": "theorem overflow_run"
+        },
+        {
+          "path": "tests/roadmap/io-threaded/IoThreaded/TimedRuns.lean",
+          "anchor": "theorem cpu_run"
         }
       ],
       "mutants": [
@@ -4394,7 +4420,22 @@
         {"name": "duration-reversed", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
         {"name": "until-now-reads-wall-clock", "path": "tests/roadmap/io-clock/mutations.py", "category": "forwarding"},
         {"name": "now-wrong-entry", "path": "tests/roadmap/io-clock/mutations.py", "category": "other"},
-        {"name": "timespec-not-normalized", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"}
+        {"name": "timespec-not-normalized", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
+        {
+          "name": "threaded-wait-drops-timeout",
+          "path": "tests/roadmap/io-threaded/timed_mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "threaded-time-left-reversed",
+          "path": "tests/roadmap/io-threaded/timed_mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "threaded-timeout-unreachable",
+          "path": "tests/roadmap/io-threaded/timed_mutations.py",
+          "category": "invariant-transfer"
+        }
       ],
       "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdIo.lean), each rejected in the theorems of the changed fact."
     },

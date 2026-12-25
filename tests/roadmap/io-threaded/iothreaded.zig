@@ -142,6 +142,64 @@ pub fn threadedHandoff(all: bool) !u32 {
     return handoff(threaded.io(), all);
 }
 
+/// `next`, whose first wait can also time out.
+fn nextTimed(b: *Box, io: Io, timeout: Io.Timeout) u32 {
+    b.ev.waitTimeout(io, timeout) catch b.ev.waitUncancelable(io);
+    std.debug.assert(b.ev.isSet());
+    b.m.lockUncancelable(io);
+    defer b.m.unlock(io);
+    return b.v;
+}
+
+/// `twiceTimed` of `tests/roadmap/event-reuse`: `twice` with waits that have a timeout.
+pub fn twiceTimed(io: Io, timeout: Io.Timeout) !u32 {
+    var b: Box = .{};
+    const t = try std.Thread.spawn(.{}, add, .{ &b, io });
+    const x = nextTimed(&b, io, timeout);
+    b.ev.reset();
+    std.debug.assert(!b.ev.isSet());
+    const u = std.Thread.spawn(.{}, add, .{ &b, io }) catch |e| {
+        t.join();
+        return e;
+    };
+    const y = nextTimed(&b, io, timeout);
+    t.join();
+    u.join();
+    return 10 * x + y;
+}
+
+/// A millisecond of the clock that does not go back.
+const millisecond: Io.Timeout = .{ .duration = .{ .raw = .fromMilliseconds(1), .clock = .awake } };
+
+/// The same program on std's own `Io.Threaded`, its futex and its clock.
+pub fn threadedTwiceTimed() !u32 {
+    return twiceTimed(threaded.io(), millisecond);
+}
+
+/// `receive`, whose wait can also time out.
+fn receiveTimed(b: *Parcel, io: Io, timeout: Io.Timeout) Io.Condition.WaitTimeoutError!u32 {
+    b.m.lockUncancelable(io);
+    defer b.m.unlock(io);
+    while (!b.ready) try b.c.waitTimeout(io, &b.m, timeout);
+    return b.v;
+}
+
+/// `handoff` of `tests/roadmap/cond-timeout`: a receiver whose wait ended with an error waits again,
+/// without a timeout.
+pub fn handoffTimed(io: Io, all: bool, timeout: Io.Timeout) !u32 {
+    var b: Parcel = .{};
+    const t = try std.Thread.spawn(.{}, producer, .{ &b, io, all });
+    const v = receiveTimed(&b, io, timeout) catch receiveUncancelable(&b, io);
+    b.done.waitUncancelable(io);
+    t.join();
+    return v;
+}
+
+/// The same program on std's own `Io.Threaded`, its futex and its clock.
+pub fn threadedHandoffTimed(all: bool) !u32 {
+    return handoffTimed(threaded.io(), all, millisecond);
+}
+
 comptime {
     _ = &wait;
     _ = &waitCancelable;
@@ -149,4 +207,7 @@ comptime {
     _ = &threadedCounter;
     _ = &threadedTwice;
     _ = &threadedHandoff;
+    _ = &threadedTwiceTimed;
+    // 0.16.0's condition has no wait with a timeout.
+    if (@hasDecl(Io.Condition, "waitTimeout")) _ = &threadedHandoffTimed;
 }

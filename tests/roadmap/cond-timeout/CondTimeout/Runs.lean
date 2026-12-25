@@ -283,8 +283,14 @@ def handTimed : (IoFutexImpl.hand : IoFutexImpl Tgt).TimedWord Io_Timeout fun to
     · simpa using IoFutexImpl.hand_cancelWord
     all_goals simpa using IoFutexImpl.osWaitTimed_waitAt IoFutexImpl.hand
 
+/-- `handTimed` next to this clock, which it does not read. -/
+def tickTimed (v : CondTimeout.Io) :
+    (IoFutexImpl.hand : IoFutexImpl Tgt).TimedWord Io_Timeout (fun to => to ≠ .none) (fun _ => True)
+      (clock tickV tickR v) :=
+  handTimed.frame _
+
 theorem fc_slot :
-    IoFutexImpl.TimedSlot handTimed (tslot io) fc where
+    IoFutexImpl.TimedSlot (tickTimed io) (tslot io) fc where
   wait _ _ to p e n := by cases to <;> rfl
 
 /-- A slot's function in `io`'s vtable. -/
@@ -309,7 +315,7 @@ theorem fc_known (σ : Placement) : (Mem.ofGlobals σ gsT).Knows ((tslot io).Slo
 
 /-- **The start memory has the futex slots that `Client`'s results ask for**. -/
 theorem tick_env (σ : Placement) :
-    (Mem.ofGlobals σ gsT).Knows (timedEnv IoFutexImpl.hand handTimed io) :=
+    (Mem.ofGlobals σ gsT).Knows (timedEnv IoFutexImpl.hand tickTimed io) :=
   .sep (IoFutexImpl.env_persistent _ slots io) (hand_slots.env .emp (slots_known σ))
     (fc_slot.env .emp (fc_known σ))
 
@@ -329,8 +335,8 @@ theorem tick_safe {env : Env} (henv : env.spawn = .available) {σ : Placement} {
     {o : Nat → Nat} (all : Bool) {to : Io_Timeout} (hto : TOk tickV to) {e : Error}
     (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o (handoff io all to) (Mem.ofGlobals σ gsT)).run ≠ some (.error e) :=
-  handoff_safe IoFutexImpl.hand_cancelWord env henv (by decide +kernel) (tick_env σ) (tick_clock σ)
-    (fun _ _ _ _ _ _ _ => trivial) all hto he
+  handoff_safe IoFutexImpl.hand_cancelWord (fun _ _ _ _ => trivial) env henv (by decide +kernel)
+    (tick_env σ) (tick_clock σ) (fun _ _ _ _ _ _ _ => trivial) all hto he
 
 /-- A nanosecond on this clock is a timeout without overflow. -/
 theorem after_ok : TOk tickV (after 1) := by
