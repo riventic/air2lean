@@ -13,7 +13,7 @@ import ZigLean.Vec
 import ZigLean.Endian
 import Air2Lean.Device
 import Air2Lean.AsmAllowlist
-import Air2Lean.AsmIsa
+import Air2Lean.AsmIsaBlock
 import Air2Lean.AsmBackends
 
 /-!

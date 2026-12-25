@@ -1,12 +1,14 @@
 import ZigLean.Basic
+import ZigLean.Isa.Syntax
 import ZigLean.SimpAttr
 
 /-!
 # Instruction models for inline asm: what every architecture shares (A02)
 
 A block of inline asm is a list of decoded instructions, run on a small machine state. This file
-has the parts that do not depend on the architecture: locations, the state, a block with its
-declared operands, its value and fault, and the footprint check. An architecture supplies its
+has the semantic parts that do not depend on the architecture: the state, a block with its
+declared operands, its value and fault, and the footprint check, over the operand sizes and
+locations of `ZigLean/Isa/Syntax.lean`. An architecture supplies its
 instructions through `InstrSet`: `ZigLean/Isa/X86.lean` (x86_64) and `ZigLean/Isa/A64.lean`
 (aarch64). `ZigLean/Isa/Placement.lean` proves, once for all of them, that a checked block computes
 the same under every operand placement.
@@ -30,35 +32,7 @@ writes a general register at those widths); a write to memory changes only its o
 
 namespace Zig.Isa
 
-/-- An operand size. -/
-inductive Width where
-  | w8 | w16 | w32 | w64
-  deriving DecidableEq, Repr, Inhabited
-
-@[reducible] def Width.bits : Width → Nat
-  | .w8 => 8
-  | .w16 => 16
-  | .w32 => 32
-  | .w64 => 64
-
-def Width.bytes (w : Width) : Nat := w.bits / 8
-
-/-- A location of the machine state (see the module comment). -/
-inductive Loc (R : Type) where
-  | reg (r : R)
-  | vreg (k : Nat)
-  | mem (k : Nat)
-  deriving DecidableEq, Repr
-
 variable {I R : Type}
-
-def Loc.isMem : Loc R → Bool
-  | .mem _ => true
-  | _ => false
-
-def Loc.isReg : Loc R → Bool
-  | .reg _ => true
-  | _ => false
 
 abbrev State (R : Type) := Loc R → BitVec 64
 
@@ -210,11 +184,6 @@ register an output write may have reused. -/
 structure Track (R : Type) where
   defined : Loc R → Nat
   stale : List (Loc R)
-
-/-- No element twice. -/
-def distinct [DecidableEq R] : List (Loc R) → Bool
-  | [] => true
-  | l :: rest => !rest.contains l && distinct rest
 
 namespace Block
 
