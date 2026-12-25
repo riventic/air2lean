@@ -364,6 +364,16 @@ dsimproc [fsym_arith] reduceEncLog2Align (Enc.log2Align _) := fun e => do
   let some a := a.nat? <|> a.rawNatLit? | return .continue
   return .done (mkNatLit a.log2)
 
+/-! The default of a field that a specification does not name (a struct value `{ rest with … }` at
+`rest := default`), as the constant that a program writes there. A field of a struct or enum type
+reduces to these by its derived `Inhabited` instance. -/
+
+@[fsym_arith] theorem default_bitVec {w : Nat} : (default : BitVec w) = 0#w := rfl
+
+@[fsym_arith] theorem default_bool : (default : Bool) = false := rfl
+
+@[fsym_arith] theorem default_option {α : Type} : (default : Option α) = none := rfl
+
 /-- What a struct type gives for its grants at alignment `2 ^ k` to be its fields and the rest
 (`FAllocInv.fieldsRest`): facts on the offsets that the translation wrote. -/
 structure Enc.IsRecord.Fits (T : Type) [Enc T] [r : Enc.IsRecord T] (k : Nat) : Prop where

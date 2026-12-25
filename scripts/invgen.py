@@ -135,7 +135,7 @@ FIRST_CONTRACTS = {
 # Retranslations (docs/invariant-synthesis.md, "Retranslation"), by the fixture root of the first
 # translation: the directory of the variants and their names. A variant `<directory>/<name>` is a
 # fixture root that holds another translation of the same program (another Zig version, permuted
-# struct fields; its row of scripts/gen-integrity.py FIXTURES) under the module names of the
+# or added struct fields; its row of scripts/gen-integrity.py FIXTURES) under the module names of the
 # first, and the invariants generated from it: the targets of the first translation, at the same
 # paths below the variant's root. The hand-written files (specifications, proofs) exist once and
 # are checked against every variant unchanged (tests/roadmap/loop-tactics/check-variants.sh).
@@ -150,7 +150,8 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
-    '.': ('tests/roadmap/loop-tactics/lists/variants', ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout']),
+    '.': ('tests/roadmap/loop-tactics/lists/variants',
+          ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout', 'wide']),
 }
 
 

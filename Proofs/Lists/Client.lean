@@ -111,7 +111,8 @@ def buildThenFree (a : mem_Allocator) (xs : List (BitVec 32)) : ConcM Tgt (Excep
 /-! ## Specifications -/
 
 variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
-  (hfit : I.fits (Enc.size Node) (Enc.log2Align Node)) (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I)
+  (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
+  (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I)
 
 include hfit h
 

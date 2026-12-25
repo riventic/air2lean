@@ -21,11 +21,15 @@ entry, which can be any allocator. The theorems assume only that it meets the co
 [`Proofs/Lists/Alloc.lean`](../../Proofs/Lists/Alloc.lean) proves:
 
 ```lean
-theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+theorem push_spec (next : Option Ptr) (v : BitVec 32)
+    (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain)
 ```
+
+`hfit` says that the allocator can meet a request for one `Node`: `Enc.size Node` bytes at the
+alignment `2 ^ Enc.log2Align Node`, both read from the translated type.
 
 `plain` is the plain mode (no step meter, no stack budget): `a.create` keeps its result in a
 stack local, which needs it ([docs/sep-full-state.md](../../docs/sep-full-state.md), "Plain
