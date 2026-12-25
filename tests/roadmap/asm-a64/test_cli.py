@@ -150,10 +150,13 @@ def main(binary):
     def with_crc(i, d):
         crc(i, d)
         d["profile"]["features"] = sorted([*d["profile"]["features"], "crc"])
-    checks += reject(binary, "rem32", with_crc, off, "'crc32w' is not modelled")
-    result, text = translate(binary, edited("rem32", with_crc), CRC)
-    assert result.returncode == 0 and "Zig.vasm air2lean_device" in text and "airIsa" not in text, result.stderr
-    checks += 1
+    # A covered block is defined over the model, also where a contract declares it (only an uncovered
+    # block or an environment read becomes a device event, see `environment`).
+    for contract in (None, CRC):
+        result, text = translate(binary, edited("rem32", with_crc), contract)
+        assert result.returncode == 0 and ".crc32 false .w32" in text, result.stderr
+        assert "let i2 ← pure (airIsa_" in text and "Zig.vasm air2lean_device" not in text, text
+    checks += 2
     checks += environment(binary)
     print(f"PASS asm-a64 CLI: {checks} checks")
 

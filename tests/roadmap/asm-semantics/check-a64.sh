@@ -7,12 +7,14 @@
 #   check-a64.sh [ZIG...]   the stock Zigs that compile the probe (default: each supported version,
 #                           `scripts/cas.py host-zig VERSION`).
 #
-# The probe is built with LLVM for `-mcpu=generic`, so the assembler accepts only Armv8.0-A base
-# instructions (the feature table's claim, Air2Lean/AsmFeatures.lean), in both operand styles
-# (A64Probe.lean `Operands`): the evidence of the aarch64 row of `asmBackendTable`
-# (Air2Lean/AsmBackends.lean). Rows: aarch64-macos on an aarch64 Mac, and
-# aarch64-linux in a `linux/arm64` container (on an aarch64 Linux host: directly). On another host
-# only the decoder tests run. Needs `lake build Air2Lean.AsmBackends`. Not part of any proof.
+# The probes are built with LLVM, one for each CPU feature (A64Probe.lean `groups`): for
+# `-mcpu=generic` the assembler accepts only Armv8.0-A base instructions, for `generic+crc` also the
+# CRC32 instructions, which it must refuse for `generic` (the feature table's claims,
+# Air2Lean/AsmFeatures.lean). Each is built in both operand styles (A64Probe.lean `Operands`): the
+# evidence of the aarch64 row of `asmBackendTable` (Air2Lean/AsmBackends.lean). Rows: aarch64-macos on
+# an aarch64 Mac, and aarch64-linux in a `linux/arm64` container (on an aarch64 Linux host: directly).
+# On another host only the decoder tests run. Needs `lake build Air2Lean.AsmBackends`. Not part of any
+# proof.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -40,21 +42,31 @@ if [ ${#zigs[@]} = 0 ]; then
 fi
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-asm-a64.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+build() {  # build PROBE TARGET CPU OUT
+  "$zig" build-exe "$work/$1.zig" -target "$2" -mcpu="$3" -OReleaseSafe -fllvm \
+    --cache-dir "$work/cache" -femit-bin="$4"
+}
 for target in $targets; do
   checked=
   for zig in "${zigs[@]}"; do
     version=$("$zig" version)
+    first=1
     for operands in pinned mixed; do
       probe=probe-$version-$operands
-      [ -f "$work/$probe.zig" ] ||
-        "${lean_cmd[@]}" --run "$dir/A64Probe.lean" emit "$version" "$operands" > "$work/$probe.zig"
-      "$zig" build-exe "$work/$probe.zig" -target "$target" -mcpu=generic -OReleaseSafe -fllvm \
-        --cache-dir "$work/cache" -femit-bin="$work/$probe-$target"
-      if [ "$target" = aarch64-linux-musl ] && [ "$(uname -s)" = Darwin ]; then
-        docker run --rm --platform linux/arm64 -v "$work":/w:ro alpine:3 "/w/$probe-$target" 2> "$work/$probe.txt"
-      else
-        "$work/$probe-$target" 2> "$work/$probe.txt"
-      fi
+      : > "$work/$probe.txt"
+      for group in base crc; do
+        cpu=generic
+        if [ "$group" != base ]; then cpu+=+$group; fi
+        [ -f "$work/$probe-$group.zig" ] ||
+          "${lean_cmd[@]}" --run "$dir/A64Probe.lean" emit "$version" "$operands" "$group" > "$work/$probe-$group.zig"
+        exe=$probe-$group-$target
+        build "$probe-$group" "$target" "$cpu" "$work/$exe"
+        if [ "$target" = aarch64-linux-musl ] && [ "$(uname -s)" = Darwin ]; then
+          docker run --rm --platform linux/arm64 -v "$work":/w:ro alpine:3 "/w/$exe" 2>> "$work/$probe.txt"
+        else
+          "$work/$exe" 2>> "$work/$probe.txt"
+        fi
+      done
       # One output is checked against the model, every other must be the same.
       if [ -z "$checked" ]; then
         "${lean_cmd[@]}" --run "$dir/A64Probe.lean" check "$work/$probe.txt"
@@ -64,14 +76,22 @@ for target in $targets; do
         cmp "$checked" "$work/$probe.txt"
       fi
       echo "$target, Zig $version, $operands operands: the model's results"
+      if [ -n "$first" ]; then
+        if build "$probe-crc" "$target" generic "$work/refused" 2> "$work/refused.txt"; then
+          echo "$target, Zig $version: the assembler accepts crc32 for a CPU without crc" >&2; exit 1
+        fi
+        grep -q 'instruction requires: crc' "$work/refused.txt" || { cat "$work/refused.txt" >&2; exit 1; }
+        first=
+      fi
     done
   done
 done
 python3 -B scripts/mutation_kill_log.py --check "$dir/check-a64.sh" "$dir/A64Decode.lean" \
   flags-undeclared-unchecked flags-undefined-unchecked reserved-unchecked bare-narrow-unchecked \
   stack-pointer-unchecked semicolon-unchecked architecture-unchecked field-source-unchecked \
-  insert-old-unchecked conditional-flags-unchecked
+  insert-old-unchecked conditional-flags-unchecked checksum-data-size-unchecked
 python3 -B scripts/mutation_kill_log.py --check "$dir/check-a64.sh" "$dir/A64Probe.lean" \
   sub-borrow w-upper-kept sxtw-unsigned condition-inverted rev32-whole logic-flags-kept \
   shift-not-reduced div-zero-ones sbfm-unsigned bfm-clears extr-swapped ccmp-flags-kept \
-  ccmp-unconditional smull-unsigned smulh-unsigned
+  ccmp-unconditional smull-unsigned smulh-unsigned crc-polynomial-swapped crc-unreflected crc-inverted \
+  crc-data-wide

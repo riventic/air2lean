@@ -150,6 +150,9 @@ inductive Op where
   | mulAddLong (signed sub : Bool)
   /-- `smulh`, `umulh`: sources `n`, `m`. -/
   | mulHigh (signed : Bool)
+  /-- `crc32b`, `crc32h`, `crc32w`, `crc32x` and with `castagnoli` `crc32cb`, `crc32ch`, `crc32cw`,
+  `crc32cx`: sources the 32-bit checksum `n` and the data `m`, of width `data`. -/
+  | crc32 (castagnoli : Bool) (data : Width)
   /-- `nop`, `yield`, `sev`, `sevl` and `isb`: no effect on the registers, the flags or memory. -/
   | hint
   deriving DecidableEq, Repr
@@ -246,6 +249,7 @@ def Op.encodable (sz : Size) (dst : Option (Loc Reg)) (srcs : List Src) : Op →
     | _ => false
   | .mulAddLong _ _ => sz == .x && srcs.length == 3 && srcs.all Src.isReg
   | .mulHigh _ => sz == .x && srcs.length == 2 && srcs.all Src.isReg
+  | .crc32 .. => sz == .w && srcs.length == 2 && srcs.all Src.isReg
   | .hint => sz == .x && dst.isNone && srcs.isEmpty
 
 def Instr.encodable (i : Instr) : Bool :=

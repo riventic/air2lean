@@ -22,6 +22,7 @@ here needs; the block next to it differs only in what the rule asks for and is a
 - `"field-source-unchecked"`: a bit field that ends above its narrower source.
 - `"insert-old-unchecked"`: `bfi` into an output that holds no value on entry.
 - `"conditional-flags-unchecked"`: `ccmp` with flags that the block did not set.
+- `"checksum-data-size-unchecked"`: `crc32cx` with a `w` register for its 64 bits of data.
 - `"architecture-unchecked"`: a backend qualified by the other architecture's rows.
 -/
 
@@ -179,6 +180,20 @@ def between : String := "cmp %[x], #10\nccmp %[x], #20, #2, hs\ncset %[ret], ls"
 #guard uncovered "smaddl %[ret], %[x:w], %[y:w]" [ret] [x, y] "no modelled form"
 #guard uncovered "smulh %[ret:w], %[x:w], %[y:w]" [ret] [x, y] "no encoding"
 
+/-! ## Checksums: `w` registers, except the data of the 64-bit forms -/
+
+#guard accepts "crc32b %[ret:w], %[x:w], %[y:w]" [ret] [("x", "r", 32), ("y", "r", 8)]
+#guard accepts "crc32ch %[ret:w], wzr, %[y:w]" [ret] [("y", "r", 16)]
+#guard accepts "crc32cx %[ret:w], %[x:w], %[y]" [ret] [("x", "r", 32), y]
+-- `"checksum-data-size-unchecked"`
+#guard uncovered "crc32cx %[ret:w], %[x:w], %[y:w]" [ret] [x, y] "no modelled form"
+#guard uncovered "crc32w %[ret:w], %[x:w], %[y]" [ret] [x, y] "no modelled form"
+#guard uncovered "crc32b %[ret], %[x], %[y:w]" [ret] [x, y] "no modelled form"
+#guard uncovered "crc32w %[ret:w], %[x:w], #1" [ret] [x] "no modelled form"
+#guard uncovered "crc32w %[ret:w], %[x:w]" [ret] [x] "no modelled form"
+-- The data of `crc32h` is 16 bits: those above an 8-bit operand's are not the operand's.
+#guard violates "crc32h %[ret:w], %[x:w], %[y:w]" [ret] [x, ("y", "r", 8)] "reads bits of operand 2"
+
 /-! ## Outside the model -/
 
 #guard uncovered "ldr %[ret], [%[x]]" [ret] [x] "'ldr'"
@@ -190,7 +205,8 @@ def between : String := "cmp %[x], #10\nccmp %[x], #20, #2, hs\ncset %[ret], ls"
 #guard uncovered "mrs %[ret], cntpct_el0" [ret] [] "asmA64SysRegs"
 #guard uncovered "msr tpidr_el0, %[x]" [] [x] "'msr'"
 #guard uncovered "fmov d0, %[x]" [ret] [x] "'fmov'"
-#guard uncovered "crc32x %[ret:w], %[x:w], %[y]" [ret] [x, y] "'crc32x' is not modelled"
+#guard uncovered "aese v0.16b, v1.16b" [] [] "'aese'"
+#guard uncovered "sha256h q0, q1, v2.4s" [] [] "'sha256h'"
 #guard uncovered "mov %[ret], x0 // comment" [ret] [] "'x0 // comment'"
 #guard uncovered "nop %%%% nop" [] [] "'%%'"
 #guard uncovered "mov %[ret:s], %[x]" [ret] [x] "modifier 's'"
@@ -230,7 +246,8 @@ def hasEntry (arch source : String) (outputs inputs : List Operand) : Bool :=
 #guard hasEntry "aarch64" "rev %[ret], %[x]" [ret] [x]
 #guard !hasEntry "aarch64" "rev %[ret], %[x]\nldr %[ret], [%[x]]" [ret] [x]
 #guard !hasEntry "aarch64" "mov %[ret], sp" [ret] []
-#guard !hasEntry "aarch64" "crc32x %[ret:w], %[x:w], %[y]" [ret] [x, y]
+#guard hasEntry "aarch64" "crc32x %[ret:w], %[x:w], %[y]" [ret] [x, y]
+#guard !hasEntry "aarch64" "crc32x %[ret:w], %[x:w], %[y:w]" [ret] [x, y]
 #guard !hasEntry "aarch64" "" [] []
 #guard !hasEntry "x86_64" "movq %[x], %[ret]" [ret] [x]
 #guard !hasEntry "" "movq %[x], %[ret]" [ret] [x]
