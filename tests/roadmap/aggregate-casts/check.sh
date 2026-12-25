@@ -91,7 +91,8 @@ PY
     echo "$f translated on a backend without a padding encoding" >&2; exit 1
   fi
   [ ! -e "$work/reject-$f.lean" ] || { echo "the rejected $f wrote a translation" >&2; exit 1; }
-  grep -qF "a Zig ≤0.16 representation \`@bitCast\` of an integer with padding bits" <<<"$out" &&
+  grep -qF "aggregate_casts.$f: near line" <<<"$out" &&
+    grep -qF "a Zig ≤0.16 representation \`@bitCast\` of an integer with padding bits" <<<"$out" &&
     grep -qF "is outside the subset for backend 'stage2_c'" <<<"$out" || { echo "$out" >&2; exit 1; }
 done
 echo 'ReleaseFast export: 14 functions translate; the 2 padded casts are rejected on stage2_c'
