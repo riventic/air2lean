@@ -1,6 +1,6 @@
 //! M01 / C09: `publish.zig`'s `publishRead` over std's `FixedBufferAllocator`, whole and translated: a
-//! closed program whose runs show that the contract's premises can be met, and in which the mutants'
-//! failing schedules are run (`Publish/`).
+//! closed program in which the pointer is published and read, and in which the mutants' failing
+//! schedules are run (`Publish/`).
 const std = @import("std");
 const publishRead = @import("publish").publishRead;
 

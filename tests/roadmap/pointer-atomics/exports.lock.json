@@ -143,6 +143,6 @@
     "mutants/free_before_join.zig": "24f029c87b67bcf1da593185750f0b1017eda5093f6bb274c649292df5c6d986",
     "mutants/relaxed_publish.zig": "52db5c5d2deaf6a160e5aa2a87ae84cdce7ffab3b8a8bd53b49f13b88829d5d8",
     "publish.zig": "d71c695c82bd472924278e0419cfa80ff6757bb71b7e79ab72d4e66fcf2d71d8",
-    "publish_run.zig": "ac1189563d3b4c988d1bbe2068de5592d1acf9a5a03bf09870e988cc6d5917f7"
+    "publish_run.zig": "42a15da8a3b8a2d1ece8aa975cb0b8ce83e3622001b4fe026826f6f7017e6b2a"
   }
 }

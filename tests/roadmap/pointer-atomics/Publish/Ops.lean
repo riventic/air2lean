@@ -85,17 +85,7 @@ theorem wp_load1 (hi : (Pr).inv (upd G 0 (r, .run)) m) (hr : emp r)
   | some c =>
     obtain ⟨rA, hA, hd, hi''⟩ := ViewWords.take (S := S b) (P := Pr) (x := .rd c) rfl () 1 (some c)
       (.got (some c)) ⟨_, _, rfl⟩ hi'
-      (fun Y z T h0 hR => by
-        have hv := hR.2.2
-        rw [h0] at hv
-        have hh := hv.hist
-        rw [hv.read c rfl] at hh
-        obtain ⟨h1, h2⟩ := hh.pending
-        obtain ⟨_, hw, hH, -⟩ := hh
-        refine ⟨h1, ?_, h2⟩
-        have := hv.all (.inr (.inr nofun))
-        rw [hH] at this
-        exact this.symm ▸ Nat.lt_succ_self 1)
+      (fun Y z T h0 hR => by have hv := hR.2.2; rw [h0] at hv; exact hv.pending rfl rfl)
       (fun Y z T h0 hR => R_main hR (by rw [h0]; nofun) nofun (by rw [h0]; rfl) fun hv => by
         rw [h0] at hv; exact hv.take1)
     have hg := sep_emp.mp (sep_comm ⟨r, rA, hd, rfl, hr, hA⟩)
@@ -166,17 +156,7 @@ theorem wp_load2 {t o : Option Ptr} (hi : (Pr).inv (upd G 0 (r, .jn t o)) m)
   | none, some c =>
     obtain ⟨rA, hA, hd, hi''⟩ := ViewWords.take (S := S b) (P := Pr) (x := .rd2 c o) rfl () 1 (some c)
       (.done (some c) o) ⟨_, _, rfl⟩ hi'
-      (fun Y z T h0 hR => by
-        have hv := hR.2.2
-        rw [h0] at hv
-        have hh := hv.hist
-        rw [hv.read c rfl] at hh
-        obtain ⟨h1, h2⟩ := hh.pending
-        obtain ⟨_, hw, hH, -⟩ := hh
-        refine ⟨h1, ?_, h2⟩
-        have := hv.all (.inr (.inr nofun))
-        rw [hH] at this
-        exact this.symm ▸ Nat.lt_succ_self 1)
+      (fun Y z T h0 hR => by have hv := hR.2.2; rw [h0] at hv; exact hv.pending rfl rfl)
       (fun Y z T h0 hR => R_main hR (by rw [h0]; nofun) nofun (by rw [h0]; rfl) fun hv => by
         rw [h0] at hv; exact hv.take2)
     obtain rfl := fin hi''
@@ -196,7 +176,8 @@ structure Pre (I : FAllocInv) (φ : Frac) (vtp : Ptr) (fns : VTableFns) (r : Res
 /-- **Before the spawn**: `main` owns the slot after its store of `null` (`bs`), the slot's extent and
 the allocator; the invariant holds with `main` at `pre`. No atomic location is in the slot's block, which
 is new. -/
-theorem inv_start {A : Nat} {bs : Array Byte} {as : Array ALoc} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
+theorem inv_start {A : Nat} {bs : Array Byte} {as : Array ALoc}
+    (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
     (hF : ((up (bytesAt ⟨some b, 0⟩ A 8 .stack bs) ⋆ bext b 8 .stack) ⋆
       (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain)) r)
     (hs : bs.size = 8) (h0 : bs.extract 0 8 = Enc.encode (none : Option Ptr)) (hA : A % 8 = 0)
@@ -208,8 +189,8 @@ theorem inv_start {A : Nat} {bs : Array Byte} {as : Array ALoc} (ho : FOwned (up
   have hF' : (Alloc I φ vtp fns none ⋆ ((up (bytesAt ⟨some b, 0⟩ A 8 .stack
       (Enc.encode (none : Option Ptr))) ⋆ emp) ⋆ bext b 8 .stack)) r := by
     rw [sep_emp_eq]; exact sep_comm hF
-  obtain ⟨rM, hp, hi⟩ := ViewWords.start (S := S b) (x := .pre) (xn := .none) (A := fun _ => A) (Sz := fun _ => 8) (Q := Q I φ)
-    (K := fun _ => .stack) (a := fun _ => (none : Option Ptr)) (is := [()]) ho hF'
+  obtain ⟨rM, hp, hi⟩ := ViewWords.start (S := S b) (x := .pre) (xn := .none)
+    (A := fun _ => A) (Sz := fun _ => 8) (Q := Q I φ) (K := fun _ => .stack) (a := fun _ => (none : Option Ptr)) (is := [()]) ho hF'
     (fun _ => List.mem_cons_self ..) (fun _ => rfl) (fun _ => rfl) (fun _ => by simpa [S] using hA)
     (fun _ => nofun) (by rw [hth]; rfl) (fun l hl _ => hat l hl) (by
       rw [hth]

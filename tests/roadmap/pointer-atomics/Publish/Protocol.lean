@@ -193,6 +193,15 @@ theorem Hist.took (h : Hist (some c) none z) : Hist (some c) (some c) (z.took ((
   obtain ⟨v, h0, h1, h2⟩ := h
   exact ⟨v, h0, h1, by simp [Views.took, h2]⟩
 
+/-- What `main` read and did not take yet is pending, and `main` knows its write. -/
+theorem Vals.pending (h : Vals p q z) (hr : p.read = some c) (ht : p.taken = none) :
+    ((), 1) ∈ z.P ∧ 1 < z.vw 0 () ∧ ∃ v, (z.H ())[1]? = some (some c, v) := by
+  have hh := h.hist
+  rw [h.read c hr, ht] at hh
+  refine ⟨hh.pending.1, ?_, hh.pending.2⟩
+  rw [h.all (.inr (.inr (by rw [hr]; nofun))), hh.len]
+  exact Nat.lt_succ_self 1
+
 /-- `main`'s state after its first load. -/
 def rdOf : Option Ptr → Ph
   | none => .got none
