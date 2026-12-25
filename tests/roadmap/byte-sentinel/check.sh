@@ -5,7 +5,7 @@ set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo"
 here=tests/roadmap/byte-sentinel
-python3 -B scripts/lean-deps.py --build "$here"
+python3 -B scripts/lean-deps.py --build tests/roadmap/byte-sentinel
 zig_native=${AIR2LEAN_SENTINEL_ZIG_NATIVE:?set shipping Zig 0.16.0 compiler}
 translator=${AIR2LEAN_SENTINEL_TRANSLATOR:-"$repo/.lake/build/bin/air2lean"}
 [ "$("$zig_native" version)" = '0.16.0' ]

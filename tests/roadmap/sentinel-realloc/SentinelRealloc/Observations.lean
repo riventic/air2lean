@@ -5,8 +5,8 @@ import TestAllocator
 (`Interfaces/Sentinel.lean`, whose every function `Interfaces.SentinelSpec` proves for every
 allocator): the same cases, with the translated `TestAllocator` as the environment
 (tests/diff/TestAllocator.lean). `check.sh` compares the lines with `expected.txt`. `memory` checks
-what a native run cannot print: undefined bytes, the end of the old block, and a slice that is not
-the whole buffer. -/
+what `native.zig` does not read: the bytes of the whole grant, the end of the old block, and a slice
+that is not the whole buffer. -/
 
 namespace SentinelRealloc.Observations
 
@@ -91,8 +91,9 @@ def memory : IO Unit := do
     let (a, s) ← buffer {} 2
     let .ok g ← resize a s 4 | throw .illegal
     pure (s, g)
-  bytes "growth: the old items and sentinel, an undefined byte, the new sentinel"
-    #[.int 0x61, .int 0x62, .int 0, .undef, .int 0] do loadBytes (← grown).2.ptr 5 1
+  -- `realloc` writes nothing to the item that the program has not set yet: it is the new page's.
+  bytes "growth: the old items and sentinel, a byte of the fresh page, the new sentinel"
+    #[.int 0x61, .int 0x62, .int 0, .int 0, .int 0] do loadBytes (← grown).2.ptr 5 1
   stops "growth: a read of the old block" .illegal do discard (loadBytes (← grown).1.ptr 1 1)
   bytes "failed growth: the old buffer" #[.int 0x61, .int 0x62, .int 0] do
     let (a, s) ← buffer { failures := #[1] } 2

@@ -30,7 +30,7 @@ Local results on aarch64-macos (this branch):
 |---|---|
 | `native.zig` ReleaseSafe on aarch64-macos, stock Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1, vs `expected.txt` | 9/9 identical rows each |
 | the open translation (`Interfaces/Sentinel.lean` and those of the older versions) over the translated `TestAllocator` (`SentinelRealloc/Observations.lean`), the same four versions, vs `expected.txt` | 9/9 identical rows each |
-| the memory after the same runs (`memory`, `SentinelRealloc/Observations.lean`), each version | the grown byte is undefined, a read of the old block is `.illegal`, a failed growth keeps the old bytes, `free` and `realloc` of the payload without its sentinel panic |
+| the memory after the same runs (`memory`, `SentinelRealloc/Observations.lean`), each version | a growth copies the old items and their sentinel and writes only the new sentinel, a read of the old block is `.illegal`, a failed growth keeps the old bytes, `free` and `realloc` of the payload without its sentinel panic |
 | direct `realloc` of `[:0]u8` under shipping Zig 0.16.0 | compile error, as expected |
 
 `check.sh` is the ROOT/CI gate. It runs the shipping Zig 0.16.0 natively and the four versions'

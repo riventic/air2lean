@@ -93,9 +93,11 @@ class FocusedLibraries(unittest.TestCase):
                               "ZigLean.Sep.Fsym.AutoAll", "air2lean"])
 
     def test_prepare_translator_and_imports_of_sentinel_checks(self):
-        unit = {"checks": ["tests/roadmap/sentinel-realloc/check.sh"]}
+        unit = {"checks": ["tests/roadmap/byte-sentinel/check.sh"]}
         self.assertEqual(fc.root_build_targets([unit]),
-                         ["Air2Lean", "Air2Lean.Check", "Air2Lean.Emit", "ZigLean", "ZigLean.Mem.Alloc", "air2lean"])
+                         ["Air2Lean", "Air2Lean.Check", "Air2Lean.Emit", "ZigLean", "air2lean"])
+        self.assertIn("ZigLean.Mem.Null",
+                      fc.root_build_targets([{"checks": ["tests/roadmap/address-reuse/check.sh"]}]))
         dynamic = {"checks": [], "run": 'lake build -q ZigLean "$other" Proofs.Unknown'}
         self.assertEqual(fc.root_build_targets([dynamic]), ["ZigLean"])
 
