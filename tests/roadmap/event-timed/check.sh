@@ -34,7 +34,7 @@ translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-event-timed.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check event-timed
-python3 -B scripts/lean-deps.py --build "$here"
+python3 -B scripts/lean-deps.py --build tests/roadmap/event-timed
 lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 base_path=$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}

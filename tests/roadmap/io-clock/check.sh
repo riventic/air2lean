@@ -21,7 +21,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-io-clock.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check io-clock
 python3 -B "$here/mutations.py" --self-test
-python3 -B scripts/lean-deps.py --build "$here"
+python3 -B scripts/lean-deps.py --build tests/roadmap/io-clock
 lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 lean_path=$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}

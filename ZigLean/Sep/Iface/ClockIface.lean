@@ -101,12 +101,6 @@ theorem clockReadOn_of_ord
     let ⟨hV, hr⟩ := sep_lift.1 hr
     sep_lift.2 ⟨hV, lo', hr⟩
 
-/-- A clock with order at every clock is a clock of `clockReadPre`. -/
-theorem clockReadIn_of_ord
-    (h : ∀ lo, FnSpec (clockOrdPre D ctx R lo) (clockOrdPost mono ns V R lo) now) (hD : ∀ k, D k) :
-    FnSpec (clockReadPre ctx (FAssn.ex R)) (clockReadIn (fun k v => V k (ns v)) (FAssn.ex R)) now :=
-  clockReadOn_every hD ▸ clockReadOn_of_ord h
-
 end
 
 end Zig
