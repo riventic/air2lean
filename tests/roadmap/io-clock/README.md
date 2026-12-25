@@ -13,12 +13,14 @@ libc's `clock_gettime` on macOS, whose meaning is premise OSK-01. std reads othe
   `ZigLean/Sep/Iface/ClockIface.lean`). Clients of every `Io` that meets it: the time between two reads
   of a monotone clock is not negative (`elapsed_spec`, `elapsedRaw_spec`), and on any clock only its
   range is known (`elapsed_any`). `elapsedThreaded_spec` is the client over the vtable of
-  `Io.Threaded.io`.
+  `Io.Threaded.io`. `threaded_state`: a slot that holds `Io.Threaded.now` is a clock slot as std's waits
+  with a timeout ask for one (`IoClockSlot`, `ZigLean/Sep/Std/IoTimeout.lean`), at the clocks of OSK-01.
+  `duration_ok`: those waits accept every duration up to 2^94 ns on such a clock.
 - `Runs.lean`: kernel-computed runs in an OS whose wall clock is set back.
 - `Limits.lean`: the start memory of the runs has the slot's state (`start`). `wallNow`, a slot that
   answers with the wall clock, meets no contract with order (`wall_no_clock`), and the client then
   gives a negative duration (`Runs.lean`, `elapsed_wall`). `Io.Threaded.now` meets no contract that
-  includes a CPU clock (`cpu_no_clock`).
+  includes a CPU clock (`cpu_no_clock`, `cpu_no_slot`).
 - `Neg.lean`: two claims beyond the contract, which have no proof.
 - `Expected.lean`: the addresses of one version's translation, the same on every target.
 - `mutations.py`: six changes of the translated code, each with another outcome of a run, and one change of

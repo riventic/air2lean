@@ -204,7 +204,8 @@ The proof side belongs to the full-state framework (on main since the arena land
   `R lo` says that no later read of a monotone clock `k` is below `lo k`. A read of `k` gives at least
   `lo k` and raises it to at least that value. A clock that is not `mono` has no order, so no caller
   can use one. The contract is about a set `D` of clocks, because an implementation need not have a
-  model of each. For every clock it implies `clockReadIn` (`clockReadIn_of_ord`). A function that reads an OS
+  model of each. It implies the contract without order at the same clocks (`clockReadOn`, `clockReadIn`;
+  `clockReadOn_of_ord`), which is `clockReadPre`'s when `D` is every clock. A function that reads an OS
   clock once meets it (`Os.clockOrd_of_read`), and so std's `Io.Threaded.now` does (`now_slot`,
   `tests/roadmap/io-clock`).
 * **The vtable literal is cut at the boundary.** An implementation's vtable (`Io.Threaded.io(t)`,
@@ -317,13 +318,15 @@ times out. The parts:
   type has no timeout outcome, so an expiry is an early return, which may come at any time. The client
   owes the liveness argument only for a timeout that never expires. The hand model's futex with the OS
   model's timed wait has it (`osWaitTimed_waitAt`).
-* `clockReadIn` (`ZigLean/Sep/Iface/Dispatch.lean`) and `IoClockSlot` (`ZigLean/Sep/Std/IoTimeout.lean`):
-  the slot `now` returns a value of a range `V` and keeps the clock's state `R`, which its caller holds.
-  So only the thread that has that state can wait with a timeout, unless the state is empty or shared
-  knowledge.
-* `IoTimeout.Ok V` and `IoTimeout.Expired V`: std's `i96` arithmetic with the timeout does not overflow
-  on the range, and the clock returned values of the range at or past the deadline. Both stand in a
-  client's statement. Without a range a timeout of 1 ns overflows (`clock_overflow`).
+* `IoClockSlot` (`ZigLean/Sep/Std/IoTimeout.lean`): the slot `now` answers the clocks that
+  `V : IoClocks` covers (`V.on`) with a value in the clock's range, and keeps the clock's state `R`,
+  which its caller holds. So only the thread that has that state can wait with a timeout, unless the
+  state is empty or shared knowledge. std's `Io.Threaded.now` is such a slot at the clocks of OSK-01
+  (`threaded_state`, `tests/roadmap/io-clock`), and at no CPU clock (`cpu_no_slot`).
+* `IoTimeout.Ok V` and `IoTimeout.Expired V`: `V` covers the timeout's clock and std's `i96` arithmetic
+  with the timeout does not overflow on its range, and the clock returned values of the range at or past
+  the deadline. Both stand in a client's statement. Without a range a timeout of 1 ns overflows
+  (`clock_overflow`). Over `Io.Threaded` every duration up to 2^94 ns is `Ok` (`duration_ok`).
 
 `IoCondTimedCode.implOf` proves it for std's `Io.Condition.waitTimeout` of 0.17.1 over every such `Io`.
 The client is `handoff` of `tests/roadmap/cond-timeout`.

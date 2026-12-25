@@ -216,7 +216,9 @@ proof files (hand-written: no generator family covers them yet, engine-ledger ro
   clocks of OSK-01: a read of `awake` or `boot` is not below an earlier one, and `real` has no order.
   `elapsedThreaded_spec`: a duration that std's `untilNow` measures on `awake` or `boot`, over the
   vtable of `Io.Threaded.io`, is not negative (both partial: a stack push, STK-01). A slot that
-  answers with the wall clock meets no such contract (`wall_no_clock`). Limits: the CPU clocks
+  answers with the wall clock meets no such contract (`wall_no_clock`). `threaded_state`: the slot is
+  also the clock slot that std's waits with a timeout ask for (`IoClockSlot`,
+  [interfaces.md](interfaces.md)). Limits: the CPU clocks
   `cpu_process` and `cpu_thread` are outside OSK-01, so no contract with them holds
   (`cpu_no_clock`); no premise says what `clock_getres` returns, so a call through
   `clockResolution` stays rejected; one thread at a time reads the clocks (`clockOwn`).
