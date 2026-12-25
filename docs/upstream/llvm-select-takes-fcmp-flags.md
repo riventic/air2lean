@@ -2,6 +2,7 @@
 
 > **DRAFT. Not filed upstream.** Filing requires the maintainer's decision. Found while
 > checking flagged compares for F03 ([docs/research/F03.md](../research/F03.md)).
+> Whether LLVM already tracks or has fixed this was not looked up. Do that before filing.
 
 ## Summary
 

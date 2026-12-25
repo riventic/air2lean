@@ -5,9 +5,10 @@
 // The entry points.
 comptime {
     _ = .{
-        &dot.run, &ops.arith, &ops.rounded, &ops.floored, &ops.exact, &ops.unchecked, &ops.remainder,
-        &ops.modulus, &ops.toInt, &ops.compares, &ops.lanes, &axpy.run, &elsewhere.write, &elsewhere.read,
-        &result.run, &argument.run, &indirect.run, &strict.product, &strict.root, &strict.local, &changed.run,
+        &dot.run,     &ops.arith,    &ops.rounded,  &ops.floored,    &ops.exact,   &ops.unchecked,   &ops.remainder,
+        &ops.modulus, &ops.toInt,    &ops.compares, &ops.lanes,      &axpy.run,    &elsewhere.write, &elsewhere.read,
+        &result.run,  &argument.run, &indirect.run, &strict.product, &strict.root, &strict.local,    &strict.branch,
+        &changed.run,
     };
 }
 
@@ -134,7 +135,7 @@ pub const indirect = struct {
     }
 };
 
-/// Strict operations that feed a flagged one (E4), directly and through a local, a negation and a block.
+/// Strict operations that feed a flagged one (E4), directly and through a local, a negation and a branch.
 pub const strict = struct {
     pub fn product(x: f64) f64 {
         @setFloatMode(.optimized);
@@ -154,6 +155,11 @@ pub const strict = struct {
         if (up) t = -(x + 0.1);
         @setFloatMode(.optimized);
         return t + 0.7;
+    }
+    pub fn branch(x: f64, up: bool) f64 {
+        const t = if (up) x * 0.1 else x;
+        @setFloatMode(.optimized);
+        return t * 0.7;
     }
 };
 

@@ -33,7 +33,7 @@ MUTANTS = {
     'regions-local-forgets': (
         '    | some a => { s with slots := grow s.slots a o }\n', '    | some _ => s\n', {'strict.local'}),
     'regions-block-forgets': (
-        'if let some b := c.byId[target]? then s := setVal s target b.ty (o v)', 'pure ()', {'strict.product'}),
+        'if let some b := c.byId[target]? then s := setVal s target b.ty (o v)', 'pure ()', {'strict.branch'}),
     'regions-store-ignored': ('s.facts.memory <|> (o.site? c.name).map', 's.facts.memory <|> (none : Option Site).map',
                               {'axpy.run', 'elsewhere.read'}),
     'regions-result-ignored': ('    if (o.site? c.name).isSome && ', '    if false && ', {'result.run'}),

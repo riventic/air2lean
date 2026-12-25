@@ -32,7 +32,7 @@ EXPECT = {
     'result': {'total': [CLOSED], 'run': ['returns a computed float at regions.result.total inst']},
     'argument': {'run': [CLOSED], 'scale': ['is a parameter, and regions.argument.run inst']},
     'indirect': {'scale': ['is a parameter, and regions.indirect.run inst']},
-    'strict': {name: [STRICT] for name in ('product', 'root', 'local')},
+    'strict': {name: [STRICT] for name in ('product', 'root', 'local', 'branch')},
     'changed': {'run': ['a region\'s expression has no node for', CLOSED]},
 }
 # Zig 0.14.1 checks the range of `@intFromFloat` in Sema: the operand less the integer, converted back strictly.
