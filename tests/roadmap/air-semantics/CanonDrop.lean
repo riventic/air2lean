@@ -454,8 +454,8 @@ def spacedDebug : InstId → Bool := fun id => id == 5 || id == 6
 theorem spaced_noDebug : Drop.noDebug spacedDebug spacedBefore = adjBefore ∧
     Drop.noDebug spacedDebug spacedAfter = adjAfter := by
   constructor <;>
-    simp only [Drop.dropFunc, Func.withBody, Drop.dropBody, Drop.dropInst, Drop.fused, spacedBefore,
-      spacedAfter, adjBefore, adjAfter, fn, spacedDebug] <;> rfl
+    simp only [Func.withBody, Drop.dropBody, Drop.dropInst, Drop.fused, spacedBefore, spacedAfter,
+      adjBefore, adjAfter, fn, spacedDebug] <;> rfl
 
 theorem spaced_ok : Drop.noDebugOk spacedDebug spacedBefore = true ∧
     Drop.noDebugOk spacedDebug spacedAfter = true := by
