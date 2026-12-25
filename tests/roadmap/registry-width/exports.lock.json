@@ -1,0 +1,37 @@
+{
+  "air_sha256": {
+    "air/0.14.1/host-import/host_import.logBytes.json": "1ecccbea980b9e202894bd581fdee31aac2369ec0a9f6b5778745be692022d81",
+    "air/0.14.1/wasm32/registry_width.clearAll.json": "ba5262b16b5da898182fe8a8e975f26e27a535971a88fc42c0ac48a2979c2ae2",
+    "air/0.14.1/wasm32/registry_width.clearTail.json": "362d524cf1a5d1b3e87149b7ccab4c5f7aa42ccd70385a0ec88b22251abcb9ac",
+    "air/0.14.1/x86_64/registry_width.clearAll.json": "ecdb58cf239d2793a198189f0aa7e9b1cdc9640d077d7dcf448055c90dcef459",
+    "air/0.14.1/x86_64/registry_width.clearTail.json": "b49a04877f78f7e1958ec2b6921ae3656a7c20cf5583ba4eacc70c3b93d35c03",
+    "air/0.15.2/host-import/host_import.logBytes.json": "198c5507ef5772c0fd44fcb7abb5a60be7e877fffc647c54989683e7de21479d",
+    "air/0.15.2/wasm32/registry_width.clearAll.json": "38be736f9309094014cf9da019a29f6950008037d88cf939501e31f9315895af",
+    "air/0.15.2/wasm32/registry_width.clearTail.json": "fd7305b6e66d569b70c3e4b25d3e19c5c2c11b439b2b5b81766f7de2e5a5859a",
+    "air/0.15.2/x86_64/registry_width.clearAll.json": "dd28d9b90847929c24421f624a0a5966cd8d389c50fc812d805c84a1d658a376",
+    "air/0.15.2/x86_64/registry_width.clearTail.json": "1a060fbabef148c77fdb218017c676039b89bf72143cd09e07fc2762e4626861",
+    "air/0.16.0/host-import/host_import.logBytes.json": "c1e4ae4e40c858773f555af49b297cd2bd8231699c844c5a6365275865052c99",
+    "air/0.16.0/wasm32/registry_width.clearAll.json": "4b401a7bb55e78262d983bfb868d1b5e83b12724d29122dc08dae4f2f469c984",
+    "air/0.16.0/wasm32/registry_width.clearTail.json": "67543eac42a001452e59a003998684d25e2d69856d5fd6acddaef98e22cf7da8",
+    "air/0.16.0/x86_64/registry_width.clearAll.json": "f58b35f57d6d011e3934946f15ee7d1e67cdcb2e26616134f3cada7616a030ea",
+    "air/0.16.0/x86_64/registry_width.clearTail.json": "4711c5afd7d7f768105829919fd12518b4650937123279b47307ee14d6dce165",
+    "air/0.17.1/host-import/host_import.logBytes.json": "f7f6c2d7f7d210cfc6e7da435dafc0a8f31f96f2cf26736437d05d2cf1eb6eab",
+    "air/0.17.1/wasm32/registry_width.clearAll.json": "5620467791bc15ee27302cacd7e7c78d1672e44eb620f8db7131b1e63e3ef5c7",
+    "air/0.17.1/wasm32/registry_width.clearTail.json": "52b50a9ba8980f5669cbfafff96388a987dc6a29a32be2df27ec332680c4ad99",
+    "air/0.17.1/x86_64/registry_width.clearAll.json": "24fd75ec945cbd1f5edaa84d3e3ec46da0652fecd68488e234380dfa92103d9a",
+    "air/0.17.1/x86_64/registry_width.clearTail.json": "228699c05f6bc836fab49f68dc232eee956f87d96470baaaca411b4aebdbe8bd"
+  },
+  "compilers": {
+    "0.14.1": "b3c57aff4efa7d5c823fd9964ae1140132008a04a3570b89c529d6cd911cc044",
+    "0.15.2": "cace2d432f7f237c6f2658c370fe188dd77c94d1f8f20980f523323d7229a21b",
+    "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
+    "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
+  },
+  "manifest_sha256": "466c4a53a6777f4356ebdfa4aaf6efce860bf1156aea03f5f45e3f16c91a5f3f",
+  "schema": 1,
+  "sources_sha256": {
+    "filler.zig": "4f2cc76f00fe2ad4320b59f64dbafbabea312711df38c3865a5c09d7d2ba1e67",
+    "host_import.zig": "c291d6744dc46f65413a61f06d625ae354d462781ef98406bdd002addc59fca1",
+    "registry_width.zig": "3dfd3c64350b3929d3e51936a86cae516e9e0ab95720e87cbea126f578b8a5c8"
+  }
+}
