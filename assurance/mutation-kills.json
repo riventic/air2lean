@@ -8603,6 +8603,41 @@
       },
       "block_sha256": "3b2fd0fa8eca7a31a48ffaf2697659c3f3d2a52140df22030453f7665c15288a"
     },
+    "tests/roadmap/registry-width/mutations.py#contract-64-bit": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/registry-width/check.sh"
+      },
+      "block_sha256": "c74f61beecaf3f9164c6a23abb85fd997d9f4f29ac6f5727cfe8fd65a7759452"
+    },
+    "tests/roadmap/registry-width/mutations.py#evidence-64-bit": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/registry-width/check.sh"
+      },
+      "block_sha256": "c74f61beecaf3f9164c6a23abb85fd997d9f4f29ac6f5727cfe8fd65a7759452"
+    },
+    "tests/roadmap/registry-width/mutations.py#implementation-64-bit": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/registry-width/check.sh"
+      },
+      "block_sha256": "c74f61beecaf3f9164c6a23abb85fd997d9f4f29ac6f5727cfe8fd65a7759452"
+    },
+    "tests/roadmap/registry-width/mutations.py#last-byte-kept": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/registry-width/check.sh"
+      },
+      "block_sha256": "c74f61beecaf3f9164c6a23abb85fd997d9f4f29ac6f5727cfe8fd65a7759452"
+    },
+    "tests/roadmap/registry-width/mutations.py#length-of-the-whole-buffer": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/registry-width/check.sh"
+      },
+      "block_sha256": "c74f61beecaf3f9164c6a23abb85fd997d9f4f29ac6f5727cfe8fd65a7759452"
+    },
     "tests/roadmap/sc-order/mutants/acquire_load.zig#acquire_load": {
       "block_sha256": "bd88b6a7a0042e39d992228cd4cca34d32a791fffa0bd6698237ba53da6354ca",
       "killed_by": {
