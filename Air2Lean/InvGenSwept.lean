@@ -155,6 +155,18 @@ structure Item where
   v : Expr
   len : Nat
 
+/-- Item `i` of the vector `v` as the library names it where only its value counts, as of a ghost value. -/
+def ghostVal (v i : Expr) : MetaM Expr := do
+  mkAppM `Zig.Item.val #[← mkAppM `Zig.itemOf #[v, i]]
+
+/-- Item `i` of the vector `v`, which the program reads, `h` its bound: numbers and pointers by their value, an
+item of another type by the program's own term (`Zig.itemRead`). -/
+def itemVal (v i h : Expr) : MetaM Expr := do
+  let g ← ghostVal v i
+  let ty ← whnfR (← inferType g)
+  if ty.isConstOf `Zig.Ptr || ty.isAppOfArity ``BitVec 1 then return g
+  mkAppM `Zig.itemRead #[v, i, h]
+
 /-- The items that the path reads at the index `idx` from vectors that the loop does not change. -/
 def itemsOf (r : Run) (idx : Expr) (fixed : Expr → Bool) : MetaM (Array Item) :=
   r.cmds.filterMapM fun (x, c) => do
@@ -181,7 +193,7 @@ def indexOf? (structName : Name) (s : Expr) (r : Run) : MetaM (Option (Name × E
     unless (a == i && (← bvLit? b) == some 1) || (b == i && (← bvLit? a) == some 1) do return none
     for (c, o) in r.conds do
       if o && c.isAppOfArity `Zig.lt 4 && (c.getArg! 1).isConstOf ``Bool.false && c.getArg! 2 == i then
-        if let some n ← bvLit? (c.getArg! 3) then return some (f, i, n)
+        if let some (n + 1) ← bvLit? (c.getArg! 3) then return some (f, i, n + 1)
     return none
 
 /-- The definitions of the loop `body` (its parameters `xs`, its code `code`) with the exit test
@@ -279,7 +291,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   if let some it := reads.find? (·.len < n) then throwError "`{← text it.v}` has fewer items than the loop counts"
   let w := (← whnfR (← inferType idx)).appArg!
   let vecNames ← ghosts.mapM fun v => return (← v.fvarId!.getUserName).appendAfter "s"
-  let vecTy (v : Expr) : MetaM Expr := do mkAppM ``Vector #[← mkAppM `Zig.ItemGhost #[← inferType v], mkNatLit n]
+  let vecTy (v : Expr) : MetaM Expr := do mkAppM ``Vector #[← inferType v, mkNatLit n]
   -- (`names`: the item names its bound itself, `inBounds`; else the bound is its argument)
   let itemText (as fs : Array Expr) (names : Bool) : MetaM String :=
     withLocalDeclD `i (.const ``Nat []) fun i => do
@@ -288,9 +300,9 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
       let at_ (v : Expr) (len : Nat) : MetaM Expr := do
         let hl ← if len == n then pure h else do
           mkAppM ``Nat.lt_of_lt_of_le #[h, ← mkDecideProof (← mkAppM ``LE.le #[mkNatLit n, mkNatLit len])]
-        mkAppM `Zig.itemOf #[v, i, hl]
+        itemVal v i hl
       let vals ← reads.mapM fun it => return (it.x, ← at_ it.v it.len)
-      let gs ← (ghosts.zip vecs).mapM fun (v, vec) => return (v, ← mkAppM `Zig.ItemGhost.val #[← at_ vec n])
+      let gs ← (ghosts.zip vecs).mapM fun (v, vec) => return (v, ← ghostVal vec i)
       let num := mkApp2 (.const ``BitVec.toNat []) w idx
       let put (e : Expr) : MetaM Expr := do
         let e := e.replace fun x =>
@@ -344,8 +356,8 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
     binders := binders ++ b
     tbinders := tbinders ++ b
     args := args ++ " ".intercalate each ++ " "
-    itemBinders := itemBinders ++ s!"({vec} : Vector (ItemGhost {paren ty}) {n}) "
-    itemArgs := itemArgs ++ s!"#v[{", ".intercalate (each.map (s!"⟨{·}⟩"))}] "
+    itemBinders := itemBinders ++ s!"({vec} : Vector {paren ty} {n}) "
+    itemArgs := itemArgs ++ s!"#v[{", ".intercalate each}] "
   let hypText := String.join (← hyps.mapM fun (v, ty) => return s!"({← v.fvarId!.getUserName} : {← text ty}) ").toList
   let loc ← text σ
   let run := s!"@_root_.{body} {bodyArgs}"

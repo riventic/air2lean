@@ -11,9 +11,11 @@ it on, for any `n` and any two families of assertions about the items `i < n`.
 The item at the index stands apart from the later ones, behind the loop's own test `i < n`: the
 body finds the atoms of `B i` in its state, and no proof splits the index into its values.
 
-A family names an item of a vector as `itemOf v i h`, so that `swept` evaluates to the items' own
-assertions at the loop's entry (index `0`) and `sweptAll` to those after it. `A` takes the bound
-`h : i < n`, which `sweptAll` has. `B` names it itself (`inBounds`): the body opens the item at the
+A family names item `i` of a vector as `(itemOf v i).val`, which evaluates to the item at a literal
+index: so `swept` is the items' own assertions at the loop's entry (index `0`), and `sweptAll` those after
+it. At the loop's index it is the program's `v[i]` by the loop's test. That is an equation of numbers or
+pointers; an item of another type is `itemRead v i h`, the program's `v[i]` by definition. `A` takes the
+bound `h : i < n`, which `sweptAll` has. `B` names it itself (`inBounds`): the body opens the item at the
 index, whose bound is the loop's test.
 -/
 
@@ -54,23 +56,50 @@ def Found {p : Prop} (_ : PLift p) : Prop := True
 /-- A test that evaluates is found by its evaluation. -/
 @[fsym] theorem Found.rfl {α : Type} {a : α} : Found (⟨Eq.refl a⟩ : PLift (a = a)) := trivial
 
-/-- `P` of item `i`, one of `n`: `P` takes the bound, so that it can name the item `itemOf v i h`. -/
+/-- At the loop's own index the test is its hypothesis, also where no atom mentions the bound. -/
+@[fsym] theorem Found.of_lt {i n : Nat} (h : i < n) :
+    Found (⟨Nat.ble_eq_true_of_le h⟩ : PLift (Nat.ble (i + 1) n = true)) := trivial
+
+/-- `P` of item `i`, one of `n`: `P` takes the bound, so that it can name the item `itemRead v i h`. -/
 def inBounds (n i : Nat) (P : i < n → FAssn) : FAssn :=
   FAssn.ex fun h : Below i n => ⟪Found h⟫ ⋆ P h.lt
 
-/-- Item `i` of the vector `v`, as an item assertion names it. The program's `v[i]` is it at every
-index: where `v` is a literal the program's normal form reads the literal's list (`[a, b][i]`), and
-the solver's simp set makes the two one. -/
-def itemOf {α : Type} {n : Nat} (v : Vector α n) (i : Nat) (h : i < n) : α := v[i]
-
-@[fsym_arith] theorem itemOf_eq {α : Type} {n : Nat} (v : Vector α n) (i : Nat) (h : i < n) :
-    itemOf v i h = v[i] := rfl
-
-/-- A ghost value of an item: what the item holds, which the program does not name. An item's own
-value is `(itemOf vs i h).val`, a projection: at a literal index it evaluates to the item's ghost,
-also where that is still unknown (a loop's entry, which reads it off the state). -/
-structure ItemGhost (α : Type) where
+/-- An item of a vector, as a value of its own (`itemOf`). -/
+structure Item (α : Type) where
   val : α
+
+/-- The item at `i` of a list, its last one for a larger `i`. By the list's cases, so that it is a
+constructor only where the list and the index are literals. -/
+def pickItem {α : Type} : (l : List α) → l ≠ [] → Nat → Item α
+  | a :: _, _, 0 => ⟨a⟩
+  | [a], _, _ + 1 => ⟨a⟩
+  | _ :: b :: l, _, i + 1 => pickItem (b :: l) (List.cons_ne_nil b l) i
+
+theorem pickItem_val {α : Type} :
+    ∀ (l : List α) (hl : l ≠ []) (i : Nat) (h : i < l.length), (pickItem l hl i).val = l[i]
+  | _ :: _, _, 0, _ => rfl
+  | [_], _, i + 1, h => absurd h (by simp)
+  | _ :: b :: l, _, i + 1, h => pickItem_val (b :: l) _ i (Nat.lt_of_succ_lt_succ h)
+
+/-- Item `i` of the vector `v`, as an item assertion names it: `(itemOf v i).val`, a projection. At a
+literal index it evaluates to the literal's item, whatever that is: at a loop's entry `fsym` matches the
+items' atoms with the state by it, and a ghost value of an item that is still unknown is read off the
+state. It needs no bound, which an assertion could not name but by an existential. -/
+def itemOf {α : Type} {m : Nat} (v : Vector α (m + 1)) (i : Nat) : Item α :=
+  pickItem v.toList (fun h => by have := congrArg List.length h; simp at this) i
+
+/-- At the loop's index, the item is the program's `v[i]`. -/
+@[fsym_arith] theorem itemOf_val {α : Type} {m : Nat} (v : Vector α (m + 1)) (i : Nat) (h : i < m + 1) :
+    (itemOf v i).val = v[i] :=
+  (pickItem_val v.toList _ i (by simpa using h)).trans (by simp)
+
+/-- Item `i` of the vector `v`, an item of a type that `fsym` does not compare by equations (a list's head,
+`Option Ptr`; ledger #eq-normal-form-any-type): the program's `v[i]`, by definition. Where `v` is a literal the
+program's normal form reads the literal's list (`[a, b][i]`), and the solver's simp set makes the two one. -/
+def itemRead {α : Type} {n : Nat} (v : Vector α n) (i : Nat) (h : i < n) : α := v[i]
+
+@[fsym_arith] theorem itemRead_eq {α : Type} {n : Nat} (v : Vector α n) (i : Nat) (h : i < n) :
+    itemRead v i h = v[i] := rfl
 
 /-- **The state of a counted loop at index `i`**: `A` of the items below `i`, `B` from `i` on. -/
 def swept (A : (i : Nat) → i < n → FAssn) (B : Nat → FAssn) (i : Nat) : FAssn :=

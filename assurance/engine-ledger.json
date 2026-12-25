@@ -2867,7 +2867,7 @@
    "workaround_sites": [
     "ZigLean/Sep/Inv/Swept.lean"
    ],
-   "deletion_plan": "`itemOf` (a head of its own for an item, with `itemOf_eq` in `fsym_arith`) becomes `v[i]` in the generated item assertions."
+   "deletion_plan": "`itemRead` (a head of its own for an item, with `itemRead_eq` in `fsym_arith`) becomes `v[i]` in the generated item assertions."
   },
   {
    "id": "drop-after-equation-match",
@@ -2942,6 +2942,33 @@
    "request": "`closeEntail` (ZigLean/Sep/Fsym/Auto.lean, \"an assertion-level `if` of the state\") unfolds the leaves of the branch it takes with `unfoldLeaves`, which stops at an existential. The branch `ex fun t => ⟪…⟫ ⋆ up (regionIn …) ⋆ pclaim p lo hi c` of `FAllocInv.rresizePost … true` (growth) therefore keeps `pclaim p lo hi c`, while the postcondition's is `bclaim b lo hi c` for the block `b` of `p`: \"the state has no atom for bclaim b …\". Reproducer, `CI : ChildAlloc` and `M : FAssn` variables: `FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ()) (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by fsym`. An entry that branches on the child's answer closes, because the walk unfolds the state again. Wanted: the taken branch unfolded under its existentials (`unfoldLeavesEx`; not tried).",
    "workaround_sites": [],
    "deletion_plan": "None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom."
+  },
+  {
+   "id": "eq-normal-form-any-type",
+   "title": "An atom's argument of a type without arithmetic is not compared in the solver's normal form",
+   "status": "open",
+   "requester": "P09 (the sweep, claude/p09-items)",
+   "progress": "",
+   "request": "**`proveEqGoal` (Auto.lean) proves an equation of two arguments with the simp set `fsym_arith` only for numbers, pointers, `Array` and `List`.** Values of another type (`Option Ptr`, a list's head) are equal only by evaluation or by an equation of the context, although the set has the rewrite. Reproducer, with `opaque X : Option Ptr → FAssn`, `v : Vector (Option Ptr) 3`, `hi : i.toNat < 3` and `rule : ∀ p, FTotalTriple (X p) (c p) (fun _ => emp)`: `FTotalTriple (X (itemOf v i.toNat).val) (c v[i.toNat]) (fun _ => emp)` has no rule by `fsym [rule]`, though `itemOf_val` (`@[fsym_arith]`) rewrites the one argument to the other; with `Ptr` for `Option Ptr` and `up (pts p 4 x)` for `X p` it closes. Wanted: the `simp only [fsym_arith]` step of `Array` for every type whose argument a lemma of the set is keyed on (`closedFormNorm?` has the test).",
+   "workaround_sites": [
+    "ZigLean/Sep/Inv/Swept.lean",
+    "Air2Lean/InvGenSwept.lean"
+   ],
+   "deletion_plan": "`itemRead`, and with it `inBounds`, `Below` and `Found` of ZigLean/Sep/Inv/Swept.lean and the bound that the handled items take: a generated item assertion names every item `(itemOf v i).val`."
+  },
+  {
+   "id": "match-on-pair-component",
+   "title": "A match of the state on a component of the returned pair is not split",
+   "status": "open",
+   "requester": "P09 (review of #1465, claude/p09-items)",
+   "progress": "",
+   "request": "**`closeEntail` splits a `match` of the state or the postcondition only if it matches on a variable.** A loop returns a pair (its exit and its locals), so every generated exit post says `match r.1 with …`, and the walk of a caller stops at `EUpd (… ⋆ match v.fst with …) (match v.fst with …)` with `v` a variable. Reproducer, with `inductive Ex | at (n : Nat) | done | other` and `c : MemM (Ex × Nat)`: from `h : FTotalTriple emp c (fun r => (match r.1 with | .at n => ⟪n < 3⟫ | .done => ⟪True⟫ | .other => ⟪False⟫) ⋆ up (pts p 4 0))`, the triple with the postcondition `match r.1 with | .at n => ⟪n < 4⟫ ⋆ up (pts p 4 0) | .done => up (pts p 4 0) | .other => ⟪False⟫` by `fsym [h]`. With `c : MemM Ex` and `match r with …` it closes, also with an existential in a branch or a catch-all branch. Wanted: a match on a component of a variable of a structure type splits that variable into its components first (then the exit is a variable, and the split that exists applies).",
+   "workaround_sites": [
+    "tests/roadmap/alloc-arena/ArenaSpec/Walk.lean",
+    "tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean",
+    "tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean"
+   ],
+   "deletion_plan": "In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split."
   }
  ],
  "mechanisms": [

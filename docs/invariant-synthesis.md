@@ -960,7 +960,11 @@ index and `B` from it on, for any `n` and any two assertions `A` ("after") and `
 item. Two registered updates move it: `swept_next` puts the handled item with the others and takes the
 next one, and `swept_all` is the exit (`sweptAll A`). The item at the index stands behind the loop's own
 test `i < n`, so no proof splits the index into its values: at the entry (index `0`) and at the exit
-`swept` and `sweptAll` evaluate to the items' assertions.
+`swept` and `sweptAll` evaluate to the items' assertions. An assertion names its item as
+`(itemOf v i).val`, which evaluates to the item at a literal index, also in the literal vectors of the
+loop's entry (`#v[p, q]`), and which is the program's `v[i]` at the loop's index (`itemOf_val`). An item that
+is no number or pointer (a list's head) is named `itemRead v i h`, the program's `v[i]` by definition (ledger
+`eq-normal-form-any-type`).
 
 The generator (`Air2Lean/InvGenSwept.lean`) reads `A` and `B` off the contracts of the commands that
 an iteration runs, given by `--contract`: a call's, or an inner loop's (a theorem about
@@ -968,7 +972,7 @@ an iteration runs, given by `--contract`: a call's, or an inner loop's (a theore
 iteration: what a command requires is what the earlier ones left, or else it is required of the item.
 What is about the item's value or a variable of its own is the item's; a resource that comes back
 unchanged and is not about the item is the frame. A contract's variable per item (the value of a
-cell, a list) is a ghost: a parameter per item, packed as a vector (`#v[⟨v0⟩, ⟨v1⟩, …]`, at most 64),
+cell, a list) is a ghost: a parameter per item, packed as a vector (`#v[v0, v1, …]`, at most 64),
 or an existential inside `B` where nothing after the item names it. If every contract is total, so is the
 loop, with the measure `n - i`.
 
