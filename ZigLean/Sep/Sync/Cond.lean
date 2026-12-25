@@ -858,6 +858,20 @@ theorem wp_regAs {α : Type} [Packed α 32] (hC : L.Fits (C.prim L) P U ok) {i :
 /-- A state value `(w, s)` with `s ≤ w` (H1: every state write has one). -/
 def SOk (b : BitVec 32) : Prop := b.toNat / 65536 ≤ b.toNat % 65536
 
+/-- A state value that a registered waiter reads: `s ≤ w` (H1), and it is counted itself. -/
+def LOk (b : BitVec 32) : Prop := SOk b ∧ 0 < b.toNat % 65536
+
+/-- Every state write that a registered waiter's view allows counts it (`Inv.regw`). -/
+theorem Inv.lok {G : ThreadId → γ} {m : Mem} (hI : C.Inv L G m) {i jr j : Nat} {sn : Bool}
+    {e b : BitVec 32} (ht : C.ph (G t) = .reg i jr sn e) (hj : j < (C.S.hist m).size)
+    (hv : (C.S.hist m)[j]!.Val b) (hfl : Word.Floor (C.S.hist m) (m.clocks[t]!) j) : LOk b := by
+  obtain ⟨-, -, -, hjr, hc⟩ := hI.reg t i jr sn e ht
+  have hsv := (hI.sv j hj).2
+  have hw := hI.regw t i jr sn e ht j (hfl jr hjr hc) hj
+  unfold sOf at hsv; unfold wOf at hsv hw
+  rw [val_of hv] at hsv hw
+  exact ⟨hsv, hw⟩
+
 /-- The waiter's place after it read the state value `b` at `reg i jr true e`: it goes back to
 its futex wait (`sn := false`, the loop-back) when `b` has no signal. -/
 abbrev afterRead (i jr : Nat) (e b : BitVec 32) : CPh := .reg i jr (decide (b.toNat / 65536 ≠ 0)) e
@@ -876,16 +890,13 @@ theorem _root_.Zig.FLock.Fits.afterReadS (hC : L.Fits (C.prim L) P U ok)
     (hL : L.Inv G₁ (rsum (C.S.cellsR m') rY) m')
     (hj : j < (C.S.hist m₁).size) (hv : (C.S.hist m₁)[j]!.Val b)
     (hfl : Word.Floor (C.S.hist m₁) (m₁.clocks[t]!) j) (hh : C.S.hist m' = C.S.hist m₁) :
-    SOk b ∧ P.inv (upd G₁ t (C.set g (afterRead i jr e b))) m' := by
+    LOk b ∧ P.inv (upd G₁ t (C.set g (afterRead i jr e b))) m' := by
   have hop := hA (fun _ => none) (fun _ _ _ => rfl)
   have hI := hC.wInv _ _ _ hU
   have hE := hC.keepE hU hms
   have hk := hC.keyE hU hms.addrs
   have hkL := hwL.blk.key_of_addrs hms.addrs
-  have hsv := (hI.sv j hj).2
-  unfold sOf wOf at hsv
-  rw [val_of hv] at hsv
-  refine ⟨hsv, ?_⟩
+  refine ⟨hI.lok (by rw [hg₁]; exact hg) hj hv hfl, ?_⟩
   by_cases hs : b.toNat / 65536 = 0
   · have hp : afterRead i jr e b = .reg i jr false e := by simp [afterRead, hs]
     rw [hp]
@@ -909,7 +920,7 @@ theorem _root_.Zig.FLock.Fits.afterReadS (hC : L.Fits (C.prim L) P U ok)
 theorem wp_loadS (hC : L.Fits (C.prim L) P U ok) {i jr : Nat}
     {e : BitVec 32} (hg : C.ph g = .reg i jr true e)
     (hi : P.inv (upd G t g) m) {Q : BitVec 32 × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m' b, m'.current = t → SOk b →
+    (h : ∀ k, n = k + 1 → ∀ G₁ m' b, m'.current = t → LOk b →
       P.inv (upd G₁ t (C.set g (afterRead i jr e b))) m' → Q (b, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((atomicLoadC (n := 32) .relaxed 4 C.S.ptr : CM Tgt σ (BitVec 32)).run s) Q G m n :=
@@ -948,7 +959,7 @@ theorem wp_loadSAs {α : Type} [Packed α 32] (hC : L.Fits (C.prim L) P U ok)
       have hop := hA (fun _ => none) (fun _ _ _ => rfl)
       obtain ⟨hok, hi'⟩ := hC.afterReadS hg₁ hg hU hwL hY (mstep_op hc₁ hw₀ (hg₁ ▸ live_of hg) hct
         (by rcases hrun with ⟨c, hr⟩; exact .load hr) hwL.csize (.inl hh)) hA hL hj hv hfl hh
-      exact h k hk G₁ m' b r (hop.current.trans hc₁) hd hok hi'
+      exact h k hk G₁ m' b r (hop.current.trans hc₁) hd hok.1 hi'
 
 /-- A consume's value: `(w, s) - (1, 1)` with `0 < s ≤ w`. -/
 theorem consume_val {b : BitVec 32} (hs : 0 < b.toNat / 65536) (hok : SOk b) :
@@ -997,7 +1008,7 @@ theorem wp_consume (hC : L.Fits (C.prim L) P U ok) {succ fail : AtomicOrder}
     (hi : P.inv (upd G t g) m) {Q : Option (BitVec 32) × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t →
       (P.inv (upd G₁ t (C.set g .out)) m' → Q (none, s) G₁ m' k) ∧
-      (∀ b, SOk b → P.inv (upd G₁ t (C.set g (afterRead i jr e b))) m' →
+      (∀ b, LOk b → P.inv (upd G₁ t (C.set g (afterRead i jr e b))) m' →
         Q (some b, s) G₁ m' k))
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((cmpxchgWeakC (n := 32) succ fail 4 C.S.ptr exp new : CM Tgt σ _).run s) Q G m n := by
@@ -1045,7 +1056,7 @@ theorem wp_consumeAs {α : Type} [Packed α 32] (hC : L.Fits (C.prim L) P U ok)
             (by rw [hh, hnew])),
        fun j b r hd hj hv hfl _ hh _hR =>
         let r' := hC.afterReadS hg₁ hg hU hwL hY (hms (.inl hh)) hA hL hj hv hfl hh
-        (h k hk G₁ m' (hop.current.trans hc₁)).2 b r hd r'.1 r'.2⟩
+        (h k hk G₁ m' (hop.current.trans hc₁)).2 b r hd r'.1.1 r'.2⟩
 
 /-! ## The signaller
 
@@ -2049,9 +2060,6 @@ none to pass on. Otherwise another waiter can be asleep with the signal still th
 (`wp_bump`, `wp_wakeEp`). Only the threads at `cx` may leave (`prim`), and one that can owe a wake,
 because it is not the only waiter, acts as a signaller (`sx`, `Inv.sx`). -/
 
-/-- A state value that a canceled waiter reads: `s ≤ w` (H1), and it is counted itself. -/
-def LOk (b : BitVec 32) : Prop := SOk b ∧ 0 < b.toNat % 65536
-
 /-- The canceled waiter's new state: one waiter fewer, and at most one signal for each left. -/
 def LeaveOk (exp new : BitVec 32) : Prop :=
   new.toNat % 65536 + 1 = exp.toNat % 65536 ∧
@@ -2059,17 +2067,6 @@ def LeaveOk (exp new : BitVec 32) : Prop :=
 
 /-- The canceled waiter owes a wake: a signal is pending, and not every waiter has one. -/
 def Owes (b : BitVec 32) : Prop := 0 < b.toNat / 65536 ∧ b.toNat / 65536 < b.toNat % 65536
-
-/-- Every state write that a registered waiter's view allows counts it (`Inv.regw`). -/
-theorem Inv.lok {G : ThreadId → γ} {m : Mem} (hI : C.Inv L G m) {i jr j : Nat} {sn : Bool}
-    {e b : BitVec 32} (ht : C.ph (G t) = .reg i jr sn e) (hj : j < (C.S.hist m).size)
-    (hv : (C.S.hist m)[j]!.Val b) (hfl : Word.Floor (C.S.hist m) (m.clocks[t]!) j) : LOk b := by
-  obtain ⟨-, -, -, hjr, hc⟩ := hI.reg t i jr sn e ht
-  have hsv := (hI.sv j hj).2
-  have hw := hI.regw t i jr sn e ht j (hfl jr hjr hc) hj
-  unfold sOf at hsv; unfold wOf at hsv hw
-  rw [val_of hv] at hsv hw
-  exact ⟨hsv, hw⟩
 
 /-- The canceled waiter's relaxed load of the state (`atomicLoadAsC`) at `reg i jr true e`: it
 stays, and the state counts it. -/
@@ -2188,6 +2185,39 @@ theorem wp_leaveAs {α : Type} [Packed α 32] (hC : L.Fits (C.prim L) P U ok)
         · exact hq.1 ho (h1 ho),
        fun j b r hd hj hv hfl _ hh _hR =>
         hq.2.2 b r hd ((hC.wInv _ _ _ hU).lok (by rw [hg₁]; exact hg) hj hv hfl)
+          (hC.afterReadC (.inl rfl) hg₁ (live_of hg) hU hwL hY (hms (.inl hh)) hA hL hh)⟩
+
+/-- **A waiter that leaves with no signal in the state** (`Thread.Condition`'s wait after a timeout):
+its weak `cmpxchg((w, 0) → (w - 1, 0))` on bits at `reg i jr true e`, out of the lock's code. On
+success it is out and owes no wake; on failure it read a state that counts it, and stays. -/
+theorem wp_leave (hC : L.Fits (C.prim L) P U ok) {succ fail : AtomicOrder}
+    {exp new : BitVec 32} {i jr : Nat} {e : BitVec 32} (hcx : C.cx g) (hgo : L.ph g = .out)
+    (hs : exp.toNat / 65536 = 0) (hw : LOk exp) (hnew : new = exp - 1)
+    (hg : C.ph g = .reg i jr true e) (hi : P.inv (upd G t g) m)
+    {Q : Option (BitVec 32) × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t →
+      (P.inv (upd G₁ t (C.set g .out)) m' → Q (none, s) G₁ m' k) ∧
+      (∀ b, LOk b → P.inv (upd G₁ t g) m' → Q (some b, s) G₁ m' k))
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((cmpxchgWeakC (n := 32) succ fail 4 C.S.ptr exp new : CM Tgt σ _).run s) Q G m n :=
+  FLock.wp_wordWeakCas hC (hC.wRest (.inl rfl)) (hC.wAp (.inl rfl)) hi (hlv := live_of hg)
+    fun k hk G₁ rY m₁ m' hg₁ hc₁ hU hiL hY _ hw₀ hct hrun hA _hS hL =>
+      have hwL := hiL.w
+      let hop := hA (fun _ => none) (fun _ _ _ => rfl)
+      let hms := mstep_op (C := C) hc₁ hw₀ (hg₁ ▸ live_of hg) hct
+        (by rcases hrun with ⟨c, r, hr⟩; exact .weakCas hr)
+        hwL.csize
+      have ho : ¬ Owes exp := fun ho => by unfold Owes at ho; omega
+      have hn : LeaveOk exp new := by
+        have := hw.2
+        unfold LeaveOk
+        rw [hnew, BitVec.toNat_sub_of_le (by rw [BitVec.le_def]; simp; omega)]
+        simp; omega
+      ⟨fun hv _ hh _ _hR => (h k hk G₁ m' (hop.current.trans hc₁)).1
+          ((hC.afterLeave hcx (fun h => absurd h ho) hgo hg₁ hg hU hwL hY (hms (.inr ⟨_, _, hh⟩)) hA
+            hL hn hv hh).1 ho),
+       fun j b hj hv hfl _ hh _hR => (h k hk G₁ m' (hop.current.trans hc₁)).2 b
+          ((hC.wInv _ _ _ hU).lok (by rw [hg₁]; exact hg) hj hv hfl)
           (hC.afterReadC (.inl rfl) hg₁ (live_of hg) hU hwL hY (hms (.inl hh)) hA hL hh)⟩
 
 /-! ## The steps of a thread on its own part -/
@@ -2512,8 +2542,9 @@ theorem broadcast_wp (I : CondImpl Tgt ι) {γ : Type} {L : FLock γ} {C : FCond
 end CondImpl
 
 /-- **A condition whose wait can be canceled** (`CondImpl` with one operation more; std's
-`Io.Condition` of 0.17.1). A condition without it stays a `CondImpl`: `Thread.Condition` has no such
-wait, and 0.16.0's does not keep the condition's invariant (register C14).
+`Io.Condition` of 0.17.1). A condition without it is one whose wait no request ends
+(`CondImpl.uncanceled`): `Thread.Condition`. 0.16.0's cancelable wait does not keep the condition's
+invariant (register C14).
 
 `wait_cancelable` is as `wait` for its caller (`CondImpl`, `wait_wp`; the same premises and caller
 parts), whose wait may be canceled (`FCond.cx`). It returns with the mutex held again and the waiter
@@ -2591,8 +2622,23 @@ theorem CondCancelImpl.wait_cancelable_wp (I : CondCancelImpl Tgt ι) {γ : Type
   subst r'
   exact ⟨hd, hc', hr, rL, by simpa only [L.setPart_self] using hi'⟩
 
+/-- **A condition whose wait cannot be canceled**, as a `CondCancelImpl`: no request is ever pending
+(`Pending`), and the cancelable wait is `wait`, which returns `ok`. So `Thread.Condition` can have a
+wait with a timeout (`CondTimedImpl`) too. -/
+def CondImpl.uncanceled (I : CondImpl Tgt ι) : CondCancelImpl Tgt ι where
+  toCondImpl := I
+  waitCancelable p io q := do I.wait p io q; pure (.ok ())
+  cancelEnv := I.env
+  cancelEnv_persistent := I.env_persistent
+  Pending _ _ := False
+  Ready _ _ _ := True
+  wait_cancelable_wp_resource hC hcost _ _ hp hq hc t g hgx hgh hok _ _ io hgv G m d hroom hent hlive
+      _ hpre hi hcur :=
+    Proto.WP.bind (Proto.WP.mono (fun _ _ _ _ ⟨hd, hc', hr⟩ => Proto.WP.pure' ⟨hd, hc', .inl rfl, hr⟩)
+      (I.wait_wp_resource hC hcost hp hq hc t g hgx hgh hok io hgv G m d hroom hent hlive hpre hi hcur))
+
 /-- **A condition with a wait that can time out** (`CondCancelImpl` with one operation more; std's
-`Io.Condition` of 0.17.1). `T` is the type of the timeouts. `Ok to` says that the wait's arithmetic
+`Io.Condition` of 0.17.1 and `Thread.Condition` of 0.14.1 and 0.15.2). `T` is the type of the timeouts. `Ok to` says that the wait's arithmetic
 with `to` does not overflow, and `Expired to` what the clock's own contract says when the wait
 reports a timeout; both are parameters, so a client's statement names them.
 
