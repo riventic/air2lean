@@ -1,3 +1,4 @@
+import ZigLean.Sep.Core.Const
 import ZigLean.Sep.Mem.Struct
 import ZigLean.Sep.Alloc.AllocSpec
 import ZigLean.Sep.Alloc.Reclaim
@@ -167,7 +168,7 @@ variable {p : Ptr} {n A S : Nat} {K : BlockKind}
 theorem Holds.blockLabels {m : Mem} {r rF : Res} {R : FAssn} {b : BlockId} (hh : Holds m r rF)
     (h : (Zig.blockLabels p n A K ⋆ R) r) (hn : 0 < n) (hb : p.block = some b) :
     ∃ blk, m.blocks[b]? = some blk ∧ blk.addr = A ∧ blk.kind.norm = K.norm := by
-  rw [Zig.blockLabels, if_neg (by omega)] at h
+  rw [Zig.blockLabels, ite_eq_right (by omega)] at h
   obtain ⟨b', h⟩ := sep_ex.mp h
   obtain ⟨hb', h⟩ := sep_lift.mp (sep_assoc h)
   rw [hb] at hb'; cases hb'
@@ -425,16 +426,20 @@ theorem fields_of_grantedAs (hT : Enc.IsRecord.Fits T k) :
   rw [hsz] at h
   have h := sep_assoc h
   obtain ⟨_, _, -, -, -, _, _, -, -, ⟨⟨ha, hK, hb⟩, -⟩, -⟩ := id h
-  have h1 := sep_mono_right (fun _ h => sep_assoc (sep_mono_left
-    (fun s (h : up (regionIn p A S K (2 ^ k) bs) s) =>
-      Enc.Parts.ptsAt_of_cells (f := (bs[·]!)) (P := inRanges [(0, Enc.size T)]) hK ha hT.layout hT.aligned
-        (fun i hi => by have := hT.lt hi; simp [inRanges, this]) hg
-        ⟨(bytesAt_iff_bytesOn (Region.bytesAt_pos_off hb)).mp (by
-          rw [← hbs, show p.add ((0 : Nat) : Int) = p from Ptr.add_zero p]; exact h.1.2.2), h.2⟩) h)) h
-  refine sep_mono_right (fun s h => ⟨A, S, K, q, h⟩) (ac_cast (sep_mono_right (fun _ h =>
-    sep_mono_right (fun _ h => sep_mono_left (fun s h => (⟨⟨ha, hK, _,
-      bytesOn_congr (fun _ _ => rfl) (fun i => by simp [inRanges]) h.1⟩, h.2⟩ :
-        up (gapsIn T p A S K (2 ^ k)) s)) h) h) h1) (by ac_rfl))
+  have h1 : (blockLabels p (Enc.size T) A K ⋆ ((ptsFields p v ⋆ up (gapsIn T p A S K (2 ^ k))) ⋆
+      (I.tok p (Enc.size T) k A S K q φ ⋆ (pshare p q (p.off.toNat + Enc.size T) I.tag ⋆
+        pclaim p p.off.toNat (p.off.toNat + Enc.size T) I.tag)))) s' :=
+    sep_mono_right (fun _ h => sep_mono_left (fun s (h : up (regionIn p A S K (2 ^ k) bs) s) =>
+      sep_mono_right (fun _ h => ⟨⟨ha, hK, _, bytesOn_congr (fun _ _ => rfl)
+          (fun i => by simp [inRanges]) h.1⟩, h.2⟩)
+        (Enc.Parts.ptsAt_of_cells (f := (bs[·]!)) (P := inRanges [(0, Enc.size T)]) hK ha hT.layout
+          hT.aligned (fun i hi => by have := hT.lt hi; simp [inRanges, this]) hg
+          ⟨(bytesAt_iff_bytesOn (Region.bytesAt_pos_off hb)).mp (by
+            rw [← hbs, show p.add ((0 : Nat) : Int) = p from Ptr.add_zero p]; exact h.1.2.2), h.2⟩)) h) h
+  exact sep_mono_right (fun s h => ⟨A, S, K, q, h⟩) (ac_cast (Q := ptsFields p v ⋆
+    (blockLabels p (Enc.size T) A K ⋆ up (gapsIn T p A S K (2 ^ k)) ⋆
+      (I.tok p (Enc.size T) k A S K q φ ⋆ (pshare p q (p.off.toNat + Enc.size T) I.tag ⋆
+        pclaim p p.off.toNat (p.off.toNat + Enc.size T) I.tag)))) h1 (by ac_rfl))
 
 /-- **The fields of a struct and the rest of its grant are the grant again**, of the fields'
 values, for every layout (an update in the memory: the fields' labels are the grant's, which the
@@ -452,11 +457,10 @@ theorem grantedAs_of_fields (hT : Enc.IsRecord.Fits T k) :
     obtain ⟨K, h⟩ := sep_ex.mp h
     obtain ⟨q, h⟩ := sep_ex.mp h
     have h := sep_assoc h
-    obtain ⟨r₁, _, hd, rfl, hL, r₂, r₃, hd', rfl, ⟨r₄, r₅, hd'', rfl, ⟨⟨ha, hK, f, hc⟩, hk⟩, ht⟩, hp⟩ :=
-      sep_mono_right (fun _ h => h) h
+    obtain ⟨r₁, _, hd, rfl, hL, _, r₃, hd', rfl, ⟨r₄, r₅, hd'', rfl, ⟨⟨ha, hK, f, hc⟩, hk⟩, ht⟩, hp⟩ := h
     exact ⟨A, S, K, q, f, sep_lift.mpr ⟨⟨ha, hK, hc.choose_spec.2.1⟩, ac_cast
       (P := blockLabels p (Enc.size T) A K ⋆ ((up (bytesOn p A S K f _) ⋆ _) ⋆ ptsFields p v))
-      ⟨r₁, _, hd, rfl, hL, r₂, r₃, hd', rfl, ⟨r₄, r₅, hd'', rfl, ⟨hc, hk⟩, ht⟩, hp⟩
+      ⟨r₁, _, hd, rfl, hL, _, r₃, hd', rfl, ⟨r₄, r₅, hd'', rfl, ⟨hc, hk⟩, ht⟩, hp⟩
       (by unfold ptsFields; ac_rfl)⟩⟩
   refine EUpd.exAll fun A => EUpd.exAll fun S => EUpd.exAll fun K => EUpd.exAll fun q =>
     EUpd.exAll fun f => EUpd.lift fun ⟨ha, hK, h0⟩ => ?_

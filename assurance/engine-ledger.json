@@ -2808,12 +2808,12 @@
   {
    "id": "struct-grant-no-padding",
    "title": "The grant of a struct without padding is not rebuilt from its fields",
-   "status": "open",
+   "status": "closed",
    "requester": "P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437)",
-   "progress": "The way from a struct's fields to its grant (`EUpd.grantedAs_of_fields`, ZigLean/Sep/Alloc/GrantFields.lean) requires a byte of the struct in no field (`Enc.IsRecord.Gap`), so a struct without padding is not converted back (fail closed). The way from the grant to the fields (`FAllocInv.fields_of_grantedAs`) needs no padding. `Node` of examples/lists has four bytes of padding.",
+   "progress": "DONE claude/struct-grant-labels. A block's kind up to `BlockKind.norm` is a fact of the memory that every step keeps (`KFact.kind`, `knownKind`, ZigLean/Sep/Core/Res.lean), as its address is. `FAllocInv.fieldsRest` keeps both of the grant's block (`blockLabels`, ZigLean/Sep/Alloc/GrantFields.lean), and `EUpd.cells_of_pts` gives a typed value's cells the labels known of its block, so `EUpd.grantedAs_of_fields` holds for every layout that fits the grant; `Enc.IsRecord.Gap` is deleted. The way from the grant to the fields adds knowledge and is an update now (`EUpd.fields_of_grantedAs`; it was an entailment). tests/roadmap/sep-full/GrantLabelsCX.lean: without the address, without the kind, and with the fields of one grant and the rest of another, the way back is false. Clients: tests/roadmap/sep-auto/SepAuto/StructAtoms.lean (no padding, structs in it, a field without bytes, a struct without bytes), tests/roadmap/interfaces/Interfaces/PairSpec.lean (a translated struct without padding from `create` to `destroy`).",
    "request": "The allocator's token names the labels `A S K` of the grant's cells, and `pts` hides the labels of the cells it owns. `EUpd.grantedAs_of_fields` reads them off a padding cell of the block. Without one, the fields alone do not say that their labels are the token's. Failure scenario: a rest whose token was taken at another address or kind, `ptsFields p v ⋆ ∃ A S K, I.tok p n k A S K …`, in which nothing ties `A` and `K` to the cells. The rest has to keep a fact about the block that survives the split: `known b A` gives the address, the normalized kind has no such atom yet (`EUpd.relabel` changes the size label and the kind up to `norm`).",
    "workaround_sites": [],
-   "deletion_plan": "With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`."
+   "deletion_plan": "Deleted: `Enc.IsRecord.Gap`."
   },
   {
    "id": "ctriple-run-sealed",

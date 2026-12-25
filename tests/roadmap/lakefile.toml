@@ -96,7 +96,8 @@ name = "Interfaces"
 srcDir = "interfaces"
 globs = ["Interfaces.Callbacks", "Interfaces.CallbacksSpec", "Interfaces.ClosureCX", "Interfaces.Grow",
          "Interfaces.GrowSpec", "Interfaces.Kinds", "Interfaces.KindsIntSpec", "Interfaces.KindsPadExtSpec",
-         "Interfaces.KindsSpec", "Interfaces.Mix", "Interfaces.MixSpec", "Interfaces.Raw", "Interfaces.RawNeg",
+         "Interfaces.KindsSpec", "Interfaces.Mix", "Interfaces.MixSpec", "Interfaces.Pair",
+         "Interfaces.PairSpec", "Interfaces.Raw", "Interfaces.RawNeg",
          "Interfaces.RawSpec", "Interfaces.Rnd", "Interfaces.RndSpec", "Interfaces.Scalars",
          "Interfaces.ScalarsSpec", "Interfaces.Sentinel", "Interfaces.SentinelSpec", "Interfaces.Wide",
          "Interfaces.WideSpec"]

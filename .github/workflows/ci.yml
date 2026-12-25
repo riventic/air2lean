@@ -1367,6 +1367,17 @@ jobs:
           assert ': error' not in text and text.count('depends on axioms') == 7, text
           assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
           EOF
+          # The rest of a struct's grant keeps its block's address and kind: without either, or with
+          # another grant's fields, the fields do not give the grant back.
+          lake build ZigLean.Sep.Alloc.GrantFields ZigLean.Sep.Core.WitnessStart
+          lake env lean tests/roadmap/sep-full/GrantLabelsCX.lean 2>&1 | tee "$RUNNER_TEMP/sep-full/grant-labels-cx.log"
+          python3 - "$RUNNER_TEMP/sep-full/grant-labels-cx.log" <<'EOF'
+          import re, sys
+          text = open(sys.argv[1]).read()
+          used = {a.strip() for group in re.findall(r'axioms: \[([^\]]*)\]', text) for a in group.split(',')}
+          assert ': error' not in text and text.count('depends on axioms') == 3, text
+          assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
+          EOF
           # Two readers with half shares, both joined: the halves gather and `main` writes, for
           # every schedule.
           lake env lean tests/roadmap/sep-full/ShareGather.lean 2>&1 | tee "$RUNNER_TEMP/sep-full/share-gather.log"
