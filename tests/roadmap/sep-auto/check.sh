@@ -65,6 +65,9 @@
 # and slices offered in parts (Offer: the whole array of an `offered` slice before a cut of it, an unknown
 # family next to a frame, an entry state that only a relation names; another object and a relation
 # that no lemma proves rejected).
+# and an `if` of the state at a return (StateIf: the branch unfolded under its existentials, a pointer's
+# claim on either side, a branch that stays open as its own goal; another range, pointer, world or
+# branch rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
 # failure (none now).
 # Its large user is
