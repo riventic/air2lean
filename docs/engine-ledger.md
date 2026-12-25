@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 284 rows, 47 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 286 rows, 49 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -66,6 +66,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
+| [invgen-slot-pool](#row-invgen-slot-pool) | air2lean-invgen has no state family for an allocator that cuts its own buffer into slots | lane m01-slot-pool (M01, 2026-12-25) | `tests/roadmap/alloc-slots/AllocSlots/Impl.lean` | Delete `mem`, `invAt` and `inv` in AllocSlots/Impl.lean; `scripts/invgen.py` writes AllocSlots/Inv.lean. |
+| [update-before-post-if](#row-update-before-post-if) | An update at a return is tried before the split that an undecided `if` of the postcondition needs | lane m01-slot-pool (M01, 2026-12-25) | `tests/roadmap/alloc-slots/AllocSlots/Spec.lean` | Drop the `rcases Nat.lt_trichotomy` in `resize_at` and `remap_at`. |
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
@@ -3135,6 +3137,32 @@ Request: A return whose postcondition has existential lists that a constructor f
 Workaround sites: `Air2Lean/InvGenKeep.lean`
 
 Deletion plan: Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune.
+
+<a id="row-invgen-slot-pool"></a>
+### #invgen-slot-pool air2lean-invgen has no state family for an allocator that cuts its own buffer into slots
+
+Status: **open**. Requester: lane m01-slot-pool (M01, 2026-12-25).
+
+Progress: 
+
+Request: The generator knows the bump buffer, the arena's node lists and the wrapper of one child. For `Pool{slots, cut, free_list}` (tests/roadmap/alloc-slots) the struct's memory and the instance of `slotInvAt`/`slotInv` (ZigLean/Sep/Inv/SlotPool.lean) are written by hand. Wanted: a fourth family for a struct with one slice, a word and an optional pointer to a node of the slice's item type, which emits the struct's memory and the instance (slot size and alignment from the item type), with the role of the word (the slots that were cut) as a candidate that the walks of the entries decide.
+
+Workaround sites: `tests/roadmap/alloc-slots/AllocSlots/Impl.lean`
+
+Deletion plan: Delete `mem`, `invAt` and `inv` in AllocSlots/Impl.lean; `scripts/invgen.py` writes AllocSlots/Inv.lean.
+
+<a id="row-update-before-post-if"></a>
+### #update-before-post-if An update at a return is tried before the split that an undecided `if` of the postcondition needs
+
+Status: **open**. Requester: lane m01-slot-pool (M01, 2026-12-25).
+
+Progress: 
+
+Request: `resize` of a slot pool returns true whenever the new length fits, so `n < len`, `n = len` and `len < n` are open at the return, and the contract's `rresizePost` has `newBytes` with an `if len < n`. The first two cases need the shrink update or none, the last the growth update. `return-bool-split` splits the returned Bool only; within a branch each update is planned against the whole postcondition, and `slot_grow` ends with "postcondition not reached". Stating the update's result with the same `if` does not help: the state's `if` is split, but the branches do not close (`bshare b q' (p.off + n)` is not found). Reproducer: `resize_at` in tests/roadmap/alloc-slots/AllocSlots/Spec.lean without its first tactic. Wanted: where no update closes a return and the postcondition has an undecided `if`, split on its condition and try the updates again in each branch.
+
+Workaround sites: `tests/roadmap/alloc-slots/AllocSlots/Spec.lean`
+
+Deletion plan: Drop the `rcases Nat.lt_trichotomy` in `resize_at` and `remap_at`.
 
 <a id="row-invgen-counting-wrapper"></a>
 ### #invgen-counting-wrapper air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out

@@ -1965,6 +1965,11 @@ jobs:
       - name: A program's own allocator against the allocator contract
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-budget/check.sh
+      # M01: a program's own allocator with no child, a pool of slots over the program's buffer, meets the same
+      # contract; the client of alloc-budget over it, closed from the program's start; mutants.
+      - name: A program's own slot pool against the allocator contract
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-slots/check.sh
       # P09: the generated state of other wrappers of one child, and one that gets none; mutants.
       - name: Generated states of allocators that wrap one child
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
