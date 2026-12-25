@@ -157,7 +157,8 @@ set_option linter.unusedVariables false in
     (A S : Nat) (K : BlockKind) (bytes : List UInt8) (r : posix_writeExit × posix_writeLocals) : FAssn :=
   FAssn.ex fun v : Except ErrName (BitVec 64) => FAssn.ex fun H' : Host =>
     ⟪r.1 = .ret v ∧ HostWrote errs p0.toNat H H' bytes v ∧ AtMost v bytes.length ∧ SomeOf v bytes.length ∧
-        Contract H'.ops errs ∧ H'.ops.isOpen H'.env p0.toNat = true⟫ ⋆ hostOwn H' ⋆ up (bytesAt p1.ptr A S K (received bytes)) ⋆ plain
+        Contract H'.ops errs ∧ H'.ops.isOpen H'.env p0.toNat = true⟫ ⋆
+      hostOwn H' ⋆ up (bytesAt p1.ptr A S K (received bytes)) ⋆ plain
 
 set_option maxHeartbeats 4000000 in
 /-- **`fs.File.write`** offered the bytes at `s`: the host afterwards, and what the result says of it. -/

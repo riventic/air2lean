@@ -5,7 +5,7 @@
 # `--contract`), kernel-check Proof.lean, whose bare `fsym` walks apply each loop's generated invariant,
 # and its seeded mutants (mutants.json): the contract's relation dropped or at another count, an exit
 # that does not say that the index reached the end, a strict index bound, an unstated error exit, a
-# local's slot not pinned or too small. Each must fail its function's theorem. The four loops outside the
+# local's slot not pinned or too small, a measure that does not go down. Each must fail its function's theorem. The four loops outside the
 # family have no invariant: Offer/Inv.lean's record, which is regenerated, states why.
 # Needs a built translator (lake build air2lean); no Zig compiler.
 set -euo pipefail

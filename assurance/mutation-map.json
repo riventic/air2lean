@@ -5129,6 +5129,8 @@
         {"name": "offer-error-exit-unstated", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
         {"name": "offer-slot-not-pinned", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
         {"name": "offer-slot-too-small", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
+        {"name": "offer-measure-constant", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
+        {"name": "offer-measure-of-taken", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
         {"name": "keep-last-unstated", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
         {"name": "keep-predecessor-forgotten", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
         {"name": "keep-other-node", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},

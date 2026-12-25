@@ -519,19 +519,19 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
     @[fsym_inv] def {name}.post {binders}(s0 : {loc}) (r : {← text ε} × {loc}) : FAssn :=\n  {post}"
   let q (n : String) := s!"_root_.{ns}.{n}"
   -- the first goal that the walk of the step leaves in the judgment `triple`; `less`: a fact of each repetition
-  let step? (triple defs less : String) : MetaM (Option Json) := do
-    let residuals ← stepResiduals ns s!"{defs}\n\
+  let step? (triple less : String) : MetaM (Option Json) := do
+    let residuals ← stepResiduals ns s!"{out}\n\
       set_option fsym.report true in\n\
       theorem {name}.step {tbinders}{hyps}(s0 s : {loc}) :\n    \
         {triple} ({q name}.inv {args}s0 s) (({run}).run s)\n      \
         (fun r => if {q (relName ns again)} r.1 then {less}{q name}.inv {args}s0 r.2 else {q name}.post {args}s0 r) := by\n  \
         unfold {q name} {q name}.inv {q name}.post\n  fsym [{use}]\n"
     return residuals[0]?
-  if let some why ← step? triple out "" then
+  if let some why ← step? triple "" then
     throwError "the contract `{call.rule}` does not make its facts invariant: {residualText why}"
   let left (at_ : String) := s!"{lenT}.toNat - {at_}.{sh.index}.toNat"
   let partial? ← if triple == "CTriple" then pure (some "a concurrent loop's rule takes no measure") else
-    try pure ((← step? "FTotalTriple" out s!"⟪{left "r.2"} < {left "s"}⟫ ⋆ ").map fun r =>
+    try pure ((← step? "FTotalTriple" s!"⟪{left "r.2"} < {left "s"}⟫ ⋆ ").map fun r =>
       s!"`{call.rule}` does not prove that each iteration ends and leaves fewer items ({residualReason r})")
     catch ex => pure (some (← ex.toMessageData.toString))
   let meas := if partial?.isSome then "" else
