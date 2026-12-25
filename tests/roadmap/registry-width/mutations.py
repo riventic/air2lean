@@ -3,7 +3,7 @@
 
 `run ROOT` makes one change per mutant, all on the Zig 0.17.1 wasm32 translation that check.sh built
 in ROOT/0.17.1-wasm32. A row that names the 64-bit declarations must not elaborate: Lean refuses the
-generated bindings themselves. A changed translation elaborates and the named theorem of Proofs.lean
+generated bindings themselves. A changed translation elaborates and the named theorem of WidthProofs.lean
 must fail (scripts/lean_mutant.py).
 `--self-test` checks every anchor that does not need ROOT.
 """
@@ -72,7 +72,7 @@ def main(argv):
     start = text.index("def clearTail ")
     end = text.index("\n\n", start)
     build_gen(name, target, GEN, text[:start] + edit(text[start:end], [LENGTH], name) + text[end:], models)
-    reject(name, *run([HERE / "Proofs.lean"], target, models), HERE / "Proofs.lean", ["clearTail_spec"])
+    reject(name, *run([HERE / "WidthProofs.lean"], target, models), HERE / "WidthProofs.lean", ["clearTail_spec"])
     killed(SELF, name, CHECK)
 
 
