@@ -767,8 +767,8 @@ structure IoCondLateCancelCode (Tgt : Type) {ι : Type}
     IoCondLoop toIoCondBase where
   /-- The outer loop's body. -/
   outer : Ptr → ι → Ptr → CM Tgt σ E
-  outer_eq : ∃ k : Except ErrName Unit → E → CM Tgt σ E,
-    (∀ p io q, outer p io q = IoCondCancelCode.lateOf cw ep setEp setPrev inner iagain k p io q) ∧
+  outer_eq : ∀ p io q, ∃ k : Except ErrName Unit → E → CM Tgt σ E,
+    outer p io q = IoCondCancelCode.lateOf cw ep setEp setPrev inner iagain k p io q ∧
     k (.ok ()) istop = pure orep ∧ k (.ok ()) done = pure done
   /-- `waitInner(…, false)`. -/
   core : Ptr → ι → Ptr → ConcM Tgt (Except ErrName Unit)
@@ -802,7 +802,7 @@ theorem waits (hFc : F.CancelWord) (hnp : ∀ t m, ¬ F.Pending t m) {Ev : ι �
   intro γ L C P U ok hC hcost hLc t g hgx hgh hok _ _ io hgv G m d hroom hent hlive hrdy hpl hi
   obtain ⟨fin, hcore, hfd⟩ := X.core_eq
   obtain ⟨σw, Ew, hin, kw, finw, hw, hk⟩ := X.wait_eq
-  obtain ⟨k, houter, hkstop, hkdone⟩ := X.outer_eq
+  obtain ⟨k, houter, hkstop, hkdone⟩ := X.outer_eq C.S.ptr io L.ptr
   have hgM : P.Gives (X.M.env io) := fun _ _ h => hM io _ (hgv h)
   refine WP.mono (fun r G' m' d' ⟨hd, hc, hr, hi⟩ => ⟨hd, hc, .inl hr, hi⟩)
     (X.waitOf_wp hC hcost hLc t g hgx hgh hok hpl io hgM G m d hroom hent

@@ -164,6 +164,10 @@ def Mem.ofGlobalsTls (σ : Placement) (gs : List (Array Byte × Nat × BlockKind
 def Mem.mainIds (inits : List (BlockId × Array Byte × Nat)) : Array (BlockId × BlockId) :=
   (inits.map fun x => (x.1, x.1)).toArray
 
+theorem Mem.mainIds_eq (inits : List (BlockId × Array Byte × Nat)) :
+    Mem.mainIds inits = (inits.map (·.1)).toArray.map fun k => (k, k) := by
+  rw [List.map_toArray, List.map_map]; rfl
+
 theorem Mem.ofGlobalsTls_eq (σ : Placement) (gs : List (Array Byte × Nat × BlockKind)) :
     ∀ inits, Mem.ofGlobalsTls σ gs inits = (Mem.ofGlobals σ gs).setTls 0 (Mem.mainIds inits)
   | [] => by
@@ -172,9 +176,7 @@ theorem Mem.ofGlobalsTls_eq (σ : Placement) (gs : List (Array Byte × Nat × Bl
     unfold Mem.setTls
     generalize Mem.ofGlobals σ gs = m at h ⊢
     cases m; subst h; rfl
-  | x :: inits => by
-    show (Mem.ofGlobals σ gs).setTls 0 (((x :: inits).map (·.1)).toArray.map fun k => (k, k)) = _
-    rw [List.map_toArray, List.map_map]; rfl
+  | _ :: _ => by rw [Mem.mainIds_eq]; rfl
 
 /-- Only `main` is there at the start. -/
 theorem Mem.ofGlobalsTls_size (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))

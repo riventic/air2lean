@@ -1,4 +1,4 @@
-//! std's `Io.Threaded` behind the futex slots of `std.Io` (check.sh), and two closed programs over it.
+//! std's `Io.Threaded` behind the futex slots of `std.Io` (check.sh), and closed programs over it.
 //! The slots: the implementations that its vtable holds in `futexWaitUncancelable`, `futexWait` and
 //! `futexWake`, reached through std's own wrappers.
 const std = @import("std");
@@ -98,10 +98,60 @@ pub fn threadedTwice() !u32 {
     return twice(threadedOf(&storage).io());
 }
 
+const Parcel = struct {
+    m: Io.Mutex = .init,
+    c: Io.Condition = .init,
+    done: Io.Event = .unset,
+    v: u32 = 0,
+    ready: bool = false,
+};
+
+/// Stores the value and wakes the receiver, with `broadcast` when `all`, else with `signal`.
+fn producer(b: *Parcel, io: Io, all: bool) void {
+    b.m.lockUncancelable(io);
+    b.v = 7;
+    b.ready = true;
+    b.m.unlock(io);
+    if (all) b.c.broadcast(io) else b.c.signal(io);
+    b.done.set(io);
+}
+
+/// The producer's value, or `error.Canceled` when a wait for it was canceled.
+fn receive(b: *Parcel, io: Io) Io.Cancelable!u32 {
+    b.m.lockUncancelable(io);
+    defer b.m.unlock(io);
+    while (!b.ready) try b.c.wait(io, &b.m);
+    return b.v;
+}
+
+/// The producer's value.
+fn receiveUncancelable(b: *Parcel, io: Io) u32 {
+    b.m.lockUncancelable(io);
+    defer b.m.unlock(io);
+    while (!b.ready) b.c.waitUncancelable(io, &b.m);
+    return b.v;
+}
+
+/// `handoff` of `tests/roadmap/cond-cancel`: a canceled receiver waits again, without cancelation.
+pub fn handoff(io: Io, all: bool) !u32 {
+    var b: Parcel = .{};
+    const t = try std.Thread.spawn(.{}, producer, .{ &b, io, all });
+    const v = receive(&b, io) catch receiveUncancelable(&b, io);
+    b.done.waitUncancelable(io);
+    t.join();
+    return v;
+}
+
+/// The same program on std's own `Io.Threaded`.
+pub fn threadedHandoff(all: bool) !u32 {
+    return handoff(threadedOf(&storage).io(), all);
+}
+
 comptime {
     _ = &wait;
     _ = &waitCancelable;
     _ = &wake;
     _ = &threadedCounter;
     _ = &threadedTwice;
+    _ = &threadedHandoff;
 }
