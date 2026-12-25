@@ -89,7 +89,7 @@ theorem both (len n a : Nat) (hz : n ≤ 16) :
 /-! ## Rejected -/
 
 /-- With an update, a fact of its case that does not hold: the goal left is that case, and it names the fact. -/
-example (len n x y : Nat) (hz : n ≤ 16) (h : len < n → EUpd (Held len)
+example (len n x y : Nat) (h : len < n → EUpd (Held len)
       (if len < n then Held n ⋆ (Added (n - len) ⋆ ⟪x < y⟫) else Held len)) :
     FTotalTriple (Held len) (pure ())
       (fun _ => if len < n then Held n ⋆ (Added (n - len) ⋆ ⟪x < y⟫) else Held len) := by
@@ -116,8 +116,9 @@ example (len n : Nat) (h : EUpd (Held len) (Moved len n)) : FTotalTriple (Held l
   guard_target =ₛ EUpd (Held len) (Moved len n)
   exact h
 
+set_option linter.unusedVariables false in
 /-- The second case asks for a grant that no update gives. -/
-example (len n : Nat) (_hz : n ≤ 16) : True := by
+example (len n : Nat) (hz : n ≤ 16) : True := by
   fail_if_success
     have : FTotalTriple (Held len) (pure ())
         (fun _ => if len < n then Held n ⋆ Added (n - len) else Added len ⋆ Held n) := by

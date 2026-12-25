@@ -11440,7 +11440,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
           some <$> splitWalk g cond (closing := true)
         else if let some x := x? then do
           trace[fsym] "return: split on {mkFVar x}, which a `match` of the postcondition waits for"
-          some <$> casesWalk g (.fvar x) user extra fuel
+          some <$> closingCases g (.fvar x) user extra fuel
         else pure none
       if let some left := left? then
         if left.isEmpty then return true
