@@ -64,7 +64,9 @@ cmp "$work/Gen.lean" "$here/ExternAbi/Gen.lean"
   --assume-weak-exports --namespace ExternAbi.Order --prefix order.
 cmp "$work/Order.lean" "$here/ExternAbi/Order.lean"
 python3 -B scripts/fixtures.py build ExternAbi
-python3 -B scripts/fixtures.py audit --library ExternAbi
+# (by module: the checks in Fnptr/, for translations that this script makes, are no modules of it)
+python3 -B scripts/fixtures.py audit ExternAbi.Gen ExternAbi.Eval ExternAbi.Order \
+  ExternAbi.OrderEval ExternAbi.OrderProofs
 # Each export's translation is the module Fnptr.Gen of a workspace of its own, with the checks of it.
 for air in "$here"/air-fnptr/*/*; do
   name=${air#"$here"/air-fnptr/}
