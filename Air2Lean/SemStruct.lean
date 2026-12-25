@@ -1,4 +1,5 @@
 import Air2Lean.SemView
+import Air2Lean.SemFloat
 
 /-!
 # Struct values in certificates
@@ -113,6 +114,11 @@ theorem Typed.int {s : Bool} {w : Nat} (h : f.types[t]? = some (.int s w)) :
 
 theorem Typed.bool (h : f.types[t]? = some .bool) : Typed f (n + 1) t Value.bool Value.toBool :=
   .of_valOk (fun v => by simp only [valOkIn, h]) (fun _ => rfl) (fun _ => valOk_bool) fun _ => rfl
+
+theorem Typed.float {w : Nat} {fmt : Zig.FloatFmt} (h : f.types[t]? = some (.float w))
+    (hf : floatFmt? w = some fmt) : Typed f (n + 1) t (Value.float fmt) (Value.toFloat fmt) :=
+  .of_valOk (fun v => by simp only [valOkIn, h]) (fun _ => by simp [valOk, hf])
+    (fun _ hv => valOk_float hv hf) fun _ => rfl
 
 theorem Typed.void (h : f.types[t]? = some .void) :
     Typed f (n + 1) t (fun _ : Unit => Value.void) fun _ => () :=

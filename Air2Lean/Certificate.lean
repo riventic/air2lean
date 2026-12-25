@@ -100,7 +100,11 @@ def bitOp : BitOp → String | .and => ".and" | .or => ".or" | .xor => ".xor"
 def shiftOp : ShiftOp → String
   | .shl => ".shl" | .shr => ".shr" | .shlSat => ".shlSat" | .shlExact => ".shlExact" | .shrExact => ".shrExact"
 def countOp : BitCountOp → String | .clz => ".clz" | .ctz => ".ctz" | .popcount => ".popcount"
+def mulAddRoute : MulAddRoute → String
+  | .direct rt => s!"(.direct {bool rt})" | .viaF64 rt => s!"(.viaF64 {bool rt})" | .viaF64MulAdd => ".viaF64MulAdd"
 def permuteOp : BitPermuteOp → String | .byteSwap => ".byteSwap" | .bitReverse => ".bitReverse"
+def roundOp : FloatRoundOp → String
+  | .floor => ".floor" | .ceil => ".ceil" | .trunc => ".trunc" | .round => ".round"
 def cmpOp : CmpOp → String
   | .lt => ".lt" | .le => ".le" | .eq => ".eq" | .ne => ".ne" | .ge => ".ge" | .gt => ".gt"
 
@@ -124,6 +128,14 @@ partial def printOp : Op → Option String
   | .countBits o a => some s!"(.countBits {countOp o} {printVal a})"
   | .permuteBits o a => some s!"(.permuteBits {permuteOp o} {printVal a})"
   | .abs a => some s!"(.abs {printVal a})"
+  | .neg a => some s!"(.neg {printVal a})"
+  | .sqrt a => some s!"(.sqrt {printVal a})"
+  | .floatRound op a => some s!"(.floatRound {roundOp op} {printVal a})"
+  | .divFloat a b => some s!"(.divFloat {printVal a} {printVal b})"
+  | .mulAdd a b c => some s!"(.mulAdd {printVal a} {printVal b} {printVal c})"
+  | .floatConv a => some s!"(.floatConv {printVal a})"
+  | .floatFromInt a => some s!"(.floatFromInt {printVal a})"
+  | .intFromFloat s a => some s!"(.intFromFloat {bool s} {printVal a})"
   | .withOverflow o a b => some s!"(.withOverflow {arithOp o} {printVal a} {printVal b})"
   | .shlWithOverflow a b => some s!"(.shlWithOverflow {printVal a} {printVal b})"
   | .not a => some s!"(.not {printVal a})"
@@ -282,6 +294,11 @@ def enumName (n : String) : String := "enum_" ++ nameText n
 about them. -/
 def structName (n : String) : String := "struct_" ++ nameText n
 
+/-- The format `fmt` as a term, by its full name: in a certificate it is an argument of `Value.float`. -/
+def floatFmt : Zig.FloatFmt → String
+  | .f16 => "Zig.FloatFmt.f16" | .f32 => "Zig.FloatFmt.f32" | .f64 => "Zig.FloatFmt.f64"
+  | .f80 => "Zig.FloatFmt.f80" | .f128 => "Zig.FloatFmt.f128"
+
 /-- The nesting of the type `t`: the fuel that `Sem.valOkIn` spends on its values. -/
 partial def typeDepth (f : Func) (t : TyId) : Nat :=
   match f.types[t]? with
@@ -321,6 +338,11 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       dec := fun i => s!"((args.getD {i} .void).toBV {w})",
       decVar := fun i => s!"(v{i}.toBV {w})",
       decT := fun t => s!"(Value.toBV {w} {t})" }
+  | some (.float n) => (Sem.floatFmt? n).map fun fmt => valOk "valOk_float (hf := rfl)" {
+      lean := floatFmtName n, enc := fun v => s!"(Value.float {floatFmt fmt} {v})",
+      dec := fun i => s!"((args.getD {i} .void).toFloat {floatFmt fmt})",
+      decVar := fun i => s!"(v{i}.toFloat {floatFmt fmt})",
+      decT := fun t => s!"(Value.toFloat {floatFmt fmt} {t})" }
   | some .bool => some <| valOk "valOk_bool" {
       lean := "Bool", enc := fun v => s!"(Value.bool {v})",
       dec := fun i => s!"((args.getD {i} .void).toBool)",
@@ -534,6 +556,7 @@ def simpleVal (f : Func) : Val → Bool
   | .optSome t v => Sem.plainOpt f t && (Sem.constVal f v).run.isSome
   | .errUnionOk t v => Sem.isErrorUnion f t && (Sem.constVal f v).run.isSome
   | v@(.agg t _) => isStruct f t && (Sem.constAgg f.noBody v).run.isSome
+  | .float t _ => (Sem.floatTy? f t).isSome
   | _ => false
 
 partial def allInsts (body : Array Inst) : Array Inst :=
@@ -571,8 +594,12 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     | .inst x => (tyOfInst x).any ok
     | .int t _ => ok t
     | .bool _ => true
-    | .agg t _ => ok t
+    | .agg t _ | .float t _ => ok t
     | _ => false
+  let isFloat (t : TyId) : Bool := (Sem.floatTy? f t).isSome
+  let numRes : Except String Unit := unless isFloat i.ty do intRes
+  let floatRes : Except String Unit :=
+    unless isFloat i.ty do throw s!"inst {i.id}: a float operation on a type outside the fragment"
   -- A pointer operand: an instruction of a pointer type (`Func.ptrTy`), or address zero.
   let ptrOf (v : Val) : Option TyId := match v with
     | .inst x => (tyOfInst x).filter f.ptrTy
@@ -601,7 +628,23 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
       throw s!"inst {i.id}: an atomic op that has no meaning in `Sem` (`Sem.atomicFor?`)"
   match i.op with
   | .arg _ | .line _ | .dbg .. | .unreach | .trap | .block _ => pure ()
-  | .arith _ _ a b | .div _ a b | .minMax _ a b | .bit _ a b => do intRes; vals [a, b]
+  | .arith _ _ a b | .div _ a b | .minMax _ a b => do numRes; vals [a, b]
+  | .bit _ a b => do intRes; vals [a, b]
+  | .divFloat a b => do floatRes; vals [a, b]
+  | .mulAdd a b c => do floatRes; vals [a, b, c]
+  | .neg a | .sqrt a | .floatRound _ a => do floatRes; vals [a]
+  | .floatConv a => do
+    floatRes
+    vals [a]
+    unless typed isFloat a do throw s!"inst {i.id}: a float operation on a type outside the fragment"
+  | .floatFromInt a => do
+    floatRes
+    vals [a]
+    unless typed (isIntTy f) a do throw s!"inst {i.id}: a conversion from a value that is no integer"
+  | .intFromFloat _ a => do
+    intRes
+    vals [a]
+    unless typed isFloat a do throw s!"inst {i.id}: a float operation on a type outside the fragment"
   | .shift op a b => do
     intRes
     vals [a, b]
@@ -614,16 +657,16 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
         | _ => w != 0 && w &&& (w - 1) == 0
       unless inRange do throw s!"inst {i.id}: a shift whose count can reach the width"
   | .countBits _ a | .permuteBits _ a | .abs a => do
-    intRes
+    numRes
     vals [a]
-    unless typed (isIntTy f) a do throw s!"inst {i.id}: a bit operation on a value that is no integer"
+    unless typed (isIntTy f) a || (i.op matches .abs _ && isFloat i.ty) do throw s!"inst {i.id}: a bit operation on a value that is no integer"
   | .withOverflow _ a b | .shlWithOverflow a b => do
     vals [a, b]
     unless (Sem.overflowTy? f i.ty).any (·.1.isNone) do
       throw s!"inst {i.id}: an overflow builtin on vectors"
   | .cmp _ a b => do
-    unless (!(a matches .bool _) && typed (isIntTy f) a) || ((ptrOf a).isSome && (ptrOf b).isSome) do
-      throw s!"inst {i.id}: a comparison of non-integers"
+    unless (!(a matches .bool _) && typed (fun t => isIntTy f t || isFloat t) a) || ((ptrOf a).isSome && (ptrOf b).isSome) do
+      throw s!"inst {i.id}: a comparison of values that are no integers, floats or pointers"
     vals [a, b]
   | .load p => do
     let _ ← ptrVal p
@@ -642,6 +685,13 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     let intCast := match a with
       | .inst x => ((tyOfInst x).bind width).isSome && (tyOfInst x).bind width == width i.ty
       | _ => false
+    -- `@bitCast` between a float and an integer of its width.
+    let floatBits := match a with
+      | .inst x => (tyOfInst x).any fun t => match Sem.floatTy? f t, Sem.floatTy? f i.ty with
+          | some fmt, none => width i.ty == some fmt.width
+          | none, some fmt => width t == some fmt.width
+          | _, _ => false
+      | _ => false
     -- A cast between slices, or one of errors (`Sem.optCast`, `Sem.errCast`).
     let valueCast := match a with
       | .inst x => (tyOfInst x).any fun t => (slice64 f t && slice64 f i.ty && Sem.optCastOk f i.ty t) ||
@@ -657,7 +707,7 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
       | .inst x => (tyOfInst x).any fun t =>
           ((Sem.usizeOf? f t).isSome && f.ptrTy i.ty) || (f.ptrTy t && (Sem.usizeOf? f i.ty).isSome)
       | _ => false
-    unless intCast || boolCast || valueCast || addrCast do
+    unless intCast || floatBits || boolCast || valueCast || addrCast do
       let t ← ptrVal a
       -- Of the optional pointers only a nullable pointer's (`?*T` is no value of the fragment).
       unless f.ptrTy i.ty || (f.nullPtr t && (Sem.nullCast? f t i.ty).isSome) do throw s!"inst {i.id}: a bitcast outside the fragment"
@@ -791,6 +841,20 @@ def structTys (f : Func) : Array TyId := structsIn f (valueTypes f)
 def hasAggregates (f : Func) : Bool :=
   !(structTys f).isEmpty || (valueTypes f).any fun t => (Sem.overflowTy? f t).isSome
 
+/-- The formats of the floats among `f`'s values: of its parameters, its result, its instructions and its
+constants. -/
+def floatFmts (f : Func) : Array Zig.FloatFmt :=
+  let consts := (allInsts f.body).flatMap fun i => (i.op.effects.values ++ i.op.effects.places).filterMap fun
+    | .float t _ => some t
+    | _ => none
+  (valueTypes f ++ consts).foldl (init := #[]) fun out t => match Sem.floatTy? f t with
+    | some fmt => if out.contains fmt then out else out.push fmt
+    | none => out
+
+/-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
+structs, and what its floats' operations read from its dialect. -/
+def folded (f : Func) : Bool := !(structTys f).isEmpty || !(floatFmts f).isEmpty
+
 /-- The types of the fields of the struct type `t`, below optionals and error unions. -/
 partial def fieldTys (f : Func) (t : TyId) : Array TyId :=
   let rec payload (c : TyId) : TyId := match f.types[c]? with
@@ -892,6 +956,7 @@ partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : T
   match f.types[t]? with
   | some (.int s w) => s!"(Typed.int {at_} (s := {bool s}) (w := {w}) rfl)"
   | some .bool => s!"(Typed.bool {at_} rfl)"
+  | some (.float _) => s!"(Typed.float {at_} rfl rfl)"
   | some .void => s!"(Typed.void {at_} rfl)"
   | some (.ptr size _ _) =>
     if size == "slice" then s!"(Typed.slice {at_} rfl)" else s!"(Typed.ptr {at_} rfl (by decide))"
@@ -991,9 +1056,9 @@ def readStructs (f : Func) : Array TyId :=
     | _ => none) ++ f.params.filterMap fun p => if f.plainSlice p then Sem.pointee? f p else none
   read.filter (memStruct f)
 
-/-- How a `simp` call opens the AIR `air` of `f`: by its definition, or by the facts of a function with
-structs (`structFacts`, in the simp set). -/
-def openAir (f : Func) (air : String) : List String := if (structTys f).isEmpty then [air] else []
+/-- How a `simp` call opens the AIR `air` of `f`: by its definition, or by the facts of a function that
+stays `folded`, in the simp set (`openFacts`). -/
+def openAir (f : Func) (air : String) : List String := if folded f then [] else [air]
 
 /-- The generic proofs about encodings and memory for the struct types of `f`. -/
 def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
@@ -1054,7 +1119,7 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   for p in f.params do
     if let some r := structReason f p then throw s!"a parameter of {r}"
     unless (scalar? f p).isSome do
-      throw "a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these"
+      throw "a parameter that is not an integer, float, bool, enum, error, plain pointer, slice or struct of these"
     unless typeDepth f p ≤ 3 do throw "a parameter of a struct nested deeper than `Sem.argsOk` checks"
   if !mem then
     if f.params.any f.nullSlice then throw "a slice parameter of a nullable pointer"
@@ -1080,7 +1145,7 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
           | _ => "a function with a slice parameter that reads memory other than through its items (`Sem.roBody`)"
   if let some r := structReason f f.ret then throw s!"a result of {r}"
   unless (retScalar? f f.ret).isSome do
-    throw "a return type that is not an integer, bool, enum, error, plain pointer, slice, void or struct of these, or an optional or error union of one"
+    throw "a return type that is not an integer, float, bool, enum, error, plain pointer, slice, void or struct of these, or an optional or error union of one"
   let insts := allInsts f.body
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let tyOfInst (x : InstId) := tys[x]?
@@ -1642,17 +1707,57 @@ def airFields (f : Func) (air : String) : Except String (Array String) := do
     s!"theorem {air}_params : {air}.params = {arr toString f.params} := rfl",
     s!"theorem {air}_ioModel : {air}.ioModel = {ioModelT f} := rfl"]
 
-/-- `airFields` where a proof needs them: a function with structs has them for all its proofs
-(`openStruct`). -/
+/-- `airFields` where a proof needs them: a `folded` function has them for all its proofs
+(`openFacts`). -/
 def fieldFacts (f : Func) (air : String) : Except String (Array String) :=
-  if (structTys f).isEmpty then airFields f air else pure #[]
+  if folded f then pure #[] else airFields f air
 
-/-- What every proof about the AIR `air` of a function `f` with structs rewrites by: its fields and its
-structs' facts. Nothing for another function. -/
-def openStruct (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
-  if (structTys f).isEmpty then return #[]
+/-- What the float operations of `f` read from its dialect (`Air2Lean/SemFloat.lean`): the build's float
+semantics, the target's rules, the version's compiler_rt, and per format which operations have several
+routes. `↓`: a fact applies to the test as it stands, before `simp` rewrites the dialect in it. -/
+def floatFacts (f : Func) (air : String) : Array String := Id.run do
+  let fmts := floatFmts f
+  if fmts.isEmpty then return #[]
+  let d := f.dialect
+  let mut names := []
+  let mut out := #[]
+  let ops := (allInsts f.body).map (·.op)
+  let facts : Array (String × String × String) := #[
+      ("rt", s!"floatRt {air}", bool (Sem.floatRt f)),
+      ("aarch64", s!"({air}.dialect.floatRules == .aarch64)", bool (d.floatRules == .aarch64)),
+      ("legacyRt", s!"({air}.dialect.version.compilerRt == .legacy)", bool (d.version.compilerRt == .legacy)),
+      ("rt017", s!"({air}.dialect.version.compilerRt == .v017)", bool (d.version.compilerRt == .v017))] ++
+    (if ops.any (· matches .mulAdd ..) then
+        #[("f16Fused", s!"({air}.dialect.f16MulAdd == .fused)", bool (d.f16MulAdd == .fused))]
+      else #[]) ++
+    fmts.flatMap fun fmt =>
+      let several (op : HelperOp) (name : String) (used : Bool) := if used then
+        #[(s!"{name}_{fmt.width}", s!"floatSeveral {air} .{name} {floatFmt fmt}", bool (Sem.floatSeveral f op fmt))]
+        else #[]
+      several .mul "mul" (ops.any (· matches .arith .mul ..)) ++
+      several .div "div" (ops.any (· matches .div .. | .divFloat ..)) ++
+      several .rem "rem" (ops.any (· matches .div .rem .. | .div .mod ..)) ++
+      several .sqrt "sqrt" (ops.any (· matches .sqrt _)) ++
+      several .floor "floor" (ops.any (· matches .floatRound .floor _)) ++
+      several .ceil "ceil" (ops.any (· matches .floatRound .ceil _)) ++
+      several .conv16 "conv16" (ops.any (· matches .floatConv _)) ++
+      (if ops.any (· matches .mulAdd ..) then
+        #[(s!"routes_{fmt.width}", s!"{air}.dialect.mulAddRoutes? {floatFmt fmt}.width",
+          match d.mulAddRoutes? fmt.width with
+          | none => "none"
+          | some (r, rs) => s!"some ({mulAddRoute r}, {list mulAddRoute rs})")]
+        else #[])
+  for (name, lhs, rhs) in facts do
+    names := names ++ [s!"{air}_{name}"]
+    out := out.push s!"theorem {air}_{name} : {lhs} = {rhs} := by decide +kernel"
+  return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
+
+/-- What every proof about the AIR `air` of a `folded` function `f` rewrites by: its fields, and the facts
+of its structs and floats. Nothing for another function. -/
+def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
+  unless folded f do return #[]
   return (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas air)}", ""] ++
-    structFacts c f air
+    structFacts c f air ++ floatFacts f air
 
 /-- The facts of `f`'s types that a step of a concurrent function rewrites with: the kind of each atomic
 op's pointee (`Sem.atomicFor?`), the parts of each aggregate (`Sem.initCount?`, `Sem.sentinelValue?`) and the value of each constant one (`constTuple?`). -/
@@ -3504,7 +3609,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
-      (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else ""),
+      (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
+      (if frag.any (!(floatFmts ·).isEmpty) then "\nimport Air2Lean.SemFloat" else ""),
     s!"import {genModule}", "",
     -- One simp set serves every function: an argument a function does not need is expected.
     "set_option linter.unusedSimpArgs false", ""] ++
@@ -3590,7 +3696,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       unless declared.contains n do
         declared := declared.push n
         lines := lines ++ (← structDecls structs f t)
-    lines := lines ++ (← openStruct structs f (airName f))
+    lines := lines ++ (← openFacts structs f (airName f))
   -- The semantics has the error numbering itself, the generated code its definition.
   if (errorTableOf funcs).isSome then
     lines := lines ++ #[s!"attribute [local air_sem] {ns}.errorTable", ""]
