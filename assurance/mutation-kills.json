@@ -6027,6 +6027,34 @@
       },
       "block_sha256": "e7c00acf52ac27dc7cee1539b6541ddf1d697c16a3b73d51527359bdc9d40054"
     },
+    "tests/roadmap/global-init/mutants.py#error-code-as-number": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/global-init/check.sh"
+      },
+      "block_sha256": "fa3a68724de2a24c7a37a65054a7efd92b34bf409b0e1ec402be09cb5cbe59c8"
+    },
+    "tests/roadmap/global-init/mutants.py#undef-bits-host-order": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/global-init/check.sh"
+      },
+      "block_sha256": "fa3a68724de2a24c7a37a65054a7efd92b34bf409b0e1ec402be09cb5cbe59c8"
+    },
+    "tests/roadmap/global-init/mutants.py#undef-part-as-zero": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/global-init/check.sh"
+      },
+      "block_sha256": "fa3a68724de2a24c7a37a65054a7efd92b34bf409b0e1ec402be09cb5cbe59c8"
+    },
+    "tests/roadmap/global-init/mutants.py#undef-part-misplaced": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/global-init/check.sh"
+      },
+      "block_sha256": "fa3a68724de2a24c7a37a65054a7efd92b34bf409b0e1ec402be09cb5cbe59c8"
+    },
     "tests/roadmap/global-payload-pointers/generated-mutations.py#forget_parent": {
       "block_sha256": "0d65e88601ced7a78b16f05c12d13c7d04afee4ef2a63dd41d0fbef9255ec6ef",
       "killed_by": {
