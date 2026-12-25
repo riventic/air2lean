@@ -72,7 +72,7 @@ theorem remap_at (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac) (bs : Arra
 theorem free_at (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac) (bs : Array Byte) :
     FTTotalTriple ((At ctx N m c fs).own ⋆ (inv ctx N m).granted s.ptr k φ bs) (vt.free ctx s k ra)
       (fun _ => ((At ctx N m c (s.ptr :: fs)).own ⋆ (inv ctx N m).fee φ) ⋆ (inv ctx N m).freed s.ptr) :=
-  FTTotalTriple.eupd (EUpd.frameL slotInv.granted_back) (by fsym)
+  FTTotalTriple.eupd (EUpd.frameL slotInvAt.granted_back) (by fsym)
 
 end Exact
 

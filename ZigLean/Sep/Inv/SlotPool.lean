@@ -365,7 +365,7 @@ theorem FTTotalTriple.slot_any {α : Type} {x : MemM α} {R : FAssn} {Q' : Nat �
 
 /-- **A grant that comes back is a whole slot** (`slot_back` over the contract's `granted`): the start of the walk
 of a `free`. -/
-theorem slotInv.granted_back {P : Nat → List Ptr → Prop} {p : Ptr} {k : Nat} {φ : Frac} {bs : Array Byte} :
+theorem slotInvAt.granted_back {P : Nat → List Ptr → Prop} {p : Ptr} {k : Nat} {φ : Frac} {bs : Array Byte} :
     EUpd ((slotInvAt hdr N Z la P t hact).granted p k φ bs) (FAssn.ex fun bs : Array Byte => FAssn.ex fun q : Frac =>
       ⟪bs.size = Z ∧ N.IsSlot Z p⟫ ⋆ slotBytes N Z la t p bs q) :=
   EUpd.exAll fun _ => EUpd.exAll fun _ => EUpd.exAll fun _ => EUpd.exAll fun _ =>
@@ -394,12 +394,12 @@ private theorem junk_of_free {tl : Option Ptr} : ∀ (fs : List Ptr) (hd : Optio
       (EUpd.ex fun _ => EUpd.trans (EUpd.of_imp fun _ h => h) (EUpd.ex fun _ => EUpd.trans (EUpd.of_imp fun _ h =>
         sep_assoc h) (EUpd.lift fun _ => EUpd.trans (EUpd.frame junk_of_bytes) (EUpd.of_imp fun _ => junk_join))))
 
-/-- **A program that ends gives up the pool** with its slots, when it gives up the pool's own memory. -/
-theorem slotInvAt.junk {P : Nat → List Ptr → Prop} (h : ∀ c hd, EUpd (hdr c hd) Junk) :
-    EUpd (slotInvAt hdr N Z la P t hact).own Junk := by
+/-- **A program that ends gives up its slots**, and has the pool's own memory back. -/
+theorem slotInvAt.end {P : Nat → List Ptr → Prop} : EUpd (slotInvAt hdr N Z la P t hact).own
+    (FAssn.ex fun c : Nat => FAssn.ex fun hd : Option Ptr => hdr c hd ⋆ Junk) := by
   refine EUpd.exAll fun c => EUpd.exAll fun hd => EUpd.exAll fun fs => EUpd.lift fun _ => ?_
-  refine EUpd.trans (EUpd.frame (h c hd)) (EUpd.trans (EUpd.frameL (EUpd.trans (EUpd.frame (junk_of_free fs hd))
-    (EUpd.trans (EUpd.frameL ?_) (EUpd.of_imp fun _ => junk_join)))) (EUpd.of_imp fun _ => junk_join))
+  refine EUpd.trans (EUpd.frameL (EUpd.trans (EUpd.frame (junk_of_free fs hd)) (EUpd.trans (EUpd.frameL ?_)
+    (EUpd.of_imp fun _ => junk_join)))) (EUpd.of_imp fun _ h => ⟨c, hd, h⟩)
   exact EUpd.exAll fun _ => EUpd.exAll fun _ => EUpd.lift fun _ => EUpd.trans Auto.known_drop junk_of_bytes
 
 end Exact

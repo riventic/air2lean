@@ -28,23 +28,20 @@ abbrev buf (A : Nat) (n : BitVec 64) : BumpBuf := ⟨bufp, 16 * min 4 n.toNat, A
 /-- What the program returns: out of memory, or the client's sum. -/
 def Res (v : BitVec 8) (r : BitVec 32) : Prop := r = 1000 ∨ r = Client.expected v
 
-/-- A pool's struct at the end of the program. -/
-theorem mem_junk (ctx : Ptr) (N : BumpBuf) (m : BitVec 64) (c : Nat) (hd : Option Ptr) : EUpd (mem ctx N m c hd) Junk := by
-  unfold mem
-  fsym_entail
-
-/-- **The client over the pool**, which the program gives up afterwards. The pool's fees are empty
+/-- **The client over the pool**, whose slots the program gives up afterwards (`Junk`). The pool's fees are empty
 (`FAllocInv.fee`). -/
 theorem client_pool [Ext] (ctx : Ptr) (N : BumpBuf) (m : BitVec 64) (v : BitVec 8) :
     CTriple ((inv ctx N m).own ⋆ (vtR vtp fns.toList ⋆ plain)) (budget_budget_client ⟨ctx, vtp⟩ v)
-      (fun r => ⟪Client.Out v r⟫ ⋆ (Junk ⋆ (vtR vtp fns.toList ⋆ plain))) := by
+      (fun r => ⟪Client.Out v r⟫ ⋆
+        ((FAssn.ex fun c : Nat => FAssn.ex fun hd : Option Ptr => mem ctx N m c hd ⋆ Junk) ⋆
+          (vtR vtp fns.toList ⋆ plain))) := by
   have e : ((inv ctx N m).own ⋆ ((inv ctx N m).fee Frac.one ⋆ ((inv ctx N m).fee Frac.one ⋆ vtR vtp fns.toList)) ⋆
       plain) = ((inv ctx N m).own ⋆ (vtR vtp fns.toList ⋆ plain)) := by
     show (_ ⋆ (FAssn.emp ⋆ (FAssn.emp ⋆ _)) ⋆ _) = _
     simp only [Zig.emp_sep_eq]
   have h := Client.client_spec ctx vtp fns (inv ctx N m) Frac.one v trivial trivial (cAllocSpec_dispatch ctx N m)
   rw [e] at h
-  exact h.eupd_post fun _ => EUpd.frameL (EUpd.frame (slotInvAt.junk (mem_junk ctx N m)))
+  exact h.eupd_post fun _ => EUpd.frameL (EUpd.frame slotInvAt.end)
 
 /-- The pool's slots out of the buffer: the rest of the buffer stays with the program. -/
 theorem split {A : Nat} {n : BitVec 64} {q : Frac} {bs : Array Byte} (hs : bs.size = 64) :
@@ -53,7 +50,7 @@ theorem split {A : Nat} {n : BitVec 64} {q : Frac} {bs : Array Byte} (hs : bs.si
         pclaim bufp 0 (buf A n).fin none)) ⋆
           (up (regionIn (bufp.add (buf A n).cap) A 64 .global 1 (bs.extract (buf A n).cap bs.size)) ⋆
             bclaim 5 (buf A n).fin 64 none)) := by
-  have hc : (buf A n).cap ≤ 64 := by simp only [buf]; omega
+  have hc : (buf A n).cap ≤ 64 := by simp only; omega
   have hf : (buf A n).fin = (buf A n).cap := by simp [BumpBuf.fin]
   rw [pclaim_eq rfl, ← bclaim_split (Nat.zero_le (buf A n).fin) (hf ▸ hc)]
   refine EUpd.trans (EUpd.frame (Auto.up_region_split (k := (buf A n).cap) (a' := 1) (by omega) (Nat.mod_one _)))
@@ -61,17 +58,17 @@ theorem split {A : Nat} {n : BitVec 64} {q : Frac} {bs : Array Byte} (hs : bs.si
       (pshare_iff (p := bufp) rfl).mpr)))) (EUpd.of_ac (by ac_rfl)))
 
 set_option maxHeartbeats 4000000 in
-/-- **The program** over the memory of its buffer and its vtable: the client's sum or `1000`. The stack struct and
-the pool are given up at the end (`Junk`). -/
+/-- **The program** over the memory of its buffer and its vtable: the client's sum or `1000`. The buffer is
+given up at the end (`Junk`). -/
 theorem slots_client_spec [Ext] (v : BitVec 8) (n : BitVec 64) (A : Nat) (q : Frac) (bs : Array Byte)
     (hs : bs.size = 64) (hA : A + 64 ≤ 2 ^ 63) (h8 : A % 8 = 0) :
     CTriple ((up (regionIn bufp A 64 .global 8 bs) ⋆ (bshare 5 q 64 ⋆ bclaim 5 0 64 none)) ⋆
         (known 5 A ⋆ (vtR vtp fns.toList ⋆ plain))) (slots_client v n)
       (fun r => ⟪Res v r⟫ ⋆ (Junk ⋆ plain)) := by
-  have hN : (buf A n).Slots 16 3 := ⟨by decide, rfl, Int.le_refl 0, by simp only [buf]; omega, by simpa using h8, by decide⟩
+  have hN : (buf A n).Slots 16 3 := ⟨by decide, rfl, Int.le_refl 0, by simp only; omega, by simpa using h8, by decide⟩
   refine CTriple.eupd (EUpd.frame (split (n := n) hs)) ?_
   fsym [fun ctx m => allocator_init ctx (buf A n) m 5 q 8 (bs.extract 0 (buf A n).cap) hN rfl
-    (by simp only [Array.size_extract, buf]; omega), fun ctx m => client_pool ctx (buf A n) m v]
+    (by simp only [Array.size_extract]; omega), fun ctx m => client_pool ctx (buf A n) m v]
 
 /-! ## The start memory holds the precondition -/
 
