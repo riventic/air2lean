@@ -196,6 +196,22 @@ theorem elsewhere (p q : Ptr) (b c : Bool) (x y : MemM Unit) (C : FAssn)
       (fun _ => if b then up (pts p 8 (1 : BitVec 64)) else up (pts q 8 (1 : BitVec 64))) := by
   fsym [hx, hy]
 
+/-- One path has a region in one piece, the other in two (a call grew it): an atom has no partner, and the
+rest is walked for each. `W` is the atom that says the size. -/
+theorem pieces (W : Nat → Nat → FAssn) (p q : Ptr) (A S A' S' : Nat) (K : BlockKind) (t u : MemM Unit) (b c : Bool)
+    (a d : Array Byte)
+    (ht : ∀ a, FTotalTriple (W 0 a.size ⋆ up (regionIn p A S K 1 a)) t (fun _ => FAssn.ex fun x : Array Byte =>
+      ⟪x.size = 8⟫ ⋆ (W 0 (a.size + 8) ⋆ (up (regionIn p A S K 1 a) ⋆ up (regionIn (p.add a.size) A S K 1 x)))))
+    (hu : ∀ a, FTotalTriple (W 1 a.size ⋆ up (regionIn q A' S' K 1 a)) u (fun _ => FAssn.ex fun x : Array Byte =>
+      ⟪x.size = 8⟫ ⋆ (W 1 (a.size + 8) ⋆ (up (regionIn q A' S' K 1 a) ⋆ up (regionIn (q.add a.size) A' S' K 1 x))))) :
+    FTotalTriple ((W 0 a.size ⋆ up (regionIn p A S K 1 a)) ⋆ (W 1 d.size ⋆ up (regionIn q A' S' K 1 d)))
+      (do if b then t
+          if c then u)
+      (fun _ => FAssn.ex fun n : Nat => FAssn.ex fun a : Array Byte => FAssn.ex fun m : Nat =>
+        FAssn.ex fun d : Array Byte => ⟪a.size = n ∧ d.size = m⟫ ⋆
+          ((W 0 n ⋆ up (regionIn p A S K 1 a)) ⋆ (W 1 m ⋆ up (regionIn q A' S' K 1 d)))) := by
+  fsym [ht, hu]
+
 /-! ## Wrong programs -/
 
 set_option linter.unusedVariables false in
