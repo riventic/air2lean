@@ -1,10 +1,10 @@
 # The futex slots of `Io.Threaded`
 
 `iothreaded.zig` reaches std's own implementations of `futexWaitUncancelable`, `futexWait` and
-`futexWake`, the functions that `Io.Threaded`'s vtable holds, and has two closed clients of them,
-`threadedCounter` (`Io.Mutex`) and `threadedTwice` (`Io.Event.wait`, which a cancelation request can
-end). They translate under `--io-model translated` for 0.16.0 and 0.17.1 on
-x86_64-linux and aarch64-macos, down to the OS futex (OSF-01, OSF-02). The exports stop at
+`futexWake`, the functions that `Io.Threaded`'s vtable holds, and has three closed clients of them:
+`threadedCounter` (`Io.Mutex`), `threadedTwice` (`Io.Event.wait`, which a cancelation request can end)
+and `threadedTwiceTimed` (`Io.Event.waitTimeout`, which also reads the clock through the slot `now`). They translate under `--io-model translated` for 0.16.0 and 0.17.1 on
+x86_64-linux and aarch64-macos, down to the OS futex (OSF-01, OSF-02) and clock (OSK-01). The exports stop at
 functions that other slots reach and no futex path does (`exports.json`).
 
 The contract of these slots is `IoFutexImpl`
@@ -16,13 +16,36 @@ The contract of these slots is `IoFutexImpl`
 | `Linux.lean`, `Macos.lean` | the target's futex functions are the library's futex code, so `futex : IoFutexImpl` |
 | `Client.lean` | `threadedCounter` gives 4 under every schedule, and no schedule gives an error other than a stack overflow |
 | `Twice.lean` | `threadedTwice` gives 36 under every schedule, and no schedule gives an error other than a stack overflow; who is ready for its cancelable waits |
+| `Clock.lean` | the slot `now` is a clock slot at the clocks of OSK-01, and `futexWait` with a timeout is the contract's wait (`TimedWord`) |
+| `Event0_16.lean`, `Event0_17.lean` | the version's `Io.Event.waitTimeout` over these slots is an `EventTimedImpl` |
+| `TwiceTimed.lean` | `threadedTwiceTimed` gives 36 under every schedule, and no schedule gives an error other than a stack overflow |
+| `TimedRuns.lean` | runs of the wait: a timeout, a set just after it, a wake; the closed client's hypotheses hold together |
 | `Cancel.lean`, `Sched.lean` | why the contract asks for what it does, and who establishes it |
 
-The six rules are proved once in the library, for every version and OS
-(`ZigLean/Sep/Std/ThreadedFutex.lean`, `ThreadedFutexCode.impl`). The files here only show that the
+The six rules and the wait with a timeout are proved once in the library, for every version and OS
+(`ZigLean/Sep/Std/ThreadedFutex.lean`, `ThreadedFutexCode.impl`, `ThreadedFutexCode.timedWord`). The files here only show that the
 translation is that code, with one text for both versions. `Client.lean`, `Twice.lean`, `Cancel.lean`,
 `Sched.lean` and `Syscall.lean` are one text for all four translations: `check.sh` compiles the target's file as
 `IoThreaded.Futex`.
+
+## The wait with a timeout
+
+`check-timed.sh VERSION` has the files about it, for one version and both targets. `main` waits twice with a
+timeout of a millisecond on the clock `awake`, and again without one when the wait ends with an error.
+
+- `futexWait` turns its timeout into nanoseconds, and reads the clock for a deadline. It is the contract's
+  wait for every timeout with `FutOk`: the clock is one of OSK-01, and the deadline minus every reading is
+  an `i96`. Two runs show that both are needed: a deadline at the least `i96` overflows
+  (`TimedRuns.overflow_run`), and a CPU clock is outside the OS model (`TimedRuns.cpu_run`).
+- Every duration up to 2^94 ns on a clock of OSK-01 is a timeout of the event's wait (`duration_ok`). No
+  bound on the elapsed time is assumed, unlike for `std.time.Timer` (`Os.ElapsedFits`), whose nanoseconds
+  are a `u64`.
+- The proof uses that a reading of the clock fits a `timespec` (`Os.Env.ClockLt`), and no order of two
+  readings. `TimedRuns.closed_safe` is the result for clocks that OSK-01 allows, so its hypotheses hold
+  together.
+- `error.Timeout` does not say that the event is not set (`TimedRuns.late_set_run`, `timeout_not_unset`).
+- `timed_mutations.py`: a slot that drops the timeout, a time left with the wrong sign, and a kernel
+  timeout that std takes for unreachable. Each breaks a proof and a run.
 
 ## Why the contract asks for what it does
 
@@ -54,7 +77,7 @@ request: the contract does not promise that a request is delivered.
   `Thread.current` points to a shared record, and the cancelable wait changes its status word. That is
   no step on the thread's part, so the contract does not cover it (engine-ledger row
   `s6-futex-hand-rows`).
-* Both clients keep their `Io.Threaded` in a global array of words. The translator rejects a global
+* The clients keep their `Io.Threaded` in a global array of words. The translator rejects a global
   `Io.Threaded`: its start value has an allocator constant or undefined parts, and a pointer to it
   escapes into a global with an error value. The futex functions read no field of it.
 

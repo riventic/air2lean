@@ -375,39 +375,63 @@ theorem leave_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
   rw [StateT.run_pure]
   exact WP.pure' ⟨by omega, rfl, hc₄, rL, hi₄⟩
 
+/-- A new part of a registered waiter. -/
+theorem gR_setPart (hC : L.Fits (C.prim L) P U ok) {g : γ} {i jr : Nat} {sn : Bool}
+    {e : BitVec 32} (r r' : Res) :
+    L.setPart (gR L C (L.setPart g r) i jr sn e) r' = gR L C (L.setPart g r') i jr sn e := by
+  have h : ∀ g p r, C.set (L.setPart g r) p = L.setPart (C.set g p) r := hC.set_part
+  rw [gR, gR, ← h, ← L.setPart_set, L.setPart_setPart, L.setPart_set]
+
 /-- **One pass of the outer loop** of a wait that can end without a signal (`outerOf`), over a futex
-wait `cw` that is `w` in every memory of the protocol and meets the contract (`hFc`). `Post` holds
-in three cases: the generated match `k` goes on, still registered, after a wake-up that left no
+wait `cw` that is `w` in every memory of the protocol and meets the contract (`hFc`), on a caller
+whose part is `rF` and a piece with the futex wait's resource `R`. `Post` holds in three cases, each
+with some such piece: the generated match `k` goes on, still registered, after a wake-up that left no
 signal (`hstop`); the waiter took a signal and holds the mutex (`hdone`); it was canceled and holds
 the mutex (`hcanc`). -/
 theorem outerOf_wp {expires : Prop} {w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)}
-    (hFc : F.CancelWaitAt expires w) {cw : ι → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)}
+    {R : FAssn} (hFc : F.CancelWaitAt expires w R)
+    {cw : ι → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)}
     (hC' : C.Fits L P U ok) (hcost : P.cost = none)
     (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g)
     (hcx : C.cx g) (hsx : C.sx g ∨ ∀ G₁ rX m₁, U G₁ rX m₁ → (C.ph (G₁ t)).isReg = true →
-      FCond.wOf (C.lastS m₁) ≤ 1)
-    (hplain : (L.part g).Plain) (jr : Nat) (D : Nat) (io : ι) (hgv : P.Gives (X.M.env io))
+      FCond.wOf (C.lastS m₁) ≤ 1) {rR rF : Res} (hR : R rR)
+    (hdis : FHeap.Disjoint rR.heap rF.heap)
+    (hplain : rF.Plain) (jr : Nat) (D : Nat) (io : ι) (hgv : P.Gives (X.M.env io))
     (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m)
     (hOc : ∀ ⦃G m⦄, P.inv G m → ∀ p e n, cw io p e n m = w ⟨⟩ p e n m)
     (hlive : ¬ expires → ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) →
       L.ph (G₁ t) = .away → P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 →
       (∀ v, (C.ph (G₁ v)).sig = false) → P.Live t G₁ m₁)
-    (hrdy : ∀ G₁ m₁, (C.ph (G₁ t)).isReg = true → L.part (G₁ t) = L.part g → m₁.current = t →
-      P.inv G₁ m₁ → F.Ready t (L.part g) m₁)
+    (hrdy : ∀ G₁ m₁ r, R r → FHeap.Disjoint r.heap rF.heap → (C.ph (G₁ t)).isReg = true →
+      L.part (G₁ t) = rsum r rF → m₁.current = t → P.inv G₁ m₁ → F.Ready t (rsum r rF) m₁)
     {k : X.E → CM Tgt X.σ X.E} (hkdone : k X.done = pure X.done)
     (s : X.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
     {Post : X.E × X.σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (hstop : ∀ s' G' m' d', d' < d → X.outerInv P L C t g jr D s' G' m' d' →
+    (hstop : ∀ r s' G' m' d', R r → FHeap.Disjoint r.heap rF.heap → d' < d →
+      X.outerInv P L C t (L.setPart g (rsum r rF)) jr D s' G' m' d' →
       P.WP t ((k X.istop).run s') Post G' m' d')
-    (hdone : ∀ s' G' m' d', d' < d → X.outerPost P L g t D (X.done, s') G' m' d' →
+    (hdone : ∀ r s' G' m' d', R r → FHeap.Disjoint r.heap rF.heap → d' < d →
+      X.outerPost P L (L.setPart g (rsum r rF)) t D (X.done, s') G' m' d' →
       Post (X.done, s') G' m' d')
-    (hcanc : ∀ s' G' m' d', d' < d → Asked F P C t → m'.current = t →
-      (∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') → Post (X.cdone "Canceled", s') G' m' d')
-    (h : X.outerInv P L C t g jr D s G m d) :
+    (hcanc : ∀ r s' G' m' d', R r → FHeap.Disjoint r.heap rF.heap → d' < d → Asked F P C t →
+      m'.current = t → (∃ rL, P.inv (upd G' t (L.set (L.setPart g (rsum r rF)) .holds rL)) m') →
+      Post (X.cdone "Canceled", s') G' m' d')
+    (h : X.outerInv P L C t (L.setPart g (rsum rR rF)) jr D s G m d) :
     P.WP t ((IoCondCancelCode.outerOf cw X.ep X.setEp X.setPrev X.dereg X.M.lock X.inner X.iagain k X.cdone
       C.S.ptr io L.ptr).run s) Post G m d := by
   obtain ⟨hD, hc, i, hi⟩ := h
   have hC := hC'.toFits
+  -- the side conditions do not read the part
+  have hgx : ∀ r, C.ph (L.setPart g r) = .out := fun r => (hC.ph_part g r).trans hgx
+  have hok : ∀ r, ok (L.setPart g r) := fun r => (hC.ok_setPart g r).mpr hok
+  have hcx : ∀ r, C.cx (L.setPart g r) := fun r => (hC.role_part false g r).mpr hcx
+  have hsx : ∀ r, C.sx (L.setPart g r) ∨ ∀ G₁ rX m₁, U G₁ rX m₁ →
+      (C.ph (G₁ t)).isReg = true → FCond.wOf (C.lastS m₁) ≤ 1 :=
+    fun r => hsx.imp_left (hC.role_part true g r).mpr
+  have hpl : ∀ r, (L.part (L.setPart g (rsum r rF))).Plain := fun r => by
+    rw [L.part_setPart]; exact hplain.rsum_right _
+  have hpt : ∀ r i sn e, L.part (gR L C (L.setPart g r) i jr sn e) = r := fun r i sn e => by
+    simp only [gR, hC.lpart, L.part_set, L.part_setPart]
   rw [IoCondCancelCode.outerOf, StateT.run_bind]
   -- the loop's tick, paid from the unmetered fragment
   refine WP.bind ?_
@@ -415,19 +439,18 @@ theorem outerOf_wp {expires : Prop} {w : Io → Ptr → BitVec 32 → ConcM Tgt 
   refine WP.bind (WP.mono (fun a G₀ m₀ d₀ ⟨hd₀, hc, hi⟩ => WP.pure' ?_)
     (WP.depth (Q := fun _ G₀ m₀ _ => m₀.current = t ∧ P.inv (upd G₀ t _) m₀)
     (hC.wp_tick_unmetered hi hc (by rw [gR_lph hC]; decide)
-    (by simpa only [gR, hC.lpart, L.part_set] using hplain.unmetered) fun m₀ hc hi => ⟨hc, hi⟩)))
+    (by rw [hpt]; exact (hplain.rsum_right _).unmetered) fun m₀ hc hi => ⟨hc, hi⟩)))
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
   refine WP.bind (WP.callMC_ptrProject (hC.projE hi) ?_)
   dsimp only
   rw [FCond.ptr_ep]
-  have hpt : L.part (gR L C g i jr false (X.ep s)) = L.part g := by
-    simp only [gR, hC.lpart, L.part_set]
   refine WP.bind (WP.callC (FCond.wp_waitCancelEp hFc hC' (fun _ _ h n => hOc h _ _ n) gR_ph
-    (gR_lph hC) hc (F.waitPre_plain t _ (by rw [hpt]; exact hplain)) (by
-      rw [hpt]
-      exact hrdy _ _ (by rw [upd_self, gR_ph]; rfl) (by rw [upd_self]; exact hpt) hc hi) hi hlive
-    fun k₁ hk₁ r G₁ m₁ hc₁ hi₁ hr => ?_))
-  rw [FCond.afterWait, gR_set] at hi₁
+    (gR_lph hC) hc hR hdis (hpt _ _ _ _) (fun _ _ _ => F.waitPre_plain t _ (hplain.rsum_right _))
+    (fun r G₁ m₁ hr hd hg₁ => by
+      rw [gR_setPart hC] at hg₁
+      exact hrdy G₁ m₁ r hr hd (by rw [hg₁, gR_ph]; rfl) (by rw [hg₁, hpt])) hi hlive
+    fun k₁ hk₁ r rR G₁ m₁ hR hdis hc₁ hi₁ hr => ?_))
+  rw [gR_setPart hC, FCond.afterWait, gR_set] at hi₁
   dsimp only
   refine WP.bind (WP.callMC_ptrProject (hC.projE hi₁) ?_)
   dsimp only
@@ -438,21 +461,21 @@ theorem outerOf_wp {expires : Prop} {w : Io → Ptr → BitVec 32 → ConcM Tgt 
   simp only [StateT.run_modify, pure_bind]
   rcases hr with rfl | ⟨rfl, hask⟩
   · -- a wake-up, a timeout or a spurious return
-    exact X.take_wpK hC hcost hLc t g hgx hok hplain io hgv hkdone
+    exact X.take_wpK hC hcost hLc t _ (hgx _) (hok _) (hpl _) io hgv hkdone
       (X.ep_setEp _ _) (show k₂ ≤ D by omega)
-      (fun s' G' m' d' hd h => hstop s' G' m' d' (by omega) h)
-      (fun s' G' m' d' hd h => hdone s' G' m' d' (by omega) h) hi₂
+      (fun s' G' m' d' hd h => hstop rR s' G' m' d' hR hdis (by omega) h)
+      (fun s' G' m' d' hd h => hdone rR s' G' m' d' hR hdis (by omega) h) hi₂
   · -- canceled: `deregister`, then `lock`
     rw [show isNonErr (.error "Canceled" : Except ErrName Unit) = false from rfl]
     simp only [Bool.false_eq_true, ↓reduceIte, StateT.run_bind]
     refine WP.bind (WP.callRC_ok (x := unwrapErr (.error "Canceled" : Except ErrName Unit)) rfl ?_)
     refine WP.bind (WP.callRC_ok (x := unwrapErr (.error "Canceled" : Except ErrName Unit)) rfl ?_)
-    have := X.leave_wp hC hcost hLc t g hgx hok hcx hsx hplain io hgv hO (X.cdone "Canceled")
+    have := X.leave_wp hC hcost hLc t _ (hgx _) (hok _) (hcx _) (hsx _) (hpl _) io hgv hO (X.cdone "Canceled")
       (X.setEp s v) G₂ m₂ k₂ hi₂
     simp only [StateT.run_bind] at this
     refine WP.mono ?_ this
     rintro _ G₃ m₃ d₃ ⟨hd₃, rfl, hc₃, hi₃⟩
-    exact hcanc _ _ _ _ (by omega) hask hc₃ hi₃
+    exact hcanc rR _ _ _ _ hR hdis (by omega) hask hc₃ hi₃
 
 end
 
@@ -524,9 +547,15 @@ theorem outer_body (hFc : F.CancelWord) (hC' : C.Fits L P U ok) (hcost : P.cost 
   obtain ⟨k, houter, hkstop, hkdone⟩ := X.outer_eq
   have hD := h.1
   rw [houter]
-  refine X.outerOf_wp hFc hC' hcost hLc t g hgx hok hcx hsx hplain jr D io hgv hO hOc
-    (fun _ => hlive) hrdy hkdone s G m d (fun s' G' m' d' hd hinv => ?_)
-    (fun s' G' m' d' hd hpost => ?_) (fun s' G' m' d' hd hask hc hi => ?_) h
+  -- the wait uses no piece of the part
+  have hg : ∀ r, FAssn.emp r → L.setPart g (rsum r (L.part g)) = g := fun r hr => by
+    rw [emp_eq_rnil hr, rnil_rsum, L.setPart_self]
+  refine X.outerOf_wp hFc hC' hcost hLc t g hgx hok hcx hsx (rR := rnil) ⟨rfl, rfl, rfl⟩
+    (FHeap.disjoint_empty _).symm hplain jr D io hgv hO hOc (fun _ => hlive)
+    (fun G₁ m₁ r hr _ => by rw [emp_eq_rnil hr, rnil_rsum]; exact hrdy G₁ m₁) hkdone s G m d
+    (fun r s' G' m' d' hr _ hd hinv => ?_) (fun r s' G' m' d' hr _ hd hpost => ?_)
+    (fun r s' G' m' d' hr _ hd hask hc hi => ?_) (by rw [hg _ ⟨rfl, rfl, rfl⟩]; exact h)
+  all_goals rw [hg r hr] at *
   · rw [hkstop, StateT.run_pure]
     refine WP.pure' ?_
     simp only [X.oagain_rep, ↓reduceIte]

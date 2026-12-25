@@ -541,16 +541,26 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
+      "name": "TimedSlot",
+      "module": "ZigLean.Sep.Sync.IoSlots",
+      "status": "target",
+      "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
+    },
+    {
       "name": "TimerCode",
       "module": "ZigLean.Sep.Std.ThreadTimer",
       "status": "target",
       "approved": "coordinator 2026-12-24, #1414: the program's generated Timer.start/Timer.read with one CTriple contract each, discharged per program by fsym; no new way to prove a program"
     },
     {
-      "name": "TimedSlot",
-      "module": "ZigLean.Sep.Sync.IoSlots",
-      "status": "target",
-      "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
+      "name": "Timing",
+      "module": "tests.roadmap.event-reuse.EventReuse.Timed",
+      "status": "target"
+    },
+    {
+      "name": "Timing",
+      "module": "tests.roadmap.event-reuse.EventReuse.Timed016",
+      "status": "target"
     },
     {
       "name": "TwoLock",

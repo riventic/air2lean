@@ -36,8 +36,10 @@ waits again. The first task can still be inside `set` when the second round star
 is not set.
 
 - `Timed.lean` (0.17.1), `Timed016.lean` (0.16.0): std's `Io.Event` meets the contract over every
-  `Io` whose futex slots meet `IoFutexImpl` with `TimedWord`. For 0.17.1 also every clock slot, with
-  the clocks and ranges `V` that it answers and a state `R`. 0.17.1 loops to a deadline; 0.16.0 makes one futex wait and reads no clock.
+  `Io` whose futex slots meet `IoFutexImpl` with `TimedWord`. The timeouts that the slot covers and the
+  state that it needs, such as a clock's, are parameters (`Timing`). For 0.17.1 also every clock slot,
+  with the clocks and ranges `V` that it answers and a state `R`. 0.17.1 loops to a deadline; 0.16.0
+  makes one futex wait and reads no clock itself.
 - `TimedClient.lean`: `twiceTimed` gives 36 under every schedule (`twiceTimed_spec`), and no schedule
   gives an error other than a stack overflow (`twiceTimed_safe`), for every timeout without overflow.
 - `TimedRuns.lean`, `TimedRuns016.lean`: the start memory has all that these results ask for

@@ -43,7 +43,7 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "math.lossyCast__anon_25685",
+ "name": "math.lossyCast__anon_25703",
  "module": "std",
  "src": {
   "file": "math.zig",

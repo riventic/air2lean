@@ -54,6 +54,7 @@ import ZigLean.Sep.Iface.MapIface
 import ZigLean.Sep.Iface.WriterIface
 import ZigLean.Sep.Iface.FileIface
 import ZigLean.Sep.Iface.ClockIface
+import ZigLean.Sep.Iface.Userdata
 import ZigLean.VecMem
 import ZigLean.ReprCast
 import ZigLean.Sep.Thread.WPSolo

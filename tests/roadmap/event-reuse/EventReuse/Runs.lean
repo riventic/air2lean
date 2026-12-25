@@ -90,10 +90,15 @@ def handTimed : (IoFutexImpl.hand : IoFutexImpl Tgt).TimedWord Io_Timeout TEnds 
     · simpa [TEnds] using IoFutexImpl.hand_cancelWord
     all_goals simpa [TEnds] using IoFutexImpl.osWaitTimed_waitAt IoFutexImpl.hand
 
+/-- `handTimed` at the timeouts and the clock of `T`, which it does not use. -/
+def handFor (T : Timing) (v : EventReuse.Io) :
+    (IoFutexImpl.hand : IoFutexImpl Tgt).TimedWord Io_Timeout TEnds T.Ok (T.clock v) :=
+  (handTimed.imp fun _ _ => trivial).frame (T.clock v)
+
 /-- **The start memory has the futex slots that the timed client's results ask for**. -/
-theorem timed_env (h₀ : Ext.call0 = waitCall) (σ : Placement) :
-    (Mem.ofGlobals σ gs).Knows (timedEnv IoFutexImpl.hand handTimed io) :=
-  have hc : IoFutexImpl.TimedSlot handTimed (tslot io) fc :=
+theorem timed_env (T : Timing) (h₀ : Ext.call0 = waitCall) (σ : Placement) :
+    (Mem.ofGlobals σ gs).Knows (timedEnv IoFutexImpl.hand (handFor T) io) :=
+  have hc : IoFutexImpl.TimedSlot (handFor T io) (tslot io) fc :=
     { wait := fun _ _ to _ _ _ => by simp only [tslot, h₀]; cases to <;> rfl }
   .sep (IoFutexImpl.env_persistent _ slots io) (hand_env h₁ σ) (hc.env .emp
     (slot σ (tslot io).toIoVtable rfl 96 fc (by decide) (by decide +kernel) (by decide +kernel)))
