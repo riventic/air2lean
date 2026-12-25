@@ -16,7 +16,7 @@ Outside the certificate fragment:
 * `atomic.Value(u32).init`: inst 4: an instruction outside the fragment
 * `atomics.mpRelAcq`: an escaping local allocated after an instruction with effects
 * `atomics.mpRelaxed`: an escaping local allocated after an instruction with effects
-* `atomics.sbRelaxed`: inst 43: an instruction outside the fragment
+* `atomics.sbRelaxed`: an escaping local allocated after an instruction with effects
 * `atomics.stackPush`: an escaping local allocated after an instruction with effects
 * `atomics.twoPlusTwoW`: an escaping local allocated after an instruction with effects
 
