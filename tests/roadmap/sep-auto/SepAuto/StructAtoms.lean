@@ -216,12 +216,12 @@ theorem full_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Full) :
     EUpd (ptsFields p v ⋆ I.fieldsRest Full 2 φ p) (I.grantedAs p 2 φ v) :=
   EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
 
-/-- So is it for a struct with padding, -/
+/-- The same for a struct with padding. -/
 theorem auto_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Auto) :
     EUpd (ptsFields p v ⋆ I.fieldsRest Auto 3 φ p) (I.grantedAs p 3 φ v) :=
   EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
 
-/-- with structs inside it, -/
+/-- Structs inside a struct, without padding and with it. -/
 theorem twice_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Twice) :
     EUpd (ptsFields p v ⋆ I.fieldsRest Twice 2 φ p) (I.grantedAs p 2 φ v) :=
   EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
@@ -230,17 +230,17 @@ theorem outer_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Outer) :
     EUpd (ptsFields p v ⋆ I.fieldsRest Outer 3 φ p) (I.grantedAs p 3 φ v) :=
   EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
 
-/-- with a field without bytes, -/
+/-- A field without bytes. -/
 theorem zero_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Zero) :
     EUpd (ptsFields p v ⋆ I.fieldsRest Zero 2 φ p) (I.grantedAs p 2 φ v) :=
   EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
 
-/-- without any byte, -/
+/-- No byte at all. -/
 theorem nothing_grant (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Nothing) :
     EUpd (ptsFields p v ⋆ I.fieldsRest Nothing 0 φ p) (I.grantedAs p 0 φ v) :=
   EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
 
-/-- and at a larger alignment than the struct's. -/
+/-- A larger alignment than the struct's. -/
 theorem full_grant_aligned (I : FAllocInv) (p : Ptr) (φ : Frac) (v : Full) :
     EUpd (ptsFields p v ⋆ I.fieldsRest Full 6 φ p) (I.grantedAs p 6 φ v) :=
   EUpd.grantedAs_of_fields ⟨by decide, by decide⟩
