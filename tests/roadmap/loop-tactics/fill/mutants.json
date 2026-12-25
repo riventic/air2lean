@@ -1,0 +1,92 @@
+[
+ {
+  "name": "fill-relation-dropped",
+  "def": "drawAll.loop9.inv",
+  "old": "Drew v v' xs ys s.i ∧",
+  "new": "True ∧",
+  "in": [
+   "drawAll_spec"
+  ]
+ },
+ {
+  "name": "fill-count-off-by-one",
+  "def": "receiveAllE.loop5.inv",
+  "old": "Received v v' xs ys (Except.ok s.i : Except ErrName (BitVec 64))",
+  "new": "Received v v' xs ys (Except.ok (s.i + 1#64) : Except ErrName (BitVec 64))",
+  "in": [
+   "receiveAllE_spec"
+  ]
+ },
+ {
+  "name": "fill-length-not-kept",
+  "def": "drawAll.loop9.inv",
+  "old": "ys.length = xs.length ∧",
+  "new": "True ∧",
+  "in": [
+   "drawAll_spec"
+  ]
+ },
+ {
+  "name": "fill-untouched-dropped",
+  "def": "receiveAllE.loop5.inv",
+  "old": "Untouched s.i (v' = v ∧ ys = xs)",
+  "new": "True",
+  "in": [
+   "receiveAllE_spec"
+  ]
+ },
+ {
+  "name": "fill-index-strict",
+  "def": "drawAll.loop9.inv",
+  "old": "s.i.toNat ≤ i5.len.toNat ∧",
+  "new": "s.i.toNat < i5.len.toNat ∧",
+  "in": [
+   "drawAll_spec"
+  ]
+ },
+ {
+  "name": "fill-last-call-unstated",
+  "def": "drawAll.loop9.post",
+  "old": " ∧ Dry v' (0#64) (List.drop r.snd.i.toNat ys₁).length",
+  "new": "",
+  "in": [
+   "drawAll_spec"
+  ]
+ },
+ {
+  "name": "fill-exit-not-told-apart",
+  "def": "receiveAllE.loop5.post",
+  "old": "SomeOf (Except.ok 0#64 : Except ErrName (BitVec 64)) (List.drop r.snd.i.toNat ys₁).length",
+  "new": "True",
+  "in": [
+   "receiveAllE_spec"
+  ]
+ },
+ {
+  "name": "fill-error-exit-unstated",
+  "def": "receiveAllE.loop5.post",
+  "old": "Received v v' xs ys (Except.error e : Except ErrName (BitVec 64)) ∧",
+  "new": "True ∧",
+  "in": [
+   "receiveAllE_spec"
+  ]
+ },
+ {
+  "name": "fill-measure-constant",
+  "def": "drawAll.loop9.meas",
+  "old": "i5.len.toNat - s.i.toNat",
+  "new": "i5.len.toNat",
+  "in": [
+   "drawAll_spec"
+  ]
+ },
+ {
+  "name": "fill-measure-of-filled",
+  "def": "receiveAllE.loop5.meas",
+  "old": "p1.len.toNat - s.i.toNat",
+  "new": "s.i.toNat",
+  "in": [
+   "receiveAllE_spec"
+  ]
+ }
+]
