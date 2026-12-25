@@ -164,13 +164,21 @@ def osWaitTimed (_ : Io) (p : Ptr) (e : BitVec 32) : ConcM Tgt (Except ErrName U
 /-- **The OS wait with a timeout meets the contract of a wait that can end by itself**, for every
 `IoFutexImpl` (module doc). -/
 theorem osWaitTimed_waitAt (F : IoFutexImpl Tgt) : F.CancelWaitAt True osWaitTimed where
-  wait_wp := @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ hi hreq hret hrd _ _ _ _ hsleep
-      hend hlv _ h =>
+  wait_wp := @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ _ hi hreq hret hrd _
+      _ _ _ hsleep hend hlv _ h => by
+    -- the wait has no block of its own: the thread stays at its part
+    have hreq := hreq (L.part g)
+    have hret := hret (L.part g)
+    have hrd := hrd (L.part g)
+    have hsleep := hsleep trivial (L.part g)
+    have hend := hend trivial (L.part g)
+    have hlv := hlv (L.part g)
+    rw [L.setPart_self] at hreq hret hrd hsleep hend hlv
     -- an interrupt's delivery is a case of a request's
-    WP.map (hP.wp_wordOsWaitTimed hW hap p hg hc hi
+    exact WP.map (hP.wp_wordOsWaitTimed hW hap p hg hc hi
       (fun G₁ m₁ b o hg₁ hc₁ hi₁ ho => hreq G₁ m₁ b o m₁.cancels hg₁ hc₁ hi₁ ho) hret hrd
-      (hsleep trivial) (hend trivial)
-      (fun d hd _ G₁ m' hc' hi' => h d (by omega) _ G₁ m' hc' hi' (.inl ⟨rfl, hd⟩)) hcost hlv)
+      hsleep hend (fun d hd _ G₁ m' hc' hi' => h d (by omega) _ G₁ m' hc' hi' (.inl ⟨rfl, hd⟩))
+      hcost hlv)
 
 end IoFutexImpl
 

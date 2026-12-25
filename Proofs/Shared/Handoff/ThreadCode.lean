@@ -262,7 +262,7 @@ theorem producer_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : r
   fsym [WP.liftMem_pure (projI (Lo := K.lo b) (prodOf := K.prodOf) _ _) rfl,
     (fitsL (Lo := K.lo b) (prodOf := K.prodOf)).wp_tick_plain,
     wp_lockP (Lo := K.lo b) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ (K.givesM b) hp,
-    wp_unlockP (Lo := K.lo b) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ (K.givesM b),
+    wp_unlockP (Lo := K.lo b) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ (K.givesM b) hp,
     hw _ rfl,
     wp_set (Lo := K.lo b) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ (K.givesE b) hp,
     (fitsL (Lo := K.lo b) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rp r { ph := .v7 }),
@@ -343,7 +343,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     (fitsL (Lo := K.lo b) (prodOf := K.prodOf)).wp_hold
       (g' := (fun rM r => gH rM r { ph := .run }) _),
     U_holdStep (Lo := K.lo b), vOf_ready,
-    wp_unlockM (Lo := K.lo b) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ (K.givesM b),
+    wp_unlockM (Lo := K.lo b) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ (K.givesM b) _,
     wp_ewait (Lo := K.lo b) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ (K.givesE b) _,
     wp_join (Lo := K.lo b) (prodOf := K.prodOf), StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks,
     joinedAll_of_threads, K.hsw, K.b_init, K.zB_bytes, K.k_stop, tailOf, K.fin_ret, loopInv,

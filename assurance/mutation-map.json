@@ -3401,6 +3401,13 @@
           "anchor": "op := \"pthread-kill\""
         },
         {
+          "name": "release-in-one-step",
+          "path": "tests/roadmap/address-reuse/AddressReuse/Outcomes.lean",
+          "category": "other",
+          "anchor": "def inOneStep"
+        },
+        {"name": "bd", "path": "scripts/mutate.sh", "category": "other"},
+        {
           "name": "integer-bytes-decode-as-pointer",
           "path": "tests/roadmap/pointer-bytes/mutations.py",
           "category": "other",
@@ -6465,6 +6472,21 @@
           "name": "copy-volatile-forwarded",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "forwarding"
+        },
+        {
+          "name": "copy-slice-stricter-align",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "item-read-slice-stricter-align",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-ptr-stricter-align",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
         },
         {
           "name": "item-read-past-write",

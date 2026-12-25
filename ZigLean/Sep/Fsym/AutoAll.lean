@@ -79,10 +79,11 @@ the full-state witnesses of claims (`Witness`), the step ticks
 `futex_4arg`/`futex_3arg`, `__ulock_wait2`/`__ulock_wake`), the host requests over `hostOwn`
 (`EnvHost`: `Env.Linux.write`/`read`/`close`; in every thread of a concurrent program, with the
 claim of their footprint: `EnvHostThread`; the closes of a host shared between its files:
-`EnvFiles`), a read of a clock over `clockOwn` (`EnvClock`), declared device accesses (`Device`), the library sum's arithmetic
-(`TSum`), the library list family (`ListSeg`), the bump-ledger family with its registered ghost
-updates (`Bump`) and its instance over the nodes of a child allocator (`NodeBump`), the lists of such nodes (`NodeList`) with the
-loads of a packed field of an owned word (`AtomicBits`), Writer calls through a vtable (`WriterIface`),
+`EnvFiles`), a read of a clock over `clockOwn` (`EnvClock`), declared device accesses (`Device`), the
+library sum's arithmetic (`TSum`), the library list family (`ListSeg`), the bump-ledger family with its
+registered ghost updates (`Bump`) and its instance over the nodes of a child allocator (`NodeBump`), the
+lists of such nodes (`NodeList`) with the loads of a packed field of an owned word (`AtomicBits`), Writer
+calls through a vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
 the payload of an error union or optional as a cell of its own (`TryPayload`), error unions at
 every error width (`TryWidth`) and in granted bytes (`TryRegion`), the run facts that

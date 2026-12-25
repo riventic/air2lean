@@ -1,19 +1,24 @@
-import IoThreaded.Slots
+import IoThreaded.Futex
 import ZigLean.Sep.Sync.IoFutexHand
 
 /-!
-# `Io.Threaded`'s cancelable wait has no `IoFutexImpl`
+# When `Io.Threaded`'s cancelable wait is ready (`IoFutexImpl.Ready`)
 
-The translated `futexWait` first reads the `threadlocal` `Thread.current` (`Syscall.start`).
-`IoFutexImpl.waitCancelableSched_wp` promises the wait for every protocol, and says nothing of
-that variable: neither a premise nor a part of the client's invariant. `Admin` does not help, it
-names the implementation's steps, not the states it runs from. So a protocol whose invariant
-admits every memory refutes the rule: in a memory where the variable is undefined the read is
-`.unspecified`, which no judgment allows. The file holds over all four translations (0.16.0 and
-0.17.1, Linux and macOS).
+The translated `futexWait` first reads the `threadlocal` `Thread.current` (`Syscall.start`). In a
+memory where that variable is undefined the read is `.unspecified`, which no judgment allows, so the
+wait is safe for no protocol there (`wait_not_safe`): the contract asks the caller for `Ready`.
+
+`Io.Threaded` is ready for a thread that it did not start, whose `Thread.current` is `null`. The start
+of the program establishes that for the main thread (`main_ready`), and std's start code for a thread
+of `std.Thread` (`thread_ready`).
+
+`deaf` is a wait that no request reaches: an instance of the contract, whose cancelable wait says when
+`error.Canceled` may come and not that it must.
+
+The file holds over all four translations (0.16.0 and 0.17.1, Linux and macOS).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace IoThreaded.Cancel
 
@@ -41,32 +46,38 @@ theorem wait_unspecified :
     isUnspecified (Io_Threaded_Thread_futexWait ⟨none, 0⟩ 0 none 0 undefCurrent) = true := by
   decide +kernel
 
-/-- **No instance of `IoFutexImpl` has the translated `futexWait` as its cancelable wait**, for
-any `Pending`, `Admin` and `waitPre`. -/
-theorem no_impl (F : IoFutexImpl Tgt)
-    (hF : ∀ io p e, F.waitCancelable io p e = Io_Threaded_Thread_futexWait p e none) : False := by
-  have h := F.waitCancelableSched_wp (P := anyP) (p := ⟨none, 0⟩) (e := 0) (t := 0)
-    (G := fun _ => ()) (m := undefCurrent) (n := 0) (g := ()) (Q := fun _ _ _ _ => True) ⟨⟩
-    rfl rfl rfl trivial (fun _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ => trivial)
-    (fun _ _ _ _ => ⟨0, fun _ hb => nomatch hb⟩)
-    (fun _ _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ => trivial)
-  rw [hF] at h
-  unfold Proto.WP at h
+/-- **The translated cancelable wait is not safe there**, for a protocol that asks for nothing. -/
+theorem wait_not_safe (Q : Except ErrName Unit → (ThreadId → Unit) → Mem → Nat → Prop) :
+    ¬ anyP.WP 0 (Io_Threaded_Thread_futexWait ⟨none, 0⟩ 0 none) Q (fun _ => ()) undefCurrent 0 := by
+  unfold Proto.WP
   have hu := wait_unspecified
-  revert h hu
+  revert hu
   generalize Io_Threaded_Thread_futexWait ⟨none, 0⟩ 0 none 0 undefCurrent = x
-  intro h hu
+  intro hu h
   unfold isUnspecified at hu
   split at hu
   · simp [Proto.Safe, Error.nativeStops] at h
   · cases hu
 
+/-- **The main thread starts ready**: the program's start memory has its `Thread.current` for its
+part, and a part that has it is ready. -/
+theorem main_ready (σ : Placement) : (Mem.ofGlobals σ globals0).Has (idleCell 0) ∧
+    ∀ r, idleCell 0 r → Futex.futex.Ready 0 r (mem0 σ) :=
+  Syscall.code.ready_main (by decide +kernel) rfl (Array.mem_singleton.mpr rfl)
+
+/-- **A thread that std starts is ready**: `ConcM.tlsThread` makes its instances (`tlsEnter`), and the
+part that has them is ready. -/
+theorem thread_ready {ids : Array (BlockId × BlockId)} {R : FAssn} {r : Res} {t : ThreadId} {m : Mem}
+    (ht : t < m.threads.size) (h : (R ⋆ tlsOwn tlsInit ids.toList) r) :
+    Futex.futex.Ready t r (m.setTls t ids) :=
+  Syscall.code.ready_of_tlsEnter rfl (by decide) ht h
+
 /-- **A wait that ignores cancelation requests is an instance**: the cancelable wait is the
 uncancelable one and always returns `ok`. -/
 def deaf : IoFutexImpl Tgt := { (IoFutexImpl.hand : IoFutexImpl Tgt) with
   waitCancelable io p e := (fun _ => .ok ()) <$> IoFutexImpl.hand.wait io p e
-  waitCancelableSched_wp io hcost hns hc hi hkeep hadm hbytes hread h :=
-    WP.map (IoFutexImpl.hand.waitSched_wp io hcost hns hc hi hkeep hadm hbytes hread
+  waitCancelableSched_wp io hcost hns hc hpre _ hi hpart hkeep hbytes hread hcmp h :=
+    WP.map (IoFutexImpl.hand.waitSched_wp io hcost hns hc hpre hi hpart hkeep hbytes hread hcmp
       fun d hd G₁ m' hc' hi' => h d hd _ G₁ m' hc' hi' (.inl rfl)) }
 
 end IoThreaded.Cancel

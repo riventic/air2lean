@@ -141,13 +141,14 @@ def boolFlip (p0 : BitVec 16) : Zig.MemM (BitVec 16) := do
     let i12 ← Zig.loadLane (Bool) 2 1 3 i11
     let i13 ← pure (!i12)
     let _i14 ← Zig.storeLane (α := Bool) 2 1 3 i11 i13
-    let i15 ← Zig.callM (Zig.load (BitVec 8) 1 (i1.elemOf 1 (0 : BitVec 32)))
-    let i16 ← Zig.intCast false false 16 i15 (safe := false)
-    let i17 ← Zig.callM (Zig.load (BitVec 8) 1 (i1.elemOf 1 (1 : BitVec 32)))
-    let i18 ← Zig.intCast false false 16 i17 (safe := false)
-    let i19 ← pure (Zig.shl i18 (8 : BitVec 4))
-    let i20 ← pure (i16 ||| i19)
-    pure (.ret i20)) : Zig.MM boolFlipLocals boolFlipExit).run' { (default : boolFlipLocals) with buf := s1 }
+    let i15 ← pure i1
+    let i16 ← Zig.load (BitVec 8) 2 i15
+    let i17 ← Zig.intCast false false 16 i16 (safe := false)
+    let i18 ← Zig.callM (Zig.load (BitVec 8) 1 (i1.elemOf 1 (1 : BitVec 32)))
+    let i19 ← Zig.intCast false false 16 i18 (safe := false)
+    let i20 ← pure (Zig.shl i19 (8 : BitVec 4))
+    let i21 ← pure (i17 ||| i20)
+    pure (.ret i21)) : Zig.MM boolFlipLocals boolFlipExit).run' { (default : boolFlipLocals) with buf := s1 }
   Zig.free s1
   match e with
   | .ret v => pure v

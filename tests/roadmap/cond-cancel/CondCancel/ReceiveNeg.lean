@@ -14,9 +14,10 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Handoff CondCancel.Receive CondCa
 variable [Ext] (F : IoFutexImpl Tgt) (hFc : F.CancelWord) (io : Receive.Io) (b : BlockId)
 
 include hFc in
-theorem receive_never_canceled {rM : Res} (hpl : rM.Plain) {G : ThreadId → Gh} {m : Mem} {d : Nat}
+theorem receive_never_canceled {rM : Res} (hpl : rM.Plain)
+    (hrdy : ReadyMain F io b) {G : ThreadId → Gh} {m : Mem} {d : Nat}
     (hi : (P F io b).inv (upd G 0 (gO rM { ph := .run })) m) :
     (P F io b).WP 0 (receive (lo F io b).st.ptr io) (fun r _ _ _ => r = .ok 7) G m d := by
-  fsym [receive_wp F hFc io b rfl hpl]
+  fsym [receive_wp F hFc io b rfl hpl hrdy]
 
 end CondCancel.ReceiveClient

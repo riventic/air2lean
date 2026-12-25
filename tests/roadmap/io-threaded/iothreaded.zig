@@ -1,6 +1,6 @@
-//! The futex slots of std's `Io.Threaded` (check.sh): the implementations that its vtable holds in
-//! `futexWaitUncancelable`, `futexWait` and `futexWake`, reached through std's own wrappers. Only
-//! the slot functions and what they call are exported.
+//! std's `Io.Threaded` behind the futex slots of `std.Io` (check.sh), and one closed program over it.
+//! The slots: the implementations that its vtable holds in `futexWaitUncancelable`, `futexWait` and
+//! `futexWake`, reached through std's own wrappers.
 const std = @import("std");
 const Io = std.Io;
 
@@ -16,8 +16,46 @@ pub fn wake(t: *Io.Threaded, p: *const u32, n: u32) void {
     t.io().futexWake(u32, p, n);
 }
 
+const Counter = struct {
+    io: Io,
+    m: Io.Mutex = .init,
+    n: u32 = 0,
+};
+
+fn work(c: *Counter) void {
+    for (0..2) |_| {
+        c.m.lockUncancelable(c.io);
+        defer c.m.unlock(c.io);
+        c.n += 1;
+    }
+}
+
+/// `mutexCounter` of `examples/sync`: two threads add 2 each to a counter under an `Io.Mutex`.
+pub fn mutexCounter(io: Io) !u32 {
+    var c: Counter = .{ .io = io };
+    const t = try std.Thread.spawn(.{}, work, .{&c});
+    work(&c);
+    t.join();
+    return c.n;
+}
+
+/// The storage of an `Io.Threaded`. The futex slots read no field of it, so the program sets none.
+/// It is words because the translator rejects a global `Io.Threaded` (README.md, "Limits").
+const Storage = [@divExact(@sizeOf(Io.Threaded), @sizeOf(u64))]u64;
+var storage: Storage = undefined;
+
+fn threadedOf(words: *Storage) *Io.Threaded {
+    return @ptrCast(words);
+}
+
+/// The same program on std's own `Io.Threaded`, so that no `Io` is left open.
+pub fn threadedCounter() !u32 {
+    return mutexCounter(threadedOf(&storage).io());
+}
+
 comptime {
     _ = &wait;
     _ = &waitCancelable;
     _ = &wake;
+    _ = &threadedCounter;
 }

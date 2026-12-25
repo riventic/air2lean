@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Negative checks: mutants of the translated PageAllocator's `realloc`
-# (AllocTranslated/PageLinux.lean) must not satisfy the full-state specification: PageSpec.lean,
+# (AllocTranslated/SeqLinux.lean) must not satisfy the full-state specification: PageSpec.lean,
 # rechecked against each mutated translation, fails. Each mutant runs without an error of its own,
 # so the specification is what rejects it:
 #
@@ -24,7 +24,7 @@ here=tests/roadmap/alloc-translated
 mutants=(page-shrink-tail-kept-mapped page-remap-failure-unmaps-old page-remap-keeps-old-length)
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-alloc-translated-mutant.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-python3 - "$here/AllocTranslated/PageLinux.lean" "$work" "${mutants[@]}" <<'EOF'
+python3 - "$here/AllocTranslated/SeqLinux.lean" "$work" "${mutants[@]}" <<'EOF'
 import pathlib, sys
 src, work, names = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3:]
 text = open(src).read()
@@ -45,7 +45,7 @@ edits = {
 assert sorted(edits) == sorted(names), "the mutants of this script and its edits differ"
 for name, (before, after) in edits.items():
     assert body.count(before) == 1, f"{name}: the mutated text is not once in realloc"
-    out = work / name / "AllocTranslated" / "PageLinux.lean"
+    out = work / name / "AllocTranslated" / "SeqLinux.lean"
     out.parent.mkdir(parents=True)
     out.write_text(text[:start] + body.replace(before, after) + text[end:])
 EOF

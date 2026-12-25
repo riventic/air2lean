@@ -43,6 +43,12 @@
       "status": "target"
     },
     {
+      "name": "CancelSlot",
+      "module": "ZigLean.Sep.Sync.IoSlots",
+      "status": "target",
+      "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
+    },
+    {
       "name": "Conc.Proto.Gives",
       "module": "ZigLean.Sep.Sync.LockRules",
       "status": "target",
@@ -391,6 +397,12 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
+      "name": "OwnedWait",
+      "module": "ZigLean.Sep.Sync.IoFutexOwned",
+      "status": "target",
+      "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
+    },
+    {
       "name": "Proto",
       "module": "ZigLean.Conc.Logic",
       "status": "target",
@@ -401,6 +413,12 @@
       "module": "ZigLean.Sep.Iface.Queue",
       "status": "target",
       "approved": "Konstantin Rolf, 2026-11-25"
+    },
+    {
+      "name": "ReadyAt",
+      "module": "ZigLean.Sep.Sync.IoFutex",
+      "status": "target",
+      "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
     },
     {
       "name": "RelLe",
@@ -481,6 +499,12 @@
       "approved": "coordinator 2026-12-20 (lists-open-cases option B: SeqImpl generalized over the allocator type and env, moved to the translation-free module its case instances import; first approved 2026-10-13, structural gate seed)"
     },
     {
+      "name": "Slots",
+      "module": "ZigLean.Sep.Sync.IoSlots",
+      "status": "target",
+      "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
+    },
+    {
       "name": "Step",
       "module": "ZigLean.Sep.Sync.LockWord",
       "status": "target",
@@ -499,6 +523,12 @@
       "approved": "Coordinator, 2026-12-23 (#1364): a data record with the environment field of the program's sync objects (FClient, StructLo and the two Layouts existed without it; StructSite names the block and the environment as an instance); it states no program property of its own"
     },
     {
+      "name": "SyscallCode",
+      "module": "ZigLean.Sep.Std.ThreadedSyscall",
+      "status": "target",
+      "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
+    },
+    {
       "name": "TLogic",
       "module": "ZigLean.Sep.Fsym.AutoThread",
       "status": "target",
@@ -515,6 +545,12 @@
       "module": "ZigLean.Sep.Std.ThreadTimer",
       "status": "target",
       "approved": "coordinator 2026-12-24, #1414: the program's generated Timer.start/Timer.read with one CTriple contract each, discharged per program by fsym; no new way to prove a program"
+    },
+    {
+      "name": "TimedSlot",
+      "module": "ZigLean.Sep.Sync.IoSlots",
+      "status": "target",
+      "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
     },
     {
       "name": "TwoLock",

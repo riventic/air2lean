@@ -484,7 +484,8 @@ over every implementation `F` of the futex contract behind the vtable that has a
 a word next to a lock, and every clock (`clock`). Its cancelable wait is `waitTimeout` at `.none`. -/
 def ioCond (V : Io_Clock → Int → Prop) (R : FAssn) :
     CondTimedImpl Tgt CondTimeout.Io (TOk V) (TExpired V) :=
-  (ioCondTimedCode F).implOf (TDeadline V) F hFt (ioCondCancel F hFc) rfl rfl (timedEnv F hFt)
+  (ioCondTimedCode F).implOf (TDeadline V) F hFt (ioCondCancel F hFc) rfl rfl rfl
+    (timedEnv F hFt)
     (fun v => (F.env_persistent slots v).sep (IoFutexImpl.timedEnv_persistent hFt tslot v))
     (fun _ _ h => F.env_agreesAt h.left)
     (fun _ _ h to p e n => IoFutexImpl.timedEnv_wait h.right to p e n)

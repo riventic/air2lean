@@ -1,4 +1,5 @@
 import PageLinuxOld
+import ZigLean.Sep.Core.Conc
 
 /-!
 # `remap` of an over-aligned block returns a misaligned one (Zig 0.14.1 and 0.15.2, x86_64-linux)
@@ -24,8 +25,8 @@ def m : Mem :=
 
 /-- `remap` of the block with alignment 8192 (`2 ^ 13`) returns a block at 28672. -/
 theorem remap_misaligned :
-    (((heap_PageAllocator_remap ⟨none, 0⟩ ⟨⟨some 0, 0⟩, 1⟩ ⟨BitVec.ofNat 6 13⟩ 5000 0).run m).run.map
-      fun r => match r with
+    (((Sched.soloRun 16 (heap_PageAllocator_remap ⟨none, 0⟩ ⟨⟨some 0, 0⟩, 1⟩ ⟨BitVec.ofNat 6 13⟩
+      5000 0)).run m).run.map fun r => match r with
       | .ok (some p, m') => match p.block with
         | some b => match m'.blocks[b]? with
           | some blk => decide (p.off = 0 ∧ blk.live ∧ blk.addr % 8192 ≠ 0)

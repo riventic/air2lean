@@ -4211,12 +4211,34 @@ def providerCands (t : Expr) (depth : Nat) : TacticM (Array (TacticM (Expr × Li
             return (← mprResult t rt g, [g.mvarId!])
   return out
 
+/-- A rule's side goals left that show it does not apply (ledger #42): an instance that is not
+synthesized (`LawfulEnc T` of a type without one: no case split proves it), or a goal without
+unknowns whose negation the facts prove (a region rule whose extent is past the region's size).
+Such a rule is taken only if no other way applies (a store piece by piece, `storeSplitRule?`,
+first; after a split on the side condition its negative case is refuted by the split's fact), and
+such a candidate of a provider only if every other one is refuted too (`solveSides`). -/
+def refutedSide (left : List MVarId) : TacticM Bool :=
+  left.anyM fun m => m.withContext do
+    let φ ← instantiateMVars (← m.getType)
+    if (← isClass? φ).isSome then
+      return (← observing? (synthInstance φ)).isNone
+    if φ.hasExprMVar || φ.hasSyntheticSorry then return false
+    let hn ← mkFreshExprMVar (mkNot φ)
+    let s ← saveState
+    let restoreArith ← (← caches).saveArith (← (← caches).recBoundary.get).isSome
+    try arith hn.mvarId! (quick := true)
+    finally
+      s.restore
+      restoreArith
+
 -- `readsStruct`'s steps name their hypotheses across tactics
 set_option hygiene false in
 /-- Solve the side goals of a rule, in order; providers backtrack over their candidates, and the
 goals a candidate leaves (depth above 0) are solved before the rest: all of them, or the
 candidate fails. Returns the arithmetic goals of the rule left unproved, or `none` if a block,
-provider or nested goal fails. A provider's hypotheses (ledger #75: a sequential rule's
+provider or nested goal fails. If no candidate proves them all, the goals left are those of the
+first candidate that the facts do not refute (`refutedSide`), else of the first one (ledger
+#refuted-provider-candidate-first). A provider's hypotheses (ledger #75: a sequential rule's
 locality, `ThreadLocal`, from a provider that needs the rule's own undecided case):
 * one with unknowns that a later provider goal of the same lemma fixes (a block's offset before
   the `BlockIs` that finds the block) is solved after that goal, not guessed by arithmetic;
@@ -4241,7 +4263,7 @@ where
         let (_, g') ← g.intro1
         return ← go' ((g', depth) :: rest)
     if t.isAppOfArity ``Within 2 || (← providerKind? t).isSome then
-      let mut first? : Option (Tactic.SavedState × List MVarId) := none
+      let mut partials : Array (Tactic.SavedState × List MVarId) := #[]
       -- a struct's bytes from its fields' (`readsStruct`), after the parts that hold them whole
       let structCand : Array (TacticM (Expr × List MVarId)) :=
         if t.isAppOfArity ``Zig.ReadsAt 4 then #[do
@@ -4259,13 +4281,17 @@ where
           g.assign pf
           match ← go' (sub.map (·, depth + 1) ++ rest) with
           | some [] => return some []
-          | some left => if first?.isNone then first? := some (← saveState, left)
+          | some left => partials := partials.push (← saveState, left)
           | none => pure ()
         catch ex => trace[fsym] "provider candidate: {ex.toMessageData}"
         s.restore
-      match first? with
-      | some (s, left) => s.restore; return some left
-      | none => return none
+      -- (only a choice between several costs the probes)
+      let open? ← if partials.size < 2 then pure none else partials.findM? fun (s, left) => do
+        s.restore
+        return !(← refutedSide left)
+      let some (s, left) := open? <|> partials[0]? | return none
+      s.restore
+      return some left
     else if isBlockEq t then
       let some pf ← g.withContext (solveBlock t) | return none
       g.assign pf
@@ -9317,25 +9343,6 @@ def joinPosts (Q : Expr) (gs : List MVarId) : TacticM (List MVarId) := do
     out := out ++ [g]
   return out
 
-/-- A rule's side goals left that show it does not apply (ledger #42): an instance that is not
-synthesized (`LawfulEnc T` of a type without one: no case split proves it), or a goal without
-unknowns whose negation the facts prove (a region rule whose extent is past the region's size).
-Such a rule is taken only if no other way applies (a store piece by piece, `storeSplitRule?`,
-first; after a split on the side condition its negative case is refuted by the split's fact). -/
-def refutedSide (left : List MVarId) : TacticM Bool :=
-  left.anyM fun m => m.withContext do
-    let φ ← instantiateMVars (← m.getType)
-    if (← isClass? φ).isSome then
-      return (← observing? (synthInstance φ)).isNone
-    if φ.hasExprMVar || φ.hasSyntheticSorry then return false
-    let hn ← mkFreshExprMVar (mkNot φ)
-    let s ← saveState
-    let restoreArith ← (← caches).saveArith (← (← caches).recBoundary.get).isSome
-    try arith hn.mvarId! (quick := true)
-    finally
-      s.restore
-      restoreArith
-
 /-- **A fact that lists the values of a variable** of the side conditions `φs` (ledger
 #stored-union-payload): a disjunction, or a definition that is one (a contract's result `FileWrote …
 r`: canceled, a count, an error), each of whose cases gives the variable's value (`r = …`, under
@@ -10352,10 +10359,11 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   let wanted ← (← caches).wanted.get
   -- more facts (of the atoms) for the rules' side goals
   -- (a rule whose command unified but whose precondition the planner did not find: with more
-  -- facts, then with views, before the command is unfolded)
+  -- facts, then with views, before the command is unfolded; a refuted rule: with more facts, which
+  -- may give a provider goal another candidate, ledger #refuted-provider-candidate-first)
   let unfolded? ← if partial?.isSome || ((← (← caches).viewProg.get).map Prod.fst) == some c then pure none
     else pure unfold?
-  if partial?.isSome || unfolded?.isNone || !wanted.isEmpty then
+  if partial?.isSome || refuted?.isSome || unfolded?.isNone || !wanted.isEmpty then
     if let some r ← moreFacts then return r
   -- a loop that no rule applies to (with all facts: `moreFacts` retried the rules; a refuted rule
   -- does not count): its registered invariant (`@[fsym_inv]`), after the views that a rule's

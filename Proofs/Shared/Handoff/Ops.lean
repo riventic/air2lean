@@ -197,13 +197,13 @@ theorem wp_lockP (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : ι)
 /-- **The producer's `unlock`** at `rdy`: it is out of the mutex, to its `signal`. -/
 theorem wp_unlockP (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : ι)
     (hgv : (proto Lo prodOf).Gives (mi.env io))
-    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp rL : Res}
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp rL : Res} (hpP : rp.Plain)
     (hi : (proto Lo prodOf).inv (upd G 1 (gH rp rL { ph := .rdy })) m) (hc : m.current = 1) :
     (proto Lo prodOf).WP 1 (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = 1 ∧
       (proto Lo prodOf).inv (upd G' 1 (gO rp { ph := .sg })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', hi'⟩ => ⟨hd, hc', inv_sg hi'⟩)
     (mi.unlock_wp fitsL rfl hp hLc 1 (gH rp rL { ph := .rdy }) rfl
-      ⟨rfl, rfl, nofun, nofun⟩ io hgv G m d hi hc)
+      ⟨rfl, rfl, nofun, nofun⟩ (mi.unlock_unmetered_pre _ _ hpP.unmetered) io hgv G m d hi hc)
 
 /-- **`main`'s `lock`** at `run`. -/
 theorem wp_lockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : ι)
@@ -218,22 +218,22 @@ theorem wp_lockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : ι)
 /-- **`main`'s `unlock`** at `run`, which stays there: `main` locks again. -/
 theorem wp_unlockRun (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : ι)
     (hgv : (proto Lo prodOf).Gives (mi.env io))
-    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res} (hpM : rM.Plain)
     (hi : (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0) :
     (proto Lo prodOf).WP 0 (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = 0 ∧
       (proto Lo prodOf).inv (upd G' 0 (gO rM { ph := .run })) m') G m d :=
   mi.unlock_wp fitsL rfl hp hLc 0 (gH rM rL { ph := .run }) rfl
-    ⟨rfl, rfl, nofun, nofun⟩ io hgv G m d hi hc
+    ⟨rfl, rfl, nofun, nofun⟩ (mi.unlock_unmetered_pre _ _ hpM.unmetered) io hgv G m d hi hc
 
 /-- **`main`'s `unlock`** at `run`: out of the mutex, to the event's wait. -/
 theorem wp_unlockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : ι)
     (hgv : (proto Lo prodOf).Gives (mi.env io))
-    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res} (hpM : rM.Plain)
     (hi : (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0) :
     (proto Lo prodOf).WP 0 (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = 0 ∧
       (proto Lo prodOf).inv (upd G' 0 (gO rM { ph := .ev })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', hi'⟩ => ⟨hd, hc', inv_ev hi'⟩)
-    (wp_unlockRun mi hLc hp io hgv hi hc)
+    (wp_unlockRun mi hLc hp io hgv hpM hi hc)
 
 /-- **`main`'s condition wait**, holding the mutex at `run` after it read `ready = false`. -/
 theorem wp_cwait (hLc : Lo.c = ci.c) {p q : Ptr} (hp : p = Lo.WS.ptr) (hq : q = (L Lo).ptr)
@@ -249,11 +249,13 @@ theorem wp_cwait (hLc : Lo.c = ci.c) {p q : Ptr} (hp : p = Lo.WS.ptr) (hq : q = 
 
 /-- **`main`'s cancelable condition wait** (`CondCancelImpl`), as `wp_cwait`: `main` holds the mutex
 again, with a wake-up or with `error.Canceled`. It is the only waiter, so a canceled one owes no
-wake. -/
+wake. `hrdy`: the implementation can take a cancel request at `main`'s part (`Ready`). -/
 theorem wp_cwaitCancel (cci : CondCancelImpl Tgt ι) (hLc : Lo.c = cci.c) {p q : Ptr}
     (hp : p = Lo.WS.ptr) (hq : q = (L Lo).ptr) (io : ι)
     (hgv : (proto Lo prodOf).Gives (cci.cancelEnv io))
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res} (hpl : rM.Plain)
+    (hrdy : ∀ G₁ m₁, (L Lo).part (G₁ 0) = rM → m₁.current = 0 → (proto Lo prodOf).inv G₁ m₁ →
+      cci.Ready 0 rM m₁)
     (hi : (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0)
     (hr : (G 1).2.ph.hasR = false) :
     (proto Lo prodOf).WP 0 (cci.waitCancelable p io q) (fun r G' m' d' => d' < d ∧ m'.current = 0 ∧
@@ -263,7 +265,7 @@ theorem wp_cwaitCancel (cci : CondCancelImpl Tgt ι) (hLc : Lo.c = cci.c) {p q :
   refine WP.mono (fun _ _ _ _ ⟨hd, hc', hr', hi'⟩ => ⟨hd, hc', hr'.imp_right And.left, hi'⟩)
     (cci.wait_cancelable_wp fitsC rfl hp hq hLc 0 (gH rM rL { ph := .run }) rfl rfl
       ⟨rfl, rfl, nofun, nofun⟩ rfl (.inr fun G₁ rX m₁ hu _ => ?_) io hgv G m d hroom hent
-      cwait_live hpl hi hc)
+      cwait_live (fun G₁ m₁ _ => hrdy G₁ m₁) hpl hi hc)
   rw [wlast hu.cinv fun u hr => hu.wait0 (CPh.isReg_waits hr)]
   split <;> decide
 
@@ -304,6 +306,8 @@ theorem wp_cwaitTimeout {T : Type} {Ok Expired : T → Prop} (cti : CondTimedImp
     (hLc : Lo.c = cti.c) {p q : Ptr} (hp : p = Lo.WS.ptr) (hq : q = (L Lo).ptr) (io : ι)
     (hgv : (proto Lo prodOf).Gives (cti.timedEnv io)) {to : T} (hto : Ok to)
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res} (hK : timed (cti.clock io) rM)
+    (hrdy : ∀ G₁ m₁ r, timed (cti.clock io) r → (L Lo).part (G₁ 0) = r → m₁.current = 0 →
+      (proto Lo prodOf).inv G₁ m₁ → cti.Ready 0 r m₁)
     (hi : (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0)
     (hr : (G 1).2.ph.hasR = false) :
     (proto Lo prodOf).WP 0 (cti.waitTimeout p io q to) (fun r G' m' d' => d' < d ∧ m'.current = 0 ∧
@@ -318,7 +322,8 @@ theorem wp_cwaitTimeout {T : Type} {Ok Expired : T → Prop} (cti : CondTimedImp
     (cti.wait_timeout_wp_resource fitsC rfl hp hq hLc 0 (gH (rsum rR rF) rL { ph := .run }) rfl rfl
       ⟨rfl, rfl, nofun, nofun⟩ rfl (.inr fun G₁ rX m₁ hu _ => ?_) io hgv to hto G m d rR rF hK hpl
       hdis rfl (fun G₁ m₁ rR' _ _ hi₁ => (cwait_ok hi₁ (hr' hi₁)).1)
-      (fun G₁ m₁ rR' _ _ hi₁ => (cwait_ok hi₁ (hr' hi₁)).2) (fun _ => cwait_live) hi hc)
+      (fun G₁ m₁ rR' _ _ hi₁ => (cwait_ok hi₁ (hr' hi₁)).2) (fun _ => cwait_live)
+      (fun G₁ m₁ rR' hK' hdis' _ hr₁ => hrdy G₁ m₁ _ ⟨rR', rF, hdis', rfl, hK', hpl⟩ hr₁) hi hc)
   · rintro r G' m' d' ⟨hd, hc', hr₁, rR', rL', hK', hdis', hi'⟩
     exact ⟨hd, hc', hr₁.imp_right (Or.imp_left And.left), _, rL',
       ⟨rR', rF, hdis', rfl, hK', hpl⟩, hi'⟩

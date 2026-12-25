@@ -121,9 +121,8 @@ def since (v s : Nat) : Result (BitVec 64) :=
   sinceOf (secOf v) (nsecOf v) (secOf s) (nsecOf s)
 
 /-- A cast of a value that fits: the same number. -/
-theorem intCast_nat {n m v : Nat} {s₁ s₂ safe : Bool} (h₁ : 2 * v < 2 ^ n) (h₂ : v < 2 ^ m)
-    (h₃ : s₂ = false) : Zig.intCast s₁ s₂ m (BitVec.ofNat n v) safe = pure (BitVec.ofNat m v) := by
-  subst h₃
+theorem intCast_nat {n m v : Nat} {s₁ safe : Bool} (h₁ : 2 * v < 2 ^ n) (h₂ : v < 2 ^ m) :
+    Zig.intCast s₁ false m (BitVec.ofNat n v) safe = pure (BitVec.ofNat m v) := by
   have hv : Zig.val s₁ (BitVec.ofNat n v) = v := by
     have ht : (BitVec.ofNat n v).toNat = v := by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
     cases s₁
@@ -180,20 +179,20 @@ theorem since_eq {v s : Nat} (hsv : s ≤ v) (hv : v < timespecLimit) (hd : v - 
   unfold since sinceOf secOf nsecOf
   rw [e1]
   simp only [pure_bind]
-  rw [intCast_nat (by omega) (by omega) rfl]
+  rw [intCast_nat (by omega) (by omega)]
   simp only [pure_bind]
   rw [show (1000000000 : BitVec 64) = BitVec.ofNat 64 1000000000 from rfl,
     e2 _ _ (by omega) (by omega) (by omega)]
   simp only [pure_bind]
-  rw [intCast_nat (by omega) (by omega) rfl]
+  rw [intCast_nat (by omega) (by omega)]
   simp only [pure_bind]
-  rw [intCast_nat (by omega) (by omega) rfl]
+  rw [intCast_nat (by omega) (by omega)]
   simp only [pure_bind]
   rw [e3 _ _ (by omega)]
   simp only [pure_bind]
-  rw [intCast_nat (by omega) (by omega) rfl]
+  rw [intCast_nat (by omega) (by omega)]
   simp only [pure_bind]
-  rw [intCast_nat (by omega) (by omega) rfl]
+  rw [intCast_nat (by omega) (by omega)]
   simp only [pure_bind]
   rw [e4 _ _ (by omega) (by omega)]
   congr 2

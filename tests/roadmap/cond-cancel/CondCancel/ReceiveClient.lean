@@ -9,8 +9,9 @@ std's cancelable `Io.Condition.wait` and returns `error.Canceled` when that wait
 `main` then receives again without cancelation. `handoff_spec`: the result is 7 under every
 schedule. `handoff_safe`: no schedule gives an error (no race, no deadlock, no illegal call, no
 panic). Both hold for **every implementation `F` of the futex contract** with a cancelable wait next
-to a lock (`IoFutexImpl.CancelWord`), every `Io` whose vtable meets it, and a producer that signals
-or broadcasts.
+to a lock (`IoFutexImpl.CancelWord`) that is ready for such a wait of `main` (`ReadyMain`), every
+`Io` whose vtable meets it, and a producer that signals or broadcasts. Which implementations are
+ready today: `docs/interfaces.md`.
 
 The proof uses the contracts of the sync objects only (`ReceiveSpec.lean`). The protocol and its steps
 are the hand-off's (`Proofs/Shared/Handoff/`): `main` stays at `run` from its spawn to its last
@@ -37,6 +38,10 @@ noncomputable def prodOf : Tgt → Option Ptr
 /-- The client's protocol. -/
 noncomputable abbrev P : Proto Tgt Gh := proto (lo F io b) (prodOf io)
 
+/-- `F` is ready for a cancelable wait of `main`, whose part is the `Box`'s padding in the plain mode
+(`inv_of_box`), at every state of the protocol (`IoFutexImpl.Ready`). -/
+def ReadyMain : Prop := ∀ r : Res, r.Plain → F.ReadyAt (L (lo F io b)) (P F io b) 0 r
+
 theorem gives_env : (P F io b).Gives (F.Env slots io) := (gives (Lo := lo F io b)).left
 
 theorem gives_cancel : (P F io b).Gives (cancelEnv F io) := gives (Lo := lo F io b)
@@ -62,7 +67,7 @@ theorem producer_wp (all : Bool) (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp :
   simp only [ops_eq F hFc]
   fsym [WP.liftMem_pure (projI (Lo := lo F io b) (prodOf := prodOf io) _ _) rfl,
     wp_lockP (Lo := lo F io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F io b) hp,
-    wp_unlockP (Lo := lo F io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F io b),
+    wp_unlockP (Lo := lo F io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F io b) hp,
     wp_signal (Lo := lo F io b) (prodOf := prodOf io) (ioCondU F) rfl io (gives_env F io b) hp,
     wp_broadcast (Lo := lo F io b) (prodOf := prodOf io) (ioCondU F) rfl io (gives_env F io b) hp,
     wp_set (Lo := lo F io b) (prodOf := prodOf io) (ioEvent F) rfl io (gives_env F io b) hp,
@@ -117,8 +122,9 @@ def loopPostU (rM : Res) (r : receiveUncancelableExit × receiveUncancelableLoca
   r.1 = .br4 ∧ Ready F io b rM G m
 
 include hFc in
-theorem receive_body (rM : Res) (hpl : rM.Plain) (s : receiveLocals) (G : ThreadId → Gh) (m : Mem)
-    (d : Nat) (h : loopInv F io b rM s G m d) :
+theorem receive_body (rM : Res) (hpl : rM.Plain)
+    (hrdy : F.ReadyAt (L (lo F io b)) (P F io b) 0 rM) (s : receiveLocals) (G : ThreadId → Gh)
+    (m : Mem) (d : Nat) (h : loopInv F io b rM s G m d) :
     (P F io b).WP 0 ((receive.loop5 (lo F io b).st.ptr io).run s) (fun r G' m' d' =>
       if receive.again5 r.1 then loopInv F io b rM r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : receiveLocals) => 0) s)
@@ -132,8 +138,9 @@ theorem receive_body (rM : Res) (hpl : rM.Plain) (s : receiveLocals) (G : Thread
       (g' := fun r => gH rM r { ph := .run }),
     U_holdStep (Lo := lo F io b),
     wp_cwaitCancel (Lo := lo F io b) (prodOf := prodOf io) (ioCond F hFc) rfl rfl rfl io
-      (gives_cancel F io b) hpl,
-    wp_unlockRun (Lo := lo F io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F io b),
+      (gives_cancel F io b) hpl hrdy,
+    wp_unlockRun (Lo := lo F io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F io b)
+      hpl,
     receive.again5, loopInv, loopPost, Ready, Out]
 
 include hFc in
@@ -159,7 +166,8 @@ include hFc in
 /-- **`receive`**: the producer's 7, or `error.Canceled`; `main` is out of the mutex and of the
 condition, so it can wait again. -/
 theorem receive_wp {p : Ptr} (hp : p = (lo F io b).st.ptr) {rM : Res} (hpl : rM.Plain)
-    {G : ThreadId → Gh} {m : Mem} {d : Nat} (hi : (P F io b).inv (upd G 0 (gO rM { ph := .run })) m) :
+    (hrdy : ReadyMain F io b) {G : ThreadId → Gh} {m : Mem} {d : Nat}
+    (hi : (P F io b).inv (upd G 0 (gO rM { ph := .run })) m) :
     (P F io b).WP 0 (receive p io) (fun r G' m' _ =>
       (r = .ok 7 ∨ r = .error "Canceled") ∧ m'.current = 0 ∧
       (P F io b).inv (upd G' 0 (gO rM { ph := .run })) m') G m d := by
@@ -169,11 +177,12 @@ theorem receive_wp {p : Ptr} (hp : p = (lo F io b).st.ptr) {rM : Res} (hpl : rM.
   fsym [WP.liftMem_pure (projI (Lo := lo F io b) (prodOf := prodOf io) _ _) rfl,
     wp_lockM (Lo := lo F io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F io b) hpl,
     WP.loop _ _ (loopInv F io b rM) (fun _ => 0) (loopPost F io b rM)
-      (receive_body F hFc io b rM hpl),
+      (receive_body F hFc io b rM hpl (hrdy _ hpl)),
     (fitsL (Lo := lo F io b) (prodOf := prodOf io)).wp_hold
       (g' := fun r => gH rM r { ph := .run }),
     U_holdStep (Lo := lo F io b), vOf_ready,
-    wp_unlockRun (Lo := lo F io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F io b),
+    wp_unlockRun (Lo := lo F io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F io b)
+      hpl,
     loopInv, loopPost, Ready, Out]
 
 include hFc in
@@ -193,7 +202,8 @@ theorem receiveU_wp {p : Ptr} (hp : p = (lo F io b).st.ptr) {rM : Res} (hpl : rM
     (fitsL (Lo := lo F io b) (prodOf := prodOf io)).wp_hold
       (g' := fun r => gH rM r { ph := .run }),
     U_holdStep (Lo := lo F io b), vOf_ready,
-    wp_unlockRun (Lo := lo F io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F io b),
+    wp_unlockRun (Lo := lo F io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F io b)
+      hpl,
     loopInv, loopPostU, Ready, Out]
 
 /-! ## `main` -/
@@ -213,7 +223,7 @@ vtable. -/
 theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     (hfit : Mem.GlobalsFit gs) (hgs : gs.length = b)
     (hE : (Mem.ofGlobals σ₀ gs).Knows (cancelEnv F io)) {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ gs)
-    (all : Bool) (d : Nat) :
+    (hrdy : ReadyMain F io b) (all : Bool) (d : Nat) :
     (P F io b).WP 0 (handoff io all) QM G0 { m₀ with current := 0 } d := by
   obtain ⟨rG, hG, ho, hpl, hth, hat, hq, hb⟩ := FOwned.start_globals hfit hE hm₀
   rw [hgs] at hb
@@ -229,7 +239,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
       (hIo := fun h => absurd h (by show ¬ (0 = 16); decide)),
     inv_spawn (Lo := lo F io b) (prodOf := prodOf io),
     WP.liftMem_pure (projI (Lo := lo F io b) (prodOf := prodOf io) _ _) rfl,
-    receive_wp F hFc io b rfl _, receiveU_wp F hFc io b rfl _,
+    receive_wp F hFc io b rfl _ hrdy, receiveU_wp F hFc io b rfl _,
     wp_ewaitRun (Lo := lo F io b) (prodOf := prodOf io) (ioEvent F) rfl io (gives_env F io b) _,
     wp_join (Lo := lo F io b) (prodOf := prodOf io), StructLo.BlkOk.freeable,
     StructLo.BlkOk.of_blocks, joinedAll_of_threads, hsw, box_bytes, Out, hb]
@@ -240,9 +250,10 @@ section Results
 
 variable {F} (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
   {o : Nat → Nat} {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
-  {io} (hE : (Mem.ofGlobals σ₀ gs).Knows (cancelEnv F io)) (all : Bool)
+  {io} (hE : (Mem.ofGlobals σ₀ gs).Knows (cancelEnv F io)) (hrdy : ReadyMain F io gs.length)
+  (all : Bool)
 
-include hFc henv hfit hE
+include hFc henv hfit hE hrdy
 
 /-- **`handoff` gives 7 under every schedule**, whether or not `main`'s waits are canceled. -/
 theorem handoff_spec {v : Except ErrName (BitVec 32)} {m : Mem}
@@ -250,7 +261,7 @@ theorem handoff_spec {v : Except ErrName (BitVec 32)} {m : Mem}
       some (.ok (v, m))) : v = .ok 7 := by
   obtain ⟨_, _, hv, -⟩ := (P F io gs.length).run_sound env (Proto.of_available henv)
     dispatch G0 (dispatch_wp F hFc io _) (fun _ _ _ _ _ hq => hq.2)
-    (by rw [Mem.ofGlobals_threads]; rfl) (main_wp F hFc io _ hfit rfl hE rfl all) h
+    (by rw [Mem.ofGlobals_threads]; rfl) (main_wp F hFc io _ hfit rfl hE rfl hrdy all) h
   exact hv
 
 /-- **No run of `handoff` gives an error**: no data race, no deadlock, no illegal call. -/
@@ -258,7 +269,7 @@ theorem handoff_safe {e : Error} (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o (handoff io all) (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
   (P F io gs.length).run_safe env (Proto.of_available henv) dispatch G0 rfl
     (dispatch_wp F hFc io _) (fun _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
-    (main_wp F hFc io _ hfit rfl hE rfl all) he
+    (main_wp F hFc io _ hfit rfl hE rfl hrdy all) he
 
 end Results
 

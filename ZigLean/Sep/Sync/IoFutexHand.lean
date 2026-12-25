@@ -12,12 +12,14 @@ model as an instance of the contract (`ZigLean/Sep/Sync/IoFutex.lean`): `hand.wa
 `futexWakeC_hand`), and each rule of the contract is proved from the scheduler's wait and wake
 (`Proto.Step` of `SyncOp.wait`/`.wake`), at the lock's word, at a word next to it and for a
 protocol that does not read the scheduler's state. Its cancelation state is `Mem.cancels`
-(`handPending`); it has no steps of its own beyond the scheduler's (`Admin` is empty).
+(`handPending`); it has no steps of its own beyond the scheduler's, so every state is ready for its
+cancelable wait and its wake needs no caller part.
 
-A program's code structure (`IoMutexCode`, `IoEventCode`, `IoCondCode`) takes this instance
-until `Io.Threaded`'s translated slots prove the contract; then this file, the rows and the
-premise are deleted (engine ledger row `s6-futex-hand-rows`, step E3). No client proof uses
-anything of this file but the instance.
+`Io.Threaded`'s translated slots prove the same contract (`ThreadedFutexCode.impl`,
+`ZigLean/Sep/Std/ThreadedFutex.lean`). A program's code structure (`IoMutexCode`, `IoEventCode`,
+`IoCondCode`) takes the hand instance until its translation has those slots; then this file, the
+rows and the premise are deleted (engine ledger row `s6-futex-hand-rows`, step E3). No client
+proof uses anything of this file but the instance.
 -/
 
 namespace Zig
@@ -301,25 +303,44 @@ def hand : IoFutexImpl Tgt where
   waitCancelable := handWaitCancelable
   wake := handWake
   Pending := handPending
-  Admin _ _ _ := False
+  Ready _ _ _ := True
   waitPre := anyPart
   waitPre_plain _ _ _ := trivial
+  wakePre := anyPart
+  wakePre_unmetered _ _ _ := trivial
   waitLock_wp _ hP hcost hc1 he _ hg hok _ hi h := FLock.wp_handWaitLock hP hc1 he hg hok hi h hcost
-  wakeLock_wp _ hP hcost hc _ hg hok hi h := FLock.wp_syncWakeOn hP hc hg hok hi h hcost
-  waitWord_wp _ p hP hW hap hcost hg _ _ hi _ _ _ hUa hlive hUs hUo _ hlva h :=
-    FLock.wp_handWaitWord hP hW hap p hg hi hUa hlive hUs hUo hlva h hcost
-  wakeWord_wp _ hP hW hap hcost _ hi h := FLock.wp_handWakeWord hP hW hap hi h hcost
-  waitSched_wp _ hcost hns _ hi hkeep _ hbytes hread h :=
-    wp_handWaitSched hns hi hkeep hbytes hread h hcost
-  waitCancelableSched_wp _ hcost hns hc hi hkeep _ hbytes hread h :=
-    wp_handWaitCancelableSched hns hc hi hkeep hbytes hread h hcost
+  wakeLock_wp _ hP hcost hc _ hg hok _ hi h := FLock.wp_syncWakeOn hP hc hg hok hi h hcost
+  waitWord_wp := @fun _ L _ _ _ _ _ _ _ _ _ _ _ g _ _ p hP hW hap hcost hg _ _ hi _ _ _ hUa hlive
+      hUs hUo _ hlva h => by
+    have hUa := hUa (L.part g)
+    have hlive := hlive (L.part g)
+    have hUs := hUs (L.part g)
+    have hUo := hUo (L.part g)
+    have hlva := hlva (L.part g)
+    rw [L.setPart_self] at hUa hlive hUs hUo hlva
+    exact FLock.wp_handWaitWord hP hW hap p hg hi hUa hlive hUs hUo hlva h hcost
+  wakeWord_wp _ hP hW hap hcost _ _ _ _ hi h := FLock.wp_handWakeWord hP hW hap hi
+    (fun d hd G₁ rX m₁ j cs m' hg hU hw hj => h d hd G₁ rX m₁ j cs m' hg hU hw (by omega)) hcost
+  waitSched_wp := @fun _ _ _ r₀ _ _ _ _ _ _ _ _ hcost hns _ _ hi _ hkeep hbytes hread _ h =>
+    wp_handWaitSched hns hi (hkeep r₀) (hbytes r₀) (hread r₀) h hcost
+  waitCancelableSched_wp := @fun _ _ _ r₀ _ _ _ _ _ _ _ _ hcost hns hc _ _ hi _ hkeep hbytes hread _
+      h =>
+    wp_handWaitCancelableSched hns hc hi (hkeep r₀) (hbytes r₀) (hread r₀) h hcost
 
 /-- **The hand model's cancelable wait at a word next to a lock** (`CancelWord`): a request pending
 at the call is delivered at once, at `g`, and `t` goes on at `p` (`hret`); else the scheduler's wait
 (`Fits.wordWaitStepTo`), then the late check at `p`. -/
 theorem hand_cancelWord : (hand : IoFutexImpl Tgt).CancelWord where
-  wait_wp := @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ hi hreq hret _ hUa
-      hlive hUs hUo _ _ _ hlva h => by
+  wait_wp := @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ _ hi hreq hret _
+      hUa hlive hUs hUo _ _ _ hlva h => by
+    have hreq := hreq (L.part g)
+    have hret := hret (L.part g)
+    have hUa := hUa (L.part g)
+    have hlive := hlive not_false (L.part g)
+    have hUs := hUs (L.part g)
+    have hUo := hUo (L.part g)
+    have hlva := hlva (L.part g)
+    rw [L.setPart_self] at hreq hret hUa hlive hUs hUo hlva
     show P.WP t ((·.1) <$> (futexWaitCancelableC io W.ptr e : CM Tgt Unit _).run ()) Q G m n
     refine WP.map ?_
     unfold futexWaitCancelableC
@@ -339,7 +360,7 @@ theorem hand_cancelWord : (hand : IoFutexImpl Tgt).CancelWord where
       have hgp : L.ph (K.pl.set g p) = .out := (hP.lph _ _).trans hg
       refine WP.bind (WP.futexWaitC fun k hk =>
         ⟨L.set g .away rnil, hP.goAway hg hi (hUa G · m), fun G₁ m₁ hg₁ hi₁ =>
-          hP.wordWaitStepTo hW hap p hg (hP.heldOut hg hi) (hlive not_false) hUs hUo
+          hP.wordWaitStepTo hW hap p hg (hP.heldOut hg hi) hlive hUs hUo
             (K' := fun _ G' m' => P.WP t ((lateCancelC : CM Tgt Unit _).run ()) _ G' m' k)
             (fun G₂ m' hc' hi' => wp_handLateCancel hc' hi'
               (fun _ _ hg₁ hi₁ => hP.inv_cur t hi₁ (by rw [hg₁, hgp]; decide))

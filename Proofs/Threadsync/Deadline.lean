@@ -171,7 +171,9 @@ theorem deadlinePre.elim {t : ThreadId} {r₀ : Res}
       (∀ q bs, bs.size = 48 → FTTriple (DPart DR q bs ⋆ cur t)
         (free q) (fun _ => (· = r₀) ⋆ cur t)) ∧
       (∀ q bs r, DPart DR q bs r → stackPre 24 t r) :=
-  stackPre.elim (n := 48) (a := 8) (by decide) (by decide) (by decide) hp
+  let ⟨DR, hu, halloc, hfree, hpre, _⟩ :=
+    stackPre.elim (n := 48) (a := 8) (by decide) (by decide) (by decide) hp
+  ⟨DR, hu, halloc, hfree, hpre⟩
 
 /-- The deadline residual of a Plain caller (`deadlinePre`'s first admission): the caller's own
 part, which stays Plain while the block lives, for a wait that blocks again with the block
