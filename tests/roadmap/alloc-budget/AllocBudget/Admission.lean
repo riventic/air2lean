@@ -42,7 +42,7 @@ nonvacuity_witness cAllocSpec.creation := by
   match o, hr with
   | some (.ok (p, m)), _ =>
     obtain ⟨r', hh', ⟨γ, b₁, b₂, h⟩, hs⟩ := (setup_spec 8 A _ _ (by simp) hA).holds_of_ok hh hp
-      (Mem.init_fseq .fresh globals0 fit) hrun
+      (mem0_fseq .fresh #[]) hrun
     exact ⟨fba p.1 (buf A) γ 0, p.2, 8, Frac.one, by decide, by decide,
       ⟨1, 0, by decide, by decide, show 32 + 2 ^ 0 + 1 ≤ 2 ^ 64 by decide⟩,
       FAdmit.iff_at.mpr ⟨m, hs, FAdmit.At.frame ⟨r', rF, hh', h⟩⟩⟩

@@ -1,7 +1,7 @@
 import AllocBudget.Spec
 import AllocBudget.Fba
 import AllocBudget.Client
-import ZigLean.Sep.Core.WitnessStart
+import ZigLean.Sep.Iface.StartGlobals
 import ZigLean.Sep.Std.ThreadDeadline
 
 /-!
@@ -13,7 +13,8 @@ client and tests that the budget is whole again.
 * `client_whole`: the client over a `Budget` over any child ends with the count at zero, because it gives the whole
   fee back (`tallyInv_whole`). So the program never returns `2000`.
 * `budget_client_spec`: the program over the memory of its buffer and its two vtables.
-* `start`: the start memory `mem0` holds exactly that.
+* `start`: the start memory `mem0` holds exactly that. The proof names the globals that the program uses (`gs`) and
+  frames the others (0.15.2's and 0.14.1's empty constant), so one text holds for every Zig version.
 * `client_start`: both together. No allocator is a hypothesis.
 -/
 
@@ -81,97 +82,56 @@ theorem budget_client_spec [Ext] (v : BitVec 8) (L : BitVec 64) (A : Nat) (q : F
 
 /-! ## The start memory holds the precondition -/
 
-/-- A vtable's bytes. -/
-def vtBytes (fs : VTableFns) : Array Byte :=
-  Enc.encode (⟨fs.alloc, fs.resize, fs.remap, fs.free⟩ : mem_Allocator_VTable)
+/-- The globals the program uses, blocks 0 to 10 in every Zig version: the buffer (4), the two vtables (9, 10) and
+the functions in them. -/
+def gs : List (Array Byte × Nat × BlockKind) :=
+  let f := (#[.undef], 1, .constGlobal)
+  [f, f, f, f, (Array.replicate 32 .undef, 1, .global), f, f, f, f, (vtableBytes fns.toList, 8, .constGlobal),
+    (vtableBytes fbaFns.toList, 8, .constGlobal)]
 
-theorem vtBytes_size {fs : VTableFns} (h : fs = fns ∨ fs = fbaFns) : (vtBytes fs).size = 32 := by
-  rcases h with rfl | rfl <;> decide +kernel
+theorem globals0_eq : globals0 = gs ++ globals0.drop gs.length := by decide +kernel
 
-theorem vtBytes_decode {fs : VTableFns} (h : fs = fns ∨ fs = fbaFns) (i : Nat) (hi : i < fs.toList.length) :
-    Enc.decode ((vtBytes fs).extract (8 * i) (8 * i + 8)) = pure fs.toList[i] := by
-  simp only [VTableFns.toList, List.length_cons, List.length_nil] at hi
-  rcases h with rfl | rfl <;>
-    match i, hi with
-    | 0, _ | 1, _ | 2, _ | 3, _ =>
-      simp only [VTableFns.toList, List.getElem_cons_succ, List.getElem_cons_zero]
-      exact result_eq _ (by decide +kernel)
-
-/-- A `const` vtable global is known from the start on. -/
-theorem vt_start {m : Mem} {P : FAssn} (hs : m.FSeq) {fs : VTableFns} (hf : fs = fns ∨ fs = fbaFns) (j : BlockId)
-    (h : FAdmit.At m (gblock j (vtBytes fs) 8 .constGlobal ⋆ P)) : FAdmit.At m (vtR ⟨some j, 0⟩ fs.toList ⋆ P) := by
-  unfold gblock at h
-  rw [vtBytes_size hf] at h
-  simp only [sep_ex_eq] at h
-  obtain ⟨A, h⟩ := h.ex
-  obtain ⟨hA, h⟩ := (h.mono fun _ x => sep_assoc x).lift
-  have h := h.eupd hs (EUpd.frame (EUpd.frame (vtR_intro (vtp := ⟨some j, 0⟩) (fns := fs.toList)
-    (by simpa using hA.2 (by decide)) (vtBytes_size hf) (by simp [VTableFns.toList]) (vtBytes_decode hf))))
-  exact (h.mono fun _ x => ac_cast x (Q := (vtR ⟨some j, 0⟩ fs.toList ⋆ P) ⋆
-    (up (bytesAt ⟨some j, 0⟩ A 32 .constGlobal (vtBytes fs)) ⋆ (known j A ⋆ gext j 32 .constGlobal))) (by ac_rfl)).frame
-
-attribute [local fsym_facts] MemFacts.bytesAt_bound MemFacts.regionIn_bound in
-/-- The buffer's bytes as a region, with half of its extent lent off the authority. -/
-theorem buffer_parts (A : Nat) :
-    EUpd (up (bytesAt bufp A 32 .global (Array.replicate 32 .undef)) ⋆ bext 4 32 .global)
-      (⟪A + 0 + 32 ≤ 2 ^ 63⟫ ⋆ (up (regionIn bufp A 32 .global 1 (Array.replicate 32 .undef)) ⋆
-        (bshare 4 Frac.one.half 32 ⋆ bauth 4 32 .global Frac.one.half))) := by fsym_entail
-
-/-- The buffer's global gives the allocator's memory. -/
-theorem buffer_start {m : Mem} {P : FAssn} (hs : m.FSeq)
-    (h : FAdmit.At m ((gblock 4 (Array.replicate 32 .undef) 1 .global ⋆ bclaim 4 0 32) ⋆ P)) :
-    ∃ A, A + 32 ≤ 2 ^ 63 ∧ FAdmit.At m ((up (regionIn bufp A 32 .global 1 (Array.replicate 32 .undef)) ⋆
-      (bshare 4 Frac.one.half 32 ⋆ bclaim 4 0 32 none)) ⋆ P) := by
-  unfold gblock gext at h
-  simp only [Array.size_replicate, sep_ex_eq, Nat.reduceLT, ↓reduceIte] at h
-  obtain ⟨A, h⟩ := h.ex
-  obtain ⟨-, h⟩ := (h.mono fun _ x => ac_cast x (Q := ⟪0 < A ∧ (True → A % 1 = 0)⟫ ⋆
-    ((up (bytesAt bufp A 32 .global (Array.replicate 32 .undef)) ⋆ bext 4 32 .global) ⋆
-      (known 4 A ⋆ (bclaim 4 0 32 ⋆ P)))) (by ac_rfl)).lift
-  obtain ⟨hA, h⟩ := ((h.eupd hs (EUpd.frame (buffer_parts A))).mono fun _ x => sep_assoc x).lift
-  exact ⟨A, hA, (h.mono fun _ x => ac_cast x (Q := ((up (regionIn bufp A 32 .global 1 (Array.replicate 32 .undef)) ⋆
-    (bshare 4 Frac.one.half 32 ⋆ bclaim 4 0 32 none)) ⋆ P) ⋆ (known 4 A ⋆ bauth 4 32 .global Frac.one.half))
-    (by ac_rfl)).frame⟩
-
-/-- The start memory with the oracle's words set apart. -/
+/-- The start memory: these globals, then the program's others, with the oracle's words set apart. -/
 theorem mem0_eq (σ : Placement) (arbitrary : Array (BitVec 64)) :
-    mem0 σ arbitrary = { Mem.ofGlobals σ globals0 with arbitrary } := rfl
+    mem0 σ arbitrary = { Mem.ofGlobals σ (gs ++ globals0.drop gs.length) with arbitrary } := by
+  rw [← globals0_eq]; rfl
 
-/-- The globals by name: the functions, the buffer (4) and the two vtables (9, 10). -/
-theorem globals0_eq : globals0 =
-    let f := (#[.undef], 1, .constGlobal)
-    [f, f, f, f, (Array.replicate 32 .undef, 1, .global), f, f, f, f, (vtBytes fns, 8, .constGlobal),
-      (vtBytes fbaFns, 8, .constGlobal)] := rfl
+theorem fit : Mem.GlobalsFit (gs ++ globals0.drop gs.length) := by decide +kernel
 
-theorem fit : Mem.GlobalsFit globals0 := by decide +kernel
+theorem lo : ∀ g ∈ gs ++ globals0.drop gs.length, g.2.2.mappedLo = 0 := by decide +kernel
 
-theorem lo : ∀ g ∈ globals0, g.2.2.mappedLo = 0 := by decide +kernel
+theorem mem0_fseq (σ : Placement) (arbitrary : Array (BitVec 64)) : (mem0 σ arbitrary).FSeq :=
+  mem0_eq σ arbitrary ▸ (Mem.init_fseq σ _ fit).withOracle arbitrary
 
 /-- **The program's precondition holds at its start**, under every placement and oracle. -/
 theorem start (σ : Placement) (arbitrary : Array (BitVec 64)) : ∃ A, A + 32 ≤ 2 ^ 63 ∧
     FAdmit.At (mem0 σ arbitrary) ((up (regionIn bufp A 32 .global 1 (Array.replicate 32 .undef)) ⋆
       (bshare 4 Frac.one.half 32 ⋆ bclaim 4 0 32 none)) ⋆
         ((vtR vtp fns.toList ⋆ vtR ⟨some 10, 0⟩ fbaFns.toList) ⋆ plain)) := by
-  have hs := Mem.init_fseq σ globals0 fit
-  have h := FAdmit.At.init_claims σ globals0 lo
-  rw [globals0_eq] at hs h
-  simp only [globals, gclaims, List.length_cons, List.length_nil, sepN, List.getElem?_cons_succ,
-    List.getElem?_cons_zero, Nat.reduceAdd, vtBytes_size (.inl rfl), vtBytes_size (.inr rfl), Array.size_replicate,
-    List.size_toArray, Zig.sep_emp_eq] at h
-  -- the buffer and the two vtables; the functions' globals join the frame
+  have h := FAdmit.At.init_claims_prefix σ gs _ lo
+  simp only [globals, gclaims, gs, List.length_cons, List.length_nil, sepN, List.getElem?_cons_succ,
+    List.getElem?_cons_zero, Nat.reduceAdd, Array.size_replicate, List.size_toArray, vtableBytes_size,
+    VTableFns.toList, Nat.reduceMul, Zig.sep_emp_eq] at h
+  -- the buffer and the two vtables; the functions' globals and the vtables' claims join the frame
+  let b := gblock 4 (Array.replicate 32 .undef) 1 .global
+  let v (j : BlockId) (fs : VTableFns) := gblock j (vtableBytes fs.toList) 8 .constGlobal
   let f (j : BlockId) := gblock j #[.undef] 1 .constGlobal
-  have h := (h.mono fun _ x => ac_cast x (Q := (gblock 9 (vtBytes fns) 8 .constGlobal ⋆
-    (gblock 10 (vtBytes fbaFns) 8 .constGlobal ⋆ ((gblock 4 (Array.replicate 32 .undef) 1 .global ⋆ bclaim 4 0 32) ⋆ plain))) ⋆
+  have h := (h.mono fun _ x => ac_cast x (Q := (b ⋆ (v 9 fns ⋆ (v 10 fbaFns ⋆ (bclaim 4 0 32 ⋆ plain)))) ⋆
       ((f 0 ⋆ f 1 ⋆ f 2 ⋆ f 3 ⋆ f 5 ⋆ f 6 ⋆ f 7 ⋆ f 8) ⋆ (bclaim 0 0 1 ⋆ bclaim 1 0 1 ⋆ bclaim 2 0 1 ⋆ bclaim 3 0 1 ⋆
         bclaim 5 0 1 ⋆ bclaim 6 0 1 ⋆ bclaim 7 0 1 ⋆ bclaim 8 0 1 ⋆ bclaim 9 0 32 ⋆ bclaim 10 0 32))) (by
-      simp only [f]; ac_rfl)).frame
-  have h := vt_start hs (.inl rfl) 9 h
-  have h := vt_start hs (.inr rfl) 10 (h.mono fun _ x => of_eq (sep_left_comm_eq _ _ _) x)
-  obtain ⟨A, hA, h⟩ := buffer_start hs (h.mono fun _ x => ac_cast x
-    (Q := (gblock 4 (Array.replicate 32 .undef) 1 .global ⋆ bclaim 4 0 32) ⋆
-      ((vtR vtp fns.toList ⋆ vtR ⟨some 10, 0⟩ fbaFns.toList) ⋆ plain)) (by ac_rfl))
-  obtain ⟨r, rF, hh, hp⟩ := h
-  exact ⟨A, hA, r, rF, hh.withOracle arbitrary, hp⟩
+      simp only [b, v, f, VTableFns.toList]; ac_rfl)).frame
+  have vt (j : BlockId) (fs : VTableFns) : EUpd (v j fs) (vtR ⟨some j, 0⟩ fs.toList ⋆ v j fs) :=
+    gblock_vtR (by decide) (by decide) (by simp [VTableFns.toList])
+  have h := h.eupd (Mem.init_fseq σ _ fit) (EUpd.trans (EUpd.frame (gblock_region (n := 32) (by decide) (by decide)
+    (Nat.dvd_refl 1) (by simp) (by simp))) (EUpd.frameL (EUpd.trans (EUpd.frame (vt 9 fns))
+      (EUpd.frameL (EUpd.frame (vt 10 fbaFns))))))
+  rw [sep_ex_eq] at h
+  obtain ⟨A, h⟩ := h.ex
+  obtain ⟨⟨-, -, hA⟩, h⟩ := (h.mono fun _ x => sep_assoc x).lift
+  simp only [Array.size_replicate] at hA h
+  refine ⟨A, hA, mem0_eq σ arbitrary ▸ ((h.mono fun _ x => ac_cast x ?_).frame
+    (R := (known 4 A ⋆ bauth 4 32 .global Frac.one.half) ⋆ (v 9 fns ⋆ v 10 fbaFns))).withOracle arbitrary⟩
+  ac_rfl
 
 /-- **The program from its start.** From `mem0`, under every placement and every sequence of the oracle's words, in
 every environment and for every limit: each run that ends returns the client's sum or `1000`; it is never
@@ -183,7 +143,7 @@ theorem client_start [Ext] (σ : Placement) (arbitrary : Array (BitVec 64)) (v :
     | some (.ok (r, _)) => Res v r := by
   obtain ⟨A, hA, r, rF, hh, hp⟩ := start σ arbitrary
   have h := (budget_client_spec v L A _ _ (by simp) hA).toSolo n _ r rF hh hp
-    (mem0_eq σ arbitrary ▸ (Mem.init_fseq σ globals0 fit).withOracle arbitrary)
+    (mem0_fseq σ arbitrary)
   split at h <;> rename_i he <;> rw [he]
   · trivial
   · exact h
