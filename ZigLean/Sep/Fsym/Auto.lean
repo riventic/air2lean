@@ -9867,6 +9867,524 @@ def loopInvRule? (g : MVarId) (L : Bk) (lem : Name) (R : RegLoop) (x f : Expr) :
     return .ok (k, step.mvarId!, left, if postN?.isNone then some post.mvarId! else none)
   catch ex => rollback; throw ex
 
+/-! ## Joins of paths (ledger #join-state-from-paths)
+
+At `x >>= f` with several paths through `x` (an `if`, a `match`), `f` is walked once. The walk of `x`
+runs with `f` marked (`atJoin n f`); a path that reaches the marked continuation waits (`JoinPath`).
+When all have ended, paths whose remaining programs and atoms agree up to the values in them (`Join`)
+get one goal: the values that differ become variables `ys`, a fact that every path proves is a
+hypothesis, and what each path knows is a case of `Paths (D₁ ∨ D₂ ∨ …)`, so nothing is lost. The
+hypothesis `JoinRest` of the paths states that goal; each path closes by it with its own values.
+
+A path that does not agree with another (another atom, another exit, a pointer of its own for an owned
+address) is walked on alone, from the goal it stopped at: the walk without the join. -/
+
+/-- A constant that can split the walk of the program that names it: a conditional, a `match`, a loop,
+an indirect call, a function of the program. -/
+def isBranchConst (env : Environment) (c : Name) : Bool :=
+  [``ite, ``dite, ``Option.elim, ``Zig.loop, ``Zig.callIndirect].contains c || isMatcherCore env c ||
+    (!isLibraryConst env c && match env.find? c with
+      | some (.defnInfo i) | some (.opaqueInfo i) =>
+        match i.type.getForallBody.getAppFn with
+        | .const h _ => [``StateT, ``MemM, ``MM, ``CM, ``ConcM, ``Zig.Result, ``Zig.M].contains h
+        | _ => false
+      | _ => false)
+
+/-- The program `e` can split the walk before the end of an enclosing join (`atJoin`). -/
+def restBranches (e : Expr) : MetaM Bool := do
+  let env ← getEnv
+  return (e.findExt? fun
+    | .const c _ => if isBranchConst env c then .found else .done
+    | s => if s.isAppOf ``atJoin then .done else .visit).isSome
+
+/-- The program after the command that `c` splits on: `f` of `x >>= f`, also where the branches of
+an `if` carry it (`ite_bind`). -/
+def joinCont? (c : Expr) : Option Expr := do
+  if c.isAppOfArity ``ite 5 then
+    let (t, e) := (c.getArg! 3, c.getArg! 4)
+    guard (t.isAppOfArity ``Bind.bind 6 && e.isAppOfArity ``Bind.bind 6 && t.getArg! 5 == e.getArg! 5)
+    return t.getArg! 5
+  guard (c.isAppOfArity ``Bind.bind 6)
+  return c.getArg! 5
+
+/-- `c` with its continuation (`joinCont?`) replaced by `f`. -/
+def setCont (c f : Expr) : Expr :=
+  let set (b : Expr) := mkAppN b.getAppFn (b.getAppArgs.set! 5 f)
+  if c.isAppOfArity ``ite 5 then
+    mkAppN c.getAppFn ((c.getAppArgs.set! 3 (set (c.getArg! 3))).set! 4 (set (c.getArg! 4)))
+  else set c
+
+/-- The marks of the joins removed (`atJoin n f` is `f`). -/
+def unmark (e : Expr) : Expr :=
+  if (e.find? (·.isConstOf ``atJoin)).isNone then e else
+    (e.replace fun s => if s.isAppOf ``atJoin && s.getAppNumArgs ≥ 5 then
+        some (mkAppRange (unmarkArg (s.getArg! 4)) 5 s.getAppNumArgs s.getAppArgs).headBeta
+      else none)
+where
+  /-- (a continuation contains the marks of the joins around it) -/
+  unmarkArg (f : Expr) : Expr := f.replace fun s =>
+    if s.isAppOf ``atJoin && s.getAppNumArgs ≥ 5 then some (s.getArg! 4) else none
+
+/-- The goal `g` without marks and without the hypotheses of the joins: a goal the walk leaves. -/
+def unmarkGoal (g : MVarId) : MetaM MVarId := g.withContext do
+  let t ← instantiateMVars (← g.getType)
+  let t' := unmark t
+  let mut g ← if t' == t then pure g else g.replaceTargetDefEq t'
+  for d in (← getLCtx).decls.toArray.reverse do
+    if let some d := d then
+      if d.type.isAppOfArity ``JoinRest 1 then g ← g.tryClear d.fvarId
+  return g
+
+/-- One path of a join in the language of the context where the paths begin. -/
+structure PathView where
+  path : JoinPath
+  /-- The values of the outer data locals in the path, as they stand there. -/
+  vals : Array Expr
+  /-- The hypothesis `JoinRest`. -/
+  rest : FVarId
+  /-- The path's own locals (data and facts), their types converted (`conv`). -/
+  locals : Array LocalDecl
+  /-- The outer context with the path's own locals. -/
+  lctx : LocalContext
+  insts : LocalInstances
+  /-- The locals that rename an outer local, and that local. -/
+  from' : Array Expr
+  to : Array Expr
+  B : Bk
+  α : Expr
+  /-- The precondition as the goal has it, and its atoms, the program and the post converted. -/
+  P : Expr
+  ats : Array Expr
+  c : Expr
+  Q : Expr
+
+/-- A term of the path in the outer language. -/
+def PathView.conv (v : PathView) (e : Expr) : Expr := e.replaceFVars v.from' v.to
+
+/-- The path as a view, `none` if a local of its own is a definition (`let`). -/
+def pathView? (Φ : MVarId) (outer : LocalContext) (xs : Array Expr) (p : JoinPath) :
+    MetaM (Option PathView) := p.goal.withContext do
+  let (goal, B, α, P, c, Q) ← view p.goal
+  let p := { p with goal }
+  let mut rest? : Option (FVarId × Array Expr) := none
+  for d in ← getLCtx do
+    if d.type.isAppOfArity ``JoinRest 1 then
+      let φ ← instantiateMVars d.type.appArg!
+      if φ.getAppFn == mkMVar Φ then rest? := some (d.fvarId, φ.getAppArgs)
+  let some (rest, vals) := rest? | return none
+  let mut from' := #[]
+  let mut to := #[]
+  for (x, v) in xs.zip vals do
+    if v.isFVar && !outer.contains v.fvarId! && !from'.contains v then
+      from' := from'.push v; to := to.push x
+  let mut lctx := outer
+  let mut locals := #[]
+  for d in ← getLCtx do
+    if d.isImplementationDetail || outer.contains d.fvarId || from'.contains d.toExpr ||
+      d.type.isAppOfArity ``JoinRest 1 then continue
+    if d.isLet then return none
+    let ty := (← instantiateMVars d.type).replaceFVars from' to
+    let d := LocalDecl.cdecl d.index d.fvarId d.userName ty d.binderInfo d.kind
+    locals := locals.push d
+    lctx := lctx.addDecl d
+  let conv (e : Expr) : MetaM Expr := return (← instantiateMVars e).replaceFVars from' to
+  return some { path := p, vals, rest, locals, lctx, insts := ← getLocalInstances, from', to,
+                B, α, P, ats := atoms (← conv P), c := ← conv c, Q := ← conv Q }
+
+/-- A variable of the joined state: a term that differs between the paths. -/
+structure JoinVar where
+  decl : LocalDecl
+  /-- Its value in each path (outer language). -/
+  vals : Array Expr
+  isProof : Bool
+
+/-- The joined goal under construction. -/
+structure JoinSt where
+  lctx : LocalContext
+  vars : Array JoinVar := #[]
+  memo : Std.HashMap (Array Expr) Expr := {}
+
+/-- The search for the common form of terms of several paths (`joinTerm`); it fails by `throw`. -/
+abbrev JoinM := StateRefT JoinSt MetaM
+
+/-- A term of the paths' data: not a function, a program, an assertion or a type. -/
+def isDataType (ty : Expr) : MetaM Bool := do
+  let w ← whnfD ty
+  return !w.isForall && !w.isSort
+
+mutual
+/-- The **common form** of the terms `ts` of the paths `vs` (one each): equal terms are themselves;
+the values of an outer local are that local; terms of one shape are joined part by part; other data
+become a variable (`new`: may a new one be made). Data below a function that is not a constructor
+become a variable as a whole. -/
+partial def joinTerm (vs : Array PathView) (outer : LocalContext) (ts : Array Expr) (new := true) :
+    JoinM Expr := do
+  let t := ts[0]!
+  let outerFact (e : Expr) : MetaM Bool := do
+    if !e.hasFVar then return false
+    let fs := (Lean.collectFVars {} e).fvarIds
+    fs.anyM fun f => do
+      let some d := outer.find? f | return false
+      withLCtx outer vs[0]!.insts (isProp d.type)
+  if ts.all (· == t) then
+    unless ← outerFact t do return t
+  if let some y := (← get).memo.get? ts then return y
+  if ts.all (!·.hasLooseBVars) then
+    let ty ← typeIn vs[0]! t
+    if ← withLCtx vs[0]!.lctx vs[0]!.insts (isProp ty) then return ← joinVar vs outer ts true new
+    if ← withLCtx vs[0]!.lctx vs[0]!.insts (isDataType ty) then
+      if ts.all (·.isApp) then
+        if ← isConstructorApp' t then
+          if let some r ← attempt (joinArgs vs outer ts new) then return r
+        -- (terms that differ only in values that already have a variable)
+        else if let some r ← attempt (joinArgs vs outer ts false) then return r
+      return ← joinVar vs outer ts false new
+  joinArgs vs outer ts new
+
+/-- `x`, or `none` with the state as before. -/
+partial def attempt (x : JoinM Expr) : JoinM (Option Expr) := do
+  let s ← get
+  try return some (← x) catch _ => set s; return none
+
+/-- The type of a term of a path. -/
+partial def typeIn (v : PathView) (t : Expr) : MetaM Expr :=
+  withLCtx v.lctx v.insts do instantiateMVars (← inferType t)
+
+/-- A new variable for the terms `ts`. -/
+partial def joinVar (vs : Array PathView) (outer : LocalContext) (ts : Array Expr) (isProof new : Bool) :
+    JoinM Expr := do
+  unless new || isProof do throwError "a new variable"
+  let tys ← (vs.zip ts).mapM fun (v, t) => typeIn v t
+  let ty ← if isProof then joinTerm vs outer tys new else
+    if tys.all (· == tys[0]!) then pure tys[0]! else throwError "the types of {ts} differ"
+  if hasFVarOutside (← get).lctx ty then throwError "the type {ty} is a path's own"
+  let name := match ts[0]! with
+    | .fvar f => (vs[0]!.lctx.find? f).elim `a (·.userName)
+    | _ => if isProof then `h else `a
+  let fvarId ← mkFreshFVarId
+  let decl := LocalDecl.cdecl 0 fvarId name ty .default .default
+  modify fun s => { lctx := s.lctx.addDecl decl, vars := s.vars.push { decl, vals := ts, isProof },
+                    memo := s.memo.insert ts (mkFVar fvarId) }
+  return mkFVar fvarId
+
+/-- Terms of one shape, part by part. -/
+partial def joinArgs (vs : Array PathView) (outer : LocalContext) (ts : Array Expr) (new : Bool) :
+    JoinM Expr := do
+  let sub (f : Expr → Option Expr) : JoinM Expr := do
+    let some us := ts.mapM f | throwError "shapes differ"
+    joinTerm vs outer us new
+  match ts[0]! with
+  | .app .. =>
+    let n := ts[0]!.getAppNumArgs
+    unless ts.all (·.getAppNumArgs == n) do throwError "shapes differ"
+    let fn := ts[0]!.getAppFn
+    let fn ← if ts.all (·.getAppFn == fn) then pure fn
+      else if ts.any (·.getAppFn.isConst) then throwError "heads differ"
+      else joinArgs vs outer (ts.map (·.getAppFn)) new
+    let mut r := fn
+    for i in [0:n] do r := mkApp r (← sub fun t => some (t.getArg! i))
+    return r
+  | .lam n _ _ bi =>
+    let ty ← sub fun | .lam _ ty _ _ => some ty | _ => none
+    return .lam n ty (← sub fun | .lam _ _ b _ => some b | _ => none) bi
+  | .forallE n _ _ bi =>
+    let ty ← sub fun | .forallE _ ty _ _ => some ty | _ => none
+    return .forallE n ty (← sub fun | .forallE _ _ b _ => some b | _ => none) bi
+  | .letE n _ _ _ nd =>
+    let ty ← sub fun | .letE _ ty _ _ _ => some ty | _ => none
+    let v ← sub fun | .letE _ _ v _ _ => some v | _ => none
+    return .letE n ty v (← sub fun | .letE _ _ _ b _ => some b | _ => none) nd
+  | .proj s i _ => return .proj s i (← sub fun | .proj _ j b => if i == j then some b else none | _ => none)
+  | .mdata d _ => return .mdata d (← sub fun | .mdata _ b => some b | _ => none)
+  | t => if ts.all (· == t) then return t else throwError "{ts} differ"
+
+/-- A constructor application (not a number's). -/
+partial def isConstructorApp' (t : Expr) : MetaM Bool := do
+  let .const c _ := t.getAppFn | return false
+  let some (.ctorInfo i) := (← getEnv).find? c | return false
+  return i.induct != ``Nat && i.induct != ``Int && i.induct != ``BitVec && i.induct != ``Fin
+end
+
+/-- The assertion under `up`, for the comparison of two atoms' heads and arguments. -/
+def atomCore (a : Expr) : Expr :=
+  let a := a.consumeMData
+  if a.isAppOfArity ``Zig.FAssn.up 1 then a.appArg!.consumeMData.headBeta else a
+
+/-- The address of an atom: its first argument that is a pointer or a block number. -/
+def atomKey? (v : PathView) (a : Expr) : MetaM (Option Expr) :=
+  withLCtx v.lctx v.insts do
+    for x in (atomCore a).getAppArgs do
+      let ty ← whnfR (← inferType x)
+      if ty.isConstOf ``Zig.Ptr || ty.isConstOf ``Zig.BlockId then return some x
+      if ty.isConstOf ``Nat then return none
+    return none
+
+/-- The atoms of `w` in the order of `v`'s, each with the one it is joined with: of the same head and
+address, with the most equal arguments. `none` if an atom of either has no partner. -/
+def matchAtoms (outer : LocalContext) (v w : PathView) : MetaM (Option (Array Expr)) := do
+  unless v.ats.size == w.ats.size do return none
+  let mut left := w.ats
+  let mut out := #[]
+  for a in v.ats do
+    if let some i := left.idxOf? a then
+      out := out.push a; left := left.eraseIdx! i; continue
+    out := out.push default
+  for i in [0:v.ats.size] do
+    if out[i]! != default then continue
+    let a := v.ats[i]!
+    let ca := atomCore a
+    let ka ← atomKey? v a
+    let mut best : Option (Nat × Nat) := none
+    for j in [0:left.size] do
+      let cb := atomCore left[j]!
+      unless ca.getAppFn == cb.getAppFn && ca.getAppNumArgs == cb.getAppNumArgs do continue
+      unless (a.isAppOfArity ``Zig.FAssn.up 1) == (left[j]!.isAppOfArity ``Zig.FAssn.up 1) do continue
+      let ok := match ka, ← atomKey? w left[j]! with
+        -- (one variable for two addresses only where each path made its own memory)
+        | some x, some y => x == y || (hasFVarOutside outer x && hasFVarOutside outer y)
+        | none, none => true
+        | _, _ => false
+      unless ok do continue
+      let eqs := (ca.getAppArgs.zip cb.getAppArgs).foldl (fun n (x, y) => if x == y then n + 1 else n) 0
+      if best.all (·.2 < eqs) then best := some (j, eqs)
+    let some (j, _) := best | return none
+    out := out.set! i left[j]!
+    left := left.eraseIdx! j
+  return some out
+
+/-- `∃ x, body` over the local `d` of the context. -/
+def mkExistsLocal (d : LocalDecl) (body : Expr) : MetaM Expr := do
+  return mkApp2 (mkConst ``Exists [← getLevel d.type]) d.type (← mkLambdaFVars #[d.toExpr] body)
+
+/-- The proof of a case `∃ xs, x₁ = a₁ ∧ …` of `Paths` by the path's own locals `ws` (its data and
+facts) and `rfl`. -/
+partial def provePathCase (ty : Expr) (ws : List Expr) : MetaM Expr := do
+  let ty := ty.headBeta
+  if ty.isAppOfArity ``Exists 2 then
+    let w :: ws := ws | throwError "no witness"
+    let p := ty.appArg!
+    return mkApp4 (mkConst ``Exists.intro ty.getAppFn.constLevels!) (ty.getArg! 0) p w
+      (← provePathCase (p.beta #[w]) ws)
+  if ty.isAppOfArity ``And 2 then
+    let (a, b) := (ty.appFn!.appArg!, ty.appArg!)
+    return mkApp4 (mkConst ``And.intro) a b (← provePathCase a ws) (← provePathCase b ws)
+  if ty.isAppOfArity ``Eq 3 then return ← mkEqRefl (ty.getArg! 1)
+  if ty.isConstOf ``True then return mkConst ``True.intro
+  throwError "a case of the paths{indentExpr ty}"
+
+/-- The values of the outer locals `xs` that the paths replaced (a split's variable), by the local. -/
+def joinMemo (xs : Array Expr) (vs : Array PathView) : Std.HashMap (Array Expr) Expr :=
+  xs.zipIdx.foldl (init := {}) fun memo (x, i) =>
+    let ts := vs.map fun v => v.conv v.vals[i]!
+    if ts.all (· == ts[0]!) then memo else memo.insert ts x
+
+/-- How many facts of the paths a join tries to prove for the other paths by arithmetic. -/
+def maxJoinProbes : Nat := 12
+
+/-- The joined goal of several paths, over the outer locals. -/
+structure JoinGoal where
+  stmt : Expr
+  /-- Its leading `∀`: the variables, the common facts, what the paths know. -/
+  binders : Nat
+  /-- For each path: the arguments of the statement, the joined precondition at them, and the proof
+  that it is the path's (AC). -/
+  paths : Array (PathView × Array Expr × Expr × Expr)
+
+/-- **The common state of the paths `vs`** (`joinTerm` on their atoms, programs and posts). `none`
+if they have none. The proofs of the facts of one path in the others are the arithmetic solver's;
+the rest is by construction, and each path's goal is compared with what the statement gives it. -/
+def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) (vs : Array PathView) :
+    TacticM (Option JoinGoal) := do
+  let s ← saveState
+  try
+    let v0 := vs[0]!
+    let mut rows := #[v0.ats]
+    for v in vs[1:] do
+      let some ats ← matchAtoms outer v0 v | return none
+      rows := rows.push ats
+    -- the outer locals that a path replaced (a split's variable)
+    let xvals := vs.map fun v => v.vals.map v.conv
+    let memo := joinMemo xs vs
+    let body : JoinM (Array Expr × Expr × Expr) := do
+      -- (the atoms first: their values name the variables)
+      let ats ← (Array.range v0.ats.size).mapM fun i => joinArgs vs outer (rows.map (·[i]!)) true
+      let c ← joinTerm vs outer (vs.map (·.c))
+      let Q ← joinTerm vs outer (vs.map (·.Q))
+      return (ats, c, Q)
+    let ((ats, c, Q), st) ← body.run { lctx := outer, memo }
+    let target := mkT v0.B v0.α (sepOf ats) c Q
+    if hasFVarOutside st.lctx target then return none
+    let ys := st.vars.map (·.decl.toExpr)
+    -- the values of the variables in each path, in the path's own language
+    let own (v : PathView) (e : Expr) : Expr := e.replaceFVars xs v.vals
+    let yvals := vs.mapIdx fun i v => st.vars.map fun y => own v y.vals[i]!
+    let atPath (i : Nat) (e : Expr) : Expr := own vs[i]! (e.replaceFVars ys (st.vars.map (·.vals[i]!)))
+    -- the facts of one path that hold in all: by a hypothesis of the same statement, or by arithmetic
+    let mut facts : Array (Expr × Array Expr) := #[]
+    let mut probes := 0
+    for (v, i) in vs.zipIdx do
+      let sub := st.vars.filterMap fun y => if y.isProof then none else some (y.vals[i]!, y.decl.toExpr)
+      for d in v.locals do
+        unless ← withLCtx v.lctx v.insts (isProp d.type) do continue
+        if isJoinHyp d.type then continue
+        let ψ := d.type.replace fun e => (sub.find? (·.1 == e)).map (·.2)
+        if hasFVarOutside st.lctx ψ || facts.any (·.1 == ψ) then continue
+        if outer.any fun o => o.type == ψ then continue
+        let mut pfs := #[]
+        for (w, j) in vs.zipIdx do
+          let ψj := atPath j ψ
+          let some pf ← w.path.goal.withContext do
+              if let some h := (← getLCtx).findDecl? fun h => if h.type == ψj then some h.toExpr else none then
+                return some h
+              unless ← isArithProp ψj do return none
+              if probes ≥ maxJoinProbes then return none
+              let m ← mkFreshExprMVar ψj
+              if ← arith m.mvarId! (quick := true) then return some (← instantiateMVars m) else return none
+            | break
+          pfs := pfs.push pf
+        probes := probes + 1
+        if pfs.size == vs.size then facts := facts.push (ψ, pfs)
+    -- what each path knows
+    let mut cases := #[]
+    let mut wits := #[]
+    let mut trivial := true
+    let mut void := false
+    for (v, i) in vs.zipIdx do
+      let lctx := st.vars.foldl (fun l y => l.addDecl y.decl) v.lctx
+      let (D, ws, n, eqs) ← withLCtx lctx v.insts do
+        let mut eqs := #[]
+        for y in st.vars do unless y.isProof do eqs := eqs.push (← mkEq y.decl.toExpr y.vals[i]!)
+        for (x, a) in xs.zip xvals[i]! do unless x == a do eqs := eqs.push (← mkEq x a)
+        let mut b := if eqs.isEmpty then mkConst ``True else eqs.pop.foldr mkAnd eqs.back!
+        let mut ws := []
+        let mut n := 0
+        for d in v.locals.reverse do
+          if ← isProp d.type then
+            if outer.any fun o => o.type == d.type then continue
+            n := n + 1
+          else unless b.containsFVar d.fvarId do continue
+          b ← mkExistsLocal d b
+          ws := d.toExpr :: ws
+        return (b, ws, n, eqs.size)
+      if hasFVarOutside st.lctx D then return none
+      if n + eqs == 0 then void := true
+      if n > 1 || eqs > 0 then trivial := false
+      cases := cases.push D
+      wits := wits.push ws
+    let known? := if void || trivial then none else
+      some (mkApp (mkConst ``Paths) (cases.pop.foldr (mkApp2 (mkConst ``Or) · ·) cases.back!))
+    -- the statement, and each path's instance of it
+    let mut stmt := target
+    if let some k := known? then stmt := .forallE `hpaths k stmt .default
+    for (ψ, _) in facts.reverse do stmt := .forallE `h ψ stmt .default
+    stmt ← withLCtx st.lctx insts (mkForallFVars ys stmt)
+    let mut paths := #[]
+    for (v, i) in vs.zipIdx do
+      let some r ← v.path.goal.withContext do
+          let mut args := yvals[i]! ++ facts.map (·.2[i]!)
+          let mut ty ← instantiateForall (own v stmt) args
+          if known?.isSome then
+            let .forallE _ dom b _ := ty | return none
+            let h ← proveCase dom.appArg! i (vs.size - 1) wits[i]!
+            args := args.push (mkApp2 (mkConst ``Paths.mk) dom.appArg! h)
+            ty := b.instantiate1 args.back!
+          let P' := ty.getArg! 2
+          let want ← instantiateMVars (← v.path.goal.getType)
+          unless ← withReducibleAndInstances (withNewMCtxDepth (isDefEq ty
+              (mkAppN want.getAppFn (want.getAppArgs.set! 2 P')))) do
+            trace[fsym] "join: the goal of path {i} is not an instance of{indentExpr stmt}"
+            return none
+          return some (v, args, P', ← acEq v.P P')
+        | s.restore; return none
+      paths := paths.push r
+    return some { stmt, paths, binders := ys.size + facts.size + (if known?.isSome then 1 else 0) }
+  catch ex =>
+    trace[fsym] "join: {ex.toMessageData}"
+    s.restore; return none
+where
+  /-- The case `i` of the `k + 1` cases of a disjunction nested to the right. -/
+  proveCase (φ : Expr) (i k : Nat) (ws : List Expr) : MetaM Expr := do
+    match i, k with
+    | _, 0 => provePathCase φ ws
+    | 0, _ => return mkApp3 (mkConst ``Or.inl) (φ.appFn!.appArg!) φ.appArg!
+        (← provePathCase φ.appFn!.appArg! ws)
+    | i + 1, k + 1 => return mkApp3 (mkConst ``Or.inr) (φ.appFn!.appArg!) φ.appArg!
+        (← proveCase φ.appArg! i k ws)
+
+/-- The paths in groups that may join: the same program and post up to values, atoms that match
+(`matchAtoms`), the same place in a recursive group. The paths of one group are in their order. -/
+def joinGroups (outer : LocalContext) (xs : Array Expr) (vs : Array PathView) : MetaM (Array (Array PathView)) := do
+  let mut groups : Array (Array PathView) := #[]
+  for v in vs do
+    let mut found := none
+    for (g, i) in groups.zipIdx do
+      let w := g[0]!
+      unless w.B == v.B && w.α == v.α do continue
+      unless w.path.boundary.map (fun b => (b.members, b.entered)) ==
+        v.path.boundary.map (fun b => (b.members, b.entered)) do continue
+      if (← matchAtoms outer w v).isNone then continue
+      let same : JoinM Unit := do
+        discard <| joinTerm #[w, v] outer #[w.c, v.c]
+        discard <| joinTerm #[w, v] outer #[w.Q, v.Q]
+      if ← (try discard <| same.run { lctx := outer, memo := joinMemo xs #[w, v] }; pure true catch ex => do
+          trace[fsym] "join: the programs of two paths differ: {ex.toMessageData}"; pure false) then
+        found := some i; break
+    groups := match found with
+      | some i => groups.modify i (·.push v)
+      | none => groups.push #[v]
+  return groups
+
+/-- The goal `g` in each case of what joined paths know, the hypothesis `h : Paths …`, split into the
+facts; the cases that the context refutes are closed. -/
+def openPaths (g : MVarId) (h : FVarId) : TacticM (List MVarId) := do
+  let #[s] ← g.cases h | throwError "fsym: Paths"
+  let rec go (g : MVarId) (h : FVarId) : TacticM (List MVarId) := g.withContext do
+    if (← instantiateMVars (← h.getType)).isAppOfArity ``Or 2 then
+      let #[a, b] ← g.cases h | throwError "fsym: Paths"
+      return (← go a.mvarId a.fields[0]!.fvarId!) ++ (← go b.mvarId b.fields[0]!.fvarId!)
+    let substs ← (← caches).substs.get
+    let g ← destruct g h
+    if ← refute g then return []
+    (← caches).branchSubsts.modify (·.insert g (← (← caches).substs.get))
+    (← caches).substs.set substs
+    return [g]
+  go s.mvarId s.fields[0]!.fvarId!
+
+/-- The hypotheses on what joined paths know, the newest first; with `near`, those that share a
+variable with it. -/
+def pathHyps (near : Option Expr := none) : MetaM (Array FVarId) := do
+  let mut out := #[]
+  for d in (← getLCtx).decls.toArray.reverse do
+    let some d := d | continue
+    unless d.type.isAppOfArity ``Paths 1 do continue
+    if let some e := near then
+      let fs := (Lean.collectFVars {} e).fvarIds
+      let ty ← instantiateMVars d.type
+      unless e.isConstOf ``False || fs.any (ty.containsFVar ·) do continue
+    out := out.push d.fvarId
+  return out
+
+/-- **A side goal by the cases of what the joined paths know**: proved in each case of one of the
+hypotheses `Paths` that name its variables, by the facts (at most `depth` hypotheses one inside
+another). The walk is not split. -/
+partial def byPaths (m : MVarId) (depth : Nat := 2) : TacticM Bool := m.withContext do
+  let t ← instantiateMVars (← m.getType)
+  if t.hasExprMVar then return false
+  for h in ← pathHyps (some t) do
+    let s ← saveState
+    let cs ← caches
+    let substs ← cs.substs.get
+    let ok ← try
+        (← openPaths m h).allM fun m => do
+          if ← arith m (quick := depth < 2) then return true
+          if depth ≤ 1 then return false
+          byPaths m (depth - 1)
+      catch ex => trace[fsym] "paths: {ex.toMessageData}"; pure false
+    cs.substs.set substs
+    if ok then return true
+    s.restore
+  return false
+
 mutual
 /-- An indirect call `callIndirect f ((p, y) :: arms) d` that no rule covers: `y` if the facts
 show `f = p`, else both cases (`C.callIndirect_pos`/`_neg`); no arm left is the last arm `d`:
@@ -9945,6 +10463,99 @@ partial def casesThen (g : MVarId) (d : Expr) (next : MVarId → TacticM (List M
       restoreArith
   return out
 
+/-- **The walk of a command with several paths, whose rest is walked once** (§Joins of paths). `split`
+walks the paths of the goal it is given, `g` with the continuation marked. The paths that reach the
+mark are joined by groups (`joinGroups`, `joinGoal?`); one that joins no other goes on alone. No join
+where the rest does not split again: walking it per path costs less than the join. -/
+partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat)
+    (split : MVarId → TacticM (List MVarId)) : TacticM (List MVarId) := g.withContext do
+  let (g, B, α, P, c, Q) ← view g
+  let some f := joinCont? c | return ← split g
+  if f.isAppOf ``atJoin || (← isUnknownPost Q) then return ← split g
+  unless ← restBranches f do return ← split g
+  let cs ← caches
+  -- the outer data locals, whose values each path keeps in its `JoinRest`
+  let mut xs := #[]
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    if d.isLet then return ← split g
+    unless ← isProp d.type do xs := xs.push d.toExpr
+  let ty ← mkForallFVars xs (mkSort .zero)
+  if ty.hasFVar then return ← split g
+  let Φ ← mkFreshExprMVarAt {} #[] ty .syntheticOpaque `join
+  let id ← cs.joinCount.modifyGet fun n => (n, n + 1)
+  let .forallE _ β b _ ← whnfR (← inferType f) | return ← split g
+  let some m := (if b.isApp then some b.appFn! else none) | return ← split g
+  let f' := mkApp5 (mkConst ``atJoin) β b.appArg! m (mkNatLit id) f
+  let g ← g.replaceTargetDefEq (mkT B α P (setCont c f') Q)
+  let outer ← getLCtx
+  let insts ← getLocalInstances
+  let common ← mkFreshExprSyntheticOpaqueMVar (mkApp (mkConst ``JoinRest) (mkAppN (.mvar Φ.mvarId!) xs))
+  let (_, g) ← (← g.assert `hrest (← common.mvarId!.getType) common).intro1P
+  let before ← cs.joins.get
+  let substs ← cs.substs.get
+  cs.joins.set (before.push { id })
+  let (left, paths) ← try
+      let left ← split g
+      pure (left, ((← cs.joins.get)[before.size]?.map (·.paths)).getD #[])
+    finally cs.joins.set before
+  -- (a path of an attempt that was undone is gone with it)
+  let paths ← paths.filterM fun p => do
+    if ((← getMCtx).findDecl? p.goal).isNone then return false
+    return !(← p.goal.isAssigned)
+  let left ← left.mapM fun g => do unmarkGoal g
+  -- the joined goals, each a conjunct of what `JoinRest` holds
+  let mut todo : Array (MVarId × JoinPath) := #[]
+  let mut stmts : Array (Expr × MVarId) := #[]
+  let mut joined : Array (JoinGoal × Nat) := #[]
+  let vs ← if paths.size < 2 then pure #[] else paths.filterMapM (pathView? Φ.mvarId! outer xs)
+  let groups ← if vs.size == paths.size then joinGroups outer xs vs else pure #[]
+  for group in groups do
+    if group.size ≥ 2 then
+      if ← restBranches group[0]!.c then
+        if let some J ← joinGoal? outer insts xs group then
+          let k ← withLCtx outer insts (mkFreshExprSyntheticOpaqueMVar J.stmt)
+          let (_, k') ← k.mvarId!.introNP J.binders
+          trace[fsym] "join {id}: {group.size} paths of {paths.size}{indentD (← ppGoal k')}"
+          joined := joined.push (J, stmts.size)
+          stmts := stmts.push (J.stmt, k.mvarId!)
+          let p := group[0]!.path
+          todo := todo.push (k', { p with substs, fuel := group.foldl (fun n v => min n v.path.fuel) p.fuel })
+          continue
+        trace[fsym] "join {id}: {group.size} paths have no common state"
+    for v in group do todo := todo.push (v.path.goal, v.path)
+  if groups.isEmpty then todo := paths.map fun p => (p.goal, p)
+  -- `Φ xs := S₁ ∧ … ∧ True`, and its proof
+  let tru := mkConst ``True
+  let φ := stmts.foldr (fun (S, _) r => mkAnd S r) tru
+  Φ.mvarId!.assign (← withLCtx outer insts (mkLambdaFVars xs φ))
+  let (_, pf) := stmts.foldr (fun (S, k) (r, h) =>
+    (mkAnd S r, mkApp4 (mkConst ``And.intro) S r (.mvar k) h)) (tru, mkConst ``True.intro)
+  common.mvarId!.assign (mkApp2 (mkConst ``JoinRest.mk) φ pf)
+  for (J, n) in joined do
+    for (v, args, P', e) in J.paths do
+      v.path.goal.withContext do
+        let own (e : Expr) := e.replaceFVars xs v.vals
+        let mut ψ := own φ
+        let mut h := mkApp2 (mkConst ``JoinRest.out) ψ (.fvar v.rest)
+        for _ in [0:n] do
+          h := mkApp3 (mkConst ``And.right) (ψ.appFn!.appArg!) ψ.appArg! h
+          ψ := ψ.appArg!
+        h := mkApp3 (mkConst ``And.left) (ψ.appFn!.appArg!) ψ.appArg! h
+        let (_, B, α, P, c, Q) ← view v.path.goal
+        v.path.goal.assign (← mkAppOptM (B.nm ``pre_eq) #[B.L, α, P, P', Q, c, e, mkAppN h args])
+  let ref := cs.recBoundary
+  let boundary ← ref.get
+  let mut out := left
+  for (g, p) in todo do
+    cs.substs.set p.substs
+    ref.set p.boundary
+    let gs ← try walk g user extra p.fuel finally ref.set boundary
+    let m ← cs.substs.get
+    cs.branchSubsts.modify fun b => gs.foldl (·.insertIfNew · m) b
+    out := out ++ gs
+  return out
+
 partial def walk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat) :
     TacticM (List MVarId) := do
   let ref := (← caches).recBoundary
@@ -9981,6 +10592,20 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   g.withContext do
   let (g, L, α, P, c, Q) ← view g
   let c := c.consumeMData
+  -- the end of a path of a join (`joinWalk`): the path waits for the others at the rest of the
+  -- program, unless that only returns or ends a path of the join around it
+  if c.isAppOfArity ``atJoin 6 then
+    let g ← g.replaceTargetDefEq (mkT L α P (mkApp (c.getArg! 4) (c.getArg! 5)).headBeta Q)
+    let g ← simpProg g extra
+    let (g, _, _, _, r, _) ← view g
+    let cs ← caches
+    let some id := (c.getArg! 3).rawNatLit? | throwError "fsym: join mark"
+    let some i := (← cs.joins.get).findIdx? (·.id == id) | return ← walk g user extra (fuel - 1)
+    if r.isAppOfArity ``Pure.pure 4 || isThrow r || r.isAppOf ``atJoin then
+      return ← walk g user extra (fuel - 1)
+    let path := { goal := g, fuel, substs := ← cs.substs.get, boundary := ← cs.recBoundary.get }
+    cs.joins.modify (·.modify i fun F => { F with paths := F.paths.push path })
+    return []
   -- the branch is unreachable: the goal by `of_false`, whose `False` `close` proves
   let ofFalse (close : MVarId → TacticM Bool) : TacticM Bool := do
     let s ← saveState
@@ -9994,12 +10619,13 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- #branch-end-hyp-contradiction)
   let unreachable : TacticM Bool := ofFalse fun g' => do
     if ← refute g' then return true
-    arith g' (quick := true)
+    arith g' (quick := true) <||> byPaths g'
   -- the walk stops at `g` (`Report.leave`, with its message), unless the branch is unreachable
   let stop (reason condition : String) (program : Option Expr) (plans : Array Report.Plan)
       (msg : Option MessageData) : TacticM (List MVarId) := do
     if ← unreachable then return []
     if let some m := msg then Report.stopMessage m
+    let g ← unmarkGoal g
     Report.leave g [g] reason condition program (plans := plans)
   if let some boundary ← (← caches).recBoundary.get then
     unless boundary.entered do
@@ -10069,11 +10695,53 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if stuck then rollback; return none
       return some gs
     catch ex => rollback; throw ex
+  -- the step again in each case of what joined paths know, the newest first (`Paths`), where the
+  -- joined state is not enough for it; only if a case gets past the step, its command taken by a rule
+  -- (as for a view: `viewProg`). The cases join again after the command.
+  let perPath : TacticM (Option (List MVarId)) := do
+    let some h := (← pathHyps)[0]? | return none
+    let cs ← caches
+    let s ← saveState
+    let restore ← cs.saveWalk
+    let plans ← cs.plans.get
+    let wanted ← cs.wanted.get
+    let stuckAll ← IO.mkRef false
+    let gs ← joinWalk g user extra fuel fun g => do
+      let gs ← openPaths g h
+      trace[fsym] "the step in {gs.length} cases of the joined paths"
+      let n ← IO.mkRef 0
+      let r ← eachBranch gs id fun g => do
+        if gs.length ≤ 1 then return ← walk g user extra (fuel - 1)
+        let (g, _, _, _, c, _) ← g.withContext (view g)
+        let s ← saveState
+        let restore ← cs.saveWalk
+        let ref := cs.viewProg
+        let prev ← ref.get
+        ref.set (some (c, #[]))
+        let r ← try walk g user extra (fuel - 1) finally ref.set prev
+        let same ← r.anyM fun m => do
+          let t := (← instantiateMVars (← m.getType)).consumeMData
+          if t.isAppOfArity ``EUpd 2 then return c.isAppOfArity ``Pure.pure 4
+          let some (_, _, _, _, c', _) ← observing? (view m) | return false
+          return unmark c' == unmark c
+        unless same do return r
+        n.modify (· + 1)
+        if (← n.get) == gs.length then return r
+        s.restore; restore
+        walk g user extra (fuel - 1)
+      if gs.length > 1 && (← n.get) == gs.length then stuckAll.set true
+      return r
+    unless ← stuckAll.get do return some gs
+    s.restore; restore
+    cs.plans.set plans
+    cs.wanted.set wanted
+    return none
   (← caches).wanted.set #[]
   (← caches).splits.set #[]
   (← caches).plans.set #[]
   -- split the goal on `cond` and walk both cases (with the condition, or its negation, as a fact)
-  let splitWalk (g : MVarId) (cond : Expr) : TacticM (List MVarId) := do
+  let splitWalk (g : MVarId) (cond : Expr) : TacticM (List MVarId) :=
+      joinWalk g user extra fuel fun g => do
     let (sp, sn) ← g.byCases cond `hc
     let [gp, gn] ← joinPosts Q [sp.mvarId, sn.mvarId] | throwError "fsym: join"
     let lp ← walk (← destruct gp sp.fvarId) user extra (fuel - 1)
@@ -10159,6 +10827,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
           afterEntail.restore
           (← caches).wanted.set wanted
         else left := retried
+      left ← left.filterM fun m => do
+        return (← isUpdGoal m) || !(← byPaths m)
       Report.leave g left "postcondition_not_proved" "postcondition" (some c)
         (some (mkConst (L.nm ``ret)))
     let left ← entail
@@ -10239,6 +10909,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       s.restore
     -- more facts (of the atoms) may close it, or views of its atoms
     if let some r ← moreFacts then return r
+    if let some r ← perPath then return r
     if part?.isNone then
       if let some r ← viewed wanted then return r
     if let some r ← fixedCase then return r
@@ -10267,7 +10938,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       s.restore
     if ← ofFalse fun g' => do
         if ← closeWith g' (← `(tactic| contradiction)) then return true
-        arithCore g' then
+        arithCore g' <||> byPaths g' then
       return []
     if let some r ← moreFacts then return r
     trace[fsym] "reachable panic"
@@ -10277,6 +10948,9 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let a := c.getAppArgs
     let (cond, inst, t, e) := (a[1]!, a[2]!, a[3]!, a[4]!)
     let branch (g : MVarId) (h : Expr) (pos : Bool) : TacticM MVarId := do
+      -- (the branches as the goal has them: marked in a join, `joinWalk`)
+      let (g, _, _, _, c, _) ← view g
+      let (t, e) := (c.getArg! 3, c.getArg! 4)
       let eq ← mkAppOptM (if pos then ``if_pos else ``if_neg) #[cond, inst, h, none, t, e]
       let f ← withLocalDeclD `c (← inferType c) fun x => mkLambdaFVars #[x] (mkT L α P x Q)
       g.replaceTargetEq (mkT L α P (if pos then t else e) Q) (← mkCongrArg f eq)
@@ -10287,6 +10961,12 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if ← arith hn.mvarId! (quick := true) then
       return ← walk (← branch g (← instantiateMVars hn) false) user extra (fuel - 1)
     if let some r ← moreFacts then return r
+    -- (decided in every case of what joined paths know)
+    unless (← pathHyps (some cond)).isEmpty do
+      for pos in [true, false] do
+        let h ← mkFreshExprMVar (if pos then cond else mkNot cond)
+        if ← byPaths h.mvarId! 1 then
+          return ← walk (← branch g (← instantiateMVars h) pos) user extra (fuel - 1)
     -- a condition that matches on a variable (an error union's tag): split the variable
     let mut found : Option Expr := none
     let cond' ← instantiateMVars cond
@@ -10308,19 +10988,20 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       found ← ghostSplit? g P
     trace[fsym] "branch on {cond'}: split variable {found}"
     if let some d := found then
-      return ← casesWalk g d user extra fuel
-    let (sp, sn) ← g.byCases cond `hc
-    let gp ← sp.mvarId.withContext (branch sp.mvarId (.fvar sp.fvarId) true)
-    let gn ← sn.mvarId.withContext (branch sn.mvarId (.fvar sn.fvarId) false)
-    let [gp, gn] ← joinPosts Q [gp, gn] | throwError "fsym: join"
-    -- (one branch after the other: the substitutions of a branch's fact are recorded for the
-    -- caller's terms of that branch's walk, `refreshUser`)
-    let lp ← walk (← destruct gp sp.fvarId) user extra (fuel - 1)
-    return lp ++ (← walk (← destruct gn sn.fvarId) user extra (fuel - 1))
+      return ← joinWalk g user extra fuel (casesWalk · d user extra fuel)
+    return ← joinWalk g user extra fuel fun g => do
+      let (sp, sn) ← g.byCases cond `hc
+      let gp ← sp.mvarId.withContext (branch sp.mvarId (.fvar sp.fvarId) true)
+      let gn ← sn.mvarId.withContext (branch sn.mvarId (.fvar sn.fvarId) false)
+      let [gp, gn] ← joinPosts Q [gp, gn] | throwError "fsym: join"
+      -- (one branch after the other: the substitutions of a branch's fact are recorded for the
+      -- caller's terms of that branch's walk, `refreshUser`)
+      let lp ← walk (← destruct gp sp.fvarId) user extra (fuel - 1)
+      return lp ++ (← walk (← destruct gn sn.fvarId) user extra (fuel - 1))
   -- cases on a variable; a term (a field of the locals) is generalized first, with its equation
   -- (`substCtor` then replaces it in the facts, also those of the items it reads: `itemFacts`)
   let splitTerm (d : Expr) : TacticM (Option (List MVarId)) := do
-    if d.isFVar then return some (← casesWalk g d user extra fuel)
+    if d.isFVar then return some (← joinWalk g user extra fuel (casesWalk · d user extra fuel))
     if !d.hasLooseBVars && !(← isCaseCtorApp d) then
       if let .const tn _ := (← whnfD (← inferType d)).getAppFn then
         if let some ii ← caseInduct? tn then
@@ -10328,8 +11009,12 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
             let s ← saveState
             let g ← (·.getD g) <$> itemFacts g d
             -- a goal that does not abstract over `d` (a dependent match): no split
-            if let some (xs, g') ← observing? (g.generalize #[{ expr := d, xName? := `o, hName? := `ho }]) then
-              return some (← casesWalk g' (.fvar xs[0]!) user extra fuel)
+            let ok ← IO.mkRef true
+            let r ← joinWalk g user extra fuel fun g => do
+              let some (xs, g') ← observing?
+                  (g.generalize #[{ expr := d, xName? := `o, hName? := `ho }]) | ok.set false; return []
+              casesWalk g' (.fvar xs[0]!) user extra fuel
+            if ← ok.get then return some r
             s.restore
     return none
   -- (a user function of a read item, a union's `tag`: the item first, whose cases decide it and
@@ -10438,6 +11123,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let d := ((← IO.getNumHeartbeats) - h3) / 1000
     if d > 300 then trace[fsym.prof] "try {d} {r} {res.isSome}"
     if let some (k, left) := res then
+      let left ← left.filterM fun m => return !(← byPaths m)
       if left.isEmpty then
         trace[fsym.prof] "rule {((← IO.getNumHeartbeats)-h2)/1000} {r}"
         return ← walk k user extra (fuel - 1)
@@ -10500,6 +11186,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     else pure unfold?
   if partial?.isSome || refuted?.isSome || unfolded?.isNone || !wanted.isEmpty then
     if let some r ← moreFacts then return r
+    if let some r ← perPath then return r
   -- a loop that no rule applies to (with all facts: `moreFacts` retried the rules; a refuted rule
   -- does not count): its registered invariant (`@[fsym_inv]`), after the views that a rule's
   -- precondition wanted; the body's step and the rest walked as branches. An invariant with no
@@ -10600,9 +11287,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         if let some h ← caseFact? P φ then
           return ← walk (← addMemFact g φ h) user extra (fuel - 1)
         trace[fsym] "split on the side condition {φ}"
-        let (sp, sn) ← g.byCases φ `hc
-        let [gp, gn] ← joinPosts Q [sp.mvarId, sn.mvarId] | throwError "fsym: join"
-        return (← walk gp user extra (fuel - 1)) ++ (← walk gn user extra (fuel - 1))
+        return ← joinWalk g user extra fuel fun g => do
+          let (sp, sn) ← g.byCases φ `hc
+          let [gp, gn] ← joinPosts Q [sp.mvarId, sn.mvarId] | throwError "fsym: join"
+          return (← walk gp user extra (fuel - 1)) ++ (← walk gn user extra (fuel - 1))
     s.restore
     restoreChoiceArith
     let some (_, _, k, left) := partial? | return [g]
