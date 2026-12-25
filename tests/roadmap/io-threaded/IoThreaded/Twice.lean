@@ -19,8 +19,9 @@ cancelation.
   `plain_not_ready`: a part with no instance is not ready, so a protocol that gives `main` the plain
   mode alone has no such proof.
 * `threadedTwice_spec`, `threadedTwice_safe`: every schedule gives 36, and none gives an error other
-  than a stack overflow, from the program's own start memory and for every OS environment. The
-  premises are those of `threadedCounter`.
+  than a stack overflow, from the program's own start memory. As for `threadedCounter`, the premises
+  are those of the model's own operations. The code of a timeout, which this program does not reach,
+  names the OS environment (`Os.HasEnv`); the theorems hold for every one.
 
 The proof is `TwiceCode`'s (`Proofs/Shared/EventRounds`), which holds over every `MutexImpl`,
 `EventImpl` and wait that meets their contracts. One text for every version and OS.
