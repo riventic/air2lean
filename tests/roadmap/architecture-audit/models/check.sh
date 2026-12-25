@@ -28,7 +28,7 @@ python3 -B scripts/fixture-exports.py closure "$work/air" 'alloc_probe.*'
   --prefix 'alloc_probe.'
 cp "$work/Gen.lean" "$work/Runtime.lean"
 cat "$here/Runner.lean" >> "$work/Runtime.lean"
-lake env lean --run "$work/Runtime.lean" > "$work/alloc-model.txt"
+lake env lean -Dlinter.unusedVariables=false --run "$work/Runtime.lean" > "$work/alloc-model.txt"
 "$stock" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -fno-error-tracing -femit-bin="$work/native" \
   "$here/native.zig" --cache-dir "$work/native-cache" --global-cache-dir "$work/native-gcache"
 "$work/native" 2> "$work/alloc-native.txt"
