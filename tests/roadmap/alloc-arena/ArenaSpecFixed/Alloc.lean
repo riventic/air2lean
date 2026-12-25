@@ -55,7 +55,7 @@ variable (len : BitVec 64) (k : Nat) (hl : 0 < len.toNat) (hk : k < 64) (hc : le
   (hfit : CI.FitsUpTo (need len.toNat k) 3)
 
 include h hl hk hc hfit in
-set_option maxHeartbeats 6500000 in
+set_option maxHeartbeats 12000000 in
 /-- **The step of `alloc`'s loop**: from the generated invariant to the generated exits, without another try. -/
 theorem loop31_part (φ : Frac) (s0 s : heap_ArenaAllocator_allocLocals) :
     CTriple (Tgt := Tgt) (heap_ArenaAllocator_alloc.loop31.inv len ⟨BitVec.ofNat 6 k⟩ ctx CI γ e k φ s0 s) ((heap_ArenaAllocator_alloc.loop31 len ⟨BitVec.ofNat 6 k⟩ ctx).run s)
