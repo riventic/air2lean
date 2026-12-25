@@ -214,8 +214,8 @@ theorem inv_start {o : Nat} (hso : Site.so = o) {m : Mem} {r rG : Res} {A : Nat}
     (by rw [upd_self]; exact hdM) hdLW
     (fun l => ?_) hW₁.2.1 hW₁.2.2 (fun u => ?_) (fun u => ?_) ?_
     ⟨blk, hblk, hl, by rw [hSz]; show Site.so + 8 + 4 ≤ Site.so + 32; omega,
-      by show (blk.addr + (Site.so + 8)) % 4 = 0; rw [hAd]; omega, by rw [hK]; decide, by rw [hK];
-        simp [BlockKind.mappedLo]⟩
+      by show (blk.addr + (Site.so + 8)) % 4 = 0; rw [hAd]; omega, by rw [hK]; decide,
+      by rw [hK]; simp [BlockKind.mappedLo]⟩
     h0 (by rw [hat]; simp) (LockWord.waiters_empty hq)
     ((allLe_of_one h1 (VClock.le_refl _)).on _), ?_⟩
   · rw [upd_ne _ _ hu]
