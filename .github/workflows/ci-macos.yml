@@ -284,12 +284,12 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED }}
         run: |
           set -euo pipefail
-          versions=("${{ matrix.zig }}")
-          if [ "${{ matrix.zig }}" = 0.15.2 ]; then versions+=(0.14.1); fi
-          for version in "${versions[@]}"; do
-            AIR2LEAN_ZIG_NATIVE="$RUNNER_TEMP/host-zig-$version/zig" \
-              bash tests/roadmap/unfair-lock/check.sh --native "$version"
-          done
+          AIR2LEAN_ZIG_NATIVE="$RUNNER_TEMP/host-zig-${{ matrix.zig }}/zig" \
+            bash tests/roadmap/unfair-lock/check.sh --native ${{ matrix.zig }}
+          if [ ${{ matrix.zig }} = 0.15.2 ]; then
+            AIR2LEAN_ZIG_NATIVE="$RUNNER_TEMP/host-zig-0.14.1/zig" \
+              bash tests/roadmap/unfair-lock/check.sh --native 0.14.1
+          fi
 
       # T04 weak ordering (docs/weak-ordering.md): this row's version natively on aarch64-macos.
       - name: macOS weak-ordering litmus tests (T04)
