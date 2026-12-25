@@ -276,9 +276,10 @@ implementation has it as a hypothesis on `F`. Every wait may also return without
 its translated slots prove all six rules on Linux and macOS, for 0.16.0 and 0.17.1, down to the OS futex
 (OSF-01, OSF-02). It is `Ready` for a thread that it did not start, whose `Thread.current` is `null`:
 the main thread from the program's start (`SyscallCode.ready_main`) and a thread of `std.Thread` from
-std's start code (`SyscallCode.ready_of_tlsEnter`). `tests/roadmap/io-threaded` has the instances and two
+std's start code (`SyscallCode.ready_of_tlsEnter`). `tests/roadmap/io-threaded` has the instances and
 closed clients over `Io.Threaded`'s vtable, with no `Io` left open: `threadedCounter`, with std's
-`Io.Mutex`, and `threadedTwice`, whose `main` waits with the cancelable `Io.Event.wait`.
+`Io.Mutex`, and `threadedTwice` and `threadedHandoff`, whose `main` waits with the cancelable
+`Io.Event.wait` and `Io.Condition.wait`.
 
 Clients are proved once for every `F : IoFutexImpl Tgt`: the code structures `IoMutexCode`,
 `IoEventCode` and `IoCondCode`, the rules `FLock.wp_waitOn`/`wp_wakeOn`, `FEvent.wp_wait`/`wp_wake`
@@ -290,15 +291,16 @@ spurious return) are refuted for some implementation.
 
 **A client that `Io.Threaded` can serve carries two things in its protocol**: a resource `R` of any kind
 in the part of the waiting thread, and the `threadlocal` instances that each thread's record lists.
-`Proofs/Shared/EventRounds` has both (`TwiceCode`): `R` is what the wait's implementation keeps
-(`EventTimedImpl.clock`), and `Shape` gives the instances (`Shape.tls_main`, `Shape.tls_task`), which a
-task makes and frees (`ConcM.withTls`). It names no implementation. For `Io.Threaded`, `R` is the cell of
-`Thread.current` (`idleCell`), and `SyscallCode.ready_of_main` gives `Ready` at every state.
+`Proofs/Shared/EventRounds` (`TwiceCode`) and `Proofs/Shared/Handoff` (`CancelHandoffCode`) have both:
+`main`'s part is `timed R`, and `Shape` gives the instances (`Shape.tls_main`), which a spawned thread
+makes and frees (`ConcM.withTls`, with one rule for every lock, `FLock.Fits.wp_withTls`). They name no
+implementation. For `Io.Threaded`, `R` is the cell of `Thread.current` (`idleCell`), and
+`SyscallCode.ready_of_main` gives `Ready` at every state.
 
 Today only the hand model meets the readiness hypothesis of `Proofs/Models/Cancel` (`ReadyTask`) and of
-`tests/roadmap/cond-cancel` and `cond-timeout` (`ReadyMain`): their protocols have threads without
-`threadlocal` instances ([ledger row `s6-futex-hand-rows`](engine-ledger.md#row-s6-futex-hand-rows),
-OPEN IN E3 (2)).
+`tests/roadmap/cond-timeout` (`ReadyMain`): their protocols have threads without `threadlocal` instances,
+and `Io.Threaded`'s wait with a timeout has no proof yet
+([ledger row `s6-futex-hand-rows`](engine-ledger.md#row-s6-futex-hand-rows), OPEN IN E3 (2)).
 
 **Over a vtable** (`--io-model translated`, `ZigLean/Sep/Sync/IoSlots.lean`). std's wrappers read
 the slot and call the function it holds. `F.Slots S fw fk` says that the functions `fw` and `fk` in
@@ -335,9 +337,12 @@ held and the waiter out of the condition: with `ok` as after `wait`, or with `er
 request of the waiter was pending while it was registered. `IoCondCancelCode.implOf` proves it for
 std's `Io.Condition.wait` of 0.17.1 (`waitTimeout(…, .none)` with `deregister`) over every `Io` whose
 three futex slots meet the contract, `futexWait` with `CancelWord`
-(`F.Env slots ⋆ F.CancelEnv cslot`). 0.16.0's cancelable wait loses wake-ups and has no such
-contract. The client is `handoff` of `tests/roadmap/cond-cancel`: the value is 7 and no schedule
-gives an error, whether or not the receiver's wait is canceled.
+(`F.Env slots ⋆ F.CancelEnv cslot`). 0.16.0's cancelable wait loses wake-ups when a request is
+pending, so it has the contract only over an implementation where none ever is
+(`IoCondLateCancelCode.implOf`, `¬ F.Pending t m`), as `Io.Threaded` for a thread that it did not start.
+The client is `CancelHandoffCode` (`Proofs/Shared/Handoff/CancelCode.lean`), with the instances `handoff`
+of `tests/roadmap/cond-cancel` and `threadedHandoff` of `tests/roadmap/io-threaded`: the value is 7 and no
+schedule gives an error, whether or not the receiver's wait is canceled.
 
 **The condition wait with a timeout** (`CondTimedImpl`, `ZigLean/Sep/Sync/Cond.lean`) is an extension
 of `CondCancelImpl`. `waitTimeout` returns with the mutex held and the waiter out of the condition, with
