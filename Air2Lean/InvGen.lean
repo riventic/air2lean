@@ -352,6 +352,19 @@ structure Path where
   st : St
   res : Sym
 
+/-- What a field of a header struct points to, a slice's or an optional pointer's (`scripts/invgen.py`
+`item_type`): the item's type in its function's table, its name, size and alignment, the alignment of the
+pointer, and the offsets of the item's own fields that are an optional pointer to such an item. -/
+structure Item where
+  id : Nat
+  name : String
+  size : Nat
+  align : Nat
+  ptrAlign : Nat
+  slice : Bool
+  links : Array Nat
+  deriving FromJson, Inhabited
+
 /-- A header struct that a loop parameter points to (the first struct atom, S3): the translated
 structure, the pointer's alignment, and each field at its offset of the compiler's layout, with
 the field's name and value type in the translated structure (`headersOf`). The invariant owns it
@@ -362,6 +375,8 @@ structure Header where
   source : String
   align : Nat
   fields : Array (Nat × Name × Expr)
+  /-- By offset, the item of each field that is a slice or an optional pointer. -/
+  items : Array (Nat × Item) := #[]
   deriving Inhabited
 
 /-- The loop under analysis. -/
@@ -2248,12 +2263,14 @@ def loopApps (e : Expr) : MetaM (Array (Name × Name)) := do
   out.get
 
 /-- A parameter of a translated function that is a single-item pointer to a struct: its index, the pointer's
-alignment, the struct's name and its fields as `(offset, name)` in declaration order. -/
+alignment, the struct's name, its fields as `(offset, name)` in declaration order, and by offset the item of each
+field that is a slice or an optional pointer. -/
 structure Pointee where
   param : Nat
   align : Nat
   struct : String
   fields : Array (Nat × String)
+  items : Array (Nat × Item)
   deriving FromJson
 
 /-- A translated function: its definition without the namespace, its name in the source, and its parameters
@@ -2334,7 +2351,7 @@ partial def headerOf (ns module : Name) (pointees : Pointees) (D : Name) (j : Na
       | .error why => throwError "the struct that parameter {j} of `{relName ns D}` points to (fields {names}): {why}"
     let fs ← withLocalDeclD `h (.const S []) fun h => (p.fields.zip (getStructureFields env S)).mapM
       fun ((off, _), f) => return (off, f, ← inferType (mkApp (.const (S ++ f) []) h))
-    return some { struct := S, source := p.struct, align := p.align, fields := fs }
+    return some { struct := S, source := p.struct, align := p.align, fields := fs, items := p.items }
   | none =>
     let some (A, args) ← applierOf module D | return none
     let some (some j') := args[j]? | return none

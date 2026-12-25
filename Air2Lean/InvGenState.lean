@@ -29,12 +29,20 @@ picks the family:
   also holds the struct (`Zig.FAllocInv.holding`, `ZigLean/Sep/Iface/AllocHolding.lean`). Which word is the
   count and which the limit are candidates (`wrapperOf`).
 
+* **A slot pool** (`ZigLean/Sep/Inv/SlotPool.lean`): the header is one slice, one word and one optional pointer to
+  an item of the slice, whose first word is its only link. `S.mem ctx N m c hd` is the struct's memory over the
+  `m` slots of the region `N` when `c` slots were cut and the free list starts at `hd`, `S.invAt ctx N m P` the
+  library's `slotInvAt` over it in the states that `P` says, and `S.inv ctx N m` the same in any state
+  (`slotInv`). The item gives the slot's size and the slice its alignment; whether the word counts the slots that
+  were cut or those that were not is a candidate (`poolOf`).
+
 The choice is a candidate like any other. For a bump region `fsym` walks the entries of std's `Allocator.VTable`
 (`S.alloc`, `S.resize`, `S.remap`, `S.free`) against `FAllocSpec`'s statements, `f` against the
 creation post and `S.reset`, if the module has it, against the ledger's next epoch. For nodes of a child
 it walks `f` and `S.free`: `alloc` and `reset` call the child, whose contract the module's proofs
 instantiate, and `resize` reads the same state as `free`. For a wrapper it walks the functions of the vtable
-that `f` stores, whatever their names, over every child that meets `CAllocSpec`. A state whose walks leave
+that `f` stores, whatever their names, over every child that meets `CAllocSpec`; for a slot pool the same functions,
+which have no child, from every exact state. A state whose walks leave
 anything gets no invariant, and the record says why. Nothing here is trusted: the
 module's proofs walk the same entries with the generated definitions.
 -/
@@ -320,10 +328,24 @@ def vtableOf (ns f : Name) : MetaM (Array Nat) := do
             if let some fns := v.getAppArgs.mapM globalPtr? then out := out.push fns
     globals := globals.getArg! 2
     block := block + 1
-  let #[fns] := out | throwError "`{relName ns f}` stores {out.size} constant vtables, not one: outside the wrapper family"
+  let #[fns] := out | throwError "`{relName ns f}` stores {out.size} constant vtables, not one: \
+    its entries are not known"
   return fns
 
-/-- An entry of a wrapper's vtable: its call at the arguments `args`, and the function to unfold. -/
+/-- The entries of the vtable that the creator `f` stores (`slots`): each one's block, and the widest of the
+module's calls through its function type (`none`: the module has no such call, so nothing names the entry's
+function). -/
+def entryCalls (module ns f : Name) : MetaM (Array (Nat × Option Indirect)) := do
+  let fns ← vtableOf ns f
+  let calls ← IO.mkRef (#[] : Array Indirect)
+  for (_, code) in ← codesOf module do
+    code.forEachWhere (·.isAppOfArity ``ite 5) fun e => do
+      if let some c := indirect? ns e then calls.modify (·.push c)
+  fns.mapM fun b =>
+    return (b, (← calls.get).foldl (init := (none : Option Indirect)) fun best c =>
+      if c.arms.any (·.block == b) && best.all (·.arms.size < c.arms.size) then some c else best)
+
+/-- An entry of a vtable: its call at the arguments `args`, and the function to unfold. -/
 def CallArm.call (ns : Name) (a : CallArm) (args : String) : MetaM String := do
   let app := s!"{relName ns a.fn} {args}"
   match a.lift with
@@ -332,7 +354,7 @@ def CallArm.call (ns : Name) (a : CallArm) (args : String) : MetaM String := do
   | `Zig.callRC => return s!"Zig.ConcM.liftMem (StateT.lift ({app}))"
   | `Zig.callSharedC => return s!"Zig.ConcM.shared ({app})"
   | l => throwError "a call through the vtable runs `{relName ns a.fn}` by `{l}`, not as a concurrent function: \
-      the wrapper family needs the allocator interface open (`--model-registry`)"
+      the walks need the allocator interface open (`--model-registry`)"
 
 /-- The words of a wrapper besides its child, by offset. -/
 structure Word where
@@ -369,14 +391,7 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
       if isAllocator env t then child := (o, relName ns t.constName!) else words := words.push { off := o, ty := t, field }
   words := words.qsort (·.off < ·.off)
   -- the entries, and the calls through their function types
-  let fns ← vtableOf ns f
-  let calls ← IO.mkRef (#[] : Array Indirect)
-  for (_, code) in ← codesOf module do
-    code.forEachWhere (·.isAppOfArity ``ite 5) fun e => do
-      if let some c := indirect? ns e then calls.modify (·.push c)
-  let slotCalls ← fns.mapM fun b =>
-    return (← calls.get).foldl (init := (none : Option Indirect)) fun best c =>
-      if c.arms.any (·.block == b) && best.all (·.arms.size < c.arms.size) then some c else best
+  let (fns, slotCalls) := (← entryCalls module ns f).unzip
   -- (`alloc` tells every reading from the others; without its walk a counter would pass as a forwarder)
   if slotCalls[0]!.isNone then
     throwError "the module calls no `alloc` through its function type: no walk decides the words"
@@ -515,8 +530,113 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
   throwError "the state is no counting wrapper of its child and none that only forwards; by reading of the words, \
     the first walk that fails: {"; ".intercalate why.toList}"
 
+/-! ## Slot pools -/
+
+/-- Whether the struct with the header `h` has a slice and an optional pointer and no child `Allocator`: the slot
+pool family's candidates. -/
+def isPool (h : Header) : MetaM Bool := do
+  let env ← getEnv
+  let leaves ← h.fields.foldlM (init := #[]) fun out (off, _, ty) => return out ++ (← leavesOf off ty)
+  return leaves.any (·.2.isConstOf `Zig.Slice) && leaves.any (isLink ·.2) && !leaves.any (isAllocator env ·.2)
+
+/-- **The slot pool family** for the state `S` with the header `h` and the creator `f`: its definitions. The shape
+is the compiler's: one slice, one 64-bit word and one optional pointer, to an item of the slice whose link is its
+first word. The item gives the size of a slot, and the slice the alignment that every slot has. What the word
+counts is a candidate (`readings`), decided by the walks of the entries that a call of the module names and of
+`f`. -/
+def poolOf (module ns S f : Name) (h : Header) : MetaM String := do
+  let n := relName ns S
+  -- the three fields, by offset
+  let field (what : String) (p : Expr → Bool) : MetaM (Nat × Name) := do
+    match h.fields.filter (p ·.2.2) with
+    | #[(off, field, _)] => return (off, field)
+    | fs => throwError "the state has {fs.size} fields that are {what}, not one: outside the slot pool family"
+  let (slice, sliceField) ← field "a slice" (·.isConstOf `Zig.Slice)
+  let (word, wordField) ← field "a 64-bit word" (bitVecWidth? · == some 64)
+  let (link, linkField) ← field "an optional pointer" isLink
+  unless h.fields.size == 3 do throwError "the state has other fields than a slice, a 64-bit word and an optional \
+    pointer: outside the slot pool family"
+  -- the slots
+  let item (off : Nat) (field : Name) : MetaM Item := do
+    let some (_, i) := h.items.find? (·.1 == off) | throwError "the item type of `{field}` is not known"
+    return i
+  let slot ← item slice sliceField
+  let node ← item link linkField
+  unless slot.slice && !node.slice && slot.id == node.id do throwError "`{linkField}` points to `{node.name}`, not to \
+    an item of `{sliceField}` (`{slot.name}`): outside the slot pool family"
+  unless slot.links == #[0] do throwError "the item `{slot.name}` has its links to the next item at {slot.links}, not \
+    one at 0: outside the slot pool family"
+  -- (a slot starts a multiple of the size behind the slice's start)
+  let align := Nat.gcd slot.ptrAlign slot.size
+  -- the entries
+  let entries ← entryCalls module ns f
+  let arm? (slot : Name) : Option CallArm := do
+    let (b, c?) ← entries[← slots.idxOf? slot]?
+    (← c?).arms.find? (·.block == b)
+  for e in [`alloc, `free] do
+    if (arm? e).isNone then throwError "the module calls no `{e}` through its function type: no walk decides the word"
+  let at' (off : Nat) := if off == 0 then "ctx" else s!"(ctx.add {off})"
+  -- the definitions of a reading of the word `w`: what it counts, and its relation to the slots `c` that were cut
+  let text (counts rel : String) : String :=
+    let cells := #[(slice, "(⟨N.ptr, m⟩ : Zig.Slice)"), (word, "w"), (link, "hd")].qsort (·.1 < ·.1) |>.map fun (off, v) =>
+      s!"up (pts {at' off} {Nat.gcd h.align off} {v})"
+    s!"/-- The memory of the `{n}` at `ctx` over the `m` slots (`{slot.name}`) of the region `N`, when `c` slots were cut \
+      and the free list starts at `hd`: `{wordField}` at {word} counts {counts}. -/\n\
+      def {n}.mem (ctx : Zig.Ptr) (N : Zig.BumpBuf) (m : BitVec 64) (c : Nat) (hd : Option Zig.Ptr) : FAssn :=\n  \
+      FAssn.ex fun w : BitVec 64 => ⟪{rel} ∧ N.cap = {slot.size} * m.toNat⟫ ⋆\n    \
+      (alignedAt ctx {h.align} ⋆ ({" ⋆ ".intercalate cells.toList}))\n\n\
+      /-- The invariant of the `{n}` at `ctx`, which cuts the region `N` into slots of {slot.size} bytes at the alignment \
+      {align}, in the states that `P` says: the slots that were cut and the free ones (`Zig.slotInvAt`). -/\n\
+      abbrev {n}.invAt (ctx : Zig.Ptr) (N : Zig.BumpBuf) (m : BitVec 64) (P : Nat → List Zig.Ptr → Prop) : Zig.FAllocInv :=\n  \
+      slotInvAt ({n}.mem ctx N m) N {slot.size} {Nat.log2 align} P\n\n\
+      /-- The invariant of the `{n}`: any state (`Zig.slotInv`). -/\n\
+      abbrev {n}.inv (ctx : Zig.Ptr) (N : Zig.BumpBuf) (m : BitVec 64) : Zig.FAllocInv :=\n  \
+      slotInv ({n}.mem ctx N m) N {slot.size} {Nat.log2 align}\n"
+  let ext := if (← getEnv).contains (ns ++ `Ext) then "[Ext] " else ""
+  let I := s!"({n}.inv ctx N m)"
+  let own := s!"({n}.invAt ctx N m fun d gs => d = c ∧ gs = fs).own"
+  let vars := s!"{ext}(ctx : Zig.Ptr) (N : Zig.BumpBuf) (m : BitVec 64) (c : Nat) (fs : List Zig.Ptr)"
+  let slice := "(s : Zig.Slice) (k : Nat)"
+  let bytes := "(φ : Zig.Frac) (bs : Array Zig.Byte)"
+  let al := "⟨BitVec.ofNat 6 k⟩"
+  -- (the length that stays, grows or shrinks: the contract's posts split on it)
+  let lengths (old : String) := s!"rcases Nat.lt_trichotomy n.toNat {old} with h | h | h <;> fsym"
+  -- the walk of an entry from every state: its statement, its arguments, its post and the proof
+  let walks : Array (Name × String × String × String × String) := #[
+    (`alloc, s!"(len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Zig.Frac) (_ : 0 < len.toNat) (_ : k < 64) :\n    \
+        Zig.CTriple (Tgt := Tgt) ({own} ⋆ {I}.fee φ)", s!"ctx len {al} ra", s!"({I}.allocPost len.toNat k φ)",
+      "cases fs <;> fsym"),
+    (`free, s!"{slice} (ra : BitVec 64) {bytes} (_ : k < 64) (_ : s.len.toNat = bs.size) (_ : 0 < bs.size) :\n    \
+        Zig.CTriple (Tgt := Tgt) ({own} ⋆ {I}.granted s.ptr k φ bs)", s!"ctx s {al} ra",
+      s!"(fun _ => ({I}.own ⋆ {I}.fee φ) ⋆ {I}.freed s.ptr)",
+      "exact Zig.CTriple.eupd (Zig.EUpd.frameL Zig.slotInvAt.granted_back) (by fsym)"),
+    (`resize, s!"{slice} (n ra : BitVec 64) (A S : Nat) (K : Zig.BlockKind) (q q' φ : Zig.Frac)\n    \
+        (tl : Array Zig.Byte) (_ : k < 64) (_ : 0 < n.toNat) (_ : 0 < s.len.toNat) (_ : q'.val ≤ q.val) :\n    \
+        Zig.CTriple (Tgt := Tgt) ({own} ⋆ ({I}.held s.ptr s.len.toNat k A S K q q' φ ⋆\n      \
+        {I}.relBytes s.ptr A S K n.toNat s.len.toNat tl))", s!"ctx s {al} n ra",
+      s!"({I}.rresizePost s.ptr k s.len.toNat n.toNat A S K q q' φ tl)", lengths "s.len.toNat"),
+    (`remap, s!"{slice} (n ra : BitVec 64) {bytes} (_ : k < 64) (_ : 0 < n.toNat) (_ : s.len.toNat = bs.size)\n    \
+        (_ : 0 < bs.size) :\n    Zig.CTriple (Tgt := Tgt) ({own} ⋆ {I}.granted s.ptr k φ bs)", s!"ctx s {al} n ra",
+      s!"({I}.remapPost s.ptr k φ bs n.toNat)", lengths "bs.size")]
+  let walkAll (text : String) : MetaM Unit := do
+    for (e, stmt, args, post, proof) in walks do
+      let some arm := arm? e | continue
+      closesWalk ns S 1600000 text e.toString s!"{vars} {stmt}\n      ({← arm.call ns args})\n      {post}" proof
+    let fresh := s!"({n}.mem ctx N m 0 none)"
+    closesWalk ns S 1000000 text "creation" s!"(ctx : Zig.Ptr) (N : Zig.BumpBuf) (m : BitVec 64) :\n    \
+      Zig.FTTotalTriple {fresh} ({relName ns f} ctx) (fun a => ⟪a.1 = ctx⟫ ⋆ {fresh})"
+  let mut why := #[]
+  for (counts, rel) in [("the slots that were cut", "w.toNat = c"), ("the slots that were not cut", "w.toNat + c = m.toNat")] do
+    let text := text counts rel
+    try
+      withCurrHeartbeats (walkAll text)
+      return text
+    catch ex => why := why.push s!"{counts}: {((← ex.toMessageData.toString).takeWhile (· != '\n')).toString}"
+  throwError "the state is no slot pool; by what `{wordField}` counts, the first walk that fails: \
+    {"; ".intercalate why.toList}"
+
 /-- The allocator states of `module` (`creatorsOf`), each with its family's definitions if `fsym`
-closes every walk of `bumpChecks`, `nodeChecks` or `wrapperOf` over them, else the reason. A struct has one invariant, its first
+closes every walk of `bumpChecks`, `nodeChecks`, `wrapperOf` or `poolOf` over them, else the reason. A struct has one invariant, its first
 creator's: another creator's allocator has other entries (std's `threadSafeAllocator`), which these
 walks do not see. Each walk has its own heartbeat budget. -/
 def statesOf (module ns : Name) (pointees : Pointees) : MetaM (Array StateOut) := do
@@ -538,6 +658,8 @@ def statesOf (module ns : Name) (pointees : Pointees) : MetaM (Array StateOut) :
         if ← isWrapper h then
           let (text, lib) ← wrapperOf module ns h.struct f h
           return Except.ok ("wrapper", text, lib)
+        if ← isPool h then
+          return Except.ok ("slots", ← poolOf module ns h.struct f h, `ZigLean.Sep.Inv.SlotPool)
         if h.fields.any fun (_, _, ty) => isAllocator env ty then
           let checks ← nodeChecks ns f pointees h
           let mut why : Option Exception := none

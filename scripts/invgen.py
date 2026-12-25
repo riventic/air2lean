@@ -50,7 +50,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
-# item-move family's closed form with its updates, the families of allocators over nodes and over one child,
+# item-move family's closed form with its updates, the families of allocators over nodes, over one child and of slots,
 # and the rules of the keeping and the consuming walks.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
            'ZigLean.Sep.Iface.AllocHolding', 'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked',
@@ -86,6 +86,8 @@ FIRST = [
      'AllocBudget.Gen'),
     ('tests/roadmap/alloc-wrappers/AllocWrappers/Inv.lean', 'tests/roadmap/alloc-wrappers', 'AllocWrappers.Gen',
      'AllocWrappers.Gen'),
+    ('tests/roadmap/alloc-slots/AllocSlots/Inv.lean', 'tests/roadmap/alloc-slots', 'AllocSlots.Gen',
+     'AllocSlots.Gen'),
     ('tests/roadmap/alloc-arena/AllocArena/Inv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
     ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',
@@ -308,12 +310,36 @@ def sidecar(src, work, air=None):
     return checks['sibling']('semantic-fingerprints.py')['load_sidecar'](side), text
 
 
+def item_type(types, ty):
+    """The item type of the slice or of the optional single-item pointer `ty` (`types`: the function's type
+    table), for `pointees`: its index (`id`), name, size and alignment, the pointer's alignment
+    (`ptrAlign`), whether `ty` is the slice, and the offset of each field of the item that is an optional
+    pointer to such an item (`links`; the fields of a union are at 0). None for another type and for an item
+    without a layout."""
+    def pointee(t):
+        """The pointer behind `?*T`."""
+        p = types[t['child']] if t.get('k') == 'optional' else {}
+        return p if p.get('k') == 'ptr' and p.get('size') == 'one' else None
+    t = types[ty]
+    is_slice = t.get('k') == 'ptr' and t.get('size') == 'slice'
+    ptr = t if is_slice else pointee(t)
+    if ptr is None or 'abi_size' not in types[ptr['child']]:
+        return None
+    item = types[ptr['child']]
+    offsets = [(0 if item['k'] == 'union' else f.get('offset'), pointee(types[f['ty']]))
+               for f in item.get('fields', []) if item['k'] in ('struct', 'union') and item.get('layout') != 'packed']
+    return {'id': ptr['child'], 'name': item.get('name', item['k']), 'size': item['abi_size'],
+            'align': item['abi_align'], 'ptrAlign': ptr['ptr_align'], 'slice': is_slice,
+            'links': [off for off, link in offsets if link and off is not None and link['child'] == ptr['child']]}
+
+
 def pointees(doc):
     """What the compiler says of the program's names and types, from the sidecar `doc` (the canonical AIR
     of its functions), for `air2lean-invgen --headers` (Air2Lean/InvGen.lean `Pointees`): each function's
     definition, its name in the source and its parameters that are single-item pointers to structs, with
-    the pointer's alignment, the struct's name and its fields in declaration order (the generator reads a
-    loop parameter that is one as a header, `headerOf`); and the field names of each struct."""
+    the pointer's alignment, the struct's name, its fields in declaration order (the generator reads a
+    loop parameter that is one as a header, `headerOf`) and by offset the item type of each field that is a
+    slice or an optional pointer (`item_type`); and the field names of each struct."""
     functions, structs = [], set()
     for record in doc['functions']:
         canonical = record['canonical']
@@ -325,7 +351,9 @@ def pointees(doc):
             if t.get('k') == 'ptr' and t.get('size') == 'one' and types[t['child']].get('k') == 'struct':
                 struct = types[t['child']]
                 params.append({'param': j, 'align': t['ptr_align'], 'struct': struct['name'],
-                               'fields': [[f['offset'], f['name']] for f in struct['fields']]})
+                               'fields': [[f['offset'], f['name']] for f in struct['fields']],
+                               'items': [[f['offset'], item] for f in struct['fields']
+                                         for item in [item_type(types, f['ty'])] if item]})
         functions.append({'definition': record['definition'], 'source': record['source'], 'pointees': params})
     return {'functions': sorted(functions, key=lambda f: f['definition']), 'structs': sorted(map(list, structs))}
 
