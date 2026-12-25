@@ -18,6 +18,7 @@ import ZigLean.Sep.Mem.ReadsBack
 import ZigLean.Sep.Mem.StructSize
 import ZigLean.Sep.Mem.EncViews
 import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Atomic.AtomicBytes
 import ZigLean.Sep.Mem.Items
 import ZigLean.Sep.Alloc.TryRegion
 import ZigLean.Sep.Mem.Slice
@@ -88,7 +89,8 @@ claim of their footprint: `EnvHostThread`; the closes of a host shared between i
 library sum's arithmetic (`TSum`), the library list family (`ListSeg`), the bump-ledger family with its
 registered ghost updates (`Bump`) and its instance over the nodes of a child allocator (`NodeBump`), the
 lists of such nodes (`NodeList`), the count of the bytes that an allocator over a child has out
-(`Tally`), with the loads of a packed field of an owned word (`AtomicBits`), the items that a counted
+(`Tally`), with the loads of a packed field of an owned word (`AtomicBits`), the atomic loads and stores
+of every width at plain owned bytes and regions (`AtomicBytes`), the items that a counted
 loop has handled (`Swept`), Writer calls through a vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
 the payload of an error union or optional as a cell of its own (`TryPayload`), error unions at
