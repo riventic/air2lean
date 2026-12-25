@@ -8,7 +8,8 @@ on the line of the relation that its pair is bound in (`CanonCertificate.boundRe
 rewrite it is.
 
 * bound only up to `≼` (illegal behaviour admitted before): on `ub-refined-Canon`, not on
-  `trusted-Canon` and not off both lines. An item pointer folded with its `load` (`itemReads`)
+  `trusted-Canon` and not off both lines. An item pointer folded with its `load` (`itemReads`),
+  also of a C pointer and with debug information between the two (`Drop.execFunc_noDebug`),
   and an unread item pointer of a plain pointer type (`dropDeadRuntimeLanePtrs`).
 * bound in nothing that says something about the run: on `trusted-Canon`. A placeholder that
   `Sem` leaves stuck (`dropDeadAllocPlaceholders`, admitted by the drop obligation only as
@@ -28,11 +29,12 @@ open Air2Lean Air2Lean.Raw
 
 /-- 0 `void`, 1 `noreturn`, 2 `u8`, 3 `*u8`, 4 `usize`, 5 `bool`, 6 `@Vector(4, bool)`,
 7 `*@Vector(4, bool)`, 8 its lane pointer as exported, 9 `[4]u8`, 10 `*[4]u8`, 11 the lane
-pointer without `host_size`, 12 `*const u8`, 13 `**u8`, 14 `*const *u8`. -/
+pointer without `host_size`, 12 `*const u8`, 13 `**u8`, 14 `*const *u8`, 15 `[*c]u8`,
+16 `*allowzero u8`. -/
 def types : Array Ty := #[
   .void, .noreturn, .int false 8, .ptr "one" false 2, .int false 64, .bool, .vector 4 5,
   .ptr "one" false 6, .ptr "one" false 5, .array 4 2 false, .ptr "one" false 9, .ptr "one" false 5,
-  .ptr "one" true 2, .ptr "one" false 3, .ptr "one" true 3]
+  .ptr "one" true 2, .ptr "one" false 3, .ptr "one" true 3, .ptr "c" false 2, .ptr "one" false 2]
 
 def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
 
@@ -41,7 +43,8 @@ def layouts : Array Layout := #[
   { size := some 8, align := some 8 }, { size := some 1, align := some 1 },
   { size := some 1, align := some 1 }, ptrLayout, { ptrLayout with runtimeLane := true, hostSize := 4 },
   { size := some 4, align := some 1 }, ptrLayout, { ptrLayout with runtimeLane := true },
-  ptrLayout, { ptrLayout with ptrAlign := some 8 }, { ptrLayout with ptrAlign := some 8 }]
+  ptrLayout, { ptrLayout with ptrAlign := some 8 }, { ptrLayout with ptrAlign := some 8 },
+  { ptrLayout with allowzero := true }, { ptrLayout with allowzero := true }]
 
 def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : RawInst :=
   { id, tag, ty := some ty, args, body := #[], thenBody := #[], elseBody := #[], cases := #[],
@@ -60,6 +63,25 @@ def fn (params : Array TyId) (ret : TyId) (body : Array RawInst) : RawFunc :=
 def item : RawFunc :=
   fn #[10, 4] 2 #[arg 0 10 0, arg 1 4 1, inst 2 "ptr_elem_ptr" 3 #[.inst 0, .inst 1],
     inst 3 "load" 2 #[.inst 2], inst 4 "ret" 1 #[.inst 3]]
+
+/-- `item` with the pointer's name and a source line between the pointer and its `load`. -/
+def spacedItem : RawFunc :=
+  { item with body := item.body.extract 0 3 ++
+    #[{ inst 5 "dbg_var_val" 0 #[.inst 2] with name := some "p" },
+      { inst 6 "dbg_stmt" 0 with line := some 7 }] ++ item.body.extract 3 5 }
+
+/-- `p[i]` of `p: [*c]u8`. -/
+def cItem : RawFunc :=
+  fn #[15, 4] 2 #[arg 0 15 0, arg 1 4 1, inst 2 "ptr_elem_ptr" 16 #[.inst 0, .inst 1],
+    inst 3 "load" 2 #[.inst 2], inst 4 "ret" 1 #[.inst 3]]
+
+/-- A decoded function in which a source line and a `store` share the ID 3, and the same function
+without the two: the `store` is no debug information. -/
+def sharedId : Func × Func :=
+  let f : Func := { dialect := .ofVersion .v0_15_2, name := "canon.f", params := #[3], ret := 0, types,
+    layouts, globals := #[], libmKey := item.profile.libmKey,
+    body := #[⟨0, 3, .arg 0⟩, ⟨3, 0, .line 7⟩, ⟨3, 0, .store (.inst 0) (.int 2 1)⟩, ⟨4, 1, .ret .void⟩] }
+  (f, { f with body := f.body.filter (·.id != 3) })
 
 /-- Sema's placeholder of a comptime-resolved local (`bitcast` of 0 to `*u8`), unread. -/
 def placeholder : RawFunc :=
@@ -93,6 +115,9 @@ def lines (raw : RawFunc) : Option (List String × List String × List String) :
 
 def checks : List (String × Bool) := [
   ("lines.itemReads.ub", lines item == some (["itemReads"], [], ["itemReads"])),
+  ("lines.itemReads.spaced.ub", lines spacedItem == some (["itemReads"], [], ["itemReads"])),
+  ("lines.itemReads.cptr.ub", lines cItem == some (["itemReads"], [], ["itemReads"])),
+  ("lines.noDebug.id.trusted", (CanonCertificate.boundRel sharedId.1 sharedId.2).isNone),
   ("lines.lanePtr.plain.ub",
     lines (lanePtr 11) == some (["dropDeadRuntimeLanePtrs"], [], ["dropDeadRuntimeLanePtrs"])),
   ("lines.copy.bound", lines copy == some (["forwardReadOnlyCopies"], [], [])),
