@@ -11,8 +11,7 @@ three OS calls. Only these calls get a trusted model, premise
 | `munmap(memory: []align(page_size_min) const u8) void` | `Zig.Os.munmap (target : Os.Target) (memory : Slice) : MemM Unit` |
 | `mremap(old_address: ?[*]align(page_size_min) u8, old_len: usize, new_len: usize, flags: MREMAP, new_address: ?[*]align(page_size_min) u8) MRemapError![]align(page_size_min) u8` (Linux) | `Zig.Os.mremap (target : Os.Target) (old : Option Ptr) (oldLen newLen : BitVec 64) (flags : BitVec 32) (newAddress : Option Ptr) : MemM (Except ErrName Slice)` |
 
-Under `--allocator-model translated`, the default ([allocator-model.md](allocator-model.md)), the translator
-emits these calls for `std.posix.mmap`/`munmap`/`mremap`. `PROT`, `MAP` and `MREMAP` are
+The translator ([allocator-model.md](allocator-model.md)) emits these calls for `std.posix.mmap`/`munmap`/`mremap`. `PROT`, `MAP` and `MREMAP` are
 `packed struct(u32)`s whose bits the model takes via `Zig.Packed.toBits`. Before Zig 0.16.0
 the `prot` argument is already a `u32` and the translator passes it directly. `fd_t` is `i32`.
 `mremap` returns a slice (`[0..new_len]`), not a many-pointer. The only error the model

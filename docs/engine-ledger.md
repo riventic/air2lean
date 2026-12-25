@@ -3013,7 +3013,7 @@ Historical note: DONE on claude/shared-step-conc. (1) `concFunctions` (Air2Lean/
 
 Request: (1) `concFunctions`: a function with a step on shared state is concurrent if concurrent code can reach it (a concurrent caller, or a spawn target), also in SemRewrite's `concFunctions_map`. (2) The total statements of the page allocator's `free`, `resize` and `remap` (`FAllocSpec`) over the new `ConcM` entries: in a one-thread run a stop does nothing (`soloRun`). (3) The page allocator's `CVTable` made of its `ConcM` entries in place of `CVTable.ofRaw`, which runs an entry in one step.
 
-Deletion plan: No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) goes with the std allocator model (docs/allocator-model.md, L4).
+Deletion plan: No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) is deleted with the std allocator model (docs/allocator-model.md).
 
 <a id="row-registry-model-no-stop"></a>
 ### #registry-model-no-stop A call of a registry model that changes the host's state takes no stop in a concurrent function

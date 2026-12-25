@@ -1,9 +1,8 @@
 # Translated `ArenaAllocator` (allocator milestone 2)
 
 `arena.zig` uses `std.heap.ArenaAllocator` (Zig 0.16.0, lock-free) over a `FixedBufferAllocator`
-and over `page_allocator`, through `std.mem.Allocator`. In translated mode
-([allocator-model.md](../../../docs/allocator-model.md)) everything it reaches is translated from
-its AIR: the arena, its child allocators, the `mem.Allocator` wrappers and the vtable calls. Only
+and over `page_allocator`, through `std.mem.Allocator`. Everything it reaches is translated from its AIR
+([allocator-model.md](../../../docs/allocator-model.md)): the arena, its child allocators, the `mem.Allocator` wrappers and the vtable calls. Only
 `posix.mmap`, `munmap` and `mremap` are trusted (OSM-01). Design, obstructions and what is
 proved: [alloc-arena.md](../../../docs/alloc-arena.md).
 
@@ -33,7 +32,7 @@ proved: [alloc-arena.md](../../../docs/alloc-arena.md).
 | `mutant.sh` | an `alloc` that reserves nothing is rejected by `AllocArena/Eval.lean` (`arena_three` sees overlapping allocations); a `reset` that drops a node, four wrong generated invariants (`arena-inv-*`) five wrong steps of the patched `alloc` (`arena-alloc-*`), three wrong searches of its free list (`arena-search-*`) and four wrong walks that give nodes back (`arena-walk-*`) are rejected by the proofs |
 | `upstream/oob_gep.zig` | the reproducer of O-E ([draft note](../../../docs/upstream/arena-oob-gep.md)): `free` after a failed `alloc` forms an out-of-bounds `inbounds` pointer |
 | `upstream/arena-fix.patch` | the proposed fix (not filed): `free` and `resize` do not form `buf_ptr + end_index` past the buffer (racing `alloc`s), `alloc` gives a reservation that does not fit back and takes a place that fits in its resize path, and sizes that overflow `usize` fail instead of panicking |
-| `test_cli.py` | std mode rejects the same AIR; a cyclic type graph with error storage and an `unordered` load of a `bool` stay rejected |
+| `test_cli.py` | a cyclic type graph with error storage and an `unordered` load of a `bool` stay rejected |
 
 The Lean files are the library `AllocArena` of the proof-fixture package
 (`tests/roadmap/lakefile.toml`); `check.sh` builds it, and the modules it imports, with Lake
