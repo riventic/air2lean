@@ -47,7 +47,7 @@ theorem wp_osWaitTimed (hE : L.Fits (E.prim L) P U ok) {e : BitVec 32} (he : e =
   exact hE.wp_wordOsWaitTimed (hE.wRest rfl) (hE.wAp rfl) ((E.prim L).pl.ph g) hgo hc hi
     (fun G₁ m₁ b o hg₁ => waitOs hE hgo G₁ m₁ b o (by rwa [hs, or_self] at hg₁))
     (fun G₁ m₁ hg₁ _ hi₁ => by rw [hs, ← hg₁, upd_same]; exact hi₁)
-    (waitRead hE hg hgo hi) (waitSleepTimed hE he hg hgo)
+    (waitRead hE hg hgo (hE.liveWaiter hi (.inr hg))) (waitSleepTimed hE he hg hgo)
     (by rw [hs]; exact waitEndTimed hE hg hgo (hE.heldOut hgo hi)) (by rw [hs]; exact h) hcost
     (hE.liveWaiter hi (.inr hg))
 
@@ -62,7 +62,8 @@ theorem wp_loadStay (hE : L.Fits (E.prim L) P U ok) {ord : AtomicOrder} (hg : E.
   FLock.wp_wordLoad hE (hE.wRest rfl) (hE.wAp rfl) hi (hlv := hE.liveWaiter hi (.inr hg))
     fun k hk G₁ rY m₁ m' b _ hg₁ hc₁ hU hiL hY _ _ _ _ hh hw' hw₀ hct ⟨_, hr⟩ hA hS _ hL =>
       h k (by omega) b G₁ m' ((hA (fun _ => none) (fun _ _ _ => rfl)).current.trans hc₁) (by
-        have := waitRead hE hg hgo hi G₁ rY m₁ m' hg₁ hc₁ hU hiL.w hY hh hw' hw₀ hct (.load hr) hA hS hL
+        have := waitRead hE hg hgo (hE.liveWaiter hi (.inr hg)) G₁ rY m₁ m' hg₁ hc₁ hU hiL.w hY hh hw'
+          hw₀ hct (.load hr) hA hS hL
         rw [← hg₁, upd_same]; exact this)
 
 end FEvent
@@ -457,8 +458,10 @@ def implOf (base : EventImpl Tgt) (hv : env.Valid) (hV : ElapsedFits V X.TM.cloc
   toEventImpl := base
   waitTimeout p _ ns := X.twait p ns
   Pending _ _ := False
+  -- std's `Thread.Futex` has no cancelation, and its wait reads no state of one
+  Ready _ _ _ := True
   clock _ := X.Clk V
-  wait_timeout_wp_resource hE hcost _ hp t g hgx hgo hwx _ _ ns _ G m d rR rF hK hF hd hg hone hhb _ hi := by
+  wait_timeout_wp_resource hE hcost _ hp t g hgx hgo hwx _ _ ns _ G m d rR rF hK hF hd hg hone hhb _ _ hi := by
     refine WP.mono (fun x G' m' d' h => ?_)
       (X.twait_wp hE hcost hv hV hp hF hgx hgo hwx hK hd hg G m d hone hhb hi)
     obtain ⟨h1, h2, h3, _, ⟨rR', _, hd', rfl, hK', rfl⟩, hi'⟩ := h
