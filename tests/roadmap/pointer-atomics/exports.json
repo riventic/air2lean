@@ -1,0 +1,20 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}/publish",
+      "source": "publish.zig",
+      "filter": "publish.,atomic.Value,mem.,math.,debug.assert",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["publish.*"]
+    },
+    {
+      "out": "air/{version}/publish_run",
+      "source": "publish_run.zig",
+      "filter": "publish_run.,publish.,atomic.Value,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["publish_run.*"]
+    }
+  ]
+}
