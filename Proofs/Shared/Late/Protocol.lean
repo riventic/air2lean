@@ -14,7 +14,7 @@ condition (`main` waits until `ready`, the producer adds 4 to `v` under the mute
 end `main` sets the event and joins both. This file is the protocol of the program from `main`'s stores
 into the `Box` on, for every layout (`Handoff.Layout`) and every implementation of the three sync
 objects (`MutexImpl`, `CondImpl`, `EventImpl`). The part before it has another protocol
-(`ForkJoin.proto`), and `Proto.phased` puts the two one after the other (`Proofs/Shared/Late/Code.lean`).
+(`ForkJoin.first`), and `phased` puts the two one after the other (`Proofs/Shared/Late/Code.lean`).
 
 - **The threads** (`Shape`): `main` 0, the helper 1, the bystander 2, the producer 3. The helper is
   joined and `gone` at every state (`U.g1`): the lock, the condition and the event start in a memory

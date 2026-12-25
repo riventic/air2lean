@@ -30,8 +30,6 @@ variable {Lo : Layout} {Tgt : Type} {kidOf : Tgt → Option (Bool × Ptr)}
 /-- A thread out of the lock's code with the part `r` at the places `x`. -/
 def gO (r : Res) (x : X) : Gh := (⟨.out, r, rnil⟩, x)
 
-theorem part_gO {r : Res} {x : X} : (L Lo).part (gO r x) = r := rfl
-
 /-- A thread with the part `r` at the places `x` that holds the mutex and its resource `rL`. -/
 def gH (r rL : Res) (x : X) : Gh := (⟨.holds, r, rL⟩, x)
 

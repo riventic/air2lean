@@ -15,7 +15,7 @@ error.
 **Two protocols.** Until the join there is no `Box`, so no lock and no condition: the first phase is
 `ForkJoin.first` with the helper's contract (`Seed`), and what `main` runs after the join is walked
 under the protocol of the lock and the condition (`Late.proto`), which starts at `main`'s stores
-(`inv_of_box`). `Proto.phased` is the protocol of the whole program.
+(`inv_of_box`). `phased` is the protocol of the whole program.
 -/
 
 namespace Zig.Late
