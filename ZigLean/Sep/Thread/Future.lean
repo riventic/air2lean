@@ -1640,11 +1640,11 @@ theorem task_wp_call {body : ConcM Tgt α} {slot : Ptr} {tgt : Tgt} {A : Nat}
       (wp_call (mk := (.task · tgt A false)) hbody (fun _ => rfl) (fun hi => ?_)
         (fun hi ho ht hF => Inv.taskStep hi ho ht ⟨slot, sep_lift.mpr ⟨hslot, hF⟩⟩
           (hi.pend u _ tgt A (upd_self _ _ _))) (hi.current u) rfl hp))
-  · obtain ⟨hv, hdone⟩ := sep_lift_right hpost
-    exact ⟨hv, hc, r', hi', sep_lift.mpr ⟨hslot, hdone⟩⟩
   · refine ⟨Nat.lt_of_not_le fun h => ?_, hi.pend u _ tgt A (upd_self _ _ _)⟩
     have := hi.outside u h
     rw [upd_self] at this; cases this
+  · obtain ⟨hv, hdone⟩ := sep_lift_right hpost
+    exact ⟨hv, hc, r', hi', sep_lift.mpr ⟨hslot, hdone⟩⟩
 
 /-- `task_wp_call` for a body that is a memory operation. -/
 theorem task_wp_memory {body : MemM α} {slot : Ptr} {tgt : Tgt} {A : Nat}

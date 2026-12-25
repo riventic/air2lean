@@ -307,51 +307,81 @@ attribute [fsym_norm] callIndirect_run List.map_cons List.map_nil StateT.run_set
   atomicStorePtrC atomicXchgPtrC cmpxchgPtrC cmpxchgWeakPtrC atomicStoreUnorderedC
   atomicStoreUnorderedAsC atomicStoreUnorderedEncC
 
-open Lean Meta Simp in
-/-- The common continuation of the arms of an indirect call is pulled out
-(`callIndirect_bind`): `callIndirect f [(c₁, x₁ >>= g), …] (d >>= g) = callIndirect f [(c₁, x₁),
-…] d >>= g`, so the call is one command. A last arm `throw e` (a closed function type) is
-`throw e >>= g` already. -/
-simproc [fsym_norm] pullIndirect (Zig.callIndirect _ _ _) := fun e => do
-  let_expr Zig.callIndirect α m f arms d := e | return .continue
-  unless m.isAppOfArity ``Zig.ConcM 1 do return .continue
+open Lean Meta in
+/-- The continuations of `x`, from the outermost: `x` is `(y₁ >>= fun a₁ => … yₙ) >>= g` for each.
+They mention no result of the commands before them. -/
+partial def continuations (x : Expr) : MetaM (Array Expr) := do
+  unless x.isAppOfArity ``Bind.bind 6 do return #[]
+  let g := x.appArg!
+  let .lam n t b bi := g | return #[g]
+  withLocalDecl n bi t fun a => do
+    let inner ← continuations (b.instantiate1 a)
+    return #[g] ++ inner.filter fun h => !h.containsFVar a.fvarId!
+
+open Lean Meta in
+/-- `y` and a proof of `x = y >>= g`, for a continuation `g` of `x` (`continuations`). -/
+partial def splitAt (g x : Expr) : MetaM (Option (Expr × Expr)) := do
+  unless x.isAppOfArity ``Bind.bind 6 do return none
+  let y := x.getArg! 4
+  if x.appArg! == g then return some (y, ← mkEqRefl x)
+  let .lam n t b bi := x.appArg! | return none
+  withLocalDecl n bi t fun a => do
+    let some (z, pf) ← splitAt g (b.instantiate1 a) | return none
+    let k ← mkLambdaFVars #[a] z
+    let pf ← mkCongrArg x.appFn! (← mkFunExt (← mkLambdaFVars #[a] pf))
+    let assoc ← mkEqSymm (← mkAppM ``bind_assoc #[y, k, g])
+    return some (← mkAppM ``Bind.bind #[y, k], ← mkEqTrans pf assoc)
+
+open Lean Meta in
+/-- `callIndirect f [(c₁, x₁), …] d >>= g` and the proof that `e` is it, for the outermost
+continuation `g` that every arm of `e` has. -/
+def pullCommon (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let_expr Zig.callIndirect α m f arms d := e | return none
+  unless m.isAppOfArity ``Zig.ConcM 1 do return none
+  let tgt := m.appArg!
   -- the arms, a list literal
   let mut xs := #[]
   let mut l := arms
   while l.isAppOfArity ``List.cons 3 do
     xs := xs.push l.appFn!.appArg!
     l := l.appArg!
-  unless l.isAppOfArity ``List.nil 1 && !xs.isEmpty do return .continue
-  let mut g? : Option Expr := none
-  let mut ys := #[]
-  for a in xs do
-    unless a.isAppOfArity ``Prod.mk 4 do return .continue
-    let x := a.appArg!
-    unless x.isAppOfArity ``Bind.bind 6 do return .continue
-    let g := x.appArg!
-    if let some g0 := g? then
-      unless g0 == g do return .continue
-    else g? := some g
-    ys := ys.push (a.appFn!.appArg!, x.getArg! 4)
-  let some g := g? | return .continue
-  let β := (← inferType (ys[0]!.2)).appArg!
-  let tgt := m.appArg!
-  let cβ ← mkAppM ``Zig.ConcM #[tgt, β]
-  -- the last arm without the continuation
-  let d' ← if d.isAppOfArity ``Bind.bind 6 && d.appArg! == g then pure (d.getArg! 4)
-    else if d.isAppOfArity ``MonadExcept.throw 5 then
-      mkAppOptM ``MonadExcept.throw #[none, ← mkAppM ``Zig.ConcM #[tgt], none, β, d.appArg!]
-    else return .continue
-  unless ← isDefEq (← inferType d') cβ do return .continue
-  let pairTy ← mkAppM ``Prod #[mkConst ``Zig.Ptr, cβ]
-  let mut lst ← mkAppOptM ``List.nil #[pairTy]
-  for (c, y) in ys.reverse do
-    lst ← mkAppOptM ``List.cons #[pairTy, ← mkAppOptM ``Prod.mk #[none, none, c, y], lst]
-  let call ← mkAppOptM ``Zig.callIndirect #[β, m, f, lst, d']
-  let rhs ← mkAppM ``Bind.bind #[call, g]
-  let pf ← mkAppOptM ``Zig.callIndirect_bind #[tgt, β, α, f, lst, d', g]
-  let pf ← mkEqSymm pf
-  return .done { expr := rhs, proof? := some (← mkExpectedTypeHint pf (← mkEq e rhs)) }
+  unless l.isAppOfArity ``List.nil 1 && !xs.isEmpty do return none
+  unless xs.all (·.isAppOfArity ``Prod.mk 4) do return none
+  for g in ← continuations xs[0]!.appArg! do
+    let some ys ← (xs.mapM fun a => OptionT.mk (splitAt g a.appArg!)).run | continue
+    let cβ ← inferType ys[0]!.1
+    let β := cβ.appArg!
+    -- the last arm without the continuation
+    let last ← if d.isAppOfArity ``MonadExcept.throw 5 then
+        let t ← mkAppOptM ``MonadExcept.throw
+          #[none, ← mkAppM ``Zig.ConcM #[tgt], none, β, d.appArg!]
+        pure (some (t, ← mkEqRefl d))
+      else splitAt g d
+    let some (d', pd) := last | continue
+    unless ← isDefEq (← inferType d') cβ do continue
+    let pairTy ← mkAppM ``Prod #[mkConst ``Zig.Ptr, cβ]
+    let mut lst ← mkAppOptM ``List.nil #[pairTy]
+    let mut pl ← mkEqRefl l
+    for (a, y, py) in (xs.zip ys).reverse do
+      lst ← mkAppOptM ``List.cons
+        #[pairTy, ← mkAppOptM ``Prod.mk #[none, none, a.appFn!.appArg!, y], lst]
+      let cons := mkApp (mkConst ``List.cons [0]) (← inferType a)
+      pl ← mkCongr (← mkCongrArg cons (← mkCongrArg a.appFn! py)) pl
+    let rhs ← mkAppM ``Bind.bind #[← mkAppOptM ``Zig.callIndirect #[β, m, f, lst, d'], g]
+    let split ← mkCongr (← mkCongrArg (mkApp3 e.getAppFn α m f) pl) pd
+    let pull ← mkEqSymm (← mkAppOptM ``Zig.callIndirect_bind #[tgt, β, α, f, lst, d', g])
+    let some (_, _, mid) := (← inferType split).eq? | return none
+    return some (rhs, ← mkEqTrans split (← mkExpectedTypeHint pull (← mkEq mid rhs)))
+  return none
+
+/-- The common continuation of the arms of an indirect call is pulled out
+(`callIndirect_bind`): `callIndirect f [(c₁, x₁ >>= g), …] (d >>= g) = callIndirect f [(c₁, x₁),
+…] d >>= g`, so the call is one command. An arm can run several commands before `g`
+(`splitAt`: the stop and the step of `ConcM.shared`). A last arm `throw e` (a closed function type)
+is `throw e >>= g` already. -/
+simproc [fsym_norm] pullIndirect (Zig.callIndirect _ _ _) := fun e => do
+  let some (rhs, pf) ← pullCommon e | return .continue
+  return .done { expr := rhs, proof? := some pf }
 
 /-! ## Atomic rules
 
