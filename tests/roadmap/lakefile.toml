@@ -26,6 +26,12 @@ globs = ["AllocArena.+", "ArenaObstruction", "ArenaSpec", "ArenaSpec.+", "ArenaS
          "ArenaSpecMacos", "ArenaSpecMacos.+",
          "HeaderMixCX", "HeaderTagCX"]
 
+# M01: a program's own allocator, a byte budget over any child (alloc-budget/README.md).
+[[lean_lib]]
+name = "AllocBudget"
+srcDir = "alloc-budget"
+globs = ["AllocBudget.+"]
+
 [[lean_lib]]
 name = "AllocFba"
 srcDir = "alloc-fba"

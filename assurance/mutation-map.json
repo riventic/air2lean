@@ -3122,14 +3122,26 @@
         {
           "path": "tests/roadmap/alloc-arena/AllocArena/Eval.lean",
           "anchor": "#guard first (arena_oom_free 8) dispatch (mem0 .fresh #[]) = \"fail Zig.Error.illegal\""
+        },
+        {
+          "path": "tests/roadmap/alloc-budget/AllocBudget/Neg.lean",
+          "anchor": "theorem toBudget_run"
+        },
+        {
+          "path": "tests/roadmap/alloc-budget/AllocBudget/Neg.lean",
+          "anchor": "theorem useAfterFree_run"
         }
       ],
       "mutants": [
         {"name": "fba-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
         {"name": "page-shrink-tail-kept-mapped", "path": "tests/roadmap/alloc-translated/mutant.sh", "category": "other"},
-        {"name": "arena-retain-node-dropped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
+        {"name": "arena-retain-node-dropped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "budget-free-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
+        {"name": "budget-limit-off-by-one", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
+        {"name": "budget-no-rollback", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "failure-cleanup"},
+        {"name": "budget-resize-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"}
       ],
-      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails)."
+      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails). Over a program's own allocator (alloc-budget): a block of the child given to the wrapper overflows its count and a use after free stops, in the kernel; the entries' proof (AllocBudget.Spec) rejects a free that does not count off, a limit check off by one, a charge that is kept when the child fails and a resize that does not move the count."
     },
     "M02": {
       "categories": [

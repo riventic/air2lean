@@ -3878,6 +3878,34 @@
       },
       "block_sha256": "577c52b9f8742a47e934995cb49a9465669805157d6070dccdcbf469c89f2ce9"
     },
+    "tests/roadmap/alloc-budget/mutant.sh#budget-free-keeps-count": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-budget/check.sh"
+      },
+      "block_sha256": "1c641fc8d4e8b04170e68933748bce12108506cb1e0a5e472ffafabbc7509209"
+    },
+    "tests/roadmap/alloc-budget/mutant.sh#budget-limit-off-by-one": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-budget/check.sh"
+      },
+      "block_sha256": "1c641fc8d4e8b04170e68933748bce12108506cb1e0a5e472ffafabbc7509209"
+    },
+    "tests/roadmap/alloc-budget/mutant.sh#budget-no-rollback": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-budget/check.sh"
+      },
+      "block_sha256": "1c641fc8d4e8b04170e68933748bce12108506cb1e0a5e472ffafabbc7509209"
+    },
+    "tests/roadmap/alloc-budget/mutant.sh#budget-resize-keeps-count": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-budget/check.sh"
+      },
+      "block_sha256": "1c641fc8d4e8b04170e68933748bce12108506cb1e0a5e472ffafabbc7509209"
+    },
     "tests/roadmap/alloc-fba/mutant.sh#fba-alloc-end-index-kept": {
       "block_sha256": "d25e442fdc3fbb803f64c61edb5ac956ec6514cfa49572e37a2d14a7e424901e",
       "killed_by": {

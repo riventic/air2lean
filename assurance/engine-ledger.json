@@ -2846,6 +2846,18 @@
     "Air2Lean/InvGenKeep.lean"
    ],
    "deletion_plan": "Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune."
+  },
+  {
+   "id": "invgen-counting-wrapper",
+   "title": "air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out",
+   "status": "open",
+   "requester": "lane m01-custom-alloc (M01, 2026-12-25)",
+   "progress": "Open. The proof side is the library family `tallyInvAt`/`tallyInv` (`ZigLean/Sep/Inv/Tally.lean`): the count, its updates and `CTriple.tally_any` are generic in the wrapper's memory. Only the memory of `Budget` (which field is the child, which word is the limit, which word is the count) is written by hand.",
+   "request": "The generator knows two allocator state families, the bump buffer and the arena's node lists (one child, two list heads). For `Budget{child, limit, used}` it records \"the state has 1 child allocators and 0 list heads, not one and two: outside the node family\" (`tests/roadmap/alloc-budget/AllocBudget/Inv.lean`). Wanted: a third family for a struct with one child `Allocator` and words, which emits the struct's memory and the instance of `tallyInvAt`/`tallyInv`, with the roles of the words (count, limit) as candidates that the walks of the entries decide.",
+   "workaround_sites": [
+    "tests/roadmap/alloc-budget/AllocBudget/Impl.lean"
+   ],
+   "deletion_plan": "Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`."
   }
  ],
  "mechanisms": [
