@@ -558,21 +558,29 @@ def cand (ns body again : Name) (declTy : Expr) (xs : Array Expr) (tree : Tree) 
       found := match found.findIdx? fun (b, p, vs, _) => b == bounded && p == pat && vs == vals with
         | some k => found.modify k fun (b, p, vs, ts) => (b, p, vs, ts.push tests)
         | none => found.push (bounded, pat, vals, #[tests])
-    let mut arms : Array (String × Array String) := #[]
+    -- (the facts that a pattern's exits share are stated once, before the cases)
+    let mut arms : Array (String × Array String × Array String) := #[]
     for (bounded, pat, vals, tests) in found do
-      let mut fs := #[]
-      if bounded then
-        fs := #[← text (← mkEq XR b)] ++ (← pl?.toArray.mapM fun pl => do text (← mkLe b pl))
-      else if let some pl := pl? then
-        fs := #[← text (← mkEq XR pl), ← text (← mkLt pl b)]
-        -- (which of the exits it is)
-        if (found.filter (!·.1)).size > 1 then fs := fs.push (join "∨" (tests.map (join "∧")))
-      let arm := join "∧" (fs ++ vals)
-      arms := match arms.findIdx? (·.1 == pat) with
-        | some k => arms.modify k fun (_, as) => (pat, as.push arm)
-        | none => arms.push (pat, #[arm])
-    let cases := arms.map fun (pat, as) => s!"\n        | {pat} => {join "∨" as}"
-    return (← pinnedAt s') ++ (← sumsAt s') ++ #[s!"(match r.1 with{String.join cases.toList}\n        | _ => False)"]
+      let shared ← if bounded then
+          pure (#[← text (← mkEq XR b)] ++ (← pl?.toArray.mapM fun pl => do text (← mkLe b pl)))
+        else if let some pl := pl? then
+          pure (#[← text (← mkEq XR pl), ← text (← mkLt pl b)])
+        else pure #[]
+      -- (which of the exits it is)
+      let which := if !bounded && (found.filter (!·.1)).size > 1 then
+        #[s!"({join "∨" (tests.map (join "∧"))})"] else #[]
+      let case := join "∧" (which ++ vals)
+      arms := match arms.findIdx? fun (p, fs, _) => p == pat && fs == shared with
+        | some k => arms.modify k fun (_, _, cs) => (pat, shared, cs.push case)
+        | none => arms.push (pat, shared, #[case])
+    let mut cases : Array (String × Array String) := #[]
+    for (pat, shared, cs) in arms do
+      let arm := join "∧" (if cs == #["True"] then shared else shared.push s!"({join "∨" cs})")
+      cases := match cases.findIdx? (·.1 == pat) with
+        | some k => cases.modify k fun (_, as) => (pat, as.push arm)
+        | none => cases.push (pat, #[arm])
+    let armTexts := cases.map fun (pat, as) => s!"\n        | {pat} => {join "∨" as}"
+    return (← pinnedAt s') ++ (← sumsAt s') ++ #[s!"(match r.1 with{String.join armTexts.toList}\n        | _ => False)"]
   let name := relName ns body
   let loc ← text σ
   let calls := unknowns.calls.filter (!(`Zig).isPrefixOf ·)

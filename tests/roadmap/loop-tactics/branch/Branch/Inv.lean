@@ -1,6 +1,7 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","5408ef7d19e7a8685d8435bd8f7af2abaa4767bdfa0ee54779680f629bc1f507"],["Air2Lean.InvGenBranch","4237fc41ba104a6422b6edcdd9a217dc907f6d083356307acbd038079da3147a"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","71a0e61fde14afa0b627b6233a0edda9d76f2fa2c1af8ab638b48c9e0c660abb"],["Air2Lean.InvGenMain","a0c2a84f5dbae14e0ef24f12d07c2a1cd5271465b216079c7c48690340e20b0c"],["Air2Lean.InvGenOffer","c290c3bc81e4608ec6ea5b2141792668c157018fa6fe192d985f7c503c8d3bd8"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","323c148c2a1dfc960bc88ad8499fe6992ad8b81ef63f523c57720861541188c0"],["Air2Lean.InvGenSwept","ee1c84237a0ded410f47492ba2d25850398b88ff25607502f31effb0ce32254d"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"2ab620e46256d309933d96ed91eeb6f2b685532d0c74b72bb10ca425c9ff6aeb"},"inputs":[["tests/roadmap/loop-tactics/branch/Branch/Gen.lean","e6f301fe982d89b1da60d65a3c7e87b860959a4e55d2c060993a419fdeabbbd9"]],"loops":[{"fingerprint":"1bbe8985670ebe4ccb5eda752aa32d0331780a0971c4f4215e8a453e8385a3c5","function":"budget","loop":"budget.loop8","none":"a residual of the step that no candidate explains: `s.total.toNat + i24.toNat < 2 ^ 32` (side_condition_not_proved, rule_premise)"},{"fingerprint":"8925ebaf5dec3bf6a04fde46eed08346764dd2f61288e3608343a6a45a4a19c2","function":"digits","loop":"digits.loop7","none":"the step check gave 0 `fsym` reports, not one: (deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached\n\nNote: Use `set_option maxHeartbeats <num>` to set the limit.\n\nHint: Additional diagnostic information may be available using the `set_option diagnostics true` command."},{"fingerprint":"27d5e35eac01969011b76498d2c28e95b2d669b54cd3aa7a571e1ea6862d77a8","function":"doubling","loop":"doubling.loop7","none":"a local `total` that goes up by a value of itself"},{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"branch","fingerprint":"48b9747f5d443baf0a95fff0b41b7fa8c495d1b43f343a5cdf7b7bc3b8c166a3","function":"halves","loop":"halves.loop9","pruned":[]},{"fingerprint":"09150e348e80ced4365f6bd72c901082038e137d9de9a4e50886a7f4c60ac950","function":"invoice","loop":"invoice.loop10","none":"the step check gave 0 `fsym` reports, not one: (deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached\n\nNote: Use `set_option maxHeartbeats <num>` to set the limit.\n\nHint: Additional diagnostic information may be available using the `set_option diagnostics true` command."},{"fingerprint":"b826f1736dfd91ee610b1d2f676dd5900335e3401ca3dbe3e91aa3976da28426","function":"last","loop":"last.loop7","none":"a local `d` whose new value is not itself and a sum"},{"fingerprint":"2121e734c6aca8edde6abf06ad0a30a78dde817e18284586ca959a547fd29a59","function":"lenient","loop":"lenient.loop7","none":"the step check gave 0 `fsym` reports, not one: (deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached\n\nNote: Use `set_option maxHeartbeats <num>` to set the limit.\n\nHint: Additional diagnostic information may be available using the `set_option diagnostics true` command."},{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"counted","fingerprint":"978a1259aed4cb47e6cc31ac4888dc85dbabe22ec61e45f94a73adcff2280ad8","function":"ones","loop":"ones.loop6","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 s0 { n := i12, i := i15 }","walk":1}]},{"fingerprint":"154cc37152fd22bb0446c2d29bd953946491437bed3e3fcf29e18ba3a5b177d9","function":"over","loop":"over.loop8","none":"a body that writes 2 locals, not one index"},{"fingerprint":"3525d8dfe6044bf1bb2c399c41cce436a0f4352e4d286e8435920343f44dd6de","function":"unary","loop":"unary.loop7","none":"a nested loop that is not a body of `Zig.MM` over the same locals"}],"module":"Branch.Gen","namespace":"Branch","output":"ac4d37483bb176917683154f46f98ee88a98a89755e3b7a2d0f2e1f00a91d301","version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","bac764f7b6d31384d51ceab619ebe6932736530e759d55753ccc204d5b20dda9"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","71a0e61fde14afa0b627b6233a0edda9d76f2fa2c1af8ab638b48c9e0c660abb"],["Air2Lean.InvGenMain","abb92c6ac5a87b1e4999e69f5a6da2c8e6b9c6fe28ae6bd9b423d66fe0b4429d"],["Air2Lean.InvGenOffer","c290c3bc81e4608ec6ea5b2141792668c157018fa6fe192d985f7c503c8d3bd8"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","323c148c2a1dfc960bc88ad8499fe6992ad8b81ef63f523c57720861541188c0"],["Air2Lean.InvGenSwap","4708c2ff9cb70d97275473d628fff97177ad3b0394db51bef0dded8ea6d7248f"],["Air2Lean.InvGenSwept","ee1c84237a0ded410f47492ba2d25850398b88ff25607502f31effb0ce32254d"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"ccc416ef7f7ae4b90224bc7f4c688b0e96a93306e649aeb77c9467dfac31e507"},"inputs":[["tests/roadmap/loop-tactics/branch/Branch/Gen.lean","c2ee662de5b5c8ecd2c5ac2ce986ef93e10347e6d37268f2ff7895396cbcb5c7"]],"loops":[{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"branch","fingerprint":"1bbe8985670ebe4ccb5eda752aa32d0331780a0971c4f4215e8a453e8385a3c5","function":"budget","loop":"budget.loop8","pruned":[]},{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"branch","fingerprint":"8925ebaf5dec3bf6a04fde46eed08346764dd2f61288e3608343a6a45a4a19c2","function":"digits","loop":"digits.loop7","pruned":[]},{"fingerprint":"27d5e35eac01969011b76498d2c28e95b2d669b54cd3aa7a571e1ea6862d77a8","function":"doubling","loop":"doubling.loop7","none":"a local `total` that goes up by a value of itself"},{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"branch","fingerprint":"8b3d2f048f20d324ce5f8eaeb61c7d9350a5ca6cefa997b63ef5383f0e58e0ab","function":"halves","loop":"halves.loop9","pruned":[]},{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"branch","fingerprint":"09150e348e80ced4365f6bd72c901082038e137d9de9a4e50886a7f4c60ac950","function":"invoice","loop":"invoice.loop10","pruned":[]},{"fingerprint":"b826f1736dfd91ee610b1d2f676dd5900335e3401ca3dbe3e91aa3976da28426","function":"last","loop":"last.loop7","none":"a local `d` whose new value is not itself and a sum"},{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"branch","fingerprint":"2121e734c6aca8edde6abf06ad0a30a78dde817e18284586ca959a547fd29a59","function":"lenient","loop":"lenient.loop7","pruned":[]},{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"counted","fingerprint":"978a1259aed4cb47e6cc31ac4888dc85dbabe22ec61e45f94a73adcff2280ad8","function":"ones","loop":"ones.loop6","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 s0 { n := i12, i := i15 }","walk":1}]},{"fingerprint":"154cc37152fd22bb0446c2d29bd953946491437bed3e3fcf29e18ba3a5b177d9","function":"over","loop":"over.loop8","none":"a body that writes 2 locals, not one index"},{"fingerprint":"3525d8dfe6044bf1bb2c399c41cce436a0f4352e4d286e8435920343f44dd6de","function":"unary","loop":"unary.loop7","none":"a nested loop that is not a body of `Zig.MM` over the same locals"}],"module":"Branch.Gen","namespace":"Branch","output":"68cf5a91d3cb0bf48144aba732f183a218316ca80762da1eb8e968c1fbde4dfa","version":3}
 import Branch.Gen
 import ZigLean.Sep.Inv.Fold
+import ZigLean.Sep.Inv.Prefix
 import ZigLean.Sep.Inv.TSum
 import ZigLean.Sep.Core.Ghost
 import ZigLean.Sep.Fsym.AutoAttr
@@ -16,6 +17,53 @@ set_option linter.unusedVariables false
 namespace Branch
 open Zig Zig Zig.FAssn
 
+/-- The invariant of `budget.loop8`, whose iteration branches: `local4` goes up by 1 below `i6.toNat`.
+`s0` holds the locals at loop entry.
+`total` goes up by its term of the sum (`tsumFrom`). -/
+@[fsym_inv] def budget.loop8.inv (p0 : Array (BitVec 16)) (p1 : BitVec 32) (i6 : BitVec 64) (s0 : budgetLocals) (s : budgetLocals) : FAssn :=
+  ⟪s0.local4.toNat ≤ s.local4.toNat ∧
+      s.local4.toNat ≤ i6.toNat ∧
+      (s.local4.toNat ≤ prefixLen (fun u y => (s0.total.toNat + tsumFrom s0.local4.toNat u fun u => p0[u]!.toNat) ≤ p1.toNat) p0.toList) ∧
+      (s.total.toNat = s0.total.toNat + tsumFrom s0.local4.toNat s.local4.toNat fun u => p0[u]!.toNat) ∧
+      (∀ (u : Nat) (h : u < p0.size), s0.local4.toNat ≤ u → u < i6.toNat → u < prefixLen (fun u y => (s0.total.toNat + tsumFrom s0.local4.toNat u fun u => p0[u]!.toNat) ≤ p1.toNat) p0.toList → (s0.total.toNat + tsumFrom s0.local4.toNat u fun u => p0[u]!.toNat) + p0[u].toNat < 2 ^ 32) ∧
+      i6.toNat ≤ p0.size⟫
+
+/-- The measure of `budget.loop8`: the iterations left. -/
+@[fsym_inv] def budget.loop8.meas (p0 : Array (BitVec 16)) (p1 : BitVec 32) (i6 : BitVec 64) (s : budgetLocals) : Nat :=
+  i6.toNat - s.local4.toNat
+
+/-- The exit post of `budget.loop8`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def budget.loop8.post (p0 : Array (BitVec 16)) (p1 : BitVec 32) (i6 : BitVec 64) (s0 : budgetLocals) (r : budgetExit × budgetLocals) : FAssn :=
+  ⟪(r.snd.total.toNat = s0.total.toNat + tsumFrom s0.local4.toNat r.snd.local4.toNat fun u => p0[u]!.toNat) ∧
+      (match r.1 with
+        | .ret w => (r.snd.local4.toNat = prefixLen (fun u y => (s0.total.toNat + tsumFrom s0.local4.toNat u fun u => p0[u]!.toNat) ≤ p1.toNat) p0.toList) ∧ (prefixLen (fun u y => (s0.total.toNat + tsumFrom s0.local4.toNat u fun u => p0[u]!.toNat) ≤ p1.toNat) p0.toList < i6.toNat) ∧ (w = (BitVec.ofNat 32 (s0.total.toNat + tsumFrom s0.local4.toNat r.snd.local4.toNat fun u => p0[u]!.toNat)))
+        | .br7 => (r.snd.local4.toNat = i6.toNat) ∧ (i6.toNat ≤ prefixLen (fun u y => (s0.total.toNat + tsumFrom s0.local4.toNat u fun u => p0[u]!.toNat) ≤ p1.toNat) p0.toList)
+        | _ => False)⟫
+
+/-- The invariant of `digits.loop7`, whose iteration branches: `local3` goes up by 1 below `i5.toNat`.
+`s0` holds the locals at loop entry.
+`total` goes up by its term of the sum (`tsumFrom`).
+The calls that the terms and tests state in place: `digit`. -/
+@[fsym_inv] def digits.loop7.inv (p0 : Array (BitVec 8)) (i5 : BitVec 64) (s0 : digitsLocals) (s : digitsLocals) : FAssn :=
+  ⟪s0.local3.toNat ≤ s.local3.toNat ∧
+      s.local3.toNat ≤ i5.toNat ∧
+      (s.local3.toNat ≤ prefixLen (fun u y => ¬y.toNat = 95 ∧ 48 ≤ y.toNat ∧ y.toNat ≤ 57) p0.toList) ∧
+      (s.total.toNat = s0.total.toNat + tsumFrom s0.local3.toNat s.local3.toNat fun u => p0[u]!.toNat - 48) ∧
+      (∀ (u : Nat) (h : u < p0.size), s0.local3.toNat ≤ u → u < i5.toNat → u < prefixLen (fun u y => ¬y.toNat = 95 ∧ 48 ≤ y.toNat ∧ y.toNat ≤ 57) p0.toList → (s0.total.toNat + tsumFrom s0.local3.toNat u fun u => p0[u]!.toNat - 48) + (p0[u].toNat - 48) < 2 ^ 32) ∧
+      i5.toNat ≤ p0.size⟫
+
+/-- The measure of `digits.loop7`: the iterations left. -/
+@[fsym_inv] def digits.loop7.meas (p0 : Array (BitVec 8)) (i5 : BitVec 64) (s : digitsLocals) : Nat :=
+  i5.toNat - s.local3.toNat
+
+/-- The exit post of `digits.loop7`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def digits.loop7.post (p0 : Array (BitVec 8)) (i5 : BitVec 64) (s0 : digitsLocals) (r : digitsExit × digitsLocals) : FAssn :=
+  ⟪(r.snd.total.toNat = s0.total.toNat + tsumFrom s0.local3.toNat r.snd.local3.toNat fun u => p0[u]!.toNat - 48) ∧
+      (match r.1 with
+        | .ret w => (r.snd.local3.toNat = prefixLen (fun u y => ¬y.toNat = 95 ∧ 48 ≤ y.toNat ∧ y.toNat ≤ 57) p0.toList) ∧ (prefixLen (fun u y => ¬y.toNat = 95 ∧ 48 ≤ y.toNat ∧ y.toNat ≤ 57) p0.toList < i5.toNat) ∧ ((p0[r.snd.local3.toNat]!.toNat = 95) ∧ (w = Except.error "Separator") ∨ ((¬p0[r.snd.local3.toNat]!.toNat = 95) ∧ (p0[r.snd.local3.toNat]!.toNat < 48) ∨ (¬p0[r.snd.local3.toNat]!.toNat = 95) ∧ (48 ≤ p0[r.snd.local3.toNat]!.toNat) ∧ (57 < p0[r.snd.local3.toNat]!.toNat)) ∧ (w = Except.error "NotDigit"))
+        | .br6 => (r.snd.local3.toNat = i5.toNat) ∧ (i5.toNat ≤ prefixLen (fun u y => ¬y.toNat = 95 ∧ 48 ≤ y.toNat ∧ y.toNat ≤ 57) p0.toList)
+        | _ => False)⟫
+
 /-- The invariant of `halves.loop9`, whose iteration branches: `local5` goes up by 1 below `i7.toNat`.
 `s0` holds the locals at loop entry.
 `low` goes up by its term of the sum (`tsumFrom`).
@@ -25,8 +73,8 @@ open Zig Zig Zig.FAssn
       s.local5.toNat ≤ i7.toNat ∧
       (s.low.toNat = s0.low.toNat + tsumFrom s0.local5.toNat s.local5.toNat fun u => if p0[u]!.toNat < 32768 then p0[u]!.toNat else 0) ∧
       (s.high.toNat = s0.high.toNat + tsumFrom s0.local5.toNat s.local5.toNat fun u => if p0[u]!.toNat < 32768 then 0 else 1) ∧
-      (∀ (u : Nat) (h : u < p0.size), s0.local5.toNat ≤ u → u < i7.toNat → p0[u].toNat < 32768 → (s0.low.toNat + tsumFrom s0.local5.toNat u fun u => if p0[u]!.toNat < 32768 then p0[u]!.toNat else 0) + p0[u].toNat < 2 ^ 32) ∧
-      (∀ (u : Nat) (h : u < p0.size), s0.local5.toNat ≤ u → u < i7.toNat → 32768 ≤ p0[u].toNat → (s0.high.toNat + tsumFrom s0.local5.toNat u fun u => if p0[u]!.toNat < 32768 then 0 else 1) + 1 < 2 ^ 32) ∧
+      (∀ (u : Nat) (h : u < p0.size), s0.local5.toNat ≤ u → u < i7.toNat → ((s0.low.toNat + tsumFrom s0.local5.toNat u fun u => if p0[u]!.toNat < 32768 then p0[u]!.toNat else 0) + if p0[u].toNat < 32768 then p0[u].toNat else 0) < 2 ^ 32) ∧
+      (∀ (u : Nat) (h : u < p0.size), s0.local5.toNat ≤ u → u < i7.toNat → ((s0.high.toNat + tsumFrom s0.local5.toNat u fun u => if p0[u]!.toNat < 32768 then 0 else 1) + if p0[u].toNat < 32768 then 0 else 1) < 2 ^ 32) ∧
       i7.toNat ≤ p0.size⟫
 
 /-- The measure of `halves.loop9`: the iterations left. -/
@@ -39,6 +87,57 @@ open Zig Zig Zig.FAssn
       (r.snd.high.toNat = s0.high.toNat + tsumFrom s0.local5.toNat r.snd.local5.toNat fun u => if p0[u]!.toNat < 32768 then 0 else 1) ∧
       (match r.1 with
         | .br8 => r.snd.local5.toNat = i7.toNat
+        | _ => False)⟫
+
+/-- The invariant of `invoice.loop10`, whose iteration branches: `local6` goes up by 1 below `i8.toNat`.
+`s0` holds the locals at loop entry.
+`number` goes up by its term of the sum (`tsumFrom`).
+`total` goes up by its term of the sum (`tsumFrom`).
+The calls that the terms and tests state in place: `charge`. -/
+@[fsym_inv] def invoice.loop10.inv (p0 : Array Branch.Order) (p1 : BitVec 16) (i8 : BitVec 64) (s0 : invoiceLocals) (s : invoiceLocals) : FAssn :=
+  ⟪s0.local6.toNat ≤ s.local6.toNat ∧
+      s.local6.toNat ≤ i8.toNat ∧
+      (s.number.toNat = s0.number.toNat + tsumFrom s0.local6.toNat s.local6.toNat fun u => p0[u]!.count.toNat) ∧
+      (s.total.toNat = s0.total.toNat + tsumFrom s0.local6.toNat s.local6.toNat fun u => if p0[u]!.gift = true then p1.toNat + (s0.number.toNat + tsumFrom s0.local6.toNat u fun u => p0[u]!.count.toNat) else p0[u]!.count.toNat * p0[u]!.price.toNat + (s0.number.toNat + tsumFrom s0.local6.toNat u fun u => p0[u]!.count.toNat)) ∧
+      (∀ (u : Nat) (h : u < p0.size), s0.local6.toNat ≤ u → u < i8.toNat → (s0.number.toNat + tsumFrom s0.local6.toNat u fun u => p0[u]!.count.toNat) + p0[u].count.toNat < 2 ^ 32) ∧
+      (∀ (u : Nat) (h : u < p0.size), s0.local6.toNat ≤ u → u < i8.toNat → ((s0.total.toNat + tsumFrom s0.local6.toNat u fun u => if p0[u]!.gift = true then p1.toNat + (s0.number.toNat + tsumFrom s0.local6.toNat u fun u => p0[u]!.count.toNat) else p0[u]!.count.toNat * p0[u]!.price.toNat + (s0.number.toNat + tsumFrom s0.local6.toNat u fun u => p0[u]!.count.toNat)) + if p0[u].gift = true then p1.toNat + (s0.number.toNat + tsumFrom s0.local6.toNat u fun u => p0[u]!.count.toNat) else p0[u].count.toNat * p0[u].price.toNat + (s0.number.toNat + tsumFrom s0.local6.toNat u fun u => p0[u]!.count.toNat)) < 2 ^ 64) ∧
+      (∀ (u : Nat) (h : u < p0.size), p0[u].gift = true → s0.local6.toNat ≤ u → u < i8.toNat → p1.toNat + (s0.number.toNat + tsumFrom s0.local6.toNat u fun u => p0[u]!.count.toNat) < 2 ^ 32) ∧
+      (∀ (u : Nat) (h : u < p0.size), p0[u].gift = false → s0.local6.toNat ≤ u → u < i8.toNat → p0[u].count.toNat * p0[u].price.toNat < 2 ^ 32) ∧
+      (∀ (u : Nat) (h : u < p0.size), p0[u].gift = false → s0.local6.toNat ≤ u → u < i8.toNat → p0[u].count.toNat * p0[u].price.toNat + (s0.number.toNat + tsumFrom s0.local6.toNat u fun u => p0[u]!.count.toNat) < 2 ^ 32) ∧
+      i8.toNat ≤ p0.size⟫
+
+/-- The measure of `invoice.loop10`: the iterations left. -/
+@[fsym_inv] def invoice.loop10.meas (p0 : Array Branch.Order) (p1 : BitVec 16) (i8 : BitVec 64) (s : invoiceLocals) : Nat :=
+  i8.toNat - s.local6.toNat
+
+/-- The exit post of `invoice.loop10`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def invoice.loop10.post (p0 : Array Branch.Order) (p1 : BitVec 16) (i8 : BitVec 64) (s0 : invoiceLocals) (r : invoiceExit × invoiceLocals) : FAssn :=
+  ⟪(r.snd.number.toNat = s0.number.toNat + tsumFrom s0.local6.toNat r.snd.local6.toNat fun u => p0[u]!.count.toNat) ∧
+      (r.snd.total.toNat = s0.total.toNat + tsumFrom s0.local6.toNat r.snd.local6.toNat fun u => if p0[u]!.gift = true then p1.toNat + (s0.number.toNat + tsumFrom s0.local6.toNat u fun u => p0[u]!.count.toNat) else p0[u]!.count.toNat * p0[u]!.price.toNat + (s0.number.toNat + tsumFrom s0.local6.toNat u fun u => p0[u]!.count.toNat)) ∧
+      (match r.1 with
+        | .br9 => r.snd.local6.toNat = i8.toNat
+        | _ => False)⟫
+
+/-- The invariant of `lenient.loop7`, whose iteration branches: `local3` goes up by 1 below `i5.toNat`.
+`s0` holds the locals at loop entry.
+`total` goes up by its term of the sum (`tsumFrom`).
+The calls that the terms and tests state in place: `digit`. -/
+@[fsym_inv] def lenient.loop7.inv (p0 : Array (BitVec 8)) (i5 : BitVec 64) (s0 : lenientLocals) (s : lenientLocals) : FAssn :=
+  ⟪s0.local3.toNat ≤ s.local3.toNat ∧
+      s.local3.toNat ≤ i5.toNat ∧
+      (s.total.toNat = s0.total.toNat + tsumFrom s0.local3.toNat s.local3.toNat fun u => if p0[u]!.toNat = 95 then 1 else if p0[u]!.toNat < 48 then 1 else if 57 < p0[u]!.toNat then 1 else p0[u]!.toNat - 48) ∧
+      (∀ (u : Nat) (h : u < p0.size), s0.local3.toNat ≤ u → u < i5.toNat → ((s0.total.toNat + tsumFrom s0.local3.toNat u fun u => if p0[u]!.toNat = 95 then 1 else if p0[u]!.toNat < 48 then 1 else if 57 < p0[u]!.toNat then 1 else p0[u]!.toNat - 48) + if p0[u].toNat = 95 then 1 else if p0[u].toNat < 48 then 1 else if 57 < p0[u].toNat then 1 else p0[u].toNat - 48) < 2 ^ 32) ∧
+      i5.toNat ≤ p0.size⟫
+
+/-- The measure of `lenient.loop7`: the iterations left. -/
+@[fsym_inv] def lenient.loop7.meas (p0 : Array (BitVec 8)) (i5 : BitVec 64) (s : lenientLocals) : Nat :=
+  i5.toNat - s.local3.toNat
+
+/-- The exit post of `lenient.loop7`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def lenient.loop7.post (p0 : Array (BitVec 8)) (i5 : BitVec 64) (s0 : lenientLocals) (r : lenientExit × lenientLocals) : FAssn :=
+  ⟪(r.snd.total.toNat = s0.total.toNat + tsumFrom s0.local3.toNat r.snd.local3.toNat fun u => if p0[u]!.toNat = 95 then 1 else if p0[u]!.toNat < 48 then 1 else if 57 < p0[u]!.toNat then 1 else p0[u]!.toNat - 48) ∧
+      (match r.1 with
+        | .br6 => r.snd.local3.toNat = i5.toNat
         | _ => False)⟫
 
 /-- The invariant of `ones.loop6`, a counted loop: `i` goes up by 1 while `i < p0`.

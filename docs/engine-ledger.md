@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 288 rows, 50 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 290 rows, 51 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -74,6 +74,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [match-on-pair-component](#row-match-on-pair-component) | A match of the state on a component of the returned pair is not split | P09 (review of #1465, claude/p09-items) | `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean` | In `loop78_ct` the hand split (the `refine` and the cases `br77`, `br68`) after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` becomes `fsym [hw]` and its two facts about `node.cap` (`cap_left` for the node left, `rfl` for the empty list); checked for the three modules on a scratch merge with claude/p09-retain. |
 | [publish-pointer-word](#row-publish-pointer-word) | No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it | M01 lane G4a2 (2026-12-25) | `Proofs/Atomics/PtrPublish.lean` | Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected. |
 | [p09-host-call-loops](#row-p09-host-call-loops) | No generator family covers a loop that fills a buffer by a call's result, nor a loop that repeats a host call only at an answer that the host's model never gives | E03 WP7 (branch claude/e03-io-instances, 2026-12-25) | `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean` | Delete the hand-written `@[fsym_inv]` definitions `posix_write.loop9.*` (StdWriteSpec.lean), `posix_read.loop9.*` and `fs_File_readAll.loop5.*` (FileClose/) and `posix_read.loop13.*` (ReadClose/), generate them into each translation's `Inv.lean` (scripts/invgen.py), and re-instance the other translations' files (`scripts/fixtures.py instance`). |
+| [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25) | `tests/roadmap/callbacks/Callbacks/Proofs.lean` | Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean. |
 
 ## Closed rows
 
@@ -314,6 +315,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group |
 | [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return |
 | [item-read-ranks-after-free-atom](#row-item-read-ranks-after-free-atom) | An item of a literal vector under an unknown bound is matched after an atom that fits every item |
+| [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
@@ -3318,6 +3320,30 @@ Request: (A) A fill family next to the offer family: the call is offered the res
 Workaround sites: `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean`
 
 Deletion plan: Delete the hand-written `@[fsym_inv]` definitions `posix_write.loop9.*` (StdWriteSpec.lean), `posix_read.loop9.*` and `fs_File_readAll.loop5.*` (FileClose/) and `posix_read.loop13.*` (ReadClose/), generate them into each translation's `Inv.lean` (scripts/invgen.py), and re-instance the other translations' files (`scripts/fixtures.py instance`).
+
+<a id="row-p09-callback-loop"></a>
+### #p09-callback-loop No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple
+
+Status: **open**. Requester: P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25).
+
+Progress: Open. `air2lean-invgen` refuses `Callbacks.forEach.loop7` (tests/roadmap/callbacks, `for (xs) |*x| if (!cb(ctx, x)) return false`) with "a call": its body calls `Zig.callM`, an `if` over the program's functions whose address is taken, `.illegal` else. Two things are missing, and the loop needs both. (1) The generator: the families that call (consume, keep, offer, sweep) take the contract of a named function (`--spec`, `--contract`); none takes a contract of what a function pointer points to (`Zig.FnSpec` under `Table.callOr`, as tests/roadmap/interfaces/Interfaces/CallbacksSpec.lean states one). (2) The statement: `forEach_spec` speaks of every returning run from every memory, where `ctx` may be dead or alias the items, over `CallbackContract.Holds` (what a call leaves unchanged block by block, `Kept`). A triple owns `ctx` apart from the items, so a generated `FTriple` invariant proves a weaker statement and cannot replace the hand-written `Kept ctx before m`. `FTriple.of_contract` turns an `External.Contract` into a triple; `CallbackContract.Holds` has no such rule.
+
+Request: An observer family: a counted loop over the items of a slice that calls a function pointer with a contract at each item and leaves at its answer. The invariant is the contract's state after the items so far (a fold over them, or the state unchanged for an observer), with the exit at the first item that is refused. Its `fsym` part is a rule from a callback contract over owned memory to the triple of `Zig.callM`, for every pointer that has the contract. Whether `forEach_spec` may be restated over owned memory is a decision about the public statement.
+
+Workaround sites: `tests/roadmap/callbacks/Callbacks/Proofs.lean`
+
+Deletion plan: Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean.
+
+<a id="row-p09-branch-loops"></a>
+### #p09-branch-loops The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns
+
+Status: **closed**. Requester: P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25; clients `sumDigits`, `totalWeightedTardiness`).
+
+Historical note: Closed 2026-12-25 with five changes of ZigLean/Sep/Fsym/Auto.lean, none of them about a module. (a) `atomCongr`: atoms that facts equate have one representative, so two names of a factor give one product; in a product a checked difference (`d + y = a`) is an equation for `d`. (b) `varProducts` reads the products of an obligation under premises. (c) `itemFacts` also instantiates per-item hypotheses at the reads that the context's facts are about, last in `moreFacts`. (d) `omegaDisch`: a condition that is no arithmetic (`b = true`) holds where it is a fact, up to the proofs in it. (e) `valueCases`: a returned value, or a `match` that waits for a local, is split by the fact that lists the local's values (`casesFact?`), where there is one: a loop's exits, each with its tests. Regressions: SepAuto/Arith.lean (`BoolConditions`), AtomCongr.lean (`product_of_difference`, `product_of_aliases`), ItemFacts.lean, each with a negative; tests/roadmap/loop-tactics/branch.
+
+Request: Walk the step and the exits of the branch family's invariants (docs/invariant-synthesis.md, "the branch family") by bare `fsym`.
+
+Deletion plan: Done: the hand-written invariants and step lemmas of Proofs/Errors/Proofs.lean and Proofs/Basic/Twt.lean are deleted.
 
 <a id="row-state-if-under-ex"></a>
 ### #state-if-under-ex The branch of a state's `if` keeps definitions folded under its existentials

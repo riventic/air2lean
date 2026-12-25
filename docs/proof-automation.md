@@ -608,7 +608,8 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   state or of the postcondition is stuck on a local or on a component of one (`r.1`, `r.2.1`, a
   field of a structure, a tuple of such: `matchLocal?` reads it off the stuck `match`), the planner
   splits the local into its cases, with the hypotheses that name it, and plans each case
-  (`splitLocal`). The split is kept only if every case has a plan; facts left over are goals of
+  (`splitLocal`), by the fact that lists the local's values where there is one (`casesFact?`: a loop's exits, each
+  with its tests and the value it returns). The split is kept only if every case has a plan; facts left over are goals of
   their case. In a plan with unknowns (a rule's or an update's frame) one value cannot serve all
   cases, so the local is noted (`noteLocal`) and the walk splits the whole goal on it: at a command
   that no rule applies to, with the views of what the rules wanted tried first (the `match` may be of an
@@ -1181,7 +1182,9 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    non-atom first, an alias (`y.toNat = x.toNat`) only else, so the rewrites end; at `Nat` and
    `Int`; not in a probe. In a product, a checked difference (`d.toNat + b.toNat = a.toNat`) is an
    equation for its result too: `d.toNat * w` is `(a.toNat - b.toNat) * w`, which `omega` cannot
-   relate itself (elsewhere the fact is linear, and `omega` reads it as it is). The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
+   relate itself (elsewhere the fact is linear, and `omega` reads it as it is). Atoms that facts equate
+   (`x.toNat = y.toNat`, `y.toNat = xs[i].toNat`) are one atom in a product: the one that has an equation, else the one
+   that reads an item, stands for all of them. The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
    non-recursive normal forms for a counter-dependent invariant (`tsumSubLt` where the term is not
    `0`, `tsum_sub_of_le`; a bound `n + 1` by `tsumSucc`, a numeral bound kept). Regression: `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean`
    (the side goals of `counted.tri`'s step; ledger #arith-atom-congruence).

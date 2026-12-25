@@ -6,7 +6,7 @@ import Air2Lean.InvGenOffer
 A loop of the family reverses a range of a slice in place: a local `i` goes up by 1, a local `j` goes down by 1,
 and each iteration below the test `i < j` swaps the items `i` and `j`. The generated invariant owns the slice's
 items as the library's closed form `Zig.arrFlip` over the entry items (`ZigLean/Sep/Inv/ArrFlip.lean`); its
-updates close the step (`arrFlip_upd`) and turn a client's exit into the reversed list (`arrFlip_reverse_upd`).
+updates close the step (`arrFlip_upd`, `arrFlip_back_upd`) and turn a client's exit into the reversed list (`arrFlip_reverse_upd`).
 
 The body is run on expressions (`Offer.steps`, with every command that it does not know opaque: a load's result is
 an unknown). A loop is of the family's kind if its one repeating path stores the items of two cells of one slice
@@ -113,7 +113,7 @@ def read (ns body again : Name) : MetaM (Option Cand) := do
     facts := facts.map ({ text := · }), owned := owned "s", postOwned? := some (owned "r.2"),
     meas := s!"{Y} + 1 - {X}", exit := ← ppLine ε,
     postFacts := #[" ∨ ".intercalate label.toList] ++ pinned "r.2" ++ #[s!"¬ {at_ "r.2" x} < {at_ "r.2" y}", sum "r.2"],
-    postCells := #[], fsymArgs := " [Zig.arrFlip_upd]", imports := #[`ZigLean.Sep.Inv.ArrFlip], fam? := some "swap",
+    postCells := #[], fsymArgs := if f == x then " [Zig.arrFlip_upd]" else " [Zig.arrFlip_back_upd]", imports := #[`ZigLean.Sep.Inv.ArrFlip], fam? := some "swap",
     doc := s!"/-- The invariant of `{name}`, which swaps items from both ends of a range: `{x}` goes up and `{y}` \
       down by 1\nwhile `{x} < {y}`, and each iteration swaps the items `{x}` and `{y}` of `{slice}`.\n\
       `s0` holds the locals and `{list}` the items at loop entry; `arrFlip` is the items after the swaps so far. -/\n" }

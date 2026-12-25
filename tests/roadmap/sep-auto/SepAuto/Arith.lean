@@ -683,14 +683,6 @@ theorem if_taken (o : Item) (a b x : Nat) (h : o.used = true)
 theorem if_not_taken (o : Item) (a b x y : Nat) (h : ¬ o.used = true) (hy : y = a + b) :
     y = a + if o.used = true then x else b := by fsym_arith
 
-/-- The item's two reads have two proofs of the same bound. -/
-theorem item_test (xs : Array Item) (i i' : BitVec 64) (v w : Nat) (h : i.toNat < xs.size)
-    (hu : xs[i.toNat].used = true) (hi : i'.toNat = i.toNat + 1)
-    (hv : v = tsum i.toNat fun u => if xs[u]!.used = true then xs[u]!.size.toNat else 0)
-    (hw : w = v + xs[i.toNat].size.toNat) :
-    w = tsum i'.toNat fun u => if xs[u]!.used = true then xs[u]!.size.toNat else 0 := by
-  fsym_arith
-
 set_option linter.unusedVariables false in
 /-- Another item's test, and the test's negation, decide nothing. -/
 example (o o' : Item) (a b x : Nat) (h : o'.used = true) (hn : a + b < 10)

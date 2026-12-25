@@ -82,9 +82,10 @@ theorem sumDigits_total (P : Zig.FAssn) (s : Array (BitVec 8)) (hs : s.size * 9 
         | .ok v => digits s = s.size ∧ v.toNat = Zig.tsum s.size (fun u => s[u]!.toNat - 48)
         | .error e => digits s < s.size ∧ e = "NotDigit"⟫ ⋆ P) := by
   -- (the sum fits where the loop adds a digit)
-  have hfit : ∀ u (h : u < s.size), u < s.size → u ≤ digits s → 48 ≤ s[u].toNat → s[u].toNat ≤ 57 →
-      Zig.tsum u (fun u => s[u]!.toNat - 48) + (s[u].toNat - 48) < 2 ^ 32 := fun u h _ hu _ _ => by
-    have := digits_sum_le s hu
+  have hfit : ∀ u (h : u < s.size), u < s.size → u < digits s →
+      Zig.tsum u (fun u => s[u]!.toNat - 48) + (s[u].toNat - 48) < 2 ^ 32 := fun u h _ hu => by
+    have := digits_sum_le s (Nat.succ_le_of_lt hu)
+    rw [Zig.tsum_succ, getElem!_pos s u h] at this
     omega
   fsym
 

@@ -17,7 +17,8 @@ This is the closed form that the invariant generator `air2lean-invgen` states fo
   and reads);
 * `arrFlip_step`: one swap is the next `arrFlip`;
 * `arrFlip_reverse`: where the counters have met, the whole array is reversed;
-* the updates `arrFlip_upd` (a repetition: the stores of a swap) and `arrFlip_reverse_upd` (a client's exit),
+* the updates `arrFlip_upd` and `arrFlip_back_upd` (a repetition: the stores of a swap, the front cell's or the
+  back cell's first) and `arrFlip_reverse_upd` (a client's exit),
   which a walk takes as `fsym` arguments (`arr` is no key of the updates registry).
 -/
 
@@ -97,6 +98,15 @@ theorem arrFlip_upd [Enc α] {p : Ptr} {a : List α} {lo hi i j i' : Nat}
     rw [getElem_arrFlip (by omega) (by omega) hil, getElem_arrFlip (by omega) (by omega) hjl,
       arrFlip_step h0 hij h (by simpa only [length_arrFlip] using hjl)] at hp
     exact hp
+
+/-- `arrFlip_upd` for a body that stores to the back cell `j` first. -/
+theorem arrFlip_back_upd [Enc α] {p : Ptr} {a : List α} {lo hi i j i' : Nat}
+    (hil : i < (arrFlip a lo hi i).length) (hjl : j < (arrFlip a lo hi i).length)
+    (h0 : lo ≤ i) (hij : i + j = lo + hi) (h : i < j) (hn : i' = i + 1) :
+    EUpd (up (arr p (((arrFlip a lo hi i).set j (arrFlip a lo hi i)[i]).set i (arrFlip a lo hi i)[j])))
+      (up (arr p (arrFlip a lo hi i'))) := by
+  rw [List.set_comm _ _ (by omega)]
+  exact arrFlip_upd hil hjl h0 hij h hn
 
 /-- **A client's exit**: the counters have met, and the whole array is reversed. -/
 theorem arrFlip_reverse_upd [Enc α] {p : Ptr} {a : List α} {lo hi i j : Nat} (h0 : lo = 0)

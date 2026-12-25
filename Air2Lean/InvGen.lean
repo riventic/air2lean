@@ -3004,7 +3004,9 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
     let loop := relName ns b
     -- the function that runs the loop (the longest translated definition that names it, `F` of
     -- `F.loopN`) and its semantic fingerprint
-    let owners := fingerprints.filter fun (d, _) => loop.startsWith (d ++ ".")
+    -- (without the quotes: the translator writes `«until»`, `relName` `until`)
+    let bare (n : String) : String := (n.replace "«" "").replace "»" ""
+    let owners := fingerprints.filter fun (d, _) => (bare loop).startsWith (bare d ++ ".")
     let some (d, fp) := owners.foldl (init := (none : Option (String × String)))
         fun best (d, fp) => if best.all (·.1.length < d.length) then some (d, fp) else best
       | throwError "no fingerprint of the function that runs the loop {loop}"

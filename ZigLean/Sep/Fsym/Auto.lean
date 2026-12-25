@@ -1999,6 +1999,8 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
   -- product of two words whose values the facts give, `i₁.toNat * i₂.toNat = w.toNat * h.toNat`)
   let ats := (relevantFacts facts tgt).foldl (fun s (_, ty) => varProducts ty (arithAtoms ty s))
     (varProducts tgt (arithAtoms tgt))
+  -- (a difference's fact `x + y = a` only for `x` there: `a` for its sum would undo it)
+  let inProduct := eqs.filter (fun e => !diffs.any (·.1 == e.1)) ++ diffs
   let mut out := #[]
   for t in ats do
     -- (a constant's application or a local function's: a caller's `f : Nat → Nat`)
@@ -2008,7 +2010,7 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
     unless T.isConstOf ``Nat || T.isConstOf ``Int do continue
     let s ← saveState
     let isProduct := t.isAppOf ``HMul.hMul || t.isAppOf ``Nat.mul
-    match ← (try at? (if isProduct then eqs ++ diffs else eqs) t cases catch _ => do s.restore; pure none) with
+    match ← (try at? (if isProduct then inProduct else eqs) t cases catch _ => do s.restore; pure none) with
     | some e => out := out.push e
     | none => pure ()
   return out
@@ -7178,6 +7180,47 @@ partial def wholeUnknowns (env : Environment) (e : Expr) (acc : Array Expr := #[
   | .mdata _ x => wholeUnknowns env x acc
   | _ => acc
 
+/-- **A fact that lists the values of a variable** of the side conditions `φs` (ledger
+#stored-union-payload): a disjunction, or a definition that is one (a contract's result `FileWrote …
+r`: canceled, a count, an error), each of whose cases gives the variable's value (`r = …`, under
+`∃` and `∧`). A side condition about that value (`Enc.ReadsBack` of a stored error union) is
+decided in each case, where `r` alone decides nothing; so is a `match` on it (`valueCases`). The fact and its
+disjunction. -/
+def casesFact? (φs : List Expr) : MetaM (Option (FVarId × Expr)) := do
+  -- (a value with constructors to match on; a number's cases are the arithmetic's)
+  let vs ← (φs.foldl (init := {}) fun s φ => collectFVars s φ).fvarIds.filterM fun v => do
+    let .const tn _ := (← whnfR (← inferType (.fvar v))).getAppFn | return false
+    return (← caseInduct? tn).any (!·.isRec)
+  if vs.isEmpty then return none
+  -- every case of `t` gives the value of `v`
+  let rec gives (v : FVarId) (t : Expr) (fuel : Nat) : MetaM Bool := do
+    let fuel + 1 := fuel | return false
+    let t ← whnfR t
+    if t.isAppOfArity ``Or 2 then return (← gives v (t.getArg! 0) fuel) && (← gives v (t.getArg! 1) fuel)
+    if t.isAppOfArity ``And 2 then return (← gives v (t.getArg! 0) fuel) || (← gives v (t.getArg! 1) fuel)
+    if t.isAppOfArity ``Exists 2 then
+      return ← lambdaTelescope (t.getArg! 1) fun _ b => gives v b fuel
+    let some (_, l, r) := t.eq? | return false
+    return (l == .fvar v && !r.isFVar) || (r == .fvar v && !l.isFVar)
+  for d in (← propHyps).reverse do
+    let ty ← instantiateMVars d.type
+    unless vs.any (ty.containsFVar ·) do continue
+    let t ← whnfR ty
+    let t ← if t.isAppOfArity ``Or 2 then pure t else
+      match ← withDefault (unfoldDefinition? t) with
+      | some t' => whnfR t'
+      | none => continue
+    unless t.isAppOfArity ``Or 2 do continue
+    if ← vs.anyM fun v => return ty.containsFVar v && (← gives v t 16) then return some (d.fvarId, t)
+  return none
+
+/-- What a split on the local `x` splits: the fact that lists its values (`casesFact?`: a loop's exits, each
+with its tests and the value it returns), or `x` itself. -/
+def valueCases (g : MVarId) (x : FVarId) : MetaM (MVarId × FVarId) := g.withContext do
+  match ← casesFact? [mkFVar x] with
+  | some (h, ty) => return (← g.replaceLocalDeclDefEq h ty, h)
+  | none => return (g, x)
+
 /-- Close `EUpd P Q`: open `Q`'s existentials, plan regions and shares, match the remaining
 atoms (up to provable equations of their arguments), drop `up` atoms into `Junk`, prove `Q`'s
 facts by arithmetic. Unproved facts are left as goals; on failure the update goal is left. -/
@@ -7351,14 +7394,15 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
   return left
 where
   isUnplanned (m : MVarId) : TacticM Bool := return (← instantiateMVars (← m.getType)).isAppOfArity ``EUpd 2
-  /-- The update goal in each case of the local `x`: the hypotheses split again (as `casesThen`), a
+  /-- The update goal in each case of the local `x` (`valueCases`): the hypotheses split again (as `casesThen`), a
   contradictory case closed, the state in the walk's form (`normPre`). Throws at the first case without
   a plan, so that a failing split costs one. -/
   splitLocal (g : MVarId) (x : FVarId) : TacticM (List MVarId) := do
     trace[fsym] "split on {mkFVar x}, which a `match` waits for"
     let cs ← caches
     let m0 ← cs.substs.get
-    let branches ← g.cases x
+    let (g, d) ← valueCases g x
+    let branches ← g.cases d
     for b in branches do
       cs.branchSubsts.modify (·.insert b.mvarId (b.subst.map.foldl (fun m k v => m.insert k v) m0))
     let left ← eachBranch branches.toList (·.mvarId) fun b => do
@@ -9906,39 +9950,6 @@ def joinPosts (Q : Expr) (gs : List MVarId) : TacticM (List MVarId) := do
     out := out ++ [g]
   return out
 
-/-- **A fact that lists the values of a variable** of the side conditions `φs` (ledger
-#stored-union-payload): a disjunction, or a definition that is one (a contract's result `FileWrote …
-r`: canceled, a count, an error), each of whose cases gives the variable's value (`r = …`, under
-`∃` and `∧`). A side condition about that value (`Enc.ReadsBack` of a stored error union) is
-decided in each case, where `r` alone decides nothing. The fact and its disjunction. -/
-def casesFact? (φs : List Expr) : MetaM (Option (FVarId × Expr)) := do
-  -- (a value with constructors to match on; a number's cases are the arithmetic's)
-  let vs ← (φs.foldl (init := {}) fun s φ => collectFVars s φ).fvarIds.filterM fun v => do
-    let .const tn _ := (← whnfR (← inferType (.fvar v))).getAppFn | return false
-    return (← caseInduct? tn).any (!·.isRec)
-  if vs.isEmpty then return none
-  -- every case of `t` gives the value of `v`
-  let rec gives (v : FVarId) (t : Expr) (fuel : Nat) : MetaM Bool := do
-    let fuel + 1 := fuel | return false
-    let t ← whnfR t
-    if t.isAppOfArity ``Or 2 then return (← gives v (t.getArg! 0) fuel) && (← gives v (t.getArg! 1) fuel)
-    if t.isAppOfArity ``And 2 then return (← gives v (t.getArg! 0) fuel) || (← gives v (t.getArg! 1) fuel)
-    if t.isAppOfArity ``Exists 2 then
-      return ← lambdaTelescope (t.getArg! 1) fun _ b => gives v b fuel
-    let some (_, l, r) := t.eq? | return false
-    return (l == .fvar v && !r.isFVar) || (r == .fvar v && !l.isFVar)
-  for d in (← propHyps).reverse do
-    let ty ← instantiateMVars d.type
-    unless vs.any (ty.containsFVar ·) do continue
-    let t ← whnfR ty
-    let t ← if t.isAppOfArity ``Or 2 then pure t else
-      match ← withDefault (unfoldDefinition? t) with
-      | some t' => whnfR t'
-      | none => continue
-    unless t.isAppOfArity ``Or 2 do continue
-    if ← vs.anyM fun v => return ty.containsFVar v && (← gives v t 16) then return some (d.fvarId, t)
-  return none
-
 /-- **A ghost argument to split at a branch** (a list walk's cursor test, ledger
 #list-walk-step): a variable `d` of a recursive type (a list; not `Nat`, which is arithmetic) that
 is an argument of a state atom that does not unfold because its definition is by cases on `d`
@@ -11342,7 +11353,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     splits.findM? fun x => do
       return x.isFVar && lctx.contains x.fvarId! && !(← inferType x).isProp
   -- a returned value `v` of a non-recursive inductive type with several constructors that is not
-  -- a constructor and that the postcondition depends on: split by cases (a local), or
+  -- a constructor and that the postcondition depends on: split by cases (a local, `valueCases`), or
   -- generalized with its equation `hr : v = r` first (a term), as a program's `match` on a term
   let splitValue (v : Expr) : TacticM (Option (List MVarId)) := g.withContext do
     let v ← instantiateMVars v
@@ -11357,7 +11368,9 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       return none
     if ← hasExitPost (mkApp Q v).headBeta then return none
     trace[fsym] "return: split the value {v}"
-    if v.isFVar then return some (← closingCases g v user extra fuel)
+    if v.isFVar then
+      let (g, d) ← valueCases g v.fvarId!
+      return some (← closingCases g (.fvar d) user extra fuel)
     let some (xs, g') ← observing? (g.generalize #[{ expr := v, xName? := `r, hName? := `hr }])
       | return none
     return some (← closingCases g' (.fvar xs[0]!) user extra fuel)

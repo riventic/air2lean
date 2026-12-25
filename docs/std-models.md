@@ -67,10 +67,9 @@ complete x86_64-linux exports in `tests/golden/<version>/slices/air` and, becaus
 AIR differs per host OS, `tests/golden/<version>/threads/air-linux`). The Threads case modules
 have the public body. Slices' 0.15.2 case has its own `sentinelArr`
 (`tests/golden/0.15.2/slices/Gen.lean`), so `Proofs/Slices/SepCases.lean` proves the theorems
-of `Proofs/Slices/Sep.lean` over that case's module, with the same statements:
-`Proofs/Slices/Reverse.lean` states the `reverse` loop's invariant and proof once over the
-loop's code (`Slices.Reverse.loop`), the public translation and the case instantiate it, and
-`fsym` walks each translation's own code. The theorem inventory derives the case theorems.
+of `Proofs/Slices/Sep.lean` over that case's module, with the same statements: the `reverse`
+loop's invariant is generated for each translation (`Proofs/Slices/Inv.lean` and the case's under
+`Proofs/Slices/Inv/`), and `fsym` walks each translation's own code. The theorem inventory derives the case theorems.
 
 Floatconv is enrolled with its nine cases (0.17.1, 0.16.0 and 0.15.2 on Linux, macOS and
 aarch64-linux; the Linux exports are complete x86_64-linux exports in

@@ -128,4 +128,17 @@ example (v x w : BitVec 64) (i n i₀ : BitVec 32)
     have : v.toNat + x.toNat < 2 ^ 64 := by fsym_arith
   trivial
 
+structure Item where
+  used : Bool
+  size : BitVec 16
+  deriving Inhabited
+
+/-- A sum under a test of the item: the test of the read item is a fact, whose bound proof is another one. -/
+theorem sum_of_tested_items (xs : Array Item) (i i' v w : BitVec 64) (h : i.toNat < xs.size)
+    (hu : xs[i.toNat].used = true) (hi : i'.toNat = i.toNat + 1)
+    (hv : v.toNat = tsum i.toNat fun u => if xs[u]!.used = true then xs[u]!.size.toNat else 0)
+    (hw : w.toNat = v.toNat + xs[i.toNat].size.toNat) :
+    w.toNat = tsum i'.toNat fun u => if xs[u]!.used = true then xs[u]!.size.toNat else 0 := by
+  fsym_arith
+
 end SepAuto.AtomCongr
