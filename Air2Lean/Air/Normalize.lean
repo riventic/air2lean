@@ -88,12 +88,21 @@ def runtimeTagReasons : Array (Array String × String) := #[
 def runtimeTagReason? (tag : String) : Option String :=
   (runtimeTagReasons.find? (·.1.contains tag)).map (·.2)
 
-/-- The suffix of every fast-math tag, rejected before decoding. -/
-def fastMathSuffix : String := "_optimized"
+/-- The marker of every fast-math tag (`add_optimized`, `int_from_float_optimized_safe`), rejected
+before decoding. -/
+def fastMathMarker : String := "_optimized"
+
+/-- `tag` is a float operation under `@setFloatMode(.optimized)`. -/
+def isFlaggedTag (tag : String) : Bool := (tag.splitOn fastMathMarker).length > 1
+
+/-- What a translation of flagged operations rests on (`docs/research/F03.md`). -/
+def optimizedFloatPremise : String :=
+  "the model of flagged operations needs the premise MTH-09 about the compiler, which is not accepted"
 
 /-- Reason and guidance for every fast-math (`*_optimized`) tag. -/
 def optimizedFloatGuidance : String :=
-  "fast-math permits reassociation and value changes the float model does not match; remove @setFloatMode(.optimized) from translated functions"
+  "fast-math permits reassociation and value changes, and " ++ optimizedFloatPremise ++
+    "; remove @setFloatMode(.optimized) from translated functions"
 
 /-- Reason and guidance (`reason; guidance`) for tags the exporter marks `unsupported`.
 `scripts/coverage.py` requires a reason for every such tag of every supported compiler. -/
@@ -104,8 +113,6 @@ def exporterTagReasons : Array (Array String × String) := #[
     "@breakpoint debugger traps have no modelled effect; remove @breakpoint from translated functions or guard it behind a comptime flag"),
   (#["frame_addr"],
     "@frameAddress exposes machine stack addresses outside the memory model; pass any needed identity as an explicit argument"),
-  (#["int_from_float_optimized_safe"],
-    "checked float-to-int conversion under @setFloatMode(.optimized) is fast-math outside the float model; use the default strict float mode in translated functions"),
   (#["error_set_has_value"],
     "the @errorCast safety check needs the finalized compiler error set beyond analyzed-AIR export; cast to a superset error set or switch on the error explicitly"),
   (#["prefetch"],
@@ -125,7 +132,7 @@ def exporterTagReason? (tag : String) : Option String :=
 
 /-- Message suffix for a marked tag: its reviewed reason and guidance, if any. -/
 def markedTagGuidance (tag : String) : String :=
-  if tag.endsWith fastMathSuffix then s!": {optimizedFloatGuidance}"
+  if isFlaggedTag tag then s!": {optimizedFloatGuidance}"
   else match exporterTagReason? tag with
     | some reason => s!": {reason}"
     | none => ""
@@ -164,11 +171,8 @@ mutual
 
 /-- The AIR tag table, shared by every supported version. -/
 partial def normalizeOp (fnName : String) (raw : Raw.RawInst) : Except String Op := do
-  -- Fast-math tags (float ops, `reduce_optimized`, `cmp_vector_optimized`): a specific message.
-  -- Most of these the exporter also marks `unsupported`; `reduce_optimized`/`cmp_vector_optimized`
-  -- decode fully (same shape as `reduce`/`cmp_vector`) but are rejected here regardless, since
-  -- fast-math permits reassociation the model does not claim to match.
-  if raw.tag.endsWith fastMathSuffix then
+  -- Fast-math tags, first: a decoded one would get the strict semantics (`flaggedTwin`).
+  if isFlaggedTag raw.tag then
     throw s!"{fnName}: inst {raw.id}: optimized float mode is outside the subset ({raw.tag}): {optimizedFloatGuidance}"
   rejectRuntimeTag fnName raw
   if raw.unsupported then
@@ -631,6 +635,18 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
            projections := raw.projections,
            allocatorModel := raw.allocatorModel, ioModel := raw.ioModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple,
            libmKey := raw.profile.libmKey }
+
+/-- For the region analysis only (`Air2Lean/FastMath.lean`): `raw` with each flagged tag read as its
+strict twin, and the flagged instructions. The twin has another meaning than the function, so it is
+never checked or emitted. -/
+def flaggedTwin (raw : Raw.RawFunc) : Except String (Func × Std.HashSet InstId) := do
+  let flagged := (Raw.flatten raw.body).filter (isFlaggedTag ·.tag)
+  if let some i := flagged.find? (·.unsupported) then
+    throw s!"{raw.name}: inst {i.id}: the export has no operands of '{i.tag}'; export the function \
+      again with the current exporter"
+  let strict (i : Raw.RawInst) := some { i with tag := "".intercalate (i.tag.splitOn fastMathMarker) }
+  let twin ← normalizeCanonical { raw with body := Raw.rewriteBody strict raw.body }
+  return (twin, .ofArray (flagged.map (·.id)))
 
 /-- `normalize`, with the Canon rewrites that fired when `track` (`Raw.CanonTrace.steps`), in
 pipeline order, each with its actual input and output decoded (`none` if either does not decode:

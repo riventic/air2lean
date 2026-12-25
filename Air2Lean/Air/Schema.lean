@@ -209,7 +209,7 @@ without an entry is accepted only as `"unsupported": true`, which `Normalize` re
 def instPayload (tag : String) : Option (List Key) :=
   let args := req "args" .arr
   if binTags.contains tag || unTags.contains tag || tyOpTags.contains tag ||
-      extraBinTags.contains tag || ternaryTags.contains tag ||
+      extraBinTags.contains tag || ternaryTags.contains tag || flaggedTags.contains tag ||
       ["select", "mul_add", "aggregate_init"].contains tag then
     some [args]
   else match tag with
@@ -255,6 +255,14 @@ where
     "atomic_store_seq_cst",
     -- Zig 0.17.1 only (`Compat.isNewBinOp`).
     "div_ceil"]
+  /-- Flagged float operations (`@setFloatMode(.optimized)`). An export from before the exporter
+  wrote their operands marks them `"unsupported"`; `Air2Lean/Air/FastMath.lean` rejects both. -/
+  flaggedTags : List String := ["add_optimized", "sub_optimized", "mul_optimized",
+    "div_float_optimized", "div_trunc_optimized", "div_floor_optimized", "div_ceil_optimized",
+    "div_exact_optimized", "rem_optimized", "mod_optimized", "cmp_lt_optimized",
+    "cmp_lte_optimized", "cmp_eq_optimized", "cmp_gte_optimized", "cmp_gt_optimized",
+    "cmp_neq_optimized", "neg_optimized", "int_from_float_optimized",
+    "int_from_float_optimized_safe"]
   unTags : List String := ["is_null", "is_non_null", "is_err", "is_non_err", "ret", "ret_safe",
     "ret_load", "neg", "is_named_enum_value", "is_null_ptr", "is_non_null_ptr", "tag_name",
     "error_name", "is_err_ptr", "is_non_err_ptr", "sqrt", "sin", "cos", "tan", "exp", "exp2",

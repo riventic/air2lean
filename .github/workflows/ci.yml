@@ -1894,6 +1894,13 @@ jobs:
         run: |
           set -euo pipefail
           bash tests/roadmap/noalias/check.sh
+      # Flagged float regions (F03, docs/research/F03.md): the regions the translator finds and why it
+      # rejects each, and the recorded native results against the model's permitted sets.
+      - name: Flagged float regions
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: |
+          set -euo pipefail
+          bash tests/roadmap/fast-math/check.sh
       # The proof-fixture package (docs/build-cache.md#proof-fixtures): two libraries with one
       # module name are refused (Lake would build one and pass both); a mutant counts only when
       # the module that must fail fails itself.

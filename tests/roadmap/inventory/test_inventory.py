@@ -112,7 +112,7 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(rows['call_never_inline']['constructor'], 'call')
         self.assertEqual({rows[t]['emit'] for t in ('dbg_stmt', 'dbg_var_val')}, {'erased'})
         self.assertTrue(all(row['emit'] for row in rows.values() if row['constructor']))
-        self.assertEqual(table['fast_math_suffix'], '_optimized')
+        self.assertEqual(table['fast_math_marker'], '_optimized')
         self.assertIn('breakpoint', coverage.table_reasons(table, 'exporter_reason'))
         self.assertIn('runtime_nav_ptr', coverage.table_reasons(table, 'runtime_reason'))
 
