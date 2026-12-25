@@ -129,26 +129,44 @@ def main():
                      "the AIR file has no initial value", "STRUCTURE_FAILURE",
                      "global has no initial value")
 
-    # A partly `undefined` initializer is rejected (emission would read it as 0/false).
+    # The `undefined` parts of a start value are undefined bytes at their places, never 0/false
+    # (parts.zig has every kind of value).
+    def alone(edit):
+        return {scratch: mutate(scratch, edit)[scratch]}
+
     def partial(g, d):
         d["types"].append(dict(k="struct", name="global_init.Pair", layout="auto",
                                fields=[dict(name="a", ty=0, offset=0), dict(name="b", ty=0, offset=4)],
                                abi_size=8, abi_align=4))
         g["ty"] = len(d["types"]) - 1
         g["init"] = dict(ty=g["ty"], elems=[dict(ty=0, val="1"), dict(ty=0, undef=True)])
-    checks += reject(binary, mutate(scratch, partial), "a partly `undefined` initial value")
+    text = accept(binary, alone(partial))
+    assert ") 4 (Array.replicate 4 .undef)), 4, .global)" in text, text
+    checks += 1
 
     def array(g, d):
         d["types"].append(dict(k="array", len=2, child=0, sentinel=False, abi_size=8, abi_align=4))
         g["ty"] = len(d["types"]) - 1
         g["init"] = dict(ty=g["ty"], elems=[dict(ty=0, undef=True), dict(ty=0, val="2")])
-    checks += reject(binary, mutate(scratch, array), "a partly `undefined` initial value")
+    text = accept(binary, alone(array))
+    assert ") 0 (Array.replicate 4 .undef)), 4, .global)" in text, text
+    checks += 1
 
     def optional(g, d):
         d["types"].append(dict(k="optional", child=0, abi_size=8, abi_align=4))
         g["ty"] = len(d["types"]) - 1
         g["init"] = dict(ty=g["ty"], some=dict(ty=0, undef=True))
-    checks += reject(binary, mutate(scratch, optional), "a partly `undefined` initial value")
+    text = accept(binary, alone(optional))
+    assert ") 0 (Array.replicate 4 .undef)), 4, .global)" in text, text
+    checks += 1
+
+    # Without the layout of the type, an `undefined` part has no known place: rejected.
+    def unplaced(g, d):
+        partial(g, d)
+        for field in d["types"][g["ty"]]["fields"]:
+            del field["offset"]
+    checks += reject(binary, alone(unplaced),
+                     "an `undefined` part of its initial value has no known place in memory")
 
     # Unnamed constants that point into each other cannot be given blocks in an order where each
     # one's bytes see the other's final block (`Func.constOrder`): rejected, never guessed.

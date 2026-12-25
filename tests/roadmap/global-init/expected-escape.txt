@@ -1,0 +1,18 @@
+passCount 61
+passConstant 63
+returned 63
+throughGlobal 64
+uPickCount error Zig.Error.unspecified
+swapped 65
+throughInterface 65
+interfaceError 1
+passError 1
+errorCleared 1
+sumSlice 17
+manyItem 4
+pickCount 125
+pickError 0
+finePayload 61
+fineCode 0
+uPlainCode error Zig.Error.unspecified
+uPickBytes error Zig.Error.unspecified

@@ -1,0 +1,413 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "big",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-be-v1",
+  "target_triple": "s390x-linux.4.19...6.13.4-musl",
+  "pointer_bits": 64,
+  "endian": "big",
+  "abi": "musl",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "arch8",
+  "features": [],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "parts.uOpsBase",
+ "module": "root",
+ "src": {
+  "file": "parts.zig",
+  "module": "parts",
+  "decl_line": 279
+ },
+ "params": [],
+ "noalias": [],
+ "ret": 0,
+ "export": {
+  "name": "uOpsBase",
+  "cc": "s390x_sysv"
+ },
+ "body": [
+  {
+   "id": 0,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 24
+  },
+  {
+   "id": 1,
+   "tag": "load",
+   "ty": 2,
+   "args": [
+    {
+     "ty": 3,
+     "ptr": {
+      "global": 0,
+      "off": 8
+     }
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "tag": "struct_field_ptr_index_1",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 14
+  },
+  {
+   "id": 4,
+   "tag": "dbg_inline_block",
+   "ty": 0,
+   "src": {
+    "file": "parts.zig",
+    "module": "parts",
+    "decl_line": 54
+   },
+   "body": [
+    {
+     "id": 5,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "inst": 2
+      }
+     ],
+     "name": "p"
+    },
+    {
+     "id": 6,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 5
+    },
+    {
+     "id": 7,
+     "tag": "load",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 2
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 5
+    },
+    {
+     "id": 9,
+     "tag": "intcast",
+     "ty": 0,
+     "args": [
+      {
+       "inst": 7
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "tag": "br",
+     "ty": 6,
+     "target": 4,
+     "args": [
+      {
+       "inst": 9
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 12,
+   "tag": "ret_safe",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 4
+    }
+   ]
+  }
+ ],
+ "globals": [
+  {
+   "name": "parts.ops",
+   "module": "root",
+   "ty": 7,
+   "const": false,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 7,
+    "elems": [
+     {
+      "ty": 8,
+      "ptr": {
+       "global": 1,
+       "off": 0
+      }
+     },
+     {
+      "ty": 2,
+      "ptr": {
+       "global": 2,
+       "off": 0
+      }
+     },
+     {
+      "ty": 9,
+      "undef": true
+     },
+     {
+      "ty": 10,
+      "some": {
+       "ty": 9,
+       "ptr": {
+        "global": 3,
+        "off": 0
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "parts.addOne",
+   "module": "root",
+   "ty": 11,
+   "const": true,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 11,
+    "func": "parts.addOne",
+    "module": "root",
+    "noreturn": false
+   }
+  },
+  {
+   "name": "parts.frozen",
+   "module": "root",
+   "ty": 12,
+   "const": true,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 12,
+    "elems": [
+     {
+      "ty": 0,
+      "val": "21"
+     },
+     {
+      "ty": 5,
+      "undef": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "parts.counter",
+   "module": "root",
+   "ty": 0,
+   "const": false,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 0,
+    "val": "20"
+   }
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 12,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 2,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 5,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "struct",
+   "name": "parts.Ops",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "add",
+     "ty": 8,
+     "offset": 0
+    },
+    {
+     "name": "base",
+     "ty": 2,
+     "offset": 8
+    },
+    {
+     "name": "sink",
+     "ty": 9,
+     "offset": 16
+    },
+    {
+     "name": "extra",
+     "ty": 10,
+     "offset": 24
+    }
+   ],
+   "abi_size": 32,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 11,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 9,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (u32) u32"
+  },
+  {
+   "k": "struct",
+   "name": "parts.Pair",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "a",
+     "ty": 0,
+     "offset": 0
+    },
+    {
+     "name": "b",
+     "ty": 5,
+     "offset": 4
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 4
+  }
+ ]
+}

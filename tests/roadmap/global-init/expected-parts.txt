@@ -1,0 +1,76 @@
+pairA 1
+uPairB error Zig.Error.unspecified
+pairsFirst 2
+pairsLast 3
+uPairsWhole error Zig.Error.unspecified
+uPairsLastA error Zig.Error.unspecified
+maybeA 4
+uMaybeB error Zig.Error.unspecified
+maybeWordSet 1
+uMaybeWord error Zig.Error.unspecified
+resultB error Zig.Error.unspecified
+uResultA error Zig.Error.unspecified
+resultBytes 7
+uResultBytes error Zig.Error.unspecified
+uResultByte error Zig.Error.unspecified
+choiceA error Zig.Error.unspecified
+uChoiceB error Zig.Error.unspecified
+choiceBytes 5
+uChoiceBytes error Zig.Error.unspecified
+choiceWordTag error Zig.Error.unspecified
+uChoiceWord error Zig.Error.unspecified
+bareA error Zig.Error.unspecified
+uBareB error Zig.Error.unspecified
+bareBytes 6
+uBareBytes error Zig.Error.unspecified
+rawA 8
+rawLow 8
+uRawB error Zig.Error.unspecified
+uRawWhole error Zig.Error.unspecified
+bitsA 1
+bitsC 3
+uBitsB error Zig.Error.unspecified
+nestedLow 9
+uNestedHigh error Zig.Error.unspecified
+uNestedY error Zig.Error.unspecified
+uRawBits error Zig.Error.unspecified
+wordsLane 12
+uWordsLane error Zig.Error.unspecified
+lanesFirst error Zig.Error.unspecified
+lanesLast error Zig.Error.unspecified
+uLanesMid error Zig.Error.unspecified
+uWordsWhole error Zig.Error.unspecified
+tupleFirst 14
+uTupleSecond error Zig.Error.unspecified
+sliceLen 0
+uSlice error Zig.Error.unspecified
+taggedN 15
+uTaggedLen error Zig.Error.unspecified
+textEnds 16
+uTextMid error Zig.Error.unspecified
+scalarsO 17
+uScalarB error Zig.Error.unspecified
+uScalarC error Zig.Error.unspecified
+uScalarF error Zig.Error.unspecified
+uScalarE error Zig.Error.unspecified
+deepB error Zig.Error.unspecified
+deepK 19
+uDeepA error Zig.Error.unspecified
+uDeepTag error Zig.Error.unspecified
+opsAdd 41
+opsBase 21
+opsExtra 21
+uOpsBase error Zig.Error.unspecified
+uOpsSink error Zig.Error.unspecified
+definedLater 25
+storeMaybe 30
+uStoreMaybe error Zig.Error.unspecified
+storeResult error Zig.Error.unspecified
+uStoreResult error Zig.Error.unspecified
+storeResultBytes 33
+storeChoice error Zig.Error.unspecified
+uStoreChoice error Zig.Error.unspecified
+storeChoiceBytes 32
+storeWords 34
+uStoreWords error Zig.Error.unspecified
+storeBits 11
