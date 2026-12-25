@@ -4,11 +4,11 @@ import ZigLean.Sep.Std.ThreadCondTimed
 /-!
 # std's `Thread.Condition` with `timedWait`
 
-`cond_timed.zig` in the translations of 0.15.2 and 0.14.1: the program's `Thread.Condition` with
-`timedWait` is a `CondTimedImpl`, under the hypothesis `Os.ElapsedFits` on its clock (`timedCond`). The
-file supplies the generated names only. `Base` is written by `check.sh`: the futex, timer, deadline,
-mutex, condition and event instances of `Proofs/Threadsync` (their `case instances` sections) over this
-translation.
+`cond_timed.zig` in the translations of 0.15.2 and 0.14.1, for x86_64-linux and aarch64-macos: the
+program's `Thread.Condition` with `timedWait` is a `CondTimedImpl`, under the hypothesis `Os.ElapsedFits`
+on its clock (`timedCond`): `Timer.clk`, `BOOTTIME` on Linux and `UPTIME_RAW` on macOS. The file supplies
+the generated names only. `Base` is written by `check.sh`: the futex, timer, deadline, mutex, condition
+and event instances of `Proofs/Threadsync` (their `case instances` sections) over this translation.
 -/
 
 namespace CondTimed.Spec
@@ -28,7 +28,7 @@ def condTimedCode [HasEnv] : ThreadCondTimedCode Tgt HasEnv.env :=
 for a range `V` of the clock in which the elapsed time fits (`ElapsedFits`, a hypothesis that no premise
 gives). -/
 def timedCond [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.Valid)
-    (elapsedFits : ElapsedFits V .boot) :
+    (elapsedFits : ElapsedFits V Timer.clk) :
     CondTimedImpl Tgt Io (T := BitVec 64) (fun _ => True) (fun _ => True) :=
   condTimedCode.implOf cond rfl hv elapsedFits
 

@@ -10,7 +10,7 @@ std's `timedWait` and returns `error.Timeout` when that wait did; `main` then re
 timeout. `handoff_spec`: the result is 7 under every schedule. `handoff_safe`: no schedule gives an
 error (no race, no deadlock, no panic, no overflow in `std.time.Timer`).
 
-They hold for every timeout and every valid environment whose monotonic clock has readings that are at
+They hold for every timeout and every valid environment in which the timer's clock has readings that are at
 most `2^64 - 10^9` nanoseconds apart (`Os.ElapsedFits` on `readings`, a hypothesis that no premise
 gives; `Runs.lean`, `overflow_run`, is a run that panics without it). `main` owns the clock's state from
 its start to its end, so only `main` can wait with a timeout.
@@ -25,13 +25,14 @@ namespace CondTimed.Client
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Handoff Zig.Os CondTimed CondTimed.Spec
 
-variable [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.Valid) (hV : ElapsedFits V .boot)
+variable [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.Valid) (hV : ElapsedFits V Timer.clk)
 
 /-- The translation's `bool`, of `ready`. -/
 abbrev eb : BoolEnc := .loose
 
-/-- The `Box`'s layout, that of the `std.Thread` hand-off; it is block 0. -/
-abbrev lo : Layout := threadLo 0 emp 3 (.inr (.inr rfl)) eb
+/-- The `Box`'s layout, that of the `std.Thread` hand-off; it is block 0. The contended value is the
+mutex's: Linux `FutexImpl` 3, macOS `os_unfair_lock` 1. -/
+abbrev lo : Layout := threadLo 0 emp mutex.c (by decide) eb
 
 /-- The producer's argument. -/
 def prodOf : Tgt → Option Ptr
@@ -41,7 +42,7 @@ def prodOf : Tgt → Option Ptr
 abbrev P : Proto Tgt Gh := proto lo prodOf
 
 /-- `main`'s part: the clock's state next to the plain mode. -/
-abbrev Part (V : Clock → Int → Prop) : FAssn := timed (clockIn HasEnv.env V .boot)
+abbrev Part (V : Clock → Int → Prop) : FAssn := timed (clockIn HasEnv.env V Timer.clk)
 
 /-- The sync functions that the client calls are their contracts' operations. -/
 theorem ops_eq :
@@ -54,8 +55,8 @@ theorem ops_eq :
     Thread_ResetEvent_wait = (fun p => event.wait p ⟨⟩) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-! What the walks take of the implementations besides their contracts: the mutex's contended value is
-3, and none asks for an environment. -/
+/-! What the walks take of the implementations besides their contracts: the condition is for the mutex's
+contended value, and none asks for an environment. -/
 
 theorem c_mutex : lo.c = mutex.c := rfl
 theorem c_cond : lo.c = Spec.cond.c := rfl
@@ -78,8 +79,8 @@ theorem timedWait_wp {p q : Ptr} (hp : p = lo.WS.ptr) (hq : q = (L lo).ptr) (ns 
       (to := ns) trivial hK (fun _ _ _ _ _ _ _ => trivial) hi hc hr)
 
 /-- The clock's state at the start. -/
-theorem clock_start (hr : ∀ i, V .boot (HasEnv.env.clock .boot i)) {r : Res}
-    (h : (clockOwn 0 ⋆ plain) r) : (clockIn HasEnv.env V .boot ⋆ plain) r :=
+theorem clock_start (hr : ∀ i, V Timer.clk (HasEnv.env.clock Timer.clk i)) {r : Res}
+    (h : (clockOwn 0 ⋆ plain) r) : (clockIn HasEnv.env V Timer.clk ⋆ plain) r :=
   sep_mono_left (fun _ h => ⟨0, sep_lift.2 ⟨fun i _ => hr i, h⟩⟩) h
 
 attribute [local irreducible] mutex Spec.cond event timedCond clockIn
@@ -222,9 +223,10 @@ theorem receiveU_wp {p : Ptr} (hp : p = lo.st.ptr) {rM : Res} (hK : Part V rM)
 
 attribute [local irreducible] receive receiveUntimed
 
-/-- The `Box`'s start value, which `main` stores. -/
+/-- The `Box`'s start value, which `main` stores. The mutex is one word on each target, under other field
+names. -/
 abbrev box : Box :=
-  { m := { impl := { state := { raw := 0#32 } } },
+  { m := ⟨⟨⟨0#32⟩⟩⟩,
     c := { impl := { state := { raw := 0#32 }, epoch := { raw := 0#32 } } },
     done := { impl := { state := { raw := 0#32 } } }, v := 0#32, ready := false }
 
@@ -235,14 +237,14 @@ def readings (k : Clock) (v : Int) : Prop := ∃ i, v = HasEnv.env.clock k i
 
 include hv hV in
 /-- **`main`**, from the start memory, with the clock's state. -/
-theorem main_wp (hr : ∀ i, V .boot (HasEnv.env.clock .boot i)) {σ₀ : Placement} {m₀ : Mem}
+theorem main_wp (hr : ∀ i, V Timer.clk (HasEnv.env.clock Timer.clk i)) {σ₀ : Placement} {m₀ : Mem}
     (hm₀ : m₀ = mem0 σ₀) (all : Bool) (ns : BitVec 64) (d : Nat) :
     P.WP 0 (handoff all ns) QM G0 { m₀ with current := 0 } d := by
   obtain ⟨r, ho, hr₀, hth⟩ := FOwned.start0_env (k := .clock) (m := m₀) (σ := σ₀) 0 hm₀
   have hat : m₀.atomics = #[] := by rw [hm₀]; exact Mem.ofGlobals_atomics _ _
   have hq : m₀.waiters = #[] := by rw [hm₀]; exact Mem.ofGlobals_waiters _ _
   have hb : m₀.blocks.size = 0 := by rw [hm₀]; exact Mem.ofGlobals_size _ _
-  have hpl : (clockIn HasEnv.env V .boot ⋆ plain) (upd (fun _ => rnil) 0 r 0) := by
+  have hpl : (clockIn HasEnv.env V Timer.clk ⋆ plain) (upd (fun _ => rnil) 0 r 0) := by
     rw [upd_self]; exact clock_start hr hr₀
   have hG : Backdrop lo.env rnil := .nil
   clear hm₀ hr₀
@@ -250,7 +252,7 @@ theorem main_wp (hr : ∀ i, V .boot (HasEnv.env.clock .boot i)) {σ₀ : Placem
   obtain ⟨hs, hW, hC, hV', hVx, hR⟩ := ThreadHandoffCode.bs0_facts eb
   unfold handoff
   simp only [ops_eq hv hV]
-  fsym [inv_of_box_part (Lo := lo) (prodOf := prodOf) (Q := clockIn HasEnv.env V .boot ⋆ plain)
+  fsym [inv_of_box_part (Lo := lo) (prodOf := prodOf) (Q := clockIn HasEnv.env V Timer.clk ⋆ plain)
       hG (hs := hs)
       (hc := ⟨rfl, rfl, rfl, rfl⟩) (hW := hW) (hC := hC) (hV' := hV') (hV := hVx) (hR := hR)
       (hIo := fun h => absurd h (by show ¬ (0 = 16); decide)),
@@ -265,7 +267,7 @@ theorem main_wp (hr : ∀ i, V .boot (HasEnv.env.clock .boot i)) {σ₀ : Placem
 
 section Results
 
-variable (hF : ElapsedFits readings .boot) (env : Zig.Env) (henv : env.spawn = .available)
+variable (hF : ElapsedFits readings Timer.clk) (env : Zig.Env) (henv : env.spawn = .available)
   {σ₀ : Placement} {fuel : Nat} {o : Nat → Nat} (all : Bool) (ns : BitVec 64)
 
 include hv hF henv

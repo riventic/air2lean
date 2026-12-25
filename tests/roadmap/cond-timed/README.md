@@ -1,14 +1,18 @@
 # C14: `Thread.Condition.timedWait`
 
 `handoff` of `cond_timed.zig` spawns a producer and waits for its value with a timeout; when that wait
-times out, it waits again without one. Zig 0.15.2 (`CondTimed/Gen.lean`, retained) and 0.14.1,
-x86_64-linux.
+times out, it waits again without one. Zig 0.15.2 and 0.14.1, for x86_64-linux (`air`;
+`CondTimed/Gen.lean` is the retained 0.15.2 translation) and aarch64-macos (`air-macos`). `Spec.lean`,
+`Client.lean`, `Runs.lean` and `Neg.lean` are one text for all of them.
 
 The generic part is in the library. `ThreadCondCode` (`ZigLean/Sep/Std/ThreadCond.lean`) describes std's
 condition with the wait for every timeout, `ThreadCondWait.lean` has the one walk of it, and
 `ThreadCondTimed.lean` makes the wait with a timeout a `CondTimedImpl`, over the parts of
 `Thread.Futex.timedWait` (OSF-01), `Futex.Deadline` and `std.time.Timer` (OSK-01). `check.sh` takes the
-program's instances from `Proofs/Threadsync` and puts them over each translation.
+program's instances from `Proofs/Threadsync` and puts them over each translation. What differs by target
+is the futex code, the timer's names and the mutex: on macOS `Thread.Mutex` is the OS's `os_unfair_lock`
+(premise OSL-01), whose contended value is 1 and not 3, and the clock is `UPTIME_RAW` (`Timer.clk`). std's
+condition is the same code on both.
 
 ## What is proved, and under which hypothesis
 
@@ -35,4 +39,8 @@ that finds a signal after its timeout takes it and returns `ok`; so a waiter tha
 - `Neg.lean`: "after `error.Timeout` nobody signaled" and "the wait never times out" have no proof. For
   the first, `assume_run` is a run of a client that relies on it and fails.
 - `mutations.py`: the waiter that timed out keeps its registration; it returns without the mutex; it
-  leaves although there is a signal. Each breaks the instance and a run.
+  leaves although there is a signal, each for both targets. For macOS: `DarwinImpl.wait` that returns
+  after `ETIMEDOUT` as if woken, so the waiter sleeps again; a `Thread.Mutex.unlock` that keeps the
+  `os_unfair_lock`. Each breaks an instance and a run.
+- `check.sh --native VERSION` runs `native.zig` on an aarch64-macos host (native.txt is the output). It
+  is an observation and no part of a proof.

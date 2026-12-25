@@ -3010,6 +3010,16 @@
           "category": "invariant-transfer"
         },
         {
+          "name": "darwin-timed-out-sleeps-again",
+          "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-unlock-keeps-lock",
+          "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
           "name": "darwin-timeout-not-passed",
           "path": "tests/roadmap/event-timed/mutations.py",
           "category": "invariant-transfer"
