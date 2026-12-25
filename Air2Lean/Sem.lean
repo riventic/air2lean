@@ -1791,13 +1791,17 @@ def Value.withCount {α : Type} (k : {m : Nat} → BitVec m → Result α) : Val
   | .int s _ b => if s && b.msb then stuck else k b
   | _ => stuck
 
-/-- An overflow builtin on two values: the pair of the result and the flag, a `u1`. `none` is
+/-- The result bits and the flag of an overflow builtin at `x` and the second operand. `none` is
 `@shlWithOverflow`. -/
+def overflowBits (op : Option ArithOp) (s : Bool) {w : Nat} (x : BitVec w) (b : Value) :
+    Result (BitVec w × BitVec 1) :=
+  match op with
+  | some op => do pure (overflowFn op s x (← b.asInt w))
+  | none => b.withCount (Zig.shlWithOverflow s x)
+
+/-- An overflow builtin on two values: the pair of the result and the flag, a `u1`. -/
 def overflowVal (op : Option ArithOp) (s : Bool) (w : Nat) (a b : Value) : Result (Value × Value) := do
-  let x ← a.asInt w
-  let p ← match op with
-    | some op => do pure (overflowFn op s x (← b.asInt w))
-    | none => b.withCount (Zig.shlWithOverflow s x)
+  let p ← overflowBits op s (← a.asInt w) b
   pure (.int s w p.1, .int false 1 p.2)
 
 /-- The panic of a call to a safety-panic handler: Zig's default panic handler and the
@@ -3603,8 +3607,8 @@ end
 `regUse` does not list are listed here, those without an operand included; the dispatches are not:
 they count as a use. -/
 def readUse (b : InstId) : Op → Bool
-  | .store x y | .setUnionTag x y | .arrayElemVal x y | .slice x y | .memset x y | .memcpy _ x y | .atomicStore x y _
-  | .atomicRmw _ _ x y => clearOf b x && clearOf b y
+  | .store x y | .setUnionTag x y | .arrayElemVal x y | .slice x y | .memset x y | .memcpy _ x y
+  | .atomicStore x y _ | .atomicRmw _ _ x y => clearOf b x && clearOf b y
   | .retLoad x | .libm _ x | .isNullPtr _ x | .optPayloadPtr _ x
   | .tryPtr x _ | .isErrPtr _ x | .errPayloadPtr _ x | .errCodePtr x | .isNamedEnum x | .unionTag x
   | .unionInit _ x | .fieldParentPtr x _ | .arrayToSlice x | .sliceFieldPtr _ x
@@ -6081,7 +6085,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   ofExcept_error optIsSome_ofOpt optIsSome_ofOptPtr optIsSome_ofOptSlice optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept Zig.isNonErr
   isErr_ok isErr_error unwrapPayload_ok unwrapPayload_error unwrapErr_ok unwrapErr_error optPayload_some
   optPayload_none arithFn divFn cmpFn bitFn countFn permuteFn shiftFn Value.withCount
-  overflowFn overflowVal overflowOf overflowTy? shlChk_log2 shrChk_log2 shlChk_const shrChk_const
+  overflowFn overflowBits overflowVal overflowOf overflowTy? shlChk_log2 shrChk_log2 shlChk_const shrChk_const
   liftR litBV Exit.again
   bind_ite map_ite run_ite' throw_bind map_throw run_throw run_throwMM run_throwMem Zig.call liftMem free_nil
   Array.toList List.mapM_cons List.mapM_nil List.getElem?_toArray Option.getD_some

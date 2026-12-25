@@ -108,8 +108,15 @@ def guarded(arm, guard, kills):
 
 def read_use(arm, kind):
     """A cast of a read-only copy may be used by the operation ARM (`readUse`)."""
-    first = '  | .store x y | .withOverflow _ x y'
+    first = '  | .store x y | .setUnionTag x y'
     return one(first, f'  | {arm} => true\n{first}', f'copy.class.{kind}')
+
+
+def reg_use(arm, free, kind):
+    """The two-operand operation ARM of `regUse`'s bit operations takes any local (FREE: its pattern)."""
+    first = '  | .divFloat x y | .shift _ x y'
+    line = f'{first} | .withOverflow _ x y | .shlWithOverflow x y =>'
+    return one(line, f'  | {free} => true\n' + line.replace(f' | {arm}', ''), f'reg.class.use.{kind}')
 
 
 def clear_not(arm, kind):
@@ -183,6 +190,72 @@ SEM = {
                             'pure (.int s w (← (← operand f env a).asInt w))', 'not.int'),
     'bool-and-as-or': one('    pure (.bool (x && y))\n', '    pure (.bool (x || y))\n', 'bool.and'),
     'bool-or-as-and': one('    pure (.bool (x || y))\n', '    pure (.bool (x && y))\n', 'bool.or'),
+    # Shifts, bit counts, bit permutations, integer `@abs` and the overflow builtins: each arm of
+    # `shiftFn`, `countFn`, `permuteFn` and `overflowFn`, the count (`Value.withCount`) and the pair.
+    'shift-shl-count-unchecked': table('shl', 'Zig.shlChk a b', 'pure (Zig.shl a b)', 'shift.shl.count'),
+    'shift-shr-count-unchecked': table('shr', 'Zig.shrChk s a b', 'pure (Zig.shr s a b)',
+                                       'shift.shr.count vec.shift.count'),
+    'shift-shr-logical': table('shr', 'Zig.shrChk s a b', 'Zig.shrChk false a b', 'shift.shr.signed'),
+    'shift-shl-sat-truncates': table('shlSat', 'pure (Zig.shlSat s a b)', 'Zig.shlChk a b',
+                                     'shift.shlSat.clamp shift.shlSat.signed shift.shlSat.count'),
+    'shift-shl-sat-unsigned': table('shlSat', 'pure (Zig.shlSat s a b)', 'pure (Zig.shlSat false a b)',
+                                    'shift.shlSat.signed'),
+    'shift-shl-exact-truncates': table('shlExact', 'Zig.shlExact s a b', 'Zig.shlChk a b',
+                                       'shift.shlExact.lost shift.shlExact.sign'),
+    'shift-shl-exact-unsigned': table('shlExact', 'Zig.shlExact s a b', 'Zig.shlExact false a b',
+                                      'shift.shlExact.sign shift.shlExact.signed'),
+    'shift-shr-exact-truncates': table('shrExact', 'Zig.shrExact s a b', 'Zig.shrChk s a b', 'shift.shrExact.lost'),
+    'shift-shr-exact-unsigned': table('shrExact', 'Zig.shrExact s a b', 'Zig.shrExact false a b',
+                                      'shift.shrExact.signed'),
+    'shift-count-negative': one('  | .int s _ b => if s && b.msb then stuck else k b\n',
+                                '  | .int _ _ b => k b\n', 'shift.count.negative'),
+    'shift-count-unsigned-only': one('  | .int s _ b => if s && b.msb then stuck else k b\n',
+                                     '  | .int s _ b => if s then stuck else k b\n', 'shift.count.signed'),
+    'count-clz-as-ctz': table('clz', 'Zig.clz m a', 'Zig.ctz m a', 'count.clz count.clz.odd vec.count.clz'),
+    'count-ctz-as-clz': table('ctz', 'Zig.ctz m a', 'Zig.clz m a', 'count.ctz'),
+    'count-pop-as-clz': table('popcount', 'Zig.popcount m a', 'Zig.clz m a', 'count.pop count.pop.signed'),
+    'permute-byte-swap-as-bits': table('byteSwap', 'if w % 8 = 0 then pure (Zig.byteSwap a) else stuck',
+                                       'if w % 8 = 0 then pure (Zig.bitReverse a) else stuck',
+                                       'permute.byteSwap permute.byteSwap.16'),
+    'permute-byte-swap-any-width': table('byteSwap', 'if w % 8 = 0 then pure (Zig.byteSwap a) else stuck',
+                                         'pure (Zig.byteSwap a)', 'permute.byteSwap.bits'),
+    'permute-bit-reverse-identity': table('bitReverse', 'pure (Zig.bitReverse a)', 'pure a',
+                                          'permute.bitReverse permute.bitReverse.signed vec.permute.bitReverse'),
+    'abs-int-identity': one('(.int s\' w (Zig.absInt s (← (← operand f env a).asInt w)))',
+                            '(.int s\' w (Zig.absInt (s && !s) (← (← operand f env a).asInt w)))',
+                            'abs.int vec.abs'),
+    'abs-int-operand-sign-lost': one('(.int s\' w (Zig.absInt s (← (← operand f env a).asInt w)))',
+                                     '(.int s\' w (Zig.absInt (s || !s) (← (← operand f env a).asInt w)))',
+                                     'abs.int.unsigned'),
+    'overflow-add-unsigned': table('add', 'Zig.addWithOverflow s a b', 'Zig.addWithOverflow false a b',
+                                   'overflow.add.signed overflow.add.signed.fits'),
+    'overflow-sub-unsigned': table('sub', 'Zig.subWithOverflow s a b', 'Zig.subWithOverflow false a b',
+                                   'overflow.sub.signed'),
+    'overflow-sub-swapped': table('sub', 'Zig.subWithOverflow s a b', 'Zig.subWithOverflow s b a',
+                                  'overflow.sub overflow.sub.wraps'),
+    'overflow-mul-unsigned': table('mul', 'Zig.mulWithOverflow s a b', 'Zig.mulWithOverflow false a b',
+                                   'vec.overflow.mul.signed'),
+    'overflow-shl-unsigned': one('b.withCount (Zig.shlWithOverflow s x)', 'b.withCount (Zig.shlWithOverflow false x)',
+                                 'overflow.shl.sign'),
+    'overflow-pair-swapped': one('    pure (.ofList [p.1, p.2])\n', '    pure (.ofList [p.2, p.1])\n',
+                                 'overflow.add overflow.flag overflow.shl'),
+    'overflow-lanes-swapped': one('(.ofList [.ofList (rs.map (·.1)), .ofList (rs.map (·.2))])',
+                                  '(.ofList [.ofList (rs.map (·.2)), .ofList (rs.map (·.1))])',
+                                  'vec.overflow.add vec.overflow.shl'),
+    'overflow-flag-any-width': one('      | some (s, w), some (false, 1) => some (none, s, w)\n',
+                                   '      | some (s, w), some _ => some (none, s, w)\n', 'overflow.type.flag.width'),
+    'overflow-lengths-unchecked': one('if n = m then some (some n, s, w) else none', 'some (some n, s, w)',
+                                      'overflow.type.length'),
+    # What takes a local's address (`regUse`).
+    'reg-use-shift': reg_use('.shift _ x y', '.shift ..', 'shift'),
+    'reg-use-overflow': reg_use('.withOverflow _ x y', '.withOverflow ..', 'overflow'),
+    'reg-use-shl-overflow': one('| .shlWithOverflow x y => clearOf a x && clearOf a y\n',
+                                '=> clearOf a x && clearOf a y\n  | .shlWithOverflow .. => true\n',
+                                'reg.class.use.shl.overflow'),
+    'reg-use-count': one('  | .countBits _ x | .permuteBits _ x => clearOf a x\n',
+                         '  | .countBits .. => true\n  | .permuteBits _ x => clearOf a x\n', 'reg.class.use.count'),
+    'reg-use-permute': one('  | .countBits _ x | .permuteBits _ x => clearOf a x\n',
+                           '  | .countBits _ x => clearOf a x\n  | .permuteBits .. => true\n', 'reg.class.use.permute'),
     # Comparisons: each arm of `cmpFn`, the `bool` arms and the pointer arms of `evalMem`.
     'cmp-lt-as-le': table('lt', 'Zig.lt s a b', 'Zig.le s a b', 'cmp.lt.equal', ('Basic', ['sum_loop7_body'])),
     'cmp-le-as-lt': table('le', 'Zig.le s a b', 'Zig.lt s a b', 'cmp.le.equal'),
@@ -541,12 +614,12 @@ SEM = {
     'clear-not-ptr-null': clear_not('.ptrNull _', 'ptr.null'),
     'clear-not-ptr-other': clear_not('.ptrOther ..', 'ptr.other'),
     'clear-not-ptr-int': clear_not('.ptrInt ..', 'ptr.int'),
-    'copy-use-ret-load': one('  | .retLoad x | .countBits _ x', '  | .retLoad _ => true\n  | .countBits _ x',
+    'copy-use-ret-load': one('  | .retLoad x | .libm _ x', '  | .retLoad _ => true\n  | .libm _ x',
                              'copy.class.retLoad'),
-    'copy-use-stored': one('  | .store x y | .withOverflow _ x y',
-                           '  | .store x _ => clearOf b x\n  | .withOverflow _ x y', 'copy.class.store.of'),
-    'copy-use-stored-through': one('  | .store x y | .withOverflow _ x y',
-                                   '  | .store _ y => clearOf b y\n  | .withOverflow _ x y',
+    'copy-use-stored': one('  | .store x y | .setUnionTag x y',
+                           '  | .store x _ => clearOf b x\n  | .setUnionTag x y', 'copy.class.store.of'),
+    'copy-use-stored-through': one('  | .store x y | .setUnionTag x y',
+                                   '  | .store _ y => clearOf b y\n  | .setUnionTag x y',
                                    'copy.class.store.through copy.class.store.const'),
     'copy-use-atomic-load': one('  | .structFieldVal x _ | .atomicLoad x _ => clearOf b x\n',
                                 '  | .structFieldVal x _ => clearOf b x\n  | .atomicLoad .. => true\n',

@@ -288,14 +288,15 @@ def tOvV4U8 : TyId := 142
 def tOvV4I8 : TyId := 143
 def tOvMixed : TyId := 144
 def tOvLen : TyId := 145
+def tPairU8 : TyId := 146
 
 /-- The types of the bit operations: the shift counts `u3`, the bit counts `u4`, the results of the overflow
 builtins (`{ u8, u1 }`, `{ i8, u1 }`, `{ u7, u1 }`, `{ @Vector(4, u8), @Vector(4, u1) }` and its `i8` twin),
-and two pairs that are no such result (a vector with one flag; vectors of two lengths). -/
+and three pairs that are no such result (a vector with one flag; vectors of two lengths; `{ u8, u8 }`). -/
 def bitTypes : Array Ty := #[
   .int false 1, .int false 3, .int false 4, .tuple #[tU8, tU1], .tuple #[tI8, tU1], .tuple #[tU7, tU1],
   .vector 4 tU1, .vector 4 tU3, .vector 4 tU4, .tuple #[tV4U8, tV4U1], .tuple #[tV4I8, tV4U1],
-  .tuple #[tV4U8, tU1], .tuple #[tV2U8, tV4U1]]
+  .tuple #[tV4U8, tU1], .tuple #[tV2U8, tV4U1], .tuple #[tU8, tU8]]
 
 def types : Array Ty :=
   baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes ++ vecTypes ++
@@ -381,7 +382,7 @@ def bitLayouts : Array Layout :=
   let two : Layout := { size := some 2, align := some 1, offsets := #[0, 1] }
   let vec : Layout := { size := some 4, align := some 4 }
   let vecs : Layout := { size := some 8, align := some 4, offsets := #[0, 4] }
-  #[byte, byte, byte, two, two, two, vec, vec, vec, vecs, vecs, vecs, vecs]
+  #[byte, byte, byte, two, two, two, vec, vec, vec, vecs, vecs, vecs, vecs, two]
 
 def layouts : Array Layout :=
   baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts ++ vecLayouts ++
@@ -2671,6 +2672,7 @@ def intBitChecks : List Check := [
   -- The signedness of the flag is the result type's.
   good "overflow.add.signed" (bin tI8 tOvI8 (.withOverflow .add)) [i8 100, i8 100] (.ofList [i8 (-56), u1 1]),
   good "overflow.add.signed.fits" (bin tI8 tOvI8 (.withOverflow .add)) [i8 (-1), i8 1] (.ofList [i8 0, u1 0]),
+  good "overflow.sub.signed" (bin tI8 tOvI8 (.withOverflow .sub)) [i8 (-100), i8 100] (.ofList [i8 56, u1 1]),
   good "overflow.flag" (fn #[tU8, tU8] #[⟨2, tOvU8, .withOverflow .add (.inst 0) (.inst 1)⟩,
     ⟨3, tU1, .structFieldVal (.inst 2) 1⟩, ret 4 (.inst 3)]) [u8 200, u8 100] (u1 1),
   good "overflow.shl" (bin2 tU8 tU3 tOvU8 .shlWithOverflow) [u8 3, u3 2] (.ofList [u8 12, u1 0]),
@@ -2680,6 +2682,7 @@ def intBitChecks : List Check := [
   -- A result that is no pair of the operands' type and a `u1`, or of vectors of one length.
   stuckOn "overflow.type.int" (bin tU8 tU8 (.withOverflow .add)) [u8 1, u8 2],
   stuckOn "overflow.type.flag" (bin tU8 tTup (.withOverflow .add)) [u8 1, u8 2],
+  stuckOn "overflow.type.flag.width" (bin tU8 tPairU8 (.withOverflow .add)) [u8 1, u8 2],
   stuckOn "overflow.type.mixed" (bin tV4U8 tOvMixed (.withOverflow .add)) [vU8 [1, 2, 3, 4], vU8 [1, 2, 3, 4]],
   stuckOn "overflow.type.length" (bin tV2U8 tOvLen (.withOverflow .add)) [vU8 [1, 2], vU8 [1, 2]],
   -- On vectors, lane by lane; the overflow builtins give a vector of results and one of flags.
