@@ -679,17 +679,18 @@ program: the statement it makes is a goal of the same judgment.
   whole. The value of a variable that the paths split is that variable again. Paths that end at
   different exits of a labelled block have different programs, so they are never joined.
 * **What the joined walk knows.** A fact of one path that the others have too, or prove by arithmetic
-  (at most `maxJoinProbes` tries), is a hypothesis. All that each path knows is one case of
+  (at most `maxJoinProbes` tries), is a hypothesis; so is a fact of the context about a value that
+  became a variable, if every path proves it of its own value. All that each path knows is one case of
   `Paths (D₁ ∨ D₂ ∨ …)`: `∃` its locals, its facts, and the values of the `ys`. So the join loses
   nothing. `Paths` is opaque to the arithmetic, whose cost is its case splits.
 * **Where the joined state is not enough**, the cases are used on demand: a side goal, a condition or an
   unreachable branch is proved case by case (`byPaths`, the walk stays one), and a step that no rule
   takes is tried in each case (`perPath`); those paths join again after that command.
 * **When paths are not joined.** The test is made before any work on `f`: `f` splits no further
-  (`splitsWalk`: no conditional, `match`, loop or call of the program before the end of the join around it), the postcondition is an
-  unknown of the walk (its branches have their own, §Inferred posts), or the paths do not agree (an atom
-  without a partner, another address). Each path is then walked on from the goal at which it stopped,
-  which is the walk without joins; only the marks and the comparison were spent.
+  (`splitsWalk`: no conditional, `match`, loop or call of the program before the end of the join around
+  it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the
+  paths do not agree (an atom without a partner, another address). Each path is then walked on from the
+  goal at which it stopped, which is the walk without joins; only the marks and the comparison were spent.
 * The paths prove the joined goal's hypotheses with their own values, which the kernel checks. A goal
   that the walk leaves names no mark.
 * A branch whose fact refutes all cases but one opens that case: its facts are hypotheses again
