@@ -152,26 +152,13 @@ end Sums
 
 /-! ## Contracts
 
-The two assertions that the contracts of `round`'s loops and tail calls share, for every member of the family. -/
+The assertion that the contracts of `round`'s loops share, for every member of the family. -/
 
 section Contracts
 
 /-- The schedule in memory, an array of `S` bytes: its first `n` words are those of `f`. -/
 abbrev filled (S al : Nat) (q : Ptr) (A : Nat) (f : Nat → BitVec w) (n : Nat) : FAssn :=
   FAssn.ex fun ws : Array Byte => ⟪ws.size = S ∧ FirstItems f ws n⟫ ⋆ up (regionIn q A S .stack al ws)
-
-/-- **The rest of `round` after `t` of its `N` rounds**, for any code `c` of it: from the array after `t`
-rounds, `c` ends (at the exit `ret`) with the sum of the hash value and the array after all rounds. The
-translation cuts the unrolled rounds into tail calls, and this is the contract of each. The hash value is at
-`d p0`, `dal`, `val` and `wal` are the alignments of the hash value, the array and the schedule. -/
-abbrev FromRound (P : Params w) (N : Nat) (d : Ptr → Ptr) (dal val wal : Nat) {L X : Type} (ret : X)
-    (c : Ptr → Ptr → Ptr → MM L X) (t : Nat) : Prop :=
-  ∀ (p0 i2 v : Ptr) (s : L) (W : Nat → BitVec w) (H H' : Vector (BitVec w) 8), 0 ≤ p0.off →
-    FTotalTriple (up (pts (d p0) dal H') ⋆ up (pts v val (Sha2.state P W H t)) ⋆ up (pts i2 wal (words N W)) ⋆
-        unmetered)
-      ((c p0 i2 v).run s)
-      (fun r => ⟪r.1 = ret⟫ ⋆ up (pts (d p0) dal (Vector.zipWith (· + ·) H' (Sha2.state P W H N))) ⋆
-        (FAssn.ex fun x : Vector (BitVec w) 8 => up (pts v val x)) ⋆ up (pts i2 wal (words N W)) ⋆ unmetered)
 
 end Contracts
 
