@@ -525,6 +525,36 @@ def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle)
   for record in records do out.putStrLn record.compress
   out.flush
 
+/-! ## Census
+
+What the interpreter leaves out of a committed AIR export (`conformance.py --census`): one record per
+function that the checker admits, with the reasons of that function alone (`funcReasons`, no callee's),
+and one per file that it rejects. The dialect options of a fixture are not in its AIR: a file is
+decoded at the defaults, else with `--assume-no-libc`. -/
+
+def censusExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
+  let name ← IO.ofExcept (ex.getObjValAs? String "name")
+  let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
+  let texts ← air.mapM fun path => IO.FS.readFile (System.FilePath.mk path)
+  let (_, texts) := Anon.renumberAllWithNames texts
+  let mut funcs := #[]
+  let mut records := #[]
+  for (path, text) in air.zip texts do
+    match (decode .ieee false text).orElseLazy fun _ => decode .ieee true text with
+    | .ok f => funcs := funcs.push f
+    | .error e => records := records.push (Json.mkObj [("example", str name), ("fn", str path),
+        ("status", str "rejected"), ("error", str e)])
+  let p : Program := match withGlobals ⟨funcs, #[]⟩ with
+    | .ok (p, _) => p
+    | .error _ => ⟨funcs, #[]⟩
+  for f in p.funcs do
+    let rs := funcReasons p f false
+    records := records.push <| if rs.isEmpty then
+        Json.mkObj [("example", str name), ("fn", str f.name), ("status", str "inside")]
+      else skipRecord name f.name (rs.eraseDups.toArray.map fun r => (f.name, r, rs.count r))
+  for record in records do out.putStrLn record.compress
+  out.flush
+
 end Conformance
 
 def main (args : List String) : IO UInt32 := do
@@ -534,6 +564,8 @@ def main (args : List String) : IO UInt32 := do
   let examples ← IO.ofExcept (j.getObjValAs? (Array Json) "examples")
   let outPath ← IO.ofExcept (j.getObjValAs? String "out")
   let model := (j.getObjValAs? String "model").toOption.map System.FilePath.mk
+  let census := (j.getObjValAs? Bool "census").toOption.getD false
   IO.FS.withFile outPath .write fun out => do
-    for ex in examples do Conformance.runExample ex model out
+    for ex in examples do
+      if census then Conformance.censusExample ex out else Conformance.runExample ex model out
   return 0
