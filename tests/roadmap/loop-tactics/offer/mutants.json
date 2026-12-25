@@ -1,0 +1,65 @@
+[
+ {
+  "name": "offer-relation-dropped",
+  "def": "sumAll.loop9.inv",
+  "old": "Fed v v' xs s.i ∧",
+  "new": "True ∧",
+  "in": [
+   "sumAll_spec"
+  ]
+ },
+ {
+  "name": "offer-exit-before-the-end",
+  "def": "sumAll.loop9.post",
+  "old": "r.2.i.toNat = i5.len.toNat ∧",
+  "new": "True ∧",
+  "in": [
+   "sumAll_spec"
+  ]
+ },
+ {
+  "name": "offer-count-off-by-one",
+  "def": "sumSome.loop9.inv",
+  "old": "Fed v v' xs s.i ∧",
+  "new": "Fed v v' xs (s.i + 1#64) ∧",
+  "in": [
+   "sumSome_spec"
+  ]
+ },
+ {
+  "name": "offer-index-strict",
+  "def": "spendAllE.loop5.inv",
+  "old": "s.i.toNat ≤ p1.len.toNat ∧",
+  "new": "s.i.toNat < p1.len.toNat ∧",
+  "in": [
+   "spendAll_spec"
+  ]
+ },
+ {
+  "name": "offer-error-exit-unstated",
+  "def": "spendAllE.loop5.post",
+  "old": "Spent l l' bytes (Except.error e : Except ErrName (BitVec 64)) ∧",
+  "new": "True ∧",
+  "in": [
+   "spendAll_spec"
+  ]
+ },
+ {
+  "name": "offer-slot-not-pinned",
+  "def": "spendAllVecE.loop5.inv",
+  "old": "s.local33 = s0.local33 ∧",
+  "new": "True ∧",
+  "in": [
+   "spendAllVec_spec"
+  ]
+ },
+ {
+  "name": "offer-slot-too-small",
+  "def": "spendAllVecE.loop5.inv",
+  "old": "slotAt s.local33 8 16",
+  "new": "slotAt s.local33 8 8",
+  "in": [
+   "spendAllVec_spec"
+  ]
+ }
+]

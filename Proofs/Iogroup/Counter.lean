@@ -31,10 +31,11 @@ number of increments done. This file proves the rest:
   asyncs of which `k` made a task (`spawn j k`; the other `j - k` it ran itself) and at its joins
   (`joins i k`), a task before and after its increment. `main`'s eager increments count with the
   tasks' (`sum`).
-- **Resources**: the protocol's rest frames `MainPart`, both blocks' extents and the immutable
-  `Io.Group` bytes, alongside `io` (0..16 of the `Counter`). The operations of the group and its tasks
-  record accesses to the group's bytes (`GroupCell`, `inv_records`). Each thread owns its real plain
-  fragments in its caller part; a spawn copies them and a join transfers the actual child part.
+- **Resources**: the protocol's rest frames `MainPart`, both blocks' extents and the `Io.Group`
+  bytes, alongside `io` (0..16 of the `Counter`). The group's token is its last task (`UAt`,
+  `inv_setGroup`); its operations and its tasks also record accesses to the group's bytes
+  (`GroupCell`, `inv_records`). Each thread owns its real plain fragments in its caller part; a spawn
+  copies them and a join transfers the actual child part.
   The tasks only
   read them (`FLock.Inv.recordX`), and they are read-shared (`ReadShared`).
 - **The rest of the invariant** (`U`): the threads and the group's tasks (`Shape`), the read
@@ -130,16 +131,16 @@ def group0 : IoGroup := .init
 
 theorem enc_group : (Enc.encode group0).size = 16 := LawfulEnc.size_encode group0
 
-/-- The resource framed by the protocol: both extents and the group's bytes, at a multiple of 8. The
-operations of the group record accesses to its bytes (`inv_records`), and write nothing into them. -/
-def MainPart : FAssn :=
+/-- The resource framed by the protocol: both extents and the group's bytes with the token `v`, at a
+multiple of 8. -/
+def MainPart (v : Option ThreadId) : FAssn :=
   bext 0 24 .stack ⋆ (bext 1 16 .stack ⋆ fun r => ∃ A' : Nat, A' % 8 = 0 ∧
-    up (bytesAt gPtr A' 16 .stack (Enc.encode group0)) r)
+    up (bytesAt gPtr A' 16 .stack (groupBytes v)) r)
 
-/-- The protocol's own rest: `io`'s bytes and the complete immutable resource `MainPart`. -/
-def IoRest (rX : Res) : Prop :=
+/-- The protocol's own rest: `io`'s bytes and the resource `MainPart`. -/
+def IoRest (v : Option ThreadId) (rX : Res) : Prop :=
   ∃ A bs, A % 8 = 0 ∧ bs.size = 16 ∧ Enc.decode bs = pure (⟨⟩ : Io) ∧
-    (up (bytesAt cPtr A 24 .stack bs) ⋆ MainPart) rX
+    (up (bytesAt cPtr A 24 .stack bs) ⋆ MainPart v) rX
 
 /-- A joined task has ended, and its clock happened before `main`'s. -/
 def Jle (G : ThreadId → Gh) (m : Mem) : Prop :=
@@ -148,19 +149,27 @@ def Jle (G : ThreadId → Gh) (m : Mem) : Prop :=
 /-- The tasks that the group has had: every thread but `main`. -/
 def kids (m : Mem) : List ThreadId := List.range' 1 (m.threads.size - 1)
 
-/-- The rest of the invariant (module doc). -/
-structure U (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
+/-- The rest of the invariant (module doc), when the group has the token `v`. -/
+structure UAt (v : Option ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
   shape : Shape (fun u => (G u).2) m
   io : ReadShared IoR m
-  rest : IoRest rX
+  rest : IoRest v rX
   jle : Jle G m
   grp : GroupCell gPtr 0 (kids m) m
+
+/-- The rest of the invariant: the group's token is its last task. -/
+abbrev U (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop := UAt (kids m).getLast? G rX m
+
+/-- The invariant when the group has the token `v`. -/
+def InvAt (v : Option ThreadId) (G : ThreadId → Gh) (m : Mem) : Prop :=
+  ∃ rX, L.Inv G rX m ∧ UAt v G rX m
 
 /-- The protocol, in strict mode. -/
 def proto : Proto Tgt Gh where
   inv G m := ∃ rX, L.Inv G rX m ∧ U G rX m
   init tgt g := match tgt with
-    | .add p => p = cPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, .task false)
+    | .add_task gr p => gr = gPtr ∧ p = cPtr ∧
+        ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, .task false)
   fin g := g.1.ph = .gone ∧ g.2 = .fin ∧ ∀ l, g.1.part.shared l = none
   strict := true
   spawnFails := true
@@ -176,10 +185,10 @@ def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Pr
   fun v _ m _ => v = .ok 3 ∧ allConsumed m ∧ Reclaimed m
 
 /-- The group's bytes are in the protocol's rest. -/
-theorem rest_group {rX : Res} (h : IoRest rX) :
-    ∃ rG, GroupRes gPtr rG ∧ ∀ l, rG.heap l ≠ none → rX.heap l = rG.heap l := by
+theorem rest_group {v : Option ThreadId} {rX : Res} (h : IoRest v rX) :
+    ∃ rG, GroupRes gPtr v rG ∧ ∀ l, rG.heap l ≠ none → rX.heap l = rG.heap l := by
   obtain ⟨A, bs, -, -, -, rIO, _, hd, rfl, -, r0, _, -, rfl, h0, r1, rG, -, rfl, h1, A', hA', hG⟩ := h
-  refine ⟨rG, .of_bytes hG enc_group (by simpa [gPtr] using hA') (by decide), fun l hl => ?_⟩
+  refine ⟨rG, .of_bytes hG (by simpa [gPtr] using hA') (by decide), fun l hl => ?_⟩
   obtain rfl := bauth_eq h0
   obtain rfl := bauth_eq h1
   have hIO : rIO.heap l = none := (hd l).resolve_right (by
@@ -187,10 +196,30 @@ theorem rest_group {rX : Res} (h : IoRest rX) :
   simp [FHeap.union_apply, hIO]
 
 /-- A byte of the group is a byte of the protocol's rest. -/
-theorem rest_group_at {rX : Res} (h : IoRest rX) (l : Loc) (hl : GroupAt gPtr l) :
-    rX.heap l ≠ none := by
+theorem rest_group_at {v : Option ThreadId} {rX : Res} (h : IoRest v rX) (l : Loc)
+    (hl : GroupAt gPtr l) : rX.heap l ≠ none := by
   obtain ⟨rG, hG, hsub⟩ := rest_group h
   rw [hsub l (hG.cell l hl)]; exact hG.cell l hl
+
+/-- The protocol's rest with another token of the group. -/
+theorem rest_setGroup {v : Option ThreadId} {rX : Res} (h : IoRest v rX) (v' : Option ThreadId) :
+    IoRest v' (rX.setGroup gPtr v') := by
+  obtain ⟨A, bs, hA, hbs, hdec, r₁, _, hd₁, rfl, h₁, r₂, _, hd₂, rfl, h₂, r₃, rG, hd₃, rfl, h₃,
+    A', hA', hG⟩ := h
+  have e : ∀ w : Option ThreadId, (up (bytesAt cPtr A 24 .stack bs) ⋆ (bext 0 24 .stack ⋆
+      (bext 1 16 .stack ⋆ up (bytesAt gPtr A' 16 .stack (groupBytes w))))) =
+      (up (bytesAt gPtr A' 16 .stack (groupBytes w)) ⋆
+        (up (bytesAt cPtr A 24 .stack bs) ⋆ (bext 0 24 .stack ⋆ bext 1 16 .stack))) := fun w => by
+    ac_rfl
+  have hr : (up (bytesAt cPtr A 24 .stack bs) ⋆ (bext 0 24 .stack ⋆
+      (bext 1 16 .stack ⋆ up (bytesAt gPtr A' 16 .stack (groupBytes v)))))
+      (rsum r₁ (rsum r₂ (rsum r₃ rG))) :=
+    ⟨r₁, _, hd₁, rfl, h₁, r₂, _, hd₂, rfl, h₂, r₃, rG, hd₃, rfl, h₃, hG⟩
+  rw [e] at hr
+  have hr := sep_groupBytes_set hr v'
+  rw [← e] at hr
+  exact ⟨A, bs, hA, hbs, hdec, sep_mono_right (fun _ h => sep_mono_right (fun _ h =>
+    sep_mono_right (fun _ h => ⟨A', hA', h⟩) h) h) hr⟩
 
 /-- A byte of the group is in block 1. -/
 theorem group_block {l : Loc} (hl : GroupAt gPtr l) : l.1 = 1 := (Option.some.inj hl.1).symm
@@ -205,8 +234,8 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
   have hg := LPh.ne_gone_of_next hn
   obtain ⟨hsh, hio, hrest, hjle, hgrp⟩ := hu
   have hjb : joinedB m' = joinedB m := LockWord.joinedB_congr hs.threads
-  refine ⟨?_, hio.lockStep hs (fun {_} ho hr => absurd hr.2.2 (by rw [ho]; decide)), hrest,
-    fun v hv => ?_, ?_⟩
+  refine ⟨?_, hio.lockStep hs (fun {_} ho hr => absurd hr.2.2 (by rw [ho]; decide)),
+    by unfold kids; rw [hs.threads]; exact hrest, fun v hv => ?_, ?_⟩
   · rw [FLock.snd_set]; unfold Shape at hsh ⊢; rw [hs.threads, hs.groups, hjb]; exact hsh
   · rw [hjb] at hv
     obtain ⟨hgv, hle⟩ := hjle v hv
@@ -238,9 +267,9 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
 
 /-- The immutable resource's extent authorities are true in the actual memory, from ownership
 of the full framed rest. Caller-part updates cannot discard them. -/
-theorem rest_main {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : L.Inv G rX m) (hu : U G rX m) :
-    ∃ rM, MainPart rM ∧ ExtTrue m rM.gh := by
-  obtain ⟨A, bs, -, -, -, rIO, rM, -, rfl, -, hM⟩ := hu.rest
+theorem rest_main {v : Option ThreadId} {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : L.Inv G rX m)
+    (hr : IoRest v rX) : ∃ rM, MainPart v rM ∧ ExtTrue m rM.gh := by
+  obtain ⟨A, bs, -, -, -, rIO, rM, -, rfl, -, hM⟩ := hr
   obtain ⟨rL, ho, -⟩ := hi.rest
   obtain ⟨rT, -, hh⟩ := ho.holds
   have he : ExtTrue m ((L.wordR m).gh.add (rL.gh.add (rIO.gh.add rM.gh))) := hh.swap.extTrue
@@ -251,8 +280,8 @@ theorem main_lt {X : ThreadId → Ph} {m : Mem} (h : Shape X m) : 0 < m.threads.
   obtain ⟨-, -, -, ⟨_, _, _, _, _, hs, _⟩ | ⟨_, _, _, _, _, _, hs, _⟩⟩ := h <;> omega
 
 /-- A byte of `io` is a byte of the protocol's rest at the `Counter`'s address. -/
-theorem io_cell {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : L.Inv G rX m) {A : Nat}
-    {bs : Array Byte} (hR : (up (bytesAt cPtr A 24 .stack bs) ⋆ MainPart) rX)
+theorem io_cell {v : Option ThreadId} {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : L.Inv G rX m)
+    {A : Nat} {bs : Array Byte} (hR : (up (bytesAt cPtr A 24 .stack bs) ⋆ MainPart v) rX)
     {x : Nat} (hx : x < bs.size) :
     ∃ blk, m.blocks[0]? = some blk ∧ blk.addr = A := by
   obtain ⟨rIO, rM, -, rfl, hX, -⟩ := hR
@@ -271,21 +300,21 @@ theorem io_cell {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : L.Inv G rX m) {
 
 /-- **The `Counter` is block 0**: live, 24 bytes on the stack, at an address that is a multiple of
 8 (`main`'s extent and `io`'s address). -/
-theorem blk0 {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : L.Inv G rX m) (hu : U G rX m) :
-    m.BlkOk 0 24 8 .stack := by
-  obtain ⟨rM, ⟨r0, r1, -, rfl, h0, -⟩, he⟩ := rest_main hi hu
+theorem blk0 {v : Option ThreadId} {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : L.Inv G rX m)
+    (hr : IoRest v rX) : m.BlkOk 0 24 8 .stack := by
+  obtain ⟨rM, ⟨r0, r1, -, rfl, h0, -⟩, he⟩ := rest_main hi hr
   have he0 := ExtTrue.of_add he
   rw [bauth_eq h0] at he0
   obtain ⟨blk, hblk, hl, hs, hk, -⟩ := (he0 0).1 24 .stack (by simp [Ghost.atExt, ECell.auth1])
-  obtain ⟨A, bs, hA, hbs, -, hX⟩ := hu.rest
+  obtain ⟨A, bs, hA, hbs, -, hX⟩ := hr
   obtain ⟨blk', hblk', hA'⟩ := io_cell hi hX (x := 0) (by omega)
   rw [hblk] at hblk'; cases hblk'
   exact ⟨blk, hblk, hl, hs, by rw [hA']; exact hA, hk⟩
 
 /-- **The `Io.Group` is block 1**: live, 16 bytes on the stack (`main`'s extent). -/
-theorem blk1 {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : L.Inv G rX m) (hu : U G rX m) :
-    m.BlkOk 1 16 1 .stack := by
-  obtain ⟨rM, ⟨r0, _, -, rfl, -, r1, rG, -, rfl, h1, -⟩, he⟩ := rest_main hi hu
+theorem blk1 {v : Option ThreadId} {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : L.Inv G rX m)
+    (hr : IoRest v rX) : m.BlkOk 1 16 1 .stack := by
+  obtain ⟨rM, ⟨r0, _, -, rfl, -, r1, rG, -, rfl, h1, -⟩, he⟩ := rest_main hi hr
   have he1 : ExtTrue m (rsum r1 rG).gh :=
     ExtTrue.of_add (b := r0.gh) (by rw [Ghost.add_comm]; exact he)
   replace he := ExtTrue.of_add he1
@@ -293,17 +322,30 @@ theorem blk1 {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : L.Inv G rX m) (hu 
   obtain ⟨blk, hblk, hl, hs, hk, -⟩ := (he 1).1 16 .stack (by simp [Ghost.atExt, ECell.auth1])
   exact ⟨blk, hblk, hl, hs, Nat.mod_one _, hk⟩
 
-/-- The group can be accessed. -/
-theorem grpBlk {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) : GroupBlk gPtr m := by
+/-- The group can be accessed, and has its token. -/
+theorem grpBlk {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) :
+    GroupBlk gPtr (kids m).getLast? m := by
   obtain ⟨rX, hiL, hU⟩ := hi
   obtain ⟨rG, hG, hsub⟩ := rest_group hU.rest
   exact hiL.groupBlk hG hsub
 
-/-- The operations of the group keep the invariant while no task is joined: they only record
-accesses to its bytes, which are in the protocol's rest. -/
-theorem inv_records {G : ThreadId → Gh} {m m' : Mem} {j k : Nat} (hi : proto.inv G m)
-    (hg : (G 0).2 = .spawn j k) (hr : m.Records (GroupAt gPtr) m')
-    (hc : GroupCell gPtr 0 (kids m) m') : proto.inv G m' := by
+theorem kids_setGroup (m : Mem) (g : Ptr) (v : Option ThreadId) : kids (m.setGroup g v) = kids m := by
+  rw [Mem.setGroup_eq]; rfl
+
+/-- A new token of the group changes only its bytes, which are in the protocol's rest. -/
+theorem inv_setGroup {v : Option ThreadId} {G : ThreadId → Gh} {m : Mem} (hi : InvAt v G m)
+    (v' : Option ThreadId) : InvAt v' G (m.setGroup gPtr v') := by
+  obtain ⟨rX, hiL, hU⟩ := hi
+  obtain ⟨rG, hG, hsub⟩ := rest_group hU.rest
+  have hiL := hiL.setGroup v' hG hsub
+  rw [Mem.setGroup_eq] at hiL ⊢
+  exact ⟨_, hiL, hU.shape, hU.io, rest_setGroup hU.rest v', hU.jle, hU.grp.congr rfl rfl⟩
+
+/-- Accesses to the group's bytes, which are in the protocol's rest, by a thread that is not joined
+keep the invariant. -/
+theorem inv_records {v : Option ThreadId} {G : ThreadId → Gh} {m m' : Mem} (hi : InvAt v G m)
+    (hm : joinedB m m.current = false) (hr : m.Records (GroupAt gPtr) m')
+    (hc : GroupCell gPtr 0 (kids m) m') : InvAt v G m' := by
   obtain ⟨rX, hiL, hU⟩ := hi
   have hjb : joinedB m' = joinedB m := LockWord.joinedB_congr hr.threads
   refine ⟨rX, hiL.records hr (rest_group_at hU.rest), ?_, ?_, hU.rest, fun v hv => ?_, ?_⟩
@@ -313,12 +355,20 @@ theorem inv_records {G : ThreadId → Gh} {m m' : Mem} {j k : Nat} (hi : proto.i
     refine (hr.new e he).resolve_right fun ⟨h, _⟩ => ?_
     have := group_block (h e.off (Nat.le_refl _) (by have := hR.2.1; omega))
     rw [show e.block = 0 from hR.1] at this; cases this
-  · exfalso
-    rw [hjb] at hv
-    obtain ⟨-, -, -, ⟨_, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, h0, _⟩⟩ := hU.shape
-    · rw [h v] at hv; cases hv
-    · change (G 0).2 = _ at h0; rw [hg] at h0; cases h0
+  · rw [hjb] at hv
+    obtain ⟨h1, h2⟩ := hU.jle v hv
+    refine ⟨h1, ?_⟩
+    rw [hr.others v fun e => by rw [e, hm] at hv; cases hv]
+    exact VClock.le_trans h2 (hr.clock 0)
   · unfold kids at hc ⊢; rw [hr.threads]; exact hc
+
+/-- `inv_records` for the invariant of the protocol. -/
+theorem proto_records {G : ThreadId → Gh} {m m' : Mem} (hi : proto.inv G m)
+    (hm : joinedB m m.current = false) (hr : m.Records (GroupAt gPtr) m')
+    (hc : GroupCell gPtr 0 (kids m) m') : proto.inv G m' := by
+  have h := inv_records (v := (kids m).getLast?) hi hm hr hc
+  rw [show kids m = kids m' by unfold kids; rw [hr.threads]] at h
+  exact h
 
 /-- A field pointer of the 24-byte `Counter` (block 0) is formed (`ptrProject`, MM-3). -/
 theorem projC {m : Mem} (hb : m.BlkOk 0 24 8 .stack) {k : Nat} (hk : k ≤ 24) :
@@ -479,7 +529,8 @@ theorem U_step {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g :
     (hsh : Shape (upd (fun u => (G u).2) t g.2) m) : U (upd G t g) rX m' := by
   have hjb : joinedB m' = joinedB m := LockWord.joinedB_congr hs.threads
   obtain ⟨A, bs, -, hbs, -, rIO, rM, -, hRX, hX, -⟩ := hu.rest
-  refine ⟨?_, Conc.ReadShared.prefixStep (b := 0) (n := 16) hu.io hs ?_, hu.rest, fun v hv => ?_, ?_⟩
+  refine ⟨?_, Conc.ReadShared.prefixStep (b := 0) (n := 16) hu.io hs ?_,
+    by unfold kids; rw [hs.threads]; exact hu.rest, fun v hv => ?_, ?_⟩
   · rw [upd_snd]; unfold Shape at hsh ⊢; rw [hs.threads, hs.groups, hjb]; exact hsh
   · intro x hx
     have := (up_bytesAt_some hX rfl (0, x)).mpr ⟨rfl, by simp [cPtr], by simp [cPtr, hbs]; omega⟩
@@ -619,7 +670,7 @@ theorem add_spec (t : ThreadId) (rp : Res) (hp : rp.Plain) (p₀ p₁ : Ph) (hin
     proto.WP t (add cPtr) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       proto.inv (upd G' t (gOut rp p₁)) m') G m d := by
   have hb0 : ∀ {G' : ThreadId → Gh} {m' : Mem}, proto.inv G' m' → m'.BlkOk 0 24 8 .stack :=
-    fun hi' => by obtain ⟨rX, hiL, hU⟩ := hi'; exact blk0 hiL hU
+    fun hi' => by obtain ⟨rX, hiL, hU⟩ := hi'; exact blk0 hiL hU.rest
   unfold add
   fsym [WP.liftMem_pure (projC (hb0 _) _) rfl,
     fits.wp_readRest rfl (by decide) io_rest (fun _ _ _ hu => hu.io) covers_io
@@ -661,19 +712,47 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res}
     · rfl
     · rename_i h; rwa [upd_ne _ _ h] at h1
 
-/-- A task: `add` on the `Counter`, then its end. -/
+/-- A task is one of the group's. -/
+theorem task_kid {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res} {d : Bool}
+    (hi : proto.inv (upd G t (gOut rp (.task d))) m) : t ∈ kids m := by
+  obtain ⟨rX, -, hU⟩ := hi
+  have := task_at (t := t) (d := d) hU.shape (by show (upd G t _ t).2 = _; rw [upd_self]; rfl)
+  unfold kids ThreadId at *; rw [List.mem_range'_1]; omega
+
+/-- The token of a group that has the task `t`. -/
+theorem kid_token {m : Mem} {t : ThreadId} (h : t ∈ kids m) : ∃ u, (kids m).getLast? = some u :=
+  ⟨_, List.getLast?_eq_some_getLast (List.ne_nil_of_mem h)⟩
+
+/-- A task's accesses to the token keep the invariant: `main` did not join it. -/
+theorem task_records {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {rp : Res} {d : Bool}
+    (hi : proto.inv (upd G t (gOut rp (.task d))) m) (hm : m.current = t)
+    (hr : m.Records (GroupAt gPtr) m') (hc : GroupCell gPtr 0 (kids m) m') :
+    proto.inv (upd G t (gOut rp (.task d))) m' :=
+  proto_records hi (Bool.eq_false_iff.mpr fun hj => by
+    obtain ⟨rX, -, hU⟩ := hi
+    have h := (hU.jle _ hj).1
+    rw [hm, upd_self] at h; cases h) hr hc
+
+/-- A task: `add` on the `Counter` between its two accesses to the group, then its end. -/
 theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : proto.inv G m) :
     proto.WP u (dispatch tgt) (proto.QKid u) G { m with current := u } d := by
   cases tgt with
-  | add p =>
-    obtain ⟨rfl, rp, hp, rfl⟩ := hg
-    show proto.WP u ((fun _ => ()) <$> add cPtr) _ G _ d
+  | add_task gr p =>
+    obtain ⟨rfl, rfl, rp, hp, rfl⟩ := hg
+    have hi : proto.inv (upd G u (gOut rp (.task false))) { m with current := u } := by
+      rw [show gOut rp (.task false) = G u from hgu.symm, upd_same]
+      exact fits.inv_cur u hi (by rw [hgu]; exact (by decide : LPh.out ≠ LPh.gone))
+    show proto.WP u (ConcM.groupTask gPtr ((fun _ => ()) <$> add cPtr)) _ G _ d
+    refine WP.groupTask (task_kid hi) (grpBlk hi) hi.choose_spec.2.grp fun m₁ hr₁ hc₁ => ?_
     refine WP.map (WP.mono ?_ (add_spec u rp (Res.plain_of hp) _ _ (incStep_task u) G _ d
-      (by rw [show gOut rp (.task false) = G u from hgu.symm, upd_same]
-          exact fits.inv_cur u hi (by rw [hgu]; exact (by decide : LPh.out ≠ LPh.gone))) rfl))
-    rintro _ G' m' _ ⟨-, -, hi'⟩
-    have hi'' := inv_end hi'
+      (task_records hi rfl hr₁ hc₁) hr₁.current))
+    rintro _ G' m' _ ⟨-, hc', hi'⟩
+    have hk := task_kid hi'
+    obtain ⟨last, hlast⟩ := kid_token hk
+    refine ⟨0, kids m', last, hc' ▸ hk, hlast ▸ grpBlk hi', hi'.choose_spec.2.grp,
+      fun m₃ hr₃ hc₃ => ?_⟩
+    have hi'' := inv_end (task_records hi' hc' hr₃ hc₃)
     exact ⟨_, hi'', rfl, rfl, FAssn.Unshared.plain rp hp⟩
 
 /-! ## `main`'s spawns and joins -/
@@ -721,7 +800,8 @@ theorem inv_copy_plain {G : ThreadId → Gh} {m : Mem} {rM : Res} {j k : Nat}
   · simpa only [hg, setPart_gSpawn] using (U_part (t := 0) (r := rsum rM rP) hu₀)
 
 /-- Spawn task `k + 1` after the real plain copy has been split off. `main` retains all of rM;
-the child receives rP, and the group records it (`m₂`: after the accesses to the group). -/
+the child receives rP, and the group records it (`m₂`: after the accesses to the group) and has it as
+its token. -/
 theorem inv_spawnParts {G₁ : ThreadId → Gh} {m₁ m' m₂ : Mem} {ts : List ThreadId} {child : ThreadId} {rM rP : Res} {j k : Nat}
     {gt : Bool} (hP : plain rP) (hj : j < 3) (hi : proto.inv G₁ m₁)
     (hg : G₁ 0 = gSpawn (rsum rM rP) j k)
@@ -730,15 +810,26 @@ theorem inv_spawnParts {G₁ : ThreadId → Gh} {m₁ m' m₂ : Mem} {ts : List 
     (hts : ts = kids m₁) :
     child = k + 1 ∧ m₂.current = 0 ∧
       proto.inv (upd (upd G₁ child (gOut rP (.task false))) 0 (gSpawn rM (j + 1) (k + 1)))
-        { m₂ with scOff := m₂.scOffIf true, groups := m₂.groups.push (gPtr, .task child) } := by
+        (Mem.setGroup { m₂ with
+          scOff := m₂.scOffIf true, groups := m₂.groups.push (gPtr, .task child) } gPtr
+            (some child)) := by
   suffices h : child = k + 1 ∧ m'.current = 0 ∧ (∀ u, u ∈ kids m' ↔ u = child ∨ u ∈ kids m₁) ∧
-      proto.inv (upd (upd G₁ child (gOut rP (.task false))) 0 (gSpawn rM (j + 1) (k + 1)))
+      (kids m').getLast? = some child ∧
+      InvAt (kids m₁).getLast? (upd (upd G₁ child (gOut rP (.task false))) 0
+          (gSpawn rM (j + 1) (k + 1)))
         { m' with scOff := m'.scOffIf true, groups := m'.groups.push (gPtr, .task child) } by
-    obtain ⟨h1, h2, h3, h4⟩ := h
-    refine ⟨h1, hr.current.trans h2, inv_records (j := j + 1) (k := k + 1) h4
-      (by rw [upd_self]; rfl) (by rw [hr.groups]; exact hr.withGroups _ _ _) ?_⟩
-    exact (hcell.ofTasks fun u => by
-      rw [List.mem_cons, hts]; exact h3 u).congr rfl rfl
+    obtain ⟨h1, h2, h3, h4, h5⟩ := h
+    refine ⟨h1, hr.current.trans h2, ?_⟩
+    have hi := inv_setGroup (inv_records
+      (m' := { m₂ with scOff := m₂.scOffIf true, groups := m₂.groups.push (gPtr, .task child) }) h5
+      (by show joinedB _ m'.current = _; rw [h2]; simp [joinedB])
+      (by rw [hr.groups]; exact hr.withGroups _ _ _) ((hcell.ofTasks fun u => by
+        rw [List.mem_cons, hts]; exact h3 u).congr rfl rfl))
+      (some child)
+    rw [← h4, show kids m' = kids m₂ by unfold kids; rw [hr.threads]] at hi ⊢
+    show InvAt (kids (Mem.setGroup _ _ _)).getLast? _ _
+    rw [kids_setGroup]
+    exact hi
   obtain ⟨rX, hiL, hU⟩ := hi
   obtain ⟨h00, hrec, hnone, hph⟩ := hU.shape
   have hX0 : (G₁ 0).2 = .spawn j k := by rw [hg]; rfl
@@ -791,7 +882,9 @@ theorem inv_spawnParts {G₁ : ThreadId → Gh} {m₁ m' m₂ : Mem} {ts : List 
           · rw [if_neg hu]]
       exact hR'
   rw [hsz] at hl ⊢
-  refine ⟨rfl, rfl, by rw [← hsz]; exact hkids, rX, hl.groups _, ⟨⟨?_, fun u hu1 hu => ?_, fun u hu => ?_,
+  refine ⟨rfl, rfl, by rw [← hsz]; exact hkids,
+    by unfold kids; simp [hsz, List.getLast?_range', Nat.add_comm],
+    rX, hl.groups _, ⟨⟨?_, fun u hu1 hu => ?_, fun u hu => ?_,
       .inl ⟨j + 1, k + 1, by omega, by omega,
         by show (upd (upd G₁ (k + 1) (gOut rP (.task false))) 0 (gSpawn rM (j + 1) (k + 1)) 0).2 = _
            rw [upd_self]; rfl, by simp [hsz],
@@ -922,7 +1015,7 @@ theorem inv_claim {G : ThreadId → Gh} {m : Mem} {rM : Res} {i k : Nat} {rec : 
   refine ⟨rX, hl.claim hr, ⟨⟨by rw [claimed_ne (by unfold ThreadId; omega)]; exact h00,
     fun u hu1 hu => ?_, fun u hu => ?_, .inr ⟨i, k, true, hik, hk3, by dsimp only; rw [upd_self]; rfl,
     claimed_size.trans hsz, hgr, fun u => by rw [joinedB_claimed hr]; exact hjb u⟩⟩,
-    hU.io.claim, hU.rest, fun v hv => ?_, by
+    hU.io.claim, by unfold kids; rw [claimed_size]; exact hU.rest, fun v hv => ?_, by
       unfold kids; rw [claimed_size]; exact hU.grp.congr rfl rfl⟩⟩
   · rw [claimed_size] at hu
     have hu0 : u ≠ 0 := by unfold ThreadId at *; omega
@@ -1000,7 +1093,7 @@ theorem inv_join {G₁ : ThreadId → Gh} {m m' : Mem} {rM : Res} {i k : Nat} (h
     rw [upd_ne _ _ hu]
   refine ⟨by rw [hm'], rJ, rX, hl, ⟨⟨?_, fun u hu1 hu => ?_, fun u hu => ?_, .inr ⟨i' + 1, k', false, by omega,
     hk3, by show (upd G₁ 0 _ 0).2 = _; rw [upd_self]; rfl, hsz', by rw [hm']; exact hgr,
-    fun u => ?_⟩⟩, ?_, hU.rest, fun v hv => ?_, by
+    fun u => ?_⟩⟩, ?_, by unfold kids; rw [hsz', ← hsz]; exact hU.rest, fun v hv => ?_, by
       unfold kids; rw [hsz', ← hsz]; exact hU.grp.join hj⟩⟩
   · rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, if_neg (by omega)]
     exact h00
@@ -1067,6 +1160,21 @@ theorem groups_spawn {G : ThreadId → Gh} {m : Mem} {rM : Res} {j k : Nat}
   · change (upd G 0 (gSpawn rM _ k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0; exact hgr
   · change (upd G 0 (gSpawn rM _ k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0
 
+/-- The tasks that `grp k` records. -/
+theorem grp_tasks {m : Mem} {k : Nat} (hg : m.groups = grp k) (hk : k ≤ 3) :
+    m.groupTasks gPtr = ⟨List.range' 1 k⟩ := by
+  unfold Mem.groupTasks; rw [hg]
+  rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl <;> decide +kernel
+
+/-- At `main`'s stops before the await, the group's token is the last task that it records. -/
+theorem token_spawn {G : ThreadId → Gh} {m : Mem} {rM : Res} {j k : Nat}
+    (hi : proto.inv (upd G 0 (gSpawn rM j k)) m) :
+    (kids m).getLast? = (m.groupTasks gPtr).back? := by
+  obtain ⟨rX, -, hU⟩ := hi
+  obtain ⟨-, -, -, ⟨j', k', hk, hj, -, hsz, hgr, -⟩ | ⟨i, k', w, -, -, h0, -⟩⟩ := hU.shape
+  · rw [grp_tasks hgr (by omega)]; unfold kids; rw [hsz]; exact (List.back?_toArray _).symm
+  · change (upd G 0 (gSpawn rM j k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0
+
 theorem grp_unawaited {m : Mem} {k : Nat} (hg : m.groups = grp k) (g : Ptr) :
     m.groupAwaited g = false := by
   refine Bool.eq_false_iff.mpr fun h => ?_
@@ -1089,7 +1197,7 @@ runs the task), `main`'s own `add`, or a deferred task (task `k + 1`, gated unti
 theorem async_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat}
     (hp : rM.Plain) (hj : j < 3) (hk : k ≤ j) (io : Io)
     {G : ThreadId → Gh} {m : Mem} {d : Nat} (hi : proto.inv (upd G 0 (gSpawn rM j k)) m) :
-    proto.WP 0 ((groupAsyncWithPolicyC .available gPtr io (Tgt.add cPtr)
+    proto.WP 0 ((groupAsyncWithPolicyC .available gPtr io (Tgt.add_task gPtr cPtr)
         ((fun a => (do discard (add a) : ConcM Tgt Unit)) cPtr) : CM Tgt σ Unit).run s)
       (fun r G' m' d' => r = ((), s) ∧ d' < d ∧ m'.current = 0 ∧
         ∃ k' ≤ j + 1, proto.inv (upd G' 0 (gSpawn rM (j + 1) k')) m') G m d := by
@@ -1103,9 +1211,9 @@ theorem async_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat}
     rw [groupAsyncOutcomeC, if_pos rfl]
     refine WP.groupAsyncCFail fun k₂ hk₂ => ⟨gSpawn rM j k, hi₁', fun G₂ m₂ hg₂ hi₂ => ?_⟩
     obtain ⟨rP, hpP, hiP⟩ := inv_copy_plain hp hi₂ hg₂
-    refine ⟨fun _ => ?_, gOut rP (.task false), kids m₂, ⟨rfl, rP, hpP, rfl⟩,
-      inv_csize hiP, grp_unawaited (groups_spawn hiP) _, (grpBlk hiP).of_blocks rfl, inv_cell hiP,
-      fun child m' m₃ hf hr hcell => ?_⟩
+    refine ⟨fun _ => ?_, gOut rP (.task false), kids m₂, (kids m₂).getLast?, ⟨rfl, rfl, rP, hpP, rfl⟩,
+      inv_csize hiP, grp_unawaited (groups_spawn hiP) _,
+      token_spawn (m := { m₂ with current := 0 }) hiP, (grpBlk hiP).of_blocks rfl, inv_cell hiP, fun child m' m₃ hf hr hcell => ?_⟩
     · have hi₂' : proto.inv (upd G₂ 0 (gSpawn rM j k)) { m₂ with current := 0 } := by
         rw [← hg₂, upd_same]
         exact fits.inv_cur 0 hi₂ (by rw [hg₂]; exact (by decide : LPh.out ≠ LPh.gone))
@@ -1113,7 +1221,7 @@ theorem async_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat}
         (eager_spec (s := s) (d := k₂) hp hj hk hi₂')
     · obtain ⟨rfl, hc', hi'⟩ := inv_spawnParts hpP hj hiP (by rw [upd_self]) hf hr hcell rfl
       rw [upd_comm G₂ _ _ (Nat.succ_ne_zero k).symm, upd_upd] at hi'
-      exact ⟨rfl, by omega, hc', k + 1, by omega, hi'⟩
+      exact ⟨rfl, by omega, by rw [Mem.setGroup_eq]; exact hc', k + 1, by omega, hi'⟩
   · -- `main` runs the task itself
     rw [groupAsyncOutcomeC, if_neg (by decide), if_pos rfl]
     exact WP.mono (fun r G' m' d' ⟨h1, h2, h3, h4⟩ => ⟨h1, by omega, h3, h4⟩) heager
@@ -1121,12 +1229,13 @@ theorem async_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat}
     rw [groupAsyncOutcomeC, if_neg (by decide), if_neg (by decide)]
     refine WP.groupDeferC fun k₂ hk₂ => ⟨gSpawn rM j k, hi₁', fun G₂ m₂ hg₂ hi₂ => ?_⟩
     obtain ⟨rP, hpP, hiP⟩ := inv_copy_plain hp hi₂ hg₂
-    refine ⟨gOut rP (.task false), kids m₂, ⟨rfl, rP, hpP, rfl⟩,
+    refine ⟨gOut rP (.task false), kids m₂, (kids m₂).getLast?, ⟨rfl, rfl, rP, hpP, rfl⟩,
       fun _ => ⟨rfl, .inr rfl⟩, inv_csize hiP, grp_unawaited (groups_spawn hiP) _,
-      (grpBlk hiP).of_blocks rfl, inv_cell hiP, fun child m' m₃ hf hr hcell => ?_⟩
+      token_spawn (m := { m₂ with current := 0 }) hiP, (grpBlk hiP).of_blocks rfl, inv_cell hiP,
+      fun child m' m₃ hf hr hcell => ?_⟩
     obtain ⟨rfl, hc', hi'⟩ := inv_spawnParts hpP hj hiP (by rw [upd_self]) hf hr hcell rfl
     rw [upd_comm G₂ _ _ (Nat.succ_ne_zero k).symm, upd_upd] at hi'
-    exact ⟨rfl, by omega, hc', k + 1, by omega, hi'⟩
+    exact ⟨rfl, by omega, by rw [Mem.setGroup_eq]; exact hc', k + 1, by omega, hi'⟩
 
 /-- The async loop's invariant: `main` did `local10` asyncs. -/
 def spawnInv (rM : Res) (s : groupCounterLocals) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
@@ -1226,19 +1335,17 @@ theorem take_run {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat} (hk : k �
         { m' with scOff := m'.scOffIf true, groups := taken k })) ∧
       m'.threads = m.threads ∧ m'.current = 0 ∧ proto.inv (upd G 0 (gSpawn rM 3 k)) m' := by
   have hg := groups_spawn hi
-  have ht : m.groupTasks gPtr = ⟨List.range' 1 k⟩ := by
-    unfold Mem.groupTasks; rw [hg]
-    rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl <;> decide +kernel
+  have ht := grp_tasks hg hk
   have hr : (grp k).filter (·.1 != gPtr) ++
       (if (⟨List.range' 1 k⟩ : Array ThreadId).isEmpty then #[] else #[(gPtr, .awaiter 0)]) =
         taken k := by
     rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl <;> decide +kernel
   obtain ⟨m', hrun, hrec, hcell⟩ := Thread.groupTake_run (grp_unawaited hg _) (grpBlk hi)
-    (hc.symm ▸ (inv_cell (c := m.current) hi))
+    (hc.symm ▸ (inv_cell (c := m.current) hi)) (token_spawn hi)
   rw [ht, hc, hg, hr] at hrun
   rw [hc] at hcell
   exact ⟨m', hrun, hrec.threads, hrec.current.trans hc,
-    inv_records hi (by rw [upd_self]; rfl) hrec hcell⟩
+    proto_records hi (by rw [hc]; simp [joinedB]) hrec hcell⟩
 
 theorem taken_no_task (k : Nat) (u : ThreadId) : (taken k).any (·.2 == .task u) = false := by
   unfold taken; split <;> simp
@@ -1291,8 +1398,29 @@ theorem inv_final {G : ThreadId → Gh} {m₀ : Mem} {rM : Res} {k : Nat} (hc : 
     · subst h0; exact VClock.le_refl _
     · rw [hsz] at hu
       exact (hU.jle u ((hjb u).mpr ⟨Nat.pos_of_ne_zero h0, by unfold ThreadId at *; omega⟩)).2
+  -- the end of the await: an access to the group and its new token, both in the protocol's rest
+  have hio := hU.io.reclaim (by rw [hsz]; exact Nat.succ_pos _) hall
+  have hcell : GroupCell gPtr m₀.current [] m₀ := hc.symm ▸ hU.grp.drain fun u hu => hall u (by
+    unfold kids at hu; have := (List.mem_range'_1.mp hu).2; unfold ThreadId at *; omega)
+  obtain ⟨m₁, hrun, hrec', -, hle⟩ := Thread.groupDone_run (tids := ⟨List.range' 1 k⟩)
+    (grpBlk ⟨rX, hiL, hU⟩) hcell fun he => by
+      unfold kids; rw [hsz]; cases k with
+      | zero => rfl
+      | succ k => cases he
+  rw [hc] at hle
+  obtain ⟨rG, hG, hsub⟩ := rest_group hU.rest
+  have hiL := ((hiL.records hrec' (rest_group_at hU.rest)).groups
+    (m₁.groups.filter (· != (gPtr, .awaiter m₁.current))) (so := m₁.scOff)).setGroup none hG hsub
+  have hrest := rest_setGroup hU.rest none
+  generalize hm : Mem.setGroup { m₁ with groups := _ } gPtr none = m at hrun
+  replace hiL : L.Inv _ (rX.setGroup gPtr none) m := hm ▸ hiL
+  rw [Mem.setGroup_eq] at hm
+  have hth : m.threads = m₀.threads := by rw [← hm]; exact hrec'.threads
+  have hcl : m.clocks = m₁.clocks := by rw [← hm]
+  have hall₁ : ∀ u < m.threads.size, VClock.le (m.clocks[u]!) (m.clocks[0]!) = true := fun u hu => by
+    rw [hcl]; exact hle u (hall u (hth ▸ hu))
   obtain ⟨rL, hR, hsep, ho⟩ := hiL.take (t := 0) hF
-    (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone)) hall
+    (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone)) hall₁
     (.of_R fun _ => .up _)
   have hR3 : up (pts (cPtr.add 20) 4 (BitVec.ofNat 32 3)) rL := by
     have : R (fun u => (upd G 0 (gJoins rM k k) u).2) rL := hR
@@ -1321,27 +1449,12 @@ theorem inv_final {G : ThreadId → Gh} {m₀ : Mem} {rM : Res} {k : Nat} (hc : 
       rw [hr'] at hjt
       simp only [Option.map_some, Option.getD_some, Bool.and_eq_true] at hjt
       exact ⟨_, hr', hjt.2⟩
-  -- the end of the await: accesses to the group, which stays in the protocol's rest
-  have hio := hU.io.reclaim (by rw [hsz]; exact Nat.succ_pos _) hall
-  have hcell := hU.grp
-  rw [show kids m₀ = List.range' 1 k by unfold kids; rw [hsz]; rfl, ← hc] at hcell
-  obtain ⟨m₁, hrun, hrec', -, hle⟩ := Thread.groupDone_run (tids := ⟨List.range' 1 k⟩)
-    (grpBlk ⟨rX, hiL, hU⟩) hcell
-  have ho₁ := (ho.records hrec' (rest_group_at hU.rest)).keep (m' := { m₁ with
-    groups := m₁.groups.filter (· != (gPtr, .awaiter m₁.current)) }) rfl rfl rfl rfl rfl
-  rw [hc] at hle
-  refine ⟨_, hrun, congrArg Array.size hrec'.threads, hrec'.current.trans hc, _, rX, _, ho₁,
-    sep_mono_right (fun _ h => sep_mono_left (fun r (h : r = rL) => by subst h; exact hR3)
-      (sep_mono_right (fun r (h : r = _) => h.trans (FLock.wordR_congr hrec'.blocks).symm) h)) hsep,
-    (congrArg Array.size hrec'.threads).trans hsz, allConsumed_of_threads hcons hrec'.threads,
-    show Mem.BlkOk { m₁ with groups := _ } 0 24 8 .stack by
-      unfold Mem.BlkOk; rw [show Mem.blocks { m₁ with groups := _ } = _ from hrec'.blocks]
-      exact blk0 hiL hU,
-    show Mem.BlkOk { m₁ with groups := _ } 1 16 1 .stack by
-      unfold Mem.BlkOk; rw [show Mem.blocks { m₁ with groups := _ } = _ from hrec'.blocks]
-      exact blk1 hiL hU,
-    fun e he hR => ?_, fun u hu => hle u (hall u (by
-      rw [← hrec'.threads]; exact hu))⟩
+  refine ⟨m, hrun, congrArg Array.size hth, by rw [← hm]; exact hrec'.current.trans hc, _, _, _, ho,
+    sep_mono_right (fun _ h => sep_mono_left (fun r (h : r = rL) => by subst h; exact hR3) h) hsep,
+    (congrArg Array.size hth).trans hsz, allConsumed_of_threads hcons hth, blk0 hiL hrest, blk1 hiL hrest,
+    fun e he hR => ?_, hall₁⟩
+  have he : e ∈ m₁.footprint := by rw [← hm] at he; exact he
+  rw [hcl]
   refine VClock.le_trans (hio e ((hrec'.new e he).resolve_right fun ⟨h, _⟩ => ?_) hR)
     (hrec'.clock 0)
   have := group_block (h e.off (Nat.le_refl _) (by have := hR.2.1; omega))
@@ -1424,9 +1537,11 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {io : Io} {A A' : Nat} {rIO
     · subst hu; rfl
     · have : m.threads.size ≤ u := by rw [h1]; unfold ThreadId at *; omega
       simp [hu, Array.getElem?_eq_none this]
-  have hRest : IoRest (rsum rIO rStable) := ⟨A, _, hA, enc_io io,
+  have hkids : kids m = [] := by unfold kids; rw [h1]; rfl
+  have hRest : IoRest none (rsum rIO rStable) := ⟨A, _, hA, enc_io io,
     by cases io; exact LawfulEnc.decode_encode _, rIO, rStable, hdStable, rfl, hIO,
-    sep_mono_right (fun _ h => sep_mono_right (fun _ h' => ⟨A', hA'', h'⟩) h) hStable⟩
+    sep_mono_right (fun _ h => sep_mono_right (fun _ h' =>
+      ⟨A', hA'', by rw [← encode_group]; exact h'⟩) h) hStable⟩
   refine ⟨rsum (rsum rIO rStable) rnil, FLock.Inv.make (t := 0) (rL := rC) (rW := rW) ho' rfl ht (fun u hu => ?_)
     (by rw [upd_self, upd_self]; rfl) (by rw [upd_self]; exact hdM) hdCW (fun l => ?_) hW.2.1 hW.2.2
     (fun u => ?_) (fun u => ?_) ?_ ⟨blk, hblk, hl, by rw [hS']; decide,
@@ -1455,7 +1570,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {io : Io} {A A' : Nat} {rIO
       LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hC.1, by decide⟩, hC.2.1, hC.2.2⟩
   · refine ⟨⟨by rw [hth]; rfl, fun u hu1 hu => by rw [h1] at hu; unfold ThreadId at *; omega,
       fun u hu => ?_, .inl ⟨0, 0, Nat.le_refl _, by decide, ?_, h1, by rw [hgr]; simp [grp], hjb⟩⟩,
-      fun e he hr => .inr fun u hu => ?_, by rw [rsum_rnil]; exact hRest,
+      fun e he hr => .inr fun u hu => ?_, by rw [rsum_rnil, hkids]; exact hRest,
       fun v hv => (by rw [hjb v] at hv; cases hv), ?_⟩
     · show (upd G0 0 (gSpawn rM 0 0) u).2 = _
       rw [hGu u (by rw [h1] at hu; unfold ThreadId at *; omega)]; rfl
@@ -1468,7 +1583,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {io : Io} {A A' : Nat} {rIO
       refine (ho.owns 0 ht).1 e he (.inl ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩)
       rw [upd_self]
       exact Res.excl_sep rfl rfl (.inr (Res.excl_of_heap (rsum_heap_ne_l (b := rStable) hio)))
-    · rw [show kids m = [] by unfold kids; rw [h1]; rfl]
+    · rw [hkids]
       refine .of_owns (ho.owns 0 ht).1 (by rw [ho.csize]; exact ht) fun l hl => ?_
       rw [upd_self]
       exact Res.excl_sep rfl rfl (.inr (Res.excl_of_heap (rest_group_at hRest l hl)))

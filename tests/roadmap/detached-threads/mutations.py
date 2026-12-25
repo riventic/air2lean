@@ -66,6 +66,7 @@ MUTANTS = {
 THREAD = "ZigLean/Mem/Thread.lean"
 OWN, COVERED = "rec.spawner == m.current", "m.born[tid]?.any (VClock.le · (m.clocks[m.current]!))"
 TAKE = "def groupTake (g : Ptr) : MemM (Array ThreadId) := do\n"
+TOKEN = "  let t ← groupTokenOk g\n"
 # name -> (module, edits, theorems of Runtime.lean that must fail).
 MODEL_MUTANTS = {
     # Who may consume a handle (`Thread.handleOpen`): only the spawner, as before C07; anyone; again
@@ -86,10 +87,11 @@ MODEL_MUTANTS = {
                                                          "r.spawner == m.current && r.joined && !r.released")],
                              ["free_unordered_illegal"]),
     # The take of a group (`Thread.groupTake`): no access to the group's bytes, so no edge from the end of
-    # the await before it; a second awaiter.
-    "group-take-no-edge": (THREAD, [("  groupTakeAccess g ((← get).groupTasks g).isEmpty\n", "")],
+    # the await before it; a second awaiter (the token's test rejects one too, so the mutant drops both).
+    "group-take-no-edge": (THREAD, [(TOKEN, "  let t : Option ThreadId := none\n")],
                            ["reuse_unordered_illegal"]),
-    "group-second-awaiter": (THREAD, [(f"{TAKE}  if (← get).groupAwaited g then throw .illegal\n", TAKE)],
+    "group-second-awaiter": (THREAD, [(f"{TAKE}  if (← get).groupAwaited g then throw .illegal\n{TOKEN}",
+                                        f"{TAKE}  let t ← groupToken g\n")],
                              ["inside_task_awaited_illegal"]),
     # `main`'s end asks only for the threads that `main` spawned.
     "leak-by-child": (THREAD, [("m.threads.any fun r => !r.joined", "m.threads.any fun r => r.spawner == 0 && !r.joined")],

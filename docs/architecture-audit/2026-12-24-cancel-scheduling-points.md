@@ -99,7 +99,8 @@ returned. Nothing orders the two, so it is a race with the plain write of `token
 ## The operations access the group's bytes
 
 Class: soundness (the model accepted data races). Fixed in `ZigLean/Mem/Thread.lean` (`groupAdd`,
-`groupTake`, `groupDone`). Found by the lane of #1423.
+`groupTake`, `groupDone`, `groupEnter`, `groupLeave`) and in the dispatcher case of a group's task
+(`ConcM.groupTask`, `ZigLean/Conc/Call.lean`). Found by the lane of #1423.
 
 `Io.Group` has two words: `token` at offset 0, atomic but for one plain write, and `state` at offset
 8, plain only. The model keeps the group outside the program's bytes and recorded no access to them, so two uses
@@ -117,14 +118,22 @@ What std accesses (`Io.zig`, `Io/Threaded.zig`; the same in 0.16.0 and 0.17.1):
 | `await`, `cancel`, before they wait | load, then `fetchOr`, `acq_rel` | plain write, before the `fetchOr` |
 | the same, after all tasks have ended | **plain** write, then a plain read in an assertion | |
 
-**The fix.** The group operations record these accesses with the functions of every other access
-(`Mem.access`, `recordAccess`). A conflicting access without a happens-before edge is the usual race,
-and a group that is freed, misaligned, read-only or too small is the usual illegal access. The accesses of a task
-are recorded in the task's name: its load when it is added, its `fetchSub` when the awaiter has joined
-it, at the task's last clock. The awaiter then acquires that clock (`acq_rel`), as it has read the
-`fetchSub`. Accesses that another one of the same thread covers are left out: the load before a
-`fetchOr`, and the read after the plain write. The last task's write of `state` is left out too: it is
-between the awaiter's own accesses to it.
+**The fix.** The group operations make these accesses with the loads and stores of every other access
+(`loadBytes`, `storeBytes`). A conflicting access without a happens-before edge is the usual race,
+and a group that is freed, misaligned, read-only or too small is the usual illegal access. A task makes its own
+two, its load at its start and its `fetchSub` at its end, whether or not anybody awaits the group. The
+join that sees the task's end acquires its last clock, as the awaiter does natively when it reads the
+`fetchSub` (`acq_rel`). The read after the plain write is left out: the write covers it. The last task's
+write of `state` is left out too: it is between the awaiter's own accesses to it.
+
+**The end of a task.** The first version of the fix recorded a task's `fetchSub` in the await that joined
+it. So a run without an await did not have it, and an access of another thread that races only with it
+was accepted (`unawaited`). What a thread does besides its function is part of its spawn target
+(`Tgt`) and its dispatcher case, as for `threadlocal` globals (`ConcM.tlsThread`) and the result of an `Io.async`
+task. So a function that a group runs has a target of its own, `Tgt.<f>_task group args`, and its case is
+`ConcM.groupTask group (…)`. The scheduler, its logic and its adequacy proof know nothing of groups. The
+alternative, an action that the scheduler runs when a thread ends (`Sched.settle`), changes the
+end obligation of every protocol (`QKid`), and only group tasks need it.
 
 **Exact results**, over every schedule (`Schedules.lean`, `races`). In `handOver`, `main` uses the group
 and sets a flag; another thread that sees the flag uses the group and gives 1. "Finish" is an await or
@@ -137,7 +146,9 @@ a cancel. For one schedule, the kernel computes both runs (`racy_accepted_before
 | the same: finish an empty group twice, or then add a task; add a task twice (atomic only) | 0, 1 | the same |
 | all of these, `release` and `acquire` flag | 0, 1 | the same |
 | `resetEarly`: `main` stores `Io.Group.init` while the task runs | 0, 1 | `.illegal` |
+| `moveEarly`: `main` copies the group's bytes onto themselves and clears the token while the task runs | 0, 1 | `.illegal` |
 | `readAtEnd`: `main` reads the token once it has seen the task's last store | 0, 1 | 0, `.illegal` |
+| `unawaited`: the same, and `main` ends the program (`panic`) without an await; `panic` alone also with the first version of the fix | `panic` | `.illegal`, `panic` |
 | `readBesideAdd`: another thread reads the token while `main` adds a task | 0, 1 | `.illegal` |
 | `readBesideAwait`: another thread reads either word while `main` awaits | 0, 1 | 0, `.illegal` |
 | `deadGroup`, `shortGroup`: the group's block has ended, or has 8 bytes | 0 | `.illegal` |
@@ -153,10 +164,68 @@ without a task.
 | `concurrent read` | data race | data race (with the task's own accesses) |
 | `concurrent reset` | Linux: data race; macOS: an assertion fails | the same |
 
+`unawaited` (no flag order): data race, run with 0.17.1 on aarch64-macos only.
+
 **For proofs.** The thread that uses a group needs the right to its bytes. It owns them while the
 group has no task, and lends them to the protocol's invariant while it has one, since the tasks access
-them too. The invariant then has the clock fact `GroupCell` (`ZigLean/Conc/Group.lean`,
-`ZigLean/Sep/Thread/Group.lean`).
+them too. The invariant then has the clock fact `GroupCell` and the group's token `GroupBlk`
+(`ZigLean/Conc/Group.lean`, `ZigLean/Sep/Thread/Group.lean`).
+
+## The value of the group
+
+Class: soundness (the model accepted undefined behaviour). Fixed in `ZigLean/Mem/Thread.lean`
+(`groupToken`, `groupTokenOk`). The group's tasks were only in `Mem.groups`, by the group's address, so no
+operation looked at the group: one that was `undefined`, overwritten or reset was used as before.
+
+**The fix.** The model keeps in `token` whether the group has tasks, as handle bytes
+([model handle bytes](model-handle-bytes.md)): the bytes of `Io.Group.init` (`ioGroup`), or
+`ioGroupBusy u`, where `u` is the task that was added last. Each operation loads the token. If it is not
+one of the two, the operation is `.unspecified`; if it does not fit the tasks that the group records,
+`.illegal`. A task that ends in a group with the null token is `.illegal` too.
+
+The token names the last task because natively each new task changes the count. If it named the
+first one, a program could copy the group's bytes, add a task and write the old count back
+(`staleCopy`). A task that ends changes the count too, but no other thread is ordered after that before the
+await returns, so a program that writes an older count back has a race.
+
+| Group | std (0.16.0 and 0.17.1) | Model |
+|---|---|---|
+| `Io.Group.init`; again after an await or a cancel; reset with `.init` after one | legal | legal |
+| A copy of a group without tasks | legal, independent of the original | legal |
+| `undefined` (0xaa bytes) | the await's assertion fails | `.unspecified` |
+| Other bytes: an integer, another handle | the count and flags of nobody: the await never returns, or an assertion fails | `.unspecified` |
+| 16 zero bytes that are not `Io.Group.init` | legal: the same bytes | `.unspecified`; conservative, the encoding is opaque |
+| A copy of a group with tasks (bytes) | the await of the copy never returns: its tasks leave the original | `.illegal` |
+| The same as a value (`const h = g;`) | the copy alone is legal | `.unspecified` at the load; conservative |
+| Reset with `.init` while a task runs, ordered before the task's end | the assertion at the task's end fails | `.illegal` |
+| An older copy written back after a new task | an assertion at a task's end fails | `.illegal` |
+
+**Exact results**, over every schedule (`Schedules.lean`, `values`). `overflow` and `panic` are the
+client's own ends: a flag was not yet set, and the end of a client that does not await.
+
+| Client | Results before | Results now |
+|---|---|---|
+| `written`: a group that is `undefined`, zeros, an integer or an `Io`; await or cancel, with and without a task | 0 | `.unspecified` |
+| `copyIdle`: both copies of a group without tasks, unused or used before | 2; 3 | the same |
+| `resetBetween`: `.init` after each await or cancel | 2 | the same |
+| `copyBusy`: finish a copy of a group with a task; bytes, or a value | 0, `overflow` | `.illegal`, `overflow`; `.unspecified` |
+| `staleCopy` | 0, `overflow` | `.illegal`, `overflow` |
+| `resetRunning`: `.init` between two steps of the task, without a race | `overflow`, `panic` | `.illegal`, `overflow`, `panic` |
+
+**Native witness.** `tests/roadmap/cancellation/values.zig`, `-OReleaseSafe`, stock Zig 0.16.0 and 0.17.1,
+aarch64-macos, 2026-12-24. Both gave the same.
+
+| Client | Result |
+|---|---|
+| `undefined` | an assertion of `groupAwait` fails |
+| `reset-running`, `copy-stale` | an assertion of the task's `start` fails, in the worker's call (0.17.1: `Io/Threaded.zig:1845`; 0.16.0: `1797`) |
+| `integer`, `copy-busy` | the await does not return |
+| `zeros`, `copy-idle`, `copy-used`, `reset-between` | `ok` |
+
+The token's test also rejects every second awaiter and every task added to an awaited group: the group
+records no task then, but its bytes still have the token of one. So the awaiter's own record
+([above](#the-group-has-one-awaiter)) no longer decides a client. Its mutants show that with a model that
+does not load the token.
 
 ## Every operation
 
@@ -178,7 +247,9 @@ These facts are used more than once:
 | `SyncOp.asyncChoice` | number of threads | is a stop | good |
 | `groupAsyncC`, `groupConcurrentC`, `groupDeferC`: `Thread.groupAdd` after the spawn | the group's tasks | the spawn's | good: std adds the task to the group's count under the pool's mutex, before the task can run |
 | `groupTake` in `groupAwaitC`, `groupCancelC` | the group's tasks and awaiter | **was missing** | finding 5, `yieldC` |
-| `groupAdd`, `groupTake`, `groupDone`: the accesses to the group's bytes | raced, or atomic without a value | as the operation | good: the model reads no value from them |
+| `groupAdd`, `groupTake`, `groupDone`: the accesses to the group's bytes | raced, or atomic; the token's value | as the operation | good: the value is a function of the group's tasks, which the same step reads |
+| `groupEnter` in `ConcM.groupTask` | the token: atomic | the thread's start, first | good |
+| `groupLeave` in `ConcM.groupTask` | the token: atomic | the task's last one | good: it stores the token that it loads, so no atomic step of another thread can tell when it ran, and a plain access is raced |
 | `groupTake`: release of the deferred tasks | their gate | the same | good: they may start later than their release |
 | `groupDone` in `groupAwaitC`, `groupCancelC` | the group's awaiter | the last join's | good: between the end of the last task and this step, the awaiter waits at its join, and another thread can move then. A call without a task has no awaiter to end |
 | `cancelPending`, first test in `groupAwaitTaskC` | the thread's request | **was missing** | findings 3 and 4, `yieldC` |
@@ -221,13 +292,6 @@ results, with and without a stop before the test, for a word that matches and on
   in which the awaiter stays at its stop until the request is there. But the schedule in which the
   awaiter goes on too early stays in the model. If a task ends only when it is canceled, that
   schedule is a `.deadlock` that std does not have. This is conservative.
-- **A group that nobody awaits.** A task's `fetchSub` of `token` at its end is recorded at the end of
-  the await that joins it, with the task's clock at its end (`Thread.groupLeave`). A run that never
-  awaits or cancels the group does not record it, so an access of another thread that races only with
-  it is accepted there. An exact model needs a hook at the end of a thread.
-- **The value of the group.** The model writes nothing into the group's bytes and never reads them. A
-  group that is `undefined`, or that the program overwrote while it had no task, is used as before.
-  The race check does not see that: the accesses are ordered.
 - **Allocation (a second finding, fixed in #1424 for concurrent functions).** An allocation, a mapping
   and their frees ran in the turn of the operation before them, so a new block could never get the
   address of a block that another thread had just freed. Results, fix and what is still open:

@@ -68,6 +68,8 @@ inductive Tgt where
   | leaver
   /-- Uses the group `g`. -/
   | use (u : Use) (g : Ptr)
+  /-- A task of the group `g`: it does `u` with its own group, if given. -/
+  | task (g : Ptr) (u : Option Use := none)
   /-- If it reads `1` at `x` with the order `o`: uses the group `g` and stores `1` at `r`. -/
   | useAfter (o : AtomicOrder) (x r : Ptr) (u : Use) (g : Ptr)
 
@@ -81,11 +83,17 @@ def spawn (t : Tgt) : ConcM Tgt ThreadId := do
   | .ok c => pure c
   | .error _ => throw .unspecified
 
-/-- The task `t` in the group `g`, with a thread of its own. -/
-def add (g : Ptr) (t : Tgt := .idle) : ConcM Tgt Unit := do
-  let _ ← (groupConcurrentC g ⟨⟩ t : CM Tgt Unit _).run ()
-/-- The task `t` in the group `g`, deferred until its await or cancel. -/
-def defer (g : Ptr) (t : Tgt := .idle) : ConcM Tgt Unit := (groupDeferC g ⟨⟩ t : CM Tgt Unit _).run' ()
+/-- A new group. -/
+def group : ConcM Tgt Ptr := do
+  let g ← mem (allocStack 16 8)
+  mem (store 8 g IoGroup.init)
+  pure g
+/-- A task in the group `g` that does `u`, with a thread of its own. -/
+def add (g : Ptr) (u : Option Use := none) : ConcM Tgt Unit := do
+  let _ ← (groupConcurrentC g ⟨⟩ (.task g u) : CM Tgt Unit _).run ()
+/-- As `add`, deferred until the await or cancel of the group. -/
+def defer (g : Ptr) (u : Option Use := none) : ConcM Tgt Unit :=
+  (groupDeferC g ⟨⟩ (.task g u) : CM Tgt Unit _).run' ()
 def use : Use → Ptr → ConcM Tgt Unit
   | .await, g => do let _ ← (groupAwaitC g ⟨⟩ : CM Tgt Unit _).run ()
   | .cancel, g => (groupCancelC g ⟨⟩ : CM Tgt Unit _).run' ()
@@ -105,6 +113,8 @@ def dispatch : Tgt → ConcM Tgt Unit
     if v = 0 then pure () else join v.toNat
   | .leaver => do let _ ← spawn .idle; pure ()
   | .use u g => use u g
+  | .task g none => ConcM.groupTask g (pure ())
+  | .task g (some u) => ConcM.groupTask g (use u g)
   | .useAfter o x r u g => do
     let v : BitVec 64 ← (atomicLoadC o 8 x : CM Tgt Unit _).run' ()
     if v = 1 then
@@ -394,7 +404,7 @@ theorem free_unordered_illegal : every .illegal freeUnordered = true := by decid
 does with it meanwhile. -/
 def groupOf (other : Use) (mine : Option Use) (spawnTask : Ptr → ConcM Tgt Unit := add) :
     ConcM Tgt Nat := do
-  let g ← mem (allocStack 16 8)
+  let g ← group
   spawnTask g
   let b ← spawn (.use other g)
   if let some u := mine then use u g
@@ -414,7 +424,7 @@ theorem other_awaits_deferred_ok :
 
 /-- `main` and `B` each spawn a task of the group, and either one awaits both. -/
 def mixedGroup (byMain : Bool) : ConcM Tgt Nat := do
-  let g ← mem (allocStack 16 8)
+  let g ← group
   add g
   let b ← spawn (.use (if byMain then .add else .addAwait) g)
   join b
@@ -428,7 +438,7 @@ def mixedGroup (byMain : Bool) : ConcM Tgt Nat := do
 the flag with the order `ld` and does `u` with the group if it is set. The result is 1 if `B` did, and 0
 if it saw no flag; then `main` awaits what is left. -/
 def handGroup (mine u : Use) (st ld : AtomicOrder) : ConcM Tgt Nat := do
-  let g ← mem (allocStack 16 8)
+  let g ← group
   let x ← mem (allocStack 8 8)
   let r ← mem (allocStack 8 8)
   mem (store 8 x (0 : BitVec 64))
@@ -498,11 +508,11 @@ theorem add_beside_awaiter_illegal :
 too, or sleeps: if the task's call returned, a schedule would end in a deadlock. After a spurious wake of
 `main` the outcome is `other`. -/
 def insideTask (u : Use) (two mainAwaits : Bool) (deferred := false) : ConcM Tgt Nat := do
-  let g ← mem (allocStack 16 8)
+  let g ← group
   let x ← mem (allocStack 4 4)
   mem (store 4 x (0 : BitVec 32))
   if two then add g
-  if deferred then defer g (.use u g) else add g (.use u g)
+  if deferred then defer g u else add g u
   if mainAwaits then
     use .await g
     return 1
@@ -517,7 +527,7 @@ theorem inside_task_illegal :
 #guard exactly [.illegal, .other] (insideTask .cancel true false)
 
 /-- `main` awaits the group too, and learns of the task's end by its join: nothing races, so only the
-group's awaiter rejects this. -/
+group's awaiter and its token reject this. -/
 theorem inside_task_awaited_illegal :
     every .illegal (insideTask .await false true) = true ∧
       every .illegal (insideTask .cancel false true) = true ∧

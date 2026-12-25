@@ -30,8 +30,12 @@ an open interface, proved against the slot's library contract.
   accepts every byte (one of them through `writeStreaming`), one closes a closed handle. std's
   wrappers `writeStreaming` and `readStreaming` are proved for every such `Io` (`writeStreaming_spec`,
   `readStreaming_spec`): they store the slot's result, a tagged union in an error union, in a stack
-  slot and read back the arm and its own error union. `writeStreamingAll` (`save`) translates and has
-  no proof: its loop has no generated invariant (engine-ledger row `write-all-loop-invariant`).
+  slot and read back the arm and its own error union. std's `writeStreamingAll` is proved for every
+  such `Io` (`IoOpen/IoFileAll.lean`, `writeStreamingAll_spec`): on success all bytes are appended to the
+  file's log, on an error a prefix. The invariant of its loop is generated (`IoOpen/IoFileInv.lean`,
+  the offer family of [invariant-synthesis.md](../../../docs/invariant-synthesis.md)) from the
+  contract of one write (`writeStreaming_one`). The claim is of partial correctness, because a slot
+  may accept no byte.
 * The futex slots, whose contract is `IoFutexImpl`. `IoOpen/IoFutexSpec.lean` proves std's own
   `Io.Mutex.lockUncancelable` and `unlock` (the closure of `mutexCounter` of `examples/sync`) for
   every `Io` whose slots meet it (`lock_spec`, `unlock_spec`), and `IoOpen/IoParkSpec.lean` std's

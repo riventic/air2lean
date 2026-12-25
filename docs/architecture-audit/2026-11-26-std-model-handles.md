@@ -2,7 +2,7 @@
 
 Class: SOUNDNESS. Status: **`Io.Group` and `Io.Future` fixed by option E** (§Resolution, lane
 `std-handles-fix`, 2026-12-04); **`Thread.Mutex.DarwinImpl` open** (§Resolution, a maintainer
-decision); the re-initialized group (§Related finding) open. Lane `std-handles` found it with
+decision); the re-initialized group (§Related finding) fixed 2026-12-24. Lane `std-handles` found it with
 the probes of PR #886 (`Io.AnyFuture`) and confirmed it on main `c07988d74` and again on
 `26e195789`. The sections up to §Decision describe the state before the fix.
 
@@ -15,7 +15,8 @@ Coordinator decision 2026-12-04 (CLAUDE.md "Soundness first"): option E.
   checker's `modelLayout` gives it 16 bytes and alignment 8, as it does for `Io`), the model's
   `Zig.IoGroup` (`ZigLean/Conc/Call.lean`) with the 16 bytes `Byte.handle .ioGroup i`. Its only
   constant is `Io.Group.init` (`Zig.IoGroup.init`); any other
-  constant of the type is rejected. The group ops stay keyed by the group's address.
+  constant of the type is rejected. The group ops stay keyed by the group's address. Since
+  2026-12-24 they also read and write its `token` (§Related finding).
 - **`Io.Future(T)`**: the `any_future` word is the 8 bytes `Byte.handle (.future task) i`
   (`Zig.Future.taskBytes`, `taskOfBytes`; `ZigLean/Conc/Future.lean`) instead of the bytes of the
   pointer to the model's record. `result` stays `T`.
@@ -353,8 +354,11 @@ Alternatives, if E is not wanted:
 
 ## Related finding: a group re-initialized with pending tasks
 
-Found while probing; not a read of private state, so E does not fix it. Open; lane
-`std-handles-fix` has it as a separate PR (it is a change of the model, not a checker rule).
+Found while probing; not a read of private state, so E does not fix it. **Fixed 2026-12-24** by the
+mechanism named at the end of this section: each group operation reads the group's token, `clobber`
+is `.unspecified` and `reinit` is `.illegal`
+([the value of the group](2026-12-24-cancel-scheduling-points.md#the-value-of-the-group)). The text
+below describes the state before.
 
 The same class, found by the review of the E fix (2026-12-04): **any write into a group's
 bytes**. The group ops never load the group, so the model does not see what the program wrote:
