@@ -1479,6 +1479,16 @@ Zig 0.16.0. Each runs as a whole program, its threads by the interpreter too, at
 model's search recorded for the input. The bounded run of `threads` and `atomics` at 0.17.1: 1000 cases,
 700 equal values, 300 pinned races (`threads.race`), no disagreement and no stuck run.
 
+Integer bit operations, the casts of `bool`, optional pointers and slices, and the logical bits of every
+packable type add `atomics.sbRelaxed` and `vectors.vAbs`, `vOverflow` and `vShift`, and at Zig 0.16.0
+`layout.maskStore`: 151 of 191 functions at Zig 0.17.1, 153 of 191 at Zig 0.16.0, and 186 of the 200
+decoded tags have an arm. @@RUN@@
+
+The corpus is small, so the order of the next arms comes from a census of the same classifier over every
+committed AIR export (`conformance.py --census`, no compiler needed): 9399 of the 15815 functions of
+1108 exports have no reason to stay outside. On the exports that these three families found
+unchanged, 4962 functions were outside before them and 4060 are after, and none is newly outside.
+
 The 52 functions before floats: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
 `layout.laneSet`. Pointer and address casts added four of `layout`: `addrEq` (two
@@ -1534,8 +1544,9 @@ python3 -B tests/roadmap/air-semantics/conformance.py --zig-version 0.17.1 --air
 ```
 
 The bounded run takes some examples (`AIR2LEAN_EXAMPLES="basic recursion" scripts/diff.sh`, then
-`conformance.py --examples "basic recursion"`), and `conformance.py --coverage-only` checks the
-classification and the pin without a native side. `test_conformance.py` holds the comparison's
+`conformance.py --examples "basic recursion"`), `conformance.py --coverage-only` checks the
+classification and the pin without a native side, and `conformance.py --census --report FILE` classifies
+every committed export. `test_conformance.py` holds the comparison's
 causal controls on fabricated outcomes.
 
 ### Checks (CI step "AIR semantics certificates")
@@ -1599,6 +1610,9 @@ causal controls on fabricated outcomes.
   `tests/roadmap/view-calls` (Zig 0.17.1) that pass their slices on: recursive, mutually
   recursive, recursive in nested loops, with two slices in both orders, with a `try` and no loop. A
   generated module with another operator in a recursive loop breaks the loop's lemma and `_least`.
+  The functions of `runtime-tags`, `bitops` and `pointer-width` with an integer bit operation, an
+  overflow builtin or a cast of `bool` certify, and eleven other operations in their generated code
+  each break their function's `_step`.
 * `tests/roadmap/air-semantics/mutations.py` (Q02, [mutation-map.md](mutation-map.md)): the
   interpreter and the trusted rewrites themselves are mutated, in a check tree. `SemArms.lean`
   states the meaning of every instruction kind of the fragment on concrete inputs (a literal
@@ -1651,7 +1665,15 @@ instruction. Each theorem unfolds only its own function.
 
 ## Next fragments
 
-Ordered by the functions they unlock in the committed examples:
+Missing arms, by the functions they keep outside in the census (a function counts under each of its
+reasons): calls out of the program 1458, pointers to a global without a block 1273 (945 by this reason
+only), `std.mem.Allocator` handles 987, pointers to a lane of a vector 656, aggregates in memory with a
+part without an encoding 647 (most at 32-bit and big-endian targets), the remaining casts 437 (up to
+Zig 0.16 a `@bitCast` of an aggregate reinterprets memory), field pointers 273 (into tuples, the
+pairs of overflow builtins, unions and big-endian packed structs), indirect calls 272, slice constants 260, vectors in
+memory without an encoding 234.
+
+Certificates and proofs, by the functions they unlock in the committed examples:
 
 1. **Certificates over memory values** (the arms exist, no committed example certifies one):
    optionals and error unions in memory (`pointers.setOpt`, `pointers.bumpOpt`), aggregates and

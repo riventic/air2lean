@@ -1,5 +1,6 @@
 atomics.mpRelAcq
 atomics.mpRelaxed
+atomics.sbRelaxed
 atomics.stackPush
 atomics.twoPlusTwoW
 basic.absDiff
@@ -50,6 +51,7 @@ layout.incCount
 layout.isOk
 layout.laneSet
 layout.maskCount
+layout.maskStore
 layout.nibArg
 layout.parentOfX
 layout.parentOfY
@@ -138,6 +140,7 @@ vectors.splatAdd
 vectors.twiceInMem
 vectors.uDotWrap
 vectors.uMinLane
+vectors.vAbs
 vectors.vBits
 vectors.vDiv
 vectors.vLess
@@ -145,4 +148,6 @@ vectors.vMinMax
 vectors.vMod
 vectors.vNarrow
 vectors.vNeg
+vectors.vOverflow
+vectors.vShift
 vectors.xorLanes
