@@ -1,3 +1,4 @@
+import ZigLean.Sep.Sync.StructRest
 import IoClock.V0_17_1.Clock
 import IoClock.V0_17_1.Runs
 
@@ -17,8 +18,8 @@ open Zig Zig.FAssn Zig.Os IoClock.V0_17_1.Clock IoClock.V0_17_1.Runs
 
 attribute [local instance] Ext.closed
 
-/-- The start memory has the resource `P`, next to some frame. -/
-def Has (P : FAssn) : Prop := ∃ r rF, P r ∧ Holds m₀ r rF
+/-- The start memory has the resource `P` (`Mem.Has`). -/
+abbrev Has (P : FAssn) : Prop := m₀.Has P
 
 theorem fseq : m₀.FSeq := Mem.init_fseq _ _ (by decide +kernel)
 
@@ -26,7 +27,7 @@ theorem fseq : m₀.FSeq := Mem.init_fseq _ _ (by decide +kernel)
 theorem of_run {α : Type} {P : FAssn} {x : ConcM Tgt α} {Q : α → FAssn} (h : CTriple P x Q) (hP : Has P)
     {o : Except Error α} (ho : out x = some o) :
     (∃ v r, o = .ok v ∧ Q v r) ∨ o = .error .stackOverflow := by
-  obtain ⟨r, rF, hp, hh⟩ := hP
+  obtain ⟨r, rF, hp, -, -, -, hh⟩ := hP
   have h := h.toSolo 100 m₀ r rF hh hp fseq
   unfold out at ho
   split at h
@@ -40,23 +41,9 @@ theorem of_run {α : Type} {P : FAssn} {x : ConcM Tgt α} {Q : α → FAssn} (h 
 /-- **The start memory has the state of `Io.Threaded`'s slot.** -/
 theorem start : Has (Clocks t fun _ => 0) := by
   have hns : m₀.NoStack := Mem.noStack_of_stacks (Mem.ofGlobals_stacks .fresh gs).1
-  let A := (m₀.blocks[0]?.map (·.addr)).getD 0
-  have hA : 0 < A ∧ A < 2 ^ 64 ∧ A % 8 = 0 ∧ (m₀.blocks[0]?).map (·.addr) = some A := by decide +kernel
-  obtain ⟨h0, h1, h2, hb⟩ := hA
-  obtain ⟨blk, hb, hblk⟩ := Option.map_eq_some_iff.mp hb
-  have hh : Holds m₀ rnil ⟨m₀.fheap, Know.none, Ghost.unit⟩ :=
-    ⟨fun _ => .inl rfl, SMatch.of_fmatch (by simpa using FMatch.fheap m₀) fun _ => by
-      rw [Ghost.add_unit]; exact SCell.empty_zero,
-      Know.sub_none _, Know.sub_none _, by simpa [Ghost.add_unit] using GOk.unit hns⟩
-  have hh := ((hh.addKnow (Know.sub_single ⟨blk, hb, hblk⟩ : Know.Sub (.single (.addr 0 A)) m₀.kn)).addPlain hns
-    fun _ => rfl).addEnv .clock fun _ => rfl
-  have hp : (threadedAt t ⋆ plain) ⟨FHeap.empty, Know.single (.addr 0 A), Ghost.plain⟩ :=
-    ⟨⟨FHeap.empty, Know.single (.addr 0 A), Ghost.unit⟩, ⟨FHeap.empty, Know.none, Ghost.plain⟩,
-      FHeap.disjoint_empty _, by simp [Know.union_none, Ghost.unit_add],
-      ⟨0, A, sep_lift.2 ⟨⟨rfl, Int.le_refl 0, h0, h1, h2⟩, rfl, rfl, rfl⟩⟩, plain_intro⟩
-  obtain ⟨r₁, r₂, hd, he, hc, hr⟩ := envOwn_sep_intro (k := .clock) (v := m₀.env .clock) hp
-  refine ⟨_, ⟨m₀.fheap, Know.none, Ghost.unit⟩, ⟨r₁, r₂, hd, he, clocksFrom_intro _ hc, hr⟩, ?_⟩
-  simpa [Know.none_union, Ghost.unit_add] using hh
+  exact ((Mem.Has.emp hns).sep_clock hns (ptrAligned_persistent t 8)
+    (ptrAligned.of_global (by decide +kernel) rfl (by decide)) fun r h _ => by rw [h.2.2]; rfl).mono
+    fun _ h => sep_mono_left clocksFrom_intro (sep_emp.1 (sep_comm h))
 
 /-- **A clock with order gives reads in order**, at a monotone clock and whatever its state is. -/
 theorem order {D mono : Io_Clock → Prop} {V : Io_Clock → Int → Prop} {R : (Io_Clock → Int) → FAssn}

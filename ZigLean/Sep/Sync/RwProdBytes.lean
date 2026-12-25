@@ -130,8 +130,8 @@ theorem start_bytes {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId}
     hdB (by rw [← rsum_assoc (a := rR)]; exact hdBY')
     (by rw [← rsum_assoc (a := rR)]; exact hdY')
     (FHeap.disjoint_union_right.mpr ⟨hdRI, (FHeap.disjoint_union_left.mp hdPX').1⟩)
-    (fun l => by rw [up_bytesAt_some hWM rfl l, p_off, hs4]; exact Iff.rfl) hWM.2.1 hWM.2.2
-    (fun l => by rw [up_bytesAt_some hWL rfl l, p_off, hs4]; exact Iff.rfl) hWL.2.1 hWL.2.2
+    (fun l => by rw [up_bytesAt_some hWM rfl l, p_off, hs4]; exact (M b o).in_iff.symm) hWM.2.1 hWM.2.2
+    (fun l => by rw [up_bytesAt_some hWL rfl l, p_off, hs4]; exact (L b o R).in_iff.symm) hWL.2.1 hWL.2.2
     (fun l => by
       rw [rsum_heap_ne, rsum_heap_ne, up_bytesAt_some hSt rfl l, up_bytesAt_some hS1 rfl l,
         up_bytesAt_some hEp1 rfl l, p_off, p_off, p_off, hs8, hs4, hs4]

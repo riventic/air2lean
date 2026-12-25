@@ -232,7 +232,7 @@
      "ty": 12,
      "callee": {
       "ty": 13,
-      "func": "mem.Allocator.create__anon_222",
+      "func": "mem.Allocator.create__anon_223",
       "module": "std",
       "instance_key": "496c6df2f4ba0de8dc9e37b5092e9a06e025ddd8398cfa519835af7040d35738",
       "noreturn": false
@@ -460,7 +460,7 @@
    "ty": 1,
    "callee": {
     "ty": 22,
-    "func": "mem.Allocator.destroy__anon_538",
+    "func": "mem.Allocator.destroy__anon_539",
     "module": "std",
     "instance_key": "d74a2d8a982d92e59a4cc06c38ab9fa62a2dc964d8aaf4a39642fd7258cce4cd",
     "noreturn": false
@@ -637,7 +637,7 @@
      "ty": 27,
      "callee": {
       "ty": 28,
-      "func": "mem.Allocator.alloc__anon_567",
+      "func": "mem.Allocator.alloc__anon_568",
       "module": "std",
       "instance_key": "a8254a5f2b749e22bbc44ca8daa206651a3f086e055d9230d91eb7654d2a8876",
       "noreturn": false
@@ -808,7 +808,7 @@
      "ty": 27,
      "callee": {
       "ty": 28,
-      "func": "mem.Allocator.alloc__anon_567",
+      "func": "mem.Allocator.alloc__anon_568",
       "module": "std",
       "instance_key": "a8254a5f2b749e22bbc44ca8daa206651a3f086e055d9230d91eb7654d2a8876",
       "noreturn": false

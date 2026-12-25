@@ -202,3 +202,40 @@ walk_mutant "arena-walk-empty-unstated" ArenaSpec/WalkInv.lean heap_ArenaAllocat
   "(s.it = none → s0.it = none)" "True"
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-walk-cursor-stays \
   arena-walk-last-given-back arena-walk-kept-unstated arena-walk-empty-unstated
+
+# Wrong sessions: each changes one step of the translated client, and the proof for every allocator
+# (Session/*.lean) must fail:
+#   session-no-reset       the scope is not reset after a request (`serve_loop`: the next request's epoch);
+#   session-no-deinit      the scope is not deinitialized at the end (`serve_spec`: `closed`);
+#   session-oom-as-reply   a request that ran out of memory is answered with 0 (`Answers`);
+#   session-sum-skips      the checksum leaves out the first byte of a field (`sumBytes_spec`).
+session_mutant() {  # session_mutant NAME FUNCTION PATTERN AFTER MODULE...: the last module fails
+  local name=$1 function=$2 pattern=$3 after=$4 module
+  shift 4
+  mkdir -p "$invariant/$name/AllocArena" "$invariant/$name/ArenaSpecFixed" "$invariant/$name/Session"
+  python3 - "$here/AllocArena/ArenaFixedLinux.lean" "$invariant/$name/AllocArena/ArenaFixedLinux.lean" \
+    "$function" "$pattern" "$after" <<'EOF2'
+import re, sys
+src, dst, function, pattern, after = sys.argv[1:]
+text = open(src).read()
+start = text.index(f"def {function} ")
+end = text.index("\n\n", start)
+body, hits = re.subn(pattern, lambda m: after, text[start:end])
+assert hits == 1, f"the mutated text is {hits} times in {function}: {pattern}"
+open(dst, "w").write(text[:start] + body + text[end:])
+EOF2
+  cp "$here/AllocArena/ArenaLinux.lean" "$here/AllocArena/Inv.lean" "$here/AllocArena/Core.lean" \
+    "$here/AllocArena/Code.lean" "$invariant/$name/AllocArena/"
+  cp "$here/ArenaSpecFixed/Retain.lean" "$invariant/$name/ArenaSpecFixed/"
+  for module in "$@"; do cp "$here/Session/$module.lean" "$invariant/$name/Session/"; done
+  python3 -B scripts/fixtures.py mutant "$name" --src "$invariant/$name" --fails "Session.$module" \
+    --expect "unsolved goals"
+  echo "alloc-arena mutant $name: rejected (Session.$module fails for it)"
+}
+session_mutant "session-no-reset" session_serve.loop5 '\(if i25 == .*' "pure ()" Wrappers Copies Answer Spec
+session_mutant "session-no-deinit" session_serve '\(if i35 == .*' "pure ()" Wrappers Copies Answer Spec
+session_mutant "session-oom-as-reply" session_serve.loop5 'pure \(\.br12 none\)' "pure (.br12 (some 0))" \
+  Wrappers Copies Answer Spec
+session_mutant "session-sum-skips" session_sumBytes 'local3 := \(0 :' "local3 := (1 :" Wrappers Copies
+python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" session-no-reset \
+  session-no-deinit session-oom-as-reply session-sum-skips

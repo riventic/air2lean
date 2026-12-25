@@ -37,17 +37,22 @@ theorem waitRequest (hE : L.Fits (E.prim L) P U ok) (hgo : L.ph g = .out) (G₁ 
 `futexWait`, `IoFutexImpl.CancelWaitAt`), at `w1`, as `wp_wait`: it goes on at `w1` with `ok`, or with
 `error.Canceled` when a cancelation request of `t` was pending while it was a waiter. Where the wait
 can end by itself (`expires`: a timeout), `ok` does not say why it ended, and the client owes no
-liveness. The memory at the call is ready for the wait (`F.Ready`). The operation `cw` is `w` in
-every memory of the protocol. -/
-theorem wp_waitCancel {F : IoFutexImpl Tgt} {expires : Prop}
-    {w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)} (hF : F.CancelWaitAt expires w)
+liveness. The wait uses the piece `C` of the thread's part and gives it back changed. The thread's
+part with every such piece is ready for the wait (`F.waitPre`, `F.Ready`). The operation `cw` is `w`
+in every memory of the protocol. -/
+theorem wp_waitCancel {F : IoFutexImpl Tgt} {expires : Prop} {C : FAssn}
+    {w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)} (hF : F.CancelWaitAt expires w C)
     {cw : ConcM Tgt (Except ErrName Unit)} (hE : L.Fits (E.prim L) P U ok) {e : BitVec 32}
     (he : e = 1) (hO : ∀ ⦃G m⦄, P.inv G m → ∀ n, cw n m = w ⟨⟩ E.W.ptr e n m)
-    (hg : E.ph g = .w1) (hgo : L.ph g = .out) (hc : m.current = t)
-    (hpre : F.waitPre t (L.part g)) (hrdy : F.Ready t (L.part g) m) (hi : P.inv (upd G t g) m)
+    (hg : E.ph g = .w1) (hgo : L.ph g = .out) (hc : m.current = t) {rR rF : Res} (hC : C rR)
+    (hdis : FHeap.Disjoint rR.heap rF.heap) (hpart : L.part g = rsum rR rF)
+    (hpre : ∀ r, C r → FHeap.Disjoint r.heap rF.heap → F.waitPre t (rsum r rF))
+    (hrdy : ∀ r G₁ m₁, C r → FHeap.Disjoint r.heap rF.heap → G₁ t = L.setPart g (rsum r rF) →
+      m₁.current = t → P.inv G₁ m₁ → F.Ready t (rsum r rF) m₁) (hi : P.inv (upd G t g) m)
     (hlive : ¬ expires → E.SleepLive L P t g)
     {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ d, d ≤ n → ∀ r G₁ m', m'.current = t → P.inv (upd G₁ t g) m' →
+    (h : ∀ d, d ≤ n → ∀ r r' G₁ m', C r' → FHeap.Disjoint r'.heap rF.heap → m'.current = t →
+      P.inv (upd G₁ t (L.setPart g (rsum r' rF))) m' →
       (r = .ok () ∨ r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv G₀ m₀ ∧ E.ph (G₀ t) = .w1 ∧
         F.Pending t m₀) → Q r G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
@@ -59,10 +64,10 @@ theorem wp_waitCancel {F : IoFutexImpl Tgt} {expires : Prop}
     hE.live_part.mpr (hE.liveWaiter hi (.inr hg))
   have hh : ∀ r, L.held (L.setPart g r) = rnil := fun r =>
     (L.held_setPart _ _).trans (hE.heldOut hgo hi)
-  have hs : (E.prim L).pl.set g ((E.prim L).pl.ph g) = g := (E.prim L).pl.set_self g
   have hsr : ∀ r, (E.prim L).pl.set (L.setPart g r) ((E.prim L).pl.ph g) = L.setPart g r :=
     fun r => by rw [← hE.ph_part g r, (E.prim L).pl.set_self]
-  have := hF.wait_wp ⟨⟩ ((E.prim L).pl.ph g) hE (hE.wRest rfl) (hE.wAp rfl) hcost hgo hc hpre hrdy hi
+  have := hF.wait_wp ⟨⟩ ((E.prim L).pl.ph g) hE (hE.wRest rfl) (hE.wAp rfl) hcost hgo hc
+    hC hdis hpart hpre hrdy hi
     (fun r G₁ m₁ b o cs hg₁ => waitRequest hE (hgor r) G₁ m₁ b o cs
       (by rwa [hsr, or_self] at hg₁))
     (fun r G₁ m₁ hg₁ _ hi₁ => by rw [hsr, ← hg₁, upd_same]; exact hi₁)
@@ -73,10 +78,10 @@ theorem wp_waitCancel {F : IoFutexImpl Tgt} {expires : Prop}
     (fun _ r => waitSleepTimed hE he (hgr r) (hgor r))
     (fun _ r => by rw [hsr]; exact waitEndTimed hE (hgr r) (hgor r) (hh r))
     hlv (fun r => hE.live_l.mpr (hlv r)) (Q := Q) (n := n)
-    fun d hd r G₁ m' hc' hi' hr => h d hd r G₁ m' hc' (by rwa [hs] at hi') <| hr.imp And.left
-      fun ⟨he, g₀, G₀, m₀, hg₀, hi₀, hp⟩ => ⟨he, _, m₀, hi₀, by
-        rw [hs, or_self] at hg₀
-        rw [upd_self, hg₀]; exact hg, hp⟩
+    fun d hd r r' G₁ m' hC' hd' hc' hi' hr => h d hd r r' G₁ m' hC' hd' hc' (by rwa [hsr] at hi') <|
+      hr.imp And.left fun ⟨he, r₀, g₀, G₀, m₀, hg₀, hi₀, hp⟩ => ⟨he, _, m₀, hi₀, by
+        rw [hsr, or_self] at hg₀
+        rw [upd_self, hg₀]; exact hgr _, hp⟩
   unfold Proto.WP at this ⊢
   rwa [hO hi]
 

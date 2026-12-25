@@ -151,6 +151,7 @@ theorem start_tally {Y : Type} {Rc : (ThreadId → Y) → FAssn} (Lo : Layout) {
   · rw [up_bytesAt_some hW₁ rfl l]
     have e : (sPtr.add ((16 : Nat) : Int)).off.toNat = 16 := by simp [sPtr, Ptr.add]
     rw [e, Array.size_extract, hs]
+    refine .trans ?_ (FLock.prod StructSite.b 16 Rc Lo.c Lo.c_ok).in_iff.symm
     show _ ↔ l.1 = StructSite.b ∧ 16 ≤ l.2 ∧ l.2 < 16 + 4
     simp
   · by_cases hu : u = 0

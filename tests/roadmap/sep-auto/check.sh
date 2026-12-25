@@ -78,6 +78,8 @@
 # a cached proof is not reused where an unknown of it is gone).
 # and a client's struct before its protocol starts (StructStart: its block from the extent the
 # thread owns; an extent too small, of another block or kind, or of no part of the thread rejected).
+# and the read of a slice's items from a region, and a pointer against an integer address (RegionRead: a
+# slice of another length and other items rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
 # failure (none now).
 # Its large user is

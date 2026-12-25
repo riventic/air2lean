@@ -131,7 +131,7 @@ theorem clocksFrom_intro {env : Env} {kind : K → Option Clock} {n : Nat} :
 /-- **A function that reads the OS clock `kind c` once is a clock with order** (`clockOrdPost`), when
 OSK-01's monotone clocks do not go back (`Env.ClockMono`): from its exact contract, that the call at the
 `n`-th read gives `env.clock k n` nanoseconds. `F` is what the function has besides the clock. -/
-theorem clockOrd_of_read {env : Env} (hmono : env.ClockMono) (hlt : ∀ k i, env.clock k i < timespecLimit)
+theorem clockOrd_of_read {env : Env} (hmono : env.ClockMono) (hlt : env.ClockLt)
     {kind : K → Option Clock} {ns : T → Int} {ctx : C} {F : FAssn} {now : C × K → ConcM Tgt T}
     (h : ∀ c k n, kind c = some k → CTriple (clockOwn n ⋆ F) (now (ctx, c))
       (fun v => ⟪ns v = env.clock k n⟫ ⋆ clockOwn (n + 1) ⋆ F)) (lo : K → Int) :
@@ -166,6 +166,31 @@ theorem clockOrd_of_read {env : Env} (hmono : env.ClockMono) (hlt : ∀ k i, env
   · obtain ⟨r₁, r₂, hd, rfl, ⟨n, hc⟩, hF⟩ := hr
     obtain ⟨hn, hc⟩ := sep_lift.1 hc
     exact ⟨n, sep_lift.2 ⟨hn, r₁, r₂, hd, rfl, hc, hF⟩⟩
+
+/-- A reading of an OS clock in nanoseconds fits a `timespec`. A structure, so that `fsym` keeps it as one
+fact about the timestamp. -/
+structure FitsTimespec (v : Int) : Prop where
+  nonneg : 0 ≤ v
+  lt : v < timespecLimit
+
+/-- **The same function is a clock without order** (`clockReadOn`/`clockReadIn`), whether or not a clock goes
+back. The state is the count of the reads, whatever it is, and `F`. -/
+theorem clockRead_of_read {env : Env} (hlt : env.ClockLt)
+    {kind : K → Option Clock} {ns : T → Int} {ctx : C} {F : FAssn} {now : C × K → ConcM Tgt T}
+    (h : ∀ c k n, kind c = some k → CTriple (clockOwn n ⋆ F) (now (ctx, c))
+      (fun v => ⟪ns v = env.clock k n⟫ ⋆ clockOwn (n + 1) ⋆ F)) :
+    FnSpec (clockReadOn (fun c => (kind c).isSome) ctx (FAssn.ex clockOwn ⋆ F))
+      (clockReadIn (fun _ v => FitsTimespec (ns v)) (FAssn.ex clockOwn ⋆ F)) now := by
+  rintro ⟨x, c⟩
+  refine CTriple.lift fun ⟨hx, hc⟩ => ?_
+  cases hx
+  obtain ⟨k, hk⟩ := Option.isSome_iff_exists.mp hc
+  refine CTriple.pre (P := FAssn.ex fun n => clockOwn n ⋆ F) (CTriple.ex fun n =>
+    (h c k n hk).post fun v r hr => ?_) fun r ⟨r₁, r₂, hd, he, ⟨n, hn⟩, hF⟩ =>
+      ⟨n, r₁, r₂, hd, he, hn, hF⟩
+  obtain ⟨hv, r₁, r₂, hd, he, ho, hF⟩ := sep_lift.1 hr
+  have := hlt k n
+  exact sep_lift.2 ⟨⟨by omega, by omega⟩, r₁, r₂, hd, he, ⟨_, ho⟩, hF⟩
 
 end Os
 

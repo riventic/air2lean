@@ -1,17 +1,19 @@
-import EventTimed.Spec
+import EventTimed.Client
 
 /-!
-# Claims beyond the contract of `Thread.ResetEvent.timedWait`: they must fail (check.sh)
+# Claims beyond the contract of `Thread.ResetEvent.timedWait` and of its client: they must fail (check.sh)
 
 * `timeout_not_set` takes `error.Timeout` as "nobody set the event". The rule gives nothing about the
   event there, so the one open goal is the claim. It is false: `Runs.lean`, `late_set_run`.
 * `never_times_out` says that the wait returns `ok`. The one open goal is that `error.Timeout` is `ok`.
   It is false: `Runs.lean`, `timeout_run`.
+* `once_never_late` says that `once` finds the event set only if its wait returned. The one open goal is
+  that 2 is 0 or 3. It is false: `Client.lean`, `results_reached`.
 -/
 
 namespace EventTimed.Neg
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Os EventTimed.Spec
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Os EventTimed EventTimed.Spec
 
 variable [HasEnv] {V : Clock → Int → Prop} {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {t : ThreadId} {g : γ} {rR rF : Res}
@@ -47,5 +49,13 @@ theorem never_times_out (hv : HasEnv.env.ClockLt) (hV : ElapsedFits V Timer.clk)
   · exact h
   · subst h
     simp
+
+theorem once_never_late (hv : HasEnv.env.ClockLt) (hV : ElapsedFits V Timer.clk)
+    (inRange : ∀ i, V Timer.clk (HasEnv.env.clock Timer.clk i)) (env : Zig.Env)
+    (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} (ns : BitVec 64)
+    {v : Except ErrName (BitVec 32)} {m : Mem}
+    (h : (Sched.run env dispatch fuel o (once ns) (mem0 σ)).run = some (.ok (v, m))) :
+    v = .ok 0 ∨ v = .ok 3 := by
+  rcases Client.once_spec hv hV inRange env henv ns h with rfl | rfl | rfl <;> simp
 
 end EventTimed.Neg
