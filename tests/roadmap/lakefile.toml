@@ -306,6 +306,15 @@ name = "StoreBuffer"
 srcDir = "sc-order"
 globs = ["StoreBuffer.+"]
 
+# M01, C09: a pointer published through a release store, for every allocator
+# (pointer-atomics/check-publish.sh): its translations, the client through the rules of
+# ZigLean/Sep/Sync/ViewWords.lean, the closed run over std's FixedBufferAllocator and each mutant's
+# failing schedule.
+[[lean_lib]]
+name = "Publish"
+srcDir = "pointer-atomics"
+globs = ["Publish.+"]
+
 # C pointer arithmetic (c-ptr-arith/check.sh, X01): the retained 0.17.1 translation of translate-c's
 # Zig (CPtrArith.Gen), its evaluation and its proofs.
 [[lean_lib]]

@@ -479,6 +479,14 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
   footprint entries are of threads that own a share of it, so the shares' owner reads and writes
   it after the join. Client: `tests/roadmap/try-pointers/lifetimes` (two readers of one union, two
   writers, on every schedule).
+* **Resources through atomic words** (`Sync/ViewWords.lean`): the protocol of programs that publish a
+  resource with a store and take it after a load, over the parts that `ScWords` also uses
+  (`Sync/Words.lean`). A word holds integers or pointers of 4 or 8 bytes. Each thread has a view (how
+  many writes of each word happened before it); a store by a thread that knows every write of its word
+  leaves a resource `Q i a` with the write, a release store also gives the thread's view to the
+  write, and an acquire load, a join and a spawn pass views on. `ViewWords.take` gives a write's
+  resource to a thread that knows the write. No RMWs. Client: `tests/roadmap/pointer-atomics/Publish`
+  (a pointer to a new allocation, for every allocator).
 * **A sync object made after a join** (`Conc/Phase.lean`, `Sync/ForkJoinFirst.lean`): `phased P₁ P₂` is
   the protocol of a whole program that runs under `P₁` until `main` has joined every thread it spawned,
   and under `P₂` from then on. `ForkJoin.first C` is such a `P₁` for helpers that share no atomic word;
@@ -574,7 +582,7 @@ code is the **one weakest precondition `Proto.WP`** with an opt-in turn cost. Th
 * **Credits as a resource.** `cr` is any function of the ghost value; a protocol over `FOwned`
   reads it from the thread's part (`credits n`, `Core/Ghost.lean`), which no update mints.
 * **Re-expressed #178 theorems** (next): `Proofs/Threads/Disjoint` (`disjoint`) and
-  `Proofs/Atomics/PtrPublish` (`publishRead`). They need the thread-total primitive rules
+  `publishRead` (`tests/roadmap/pointer-atomics/Publish`). They need the thread-total primitive rules
   (`FTTotalTriple` of `alloc`/`store`/`load`/`free`, stage S2 of T-ctriple) for `hret`. Bound for
   `disjoint`: `main` starts with 7 credits (5 at its first spawn after reserving 1 for kid 1, …);
   the worst schedule takes 6 turns.

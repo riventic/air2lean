@@ -8617,19 +8617,19 @@
       },
       "block_sha256": "8062a290646f8b7a09a512f78a70813c3e184c1d5f370c7c406c8bf2a1ed278b"
     },
-    "tests/roadmap/pointer-atomics/Mutants.lean#free-before-join": {
+    "tests/roadmap/pointer-atomics/mutants/free_before_join.zig#free_before_join": {
       "killed_by": {
         "kind": "check",
-        "target": "tests/roadmap/pointer-atomics/Mutants.lean"
+        "target": "tests/roadmap/pointer-atomics/check-publish.sh"
       },
-      "block_sha256": "3b123879dcdb8a6786a1a8d7d235ea999cbf6bde00320c38c81da787d426a5fc"
+      "block_sha256": "24f029c87b67bcf1da593185750f0b1017eda5093f6bb274c649292df5c6d986"
     },
-    "tests/roadmap/pointer-atomics/Mutants.lean#relaxed-pointer-publish": {
+    "tests/roadmap/pointer-atomics/mutants/relaxed_publish.zig#relaxed_publish": {
       "killed_by": {
         "kind": "check",
-        "target": "tests/roadmap/pointer-atomics/Mutants.lean"
+        "target": "tests/roadmap/pointer-atomics/check-publish.sh"
       },
-      "block_sha256": "3b123879dcdb8a6786a1a8d7d235ea999cbf6bde00320c38c81da787d426a5fc"
+      "block_sha256": "52db5c5d2deaf6a160e5aa2a87ae84cdce7ffab3b8a8bd53b49f13b88829d5d8"
     },
     "tests/roadmap/pointer-bytes/mutations.py#integer-bytes-decode-as-pointer": {
       "block_sha256": "6f7e35681d52093bdfee1bfb82cb72151adc4f1fd1351beea043f38553ac4863",
