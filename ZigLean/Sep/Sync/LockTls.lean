@@ -171,6 +171,6 @@ theorem FOwned.start_globalsTls {σ : Placement} {gs : List (Array Byte × Nat �
 protocol that knows which ones `main`'s record lists. A client that runs on an implementation with
 state in a `threadlocal` variable of `main` needs it (`IoFutexImpl.Ready`). -/
 class TlsSite extends StructSite where
-  tls : Array (BlockId × BlockId) := #[]
+  tls : Array (BlockId × BlockId)
 
 end Zig

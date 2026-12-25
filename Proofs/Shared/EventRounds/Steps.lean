@@ -8,10 +8,10 @@ import ZigLean.Sep.Sync.WordNewest
 /-!
 # The steps of the protocol of an event's two rounds
 
-`main`'s start (`inv_of_box`), and the client's own ghost steps: a thread moves to its next place at
+`main`'s start (`inv_of_box_part`), and the client's own ghost steps: a thread moves to its next place at
 the same memory (`inv_move`), `main` spawns (`inv_spawnK`) and joins (`wp_join1`, `wp_join2`), a task
-registers its `threadlocal` instances (`inv_setTls`) and ends (`inv_fin`, `inv_end`). Each shows the places' shape
-and the event's rounds (`Facts`) after it. The sync objects' operations are in `Ops.lean`.
+registers its `threadlocal` instances (`inv_setTls`) and ends (`inv_fin`, `inv_end`). Each shows the
+places' shape and the event's rounds (`Facts`) after it. The sync objects' operations are in `Ops.lean`.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
@@ -182,20 +182,6 @@ theorem inv_of_box_part {Q : FAssn} {m : Mem} {r rG : Res} {A : Nat} {bs : Array
     all_goals
       exfalso
       rw [hX0] at h; cases h
-
-/-- `inv_of_box_part` for a `main` that starts with the plain mode alone. -/
-theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
-    (hEv : Backdrop StructSite.env rG) (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
-    (hF : ((up (bytesAt sPtr A 12 .stack bs) ⋆ bext StructSite.b 12 .stack) ⋆ plain) r)
-    (hs : bs.size = 12)
-    (hM : bs.extract 0 4 = Enc.encode (0 : BitVec 32))
-    (hE : bs.extract 4 8 = Enc.encode (0 : BitVec 32))
-    (hN : bs.extract 8 12 = Enc.encode (0 : BitVec 32))
-    (hA : A % 4 = 0) (hth : m.threads = #[{ spawner := 0, joined := true, tls := TlsSite.tls }])
-    (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
-    ∃ rM, rM.Plain ∧ (proto taskOf).inv (upd G0 0 (gO rM { ph := .pre })) m :=
-  let ⟨rM, hp, hi⟩ := inv_of_box_part hEv ho hF hs hM hE hN hA hth hat hq
-  ⟨rM, Res.plain_of hp, hi⟩
 
 /-! ## Field pointers and the threads -/
 

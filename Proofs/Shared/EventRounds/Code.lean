@@ -405,8 +405,9 @@ theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
       some (.ok (v, m))) : v = .ok 36 := by
   letI := K.site gs V
   obtain ⟨_, _, hv, -⟩ := (K.P io).run_sound env (Proto.of_available henv)
-    K.dispatch G0 (K.dispatch_wp io (fun _ _ hi => hM _ (gives hi)) fun _ _ hi => hE _ (gives hi)) (fun _ _ _ _ _ hq => hq.2)
-    (Mem.ofGlobalsTls_size ..) (K.main_wp io (fun _ _ hi => hM _ (gives hi)) hw hfit rfl rfl hV hR rfl) h
+    K.dispatch G0 (K.dispatch_wp io (fun _ _ hi => hM _ (gives hi)) fun _ _ hi => hE _ (gives hi))
+    (fun _ _ _ _ _ hq => hq.2) (Mem.ofGlobalsTls_size ..)
+    (K.main_wp io (fun _ _ hi => hM _ (gives hi)) hw hfit rfl rfl hV hR rfl) h
   exact hv
 
 /-- **No run of `twice` gives an error**: no data race, no deadlock, no failed assertion, no panic. -/
@@ -415,7 +416,8 @@ theorem run_safe {e : Error} (he : e ≠ .stackOverflow) :
       some (.error e) :=
   letI := K.site gs V
   (K.P io).run_safe env (Proto.of_available henv) K.dispatch G0 rfl
-    (K.dispatch_wp io (fun _ _ hi => hM _ (gives hi)) fun _ _ hi => hE _ (gives hi)) (fun _ _ _ _ hq => hq.2) (Mem.ofGlobalsTls_size ..)
+    (K.dispatch_wp io (fun _ _ hi => hM _ (gives hi)) fun _ _ hi => hE _ (gives hi))
+    (fun _ _ _ _ hq => hq.2) (Mem.ofGlobalsTls_size ..)
     (K.main_wp io (fun _ _ hi => hM _ (gives hi)) hw hfit rfl rfl hV hR rfl) he
 
 end Results
