@@ -1,3 +1,4 @@
+import ZigLean.Sep.Fsym.AutoClaims
 import ZigLean.Sep.Inv.Bump
 import ZigLean.Sep.Inv.ListSeg
 
@@ -330,6 +331,17 @@ abbrev slotInv [Enc (Option Ptr)] (hdr : Nat → Option Ptr → FAssn) (N : Bump
     (hact : ∀ c hd r, hdr c hd r → Act r.gh.ls t := by intro _ _ _ _; exact Act.root) : FAllocInv :=
   slotInvAt hdr N Z la (fun _ _ => True) t hact
 
+private theorem junk_join {r : Res} (h : (Junk ⋆ Junk) r) : Junk r :=
+  have ⟨_, h⟩ := sep_ex.mp h
+  junk_absorb h
+
+private theorem junk_of_bytes {X : Assn} {p p' : Ptr} {q : Frac} {t : STag} {e lo hi : Nat} :
+    EUpd (up X ⋆ (pshare p q e t ⋆ pclaim p' lo hi t)) Junk := by
+  refine EUpd.trans (EUpd.of_ac (Q := pshare p q e t ⋆ (pclaim p' lo hi t ⋆ up X)) (by ac_rfl)) (EUpd.trans
+    (EUpd.ex fun _ => EUpd.trans (EUpd.of_imp fun _ h => sep_assoc h) (EUpd.lift fun _ => EUpd.bshare_drop))
+    (EUpd.trans pclaim_drop (EUpd.of_imp fun _ h => junk_absorb (sep_mono_right (fun _ => junk_emp)
+      (Zig.sep_emp.mpr h)))))
+
 section Exact
 
 variable [Enc (Option Ptr)] {hdr : Nat → Option Ptr → FAssn} {N : BumpBuf} {Z la : Nat} {t : STag}
@@ -372,6 +384,23 @@ theorem slotInv_start {b : BlockId} {q : Frac} {a : Nat} {bs : Array Byte} (hN :
 theorem slotInv_create : EUpd (slotInv hdr N Z la t hact).own (slotInv hdr N Z la t hact).creationPost :=
   EUpd.trans (EUpd.of_imp fun _ => Zig.sep_emp.mpr)
     (FAllocInv.creationPost_intro _ Frac.one (by decide) ⟨1, 0, by decide, by decide, trivial⟩)
+
+/-! ### The end of a pool -/
+
+private theorem junk_of_free {tl : Option Ptr} : ∀ (fs : List Ptr) (hd : Option Ptr),
+    EUpd (listSeg (freeSlot N Z la t) hd tl fs) Junk
+  | [], _ => EUpd.of_imp fun _ h => junk_emp ((sep_lift.mp (Zig.sep_emp.mpr h)).2)
+  | _ :: fs, _ => EUpd.exAll fun _ => EUpd.exAll fun q => EUpd.lift fun _ => EUpd.trans (EUpd.frameL (junk_of_free fs q))
+      (EUpd.ex fun _ => EUpd.trans (EUpd.of_imp fun _ h => h) (EUpd.ex fun _ => EUpd.trans (EUpd.of_imp fun _ h =>
+        sep_assoc h) (EUpd.lift fun _ => EUpd.trans (EUpd.frame junk_of_bytes) (EUpd.of_imp fun _ => junk_join))))
+
+/-- **A program that ends gives up the pool** with its slots, when it gives up the pool's own memory. -/
+theorem slotInvAt.junk {P : Nat → List Ptr → Prop} (h : ∀ c hd, EUpd (hdr c hd) Junk) :
+    EUpd (slotInvAt hdr N Z la P t hact).own Junk := by
+  refine EUpd.exAll fun c => EUpd.exAll fun hd => EUpd.exAll fun fs => EUpd.lift fun _ => ?_
+  refine EUpd.trans (EUpd.frame (h c hd)) (EUpd.trans (EUpd.frameL (EUpd.trans (EUpd.frame (junk_of_free fs hd))
+    (EUpd.trans (EUpd.frameL ?_) (EUpd.of_imp fun _ => junk_join)))) (EUpd.of_imp fun _ => junk_join))
+  exact EUpd.exAll fun _ => EUpd.exAll fun _ => EUpd.lift fun _ => EUpd.trans Auto.known_drop junk_of_bytes
 
 end Exact
 

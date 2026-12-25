@@ -20,7 +20,7 @@ def setup : MemM Ptr := do
 
 /-- The program's four slots. -/
 theorem slots {A : Nat} (hA : A + 64 ≤ 2 ^ 63) (h8 : A % 8 = 0) : (buf A 4).Slots 16 3 :=
-  ⟨by decide, rfl, by decide, by simp; omega, by simpa using h8, by decide⟩
+  ⟨by decide, rfl, Int.le_refl 0, by simp; omega, by simpa using h8, by decide⟩
 
 theorem setup_spec (A : Nat) (q : Frac) (bs : Array Byte) (hA : A + 64 ≤ 2 ^ 63) :
     FTriple ((up (regionIn bufp A 64 .global 8 bs) ⋆ (bshare 5 q 64 ⋆ bclaim 5 0 64 none)) ⋆

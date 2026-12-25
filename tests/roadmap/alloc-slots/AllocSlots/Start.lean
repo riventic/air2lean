@@ -28,15 +28,23 @@ abbrev buf (A : Nat) (n : BitVec 64) : BumpBuf := ⟨bufp, 16 * min 4 n.toNat, A
 /-- What the program returns: out of memory, or the client's sum. -/
 def Res (v : BitVec 8) (r : BitVec 32) : Prop := r = 1000 ∨ r = Client.expected v
 
-/-- **The client over the pool.** Its fees are empty (`FAllocInv.fee`). -/
+/-- A pool's struct at the end of the program. -/
+theorem mem_junk (ctx : Ptr) (N : BumpBuf) (m : BitVec 64) (c : Nat) (hd : Option Ptr) : EUpd (mem ctx N m c hd) Junk := by
+  unfold mem
+  fsym_entail
+
+/-- **The client over the pool**, which the program gives up afterwards. The pool's fees are empty
+(`FAllocInv.fee`). -/
 theorem client_pool [Ext] (ctx : Ptr) (N : BumpBuf) (m : BitVec 64) (v : BitVec 8) :
     CTriple ((inv ctx N m).own ⋆ (vtR vtp fns.toList ⋆ plain)) (budget_budget_client ⟨ctx, vtp⟩ v)
-      (fun r => ⟪Client.Out v r⟫ ⋆ ((inv ctx N m).own ⋆ (vtR vtp fns.toList ⋆ plain))) := by
+      (fun r => ⟪Client.Out v r⟫ ⋆ (Junk ⋆ (vtR vtp fns.toList ⋆ plain))) := by
   have e : ((inv ctx N m).own ⋆ ((inv ctx N m).fee Frac.one ⋆ ((inv ctx N m).fee Frac.one ⋆ vtR vtp fns.toList)) ⋆
       plain) = ((inv ctx N m).own ⋆ (vtR vtp fns.toList ⋆ plain)) := by
     show (_ ⋆ (FAssn.emp ⋆ (FAssn.emp ⋆ _)) ⋆ _) = _
     simp only [Zig.emp_sep_eq]
-  exact e ▸ Client.client_spec ctx vtp fns (inv ctx N m) Frac.one v trivial trivial (cAllocSpec_dispatch ctx N m)
+  have h := Client.client_spec ctx vtp fns (inv ctx N m) Frac.one v trivial trivial (cAllocSpec_dispatch ctx N m)
+  rw [e] at h
+  exact h.eupd_post fun _ => EUpd.frameL (EUpd.frame (slotInvAt.junk (mem_junk ctx N m)))
 
 /-- The pool's slots out of the buffer: the rest of the buffer stays with the program. -/
 theorem split {A : Nat} {n : BitVec 64} {q : Frac} {bs : Array Byte} (hs : bs.size = 64) :
@@ -60,7 +68,7 @@ theorem slots_client_spec [Ext] (v : BitVec 8) (n : BitVec 64) (A : Nat) (q : Fr
     CTriple ((up (regionIn bufp A 64 .global 8 bs) ⋆ (bshare 5 q 64 ⋆ bclaim 5 0 64 none)) ⋆
         (known 5 A ⋆ (vtR vtp fns.toList ⋆ plain))) (slots_client v n)
       (fun r => ⟪Res v r⟫ ⋆ (Junk ⋆ plain)) := by
-  have hN : (buf A n).Slots 16 3 := ⟨by decide, rfl, by decide, by simp only [buf]; omega, by simpa using h8, by decide⟩
+  have hN : (buf A n).Slots 16 3 := ⟨by decide, rfl, Int.le_refl 0, by simp only [buf]; omega, by simpa using h8, by decide⟩
   refine CTriple.eupd (EUpd.frame (split (n := n) hs)) ?_
   fsym [fun ctx m => allocator_init ctx (buf A n) m 5 q 8 (bs.extract 0 (buf A n).cap) hN rfl
     (by simp only [Array.size_extract, buf]; omega), fun ctx m => client_pool ctx (buf A n) m v]
@@ -111,6 +119,7 @@ theorem start (σ : Placement) (arbitrary : Array (BitVec 64)) : ∃ A, A + 64 �
   simp only [Array.size_replicate] at hA h
   refine ⟨A, hA, h8, mem0_eq σ arbitrary ▸ ((h.mono fun _ x => ac_cast x ?_).frame
     (R := bauth 5 64 .global Frac.one.half ⋆ v)).withOracle arbitrary⟩
+  simp only [v]
   ac_rfl
 
 /-- **The program from its start.** From `mem0`, under every placement and every sequence of the oracle's words, in

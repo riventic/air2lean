@@ -9,7 +9,7 @@ Each run starts in the program's start memory with a `Pool` over the whole buffe
 kernel. `right` is the control: a slot that went back is the next one to be handed out, and two grants are two slots.
 
 * `twice`: a block given back twice. The pool cannot see it: the slot links to itself, and the next two requests get
-  the same slot. The contract excludes it, since a grant is given back only once.
+  the same slot (from the entries: std's wrapper overwrites the link with undefined bytes in between). The contract excludes it, since a grant is given back only once.
 * `foreign`, `fresh`: a block that is not the pool's, and a slot that it never handed out. Its `free` asserts that the
   block is one of its slots, so both panic in a safe build.
 * `useAfterFree`: a write through a block that went back. It overwrites the link, so the request that follows it is
@@ -52,18 +52,18 @@ def right : ConcM Tgt (List Int) := do
   return [p.ptr.off, q.ptr.off, r.ptr.off, s.ptr.off]
 
 /-- A block given back twice, and the next two grants. -/
-def twice : ConcM Tgt (List Int) := do
-  let (a, _) ← setup
+def twice : ConcM Tgt (Option Ptr × Option Ptr) := do
+  let (a, s) ← setup
   let p ← take a 8
   give a p
   give a p
-  return [(← take a 8).ptr.off, (← take a 8).ptr.off]
+  return (← ConcM.liftMem (Pool_alloc s 8 ⟨0⟩ 0), ← ConcM.liftMem (Pool_alloc s 8 ⟨0⟩ 0))
 
-/-- The pool's own struct, given to the pool. -/
+/-- Eight bytes of the stack, given to the pool. -/
 def foreign : ConcM Tgt Unit := do
-  let (a, s) ← setup
+  let (a, _) ← setup
   let _ ← take a 8
-  give a ⟨s, 8⟩
+  give a ⟨← ConcM.liftMem (allocStack 8 8), 8⟩
 
 /-- The second slot, given to the pool when only the first one was handed out. -/
 def fresh : ConcM Tgt Unit := do
@@ -102,32 +102,32 @@ def stops {α : Type} (e : Error) : Option (Except Error (α × Mem)) → Bool
 
 theorem right_run : returns [0, 16, 0, 32] (run right) = true := by
   unfold run right setup take give
-  iterate 3 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run]
   decide +kernel
 
-theorem twice_run : returns [0, 0] (run twice) = true := by
+theorem twice_run : returns (some bufp, some bufp) (run twice) = true := by
   unfold run twice setup take give
-  iterate 3 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run]
   decide +kernel
 
 theorem foreign_run : stops .unreachable (run foreign) = true := by
   unfold run foreign setup take give
-  iterate 3 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run]
   decide +kernel
 
 theorem fresh_run : stops .unreachable (run fresh) = true := by
   unfold run fresh setup take give
-  iterate 3 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run]
   decide +kernel
 
 theorem useAfterFree_run : stops .illegal (run useAfterFree) = true := by
   unfold run useAfterFree setup take give
-  iterate 3 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run]
   decide +kernel
 
 theorem refused_run : returns (true, true, 0) (run refused) = true := by
   unfold run refused setup
-  iterate 3 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run]
   decide +kernel
 
 end AllocSlots.Neg
