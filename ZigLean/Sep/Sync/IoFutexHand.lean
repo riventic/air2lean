@@ -331,8 +331,12 @@ def hand : IoFutexImpl Tgt where
 at the call is delivered at once, at `g`, and `t` goes on at `p` (`hret`); else the scheduler's wait
 (`Fits.wordWaitStepTo`), then the late check at `p`. -/
 theorem hand_cancelWord : (hand : IoFutexImpl Tgt).CancelWord where
-  wait_wp := @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ _ hi hreq hret _
-      hUa hlive hUs hUo _ _ _ hlva h => by
+  wait_wp := @fun γ L K P U ok A W e t G m n g rR rF Q io p hP hW hap hcost hg hc hC hdis hpart _ _
+      hi hreq hret _ hUa hlive hUs hUo _ _ _ hlva h => by
+    -- the wait has no block of its own: the thread stays at its part
+    have h := fun d hd a G₁ m' hc' hi' ha => h d hd a rR G₁ m' hC hdis hc' hi'
+      (ha.imp_right fun ⟨he, g₀, G₀, m₀, hg₀, hp⟩ => ⟨he, L.part g, g₀, G₀, m₀, hg₀, hp⟩)
+    simp only [← hpart, L.setPart_self] at h
     have hreq := hreq (L.part g)
     have hret := hret (L.part g)
     have hUa := hUa (L.part g)

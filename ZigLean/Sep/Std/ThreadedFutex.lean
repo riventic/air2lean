@@ -157,12 +157,15 @@ def impl : IoFutexImpl Tgt where
 
 /-- **`Io.Threaded`'s cancelable wait at a word next to a lock.** -/
 theorem cancelWord : C.impl.CancelWord where
-  wait_wp _ p hP hW hap hcost hg hcur hpre hrdy hi hos hret hrd hUa hlive hUs hUo _ _ hlv hlva h :=
-    C.cancelCode.word_wp hP hcost hW p hg hpre hrdy hcur hi
+  wait_wp _ p hP hW hap hcost hg hcur hC hdis hpart hpre hrdy hi hos hret hrd hUa hlive hUs hUo _ _
+      hlv hlva h := by
+    have hs := FLock.setPart_self _ _ ▸ congrArg (FLock.setPart _ _) hpart
+    exact C.cancelCode.word_wp hP hcost hW p hg (hpart ▸ hpre _ hC hdis)
+      (hpart ▸ hrdy _ _ _ hC hdis ((upd_self _ _ _).trans hs) hcur hi) hcur hi
       (fun r _ _ _ _ hc' hi' h' => FLock.wp_wordOsWaitTo hP hW hap p (by rw [FLock.ph_setPart, hg])
         hc' hi' (fun G₁ m₁ b o hg₁ hc₁ hi₁ ho => hos r G₁ m₁ b o m₁.cancels hg₁ hc₁ hi₁ ho) (hret r)
         (hrd r) (hUa r) (hlive (fun h => h) r) (hUs r) (hUo r) h' hcost (hlv r) (hlva r))
-      fun d hd G₁ m' hc hi' => h d (Nat.le_of_lt hd) _ G₁ m' hc hi' (.inl ⟨rfl, hd⟩)
+      fun d hd G₁ m' hc hi' => h d (Nat.le_of_lt hd) _ _ G₁ m' hC hdis hc (hs ▸ hi') (.inl ⟨rfl, hd⟩)
 
 end ThreadedFutexCode
 
