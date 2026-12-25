@@ -64,9 +64,6 @@ normal forms (`headNorm?`), whatever the item's type, the length and the index. 
 
 section Items
 
-/-- Any resource about a value. -/
-opaque Of {α : Type} (x : α) : FAssn
-
 /-- Two fields. -/
 structure Two where
   x : BitVec 32
@@ -75,6 +72,10 @@ structure Two where
 theorem item_ptr (a b : Ptr) (i : Nat) (h : i < 2) (v : BitVec 32) :
     FTotalTriple (up (pts ([a, b][i]) 4 v) ⋆ plain) (pure ()) (fun _ => up (pts (#v[a, b][i]) 4 v) ⋆ plain) := by
   fsym
+
+-- Any resource about a value (included: the rejected statements below name it in their proofs only).
+variable (Of : {α : Type} → α → FAssn)
+include Of
 
 /-- The other way round, and an array's item. -/
 theorem item_ptr' (a b c : Ptr) (i : Nat) (h : i < 3) (v : BitVec 32) :
