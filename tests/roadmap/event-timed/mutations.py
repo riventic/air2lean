@@ -24,10 +24,12 @@ SINCE = "time_Instant_since i1 i3"
 # name -> (edits, the declaration of Base.lean that must fail, the run that must
 # have another outcome)
 MUTANTS = {
-    # `waitUntilSet` returns `error.Timeout` although its last read found the event set.
+    # `waitUntilSet` ignores its last read: after a timeout it returns `error.Timeout` although that read
+    # found the event set.
     "event-timeout-without-recheck": (
         [(RECHECK, "        let i51 ← pure false\n")], "eventCode", "returned_late_run"),
-    # `Thread.Futex.timedWait` with no time left returns as if the thread was woken.
+    # `Thread.Futex.timedWait` with no time left returns as if the thread was woken, so the wait goes on
+    # until the set.
     "futex-no-time-left-returns": (
         [(NOTHING_LEFT, NOTHING_LEFT.replace('.error "Timeout"', ".ok ()"))], "futexTimed",
         "timeout_zero_run"),

@@ -12,7 +12,8 @@ that returned and bit 1 for an event that is set right after the wait.
 * `returned_run`: the wait returns with the event set.
 * `returned_late_run`: with no time left the futex wait gives `error.Timeout`, and the read after it finds
   the event set: the wait returns.
-* `timeout_run`, `timeout_zero_run`: `error.Timeout`, and the event is not set.
+* `timeout_run`, `timeout_zero_run`: `error.Timeout`, and the event is not set. The second schedule lets
+  the task run after that, so a wait that went on would see the set (`mutations.py`).
 * `late_set_run`, `late_set_zero_run`: `error.Timeout`, and the event is set. So the timeout does not mean
   that nobody set the event, with time left or without.
 * `once_overflow_run`, `measure_overflow_run`: with a clock that jumps by 2^64 ns, which is a valid
@@ -37,7 +38,7 @@ theorem returned_run : Witness.okVal (onceRun .example 5 [0, 1, 1, 0, 1]) = some
   decide +kernel
 
 theorem returned_late_run :
-    Witness.okVal (onceRun .example 0 [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]) = some 3 := by
+    Witness.okVal (onceRun .example 0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]) = some 3 := by
   unfold onceRun
   iterate 12 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
@@ -47,7 +48,8 @@ theorem timeout_run : Witness.okVal (onceRun .example 5 []) = some 0 := by
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-theorem timeout_zero_run : Witness.okVal (onceRun .example 0 []) = some 0 := by
+theorem timeout_zero_run : Witness.okVal
+    (onceRun .example 0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]) = some 0 := by
   unfold onceRun
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
