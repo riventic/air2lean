@@ -24,12 +24,6 @@ local notation "Pr" => proto I φ vtp fns wOf ctx b
 
 /-! ## A thread's own code -/
 
-/-- A pointer that is not `undefined` is observed without a step (its null test). -/
-theorem wp_observe {p : Ptr} {Q' : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (hu : p.isUndef = false) (h : Q' () G m n) :
-    (Pr).WP t (ConcM.liftMem (StateT.lift (ptrObserve p)) : ConcM Tgt Unit) Q' G m n :=
-  WP.liftMem_pure (by simp [ptrObserve, hu]) rfl h
-
 /-- **A call by a running thread** on its part (an entry of the allocator, by `CAllocSpec`). -/
 theorem wp_call {f : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn} (hx : CTriple Pa f Qa)
     (hl : (S b).live x) (hi : (Pr).inv (upd G t (r, x)) m) (hc : m.current = t) (hpa : Pa r)

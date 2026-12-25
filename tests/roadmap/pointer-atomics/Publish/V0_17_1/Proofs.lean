@@ -120,11 +120,11 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (P ctx vtp fns I φ b).init tgt g
     obtain rfl : u = 1 := kid_id hi hu (by rw [hgu]; exact hgo)
     obtain ⟨r, x⟩ := g
     cases hgo
-    show (P c v fns I φ b).WP 1 (discard (producer ⟨c, v⟩ ⟨some b, 0⟩)) _ _ _ _
-    refine WP.map (WP.mono ?_ (producer_wp hfit h (G := G) hs (by
-      rw [← hgu, upd_same]; exact inv_stop hi 1) rfl))
-    rintro _ G' m' _ ⟨x, r', hx, hr, hi'⟩
-    exact kid_end hx hi' hr
+    have hw := producer_wp hfit h (G := G) (m := { m with current := 1 }) (d := d) hs
+      (by rw [← hgu, upd_same]; exact inv_stop hi 1) rfl
+    rw [show dispatch (.producer (⟨c, v⟩, ⟨some b, 0⟩)) = discard (producer ⟨c, v⟩ ⟨some b, 0⟩) from rfl,
+      discard_concM]
+    exact WP.map (WP.mono (fun _ _ _ _ ⟨_, _, hx, hr, hi'⟩ => kid_end hx hi' hr) hw)
 
 omit h hfit in
 /-- **The program's start**: any memory with one thread, `main`, which owns the allocator (its state,
@@ -145,19 +145,20 @@ def QM (I : FAllocInv) (φ : Frac) (vtp : Ptr) (fns : VTableFns) (v : BitVec 32)
   (v = 0 ∨ v = 42) ∧ joinedAll 0 m ∧ ∃ r, FOwned (upd (fun _ => rnil) 0 r) rnil m ∧
     (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) r
 
-omit h hfit in
+omit h hfit [Ext] in
 /-- The slot's first value is computed without a step of the memory. -/
 theorem init_atomics {m m' : Mem} {v : atomic_Value___u32}
     (h : ((atomic_Value___u32_init none).run m).run = some (.ok (v, m'))) : m'.atomics = m.atomics := by
   cases h; rfl
 
+omit hfit in
 /-- **`publishRead`**, from any start. -/
 theorem main_wp {m₀ : Mem} {r₀ : Res} (hs : Start I φ vtp fns r₀ m₀) (d : Nat) :
     (P ctx vtp fns I φ m₀.blocks.size).WP 0 (publishRead ⟨ctx, vtp⟩) (QM I φ vtp fns) G0
       { m₀ with current := 0 } d := by
   obtain ⟨ho, hp, hth, hat⟩ := hs
   unfold publishRead
-  fsym [FTriple.allocStack', init_atomics, wp_observe, inv_start (wOf := wOf) (ctx := ctx), p_init (wOf := wOf) (ctx := ctx),
+  fsym [FTriple.allocStack', init_atomics, WP.liftMem_ptrObserve, inv_start (wOf := wOf) (ctx := ctx), p_init (wOf := wOf) (ctx := ctx),
     inv_spawn (wOf := wOf) (ctx := ctx), wp_load1, wp_read, wp_join, wp_load2, destroy_wp h, wp_end, QM]
 
 /-! ## The results -/
@@ -175,7 +176,7 @@ theorem publishRead_spec {v : BitVec 32} {m : Mem}
       (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) r := by
   obtain ⟨_, _, hv, -, hm⟩ := (P ctx vtp fns I φ m₀.blocks.size).run_sound sys
     (Proto.of_available hsys) dispatch G0 (dispatch_wp hfit h) (fun _ _ _ _ _ hq => hq.2.1)
-    (by rw [hs.one]; rfl) (main_wp hfit h hs) hr
+    (by rw [hs.one]; rfl) (main_wp h hs) hr
   exact ⟨hv, hm⟩
 
 /-- **Lifetime, for every allocator**: no run of `publishRead` gives an error, under any schedule: no
@@ -183,6 +184,6 @@ data race, no access to a freed allocation, no invalid or double free, no deadlo
 theorem publishRead_safe {err : Error} : err ≠ .stackOverflow →
     (Sched.run sys dispatch fuel o (publishRead ⟨ctx, vtp⟩) m₀).run ≠ some (.error err) :=
   (P ctx vtp fns I φ m₀.blocks.size).run_safe sys (Proto.of_available hsys) dispatch G0 rfl
-    (dispatch_wp hfit h) (fun _ _ _ _ hq => hq.2.1) (by rw [hs.one]; rfl) (main_wp hfit h hs)
+    (dispatch_wp hfit h) (fun _ _ _ _ hq => hq.2.1) (by rw [hs.one]; rfl) (main_wp h hs)
 
 end Publish.V0_17_1
