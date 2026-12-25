@@ -83,6 +83,20 @@ theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo prodOf).inv G m) {
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Lo Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
   spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
 
+/-! ## `main`'s part -/
+
+/-- `main`'s part while it keeps a resource `K` for its waits, next to the plain mode: a clock's
+state for a wait with a timeout, or its `threadlocal` instances. -/
+abbrev timed (K : FAssn) : FAssn := K ⋆ fun r => r.Plain
+
+theorem timed_plain {K : FAssn} {r : Res} (h : timed K r) : r.Plain := by
+  obtain ⟨_, _, -, rfl, -, h⟩ := h; exact h.rsum_right _
+
+/-- `main`'s part after its spawn (`inv_of_box_part`), when it started with `K`. -/
+theorem timed_start {K : FAssn} {r : Res} (h : ((fun _ => True) ⋆ (K ⋆ plain)) r) : timed K r := by
+  rw [sep_left_comm_eq] at h
+  exact sep_mono_right (fun _ h => Res.plain_of_sep h) h
+
 /-! ## `main`'s start -/
 
 /-- **The `Box`'s bytes after `main`'s stores**, in the pieces of `inv_start` (a layout whose
@@ -174,6 +188,14 @@ theorem inv_of_box
     ∃ rM, rM.Plain ∧ (proto Lo prodOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
   obtain ⟨rM, hQ, hi⟩ := inv_of_box_part hG ho hs hc hW hC hV' hV hR hIo hA hth hat hq hF
   exact ⟨rM, Res.plain_of_sep hQ, hi⟩
+
+/-- `inv_of_box_part` for a `main` that starts with `K` and the plain mode. -/
+theorem inv_of_box_timed {K : FAssn}
+    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆
+      (K ⋆ plain)) r) :
+    ∃ rM, timed K rM ∧ (proto Lo prodOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
+  obtain ⟨rM, hQ, hi⟩ := inv_of_box_part hG ho hs hc hW hC hV' hV hR hIo hA hth hat hq hF
+  exact ⟨rM, timed_start hQ, hi⟩
 
 end Start
 
@@ -289,17 +311,6 @@ theorem hasR_held {G G' : ThreadId → Gh} {rL : Res} {m m' : Mem} {rM rM' : Res
     simp only [upd0_1] at h₂
     exact sep_comm (⟨r₁, r₂, hd, he, trivial, h₂⟩ : ((fun _ => True) ⋆ _) rL)
   exact @pts_agree Bool Lo.eb.enc _ _ _ _ _ _ _ _ (key hi') (key hi)
-
-/-- `main`'s part while it can wait with a timeout: the clock's state `K` next to the plain mode. -/
-abbrev timed (K : FAssn) : FAssn := K ⋆ fun r => r.Plain
-
-theorem timed_plain {K : FAssn} {r : Res} (h : timed K r) : r.Plain := by
-  obtain ⟨_, _, -, rfl, -, h⟩ := h; exact h.rsum_right _
-
-/-- `main`'s part after its spawn (`inv_of_box_part`), when it started with the clock's state. -/
-theorem timed_start {K : FAssn} {r : Res} (h : ((fun _ => True) ⋆ (K ⋆ plain)) r) : timed K r := by
-  rw [sep_left_comm_eq] at h
-  exact sep_mono_right (fun _ h => Res.plain_of_sep h) h
 
 /-- **`main`'s condition wait with a timeout** (`CondTimedImpl`), as `wp_cwaitCancel`: `main` holds
 the mutex again and has the clock's state, with a wake-up, with `error.Canceled` or with
