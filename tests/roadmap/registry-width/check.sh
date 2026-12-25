@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # E03: registry models at the target's pointer width (README.md, docs/external-models.md §Pointer
 # width). The committed AIR of registry_width.zig for wasm32 and x86_64-linux, every Zig version, is
-# bound to the same width families (FillModel.lean); one proof text (Proofs.lean) holds over each
+# bound to the same width families (FillModel.lean); one proof text (WidthProofs.lean) holds over each
 # translation. host_import.zig, a host import without a contract, is rejected for every version.
 # Runs no Zig compiler. Run under scripts/build-guard.py. Build first: lake build air2lean
 set -euo pipefail
@@ -37,7 +37,7 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
       --namespace RegistryWidth --prefix registry_width. --model-registry "$work/$unit/registry.json"
     "${lean_cmd[@]}" -R "$work/$unit" -o "$work/$unit/RegistryWidth/Gen.olean" \
       "$work/$unit/RegistryWidth/Gen.lean"
-    python3 -B scripts/theorem_universe.py gate "$here/Proofs.lean" --root "$here" \
+    python3 -B scripts/theorem_universe.py gate "$here/WidthProofs.lean" --root "$here" \
       --lean-path "$work/$unit" --output-dir "$work/universe/$unit" \
       --replay-cache "$work/replay.json" ||
       { cat "$work/universe/$unit/compile.log" >&2; exit 1; }
