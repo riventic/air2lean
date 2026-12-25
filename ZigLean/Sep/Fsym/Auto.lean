@@ -464,9 +464,25 @@ structure Bk where
   dl : Option (Expr × Expr) := none
   deriving Inhabited
 
+/-- A field of a literal `DLine`, reduced: a goal that a rule of `D` leaves has its deadline so. -/
+partial def dlineField (e : Expr) : Expr :=
+  let field? (l : Expr) (i : Nat) :=
+    if l.isAppOfArity ``DLine.mk 2 then some (dlineField (l.getArg! i)) else none
+  let r? := match e.consumeMData with
+    | .proj ``DLine i l => field? l.consumeMData i
+    | e =>
+      if e.isAppOfArity ``DLine.Tgt 1 then field? e.appArg!.consumeMData 0
+      else if e.isAppOfArity ``DLine.stops 1 then field? e.appArg!.consumeMData 1
+      else none
+  r?.getD e
+
 /-- The backend of a call with the deadline `d`. -/
 def Bk.deadline (tgt d : Expr) : Bk :=
+  let (tgt, d) := (dlineField tgt, dlineField d)
   { conc := true, L := mkApp2 (mkConst ``DLine.mk) tgt d, dl := some (tgt, d) }
+
+/-- The target type of a call's backend. -/
+def Bk.tgt (B : Bk) : Expr := (B.dl.map (·.1)).getD B.L
 
 /-- Partial correctness: partial (`FTriple`, `FTTriple`) rules apply too. -/
 def Bk.part (B : Bk) : Bool :=
@@ -9936,7 +9952,7 @@ partial def indirectWalk (g : MVarId) (L : Bk) (α P c Q x : Expr) (user : Array
       | none => (·.appArg!) <$> inferType e
     rewriteCmd g L α P Q c x { expr := x', proof? := some e }
   if arms.isAppOfArity ``List.nil 1 then
-    let e ← mkAppOptM ``C.callIndirect_nil #[L.L, β, fp, d]
+    let e ← mkAppOptM ``C.callIndirect_nil #[L.tgt, β, fp, d]
     return ← walk (← byEq g e) user extra (fuel - 1)
   unless arms.isAppOfArity ``List.cons 3 do
     return ← Report.leave g [g] "indirect_targets_not_literal" "program" (some x)
@@ -9944,20 +9960,20 @@ partial def indirectWalk (g : MVarId) (L : Bk) (α P c Q x : Expr) (user : Array
   let rest := arms.getArg! 2
   let (p, y) := (hd.getArg! 2, hd.getArg! 3)
   if let some h ← proveEq fp p then
-    let e ← mkAppOptM ``C.callIndirect_pos #[L.L, β, fp, p, y, d, rest, h]
+    let e ← mkAppOptM ``C.callIndirect_pos #[L.tgt, β, fp, p, y, d, rest, h]
     return ← walk (← byEq g e y) user extra (fuel - 1)
   let eqT ← mkEq fp p
   -- `f ≠ p` (a pointer literal of another function, or by the facts)
   let hn ← mkFreshExprMVar (mkNot eqT)
   if ← arith hn.mvarId! (quick := true) <||> closeWith hn.mvarId! (← `(tactic| decide)) then
-    let e ← mkAppOptM ``C.callIndirect_neg #[L.L, β, fp, p, y, d, rest, ← instantiateMVars hn]
+    let e ← mkAppOptM ``C.callIndirect_neg #[L.tgt, β, fp, p, y, d, rest, ← instantiateMVars hn]
     return ← walk (← byEq g e) user extra (fuel - 1)
   let (sp, sn) ← g.byCases eqT `hf
   let gp ← sp.mvarId.withContext do
-    let e ← mkAppOptM ``C.callIndirect_pos #[L.L, β, fp, p, y, d, rest, Expr.fvar sp.fvarId]
+    let e ← mkAppOptM ``C.callIndirect_pos #[L.tgt, β, fp, p, y, d, rest, Expr.fvar sp.fvarId]
     byEq sp.mvarId e y
   let gn ← sn.mvarId.withContext do
-    let e ← mkAppOptM ``C.callIndirect_neg #[L.L, β, fp, p, y, d, rest, Expr.fvar sn.fvarId]
+    let e ← mkAppOptM ``C.callIndirect_neg #[L.tgt, β, fp, p, y, d, rest, Expr.fvar sn.fvarId]
     byEq sn.mvarId e
   let [gp, gn] ← joinPosts Q [gp, gn] | throwError "fsym: join"
   let gp ← destruct gp sp.fvarId

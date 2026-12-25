@@ -29,7 +29,8 @@ theorem retry_of {P : FAssn} {Q : Option Ptr → FAssn} {n ra : BitVec 64} {k : 
     (ht : CTriple P (vt.alloc ctx n k ra) fun r => if r.isNone then P else Q r) : CTriple P (retry ctx n k ra) Q :=
   CTriple.bind (CTriple.loop (fun _ => P) (fun r => Q r.1) (fun s => by
     rw [StateT.run_lift]
-    exact CTriple.bind ht fun r => CTriple.ret (r, s)) ()) fun r => CTriple.ret (Q := Q) r.1
+    exact CTriple.bind ht fun r => CTriple.ret (Q := fun x : Option Ptr × Unit => if x.1.isNone then P else Q x.1)
+      (r, s)) ()) fun r => CTriple.ret (Q := Q) r.1
 
 include h
 
@@ -64,9 +65,10 @@ theorem retry_not_total [Ext] : ∃ (c ctx : Ptr) (A γ γ' : Nat), ∀ (d : Nat
     ¬ CTriple ((specInv (fba c (buf A) γ 0) ctx 8 γ').own ⋆ (specInv (fba c (buf A) γ 0) ctx 8 γ').fee Frac.one)
       ((retry ctx 9 0 ra).deadline d) Q := by
   obtain ⟨c, ctx, A, γ, m, hs, h⟩ := setup_admits
-  obtain ⟨γ', h⟩ := (h.eupd hs (EUpd.trans (EUpd.frame (R := plain) tallyInv_start)
-    (EUpd.of_imp fun _ x => sep_ex.mp x))).ex
-  obtain ⟨r, rF, hh, hp⟩ := h
+  have h := h.eupd hs (EUpd.frame (R := plain) (tallyInv_start (hdr := mem (fba c (buf A) γ 0) ctx 8)
+    (limit := (8 : BitVec 64).toNat) (CI := fba c (buf A) γ 0) (φ := Frac.one)))
+  rw [sep_ex_eq] at h
+  obtain ⟨γ', r, rF, hh, hp⟩ := h.ex
   refine ⟨c, ctx, A, γ, γ', fun d ra Q => CTriple.no_deadline
     (retry_never _ (fba_spec c (buf A) γ 0) ctx 8 γ' 9 0 ra Frac.one (by decide) (by decide)) hh ?_ hs⟩
   rw [fee_one]
