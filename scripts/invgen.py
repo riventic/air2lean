@@ -99,7 +99,7 @@ FIRST_CONTRACTS = {
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
-        'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.ArenaSpecFixed.listed',
+        'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits']),
     **{f'tests/roadmap/alloc-arena/{spec}/WalkInv.lean': (
         f'{spec}.Tables', ['AllocArena.Core.listed', f'AllocArena.{spec}.give_back'])

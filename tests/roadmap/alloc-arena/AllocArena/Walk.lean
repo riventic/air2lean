@@ -15,7 +15,7 @@ namespace AllocArena.Core
 
 open Zig Zig.FAssn
 
-/-- The nodes of the lists that the arena walks: whole nodes over the child allocator. -/
+/-- The nodes of the lists that the arena walks (`deinit`, `reset`, the search of `alloc`): whole nodes over the child allocator. -/
 abbrev listed (CI : ChildAlloc) : Ptr → ChildNode → Option Ptr → FAssn := node.WholeAt CI
 
 /-- **A node goes back to the child** by `free` of its whole block. -/

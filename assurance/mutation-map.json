@@ -4932,7 +4932,7 @@
         {"name": "consume-emptiness-dropped", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
         {"name": "consume-pool-dropped", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
         {"name": "consume-sum-off", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
-        {"name": "consume-sum-unbounded", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
+        {"name": "consume-count-unstated", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
         {"name": "consume-order-lost", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
         {"name": "consume-cursor-stays", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
         {"name": "consume-last-given-away", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},

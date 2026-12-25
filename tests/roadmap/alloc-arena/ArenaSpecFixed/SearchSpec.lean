@@ -1,12 +1,14 @@
 import AllocArena.ArenaFixedLinux
 import AllocArena.Code
+import AllocArena.Walk
 import ZigLean.Sep.Fsym.AutoAll
 import ZigLean.Sep.Atomic.AtomicBits
 
 /-!
 # `ArenaSpecFixed`: what the search of `alloc`'s free list is about
 
-The inputs of `air2lean-invgen` for the search (`scripts/invgen.py`, `FIRST_CONTRACTS`): the nodes of the list,
+The inputs of `air2lean-invgen` for the search (`scripts/invgen.py`, `FIRST_CONTRACTS`), besides the nodes of the
+list (`Core.listed`):
 the contract of the function that the search calls at each node, and what `alloc` knows of the request there. The
 generated invariant is `ArenaSpecFixed/SearchInv.lean`.
 -/
@@ -45,9 +47,6 @@ theorem alignedIndex_of {P : FAssn} {b : BlockId} {A l k₀ m : Nat} (p : Ptr) (
         (A + p.off.toNat + r.toNat) % 2 ^ a.bits.toNat = 0⟫ ⋆ P) := by
   have h := alignedIndex_spec p i a.bits.toNat (by omega) hb h0 ha hl hr hm
   rwa [show BitVec.ofNat 6 a.bits.toNat = a.bits by simp] at h
-
-/-- The nodes of the list that the search walks: whole nodes over the child allocator. -/
-abbrev listed (CI : ChildAlloc) : Ptr → ChildNode → Option Ptr → FAssn := node.WholeAt CI
 
 /-- The request `p1` at the alignment `p2` lies within the address space, with the padding. -/
 def Fits (p1 : BitVec 64) (p2 : mem_Alignment) : Prop := p1.toNat + 2 ^ p2.bits.toNat < 2 ^ 64

@@ -45,9 +45,9 @@
   ]
  },
  {
-  "name": "consume-sum-unbounded",
+  "name": "consume-count-unstated",
   "def": "drainSum.loop10.inv",
-  "old": "s0.sum.toNat + (xs.map BitVec.toNat).sum < 2 ^ 64",
+  "old": "s.k.toNat + zs.length = s0.k.toNat + xs.length",
   "new": "True",
   "in": [
    "drainSum_total"
