@@ -1,4 +1,5 @@
 import Air2Lean.AsmIsaA64
+import ZigLean.Isa.A64
 
 /-!
 # The aarch64 instruction model against the CPU (A02 phase 4, `check-a64.sh`)
