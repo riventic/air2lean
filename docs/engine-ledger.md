@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 287 rows, 50 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 288 rows, 50 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -316,6 +316,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [item-read-ranks-after-free-atom](#row-item-read-ranks-after-free-atom) | An item of a literal vector under an unknown bound is matched after an atom that fits every item |
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
+| [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
 
 ## Shared mechanisms
 
@@ -3337,3 +3338,12 @@ Status: **closed**. Requester: P09 (the sweep, claude/p09-retain).
 Historical note: DONE (claude/fsym-match-split). The step was `probe`: its cache returned a proof whose locals were in scope, though a restore had dropped an unknown that it names. `cachedFits` also asks that its unknowns are declared (`unknownsDeclared`), for the caches `probe`, `disch` and `hyp`; `arith` and `atomFacts` keep only proofs without unknowns. With it the reproducer has no panic message (six before) and rejects one cached proof, `probe`'s; the mutant is still rejected. Regression: the last section of tests/roadmap/sep-auto/SepAuto/MatchSplit.lean.
 
 Request: **`omegaFactsOn` (Auto.lean) runs `mkAppM` on a split term that names an unknown which the current metavariable context does not declare**: `PANIC at Lean.MetavarContext.getDecl … unknown metavariable`, reached by `tryUpd` → `closePre` → `closeEntail'` → `arithGoals` → `omegaFactsOn` → `mkAppM`. Seen only in a walk that fails: the panic returns a default, the walk goes on and reports its open goals, and the kernel checks every proof, so it is no soundness defect; but the message hides the real one, and a proof that needs the fact would be lost. Reproducer: the mutant `arena-retain-node-dropped` of tests/roadmap/alloc-arena/mutant.sh with `--messages FILE` (six such messages in `ArenaSpec.Loop66`; the same six without the change of #item-read-ranks-after-free-atom). Not known: which step keeps the unknown (`proveClosed`, the proof cache, tests for it with `mctx.decls.contains`).
+
+<a id="row-joined-return-test"></a>
+### #joined-return-test A joined path's fact on a returned error union's tag is not read
+
+Status: **closed**. Requester: batch 31 (claude/fsym-join-state with the loops of tests/roadmap/loop-tactics/offer).
+
+Historical note: DONE (coord/batch-1225i). `boolTest?` reads a test with its literal on the left and turns it around; `onlyCase` takes the one constructor that passes a test `(match r with …) = b`, with all facts about `r`; a fact whose `match` names a substituted local inside a constructor, or that tests a substituted Boolean, is split again. A return tries its facts and views before it splits on a `match`'s local (`deferMatch`). Regressions: `tag_of_path`, `tag_of_path_error` and `no_tag` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean.
+
+Request: After a join of paths the result of a call that returns an error union is a variable. The branch on `!match r with | .error _ => true | .ok _ => false` splits on that variable, and its path leaves the facts `true = !match w with …` and `match Exit.ret w with | .ret (.error e) => … | .br4 => … | _ => False`, with `w` not split: `spendAll_spec` and `spendAllVec_spec` of tests/roadmap/loop-tactics/offer/Proof.lean stop at `SpentAll l l' bytes true`. Without the join the branch splits on `w` itself.
