@@ -172,7 +172,8 @@ def joined(units: list[dict]) -> list[dict]:
                     'steps': (names := [u['steps'][0] for u in group]),
                     'name': '%s: %s' % (group[0]['job'], ' + '.join(names)),
                     'error': next((u['error'] for u in group if u['error']), None),
-                    **{key: any(u.get(key) for u in group) for key in ('generated', 'package', 'alone', 'uncached', 'own_tree')},
+                    **{key: any(u.get(key) for u in group)
+                       for key in ('generated', 'package', 'alone', 'uncached', 'own_tree')},
                     'tools': sorted({t for u in group for t in u.get('tools', ())}),
                     'run': 'failed=()\nstep() { echo "== $1"; "${@:2}" || failed+=("$1"); }\n' + steps +
                            '[ "${#failed[@]}" = 0 ] || { printf \'failed: %s\\n\' "${failed[@]}" >&2; exit 1; }\n'})

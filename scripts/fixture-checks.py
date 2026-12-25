@@ -68,11 +68,13 @@ of the root or the fixture package, and a run in which one changed fails. Nothin
 What CI's job gives a step, the runner gives its unit before the units start (docs/ci.md#full-build,
 `discover`). A step with a check of its own (no fixture's `check.sh`) of a job that installs the
 whole-tree generated files gets them made (`materialize`), and of a job that needs job `lake` gets
-the whole root package built. A step declares the rest in its `env:`: AIR2LEAN_UNIT_ALONE: "1"
-(it runs alone: `--alone`, in a build-guard --exclusive admission; `--together` is the
-others), AIR2LEAN_CAS_DIR: "" (without the shared Lake cache and the run's shared digest and replays) and AIR2LEAN_TOOLS (programs on
-PATH). AIR2LEAN_UNIT_OWN_TREE: "1" (it changes sources in place): it runs in a copy of the
-checkout of its own (scripts/check-tree.py --own-repository), removed with the run. A unit whose need cannot be met is refused at the start with one line naming it.
+the whole root package built. A step declares the rest in its `env:`:
+AIR2LEAN_UNIT_ALONE: "1" (it runs alone: `--alone`, in a build-guard --exclusive admission;
+`--together` is the others), AIR2LEAN_CAS_DIR: "" (without the shared Lake cache and the run's
+shared digest and replays), AIR2LEAN_TOOLS (programs on PATH) and AIR2LEAN_UNIT_OWN_TREE: "1"
+(it changes sources in place: it runs in its own copy of the checkout, scripts/check-tree.py
+--own-repository, removed with the run). A unit whose need cannot be met is refused at the start
+with one line naming it.
 
 `--prepare` resolves the toolchains of the units that will run (a patched-compiler miss builds it
 under its own scripts/build-guard.py); scripts/full-build.sh calls it before its guarded run.
