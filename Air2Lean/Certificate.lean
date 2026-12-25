@@ -102,6 +102,9 @@ def shiftOp : ShiftOp → String
 def countOp : BitCountOp → String | .clz => ".clz" | .ctz => ".ctz" | .popcount => ".popcount"
 def mulAddRoute : MulAddRoute → String
   | .direct rt => s!"(.direct {bool rt})" | .viaF64 rt => s!"(.viaF64 {bool rt})" | .viaF64MulAdd => ".viaF64MulAdd"
+def reduceOp : ReduceOp → String
+  | .and => ".and" | .or => ".or" | .xor => ".xor" | .min => ".min" | .max => ".max" | .add => ".add"
+  | .mul => ".mul"
 def permuteOp : BitPermuteOp → String | .byteSwap => ".byteSwap" | .bitReverse => ".bitReverse"
 def roundOp : FloatRoundOp → String
   | .floor => ".floor" | .ceil => ".ceil" | .trunc => ".trunc" | .round => ".round"
@@ -129,6 +132,13 @@ partial def printOp : Op → Option String
   | .permuteBits o a => some s!"(.permuteBits {permuteOp o} {printVal a})"
   | .abs a => some s!"(.abs {printVal a})"
   | .neg a => some s!"(.neg {printVal a})"
+  | .splat a => some s!"(.splat {printVal a})"
+  | .select p a b => some s!"(.select {printVal p} {printVal a} {printVal b})"
+  | .reduce op a => some s!"(.reduce {reduceOp op} {printVal a})"
+  | .shuffle a b mask =>
+    let lane : ShuffleLane → String
+      | .a k => s!".a {k}" | .b k => s!".b {k}" | .undef => ".undef" | .value v => s!".value {printVal v}"
+    some s!"(.shuffle {printVal a} {opt printVal b} {arr lane mask})"
   | .sqrt a => some s!"(.sqrt {printVal a})"
   | .floatRound op a => some s!"(.floatRound {roundOp op} {printVal a})"
   | .divFloat a b => some s!"(.divFloat {printVal a} {printVal b})"
@@ -273,6 +283,9 @@ structure Scalar where
   ignoresValue : Bool := false
   /-- The decoding of a `Sem.Value` term (`Value.toBV`, …). -/
   decT : String → String := fun _ => "()"
+  /-- `enc` and `decT` as function terms, of a type that a vector's lane can have. -/
+  encF : String := ""
+  decF : String := ""
 
 /-- The binder of a lambda over a value of this type. -/
 def Scalar.binder (sc : Scalar) : String := if sc.ignoresValue then "_" else "v"
@@ -303,7 +316,7 @@ def floatFmt : Zig.FloatFmt → String
 partial def typeDepth (f : Func) (t : TyId) : Nat :=
   match f.types[t]? with
   | some (.struct _ _ fields) => 1 + fields.foldl (fun n (_, c) => max n (typeDepth f c)) 0
-  | some (.optional c) | some (.errorUnion _ c) => 1 + typeDepth f c
+  | some (.optional c) | some (.errorUnion _ c) | some (.vector _ c) => 1 + typeDepth f c
   | _ => 1
 
 mutual
@@ -337,7 +350,8 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       lean := s!"BitVec {w}", enc := fun v => s!"(Value.int {bool s} {w} {v})",
       dec := fun i => s!"((args.getD {i} .void).toBV {w})",
       decVar := fun i => s!"(v{i}.toBV {w})",
-      decT := fun t => s!"(Value.toBV {w} {t})" }
+      decT := fun t => s!"(Value.toBV {w} {t})",
+      encF := s!"(Value.int {bool s} {w})", decF := s!"(Value.toBV {w})" }
   | some (.float n) => (Sem.floatFmt? n).map fun fmt => valOk "valOk_float (hf := rfl)" {
       lean := floatFmtName n, enc := fun v => s!"(Value.float {floatFmt fmt} {v})",
       dec := fun i => s!"((args.getD {i} .void).toFloat {floatFmt fmt})",
@@ -347,7 +361,7 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       lean := "Bool", enc := fun v => s!"(Value.bool {v})",
       dec := fun i => s!"((args.getD {i} .void).toBool)",
       decVar := fun i => s!"v{i}.toBool",
-      decT := fun t => s!"(Value.toBool {t})" }
+      decT := fun t => s!"(Value.toBool {t})", encF := "Value.bool", decF := "Value.toBool" }
   | some (.ptr ..) =>
     if f.ptrTy t then some <| valOk "valOk_ptr (hs := by decide)" {
       lean := "Zig.Ptr", enc := fun v => s!"(Value.ptr {v})",
@@ -362,6 +376,16 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       decVar := fun i => s!"v{i}.toSlice",
       decT := fun t => s!"(Value.toSlice {t})" }
     else none
+  -- A vector is the aggregate of its lanes (`Air2Lean/SemVec.lean`).
+  | some (.vector n c) => do
+    unless Sem.vecLane f c do none
+    let sc ← scalar? f c
+    let dec (v : String) := s!"(Value.toVec {n} {sc.decF} {v})"
+    some {
+      lean := s!"Zig.Vec ({sc.lean}) {n}", enc := fun v => s!"(Value.ofVec {sc.encF} {v})", decT := dec,
+      dec := fun i => dec s!"(args.getD {i} .void)", decVar := fun i => dec s!"v{i}",
+      ok := fun air v => s!"valOkIn {air} 3 {t} {v} = true",
+      inv := fun air h => s!"({air}_typed{t} {3 - typeDepth f t}).inv _ {h}" }
   -- An enum is its tag in the semantics, a type of its own in the generated code (`enumDecls`).
   | some (.enum n tag _ _) => do
     let .int s w ← f.types[tag]? | none
@@ -577,9 +601,15 @@ def constTuple? (f : Func) (v : Val) : Option String := do
   let parts ← (← w.items?).mapM part
   return s!"Value.ofList [{", ".intercalate parts}]"
 
+/-- The vector types among `f`'s values. -/
+def vecTys (f : Func) : Array TyId :=
+  (f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty)).foldl (init := #[]) fun out t =>
+    if (Sem.vecTy? f t).isSome && !out.contains t then out.push t else out
+
 /-- Why one instruction is outside the certificate fragment (nested bodies are checked by
-`localReason`, which visits every instruction). -/
-def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array InstId) (i : Inst) :
+`localReason`, which visits every instruction). A lane-wise operation on vectors is in it if its scalar
+arm on the lanes' types is. -/
+partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array InstId) (i : Inst) :
     Except String Unit := do
   let vals (vs : List Val) : Except String Unit :=
     unless vs.all (simpleVal f) do throw s!"inst {i.id}: an operand outside the fragment"
@@ -597,6 +627,15 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     | .agg t _ | .float t _ => ok t
     | _ => false
   let isFloat (t : TyId) : Bool := (Sem.floatTy? f t).isSome
+  -- A vector operand: an instruction of a vector type of `n` lanes (any number for `none`).
+  let vecOf (n : Option Nat) (v : Val) : Except String TyId := match v with
+    | .inst x => match (tyOfInst x).bind (Sem.vecTy? f) with
+      | some (m, c) => if n.all (· == m) then pure c else throw s!"inst {i.id}: vectors of different lengths"
+      | none => throw s!"inst {i.id}: a vector operand outside the fragment"
+    | _ => throw s!"inst {i.id}: a vector operand outside the fragment"
+  if let some (vs, op) := Sem.laneOf? i.op then if let some (n, c) := Sem.vecTy? f i.ty then
+    let cs ← vs.mapM (vecOf (some n))
+    return ← instReason f (cs[·]?) #[] ⟨i.id, c, op⟩
   let numRes : Except String Unit := unless isFloat i.ty do intRes
   let floatRes : Except String Unit :=
     unless isFloat i.ty do throw s!"inst {i.id}: a float operation on a type outside the fragment"
@@ -630,6 +669,23 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
   | .arg _ | .line _ | .dbg .. | .unreach | .trap | .block _ => pure ()
   | .arith _ _ a b | .div _ a b | .minMax _ a b => do numRes; vals [a, b]
   | .bit _ a b => do intRes; vals [a, b]
+  -- The vector operations that are not lane-wise.
+  | .splat a => do
+    vals [a]
+    unless (Sem.vecTy? f i.ty).isSome do throw s!"inst {i.id}: a splat to a type outside the fragment"
+  | .select p a b => do
+    let some (n, _) := Sem.vecTy? f i.ty | throw s!"inst {i.id}: a selection outside the fragment"
+    for v in [p, a, b] do let _ ← vecOf (some n) v
+  | .reduce op a => do
+    let c ← vecOf none a
+    unless isIntTy f c || op matches .and | .or | .xor do
+      throw s!"inst {i.id}: a reduction outside the fragment"
+  | .shuffle a b mask => do
+    unless (Sem.vecTy? f i.ty).isSome do throw s!"inst {i.id}: a shuffle outside the fragment"
+    let _ ← vecOf none a
+    if let some b := b then let _ ← vecOf none b
+    unless mask.all (· matches .a _ | .b _) do
+      throw s!"inst {i.id}: a shuffle with an undefined or a constant lane"
   | .divFloat a b => do floatRes; vals [a, b]
   | .mulAdd a b c => do floatRes; vals [a, b, c]
   | .neg a | .sqrt a | .floatRound _ a => do floatRes; vals [a]
@@ -852,8 +908,8 @@ def floatFmts (f : Func) : Array Zig.FloatFmt :=
     | none => out
 
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
-structs, and what its floats' operations read from its dialect. -/
-def folded (f : Func) : Bool := !(structTys f).isEmpty || !(floatFmts f).isEmpty
+structs and vectors, and what its floats' operations read from its dialect. -/
+def folded (f : Func) : Bool := !(structTys f).isEmpty || !(floatFmts f).isEmpty || !(vecTys f).isEmpty
 
 /-- The types of the fields of the struct type `t`, below optionals and error unions. -/
 partial def fieldTys (f : Func) (t : TyId) : Array TyId :=
@@ -957,6 +1013,7 @@ partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : T
   | some (.int s w) => s!"(Typed.int {at_} (s := {bool s}) (w := {w}) rfl)"
   | some .bool => s!"(Typed.bool {at_} rfl)"
   | some (.float _) => s!"(Typed.float {at_} rfl rfl)"
+  | some (.vector _ c) => s!"(Typed.vec {at_.replace "(n := " "(m := "} rfl rfl {sub c})"
   | some .void => s!"(Typed.void {at_} rfl)"
   | some (.ptr size _ _) =>
     if size == "slice" then s!"(Typed.slice {at_} rfl)" else s!"(Typed.ptr {at_} rfl (by decide))"
@@ -1119,7 +1176,7 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   for p in f.params do
     if let some r := structReason f p then throw s!"a parameter of {r}"
     unless (scalar? f p).isSome do
-      throw "a parameter that is not an integer, float, bool, enum, error, plain pointer, slice or struct of these"
+      throw "a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these"
     unless typeDepth f p ≤ 3 do throw "a parameter of a struct nested deeper than `Sem.argsOk` checks"
   if !mem then
     if f.params.any f.nullSlice then throw "a slice parameter of a nullable pointer"
@@ -1145,7 +1202,7 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
           | _ => "a function with a slice parameter that reads memory other than through its items (`Sem.roBody`)"
   if let some r := structReason f f.ret then throw s!"a result of {r}"
   unless (retScalar? f f.ret).isSome do
-    throw "a return type that is not an integer, float, bool, enum, error, plain pointer, slice, void or struct of these, or an optional or error union of one"
+    throw "a return type that is not an integer, float, bool, vector, enum, error, plain pointer, slice, void or struct of these, or an optional or error union of one"
   let insts := allInsts f.body
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let tyOfInst (x : InstId) := tys[x]?
@@ -1752,12 +1809,65 @@ def floatFacts (f : Func) (air : String) : Array String := Id.run do
     out := out.push s!"theorem {air}_{name} : {lhs} = {rhs} := by decide +kernel"
   return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
 
+/-- The laws of the vectors of `f` (`Air2Lean/SemVec.lean`): its parameters' types, and per lane-wise
+operation `<id>` on vectors its scalar arm `<air>_k<id>`, the operation as a `laneStep` of it, and the step
+as the generated operation of that arm. `simp` opens `<air>_k<id>` only at the lanes that the last fact
+gives it. -/
+def vecFacts (f : Func) (air : String) : Array String := Id.run do
+  if (vecTys f).isEmpty then return #[]
+  let mut out := #[]
+  let mut pre := []
+  let mut post := []
+  let tys := (allInsts f.body).foldl (fun m i => m.insert i.id i.ty) ({} : Std.HashMap InstId TyId)
+  let lane (t : TyId) : Scalar := ((scalar? f t).getD { lean := "", enc := id, dec := fun _ => "", decVar := fun _ => "" })
+  for t in vecTys f do
+    unless f.params.contains t do continue
+    let some (n, c) := Sem.vecTy? f t | continue
+    let d := typeDepth f t
+    let law := typedTerm { ns := "", structNames := #[] } f air (d - 1) c
+    let (enc, dec) := (s!"(Value.ofVec {(lane c).encF})", s!"(Value.toVec {n} {(lane c).decF})")
+    out := out ++ #[
+      s!"theorem {air}_typed{t} (n : Nat) :",
+      s!"    Typed {air} (n + {d}) {t} ({enc} : Zig.Vec ({(lane c).lean}) {n} → Value) {dec} :=",
+      s!"  (Typed.vec (f := {air}) (m := n + {d - 1}) (t := {t}) rfl rfl {law} : _)",
+      s!"theorem {air}_ok{t} (w : Value) (h : {enc} ({dec} w) = w) : valOkIn {air} 3 {t} w = true :=",
+      s!"  ({air}_typed{t} {3 - d}).ok_of h"]
+    pre := pre ++ [s!"{air}_ok{t}"]
+  for i in allInsts f.body do
+    let some (vs, op) := Sem.laneOf? i.op | continue
+    let some (n, c) := Sem.vecTy? f i.ty | continue
+    let some opT := printOp op | continue
+    let some opV := printOp i.op | continue
+    let cs := vs.map fun | .inst x => ((tys[x]?).bind (Sem.vecTy? f)).elim 0 (·.2) | _ => 0
+    let names := ["a", "b", "d"].take vs.length
+    let k := s!"{air}_k{i.id}"
+    let envOf := s!"(laneEnv [{", ".intercalate ((cs.zip names).map fun (c, v) => s!"({c}, [{(lane c).encF} {v}])")}] 0)"
+    let vecs := " ".intercalate (names.map (s!"v{·}"))
+    let (map, law) := match vs.length with
+      | 1 => ("va.mapM", "laneStep_map")
+      | 2 => ("Zig.Vec.map2M", "laneStep_map2")
+      | _ => ("Zig.Vec.map3M", "laneStep_map3")
+    let lam := s!"(fun {" ".intercalate names} => {(lane c).decF} <$> {k} {envOf})"
+    out := out ++ #[
+      s!"def {k} (env : Env) : Zig.Result Value := evalPure {air} env ⟨{i.id}, {c}, {opT}⟩",
+      s!"theorem {air}_v{i.id} (env : Env) : evalLanes {air} env ⟨{i.id}, {i.ty}, {opV}⟩ =",
+      s!"    laneStep {n} [{", ".intercalate (vs.map fun v => s!"laneOperand {air} env {n} {printVal v}")}] {k} := evalLanes_step rfl rfl",
+      s!"theorem {air}_w{i.id} {" ".intercalate ((cs.zip names).map fun (c, v) => s!"(v{v} : Zig.Vec ({(lane c).lean}) {n})")} :",
+      s!"    laneStep {n} [{", ".intercalate ((cs.zip names).map fun (c, v) => s!"pure ({c}, v{v}.lanes.toList.map {(lane c).encF})")}] {k} =",
+      s!"      Value.ofVec {(lane c).encF} <$> {map} {lam}{if vs.length == 1 then "" else " " ++ vecs} :=",
+      s!"  {law} {(lane c).decF} fun {" ".intercalate names} => by simp only [{k}, air_sem]"]
+    pre := pre ++ [s!"{air}_v{i.id}"]
+    post := post ++ [s!"{air}_w{i.id}", k]
+  unless pre.isEmpty do out := out.push s!"attribute [local air_sem ↓] {" ".intercalate pre}"
+  unless post.isEmpty do out := out.push s!"attribute [local air_sem] {" ".intercalate post}"
+  return out.push ""
+
 /-- What every proof about the AIR `air` of a `folded` function `f` rewrites by: its fields, and the facts
-of its structs and floats. Nothing for another function. -/
+of its structs, floats and vectors. Nothing for another function. -/
 def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
   unless folded f do return #[]
   return (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas air)}", ""] ++
-    structFacts c f air ++ floatFacts f air
+    structFacts c f air ++ floatFacts f air ++ vecFacts f air
 
 /-- The facts of `f`'s types that a step of a concurrent function rewrites with: the kind of each atomic
 op's pointee (`Sem.atomicFor?`), the parts of each aggregate (`Sem.initCount?`, `Sem.sentinelValue?`) and the value of each constant one (`constTuple?`). -/
@@ -3610,7 +3720,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
-      (if frag.any (!(floatFmts ·).isEmpty) then "\nimport Air2Lean.SemFloat" else ""),
+      (if frag.any (!(floatFmts ·).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
+      (if frag.any (!(vecTys ·).isEmpty) then "\nimport Air2Lean.SemVec" else ""),
     s!"import {genModule}", "",
     -- One simp set serves every function: an argument a function does not need is expected.
     "set_option linter.unusedSimpArgs false", ""] ++
