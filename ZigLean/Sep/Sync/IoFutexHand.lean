@@ -119,6 +119,7 @@ theorem wp_handWaitLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {io : Io} {e : 
   have hph : L.pl G₁ t = .wait := by show L.ph (G₁ t) = _; rw [hg₁, hgw]
   have hok₁ : ok (G₁ t) := by rw [hg₁]; exact hokw
   have hng : L.ph (G₁ t) ≠ .gone := by rw [hg₁, hgw]; decide
+  have := hiL.w.hasWord (u := t) (by rw [hph]; rfl)
   have hwo := hiL.w.wait_ok (e := BitVec.ofNat 32 L.c) (sh := false) hc1 (hiL.ht hng).1 hng
   refine ⟨fun _ => hP.live hiL hU (by rw [hg₁]; exact hgw), fun hq => ⟨fun _ => hwo,
     fun _ he => Zig.Conc.Proto.noErr_of_ok hwo he, fun b m' hw => ?_⟩⟩

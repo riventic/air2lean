@@ -279,6 +279,8 @@ structure FRw (γ X Y : Type) (M L : FLock γ) (C : FCond γ) (S : FSem γ Y L C
   ptr_st : st.ptr = p
   ptr_s : S.p = p.add 8
   ptr_m : M.ptr = p.add 32
+  /-- The outer mutex is a lock with a word. -/
+  hasWord : M.HasWord := by infer_instance
   /-- The outer mutex and the semaphore's mutex are one pair over the ghost value. -/
   pair : M.Pair L
   /-- The outer mutex protects nothing. -/
@@ -1113,7 +1115,7 @@ reader stays one, no thread ends), and a new access is at the lock's word, of wh
 byte (`hoff`), in a block that exists (`hbl`). -/
 theorem Owns.lockStep {K : LockWord} {G G' : ThreadId → γ} {m m' : Mem} {r : Res} {t : ThreadId}
     (ho : W.Owns G m r) (hs : K.Step t m m') (hoff : K.Off r.owned)
-    (hbl : K.b < m.blocks.size) (hhist : W.st.hist m' = W.st.hist m)
+    (hbl : [K.HasWord] → K.b < m.blocks.size) (hhist : W.st.hist m' = W.st.hist m)
     (hph : ∀ u, W.ph (G' u) = W.ph (G u)) (hM : ∀ u, M.ph (G' u) ≠ .gone → M.ph (G u) ≠ .gone) :
     W.Owns G' m' r := by
   intro e he hT
@@ -1130,7 +1132,8 @@ theorem Owns.lockStep {K : LockWord} {G G' : ThreadId → γ} {m m' : Mem} {r : 
     · exact hs.fpOff hoff.shared he hm htc
     · rcases hs.fp e he with h' | ⟨hb, -⟩
       · exact hm h'
-      · rw [hs.bsize, hb] at h; exact absurd hbl (Nat.not_lt.mpr h)
+      · have := hs.hasWord he hm
+        rw [hs.bsize, hb] at h; exact absurd hbl (Nat.not_lt.mpr h)
 
 /-- **The semaphore's count reads only the rwlock's places** (`cnt_posted`, `cnt_idle`). -/
 theorem cnt_congr {G G' : ThreadId → γ} (hph : ∀ u, W.ph (G' u) = W.ph (G u)) :
@@ -1267,7 +1270,7 @@ stay, no thread ends and the writer's hold of the outer mutex stays (`hph`, `hx`
 the rest owns no byte of `K`'s word, which exists (`hoff`, `hbl`). -/
 theorem Inv.lockStep {K : LockWord} {G G' : ThreadId → γ} {rX : Res} {m m' : Mem} {t : ThreadId}
     (hI : W.Inv G rX m) (hs : K.Step t m m') (hap : W.st.ApartL K)
-    (hoff : K.Off rX.owned) (hbl : K.b < m.blocks.size)
+    (hoff : K.Off rX.owned) (hbl : [K.HasWord] → K.b < m.blocks.size)
     (hph : ∀ u, W.ph (G' u) = W.ph (G u)) (hx : ∀ u, W.x (G' u) = W.x (G u))
     (hM : ∀ u, M.ph (G' u) ≠ .gone → M.ph (G u) ≠ .gone)
     (hwm : ∀ u, (W.ph (G u)).isW = true → (M.ph (G' u)).held = true) : W.Inv G' rX m' := by
@@ -2505,6 +2508,7 @@ theorem Fits.projW (hW : W.Fits P UM US okM okS) {G : ThreadId → γ} {m : Mem}
     {k : Int} (h0 : 0 ≤ k) (hk : k ≤ 32) :
     (ptrProject W.st.ptr (·.add k)).run m = pure (W.st.ptr.add k, m) := by
   obtain ⟨rX, hM, -⟩ := (hW.m.inv G m).mp hi
+  have := W.hasWord
   obtain ⟨blk, hblk, -, hsz, -⟩ := hM.w.blk
   have hb := congrArg Ptr.block W.ptr_m
   have ho := congrArg Ptr.off W.ptr_m

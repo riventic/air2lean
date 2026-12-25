@@ -196,7 +196,7 @@ def EV : Word 32 4 := { b := StructSite.b, o := 8 }
 
 /-- The event's word and the mutex's word have different futex keys (one block, offsets 8 and
 16, `Mem.wordKey_ne_off`). -/
-theorem evKey_ne {Lo : Layout} (m : Mem) : EV.key m ≠ (L Lo).key m :=
+theorem evKey_ne {Lo : Layout} (m : Mem) : EV.key m ≠ (L Lo).key m := (L Lo).key_eq m ▸
   Mem.wordKey_ne_off (o := 8) (o' := 16) (by decide) (by decide) (by decide) false false
 
 /-- The event: its place is `X.e`; `main` waits once its `add(1)` read a pending task (`wk`), the
@@ -917,7 +917,7 @@ theorem frame_tally {G : ThreadId → Gh} {rX hF : Res} {m : Mem} {t : ThreadId}
       (cellsAt_some ⟨rfl, h16⟩ (box_live hu ⟨rfl, h16⟩)))))
   by_cases h20 : x < 20
   · exact rsum_heap_ne_r (rsum_heap_ne_l ((L Lo).wordR_some hi.w.blk
-      ⟨rfl, by show 16 ≤ x; omega, by show x < 20; omega⟩))
+      ((L Lo).in_iff.mpr ⟨rfl, by show 16 ≤ x; omega, by show x < 20; omega⟩)))
   have hcnt : ∀ r, R (fun u => (G u).2) r → r.heap (StructSite.b, x) ≠ none := fun r hr => by
     change up (pts (sPtr.add 20) 4 _) r at hr
     obtain ⟨_, _, _, bs, ⟨-, hbs, -, -⟩, hbytes⟩ := FTotalTriple.up_pts_iff_bytesAt.mp hr

@@ -5845,47 +5845,61 @@
       },
       "block_sha256": "bbddd8d08b57e46b71bf541233c105c741316309096ebfe81fad6f8c8c41d13c"
     },
+    "tests/roadmap/event-timed/mutations.py#client-never-set": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/event-timed/check.sh"
+      },
+      "block_sha256": "7a549a81fbeeee58d56cc260bd0401a899c769c1a0001f6b8b99be03bbe9d160"
+    },
+    "tests/roadmap/event-timed/mutations.py#client-no-join": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/event-timed/check.sh"
+      },
+      "block_sha256": "7a549a81fbeeee58d56cc260bd0401a899c769c1a0001f6b8b99be03bbe9d160"
+    },
     "tests/roadmap/event-timed/mutations.py#darwin-timed-out-returns": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/event-timed/check.sh"
       },
-      "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
+      "block_sha256": "7a549a81fbeeee58d56cc260bd0401a899c769c1a0001f6b8b99be03bbe9d160"
     },
     "tests/roadmap/event-timed/mutations.py#darwin-timeout-not-passed": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/event-timed/check.sh"
       },
-      "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
+      "block_sha256": "7a549a81fbeeee58d56cc260bd0401a899c769c1a0001f6b8b99be03bbe9d160"
     },
     "tests/roadmap/event-timed/mutations.py#darwin-timer-wall-clock": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/event-timed/check.sh"
       },
-      "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
+      "block_sha256": "7a549a81fbeeee58d56cc260bd0401a899c769c1a0001f6b8b99be03bbe9d160"
     },
     "tests/roadmap/event-timed/mutations.py#event-timeout-without-recheck": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/event-timed/check.sh"
       },
-      "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
+      "block_sha256": "7a549a81fbeeee58d56cc260bd0401a899c769c1a0001f6b8b99be03bbe9d160"
     },
     "tests/roadmap/event-timed/mutations.py#futex-no-time-left-returns": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/event-timed/check.sh"
       },
-      "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
+      "block_sha256": "7a549a81fbeeee58d56cc260bd0401a899c769c1a0001f6b8b99be03bbe9d160"
     },
     "tests/roadmap/event-timed/mutations.py#timer-since-swapped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/event-timed/check.sh"
       },
-      "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
+      "block_sha256": "7a549a81fbeeee58d56cc260bd0401a899c769c1a0001f6b8b99be03bbe9d160"
     },
     "tests/roadmap/extern-abi/mutations.py#callback-alignment-dropped": {
       "killed_by": {

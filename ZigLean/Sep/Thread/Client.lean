@@ -136,8 +136,9 @@ word. -/
 theorem lstep {L : LockWord} {t : ThreadId} (h : E.Holds xs rX m) (hs : L.Step t m m')
     (hnot : ∀ l, rX.heap l ≠ Option.none → ¬ L.In l) : E.Holds xs rX m' :=
   h.keep (Lk := fun _ => False) (fun _ _ _ hk => hk.elim) hs.threads hs.clocks
-    (fun e he => (hs.fp e he).imp (fun h' => ⟨e, h', .refl e⟩) fun ⟨hb, ho, hl, _⟩ x h1 h2 h3 =>
-      hnot _ h3 ⟨hb, by omega, by omega⟩) (fun _ _ _ hh => hh) fun _ hk => hk
+    (fun e he => (Classical.em (e ∈ m.footprint)).imp (fun h' => ⟨e, h', .refl e⟩) fun hn x h1 h2 h3 =>
+      let ⟨hb, ho, hl, _⟩ := (hs.fp e he).resolve_left hn
+      hnot _ h3 ⟨hb, by omega, by omega, hs.hasWord he hn⟩) (fun _ _ _ hh => hh) fun _ hk => hk
 
 /-- A step that keeps the thread table and the record of accesses and makes no clock smaller (a
 stop, a tick). -/

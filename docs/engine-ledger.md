@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 273 rows, 48 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 275 rows, 49 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -72,6 +72,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out | lane m01-custom-alloc (M01, 2026-12-25) | `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` | Once the generator emits the family, delete `mem`, `invAt` and `inv` from `tests/roadmap/alloc-budget/AllocBudget/Impl.lean` and use the generated definitions of `AllocBudget/Inv.lean`. |
 | [atomic-word-from-fresh-bytes](#row-atomic-word-from-fresh-bytes) | An owned atomic word from the plain bytes of a new block | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/session.zig` | make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`. |
 | [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
+| [client-thread-shape](#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | C14 lane c14-timed-client (/review of PR #1455, 2026-12-25) | `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`, `Proofs/Shared/EventOnce/Code.lean`, `Proofs/Shared/EventRounds/Protocol.lean`, `Proofs/Shared/EventRounds/Steps.lean`, `Proofs/Shared/EventRounds/Code.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`, `Proofs/Threadsync/WaitGroup/Code.lean`, `Proofs/Shared/MutexCounter/Protocol.lean`, `Proofs/Shared/Handoff/Protocol.lean`, `Proofs/Shared/Handoff/Ops.lean`, `Proofs/Sync/Gate/Protocol.lean`, `Proofs/Sync/Gate/Ops.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Sync/SemCounter/Protocol.lean`, `Proofs/Sync/SemCounter/Start.lean`, `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/RwRead/Threads.lean`, `Proofs/Iogroup/Counter.lean` | State the library `Shape` with its lemmas next to `spawners_of_recs`. Move `EventOnce` (one task) and `EventRounds` (two) onto it first and delete their copies, then `WaitGroup` and `MutexCounter`, then the other sites. Close the row when no client defines a `Shape` of its threads or proves `spawners`. |
 
 ## Closed rows
 
@@ -302,6 +303,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [list-node-congruence](#row-list-node-congruence) | A list over the specification's node is not one over the generated invariant's node |
 | [ctriple-run-sealed](#row-ctriple-run-sealed) | Elaborating a `CTriple` proof evaluates the generated program |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound |
+| [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
 
 ## Shared mechanisms
 
@@ -3165,3 +3167,27 @@ Request: A function builds a linked list in its stack slots: each node is a stru
 Workaround sites: `tests/roadmap/alloc-arena/Session/Two.lean`
 
 Deletion plan: Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`.
+
+<a id="row-event-without-lock"></a>
+### #event-without-lock An event has no contract for a program without a lock (`FLock` needs a word in memory)
+
+Status: **closed**. Requester: C14 lane c14-timed-client (2026-12-25).
+
+Historical note: DONE (PR #1455). `LockWord.c` can be 0: a lock without a word (`ZigLean/Sep/Sync/LockWord.lean`). `LockWord.HasWord` (`c ≠ 0`) is the presence; the facts about the word take it, and a thread in the lock's code gives it (`WInv.hasWord`). Without a word the invariant asks for no block and nobody is in the lock's code (`WInv.noCode`, `FLock.Inv.not_busy`), so no rule of `MutexImpl` applies. `FLock.noWord` is the instance for a program whose threads share no mutex. The texts of `MutexImpl`, `CondImpl`, `EventImpl` and `EventTimedImpl` are as before. Client: `once` (`Proofs/Shared/EventOnce`, `EventTimed.Client.once_spec`, `once_safe`).
+
+Request: Done. Rejected: the word as an optional part of the invariant (a second definition next to `c`, with the same presence argument in each fact about the word); a mutex added to the client (it proves another program); a dead or missing block for the word without the change of the word's own facts (`WInv.stepIn` needs the word's cells in the frame); the event's contract over a base without a lock (it restates every rule of `Event.lean`).
+
+Deletion plan: No workaround was built. Deleted: `EventTimed/OnceGap.lean`, whose theorem `once_no_protocol` is false now.
+
+<a id="row-client-thread-shape"></a>
+### #client-thread-shape Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns)
+
+Status: **open**. Requester: C14 lane c14-timed-client (/review of PR #1455, 2026-12-25).
+
+Progress: Open. `Proofs/Shared/EventOnce` has the family for one task and `Proofs/Shared/EventRounds` for two: `Shape` with `lt`, `main`, `task`, `congr`, `updTask`, `updMain`, `tls_task` and `setTls` (`Protocol.lean`), `spawners`, `inv_setTls`, `shape_spawn` and `qkid_fin` (`Steps.lean`), `task_wp` (`Code.lean`). `Proofs/Threadsync/WaitGroup` has `Shape`, `Shape.congr`, `Shape.task`, `shape_main`, `shape_spawn`, `spawners`, `qkid_fin` and `task_wp`. `Proofs/Shared/MutexCounter/Protocol.lean` has `Shape`, `shape_upd`, `shape_tls`, `shape_setTls`, `spawners` and `inv_setTls`. The other clients in the sites have a `Shape` or `spawners` of their own. The definitions differ in the number of tasks, in the places of the client at which a task is spawned or joined, and in the `threadlocal` instances: `EventOnce`, `EventRounds` and `MutexCounter` have them in the thread's record, `WaitGroup` and `Handoff` do not.
+
+Request: A library `Shape` over `main` and a list of tasks: per task, whether it is spawned and whether it is joined, as functions of `main`'s place, and its `threadlocal` instances. With it the lemmas above, stated once: the threads with a place, a step of `main` or of a task, the spawn, the join, the start and the end of a task's instances, `spawners`, and a task's walk from its instances to its end (`task_wp`, `qkid_fin`). A client gives its places and which of them are `main`'s or a task's. It is a definition with lemmas, no new judgment. A change of the thread's record (the field `tls` of PR #1399) then changes one place.
+
+Workaround sites: `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`, `Proofs/Shared/EventOnce/Code.lean`, `Proofs/Shared/EventRounds/Protocol.lean`, `Proofs/Shared/EventRounds/Steps.lean`, `Proofs/Shared/EventRounds/Code.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`, `Proofs/Threadsync/WaitGroup/Code.lean`, `Proofs/Shared/MutexCounter/Protocol.lean`, `Proofs/Shared/Handoff/Protocol.lean`, `Proofs/Shared/Handoff/Ops.lean`, `Proofs/Sync/Gate/Protocol.lean`, `Proofs/Sync/Gate/Ops.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Sync/SemCounter/Protocol.lean`, `Proofs/Sync/SemCounter/Start.lean`, `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/RwRead/Threads.lean`, `Proofs/Iogroup/Counter.lean`
+
+Deletion plan: State the library `Shape` with its lemmas next to `spawners_of_recs`. Move `EventOnce` (one task) and `EventRounds` (two) onto it first and delete their copies, then `WaitGroup` and `MutexCounter`, then the other sites. Close the row when no client defines a `Shape` of its threads or proves `spawners`.

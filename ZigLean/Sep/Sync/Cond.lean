@@ -769,7 +769,7 @@ theorem wp_ldEp (hC : L.Fits (C.prim L) P U ok) (hg : C.ph g = .en)
           · exact absurd (hI.crit1 u t hc hcr) hu⟩)
         (fun _ => hI.ex t (by rw [hg₁, hg]; exact nofun))
         (fun _ _ h => by rw [C.ph_set] at h; cases h) (hC.keyE hU hms.addrs)
-        (hwL.blk.key_of_addrs hms.addrs)
+        (hwL.key_of_addrs hms.addrs)
       exact hI'
 
 /-- The `waiters` and `signals` of a state value with `s ≤ w < 65535` (the facts `wp_reg` gives
@@ -805,7 +805,7 @@ theorem _root_.Zig.FLock.Fits.afterReg (hC : L.Fits (C.prim L) P U ok)
     (by rw [hg]; exact ⟨rfl, _, hh⟩) hU hwL hY hms (.inl (hC.keepE hU hms)) hL ?_⟩
   exact hI.register (by rw [hg₁]; exact hg) (by rw [C.ph_set]) hh
     (by rw [hold]; exact FEvent.rmwEnt_val) (VClock.le_refl _) (hC.keepE hU hms) hop.waiters
-    hop.woken hop.threads (hC.keyE hU hms.addrs) (hwL.blk.key_of_addrs hms.addrs) hop.clock
+    hop.woken hop.threads (hC.keyE hU hms.addrs) (hwL.key_of_addrs hms.addrs) hop.clock
 
 /-- The waiter's `waiters += 1` on bits (`atomicRmwC`, `Thread.Condition`). -/
 theorem wp_reg (hC : L.Fits (C.prim L) P U ok) {i : Nat} {e : BitVec 32}
@@ -895,7 +895,7 @@ theorem _root_.Zig.FLock.Fits.afterReadS (hC : L.Fits (C.prim L) P U ok)
   have hI := hC.wInv _ _ _ hU
   have hE := hC.keepE hU hms
   have hk := hC.keyE hU hms.addrs
-  have hkL := hwL.blk.key_of_addrs hms.addrs
+  have hkL := hwL.key_of_addrs hms.addrs
   refine ⟨hI.lok (by rw [hg₁]; exact hg) hj hv hfl, ?_⟩
   by_cases hs : b.toNat / 65536 = 0
   · have hp : afterRead i jr e b = .reg i jr false e := by simp [afterRead, hs]
@@ -997,7 +997,7 @@ theorem _root_.Zig.FLock.Fits.afterConsume (hC : L.Fits (C.prim L) P U ok)
       (by rw [val_of hxv]; exact hxv) (by unfold wOf; rw [val_of hxv, val_of hv]; exact hw1)
       (by unfold sOf; rw [val_of hxv, val_of hv]; exact hs1)
       (hC.keepE hU hms) hop.waiters hop.woken hop.threads (hC.keyE hU hms.addrs)
-      (hwL.blk.key_of_addrs hms.addrs) hop.clock)
+      (hwL.key_of_addrs hms.addrs) hop.clock)
 
 /-- The waiter's weak `cmpxchg((w, s) → (w - 1, s - 1))` (acquire) at `reg i jr true e` with
 `0 < s`, on bits (`Thread.Condition`): on success it is out; on failure it read a state value
@@ -1278,7 +1278,7 @@ theorem _root_.Zig.FLock.Fits.afterReadSl (hC : L.Fits (C.prim L) P U ok)
   have hI := hC.wInv _ _ _ hU
   have hE := hC.keepE hU hms
   have hk := hC.keyE hU hms.addrs
-  have hkL := hwL.blk.key_of_addrs hms.addrs
+  have hkL := hwL.key_of_addrs hms.addrs
   have hgt : C.ph (G₁ t) = .sl sh c := by rw [hg₁]; exact hg
   have hsv := (hI.sv j hj).2
   unfold sOf wOf at hsv
@@ -1375,7 +1375,7 @@ theorem _root_.Zig.FLock.Fits.afterPost (hC : L.Fits (C.prim L) P U ok)
   have hI := hC.wInv _ _ _ hU
   have hE := hC.keepE hU hms
   have hk := hC.keyE hU hms.addrs
-  have hkL := hwL.blk.key_of_addrs hms.addrs
+  have hkL := hwL.key_of_addrs hms.addrs
   have hgt : C.ph (G₁ t) = .sl sh c := by rw [hg₁]; exact hg
   have hpre : C.S.Prefix sh m₁ := hI.snap t sh (by rw [hgt]; rfl)
   have hlp := hI.lp t (by rw [hgt]; rfl)
@@ -1491,7 +1491,7 @@ theorem wp_bump (hC : L.Fits (C.prim L) P U ok) {q nw : Nat} {sh : Array Word.En
         (by rw [hg]; exact ⟨rfl, rfl, rfl⟩) (by rw [hg]; exact True.intro) hU hwL hY hms (.inr ⟨_, _, _, hg, rfl⟩) hL
         (hI.bump (by rw [hg₁]; exact hg) (by rw [C.ph_set]) (by rw [hC.lph, hg₁])
           (fun h' => by rw [C.sx_set, ← hg₁]; exact h') rfl hv hh (hC.keepS hU hms) hop.waiters
-          hop.woken hop.threads (hC.keyE hU hms.addrs) (hwL.blk.key_of_addrs hms.addrs) hop.clock))
+          hop.woken hop.threads (hC.keyE hU hms.addrs) (hwL.key_of_addrs hms.addrs) hop.clock))
 
 /-- The signaller's wake of `c` waiters at the epoch, at `wk nw q h`, with `min nw k ≤ c` for the
 `k` threads queued at the epoch (`Inv.wake`): it is out, and its snapshot is a prefix of the
@@ -1623,7 +1623,7 @@ theorem _root_.Zig.FLock.Fits.afterReadC (hC : L.Fits (C.prim L) P U ok)
     · exact hh
   have := hC.backC hW hg₁ hgo (CPh.Next.refl _) (SigStep.refl _ _ _) hU hwL hY hms (.inl hE) hL (by
     rw [C.set_self, ← hg₁, upd_same]
-    exact (hC.wInv _ _ _ hU).stay hS hE (hC.keyE hU hms.addrs) (hwL.blk.key_of_addrs hms.addrs)
+    exact (hC.wInv _ _ _ hU).stay hS hE (hC.keyE hU hms.addrs) (hwL.key_of_addrs hms.addrs)
       (by rw [hop.waiters])
       (fun w hw _ => by rw [hop.waiters] at hw; exact hw) (fun u _ hw => by rw [hop.woken]; exact hw)
       (by rw [hop.threads]; exact Nat.le_refl _) hop.clock)
@@ -1720,7 +1720,7 @@ theorem waitEpFacts (hC : C.Fits L P U ok) {live : Prop} {i jr : Nat} {e : BitVe
       exact Word.compare_fstep hw₀ hct (fun _ _ _ => rfl)
     have hS : C.S.hist M = C.S.hist m₁ := Word.hist_congr hf.1 hbl
     have hk : C.Ep.key M = C.Ep.key m₁ := Mem.wordKey_of_blocks hbl _ _ _
-    have hI₁ : C.Inv L G₁ M := hI.stay hS hh hk (Mem.wordKey_of_blocks hbl _ _ _)
+    have hI₁ : C.Inv L G₁ M := hI.stay hS hh hk (L.key_of_blocks hbl)
       (by rw [hop.waiters])
       (fun w hw _ => by rw [hop.waiters] at hw; exact hw)
       (fun u _ hw => by rw [hop.woken]; exact hw) (by rw [hop.threads]; exact Nat.le_refl _)
@@ -1776,7 +1776,7 @@ theorem waitEpFacts (hC : C.Fits L P U ok) {live : Prop} {i jr : Nat} {e : BitVe
         by rw [ht hg₁]; trivial, fun h => by rw [ht hg₁] at h; cases h⟩ hU hwL hY (by
         rw [hgq]
         have := hI.ret (t := t) (g' := C.set g (afterWait i jr e)) (ht hg₁) (C.ph_set _ _) hSh hEh
-          hwait hms.threads (Mem.wordKey_of_blocks hbl _ _ _) (Mem.wordKey_of_blocks hbl _ _ _) hwk
+          hwait hms.threads (Mem.wordKey_of_blocks hbl _ _ _) (L.key_of_blocks hbl) hwk
           (qd_false hnq) hms.clocks
         exact this)
     rw [hgq, Word.cellsR_congr (W := C.Ep) hbl] at hst
@@ -2052,7 +2052,7 @@ theorem wp_loadEp (hC : L.Fits (C.prim L) P U ok) {i jr : Nat} {e : BitVec 32}
         (by rw [hg]; exact ⟨rfl, hI.ep_floor ht hfl⟩) (by rw [hg]; exact True.intro) hU hwL hY hms (.inl hh) hL
         (hI.reload ht (C.ph_set _ _) hj hv (hacq rfl) (hC.keepS hU hms) hh hop.waiters
           (fun u _ hw => by rw [hop.woken]; exact hw) hop.threads (hC.keyE hU hms.addrs)
-          (hwL.blk.key_of_addrs hms.addrs) hop.clock))
+          (hwL.key_of_addrs hms.addrs) hop.clock))
 
 /-! ## The canceled waiter
 
@@ -2135,7 +2135,7 @@ theorem _root_.Zig.FLock.Fits.afterLeave (hC : L.Fits (C.prim L) P U ok)
       C.Inv L (upd G₁ t (C.set g p)) m' := fun p hp => by
     refine hI.unreg hgt ?_ hh (by rw [val_of hxv]; exact hxv) hst (by omega) (by omega) (by omega)
       hE hop.waiters hop.woken hop.threads (hC.keyE hU hms.addrs)
-      (hwL.blk.key_of_addrs hms.addrs) hop.clock
+      (hwL.key_of_addrs hms.addrs) hop.clock
     rw [C.ph_set]
     rcases hp with ⟨rfl, ho⟩ | ⟨rfl, ho⟩
     · unfold Owes at ho; exact .inl ⟨rfl, by omega⟩
@@ -2267,7 +2267,7 @@ private theorem liftPartPost (hC : L.Fits (C.prim L) P U ok) {rY r' : Res} {m' :
       (by rw [upd_self, hC.ph_part]) (fun _ => by rw [upd_self, L.ph_setPart])
       (fun _ h => by rw [L.ph_setPart]; rwa [upd_self] at h)
       (fun h => by rw [upd_self] at h; exact (hC.role_part true _ _).mpr h) hhS hhE
-      (hwE.key_of_addrs hs.addrs) (hL.w.blk.key_of_addrs hs.addrs)
+      (hwE.key_of_addrs hs.addrs) (hL.w.key_of_addrs hs.addrs)
       (by rw [hs.waiters]) (fun w hw _ => .inl (by rw [hs.waiters] at hw; exact hw))
       (fun _ _ _ hw => by rw [hs.woken]; exact hw) (by rw [hs.threads]; exact Nat.le_refl _)
       hs.clock
