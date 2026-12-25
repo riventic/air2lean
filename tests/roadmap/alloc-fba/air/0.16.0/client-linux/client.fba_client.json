@@ -2281,5 +2281,13 @@
    "k": "other",
    "name": "fn (*anyopaque, []u8, mem.Alignment, usize) void"
   }
+ ],
+ "projections": [
+  {
+   "global": 0,
+   "off": 15,
+   "path": [],
+   "tail": 15
+  }
  ]
 }
