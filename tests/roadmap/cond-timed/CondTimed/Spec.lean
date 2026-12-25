@@ -24,10 +24,10 @@ def condTimedCode [HasEnv] : ThreadCondTimedCode Tgt HasEnv.env :=
         simp only [Thread_Condition_timedWait, ThreadCondCode.twaitOf, pure_bind]
         rfl, fun _ => by rfl⟩ }
 
-/-- **std's `Thread.Condition` is a condition with a wait that can time out**, in a valid environment,
-for a range `V` of the clock in which the elapsed time fits (`ElapsedFits`, a hypothesis that no premise
-gives). -/
-def timedCond [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.Valid)
+/-- **std's `Thread.Condition` is a condition with a wait that can time out**, for clocks whose readings
+fit a `timespec` (`ClockLt`, premise OSK-01) and a range `V` of the clock in which the elapsed time fits
+(`ElapsedFits`, a hypothesis that no premise gives). -/
+def timedCond [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.ClockLt)
     (elapsedFits : ElapsedFits V Timer.clk) :
     CondTimedImpl Tgt Io (T := BitVec 64) (fun _ => True) (fun _ => True) :=
   condTimedCode.implOf cond rfl hv elapsedFits

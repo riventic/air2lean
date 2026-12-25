@@ -44,7 +44,7 @@ theorem Dl.plain (hF : rF.Plain) {r : Res} (h : X.Dl V rF ns s q r) : r.Plain :=
   SPart.plain (fun _ _ => clk_plain hF) h
 
 /-- `Deadline.init(ns)` by the waiter, next to its block. -/
-theorem init_part (hv : env.Valid) (hF : rF.Plain) {bs : Array Byte} :
+theorem init_part (hv : env.ClockLt) (hF : rF.Plain) {bs : Array Byte} :
     CTriple (TPart (X.Clk V) rF q bs) (X.dinit (some ns)) (fun b r => ∃ s,
       Reading V X.TM.clock s ∧ b = bytes ns (Timer.bytes s s) ∧ TPart (X.Clk V) rF q bs r) := by
   obtain ⟨k, hk, hkok⟩ := X.dinit_some
@@ -99,7 +99,7 @@ theorem store_part : FTTriple (TPart (X.Clk V) rF q (Array.replicate 48 .undef))
 (`hload`), as `FutexTimedCode.timedWait_wp`. -/
 theorem dwait_wp {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {t : ThreadId} {g₁ g₂ : γ} {p : Ptr}
-    {e : BitVec 32} (hP : L.Fits K P U ok) (hcost : P.cost = none) (hv : env.Valid)
+    {e : BitVec 32} (hP : L.Fits K P U ok) (hcost : P.cost = none) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) (hl₁ : L.ph g₁ ≠ .gone) (hl₂ : L.ph g₂ ≠ .gone)
     (hs : Reading V X.TM.clock s)
     (hword : ∀ {G m r}, P.inv (upd G t (L.setPart g₁ r)) m → m.wordAt p = true)

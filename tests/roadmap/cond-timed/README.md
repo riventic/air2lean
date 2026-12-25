@@ -16,11 +16,12 @@ condition is the same code on both.
 
 ## What is proved, and under which hypothesis
 
-- `Spec.lean`, `timedCond`: std's condition with `timedWait` meets `CondTimedImpl` in every valid
-  environment **for which `Os.ElapsedFits` holds**: no reading of the timer's clock is more than
-  `2^64 - 10^9` ns above an earlier one. No accepted premise gives that fact, so it is a hypothesis of
-  the theorem and the theorem is no unconditional claim. It is necessary: with a clock that jumps by
-  `2^64` ns, which is a valid environment, `Timer.read` panics (`Runs.lean`, `overflow_run`).
+- `Spec.lean`, `timedCond`: std's condition with `timedWait` meets `CondTimedImpl` for every clock that
+  premise OSK-01 allows (`Os.Env.ClockLt`) and **for which `Os.ElapsedFits` holds**: no reading of the
+  timer's clock is more than `2^64 - 10^9` ns above an earlier one. No accepted premise gives that fact,
+  so it is a hypothesis of the theorem and the theorem is no unconditional claim. Both hypotheses hold
+  together (`Client.lean`, `clocks_exist`). It is necessary: with a clock that jumps by `2^64` ns, which
+  OSK-01 allows (`Timer.overflowClock_osk`), `Timer.read` panics (`Runs.lean`, `overflow_run`).
 - `Client.lean`: `handoff` gives 7 under every schedule (`handoff_spec`), and no schedule gives an error
   other than a stack overflow (`handoff_safe`), for every timeout, with `signal` and `broadcast`, under
   the same hypothesis. The proof uses the contracts of the sync objects only.

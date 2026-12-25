@@ -14,7 +14,7 @@ namespace CondTimed.Client
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Handoff Zig.Os CondTimed CondTimed.Spec
 
-variable [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.Valid) (hV : ElapsedFits V Timer.clk)
+variable [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.ClockLt) (hV : ElapsedFits V Timer.clk)
 
 include hv hV in
 theorem timeout_unsignaled (ns : BitVec 64) {rM : Res} (hK : Part V rM) {G : ThreadId → Gh} {m : Mem}

@@ -10,9 +10,10 @@ std's `timedWait` and returns `error.Timeout` when that wait did; `main` then re
 timeout. `handoff_spec`: the result is 7 under every schedule. `handoff_safe`: no schedule gives an
 error (no race, no deadlock, no panic, no overflow in `std.time.Timer`).
 
-They hold for every timeout and every valid environment in which the timer's clock has readings that are at
-most `2^64 - 10^9` nanoseconds apart (`Os.ElapsedFits` on `readings`, a hypothesis that no premise
-gives; `Runs.lean`, `overflow_run`, is a run that panics without it). `main` owns the clock's state from
+They hold for every timeout and every environment whose clocks premise OSK-01 allows (`Os.Env.ClockLt`)
+and whose timer clock has readings that are at most `2^64 - 10^9` nanoseconds apart (`Os.ElapsedFits` on
+`readings`, a hypothesis that no premise gives; `Runs.lean`, `overflow_run`, is a run that panics without
+it). There are such environments (`clocks_exist`). `main` owns the clock's state from
 its start to its end, so only `main` can wait with a timeout.
 
 The proof uses the contracts of the sync objects only: `CondTimedImpl` for `timedWait`, `CondImpl`,
@@ -25,7 +26,7 @@ namespace CondTimed.Client
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Handoff Zig.Os CondTimed CondTimed.Spec
 
-variable [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.Valid) (hV : ElapsedFits V Timer.clk)
+variable [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.ClockLt) (hV : ElapsedFits V Timer.clk)
 
 /-- The translation's `bool`, of `ready`. -/
 abbrev eb : BoolEnc := .loose
@@ -264,6 +265,11 @@ theorem main_wp (hr : ∀ i, V Timer.clk (HasEnv.env.clock Timer.clk i)) {σ₀ 
     StructLo.BlkOk.of_blocks, joinedAll_of_threads, prodOf, box_bytes, Out, hb]
 
 /-! ## The results -/
+
+/-- The results' two hypotheses on the environment hold together, so they are not vacuous. -/
+theorem clocks_exist : ∃ e : Os.Env, e.ClockLt ∧ ElapsedFits (@readings ⟨e⟩) Timer.clk :=
+  let ⟨e, _, hlt, _, hV, h⟩ := Timer.elapsedFits_witness
+  ⟨e, hlt, fun _ _ ⟨i, hi⟩ ⟨j, hj⟩ => hV Timer.clk _ _ (hi ▸ h _ i) (hj ▸ h _ j)⟩
 
 section Results
 

@@ -210,7 +210,7 @@ def DlS (V : Clock → Int → Prop) (rF : Res) (ns : BitVec 64) (q : Ptr) (r : 
 
 /-- **`Deadline.wait` with a timeout** by a registered waiter with its deadline block
 (`ThreadDeadlineCode.dwait_wp`): back from its futex wait, with `error.Timeout` or nothing. -/
-theorem dwait_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none) (hv : env.Valid)
+theorem dwait_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) {q : Ptr} {jr : Nat} (i : Nat) (e : BitVec 32)
     (r : Res) (G : ThreadId → γ) (m : Mem) (d : Nat) (hc : m.current = t) (hr : X.DlS V rF ns q r)
     (hi : P.inv (upd G t (gRD L C g i jr false e r)) m) :
@@ -239,7 +239,7 @@ theorem dwait_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none) (hv : env.Valid
 
 /-- **`Condition.timedWait(ns)`** by the mutex's holder, out of the condition's code, whose part is the
 clock's state next to a rest with the plain mode. -/
-theorem twait_wp (hC : C.Fits L P U ok) (hcost : P.cost = none) (hv : env.Valid)
+theorem twait_wp (hC : C.Fits L P U ok) (hcost : P.cost = none) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) {p q : Ptr} (hp : p = C.S.ptr) (hq : q = L.ptr)
     (hLc : L.c = X.M.c) (hgx : C.ph g = .out) (hgh : L.ph g = .holds) (hok : ok g) (hcx : C.cx g)
     (hgv : P.Gives (X.M.env ⟨⟩)) (G : ThreadId → γ) (m : Mem) (d : Nat) {rR : Res}
@@ -302,9 +302,9 @@ theorem twait_wp (hC : C.Fits L P U ok) (hcost : P.cost = none) (hv : env.Valid)
 end
 
 /-- **`Thread.Condition` is a condition with a wait that can time out** (`CondTimedImpl`), over the
-program's `CondImpl` `base` with the same mutex, in a valid environment and under the hypothesis
-`ElapsedFits` on the clock of the code's timer (module doc). Its waits have no cancelation. -/
-def implOf (base : CondImpl Tgt) (hc : base.c = X.M.c) (hv : env.Valid)
+program's `CondImpl` `base` with the same mutex, for a clock that OSK-01 allows (`ClockLt`) and under the
+hypothesis `ElapsedFits` on the clock of the code's timer (module doc). Its waits have no cancelation. -/
+def implOf (base : CondImpl Tgt) (hc : base.c = X.M.c) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) :
     CondTimedImpl Tgt Io (T := BitVec 64) (fun _ => True) (fun _ => True) where
   toCondCancelImpl := base.uncanceled
