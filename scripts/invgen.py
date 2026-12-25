@@ -90,7 +90,7 @@ FIRST = [
 # package: `spec_root`) and the rules. The file then holds the loops that call by one of them; the
 # module's other loops are in its target without contracts.
 FIRST_CONTRACTS = {
-    'Proofs/Lists/AllocInv.lean': ('Proofs.Lists.AllocNode', ['Lists.Alloc.destroy_fields']),
+    'Proofs/Lists/AllocInv.lean': ('Proofs.Lists.AllocNode', ['Lists.Alloc.node', 'Lists.Alloc.destroy_fields']),
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),

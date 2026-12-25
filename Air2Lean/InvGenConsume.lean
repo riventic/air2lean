@@ -37,6 +37,12 @@ namespace Consume
 
 open Offer (Run norm show')
 
+/-- `show'`, with the types of the numerals if one is no `Nat`: nothing else in a contract's assertion need fix
+them (`pts p 4 0`). -/
+def text (ns : Name) (e : Expr) : MetaM String :=
+  let typed := (e.find? fun e => e.isAppOfArity ``OfNat.ofNat 3 && !(e.getArg! 0).isConstOf ``Nat).isSome
+  withOptions (if typed then (·.setBool `pp.numericTypes true) else id) (show' ns e)
+
 /-- The largest number of paths of an iteration that the family reads. -/
 def maxPaths : Nat := 64
 
@@ -153,28 +159,52 @@ structure Known where
   solved : Array (Expr × Expr) := #[]
   /-- A value of the loop (its root and the fields to it) and the contract's term for it. -/
   eqs : Array (Expr × List Name × Expr) := #[]
+  /-- A variable that only the contract's command and hypotheses name, and its value; none if it changes
+  with the iterations or the calls. -/
+  passed : Array (Expr × Option Expr) := #[]
 
 /-- `e` with the solved variables. -/
 def Known.apply (K : Known) (e : Expr) : Expr := e.replaceFVars (K.solved.map (·.1)) (K.solved.map (·.2))
 
-/-- The contract's term `c` is the loop's value `b`: a variable of the contract that the invariant names
-(`params`) is solved, a structure is compared field by field, anything else is an equation. `fixed`: a
-value that does not change with the iterations. -/
-partial def equate (params : Array Expr) (fixed : Expr → Bool) (c b : Expr) (K : Known) : MetaM Known := do
+/-- The variables of a contract: those that its frame and its node assertion name, which are parameters of the
+invariant, and those that only its command and hypotheses name. The others are about one node. -/
+structure Vars where
+  shared : Array Expr
+  passed : Array Expr
+  own : Array Expr
+
+/-- The contract's term `c` is the loop's value `b`: a variable of the contract is solved, a structure is
+compared field by field, a term about one node says nothing, anything else is an equation. `fixed`: a value over
+the loop's parameters; `cell`: one that the loop loads from their memory. -/
+partial def equate (V : Vars) (fixed cell : Expr → Bool) (c b : Expr) (K : Known) : MetaM Known := do
   let c ← norm (K.apply c)
+  if V.passed.contains c then
+    let v ← if fixed b then
+        match K.passed.find? (·.1 == c) with
+        | some (_, some v) => return if ← withoutModifyingState (isDefEq v b) then K else { K with passed := K.passed.push (c, none) }
+        | some (_, none) => return K
+        | none => pure (some b)
+      else pure none
+    return { K with passed := K.passed.push (c, v) }
   if ← withoutModifyingState (isDefEq c b) then return K
-  if params.contains c && !b.hasExprMVar then
-    return { solved := (K.solved.map fun (x, v) => (x, v.replaceFVar c b)).push (c, b)
-             eqs := K.eqs.map fun (r, fs, t) => (r, fs, t.replaceFVar c b) }
+  if V.shared.contains c && fixed b then
+    return { K with solved := (K.solved.map fun (x, v) => (x, v.replaceFVar c b)).push (c, b)
+                    eqs := K.eqs.map fun (r, fs, t) => (r, fs, t.replaceFVar c b) }
   if let some ctor ← isConstructorApp? c then
     if let some fs ← fieldsOf? (← inferType c) then
       let mut K := K
       for (f, _) in fs, x in c.getAppArgs.extract ctor.numParams c.getAppNumArgs do
-        K ← equate params fixed x (← norm (← mkProjection b f)) K
+        K ← equate V fixed cell x (← norm (← mkProjection b f)) K
       return K
+  if names (V.passed ++ V.own) c then return K
   let (root, fields) ← pathOf b
-  unless fixed root do throwError "the call is made with `{← ppLine b}`, where the contract has `{← ppLine c}`"
+  unless fixed root || cell root do throwError "the call is made with `{← ppLine b}`, where the contract has `{← ppLine c}`"
   return { K with eqs := K.eqs.push (root, fields, c) }
+
+/-- With the values of the variables that every call agrees on. -/
+def Known.withPassed (K : Known) : Known :=
+  { K with solved := K.solved ++ K.passed.filterMap fun (x, v) =>
+      if K.passed.any fun (y, w) => y == x && w.isNone then none else v.map (x, ·) }
 
 /-- The text of the value of type `ty` whose fields `eqs` are known, and the other fields as new parameters
 (name and type), called after `name`. -/
@@ -229,7 +259,7 @@ def cand (ns body again : Name) (R : Rule) (xs : Array Expr) (code : Expr) : Met
     else if ty.isAppOfArity `Zig.CM 3 then pure (ty.getArg! 1, ty.getArg! 2, "CTriple")
     else return none
   let some structName := σ.constName? | return none
-  let text := show' ns
+  let text := text ns
   withLocalDeclD `s σ fun s => do
   let runs ← Offer.steps #[] code { locals := s, anyCmd := true }
   if runs.size > maxPaths then throwError "an iteration with {runs.size} paths (at most {maxPaths} are read)"
@@ -260,6 +290,7 @@ def cand (ns body again : Name) (R : Rule) (xs : Array Expr) (code : Expr) : Met
   -- the contract's variables: those that the invariant names, and those of one call
   let own := varsOf R.vars #[R.ptr, R.item, R.next]
   let shared := (varsOf R.vars (R.frame.push R.node)).filter (!own.contains ·)
+  let vars : Vars := { shared, own, passed := (varsOf R.vars #[R.cmd]).filter fun v => !own.contains v && !shared.contains v }
   let mut K : Known := {}
   -- (its instances are the loop's)
   for v in R.vars do
@@ -281,8 +312,7 @@ def cand (ns body again : Name) (R : Rule) (xs : Array Expr) (code : Expr) : Met
   -- the arguments of each call, and the vtable that its function pointer comes from
   for w in ways do
     let some (args, callee?) := w.call? | continue
-    let mut pairs := args.filter fun (c, _) => !c.hasAnyFVar fun v =>
-      R.vars.any (·.fvarId! == v) && !shared.any (·.fvarId! == v)
+    let mut pairs := args
     if let some f := callee? then
       let some (_, load) := w.run.cmds.find? (·.1 == f) | throwError "an indirect call through a pointer that is not loaded"
       unless load.isAppOf `Zig.load && load.appArg!.isAppOfArity `Zig.Ptr.add 2 do
@@ -291,7 +321,8 @@ def cand (ns body again : Name) (R : Rule) (xs : Array Expr) (code : Expr) : Met
         | throwError "the contract `{R.name}` does not own the vtable of the indirect call"
       pairs := pairs.push (vt.getArg! 0, load.appArg!.getArg! 0)
     for (c, b) in pairs do
-      K ← equate shared (fun e => fixedPtr e || isCell e) c b K
+      K ← equate vars fixedPtr isCell c b K
+  K := K.withPassed
   let see (e : Expr) : MetaM String := do text (← norm (K.apply e))
   let solved (v : Expr) : Bool := K.solved.any (·.1 == v)
   -- the parameters

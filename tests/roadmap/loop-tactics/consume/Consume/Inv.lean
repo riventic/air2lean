@@ -1,4 +1,4 @@
--- air2lean-invgen: {"contracts":["Consume.node","Consume.put_spec","Consume.clear_spec"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","264e6791317e746bb29a976857adbb0dc1cf7b72ee7e12c1e72feba494ae5bf5"],["Air2Lean.InvGenConsume","19c86a8ed675e18f449b49672f1ceb52a25fc5846c6555d2e4f13e59080b6b0c"],["Air2Lean.InvGenKeep","bb3088b0de53d4eee9943f3757858232c83c4dfce60f11b2c67ab4c2dfe6448b"],["Air2Lean.InvGenMain","6e1aaa9b6a6a63cc58e4394516bce36d09fb7fc9b50bbecbbdfc42b47b5d4f9b"],["Air2Lean.InvGenOffer","1461b6e7ee70a1cc290de99a6a91e8bd816389f4240530fa0711779156f5fa7c"],["Air2Lean.InvGenState","ca33f92c7c74e56b20b52fc3edb11b9b6e475cc52445621254bdb8ddec484013"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"b0886f812ecf47f28a79d2b150cfaf81c6f4a1b19a01bfe46486cf55fcc7658b"},"inputs":[["tests/roadmap/loop-tactics/consume/Consume/Gen.lean","573418c7fa69a776af998ed5fc5740ace1ef568c91422c603941e85b6c2689e5"],["tests/roadmap/loop-tactics/consume/ConsumeSpec.lean","c1599dc87d1b1ac4fbf599fd8687edb1d7abeb7ad788735e2f46a939c13c4804"]],"loops":[{"fingerprint":"d9ba5f1b429b7150eb30b47a70f7e3b5a49e7dc0dbea964977e179ac1379df01","function":"clearAll","loop":"clearAll.loop4","none":"a residual of the step that no candidate explains: `EUpd\n  (up (pts p 8 i11) ⋆\n    up (pts (p.add 8) 4 0) ⋆ listSeg node i11 none tail✝ ⋆ plain ⋆ spent 1 ⋆ listSegRev done s0.it (some p) ys)\n  (floopNext again4\n    (fun s n =>\n      ex fun ys_1 =>\n        ex fun zs =>\n          ⟪cand0 (ys.reverse ++ head✝ :: tail✝) s0 s ys_1 zs n ∧ cand1 (ys.reverse ++ head✝ :: tail✝) s0 s ys_1 zs n⟫ ⋆\n            listSegRev done s0.it s.it ys_1 ⋆ listSeg node s.it none zs ⋆ plain)\n    (fun r =>\n      ⟪r.fst = clearAllExit.br3⟫ ⋆\n        ⟪r.snd.it = none⟫ ⋆ listSegRev done s0.it none (ys.reverse ++ head✝ :: tail✝).reverse ⋆ plain)\n    (head✝ :: tail✝).length (clearAllExit.rep4, { it := i11 }))` (postcondition_not_proved, postcondition)"},{"credits":{"count":"zs.length"},"family":"consuming-walk","fingerprint":"8ae901cba37bf0ec2ba9cceb2b96ce0a8f725803b31a68f2165085f6d676380a","function":"drain","loop":"drain.loop5","pruned":[]},{"credits":{"none":"the step does not keep the count (each body run one step, the measure lowered by exactly one, zero at the exit): `[head✝].length = 0` (postcondition_not_proved)"},"family":"consuming-walk","fingerprint":"81b0f77a28af89e095ae0e5fe90a15b3fe18c3e9c4270fd97bd5b78315c802dd","function":"drainButLast","loop":"drainButLast.loop5","pruned":[]},{"fingerprint":"e03aed2ee40bf450bfa8661f394316263252e10e94a0535ad67f8f9048f26048","function":"drainCount","loop":"drainCount.loop7","none":"a local `k` besides the cursor `it` changes"},{"fingerprint":"8744a7fdcdd4462498a13f14c14f316b507e74c005fb8a429d45011f47176c7c","function":"drainOther","loop":"drainOther.loop6","none":"an iteration that goes on without the call by the contract `Consume.put_spec`: it keeps its node"},{"credits":{"none":"the step does not keep the count (each body run one step, the measure lowered by exactly one, zero at the exit): `(i14 :: tail✝).length = 0` (postcondition_not_proved)"},"family":"consuming-walk","fingerprint":"fa8ddcc37bec1be891698ceaabecca486f06c325e5e3a32d4d1e65ced632b825","function":"drainUntil","loop":"drainUntil.loop6","pruned":[]}],"module":"Consume.Gen","namespace":"Consume","output":"28125ee40bcb70a39c28c3e853bf5e0d6271b0596feafdcf709abc74ea0cfe38","specs":["ConsumeSpec"],"version":3}
+-- air2lean-invgen: {"contracts":["Consume.node","Consume.put_spec","Consume.clear_spec"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","264e6791317e746bb29a976857adbb0dc1cf7b72ee7e12c1e72feba494ae5bf5"],["Air2Lean.InvGenConsume","a97f3e1c340d853e92b52ca82d8c2bbb60f85542cfad4f000e3e55bfc70fc9e8"],["Air2Lean.InvGenKeep","bb3088b0de53d4eee9943f3757858232c83c4dfce60f11b2c67ab4c2dfe6448b"],["Air2Lean.InvGenMain","6e1aaa9b6a6a63cc58e4394516bce36d09fb7fc9b50bbecbbdfc42b47b5d4f9b"],["Air2Lean.InvGenOffer","1461b6e7ee70a1cc290de99a6a91e8bd816389f4240530fa0711779156f5fa7c"],["Air2Lean.InvGenState","ca33f92c7c74e56b20b52fc3edb11b9b6e475cc52445621254bdb8ddec484013"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"1eb3ffeb21700e73d42a1926705db3ae891cd31350e36fbe68a0b009d76fd922"},"inputs":[["tests/roadmap/loop-tactics/consume/Consume/Gen.lean","573418c7fa69a776af998ed5fc5740ace1ef568c91422c603941e85b6c2689e5"],["tests/roadmap/loop-tactics/consume/ConsumeSpec.lean","c1599dc87d1b1ac4fbf599fd8687edb1d7abeb7ad788735e2f46a939c13c4804"]],"loops":[{"credits":{"count":"zs.length"},"family":"consuming-walk","fingerprint":"d9ba5f1b429b7150eb30b47a70f7e3b5a49e7dc0dbea964977e179ac1379df01","function":"clearAll","loop":"clearAll.loop4","pruned":[]},{"credits":{"count":"zs.length"},"family":"consuming-walk","fingerprint":"8ae901cba37bf0ec2ba9cceb2b96ce0a8f725803b31a68f2165085f6d676380a","function":"drain","loop":"drain.loop5","pruned":[]},{"credits":{"none":"the step does not keep the count (each body run one step, the measure lowered by exactly one, zero at the exit): `[head✝].length = 0` (postcondition_not_proved)"},"family":"consuming-walk","fingerprint":"81b0f77a28af89e095ae0e5fe90a15b3fe18c3e9c4270fd97bd5b78315c802dd","function":"drainButLast","loop":"drainButLast.loop5","pruned":[]},{"fingerprint":"e03aed2ee40bf450bfa8661f394316263252e10e94a0535ad67f8f9048f26048","function":"drainCount","loop":"drainCount.loop7","none":"a local `k` besides the cursor `it` changes"},{"fingerprint":"8744a7fdcdd4462498a13f14c14f316b507e74c005fb8a429d45011f47176c7c","function":"drainOther","loop":"drainOther.loop6","none":"an iteration that goes on without the call by the contract `Consume.put_spec`: it keeps its node"},{"credits":{"none":"the step does not keep the count (each body run one step, the measure lowered by exactly one, zero at the exit): `(i14 :: tail✝).length = 0` (postcondition_not_proved)"},"family":"consuming-walk","fingerprint":"fa8ddcc37bec1be891698ceaabecca486f06c325e5e3a32d4d1e65ced632b825","function":"drainUntil","loop":"drainUntil.loop6","pruned":[]}],"module":"Consume.Gen","namespace":"Consume","output":"243bd1ad279e5ee2ca72e85bfe0e2d66b41a19b3940f2e4852f8e8dc0cadccb8","specs":["ConsumeSpec"],"version":3}
 import Consume.Gen
 import ConsumeSpec
 import ZigLean.Sep.Inv.Consumed
@@ -15,6 +15,38 @@ set_option linter.unusedVariables false
 
 namespace Consume
 open Zig Zig Zig.FAssn
+
+/-- A node that `clearAll.loop4` has passed: what the contract `Consume.clear_spec` leaves of it. -/
+abbrev clearAll.loop4.done (p : Zig.Ptr) (v : BitVec 32) (q : Option Zig.Ptr) : FAssn :=
+  (up (pts p 8 q)) ⋆ (up (pts (p.add (8 : Int)) (4 : Nat) (0 : BitVec (32 : Nat))))
+
+/-- The invariant of `clearAll.loop4`, a walk of the list `xs` at `it` that gives each node away by the contract `Consume.clear_spec`: `zs` are
+the `n` nodes left and `ys` the nodes passed, last first (`clearAll.loop4.done`). `s0` holds the locals at loop entry. -/
+@[fsym_inv] def clearAll.loop4.inv (xs : List (BitVec 32)) (s0 : clearAllLocals) (s : clearAllLocals) (n : Nat) : FAssn :=
+  FAssn.ex fun ys : List (BitVec 32) => FAssn.ex fun zs : List (BitVec 32) =>
+    ⟪xs = ys.reverse ++ zs ∧
+      zs.length = n⟫ ⋆
+    listSegRev Consume.clearAll.loop4.done s0.it s.it ys ⋆
+    listSeg node s.it none zs ⋆
+    plain
+
+/-- The exit post of `clearAll.loop4`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def clearAll.loop4.post (xs : List (BitVec 32)) (s0 : clearAllLocals) (r : clearAllExit × clearAllLocals) : FAssn :=
+  ⟪r.1 = .br3⟫ ⋆ ⟪r.2.it = none⟫ ⋆ listSegRev Consume.clearAll.loop4.done s0.it none xs.reverse ⋆
+    plain
+
+/-- The credit-mode invariant of `clearAll.loop4` (a walk that counts its steps, `loop_exact`): `clearAll.loop4.inv` without the plain mode, at the exact count `n` of the body runs left before the last one.
+`s0` holds the locals at loop entry. -/
+@[fsym_inv] def clearAll.loop4.credits.inv (xs : List (BitVec 32)) (s0 : clearAllLocals) (s : clearAllLocals) (n : Nat) : FAssn :=
+  FAssn.ex fun ys : List (BitVec 32) => FAssn.ex fun zs : List (BitVec 32) =>
+    ⟪xs = ys.reverse ++ zs ∧
+      zs.length = n⟫ ⋆
+    listSegRev Consume.clearAll.loop4.done s0.it s.it ys ⋆
+    listSeg node s.it none zs
+
+/-- The exit post of `clearAll.loop4.credits`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def clearAll.loop4.credits.post (xs : List (BitVec 32)) (s0 : clearAllLocals) (r : clearAllExit × clearAllLocals) : FAssn :=
+  ⟪r.1 = .br3⟫ ⋆ ⟪r.2.it = none⟫ ⋆ listSegRev Consume.clearAll.loop4.done s0.it none xs.reverse
 
 /-- The invariant of `drain.loop5`, a walk of the list `xs` at `it` that gives each node away by the contract `Consume.put_spec`: `zs` are
 the `n` nodes left. `s0` holds the locals at loop entry. -/
