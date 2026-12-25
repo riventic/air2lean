@@ -14,6 +14,7 @@ AIR = HERE / "air" / "0.17.1"
 ORDER = HERE / "air-order" / "0.17.1"
 REJECTED = HERE / "air-reject" / "0.17.1"
 FNPTR_REJECTED = HERE / "air-fnptr-reject"
+FNPTR_NAMES = HERE / "air-fnptr-names"
 FLAGS = ("--allocator-model", "translated", "--assume-weak-exports")
 
 # function of fnptr_reject.zig -> parts of its CALLEE_EXTERN_UNBOUND message
@@ -133,17 +134,49 @@ def main(exe):
                 "type in 'zigc:c.stdlib.qsort__struct_1.wrap' (inst 11) can reach 'order.down': "
                 "'order.down' has no AIR in the set", tmp)
 
-        # A comparator type with Zig's own calling convention whose parameter names C's (an edited
-        # export: the compiler refuses such a parameter in an extern declaration).
-        def zig_convention(d):
-            for t in d["types"]:
-                if t.get("name", "").endswith("?*const anyopaque) callconv(.c) c_int"):
-                    t["name"] = "fn (?*const fn () callconv(.c) void, ?*const anyopaque) c_int"
-        rejects(exe, stage(tmp, ORDER, {"order.sort_case": zig_convention}),
-                "names a function type without a calling convention", tmp)
+        # The comparator's signature in the export (`fn_types`) decides, and an export without it is
+        # rejected: `edit(document, signature)` changes the one of `order.sort_case`.
+        def signature(edit):
+            def change(d):
+                ids = [i for i, t in enumerate(d["types"])
+                       if t.get("name", "").endswith("?*const anyopaque) callconv(.c) c_int")]
+                edit(d, next(s for s in d["fn_types"] if s["ty"] == ids[0]))
+            return stage(tmp, ORDER, {"order.sort_case": change})
+
+        def inner(d, sig, **changes):
+            """The comparator's first parameter points to a `fn () void` with the C convention."""
+            base = len(d["types"])
+            pointer = d["types"][d["types"][sig["params"][0]["ty"]]["child"]]
+            d["types"] += [{"k": "other", "name": "fn () void"}, dict(pointer, child=base), {"k": "void"}]
+            sig["params"][0]["ty"] = base + 1
+            d["fn_types"].append(dict(sig, ty=base, params=[], ret=base + 2, **changes))
+
+        no_signature = "no signature in the export (`fn_types`); re-export with a compiler"
+        for edit, needle in (
+                (lambda d, s: d.pop("fn_types"), "has " + no_signature),
+                (lambda d, s: d["fn_types"].remove(s), "has " + no_signature),
+                (lambda d, s: (inner(d, s), d["fn_types"].pop()),
+                 "names a function type that has " + no_signature),
+                (lambda d, s: inner(d, s, cc="auto", c=False),
+                 "names a function type without a calling convention"),
+                (lambda d, s: inner(d, s, c=False), "names a calling convention other than C's"),
+                (lambda d, s: s.update(varargs=True), "names a variadic parameter list"),
+                (lambda d, s: s["params"][1].update(noalias=True), "names a `noalias` parameter"),
+                (lambda d, s: s["params"][1].update(comptime=True), "names a comptime parameter"),
+                # Signatures that contradict themselves or the type table.
+                (lambda d, s: s.update(cc="auto"), "has the calling convention 'auto' and is marked as C's"),
+                (lambda d, s: s.update(ret=len(d["types"])), "unknown type id"),
+                (lambda d, s: s.update(ty=s["ret"]), "is no function type"),
+                (lambda d, s: d["fn_types"].append(s), "is not in ascending order"),
+                (lambda d, s: s.pop("varargs"), "missing required key 'varargs'"),
+                (lambda d, s: s["params"][0].pop("noalias"), "missing required key 'noalias'")):
+            rejects(exe, signature(edit), needle, tmp)
+        # The control: the inner C function type alone changes nothing.
+        result, _ = translate(exe, signature(inner), tmp)
+        assert result.returncode == 0, result.stderr
 
         # The function pointers the conversion leaves rejected (fnptr_reject.zig), one per function,
-        # on every Zig version: the reasons read the function type's name as each compiler prints it.
+        # on every Zig version.
         versions = sorted(FNPTR_REJECTED.iterdir())
         assert len(versions) == 4, versions
         for air in versions:
@@ -154,6 +187,14 @@ def main(exe):
                     assert needle in message, (air.name, name, needle, message)
             unbound = {function for code, function in found if code == "CALLEE_EXTERN_UNBOUND"}
             assert unbound == {f"fnptr_reject.{name}" for name in FNPTR_REJECTS}, (air.name, unbound)
+
+        # Names that misstate the signature (fnptr_names.zig).
+        for air in sorted(FNPTR_NAMES.iterdir()):
+            found = diagnostics(exe, air)
+            unbound = {function for code, function in found if code == "CALLEE_EXTERN_UNBOUND"}
+            assert unbound == {"fnptr_names.hidden"}, (air.name, found)
+            message = found[("CALLEE_EXTERN_UNBOUND", "fnptr_names.hidden")]
+            assert "names a function type without a calling convention" in message, message
 
         # The other pairs the conversion leaves rejected (rejected.c): the 4-byte sentinel of
         # wcschr, and a call through a pointer to strcmp: no bound extern call converts it (the
