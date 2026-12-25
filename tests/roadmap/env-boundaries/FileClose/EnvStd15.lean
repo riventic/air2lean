@@ -348,4 +348,47 @@ theorem writeAllClose_spec_replay {σ : Type} {ops : Ops σ} {s0 : σ} {H : Host
 #guard demoRun 1 (readAllClose ⟨3⟩ demoSlice) ==
   some (.ok 2, [.received 3 [7, 7], .received 3 [], .closed 3], some [7, 7, 3, 4, 5])
 
+/-- **The hypotheses of `writeAllClose_spec` hold together**: the scripted host meets ENV-01's contract
+(`scripted_contract`), descriptor 3 is open on it, and the start memory `demoMem n` holds the
+precondition, so the client's run from there returns with the specified result and log. -/
+theorem writeAllClose_start (n : Nat) :
+    ∃ r m, (writeAllClose ⟨3⟩ demoSlice).run (demoMem n) = pure (r, m) ∧
+      m.host.ops.isOpen m.host.env 3 = false ∧
+      ∃ evs, m.host.log = evs ++ [.closed 3] ∧ Event.closed 3 ∉ evs ∧
+        ((r = .ok () ∧ OnlyWrites 3 evs ∧ written evs = demoBuf) ∨
+         (∃ pre rest, r = .error "BrokenPipe" ∧ evs = pre ++ [.failed 3 .brokenPipe] ∧
+            OnlyWrites 3 pre ∧ written pre ++ rest = demoBuf ∧ rest ≠ [])) := by
+  obtain ⟨_, r, m, s, sF, hrun, hh, H', hq⟩ := runs_demoMem (c := writeAllClose ⟨3⟩ demoSlice) n
+    fun _ => writeAllClose_spec (scripted_contract n) (h := 3) rfl rfl rfl
+  obtain ⟨⟨-, hcl, -, evs, hlog, hnc, hres⟩, hq⟩ := sep_lift.mp hq
+  obtain rfl : m.host = H' := hh.env hq
+  refine ⟨r, m, hrun, hcl, evs, by simpa [demoHost] using hlog, hnc, hres.imp_right ?_⟩
+  rintro ⟨e, pre, rest, rfl, he, rfl, hrest⟩
+  obtain rfl : e = .brokenPipe := by simpa using he
+  exact ⟨pre, rest, rfl, rfl, hrest⟩
+
+/-- **The hypotheses of `readAllClose_spec` hold together**: the same for the read client. (The
+contract allows the host's one error, `brokenPipe`, to a read too; `posix.read` reports it as
+`error.Unexpected`.) -/
+theorem readAllClose_start (n : Nat) :
+    ∃ r m, (readAllClose ⟨3⟩ demoSlice).run (demoMem n) = pure (r, m) ∧
+      m.host.ops.isOpen m.host.env 3 = false ∧
+      ∃ evs last, m.host.log = evs ++ last ++ [.closed 3] ∧ OnlyReads 3 evs ∧
+        ((r = .ok (BitVec.ofNat 64 (readBytes evs).length) ∧ (readBytes evs).length = 5 ∧
+            last = []) ∨
+         (r = .ok (BitVec.ofNat 64 (readBytes evs).length) ∧ (readBytes evs).length < 5 ∧
+            last = [.received 3 []]) ∨
+         (r = .error "Unexpected" ∧ (readBytes evs).length < 5 ∧
+            last = [.failed 3 .brokenPipe])) := by
+  obtain ⟨_, r, m, s, sF, hrun, hh, H', got, hq⟩ := runs_demoMem (c := readAllClose ⟨3⟩ demoSlice) n
+    fun _ => readAllClose_spec (scripted_contract n) (h := 3) rfl rfl
+      (by rw [received_size]; decide) (by decide)
+  obtain ⟨⟨-, hcl, -, evs, last, hlog, honly, rfl, hres⟩, hq⟩ := sep_lift.mp hq
+  obtain rfl : m.host = H' := hh.env hq
+  refine ⟨r, m, hrun, hcl, evs, last, by simpa [demoHost] using hlog, honly,
+    hres.imp_right (Or.imp_right ?_)⟩
+  rintro ⟨e, rfl, he, hlt, rfl⟩
+  obtain rfl : e = .brokenPipe := by simpa using he
+  exact ⟨rfl, hlt, rfl⟩
+
 end EnvStd15.Proofs

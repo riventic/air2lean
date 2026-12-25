@@ -1,3 +1,4 @@
+import ZigLean.Sep.Core.Init
 import ZigLean.Sep.Os.EnvHost
 import ZigLean.Sep.Mem.Parts
 
@@ -11,7 +12,7 @@ of reads, with one lemma per answer of the host. The proofs of each translation 
 -/
 
 namespace EnvStdIo
-open Zig Zig.Env Zig.Env.Linux
+open Zig Zig.Env Zig.Env.Linux Zig.FAssn
 
 /-! ## Error names
 
@@ -273,14 +274,72 @@ def scripted (n : Nat) : Ops Hist where
     else (.error .brokenPipe, hist ++ [.write h bytes])
   close hist h := hist ++ [.close h]
 
+/-- The scripted host meets ENV-01's contract, whatever `n` is. -/
+theorem scripted_contract (n : Nat) : Contract (scripted n) [.brokenPipe] where
+  readBound s h max bytes s' _ hr := by
+    simp only [scripted] at hr
+    split at hr <;> cases hr <;> simp [Nat.min_le_right]
+  readError s h max e s' _ hr := by
+    simp only [scripted] at hr
+    split at hr <;> cases hr
+  readFrame s h max h' _ := by simp only [scripted]; split <;> simp
+  writeProgress s h buf k s' _ hne hw := by
+    have := List.length_pos_iff.mpr hne
+    simp only [scripted] at hw
+    split at hw <;> cases hw
+    omega
+  writeError s h buf e s' _ hw := by
+    simp only [scripted] at hw
+    split at hw <;> cases hw
+    simp
+  writeFrame s h buf h' _ := by simp only [scripted]; split <;> simp
+  closeReleases s h ho := by simp_all [scripted]
+  closeFrame s h h' hne := by
+    by_cases h3 : h' = 3
+    · subst h3; simp [scripted, hne]
+    · simp [scripted, beq_eq_false_iff_ne.mpr h3]
+  clockMonotone s r k _ := by
+    cases r <;> simp only [Ops.next, scripted] <;> (try split) <;> simp
+
 /-- The bytes of the only global of `demoMem`. -/
 def demoBuf : List UInt8 := [1, 2, 3, 4, 5]
 
+def demoGlobals : List (Array Byte × Nat × BlockKind) := [(received demoBuf, 1, .global)]
+
+/-- Descriptor 3 is open, and nothing has happened yet. -/
+def demoHost (n : Nat) : Host := { ops := scripted n }
+
 /-- Five bytes at the start of a global block, and the scripted host. -/
-def demoMem (n : Nat) : Mem :=
-  { Mem.ofGlobals .fresh [(received demoBuf, 1, .global)] with host := { ops := scripted n } }
+def demoMem (n : Nat) : Mem := { Mem.ofGlobals .fresh demoGlobals with host := demoHost n }
 
 def demoSlice : Slice := ⟨⟨some 0, 0⟩, 5⟩
+
+/-- **A triple whose precondition is the scripted host and the owned bytes of `demoSlice` runs from
+`demoMem n`**: it returns, in a memory that holds the postcondition. So the precondition holds of a
+concrete memory. -/
+theorem runs_demoMem {α : Type} {c : MemM α} {Q : Nat → α → FAssn} (n : Nat)
+    (ht : ∀ A, FTotalTriple
+      (hostOwn (demoHost n) ⋆ up (bytesAt demoSlice.ptr A 5 .global (received demoBuf)) ⋆ plain)
+      c (Q A)) :
+    ∃ A x m' r r', c.run (demoMem n) = pure (x, m') ∧ Holds m' r r' ∧ Q A x r := by
+  have hg : globals demoGlobals = gblock 0 (received demoBuf) 1 .global := by
+    simp [globals, demoGlobals, sepN, sep_emp_eq]
+  have ht' : FTotalTriple (hostOwn (demoHost n) ⋆ globals demoGlobals ⋆ plain) c
+      fun x => FAssn.ex fun A => Q A x ⋆ (known 0 A ⋆ gext 0 5 .global) := by
+    rw [hg, gblock, show (received demoBuf).size = 5 from received_size _, sep_ex_eq, sep_comm_eq,
+      sep_ex_eq]
+    refine FTotalTriple.ex fun A => ?_
+    refine (((ht A).frame (R := known 0 A ⋆ gext 0 5 .global)).post fun _ _ h => ⟨A, h⟩).pre
+      fun r h => ?_
+    have h' : (⟪0 < A ∧ (0 < 1 → A % 1 = 0)⟫ ⋆
+        ((hostOwn (demoHost n) ⋆ up (bytesAt demoSlice.ptr A 5 .global (received demoBuf)) ⋆ plain) ⋆
+          (known 0 A ⋆ gext 0 5 .global))) r := ac_cast h (by ac_rfl)
+    exact (sep_lift.mp h').2
+  obtain ⟨x, m', r', hrun, hh, ⟨A, r₁, r₂, hd, rfl, hq, -⟩, -⟩ :=
+    FTotalTriple.run_init_env_plain .fresh demoGlobals
+      (by simp [Mem.GlobalsFit, demoGlobals, received_size, demoBuf]) (by decide) .host (demoHost n)
+      ht'
+  exact ⟨A, x, m', r₁, _, hrun, Holds.split hd hh, hq⟩
 
 /-- The result, the host's log and the buffer of a run from `demoMem n`. -/
 def demoRun {α : Type} (n : Nat) (c : MemM α) : Option (α × List Event × Option (List UInt8)) :=

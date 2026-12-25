@@ -13,6 +13,9 @@
 - `std` mutants change the retained translation of real std I/O (`expected/EnvStd15.lean`,
   `expected/EnvStd17.lean`, `expected/EnvWriter17.lean`, `expected/EnvThr17.lean`,
   `expected/EnvThrConc17.lean`): the proofs about that generated code (`PROOFS`) must fail in the theorems that walk the changed function.
+- `shared` mutants change the concrete start state of `EnvStdIo.lean` so that a hypothesis of the
+  client theorems is false there: `FileClose/EnvStd15.lean` must fail in the theorems that run the
+  clients from it.
 
 A mutant that fails to build, or fails outside the named declarations, aborts the run; a survivor is
 a finding. Only a rejected mutant reports its kill (`kill`). `--self-test` checks every anchor.
@@ -136,6 +139,20 @@ STD_MUTANTS = {
     ], ["closeFile_spec"]),
 }
 
+# shared: name -> (edits of EnvStdIo.lean, theorems of FileClose/EnvStd15.lean that must fail).
+SHARED = HERE / "EnvStdIo.lean"
+SHARED_MUTANTS = {
+    # The start state's descriptor 3 is closed: the hypotheses of the client theorems do not hold there.
+    "start-descriptor-closed": ([
+        ("def demoHost (n : Nat) : Host := { ops := scripted n }",
+         "def demoHost (n : Nat) : Host := { ops := scripted n, env := [.close 3] }"),
+    ], ["writeAllClose_start", "readAllClose_start"]),
+    # The start state's slice is longer than the buffer that it owns.
+    "start-slice-too-long": ([
+        ("def demoSlice : Slice := ⟨⟨some 0, 0⟩, 5⟩", "def demoSlice : Slice := ⟨⟨some 0, 0⟩, 6⟩"),
+    ], ["writeAllClose_start", "readAllClose_start"]),
+}
+
 
 def run_client(name, work):
     edits, broken = CLIENT_MUTANTS[name]
@@ -160,13 +177,24 @@ def run_std(name, work):
     reject(name, rc, out, proofs, broken)
 
 
+def run_shared(name, work):
+    edits, broken = SHARED_MUTANTS[name]
+    target = Path(work) / "mutants" / name
+    build_gen(name, target, SHARED.name, edit(SHARED.read_text(encoding="utf-8"), edits, name), work)
+    proofs = PROOFS["EnvStd15"]
+    rc, out = run_lean(["-R", HERE, proofs], target, work)
+    reject(name, rc, out, proofs, broken)
+
+
 def run(work):
     for name in CLIENT_MUTANTS:
         run_client(name, work)
     for name in STD_MUTANTS:
         run_std(name, work)
-    log_kill("tests/roadmap/env-boundaries/mutations.py", [*CLIENT_MUTANTS, *STD_MUTANTS],
-             "tests/roadmap/env-boundaries/check.sh")
+    for name in SHARED_MUTANTS:
+        run_shared(name, work)
+    log_kill("tests/roadmap/env-boundaries/mutations.py",
+             [*CLIENT_MUTANTS, *STD_MUTANTS, *SHARED_MUTANTS], "tests/roadmap/env-boundaries/check.sh")
 
 
 def main(argv):
@@ -177,7 +205,11 @@ def main(argv):
         for name, (namespace, edits, _) in STD_MUTANTS.items():
             text = GEN[namespace].read_text(encoding="utf-8")
             assert edit(text, edits, name) != text, name
-        print(f"env-boundaries mutant self-test: {len(CLIENT_MUTANTS) + len(STD_MUTANTS)}")
+        shared = SHARED.read_text(encoding="utf-8")
+        for name, (edits, _) in SHARED_MUTANTS.items():
+            assert edit(shared, edits, name) != shared, name
+        total = len(CLIENT_MUTANTS) + len(STD_MUTANTS) + len(SHARED_MUTANTS)
+        print(f"env-boundaries mutant self-test: {total}")
     elif len(argv) == 3 and argv[1] == "run":
         run(argv[2])
     else:
