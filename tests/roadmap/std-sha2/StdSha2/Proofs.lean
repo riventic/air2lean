@@ -8,9 +8,10 @@ import StdSha2.Rules
 replaced by `compress` of it and the block, keeps the block, and gives its stack room back. The state is
 owned as its field `s` alone, so the block may be the state's own buffer (as `update` calls it).
 
-Rendered by `proofs.py` from `Gen.lean` (one text for both functions and every Zig version). The invariants
-of the three loops are written by hand: `air2lean-invgen` has no family for an array filled by index from its
-earlier items, nor for one array added to another (ledger `invgen-indexed-fill`).
+One text for Zig 0.17.1 and 0.16.0 (`check.sh`). The invariants of the three loops are written by hand:
+`air2lean-invgen` has no family for an array filled by index from its earlier items, nor for one array added to
+another (ledger `invgen-indexed-fill`). The tail calls have contracts because one walk of `round` ends at
+`fsym`'s step budget (ledger `fsym-step-budget`).
 -/
 
 open Zig Zig.FAssn Zig.Sha2
@@ -52,26 +53,22 @@ theorem bytes_word (v : Vector (BitVec 8) 4) : reprCast (BitVec 32) v = pure (Bi
 
 /-! ### The loops -/
 
-/-- The schedule in memory: the first `n` words of `f`. -/
-abbrev filled (q : Ptr) (A : Nat) (f : Nat → BitVec 32) (n : Nat) : FAssn :=
-  FAssn.ex fun ws : Array Byte => ⟪ws.size = 256 ∧ FirstItems f ws n⟫ ⋆ up (regionIn q A 256 .stack 16 ws)
-
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop8.inv (i2 i6 v : Ptr) (i local3508 : BitVec 64) (bs : List (BitVec 8)) (A : Nat)
     (s : Locals) : FAssn :=
   (FAssn.ex fun n => ⟪s = { s := i2, local4 := n, i := i, v := v, local3508 := local3508 }⟫) ⋆ ⟪bs.length = 64 ∧ s.local4.toNat ≤ 16⟫ ⋆ up (arr i6 bs) ⋆
-    filled i2 A (schedule sha256 (blockWord 32 bs)) s.local4.toNat ⋆ unmetered
+    filled 256 16 i2 A (schedule sha256 (blockWord 32 bs)) s.local4.toNat ⋆ unmetered
 
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop8.meas (s : Locals) : Nat := 16 - s.local4.toNat
 
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop8.post (i2 i6 v : Ptr) (i local3508 : BitVec 64) (bs : List (BitVec 8)) (A : Nat)
     (r : Exit × Locals) : FAssn :=
   (FAssn.ex fun n => ⟪n.toNat = 16 ∧ r = (.br7, { s := i2, local4 := n, i := i, v := v, local3508 := local3508 })⟫) ⋆ up (arr i6 bs) ⋆
-    filled i2 A (schedule sha256 (blockWord 32 bs)) 16 ⋆ unmetered
+    filled 256 16 i2 A (schedule sha256 (blockWord 32 bs)) 16 ⋆ unmetered
 
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop38.inv (i2 v : Ptr) (local4 local3508 : BitVec 64) (M : Nat → BitVec 32) (A : Nat)
     (s : Locals) : FAssn :=
   (FAssn.ex fun n => ⟪s = { s := i2, local4 := local4, i := n, v := v, local3508 := local3508 }⟫) ⋆ ⟪16 ≤ s.i.toNat ∧ s.i.toNat ≤ 64⟫ ⋆
-    filled i2 A (schedule sha256 M) s.i.toNat ⋆ unmetered
+    filled 256 16 i2 A (schedule sha256 M) s.i.toNat ⋆ unmetered
 
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop38.meas (s : Locals) : Nat := 64 - s.i.toNat
 
@@ -91,19 +88,13 @@ set_option linter.unusedVariables false in
 
 /-! ### The rounds
 
-The translation cuts the 64 unrolled rounds into tail calls (`part…`). The specification of each is the rest
-of the function: from the array after `t` rounds to the sum at `d.s`. Once proved, a part is irreducible: a
-call whose state does not fit the specification fails there, and is not walked into the rounds that follow. -/
+Each tail call of the 64 unrolled rounds is the rest of the function (`Rest c t`: from the array after `t`
+rounds). Once proved it is irreducible: a call whose state does not fit the contract fails there, and is not
+walked into the rounds that follow. -/
 
-abbrev FromRound (c : Ptr → Ptr → Ptr → MM Locals Exit) (t : Nat) : Prop :=
-  ∀ (p0 i2 v : Ptr) (s : Locals) (W : Nat → BitVec 32) (H H' : Vector (BitVec 32) 8), 0 ≤ p0.off →
-    FTotalTriple (up (pts p0 16 H') ⋆ up (pts v 4 (Sha2.state sha256 W H t)) ⋆ up (pts i2 16 (words 64 W)) ⋆
-        unmetered)
-      ((c p0 i2 v).run s)
-      (fun r => ⟪r.1 = .ret⟫ ⋆ up (pts p0 16 (Vector.zipWith (· + ·) H' (Sha2.state sha256 W H 64))) ⋆
-        (FAssn.ex fun x : Vector (BitVec 32) 8 => up (pts v 4 x)) ⋆ up (pts i2 16 (words 64 W)) ⋆ unmetered)
+abbrev Rest := FromRound sha256 64 (fun p => p) 16 4 16 (L := Locals) (X := Exit) .ret
 
-theorem part3246_spec : FromRound part3246 59 := by
+theorem part3246_spec : Rest part3246 59 := by
   intro p0 i2 v s W H H' hp
   have h0 : Added H' (Sha2.state sha256 W H 64) H' 0 := .zero rfl
   unfold part3246
@@ -111,76 +102,75 @@ theorem part3246_spec : FromRound part3246 59 := by
 
 attribute [local irreducible] part3246
 
-theorem part2931_spec : FromRound part2931 53 := by
+theorem part2931_spec : Rest part2931 53 := by
   intro p0 i2 v s W H H' hp
   unfold part2931
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part3246_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part2931
 
-theorem part2616_spec : FromRound part2616 47 := by
+theorem part2616_spec : Rest part2616 47 := by
   intro p0 i2 v s W H H' hp
   unfold part2616
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2931_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part2616
 
-theorem part2353_spec : FromRound part2353 42 := by
+theorem part2353_spec : Rest part2353 42 := by
   intro p0 i2 v s W H H' hp
   unfold part2353
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2616_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part2353
 
-theorem part2038_spec : FromRound part2038 36 := by
+theorem part2038_spec : Rest part2038 36 := by
   intro p0 i2 v s W H H' hp
   unfold part2038
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2353_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part2038
 
-theorem part1723_spec : FromRound part1723 30 := by
+theorem part1723_spec : Rest part1723 30 := by
   intro p0 i2 v s W H H' hp
   unfold part1723
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2038_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part1723
 
-theorem part1461_spec : FromRound part1461 25 := by
+theorem part1461_spec : Rest part1461 25 := by
   intro p0 i2 v s W H H' hp
   unfold part1461
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part1723_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part1461
 
-theorem part1146_spec : FromRound part1146 19 := by
+theorem part1146_spec : Rest part1146 19 := by
   intro p0 i2 v s W H H' hp
   unfold part1146
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part1461_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part1146
 
-theorem part831_spec : FromRound part831 13 := by
+theorem part831_spec : Rest part831 13 := by
   intro p0 i2 v s W H H' hp
   unfold part831
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part1146_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part831
 
-theorem part516_spec : FromRound part516 7 := by
+theorem part516_spec : Rest part516 7 := by
   intro p0 i2 v s W H H' hp
   unfold part516
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part831_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part516
 
-theorem part253_spec : FromRound part253 2 := by
+theorem part253_spec : Rest part253 2 := by
   intro p0 i2 v s W H H' hp
   unfold part253
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part516_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part253
-
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 400000 in
@@ -236,26 +226,22 @@ theorem bytes_word (v : Vector (BitVec 8) 8) : reprCast (BitVec 64) v = pure (Bi
 
 /-! ### The loops -/
 
-/-- The schedule in memory: the first `n` words of `f`. -/
-abbrev filled (q : Ptr) (A : Nat) (f : Nat → BitVec 64) (n : Nat) : FAssn :=
-  FAssn.ex fun ws : Array Byte => ⟪ws.size = 640 ∧ FirstItems f ws n⟫ ⋆ up (regionIn q A 640 .stack 8 ws)
-
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop7.inv (p1 i2 v : Ptr) (local4316 : BitVec 64) (bs : List (BitVec 8)) (A : Nat)
     (s : Locals) : FAssn :=
   (FAssn.ex fun n => ⟪s = { s := i2, i := n, v := v, local4316 := local4316 }⟫) ⋆ ⟪bs.length = 128 ∧ s.i.toNat ≤ 16⟫ ⋆ up (arr p1 bs) ⋆
-    filled i2 A (schedule sha512 (blockWord 64 bs)) s.i.toNat ⋆ unmetered
+    filled 640 8 i2 A (schedule sha512 (blockWord 64 bs)) s.i.toNat ⋆ unmetered
 
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop7.meas (s : Locals) : Nat := 16 - s.i.toNat
 
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop7.post (p1 i2 v : Ptr) (local4316 : BitVec 64) (bs : List (BitVec 8)) (A : Nat)
     (r : Exit × Locals) : FAssn :=
   (FAssn.ex fun n => ⟪n.toNat = 16 ∧ r = (.br6, { s := i2, i := n, v := v, local4316 := local4316 })⟫) ⋆ up (arr p1 bs) ⋆
-    filled i2 A (schedule sha512 (blockWord 64 bs)) 16 ⋆ unmetered
+    filled 640 8 i2 A (schedule sha512 (blockWord 64 bs)) 16 ⋆ unmetered
 
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop46.inv (i2 v : Ptr) (local4316 : BitVec 64) (M : Nat → BitVec 64) (A : Nat)
     (s : Locals) : FAssn :=
   (FAssn.ex fun n => ⟪s = { s := i2, i := n, v := v, local4316 := local4316 }⟫) ⋆ ⟪16 ≤ s.i.toNat ∧ s.i.toNat ≤ 80⟫ ⋆
-    filled i2 A (schedule sha512 M) s.i.toNat ⋆ unmetered
+    filled 640 8 i2 A (schedule sha512 M) s.i.toNat ⋆ unmetered
 
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop46.meas (s : Locals) : Nat := 80 - s.i.toNat
 
@@ -275,19 +261,13 @@ set_option linter.unusedVariables false in
 
 /-! ### The rounds
 
-The translation cuts the 80 unrolled rounds into tail calls (`part…`). The specification of each is the rest
-of the function: from the array after `t` rounds to the sum at `d.s`. Once proved, a part is irreducible: a
-call whose state does not fit the specification fails there, and is not walked into the rounds that follow. -/
+Each tail call of the 80 unrolled rounds is the rest of the function (`Rest c t`: from the array after `t`
+rounds). Once proved it is irreducible: a call whose state does not fit the contract fails there, and is not
+walked into the rounds that follow. -/
 
-abbrev FromRound (c : Ptr → Ptr → Ptr → MM Locals Exit) (t : Nat) : Prop :=
-  ∀ (p0 i2 v : Ptr) (s : Locals) (W : Nat → BitVec 64) (H H' : Vector (BitVec 64) 8), 0 ≤ p0.off →
-    FTotalTriple (up (pts (p0.add 16) 8 H') ⋆ up (pts v 8 (Sha2.state sha512 W H t)) ⋆ up (pts i2 8 (words 80 W)) ⋆
-        unmetered)
-      ((c p0 i2 v).run s)
-      (fun r => ⟪r.1 = .ret⟫ ⋆ up (pts (p0.add 16) 8 (Vector.zipWith (· + ·) H' (Sha2.state sha512 W H 80))) ⋆
-        (FAssn.ex fun x : Vector (BitVec 64) 8 => up (pts v 8 x)) ⋆ up (pts i2 8 (words 80 W)) ⋆ unmetered)
+abbrev Rest := FromRound sha512 80 (·.add 16) 8 8 8 (L := Locals) (X := Exit) .ret
 
-theorem part4004_spec : FromRound part4004 74 := by
+theorem part4004_spec : Rest part4004 74 := by
   intro p0 i2 v s W H H' hp
   have h0 : Added H' (Sha2.state sha512 W H 80) H' 0 := .zero rfl
   unfold part4004
@@ -295,90 +275,89 @@ theorem part4004_spec : FromRound part4004 74 := by
 
 attribute [local irreducible] part4004
 
-theorem part3692_spec : FromRound part3692 68 := by
+theorem part3692_spec : Rest part3692 68 := by
   intro p0 i2 v s W H H' hp
   unfold part3692
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part4004_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part3692
 
-theorem part3380_spec : FromRound part3380 62 := by
+theorem part3380_spec : Rest part3380 62 := by
   intro p0 i2 v s W H H' hp
   unfold part3380
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part3692_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part3380
 
-theorem part3068_spec : FromRound part3068 56 := by
+theorem part3068_spec : Rest part3068 56 := by
   intro p0 i2 v s W H H' hp
   unfold part3068
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part3380_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part3068
 
-theorem part2756_spec : FromRound part2756 50 := by
+theorem part2756_spec : Rest part2756 50 := by
   intro p0 i2 v s W H H' hp
   unfold part2756
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part3068_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part2756
 
-theorem part2444_spec : FromRound part2444 44 := by
+theorem part2444_spec : Rest part2444 44 := by
   intro p0 i2 v s W H H' hp
   unfold part2444
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2756_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part2444
 
-theorem part2132_spec : FromRound part2132 38 := by
+theorem part2132_spec : Rest part2132 38 := by
   intro p0 i2 v s W H H' hp
   unfold part2132
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2444_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part2132
 
-theorem part1820_spec : FromRound part1820 32 := by
+theorem part1820_spec : Rest part1820 32 := by
   intro p0 i2 v s W H H' hp
   unfold part1820
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2132_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part1820
 
-theorem part1508_spec : FromRound part1508 26 := by
+theorem part1508_spec : Rest part1508 26 := by
   intro p0 i2 v s W H H' hp
   unfold part1508
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part1820_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part1508
 
-theorem part1196_spec : FromRound part1196 20 := by
+theorem part1196_spec : Rest part1196 20 := by
   intro p0 i2 v s W H H' hp
   unfold part1196
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part1508_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part1196
 
-theorem part884_spec : FromRound part884 14 := by
+theorem part884_spec : Rest part884 14 := by
   intro p0 i2 v s W H H' hp
   unfold part884
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part1196_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part884
 
-theorem part572_spec : FromRound part572 8 := by
+theorem part572_spec : Rest part572 8 := by
   intro p0 i2 v s W H H' hp
   unfold part572
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part884_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part572
 
-theorem part260_spec : FromRound part260 2 := by
+theorem part260_spec : Rest part260 2 := by
   intro p0 i2 v s W H H' hp
   unfold part260
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part572_spec _ _ _ _ _ _ _)]
 
 attribute [local irreducible] part260
-
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 400000 in

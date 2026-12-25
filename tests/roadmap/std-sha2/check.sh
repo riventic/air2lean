@@ -20,13 +20,11 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     --prefix sha2. --profile abi64-le-v1
 done
 cmp "$work/0.17.1/StdSha2/Gen.lean" "$dir/StdSha2/Gen.lean"
-python3 -B "$dir/proofs.py" --check
 python3 -B scripts/fixtures.py build StdSha2
 python3 -B scripts/fixtures.py audit StdSha2.Rules StdSha2.Proofs --declaration StdSha2.round256_spec \
   --declaration StdSha2.round512_spec
-# The same proof text over 0.16.0.
-cp "$dir/StdSha2/Rules.lean" "$work/0.16.0/StdSha2/"
-python3 -B "$dir/proofs.py" "$work/0.16.0/StdSha2/Gen.lean" > "$work/0.16.0/StdSha2/Proofs.lean"
+# The same two files over 0.16.0.
+cp "$dir/StdSha2/Rules.lean" "$dir/StdSha2/Proofs.lean" "$work/0.16.0/StdSha2/"
 python3 -B scripts/fixtures.py workspace std-sha2-0-16-0 --src "$work/0.16.0"
 python3 -B scripts/fixtures.py axioms --workspace std-sha2-0-16-0 StdSha2.Proofs
 # 0.15.2 and 0.14.1: `round` stops in the model.

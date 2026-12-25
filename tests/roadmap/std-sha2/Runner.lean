@@ -103,7 +103,7 @@ def undefinedItem : IO UInt32 := do
     match ((round ⟨some 0, 0⟩ ⟨some 1, 0⟩).run (memory state (.replicate block 0) 0)).run with
     | some (.error .unspecified) => IO.println s!"{name}: `round` stops at an undefined item"
     | some (.error e) => IO.eprintln s!"{name}: `round` stops with {repr e}"; return 1
-    | some (.ok _) => IO.eprintln s!"{name}: `round` returns: prove it (proofs.py), and drop this row"; return 1
+    | some (.ok _) => IO.eprintln s!"{name}: `round` returns: prove it (check.sh), and drop this row"; return 1
     | none => IO.eprintln s!"{name}: `round` does not end"; return 1
   return 0
 
