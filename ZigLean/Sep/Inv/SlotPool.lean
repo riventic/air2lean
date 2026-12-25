@@ -395,7 +395,7 @@ private theorem junk_of_free {tl : Option Ptr} : ∀ (fs : List Ptr) (hd : Optio
         sep_assoc h) (EUpd.lift fun _ => EUpd.trans (EUpd.frame junk_of_bytes) (EUpd.of_imp fun _ => junk_join))))
 
 /-- **A program that ends gives up its slots**, and has the pool's own memory back. -/
-theorem slotInvAt.end {P : Nat → List Ptr → Prop} : EUpd (slotInvAt hdr N Z la P t hact).own
+theorem slotInvAt.giveUp {P : Nat → List Ptr → Prop} : EUpd (slotInvAt hdr N Z la P t hact).own
     (FAssn.ex fun c : Nat => FAssn.ex fun hd : Option Ptr => hdr c hd ⋆ Junk) := by
   refine EUpd.exAll fun c => EUpd.exAll fun hd => EUpd.exAll fun fs => EUpd.lift fun _ => ?_
   refine EUpd.trans (EUpd.frameL (EUpd.trans (EUpd.frame (junk_of_free fs hd)) (EUpd.trans (EUpd.frameL ?_)

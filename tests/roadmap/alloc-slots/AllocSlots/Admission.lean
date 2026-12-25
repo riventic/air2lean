@@ -22,11 +22,11 @@ def setup : MemM Ptr := do
 theorem slots {A : Nat} (hA : A + 64 ≤ 2 ^ 63) (h8 : A % 8 = 0) : (buf A 4).Slots 16 3 :=
   ⟨by decide, rfl, Int.le_refl 0, by simp; omega, by simpa using h8, by decide⟩
 
-theorem setup_spec (A : Nat) (q : Frac) (bs : Array Byte) (hA : A + 64 ≤ 2 ^ 63) :
+theorem setup_spec (A : Nat) (q : Frac) (bs : Array Byte) :
     FTriple ((up (regionIn bufp A 64 .global 8 bs) ⋆ (bshare 5 q 64 ⋆ bclaim 5 0 64 none)) ⋆
         (known 5 A ⋆ (vtR vtp fns.toList ⋆ plain))) setup
-      (fun p => FAssn.ex fun b => fresh p (buf A 4) 4 5 q 8 bs ⋆ bauth b 32 .stack Frac.one) := by
-  unfold setup
+      (fun p => FAssn.ex fun b => (fresh p (buf A 4) 4 5 q 8 bs ⋆ plain) ⋆ bauth b 32 .stack Frac.one) := by
+  unfold setup fresh mem
   fsym
 
 /-- The set-up returns from the start memory, by the kernel. -/
@@ -38,8 +38,8 @@ nonvacuity_witness cAllocSpec.creation := by
   generalize hrun : (setup.run (mem0 .fresh #[])).run = o at hr
   match o, hr with
   | some (.ok (p, m)), _ =>
-    obtain ⟨r', hh', ⟨b, h⟩, hs⟩ := (setup_spec A _ _ hA).holds_of_ok hh hp (mem0_fseq .fresh #[]) hrun
+    obtain ⟨r', hh', ⟨b, h⟩, hs⟩ := (setup_spec A _ _).holds_of_ok hh hp (mem0_fseq .fresh #[]) hrun
     exact ⟨p, buf A 4, 4, 5, _, 8, _, slots hA h8, rfl, by simp,
-      FAdmit.iff_at.mpr ⟨m, hs, FAdmit.At.frame ⟨r', rF, hh', h⟩⟩⟩
+      FAdmit.iff_at.mpr ⟨m, hs, FAdmit.At.frame (FAdmit.At.frame ⟨r', rF, hh', h⟩)⟩⟩
 
 end AllocSlots.Start

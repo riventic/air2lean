@@ -41,7 +41,7 @@ theorem client_pool [Ext] (ctx : Ptr) (N : BumpBuf) (m : BitVec 64) (v : BitVec 
     simp only [Zig.emp_sep_eq]
   have h := Client.client_spec ctx vtp fns (inv ctx N m) Frac.one v trivial trivial (cAllocSpec_dispatch ctx N m)
   rw [e] at h
-  exact h.eupd_post fun _ => EUpd.frameL (EUpd.frame slotInvAt.end)
+  exact h.eupd_post fun _ => EUpd.frameL (EUpd.frame slotInvAt.giveUp)
 
 /-- The pool's slots out of the buffer: the rest of the buffer stays with the program. -/
 theorem split {A : Nat} {n : BitVec 64} {q : Frac} {bs : Array Byte} (hs : bs.size = 64) :
