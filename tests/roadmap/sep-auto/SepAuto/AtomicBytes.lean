@@ -61,6 +61,26 @@ example (hs : bs.size = 8) (x : BitVec 32) (y : BitVec 8) :
         (writeBytes (writeBytes bs 4 (Enc.encode x)) 0 (Enc.encode y)))) := by
   fsym
 
+/-- An op at an owned word whose pointer is a variable: the rules about byte `k` of a region (`p.add k`) do
+not fit its pick, which is compared argument by argument, not by unfolding the count of its choices. -/
+example (v x : BitVec 64) :
+    CTriple (apts p v)
+      ((do
+        atomicStoreC .release 8 p x
+        atomicLoadC (n := 64) .acquire 8 p : CM Tgt Unit (BitVec 64)).run' ())
+      (fun r => ⟪r = x⟫ ⋆ apts p x) := by
+  fsym
+
+set_option linter.unusedVariables false in
+/-- Rejected: the word at `p` is not the one that the op writes. -/
+example (q : Ptr) (v x : BitVec 64) : True := by
+  fail_if_success
+    have : CTriple (apts p v)
+        ((atomicStoreC .release 8 q x : CM Tgt Unit Unit).run' ()) (fun _ => apts p v) := by
+      fsym
+      done
+  trivial
+
 end Conc
 
 end Zig.SepAuto.AtomicBytes
