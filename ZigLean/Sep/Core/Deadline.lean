@@ -47,6 +47,12 @@ def CoN.deadline : {n : Nat} → Nat → CoN Tgt α n → CoN Tgt α n
 /-- **`x` with the deadline of `d` stops** (module doc). -/
 def ConcM.deadline (d : Nat) (x : ConcM Tgt α) : ConcM Tgt α := fun n m => (x n m).deadline d
 
+theorem ConcM.deadline_pure (d : Nat) (a : α) :
+    (pure a : ConcM Tgt α).deadline d = pure a := by
+  funext n m
+  show CoN.deadline d (.leaf (some (.ok (a, m)))) = .leaf (some (.ok (a, m)))
+  simp only [CoN.deadline]
+
 /-- The run `t` with the in-thread answer at each stop that one thread answers itself. -/
 def CoN.alone : {n : Nat} → CoN Tgt α n → CoN Tgt α n
   | _, .leaf r => .leaf r
@@ -244,7 +250,7 @@ theorem deadline_loop {σ ε : Type} {body : CM Tgt σ ε} {again : ε → Bool}
   refine deadline_call (step s n) fun ⟨e, s'⟩ => ?_
   cases h : again e
   · simp only [floopNext, h, Bool.false_eq_true, ↓reduceIte]
-    exact ret (Q := post) (e, s')
+    exact ConcM.deadline_pure (Tgt := Tgt) (b * n) (e, s') ▸ ret (Q := post) (e, s')
   · simp only [floopNext, h, ↓reduceIte]
     exact ex fun n' => lift fun hlt => (ih n' hlt s').deadline_mono (Nat.mul_le_mul_left b hlt)
 

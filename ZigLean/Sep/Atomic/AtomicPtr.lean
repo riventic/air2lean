@@ -489,24 +489,26 @@ theorem casPtrPrep_ne_none {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal �
   exact M.bind_run_ne_none (casReadPrep_ne_none _ _ _) fun _ =>
     M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
 
+theorem rmwWriteOf_ne_none {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bs : Array Byte}
+    (m : Mem) : ((rmwWriteOf li pos ord rd bs).run m).run ≠ none := by
+  unfold rmwWriteOf
+  rw [MemM.leaveScIf_run]
+  cases hq : ord.isAcq <;> simp only [Bool.false_eq_true, ↓reduceIte]
+  · exact M.bind_run_ne_none M.get_run_ne_none (fun _ =>
+      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _) _
+  · exact M.bind_run_ne_none (M.modify_run_ne_none _) (fun _ =>
+      M.bind_run_ne_none M.get_run_ne_none fun _ =>
+      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _) _
+
 theorem casPtrFinish_ne_none {α : Type} [Enc α] (succ fail : AtomicOrder) (align : Nat) (p : Ptr)
     (li pos : Nat) (rd : Msg) (old new : α) (ok : Bool) :
     ∀ m, ((casPtrFinish succ fail align p li pos rd old new ok).run m).run ≠ none := by
-  unfold casPtrFinish casMarkWrite rmwWriteOf
+  unfold casPtrFinish casMarkWrite
   split
   · exact M.bind_run_ne_none (M.bind_run_ne_none M.get_run_ne_none fun _ =>
         M.bind_run_ne_none (M.lift_run_ne_none (Mem.accessW_run_ne_none _ _ _ _)) fun _ =>
         recordAccess_run_ne_none _ _ _ _) fun _ =>
-      M.bind_run_ne_none (M.bind_run_ne_none M.get_run_ne_none fun _ =>
-        M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => by
-          split
-          · exact M.bind_run_ne_none (M.modify_run_ne_none _) fun _ =>
-              M.bind_run_ne_none M.get_run_ne_none fun _ =>
-              M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _
-          · exact M.bind_run_ne_none (M.pure_run_ne_none _) fun _ =>
-              M.bind_run_ne_none M.get_run_ne_none fun _ =>
-              M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _) fun _ =>
-      M.pure_run_ne_none _
+      M.bind_run_ne_none rmwWriteOf_ne_none fun _ => M.pure_run_ne_none _
   · exact M.bind_run_ne_none (readMsg_run_ne_none _ _ _) fun _ => M.pure_run_ne_none _
 
 /-- **Strong pointer `cmpxchg`** of an owned pointer-valued word that holds the expected value,
