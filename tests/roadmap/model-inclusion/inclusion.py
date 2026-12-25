@@ -11,8 +11,7 @@ and requires outcome-set inclusion (native result in the model's outcomes), not 
   `policy-inputs` (no failure with and without the harness's 1 MiB request cap, and a failure
   at each of the first `FAIL_PREFIX` attempts). A subset of the policies under-approximates the
   model's outcome set, so an inclusion found here is real; a miss is a divergence or a policy
-  to add. A native result outside the outcomes of an input that is out of memory under the cap
-  is reported as `unevaluated`, never as included.
+  to add.
 * `sync` and `iogroup` with `Io.Threaded` and `Io.Threaded.global_single_threaded`; the
   model's outcomes are found by the differential schedule search, with a native hang
   searched as the model's `Zig.Error.deadlock` (every thread blocked).
@@ -52,7 +51,6 @@ IO_FUNCTIONS = {ex: tuple(sorted(p.stem for p in (ROOT / f'tests/diff/{ex}/input
                 for ex in ('sync', 'iogroup')}
 IO_PROBES = ('cancelProbe', 'handoffProbe')
 FAIL_PREFIX = 4
-OUT_OF_MEMORY = {'err': 'OutOfMemory'}
 HANG = 'hang'
 DEADLOCK = '{"fail":"Zig.Error.deadlock"}'
 ILLEGAL = '{"fail":"Zig.Error.illegal"}'
@@ -144,16 +142,13 @@ def canonical(line: str, ctors: dict[str, str]) -> str:
     return json.dumps(record, sort_keys=True, separators=(',', ':'))
 
 
-def row(row_id: str, native: list[str], included: list[bool | None], note: str = '') -> dict:
-    """`included[i]`: native result i is a model outcome (True), is not (False), or was not
-    evaluated (None, see `lists_rows`)."""
+def row(row_id: str, native: list[str], included: list[bool], note: str = '') -> dict:
+    """`included[i]`: native result i is a model outcome."""
     counts = collections.Counter(native)
-    missed = sorted({n for n, ok in zip(native, included) if ok is False})
-    unevaluated = sum(ok is None for ok in included)
+    missed = sorted({n for n, ok in zip(native, included) if not ok})
     # Per-input results (lists) are summarized; a few distinct results are kept whole.
     shown = {'native': dict(sorted(counts.items()))} if len(counts) <= 8 else {'native_distinct': len(counts)}
-    return {'id': row_id, 'runs': len(native), 'included': sum(ok is True for ok in included),
-            **({'unevaluated': unevaluated} if unevaluated else {}), **shown, 'outside_model': missed[:3],
+    return {'id': row_id, 'runs': len(native), 'included': sum(included), **shown, 'outside_model': missed[:3],
             'status': 'fail' if missed else 'pass', **({'note': note} if note else {})}
 
 
@@ -167,12 +162,7 @@ def lists_rows(work: Path) -> list[dict]:
                       lines(work / f'native-{kind}/tests/diff/out/zig/lists/{name}.jsonl')]
             if len(native) != len(groups):
                 raise ValueError(f'lists.{name}: {len(native)} native lines for {len(groups)} model inputs')
-            # A failure-free model run that is out of memory was stopped by the request cap.
-            included = [True if n in group else
-                        None if json.loads(group[0]).get('ok') == OUT_OF_MEMORY else False
-                        for n, group in zip(native, groups)]
-            rows.append(row(f'lists/{kind}/{name}', native, included,
-                            'unevaluated: a request above the 1 MiB harness cap' if None in included else ''))
+            rows.append(row(f'lists/{kind}/{name}', native, [n in group for n, group in zip(native, groups)]))
     return rows
 
 

@@ -296,12 +296,12 @@ MUTANTS = {
     'inclusion-hang-included-by-race': (
         'tests/roadmap/model-inclusion/inclusion.py', "(m == ILLEGAL and t != DEADLOCK)",
         "(m == ILLEGAL)", 'tests/roadmap/model-inclusion/test_inclusion.py', 'inclusion', ('Inclusion.test_io_hang_needs_a_model_deadlock',)),
-    # E04 (W3): an input the capped model cannot evaluate is never counted as included.
-    'inclusion-cap-limited-counted-included': (
+    # E04 (W3): a model that is out of memory under every policy does not include a native value.
+    'inclusion-out-of-memory-includes-any-value': (
         'tests/roadmap/model-inclusion/inclusion.py',
-        "                        None if json.loads(group[0]).get('ok') == OUT_OF_MEMORY else False\n",
-        "                        True if json.loads(group[0]).get('ok') == OUT_OF_MEMORY else False\n",
-        'tests/roadmap/model-inclusion/test_inclusion.py', 'inclusion', ('Inclusion.test_cap_limited_input_is_unevaluated_not_included',)),
+        "[n in group for n, group in zip(native, groups)]",
+        "[n in group or 'OutOfMemory' in group[0] for n, group in zip(native, groups)]",
+        'tests/roadmap/model-inclusion/test_inclusion.py', 'inclusion', ('Inclusion.test_value_of_an_input_out_of_memory_in_the_model_fails',)),
     # D03 (W1): a claim about a function with an Allocator/Io parameter names its premise.
     'claims-caller-obligations-dropped': (
         'scripts/claims.py', "                         'caller_obligations': obligations.get(theorem['name'], []),\n",

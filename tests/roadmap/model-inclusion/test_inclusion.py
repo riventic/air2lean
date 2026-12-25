@@ -64,7 +64,7 @@ class Inclusion(unittest.TestCase):
         self.lists_fixture('{"ok":5,"bufs":["02"]}')
         self.assertEqual({r['status'] for r in inclusion.lists_rows(self.work)}, {'fail'})
 
-    def test_cap_limited_input_is_unevaluated_not_included(self):
+    def test_value_of_an_input_out_of_memory_in_the_model_fails(self):
         width = len(inclusion.policies())
         oom = '{"ok":{"err":"OutOfMemory"},"bufs":[],"live":0}'
         for name in inclusion.LISTS:
@@ -72,7 +72,7 @@ class Inclusion(unittest.TestCase):
             for kind in inclusion.ALLOCATORS:
                 write(self.work / f'native-{kind}/tests/diff/out/zig/lists/{name}.jsonl', ['{"ok":"7","bufs":[]}'])
         rows = inclusion.lists_rows(self.work)
-        self.assertEqual({(r['status'], r['included'], r.get('unevaluated')) for r in rows}, {('pass', 0, 1)})
+        self.assertEqual({(r['status'], r['included']) for r in rows}, {('fail', 0)})
 
     def test_native_panic_maps_to_model_constructor(self):
         ctors = inclusion.panic_ctors()

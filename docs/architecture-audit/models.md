@@ -234,8 +234,9 @@ handoffProbe=5 (or out of fuel)            handoffProbe(single_threaded)=hang (t
   natively with `page_allocator`, `FixedBufferAllocator`, `ArenaAllocator`,
   `DebugAllocator`, `Io.Threaded` and `global_single_threaded`, and requires outcome-set
   inclusion. D-IO-CONCURRENT is its one expected failure (D-IO-CANCEL and D-IO-INLINE were, until
-  the model included them); any other divergence fails it. (The allocator probes left it with the hand-written model: the audit's
-  own check requires their exact native results of the translated allocators.)
+  the model included them); any other divergence fails it. (The allocator probes left it with the
+  hand-written model: the audit's own check requires their exact native results of the translated
+  allocators.)
 - 0d: a project registry binding in a std namespace is rejected unless it is an OS
   primitive (`osPrimitiveBindings`); matched by name until B1 lands.
 

@@ -280,11 +280,10 @@ which this gate found: `global_single_threaded` makes `Group.concurrent` return
 expected failure with reason and link; any other native result outside the model fails the gate,
 and so does a known divergence that no longer diverges. The model outcomes are a subset of the
 policies (no failure, with and without the harness's 1 MiB request cap, and each of the first
-four attempts failing) and schedules, so an inclusion is real; an input that the model could
-evaluate only under the cap would be reported as unevaluated (none is). `evidence.json` records
-each row (example, implementation, function): runs, included, the native results, and its
-status. `validate` also fails when the evidence lacks a function of the examples. The gate runs in
-the `macos/0.16.0` CI row and, as every such step, in the full build on a Mac.
+four attempts failing) and schedules, so an inclusion is real. `evidence.json` records each row
+(example, implementation, function): runs, included, the native results, and its status.
+`validate` also fails when the evidence lacks a function of the examples. The gate runs in the
+`macos/0.16.0` CI row and, as every such step, in the full build on a Mac.
 
 ```sh
 bash tests/roadmap/model-inclusion/check.sh      # builds the difftest, writes evidence.json
