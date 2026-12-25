@@ -93,6 +93,14 @@ def y : Operand := ("y", "r", 64)
 -- An early write to an output that may share an input's register.
 #guard violates "mov %[ret], #0\nadd %[ret], %[ret], %[x]" [ret] [x] "after a write to an output"
 #guard accepts "mov %[ret], #0\nadd %[ret], %[ret], %[x]" [("ret", "=&r", 64)] [x]
+-- An input tied to an early-clobber output is that output's register until the write.
+#guard accepts "add %[ret], %[ret], %[y]" [("ret", "=&r", 64)] [("_", "0", 64), y]
+-- An operand in a vector register is none of a general-register instruction.
+#guard uncovered "mov %[ret:x], %[x:x]" [("ret", "=w", 64)] [("x", "w", 64)] "64 bits wide in a vector"
+#guard uncovered "mov %[ret:x], %[x:x]" [("ret", "=w", 128)] [("x", "w", 128)] "is in a vector register"
+#guard uncovered "mov %[ret:x], %[x:x]" [("ret", "={v0}", 128)] [x] "is in a vector register"
+#guard uncovered "mov %[ret:x], %[x:x]" [("ret", "=r", 128)] [x] "outside a vector register"
+#guard uncovered "mov %[ret:x], %[x:x]" [("ret", "=x", 128)] [x] "not the target's vector class"
 #guard uncovered "add %[ret], %[x:w], %[y]" [ret] [x, y] "w and x registers"
 #guard uncovered "mov %[ret], x31" [ret] [] "'x31'"
 #guard uncovered "mov %[ret], x01" [ret] [] "'x01'"

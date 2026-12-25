@@ -288,14 +288,15 @@ def decode (t : String) : Except String Instr := do
     #[.w64, .w64, .w64, .w64] stmt).mapError (·.message)
 
 def initial (i : Array (BitVec 64)) : State Reg := fun
-  | .reg (.x n) => i[n.val]?.getD 0
-  | .reg .nzcv => i[4]!
+  | .reg (.x n) => (i[n.val]?.getD 0).setWidth 128
+  | .reg .nzcv => i[4]!.setWidth 128
   | _ => 0
 
 def hex (v : BitVec 64) : String := String.ofList (Nat.toDigits 16 v.toNat)
 
 /-- The probe's line for the state after an instruction. -/
-def row (s : State Reg) : String := s!"{hex (s (.reg (.x 0)))} {hex (s flagsLoc)}"
+def row (s : State Reg) : String :=
+  s!"{hex (s.get .w64 (.reg (.x 0)))} {hex (s.get .w64 flagsLoc)}"
 
 /-! ## Coverage -/
 
@@ -393,7 +394,7 @@ def atSize (op : Op) (sz : Size) : Bool :=
 /-! ## Mutants -/
 
 def mapFlags (g : Flags → Flags) (s : State Reg) : State Reg :=
-  s.set .w64 flagsLoc (g (.ofBits (s flagsLoc))).toBits
+  s.set .w64 flagsLoc (g (.ofBits (s.get .w64 flagsLoc))).toBits
 
 /-- `crc32*` with its step changed. -/
 def mapCrc (g : {n : Nat} → (BitVec 32 → BitVec n → BitVec 32) → BitVec 32 → BitVec n → BitVec 32)
@@ -412,7 +413,7 @@ def mutants : List (String × (Instr → State Reg → State Reg)) := [
     | _ => i.step s),
   ("w-upper-kept", fun i s => match i.sz, i.dst with
     | .w, some l => (i.step s).set .w64 l
-        ((s l &&& 0xffffffff00000000) ||| (i.step s l &&& 0xffffffff))
+        ((s.get .w64 l &&& 0xffffffff00000000) ||| ((i.step s).get .w64 l &&& 0xffffffff))
     | _, _ => i.step s),
   ("sxtw-unsigned", fun i s => match i.op with
     | .addSub b f (.ext .sxtw k) => { i with op := .addSub b f (.ext .uxtw k) : Instr }.step s
@@ -425,7 +426,7 @@ def mutants : List (String × (Instr → State Reg → State Reg)) := [
     | _ => i.step s),
   ("logic-flags-kept", fun i s => match i.op with
     | .logic _ _ true _ _ =>
-      let old := Flags.ofBits (s flagsLoc)
+      let old := Flags.ofBits (s.get .w64 flagsLoc)
       mapFlags (fun f => { f with c := old.c, v := old.v }) (i.step s)
     | _ => i.step s),
   ("shift-not-reduced", fun i s => match i.op, i.dst with
@@ -447,7 +448,7 @@ def mutants : List (String × (Instr → State Reg → State Reg)) := [
     | .extr _ => { i with srcs := i.srcs.reverse : Instr }.step s
     | _ => i.step s),
   ("ccmp-flags-kept", fun i s => match i.op with
-    | .condCmp b _ c => { i with op := .condCmp b (.ofBits (s flagsLoc)) c : Instr }.step s
+    | .condCmp b _ c => { i with op := .condCmp b (.ofBits (s.get .w64 flagsLoc)) c : Instr }.step s
     | _ => i.step s),
   ("ccmp-unconditional", fun i s => match i.op with
     | .condCmp b f _ => { i with op := .condCmp b f .al : Instr }.step s

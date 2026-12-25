@@ -39,11 +39,11 @@ namespace AsmPlacement
 open Zig.Isa hiding Block Fault
 open Zig.Isa.X86
 
-/-- The machine state with `v` in the register `r` and 0 elsewhere. -/
-def only (r : Fin 16) (v : BitVec 64) : State Reg := fun l => if l = .reg r then v else 0
+/-- The machine state with `v` in the general register `r` and 0 elsewhere. -/
+def only (r : Fin 16) (v : BitVec 128) : State Reg := fun l => if l = .reg (.gpr r) then v else 0
 
 /-- The outputs of the placed block on the machine, from `p0`. -/
-def machine (P : Placement Reg) (b : Block) (p0 : State Reg) (k : Nat) : Option (BitVec 64) :=
+def machine (P : Placement Reg) (b : Block) (p0 : State Reg) (k : Nat) : Option (BitVec 128) :=
   (P.exec b p0).map (P.out b · k)
 
 /-! ## `"stale-read-unchecked"` -/
@@ -55,7 +55,7 @@ def staleRead : Block where
   outputs := [(.vreg 0, .w64)]
 
 /-- Both operands in `rax`. -/
-def shared : Placement Reg := ⟨fun _ => 0, fun _ => []⟩
+def shared : Placement Reg := ⟨fun _ => .gpr 0, fun _ => []⟩
 
 theorem staleRead_rejected : staleRead.check = some (.staleRead 1 (.vreg 1)) := by decide
 
@@ -80,7 +80,8 @@ def staleAddress : Block where
   outputs := [(.vreg 0, .w64), (.mem 1, .w64)]
 
 /-- `ret` in `rax`, `x` in `rcx`, the address of `m` in `rax`. -/
-def addressInOutput : Placement Reg := ⟨fun k => if k = 0 then 0 else 1, fun _ => [0]⟩
+def addressInOutput : Placement Reg :=
+  ⟨fun k => if k = 0 then .gpr 0 else .gpr 1, fun _ => [.gpr 0]⟩
 
 theorem staleAddress_rejected : staleAddress.check = some (.staleAddress 1 (.mem 1)) := by decide
 
@@ -106,7 +107,7 @@ def undefinedRead : Block where
   outputs := [(.vreg 0, .w64)]
 
 /-- `ret` in `rax`, `x` in `rcx`: no register is shared. -/
-def apart : Placement Reg := ⟨fun k => if k = 0 then 0 else 1, fun _ => []⟩
+def apart : Placement Reg := ⟨fun k => if k = 0 then .gpr 0 else .gpr 1, fun _ => []⟩
 
 theorem undefinedRead_rejected : undefinedRead.check = some (.undefinedRead 0 (.vreg 1)) := by
   decide
@@ -117,25 +118,26 @@ theorem undefinedRead_admissible : apart.Admissible undefinedRead := by
       Placement.loc]
 
 /-- `rcx` holds the input 5 in its low half and the caller's bits above it. -/
-theorem undefinedRead_entry : apart.Entry undefinedRead [5] (only 1 0xdead00000005#64) := by
+theorem undefinedRead_entry : apart.Entry undefinedRead [5] (only 1 0xdead00000005#128) := by
   simp [Placement.Entry, undefinedRead, apart, Placement.loc, only, initState, State.get]
   decide
 
 theorem undefinedRead_differs :
     undefinedRead.out [5] 0 = 5 ∧
-      machine apart undefinedRead (only 1 0xdead00000005#64) 0 = some 0xdead00000005#64 := by
+      machine apart undefinedRead (only 1 0xdead00000005#128) 0 = some 0xdead00000005#128 := by
   constructor <;> rfl
 
 /-! ## `"undeclared-write-unchecked"` -/
 
 /-- `xorl %%ecx, %%ecx; movq %[x], %[ret]` without an `rcx` clobber. -/
 def undeclaredWrite : Block where
-  instrs := [.bin .xor .w32 (.loc (.reg 1)) (.reg 1), .bin .mov .w64 (.loc (.vreg 1)) (.vreg 0)]
+  instrs := [.bin .xor .w32 (.loc (.reg (.gpr 1))) (.reg (.gpr 1)),
+    .bin .mov .w64 (.loc (.vreg 1)) (.vreg 0)]
   inputs := [(.vreg 1, .w64)]
   outputs := [(.vreg 0, .w64)]
 
 theorem undeclaredWrite_rejected :
-    undeclaredWrite.check = some (.undeclaredWrite 0 (.reg 1)) := by decide
+    undeclaredWrite.check = some (.undeclaredWrite 0 (.reg (.gpr 1))) := by decide
 
 /-- Without the clobber the compiler may hold `x` in `rcx`. -/
 theorem undeclaredWrite_admissible : apart.Admissible undeclaredWrite := by
@@ -153,7 +155,7 @@ theorem undeclaredWrite_differs :
 /-! ## `"mem-width-unchecked"` -/
 
 /-- The machine state with `v` in the memory operand `k` and 0 elsewhere. -/
-def onlyMem (k : Nat) (v : BitVec 64) : State Reg := fun l => if l = .mem k then v else 0
+def onlyMem (k : Nat) (v : BitVec 128) : State Reg := fun l => if l = .mem k then v else 0
 
 /-- `movq %[x], %[ret]` with a 32-bit `[x] "m"`: the instruction reads 8 bytes at the operand. -/
 def memWidth : Block where
@@ -168,13 +170,13 @@ theorem memWidth_admissible : apart.Admissible memWidth := by
     simp [memWidth, apart, Block.operandLocs, Block.inputLocs, Block.outputLocs, Placement.loc]
 
 /-- The operand's 4 bytes hold 5; the bytes after them are not the operand's. -/
-theorem memWidth_entry : apart.Entry memWidth [5] (onlyMem 1 0xdead00000005#64) := by
+theorem memWidth_entry : apart.Entry memWidth [5] (onlyMem 1 0xdead00000005#128) := by
   simp [Placement.Entry, memWidth, apart, Placement.loc, onlyMem, initState, State.get]
   decide
 
 theorem memWidth_differs :
     memWidth.out [5] 0 = 5 ∧
-      machine apart memWidth (onlyMem 1 0xdead00000005#64) 0 = some 0xdead00000005#64 := by
+      machine apart memWidth (onlyMem 1 0xdead00000005#128) 0 = some 0xdead00000005#128 := by
   constructor <;> rfl
 
 /-! ## `"output-undefined-unchecked"` -/
@@ -216,7 +218,7 @@ theorem lzcnt_admissible : shared.Admissible lzcnt := by
 
 /-- The theorem's hypotheses are satisfiable with both operands in one register, and its
 conclusion is what the machine computes: `lzcnt(1) = 63`. -/
-theorem lzcnt_shared (x : BitVec 64) (p0 : State Reg) (h : p0 (.reg 0) = x) :
+theorem lzcnt_shared (x : BitVec 128) (p0 : State Reg) (h : p0 (.reg (.gpr 0)) = x) :
     ∃ p, shared.exec lzcnt p0 = some p ∧
       shared.out lzcnt p 0 = lzcnt.out [x] 0 := by
   have hentry : shared.Entry lzcnt [x] p0 := by
@@ -225,5 +227,35 @@ theorem lzcnt_shared (x : BitVec 64) (p0 : State Reg) (h : p0 (.reg 0) = x) :
   exact ⟨p, hrun, hout 0⟩
 
 theorem lzcnt_shared_one : machine shared lzcnt (only 0 1) 0 = some 63 := by rfl
+
+/-! ## An input tied to an early-clobber output
+
+`mov $0, %[ret]` first, or a read of the tied input first: the input is the output's own register,
+so the block may read it until it writes the output. -/
+
+/-- `addq %[y], %[ret]` with `[ret] "=&r"`, `[_] "0"` and `[y] "r"`. -/
+def tiedEarly : Block where
+  instrs := [.bin .add .w64 (.loc (.vreg 2)) (.vreg 0)]
+  inputs := [(.vreg 0, .w64), (.vreg 2, .w64)]
+  outputs := [(.vreg 0, .w64)]
+  early := [.vreg 0]
+
+theorem tiedEarly_checked : tiedEarly.check = none := by decide
+
+theorem tiedEarly_admissible : apart.Admissible tiedEarly := by
+  refine ⟨?_, ?_, ?_⟩ <;>
+    simp [tiedEarly, apart, Block.operandLocs, Block.inputLocs, Block.outputLocs, Placement.loc]
+
+/-! ## `"register-file-unchecked"` -/
+
+/-- `movq %[x], %[ret]` with `x` operands: not the general-register `mov`, which would keep the upper
+half of the vector register that the real instruction clears. -/
+def vectorMov (w : Width) : Block where
+  instrs := [.bin .mov w (.loc (.vec 1)) (.vec 0)]
+  inputs := [(.vec 1, w)]
+  outputs := [(.vec 0, w)]
+
+theorem vectorMov_rejected : ∀ w ∈ [Width.w8, .w16, .w32, .w64, .w128],
+    (vectorMov w).check = some (.noEncoding 0) := by decide
 
 end AsmPlacement

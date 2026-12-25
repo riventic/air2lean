@@ -3030,11 +3030,12 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         or read-write output (A01)"
     for (i, j) in inputs.zipIdx do
       let tied := match i.constraint.toNat? with
-        | some k => (parsed[k]?).map fun po => !po.readWrite && !po.memory && !po.earlyClobber
+        -- An input tied to an early-clobber output is that output's register before the write.
+        | some k => (parsed[k]?).map fun po => !po.readWrite && !po.memory
         | none => none
       if tied == some false then
         throw s!"{fnName}: near line {line}: asm input constraint '{i.constraint}' ties to a \
-          read-write, memory or early-clobber output (A01)"
+          read-write or memory output (A01)"
       -- An `m` input of an integer is its value: the compiler spills it to a private stack
       -- slot (`codegen/llvm/FuncGen.zig` `airAssembly`), so the instructions read a copy (A01).
       let memInput := i.constraint == "m"

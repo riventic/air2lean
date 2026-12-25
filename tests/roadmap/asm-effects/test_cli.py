@@ -245,8 +245,8 @@ def main():
     # A matching input tied to a read-write or memory output.
     def tie_rw(i, _):
         i["inputs"][0]["constraint"] = "0"
-    checks += reject(binary, only("addr", tie_rw), "ties to a read-write, memory or early-clobber")
-    checks += reject(binary, only("setm", tie_rw), "ties to a read-write, memory or early-clobber")
+    checks += reject(binary, only("addr", tie_rw), "ties to a read-write or memory output")
+    checks += reject(binary, only("setm", tie_rw), "ties to a read-write or memory output")
 
     print(f"{checks} asm-effect CLI checks passed")
 
