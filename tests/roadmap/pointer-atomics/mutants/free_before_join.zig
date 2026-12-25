@@ -1,6 +1,6 @@
 //! M01 / C09: a thread publishes a pointer to its new node with a release store; `main` loads it with
 //! acquire and reads the node through it, joins the thread and destroys the node. The allocator is
-//! the caller's: an open interface of the translation (`--allocator-model translated` with the
+//! the caller's: an open interface of the translation (with the
 //! registry of `mem.Allocator`), so `Publish/V0_17_1/Proofs.lean` proves the function for every
 //! allocator that meets the contract. `publish_run.zig` runs it over std's `FixedBufferAllocator`.
 //! With a relaxed store, or a destroy before the join, some schedule goes wrong (mutants/).

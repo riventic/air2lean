@@ -140,9 +140,9 @@
   "manifest_sha256": "6aaa8df490aef83b70f7836b096211b7380567eac8d9014a8aa2498b69a0fcfe",
   "schema": 1,
   "sources_sha256": {
-    "mutants/free_before_join.zig": "24f029c87b67bcf1da593185750f0b1017eda5093f6bb274c649292df5c6d986",
-    "mutants/relaxed_publish.zig": "52db5c5d2deaf6a160e5aa2a87ae84cdce7ffab3b8a8bd53b49f13b88829d5d8",
-    "publish.zig": "d71c695c82bd472924278e0419cfa80ff6757bb71b7e79ab72d4e66fcf2d71d8",
+    "mutants/free_before_join.zig": "9dc28e7a295562c724f0c6a1de8402ef87320de9090be4eabd11d63c98a6efa9",
+    "mutants/relaxed_publish.zig": "72f9a61b35a6ddc6d24b59c630a80c8caae4172aef0aacb60be24e918ba04722",
+    "publish.zig": "60cde9c408ae132ae435129f3514466facf1a564c6d9def9b5e3b871591bccd4",
     "publish_run.zig": "42a15da8a3b8a2d1ece8aa975cb0b8ce83e3622001b4fe026826f6f7017e6b2a"
   }
 }

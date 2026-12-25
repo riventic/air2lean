@@ -1609,7 +1609,8 @@ def voidValue : String := "()"
 (`checkUndefOperands`) and resolves to a `placeholder`, except under `undefFill`: the value of a
 store or global whose undefined parts are written separately (`undefParts`), or that no read observes
 (`deadUndefStores`), where `undefined` is filler (`0`, `false`, `default`), and an `undefined`
-single/many-item pointer operand: a pointer without an address (`Zig.undefPtr`). An `undefined` call argument is `callArg`'s. -/
+single/many-item pointer operand: a pointer without an address (`Zig.undefPtr`). An `undefined`
+call argument is `callArg`'s. -/
 partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Val)
     (undefFill : Bool := false) : String :=
   let resolve (v : Val) := fc.resolveVal env v undefFill
