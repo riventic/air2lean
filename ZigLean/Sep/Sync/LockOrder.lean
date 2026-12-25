@@ -38,7 +38,7 @@ key (a nest wait is private, `LockWord.NestKey`), as its waiter, and that waiter
 `Fits.live`). -/
 theorem holdLive_inners {ι : Type} {A : FLock γ} {B : ι → FLock γ} {K : ι → FPrim γ}
     {U : ι → (ThreadId → γ) → Res → Mem → Prop} {ok : ι → γ → Prop}
-    (hB : ∀ i, (B i).Fits (K i) P (U i) (ok i)) (hnest : ∀ p, A.nest p → ∃ i, p = (B i).ptr)
+    [∀ i, (B i).HasWord] (hB : ∀ i, (B i).Fits (K i) P (U i) (ok i)) (hnest : ∀ p, A.nest p → ∃ i, p = (B i).ptr)
     {UA : (ThreadId → γ) → Res → Mem → Prop}
     (hinv : ∀ G rX m, A.Inv G rX m → UA G rX m → P.inv G m) :
     ∀ G rX m v, A.Inv G rX m → UA G rX m → A.ph (G v) = .holdsAway → P.Live v G m := by
@@ -56,7 +56,7 @@ theorem holdLive_inners {ι : Type} {A : FLock γ} {B : ι → FLock γ} {K : ι
 
 /-- **The lock order's discharge for one inner lock** `B` (`holdLive_inners`). -/
 theorem holdLive_inner {A B : FLock γ} {K : FPrim γ} {U : (ThreadId → γ) → Res → Mem → Prop}
-    {ok : γ → Prop} (hB : B.Fits K P U ok) (hnest : ∀ p, A.nest p → p = B.ptr)
+    {ok : γ → Prop} [B.HasWord] (hB : B.Fits K P U ok) (hnest : ∀ p, A.nest p → p = B.ptr)
     {UA : (ThreadId → γ) → Res → Mem → Prop}
     (hinv : ∀ G rX m, A.Inv G rX m → UA G rX m → P.inv G m) :
     ∀ G rX m v, A.Inv G rX m → UA G rX m → A.ph (G v) = .holdsAway → P.Live v G m :=
