@@ -2,7 +2,7 @@ import ZigLean
 import ZigLean.Sep.Sync.Mutex
 import ZigLean.Sep.Sync.Event
 import ZigLean.Sep.Thread.ThreadFacts
-import ZigLean.Sep.Sync.StructRest
+import ZigLean.Sep.Sync.LockTls
 import ZigLean.Conc.Share
 
 /-!
@@ -27,7 +27,7 @@ the contracts of the mutex (`MutexImpl`) and the event (`EventImpl`).
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
-namespace EventReuse.Reuse
+namespace Zig.EventRounds
 
 /-- Where a thread is in the program. -/
 inductive Ph where
@@ -127,6 +127,8 @@ end Ph
 structure X where
   ph : Ph := .none
   e : EPh := .out
+  /-- A task's instances of the program's `threadlocal` globals, which its record lists. -/
+  tls : Array (BlockId × BlockId) := #[]
 
 abbrev Gh := FLG × X
 
@@ -140,16 +142,24 @@ def X.Pst (x : X) : Prop := x.e.Setting ∨ x.ph = .fin
 the mutex for its own steps. -/
 def ok (g : Gh) : Prop := g.2.e = .out ∧ g.2.ph ≠ .hl
 
-/-- The threads: `main`, and the tasks that it has spawned; it joins the first one at `jn`. -/
+section Shape
+
+variable [TlsSite]
+
+/-- The threads: `main`, and the tasks that it has spawned; it joins the first one at `jn`. Each record
+lists its thread's `threadlocal` instances: `main`'s are the program's (`TlsSite.tls`). -/
 def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
-  m.threads[0]? = some { spawner := 0, joined := true } ∧ (Y 0).ph.isMain ∧ (∀ u, 3 ≤ u → Y u = {}) ∧
+  m.threads[0]? = some { spawner := 0, joined := true, tls := TlsSite.tls } ∧ (Y 0).ph.isMain ∧
+  (∀ u, 3 ≤ u → Y u = {}) ∧
   ((m.threads.size = 1 ∧ (Y 0).ph = .pre ∧ Y 1 = {} ∧ Y 2 = {}) ∨
-   (m.threads.size = 2 ∧ (Y 0).ph.one ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
+   (m.threads.size = 2 ∧ (Y 0).ph.one ∧
+     m.threads[1]? = some { spawner := 0, joined := false, tls := (Y 1).tls } ∧
      (Y 1).ph.isTask ∧ Y 2 = {}) ∨
    (m.threads.size = 3 ∧ (Y 0).ph.late ∧ (Y 1).ph.isTask ∧ (Y 2).ph.isTask ∧
-     m.threads[1]? = some { spawner := 0, joined := decide ((Y 0).ph = .jn) } ∧
-     m.threads[2]? = some { spawner := 0, joined := false }))
+     m.threads[1]? = some { spawner := 0, joined := decide ((Y 0).ph = .jn), tls := (Y 1).tls } ∧
+     m.threads[2]? = some { spawner := 0, joined := false, tls := (Y 2).tls }))
 
+omit [TlsSite] in
 /-- `omega` does not see through `ThreadId`. -/
 theorem lt3 {u : Nat} (h : u < 3) : u = 0 ∨ u = 1 ∨ u = 2 := by omega
 
@@ -194,18 +204,18 @@ theorem late (h : Shape Y m) (hu : (Y 2).ph.isTask = true) : (Y 0).ph.late = tru
   · exact a
 
 theorem congr {Y' : ThreadId → X} {m' : Mem} (h : Shape Y m) (hth : m'.threads = m.threads)
-    (hp : ∀ u, (Y' u).ph = (Y u).ph) (he : ∀ u, Y u = {} → Y' u = {}) : Shape Y' m' := by
+    (hp : ∀ u, (Y' u).ph = (Y u).ph) (ht : ∀ u, (Y' u).tls = (Y u).tls) (he : ∀ u, Y u = {} → Y' u = {}) : Shape Y' m' := by
   obtain ⟨h0, hm, h3, hc⟩ := h
   refine ⟨by rw [hth]; exact h0, by rw [hp]; exact hm, fun u hu => he u (h3 u hu), ?_⟩
-  rw [hth, hp 0, hp 1, hp 2]
+  rw [hth, hp 0, hp 1, hp 2, ht 1, ht 2]
   rcases hc with ⟨a, b, c, d⟩ | ⟨a, b, c, d, f⟩ | ⟨a, b, c, d, f, g⟩
   · exact .inl ⟨a, b, he 1 c, he 2 d⟩
   · exact .inr (.inl ⟨a, b, c, d, he 2 f⟩)
   · exact .inr (.inr ⟨a, b, c, d, f, g⟩)
 
-/-- A task moves to another task's place. -/
+/-- A task moves to another task's place, with the same `threadlocal` instances. -/
 theorem updTask {t : ThreadId} {x : X} (h : Shape Y m) (ht : (Y t).ph.isTask = true)
-    (hx : x.ph.isTask = true) : Shape (upd Y t x) m := by
+    (hx : x.ph.isTask = true) (htl : x.tls = (Y t).tls) : Shape (upd Y t x) m := by
   have ht12 := h.task ht
   obtain ⟨h0, hm, h3, hc⟩ := h
   have h3' : ∀ u, 3 ≤ u → upd Y t x u = {} := fun u hu => by
@@ -214,7 +224,7 @@ theorem updTask {t : ThreadId} {x : X} (h : Shape Y m) (ht : (Y t).ph.isTask = t
   · have e0 : upd Y 1 x 0 = Y 0 := upd_ne _ _ (by decide)
     have e2 : upd Y 1 x 2 = Y 2 := upd_ne _ _ (by decide)
     refine ⟨h0, by rw [e0]; exact hm, h3', ?_⟩
-    rw [e0, e2, upd_self]
+    rw [e0, e2, upd_self, htl]
     rcases hc with ⟨-, -, c, -⟩ | ⟨a, b, c, -, f⟩ | ⟨a, b, -, d, f⟩
     · rw [c] at ht; cases ht
     · exact .inr (.inl ⟨a, b, c, hx, f⟩)
@@ -222,7 +232,7 @@ theorem updTask {t : ThreadId} {x : X} (h : Shape Y m) (ht : (Y t).ph.isTask = t
   · have e0 : upd Y 2 x 0 = Y 0 := upd_ne _ _ (by decide)
     have e1 : upd Y 2 x 1 = Y 1 := upd_ne _ _ (by decide)
     refine ⟨h0, by rw [e0]; exact hm, h3', ?_⟩
-    rw [e0, e1, upd_self]
+    rw [e0, e1, upd_self, htl]
     rcases hc with ⟨-, -, -, d⟩ | ⟨-, -, -, -, f⟩ | ⟨a, b, c, -, f⟩
     · rw [d] at ht; cases ht
     · rw [f] at ht; cases ht
@@ -242,6 +252,52 @@ theorem updMain {x : X} (h : Shape Y m) (hx : x.ph.isMain = true) (h1 : (Y 0).ph
   · exact .inl ⟨a, h1 b, c, d⟩
   · exact .inr (.inl ⟨a, h2 b, c, d, f⟩)
   · exact .inr (.inr ⟨a, h3 b, c, d, by rw [f, decide_eq_decide.mpr hj], k⟩)
+
+/-- The record of `main` lists its instances. -/
+theorem tls_main (h : Shape Y m) : m.tlsOf 0 = TlsSite.tls := by unfold Mem.tlsOf; rw [h.1]; rfl
+
+/-- The record of a task lists its instances. -/
+theorem tls_task (h : Shape Y m) {t : ThreadId} (ht : (Y t).ph.isTask = true) :
+    m.tlsOf t = (Y t).tls := by
+  unfold Mem.tlsOf
+  rcases h.task ht with rfl | rfl <;> rcases h.2.2.2 with ⟨-, -, a, b⟩ | ⟨-, -, a, -, b⟩ | ⟨-, -, -, -, a, b⟩
+  · rw [a] at ht; cases ht
+  · rw [a]; rfl
+  · rw [a]; rfl
+  · rw [b] at ht; cases ht
+  · rw [b] at ht; cases ht
+  · rw [b]; rfl
+
+/-- **A task's start registers its instances** (`tlsEnter`). -/
+theorem setTls (h : Shape Y m) {t : ThreadId} (ht : (Y t).ph.isTask = true)
+    (ids : Array (BlockId × BlockId)) :
+    Shape (upd Y t { Y t with tls := ids }) (m.setTls t ids) := by
+  have hrec : ∀ i, (m.setTls t ids).threads[i]? =
+      if t = i then (m.threads[i]?).map ({ · with tls := ids }) else m.threads[i]? := fun i => by
+    simp only [Mem.setTls, Array.getElem?_modify]
+  have ht12 := h.task ht
+  obtain ⟨h0, hm, h3, hc⟩ := h
+  have h3' : ∀ u, 3 ≤ u → upd Y t { Y t with tls := ids } u = {} := fun u hu => by
+    rw [upd_ne _ _ (by rcases ht12 with rfl | rfl <;> unfold ThreadId at * <;> omega)]; exact h3 u hu
+  unfold Shape
+  simp only [hrec, Mem.setTls_threads_size]
+  rcases ht12 with rfl | rfl
+  · rw [show upd Y 1 { Y 1 with tls := ids } 0 = Y 0 from upd_ne _ _ (by decide),
+      show upd Y 1 { Y 1 with tls := ids } 2 = Y 2 from upd_ne _ _ (by decide), upd_self]
+    refine ⟨h0, hm, h3', ?_⟩
+    rcases hc with ⟨-, -, c, -⟩ | ⟨a, b, c, d, f⟩ | ⟨a, b, c, d, f, k⟩
+    · rw [c] at ht; cases ht
+    · exact .inr (.inl ⟨a, b, by rw [c]; rfl, d, f⟩)
+    · exact .inr (.inr ⟨a, b, c, d, by rw [f]; rfl, k⟩)
+  · rw [show upd Y 2 { Y 2 with tls := ids } 0 = Y 0 from upd_ne _ _ (by decide),
+      show upd Y 2 { Y 2 with tls := ids } 1 = Y 1 from upd_ne _ _ (by decide), upd_self]
+    refine ⟨h0, hm, h3', ?_⟩
+    rcases hc with ⟨-, -, -, d⟩ | ⟨-, -, -, -, f⟩ | ⟨a, b, c, d, f, k⟩
+    · rw [d] at ht; cases ht
+    · rw [f] at ht; cases ht
+    · exact .inr (.inr ⟨a, b, c, d, f, by rw [k]; rfl⟩)
+
+end Shape
 
 end Shape
 
@@ -267,9 +323,9 @@ theorem Facts.mono {Y : ThreadId → X} {h : Array Word.Entry} {c c' : Array VCl
   ⟨fun u hu => (f.zl u hu).trans (hc u), f.one, f.iss, f.d1, f.d2,
     fun hs => VClock.le_trans (f.nw hs) (hc 0)⟩
 
-/-! ## The sync objects, at the program's `StructSite` -/
+/-! ## The sync objects, at the program's site -/
 
-variable [StructSite]
+variable [TlsSite]
 
 /-- The value holds what the tasks added. -/
 def R (Y : ThreadId → X) : FAssn :=
@@ -636,10 +692,13 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
         rw [hrs] at this; cases this
     · exact h.2 u hl) (.inl rfl)
   have hEt : E.ph (upd G t (L.set (E.set (G t) p) q rnil) t) = p := by rw [upd_self]; rfl
-  refine ⟨hsh.congr hs.threads (fun u => ?_) fun u hu0 => ?_,
+  refine ⟨hsh.congr hs.threads (fun u => ?_) (fun u => ?_) fun u hu0 => ?_,
     StructLo.Rest.step (fun _ h => h) hu.rest rfl hY (fun l _ hw => hs.cells hw),
     hu.blk.of_block fun _ _ hb => hs.block hb, hwE.anti fun u h => ?_, hI,
     Facts.estep hu hXt hG hI hN hs.clocks, fun w hw => ?_⟩
+  · by_cases e : u = t
+    · subst e; rw [hXt]
+    · rw [hG u e]
   · by_cases e : u = t
     · subst e; rw [hXt]
     · rw [hG u e]
@@ -757,4 +816,4 @@ theorem fitsE : L.Fits (E.prim L) (proto taskOf) U ok := { fitsL with
     · exact estep G rY m m' t p q hu hY hs hN hwL hI
     · exact U_own_native hu hY hs.cells hcW hh hL }
 
-end EventReuse.Reuse
+end Zig.EventRounds
