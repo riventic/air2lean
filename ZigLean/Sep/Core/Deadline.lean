@@ -250,7 +250,7 @@ theorem deadline_loop {σ ε : Type} {body : CM Tgt σ ε} {again : ε → Bool}
   refine deadline_call (step s n) fun ⟨e, s'⟩ => ?_
   cases h : again e
   · simp only [floopNext, h, Bool.false_eq_true, ↓reduceIte]
-    exact ConcM.deadline_pure (Tgt := Tgt) (b * n) (e, s') ▸ ret (Q := post) (e, s')
+    rw [ConcM.deadline_pure]; exact ret (Q := post) (e, s')
   · simp only [floopNext, h, ↓reduceIte]
     exact ex fun n' => lift fun hlt => (ih n' hlt s').deadline_mono (Nat.mul_le_mul_left b hlt)
 
