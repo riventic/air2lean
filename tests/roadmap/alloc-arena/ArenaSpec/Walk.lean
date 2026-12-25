@@ -57,20 +57,12 @@ theorem loop78_ct (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind) (c : Nat) (s : heap
       (heap_ArenaAllocator_reset.loop78.post ctx CI Ac Sc Kc CI.bytes ns s) := by
     fsym [@give_back]
   simp only [NodeLayout.ChainC, NodeLayout.chain_seg]
-  refine CTriple.pre (CTriple.ex fun ns => CTriple.lift fun hc => (hw ns).post fun r res hr => ?_)
-    (P := FAssn.ex fun ns => ⟪node.cap ns = c⟫ ⋆ (listSeg (node.WholeAt CI) s.it none ns ⋆ (Cm CI ctx Ac Sc Kc ⋆ plain)))
-    fun _ h => by simpa only [sep_ex_eq, sep_assoc_eq] using h
-  subst hc
-  obtain ⟨e, s'⟩ := r
-  cases e
-  case br77 N =>
-    obtain ⟨z, hr⟩ := sep_ex.mp hr
-    obtain ⟨⟨hz, hs⟩, hr⟩ := sep_lift.mp (sep_assoc hr)
-    exact sep_lift.mpr ⟨hs, of_eq (by unfold Cm; ac_rfl) (sep_mono_left (fun _ => NodeLayout.whole_left hz) hr)⟩
-  case br68 =>
-    obtain ⟨⟨h1, h2, h3, hs⟩, hr⟩ := sep_lift.mp hr
-    exact sep_lift.mpr ⟨⟨h3, by rw [List.length_eq_zero_iff.mp h2]; rfl, h1, hs⟩, of_eq (by unfold Cm; ac_rfl) hr⟩
-  all_goals exact ((sep_lift.mp hr).1).elim
+  fsym [hw]
+  · have h := NodeLayout.cap_left (Y := node) ‹[_] <:+ _›
+    rw [NodeLayout.cap_cons, NodeLayout.cap_nil] at h
+    have : node.hdr = 24 := rfl
+    omega
+  · rw [List.length_eq_zero_iff.mp (show ns.length = 0 by assumption)]; rfl
 
 end Walks
 -- END case instances

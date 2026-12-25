@@ -839,7 +839,7 @@ Clients:
   The node's assertion and the contract are proved once for every child (`AllocArena/Walk.lean`,
   `free_node`); `ArenaSpec*/Walk.lean` states the walks' contracts, `loop19_ct` and `loop78_ct`. `Inv19`,
   `Exit19`, `loop19_step`, `Inv78`, `Exit78` and `loop78_step` are deleted. The client reads the capacity and
-  the size of the kept node off the exit post (`NodeLayout.whole_left`);
+  the size of the kept node off the exit post (`NodeLayout.cap_left`);
 * `freeAll` (`Proofs/Lists/AllocInv.lean`, specification `Proofs/Lists/AllocNode.lean`, contract
   `Lists.Alloc.destroy_fields`, for every allocator that meets `CAllocSpec`): `freeAll_done` in
   `Proofs/Lists/Alloc.lean` is a bare `fsym [destroy_fields …]`;
