@@ -30,13 +30,15 @@ fn vex(comptime text: []const u8, src2: V, src1: V) V {
 /// The memory form (`xmm3/m128`) at an address that is no multiple of 16.
 fn vexMem(comptime text: []const u8, src2: V, src1: V) V {
     var buf: [17]u8 align(16) = undefined;
-    buf[1..17].* = @bitCast(src2);
-    const p: [*]const u8 = buf[1..17];
-    return asm (text ++ " (%[p]), %[src1], %[dst]"
+    // Volatile accesses keep the store before the block: a clobber list is not the same syntax in
+    // every Zig version.
+    const p: *volatile [16]u8 = buf[1..17];
+    p.* = @bitCast(src2);
+    return asm volatile (text ++ " (%[p]), %[src1], %[dst]"
         : [dst] "=x" (-> V),
         : [src1] "x" (src1),
           [p] "r" (p),
-        : .{ .memory = true });
+    );
 }
 
 /// SplitMix64: the inputs do not depend on the version of std.
@@ -72,14 +74,18 @@ const print = std.debug.print;
 const rows = 24;
 
 fn cpuid(leaf: u32) [2]u32 {
+    var a: u32 = undefined;
     var b: u32 = undefined;
     var c: u32 = undefined;
+    var d: u32 = undefined;
     asm volatile ("cpuid"
-        : [b] "={ebx}" (b),
+        : [a] "={eax}" (a),
+          [b] "={ebx}" (b),
           [c] "={ecx}" (c),
+          [d] "={edx}" (d),
         : [leaf] "{eax}" (leaf),
           [sub] "{ecx}" (@as(u32, 0)),
-        : .{ .eax = true, .edx = true });
+    );
     return .{ b, c };
 }
 

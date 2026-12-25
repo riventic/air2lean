@@ -12,7 +12,8 @@ self-hosted encoder has no encoding for `lzcnt` and `popcnt` (upstream draft 05 
 where LLVM assembles them. So the model holds of a binary only where the backend is known to
 encode the decoded instruction.
 
-**The family.** Every instruction form of the model (`asmIsaForms`: each `Instr` constructor and
+**The family.** Every instruction form of the model (`asmIsaForms` and, for the vector instructions,
+whose operands have the class `x` and no suffix, `asmIsaVecForms`: each `Instr` constructor and
 operation, each width, each operand kind: register, memory, immediate) is rendered by
 `asmIsaInstances` as templates, the way a program writes them: each register operand spelt as
 `%[name]` with an `r` constraint, as `%[name]` pinned to a register (`{reg}`, every general
@@ -152,9 +153,8 @@ def asmIsaShapesOf (a : AsmIsaArch) (source : String) (outputs inputs : Array As
     pure { stem := s.stem, width := a.model.width i, suffix := s.mnemonic != s.stem,
            kinds := ← s.operands.mapM (a.model.kind names locs) }
 
-/-- Every form of the model: operand slot `j` of kind register is `.vreg j` (`.vec j` in a vector
-instruction), of kind memory `.mem j`, an immediate `0`; only the forms that exist
-(`Instr.encodable`). -/
+/-- Every form of the general-register instructions: operand slot `j` of kind register is `.vreg j`, of
+kind memory `.mem j`, an immediate `.imm 0`; only the forms that exist (`Instr.encodable`). -/
 def asmIsaForms : List Instr :=
   let locs (j : Nat) : List (Loc Reg) := [.vreg j, .mem j]
   let srcs : List Src := (locs 0).map .loc ++ [.imm 0]
@@ -164,10 +164,12 @@ def asmIsaForms : List Instr :=
     (asmIsaCntOps.flatMap fun op =>
       (locs 0).flatMap fun s => (locs 1).map (Instr.cnt op w s)) ++
     ((locs 0).flatMap fun a => (locs 1).map (Instr.xchg w a)) ++
-    ((locs 0).map (Instr.div w)) ++
-    ((x86VecOps 0).flatMap fun op => [Loc.vec 0, .mem 0].flatMap fun s =>
-      [Instr.vec op false s (.vec 1) (.vec 1), .vec op true s (.vec 1) (.vec 2)])).eraseDups.filter
-        Instr.encodable
+    ((locs 0).map (Instr.div w))).filter Instr.encodable
+
+/-- Every form of the vector instructions, as `asmIsaForms`: a register slot is `.vec j`. -/
+def asmIsaVecForms : List Instr :=
+  ((x86VecOps 0).flatMap fun op => [Loc.vec 0, .mem 0].flatMap fun s =>
+    [Instr.vec op false s (.vec 1) (.vec 1), .vec op true s (.vec 1) (.vec 2)]).filter Instr.encodable
 
 /-! ## Instances -/
 
@@ -281,7 +283,7 @@ structure AsmIsaInstance where
   /-- `xchg`: the assembler may print the operands in either order. -/
   commutative : Bool
 
-/-- The instance of `form` (from `asmIsaForms`) in spelling `v`, decoded back by `asmIsaBlock`:
+/-- The instance of `form` (from `asmIsaForms` or `asmIsaVecForms`) in spelling `v`, decoded back by `asmIsaBlock`:
 an error when the decoder does not give the instruction the instance was rendered from. -/
 def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInstance := do
   let regs := asmIsaFormRegs form

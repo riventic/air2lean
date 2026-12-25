@@ -154,6 +154,9 @@
     "ZigLean.Isa.A64Syntax": [],
     "ZigLean.Isa.X86Syntax": [],
     "ZigLean.Isa.X86Arith": [],
+    "ZigLean.Isa.Lanes": [],
+    "ZigLean.Isa.X86Vector": [],
+    "ZigLean.Isa.X86Sha": [],
     "ZigLean.Isa.Core": ["ASM-07"],
     "ZigLean.Isa.Placement": ["ASM-07"],
     "ZigLean.Isa.A64": ["ASM-07/aarch64"],
@@ -628,6 +631,7 @@
         "evidence": [
           "ZigLean/Isa/X86Vectors.lean",
           "tests/roadmap/asm-semantics/expected_x86_64.txt",
+          "tests/roadmap/asm-semantics/check-x86-vector.sh",
           "tests/diff/asm",
           "tests/roadmap/asm-wrappers/Interp.lean"
         ]

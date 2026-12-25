@@ -853,7 +853,7 @@ def asmBackendProbesJson (forms : List Zig.Isa.X86.Instr) : Lean.Json :=
 -- into module initialization. Only the probe command needs this work.
 set_option compiler.extract_closed false in
 @[noinline] private def printAsmBackendProbes : IO Unit :=
-  IO.println (asmBackendProbesJson asmIsaForms).compress
+  IO.println (asmBackendProbesJson (asmIsaForms ++ asmIsaVecForms)).compress
 
 def main (args : List String) : IO UInt32 := do
   if args == ["--print-asm-isa-table"] then

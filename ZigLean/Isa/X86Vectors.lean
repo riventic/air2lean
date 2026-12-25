@@ -124,6 +124,82 @@ example : ({ instrs := [], inputs := [(rax, .w32)], outputs := [],
              clobbers := [.gpr 0] } : Block).check
     = some .declaration := by decide
 
+/-! ## Vector instructions
+
+Lines of `expected_x86_64_vector.txt` (`SRC2 SRC1 [XMM0] = DST`, the probe of `check-x86-vector.sh`, which
+compares all of them with the model). -/
+
+/-- `op %[src2], %[dst]` with the input `src1` tied to `dst`, and `xmm0` as an input. -/
+def legacy (op : VecOp) : Block where
+  instrs := [.vec op false (.vec 2) (.vec 0) (.vec 0)]
+  inputs := [(.vec 2, .w128), (.vec 0, .w128), (xmm0, .w128)]
+  outputs := [(.vec 0, .w128)]
+
+/-- `vop %[src2], %[src1], %[dst]`, with `src2` in a register or in memory. -/
+def vex (op : VecOp) (src2 : Loc Reg := .vec 2) : Block where
+  instrs := [.vec op true src2 (.vec 1) (.vec 0)]
+  inputs := [(src2, .w128), (.vec 1, .w128)]
+  outputs := [(.vec 0, .w128)]
+
+example : ∀ op ∈ [VecOp.paddd, .palignr 4, .sha256msg1, .sha256msg2, .sha256rnds2],
+    (legacy op).check = none := by decide
+example : ∀ op ∈ [VecOp.paddd, .palignr 4], (vex op).check = none ∧ (vex op (.mem 2)).check = none := by
+  decide
+
+example : (legacy .paddd).out [0x075876df2c427bf6428ee3fe35ca023c, 0xffffffffffffffffffffffffffffffff, 0] 0
+    = 0x075876de2c427bf5428ee3fd35ca023b := by decide
+example : (vex (.palignr 4) (.mem 2)).out
+      [0x05da0561bd0c0c0fcffb0b2f47f779ef, 0xa238b91b7af9e7dfe7bb1355bcd1a458] 0
+    = 0xbcd1a45805da0561bd0c0c0fcffb0b2f := by decide
+-- An amount of 17 bytes is beyond the lower source: zeros enter from above.
+example : (vex (.palignr 17)).out
+      [0x7dbf59843b4481803415ad7e1576deae, 0xf1042700710f84ebb6f4178e9b79e636] 0
+    = 0x00f1042700710f84ebb6f4178e9b79e6 := by decide
+example : (legacy .sha256msg1).out
+      [0xff8b16c00c21c99efb67ca727d5a7eec, 0xffffffffffffffffffffffffffffffff, 0] 0
+    = 0x48eae4751ffffffe1ffffffe1ffffffe := by decide
+example : (legacy .sha256msg2).out
+      [0x89dffc140591ea45625f5025eb78a5db, 0xffffffffffffffffffffffffffffffff, 0] 0
+    = 0x05502a47ca7207e801aaa22ac86b45ff := by decide
+example : (legacy .sha256rnds2).out
+      [0xbe2c3b00b1d348c81ac046dda8e86e2a, 0xffffffffffffffffffffffffffffffff,
+        0xffffffffffffffffffffffffffffffff] 0
+    = 0xc2bbcc91c54dafe7549bc24fbdeb36c5 := by decide
+
+-- `sha256rnds2` reads `xmm0`: a block that does not declare it depends on what the register held.
+example : ({ legacy .sha256rnds2 with inputs := [(.vec 2, .w128), (.vec 0, .w128)] } : Block).check
+    = some (.undefinedRead 0 xmm0) := by decide
+-- The legacy form faults on a memory operand at an address that is no multiple of 16, and has two
+-- operands: another register as `src1` is no such instruction. The SHA instructions have no VEX form.
+example : ({ legacy .paddd with instrs := [.vec .paddd false (.mem 2) (.vec 0) (.vec 0)] } : Block).check
+    = some (.noEncoding 0) := by decide
+example : ({ legacy .paddd with instrs := [.vec .paddd false (.vec 2) (.vec 2) (.vec 0)] } : Block).check
+    = some (.noEncoding 0) := by decide
+example : (vex .sha256msg1).check = some (.noEncoding 0) := by decide
+-- A general register is no operand of a vector instruction, a vector register none of `mov`.
+example : (vex .paddd (.vreg 2)).check = some (.noEncoding 0) := by decide
+example : ({ instrs := [.bin .mov .w64 (.loc (.vec 1)) (.vec 0)], inputs := [(.vec 1, .w64)],
+             outputs := [(.vec 0, .w64)] } : Block).check = some (.noEncoding 0) := by decide
+-- An operand of a 64-bit type does not define the upper half that the instruction reads.
+example : ({ vex .paddd with inputs := [(.vec 2, .w64), (.vec 1, .w128)] } : Block).check
+    = some (.undefinedRead 0 (.vec 2)) := by decide
+
+/-- The message block of std's SHA-256 round (`crypto/sha2.zig`): `sha256msg1`, `vpalignr`, `paddd`,
+`sha256msg2`, with `tmp` (tied to the words 0 to 3) and `result` early-clobber outputs. -/
+def shaSchedule : Block where
+  instrs := [.vec .sha256msg1 false (.vec 3) (.vec 0) (.vec 0),
+    .vec (.palignr 4) true (.vec 4) (.vec 5) (.vec 1),
+    .vec .paddd false (.vec 0) (.vec 1) (.vec 1),
+    .vec .sha256msg2 false (.vec 5) (.vec 1) (.vec 1)]
+  inputs := [(.vec 0, .w128), (.vec 3, .w128), (.vec 4, .w128), (.vec 5, .w128)]
+  outputs := [(.vec 0, .w128), (.vec 1, .w128)]
+  early := [.vec 0, .vec 1]
+
+example : shaSchedule.check = none := by decide
+-- Without `&` the compiler may give `tmp` the register of the words 8 to 11, which `vpalignr` reads after
+-- `sha256msg1` wrote `tmp`.
+example : ({ shaSchedule with early := [.vec 1] } : Block).check = some (.staleRead 1 (.vec 4)) := by decide
+
 /-! ## `rep` string instructions (`ZigLean/Isa/X86String.lean`)
 
 The `rep stos`/`rep movs` rows of `expected_x86_64.txt` (`stringRows` of the probe: a 16-byte
