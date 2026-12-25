@@ -251,39 +251,23 @@ theorem add_wp {u : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Re
     (fitsL (taskOf := K.taskOf io)).wp_hold (g' := fun r => gH rp r { ph := .un, tls := i }),
     U_hold, cnt1_le, cnt2_le, cnt_un_l, cnt_un_r, cnt_hl, Nat.zero_add, Nat.add_zero, hfin]
 
-/-- **A task with its `threadlocal` instances**: it makes them (`FLock.Fits.wp_tlsEnter`), runs with
-them in its part, and frees them (`wp_tlsExit`). -/
+/-- **A task with its `threadlocal` instances**, which are in its part while it runs
+(`FLock.Fits.wp_withTls`). -/
 theorem task_wp {u : ThreadId} (hu : 0 < u) (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res}
     (hp : plain rp) (hi : (K.P io).inv (upd G u (gO rp { ph := .lk })) m) (hc : m.current = u) :
-    (K.P io).WP u (ConcM.withTls K.tls ((fun _ => ()) <$> K.add sPtr io)) ((K.P io).QKid u) G m d := by
-  have hF := fitsL (taskOf := K.taskOf io)
-  have hend : ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} {r : Res} {i : Array (BlockId × BlockId)},
-      plain r → (K.P io).inv (upd G u (gO r { ph := .fin, tls := i })) m →
-      (K.P io).QKid u () G m d := fun hr h =>
-    qkid_fin hu ⟨rfl, rfl, rfl, FAssn.Unshared.plain _ hr⟩ (inv_end h)
+    (K.P io).WP u (ConcM.withTls K.tls ((fun _ => ()) <$> K.add sPtr io)) ((K.P io).QKid u) G m d :=
   have hu12 : u = 1 ∨ u = 2 := task12 hi (by rw [upd_self]; rfl)
-  have htls := K.tls_ok
-  revert htls
-  generalize K.tls = tls
-  intro htls
-  cases tls with
-  | nil =>
-    exact WP.map (WP.mono (fun _ _ _ _ h => hend hp h.2)
-      (K.add_wp io hM hE G m d (Res.plain_of hp) hi hu12 hc))
-  | cons x tls =>
-    refine WP.bind (hF.wp_tlsEnter (R := plain) rfl htls (g := gO rp { ph := .lk }) (nofun) hp hc hi
-      fun ids m₁ r hr hc₁ hi₁ => WP.bind (WP.map (WP.mono (fun _ G₂ m₂ _ h => ?_)
-        (K.add_wp io hM hE G _ d ?_ (inv_setTls rfl hi₁ ids) hu12 hc₁))))
-    · obtain ⟨hc₂, hi₂⟩ := h
-      have hids : m₂.tlsOf u = ids := by
-        obtain ⟨_, -, hU⟩ := id hi₂
-        have := hU.shape.tls_task (t := u) (by rw [upd_self]; rfl)
-        rwa [upd_self] at this
-      exact hF.wp_tlsExit (R := plain) rfl (g := gO r { ph := .fin, tls := ids }) (nofun)
-        (by rw [hids]; exact sep_comm (sep_mono_right (fun _ h => h.dying htls) hr)) hc₂ hi₂
-        fun m₃ r₃ hr₃ _ hi₃ => hend hr₃ hi₃
-    · obtain ⟨r₁, r₂, -, rfl, h, -⟩ := hr
-      exact (Res.plain_of h).rsum_left r₂
+  (fitsL (taskOf := K.taskOf io)).wp_withTls rfl K.tls_ok
+    (s := fun r i => gO r { ph := .lk, tls := i }) (e := fun r i => gO r { ph := .fin, tls := i })
+    (fun _ _ => ⟨nofun, rfl, fun _ => rfl⟩) (fun _ _ => ⟨nofun, rfl, fun _ => rfl⟩)
+    (fun _ _ _ ids h => inv_setTls rfl h ids)
+    (fun G m d _ _ hr h hc => K.add_wp io hM hE G m d hr h hu12 hc)
+    (fun _ _ _ _ h => by
+      obtain ⟨_, -, hU⟩ := id h
+      have := hU.shape.tls_task (t := u) (by rw [upd_self]; rfl)
+      rwa [upd_self] at this)
+    (fun _ _ _ _ _ hr h => qkid_fin hu ⟨rfl, rfl, rfl, FAssn.Unshared.plain _ hr⟩ (inv_end h))
+    hp hi hc
 
 /-- **The spawn targets**: a target the protocol admits is a task's on the struct. -/
 theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (K.P io).init tgt g) (u : ThreadId)

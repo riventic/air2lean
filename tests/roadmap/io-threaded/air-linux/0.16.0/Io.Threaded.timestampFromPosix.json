@@ -210,14 +210,14 @@
   },
   {
    "k": "other",
-   "name": "fn (*const os.linux.timespec__struct_3919) i96"
+   "name": "fn (*const os.linux.timespec__struct_3254) i96"
   },
   {
    "k": "noreturn"
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_3919",
+   "name": "os.linux.timespec__struct_3254",
    "module": "std",
    "layout": "extern",
    "fields": [

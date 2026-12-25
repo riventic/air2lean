@@ -40,7 +40,8 @@ program's instances and its part has its `Thread.current`. -/
 theorem ready {m : Mem} (hm : m.tlsOf 0 = Mem.mainIds tlsInit) {r : Res} (h : timed (idleCell 0) r) :
     futex.Ready 0 r m := by
   obtain ⟨r₁, r₂, hd, rfl, h, -⟩ := h
-  exact Syscall.code.ready_of_main hm (Array.mem_singleton.mpr rfl) (h.of_sub rfl hd)
+  exact Syscall.code.ready_of_main (hm.trans (Mem.mainIds_eq _)) (Array.mem_singleton.mpr rfl)
+    (h.of_sub rfl hd)
 
 /-- **A thread whose part has no memory is not ready**, in any state: the plain mode alone, which a
 protocol may give `main` where the implementation asks nothing of it, is not enough here. -/
@@ -59,25 +60,6 @@ theorem current_start (σ : Placement) : (Mem.ofGlobals σ globals0).Has (idleCe
   (Syscall.code.ready_main (by decide +kernel) rfl (Array.mem_singleton.mpr rfl)).1
 
 /-! ## std's event -/
-
-/-- std's translated `Io.futexWaitUncancelable` at an event is the slot's wait. -/
-theorem eventWait_eq (v : Slots.Io) (p : Ptr) (e : Io_Event) :
-    Io_futexWaitUncancelable__anon_db8d73c2f746 v p e =
-      (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e) := by
-  simp only [Io_futexWaitUncancelable__anon_db8d73c2f746, slots, fw, fk, IoFutexSlots.ops,
-    IoVtable.read, fsym_norm, StateT.run'_eq, StateT.run_bind, StateT.run_pure, CNorm.run_callMC,
-    CNorm.run_callC, CNorm.run_ite, Norm.ite_bind, bind_assoc, pure_bind, map_bind, bind_pure_unit]
-  rfl
-
-/-- std's translated `Io.futexWake` at an event is the slot's wake. -/
-theorem eventWake_eq (v : Slots.Io) (p : Ptr) (c : BitVec 32) :
-    Io_futexWake__anon_4452949d4fe3 v p c = (IoFutexSlots.ops slots).wake v p c := by
-  by_cases h : c = 0 <;>
-  simp only [h, Io_futexWake__anon_4452949d4fe3, slots, fw, fk, IoFutexSlots.ops, IoVtable.read,
-    ↓reduceIte, fsym_norm, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
-    CNorm.run_callMC, CNorm.run_callC, CNorm.run_ite, Norm.ite_bind, bind_assoc,
-    pure_bind, map_bind, map_pure, bind_pure_unit]
-  rfl
 
 /-- `Io.Event`'s code in this program, with `reset` and `isSet`, over the futex slots of its `Io`
 values. -/
@@ -102,7 +84,7 @@ def ioEventCode : IoEventCode Tgt (IoFutexSlots.ops slots) where
     | .ret => pure ()
     | _ => throw .panic
   set := Io_Event_set
-  set_eq _ _ := by simp only [Io_Event_set, eventWake_eq, IoEventCode.setOf, pure_bind]; rfl
+  set_eq _ _ := by simp only [Io_Event_set, wake_eq, IoEventCode.setOf, pure_bind]; rfl
   σ := Io_Event_waitUncancelableLocals
   E := Io_Event_waitUncancelableExit
   ret := .ret
@@ -119,7 +101,7 @@ def ioEventCode : IoEventCode Tgt (IoFutexSlots.ops slots) where
     | e => pure e
   body := Io_Event_waitUncancelable.loop17
   body_eq _ _ := by
-    simp only [Io_Event_waitUncancelable.loop17, eventWait_eq, IoEventCode.bodyOf, bind_assoc,
+    simp only [Io_Event_waitUncancelable.loop17, wait_eq, IoEventCode.bodyOf, bind_assoc,
       pure_bind]
     rfl
   kP v := do
@@ -181,14 +163,18 @@ theorem cancelSlot_meets (p vt : Ptr) :
     rfl
   persistent := ptrAligned_persistent p 8
 
-/-- std's translated `Io.futexWait` is the slot's wait. -/
-theorem cancelWait_eq (v : Slots.Io) (p : Ptr) (e : Io_Event) :
-    Io_futexWait__anon_7262b9431169 v p e = (cancelSlot v).wait p (IoFutexImpl.bits32 e) := by
-  simp only [Io_futexWait__anon_7262b9431169, Io_futexWaitTimeout__anon_789ef504e0d5, cancelSlot, fc,
-    IoCancelSlot.wait, IoVtable.read, fsym_norm, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
-    CNorm.run_callMC, CNorm.run_callC, CNorm.run_ite, Norm.ite_bind, bind_assoc, pure_bind, map_bind,
-    bind_pure]
-  rfl
+/-- std's translated cancelable wait with no timeout is the slot's wait: `Io.futexWait` at an event, and
+`Io.futexWaitTimeout` at a condition's epoch. -/
+theorem cancelWait_eq (v : Slots.Io) (p : Ptr) :
+    (∀ e : Io_Event, Io_futexWait__anon_7262b9431169 v p e =
+      (cancelSlot v).wait p (IoFutexImpl.bits32 e)) ∧
+    ∀ e : BitVec 32, Io_futexWaitTimeout__anon_e7b2900e549d v p e .none = (cancelSlot v).wait p e := by
+  refine ⟨fun e => ?_, fun e => ?_⟩ <;>
+  · simp only [Io_futexWait__anon_7262b9431169, Io_futexWaitTimeout__anon_789ef504e0d5,
+      Io_futexWaitTimeout__anon_e7b2900e549d, cancelSlot, fc, IoCancelSlot.wait, IoVtable.read,
+      fsym_norm, StateT.run'_eq, StateT.run_bind, StateT.run_pure, CNorm.run_callMC, CNorm.run_callC,
+      CNorm.run_ite, Norm.ite_bind, bind_assoc, pure_bind, map_bind, bind_pure]
+    rfl
 
 /-- `Io.Event.wait`'s code in this program: a wait with one value for the timeout, whose loop does not
 decide to stop. -/
@@ -229,13 +215,14 @@ theorem loop_eq (p : Ptr) (v : Slots.Io) :
 /-- What the vtable of `v` holds: the three futex slots' functions. -/
 def slotsEnv (v : Slots.Io) : FAssn := futex.Env slots v ⋆ futex.CancelEnv cancelSlot v
 
+theorem slotsEnv_persistent (v : Slots.Io) : Persistent (slotsEnv v) :=
+  (futex.env_persistent slots v).sep (futex.cancelEnv_persistent cancelSlot v)
+
 /-- **std's translated `Io.Event.wait` over `Io.Threaded`'s `futexWait`** (`EventTimedImpl`), with a
 resource `R` in the part of the waiting thread. -/
 noncomputable def ioEventWait (R : FAssn) :
     EventTimedImpl Tgt Slots.Io (fun _ : Unit => True) (fun _ => False) (fun _ => False) :=
-  ioEventWaitCode.implOf futex ioEvent slotsEnv
-    (fun v => (futex.env_persistent slots v).sep (futex.cancelEnv_persistent cancelSlot v))
-    (fun _ => R) <|
+  ioEventWaitCode.implOf futex ioEvent slotsEnv slotsEnv_persistent (fun _ => R) <|
     ioEventWaitCode.noTimeout_ok Futex.code.cancelWord (fun _ _ h => IoFutexImpl.cancelEnv_wait h.right)
       (again := Io_Event_wait.again17)
       ⟨fun _ p v => by
@@ -268,7 +255,7 @@ noncomputable def twiceCode : TwiceCode Tgt Slots.Io where
   dispatch := dispatch
   dispatch_eq
     | .iothreaded_add _, _, h => by cases h; rfl
-    | .iothreaded_work _, _, h => nomatch h
+    | .iothreaded_work _, _, h | .iothreaded_producer _, _, h => nomatch h
   β := iothreaded_Box
   z := { m := { state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) },
          ev := Io_Event.unset, v := 0 }
@@ -287,11 +274,13 @@ noncomputable def twiceCode : TwiceCode Tgt Slots.Io where
 
 /-! ## The results -/
 
-/-- The program's globals and the environment of its `Io` value, in the start memory. -/
+/-- The program's globals and the environment of its `Io` value, in the start memory; `threadedTwice`
+and `threadedHandoff` run on that value. -/
 theorem env_start (σ : Placement) : ∃ io : Slots.Io, iothreaded_threadedTwice = iothreaded_twice io ∧
-    (Mem.ofGlobals σ globals0).Knows (slotsEnv io) := by
+    (∀ all, iothreaded_threadedHandoff all = iothreaded_handoff io all) ∧
+      (Mem.ofGlobals σ globals0).Knows (slotsEnv io) := by
   obtain ⟨s, v, bs, vt, hs, hv, hc, hw, hk, -, he⟩ := programs_eq
-  refine ⟨_, he, ?_⟩
+  refine ⟨_, he.1, he.2, ?_⟩
   obtain ⟨hz, hdc, hdw, hdk⟩ := vtable_slots vt
   rw [hc] at hdc
   rw [hw] at hdw
@@ -324,7 +313,7 @@ program's start memory, whether or not its waits are canceled. -/
 theorem threadedTwice_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o iothreaded_threadedTwice (mem0 σ)).run =
       some (.ok (v, m))) : v = .ok 36 := by
-  obtain ⟨io, he, hE⟩ := env_start σ
+  obtain ⟨io, he, -, hE⟩ := env_start σ
   rw [he] at h
   exact twiceCode.run_spec io globals_fit (fun _ h => h.left) (fun _ h => h.left) hE (current_start σ)
     (letI := twiceCode.site globals0 (slotsEnv io);
@@ -336,7 +325,7 @@ deadlock at the kernel's futex, no illegal call through the vtable, no read of a
 `Thread.current`, no failed assertion, no panic. -/
 theorem threadedTwice_safe {e : Error} (hne : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o iothreaded_threadedTwice (mem0 σ)).run ≠ some (.error e) := by
-  obtain ⟨io, he, hE⟩ := env_start σ
+  obtain ⟨io, he, -, hE⟩ := env_start σ
   rw [he]
   exact twiceCode.run_safe io globals_fit (fun _ h => h.left) (fun _ h => h.left) hE (current_start σ)
     (letI := twiceCode.site globals0 (slotsEnv io);

@@ -285,7 +285,7 @@
    "ty": 12,
    "callee": {
     "ty": 13,
-    "func": "os.linux.errno__func_27",
+    "func": "os.linux.errno__func_24",
     "module": "std",
     "instance_key": "e364564323c29a5094402bb7281a5a18f27d3ac0e3a783531d2693a881b85fb0",
     "noreturn": false
@@ -796,7 +796,7 @@
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_25",
+   "name": "os.linux.E__enum_22",
    "module": "std",
    "tag": 19,
    "exhaustive": false,
@@ -1407,7 +1407,7 @@
   },
   {
    "k": "other",
-   "name": "fn (usize) os.linux.E__enum_25"
+   "name": "fn (usize) os.linux.E__enum_22"
   },
   {
    "k": "other",

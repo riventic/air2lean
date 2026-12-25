@@ -20,7 +20,8 @@ open Zig Zig.FAssn
 namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Container
 
 open Lists.Open.V0_15_2.H_6c696e7578
-open Lists.Alloc (list node pushed pushRoom fees)
+open Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc (list node pushed)
+open Lists.Alloc (pushedOr pushRoom fees)
 open Lists.Container (Added SeqImpl)
 
 -- BEGIN case instances
@@ -63,14 +64,14 @@ theorem linkedAdd_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (hd : Opt
     refine CTriple.ret' _ fun _ h => ?_
     have h' : ((I.own ⋆ ((node I φ p v hd ⋆ list I φ hd xs.reverse) ⋆ vtR vtp fns.toList)) ⋆
         (room κ k ⋆ unmetered)) _ :=
-      ac_cast h (by simp only [pushed, LList]; ac_rfl)
+      ac_cast h (by simp only [pushedOr, LList]; ac_rfl)
     refine sep_mono_left (fun _ h => sep_mono_right (fun _ h => sep_mono_left (fun _ h => ?_) h) h) h'
     show list I φ (some p) (xs ++ [v]).reverse _
     rw [List.reverse_append, List.reverse_singleton, List.singleton_append]
     exact ⟨p, hd, sep_lift.mpr ⟨rfl, h⟩⟩
   | error e =>
     refine CTriple.ret' _ fun _ h => ?_
-    simp only [pushed] at h
+    simp only [pushedOr] at h
     exact ac_cast h (by simp only [Added]; ac_rfl)
 
 /-- The linked list as a `SeqImpl`. -/
@@ -134,7 +135,8 @@ end Lists.OpenContracts.V0_15_2.H_6c696e7578.Container
 namespace Lists.OpenContracts.V0_16_0.H_6c696e7578.Container
 
 open Lists.Open.V0_16_0.H_6c696e7578
-open Lists.Alloc (list node pushed pushRoom fees)
+open Lists.OpenContracts.V0_16_0.H_6c696e7578.Alloc (list node pushed)
+open Lists.Alloc (pushedOr pushRoom fees)
 open Lists.Container (Added SeqImpl)
 
 -- BEGIN case instances
@@ -177,14 +179,14 @@ theorem linkedAdd_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (hd : Opt
     refine CTriple.ret' _ fun _ h => ?_
     have h' : ((I.own ⋆ ((node I φ p v hd ⋆ list I φ hd xs.reverse) ⋆ vtR vtp fns.toList)) ⋆
         (room κ k ⋆ unmetered)) _ :=
-      ac_cast h (by simp only [pushed, LList]; ac_rfl)
+      ac_cast h (by simp only [pushedOr, LList]; ac_rfl)
     refine sep_mono_left (fun _ h => sep_mono_right (fun _ h => sep_mono_left (fun _ h => ?_) h) h) h'
     show list I φ (some p) (xs ++ [v]).reverse _
     rw [List.reverse_append, List.reverse_singleton, List.singleton_append]
     exact ⟨p, hd, sep_lift.mpr ⟨rfl, h⟩⟩
   | error e =>
     refine CTriple.ret' _ fun _ h => ?_
-    simp only [pushed] at h
+    simp only [pushedOr] at h
     exact ac_cast h (by simp only [Added]; ac_rfl)
 
 /-- The linked list as a `SeqImpl`. -/
@@ -248,7 +250,8 @@ end Lists.OpenContracts.V0_16_0.H_6c696e7578.Container
 namespace Lists.OpenContracts.V0_17_1.H_6c696e7578.Container
 
 open Lists.Open.V0_17_1.H_6c696e7578
-open Lists.Alloc (list node pushed pushRoom fees)
+open Lists.OpenContracts.V0_17_1.H_6c696e7578.Alloc (list node pushed)
+open Lists.Alloc (pushedOr pushRoom fees)
 open Lists.Container (Added SeqImpl)
 
 -- BEGIN case instances
@@ -291,14 +294,14 @@ theorem linkedAdd_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (hd : Opt
     refine CTriple.ret' _ fun _ h => ?_
     have h' : ((I.own ⋆ ((node I φ p v hd ⋆ list I φ hd xs.reverse) ⋆ vtR vtp fns.toList)) ⋆
         (room κ k ⋆ unmetered)) _ :=
-      ac_cast h (by simp only [pushed, LList]; ac_rfl)
+      ac_cast h (by simp only [pushedOr, LList]; ac_rfl)
     refine sep_mono_left (fun _ h => sep_mono_right (fun _ h => sep_mono_left (fun _ h => ?_) h) h) h'
     show list I φ (some p) (xs ++ [v]).reverse _
     rw [List.reverse_append, List.reverse_singleton, List.singleton_append]
     exact ⟨p, hd, sep_lift.mpr ⟨rfl, h⟩⟩
   | error e =>
     refine CTriple.ret' _ fun _ h => ?_
-    simp only [pushed] at h
+    simp only [pushedOr] at h
     exact ac_cast h (by simp only [Added]; ac_rfl)
 
 /-- The linked list as a `SeqImpl`. -/
@@ -362,7 +365,8 @@ end Lists.OpenContracts.V0_17_1.H_6c696e7578.Container
 namespace Lists.OpenContracts.V0_14_1.H_6c696e7578.Container
 
 open Lists.Open.V0_14_1.H_6c696e7578
-open Lists.Alloc (list node pushed pushRoom fees)
+open Lists.OpenContracts.V0_14_1.H_6c696e7578.Alloc (list node pushed)
+open Lists.Alloc (pushedOr pushRoom fees)
 open Lists.Container (Added SeqImpl)
 
 -- BEGIN case instances
@@ -405,14 +409,14 @@ theorem linkedAdd_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (hd : Opt
     refine CTriple.ret' _ fun _ h => ?_
     have h' : ((I.own ⋆ ((node I φ p v hd ⋆ list I φ hd xs.reverse) ⋆ vtR vtp fns.toList)) ⋆
         (room κ k ⋆ unmetered)) _ :=
-      ac_cast h (by simp only [pushed, LList]; ac_rfl)
+      ac_cast h (by simp only [pushedOr, LList]; ac_rfl)
     refine sep_mono_left (fun _ h => sep_mono_right (fun _ h => sep_mono_left (fun _ h => ?_) h) h) h'
     show list I φ (some p) (xs ++ [v]).reverse _
     rw [List.reverse_append, List.reverse_singleton, List.singleton_append]
     exact ⟨p, hd, sep_lift.mpr ⟨rfl, h⟩⟩
   | error e =>
     refine CTriple.ret' _ fun _ h => ?_
-    simp only [pushed] at h
+    simp only [pushedOr] at h
     exact ac_cast h (by simp only [Added]; ac_rfl)
 
 /-- The linked list as a `SeqImpl`. -/

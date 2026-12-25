@@ -74,24 +74,36 @@ theorem slot_meets (p vt : Ptr) : futex.Slots (slots ⟨some p, vt⟩) fw fk (pt
     rfl
   persistent := ptrAligned_persistent p 8
 
-/-- std's translated `Io.futexWaitUncancelable` is the slot's wait. -/
-theorem wait_eq (v : Slots.Io) (p : Ptr) (e : Io_Mutex_State) :
-    Io_futexWaitUncancelable__anon_66142888cd0b v p e =
-      (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e) := by
-  simp only [Io_futexWaitUncancelable__anon_66142888cd0b, slots, fw, fk, IoFutexSlots.ops,
-    IoVtable.read, fsym_norm, StateT.run'_eq, StateT.run_bind, StateT.run_pure, CNorm.run_callMC,
-    CNorm.run_callC, CNorm.run_ite, Norm.ite_bind, bind_assoc, pure_bind, map_bind, bind_pure_unit]
-  rfl
+/-- std's translated `Io.futexWaitUncancelable` is the slot's wait: at a mutex, an event and a
+condition's epoch. -/
+theorem wait_eq (v : Slots.Io) (p : Ptr) :
+    (∀ e : Io_Mutex_State, Io_futexWaitUncancelable__anon_66142888cd0b v p e =
+      (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e)) ∧
+    (∀ e : Io_Event, Io_futexWaitUncancelable__anon_db8d73c2f746 v p e =
+      (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e)) ∧
+    (∀ e : BitVec 32, Io_futexWaitUncancelable__anon_71adb1d04dcd v p e =
+      (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e)) := by
+  refine ⟨fun e => ?_, fun e => ?_, fun e => ?_⟩ <;>
+  · simp only [Io_futexWaitUncancelable__anon_66142888cd0b,
+      Io_futexWaitUncancelable__anon_db8d73c2f746, Io_futexWaitUncancelable__anon_71adb1d04dcd,
+      slots, fw, fk, IoFutexSlots.ops, IoVtable.read, fsym_norm, StateT.run'_eq, StateT.run_bind,
+      StateT.run_pure, CNorm.run_callMC, CNorm.run_callC, CNorm.run_ite, Norm.ite_bind, bind_assoc,
+      pure_bind, map_bind, bind_pure_unit]
+    rfl
 
-/-- std's translated `Io.futexWake` is the slot's wake. -/
+/-- std's translated `Io.futexWake` is the slot's wake, at the same three. -/
 theorem wake_eq (v : Slots.Io) (p : Ptr) (c : BitVec 32) :
-    Io_futexWake__anon_abb0e28be9a9 v p c = (IoFutexSlots.ops slots).wake v p c := by
-  by_cases h : c = 0 <;>
-  simp only [h, Io_futexWake__anon_abb0e28be9a9, slots, fw, fk, IoFutexSlots.ops, IoVtable.read,
-    ↓reduceIte, fsym_norm, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
-    CNorm.run_callMC, CNorm.run_callC, CNorm.run_ite, Norm.ite_bind, bind_assoc,
-    pure_bind, map_bind, map_pure, bind_pure_unit]
-  rfl
+    Io_futexWake__anon_abb0e28be9a9 v p c = (IoFutexSlots.ops slots).wake v p c ∧
+    Io_futexWake__anon_4452949d4fe3 v p c = (IoFutexSlots.ops slots).wake v p c ∧
+    Io_futexWake__anon_61005c422fa7 v p c = (IoFutexSlots.ops slots).wake v p c := by
+  refine ⟨?_, ?_, ?_⟩ <;>
+  · by_cases h : c = 0 <;>
+    simp only [h, Io_futexWake__anon_abb0e28be9a9, Io_futexWake__anon_4452949d4fe3,
+      Io_futexWake__anon_61005c422fa7, slots, fw, fk, IoFutexSlots.ops, IoVtable.read,
+      ↓reduceIte, fsym_norm, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
+      CNorm.run_callMC, CNorm.run_callC, CNorm.run_ite, Norm.ite_bind, bind_assoc,
+      pure_bind, map_bind, map_pure, bind_pure_unit]
+    rfl
 
 /-! ## std's mutex over them -/
 
@@ -195,7 +207,7 @@ noncomputable def code : IoMutexCounterCode Tgt Slots.Io where
   dispatch := dispatch
   dispatch_eq
     | .iothreaded_work _, _, h => by cases h; rfl
-    | .iothreaded_add _, _, h => nomatch h
+    | .iothreaded_add _, _, h | .iothreaded_producer _, _, h => nomatch h
   Mn := {
     σ := iothreaded_mutexCounterLocals
     init p := { (default : iothreaded_mutexCounterLocals) with c := p }
@@ -232,14 +244,16 @@ theorem programs_eq : ∃ (s v : Nat) (bs : Array Byte) (vt : Io_VTable),
     globals0[s]? = some (bs, 8, .global) ∧ globals0[v]? = some (Enc.encode vt, 8, .constGlobal) ∧
       vt.futexWait = fc ∧ vt.futexWaitUncancelable = fw ∧ vt.futexWake = fk ∧
       iothreaded_threadedCounter = iothreaded_mutexCounter ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩ ∧
-      ∀ [Os.HasEnv], iothreaded_threadedTwice = iothreaded_twice ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩ := by
+      ∀ [Os.HasEnv], iothreaded_threadedTwice = iothreaded_twice ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩ ∧
+        ∀ all, iothreaded_threadedHandoff all =
+          iothreaded_handoff ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩ all := by
   first
-  | refine ⟨107, 108, _, _, rfl, rfl, by rfl, by rfl, by rfl, ?_, ?_⟩ <;>
-    simp only [iothreaded_threadedCounter, iothreaded_threadedTwice, iothreaded_threadedOf,
-      Io_Threaded_io, fsym_norm, bind_pure, implies_true]
-  | refine ⟨110, 111, _, _, rfl, rfl, by rfl, by rfl, by rfl, ?_, ?_⟩ <;>
-    simp only [iothreaded_threadedCounter, iothreaded_threadedTwice, iothreaded_threadedOf,
-      Io_Threaded_io, fsym_norm, bind_pure, implies_true]
+  | refine ⟨107, 108, _, _, rfl, rfl, by rfl, by rfl, by rfl, ?_, ⟨?_, fun _ => ?_⟩⟩ <;>
+    simp only [iothreaded_threadedCounter, iothreaded_threadedTwice, iothreaded_threadedHandoff,
+      iothreaded_threadedOf, Io_Threaded_io, fsym_norm, bind_pure]
+  | refine ⟨110, 111, _, _, rfl, rfl, by rfl, by rfl, by rfl, ?_, ⟨?_, fun _ => ?_⟩⟩ <;>
+    simp only [iothreaded_threadedCounter, iothreaded_threadedTwice, iothreaded_threadedHandoff,
+      iothreaded_threadedOf, Io_Threaded_io, fsym_norm, bind_pure]
 
 /-- The program's globals fit the address space. -/
 theorem globals_fit : Mem.GlobalsFit globals0 := by decide +kernel

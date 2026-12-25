@@ -143,8 +143,9 @@ theorem CTriple.Run.atMost (hr : k.memRead = false) (hk : k.hasAuth = true) :
     ∀ {d : Nat} (t : CoN Tgt (α × Mem) d) {m₀ : Mem} {r₀ rF : Res}, Holds m₀ r₀ rF →
       r₀.AtMost k n → (∀ rF, Holds m₀ r₀ rF → CTriple.Run Q m₀ r₀ rF t) →
       CTriple.Run (fun v r => Q v r ∧ r.AtMost k n) m₀ r₀ rF t
-  | _, .leaf none, _, _, _, _, _, _ => trivial
-  | _, .leaf (some (.error _)), _, _, _, hh, _, h => h _ hh
+  | _, .leaf none, _, _, _, _, _, _ => CTriple.Run.out
+  | _, .leaf (some (.error _)), _, _, _, hh, _, h =>
+    CTriple.Run.error_iff.mpr (CTriple.Run.error_iff.mp (h _ hh))
   | _, .leaf (some (.ok (_, _))), _, _, _, hh, hn, h => by
     obtain ⟨N, hh', hb⟩ := hh.atMost hr hk hn
     obtain ⟨r', h', hq, hst⟩ := CTriple.Run.ok_iff.mp (h _ hh')

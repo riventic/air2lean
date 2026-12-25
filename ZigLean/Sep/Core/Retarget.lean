@@ -16,9 +16,9 @@ variable {T T' α : Type}
 
 theorem Run.retarget (f : T → T') {Q : α → FAssn} : ∀ {n : Nat} (t : CoN T (α × Mem) n)
     {m₀ : Mem} {r₀ rF : Res}, Run Q m₀ r₀ rF t → Run Q m₀ r₀ rF (t.retarget f)
-  | _, .leaf none, _, _, _, h => h
-  | _, .leaf (some (.error _)), _, _, _, h => h
-  | _, .leaf (some (.ok _)), _, _, _, h => h
+  | _, .leaf none, _, _, _, _ => Run.out
+  | _, .leaf (some (.error _)), _, _, _, h => Run.error_iff.mpr (Run.error_iff.mp h)
+  | _, .leaf (some (.ok (_, _))), _, _, _, h => Run.ok_iff.mpr (Run.ok_iff.mp h)
   | _, .sync op _ k, _, _, _, h => by
     obtain ⟨hop, r', h₁, h₂, h₃, h₄, h⟩ := Run.sync_iff.mp h
     cases op with

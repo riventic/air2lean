@@ -1,11 +1,12 @@
 # The futex slots of `Io.Threaded`
 
 `iothreaded.zig` reaches std's own implementations of `futexWaitUncancelable`, `futexWait` and
-`futexWake`, the functions that `Io.Threaded`'s vtable holds, and has two closed clients of them,
-`threadedCounter` (`Io.Mutex`) and `threadedTwice` (`Io.Event.wait`, which a cancelation request can
-end). They translate under `--io-model translated` for 0.16.0 and 0.17.1 on
-x86_64-linux and aarch64-macos, down to the OS futex (OSF-01, OSF-02). The exports stop at
-functions that other slots reach and no futex path does (`exports.json`).
+`futexWake`, the functions that `Io.Threaded`'s vtable holds, and has three closed clients of them,
+`threadedCounter` (`Io.Mutex`), `threadedTwice` (`Io.Event.wait`) and `threadedHandoff`
+(`Io.Condition.wait`). The last two waits are cancelable. They translate under
+`--io-model translated` for 0.16.0 and 0.17.1 on x86_64-linux and aarch64-macos, down to the OS futex
+(OSF-01, OSF-02). The exports stop at functions that other slots reach and no futex path does
+(`exports.json`).
 
 The contract of these slots is `IoFutexImpl`
 ([interfaces.md](../../../docs/interfaces.md#stdio)). The translated functions are an instance:
@@ -16,13 +17,16 @@ The contract of these slots is `IoFutexImpl`
 | `Linux.lean`, `Macos.lean` | the target's futex functions are the library's futex code, so `futex : IoFutexImpl` |
 | `Client.lean` | `threadedCounter` gives 4 under every schedule, and no schedule gives an error other than a stack overflow |
 | `Twice.lean` | `threadedTwice` gives 36 under every schedule, and no schedule gives an error other than a stack overflow; who is ready for its cancelable waits |
+| `Cond0_16_0.lean`, `Cond0_17_1.lean` | the version's `Io.Condition` with its cancelable wait meets `CondCancelImpl` over `futex` |
+| `Handoff.lean` | `threadedHandoff` gives 7 under every schedule, and no schedule gives an error other than a stack overflow |
+| `Runs.lean` | finished runs of `threadedTwice` and `threadedHandoff`, evaluated by the compiler; without its producer `handoff` deadlocks |
 | `Cancel.lean`, `Sched.lean` | why the contract asks for what it does, and who establishes it |
 
 The six rules are proved once in the library, for every version and OS
 (`ZigLean/Sep/Std/ThreadedFutex.lean`, `ThreadedFutexCode.impl`). The files here only show that the
-translation is that code, with one text for both versions. `Client.lean`, `Twice.lean`, `Cancel.lean`,
-`Sched.lean` and `Syscall.lean` are one text for all four translations: `check.sh` compiles the target's file as
-`IoThreaded.Futex`.
+translation is that code. Every file is one text for all four translations, except the target's and the
+version's: `check.sh` compiles the target's file as `IoThreaded.Futex` and the version's condition as
+`IoThreaded.Cond`.
 
 ## Why the contract asks for what it does
 
@@ -53,8 +57,11 @@ request: the contract does not promise that a request is delivered.
 * `Ready` holds for a thread that `Io.Threaded` did not start. In a task of `Io.Threaded` itself,
   `Thread.current` points to a shared record, and the cancelable wait changes its status word. That is
   no step on the thread's part, so the contract does not cover it (engine-ledger row
-  `s6-futex-hand-rows`).
-* Both clients keep their `Io.Threaded` in a global array of words. The translator rejects a global
+  `s6-futex-hand-rows`). So no request is ever pending at the `main` of `threadedTwice` and
+  `threadedHandoff` (`Pending` of `futex` is `False`). The proofs do not use it, except 0.16.0's
+  condition: its canceled waiter loses wake-ups, and its wait has the contract for this reason only
+  ([`cond-cancel`](../cond-cancel/README.md)).
+* The clients keep their `Io.Threaded` in a global array of words. The translator rejects a global
   `Io.Threaded`: its start value has an allocator constant or undefined parts, and a pointer to it
   escapes into a global with an error value. The futex functions read no field of it.
 
