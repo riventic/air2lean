@@ -1788,7 +1788,7 @@ ARENA_INSTANCES = {"tests/roadmap/alloc-arena": (
     {"ArenaSpecMacos": ("AllocArena/ArenaMacos.lean", ()),
      # The patched arena: its `free` and `resize` (a bounds check) and its vtable ids (`tables`).
      "ArenaSpecFixed": ("AllocArena/ArenaFixedLinux.lean", ("free", "resize", "tables"))},
-    ("", "/Entries", "/Retain", "/Loop66C0", "/Loop66C1"))}
+    ("", "/Entries", "/Retain", "/Loop66"))}
 
 
 def arena_instances(read_translation):

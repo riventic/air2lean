@@ -7,10 +7,9 @@ import ZigLean.Sep.Fsym.AutoAll
 
 The module's allocators (`tables`), `deinit`'s inner loop (`loop19_ct`, the contract from which
 `ArenaSpec/HeadsInv.lean` is generated), the child read back from the arena struct (`child_decode`),
-`loop78` of `reset`'s retaining modes and `loop66`'s invariant and exit (`Inv66`, `Exit66`): what
-the two heavy walks of `loop66`'s body need (`ArenaSpec/Loop66C0.lean`, `ArenaSpec/Loop66C1.lean`,
-which build in parallel). `ArenaSpec.lean` imports them; its module doc describes the proofs. The
-blocks between the `case instances` markers are the public text that
+and `loop78` of `reset`'s retaining modes, whose contract `loop78_item` is one of those from which `loop66`'s
+invariant is generated (`ArenaSpec/RetainInv.lean`; the walk is `ArenaSpec/Loop66.lean`). `ArenaSpec.lean`
+imports them; its module doc describes the proofs. The blocks between the `case instances` markers are the public text that
 `scripts/gen-integrity.py write-instances` derives onto the other translations.
 -/
 
@@ -146,19 +145,16 @@ theorem loop78_ct (c : Nat) (ok : Bool) (p : Ptr) (x : Option Ptr)
     (loop78_step CI h ctx Ac Sc Kc c ok p x) s).post fun r _ h =>
       ⟨r.1, r.2, sep_lift.mpr ⟨rfl, h⟩⟩
 
-/-- `loop66`'s invariant: the lists before index `local55` are handled (`Lst`: the list of nodes
-`nsu` or `nsf`, asked to keep `v0` or `v1`, the kept node's capacity tied to the result `ok`). -/
-def Inv66 (pu pf : Ptr) (xu xf : Option Ptr) (cu cf : Nat) (v0 v1 : Nat)
-    (s : heap_ArenaAllocator_resetLocals) : FAssn :=
-  ⟪s.local55.toNat ≤ 2⟫ ⋆ (Lst CI (decide (0 < s.local55.toNat)) s.ok v0 cu pu xu ⋆
-    Lst CI (decide (1 < s.local55.toNat)) s.ok v1 cf pf xf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
-
-/-- `loop66`'s exit: both lists handled, with the result `ok` of the locals `s'`. -/
-def Exit66 (pu pf : Ptr) (cu cf : Nat) (v0 v1 : Nat)
-    (r : heap_ArenaAllocator_resetExit × heap_ArenaAllocator_resetLocals) : FAssn :=
-  FAssn.ex fun s' : heap_ArenaAllocator_resetLocals =>
-    ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI s'.ok v0 cu pu ⋆
-      KeptAt CI s'.ok v1 cf pf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
+include h in
+/-- `loop78` over a whole list from its head word `p`, for a caller that knows the list (its capacity, its
+head) from its own state. -/
+theorem loop78_item (ok : Bool) (p : Ptr) (ns : List ChildNode) (s : heap_ArenaAllocator_resetLocals) :
+    CTriple (Tgt := Tgt) (⟪s.ok = ok⟫ ⋆ (aptsE p s.it ⋆ node.Chain CI ns s.it ⋆ Cm CI ctx Ac Sc Kc ⋆ plain))
+      ((Zig.loop (heap_ArenaAllocator_reset.loop78 ctx) heap_ArenaAllocator_reset.again78).run s)
+      (fun r => FAssn.ex fun e => FAssn.ex fun s' =>
+        ⟪r = (e, s')⟫ ⋆ Exit78 CI ctx Ac Sc Kc (node.cap ns) ok p s.it (e, s')) :=
+  (loop78_ct CI h ctx Ac Sc Kc (node.cap ns) ok p s.it s).pre fun _ hr =>
+    ⟨ns, sep_mono_left (fun _ hf => ⟨⟨hf.1, id, fun _ => rfl, Nat.le_refl _⟩, hf.2⟩) hr⟩
 
 end Retain
 -- END case instances

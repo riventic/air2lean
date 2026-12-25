@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 272 rows, 47 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 273 rows, 48 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -71,6 +71,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
 | [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item | P09 (the sweep, claude/p09-heads) | `ZigLean/Sep/Inv/Swept.lean` | `itemOf` (a head of its own for an item, with `itemOf_eq` in `fsym_arith`) becomes `v[i]` in the generated item assertions. |
 | [drop-after-equation-match](#row-drop-after-equation-match) | An atom is not dropped after another one matched up to an equation | P09 (the sweep, claude/p09-heads) | `ZigLean/Sep/Inv/Swept.lean` | `swept`'s handled items take the bound as an argument (`(i : Nat) → i < n → FAssn`) only for this: with the fix both item assertions can name their bound with `inBounds`. |
+| [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials | P09 (the sweep, claude/p09-retain) | `Air2Lean/InvGenSwept.lean` | `openAll` (the generator writes `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text. |
 
 ## Closed rows
 
@@ -3151,3 +3152,16 @@ Request: `closeEntail'` (ZigLean/Sep/Fsym/Auto.lean) replaces a state atom that 
 Workaround sites: `ZigLean/Sep/Inv/Swept.lean`
 
 Deletion plan: `swept`'s handled items take the bound as an argument (`(i : Nat) → i < n → FAssn`) only for this: with the fix both item assertions can name their bound with `inBounds`.
+
+<a id="row-state-if-under-ex"></a>
+### #state-if-under-ex The branch of a state's `if` keeps definitions folded under its existentials
+
+Status: **open**. Requester: P09 (the sweep, claude/p09-retain).
+
+Progress: 
+
+Request: **`closeEntail` splits an assertion-level `if` of the state (Auto.lean, `swap`) and unfolds the branch with `unfoldLeaves`, which stops at an existential.** An atom below it that is a definition stays folded in the state, while the postcondition's is unfolded (`instQ`), so the two do not match. Reproducer, with `someCell p := ∃ v, up (pts p 4 v)`, `flagged p := ∃ b : Bool, ⟪b = b⟫ ⋆ someCell p` and `h : n = m`: `FTotalTriple (if n < 2 then flagged p else emp) (pure ()) (fun _ => if m < 2 then flagged p else emp)` leaves `EUpd (someCell p) (if m < 2 then flagged p else emp)`; with `someCell` unfolded in `flagged` it closes, and so does `flagged p` without the `if`s. Two fixes: `unfoldLeavesEx` in `swap`; or a registered update's result head stays folded in the postcondition as a caller's does (`updHeads`, which also skips library heads), so that `swept_next` closes `swept A' B j` without a split of `j < n`.
+
+Workaround sites: `Air2Lean/InvGenSwept.lean`
+
+Deletion plan: `openAll` (the generator writes `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text.

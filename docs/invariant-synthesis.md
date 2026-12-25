@@ -33,7 +33,7 @@ Measured on `origin/main` at `d77a7b768`. "Lemmas" counts `theorem`/`lemma` decl
 | FBA with reset ledger (`codex/fba-reset-ledger`, then unmerged; merged later in [#337](https://github.com/riventic/air2lean/pull/337)) | 782 | 15 | 20 | 0 | adds six hand ghost updates (`alloc_upd` … `reset_upd`) and `FCov` lemmas, passed as `fsym [u]` (since 2026-12-24 `Full.lean` is 53 lines, the statements over a generated invariant: "Implemented: allocator states") |
 | Arena `tests/roadmap/alloc-arena/AllocArena/Core.lean` | 2769 | 95 | 68 | 11 tactic + 1 command | invariant `own`/`OV`, ghost updates `free_last_upd` …, hand `CTriple` walks inside macros (since 2026-12-24 54 lines, no lemma: the generated `AllocArena/Inv.lean` named, and the shapes of the retaining loops: "Implemented: allocator states") |
 | Arena `AllocArena/Reset.lean` | 668 | 23 | 8 | 0 | chain split/join, coverage and release lemmas (deleted) |
-| Arena `ArenaSpec.lean`, `ArenaSpecFixed.lean`, `ArenaSpecMacos.lean` | 328 / 214 / 211 | 13 / 12 / 12 | 7 each | 0 | loop invariants `Inv9`, `Inv19`, `Lists9` by hand; `count_loop` by hand induction (since 2026-12-24 the entries and the resets are bare `fsym` or `fsym` with the contracts of their calls; the loop invariants `Inv66`, `Inv78`, `Inv19` stay by hand; `Inv9` generated since 2026-12-25) |
+| Arena `ArenaSpec.lean`, `ArenaSpecFixed.lean`, `ArenaSpecMacos.lean` | 328 / 214 / 211 | 13 / 12 / 12 | 7 each | 0 | loop invariants `Inv9`, `Inv19`, `Lists9` by hand; `count_loop` by hand induction (since 2026-12-24 the entries and the resets are bare `fsym` or `fsym` with the contracts of their calls; the loop invariants `Inv78`, `Inv19` stay by hand; `Inv9` and `Inv66` generated since 2026-12-25) |
 | Lists `Proofs/Lists/Linked.lean` | 269 | 15 | 7 | 0 | `revInv`, `sumInv` and their `*_step`/`*_loop` lemmas by hand (measured at S0; since S2d the loop invariants are generated, `Proofs/Lists/OpenInv.lean`, and since 2026-11-24 `sum_exact`'s too: the credit-mode invariant) |
 | Lists `Proofs/Lists/Alloc.lean` | 377 | 22 | 11 | 0 | `freeInv`, `freePost`, `freeAll_loop` by hand (measured at S0; since 2026-11-24 the loop invariant is generated from `destroy`'s contract, `Proofs/Lists/AllocInv.lean`, and `freeAll_exact`'s too: the credit-mode invariant) |
 
@@ -955,22 +955,44 @@ cell, a list) is a ghost: a parameter per item, packed as a vector (`#v[⟨v0⟩
 or an existential inside `B` where nothing after the item names it. If every contract is total, so is the
 loop, with the measure `n - i`.
 
-**A result flag** that only goes from true to false (`reset`'s `ok`) and on which the handled items'
-facts depend is a parameter of `A`. `swept_next` allows the handled items to weaken in the same step:
-its hypothesis `Weakens A A'` is `∀ i h, EUpd (A i h) (A' i h)`, closed by `Weakens.refl` where nothing
-changes and by a specification's lemma (`@[fsym]`) where the flag falls. The generator does not emit such an
-`A` yet: the retaining `reset` (`loop66`) also needs iterations with several paths.
+#### Items by a specification: several ways and a result flag
+
+An iteration may handle its item in several ways (`if (resize) … else if (alloc) … else ok = false`), and
+what it leaves may depend on a local. No single composition of the contracts says what the item becomes
+then. The specification says it, as a definition of type `Zig.ItemSpec φ α γ` given by `--contract`:
+
+* `before a g` and `after f a g`: the item `a` (what the body reads at the index: a tuple with a component
+  per vector) with its ghost value `g`, before and after it is handled;
+* `f : φ` is a local on which `after` depends, as the result `ok` of a loop that goes on after a failure
+  (`Unit`: none). `weaker f f'` says which changes an iteration may make, with the proof `weakens` that
+  every item handled before stands them. A Boolean that only falls is `ok' = true → ok = true`;
+* `frame`: what the loop uses for every item and gives back.
+
+The flag fits because `swept_next` lets the handled items weaken in the step that adds the next one: its
+hypothesis `Weakens A A'` is `∀ i h, EUpd (A i h) (A' i h)`. For `S.done f` and `S.done f'` it is
+`S.weaker f f'` (`ItemSpec.done_weakens`) or `f' = f` (`ItemSpec.done_same`).
+
+The generator matches by types alone: each component of `α` with the one vector of that type which the body
+reads at the index, `φ` with the one local of that type which an iteration changes, and the specification's
+parameters with the loop's; an ambiguity is a rejection. A specification whose items are not the loop's is
+passed over. The other contracts are the rules that `fsym` walks the step with. Their hypotheses that say
+nothing of an iteration are the step's, and an equation among them is a fact. A definition that is a
+proposition is a condition of the step. `fsym` checks every way through the body, so the invariant needs no
+bound on their number. The invariant is of partial correctness.
 
 Outside the family, each rejected with its reason: an exit before the last item (`break`, `return`),
-an item handled in several ways (more than one path per iteration), a resource that is not about the item and that the iteration changes (an
+an item handled in several ways without a specification of it, a flag that may change as `weaker` does not
+allow, a resource that is not about the item and that the iteration changes (an
 accumulator), a contract that names a computed value or another local, fewer items than the loop counts,
 and an inner loop without a contract.
 
 Clients: `deinit` in the three translations of the arena (`tests/roadmap/alloc-arena/ArenaSpec*/HeadsInv.lean`,
 from the inner loop's contract `loop19_ct`), where `Inv9`, `Exit9`, `loop9_step`, `loop9_ct` and
-`Lists9` are deleted; and `tests/roadmap/loop-tactics/sweep` (`sweep.zig`: four cells with one call
-each, three cells with two calls each, three lists with an inner loop each; two loops outside the
-family; mutants of the invariants and of the translation).
+`Lists9` are deleted; the retaining `reset` in the same translations (`RetainInv.lean`, from `Core.retained`),
+where `Inv66`, `Exit66`, `Lst` and the walks of its body per index (`Loop66C0`, `Loop66C1`) are deleted; and
+`tests/roadmap/loop-tactics/sweep` (`sweep.zig`: four cells with one call
+each, three cells with two calls each, three lists with an inner loop each, three cells with limits handled in
+three ways with a result that falls; three loops outside the family; mutants of the invariants and of the translation).
 
 ### Implemented: the credit mode (a second invariant per loop body)
 
@@ -1264,7 +1286,7 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 | `tests/roadmap/loop-tactics/search` (`Proof.lean`, 13 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/offer` (`OfferSpec.lean`, `Proof.lean`, 7 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/keep` (`KeepSpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
-| `tests/roadmap/loop-tactics/sweep` (`SweepSpec.lean`, `Proof.lean`, 11 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/sweep` (`SweepSpec.lean`, `Proof.lean`, 16 mutants) | Zig 0.17.1 | 0.16.0 |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout` |
 
 The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other

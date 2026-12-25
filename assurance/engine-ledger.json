@@ -2870,6 +2870,18 @@
     "ZigLean/Sep/Inv/Swept.lean"
    ],
    "deletion_plan": "`swept`'s handled items take the bound as an argument (`(i : Nat) → i < n → FAssn`) only for this: with the fix both item assertions can name their bound with `inBounds`."
+  },
+  {
+   "id": "state-if-under-ex",
+   "title": "The branch of a state's `if` keeps definitions folded under its existentials",
+   "status": "open",
+   "requester": "P09 (the sweep, claude/p09-retain)",
+   "progress": "",
+   "request": "**`closeEntail` splits an assertion-level `if` of the state (Auto.lean, `swap`) and unfolds the branch with `unfoldLeaves`, which stops at an existential.** An atom below it that is a definition stays folded in the state, while the postcondition's is unfolded (`instQ`), so the two do not match. Reproducer, with `someCell p := ∃ v, up (pts p 4 v)`, `flagged p := ∃ b : Bool, ⟪b = b⟫ ⋆ someCell p` and `h : n = m`: `FTotalTriple (if n < 2 then flagged p else emp) (pure ()) (fun _ => if m < 2 then flagged p else emp)` leaves `EUpd (someCell p) (if m < 2 then flagged p else emp)`; with `someCell` unfolded in `flagged` it closes, and so does `flagged p` without the `if`s. Two fixes: `unfoldLeavesEx` in `swap`; or a registered update's result head stays folded in the postcondition as a caller's does (`updHeads`, which also skips library heads), so that `swept_next` closes `swept A' B j` without a split of `j < n`.",
+   "workaround_sites": [
+    "Air2Lean/InvGenSwept.lean"
+   ],
+   "deletion_plan": "`openAll` (the generator writes `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text."
   }
  ],
  "mechanisms": [

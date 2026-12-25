@@ -36,7 +36,7 @@ echo "alloc-arena mutant: rejected (arena_three: two allocations overlap)"
 # test whether a list's new node is just a header (`new_size == @sizeOf(Node)`) is always true, so
 # every list's last node goes back to the child too and the arena keeps no capacity. It still
 # meets the ownership contract of `free_all`, but not the retained capacity
-# (`reset_retain_capacity_spec`): ArenaSpec/Loop66C0.lean's walk of the first list must fail.
+# (`reset_retain_capacity_spec`): the walk of `loop66` by its generated invariant (ArenaSpec/Loop66.lean) must fail.
 retain=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-alloc-arena-retain.XXXXXX")
 invariant=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-alloc-arena-invariant.XXXXXX")
 trap 'rm -rf "$work" "$retain" "$invariant"' EXIT
@@ -54,13 +54,13 @@ m = hits[0]
 open(dst, "w").write(text[:m.start()] + "pure true" + text[m.end():])
 EOF
 cp "$here/AllocArena/Inv.lean" "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" "$retain/AllocArena/"
-cp "$here/ArenaSpec/Retain.lean" "$here/ArenaSpec/Loop66C0.lean" "$retain/ArenaSpec/"
+cp "$here/ArenaSpec/Retain.lean" "$here/ArenaSpec/RetainInv.lean" "$here/ArenaSpec/Loop66.lean" "$retain/ArenaSpec/"
 # (the walk's residual: the node given back holds no capacity, `24` bytes, where `ok` asks for the
 # list's share)
 name="arena-retain-node-dropped"
-python3 -B scripts/fixtures.py mutant "$name" --src "$retain" --fails ArenaSpec.Loop66C0 \
+python3 -B scripts/fixtures.py mutant "$name" --src "$retain" --fails ArenaSpec.Loop66 \
   --expect "= true → 24 = 24 + "
-echo "alloc-arena mutant $name: rejected (ArenaSpec.Loop66C0 fails for it)"
+echo "alloc-arena mutant $name: rejected (ArenaSpec.Loop66 fails for it)"
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" "$name"
 
 # Wrong generated invariants (AllocArena/Inv.lean: the generator is untrusted, the proofs over its

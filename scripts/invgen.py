@@ -74,10 +74,11 @@ FIRST = [
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
     ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
-    *((f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean', 'tests/roadmap/alloc-arena',
+    *((f'tests/roadmap/alloc-arena/{spec}/{part}.lean', 'tests/roadmap/alloc-arena',
        f'AllocArena.{code}', f'AllocArena.{code}')
       for spec, code in [('ArenaSpec', 'ArenaLinux'), ('ArenaSpecMacos', 'ArenaMacos'),
-                         ('ArenaSpecFixed', 'ArenaFixedLinux')]),
+                         ('ArenaSpecFixed', 'ArenaFixedLinux')]
+      for part in ['HeadsInv', 'RetainInv']),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
 ]
@@ -92,7 +93,7 @@ FIRST_CONTRACTS = {
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),
     'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
-        'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec']),
+        'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec', 'Sweep.fitted']),
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
@@ -100,6 +101,13 @@ FIRST_CONTRACTS = {
                                       'AllocArena.ArenaSpecFixed.Fits']),
     **{f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean': (
         f'{spec}.Retain', [f'AllocArena.{spec}.loop19_ct'])
+       for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
+    # (what becomes of a list, the condition on the child, and what the walk of the body is given)
+    **{f'tests/roadmap/alloc-arena/{spec}/RetainInv.lean': (
+        f'{spec}.Retain', ['AllocArena.Core.retained', 'AllocArena.Core.Room', f'AllocArena.{spec}.child_decode',
+                           f'AllocArena.{spec}.loop78_item', 'Zig.CAllocSpec.free_cown', 'Zig.CAllocSpec.alloc_cown',
+                           'Zig.CAllocSpec.resize_upTo', 'Zig.FTotalTriple.region_storePacked_wpts',
+                           'Zig.FTotalTriple.region_store_wpts', 'Zig.FTotalTriple.region_storeAll'])
        for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
 }
 

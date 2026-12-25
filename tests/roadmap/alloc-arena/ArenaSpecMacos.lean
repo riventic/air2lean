@@ -1,7 +1,6 @@
 import ArenaSpecMacos.Entries
 import ArenaSpecMacos.HeadsInv
-import ArenaSpecMacos.Loop66C0
-import ArenaSpecMacos.Loop66C1
+import ArenaSpecMacos.Loop66
 import AllocArena.Admission
 
 /-!
@@ -73,53 +72,6 @@ theorem deinit_ct : DeinitCt tables fun c v u f => heap_ArenaAllocator_deinit �
   intro CI h used fl cu cf
   unfold heap_ArenaAllocator_deinit
   fsym [loop19_ct CI h]
-
-/-! ## `reset`'s retaining modes
-
-`loop78`, `loop66`'s invariant (`Inv66`, `Exit66`) and the walks of its body per list
-(`loop66_c0`, `loop66_c1`) are in this module's parts `Retain`, `Loop66C0` and `Loop66C1` (the
-doc of `Retain`'s block describes the walk). -/
-
-section Retain
-
-variable (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
-  (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind)
-
-include h in
-/-- One run of `loop66`'s body, for every list index: the first list (`loop66_c0`), the second
-(`loop66_c1`), or past both (`br65`). -/
-theorem loop66_step (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option Ptr)
-    (cu cf : Nat) (v0 v1 : BitVec 64) (hv0 : v0.toNat + 24 ≤ 2 ^ 63)
-    (hv1 : v1.toNat + 24 ≤ 2 ^ 63) (hu : v0.toNat ≤ cu) (hf : v1.toNat ≤ cf)
-    (s : heap_ArenaAllocator_resetLocals) :
-    CTriple (Tgt := Tgt) (Inv66 CI ctx Ac Sc Kc pu pf xu xf cu cf v0.toNat v1.toNat s)
-      ((heap_ArenaAllocator_reset.loop66 ctx #v[pu, pf] #v[v0, v1]).run s)
-      (fun r => if heap_ArenaAllocator_reset.again66 r.1 then
-          Inv66 CI ctx Ac Sc Kc pu pf xu xf cu cf v0.toNat v1.toNat r.2
-        else Exit66 CI ctx Ac Sc Kc pu pf cu cf v0.toNat v1.toNat r) := by
-  rcases s with ⟨ok, l, it⟩
-  obtain rfl | rfl | hl : l = 0 ∨ l = 1 ∨ 2 ≤ l.toNat := by bv_omega
-  · exact loop66_c0 CI h ctx Ac Sc Kc hfit pu pf xu xf cu cf v0 v1 hv0 hu ok it
-  · exact loop66_c1 CI h ctx Ac Sc Kc hfit pu pf xu xf cu cf v0 v1 hv1 hf ok it
-  · unfold heap_ArenaAllocator_reset.loop66
-    fsym
-
-include h in
-/-- **`loop66`** handles both lists in turn (`CTriple.loop`, `Inv66`): each list's nodes go back to
-the child but the one it keeps (`KeptAt`), asked to keep `v0` of the used list (of capacity `cu`) and `v1` of
-the free list (of capacity `cf`). -/
-theorem loop66_ct (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option Ptr)
-    (cu cf : Nat) (v0 v1 : BitVec 64) (hv0 : v0.toNat + 24 ≤ 2 ^ 63)
-    (hv1 : v1.toNat + 24 ≤ 2 ^ 63) (hu : v0.toNat ≤ cu) (hf : v1.toNat ≤ cf)
-    (ok : Bool) (it : Option Ptr) :
-    CTriple (Tgt := Tgt) (Inv66 CI ctx Ac Sc Kc pu pf xu xf cu cf v0.toNat v1.toNat ⟨ok, 0, it⟩)
-      ((Zig.loop (heap_ArenaAllocator_reset.loop66 ctx #v[pu, pf] #v[v0, v1])
-        heap_ArenaAllocator_reset.again66).run ⟨ok, 0, it⟩)
-      (Exit66 CI ctx Ac Sc Kc pu pf cu cf v0.toNat v1.toNat) :=
-  CTriple.loop (Inv66 CI ctx Ac Sc Kc pu pf xu xf cu cf v0.toNat v1.toNat) _
-    (loop66_step CI h ctx Ac Sc Kc hfit pu pf xu xf cu cf v0 v1 hv0 hv1 hu hf) _
-
-end Retain
 
 /-! ## `reset` -/
 

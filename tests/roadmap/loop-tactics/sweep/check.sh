@@ -4,10 +4,11 @@
 # the loops run (SweepSpec.lean), regenerate the loops' invariants, measures and exit posts from
 # them (air2lean-invgen `--contract`), kernel-check Proof.lean, whose `fsym` walks apply each loop's
 # generated invariant, and run the seeded mutants (mutants.json): of the invariants (a handled item
-# unchanged or half handled, the wrong item, the index bound, the exit's index, the measure), and of
-# the translation (a program that skips items, calls once, stops early). Each must fail the
-# function's theorem. The two loops outside the family have no invariant: Sweep/Inv.lean's record,
-# which is regenerated, states why.
+# unchanged or half handled, the wrong item, the index bound, the exit's index, the measure, the
+# result flag ignored, another item's limit), and of the translation (a program that skips items,
+# calls once, stops early, keeps the flag or passes the limit). Each must fail the function's theorem.
+# The three loops outside the family have no invariant: Sweep/Inv.lean's record, which is
+# regenerated, states why.
 # Needs the built translator (lake build air2lean); no Zig compiler.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)
