@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # L04 pointer-try lifetimes and native runs (README.md). Lake builds the library TryLifetimes
 # (tests/roadmap/lakefile.toml; scripts/fixtures.py, run it under scripts/build-guard.py).
-#   check.sh [--check]          translate air/<version>/, air-heap/<version>/ (with the translated
-#                               allocator, open at its vtable), air-payloads/<version>/ and
+#   check.sh [--check]          translate air/<version>/, air-heap/<version>/ (both with the
+#                               translated allocator, the heap union open at its vtable),
+#                               air-payloads/<version>/ and
 #                               air-width/<version>/bits<N>/ (0.14.1, 0.15.2, 0.16.0, 0.17.1),
 #                               compare with TryLifetimes/<version>/ Gen.lean, HeapGen.lean,
 #                               PayloadsGen.lean and Bits<N>Gen.lean, check that each version's
@@ -72,7 +73,7 @@ for v in "${versions[@]}"; do
   t="V${v//./_}"
   # The retained translations are the fresh ones, byte for byte (Lake builds the retained files).
   "$translator" "$dir/air/$v" -o "$work/$t.lean" --namespace "TryLifetimes.$t" \
-    --prefix try_lifetimes.
+    --prefix try_lifetimes. --allocator-model translated
   cmp "$work/$t.lean" "$dir/TryLifetimes/$t/Gen.lean"
   "$translator" "$dir/air-payloads/$v" -o "$work/$t.payloads.lean" \
     --namespace "TryLifetimes.$t.Payloads" --prefix try_payloads.
@@ -106,15 +107,18 @@ for v in "${versions[@]}"; do
   [ "$t" = V0_17_1 ] || widths+=(--subst "V0_17_1=$t")
   python3 -B scripts/fixtures.py instance "$dir/TryLifetimes/V0_17_1/Bits10.lean" "${widths[@]}"
   # Every version's modules state the same theorems: the 0.17.1 ones, the version renamed.
-  for primary in Lifetimes Payloads HeapUnion Bits10; do
+  for primary in Lifetimes Payloads HeapUnion HeapPage Bits10; do
     [ "$t" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
       "$dir/TryLifetimes/V0_17_1/$primary.lean" --subst "V0_17_1=$t"
   done
   modules+=("TryLifetimes.$t.Lifetimes" "TryLifetimes.$t.Payloads"
-    "TryLifetimes.$t.HeapUnion")
+    "TryLifetimes.$t.HeapUnion" "TryLifetimes.$t.HeapPage")
   mains+=("TryLifetimes.$t.Lifetimes:TryLifetimes.$t.Lifetimes.main"
     "TryLifetimes.$t.Payloads:TryLifetimes.$t.PayloadRules.main")
-  theorems+=(--declaration "TryLifetimes.$t.Lifetimes.readDangling_illegal"
+  theorems+=(--declaration "TryLifetimes.$t.HeapPage.freeOnError_ok"
+    --declaration "TryLifetimes.$t.HeapPage.freeOnError_error"
+    --declaration "TryLifetimes.$t.HeapPage.readDangling_illegal"
+    --declaration "TryLifetimes.$t.HeapPage.readDangling_unsafe"
     --declaration "TryLifetimes.$t.Lifetimes.concurrentWrites_every"
     --declaration "TryLifetimes.$t.Lifetimes.concurrentReads_ok_every"
     --declaration "TryLifetimes.$t.Lifetimes.concurrentReads_error_every"

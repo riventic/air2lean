@@ -542,8 +542,10 @@ These stay rejected with `CALLEE_EXTERN_UNBOUND` (`tests/roadmap/extern-abi`: `f
 and `test_cli.py`):
 
 * two different function types of which one names a variadic parameter list, a calling convention
-  other than C's (`.c`) or a `noalias` parameter, also inside a parameter's function type. The
-  export records no structured signature, so the checker reads the three from the printed type;
+  other than C's (`.c`) or a `noalias` parameter, also in a function type that a parameter or the
+  result names (behind pointers, optionals, arrays, error unions and tuples, not in the fields of
+  a named container). The checker reads the exported signatures
+  ([air-json.md](air-json.md#function-types)); a function type without one is rejected too;
 * a call whose parameter count, or a parameter or result that is not a pointer, differs: an integer
   of another width, a struct of another declaration, a result against `void`;
 * a definition that asserts a stricter function alignment than the declaration: the model does not

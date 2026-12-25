@@ -41,8 +41,8 @@ set. The 18 `<ex>-0.17.1` workloads therefore translate the `perf-budgets` fixtu
 (`tests/roadmap/perf-budgets/exports.json`, `scripts/fixture-exports.py`): every example that
 supports 0.17.1 (`threadsync` is 0.15.2 only) plus `lists`, exported with the patched 0.17.1
 compiler for `x86_64-linux` and the baseline CPU, with the filters `scripts/check.sh` uses
-(`examples/<ex>/filter`, `filter-0.17.1`; a test keeps them equal) and the example's
-`translate.args`. The lock pins the exporter, the examples' sources and every file, so a stale
+(`examples/<ex>/filter`, `filter-0.17.1`; a test keeps them equal), the example's `closure`
+and its `translate.args`. The lock pins the exporter, the examples' sources and every file, so a stale
 export fails `fixture-exports.py check` (preflight). Each translation equals the committed one
 that `scripts/check.sh` compares on Linux (`tests/golden/0.17.1/<ex>/Gen.lean`, else
 `Proofs/<Ex>/Gen.lean`), which is the workload's `reference_gen`. With the std callees in the

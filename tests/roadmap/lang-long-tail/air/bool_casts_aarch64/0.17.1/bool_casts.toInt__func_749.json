@@ -790,5 +790,25 @@
    "k": "other",
    "name": "fn (usize) u64"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 3,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 12,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 13,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

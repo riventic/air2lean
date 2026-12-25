@@ -717,5 +717,43 @@
    "k": "other",
    "name": "anyopaque"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 8,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 10,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 19,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 20,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 21,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 22,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

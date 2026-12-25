@@ -4,6 +4,7 @@ the probe itself, which sends no packet (a UDP `connect` only picks a route)."""
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 from unittest import mock
@@ -98,7 +99,7 @@ class GenerationTest(unittest.TestCase):
             dirty=lambda name: bool(roots), lean_path=lambda: [out])
         self.overlay.in_front.side_effect = self.invoke
         self.build = mock.Mock()
-        self.sidecar = mock.Mock()
+        self.sidecar = mock.Mock(return_value=({}, b'program'))
         for patch in (mock.patch.dict(sys.modules, lean_overlay=self.overlay),
                       mock.patch.object(subprocess, 'run', self.build),
                       mock.patch.object(invgen, 'CONTRACTS', {'Other.lean': ('Spec', ['lemma'])}),
@@ -133,6 +134,18 @@ class GenerationTest(unittest.TestCase):
         # A generator returning success without producing its output must still fail.
         with self.assertRaises(FileNotFoundError):
             next(results)
+
+    def test_retranslation_writes_the_program_and_its_invariants(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory).resolve() / 'out'
+            invgen.retranslate(self.variant, 'other-air', out)
+            self.assertEqual((out / 'Client/Gen.lean').read_bytes(), b'program')
+            self.assertEqual((out / 'Inv.lean').read_bytes(), b'Client')
+            # generated from the other export's translation, which comes before the fixture's own
+            self.assertEqual(self.sidecar.call_args.args[-1], 'other-air')
+            self.assertEqual(self.overlay.Overlay.call_args.args[0], [out, 'variant'])
+            argv = self.overlay.in_front.call_args.args[1]
+            self.assertEqual(argv[argv.index('--source') + 1], str(out / 'Client/Gen.lean'))
 
 
 if __name__ == '__main__':

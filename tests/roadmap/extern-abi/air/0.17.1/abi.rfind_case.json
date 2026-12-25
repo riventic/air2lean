@@ -1055,5 +1055,37 @@
    "k": "other",
    "name": "anyopaque"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 16,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 8,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 0,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 14,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 15
+  },
+  {
+   "ty": 18,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

@@ -39,9 +39,9 @@
 # (g) Lean-runtime mutation, slices: `Zig.memmove` (ZigLean/Mem/Basic.lean) writes one byte too
 #     few (the last byte of the destination stays as it was). `copy` and `copyWithin` then leave
 #     other bytes in the buffers than Zig.
-# (h) Lean-runtime mutation, lists: `Zig.rawAlloc` (ZigLean/Mem/Alloc.lean) never fails at
-#     `Mem.failAt`. Every lists function then returns a value where Zig returns
-#     `error.OutOfMemory`.
+# (h) Environment mutation, lists: the translated `TestAllocator` (tests/diff/ListsEnvironment.lean)
+#     starts without its `fail_at`, so that allocation succeeds. Every lists function then
+#     returns a value where Zig returns `error.OutOfMemory`.
 # (i) Lean-runtime mutation, asm: the x86_64 instruction model's `bswap` (`UnOp.eval`,
 #     ZigLean/Isa/X86.lean) returns its operand unchanged. `Asm.bswap32` is a defined function
 #     over that model (A02, premise ASM-07), so the differential test of `examples/asm/asm.zig`'s
@@ -77,15 +77,15 @@
 # (r) Emitter-output mutation, slices: the generated constant `"xyz".*` in `sentinelArr`
 #     (Proofs/Slices/Gen.lean) has no sentinel item (`Vector (BitVec 8) 3`), as when the emitter
 #     drops the sentinel of a `[N:s]T` value. `sentinelArr(3)` then panics where Zig returns.
-# (s) Lean-runtime mutation, lists: `Allocator.freeSentinel` (ZigLean/Mem/Alloc.lean) frees `len`
-#     items, not `len + 1`: the free of `dupeZLen`'s `[:0]u8` then misses the sentinel byte and
-#     throws `.illegal` (a free that is not the whole block).
+# (s) Emitter-output mutation, lists: `mem.absorbSentinel` of a `[:0]u8` (Proofs/Lists/Gen.lean)
+#     returns `len` items, not `len + 1`: the free in `dupeZLen` then misses the sentinel byte, and
+#     the translated `TestAllocator` panics (no live allocation has that length).
 # (t) Emitter-output mutation, layout: the generated `Zig.Packed Mode 2` instance
 #     (Proofs/Layout/Gen.lean) calls every value `valid`, as when the emitter drops the check of
 #     an enum field of a packed struct. `ctlSum` and `ctlMode` then read mode 3 as `off`.
 # (u) Lean-runtime mutation, layout: the `Enc (Vec Bool n)` instance (ZigLean/Vec.lean) encodes the
 #     lanes in reverse order (lane `i` in bit `n - 1 - i`). `maskStore` then writes the wrong byte
-#     and counts wrong lanes.
+#     and counts wrong lanes. This mutation also drops `Vec.boolEncOf_little`, as (b) drops its theorem.
 # (v) Lean-runtime mutation, threads: `cmpxchgAs` (ZigLean/Mem/Thread.lean) compares with the
 #     new value, not the expected one. In `claimOnce` no thread wins the claim.
 # (w) Lean-runtime mutation, atomics: `acquireClock` (ZigLean/Mem/Thread.lean) adopts no clock:
@@ -400,9 +400,11 @@ lemmas_lean="ZigLean/Lemmas.lean"
 round_lean="ZigLean/Float/Round.lean"
 mem_lean="ZigLean/Mem/Basic.lean"
 enc_lean="ZigLean/Mem/Enc.lean"
-alloc_lean="ZigLean/Mem/Alloc.lean"
+lists_gen="Proofs/Lists/Gen.lean"
+lists_environment="tests/diff/ListsEnvironment.lean"
 asm_zig="ZigLean/Isa/X86.lean"
 vec_lean="ZigLean/Vec.lean"
+endian_lean="ZigLean/Endian.lean"
 thread_lean="ZigLean/Mem/Thread.lean"
 sched_lean="ZigLean/Conc/Sched.lean"
 allowed_lean="ZigLean/Float/Allowed.lean"
@@ -416,9 +418,11 @@ lemmas_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-lemmas.XXXXXX")
 round_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-round.XXXXXX")
 mem_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-mem.XXXXXX")
 enc_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-enc.XXXXXX")
-alloc_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-alloc.XXXXXX")
+lists_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-lists-gen.XXXXXX")
+lists_environment_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-lists-environment.XXXXXX")
 asm_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-asm.XXXXXX")
 vec_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-vec.XXXXXX")
+endian_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-endian.XXXXXX")
 thread_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-thread.XXXXXX")
 sched_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-sched.XXXXXX")
 allowed_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-allowed.XXXXXX")
@@ -432,9 +436,11 @@ cp "$lemmas_lean" "$lemmas_backup"
 cp "$round_lean" "$round_backup"
 cp "$mem_lean" "$mem_backup"
 cp "$enc_lean" "$enc_backup"
-cp "$alloc_lean" "$alloc_backup"
+cp "$lists_gen" "$lists_backup"
+cp "$lists_environment" "$lists_environment_backup"
 cp "$asm_zig" "$asm_backup"
 cp "$vec_lean" "$vec_backup"
+cp "$endian_lean" "$endian_backup"
 cp "$thread_lean" "$thread_backup"
 cp "$sched_lean" "$sched_backup"
 cp "$allowed_lean" "$allowed_backup"
@@ -457,14 +463,16 @@ cleanup() {
   cp "$round_backup" "$round_lean"
   cp "$mem_backup" "$mem_lean"
   cp "$enc_backup" "$enc_lean"
-  cp "$alloc_backup" "$alloc_lean"
+  cp "$lists_backup" "$lists_gen"
+  cp "$lists_environment_backup" "$lists_environment"
   cp "$asm_backup" "$asm_zig"
   cp "$vec_backup" "$vec_lean"
+  cp "$endian_backup" "$endian_lean"
   cp "$thread_backup" "$thread_lean"
   cp "$sched_backup" "$sched_lean"
   cp "$allowed_backup" "$allowed_lean"
   rm -f "$gen_backup" "$options_backup" "$variants_backup" "$layout_backup" "$slices_backup" "$basic_backup" "$lemmas_backup" "$round_backup" \
-    "$mem_backup" "$enc_backup" "$alloc_backup" "$asm_backup" "$vec_backup" "$thread_backup" "$sched_backup" "$allowed_backup"
+    "$mem_backup" "$enc_backup" "$lists_backup" "$lists_environment_backup" "$asm_backup" "$vec_backup" "$endian_backup" "$thread_backup" "$sched_backup" "$allowed_backup"
   [ -n "$mutate_tmp" ] && rm -rf "$mutate_tmp"
   [ -n "$air_dir" ] && rm -rf "$air_dir"
   [ -n "$mutation_outcome_tmp" ] && rm -rf "$mutation_outcome_tmp"
@@ -595,7 +603,9 @@ require_mutated() {
   for pair in "$gen_file:$gen_backup" "$options_gen:$options_backup" "$variants_gen:$variants_backup" \
       "$layout_gen:$layout_backup" "$slices_gen:$slices_backup" "$basic_lean:$basic_backup" \
       "$lemmas_lean:$lemmas_backup" "$round_lean:$round_backup" "$mem_lean:$mem_backup" \
-      "$enc_lean:$enc_backup" "$alloc_lean:$alloc_backup" "$asm_zig:$asm_backup" "$vec_lean:$vec_backup" \
+      "$enc_lean:$enc_backup" "$lists_gen:$lists_backup" \
+      "$lists_environment:$lists_environment_backup" "$asm_zig:$asm_backup" "$vec_lean:$vec_backup" \
+      "$endian_lean:$endian_backup" \
       "$thread_lean:$thread_backup" "$sched_lean:$sched_backup" "$allowed_lean:$allowed_backup"; do
     cmp -s "${pair%%:*}" "${pair#*:}" || return 0
   done
@@ -853,22 +863,23 @@ else
   cp "$mem_backup" "$mem_lean"
 fi
 
-echo "== mutation (h): Zig.rawAlloc never fails at Mem.failAt (Lean runtime) ==" >&2
+echo "== mutation (h): the translated TestAllocator has no fail_at (environment) ==" >&2
 if ! want_mutation h; then
   echo "mutation (h): skipped (not in this shard)"
 elif ! has_example lists; then
   echo "mutation (h): skipped (AIR2LEAN_EXAMPLES excludes lists)"
 else
-  sed -i.bak 's/  if m.failAt = some m.allocs ∨ m.allocPolicy.maxBytes < n ∨ m.allocs ∈ m.allocPolicy.failures then return none/  if m.allocPolicy.maxBytes < n ∨ m.allocs ∈ m.allocPolicy.failures then return none/' "$alloc_lean"
-  rm -f "$alloc_lean.bak"
-  grep -q '  if m.allocPolicy.maxBytes < n ∨ m.allocs ∈ m.allocPolicy.failures then return none' "$alloc_lean" || {
-    echo "error: mutation (h): sed did not change Zig.rawAlloc" >&2
+  # `init` stores its `fail_at` argument first, at the start of the allocator.
+  sed -i.bak '/^def init /,/^$/s/Zig\.store (α := Option (BitVec 64)) 8 i6 p1$/Zig.store (α := Option (BitVec 64)) 8 i6 none/' "$lists_environment"
+  rm -f "$lists_environment.bak"
+  grep -q 'Zig\.store (α := Option (BitVec 64)) 8 i6 none$' "$lists_environment" || {
+    echo "error: mutation (h): sed did not change the environment's init" >&2
     exit 1
   }
 
   run_and_report "mutation (h)" lists
   [ "$detected" -eq 1 ] || all_detected=0
-  cp "$alloc_backup" "$alloc_lean"
+  cp "$lists_environment_backup" "$lists_environment"
 fi
 
 echo "== mutation (i): the instruction model's bswap returns its operand unchanged (Lean runtime) ==" >&2
@@ -1051,23 +1062,23 @@ else
   cp "$slices_backup" "$slices_gen"
 fi
 
-echo "== mutation (s): Allocator.freeSentinel frees len items, not len + 1 (Lean runtime) ==" >&2
+echo "== mutation (s): a sentinel slice is freed as len items, not len + 1 (emitter output) ==" >&2
 if ! want_mutation s; then
   echo "mutation (s): skipped (not in this shard)"
 elif ! has_example lists; then
   echo "mutation (s): skipped (AIR2LEAN_EXAMPLES excludes lists)"
 else
-  # Target the sentinel definition's semantic span, leaving ordinary slice frees alone.
-  sed -i.bak '/^def Allocator.freeSentinel /,/^$/s/poisonFree s\.ptr (size \* (s\.len\.toNat + 1))/poisonFree s.ptr (size * s.len.toNat)/' "$alloc_lean"
-  rm -f "$alloc_lean.bak"
-  sed -n '/^def Allocator.freeSentinel /,/^$/p' "$alloc_lean" | grep -q 'poisonFree s.ptr (size \* s.len.toNat)$' || {
-    echo "error: mutation (s): sed did not change Allocator.freeSentinel" >&2
+  # Only the instance for a sentinel slice adds the sentinel's item.
+  sed -i.bak '/^def mem_absorbSentinel__/,/^$/s/Zig\.add false i6 (1 : BitVec 64)$/Zig.add false i6 (0 : BitVec 64)/' "$lists_gen"
+  rm -f "$lists_gen.bak"
+  sed -n '/^def mem_absorbSentinel__/,/^$/p' "$lists_gen" | grep -q 'Zig\.add false i6 (0 : BitVec 64)$' || {
+    echo "error: mutation (s): sed did not change mem.absorbSentinel" >&2
     exit 1
   }
 
   run_and_report "mutation (s)" lists
   [ "$detected" -eq 1 ] || all_detected=0
-  cp "$alloc_backup" "$alloc_lean"
+  cp "$lists_backup" "$lists_gen"
 fi
 
 echo "== mutation (t): every Mode value is valid in a packed struct (emitter output) ==" >&2
@@ -1101,9 +1112,19 @@ else
     exit 1
   }
 
+  # `Vec.boolEncOf_little` states that the little-endian case of `Vec.boolEncOf` is this instance,
+  # so the mutated runtime does not build with it. As in mutation (b), drop just that theorem.
+  awk '/^theorem Vec\.boolEncOf_little /,/:= rfl$/{next} {print}' \
+    "$endian_lean" >"$endian_lean.tmp" && mv "$endian_lean.tmp" "$endian_lean"
+  grep -q 'theorem Vec.boolEncOf_little' "$endian_lean" && {
+    echo "error: mutation (u): failed to remove Vec.boolEncOf_little from $endian_lean" >&2
+    exit 1
+  }
+
   run_and_report "mutation (u)" layout
   [ "$detected" -eq 1 ] || all_detected=0
   cp "$vec_backup" "$vec_lean"
+  cp "$endian_backup" "$endian_lean"
 fi
 
 echo "== mutation (v): cmpxchgAs compares with the new value (Lean runtime) ==" >&2

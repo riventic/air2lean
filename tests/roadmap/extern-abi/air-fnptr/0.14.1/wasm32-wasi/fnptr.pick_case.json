@@ -348,6 +348,61 @@
   {
    "k": "other",
    "name": "fn (c_int) callconv(.c) ?*const u8"
+  },
+  {
+   "k": "optional",
+   "child": 10,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 1,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "wasm_mvp",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 7,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 5,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
+  },
+  {
+   "ty": 8,
+   "cc": "wasm_mvp",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 5,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 9
   }
  ]
 }

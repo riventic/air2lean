@@ -90,7 +90,8 @@ The proof side belongs to the full-state framework (on main since the arena land
   calls, and a parameter for the others (`Ext` has no field for a type the program never calls
   through an open pointer); a fixed `.illegal` there would make the assumption unsatisfiable,
   and the theorem vacuous. `Proofs/Lists/Alloc.lean` (`push`, `freeAll`),
-  `tests/roadmap/interfaces/Interfaces/MixSpec.lean`,
+  `tests/roadmap/interfaces/Interfaces/MixSpec.lean`, `Interfaces/PairSpec.lean` (a struct without
+  padding from `create` to `destroy`),
   `tests/roadmap/interfaces/Interfaces/SentinelSpec.lean` (M04: a `[:0]u8` through
   `allocSentinel`, `realloc` and `free`), `Interfaces/WideSpec.lean` (the same for a `[:0]T`
   of a wider item type) and `Interfaces/KindsSpec.lean` (a non-zero sentinel, an optional pointer

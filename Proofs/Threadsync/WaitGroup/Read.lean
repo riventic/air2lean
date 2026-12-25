@@ -89,36 +89,35 @@ abbrev Decodes (μT : Type) [Enc μT] (nOf : μT → BitVec 32) : Prop :=
     (intOfBytes 32 (bs.extract 20 24)).run = some (.ok d) →
     ∃ v : μT, Enc.decode bs = pure v ∧ nOf v = d
 
-/-- `main` after its wait: the `Tally` decodes as a value of `μT`, and its counter is 2
-(both tasks stored it). -/
-theorem tally_val {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.size μT = 24)
-    (dec : Decodes μT nOf) {G : ThreadId → Gh} {rX : Res} {m : Mem} (hL : (L Lo).Inv G rX m)
-    (hu : U Lo G rX m) (h6 : 6 ≤ (G 0).2.ph.rank) (hm : (G 0).1.ph = .out) {blk : Block}
+/-- **The `Tally` decodes as a value of `μT` with the counter `n`**, for every protocol on it: no thread
+holds the mutex, and the mutex's resource is the counter with the value `n`. -/
+theorem tally_dec {Y : Type} {Rc : (ThreadId → Y) → FAssn} {μT : Type} [Enc μT] {nOf : μT → BitVec 32}
+    (hT : Enc.size μT = 24) (dec : Decodes μT nOf) {n : Nat} {G : ThreadId → FLG × Y} {rX : Res} {m : Mem}
+    (hL : (FLock.prod StructSite.b 16 Rc Lo.c Lo.c_ok).Inv G rX m)
+    (hfr : (FLock.prod StructSite.b 16 Rc Lo.c Lo.c_ok).Free G)
+    (hR : ∀ r, Rc (fun u => (G u).2) r → up (pts (sPtr.add 20) 4 (BitVec.ofNat 32 n)) r)
+    (hwg : ∃ v, WG.Holds m v) (hev : ∃ v, EV.Holds m v) {blk : Block}
     (hb : m.blocks[StructSite.b]? = some blk) :
-    ∃ v : μT, Enc.decode (blk.bytes.extract 0 (0 + Enc.size μT)) = pure v ∧ nOf v = 2 := by
-  obtain ⟨a, ha⟩ := hu.wg.val
+    ∃ v : μT, Enc.decode (blk.bytes.extract 0 (0 + Enc.size μT)) = pure v ∧ nOf v = BitVec.ofNat 32 n := by
+  obtain ⟨a, ha⟩ := hwg
   rw [Word.holds_bytes (W := WG) hb] at ha
-  obtain ⟨b, hb'⟩ := hu.ev.val
+  obtain ⟨b, hb'⟩ := hev
   rw [Word.holds_bytes (W := EV) hb] at hb'
   obtain ⟨w, -, hw, hz⟩ := hL.w.word
   -- the lock is free, so its word is the integer `0`
-  have hU := (L Lo).word_zero.mp (by rwa [hz.mpr (free6 hu h6 hm)] at hw)
+  have hU := (FLock.prod StructSite.b 16 Rc Lo.c Lo.c_ok).word_zero.mp (by rwa [hz.mpr hfr] at hw)
   unfold LockWord.U32 curBytes at hU
-  rw [show (L Lo).b = StructSite.b from rfl, show (L Lo).o = 16 from rfl, hb] at hU
+  rw [show (FLock.prod StructSite.b 16 Rc Lo.c Lo.c_ok).b = StructSite.b from rfl,
+    show (FLock.prod StructSite.b 16 Rc Lo.c Lo.c_ok).o = 16 from rfl, hb] at hU
   simp only [Option.map_some, Option.getD_some] at hU
   -- the counter: the free lock's resource
   obtain ⟨rL, ho, hF, hin⟩ := hL.lockResIn
-  have hR := hF (free6 hu h6 hm)
-  obtain ⟨h1, h2, -⟩ := hu.done h6
-  have hc2 : (G 1).2.cnt + (G 2).2.cnt = 2 := by
-    unfold X.cnt; rw [if_pos (Ph.stored_of_fd h1), if_pos (Ph.stored_of_fd h2)]
-  change up (pts (sPtr.add 20) 4 (BitVec.ofNat 32 ((G 1).2.cnt + (G 2).2.cnt))) rL at hR
-  rw [hc2] at hR
-  obtain ⟨A, S, K, bs, ⟨-, hbs, hdv, -⟩, hbytes⟩ := FTotalTriple.up_pts_iff_bytesAt.mp hR
+  obtain ⟨A, S, K, bs, ⟨-, hbs, hdv, -⟩, hbytes⟩ :=
+    FTotalTriple.up_pts_iff_bytesAt.mp (hR rL (hF hfr))
   obtain ⟨blk', hb'', hx⟩ :=
     ho.rest_bytes hbytes rfl (fun l fc h => ⟨fc, hin l fc h, rfl⟩) (by rw [hbs]; decide)
   rw [hb] at hb''; cases hb''
-  have hd : (intOfBytes 32 (blk.bytes.extract 20 24)).run = some (.ok (BitVec.ofNat 32 2)) := by
+  have hd : (intOfBytes 32 (blk.bytes.extract 20 24)).run = some (.ok (BitVec.ofNat 32 n)) := by
     have e : blk.bytes.extract 20 24 = bs := by
       rw [← hx, hbs]; rfl
     rw [e]; exact Result.run_of_eq_pure hdv
@@ -127,6 +126,18 @@ theorem tally_val {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.siz
     rw [Array.extract_extract, hT]; simp
   exact dec (a := a) (b := b) (c := BitVec.ofNat 32 0)
     (by rw [e]; exact ha) (by rw [e]; exact hb') (by rw [e]; exact hU) (by rw [e]; exact hd)
+
+/-- `main` after its wait: the `Tally` decodes as a value of `μT`, and its counter is 2
+(both tasks stored it). -/
+theorem tally_val {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.size μT = 24)
+    (dec : Decodes μT nOf) {G : ThreadId → Gh} {rX : Res} {m : Mem} (hL : (L Lo).Inv G rX m)
+    (hu : U Lo G rX m) (h6 : 6 ≤ (G 0).2.ph.rank) (hm : (G 0).1.ph = .out) {blk : Block}
+    (hb : m.blocks[StructSite.b]? = some blk) :
+    ∃ v : μT, Enc.decode (blk.bytes.extract 0 (0 + Enc.size μT)) = pure v ∧ nOf v = 2 := by
+  obtain ⟨h1, h2, -⟩ := hu.done h6
+  refine tally_dec (Rc := R) (n := 2) hT dec hL (free6 hu h6 hm) (fun r hr => ?_) hu.wg.val hu.ev.val hb
+  unfold R X.cnt at hr
+  rwa [ite_eq_left (Ph.stored_of_fd h1), ite_eq_left (Ph.stored_of_fd h2)] at hr
 
 /-- **`U` after `main`'s read** at the same places: the record is a read by `main`, the only
 thread of the words' live sets (`live6`), and adds no write access. -/

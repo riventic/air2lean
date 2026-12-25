@@ -2,8 +2,8 @@
   "air_sha256": {
     "air/0.16.0/undef_locals.branchOut.json": "4babb03d37cad92600a6fecc8a479a69932ee0d1abd868830dc67b9ccde3c92b",
     "air/0.16.0/undef_locals.condWrite.json": "2de1d13bdcf0aa37ca3fb4059aa128d072a26045fee756f33667a28d6940e797",
-    "air/0.16.0/undef_locals.copyA.json": "1e14b23484254ec0f82df2bfae7fb1820556a336717eedb2fbb48497405c25cf",
-    "air/0.16.0/undef_locals.copyB.json": "4393c161498f7d4740c0cc07bb1c88ee6947514e52b1af37efb3455eadb8119e",
+    "air/0.16.0/undef_locals.copyA.json": "dd979bfeb66898da0ebee54b170de1f9e3eada45017f8aa62b75964a57c057f8",
+    "air/0.16.0/undef_locals.copyB.json": "d71e8c84caaa9988ecea7198958d29e4720a7cc6607efe2a285cfd547b17ec2c",
     "air/0.16.0/undef_locals.fieldA.json": "6bf303a0d1e0860f1ac2289b32f9cef2bff02ee55cac916ebddf8b5d40e40fe0",
     "air/0.16.0/undef_locals.fieldB.json": "bfcad49065105fba2d0c6121c22f0866525d9a44aef0fe50fdd4e1eb88a164af",
     "air/0.16.0/undef_locals.mk.json": "2823285dce77ff317ba38c2a4112f4994fee0f4aecc2c0c3ab64767d5080a074",
@@ -11,7 +11,7 @@
     "air/0.16.0/undef_locals.writtenRead.json": "de7eeed199b89cdf1c98cc6614c3f58dba9be87f28939ffc6def5840e25f741d"
   },
   "compilers": {
-    "0.16.0": "285fb121e5203bc2c8de26efa5f4bb960781df0c0b726af7d6593c0e071d7241"
+    "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0"
   },
   "manifest_sha256": "ce36e356ec92796d948bf6b2a873f2d2818bcb3393cef557d5883ac7ac82c2a4",
   "schema": 1,

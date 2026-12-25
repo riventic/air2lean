@@ -166,6 +166,81 @@
   {
    "k": "other",
    "name": "fn (*const fn (c_long) callconv(.c) i8) callconv(.c) c_int"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 7,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (c_long) callconv(.c) i8"
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 2,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 3,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 0
+  },
+  {
+   "ty": 5,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 6,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 0
+  },
+  {
+   "ty": 7,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 8,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 9
   }
  ]
 }

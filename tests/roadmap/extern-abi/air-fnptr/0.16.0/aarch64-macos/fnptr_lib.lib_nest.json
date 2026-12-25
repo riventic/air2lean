@@ -224,6 +224,57 @@
   {
    "k": "other",
    "name": "fn (*const fn (*const u16) callconv(.c) c_int) callconv(.c) c_int"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 8,
+   "ptr_align": 2,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 5,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 7,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
+  },
+  {
+   "ty": 6,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 3,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
   }
  ]
 }

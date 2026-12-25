@@ -7,15 +7,14 @@ retained export of one Zig version (`TryLifetimes.V0_16_0.Gen`; written for Zig 
 modules of 0.14.1, 0.15.2 and 0.16.0 are this one with the version renamed: `check.sh`,
 `scripts/fixtures.py instance`):
 
-* a cleanup that frees the union: the error path reads the error code before the `errdefer`
-  frees the block, and no heap block stays live; a payload pointer that outlives its union is a
-  use after free (`.illegal`);
 * payload pointers shared by threads: reads of one union and writes of two unions give the native
   results on every schedule (`concurrentReads_ok_every`, `concurrentReads_error_every`,
   `concurrentWrites_every`), and a write racing a read of one union's payload is a data race
   (`.illegal`) under every scheduler oracle tried.
 
-Kernel-checked theorems for the sequential cases, `fsym` thread steps for the thread bodies
+The unions on the heap (`freeOnError`, `readDangling`) are in `HeapUnion.lean` and `HeapPage.lean`.
+
+`fsym` thread steps for the thread bodies
 (`readPayload` on a shared union, `writePayload` on an owned one), the spawn targets (`reader`,
 `writer`) and a result location written by an owner; the concurrent functions by the fork/join
 protocol (`ZigLean/Sep/Sync/ForkJoin.lean`) over the spawn targets' triples; `main` runs schedules
@@ -24,22 +23,6 @@ of all of them. -/
 open Zig TryLifetimes.V0_16_0
 
 namespace TryLifetimes.V0_16_0.Lifetimes
-
-/-- The result of running `f` from an empty memory, and whether every heap block is freed. -/
-def runFreed {α : Type} (f : MemM α) : Option (Except Error (α × Bool)) :=
-  ((f.run (mem0 .fresh)).run).map fun r =>
-    r.map fun (x, m) => (x, m.blocks.all fun b => b.kind != .heap || !b.live)
-
-theorem freeOnError_ok : runFreed (freeOnError default 7 false) = some (.ok (.ok 7, true)) := by
-  decide +kernel
-
-/-- The `errdefer` frees the union after the pointer try captured the error. -/
-theorem freeOnError_error : runFreed (freeOnError default 7 true) = some (.ok (.error "Bad", true)) := by
-  decide +kernel
-
-/-- The payload pointer of a freed union is dangling: the read is a use after free. -/
-theorem readDangling_illegal : runFreed (readDangling default 5) = some (.error .illegal) := by
-  decide +kernel
 
 /-! ### The thread bodies as thread steps
 

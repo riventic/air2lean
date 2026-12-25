@@ -71,6 +71,12 @@
         "budget": 950000
       },
       {
+        "file": "tests/roadmap/alloc-arena/ArenaSpec/Loop66.lean",
+        "declaration": "loop66_ct",
+        "measured": 4315335,
+        "budget": 5400000
+      },
+      {
         "file": "tests/roadmap/alloc-arena/ArenaSpecFixed/Entries.lean",
         "declaration": "free_ct",
         "measured": 426205,
@@ -83,6 +89,12 @@
         "budget": 1150000
       },
       {
+        "file": "tests/roadmap/alloc-arena/ArenaSpecFixed/Loop66.lean",
+        "declaration": "loop66_ct",
+        "measured": 4310336,
+        "budget": 5400000
+      },
+      {
         "file": "tests/roadmap/alloc-arena/ArenaSpecMacos/Entries.lean",
         "declaration": "free_ct",
         "measured": 308327,
@@ -93,6 +105,12 @@
         "declaration": "resize_ct",
         "measured": 749812,
         "budget": 950000
+      },
+      {
+        "file": "tests/roadmap/alloc-arena/ArenaSpecMacos/Loop66.lean",
+        "declaration": "loop66_ct",
+        "measured": 4310238,
+        "budget": 5400000
       }
     ]
   },
@@ -2755,7 +2773,12 @@
       "air_zig_version": "0.17.1",
       "namespace": "Lists",
       "prefix": "lists.",
-      "translate_args": [],
+      "translate_args": [
+        "--allocator-model",
+        "translated",
+        "--model-registry",
+        "tests/roadmap/interfaces/registry-alloc.json"
+      ],
       "reference_gen": "tests/golden/0.17.1/lists/Gen.lean",
       "proof_modules": [
         "Proofs.Lists.Alloc",

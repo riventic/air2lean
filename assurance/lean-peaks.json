@@ -1928,10 +1928,6 @@
    "peak_mib": 1659,
    "sha256": "cd878ff6367030e443b9720ae6b5b2614acf6c1cbeff17f10f857947db8adc21"
   },
-  "tests/roadmap/allocation-policy/Oracle.lean": {
-   "peak_mib": 812,
-   "sha256": "994d950924c7dcacfb536d7cecd975e92004a2d7566c873c8b3c70799d8d0ba2"
-  },
   "tests/roadmap/allocator-identity/Check.lean": {
    "peak_mib": 506,
    "sha256": "bb0d27500bb7b65bb8b80421d801213d9016eefa415a51f4ba83a8e7aa3944bb"

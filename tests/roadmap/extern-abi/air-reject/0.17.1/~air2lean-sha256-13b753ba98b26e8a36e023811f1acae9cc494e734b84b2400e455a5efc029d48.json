@@ -618,5 +618,19 @@
    "k": "other",
    "name": "fn ([]const i32, i32) ?usize"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 7,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 13,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

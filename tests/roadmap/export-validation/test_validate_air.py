@@ -154,13 +154,13 @@ class ValidateAir(unittest.TestCase):
         self.assertFinding(self.mutate(lambda d: find(d['body'], 3).update(tag='store_safe_fast')), 'not an AIR tag')
 
     def test_unsupported_marker_matches_inventory(self):
-        # The 0.15.2 exporter decodes add_safe and writes "unsupported": true for add_optimized.
+        # The 0.15.2 exporter decodes add_safe and writes "unsupported": true for frame_addr.
         self.assertFinding(self.mutate(lambda d: find(d['body'], 22).update(unsupported=True)),
                            'marker on a tag the exporter decodes')
-        self.assertFinding(self.mutate(lambda d: find(d['body'], 22).update(tag='add_optimized')),
+        self.assertFinding(self.mutate(lambda d: find(d['body'], 22).update(tag='frame_addr')),
                            'decoded operands for a tag the exporter marks unsupported')
         self.assertEqual(findings(self.mutate(lambda d: find(d['body'], 22).update(
-            tag='add_optimized', unsupported=True))), [])
+            tag='frame_addr', unsupported=True))), [])
 
     def test_global_reference(self):
         def change(d):

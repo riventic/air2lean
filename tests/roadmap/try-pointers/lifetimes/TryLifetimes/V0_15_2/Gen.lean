@@ -1,12 +1,27 @@
--- air2lean-profile: {"correspondence":"model","float_semantics":"ieee","profile":{"abi":"musl","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"x86_64","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["64bit","cmov","cx8","fxsr","idivq_to_divl","macrofusion","mmx","nopl","slow_3ops_lea","slow_incdec","sse","sse2","vzeroupper","x87"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":64,"schema":12,"target_triple":"x86_64-linux.5.10...6.16-musl","zig_version":"0.15.2"}}
+-- air2lean-profile: {"allocator_model":"translated","correspondence":"model","float_semantics":"ieee","profile":{"abi":"musl","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"x86_64","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["64bit","cmov","cx8","fxsr","idivq_to_divl","macrofusion","mmx","nopl","slow_3ops_lea","slow_incdec","sse","sse2","vzeroupper","x87"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":64,"schema":12,"target_triple":"x86_64-linux.5.10...6.16-musl","zig_version":"0.15.2"}}
 import ZigLean
 
 
 namespace TryLifetimes.V0_15_2
 
+structure mem_Allocator_VTable where
+  alloc : Zig.Ptr
+  resize : Zig.Ptr
+  remap : Zig.Ptr
+  free : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc mem_Allocator_VTable :=
+  Zig.Enc.record 32 8 (fun (v : mem_Allocator_VTable) => (v.alloc, v.resize, v.remap, v.free)) (fun t => ({ alloc := t.1, resize := t.2.1, remap := t.2.2.1, free := t.2.2.2 } : mem_Allocator_VTable)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Zig.Ptr))))))
+
+structure mem_Allocator where
+  ptr : Zig.Ptr
+  vtable : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
 structure Thread_SpawnConfig where
   stack_size : BitVec 64
-  allocator : Option (Zig.Allocator)
+  allocator : Option (mem_Allocator)
   deriving Repr, Inhabited, DecidableEq
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
@@ -261,88 +276,6 @@ def concurrentWrites (p0 : BitVec 8) (p1 : BitVec 8) : Zig.ConcM Tgt (Except Zig
 
 attribute [zig_run] concurrentWrites
 
-structure danglingPayloadLocals where
-  deriving Inhabited
-
-inductive danglingPayloadExit where
-  | ret (v : Except Zig.ErrName (Zig.Ptr))
-
--- air2lean-premises: {"ALC-09":[0]}
-def danglingPayload (p0 : Zig.Allocator) (p1 : BitVec 8) : Zig.MemM (Except Zig.ErrName (Zig.Ptr)) := do
-  let e ← ((do
-    let i2 ← Zig.callM (Zig.Allocator.create p0 4 2)
-    match i2 with
-    | .error _ => (do
-      let i4 ← Zig.callR (Zig.unwrapErr i2)
-      let i5 ← pure (i4)
-      let i6 ← pure ((.error i5) : Except Zig.ErrName (Zig.Ptr))
-      pure (.ret i6))
-    | .ok v3 => (do
-      let i8 ← pure ((.ok p1) : Except Zig.ErrName (BitVec 8))
-      let _i9 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 8)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 8))); Zig.store (α := Except Zig.ErrName (BitVec 8)) 2 v3 i8)
-      let _i10 ← Zig.loadDiscardBytes 4 2 v3
-      match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 8) 2 v3 with
-      | .error _ => (do
-        let i12 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 8) 2 v3
-        let _i13 ← Zig.callM (Zig.Allocator.destroy p0 4 v3)
-        let i14 ← pure (i12)
-        let i15 ← pure ((.error i14) : Except Zig.ErrName (Zig.Ptr))
-        pure (.ret i15))
-      | .ok v11 => (do
-        let _i17 ← Zig.callM (Zig.Allocator.destroy p0 4 v3)
-        let i18 ← pure ((.ok v11) : Except Zig.ErrName (Zig.Ptr))
-        pure (.ret i18)))) : Zig.MM danglingPayloadLocals danglingPayloadExit).run' (default : danglingPayloadLocals)
-  match e with
-  | .ret v => pure v
-
-attribute [zig_run] danglingPayload
-
-structure freeOnErrorLocals where
-  deriving Inhabited
-
-inductive freeOnErrorExit where
-  | ret (v : Except Zig.ErrName (BitVec 8))
-  | br9 (v : Except Zig.ErrName (BitVec 8))
-
--- air2lean-premises: {"ALC-09":[0]}
-def freeOnError (p0 : Zig.Allocator) (p1 : BitVec 8) (p2 : Bool) : Zig.MemM (Except Zig.ErrName (BitVec 8)) := do
-  let e ← ((do
-    let i3 ← Zig.callM (Zig.Allocator.create p0 4 2)
-    match i3 with
-    | .error _ => (do
-      let i5 ← Zig.callR (Zig.unwrapErr i3)
-      let i6 ← pure (i5)
-      let i7 ← pure ((.error i6) : Except Zig.ErrName (BitVec 8))
-      pure (.ret i7))
-    | .ok v4 => (do
-      match ← ((do
-        if p2 then (do
-          pure (.br9 (.error "Bad" : Except Zig.ErrName (BitVec 8))))
-        else (do
-          let i12 ← pure ((.ok p1) : Except Zig.ErrName (BitVec 8))
-          pure (.br9 i12))) : Zig.MM freeOnErrorLocals freeOnErrorExit) with
-      | .br9 v9 => (do
-        let _i14 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 8)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 8))); Zig.store (α := Except Zig.ErrName (BitVec 8)) 2 v4 v9)
-        let _i15 ← Zig.loadDiscardBytes 4 2 v4
-        match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 8) 2 v4 with
-        | .error _ => (do
-          let i17 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 8) 2 v4
-          let _i18 ← Zig.callM (Zig.Allocator.destroy p0 4 v4)
-          let i19 ← pure (i17)
-          let i20 ← pure ((.error i19) : Except Zig.ErrName (BitVec 8))
-          pure (.ret i20))
-        | .ok v16 => (do
-          let i22 ← Zig.load (BitVec 8) 1 v16
-          let _i23 ← Zig.callM (Zig.Allocator.destroy p0 4 v4)
-          let i24 ← pure ((.ok i22) : Except Zig.ErrName (BitVec 8))
-          pure (.ret i24)))
-      | e => pure e)) : Zig.MM freeOnErrorLocals freeOnErrorExit).run' (default : freeOnErrorLocals)
-  match e with
-  | .ret v => pure v
-  | _ => throw .panic
-
-attribute [zig_run] freeOnError
-
 structure racingAliasesLocals where
   cell : Zig.Ptr
   out : Zig.Ptr
@@ -388,30 +321,6 @@ def racingAliases (p0 : BitVec 8) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 8)
   | .ret v => pure v
 
 attribute [zig_run] racingAliases
-
-structure readDanglingLocals where
-  deriving Inhabited
-
-inductive readDanglingExit where
-  | ret (v : Except Zig.ErrName (BitVec 8))
-
--- air2lean-premises: {"ALC-09":[0]}
-def readDangling (p0 : Zig.Allocator) (p1 : BitVec 8) : Zig.MemM (Except Zig.ErrName (BitVec 8)) := do
-  let e ← ((do
-    let i2 ← Zig.callM (danglingPayload p0 p1)
-    match i2 with
-    | .error _ => (do
-      let i4 ← Zig.callR (Zig.unwrapErr i2)
-      let i5 ← pure ((.error i4) : Except Zig.ErrName (BitVec 8))
-      pure (.ret i5))
-    | .ok v3 => (do
-      let i7 ← Zig.load (BitVec 8) 1 v3
-      let i8 ← pure ((.ok i7) : Except Zig.ErrName (BitVec 8))
-      pure (.ret i8))) : Zig.MM readDanglingLocals readDanglingExit).run' (default : readDanglingLocals)
-  match e with
-  | .ret v => pure v
-
-attribute [zig_run] readDangling
 
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit

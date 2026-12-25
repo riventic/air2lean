@@ -487,5 +487,26 @@
    "k": "other",
    "name": "fn (*u32, u32) callconv(.c) bool"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 10,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 1,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 9,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 3
+  }
  ]
 }

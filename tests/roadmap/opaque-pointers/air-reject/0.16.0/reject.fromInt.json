@@ -205,5 +205,13 @@
    "name": "reject.Handle",
    "module": "root"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 5,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

@@ -302,5 +302,32 @@
    "k": "other",
    "name": "fn (*const anyopaque, *const anyopaque) callconv(.c) c_int"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 10,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 0,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 0,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 2
+  }
  ]
 }

@@ -184,7 +184,8 @@ const Compat = struct {
         return if (v14) false else tag == .runtime_nav_ptr;
     }
 
-    /// A `ty_op` tag that does not exist in every version: `int_from_float_safe` (0.15.2+).
+    /// A `ty_op` tag that does not exist in every version: `int_from_float_safe` and
+    /// `int_from_float_optimized_safe` (0.15.2+).
     /// 0.17.0 renamed `bitcast`/`intcast`/`intcast_safe` to `bit_cast`/`int_cast`/
     /// `int_cast_safe` and split the other casts that `bitcast` covered into their own tags
     /// (`zig-patch/0.17.1/TAGS.md`). Each branch names only its own version's tags.
@@ -192,22 +193,24 @@ const Compat = struct {
         return if (v14)
             tag == .bitcast or tag == .intcast or tag == .intcast_safe
         else if (v17)
-            tag == .int_from_float_safe or tag == .bit_cast or tag == .bit_cast_safe or
+            tag == .int_from_float_safe or tag == .int_from_float_optimized_safe or
+                tag == .bit_cast or tag == .bit_cast_safe or
                 tag == .int_cast or tag == .int_cast_safe or tag == .ptr_cast or
                 tag == .ptr_from_int or tag == .int_from_ptr or tag == .error_cast or
                 tag == .error_from_int or tag == .int_from_error or tag == .union_from_enum or
                 tag == .array_to_vector
         else
-            tag == .int_from_float_safe or tag == .bitcast or tag == .intcast or tag == .intcast_safe;
+            tag == .int_from_float_safe or tag == .int_from_float_optimized_safe or
+                tag == .bitcast or tag == .intcast or tag == .intcast_safe;
     }
 
     /// A `bin_op` tag that does not exist in every version: `memmove` (0.15.2+), `div_ceil`
-    /// (0.17.0+), `bool_and`/`bool_or` (before 0.17.0).
+    /// and `div_ceil_optimized` (0.17.0+), `bool_and`/`bool_or` (before 0.17.0).
     fn isNewBinOp(tag: Air.Inst.Tag) bool {
         return if (v14)
             tag == .bool_and or tag == .bool_or
         else if (v17)
-            tag == .memmove or tag == .div_ceil
+            tag == .memmove or tag == .div_ceil or tag == .div_ceil_optimized
         else
             tag == .memmove or tag == .bool_and or tag == .bool_or;
     }
@@ -970,6 +973,12 @@ const W = struct {
     /// How each global pointer constant with an offset or a projected base got its offset, each
     /// once, in first-encounter order: the `projections` table, for the translator to recompute.
     projections: std.ArrayListUnmanaged(Projection) = .empty,
+    /// The IDs of the function types in `queue`, ascending: the `fn_types` table.
+    fn_types: std.ArrayListUnmanaged(u32) = .empty,
+    /// The rest of `queue` are types that only signatures name. Nothing of the function has such a
+    /// type, and to resolve its layout would change the program's analysis (the numbers in its
+    /// `__func_N` names): no layout is resolved, and a container gives its name alone.
+    signatures: bool = false,
 
     const Global = union(enum) {
         nav: InternPool.Nav.Index,
@@ -1131,19 +1140,38 @@ const W = struct {
         try w.field("types");
         try w.j.beginArray();
         var i: usize = 0;
+        var signed: usize = 0;
         while (i < w.queue.items.len) : (i += 1) {
-            try w.writeTypeEntry(Type.fromInterned(w.queue.items[i]));
+            const entry = Type.fromInterned(w.queue.items[i]);
+            if (w.signatures and isContainer(zcu, entry)) try w.writeNameEntry(entry) else try w.writeTypeEntry(entry);
+            if (i + 1 < w.queue.items.len) continue;
             // The projected types come last, so the table changes no type ID. Writing a type
             // writes no pointer constant (`tableFreeSentinel`), so the table is complete here.
-            if (i + 1 == w.queue.items.len) for (w.projections.items) |p| {
+            for (w.projections.items) |p| {
                 for (p.path) |step| _ = try w.typeId(step.ty);
-            };
+            }
+            // After them, for the same reason, the types of the signatures (`writeFnType`).
+            if (i + 1 < w.queue.items.len) continue;
+            w.signatures = true;
+            while (signed < w.queue.items.len) : (signed += 1) {
+                const info = zcu.typeToFunc(Type.fromInterned(w.queue.items[signed])) orelse continue;
+                try w.fn_types.append(w.gpa, @intCast(signed));
+                if (info.cc == .auto) continue;
+                for (info.param_types.get(ip)) |ty| _ = try w.signatureTypeId(ty);
+                _ = try w.signatureTypeId(info.return_type);
+            }
         }
         try w.j.endArray();
         if (w.projections.items.len > 0) {
             try w.field("projections");
             try w.j.beginArray();
             for (w.projections.items) |p| try w.writeProjection(p);
+            try w.j.endArray();
+        }
+        if (w.fn_types.items.len > 0) {
+            try w.field("fn_types");
+            try w.j.beginArray();
+            for (w.fn_types.items) |id| try w.writeFnType(id);
             try w.j.endArray();
         }
         try w.j.endObject();
@@ -1393,6 +1421,22 @@ const W = struct {
             .atomic_store_monotonic,
             .atomic_store_release,
             .atomic_store_seq_cst,
+            // Flagged float operations (`@setFloatMode(.optimized)`).
+            .add_optimized,
+            .sub_optimized,
+            .mul_optimized,
+            .div_float_optimized,
+            .div_trunc_optimized,
+            .div_floor_optimized,
+            .div_exact_optimized,
+            .rem_optimized,
+            .mod_optimized,
+            .cmp_lt_optimized,
+            .cmp_lte_optimized,
+            .cmp_eq_optimized,
+            .cmp_gte_optimized,
+            .cmp_gt_optimized,
+            .cmp_neq_optimized,
             => {
                 const b = w.data(inst).bin_op;
                 try w.writeArgs(&.{ b.lhs, b.rhs });
@@ -1428,6 +1472,7 @@ const W = struct {
             .ret_safe,
             .ret_load,
             .neg,
+            .neg_optimized,
             .is_named_enum_value,
             .is_null_ptr,
             .is_non_null_ptr,
@@ -1478,6 +1523,7 @@ const W = struct {
             .fptrunc,
             .fpext,
             .int_from_float,
+            .int_from_float_optimized,
             .float_from_int,
             .get_union_tag,
             .optional_payload_ptr,
@@ -2301,6 +2347,58 @@ const W = struct {
         try w.j.endObject();
     }
 
+    /// The ID of a parameter or result type of a function type, null for one that only a call's
+    /// arguments decide (`anytype`, or a type that names a comptime parameter).
+    fn signatureTypeId(w: *W, index: InternPool.Index) Error!?u32 {
+        const ip = &w.pt.zcu.intern_pool;
+        if (index == .generic_poison_type) return null;
+        switch (ip.indexToKey(index)) {
+            .error_union_type => |eu| if (eu.payload_type == .generic_poison_type) return null,
+            else => {},
+        }
+        return try w.typeId(Type.fromInterned(index));
+    }
+
+    /// One `fn_types` entry: the signature of the function type with the ID `id`. A function type
+    /// has no alignment; a pointer to one has it (`ptr_align`). One of Zig's own convention has no
+    /// parameters and result here: no ABI fixes how they are passed, and each function with an
+    /// `std.Io` would list the types of a hundred `std.Io.VTable` slots.
+    fn writeFnType(w: *W, id: u32) Error!void {
+        const zcu = w.pt.zcu;
+        const ip = &zcu.intern_pool;
+        const info = zcu.typeToFunc(Type.fromInterned(w.queue.items[id])).?;
+        try w.j.beginObject();
+        try w.field("ty");
+        try w.j.write(id);
+        try w.field("cc");
+        try w.j.write(@tagName(info.cc));
+        // Whether it is the convention that `callconv(.c)` names for the target, options (the
+        // incoming stack alignment) included: the test of the compiler's own type printer.
+        try w.field("c");
+        try w.j.write(if (zcu.getTarget().cCallingConvention()) |c| info.cc.eql(c) else false);
+        try w.field("varargs");
+        try w.j.write(info.is_var_args);
+        if (info.cc == .auto) return w.j.endObject();
+        try w.field("params");
+        try w.j.beginArray();
+        for (info.param_types.get(ip), 0..) |ty, i| {
+            // Only the first 32 parameters can be `comptime` or `noalias`.
+            const bit = std.math.cast(u5, i);
+            try w.j.beginObject();
+            try w.field("ty");
+            try w.j.write(try w.signatureTypeId(ty));
+            try w.field("noalias");
+            try w.j.write(if (bit) |b| info.paramIsNoalias(b) else false);
+            try w.field("comptime");
+            try w.j.write(if (bit) |b| info.paramIsComptime(b) else false);
+            try w.j.endObject();
+        }
+        try w.j.endArray();
+        try w.field("ret");
+        try w.j.write(try w.signatureTypeId(info.return_type));
+        try w.j.endObject();
+    }
+
     fn globalId(w: *W, g: Global) Error!u32 {
         for (w.globals.items, 0..) |x, i| {
             const same = switch (x) {
@@ -2360,7 +2458,7 @@ const W = struct {
         const gop = try w.ids.getOrPut(w.gpa, ty.toIntern());
         if (!gop.found_existing) {
             // Before the type's entry and any pointer to it (`ptr_align`) are written.
-            Compat.ensureLayout(w.pt, ty);
+            if (!w.signatures) Compat.ensureLayout(w.pt, ty);
             gop.value_ptr.* = @intCast(w.queue.items.len);
             try w.queue.append(w.gpa, ty.toIntern());
         }
@@ -2389,6 +2487,25 @@ const W = struct {
             .optional => s.isNull(zcu),
             else => false,
         };
+    }
+
+    /// A struct, union, enum or opaque type; no tuple.
+    fn isContainer(zcu: *Zcu, ty: Type) bool {
+        return switch (ty.zigTypeTag(zcu)) {
+            .@"struct" => !ty.isTuple(zcu),
+            .@"union", .@"enum", .@"opaque" => true,
+            else => false,
+        };
+    }
+
+    /// The type entry of a container that only signatures name (`signatures`).
+    fn writeNameEntry(w: *W, ty: Type) Error!void {
+        try w.j.beginObject();
+        try w.field("k");
+        try w.j.write("other");
+        try w.field("name");
+        try w.writeFmt(Compat.fmtType(w.pt, ty));
+        try w.j.endObject();
     }
 
     /// Write one full type entry (this type's array element in `types`). Child types are

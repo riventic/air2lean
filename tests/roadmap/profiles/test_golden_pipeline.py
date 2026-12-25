@@ -136,6 +136,19 @@ class ReceiptTests(unittest.TestCase):
         data = b"-- another comment\n" + generated(CURRENT)
         self.assertEqual(HELPER["split_generated"](data), (None, data))
 
+    def test_every_committed_record_is_supported(self):
+        # A proof receipt reads the record of each module it audits (scripts/proof-receipt.py).
+        tracked = subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "-z", "*.lean"], text=True)
+        headed = 0
+        for path in filter(None, tracked.split("\0")):
+            with (ROOT / path).open("rb") as module:
+                first = module.readline()
+            if first.startswith(HELPER["PREFIX"]):
+                headed += 1
+                with self.subTest(path=path):
+                    HELPER["split_generated"](first, required=True)
+        self.assertGreater(headed, 500)
+
     def test_schema_transition_requires_receipt_and_preserves_nested_data(self):
         plain = NORMALIZER["normalize"](CURRENT)
         self.assertEqual(plain["schema"], 12)
@@ -173,6 +186,15 @@ class ReceiptTests(unittest.TestCase):
         fresh = dict(copy.deepcopy(golden), projections=[{"global": 0, "off": 4, "path": [], "tail": 4}])
         self.assertEqual(NORMALIZER["normalize"](fresh), NORMALIZER["normalize"](golden))
         fresh["body"][-1]["ptr"]["off"] = 8
+        self.assertNotEqual(NORMALIZER["normalize"](fresh), NORMALIZER["normalize"](golden))
+
+    def test_signatures_match_golden_without_table_but_type_names_stay_observable(self):
+        golden = copy.deepcopy(CURRENT)
+        golden["types"].append({"k": "other", "name": "fn () void"})
+        ty = len(golden["types"]) - 1
+        fresh = dict(copy.deepcopy(golden), fn_types=[{"ty": ty, "cc": "auto", "c": False, "varargs": False}])
+        self.assertEqual(NORMALIZER["normalize"](fresh), NORMALIZER["normalize"](golden))
+        fresh["types"][ty]["name"] = "fn () callconv(.c) void"
         self.assertNotEqual(NORMALIZER["normalize"](fresh), NORMALIZER["normalize"](golden))
 
     def test_opaque_kind_matches_golden_that_predates_it_but_alignment_stays_observable(self):

@@ -194,9 +194,9 @@ for v in "${versions[@]}"; do
   # The retained translations are the fresh ones, byte for byte (Lake builds the retained files).
   "$translator" "$dir/air/$v/enc_exactness" -o "$w/Gen.lean" --namespace "EncExactness.$t" --prefix enc_exactness.
   cmp "$w/Gen.lean" "$dir/EncExactness/$t/Gen.lean"
-  # Model-handle bytes (docs/architecture-audit/model-handle-bytes.md): translated, read as no value.
+  # An allocator's `vtable` word (docs/architecture-audit/model-handle-bytes.md): the vtable's address.
   "$translator" "$dir/air/$v/opaque_bytes" -o "$w/Opaque.lean" \
-    --namespace "EncExactness.$t.Opaque" --prefix opaque_bytes.
+    --namespace "EncExactness.$t.Opaque" --prefix opaque_bytes. --allocator-model translated
   cmp "$w/Opaque.lean" "$dir/EncExactness/$t/Opaque.lean"
   # Packed unions whose fields have padding bits (BUG-4).
   "$translator" "$dir/air/$v/union_padding" -o "$w/UnionPadding.lean" \
@@ -210,7 +210,7 @@ for v in "${versions[@]}"; do
              --declaration "EncExactness.$t.Model.boolByte_stored"
              --declaration "EncExactness.$t.Model.boolOfU8_one"
              --declaration "EncExactness.$t.Model.boolOfBitStore_unspecified"
-             --declaration "EncExactness.$t.Model.allocatorWord_unspecified"
+             --declaration "EncExactness.$t.Model.allocatorWord_address"
              --declaration "EncExactness.$t.Model.initThenUnsigned24_stored"
              --declaration "EncExactness.$t.Model.sameField24_exact"
              --declaration "EncExactness.$t.Model.wholeCast24_exact"

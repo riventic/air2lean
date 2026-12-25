@@ -20,7 +20,8 @@ all of them (`Drop.foldOk`).
 
 The module also states once that a pointer formation alone (an item pointer, a field pointer,
 pointer arithmetic) is a silent step (`evalMem_silent`): what a rewrite that drops an unread one
-(`Raw.dropDeadRuntimeLanePtrs`) or moves one needs.
+(`Raw.dropDeadRuntimeLanePtrs`) or moves one needs. So is a pointer cast (`ptrCast`,
+`evalMem_ptrCast_silent`), which `Raw.sinkPastChecks` moves too.
 
 These are the per-pattern parts; the body simulation that carries them through a function is
 `Drop.execFunc_drop_ub` (`SemDrop`).
@@ -383,5 +384,152 @@ theorem itemRead_slice_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId)
     · rw [hk, hq]
       simp only [lift_pure_bind, itemLayout_eq f a hlay]
       exact UbM.bind_right fun _ => itemLoad_ub f env x u t tx tu q.ptr _ hp hax
+
+/-! ## Pointer casts are silent -/
+
+theorem ptrIsNull_silent {q : Zig.Ptr} (h : q.isUndef = false) : Silent (Zig.ptrIsNull q) := by
+  intro m
+  rcases ptrIsNull_cases q m with ⟨b, hb⟩ | hb
+  · exact .inr (.inr ⟨b, by rw [hb]; rfl⟩)
+  · exact .inr (.inl (by rw [hb, Zig.Ptr.addrError, h]; rfl))
+
+theorem ptrAddr_silent {q : Zig.Ptr} (h : q.isUndef = false) : Silent (Zig.ptrAddr q) := by
+  intro m
+  rw [Zig.ptrAddr_run_addrIn]
+  cases Zig.addrIn m.blocks q with
+  | some v => exact .inr (.inr ⟨v, rfl⟩)
+  | none => simp only [Zig.Ptr.addrError, h]; exact .inr (.inl rfl)
+
+theorem checkAlign_silent (b : Nat) (q : Zig.Ptr) : Silent (Zig.checkAlign b q) := by
+  unfold Zig.checkAlign
+  cases h : q.isUndef with
+  | true => exact Silent.pure _
+  | false =>
+    refine Silent.bind (ptrAddr_silent h) fun n => ?_
+    split
+    · exact Silent.illegal
+    · exact Silent.pure _
+
+theorem checkAddr_silent (a : Nat) (z : Bool) (n : Nat) : Silent (Zig.checkAddr a z n) := by
+  unfold Zig.checkAddr
+  split
+  · exact Silent.illegal
+  · exact Silent.pure _
+
+/-- A pointer from an address reads the memory's blocks and always has a value. -/
+theorem ptrFromAddr_silent (n : Nat) : Silent (Zig.ptrFromAddr n) := by
+  intro m
+  refine .inr (.inr ?_)
+  simp only [Zig.ptrFromAddr, StateT.run_bind, StateT.run_get, pure_bind]
+  split
+  · exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
+  · split
+    · exact ⟨_, rfl⟩
+    · split <;> exact ⟨_, rfl⟩
+
+theorem alignTo_silent (a b : Nat) (q : Zig.Ptr) : Silent (alignTo a b q) := by
+  unfold alignTo
+  split
+  · exact Silent.bind (checkAlign_silent b q) fun _ => Silent.pure _
+  · exact Silent.pure _
+
+theorem castPtr_silent (f : Func) (env : Env) (a : Val) (b : Nat) : Silent (castPtr f env a b) := by
+  unfold castPtr
+  refine Silent.bind (Silent.lift (operand_run f env a)) fun w => ?_
+  split
+  · exact Silent.pure _
+  · exact Silent.bind (Silent.lift (ptrOperand_run f env a)) fun _ => alignTo_silent _ _ _
+
+theorem ptrRequireNonNull_silent (q : Zig.Ptr) : Silent (Zig.ptrRequireNonNull q) := by
+  unfold Zig.ptrRequireNonNull
+  cases h : q.isUndef with
+  | true => exact Silent.pure _
+  | false =>
+    refine Silent.bind (ptrIsNull_silent h) fun z => ?_
+    cases z
+    · exact Silent.pure _
+    · exact Silent.illegal
+
+theorem ptrToOptional_silent (q : Zig.Ptr) : Silent (Zig.ptrToOptional q) := by
+  unfold Zig.ptrToOptional
+  cases h : q.isUndef with
+  | true => exact Silent.pure _
+  | false =>
+    refine Silent.bind (ptrIsNull_silent h) fun z => ?_
+    cases z <;> exact Silent.pure _
+
+theorem nullCast_silent (c : NullCast) (a b : Nat) (q : Option Zig.Ptr) : Silent (nullCast c a b q) := by
+  have hc : Silent (nullConv c q) := by
+    unfold nullConv
+    split
+    · exact Silent.pure _
+    · exact Silent.bind (ptrRequireNonNull_silent _) fun _ => Silent.pure _
+    · exact Silent.bind (ptrToOptional_silent _) fun _ => Silent.pure _
+    · exact Silent.lift (.inl rfl)
+  unfold nullCast
+  split
+  · refine Silent.bind ?_ fun _ => hc
+    cases q
+    · exact Silent.pure _
+    · exact checkAlign_silent _ _
+  · exact hc
+
+/-- The pointer or optional operand of a cast never panics. -/
+theorem optPtrOperand_run (f : Func) (env : Env) (v : Val) :
+    (optPtrOperand f env v).run = none ∨ ∃ r, (optPtrOperand f env v).run = some (.ok r) := by
+  unfold optPtrOperand
+  split
+  · split
+    · rcases result_cases (ptrOperand_run f env v) with h | ⟨w, h⟩
+      · left; rw [h, stuck_bind]; rfl
+      · rw [h, pure_bind]; exact .inr ⟨_, rfl⟩
+    · split
+      · rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
+        · left; rw [h, stuck_bind]; rfl
+        · rw [h, pure_bind]
+          split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+      · exact .inl rfl
+  · exact .inl rfl
+
+theorem asInt_run (w : Nat) (v : Value) :
+    (v.asInt w).run = none ∨ ∃ n, (v.asInt w).run = some (.ok n) := by
+  cases v <;> try exact .inl rfl
+  simp only [Value.asInt]
+  split
+  · exact .inr ⟨_, rfl⟩
+  · exact .inl rfl
+
+/-- A pointer cast: a `bitcast` to the pointer type `ty` of `f` (`@ptrCast`, `@alignCast`,
+`@ptrFromInt`, a nullable pointer to a plain one). Unlike a `formation` it depends on the type: a
+`bitcast` to any other type may panic. -/
+def ptrCast (f : Func) (ty : TyId) : Op → Bool
+  | .bitcast .. => f.ptrTy ty
+  | _ => false
+
+/-- **A pointer cast is silent**: it checks the address (null, alignment) and reads the blocks, so
+on every memory it is stuck, illegal, or a value with the memory unchanged. -/
+theorem evalMem_ptrCast_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
+    (h : ptrCast f ty op = true) : Silent (evalMem f env ⟨id, ty, op⟩) := by
+  cases op <;> try (simp [ptrCast] at h; done)
+  case bitcast safe a =>
+    simp only [ptrCast] at h
+    simp only [evalMem, h, ↓reduceIte]
+    split
+    · exact Silent.bind (Silent.lift (optPtrOperand_run f env a)) fun _ => nullCast_silent _ _ _ _
+    · split
+      · exact Silent.lift (.inl rfl)
+      · split
+        · refine Silent.bind (Silent.lift (operand_run f env a)) fun w =>
+            Silent.bind (Silent.lift (asInt_run _ w)) fun n => ?_
+          split
+          · refine Silent.bind (checkAddr_silent _ _ _) fun _ => Silent.bind ?_ fun _ => Silent.pure _
+            unfold Zig.ptrFromAddrNullable
+            split
+            · exact Silent.pure _
+            · exact ptrFromAddr_silent _
+          · exact Silent.bind (checkAddr_silent _ _ _) fun _ =>
+              Silent.bind (ptrFromAddr_silent _) fun _ => Silent.pure _
+        · exact castPtr_silent _ _ _ _
 
 end Air2Lean.Sem

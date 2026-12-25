@@ -51,6 +51,12 @@ fn argNone(_: []common.Buf, _: []std.json.Value) @TypeOf(.{}) {
     return .{};
 }
 
+/// `lists.allocatorWord` reads the address of the allocator's vtable. The model's addresses are
+/// not the native ones, so each side compares the word with its own address.
+fn allocatorWordIsVtable(a: std.mem.Allocator) bool {
+    return lists.allocatorWord(a) == @intFromPtr(a.vtable);
+}
+
 pub fn main() !void {
     var gpa_state = std.heap.DebugAllocator(.{}){};
     defer _ = gpa_state.deinit();
@@ -63,5 +69,5 @@ pub fn main() !void {
     try run(gpa, "dupeZLen", lists.dupeZLen, false, argBytes);
     try run(gpa, "evens", lists.evens, false, argItems);
     try run(gpa, "listSum", lists.listSum, true, argItems);
-    try run(gpa, "allocatorWord", lists.allocatorWord, true, argNone);
+    try run(gpa, "allocatorWord", allocatorWordIsVtable, false, argNone);
 }

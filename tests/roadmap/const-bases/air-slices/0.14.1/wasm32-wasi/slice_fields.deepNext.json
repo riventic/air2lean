@@ -507,5 +507,13 @@
    "abi_size": 5,
    "abi_align": 1
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 8,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

@@ -591,5 +591,13 @@
    "k": "other",
    "name": "fn ([]align(4096) u8) void"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 18,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

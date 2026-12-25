@@ -7,7 +7,7 @@ For every record it requires, per optimize mode:
   * the strict case of every pair is the IEEE result (a NaN result is any NaN);
   * Debug and ReleaseSafe/ReleaseFast: the fast case differs from the strict case exactly for the
     cases the research note lists (`DIVERGES`), and agrees for the cases it lists as unaffected
-    (`SAME`), with the documented exceptions per Zig version, target and mode (`EXCEPTIONS`);
+    (`SAME`);
   * a float division by zero is a trap in optimized mode wherever safety is on (Debug, ReleaseSafe).
 It fails on a missing record, a missing case and any observation outside these lists.
 """
@@ -30,10 +30,10 @@ STRICT = {
 # ReleaseFast) on every record.
 DIVERGES = {'sum', 'fma_shape', 'self_ne', 'nan_lt', 'eq_inf', 'mul_zero',
             'mul_zero_nan', 'sub_self', 'div_three'}
-# Divergence that depends on how the optimizer vectorizes: `sum_cancel` is reassociated on
+# Divergence that depends on how the optimizer vectorizes: `sum_cancel` is reassociated by 0.15.2 and later on
 # aarch64-macos (62 -> 60) and kept in order on x86_64-linux. Both are permitted; the case shows a
 # set of results, not a function.
-DIVERGES_ON = {'sum_cancel': 'aarch64-macos'}
+SUM_CANCEL_ON = 'aarch64-macos'
 # Cases with no `_optimized` AIR tag or no flag that applies: same result (or same class of NaN).
 SAME = {'gt_max', 'sqrt_neg', 'mul_add', 'div_trunc'}
 # Zig 0.14.1 folds `x + 0.0` to `x` in Sema (docs/upstream/float-add-zero-fold.md): strict is -0.0.
@@ -69,7 +69,7 @@ def check(path: Path) -> list[str]:
             for variant in ('strict', 'fast'):
                 if f'{case}.{variant}' not in results:
                     errors.append(f'{where}: missing {case}.{variant}')
-        if errors:
+        if any('missing' in e for e in errors):
             return errors
         for case, want in STRICT.items():
             strict, fast = results[f'{case}.strict'], results[f'{case}.fast']
@@ -87,7 +87,8 @@ def check(path: Path) -> list[str]:
                 errors.append(f'{where}: {case} differs in fast mode ({strict} vs {fast})')
             if mode == 'Debug':
                 continue  # no LLVM optimizer: the rewrites below need one (but see self_ne)
-            expect_diverge = case in DIVERGES or DIVERGES_ON.get(case) == record['target'] or (case == 'add_zero' and zig != ADD_ZERO_FOLDED)
+            expect_diverge = case in DIVERGES or zig != '0.14.1' and (
+                case == 'add_zero' or case == 'sum_cancel' and record['target'] == SUM_CANCEL_ON)
             if expect_diverge and same(strict, fast):
                 errors.append(f'{where}: {case} should diverge in fast mode, both are {strict}')
             if case == 'add_zero' and zig == ADD_ZERO_FOLDED and not same(strict, fast):

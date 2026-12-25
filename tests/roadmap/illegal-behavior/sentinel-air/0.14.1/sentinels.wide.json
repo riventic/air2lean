@@ -254,5 +254,13 @@
    "k": "other",
    "name": "fn (usize, usize) noreturn"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

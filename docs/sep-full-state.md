@@ -156,6 +156,14 @@ as a fact of the memory, so a later access or `munmap` of `b` is `.illegal` (`ac
 does not promise it: a `FixedBufferAllocator` `free` leaves the grant's block live
 (`tests/roadmap/lists-fba/ListsFba/NotDead.lean`).
 
+**A block's kind is knowledge too** (`KFact.kind b K`, the assertion `knownKind b K`, up to
+`BlockKind.norm`): no step changes the kind of a block, dead or live, but the base of a mapping,
+which `norm` forgets. Owning a byte of the block gives it (`EUpd.knownKind_of_bytesAt`). With
+`known b A` it is what is left of the cells' labels when the cells go into typed points-tos, which
+hide them (`blockLabels`, `ZigLean/Sep/Alloc/GrantFields.lean`): an allocator's token names the
+labels of its grant's cells, and `EUpd.cells_of_pts` gives a typed value's cells the labels known
+of its block. The size label is not kept: `EUpd.relabel` changes it.
+
 ### Alternatives considered
 
 * **State `AllocSpec` in the concurrent logic** (`ZigLean/Conc/Logic.lean`, where `Proto.inv` is a
@@ -667,10 +675,11 @@ arena's child, the `std.mem.Allocator` clients M01–M04) could not both hold it
   life in every later memory.
 * **Knowledge.** `Know` is a set of facts `KFact`: `.addr b A` (as before, `known b A`),
   `.cbyte b o c`, true in `m` when block `b` is a live `const` global whose byte `o` is `c`
-  (`Mem.kn`), and `.dead b` (`dead b`, §Why knowledge, and not owning the dead block). `KMono`
-  (every primitive's `Tame` step) keeps all three: `KMono.set` takes `blk.kind ≠ .constGlobal`,
-  which each primitive gets from the model's guards above, and that the new block is not live if
-  the old one was dead.
+  (`Mem.kn`), `.dead b` (`dead b`, §Why knowledge, and not owning the dead block) and `.kind b K`
+  (`knownKind b K`, ibid.). `KMono` (every primitive's `Tame` step) keeps all four: `KMono.set`
+  takes `blk.kind ≠ .constGlobal`, which each primitive gets from the model's guards above, that
+  the new block is not live if the old one was dead, and that the kinds have one normal form (`rfl`
+  but where a mapping's base changes).
 * **Assertions** (`ZigLean/Sep/Core/Const.lean`): `cbytesAt p A bs` (the live `const` global at
   `p`, block address `A`, holds `bs`) and the typed `cpts p a v` (`ptsR` as knowledge). Both are
   `Persistent` (no bytes, no ghost state): `Persistent.dup` (`P ⊢ P ⋆ P`), `Persistent.drop`
@@ -1642,7 +1651,11 @@ order (`ZigLean/Sep/Iface/ClockIface.lean`).
 thread at a time. Two threads that write to two different handles without a lock, or read a clock
 each, cannot both hold it; such a program is proved today only with the fragment inside a lock's
 resource or a protocol invariant. The two ways out and the recommendation are in the engine-ledger
-row `env-host-resource`.
+row `env-host-resource`. For the clock, a duplicable bound on the count of reads is not enough: a frame
+that holds `clockOwn n` may stand beside it, and a read makes that frame false. So the precondition of
+a rule for a clock read excludes `clockOwn` in the frame (`tests/roadmap/sep-full/ClockCX.lean`:
+`readClock_breaks_frame`, `readClock_no_triple`), and only a fragment that `MemAuth` reads can do that
+(`holds_any_count`).
 
 ## Ghost state: epoch ledgers (revocable allocator tokens)
 

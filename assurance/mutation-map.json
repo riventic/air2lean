@@ -2727,6 +2727,18 @@
       ],
       "negative_tests": [
         {
+          "path": "tests/roadmap/fair-gate/FairGate/Gate.lean",
+          "anchor": "theorem gatePair_not_returns"
+        },
+        {
+          "path": "tests/roadmap/fair-gate/FairGate/Controls.lean",
+          "anchor": "theorem stuck_not_returns"
+        },
+        {
+          "path": "tests/roadmap/fair-gate/FairGate/Controls.lean",
+          "anchor": "theorem one_not_returns"
+        },
+        {
           "path": "tests/roadmap/rwlock-contracts/Runtime.lean",
           "anchor": "| some (.error .illegal) => true"
         },
@@ -2836,6 +2848,21 @@
         }
       ],
       "mutants": [
+        {
+          "name": "cas-succeeds",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "lock-returns",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "broadcast-restored",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
+        },
         {
           "name": "wrong_release",
           "path": "tests/roadmap/two-locks/mutants/wrong_release.zig",
@@ -3017,6 +3044,16 @@
         {
           "name": "timeout-takes-signal",
           "path": "tests/roadmap/cond-timeout/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "group-not-reset",
+          "path": "tests/roadmap/event-reuse/group_mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "group-reset-before-finish",
+          "path": "tests/roadmap/event-reuse/group_mutations.py",
           "category": "invariant-transfer"
         },
         {
@@ -3230,8 +3267,8 @@
           "anchor": "return error.PolicyOrCleanupMismatch"
         },
         {
-          "path": "tests/roadmap/allocation-policy/Oracle.lean",
-          "anchor": "\"budget mismatch: {oks}\""
+          "path": "tests/roadmap/allocation-policy/AllocPolicy/Os.lean",
+          "anchor": "\"policy budget-held 11010 attempts 5 live 0\""
         }
       ],
       "mutants": [
@@ -3802,9 +3839,61 @@
         {
           "path": "tests/roadmap/sep-auto/SepAuto/FastFloat.lean",
           "anchor": "(.leaf _x) (.leaf _y)"
+        },
+        {
+          "path": "tests/roadmap/fast-math/test_regions.py",
+          "anchor": "def test_expected_rejections"
+        },
+        {
+          "path": "tests/roadmap/fast-math/test_regions.py",
+          "anchor": "def test_translation_is_rejected"
+        },
+        {
+          "path": "tests/roadmap/fast-math/Membership.lean",
+          "anchor": "OUTSIDE"
         }
       ],
       "mutants": [
+        {
+          "name": "regions-strict-result-is-leaf",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-local-forgets",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-block-forgets",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-store-ignored",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-result-ignored",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-argument-ignored",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-unknown-callee-ignored",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-changed-value-kept",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
         {
           "name": "fast-math-rejection-unchecked",
           "path": "tests/roadmap/mutation-map/mutants.py",
@@ -3816,7 +3905,7 @@
           "category": "other"
         }
       ],
-      "note": "The normalizer rejects every `*_optimized` tag, the inventory requires that rejection with its current reason for each such tag, and the build-mode gate refuses tested sources that set the optimized float mode; the two mutants remove the last two checks. The model of the flagged operations and its rules exist (ZigLean/Float/Fast.lean, FastOps.lean, ZigLean/Sep/Fsym/FastFloat.lean; docs/research/F03.md), and the negative tests state what they must not prove: the strict value of a flagged result, equal uses, an operand that may be NaN. Mutants of the model (a guard without the finiteness test, a dropped `fastObserve`) are due with the translator step; tests/roadmap/fast-math/check.py (the native strict/fast records) runs in no CI job and has no mutants."
+      "note": "The normalizer rejects every `*_optimized` tag, the inventory requires that rejection with its current reason for each such tag, and the build-mode gate refuses tested sources that set the optimized float mode; two mutants remove the last two checks. The others drop one way in which a computed float reaches a flagged region (Air2Lean/FastMath.lean). The model of the flagged operations and its rules exist (ZigLean/Float/Fast.lean, FastOps.lean, ZigLean/Sep/Fsym/FastFloat.lean; docs/research/F03.md), and the negative tests state what they must not prove: the strict value of a flagged result, equal uses, an operand that may be NaN. Mutants of the model (a guard without the finiteness test, a dropped `fastObserve`) are due with the translator step that admits the tags; tests/roadmap/fast-math/check.sh runs the checks of the native records, which have no mutants."
     },
     "F04": {
       "categories": [],
@@ -5121,9 +5210,26 @@
         {"name": "wrapper-word-forgotten", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
         {"name": "wrapper-give-keeps-count", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
         {"name": "wrapper-counter-unchecked", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
-        {"name": "wrapper-forward-writes", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"}
+        {"name": "wrapper-forward-writes", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "fba-gen-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "fba-gen-alloc-end-unchecked", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "fba-gen-resize-failure-moves-end-index", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "fba-gen-resize-grow-keeps-end-index", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "fba-gen-remap-failure-returns-pointer", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "fba-gen-free-of-any-grant-rewinds", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "fba-gen-reset-past-the-start", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
+        {"name": "queue-gen-pop-no-move", "path": "tests/roadmap/queue-adt/program-mutants.json", "category": "other"},
+        {"name": "queue-gen-pop-moves-from-the-third", "path": "tests/roadmap/queue-adt/program-mutants.json", "category": "other"},
+        {"name": "queue-gen-pop-length-kept", "path": "tests/roadmap/queue-adt/program-mutants.json", "category": "other"},
+        {"name": "list-gen-reverse-link-kept", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
+        {"name": "list-gen-reverse-prev-skipped", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
+        {"name": "list-gen-reverse-starts-at-the-head", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
+        {"name": "list-gen-sum-starts-at-one", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
+        {"name": "list-gen-sum-counts-nodes", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
+        {"name": "list-gen-free-node-kept", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
+        {"name": "list-gen-free-before-next", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"}
       ],
-      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc). Each wrong instance of the wrapper family in AllocWrappers/Inv.lean (the limit or the count another word, a limit that the program does not keep, a word forgotten) and each wrong wrapper (a free that does not count off, a count raised unchecked, a word changed) makes AllocWrappers.Spec fail (tests/roadmap/alloc-wrappers/mutant.sh)."
+      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc). Each wrong instance of the wrapper family in AllocWrappers/Inv.lean (the limit or the count another word, a limit that the program does not keep, a word forgotten) and each wrong wrapper (a free that does not count off, a count raised unchecked, a word changed) makes AllocWrappers.Spec fail (tests/roadmap/alloc-wrappers/mutant.sh). Each wrong program (program-mutants.json: the entries of the FixedBufferAllocator, the list functions, the queue's pop) gets no checking invariant when the invariants are generated again from it: the generator writes none, or the unchanged proof fails over what it writes (invgen_program_mutants.py)."
     },
     "I01": {
       "categories": [
@@ -6804,6 +6910,31 @@
         },
         {
           "name": "debug-drop-unchecked",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "true-checks-not-composed",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "true-checks-rest-unchecked",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "true-checks-zero-unchecked",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "cast-any-type",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "bool-ops-any-vector",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },

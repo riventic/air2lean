@@ -74,6 +74,10 @@ def normalize(value, root=True, table=None, checked_profile=None, actual=False, 
         # itself stays observable, and translating the actual export recomputes it from the terms.
         if root and key == "projections":
             continue
+        # The signatures of the function types (docs/air-json.md §Function types): the printed type
+        # stays observable, and translating the actual export reads them.
+        if root and key == "fn_types":
+            continue
         # No `noalias` parameter (`"noalias": []`) is the same AIR as a golden that predates the
         # field; a nonempty list stays observable.
         if root and key == "noalias" and item == []:

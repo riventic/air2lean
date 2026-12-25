@@ -78,7 +78,7 @@ def main : IO Unit := do
   let marked := #[
     ("add_optimized", "remove @setFloatMode(.optimized)", "0.16.0"),
     ("reduce_optimized", "remove @setFloatMode(.optimized)", "0.16.0"),
-    ("int_from_float_optimized_safe", "default strict float mode", "0.16.0"),
+    ("int_from_float_optimized_safe", "remove @setFloatMode(.optimized)", "0.16.0"),
     ("assembly", "Zig 0.15.2 or 0.16.0", "0.14.1"),
     ("breakpoint", "remove @breakpoint", "0.16.0"),
     ("frame_addr", "explicit argument", "0.16.0"),

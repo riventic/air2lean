@@ -131,7 +131,7 @@ translated replacement or a register entry (`ROADMAP.md`, `remaining-acceptance.
 | L1 fixed buffer: `OwnedPolicy.fixedBuffer`, `OwnedAlloc.used`/`starts` | deleted (step 1) | ALC-07 narrowed to the arena | none |
 | L2 arena and identities: `OwnedPolicy.arena`, `AllocRef.owned`, `BlockKind.owned`, `Mem.allocators` | deleted (step 2) | ALC-07 deleted | none |
 | L3 remap/realloc policy variants: `AllocPolicy.byteRemap` (`ByteRemapMode.fail`/`inPlace`/`move`), sentinel realloc | deleted (step 4). `Allocator.remap` (fails) and `Allocator.realloc` (allocate, copy, free) stay with L4 | ALC-03 and ALC-05 narrowed to those two | `tests/roadmap/sentinel-realloc`, `tests/roadmap/architecture-audit/models` |
-| L4 the std allocator: `Zig.Allocator`, `rawAlloc`/`rawFree`, the `mem.Allocator.*` rows of `Air2Lean/StdModels.lean`, `BlockKind.heap` | `ZigLean/Mem/Alloc.lean` (`Sep/Alloc.lean` and `Sep/Sentinel.lean` are retired; the raw vtable interface and ALC-06 are deleted) | ALC-01, ALC-02, ALC-04, ALC-09 | every std-mode proof that allocates (`Proofs/Lists`, `Proofs/Slices`, …), `tests/roadmap/allocation-policy/Oracle.lean` |
+| L4 the std allocator: `Zig.Allocator`, `rawAlloc`/`rawFree`, the `mem.Allocator.*` rows of `Air2Lean/StdModels.lean`, with their 32-bit forms (`allocOf`, `freeOf`) | `ZigLean/Mem/Alloc.lean`, `ZigLean/Mem/Width.lean` (`Sep/Alloc.lean` and `Sep/Sentinel.lean` are retired; the raw vtable interface and ALC-06 are deleted) | ALC-01, ALC-02, ALC-04, ALC-09 | [the list below](#users-of-l4) |
 
 Steps, one PR each, in this order:
 
@@ -191,8 +191,32 @@ Steps, one PR each, in this order:
    `fails`, `budget`, `Mem.allocs`) stays only as the OS-level decision of `mmap`/`mremap`
    (`Mem.mapDenied`, OSM-01); `tests/roadmap/allocation-policy` has moved to it (its twenty
    cases and the lists clients under 200 generated policies run over the translated page
-   allocator, natively denied by the kernel; the `rawAlloc` comparison `Check.lean` is retired),
-   except `Oracle.lean`, which goes with the `std`-mode lists translation it runs.
+   allocator, natively denied by the kernel; the model's own checks `Check.lean` and `Oracle.lean`
+   are retired).
+   `BlockKind.heap`, `poisonFree` and the failure decision stay: libc's `malloc` (OSM-02,
+   `ZigLean/Os/Malloc.lean`), the runtime records of futures (`Conc/Future.lean`) and their rules
+   use them.
+
+### Users of L4
+
+Every translated program that has a `std.mem.Allocator` and is translated in std mode, and every
+file that names an L4 definition. A group leaves L4 as one PR.
+
+| Group | Users | Translated replacement |
+|---|---|---|
+| G1 claims about code that calls the std allocator | `tests/roadmap/try-pointers/lifetimes`: `freeOnError`, `readDangling`. `tests/roadmap/enc-exactness`: `allocatorWord`. `tests/roadmap/pointer-width`: `zeros` | done, for the four versions. `HeapUnion.lean` (every allocator) and `HeapPage.lean` (the translated `PageAllocator`; no triple of `readDangling` holds for every allocator). `Model.lean`. `Proofs.lean` (`zeros_overflow_*` for every allocator, wasm32 and x86_64; the open vtable is translated at 32 bits) |
+| G2 programs with the type only (`Thread.SpawnConfig.allocator`, `Io.Threaded.allocator`): no allocator call | `Proofs/{Atomics,Threads,Threadsync,Sync}` with their goldens and other versions, `Proofs/Errtrace`. `tests/roadmap`: `address-reuse` (Host), `callbacks` (Async), `cond-cancel`, `cond-timed`, `cond-timeout`, `detached-threads`, `event-reuse`, `event-timed`, `io-clock`, `io-open` (IoFutex), `lang-long-tail` (TlsPointers), `sc-order` (StoreBuffer), `two-locks`, and `spawn-failure`, `thread-locals`, `thread-tuples` | translation only: the bodies are the same in both modes, one structure field changes its type. `Clock.elapsedThreaded_spec` of `io-clock` (0.16.0, 0.17.1) lists ALC-09 for that field alone: these are the last two theorems that list it. The 0.16.0 exports of the last three lack the vtable's type (export them again) |
+| G3 the lists example in std mode | `Proofs/Lists/Gen.lean`, `Proofs/Lists/Gen/`, `tests/golden/*/lists`, `tests/diff/Diff.lean`, `allocation-policy/Oracle.lean` | done, for the three versions of the example. `Proofs/Lists/Gen` is the open translation of every function of the example, and the lists differential runs it over the translated `TestAllocator` ([allocation-policy.md](allocation-policy.md#native-differential)) |
+| G4a programs over the std allocator | `big-endian` (`Conc`'s `heapWord`), the hand-written client `Proofs/Atomics/PtrPublish.lean` with `pointer-atomics/Mutants.lean` | done for `byte-sentinel` and `sentinel-realloc`: `sentinel-realloc/source.zig` is proved for every allocator (`Interfaces.SentinelSpec`), and the native observations of both run over the translated `TestAllocator` (`tests/diff/TestAllocator.lean`), for the four versions. Missing: `heapWord` over an open allocator, on its two big-endian targets too; a translated `PtrPublish` client. `scripts/mutate.sh` and `scripts/review-checks.sh` have no allocator case of the model left |
+| G4b tests of the model itself | `byte-sentinel/{Check,Pipeline}.lean` and its `mutations.py`, `sentinel-realloc/{Check,Pipeline}.lean`, the fresh 0.16.0 export of both programs in their `check.sh` (the rows that `Emit.lean` picks), `opaque-pointers` (`handle_fields.zig` in std mode), `pointer-width/reject.zig` (`copyOf`: `Allocator.dupe` at 32 bits), `enc-exactness/EncExactness/Rows.lean` (the four allocator rows), `models/StdModels.lean`, `architecture-audit/models/Runner.lean`, `address-reuse/Check.lean` (`stdReuse`) and `Schedules.lean` (`heap`), `tests/review/Memory.lean` | none: they go with the model in G5 |
+| G5 the definitions | `ZigLean/Mem/{Alloc,AllocLemmas,Width,WidthLemmas}.lean`, `Emit.lean`'s allocator calls, the `mem.Allocator.*` rows, `--allocator-model std` and the certificates' mode argument, ALC-01, ALC-02, ALC-04, ALC-09 | deleted last |
+
+`std` stays the default mode until G2 to G4 are done. The mode is part of what a module records
+(`"allocator_model":"translated"` in its header), and at base 825900795 the 633 checked modules
+that name no mode behave as follows under `--allocator-model translated`: 513 keep their body, 71
+change the allocator's type in a structure, and the rest are rejected, 25 of them because of the
+mode: a `mem.Allocator` function without its AIR (G1, G3) or the vtable's type missing in an old
+export (G2). A default per version (0.16.0 and 0.17.1) would reject or change G2 to G4 at once.
 
 Each step regenerates the premise index, coverage and the theorem inventory, and records the
 removed CI steps and the translated replacements in the register.

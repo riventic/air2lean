@@ -7,14 +7,14 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-START = '# BEGIN proof receipt compiler stash'
-END = '# END proof receipt compiler stash'
+STASH = Path(__file__).resolve().parent / 'stash-compilers.sh'
 
 
 class StashTests(unittest.TestCase):
@@ -74,13 +74,10 @@ raise SystemExit(17 if os.environ['STUB_MODE'] in ('failure', 'failure-collision
                 for p in path.rglob('*') if p.is_file()}
 
     def run_adapter(self, mode):
-        source = (ROOT / '.github/workflows/ci.yml').read_text()
-        self.assertEqual((source.count(START), source.count(END)), (1, 1))
-        block = source[source.index(START):source.index(END) + len(END)]
-        lines = block.splitlines()
-        block = lines[0] + '\n' + '\n'.join(line[10:] for line in lines[1:]) + '\n'
+        self.assertEqual((ROOT / '.github/workflows/ci.yml').read_text().count(
+            '          . tests/roadmap/proof-receipts/%s\n' % STASH.name), 1)
         script = self.base / 'adapter.sh'
-        script.write_text('set -euo pipefail\n' + block + 'receipt-wrapper\n')
+        script.write_text('set -euo pipefail\n. %s\nreceipt-wrapper\n' % shlex.quote(str(STASH)))
         env = dict(os.environ, repo_root=str(self.repo), temp_root=str(self.temp),
                    STUB_REPO=str(self.repo), STUB_MODE=mode, PYTHONDONTWRITEBYTECODE='1',
                    PATH=str(self.bin) + os.pathsep + str(Path(sys.executable).parent) + os.pathsep + os.defpath)
@@ -138,14 +135,23 @@ raise SystemExit(17 if os.environ['STUB_MODE'] in ('failure', 'failure-collision
         self.assert_restored()
         self.assertEqual(list(stash.iterdir()), [])
 
-    def test_missing_symlink_and_nondirectory_roots_are_rejected(self):
+    def test_checkout_without_compilers_moves_nothing(self):
+        for name in self.originals: (self.repo / name).rename(self.base / name)
+        result, stash = self.run_adapter('success')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.repo / 'called').is_file())
+        self.assertFalse((self.repo / 'moves').exists())
+        self.assertEqual(list(stash.iterdir()), [])
+
+    def test_symlink_and_nondirectory_roots_are_rejected(self):
         root = self.repo / 'host-zig'
         saved = self.base / 'saved-host'
         root.rename(saved)
-        for kind in ('missing', 'symlink', 'file'):
+        for kind in ('symlink', 'dangling', 'file'):
             with self.subTest(kind=kind):
                 if kind == 'symlink': root.symlink_to(saved, target_is_directory=True)
-                elif kind == 'file': root.write_text('not a compiler directory')
+                elif kind == 'dangling': root.symlink_to(self.base / 'absent')
+                else: root.write_text('not a compiler directory')
                 result, stash = self.run_adapter('success')
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn(b'must be a physical directory', result.stderr)
@@ -153,7 +159,7 @@ raise SystemExit(17 if os.environ['STUB_MODE'] in ('failure', 'failure-collision
                 self.assertFalse((self.repo / 'called').exists())
                 self.assertEqual(list(stash.iterdir()), [])
                 stash.rmdir()
-                if kind != 'missing': root.unlink()
+                root.unlink()
         saved.rename(root)
         self.assert_restored()
 

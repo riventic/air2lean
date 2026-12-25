@@ -927,5 +927,41 @@
    "k": "other",
    "name": "fn (?*const i8) callconv(.c) i8"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 7,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 3,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 3
+  },
+  {
+   "ty": 10,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 13,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 11,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 8
+  }
  ]
 }

@@ -1,3 +1,4 @@
+import Lean
 import ZigLean.Sep.Fsym.AutoAttr
 import ZigLean.Mem.Lemmas
 import ZigLean.Mem.Width

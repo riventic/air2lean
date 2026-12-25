@@ -10,12 +10,15 @@ rewrite it is.
 * bound only up to `≼` (illegal behaviour admitted before): on `ub-refined-Canon`, not on
   `trusted-Canon` and not off both lines. An item pointer folded with its `load` (`itemReads`),
   also of a C pointer and with debug information between the two (`Drop.execFunc_noDebug`),
-  and an unread item pointer of a plain pointer type (`dropDeadRuntimeLanePtrs`).
+  an unread item pointer of a plain pointer type (`dropDeadRuntimeLanePtrs`), and a pointer
+  formation and its cast moved past a null check (`sinkPastChecks`).
 * bound in nothing that says something about the run: on `trusted-Canon`. A placeholder that
   `Sem` leaves stuck (`dropDeadAllocPlaceholders`, admitted by the drop obligation only as
   stuck) and a runtime lane pointer of a bit-packed vector as Zig exports it (`host_size` the
   vector's length: no plain pointer, so its formation is stuck inside the count).
-* bound in `⊑`: on neither line. A read-only copy read by whole `load`s (`forwardReadOnlyCopies`).
+* bound in `⊑`: on neither line. A function without its `0 <= x` and its repeated check
+  (`dropTrueChecks`); without the only check of a comparison, or where the drop changes a local's
+  class, bound in nothing. A read-only copy read by whole `load`s (`forwardReadOnlyCopies`).
   One of the address of a local that the forwarding turns from a block into a register local is
   bound in nothing (`Copies.fwdOk`): on `trusted-Canon`.
 
@@ -105,6 +108,34 @@ def copyOfAddress : RawFunc :=
     inst 3 "store" 0 #[.inst 2, .inst 0], inst 4 "bitcast" 14 #[.inst 2], inst 5 "load" 3 #[.inst 4],
     inst 6 "load" 2 #[.inst 5], inst 7 "ret" 1 #[.inst 6]]
 
+/-- The safety check `%i` of the condition `%c`. -/
+def check (i c : InstId) : RawInst :=
+  { inst i "block" 0 with body := #[{ inst (i + 1) "cond_br" 1 #[.inst c] with
+      thenBody := #[{ inst (i + 2) "br" 1 #[.void] with target := some i }],
+      elseBody := #[inst (i + 3) "unreach" 1] }] }
+
+/-- `c[0..n]` of `c: [*c]u8` as an item pointer: the pointer and its cast to `*u8` before the null
+check. -/
+def cPrefix : RawFunc :=
+  fn #[15, 5] 3 #[arg 0 15 0, arg 1 5 1, inst 2 "ptr_add" 15 #[.inst 0, .int 4 0], inst 3 "bitcast" 3 #[.inst 2],
+    check 4 1, inst 9 "ret" 1 #[.inst 3]]
+
+/-- `0 <= x` and `x == y`, each with its check, and the second repeated. -/
+def trueChecks : RawFunc :=
+  fn #[2, 2] 2 #[arg 0 2 0, arg 1 2 1, inst 2 "cmp_lte" 5 #[.int 2 0, .inst 0], check 3 2,
+    inst 10 "cmp_eq" 5 #[.inst 0, .inst 1], check 11 10, inst 20 "cmp_eq" 5 #[.inst 0, .inst 1], check 21 20,
+    inst 9 "ret" 1 #[.inst 0]]
+
+/-- The relation of the decoded `pre` with itself without the instructions `gone`. -/
+def without (pre : RawFunc) (gone : List InstId) : Option (Option Sem.Rel) :=
+  match normalizeCanonical pre, normalizeCanonical { pre with body := pre.body.filter (!gone.contains ·.id) } with
+  | .ok a, .ok b => some (CanonCertificate.boundRel a b)
+  | _, _ => none
+
+/-- `0 <= p` of a local's address `p`, with its check: without the two the local is a register one. -/
+def checkedAddress : RawFunc :=
+  fn #[] 0 #[inst 0 "alloc" 3, inst 2 "cmp_lte" 5 #[.int 2 0, .inst 0], check 3 2, inst 9 "ret" 1 #[.void]]
+
 /-- The rewrites that fired on `raw` (`renumber` aside) and its two report lines. -/
 def lines (raw : RawFunc) : Option (List String × List String × List String) :=
   match normalizeTraced raw (track := true) with
@@ -121,6 +152,11 @@ def checks : List (String × Bool) := [
   ("lines.noDebug.id.trusted", (CanonCertificate.boundRel sharedId.1 sharedId.2).isNone),
   ("lines.lanePtr.plain.ub",
     lines (lanePtr 11) == some (["dropDeadRuntimeLanePtrs"], [], ["dropDeadRuntimeLanePtrs"])),
+  ("lines.sink.cast.ub", lines cPrefix == some (["sinkPastChecks"], [], ["sinkPastChecks"])),
+  ("lines.trueChecks.both.bound", lines trueChecks == some (["dropTrueChecks"], [], [])),
+  ("lines.trueChecks.both.le", without trueChecks [2, 3, 20, 21] == some (some .le)),
+  ("lines.trueChecks.first.trusted", without trueChecks [2, 3, 10, 11, 20, 21] == some none),
+  ("lines.trueChecks.class.trusted", without checkedAddress [2, 3] == some none),
   ("lines.copy.bound", lines copy == some (["forwardReadOnlyCopies"], [], [])),
   ("lines.copy.class.trusted",
     lines copyOfAddress == some (["forwardReadOnlyCopies"], ["forwardReadOnlyCopies"], [])),

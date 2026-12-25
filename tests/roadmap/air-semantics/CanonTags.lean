@@ -10,10 +10,10 @@ through the certificate path (`normalizeTraced`, `CanonCertificate.reportLines`)
   the rename decodes as the function after it, and the identity renaming binds the pair to
   `Renumber.execFunc_rename` (`CanonCertificate.renumberBound`). A 0.17.1 spelling in a 0.16.0
   file is rejected before any rewrite (`Raw.checkTags`) and does not decode.
-* `boolOps` renames a `bit_and`/`bit_or` of `bool` type to `bool_and`/`bool_or`, bound to the
-  equality `BoolOps.execFunc_boolOps` (`CanonCertificate.boolOpsBound`). A `bool` vector's rename
-  is no equality in `Sem` (`bit` is stuck there), so it stays trusted, and a rename of an integer
-  `bit_and` is rejected.
+* `boolOps` renames a `bit_and`/`bit_or` of `bool` or `bool` vector type to `bool_and`/`bool_or`,
+  bound to the equality `BoolOps.execFunc_boolOps` (`CanonCertificate.boolOpsBound`). A rename of
+  an integer or integer vector `bit_and` is rejected. `vec_and`: on `bool` vectors both operations
+  have the lane-wise value, so the equality is not one of two stuck runs.
 * `argRanks` ranks each `arg`'s source index (which counts `comptime` parameters) to its runtime
   slot (which keeps one-possible-value parameters). It is decoding too: `normalizeCanonical`
   ranks (`Raw.decodeRaw`), a ranked function ranks to itself (`Raw.decodesAsItself`, which
@@ -35,12 +35,30 @@ def tVoid : TyId := 3
 def tNoret : TyId := 4
 def tBoolVec : TyId := 5
 
-def types : Array Ty := #[.int false 8, .int false 64, .bool, .void, .noreturn, .vector 2 tBool]
+def tIntVec : TyId := 6
+
+def types : Array Ty :=
+  #[.int false 8, .int false 64, .bool, .void, .noreturn, .vector 2 tBool, .vector 2 tU8]
 
 def layouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 8, align := some 8 },
   { size := some 1, align := some 1 }, { size := some 0, align := some 1 }, {},
-  { size := some 1, align := some 1 }]
+  { size := some 1, align := some 1 }, { size := some 2, align := some 2 }]
+
+/-- `%2 = op` of two vectors `<true, true>` and `<true, false>`. -/
+def vecValue (op : Op) : Option (Except Zig.Error Sem.Value) :=
+  let f : Func :=
+    { dialect := .ofVersion .v0_17_1, name := "canon.f", params := #[], ret := tVoid, body := #[],
+      types, layouts, globals := #[] }
+  let env : Sem.Env := fun
+    | 0 => some (tBoolVec, .ofList [.bool true, .bool true])
+    | 1 => some (tBoolVec, .ofList [.bool true, .bool false])
+    | _ => none
+  (((Sem.evalMem f env ⟨2, tBoolVec, op⟩).run {}).run).map (·.map (·.1))
+
+theorem vec_and : vecValue (.bit .and (.inst 0) (.inst 1)) = some (.ok (.ofList [.bool true, .bool false])) ∧
+    vecValue (.boolAnd (.inst 0) (.inst 1)) = some (.ok (.ofList [.bool true, .bool false])) :=
+  ⟨rfl, rfl⟩
 
 def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : RawInst :=
   { id, tag, ty := some ty, args, body := #[], thenBody := #[], elseBody := #[], cases := #[],
@@ -118,7 +136,15 @@ def main : IO Unit := do
   firing "bit_and of bool renamed and bound" (binop "bit_and" tBool) ["boolOps"] []
   firing "bit_or of bool renamed and bound" (binop "bit_or" tBool) ["boolOps"] []
   firing "bit_and of u8 not renamed" (binop "bit_and" tU8) [] []
-  firing "bit_and of a bool vector renamed and trusted" (binop "bit_and" tBoolVec) ["boolOps"] ["boolOps"]
+  firing "bit_and of a bool vector renamed and bound" (binop "bit_and" tBoolVec) ["boolOps"] []
+  firing "bit_or of a bool vector renamed and bound" (binop "bit_or" tBoolVec) ["boolOps"] []
+  firing "bit_and of a u8 vector not renamed" (binop "bit_and" tIntVec) [] []
+  let pre ← IO.ofExcept (normalizeCanonical (binop "bit_and" tIntVec))
+  let post ← IO.ofExcept (normalizeCanonical (binop "bool_and" tIntVec))
+  expect "bit_and of a u8 vector as bool_and not bound" false (CanonCertificate.bound pre post)
+  let pre ← IO.ofExcept (normalizeCanonical (binop "bit_and" tBoolVec))
+  let post ← IO.ofExcept (normalizeCanonical (binop "bool_or" tBoolVec))
+  expect "bit_and of a bool vector as bool_or not bound" false (CanonCertificate.bound pre post)
   let pre ← IO.ofExcept (normalizeCanonical (binop "bit_and" tU8))
   let post ← IO.ofExcept (normalizeCanonical (binop "bool_and" tU8))
   expect "bit_and of u8 as bool_and rejected" false (CanonCertificate.boolOpsBound pre post)

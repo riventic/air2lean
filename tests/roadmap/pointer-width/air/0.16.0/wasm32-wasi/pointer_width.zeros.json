@@ -120,7 +120,7 @@
    "ty": 6,
    "callee": {
     "ty": 7,
-    "func": "mem.Allocator.alloc__anon_7252",
+    "func": "mem.Allocator.alloc__anon_7257",
     "module": "std",
     "instance_key": "9d65d080a5ef59d3c17bc3cc5ce0414cbca26ef13f5a094ea557dfa831a56fb8",
     "noreturn": false
@@ -511,6 +511,38 @@
   {
    "k": "other",
    "name": "fn (*anyopaque, []u8, mem.Alignment, usize) void"
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 7,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 21,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 22,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 23,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 24,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
   }
  ]
 }

@@ -978,5 +978,19 @@
    "abi_size": 8,
    "abi_align": 1
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 12,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 19,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

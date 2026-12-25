@@ -34,6 +34,8 @@ inductive Shape where
   | lane
   /-- A string or `null`. -/
   | strOrNull
+  /-- A natural number or `null`. -/
+  | natOrNull
   deriving BEq, Repr
 
 def Shape.accepts : Shape → Json → Bool
@@ -48,6 +50,7 @@ def Shape.accepts : Shape → Json → Bool
     | .error _ => false
   | .lane, v => v.isNull || v == .str "runtime" || v.getNat?.toOption.isSome
   | .strOrNull, v => v.isNull || v.getStr?.toOption.isSome
+  | .natOrNull, v => v.isNull || v.getNat?.toOption.isSome
 
 def Shape.describe : Shape → String
   | .nat => "a natural number"
@@ -59,6 +62,7 @@ def Shape.describe : Shape → String
   | .oneOf values => s!"one of {values}"
   | .lane => "a lane index, \"runtime\" or null"
   | .strOrNull => "a string or null"
+  | .natOrNull => "a natural number or null"
 
 structure Key where
   name : String
@@ -169,7 +173,7 @@ def topKeys : List Key :=
    req "name" .str, moduleKey, opt "src" .obj, opt "instance_key" .str, opt "export" .obj,
    opt "externs" .arr, req "params" .arr, req "noalias" .arr, req "ret" .nat, opt "err_trace" .nat,
    opt "err_trace_unresolved" .marker, req "body" .arr, opt "globals" .arr, req "types" .arr,
-   opt "projections" .arr]
+   opt "projections" .arr, opt "fn_types" .arr]
 
 /-- One entry of the `projections` table: how a constant pointer into a global got its offset. -/
 def projectionKeys : List Key := [req "global" .nat, req "off" .nat, req "path" .arr, req "tail" .nat]
@@ -178,6 +182,15 @@ def projectionKeys : List Key := [req "global" .nat, req "off" .nat, req "path" 
 def projectionForms : List (String × List Key) :=
   [("field", [req "off" .nat, req "ty" .nat, req "field" .nat]),
    ("payload", [req "off" .nat, req "ty" .nat, req "payload" .marker])]
+
+/-- One entry of the `fn_types` table: the signature of a function type, without parameters and
+result for one of Zig's own calling convention (`auto`). -/
+def fnTypeKeys (auto : Bool) : List Key :=
+  [req "ty" .nat, req "cc" .str, req "c" .bool, req "varargs" .bool] ++
+    if auto then [] else [req "params" .arr, req "ret" .natOrNull]
+
+/-- One parameter of an `fn_types` entry. -/
+def fnTypeParamKeys : List Key := [req "ty" .natOrNull, req "noalias" .bool, req "comptime" .bool]
 
 /-- An `export fn`'s linker symbol and calling convention (`export`, G1). -/
 def exportKeys : List Key := [req "name" .str, req "cc" .str]
@@ -209,7 +222,7 @@ without an entry is accepted only as `"unsupported": true`, which `Normalize` re
 def instPayload (tag : String) : Option (List Key) :=
   let args := req "args" .arr
   if binTags.contains tag || unTags.contains tag || tyOpTags.contains tag ||
-      extraBinTags.contains tag || ternaryTags.contains tag ||
+      extraBinTags.contains tag || ternaryTags.contains tag || flaggedTags.contains tag ||
       ["select", "mul_add", "aggregate_init"].contains tag then
     some [args]
   else match tag with
@@ -255,6 +268,14 @@ where
     "atomic_store_seq_cst",
     -- Zig 0.17.1 only (`Compat.isNewBinOp`).
     "div_ceil"]
+  /-- Flagged float operations (`@setFloatMode(.optimized)`). An export from before the exporter
+  wrote their operands marks them `"unsupported"`; `Normalize` rejects both. -/
+  flaggedTags : List String := ["add_optimized", "sub_optimized", "mul_optimized",
+    "div_float_optimized", "div_trunc_optimized", "div_floor_optimized", "div_ceil_optimized",
+    "div_exact_optimized", "rem_optimized", "mod_optimized", "cmp_lt_optimized",
+    "cmp_lte_optimized", "cmp_eq_optimized", "cmp_gte_optimized", "cmp_gt_optimized",
+    "cmp_neq_optimized", "neg_optimized", "int_from_float_optimized",
+    "int_from_float_optimized_safe"]
   unTags : List String := ["is_null", "is_non_null", "is_err", "is_non_err", "ret", "ret_safe",
     "ret_load", "neg", "is_named_enum_value", "is_null_ptr", "is_non_null_ptr", "tag_name",
     "error_name", "is_err_ptr", "is_non_err_ptr", "sqrt", "sin", "cos", "tan", "exp", "exp2",
@@ -396,6 +417,10 @@ def validate (j : Json) : Except String Unit := do
     checkKeys s!"projections[{i}]" projectionKeys p
     for s in (← items s!"projections[{i}]" p "path") do
       discard <| checkForm s!"projections[{i}].path" projectionForms s
+  for (t, i) in (← items "AIR file" j "fn_types").zipIdx do
+    checkKeys s!"fn_types[{i}]" (fnTypeKeys (child? t "cc" == some (.str "auto"))) t
+    for p in (← items s!"fn_types[{i}]" t "params") do
+      checkKeys s!"fn_types[{i}].params" fnTypeParamKeys p
 
 /-- The unmodeled semantic attributes of one type entry with a non-accepted value, as
 diagnostics. Applies to every schema: absent attributes are accepted. -/

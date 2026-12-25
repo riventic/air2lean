@@ -56,7 +56,7 @@ def opTableJson : Json :=
   Json.mkObj [
     ("format", toJson (1 : Nat)),
     ("unknown_tags", toJson "rejected"),
-    ("fast_math_suffix", toJson fastMathSuffix),
+    ("fast_math_marker", toJson fastMathMarker),
     ("fast_math_reason", toJson optimizedFloatGuidance),
     ("tags", Json.arr rows)]
 

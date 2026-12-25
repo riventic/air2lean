@@ -295,7 +295,7 @@ theorem Holds.grow {m m' : Mem} {r rF : Res} {b : BlockId} {blk nb : Block} {S :
   rw [ecb, els] at hvb
   obtain ⟨hz, hv', he⟩ := ECell.auth1_move (S' := nb.bytes.size) (K' := nb.kind) hvb.1
   refine ⟨hdisj, hmatch.reShare (Ghost.share_add₂ (by rw [hrg]; rfl) rfl), Know.sub_none _,
-    hh.knowF.trans (KMono.set hb ha hc hbs fun hd => by rw [hl0] at hd; cases hd), ?_⟩
+    hh.knowF.trans (KMono.set hb ha hc hbs (fun hd => by rw [hl0] at hd; cases hd) (by rw [hk])), ?_⟩
   show GOk m' (Ghost.atExt b (ECell.auth1 nb.bytes.size nb.kind q)) rF.gh
   refine ⟨⟨⟨fun γ => ?_, fun x => ?_, hok.1.2.2.1.congr (by funext x y; simp) (by rw [els, els]),
       by simpa using hok.1.2.2.2⟩, ?_⟩,

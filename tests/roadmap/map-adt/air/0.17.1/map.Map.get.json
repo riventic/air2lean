@@ -354,5 +354,19 @@
    "k": "other",
    "name": "fn (*anyopaque, u8, u32) bool"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 13,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 15,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }
