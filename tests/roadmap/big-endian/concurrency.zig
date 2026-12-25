@@ -1,6 +1,6 @@
-//! T03: atomics, futexes and threads on a big-endian target. Every function
-//! observes byte order: atomic values are read back through their bytes, and bytes written
-//! plainly are read atomically. `concurrency_native.zig` prints each case; `BigEndian/Conc/*/*/Diff.lean` prints
+//! T03: atomics, futexes and threads on a big-endian target. Every function observes byte order:
+//! atomic values are read back through their bytes, and bytes written plainly are read
+//! atomically. `concurrency_native.zig` prints each case; `BigEndian/Conc/*/*/Diff.lean` prints
 //! the model's lines.
 const std = @import("std");
 

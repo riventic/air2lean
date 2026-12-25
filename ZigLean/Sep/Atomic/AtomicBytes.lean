@@ -103,6 +103,9 @@ section Part
 
 variable {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Array Byte} {k len : Nat}
 
+theorem size_extract_part (hk : k + len ≤ bs.size) : (bs.extract k (k + len)).size = len := by
+  simp only [Array.size_extract]; omega
+
 /-- The region without its bytes `k .. k + len`. -/
 def regionRest (p : Ptr) (A S : Nat) (K : BlockKind) (a : Nat) (bs : Array Byte) (k len : Nat) :
     FAssn :=
@@ -143,8 +146,7 @@ theorem region_close {cs : Array Byte} (hk : k + len ≤ bs.size) (hc : cs.size 
 /-- Writing the bytes that are there changes nothing. -/
 theorem writeBytes_extract_self (hk : k + len ≤ bs.size) :
     writeBytes bs k (bs.extract k (k + len)) = bs := by
-  have hs : (bs.extract k (k + len)).size = len := by simp only [Array.size_extract]; omega
-  rw [writeBytes_eq, hs, Array.extract_append_extract]
+  rw [writeBytes_eq, size_extract_part hk, Array.extract_append_extract]
   rw [Nat.min_eq_left (Nat.zero_le _), Nat.max_eq_right (Nat.le_add_right k len)]
   rw [Array.extract_append_extract, Nat.min_eq_left (Nat.zero_le _), Nat.max_eq_right hk]
   exact Array.extract_size
@@ -153,7 +155,7 @@ theorem writeBytes_extract_self (hk : k + len ≤ bs.size) :
 theorem region_close_self (hk : k + len ≤ bs.size) {r : Res}
     (h : (up (bytesAt (p.add k) A S K (bs.extract k (k + len))) ⋆
       regionRest p A S K a bs k len) r) : up (regionIn p A S K a bs) r := by
-  have := region_close hk (by simp only [Array.size_extract]; omega) h
+  have := region_close hk (size_extract_part hk) h
   rwa [writeBytes_extract_self hk] at this
 
 /-- The address of byte `k` of a region, for an op of an alignment that divides the region's. -/
@@ -176,50 +178,50 @@ theorem Ptr.add_toNat (hk : 0 ≤ k) : p.add k = p.add (k.toNat : Int) := by
 
 /-- **An atomic store at byte `k` of a region** in a thread (choice 0). -/
 theorem FTTriple.regionAtomicStoreAdd [LawfulEnc (BitVec n)] (w : BitVec n) (ord : AtomicOrder)
-    (h0 : 0 < intSize n) (hk : 0 ≤ k) (hfit : k.toNat + intSize n ≤ bs.size) (hal : al ∣ a)
+    (h0 : 0 < Enc.size (BitVec n)) (hk : 0 ≤ k) (hfit : k.toNat + Enc.size (BitVec n) ≤ bs.size) (hal : al ∣ a)
     (halo : al ∣ k.toNat) :
     FTTriple (up (regionIn p A S K a bs)) (Zig.atomicStoreAt 0 ord al (p.add k) w)
       (fun _ => up (regionIn p A S K a (writeBytes bs k.toNat (Enc.encode w)))) := by
   intro m r rF hh hp
   rw [Ptr.add_toNat hk]
-  exact ((FTTriple.atomicStore_own w ord (by simp only [Array.size_extract]; omega) h0
+  exact ((FTTriple.atomicStore_own w ord (size_extract_part hfit) h0
     (region_part_aligned hp hal halo) hp.1.2.1).frame.conseq (fun _ => region_open hfit)
     fun _ _ => region_close hfit (LawfulEnc.size_encode w)) m r rF hh hp
 
 /-- **An atomic load at byte `k` of a region** in a thread (choice 0): the value `v` of its
 bytes. -/
-theorem FTTriple.regionAtomicLoadAdd {v : BitVec n} (ord : AtomicOrder) (h0 : 0 < intSize n)
-    (hk : 0 ≤ k) (hfit : k.toNat + intSize n ≤ bs.size) (hal : al ∣ a) (halo : al ∣ k.toNat)
-    (hv : (Enc.decode (bs.extract k.toNat (k.toNat + intSize n)) : Result (BitVec n)) = pure v) :
+theorem FTTriple.regionAtomicLoadAdd {v : BitVec n} (ord : AtomicOrder) (h0 : 0 < Enc.size (BitVec n))
+    (hk : 0 ≤ k) (hfit : k.toNat + Enc.size (BitVec n) ≤ bs.size) (hal : al ∣ a) (halo : al ∣ k.toNat)
+    (hv : (Enc.decode (bs.extract k.toNat (k.toNat + Enc.size (BitVec n))) : Result (BitVec n)) = pure v) :
     FTTriple (up (regionIn p A S K a bs)) (Zig.atomicLoadAt (n := n) 0 ord al (p.add k))
       (fun w => ⟪w = v⟫ ⋆ up (regionIn p A S K a bs)) := by
   intro m r rF hh hp
   rw [Ptr.add_toNat hk]
-  exact ((FTTriple.atomicLoad_bytes ord (by simp only [Array.size_extract]; omega) h0
+  exact ((FTTriple.atomicLoad_bytes ord (size_extract_part hfit) h0
     (region_part_aligned hp hal halo) hp.1.2.1 hv).frame.conseq (fun _ => region_open hfit)
     fun _ _ h => sep_mono_right (fun _ => region_close_self hfit) (sep_assoc h)) m r rF hh hp
 
 /-- The pick of an atomic op with one option at byte `k` of a region. -/
-theorem CTriple.pick_region {Tgt : Type} {count : Mem → Nat} (h0 : 0 < intSize n) (hk : 0 ≤ k)
-    (hfit : k.toNat + intSize n ≤ bs.size)
+theorem CTriple.pick_region {Tgt : Type} {count : Mem → Nat} (h0 : 0 < Enc.size (BitVec n)) (hk : 0 ≤ k)
+    (hfit : k.toNat + Enc.size (BitVec n) ≤ bs.size)
     (hle : ∀ m r rF, Holds m r rF → OwnedWord n (p.add k) r → m.FConc → m.OwnsRes m.current r →
       m.MsgCov → count m ≤ 1) :
     CTriple (up (regionIn p A S K a bs)) (ConcM.sync (.pick count) : ConcM Tgt Nat)
       (fun c : Nat => ⟪c = 0⟫ ⋆ up (regionIn p A S K a bs)) := by
   rw [Ptr.add_toNat hk] at hle
-  exact ((CTriple.pick_bytes (by simp only [Array.size_extract]; omega) h0 hle).frame.pre
+  exact ((CTriple.pick_bytes (size_extract_part hfit) h0 hle).frame.pre
     fun _ => region_open hfit).post fun _ _ h =>
       sep_mono_right (fun _ => region_close_self hfit) (sep_assoc h)
 
-theorem CTriple.pick_regionStoreAdd {Tgt : Type} (ord : AtomicOrder) (h0 : 0 < intSize n)
-    (hk : 0 ≤ k) (hfit : k.toNat + intSize n ≤ bs.size) :
+theorem CTriple.pick_regionStoreAdd {Tgt : Type} (ord : AtomicOrder) (h0 : 0 < Enc.size (BitVec n))
+    (hk : 0 ≤ k) (hfit : k.toNat + Enc.size (BitVec n) ≤ bs.size) :
     CTriple (up (regionIn p A S K a bs))
       (ConcM.sync (.pick (storeCount n ord al (p.add k))) : ConcM Tgt Nat)
       (fun c : Nat => ⟪c = 0⟫ ⋆ up (regionIn p A S K a bs)) :=
   pick_region h0 hk hfit fun _ _ _ hh hw hc ho hmc => storeCount_le hh hc ho hmc hw ord
 
-theorem CTriple.pick_regionLoadAdd {Tgt : Type} (ord : AtomicOrder) (h0 : 0 < intSize n)
-    (hk : 0 ≤ k) (hfit : k.toNat + intSize n ≤ bs.size) :
+theorem CTriple.pick_regionLoadAdd {Tgt : Type} (ord : AtomicOrder) (h0 : 0 < Enc.size (BitVec n))
+    (hk : 0 ≤ k) (hfit : k.toNat + Enc.size (BitVec n) ≤ bs.size) :
     CTriple (up (regionIn p A S K a bs))
       (ConcM.sync (.pick (loadCount n ord al (p.add k))) : ConcM Tgt Nat)
       (fun c : Nat => ⟪c = 0⟫ ⋆ up (regionIn p A S K a bs)) :=
@@ -228,22 +230,22 @@ theorem CTriple.pick_regionLoadAdd {Tgt : Type} (ord : AtomicOrder) (h0 : 0 < in
 /-! ### At the region's start -/
 
 theorem FTTriple.regionAtomicStore0 [LawfulEnc (BitVec n)] (w : BitVec n) (ord : AtomicOrder)
-    (h0 : 0 < intSize n) (hfit : intSize n ≤ bs.size) (hal : al ∣ a) :
+    (h0 : 0 < Enc.size (BitVec n)) (hfit : Enc.size (BitVec n) ≤ bs.size) (hal : al ∣ a) :
     FTTriple (up (regionIn p A S K a bs)) (Zig.atomicStoreAt 0 ord al p w)
       (fun _ => up (regionIn p A S K a (writeBytes bs 0 (Enc.encode w)))) := by
   simpa only [Ptr.add_zero, Int.toNat_zero] using regionAtomicStoreAdd (p := p) (A := A) (S := S)
     (K := K) (k := 0) w ord h0 (Int.le_refl 0) (by simpa using hfit) hal (Nat.dvd_zero al)
 
-theorem FTTriple.regionAtomicLoad0 {v : BitVec n} (ord : AtomicOrder) (h0 : 0 < intSize n)
-    (hfit : intSize n ≤ bs.size) (hal : al ∣ a)
-    (hv : (Enc.decode (bs.extract 0 (intSize n)) : Result (BitVec n)) = pure v) :
+theorem FTTriple.regionAtomicLoad0 {v : BitVec n} (ord : AtomicOrder) (h0 : 0 < Enc.size (BitVec n))
+    (hfit : Enc.size (BitVec n) ≤ bs.size) (hal : al ∣ a)
+    (hv : (Enc.decode (bs.extract 0 (Enc.size (BitVec n))) : Result (BitVec n)) = pure v) :
     FTTriple (up (regionIn p A S K a bs)) (Zig.atomicLoadAt (n := n) 0 ord al p)
       (fun w => ⟪w = v⟫ ⋆ up (regionIn p A S K a bs)) := by
   simpa only [Ptr.add_zero] using regionAtomicLoadAdd (p := p) (A := A) (S := S) (K := K) (k := 0)
     ord h0 (Int.le_refl 0) (by simpa using hfit) hal (Nat.dvd_zero al) (by simpa using hv)
 
-theorem CTriple.pick_regionStore0 {Tgt : Type} (ord : AtomicOrder) (h0 : 0 < intSize n)
-    (hfit : intSize n ≤ bs.size) :
+theorem CTriple.pick_regionStore0 {Tgt : Type} (ord : AtomicOrder) (h0 : 0 < Enc.size (BitVec n))
+    (hfit : Enc.size (BitVec n) ≤ bs.size) :
     CTriple (up (regionIn p A S K a bs))
       (ConcM.sync (.pick (storeCount n ord al p)) : ConcM Tgt Nat)
       (fun c : Nat => ⟪c = 0⟫ ⋆ up (regionIn p A S K a bs)) := by
@@ -251,8 +253,8 @@ theorem CTriple.pick_regionStore0 {Tgt : Type} (ord : AtomicOrder) (h0 : 0 < int
     (k := 0) (Tgt := Tgt) ord h0 (Int.le_refl 0) (by simpa using hfit)
   rwa [Ptr.add_zero] at t
 
-theorem CTriple.pick_regionLoad0 {Tgt : Type} (ord : AtomicOrder) (h0 : 0 < intSize n)
-    (hfit : intSize n ≤ bs.size) :
+theorem CTriple.pick_regionLoad0 {Tgt : Type} (ord : AtomicOrder) (h0 : 0 < Enc.size (BitVec n))
+    (hfit : Enc.size (BitVec n) ≤ bs.size) :
     CTriple (up (regionIn p A S K a bs))
       (ConcM.sync (.pick (loadCount n ord al p)) : ConcM Tgt Nat)
       (fun c : Nat => ⟪c = 0⟫ ⋆ up (regionIn p A S K a bs)) := by
@@ -263,28 +265,28 @@ theorem CTriple.pick_regionLoad0 {Tgt : Type} (ord : AtomicOrder) (h0 : 0 < intS
 /-! ### Sequentially -/
 
 theorem FTriple.regionAtomicStoreAdd [LawfulEnc (BitVec n)] (w : BitVec n) (ord : AtomicOrder)
-    (h0 : 0 < intSize n) (hk : 0 ≤ k) (hfit : k.toNat + intSize n ≤ bs.size) (hal : al ∣ a)
+    (h0 : 0 < Enc.size (BitVec n)) (hk : 0 ≤ k) (hfit : k.toNat + Enc.size (BitVec n) ≤ bs.size) (hal : al ∣ a)
     (halo : al ∣ k.toNat) :
     FTriple (up (regionIn p A S K a bs)) (Zig.atomicStoreAt 0 ord al (p.add k) w)
       (fun _ => up (regionIn p A S K a (writeBytes bs k.toNat (Enc.encode w)))) :=
   (FTTriple.regionAtomicStoreAdd w ord h0 hk hfit hal halo).toFTriple
 
-theorem FTriple.regionAtomicLoadAdd {v : BitVec n} (ord : AtomicOrder) (h0 : 0 < intSize n)
-    (hk : 0 ≤ k) (hfit : k.toNat + intSize n ≤ bs.size) (hal : al ∣ a) (halo : al ∣ k.toNat)
-    (hv : (Enc.decode (bs.extract k.toNat (k.toNat + intSize n)) : Result (BitVec n)) = pure v) :
+theorem FTriple.regionAtomicLoadAdd {v : BitVec n} (ord : AtomicOrder) (h0 : 0 < Enc.size (BitVec n))
+    (hk : 0 ≤ k) (hfit : k.toNat + Enc.size (BitVec n) ≤ bs.size) (hal : al ∣ a) (halo : al ∣ k.toNat)
+    (hv : (Enc.decode (bs.extract k.toNat (k.toNat + Enc.size (BitVec n))) : Result (BitVec n)) = pure v) :
     FTriple (up (regionIn p A S K a bs)) (Zig.atomicLoadAt (n := n) 0 ord al (p.add k))
       (fun w => ⟪w = v⟫ ⋆ up (regionIn p A S K a bs)) :=
   (FTTriple.regionAtomicLoadAdd ord h0 hk hfit hal halo hv).toFTriple
 
 theorem FTriple.regionAtomicStore0 [LawfulEnc (BitVec n)] (w : BitVec n) (ord : AtomicOrder)
-    (h0 : 0 < intSize n) (hfit : intSize n ≤ bs.size) (hal : al ∣ a) :
+    (h0 : 0 < Enc.size (BitVec n)) (hfit : Enc.size (BitVec n) ≤ bs.size) (hal : al ∣ a) :
     FTriple (up (regionIn p A S K a bs)) (Zig.atomicStoreAt 0 ord al p w)
       (fun _ => up (regionIn p A S K a (writeBytes bs 0 (Enc.encode w)))) :=
   (FTTriple.regionAtomicStore0 w ord h0 hfit hal).toFTriple
 
-theorem FTriple.regionAtomicLoad0 {v : BitVec n} (ord : AtomicOrder) (h0 : 0 < intSize n)
-    (hfit : intSize n ≤ bs.size) (hal : al ∣ a)
-    (hv : (Enc.decode (bs.extract 0 (intSize n)) : Result (BitVec n)) = pure v) :
+theorem FTriple.regionAtomicLoad0 {v : BitVec n} (ord : AtomicOrder) (h0 : 0 < Enc.size (BitVec n))
+    (hfit : Enc.size (BitVec n) ≤ bs.size) (hal : al ∣ a)
+    (hv : (Enc.decode (bs.extract 0 (Enc.size (BitVec n))) : Result (BitVec n)) = pure v) :
     FTriple (up (regionIn p A S K a bs)) (Zig.atomicLoadAt (n := n) 0 ord al p)
       (fun w => ⟪w = v⟫ ⋆ up (regionIn p A S K a bs)) :=
   (FTTriple.regionAtomicLoad0 ord h0 hfit hal hv).toFTriple

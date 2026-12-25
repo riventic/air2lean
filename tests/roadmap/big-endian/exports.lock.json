@@ -1936,7 +1936,7 @@
   "sources_sha256": {
     "agg_bytes.zig": "96f28665bfa894dbfa3e33fcfb013bd3639941bfb3ccebd68ba72f80c3125947",
     "big_endian.zig": "9a9d5a75b094e45c23d406c0eced901bde2402de7126f53e516337ac5e06c542",
-    "concurrency.zig": "4d9f3068033b32ea9312fc3158cf042a03e289f24ac2e5e696ba75ebf41f0300",
+    "concurrency.zig": "d2bf596181fae01f6eaf2a455ad0a188d1f8895d4f480abbafe88a6f7a3678e2",
     "concurrency_native.zig": "105a79ebbeb26aba656b61346ee9b7b7fd8eed089f911cae65c2b02ef929e4bf",
     "f80.zig": "743fb7c77a02d92b4eae1caf3f61ffeaa412ea51ea565500904e49ca3793eb9d",
     "f80_native.zig": "4a0319b6ad6c5b000192f6b954b7e798b840f6f28524d90261e7fea628329119",
