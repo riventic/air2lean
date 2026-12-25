@@ -47,8 +47,10 @@ theorem one_item {T : Type} [Enc T] (v : T) (ha : 4096 % Enc.align T = 0)
   simpa [← hs] using hd
 
 nonvacuity_witness reverse_total := ⟨⟨Witness.p0, 1⟩, [0], rfl,
-  one_item _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (Witness.mem1_fseq _ _ (by decide +kernel))⟩
+  one_item _ (by decide +kernel) (by decide +kernel) (by with_unfolding_all rfl)
+    (Witness.mem1_fseq _ _ (by decide +kernel))⟩
 nonvacuity_witness flip_total := ⟨⟨Witness.p0, 1⟩, [⟨0, false⟩], 0, 0, rfl, by decide, by decide,
-  one_item _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (Witness.mem1_fseq _ _ (by decide +kernel))⟩
+  one_item _ (by decide +kernel) (by decide +kernel) (by with_unfolding_all rfl)
+    (Witness.mem1_fseq _ _ (by decide +kernel))⟩
 
 end Swap.Proof

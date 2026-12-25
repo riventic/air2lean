@@ -1340,7 +1340,7 @@ invariant, step and loop proof and the per-translation loop lemmas are deleted, 
 unchanged. `tests/roadmap/loop-tactics/swap` (`swap.zig`) has a second client, a range of a slice of
 structs, and seeded mutants. Outside, each with its reason in the record: an exit inside the
 swaps (`until`), steps other than 1 (`sparse`), another local that changes (`counting`), and one counter whose mirror
-index is computed (`s[len - 1 - i]`, `mirror`).
+index is computed (`mirror`, `s[len - 1 - i]` below `len / 2`: refused at its division).
 
 ### Implemented: folds by any term
 
