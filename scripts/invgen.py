@@ -46,7 +46,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
 # item-move family's closed form with its updates, and the family of allocators over nodes.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
-           'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked']
+           'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked', 'ZigLean.Sep.Inv.Swept']
 BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
@@ -61,6 +61,8 @@ FIRST = [
      'Offer.Gen', 'Offer'),
     ('tests/roadmap/loop-tactics/keep/Keep/Inv.lean', 'tests/roadmap/loop-tactics/keep',
      'Keep.Gen', 'Keep'),
+    ('tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean', 'tests/roadmap/loop-tactics/sweep',
+     'Sweep.Gen', 'Sweep'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -74,6 +76,10 @@ FIRST = [
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
     ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
+    *((f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean', 'tests/roadmap/alloc-arena',
+       f'AllocArena.{code}', f'AllocArena.{code}')
+      for spec, code in [('ArenaSpec', 'ArenaLinux'), ('ArenaSpecMacos', 'ArenaMacos'),
+                         ('ArenaSpecFixed', 'ArenaFixedLinux')]),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
 ]
@@ -87,11 +93,16 @@ FIRST_CONTRACTS = {
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),
+    'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
+        'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec']),
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.ArenaSpecFixed.listed',
                                       'AllocArena.ArenaSpecFixed.Fits']),
+    **{f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean': (
+        f'{spec}.Retain', [f'AllocArena.{spec}.loop19_ct'])
+       for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
 }
 
 # Retranslations (docs/invariant-synthesis.md, "Retranslation"), by the fixture root of the first
@@ -109,6 +120,7 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/search': ('tests/roadmap/loop-tactics/search/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/offer': ('tests/roadmap/loop-tactics/offer/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/keep': ('tests/roadmap/loop-tactics/keep/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants', ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout']),
 }
 

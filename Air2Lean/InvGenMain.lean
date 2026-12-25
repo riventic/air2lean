@@ -1,5 +1,6 @@
 import Air2Lean.InvGenState
 import Air2Lean.InvGenKeep
+import Air2Lean.InvGenSwept
 import Air2Lean.Revision
 
 /-!
@@ -21,8 +22,9 @@ invariants, with `ZigLean.Sep.Core.Cost`, whose counted loop rule states the ste
 mode (all on the lookup path of `LEAN_PATH`: run it under `lake env` after
 `lake build ZigLean.Sep.Fsym.AutoAll ZigLean.Sep.Core.Cost`). `--spec MODULE FILE` imports a hand-written specification
 module too (its source `FILE` is recorded as an input), and `--contract NAME` names a theorem of
-it, the contract of a function that a loop calls, or a definition: a list node's assertion or a condition
-on a loop's parameters (`Air2Lean/InvGenKeep.lean`). With contracts, the output holds the loops that
+it, the contract of a function that a loop calls or of an inner loop that it runs
+(`Air2Lean/InvGenSwept.lean`), or a definition: a list node's assertion or a condition on a loop's
+parameters (`Air2Lean/InvGenKeep.lean`). With contracts, the output holds the loops that
 use one of them (the others are in the module's file generated without contracts). It reads the module's loops and
 allocator states (`Air2Lean.InvGen.statesOf`), and writes the generated
 invariants and measures (`Air2Lean.InvGen.generate`) to `-o FILE` (default: stdout). The first line records the generator's revision (`translator_revision%`: this
@@ -91,7 +93,8 @@ unsafe def main (argv : List String) : IO UInt32 := do
     let imports : Array Import :=
       #[{ module := module.toName }, { module := `ZigLean.Sep.Fsym.AutoAll },
         { module := `ZigLean.Sep.Core.Cost }, { module := `ZigLean.Sep.Inv.ArrMove },
-          { module := `ZigLean.Sep.Inv.NodeBump }, { module := `ZigLean.Sep.Inv.Walked }] ++
+          { module := `ZigLean.Sep.Inv.NodeBump }, { module := `ZigLean.Sep.Inv.Walked },
+          { module := `ZigLean.Sep.Inv.Swept }] ++
         specNames.map fun (m : Name) => ({ module := m } : Import)
     let env ← importModules imports {} (loadExts := true)
     -- The default heartbeat limit: a run is bounded and deterministic, never timed.
@@ -102,7 +105,7 @@ unsafe def main (argv : List String) : IO UInt32 := do
             Air2Lean.InvGen.statesOf module.toName ns.toName pointees else pure #[]
         Air2Lean.InvGen.generate module.toName ns.toName generatorRecord (Json.arr inputs)
           specNames (contracts.map fun (c : String) => c.toName) fingerprints pointees states
-          #[Air2Lean.InvGen.keepFamily, Air2Lean.InvGen.offerFamily]).run'.toIO
+          #[Air2Lean.InvGen.sweptFamily, Air2Lean.InvGen.keepFamily, Air2Lean.InvGen.offerFamily]).run'.toIO
         { fileName := "<air2lean-invgen>", fileMap := default } { env }
     for (item, why) in skipped do
       IO.eprintln s!"air2lean-invgen: {item}: no invariant: {why}"

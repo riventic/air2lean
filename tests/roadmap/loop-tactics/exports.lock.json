@@ -181,7 +181,21 @@
     "search/variants/0.16.0/air/search.find32.json": "577c868928021bd152f6d79946b9e8ae984b6d23f44256bd33b73813085361f5",
     "search/variants/0.16.0/air/search.len16.json": "a93b59760c72e3a6ff604df0683a624f3f6f6b48352457717ba5969ff1ed39a7",
     "search/variants/0.16.0/air/search.len32.json": "da6e3e1cc3e388cd1ab507e0cf661a187126a3c6ebb790f4e6efe1cd5b630b19",
-    "search/variants/0.16.0/air/search.len8.json": "a5cdedfa39ca7eb5720a7ba1448c959469db02c9ee57fc744a0d9806d2c22de7"
+    "search/variants/0.16.0/air/search.len8.json": "a5cdedfa39ca7eb5720a7ba1448c959469db02c9ee57fc744a0d9806d2c22de7",
+    "sweep/air/sweep.add.json": "333a96d90b54f75c7f7ced99d11f2b3882f82062ecbe3f0f4945dc439a45c133",
+    "sweep/air/sweep.addAll.json": "cacae2d222f2be9898232ac3a6578a2857f23a00e0439a2a95199ab9bef5521b",
+    "sweep/air/sweep.addInto.json": "63bc5ff97fc60fe9f486a404486ab6a8aaf9b7d2d2805e1d77800df388e226c5",
+    "sweep/air/sweep.addUntil.json": "ce89495439af994dca7e125b0b747d04307597244a5777c0cb434f68731436f5",
+    "sweep/air/sweep.averageAll.json": "07f0fe3f61028ba7d297275330a74689089401f87ed1899c5a68b0c9480423b8",
+    "sweep/air/sweep.clearAll.json": "8d84c941dd2a347b55d281814167cf3187d3763045c740b535411b9fdca952a2",
+    "sweep/air/sweep.halve.json": "3662fdfe3fd775793ead87efff4540977049c7522564daef213551b5149f78dc",
+    "sweep/variants/0.16.0/air/sweep.add.json": "537212122b2aec87cb063e44bd8a46d4d7d5c4bafff01b4d2b4ccaaacdbf84ef",
+    "sweep/variants/0.16.0/air/sweep.addAll.json": "e6dedbf275a4ca9e9b15eb48f8f39b53c6c72b9fcf601b81b4de0819166710c6",
+    "sweep/variants/0.16.0/air/sweep.addInto.json": "5e5aa61ea0d13becf1162844178c92add753ee5848622ccda74bc25c240aeb52",
+    "sweep/variants/0.16.0/air/sweep.addUntil.json": "82dcf2d2e8e3073879c9819b99e1beeb25e11f5c21d96418a1afbf24b6667fd5",
+    "sweep/variants/0.16.0/air/sweep.averageAll.json": "b55349a8c74ac91e0b27000d809de5bdd1103d7f2b16928cb32cb89cf9bee787",
+    "sweep/variants/0.16.0/air/sweep.clearAll.json": "9272532b4e32c77605d5e2fbe43afe6c185bd73721e430fb023dbdf93915e88c",
+    "sweep/variants/0.16.0/air/sweep.halve.json": "8d8804d002a79314be70f81e474b9ba3fd78bc9c24e77defe004432c84c72258"
   },
   "compilers": {
     "0.14.1": "4a02443ede19c625388b9eb6dd6caa84ac6939b226e70ff438b1f6afb5a44442",
@@ -189,7 +203,7 @@
     "0.16.0": "285fb121e5203bc2c8de26efa5f4bb960781df0c0b726af7d6593c0e071d7241",
     "0.17.1": "d90d94701884f45a1ac685a0250c48b02483e5a23a8bf9c69acfef9edd37244c"
   },
-  "manifest_sha256": "47a4ba6761f6bb068cde99c9beb972881977e5823861a5a9073d0e66cc77bb36",
+  "manifest_sha256": "dad55a1d7bd02a9f54ce271c42230deecf8dfb704a9d4df7235cbd2fe70a0d3d",
   "schema": 1,
   "sources_sha256": {
     "counted/counted.zig": "9413bb4e8214daedf1ddca7698ee385a3b268fc03509c299e5baae3cd92fbfea",
@@ -198,6 +212,7 @@
     "lists/permuted/lists.zig": "447c72d305c7ace1fc5a8166a4383c2d68e787da1a32e176d73aa1c57456fe31",
     "nested/nested.zig": "fb72e5d37ab5042dec5fd283aa6ec3305dd5418aa53deddc7aa93db789faaf41",
     "offer/offer.zig": "8faefaf8bedba3432e28097407517faf88af083edd0f1f8ff5bfed668c92ab53",
-    "search/search.zig": "abfeb8abcdcc8117cc89acf3a5a05e4ac2dd511e52a3b90122db1fc1258a8532"
+    "search/search.zig": "abfeb8abcdcc8117cc89acf3a5a05e4ac2dd511e52a3b90122db1fc1258a8532",
+    "sweep/sweep.zig": "0351f22b73cd5882d6492c91e39d95dd2e1fa9425e8e1fd5885b9b30186ea68b"
   }
 }

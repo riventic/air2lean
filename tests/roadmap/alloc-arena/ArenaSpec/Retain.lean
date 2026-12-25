@@ -3,9 +3,10 @@ import AllocArena.Code
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `ArenaSpec`: the child's tables and `reset`'s `loop78`
+# `ArenaSpec`: the child's tables, `deinit`'s `loop19` and `reset`'s `loop78`
 
-The module's allocators (`tables`), the child read back from the arena struct (`child_decode`),
+The module's allocators (`tables`), `deinit`'s inner loop (`loop19_ct`, the contract from which
+`ArenaSpec/HeadsInv.lean` is generated), the child read back from the arena struct (`child_decode`),
 `loop78` of `reset`'s retaining modes and `loop66`'s invariant and exit (`Inv66`, `Exit66`): what
 the two heavy walks of `loop66`'s body need (`ArenaSpec/Loop66C0.lean`, `ArenaSpec/Loop66C1.lean`,
 which build in parallel). `ArenaSpec.lean` imports them; its module doc describes the proofs. The
@@ -36,6 +37,42 @@ def tables : AllocTables Tgt where
   free := [(⟨some 6, 0⟩, fun a => heap_PageAllocator_free a.1 a.2.1 (al a.2.2.1) a.2.2.2),
     (⟨some 11, 0⟩, fun a => heap_ArenaAllocator_free a.1 a.2.1 (al a.2.2.1) a.2.2.2),
     (⟨some 15, 0⟩, fun a => ConcM.liftMem (heap_FixedBufferAllocator_free a.1 a.2.1 (al a.2.2.1) a.2.2.2))]
+-- END case instances
+
+-- BEGIN case instances source deinit
+section Deinit
+
+variable (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
+
+/-- The inner loop's invariant: the list from `it`. -/
+def Inv19 (l : BitVec 64) (s : heap_ArenaAllocator_deinitLocals) : FAssn :=
+  FAssn.ex fun ns : List ChildNode => ⟪s.local1 = l⟫ ⋆
+    (node.Chain CI ns s.it ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ plain))
+
+/-- The inner loop's exit. -/
+def Exit19 (l : BitVec 64) (r : heap_ArenaAllocator_deinitExit × heap_ArenaAllocator_deinitLocals) :
+    FAssn :=
+  ⟪r = (.br18, ⟨l, none⟩)⟫ ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ plain)
+
+include h in
+/-- One node given back to the child (`free` through the vtable; the refund joins the
+reservoir). -/
+theorem loop19_step (st : heap_ArenaAllocator_State) (l : BitVec 64) (s : heap_ArenaAllocator_deinitLocals) :
+    CTriple (Tgt := Tgt) (Inv19 CI l s) ((heap_ArenaAllocator_deinit.loop19 ⟨⟨CI.cctx, CI.vtp⟩, st⟩).run s)
+      (fun r => if heap_ArenaAllocator_deinit.again19 r.1 then Inv19 CI l r.2 else Exit19 CI l r) := by
+  rcases s with ⟨l', it⟩
+  unfold heap_ArenaAllocator_deinit.loop19
+  fsym [CAllocSpec.free' h, ChildAlloc.cown_refund]
+
+include h in
+theorem loop19_ct (st : heap_ArenaAllocator_State) (l : BitVec 64) (s : heap_ArenaAllocator_deinitLocals) :
+    CTriple (Tgt := Tgt) (Inv19 CI l s)
+      ((Zig.loop (heap_ArenaAllocator_deinit.loop19 ⟨⟨CI.cctx, CI.vtp⟩, st⟩)
+        heap_ArenaAllocator_deinit.again19).run s)
+      (Exit19 CI l) :=
+  CTriple.loop (Inv19 CI l) _ (loop19_step CI h st l) s
+
+end Deinit
 -- END case instances
 
 -- BEGIN case instances source retain

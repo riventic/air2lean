@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Negative controls of the generated loop invariants (P09, docs/invariant-synthesis.md).
 
-    python3 -B tests/roadmap/loop-tactics/invgen_mutants.py FIXTURE NAMESPACE WORK
+    python3 -B tests/roadmap/loop-tactics/invgen_mutants.py FIXTURE NAMESPACE WORK [SPEC...]
 
 The generator is untrusted: only the kernel check of the proof accepts its output. Each seeded
 mutant in FIXTURE/mutants.json (`old` replaced by `new` in the committed NAMESPACE/Inv.lean, where
 `old` occurs exactly once; with `def`, exactly once in that definition, and the mutant changes
-only it: a loop's plain-mode and credit-mode invariants repeat their facts) must still elaborate, and FIXTURE/Proof.lean must then fail with an
-error inside one of the theorems listed in `in` (from its `theorem` line to the next declaration),
-so that an import error or a failure elsewhere does not count. WORK/olean holds the compiled
-NAMESPACE/Gen.olean and LEAN_PATH reaches the library. AIR2LEAN_MUTANT_JOBS mutants run at a
-time (default 1: each one elaborates the whole proof).
+only it: a loop's plain-mode and credit-mode invariants repeat their facts) must still elaborate,
+and FIXTURE/Proof.lean must then fail with an error inside one of the theorems listed in `in` (from
+its `theorem` line to the next declaration), so that an import error or a failure elsewhere does not
+count. With `inv`, the mutant changes that
+generated file instead: NAMESPACE/Gen.lean, a wrong program, over which the specifications SPEC and
+the committed Inv.lean are compiled again. WORK/olean holds the compiled NAMESPACE/Gen.olean and
+LEAN_PATH reaches the library. AIR2LEAN_MUTANT_JOBS mutants run at a time (default 1: each one
+elaborates the whole proof).
 """
 import json
 import os
@@ -82,20 +85,28 @@ def survived(returncode, output, file, mutant, theorems):
     return None
 
 
-def run(fixture, ns, work, mutant, theorems):
+def run(fixture, ns, work, mutant, theorems, specs):
     """Why `mutant` was not rejected inside its theorems, or None."""
     name = mutant['name']
     mdir = work / f'mutant-{name}'
     (mdir / 'olean' / ns).mkdir(parents=True)
     (mdir / 'src' / ns).mkdir(parents=True)
-    shutil.copy(work / 'olean' / ns / 'Gen.olean', mdir / 'olean' / ns)
-    text, why = mutated((fixture / ns / 'Inv.lean').read_text(), mutant)
+    target = mutant.get('inv', f'{ns}/Inv.lean')
+    text, why = mutated((fixture / target).read_text(), mutant)
     if why:
         return why
-    (mdir / 'src' / ns / 'Inv.lean').write_text(text)
+    (mdir / 'src' / target).write_text(text)
     env = dict(os.environ, LEAN_PATH=f"{mdir / 'olean'}:{os.environ.get('LEAN_PATH', '')}")
-    subprocess.run(['lake', 'env', 'lean', '-R', str(mdir / 'src'), '-o', str(mdir / 'olean' / ns / 'Inv.olean'),
-                    str(mdir / 'src' / ns / 'Inv.lean')], env=env, check=True)
+    # The mutated file and what lies between it and the proof, in the order of their imports.
+    if target == f'{ns}/Gen.lean':
+        files = [target, *(f'{spec}.lean' for spec in specs), f'{ns}/Inv.lean']
+    else:
+        files = [target]
+        shutil.copy(work / 'olean' / ns / 'Gen.olean', mdir / 'olean' / ns)
+    for file in files:
+        root = mdir / 'src' if file == target else fixture
+        subprocess.run(['lake', 'env', 'lean', '-R', str(root), '-o', str((mdir / 'olean' / file).with_suffix('.olean')),
+                        str(root / file)], env=env, check=True)
     proof = subprocess.run(['lake', 'env', 'lean', '-R', str(fixture), str(fixture / 'Proof.lean')],
                            env=env, capture_output=True, text=True)
     return survived(proof.returncode, proof.stdout + proof.stderr, 'Proof.lean', mutant, theorems)
@@ -114,13 +125,13 @@ def main():
     if missing:
         sys.exit(f"Proof.lean has no theorem {', '.join(missing)}")
     with ThreadPoolExecutor(max_workers=int(os.environ.get('AIR2LEAN_MUTANT_JOBS', '1'))) as pool:
-        results = list(pool.map(lambda m: run(fixture, ns, work, m, theorems), mutants))
+        results = list(pool.map(lambda m: run(fixture, ns, work, m, theorems, sys.argv[4:]), mutants))
     failed = []
     for m, why in zip(mutants, results):
         if why:
             failed.append(f"mutant {m['name']}: {why}")
         else:
-            print(f"mutant {m['name']} of the generated invariant rejected")
+            print(f"mutant {m['name']} of {m.get('inv', 'the generated invariant')} rejected")
     rejected = [m['name'] for m, why in zip(mutants, results) if not why]
     # Q02: each rejected mutant is a kill by the fixture's CI check (assurance/mutation-map.json, P09).
     rel = fixture.resolve().relative_to(ROOT).as_posix()
