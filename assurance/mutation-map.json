@@ -3020,6 +3020,16 @@
           "category": "invariant-transfer"
         },
         {
+          "name": "group-not-reset",
+          "path": "tests/roadmap/event-reuse/group_mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "group-reset-before-finish",
+          "path": "tests/roadmap/event-reuse/group_mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
           "name": "event-not-reset",
           "path": "tests/roadmap/event-reuse/mutations.py",
           "category": "invariant-transfer"

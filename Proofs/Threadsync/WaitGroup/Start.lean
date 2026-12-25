@@ -46,11 +46,13 @@ theorem sep_tally {P0 PW PN E pl : FAssn} {r : Res}
   have e : (((P0 ⋆ (PW ⋆ PN)) ⋆ E) ⋆ pl) = ((pl ⋆ (PN ⋆ PW)) ⋆ (P0 ⋆ E)) := by ac_rfl
   rw [e] at h; exact h
 
-/-- **Before `startMany`**: `main` owns the `Tally` after its store (the bytes `bs`: the group's
-state, the event, the mutex and the counter 0) with its extent, and the plain mode. The protocol's
-invariant holds with `main`'s part the plain mode (`Res.Plain`: its event wait may use stack
-blocks, `EventImpl.wait_wp`). -/
-theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
+/-- **What the start gives a protocol on the `Tally`**, for every type `Y` of ghost values beside the
+lock's and every resource `Rc` of the mutex: `main` owns the `Tally` after its store (the bytes
+`bs`: the group's state, the event, the mutex and the counter 0) with its extent, and the plain mode.
+The lock's invariant holds with `main`'s part the plain mode, the rest has the group's 16 bytes, each
+word has the one write 0, and every access to the `Tally` happened before `main`. -/
+theorem start_tally {Y : Type} {Rc : (ThreadId → Y) → FAssn} (Lo : Layout) {m : Mem} {r rG : Res}
+    {A : Nat} {bs : Array Byte}
     (hEv : Backdrop StructSite.env rG) (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
     (hF : ((up (bytesAt sPtr A 24 .stack bs) ⋆ bext StructSite.b 24 .stack) ⋆ plain) r)
     (hs : bs.size = 24)
@@ -60,7 +62,18 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
     (hN : bs.extract 20 24 = Enc.encode (0 : BitVec 32))
     (hA : A % 8 = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
-    ∃ rM, rM.Plain ∧ (proto Lo taskOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
+    ∃ rM rX, rM.Plain ∧ st.Rest rX m ∧ st.BlkOk m ∧
+      (∀ G : ThreadId → FLG × Y, (G 0).1 = ⟨.out, rM, rnil⟩ →
+        (∀ u, u ≠ 0 → (G u).1 = ⟨.gone, rnil, rnil⟩) →
+        (∀ r, up (pts (sPtr.add 20) 4 (0 : BitVec 32)) r → Rc (fun u => (G u).2) r) →
+        (FLock.prod StructSite.b 16 Rc Lo.c Lo.c_ok).Inv G rX m) ∧
+      (WG.Ok m ∧ (WG.hist m).size = 1 ∧ (WG.hist m)[0]!.Val (0 : BitVec 64) ∧
+        ∀ c, VClock.le (WG.hist m)[0]!.clock c = true) ∧
+      (EV.Ok m ∧ (EV.hist m).size = 1 ∧ (EV.hist m)[0]!.Val (0 : BitVec 32) ∧
+        ∀ c, VClock.le (EV.hist m)[0]!.clock c = true) ∧ EV.Fresh m ∧
+      ∀ e ∈ m.footprint, e.block = StructSite.b →
+        (∃ x, e.off ≤ x ∧ x < e.off + e.len ∧ x < 24) →
+        VClock.le e.clock (m.clocks[0]!) = true := by
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
   -- the block: every byte of the `Tally` is `main`'s
@@ -87,7 +100,6 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
   obtain ⟨_, _, hd, rfl, ⟨rM, _, hdM, rfl, hpM, ⟨rN, rW, hdNW, rfl, hN₁, hW₁⟩⟩,
       ⟨rB, rE, hdB, rfl, hB₁, hE₁⟩⟩ :=
     sep_tally (sep_mono_left (fun _ h => sep_mono_left (fun _ h => tally_split hs h) h) hF)
-  refine ⟨rM, Res.plain_of hpM, ?_⟩
   have hFresh : EV.Fresh m := by
     intro i l hl
     have hloc := hl.2
@@ -98,20 +110,20 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
     allLe_of_one h1 (by
       obtain ⟨heb, x, h1x, h2x, h3x, h4x⟩ := hh
       exact hown0 e he (by rw [heb, hb]) ⟨x, h1x, h2x, by omega⟩)
-  obtain ⟨hwgOk, hwgz, hwgv, -⟩ := StructLo.word_init (W := WG) rfl
+  have hwg := StructLo.word_init (W := WG) rfl
     (by show (blk.addr + 0) % 8 = 0; rw [hAd]; omega) (by show 0 + 8 ≤ _; rw [hS]; decide)
     hblk hl hK hat (by
       show (intOfBytes 64 (blk.bytes.extract 0 (0 + 8))).run = _
       rw [hext 0 8 (by decide), hG]; exact intOfBytes_rmw 0)
     (hfpW WG rfl (by show 0 + 8 ≤ 24; decide))
-  obtain ⟨hevOk, hevz, hevv, -⟩ := StructLo.word_init (W := EV) rfl
+  have hev := StructLo.word_init (W := EV) rfl
     (by show (blk.addr + 8) % 4 = 0; rw [hAd]; omega) (by show 8 + 4 ≤ _; rw [hS]; decide)
     hblk hl hK hat (by
       show (intOfBytes 32 (blk.bytes.extract 8 (8 + 4))).run = _
       rw [hext 8 12 (by decide), hE]; exact intOfBytes_rmw 0)
     (hfpW EV rfl (by show 8 + 4 ≤ 24; decide))
   -- the mutex holds 0
-  have h0 : (L Lo).U32 m 0 := by
+  have h0 : (FLock.prod StructSite.b 16 Rc Lo.c Lo.c_ok).U32 m 0 := by
     show (intOfBytes 32 (curBytes m StructSite.b 16 4)).run = _
     unfold curBytes; rw [hblk]
     simp only [Option.map_some, Option.getD_some]
@@ -123,6 +135,52 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
     rw [e, Array.size_extract, hs]; simp [BoxW]
   obtain ⟨rX, hrX, ho'⟩ := StructLo.Rest.start (S := st) ht ho hd hdB hBin hB₁.2.1 hB₁.2.2
     (.of_bext rfl hA hE₁) hEv
+  refine ⟨rM, rX, Res.plain_of hpM, hrX, ⟨blk, hblk, hl, hS, hK⟩, fun G hG0 hGu hRc => ?_, hwg, hev,
+    hFresh, hown0⟩
+  refine FLock.Inv.make (t := 0) (rL := rN) (rW := rW) ho' rfl ht (fun u hu => ?_)
+    (by rw [upd_self]; show _ = rsum (G 0).1.part _; rw [hG0])
+    (by show FHeap.Disjoint (G 0).1.part.heap _; rw [hG0]; exact hdM) hdNW
+    (fun l => ?_) hW₁.2.1 hW₁.2.2 (fun u => ?_) (fun u => ?_) (hRc rN ?_)
+    ⟨blk, hblk, hl, by rw [hS]; exact of_decide_eq_true rfl,
+      by show (blk.addr + 16) % 4 = 0; rw [hAd]; omega,
+      by rw [hK]; decide, by rw [hK]; simp [BlockKind.mappedLo]⟩
+    h0 (by rw [hat]; simp) (LockWord.waiters_empty hq)
+    ((allLe_of_one h1 (VClock.le_refl _)).on _)
+  · rw [upd_ne _ _ hu]
+    unfold FLock.own; split <;> simp [FLock.prod, hGu u hu, rnil_rsum]
+  · rw [up_bytesAt_some hW₁ rfl l]
+    have e : (sPtr.add ((16 : Nat) : Int)).off.toNat = 16 := by simp [sPtr, Ptr.add]
+    rw [e, Array.size_extract, hs]
+    show _ ↔ l.1 = StructSite.b ∧ 16 ≤ l.2 ∧ l.2 < 16 + 4
+    simp
+  · by_cases hu : u = 0
+    · subst hu; exact .inl ⟨.inl (congrArg FLG.ph hG0), ht, rfl⟩
+    · exact .inr (congrArg FLG.ph (hGu u hu))
+  · by_cases hu : u = 0
+    · subst hu; exact congrArg FLG.held hG0
+    · exact congrArg FLG.held (hGu u hu)
+  · -- the counter: 0
+    rw [hN] at hN₁
+    exact ⟨⟨A, 24, .stack, Enc.encode (0 : BitVec 32), by simp [sPtr, Ptr.add]; omega,
+      LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hN₁.1, by decide⟩, hN₁.2.1, hN₁.2.2⟩
+
+/-- **Before `startMany`** (`start_tally`): the protocol's invariant holds with `main`'s part the plain
+mode (`Res.Plain`: its event wait may use stack blocks, `EventImpl.wait_wp`). -/
+theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
+    (hEv : Backdrop StructSite.env rG) (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
+    (hF : ((up (bytesAt sPtr A 24 .stack bs) ⋆ bext StructSite.b 24 .stack) ⋆ plain) r)
+    (hs : bs.size = 24)
+    (hG : bs.extract 0 8 = Enc.encode (0 : BitVec 64))
+    (hE : bs.extract 8 12 = Enc.encode (0 : BitVec 32))
+    (hM : bs.extract 16 20 = Enc.encode (0 : BitVec 32))
+    (hN : bs.extract 20 24 = Enc.encode (0 : BitVec 32))
+    (hA : A % 8 = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
+    (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
+    ∃ rM, rM.Plain ∧ (proto Lo taskOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
+  have h1 : m.threads.size = 1 := by rw [hth]; rfl
+  obtain ⟨rM, rX, hpM, hrX, hbk, hL, ⟨hwgOk, hwgz, hwgv, -⟩, ⟨hevOk, hevz, hevv, -⟩, hFresh, hown0⟩ :=
+    start_tally (Rc := R) Lo hEv ho hF hs hG hE hM hN hA hth hat hq
+  refine ⟨rM, hpM, ?_⟩
   -- the ghost values
   have hGu : ∀ u, u ≠ 0 → upd G0 0 (gO rM { ph := .pre }) u = G0 u := fun u h => upd_ne _ _ h
   have hX0 : (upd G0 0 (gO rM { ph := .pre }) 0).2 = { ph := .pre } := by rw [upd_self]; rfl
@@ -151,38 +209,16 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
     unfold IsSetW at hs2
     have := hevv.symm.trans hs2
     exact absurd (Except.ok.inj (Option.some.inj this)) (by decide)
-  refine ⟨rX, FLock.Inv.make (t := 0) (rL := rN) (rW := rW) ho'
-    rfl ht (fun u hu => ?_) (by rw [upd_self, upd_self]; rfl) (by rw [upd_self]; exact hdM) hdNW
-    (fun l => ?_) hW₁.2.1 hW₁.2.2 (fun u => ?_) (fun u => ?_) ?_
-    ⟨blk, hblk, hl, by rw [hS]; exact of_decide_eq_true rfl, by show (blk.addr + 16) % 4 = 0; rw [hAd]; omega,
-      by rw [hK]; decide, by rw [hK]; simp [BlockKind.mappedLo]⟩
-    h0 (by rw [hat]; simp) (LockWord.waiters_empty hq)
-    ((allLe_of_one h1 (VClock.le_refl _)).on _), ?_⟩
-  · rw [upd_ne _ _ hu]
-    unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
-  · rw [up_bytesAt_some hW₁ rfl l]
-    have e : (sPtr.add ((16 : Nat) : Int)).off.toNat = 16 := by simp [sPtr, Ptr.add]
-    rw [e, Array.size_extract, hs]
-    show _ ↔ l.1 = StructSite.b ∧ 16 ≤ l.2 ∧ l.2 < 16 + 4
-    simp
-  · by_cases hu : u = 0
-    · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, rfl⟩
-    · rw [hGu u hu]; exact .inr rfl
-  · by_cases hu : u = 0
-    · subst hu; rw [upd_self]; rfl
-    · rw [hGu u hu]; rfl
-  · -- the counter: 0
-    show R (fun u => (upd G0 0 (gO rM { ph := .pre }) u).2) rN
+  refine ⟨rX, hL _ (by rw [upd_self]; rfl) (fun u hu => by rw [hGu u hu]; rfl) fun r hr => ?_, ?_⟩
+  · show R (fun u => (upd G0 0 (gO rM { ph := .pre }) u).2) r
     unfold R X.cnt
     rw [hp1, hp2]
-    rw [hN] at hN₁
-    exact ⟨⟨A, 24, .stack, Enc.encode (0 : BitVec 32), by simp [sPtr, Ptr.add]; omega,
-      LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hN₁.1, by decide⟩, hN₁.2.1, hN₁.2.2⟩
+    exact hr
   · refine ⟨⟨by rw [hth]; rfl, by show (upd G0 0 _ 0).2.ph.isMain = true; rw [hX0]; rfl,
         fun u hu => hXu u (by unfold ThreadId at *; omega),
         .inl ⟨h1, by show (upd G0 0 _ 0).2.ph.rank ≤ 1; rw [hX0]; decide,
           hXu 1 (by decide), hXu 2 (by decide)⟩⟩,
-      hrX, ⟨blk, hblk, hl, hS, hK⟩, hwgOk.on _, hevOk.on _,
+      hrX, hbk, hwgOk.on _, hevOk.on _,
       FEvent.Inv.start (E := E) hevz hevv he hq hFresh, ?_,
       fun u h => absurd h (by rw [hfd u]; decide),
       fun u h => absurd h (by rw [hsx u]; decide),
