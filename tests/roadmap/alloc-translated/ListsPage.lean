@@ -200,7 +200,7 @@ theorem pre_intro {r : Res} (h : (aptsE PageAlloc.hint (none : Option Ptr) ⋆ (
       (PageAlloc.own ⋆ ((FAssn.emp ⋆ FAssn.emp) ⋆ vtR vtp fns.toList) ⋆ plain) := rfl
   rw [e, Zig.sep_emp_eq, Zig.emp_sep_eq]
   unfold PageAlloc.own
-  exact sep_ex.mpr ⟨none, sep_mono_left (fun _ h => Zig.sep_emp.mpr h) h⟩
+  exact sep_ex.mpr ⟨none, sep_mono_left (fun _ h => Zig.sep_lift.mpr ⟨rfl, Zig.sep_emp.mpr h⟩) h⟩
 
 /-- **The precondition holds at program start**, under every placement and every oracle: the hint
 word (`null`) as the allocator's state, the fee (the page allocator charges none) and the vtable. -/
@@ -349,11 +349,12 @@ the hint word is global 0, and the fee, the vtable and the plain mode hold no by
 shares. -/
 theorem pre_avoids (o : Nat) : Avoids (pre PageAlloc.ainv Frac.one vtp fns 1) (nodeBlock, o) :=
   Avoids.sep (P := PageAlloc.own)
-    (Avoids.ex fun hv => Avoids.sep (Avoids.aptsE (by simp)) (by
-      cases hv with
-      | none => exact Avoids.of_persistent Persistent.emp _
-      | some _ => exact Avoids.of_persistent (Persistent.ex fun _ => Persistent.ex fun _ =>
-          Persistent.sep Persistent.lift Persistent.known) _))
+    (Avoids.ex fun hv => Avoids.sep (Avoids.of_persistent Persistent.lift _)
+      (Avoids.sep (Avoids.aptsE (by simp)) (by
+        cases hv with
+        | none => exact Avoids.of_persistent Persistent.emp _
+        | some _ => exact Avoids.of_persistent (Persistent.ex fun _ => Persistent.ex fun _ =>
+            Persistent.sep Persistent.lift Persistent.known) _)))
     (Avoids.sep (Avoids.of_persistent
       (Persistent.sep (Persistent.sep Persistent.emp Persistent.emp) Persistent.vtR) _) (Avoids.plain _))
 
